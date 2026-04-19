@@ -1,0 +1,114 @@
+// src/components/modals/HouseCoachModal.tsx
+"use client";
+import { useEffect, useState } from "react";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { saveHouseCoachShift, deleteHouseCoachShift } from "@/services/house-coach.service";
+import { useAuth } from "@/lib/auth-context";
+import toast from "react-hot-toast";
+import type { HouseCoachModalState, Worker } from "@/types";
+
+interface Props {
+  state: HouseCoachModalState;
+  coaches: Worker[];
+  onClose: () => void;
+}
+
+export function HouseCoachModal({ state, coaches, onClose }: Props) {
+  const { user } = useAuth();
+  const [form, setForm] = useState({
+    coachId: "", startTime: "20:00", endTime: "08:00",
+    isOvernightEnd: true, note: "",
+  });
+
+  useEffect(() => {
+    if (state.data) {
+      setForm({
+        coachId: state.data.coachId,
+        startTime: state.data.startTime,
+        endTime: state.data.endTime,
+        isOvernightEnd: state.data.isOvernightEnd,
+        note: state.data.note,
+      });
+    } else {
+      setForm({ coachId: "", startTime: "20:00", endTime: "08:00", isOvernightEnd: true, note: "" });
+    }
+  }, [state]);
+
+  if (!state.isOpen || !state.date) return null;
+
+  const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+
+  const handleSave = async () => {
+    if (!form.coachId || !user) { toast.error("주거코치를 선택해주세요."); return; }
+    const coach = coaches.find((c) => c.id === form.coachId);
+    if (!coach) return;
+    try {
+      await saveHouseCoachShift(
+        {
+          coachId: form.coachId,
+          coachName: coach.name,
+          date: state.date!,
+          startTime: form.startTime,
+          endTime: form.endTime,
+          isOvernightEnd: form.isOvernightEnd,
+          note: form.note,
+          createdBy: user.uid,
+          updatedBy: user.uid,
+        },
+        state.data?.id
+      );
+      toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
+      onClose();
+    } catch { toast.error("저장 중 오류가 발생했습니다."); }
+  };
+
+  const handleDelete = async () => {
+    if (!state.data?.id || !confirm("이 근무를 삭제하시겠습니까?")) return;
+    try { await deleteHouseCoachShift(state.data.id); toast.success("삭제됐습니다."); onClose(); }
+    catch { toast.error("삭제 중 오류가 발생했습니다."); }
+  };
+
+  return (
+    <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "주거코치 근무 추가" : "주거코치 근무 수정"}>
+      <div className="space-y-3">
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">날짜 (근무 시작일)</label>
+          <p className="text-sm text-gray-800">{state.date}</p>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">주거코치</label>
+          <select value={form.coachId} onChange={(e) => set("coachId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
+            <option value="">선택</option>
+            {coaches.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <label className="block text-xs font-medium text-gray-600 mb-1">시작</label>
+            <input type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+          </div>
+          <div className="flex-1">
+            <label className="block text-xs font-medium text-gray-600 mb-1">종료</label>
+            <input type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+          </div>
+        </div>
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input type="checkbox" checked={form.isOvernightEnd} onChange={(e) => set("isOvernightEnd", e.target.checked)} className="accent-purple-600" />
+          익일 종료 (야간 근무)
+        </label>
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">메모</label>
+          <input type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" placeholder="선택사항" />
+        </div>
+        <div className="flex items-center justify-between pt-2">
+          {state.mode === "edit" && <Button variant="danger" size="sm" onClick={handleDelete}>삭제</Button>}
+          <div className="flex gap-2 ml-auto">
+            <Button variant="secondary" size="sm" onClick={onClose}>취소</Button>
+            <Button size="sm" onClick={handleSave}>저장</Button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
