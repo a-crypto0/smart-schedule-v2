@@ -1,0 +1,71 @@
+// src/lib/auth-context.tsx
+"use client";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import {
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+} from "firebase/auth";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db } from "./firebase";
+import type { AppUser } from "@/types";
+
+interface AuthContextValue {
+  user: AppUser | null;
+  loading: boolean;
+  login: (loginId: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  isAdmin: () => boolean;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        const snap = await getDoc(doc(db, "users", firebaseUser.uid));
+        if (snap.exists()) {
+          const data = snap.data() as AppUser;
+          if (data.isActive) {
+            setUser({ ...data, uid: firebaseUser.uid });
+          } else {
+            await signOut(auth);
+            setUser(null);
+          }
+        }
+      } else {
+        setUser(null);
+      }
+      setLoading(false);
+    });
+    return unsub;
+  }, []);
+
+  const login = async (loginId: string, password: string) => {
+    const email = `${loginId}@center.local`;
+    await signInWithEmailAndPassword(auth, email, password);
+  };
+
+  const logout = async () => {
+    await signOut(auth);
+    setUser(null);
+  };
+
+  const isAdmin = () => user?.role === "admin";
+
+  return (
+    <AuthContext.Provider value={{ user, loading, login, logout, isAdmin }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be inside AuthProvider");
+  return ctx;
+}
