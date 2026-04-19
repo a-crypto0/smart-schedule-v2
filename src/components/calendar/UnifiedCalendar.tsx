@@ -1,7 +1,7 @@
 // src/components/calendar/UnifiedCalendar.tsx
 "use client";
-import { useEffect, useState } from "react";
-import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday } from "date-fns";
+import { useEffect, useState, useMemo, useCallback } from "react";
+import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday } from "date-fns";
 import { CalendarCell } from "./CalendarCell";
 import { DateActionMenu } from "./DateActionMenu";
 import { ScheduleModal } from "@/components/modals/ScheduleModal";
@@ -19,6 +19,8 @@ import type {
 } from "@/types";
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+const EMPTY_SCHEDULES: Schedule[] = [];
 
 export function UnifiedCalendar() {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -60,24 +62,48 @@ export function UnifiedCalendar() {
   }, [year, month]);
 
   // Build 6-week grid
-  const gridDates: Date[] = [];
-  const monthStart = startOfMonth(currentDate);
-  const calStart = startOfWeek(monthStart, { weekStartsOn: 0 });
-  for (let i = 0; i < 42; i++) gridDates.push(addDays(calStart, i));
+  const gridDates = useMemo<Date[]>(() => {
+    const dates: Date[] = [];
+    const monthStart = startOfMonth(currentDate);
+    const calStart = startOfWeek(monthStart, { weekStartsOn: 0 });
+    for (let i = 0; i < 42; i++) dates.push(addDays(calStart, i));
+    return dates;
+  }, [currentDate]);
 
   // Filtered data
-  const filteredSchedules = schedules
-    .filter((s) => !filterWorker || s.workerId === filterWorker)
-    .filter((s) => !filterClient || s.clientId === filterClient);
-  const filteredCoachShifts = coachShifts
-    .filter((s) => !filterWorker || s.coachId === filterWorker);
+  const filteredSchedules = useMemo(
+    () => schedules
+      .filter((s) => !filterWorker || s.workerId === filterWorker)
+      .filter((s) => !filterClient || s.clientId === filterClient),
+    [schedules, filterWorker, filterClient]
+  );
+  const filteredCoachShifts = useMemo(
+    () => coachShifts.filter((s) => !filterWorker || s.coachId === filterWorker),
+    [coachShifts, filterWorker]
+  );
 
-  const getSchedulesForDate = (dateStr: string) =>
-    filteredSchedules.filter((s) => s.date === dateStr).sort((a, b) => a.startTime.localeCompare(b.startTime));
-  const getTodosForDate = (dateStr: string) =>
-    todos.filter((t) => t.date === dateStr).filter((t) => !filterClient || t.clientId === filterClient);
-  const getCoachShiftsForDate = (dateStr: string) =>
-    filteredCoachShifts.filter((s) => s.date === dateStr).sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const getSchedulesForDate = useCallback(
+    (dateStr: string) =>
+      filteredSchedules.filter((s) => s.date === dateStr).sort((a, b) => a.startTime.localeCompare(b.startTime)),
+    [filteredSchedules]
+  );
+  const getTodosForDate = useCallback(
+    (dateStr: string) =>
+      todos.filter((t) => t.date === dateStr).filter((t) => !filterClient || t.clientId === filterClient),
+    [todos, filterClient]
+  );
+  const getCoachShiftsForDate = useCallback(
+    (dateStr: string) =>
+      filteredCoachShifts.filter((s) => s.date === dateStr).sort((a, b) => a.startTime.localeCompare(b.startTime)),
+    [filteredCoachShifts]
+  );
+
+  const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
+
+  const handleDateClick = useCallback(
+    (date: string, x: number, y: number) => setActionMenu({ date, x, y }),
+    []
+  );
 
   const openCreateSchedule = (date: string) =>
     setScheduleModal({ isOpen: true, mode: "create", date, data: null });
@@ -127,7 +153,7 @@ export function UnifiedCalendar() {
           </select>
           <select value={filterWorker} onChange={(e) => setFilterWorker(e.target.value)} className="border rounded px-2 py-1 text-xs">
             <option value="">전체 인력</option>
-            {[...workers, ...coaches].map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            {allWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
           <label className="flex items-center gap-1 text-xs cursor-pointer">
             <input type="checkbox" checked={layers.schedule} onChange={(e) => setLayers((l) => ({ ...l, schedule: e.target.checked }))} className="accent-blue-600" />
@@ -166,12 +192,12 @@ export function UnifiedCalendar() {
               date={dateStr}
               dayNumber={d.getDate()}
               isCurrentMonth={isSameMonth(d, currentDate)}
-              isToday={isToday(d)}
+              isToday={dateFnsIsToday(d)}
               schedules={getSchedulesForDate(dateStr)}
               todos={getTodosForDate(dateStr)}
               coachShifts={getCoachShiftsForDate(dateStr)}
               layers={layers}
-              onDateClick={(date, x, y) => setActionMenu({ date, x, y })}
+              onDateClick={handleDateClick}
               onScheduleClick={openEditSchedule}
               onTodoClick={openEditTodo}
               onTodoToggle={handleTodoToggle}
@@ -196,7 +222,7 @@ export function UnifiedCalendar() {
         state={scheduleModal}
         clients={clients}
         workers={workers}
-        existingSchedules={scheduleModal.date ? getSchedulesForDate(scheduleModal.date) : []}
+        existingSchedules={scheduleModal.date ? getSchedulesForDate(scheduleModal.date) : EMPTY_SCHEDULES}
         onClose={() => setScheduleModal((s) => ({ ...s, isOpen: false }))}
       />
       <TodoModal
