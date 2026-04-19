@@ -1,0 +1,110 @@
+// src/types/index.ts
+
+export type DateString = string;   // "YYYY-MM-DD"
+export type TimeString = string;   // "HH:MM"
+export type ISOTimestamp = string;
+
+// admin = 센터장/팀장, staff = 사회복지사(낮 근무), houseCoach = 주거코치(야간 격일제), worker = 지원인력(대상자 1:1)
+export type UserRole = "admin" | "staff" | "houseCoach" | "worker";
+
+export interface AppUser {
+  uid: string;
+  loginId: string;
+  name: string;
+  role: UserRole;
+  email: string;     // loginId@center.local (Firebase Auth virtual email)
+  isActive: boolean;
+  createdAt: ISOTimestamp;
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  assignedStaffIds: string[];  // 담당 사회복지사 uid 목록
+  isActive: boolean;
+  createdAt: ISOTimestamp;
+}
+
+export interface Worker {
+  id: string;
+  name: string;
+  role: UserRole;
+  isActive: boolean;
+  createdAt: ISOTimestamp;
+}
+
+export interface Schedule {
+  id: string;
+  date: DateString;
+  clientId: string;
+  clientName: string;
+  service: string;
+  workerId: string;
+  workerName: string;
+  startTime: TimeString;
+  endTime: TimeString;
+  hours: number;
+  note: string;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: ISOTimestamp;
+  updatedAt: ISOTimestamp;
+}
+
+export interface Todo {
+  id: string;
+  date: DateString;
+  clientId: string | null;     // null = 일반 센터 업무
+  clientName: string;
+  content: string;
+  isDone: boolean;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: ISOTimestamp;
+  updatedAt: ISOTimestamp;
+}
+
+// Simplified house coach shift — no payroll calc in Phase 1
+export interface HouseCoachShift {
+  id: string;
+  coachId: string;
+  coachName: string;
+  date: DateString;
+  startTime: TimeString;
+  endTime: TimeString;
+  isOvernightEnd: boolean;   // true = 익일 종료 (예: 09:00 다음날)
+  note: string;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: ISOTimestamp;
+  updatedAt: ISOTimestamp;
+}
+
+export interface HouseCoachModalState {
+  isOpen: boolean;
+  mode: ModalMode;
+  date: DateString | null;
+  data: HouseCoachShift | null;
+}
+
+export type ModalMode = "create" | "edit";
+
+export interface ScheduleModalState {
+  isOpen: boolean;
+  mode: ModalMode;
+  date: DateString | null;
+  data: Schedule | null;
+}
+
+export interface TodoModalState {
+  isOpen: boolean;
+  mode: ModalMode;
+  date: DateString | null;
+  data: Todo | null;
+}
+
+export interface CalendarLayers {
+  schedule: boolean;
+  todo: boolean;
+  houseCoach: boolean;
+}
