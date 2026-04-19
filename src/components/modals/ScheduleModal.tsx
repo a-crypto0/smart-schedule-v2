@@ -20,7 +20,10 @@ interface Props {
 
 export function ScheduleModal({ state, clients, workers, existingSchedules, onClose }: Props) {
   const { user } = useAuth();
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{
+    clientId: string; service: string; workerId: string;
+    startTime: string; endTime: string; note: string;
+  }>({
     clientId: "", service: SERVICES[0], workerId: "",
     startTime: "09:00", endTime: "12:00", note: "",
   });
