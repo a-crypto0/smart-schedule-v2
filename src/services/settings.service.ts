@@ -1,0 +1,75 @@
+// src/services/settings.service.ts
+import {
+  collection, doc, addDoc, updateDoc,
+  onSnapshot, query, where, Unsubscribe, setDoc,
+} from "firebase/firestore";
+import { createUserWithEmailAndPassword } from "firebase/auth";
+import { db, auth } from "@/lib/firebase";
+import { COLLECTIONS } from "@/constants";
+import type { Client, Worker, AppUser, UserRole } from "@/types";
+
+export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
+  const q = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", true));
+  return onSnapshot(q, (snap) => {
+    cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Client)));
+  });
+}
+
+export async function saveClient(data: Partial<Client>, id?: string): Promise<void> {
+  if (id) {
+    await updateDoc(doc(db, COLLECTIONS.CLIENTS, id), {
+      ...data,
+      updatedAt: new Date().toISOString(),
+    });
+  } else {
+    await addDoc(collection(db, COLLECTIONS.CLIENTS), {
+      ...data,
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    });
+  }
+}
+
+export async function deleteClient(id: string): Promise<void> {
+  await updateDoc(doc(db, COLLECTIONS.CLIENTS, id), { isActive: false });
+}
+
+// Returns all active non-admin users (지원인력 + 주거코치)
+export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
+  return onSnapshot(collection(db, COLLECTIONS.USERS), (snap) => {
+    cb(
+      snap.docs
+        .map((d) => ({ id: d.id, ...d.data() } as Worker))
+        .filter((w) => w.isActive && (w.role === "worker" || w.role === "houseCoach"))
+    );
+  });
+}
+
+export function subscribeAllUsers(cb: (users: AppUser[]) => void): Unsubscribe {
+  return onSnapshot(collection(db, COLLECTIONS.USERS), (snap) => {
+    cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser)));
+  });
+}
+
+export async function createAccount(
+  loginId: string,
+  password: string,
+  name: string,
+  role: UserRole
+): Promise<void> {
+  const email = `${loginId}@center.local`;
+  const credential = await createUserWithEmailAndPassword(auth, email, password);
+  await setDoc(doc(db, COLLECTIONS.USERS, credential.user.uid), {
+    uid: credential.user.uid,
+    loginId,
+    name,
+    role,
+    email,
+    isActive: true,
+    createdAt: new Date().toISOString(),
+  });
+}
+
+export async function toggleUserActive(uid: string, isActive: boolean): Promise<void> {
+  await updateDoc(doc(db, COLLECTIONS.USERS, uid), { isActive });
+}
