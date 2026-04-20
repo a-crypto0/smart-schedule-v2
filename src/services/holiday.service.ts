@@ -1,0 +1,55 @@
+// src/services/holiday.service.ts
+import {
+  collection, doc, setDoc, deleteDoc, getDoc,
+  onSnapshot, Unsubscribe, writeBatch,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { COLLECTIONS } from "@/constants";
+import type { Holiday } from "@/types";
+
+export async function getApiKey(): Promise<string> {
+  const snap = await getDoc(doc(db, COLLECTIONS.SETTINGS, "apiConfig"));
+  return snap.exists() ? (snap.data().holidayApiKey ?? "") : "";
+}
+
+export async function saveApiKey(key: string): Promise<void> {
+  await setDoc(doc(db, COLLECTIONS.SETTINGS, "apiConfig"), { holidayApiKey: key });
+}
+
+export function subscribeHolidays(cb: (holidays: Holiday[]) => void): Unsubscribe {
+  return onSnapshot(collection(db, COLLECTIONS.HOLIDAYS), (snap) => {
+    cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
+  });
+}
+
+export async function fetchAndSaveHolidays(year: number, apiKey: string): Promise<number> {
+  const batch = writeBatch(db);
+  let total = 0;
+
+  for (let month = 1; month <= 12; month++) {
+    const res = await fetch(
+      `/api/holidays?year=${year}&month=${month}&apiKey=${encodeURIComponent(apiKey)}`
+    );
+    if (!res.ok) continue;
+    const items: { date: string; name: string }[] = await res.json();
+    for (const item of items) {
+      batch.set(doc(db, COLLECTIONS.HOLIDAYS, item.date), { name: item.name });
+      total++;
+    }
+  }
+
+  await batch.commit();
+  return total;
+}
+
+export async function addHoliday(date: string, name: string): Promise<void> {
+  await setDoc(doc(db, COLLECTIONS.HOLIDAYS, date), { name, isManual: true });
+}
+
+export async function deleteHoliday(date: string): Promise<void> {
+  await deleteDoc(doc(db, COLLECTIONS.HOLIDAYS, date));
+}
+
+export function buildHolidaySet(holidays: Holiday[]): Set<string> {
+  return new Set(holidays.map((h) => h.date));
+}

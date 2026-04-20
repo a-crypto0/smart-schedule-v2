@@ -1,4 +1,5 @@
-// src/components/calendar/CalendarCell.tsx
+"use client";
+import { useDroppable, useDraggable } from "@dnd-kit/core";
 import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
@@ -9,6 +10,7 @@ interface Props {
   dayNumber: number;
   isCurrentMonth: boolean;
   isToday: boolean;
+  isHoliday: boolean;
   schedules: Schedule[];
   todos: Todo[];
   coachShifts: HouseCoachShift[];
@@ -20,41 +22,86 @@ interface Props {
   onCoachShiftClick: (s: HouseCoachShift) => void;
 }
 
+function DraggableCard({
+  dragId,
+  type,
+  item,
+  sourceDate,
+  children,
+}: {
+  dragId: string;
+  type: "schedule" | "todo" | "houseCoach";
+  item: Schedule | Todo | HouseCoachShift;
+  sourceDate: string;
+  children: React.ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: dragId,
+    data: { type, item, sourceDate },
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      onClick={(e) => e.stopPropagation()}
+      style={{ opacity: isDragging ? 0 : 1, touchAction: "none" }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function CalendarCell({
-  date, dayNumber, isCurrentMonth, isToday,
+  date, dayNumber, isCurrentMonth, isToday, isHoliday,
   schedules, todos, coachShifts, layers, onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
+  const { setNodeRef, isOver } = useDroppable({ id: `cell-${date}`, data: { date } });
+  const isSunOrHoliday = dayOfWeek === 0 || isHoliday;
+  const isSat = dayOfWeek === 6;
 
   return (
     <div
-      className={`min-h-24 border-b border-r p-1 flex flex-col gap-0.5 ${
-        !isCurrentMonth ? "bg-gray-50" : "bg-white"
+      ref={setNodeRef}
+      onClick={(e) => onDateClick(date, e.clientX, e.clientY)}
+      className={`min-h-24 border-b border-r p-1 flex flex-col gap-0.5 cursor-pointer transition-colors ${
+        isOver
+          ? "bg-blue-100 ring-2 ring-inset ring-blue-400"
+          : !isCurrentMonth
+          ? "bg-gray-50 hover:bg-gray-100"
+          : "bg-white hover:bg-blue-50/40"
       }`}
     >
-      <button
-        onClick={(e) => onDateClick(date, e.clientX, e.clientY)}
-        className={`self-start w-6 h-6 flex items-center justify-center text-xs rounded-full font-medium mb-0.5 hover:bg-gray-100 ${
-          isToday ? "bg-blue-600 text-white hover:bg-blue-700" : ""
-        } ${dayOfWeek === 0 ? "text-red-500" : dayOfWeek === 6 ? "text-blue-500" : "text-gray-700"}`}
+      <span
+        className={`self-start w-6 h-6 flex items-center justify-center text-xs rounded-full font-medium mb-0.5 ${
+          isToday ? "bg-blue-600 text-white" : ""
+        } ${isSunOrHoliday ? "text-red-500" : isSat ? "text-blue-500" : "text-gray-700"}`}
       >
         {dayNumber}
-      </button>
+      </span>
 
       {layers.schedule &&
         schedules.map((s) => (
-          <ScheduleCard key={s.id} schedule={s} onClick={onScheduleClick} />
+          <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
+            <ScheduleCard schedule={s} onClick={onScheduleClick} />
+          </DraggableCard>
         ))}
 
       {layers.todo &&
         todos.map((t) => (
-          <TodoCard key={t.id} todo={t} onClick={onTodoClick} onToggle={onTodoToggle} />
+          <DraggableCard key={t.id} dragId={`todo-${t.id}`} type="todo" item={t} sourceDate={date}>
+            <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} />
+          </DraggableCard>
         ))}
 
       {layers.houseCoach &&
         coachShifts.map((s) => (
-          <HouseCoachCard key={s.id} shift={s} onClick={onCoachShiftClick} />
+          <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="houseCoach" item={s} sourceDate={date}>
+            <HouseCoachCard shift={s} onClick={onCoachShiftClick} />
+          </DraggableCard>
         ))}
     </div>
   );

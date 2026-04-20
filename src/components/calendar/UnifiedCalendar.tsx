@@ -2,27 +2,44 @@
 "use client";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday } from "date-fns";
+import {
+  DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
+  type DragStartEvent, type DragEndEvent,
+} from "@dnd-kit/core";
 import { CalendarCell } from "./CalendarCell";
 import { DateActionMenu } from "./DateActionMenu";
 import { ScheduleModal } from "@/components/modals/ScheduleModal";
 import { TodoModal } from "@/components/modals/TodoModal";
 import { HouseCoachModal } from "@/components/modals/HouseCoachModal";
+import { ScheduleCard } from "./cards/ScheduleCard";
+import { TodoCard } from "./cards/TodoCard";
+import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
-import { subscribeSchedulesByMonth } from "@/services/schedule.service";
-import { subscribeTodosByMonth, toggleTodoDone } from "@/services/todo.service";
-import { subscribeHouseCoachShiftsByMonth } from "@/services/house-coach.service";
+import { subscribeSchedulesByMonth, saveSchedule } from "@/services/schedule.service";
+import { subscribeTodosByMonth, toggleTodoDone, saveTodo } from "@/services/todo.service";
+import { subscribeHouseCoachShiftsByMonth, saveHouseCoachShift } from "@/services/house-coach.service";
 import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
+import { subscribeHolidays, buildHolidaySet } from "@/services/holiday.service";
+import { subscribeActivePatterns } from "@/services/pattern.service";
+import { PatternApplyPanel } from "./PatternApplyPanel";
+import { useAuth } from "@/lib/auth-context";
 import toast from "react-hot-toast";
 import type {
-  Schedule, Todo, HouseCoachShift, Client, Worker,
+  Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
   CalendarLayers, ScheduleModalState, TodoModalState, HouseCoachModalState,
 } from "@/types";
+
+type ActiveDrag =
+  | { type: "schedule"; item: Schedule }
+  | { type: "todo"; item: Todo }
+  | { type: "houseCoach"; item: HouseCoachShift };
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 const EMPTY_SCHEDULES: Schedule[] = [];
 
 export function UnifiedCalendar() {
+  const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
@@ -31,6 +48,15 @@ export function UnifiedCalendar() {
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [coaches, setCoaches] = useState<Worker[]>([]);
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, houseCoach: true });
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [activePatterns, setActivePatterns] = useState<Pattern[]>([]);
+  const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
+  const [isCopyMode, setIsCopyMode] = useState(false);
+  const [showPatternPanel, setShowPatternPanel] = useState(false);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
+  );
   const [scheduleModal, setScheduleModal] = useState<ScheduleModalState>({
     isOpen: false, mode: "create", date: null, data: null,
   });
@@ -48,6 +74,14 @@ export function UnifiedCalendar() {
   const month = currentDate.getMonth() + 1;
 
   useEffect(() => {
+    const down = (e: KeyboardEvent) => { if (e.key === "Control" || e.key === "Meta") setIsCopyMode(true); };
+    const up = (e: KeyboardEvent) => { if (e.key === "Control" || e.key === "Meta") setIsCopyMode(false); };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+  }, []);
+
+  useEffect(() => {
     const unsubs = [
       subscribeSchedulesByMonth(year, month, setSchedules),
       subscribeTodosByMonth(year, month, setTodos),
@@ -57,9 +91,13 @@ export function UnifiedCalendar() {
         setWorkers(all.filter((w) => w.role === "worker"));
         setCoaches(all.filter((w) => w.role === "houseCoach"));
       }),
+      subscribeHolidays(setHolidays),
+      subscribeActivePatterns(setActivePatterns),
     ];
     return () => unsubs.forEach((u) => u());
   }, [year, month]);
+
+  const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
 
   // Build 6-week grid
   const gridDates = useMemo<Date[]>(() => {
@@ -100,6 +138,37 @@ export function UnifiedCalendar() {
 
   const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
 
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    const data = event.active.data.current as { type: "schedule" | "todo" | "houseCoach"; item: Schedule | Todo | HouseCoachShift };
+    setActiveDrag({ type: data.type, item: data.item } as ActiveDrag);
+  }, []);
+
+  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
+    setActiveDrag(null);
+    const { active, over } = event;
+    if (!over || !user) return;
+
+    const drag = active.data.current as { type: string; item: Schedule & Todo & HouseCoachShift; sourceDate: string };
+    const targetDate = (over.data.current as { date: string }).date;
+    if (drag.sourceDate === targetDate) return;
+
+    const copy = isCopyMode;
+    const { id, createdAt, updatedAt, ...rest } = drag.item;
+
+    try {
+      if (drag.type === "schedule") {
+        await saveSchedule({ ...(rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
+      } else if (drag.type === "todo") {
+        await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
+      } else if (drag.type === "houseCoach") {
+        await saveHouseCoachShift({ ...(rest as Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
+      }
+      toast.success(copy ? "복사됐습니다." : "이동됐습니다.");
+    } catch {
+      toast.error("저장 중 오류가 발생했습니다.");
+    }
+  }, [user, isCopyMode]);
+
   const handleDateClick = useCallback(
     (date: string, x: number, y: number) => setActionMenu({ date, x, y }),
     []
@@ -135,6 +204,7 @@ export function UnifiedCalendar() {
   const goToday = () => setCurrentDate(new Date());
 
   return (
+    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
     <div className="flex flex-col h-full">
       {/* Toolbar */}
       <div className="flex items-center justify-between px-4 py-3 bg-white border-b flex-wrap gap-2">
@@ -145,6 +215,7 @@ export function UnifiedCalendar() {
           </h2>
           <Button variant="ghost" size="sm" onClick={nextMonth}>›</Button>
           <Button variant="secondary" size="sm" onClick={goToday}>오늘</Button>
+          <Button variant="secondary" size="sm" onClick={() => setShowPatternPanel(true)}>패턴</Button>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <select value={filterClient} onChange={(e) => setFilterClient(e.target.value)} className="border rounded px-2 py-1 text-xs">
@@ -193,6 +264,7 @@ export function UnifiedCalendar() {
               dayNumber={d.getDate()}
               isCurrentMonth={isSameMonth(d, currentDate)}
               isToday={dateFnsIsToday(d)}
+              isHoliday={holidaySet.has(dateStr)}
               schedules={getSchedulesForDate(dateStr)}
               todos={getTodosForDate(dateStr)}
               coachShifts={getCoachShiftsForDate(dateStr)}
@@ -235,6 +307,42 @@ export function UnifiedCalendar() {
         coaches={coaches}
         onClose={() => setCoachModal((s) => ({ ...s, isOpen: false }))}
       />
+
+      <DragOverlay dropAnimation={null}>
+        {activeDrag && (
+          <div className="relative opacity-90 pointer-events-none">
+            {activeDrag.type === "schedule" && (
+              <ScheduleCard schedule={activeDrag.item as Schedule} onClick={() => {}} />
+            )}
+            {activeDrag.type === "todo" && (
+              <TodoCard todo={activeDrag.item as Todo} onClick={() => {}} onToggle={() => {}} />
+            )}
+            {activeDrag.type === "houseCoach" && (
+              <HouseCoachCard shift={activeDrag.item as HouseCoachShift} onClick={() => {}} />
+            )}
+            {isCopyMode && (
+              <span className="absolute -top-1 -right-1 bg-green-500 text-white text-[10px] font-bold rounded-full px-1 leading-4">
+                복사
+              </span>
+            )}
+          </div>
+        )}
+      </DragOverlay>
     </div>
+      {showPatternPanel && user && (
+        <>
+          <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setShowPatternPanel(false)} />
+          <PatternApplyPanel
+            patterns={activePatterns}
+            holidaySet={holidaySet}
+            year={year}
+            month={month}
+            existingSchedules={schedules}
+            userUid={user.uid}
+            onClose={() => setShowPatternPanel(false)}
+          />
+        </>
+      )}
+    </DndContext>
   );
 }

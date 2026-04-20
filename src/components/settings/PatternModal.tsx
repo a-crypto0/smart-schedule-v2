@@ -1,0 +1,177 @@
+// src/components/settings/PatternModal.tsx
+"use client";
+import { useEffect, useState } from "react";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { savePattern, deletePattern } from "@/services/pattern.service";
+import toast from "react-hot-toast";
+import { SERVICES } from "@/constants";
+import type { Pattern, Client, Worker } from "@/types";
+
+const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
+
+interface Props {
+  pattern: Pattern | null;
+  clients: Client[];
+  workers: Worker[];
+  onClose: () => void;
+}
+
+export function PatternModal({ pattern, clients, workers, onClose }: Props) {
+  const [form, setForm] = useState<{
+    clientId: string; service: string; workerId: string;
+    dayOfWeek: number; startTime: string; endTime: string;
+    skipHolidays: boolean; note: string;
+  }>({
+    clientId: "", service: SERVICES[0], workerId: "",
+    dayOfWeek: 1, startTime: "09:00", endTime: "12:00",
+    skipHolidays: false, note: "",
+  });
+
+  useEffect(() => {
+    if (pattern) {
+      setForm({
+        clientId: pattern.clientId,
+        service: pattern.service,
+        workerId: pattern.workerId,
+        dayOfWeek: pattern.dayOfWeek,
+        startTime: pattern.startTime,
+        endTime: pattern.endTime,
+        skipHolidays: pattern.skipHolidays,
+        note: pattern.note,
+      });
+    } else {
+      setForm({
+        clientId: "", service: SERVICES[0], workerId: "",
+        dayOfWeek: 1, startTime: "09:00", endTime: "12:00",
+        skipHolidays: false, note: "",
+      });
+    }
+  }, [pattern]);
+
+  const set = (k: string, v: string | number | boolean) => setForm((f) => ({ ...f, [k]: v }));
+
+  const handleSave = async () => {
+    if (!form.clientId || !form.workerId) {
+      toast.error("대상자와 지원인력을 선택해주세요.");
+      return;
+    }
+    const client = clients.find((c) => c.id === form.clientId);
+    const worker = workers.find((w) => w.id === form.workerId);
+    if (!client || !worker) return;
+
+    try {
+      await savePattern(
+        {
+          clientId: form.clientId,
+          clientName: client.name,
+          service: form.service,
+          workerId: form.workerId,
+          workerName: worker.name,
+          dayOfWeek: form.dayOfWeek,
+          startTime: form.startTime,
+          endTime: form.endTime,
+          skipHolidays: form.skipHolidays,
+          note: form.note,
+          isActive: pattern?.isActive ?? true,
+        },
+        pattern?.id
+      );
+      toast.success(pattern ? "패턴이 수정됐습니다." : "패턴이 추가됐습니다.");
+      onClose();
+    } catch {
+      toast.error("저장 중 오류가 발생했습니다.");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!pattern?.id) return;
+    if (!confirm("이 패턴을 삭제하시겠습니까?")) return;
+    try {
+      await deletePattern(pattern.id);
+      toast.success("삭제됐습니다.");
+      onClose();
+    } catch {
+      toast.error("삭제 중 오류가 발생했습니다.");
+    }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title={pattern ? "패턴 수정" : "패턴 추가"}>
+      <div className="space-y-3">
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">반복 요일</label>
+          <div className="flex gap-1">
+            {DAY_LABELS.map((label, i) => (
+              <button
+                key={i}
+                onClick={() => set("dayOfWeek", i)}
+                className={`flex-1 py-1.5 text-xs rounded border font-medium transition-colors ${
+                  form.dayOfWeek === i
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "border-gray-300 text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">대상자</label>
+          <select value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
+            <option value="">선택</option>
+            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">서비스</label>
+          <select value={form.service} onChange={(e) => set("service", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
+            {SERVICES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">지원인력</label>
+          <select value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
+            <option value="">선택</option>
+            {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </select>
+        </div>
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <label className="block text-xs font-medium text-gray-600 mb-1">시작</label>
+            <input type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+          </div>
+          <div className="flex-1">
+            <label className="block text-xs font-medium text-gray-600 mb-1">종료</label>
+            <input type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label className="flex items-center gap-2 text-xs font-medium text-gray-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.skipHolidays}
+              onChange={(e) => set("skipHolidays", e.target.checked)}
+              className="accent-blue-600"
+            />
+            공휴일 제외
+          </label>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">메모</label>
+          <input type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" placeholder="선택사항" />
+        </div>
+        <div className="flex items-center justify-between pt-2">
+          {pattern && (
+            <Button variant="danger" size="sm" onClick={handleDelete}>삭제</Button>
+          )}
+          <div className="flex gap-2 ml-auto">
+            <Button variant="secondary" size="sm" onClick={onClose}>취소</Button>
+            <Button size="sm" onClick={handleSave}>저장</Button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
