@@ -1,4 +1,3 @@
-// src/components/modals/TodoModal.tsx
 "use client";
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
@@ -18,10 +17,16 @@ export function TodoModal({ state, clients, onClose }: Props) {
   const { user } = useAuth();
   const [content, setContent] = useState("");
   const [clientId, setClientId] = useState("");
+  const [hasTime, setHasTime] = useState(false);
+  const [startTime, setStartTime] = useState("09:00");
+  const [endTime, setEndTime] = useState("12:00");
 
   useEffect(() => {
     setContent(state.data?.content ?? "");
     setClientId(state.data?.clientId ?? "");
+    setHasTime(!!(state.data?.startTime));
+    setStartTime(state.data?.startTime ?? "09:00");
+    setEndTime(state.data?.endTime ?? "12:00");
   }, [state]);
 
   if (!state.isOpen || !state.date) return null;
@@ -37,6 +42,8 @@ export function TodoModal({ state, clients, onClose }: Props) {
           clientName: client?.name ?? "",
           content: content.trim(),
           isDone: state.data?.isDone ?? false,
+          startTime: hasTime ? startTime : undefined,
+          endTime: hasTime ? endTime : undefined,
           createdBy: user.uid,
           updatedBy: user.uid,
         },
@@ -84,6 +91,29 @@ export function TodoModal({ state, clients, onClose }: Props) {
             placeholder="일정 내용 입력"
             autoFocus
           />
+        </div>
+        <div>
+          <label className="flex items-center gap-2 text-xs font-medium text-gray-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={hasTime}
+              onChange={(e) => setHasTime(e.target.checked)}
+              className="accent-amber-500"
+            />
+            시간 지정
+          </label>
+          {hasTime && (
+            <div className="flex gap-2 mt-2">
+              <div className="flex-1">
+                <label className="block text-xs text-gray-500 mb-1">시작</label>
+                <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+              </div>
+              <div className="flex-1">
+                <label className="block text-xs text-gray-500 mb-1">종료</label>
+                <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+              </div>
+            </div>
+          )}
         </div>
         <div className="flex items-center justify-between pt-2">
           {state.mode === "edit" && (

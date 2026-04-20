@@ -20,7 +20,9 @@ export function TodoCard({ todo, onClick, onToggle }: Props) {
         onClick={() => onClick(todo)}
         className={`flex-1 text-left truncate ${todo.isDone ? "line-through text-gray-400" : "text-gray-700"}`}
       >
-        {todo.clientName ? `[${todo.clientName}] ` : ""}{todo.content}
+        {todo.clientName ? `[${todo.clientName}] ` : ""}
+        {todo.startTime && <span className="text-amber-600 mr-1">{todo.startTime}</span>}
+        {todo.content}
       </button>
     </div>
   );
