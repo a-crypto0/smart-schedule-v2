@@ -3,7 +3,9 @@ import {
   collection, doc, addDoc, updateDoc,
   onSnapshot, query, where, Unsubscribe, setDoc,
 } from "firebase/firestore";
-import { createUserWithEmailAndPassword } from "firebase/auth";
+import { createUserWithEmailAndPassword, getAuth } from "firebase/auth";
+import { initializeApp, deleteApp } from "firebase/app";
+import { firebaseConfig } from "@/lib/firebase";
 import { db, auth } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
@@ -58,16 +60,22 @@ export async function createAccount(
   role: UserRole
 ): Promise<void> {
   const email = `${loginId}@center.local`;
-  const credential = await createUserWithEmailAndPassword(auth, email, password);
-  await setDoc(doc(db, COLLECTIONS.USERS, credential.user.uid), {
-    uid: credential.user.uid,
-    loginId,
-    name,
-    role,
-    email,
-    isActive: true,
-    createdAt: new Date().toISOString(),
-  });
+  const secondaryApp = initializeApp(firebaseConfig, `secondary-${Date.now()}`);
+  const secondaryAuth = getAuth(secondaryApp);
+  try {
+    const credential = await createUserWithEmailAndPassword(secondaryAuth, email, password);
+    await setDoc(doc(db, COLLECTIONS.USERS, credential.user.uid), {
+      uid: credential.user.uid,
+      loginId,
+      name,
+      role,
+      email,
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    });
+  } finally {
+    await deleteApp(secondaryApp);
+  }
 }
 
 export async function toggleUserActive(uid: string, isActive: boolean): Promise<void> {
