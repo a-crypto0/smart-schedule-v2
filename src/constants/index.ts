@@ -54,4 +54,7 @@ export const COLLECTIONS = {
   SCHEDULES: "schedules",
   TODOS: "todos",
   HOUSE_COACH_SHIFTS: "houseCoachShifts",
+  PATTERNS: "patterns",
+  HOLIDAYS: "holidays",
+  SETTINGS: "settings",
 } as const;

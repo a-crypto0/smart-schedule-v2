@@ -58,6 +58,8 @@ export interface Todo {
   clientName: string;
   content: string;
   isDone: boolean;
+  startTime?: TimeString;
+  endTime?: TimeString;
   createdBy: string;
   updatedBy: string;
   createdAt: ISOTimestamp;
@@ -101,6 +103,28 @@ export interface TodoModalState {
   mode: ModalMode;
   date: DateString | null;
   data: Todo | null;
+}
+
+export interface Pattern {
+  id: string;
+  clientId: string;
+  clientName: string;
+  dayOfWeek: number;
+  service: string;
+  workerId: string;
+  workerName: string;
+  startTime: TimeString;
+  endTime: TimeString;
+  skipHolidays: boolean;
+  note: string;
+  isActive: boolean;
+  createdAt: ISOTimestamp;
+}
+
+export interface Holiday {
+  date: DateString;
+  name: string;
+  isManual?: boolean;
 }
 
 export interface CalendarLayers {
