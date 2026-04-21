@@ -22,6 +22,7 @@ import { subscribeClients, subscribeWorkers } from "@/services/settings.service"
 import { subscribeHolidays, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
+import { SummaryPanel } from "./SummaryPanel";
 import { useAuth } from "@/lib/auth-context";
 import toast from "react-hot-toast";
 import type {
@@ -53,6 +54,7 @@ export function UnifiedCalendar() {
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
   const [isCopyMode, setIsCopyMode] = useState(false);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
+  const [showSummaryPanel, setShowSummaryPanel] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
@@ -216,6 +218,7 @@ export function UnifiedCalendar() {
           <Button variant="ghost" size="sm" onClick={nextMonth}>›</Button>
           <Button variant="secondary" size="sm" onClick={goToday}>오늘</Button>
           <Button variant="secondary" size="sm" onClick={() => setShowPatternPanel(true)}>패턴</Button>
+          <Button variant="secondary" size="sm" onClick={() => setShowSummaryPanel(true)}>현황</Button>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <select value={filterClient} onChange={(e) => setFilterClient(e.target.value)} className="border rounded px-2 py-1 text-xs">
@@ -329,6 +332,18 @@ export function UnifiedCalendar() {
         )}
       </DragOverlay>
     </div>
+      {showSummaryPanel && (
+        <>
+          <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setShowSummaryPanel(false)} />
+          <SummaryPanel
+            schedules={schedules}
+            clients={clients}
+            year={year}
+            month={month}
+            onClose={() => setShowSummaryPanel(false)}
+          />
+        </>
+      )}
       {showPatternPanel && user && (
         <>
           <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setShowPatternPanel(false)} />

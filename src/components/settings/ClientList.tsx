@@ -8,6 +8,8 @@ import type { Client } from "@/types";
 export function ClientList() {
   const [clients, setClients] = useState<Client[]>([]);
   const [newName, setNewName] = useState("");
+  const [editingLimit, setEditingLimit] = useState<string | null>(null);
+  const [limitInput, setLimitInput] = useState("");
 
   useEffect(() => subscribeClients(setClients), []);
 
@@ -32,6 +34,27 @@ export function ClientList() {
     }
   };
 
+  const startEditLimit = (c: Client) => {
+    setEditingLimit(c.id);
+    setLimitInput(c.monthlyLimitHours !== undefined ? String(c.monthlyLimitHours) : "");
+  };
+
+  const saveLimit = async (id: string) => {
+    const val = limitInput.trim();
+    const hours = val === "" ? undefined : Number(val);
+    if (val !== "" && (isNaN(hours!) || hours! < 0)) {
+      toast.error("올바른 시간을 입력해주세요.");
+      return;
+    }
+    try {
+      await saveClient({ monthlyLimitHours: hours }, id);
+      toast.success("한도가 저장됐습니다.");
+    } catch {
+      toast.error("저장 중 오류 발생");
+    }
+    setEditingLimit(null);
+  };
+
   return (
     <div>
       <h3 className="text-sm font-semibold text-gray-700 mb-3">대상자 관리</h3>
@@ -47,16 +70,41 @@ export function ClientList() {
       </div>
       <ul className="divide-y border rounded-lg overflow-hidden">
         {clients.map((c) => (
-          <li key={c.id} className="flex items-center justify-between px-3 py-2 bg-white hover:bg-gray-50">
-            <span className="text-sm">{c.name}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => handleDelete(c.id, c.name)}
-              className="text-red-400 hover:text-red-600"
-            >
-              삭제
-            </Button>
+          <li key={c.id} className="flex items-center justify-between px-3 py-2 bg-white hover:bg-gray-50 gap-2">
+            <span className="text-sm flex-1">{c.name}</span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {editingLimit === c.id ? (
+                <>
+                  <input
+                    type="number"
+                    min="0"
+                    value={limitInput}
+                    onChange={(e) => setLimitInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") saveLimit(c.id); if (e.key === "Escape") setEditingLimit(null); }}
+                    placeholder="시간"
+                    className="border rounded px-1.5 py-0.5 text-xs w-16"
+                    autoFocus
+                  />
+                  <Button size="sm" onClick={() => saveLimit(c.id)}>저장</Button>
+                  <button onClick={() => setEditingLimit(null)} className="text-xs text-gray-400 hover:text-gray-600">취소</button>
+                </>
+              ) : (
+                <button
+                  onClick={() => startEditLimit(c)}
+                  className="text-xs text-gray-400 hover:text-blue-600 border border-dashed border-gray-300 rounded px-1.5 py-0.5"
+                >
+                  {c.monthlyLimitHours !== undefined ? `${c.monthlyLimitHours}h 한도` : "한도 설정"}
+                </button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleDelete(c.id, c.name)}
+                className="text-red-400 hover:text-red-600"
+              >
+                삭제
+              </Button>
+            </div>
           </li>
         ))}
         {clients.length === 0 && (
