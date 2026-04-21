@@ -119,6 +119,7 @@ export interface Pattern {
   note: string;
   isActive: boolean;
   createdAt: ISOTimestamp;
+  updatedAt?: ISOTimestamp;
 }
 
 export interface Holiday {

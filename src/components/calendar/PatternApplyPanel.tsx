@@ -56,23 +56,18 @@ const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
 export function PatternApplyPanel({ patterns, holidaySet, year, month, existingSchedules, userUid, onClose }: Props) {
   const patternInfos = useMemo<PatternInfo[]>(() => {
-    const existingSlots = existingSchedules.map((s) => ({
-      startTime: s.startTime,
-      endTime: s.endTime,
-      workerId: s.workerId,
-      clientId: s.clientId,
-      id: s.id,
-    }));
-
     return patterns.map((p) => {
       const dates = getDatesForDayOfWeek(year, month, p.dayOfWeek, p.skipHolidays, holidaySet);
       const okDates: string[] = [];
       const conflictDates: string[] = [];
 
       for (const date of dates) {
+        const daySlots = existingSchedules
+          .filter((s) => s.date === date)
+          .map((s) => ({ startTime: s.startTime, endTime: s.endTime, workerId: s.workerId, clientId: s.clientId, id: s.id }));
         const slot = { startTime: p.startTime, endTime: p.endTime, workerId: p.workerId, clientId: p.clientId };
-        const workerConflict = checkWorkerOverlap(slot, existingSlots);
-        const clientConflict = checkClientOverlap(slot, existingSlots);
+        const workerConflict = checkWorkerOverlap(slot, daySlots);
+        const clientConflict = checkClientOverlap(slot, daySlots);
         if (workerConflict.hasOverlap || clientConflict.hasOverlap) {
           conflictDates.push(date);
         } else {
