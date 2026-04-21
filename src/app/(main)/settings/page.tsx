@@ -8,33 +8,37 @@ import { DataResetPanel } from "@/components/settings/DataResetPanel";
 import { PatternList } from "@/components/settings/PatternList";
 import { HolidayPanel } from "@/components/settings/HolidayPanel";
 
-const TABS = [
-  { key: "clients", label: "대상자" },
-  { key: "accounts", label: "계정" },
-  { key: "patterns", label: "패턴" },
-  { key: "holidays", label: "공휴일" },
-  { key: "data", label: "데이터 초기화" },
+const ALL_TABS = [
+  { key: "clients",  label: "대상자",      adminOnly: false },
+  { key: "accounts", label: "계정",        adminOnly: true  },
+  { key: "patterns", label: "패턴",        adminOnly: false },
+  { key: "holidays", label: "공휴일",      adminOnly: true  },
+  { key: "data",     label: "데이터 초기화", adminOnly: true  },
 ] as const;
 
-type TabKey = typeof TABS[number]["key"];
+type TabKey = typeof ALL_TABS[number]["key"];
 
 export default function SettingsPage() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isStaff } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("clients");
 
-  useEffect(() => {
-    if (user && !isAdmin()) router.replace("/calendar");
-  }, [user, isAdmin, router]);
+  const canAccess = isAdmin() || isStaff();
 
-  if (!user || !isAdmin()) return null;
+  useEffect(() => {
+    if (user && !canAccess) router.replace("/calendar");
+  }, [user, canAccess, router]);
+
+  if (!user || !canAccess) return null;
+
+  const tabs = ALL_TABS.filter((t) => !t.adminOnly || isAdmin());
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-8">
       <h1 className="text-lg font-bold text-gray-800 mb-6">설정</h1>
 
       <div className="flex border-b mb-6">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
@@ -49,11 +53,11 @@ export default function SettingsPage() {
         ))}
       </div>
 
-      {tab === "clients" && <ClientList />}
+      {tab === "clients"  && <ClientList />}
       {tab === "accounts" && <AccountList />}
       {tab === "patterns" && <PatternList />}
       {tab === "holidays" && <HolidayPanel />}
-      {tab === "data" && <DataResetPanel />}
+      {tab === "data"     && <DataResetPanel />}
     </div>
   );
 }
