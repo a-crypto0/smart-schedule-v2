@@ -18,7 +18,7 @@ export function ScheduleCard({ schedule, onClick }: Props) {
       style={{ backgroundColor: color }}
       title={`${schedule.clientName} · ${schedule.service} · ${schedule.startTime}-${schedule.endTime}`}
     >
-      {schedule.clientName} [{abbr}] {schedule.startTime}~{schedule.endTime} ({schedule.hours}h)
+      {schedule.workerName} [{abbr}] {schedule.startTime}~{schedule.endTime} ({schedule.hours}h)
     </button>
   );
 }
