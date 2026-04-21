@@ -1,15 +1,82 @@
 "use client";
 import { useEffect, useState } from "react";
 import { subscribeClients, saveClient, deleteClient } from "@/services/settings.service";
+import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { SERVICES, SERVICE_COLORS } from "@/constants";
 import toast from "react-hot-toast";
 import type { Client } from "@/types";
+
+function ServiceLimitModal({
+  client,
+  onClose,
+}: {
+  client: Client;
+  onClose: () => void;
+}) {
+  const [limits, setLimits] = useState<Record<string, string>>(() => {
+    const init: Record<string, string> = {};
+    SERVICES.forEach((s) => {
+      init[s] = client.serviceLimits?.[s] !== undefined ? String(client.serviceLimits[s]) : "";
+    });
+    return init;
+  });
+
+  const handleSave = async () => {
+    const serviceLimits: Record<string, number> = {};
+    for (const s of SERVICES) {
+      const v = limits[s].trim();
+      if (v === "") continue;
+      const n = Number(v);
+      if (isNaN(n) || n < 0) { toast.error(`${s}: 올바른 시간을 입력해주세요.`); return; }
+      serviceLimits[s] = n;
+    }
+    try {
+      await saveClient({ serviceLimits }, client.id);
+      toast.success("한도가 저장됐습니다.");
+      onClose();
+    } catch {
+      toast.error("저장 중 오류 발생");
+    }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title={`${client.name} — 서비스별 월 한도`}>
+      <div className="space-y-2">
+        <p className="text-xs text-gray-500 mb-3">비워두면 해당 서비스는 한도 없이 표시됩니다.</p>
+        {SERVICES.map((s) => (
+          <div key={s} className="flex items-center gap-3">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }}
+            />
+            <span className="text-sm text-gray-700 flex-1">{s}</span>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min="0"
+                value={limits[s]}
+                onChange={(e) => setLimits((l) => ({ ...l, [s]: e.target.value }))}
+                placeholder="—"
+                className="border rounded px-2 py-1 text-sm w-20 text-right"
+              />
+              <span className="text-xs text-gray-400">h</span>
+            </div>
+          </div>
+        ))}
+        <div className="flex justify-end gap-2 pt-3 border-t mt-3">
+          <Button variant="secondary" size="sm" onClick={onClose}>취소</Button>
+          <Button size="sm" onClick={handleSave}>저장</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 export function ClientList() {
   const [clients, setClients] = useState<Client[]>([]);
   const [newName, setNewName] = useState("");
-  const [editingLimit, setEditingLimit] = useState<string | null>(null);
-  const [limitInput, setLimitInput] = useState("");
+  const [limitTarget, setLimitTarget] = useState<Client | null>(null);
 
   useEffect(() => subscribeClients(setClients), []);
 
@@ -34,27 +101,6 @@ export function ClientList() {
     }
   };
 
-  const startEditLimit = (c: Client) => {
-    setEditingLimit(c.id);
-    setLimitInput(c.monthlyLimitHours !== undefined ? String(c.monthlyLimitHours) : "");
-  };
-
-  const saveLimit = async (id: string) => {
-    const val = limitInput.trim();
-    const hours = val === "" ? undefined : Number(val);
-    if (val !== "" && (isNaN(hours!) || hours! < 0)) {
-      toast.error("올바른 시간을 입력해주세요.");
-      return;
-    }
-    try {
-      await saveClient({ monthlyLimitHours: hours }, id);
-      toast.success("한도가 저장됐습니다.");
-    } catch {
-      toast.error("저장 중 오류 발생");
-    }
-    setEditingLimit(null);
-  };
-
   return (
     <div>
       <h3 className="text-sm font-semibold text-gray-700 mb-3">대상자 관리</h3>
@@ -69,48 +115,38 @@ export function ClientList() {
         <Button size="sm" onClick={handleAdd}>추가</Button>
       </div>
       <ul className="divide-y border rounded-lg overflow-hidden">
-        {clients.map((c) => (
-          <li key={c.id} className="flex items-center justify-between px-3 py-2 bg-white hover:bg-gray-50 gap-2">
-            <span className="text-sm flex-1">{c.name}</span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {editingLimit === c.id ? (
-                <>
-                  <input
-                    type="number"
-                    min="0"
-                    value={limitInput}
-                    onChange={(e) => setLimitInput(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") saveLimit(c.id); if (e.key === "Escape") setEditingLimit(null); }}
-                    placeholder="시간"
-                    className="border rounded px-1.5 py-0.5 text-xs w-16"
-                    autoFocus
-                  />
-                  <Button size="sm" onClick={() => saveLimit(c.id)}>저장</Button>
-                  <button onClick={() => setEditingLimit(null)} className="text-xs text-gray-400 hover:text-gray-600">취소</button>
-                </>
-              ) : (
+        {clients.map((c) => {
+          const limitCount = Object.keys(c.serviceLimits ?? {}).length;
+          return (
+            <li key={c.id} className="flex items-center justify-between px-3 py-2 bg-white hover:bg-gray-50 gap-2">
+              <span className="text-sm flex-1">{c.name}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
-                  onClick={() => startEditLimit(c)}
+                  onClick={() => setLimitTarget(c)}
                   className="text-xs text-gray-400 hover:text-blue-600 border border-dashed border-gray-300 rounded px-1.5 py-0.5"
                 >
-                  {c.monthlyLimitHours !== undefined ? `${c.monthlyLimitHours}h 한도` : "한도 설정"}
+                  {limitCount > 0 ? `한도 ${limitCount}건` : "한도 설정"}
                 </button>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => handleDelete(c.id, c.name)}
-                className="text-red-400 hover:text-red-600"
-              >
-                삭제
-              </Button>
-            </div>
-          </li>
-        ))}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleDelete(c.id, c.name)}
+                  className="text-red-400 hover:text-red-600"
+                >
+                  삭제
+                </Button>
+              </div>
+            </li>
+          );
+        })}
         {clients.length === 0 && (
           <li className="px-3 py-4 text-sm text-gray-400 text-center">등록된 대상자가 없습니다.</li>
         )}
       </ul>
+
+      {limitTarget && (
+        <ServiceLimitModal client={limitTarget} onClose={() => setLimitTarget(null)} />
+      )}
     </div>
   );
 }

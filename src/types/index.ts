@@ -23,7 +23,7 @@ export interface Client {
   assignedStaffIds: string[];  // 담당 사회복지사 uid 목록
   isActive: boolean;
   createdAt: ISOTimestamp;
-  monthlyLimitHours?: number;  // 월 바우처 한도 시간 (미설정 시 표시만)
+  serviceLimits?: Record<string, number>;  // { "활동지원": 40, "방문요양": 20 }
 }
 
 export interface Worker {
