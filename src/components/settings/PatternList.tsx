@@ -51,9 +51,13 @@ export function PatternList() {
             }`}
           >
             <div className="flex items-center gap-2 flex-1 min-w-0">
-              <span className="shrink-0 w-6 h-6 flex items-center justify-center text-xs font-bold rounded-full bg-blue-100 text-blue-700">
-                {DAY_LABELS[p.dayOfWeek]}
-              </span>
+              <div className="flex gap-0.5 shrink-0">
+                {(Array.isArray(p.dayOfWeek) ? p.dayOfWeek : [p.dayOfWeek]).map((d) => (
+                  <span key={d} className="w-6 h-6 flex items-center justify-center text-xs font-bold rounded-full bg-blue-100 text-blue-700">
+                    {DAY_LABELS[d]}
+                  </span>
+                ))}
+              </div>
               <div className="min-w-0">
                 <p className="font-medium text-gray-800 truncate">
                   {p.clientName} · {p.service}

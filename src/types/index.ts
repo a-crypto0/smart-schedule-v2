@@ -109,7 +109,7 @@ export interface Pattern {
   id: string;
   clientId: string;
   clientName: string;
-  dayOfWeek: number;
+  dayOfWeek: number[];  // 0=일, 1=월, ..., 6=토 (복수 선택)
   service: string;
   workerId: string;
   workerName: string;

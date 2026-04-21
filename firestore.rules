@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read: if true;
+      allow create: if true;
+      allow update: if request.auth != null;
+    }
+    match /clients/{id} {
+      allow read, write: if request.auth != null;
+    }
+    match /schedules/{id} {
+      allow read, write: if request.auth != null;
+    }
+    match /todos/{id} {
+      allow read, write: if request.auth != null;
+    }
+    match /houseCoachShifts/{id} {
+      allow read, write: if request.auth != null;
+    }
+    match /patterns/{id} {
+      allow read, write: if request.auth != null;
+    }
+    match /holidays/{id} {
+      allow read, write: if request.auth != null;
+    }
+    match /settings/{id} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}

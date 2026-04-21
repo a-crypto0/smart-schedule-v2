@@ -20,11 +20,11 @@ interface Props {
 export function PatternModal({ pattern, clients, workers, onClose }: Props) {
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;
-    dayOfWeek: number; startTime: string; endTime: string;
+    dayOfWeek: number[]; startTime: string; endTime: string;
     skipHolidays: boolean; note: string;
   }>({
     clientId: "", service: SERVICES[0], workerId: "",
-    dayOfWeek: 1, startTime: "09:00", endTime: "12:00",
+    dayOfWeek: [1], startTime: "09:00", endTime: "12:00",
     skipHolidays: false, note: "",
   });
 
@@ -34,7 +34,7 @@ export function PatternModal({ pattern, clients, workers, onClose }: Props) {
         clientId: pattern.clientId,
         service: pattern.service,
         workerId: pattern.workerId,
-        dayOfWeek: pattern.dayOfWeek,
+        dayOfWeek: Array.isArray(pattern.dayOfWeek) ? pattern.dayOfWeek : [pattern.dayOfWeek],
         startTime: pattern.startTime,
         endTime: pattern.endTime,
         skipHolidays: pattern.skipHolidays,
@@ -43,15 +43,27 @@ export function PatternModal({ pattern, clients, workers, onClose }: Props) {
     } else {
       setForm({
         clientId: "", service: SERVICES[0], workerId: "",
-        dayOfWeek: 1, startTime: "09:00", endTime: "12:00",
+        dayOfWeek: [1], startTime: "09:00", endTime: "12:00",
         skipHolidays: false, note: "",
       });
     }
   }, [pattern]);
 
-  const set = (k: string, v: string | number | boolean) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+
+  const toggleDay = (i: number) =>
+    setForm((f) => ({
+      ...f,
+      dayOfWeek: f.dayOfWeek.includes(i)
+        ? f.dayOfWeek.filter((d) => d !== i)
+        : [...f.dayOfWeek, i].sort((a, b) => a - b),
+    }));
 
   const handleSave = async () => {
+    if (form.dayOfWeek.length === 0) {
+      toast.error("요일을 하나 이상 선택해주세요.");
+      return;
+    }
     if (!form.clientId || !form.workerId) {
       toast.error("대상자와 지원인력을 선택해주세요.");
       return;
@@ -100,14 +112,14 @@ export function PatternModal({ pattern, clients, workers, onClose }: Props) {
     <Modal isOpen onClose={onClose} title={pattern ? "패턴 수정" : "패턴 추가"}>
       <div className="space-y-3">
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">반복 요일</label>
+          <label className="block text-xs font-medium text-gray-600 mb-1">반복 요일 (복수 선택 가능)</label>
           <div className="flex gap-1">
             {DAY_LABELS.map((label, i) => (
               <button
                 key={i}
-                onClick={() => set("dayOfWeek", i)}
+                onClick={() => toggleDay(i)}
                 className={`flex-1 py-1.5 text-xs rounded border font-medium transition-colors ${
-                  form.dayOfWeek === i
+                  form.dayOfWeek.includes(i)
                     ? "bg-blue-600 text-white border-blue-600"
                     : "border-gray-300 text-gray-600 hover:bg-gray-50"
                 }`}

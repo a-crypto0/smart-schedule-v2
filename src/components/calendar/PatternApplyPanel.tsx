@@ -57,7 +57,10 @@ const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 export function PatternApplyPanel({ patterns, holidaySet, year, month, existingSchedules, userUid, onClose }: Props) {
   const patternInfos = useMemo<PatternInfo[]>(() => {
     return patterns.map((p) => {
-      const dates = getDatesForDayOfWeek(year, month, p.dayOfWeek, p.skipHolidays, holidaySet);
+      const days = Array.isArray(p.dayOfWeek) ? p.dayOfWeek : [p.dayOfWeek];
+      const dates = days
+        .flatMap((dow) => getDatesForDayOfWeek(year, month, dow, p.skipHolidays, holidaySet))
+        .sort();
       const okDates: string[] = [];
       const conflictDates: string[] = [];
 
@@ -158,9 +161,13 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 mb-1">
-                <span className="w-5 h-5 flex items-center justify-center text-xs font-bold rounded-full bg-blue-100 text-blue-700 shrink-0">
-                  {DAY_LABELS[pattern.dayOfWeek]}
-                </span>
+                <div className="flex gap-0.5 shrink-0">
+                  {(Array.isArray(pattern.dayOfWeek) ? pattern.dayOfWeek : [pattern.dayOfWeek]).map((d) => (
+                    <span key={d} className="w-5 h-5 flex items-center justify-center text-xs font-bold rounded-full bg-blue-100 text-blue-700">
+                      {DAY_LABELS[d]}
+                    </span>
+                  ))}
+                </div>
                 <span className="text-xs font-medium text-gray-800 truncate">
                   {pattern.clientName} · {pattern.service}
                 </span>
