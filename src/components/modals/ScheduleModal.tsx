@@ -49,10 +49,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     }
   }, [state]);
 
-  if (!state.isOpen || !state.date) return null;
-
-  // 실시간 계산 미리보기
-  // eslint-disable-next-line react-hooks/rules-of-hooks
+  // 실시간 계산 미리보기 — hooks는 항상 early return 전에 호출해야 함
   const calcResult = useMemo(() => {
     if (!state.date) return null;
     return calcWork(
@@ -60,8 +57,9 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
         service: form.service, isOvernightEnd: form.isOvernightEnd },
       holidays,
     );
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.startTime, form.endTime, form.service, form.isOvernightEnd, state.date, holidays]);
+
+  if (!state.isOpen || !state.date) return null;
 
   const handleSave = async () => {
     if (!form.clientId || !form.workerId) {
