@@ -1,6 +1,6 @@
 // src/services/schedule.service.ts
 import {
-  collection, doc, addDoc, updateDoc, deleteDoc,
+  collection, doc, addDoc, updateDoc, deleteDoc, writeBatch,
   onSnapshot, getDocs, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -44,6 +44,14 @@ export async function saveSchedule(
 
 export async function deleteSchedule(id: string): Promise<void> {
   await deleteDoc(doc(db, COLLECTIONS.SCHEDULES, id));
+}
+
+export async function deleteSchedulesBatch(ids: string[]): Promise<void> {
+  for (let i = 0; i < ids.length; i += 500) {
+    const batch = writeBatch(db);
+    ids.slice(i, i + 500).forEach((id) => batch.delete(doc(db, COLLECTIONS.SCHEDULES, id)));
+    await batch.commit();
+  }
 }
 
 /** 날짜 범위 일회성 조회 — 이월 계산용 */

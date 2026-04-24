@@ -1,6 +1,6 @@
 // src/services/todo.service.ts
 import {
-  collection, doc, addDoc, updateDoc, deleteDoc,
+  collection, doc, addDoc, updateDoc, deleteDoc, writeBatch,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -43,6 +43,14 @@ export async function saveTodo(
 
 export async function deleteTodo(id: string): Promise<void> {
   await deleteDoc(doc(db, COLLECTIONS.TODOS, id));
+}
+
+export async function deleteTodosBatch(ids: string[]): Promise<void> {
+  for (let i = 0; i < ids.length; i += 500) {
+    const batch = writeBatch(db);
+    ids.slice(i, i + 500).forEach((id) => batch.delete(doc(db, COLLECTIONS.TODOS, id)));
+    await batch.commit();
+  }
 }
 
 export async function toggleTodoDone(id: string, isDone: boolean): Promise<void> {
