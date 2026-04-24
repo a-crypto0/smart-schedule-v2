@@ -57,11 +57,12 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
           .map(([service, { used, bonus }]) => {
             const limitHours = client.serviceLimits?.[service];
 
-            // 활동지원 복지부 이월
+            // 활동지원 복지부 이월 (복지부 배정분에만 적용)
             let carryoverHours = 0;
-            if (service === "활동지원" && client.활동지원VoucherType === "복지부" && limitHours !== undefined) {
+            const 복지부Base = service === "활동지원" ? (client.활동지원Voucher?.복지부 ?? 0) : 0;
+            if (service === "활동지원" && 복지부Base > 0) {
               carryoverHours = calcActiveSupportCarryover(
-                client.id, limitHours, historicalSchedules, year, month,
+                client.id, 복지부Base, historicalSchedules, year, month,
               );
             }
             const effectiveLimitHours = limitHours !== undefined ? limitHours + carryoverHours : undefined;
@@ -144,7 +145,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
                     {/* 이월 표시 (활동지원 복지부) */}
                     {carryoverHours > 0 && (
                       <p className="text-[10px] text-blue-500 text-right mb-0.5">
-                        기본 {fmt(client.serviceLimits?.["활동지원"] ?? 0)}h + 이월 {fmt(carryoverHours)}h
+                        복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h
                       </p>
                     )}
 

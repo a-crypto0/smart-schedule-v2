@@ -3,6 +3,7 @@ import type { Schedule } from "@/types";
 
 /**
  * 활동지원(복지부) targetMonth에 이월되는 시간.
+ * - monthlyBase: 복지부 배정 시간만 (서울시·지역구 제외)
  * - 잔여 < 0.5h → 0으로 처리 (버림)
  * - 1월(연초) → 0h (연초 리셋)
  */
