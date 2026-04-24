@@ -36,8 +36,25 @@ function ServiceLimitModal({
   };
   const [dayActivityLimit, setDayActivityLimit] = useState(initDayActivityLimit);
 
-  // 그 외 서비스 한도 (활동지원·주간활동·주간활동(확장형) 제외)
-  const OTHER_SERVICES = SERVICES.filter((s) => s !== "활동지원" && s !== "주간활동" && s !== "주간활동(확장형)");
+  // 장기요양: 등급 + 월 급여 한도 + 서비스별 시간 한도
+  const LTC_SERVICES = ["방문요양", "데이케어", "방문목욕"] as const;
+  const LTC_GRADES = ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원등급"] as const;
+  const [ltcGrade, setLtcGrade] = useState<string>(client.장기요양Grade ?? "");
+  const [ltcAmount, setLtcAmount] = useState<string>(
+    client.장기요양MonthlyAmount !== undefined ? String(client.장기요양MonthlyAmount) : "",
+  );
+  const [ltcLimits, setLtcLimits] = useState<Record<string, string>>(() => {
+    const init: Record<string, string> = {};
+    LTC_SERVICES.forEach((s) => {
+      init[s] = client.serviceLimits?.[s] !== undefined ? String(client.serviceLimits[s]) : "";
+    });
+    return init;
+  });
+
+  // 그 외 서비스 한도 (활동지원·주간활동 계열·장기요양 3종 제외)
+  const OTHER_SERVICES = SERVICES.filter(
+    (s) => s !== "활동지원" && s !== "주간활동" && s !== "주간활동(확장형)" && !LTC_SERVICES.includes(s as typeof LTC_SERVICES[number]),
+  );
   const [limits, setLimits] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
     OTHER_SERVICES.forEach((s) => {
@@ -51,6 +68,7 @@ function ServiceLimitModal({
   );
 
   const parseH = (v: string) => (v.trim() === "" ? undefined : Number(v.trim()));
+  const parseAmt = (v: string) => (v.trim() === "" ? undefined : Number(v.trim().replace(/,/g, "")));
 
   const handleSave = async () => {
     // 활동지원 바우처 파싱
@@ -70,11 +88,23 @@ function ServiceLimitModal({
       toast.error("주간활동: 올바른 시간을 입력해주세요."); return;
     }
 
-    // 그 외 서비스 한도 파싱
+    // 장기요양 금액 파싱
+    const ltcAmountN = parseAmt(ltcAmount);
+    if (ltcAmountN !== undefined && (isNaN(ltcAmountN) || ltcAmountN < 0)) {
+      toast.error("장기요양 월 급여 한도: 올바른 금액을 입력해주세요."); return;
+    }
+
+    // 서비스 한도 통합
     const serviceLimits: Record<string, number> = {};
     if (activityTotal > 0) serviceLimits["활동지원"] = activityTotal;
-    // 주간활동: 선택된 타입의 키에만 저장, 나머지 키는 제거
     if (dayN !== undefined) serviceLimits[dayActivityType === "확장형" ? "주간활동(확장형)" : "주간활동"] = dayN;
+    for (const s of LTC_SERVICES) {
+      const n = parseH(ltcLimits[s]);
+      if (n !== undefined) {
+        if (isNaN(n) || n < 0) { toast.error(`${s}: 올바른 시간을 입력해주세요.`); return; }
+        serviceLimits[s] = n;
+      }
+    }
     for (const s of OTHER_SERVICES) {
       const n = parseH(limits[s]);
       if (n !== undefined) {
@@ -94,6 +124,8 @@ function ServiceLimitModal({
       const updates: Record<string, any> = { serviceLimits };
       updates["활동지원Voucher"] = Object.keys(voucherParsed).length > 0 ? voucherParsed : deleteField();
       updates["주간활동Type"] = dayN !== undefined ? dayActivityType : deleteField();
+      updates["장기요양Grade"] = ltcGrade || deleteField();
+      updates["장기요양MonthlyAmount"] = ltcAmountN !== undefined ? ltcAmountN : deleteField();
       updates["돌봄코치AnnualLimit"] = annualN !== undefined ? annualN : deleteField();
       await saveClient(updates as Partial<Client>, client.id);
       toast.success("한도가 저장됐습니다.");
@@ -104,6 +136,7 @@ function ServiceLimitModal({
   };
 
   const hasCareCoachLimit = limits["돌봄코치"].trim() !== "";
+  const hasAnyLtc = LTC_SERVICES.some((s) => ltcLimits[s].trim() !== "") || ltcGrade || ltcAmount.trim() !== "";
 
   return (
     <Modal isOpen onClose={onClose} title={`${client.name} — 서비스별 월 한도`}>
@@ -167,6 +200,52 @@ function ServiceLimitModal({
               ))}
             </div>
           )}
+        </div>
+
+        {/* 장기요양: 등급 + 월 급여 한도 + 서비스별 시간 */}
+        <div>
+          <div className="flex items-center gap-2 mb-1.5">
+            <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500" />
+            <span className="text-sm text-gray-700 flex-1">장기요양</span>
+          </div>
+          <div className="ml-4 space-y-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-500 w-14">등급</span>
+              <select
+                value={ltcGrade}
+                onChange={(e) => setLtcGrade(e.target.value)}
+                className="border rounded px-2 py-1 text-xs flex-1"
+              >
+                <option value="">선택 안 함</option>
+                {LTC_GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-500 w-14">월 한도</span>
+              <input
+                type="number" min="0"
+                value={ltcAmount}
+                onChange={(e) => setLtcAmount(e.target.value)}
+                placeholder="—"
+                className="border rounded px-2 py-1 text-xs w-32 text-right"
+              />
+              <span className="text-xs text-gray-400">원</span>
+            </div>
+            {LTC_SERVICES.map((s) => (
+              <div key={s} className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }} />
+                <span className="text-xs text-gray-600 w-12">{s}</span>
+                <input
+                  type="number" min="0"
+                  value={ltcLimits[s]}
+                  onChange={(e) => setLtcLimits((l) => ({ ...l, [s]: e.target.value }))}
+                  placeholder="—"
+                  className="border rounded px-2 py-1 text-xs w-20 text-right"
+                />
+                <span className="text-xs text-gray-400">h</span>
+              </div>
+            ))}
+          </div>
         </div>
 
         {/* 그 외 서비스 */}

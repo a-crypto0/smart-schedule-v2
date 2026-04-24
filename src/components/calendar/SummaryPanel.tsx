@@ -48,9 +48,10 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
         const serviceMap = new Map<string, { used: number; bonus: number }>();
         cs.forEach((s) => {
           const prev = serviceMap.get(s.service) ?? { used: 0, bonus: 0 };
+          const bonus = s.bonusHours ?? 0;
           serviceMap.set(s.service, {
-            used: prev.used + (s.hours ?? 0),
-            bonus: prev.bonus + (s.bonusHours ?? 0),
+            used: prev.used + (s.hours ?? 0) + bonus, // 실근무 + 가산 합산
+            bonus: prev.bonus + bonus,
           });
         });
 
@@ -81,8 +82,8 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
           })
           .sort((a, b) => b.usedHours - a.usedHours);
 
-        const totalUsed = cs.reduce((sum, s) => sum + (s.hours ?? 0), 0);
         const totalBonus = cs.reduce((sum, s) => sum + (s.bonusHours ?? 0), 0);
+        const totalUsed = cs.reduce((sum, s) => sum + (s.hours ?? 0), 0) + totalBonus;
         return { client, totalUsed, totalBonus, totalCount: cs.length, services };
       })
       .filter((s): s is ClientSummary => s !== null)
