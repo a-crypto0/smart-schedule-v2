@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { SERVICE_COLORS } from "@/constants";
 import { fmtH } from "@/utils/workCalculation";
+import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/utils/carryover";
 import type { Schedule, Client } from "@/types";
 
 interface ServiceRow {
@@ -10,6 +11,9 @@ interface ServiceRow {
   usedHours: number;
   bonusHours: number;
   limitHours: number | undefined;
+  carryoverHours: number;      // 이월 시간 (활동지원 복지부만)
+  effectiveLimitHours: number | undefined; // limitHours + carryoverHours
+  annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
 }
 
 interface ClientSummary {
@@ -25,6 +29,7 @@ interface Props {
   clients: Client[];
   year: number;
   month: number;
+  historicalSchedules: Schedule[]; // Jan ~ prev month (빈 배열 = 1월)
   onClose: () => void;
 }
 
@@ -32,7 +37,7 @@ function fmt(h: number) {
   return h % 1 === 0 ? String(h) : h.toFixed(1);
 }
 
-export function SummaryPanel({ schedules, clients, year, month, onClose }: Props) {
+export function SummaryPanel({ schedules, clients, year, month, historicalSchedules, onClose }: Props) {
   const summaries = useMemo<ClientSummary[]>(() => {
     return clients
       .map((client) => {
@@ -49,12 +54,29 @@ export function SummaryPanel({ schedules, clients, year, month, onClose }: Props
         });
 
         const services: ServiceRow[] = Array.from(serviceMap.entries())
-          .map(([service, { used, bonus }]) => ({
-            service,
-            usedHours: used,
-            bonusHours: bonus,
-            limitHours: client.serviceLimits?.[service],
-          }))
+          .map(([service, { used, bonus }]) => {
+            const limitHours = client.serviceLimits?.[service];
+
+            // 활동지원 복지부 이월
+            let carryoverHours = 0;
+            if (service === "활동지원" && client.활동지원VoucherType === "복지부" && limitHours !== undefined) {
+              carryoverHours = calcActiveSupportCarryover(
+                client.id, limitHours, historicalSchedules, year, month,
+              );
+            }
+            const effectiveLimitHours = limitHours !== undefined ? limitHours + carryoverHours : undefined;
+
+            // 돌봄코치 연간 통계
+            let annualStats: ServiceRow["annualStats"] = undefined;
+            if (service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined) {
+              const stats = calcCareCoachAnnualStats(
+                client.id, client.돌봄코치AnnualLimit, historicalSchedules, schedules, year,
+              );
+              annualStats = { ...stats, annualLimit: client.돌봄코치AnnualLimit };
+            }
+
+            return { service, usedHours: used, bonusHours: bonus, limitHours, carryoverHours, effectiveLimitHours, annualStats };
+          })
           .sort((a, b) => b.usedHours - a.usedHours);
 
         const totalUsed = cs.reduce((sum, s) => sum + (s.hours ?? 0), 0);
@@ -63,7 +85,7 @@ export function SummaryPanel({ schedules, clients, year, month, onClose }: Props
       })
       .filter((s): s is ClientSummary => s !== null)
       .sort((a, b) => b.totalUsed - a.totalUsed);
-  }, [schedules, clients]);
+  }, [schedules, clients, historicalSchedules, year, month]);
 
   const totalHours = summaries.reduce((sum, s) => sum + s.totalUsed, 0);
   const totalBonus = summaries.reduce((sum, s) => sum + s.totalBonus, 0);
@@ -95,10 +117,11 @@ export function SummaryPanel({ schedules, clients, year, month, onClose }: Props
 
             {/* Per-service rows */}
             <div className="px-3 py-2 space-y-2">
-              {services.map(({ service, usedHours, bonusHours, limitHours }) => {
-                const isOver = limitHours !== undefined && usedHours > limitHours;
-                const pct = limitHours !== undefined ? Math.min((usedHours / limitHours) * 100, 100) : null;
+              {services.map(({ service, usedHours, bonusHours, effectiveLimitHours, carryoverHours, annualStats }) => {
+                const isOver = effectiveLimitHours !== undefined && usedHours > effectiveLimitHours;
+                const pct = effectiveLimitHours !== undefined ? Math.min((usedHours / effectiveLimitHours) * 100, 100) : null;
                 const color = SERVICE_COLORS[service] ?? "#6B7280";
+                const isAnnualOver = annualStats !== undefined && annualStats.remainingAnnual < 0;
 
                 return (
                   <div key={service}>
@@ -112,11 +135,18 @@ export function SummaryPanel({ schedules, clients, year, month, onClose }: Props
                         {bonusHours > 0 && (
                           <span className="text-orange-400 font-normal"> +{fmtH(bonusHours * 60)}</span>
                         )}
-                        {limitHours !== undefined && (
-                          <span className="text-gray-400 font-normal"> / {limitHours}h</span>
+                        {effectiveLimitHours !== undefined && (
+                          <span className="text-gray-400 font-normal"> / {fmt(effectiveLimitHours)}h</span>
                         )}
                       </span>
                     </div>
+
+                    {/* 이월 표시 (활동지원 복지부) */}
+                    {carryoverHours > 0 && (
+                      <p className="text-[10px] text-blue-500 text-right mb-0.5">
+                        기본 {fmt(client.serviceLimits?.["활동지원"] ?? 0)}h + 이월 {fmt(carryoverHours)}h
+                      </p>
+                    )}
 
                     {pct !== null && (
                       <div className="w-full bg-gray-100 rounded-full h-1.5">
@@ -127,10 +157,23 @@ export function SummaryPanel({ schedules, clients, year, month, onClose }: Props
                       </div>
                     )}
 
-                    {isOver && limitHours !== undefined && (
+                    {isOver && effectiveLimitHours !== undefined && (
                       <p className="text-[10px] text-red-500 mt-0.5 text-right">
-                        초과 {fmt(usedHours - limitHours)}h
+                        초과 {fmt(usedHours - effectiveLimitHours)}h
                       </p>
+                    )}
+
+                    {/* 돌봄코치 연간 현황 */}
+                    {annualStats !== undefined && (
+                      <div className="mt-1 flex items-center justify-between">
+                        <span className="text-[10px] text-gray-400">연간 누적</span>
+                        <span className={`text-[10px] font-medium ${isAnnualOver ? "text-red-600" : "text-gray-500"}`}>
+                          {fmt(annualStats.usedSoFar)}h / {fmt(annualStats.annualLimit)}h
+                          {isAnnualOver && (
+                            <span className="text-red-500 ml-1">(초과 {fmt(-annualStats.remainingAnnual)}h)</span>
+                          )}
+                        </span>
+                      </div>
                     )}
                   </div>
                 );

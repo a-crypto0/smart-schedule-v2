@@ -15,7 +15,7 @@ import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
-import { subscribeSchedulesByMonth, saveSchedule } from "@/services/schedule.service";
+import { subscribeSchedulesByMonth, saveSchedule, fetchSchedulesByDateRange } from "@/services/schedule.service";
 import { subscribeTodosByMonth, toggleTodoDone, saveTodo } from "@/services/todo.service";
 import { subscribeHouseCoachShiftsByMonth, saveHouseCoachShift } from "@/services/house-coach.service";
 import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
@@ -55,6 +55,8 @@ export function UnifiedCalendar() {
   const [isCopyMode, setIsCopyMode] = useState(false);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
+  const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
+  const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
@@ -100,6 +102,23 @@ export function UnifiedCalendar() {
   }, [year, month]);
 
   const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
+
+  // 이월 계산용 연초~전월 데이터 — 월 변경 시 일회성 로드
+  useEffect(() => {
+    const key = `${year}-${month}`;
+    if (historicalLoadedFor === key) return;
+    if (month === 1) {
+      setHistoricalSchedules([]);
+      setHistoricalLoadedFor(key);
+      return;
+    }
+    const endMonth = month - 1;
+    const endDate = `${year}-${String(endMonth).padStart(2, "0")}-31`;
+    fetchSchedulesByDateRange(`${year}-01-01`, endDate).then((data) => {
+      setHistoricalSchedules(data);
+      setHistoricalLoadedFor(key);
+    });
+  }, [year, month, historicalLoadedFor]);
 
   // Build 6-week grid
   const gridDates = useMemo<Date[]>(() => {
@@ -299,6 +318,8 @@ export function UnifiedCalendar() {
         workers={workers}
         existingSchedules={scheduleModal.date ? getSchedulesForDate(scheduleModal.date) : EMPTY_SCHEDULES}
         holidays={holidaySet}
+        historicalSchedules={historicalSchedules}
+        allMonthSchedules={schedules}
         onClose={() => setScheduleModal((s) => ({ ...s, isOpen: false }))}
       />
       <TodoModal
@@ -341,6 +362,7 @@ export function UnifiedCalendar() {
             clients={clients}
             year={year}
             month={month}
+            historicalSchedules={historicalSchedules}
             onClose={() => setShowSummaryPanel(false)}
           />
         </>

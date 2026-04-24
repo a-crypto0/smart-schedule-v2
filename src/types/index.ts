@@ -24,6 +24,8 @@ export interface Client {
   isActive: boolean;
   createdAt: ISOTimestamp;
   serviceLimits?: Record<string, number>;  // { "활동지원": 40, "방문요양": 20 }
+  활동지원VoucherType?: "복지부" | "서울시" | "지역구"; // 복지부만 이월 가능
+  돌봄코치AnnualLimit?: number; // 연간 한도 (기본 240h, 매년 변경 가능)
 }
 
 export interface Worker {

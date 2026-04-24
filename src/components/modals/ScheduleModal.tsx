@@ -7,6 +7,7 @@ import { SERVICES } from "@/constants";
 import { saveSchedule, deleteSchedule } from "@/services/schedule.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
+import { calcCareCoachAnnualStats } from "@/utils/carryover";
 import { useAuth } from "@/lib/auth-context";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
@@ -17,10 +18,12 @@ interface Props {
   workers: Worker[];
   existingSchedules: Schedule[];
   holidays: Set<string>;
+  historicalSchedules: Schedule[];  // Jan ~ prev month (이월 계산용)
+  allMonthSchedules: Schedule[];    // 이번달 전체 (돌봄코치 연간 합산용)
   onClose: () => void;
 }
 
-export function ScheduleModal({ state, clients, workers, existingSchedules, holidays, onClose }: Props) {
+export function ScheduleModal({ state, clients, workers, existingSchedules, holidays, historicalSchedules, allMonthSchedules, onClose }: Props) {
   const { user } = useAuth();
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;
@@ -69,6 +72,21 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     const client = clients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
     if (!client || !worker || !user || !calcResult) return;
+
+    // 돌봄코치 연간 한도 체크 (하드 리밋)
+    if (form.service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined) {
+      const { remainingAnnual } = calcCareCoachAnnualStats(
+        form.clientId,
+        client.돌봄코치AnnualLimit,
+        historicalSchedules,
+        allMonthSchedules.filter((s) => s.id !== state.data?.id),
+        new Date(state.date!).getFullYear(),
+      );
+      if (remainingAnnual - calcResult.effectiveHours < 0) {
+        toast.error(`연간 한도 ${client.돌봄코치AnnualLimit}h를 초과합니다. (잔여 ${remainingAnnual.toFixed(1)}h)`);
+        return;
+      }
+    }
 
     // 일일 한도 체크
     const limitH = getDailyLimitHours(form.service);
