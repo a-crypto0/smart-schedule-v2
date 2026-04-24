@@ -1,7 +1,7 @@
 // src/services/schedule.service.ts
 import {
   collection, doc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, where, orderBy, Unsubscribe,
+  onSnapshot, getDocs, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
@@ -44,4 +44,19 @@ export async function saveSchedule(
 
 export async function deleteSchedule(id: string): Promise<void> {
   await deleteDoc(doc(db, COLLECTIONS.SCHEDULES, id));
+}
+
+/** 날짜 범위 일회성 조회 — 이월 계산용 */
+export async function fetchSchedulesByDateRange(
+  startDate: string,
+  endDate: string,
+): Promise<Schedule[]> {
+  const q = query(
+    collection(db, COLLECTIONS.SCHEDULES),
+    where("date", ">=", startDate),
+    where("date", "<=", endDate),
+    orderBy("date"),
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
 }

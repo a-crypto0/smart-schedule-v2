@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { deleteField } from "firebase/firestore";
 import { subscribeClients, saveClient, deleteClient } from "@/services/settings.service";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +22,12 @@ function ServiceLimitModal({
     });
     return init;
   });
+  const [voucherType, setVoucherType] = useState<"복지부" | "서울시" | "지역구" | "">(
+    client.활동지원VoucherType ?? "",
+  );
+  const [careCoachAnnual, setCareCoachAnnual] = useState<string>(
+    client.돌봄코치AnnualLimit !== undefined ? String(client.돌봄코치AnnualLimit) : "",
+  );
 
   const handleSave = async () => {
     const serviceLimits: Record<string, number> = {};
@@ -31,8 +38,18 @@ function ServiceLimitModal({
       if (isNaN(n) || n < 0) { toast.error(`${s}: 올바른 시간을 입력해주세요.`); return; }
       serviceLimits[s] = n;
     }
+    const annualV = careCoachAnnual.trim();
+    let annualN: number | undefined = undefined;
+    if (annualV !== "") {
+      annualN = Number(annualV);
+      if (isNaN(annualN) || annualN < 0) { toast.error("돌봄코치 연간 한도: 올바른 시간을 입력해주세요."); return; }
+    }
     try {
-      await saveClient({ serviceLimits }, client.id);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const updates: Record<string, any> = { serviceLimits };
+      updates["활동지원VoucherType"] = voucherType || deleteField();
+      updates["돌봄코치AnnualLimit"] = annualN !== undefined ? annualN : deleteField();
+      await saveClient(updates as Partial<Client>, client.id);
       toast.success("한도가 저장됐습니다.");
       onClose();
     } catch {
@@ -40,28 +57,67 @@ function ServiceLimitModal({
     }
   };
 
+  const hasActivitiesLimit = limits["활동지원"].trim() !== "";
+  const hasCareCoachLimit = limits["돌봄코치"].trim() !== "";
+
   return (
     <Modal isOpen onClose={onClose} title={`${client.name} — 서비스별 월 한도`}>
       <div className="space-y-2">
         <p className="text-xs text-gray-500 mb-3">비워두면 해당 서비스는 한도 없이 표시됩니다.</p>
         {SERVICES.map((s) => (
-          <div key={s} className="flex items-center gap-3">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }}
-            />
-            <span className="text-sm text-gray-700 flex-1">{s}</span>
-            <div className="flex items-center gap-1">
-              <input
-                type="number"
-                min="0"
-                value={limits[s]}
-                onChange={(e) => setLimits((l) => ({ ...l, [s]: e.target.value }))}
-                placeholder="—"
-                className="border rounded px-2 py-1 text-sm w-20 text-right"
+          <div key={s}>
+            <div className="flex items-center gap-3">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }}
               />
-              <span className="text-xs text-gray-400">h</span>
+              <span className="text-sm text-gray-700 flex-1">{s}</span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min="0"
+                  value={limits[s]}
+                  onChange={(e) => setLimits((l) => ({ ...l, [s]: e.target.value }))}
+                  placeholder="—"
+                  className="border rounded px-2 py-1 text-sm w-20 text-right"
+                />
+                <span className="text-xs text-gray-400">h</span>
+              </div>
             </div>
+            {s === "활동지원" && hasActivitiesLimit && (
+              <div className="ml-5 mt-1.5 flex items-center gap-3">
+                <span className="text-xs text-gray-500">바우처:</span>
+                {(["복지부", "서울시", "지역구"] as const).map((t) => (
+                  <label key={t} className="flex items-center gap-1 text-xs text-gray-600 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="voucherType"
+                      value={t}
+                      checked={voucherType === t}
+                      onChange={() => setVoucherType(t)}
+                    />
+                    {t}
+                  </label>
+                ))}
+                {voucherType && (
+                  <button onClick={() => setVoucherType("")} className="text-xs text-gray-400 hover:text-gray-600">초기화</button>
+                )}
+              </div>
+            )}
+            {s === "돌봄코치" && hasCareCoachLimit && (
+              <div className="ml-5 mt-1.5 flex items-center gap-2">
+                <span className="text-xs text-gray-500">연간 풀:</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={careCoachAnnual}
+                  onChange={(e) => setCareCoachAnnual(e.target.value)}
+                  placeholder="240"
+                  className="border rounded px-2 py-1 text-xs w-20 text-right"
+                />
+                <span className="text-xs text-gray-400">h</span>
+              </div>
+            )}
           </div>
         ))}
         <div className="flex justify-end gap-2 pt-3 border-t mt-3">
