@@ -18,7 +18,7 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
   const { user } = useAuth();
   const [form, setForm] = useState({
     coachId: "", startTime: "20:00", endTime: "08:00",
-    isOvernightEnd: true, note: "",
+    isOvernightEnd: true, breakMinutes: 60, note: "",
   });
 
   useEffect(() => {
@@ -28,16 +28,17 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
         startTime: state.data.startTime,
         endTime: state.data.endTime,
         isOvernightEnd: state.data.isOvernightEnd,
+        breakMinutes: state.data.breakMinutes ?? 60,
         note: state.data.note,
       });
     } else {
-      setForm({ coachId: "", startTime: "20:00", endTime: "08:00", isOvernightEnd: true, note: "" });
+      setForm({ coachId: "", startTime: "20:00", endTime: "08:00", isOvernightEnd: true, breakMinutes: 60, note: "" });
     }
   }, [state]);
 
   if (!state.isOpen || !state.date) return null;
 
-  const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: string, v: string | boolean | number) => setForm((f) => ({ ...f, [k]: v }));
 
   const handleSave = async () => {
     if (!form.coachId || !user) { toast.error("주거코치를 선택해주세요."); return; }
@@ -52,6 +53,7 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
           startTime: form.startTime,
           endTime: form.endTime,
           isOvernightEnd: form.isOvernightEnd,
+          breakMinutes: form.breakMinutes > 0 ? form.breakMinutes : undefined,
           note: form.note,
           createdBy: user.uid,
           updatedBy: user.uid,
@@ -93,10 +95,24 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
             <input type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm cursor-pointer">
+        <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
           <input type="checkbox" checked={form.isOvernightEnd} onChange={(e) => set("isOvernightEnd", e.target.checked)} className="accent-purple-600" />
           익일 종료 (야간 근무)
         </label>
+        <div>
+          <label className="block text-xs font-medium text-gray-600 mb-1">휴게시간</label>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              min={0}
+              step={30}
+              value={form.breakMinutes}
+              onChange={(e) => set("breakMinutes", Math.max(0, Number(e.target.value)))}
+              className="w-24 border rounded px-2 py-1.5 text-sm"
+            />
+            <span className="text-sm text-gray-500">분</span>
+          </div>
+        </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">메모</label>
           <input type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" placeholder="선택사항" />

@@ -44,7 +44,9 @@ export interface Schedule {
   workerName: string;
   startTime: TimeString;
   endTime: TimeString;
-  hours: number;
+  hours: number;           // 실근무 시간 (휴게 공제 후)
+  bonusHours?: number;     // 가산 시간
+  isOvernightEnd?: boolean; // 익일 종료 여부
   note: string;
   createdBy: string;
   updatedBy: string;
@@ -67,7 +69,6 @@ export interface Todo {
   updatedAt: ISOTimestamp;
 }
 
-// Simplified house coach shift — no payroll calc in Phase 1
 export interface HouseCoachShift {
   id: string;
   coachId: string;
@@ -75,7 +76,8 @@ export interface HouseCoachShift {
   date: DateString;
   startTime: TimeString;
   endTime: TimeString;
-  isOvernightEnd: boolean;   // true = 익일 종료 (예: 09:00 다음날)
+  isOvernightEnd: boolean;  // true = 익일 종료 (예: 09:00 다음날)
+  breakMinutes?: number;    // 실제 휴게시간 (분 단위, 직접 입력)
   note: string;
   createdBy: string;
   updatedBy: string;
