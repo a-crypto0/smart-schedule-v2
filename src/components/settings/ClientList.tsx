@@ -15,39 +15,61 @@ function ServiceLimitModal({
   client: Client;
   onClose: () => void;
 }) {
+  // 활동지원: 바우처별 개별 입력 (복지부만 이월 적용)
+  const [voucher, setVoucher] = useState({
+    복지부: client.활동지원Voucher?.복지부 !== undefined ? String(client.활동지원Voucher.복지부) : "",
+    서울시: client.활동지원Voucher?.서울시 !== undefined ? String(client.활동지원Voucher.서울시) : "",
+    지역구: client.활동지원Voucher?.지역구 !== undefined ? String(client.활동지원Voucher.지역구) : "",
+  });
+
+  // 활동지원 외 서비스 한도
   const [limits, setLimits] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
-    SERVICES.forEach((s) => {
+    SERVICES.filter((s) => s !== "활동지원").forEach((s) => {
       init[s] = client.serviceLimits?.[s] !== undefined ? String(client.serviceLimits[s]) : "";
     });
     return init;
   });
-  const [voucherType, setVoucherType] = useState<"복지부" | "서울시" | "지역구" | "">(
-    client.활동지원VoucherType ?? "",
-  );
+
   const [careCoachAnnual, setCareCoachAnnual] = useState<string>(
     client.돌봄코치AnnualLimit !== undefined ? String(client.돌봄코치AnnualLimit) : "",
   );
 
+  const parseH = (v: string) => (v.trim() === "" ? undefined : Number(v.trim()));
+
   const handleSave = async () => {
+    // 활동지원 바우처 파싱
+    const voucherParsed: { 복지부?: number; 서울시?: number; 지역구?: number } = {};
+    for (const k of ["복지부", "서울시", "지역구"] as const) {
+      const n = parseH(voucher[k]);
+      if (n !== undefined) {
+        if (isNaN(n) || n < 0) { toast.error(`활동지원 ${k}: 올바른 시간을 입력해주세요.`); return; }
+        voucherParsed[k] = n;
+      }
+    }
+    const activityTotal = Object.values(voucherParsed).reduce((s, v) => s + (v ?? 0), 0);
+
+    // 나머지 서비스 한도 파싱
     const serviceLimits: Record<string, number> = {};
-    for (const s of SERVICES) {
-      const v = limits[s].trim();
-      if (v === "") continue;
-      const n = Number(v);
-      if (isNaN(n) || n < 0) { toast.error(`${s}: 올바른 시간을 입력해주세요.`); return; }
-      serviceLimits[s] = n;
+    if (activityTotal > 0) serviceLimits["활동지원"] = activityTotal;
+    for (const s of SERVICES.filter((sv) => sv !== "활동지원")) {
+      const n = parseH(limits[s]);
+      if (n !== undefined) {
+        if (isNaN(n) || n < 0) { toast.error(`${s}: 올바른 시간을 입력해주세요.`); return; }
+        serviceLimits[s] = n;
+      }
     }
-    const annualV = careCoachAnnual.trim();
-    let annualN: number | undefined = undefined;
-    if (annualV !== "") {
-      annualN = Number(annualV);
-      if (isNaN(annualN) || annualN < 0) { toast.error("돌봄코치 연간 한도: 올바른 시간을 입력해주세요."); return; }
+
+    // 돌봄코치 연간 한도
+    const annualN = parseH(careCoachAnnual);
+    if (annualN !== undefined && (isNaN(annualN) || annualN < 0)) {
+      toast.error("돌봄코치 연간 한도: 올바른 시간을 입력해주세요."); return;
     }
+
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const updates: Record<string, any> = { serviceLimits };
-      updates["활동지원VoucherType"] = voucherType || deleteField();
+      updates["활동지원Voucher"] = Object.keys(voucherParsed).length > 0 ? voucherParsed : deleteField();
       updates["돌봄코치AnnualLimit"] = annualN !== undefined ? annualN : deleteField();
       await saveClient(updates as Partial<Client>, client.id);
       toast.success("한도가 저장됐습니다.");
@@ -57,20 +79,45 @@ function ServiceLimitModal({
     }
   };
 
-  const hasActivitiesLimit = limits["활동지원"].trim() !== "";
   const hasCareCoachLimit = limits["돌봄코치"].trim() !== "";
 
   return (
     <Modal isOpen onClose={onClose} title={`${client.name} — 서비스별 월 한도`}>
       <div className="space-y-2">
         <p className="text-xs text-gray-500 mb-3">비워두면 해당 서비스는 한도 없이 표시됩니다.</p>
-        {SERVICES.map((s) => (
+
+        {/* 활동지원: 바우처별 개별 입력 */}
+        <div>
+          <div className="flex items-center gap-2 mb-1.5">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS["활동지원"] ?? "#6B7280" }} />
+            <span className="text-sm text-gray-700">활동지원</span>
+            {activityTotalDisplay(voucher) > 0 && (
+              <span className="text-xs text-gray-400 ml-auto">총 {activityTotalDisplay(voucher)}h</span>
+            )}
+          </div>
+          <div className="ml-4 space-y-1">
+            {(["복지부", "서울시", "지역구"] as const).map((t) => (
+              <div key={t} className="flex items-center gap-2">
+                <span className="text-xs text-gray-500 w-12">{t}{t === "복지부" ? " ↺" : ""}</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={voucher[t]}
+                  onChange={(e) => setVoucher((v) => ({ ...v, [t]: e.target.value }))}
+                  placeholder="—"
+                  className="border rounded px-2 py-1 text-xs w-20 text-right"
+                />
+                <span className="text-xs text-gray-400">h</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 나머지 서비스 */}
+        {SERVICES.filter((s) => s !== "활동지원").map((s) => (
           <div key={s}>
             <div className="flex items-center gap-3">
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }}
-              />
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }} />
               <span className="text-sm text-gray-700 flex-1">{s}</span>
               <div className="flex items-center gap-1">
                 <input
@@ -84,26 +131,6 @@ function ServiceLimitModal({
                 <span className="text-xs text-gray-400">h</span>
               </div>
             </div>
-            {s === "활동지원" && hasActivitiesLimit && (
-              <div className="ml-5 mt-1.5 flex items-center gap-3">
-                <span className="text-xs text-gray-500">바우처:</span>
-                {(["복지부", "서울시", "지역구"] as const).map((t) => (
-                  <label key={t} className="flex items-center gap-1 text-xs text-gray-600 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="voucherType"
-                      value={t}
-                      checked={voucherType === t}
-                      onChange={() => setVoucherType(t)}
-                    />
-                    {t}
-                  </label>
-                ))}
-                {voucherType && (
-                  <button onClick={() => setVoucherType("")} className="text-xs text-gray-400 hover:text-gray-600">초기화</button>
-                )}
-              </div>
-            )}
             {s === "돌봄코치" && hasCareCoachLimit && (
               <div className="ml-5 mt-1.5 flex items-center gap-2">
                 <span className="text-xs text-gray-500">연간 풀:</span>
@@ -120,6 +147,7 @@ function ServiceLimitModal({
             )}
           </div>
         ))}
+
         <div className="flex justify-end gap-2 pt-3 border-t mt-3">
           <Button variant="secondary" size="sm" onClick={onClose}>취소</Button>
           <Button size="sm" onClick={handleSave}>저장</Button>
@@ -127,6 +155,10 @@ function ServiceLimitModal({
       </div>
     </Modal>
   );
+}
+
+function activityTotalDisplay(v: { 복지부: string; 서울시: string; 지역구: string }): number {
+  return (Number(v.복지부) || 0) + (Number(v.서울시) || 0) + (Number(v.지역구) || 0);
 }
 
 export function ClientList() {
