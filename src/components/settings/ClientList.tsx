@@ -15,17 +15,32 @@ function ServiceLimitModal({
   client: Client;
   onClose: () => void;
 }) {
-  // 활동지원: 바우처별 개별 입력 (복지부만 이월 적용)
+  // 활동지원: 바우처별 개별 입력 (복지부만 이월)
   const [voucher, setVoucher] = useState({
     복지부: client.활동지원Voucher?.복지부 !== undefined ? String(client.활동지원Voucher.복지부) : "",
     서울시: client.활동지원Voucher?.서울시 !== undefined ? String(client.활동지원Voucher.서울시) : "",
     지역구: client.활동지원Voucher?.지역구 !== undefined ? String(client.활동지원Voucher.지역구) : "",
   });
 
-  // 활동지원 외 서비스 한도
+  // 주간활동: 기본형 / 확장형 라디오 + 한도
+  const initDayActivityType = (): "기본형" | "확장형" => {
+    if (client.주간활동Type) return client.주간활동Type;
+    if (client.serviceLimits?.["주간활동(확장형)"] !== undefined) return "확장형";
+    return "기본형";
+  };
+  const [dayActivityType, setDayActivityType] = useState<"기본형" | "확장형">(initDayActivityType);
+  const initDayActivityLimit = () => {
+    const key = client.주간활동Type === "확장형" || (!client.주간활동Type && client.serviceLimits?.["주간활동(확장형)"] !== undefined)
+      ? "주간활동(확장형)" : "주간활동";
+    return client.serviceLimits?.[key] !== undefined ? String(client.serviceLimits[key]) : "";
+  };
+  const [dayActivityLimit, setDayActivityLimit] = useState(initDayActivityLimit);
+
+  // 그 외 서비스 한도 (활동지원·주간활동·주간활동(확장형) 제외)
+  const OTHER_SERVICES = SERVICES.filter((s) => s !== "활동지원" && s !== "주간활동" && s !== "주간활동(확장형)");
   const [limits, setLimits] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
-    SERVICES.filter((s) => s !== "활동지원").forEach((s) => {
+    OTHER_SERVICES.forEach((s) => {
       init[s] = client.serviceLimits?.[s] !== undefined ? String(client.serviceLimits[s]) : "";
     });
     return init;
@@ -49,10 +64,18 @@ function ServiceLimitModal({
     }
     const activityTotal = Object.values(voucherParsed).reduce((s, v) => s + (v ?? 0), 0);
 
-    // 나머지 서비스 한도 파싱
+    // 주간활동 한도 파싱
+    const dayN = parseH(dayActivityLimit);
+    if (dayN !== undefined && (isNaN(dayN) || dayN < 0)) {
+      toast.error("주간활동: 올바른 시간을 입력해주세요."); return;
+    }
+
+    // 그 외 서비스 한도 파싱
     const serviceLimits: Record<string, number> = {};
     if (activityTotal > 0) serviceLimits["활동지원"] = activityTotal;
-    for (const s of SERVICES.filter((sv) => sv !== "활동지원")) {
+    // 주간활동: 선택된 타입의 키에만 저장, 나머지 키는 제거
+    if (dayN !== undefined) serviceLimits[dayActivityType === "확장형" ? "주간활동(확장형)" : "주간활동"] = dayN;
+    for (const s of OTHER_SERVICES) {
       const n = parseH(limits[s]);
       if (n !== undefined) {
         if (isNaN(n) || n < 0) { toast.error(`${s}: 올바른 시간을 입력해주세요.`); return; }
@@ -70,6 +93,7 @@ function ServiceLimitModal({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const updates: Record<string, any> = { serviceLimits };
       updates["활동지원Voucher"] = Object.keys(voucherParsed).length > 0 ? voucherParsed : deleteField();
+      updates["주간활동Type"] = dayN !== undefined ? dayActivityType : deleteField();
       updates["돌봄코치AnnualLimit"] = annualN !== undefined ? annualN : deleteField();
       await saveClient(updates as Partial<Client>, client.id);
       toast.success("한도가 저장됐습니다.");
@@ -89,7 +113,7 @@ function ServiceLimitModal({
         {/* 활동지원: 바우처별 개별 입력 */}
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS["활동지원"] ?? "#6B7280" }} />
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS["활동지원"] }} />
             <span className="text-sm text-gray-700">활동지원</span>
             {activityTotalDisplay(voucher) > 0 && (
               <span className="text-xs text-gray-400 ml-auto">총 {activityTotalDisplay(voucher)}h</span>
@@ -98,10 +122,9 @@ function ServiceLimitModal({
           <div className="ml-4 space-y-1">
             {(["복지부", "서울시", "지역구"] as const).map((t) => (
               <div key={t} className="flex items-center gap-2">
-                <span className="text-xs text-gray-500 w-12">{t}{t === "복지부" ? " ↺" : ""}</span>
+                <span className="text-xs text-gray-500 w-14">{t}{t === "복지부" ? " ↺" : ""}</span>
                 <input
-                  type="number"
-                  min="0"
+                  type="number" min="0"
                   value={voucher[t]}
                   onChange={(e) => setVoucher((v) => ({ ...v, [t]: e.target.value }))}
                   placeholder="—"
@@ -113,16 +136,48 @@ function ServiceLimitModal({
           </div>
         </div>
 
-        {/* 나머지 서비스 */}
-        {SERVICES.filter((s) => s !== "활동지원").map((s) => (
+        {/* 주간활동: 기본형 / 확장형 라디오 */}
+        <div>
+          <div className="flex items-center gap-3">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS["주간활동"] }} />
+            <span className="text-sm text-gray-700 flex-1">주간활동</span>
+            <div className="flex items-center gap-1">
+              <input
+                type="number" min="0"
+                value={dayActivityLimit}
+                onChange={(e) => setDayActivityLimit(e.target.value)}
+                placeholder="—"
+                className="border rounded px-2 py-1 text-sm w-20 text-right"
+              />
+              <span className="text-xs text-gray-400">h</span>
+            </div>
+          </div>
+          {dayActivityLimit.trim() !== "" && (
+            <div className="ml-5 mt-1.5 flex items-center gap-4">
+              {(["기본형", "확장형"] as const).map((t) => (
+                <label key={t} className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="dayActivityType"
+                    checked={dayActivityType === t}
+                    onChange={() => setDayActivityType(t)}
+                  />
+                  {t}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 그 외 서비스 */}
+        {OTHER_SERVICES.map((s) => (
           <div key={s}>
             <div className="flex items-center gap-3">
               <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }} />
               <span className="text-sm text-gray-700 flex-1">{s}</span>
               <div className="flex items-center gap-1">
                 <input
-                  type="number"
-                  min="0"
+                  type="number" min="0"
                   value={limits[s]}
                   onChange={(e) => setLimits((l) => ({ ...l, [s]: e.target.value }))}
                   placeholder="—"
@@ -135,8 +190,7 @@ function ServiceLimitModal({
               <div className="ml-5 mt-1.5 flex items-center gap-2">
                 <span className="text-xs text-gray-500">연간 풀:</span>
                 <input
-                  type="number"
-                  min="0"
+                  type="number" min="0"
                   value={careCoachAnnual}
                   onChange={(e) => setCareCoachAnnual(e.target.value)}
                   placeholder="240"
