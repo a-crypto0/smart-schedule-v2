@@ -15,8 +15,8 @@ import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
-import { subscribeSchedulesByMonth, saveSchedule, fetchSchedulesByDateRange } from "@/services/schedule.service";
-import { subscribeTodosByMonth, toggleTodoDone, saveTodo } from "@/services/todo.service";
+import { subscribeSchedulesByMonth, saveSchedule, fetchSchedulesByDateRange, deleteSchedulesBatch } from "@/services/schedule.service";
+import { subscribeTodosByMonth, toggleTodoDone, saveTodo, deleteTodosBatch } from "@/services/todo.service";
 import { subscribeHouseCoachShiftsByMonth, saveHouseCoachShift } from "@/services/house-coach.service";
 import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
 import { subscribeHolidays, buildHolidaySet } from "@/services/holiday.service";
@@ -224,6 +224,36 @@ export function UnifiedCalendar() {
   const nextMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1));
   const goToday = () => setCurrentDate(new Date());
 
+  const handleMonthDelete = async () => {
+    // Determine which schedules/todos to delete based on active filter
+    const targetSchedules = schedules
+      .filter((s) => !filterClient || s.clientId === filterClient)
+      .filter((s) => !filterWorker || s.workerId === filterWorker);
+    // Todos: filtered by client only (no worker concept); if worker filter active, skip todos
+    const targetTodos = filterWorker
+      ? []
+      : todos.filter((t) => !filterClient || t.clientId === filterClient);
+
+    const filterLabel = filterClient
+      ? `대상자 "${clients.find((c) => c.id === filterClient)?.name ?? filterClient}"`
+      : filterWorker
+      ? `지원인력 "${allWorkers.find((w) => w.id === filterWorker)?.name ?? filterWorker}"`
+      : "전체";
+
+    const msg = `${year}년 ${month}월 [${filterLabel}] 데이터를 삭제합니다.\n근무 ${targetSchedules.length}건${targetTodos.length > 0 ? ` · 일정 ${targetTodos.length}건` : ""}`;
+    if (!window.confirm(msg)) return;
+
+    try {
+      await Promise.all([
+        deleteSchedulesBatch(targetSchedules.map((s) => s.id)),
+        deleteTodosBatch(targetTodos.map((t) => t.id)),
+      ]);
+      toast.success("삭제 완료");
+    } catch {
+      toast.error("삭제 중 오류가 발생했습니다.");
+    }
+  };
+
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
     <div className="flex flex-col h-full">
@@ -238,6 +268,7 @@ export function UnifiedCalendar() {
           <Button variant="secondary" size="sm" onClick={goToday}>오늘</Button>
           <Button variant="secondary" size="sm" onClick={() => setShowPatternPanel(true)}>패턴</Button>
           <Button variant="secondary" size="sm" onClick={() => setShowSummaryPanel(true)}>현황</Button>
+          <Button variant="secondary" size="sm" onClick={handleMonthDelete} className="text-red-600 hover:text-red-700">이달 삭제</Button>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <select value={filterClient} onChange={(e) => setFilterClient(e.target.value)} className="border rounded px-2 py-1 text-xs">
