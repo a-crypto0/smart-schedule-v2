@@ -11,8 +11,9 @@ interface ServiceRow {
   usedHours: number;
   bonusHours: number;
   limitHours: number | undefined;
-  carryoverHours: number;      // 이월 시간 (활동지원 복지부만)
-  effectiveLimitHours: number | undefined; // limitHours + carryoverHours
+  carryoverHours: number;
+  복지부Base: number;
+  effectiveLimitHours: number | undefined;
   annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
 }
 
@@ -76,7 +77,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
               annualStats = { ...stats, annualLimit: client.돌봄코치AnnualLimit };
             }
 
-            return { service, usedHours: used, bonusHours: bonus, limitHours, carryoverHours, effectiveLimitHours, annualStats };
+            return { service, usedHours: used, bonusHours: bonus, limitHours, carryoverHours, 복지부Base, effectiveLimitHours, annualStats };
           })
           .sort((a, b) => b.usedHours - a.usedHours);
 
@@ -118,7 +119,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
 
             {/* Per-service rows */}
             <div className="px-3 py-2 space-y-2">
-              {services.map(({ service, usedHours, bonusHours, effectiveLimitHours, carryoverHours, annualStats }) => {
+              {services.map(({ service, usedHours, bonusHours, effectiveLimitHours, carryoverHours, 복지부Base, annualStats }) => {
                 const isOver = effectiveLimitHours !== undefined && usedHours > effectiveLimitHours;
                 const pct = effectiveLimitHours !== undefined ? Math.min((usedHours / effectiveLimitHours) * 100, 100) : null;
                 const color = SERVICE_COLORS[service] ?? "#6B7280";
