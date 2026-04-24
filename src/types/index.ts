@@ -25,6 +25,7 @@ export interface Client {
   createdAt: ISOTimestamp;
   serviceLimits?: Record<string, number>;  // { "활동지원": 40, "방문요양": 20 }
   활동지원Voucher?: { 복지부?: number; 서울시?: number; 지역구?: number }; // 복지부만 이월, 합계 = serviceLimits["활동지원"]
+  주간활동Type?: "기본형" | "확장형"; // 한도는 선택된 서비스 키에 저장
   돌봄코치AnnualLimit?: number; // 연간 한도 (기본 240h, 매년 변경 가능)
 }
 
