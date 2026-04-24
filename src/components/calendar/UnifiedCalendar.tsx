@@ -298,6 +298,7 @@ export function UnifiedCalendar() {
         clients={clients}
         workers={workers}
         existingSchedules={scheduleModal.date ? getSchedulesForDate(scheduleModal.date) : EMPTY_SCHEDULES}
+        holidays={holidaySet}
         onClose={() => setScheduleModal((s) => ({ ...s, isOpen: false }))}
       />
       <TodoModal

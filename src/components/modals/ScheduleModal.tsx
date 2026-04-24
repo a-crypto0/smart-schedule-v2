@@ -1,11 +1,12 @@
 // src/components/modals/ScheduleModal.tsx
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES } from "@/constants";
 import { saveSchedule, deleteSchedule } from "@/services/schedule.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
+import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
 import { useAuth } from "@/lib/auth-context";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
@@ -15,17 +16,18 @@ interface Props {
   clients: Client[];
   workers: Worker[];
   existingSchedules: Schedule[];
+  holidays: Set<string>;
   onClose: () => void;
 }
 
-export function ScheduleModal({ state, clients, workers, existingSchedules, onClose }: Props) {
+export function ScheduleModal({ state, clients, workers, existingSchedules, holidays, onClose }: Props) {
   const { user } = useAuth();
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;
-    startTime: string; endTime: string; note: string;
+    startTime: string; endTime: string; isOvernightEnd: boolean; note: string;
   }>({
     clientId: "", service: SERVICES[0], workerId: "",
-    startTime: "09:00", endTime: "12:00", note: "",
+    startTime: "09:00", endTime: "12:00", isOvernightEnd: false, note: "",
   });
 
   useEffect(() => {
@@ -36,20 +38,30 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, onCl
         workerId: state.data.workerId,
         startTime: state.data.startTime,
         endTime: state.data.endTime,
+        isOvernightEnd: state.data.isOvernightEnd ?? false,
         note: state.data.note,
       });
     } else {
-      setForm({ clientId: "", service: SERVICES[0], workerId: "", startTime: "09:00", endTime: "12:00", note: "" });
+      setForm({
+        clientId: "", service: SERVICES[0], workerId: "",
+        startTime: "09:00", endTime: "12:00", isOvernightEnd: false, note: "",
+      });
     }
   }, [state]);
 
   if (!state.isOpen || !state.date) return null;
 
-  const calcHours = () => {
-    const [sh, sm] = form.startTime.split(":").map(Number);
-    const [eh, em] = form.endTime.split(":").map(Number);
-    return Math.max(0, (eh * 60 + em - sh * 60 - sm) / 60);
-  };
+  // 실시간 계산 미리보기
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const calcResult = useMemo(() => {
+    if (!state.date) return null;
+    return calcWork(
+      { date: state.date, startTime: form.startTime, endTime: form.endTime,
+        service: form.service, isOvernightEnd: form.isOvernightEnd },
+      holidays,
+    );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.startTime, form.endTime, form.service, form.isOvernightEnd, state.date, holidays]);
 
   const handleSave = async () => {
     if (!form.clientId || !form.workerId) {
@@ -58,16 +70,34 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, onCl
     }
     const client = clients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
-    if (!client || !worker || !user) return;
+    if (!client || !worker || !user || !calcResult) return;
+
+    // 일일 한도 체크
+    const limitH = getDailyLimitHours(form.service);
+    if (limitH !== undefined) {
+      const todayHours = existingSchedules
+        .filter((s) => s.id !== state.data?.id && s.workerId === form.workerId)
+        .reduce((sum, s) => sum + (s.hours ?? 0), 0);
+      const newHours = calcResult.effectiveHours;
+      if (todayHours + newHours > limitH) {
+        const msg = `일일 ${limitH}시간을 초과합니다. (현재 ${todayHours}h + 신규 ${newHours.toFixed(1)}h)`;
+        if (isDailyLimitHard(form.service)) {
+          toast.error(msg);
+          return;
+        }
+        toast(msg, { icon: "⚠️" });
+      }
+    }
 
     const slots = existingSchedules.map((s) => ({
       startTime: s.startTime, endTime: s.endTime,
-      workerId: s.workerId, clientId: s.clientId, id: s.id,
+      workerId: s.workerId, clientId: s.clientId,
+      service: s.service, id: s.id,
     }));
     const newSlot = {
       startTime: form.startTime, endTime: form.endTime,
       workerId: form.workerId, clientId: form.clientId,
-      id: state.data?.id,
+      service: form.service, id: state.data?.id,
     };
     const workerConflict = checkWorkerOverlap(newSlot, slots);
     if (workerConflict.hasOverlap) { toast.error(workerConflict.message); return; }
@@ -85,7 +115,9 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, onCl
           workerName: worker.name,
           startTime: form.startTime,
           endTime: form.endTime,
-          hours: calcHours(),
+          hours: calcResult.effectiveHours,
+          bonusHours: calcResult.bonusHours > 0 ? calcResult.bonusHours : undefined,
+          isOvernightEnd: form.isOvernightEnd || undefined,
           note: form.note,
           createdBy: user.uid,
           updatedBy: user.uid,
@@ -111,7 +143,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, onCl
     }
   };
 
-  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "근무 추가" : "근무 수정"}>
@@ -150,6 +182,23 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, onCl
             <input type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
           </div>
         </div>
+        <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={form.isOvernightEnd}
+            onChange={(e) => set("isOvernightEnd", e.target.checked)}
+            className="accent-blue-600"
+          />
+          익일 종료 (야간 근무)
+        </label>
+
+        {/* 계산 미리보기 */}
+        {calcResult && calcResult.rawMinutes > 0 && (
+          <div className="rounded bg-blue-50 px-3 py-2 text-xs text-blue-800">
+            {calcResult.label}
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">메모</label>
           <input type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" placeholder="선택사항" />
