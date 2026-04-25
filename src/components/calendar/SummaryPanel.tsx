@@ -64,7 +64,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
             const 복지부Base = service === "활동지원" ? (client.활동지원Voucher?.복지부 ?? 0) : 0;
             if (service === "활동지원" && 복지부Base > 0) {
               carryoverHours = calcActiveSupportCarryover(
-                client.id, 복지부Base, historicalSchedules, year, month,
+                client.id, 복지부Base, client, historicalSchedules, year, month,
               );
             }
             const effectiveLimitHours = limitHours !== undefined ? limitHours + carryoverHours : undefined;

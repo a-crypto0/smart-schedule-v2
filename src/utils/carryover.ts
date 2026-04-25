@@ -1,21 +1,31 @@
 // src/utils/carryover.ts
-import type { Schedule } from "@/types";
+import type { Schedule, Client } from "@/types";
 
 /**
- * 활동지원(복지부) targetMonth에 이월되는 시간.
- * - monthlyBase: 복지부 배정 시간만 (서울시·지역구 제외)
+ * 활동지원(복지부)만 이월 가능.
+ * targetMonth에 이월되는 시간.
+ * - 지정된 시작월에서 초기값 시작
+ * - 이후 월부터는 전월 잔여 자동 계산
  * - 잔여 < 0.5h → 0으로 처리 (버림)
- * - 1월(연초) → 0h (연초 리셋)
  */
 export function calcActiveSupportCarryover(
   clientId: string,
   monthlyBase: number,
+  client: Client,
   historicalSchedules: Schedule[],
   targetYear: number,
   targetMonth: number,
 ): number {
+  const startMonth = client.활동지원CarryoverStartMonth ?? 1;
+
+  // 시작월이면 초기값 사용
+  if (targetMonth === startMonth) {
+    return client.활동지원InitialCarryover ?? 0;
+  }
+
   let balance = 0;
-  for (let m = 1; m < targetMonth; m++) {
+  // 시작월부터 계산 시작
+  for (let m = startMonth; m < targetMonth; m++) {
     const prefix = `${targetYear}-${String(m).padStart(2, "0")}-`;
     const used = historicalSchedules
       .filter((s) => s.clientId === clientId && s.service === "활동지원" && s.date.startsWith(prefix))

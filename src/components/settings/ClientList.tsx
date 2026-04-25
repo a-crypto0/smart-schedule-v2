@@ -22,6 +22,14 @@ function ServiceLimitModal({
     지역구: client.활동지원Voucher?.지역구 !== undefined ? String(client.활동지원Voucher.지역구) : "",
   });
 
+  // 복지부 이월 설정
+  const [carryoverStartMonth, setCarryoverStartMonth] = useState<string>(
+    client.활동지원CarryoverStartMonth !== undefined ? String(client.활동지원CarryoverStartMonth) : "1",
+  );
+  const [initialCarryover, setInitialCarryover] = useState<string>(
+    client.활동지원InitialCarryover !== undefined ? String(client.활동지원InitialCarryover) : "",
+  );
+
   // 주간활동: 기본형 / 확장형 라디오 + 한도
   const initDayActivityType = (): "기본형" | "확장형" => {
     if (client.주간활동Type) return client.주간활동Type;
@@ -119,10 +127,19 @@ function ServiceLimitModal({
       toast.error("돌봄코치 연간 한도: 올바른 시간을 입력해주세요."); return;
     }
 
+    // 복지부 이월 설정 파싱
+    const carryoverStartMonthN = parseInt(carryoverStartMonth, 10);
+    const initialCarryoverN = parseH(initialCarryover);
+    if (initialCarryoverN !== undefined && (isNaN(initialCarryoverN) || initialCarryoverN < 0)) {
+      toast.error("복지부 시작 이월값: 올바른 시간을 입력해주세요."); return;
+    }
+
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const updates: Record<string, any> = { serviceLimits };
       updates["활동지원Voucher"] = Object.keys(voucherParsed).length > 0 ? voucherParsed : deleteField();
+      updates["활동지원CarryoverStartMonth"] = carryoverStartMonthN;
+      updates["활동지원InitialCarryover"] = initialCarryoverN !== undefined ? initialCarryoverN : deleteField();
       updates["주간활동Type"] = dayN !== undefined ? dayActivityType : deleteField();
       updates["장기요양Grade"] = ltcGrade || deleteField();
       updates["장기요양MonthlyAmount"] = ltcAmountN !== undefined ? ltcAmountN : deleteField();
@@ -166,6 +183,36 @@ function ServiceLimitModal({
                 <span className="text-xs text-gray-400">h</span>
               </div>
             ))}
+          </div>
+
+          {/* 복지부 이월 설정 */}
+          <div className="ml-4 mt-2 pt-2 border-t border-gray-200 space-y-1">
+            <div className="text-xs text-gray-600 font-medium mb-1">복지부 이월 설정</div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-500 w-14">시작월</span>
+              <select
+                value={carryoverStartMonth}
+                onChange={(e) => setCarryoverStartMonth(e.target.value)}
+                className="border rounded px-2 py-1 text-xs flex-1"
+              >
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
+                  <option key={m} value={m}>
+                    {m}월
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-500 w-14">시작값</span>
+              <input
+                type="number" min="0" step="0.5"
+                value={initialCarryover}
+                onChange={(e) => setInitialCarryover(e.target.value)}
+                placeholder="—"
+                className="border rounded px-2 py-1 text-xs flex-1 text-right"
+              />
+              <span className="text-xs text-gray-400">h</span>
+            </div>
           </div>
         </div>
 
