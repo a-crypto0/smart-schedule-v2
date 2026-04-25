@@ -25,6 +25,8 @@ export interface Client {
   createdAt: ISOTimestamp;
   serviceLimits?: Record<string, number>;  // { "활동지원": 40, "방문요양": 20 }
   활동지원Voucher?: { 복지부?: number; 서울시?: number; 지역구?: number }; // 복지부만 이월, 합계 = serviceLimits["활동지원"]
+  활동지원CarryoverStartMonth?: number;    // 1~12 (복지부 이월 시작월, 미설정 시 1월)
+  활동지원InitialCarryover?: number;       // 복지부 초기 이월값 (예: 5.5)
   주간활동Type?: "기본형" | "확장형"; // 한도는 선택된 서비스 키에 저장
   장기요양Grade?: string;          // "1등급"~"5등급" | "인지지원등급"
   장기요양MonthlyAmount?: number;  // 월 급여 한도 (원)
