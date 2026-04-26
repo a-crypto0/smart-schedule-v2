@@ -394,7 +394,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       </div>
 
       {/* Calendar grid */}
-      <div className="grid grid-cols-7 flex-1 border-l border-t overflow-auto">
+      <div className="grid grid-cols-7 auto-rows-max flex-1 border-l border-t overflow-auto">
         {gridDates.map((d) => {
           const dateStr = format(d, "yyyy-MM-dd");
           return (
