@@ -67,7 +67,7 @@ export function CalendarCell({
     <div
       ref={setNodeRef}
       onClick={(e) => onDateClick(date, e.clientX, e.clientY)}
-      className={`min-h-24 border-b border-r p-1 flex flex-col gap-0.5 cursor-pointer transition-colors ${
+      className={`min-h-32 border-b border-r p-1.5 flex flex-col gap-1 cursor-pointer transition-colors ${
         isOver
           ? "bg-blue-100 ring-2 ring-inset ring-blue-400"
           : !isCurrentMonth
@@ -76,7 +76,7 @@ export function CalendarCell({
       }`}
     >
       <span
-        className={`self-start w-6 h-6 flex items-center justify-center text-xs rounded-full font-medium mb-0.5 ${
+        className={`self-start w-7 h-7 flex items-center justify-center text-sm rounded-full font-medium mb-1 ${
           isToday ? "bg-blue-600 text-white" : ""
         } ${isSunOrHoliday ? "text-red-500" : isSat ? "text-blue-500" : "text-gray-700"}`}
       >

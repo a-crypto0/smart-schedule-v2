@@ -14,11 +14,15 @@ export function ScheduleCard({ schedule, onClick }: Props) {
   return (
     <button
       onClick={() => onClick(schedule)}
-      className="w-full text-left rounded px-1.5 py-0.5 text-xs truncate text-white font-medium hover:opacity-80"
+      className="w-full text-left rounded-lg px-2 py-1.5 text-white hover:opacity-80 transition-opacity"
       style={{ backgroundColor: color }}
       title={`${schedule.clientName} · ${schedule.service} · ${schedule.startTime}-${schedule.endTime}`}
     >
-      {schedule.workerName} [{abbr}] {schedule.startTime}~{schedule.endTime} ({schedule.hours}h{schedule.bonusHours ? `+${schedule.bonusHours}h` : ""})
+      <div className="text-sm font-semibold truncate leading-tight">{schedule.clientName}</div>
+      <div className="text-xs opacity-90 truncate leading-tight mt-0.5">
+        {schedule.workerName} [{abbr}] {schedule.startTime}~{schedule.endTime}
+        {schedule.bonusHours ? ` +${schedule.bonusHours}h` : ""}
+      </div>
     </button>
   );
 }

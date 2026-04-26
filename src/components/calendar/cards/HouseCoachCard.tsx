@@ -10,7 +10,7 @@ export function HouseCoachCard({ shift, onClick }: Props) {
   return (
     <button
       onClick={() => onClick(shift)}
-      className="w-full text-left rounded px-1.5 py-0.5 text-xs truncate font-medium bg-purple-100 text-purple-700 border border-purple-200 hover:bg-purple-200"
+      className="w-full text-left rounded-lg px-2 py-1 text-sm truncate font-medium bg-purple-100 text-purple-700 border border-purple-200 hover:bg-purple-200"
       title={`${shift.coachName} · ${shift.startTime}-${shift.endTime}${shift.isOvernightEnd ? "(익일)" : ""}`}
     >
       🌙 {shift.coachName} {shift.startTime}{shift.isOvernightEnd ? "~익일" : `~${shift.endTime}`}

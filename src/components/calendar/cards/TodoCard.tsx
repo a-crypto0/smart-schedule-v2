@@ -28,7 +28,7 @@ interface Props {
 export function TodoCard({ todo, onClick, onToggle }: Props) {
   const c = clientColor(todo.clientId);
   return (
-    <div className={`w-full flex items-center gap-1 rounded px-1.5 py-0.5 ${c.bg} border ${c.border} text-xs hover:opacity-80`}>
+    <div className={`w-full flex items-center gap-1 rounded-lg px-2 py-1 ${c.bg} border ${c.border} text-sm hover:opacity-80`}>
       <input
         type="checkbox"
         checked={todo.isDone}
