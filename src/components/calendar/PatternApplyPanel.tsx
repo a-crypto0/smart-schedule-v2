@@ -50,13 +50,19 @@ interface Props {
   existingSchedules: Schedule[];
   userUid: string;
   onClose: () => void;
+  selectedClientIds?: string[];
 }
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
-export function PatternApplyPanel({ patterns, holidaySet, year, month, existingSchedules, userUid, onClose }: Props) {
+export function PatternApplyPanel({ patterns, holidaySet, year, month, existingSchedules, userUid, onClose, selectedClientIds }: Props) {
+  const filteredPatterns = useMemo(() => {
+    if (!selectedClientIds || selectedClientIds.length === 0) return patterns;
+    return patterns.filter((p) => selectedClientIds.includes(p.clientId));
+  }, [patterns, selectedClientIds]);
+
   const patternInfos = useMemo<PatternInfo[]>(() => {
-    return patterns.map((p) => {
+    return filteredPatterns.map((p) => {
       const days = Array.isArray(p.dayOfWeek) ? p.dayOfWeek : [p.dayOfWeek];
       const dates = days
         .flatMap((dow) => getDatesForDayOfWeek(year, month, dow, p.skipHolidays, holidaySet))
@@ -79,7 +85,7 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
       }
       return { pattern: p, okDates, conflictDates };
     });
-  }, [patterns, holidaySet, year, month, existingSchedules]);
+  }, [filteredPatterns, holidaySet, year, month, existingSchedules]);
 
   const [checked, setChecked] = useState<Set<string>>(() => new Set(patterns.map((p) => p.id)));
 

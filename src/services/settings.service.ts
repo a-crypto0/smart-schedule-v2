@@ -1,7 +1,7 @@
 // src/services/settings.service.ts
 import {
   collection, doc, addDoc, updateDoc,
-  onSnapshot, query, where, Unsubscribe, setDoc,
+  onSnapshot, query, where, orderBy, Unsubscribe, setDoc,
 } from "firebase/firestore";
 import { createUserWithEmailAndPassword, getAuth } from "firebase/auth";
 import { initializeApp, deleteApp } from "firebase/app";
@@ -11,10 +11,11 @@ import { COLLECTIONS } from "@/constants";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 
 export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
-  const q = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", true));
-  return onSnapshot(q, (snap) => {
-    cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Client)));
-  });
+  const q = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", true), orderBy("name"));
+  return onSnapshot(q,
+    (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Client))); },
+    (err) => console.error("subscribeClients:", err)
+  );
 }
 
 export async function saveClient(data: Partial<Client>, id?: string): Promise<void> {
@@ -38,30 +39,36 @@ export async function deleteClient(id: string): Promise<void> {
 
 // Returns all active non-admin users (지원인력 + 주거코치)
 export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
-  return onSnapshot(collection(db, COLLECTIONS.USERS), (snap) => {
-    cb(
-      snap.docs
-        .map((d) => ({ id: d.id, ...d.data() } as Worker))
-        .filter((w) => w.isActive && (w.role === "worker" || w.role === "houseCoach"))
-    );
-  });
+  const q = query(
+    collection(db, COLLECTIONS.USERS),
+    where("role", "in", ["worker", "houseCoach"]),
+    where("isActive", "==", true)
+  );
+  return onSnapshot(q,
+    (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Worker))); },
+    (err) => console.error("subscribeWorkers:", err)
+  );
 }
 
 // Returns all active staff + worker + admin users (사회복지사 + 지원인력 + 관리자)
 export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubscribe {
-  return onSnapshot(collection(db, COLLECTIONS.USERS), (snap) => {
-    cb(
-      snap.docs
-        .map((d) => ({ ...d.data(), uid: d.id } as AppUser))
-        .filter((u) => u.isActive && (u.role === "staff" || u.role === "worker" || u.role === "admin"))
-    );
-  });
+  const q = query(
+    collection(db, COLLECTIONS.USERS),
+    where("role", "in", ["staff", "worker", "admin"]),
+    where("isActive", "==", true)
+  );
+  return onSnapshot(q,
+    (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
+    (err) => console.error("subscribeStaffAndWorkers:", err)
+  );
 }
 
 export function subscribeAllUsers(cb: (users: AppUser[]) => void): Unsubscribe {
-  return onSnapshot(collection(db, COLLECTIONS.USERS), (snap) => {
-    cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser)));
-  });
+  const q = query(collection(db, COLLECTIONS.USERS), orderBy("name"));
+  return onSnapshot(q,
+    (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
+    (err) => console.error("subscribeAllUsers:", err)
+  );
 }
 
 export async function createAccount(

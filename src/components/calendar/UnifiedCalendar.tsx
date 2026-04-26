@@ -516,6 +516,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             existingSchedules={schedules}
             userUid={user.uid}
             onClose={() => setShowPatternPanel(false)}
+            selectedClientIds={filterClientDropdown ? [filterClientDropdown] : filterClients}
           />
         </>
       )}

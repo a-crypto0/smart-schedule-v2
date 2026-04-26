@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { deleteField } from "firebase/firestore";
 import { subscribeClients, saveClient, deleteClient, subscribeStaffAndWorkers } from "@/services/settings.service";
+import { useAuth } from "@/lib/auth-context";
+import { getAssignedClients } from "@/utils/permissions";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES, SERVICE_COLORS } from "@/constants";
@@ -357,14 +359,23 @@ function AssignedStaffModal({
   client: Client;
   onClose: () => void;
 }) {
+  const { isAdmin, isStaff } = useAuth();
   const [staffList, setStaffList] = useState<AppUser[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set(client.assignedStaffIds || []));
 
   useEffect(() => subscribeStaffAndWorkers(setStaffList), []);
 
+  // staff는 worker만 선택 가능
+  const selectableStaffList = isAdmin() ? staffList : staffList.filter((u) => u.role === "worker");
+
   const handleSave = async () => {
+    // staff는 worker만 저장할 수 있도록 필터링
+    const savingUsers = isAdmin()
+      ? Array.from(selected)
+      : Array.from(selected).filter((uid) => staffList.find((u) => u.uid === uid)?.role === "worker");
+
     try {
-      await saveClient({ assignedStaffIds: Array.from(selected) }, client.id);
+      await saveClient({ assignedStaffIds: savingUsers }, client.id);
       toast.success("담당자가 저장됐습니다.");
       onClose();
     } catch {
@@ -385,10 +396,10 @@ function AssignedStaffModal({
   return (
     <Modal isOpen onClose={onClose} title={`${client.name} — 담당자 설정`}>
       <div className="space-y-2 max-h-96 overflow-y-auto">
-        {staffList.length === 0 ? (
+        {selectableStaffList.length === 0 ? (
           <p className="text-sm text-gray-400 text-center py-4">담당자로 설정할 사용자가 없습니다.</p>
         ) : (
-          staffList.map((u) => (
+          selectableStaffList.map((u) => (
             <label key={u.uid} className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer">
               <input
                 type="checkbox"
@@ -414,6 +425,7 @@ function AssignedStaffModal({
 }
 
 export function ClientList() {
+  const { user, isAdmin, isStaff } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
   const [newName, setNewName] = useState("");
   const [limitTarget, setLimitTarget] = useState<Client | null>(null);
@@ -424,6 +436,10 @@ export function ClientList() {
   const [csvPreview, setCSVPreview] = useState<ParsedClient[]>([]);
   const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
   const [csvImporting, setCSVImporting] = useState(false);
+
+  // staff는 자신의 담당 클라이언트만 수정 가능
+  const assignedClients = getAssignedClients(user, clients).map((c) => c.id);
+  const editableClients = isAdmin() ? clients : clients.filter((c) => assignedClients.includes(c.id));
 
   useEffect(() => subscribeClients(setClients), []);
   useEffect(() => subscribeStaffAndWorkers(setStaffList), []);
@@ -601,20 +617,33 @@ export function ClientList() {
             .map((uid) => staffList.find((u) => u.uid === uid)?.name)
             .filter(Boolean)
             .join(", ");
+          const isEditable = isAdmin() || assignedClients.includes(c.id);
+          const isReadonly = !isEditable;
+
           return (
-            <li key={c.id} className="flex flex-col px-3 py-2 bg-white hover:bg-gray-50 gap-2">
+            <li key={c.id} className={`flex flex-col px-3 py-2 gap-2 ${isReadonly ? "bg-gray-50" : "bg-white hover:bg-gray-50"}`}>
               <div className="flex items-center justify-between">
-                <span className="text-sm flex-1">{c.name}</span>
+                <span className={`text-sm flex-1 ${isReadonly ? "text-gray-500" : ""}`}>{c.name}</span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     onClick={() => setStaffTarget(c)}
-                    className="text-xs text-gray-400 hover:text-blue-600 border border-dashed border-gray-300 rounded px-1.5 py-0.5"
+                    disabled={isReadonly}
+                    className={`text-xs border border-dashed rounded px-1.5 py-0.5 transition-colors ${
+                      isReadonly
+                        ? "text-gray-300 border-gray-300 cursor-not-allowed"
+                        : "text-gray-400 hover:text-blue-600 border-gray-300"
+                    }`}
                   >
                     {assignedStaffNames ? "담당자 수정" : "담당자 설정"}
                   </button>
                   <button
                     onClick={() => setLimitTarget(c)}
-                    className="text-xs text-gray-400 hover:text-blue-600 border border-dashed border-gray-300 rounded px-1.5 py-0.5"
+                    disabled={isReadonly}
+                    className={`text-xs border border-dashed rounded px-1.5 py-0.5 transition-colors ${
+                      isReadonly
+                        ? "text-gray-300 border-gray-300 cursor-not-allowed"
+                        : "text-gray-400 hover:text-blue-600 border-gray-300"
+                    }`}
                   >
                     {limitCount > 0 ? `한도 ${limitCount}건` : "한도 설정"}
                   </button>
@@ -622,14 +651,15 @@ export function ClientList() {
                     variant="ghost"
                     size="sm"
                     onClick={() => handleDelete(c.id, c.name)}
-                    className="text-red-400 hover:text-red-600"
+                    disabled={!isAdmin()}
+                    className={`${!isAdmin() ? "text-gray-300 cursor-not-allowed" : "text-red-400 hover:text-red-600"}`}
                   >
                     삭제
                   </Button>
                 </div>
               </div>
               {assignedStaffNames && (
-                <div className="text-xs text-gray-500 ml-0">
+                <div className={`text-xs ml-0 ${isReadonly ? "text-gray-400" : "text-gray-500"}`}>
                   담당: {assignedStaffNames}
                 </div>
               )}

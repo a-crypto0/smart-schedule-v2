@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { savePattern, deletePattern } from "@/services/pattern.service";
+import { useAuth } from "@/lib/auth-context";
+import { getAssignedClients } from "@/utils/permissions";
 import toast from "react-hot-toast";
 import { SERVICES } from "@/constants";
 import type { Pattern, Client, Worker } from "@/types";
@@ -18,6 +20,11 @@ interface Props {
 }
 
 export function PatternModal({ pattern, clients, workers, onClose }: Props) {
+  const { user, isAdmin } = useAuth();
+  // staff는 자신의 담당 클라이언트만 접근 가능
+  const assignedClientIds = getAssignedClients(user, clients).map((c) => c.id);
+  const filterableClients = isAdmin() ? clients : clients.filter((c) => assignedClientIds.includes(c.id));
+
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;
     dayOfWeek: number[]; startTime: string; endTime: string;
@@ -68,7 +75,14 @@ export function PatternModal({ pattern, clients, workers, onClose }: Props) {
       toast.error("대상자와 지원인력을 선택해주세요.");
       return;
     }
-    const client = clients.find((c) => c.id === form.clientId);
+
+    // staff 권한 검증: 자신의 담당 클라이언트만 수정 가능
+    if (!isAdmin() && !assignedClientIds.includes(form.clientId)) {
+      toast.error("담당하지 않는 대상자의 패턴을 수정할 수 없습니다.");
+      return;
+    }
+
+    const client = filterableClients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
     if (!client || !worker) return;
 
@@ -133,7 +147,7 @@ export function PatternModal({ pattern, clients, workers, onClose }: Props) {
           <label className="block text-xs font-medium text-gray-600 mb-1">대상자</label>
           <select value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
             <option value="">선택</option>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {filterableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div>

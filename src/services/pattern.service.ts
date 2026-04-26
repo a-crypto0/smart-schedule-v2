@@ -1,23 +1,48 @@
 // src/services/pattern.service.ts
 import {
   collection, doc, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, where, Unsubscribe,
+  onSnapshot, query, where, Unsubscribe, and,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import type { Pattern } from "@/types";
+import type { Pattern, UserRole } from "@/types";
 
-export function subscribePatterns(cb: (patterns: Pattern[]) => void): Unsubscribe {
-  return onSnapshot(collection(db, COLLECTIONS.PATTERNS), (snap) => {
-    cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern)));
-  });
+export function subscribePatterns(
+  cb: (patterns: Pattern[]) => void,
+  options?: { role?: UserRole; assignedClients?: string[] }
+): Unsubscribe {
+  // admin이거나 옵션이 없으면 모든 패턴 반환
+  if (!options || options.role === "admin") {
+    return onSnapshot(
+      collection(db, COLLECTIONS.PATTERNS),
+      (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern))); },
+      (err) => console.error("subscribePatterns:", err)
+    );
+  }
+
+  // staff인 경우 assignedClients의 패턴만 반환
+  if (options.role === "staff" && options.assignedClients && options.assignedClients.length > 0) {
+    return onSnapshot(
+      query(
+        collection(db, COLLECTIONS.PATTERNS),
+        where("clientId", "in", options.assignedClients)
+      ),
+      (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern))); },
+      (err) => console.error("subscribePatterns:", err)
+    );
+  }
+
+  // 그 외의 경우 빈 배열 반환
+  cb([]);
+  return () => {};
 }
 
 export function subscribeActivePatterns(cb: (patterns: Pattern[]) => void): Unsubscribe {
   const q = query(collection(db, COLLECTIONS.PATTERNS), where("isActive", "==", true));
-  return onSnapshot(q, (snap) => {
-    cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern)));
-  });
+  return onSnapshot(q,
+    (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern))); },
+    (err) => console.error("subscribeActivePatterns:", err)
+  );
 }
 
 export async function savePattern(
