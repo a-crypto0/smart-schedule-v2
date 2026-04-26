@@ -23,7 +23,10 @@ export interface ParseError {
  * CSV 문자열을 파싱 (일반)
  */
 export function parseCSV(csvText: string): string[][] {
-  const lines = csvText.trim().split("\n");
+  // UTF-8 BOM 제거
+  let text = csvText.startsWith("\uFEFF") ? csvText.slice(1) : csvText;
+
+  const lines = text.trim().split("\n");
   return lines.map((line) => {
     // 간단한 CSV 파싱 (따옴표 처리 기본)
     return line.split(",").map((cell) => cell.trim());
@@ -148,18 +151,29 @@ export function parseClientsFromCSV(
 
 /**
  * CSV 템플릿 생성 (다운로드용)
+ * UTF-8 BOM 추가하여 Excel에서 한글이 제대로 표시되도록 함
  */
 export function generateAccountTemplate(): string {
-  return `이름,아이디,비밀번호,역할
+  const bom = "\uFEFF"; // UTF-8 BOM
+  return (
+    bom +
+    `이름,아이디,비밀번호,역할
 김철수,kim123,password123,staff
 이영희,lee456,password456,worker
-박준호,park789,password789,houseCoach`;
+박준호,park789,password789,houseCoach
+정미영,jung000,password000,admin`
+  );
 }
 
 export function generateClientTemplate(): string {
-  return `이름
+  const bom = "\uFEFF"; // UTF-8 BOM
+  return (
+    bom +
+    `이름
 김영희
 박철수
 이준호
-정미영`;
+정미영
+이순신`
+  );
 }
