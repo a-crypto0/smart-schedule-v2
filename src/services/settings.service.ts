@@ -11,9 +11,14 @@ import { COLLECTIONS } from "@/constants";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 
 export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
-  const q = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", true), orderBy("name"));
+  const q = query(collection(db, COLLECTIONS.CLIENTS), orderBy("name"));
   return onSnapshot(q,
-    (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Client))); },
+    (snap) => {
+      const clients = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() } as Client))
+        .filter((c) => c.isActive !== false);
+      cb(clients);
+    },
     (err) => console.error("subscribeClients:", err)
   );
 }

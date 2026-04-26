@@ -440,7 +440,15 @@ export function ClientList() {
   // admin은 모든 클라이언트를 수정 가능, staff는 담당 클라이언트만
   const assignedClients = isAdmin() ? clients.map((c) => c.id) : getAssignedClients(user, clients).map((c) => c.id);
 
-  useEffect(() => subscribeClients(setClients), []);
+  useEffect(() => {
+    console.log("ClientList mounted, subscribing to clients");
+    return subscribeClients(setClients);
+  }, []);
+
+  useEffect(() => {
+    console.log("Clients updated:", clients);
+  }, [clients]);
+
   useEffect(() => subscribeStaffAndWorkers(setStaffList), []);
 
   const handleCSVFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
