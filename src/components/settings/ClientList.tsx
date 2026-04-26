@@ -5,6 +5,7 @@ import { subscribeClients, saveClient, deleteClient, subscribeStaffAndWorkers } 
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES, SERVICE_COLORS } from "@/constants";
+import { parseClientsFromCSV, generateClientTemplate, type ParsedClient, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
 import type { Client, AppUser } from "@/types";
 
@@ -419,8 +420,74 @@ export function ClientList() {
   const [staffTarget, setStaffTarget] = useState<Client | null>(null);
   const [staffList, setStaffList] = useState<AppUser[]>([]);
 
+  // CSV 업로드 상태
+  const [csvPreview, setCSVPreview] = useState<ParsedClient[]>([]);
+  const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
+  const [csvImporting, setCSVImporting] = useState(false);
+
   useEffect(() => subscribeClients(setClients), []);
   useEffect(() => subscribeStaffAndWorkers(setStaffList), []);
+
+  const handleCSVFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const existingNames = clients.map((c) => c.name);
+      const { valid, errors } = parseClientsFromCSV(text, existingNames);
+      setCSVPreview(valid);
+      setCSVErrors(errors);
+
+      if (errors.length === 0 && valid.length > 0) {
+        toast.success(`${valid.length}개의 대상자가 준비되었습니다.`);
+      }
+    } catch {
+      toast.error("CSV 파일을 읽을 수 없습니다.");
+    }
+  };
+
+  const handleCSVImport = async () => {
+    if (csvPreview.length === 0) {
+      toast.error("가져올 대상자가 없습니다.");
+      return;
+    }
+
+    setCSVImporting(true);
+    let successCount = 0;
+    const failedItems: { client: ParsedClient; error: string }[] = [];
+
+    for (const client of csvPreview) {
+      try {
+        await saveClient({ name: client.name, assignedStaffIds: [], isActive: true });
+        successCount++;
+      } catch (err) {
+        failedItems.push({
+          client,
+          error: err instanceof Error ? err.message : "오류 발생",
+        });
+      }
+    }
+
+    setCSVImporting(false);
+    setCSVPreview([]);
+    setCSVErrors([]);
+    (document.querySelector('input[type="file"][data-csv-client]') as HTMLInputElement).value = "";
+
+    toast.success(`${successCount}개의 대상자가 추가되었습니다.`);
+    if (failedItems.length > 0) {
+      toast.error(`${failedItems.length}개의 대상자 추가에 실패했습니다.`);
+    }
+  };
+
+  const downloadTemplate = () => {
+    const template = generateClientTemplate();
+    const blob = new Blob([template], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "client_template.csv";
+    link.click();
+  };
 
   const handleAdd = async () => {
     if (!newName.trim()) return;
@@ -455,6 +522,77 @@ export function ClientList() {
           className="border rounded px-2 py-1.5 text-sm flex-1"
         />
         <Button size="sm" onClick={handleAdd}>추가</Button>
+      </div>
+
+      {/* CSV 일괄 업로드 */}
+      <div className="border rounded-xl p-4 mb-4 bg-green-50 space-y-2">
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-xs font-medium text-gray-600">CSV 파일 일괄 등록</p>
+          <button
+            onClick={downloadTemplate}
+            className="text-xs text-green-600 hover:text-green-800 underline"
+          >
+            템플릿 다운로드
+          </button>
+        </div>
+        <input
+          type="file"
+          accept=".csv"
+          data-csv-client="true"
+          onChange={handleCSVFileSelect}
+          className="border rounded px-2 py-1.5 text-sm w-full"
+        />
+
+        {/* 에러 목록 */}
+        {csvErrors.length > 0 && (
+          <div className="bg-red-50 border border-red-200 rounded p-2">
+            <p className="text-xs font-medium text-red-700 mb-1">검증 오류:</p>
+            <ul className="text-xs text-red-600 space-y-1">
+              {csvErrors.slice(0, 5).map((err, i) => (
+                <li key={i}>
+                  줄 {err.lineNumber}: {err.errors.join(", ")}
+                </li>
+              ))}
+              {csvErrors.length > 5 && <li>... 외 {csvErrors.length - 5}개</li>}
+            </ul>
+          </div>
+        )}
+
+        {/* 미리보기 */}
+        {csvPreview.length > 0 && (
+          <div className="bg-white border border-green-200 rounded p-2 max-h-40 overflow-y-auto">
+            <p className="text-xs font-medium text-gray-600 mb-2">{csvPreview.length}개 대상자 준비됨:</p>
+            <ul className="text-xs space-y-1">
+              {csvPreview.map((c, i) => (
+                <li key={i} className="px-2 py-1 bg-gray-50 rounded">{c.name}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {csvPreview.length > 0 && (
+          <div className="flex gap-2 pt-2">
+            <Button
+              size="sm"
+              onClick={handleCSVImport}
+              disabled={csvImporting}
+              className="bg-green-600 hover:bg-green-700"
+            >
+              {csvImporting ? "등록 중..." : "일괄 등록"}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setCSVPreview([]);
+                setCSVErrors([]);
+                (document.querySelector('input[type="file"][data-csv-client]') as HTMLInputElement).value = "";
+              }}
+            >
+              취소
+            </Button>
+          </div>
+        )}
       </div>
       <ul className="divide-y border rounded-lg overflow-hidden">
         {clients.map((c) => {

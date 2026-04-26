@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { subscribeAllUsers, createAccount, toggleUserActive } from "@/services/settings.service";
 import { ROLE_LABELS } from "@/constants";
 import { Button } from "@/components/ui/Button";
+import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
 import type { AppUser, UserRole } from "@/types";
 
@@ -13,7 +14,73 @@ export function AccountList() {
   const [form, setForm] = useState({ name: "", loginId: "", password: "", role: "worker" as UserRole });
   const [adding, setAdding] = useState(false);
 
+  // CSV 업로드 상태
+  const [csvPreview, setCSVPreview] = useState<ParsedAccount[]>([]);
+  const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
+  const [csvImporting, setCSVImporting] = useState(false);
+
   useEffect(() => subscribeAllUsers(setAccounts), []);
+
+  const handleCSVFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const existingIds = accounts.map((a) => a.loginId);
+      const { valid, errors } = parseAccountsFromCSV(text, existingIds);
+      setCSVPreview(valid);
+      setCSVErrors(errors);
+
+      if (errors.length === 0 && valid.length > 0) {
+        toast.success(`${valid.length}개의 계정이 준비되었습니다.`);
+      }
+    } catch {
+      toast.error("CSV 파일을 읽을 수 없습니다.");
+    }
+  };
+
+  const handleCSVImport = async () => {
+    if (csvPreview.length === 0) {
+      toast.error("가져올 계정이 없습니다.");
+      return;
+    }
+
+    setCSVImporting(true);
+    let successCount = 0;
+    const failedItems: { account: ParsedAccount; error: string }[] = [];
+
+    for (const account of csvPreview) {
+      try {
+        await createAccount(account.loginId, account.password, account.name, account.role);
+        successCount++;
+      } catch (err) {
+        failedItems.push({
+          account,
+          error: err instanceof Error ? err.message : "오류 발생",
+        });
+      }
+    }
+
+    setCSVImporting(false);
+    setCSVPreview([]);
+    setCSVErrors([]);
+    (document.querySelector('input[type="file"]') as HTMLInputElement).value = "";
+
+    toast.success(`${successCount}개의 계정이 생성되었습니다.`);
+    if (failedItems.length > 0) {
+      toast.error(`${failedItems.length}개의 계정 생성에 실패했습니다.`);
+    }
+  };
+
+  const downloadTemplate = () => {
+    const template = generateAccountTemplate();
+    const blob = new Blob([template], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "account_template.csv";
+    link.click();
+  };
 
   const handleAdd = async () => {
     if (!form.name || !form.loginId || !form.password) {
@@ -82,6 +149,89 @@ export function AccountList() {
         <Button size="sm" onClick={handleAdd} disabled={adding}>
           {adding ? "생성 중..." : "계정 추가"}
         </Button>
+      </div>
+
+      {/* CSV 일괄 업로드 */}
+      <div className="border rounded-xl p-4 mb-4 bg-blue-50 space-y-2">
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-xs font-medium text-gray-600">CSV 파일 일괄 등록</p>
+          <button
+            onClick={downloadTemplate}
+            className="text-xs text-blue-600 hover:text-blue-800 underline"
+          >
+            템플릿 다운로드
+          </button>
+        </div>
+        <input
+          type="file"
+          accept=".csv"
+          onChange={handleCSVFileSelect}
+          className="border rounded px-2 py-1.5 text-sm w-full"
+        />
+
+        {/* 에러 목록 */}
+        {csvErrors.length > 0 && (
+          <div className="bg-red-50 border border-red-200 rounded p-2">
+            <p className="text-xs font-medium text-red-700 mb-1">검증 오류:</p>
+            <ul className="text-xs text-red-600 space-y-1">
+              {csvErrors.slice(0, 5).map((err, i) => (
+                <li key={i}>
+                  줄 {err.lineNumber}: {err.errors.join(", ")}
+                </li>
+              ))}
+              {csvErrors.length > 5 && <li>... 외 {csvErrors.length - 5}개</li>}
+            </ul>
+          </div>
+        )}
+
+        {/* 미리보기 */}
+        {csvPreview.length > 0 && (
+          <div className="bg-white border border-blue-200 rounded p-2 max-h-40 overflow-y-auto">
+            <p className="text-xs font-medium text-gray-600 mb-2">{csvPreview.length}개 계정 준비됨:</p>
+            <table className="text-xs w-full">
+              <thead className="border-b bg-gray-50">
+                <tr>
+                  <th className="px-2 py-1 text-left">이름</th>
+                  <th className="px-2 py-1 text-left">아이디</th>
+                  <th className="px-2 py-1 text-left">역할</th>
+                </tr>
+              </thead>
+              <tbody>
+                {csvPreview.map((a, i) => (
+                  <tr key={i} className="border-b">
+                    <td className="px-2 py-1">{a.name}</td>
+                    <td className="px-2 py-1">{a.loginId}</td>
+                    <td className="px-2 py-1">{ROLE_LABELS[a.role]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {csvPreview.length > 0 && (
+          <div className="flex gap-2 pt-2">
+            <Button
+              size="sm"
+              onClick={handleCSVImport}
+              disabled={csvImporting}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              {csvImporting ? "등록 중..." : "일괄 등록"}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setCSVPreview([]);
+                setCSVErrors([]);
+                (document.querySelector('input[type="file"]') as HTMLInputElement).value = "";
+              }}
+            >
+              취소
+            </Button>
+          </div>
+        )}
       </div>
 
       <ul className="divide-y border rounded-lg overflow-hidden">
