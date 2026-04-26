@@ -29,6 +29,12 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
           <span className="font-semibold text-gray-800">근무표</span>
           <nav className="flex gap-4">
             <Link
+              href="/dashboard"
+              className={`text-sm ${pathname === "/dashboard" ? "text-blue-600 font-medium" : "text-gray-600 hover:text-gray-900"}`}
+            >
+              홈
+            </Link>
+            <Link
               href="/calendar"
               className={`text-sm ${pathname === "/calendar" ? "text-blue-600 font-medium" : "text-gray-600 hover:text-gray-900"}`}
             >
