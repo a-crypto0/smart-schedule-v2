@@ -24,7 +24,7 @@ import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { useAuth } from "@/lib/auth-context";
-import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient } from "@/utils/permissions";
+import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient, getAssignedClients } from "@/utils/permissions";
 import toast from "react-hot-toast";
 import type {
   Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
@@ -40,7 +40,7 @@ const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 const EMPTY_SCHEDULES: Schedule[] = [];
 
-export function UnifiedCalendar() {
+export function UnifiedCalendar({ initialClients = [] }: { initialClients?: string[] }) {
   const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -73,7 +73,7 @@ export function UnifiedCalendar() {
   });
   const [actionMenu, setActionMenu] = useState<{ date: string; x: number; y: number } | null>(null);
   const [filterWorker, setFilterWorker] = useState<string>("");
-  const [filterClient, setFilterClient] = useState<string>("");
+  const [filterClients, setFilterClients] = useState<string[]>(initialClients);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth() + 1;
@@ -169,10 +169,11 @@ export function UnifiedCalendar() {
 
   // Filtered data (기존 필터 + 권한 필터링)
   const filteredSchedules = useMemo(
-    () => authFilteredSchedules
-      .filter((s) => !filterWorker || s.workerId === filterWorker)
-      .filter((s) => !filterClient || s.clientId === filterClient),
-    [authFilteredSchedules, filterWorker, filterClient]
+    () =>
+      authFilteredSchedules
+        .filter((s) => !filterWorker || s.workerId === filterWorker)
+        .filter((s) => filterClients.length === 0 || filterClients.includes(s.clientId)),
+    [authFilteredSchedules, filterWorker, filterClients]
   );
   const filteredCoachShifts = useMemo(
     () => coachShifts.filter((s) => !filterWorker || s.coachId === filterWorker),
@@ -186,8 +187,14 @@ export function UnifiedCalendar() {
   );
   const getTodosForDate = useCallback(
     (dateStr: string) =>
-      authFilteredTodos.filter((t) => t.date === dateStr).filter((t) => !filterClient || t.clientId === filterClient),
-    [authFilteredTodos, filterClient]
+      authFilteredTodos
+        .filter((t) => t.date === dateStr)
+        .filter(
+          (t) =>
+            filterClients.length === 0 ||
+            (t.clientId != null && filterClients.includes(t.clientId))
+        ),
+    [authFilteredTodos, filterClients]
   );
   const getCoachShiftsForDate = useCallback(
     (dateStr: string) =>
@@ -196,6 +203,11 @@ export function UnifiedCalendar() {
   );
 
   const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
+
+  const assignedClients = useMemo(
+    () => getAssignedClients(user, clients),
+    [user, clients]
+  );
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const data = event.active.data.current as { type: "schedule" | "todo" | "houseCoach"; item: Schedule | Todo | HouseCoachShift };
@@ -263,20 +275,25 @@ export function UnifiedCalendar() {
   const goToday = () => setCurrentDate(new Date());
 
   const handleMonthDelete = async () => {
-    // Determine which schedules/todos to delete based on active filter
     const targetSchedules = schedules
-      .filter((s) => !filterClient || s.clientId === filterClient)
+      .filter((s) => filterClients.length === 0 || filterClients.includes(s.clientId))
       .filter((s) => !filterWorker || s.workerId === filterWorker);
-    // Todos: filtered by client only (no worker concept); if worker filter active, skip todos
     const targetTodos = filterWorker
       ? []
-      : todos.filter((t) => !filterClient || t.clientId === filterClient);
+      : todos.filter(
+          (t) =>
+            filterClients.length === 0 ||
+            (t.clientId != null && filterClients.includes(t.clientId))
+        );
 
-    const filterLabel = filterClient
-      ? `대상자 "${clients.find((c) => c.id === filterClient)?.name ?? filterClient}"`
-      : filterWorker
-      ? `지원인력 "${allWorkers.find((w) => w.id === filterWorker)?.name ?? filterWorker}"`
-      : "전체";
+    const filterLabel =
+      filterClients.length === 1
+        ? `대상자 "${clients.find((c) => c.id === filterClients[0])?.name ?? filterClients[0]}"`
+        : filterClients.length > 1
+        ? `대상자 ${filterClients.length}명`
+        : filterWorker
+        ? `지원인력 "${allWorkers.find((w) => w.id === filterWorker)?.name ?? filterWorker}"`
+        : "전체";
 
     const msg = `${year}년 ${month}월 [${filterLabel}] 데이터를 삭제합니다.\n근무 ${targetSchedules.length}건${targetTodos.length > 0 ? ` · 일정 ${targetTodos.length}건` : ""}`;
     if (!window.confirm(msg)) return;
@@ -309,11 +326,39 @@ export function UnifiedCalendar() {
           <Button variant="secondary" size="sm" onClick={handleMonthDelete} className="text-red-600 hover:text-red-700">이달 삭제</Button>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
-          {user?.role !== "worker" && (
-            <select value={filterClient} onChange={(e) => setFilterClient(e.target.value)} className="border rounded px-2 py-1 text-xs">
-              <option value="">전체 대상자</option>
-              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+          {user?.role !== "worker" && assignedClients.length > 0 && (
+            <div className="flex items-center gap-1 flex-wrap">
+              <button
+                onClick={() => setFilterClients([])}
+                className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                  filterClients.length === 0
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "bg-white text-gray-500 border-gray-200 hover:border-gray-400"
+                }`}
+              >
+                전체
+              </button>
+              {assignedClients.map((c) => {
+                const selected = filterClients.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() =>
+                      setFilterClients((prev) =>
+                        selected ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                      )
+                    }
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                      selected
+                        ? "bg-blue-600 text-white border-blue-600"
+                        : "bg-white text-gray-500 border-gray-200 hover:border-gray-400"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
           )}
           {(user?.role === "admin" || user?.role === "staff" || user?.role === "houseCoach") && (
             <select value={filterWorker} onChange={(e) => setFilterWorker(e.target.value)} className="border rounded px-2 py-1 text-xs">
