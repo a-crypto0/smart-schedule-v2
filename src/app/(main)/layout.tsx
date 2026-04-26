@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading, logout, isAdmin } = useAuth();
+  const { user, loading, logout, isAdmin, isStaff } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -40,7 +40,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
             >
               달력
             </Link>
-            {isAdmin() && (
+            {(isAdmin() || isStaff()) && (
               <Link
                 href="/settings"
                 className={`text-sm ${pathname === "/settings" ? "text-blue-600 font-medium" : "text-gray-600 hover:text-gray-900"}`}
