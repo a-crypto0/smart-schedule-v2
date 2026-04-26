@@ -180,10 +180,12 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   // Filtered data (기존 필터 + 권한 필터링)
   const filteredSchedules = useMemo(
-    () =>
-      authFilteredSchedules
+    () => {
+      if (filterClients.length === 0) return [];
+      return authFilteredSchedules
         .filter((s) => !filterWorker || s.workerId === filterWorker)
-        .filter((s) => filterClients.length === 0 || filterClients.includes(s.clientId)),
+        .filter((s) => filterClients.includes(s.clientId));
+    },
     [authFilteredSchedules, filterWorker, filterClients]
   );
   const filteredCoachShifts = useMemo(
@@ -197,14 +199,15 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     [filteredSchedules]
   );
   const getTodosForDate = useCallback(
-    (dateStr: string) =>
-      authFilteredTodos
+    (dateStr: string) => {
+      if (filterClients.length === 0) return [];
+      return authFilteredTodos
         .filter((t) => t.date === dateStr)
         .filter(
           (t) =>
-            filterClients.length === 0 ||
-            (t.clientId != null && filterClients.includes(t.clientId))
-        ),
+            t.clientId != null && filterClients.includes(t.clientId)
+        );
+    },
     [authFilteredTodos, filterClients]
   );
   const getCoachShiftsForDate = useCallback(
@@ -286,15 +289,18 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const goToday = () => setCurrentDate(new Date());
 
   const handleMonthDelete = async () => {
+    if (filterClients.length === 0) {
+      toast.error("대상자를 선택해주세요.");
+      return;
+    }
     const targetSchedules = schedules
-      .filter((s) => filterClients.length === 0 || filterClients.includes(s.clientId))
+      .filter((s) => filterClients.includes(s.clientId))
       .filter((s) => !filterWorker || s.workerId === filterWorker);
     const targetTodos = filterWorker
       ? []
       : todos.filter(
           (t) =>
-            filterClients.length === 0 ||
-            (t.clientId != null && filterClients.includes(t.clientId))
+            t.clientId != null && filterClients.includes(t.clientId)
         );
 
     const filterLabel =
