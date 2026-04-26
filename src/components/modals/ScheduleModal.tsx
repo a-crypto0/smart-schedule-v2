@@ -193,6 +193,22 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
 
   const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
+  // 사회복지사는 담당 대상자만 선택 가능
+  const availableClients = useMemo(() => {
+    if (user?.role === "staff" || user?.role === "admin") {
+      return clients.filter((c) => isAssignedToClient(user, c.id, clients));
+    }
+    return clients;
+  }, [clients, user]);
+
+  // 선택한 대상자와 연결된 지원인력만 표시
+  const availableWorkers = useMemo(() => {
+    if (!form.clientId) return workers;
+    const client = clients.find((c) => c.id === form.clientId);
+    if (!client || !client.assignedStaffIds) return workers;
+    return workers.filter((w) => client.assignedStaffIds?.includes(w.id));
+  }, [form.clientId, clients, workers]);
+
   return (
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "근무 추가" : "근무 수정"}>
       <div className="space-y-3">
@@ -204,7 +220,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
           <label className="block text-xs font-medium text-gray-600 mb-1">대상자</label>
           <select value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
             <option value="">선택</option>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {availableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div>
@@ -215,10 +231,11 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">지원인력</label>
-          <select value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
+          <select value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" disabled={!form.clientId}>
             <option value="">선택</option>
-            {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            {availableWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
+          {!form.clientId && <p className="text-xs text-gray-400 mt-1">대상자를 먼저 선택해주세요.</p>}
         </div>
         <div className="flex gap-2">
           <div className="flex-1">
