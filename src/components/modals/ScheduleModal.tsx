@@ -9,6 +9,7 @@ import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
 import { useAuth } from "@/lib/auth-context";
+import { canEditSchedule, isAssignedToClient, isReadOnlyClient } from "@/utils/permissions";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
 
@@ -65,13 +66,31 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
   if (!state.isOpen || !state.date) return null;
 
   const handleSave = async () => {
+    if (!user) {
+      toast.error("로그인이 필요합니다.");
+      return;
+    }
+
+    // 권한 체크: worker와 houseCoach는 수정 불가
+    if (user.role === "worker" || user.role === "houseCoach") {
+      toast.error("권한이 없습니다.");
+      return;
+    }
+
     if (!form.clientId || !form.workerId) {
       toast.error("대상자와 지원인력을 선택해주세요.");
       return;
     }
     const client = clients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
-    if (!client || !worker || !user || !calcResult) return;
+    if (!client || !worker || !calcResult) return;
+
+    // 권한 체크: admin/staff는 담당 대상자만 수정 가능
+    const isAssigned = isAssignedToClient(user, form.clientId, clients);
+    if (!isAssigned) {
+      toast.error("담당하지 않는 대상자의 일정을 수정할 수 없습니다.");
+      return;
+    }
 
     // 돌봄코치 연간 한도 체크 (하드 리밋)
     if (form.service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined) {
@@ -148,7 +167,20 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
   };
 
   const handleDelete = async () => {
-    if (!state.data?.id) return;
+    if (!state.data?.id || !user) return;
+
+    // 권한 체크
+    if (user.role === "worker" || user.role === "houseCoach") {
+      toast.error("권한이 없습니다.");
+      return;
+    }
+
+    const isAssigned = isAssignedToClient(user, state.data.clientId, clients);
+    if (!isAssigned) {
+      toast.error("담당하지 않는 대상자의 일정을 삭제할 수 없습니다.");
+      return;
+    }
+
     if (!confirm("이 근무를 삭제하시겠습니까?")) return;
     try {
       await deleteSchedule(state.data.id);

@@ -47,6 +47,17 @@ export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
   });
 }
 
+// Returns all active staff + worker users (사회복지사 + 지원인력)
+export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubscribe {
+  return onSnapshot(collection(db, COLLECTIONS.USERS), (snap) => {
+    cb(
+      snap.docs
+        .map((d) => ({ ...d.data(), uid: d.id } as AppUser))
+        .filter((u) => u.isActive && (u.role === "staff" || u.role === "worker"))
+    );
+  });
+}
+
 export function subscribeAllUsers(cb: (users: AppUser[]) => void): Unsubscribe {
   return onSnapshot(collection(db, COLLECTIONS.USERS), (snap) => {
     cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser)));

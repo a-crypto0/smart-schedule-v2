@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
 import { deleteField } from "firebase/firestore";
-import { subscribeClients, saveClient, deleteClient } from "@/services/settings.service";
+import { subscribeClients, saveClient, deleteClient, subscribeStaffAndWorkers } from "@/services/settings.service";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES, SERVICE_COLORS } from "@/constants";
 import toast from "react-hot-toast";
-import type { Client } from "@/types";
+import type { Client, AppUser } from "@/types";
 
 function ServiceLimitModal({
   client,
@@ -341,12 +341,86 @@ function activityTotalDisplay(v: { 복지부: string; 서울시: string; 지역�
   return (Number(v.복지부) || 0) + (Number(v.서울시) || 0) + (Number(v.지역구) || 0);
 }
 
+function getRoleLabel(role: string): string {
+  if (role === "staff") return "사회복지사";
+  if (role === "worker") return "지원인력";
+  if (role === "houseCoach") return "주거코치";
+  if (role === "admin") return "관리자";
+  return role;
+}
+
+function AssignedStaffModal({
+  client,
+  onClose,
+}: {
+  client: Client;
+  onClose: () => void;
+}) {
+  const [staffList, setStaffList] = useState<AppUser[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set(client.assignedStaffIds || []));
+
+  useEffect(() => subscribeStaffAndWorkers(setStaffList), []);
+
+  const handleSave = async () => {
+    try {
+      await saveClient({ assignedStaffIds: Array.from(selected) }, client.id);
+      toast.success("담당자가 저장됐습니다.");
+      onClose();
+    } catch {
+      toast.error("저장 중 오류 발생");
+    }
+  };
+
+  const toggleUser = (uid: string) => {
+    const newSelected = new Set(selected);
+    if (newSelected.has(uid)) {
+      newSelected.delete(uid);
+    } else {
+      newSelected.add(uid);
+    }
+    setSelected(newSelected);
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title={`${client.name} — 담당자 설정`}>
+      <div className="space-y-2 max-h-96 overflow-y-auto">
+        {staffList.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-4">담당자로 설정할 사용자가 없습니다.</p>
+        ) : (
+          staffList.map((u) => (
+            <label key={u.uid} className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selected.has(u.uid)}
+                onChange={() => toggleUser(u.uid)}
+                className="rounded"
+              />
+              <div className="flex-1">
+                <div className="text-sm font-medium">{u.name}</div>
+                <div className="text-xs text-gray-500">{getRoleLabel(u.role)}</div>
+              </div>
+            </label>
+          ))
+        )}
+      </div>
+
+      <div className="flex justify-end gap-2 pt-3 border-t mt-3">
+        <Button variant="secondary" size="sm" onClick={onClose}>취소</Button>
+        <Button size="sm" onClick={handleSave}>저장</Button>
+      </div>
+    </Modal>
+  );
+}
+
 export function ClientList() {
   const [clients, setClients] = useState<Client[]>([]);
   const [newName, setNewName] = useState("");
   const [limitTarget, setLimitTarget] = useState<Client | null>(null);
+  const [staffTarget, setStaffTarget] = useState<Client | null>(null);
+  const [staffList, setStaffList] = useState<AppUser[]>([]);
 
   useEffect(() => subscribeClients(setClients), []);
+  useEffect(() => subscribeStaffAndWorkers(setStaffList), []);
 
   const handleAdd = async () => {
     if (!newName.trim()) return;
@@ -385,25 +459,42 @@ export function ClientList() {
       <ul className="divide-y border rounded-lg overflow-hidden">
         {clients.map((c) => {
           const limitCount = Object.keys(c.serviceLimits ?? {}).length;
+          const assignedStaffNames = (c.assignedStaffIds || [])
+            .map((uid) => staffList.find((u) => u.uid === uid)?.name)
+            .filter(Boolean)
+            .join(", ");
           return (
-            <li key={c.id} className="flex items-center justify-between px-3 py-2 bg-white hover:bg-gray-50 gap-2">
-              <span className="text-sm flex-1">{c.name}</span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={() => setLimitTarget(c)}
-                  className="text-xs text-gray-400 hover:text-blue-600 border border-dashed border-gray-300 rounded px-1.5 py-0.5"
-                >
-                  {limitCount > 0 ? `한도 ${limitCount}건` : "한도 설정"}
-                </button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleDelete(c.id, c.name)}
-                  className="text-red-400 hover:text-red-600"
-                >
-                  삭제
-                </Button>
+            <li key={c.id} className="flex flex-col px-3 py-2 bg-white hover:bg-gray-50 gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm flex-1">{c.name}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={() => setStaffTarget(c)}
+                    className="text-xs text-gray-400 hover:text-blue-600 border border-dashed border-gray-300 rounded px-1.5 py-0.5"
+                  >
+                    {assignedStaffNames ? "담당자 수정" : "담당자 설정"}
+                  </button>
+                  <button
+                    onClick={() => setLimitTarget(c)}
+                    className="text-xs text-gray-400 hover:text-blue-600 border border-dashed border-gray-300 rounded px-1.5 py-0.5"
+                  >
+                    {limitCount > 0 ? `한도 ${limitCount}건` : "한도 설정"}
+                  </button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDelete(c.id, c.name)}
+                    className="text-red-400 hover:text-red-600"
+                  >
+                    삭제
+                  </Button>
+                </div>
               </div>
+              {assignedStaffNames && (
+                <div className="text-xs text-gray-500 ml-0">
+                  담당: {assignedStaffNames}
+                </div>
+              )}
             </li>
           );
         })}
@@ -414,6 +505,9 @@ export function ClientList() {
 
       {limitTarget && (
         <ServiceLimitModal client={limitTarget} onClose={() => setLimitTarget(null)} />
+      )}
+      {staffTarget && (
+        <AssignedStaffModal client={staffTarget} onClose={() => setStaffTarget(null)} />
       )}
     </div>
   );

@@ -4,6 +4,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveTodo, deleteTodo } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
+import { isAssignedToClient } from "@/utils/permissions";
 import toast from "react-hot-toast";
 import type { TodoModalState, Client } from "@/types";
 
@@ -33,6 +34,19 @@ export function TodoModal({ state, clients, onClose }: Props) {
 
   const handleSave = async () => {
     if (!content.trim() || !user) { toast.error("내용을 입력해주세요."); return; }
+
+    // 권한 체크: worker와 houseCoach는 수정 불가
+    if (user.role === "worker" || user.role === "houseCoach") {
+      toast.error("권한이 없습니다.");
+      return;
+    }
+
+    // 권한 체크: 대상자가 있으면 담당자만 수정 가능
+    if (clientId && !isAssignedToClient(user, clientId, clients)) {
+      toast.error("담당하지 않는 대상자의 일정을 수정할 수 없습니다.");
+      return;
+    }
+
     const client = clients.find((c) => c.id === clientId);
     try {
       await saveTodo(
@@ -56,7 +70,19 @@ export function TodoModal({ state, clients, onClose }: Props) {
   };
 
   const handleDelete = async () => {
-    if (!state.data?.id) return;
+    if (!state.data?.id || !user) return;
+
+    // 권한 체크
+    if (user.role === "worker" || user.role === "houseCoach") {
+      toast.error("권한이 없습니다.");
+      return;
+    }
+
+    if (state.data.clientId && !isAssignedToClient(user, state.data.clientId, clients)) {
+      toast.error("담당하지 않는 대상자의 일정을 삭제할 수 없습니다.");
+      return;
+    }
+
     if (!confirm("이 일정을 삭제하시겠습니까?")) return;
     try {
       await deleteTodo(state.data.id);

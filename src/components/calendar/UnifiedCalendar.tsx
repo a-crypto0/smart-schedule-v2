@@ -24,6 +24,7 @@ import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { useAuth } from "@/lib/auth-context";
+import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient } from "@/utils/permissions";
 import toast from "react-hot-toast";
 import type {
   Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
@@ -129,12 +130,49 @@ export function UnifiedCalendar() {
     return dates;
   }, [currentDate]);
 
-  // Filtered data
+  // Worker의 근무 일정
+  const workerSchedules = useMemo(
+    () => user?.role === "worker" ? schedules.filter((s) => s.workerId === user.uid) : [],
+    [schedules, user?.uid, user?.role]
+  );
+
+  // 권한 기반 필터링된 일정
+  const authFilteredSchedules = useMemo(() => {
+    if (!user) return [];
+    if (user.role === "houseCoach" || user.role === "admin" || user.role === "staff") {
+      return schedules; // 모든 일정 조회 가능
+    }
+    if (user.role === "worker") {
+      return schedules.filter((s) => s.workerId === user.uid); // 자신의 근무 일정만
+    }
+    return [];
+  }, [schedules, user]);
+
+  // 권한 기반 필터링된 할일
+  const authFilteredTodos = useMemo(() => {
+    if (!user) return [];
+    if (user.role === "houseCoach" || user.role === "admin" || user.role === "staff") {
+      return todos; // 모든 할일 조회 가능
+    }
+    if (user.role === "worker") {
+      // 담당 대상자의 할일 중 근무시간과 겹치는 것만
+      return todos.filter((t) => {
+        const isAssigned = t.clientId && clients.some(
+          (c) => c.id === t.clientId && c.assignedStaffIds?.includes(user.uid!)
+        );
+        if (!isAssigned) return false;
+        return isTimeOverlap(workerSchedules, t.startTime, t.endTime);
+      });
+    }
+    return [];
+  }, [todos, user, clients, workerSchedules]);
+
+  // Filtered data (기존 필터 + 권한 필터링)
   const filteredSchedules = useMemo(
-    () => schedules
+    () => authFilteredSchedules
       .filter((s) => !filterWorker || s.workerId === filterWorker)
       .filter((s) => !filterClient || s.clientId === filterClient),
-    [schedules, filterWorker, filterClient]
+    [authFilteredSchedules, filterWorker, filterClient]
   );
   const filteredCoachShifts = useMemo(
     () => coachShifts.filter((s) => !filterWorker || s.coachId === filterWorker),
@@ -148,8 +186,8 @@ export function UnifiedCalendar() {
   );
   const getTodosForDate = useCallback(
     (dateStr: string) =>
-      todos.filter((t) => t.date === dateStr).filter((t) => !filterClient || t.clientId === filterClient),
-    [todos, filterClient]
+      authFilteredTodos.filter((t) => t.date === dateStr).filter((t) => !filterClient || t.clientId === filterClient),
+    [authFilteredTodos, filterClient]
   );
   const getCoachShiftsForDate = useCallback(
     (dateStr: string) =>
@@ -271,14 +309,18 @@ export function UnifiedCalendar() {
           <Button variant="secondary" size="sm" onClick={handleMonthDelete} className="text-red-600 hover:text-red-700">이달 삭제</Button>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
-          <select value={filterClient} onChange={(e) => setFilterClient(e.target.value)} className="border rounded px-2 py-1 text-xs">
-            <option value="">전체 대상자</option>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select value={filterWorker} onChange={(e) => setFilterWorker(e.target.value)} className="border rounded px-2 py-1 text-xs">
-            <option value="">전체 인력</option>
-            {allWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
+          {user?.role !== "worker" && (
+            <select value={filterClient} onChange={(e) => setFilterClient(e.target.value)} className="border rounded px-2 py-1 text-xs">
+              <option value="">전체 대상자</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          )}
+          {(user?.role === "admin" || user?.role === "staff" || user?.role === "houseCoach") && (
+            <select value={filterWorker} onChange={(e) => setFilterWorker(e.target.value)} className="border rounded px-2 py-1 text-xs">
+              <option value="">전체 인력</option>
+              {allWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+          )}
           <label className="flex items-center gap-1 text-xs cursor-pointer">
             <input type="checkbox" checked={layers.schedule} onChange={(e) => setLayers((l) => ({ ...l, schedule: e.target.checked }))} className="accent-blue-600" />
             근무
