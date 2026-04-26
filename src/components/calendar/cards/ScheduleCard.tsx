@@ -18,11 +18,11 @@ export function ScheduleCard({ schedule, onClick }: Props) {
       style={{ backgroundColor: color }}
       title={`${schedule.clientName} · ${schedule.service} · ${schedule.startTime}-${schedule.endTime}`}
     >
-      <div className="text-sm font-semibold truncate leading-tight">
-        {schedule.workerName} [{abbr}]
+      <div className="text-xs font-semibold truncate leading-tight">
+        {schedule.workerName} [{abbr}] ({schedule.hours}h{schedule.bonusHours ? `+${schedule.bonusHours}h` : ""})
       </div>
       <div className="text-xs opacity-90 truncate leading-tight mt-0.5">
-        {schedule.startTime}~{schedule.endTime} ({schedule.hours}h{schedule.bonusHours ? `+${schedule.bonusHours}h` : ""})
+        {schedule.startTime}~{schedule.endTime}
       </div>
     </button>
   );
