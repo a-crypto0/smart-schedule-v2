@@ -26,7 +26,8 @@ export function PatternList() {
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    const assignedClients = getAssignedClients(user, clients).map((c) => c.id);
+    // admin은 모든 클라이언트, staff/worker는 담당 클라이언트만
+    const assignedClients = isAdmin() ? [] : getAssignedClients(user, clients).map((c) => c.id);
     const unsubs = [
       subscribePatterns(setPatterns, isAdmin() ? undefined : { role: user?.role, assignedClients }),
       subscribeClients(setClients),
@@ -101,6 +102,8 @@ export function PatternList() {
           {sortedGroupKeys.map((clientId) => {
             const groupPatterns = grouped[clientId];
             const client = clients.find((c) => c.id === clientId);
+            // clients 배열에 없으면 패턴에서 clientName 가져오기
+            const clientName = client?.name || groupPatterns[0]?.clientName || "미정";
             const isExpanded = expandedGroups[clientId] !== false; // default: expanded
             const patternCount = groupPatterns.length;
 
@@ -119,7 +122,7 @@ export function PatternList() {
                       ▼
                     </span>
                     <span className="font-medium text-gray-800">
-                      {client?.name} ({patternCount})
+                      {clientName} ({patternCount})
                     </span>
                   </div>
                 </button>

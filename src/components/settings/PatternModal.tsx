@@ -21,9 +21,9 @@ interface Props {
 
 export function PatternModal({ pattern, clients, workers, onClose }: Props) {
   const { user, isAdmin } = useAuth();
-  // staff는 자신의 담당 클라이언트만 접근 가능
-  const assignedClientIds = getAssignedClients(user, clients).map((c) => c.id);
-  const filterableClients = isAdmin() ? clients : clients.filter((c) => assignedClientIds.includes(c.id));
+  // admin은 모든 클라이언트, staff는 담당 클라이언트만 접근 가능
+  const assignedClientIds = isAdmin() ? clients.map((c) => c.id) : getAssignedClients(user, clients).map((c) => c.id);
+  const filterableClients = clients.filter((c) => assignedClientIds.includes(c.id));
 
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;

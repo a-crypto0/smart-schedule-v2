@@ -437,9 +437,8 @@ export function ClientList() {
   const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
   const [csvImporting, setCSVImporting] = useState(false);
 
-  // staff는 자신의 담당 클라이언트만 수정 가능
-  const assignedClients = getAssignedClients(user, clients).map((c) => c.id);
-  const editableClients = isAdmin() ? clients : clients.filter((c) => assignedClients.includes(c.id));
+  // admin은 모든 클라이언트를 수정 가능, staff는 담당 클라이언트만
+  const assignedClients = isAdmin() ? clients.map((c) => c.id) : getAssignedClients(user, clients).map((c) => c.id);
 
   useEffect(() => subscribeClients(setClients), []);
   useEffect(() => subscribeStaffAndWorkers(setStaffList), []);
