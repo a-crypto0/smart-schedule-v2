@@ -104,18 +104,29 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
 
-  // 이월 계산용 연초~전월 데이터 — 월 변경 시 일회성 로드
+  // 이월 계산용 연초~전월 데이터 — 월 변경 시 일회성 로드 (세션 내 캐시)
   useEffect(() => {
-    const key = `${year}-${month}`;
+    const key = `historical-${year}-${month}`;
     if (historicalLoadedFor === key) return;
     if (month === 1) {
       setHistoricalSchedules([]);
       setHistoricalLoadedFor(key);
       return;
     }
+    const cached = sessionStorage.getItem(key);
+    if (cached) {
+      try {
+        setHistoricalSchedules(JSON.parse(cached) as Schedule[]);
+        setHistoricalLoadedFor(key);
+        return;
+      } catch {
+        sessionStorage.removeItem(key);
+      }
+    }
     const endMonth = month - 1;
     const endDate = `${year}-${String(endMonth).padStart(2, "0")}-31`;
     fetchSchedulesByDateRange(`${year}-01-01`, endDate).then((data) => {
+      try { sessionStorage.setItem(key, JSON.stringify(data)); } catch { /* quota */ }
       setHistoricalSchedules(data);
       setHistoricalLoadedFor(key);
     });
@@ -328,16 +339,6 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         <div className="flex items-center gap-3 flex-wrap">
           {user?.role !== "worker" && assignedClients.length > 0 && (
             <div className="flex items-center gap-1 flex-wrap">
-              <button
-                onClick={() => setFilterClients([])}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
-                  filterClients.length === 0
-                    ? "bg-blue-600 text-white border-blue-600"
-                    : "bg-white text-gray-500 border-gray-200 hover:border-gray-400"
-                }`}
-              >
-                전체
-              </button>
               {assignedClients.map((c) => {
                 const selected = filterClients.includes(c.id);
                 return (
