@@ -74,6 +74,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [actionMenu, setActionMenu] = useState<{ date: string; x: number; y: number } | null>(null);
   const [filterWorker, setFilterWorker] = useState<string>("");
   const [filterClients, setFilterClients] = useState<string[]>(initialClients);
+  const [filterClientDropdown, setFilterClientDropdown] = useState<string>("");
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth() + 1;
@@ -181,12 +182,13 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   // Filtered data (기존 필터 + 권한 필터링)
   const filteredSchedules = useMemo(
     () => {
-      if (filterClients.length === 0) return [];
+      const selectedClients = filterClientDropdown ? [filterClientDropdown] : filterClients;
+      if (selectedClients.length === 0) return [];
       return authFilteredSchedules
         .filter((s) => !filterWorker || s.workerId === filterWorker)
-        .filter((s) => filterClients.includes(s.clientId));
+        .filter((s) => selectedClients.includes(s.clientId));
     },
-    [authFilteredSchedules, filterWorker, filterClients]
+    [authFilteredSchedules, filterWorker, filterClients, filterClientDropdown]
   );
   const filteredCoachShifts = useMemo(
     () => coachShifts.filter((s) => !filterWorker || s.coachId === filterWorker),
@@ -200,15 +202,16 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   );
   const getTodosForDate = useCallback(
     (dateStr: string) => {
-      if (filterClients.length === 0) return [];
+      const selectedClients = filterClientDropdown ? [filterClientDropdown] : filterClients;
+      if (selectedClients.length === 0) return [];
       return authFilteredTodos
         .filter((t) => t.date === dateStr)
         .filter(
           (t) =>
-            t.clientId != null && filterClients.includes(t.clientId)
+            t.clientId != null && selectedClients.includes(t.clientId)
         );
     },
-    [authFilteredTodos, filterClients]
+    [authFilteredTodos, filterClients, filterClientDropdown]
   );
   const getCoachShiftsForDate = useCallback(
     (dateStr: string) =>
@@ -289,18 +292,19 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const goToday = () => setCurrentDate(new Date());
 
   const handleMonthDelete = async () => {
-    if (filterClients.length === 0) {
+    const selectedClients = filterClientDropdown ? [filterClientDropdown] : filterClients;
+    if (selectedClients.length === 0) {
       toast.error("대상자를 선택해주세요.");
       return;
     }
     const targetSchedules = schedules
-      .filter((s) => filterClients.includes(s.clientId))
+      .filter((s) => selectedClients.includes(s.clientId))
       .filter((s) => !filterWorker || s.workerId === filterWorker);
     const targetTodos = filterWorker
       ? []
       : todos.filter(
           (t) =>
-            t.clientId != null && filterClients.includes(t.clientId)
+            t.clientId != null && selectedClients.includes(t.clientId)
         );
 
     const filterLabel =
@@ -343,7 +347,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
           <Button variant="secondary" size="sm" onClick={handleMonthDelete} className="text-red-600 hover:text-red-700">이달 삭제</Button>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
-          {user?.role !== "worker" && assignedClients.length > 0 && (
+          {user?.role !== "worker" && assignedClients.length > 0 && !filterClientDropdown && (
             <div className="flex items-center gap-1 flex-wrap">
               {assignedClients.map((c) => {
                 const selected = filterClients.includes(c.id);
@@ -366,6 +370,15 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
                 );
               })}
             </div>
+          )}
+          {(user?.role === "admin" || user?.role === "staff") && (
+            <select value={filterClientDropdown} onChange={(e) => {
+              setFilterClientDropdown(e.target.value);
+              setFilterClients([]);
+            }} className="border rounded px-2 py-1 text-xs">
+              <option value="">전체 대상자</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
           )}
           {(user?.role === "admin" || user?.role === "staff" || user?.role === "houseCoach") && (
             <select value={filterWorker} onChange={(e) => setFilterWorker(e.target.value)} className="border rounded px-2 py-1 text-xs">
