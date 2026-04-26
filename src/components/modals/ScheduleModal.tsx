@@ -194,20 +194,20 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
   const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
   // 사회복지사는 담당 대상자만 선택 가능
-  const availableClients = useMemo(() => {
-    if (user?.role === "staff" || user?.role === "admin") {
-      return clients.filter((c) => isAssignedToClient(user, c.id, clients));
-    }
-    return clients;
-  }, [clients, user]);
+  const availableClients =
+    user?.role === "staff" || user?.role === "admin"
+      ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid!))
+      : clients;
 
   // 선택한 대상자와 연결된 지원인력만 표시
-  const availableWorkers = useMemo(() => {
-    if (!form.clientId) return workers;
-    const client = clients.find((c) => c.id === form.clientId);
-    if (!client || !client.assignedStaffIds) return workers;
-    return workers.filter((w) => client.assignedStaffIds?.includes(w.id));
-  }, [form.clientId, clients, workers]);
+  const availableWorkers = form.clientId
+    ? (() => {
+        const client = clients.find((c) => c.id === form.clientId);
+        return client?.assignedStaffIds
+          ? workers.filter((w) => client.assignedStaffIds?.includes(w.id))
+          : workers;
+      })()
+    : workers;
 
   return (
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "근무 추가" : "근무 수정"}>
