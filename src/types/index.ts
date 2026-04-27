@@ -30,6 +30,7 @@ export interface Client {
   장기요양Grade?: string;          // "1등급"~"5등급" | "인지지원등급"
   장기요양MonthlyAmount?: number;  // 월 급여 한도 (원)
   돌봄코치AnnualLimit?: number;    // 연간 한도 (기본 240h, 매년 변경 가능)
+  시니어SessionLimit?: number;     // 월-금 기준 회차 한도 (기본 20)
 }
 
 export interface Worker {
@@ -54,6 +55,7 @@ export interface Schedule {
   bonusHours?: number;     // 가산 시간
   isOvernightEnd?: boolean; // 익일 종료 여부
   hasWarning?: boolean;    // 일일 한도 초과 경고 (소프트 리밋)
+  isPublicHolidaySession?: boolean; // true = 공휴일 자동 카운트 (시니어 전용, 근무 기록 없음)
   note: string;
   createdBy: string;
   updatedBy: string;

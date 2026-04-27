@@ -7,7 +7,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import toast from "react-hot-toast";
-import type { Pattern, Schedule } from "@/types";
+import type { Pattern, Schedule, Client } from "@/types";
 
 function getDatesForDayOfWeek(
   year: number,
@@ -36,6 +36,20 @@ function calcHours(startTime: string, endTime: string): number {
   return Math.max(0, (eh * 60 + em - (sh * 60 + sm)) / 60);
 }
 
+function getWeekdayDatesInMonth(year: number, month: number): string[] {
+  const dates: string[] = [];
+  const daysInMonth = new Date(year, month, 0).getDate();
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const d = new Date(dateStr + "T00:00:00Z");
+    const dow = d.getUTCDay();
+    if (dow >= 1 && dow <= 5) { // 월~금
+      dates.push(dateStr);
+    }
+  }
+  return dates;
+}
+
 interface PatternInfo {
   pattern: Pattern;
   okDates: string[];
@@ -48,6 +62,7 @@ interface Props {
   year: number;
   month: number;
   existingSchedules: Schedule[];
+  clients: Client[];
   userUid: string;
   onClose: () => void;
   selectedClientIds?: string[];
@@ -55,7 +70,7 @@ interface Props {
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
-export function PatternApplyPanel({ patterns, holidaySet, year, month, existingSchedules, userUid, onClose, selectedClientIds }: Props) {
+export function PatternApplyPanel({ patterns, holidaySet, year, month, existingSchedules, clients, userUid, onClose, selectedClientIds }: Props) {
   const filteredPatterns = useMemo(() => {
     if (!selectedClientIds || selectedClientIds.length === 0) return patterns;
     return patterns.filter((p) => selectedClientIds.includes(p.clientId));
@@ -110,29 +125,83 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
 
       for (const { pattern, okDates } of patternInfos) {
         if (!checked.has(pattern.id)) continue;
-        for (const date of okDates) {
-          const ref = doc(collection(db, COLLECTIONS.SCHEDULES));
-          // 공휴일이면 근무 시간만큼 가산 설정
-          const isHoliday = holidaySet.has(date);
-          const hours = calcHours(pattern.startTime, pattern.endTime);
 
-          batch.set(ref, {
-            date,
-            clientId: pattern.clientId,
-            clientName: pattern.clientName,
-            service: pattern.service,
-            workerId: pattern.workerId,
-            workerName: pattern.workerName,
-            startTime: pattern.startTime,
-            endTime: pattern.endTime,
-            hours,
-            ...(isHoliday && { bonusHours: hours }),
-            note: pattern.note,
-            createdBy: userUid,
-            updatedBy: userUid,
-            createdAt: now,
-            updatedAt: now,
-          });
+        // 시니어 서비스: 특수 처리 (월-금 + 공휴일 자동)
+        if (pattern.service === "시니어") {
+          const client = clients.find(c => c.id === pattern.clientId);
+          const seniorLimit = client?.시니어SessionLimit ?? 20;
+
+          // 1. 월-금 날짜 (공휴일 제외)
+          const weekdayDates = getWeekdayDatesInMonth(year, month).filter(d => !holidaySet.has(d));
+
+          // 2. 공휴일도 자동 추가 (월~금만)
+          const publicHolidayDates: string[] = [];
+          for (const holiday of holidaySet.values()) {
+            const d = new Date(holiday + "T00:00:00Z");
+            const dow = d.getUTCDay();
+            if (dow >= 1 && dow <= 5) { // 월~금
+              publicHolidayDates.push(holiday);
+            }
+          }
+
+          // 3. 총 회차 (월-금 + 공휴일, 20회 리밋)
+          const allDates = [...weekdayDates, ...publicHolidayDates].sort().slice(0, seniorLimit);
+
+          // 4. Schedule 추가
+          for (const date of allDates) {
+            // 중복 체크: 이미 같은 날짜에 같은 워커의 근무가 있으면 스킵
+            const alreadyExists = existingSchedules.some(
+              s => s.date === date && s.workerId === pattern.workerId && s.clientId === pattern.clientId
+            );
+            if (alreadyExists) continue;
+
+            const ref = doc(collection(db, COLLECTIONS.SCHEDULES));
+            const isPublicHoliday = publicHolidayDates.includes(date);
+
+            batch.set(ref, {
+              date,
+              clientId: pattern.clientId,
+              clientName: pattern.clientName,
+              service: pattern.service,
+              workerId: pattern.workerId,
+              workerName: pattern.workerName,
+              startTime: pattern.startTime,
+              endTime: pattern.endTime,
+              hours: isPublicHoliday ? 0 : calcHours(pattern.startTime, pattern.endTime),
+              ...(isPublicHoliday && { isPublicHolidaySession: true }),
+              note: isPublicHoliday ? "(공휴일 자동)" : pattern.note,
+              createdBy: userUid,
+              updatedBy: userUid,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+        } else {
+          // 다른 서비스: 공휴일 가산 처리
+          for (const date of okDates) {
+            const ref = doc(collection(db, COLLECTIONS.SCHEDULES));
+            // 공휴일이면 근무 시간만큼 가산 설정
+            const isHoliday = holidaySet.has(date);
+            const hours = calcHours(pattern.startTime, pattern.endTime);
+
+            batch.set(ref, {
+              date,
+              clientId: pattern.clientId,
+              clientName: pattern.clientName,
+              service: pattern.service,
+              workerId: pattern.workerId,
+              workerName: pattern.workerName,
+              startTime: pattern.startTime,
+              endTime: pattern.endTime,
+              hours,
+              ...(isHoliday && { bonusHours: hours }),
+              note: pattern.note,
+              createdBy: userUid,
+              updatedBy: userUid,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
         }
       }
 
