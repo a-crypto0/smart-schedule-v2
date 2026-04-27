@@ -28,11 +28,11 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;
     dayOfWeek: number[]; startTime: string; endTime: string;
-    skipHolidays: boolean; note: string;
+    skipHolidays: boolean; isOvernightEnd: boolean; note: string;
   }>({
     clientId: "", service: SERVICES[0], workerId: "",
     dayOfWeek: [1], startTime: "09:00", endTime: "12:00",
-    skipHolidays: false, note: "",
+    skipHolidays: false, isOvernightEnd: false, note: "",
   });
 
   useEffect(() => {
@@ -45,13 +45,14 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
         startTime: pattern.startTime,
         endTime: pattern.endTime,
         skipHolidays: pattern.skipHolidays,
+        isOvernightEnd: pattern.isOvernightEnd ?? false,
         note: pattern.note,
       });
     } else {
       setForm({
         clientId: "", service: SERVICES[0], workerId: "",
         dayOfWeek: [1], startTime: "09:00", endTime: "12:00",
-        skipHolidays: false, note: "",
+        skipHolidays: false, isOvernightEnd: false, note: "",
       });
     }
   }, [pattern]);
@@ -108,6 +109,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
           startTime: form.startTime,
           endTime: form.endTime,
           skipHolidays: form.skipHolidays,
+          isOvernightEnd: form.isOvernightEnd,
           note: form.note,
           isActive: pattern?.isActive ?? true,
         },
@@ -193,6 +195,17 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
               className="accent-blue-600"
             />
             공휴일 제외
+          </label>
+        </div>
+        <div>
+          <label className="flex items-center gap-2 text-xs font-medium text-gray-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.isOvernightEnd}
+              onChange={(e) => set("isOvernightEnd", e.target.checked)}
+              className="accent-blue-600"
+            />
+            야간 근무 (익일 종료, 가산 적용)
           </label>
         </div>
         <div>

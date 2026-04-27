@@ -126,6 +126,7 @@ export interface Pattern {
   startTime: TimeString;
   endTime: TimeString;
   skipHolidays: boolean;
+  isOvernightEnd?: boolean;  // 익일 종료 여부
   note: string;
   isActive: boolean;
   createdAt: ISOTimestamp;
