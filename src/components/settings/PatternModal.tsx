@@ -157,11 +157,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
           <label className="block text-xs font-medium text-gray-600 mb-1">대상자</label>
           <select value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
             <option value="">선택</option>
-<<<<<<< HEAD
             {filterableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-=======
-            {availableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
->>>>>>> claude/flamboyant-wozniak-110c62
           </select>
         </div>
         <div>
