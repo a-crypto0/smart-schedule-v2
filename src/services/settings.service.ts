@@ -104,3 +104,31 @@ export async function createAccount(
 export async function toggleUserActive(uid: string, isActive: boolean): Promise<void> {
   await updateDoc(doc(db, COLLECTIONS.USERS, uid), { isActive });
 }
+
+export async function resetAccountPassword(uid: string): Promise<string> {
+  // Get current user's ID token for authorization
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error("User not authenticated");
+  }
+
+  const idToken = await currentUser.getIdToken();
+
+  // Call API endpoint
+  const response = await fetch("/api/admin/reset-password", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ uid }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to reset password");
+  }
+
+  const data = await response.json();
+  return data.newPassword;
+}

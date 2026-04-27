@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { subscribeAllUsers, createAccount, toggleUserActive } from "@/services/settings.service";
+import { subscribeAllUsers, createAccount, toggleUserActive, resetAccountPassword } from "@/services/settings.service";
 import { ROLE_LABELS } from "@/constants";
 import { Button } from "@/components/ui/Button";
 import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type ParseError } from "@/utils/csv-parser";
@@ -26,6 +26,21 @@ export function AccountList() {
   const [csvPreview, setCSVPreview] = useState<ParsedAccount[]>([]);
   const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
   const [csvImporting, setCSVImporting] = useState(false);
+
+  // 비밀번호 재설정 상태
+  const [resetPasswordState, setResetPasswordState] = useState<{
+    isOpen: boolean;
+    selectedUid: string | null;
+    selectedName: string | null;
+    newPassword: string | null;
+    isLoading: boolean;
+  }>({
+    isOpen: false,
+    selectedUid: null,
+    selectedName: null,
+    newPassword: null,
+    isLoading: false,
+  });
 
   useEffect(() => subscribeAllUsers(setAccounts), []);
 
@@ -115,6 +130,47 @@ export function AccountList() {
     } catch {
       toast.error("변경 중 오류가 발생했습니다.");
     }
+  };
+
+  const handleResetPasswordClick = (uid: string, name: string) => {
+    setResetPasswordState({
+      isOpen: true,
+      selectedUid: uid,
+      selectedName: name,
+      newPassword: null,
+      isLoading: false,
+    });
+  };
+
+  const handleConfirmResetPassword = async () => {
+    if (!resetPasswordState.selectedUid) return;
+
+    setResetPasswordState((s) => ({ ...s, isLoading: true }));
+    try {
+      const newPassword = await resetAccountPassword(resetPasswordState.selectedUid);
+      setResetPasswordState((s) => ({ ...s, newPassword, isLoading: false }));
+      toast.success("비밀번호가 재설정되었습니다.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "비밀번호 재설정에 실패했습니다.");
+      setResetPasswordState((s) => ({ ...s, isLoading: false }));
+    }
+  };
+
+  const handleCopyPassword = () => {
+    if (resetPasswordState.newPassword) {
+      navigator.clipboard.writeText(resetPasswordState.newPassword);
+      toast.success("비밀번호가 복사되었습니다.");
+    }
+  };
+
+  const handleClosePasswordReset = () => {
+    setResetPasswordState({
+      isOpen: false,
+      selectedUid: null,
+      selectedName: null,
+      newPassword: null,
+      isLoading: false,
+    });
   };
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -278,12 +334,21 @@ export function AccountList() {
                   <span className="text-xs text-muted-foreground">{a.loginId}</span>
                 </div>
               </div>
-              <button
-                onClick={() => handleToggle(a.uid, a.isActive)}
-                className="text-xs text-destructive/70 hover:text-destructive transition-colors shrink-0"
-              >
-                비활성화
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => handleResetPasswordClick(a.uid, a.name)}
+                  className="text-xs text-blue-600 hover:text-blue-700 transition-colors"
+                  title="비밀번호 재설정"
+                >
+                  🔑
+                </button>
+                <button
+                  onClick={() => handleToggle(a.uid, a.isActive)}
+                  className="text-xs text-destructive/70 hover:text-destructive transition-colors"
+                >
+                  비활성화
+                </button>
+              </div>
             </li>
           ))}
           {activeAccounts.length === 0 && (
@@ -322,6 +387,70 @@ export function AccountList() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {/* Password Reset Modal */}
+      {resetPasswordState.isOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-card rounded-2xl shadow-xl border border-border p-6 max-w-sm w-full">
+            {resetPasswordState.newPassword ? (
+              <>
+                {/* Success State */}
+                <h3 className="text-lg font-semibold text-foreground mb-4">비밀번호 재설정 완료</h3>
+                <p className="text-sm text-muted-foreground mb-4">
+                  <span className="font-medium text-foreground">{resetPasswordState.selectedName}</span>님의 임시 비밀번호가 생성되었습니다.
+                </p>
+                <div className="bg-muted rounded-lg p-4 mb-4">
+                  <p className="text-xs text-muted-foreground mb-1">임시 비밀번호</p>
+                  <div className="flex items-center gap-2">
+                    <code className="text-sm font-mono font-bold text-foreground flex-1">
+                      {resetPasswordState.newPassword}
+                    </code>
+                    <button
+                      onClick={handleCopyPassword}
+                      className="text-xs px-3 py-1.5 bg-primary text-primary-foreground rounded hover:bg-primary/90 transition-colors"
+                    >
+                      복사
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs text-destructive/70 mb-4">
+                  ⚠️ 이 비밀번호를 사용자에게 전달하신 후 창을 닫으세요.
+                </p>
+                <button
+                  onClick={handleClosePasswordReset}
+                  className="w-full px-4 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-semibold hover:bg-primary/90 transition-colors"
+                >
+                  닫기
+                </button>
+              </>
+            ) : (
+              <>
+                {/* Confirmation State */}
+                <h3 className="text-lg font-semibold text-foreground mb-4">비밀번호 재설정</h3>
+                <p className="text-sm text-muted-foreground mb-6">
+                  <span className="font-medium text-foreground">{resetPasswordState.selectedName}</span>님의 비밀번호를 재설정하시겠습니까?
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleConfirmResetPassword}
+                    disabled={resetPasswordState.isLoading}
+                    className="flex-1 px-4 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-semibold hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {resetPasswordState.isLoading ? "처리 중..." : "확인"}
+                  </button>
+                  <button
+                    onClick={handleClosePasswordReset}
+                    disabled={resetPasswordState.isLoading}
+                    className="flex-1 px-4 py-2.5 bg-muted text-foreground rounded-lg text-sm font-semibold hover:bg-muted/80 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    취소
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       )}
     </div>

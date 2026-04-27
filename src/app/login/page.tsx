@@ -96,12 +96,20 @@ export default function LoginPage() {
         </div>
 
         {/* Footer */}
-        <p className="mt-6 text-center text-sm text-muted-foreground">
-          처음 사용하시나요?{" "}
-          <a href="/setup" className="text-primary font-medium hover:underline">
-            초기 설정
-          </a>
-        </p>
+        <div className="mt-6 space-y-3 text-center text-sm text-muted-foreground">
+          <p>
+            처음 사용하시나요?{" "}
+            <a href="/setup" className="text-primary font-medium hover:underline">
+              초기 설정
+            </a>
+          </p>
+          <p>
+            지원인력이신가요?{" "}
+            <a href="/signup" className="text-primary font-medium hover:underline">
+              회원가입하기
+            </a>
+          </p>
+        </div>
       </div>
     </div>
   );
