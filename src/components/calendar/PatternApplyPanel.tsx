@@ -126,7 +126,7 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
             startTime: pattern.startTime,
             endTime: pattern.endTime,
             hours,
-            bonusHours: isHoliday ? hours : undefined,
+            ...(isHoliday && { bonusHours: hours }),
             note: pattern.note,
             createdBy: userUid,
             updatedBy: userUid,
