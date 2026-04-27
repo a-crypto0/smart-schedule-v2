@@ -6,10 +6,10 @@ import { Button } from "@/components/ui/Button";
 import { saveHouseCoachShift, deleteHouseCoachShift } from "@/services/house-coach.service";
 import { useAuth } from "@/lib/auth-context";
 import toast from "react-hot-toast";
-import type { HouseCoachModalState, Worker } from "@/types";
+import type { CoachModalState, Worker } from "@/types";
 
 interface Props {
-  state: HouseCoachModalState;
+  state: CoachModalState;
   coaches: Worker[];
   onClose: () => void;
 }

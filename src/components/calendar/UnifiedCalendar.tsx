@@ -28,7 +28,7 @@ import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isR
 import toast from "react-hot-toast";
 import type {
   Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
-  CalendarLayers, ScheduleModalState, TodoModalState, HouseCoachModalState,
+  CalendarLayers, ScheduleModalState, TodoModalState, CoachModalState,
 } from "@/types";
 
 type ActiveDrag =
@@ -68,7 +68,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [todoModal, setTodoModal] = useState<TodoModalState>({
     isOpen: false, mode: "create", date: null, data: null,
   });
-  const [coachModal, setCoachModal] = useState<HouseCoachModalState>({
+  const [coachModal, setCoachModal] = useState<CoachModalState>({
     isOpen: false, mode: "create", date: null, data: null,
   });
   const [actionMenu, setActionMenu] = useState<{ date: string; x: number; y: number } | null>(null);
