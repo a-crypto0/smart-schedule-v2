@@ -161,6 +161,7 @@ export function PatternList() {
                             <p className="text-xs text-gray-500 truncate">
                               {p.workerName} · {p.startTime}~{p.endTime}
                               {p.skipHolidays && " · 공휴일 제외"}
+                              {p.isOvernightEnd && " · 야간"}
                             </p>
                           </div>
                         </div>
