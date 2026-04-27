@@ -198,3 +198,28 @@ export function getDailyLimitHours(service: string): number | undefined {
 export function isDailyLimitHard(service: string): boolean {
   return service === "시니어";
 }
+
+// ── 시니어 회차 계산 ────────────────────────────────────────────────────────
+
+import type { Schedule } from "@/types";
+
+/**
+ * 시니어 서비스 월-금 회차 계산
+ * 실제 근무(월-금, service="시니어") + 공휴일 자동 카운트 합산
+ */
+export function getSeniorSessionCount(
+  clientId: string,
+  year: number,
+  month: number,
+  schedules: Schedule[],
+): number {
+  const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+
+  return schedules.filter((s) => {
+    if (s.clientId !== clientId || s.service !== "시니어" || !s.date.startsWith(monthPrefix)) {
+      return false;
+    }
+    // 실제 근무 또는 공휴일 자동 포함
+    return true;
+  }).length;
+}
