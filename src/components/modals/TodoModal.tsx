@@ -16,6 +16,7 @@ interface Props {
 
 export function TodoModal({ state, clients, onClose }: Props) {
   const { user } = useAuth();
+  const [isSaving, setIsSaving] = useState(false);
   const [content, setContent] = useState("");
   const [clientId, setClientId] = useState("");
   const [hasTime, setHasTime] = useState(false);
@@ -33,6 +34,7 @@ export function TodoModal({ state, clients, onClose }: Props) {
   if (!state.isOpen || !state.date) return null;
 
   const handleSave = async () => {
+    if (isSaving) return;
     if (!content.trim() || !user) { toast.error("내용을 입력해주세요."); return; }
 
     // 권한 체크: worker와 houseCoach는 수정 불가
@@ -47,7 +49,13 @@ export function TodoModal({ state, clients, onClose }: Props) {
       return;
     }
 
+    if (hasTime && startTime >= endTime) {
+      toast.error("종료 시간은 시작 시간보다 이후여야 합니다.");
+      return;
+    }
+
     const client = clients.find((c) => c.id === clientId);
+    setIsSaving(true);
     try {
       await saveTodo(
         {
@@ -66,11 +74,13 @@ export function TodoModal({ state, clients, onClose }: Props) {
       onClose();
     } catch {
       toast.error("저장 중 오류가 발생했습니다.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!state.data?.id || !user) return;
+    if (!state.data?.id || !user || isSaving) return;
 
     // 권한 체크
     if (user.role === "worker" || user.role === "houseCoach") {
@@ -84,12 +94,15 @@ export function TodoModal({ state, clients, onClose }: Props) {
     }
 
     if (!confirm("이 일정을 삭제하시겠습니까?")) return;
+    setIsSaving(true);
     try {
       await deleteTodo(state.data.id);
       toast.success("삭제됐습니다.");
       onClose();
     } catch {
       toast.error("삭제 중 오류가 발생했습니다.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -142,11 +155,11 @@ export function TodoModal({ state, clients, onClose }: Props) {
         </div>
         <div className="flex items-center justify-between pt-2">
           {state.mode === "edit" && (
-            <Button variant="danger" size="sm" onClick={handleDelete}>삭제</Button>
+            <Button variant="danger" size="sm" onClick={handleDelete} disabled={isSaving}>삭제</Button>
           )}
           <div className="flex gap-2 ml-auto">
-            <Button variant="secondary" size="sm" onClick={onClose}>취소</Button>
-            <Button size="sm" onClick={handleSave}>저장</Button>
+            <Button variant="secondary" size="sm" onClick={onClose} disabled={isSaving}>취소</Button>
+            <Button size="sm" onClick={handleSave} disabled={isSaving}>{isSaving ? "저장 중..." : "저장"}</Button>
           </div>
         </div>
       </div>

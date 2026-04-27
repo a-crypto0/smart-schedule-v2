@@ -35,7 +35,7 @@ function ClientCard({ client }: { client: Client }) {
 }
 
 export function DashboardView() {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
 
   useEffect(() => {
@@ -55,7 +55,16 @@ export function DashboardView() {
       </div>
 
       {assignedClients.length === 0 ? (
-        <p className="text-gray-400 text-sm">담당 대상자가 없습니다.</p>
+        <div className="text-center py-10">
+          <p className="text-sm text-gray-500 mb-1">담당 대상자가 없습니다.</p>
+          {isAdmin() ? (
+            <Link href="/settings" className="text-xs text-blue-500 hover:underline">
+              설정에서 대상자를 배정하세요 →
+            </Link>
+          ) : (
+            <p className="text-xs text-gray-400">관리자에게 대상자 배정을 요청해 주세요.</p>
+          )}
+        </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
           {assignedClients.map((client) => (

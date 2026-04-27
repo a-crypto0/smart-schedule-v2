@@ -26,6 +26,7 @@ interface Props {
 
 export function ScheduleModal({ state, clients, workers, existingSchedules, holidays, historicalSchedules, allMonthSchedules, onClose }: Props) {
   const { user } = useAuth();
+  const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;
     startTime: string; endTime: string; isOvernightEnd: boolean; note: string;
@@ -66,6 +67,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
   if (!state.isOpen || !state.date) return null;
 
   const handleSave = async () => {
+    if (isSaving) return;
     if (!user) {
       toast.error("로그인이 필요합니다.");
       return;
@@ -79,6 +81,11 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
 
     if (!form.clientId || !form.workerId) {
       toast.error("대상자와 지원인력을 선택해주세요.");
+      return;
+    }
+
+    if (!form.isOvernightEnd && form.startTime >= form.endTime) {
+      toast.error("종료 시간은 시작 시간보다 이후여야 합니다.");
       return;
     }
     const client = clients.find((c) => c.id === form.clientId);
@@ -139,6 +146,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     const clientConflict = checkClientOverlap(newSlot, slots);
     if (clientConflict.hasOverlap) { toast.error(clientConflict.message); return; }
 
+    setIsSaving(true);
     try {
       await saveSchedule(
         {
@@ -163,11 +171,13 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
       onClose();
     } catch {
       toast.error("저장 중 오류가 발생했습니다.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!state.data?.id || !user) return;
+    if (!state.data?.id || !user || isSaving) return;
 
     // 권한 체크
     if (user.role === "worker" || user.role === "houseCoach") {
@@ -182,12 +192,15 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     }
 
     if (!confirm("이 근무를 삭제하시겠습니까?")) return;
+    setIsSaving(true);
     try {
       await deleteSchedule(state.data.id);
       toast.success("삭제됐습니다.");
       onClose();
     } catch {
       toast.error("삭제 중 오류가 발생했습니다.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -270,11 +283,11 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
         </div>
         <div className="flex items-center justify-between pt-2">
           {state.mode === "edit" && (
-            <Button variant="danger" size="sm" onClick={handleDelete}>삭제</Button>
+            <Button variant="danger" size="sm" onClick={handleDelete} disabled={isSaving}>삭제</Button>
           )}
           <div className="flex gap-2 ml-auto">
-            <Button variant="secondary" size="sm" onClick={onClose}>취소</Button>
-            <Button size="sm" onClick={handleSave}>저장</Button>
+            <Button variant="secondary" size="sm" onClick={onClose} disabled={isSaving}>취소</Button>
+            <Button size="sm" onClick={handleSave} disabled={isSaving}>{isSaving ? "저장 중..." : "저장"}</Button>
           </div>
         </div>
       </div>

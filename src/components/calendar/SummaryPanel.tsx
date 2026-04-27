@@ -98,7 +98,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
     <div className="fixed inset-y-0 right-0 w-80 bg-white shadow-2xl border-l z-40 flex flex-col">
       <div className="flex items-center justify-between px-4 py-3 border-b">
         <h3 className="text-sm font-semibold text-gray-800">바우처 현황 — {year}년 {month}월</h3>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
+        <button onClick={onClose} aria-label="현황 패널 닫기" className="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3">

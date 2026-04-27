@@ -1,7 +1,7 @@
 // src/components/calendar/UnifiedCalendar.tsx
 "use client";
-import { useEffect, useState, useMemo, useCallback } from "react";
-import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday } from "date-fns";
+import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday, endOfMonth } from "date-fns";
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
   type DragStartEvent, type DragEndEvent,
@@ -75,6 +75,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [filterWorker, setFilterWorker] = useState<string>("");
   const [filterClients, setFilterClients] = useState<string[]>(initialClients);
   const [filterClientDropdown, setFilterClientDropdown] = useState<string>("");
+  const savedFilterClientsRef = useRef<string[]>([]);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth() + 1;
@@ -125,7 +126,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       }
     }
     const endMonth = month - 1;
-    const endDate = `${year}-${String(endMonth).padStart(2, "0")}-31`;
+    const endDate = format(endOfMonth(new Date(year, endMonth - 1)), "yyyy-MM-dd");
     fetchSchedulesByDateRange(`${year}-01-01`, endDate).then((data) => {
       try { sessionStorage.setItem(key, JSON.stringify(data)); } catch { /* quota */ }
       setHistoricalSchedules(data);
@@ -308,7 +309,9 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         );
 
     const filterLabel =
-      filterClients.length === 1
+      filterClientDropdown
+        ? `대상자 "${clients.find((c) => c.id === filterClientDropdown)?.name ?? filterClientDropdown}"`
+        : filterClients.length === 1
         ? `대상자 "${clients.find((c) => c.id === filterClients[0])?.name ?? filterClients[0]}"`
         : filterClients.length > 1
         ? `대상자 ${filterClients.length}명`
@@ -373,8 +376,15 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
           )}
           {(user?.role === "admin" || user?.role === "staff") && (
             <select value={filterClientDropdown} onChange={(e) => {
-              setFilterClientDropdown(e.target.value);
-              setFilterClients([]);
+              const value = e.target.value;
+              if (value) {
+                savedFilterClientsRef.current = filterClients;
+                setFilterClientDropdown(value);
+                setFilterClients([]);
+              } else {
+                setFilterClientDropdown("");
+                setFilterClients(savedFilterClientsRef.current);
+              }
             }} className="border rounded px-2 py-1 text-xs">
               <option value="">전체 대상자</option>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -415,6 +425,12 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
       {/* Calendar grid */}
       <div className="grid grid-cols-7 auto-rows-max flex-1 border-l border-t overflow-auto">
+        {!filterClientDropdown && filterClients.length === 0 && user?.role !== "worker" && (
+          <div className="col-span-7 flex flex-col items-center justify-center py-20 text-gray-400">
+            <p className="text-sm">대상자를 선택하면 근무표가 표시됩니다.</p>
+            <p className="text-xs mt-1">상단의 대상자 버튼이나 드롭다운을 이용하세요.</p>
+          </div>
+        )}
         {gridDates.map((d) => {
           const dateStr = format(d, "yyyy-MM-dd");
           return (

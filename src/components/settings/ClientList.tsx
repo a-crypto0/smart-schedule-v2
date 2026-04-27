@@ -441,13 +441,8 @@ export function ClientList() {
   const assignedClients = isAdmin() ? clients.map((c) => c.id) : getAssignedClients(user, clients).map((c) => c.id);
 
   useEffect(() => {
-    console.log("ClientList mounted, subscribing to clients");
     return subscribeClients(setClients);
   }, []);
-
-  useEffect(() => {
-    console.log("Clients updated:", clients);
-  }, [clients]);
 
   useEffect(() => subscribeStaffAndWorkers(setStaffList), []);
 
