@@ -134,9 +134,11 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
           // 1. 월-금 날짜 (공휴일 제외)
           const weekdayDates = getWeekdayDatesInMonth(year, month).filter(d => !holidaySet.has(d));
 
-          // 2. 공휴일도 자동 추가 (월~금만)
+          // 2. 공휴일도 자동 추가 (이번 달 월~금만)
           const publicHolidayDates: string[] = [];
+          const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
           for (const holiday of holidaySet.values()) {
+            if (!holiday.startsWith(monthPrefix)) continue; // 이번 달이 아니면 스킵
             const d = new Date(holiday + "T00:00:00Z");
             const dow = d.getUTCDay();
             if (dow >= 1 && dow <= 5) { // 월~금
