@@ -106,6 +106,10 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
         if (!checked.has(pattern.id)) continue;
         for (const date of okDates) {
           const ref = doc(collection(db, COLLECTIONS.SCHEDULES));
+          // 공휴일이면 근무 시간만큼 가산 설정
+          const isHoliday = holidaySet.has(date);
+          const hours = calcHours(pattern.startTime, pattern.endTime);
+
           batch.set(ref, {
             date,
             clientId: pattern.clientId,
@@ -115,7 +119,8 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
             workerName: pattern.workerName,
             startTime: pattern.startTime,
             endTime: pattern.endTime,
-            hours: calcHours(pattern.startTime, pattern.endTime),
+            hours,
+            bonusHours: isHoliday ? hours : undefined,
             note: pattern.note,
             createdBy: userUid,
             updatedBy: userUid,
