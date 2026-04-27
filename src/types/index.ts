@@ -140,5 +140,5 @@ export interface Holiday {
 export interface CalendarLayers {
   schedule: boolean;
   todo: boolean;
-  houseCoach: boolean;
+  coach: boolean;
 }
