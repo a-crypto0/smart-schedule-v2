@@ -40,6 +40,7 @@
 .calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: minmax(96px, auto);
 }
 
 .calendar-cell {
@@ -56,6 +57,31 @@
 
 .calendar-cell.is-other-month {
   @apply bg-muted/30;
+}
+
+/* Settings page styles */
+.settings-card {
+  @apply bg-card rounded-xl border border-border p-5 transition-shadow duration-200;
+}
+
+.settings-card:hover {
+  @apply shadow-sm;
+}
+
+.settings-input {
+  @apply w-full h-9 px-3 text-sm bg-background border border-input rounded-lg 
+         focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
+         transition-all duration-150;
+}
+
+.settings-select {
+  @apply h-9 px-3 text-sm bg-background border border-input rounded-lg 
+         focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
+         transition-all duration-150 cursor-pointer;
+}
+
+.settings-label {
+  @apply text-xs font-medium text-muted-foreground uppercase tracking-wide;
 }
 
 /* Card animations */

@@ -30,32 +30,24 @@ export function TodoCard({ todo, onClick, onToggle }: Props) {
   return (
     <div 
       className={`
-        w-full flex items-center gap-1.5 rounded-lg px-2 py-1.5 
+        w-full flex items-center gap-1 rounded px-1.5 py-1
         ${c.bg} border ${c.border} 
-        transition-all duration-150 hover:shadow-sm
-        ${todo.isDone ? "opacity-60" : ""}
+        transition-all duration-150 hover:brightness-95
+        ${todo.isDone ? "opacity-50" : ""}
       `}
     >
       <input
         type="checkbox"
         checked={todo.isDone}
         onChange={(e) => { e.stopPropagation(); onToggle(todo.id, e.target.checked); }}
-        className="shrink-0 w-3.5 h-3.5 rounded cursor-pointer"
+        className="shrink-0 w-3 h-3 rounded cursor-pointer"
         style={{ accentColor: c.accent }}
       />
       <button
         onClick={() => onClick(todo)}
-        className={`
-          flex-1 text-left text-xs leading-tight truncate
-          ${todo.isDone ? "line-through text-muted-foreground" : "text-foreground"}
-        `}
+        className={`flex-1 text-left text-[11px] leading-none truncate ${todo.isDone ? "line-through text-muted-foreground" : "text-foreground"}`}
       >
-        {todo.clientName && (
-          <span className={`${c.text} font-medium`}>[{todo.clientName}] </span>
-        )}
-        {todo.startTime && (
-          <span className={`${c.text} mr-1`}>{todo.startTime}</span>
-        )}
+        {todo.startTime && <span className={`${c.text} mr-1 font-medium`}>{todo.startTime}</span>}
         <span>{todo.content}</span>
       </button>
     </div>

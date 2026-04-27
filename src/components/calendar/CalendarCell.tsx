@@ -64,24 +64,24 @@ export function CalendarCell({
   const isSunOrHoliday = dayOfWeek === 0 || isHoliday;
   const isSat = dayOfWeek === 6;
 
-  const totalItems = schedules.filter(s => !s.isPublicHolidaySession).length + todos.length + coachShifts.length;
+  const visibleSchedules = schedules.filter((s) => !s.isPublicHolidaySession);
 
   return (
     <div
       ref={setNodeRef}
       onClick={(e) => onDateClick(date, e.clientX, e.clientY)}
       className={`
-        calendar-cell min-h-32 p-1.5 flex flex-col gap-1 cursor-pointer
+        calendar-cell min-h-24 p-1 flex flex-col cursor-pointer
         ${isOver ? "!bg-primary/15 ring-2 ring-inset ring-primary/40" : ""}
         ${!isCurrentMonth ? "is-other-month" : ""}
         ${isToday ? "is-today" : ""}
       `}
     >
       {/* Date header */}
-      <div className="flex items-center justify-between mb-0.5">
+      <div className="flex items-center justify-between shrink-0 mb-0.5">
         <span
           className={`
-            w-7 h-7 flex items-center justify-center text-sm rounded-full font-semibold
+            w-6 h-6 flex items-center justify-center text-xs rounded-full font-semibold
             transition-colors duration-150
             ${isToday 
               ? "bg-primary text-primary-foreground shadow-sm" 
@@ -96,34 +96,26 @@ export function CalendarCell({
         >
           {dayNumber}
         </span>
-        {totalItems > 3 && (
-          <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full">
-            +{totalItems - 3}
-          </span>
-        )}
       </div>
 
-      {/* Content */}
-      <div className="flex-1 flex flex-col gap-1 overflow-hidden custom-scrollbar">
+      {/* Content - auto height */}
+      <div className="flex flex-col gap-0.5">
         {layers.schedule &&
-          schedules
-            .filter((s) => !s.isPublicHolidaySession)
-            .slice(0, 3)
-            .map((s) => (
-              <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-                <ScheduleCard schedule={s} onClick={onScheduleClick} />
-              </DraggableCard>
-            ))}
+          visibleSchedules.map((s) => (
+            <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
+              <ScheduleCard schedule={s} onClick={onScheduleClick} />
+            </DraggableCard>
+          ))}
 
         {layers.todo &&
-          todos.slice(0, Math.max(0, 3 - schedules.filter(s => !s.isPublicHolidaySession).length)).map((t) => (
+          todos.map((t) => (
             <DraggableCard key={t.id} dragId={`todo-${t.id}`} type="todo" item={t} sourceDate={date}>
               <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} />
             </DraggableCard>
           ))}
 
         {layers.coach &&
-          coachShifts.slice(0, 1).map((s) => (
+          coachShifts.map((s) => (
             <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="coach" item={s} sourceDate={date}>
               <HouseCoachCard shift={s} onClick={onCoachShiftClick} />
             </DraggableCard>

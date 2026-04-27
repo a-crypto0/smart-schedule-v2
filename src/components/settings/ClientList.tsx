@@ -510,26 +510,41 @@ export function ClientList() {
   };
 
   return (
-    <div>
-      <h3 className="text-sm font-semibold text-gray-700 mb-3">대상자 관리</h3>
-      <div className="flex gap-2 mb-4">
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-lg font-semibold text-foreground">대상자 관리</h3>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            총 {clients.length}명의 대상자
+          </p>
+        </div>
+      </div>
+
+      {/* Add Form */}
+      <div className="flex gap-2">
         <input
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-          placeholder="대상자 이름"
-          className="border rounded px-2 py-1.5 text-sm flex-1"
+          placeholder="대상자 이름을 입력하세요"
+          className="settings-input flex-1"
         />
         <Button size="sm" onClick={handleAdd}>추가</Button>
       </div>
 
-      {/* CSV 일괄 업로드 */}
-      <div className="border rounded-xl p-4 mb-4 bg-green-50 space-y-2">
-        <div className="flex items-center justify-between mb-2">
-          <p className="text-xs font-medium text-gray-600">CSV 파일 일괄 등록</p>
+      {/* CSV Upload */}
+      <div className="bg-emerald-50/50 rounded-xl p-4 space-y-3 border border-emerald-200/50">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span className="text-sm font-medium text-foreground">CSV 일괄 등록</span>
+          </div>
           <button
             onClick={downloadTemplate}
-            className="text-xs text-green-600 hover:text-green-800 underline"
+            className="text-xs text-emerald-600 hover:underline font-medium"
           >
             템플릿 다운로드
           </button>
@@ -539,44 +554,35 @@ export function ClientList() {
           accept=".csv"
           data-csv-client="true"
           onChange={handleCSVFileSelect}
-          className="border rounded px-2 py-1.5 text-sm w-full"
+          className="settings-input text-sm file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-600 file:text-white file:text-xs file:font-medium file:cursor-pointer"
         />
 
-        {/* 에러 목록 */}
         {csvErrors.length > 0 && (
-          <div className="bg-red-50 border border-red-200 rounded p-2">
-            <p className="text-xs font-medium text-red-700 mb-1">검증 오류:</p>
-            <ul className="text-xs text-red-600 space-y-1">
+          <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3">
+            <p className="text-xs font-medium text-destructive mb-1">검증 오류:</p>
+            <ul className="text-xs text-destructive/80 space-y-0.5">
               {csvErrors.slice(0, 5).map((err, i) => (
-                <li key={i}>
-                  줄 {err.lineNumber}: {err.errors.join(", ")}
-                </li>
+                <li key={i}>줄 {err.lineNumber}: {err.errors.join(", ")}</li>
               ))}
               {csvErrors.length > 5 && <li>... 외 {csvErrors.length - 5}개</li>}
             </ul>
           </div>
         )}
 
-        {/* 미리보기 */}
         {csvPreview.length > 0 && (
-          <div className="bg-white border border-green-200 rounded p-2 max-h-40 overflow-y-auto">
-            <p className="text-xs font-medium text-gray-600 mb-2">{csvPreview.length}개 대상자 준비됨:</p>
-            <ul className="text-xs space-y-1">
+          <div className="bg-card border border-border rounded-lg p-3 max-h-32 overflow-y-auto">
+            <p className="text-xs font-medium text-foreground mb-2">{csvPreview.length}개 대상자 준비됨:</p>
+            <div className="flex flex-wrap gap-1">
               {csvPreview.map((c, i) => (
-                <li key={i} className="px-2 py-1 bg-gray-50 rounded">{c.name}</li>
+                <span key={i} className="text-xs px-2 py-1 bg-muted rounded-full">{c.name}</span>
               ))}
-            </ul>
+            </div>
           </div>
         )}
 
         {csvPreview.length > 0 && (
-          <div className="flex gap-2 pt-2">
-            <Button
-              size="sm"
-              onClick={handleCSVImport}
-              disabled={csvImporting}
-              className="bg-green-600 hover:bg-green-700"
-            >
+          <div className="flex gap-2">
+            <Button size="sm" onClick={handleCSVImport} disabled={csvImporting}>
               {csvImporting ? "등록 중..." : "일괄 등록"}
             </Button>
             <Button
@@ -593,66 +599,79 @@ export function ClientList() {
           </div>
         )}
       </div>
-      <ul className="divide-y border rounded-lg overflow-hidden">
-        {clients.map((c) => {
-          const limitCount = Object.keys(c.serviceLimits ?? {}).length;
-          const assignedStaffNames = (c.assignedStaffIds || [])
-            .map((uid) => staffList.find((u) => u.uid === uid)?.name)
-            .filter(Boolean)
-            .join(", ");
-          const isEditable = isAdmin() || assignedClients.includes(c.id);
-          const isReadonly = !isEditable;
 
-          return (
-            <li key={c.id} className={`flex flex-col px-3 py-2 gap-2 ${isReadonly ? "bg-gray-50" : "bg-white hover:bg-gray-50"}`}>
-              <div className="flex items-center justify-between">
-                <span className={`text-sm flex-1 ${isReadonly ? "text-gray-500" : ""}`}>{c.name}</span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    onClick={() => setStaffTarget(c)}
-                    disabled={isReadonly}
-                    className={`text-xs border border-dashed rounded px-1.5 py-0.5 transition-colors ${
-                      isReadonly
-                        ? "text-gray-300 border-gray-300 cursor-not-allowed"
-                        : "text-gray-400 hover:text-blue-600 border-gray-300"
-                    }`}
-                  >
-                    {assignedStaffNames ? "담당자 수정" : "담당자 설정"}
-                  </button>
-                  <button
-                    onClick={() => setLimitTarget(c)}
-                    disabled={isReadonly}
-                    className={`text-xs border border-dashed rounded px-1.5 py-0.5 transition-colors ${
-                      isReadonly
-                        ? "text-gray-300 border-gray-300 cursor-not-allowed"
-                        : "text-gray-400 hover:text-blue-600 border-gray-300"
-                    }`}
-                  >
-                    {limitCount > 0 ? `한도 ${limitCount}건` : "한도 설정"}
-                  </button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleDelete(c.id, c.name)}
-                    disabled={!isAdmin()}
-                    className={`${!isAdmin() ? "text-gray-300 cursor-not-allowed" : "text-red-400 hover:text-red-600"}`}
-                  >
-                    삭제
-                  </Button>
+      {/* Client List */}
+      <div>
+        <h4 className="settings-label mb-2">대상자 목록</h4>
+        <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
+          {clients.map((c) => {
+            const limitCount = Object.keys(c.serviceLimits ?? {}).length;
+            const assignedStaffNames = (c.assignedStaffIds || [])
+              .map((uid) => staffList.find((u) => u.uid === uid)?.name)
+              .filter(Boolean)
+              .join(", ");
+            const isEditable = isAdmin() || assignedClients.includes(c.id);
+            const isReadonly = !isEditable;
+
+            return (
+              <li key={c.id} className={`px-4 py-3 ${isReadonly ? "bg-muted/30" : "bg-card hover:bg-muted/30"} transition-colors`}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-medium text-sm shrink-0">
+                      {c.name.charAt(0)}
+                    </div>
+                    <div className="min-w-0">
+                      <span className={`text-sm font-medium ${isReadonly ? "text-muted-foreground" : "text-foreground"}`}>
+                        {c.name}
+                      </span>
+                      {assignedStaffNames && (
+                        <p className="text-xs text-muted-foreground truncate">담당: {assignedStaffNames}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => setStaffTarget(c)}
+                      disabled={isReadonly}
+                      className={`text-xs px-2 py-1 rounded-lg border transition-colors ${
+                        isReadonly
+                          ? "text-muted-foreground/50 border-border/50 cursor-not-allowed"
+                          : "text-muted-foreground hover:text-foreground border-border hover:bg-muted"
+                      }`}
+                    >
+                      담당자
+                    </button>
+                    <button
+                      onClick={() => setLimitTarget(c)}
+                      disabled={isReadonly}
+                      className={`text-xs px-2 py-1 rounded-lg border transition-colors ${
+                        isReadonly
+                          ? "text-muted-foreground/50 border-border/50 cursor-not-allowed"
+                          : limitCount > 0
+                            ? "text-emerald-600 border-emerald-200 bg-emerald-50 hover:bg-emerald-100"
+                            : "text-muted-foreground hover:text-foreground border-border hover:bg-muted"
+                      }`}
+                    >
+                      {limitCount > 0 ? `한도 ${limitCount}건` : "한도"}
+                    </button>
+                    {isAdmin() && (
+                      <button
+                        onClick={() => handleDelete(c.id, c.name)}
+                        className="text-xs text-destructive/70 hover:text-destructive transition-colors"
+                      >
+                        삭제
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-              {assignedStaffNames && (
-                <div className={`text-xs ml-0 ${isReadonly ? "text-gray-400" : "text-gray-500"}`}>
-                  담당: {assignedStaffNames}
-                </div>
-              )}
-            </li>
-          );
-        })}
-        {clients.length === 0 && (
-          <li className="px-3 py-4 text-sm text-gray-400 text-center">등록된 대상자가 없습니다.</li>
-        )}
-      </ul>
+              </li>
+            );
+          })}
+          {clients.length === 0 && (
+            <li className="px-4 py-8 text-sm text-muted-foreground text-center">등록된 대상자가 없습니다</li>
+          )}
+        </ul>
+      </div>
 
       {limitTarget && (
         <ServiceLimitModal client={limitTarget} onClose={() => setLimitTarget(null)} />

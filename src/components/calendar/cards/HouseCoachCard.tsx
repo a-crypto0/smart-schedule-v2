@@ -10,21 +10,19 @@ export function HouseCoachCard({ shift, onClick }: Props) {
   return (
     <button
       onClick={() => onClick(shift)}
-      className="w-full text-left rounded-lg px-2 py-1.5 text-xs leading-tight font-medium 
-                 bg-gradient-to-r from-purple-100 to-purple-50 
-                 text-purple-700 border border-purple-200/60 
-                 transition-all duration-150 hover:shadow-sm hover:from-purple-150 hover:to-purple-100
-                 flex items-center gap-1.5"
+      className="w-full text-left rounded px-1.5 py-1 text-[11px] leading-none font-medium 
+                 bg-purple-100 text-purple-700 border border-purple-200/60 
+                 transition-all duration-150 hover:brightness-95
+                 flex items-center gap-1"
       title={`${shift.coachName} · ${shift.startTime}-${shift.endTime}${shift.isOvernightEnd ? "(익일)" : ""}`}
     >
-      <span className="shrink-0 w-5 h-5 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-600">
-        <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+      <span className="shrink-0 w-4 h-4 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-600">
+        <svg className="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20">
           <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
         </svg>
       </span>
-      <span className="truncate">
-        {shift.coachName} {shift.startTime}{shift.isOvernightEnd ? "~익일" : `~${shift.endTime}`}
-      </span>
+      <span className="truncate">{shift.coachName}</span>
+      <span className="text-purple-500 shrink-0">{shift.startTime}</span>
     </button>
   );
 }

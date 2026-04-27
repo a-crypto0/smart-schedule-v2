@@ -9,10 +9,18 @@ import type { AppUser, UserRole } from "@/types";
 
 const ROLES: UserRole[] = ["admin", "staff", "coach", "worker"];
 
+const ROLE_BADGES: Record<UserRole, string> = {
+  admin: "bg-red-100 text-red-700 border-red-200",
+  staff: "bg-blue-100 text-blue-700 border-blue-200",
+  coach: "bg-purple-100 text-purple-700 border-purple-200",
+  worker: "bg-emerald-100 text-emerald-700 border-emerald-200",
+};
+
 export function AccountList() {
   const [accounts, setAccounts] = useState<AppUser[]>([]);
   const [form, setForm] = useState({ name: "", loginId: "", password: "", role: "worker" as UserRole });
   const [adding, setAdding] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(false);
 
   // CSV 업로드 상태
   const [csvPreview, setCSVPreview] = useState<ParsedAccount[]>([]);
@@ -91,6 +99,7 @@ export function AccountList() {
     try {
       await createAccount(form.loginId, form.password, form.name, form.role);
       setForm({ name: "", loginId: "", password: "", role: "worker" });
+      setShowAddForm(false);
       toast.success("계정이 생성됐습니다.");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "오류 발생");
@@ -110,54 +119,76 @@ export function AccountList() {
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  return (
-    <div>
-      <h3 className="text-sm font-semibold text-gray-700 mb-3">계정 관리</h3>
+  const activeAccounts = accounts.filter(a => a.isActive);
+  const inactiveAccounts = accounts.filter(a => !a.isActive);
 
-      <div className="border rounded-xl p-4 mb-4 bg-gray-50 space-y-2">
-        <p className="text-xs font-medium text-gray-500 mb-2">새 계정 추가</p>
-        <div className="grid grid-cols-2 gap-2">
-          <input
-            placeholder="이름"
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-            className="border rounded px-2 py-1.5 text-sm"
-          />
-          <input
-            placeholder="아이디"
-            value={form.loginId}
-            onChange={(e) => set("loginId", e.target.value)}
-            className="border rounded px-2 py-1.5 text-sm"
-          />
-          <input
-            type="password"
-            placeholder="비밀번호 (6자 이상)"
-            value={form.password}
-            onChange={(e) => set("password", e.target.value)}
-            className="border rounded px-2 py-1.5 text-sm"
-          />
-          <select
-            value={form.role}
-            onChange={(e) => set("role", e.target.value)}
-            className="border rounded px-2 py-1.5 text-sm"
-          >
-            {ROLES.map((r) => (
-              <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-            ))}
-          </select>
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-lg font-semibold text-foreground">계정 관리</h3>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            총 {accounts.length}개 계정 (활성 {activeAccounts.length}명)
+          </p>
         </div>
-        <Button size="sm" onClick={handleAdd} disabled={adding}>
-          {adding ? "생성 중..." : "계정 추가"}
+        <Button size="sm" onClick={() => setShowAddForm(!showAddForm)}>
+          {showAddForm ? "취소" : "+ 계정 추가"}
         </Button>
       </div>
 
-      {/* CSV 일괄 업로드 */}
-      <div className="border rounded-xl p-4 mb-4 bg-blue-50 space-y-2">
-        <div className="flex items-center justify-between mb-2">
-          <p className="text-xs font-medium text-gray-600">CSV 파일 일괄 등록</p>
+      {/* Add Form */}
+      {showAddForm && (
+        <div className="bg-muted/50 rounded-xl p-4 space-y-4 border border-border">
+          <p className="text-sm font-medium text-foreground">새 계정 추가</p>
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              placeholder="이름"
+              value={form.name}
+              onChange={(e) => set("name", e.target.value)}
+              className="settings-input"
+            />
+            <input
+              placeholder="아이디"
+              value={form.loginId}
+              onChange={(e) => set("loginId", e.target.value)}
+              className="settings-input"
+            />
+            <input
+              type="password"
+              placeholder="비밀번호 (6자 이상)"
+              value={form.password}
+              onChange={(e) => set("password", e.target.value)}
+              className="settings-input"
+            />
+            <select
+              value={form.role}
+              onChange={(e) => set("role", e.target.value)}
+              className="settings-select"
+            >
+              {ROLES.map((r) => (
+                <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+              ))}
+            </select>
+          </div>
+          <Button size="sm" onClick={handleAdd} disabled={adding}>
+            {adding ? "생성 중..." : "계정 생성"}
+          </Button>
+        </div>
+      )}
+
+      {/* CSV Upload */}
+      <div className="bg-primary/5 rounded-xl p-4 space-y-3 border border-primary/20">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span className="text-sm font-medium text-foreground">CSV 일괄 등록</span>
+          </div>
           <button
             onClick={downloadTemplate}
-            className="text-xs text-blue-600 hover:text-blue-800 underline"
+            className="text-xs text-primary hover:underline font-medium"
           >
             템플릿 다운로드
           </button>
@@ -166,31 +197,29 @@ export function AccountList() {
           type="file"
           accept=".csv"
           onChange={handleCSVFileSelect}
-          className="border rounded px-2 py-1.5 text-sm w-full"
+          className="settings-input text-sm file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-primary file:text-primary-foreground file:text-xs file:font-medium file:cursor-pointer"
         />
 
-        {/* 에러 목록 */}
+        {/* Errors */}
         {csvErrors.length > 0 && (
-          <div className="bg-red-50 border border-red-200 rounded p-2">
-            <p className="text-xs font-medium text-red-700 mb-1">검증 오류:</p>
-            <ul className="text-xs text-red-600 space-y-1">
+          <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3">
+            <p className="text-xs font-medium text-destructive mb-1">검증 오류:</p>
+            <ul className="text-xs text-destructive/80 space-y-0.5">
               {csvErrors.slice(0, 5).map((err, i) => (
-                <li key={i}>
-                  줄 {err.lineNumber}: {err.errors.join(", ")}
-                </li>
+                <li key={i}>줄 {err.lineNumber}: {err.errors.join(", ")}</li>
               ))}
               {csvErrors.length > 5 && <li>... 외 {csvErrors.length - 5}개</li>}
             </ul>
           </div>
         )}
 
-        {/* 미리보기 */}
+        {/* Preview */}
         {csvPreview.length > 0 && (
-          <div className="bg-white border border-blue-200 rounded p-2 max-h-40 overflow-y-auto">
-            <p className="text-xs font-medium text-gray-600 mb-2">{csvPreview.length}개 계정 준비됨:</p>
+          <div className="bg-card border border-border rounded-lg p-3 max-h-40 overflow-y-auto">
+            <p className="text-xs font-medium text-foreground mb-2">{csvPreview.length}개 계정 준비됨:</p>
             <table className="text-xs w-full">
-              <thead className="border-b bg-gray-50">
-                <tr>
+              <thead className="border-b">
+                <tr className="text-muted-foreground">
                   <th className="px-2 py-1 text-left">이름</th>
                   <th className="px-2 py-1 text-left">아이디</th>
                   <th className="px-2 py-1 text-left">역할</th>
@@ -198,10 +227,10 @@ export function AccountList() {
               </thead>
               <tbody>
                 {csvPreview.map((a, i) => (
-                  <tr key={i} className="border-b">
-                    <td className="px-2 py-1">{a.name}</td>
-                    <td className="px-2 py-1">{a.loginId}</td>
-                    <td className="px-2 py-1">{ROLE_LABELS[a.role]}</td>
+                  <tr key={i} className="border-b border-border/50">
+                    <td className="px-2 py-1.5">{a.name}</td>
+                    <td className="px-2 py-1.5 text-muted-foreground">{a.loginId}</td>
+                    <td className="px-2 py-1.5">{ROLE_LABELS[a.role]}</td>
                   </tr>
                 ))}
               </tbody>
@@ -210,13 +239,8 @@ export function AccountList() {
         )}
 
         {csvPreview.length > 0 && (
-          <div className="flex gap-2 pt-2">
-            <Button
-              size="sm"
-              onClick={handleCSVImport}
-              disabled={csvImporting}
-              className="bg-blue-600 hover:bg-blue-700"
-            >
+          <div className="flex gap-2">
+            <Button size="sm" onClick={handleCSVImport} disabled={csvImporting}>
               {csvImporting ? "등록 중..." : "일괄 등록"}
             </Button>
             <Button
@@ -234,30 +258,72 @@ export function AccountList() {
         )}
       </div>
 
-      <ul className="divide-y border rounded-lg overflow-hidden">
-        {accounts.map((a) => (
-          <li key={a.uid} className="flex items-center justify-between px-3 py-2 bg-white gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className={`text-sm font-medium truncate ${!a.isActive ? "text-gray-400 line-through" : ""}`}>
-                {a.name}
-              </span>
-              <span className="text-xs text-gray-400 shrink-0">({a.loginId})</span>
-              <span className="text-xs bg-gray-100 rounded px-1.5 py-0.5 shrink-0">
-                {ROLE_LABELS[a.role]}
-              </span>
-            </div>
-            <button
-              onClick={() => handleToggle(a.uid, a.isActive)}
-              className={`text-xs shrink-0 ${a.isActive ? "text-red-400 hover:text-red-600" : "text-green-500 hover:text-green-700"}`}
-            >
-              {a.isActive ? "비활성화" : "활성화"}
-            </button>
-          </li>
-        ))}
-        {accounts.length === 0 && (
-          <li className="px-3 py-4 text-sm text-gray-400 text-center">계정이 없습니다.</li>
-        )}
-      </ul>
+      {/* Active Accounts */}
+      <div>
+        <h4 className="settings-label mb-2">활성 계정 ({activeAccounts.length})</h4>
+        <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
+          {activeAccounts.map((a) => (
+            <li key={a.uid} className="flex items-center justify-between px-4 py-3 bg-card hover:bg-muted/30 transition-colors">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium text-sm shrink-0">
+                  {a.name.charAt(0)}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-foreground truncate">{a.name}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${ROLE_BADGES[a.role]}`}>
+                      {ROLE_LABELS[a.role]}
+                    </span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">{a.loginId}</span>
+                </div>
+              </div>
+              <button
+                onClick={() => handleToggle(a.uid, a.isActive)}
+                className="text-xs text-destructive/70 hover:text-destructive transition-colors shrink-0"
+              >
+                비활성화
+              </button>
+            </li>
+          ))}
+          {activeAccounts.length === 0 && (
+            <li className="px-4 py-8 text-sm text-muted-foreground text-center">활성 계정이 없습니다.</li>
+          )}
+        </ul>
+      </div>
+
+      {/* Inactive Accounts */}
+      {inactiveAccounts.length > 0 && (
+        <div>
+          <h4 className="settings-label mb-2">비활성 계정 ({inactiveAccounts.length})</h4>
+          <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
+            {inactiveAccounts.map((a) => (
+              <li key={a.uid} className="flex items-center justify-between px-4 py-3 bg-muted/30">
+                <div className="flex items-center gap-3 min-w-0 opacity-60">
+                  <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-medium text-sm shrink-0">
+                    {a.name.charAt(0)}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-foreground truncate line-through">{a.name}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded border bg-muted text-muted-foreground font-medium">
+                        {ROLE_LABELS[a.role]}
+                      </span>
+                    </div>
+                    <span className="text-xs text-muted-foreground">{a.loginId}</span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => handleToggle(a.uid, a.isActive)}
+                  className="text-xs text-emerald-600 hover:text-emerald-700 transition-colors shrink-0"
+                >
+                  활성화
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

@@ -9,14 +9,43 @@ import { PatternList } from "@/components/settings/PatternList";
 import { HolidayPanel } from "@/components/settings/HolidayPanel";
 
 const ALL_TABS = [
-  { key: "clients",  label: "대상자",      adminOnly: false },
-  { key: "accounts", label: "계정",        adminOnly: true  },
-  { key: "patterns", label: "패턴",        adminOnly: false },
-  { key: "holidays", label: "공휴일",      adminOnly: true  },
-  { key: "data",     label: "데이터 초기화", adminOnly: true  },
+  { key: "clients",  label: "대상자", icon: "users", adminOnly: false },
+  { key: "accounts", label: "계정", icon: "user-cog", adminOnly: true },
+  { key: "patterns", label: "패턴", icon: "calendar-clock", adminOnly: false },
+  { key: "holidays", label: "공휴일", icon: "calendar-check", adminOnly: true },
+  { key: "data",     label: "데이터", icon: "database", adminOnly: true },
 ] as const;
 
 type TabKey = typeof ALL_TABS[number]["key"];
+
+const TAB_ICONS: Record<string, React.ReactNode> = {
+  users: (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
+    </svg>
+  ),
+  "user-cog": (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+    </svg>
+  ),
+  "calendar-clock": (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+    </svg>
+  ),
+  "calendar-check": (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+  ),
+  database: (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+    </svg>
+  ),
+};
 
 export default function SettingsPage() {
   const { user, isAdmin, isStaff } = useAuth();
@@ -34,30 +63,44 @@ export default function SettingsPage() {
   const tabs = ALL_TABS.filter((t) => !t.adminOnly || isAdmin());
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8">
-      <h1 className="text-lg font-bold text-gray-800 mb-6">설정</h1>
+    <div className="min-h-screen bg-muted/30">
+      <div className="max-w-4xl mx-auto px-4 py-8">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-2xl font-bold text-foreground">설정</h1>
+          <p className="text-sm text-muted-foreground mt-1">시스템 설정 및 데이터를 관리합니다</p>
+        </div>
 
-      <div className="flex border-b mb-6">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              tab === t.key
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-gray-500 hover:text-gray-700"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+        {/* Tab Navigation */}
+        <div className="flex gap-1 p-1 bg-muted rounded-xl mb-6 overflow-x-auto">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`
+                flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg whitespace-nowrap
+                transition-all duration-200
+                ${tab === t.key
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground hover:bg-card/50"
+                }
+              `}
+            >
+              {TAB_ICONS[t.icon]}
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Tab Content */}
+        <div className="settings-card">
+          {tab === "clients"  && <ClientList />}
+          {tab === "accounts" && <AccountList />}
+          {tab === "patterns" && <PatternList />}
+          {tab === "holidays" && <HolidayPanel />}
+          {tab === "data"     && <DataResetPanel />}
+        </div>
       </div>
-
-      {tab === "clients"  && <ClientList />}
-      {tab === "accounts" && <AccountList />}
-      {tab === "patterns" && <PatternList />}
-      {tab === "holidays" && <HolidayPanel />}
-      {tab === "data"     && <DataResetPanel />}
     </div>
   );
 }
