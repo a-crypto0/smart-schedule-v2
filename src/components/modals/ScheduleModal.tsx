@@ -73,8 +73,8 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
       return;
     }
 
-    // 권한 체크: worker와 houseCoach는 수정 불가
-    if (user.role === "worker" || user.role === "houseCoach") {
+    // 권한 체크: worker와 coach는 수정 불가
+    if (user.role === "worker" || user.role === "coach") {
       toast.error("권한이 없습니다.");
       return;
     }
@@ -180,7 +180,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     if (!state.data?.id || !user || isSaving) return;
 
     // 권한 체크
-    if (user.role === "worker" || user.role === "houseCoach") {
+    if (user.role === "worker" || user.role === "coach") {
       toast.error("권한이 없습니다.");
       return;
     }

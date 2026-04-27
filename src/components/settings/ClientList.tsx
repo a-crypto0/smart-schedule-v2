@@ -33,19 +33,10 @@ function ServiceLimitModal({
     client.활동지원InitialCarryover !== undefined ? String(client.활동지원InitialCarryover) : "",
   );
 
-  // 주간활동: 기본형 / 확장형 라디오 + 한도
-  const initDayActivityType = (): "기본형" | "확장형" => {
-    if (client.주간활동Type) return client.주간활동Type;
-    if (client.serviceLimits?.["주간활동(확장형)"] !== undefined) return "확장형";
-    return "기본형";
-  };
-  const [dayActivityType, setDayActivityType] = useState<"기본형" | "확장형">(initDayActivityType);
-  const initDayActivityLimit = () => {
-    const key = client.주간활동Type === "확장형" || (!client.주간활동Type && client.serviceLimits?.["주간활동(확장형)"] !== undefined)
-      ? "주간활동(확장형)" : "주간활동";
-    return client.serviceLimits?.[key] !== undefined ? String(client.serviceLimits[key]) : "";
-  };
-  const [dayActivityLimit, setDayActivityLimit] = useState(initDayActivityLimit);
+  // 주간활동 한도
+  const [dayActivityLimit, setDayActivityLimit] = useState(
+    client.serviceLimits?.["주간활동"] !== undefined ? String(client.serviceLimits["주간활동"]) : ""
+  );
 
   // 장기요양: 등급 + 월 급여 한도 + 서비스별 시간 한도
   const LTC_SERVICES = ["방문요양", "데이케어", "방문목욕"] as const;
@@ -62,9 +53,9 @@ function ServiceLimitModal({
     return init;
   });
 
-  // 그 외 서비스 한도 (활동지원·주간활동 계열·장기요양 3종 제외)
+  // 그 외 서비스 한도 (활동지원·주간활동·장기요양 3종 제외)
   const OTHER_SERVICES = SERVICES.filter(
-    (s) => s !== "활동지원" && s !== "주간활동" && s !== "주간활동(확장형)" && !LTC_SERVICES.includes(s as typeof LTC_SERVICES[number]),
+    (s) => s !== "활동지원" && s !== "주간활동" && !LTC_SERVICES.includes(s as typeof LTC_SERVICES[number]),
   );
   const [limits, setLimits] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
@@ -108,7 +99,7 @@ function ServiceLimitModal({
     // 서비스 한도 통합
     const serviceLimits: Record<string, number> = {};
     if (activityTotal > 0) serviceLimits["활동지원"] = activityTotal;
-    if (dayN !== undefined) serviceLimits[dayActivityType === "확장형" ? "주간활동(확장형)" : "주간활동"] = dayN;
+    if (dayN !== undefined) serviceLimits["주간활동"] = dayN;
     for (const s of LTC_SERVICES) {
       const n = parseH(ltcLimits[s]);
       if (n !== undefined) {
@@ -143,7 +134,6 @@ function ServiceLimitModal({
       updates["활동지원Voucher"] = Object.keys(voucherParsed).length > 0 ? voucherParsed : deleteField();
       updates["활동지원CarryoverStartMonth"] = carryoverStartMonthN;
       updates["활동지원InitialCarryover"] = initialCarryoverN !== undefined ? initialCarryoverN : deleteField();
-      updates["주간활동Type"] = dayN !== undefined ? dayActivityType : deleteField();
       updates["장기요양Grade"] = ltcGrade || deleteField();
       updates["장기요양MonthlyAmount"] = ltcAmountN !== undefined ? ltcAmountN : deleteField();
       updates["돌봄코치AnnualLimit"] = annualN !== undefined ? annualN : deleteField();
@@ -219,37 +209,20 @@ function ServiceLimitModal({
           </div>
         </div>
 
-        {/* 주간활동: 기본형 / 확장형 라디오 */}
-        <div>
-          <div className="flex items-center gap-3">
-            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS["주간활동"] }} />
-            <span className="text-sm text-gray-700 flex-1">주간활동</span>
-            <div className="flex items-center gap-1">
-              <input
-                type="number" min="0"
-                value={dayActivityLimit}
-                onChange={(e) => setDayActivityLimit(e.target.value)}
-                placeholder="—"
-                className="border rounded px-2 py-1 text-sm w-20 text-right"
-              />
-              <span className="text-xs text-gray-400">h</span>
-            </div>
+        {/* 주간활동 */}
+        <div className="flex items-center gap-3">
+          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS["주간활동"] }} />
+          <span className="text-sm text-gray-700 flex-1">주간활동</span>
+          <div className="flex items-center gap-1">
+            <input
+              type="number" min="0"
+              value={dayActivityLimit}
+              onChange={(e) => setDayActivityLimit(e.target.value)}
+              placeholder="—"
+              className="border rounded px-2 py-1 text-sm w-20 text-right"
+            />
+            <span className="text-xs text-gray-400">h</span>
           </div>
-          {dayActivityLimit.trim() !== "" && (
-            <div className="ml-5 mt-1.5 flex items-center gap-4">
-              {(["기본형", "확장형"] as const).map((t) => (
-                <label key={t} className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="dayActivityType"
-                    checked={dayActivityType === t}
-                    onChange={() => setDayActivityType(t)}
-                  />
-                  {t}
-                </label>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* 장기요양: 등급 + 월 급여 한도 + 서비스별 시간 */}
@@ -347,7 +320,7 @@ function activityTotalDisplay(v: { 복지부: string; 서울시: string; 지역�
 function getRoleLabel(role: string): string {
   if (role === "staff") return "사회복지사";
   if (role === "worker") return "지원인력";
-  if (role === "houseCoach") return "주거코치";
+  if (role === "coach") return "주거코치";
   if (role === "admin") return "관리자";
   return role;
 }

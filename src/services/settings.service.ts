@@ -42,11 +42,11 @@ export async function deleteClient(id: string): Promise<void> {
   await updateDoc(doc(db, COLLECTIONS.CLIENTS, id), { isActive: false });
 }
 
-// Returns all active non-admin users (지원인력 + 주거코치)
+// Returns all active non-admin users (지원인력 + 코치)
 export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.USERS),
-    where("role", "in", ["worker", "houseCoach"]),
+    where("role", "in", ["worker", "coach"]),
     where("isActive", "==", true)
   );
   return onSnapshot(q,

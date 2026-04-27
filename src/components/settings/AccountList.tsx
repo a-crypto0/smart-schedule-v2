@@ -7,7 +7,7 @@ import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type
 import toast from "react-hot-toast";
 import type { AppUser, UserRole } from "@/types";
 
-const ROLES: UserRole[] = ["admin", "staff", "houseCoach", "worker"];
+const ROLES: UserRole[] = ["admin", "staff", "coach", "worker"];
 
 export function AccountList() {
   const [accounts, setAccounts] = useState<AppUser[]>([]);

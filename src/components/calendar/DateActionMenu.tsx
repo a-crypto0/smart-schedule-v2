@@ -6,7 +6,7 @@ interface Props {
   date: string;
   x: number;
   y: number;
-  onSelect: (type: "schedule" | "todo" | "houseCoach") => void;
+  onSelect: (type: "schedule" | "todo" | "coach") => void;
   onClose: () => void;
 }
 
@@ -39,7 +39,7 @@ export function DateActionMenu({ date, x, y, onSelect, onClose }: Props) {
         className="w-full text-left px-3 py-2 hover:bg-amber-50 text-amber-700 font-medium">
         + 일정 추가
       </button>
-      <button onClick={() => { onSelect("houseCoach"); onClose(); }}
+      <button onClick={() => { onSelect("coach"); onClose(); }}
         className="w-full text-left px-3 py-2 hover:bg-purple-50 text-purple-700 font-medium">
         + 주거코치 근무
       </button>

@@ -34,7 +34,7 @@ import type {
 type ActiveDrag =
   | { type: "schedule"; item: Schedule }
   | { type: "todo"; item: Todo }
-  | { type: "houseCoach"; item: HouseCoachShift };
+  | { type: "coach"; item: HouseCoachShift };
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -49,7 +49,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [clients, setClients] = useState<Client[]>([]);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [coaches, setCoaches] = useState<Worker[]>([]);
-  const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, houseCoach: true });
+  const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: true });
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [activePatterns, setActivePatterns] = useState<Pattern[]>([]);
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
@@ -96,7 +96,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       subscribeClients(setClients),
       subscribeWorkers((all) => {
         setWorkers(all.filter((w) => w.role === "worker"));
-        setCoaches(all.filter((w) => w.role === "houseCoach"));
+        setCoaches(all.filter((w) => w.role === "coach"));
       }),
       subscribeHolidays(setHolidays),
       subscribeActivePatterns(setActivePatterns),
@@ -152,7 +152,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   // 권한 기반 필터링된 일정
   const authFilteredSchedules = useMemo(() => {
     if (!user) return [];
-    if (user.role === "houseCoach" || user.role === "admin" || user.role === "staff") {
+    if (user.role === "coach" || user.role === "admin" || user.role === "staff") {
       return schedules; // 모든 일정 조회 가능
     }
     if (user.role === "worker") {
@@ -164,7 +164,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   // 권한 기반 필터링된 할일
   const authFilteredTodos = useMemo(() => {
     if (!user) return [];
-    if (user.role === "houseCoach" || user.role === "admin" || user.role === "staff") {
+    if (user.role === "coach" || user.role === "admin" || user.role === "staff") {
       return todos; // 모든 할일 조회 가능
     }
     if (user.role === "worker") {
@@ -228,7 +228,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   );
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
-    const data = event.active.data.current as { type: "schedule" | "todo" | "houseCoach"; item: Schedule | Todo | HouseCoachShift };
+    const data = event.active.data.current as { type: "schedule" | "todo" | "coach"; item: Schedule | Todo | HouseCoachShift };
     setActiveDrag({ type: data.type, item: data.item } as ActiveDrag);
   }, []);
 
@@ -249,7 +249,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         await saveSchedule({ ...(rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       } else if (drag.type === "todo") {
         await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
-      } else if (drag.type === "houseCoach") {
+      } else if (drag.type === "coach") {
         await saveHouseCoachShift({ ...(rest as Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       }
       toast.success(copy ? "복사됐습니다." : "이동됐습니다.");
@@ -276,7 +276,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const openEditCoach = (s: HouseCoachShift) =>
     setCoachModal({ isOpen: true, mode: "edit", date: s.date, data: s });
 
-  const handleActionSelect = (type: "schedule" | "todo" | "houseCoach") => {
+  const handleActionSelect = (type: "schedule" | "todo" | "coach") => {
     if (!actionMenu) return;
     if (type === "schedule") openCreateSchedule(actionMenu.date);
     else if (type === "todo") openCreateTodo(actionMenu.date);
@@ -390,7 +390,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           )}
-          {(user?.role === "admin" || user?.role === "staff" || user?.role === "houseCoach") && (
+          {(user?.role === "admin" || user?.role === "staff" || user?.role === "coach") && (
             <select value={filterWorker} onChange={(e) => setFilterWorker(e.target.value)} className="border rounded px-2 py-1 text-xs">
               <option value="">전체 인력</option>
               {allWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -405,7 +405,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             일정
           </label>
           <label className="flex items-center gap-1 text-xs cursor-pointer">
-            <input type="checkbox" checked={layers.houseCoach} onChange={(e) => setLayers((l) => ({ ...l, houseCoach: e.target.checked }))} className="accent-purple-600" />
+            <input type="checkbox" checked={layers.coach} onChange={(e) => setLayers((l) => ({ ...l, coach: e.target.checked }))} className="accent-purple-600" />
             주거코치
           </label>
         </div>
@@ -496,7 +496,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             {activeDrag.type === "todo" && (
               <TodoCard todo={activeDrag.item as Todo} onClick={() => {}} onToggle={() => {}} />
             )}
-            {activeDrag.type === "houseCoach" && (
+            {activeDrag.type === "coach" && (
               <HouseCoachCard shift={activeDrag.item as HouseCoachShift} onClick={() => {}} />
             )}
             {isCopyMode && (

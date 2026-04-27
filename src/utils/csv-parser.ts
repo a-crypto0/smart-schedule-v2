@@ -78,8 +78,8 @@ export function parseAccountsFromCSV(
 
     if (!password || password.length < 6) lineErrors.push("비밀번호는 6자 이상이어야 합니다.");
 
-    const validRoles: UserRole[] = ["admin", "staff", "worker", "houseCoach"];
-    if (!role || !validRoles.includes(role as UserRole)) lineErrors.push("역할이 올바르지 않습니다. (admin/staff/worker/houseCoach)");
+    const validRoles: UserRole[] = ["admin", "staff", "worker", "coach"];
+    if (!role || !validRoles.includes(role as UserRole)) lineErrors.push("역할이 올바르지 않습니다. (admin/staff/worker/coach)");
 
     if (lineErrors.length > 0) {
       errors.push({ lineNumber, content: line.join(","), errors: lineErrors });
@@ -160,7 +160,7 @@ export function generateAccountTemplate(): string {
     `이름,아이디,비밀번호,역할
 김철수,kim123,password123,staff
 이영희,lee456,password456,worker
-박준호,park789,password789,houseCoach
+박준호,park789,password789,coach
 정미영,jung000,password000,admin`
   );
 }

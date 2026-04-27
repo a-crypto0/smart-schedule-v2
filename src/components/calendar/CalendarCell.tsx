@@ -30,7 +30,7 @@ function DraggableCard({
   children,
 }: {
   dragId: string;
-  type: "schedule" | "todo" | "houseCoach";
+  type: "schedule" | "todo" | "coach";
   item: Schedule | Todo | HouseCoachShift;
   sourceDate: string;
   children: React.ReactNode;
@@ -97,9 +97,9 @@ export function CalendarCell({
           </DraggableCard>
         ))}
 
-      {layers.houseCoach &&
+      {layers.coach &&
         coachShifts.map((s) => (
-          <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="houseCoach" item={s} sourceDate={date}>
+          <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="coach" item={s} sourceDate={date}>
             <HouseCoachCard shift={s} onClick={onCoachShiftClick} />
           </DraggableCard>
         ))}

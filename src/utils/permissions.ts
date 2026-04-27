@@ -5,7 +5,7 @@ import type { AppUser, Client, Schedule, Todo } from "@/types";
  */
 export function canViewClient(user: AppUser | null, clientId: string, clients: Client[]): boolean {
   if (!user) return false;
-  if (user.role === "houseCoach") return true; // 주거코치는 모든 클라이언트 조회 가능
+  if (user.role === "coach") return true; // 주거코치는 모든 클라이언트 조회 가능
 
   const client = clients.find((c) => c.id === clientId);
   if (!client) return false;
@@ -23,7 +23,7 @@ export function canViewClient(user: AppUser | null, clientId: string, clients: C
  * 사용자가 특정 클라이언트의 스케줄을 수정할 수 있는지 확인
  */
 export function canEditSchedule(user: AppUser | null, schedule: Schedule, clients: Client[]): boolean {
-  if (!user || user.role === "houseCoach" || user.role === "worker") return false;
+  if (!user || user.role === "coach" || user.role === "worker") return false;
 
   const client = clients.find((c) => c.id === schedule.clientId);
   if (!client) return false;
@@ -36,7 +36,7 @@ export function canEditSchedule(user: AppUser | null, schedule: Schedule, client
  * 사용자가 특정 클라이언트의 할일을 수정할 수 있는지 확인
  */
 export function canEditTodo(user: AppUser | null, todo: Todo, clients: Client[]): boolean {
-  if (!user || user.role === "houseCoach" || user.role === "worker") return false;
+  if (!user || user.role === "coach" || user.role === "worker") return false;
 
   if (!todo.clientId) return false;
 
@@ -52,7 +52,7 @@ export function canEditTodo(user: AppUser | null, todo: Todo, clients: Client[])
  */
 export function getAssignedClients(user: AppUser | null, clients: Client[]): Client[] {
   if (!user) return [];
-  if (user.role === "houseCoach") return clients; // 주거코치는 모든 클라이언트
+  if (user.role === "coach") return clients; // 주거코치는 모든 클라이언트
   if (user.role === "worker" || user.role === "staff" || user.role === "admin") {
     return clients.filter((c) => c.assignedStaffIds?.includes(user.uid!));
   }
@@ -64,7 +64,7 @@ export function getAssignedClients(user: AppUser | null, clients: Client[]): Cli
  */
 export function isAssignedToClient(user: AppUser | null, clientId: string, clients: Client[]): boolean {
   if (!user) return false;
-  if (user.role === "houseCoach") return true;
+  if (user.role === "coach") return true;
 
   const client = clients.find((c) => c.id === clientId);
   if (!client) return false;
@@ -106,7 +106,7 @@ export function isTimeOverlap(
  * Staff/Admin이 비담당 클라이언트 데이터를 조회하는지 확인 (읽기만 가능)
  */
 export function isReadOnlyClient(user: AppUser | null, clientId: string, clients: Client[]): boolean {
-  if (!user || user.role === "worker" || user.role === "houseCoach") return false;
+  if (!user || user.role === "worker" || user.role === "coach") return false;
 
   const client = clients.find((c) => c.id === clientId);
   if (!client) return false;

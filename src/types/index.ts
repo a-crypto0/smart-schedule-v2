@@ -4,8 +4,8 @@ export type DateString = string;   // "YYYY-MM-DD"
 export type TimeString = string;   // "HH:MM"
 export type ISOTimestamp = string;
 
-// admin = 센터장/팀장, staff = 사회복지사(낮 근무), houseCoach = 주거코치(야간 격일제), worker = 지원인력(대상자 1:1)
-export type UserRole = "admin" | "staff" | "houseCoach" | "worker";
+// admin = 센터장/팀장, staff = 사회복지사(낮 근무), coach = 주거코치(야간 격일제), worker = 지원인력(대상자 1:1)
+export type UserRole = "admin" | "staff" | "coach" | "worker";
 
 export interface AppUser {
   uid: string;
@@ -27,7 +27,6 @@ export interface Client {
   활동지원Voucher?: { 복지부?: number; 서울시?: number; 지역구?: number }; // 복지부만 이월, 합계 = serviceLimits["활동지원"]
   활동지원CarryoverStartMonth?: number;    // 1~12 (복지부 이월 시작월, 미설정 시 1월)
   활동지원InitialCarryover?: number;       // 복지부 초기 이월값 (예: 5.5)
-  주간활동Type?: "기본형" | "확장형"; // 한도는 선택된 서비스 키에 저장
   장기요양Grade?: string;          // "1등급"~"5등급" | "인지지원등급"
   장기요양MonthlyAmount?: number;  // 월 급여 한도 (원)
   돌봄코치AnnualLimit?: number;    // 연간 한도 (기본 240h, 매년 변경 가능)
@@ -92,7 +91,7 @@ export interface HouseCoachShift {
   updatedAt: ISOTimestamp;
 }
 
-export interface HouseCoachModalState {
+export interface CoachModalState {
   isOpen: boolean;
   mode: ModalMode;
   date: DateString | null;
