@@ -46,7 +46,8 @@ function DraggableCard({
       {...listeners}
       {...attributes}
       onClick={(e) => e.stopPropagation()}
-      style={{ opacity: isDragging ? 0 : 1, touchAction: "none" }}
+      className="schedule-card"
+      style={{ opacity: isDragging ? 0.3 : 1, touchAction: "none" }}
     >
       {children}
     </div>
@@ -63,48 +64,71 @@ export function CalendarCell({
   const isSunOrHoliday = dayOfWeek === 0 || isHoliday;
   const isSat = dayOfWeek === 6;
 
+  const totalItems = schedules.filter(s => !s.isPublicHolidaySession).length + todos.length + coachShifts.length;
+
   return (
     <div
       ref={setNodeRef}
       onClick={(e) => onDateClick(date, e.clientX, e.clientY)}
-      className={`min-h-32 border-b border-r p-1.5 flex flex-col gap-1 cursor-pointer transition-colors ${
-        isOver
-          ? "bg-blue-100 ring-2 ring-inset ring-blue-400"
-          : !isCurrentMonth
-          ? "bg-gray-50 hover:bg-gray-100"
-          : "bg-white hover:bg-blue-50/40"
-      }`}
+      className={`
+        calendar-cell min-h-32 p-1.5 flex flex-col gap-1 cursor-pointer
+        ${isOver ? "!bg-primary/15 ring-2 ring-inset ring-primary/40" : ""}
+        ${!isCurrentMonth ? "is-other-month" : ""}
+        ${isToday ? "is-today" : ""}
+      `}
     >
-      <span
-        className={`self-start w-7 h-7 flex items-center justify-center text-sm rounded-full font-medium mb-1 ${
-          isToday ? "bg-blue-600 text-white" : ""
-        } ${isSunOrHoliday ? "text-red-500" : isSat ? "text-blue-500" : "text-gray-700"}`}
-      >
-        {dayNumber}
-      </span>
+      {/* Date header */}
+      <div className="flex items-center justify-between mb-0.5">
+        <span
+          className={`
+            w-7 h-7 flex items-center justify-center text-sm rounded-full font-semibold
+            transition-colors duration-150
+            ${isToday 
+              ? "bg-primary text-primary-foreground shadow-sm" 
+              : isSunOrHoliday 
+                ? "text-red-500" 
+                : isSat 
+                  ? "text-blue-500" 
+                  : "text-foreground"
+            }
+            ${!isCurrentMonth ? "opacity-40" : ""}
+          `}
+        >
+          {dayNumber}
+        </span>
+        {totalItems > 3 && (
+          <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full">
+            +{totalItems - 3}
+          </span>
+        )}
+      </div>
 
-      {layers.schedule &&
-        schedules
-          .filter((s) => !s.isPublicHolidaySession) // 공휴일 자동 기록은 표시 안 함
-          .map((s) => (
-          <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-            <ScheduleCard schedule={s} onClick={onScheduleClick} />
-          </DraggableCard>
-        ))}
+      {/* Content */}
+      <div className="flex-1 flex flex-col gap-1 overflow-hidden custom-scrollbar">
+        {layers.schedule &&
+          schedules
+            .filter((s) => !s.isPublicHolidaySession)
+            .slice(0, 3)
+            .map((s) => (
+              <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
+                <ScheduleCard schedule={s} onClick={onScheduleClick} />
+              </DraggableCard>
+            ))}
 
-      {layers.todo &&
-        todos.map((t) => (
-          <DraggableCard key={t.id} dragId={`todo-${t.id}`} type="todo" item={t} sourceDate={date}>
-            <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} />
-          </DraggableCard>
-        ))}
+        {layers.todo &&
+          todos.slice(0, Math.max(0, 3 - schedules.filter(s => !s.isPublicHolidaySession).length)).map((t) => (
+            <DraggableCard key={t.id} dragId={`todo-${t.id}`} type="todo" item={t} sourceDate={date}>
+              <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} />
+            </DraggableCard>
+          ))}
 
-      {layers.coach &&
-        coachShifts.map((s) => (
-          <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="coach" item={s} sourceDate={date}>
-            <HouseCoachCard shift={s} onClick={onCoachShiftClick} />
-          </DraggableCard>
-        ))}
+        {layers.coach &&
+          coachShifts.slice(0, 1).map((s) => (
+            <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="coach" item={s} sourceDate={date}>
+              <HouseCoachCard shift={s} onClick={onCoachShiftClick} />
+            </DraggableCard>
+          ))}
+      </div>
     </div>
   );
 }

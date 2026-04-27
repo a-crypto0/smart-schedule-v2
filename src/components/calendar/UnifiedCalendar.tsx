@@ -335,23 +335,53 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full bg-background">
       {/* Toolbar */}
-      <div className="flex items-center justify-between px-4 py-3 bg-white border-b flex-wrap gap-2">
+      <div className="flex items-center justify-between px-4 py-3 bg-card border-b border-border flex-wrap gap-3">
+        {/* Left: Navigation */}
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={prevMonth}>‹</Button>
-          <h2 className="text-base font-semibold w-32 text-center">
-            {year}년 {month}월
-          </h2>
-          <Button variant="ghost" size="sm" onClick={nextMonth}>›</Button>
-          <Button variant="secondary" size="sm" onClick={goToday}>오늘</Button>
-          <Button variant="secondary" size="sm" onClick={() => setShowPatternPanel(true)}>패턴</Button>
-          <Button variant="secondary" size="sm" onClick={() => setShowSummaryPanel(true)}>현황</Button>
-          <Button variant="secondary" size="sm" onClick={handleMonthDelete} className="text-red-600 hover:text-red-700">이달 삭제</Button>
+          <div className="flex items-center bg-secondary rounded-lg p-0.5">
+            <Button variant="ghost" size="icon" onClick={prevMonth} className="hover:bg-card">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+            </Button>
+            <h2 className="text-base font-semibold w-28 text-center text-foreground">
+              {year}년 {month}월
+            </h2>
+            <Button variant="ghost" size="icon" onClick={nextMonth} className="hover:bg-card">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </Button>
+          </div>
+          <Button variant="outline" size="sm" onClick={goToday}>오늘</Button>
+          <div className="h-6 w-px bg-border mx-1" />
+          <Button variant="secondary" size="sm" onClick={() => setShowPatternPanel(true)}>
+            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
+            </svg>
+            패턴
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setShowSummaryPanel(true)}>
+            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+            현황
+          </Button>
+          <Button variant="ghost" size="sm" onClick={handleMonthDelete} className="text-destructive hover:text-destructive hover:bg-destructive/10">
+            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            이달 삭제
+          </Button>
         </div>
+
+        {/* Right: Filters */}
         <div className="flex items-center gap-3 flex-wrap">
+          {/* Client chips */}
           {user?.role !== "worker" && assignedClients.length > 0 && !filterClientDropdown && (
-            <div className="flex items-center gap-1 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {assignedClients.map((c) => {
                 const selected = filterClients.includes(c.id);
                 return (
@@ -362,10 +392,10 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
                         selected ? prev.filter((id) => id !== c.id) : [...prev, c.id]
                       )
                     }
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-150 ${
                       selected
-                        ? "bg-blue-600 text-white border-blue-600"
-                        : "bg-white text-gray-500 border-gray-200 hover:border-gray-400"
+                        ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                        : "bg-card text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
                     }`}
                   >
                     {c.name}
@@ -374,49 +404,66 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
               })}
             </div>
           )}
+
+          {/* Dropdowns */}
           {(user?.role === "admin" || user?.role === "staff") && (
-            <select value={filterClientDropdown} onChange={(e) => {
-              const value = e.target.value;
-              if (value) {
-                savedFilterClientsRef.current = filterClients;
-                setFilterClientDropdown(value);
-                setFilterClients([]);
-              } else {
-                setFilterClientDropdown("");
-                setFilterClients(savedFilterClientsRef.current);
-              }
-            }} className="border rounded px-2 py-1 text-xs">
+            <select 
+              value={filterClientDropdown} 
+              onChange={(e) => {
+                const value = e.target.value;
+                if (value) {
+                  savedFilterClientsRef.current = filterClients;
+                  setFilterClientDropdown(value);
+                  setFilterClients([]);
+                } else {
+                  setFilterClientDropdown("");
+                  setFilterClients(savedFilterClientsRef.current);
+                }
+              }} 
+              className="h-8 border border-border rounded-lg px-2.5 text-xs bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+            >
               <option value="">전체 대상자</option>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           )}
           {(user?.role === "admin" || user?.role === "staff" || user?.role === "coach") && (
-            <select value={filterWorker} onChange={(e) => setFilterWorker(e.target.value)} className="border rounded px-2 py-1 text-xs">
+            <select 
+              value={filterWorker} 
+              onChange={(e) => setFilterWorker(e.target.value)} 
+              className="h-8 border border-border rounded-lg px-2.5 text-xs bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+            >
               <option value="">전체 인력</option>
               {allWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
           )}
-          <label className="flex items-center gap-1 text-xs cursor-pointer">
-            <input type="checkbox" checked={layers.schedule} onChange={(e) => setLayers((l) => ({ ...l, schedule: e.target.checked }))} className="accent-blue-600" />
-            근무
-          </label>
-          <label className="flex items-center gap-1 text-xs cursor-pointer">
-            <input type="checkbox" checked={layers.todo} onChange={(e) => setLayers((l) => ({ ...l, todo: e.target.checked }))} className="accent-amber-500" />
-            일정
-          </label>
-          <label className="flex items-center gap-1 text-xs cursor-pointer">
-            <input type="checkbox" checked={layers.coach} onChange={(e) => setLayers((l) => ({ ...l, coach: e.target.checked }))} className="accent-purple-600" />
-            주거코치
-          </label>
+
+          {/* Layer toggles */}
+          <div className="flex items-center gap-2 pl-2 border-l border-border">
+            <label className="flex items-center gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
+              <input type="checkbox" checked={layers.schedule} onChange={(e) => setLayers((l) => ({ ...l, schedule: e.target.checked }))} className="w-3.5 h-3.5 rounded accent-primary" />
+              <span className="w-2 h-2 rounded-full bg-primary" />
+              근무
+            </label>
+            <label className="flex items-center gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
+              <input type="checkbox" checked={layers.todo} onChange={(e) => setLayers((l) => ({ ...l, todo: e.target.checked }))} className="w-3.5 h-3.5 rounded accent-amber-500" />
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              일정
+            </label>
+            <label className="flex items-center gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
+              <input type="checkbox" checked={layers.coach} onChange={(e) => setLayers((l) => ({ ...l, coach: e.target.checked }))} className="w-3.5 h-3.5 rounded accent-purple-600" />
+              <span className="w-2 h-2 rounded-full bg-purple-500" />
+              주거코치
+            </label>
+          </div>
         </div>
       </div>
 
       {/* Day-of-week header */}
-      <div className="grid grid-cols-7 bg-gray-50 border-b">
+      <div className="grid grid-cols-7 bg-muted/50 border-b border-border">
         {DAYS.map((d, i) => (
           <div
             key={d}
-            className={`text-center text-xs font-medium py-2 ${i === 0 ? "text-red-500" : i === 6 ? "text-blue-500" : "text-gray-500"}`}
+            className={`text-center text-xs font-semibold py-2.5 ${i === 0 ? "text-red-500" : i === 6 ? "text-blue-500" : "text-muted-foreground"}`}
           >
             {d}
           </div>
@@ -424,11 +471,14 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       </div>
 
       {/* Calendar grid */}
-      <div className="grid grid-cols-7 auto-rows-max flex-1 border-l border-t overflow-auto">
+      <div className="calendar-grid flex-1 border-l border-border overflow-auto custom-scrollbar">
         {!filterClientDropdown && filterClients.length === 0 && user?.role !== "worker" && (
-          <div className="col-span-7 flex flex-col items-center justify-center py-20 text-gray-400">
-            <p className="text-sm">대상자를 선택하면 근무표가 표시됩니다.</p>
-            <p className="text-xs mt-1">상단의 대상자 버튼이나 드롭다운을 이용하세요.</p>
+          <div className="col-span-7 flex flex-col items-center justify-center py-20 text-muted-foreground">
+            <svg className="w-16 h-16 mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <p className="text-sm font-medium">대상자를 선택하면 근무표가 표시됩니다</p>
+            <p className="text-xs mt-1 text-muted-foreground/70">상단의 대상자 버튼이나 드롭다운을 이용하세요</p>
           </div>
         )}
         {gridDates.map((d) => {

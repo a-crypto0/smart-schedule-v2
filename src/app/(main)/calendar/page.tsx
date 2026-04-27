@@ -10,7 +10,7 @@ export default async function CalendarPage({
     ? params.clients.split(",").filter(Boolean)
     : [];
   return (
-    <div className="h-[calc(100vh-57px)] flex flex-col">
+    <div className="h-[calc(100vh-56px)] flex flex-col">
       <UnifiedCalendar initialClients={initialClients} />
     </div>
   );
