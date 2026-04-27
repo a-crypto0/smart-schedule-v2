@@ -2,18 +2,18 @@
 import type { Todo } from "@/types";
 
 const CLIENT_COLORS = [
-  { bg: "bg-blue-50",   border: "border-blue-200",   text: "text-blue-600",   accent: "#3B82F6" },
-  { bg: "bg-green-50",  border: "border-green-200",  text: "text-green-600",  accent: "#10B981" },
-  { bg: "bg-purple-50", border: "border-purple-200", text: "text-purple-600", accent: "#8B5CF6" },
-  { bg: "bg-pink-50",   border: "border-pink-200",   text: "text-pink-600",   accent: "#EC4899" },
-  { bg: "bg-teal-50",   border: "border-teal-200",   text: "text-teal-600",   accent: "#14B8A6" },
-  { bg: "bg-orange-50", border: "border-orange-200", text: "text-orange-600", accent: "#F97316" },
-  { bg: "bg-indigo-50", border: "border-indigo-200", text: "text-indigo-600", accent: "#6366F1" },
-  { bg: "bg-rose-50",   border: "border-rose-200",   text: "text-rose-600",   accent: "#F43F5E" },
+  { bg: "bg-blue-50",   border: "border-blue-200/60",   text: "text-blue-600",   accent: "#3B82F6" },
+  { bg: "bg-emerald-50",border: "border-emerald-200/60",text: "text-emerald-600",accent: "#10B981" },
+  { bg: "bg-violet-50", border: "border-violet-200/60", text: "text-violet-600", accent: "#8B5CF6" },
+  { bg: "bg-pink-50",   border: "border-pink-200/60",   text: "text-pink-600",   accent: "#EC4899" },
+  { bg: "bg-teal-50",   border: "border-teal-200/60",   text: "text-teal-600",   accent: "#14B8A6" },
+  { bg: "bg-orange-50", border: "border-orange-200/60", text: "text-orange-600", accent: "#F97316" },
+  { bg: "bg-indigo-50", border: "border-indigo-200/60", text: "text-indigo-600", accent: "#6366F1" },
+  { bg: "bg-rose-50",   border: "border-rose-200/60",   text: "text-rose-600",   accent: "#F43F5E" },
 ];
 
 function clientColor(clientId: string | null) {
-  if (!clientId) return { bg: "bg-amber-50", border: "border-amber-200", text: "text-amber-600", accent: "#F59E0B" };
+  if (!clientId) return { bg: "bg-amber-50", border: "border-amber-200/60", text: "text-amber-600", accent: "#F59E0B" };
   let hash = 0;
   for (let i = 0; i < clientId.length; i++) hash = (hash * 31 + clientId.charCodeAt(i)) >>> 0;
   return CLIENT_COLORS[hash % CLIENT_COLORS.length];
@@ -28,21 +28,27 @@ interface Props {
 export function TodoCard({ todo, onClick, onToggle }: Props) {
   const c = clientColor(todo.clientId);
   return (
-    <div className={`w-full flex items-center gap-1 rounded-lg px-2 py-1 ${c.bg} border ${c.border} text-sm hover:opacity-80`}>
+    <div 
+      className={`
+        w-full flex items-center gap-1 rounded px-1.5 py-1
+        ${c.bg} border ${c.border} 
+        transition-all duration-150 hover:brightness-95
+        ${todo.isDone ? "opacity-50" : ""}
+      `}
+    >
       <input
         type="checkbox"
         checked={todo.isDone}
         onChange={(e) => { e.stopPropagation(); onToggle(todo.id, e.target.checked); }}
-        className="shrink-0"
+        className="shrink-0 w-3 h-3 rounded cursor-pointer"
         style={{ accentColor: c.accent }}
       />
       <button
         onClick={() => onClick(todo)}
-        className={`flex-1 text-left truncate ${todo.isDone ? "line-through text-gray-400" : "text-gray-700"}`}
+        className={`flex-1 text-left text-[11px] leading-none truncate ${todo.isDone ? "line-through text-muted-foreground" : "text-foreground"}`}
       >
-        {todo.clientName ? `[${todo.clientName}] ` : ""}
-        {todo.startTime && <span className={`${c.text} mr-1`}>{todo.startTime}</span>}
-        {todo.content}
+        {todo.startTime && <span className={`${c.text} mr-1 font-medium`}>{todo.startTime}</span>}
+        <span>{todo.content}</span>
       </button>
     </div>
   );

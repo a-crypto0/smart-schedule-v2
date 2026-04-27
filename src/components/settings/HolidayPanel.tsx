@@ -68,72 +68,156 @@ export function HolidayPanel() {
   };
 
   const sorted = [...holidays].sort((a, b) => a.date.localeCompare(b.date));
+  const currentYear = new Date().getFullYear();
+  const thisYearHolidays = sorted.filter(h => h.date.startsWith(String(currentYear)));
+  const otherHolidays = sorted.filter(h => !h.date.startsWith(String(currentYear)));
 
   return (
-    <section className="space-y-6">
+    <div className="space-y-6">
+      {/* Header */}
       <div>
-        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">공공데이터포털 API 키</h3>
+        <h3 className="text-lg font-semibold text-foreground">공휴일 관리</h3>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          공휴일을 등록하면 달력에 표시되고 근무 시간이 자동 가산됩니다
+        </p>
+      </div>
+
+      {/* API Key Section */}
+      <div className="bg-muted/50 rounded-xl p-4 space-y-3 border border-border">
+        <div className="flex items-center gap-2">
+          <svg className="w-5 h-5 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+          </svg>
+          <span className="text-sm font-medium text-foreground">공공데이터포털 API 키</span>
+        </div>
         <div className="flex gap-2">
           <input
             type="text"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder="인증키 입력"
-            className="flex-1 border rounded px-3 py-1.5 text-sm font-mono"
+            className="settings-input flex-1 font-mono text-xs"
           />
           <Button size="sm" onClick={handleSaveKey}>저장</Button>
         </div>
-        <p className="text-xs text-gray-400 mt-1">
-          data.go.kr → 한국천문연구원_특일정보 API 인증키
+        <p className="text-xs text-muted-foreground">
+          <a href="https://data.go.kr" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">data.go.kr</a>
+          {" "}에서 한국천문연구원_특일정보 API 인증키를 발급받으세요
         </p>
       </div>
 
-      <div>
-        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">공휴일 불러오기</h3>
+      {/* Fetch Section */}
+      <div className="bg-primary/5 rounded-xl p-4 border border-primary/20">
+        <div className="flex items-center gap-2 mb-3">
+          <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span className="text-sm font-medium text-foreground">공휴일 자동 불러오기</span>
+        </div>
         <div className="flex gap-2 items-center">
-          <input
-            type="number"
+          <select
             value={fetchYear}
             onChange={(e) => setFetchYear(Number(e.target.value))}
-            className="w-24 border rounded px-2 py-1.5 text-sm"
-            min={2020} max={2030}
-          />
-          <span className="text-sm text-gray-600">년</span>
-          <Button size="sm" onClick={handleFetch} disabled={loading}>
-            {loading ? "불러오는 중..." : "불러오기"}
+            className="settings-select"
+          >
+            {[currentYear - 1, currentYear, currentYear + 1].map(y => (
+              <option key={y} value={y}>{y}년</option>
+            ))}
+          </select>
+          <Button size="sm" onClick={handleFetch} disabled={loading || !savedKey}>
+            {loading ? (
+              <span className="flex items-center gap-1.5">
+                <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+                불러오는 중
+              </span>
+            ) : "불러오기"}
           </Button>
         </div>
       </div>
 
-      <div>
-        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">수동 추가</h3>
+      {/* Manual Add */}
+      <div className="bg-muted/50 rounded-xl p-4 border border-border">
+        <div className="flex items-center gap-2 mb-3">
+          <svg className="w-5 h-5 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+          </svg>
+          <span className="text-sm font-medium text-foreground">수동 추가</span>
+        </div>
         <div className="flex gap-2">
-          <input type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} className="border rounded px-2 py-1.5 text-sm" />
-          <input type="text" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="공휴일명" className="flex-1 border rounded px-2 py-1.5 text-sm" />
+          <input 
+            type="date" 
+            value={newDate} 
+            onChange={(e) => setNewDate(e.target.value)} 
+            className="settings-input w-40" 
+          />
+          <input 
+            type="text" 
+            value={newName} 
+            onChange={(e) => setNewName(e.target.value)} 
+            placeholder="공휴일명" 
+            className="settings-input flex-1" 
+          />
           <Button size="sm" onClick={handleAdd}>추가</Button>
         </div>
       </div>
 
+      {/* Holiday List */}
       <div>
-        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-          등록된 공휴일 ({holidays.length}건)
-        </h3>
-        <ul className="space-y-1 max-h-64 overflow-y-auto">
-          {sorted.map((h) => (
-            <li key={h.date} className="flex items-center justify-between text-sm py-1 border-b border-gray-100 last:border-0">
-              <span className="text-gray-600">{h.date}</span>
-              <span className="flex-1 ml-3 text-gray-800">
-                {h.name}
-                {h.isManual && <span className="ml-1 text-xs text-gray-400">(수동)</span>}
-              </span>
-              <button onClick={() => handleDelete(h.date)} className="text-xs text-red-400 hover:text-red-600">삭제</button>
-            </li>
-          ))}
-          {holidays.length === 0 && (
-            <li className="text-xs text-gray-400 py-4 text-center">등록된 공휴일이 없습니다.</li>
-          )}
-        </ul>
+        <h4 className="settings-label mb-2">
+          {currentYear}년 공휴일 ({thisYearHolidays.length}건)
+        </h4>
+        {thisYearHolidays.length > 0 ? (
+          <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
+            {thisYearHolidays.map((h) => (
+              <li key={h.date} className="flex items-center justify-between px-4 py-2.5 bg-card hover:bg-muted/30 transition-colors">
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-mono text-muted-foreground w-24">{h.date}</span>
+                  <span className="text-sm text-foreground">{h.name}</span>
+                  {h.isManual && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 border border-amber-200">수동</span>
+                  )}
+                </div>
+                <button 
+                  onClick={() => handleDelete(h.date)} 
+                  className="text-xs text-destructive/70 hover:text-destructive transition-colors"
+                >
+                  삭제
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="text-center py-8 text-muted-foreground text-sm border border-dashed border-border rounded-xl">
+            등록된 공휴일이 없습니다
+          </div>
+        )}
       </div>
-    </section>
+
+      {/* Other Years */}
+      {otherHolidays.length > 0 && (
+        <div>
+          <h4 className="settings-label mb-2">기타 연도 ({otherHolidays.length}건)</h4>
+          <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden max-h-40 overflow-y-auto">
+            {otherHolidays.map((h) => (
+              <li key={h.date} className="flex items-center justify-between px-4 py-2 bg-muted/30 text-sm">
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-muted-foreground w-24">{h.date}</span>
+                  <span className="text-foreground/70">{h.name}</span>
+                </div>
+                <button 
+                  onClick={() => handleDelete(h.date)} 
+                  className="text-xs text-destructive/50 hover:text-destructive transition-colors"
+                >
+                  삭제
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }

@@ -26,7 +26,6 @@ export function PatternList() {
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const clientsRef = useRef<Client[]>([]);
 
-  // clients 구독을 독립 effect로 분리하여 무한 루프 방지
   useEffect(() => {
     return subscribeClients((updated) => {
       clientsRef.current = updated;
@@ -35,7 +34,6 @@ export function PatternList() {
   }, []);
 
   useEffect(() => {
-    // admin은 모든 클라이언트, staff/worker는 담당 클라이언트만
     const assignedClients = isAdmin() ? [] : getAssignedClients(user, clientsRef.current).map((c) => c.id);
     const unsubs = [
       subscribePatterns(setPatterns, isAdmin() ? undefined : { role: user?.role, assignedClients }),
@@ -76,7 +74,6 @@ export function PatternList() {
     return acc;
   }, {} as Record<string, Pattern[]>);
 
-  // 각 그룹 내에서 서비스별 정렬
   Object.keys(grouped).forEach((clientId) => {
     grouped[clientId].sort((a, b) => {
       const aOrder = SERVICE_ORDER[a.service] ?? 999;
@@ -86,7 +83,6 @@ export function PatternList() {
     });
   });
 
-  // 클라이언트별로 정렬
   const sortedGroupKeys = Object.keys(grouped).sort((a, b) => {
     const clientA = clients.find((c) => c.id === a);
     const clientB = clients.find((c) => c.id === b);
@@ -95,90 +91,121 @@ export function PatternList() {
     return nameA.localeCompare(nameB, "ko");
   });
 
+  const totalPatterns = patterns.length;
+  const activePatterns = patterns.filter(p => p.isActive).length;
+
   return (
-    <section>
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-semibold text-gray-700">근무 패턴</h2>
-        <Button size="sm" onClick={() => setEditTarget("new")}>+ 패턴 추가</Button>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-lg font-semibold text-foreground">근무 패턴</h3>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            총 {totalPatterns}개 패턴 (활성 {activePatterns}개)
+          </p>
+        </div>
+        <Button size="sm" onClick={() => setEditTarget("new")}>
+          + 패턴 추가
+        </Button>
       </div>
+
+      {/* Pattern List */}
       {patterns.length === 0 ? (
-        <div className="text-xs text-gray-400 py-4 text-center rounded-lg border border-gray-100">
-          등록된 패턴이 없습니다.
+        <div className="flex flex-col items-center justify-center py-12 text-center border border-dashed border-border rounded-xl">
+          <svg className="w-12 h-12 text-muted-foreground/30 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <p className="text-sm text-muted-foreground">등록된 패턴이 없습니다</p>
+          <p className="text-xs text-muted-foreground/70 mt-1">패턴을 추가하여 자동으로 근무를 생성하세요</p>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {sortedGroupKeys.map((clientId) => {
             const groupPatterns = grouped[clientId];
             const client = clients.find((c) => c.id === clientId);
-            // clients 배열에 없으면 패턴에서 clientName 가져오기
             const clientName = client?.name || groupPatterns[0]?.clientName || "미정";
-            const isExpanded = expandedGroups[clientId] !== false; // default: expanded
+            const isExpanded = expandedGroups[clientId] !== false;
             const patternCount = groupPatterns.length;
+            const activeCount = groupPatterns.filter(p => p.isActive).length;
 
             return (
-              <div key={clientId} className="border rounded-lg overflow-hidden">
+              <div key={clientId} className="rounded-xl border border-border overflow-hidden bg-card">
                 <button
                   onClick={() => toggleGroupExpanded(clientId)}
-                  className="w-full flex items-center justify-between bg-gray-50 hover:bg-gray-100 px-3 py-2 text-sm transition-colors"
+                  className="w-full flex items-center justify-between bg-muted/50 hover:bg-muted px-4 py-3 transition-colors"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-3">
                     <span
-                      className={`w-4 h-4 inline-flex items-center justify-center text-gray-400 transition-transform shrink-0 text-xs ${
+                      className={`w-5 h-5 inline-flex items-center justify-center text-muted-foreground transition-transform duration-200 ${
                         isExpanded ? "" : "-rotate-90"
                       }`}
                     >
-                      ▼
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                      </svg>
                     </span>
-                    <span className="font-medium text-gray-800">
-                      {clientName} ({patternCount})
+                    <span className="font-medium text-foreground">{clientName}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {patternCount}개 패턴 ({activeCount}개 활성)
                     </span>
                   </div>
                 </button>
                 {isExpanded && (
-                  <ul className="divide-y">
+                  <ul className="divide-y divide-border">
                     {groupPatterns.map((p) => (
                       <li
                         key={p.id}
-                        className={`flex items-center justify-between px-3 py-2 text-sm ${
-                          p.isActive ? "bg-white" : "bg-gray-50 opacity-60"
+                        className={`flex items-center justify-between px-4 py-3 ${
+                          p.isActive ? "bg-card" : "bg-muted/30 opacity-60"
                         }`}
                       >
-                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          {/* Day badges */}
                           <div className="flex gap-0.5 shrink-0">
-                            {(Array.isArray(p.dayOfWeek) ? p.dayOfWeek : [p.dayOfWeek]).map(
-                              (d) => (
-                                <span
-                                  key={d}
-                                  className="w-6 h-6 flex items-center justify-center text-xs font-bold rounded-full bg-blue-100 text-blue-700"
-                                >
-                                  {DAY_LABELS[d]}
-                                </span>
-                              )
-                            )}
+                            {(Array.isArray(p.dayOfWeek) ? p.dayOfWeek : [p.dayOfWeek]).map((d) => (
+                              <span
+                                key={d}
+                                className={`w-6 h-6 flex items-center justify-center text-[10px] font-bold rounded-full ${
+                                  d === 0 
+                                    ? "bg-red-100 text-red-600" 
+                                    : d === 6 
+                                      ? "bg-blue-100 text-blue-600" 
+                                      : "bg-primary/10 text-primary"
+                                }`}
+                              >
+                                {DAY_LABELS[d]}
+                              </span>
+                            ))}
                           </div>
+                          {/* Info */}
                           <div className="min-w-0">
-                            <p className="font-medium text-gray-800 truncate">{p.service}</p>
-                            <p className="text-xs text-gray-500 truncate">
+                            <p className="font-medium text-foreground truncate text-sm">{p.service}</p>
+                            <p className="text-xs text-muted-foreground truncate">
                               {p.workerName} · {p.startTime}~{p.endTime}
-                              {p.skipHolidays && " · 공휴일 제외"}
-                              {p.isOvernightEnd && " · 야간"}
+                              {p.skipHolidays && (
+                                <span className="ml-1 text-amber-600">· 공휴일 제외</span>
+                              )}
+                              {p.isOvernightEnd && (
+                                <span className="ml-1 text-purple-600">· 야간</span>
+                              )}
                             </p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 ml-2 shrink-0">
+                        {/* Actions */}
+                        <div className="flex items-center gap-2 ml-3 shrink-0">
                           <button
                             onClick={() => handleToggle(p)}
-                            className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${
+                            className={`text-xs px-2.5 py-1 rounded-full border transition-all duration-200 ${
                               p.isActive
-                                ? "border-green-300 text-green-700 hover:bg-green-50"
-                                : "border-gray-300 text-gray-500 hover:bg-gray-100"
+                                ? "border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100"
+                                : "border-border text-muted-foreground hover:bg-muted"
                             }`}
                           >
                             {p.isActive ? "활성" : "비활성"}
                           </button>
                           <button
                             onClick={() => setEditTarget(p)}
-                            className="text-xs text-blue-600 hover:underline"
+                            className="text-xs text-primary hover:underline font-medium"
                           >
                             수정
                           </button>
@@ -192,6 +219,7 @@ export function PatternList() {
           })}
         </div>
       )}
+
       {editTarget !== null && (
         <PatternModal
           pattern={editTarget === "new" ? null : editTarget}
@@ -201,6 +229,6 @@ export function PatternList() {
           onClose={() => setEditTarget(null)}
         />
       )}
-    </section>
+    </div>
   );
 }
