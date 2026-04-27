@@ -92,7 +92,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
       return;
     }
 
-    const client = filterableClients.find((c) => c.id === form.clientId);
+    const client = availableClients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
     if (!client || !worker) return;
 
@@ -157,7 +157,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
           <label className="block text-xs font-medium text-gray-600 mb-1">대상자</label>
           <select value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
             <option value="">선택</option>
-            {filterableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {availableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div>
