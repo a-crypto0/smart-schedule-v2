@@ -1,6 +1,6 @@
 // src/lib/auth-context.tsx
 "use client";
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import {
   signInWithEmailAndPassword,
   signOut,
@@ -56,8 +56,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   };
 
-  const isAdmin = () => user?.role === "admin";
-  const isStaff = () => user?.role === "staff";
+  const isAdmin = useCallback(() => user?.role === "admin", [user?.role]);
+  const isStaff = useCallback(() => user?.role === "staff", [user?.role]);
 
   return (
     <AuthContext.Provider value={{ user, loading, login, logout, isAdmin, isStaff }}>

@@ -16,6 +16,7 @@ interface Props {
 
 export function HouseCoachModal({ state, coaches, onClose }: Props) {
   const { user } = useAuth();
+  const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState({
     coachId: "", startTime: "20:00", endTime: "08:00",
     isOvernightEnd: true, breakMinutes: 60, note: "",
@@ -41,9 +42,15 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
   const set = (k: string, v: string | boolean | number) => setForm((f) => ({ ...f, [k]: v }));
 
   const handleSave = async () => {
+    if (isSaving) return;
     if (!form.coachId || !user) { toast.error("주거코치를 선택해주세요."); return; }
+    if (!form.isOvernightEnd && form.startTime >= form.endTime) {
+      toast.error("종료 시간은 시작 시간보다 이후여야 합니다. 야간 근무라면 '익일 종료'를 체크하세요.");
+      return;
+    }
     const coach = coaches.find((c) => c.id === form.coachId);
     if (!coach) return;
+    setIsSaving(true);
     try {
       await saveHouseCoachShift(
         {
@@ -63,12 +70,15 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch { toast.error("저장 중 오류가 발생했습니다."); }
+    finally { setIsSaving(false); }
   };
 
   const handleDelete = async () => {
-    if (!state.data?.id || !confirm("이 근무를 삭제하시겠습니까?")) return;
+    if (!state.data?.id || isSaving || !confirm("이 근무를 삭제하시겠습니까?")) return;
+    setIsSaving(true);
     try { await deleteHouseCoachShift(state.data.id); toast.success("삭제됐습니다."); onClose(); }
     catch { toast.error("삭제 중 오류가 발생했습니다."); }
+    finally { setIsSaving(false); }
   };
 
   return (
@@ -118,10 +128,10 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
           <input type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" placeholder="선택사항" />
         </div>
         <div className="flex items-center justify-between pt-2">
-          {state.mode === "edit" && <Button variant="danger" size="sm" onClick={handleDelete}>삭제</Button>}
+          {state.mode === "edit" && <Button variant="danger" size="sm" onClick={handleDelete} disabled={isSaving}>삭제</Button>}
           <div className="flex gap-2 ml-auto">
-            <Button variant="secondary" size="sm" onClick={onClose}>취소</Button>
-            <Button size="sm" onClick={handleSave}>저장</Button>
+            <Button variant="secondary" size="sm" onClick={onClose} disabled={isSaving}>취소</Button>
+            <Button size="sm" onClick={handleSave} disabled={isSaving}>{isSaving ? "저장 중..." : "저장"}</Button>
           </div>
         </div>
       </div>

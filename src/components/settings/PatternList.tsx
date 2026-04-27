@@ -1,6 +1,6 @@
 // src/components/settings/PatternList.tsx
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PatternModal } from "./PatternModal";
 import { subscribePatterns, togglePatternActive } from "@/services/pattern.service";
@@ -24,17 +24,25 @@ export function PatternList() {
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [editTarget, setEditTarget] = useState<Pattern | null | "new">(null);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const clientsRef = useRef<Client[]>([]);
+
+  // clients 구독을 독립 effect로 분리하여 무한 루프 방지
+  useEffect(() => {
+    return subscribeClients((updated) => {
+      clientsRef.current = updated;
+      setClients(updated);
+    });
+  }, []);
 
   useEffect(() => {
     // admin은 모든 클라이언트, staff/worker는 담당 클라이언트만
-    const assignedClients = isAdmin() ? [] : getAssignedClients(user, clients).map((c) => c.id);
+    const assignedClients = isAdmin() ? [] : getAssignedClients(user, clientsRef.current).map((c) => c.id);
     const unsubs = [
       subscribePatterns(setPatterns, isAdmin() ? undefined : { role: user?.role, assignedClients }),
-      subscribeClients(setClients),
       subscribeWorkers((all) => setWorkers(all.filter((w) => w.role === "worker"))),
     ];
     return () => unsubs.forEach((u) => u());
-  }, [user, isAdmin, clients]);
+  }, [user, isAdmin]);
 
   useEffect(() => {
     const saved = localStorage.getItem("patternGroupState");
