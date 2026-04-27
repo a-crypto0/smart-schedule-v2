@@ -54,4 +54,9 @@ export const COLLECTIONS = {
   PATTERNS: "patterns",
   HOLIDAYS: "holidays",
   SETTINGS: "settings",
+  UNIT_PRICES: "unitPrices",
 } as const;
+
+export const LTC_RATE_SERVICES = ["방문요양", "데이케어", "방문목욕"] as const;
+
+export const LTC_GRADES = ["공통", "1등급", "2등급", "3등급", "4등급", "5등급", "인지지원등급"] as const;

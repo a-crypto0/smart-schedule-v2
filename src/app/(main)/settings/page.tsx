@@ -7,11 +7,13 @@ import { AccountList } from "@/components/settings/AccountList";
 import { DataResetPanel } from "@/components/settings/DataResetPanel";
 import { PatternList } from "@/components/settings/PatternList";
 import { HolidayPanel } from "@/components/settings/HolidayPanel";
+import { RateTablePanel } from "@/components/settings/RateTablePanel";
 
 const ALL_TABS = [
   { key: "clients",  label: "대상자", icon: "users", adminOnly: false },
   { key: "accounts", label: "계정", icon: "user-cog", adminOnly: true },
   { key: "patterns", label: "패턴", icon: "calendar-clock", adminOnly: false },
+  { key: "rates",    label: "단가표", icon: "price-tag", adminOnly: true },
   { key: "holidays", label: "공휴일", icon: "calendar-check", adminOnly: true },
   { key: "data",     label: "데이터", icon: "database", adminOnly: true },
 ] as const;
@@ -38,6 +40,11 @@ const TAB_ICONS: Record<string, React.ReactNode> = {
   "calendar-check": (
     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+  ),
+  "price-tag": (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
     </svg>
   ),
   database: (
@@ -97,6 +104,7 @@ export default function SettingsPage() {
           {tab === "clients"  && <ClientList />}
           {tab === "accounts" && <AccountList />}
           {tab === "patterns" && <PatternList />}
+          {tab === "rates"    && <RateTablePanel />}
           {tab === "holidays" && <HolidayPanel />}
           {tab === "data"     && <DataResetPanel />}
         </div>

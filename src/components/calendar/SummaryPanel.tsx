@@ -1,10 +1,11 @@
 // src/components/calendar/SummaryPanel.tsx
 "use client";
-import { useMemo } from "react";
-import { SERVICE_COLORS } from "@/constants";
+import { useMemo, useEffect, useState } from "react";
+import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
 import { fmtH } from "@/utils/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/utils/carryover";
-import type { Schedule, Client } from "@/types";
+import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
+import type { Schedule, Client, UnitPrice } from "@/types";
 
 interface ServiceRow {
   service: string;
@@ -15,6 +16,7 @@ interface ServiceRow {
   복지부Base: number;
   effectiveLimitHours: number | undefined;
   annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
+  totalCost: number;
 }
 
 interface ClientSummary {
@@ -39,24 +41,44 @@ function fmt(h: number) {
 }
 
 export function SummaryPanel({ schedules, clients, year, month, historicalSchedules, onClose }: Props) {
+  const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
+
+  useEffect(() => {
+    const unsub = subscribeUnitPricesByYear(year, setUnitPrices);
+    return unsub;
+  }, [year]);
+
+  const lookupUnitPrice = (service: string, grade: string | undefined, hours: number): number => {
+    if (!LTC_RATE_SERVICES.includes(service as any) || hours === 0) return 0;
+    const durationMin = Math.round(hours * 60);
+    const gradeToUse = grade && grade !== "" ? grade : "공통";
+    const matching = unitPrices.find(
+      (up) => up.service === service && up.grade === gradeToUse &&
+              up.minMinutes <= durationMin && durationMin < up.maxMinutes
+    );
+    return matching ? matching.basePrice : 0;
+  };
+
   const summaries = useMemo<ClientSummary[]>(() => {
     return clients
       .map((client) => {
         const cs = schedules.filter((s) => s.clientId === client.id);
         if (cs.length === 0) return null;
 
-        const serviceMap = new Map<string, { used: number; bonus: number }>();
+        const serviceMap = new Map<string, { used: number; bonus: number; cost: number }>();
         cs.forEach((s) => {
-          const prev = serviceMap.get(s.service) ?? { used: 0, bonus: 0 };
+          const prev = serviceMap.get(s.service) ?? { used: 0, bonus: 0, cost: 0 };
           const bonus = s.bonusHours ?? 0;
+          const visitCost = lookupUnitPrice(s.service, client.장기요양Grade, s.hours ?? 0);
           serviceMap.set(s.service, {
             used: prev.used + (s.hours ?? 0) + bonus, // 실근무 + 가산 합산
             bonus: prev.bonus + bonus,
+            cost: prev.cost + visitCost,
           });
         });
 
         const services: ServiceRow[] = Array.from(serviceMap.entries())
-          .map(([service, { used, bonus }]) => {
+          .map(([service, { used, bonus, cost }]) => {
             const limitHours = client.serviceLimits?.[service];
 
             // 활동지원 복지부 이월 (복지부 배정분에만 적용)
@@ -78,7 +100,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
               annualStats = { ...stats, annualLimit: client.돌봄코치AnnualLimit };
             }
 
-            return { service, usedHours: used, bonusHours: bonus, limitHours, carryoverHours, 복지부Base, effectiveLimitHours, annualStats };
+            return { service, usedHours: used, bonusHours: bonus, limitHours, carryoverHours, 복지부Base, effectiveLimitHours, annualStats, totalCost: cost };
           })
           .sort((a, b) => b.usedHours - a.usedHours);
 
@@ -88,11 +110,12 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
       })
       .filter((s): s is ClientSummary => s !== null)
       .sort((a, b) => b.totalUsed - a.totalUsed);
-  }, [schedules, clients, historicalSchedules, year, month]);
+  }, [schedules, clients, historicalSchedules, year, month, unitPrices]);
 
   const totalHours = summaries.reduce((sum, s) => sum + s.totalUsed, 0);
   const totalBonus = summaries.reduce((sum, s) => sum + s.totalBonus, 0);
   const totalCount = summaries.reduce((sum, s) => sum + s.totalCount, 0);
+  const totalCost = summaries.reduce((sum, s) => sum + s.services.reduce((ssum, srv) => ssum + srv.totalCost, 0), 0);
 
   return (
     <div className="fixed inset-y-0 right-0 w-80 bg-white shadow-2xl border-l z-40 flex flex-col">
@@ -120,7 +143,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
 
             {/* Per-service rows */}
             <div className="px-3 py-2 space-y-2">
-              {services.map(({ service, usedHours, bonusHours, effectiveLimitHours, carryoverHours, 복지부Base, annualStats }) => {
+              {services.map(({ service, usedHours, bonusHours, effectiveLimitHours, carryoverHours, 복지부Base, annualStats, totalCost }) => {
                 const isOver = effectiveLimitHours !== undefined && usedHours > effectiveLimitHours;
                 const pct = effectiveLimitHours !== undefined ? Math.min((usedHours / effectiveLimitHours) * 100, 100) : null;
                 const color = SERVICE_COLORS[service] ?? "#6B7280";
@@ -133,15 +156,22 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
                         {service}
                       </span>
-                      <span className={`text-xs font-medium ${isOver ? "text-red-600" : "text-gray-600"}`}>
-                        {fmt(usedHours)}h
-                        {bonusHours > 0 && (
-                          <span className="text-orange-400 font-normal"> +{fmtH(bonusHours * 60)}</span>
+                      <div className="flex flex-col items-end">
+                        <span className={`text-xs font-medium ${isOver ? "text-red-600" : "text-gray-600"}`}>
+                          {fmt(usedHours)}h
+                          {bonusHours > 0 && (
+                            <span className="text-orange-400 font-normal"> +{fmtH(bonusHours * 60)}</span>
+                          )}
+                          {effectiveLimitHours !== undefined && (
+                            <span className="text-gray-400 font-normal"> / {fmt(effectiveLimitHours)}h</span>
+                          )}
+                        </span>
+                        {totalCost > 0 && (
+                          <span className="text-[10px] text-emerald-600 font-medium">
+                            {totalCost.toLocaleString()}원
+                          </span>
                         )}
-                        {effectiveLimitHours !== undefined && (
-                          <span className="text-gray-400 font-normal"> / {fmt(effectiveLimitHours)}h</span>
-                        )}
-                      </span>
+                      </div>
                     </div>
 
                     {/* 이월 표시 (활동지원 복지부) */}
@@ -186,14 +216,23 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
         ))}
       </div>
 
-      <div className="border-t px-4 py-3 text-xs text-gray-500 flex justify-between">
-        <span>총 {totalCount}건</span>
-        <span className="font-medium text-gray-700">
-          {fmt(totalHours)}h
-          {totalBonus > 0 && (
-            <span className="text-orange-500 ml-1">+{fmtH(totalBonus * 60)} 가산</span>
-          )}
-        </span>
+      <div className="border-t px-4 py-3 text-xs text-gray-500 flex flex-col gap-1">
+        <div className="flex justify-between">
+          <span>총 {totalCount}건</span>
+          <span className="font-medium text-gray-700">
+            {fmt(totalHours)}h
+            {totalBonus > 0 && (
+              <span className="text-orange-500 ml-1">+{fmtH(totalBonus * 60)} 가산</span>
+            )}
+          </span>
+        </div>
+        {totalCost > 0 && (
+          <div className="flex justify-end pt-1 border-t border-gray-200">
+            <span className="font-medium text-emerald-600">
+              합계 {totalCost.toLocaleString()}원
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
