@@ -177,12 +177,15 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
             });
           }
         } else {
-          // 다른 서비스: 공휴일 가산 처리
+          // 다른 서비스: 공휴일/일요일/야간 가산 처리
           for (const date of okDates) {
             const ref = doc(collection(db, COLLECTIONS.SCHEDULES));
-            // 공휴일이면 근무 시간만큼 가산 설정
-            const isHoliday = holidaySet.has(date);
             const hours = calcHours(pattern.startTime, pattern.endTime);
+
+            // 공휴일, 야간(익일 종료), 일요일인 경우 자동으로 가산 설정
+            const isHoliday = holidaySet.has(date);
+            const isSunday = new Date(date).getDay() === 0;
+            const shouldAddBonus = isHoliday || pattern.isOvernightEnd || isSunday;
 
             batch.set(ref, {
               date,
@@ -194,7 +197,8 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
               startTime: pattern.startTime,
               endTime: pattern.endTime,
               hours,
-              ...(isHoliday && { bonusHours: hours }),
+              ...(shouldAddBonus && { bonusHours: hours }),
+              ...(pattern.isOvernightEnd && { isOvernightEnd: true }),
               note: pattern.note,
               createdBy: userUid,
               updatedBy: userUid,
