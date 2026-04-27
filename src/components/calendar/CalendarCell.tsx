@@ -84,7 +84,9 @@ export function CalendarCell({
       </span>
 
       {layers.schedule &&
-        schedules.map((s) => (
+        schedules
+          .filter((s) => !s.isPublicHolidaySession) // 공휴일 자동 기록은 표시 안 함
+          .map((s) => (
           <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
             <ScheduleCard schedule={s} onClick={onScheduleClick} />
           </DraggableCard>

@@ -110,7 +110,15 @@ function ServiceLimitModal({
     for (const s of OTHER_SERVICES) {
       const n = parseH(limits[s]);
       if (n !== undefined) {
-        if (isNaN(n) || n < 0) { toast.error(`${s}: 올바른 시간을 입력해주세요.`); return; }
+        if (isNaN(n) || n < 0) {
+          const unit = s === "시니어" ? "회" : "시간";
+          toast.error(`${s}: 올바른 ${unit}을 입력해주세요.`);
+          return;
+        }
+        if (s === "시니어" && !Number.isInteger(n)) {
+          toast.error("시니어: 정수만 입력 가능합니다.");
+          return;
+        }
         serviceLimits[s] = n;
       }
     }
@@ -279,13 +287,13 @@ function ServiceLimitModal({
               <span className="text-sm text-gray-700 flex-1">{s}</span>
               <div className="flex items-center gap-1">
                 <input
-                  type="number" min="0"
+                  type="number" min="0" step={s === "시니어" ? "1" : "0.1"}
                   value={limits[s]}
                   onChange={(e) => setLimits((l) => ({ ...l, [s]: e.target.value }))}
                   placeholder="—"
                   className="border rounded px-2 py-1 text-sm w-20 text-right"
                 />
-                <span className="text-xs text-gray-400">h</span>
+                <span className="text-xs text-gray-400">{s === "시니어" ? "회" : "h"}</span>
               </div>
             </div>
             {s === "돌봄코치" && hasCareCoachLimit && (
