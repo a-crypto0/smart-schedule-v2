@@ -196,6 +196,7 @@ export function PatternList() {
           pattern={editTarget === "new" ? null : editTarget}
           clients={clients}
           workers={workers}
+          user={user}
           onClose={() => setEditTarget(null)}
         />
       )}
