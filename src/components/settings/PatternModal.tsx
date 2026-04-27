@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { savePattern, deletePattern } from "@/services/pattern.service";
 import toast from "react-hot-toast";
 import { SERVICES } from "@/constants";
-import type { Pattern, Client, Worker } from "@/types";
+import type { Pattern, Client, Worker, AppUser } from "@/types";
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -14,10 +14,11 @@ interface Props {
   pattern: Pattern | null;
   clients: Client[];
   workers: Worker[];
+  user: AppUser | null;
   onClose: () => void;
 }
 
-export function PatternModal({ pattern, clients, workers, onClose }: Props) {
+export function PatternModal({ pattern, clients, workers, user, onClose }: Props) {
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;
     dayOfWeek: number[]; startTime: string; endTime: string;
@@ -50,6 +51,22 @@ export function PatternModal({ pattern, clients, workers, onClose }: Props) {
   }, [pattern]);
 
   const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+
+  // 사회복지사는 담당 대상자만 선택 가능
+  const availableClients =
+    user?.role === "staff" || user?.role === "admin"
+      ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid!))
+      : clients;
+
+  // 선택한 대상자와 연결된 지원인력만 표시
+  const availableWorkers = form.clientId
+    ? (() => {
+        const client = clients.find((c) => c.id === form.clientId);
+        return client?.assignedStaffIds
+          ? workers.filter((w) => client.assignedStaffIds?.includes(w.id))
+          : workers;
+      })()
+    : workers;
 
   const toggleDay = (i: number) =>
     setForm((f) => ({
@@ -133,7 +150,7 @@ export function PatternModal({ pattern, clients, workers, onClose }: Props) {
           <label className="block text-xs font-medium text-gray-600 mb-1">대상자</label>
           <select value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
             <option value="">선택</option>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {availableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div>
@@ -144,10 +161,11 @@ export function PatternModal({ pattern, clients, workers, onClose }: Props) {
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">지원인력</label>
-          <select value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
+          <select value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" disabled={!form.clientId}>
             <option value="">선택</option>
-            {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            {availableWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
+          {!form.clientId && <p className="text-xs text-gray-400 mt-1">대상자를 먼저 선택해주세요.</p>}
         </div>
         <div className="flex gap-2">
           <div className="flex-1">

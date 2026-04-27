@@ -5,12 +5,14 @@ import { Button } from "@/components/ui/Button";
 import { PatternModal } from "./PatternModal";
 import { subscribePatterns, togglePatternActive } from "@/services/pattern.service";
 import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
+import { useAuth } from "@/lib/auth-context";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
 export function PatternList() {
+  const { user } = useAuth();
   const [patterns, setPatterns] = useState<Pattern[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [workers, setWorkers] = useState<Worker[]>([]);
@@ -94,6 +96,7 @@ export function PatternList() {
           pattern={editTarget === "new" ? null : editTarget}
           clients={clients}
           workers={workers}
+          user={user}
           onClose={() => setEditTarget(null)}
         />
       )}
