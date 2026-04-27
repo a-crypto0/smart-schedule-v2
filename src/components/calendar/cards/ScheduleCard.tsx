@@ -10,20 +10,24 @@ interface Props {
 export function ScheduleCard({ schedule, onClick }: Props) {
   const color = SERVICE_COLORS[schedule.service] ?? "#6B7280";
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
+  const hoursDisplay = schedule.bonusHours 
+    ? `${schedule.hours}+${schedule.bonusHours}h` 
+    : `${schedule.hours}h`;
 
   return (
     <button
       onClick={() => onClick(schedule)}
-      className="w-full text-left rounded px-1.5 py-1 text-white transition-all duration-150 group relative overflow-hidden hover:brightness-110"
+      className="w-full text-left rounded px-2 py-1.5 text-white transition-all duration-150 hover:brightness-110"
       style={{ backgroundColor: color }}
       title={`${schedule.clientName} · ${schedule.service} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}`}
     >
-      <div className="flex items-center gap-1 text-[11px] leading-none">
-        <span className="bg-white/25 px-1 py-0.5 rounded text-[9px] font-bold shrink-0">{abbr}</span>
+      <div className="flex items-center gap-1.5 text-xs leading-none">
+        <span className="bg-white/25 px-1 py-0.5 rounded text-[10px] font-bold shrink-0">{abbr}</span>
         <span className="truncate font-medium">{schedule.workerName}</span>
-        <span className="text-white/80 shrink-0">{schedule.startTime}</span>
+        <span className="text-white/90 shrink-0 ml-auto">{schedule.startTime}-{schedule.endTime}</span>
+        <span className="text-white/70 shrink-0">({hoursDisplay})</span>
         {schedule.hasWarning && (
-          <span className="shrink-0 bg-orange-400 text-white text-[8px] font-bold w-3 h-3 rounded-full flex items-center justify-center">!</span>
+          <span className="shrink-0 bg-orange-400 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">!</span>
         )}
       </div>
     </button>

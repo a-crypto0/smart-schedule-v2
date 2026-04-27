@@ -374,25 +374,49 @@ function AssignedStaffModal({
     setSelected(newSelected);
   };
 
+  // 역할별로 그룹화
+  const groupedStaff = selectableStaffList.reduce((acc, u) => {
+    const role = u.role;
+    if (!acc[role]) acc[role] = [];
+    acc[role].push(u);
+    return acc;
+  }, {} as Record<string, AppUser[]>);
+
+  const roleOrder = ["staff", "worker", "coach", "admin"];
+  const sortedRoles = Object.keys(groupedStaff).sort((a, b) => roleOrder.indexOf(a) - roleOrder.indexOf(b));
+
   return (
     <Modal isOpen onClose={onClose} title={`${client.name} — 담당자 설정`}>
-      <div className="space-y-2 max-h-96 overflow-y-auto">
+      <div className="space-y-4 max-h-96 overflow-y-auto">
         {selectableStaffList.length === 0 ? (
-          <p className="text-sm text-gray-400 text-center py-4">담당자로 설정할 사용자가 없습니다.</p>
+          <p className="text-sm text-muted-foreground text-center py-4">담당자로 설정할 사용자가 없습니다.</p>
         ) : (
-          selectableStaffList.map((u) => (
-            <label key={u.uid} className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer">
-              <input
-                type="checkbox"
-                checked={selected.has(u.uid)}
-                onChange={() => toggleUser(u.uid)}
-                className="rounded"
-              />
-              <div className="flex-1">
-                <div className="text-sm font-medium">{u.name}</div>
-                <div className="text-xs text-gray-500">{getRoleLabel(u.role)}</div>
+          sortedRoles.map((role) => (
+            <div key={role}>
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                {getRoleLabel(role)}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {groupedStaff[role].map((u) => {
+                  const isSelected = selected.has(u.uid);
+                  return (
+                    <button
+                      key={u.uid}
+                      onClick={() => toggleUser(u.uid)}
+                      className={`
+                        px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 border
+                        ${isSelected 
+                          ? "bg-primary text-primary-foreground border-primary shadow-sm" 
+                          : "bg-card text-foreground border-border hover:border-primary/50 hover:bg-muted"
+                        }
+                      `}
+                    >
+                      {u.name}
+                    </button>
+                  );
+                })}
               </div>
-            </label>
+            </div>
           ))
         )}
       </div>
