@@ -146,3 +146,15 @@ export interface CalendarLayers {
   todo: boolean;
   coach: boolean;
 }
+
+export interface UnitPrice {
+  id: string;
+  year: number;
+  service: string;       // "방문요양" | "데이케어" | "방문목욕"
+  grade: string;         // "1등급"~"5등급" | "인지지원등급" | "공통"
+  minMinutes: number;    // 이상(분) — inclusive
+  maxMinutes: number;    // 미만(분) — exclusive
+  basePrice: number;     // 기본 단가 (원)
+  createdAt: ISOTimestamp;
+  updatedAt?: ISOTimestamp;
+}

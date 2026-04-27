@@ -7,12 +7,14 @@ import { AccountList } from "@/components/settings/AccountList";
 import { DataResetPanel } from "@/components/settings/DataResetPanel";
 import { PatternList } from "@/components/settings/PatternList";
 import { HolidayPanel } from "@/components/settings/HolidayPanel";
+import { RateTablePanel } from "@/components/settings/RateTablePanel";
 
 const ALL_TABS = [
   { key: "clients",  label: "대상자",      adminOnly: false },
   { key: "accounts", label: "계정",        adminOnly: true  },
   { key: "patterns", label: "패턴",        adminOnly: false },
   { key: "holidays", label: "공휴일",      adminOnly: true  },
+  { key: "rates",    label: "단가표",      adminOnly: true  },
   { key: "data",     label: "데이터 초기화", adminOnly: true  },
 ] as const;
 
@@ -57,6 +59,7 @@ export default function SettingsPage() {
       {tab === "accounts" && <AccountList />}
       {tab === "patterns" && <PatternList />}
       {tab === "holidays" && <HolidayPanel />}
+      {tab === "rates"    && <RateTablePanel />}
       {tab === "data"     && <DataResetPanel />}
     </div>
   );
