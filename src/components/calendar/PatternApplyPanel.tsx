@@ -139,8 +139,10 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
       await batch.commit();
       toast.success(`${totalOk}건의 근무가 생성됐습니다.${totalConflict > 0 ? ` (충돌 ${totalConflict}건 건너뜀)` : ""}`);
       onClose();
-    } catch {
-      toast.error("적용 중 오류가 발생했습니다.");
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : '알 수 없는 오류';
+      toast.error(`적용 중 오류가 발생했습니다: ${errorMessage}`);
+      console.error('패턴 적용 오류:', error);
     } finally {
       setApplying(false);
     }
