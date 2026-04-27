@@ -53,6 +53,7 @@ export interface Schedule {
   hours: number;           // 실근무 시간 (휴게 공제 후)
   bonusHours?: number;     // 가산 시간
   isOvernightEnd?: boolean; // 익일 종료 여부
+  hasWarning?: boolean;    // 일일 한도 초과 경고 (소프트 리밋)
   note: string;
   createdBy: string;
   updatedBy: string;

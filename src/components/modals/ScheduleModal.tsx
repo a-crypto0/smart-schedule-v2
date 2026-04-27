@@ -115,6 +115,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     }
 
     // 일일 한도 체크
+    let hasWarning = false;
     const limitH = getDailyLimitHours(form.service);
     if (limitH !== undefined) {
       const todayHours = existingSchedules
@@ -128,6 +129,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
           return;
         }
         toast(msg, { icon: "⚠️" });
+        hasWarning = true;
       }
     }
 
@@ -161,6 +163,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
           hours: calcResult.effectiveHours,
           ...(calcResult.bonusHours > 0 && { bonusHours: calcResult.bonusHours }),
           ...(form.isOvernightEnd && { isOvernightEnd: true }),
+          ...(hasWarning && { hasWarning: true }),
           note: form.note,
           createdBy: user.uid,
           updatedBy: user.uid,

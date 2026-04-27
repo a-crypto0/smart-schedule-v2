@@ -22,9 +22,9 @@ export function ScheduleCard({ schedule, onClick }: Props) {
         <span className="font-bold">{schedule.workerName} [{abbr}]</span>
         <span className="font-bold ml-1">{schedule.startTime}~{schedule.endTime}</span>
         <span className="font-normal ml-1">({schedule.hours}h{schedule.bonusHours ? `+${schedule.bonusHours}h` : ""})</span>
-        {schedule.bonusHours && (
-          <span className="shrink-0 ml-auto text-yellow-300 font-bold text-[10px] leading-3 px-1 py-0 rounded bg-yellow-600/50 group-hover:bg-yellow-600">
-            ★
+        {schedule.hasWarning && (
+          <span className="shrink-0 ml-auto text-orange-300 font-bold text-[10px] leading-3 px-1 py-0 rounded bg-orange-600/50 group-hover:bg-orange-600">
+            ⚠️
           </span>
         )}
       </div>
