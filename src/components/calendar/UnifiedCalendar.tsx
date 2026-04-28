@@ -25,6 +25,7 @@ import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { useAuth } from "@/lib/auth-context";
 import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient, getAssignedClients } from "@/utils/permissions";
+import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import toast from "react-hot-toast";
 import type {
   Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
@@ -246,6 +247,26 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
     try {
       if (drag.type === "schedule") {
+        const item = drag.item as Schedule;
+        const targetDateSlots = schedules
+          .filter((s) => s.date === targetDate)
+          .map((s) => ({ startTime: s.startTime, endTime: s.endTime, workerId: s.workerId, clientId: s.clientId, service: s.service, id: s.id }));
+
+        const newSlot = {
+          startTime: item.startTime,
+          endTime: item.endTime,
+          workerId: item.workerId,
+          clientId: item.clientId,
+          service: item.service,
+          id: copy ? undefined : id, // 이동 시 자기 자신 제외 (같은 날짜 복사본 방지)
+        };
+
+        const workerResult = checkWorkerOverlap(newSlot, targetDateSlots);
+        if (workerResult.hasOverlap) { toast.error(workerResult.message); return; }
+
+        const clientResult = checkClientOverlap(newSlot, targetDateSlots);
+        if (clientResult.hasOverlap) { toast.error(clientResult.message); return; }
+
         await saveSchedule({ ...(rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       } else if (drag.type === "todo") {
         await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
@@ -256,7 +277,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     } catch {
       toast.error("저장 중 오류가 발생했습니다.");
     }
-  }, [user, isCopyMode]);
+  }, [user, isCopyMode, schedules]);
 
   const handleDateClick = useCallback(
     (date: string, x: number, y: number) => setActionMenu({ date, x, y }),
