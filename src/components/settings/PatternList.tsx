@@ -25,7 +25,6 @@ export function PatternList() {
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [editTarget, setEditTarget] = useState<Pattern | null | "new">(null);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-  const [showCSVPanel, setShowCSVPanel] = useState(false);
   const [csvPreview, setCSVPreview] = useState<ParsedPattern[]>([]);
   const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
   const [csvImporting, setCSVImporting] = useState(false);
@@ -116,7 +115,6 @@ export function PatternList() {
     setCSVImporting(false);
     setCSVPreview([]);
     setCSVErrors([]);
-    setShowCSVPanel(false);
     if (csvInputRef.current) csvInputRef.current.value = "";
 
     if (successCount > 0) toast.success(`${successCount}개의 패턴이 등록됐습니다.`);
@@ -126,7 +124,6 @@ export function PatternList() {
   const handleCSVCancel = () => {
     setCSVPreview([]);
     setCSVErrors([]);
-    setShowCSVPanel(false);
     if (csvInputRef.current) csvInputRef.current.value = "";
   };
 
@@ -184,108 +181,94 @@ export function PatternList() {
             총 {totalPatterns}개 패턴 (활성 {activePatterns}개)
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => setShowCSVPanel((v) => !v)}>
-            CSV 일괄 등록
-          </Button>
-          <Button size="sm" onClick={() => setEditTarget("new")}>
-            + 패턴 추가
-          </Button>
-        </div>
+        <Button size="sm" onClick={() => setEditTarget("new")}>
+          + 패턴 추가
+        </Button>
       </div>
 
-      {/* CSV 업로드 패널 */}
-      {showCSVPanel && (
-        <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={downloadTemplate}
-                className="text-sm text-primary hover:underline font-medium"
-              >
-                양식 다운로드
-              </button>
-              <label className="cursor-pointer inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted transition-colors">
-                <svg className="w-4 h-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-                </svg>
-                파일 선택
-                <input
-                  ref={csvInputRef}
-                  type="file"
-                  accept=".csv"
-                  className="hidden"
-                  onChange={handleCSVFileSelect}
-                />
-              </label>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              요일: 한글 문자 나열 (예: 월화수목금) · 공휴일제외/야간근무: 예 또는 아니오
-            </p>
+      {/* CSV Upload */}
+      <div className="bg-primary/5 rounded-xl p-4 space-y-3 border border-primary/20">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span className="text-sm font-medium text-foreground">CSV 일괄 등록</span>
           </div>
+          <button
+            onClick={downloadTemplate}
+            className="text-xs text-primary hover:underline font-medium"
+          >
+            템플릿 다운로드
+          </button>
+        </div>
+        <input
+          ref={csvInputRef}
+          type="file"
+          accept=".csv"
+          onChange={handleCSVFileSelect}
+          className="settings-input text-sm file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-primary file:text-primary-foreground file:text-xs file:font-medium file:cursor-pointer"
+        />
 
-          {/* 오류 목록 */}
-          {csvErrors.length > 0 && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 space-y-1">
-              {csvErrors.slice(0, 5).map((e) => (
-                <div key={e.lineNumber} className="text-xs text-red-700">
-                  <span className="font-medium">{e.lineNumber}행:</span>{" "}
-                  {e.errors.join(" / ")}
-                </div>
+        {/* Errors */}
+        {csvErrors.length > 0 && (
+          <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3">
+            <p className="text-xs font-medium text-destructive mb-1">검증 오류:</p>
+            <ul className="text-xs text-destructive/80 space-y-0.5">
+              {csvErrors.slice(0, 5).map((err, i) => (
+                <li key={i}>줄 {err.lineNumber}: {err.errors.join(", ")}</li>
               ))}
-              {csvErrors.length > 5 && (
-                <p className="text-xs text-red-500">외 {csvErrors.length - 5}개 오류</p>
-              )}
-            </div>
-          )}
+              {csvErrors.length > 5 && <li>... 외 {csvErrors.length - 5}개</li>}
+            </ul>
+          </div>
+        )}
 
-          {/* 미리보기 테이블 */}
-          {csvPreview.length > 0 && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-emerald-200 bg-emerald-100/60">
-                    {["대상자", "요일", "서비스", "지원인력", "시간", "옵션"].map((h) => (
-                      <th key={h} className="px-3 py-2 text-left font-medium text-emerald-800">{h}</th>
-                    ))}
+        {/* Preview */}
+        {csvPreview.length > 0 && (
+          <div className="bg-card border border-border rounded-lg p-3 max-h-48 overflow-y-auto">
+            <p className="text-xs font-medium text-foreground mb-2">{csvPreview.length}개 패턴 준비됨:</p>
+            <table className="text-xs w-full">
+              <thead className="border-b">
+                <tr className="text-muted-foreground">
+                  <th className="px-2 py-1 text-left">대상자</th>
+                  <th className="px-2 py-1 text-left">요일</th>
+                  <th className="px-2 py-1 text-left">서비스</th>
+                  <th className="px-2 py-1 text-left">지원인력</th>
+                  <th className="px-2 py-1 text-left">시간</th>
+                  <th className="px-2 py-1 text-left">옵션</th>
+                </tr>
+              </thead>
+              <tbody>
+                {csvPreview.map((p, i) => (
+                  <tr key={i} className="border-b border-border/50">
+                    <td className="px-2 py-1.5">{p.clientName}</td>
+                    <td className="px-2 py-1.5 text-muted-foreground">
+                      {p.dayOfWeek.map((d) => DAY_LABELS[d]).join("")}
+                    </td>
+                    <td className="px-2 py-1.5">{p.service}</td>
+                    <td className="px-2 py-1.5 text-muted-foreground">{p.workerName}</td>
+                    <td className="px-2 py-1.5">{p.startTime}~{p.endTime}</td>
+                    <td className="px-2 py-1.5 text-muted-foreground text-[10px]">
+                      {[p.skipHolidays && "공휴일제외", p.isOvernightEnd && "야간"].filter(Boolean).join(" ")}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-emerald-100">
-                  {csvPreview.map((p) => (
-                    <tr key={p.lineNumber}>
-                      <td className="px-3 py-1.5 text-emerald-900">{p.clientName}</td>
-                      <td className="px-3 py-1.5 text-emerald-900">
-                        {p.dayOfWeek.map((d) => DAY_LABELS[d]).join("")}
-                      </td>
-                      <td className="px-3 py-1.5 text-emerald-900">{p.service}</td>
-                      <td className="px-3 py-1.5 text-emerald-900">{p.workerName}</td>
-                      <td className="px-3 py-1.5 text-emerald-900">{p.startTime}~{p.endTime}</td>
-                      <td className="px-3 py-1.5 text-emerald-700 space-x-1">
-                        {p.skipHolidays && <span>공휴일제외</span>}
-                        {p.isOvernightEnd && <span>야간</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-          {/* 액션 버튼 */}
-          <div className="flex justify-end gap-2">
-            <Button size="sm" variant="outline" onClick={handleCSVCancel}>
+        {csvPreview.length > 0 && (
+          <div className="flex gap-2">
+            <Button size="sm" onClick={handleCSVImport} disabled={csvImporting}>
+              {csvImporting ? "등록 중..." : "일괄 등록"}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={handleCSVCancel}>
               취소
             </Button>
-            <Button
-              size="sm"
-              onClick={handleCSVImport}
-              disabled={csvPreview.length === 0 || csvImporting}
-            >
-              {csvImporting ? "등록 중..." : `${csvPreview.length}개 등록`}
-            </Button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Pattern List */}
       {patterns.length === 0 ? (
