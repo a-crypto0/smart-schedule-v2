@@ -2,7 +2,7 @@
 // 근무 계산 엔진 — 가산 수당, 휴게시간 공제, 날짜 분할
 
 const BREAK_SERVICES = new Set(["돌봄코치", "일용근로", "자부담"]);
-const NO_BONUS_SERVICES = new Set(["시니어", "주간활동"]);
+const NO_BONUS_SERVICES = new Set(["시니어", "주간활동", "데이케어"]);
 const TYPE_A_SERVICES = new Set(["활동지원"]); // 가산 일 4h 캡
 const LTC_SERVICES = new Set(["방문요양", "데이케어", "방문목욕"]); // 일요일 0.3x
 
