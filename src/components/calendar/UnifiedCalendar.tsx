@@ -23,6 +23,7 @@ import { subscribeHolidays, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
+import { PrintModal } from "@/components/modals/PrintModal";
 import { useAuth } from "@/lib/auth-context";
 import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient, getAssignedClients } from "@/utils/permissions";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
@@ -57,6 +58,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [isCopyMode, setIsCopyMode] = useState(false);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
   const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
 
@@ -390,6 +392,12 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             </svg>
             현황
           </Button>
+          <Button variant="secondary" size="sm" onClick={() => setShowPrintModal(true)}>
+            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            내보내기
+          </Button>
           <Button variant="ghost" size="sm" onClick={handleMonthDelete} className="text-destructive hover:text-destructive hover:bg-destructive/10">
             <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -608,6 +616,16 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
           />
         </>
       )}
+      <PrintModal
+        isOpen={showPrintModal}
+        onClose={() => setShowPrintModal(false)}
+        year={year}
+        month={month}
+        schedules={schedules}
+        todos={todos}
+        coachShifts={coachShifts}
+        clients={clients}
+      />
     </DndContext>
   );
 }
