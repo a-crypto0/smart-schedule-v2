@@ -126,17 +126,19 @@
     margin: 8mm 10mm;
   }
 
-  /* A4 landscape 폭으로 고정 — 브라우저가 이 폭 기준으로 렌더링 후 지면에 맞춤 */
+  /* A4 landscape 폭으로 고정 — 세로는 visible로 두어야 다음 페이지가 생성됨 */
   html {
     width: 297mm;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: visible;
   }
 
   body {
     width: 297mm;
     margin: 0 !important;
     padding: 0 !important;
-    overflow: hidden !important;
+    overflow-x: hidden !important;
+    overflow-y: visible !important;
   }
 
   /* 색상 강제 출력 */
@@ -199,12 +201,17 @@
     width: 100% !important;
   }
 
-  /* 셀: min-width: 0으로 grid 아이템이 콘텐츠 크기를 넘지 않도록 억제 */
+  /* 셀: min-width: 0으로 열 균등 유지, 세로는 visible로 모든 카드 표시 */
   .calendar-cell {
     min-height: 60px !important;
     min-width: 0 !important;
-    overflow: hidden !important;
+    overflow: visible !important;
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  /* 인쇄 시 (Nh+Mh) 근무시간 뱃지 숨김 — 배지/이름/시간만 표시 */
+  .schedule-hours {
+    display: none !important;
   }
 }
