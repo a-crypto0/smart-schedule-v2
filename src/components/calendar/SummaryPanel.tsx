@@ -2,10 +2,12 @@
 "use client";
 import { useMemo, useEffect, useState } from "react";
 import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
-import { fmtH, getSeniorSessionCount } from "@/utils/workCalculation";
+import { getSeniorSessionCount } from "@/utils/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/utils/carryover";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import type { Schedule, Client, UnitPrice } from "@/types";
+
+// ── 인터페이스 ────────────────────────────────────────────────
 
 interface ServiceRow {
   service: string;
@@ -17,6 +19,9 @@ interface ServiceRow {
   effectiveLimitHours: number | undefined;
   annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
   totalCost: number;
+  workerBreakdown: Record<string, number>; // workerName → hours (effectiveHours + bonusHours)
+  nextCarryover: number;                   // 활동지원 복지부 다음달 이월 예상
+  visitCount: number;                      // LTC 방문 횟수
 }
 
 interface ClientSummary {
@@ -33,9 +38,11 @@ interface Props {
   clients: Client[];
   year: number;
   month: number;
-  historicalSchedules: Schedule[]; // Jan ~ prev month (빈 배열 = 1월)
+  historicalSchedules: Schedule[];
   onClose: () => void;
 }
+
+// ── 순수 헬퍼 ────────────────────────────────────────────────
 
 function fmt(h: number) {
   return h % 1 === 0 ? String(h) : h.toFixed(1);
@@ -62,6 +69,73 @@ function lookupUnitPrice(
   return match?.basePrice ?? 0;
 }
 
+// ── 헬퍼 컴포넌트 ────────────────────────────────────────────
+
+/** 배정·사용·잔여 한 줄 표시 (progress bar 대체) */
+function StatRow({
+  assigned,
+  used,
+  remaining,
+  unit = "h",
+}: {
+  assigned?: number;
+  used: number;
+  remaining?: number;
+  unit?: string;
+}) {
+  const remColor =
+    remaining === undefined
+      ? "text-gray-400"
+      : remaining > 0
+      ? "text-green-600"
+      : remaining === 0
+      ? "text-gray-400"
+      : "text-red-600";
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] mt-0.5">
+      {assigned !== undefined && (
+        <span className="text-gray-400">
+          배정 <b className="text-gray-700">{fmt(assigned)}{unit}</b>
+        </span>
+      )}
+      <span className="text-gray-400">
+        사용 <b className="text-gray-700">{fmt(used)}{unit}</b>
+      </span>
+      {remaining !== undefined && (
+        <span className="text-gray-400">
+          잔여{" "}
+          <b className={remColor}>
+            {remaining < 0
+              ? `${fmt(-remaining)}${unit} 초과`
+              : `${fmt(remaining)}${unit}`}
+          </b>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** 지원인력별 시간 chip */
+function WorkerChips({ breakdown }: { breakdown: Record<string, number> }) {
+  const entries = Object.entries(breakdown).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1 mt-1">
+      {entries.map(([name, hours]) => (
+        <span
+          key={name}
+          className="px-1.5 py-0.5 rounded bg-gray-100 text-[10px] text-gray-600"
+        >
+          {name} {fmt(hours)}h
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// ── 메인 컴포넌트 ─────────────────────────────────────────────
+
 export function SummaryPanel({ schedules, clients, year, month, historicalSchedules, onClose }: Props) {
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
 
@@ -69,41 +143,56 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
     const unsub = subscribeUnitPricesByYear(year, setUnitPrices);
     return unsub;
   }, [year]);
+
+  // ── 대상자별 집계 ──────────────────────────────────────────
   const summaries = useMemo<ClientSummary[]>(() => {
     return clients
       .map((client) => {
         const cs = schedules.filter((s) => s.clientId === client.id);
         if (cs.length === 0) return null;
 
-        const serviceMap = new Map<string, { used: number; bonus: number; cost: number }>();
+        const serviceMap = new Map<string, {
+          used: number;
+          bonus: number;
+          cost: number;
+          workerBreakdown: Record<string, number>;
+          visitCount: number;
+        }>();
+
         cs.forEach((s) => {
-          // 시니어: 공휴일 자동 제외하고 카운트 (회차 기반)
-          if (s.service !== "시니어" || !s.isPublicHolidaySession) {
-            const prev = serviceMap.get(s.service) ?? { used: 0, bonus: 0, cost: 0 };
+          const isHoliday = s.isPublicHolidaySession ?? false;
+          if (s.service !== "시니어" || !isHoliday) {
+            const prev = serviceMap.get(s.service) ?? {
+              used: 0, bonus: 0, cost: 0, workerBreakdown: {}, visitCount: 0,
+            };
             const bonus = s.bonusHours ?? 0;
             const durationMin = Math.round((s.hours ?? 0) * 60);
             const visitCost = lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices);
+            const isLTC = LTC_RATE_SERVICES.includes(s.service as typeof LTC_RATE_SERVICES[number]);
+
+            const wb = { ...prev.workerBreakdown };
+            wb[s.workerName] = (wb[s.workerName] ?? 0) + (s.hours ?? 0) + bonus;
+
             serviceMap.set(s.service, {
               used: prev.used + (s.hours ?? 0) + bonus,
               bonus: prev.bonus + bonus,
               cost: prev.cost + visitCost,
+              workerBreakdown: wb,
+              visitCount: prev.visitCount + (isLTC && !isHoliday ? 1 : 0),
             });
           }
         });
 
         const services: ServiceRow[] = Array.from(serviceMap.entries())
-          .map(([service, { used, bonus, cost }]) => {
+          .map(([service, { used, bonus, cost, workerBreakdown, visitCount }]) => {
             let limitHours = client.serviceLimits?.[service];
 
-            // 시니어: 회차 기반 (시간이 아닌 회차로 해석)
             let seniorSessionCount = 0;
             if (service === "시니어") {
               seniorSessionCount = getSeniorSessionCount(client.id, year, month, cs);
-              // limitHours는 여전히 시니어SessionLimit (기본 20)
               limitHours = client.시니어SessionLimit ?? 20;
             }
 
-            // 활동지원 복지부 이월 (복지부 배정분에만 적용)
             let carryoverHours = 0;
             const 복지부Base = service === "활동지원" ? (client.활동지원Voucher?.복지부 ?? 0) : 0;
             if (service === "활동지원" && 복지부Base > 0) {
@@ -113,7 +202,14 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
             }
             const effectiveLimitHours = limitHours !== undefined ? limitHours + carryoverHours : undefined;
 
-            // 돌봄코치 연간 통계
+            // 다음달 이월 예상 (s.hours 기준 — bonusHours 제외)
+            let nextCarryover = 0;
+            if (service === "활동지원" && 복지부Base > 0) {
+              const rawUsedHours = used - bonus;
+              const nextBalance = (복지부Base + carryoverHours) - rawUsedHours;
+              nextCarryover = nextBalance >= 0.5 ? nextBalance : 0;
+            }
+
             let annualStats: ServiceRow["annualStats"] = undefined;
             if (service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined) {
               const stats = calcCareCoachAnnualStats(
@@ -122,9 +218,21 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
               annualStats = { ...stats, annualLimit: client.돌봄코치AnnualLimit };
             }
 
-            // 시니어는 시간이 아닌 회차로 표시
             const displayUsedHours = service === "시니어" ? seniorSessionCount : used;
-            return { service, usedHours: displayUsedHours, bonusHours: bonus, limitHours, carryoverHours, 복지부Base, effectiveLimitHours, annualStats, totalCost: cost };
+            return {
+              service,
+              usedHours: displayUsedHours,
+              bonusHours: bonus,
+              limitHours,
+              carryoverHours,
+              복지부Base,
+              effectiveLimitHours,
+              annualStats,
+              totalCost: cost,
+              workerBreakdown,
+              nextCarryover,
+              visitCount,
+            };
           })
           .sort((a, b) => b.usedHours - a.usedHours);
 
@@ -137,126 +245,232 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
       .sort((a, b) => b.totalUsed - a.totalUsed);
   }, [schedules, clients, historicalSchedules, year, month, unitPrices]);
 
+  // ── 근무자별 실적 집계 ────────────────────────────────────
+  const workerStats = useMemo(() => {
+    const map = new Map<string, { total: number; byService: Record<string, number> }>();
+    schedules.forEach((s) => {
+      if (s.isPublicHolidaySession) return;
+      const hours = (s.hours ?? 0) + (s.bonusHours ?? 0);
+      const prev = map.get(s.workerName) ?? { total: 0, byService: {} };
+      prev.total += hours;
+      prev.byService[s.service] = (prev.byService[s.service] ?? 0) + hours;
+      map.set(s.workerName, prev);
+    });
+    return [...map.entries()]
+      .map(([name, { total, byService }]) => ({ name, total, byService }))
+      .sort((a, b) => b.total - a.total);
+  }, [schedules]);
+
+  // ── 총합 ─────────────────────────────────────────────────
   const totalHours = summaries.reduce((sum, s) => sum + s.totalUsed, 0);
-  const totalBonus = summaries.reduce((sum, s) => sum + s.totalBonus, 0);
   const totalCount = summaries.reduce((sum, s) => sum + s.totalCount, 0);
   const grandTotalCost = summaries.reduce((sum, s) => sum + s.totalCost, 0);
 
+  const LTC_KEYS = LTC_RATE_SERVICES as readonly string[];
+
   return (
-    <div className="fixed inset-y-0 right-0 w-80 bg-white shadow-2xl border-l z-40 flex flex-col">
+    <div className="fixed inset-y-0 right-0 w-96 bg-white shadow-2xl border-l z-40 flex flex-col">
+      {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b">
         <h3 className="text-sm font-semibold text-gray-800">바우처 현황 — {year}년 {month}월</h3>
         <button onClick={onClose} aria-label="현황 패널 닫기" className="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      {/* Scrollable body */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {summaries.length === 0 && (
           <p className="text-xs text-gray-400 text-center py-8">이번 달 근무 기록이 없습니다.</p>
         )}
-        {summaries.map(({ client, totalUsed, totalBonus: clientBonus, totalCost: clientCost, services }) => (
-          <div key={client.id} className="rounded-lg border bg-white overflow-hidden">
-            {/* Client header */}
-            <div className="flex items-center justify-between px-3 py-2 bg-gray-50 border-b">
-              <span className="text-xs font-semibold text-gray-800">{client.name}</span>
-              <div className="text-right">
-                <span className="text-xs text-gray-500">
-                  {fmt(totalUsed)}h
-                  {clientBonus > 0 && (
-                    <span className="text-orange-500 ml-1">(+{fmtH(clientBonus * 60)} 가산)</span>
+
+        {/* ── 대상자별 카드 ── */}
+        {summaries.map(({ client, totalUsed, totalCount: clientCount, totalCost: clientCost, services }) => {
+          const nonLtc = services.filter((r) => !LTC_KEYS.includes(r.service));
+          const ltc    = services.filter((r) =>  LTC_KEYS.includes(r.service));
+
+          return (
+            <div key={client.id} className="rounded-lg border border-gray-200 bg-white overflow-hidden">
+              {/* Client header */}
+              <div className="flex items-center justify-between px-3 py-2 bg-gray-50 border-b border-gray-200">
+                <span className="text-xs font-semibold text-gray-800">{client.name}</span>
+                <div className="text-right">
+                  <span className="text-xs text-gray-500">{fmt(totalUsed)}h · {clientCount}건</span>
+                  {clientCost > 0 && (
+                    <div className="text-[10px] text-emerald-600 font-medium">{fmtWon(clientCost)}</div>
                   )}
-                </span>
-                {clientCost > 0 && (
-                  <div className="text-[10px] text-emerald-600 font-medium">{fmtWon(clientCost)}</div>
-                )}
+                </div>
               </div>
-            </div>
 
-            {/* Per-service rows */}
-            <div className="px-3 py-2 space-y-2">
-              {services.map(({ service, usedHours, bonusHours, effectiveLimitHours, carryoverHours, 복지부Base, annualStats, totalCost: svcCost }) => {
-                const isOver = effectiveLimitHours !== undefined && usedHours > effectiveLimitHours;
-                const pct = effectiveLimitHours !== undefined ? Math.min((usedHours / effectiveLimitHours) * 100, 100) : null;
-                const color = SERVICE_COLORS[service] ?? "#6B7280";
-                const isAnnualOver = annualStats !== undefined && annualStats.remainingAnnual < 0;
-                const isSenior = service === "시니어";
-                const unit = isSenior ? "회" : "h";
+              {/* Service rows */}
+              <div className="px-3 py-2.5 space-y-3">
 
-                return (
-                  <div key={service}>
-                    <div className="flex items-center justify-between mb-0.5">
-                      <span className="flex items-center gap-1.5 text-xs text-gray-700">
+                {/* 비-LTC 서비스 */}
+                {nonLtc.map(({
+                  service, usedHours, effectiveLimitHours,
+                  carryoverHours, 복지부Base, annualStats,
+                  workerBreakdown, nextCarryover,
+                }) => {
+                  const color = SERVICE_COLORS[service] ?? "#6B7280";
+                  const isSenior = service === "시니어";
+                  const unit = isSenior ? "회" : "h";
+                  const remaining = effectiveLimitHours !== undefined
+                    ? effectiveLimitHours - usedHours
+                    : undefined;
+
+                  return (
+                    <div key={service}>
+                      <div className="flex items-center gap-1.5 text-xs text-gray-700 font-medium">
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
                         {service}
-                      </span>
-                      <div className="text-right">
-                        <span className={`text-xs font-medium ${isOver ? "text-red-600" : "text-gray-600"}`}>
-                          {fmt(usedHours)}{unit}
-                          {bonusHours > 0 && !isSenior && (
-                            <span className="text-orange-400 font-normal"> +{fmtH(bonusHours * 60)}</span>
-                          )}
-                          {effectiveLimitHours !== undefined && (
-                            <span className="text-gray-400 font-normal"> / {fmt(effectiveLimitHours)}{unit}</span>
-                          )}
-                        </span>
-                        {svcCost > 0 && (
-                          <div className="text-[10px] text-emerald-600">{fmtWon(svcCost)}</div>
-                        )}
                       </div>
-                    </div>
 
-                    {/* 이월 표시 (활동지원 복지부만, 시니어 제외) */}
-                    {carryoverHours > 0 && !isSenior && (
-                      <p className="text-[10px] text-blue-500 text-right mb-0.5">
-                        복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h
-                      </p>
-                    )}
+                      <StatRow
+                        assigned={effectiveLimitHours}
+                        used={usedHours}
+                        remaining={remaining}
+                        unit={unit}
+                      />
 
-                    {pct !== null && (
-                      <div className="w-full bg-gray-100 rounded-full h-1.5">
-                        <div
-                          className={`h-1.5 rounded-full ${isOver ? "bg-red-500" : "bg-blue-500"}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    )}
+                      {/* 활동지원 이월 */}
+                      {service === "활동지원" && carryoverHours > 0 && (
+                        <p className="text-[10px] text-blue-500 mt-0.5">
+                          복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h 포함
+                        </p>
+                      )}
+                      {service === "활동지원" && 복지부Base > 0 && nextCarryover > 0 && (
+                        <p className="text-[10px] text-indigo-400 mt-0.5">
+                          다음달 이월 예상: {fmt(nextCarryover)}h
+                        </p>
+                      )}
+                      {service === "활동지원" && 복지부Base > 0 && nextCarryover === 0 && (
+                        <p className="text-[10px] text-gray-400 mt-0.5">
+                          다음달 이월 예상: 없음
+                        </p>
+                      )}
 
-                    {isOver && effectiveLimitHours !== undefined && (
-                      <p className="text-[10px] text-red-500 mt-0.5 text-right">
-                        초과 {fmt(usedHours - effectiveLimitHours)}h
-                      </p>
-                    )}
-
-                    {/* 돌봄코치 연간 현황 */}
-                    {annualStats !== undefined && (
-                      <div className="mt-1 flex items-center justify-between">
-                        <span className="text-[10px] text-gray-400">연간 누적</span>
-                        <span className={`text-[10px] font-medium ${isAnnualOver ? "text-red-600" : "text-gray-500"}`}>
-                          {fmt(annualStats.usedSoFar)}h / {fmt(annualStats.annualLimit)}h
-                          {isAnnualOver && (
+                      {/* 돌봄코치 연간 */}
+                      {annualStats !== undefined && (
+                        <p className="text-[10px] text-gray-500 mt-0.5">
+                          연간 사용: {fmt(annualStats.usedSoFar)}h / {fmt(annualStats.annualLimit)}h
+                          {annualStats.remainingAnnual < 0 && (
                             <span className="text-red-500 ml-1">(초과 {fmt(-annualStats.remainingAnnual)}h)</span>
                           )}
-                        </span>
+                        </p>
+                      )}
+
+                      <WorkerChips breakdown={workerBreakdown} />
+                    </div>
+                  );
+                })}
+
+                {/* LTC 요양급여 그룹 */}
+                {ltc.length > 0 && (() => {
+                  const ltcTotalCost = ltc.reduce((s, r) => s + r.totalCost, 0);
+                  const monthlyLimit = client.장기요양MonthlyAmount;
+                  const ltcRemaining = monthlyLimit !== undefined ? monthlyLimit - ltcTotalCost : undefined;
+                  const remColor =
+                    ltcRemaining === undefined ? "text-gray-400"
+                    : ltcRemaining > 0 ? "text-green-600"
+                    : ltcRemaining === 0 ? "text-gray-400"
+                    : "text-red-600";
+
+                  return (
+                    <div>
+                      <div className="flex items-center gap-1 text-xs text-gray-700 font-semibold">
+                        <span>🏥</span>
+                        <span>요양급여 합산</span>
                       </div>
-                    )}
+
+                      <div className="mt-0.5 space-y-0.5 text-[11px]">
+                        {monthlyLimit !== undefined ? (
+                          <>
+                            <div className="text-gray-400">
+                              한도 <b className="text-gray-700">{fmtWon(monthlyLimit)}</b>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2">
+                              <span className="text-gray-400">
+                                사용 <b className="text-gray-700">{fmtWon(ltcTotalCost)}</b>
+                              </span>
+                              <span className="text-gray-400">
+                                잔여{" "}
+                                <b className={remColor}>
+                                  {ltcRemaining !== undefined
+                                    ? ltcRemaining < 0
+                                      ? `${fmtWon(-ltcRemaining)} 초과`
+                                      : fmtWon(ltcRemaining)
+                                    : "—"}
+                                </b>
+                              </span>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="text-gray-400">
+                            사용 <b className="text-gray-700">{fmtWon(ltcTotalCost)}</b>
+                          </div>
+                        )}
+                      </div>
+
+                      <hr className="my-1.5 border-gray-100" />
+
+                      {/* 서비스별 시간/횟수 */}
+                      {(["방문요양", "데이케어", "방문목욕"] as const).map((svcName) => {
+                        const row = ltc.find((r) => r.service === svcName);
+                        return (
+                          <div key={svcName} className="py-0.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] text-gray-600 font-medium">{svcName}</span>
+                              {row ? (
+                                <span className="text-[11px] text-gray-500">
+                                  {row.visitCount}회 · {fmt(row.usedHours)}h
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-gray-300">—</span>
+                              )}
+                            </div>
+                            {row && <WorkerChips breakdown={row.workerBreakdown} />}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          );
+        })}
+
+        {/* ── 근무자별 실적 ── */}
+        {workerStats.length > 0 && (
+          <div className="rounded-lg border border-gray-200 bg-white overflow-hidden">
+            <div className="px-3 py-2 bg-gray-50 border-b border-gray-200">
+              <span className="text-xs font-semibold text-gray-800">근무자별 실적</span>
+            </div>
+            <div className="px-3 py-2 space-y-2">
+              {workerStats.map(({ name, total, byService }) => {
+                const svcEntries = Object.entries(byService).sort((a, b) => b[1] - a[1]);
+                return (
+                  <div key={name}>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-gray-700">{name}</span>
+                      <span className="text-xs text-gray-600">{fmt(total)}h</span>
+                    </div>
+                    <p className="text-[10px] text-gray-400 mt-0.5">
+                      {svcEntries.map(([svc, h]) => `${svc} ${fmt(h)}h`).join(" · ")}
+                    </p>
                   </div>
                 );
               })}
             </div>
           </div>
-        ))}
+        )}
       </div>
 
-      <div className="border-t px-4 py-3 text-xs text-gray-500 flex justify-between">
+      {/* Footer */}
+      <div className="border-t px-4 py-2.5 text-xs text-gray-500 flex justify-between items-center">
         <span>총 {totalCount}건</span>
         <div className="text-right">
-          <span className="font-medium text-gray-700">
-            {fmt(totalHours)}h
-            {totalBonus > 0 && (
-              <span className="text-orange-500 ml-1">+{fmtH(totalBonus * 60)} 가산</span>
-            )}
-          </span>
+          <span className="font-medium text-gray-700">{fmt(totalHours)}h</span>
           {grandTotalCost > 0 && (
-            <div className="text-emerald-600 font-medium">{fmtWon(grandTotalCost)}</div>
+            <div className="text-[10px] text-emerald-600 font-medium">{fmtWon(grandTotalCost)}</div>
           )}
         </div>
       </div>

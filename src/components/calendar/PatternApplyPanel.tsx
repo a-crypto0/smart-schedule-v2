@@ -6,6 +6,7 @@ import { writeBatch, doc, collection } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
+import { calcWork } from "@/utils/workCalculation";
 import toast from "react-hot-toast";
 import type { Pattern, Schedule, Client } from "@/types";
 
@@ -179,15 +180,18 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
             });
           }
         } else {
-          // 다른 서비스: 공휴일/일요일/야간 가산 처리
           for (const date of okDates) {
             const ref = doc(collection(db, COLLECTIONS.SCHEDULES));
-            const hours = calcHours(pattern.startTime, pattern.endTime);
-
-            // 공휴일, 야간(익일 종료), 일요일인 경우 자동으로 가산 설정
-            const isHoliday = holidaySet.has(date);
-            const isSunday = new Date(date).getDay() === 0;
-            const shouldAddBonus = isHoliday || pattern.isOvernightEnd || isSunday;
+            const calc = calcWork(
+              {
+                date,
+                startTime: pattern.startTime,
+                endTime: pattern.endTime,
+                service: pattern.service,
+                isOvernightEnd: pattern.isOvernightEnd ?? false,
+              },
+              holidaySet,
+            );
 
             batch.set(ref, {
               date,
@@ -198,8 +202,8 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
               workerName: pattern.workerName,
               startTime: pattern.startTime,
               endTime: pattern.endTime,
-              hours,
-              ...(shouldAddBonus && { bonusHours: hours }),
+              hours: calc.effectiveHours,
+              ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
               ...(pattern.isOvernightEnd && { isOvernightEnd: true }),
               note: pattern.note,
               createdBy: userUid,

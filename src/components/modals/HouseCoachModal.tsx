@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveHouseCoachShift, deleteHouseCoachShift } from "@/services/house-coach.service";
+import { logAuditEvent } from "@/services/audit.service";
 import { useAuth } from "@/lib/auth-context";
 import toast from "react-hot-toast";
 import type { CoachModalState, Worker } from "@/types";
@@ -52,21 +53,35 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
     if (!coach) return;
     setIsSaving(true);
     try {
-      await saveHouseCoachShift(
-        {
-          coachId: form.coachId,
-          coachName: coach.name,
-          date: state.date!,
-          startTime: form.startTime,
-          endTime: form.endTime,
-          isOvernightEnd: form.isOvernightEnd,
-          breakMinutes: form.breakMinutes > 0 ? form.breakMinutes : undefined,
-          note: form.note,
-          createdBy: user.uid,
-          updatedBy: user.uid,
-        },
-        state.data?.id
-      );
+      const shiftData = {
+        coachId: form.coachId,
+        coachName: coach.name,
+        date: state.date!,
+        startTime: form.startTime,
+        endTime: form.endTime,
+        isOvernightEnd: form.isOvernightEnd,
+        breakMinutes: form.breakMinutes > 0 ? form.breakMinutes : undefined,
+        note: form.note,
+        createdBy: user.uid,
+        updatedBy: user.uid,
+      };
+      await saveHouseCoachShift(shiftData, state.data?.id);
+
+      // 감사 로그 기록
+      if (user) {
+        await logAuditEvent(
+          user.uid,
+          user.name,
+          state.mode === "create" ? "create" : "update",
+          "houseCoachShifts",
+          state.data?.id || "",
+          {
+            resourceName: `${coach.name} · ${form.startTime}~${form.endTime}`,
+            after: shiftData,
+          }
+        );
+      }
+
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch { toast.error("저장 중 오류가 발생했습니다."); }
@@ -74,10 +89,30 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
   };
 
   const handleDelete = async () => {
-    if (!state.data?.id || isSaving || !confirm("이 근무를 삭제하시겠습니까?")) return;
+    if (!state.data?.id || isSaving || !user || !confirm("이 근무를 삭제하시겠습니까?")) return;
     setIsSaving(true);
-    try { await deleteHouseCoachShift(state.data.id); toast.success("삭제됐습니다."); onClose(); }
-    catch { toast.error("삭제 중 오류가 발생했습니다."); }
+    try {
+      const shiftToDelete = state.data;
+      await deleteHouseCoachShift(state.data.id);
+
+      // 감사 로그 기록
+      if (user && shiftToDelete) {
+        await logAuditEvent(
+          user.uid,
+          user.name,
+          "delete",
+          "houseCoachShifts",
+          state.data.id,
+          {
+            resourceName: `${shiftToDelete.coachName} · ${shiftToDelete.startTime}~${shiftToDelete.endTime}`,
+            before: shiftToDelete,
+          }
+        );
+      }
+
+      toast.success("삭제됐습니다.");
+      onClose();
+    } catch { toast.error("삭제 중 오류가 발생했습니다."); }
     finally { setIsSaving(false); }
   };
 

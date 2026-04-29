@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { savePattern, deletePattern } from "@/services/pattern.service";
+import { logAuditEvent } from "@/services/audit.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
 import toast from "react-hot-toast";
@@ -95,26 +96,38 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
 
     const client = availableClients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
-    if (!client || !worker) return;
+    if (!client || !worker || !user) return;
 
     try {
-      await savePattern(
+      const patternData = {
+        clientId: form.clientId,
+        clientName: client.name,
+        service: form.service,
+        workerId: form.workerId,
+        workerName: worker.name,
+        dayOfWeek: form.dayOfWeek,
+        startTime: form.startTime,
+        endTime: form.endTime,
+        skipHolidays: form.skipHolidays,
+        isOvernightEnd: form.isOvernightEnd,
+        note: form.note,
+        isActive: pattern?.isActive ?? true,
+      };
+      await savePattern(patternData, pattern?.id);
+
+      // 감사 로그 기록
+      await logAuditEvent(
+        user.uid,
+        user.name,
+        pattern ? "update" : "create",
+        "patterns",
+        pattern?.id || "",
         {
-          clientId: form.clientId,
-          clientName: client.name,
-          service: form.service,
-          workerId: form.workerId,
-          workerName: worker.name,
-          dayOfWeek: form.dayOfWeek,
-          startTime: form.startTime,
-          endTime: form.endTime,
-          skipHolidays: form.skipHolidays,
-          isOvernightEnd: form.isOvernightEnd,
-          note: form.note,
-          isActive: pattern?.isActive ?? true,
-        },
-        pattern?.id
+          resourceName: `${client.name} · ${form.service}`,
+          after: patternData,
+        }
       );
+
       toast.success(pattern ? "패턴이 수정됐습니다." : "패턴이 추가됐습니다.");
       onClose();
     } catch {
@@ -123,10 +136,24 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
   };
 
   const handleDelete = async () => {
-    if (!pattern?.id) return;
+    if (!pattern?.id || !user) return;
     if (!confirm("이 패턴을 삭제하시겠습니까?")) return;
     try {
       await deletePattern(pattern.id);
+
+      // 감사 로그 기록
+      await logAuditEvent(
+        user.uid,
+        user.name,
+        "delete",
+        "patterns",
+        pattern.id,
+        {
+          resourceName: `${pattern.clientName} · ${pattern.service}`,
+          before: pattern,
+        }
+      );
+
       toast.success("삭제됐습니다.");
       onClose();
     } catch {

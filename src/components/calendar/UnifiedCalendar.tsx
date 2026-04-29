@@ -23,8 +23,10 @@ import { subscribeHolidays, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
+import { PrintModal } from "@/components/modals/PrintModal";
 import { useAuth } from "@/lib/auth-context";
 import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient, getAssignedClients } from "@/utils/permissions";
+import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import toast from "react-hot-toast";
 import type {
   Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
@@ -56,6 +58,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [isCopyMode, setIsCopyMode] = useState(false);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
   const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
 
@@ -246,6 +249,26 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
     try {
       if (drag.type === "schedule") {
+        const item = drag.item as Schedule;
+        const targetDateSlots = schedules
+          .filter((s) => s.date === targetDate)
+          .map((s) => ({ startTime: s.startTime, endTime: s.endTime, workerId: s.workerId, clientId: s.clientId, service: s.service, id: s.id }));
+
+        const newSlot = {
+          startTime: item.startTime,
+          endTime: item.endTime,
+          workerId: item.workerId,
+          clientId: item.clientId,
+          service: item.service,
+          id: copy ? undefined : id, // 이동 시 자기 자신 제외 (같은 날짜 복사본 방지)
+        };
+
+        const workerResult = checkWorkerOverlap(newSlot, targetDateSlots);
+        if (workerResult.hasOverlap) { toast.error(workerResult.message); return; }
+
+        const clientResult = checkClientOverlap(newSlot, targetDateSlots);
+        if (clientResult.hasOverlap) { toast.error(clientResult.message); return; }
+
         await saveSchedule({ ...(rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       } else if (drag.type === "todo") {
         await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
@@ -256,7 +279,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     } catch {
       toast.error("저장 중 오류가 발생했습니다.");
     }
-  }, [user, isCopyMode]);
+  }, [user, isCopyMode, schedules]);
 
   const handleDateClick = useCallback(
     (date: string, x: number, y: number) => setActionMenu({ date, x, y }),
@@ -368,6 +391,12 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
             </svg>
             현황
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setShowPrintModal(true)}>
+            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            내보내기
           </Button>
           <Button variant="ghost" size="sm" onClick={handleMonthDelete} className="text-destructive hover:text-destructive hover:bg-destructive/10">
             <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -587,6 +616,16 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
           />
         </>
       )}
+      <PrintModal
+        isOpen={showPrintModal}
+        onClose={() => setShowPrintModal(false)}
+        year={year}
+        month={month}
+        schedules={schedules}
+        todos={todos}
+        coachShifts={coachShifts}
+        clients={clients}
+      />
     </DndContext>
   );
 }
