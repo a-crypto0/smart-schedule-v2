@@ -216,6 +216,7 @@ export async function buildAndPrintCalendar(
     tbody td { vertical-align: top !important; }
     .calendar-cell { min-height: 60px !important; border: none !important; overflow: visible !important; }
     .schedule-card { overflow: visible !important; }
+    .truncate { overflow: visible !important; text-overflow: unset !important; white-space: normal !important; }
   </style>
 </head>
 <body>
