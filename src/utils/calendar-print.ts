@@ -111,6 +111,114 @@ export async function generateCalendarPDFFromElement(
   }
 }
 
+/**
+ * 새 창에 달력 HTML을 복사해 브라우저 native print를 실행한다.
+ * html2canvas의 흰색 텍스트 미렌더링 버그를 완전히 우회.
+ * printWin은 반드시 호출자가 동기적으로 열어야 팝업 차단을 피할 수 있다.
+ */
+export async function buildAndPrintCalendar(
+  printWin: Window,
+  elementId: string,
+  year: number,
+  month: number,
+): Promise<void> {
+  const element = document.getElementById(elementId);
+  if (!element) throw new Error("달력 영역을 찾을 수 없습니다.");
+
+  // 스크롤 컨테이너 확장 (전체 내용 노출)
+  type Saved = { el: HTMLElement; overflow: string; height: string; maxHeight: string; flex: string };
+  const saved: Saved[] = [];
+  const expandEl = (el: HTMLElement | null) => {
+    if (!el) return;
+    saved.push({ el, overflow: el.style.overflow, height: el.style.height, maxHeight: el.style.maxHeight, flex: el.style.flex });
+    el.style.overflow = "visible";
+    el.style.height = "auto";
+    el.style.maxHeight = "none";
+    el.style.flex = "none";
+  };
+  expandEl(element);
+  expandEl(element.closest(".calendar-root") as HTMLElement | null);
+  expandEl(document.querySelector("main"));
+
+  element.scrollTop = 0;
+
+  // data-pdf-show 요소 임시 표시 (인쇄 전용 제목 등)
+  type SavedDisplay = { el: HTMLElement; display: string };
+  const savedDisplay: SavedDisplay[] = [];
+  element.querySelectorAll<HTMLElement>("[data-pdf-show]").forEach(el => {
+    savedDisplay.push({ el, display: el.style.display });
+    el.style.display = "block";
+  });
+
+  // sticky 헤더 해제 (정적 위치로)
+  const headerRow = element.querySelector<HTMLElement>(".calendar-header-row");
+  const headerRowPos = headerRow?.style.position ?? "";
+  if (headerRow) headerRow.style.position = "static";
+
+  // DOM 재렌더링 완료 대기
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+  try {
+    // 현재 페이지의 모든 CSS 링크 (절대 URL)
+    const cssLinks = Array.from(document.querySelectorAll<HTMLLinkElement>("link[rel='stylesheet']"))
+      .map(l => `<link rel="stylesheet" href="${l.href}">`)
+      .join("\n");
+    // 인라인 <style> 태그
+    const inlineStyles = Array.from(document.querySelectorAll("style"))
+      .map(s => s.outerHTML)
+      .join("\n");
+
+    const html = `<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>${year}년 ${month}월 근무표</title>
+  ${cssLinks}
+  ${inlineStyles}
+  <style>
+    @page { size: A4 landscape; margin: 8mm 10mm; }
+    html, body { width: 297mm !important; margin: 0 !important; padding: 0 !important; }
+    body > * { max-width: 100% !important; }
+    .no-print, .schedule-hours, .schedule-warning { display: none !important; }
+    .calendar-header-row { position: static !important; }
+    .calendar-grid { display: block !important; width: 100% !important; }
+    .calendar-week-row {
+      display: grid !important;
+      grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      width: 100% !important;
+    }
+    .calendar-cell { min-height: 60px !important; min-width: 0 !important; overflow: visible !important; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  </style>
+</head>
+<body>
+${element.outerHTML}
+<script>
+  window.addEventListener('load', function() {
+    setTimeout(function() { window.print(); }, 600);
+  });
+  window.addEventListener('afterprint', function() { window.close(); });
+</script>
+</body>
+</html>`;
+
+    printWin.document.open();
+    printWin.document.write(html);
+    printWin.document.close();
+  } finally {
+    saved.forEach(({ el, overflow, height, maxHeight, flex }) => {
+      el.style.overflow = overflow;
+      el.style.height = height;
+      el.style.maxHeight = maxHeight;
+      el.style.flex = flex;
+    });
+    savedDisplay.forEach(({ el, display }) => { el.style.display = display; });
+    if (headerRow) headerRow.style.position = headerRowPos;
+  }
+}
+
 interface PrintOptions {
   year: number;
   month: number;

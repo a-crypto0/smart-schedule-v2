@@ -24,7 +24,7 @@ import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { PrintModal } from "@/components/modals/PrintModal";
-import { generateCalendarPDFFromElement } from "@/utils/calendar-print";
+import { buildAndPrintCalendar } from "@/utils/calendar-print";
 import { useAuth } from "@/lib/auth-context";
 import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient, getAssignedClients } from "@/utils/permissions";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
@@ -359,13 +359,20 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   const handlePrintExport = useCallback(async () => {
     setShowPrintModal(false);
-    const toastId = toast.loading("PDF 생성 중...");
+    // window.open must be called synchronously (before any await) to avoid popup blockers
+    const printWin = window.open("", "_blank", "width=1280,height=900");
+    if (!printWin) {
+      toast.error("팝업이 차단되어 있습니다. 브라우저 주소창 옆 팝업 허용 버튼을 클릭해주세요.");
+      return;
+    }
+    const toastId = toast.loading("인쇄 준비 중...");
     try {
-      await generateCalendarPDFFromElement("calendar-printable", year, month);
-      toast.success("PDF가 저장되었습니다.", { id: toastId });
+      await buildAndPrintCalendar(printWin, "calendar-printable", year, month);
+      toast.success("인쇄 창이 열렸습니다.", { id: toastId });
     } catch (e) {
       console.error(e);
-      toast.error("PDF 생성 중 오류가 발생했습니다.", { id: toastId });
+      toast.error("오류가 발생했습니다.", { id: toastId });
+      printWin.close();
     }
   }, [year, month]);
 
