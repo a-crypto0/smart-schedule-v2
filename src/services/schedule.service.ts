@@ -3,9 +3,9 @@ import {
   collection, doc, addDoc, updateDoc, deleteDoc, writeBatch,
   onSnapshot, getDocs, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { format, endOfMonth } from "date-fns";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
+import { getMonthRange } from "@/utils/dateHelpers";
 import type { Schedule } from "@/types";
 
 export function subscribeSchedulesByMonth(
@@ -13,8 +13,7 @@ export function subscribeSchedulesByMonth(
   month: number,
   cb: (schedules: Schedule[]) => void
 ): Unsubscribe {
-  const from = `${year}-${String(month).padStart(2, "0")}-01`;
-  const to = format(endOfMonth(new Date(year, month - 1)), "yyyy-MM-dd");
+  const { from, to } = getMonthRange(year, month);
   const q = query(
     collection(db, COLLECTIONS.SCHEDULES),
     where("date", ">=", from),

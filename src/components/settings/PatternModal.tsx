@@ -87,6 +87,10 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
       toast.error("대상자와 지원인력을 선택해주세요.");
       return;
     }
+    if (!form.isOvernightEnd && form.startTime >= form.endTime) {
+      toast.error("종료 시간은 시작 시간보다 이후여야 합니다.");
+      return;
+    }
 
     // staff 권한 검증: 자신의 담당 클라이언트만 수정 가능
     if (!isAdmin() && !assignedClientIds.includes(form.clientId)) {
