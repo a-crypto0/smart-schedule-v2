@@ -17,16 +17,29 @@ export async function generateCalendarPDFFromElement(
   const element = document.getElementById(elementId);
   if (!element) throw new Error("달력 영역을 찾을 수 없습니다.");
 
-  // 스크롤 가능한 내부 영역을 캡처 전에 잠시 펼침
-  const scrollable = element.querySelector(".calendar-grid") as HTMLElement | null;
-  const prev = scrollable
-    ? { overflow: scrollable.style.overflow, maxHeight: scrollable.style.maxHeight, height: scrollable.style.height }
-    : null;
-  if (scrollable) {
-    scrollable.style.overflow = "visible";
-    scrollable.style.maxHeight = "none";
-    scrollable.style.height = "auto";
-  }
+  // element(#calendar-printable) 자체가 스크롤 컨테이너.
+  // html2canvas는 visible 영역만 캡처하므로, 부모 체인 전체를 확장해야 전체 내용 캡처 가능.
+  type Saved = { el: HTMLElement; overflow: string; height: string; maxHeight: string; flex: string };
+  const saved: Saved[] = [];
+
+  const expandEl = (el: HTMLElement | null) => {
+    if (!el) return;
+    saved.push({ el, overflow: el.style.overflow, height: el.style.height, maxHeight: el.style.maxHeight, flex: el.style.flex });
+    el.style.overflow = "visible";
+    el.style.height = "auto";
+    el.style.maxHeight = "none";
+    el.style.flex = "none";
+  };
+
+  expandEl(element);
+  expandEl(element.closest(".calendar-root") as HTMLElement | null);
+  expandEl(document.querySelector("main"));
+
+  // 스크롤을 최상단으로 초기화
+  element.scrollTop = 0;
+
+  // DOM 재렌더링 완료 대기 (2 프레임)
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
   try {
     const canvas = await html2canvas(element, {
@@ -34,19 +47,24 @@ export async function generateCalendarPDFFromElement(
       useCORS: true,
       backgroundColor: "#ffffff",
       scrollX: 0,
-      scrollY: -window.scrollY,
+      scrollY: 0,
+      // 전체 스크롤 높이를 캡처 대상으로 지정
+      windowWidth: element.scrollWidth,
+      windowHeight: element.scrollHeight,
+      height: element.scrollHeight,
+      width: element.scrollWidth,
     });
 
-    const imgData = canvas.toDataURL("image/jpeg", 0.95);
+    const imgData = canvas.toDataURL("image/jpeg", 0.92);
     const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-    const pdfW = pdf.internal.pageSize.getWidth();
-    const pdfH = pdf.internal.pageSize.getHeight();
+    const pdfW = pdf.internal.pageSize.getWidth();   // 297mm
+    const pdfH = pdf.internal.pageSize.getHeight();  // 210mm
     const imgH = (canvas.height / canvas.width) * pdfW;
 
     if (imgH <= pdfH) {
       pdf.addImage(imgData, "JPEG", 0, 0, pdfW, imgH);
     } else {
-      // 페이지 분할
+      // A4 페이지 단위로 분할
       const pagePixels = (pdfH / pdfW) * canvas.width;
       let srcY = 0;
       let page = 0;
@@ -60,7 +78,7 @@ export async function generateCalendarPDFFromElement(
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, slice.width, slice.height);
         ctx.drawImage(canvas, 0, srcY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
-        pdf.addImage(slice.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, pdfW, pdfH);
+        pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, pdfW, pdfH);
         srcY += pagePixels;
         page++;
       }
@@ -68,11 +86,12 @@ export async function generateCalendarPDFFromElement(
 
     pdf.save(`schedule_${year}-${String(month).padStart(2, "0")}.pdf`);
   } finally {
-    if (scrollable && prev) {
-      scrollable.style.overflow = prev.overflow;
-      scrollable.style.maxHeight = prev.maxHeight;
-      scrollable.style.height = prev.height;
-    }
+    saved.forEach(({ el, overflow, height, maxHeight, flex }) => {
+      el.style.overflow = overflow;
+      el.style.height = height;
+      el.style.maxHeight = maxHeight;
+      el.style.flex = flex;
+    });
   }
 }
 

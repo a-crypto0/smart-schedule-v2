@@ -24,6 +24,7 @@ import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { PrintModal } from "@/components/modals/PrintModal";
+import { generateCalendarPDFFromElement } from "@/utils/calendar-print";
 import { useAuth } from "@/lib/auth-context";
 import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient, getAssignedClients } from "@/utils/permissions";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
@@ -356,32 +357,17 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     }
   };
 
-  const handlePrintExport = useCallback(() => {
+  const handlePrintExport = useCallback(async () => {
     setShowPrintModal(false);
-
-    setTimeout(() => {
-      // Chrome은 overflow-auto 스크롤 컨테이너를 print 시 보이는 영역만 캡처함.
-      // @media print CSS 적용 전에 JS로 강제 확장해야 전체 내용이 출력됨.
-      const targets: { el: HTMLElement; saved: string }[] = [];
-      const expand = (el: HTMLElement | null) => {
-        if (!el) return;
-        targets.push({ el, saved: el.style.cssText });
-        el.style.setProperty("overflow", "visible", "important");
-        el.style.setProperty("height", "auto", "important");
-        el.style.setProperty("max-height", "none", "important");
-        el.style.setProperty("flex", "none", "important");
-      };
-      expand(document.getElementById("calendar-printable"));
-      expand(document.querySelector(".calendar-root"));
-      expand(document.querySelector("main"));
-
-      window.addEventListener("afterprint", () => {
-        targets.forEach(({ el, saved }) => { el.style.cssText = saved; });
-      }, { once: true });
-
-      window.print();
-    }, 350);
-  }, []);
+    const toastId = toast.loading("PDF 생성 중...");
+    try {
+      await generateCalendarPDFFromElement("calendar-printable", year, month);
+      toast.success("PDF가 저장되었습니다.", { id: toastId });
+    } catch (e) {
+      console.error(e);
+      toast.error("PDF 생성 중 오류가 발생했습니다.", { id: toastId });
+    }
+  }, [year, month]);
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
