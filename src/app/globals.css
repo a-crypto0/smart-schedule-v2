@@ -153,24 +153,29 @@
     display: none !important;
   }
 
-  /* 레이아웃 체인 높이 고정 해제 */
+  /* 레이아웃 체인: flex → block 전환 + 높이 고정 해제
+     flex 컨테이너는 브라우저 인쇄 페이지 분할이 제대로 동작하지 않음 */
   body > div,
-  main,
-  .calendar-root {
+  main {
+    display: block !important;
     min-height: 0 !important;
     height: auto !important;
-    flex: none !important;
     overflow: visible !important;
   }
 
-  /* 달력 인쇄 영역 전체 표시 */
+  .calendar-root {
+    display: block !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* 달력 인쇄 영역: block으로 전환해야 브라우저가 페이지를 올바르게 분할 */
   #calendar-printable {
-    display: flex !important;
-    flex-direction: column;
+    display: block !important;
     overflow: visible !important;
     height: auto !important;
     max-height: none !important;
-    flex: none !important;
   }
 
   /* 요일 헤더: sticky 해제 + 주차 행과 동일한 7열 균등 레이아웃 */
@@ -210,8 +215,9 @@
     page-break-inside: avoid;
   }
 
-  /* 인쇄 시 (Nh+Mh) 근무시간 뱃지 숨김 — 배지/이름/시간만 표시 */
-  .schedule-hours {
+  /* 인쇄 시 불필요 요소 숨김: 근무시간 (Nh+Mh), 경고 배지 */
+  .schedule-hours,
+  .schedule-warning {
     display: none !important;
   }
 }

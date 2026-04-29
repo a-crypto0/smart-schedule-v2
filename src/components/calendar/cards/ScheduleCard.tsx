@@ -27,7 +27,7 @@ export function ScheduleCard({ schedule, onClick }: Props) {
         <span className="text-white/90 shrink-0 ml-auto">{schedule.startTime}-{schedule.endTime}</span>
         <span className="schedule-hours text-white/70 shrink-0">({hoursDisplay})</span>
         {schedule.hasWarning && (
-          <span className="shrink-0 bg-orange-400 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">!</span>
+          <span className="schedule-warning shrink-0 bg-orange-400 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">!</span>
         )}
       </div>
     </button>
