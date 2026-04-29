@@ -503,8 +503,8 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       {/* Printable area: scroll 컨테이너를 이 레벨로 올려서 calendar-grid가 자유롭게 확장 */}
       <div id="calendar-printable" className="flex-1 overflow-auto bg-background custom-scrollbar">
 
-      {/* 인쇄 전용 제목 (화면에서는 숨김) */}
-      <div className="hidden print:block text-center font-bold text-lg py-3 border-b">
+      {/* 인쇄 전용 제목 (화면에서는 숨김, data-pdf-show로 PDF 캡처 시 표시) */}
+      <div className="hidden print:block text-center font-bold text-lg py-3 border-b" data-pdf-show="true">
         {year}년 {month}월 근무표
       </div>
 

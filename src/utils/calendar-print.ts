@@ -38,6 +38,19 @@ export async function generateCalendarPDFFromElement(
   // 스크롤을 최상단으로 초기화
   element.scrollTop = 0;
 
+  // [data-pdf-show] 요소 임시 표시 (화면에서 hidden이지만 PDF엔 필요한 제목 등)
+  type SavedDisplay = { el: HTMLElement; display: string };
+  const savedDisplay: SavedDisplay[] = [];
+  element.querySelectorAll<HTMLElement>("[data-pdf-show]").forEach(el => {
+    savedDisplay.push({ el, display: el.style.display });
+    el.style.display = "block";
+  });
+
+  // 요일 헤더 sticky 해제 (overflow:visible 환경에서 sticky가 잘못 위치할 수 있음)
+  const headerRow = element.querySelector<HTMLElement>(".calendar-header-row");
+  const headerRowPos = headerRow?.style.position ?? "";
+  if (headerRow) headerRow.style.position = "static";
+
   // DOM 재렌더링 완료 대기 (2 프레임)
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
@@ -45,6 +58,7 @@ export async function generateCalendarPDFFromElement(
     const canvas = await html2canvas(element, {
       scale: 2,
       useCORS: true,
+      allowTaint: true,
       backgroundColor: "#ffffff",
       scrollX: 0,
       scrollY: 0,
@@ -92,6 +106,8 @@ export async function generateCalendarPDFFromElement(
       el.style.maxHeight = maxHeight;
       el.style.flex = flex;
     });
+    savedDisplay.forEach(({ el, display }) => { el.style.display = display; });
+    if (headerRow) headerRow.style.position = headerRowPos;
   }
 }
 
