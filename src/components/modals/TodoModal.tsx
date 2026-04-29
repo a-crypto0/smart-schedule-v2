@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveTodo, deleteTodo } from "@/services/todo.service";
+import { logAuditEvent } from "@/services/audit.service";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/utils/permissions";
 import toast from "react-hot-toast";
@@ -57,19 +58,33 @@ export function TodoModal({ state, clients, onClose }: Props) {
     const client = clients.find((c) => c.id === clientId);
     setIsSaving(true);
     try {
-      await saveTodo(
-        {
-          date: state.date!,
-          clientId: clientId || null,
-          clientName: client?.name ?? "",
-          content: content.trim(),
-          isDone: state.data?.isDone ?? false,
-          ...(hasTime && { startTime, endTime }),
-          createdBy: user.uid,
-          updatedBy: user.uid,
-        },
-        state.data?.id
-      );
+      const todoData = {
+        date: state.date!,
+        clientId: clientId || null,
+        clientName: client?.name ?? "",
+        content: content.trim(),
+        isDone: state.data?.isDone ?? false,
+        ...(hasTime && { startTime, endTime }),
+        createdBy: user.uid,
+        updatedBy: user.uid,
+      };
+      await saveTodo(todoData, state.data?.id);
+
+      // 감사 로그 기록
+      if (user) {
+        await logAuditEvent(
+          user.uid,
+          user.name,
+          state.mode === "create" ? "create" : "update",
+          "todos",
+          state.data?.id || "",
+          {
+            resourceName: `${client?.name || "센터"} · ${content.substring(0, 20)}`,
+            after: todoData,
+          }
+        );
+      }
+
       toast.success(state.mode === "create" ? "일정이 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch {
@@ -96,7 +111,24 @@ export function TodoModal({ state, clients, onClose }: Props) {
     if (!confirm("이 일정을 삭제하시겠습니까?")) return;
     setIsSaving(true);
     try {
+      const todoToDelete = state.data;
       await deleteTodo(state.data.id);
+
+      // 감사 로그 기록
+      if (user && todoToDelete) {
+        await logAuditEvent(
+          user.uid,
+          user.name,
+          "delete",
+          "todos",
+          state.data.id,
+          {
+            resourceName: `${todoToDelete.clientName || "센터"} · ${todoToDelete.content.substring(0, 20)}`,
+            before: todoToDelete,
+          }
+        );
+      }
+
       toast.success("삭제됐습니다.");
       onClose();
     } catch {

@@ -5,6 +5,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES } from "@/constants";
 import { saveSchedule, deleteSchedule } from "@/services/schedule.service";
+import { logAuditEvent } from "@/services/audit.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
@@ -150,26 +151,40 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
 
     setIsSaving(true);
     try {
-      await saveSchedule(
-        {
-          date: state.date!,
-          clientId: form.clientId,
-          clientName: client.name,
-          service: form.service,
-          workerId: form.workerId,
-          workerName: worker.name,
-          startTime: form.startTime,
-          endTime: form.endTime,
-          hours: calcResult.effectiveHours,
-          ...(calcResult.bonusHours > 0 && { bonusHours: calcResult.bonusHours }),
-          ...(form.isOvernightEnd && { isOvernightEnd: true }),
-          ...(hasWarning && { hasWarning: true }),
-          note: form.note,
-          createdBy: user.uid,
-          updatedBy: user.uid,
-        },
-        state.data?.id
-      );
+      const scheduleData = {
+        date: state.date!,
+        clientId: form.clientId,
+        clientName: client.name,
+        service: form.service,
+        workerId: form.workerId,
+        workerName: worker.name,
+        startTime: form.startTime,
+        endTime: form.endTime,
+        hours: calcResult.effectiveHours,
+        ...(calcResult.bonusHours > 0 && { bonusHours: calcResult.bonusHours }),
+        ...(form.isOvernightEnd && { isOvernightEnd: true }),
+        ...(hasWarning && { hasWarning: true }),
+        note: form.note,
+        createdBy: user.uid,
+        updatedBy: user.uid,
+      };
+      await saveSchedule(scheduleData, state.data?.id);
+
+      // 감사 로그 기록
+      if (user) {
+        await logAuditEvent(
+          user.uid,
+          user.name,
+          state.mode === "create" ? "create" : "update",
+          "schedules",
+          state.data?.id || "",
+          {
+            resourceName: `${client.name} · ${form.service} · ${form.startTime}~${form.endTime}`,
+            after: scheduleData,
+          }
+        );
+      }
+
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch {
@@ -197,7 +212,24 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     if (!confirm("이 근무를 삭제하시겠습니까?")) return;
     setIsSaving(true);
     try {
+      const scheduleToDelete = state.data;
       await deleteSchedule(state.data.id);
+
+      // 감사 로그 기록
+      if (user && scheduleToDelete) {
+        await logAuditEvent(
+          user.uid,
+          user.name,
+          "delete",
+          "schedules",
+          state.data.id,
+          {
+            resourceName: `${scheduleToDelete.clientName} · ${scheduleToDelete.service}`,
+            before: scheduleToDelete,
+          }
+        );
+      }
+
       toast.success("삭제됐습니다.");
       onClose();
     } catch {
