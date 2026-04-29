@@ -71,7 +71,7 @@ export function CalendarCell({
       ref={setNodeRef}
       onClick={(e) => onDateClick(date, e.clientX, e.clientY)}
       className={`
-        calendar-cell min-h-24 p-1 flex flex-col cursor-pointer
+        calendar-cell p-1 flex flex-col cursor-pointer
         ${isOver ? "!bg-primary/15 ring-2 ring-inset ring-primary/40" : ""}
         ${!isCurrentMonth ? "is-other-month" : ""}
         ${isToday ? "is-today" : ""}
