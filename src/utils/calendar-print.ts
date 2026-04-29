@@ -68,7 +68,7 @@ export async function generateCalendarPDF(options: PrintOptions): Promise<void> 
 
   // Title
   doc.setFontSize(14);
-  doc.setFont(undefined, "bold");
+  doc.setFont("helvetica", "bold");
   doc.text(`${year}년 ${month}월 근무표`, margin, y);
   y += 8;
 
@@ -78,7 +78,7 @@ export async function generateCalendarPDF(options: PrintOptions): Promise<void> 
 
   // Days of week header
   doc.setFontSize(10);
-  doc.setFont(undefined, "bold");
+  doc.setFont("helvetica", "bold");
   DAYS.forEach((day, i) => {
     const x = margin + i * cellWidth;
     const dayColor = day === "일" || day === "토" ? "#DC2626" : "#000";
@@ -128,7 +128,7 @@ export async function generateCalendarPDF(options: PrintOptions): Promise<void> 
 
       // Redraw day headers on new page
       doc.setFontSize(10);
-      doc.setFont(undefined, "bold");
+      doc.setFont("helvetica", "bold");
       DAYS.forEach((day, i) => {
         const x = margin + i * cellWidth;
         const dayColor = day === "일" || day === "토" ? "#DC2626" : "#000";
@@ -160,7 +160,7 @@ export async function generateCalendarPDF(options: PrintOptions): Promise<void> 
 
       // Date number
       doc.setFontSize(9);
-      doc.setFont(undefined, "bold");
+      doc.setFont("helvetica", "bold");
       const numColor = !isCurrentMonth ? 200 : isHoliday ? 220 : 0;
       doc.setTextColor(numColor, 0, 0);
       doc.text(String(date.getDate()), x + 2, rowStartY + 3);
