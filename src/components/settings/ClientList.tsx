@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { deleteField } from "firebase/firestore";
 import { subscribeClients, saveClient, deleteClient, subscribeStaffAndWorkers } from "@/services/settings.service";
+import { logAuditEvent } from "@/services/audit.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
 import { Modal } from "@/components/ui/Modal";
@@ -513,9 +514,24 @@ export function ClientList() {
   };
 
   const handleAdd = async () => {
-    if (!newName.trim()) return;
+    if (!newName.trim() || !user) return;
     try {
-      await saveClient({ name: newName.trim(), assignedStaffIds: [], isActive: true });
+      const clientData = { name: newName.trim(), assignedStaffIds: [], isActive: true };
+      await saveClient(clientData);
+
+      // 감사 로그 기록
+      await logAuditEvent(
+        user.uid,
+        user.name,
+        "create",
+        "clients",
+        "",
+        {
+          resourceName: newName.trim(),
+          after: clientData,
+        }
+      );
+
       setNewName("");
       toast.success("대상자가 추가됐습니다.");
     } catch {
@@ -525,8 +541,23 @@ export function ClientList() {
 
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`"${name}"을(를) 비활성화하시겠습니까?`)) return;
+    if (!user) return;
     try {
       await deleteClient(id);
+
+      // 감사 로그 기록
+      await logAuditEvent(
+        user.uid,
+        user.name,
+        "delete",
+        "clients",
+        id,
+        {
+          resourceName: name,
+          details: "비활성화",
+        }
+      );
+
       toast.success("비활성화됐습니다.");
     } catch {
       toast.error("오류가 발생했습니다.");

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { PatternModal } from "./PatternModal";
 import { subscribePatterns, togglePatternActive, savePattern } from "@/services/pattern.service";
 import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
+import { logAuditEvent } from "@/services/audit.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
 import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern, type ParseError } from "@/utils/csv-parser";
@@ -137,8 +138,25 @@ export function PatternList() {
   };
 
   const handleToggle = async (p: Pattern) => {
+    if (!user) return;
     try {
       await togglePatternActive(p.id, !p.isActive);
+
+      // 감사 로그 기록
+      await logAuditEvent(
+        user.uid,
+        user.name,
+        "update",
+        "patterns",
+        p.id,
+        {
+          resourceName: `${p.clientName} · ${p.service}`,
+          details: !p.isActive ? "활성화" : "비활성화",
+          after: {
+            isActive: !p.isActive,
+          },
+        }
+      );
     } catch {
       toast.error("변경 중 오류가 발생했습니다.");
     }

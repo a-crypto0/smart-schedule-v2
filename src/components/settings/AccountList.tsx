@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { subscribeAllUsers, createAccount, toggleUserActive, resetAccountPassword } from "@/services/settings.service";
+import { logAuditEvent } from "@/services/audit.service";
+import { useAuth } from "@/lib/auth-context";
 import { ROLE_LABELS } from "@/constants";
 import { Button } from "@/components/ui/Button";
 import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type ParseError } from "@/utils/csv-parser";
@@ -17,6 +19,7 @@ const ROLE_BADGES: Record<UserRole, string> = {
 };
 
 export function AccountList() {
+  const { user } = useAuth();
   const [accounts, setAccounts] = useState<AppUser[]>([]);
   const [form, setForm] = useState({ name: "", loginId: "", password: "", role: "worker" as UserRole });
   const [adding, setAdding] = useState(false);
@@ -68,6 +71,7 @@ export function AccountList() {
       toast.error("가져올 계정이 없습니다.");
       return;
     }
+    if (!user) return;
 
     setCSVImporting(true);
     let successCount = 0;
@@ -76,6 +80,20 @@ export function AccountList() {
     for (const account of csvPreview) {
       try {
         await createAccount(account.loginId, account.password, account.name, account.role);
+
+        // 감사 로그 기록 (CSV 대량 가져오기)
+        await logAuditEvent(
+          user.uid,
+          user.name,
+          "create",
+          "users",
+          "",
+          {
+            resourceName: `${account.name} (${account.loginId}) - ${account.role}`,
+            details: "CSV 대량 가져오기",
+          }
+        );
+
         successCount++;
       } catch (err) {
         failedItems.push({
@@ -106,13 +124,32 @@ export function AccountList() {
   };
 
   const handleAdd = async () => {
-    if (!form.name || !form.loginId || !form.password) {
+    if (!form.name || !form.loginId || !form.password || !user) {
       toast.error("이름, 아이디, 비밀번호를 모두 입력해주세요.");
       return;
     }
     setAdding(true);
     try {
       await createAccount(form.loginId, form.password, form.name, form.role);
+
+      // 감사 로그 기록
+      await logAuditEvent(
+        user.uid,
+        user.name,
+        "create",
+        "users",
+        "",
+        {
+          resourceName: `${form.name} (${form.loginId}) - ${form.role}`,
+          after: {
+            name: form.name,
+            loginId: form.loginId,
+            role: form.role,
+            isActive: true,
+          },
+        }
+      );
+
       setForm({ name: "", loginId: "", password: "", role: "worker" });
       setShowAddForm(false);
       toast.success("계정이 생성됐습니다.");
@@ -124,8 +161,29 @@ export function AccountList() {
   };
 
   const handleToggle = async (uid: string, currentActive: boolean) => {
+    if (!user) return;
     try {
+      const account = accounts.find((a) => a.uid === uid);
+      if (!account) return;
+
       await toggleUserActive(uid, !currentActive);
+
+      // 감사 로그 기록
+      await logAuditEvent(
+        user.uid,
+        user.name,
+        "update",
+        "users",
+        uid,
+        {
+          resourceName: `${account.name} (${account.loginId})`,
+          details: !currentActive ? "활성화" : "비활성화",
+          after: {
+            isActive: !currentActive,
+          },
+        }
+      );
+
       toast.success(!currentActive ? "활성화됐습니다." : "비활성화됐습니다.");
     } catch {
       toast.error("변경 중 오류가 발생했습니다.");
