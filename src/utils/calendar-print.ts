@@ -180,8 +180,15 @@ export async function buildAndPrintCalendar(
     html, body { width: 297mm !important; margin: 0 !important; padding: 0 !important; }
     body > * { max-width: 100% !important; }
     .no-print, .schedule-hours, .schedule-warning { display: none !important; }
-    .calendar-header-row { position: static !important; }
-    .calendar-grid { display: block !important; width: 100% !important; }
+    .calendar-header-row {
+      position: fixed !important;
+      top: 0 !important;
+      width: 277mm !important;
+      background: white !important;
+      z-index: 10 !important;
+      border-bottom: 1px solid #e5e7eb !important;
+    }
+    .calendar-grid { display: block !important; width: 100% !important; padding-top: 10mm !important; }
     .calendar-week-row {
       display: grid !important;
       grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
