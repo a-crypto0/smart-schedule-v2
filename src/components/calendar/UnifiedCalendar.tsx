@@ -24,7 +24,6 @@ import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { PrintModal } from "@/components/modals/PrintModal";
-import { generateCalendarPDFFromElement } from "@/utils/calendar-print";
 import { useAuth } from "@/lib/auth-context";
 import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient, getAssignedClients } from "@/utils/permissions";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
@@ -357,23 +356,16 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     }
   };
 
-  const handlePrintExport = useCallback(async () => {
+  const handlePrintExport = useCallback(() => {
     setShowPrintModal(false);
-    // 모달 닫힘 애니메이션 대기
-    await new Promise((r) => setTimeout(r, 350));
-    try {
-      await generateCalendarPDFFromElement("calendar-printable", year, month);
-      toast.success("PDF가 저장됐습니다.");
-    } catch {
-      toast.error("PDF 생성 중 오류가 발생했습니다.");
-    }
-  }, [year, month]);
+    setTimeout(() => window.print(), 350);
+  }, []);
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
     <div className="flex flex-col h-full bg-background">
       {/* Toolbar */}
-      <div className="flex items-center justify-between px-4 py-3 bg-card border-b border-border flex-wrap gap-3">
+      <div className="no-print flex items-center justify-between px-4 py-3 bg-card border-b border-border flex-wrap gap-3">
         {/* Left: Navigation */}
         <div className="flex items-center gap-2">
           <div className="flex items-center bg-secondary rounded-lg p-0.5">
@@ -503,6 +495,11 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       {/* Printable area: day-header + calendar grid */}
       <div id="calendar-printable" className="flex flex-col flex-1 overflow-hidden bg-background">
 
+      {/* 인쇄 전용 제목 (화면에서는 숨김) */}
+      <div className="hidden print:block text-center font-bold text-lg py-3 border-b">
+        {year}년 {month}월 근무표
+      </div>
+
       {/* Day-of-week header */}
       <div className="grid grid-cols-7 bg-muted/50 border-b border-border">
         {DAYS.map((d, i) => (
@@ -553,13 +550,13 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
       {/* Date action menu */}
       {actionMenu && (
-        <DateActionMenu
+        <div className="no-print"><DateActionMenu
           date={actionMenu.date}
           x={actionMenu.x}
           y={actionMenu.y}
           onSelect={handleActionSelect}
           onClose={() => setActionMenu(null)}
-        />
+        /></div>
       )}
 
       <ScheduleModal

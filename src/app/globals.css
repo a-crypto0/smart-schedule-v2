@@ -110,3 +110,45 @@
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   @apply bg-muted-foreground/30;
 }
+
+/* ===== 인쇄 스타일 ===== */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+
+  /* 색상 강제 출력 */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+
+  /* 툴바, 모달, 사이드패널 숨김 */
+  .no-print {
+    display: none !important;
+  }
+
+  /* 달력 인쇄 영역 전체 표시 */
+  #calendar-printable {
+    display: flex !important;
+    flex-direction: column;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  /* 달력 그리드 스크롤 해제 */
+  .calendar-grid {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  /* 셀 최소 높이 인쇄용 */
+  .calendar-cell {
+    min-height: 80px !important;
+    page-break-inside: avoid;
+  }
+}
