@@ -492,16 +492,16 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         </div>
       </div>
 
-      {/* Printable area: day-header + calendar grid */}
-      <div id="calendar-printable" className="flex flex-col flex-1 overflow-hidden bg-background">
+      {/* Printable area: scroll 컨테이너를 이 레벨로 올려서 calendar-grid가 자유롭게 확장 */}
+      <div id="calendar-printable" className="flex-1 overflow-auto bg-background custom-scrollbar">
 
       {/* 인쇄 전용 제목 (화면에서는 숨김) */}
       <div className="hidden print:block text-center font-bold text-lg py-3 border-b">
         {year}년 {month}월 근무표
       </div>
 
-      {/* Day-of-week header */}
-      <div className="grid grid-cols-7 bg-muted/50 border-b border-border">
+      {/* Day-of-week header — sticky: 스크롤해도 요일명 고정 */}
+      <div className="grid grid-cols-7 bg-muted/50 border-b border-border sticky top-0 z-10">
         {DAYS.map((d, i) => (
           <div
             key={d}
@@ -512,8 +512,8 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         ))}
       </div>
 
-      {/* Calendar grid */}
-      <div className="calendar-grid flex-1 border-l border-border overflow-auto custom-scrollbar">
+      {/* Calendar grid — 높이 제약 없음: 내용에 따라 자유롭게 확장 */}
+      <div className="calendar-grid border-l border-border">
         {!filterClientDropdown && filterClients.length === 0 && user?.role !== "worker" && (
           <div className="col-span-7 flex flex-col items-center justify-center py-20 text-muted-foreground">
             <svg className="w-16 h-16 mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
