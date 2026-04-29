@@ -358,7 +358,29 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   const handlePrintExport = useCallback(() => {
     setShowPrintModal(false);
-    setTimeout(() => window.print(), 350);
+
+    setTimeout(() => {
+      // Chrome은 overflow-auto 스크롤 컨테이너를 print 시 보이는 영역만 캡처함.
+      // @media print CSS 적용 전에 JS로 강제 확장해야 전체 내용이 출력됨.
+      const targets: { el: HTMLElement; saved: string }[] = [];
+      const expand = (el: HTMLElement | null) => {
+        if (!el) return;
+        targets.push({ el, saved: el.style.cssText });
+        el.style.setProperty("overflow", "visible", "important");
+        el.style.setProperty("height", "auto", "important");
+        el.style.setProperty("max-height", "none", "important");
+        el.style.setProperty("flex", "none", "important");
+      };
+      expand(document.getElementById("calendar-printable"));
+      expand(document.querySelector(".calendar-root"));
+      expand(document.querySelector("main"));
+
+      window.addEventListener("afterprint", () => {
+        targets.forEach(({ el, saved }) => { el.style.cssText = saved; });
+      }, { once: true });
+
+      window.print();
+    }, 350);
   }, []);
 
   return (
