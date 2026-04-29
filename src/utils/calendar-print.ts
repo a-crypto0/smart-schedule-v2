@@ -139,7 +139,6 @@ export async function buildAndPrintCalendar(
   expandEl(element);
   expandEl(element.closest(".calendar-root") as HTMLElement | null);
   expandEl(document.querySelector("main"));
-
   element.scrollTop = 0;
 
   // data-pdf-show 요소 임시 표시 (인쇄 전용 제목 등)
@@ -150,23 +149,53 @@ export async function buildAndPrintCalendar(
     el.style.display = "block";
   });
 
-  // sticky 헤더 해제 (정적 위치로)
-  const headerRow = element.querySelector<HTMLElement>(".calendar-header-row");
-  const headerRowPos = headerRow?.style.position ?? "";
-  if (headerRow) headerRow.style.position = "static";
-
   // DOM 재렌더링 완료 대기
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
   try {
-    // 현재 페이지의 모든 CSS 링크 (절대 URL)
+    // 현재 페이지의 모든 CSS 링크 (절대 URL) + 인라인 스타일
     const cssLinks = Array.from(document.querySelectorAll<HTMLLinkElement>("link[rel='stylesheet']"))
       .map(l => `<link rel="stylesheet" href="${l.href}">`)
       .join("\n");
-    // 인라인 <style> 태그
     const inlineStyles = Array.from(document.querySelectorAll("style"))
       .map(s => s.outerHTML)
       .join("\n");
+
+    // ── 달력을 <table> 구조로 재구성 ──────────────────────────────────────
+    // <thead>는 브라우저가 매 인쇄 페이지마다 자동 반복 → position:fixed 불필요
+
+    // 제목 (data-pdf-show)
+    const titleEl = element.querySelector<HTMLElement>("[data-pdf-show]");
+    const titleHTML = titleEl
+      ? `<div style="font-size:15px;font-weight:700;margin-bottom:6px;">${titleEl.innerText}</div>`
+      : "";
+
+    // 요일 헤더 셀
+    const headerCells = Array.from(
+      element.querySelectorAll<HTMLElement>(".calendar-header-row > *")
+    );
+    const theadHTML = `<thead><tr>${headerCells
+      .map(
+        cell =>
+          `<th class="${cell.className}" style="background:white;padding:4px 2px;text-align:center;border-bottom:2px solid #e5e7eb;">${cell.innerHTML}</th>`
+      )
+      .join("")}</tr></thead>`;
+
+    // 주차 행 → <tbody> <tr>
+    const weekRows = Array.from(
+      element.querySelectorAll<HTMLElement>(".calendar-week-row")
+    );
+    const tbodyHTML = `<tbody>${weekRows
+      .map(row => {
+        const cells = Array.from(row.querySelectorAll<HTMLElement>(":scope > *"));
+        return `<tr style="break-inside:avoid;page-break-inside:avoid;">${cells
+          .map(
+            cell =>
+              `<td style="padding:0;vertical-align:top;border:1px solid #e5e7eb;"><div class="${cell.className}" style="min-height:60px;overflow:visible;border:none;">${cell.innerHTML}</div></td>`
+          )
+          .join("")}</tr>`;
+      })
+      .join("")}</tbody>`;
 
     const html = `<!DOCTYPE html>
 <html lang="ko">
@@ -177,37 +206,27 @@ export async function buildAndPrintCalendar(
   ${inlineStyles}
   <style>
     @page { size: A4 landscape; margin: 8mm 10mm; }
-    html, body { width: 297mm !important; margin: 0 !important; padding: 0 !important; }
-    body > * { max-width: 100% !important; }
-    .no-print, .schedule-hours, .schedule-warning { display: none !important; }
-    .calendar-header-row {
-      position: fixed !important;
-      top: 0 !important;
-      width: 277mm !important;
-      background: white !important;
-      z-index: 10 !important;
-      border-bottom: 1px solid #e5e7eb !important;
-    }
-    .calendar-grid { display: block !important; width: 100% !important; padding-top: 10mm !important; }
-    .calendar-week-row {
-      display: grid !important;
-      grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
-      break-inside: avoid !important;
-      page-break-inside: avoid !important;
-      width: 100% !important;
-    }
-    .calendar-cell { min-height: 60px !important; min-width: 0 !important; overflow: visible !important; }
+    html, body { width: 277mm !important; margin: 0 !important; padding: 0 !important; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    .no-print, .schedule-hours, .schedule-warning { display: none !important; }
+    table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; }
+    thead { display: table-header-group !important; }
+    thead th { background: white !important; }
+    tbody tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+    tbody td { vertical-align: top !important; }
+    .calendar-cell { min-height: 60px !important; border: none !important; overflow: visible !important; }
+    .schedule-card { overflow: visible !important; }
   </style>
 </head>
 <body>
-${element.outerHTML}
-<script>
-  window.addEventListener('load', function() {
-    setTimeout(function() { window.print(); }, 600);
-  });
-  window.addEventListener('afterprint', function() { window.close(); });
-</script>
+  ${titleHTML}
+  <table>${theadHTML}${tbodyHTML}</table>
+  <script>
+    window.addEventListener('load', function() {
+      setTimeout(function() { window.print(); }, 600);
+    });
+    window.addEventListener('afterprint', function() { window.close(); });
+  </script>
 </body>
 </html>`;
 
@@ -222,7 +241,6 @@ ${element.outerHTML}
       el.style.flex = flex;
     });
     savedDisplay.forEach(({ el, display }) => { el.style.display = display; });
-    if (headerRow) headerRow.style.position = headerRowPos;
   }
 }
 

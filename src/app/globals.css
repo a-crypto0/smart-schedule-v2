@@ -178,26 +178,22 @@
     max-height: none !important;
   }
 
-  /* 요일 헤더: 모든 페이지 상단에 고정 */
+  /* 요일 헤더: sticky 해제 + 주차 행과 동일한 7열 균등 레이아웃 */
   .calendar-header-row {
-    position: fixed !important;
-    top: 0 !important;
-    width: 277mm !important;
-    background: white !important;
-    z-index: 10 !important;
-    border-bottom: 1px solid #e5e7eb !important;
+    position: static !important;
+    top: auto !important;
     display: grid !important;
     grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+    width: 100% !important;
   }
 
-  /* 달력 그리드: 주차 행 기반으로 전환 (block 컨테이너), 헤더 높이만큼 여백 */
+  /* 달력 그리드: 주차 행 기반으로 전환 (block 컨테이너) */
   .calendar-grid {
     display: block !important;
     overflow: visible !important;
     height: auto !important;
     max-height: none !important;
     width: 100% !important;
-    padding-top: 10mm !important;
   }
 
   /* 주차 행: 7열 균등 grid + 페이지 안에서 잘리지 않음
