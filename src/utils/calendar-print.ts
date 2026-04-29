@@ -1,8 +1,80 @@
 // src/utils/calendar-print.ts
 import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
 import type { Schedule, Todo, HouseCoachShift, Client } from "@/types";
 import { startOfMonth, endOfMonth, startOfWeek, addDays, format, isSameMonth } from "date-fns";
 import { SERVICE_COLORS } from "@/constants";
+
+/**
+ * 화면에 렌더링된 달력 DOM 요소를 캡처해 PDF로 저장.
+ * 한글 폰트 문제를 우회하기 위해 html2canvas를 사용한다.
+ */
+export async function generateCalendarPDFFromElement(
+  elementId: string,
+  year: number,
+  month: number,
+): Promise<void> {
+  const element = document.getElementById(elementId);
+  if (!element) throw new Error("달력 영역을 찾을 수 없습니다.");
+
+  // 스크롤 가능한 내부 영역을 캡처 전에 잠시 펼침
+  const scrollable = element.querySelector(".calendar-grid") as HTMLElement | null;
+  const prev = scrollable
+    ? { overflow: scrollable.style.overflow, maxHeight: scrollable.style.maxHeight, height: scrollable.style.height }
+    : null;
+  if (scrollable) {
+    scrollable.style.overflow = "visible";
+    scrollable.style.maxHeight = "none";
+    scrollable.style.height = "auto";
+  }
+
+  try {
+    const canvas = await html2canvas(element, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: "#ffffff",
+      scrollX: 0,
+      scrollY: -window.scrollY,
+    });
+
+    const imgData = canvas.toDataURL("image/jpeg", 0.95);
+    const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const pdfW = pdf.internal.pageSize.getWidth();
+    const pdfH = pdf.internal.pageSize.getHeight();
+    const imgH = (canvas.height / canvas.width) * pdfW;
+
+    if (imgH <= pdfH) {
+      pdf.addImage(imgData, "JPEG", 0, 0, pdfW, imgH);
+    } else {
+      // 페이지 분할
+      const pagePixels = (pdfH / pdfW) * canvas.width;
+      let srcY = 0;
+      let page = 0;
+      while (srcY < canvas.height) {
+        if (page > 0) pdf.addPage();
+        const sliceH = Math.min(pagePixels, canvas.height - srcY);
+        const slice = document.createElement("canvas");
+        slice.width = canvas.width;
+        slice.height = Math.ceil(pagePixels);
+        const ctx = slice.getContext("2d")!;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, slice.width, slice.height);
+        ctx.drawImage(canvas, 0, srcY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+        pdf.addImage(slice.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, pdfW, pdfH);
+        srcY += pagePixels;
+        page++;
+      }
+    }
+
+    pdf.save(`schedule_${year}-${String(month).padStart(2, "0")}.pdf`);
+  } finally {
+    if (scrollable && prev) {
+      scrollable.style.overflow = prev.overflow;
+      scrollable.style.maxHeight = prev.maxHeight;
+      scrollable.style.height = prev.height;
+    }
+  }
+}
 
 interface PrintOptions {
   year: number;

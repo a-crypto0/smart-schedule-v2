@@ -24,6 +24,7 @@ import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { PrintModal } from "@/components/modals/PrintModal";
+import { generateCalendarPDFFromElement } from "@/utils/calendar-print";
 import { useAuth } from "@/lib/auth-context";
 import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient, getAssignedClients } from "@/utils/permissions";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
@@ -356,6 +357,18 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     }
   };
 
+  const handlePrintExport = useCallback(async () => {
+    setShowPrintModal(false);
+    // 모달 닫힘 애니메이션 대기
+    await new Promise((r) => setTimeout(r, 350));
+    try {
+      await generateCalendarPDFFromElement("calendar-printable", year, month);
+      toast.success("PDF가 저장됐습니다.");
+    } catch {
+      toast.error("PDF 생성 중 오류가 발생했습니다.");
+    }
+  }, [year, month]);
+
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
     <div className="flex flex-col h-full bg-background">
@@ -487,6 +500,9 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         </div>
       </div>
 
+      {/* Printable area: day-header + calendar grid */}
+      <div id="calendar-printable" className="flex flex-col flex-1 overflow-hidden bg-background">
+
       {/* Day-of-week header */}
       <div className="grid grid-cols-7 bg-muted/50 border-b border-border">
         {DAYS.map((d, i) => (
@@ -533,6 +549,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
           );
         })}
       </div>
+      </div>{/* /calendar-printable */}
 
       {/* Date action menu */}
       {actionMenu && (
@@ -621,10 +638,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         onClose={() => setShowPrintModal(false)}
         year={year}
         month={month}
-        schedules={schedules}
-        todos={todos}
-        coachShifts={coachShifts}
-        clients={clients}
+        onExport={handlePrintExport}
       />
     </DndContext>
   );
