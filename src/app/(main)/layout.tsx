@@ -66,7 +66,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="min-h-screen flex flex-col bg-background">
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border">
+      <header className="no-print sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border">
         <div className="max-w-screen-2xl mx-auto px-4 h-14 flex items-center justify-between">
           {/* Logo & Nav */}
           <div className="flex items-center gap-8">

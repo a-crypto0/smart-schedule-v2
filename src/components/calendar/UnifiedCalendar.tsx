@@ -363,7 +363,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-    <div className="flex flex-col h-full bg-background">
+    <div className="calendar-root flex flex-col h-full bg-background">
       {/* Toolbar */}
       <div className="no-print flex items-center justify-between px-4 py-3 bg-card border-b border-border flex-wrap gap-3">
         {/* Left: Navigation */}
@@ -501,7 +501,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       </div>
 
       {/* Day-of-week header — sticky: 스크롤해도 요일명 고정 */}
-      <div className="grid grid-cols-7 bg-muted/50 border-b border-border sticky top-0 z-10">
+      <div className="calendar-header-row grid grid-cols-7 bg-muted/50 border-b border-border sticky top-0 z-10">
         {DAYS.map((d, i) => (
           <div
             key={d}
@@ -523,28 +523,32 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             <p className="text-xs mt-1 text-muted-foreground/70">상단의 대상자 버튼이나 드롭다운을 이용하세요</p>
           </div>
         )}
-        {gridDates.map((d) => {
-          const dateStr = format(d, "yyyy-MM-dd");
-          return (
-            <CalendarCell
-              key={dateStr}
-              date={dateStr}
-              dayNumber={d.getDate()}
-              isCurrentMonth={isSameMonth(d, currentDate)}
-              isToday={dateFnsIsToday(d)}
-              isHoliday={holidaySet.has(dateStr)}
-              schedules={getSchedulesForDate(dateStr)}
-              todos={getTodosForDate(dateStr)}
-              coachShifts={getCoachShiftsForDate(dateStr)}
-              layers={layers}
-              onDateClick={handleDateClick}
-              onScheduleClick={openEditSchedule}
-              onTodoClick={openEditTodo}
-              onTodoToggle={handleTodoToggle}
-              onCoachShiftClick={openEditCoach}
-            />
-          );
-        })}
+        {Array.from({ length: 6 }, (_, weekIdx) => gridDates.slice(weekIdx * 7, weekIdx * 7 + 7)).map((weekDates, weekIdx) => (
+          <div key={weekIdx} className="calendar-week-row">
+            {weekDates.map((d) => {
+              const dateStr = format(d, "yyyy-MM-dd");
+              return (
+                <CalendarCell
+                  key={dateStr}
+                  date={dateStr}
+                  dayNumber={d.getDate()}
+                  isCurrentMonth={isSameMonth(d, currentDate)}
+                  isToday={dateFnsIsToday(d)}
+                  isHoliday={holidaySet.has(dateStr)}
+                  schedules={getSchedulesForDate(dateStr)}
+                  todos={getTodosForDate(dateStr)}
+                  coachShifts={getCoachShiftsForDate(dateStr)}
+                  layers={layers}
+                  onDateClick={handleDateClick}
+                  onScheduleClick={openEditSchedule}
+                  onTodoClick={openEditTodo}
+                  onTodoToggle={handleTodoToggle}
+                  onCoachShiftClick={openEditCoach}
+                />
+              );
+            })}
+          </div>
+        ))}
       </div>
       </div>{/* /calendar-printable */}
 

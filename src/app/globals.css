@@ -114,11 +114,29 @@
   @apply bg-muted-foreground/30;
 }
 
+/* calendar-week-row: 화면에서는 투명 래퍼 (자식이 부모 grid에 직접 참여) */
+.calendar-week-row {
+  display: contents;
+}
+
 /* ===== 인쇄 스타일 ===== */
 @media print {
   @page {
     size: A4 landscape;
-    margin: 8mm;
+    margin: 8mm 10mm;
+  }
+
+  /* A4 landscape 폭으로 고정 — 브라우저가 이 폭 기준으로 렌더링 후 지면에 맞춤 */
+  html {
+    width: 297mm;
+    overflow: hidden;
+  }
+
+  body {
+    width: 297mm;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
   }
 
   /* 색상 강제 출력 */
@@ -133,6 +151,16 @@
     display: none !important;
   }
 
+  /* 레이아웃 체인 높이 고정 해제 */
+  body > div,
+  main,
+  .calendar-root {
+    min-height: 0 !important;
+    height: auto !important;
+    flex: none !important;
+    overflow: visible !important;
+  }
+
   /* 달력 인쇄 영역 전체 표시 */
   #calendar-printable {
     display: flex !important;
@@ -140,21 +168,34 @@
     overflow: visible !important;
     height: auto !important;
     max-height: none !important;
+    flex: none !important;
   }
 
-  /* 달력 그리드: A4 가로 너비에 맞게 7열 고정, 행 높이는 내용에 따라 자동 */
+  /* 요일 헤더: sticky 해제 */
+  .calendar-header-row {
+    position: static !important;
+    top: auto !important;
+  }
+
+  /* 달력 그리드: 주차 행 기반으로 전환 (block 컨테이너) */
   .calendar-grid {
-    display: grid !important;
-    grid-template-columns: repeat(7, 1fr) !important;
-    grid-auto-rows: auto !important;
-    align-content: start !important;
+    display: block !important;
     overflow: visible !important;
     height: auto !important;
     max-height: none !important;
     width: 100% !important;
   }
 
-  /* 셀은 페이지 내에서 잘리지 않도록 */
+  /* 주차 행: 7열 grid + 페이지 안에서 잘리지 않음 */
+  .calendar-week-row {
+    display: grid !important;
+    grid-template-columns: repeat(7, 1fr) !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    width: 100% !important;
+  }
+
+  /* 셀: 최소 높이 유지, 셀 자체도 분할 금지 */
   .calendar-cell {
     min-height: 60px !important;
     break-inside: avoid;
