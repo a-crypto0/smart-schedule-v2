@@ -19,6 +19,7 @@ function ServiceLimitModal({
   client: Client;
   onClose: () => void;
 }) {
+  const { user } = useAuth();
   // 활동지원: 바우처별 개별 입력 (복지부만 이월)
   const [voucher, setVoucher] = useState({
     복지부: client.활동지원Voucher?.복지부 !== undefined ? String(client.활동지원Voucher.복지부) : "",
@@ -147,6 +148,12 @@ function ServiceLimitModal({
       updates["장기요양MonthlyAmount"] = ltcAmountN !== undefined ? ltcAmountN : deleteField();
       updates["돌봄코치AnnualLimit"] = annualN !== undefined ? annualN : deleteField();
       await saveClient(updates as Partial<Client>, client.id);
+      if (user) {
+        await logAuditEvent(user.uid, user.name, "update", "clients", client.id, {
+          resourceName: `${client.name} · 서비스 한도`,
+          after: updates,
+        });
+      }
       toast.success("한도가 저장됐습니다.");
       onClose();
     } catch {
@@ -341,7 +348,7 @@ function AssignedStaffModal({
   client: Client;
   onClose: () => void;
 }) {
-  const { isAdmin, isStaff } = useAuth();
+  const { user, isAdmin, isStaff } = useAuth();
   const [staffList, setStaffList] = useState<AppUser[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set(client.assignedStaffIds || []));
 
@@ -358,6 +365,12 @@ function AssignedStaffModal({
 
     try {
       await saveClient({ assignedStaffIds: savingUsers }, client.id);
+      if (user) {
+        await logAuditEvent(user.uid, user.name, "update", "clients", client.id, {
+          resourceName: `${client.name} · 담당자`,
+          after: { assignedStaffIds: savingUsers },
+        });
+      }
       toast.success("담당자가 저장됐습니다.");
       onClose();
     } catch {
@@ -484,6 +497,12 @@ export function ClientList() {
     for (const client of csvPreview) {
       try {
         await saveClient({ name: client.name, assignedStaffIds: [], isActive: true });
+        if (user) {
+          await logAuditEvent(user.uid, user.name, "create", "clients", "", {
+            resourceName: client.name,
+            details: "CSV 일괄 등록",
+          });
+        }
         successCount++;
       } catch (err) {
         failedItems.push({

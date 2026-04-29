@@ -5,6 +5,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
+import { getMonthRange } from "@/utils/dateHelpers";
 import type { Todo } from "@/types";
 
 export function subscribeTodosByMonth(
@@ -12,8 +13,7 @@ export function subscribeTodosByMonth(
   month: number,
   cb: (todos: Todo[]) => void
 ): Unsubscribe {
-  const from = `${year}-${String(month).padStart(2, "0")}-01`;
-  const to = `${year}-${String(month).padStart(2, "0")}-31`;
+  const { from, to } = getMonthRange(year, month);
   const q = query(
     collection(db, COLLECTIONS.TODOS),
     where("date", ">=", from),
