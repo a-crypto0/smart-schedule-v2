@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { SERVICES } from "@/constants";
 import { saveSchedule, deleteSchedule } from "@/services/schedule.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
+import { calcWork, getDailyLimitHours, isDailyLimitHard, getSeniorSessionCount } from "@/utils/workCalculation";
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
 import { useAuth } from "@/lib/auth-context";
 import { canEditSchedule, isAssignedToClient, isReadOnlyClient } from "@/utils/permissions";
@@ -111,6 +111,20 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
       if (remainingAnnual - calcResult.effectiveHours < 0) {
         toast.error(`연간 한도 ${client.돌봄코치AnnualLimit}h를 초과합니다. (잔여 ${remainingAnnual.toFixed(1)}h)`);
         return;
+      }
+    }
+
+    // 시니어 월-금 회차 한도 체크 (소프트 리밋)
+    if (form.service === "시니어") {
+      const year = new Date(state.date!).getFullYear();
+      const month = new Date(state.date!).getMonth() + 1;
+      const currentSessions = getSeniorSessionCount(form.clientId, year, month, allMonthSchedules.filter((s) => s.id !== state.data?.id));
+      const seniorLimit = client.시니어SessionLimit ?? 20;
+      if (currentSessions >= seniorLimit) {
+        toast(
+          `시니어 월-금 회차 한도(${seniorLimit}회) 도달했습니다. 필요시 조정 가능합니다.`,
+          { icon: "⚠️" }
+        );
       }
     }
 
