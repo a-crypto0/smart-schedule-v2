@@ -148,7 +148,8 @@ export async function generateCalendarPDF(options: PrintOptions): Promise<void> 
       const { daySchedules, dayTodos, dayCoaches } = cellContents[dayIndex];
 
       // Cell background
-      const isHoliday = day === "일" || day === "토" || dateStr === format(new Date(year, month - 1, 0), "yyyy-MM-dd"); // simplified
+      const dayOfWeek = date.getDay();
+      const isHoliday = dayOfWeek === 0 || dayOfWeek === 6 || dateStr === format(new Date(year, month - 1, 0), "yyyy-MM-dd"); // simplified
       if (isHoliday) {
         doc.setFillColor(255, 220, 220);
       } else {
@@ -177,27 +178,30 @@ export async function generateCalendarPDF(options: PrintOptions): Promise<void> 
         doc.setFillColor(parseInt(colors.bg.slice(1, 3), 16), parseInt(colors.bg.slice(3, 5), 16), parseInt(colors.bg.slice(5, 7), 16));
         doc.rect(x + 1, contentY, cellWidth - 2, 2.5, "F");
         doc.setTextColor(0, 0, 0);
-        doc.setFont(undefined, "normal");
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(6);
         const text = `[${abbr}] ${s.workerName.substring(0, 3)} ${s.startTime.substring(0, 5)}-${s.endTime.substring(0, 5)}`;
-        doc.text(text, x + 1.5, contentY + 1.8, { maxWidth: cellWidth - 3, fontSize: 6 });
+        doc.text(text, x + 1.5, contentY + 1.8, { maxWidth: cellWidth - 3 });
         contentY += 3;
       });
 
       // Todos
       dayTodos.forEach((t) => {
         doc.setTextColor(0, 100, 200);
-        doc.setFont(undefined, "italic");
+        doc.setFont("helvetica", "italic");
+        doc.setFontSize(6);
         const todoText = `📋 ${t.content.substring(0, 10)}`;
-        doc.text(todoText, x + 1.5, contentY + 1.5, { maxWidth: cellWidth - 3, fontSize: 6 });
+        doc.text(todoText, x + 1.5, contentY + 1.5, { maxWidth: cellWidth - 3 });
         contentY += 2.5;
       });
 
       // Coach shifts
       dayCoaches.forEach((c) => {
         doc.setTextColor(150, 0, 0);
-        doc.setFont(undefined, "normal");
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(6);
         const coachText = `🛏️ ${c.coachName} ${c.startTime}-${c.endTime}`;
-        doc.text(coachText, x + 1.5, contentY + 1.5, { maxWidth: cellWidth - 3, fontSize: 6 });
+        doc.text(coachText, x + 1.5, contentY + 1.5, { maxWidth: cellWidth - 3 });
         contentY += 2.5;
       });
     });
