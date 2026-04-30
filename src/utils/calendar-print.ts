@@ -216,7 +216,10 @@ export async function buildAndPrintCalendar(
     tbody td { vertical-align: top !important; }
     .calendar-cell { min-height: 60px !important; border: none !important; overflow: visible !important; }
     .schedule-card { overflow: visible !important; }
-    .truncate { overflow: visible !important; text-overflow: unset !important; white-space: normal !important; }
+    .truncate { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+    /* 근무카드 텍스트 글자 크기 축소 (한 줄 유지) */
+    .text-xs { font-size: 10px !important; line-height: 1.2 !important; }
+    .text-\[10px\] { font-size: 8.5px !important; }
   </style>
 </head>
 <body>
