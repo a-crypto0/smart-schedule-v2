@@ -1,6 +1,6 @@
 // src/components/calendar/SummaryPanel.tsx
 "use client";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { SERVICE_COLORS } from "@/constants";
 import { fmtH } from "@/utils/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/utils/carryover";
@@ -30,7 +30,7 @@ interface Props {
   clients: Client[];
   year: number;
   month: number;
-  historicalSchedules: Schedule[]; // Jan ~ prev month (빈 배열 = 1월)
+  historicalSchedules: Schedule[];
   onClose: () => void;
 }
 
@@ -39,6 +39,8 @@ function fmt(h: number) {
 }
 
 export function SummaryPanel({ schedules, clients, year, month, historicalSchedules, onClose }: Props) {
+  const [expandedClients, setExpandedClients] = useState<Set<string>>(new Set());
+
   const summaries = useMemo<ClientSummary[]>(() => {
     return clients
       .map((client) => {
@@ -50,7 +52,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
           const prev = serviceMap.get(s.service) ?? { used: 0, bonus: 0 };
           const bonus = s.bonusHours ?? 0;
           serviceMap.set(s.service, {
-            used: prev.used + (s.hours ?? 0) + bonus, // 실근무 + 가산 합산
+            used: prev.used + (s.hours ?? 0) + bonus,
             bonus: prev.bonus + bonus,
           });
         });
@@ -59,7 +61,6 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
           .map(([service, { used, bonus }]) => {
             const limitHours = client.serviceLimits?.[service];
 
-            // 활동지원 복지부 이월 (복지부 배정분에만 적용)
             let carryoverHours = 0;
             const 복지부Base = service === "활동지원" ? (client.활동지원Voucher?.복지부 ?? 0) : 0;
             if (service === "활동지원" && 복지부Base > 0) {
@@ -69,7 +70,6 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
             }
             const effectiveLimitHours = limitHours !== undefined ? limitHours + carryoverHours : undefined;
 
-            // 돌봄코치 연간 통계
             let annualStats: ServiceRow["annualStats"] = undefined;
             if (service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined) {
               const stats = calcCareCoachAnnualStats(
@@ -94,106 +94,210 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
   const totalBonus = summaries.reduce((sum, s) => sum + s.totalBonus, 0);
   const totalCount = summaries.reduce((sum, s) => sum + s.totalCount, 0);
 
+  // 초과된 서비스 개수
+  const overLimitCount = summaries.reduce((sum, s) => {
+    return sum + s.services.filter(svc => svc.effectiveLimitHours !== undefined && svc.usedHours > svc.effectiveLimitHours).length;
+  }, 0);
+
+  const toggleExpand = (clientId: string) => {
+    setExpandedClients(prev => {
+      const next = new Set(prev);
+      if (next.has(clientId)) next.delete(clientId);
+      else next.add(clientId);
+      return next;
+    });
+  };
+
   return (
-    <div className="fixed inset-y-0 right-0 w-80 bg-white shadow-2xl border-l z-40 flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 border-b">
-        <h3 className="text-sm font-semibold text-gray-800">바우처 현황 — {year}년 {month}월</h3>
-        <button onClick={onClose} aria-label="현황 패널 닫기" className="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
+    <div className="fixed inset-y-0 right-0 w-96 bg-background shadow-2xl border-l border-border z-40 flex flex-col">
+      {/* Header */}
+      <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-card">
+        <div>
+          <h3 className="text-base font-semibold text-foreground">{year}년 {month}월 바우처 현황</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">{summaries.length}명 대상자</p>
+        </div>
+        <button 
+          onClick={onClose} 
+          className="w-8 h-8 rounded-lg hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      {/* Summary Stats */}
+      <div className="grid grid-cols-3 gap-3 p-4 bg-muted/30 border-b border-border">
+        <div className="bg-card rounded-xl p-3 text-center border border-border">
+          <p className="text-2xl font-bold text-foreground">{totalCount}</p>
+          <p className="text-[10px] text-muted-foreground uppercase tracking-wide mt-1">총 근무</p>
+        </div>
+        <div className="bg-card rounded-xl p-3 text-center border border-border">
+          <p className="text-2xl font-bold text-primary">{fmt(totalHours)}<span className="text-sm font-normal">h</span></p>
+          <p className="text-[10px] text-muted-foreground uppercase tracking-wide mt-1">총 시간</p>
+        </div>
+        <div className={`rounded-xl p-3 text-center border ${overLimitCount > 0 ? "bg-red-50 border-red-200" : "bg-card border-border"}`}>
+          <p className={`text-2xl font-bold ${overLimitCount > 0 ? "text-red-600" : "text-emerald-600"}`}>{overLimitCount}</p>
+          <p className="text-[10px] text-muted-foreground uppercase tracking-wide mt-1">초과 서비스</p>
+        </div>
+      </div>
+
+      {/* Client List */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
         {summaries.length === 0 && (
-          <p className="text-xs text-gray-400 text-center py-8">이번 달 근무 기록이 없습니다.</p>
+          <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+            <svg className="w-12 h-12 opacity-30 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+            </svg>
+            <p className="text-sm">이번 달 근무 기록이 없습니다</p>
+          </div>
         )}
-        {summaries.map(({ client, totalUsed, totalBonus: clientBonus, services }) => (
-          <div key={client.id} className="rounded-lg border bg-white overflow-hidden">
-            {/* Client header */}
-            <div className="flex items-center justify-between px-3 py-2 bg-gray-50 border-b">
-              <span className="text-xs font-semibold text-gray-800">{client.name}</span>
-              <span className="text-xs text-gray-500">
-                {fmt(totalUsed)}h
-                {clientBonus > 0 && (
-                  <span className="text-orange-500 ml-1">(+{fmtH(clientBonus * 60)} 가산)</span>
-                )}
-              </span>
-            </div>
 
-            {/* Per-service rows */}
-            <div className="px-3 py-2 space-y-2">
-              {services.map(({ service, usedHours, bonusHours, effectiveLimitHours, carryoverHours, 복지부Base, annualStats }) => {
-                const isOver = effectiveLimitHours !== undefined && usedHours > effectiveLimitHours;
-                const pct = effectiveLimitHours !== undefined ? Math.min((usedHours / effectiveLimitHours) * 100, 100) : null;
-                const color = SERVICE_COLORS[service] ?? "#6B7280";
-                const isAnnualOver = annualStats !== undefined && annualStats.remainingAnnual < 0;
+        {summaries.map(({ client, totalUsed, totalBonus: clientBonus, totalCount: clientCount, services }) => {
+          const hasOverLimit = services.some(s => s.effectiveLimitHours !== undefined && s.usedHours > s.effectiveLimitHours);
+          const isExpanded = expandedClients.has(client.id);
 
-                return (
-                  <div key={service}>
-                    <div className="flex items-center justify-between mb-0.5">
-                      <span className="flex items-center gap-1.5 text-xs text-gray-700">
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                        {service}
-                      </span>
-                      <span className={`text-xs font-medium ${isOver ? "text-red-600" : "text-gray-600"}`}>
-                        {fmt(usedHours)}h
-                        {bonusHours > 0 && (
-                          <span className="text-orange-400 font-normal"> +{fmtH(bonusHours * 60)}</span>
-                        )}
-                        {effectiveLimitHours !== undefined && (
-                          <span className="text-gray-400 font-normal"> / {fmt(effectiveLimitHours)}h</span>
-                        )}
-                      </span>
-                    </div>
-
-                    {/* 이월 표시 (활동지원 복지부) */}
-                    {carryoverHours > 0 && (
-                      <p className="text-[10px] text-blue-500 text-right mb-0.5">
-                        복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h
-                      </p>
-                    )}
-
-                    {pct !== null && (
-                      <div className="w-full bg-gray-100 rounded-full h-1.5">
-                        <div
-                          className={`h-1.5 rounded-full ${isOver ? "bg-red-500" : "bg-blue-500"}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    )}
-
-                    {isOver && effectiveLimitHours !== undefined && (
-                      <p className="text-[10px] text-red-500 mt-0.5 text-right">
-                        초과 {fmt(usedHours - effectiveLimitHours)}h
-                      </p>
-                    )}
-
-                    {/* 돌봄코치 연간 현황 */}
-                    {annualStats !== undefined && (
-                      <div className="mt-1 flex items-center justify-between">
-                        <span className="text-[10px] text-gray-400">연간 누적</span>
-                        <span className={`text-[10px] font-medium ${isAnnualOver ? "text-red-600" : "text-gray-500"}`}>
-                          {fmt(annualStats.usedSoFar)}h / {fmt(annualStats.annualLimit)}h
-                          {isAnnualOver && (
-                            <span className="text-red-500 ml-1">(초과 {fmt(-annualStats.remainingAnnual)}h)</span>
-                          )}
-                        </span>
-                      </div>
+          return (
+            <div 
+              key={client.id} 
+              className={`rounded-xl border overflow-hidden transition-all duration-200 ${hasOverLimit ? "border-red-200 bg-red-50/30" : "border-border bg-card"}`}
+            >
+              {/* Client Header - Clickable */}
+              <button
+                onClick={() => toggleExpand(client.id)}
+                className="w-full flex items-center gap-3 px-4 py-3 hover:bg-muted/50 transition-colors text-left"
+              >
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold shrink-0 ${hasOverLimit ? "bg-red-100 text-red-600" : "bg-primary/10 text-primary"}`}>
+                  {client.name.charAt(0)}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm text-foreground">{client.name}</span>
+                    {hasOverLimit && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-100 text-red-600">초과</span>
                     )}
                   </div>
-                );
-              })}
+                  <div className="flex items-center gap-3 mt-0.5">
+                    <span className="text-xs text-muted-foreground">{clientCount}건</span>
+                    <span className="text-xs font-medium text-foreground">{fmt(totalUsed)}h</span>
+                    {clientBonus > 0 && (
+                      <span className="text-xs text-amber-600">+{fmtH(clientBonus * 60)} 가산</span>
+                    )}
+                  </div>
+                </div>
+                <svg 
+                  className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`} 
+                  fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+
+              {/* Service Details - Expandable */}
+              {isExpanded && (
+                <div className="px-4 pb-3 pt-1 space-y-2 border-t border-border/50">
+                  {services.map(({ service, usedHours, bonusHours, effectiveLimitHours, carryoverHours, 복지부Base, annualStats }) => {
+                    const isOver = effectiveLimitHours !== undefined && usedHours > effectiveLimitHours;
+                    const pct = effectiveLimitHours !== undefined ? Math.min((usedHours / effectiveLimitHours) * 100, 100) : null;
+                    const color = SERVICE_COLORS[service] ?? "#6B7280";
+                    const isAnnualOver = annualStats !== undefined && annualStats.remainingAnnual < 0;
+
+                    return (
+                      <div key={service} className="bg-muted/30 rounded-lg p-3">
+                        {/* Service Header */}
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+                            <span className="text-sm font-medium text-foreground">{service}</span>
+                          </div>
+                          <div className="text-right">
+                            <span className={`text-sm font-bold ${isOver ? "text-red-600" : "text-foreground"}`}>
+                              {fmt(usedHours)}h
+                            </span>
+                            {effectiveLimitHours !== undefined && (
+                              <span className="text-sm text-muted-foreground"> / {fmt(effectiveLimitHours)}h</span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Progress Bar */}
+                        {pct !== null && (
+                          <div className="w-full bg-muted rounded-full h-2 mb-2">
+                            <div
+                              className={`h-2 rounded-full transition-all duration-300 ${isOver ? "bg-red-500" : "bg-primary"}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        )}
+
+                        {/* Details Row */}
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                          {bonusHours > 0 && (
+                            <span className="text-amber-600">가산 +{fmtH(bonusHours * 60)}</span>
+                          )}
+                          {carryoverHours > 0 && (
+                            <span className="text-blue-600">이월 +{fmt(carryoverHours)}h (복지부 {fmt(복지부Base)}h)</span>
+                          )}
+                          {isOver && effectiveLimitHours !== undefined && (
+                            <span className="text-red-600 font-medium">초과 {fmt(usedHours - effectiveLimitHours)}h</span>
+                          )}
+                        </div>
+
+                        {/* Annual Stats for 돌봄코치 */}
+                        {annualStats !== undefined && (
+                          <div className={`mt-2 pt-2 border-t border-border/50 flex items-center justify-between ${isAnnualOver ? "text-red-600" : "text-muted-foreground"}`}>
+                            <span className="text-xs">연간 누적</span>
+                            <span className="text-xs font-medium">
+                              {fmt(annualStats.usedSoFar)}h / {fmt(annualStats.annualLimit)}h
+                              {isAnnualOver && <span className="text-red-500 ml-1">(초과 {fmt(-annualStats.remainingAnnual)}h)</span>}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Quick Service Summary when collapsed */}
+              {!isExpanded && (
+                <div className="px-4 pb-3 flex flex-wrap gap-1.5">
+                  {services.map(({ service, usedHours, effectiveLimitHours }) => {
+                    const isOver = effectiveLimitHours !== undefined && usedHours > effectiveLimitHours;
+                    const color = SERVICE_COLORS[service] ?? "#6B7280";
+                    return (
+                      <span
+                        key={service}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs ${isOver ? "bg-red-100 text-red-700" : "bg-muted text-foreground"}`}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
+                        {service} {fmt(usedHours)}h
+                        {effectiveLimitHours !== undefined && (
+                          <span className={isOver ? "text-red-500" : "text-muted-foreground"}>/{fmt(effectiveLimitHours)}</span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <div className="border-t px-4 py-3 text-xs text-gray-500 flex justify-between">
-        <span>총 {totalCount}건</span>
-        <span className="font-medium text-gray-700">
-          {fmt(totalHours)}h
-          {totalBonus > 0 && (
-            <span className="text-orange-500 ml-1">+{fmtH(totalBonus * 60)} 가산</span>
-          )}
-        </span>
+      {/* Footer */}
+      <div className="border-t border-border px-5 py-4 bg-card">
+        <div className="flex items-center justify-between">
+          <div className="text-sm text-muted-foreground">
+            총 <span className="font-medium text-foreground">{totalCount}</span>건
+          </div>
+          <div className="text-right">
+            <span className="text-lg font-bold text-foreground">{fmt(totalHours)}h</span>
+            {totalBonus > 0 && (
+              <span className="text-sm text-amber-600 ml-2">+{fmtH(totalBonus * 60)} 가산</span>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
