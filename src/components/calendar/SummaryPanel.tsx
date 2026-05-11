@@ -6,6 +6,14 @@ import { fmtH } from "@/utils/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/utils/carryover";
 import type { Schedule, Client } from "@/types";
 
+interface WorkerHours {
+  workerId: string;
+  workerName: string;
+  hours: number;
+  bonusHours: number;
+  count: number;
+}
+
 interface ServiceRow {
   service: string;
   usedHours: number;
@@ -15,6 +23,7 @@ interface ServiceRow {
   복지부Base: number;
   effectiveLimitHours: number | undefined;
   annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
+  workers: WorkerHours[];
 }
 
 interface ClientSummary {
@@ -47,18 +56,35 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
         const cs = schedules.filter((s) => s.clientId === client.id);
         if (cs.length === 0) return null;
 
-        const serviceMap = new Map<string, { used: number; bonus: number }>();
+        const serviceMap = new Map<string, { used: number; bonus: number; workerMap: Map<string, WorkerHours> }>();
         cs.forEach((s) => {
-          const prev = serviceMap.get(s.service) ?? { used: 0, bonus: 0 };
+          const prev = serviceMap.get(s.service) ?? { used: 0, bonus: 0, workerMap: new Map() };
           const bonus = s.bonusHours ?? 0;
+          
+          // 인력별 시간 집계
+          const workerPrev = prev.workerMap.get(s.workerId) ?? { 
+            workerId: s.workerId, 
+            workerName: s.workerName, 
+            hours: 0, 
+            bonusHours: 0, 
+            count: 0 
+          };
+          prev.workerMap.set(s.workerId, {
+            ...workerPrev,
+            hours: workerPrev.hours + (s.hours ?? 0),
+            bonusHours: workerPrev.bonusHours + bonus,
+            count: workerPrev.count + 1,
+          });
+          
           serviceMap.set(s.service, {
             used: prev.used + (s.hours ?? 0) + bonus,
             bonus: prev.bonus + bonus,
+            workerMap: prev.workerMap,
           });
         });
 
         const services: ServiceRow[] = Array.from(serviceMap.entries())
-          .map(([service, { used, bonus }]) => {
+          .map(([service, { used, bonus, workerMap }]) => {
             const limitHours = client.serviceLimits?.[service];
 
             let carryoverHours = 0;
@@ -78,7 +104,10 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
               annualStats = { ...stats, annualLimit: client.돌봄코치AnnualLimit };
             }
 
-            return { service, usedHours: used, bonusHours: bonus, limitHours, carryoverHours, 복지부Base, effectiveLimitHours, annualStats };
+            // 인력 목록을 시간 순으로 정렬
+            const workers = Array.from(workerMap.values()).sort((a, b) => (b.hours + b.bonusHours) - (a.hours + a.bonusHours));
+            
+            return { service, usedHours: used, bonusHours: bonus, limitHours, carryoverHours, 복지부Base, effectiveLimitHours, annualStats, workers };
           })
           .sort((a, b) => b.usedHours - a.usedHours);
 
@@ -196,7 +225,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
               {/* Service Details - Expandable */}
               {isExpanded && (
                 <div className="px-4 pb-3 pt-1 space-y-2 border-t border-border/50">
-                  {services.map(({ service, usedHours, bonusHours, effectiveLimitHours, carryoverHours, 복지부Base, annualStats }) => {
+                  {services.map(({ service, usedHours, bonusHours, effectiveLimitHours, carryoverHours, 복지부Base, annualStats, workers }) => {
                     const isOver = effectiveLimitHours !== undefined && usedHours > effectiveLimitHours;
                     const pct = effectiveLimitHours !== undefined ? Math.min((usedHours / effectiveLimitHours) * 100, 100) : null;
                     const color = SERVICE_COLORS[service] ?? "#6B7280";
@@ -242,6 +271,35 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
                             <span className="text-red-600 font-medium">초과 {fmt(usedHours - effectiveLimitHours)}h</span>
                           )}
                         </div>
+
+                        {/* Worker Hours */}
+                        {workers.length > 0 && (
+                          <div className="mt-2 pt-2 border-t border-border/50">
+                            <p className="text-[10px] text-muted-foreground uppercase tracking-wide mb-1.5">지원인력별 근무</p>
+                            <div className="space-y-1">
+                              {workers.map((w) => {
+                                const totalWorkerHours = w.hours + w.bonusHours;
+                                return (
+                                  <div key={w.workerId} className="flex items-center justify-between text-xs">
+                                    <div className="flex items-center gap-2">
+                                      <span className="w-5 h-5 rounded-full bg-background flex items-center justify-center text-[10px] font-medium text-muted-foreground">
+                                        {w.workerName.charAt(0)}
+                                      </span>
+                                      <span className="text-foreground">{w.workerName}</span>
+                                      <span className="text-muted-foreground">({w.count}건)</span>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                      <span className="font-medium text-foreground">{fmt(totalWorkerHours)}h</span>
+                                      {w.bonusHours > 0 && (
+                                        <span className="text-amber-600 text-[10px]">+{fmtH(w.bonusHours * 60)}</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
 
                         {/* Annual Stats for 돌봄코치 */}
                         {annualStats !== undefined && (
