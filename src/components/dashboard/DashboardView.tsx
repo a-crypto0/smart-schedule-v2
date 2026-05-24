@@ -3,9 +3,9 @@ import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { format, isToday, isTomorrow, parseISO, startOfDay, addDays, isSameDay } from "date-fns";
 import { ko } from "date-fns/locale";
-import { subscribeClients } from "@/services/settings.service";
-import { subscribeSchedulesByMonth } from "@/services/schedule.service";
-import { subscribeTodosByMonth } from "@/services/todo.service";
+import { subscribeClientsForUser } from "@/services/settings.service";
+import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
+import { subscribeTodosByDateRangeForUser } from "@/services/todo.service";
 import { getAssignedClients } from "@/utils/permissions";
 import { useAuth } from "@/lib/auth-context";
 import { SERVICE_COLORS, SERVICE_ABBR } from "@/constants";
@@ -139,18 +139,17 @@ export function DashboardView() {
   const [todos, setTodos] = useState<Todo[]>([]);
 
   const today = new Date();
-  const year = today.getFullYear();
-  const month = today.getMonth() + 1;
   const todayStr = format(today, "yyyy-MM-dd");
+  const weekEndStr = format(addDays(today, 7), "yyyy-MM-dd");
 
   useEffect(() => {
     const unsubs = [
-      subscribeClients(setClients),
-      subscribeSchedulesByMonth(year, month, setSchedules),
-      subscribeTodosByMonth(year, month, setTodos),
+      subscribeClientsForUser(user, setClients),
+      subscribeSchedulesByDateRangeForUser(todayStr, weekEndStr, user, setSchedules),
+      subscribeTodosByDateRangeForUser(todayStr, todayStr, user, clients, setTodos),
     ];
     return () => unsubs.forEach((u) => u());
-  }, [year, month]);
+  }, [todayStr, weekEndStr, user, clients]);
 
   const assignedClients = useMemo(
     () => getAssignedClients(user, clients),

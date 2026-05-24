@@ -31,7 +31,7 @@ export function calcActiveSupportCarryover(
     const prefix = `${targetYear}-${String(m).padStart(2, "0")}-`;
     const used = historicalSchedules
       .filter((s) => s.clientId === clientId && s.service === "활동지원" && s.date.startsWith(prefix))
-      .reduce((sum, s) => sum + ((s.hours ?? 0) + (s.bonusHours ?? 0)), 0);
+      .reduce((sum, s) => sum + (s.hours ?? 0), 0);
 
     const remainder = balance + monthlyBase - used;
     balance = remainder >= 0.5 ? remainder : 0;
@@ -60,7 +60,7 @@ export function calcCareCoachAnnualStats(
 
   const usedSoFar = allYearSchedules
     .filter((s) => s.clientId === clientId && s.service === "돌봄코치")
-    .reduce((sum, s) => sum + ((s.hours ?? 0) + (s.bonusHours ?? 0)), 0);
+    .reduce((sum, s) => sum + (s.hours ?? 0), 0);
 
   const remainingAnnual = Math.max(0, annualLimit - usedSoFar);
 

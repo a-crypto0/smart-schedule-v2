@@ -15,11 +15,11 @@ import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
-import { subscribeSchedulesByMonth, saveSchedule, fetchSchedulesByDateRange, deleteSchedulesBatch } from "@/services/schedule.service";
-import { subscribeTodosByMonth, toggleTodoDone, saveTodo, deleteTodosBatch } from "@/services/todo.service";
+import { subscribeSchedulesByMonthForUser, saveSchedule, fetchSchedulesByDateRangeForUser, deleteSchedulesBatch } from "@/services/schedule.service";
+import { subscribeTodosByMonthForUser, toggleTodoDone, saveTodo, deleteTodosBatch } from "@/services/todo.service";
 import { subscribeHouseCoachShiftsByMonth, saveHouseCoachShift } from "@/services/house-coach.service";
-import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
-import { subscribeHolidays, buildHolidaySet } from "@/services/holiday.service";
+import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
+import { subscribeHolidaysByYear, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
@@ -94,19 +94,34 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   useEffect(() => {
     const unsubs = [
-      subscribeSchedulesByMonth(year, month, setSchedules),
-      subscribeTodosByMonth(year, month, setTodos),
+      subscribeSchedulesByMonthForUser(year, month, user, setSchedules),
+      subscribeTodosByMonthForUser(year, month, user, clients, setTodos),
       subscribeHouseCoachShiftsByMonth(year, month, setCoachShifts),
-      subscribeClients(setClients),
-      subscribeWorkers((all) => {
-        setWorkers(all.filter((w) => w.role === "worker"));
-        setCoaches(all.filter((w) => w.role === "coach"));
-      }),
-      subscribeHolidays(setHolidays),
-      subscribeActivePatterns(setActivePatterns),
     ];
     return () => unsubs.forEach((u) => u());
-  }, [year, month]);
+  }, [year, month, user, clients]);
+
+  useEffect(() => {
+    const unsubs = [subscribeClientsForUser(user, setClients)];
+    if (user?.role !== "worker") {
+      unsubs.push(
+        subscribeWorkers((all) => {
+          setWorkers(all.filter((w) => w.role === "worker"));
+          setCoaches(all.filter((w) => w.role === "coach"));
+        }),
+        subscribeActivePatterns(setActivePatterns),
+      );
+    } else {
+      setWorkers([]);
+      setCoaches([]);
+      setActivePatterns([]);
+    }
+    return () => unsubs.forEach((u) => u());
+  }, [user]);
+
+  useEffect(() => {
+    return subscribeHolidaysByYear(year, setHolidays);
+  }, [year]);
 
   const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
 
@@ -131,12 +146,17 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     }
     const endMonth = month - 1;
     const endDate = format(endOfMonth(new Date(year, endMonth - 1)), "yyyy-MM-dd");
-    fetchSchedulesByDateRange(`${year}-01-01`, endDate).then((data) => {
-      try { sessionStorage.setItem(key, JSON.stringify(data)); } catch { /* quota */ }
-      setHistoricalSchedules(data);
-      setHistoricalLoadedFor(key);
-    });
-  }, [year, month, historicalLoadedFor]);
+    fetchSchedulesByDateRangeForUser(`${year}-01-01`, endDate, user)
+      .then((data) => {
+        try { sessionStorage.setItem(key, JSON.stringify(data)); } catch { /* quota */ }
+        setHistoricalSchedules(data);
+        setHistoricalLoadedFor(key);
+      })
+      .catch(() => {
+        setHistoricalSchedules([]);
+        setHistoricalLoadedFor(key);
+      });
+  }, [year, month, historicalLoadedFor, user]);
 
   // Build 6-week grid
   const gridDates = useMemo<Date[]>(() => {

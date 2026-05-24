@@ -1,7 +1,7 @@
 // src/services/holiday.service.ts
 import {
   collection, doc, setDoc, deleteDoc, getDoc,
-  onSnapshot, Unsubscribe, writeBatch,
+  onSnapshot, Unsubscribe, writeBatch, query, where, documentId,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
@@ -18,6 +18,19 @@ export async function saveApiKey(key: string): Promise<void> {
 
 export function subscribeHolidays(cb: (holidays: Holiday[]) => void): Unsubscribe {
   return onSnapshot(collection(db, COLLECTIONS.HOLIDAYS), (snap) => {
+    cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
+  });
+}
+
+export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) => void): Unsubscribe {
+  const from = `${year}-01-01`;
+  const to = `${year}-12-31`;
+  const q = query(
+    collection(db, COLLECTIONS.HOLIDAYS),
+    where(documentId(), ">=", from),
+    where(documentId(), "<=", to),
+  );
+  return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
   });
 }
