@@ -11,6 +11,10 @@ export function isValidTimeString(value: string): boolean {
   return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
+export function isValidFirestoreDocumentId(value: string): boolean {
+  return value.length > 0 && !value.includes("/") && !/^__.*__$/.test(value);
+}
+
 export function isSchedulableClient(client: Client | undefined): client is Client {
   return client?.isActive === true;
 }

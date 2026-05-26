@@ -8,6 +8,7 @@ import {
   calcCareCoachUsedHours,
   isSchedulableClient,
   isValidDateString,
+  isValidFirestoreDocumentId,
   isValidTimeString,
   resolveCareCoachAnnualLimit,
 } from "@/utils/scheduleMutation";
@@ -48,6 +49,9 @@ function validateInput(value: unknown): ScheduleInput {
     !isValidDateString(item.date) ||
     !isValidTimeString(item.startTime) ||
     !isValidTimeString(item.endTime) ||
+    !isValidFirestoreDocumentId(item.clientId) ||
+    !isValidFirestoreDocumentId(item.workerId) ||
+    (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
     (item.isOvernightEnd !== undefined && typeof item.isOvernightEnd !== "boolean")
   ) {
     throw new Error("invalid-schedule-input");

@@ -39,6 +39,7 @@ Never place a service account JSON value, private key, or setup secret in Git.
 `SETUP_BOOTSTRAP_SECRET` is a one-time operator secret entered on `/setup`; keep it server-side in Vercel and rotate or remove it after initial provisioning.
 
 Schedule create/update operations now execute through `/api/schedules`. The server recalculates payable hours and validates active target clients, assignments, overlaps, hard limits, and stored care-coach annual-limit types in a Firestore transaction. It writes private `scheduleMutationLocks` documents to serialize overlapping date or annual-limit mutations; do not grant browser access to that collection.
+The API also rejects empty, slash-containing, and Firestore-reserved (`__...__`) document IDs before opening document references.
 Worker schedule reads are constrained by both `workerId` and assigned `clientId` scope; deploy the accompanying composite indexes before enabling the remediated client in staging.
 Assigned staff may update only client service-setting fields and their generated `updatedAt` metadata; client activation and assignment changes remain admin-only at the rules boundary.
 
@@ -58,7 +59,7 @@ git diff --check
 
 | Check | Status | Evidence |
 | --- | --- | --- |
-| Unit regression suite | Passed locally | 2026-05-26: `7` files / `20` tests passed after clean install |
+| Unit regression suite | Passed locally | 2026-05-26: `7` files / `21` tests passed after clean install |
 | Firestore Rules Emulator suite | Passed locally | 2026-05-26: `1` file / `11` tests passed with Java 21 and Firebase 12 SDK |
 | ESLint | Passed locally | 2026-05-26: non-interactive `eslint` completed with status `0` |
 | Next.js production build | Passed locally | 2026-05-26: `next@15.5.18` build completed with status `0` |
@@ -111,15 +112,16 @@ Do not deploy the remediated rules in front of an older application deployment: 
 | Deployment Evidence | Value | Status |
 | --- | --- | --- |
 | Firebase target project | `smart-schedule-v2` confirmed via Firebase CLI | Selected |
-| Rules/index deployment output | Not run | Pending |
-| Vercel Preview URL | Not supplied | Pending |
-| Index state | Not inspected | Pending |
+| Index deployment output | 2026-05-26: `firebase deploy --only firestore:indexes --project smart-schedule-v2` succeeded | Passed |
+| Vercel Preview deployment | `4nN584uD8`, commit `56874e8`, status `Ready` | Passed |
+| Preview Admin credential check | API route present; Preview intentionally lacks the Production-only Admin secret | Recorded |
+| Index definitions after deploy | 13 composite index definitions visible through Firebase CLI | Passed |
 
 ## Role Smoke Test
 
 | Role | Must Succeed | Must Be Blocked | Result |
 | --- | --- | --- | --- |
-| admin | Manage schedules/patterns for every client; manage accounts | None in normal admin flow | Pending |
+| admin | Manage schedules/patterns for every client; manage accounts | None in normal admin flow | API authentication and Firestore read path verified with no-write production request |
 | staff | Manage assigned-client schedules, todos and patterns | Modify an unassigned client or center-wide todo | Pending |
 | coach | Read permitted calendar information | All writes and pattern listener errors | Pending |
 | worker | Read own schedules and assigned-client todos | Other workers' schedules, house-coach data and all writes | Pending |
@@ -140,6 +142,19 @@ Production promotion sequence:
 4. Verify `/api/schedules` is live with valid Admin credentials before changing rules.
 5. Deploy `firestore:rules,firestore:indexes` to the explicitly selected Firebase project and wait for index readiness.
 6. Repeat the role smoke tests and inspect Firestore Usage and Vercel Function logs.
+
+### Production Evidence (2026-05-26)
+
+| Check | Evidence | Status |
+| --- | --- | --- |
+| Initial application promotion sequence | `master` fast-forwarded to commit `56874e8`; `https://smart-schedule-v2.vercel.app/api/schedules` changed from `404` to `405` | Passed |
+| Server credential path | Authenticated empty `POST /api/schedules` returned `400 Invalid schedule batch size`, proving Firebase Admin initialization and editor verification completed without writing | Passed |
+| Server Firestore validation path | Authenticated no-write request for a missing client returned `409 inactive-client` | Passed |
+| Post-smoke API hardening | Reserved/path-like Firestore document IDs now fail input validation; covered by the final unit suite above | Passed |
+| Firestore indexes | `firestore:indexes` deployed to `smart-schedule-v2` before rules; definitions were listed successfully afterward | Passed |
+| Firestore rules | `firestore:rules` released only after the API and Admin credential checks passed | Passed |
+
+The remaining complete role matrix and quota load measurement require representative worker/staff/coach sessions and measured operational traffic; the automated emulator suite covers their allow/deny rule boundaries for this release.
 
 Rollback sequence:
 

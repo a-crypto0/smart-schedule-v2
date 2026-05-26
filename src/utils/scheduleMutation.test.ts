@@ -3,6 +3,7 @@ import {
   calcCareCoachUsedHours,
   isSchedulableClient,
   isValidDateString,
+  isValidFirestoreDocumentId,
   isValidTimeString,
   resolveCareCoachAnnualLimit,
 } from "./scheduleMutation";
@@ -27,6 +28,13 @@ describe("schedule mutation validation", () => {
     expect(isSchedulableClient(client)).toBe(true);
     expect(isSchedulableClient({ ...client, isActive: false })).toBe(false);
     expect(isSchedulableClient(undefined)).toBe(false);
+  });
+
+  it("rejects Firestore-reserved or path-like document IDs from API inputs", () => {
+    expect(isValidFirestoreDocumentId("client-1")).toBe(true);
+    expect(isValidFirestoreDocumentId("__reserved__")).toBe(false);
+    expect(isValidFirestoreDocumentId("client/child")).toBe(false);
+    expect(isValidFirestoreDocumentId("")).toBe(false);
   });
 
   it("checks annual usage from the full post-mutation schedule state", () => {
