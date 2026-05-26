@@ -121,7 +121,7 @@ Do not deploy the remediated rules in front of an older application deployment: 
 
 | Role | Must Succeed | Must Be Blocked | Result |
 | --- | --- | --- | --- |
-| admin | Manage schedules/patterns for every client; manage accounts | None in normal admin flow | API authentication and Firestore read path verified with no-write production request |
+| admin | Manage schedules/patterns for every client; manage accounts | None in normal admin flow | Server API path passed; direct client schedule create was denied by deployed rules |
 | staff | Manage assigned-client schedules, todos and patterns | Modify an unassigned client or center-wide todo | Pending |
 | coach | Read permitted calendar information | All writes and pattern listener errors | Pending |
 | worker | Read own schedules and assigned-client todos | Other workers' schedules, house-coach data and all writes | Pending |
@@ -150,9 +150,10 @@ Production promotion sequence:
 | Initial application promotion sequence | `master` fast-forwarded to commit `56874e8`; `https://smart-schedule-v2.vercel.app/api/schedules` changed from `404` to `405` | Passed |
 | Server credential path | Authenticated empty `POST /api/schedules` returned `400 Invalid schedule batch size`, proving Firebase Admin initialization and editor verification completed without writing | Passed |
 | Server Firestore validation path | Authenticated no-write request for a missing client returned `409 inactive-client` | Passed |
-| Post-smoke API hardening | Reserved/path-like Firestore document IDs now fail input validation; covered by the final unit suite above | Passed |
+| Post-smoke API hardening | Production reserved-ID no-write request returned `400 invalid-schedule-input` after the follow-up deployment | Passed |
 | Firestore indexes | `firestore:indexes` deployed to `smart-schedule-v2` before rules; definitions were listed successfully afterward | Passed |
 | Firestore rules | `firestore:rules` released only after the API and Admin credential checks passed | Passed |
+| Rules enforcement smoke | Authenticated direct REST create attempt on `schedules` returned `403 PERMISSION_DENIED`; no document was created | Passed |
 
 The remaining complete role matrix and quota load measurement require representative worker/staff/coach sessions and measured operational traffic; the automated emulator suite covers their allow/deny rule boundaries for this release.
 
