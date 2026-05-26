@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
-import * as XLSX from "xlsx";
+import { readSheet } from "read-excel-file/browser";
 import { LTC_RATE_SERVICES, LTC_GRADES } from "@/constants";
 import { subscribeUnitPricesByYear, saveUnitPrice, deleteUnitPrice } from "@/services/unit-price.service";
 import type { UnitPrice } from "@/types";
+import { parseRateTableRows } from "@/utils/rateTableImport";
 
 interface FormData {
   service: string;
@@ -96,38 +97,8 @@ export function RateTablePanel() {
     if (!file) return;
     e.target.value = "";
     try {
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: "array" });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws, { header: 1 }) as unknown[][];
-
-      const errors: string[] = [];
-      const items: Omit<UnitPrice, "id" | "createdAt" | "updatedAt">[] = [];
-
-      for (let i = 1; i < rows.length; i++) {
-        const row = rows[i] as unknown[];
-        if (!row || row.length < 5) continue;
-        const [svc, grade, minM, maxM, bpRaw] = row;
-        const service = String(svc ?? "").trim();
-        const gradeStr = String(grade ?? "").trim();
-        const minMinutes = Number(minM);
-        const maxMinutes = Number(maxM);
-        const basePrice = Number(String(bpRaw ?? "").replace(/,/g, ""));
-
-        if (!LTC_RATE_SERVICES.includes(service as typeof LTC_RATE_SERVICES[number])) {
-          errors.push(`행 ${i + 1}: 서비스 "${service}"는 지원하지 않습니다.`);
-          continue;
-        }
-        if (!LTC_GRADES.includes(gradeStr as typeof LTC_GRADES[number])) {
-          errors.push(`행 ${i + 1}: 등급 "${gradeStr}"이 올바르지 않습니다.`);
-          continue;
-        }
-        if (isNaN(minMinutes) || isNaN(maxMinutes) || isNaN(basePrice) || minMinutes >= maxMinutes || basePrice <= 0) {
-          errors.push(`행 ${i + 1}: 분 수 또는 단가가 올바르지 않습니다.`);
-          continue;
-        }
-        items.push({ year, service, grade: gradeStr, minMinutes, maxMinutes, basePrice });
-      }
+      const rows = await readSheet(file);
+      const { items, errors } = parseRateTableRows(year, rows);
 
       if (errors.length > 0) {
         alert(`일부 행에 오류가 있습니다:\n${errors.join("\n")}`);
@@ -177,7 +148,7 @@ export function RateTablePanel() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".xlsx,.xls"
+            accept=".xlsx"
             className="hidden"
             onChange={handleExcelUpload}
           />

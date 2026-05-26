@@ -58,13 +58,14 @@ git diff --check
 
 | Check | Status | Evidence |
 | --- | --- | --- |
-| Unit regression suite | Passed locally | 2026-05-25: `6` files / `19` tests passed |
-| Firestore Rules Emulator suite | Passed locally | 2026-05-25: `1` file / `11` tests passed with Java 21 |
-| ESLint | Passed locally | 2026-05-25: non-interactive `eslint` completed with status `0` |
-| Next.js production build | Passed locally | 2026-05-25: `next build` completed with status `0` |
-| Diff whitespace check | Passed locally | 2026-05-25: `git diff --check` completed with no findings |
+| Unit regression suite | Passed locally | 2026-05-26: `7` files / `20` tests passed after clean install |
+| Firestore Rules Emulator suite | Passed locally | 2026-05-26: `1` file / `11` tests passed with Java 21 and Firebase 12 SDK |
+| ESLint | Passed locally | 2026-05-26: non-interactive `eslint` completed with status `0` |
+| Next.js production build | Passed locally | 2026-05-26: `next@15.5.18` build completed with status `0` |
+| Diff whitespace check | Passed locally | 2026-05-26: `git diff --check` completed with no findings |
+| High/critical dependency audit | Passed locally | 2026-05-26: `npm audit --audit-level=high` reported `0` high and `0` critical findings |
 
-`npm audit --audit-level=high` on 2026-05-25 reported `25` vulnerabilities (`21` moderate, `4` high), including advisories for `next`, Firebase transitive dependencies, and `xlsx` (no published fix). Dependency upgrade/replacement review is a release gate before production promotion.
+The high-severity gate was resolved by updating `next` to `15.5.18`, updating the Firebase web SDK and rules test SDK to their compatible current lines, patching vulnerable protobuf dependencies, and replacing unpatched `xlsx` with `read-excel-file`. The remaining `11` moderate advisories are transitive dependencies pinned inside the current official `next`, `firebase-admin`, and `firebase-tools` packages; npm only offers incompatible downgrades as automated fixes, so they are recorded for upstream tracking rather than forcibly overridden.
 
 ## Firestore Free-Tier Gate
 
@@ -85,7 +86,7 @@ Measure in a staging Firebase project with representative data:
 
 | Measurement | Value | Status |
 | --- | ---: | --- |
-| Staging project ID | Multiple Firebase projects are accessible; staging target not identified | Pending explicit selection |
+| Staging/project target ID | `smart-schedule-v2` selected by operator on 2026-05-26 | Selected |
 | Measurement date | Not run | Pending |
 | Reads/day equivalent | Not measured | Pending |
 | Writes/day equivalent | Not measured | Pending |
@@ -95,20 +96,21 @@ Measure in a staging Firebase project with representative data:
 ## Staging Deployment
 
 1. Configure Preview environment variables in Vercel using the contract above.
-2. Select the staging Firebase project explicitly.
-3. Deploy Firestore rules and indexes:
+2. Select the Firebase target explicitly: `smart-schedule-v2`.
+3. Deploy the remediated Vercel Preview application and verify that `/api/schedules` has working Firebase Admin credentials.
+4. Only after the API-backed application is available against this Firebase target, deploy Firestore rules and indexes:
 
 ```powershell
-npx firebase-tools use --add
-npx firebase-tools deploy --only firestore:rules,firestore:indexes
+npx firebase-tools deploy --only firestore:rules,firestore:indexes --project smart-schedule-v2
 ```
 
-4. Deploy or obtain a Vercel Preview URL for this branch.
 5. Confirm all new composite indexes reach `Ready` before smoke testing.
+
+Do not deploy the remediated rules in front of an older application deployment: the rules intentionally reject direct browser schedule creates/updates, while the remediated app writes through `/api/schedules`.
 
 | Deployment Evidence | Value | Status |
 | --- | --- | --- |
-| Firebase staging project | Candidate projects visible via CLI; no safe target specified | Pending explicit selection |
+| Firebase target project | `smart-schedule-v2` confirmed via Firebase CLI | Selected |
 | Rules/index deployment output | Not run | Pending |
 | Vercel Preview URL | Not supplied | Pending |
 | Index state | Not inspected | Pending |
@@ -134,9 +136,9 @@ Production promotion sequence:
 
 1. Confirm all local and staging gates above have recorded passing evidence.
 2. Configure the same server-only Firebase Admin credential contract for Vercel Production.
-3. Deploy `firestore:rules,firestore:indexes` to the explicitly selected production Firebase project.
-4. Wait for index readiness.
-5. Promote the verified Vercel Preview artifact or deploy the production branch.
+3. Promote the verified API-backed Vercel artifact or deploy the production branch.
+4. Verify `/api/schedules` is live with valid Admin credentials before changing rules.
+5. Deploy `firestore:rules,firestore:indexes` to the explicitly selected Firebase project and wait for index readiness.
 6. Repeat the role smoke tests and inspect Firestore Usage and Vercel Function logs.
 
 Rollback sequence:
