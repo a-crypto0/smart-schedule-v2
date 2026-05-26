@@ -59,28 +59,60 @@ service cloud.firestore {
     match /clients/{id} {
       allow read: if isAdminOrStaff() || isCoach() || (isWorker() && request.auth.uid in resource.data.assignedStaffIds);
       allow create: if isAdmin();
-      allow update: if isAdmin() || (isStaff() && request.auth.uid in resource.data.assignedStaffIds);
+      allow update: if isAdmin()
+        || (isStaff()
+          && request.auth.uid in resource.data.assignedStaffIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            "serviceLimits",
+            "활동지원Voucher",
+            "활동지원CarryoverStartMonth",
+            "활동지원InitialCarryover",
+            "장기요양Grade",
+            "장기요양MonthlyAmount",
+            "돌봄코치AnnualLimit",
+            "updatedAt"
+          ])
+          && request.resource.data.get("돌봄코치AnnualLimit", 240) is number
+          && request.resource.data.get("돌봄코치AnnualLimit", 240) >= 0);
       allow delete: if isAdmin();
     }
     match /schedules/{id} {
-      allow read: if isAdminOrStaff() || isCoach() || (isWorker() && resource.data.workerId == request.auth.uid);
-      allow create: if isAdminOrStaff() && assignedToClient(request.resource.data.clientId);
-      allow update: if isAdminOrStaff() && assignedToClient(resource.data.clientId) && assignedToClient(request.resource.data.clientId);
+      allow read: if isAdminOrStaff() || isCoach()
+        || (isWorker()
+          && resource.data.workerId == request.auth.uid
+          && assignedToClient(resource.data.clientId));
+      allow create, update: if false;
       allow delete: if isAdmin() || (isStaff() && assignedToClient(resource.data.clientId));
     }
     match /todos/{id} {
       allow read: if isAdminOrStaff() || isCoach() || (isWorker() && resource.data.clientId != null && assignedToClient(resource.data.clientId));
-      allow create, update, delete: if isAdminOrStaff();
+      allow create: if isAdmin()
+        || (isStaff()
+          && request.resource.data.clientId != null
+          && assignedToClient(request.resource.data.clientId));
+      allow update: if isAdmin()
+        || (isStaff()
+          && resource.data.clientId != null
+          && request.resource.data.clientId != null
+          && assignedToClient(resource.data.clientId)
+          && assignedToClient(request.resource.data.clientId));
+      allow delete: if isAdmin()
+        || (isStaff()
+          && resource.data.clientId != null
+          && assignedToClient(resource.data.clientId));
     }
     match /houseCoachShifts/{id} {
       allow read: if isAdminOrStaff() || isCoach();
-      allow create: if isAdminOrStaff() || (isCoach() && request.resource.data.coachId == request.auth.uid);
-      allow update, delete: if isAdminOrStaff() || (isCoach() && resource.data.coachId == request.auth.uid);
+      allow create, update, delete: if isAdminOrStaff();
     }
     match /patterns/{id} {
-      allow read: if isAdminOrStaff();
-      allow create: if isAdminOrStaff() && assignedToClient(request.resource.data.clientId);
-      allow update, delete: if isAdminOrStaff() && assignedToClient(resource.data.clientId);
+      allow read: if isAdmin() || (isStaff() && assignedToClient(resource.data.clientId));
+      allow create: if isAdmin() || (isStaff() && assignedToClient(request.resource.data.clientId));
+      allow update: if isAdmin()
+        || (isStaff()
+          && assignedToClient(resource.data.clientId)
+          && assignedToClient(request.resource.data.clientId));
+      allow delete: if isAdmin() || (isStaff() && assignedToClient(resource.data.clientId));
     }
     match /holidays/{id} {
       allow read: if isActive();
@@ -95,8 +127,7 @@ service cloud.firestore {
     }
     match /auditLogs/{id} {
       allow read: if isAdmin();
-      allow create: if isActive();
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
   }
 }

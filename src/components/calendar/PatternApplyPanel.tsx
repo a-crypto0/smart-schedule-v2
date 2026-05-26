@@ -1,12 +1,10 @@
 // src/components/calendar/PatternApplyPanel.tsx
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { writeBatch, doc, collection } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import { COLLECTIONS } from "@/constants";
-import { calcWork } from "@/utils/workCalculation";
-import { buildPatternDatePlan } from "@/utils/patternApply";
+import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
+import { buildPatternBatchPlan, buildPatternDatePlan } from "@/utils/patternApply";
+import { fetchSchedulesForYearValidation, saveSchedulesBatch } from "@/services/schedule.service";
 import toast from "react-hot-toast";
 import type { Pattern, Schedule, Client } from "@/types";
 
@@ -31,27 +29,56 @@ interface Props {
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
 export function PatternApplyPanel({ patterns, holidaySet, year, month, existingSchedules, clients, userUid, onClose, selectedClientIds }: Props) {
-  void clients;
+  const [validationSchedules, setValidationSchedules] = useState<Schedule[]>(existingSchedules);
+  const [validationLoading, setValidationLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setValidationLoading(true);
+    fetchSchedulesForYearValidation(year)
+      .then((items) => {
+        if (active) setValidationSchedules(items);
+      })
+      .catch(() => {
+        if (active) toast.error("패턴 충돌 검사용 근무 데이터를 불러오지 못했습니다.");
+      })
+      .finally(() => {
+        if (active) setValidationLoading(false);
+      });
+    return () => { active = false; };
+  }, [year, month]);
 
   const filteredPatterns = useMemo(() => {
     if (!selectedClientIds || selectedClientIds.length === 0) return patterns;
     return patterns.filter((p) => selectedClientIds.includes(p.clientId));
   }, [patterns, selectedClientIds]);
 
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(patterns.map((p) => p.id)));
+
   const patternInfos = useMemo<PatternInfo[]>(() => {
-    return filteredPatterns.map((p) => {
+    const selectedPlans = buildPatternBatchPlan({
+      patterns: filteredPatterns.filter((pattern) => checked.has(pattern.id)),
+      year,
+      month,
+      holidaySet,
+      existingSchedules: validationSchedules,
+    });
+    const selectedById = new Map(selectedPlans.map((plan) => [plan.pattern.id, plan]));
+
+    return filteredPatterns.map((pattern) => {
+      const selectedPlan = selectedById.get(pattern.id);
+      if (selectedPlan) return selectedPlan;
+
       const { okDates, conflictDates } = buildPatternDatePlan({
-        pattern: p,
+        pattern,
         year,
         month,
         holidaySet,
-        existingSchedules,
+        existingSchedules: validationSchedules,
       });
-      return { pattern: p, okDates, conflictDates };
+      return { pattern, okDates, conflictDates };
     });
-  }, [filteredPatterns, holidaySet, year, month, existingSchedules]);
-
-  const [checked, setChecked] = useState<Set<string>>(() => new Set(patterns.map((p) => p.id)));
+  }, [filteredPatterns, checked, holidaySet, year, month, validationSchedules]);
 
   const toggleCheck = (id: string) =>
     setChecked((prev) => {
@@ -69,14 +96,14 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
     if (totalOk === 0) { toast.error("생성할 수 있는 근무가 없습니다."); return; }
     setApplying(true);
     try {
-      const batch = writeBatch(db);
       const now = new Date().toISOString();
+      const plannedSchedules = [...validationSchedules];
+      const scheduleItems: Array<Omit<Schedule, "id">> = [];
 
       for (const { pattern, okDates } of patternInfos) {
         if (!checked.has(pattern.id)) continue;
 
         for (const date of okDates) {
-          const ref = doc(collection(db, COLLECTIONS.SCHEDULES));
           const calc = calcWork(
             {
               date,
@@ -87,8 +114,35 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
             },
             holidaySet,
           );
+          const limitH = getDailyLimitHours(pattern.service);
+          if (limitH !== undefined && isDailyLimitHard(pattern.service)) {
+            const todayHours = plannedSchedules
+              .filter((schedule) =>
+                schedule.date === date &&
+                schedule.workerId === pattern.workerId &&
+                schedule.service === pattern.service
+              )
+              .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
+            if (todayHours + calc.effectiveHours > limitH) {
+              throw new Error(`${date} 시니어 일일 ${limitH}시간 한도를 초과합니다.`);
+            }
+          }
+          if (pattern.service === "돌봄코치") {
+            const client = clients.find((entry) => entry.id === pattern.clientId);
+            const annualLimit = client?.돌봄코치AnnualLimit ?? 240;
+            const usedHours = plannedSchedules
+              .filter((schedule) =>
+                schedule.clientId === pattern.clientId &&
+                schedule.service === "돌봄코치" &&
+                schedule.date.startsWith(`${year}-`)
+              )
+              .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
+            if (usedHours + calc.effectiveHours > annualLimit) {
+              throw new Error(`${pattern.clientName} 돌봄코치 연간 ${annualLimit}시간 한도를 초과합니다.`);
+            }
+          }
 
-          batch.set(ref, {
+          const scheduleData = {
             date,
             clientId: pattern.clientId,
             clientName: pattern.clientName,
@@ -105,11 +159,13 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
             updatedBy: userUid,
             createdAt: now,
             updatedAt: now,
-          });
+          };
+          scheduleItems.push(scheduleData);
+          plannedSchedules.push({ id: `planned-${pattern.id}-${date}`, ...scheduleData });
         }
       }
 
-      await batch.commit();
+      await saveSchedulesBatch(scheduleItems);
       toast.success(`${totalOk}건의 근무가 생성됐습니다.${totalConflict > 0 ? ` (충돌 ${totalConflict}건 건너뜀)` : ""}`);
       onClose();
     } catch (error) {
@@ -182,8 +238,8 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
-          <Button size="sm" onClick={handleApply} disabled={applying || totalOk === 0} className="flex-1">
-            {applying ? "적용 중..." : "적용"}
+          <Button size="sm" onClick={handleApply} disabled={validationLoading || applying || totalOk === 0} className="flex-1">
+            {validationLoading ? "검증 중..." : applying ? "적용 중..." : "적용"}
           </Button>
         </div>
       </div>

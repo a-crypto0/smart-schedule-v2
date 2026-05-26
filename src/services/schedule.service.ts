@@ -1,12 +1,107 @@
 // src/services/schedule.service.ts
 import {
-  collection, doc, addDoc, updateDoc, deleteDoc, writeBatch,
+  collection, doc, deleteDoc, writeBatch,
   onSnapshot, getDocs, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/utils/dateHelpers";
 import type { AppUser, Schedule } from "@/types";
+
+const IN_QUERY_CHUNK_SIZE = 10;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+  return chunks;
+}
+
+function sortSchedules(schedules: Schedule[]): Schedule[] {
+  return [...schedules].sort((a, b) => {
+    const byDate = a.date.localeCompare(b.date);
+    return byDate !== 0 ? byDate : a.startTime.localeCompare(b.startTime);
+  });
+}
+
+function previousDate(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const value = new Date(Date.UTC(year, month - 1, day - 1));
+  return value.toISOString().slice(0, 10);
+}
+
+function nextDate(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const value = new Date(Date.UTC(year, month - 1, day + 1));
+  return value.toISOString().slice(0, 10);
+}
+
+export async function fetchSchedulesForMutationDate(date: string): Promise<Schedule[]> {
+  return fetchSchedulesByDateRange(previousDate(date), nextDate(date));
+}
+
+export async function fetchSchedulesForYearValidation(year: number): Promise<Schedule[]> {
+  return fetchSchedulesByDateRange(`${year - 1}-12-31`, `${year}-12-31`);
+}
+
+function subscribeSchedulesForClients(
+  startDate: string,
+  endDate: string,
+  clientIds: string[],
+  cb: (schedules: Schedule[]) => void,
+): Unsubscribe {
+  if (clientIds.length === 0) {
+    cb([]);
+    return () => {};
+  }
+
+  const state = new Map<number, Schedule[]>();
+  const unsubs = chunk(clientIds, IN_QUERY_CHUNK_SIZE).map((ids, index) => {
+    const q = query(
+      collection(db, COLLECTIONS.SCHEDULES),
+      where("clientId", "in", ids),
+      where("date", ">=", startDate),
+      where("date", "<=", endDate),
+      orderBy("date"),
+      orderBy("startTime"),
+    );
+    return onSnapshot(q, (snap) => {
+      state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
+      cb(sortSchedules([...state.values()].flat()));
+    });
+  });
+  return () => unsubs.forEach((unsub) => unsub());
+}
+
+function subscribeSchedulesForWorker(
+  startDate: string,
+  endDate: string,
+  workerId: string,
+  clientIds: string[],
+  cb: (schedules: Schedule[]) => void,
+): Unsubscribe {
+  if (clientIds.length === 0) {
+    cb([]);
+    return () => {};
+  }
+
+  const state = new Map<number, Schedule[]>();
+  const unsubs = chunk(clientIds, IN_QUERY_CHUNK_SIZE).map((ids, index) => {
+    const q = query(
+      collection(db, COLLECTIONS.SCHEDULES),
+      where("workerId", "==", workerId),
+      where("clientId", "in", ids),
+      where("date", ">=", startDate),
+      where("date", "<=", endDate),
+      orderBy("date"),
+      orderBy("startTime"),
+    );
+    return onSnapshot(q, (snap) => {
+      state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
+      cb(sortSchedules([...state.values()].flat()));
+    });
+  });
+  return () => unsubs.forEach((unsub) => unsub());
+}
 
 export function subscribeSchedulesByMonth(
   year: number,
@@ -21,6 +116,7 @@ export function subscribeSchedulesByMonthForUser(
   year: number,
   month: number,
   user: AppUser | null,
+  clientScope: string[] | null,
   cb: (schedules: Schedule[]) => void
 ): Unsubscribe {
   if (!user) {
@@ -28,45 +124,30 @@ export function subscribeSchedulesByMonthForUser(
     return () => {};
   }
   const { from, to } = getMonthRange(year, month);
-  if (user?.role === "worker") {
-    const q = query(
-      collection(db, COLLECTIONS.SCHEDULES),
-      where("workerId", "==", user.uid),
-      where("date", ">=", from),
-      where("date", "<=", to),
-      orderBy("date"),
-      orderBy("startTime")
-    );
-    return onSnapshot(q, (snap) => {
-      cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-    });
+  const fromWithOvernight = previousDate(from);
+  const toWithOvernight = nextDate(to);
+  if (user.role === "worker") {
+    return subscribeSchedulesForWorker(fromWithOvernight, toWithOvernight, user.uid, clientScope ?? [], cb);
   }
-  return subscribeSchedulesByDateRange(from, to, cb);
+  if (clientScope !== null) return subscribeSchedulesForClients(fromWithOvernight, toWithOvernight, clientScope, cb);
+  return subscribeSchedulesByDateRange(fromWithOvernight, toWithOvernight, cb);
 }
 
 export function subscribeSchedulesByDateRangeForUser(
   startDate: string,
   endDate: string,
   user: AppUser | null,
+  clientScope: string[] | null,
   cb: (schedules: Schedule[]) => void
 ): Unsubscribe {
   if (!user) {
     cb([]);
     return () => {};
   }
-  if (user?.role === "worker") {
-    const q = query(
-      collection(db, COLLECTIONS.SCHEDULES),
-      where("workerId", "==", user.uid),
-      where("date", ">=", startDate),
-      where("date", "<=", endDate),
-      orderBy("date"),
-      orderBy("startTime")
-    );
-    return onSnapshot(q, (snap) => {
-      cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-    });
+  if (user.role === "worker") {
+    return subscribeSchedulesForWorker(startDate, endDate, user.uid, clientScope ?? [], cb);
   }
+  if (clientScope !== null) return subscribeSchedulesForClients(startDate, endDate, clientScope, cb);
   return subscribeSchedulesByDateRange(startDate, endDate, cb);
 }
 
@@ -91,15 +172,25 @@ export async function saveSchedule(
   data: Omit<Schedule, "id" | "createdAt" | "updatedAt">,
   id?: string
 ): Promise<void> {
-  const now = new Date().toISOString();
-  if (id) {
-    await updateDoc(doc(db, COLLECTIONS.SCHEDULES, id), { ...data, updatedAt: now });
-  } else {
-    await addDoc(collection(db, COLLECTIONS.SCHEDULES), {
-      ...data,
-      createdAt: now,
-      updatedAt: now,
-    });
+  await saveSchedulesBatch([{ ...data, ...(id && { id }) }]);
+}
+
+export async function saveSchedulesBatch(
+  items: Array<Omit<Schedule, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
+): Promise<void> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("User not authenticated");
+  const response = await fetch("/api/schedules", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ items }),
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to save schedules");
   }
 }
 
@@ -134,18 +225,39 @@ export async function fetchSchedulesByDateRangeForUser(
   startDate: string,
   endDate: string,
   user: AppUser | null,
+  clientScope: string[] | null,
 ): Promise<Schedule[]> {
   if (!user) return [];
   if (user.role === "worker") {
-    const q = query(
-      collection(db, COLLECTIONS.SCHEDULES),
-      where("workerId", "==", user.uid),
-      where("date", ">=", startDate),
-      where("date", "<=", endDate),
-      orderBy("date"),
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
+    if (!clientScope || clientScope.length === 0) return [];
+    const pages = await Promise.all(chunk(clientScope, IN_QUERY_CHUNK_SIZE).map(async (ids) => {
+      const q = query(
+        collection(db, COLLECTIONS.SCHEDULES),
+        where("workerId", "==", user.uid),
+        where("clientId", "in", ids),
+        where("date", ">=", startDate),
+        where("date", "<=", endDate),
+        orderBy("date"),
+      );
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
+    }));
+    return sortSchedules(pages.flat());
+  }
+  if (clientScope !== null) {
+    const pages = await Promise.all(chunk(clientScope, IN_QUERY_CHUNK_SIZE).map(async (ids) => {
+      if (ids.length === 0) return [];
+      const q = query(
+        collection(db, COLLECTIONS.SCHEDULES),
+        where("clientId", "in", ids),
+        where("date", ">=", startDate),
+        where("date", "<=", endDate),
+        orderBy("date"),
+      );
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
+    }));
+    return sortSchedules(pages.flat());
   }
   return fetchSchedulesByDateRange(startDate, endDate);
 }

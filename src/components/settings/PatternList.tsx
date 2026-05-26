@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/Button";
 import { PatternModal } from "./PatternModal";
 import { subscribePatterns, togglePatternActive, savePattern } from "@/services/pattern.service";
 import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
-import { logAuditEvent } from "@/services/audit.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
 import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern, type ParseError } from "@/utils/csv-parser";
@@ -29,24 +28,20 @@ export function PatternList() {
   const [csvPreview, setCSVPreview] = useState<ParsedPattern[]>([]);
   const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
   const [csvImporting, setCSVImporting] = useState(false);
-  const clientsRef = useRef<Client[]>([]);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    return subscribeClients((updated) => {
-      clientsRef.current = updated;
-      setClients(updated);
-    });
+    return subscribeClients(setClients);
   }, []);
 
   useEffect(() => {
-    const assignedClients = isAdmin() ? [] : getAssignedClients(user, clientsRef.current).map((c) => c.id);
+    const assignedClients = isAdmin() ? [] : getAssignedClients(user, clients).map((c) => c.id);
     const unsubs = [
       subscribePatterns(setPatterns, isAdmin() ? undefined : { role: user?.role, assignedClients }),
       subscribeWorkers((all) => setWorkers(all.filter((w) => w.role === "worker"))),
     ];
     return () => unsubs.forEach((u) => u());
-  }, [user, isAdmin]);
+  }, [user, clients, isAdmin]);
 
   useEffect(() => {
     const saved = localStorage.getItem("patternGroupState");
@@ -141,22 +136,6 @@ export function PatternList() {
     if (!user) return;
     try {
       await togglePatternActive(p.id, !p.isActive);
-
-      // 감사 로그 기록
-      await logAuditEvent(
-        user.uid,
-        user.name,
-        "update",
-        "patterns",
-        p.id,
-        {
-          resourceName: `${p.clientName} · ${p.service}`,
-          details: !p.isActive ? "활성화" : "비활성화",
-          after: {
-            isActive: !p.isActive,
-          },
-        }
-      );
     } catch {
       toast.error("변경 중 오류가 발생했습니다.");
     }

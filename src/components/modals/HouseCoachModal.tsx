@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveHouseCoachShift, deleteHouseCoachShift } from "@/services/house-coach.service";
-import { logAuditEvent } from "@/services/audit.service";
 import { useAuth } from "@/lib/auth-context";
 import toast from "react-hot-toast";
 import type { CoachModalState, Worker } from "@/types";
@@ -44,7 +43,11 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
 
   const handleSave = async () => {
     if (isSaving) return;
-    if (!form.coachId || !user) { toast.error("주거코치를 선택해주세요."); return; }
+    if (!user || user.role === "worker" || user.role === "coach") {
+      toast.error("권한이 없습니다.");
+      return;
+    }
+    if (!form.coachId) { toast.error("주거코치를 선택해주세요."); return; }
     if (!form.isOvernightEnd && form.startTime >= form.endTime) {
       toast.error("종료 시간은 시작 시간보다 이후여야 합니다. 야간 근무라면 '익일 종료'를 체크하세요.");
       return;
@@ -67,21 +70,6 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
       };
       await saveHouseCoachShift(shiftData, state.data?.id);
 
-      // 감사 로그 기록
-      if (user) {
-        await logAuditEvent(
-          user.uid,
-          user.name,
-          state.mode === "create" ? "create" : "update",
-          "houseCoachShifts",
-          state.data?.id || "",
-          {
-            resourceName: `${coach.name} · ${form.startTime}~${form.endTime}`,
-            after: shiftData,
-          }
-        );
-      }
-
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch { toast.error("저장 중 오류가 발생했습니다."); }
@@ -89,26 +77,15 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
   };
 
   const handleDelete = async () => {
-    if (!state.data?.id || isSaving || !user || !confirm("이 근무를 삭제하시겠습니까?")) return;
+    if (!state.data?.id || isSaving || !user) return;
+    if (user.role === "worker" || user.role === "coach") {
+      toast.error("권한이 없습니다.");
+      return;
+    }
+    if (!confirm("이 근무를 삭제하시겠습니까?")) return;
     setIsSaving(true);
     try {
-      const shiftToDelete = state.data;
       await deleteHouseCoachShift(state.data.id);
-
-      // 감사 로그 기록
-      if (user && shiftToDelete) {
-        await logAuditEvent(
-          user.uid,
-          user.name,
-          "delete",
-          "houseCoachShifts",
-          state.data.id,
-          {
-            resourceName: `${shiftToDelete.coachName} · ${shiftToDelete.startTime}~${shiftToDelete.endTime}`,
-            before: shiftToDelete,
-          }
-        );
-      }
 
       toast.success("삭제됐습니다.");
       onClose();

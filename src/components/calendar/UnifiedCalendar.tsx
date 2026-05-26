@@ -15,7 +15,7 @@ import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
-import { subscribeSchedulesByMonthForUser, saveSchedule, fetchSchedulesByDateRangeForUser, deleteSchedulesBatch } from "@/services/schedule.service";
+import { subscribeSchedulesByMonthForUser, saveSchedule, fetchSchedulesByDateRangeForUser, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation, deleteSchedulesBatch } from "@/services/schedule.service";
 import { subscribeTodosByMonthForUser, toggleTodoDone, saveTodo, deleteTodosBatch } from "@/services/todo.service";
 import { subscribeHouseCoachShiftsByMonth, saveHouseCoachShift } from "@/services/house-coach.service";
 import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
@@ -26,8 +26,10 @@ import { SummaryPanel } from "./SummaryPanel";
 import { PrintModal } from "@/components/modals/PrintModal";
 import { buildAndPrintCalendar } from "@/utils/calendar-print";
 import { useAuth } from "@/lib/auth-context";
-import { canViewClient, isAssignedToClient, isWorkerSchedule, isTimeOverlap, isReadOnlyClient, getAssignedClients } from "@/utils/permissions";
+import { getAssignedClients, getVisibleClientScope, historicalCacheKey, isAssignedToClient, isTimeOverlap } from "@/utils/permissions";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
+import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
+import { calcCareCoachAnnualStats } from "@/utils/carryover";
 import toast from "react-hot-toast";
 import type {
   Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
@@ -40,8 +42,6 @@ type ActiveDrag =
   | { type: "coach"; item: HouseCoachShift };
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-
-const EMPTY_SCHEDULES: Schedule[] = [];
 
 export function UnifiedCalendar({ initialClients = [] }: { initialClients?: string[] }) {
   const { user } = useAuth();
@@ -83,6 +83,20 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth() + 1;
+  const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+  const selectedClientIds = useMemo(
+    () => filterClientDropdown ? [filterClientDropdown] : filterClients,
+    [filterClientDropdown, filterClients],
+  );
+  const visibleClientScope = useMemo(
+    () => user ? getVisibleClientScope(user, clients, selectedClientIds) : [],
+    [user, clients, selectedClientIds],
+  );
+  const canWrite = user?.role === "admin" || user?.role === "staff";
+  const canWriteSelectedClient = !!canWrite && (
+    user?.role === "admin"
+    || (selectedClientIds.length > 0 && selectedClientIds.every((id) => isAssignedToClient(user, id, clients)))
+  );
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => { if (e.key === "Control" || e.key === "Meta") setIsCopyMode(true); };
@@ -94,30 +108,47 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   useEffect(() => {
     const unsubs = [
-      subscribeSchedulesByMonthForUser(year, month, user, setSchedules),
-      subscribeTodosByMonthForUser(year, month, user, clients, setTodos),
-      subscribeHouseCoachShiftsByMonth(year, month, setCoachShifts),
+      subscribeSchedulesByMonthForUser(year, month, user, visibleClientScope, setSchedules),
+      subscribeTodosByMonthForUser(year, month, user, visibleClientScope, setTodos),
     ];
+    if (user?.role === "admin" || user?.role === "staff" || user?.role === "coach") {
+      unsubs.push(subscribeHouseCoachShiftsByMonth(year, month, setCoachShifts));
+    } else {
+      setCoachShifts([]);
+    }
     return () => unsubs.forEach((u) => u());
-  }, [year, month, user, clients]);
+  }, [year, month, user, visibleClientScope]);
 
   useEffect(() => {
-    const unsubs = [subscribeClientsForUser(user, setClients)];
-    if (user?.role !== "worker") {
+    return subscribeClientsForUser(user, setClients);
+  }, [user]);
+
+  useEffect(() => {
+    const unsubs: Array<() => void> = [];
+    if (user?.role === "admin" || user?.role === "staff" || user?.role === "coach") {
       unsubs.push(
         subscribeWorkers((all) => {
           setWorkers(all.filter((w) => w.role === "worker"));
           setCoaches(all.filter((w) => w.role === "coach"));
         }),
-        subscribeActivePatterns(setActivePatterns),
       );
     } else {
       setWorkers([]);
       setCoaches([]);
+    }
+    if (user?.role === "admin" || user?.role === "staff") {
+      const assignedClientIds = user.role === "staff"
+        ? getAssignedClients(user, clients).map((client) => client.id)
+        : undefined;
+      unsubs.push(subscribeActivePatterns(
+        setActivePatterns,
+        assignedClientIds ? { role: "staff", assignedClients: assignedClientIds } : undefined,
+      ));
+    } else {
       setActivePatterns([]);
     }
     return () => unsubs.forEach((u) => u());
-  }, [user]);
+  }, [user, clients]);
 
   useEffect(() => {
     return subscribeHolidaysByYear(year, setHolidays);
@@ -125,9 +156,18 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
 
+  useEffect(() => {
+    setHistoricalSchedules([]);
+    setHistoricalLoadedFor("");
+  }, [user?.uid, user?.role]);
+
   // 이월 계산용 연초~전월 데이터 — 월 변경 시 일회성 로드 (세션 내 캐시)
   useEffect(() => {
-    const key = `historical-${year}-${month}`;
+    if (!user) {
+      setHistoricalSchedules([]);
+      return;
+    }
+    const key = historicalCacheKey(user, year, month, visibleClientScope);
     if (historicalLoadedFor === key) return;
     if (month === 1) {
       setHistoricalSchedules([]);
@@ -146,7 +186,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     }
     const endMonth = month - 1;
     const endDate = format(endOfMonth(new Date(year, endMonth - 1)), "yyyy-MM-dd");
-    fetchSchedulesByDateRangeForUser(`${year}-01-01`, endDate, user)
+    fetchSchedulesByDateRangeForUser(`${year}-01-01`, endDate, user, visibleClientScope)
       .then((data) => {
         try { sessionStorage.setItem(key, JSON.stringify(data)); } catch { /* quota */ }
         setHistoricalSchedules(data);
@@ -156,7 +196,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         setHistoricalSchedules([]);
         setHistoricalLoadedFor(key);
       });
-  }, [year, month, historicalLoadedFor, user]);
+  }, [year, month, historicalLoadedFor, user, visibleClientScope]);
 
   // Build 6-week grid
   const gridDates = useMemo<Date[]>(() => {
@@ -171,6 +211,11 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const workerSchedules = useMemo(
     () => user?.role === "worker" ? schedules.filter((s) => s.workerId === user.uid) : [],
     [schedules, user?.uid, user?.role]
+  );
+
+  const monthlySchedules = useMemo(
+    () => schedules.filter((schedule) => schedule.date.startsWith(monthPrefix)),
+    [schedules, monthPrefix]
   );
 
   // 권한 기반 필터링된 일정
@@ -207,13 +252,12 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   // Filtered data (기존 필터 + 권한 필터링)
   const filteredSchedules = useMemo(
     () => {
-      const selectedClients = filterClientDropdown ? [filterClientDropdown] : filterClients;
-      if (selectedClients.length === 0) return [];
+      if (selectedClientIds.length === 0) return [];
       return authFilteredSchedules
         .filter((s) => !filterWorker || s.workerId === filterWorker)
-        .filter((s) => selectedClients.includes(s.clientId));
+        .filter((s) => selectedClientIds.includes(s.clientId));
     },
-    [authFilteredSchedules, filterWorker, filterClients, filterClientDropdown]
+    [authFilteredSchedules, filterWorker, selectedClientIds]
   );
   const filteredCoachShifts = useMemo(
     () => coachShifts.filter((s) => !filterWorker || s.coachId === filterWorker),
@@ -227,16 +271,15 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   );
   const getTodosForDate = useCallback(
     (dateStr: string) => {
-      const selectedClients = filterClientDropdown ? [filterClientDropdown] : filterClients;
-      if (selectedClients.length === 0) return [];
+      if (selectedClientIds.length === 0) return [];
       return authFilteredTodos
         .filter((t) => t.date === dateStr)
         .filter(
           (t) =>
-            t.clientId != null && selectedClients.includes(t.clientId)
+            t.clientId != null && selectedClientIds.includes(t.clientId)
         );
     },
-    [authFilteredTodos, filterClients, filterClientDropdown]
+    [authFilteredTodos, selectedClientIds]
   );
   const getCoachShiftsForDate = useCallback(
     (dateStr: string) =>
@@ -259,7 +302,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const handleDragEnd = useCallback(async (event: DragEndEvent) => {
     setActiveDrag(null);
     const { active, over } = event;
-    if (!over || !user) return;
+    if (!over || !user || !canWriteSelectedClient) return;
 
     const drag = active.data.current as { type: string; item: Schedule & Todo & HouseCoachShift; sourceDate: string };
     const targetDate = (over.data.current as { date: string }).date;
@@ -267,17 +310,29 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
     const copy = isCopyMode;
     const { id, createdAt, updatedAt, ...rest } = drag.item;
+    void createdAt;
+    void updatedAt;
 
     try {
       if (drag.type === "schedule") {
         const item = drag.item as Schedule;
-        const targetDateSlots = schedules
-          .filter((s) => s.date === targetDate)
-          .map((s) => ({ startTime: s.startTime, endTime: s.endTime, workerId: s.workerId, clientId: s.clientId, service: s.service, id: s.id }));
+        const validationSchedules = await fetchSchedulesForMutationDate(targetDate);
+        const targetDateSlots = validationSchedules.map((s) => ({
+          date: s.date,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          isOvernightEnd: s.isOvernightEnd ?? false,
+          workerId: s.workerId,
+          clientId: s.clientId,
+          service: s.service,
+          id: s.id,
+        }));
 
         const newSlot = {
+          date: targetDate,
           startTime: item.startTime,
           endTime: item.endTime,
+          isOvernightEnd: item.isOvernightEnd ?? false,
           workerId: item.workerId,
           clientId: item.clientId,
           service: item.service,
@@ -290,7 +345,65 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         const clientResult = checkClientOverlap(newSlot, targetDateSlots);
         if (clientResult.hasOverlap) { toast.error(clientResult.message); return; }
 
-        await saveSchedule({ ...(rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
+        const calc = calcWork({
+          date: targetDate,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          service: item.service,
+          isOvernightEnd: item.isOvernightEnd ?? false,
+        }, holidaySet);
+        let hasWarning = false;
+        const limitH = getDailyLimitHours(item.service);
+        if (limitH !== undefined) {
+          const todayHours = validationSchedules
+            .filter((schedule) =>
+              schedule.id !== (copy ? undefined : id) &&
+              schedule.date === targetDate &&
+              schedule.workerId === item.workerId &&
+              schedule.service === item.service
+            )
+            .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
+          if (todayHours + calc.effectiveHours > limitH) {
+            const msg = `일일 ${limitH}시간을 초과합니다.`;
+            if (isDailyLimitHard(item.service)) {
+              toast.error(msg);
+              return;
+            }
+            hasWarning = true;
+            toast(msg, { icon: "⚠️" });
+          }
+        }
+        if (copy && item.service === "돌봄코치") {
+          const client = clients.find((entry) => entry.id === item.clientId);
+          if (client) {
+            const annualLimit = client.돌봄코치AnnualLimit ?? 240;
+            const annualSchedules = await fetchSchedulesForYearValidation(year);
+            const { remainingAnnual } = calcCareCoachAnnualStats(
+              item.clientId,
+              annualLimit,
+              [],
+              annualSchedules,
+              year,
+            );
+            if (remainingAnnual - calc.effectiveHours < 0) {
+              toast.error(`연간 한도 ${annualLimit}h를 초과합니다.`);
+              return;
+            }
+          }
+        }
+
+        const scheduleData = rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">;
+        const { bonusHours: _bonusHours, hasWarning: _hasWarning, ...baseSchedule } = scheduleData;
+        void _bonusHours;
+        void _hasWarning;
+        await saveSchedule({
+          ...baseSchedule,
+          date: targetDate,
+          hours: calc.effectiveHours,
+          ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
+          ...(hasWarning && { hasWarning: true }),
+          updatedBy: user.uid,
+        }, copy ? undefined : id);
       } else if (drag.type === "todo") {
         await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       } else if (drag.type === "coach") {
@@ -300,11 +413,13 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     } catch {
       toast.error("저장 중 오류가 발생했습니다.");
     }
-  }, [user, isCopyMode, schedules]);
+  }, [user, canWriteSelectedClient, isCopyMode, holidaySet, clients, year]);
 
   const handleDateClick = useCallback(
-    (date: string, x: number, y: number) => setActionMenu({ date, x, y }),
-    []
+    (date: string, x: number, y: number) => {
+      if (canWriteSelectedClient) setActionMenu({ date, x, y });
+    },
+    [canWriteSelectedClient],
   );
 
   const openCreateSchedule = (date: string) =>
@@ -328,6 +443,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   };
 
   const handleTodoToggle = async (id: string, isDone: boolean) => {
+    if (!canWriteSelectedClient) return;
     try { await toggleTodoDone(id, isDone); }
     catch { toast.error("변경 중 오류가 발생했습니다."); }
   };
@@ -337,19 +453,19 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const goToday = () => setCurrentDate(new Date());
 
   const handleMonthDelete = async () => {
-    const selectedClients = filterClientDropdown ? [filterClientDropdown] : filterClients;
-    if (selectedClients.length === 0) {
+    if (!canWriteSelectedClient) return;
+    if (selectedClientIds.length === 0) {
       toast.error("대상자를 선택해주세요.");
       return;
     }
-    const targetSchedules = schedules
-      .filter((s) => selectedClients.includes(s.clientId))
+    const targetSchedules = monthlySchedules
+      .filter((s) => selectedClientIds.includes(s.clientId))
       .filter((s) => !filterWorker || s.workerId === filterWorker);
     const targetTodos = filterWorker
       ? []
       : todos.filter(
           (t) =>
-            t.clientId != null && selectedClients.includes(t.clientId)
+            t.clientId != null && selectedClientIds.includes(t.clientId)
         );
 
     const filterLabel =
@@ -420,12 +536,14 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
           </div>
           <Button variant="outline" size="sm" onClick={goToday}>오늘</Button>
           <div className="h-6 w-px bg-border mx-1" />
-          <Button variant="secondary" size="sm" onClick={() => setShowPatternPanel(true)}>
-            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
-            </svg>
-            패턴
-          </Button>
+          {canWriteSelectedClient && (
+            <Button variant="secondary" size="sm" onClick={() => setShowPatternPanel(true)}>
+              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
+              </svg>
+              패턴
+            </Button>
+          )}
           <Button variant="secondary" size="sm" onClick={() => setShowSummaryPanel(true)}>
             <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -438,12 +556,14 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             </svg>
             내보내기
           </Button>
-          <Button variant="ghost" size="sm" onClick={handleMonthDelete} className="text-destructive hover:text-destructive hover:bg-destructive/10">
-            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-            이달 삭제
-          </Button>
+          {canWriteSelectedClient && (
+            <Button variant="ghost" size="sm" onClick={handleMonthDelete} className="text-destructive hover:text-destructive hover:bg-destructive/10">
+              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              이달 삭제
+            </Button>
+          )}
         </div>
 
         {/* Right: Filters */}
@@ -574,6 +694,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
                   todos={getTodosForDate(dateStr)}
                   coachShifts={getCoachShiftsForDate(dateStr)}
                   layers={layers}
+                  readOnly={!canWriteSelectedClient || !isSameMonth(d, currentDate)}
                   onDateClick={handleDateClick}
                   onScheduleClick={openEditSchedule}
                   onTodoClick={openEditTodo}
@@ -588,7 +709,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       </div>{/* /calendar-printable */}
 
       {/* Date action menu */}
-      {actionMenu && (
+      {actionMenu && canWriteSelectedClient && (
         <div className="no-print"><DateActionMenu
           date={actionMenu.date}
           x={actionMenu.x}
@@ -598,26 +719,28 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         /></div>
       )}
 
-      <ScheduleModal
-        state={scheduleModal}
-        clients={clients}
-        workers={workers}
-        existingSchedules={scheduleModal.date ? getSchedulesForDate(scheduleModal.date) : EMPTY_SCHEDULES}
-        holidays={holidaySet}
-        historicalSchedules={historicalSchedules}
-        allMonthSchedules={schedules}
-        onClose={() => setScheduleModal((s) => ({ ...s, isOpen: false }))}
-      />
-      <TodoModal
-        state={todoModal}
-        clients={clients}
-        onClose={() => setTodoModal((s) => ({ ...s, isOpen: false }))}
-      />
-      <HouseCoachModal
-        state={coachModal}
-        coaches={coaches}
-        onClose={() => setCoachModal((s) => ({ ...s, isOpen: false }))}
-      />
+      {canWriteSelectedClient && (
+        <>
+          <ScheduleModal
+            state={scheduleModal}
+            clients={clients}
+            workers={workers}
+            holidays={holidaySet}
+            allMonthSchedules={monthlySchedules}
+            onClose={() => setScheduleModal((s) => ({ ...s, isOpen: false }))}
+          />
+          <TodoModal
+            state={todoModal}
+            clients={clients}
+            onClose={() => setTodoModal((s) => ({ ...s, isOpen: false }))}
+          />
+          <HouseCoachModal
+            state={coachModal}
+            coaches={coaches}
+            onClose={() => setCoachModal((s) => ({ ...s, isOpen: false }))}
+          />
+        </>
+      )}
 
       <DragOverlay dropAnimation={null}>
         {activeDrag && (
@@ -644,7 +767,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         <>
           <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setShowSummaryPanel(false)} />
           <SummaryPanel
-            schedules={schedules}
+            schedules={monthlySchedules}
             clients={clients}
             year={year}
             month={month}
@@ -653,7 +776,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
           />
         </>
       )}
-      {showPatternPanel && user && (
+      {showPatternPanel && user && canWriteSelectedClient && (
         <>
           <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setShowPatternPanel(false)} />
           <PatternApplyPanel
@@ -665,7 +788,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             clients={clients}
             userUid={user.uid}
             onClose={() => setShowPatternPanel(false)}
-            selectedClientIds={filterClientDropdown ? [filterClientDropdown] : filterClients}
+            selectedClientIds={selectedClientIds}
           />
         </>
       )}

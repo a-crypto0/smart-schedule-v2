@@ -15,6 +15,7 @@ interface Props {
   todos: Todo[];
   coachShifts: HouseCoachShift[];
   layers: CalendarLayers;
+  readOnly?: boolean;
   onDateClick: (date: string, x: number, y: number) => void;
   onScheduleClick: (s: Schedule) => void;
   onTodoClick: (t: Todo) => void;
@@ -57,10 +58,10 @@ function DraggableCard({
 export function CalendarCell({
   date, dayNumber, isCurrentMonth, isToday, isHoliday,
   schedules, todos, coachShifts, layers, onDateClick,
-  onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick,
+  onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
-  const { setNodeRef, isOver } = useDroppable({ id: `cell-${date}`, data: { date } });
+  const { setNodeRef, isOver } = useDroppable({ id: `cell-${date}`, data: { date }, disabled: readOnly });
   const isSunOrHoliday = dayOfWeek === 0 || isHoliday;
   const isSat = dayOfWeek === 6;
 
@@ -69,7 +70,7 @@ export function CalendarCell({
   return (
     <div
       ref={setNodeRef}
-      onClick={(e) => onDateClick(date, e.clientX, e.clientY)}
+      onClick={readOnly ? undefined : (e) => onDateClick(date, e.clientX, e.clientY)}
       className={`
         calendar-cell p-1 flex flex-col cursor-pointer
         ${isOver ? "!bg-primary/15 ring-2 ring-inset ring-primary/40" : ""}
@@ -102,23 +103,35 @@ export function CalendarCell({
       <div className="flex flex-col gap-0.5">
         {layers.schedule &&
           visibleSchedules.map((s) => (
-            <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-              <ScheduleCard schedule={s} onClick={onScheduleClick} />
-            </DraggableCard>
+            readOnly
+              ? <ScheduleCard key={s.id} schedule={s} onClick={onScheduleClick} readOnly />
+              : (
+                <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
+                  <ScheduleCard schedule={s} onClick={onScheduleClick} />
+                </DraggableCard>
+              )
           ))}
 
         {layers.todo &&
           todos.map((t) => (
-            <DraggableCard key={t.id} dragId={`todo-${t.id}`} type="todo" item={t} sourceDate={date}>
-              <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} />
-            </DraggableCard>
+            readOnly
+              ? <TodoCard key={t.id} todo={t} onClick={onTodoClick} onToggle={onTodoToggle} readOnly />
+              : (
+                <DraggableCard key={t.id} dragId={`todo-${t.id}`} type="todo" item={t} sourceDate={date}>
+                  <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} />
+                </DraggableCard>
+              )
           ))}
 
         {layers.coach &&
           coachShifts.map((s) => (
-            <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="coach" item={s} sourceDate={date}>
-              <HouseCoachCard shift={s} onClick={onCoachShiftClick} />
-            </DraggableCard>
+            readOnly
+              ? <HouseCoachCard key={s.id} shift={s} onClick={onCoachShiftClick} readOnly />
+              : (
+                <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="coach" item={s} sourceDate={date}>
+                  <HouseCoachCard shift={s} onClick={onCoachShiftClick} />
+                </DraggableCard>
+              )
           ))}
       </div>
     </div>

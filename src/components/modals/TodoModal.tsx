@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveTodo, deleteTodo } from "@/services/todo.service";
-import { logAuditEvent } from "@/services/audit.service";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/utils/permissions";
 import toast from "react-hot-toast";
@@ -45,6 +44,11 @@ export function TodoModal({ state, clients, onClose }: Props) {
     }
 
     // 권한 체크: 대상자가 있으면 담당자만 수정 가능
+    if (user.role === "staff" && !clientId) {
+      toast.error("대상자를 선택해주세요.");
+      return;
+    }
+
     if (clientId && !isAssignedToClient(user, clientId, clients)) {
       toast.error("담당하지 않는 대상자의 일정을 수정할 수 없습니다.");
       return;
@@ -69,21 +73,6 @@ export function TodoModal({ state, clients, onClose }: Props) {
         updatedBy: user.uid,
       };
       await saveTodo(todoData, state.data?.id);
-
-      // 감사 로그 기록
-      if (user) {
-        await logAuditEvent(
-          user.uid,
-          user.name,
-          state.mode === "create" ? "create" : "update",
-          "todos",
-          state.data?.id || "",
-          {
-            resourceName: `${client?.name || "센터"} · ${content.substring(0, 20)}`,
-            after: todoData,
-          }
-        );
-      }
 
       toast.success(state.mode === "create" ? "일정이 추가됐습니다." : "수정됐습니다.");
       onClose();
@@ -111,23 +100,7 @@ export function TodoModal({ state, clients, onClose }: Props) {
     if (!confirm("이 일정을 삭제하시겠습니까?")) return;
     setIsSaving(true);
     try {
-      const todoToDelete = state.data;
       await deleteTodo(state.data.id);
-
-      // 감사 로그 기록
-      if (user && todoToDelete) {
-        await logAuditEvent(
-          user.uid,
-          user.name,
-          "delete",
-          "todos",
-          state.data.id,
-          {
-            resourceName: `${todoToDelete.clientName || "센터"} · ${todoToDelete.content.substring(0, 20)}`,
-            before: todoToDelete,
-          }
-        );
-      }
 
       toast.success("삭제됐습니다.");
       onClose();
@@ -148,7 +121,7 @@ export function TodoModal({ state, clients, onClose }: Props) {
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">대상자 (선택)</label>
           <select value={clientId} onChange={(e) => setClientId(e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
-            <option value="">센터 공통</option>
+            {user?.role === "admin" && <option value="">센터 공통</option>}
             {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>

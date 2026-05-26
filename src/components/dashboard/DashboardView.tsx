@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
-import { format, isToday, isTomorrow, parseISO, startOfDay, addDays, isSameDay } from "date-fns";
+import { format, parseISO, startOfDay, addDays } from "date-fns";
 import { ko } from "date-fns/locale";
-import { subscribeClientsForUser } from "@/services/settings.service";
+import { subscribeDashboardClientsForUser } from "@/services/settings.service";
 import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
 import { subscribeTodosByDateRangeForUser } from "@/services/todo.service";
-import { getAssignedClients } from "@/utils/permissions";
+import { getAssignedClients, getDefaultClientScope } from "@/utils/permissions";
 import { useAuth } from "@/lib/auth-context";
 import { SERVICE_COLORS, SERVICE_ABBR } from "@/constants";
 import type { Client, Schedule, Todo } from "@/types";
@@ -96,15 +96,17 @@ function QuickScheduleCard({ schedule }: { schedule: Schedule }) {
   );
 }
 
-function TodayTodoCard({ todo, onToggle }: { todo: Todo; onToggle: (id: string, done: boolean) => void }) {
+function TodayTodoCard({ todo, onToggle }: { todo: Todo; onToggle?: (id: string, done: boolean) => void }) {
   return (
     <div className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border/60 hover:border-amber-300 transition-colors">
-      <input
-        type="checkbox"
-        checked={todo.isDone}
-        onChange={(e) => onToggle(todo.id, e.target.checked)}
-        className="shrink-0 w-4 h-4 rounded accent-amber-500"
-      />
+      {onToggle && (
+        <input
+          type="checkbox"
+          checked={todo.isDone}
+          onChange={(e) => onToggle(todo.id, e.target.checked)}
+          className="shrink-0 w-4 h-4 rounded accent-amber-500"
+        />
+      )}
       <div className="flex-1 min-w-0">
         <p className={`text-sm ${todo.isDone ? "line-through text-muted-foreground" : "text-foreground"}`}>
           {todo.clientName && <span className="text-amber-600 font-medium">[{todo.clientName}] </span>}
@@ -138,18 +140,26 @@ export function DashboardView() {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
 
-  const today = new Date();
+  const today = useMemo(() => new Date(), []);
   const todayStr = format(today, "yyyy-MM-dd");
   const weekEndStr = format(addDays(today, 7), "yyyy-MM-dd");
 
   useEffect(() => {
+    return subscribeDashboardClientsForUser(user, setClients);
+  }, [user]);
+
+  const clientScope = useMemo(
+    () => user ? getDefaultClientScope(user, clients) : [],
+    [user, clients],
+  );
+
+  useEffect(() => {
     const unsubs = [
-      subscribeClientsForUser(user, setClients),
-      subscribeSchedulesByDateRangeForUser(todayStr, weekEndStr, user, setSchedules),
-      subscribeTodosByDateRangeForUser(todayStr, todayStr, user, clients, setTodos),
+      subscribeSchedulesByDateRangeForUser(todayStr, weekEndStr, user, clientScope, setSchedules),
+      subscribeTodosByDateRangeForUser(todayStr, todayStr, user, clientScope, setTodos),
     ];
     return () => unsubs.forEach((u) => u());
-  }, [todayStr, weekEndStr, user, clients]);
+  }, [todayStr, weekEndStr, user, clientScope]);
 
   const assignedClients = useMemo(
     () => getAssignedClients(user, clients),
@@ -204,6 +214,7 @@ export function DashboardView() {
   // 통계
   const totalTodayHours = todaySchedules.reduce((acc, s) => acc + s.hours + (s.bonusHours ?? 0), 0);
   const incompleteTodos = todayTodos.filter((t) => !t.isDone).length;
+  const canWrite = user?.role === "admin" || user?.role === "staff";
 
   const handleTodoToggle = async (id: string, isDone: boolean) => {
     // Optimistic update handled by subscription
@@ -320,7 +331,7 @@ export function DashboardView() {
                 </div>
                 <div className="grid gap-2">
                   {todayTodos.map((t) => (
-                    <TodayTodoCard key={t.id} todo={t} onToggle={handleTodoToggle} />
+                    <TodayTodoCard key={t.id} todo={t} onToggle={canWrite ? handleTodoToggle : undefined} />
                   ))}
                 </div>
               </>

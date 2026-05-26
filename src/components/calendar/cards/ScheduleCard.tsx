@@ -5,9 +5,10 @@ import type { Schedule } from "@/types";
 interface Props {
   schedule: Schedule;
   onClick: (s: Schedule) => void;
+  readOnly?: boolean;
 }
 
-export function ScheduleCard({ schedule, onClick }: Props) {
+export function ScheduleCard({ schedule, onClick, readOnly = false }: Props) {
   const color = SERVICE_COLORS[schedule.service] ?? "#6B7280";
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
   const hoursDisplay = schedule.bonusHours 
@@ -16,7 +17,8 @@ export function ScheduleCard({ schedule, onClick }: Props) {
 
   return (
     <button
-      onClick={() => onClick(schedule)}
+      onClick={readOnly ? undefined : () => onClick(schedule)}
+      disabled={readOnly}
       className="w-full text-left rounded px-2 py-1.5 text-white transition-all duration-150 hover:brightness-110"
       style={{ backgroundColor: color }}
       title={`${schedule.clientName} · ${schedule.service} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}`}

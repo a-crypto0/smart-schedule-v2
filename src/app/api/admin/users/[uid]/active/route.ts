@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminAuth, adminDb, requireAdmin } from "@/lib/firebase-admin";
+import { getAdminAuth, getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 
 export const runtime = "nodejs";
 
@@ -15,6 +15,8 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid isActive" }, { status: 400 });
     }
 
+    const adminAuth = getAdminAuth();
+    const adminDb = getAdminDb();
     await Promise.all([
       adminDb.collection("users").doc(uid).update({ isActive }),
       adminAuth.updateUser(uid, { disabled: !isActive }),
@@ -23,7 +25,7 @@ export async function PATCH(
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    const status = message === "missing-token" ? 401 : message === "admin-required" ? 403 : 500;
+    const status = message === "missing-token" ? 401 : message === "admin-required" || message === "active-user-required" ? 403 : 500;
     return NextResponse.json({ error: message }, { status });
   }
 }

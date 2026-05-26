@@ -14,6 +14,18 @@ export interface PatternDatePlan {
   conflictDates: string[];
 }
 
+export interface PatternBatchPlanInput {
+  patterns: Pattern[];
+  year: number;
+  month: number;
+  holidaySet: Set<string>;
+  existingSchedules: Schedule[];
+}
+
+export interface PatternBatchDatePlan extends PatternDatePlan {
+  pattern: Pattern;
+}
+
 function getDatesForDayOfWeek(
   year: number,
   month: number,
@@ -45,6 +57,27 @@ export function getPatternDates(
     .sort();
 }
 
+function toPatternSchedule(pattern: Pattern, date: string): Schedule {
+  return {
+    id: `planned-${pattern.id}-${date}`,
+    date,
+    clientId: pattern.clientId,
+    clientName: pattern.clientName,
+    service: pattern.service,
+    workerId: pattern.workerId,
+    workerName: pattern.workerName,
+    startTime: pattern.startTime,
+    endTime: pattern.endTime,
+    hours: 0,
+    ...(pattern.isOvernightEnd && { isOvernightEnd: true }),
+    note: pattern.note,
+    createdBy: "",
+    updatedBy: "",
+    createdAt: "",
+    updatedAt: "",
+  };
+}
+
 export function buildPatternDatePlan({
   pattern,
   year,
@@ -54,33 +87,62 @@ export function buildPatternDatePlan({
 }: PatternDatePlanInput): PatternDatePlan {
   const okDates: string[] = [];
   const conflictDates: string[] = [];
+  const plannedSchedules = [...existingSchedules];
 
   for (const date of getPatternDates(pattern, year, month, holidaySet)) {
-    const daySlots = existingSchedules
-      .filter((s) => s.date === date)
-      .map((s) => ({
-        startTime: s.startTime,
-        endTime: s.endTime,
-        workerId: s.workerId,
-        clientId: s.clientId,
-        service: s.service,
-        id: s.id,
-      }));
+    const slots = plannedSchedules.map((s) => ({
+      date: s.date,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      isOvernightEnd: s.isOvernightEnd,
+      workerId: s.workerId,
+      clientId: s.clientId,
+      service: s.service,
+      id: s.id,
+    }));
     const slot = {
+      date,
       startTime: pattern.startTime,
       endTime: pattern.endTime,
+      isOvernightEnd: pattern.isOvernightEnd,
       workerId: pattern.workerId,
       clientId: pattern.clientId,
       service: pattern.service,
     };
-    const workerConflict = checkWorkerOverlap(slot, daySlots);
-    const clientConflict = checkClientOverlap(slot, daySlots);
+    const workerConflict = checkWorkerOverlap(slot, slots);
+    const clientConflict = checkClientOverlap(slot, slots);
     if (workerConflict.hasOverlap || clientConflict.hasOverlap) {
       conflictDates.push(date);
     } else {
       okDates.push(date);
+      plannedSchedules.push(toPatternSchedule(pattern, date));
     }
   }
 
   return { okDates, conflictDates };
+}
+
+export function buildPatternBatchPlan({
+  patterns,
+  year,
+  month,
+  holidaySet,
+  existingSchedules,
+}: PatternBatchPlanInput): PatternBatchDatePlan[] {
+  let plannedSchedules = [...existingSchedules];
+
+  return patterns.map((pattern) => {
+    const plan = buildPatternDatePlan({
+      pattern,
+      year,
+      month,
+      holidaySet,
+      existingSchedules: plannedSchedules,
+    });
+    plannedSchedules = [
+      ...plannedSchedules,
+      ...plan.okDates.map((date) => toPatternSchedule(pattern, date)),
+    ];
+    return { pattern, ...plan };
+  });
 }

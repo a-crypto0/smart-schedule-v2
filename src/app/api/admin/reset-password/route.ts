@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomInt } from "node:crypto";
-import { adminAuth, requireAdmin } from "@/lib/firebase-admin";
+import { getAdminAuth, requireAdmin } from "@/lib/firebase-admin";
 
 export const runtime = "nodejs";
 
@@ -20,12 +20,13 @@ export async function POST(request: NextRequest) {
     }
 
     const newPassword = generateTempPassword();
+    const adminAuth = getAdminAuth();
     await adminAuth.updateUser(uid, { password: newPassword });
 
     return NextResponse.json({ success: true, newPassword });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    const status = message === "missing-token" ? 401 : message === "admin-required" ? 403 : 500;
+    const status = message === "missing-token" ? 401 : message === "admin-required" || message === "active-user-required" ? 403 : 500;
     return NextResponse.json({ error: message }, { status });
   }
 }

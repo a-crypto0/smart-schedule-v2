@@ -23,9 +23,10 @@ interface Props {
   todo: Todo;
   onClick: (t: Todo) => void;
   onToggle: (id: string, isDone: boolean) => void;
+  readOnly?: boolean;
 }
 
-export function TodoCard({ todo, onClick, onToggle }: Props) {
+export function TodoCard({ todo, onClick, onToggle, readOnly = false }: Props) {
   const c = clientColor(todo.clientId);
   return (
     <div 
@@ -36,15 +37,18 @@ export function TodoCard({ todo, onClick, onToggle }: Props) {
         ${todo.isDone ? "opacity-50" : ""}
       `}
     >
-      <input
-        type="checkbox"
-        checked={todo.isDone}
-        onChange={(e) => { e.stopPropagation(); onToggle(todo.id, e.target.checked); }}
-        className="shrink-0 w-3 h-3 rounded cursor-pointer"
-        style={{ accentColor: c.accent }}
-      />
+      {!readOnly && (
+        <input
+          type="checkbox"
+          checked={todo.isDone}
+          onChange={(e) => { e.stopPropagation(); onToggle(todo.id, e.target.checked); }}
+          className="shrink-0 w-3 h-3 rounded cursor-pointer"
+          style={{ accentColor: c.accent }}
+        />
+      )}
       <button
-        onClick={() => onClick(todo)}
+        onClick={readOnly ? undefined : () => onClick(todo)}
+        disabled={readOnly}
         className={`flex-1 text-left text-[11px] leading-none truncate ${todo.isDone ? "line-through text-muted-foreground" : "text-foreground"}`}
       >
         {todo.startTime && <span className={`${c.text} mr-1 font-medium`}>{todo.startTime}</span>}

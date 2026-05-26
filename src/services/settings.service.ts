@@ -44,6 +44,30 @@ export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Clie
   return subscribeClients(cb);
 }
 
+export function subscribeDashboardClientsForUser(user: AppUser | null, cb: (clients: Client[]) => void): Unsubscribe {
+  if (!user) {
+    cb([]);
+    return () => {};
+  }
+  if (user.role === "staff" || user.role === "worker") {
+    const q = query(
+      collection(db, COLLECTIONS.CLIENTS),
+      where("assignedStaffIds", "array-contains", user.uid),
+      where("isActive", "==", true),
+    );
+    return onSnapshot(q,
+      (snap) => {
+        const clients = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as Client))
+          .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+        cb(clients);
+      },
+      (err) => console.error("subscribeDashboardClientsForUser:", err),
+    );
+  }
+  return subscribeClients(cb);
+}
+
 export async function saveClient(data: Partial<Client>, id?: string): Promise<void> {
   if (id) {
     await updateDoc(doc(db, COLLECTIONS.CLIENTS, id), {

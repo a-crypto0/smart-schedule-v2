@@ -25,7 +25,7 @@ export function calcActiveSupportCarryover(
     return client.활동지원InitialCarryover ?? 0;
   }
 
-  let balance = 0;
+  let balance = client.활동지원InitialCarryover ?? 0;
   // 시작월부터 targetMonth 이전까지 계산
   for (let m = startMonth; m < targetMonth; m++) {
     const prefix = `${targetYear}-${String(m).padStart(2, "0")}-`;

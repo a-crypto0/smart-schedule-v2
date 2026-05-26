@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import { deleteField } from "firebase/firestore";
 import { subscribeClients, saveClient, deleteClient, subscribeStaffAndWorkers } from "@/services/settings.service";
-import { logAuditEvent } from "@/services/audit.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
 import { Modal } from "@/components/ui/Modal";
@@ -19,7 +18,6 @@ function ServiceLimitModal({
   client: Client;
   onClose: () => void;
 }) {
-  const { user } = useAuth();
   // 활동지원: 바우처별 개별 입력 (복지부만 이월)
   const [voucher, setVoucher] = useState({
     복지부: client.활동지원Voucher?.복지부 !== undefined ? String(client.활동지원Voucher.복지부) : "",
@@ -148,12 +146,6 @@ function ServiceLimitModal({
       updates["장기요양MonthlyAmount"] = ltcAmountN !== undefined ? ltcAmountN : deleteField();
       updates["돌봄코치AnnualLimit"] = annualN !== undefined ? annualN : deleteField();
       await saveClient(updates as Partial<Client>, client.id);
-      if (user) {
-        await logAuditEvent(user.uid, user.name, "update", "clients", client.id, {
-          resourceName: `${client.name} · 서비스 한도`,
-          after: updates,
-        });
-      }
       toast.success("한도가 저장됐습니다.");
       onClose();
     } catch {
@@ -162,7 +154,6 @@ function ServiceLimitModal({
   };
 
   const hasCareCoachLimit = limits["돌봄코치"].trim() !== "";
-  const hasAnyLtc = LTC_SERVICES.some((s) => ltcLimits[s].trim() !== "") || ltcGrade || ltcAmount.trim() !== "";
 
   return (
     <Modal isOpen onClose={onClose} title={`${client.name} — 서비스별 월 한도`}>
@@ -348,7 +339,7 @@ function AssignedStaffModal({
   client: Client;
   onClose: () => void;
 }) {
-  const { user, isAdmin, isStaff } = useAuth();
+  const { isAdmin } = useAuth();
   const [staffList, setStaffList] = useState<AppUser[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set(client.assignedStaffIds || []));
 
@@ -358,19 +349,18 @@ function AssignedStaffModal({
   const selectableStaffList = isAdmin() ? staffList : staffList.filter((u) => u.role === "worker");
 
   const handleSave = async () => {
-    // staff는 worker만 저장할 수 있도록 필터링
+    // staff는 worker 배정만 변경하며, 기존 비-worker 배정은 보존한다.
+    const editableWorkerIds = new Set(staffList.filter((user) => user.role === "worker").map((user) => user.uid));
+    const retainedAssignments = client.assignedStaffIds.filter((uid) => !editableWorkerIds.has(uid));
     const savingUsers = isAdmin()
       ? Array.from(selected)
-      : Array.from(selected).filter((uid) => staffList.find((u) => u.uid === uid)?.role === "worker");
+      : [
+          ...retainedAssignments,
+          ...Array.from(selected).filter((uid) => editableWorkerIds.has(uid)),
+        ];
 
     try {
       await saveClient({ assignedStaffIds: savingUsers }, client.id);
-      if (user) {
-        await logAuditEvent(user.uid, user.name, "update", "clients", client.id, {
-          resourceName: `${client.name} · 담당자`,
-          after: { assignedStaffIds: savingUsers },
-        });
-      }
       toast.success("담당자가 저장됐습니다.");
       onClose();
     } catch {
@@ -444,7 +434,7 @@ function AssignedStaffModal({
 }
 
 export function ClientList() {
-  const { user, isAdmin, isStaff } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
   const [newName, setNewName] = useState("");
   const [limitTarget, setLimitTarget] = useState<Client | null>(null);
@@ -497,12 +487,6 @@ export function ClientList() {
     for (const client of csvPreview) {
       try {
         await saveClient({ name: client.name, assignedStaffIds: [], isActive: true });
-        if (user) {
-          await logAuditEvent(user.uid, user.name, "create", "clients", "", {
-            resourceName: client.name,
-            details: "CSV 일괄 등록",
-          });
-        }
         successCount++;
       } catch (err) {
         failedItems.push({
@@ -533,23 +517,10 @@ export function ClientList() {
   };
 
   const handleAdd = async () => {
-    if (!newName.trim() || !user) return;
+    if (!newName.trim()) return;
     try {
       const clientData = { name: newName.trim(), assignedStaffIds: [], isActive: true };
       await saveClient(clientData);
-
-      // 감사 로그 기록
-      await logAuditEvent(
-        user.uid,
-        user.name,
-        "create",
-        "clients",
-        "",
-        {
-          resourceName: newName.trim(),
-          after: clientData,
-        }
-      );
 
       setNewName("");
       toast.success("대상자가 추가됐습니다.");
@@ -560,22 +531,8 @@ export function ClientList() {
 
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`"${name}"을(를) 비활성화하시겠습니까?`)) return;
-    if (!user) return;
     try {
       await deleteClient(id);
-
-      // 감사 로그 기록
-      await logAuditEvent(
-        user.uid,
-        user.name,
-        "delete",
-        "clients",
-        id,
-        {
-          resourceName: name,
-          details: "비활성화",
-        }
-      );
 
       toast.success("비활성화됐습니다.");
     } catch {
@@ -595,20 +552,22 @@ export function ClientList() {
         </div>
       </div>
 
-      {/* Add Form */}
-      <div className="flex gap-2">
-        <input
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleAdd()}
-          placeholder="대상자 이름을 입력하세요"
-          className="settings-input flex-1"
-        />
-        <Button size="sm" onClick={handleAdd}>추가</Button>
-      </div>
+      {isAdmin() && (
+        <>
+          {/* Add Form */}
+          <div className="flex gap-2">
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+              placeholder="대상자 이름을 입력하세요"
+              className="settings-input flex-1"
+            />
+            <Button size="sm" onClick={handleAdd}>추가</Button>
+          </div>
 
-      {/* CSV Upload */}
-      <div className="bg-emerald-50/50 rounded-xl p-4 space-y-3 border border-emerald-200/50">
+          {/* CSV Upload */}
+          <div className="bg-emerald-50/50 rounded-xl p-4 space-y-3 border border-emerald-200/50">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -672,7 +631,9 @@ export function ClientList() {
             </Button>
           </div>
         )}
-      </div>
+          </div>
+        </>
+      )}
 
       {/* Client List */}
       <div>
@@ -704,17 +665,14 @@ export function ClientList() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={() => setStaffTarget(c)}
-                      disabled={isReadonly}
-                      className={`text-xs px-2 py-1 rounded-lg border transition-colors ${
-                        isReadonly
-                          ? "text-muted-foreground/50 border-border/50 cursor-not-allowed"
-                          : "text-muted-foreground hover:text-foreground border-border hover:bg-muted"
-                      }`}
-                    >
-                      담당자
-                    </button>
+                    {isAdmin() && (
+                      <button
+                        onClick={() => setStaffTarget(c)}
+                        className="text-xs px-2 py-1 rounded-lg border transition-colors text-muted-foreground hover:text-foreground border-border hover:bg-muted"
+                      >
+                        담당자
+                      </button>
+                    )}
                     <button
                       onClick={() => setLimitTarget(c)}
                       disabled={isReadonly}
@@ -750,7 +708,7 @@ export function ClientList() {
       {limitTarget && (
         <ServiceLimitModal client={limitTarget} onClose={() => setLimitTarget(null)} />
       )}
-      {staffTarget && (
+      {staffTarget && isAdmin() && (
         <AssignedStaffModal client={staffTarget} onClose={() => setStaffTarget(null)} />
       )}
     </div>

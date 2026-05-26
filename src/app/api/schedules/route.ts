@@ -1,0 +1,269 @@
+import { NextRequest, NextResponse } from "next/server";
+import { type DocumentData, type DocumentReference, type Transaction } from "firebase-admin/firestore";
+import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
+import { SERVICES } from "@/constants";
+import { checkClientOverlap, checkWorkerOverlap } from "@/utils/overlap";
+import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
+import {
+  calcCareCoachUsedHours,
+  isSchedulableClient,
+  isValidDateString,
+  isValidTimeString,
+  resolveCareCoachAnnualLimit,
+} from "@/utils/scheduleMutation";
+import type { Client, Schedule } from "@/types";
+
+export const runtime = "nodejs";
+
+type ScheduleInput = Pick<Schedule,
+  "date" | "clientId" | "service" | "workerId" | "startTime" | "endTime" | "note"
+> & {
+  id?: string;
+  isOvernightEnd?: boolean;
+};
+
+const MAX_BATCH_SIZE = 500;
+
+function shiftDate(date: string, amount: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + amount)).toISOString().slice(0, 10);
+}
+
+function occupiedDates(item: ScheduleInput): string[] {
+  return item.isOvernightEnd ? [item.date, shiftDate(item.date, 1)] : [item.date];
+}
+
+function validateInput(value: unknown): ScheduleInput {
+  const item = value as Partial<ScheduleInput>;
+  if (
+    !item ||
+    typeof item.date !== "string" ||
+    typeof item.clientId !== "string" ||
+    typeof item.service !== "string" ||
+    typeof item.workerId !== "string" ||
+    typeof item.startTime !== "string" ||
+    typeof item.endTime !== "string" ||
+    typeof item.note !== "string" ||
+    !SERVICES.includes(item.service as (typeof SERVICES)[number]) ||
+    !isValidDateString(item.date) ||
+    !isValidTimeString(item.startTime) ||
+    !isValidTimeString(item.endTime) ||
+    (item.isOvernightEnd !== undefined && typeof item.isOvernightEnd !== "boolean")
+  ) {
+    throw new Error("invalid-schedule-input");
+  }
+  if (!item.isOvernightEnd && item.startTime >= item.endTime) throw new Error("invalid-time-range");
+  return {
+    ...(typeof item.id === "string" && { id: item.id }),
+    date: item.date,
+    clientId: item.clientId,
+    service: item.service,
+    workerId: item.workerId,
+    startTime: item.startTime,
+    endTime: item.endTime,
+    note: item.note,
+    ...(item.isOvernightEnd && { isOvernightEnd: true }),
+  };
+}
+
+function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefined }): Schedule {
+  return { id: doc.id, ...doc.data() } as Schedule;
+}
+
+async function readReferencedDocs(
+  transaction: Transaction,
+  items: ScheduleInput[],
+  existingById: Map<string, Schedule>,
+) {
+  const db = getAdminDb();
+  const clientIds = new Set(items.map((item) => item.clientId));
+  const workerIds = new Set(items.map((item) => item.workerId));
+  existingById.forEach((item) => clientIds.add(item.clientId));
+  const clientRefs = [...clientIds].map((id) => db.collection("clients").doc(id));
+  const workerRefs = [...workerIds].map((id) => db.collection("users").doc(id));
+  const clientSnaps = clientRefs.length ? await transaction.getAll(...clientRefs) : [];
+  const workerSnaps = workerRefs.length ? await transaction.getAll(...workerRefs) : [];
+  return {
+    clients: new Map(clientSnaps.map((snap) => [snap.id, { id: snap.id, ...snap.data() } as Client])),
+    workers: new Map(workerSnaps.map((snap) => [snap.id, snap.data()])),
+  };
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const editor = await requireScheduleEditor(request.headers.get("authorization"));
+    const body = await request.json();
+    const values = Array.isArray(body.items) ? body.items : [];
+    if (values.length < 1 || values.length > MAX_BATCH_SIZE) {
+      return NextResponse.json({ error: "Invalid schedule batch size" }, { status: 400 });
+    }
+    const items: ScheduleInput[] = values.map((value: unknown) => validateInput(value));
+    const mutatingIds = new Set(items.flatMap((item) => item.id ? [item.id] : []));
+    const db = getAdminDb();
+    const now = new Date().toISOString();
+
+    await db.runTransaction(async (transaction) => {
+      const updateRefs = items
+        .filter((item): item is ScheduleInput & { id: string } => Boolean(item.id))
+        .map((item) => db.collection("schedules").doc(item.id));
+      const updateSnaps = updateRefs.length ? await transaction.getAll(...updateRefs) : [];
+      const existingById = new Map(updateSnaps.map((snap) => [snap.id, mapScheduleDoc(snap)]));
+      if (updateSnaps.some((snap) => !snap.exists)) throw new Error("schedule-not-found");
+
+      const { clients, workers } = await readReferencedDocs(transaction, items, existingById);
+      const lockIds = new Set<string>();
+      items.forEach((item) => {
+        occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`));
+        if (item.service === "돌봄코치") {
+          lockIds.add(`annual-${item.date.slice(0, 4)}-${item.clientId}`);
+        }
+      });
+      existingById.forEach((item) => occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`)));
+      const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
+      if (lockRefs.length) await transaction.getAll(...lockRefs);
+
+      const minDate = [...items, ...existingById.values()]
+        .map((item) => shiftDate(item.date, -1))
+        .sort()[0];
+      const maxDate = [...items, ...existingById.values()]
+        .map((item) => shiftDate(item.date, 1))
+        .sort()
+        .at(-1)!;
+      const conflictSnap = await transaction.get(
+        db.collection("schedules").where("date", ">=", minDate).where("date", "<=", maxDate),
+      );
+      let plannedSchedules = conflictSnap.docs.map(mapScheduleDoc);
+
+      const dates = new Set(items.flatMap((item) => occupiedDates(item)));
+      const holidaySnaps = dates.size
+        ? await transaction.getAll(...[...dates].map((date) => db.collection("holidays").doc(date)))
+        : [];
+      const holidaySet = new Set(holidaySnaps.filter((snap) => snap.exists).map((snap) => snap.id));
+      const annualYears = new Set(items.filter((item) => item.service === "돌봄코치").map((item) => item.date.slice(0, 4)));
+      const annualSchedules = new Map<string, Schedule[]>();
+      for (const year of annualYears) {
+        const snap = await transaction.get(
+          db.collection("schedules").where("date", ">=", `${year}-01-01`).where("date", "<=", `${year}-12-31`),
+        );
+        annualSchedules.set(year, snap.docs.map(mapScheduleDoc));
+      }
+      const annualPlannedSchedules = new Map(
+        [...annualSchedules].map(([year, schedules]) => [
+          year,
+          schedules.filter((schedule) => !mutatingIds.has(schedule.id)),
+        ]),
+      );
+
+      for (const item of items) {
+        const existing = item.id ? existingById.get(item.id) : undefined;
+        const client = clients.get(item.clientId);
+        const worker = workers.get(item.workerId);
+        if (!isSchedulableClient(client)) throw new Error("inactive-client");
+        if (!worker || worker.role !== "worker" || !worker.isActive) throw new Error("invalid-assignment");
+        if (!client.assignedStaffIds?.includes(item.workerId)) throw new Error("invalid-assignment");
+        if (editor.role === "staff") {
+          if (!client.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
+          if (existing && !clients.get(existing.clientId)?.assignedStaffIds?.includes(editor.uid)) {
+            throw new Error("unassigned-client");
+          }
+        }
+
+        plannedSchedules = plannedSchedules.filter((schedule) => schedule.id !== item.id);
+        const slot = {
+          date: item.date,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          isOvernightEnd: item.isOvernightEnd ?? false,
+          workerId: item.workerId,
+          clientId: item.clientId,
+          service: item.service,
+          id: item.id,
+        };
+        const slots = plannedSchedules.map((schedule) => ({
+          date: schedule.date,
+          startTime: schedule.startTime,
+          endTime: schedule.endTime,
+          isOvernightEnd: schedule.isOvernightEnd ?? false,
+          workerId: schedule.workerId,
+          clientId: schedule.clientId,
+          service: schedule.service,
+          id: schedule.id,
+        }));
+        if (checkWorkerOverlap(slot, slots).hasOverlap || checkClientOverlap(slot, slots).hasOverlap) {
+          throw new Error("schedule-overlap");
+        }
+
+        const result = calcWork({
+          date: item.date,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          service: item.service,
+          isOvernightEnd: item.isOvernightEnd ?? false,
+        }, holidaySet);
+        let hasWarning = false;
+        const limitHours = getDailyLimitHours(item.service);
+        if (limitHours !== undefined) {
+          const sameServiceHours = plannedSchedules
+            .filter((schedule) =>
+              schedule.date === item.date &&
+              schedule.workerId === item.workerId &&
+              schedule.service === item.service
+            )
+            .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
+          if (sameServiceHours + result.effectiveHours > limitHours) {
+            if (isDailyLimitHard(item.service)) throw new Error("daily-limit-exceeded");
+            hasWarning = true;
+          }
+        }
+        if (item.service === "돌봄코치") {
+          const year = item.date.slice(0, 4);
+          const annualLimit = resolveCareCoachAnnualLimit(client);
+          const annual = calcCareCoachUsedHours(item.clientId, annualPlannedSchedules.get(year) ?? []);
+          if (annual + result.effectiveHours > annualLimit) throw new Error("annual-limit-exceeded");
+        }
+
+        const ref: DocumentReference = item.id
+          ? db.collection("schedules").doc(item.id)
+          : db.collection("schedules").doc();
+        const data = {
+          date: item.date,
+          clientId: item.clientId,
+          clientName: client.name,
+          service: item.service,
+          workerId: item.workerId,
+          workerName: worker.name,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          hours: result.effectiveHours,
+          ...(result.bonusHours > 0 && { bonusHours: result.bonusHours }),
+          ...(item.isOvernightEnd && { isOvernightEnd: true }),
+          ...(hasWarning && { hasWarning: true }),
+          note: item.note,
+          createdBy: existing?.createdBy ?? editor.uid,
+          updatedBy: editor.uid,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        };
+        transaction.set(ref, data);
+        const plannedSchedule = { id: item.id ?? `new-${ref.id}`, ...data };
+        plannedSchedules.push(plannedSchedule);
+        if (item.service === "돌봄코치") {
+          annualPlannedSchedules.get(item.date.slice(0, 4))?.push(plannedSchedule);
+        }
+      }
+
+      lockRefs.forEach((ref) => transaction.set(ref, { updatedAt: now, updatedBy: editor.uid }, { merge: true }));
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Internal server error";
+    const status =
+      message === "missing-token" ? 401
+      : message === "editor-required" || message === "active-user-required" || message === "unassigned-client" ? 403
+      : message.startsWith("invalid-") || message.endsWith("-not-found") ? 400
+      : message.endsWith("-exceeded") || message === "schedule-overlap" || message === "inactive-client" ? 409
+      : 500;
+    return NextResponse.json({ error: message }, { status });
+  }
+}

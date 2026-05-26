@@ -158,19 +158,3 @@ export interface UnitPrice {
   createdAt: ISOTimestamp;
   updatedAt?: ISOTimestamp;
 }
-
-export interface AuditLog {
-  id: string;
-  timestamp: ISOTimestamp;
-  userId: string;
-  userName: string;
-  action: "create" | "update" | "delete";
-  resource: string;  // "schedules" | "todos" | "houseCoachShifts" | "patterns" | "clients" | "workers"
-  resourceId: string;
-  resourceName?: string;
-  changes?: {
-    before?: Record<string, any>;
-    after?: Record<string, any>;
-  };
-  details?: string;
-}

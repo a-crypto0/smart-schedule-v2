@@ -25,7 +25,7 @@ export interface ParseError {
  */
 export function parseCSV(csvText: string): string[][] {
   // UTF-8 BOM 제거
-  let text = csvText.startsWith("\uFEFF") ? csvText.slice(1) : csvText;
+  const text = csvText.startsWith("\uFEFF") ? csvText.slice(1) : csvText;
 
   const lines = text.trim().split("\n");
   return lines.map((line) => {

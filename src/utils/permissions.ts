@@ -24,11 +24,12 @@ export function canViewClient(user: AppUser | null, clientId: string, clients: C
  */
 export function canEditSchedule(user: AppUser | null, schedule: Schedule, clients: Client[]): boolean {
   if (!user || user.role === "coach" || user.role === "worker") return false;
+  if (user.role === "admin") return true;
 
   const client = clients.find((c) => c.id === schedule.clientId);
   if (!client) return false;
 
-  // admin/staff: 담당 클라이언트의 스케줄만 수정 가능
+  // staff: 담당 클라이언트의 스케줄만 수정 가능
   return client.assignedStaffIds?.includes(user.uid!) ?? false;
 }
 
@@ -37,13 +38,14 @@ export function canEditSchedule(user: AppUser | null, schedule: Schedule, client
  */
 export function canEditTodo(user: AppUser | null, todo: Todo, clients: Client[]): boolean {
   if (!user || user.role === "coach" || user.role === "worker") return false;
+  if (user.role === "admin") return true;
 
   if (!todo.clientId) return false;
 
   const client = clients.find((c) => c.id === todo.clientId);
   if (!client) return false;
 
-  // admin/staff: 담당 클라이언트의 할일만 수정 가능
+  // staff: 담당 클라이언트의 할일만 수정 가능
   return client.assignedStaffIds?.includes(user.uid!) ?? false;
 }
 
@@ -52,8 +54,8 @@ export function canEditTodo(user: AppUser | null, todo: Todo, clients: Client[])
  */
 export function getAssignedClients(user: AppUser | null, clients: Client[]): Client[] {
   if (!user) return [];
-  if (user.role === "coach") return clients; // 주거코치는 모든 클라이언트
-  if (user.role === "worker" || user.role === "staff" || user.role === "admin") {
+  if (user.role === "admin" || user.role === "coach") return clients;
+  if (user.role === "worker" || user.role === "staff") {
     return clients.filter((c) => c.assignedStaffIds?.includes(user.uid!));
   }
   return [];
@@ -64,7 +66,7 @@ export function getAssignedClients(user: AppUser | null, clients: Client[]): Cli
  */
 export function isAssignedToClient(user: AppUser | null, clientId: string, clients: Client[]): boolean {
   if (!user) return false;
-  if (user.role === "coach") return true;
+  if (user.role === "admin") return true;
 
   const client = clients.find((c) => c.id === clientId);
   if (!client) return false;
@@ -107,10 +109,39 @@ export function isTimeOverlap(
  */
 export function isReadOnlyClient(user: AppUser | null, clientId: string, clients: Client[]): boolean {
   if (!user || user.role === "worker" || user.role === "coach") return false;
+  if (user.role === "admin") return false;
 
   const client = clients.find((c) => c.id === clientId);
   if (!client) return false;
 
   // 담당 클라이언트가 아니면 읽기만 가능
   return !client.assignedStaffIds?.includes(user.uid!);
+}
+
+export function historicalCacheKey(
+  user: AppUser,
+  year: number,
+  month: number,
+  clientScope: string[] | null = null,
+): string {
+  const scopeKey = clientScope === null ? "all" : [...clientScope].sort().join(",") || "none";
+  return `historical-${user.uid}-${user.role}-${year}-${month}-${scopeKey}`;
+}
+
+export function getDefaultClientScope(user: AppUser, clients: Client[]): string[] | null {
+  if (user.role === "admin" || user.role === "coach") return null;
+  return clients
+    .filter((client) => client.assignedStaffIds?.includes(user.uid) ?? false)
+    .map((client) => client.id);
+}
+
+export function getVisibleClientScope(
+  user: AppUser,
+  clients: Client[],
+  explicitlySelectedIds: string[],
+): string[] | null {
+  if ((user.role === "admin" || user.role === "staff") && explicitlySelectedIds.length > 0) {
+    return explicitlySelectedIds;
+  }
+  return getDefaultClientScope(user, clients);
 }

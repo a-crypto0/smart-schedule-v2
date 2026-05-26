@@ -103,12 +103,6 @@ export default function LoginPage() {
               초기 설정
             </a>
           </p>
-          <p>
-            지원인력이신가요?{" "}
-            <a href="/signup" className="text-primary font-medium hover:underline">
-              회원가입하기
-            </a>
-          </p>
         </div>
       </div>
     </div>

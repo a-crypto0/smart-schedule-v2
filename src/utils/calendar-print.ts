@@ -2,8 +2,7 @@
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import type { Schedule, Todo, HouseCoachShift, Client } from "@/types";
-import { startOfMonth, endOfMonth, startOfWeek, addDays, format, isSameMonth } from "date-fns";
-import { SERVICE_COLORS } from "@/constants";
+import { startOfWeek, addDays, format, isSameMonth } from "date-fns";
 
 /**
  * 화면에 렌더링된 달력 DOM 요소를 캡처해 PDF로 저장.
@@ -293,7 +292,6 @@ export async function generateCalendarPDF(options: PrintOptions): Promise<void> 
     schedules,
     todos,
     coachShifts = [],
-    clients,
     filteredClientIds,
   } = options;
 
@@ -366,7 +364,7 @@ export async function generateCalendarPDF(options: PrintOptions): Promise<void> 
 
     // Check if we need a new page
     if (y + cellHeight > pageHeight - margin) {
-      addPageFooter(doc, year, month);
+      addPageFooter(doc);
       doc.addPage();
       y = margin;
 
@@ -453,11 +451,11 @@ export async function generateCalendarPDF(options: PrintOptions): Promise<void> 
     y += cellHeight;
   }
 
-  addPageFooter(doc, year, month);
+  addPageFooter(doc);
   doc.save(`schedule_${year}-${String(month).padStart(2, "0")}.pdf`);
 }
 
-function addPageFooter(doc: jsPDF, year: number, month: number) {
+function addPageFooter(doc: jsPDF) {
   const pageHeight = 210;
   const margin = 10;
   const totalPages = doc.getNumberOfPages();

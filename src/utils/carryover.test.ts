@@ -32,6 +32,19 @@ function schedule(partial: Partial<Schedule>): Schedule {
 }
 
 describe("calcActiveSupportCarryover", () => {
+  it("seeds the first computed remainder with the configured initial carryover", () => {
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 5 },
+      [schedule({ date: "2026-01-10", service: "활동지원", hours: 10 })],
+      2026,
+      2,
+    );
+
+    expect(carryover).toBe(35);
+  });
+
   it("subtracts only effective hours, not bonus hours", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",

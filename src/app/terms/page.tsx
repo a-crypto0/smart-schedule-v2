@@ -26,7 +26,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-lg font-semibold text-foreground mb-3">이용약관</h2>
             <div className="text-sm text-muted-foreground space-y-2">
-              <p>본 근무표 관리 시스템("서비스")을 이용하시는 경우, 다음 약관에 동의하는 것으로 간주됩니다.</p>
+              <p>본 근무표 관리 시스템(&quot;서비스&quot;)을 이용하시는 경우, 다음 약관에 동의하는 것으로 간주됩니다.</p>
               <p>1. 사용자는 자신의 계정정보에 대한 모든 책임을 지며, 서비스 이용 중 발생하는 모든 활동에 대해 책임집니다.</p>
               <p>2. 서비스는 근무표 관리, 바우처 추적, 스케줄 관리를 위한 목적으로만 사용되어야 합니다.</p>
               <p>3. 사용자는 타인의 계정을 무단으로 사용하거나, 시스템 보안을 훼손하는 행위를 하지 않기로 약속합니다.</p>

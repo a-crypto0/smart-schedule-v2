@@ -117,11 +117,6 @@ function calcSegmentBonusMinutes(
     bonusMin += seg.rawMin * (LTC_SERVICES.has(service) ? 0.3 : 0.5);
   }
 
-  // Type A (활동지원): 일 가산 최대 4시간 캡
-  if (TYPE_A_SERVICES.has(service)) {
-    bonusMin = Math.min(bonusMin, 4 * 60);
-  }
-
   return bonusMin;
 }
 
@@ -156,10 +151,13 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
   const breakMinutes = calcBreakMinutes(rawMinutes, input.service);
   const effectiveMinutes = rawMinutes - breakMinutes;
 
-  const bonusMinutes = segs.reduce(
+  let bonusMinutes = segs.reduce(
     (s, seg) => s + calcSegmentBonusMinutes(seg, input.service, holidaySet),
     0,
   );
+  if (TYPE_A_SERVICES.has(input.service)) {
+    bonusMinutes = Math.min(bonusMinutes, 4 * 60);
+  }
 
   const totalMinutes = effectiveMinutes + bonusMinutes;
   const effectiveHours = effectiveMinutes / 60;

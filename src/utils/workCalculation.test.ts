@@ -18,4 +18,19 @@ describe("calcWork", () => {
     expect(result.bonusHours).toBe(0);
     expect(result.totalHours).toBe(1);
   });
+
+  it("caps activity-support bonus once across both holiday overnight segments", () => {
+    const result = calcWork(
+      {
+        date: "2026-06-01",
+        startTime: "18:00",
+        endTime: "06:00",
+        service: "활동지원",
+        isOvernightEnd: true,
+      },
+      new Set(["2026-06-01", "2026-06-02"]),
+    );
+
+    expect(result.bonusMinutes).toBe(240);
+  });
 });

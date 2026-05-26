@@ -2,8 +2,10 @@
 // Pure functions — no Firebase dependency
 
 export interface TimeSlot {
+  date?: string;       // "YYYY-MM-DD"; needed for overnight cross-date checks
   startTime: string;  // "HH:MM"
   endTime: string;
+  isOvernightEnd?: boolean;
   workerId: string;
   clientId: string;
   service?: string;
@@ -15,12 +17,34 @@ function toMinutes(t: string): number {
   return h * 60 + m;
 }
 
+function toDateMinutes(date: string): number {
+  const [year, month, day] = date.split("-").map(Number);
+  return Date.UTC(year, month - 1, day) / (60 * 1000);
+}
+
+function toAbsoluteRange(slot: TimeSlot): { start: number; end: number } | undefined {
+  if (!slot.date) return undefined;
+
+  const dayStart = toDateMinutes(slot.date);
+  return {
+    start: dayStart + toMinutes(slot.startTime),
+    end: dayStart + toMinutes(slot.endTime) + (slot.isOvernightEnd ? 24 * 60 : 0),
+  };
+}
+
 function timesOverlap(
-  aStart: string, aEnd: string,
-  bStart: string, bEnd: string
+  a: TimeSlot,
+  b: TimeSlot,
 ): boolean {
-  const as = toMinutes(aStart), ae = toMinutes(aEnd);
-  const bs = toMinutes(bStart), be = toMinutes(bEnd);
+  const absoluteA = toAbsoluteRange(a);
+  const absoluteB = toAbsoluteRange(b);
+  if (absoluteA && absoluteB) {
+    return absoluteA.start < absoluteB.end && absoluteA.end > absoluteB.start;
+  }
+
+  // Date-scoped legacy callers can still compare ordinary same-day intervals.
+  const as = toMinutes(a.startTime), ae = toMinutes(a.endTime);
+  const bs = toMinutes(b.startTime), be = toMinutes(b.endTime);
   return as < be && ae > bs;
 }
 
@@ -37,7 +61,7 @@ export function checkWorkerOverlap(
     (s) =>
       s.id !== newSlot.id &&
       s.workerId === newSlot.workerId &&
-      timesOverlap(newSlot.startTime, newSlot.endTime, s.startTime, s.endTime)
+      timesOverlap(newSlot, s)
   );
   if (conflicts.length === 0) return { hasOverlap: false, message: "" };
   return {
@@ -87,7 +111,7 @@ export function checkClientOverlap(
   const conflicts = existingSlots.filter((s) => {
     if (s.id === newSlot.id) return false;
     if (s.clientId !== newSlot.clientId) return false;
-    if (!timesOverlap(newSlot.startTime, newSlot.endTime, s.startTime, s.endTime)) return false;
+    if (!timesOverlap(newSlot, s)) return false;
 
     const existSvc = s.service ?? "";
 

@@ -4,13 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES } from "@/constants";
-import { saveSchedule, deleteSchedule } from "@/services/schedule.service";
-import { logAuditEvent } from "@/services/audit.service";
+import { saveSchedule, deleteSchedule, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation } from "@/services/schedule.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard, getSeniorSessionCount } from "@/utils/workCalculation";
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
 import { useAuth } from "@/lib/auth-context";
-import { canEditSchedule, isAssignedToClient, isReadOnlyClient } from "@/utils/permissions";
+import { isAssignedToClient } from "@/utils/permissions";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
 
@@ -18,14 +17,12 @@ interface Props {
   state: ScheduleModalState;
   clients: Client[];
   workers: Worker[];
-  existingSchedules: Schedule[];
   holidays: Set<string>;
-  historicalSchedules: Schedule[];  // Jan ~ prev month (이월 계산용)
   allMonthSchedules: Schedule[];    // 이번달 전체 (돌봄코치 연간 합산용)
   onClose: () => void;
 }
 
-export function ScheduleModal({ state, clients, workers, existingSchedules, holidays, historicalSchedules, allMonthSchedules, onClose }: Props) {
+export function ScheduleModal({ state, clients, workers, holidays, allMonthSchedules, onClose }: Props) {
   const { user } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState<{
@@ -92,6 +89,13 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     const client = clients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
     if (!client || !worker || !calcResult) return;
+    let validationSchedules: Schedule[];
+    try {
+      validationSchedules = await fetchSchedulesForMutationDate(state.date!);
+    } catch {
+      toast.error("중복 검사를 위한 근무 데이터를 불러오지 못했습니다.");
+      return;
+    }
 
     // 권한 체크: admin/staff는 담당 대상자만 수정 가능
     const isAssigned = isAssignedToClient(user, form.clientId, clients);
@@ -101,16 +105,18 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     }
 
     // 돌봄코치 연간 한도 체크 (하드 리밋)
-    if (form.service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined) {
+    if (form.service === "돌봄코치") {
+      const annualLimit = client.돌봄코치AnnualLimit ?? 240;
+      const annualSchedules = await fetchSchedulesForYearValidation(new Date(state.date!).getFullYear());
       const { remainingAnnual } = calcCareCoachAnnualStats(
         form.clientId,
-        client.돌봄코치AnnualLimit,
-        historicalSchedules,
-        allMonthSchedules.filter((s) => s.id !== state.data?.id),
+        annualLimit,
+        [],
+        annualSchedules.filter((s) => s.id !== state.data?.id),
         new Date(state.date!).getFullYear(),
       );
       if (remainingAnnual - calcResult.effectiveHours < 0) {
-        toast.error(`연간 한도 ${client.돌봄코치AnnualLimit}h를 초과합니다. (잔여 ${remainingAnnual.toFixed(1)}h)`);
+        toast.error(`연간 한도 ${annualLimit}h를 초과합니다. (잔여 ${remainingAnnual.toFixed(1)}h)`);
         return;
       }
     }
@@ -133,8 +139,13 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     let hasWarning = false;
     const limitH = getDailyLimitHours(form.service);
     if (limitH !== undefined) {
-      const todayHours = existingSchedules
-        .filter((s) => s.id !== state.data?.id && s.workerId === form.workerId)
+      const todayHours = validationSchedules
+        .filter((s) =>
+          s.id !== state.data?.id &&
+          s.date === state.date &&
+          s.workerId === form.workerId &&
+          s.service === form.service
+        )
         .reduce((sum, s) => sum + (s.hours ?? 0), 0);
       const newHours = calcResult.effectiveHours;
       if (todayHours + newHours > limitH) {
@@ -148,13 +159,17 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
       }
     }
 
-    const slots = existingSchedules.map((s) => ({
+    const slots = validationSchedules.map((s) => ({
+      date: s.date,
       startTime: s.startTime, endTime: s.endTime,
+      isOvernightEnd: s.isOvernightEnd,
       workerId: s.workerId, clientId: s.clientId,
       service: s.service, id: s.id,
     }));
     const newSlot = {
+      date: state.date!,
       startTime: form.startTime, endTime: form.endTime,
+      isOvernightEnd: form.isOvernightEnd,
       workerId: form.workerId, clientId: form.clientId,
       service: form.service, id: state.data?.id,
     };
@@ -184,21 +199,6 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
       };
       await saveSchedule(scheduleData, state.data?.id);
 
-      // 감사 로그 기록
-      if (user) {
-        await logAuditEvent(
-          user.uid,
-          user.name,
-          state.mode === "create" ? "create" : "update",
-          "schedules",
-          state.data?.id || "",
-          {
-            resourceName: `${client.name} · ${form.service} · ${form.startTime}~${form.endTime}`,
-            after: scheduleData,
-          }
-        );
-      }
-
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch {
@@ -226,23 +226,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
     if (!confirm("이 근무를 삭제하시겠습니까?")) return;
     setIsSaving(true);
     try {
-      const scheduleToDelete = state.data;
       await deleteSchedule(state.data.id);
-
-      // 감사 로그 기록
-      if (user && scheduleToDelete) {
-        await logAuditEvent(
-          user.uid,
-          user.name,
-          "delete",
-          "schedules",
-          state.data.id,
-          {
-            resourceName: `${scheduleToDelete.clientName} · ${scheduleToDelete.service}`,
-            before: scheduleToDelete,
-          }
-        );
-      }
 
       toast.success("삭제됐습니다.");
       onClose();
@@ -257,7 +241,7 @@ export function ScheduleModal({ state, clients, workers, existingSchedules, holi
 
   // 사회복지사는 담당 대상자만 선택 가능
   const availableClients =
-    user?.role === "staff" || user?.role === "admin"
+    user?.role === "staff"
       ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid!))
       : clients;
 

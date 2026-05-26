@@ -8,7 +8,7 @@ export default function SetupPage() {
   const router = useRouter();
   const [checked, setChecked] = useState(false);
   const [hasUsers, setHasUsers] = useState(false);
-  const [form, setForm] = useState({ loginId: "", password: "", name: "" });
+  const [form, setForm] = useState({ loginId: "", password: "", name: "", setupSecret: "" });
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export default function SetupPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.loginId || !form.password || !form.name) {
+    if (!form.loginId || !form.password || !form.name || !form.setupSecret) {
       toast.error("모든 항목을 입력해주세요.");
       return;
     }
@@ -50,8 +50,8 @@ export default function SetupPage() {
     try {
       const response = await fetch("/api/setup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        headers: { "Content-Type": "application/json", "x-setup-secret": form.setupSecret },
+        body: JSON.stringify({ loginId: form.loginId, password: form.password, name: form.name }),
       });
       if (!response.ok) {
         const error = await response.json();
@@ -101,6 +101,16 @@ export default function SetupPage() {
               onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
               className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               placeholder="6자 이상"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">초기 설정 비밀키</label>
+            <input
+              type="password"
+              value={form.setupSecret}
+              onChange={(e) => setForm((f) => ({ ...f, setupSecret: e.target.value }))}
+              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="배포 환경에 설정된 비밀키"
             />
           </div>
           <button

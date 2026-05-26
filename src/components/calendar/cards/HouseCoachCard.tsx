@@ -4,12 +4,14 @@ import type { HouseCoachShift } from "@/types";
 interface Props {
   shift: HouseCoachShift;
   onClick: (s: HouseCoachShift) => void;
+  readOnly?: boolean;
 }
 
-export function HouseCoachCard({ shift, onClick }: Props) {
+export function HouseCoachCard({ shift, onClick, readOnly = false }: Props) {
   return (
     <button
-      onClick={() => onClick(shift)}
+      onClick={readOnly ? undefined : () => onClick(shift)}
+      disabled={readOnly}
       className="w-full text-left rounded px-1.5 py-1 text-[11px] leading-none font-medium 
                  bg-purple-100 text-purple-700 border border-purple-200/60 
                  transition-all duration-150 hover:brightness-95

@@ -6,7 +6,7 @@ import {
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/utils/dateHelpers";
-import type { AppUser, Client, Todo } from "@/types";
+import type { AppUser, Todo } from "@/types";
 
 const IN_QUERY_CHUNK_SIZE = 10;
 
@@ -37,7 +37,7 @@ export function subscribeTodosByMonthForUser(
   year: number,
   month: number,
   user: AppUser | null,
-  clients: Client[],
+  clientScope: string[] | null,
   cb: (todos: Todo[]) => void
 ): Unsubscribe {
   if (!user) {
@@ -45,7 +45,7 @@ export function subscribeTodosByMonthForUser(
     return () => {};
   }
   const { from, to } = getMonthRange(year, month);
-  if (user.role === "worker") return subscribeTodosForWorker(from, to, clients, cb);
+  if (clientScope !== null) return subscribeTodosForClients(from, to, clientScope, cb);
   return subscribeTodosByMonth(year, month, cb);
 }
 
@@ -53,24 +53,23 @@ export function subscribeTodosByDateRangeForUser(
   startDate: string,
   endDate: string,
   user: AppUser | null,
-  clients: Client[],
+  clientScope: string[] | null,
   cb: (todos: Todo[]) => void
 ): Unsubscribe {
   if (!user) {
     cb([]);
     return () => {};
   }
-  if (user.role === "worker") return subscribeTodosForWorker(startDate, endDate, clients, cb);
+  if (clientScope !== null) return subscribeTodosForClients(startDate, endDate, clientScope, cb);
   return subscribeTodosByDateRange(startDate, endDate, cb);
 }
 
-function subscribeTodosForWorker(
+function subscribeTodosForClients(
   startDate: string,
   endDate: string,
-  clients: Client[],
+  clientIds: string[],
   cb: (todos: Todo[]) => void,
 ): Unsubscribe {
-  const clientIds = clients.map((c) => c.id);
   if (clientIds.length === 0) {
     cb([]);
     return () => {};
