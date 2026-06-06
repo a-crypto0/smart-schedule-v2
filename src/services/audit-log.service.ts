@@ -1,0 +1,25 @@
+import {
+  collection,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  type Unsubscribe,
+} from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import type { AuditLog } from "@/utils/auditLog";
+
+export function subscribeRecentAuditLogs(
+  cb: (logs: AuditLog[]) => void,
+  maxCount = 100,
+): Unsubscribe {
+  const q = query(
+    collection(db, "auditLogs"),
+    orderBy("timestamp", "desc"),
+    limit(maxCount),
+  );
+  return onSnapshot(q,
+    (snap) => cb(snap.docs.map((d) => ({ ...d.data(), resourceId: d.data().resourceId ?? d.id } as AuditLog))),
+    (err) => console.error("subscribeRecentAuditLogs:", err),
+  );
+}

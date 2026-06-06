@@ -8,6 +8,11 @@
     "start": "next start",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings=0",
     "test": "vitest run src",
+    "smoke:http": "node scripts/local-http-smoke.js",
+    "smoke:remote": "node scripts/role-smoke.js",
+    "smoke:remote:roles": "node scripts/role-smoke.js --strict-roles",
+    "smoke:vercel-readiness": "node scripts/vercel-readiness.js",
+    "smoke:vercel-readiness:strict": "node scripts/vercel-readiness.js --strict-env",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run tests/firestore/firestore.rules.test.ts\""
   },
   "dependencies": {
@@ -25,6 +30,26 @@
     "react-dom": "^19.0.0",
     "react-hot-toast": "^2.4.1",
     "read-excel-file": "^9.0.10"
+  },
+  "overrides": {
+    "@google-cloud/storage": {
+      "uuid": "11.1.1"
+    },
+    "firebase-tools": {
+      "uuid": "11.1.1",
+      "universal-analytics": {
+        "uuid": "14.0.0"
+      }
+    },
+    "gaxios": {
+      "uuid": "11.1.1"
+    },
+    "google-gax": {
+      "uuid": "11.1.1"
+    },
+    "teeny-request": {
+      "uuid": "11.1.1"
+    }
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.1",

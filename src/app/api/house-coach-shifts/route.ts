@@ -1,0 +1,203 @@
+import { NextRequest, NextResponse } from "next/server";
+import { type DocumentData } from "firebase-admin/firestore";
+import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
+import { buildHouseCoachShiftAuditLog } from "@/utils/auditLog";
+import { checkWorkerOverlap } from "@/utils/overlap";
+import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/utils/scheduleMutation";
+import type { HouseCoachShift } from "@/types";
+
+export const runtime = "nodejs";
+
+type HouseCoachShiftInput = Pick<HouseCoachShift,
+  "coachId" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "note"
+> & {
+  id?: string;
+  breakMinutes?: number;
+};
+
+function shiftDate(date: string, amount: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + amount)).toISOString().slice(0, 10);
+}
+
+function validateShiftInput(value: unknown): HouseCoachShiftInput {
+  const item = value as Partial<HouseCoachShiftInput>;
+  if (
+    !item ||
+    typeof item.coachId !== "string" ||
+    !isValidFirestoreDocumentId(item.coachId) ||
+    typeof item.date !== "string" ||
+    !isValidDateString(item.date) ||
+    typeof item.startTime !== "string" ||
+    !isValidTimeString(item.startTime) ||
+    typeof item.endTime !== "string" ||
+    !isValidTimeString(item.endTime) ||
+    typeof item.isOvernightEnd !== "boolean" ||
+    typeof item.note !== "string" ||
+    (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
+    (item.breakMinutes !== undefined && (typeof item.breakMinutes !== "number" || item.breakMinutes < 0 || item.breakMinutes > 24 * 60))
+  ) {
+    throw new Error("invalid-house-coach-shift-input");
+  }
+  if (!item.isOvernightEnd && item.startTime >= item.endTime) throw new Error("invalid-time-range");
+  return {
+    ...(typeof item.id === "string" && { id: item.id }),
+    coachId: item.coachId,
+    date: item.date,
+    startTime: item.startTime,
+    endTime: item.endTime,
+    isOvernightEnd: item.isOvernightEnd,
+    note: item.note,
+    ...(typeof item.breakMinutes === "number" && { breakMinutes: item.breakMinutes }),
+  };
+}
+
+function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): HouseCoachShift {
+  return { id: doc.id, ...doc.data() } as HouseCoachShift;
+}
+
+function occupiedRange(item: { date: string; isOvernightEnd?: boolean }) {
+  return {
+    from: shiftDate(item.date, item.isOvernightEnd ? -1 : 0),
+    to: shiftDate(item.date, item.isOvernightEnd ? 1 : 0),
+  };
+}
+
+function statusFor(message: string): number {
+  if (message === "missing-token") return 401;
+  if (message === "editor-required" || message === "active-user-required") return 403;
+  if (message === "house-coach-shift-not-found") return 404;
+  if (message === "house-coach-shift-overlap") return 409;
+  if (message.startsWith("invalid-")) return 400;
+  return 500;
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const editor = await requireScheduleEditor(request.headers.get("authorization"));
+    const body = await request.json();
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    if (rawItems.length === 0 || rawItems.length > 200) throw new Error("invalid-house-coach-shift-batch");
+    const items: HouseCoachShiftInput[] = rawItems.map(validateShiftInput);
+    const db = getAdminDb();
+    const now = new Date().toISOString();
+
+    await db.runTransaction(async (transaction) => {
+      const updateRefs = items
+        .filter((item): item is HouseCoachShiftInput & { id: string } => Boolean(item.id))
+        .map((item) => db.collection("houseCoachShifts").doc(item.id));
+      const updateSnaps = updateRefs.length ? await transaction.getAll(...updateRefs) : [];
+      if (updateSnaps.some((snap) => !snap.exists)) throw new Error("house-coach-shift-not-found");
+      const existingById = new Map(updateSnaps.map((snap) => [snap.id, mapShiftDoc(snap)]));
+
+      const coachRefs = [...new Set(items.map((item) => item.coachId))]
+        .map((id) => db.collection("users").doc(id));
+      const coachSnaps = coachRefs.length ? await transaction.getAll(...coachRefs) : [];
+      const coaches = new Map(coachSnaps
+        .filter((snap) => snap.exists)
+        .map((snap) => [snap.id, snap.data()]));
+
+      const ranges = [...items, ...existingById.values()].map(occupiedRange);
+      const from = ranges.map((range) => range.from).sort()[0];
+      const to = ranges.map((range) => range.to).sort().at(-1)!;
+      const conflictSnap = await transaction.get(
+        db.collection("houseCoachShifts").where("date", ">=", from).where("date", "<=", to),
+      );
+      let plannedShifts = conflictSnap.docs.map(mapShiftDoc);
+
+      for (const item of items) {
+        const existing = item.id ? existingById.get(item.id) : undefined;
+        const coach = coaches.get(item.coachId);
+        if (!coach || coach.role !== "coach" || !coach.isActive) throw new Error("invalid-coach");
+
+        plannedShifts = plannedShifts.filter((shift) => shift.id !== item.id);
+        const newSlot = {
+          id: item.id,
+          date: item.date,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          isOvernightEnd: item.isOvernightEnd,
+          workerId: item.coachId,
+          clientId: "house-coach",
+        };
+        const existingSlots = plannedShifts.map((shift) => ({
+          id: shift.id,
+          date: shift.date,
+          startTime: shift.startTime,
+          endTime: shift.endTime,
+          isOvernightEnd: shift.isOvernightEnd,
+          workerId: shift.coachId,
+          clientId: "house-coach",
+        }));
+        if (checkWorkerOverlap(newSlot, existingSlots).hasOverlap) {
+          throw new Error("house-coach-shift-overlap");
+        }
+
+        const ref = item.id ? db.collection("houseCoachShifts").doc(item.id) : db.collection("houseCoachShifts").doc();
+        const data = {
+          coachId: item.coachId,
+          coachName: coach.name,
+          date: item.date,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          isOvernightEnd: item.isOvernightEnd,
+          ...(typeof item.breakMinutes === "number" && { breakMinutes: item.breakMinutes }),
+          note: item.note,
+          createdBy: existing?.createdBy ?? editor.uid,
+          updatedBy: editor.uid,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        };
+        transaction.set(ref, data);
+        const plannedShift = { id: ref.id, ...data };
+        plannedShifts.push(plannedShift);
+        transaction.set(db.collection("auditLogs").doc(), buildHouseCoachShiftAuditLog({
+          action: existing ? "houseCoachShift.update" : "houseCoachShift.create",
+          actor: editor,
+          shift: plannedShift,
+          timestamp: now,
+        }));
+      }
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Internal server error";
+    return NextResponse.json({ error: message }, { status: statusFor(message) });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const editor = await requireScheduleEditor(request.headers.get("authorization"));
+    const body = await request.json();
+    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
+    const ids = rawIds.filter((id): id is string => typeof id === "string");
+    if (ids.length !== rawIds.length || ids.length === 0 || ids.length > 200 || ids.some((id) => !isValidFirestoreDocumentId(id))) {
+      throw new Error("invalid-house-coach-shift-batch");
+    }
+    const db = getAdminDb();
+    const now = new Date().toISOString();
+
+    await db.runTransaction(async (transaction) => {
+      const refs = ids.map((id) => db.collection("houseCoachShifts").doc(id));
+      const snaps = await transaction.getAll(...refs);
+      if (snaps.some((snap) => !snap.exists)) throw new Error("house-coach-shift-not-found");
+      snaps.forEach((snap, index) => {
+        const shift = mapShiftDoc(snap);
+        transaction.delete(refs[index]);
+        transaction.set(db.collection("auditLogs").doc(), buildHouseCoachShiftAuditLog({
+          action: "houseCoachShift.delete",
+          actor: editor,
+          shift,
+          timestamp: now,
+        }));
+      });
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Internal server error";
+    return NextResponse.json({ error: message }, { status: statusFor(message) });
+  }
+}

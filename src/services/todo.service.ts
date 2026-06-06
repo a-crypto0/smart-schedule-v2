@@ -1,9 +1,9 @@
 // src/services/todo.service.ts
 import {
-  collection, doc, addDoc, updateDoc, deleteDoc, writeBatch,
+  collection,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/utils/dateHelpers";
 import type { AppUser, Todo } from "@/types";
@@ -45,7 +45,9 @@ export function subscribeTodosByMonthForUser(
     return () => {};
   }
   const { from, to } = getMonthRange(year, month);
-  if (clientScope !== null) return subscribeTodosForClients(from, to, clientScope, cb);
+  if (clientScope !== null) {
+    return subscribeTodosForClients(from, to, clientScope, cb, canReadCenterWideTodos(user));
+  }
   return subscribeTodosByMonth(year, month, cb);
 }
 
@@ -60,8 +62,14 @@ export function subscribeTodosByDateRangeForUser(
     cb([]);
     return () => {};
   }
-  if (clientScope !== null) return subscribeTodosForClients(startDate, endDate, clientScope, cb);
+  if (clientScope !== null) {
+    return subscribeTodosForClients(startDate, endDate, clientScope, cb, canReadCenterWideTodos(user));
+  }
   return subscribeTodosByDateRange(startDate, endDate, cb);
+}
+
+function canReadCenterWideTodos(user: AppUser): boolean {
+  return user.role === "admin" || user.role === "staff" || user.role === "coach";
 }
 
 function subscribeTodosForClients(
@@ -69,8 +77,9 @@ function subscribeTodosForClients(
   endDate: string,
   clientIds: string[],
   cb: (todos: Todo[]) => void,
+  includeCenterWideTodos = false,
 ): Unsubscribe {
-  if (clientIds.length === 0) {
+  if (clientIds.length === 0 && !includeCenterWideTodos) {
     cb([]);
     return () => {};
   }
@@ -89,6 +98,20 @@ function subscribeTodosForClients(
       cb(sortTodos([...state.values()].flat()));
     });
   });
+
+  if (includeCenterWideTodos) {
+    const q = query(
+      collection(db, COLLECTIONS.TODOS),
+      where("clientId", "==", null),
+      where("date", ">=", startDate),
+      where("date", "<=", endDate),
+      orderBy("date")
+    );
+    unsubs.push(onSnapshot(q, (snap) => {
+      state.set(-1, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
+      cb(sortTodos([...state.values()].flat()));
+    }));
+  }
 
   return () => unsubs.forEach((unsub) => unsub());
 }
@@ -113,33 +136,68 @@ export async function saveTodo(
   data: Omit<Todo, "id" | "createdAt" | "updatedAt">,
   id?: string
 ): Promise<void> {
-  const now = new Date().toISOString();
-  if (id) {
-    await updateDoc(doc(db, COLLECTIONS.TODOS, id), { ...data, updatedAt: now });
-  } else {
-    await addDoc(collection(db, COLLECTIONS.TODOS), {
-      ...data,
-      createdAt: now,
-      updatedAt: now,
-    });
+  await saveTodosBatch([{ ...data, ...(id && { id }) }]);
+}
+
+export async function saveTodosBatch(
+  items: Array<Omit<Todo, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
+): Promise<void> {
+  const token = await getRequiredIdToken();
+  const response = await fetch("/api/todos", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ items }),
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to save todos");
   }
 }
 
 export async function deleteTodo(id: string): Promise<void> {
-  await deleteDoc(doc(db, COLLECTIONS.TODOS, id));
+  await deleteTodosBatch([id]);
 }
 
 export async function deleteTodosBatch(ids: string[]): Promise<void> {
-  for (let i = 0; i < ids.length; i += 500) {
-    const batch = writeBatch(db);
-    ids.slice(i, i + 500).forEach((id) => batch.delete(doc(db, COLLECTIONS.TODOS, id)));
-    await batch.commit();
+  if (ids.length === 0) return;
+  const token = await getRequiredIdToken();
+  for (let i = 0; i < ids.length; i += 200) {
+    const response = await fetch("/api/todos", {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || "Failed to delete todos");
+    }
   }
 }
 
 export async function toggleTodoDone(id: string, isDone: boolean): Promise<void> {
-  await updateDoc(doc(db, COLLECTIONS.TODOS, id), {
-    isDone,
-    updatedAt: new Date().toISOString(),
+  const token = await getRequiredIdToken();
+  const response = await fetch(`/api/todos/${id}/done`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ isDone }),
   });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to update todo");
+  }
+}
+
+async function getRequiredIdToken(): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error("User not authenticated");
+  return currentUser.getIdToken();
 }

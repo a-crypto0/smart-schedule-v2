@@ -1,7 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
-import { deleteField } from "firebase/firestore";
-import { subscribeClients, saveClient, deleteClient, subscribeStaffAndWorkers } from "@/services/settings.service";
+import { useEffect, useMemo, useState } from "react";
+import {
+  subscribeAssignableWorkers,
+  subscribeClients,
+  saveClient,
+  deleteClient,
+  subscribeStaffAndWorkers,
+} from "@/services/settings.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
 import { Modal } from "@/components/ui/Modal";
@@ -139,13 +144,34 @@ function ServiceLimitModal({
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const updates: Record<string, any> = { serviceLimits };
-      updates["활동지원Voucher"] = Object.keys(voucherParsed).length > 0 ? voucherParsed : deleteField();
+      const deleteFields: string[] = [];
+      if (Object.keys(voucherParsed).length > 0) {
+        updates["활동지원Voucher"] = voucherParsed;
+      } else {
+        deleteFields.push("활동지원Voucher");
+      }
       updates["활동지원CarryoverStartMonth"] = carryoverStartMonthN;
-      updates["활동지원InitialCarryover"] = initialCarryoverN !== undefined ? initialCarryoverN : deleteField();
-      updates["장기요양Grade"] = ltcGrade || deleteField();
-      updates["장기요양MonthlyAmount"] = ltcAmountN !== undefined ? ltcAmountN : deleteField();
-      updates["돌봄코치AnnualLimit"] = annualN !== undefined ? annualN : deleteField();
-      await saveClient(updates as Partial<Client>, client.id);
+      if (initialCarryoverN !== undefined) {
+        updates["활동지원InitialCarryover"] = initialCarryoverN;
+      } else {
+        deleteFields.push("활동지원InitialCarryover");
+      }
+      if (ltcGrade) {
+        updates["장기요양Grade"] = ltcGrade;
+      } else {
+        deleteFields.push("장기요양Grade");
+      }
+      if (ltcAmountN !== undefined) {
+        updates["장기요양MonthlyAmount"] = ltcAmountN;
+      } else {
+        deleteFields.push("장기요양MonthlyAmount");
+      }
+      if (annualN !== undefined) {
+        updates["돌봄코치AnnualLimit"] = annualN;
+      } else {
+        deleteFields.push("돌봄코치AnnualLimit");
+      }
+      await saveClient(updates as Partial<Client>, client.id, { deleteFields });
       toast.success("한도가 저장됐습니다.");
       onClose();
     } catch {
@@ -342,17 +368,23 @@ function AssignedStaffModal({
   const { isAdmin } = useAuth();
   const [staffList, setStaffList] = useState<AppUser[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set(client.assignedStaffIds || []));
+  const isAdminUser = isAdmin();
 
-  useEffect(() => subscribeStaffAndWorkers(setStaffList), []);
+  useEffect(() => {
+    return isAdminUser ? subscribeStaffAndWorkers(setStaffList) : subscribeAssignableWorkers(setStaffList);
+  }, [isAdminUser]);
 
   // staff는 worker만 선택 가능
-  const selectableStaffList = isAdmin() ? staffList : staffList.filter((u) => u.role === "worker");
+  const selectableStaffList = useMemo(
+    () => isAdminUser ? staffList : staffList.filter((u) => u.role === "worker"),
+    [isAdminUser, staffList],
+  );
 
   const handleSave = async () => {
     // staff는 worker 배정만 변경하며, 기존 비-worker 배정은 보존한다.
     const editableWorkerIds = new Set(staffList.filter((user) => user.role === "worker").map((user) => user.uid));
     const retainedAssignments = client.assignedStaffIds.filter((uid) => !editableWorkerIds.has(uid));
-    const savingUsers = isAdmin()
+    const savingUsers = isAdminUser
       ? Array.from(selected)
       : [
           ...retainedAssignments,
@@ -447,13 +479,23 @@ export function ClientList() {
   const [csvImporting, setCSVImporting] = useState(false);
 
   // admin은 모든 클라이언트를 수정 가능, staff는 담당 클라이언트만
-  const assignedClients = isAdmin() ? clients.map((c) => c.id) : getAssignedClients(user, clients).map((c) => c.id);
+  const isAdminUser = isAdmin();
+  const assignedClientIdSet = useMemo(
+    () => new Set(isAdminUser ? clients.map((c) => c.id) : getAssignedClients(user, clients).map((c) => c.id)),
+    [clients, isAdminUser, user],
+  );
+  const staffNameByUid = useMemo(
+    () => new Map(staffList.map((staff) => [staff.uid, staff.name])),
+    [staffList],
+  );
 
   useEffect(() => {
     return subscribeClients(setClients);
   }, []);
 
-  useEffect(() => subscribeStaffAndWorkers(setStaffList), []);
+  useEffect(() => {
+    return isAdminUser ? subscribeStaffAndWorkers(setStaffList) : subscribeAssignableWorkers(setStaffList);
+  }, [isAdminUser]);
 
   const handleCSVFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -552,7 +594,7 @@ export function ClientList() {
         </div>
       </div>
 
-      {isAdmin() && (
+      {isAdminUser && (
         <>
           {/* Add Form */}
           <div className="flex gap-2">
@@ -642,10 +684,10 @@ export function ClientList() {
           {clients.map((c) => {
             const limitCount = Object.keys(c.serviceLimits ?? {}).length;
             const assignedStaffNames = (c.assignedStaffIds || [])
-              .map((uid) => staffList.find((u) => u.uid === uid)?.name)
+              .map((uid) => staffNameByUid.get(uid))
               .filter(Boolean)
               .join(", ");
-            const isEditable = isAdmin() || assignedClients.includes(c.id);
+            const isEditable = assignedClientIdSet.has(c.id);
             const isReadonly = !isEditable;
 
             return (
@@ -665,7 +707,7 @@ export function ClientList() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    {isAdmin() && (
+                    {isAdminUser && (
                       <button
                         onClick={() => setStaffTarget(c)}
                         className="text-xs px-2 py-1 rounded-lg border transition-colors text-muted-foreground hover:text-foreground border-border hover:bg-muted"
@@ -686,7 +728,7 @@ export function ClientList() {
                     >
                       {limitCount > 0 ? `한도 ${limitCount}건` : "한도"}
                     </button>
-                    {isAdmin() && (
+                    {isAdminUser && (
                       <button
                         onClick={() => handleDelete(c.id, c.name)}
                         className="text-xs text-destructive/70 hover:text-destructive transition-colors"
@@ -708,7 +750,7 @@ export function ClientList() {
       {limitTarget && (
         <ServiceLimitModal client={limitTarget} onClose={() => setLimitTarget(null)} />
       )}
-      {staffTarget && isAdmin() && (
+      {staffTarget && isAdminUser && (
         <AssignedStaffModal client={staffTarget} onClose={() => setStaffTarget(null)} />
       )}
     </div>

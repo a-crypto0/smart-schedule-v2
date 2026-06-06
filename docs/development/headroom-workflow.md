@@ -17,6 +17,26 @@ Use Headroom for work that creates large context or repetitive debugging output:
 For small edits, simple copy changes, or one-file fixes, normal Codex work is
 usually enough.
 
+## Installed CLI on This PC
+
+As of 2026-06-05, `python`, `pip`, and `headroom` are not on PATH in normal
+PowerShell sessions. Codex's bundled Python runtime is available and Headroom
+CLI is installed there:
+
+```powershell
+$Python = "C:\Users\민경배\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
+$Headroom = "C:\Users\민경배\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Scripts\headroom.exe"
+```
+
+Installed package state:
+
+- `headroom-ai==0.2.15`
+- `headroom-ai[proxy]` dependencies sufficient for `wrap codex --help`
+
+`headroom-ai[all]` was attempted, but the current Windows environment does not
+have Visual C++ Build Tools / MSVC `link.exe`, so native packages such as
+`hnswlib` and newer source builds cannot be compiled here.
+
 ## Recommended Start
 
 Install Headroom outside this repository:
@@ -25,11 +45,15 @@ Install Headroom outside this repository:
 pip install "headroom-ai[all]"
 ```
 
+If `[all]` fails on Windows because `link.exe` is missing, either install
+Visual C++ Build Tools or use the already installed bundled CLI above for
+Codex wrapping.
+
 Then start future Codex work from the repository root:
 
 ```powershell
 cd C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes
-headroom wrap codex --memory
+& $Headroom wrap codex --memory
 ```
 
 If `python` or `pip` is not on PATH, install Python 3.10+ first or use the
@@ -57,13 +81,13 @@ before changing the rules.
 After a meaningful debugging session, run Headroom learning in dry-run mode:
 
 ```powershell
-headroom learn --project C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes
+& $Headroom learn --project C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes
 ```
 
 Only apply the learned section after reviewing it:
 
 ```powershell
-headroom learn --project C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes --apply
+& $Headroom learn --project C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes --apply
 ```
 
 Review any generated changes before committing. Do not let generated learnings

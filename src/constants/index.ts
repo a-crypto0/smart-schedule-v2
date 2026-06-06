@@ -48,6 +48,13 @@ export const ROLE_LABELS: Record<string, string> = {
   worker: "지원인력",
 };
 
+export const STAFF_ATTENDANCE_TYPE_LABELS: Record<string, string> = {
+  annual: "연차",
+  halfAnnual: "반차",
+  sick: "병가",
+  official: "공가",
+};
+
 export const COLLECTIONS = {
   USERS: "users",
   CLIENTS: "clients",
@@ -58,6 +65,7 @@ export const COLLECTIONS = {
   HOLIDAYS: "holidays",
   SETTINGS: "settings",
   UNIT_PRICES: "unitPrices",
+  STAFF_ATTENDANCE: "staffAttendance",
 } as const;
 
 export const LTC_RATE_SERVICES = ["방문요양", "데이케어", "방문목욕"] as const;

@@ -38,7 +38,7 @@ export function HolidayPanel() {
     if (!savedKey) { toast.error("API 키를 먼저 저장해주세요."); return; }
     setLoading(true);
     try {
-      const count = await fetchAndSaveHolidays(fetchYear, savedKey);
+      const count = await fetchAndSaveHolidays(fetchYear);
       toast.success(`${fetchYear}년 공휴일 ${count}건을 가져왔습니다.`);
     } catch {
       toast.error("공휴일을 가져오는 중 오류가 발생했습니다.");

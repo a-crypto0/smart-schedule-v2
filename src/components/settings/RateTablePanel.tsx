@@ -2,7 +2,12 @@
 import { useEffect, useState, useRef } from "react";
 import { readSheet } from "read-excel-file/browser";
 import { LTC_RATE_SERVICES, LTC_GRADES } from "@/constants";
-import { subscribeUnitPricesByYear, saveUnitPrice, deleteUnitPrice } from "@/services/unit-price.service";
+import {
+  deleteUnitPrice,
+  saveUnitPrice,
+  saveUnitPricesBatch,
+  subscribeUnitPricesByYear,
+} from "@/services/unit-price.service";
 import type { UnitPrice } from "@/types";
 import { parseRateTableRows } from "@/utils/rateTableImport";
 
@@ -107,9 +112,7 @@ export function RateTablePanel() {
         alert("가져올 유효한 데이터가 없습니다.");
         return;
       }
-      for (const item of items) {
-        await saveUnitPrice(item);
-      }
+      await saveUnitPricesBatch(items);
       alert(`${items.length}건 업로드 완료`);
     } catch {
       alert("엑셀 파일을 읽는 중 오류가 발생했습니다.");

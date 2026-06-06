@@ -158,3 +158,18 @@ export interface UnitPrice {
   createdAt: ISOTimestamp;
   updatedAt?: ISOTimestamp;
 }
+
+export type StaffAttendanceType = "annual" | "halfAnnual" | "sick" | "official";
+
+export interface StaffAttendance {
+  id: string;
+  staffId: string;
+  staffName: string;
+  date: DateString;
+  type: StaffAttendanceType;
+  note: string;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: ISOTimestamp;
+  updatedAt: ISOTimestamp;
+}

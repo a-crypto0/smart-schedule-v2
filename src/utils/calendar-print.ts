@@ -4,6 +4,10 @@ import html2canvas from "html2canvas";
 import type { Schedule, Todo, HouseCoachShift, Client } from "@/types";
 import { startOfWeek, addDays, format, isSameMonth } from "date-fns";
 
+export function getCalendarPdfFileName(year: number, month: number): string {
+  return `schedule_${year}-${String(month).padStart(2, "0")}.pdf`;
+}
+
 /**
  * 화면에 렌더링된 달력 DOM 요소를 캡처해 PDF로 저장.
  * 한글 폰트 문제를 우회하기 위해 html2canvas를 사용한다.
@@ -97,7 +101,7 @@ export async function generateCalendarPDFFromElement(
       }
     }
 
-    pdf.save(`schedule_${year}-${String(month).padStart(2, "0")}.pdf`);
+    pdf.save(getCalendarPdfFileName(year, month));
   } finally {
     saved.forEach(({ el, overflow, height, maxHeight, flex }) => {
       el.style.overflow = overflow;
@@ -452,7 +456,7 @@ export async function generateCalendarPDF(options: PrintOptions): Promise<void> 
   }
 
   addPageFooter(doc);
-  doc.save(`schedule_${year}-${String(month).padStart(2, "0")}.pdf`);
+  doc.save(getCalendarPdfFileName(year, month));
 }
 
 function addPageFooter(doc: jsPDF) {

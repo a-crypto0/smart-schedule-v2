@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/lib/firebase-admin";
+import { buildUserAdminAuditLog } from "@/utils/auditLog";
 
 export const runtime = "nodejs";
 
@@ -8,7 +9,7 @@ export async function PATCH(
   { params }: { params: Promise<{ uid: string }> },
 ) {
   try {
-    await requireAdmin(request.headers.get("authorization"));
+    const actor = await requireAdmin(request.headers.get("authorization"));
     const { uid } = await params;
     const { isActive } = await request.json();
     if (typeof isActive !== "boolean") {
@@ -17,10 +18,20 @@ export async function PATCH(
 
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
-    await Promise.all([
-      adminDb.collection("users").doc(uid).update({ isActive }),
-      adminAuth.updateUser(uid, { disabled: !isActive }),
-    ]);
+    const userRef = adminDb.collection("users").doc(uid);
+    const userSnap = await userRef.get();
+    const target = { uid, ...userSnap.data(), isActive };
+    await adminAuth.updateUser(uid, { disabled: !isActive });
+    const now = new Date().toISOString();
+    const batch = adminDb.batch();
+    batch.update(userRef, { isActive });
+    batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
+      action: "admin.user.active.update",
+      actor: { ...actor, role: "admin" },
+      target,
+      timestamp: now,
+    }));
+    await batch.commit();
 
     return NextResponse.json({ success: true });
   } catch (error) {

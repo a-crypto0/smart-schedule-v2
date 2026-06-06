@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/lib/firebase-admin";
+import { buildUserAdminAuditLog } from "@/utils/auditLog";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    await requireAdmin(request.headers.get("authorization"));
+    const actor = await requireAdmin(request.headers.get("authorization"));
     const { loginId, password, name, role } = await request.json();
 
     if (!loginId || !password || !name || !role) {
@@ -19,15 +20,25 @@ export async function POST(request: NextRequest) {
     const adminDb = getAdminDb();
     const email = `${loginId}@center.local`;
     const credential = await adminAuth.createUser({ email, password, displayName: name, disabled: false });
-    await adminDb.collection("users").doc(credential.uid).set({
+    const now = new Date().toISOString();
+    const userData = {
       uid: credential.uid,
       loginId,
       name,
       role,
       email,
       isActive: true,
-      createdAt: new Date().toISOString(),
-    });
+      createdAt: now,
+    };
+    const batch = adminDb.batch();
+    batch.set(adminDb.collection("users").doc(credential.uid), userData);
+    batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
+      action: "admin.account.create",
+      actor: { ...actor, role: "admin" },
+      target: userData,
+      timestamp: now,
+    }));
+    await batch.commit();
 
     return NextResponse.json({ success: true, uid: credential.uid });
   } catch (error) {

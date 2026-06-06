@@ -24,12 +24,13 @@ import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { PrintModal } from "@/components/modals/PrintModal";
-import { buildAndPrintCalendar } from "@/utils/calendar-print";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients, getVisibleClientScope, historicalCacheKey, isAssignedToClient, isTimeOverlap } from "@/utils/permissions";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
+import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
+import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/utils/todoFilters";
 import toast from "react-hot-toast";
 import type {
   Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
@@ -93,6 +94,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     [user, clients, selectedClientIds],
   );
   const canWrite = user?.role === "admin" || user?.role === "staff";
+  const canViewCenterWideTodos = user?.role === "admin" || user?.role === "staff" || user?.role === "coach";
   const canWriteSelectedClient = !!canWrite && (
     user?.role === "admin"
     || (selectedClientIds.length > 0 && selectedClientIds.every((id) => isAssignedToClient(user, id, clients)))
@@ -264,27 +266,28 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     [coachShifts, filterWorker]
   );
 
-  const getSchedulesForDate = useCallback(
-    (dateStr: string) =>
-      filteredSchedules.filter((s) => s.date === dateStr).sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [filteredSchedules]
+  const schedulesByDate = useMemo(
+    () => bucketItemsByDate(filteredSchedules, (a, b) => a.startTime.localeCompare(b.startTime)),
+    [filteredSchedules],
   );
-  const getTodosForDate = useCallback(
-    (dateStr: string) => {
-      if (selectedClientIds.length === 0) return [];
-      return authFilteredTodos
-        .filter((t) => t.date === dateStr)
-        .filter(
-          (t) =>
-            t.clientId != null && selectedClientIds.includes(t.clientId)
-        );
-    },
-    [authFilteredTodos, selectedClientIds]
+
+  const visibleTodos = useMemo(
+    () => filterTodosForClientSelection(authFilteredTodos, selectedClientIds, canViewCenterWideTodos),
+    [authFilteredTodos, canViewCenterWideTodos, selectedClientIds],
   );
-  const getCoachShiftsForDate = useCallback(
-    (dateStr: string) =>
-      filteredCoachShifts.filter((s) => s.date === dateStr).sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [filteredCoachShifts]
+
+  const todosByDate = useMemo(
+    () => bucketItemsByDate(visibleTodos, (a, b) => {
+      const byStart = (a.startTime ?? "").localeCompare(b.startTime ?? "");
+      if (byStart !== 0) return byStart;
+      return a.content.localeCompare(b.content, "ko");
+    }),
+    [visibleTodos],
+  );
+
+  const coachShiftsByDate = useMemo(
+    () => bucketItemsByDate(filteredCoachShifts, (a, b) => a.startTime.localeCompare(b.startTime)),
+    [filteredCoachShifts],
   );
 
   const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
@@ -463,10 +466,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       .filter((s) => !filterWorker || s.workerId === filterWorker);
     const targetTodos = filterWorker
       ? []
-      : todos.filter(
-          (t) =>
-            t.clientId != null && selectedClientIds.includes(t.clientId)
-        );
+      : todos.filter((t) => t.clientId != null && selectedClientIds.includes(t.clientId));
 
     const filterLabel =
       filterClientDropdown
@@ -503,12 +503,26 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     }
     const toastId = toast.loading("인쇄 준비 중...");
     try {
+      const { buildAndPrintCalendar } = await import("@/utils/calendar-print");
       await buildAndPrintCalendar(printWin, "calendar-printable", year, month);
       toast.success("인쇄 창이 열렸습니다.", { id: toastId });
     } catch (e) {
       console.error(e);
       toast.error("오류가 발생했습니다.", { id: toastId });
       printWin.close();
+    }
+  }, [year, month]);
+
+  const handlePdfExport = useCallback(async () => {
+    setShowPrintModal(false);
+    const toastId = toast.loading("PDF 생성 중...");
+    try {
+      const { generateCalendarPDFFromElement } = await import("@/utils/calendar-print");
+      await generateCalendarPDFFromElement("calendar-printable", year, month);
+      toast.success("PDF 저장을 시작했습니다.", { id: toastId });
+    } catch (e) {
+      console.error(e);
+      toast.error("PDF 생성 중 오류가 발생했습니다.", { id: toastId });
     }
   }, [year, month]);
 
@@ -669,7 +683,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
       {/* Calendar grid — 높이 제약 없음: 내용에 따라 자유롭게 확장 */}
       <div className="calendar-grid border-l border-border">
-        {!filterClientDropdown && filterClients.length === 0 && user?.role !== "worker" && (
+        {!filterClientDropdown && filterClients.length === 0 && user?.role !== "worker" && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix) && (
           <div className="col-span-7 flex flex-col items-center justify-center py-20 text-muted-foreground">
             <svg className="w-16 h-16 mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -690,9 +704,9 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
                   isCurrentMonth={isSameMonth(d, currentDate)}
                   isToday={dateFnsIsToday(d)}
                   isHoliday={holidaySet.has(dateStr)}
-                  schedules={getSchedulesForDate(dateStr)}
-                  todos={getTodosForDate(dateStr)}
-                  coachShifts={getCoachShiftsForDate(dateStr)}
+                  schedules={getDateBucket(schedulesByDate, dateStr)}
+                  todos={getDateBucket(todosByDate, dateStr)}
+                  coachShifts={getDateBucket(coachShiftsByDate, dateStr)}
                   layers={layers}
                   readOnly={!canWriteSelectedClient || !isSameMonth(d, currentDate)}
                   onDateClick={handleDateClick}
@@ -797,7 +811,8 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         onClose={() => setShowPrintModal(false)}
         year={year}
         month={month}
-        onExport={handlePrintExport}
+        onPdf={handlePdfExport}
+        onPrint={handlePrintExport}
       />
     </DndContext>
   );

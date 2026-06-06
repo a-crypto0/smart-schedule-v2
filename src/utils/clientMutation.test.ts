@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import {
+  assertClientMutationAllowed,
+  assertStaffCanMutateClient,
+  normalizeClientMutationInput,
+} from "./clientMutation";
+import type { Client } from "@/types";
+
+const assignedClient: Client = {
+  id: "client-1",
+  name: "Client",
+  assignedStaffIds: ["staff-1"],
+  isActive: true,
+  createdAt: "2026-06-06T00:00:00.000Z",
+};
+
+describe("client mutation validation", () => {
+  it("normalizes service setting updates and explicit delete fields", () => {
+    expect(normalizeClientMutationInput({
+      id: "client-1",
+      data: {
+        serviceLimits: { "활동지원": 40, "돌봄코치": 12 },
+        활동지원CarryoverStartMonth: 3,
+        돌봄코치AnnualLimit: 240,
+      },
+      deleteFields: ["장기요양Grade", "장기요양MonthlyAmount"],
+    })).toEqual({
+      id: "client-1",
+      data: {
+        serviceLimits: { "활동지원": 40, "돌봄코치": 12 },
+        활동지원CarryoverStartMonth: 3,
+        돌봄코치AnnualLimit: 240,
+      },
+      deleteFields: ["장기요양Grade", "장기요양MonthlyAmount"],
+    });
+  });
+
+  it("rejects negative or non-finite client limits", () => {
+    expect(() => normalizeClientMutationInput({
+      id: "client-1",
+      data: { 돌봄코치AnnualLimit: -1 },
+    })).toThrow("invalid-client-input");
+
+    expect(() => normalizeClientMutationInput({
+      id: "client-1",
+      data: { serviceLimits: { "활동지원": Number.POSITIVE_INFINITY } },
+    })).toThrow("invalid-client-input");
+  });
+
+  it("allows staff service settings but rejects assignment changes", () => {
+    const serviceSettings = normalizeClientMutationInput({
+      id: "client-1",
+      data: { serviceLimits: { "활동지원": 40 } },
+      deleteFields: ["활동지원InitialCarryover"],
+    });
+    expect(() => assertClientMutationAllowed(serviceSettings, "staff")).not.toThrow();
+
+    const assignmentChange = normalizeClientMutationInput({
+      id: "client-1",
+      data: { assignedStaffIds: ["staff-2"] },
+    });
+    expect(() => assertClientMutationAllowed(assignmentChange, "staff")).toThrow("invalid-client-field");
+  });
+
+  it("requires staff users to be assigned to the target client", () => {
+    expect(() => assertStaffCanMutateClient({ uid: "staff-1", role: "staff" }, assignedClient)).not.toThrow();
+    expect(() => assertStaffCanMutateClient({ uid: "staff-2", role: "staff" }, assignedClient)).toThrow("unassigned-client");
+    expect(() => assertStaffCanMutateClient({ uid: "admin-1", role: "admin" }, assignedClient)).not.toThrow();
+  });
+});
