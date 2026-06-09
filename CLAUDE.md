@@ -21,7 +21,9 @@
 - **공휴일 API 보안**: `api/holidays/route.ts`를 GET(쿼리스트링 키) → POST(본문 키)로 변경, 관리자 인증(requireAdmin) 추가,
   서버 환경변수 `HOLIDAY_API_KEY` 우선 사용.
 - **CSV 파서 견고화**: `utils/csv-parser.ts`가 따옴표·이스케이프(`""`)·필드 내 쉼표/줄바꿈·CRLF를 처리(RFC 4180).
-- **테스트 추가**: `carryover`(연도 경계), `csv-parser`, `workerSuggestion` 단위 테스트 추가 (전체 9파일·38케이스 통과).
+- **자부담 계산식 = 활동지원 동일화**: `자부담`을 `BREAK_SERVICES`에서 제거(휴게 공제 없음) + `TYPE_A_SERVICES`에 추가(가산 일 4h 캡).
+  이제 `calcWork(자부담)` ≡ `calcWork(활동지원)` (바우처 시간/수당 동일). ※ 일일 한도(활동지원 12h 소프트)는 미적용 — 자부담은 별도 정책으로 유지.
+- **테스트 추가**: `carryover`(연도 경계), `csv-parser`, `workerSuggestion`, `workCalculation`(자부담=활동지원) 단위 테스트 추가.
 
 ### CLAUDE.md 정정 (실제 코드와 불일치했던 항목)
 
@@ -288,9 +290,9 @@ doc ID: "apiConfig"
 
 | 상수 | 해당 서비스 | 의미 |
 |------|------------|------|
-| `BREAK_SERVICES` | 돌봄코치, 일용근로, 자부담 | 휴게시간 자동 공제 대상 |
+| `BREAK_SERVICES` | 돌봄코치, 일용근로 | 휴게시간 자동 공제 대상 |
 | `NO_BONUS_SERVICES` | 시니어, 주간활동, 주간활동(확장형), 데이케어 | 가산 수당 미적용 |
-| `TYPE_A_SERVICES` | 활동지원 | 일 가산 4시간 캡 |
+| `TYPE_A_SERVICES` | 활동지원, 자부담 | 휴게 공제 없음 + 일 가산 4시간 캡 (자부담=활동지원 동일) |
 | `LTC_SERVICES` | 방문요양, 데이케어, 방문목욕 | 일요일 0.3x 가산 (타 서비스는 0.5x) |
 
 ### 4-2. 계산 흐름
@@ -310,7 +312,7 @@ bonusHours = bonusMinutes / 60       ← Firestore에 저장되는 값
 
 ### 4-3. 휴게시간 공제 (근로기준법 제54조)
 
-**적용 대상**: `BREAK_SERVICES`만 (돌봄코치, 일용근로, 자부담)
+**적용 대상**: `BREAK_SERVICES`만 (돌봄코치, 일용근로) — 자부담은 활동지원과 동일하게 휴게 공제 없음
 
 | rawMinutes 범위 | 공제 시간 |
 |----------------|----------|
@@ -359,12 +361,12 @@ function calcNightMinutes(startMin: number, endMin: number): number {
 - 공휴일이면 일요일 가산 미적용 (if/else if)
 - **가산 중복 적용 가능**: 야간 + 공휴일 또는 야간 + 일요일은 동시 적용됨
 
-### 4-6. 활동지원 일 가산 캡 (Type A)
+### 4-6. 활동지원·자부담 일 가산 캡 (Type A)
 
-활동지원 서비스는 **하루 가산 최대 4시간**(4 × 60분):
+활동지원·자부담 서비스는 **하루 가산 최대 4시간**(4 × 60분). 두 서비스는 시간(휴게 공제 없음)·수당(가산 4h 캡) 계산이 완전히 동일하다:
 
 ```typescript
-if (TYPE_A_SERVICES.has(service)) {
+if (TYPE_A_SERVICES.has(service)) {  // 활동지원, 자부담
   bonusMin = Math.min(bonusMin, 4 * 60);
 }
 ```

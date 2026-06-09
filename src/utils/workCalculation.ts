@@ -1,9 +1,10 @@
 // src/utils/workCalculation.ts
 // 근무 계산 엔진 — 가산 수당, 휴게시간 공제, 날짜 분할
 
-const BREAK_SERVICES = new Set(["돌봄코치", "일용근로", "자부담"]);
+const BREAK_SERVICES = new Set(["돌봄코치", "일용근로"]);
 const NO_BONUS_SERVICES = new Set(["시니어", "주간활동", "주간활동(확장형)", "데이케어"]);
-const TYPE_A_SERVICES = new Set(["활동지원"]); // 가산 일 4h 캡
+// 활동지원·자부담: 휴게 공제 없음 + 가산 일 4h 캡 (바우처 시간/수당 계산 동일)
+const TYPE_A_SERVICES = new Set(["활동지원", "자부담"]);
 const LTC_SERVICES = new Set(["방문요양", "데이케어", "방문목욕"]); // 일요일 0.3x
 
 // ── 내부 헬퍼 ──────────────────────────────────────────────────────────────
@@ -53,7 +54,8 @@ function calcNightMinutes(startMin: number, endMin: number): number {
  *   2회(60분): raw ≥ 8.5h  → 4h + 0.5h(휴게) + 4h 도달 시 2회차
  *   3회(90분): raw ≥ 13h   → 8.5h + 0.5h(휴게) + 4h 도달 시 3회차
  *
- * BREAK_SERVICES(돌봄코치, 일용근로, 자부담)에만 적용
+ * BREAK_SERVICES(돌봄코치, 일용근로)에만 적용
+ * (자부담은 활동지원과 동일하게 휴게 공제 없음 — 바우처 시간 계산)
  */
 export function calcBreakMinutes(rawMin: number, service: string): number {
   if (!BREAK_SERVICES.has(service)) return 0;
