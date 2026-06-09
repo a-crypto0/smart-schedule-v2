@@ -20,7 +20,7 @@ export interface AppUser {
 export interface Client {
   id: string;
   name: string;
-  assignedStaffIds: string[];  // 담당 사회복지사 uid 목록
+  assignedStaffIds: string[];  // 담당 인력 uid 목록 (사회복지사 staff + 지원인력 worker 모두 포함)
   isActive: boolean;
   createdAt: ISOTimestamp;
   serviceLimits?: Record<string, number>;  // { "활동지원": 40, "방문요양": 20 }

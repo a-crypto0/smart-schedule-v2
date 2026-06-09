@@ -256,7 +256,11 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      lockRefs.forEach((ref) => transaction.set(ref, { updatedAt: now, updatedBy: editor.uid }, { merge: true }));
+      // 락 문서는 직렬화(동시 변경 충돌 감지)를 위해 트랜잭션에서 읽고(getAll) 다시 쓴다.
+      // 같은 ref를 읽은 다른 트랜잭션이 이 쓰기로 인해 재시도되므로 직렬화가 보장된다.
+      // set(merge) 대신 delete를 사용해 동일한 직렬화 효과를 내면서 락 문서가
+      // 무한히 누적되지 않도록 한다.
+      lockRefs.forEach((ref) => transaction.delete(ref));
     });
 
     return NextResponse.json({ success: true });

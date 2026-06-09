@@ -45,7 +45,8 @@ export function subscribeTodosByMonthForUser(
     return () => {};
   }
   const { from, to } = getMonthRange(year, month);
-  if (clientScope !== null) return subscribeTodosForClients(from, to, clientScope, cb);
+  // worker 외 역할(admin/staff/coach)은 센터 공통 할일(clientId=null)도 조회
+  if (clientScope !== null) return subscribeTodosForClients(from, to, clientScope, cb, user.role !== "worker");
   return subscribeTodosByMonth(year, month, cb);
 }
 
@@ -60,23 +61,32 @@ export function subscribeTodosByDateRangeForUser(
     cb([]);
     return () => {};
   }
-  if (clientScope !== null) return subscribeTodosForClients(startDate, endDate, clientScope, cb);
+  if (clientScope !== null) return subscribeTodosForClients(startDate, endDate, clientScope, cb, user.role !== "worker");
   return subscribeTodosByDateRange(startDate, endDate, cb);
 }
 
+/**
+ * 지정한 대상자들의 할일을 구독한다.
+ * includeCenter=true이면 센터 공통 할일(clientId=null)도 함께 구독한다.
+ * (clientId=null + date 범위 쿼리는 기존 todos (clientId, date) 복합 인덱스를 사용)
+ */
 function subscribeTodosForClients(
   startDate: string,
   endDate: string,
   clientIds: string[],
   cb: (todos: Todo[]) => void,
+  includeCenter = false,
 ): Unsubscribe {
-  if (clientIds.length === 0) {
+  if (clientIds.length === 0 && !includeCenter) {
     cb([]);
     return () => {};
   }
 
   const state = new Map<number, Todo[]>();
-  const unsubs = chunk(clientIds, IN_QUERY_CHUNK_SIZE).map((ids, index) => {
+  const emit = () => cb(sortTodos([...state.values()].flat()));
+  const unsubs: Unsubscribe[] = [];
+
+  chunk(clientIds, IN_QUERY_CHUNK_SIZE).forEach((ids, index) => {
     const q = query(
       collection(db, COLLECTIONS.TODOS),
       where("clientId", "in", ids),
@@ -84,11 +94,26 @@ function subscribeTodosForClients(
       where("date", "<=", endDate),
       orderBy("date")
     );
-    return onSnapshot(q, (snap) => {
+    unsubs.push(onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
-      cb(sortTodos([...state.values()].flat()));
-    });
+      emit();
+    }));
   });
+
+  if (includeCenter) {
+    // 센터 공통 할일 (clientId === null) — 별도 슬롯(-1)에 저장
+    const q = query(
+      collection(db, COLLECTIONS.TODOS),
+      where("clientId", "==", null),
+      where("date", ">=", startDate),
+      where("date", "<=", endDate),
+      orderBy("date")
+    );
+    unsubs.push(onSnapshot(q, (snap) => {
+      state.set(-1, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
+      emit();
+    }));
+  }
 
   return () => unsubs.forEach((unsub) => unsub());
 }

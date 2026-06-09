@@ -3,7 +3,7 @@ import {
   collection, doc, setDoc, deleteDoc, getDoc,
   onSnapshot, Unsubscribe, writeBatch, query, where, documentId,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { Holiday } from "@/types";
 
@@ -36,13 +36,22 @@ export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) 
 }
 
 export async function fetchAndSaveHolidays(year: number, apiKey: string): Promise<number> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("User not authenticated");
+
   const batch = writeBatch(db);
   let total = 0;
 
   for (let month = 1; month <= 12; month++) {
-    const res = await fetch(
-      `/api/holidays?year=${year}&month=${month}&apiKey=${encodeURIComponent(apiKey)}`
-    );
+    // API 키는 쿼리스트링이 아닌 본문으로 전송 (로그/히스토리 노출 방지)
+    const res = await fetch("/api/holidays", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ year, month, apiKey }),
+    });
     if (!res.ok) continue;
     const items: { date: string; name: string }[] = await res.json();
     for (const item of items) {

@@ -8,6 +8,7 @@ import { saveSchedule, deleteSchedule, fetchSchedulesForMutationDate, fetchSched
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard, getSeniorSessionCount } from "@/utils/workCalculation";
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
+import { suggestWorkers, type WorkerSuggestion } from "@/utils/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/utils/permissions";
 import toast from "react-hot-toast";
@@ -25,6 +26,8 @@ interface Props {
 export function ScheduleModal({ state, clients, workers, holidays, allMonthSchedules, onClose }: Props) {
   const { user } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestions, setSuggestions] = useState<WorkerSuggestion[] | null>(null);
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;
     startTime: string; endTime: string; isOvernightEnd: boolean; note: string;
@@ -51,6 +54,11 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       });
     }
   }, [state]);
+
+  // 배정 조건이 바뀌면 이전 추천 결과는 무효화
+  useEffect(() => {
+    setSuggestions(null);
+  }, [form.clientId, form.service, form.startTime, form.endTime, form.isOvernightEnd]);
 
   // 실시간 계산 미리보기 — hooks는 항상 early return 전에 호출해야 함
   const calcResult = useMemo(() => {
@@ -255,6 +263,42 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       })()
     : workers;
 
+  // 자동 배치 추천 — 가능 여부 + 당일 부하 기준으로 지원인력 추천
+  const handleSuggest = async () => {
+    if (suggesting) return;
+    if (!form.clientId) { toast.error("대상자를 먼저 선택해주세요."); return; }
+    if (availableWorkers.length === 0) { toast.error("배정 가능한 지원인력이 없습니다."); return; }
+    if (!form.isOvernightEnd && form.startTime >= form.endTime) {
+      toast.error("종료 시간은 시작 시간보다 이후여야 합니다.");
+      return;
+    }
+    setSuggesting(true);
+    try {
+      const daySchedules = await fetchSchedulesForMutationDate(state.date!);
+      const ranked = suggestWorkers(availableWorkers, daySchedules, {
+        date: state.date!,
+        startTime: form.startTime,
+        endTime: form.endTime,
+        isOvernightEnd: form.isOvernightEnd,
+        clientId: form.clientId,
+        service: form.service,
+        excludeScheduleId: state.data?.id,
+      });
+      setSuggestions(ranked);
+      const best = ranked.find((r) => r.available);
+      if (best) {
+        setForm((f) => ({ ...f, workerId: best.worker.id }));
+        toast.success(`추천: ${best.worker.name} (당일 ${best.dailyHours.toFixed(1)}h 배정)`);
+      } else {
+        toast("해당 시간에 배정 가능한 지원인력이 없습니다.", { icon: "⚠️" });
+      }
+    } catch {
+      toast.error("추천 계산 중 오류가 발생했습니다.");
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
   return (
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "근무 추가" : "근무 수정"}>
       <div className="space-y-3">
@@ -277,11 +321,42 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">지원인력</label>
-          <select value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" disabled={!form.clientId}>
-            <option value="">선택</option>
-            {availableWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
+          <div className="flex gap-2">
+            <select value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="flex-1 border rounded px-2 py-1.5 text-sm" disabled={!form.clientId}>
+              <option value="">선택</option>
+              {availableWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleSuggest}
+              disabled={!form.clientId || suggesting}
+              title="해당 시간에 배정 가능하고 당일 근무가 적은 지원인력을 추천합니다"
+            >
+              {suggesting ? "추천 중..." : "자동 추천"}
+            </Button>
+          </div>
           {!form.clientId && <p className="text-xs text-gray-400 mt-1">대상자를 먼저 선택해주세요.</p>}
+          {suggestions && suggestions.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {suggestions.slice(0, 5).map((s) => (
+                <button
+                  key={s.worker.id}
+                  type="button"
+                  onClick={() => set("workerId", s.worker.id)}
+                  className={`px-2 py-1 rounded text-[11px] border transition ${
+                    form.workerId === s.worker.id
+                      ? "border-blue-500 bg-blue-50 text-blue-700"
+                      : "border-gray-200 bg-white text-gray-600 hover:border-blue-300"
+                  } ${s.available ? "" : "opacity-50"}`}
+                  title={s.available ? "해당 시간 배정 가능" : "해당 시간에 다른 근무와 겹침"}
+                >
+                  {s.available ? "✅" : "⛔"} {s.worker.name} · {s.dailyHours.toFixed(1)}h
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="flex gap-2">
           <div className="flex-1">

@@ -1,18 +1,41 @@
 // src/app/api/holidays/route.ts
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/firebase-admin";
 
-export async function GET(req: NextRequest) {
-  const { searchParams } = new URL(req.url);
-  const year = searchParams.get("year");
-  const month = searchParams.get("month");
-  const apiKey = searchParams.get("apiKey");
+export const runtime = "nodejs";
 
+// 공휴일 조회 프록시 (CORS 우회).
+// - 관리자 인증 필요 (Bearer ID 토큰)
+// - API 키는 서버 환경변수(HOLIDAY_API_KEY) 우선, 없으면 요청 본문의 키 사용
+//   (키를 쿼리스트링이 아닌 본문으로 받아 접근 로그/브라우저 히스토리 노출 방지)
+export async function POST(req: NextRequest) {
+  try {
+    await requireAdmin(req.headers.get("authorization"));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unauthorized";
+    const status = message === "missing-token" ? 401 : 403;
+    return NextResponse.json({ error: message }, { status });
+  }
+
+  let year: string | undefined;
+  let month: string | undefined;
+  let bodyKey: string | undefined;
+  try {
+    const body = await req.json();
+    year = body.year != null ? String(body.year) : undefined;
+    month = body.month != null ? String(body.month) : undefined;
+    bodyKey = typeof body.apiKey === "string" ? body.apiKey : undefined;
+  } catch {
+    return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+  }
+
+  const apiKey = process.env.HOLIDAY_API_KEY ?? bodyKey;
   if (!year || !month || !apiKey) {
     return NextResponse.json({ error: "Missing params" }, { status: 400 });
   }
 
   const url = new URL("https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getHoliDeInfo");
-  url.searchParams.set("serviceKey", decodeURIComponent(apiKey));
+  url.searchParams.set("serviceKey", apiKey);
   url.searchParams.set("solYear", year);
   url.searchParams.set("solMonth", month.padStart(2, "0"));
   url.searchParams.set("_type", "json");

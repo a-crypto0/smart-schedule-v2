@@ -167,9 +167,23 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       setHistoricalSchedules([]);
       return;
     }
-    const key = historicalCacheKey(user, year, month, visibleClientScope);
+    // 이월 데이터 시작일: 기본 연초.
+    // 단, 활동지원 이월 사이클이 전년도에 시작한 대상자가 있으면(이번달 < 시작월)
+    // 그 시점까지 포함해 연도 경계 이월을 정확히 계산한다.
+    let historyStart = `${year}-01-01`;
+    for (const c of clients) {
+      const sm = c.활동지원CarryoverStartMonth ?? 1;
+      if (month < sm) {
+        const candidate = `${year - 1}-${String(sm).padStart(2, "0")}-01`;
+        if (candidate < historyStart) historyStart = candidate;
+      }
+    }
+    const needsCrossYearHistory = historyStart < `${year}-01-01`;
+
+    const key = historicalCacheKey(user, year, month, visibleClientScope)
+      + (needsCrossYearHistory ? `-cy${historyStart}` : "");
     if (historicalLoadedFor === key) return;
-    if (month === 1) {
+    if (month === 1 && !needsCrossYearHistory) {
       setHistoricalSchedules([]);
       setHistoricalLoadedFor(key);
       return;
@@ -186,7 +200,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     }
     const endMonth = month - 1;
     const endDate = format(endOfMonth(new Date(year, endMonth - 1)), "yyyy-MM-dd");
-    fetchSchedulesByDateRangeForUser(`${year}-01-01`, endDate, user, visibleClientScope)
+    fetchSchedulesByDateRangeForUser(historyStart, endDate, user, visibleClientScope)
       .then((data) => {
         try { sessionStorage.setItem(key, JSON.stringify(data)); } catch { /* quota */ }
         setHistoricalSchedules(data);
@@ -196,7 +210,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         setHistoricalSchedules([]);
         setHistoricalLoadedFor(key);
       });
-  }, [year, month, historicalLoadedFor, user, visibleClientScope]);
+  }, [year, month, historicalLoadedFor, user, visibleClientScope, clients]);
 
   // Build 6-week grid
   const gridDates = useMemo<Date[]>(() => {
@@ -270,15 +284,12 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     [filteredSchedules]
   );
   const getTodosForDate = useCallback(
-    (dateStr: string) => {
-      if (selectedClientIds.length === 0) return [];
-      return authFilteredTodos
+    (dateStr: string) =>
+      // 센터 공통 할일(clientId=null)은 대상자 필터와 무관하게 항상 표시,
+      // 대상자 지정 할일은 선택된 대상자일 때만 표시
+      authFilteredTodos
         .filter((t) => t.date === dateStr)
-        .filter(
-          (t) =>
-            t.clientId != null && selectedClientIds.includes(t.clientId)
-        );
-    },
+        .filter((t) => t.clientId == null || selectedClientIds.includes(t.clientId)),
     [authFilteredTodos, selectedClientIds]
   );
   const getCoachShiftsForDate = useCallback(

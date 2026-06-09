@@ -70,6 +70,58 @@ describe("calcActiveSupportCarryover", () => {
 
     expect(carryover).toBe(0);
   });
+
+  it("returns the initial carryover at the start month regardless of year", () => {
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      { ...baseClient, 활동지원CarryoverStartMonth: 10, 활동지원InitialCarryover: 7 },
+      [schedule({ date: "2025-09-10", service: "활동지원", hours: 5 })],
+      2025,
+      10,
+    );
+
+    // 시작월이면 누적 없이 초기값만 반환
+    expect(carryover).toBe(7);
+  });
+
+  it("accumulates across a year boundary when the cycle starts in the previous year", () => {
+    // 시작월 10월, 2026년 2월 조회 → 2025-10, 2025-11, 2025-12, 2026-01 누적
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      { ...baseClient, 활동지원CarryoverStartMonth: 10, 활동지원InitialCarryover: 0 },
+      [
+        schedule({ date: "2025-10-05", service: "활동지원", hours: 30 }), // 10월: 0+40-30=10
+        schedule({ date: "2025-11-05", service: "활동지원", hours: 35 }), // 11월: 10+40-35=15
+        schedule({ date: "2025-12-05", service: "활동지원", hours: 40 }), // 12월: 15+40-40=15
+        schedule({ date: "2026-01-05", service: "활동지원", hours: 50 }), // 1월: 15+40-50=5
+      ],
+      2026,
+      2,
+    );
+
+    expect(carryover).toBe(5);
+  });
+
+  it("ignores other clients and services across the year boundary", () => {
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      { ...baseClient, 활동지원CarryoverStartMonth: 11, 활동지원InitialCarryover: 0 },
+      [
+        schedule({ date: "2025-11-05", service: "활동지원", hours: 10 }),                 // 카운트
+        schedule({ date: "2025-11-06", service: "방문요양", hours: 30 }),                 // 무시 (다른 서비스)
+        schedule({ date: "2025-12-05", service: "활동지원", hours: 10, clientId: "other" }), // 무시 (다른 대상자)
+        schedule({ date: "2025-12-07", service: "활동지원", hours: 20 }),                 // 카운트
+      ],
+      2026,
+      1,
+    );
+
+    // 11월: 0+40-10=30, 12월: 30+40-20=50
+    expect(carryover).toBe(50);
+  });
 });
 
 describe("calcCareCoachAnnualStats", () => {

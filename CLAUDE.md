@@ -3,7 +3,33 @@
 > 이 파일은 Claude가 매 대화 세션에서 프로젝트 전체 맥락을 즉시 파악할 수 있도록 유지되는 문서입니다.
 > 개선 작업 후 사용자가 "CLAUDE.md 파일에 저장해줘"라고 요청하면 변경 내용을 반영해 업데이트합니다.
 >
-> 마지막 업데이트: 2026-04-27
+> 마지막 업데이트: 2026-06-09
+
+---
+
+## 0. 최근 변경 사항 (2026-06-09)
+
+> 이번 개선에서 적용된 코드 변경 및 문서 동기화 내역.
+
+- **센터 공통 할일 표시 수정**: `clientId=null`(센터 일반 업무) 할일이 달력에 표시되지 않던 버그 수정.
+  `todo.service.ts`에 센터 할일 구독(`clientId == null`) 추가, `UnifiedCalendar.getTodosForDate`가 센터 할일을 항상 표시.
+- **활동지원 이월 연도 경계 처리**: `carryover.ts`가 이월 시작월이 연 후반(예 10월)일 때 전년도→당해로 누적되도록 수정.
+  `UnifiedCalendar` 이월용 히스토리 로드가 필요 시 전년도 데이터까지 포함.
+- **자동 배치 추천(신규)**: `utils/workerSuggestion.ts` — 해당 시간 배정 가능 여부 + 당일 부하 기준으로 지원인력 추천.
+  `ScheduleModal`에 "자동 추천" 버튼·추천 칩 UI 추가.
+- **락 문서 누적 방지**: `api/schedules/route.ts`의 `scheduleMutationLocks`를 set(merge) → delete로 변경(직렬화 유지 + 무한 증가 제거).
+- **공휴일 API 보안**: `api/holidays/route.ts`를 GET(쿼리스트링 키) → POST(본문 키)로 변경, 관리자 인증(requireAdmin) 추가,
+  서버 환경변수 `HOLIDAY_API_KEY` 우선 사용.
+- **CSV 파서 견고화**: `utils/csv-parser.ts`가 따옴표·이스케이프(`""`)·필드 내 쉼표/줄바꿈·CRLF를 처리(RFC 4180).
+- **테스트 추가**: `carryover`(연도 경계), `csv-parser`, `workerSuggestion` 단위 테스트 추가 (전체 9파일·38케이스 통과).
+
+### CLAUDE.md 정정 (실제 코드와 불일치했던 항목)
+
+- **역할 enum은 `coach`** (문서의 `houseCoach`는 오기). 실제 `UserRole = "admin" | "staff" | "coach" | "worker"`.
+- **버전**: Next.js 15.5.18, Firebase 12.13.0(+ firebase-admin 13.10.0).
+- **보안**: 모든 쓰기는 서버 API 라우트(Admin SDK)에서 인증·인가 후 처리, Firestore 규칙도 역할 기반으로 하드닝됨
+  (단순 `auth != null` 아님).
+- **인쇄/PDF, 단가·요금표는 구현 완료** (이전 TODO 아님).
 
 ---
 
@@ -22,13 +48,15 @@
 
 | 레이어 | 기술 |
 |--------|------|
-| 프레임워크 | Next.js 15.1.0 (App Router) |
+| 프레임워크 | Next.js 15.5.18 (App Router) |
 | UI | React 19.0.0, TypeScript 5.x, TailwindCSS 3.4.1 |
-| 백엔드 | Firebase 10.12.2 (Auth + Firestore) |
+| 백엔드 | Firebase 12.13.0 (Auth + Firestore) + firebase-admin 13.10.0 (서버 API 라우트) |
 | 실시간 | Firestore onSnapshot |
 | DnD | @dnd-kit/core |
 | 날짜 | date-fns 3.6.0 |
 | Toast | react-hot-toast 2.4.1 |
+| 인쇄/PDF | html2canvas + jspdf + jspdf-autotable |
+| Excel | read-excel-file (단가표 가져오기) |
 | 유틸 | clsx 2.1.1 |
 
 ### 실행 방법
@@ -114,7 +142,7 @@ interface AppUser {
   uid: string;             // Firebase Auth UID (doc ID)
   loginId: string;         // 로그인 ID (예: "kim01")
   name: string;
-  role: "admin" | "staff" | "houseCoach" | "worker";
+  role: "admin" | "staff" | "coach" | "worker";  // ⚠️ houseCoach 아님 — 실제 enum은 coach
   email: string;           // loginId@center.local (가상 이메일)
   isActive: boolean;
   createdAt: ISOTimestamp;
@@ -451,7 +479,7 @@ export function calcCareCoachAnnualStats(
 |------|--------|------|
 | `admin` | 관리자 (센터장/팀장) | 모든 기능 접근 |
 | `staff` | 사회복지사 | 담당 대상자 관리, 설정 일부 접근 |
-| `houseCoach` | 주거코치 | 달력 조회만 (야간 격일제) |
+| `coach` | 주거코치 | 달력 조회만 (야간 격일제) |
 | `worker` | 지원인력 | 담당 대상자 달력 조회만 |
 
 ### 권한 규칙
@@ -559,7 +587,12 @@ SETTINGS: "settings"
 
 ### 보안 규칙 (`firestore.rules`)
 
-모든 컬렉션: `request.auth != null` 인증된 사용자만 읽기/쓰기 허용
+- **쓰기는 서버 API 라우트(Admin SDK) 경유**: 근무 생성/수정은 `/api/schedules`(트랜잭션 + 중복/한도 재검증),
+  계정 생성·비번 리셋·활성토글은 `/api/admin/*`, 최초 셋업은 `/api/setup`. 각 라우트가 `firebase-admin`으로
+  ID 토큰 검증 + 역할 인가(`requireAdmin` / `requireScheduleEditor` 등).
+- **Firestore 규칙**: 단순 `auth != null`이 아니라 역할 기반(RBAC) + 필드 화이트리스트 + `isActive` 검증으로 하드닝됨.
+  (예: `schedules` create/update는 규칙상 차단하고 서버 라우트만 허용, `users`는 자기 문서/역할별 제한.)
+- 공휴일 API 프록시(`/api/holidays`)도 관리자 인증 필요(POST + Bearer 토큰).
 
 ### 월별 범위 쿼리 패턴
 
@@ -577,23 +610,28 @@ query(collection(db, COLLECTIONS.SCHEDULES),
 ## 12. 공휴일 API 프록시
 
 ```
-GET /api/holidays?year=2025&month=1&apiKey=...
+POST /api/holidays   (Authorization: Bearer <ID 토큰>, 관리자만)
+body: { year, month, apiKey }
 → 공공데이터포털 API 호출 후 [{ date: "YYYY-MM-DD", name: "한글날" }, ...] 반환
 ```
 
-- CORS 우회 목적으로 Next.js API Route 사용
-- API 키는 Firestore `settings/apiConfig.holidayApiKey`에 저장
+- CORS 우회 목적으로 Next.js API Route 사용 (관리자 인증 필수)
+- API 키 우선순위: 서버 환경변수 `HOLIDAY_API_KEY` → 요청 본문 `apiKey`(Firestore `settings/apiConfig.holidayApiKey`에 저장된 값)
+- 키를 쿼리스트링이 아닌 본문으로 전송 (접근 로그/브라우저 히스토리 노출 방지)
 
 ---
 
 ## 13. 남은 작업 (TODO)
 
-### 🔴 HIGH
-- [ ] PDF/인쇄 기능 (A4 가로): `jspdf` + `jspdf-autotable`, PrintModal 컴포넌트
+### ✅ 완료
+- [x] PDF/인쇄 기능 (A4 가로): `PrintModal` + `utils/calendar-print.ts` (html2canvas + jspdf)
+- [x] 단가·요금표 관리: `RateTablePanel` + `unit-price.service` (Excel 가져오기)
+- [x] 자동 배치 추천: `utils/workerSuggestion.ts` + `ScheduleModal` 통합
 
 ### 🟡 MEDIUM
 - [ ] 직원 근태 관리 (`staffAttendance` 컬렉션): 연차/반차/병가/공가, 잔여 연차 계산
 
 ### 🟢 LOW
-- [ ] 감사 로그 (`auditLogs` 컬렉션): 모든 저장/삭제 시 기록
+- [ ] 감사 로그 (`auditLogs` 컬렉션): 모든 저장/삭제 시 기록 (규칙 스캐폴드만 존재, 쓰기 코드 미구현)
 - [ ] 급여명세서 (주거코치/일용근로): 기본/야간/공휴일 시간 + 가산율, Excel/PDF 내보내기
+- [ ] `scheduleMutationLocks` TTL 정책(선택): 현재 delete로 누적 방지하나, 보강용 TTL 정책 적용 가능
