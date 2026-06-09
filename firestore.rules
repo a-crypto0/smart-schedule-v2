@@ -37,6 +37,217 @@ service cloud.firestore {
       return hasRole("worker");
     }
 
+    function isString(value) {
+      return (value is string);
+    }
+
+    function isNonEmptyString(value) {
+      return (value is string) && value.size() > 0;
+    }
+
+    function isDateString(value) {
+      return (value is string) && value.size() == 10;
+    }
+
+    function isTimeString(value) {
+      return (value is string) && value.size() == 5;
+    }
+
+    function isTimestampString(value) {
+      return (value is string) && value.size() >= 10;
+    }
+
+    function isValidTodo() {
+      return request.resource.data.keys().hasAll([
+          "date",
+          "clientId",
+          "clientName",
+          "content",
+          "isDone",
+          "createdBy",
+          "updatedBy",
+          "createdAt",
+          "updatedAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "date",
+          "clientId",
+          "clientName",
+          "content",
+          "isDone",
+          "startTime",
+          "endTime",
+          "createdBy",
+          "updatedBy",
+          "createdAt",
+          "updatedAt"
+        ])
+        && isDateString(request.resource.data.date)
+        && (request.resource.data.clientId == null || isNonEmptyString(request.resource.data.clientId))
+        && isString(request.resource.data.clientName)
+        && isNonEmptyString(request.resource.data.content)
+        && (request.resource.data.isDone is bool)
+        && (!request.resource.data.keys().hasAny(["startTime"]) || isTimeString(request.resource.data.startTime))
+        && (!request.resource.data.keys().hasAny(["endTime"]) || isTimeString(request.resource.data.endTime))
+        && isNonEmptyString(request.resource.data.createdBy)
+        && isNonEmptyString(request.resource.data.updatedBy)
+        && isTimestampString(request.resource.data.createdAt)
+        && isTimestampString(request.resource.data.updatedAt);
+    }
+
+    function isValidPattern() {
+      return request.resource.data.keys().hasAll([
+          "clientId",
+          "clientName",
+          "dayOfWeek",
+          "service",
+          "workerId",
+          "workerName",
+          "startTime",
+          "endTime",
+          "skipHolidays",
+          "note",
+          "isActive",
+          "createdAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "clientId",
+          "clientName",
+          "dayOfWeek",
+          "service",
+          "workerId",
+          "workerName",
+          "startTime",
+          "endTime",
+          "skipHolidays",
+          "isOvernightEnd",
+          "note",
+          "isActive",
+          "createdAt",
+          "updatedAt"
+        ])
+        && isNonEmptyString(request.resource.data.clientId)
+        && isNonEmptyString(request.resource.data.clientName)
+        && isNonEmptyString(request.resource.data["service"])
+        && isNonEmptyString(request.resource.data.workerId)
+        && isNonEmptyString(request.resource.data.workerName)
+        && isTimeString(request.resource.data.startTime)
+        && isTimeString(request.resource.data.endTime)
+        && (request.resource.data.skipHolidays is bool)
+        && (!request.resource.data.keys().hasAny(["isOvernightEnd"]) || (request.resource.data.isOvernightEnd is bool))
+        && isString(request.resource.data.note)
+        && (request.resource.data.isActive is bool)
+        && isTimestampString(request.resource.data.createdAt)
+        && (!request.resource.data.keys().hasAny(["updatedAt"]) || isTimestampString(request.resource.data.updatedAt));
+    }
+
+    function isValidHouseCoachShift() {
+      return request.resource.data.keys().hasAll([
+          "coachId",
+          "coachName",
+          "date",
+          "startTime",
+          "endTime",
+          "isOvernightEnd",
+          "note",
+          "createdBy",
+          "updatedBy",
+          "createdAt",
+          "updatedAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "coachId",
+          "coachName",
+          "date",
+          "startTime",
+          "endTime",
+          "isOvernightEnd",
+          "breakMinutes",
+          "note",
+          "createdBy",
+          "updatedBy",
+          "createdAt",
+          "updatedAt"
+        ])
+        && isNonEmptyString(request.resource.data.coachId)
+        && isNonEmptyString(request.resource.data.coachName)
+        && isDateString(request.resource.data.date)
+        && isTimeString(request.resource.data.startTime)
+        && isTimeString(request.resource.data.endTime)
+        && (request.resource.data.isOvernightEnd is bool)
+        && (!request.resource.data.keys().hasAny(["breakMinutes"]) || request.resource.data.breakMinutes >= 0)
+        && isString(request.resource.data.note)
+        && isNonEmptyString(request.resource.data.createdBy)
+        && isNonEmptyString(request.resource.data.updatedBy)
+        && isTimestampString(request.resource.data.createdAt)
+        && isTimestampString(request.resource.data.updatedAt);
+    }
+
+    function isValidUnitPrice() {
+      return request.resource.data.keys().hasAll([
+          "year",
+          "service",
+          "grade",
+          "minMinutes",
+          "maxMinutes",
+          "basePrice",
+          "createdAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "year",
+          "service",
+          "grade",
+          "minMinutes",
+          "maxMinutes",
+          "basePrice",
+          "createdAt",
+          "updatedAt"
+        ])
+        && request.resource.data.year >= 2020
+        && request.resource.data.year <= 2100
+        && isNonEmptyString(request.resource.data["service"])
+        && isNonEmptyString(request.resource.data.grade)
+        && request.resource.data.minMinutes >= 0
+        && request.resource.data.maxMinutes > request.resource.data.minMinutes
+        && request.resource.data.basePrice > 0
+        && isTimestampString(request.resource.data.createdAt)
+        && (!request.resource.data.keys().hasAny(["updatedAt"]) || isTimestampString(request.resource.data.updatedAt));
+    }
+
+    function isValidStaffAttendance() {
+      return request.resource.data.keys().hasAll([
+          "staffId",
+          "staffName",
+          "date",
+          "type",
+          "note",
+          "createdBy",
+          "updatedBy",
+          "createdAt",
+          "updatedAt"
+        ])
+        && request.resource.data.keys().hasOnly([
+          "staffId",
+          "staffName",
+          "date",
+          "type",
+          "note",
+          "createdBy",
+          "updatedBy",
+          "createdAt",
+          "updatedAt"
+        ])
+        && isNonEmptyString(request.resource.data.staffId)
+        && isNonEmptyString(request.resource.data.staffName)
+        && isDateString(request.resource.data.date)
+        && request.resource.data.type in ["annual", "halfAnnual", "sick", "official"]
+        && isString(request.resource.data.note)
+        && isNonEmptyString(request.resource.data.createdBy)
+        && isNonEmptyString(request.resource.data.updatedBy)
+        && isTimestampString(request.resource.data.createdAt)
+        && isTimestampString(request.resource.data.updatedAt);
+    }
+
     function isAdminOrStaff() {
       return isAdmin() || isStaff();
     }
@@ -53,77 +264,56 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin() || isStaff());
-      allow list: if isAdmin() || isStaff() || isCoach();
+      allow list: if isAdmin()
+        || ((isStaff() || isCoach())
+          && resource.data.isActive == true
+          && resource.data.role in ["worker", "coach"]);
       allow create, update, delete: if false;
     }
     match /clients/{id} {
       allow read: if isAdminOrStaff() || isCoach() || (isWorker() && request.auth.uid in resource.data.assignedStaffIds);
-      allow create: if isAdmin();
-      allow update: if isAdmin()
-        || (isStaff()
-          && request.auth.uid in resource.data.assignedStaffIds
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            "serviceLimits",
-            "활동지원Voucher",
-            "활동지원CarryoverStartMonth",
-            "활동지원InitialCarryover",
-            "장기요양Grade",
-            "장기요양MonthlyAmount",
-            "돌봄코치AnnualLimit",
-            "updatedAt"
-          ])
-          && request.resource.data.get("돌봄코치AnnualLimit", 240) is number
-          && request.resource.data.get("돌봄코치AnnualLimit", 240) >= 0);
-      allow delete: if isAdmin();
+      allow create, update, delete: if false;
     }
     match /schedules/{id} {
       allow read: if isAdminOrStaff() || isCoach()
         || (isWorker()
           && resource.data.workerId == request.auth.uid
           && assignedToClient(resource.data.clientId));
-      allow create, update: if false;
-      allow delete: if isAdmin() || (isStaff() && assignedToClient(resource.data.clientId));
+      allow create, update, delete: if false;
     }
     match /todos/{id} {
       allow read: if isAdminOrStaff() || isCoach() || (isWorker() && resource.data.clientId != null && assignedToClient(resource.data.clientId));
-      allow create: if isAdmin()
-        || (isStaff()
-          && request.resource.data.clientId != null
-          && assignedToClient(request.resource.data.clientId));
-      allow update: if isAdmin()
-        || (isStaff()
-          && resource.data.clientId != null
-          && request.resource.data.clientId != null
-          && assignedToClient(resource.data.clientId)
-          && assignedToClient(request.resource.data.clientId));
-      allow delete: if isAdmin()
-        || (isStaff()
-          && resource.data.clientId != null
-          && assignedToClient(resource.data.clientId));
+      allow create, update, delete: if false;
     }
     match /houseCoachShifts/{id} {
       allow read: if isAdminOrStaff() || isCoach();
-      allow create, update, delete: if isAdminOrStaff();
+      allow create, update, delete: if false;
     }
     match /patterns/{id} {
       allow read: if isAdmin() || (isStaff() && assignedToClient(resource.data.clientId));
-      allow create: if isAdmin() || (isStaff() && assignedToClient(request.resource.data.clientId));
-      allow update: if isAdmin()
-        || (isStaff()
-          && assignedToClient(resource.data.clientId)
-          && assignedToClient(request.resource.data.clientId));
-      allow delete: if isAdmin() || (isStaff() && assignedToClient(resource.data.clientId));
+      allow create, update, delete: if false;
     }
     match /holidays/{id} {
       allow read: if isActive();
-      allow write: if isAdmin();
+      allow create, update, delete: if false;
     }
     match /settings/{id} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
     }
     match /unitPrices/{id} {
       allow read: if isActive();
-      allow write: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /staffAttendance/{id} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /scheduleMutationLocks/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /scheduleMutationRateLimits/{id} {
+      allow read, write: if isAdmin();
     }
     match /auditLogs/{id} {
       allow read: if isAdmin();

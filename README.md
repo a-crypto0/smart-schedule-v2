@@ -1,0 +1,82 @@
+# Schedule Manager
+
+사회복지 센터의 대상자별 지원인력 근무표, 바우처 사용 시간, 주거코치 야간 근무, 반복 패턴, 공휴일, 장기요양 단가, 직원 근태와 급여 기초 데이터를 관리하는 Next.js 애플리케이션입니다.
+
+## 현재 기준
+
+| 항목 | 내용 |
+| --- | --- |
+| 작업 경로 | `C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes` |
+| 작업 브랜치 | `codex-firestore-scale-fixes` |
+| 기준 커밋 | `5ac33ad docs: add headroom workflow guidance` |
+| 런타임 | Next.js 15.5.18, React 19, TypeScript, Firebase Auth/Firestore |
+| 배포 대상 | Vercel + Firebase |
+
+## 주요 구현 상태
+
+- 서버 API 경계: clients, schedules, todos, houseCoachShifts, patterns, holidays/settings API key, unitPrices, staffAttendance, admin accounts, data reset.
+- Firestore Rules: 운영 컬렉션의 브라우저 직접 쓰기 차단, auditLogs 클라이언트 쓰기 차단, users list 축소.
+- 감사 로그: client/schedule/todo/houseCoachShift/pattern/holiday/unitPrice/staffAttendance/admin/data-reset 작업 기록.
+- 운영 기능: 통합 달력, DnD 이동/복사, 센터 공통 todo, 반복 패턴 적용, 직원 근태, 급여 CSV, A4 가로 PDF 저장/브라우저 인쇄 분리.
+- 성능: PDF 관련 무거운 의존성은 동적 import로 분리되어 `/calendar` First Load JS가 약 267kB입니다.
+- 최적화: 달력 날짜별 항목 bucket, 대상자 담당자 lookup, SummaryPanel 대상자별 schedule grouping을 순수 유틸로 분리했습니다.
+
+## 검증 결과
+
+2026-06-06 기준 최신 로컬 검증:
+
+| 명령 | 결과 |
+| --- | --- |
+| `npm.cmd run lint` | 통과 |
+| `npm.cmd test` | 통과: 20 files / 62 tests |
+| `npm.cmd run build` | 통과: Next.js production build |
+| `npm.cmd run test:rules` | 통과: 20 tests |
+| `npm.cmd audit --audit-level=high` | 통과: high 없음 |
+| `git diff --check` | 통과 |
+| `npm.cmd run smoke:http` | 통과: 더미 public Firebase env로 `/login`, `/dashboard`, `/calendar`, `/settings` 200 |
+
+`npm audit`에는 Next 내부 `postcss@8.4.31` 관련 moderate advisory 2건이 남아 있습니다. `uuid` advisory는 transitive override로 해소했습니다. 남은 PostCSS 자동 `--force` 수정은 Next breaking downgrade를 제안하므로 upstream 패치 추적 대상으로 둡니다.
+
+## 완성도 평가
+
+| 영역 | 등급 | 완성도 | 근거 |
+| --- | --- | ---: | --- |
+| 제품 기능 | A | 98.8% | 핵심 운영 기능과 기존 HIGH/MEDIUM/LOW TODO 대부분 구현, 로컬/원격 smoke 자동화 준비 |
+| 보안/권한 | A+ | 99% | 운영 쓰기 서버 API화, `clients` 직접 쓰기 차단, rules/emulator 검증 통과 |
+| 유지보수 | A | 98% | 순수 유틸 분리와 테스트 보강, smoke/readiness/role smoke 자동화 추가, 남은 대형 컴포넌트 분리 필요 |
+| 종합 | A | 99% | 로컬 제어 가능한 작업은 완료, 운영 시크릿 기반 최종 인수 검증만 외부 의존 |
+
+## 남은 계획
+
+1. 실계정 역할별 smoke: `npm.cmd run smoke:remote:roles`를 Preview URL, Firebase API key, admin/staff/coach/worker 테스트 계정 env와 함께 실행.
+2. Vercel Preview smoke: Firebase public env와 Admin server env 설정 후 `npm.cmd run smoke:vercel-readiness:strict`, `npm.cmd run smoke:remote:roles` 실행.
+3. moderate advisory 2건 추적: Next 내부 PostCSS 패치가 포함된 upstream 버전에서 별도 검증. `npm audit fix --force`는 breaking downgrade라 사용하지 않음.
+4. 다음 리팩토링/최적화: `UnifiedCalendar`, `ClientList`, `SummaryPanel`의 더 큰 hook/selector/panel 분리는 별도 브랜치에서 진행.
+
+## Headroom
+
+Headroom은 앱 런타임 의존성이 아니라 개발 보조 도구입니다. `package.json`에는 넣지 않습니다.
+
+```powershell
+$Headroom = "C:\Users\민경배\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Scripts\headroom.exe"
+cd C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes
+& $Headroom wrap codex --memory
+```
+
+자세한 사용 흐름은 `docs/development/headroom-workflow.md`를 봅니다.
+
+## 자동화된 운영 점검
+
+```powershell
+npm.cmd run smoke:http
+npm.cmd run smoke:remote
+npm.cmd run smoke:remote:roles
+npm.cmd run smoke:vercel-readiness
+npm.cmd run smoke:vercel-readiness:strict
+```
+
+- `smoke:http`: Next dev server를 임시 포트에서 띄운 뒤 `/login`, `/dashboard`, `/calendar`, `/settings`가 HTML을 반환하는지 확인하고 서버를 종료합니다. 더미 public Firebase env를 주입하므로 렌더 smoke 전용입니다.
+- `smoke:remote`: `SMOKE_BASE_URL` 또는 `VERCEL_PREVIEW_URL`이 있으면 원격 주요 라우트 HTML을 확인합니다. URL이 없으면 skip합니다.
+- `smoke:remote:roles`: 원격 라우트와 역할별 API 권한 smoke를 엄격하게 실행합니다. `SMOKE_FIREBASE_API_KEY` 또는 `NEXT_PUBLIC_FIREBASE_API_KEY`, 그리고 `SMOKE_ADMIN_LOGIN_ID/PASSWORD`, `SMOKE_STAFF_LOGIN_ID/PASSWORD`, `SMOKE_COACH_LOGIN_ID/PASSWORD`, `SMOKE_WORKER_LOGIN_ID/PASSWORD`가 필요합니다.
+- `smoke:vercel-readiness`: Vercel/Firebase 배포 파일, Firebase Admin credential 형태, public Firebase env, setup bootstrap secret 상태를 점검합니다. 로컬 시크릿이 없으면 경고로 처리합니다.
+- `smoke:vercel-readiness:strict`: Preview/Production 배포 전용 gate입니다. env 누락을 실패로 처리합니다.

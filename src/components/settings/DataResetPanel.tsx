@@ -1,17 +1,8 @@
 "use client";
 import { useState } from "react";
-import { collection, getDocs, writeBatch, doc } from "firebase/firestore";
-import { db } from "@/lib/firebase";
-import { COLLECTIONS } from "@/constants";
+import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/Button";
 import toast from "react-hot-toast";
-
-const RESET_COLLECTIONS = [
-  COLLECTIONS.SCHEDULES,
-  COLLECTIONS.TODOS,
-  COLLECTIONS.HOUSE_COACH_SHIFTS,
-  COLLECTIONS.CLIENTS,
-];
 
 export function DataResetPanel() {
   const [loading, setLoading] = useState(false);
@@ -22,11 +13,15 @@ export function DataResetPanel() {
 
     setLoading(true);
     try {
-      for (const col of RESET_COLLECTIONS) {
-        const snap = await getDocs(collection(db, col));
-        const batch = writeBatch(db);
-        snap.docs.forEach((d) => batch.delete(doc(db, col, d.id)));
-        await batch.commit();
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error("missing-token");
+      const response = await fetch("/api/admin/data-reset", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "data-reset-failed");
       }
       toast.success("모든 데이터가 초기화됐습니다.");
     } catch {
@@ -57,7 +52,7 @@ export function DataResetPanel() {
           <div className="flex-1">
             <h4 className="text-sm font-semibold text-destructive mb-1">데이터 초기화</h4>
             <p className="text-sm text-destructive/80 mb-4">
-              다음 데이터가 영구적으로 삭제됩니다:
+              다음 운영 데이터가 영구적으로 삭제됩니다:
             </p>
             <ul className="text-sm text-destructive/70 space-y-1 mb-4">
               <li className="flex items-center gap-2">
@@ -83,6 +78,12 @@ export function DataResetPanel() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
                 모든 주거코치 근무
+              </li>
+              <li className="flex items-center gap-2">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+                반복 패턴, 공휴일, 단가표, 근무 저장 잠금
               </li>
             </ul>
             <div className="flex items-center gap-3 pt-2 border-t border-destructive/20">

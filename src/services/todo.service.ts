@@ -1,9 +1,9 @@
 // src/services/todo.service.ts
 import {
-  collection, doc, addDoc, updateDoc, deleteDoc, writeBatch,
+  collection,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/utils/dateHelpers";
 import type { AppUser, Todo } from "@/types";
@@ -45,8 +45,9 @@ export function subscribeTodosByMonthForUser(
     return () => {};
   }
   const { from, to } = getMonthRange(year, month);
-  // worker 외 역할(admin/staff/coach)은 센터 공통 할일(clientId=null)도 조회
-  if (clientScope !== null) return subscribeTodosForClients(from, to, clientScope, cb, user.role !== "worker");
+  if (clientScope !== null) {
+    return subscribeTodosForClients(from, to, clientScope, cb, canReadCenterWideTodos(user));
+  }
   return subscribeTodosByMonth(year, month, cb);
 }
 
@@ -61,32 +62,30 @@ export function subscribeTodosByDateRangeForUser(
     cb([]);
     return () => {};
   }
-  if (clientScope !== null) return subscribeTodosForClients(startDate, endDate, clientScope, cb, user.role !== "worker");
+  if (clientScope !== null) {
+    return subscribeTodosForClients(startDate, endDate, clientScope, cb, canReadCenterWideTodos(user));
+  }
   return subscribeTodosByDateRange(startDate, endDate, cb);
 }
 
-/**
- * 지정한 대상자들의 할일을 구독한다.
- * includeCenter=true이면 센터 공통 할일(clientId=null)도 함께 구독한다.
- * (clientId=null + date 범위 쿼리는 기존 todos (clientId, date) 복합 인덱스를 사용)
- */
+function canReadCenterWideTodos(user: AppUser): boolean {
+  return user.role === "admin" || user.role === "staff" || user.role === "coach";
+}
+
 function subscribeTodosForClients(
   startDate: string,
   endDate: string,
   clientIds: string[],
   cb: (todos: Todo[]) => void,
-  includeCenter = false,
+  includeCenterWideTodos = false,
 ): Unsubscribe {
-  if (clientIds.length === 0 && !includeCenter) {
+  if (clientIds.length === 0 && !includeCenterWideTodos) {
     cb([]);
     return () => {};
   }
 
   const state = new Map<number, Todo[]>();
-  const emit = () => cb(sortTodos([...state.values()].flat()));
-  const unsubs: Unsubscribe[] = [];
-
-  chunk(clientIds, IN_QUERY_CHUNK_SIZE).forEach((ids, index) => {
+  const unsubs = chunk(clientIds, IN_QUERY_CHUNK_SIZE).map((ids, index) => {
     const q = query(
       collection(db, COLLECTIONS.TODOS),
       where("clientId", "in", ids),
@@ -94,14 +93,13 @@ function subscribeTodosForClients(
       where("date", "<=", endDate),
       orderBy("date")
     );
-    unsubs.push(onSnapshot(q, (snap) => {
+    return onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
-      emit();
-    }));
+      cb(sortTodos([...state.values()].flat()));
+    });
   });
 
-  if (includeCenter) {
-    // 센터 공통 할일 (clientId === null) — 별도 슬롯(-1)에 저장
+  if (includeCenterWideTodos) {
     const q = query(
       collection(db, COLLECTIONS.TODOS),
       where("clientId", "==", null),
@@ -111,7 +109,7 @@ function subscribeTodosForClients(
     );
     unsubs.push(onSnapshot(q, (snap) => {
       state.set(-1, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
-      emit();
+      cb(sortTodos([...state.values()].flat()));
     }));
   }
 
@@ -138,33 +136,68 @@ export async function saveTodo(
   data: Omit<Todo, "id" | "createdAt" | "updatedAt">,
   id?: string
 ): Promise<void> {
-  const now = new Date().toISOString();
-  if (id) {
-    await updateDoc(doc(db, COLLECTIONS.TODOS, id), { ...data, updatedAt: now });
-  } else {
-    await addDoc(collection(db, COLLECTIONS.TODOS), {
-      ...data,
-      createdAt: now,
-      updatedAt: now,
-    });
+  await saveTodosBatch([{ ...data, ...(id && { id }) }]);
+}
+
+export async function saveTodosBatch(
+  items: Array<Omit<Todo, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
+): Promise<void> {
+  const token = await getRequiredIdToken();
+  const response = await fetch("/api/todos", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ items }),
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to save todos");
   }
 }
 
 export async function deleteTodo(id: string): Promise<void> {
-  await deleteDoc(doc(db, COLLECTIONS.TODOS, id));
+  await deleteTodosBatch([id]);
 }
 
 export async function deleteTodosBatch(ids: string[]): Promise<void> {
-  for (let i = 0; i < ids.length; i += 500) {
-    const batch = writeBatch(db);
-    ids.slice(i, i + 500).forEach((id) => batch.delete(doc(db, COLLECTIONS.TODOS, id)));
-    await batch.commit();
+  if (ids.length === 0) return;
+  const token = await getRequiredIdToken();
+  for (let i = 0; i < ids.length; i += 200) {
+    const response = await fetch("/api/todos", {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || "Failed to delete todos");
+    }
   }
 }
 
 export async function toggleTodoDone(id: string, isDone: boolean): Promise<void> {
-  await updateDoc(doc(db, COLLECTIONS.TODOS, id), {
-    isDone,
-    updatedAt: new Date().toISOString(),
+  const token = await getRequiredIdToken();
+  const response = await fetch(`/api/todos/${id}/done`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ isDone }),
   });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to update todo");
+  }
+}
+
+async function getRequiredIdToken(): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error("User not authenticated");
+  return currentUser.getIdToken();
 }

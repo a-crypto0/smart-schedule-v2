@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { type DocumentData, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
 import { SERVICES } from "@/constants";
+import { buildScheduleAuditLog } from "@/utils/auditLog";
 import { checkClientOverlap, checkWorkerOverlap } from "@/utils/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
 import {
   calcCareCoachUsedHours,
+  assertScheduleBatchDateSpan,
+  assertScheduleBatchSize,
+  consumeScheduleMutationRateLimit,
+  getScheduleMutationErrorStatus,
   isSchedulableClient,
   isValidDateString,
   isValidFirestoreDocumentId,
@@ -22,8 +27,6 @@ type ScheduleInput = Pick<Schedule,
   id?: string;
   isOvernightEnd?: boolean;
 };
-
-const MAX_BATCH_SIZE = 500;
 
 function shiftDate(date: string, amount: number): string {
   const [year, month, day] = date.split("-").map(Number);
@@ -93,18 +96,32 @@ async function readReferencedDocs(
   };
 }
 
+async function consumeMutationRateLimit(uid: string, now: string): Promise<void> {
+  const db = getAdminDb();
+  const ref = db.collection("scheduleMutationRateLimits").doc(uid);
+  await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(ref);
+    const nextState = consumeScheduleMutationRateLimit(snap.data(), now);
+    transaction.set(ref, {
+      ...nextState,
+      updatedAt: now,
+      updatedBy: uid,
+    }, { merge: true });
+  });
+}
+
 export async function POST(request: NextRequest) {
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await request.json();
     const values = Array.isArray(body.items) ? body.items : [];
-    if (values.length < 1 || values.length > MAX_BATCH_SIZE) {
-      return NextResponse.json({ error: "Invalid schedule batch size" }, { status: 400 });
-    }
+    assertScheduleBatchSize(values.length);
     const items: ScheduleInput[] = values.map((value: unknown) => validateInput(value));
+    assertScheduleBatchDateSpan(items);
     const mutatingIds = new Set(items.flatMap((item) => item.id ? [item.id] : []));
     const db = getAdminDb();
     const now = new Date().toISOString();
+    await consumeMutationRateLimit(editor.uid, now);
 
     await db.runTransaction(async (transaction) => {
       const updateRefs = items
@@ -113,6 +130,7 @@ export async function POST(request: NextRequest) {
       const updateSnaps = updateRefs.length ? await transaction.getAll(...updateRefs) : [];
       const existingById = new Map(updateSnaps.map((snap) => [snap.id, mapScheduleDoc(snap)]));
       if (updateSnaps.some((snap) => !snap.exists)) throw new Error("schedule-not-found");
+      assertScheduleBatchDateSpan([...items, ...existingById.values()]);
 
       const { clients, workers } = await readReferencedDocs(transaction, items, existingById);
       const lockIds = new Set<string>();
@@ -249,8 +267,14 @@ export async function POST(request: NextRequest) {
           updatedAt: now,
         };
         transaction.set(ref, data);
-        const plannedSchedule = { id: item.id ?? `new-${ref.id}`, ...data };
+        const plannedSchedule = { id: ref.id, ...data };
         plannedSchedules.push(plannedSchedule);
+        transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
+          action: existing ? "schedule.update" : "schedule.create",
+          actor: editor,
+          schedule: plannedSchedule,
+          timestamp: now,
+        }));
         if (item.service === "돌봄코치") {
           annualPlannedSchedules.get(item.date.slice(0, 4))?.push(plannedSchedule);
         }
@@ -266,12 +290,69 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    const status =
-      message === "missing-token" ? 401
-      : message === "editor-required" || message === "active-user-required" || message === "unassigned-client" ? 403
-      : message.startsWith("invalid-") || message.endsWith("-not-found") ? 400
-      : message.endsWith("-exceeded") || message === "schedule-overlap" || message === "inactive-client" ? 409
-      : 500;
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({ error: message }, { status: getScheduleMutationErrorStatus(message) });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const editor = await requireScheduleEditor(request.headers.get("authorization"));
+    const body = await request.json();
+    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
+    const ids = rawIds.filter((id): id is string => typeof id === "string");
+    if (ids.length !== rawIds.length || ids.some((id) => !isValidFirestoreDocumentId(id))) {
+      throw new Error("invalid-schedule-batch-size");
+    }
+    assertScheduleBatchSize(ids.length);
+
+    const db = getAdminDb();
+    const now = new Date().toISOString();
+    await consumeMutationRateLimit(editor.uid, now);
+
+    await db.runTransaction(async (transaction) => {
+      const refs = ids.map((id) => db.collection("schedules").doc(id));
+      const snaps = await transaction.getAll(...refs);
+      if (snaps.some((snap) => !snap.exists)) throw new Error("schedule-not-found");
+      const schedules = snaps.map(mapScheduleDoc);
+      assertScheduleBatchDateSpan(schedules);
+
+      const clientIds = new Set(schedules.map((schedule) => schedule.clientId));
+      const clientSnaps = clientIds.size
+        ? await transaction.getAll(...[...clientIds].map((id) => db.collection("clients").doc(id)))
+        : [];
+      const clients = new Map(clientSnaps
+        .filter((snap) => snap.exists)
+        .map((snap) => [snap.id, { id: snap.id, ...snap.data() } as Client]));
+
+      const lockIds = new Set<string>();
+      schedules.forEach((schedule) => {
+        occupiedDates(schedule).forEach((date) => lockIds.add(`date-${date}`));
+        if (schedule.service === "?뚮큵肄붿튂") {
+          lockIds.add(`annual-${schedule.date.slice(0, 4)}-${schedule.clientId}`);
+        }
+      });
+      const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
+      if (lockRefs.length) await transaction.getAll(...lockRefs);
+
+      schedules.forEach((schedule, index) => {
+        if (editor.role === "staff") {
+          const client = clients.get(schedule.clientId);
+          if (!client?.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
+        }
+        transaction.delete(refs[index]);
+        transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
+          action: "schedule.delete",
+          actor: editor,
+          schedule,
+          timestamp: now,
+        }));
+      });
+      lockRefs.forEach((ref) => transaction.set(ref, { updatedAt: now, updatedBy: editor.uid }, { merge: true }));
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Internal server error";
+    return NextResponse.json({ error: message }, { status: getScheduleMutationErrorStatus(message) });
   }
 }

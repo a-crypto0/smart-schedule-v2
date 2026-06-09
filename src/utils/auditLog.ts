@@ -1,0 +1,518 @@
+import type { Client, Holiday, HouseCoachShift, Pattern, Schedule, StaffAttendance, Todo, UnitPrice } from "@/types";
+
+export type ScheduleAuditAction = "schedule.create" | "schedule.update" | "schedule.delete";
+export type ClientAuditAction = "client.create" | "client.update" | "client.delete";
+export type TodoAuditAction = "todo.create" | "todo.update" | "todo.delete";
+export type HouseCoachShiftAuditAction =
+  | "houseCoachShift.create"
+  | "houseCoachShift.update"
+  | "houseCoachShift.delete";
+export type PatternAuditAction = "pattern.create" | "pattern.update" | "pattern.delete";
+export type UnitPriceAuditAction = "unitPrice.create" | "unitPrice.update" | "unitPrice.delete";
+export type StaffAttendanceAuditAction =
+  | "staffAttendance.create"
+  | "staffAttendance.update"
+  | "staffAttendance.delete";
+export type HolidayAuditAction = "holiday.upsert" | "holiday.delete";
+export type SettingsAuditAction = "settings.holidayApiKey.update";
+export type UserAdminAuditAction =
+  | "admin.account.create"
+  | "admin.user.active.update"
+  | "admin.password.reset";
+export type SystemAdminAuditAction = "admin.data.reset";
+export type AuditAction =
+  | ScheduleAuditAction
+  | ClientAuditAction
+  | TodoAuditAction
+  | HouseCoachShiftAuditAction
+  | PatternAuditAction
+  | UnitPriceAuditAction
+  | StaffAttendanceAuditAction
+  | HolidayAuditAction
+  | SettingsAuditAction
+  | UserAdminAuditAction
+  | SystemAdminAuditAction;
+
+export interface AuditActor {
+  uid: string;
+  name: string;
+  role: string;
+}
+
+interface AuditLogBase {
+  action: string;
+  actorUid: string;
+  actorName: string;
+  actorRole: string;
+  resource: string;
+  resourceId: string;
+  timestamp: string;
+}
+
+export interface ScheduleAuditLog extends AuditLogBase {
+  action: ScheduleAuditAction;
+  resource: "schedules";
+  summary: {
+    date: string;
+    clientId: string;
+    clientName: string;
+    service: string;
+    workerId: string;
+    workerName: string;
+    startTime: string;
+    endTime: string;
+    hours: number;
+  };
+}
+
+export interface ClientAuditLog extends AuditLogBase {
+  action: ClientAuditAction;
+  resource: "clients";
+  summary: {
+    name: string;
+    assignedStaffCount: number;
+    isActive: boolean;
+    serviceLimitKeys: string[];
+  };
+}
+
+export interface TodoAuditLog extends AuditLogBase {
+  action: TodoAuditAction;
+  resource: "todos";
+  summary: {
+    date: string;
+    clientId: string | null;
+    clientName: string;
+    content: string;
+    isDone: boolean;
+  };
+}
+
+export interface HouseCoachShiftAuditLog extends AuditLogBase {
+  action: HouseCoachShiftAuditAction;
+  resource: "houseCoachShifts";
+  summary: {
+    coachId: string;
+    coachName: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    isOvernightEnd: boolean;
+    breakMinutes?: number;
+  };
+}
+
+export interface PatternAuditLog extends AuditLogBase {
+  action: PatternAuditAction;
+  resource: "patterns";
+  summary: {
+    clientId: string;
+    clientName: string;
+    dayOfWeek: number[];
+    service: string;
+    workerId: string;
+    workerName: string;
+    startTime: string;
+    endTime: string;
+    skipHolidays: boolean;
+    isActive: boolean;
+  };
+}
+
+export interface UnitPriceAuditLog extends AuditLogBase {
+  action: UnitPriceAuditAction;
+  resource: "unitPrices";
+  summary: {
+    year: number;
+    service: string;
+    grade: string;
+    minMinutes: number;
+    maxMinutes: number;
+    basePrice: number;
+  };
+}
+
+export interface StaffAttendanceAuditLog extends AuditLogBase {
+  action: StaffAttendanceAuditAction;
+  resource: "staffAttendance";
+  summary: {
+    staffId: string;
+    staffName: string;
+    date: string;
+    type: string;
+  };
+}
+
+export interface HolidayAuditLog extends AuditLogBase {
+  action: HolidayAuditAction;
+  resource: "holidays";
+  summary: {
+    date: string;
+    name: string;
+    isManual?: boolean;
+  };
+}
+
+export interface SettingsAuditLog extends AuditLogBase {
+  action: SettingsAuditAction;
+  resource: "settings";
+  summary: {
+    key: "holidayApiKey";
+  };
+}
+
+export interface UserAdminAuditLog extends AuditLogBase {
+  action: UserAdminAuditAction;
+  resource: "users";
+  summary: {
+    loginId?: string;
+    name?: string;
+    role?: string;
+    email?: string;
+    isActive?: boolean;
+  };
+}
+
+export interface DataResetAuditLog extends AuditLogBase {
+  action: "admin.data.reset";
+  resource: "system";
+  resourceId: "data-reset";
+  summary: {
+    deletedCounts: Record<string, number>;
+    totalDeleted: number;
+  };
+}
+
+export type AuditLog =
+  | ScheduleAuditLog
+  | ClientAuditLog
+  | TodoAuditLog
+  | HouseCoachShiftAuditLog
+  | PatternAuditLog
+  | UnitPriceAuditLog
+  | StaffAttendanceAuditLog
+  | HolidayAuditLog
+  | SettingsAuditLog
+  | UserAdminAuditLog
+  | DataResetAuditLog;
+
+export function buildScheduleAuditLog({
+  action,
+  actor,
+  schedule,
+  timestamp,
+}: {
+  action: ScheduleAuditAction;
+  actor: AuditActor;
+  schedule: Schedule;
+  timestamp: string;
+}): AuditLog {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "schedules",
+    resourceId: schedule.id,
+    timestamp,
+    summary: {
+      date: schedule.date,
+      clientId: schedule.clientId,
+      clientName: schedule.clientName,
+      service: schedule.service,
+      workerId: schedule.workerId,
+      workerName: schedule.workerName,
+      startTime: schedule.startTime,
+      endTime: schedule.endTime,
+      hours: schedule.hours,
+    },
+  };
+}
+
+export function buildClientAuditLog({
+  action,
+  actor,
+  client,
+  timestamp,
+}: {
+  action: ClientAuditAction;
+  actor: AuditActor;
+  client: Client;
+  timestamp: string;
+}): ClientAuditLog {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "clients",
+    resourceId: client.id,
+    timestamp,
+    summary: {
+      name: client.name,
+      assignedStaffCount: Array.isArray(client.assignedStaffIds) ? client.assignedStaffIds.length : 0,
+      isActive: client.isActive,
+      serviceLimitKeys: Object.keys(client.serviceLimits ?? {}),
+    },
+  };
+}
+
+export function buildTodoAuditLog({
+  action,
+  actor,
+  todo,
+  timestamp,
+}: {
+  action: TodoAuditAction;
+  actor: AuditActor;
+  todo: Todo;
+  timestamp: string;
+}): TodoAuditLog {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "todos",
+    resourceId: todo.id,
+    timestamp,
+    summary: {
+      date: todo.date,
+      clientId: todo.clientId,
+      clientName: todo.clientName,
+      content: todo.content,
+      isDone: todo.isDone,
+    },
+  };
+}
+
+export function buildHouseCoachShiftAuditLog({
+  action,
+  actor,
+  shift,
+  timestamp,
+}: {
+  action: HouseCoachShiftAuditAction;
+  actor: AuditActor;
+  shift: HouseCoachShift;
+  timestamp: string;
+}): HouseCoachShiftAuditLog {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "houseCoachShifts",
+    resourceId: shift.id,
+    timestamp,
+    summary: {
+      coachId: shift.coachId,
+      coachName: shift.coachName,
+      date: shift.date,
+      startTime: shift.startTime,
+      endTime: shift.endTime,
+      isOvernightEnd: shift.isOvernightEnd,
+      ...(typeof shift.breakMinutes === "number" && { breakMinutes: shift.breakMinutes }),
+    },
+  };
+}
+
+export function buildPatternAuditLog({
+  action,
+  actor,
+  pattern,
+  timestamp,
+}: {
+  action: PatternAuditAction;
+  actor: AuditActor;
+  pattern: Pattern;
+  timestamp: string;
+}): PatternAuditLog {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "patterns",
+    resourceId: pattern.id,
+    timestamp,
+    summary: {
+      clientId: pattern.clientId,
+      clientName: pattern.clientName,
+      dayOfWeek: pattern.dayOfWeek,
+      service: pattern.service,
+      workerId: pattern.workerId,
+      workerName: pattern.workerName,
+      startTime: pattern.startTime,
+      endTime: pattern.endTime,
+      skipHolidays: pattern.skipHolidays,
+      isActive: pattern.isActive,
+    },
+  };
+}
+
+export function buildUnitPriceAuditLog({
+  action,
+  actor,
+  unitPrice,
+  timestamp,
+}: {
+  action: UnitPriceAuditAction;
+  actor: AuditActor;
+  unitPrice: UnitPrice;
+  timestamp: string;
+}): UnitPriceAuditLog {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "unitPrices",
+    resourceId: unitPrice.id,
+    timestamp,
+    summary: {
+      year: unitPrice.year,
+      service: unitPrice.service,
+      grade: unitPrice.grade,
+      minMinutes: unitPrice.minMinutes,
+      maxMinutes: unitPrice.maxMinutes,
+      basePrice: unitPrice.basePrice,
+    },
+  };
+}
+
+export function buildStaffAttendanceAuditLog({
+  action,
+  actor,
+  attendance,
+  timestamp,
+}: {
+  action: StaffAttendanceAuditAction;
+  actor: AuditActor;
+  attendance: StaffAttendance;
+  timestamp: string;
+}): StaffAttendanceAuditLog {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "staffAttendance",
+    resourceId: attendance.id,
+    timestamp,
+    summary: {
+      staffId: attendance.staffId,
+      staffName: attendance.staffName,
+      date: attendance.date,
+      type: attendance.type,
+    },
+  };
+}
+
+export function buildHolidayAuditLog({
+  action,
+  actor,
+  holiday,
+  timestamp,
+}: {
+  action: HolidayAuditAction;
+  actor: AuditActor;
+  holiday: Holiday;
+  timestamp: string;
+}): HolidayAuditLog {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "holidays",
+    resourceId: holiday.date,
+    timestamp,
+    summary: {
+      date: holiday.date,
+      name: holiday.name,
+      ...(holiday.isManual && { isManual: true }),
+    },
+  };
+}
+
+export function buildHolidayApiKeyAuditLog({
+  actor,
+  timestamp,
+}: {
+  actor: AuditActor;
+  timestamp: string;
+}): SettingsAuditLog {
+  return {
+    action: "settings.holidayApiKey.update",
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "settings",
+    resourceId: "apiConfig",
+    timestamp,
+    summary: {
+      key: "holidayApiKey",
+    },
+  };
+}
+
+export function buildUserAdminAuditLog({
+  action,
+  actor,
+  target,
+  timestamp,
+}: {
+  action: UserAdminAuditAction;
+  actor: AuditActor;
+  target: {
+    uid: string;
+    loginId?: unknown;
+    name?: unknown;
+    role?: unknown;
+    email?: unknown;
+    isActive?: unknown;
+  };
+  timestamp: string;
+}): UserAdminAuditLog {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "users",
+    resourceId: target.uid,
+    timestamp,
+    summary: {
+      ...(typeof target.loginId === "string" && { loginId: target.loginId }),
+      ...(typeof target.name === "string" && { name: target.name }),
+      ...(typeof target.role === "string" && { role: target.role }),
+      ...(typeof target.email === "string" && { email: target.email }),
+      ...(typeof target.isActive === "boolean" && { isActive: target.isActive }),
+    },
+  };
+}
+
+export function buildDataResetAuditLog({
+  actor,
+  deletedCounts,
+  timestamp,
+}: {
+  actor: AuditActor;
+  deletedCounts: Record<string, number>;
+  timestamp: string;
+}): DataResetAuditLog {
+  return {
+    action: "admin.data.reset",
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "system",
+    resourceId: "data-reset",
+    timestamp,
+    summary: {
+      deletedCounts,
+      totalDeleted: Object.values(deletedCounts).reduce((sum, count) => sum + count, 0),
+    },
+  };
+}

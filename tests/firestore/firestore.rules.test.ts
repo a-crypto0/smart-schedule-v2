@@ -5,7 +5,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { addDoc, collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
 const PROJECT_ID = "schedule-manager-rules-test";
@@ -67,6 +67,50 @@ function shiftFor(coachId = "coach-1") {
   };
 }
 
+function patternFor(clientId = "assigned-client") {
+  return {
+    clientId,
+    clientName: clientId,
+    dayOfWeek: [1],
+    service: "활동지원",
+    workerId: "worker-1",
+    workerName: "Worker 1",
+    startTime: "09:00",
+    endTime: "12:00",
+    skipHolidays: false,
+    note: "",
+    isActive: true,
+    createdAt: "2026-05-25T00:00:00.000Z",
+  };
+}
+
+function unitPriceFor() {
+  return {
+    year: 2026,
+    service: "방문요양",
+    grade: "1등급",
+    minMinutes: 30,
+    maxMinutes: 60,
+    basePrice: 12000,
+    createdAt: "2026-05-25T00:00:00.000Z",
+    updatedAt: "2026-05-25T00:00:00.000Z",
+  };
+}
+
+function staffAttendanceFor(staffId = "staff-1") {
+  return {
+    staffId,
+    staffName: staffId,
+    date: "2026-06-01",
+    type: "annual",
+    note: "",
+    createdBy: "admin-1",
+    updatedBy: "admin-1",
+    createdAt: "2026-05-25T00:00:00.000Z",
+    updatedAt: "2026-05-25T00:00:00.000Z",
+  };
+}
+
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: PROJECT_ID,
@@ -118,6 +162,13 @@ beforeEach(async () => {
       setDoc(doc(db, "patterns", "other-pattern"), {
         clientId: "other-client", isActive: true,
       }),
+      setDoc(doc(db, "scheduleMutationLocks", "date-2026-06-01"), {
+        updatedAt: "2026-05-25T00:00:00.000Z",
+      }),
+      setDoc(doc(db, "scheduleMutationRateLimits", "staff-1"), {
+        windowStartAt: "2026-06-05T03:00:00.000Z",
+        attempts: 30,
+      }),
     ]);
   });
 });
@@ -127,22 +178,18 @@ afterAll(async () => {
 });
 
 describe("schedule and pattern permissions", () => {
-  it("denies direct schedule writes and allows admin patterns for any client", async () => {
+  it("denies direct schedule and pattern writes because mutations use server APIs", async () => {
     const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     await assertFails(addDoc(collection(adminDb, "schedules"), scheduleFor("other-client")));
-    await assertSucceeds(addDoc(collection(adminDb, "patterns"), {
-      clientId: "other-client",
-      clientName: "Other",
-      dayOfWeek: [1],
-      service: "활동지원",
+    await assertFails(deleteDoc(doc(adminDb, "schedules", "s1")));
+    await assertFails(deleteDoc(doc(staffDb, "schedules", "s1")));
+    await assertFails(addDoc(collection(adminDb, "patterns"), {
+      ...patternFor("other-client"),
       workerId: "worker-2",
       workerName: "Worker 2",
-      startTime: "09:00",
-      endTime: "12:00",
-      skipHolidays: false,
-      note: "",
-      isActive: true,
     }));
+    await assertFails(addDoc(collection(staffDb, "patterns"), patternFor("assigned-client")));
   });
 
   it("denies staff moving schedules or todos outside their assigned client", async () => {
@@ -162,7 +209,113 @@ describe("schedule and pattern permissions", () => {
   });
 });
 
+describe("direct write schema validation", () => {
+  it("denies direct todo writes because todos are mutated through server APIs", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+
+    await assertFails(addDoc(collection(adminDb, "todos"), todoFor(null)));
+    await assertFails(addDoc(collection(staffDb, "todos"), todoFor("assigned-client")));
+    await assertFails(addDoc(collection(adminDb, "todos"), {
+      ...todoFor(null),
+      isDone: "false",
+    }));
+    await assertFails(addDoc(collection(staffDb, "todos"), {
+      ...todoFor("assigned-client"),
+      canSeeAdminNotes: true,
+    }));
+  });
+
+  it("denies direct pattern writes even when fields are valid or malformed", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+
+    await assertFails(addDoc(collection(adminDb, "patterns"), patternFor("other-client")));
+    await assertFails(addDoc(collection(staffDb, "patterns"), patternFor("assigned-client")));
+    await assertFails(addDoc(collection(staffDb, "patterns"), {
+      ...patternFor("assigned-client"),
+      skipHolidays: "no",
+    }));
+    await assertFails(addDoc(collection(adminDb, "patterns"), {
+      ...patternFor("other-client"),
+      payrollRate: 999999,
+    }));
+  });
+
+  it("denies direct house coach shift writes because shifts are mutated through server APIs", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+
+    await assertFails(addDoc(collection(adminDb, "houseCoachShifts"), shiftFor()));
+    await assertFails(addDoc(collection(staffDb, "houseCoachShifts"), shiftFor()));
+    await assertFails(addDoc(collection(adminDb, "houseCoachShifts"), {
+      ...shiftFor(),
+      breakMinutes: -30,
+    }));
+    await assertFails(addDoc(collection(staffDb, "houseCoachShifts"), {
+      ...shiftFor(),
+      privateRate: 1000000,
+    }));
+  });
+
+  it("denies direct unit price writes because unit prices are mutated through server APIs", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+
+    await assertFails(addDoc(collection(adminDb, "unitPrices"), unitPriceFor()));
+    await assertFails(addDoc(collection(adminDb, "unitPrices"), {
+      ...unitPriceFor(),
+      maxMinutes: 10,
+    }));
+    await assertFails(addDoc(collection(adminDb, "unitPrices"), {
+      ...unitPriceFor(),
+      internalMemo: "secret",
+    }));
+  });
+
+  it("denies direct staff attendance writes because attendance is mutated through server APIs", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+
+    await assertFails(addDoc(collection(adminDb, "staffAttendance"), staffAttendanceFor()));
+    await assertFails(addDoc(collection(staffDb, "staffAttendance"), staffAttendanceFor()));
+    await assertFails(addDoc(collection(adminDb, "staffAttendance"), {
+      ...staffAttendanceFor(),
+      type: "vacation-with-pay",
+    }));
+    await assertFails(addDoc(collection(adminDb, "staffAttendance"), {
+      ...staffAttendanceFor(),
+      privateMemo: "salary-sensitive",
+    }));
+  });
+
+  it("denies direct holiday and settings writes because mutations use server APIs", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+
+    await assertFails(setDoc(doc(adminDb, "holidays", "2026-01-01"), {
+      name: "신정",
+    }));
+    await assertFails(setDoc(doc(adminDb, "settings", "apiConfig"), {
+      holidayApiKey: "secret",
+    }));
+  });
+});
+
 describe("read-only roles and audit boundary", () => {
+  it("limits non-admin user list queries to active worker and coach directory records", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "users"),
+      where("role", "in", ["worker", "coach"]),
+      where("isActive", "==", true),
+    )));
+    await assertFails(getDocs(collection(staffDb, "users")));
+    await assertFails(getDocs(query(
+      collection(staffDb, "users"),
+      where("role", "in", ["admin", "staff"]),
+      where("isActive", "==", true),
+    )));
+  });
+
   it("denies coach writing a house coach shift", async () => {
     const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
     await assertFails(addDoc(collection(coachDb, "houseCoachShifts"), shiftFor()));
@@ -194,6 +347,21 @@ describe("read-only roles and audit boundary", () => {
       timestamp: "2026-05-25T00:00:00.000Z",
     }));
   });
+
+  it("allows only admins to clear operational mutation guard documents", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+
+    await assertSucceeds(deleteDoc(doc(adminDb, "scheduleMutationLocks", "date-2026-06-01")));
+    await assertSucceeds(deleteDoc(doc(adminDb, "scheduleMutationRateLimits", "staff-1")));
+    await assertFails(setDoc(doc(staffDb, "scheduleMutationLocks", "date-2026-06-02"), {
+      updatedAt: "2026-05-25T00:00:00.000Z",
+    }));
+    await assertFails(setDoc(doc(staffDb, "scheduleMutationRateLimits", "staff-1"), {
+      windowStartAt: "2026-06-05T03:00:00.000Z",
+      attempts: 0,
+    }));
+  });
 });
 
 describe("client assignment permissions", () => {
@@ -218,9 +386,9 @@ describe("client assignment permissions", () => {
     }));
   });
 
-  it("allows staff editing service settings for an assigned client", async () => {
+  it("denies staff editing service settings directly", async () => {
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
-    await assertSucceeds(updateDoc(doc(staffDb, "clients", "assigned-client"), {
+    await assertFails(updateDoc(doc(staffDb, "clients", "assigned-client"), {
       serviceLimits: { 활동지원: 40 },
       활동지원InitialCarryover: 5.5,
       updatedAt: "2026-05-25T00:00:00.000Z",
@@ -237,5 +405,20 @@ describe("client assignment permissions", () => {
       돌봄코치AnnualLimit: -1,
       updatedAt: "2026-05-25T00:00:00.000Z",
     }));
+  });
+
+  it("denies admins writing clients directly outside the server API", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    await assertFails(addDoc(collection(adminDb, "clients"), {
+      name: "New Client",
+      assignedStaffIds: ["staff-1"],
+      isActive: true,
+      createdAt: "2026-05-25T00:00:00.000Z",
+    }));
+    await assertFails(updateDoc(doc(adminDb, "clients", "assigned-client"), {
+      name: "Changed Client",
+      updatedAt: "2026-05-25T00:00:00.000Z",
+    }));
+    await assertFails(deleteDoc(doc(adminDb, "clients", "assigned-client")));
   });
 });

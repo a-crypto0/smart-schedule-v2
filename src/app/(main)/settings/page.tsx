@@ -8,14 +8,20 @@ import { DataResetPanel } from "@/components/settings/DataResetPanel";
 import { PatternList } from "@/components/settings/PatternList";
 import { HolidayPanel } from "@/components/settings/HolidayPanel";
 import { RateTablePanel } from "@/components/settings/RateTablePanel";
+import { AuditLogPanel } from "@/components/settings/AuditLogPanel";
+import { StaffAttendancePanel } from "@/components/settings/StaffAttendancePanel";
+import { PayrollPanel } from "@/components/settings/PayrollPanel";
 
 const ALL_TABS = [
   { key: "clients",  label: "대상자", icon: "users", adminOnly: false },
   { key: "accounts", label: "계정", icon: "user-cog", adminOnly: true },
   { key: "patterns", label: "패턴", icon: "calendar-clock", adminOnly: false },
   { key: "rates",    label: "단가표", icon: "price-tag", adminOnly: true },
+  { key: "attendance", label: "근태", icon: "clipboard", adminOnly: true },
+  { key: "payroll",  label: "급여", icon: "receipt", adminOnly: true },
   { key: "holidays", label: "공휴일", icon: "calendar-check", adminOnly: true },
   { key: "data",     label: "데이터", icon: "database", adminOnly: true },
+  { key: "audit",    label: "감사", icon: "shield", adminOnly: true },
 ] as const;
 
 type TabKey = typeof ALL_TABS[number]["key"];
@@ -47,9 +53,24 @@ const TAB_ICONS: Record<string, React.ReactNode> = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
     </svg>
   ),
+  clipboard: (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5h6m-7 4h8m-8 4h5m-7 8h12a2 2 0 002-2V7a2 2 0 00-2-2h-2.5a2.5 2.5 0 00-5 0H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+    </svg>
+  ),
+  receipt: (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 3h10a2 2 0 012 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5a2 2 0 012-2zm3 6h4m-4 4h6" />
+    </svg>
+  ),
   database: (
     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+    </svg>
+  ),
+  shield: (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5-5v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V5l8-3 8 3z" />
     </svg>
   ),
 };
@@ -105,8 +126,11 @@ export default function SettingsPage() {
           {tab === "accounts" && <AccountList />}
           {tab === "patterns" && <PatternList />}
           {tab === "rates"    && <RateTablePanel />}
+          {tab === "attendance" && <StaffAttendancePanel />}
+          {tab === "payroll"  && <PayrollPanel />}
           {tab === "holidays" && <HolidayPanel />}
           {tab === "data"     && <DataResetPanel />}
+          {tab === "audit"    && <AuditLogPanel />}
         </div>
       </div>
     </div>

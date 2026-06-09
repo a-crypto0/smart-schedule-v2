@@ -119,6 +119,24 @@ Do not deploy the remediated rules in front of an older application deployment: 
 
 ## Role Smoke Test
 
+Automated no-write API smoke is available after a Preview URL and role test accounts exist:
+
+```powershell
+$env:VERCEL_PREVIEW_URL = "https://<preview>.vercel.app"
+$env:SMOKE_FIREBASE_API_KEY = "<firebase-web-api-key>"
+$env:SMOKE_ADMIN_LOGIN_ID = "<admin-login-id>"
+$env:SMOKE_ADMIN_PASSWORD = "<admin-password>"
+$env:SMOKE_STAFF_LOGIN_ID = "<staff-login-id>"
+$env:SMOKE_STAFF_PASSWORD = "<staff-password>"
+$env:SMOKE_COACH_LOGIN_ID = "<coach-login-id>"
+$env:SMOKE_COACH_PASSWORD = "<coach-password>"
+$env:SMOKE_WORKER_LOGIN_ID = "<worker-login-id>"
+$env:SMOKE_WORKER_PASSWORD = "<worker-password>"
+npm.cmd run smoke:remote:roles
+```
+
+The automated smoke signs in through Firebase Auth REST and sends intentionally invalid no-write payloads to server APIs. Expected statuses prove each role reaches or is blocked by the correct server-side gate without creating production data.
+
 | Role | Must Succeed | Must Be Blocked | Result |
 | --- | --- | --- | --- |
 | admin | Manage schedules/patterns for every client; manage accounts | None in normal admin flow | Server API path passed; direct client schedule create was denied by deployed rules |

@@ -4,6 +4,7 @@ import { useMemo, useEffect, useState } from "react";
 import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
 import { getSeniorSessionCount } from "@/utils/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/utils/carryover";
+import { getSchedulesForClient, groupSchedulesByClient } from "@/utils/summaryAggregation";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import type { Schedule, Client, UnitPrice } from "@/types";
 
@@ -145,10 +146,12 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
   }, [year]);
 
   // ── 대상자별 집계 ──────────────────────────────────────────
+  const schedulesByClient = useMemo(() => groupSchedulesByClient(schedules), [schedules]);
+
   const summaries = useMemo<ClientSummary[]>(() => {
     return clients
       .map((client) => {
-        const cs = schedules.filter((s) => s.clientId === client.id);
+        const cs = getSchedulesForClient(schedulesByClient, client.id);
         if (cs.length === 0) return null;
 
         const serviceMap = new Map<string, {
@@ -243,7 +246,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
       })
       .filter((s): s is ClientSummary => s !== null)
       .sort((a, b) => b.totalUsed - a.totalUsed);
-  }, [schedules, clients, historicalSchedules, year, month, unitPrices]);
+  }, [schedules, schedulesByClient, clients, historicalSchedules, year, month, unitPrices]);
 
   // ── 근무자별 실적 집계 ────────────────────────────────────
   const workerStats = useMemo(() => {

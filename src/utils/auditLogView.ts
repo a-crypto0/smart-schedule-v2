@@ -1,0 +1,92 @@
+import type { AuditAction, AuditLog } from "./auditLog";
+
+const ACTION_LABELS: Record<AuditAction, string> = {
+  "schedule.create": "근무 생성",
+  "schedule.update": "근무 수정",
+  "schedule.delete": "근무 삭제",
+  "client.create": "대상자 생성",
+  "client.update": "대상자 수정",
+  "client.delete": "대상자 비활성화",
+  "todo.create": "할일 생성",
+  "todo.update": "할일 수정",
+  "todo.delete": "할일 삭제",
+  "houseCoachShift.create": "주거코치 근무 생성",
+  "houseCoachShift.update": "주거코치 근무 수정",
+  "houseCoachShift.delete": "주거코치 근무 삭제",
+  "pattern.create": "패턴 생성",
+  "pattern.update": "패턴 수정",
+  "pattern.delete": "패턴 삭제",
+  "unitPrice.create": "단가 생성",
+  "unitPrice.update": "단가 수정",
+  "unitPrice.delete": "단가 삭제",
+  "staffAttendance.create": "직원 근태 생성",
+  "staffAttendance.update": "직원 근태 수정",
+  "staffAttendance.delete": "직원 근태 삭제",
+  "holiday.upsert": "공휴일 저장",
+  "holiday.delete": "공휴일 삭제",
+  "settings.holidayApiKey.update": "공휴일 API 키 변경",
+  "admin.account.create": "계정 생성",
+  "admin.user.active.update": "계정 활성 상태 변경",
+  "admin.password.reset": "비밀번호 초기화",
+  "admin.data.reset": "데이터 초기화",
+};
+
+export function formatAuditAction(action: string): string {
+  return ACTION_LABELS[action as AuditAction] ?? action;
+}
+
+export function formatAuditSummary(log: AuditLog): string {
+  if (log.resource === "schedules") {
+    const s = log.summary;
+    return `${s.date} ${s.clientName} ${s.service} ${s.workerName} ${s.startTime}-${s.endTime} ${s.hours}h`;
+  }
+  if (log.resource === "clients") {
+    const s = log.summary;
+    return `${s.name} / 담당 ${s.assignedStaffCount}명 / 한도 ${s.serviceLimitKeys.length}개${s.isActive ? "" : " / 비활성"}`;
+  }
+  if (log.resource === "todos") {
+    const s = log.summary;
+    const scope = s.clientName || "센터 공통";
+    return `${s.date} ${scope} ${s.content}${s.isDone ? " (완료)" : ""}`;
+  }
+  if (log.resource === "houseCoachShifts") {
+    const s = log.summary;
+    return `${s.date} ${s.coachName} ${s.startTime}-${s.endTime}${s.isOvernightEnd ? " 익일" : ""}`;
+  }
+  if (log.resource === "patterns") {
+    const s = log.summary;
+    return `${s.clientName} ${s.service} ${s.workerName} ${s.startTime}-${s.endTime}`;
+  }
+  if (log.resource === "unitPrices") {
+    const s = log.summary;
+    return `${s.year} ${s.service} ${s.grade} ${s.minMinutes}-${s.maxMinutes}분 ${s.basePrice.toLocaleString()}원`;
+  }
+  if (log.resource === "staffAttendance") {
+    const s = log.summary;
+    return `${s.date} ${s.staffName} ${s.type}`;
+  }
+  if (log.resource === "holidays") {
+    const s = log.summary;
+    return `${s.date} ${s.name}${s.isManual ? " (수동)" : ""}`;
+  }
+  if (log.resource === "settings") {
+    return "holidayApiKey";
+  }
+  if (log.resource === "users") {
+    const s = log.summary;
+    return [s.name, s.loginId, s.role].filter(Boolean).join(" / ");
+  }
+  if (log.resource === "system") {
+    return `총 ${log.summary.totalDeleted}건 삭제`;
+  }
+  return "";
+}
+
+export function formatAuditTimestamp(timestamp: string): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return timestamp;
+  return new Intl.DateTimeFormat("ko-KR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}

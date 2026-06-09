@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertScheduleBatchDateSpan,
+  assertScheduleBatchSize,
   calcCareCoachUsedHours,
+  consumeScheduleMutationRateLimit,
+  getScheduleMutationErrorStatus,
   isSchedulableClient,
   isValidDateString,
   isValidFirestoreDocumentId,
@@ -50,5 +54,56 @@ describe("schedule mutation validation", () => {
     expect(resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: 300 })).toBe(300);
     expect(() => resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: "unlimited" })).toThrow("invalid-client-limit");
     expect(() => resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: -1 })).toThrow("invalid-client-limit");
+  });
+
+  it("rejects empty, oversized, or overly wide schedule batches", () => {
+    expect(() => assertScheduleBatchSize(1)).not.toThrow();
+    expect(() => assertScheduleBatchSize(200)).not.toThrow();
+    expect(() => assertScheduleBatchSize(0)).toThrow("invalid-schedule-batch-size");
+    expect(() => assertScheduleBatchSize(201)).toThrow("invalid-schedule-batch-size");
+
+    expect(() => assertScheduleBatchDateSpan([
+      { date: "2026-06-01" },
+      { date: "2026-06-30", isOvernightEnd: true },
+    ])).not.toThrow();
+    expect(() => assertScheduleBatchDateSpan([
+      { date: "2026-01-01" },
+      { date: "2026-03-20" },
+    ])).toThrow("invalid-schedule-batch-span");
+  });
+
+  it("tracks schedule mutation rate limits in a rolling window", () => {
+    const now = "2026-06-05T03:00:00.000Z";
+    expect(consumeScheduleMutationRateLimit(undefined, now, { maxAttempts: 2 })).toEqual({
+      windowStartAt: now,
+      attempts: 1,
+    });
+    expect(consumeScheduleMutationRateLimit(
+      { windowStartAt: now, attempts: 1 },
+      "2026-06-05T03:00:30.000Z",
+      { maxAttempts: 2 },
+    )).toEqual({
+      windowStartAt: now,
+      attempts: 2,
+    });
+    expect(() => consumeScheduleMutationRateLimit(
+      { windowStartAt: now, attempts: 2 },
+      "2026-06-05T03:00:40.000Z",
+      { maxAttempts: 2 },
+    )).toThrow("schedule-rate-limit-exceeded");
+    expect(consumeScheduleMutationRateLimit(
+      { windowStartAt: now, attempts: 2 },
+      "2026-06-05T03:01:01.000Z",
+      { maxAttempts: 2 },
+    )).toEqual({
+      windowStartAt: "2026-06-05T03:01:01.000Z",
+      attempts: 1,
+    });
+  });
+
+  it("maps schedule mutation rate limit failures to HTTP 429", () => {
+    expect(getScheduleMutationErrorStatus("schedule-rate-limit-exceeded")).toBe(429);
+    expect(getScheduleMutationErrorStatus("invalid-schedule-input")).toBe(400);
+    expect(getScheduleMutationErrorStatus("schedule-overlap")).toBe(409);
   });
 });

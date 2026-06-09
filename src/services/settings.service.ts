@@ -1,6 +1,6 @@
 // src/services/settings.service.ts
 import {
-  collection, doc, addDoc, updateDoc,
+  collection,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
@@ -68,23 +68,57 @@ export function subscribeDashboardClientsForUser(user: AppUser | null, cb: (clie
   return subscribeClients(cb);
 }
 
-export async function saveClient(data: Partial<Client>, id?: string): Promise<void> {
-  if (id) {
-    await updateDoc(doc(db, COLLECTIONS.CLIENTS, id), {
-      ...data,
-      updatedAt: new Date().toISOString(),
-    });
-  } else {
-    await addDoc(collection(db, COLLECTIONS.CLIENTS), {
-      ...data,
-      isActive: true,
-      createdAt: new Date().toISOString(),
-    });
+async function requestJson(path: string, init: RequestInit): Promise<Response> {
+  const idToken = await getRequiredIdToken();
+  return fetch(path, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+      ...init.headers,
+    },
+  });
+}
+
+async function assertOk(response: Response, fallback: string): Promise<void> {
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || fallback);
   }
 }
 
+export async function saveClient(
+  data: Partial<Client>,
+  id?: string,
+  options?: { deleteFields?: string[] },
+): Promise<void> {
+  const response = await requestJson("/api/clients", {
+    method: "POST",
+    body: JSON.stringify({
+      items: [{
+        ...(id && { id }),
+        data,
+        ...(options?.deleteFields?.length && { deleteFields: options.deleteFields }),
+      }],
+    }),
+  });
+  await assertOk(response, "Failed to save client");
+}
+
+export async function saveClientsBatch(items: Array<{ data: Partial<Client>; id?: string }>): Promise<void> {
+  const response = await requestJson("/api/clients", {
+    method: "POST",
+    body: JSON.stringify({ items }),
+  });
+  await assertOk(response, "Failed to save clients");
+}
+
 export async function deleteClient(id: string): Promise<void> {
-  await updateDoc(doc(db, COLLECTIONS.CLIENTS, id), { isActive: false });
+  const response = await requestJson("/api/clients", {
+    method: "DELETE",
+    body: JSON.stringify({ ids: [id] }),
+  });
+  await assertOk(response, "Failed to delete client");
 }
 
 // Returns all active non-admin users (지원인력 + 코치)
@@ -110,6 +144,18 @@ export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubs
   return onSnapshot(q,
     (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
     (err) => console.error("subscribeStaffAndWorkers:", err)
+  );
+}
+
+export function subscribeAssignableWorkers(cb: (users: AppUser[]) => void): Unsubscribe {
+  const q = query(
+    collection(db, COLLECTIONS.USERS),
+    where("role", "==", "worker"),
+    where("isActive", "==", true),
+  );
+  return onSnapshot(q,
+    (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
+    (err) => console.error("subscribeAssignableWorkers:", err),
   );
 }
 

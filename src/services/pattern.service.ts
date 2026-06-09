@@ -1,9 +1,9 @@
 // src/services/pattern.service.ts
 import {
-  collection, doc, addDoc, updateDoc, deleteDoc,
+  collection,
   onSnapshot, query, where, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { Pattern, UserRole } from "@/types";
 
@@ -87,20 +87,70 @@ export async function savePattern(
   data: Omit<Pattern, "id" | "createdAt">,
   id?: string
 ): Promise<void> {
-  if (id) {
-    await updateDoc(doc(db, COLLECTIONS.PATTERNS, id), { ...data });
-  } else {
-    await addDoc(collection(db, COLLECTIONS.PATTERNS), {
-      ...data,
-      createdAt: new Date().toISOString(),
-    });
-  }
+  await savePatternsBatch([{ ...data, ...(id && { id }) }]);
 }
 
 export async function togglePatternActive(id: string, isActive: boolean): Promise<void> {
-  await updateDoc(doc(db, COLLECTIONS.PATTERNS, id), { isActive });
+  const token = await getRequiredIdToken();
+  const response = await fetch(`/api/patterns/${id}/active`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ isActive }),
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to update pattern");
+  }
 }
 
 export async function deletePattern(id: string): Promise<void> {
-  await deleteDoc(doc(db, COLLECTIONS.PATTERNS, id));
+  await deletePatternsBatch([id]);
+}
+
+export async function savePatternsBatch(
+  items: Array<Omit<Pattern, "id" | "createdAt"> & { id?: string }>,
+): Promise<void> {
+  const token = await getRequiredIdToken();
+  for (let i = 0; i < items.length; i += 200) {
+    const response = await fetch("/api/patterns", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ items: items.slice(i, i + 200) }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || "Failed to save patterns");
+    }
+  }
+}
+
+export async function deletePatternsBatch(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const token = await getRequiredIdToken();
+  for (let i = 0; i < ids.length; i += 200) {
+    const response = await fetch("/api/patterns", {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || "Failed to delete patterns");
+    }
+  }
+}
+
+async function getRequiredIdToken(): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error("User not authenticated");
+  return currentUser.getIdToken();
 }

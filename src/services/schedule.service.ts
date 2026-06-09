@@ -1,6 +1,6 @@
 // src/services/schedule.service.ts
 import {
-  collection, doc, deleteDoc, writeBatch,
+  collection,
   onSnapshot, getDocs, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
@@ -178,32 +178,50 @@ export async function saveSchedule(
 export async function saveSchedulesBatch(
   items: Array<Omit<Schedule, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
 ): Promise<void> {
-  const token = await auth.currentUser?.getIdToken();
-  if (!token) throw new Error("User not authenticated");
-  const response = await fetch("/api/schedules", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ items }),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to save schedules");
+  const token = await getRequiredIdToken();
+  for (let i = 0; i < items.length; i += 200) {
+    const response = await fetch("/api/schedules", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ items: items.slice(i, i + 200) }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || "Failed to save schedules");
+    }
   }
 }
 
 export async function deleteSchedule(id: string): Promise<void> {
-  await deleteDoc(doc(db, COLLECTIONS.SCHEDULES, id));
+  await deleteSchedulesBatch([id]);
 }
 
 export async function deleteSchedulesBatch(ids: string[]): Promise<void> {
-  for (let i = 0; i < ids.length; i += 500) {
-    const batch = writeBatch(db);
-    ids.slice(i, i + 500).forEach((id) => batch.delete(doc(db, COLLECTIONS.SCHEDULES, id)));
-    await batch.commit();
+  if (ids.length === 0) return;
+  const token = await getRequiredIdToken();
+  for (let i = 0; i < ids.length; i += 200) {
+    const response = await fetch("/api/schedules", {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || "Failed to delete schedules");
+    }
   }
+}
+
+async function getRequiredIdToken(): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) throw new Error("User not authenticated");
+  return currentUser.getIdToken();
 }
 
 /** 날짜 범위 일회성 조회 — 이월 계산용 */
