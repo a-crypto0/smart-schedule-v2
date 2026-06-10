@@ -5,8 +5,7 @@ import { RateControlBar } from "@/components/settings/RateControlBar";
 import { useMonthlyRateSheet } from "@/components/settings/useMonthlyRateSheet";
 import { buildHolidaySet, subscribeHolidaysByYear } from "@/services/holiday.service";
 import { subscribeSchedulesByMonth } from "@/services/schedule.service";
-import { applySelfPayRates, buildSelfPayCsv, summarizeSelfPay } from "@/utils/selfPay";
-import { resolveRate } from "@/utils/rateSheet";
+import { applySelfPayRates, buildSelfPayCsv, groupSelfPayByWorker, summarizeSelfPay } from "@/utils/selfPay";
 import type { Holiday, Schedule } from "@/types";
 import toast from "react-hot-toast";
 
@@ -32,6 +31,7 @@ export function SelfPayPanel() {
     () => new Map(costSummary.rows.map((row) => [row.clientId, row])),
     [costSummary],
   );
+  const workerSummary = useMemo(() => groupSelfPayByWorker(summary, rateSheet.values), [summary, rateSheet.values]);
 
   function moveMonth(delta: number) {
     const value = new Date(year, month - 1 + delta, 1);
@@ -182,31 +182,32 @@ export function SelfPayPanel() {
 
       {summary.entries.length > 0 && (
         <div className="border border-border rounded-xl overflow-hidden">
-          <div className="px-4 py-2 bg-muted/60">
-            <span className="text-xs font-semibold text-muted-foreground">상세 기록</span>
+          <div className="flex items-center justify-between px-4 py-2 bg-muted/60">
+            <span className="text-xs font-semibold text-muted-foreground">지원인력별 지급</span>
+            <span className="text-xs text-muted-foreground">
+              지원인력 {workerSummary.rows.length}명 · 합계 <span className="font-semibold text-foreground">{workerSummary.totalAmount.toLocaleString()}원</span>
+            </span>
           </div>
-          <div className="divide-y divide-border max-h-72 overflow-y-auto custom-scrollbar">
-            {summary.entries.map((entry) => {
-              const rate = resolveRate(entry.clientId, rateSheet.values);
-              return (
-                <div key={entry.id} className="grid gap-2 px-4 py-3 text-sm sm:grid-cols-[1fr_auto]">
-                  <div>
-                    <div className="font-medium text-foreground">
-                      {entry.date} · {entry.clientName}
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-0.5">
-                      지원인력 {entry.workerName}
-                    </div>
-                  </div>
-                  <div className="text-xs text-muted-foreground sm:text-right">
-                    기본 {entry.basicHours}h · 가산 {entry.bonusHours}h · 청구 {entry.totalHours}h
-                    <span className="ml-1 font-medium text-foreground">
-                      → {(Math.round(entry.totalHours * rate)).toLocaleString()}원
-                    </span>
+          <div className="divide-y divide-border max-h-96 overflow-y-auto custom-scrollbar">
+            {workerSummary.rows.map((w) => (
+              <div key={w.workerId} className="px-4 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-medium text-foreground">{w.workerName}</div>
+                  <div className="text-sm whitespace-nowrap">
+                    <span className="text-xs text-muted-foreground">{w.totalHours}h · {w.entryCount}건</span>
+                    <span className="ml-2 font-semibold text-primary">{w.amount.toLocaleString()}원</span>
                   </div>
                 </div>
-              );
-            })}
+                <div className="mt-1.5 space-y-1">
+                  {w.entries.map((e) => (
+                    <div key={e.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span className="truncate">{e.date} · {e.clientName} · 청구 {e.totalHours}h</span>
+                      <span className="whitespace-nowrap text-foreground">{e.amount.toLocaleString()}원</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

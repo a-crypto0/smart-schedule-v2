@@ -16,6 +16,7 @@ export interface SelfPayEntry {
   date: string;
   clientId: string;
   clientName: string;
+  workerId: string;
   workerName: string;
   basicHours: number;   // 휴게 공제 없는 실시간
   bonusHours: number;   // 야간/휴일/일요일 가산 (일 4h 캡)
@@ -57,6 +58,7 @@ export function calcSelfPayEntry(schedule: Schedule, holidaySet: Set<string>): S
     date: schedule.date,
     clientId: schedule.clientId,
     clientName: schedule.clientName,
+    workerId: schedule.workerId,
     workerName: schedule.workerName,
     basicHours,
     bonusHours,
@@ -138,6 +140,71 @@ export function applySelfPayRates(summary: SelfPaySummary, sheet: RateSheetValue
   return { rows, totalCost };
 }
 
+// ── 지원인력별 지급 집계 ──────────────────────────────────────────────────────
+// 자부담은 대상자에게 청구하지만 실제 근무는 지원인력이 수행하므로,
+// "누구에게 얼마를 지급할지"를 위해 같은 청구액을 근무 수행자(지원인력) 기준으로 재집계한다.
+// 각 근무 금액은 대상자별 시급을 적용하므로 지원인력 합계 = 대상자 합계와 일치한다.
+
+export interface SelfPayWorkerEntry extends SelfPayEntry {
+  amount: number;   // 이 근무의 지급액 (청구시간 × 대상자 시급)
+}
+
+export interface SelfPayWorkerRow {
+  workerId: string;
+  workerName: string;
+  entryCount: number;
+  basicHours: number;
+  bonusHours: number;
+  totalHours: number;
+  amount: number;   // 지원인력 지급액 합계
+  entries: SelfPayWorkerEntry[];
+}
+
+export interface SelfPayWorkerSummary {
+  rows: SelfPayWorkerRow[];
+  totalAmount: number;
+}
+
+export function groupSelfPayByWorker(summary: SelfPaySummary, sheet: RateSheetValues): SelfPayWorkerSummary {
+  const rowsByWorker = new Map<string, SelfPayWorkerRow>();
+  let totalAmount = 0;
+
+  for (const entry of summary.entries) {
+    const amount = calcAmount(entry.totalHours, resolveRate(entry.clientId, sheet));
+    totalAmount += amount;
+
+    const row = rowsByWorker.get(entry.workerId) ?? {
+      workerId: entry.workerId,
+      workerName: entry.workerName,
+      entryCount: 0,
+      basicHours: 0,
+      bonusHours: 0,
+      totalHours: 0,
+      amount: 0,
+      entries: [],
+    };
+    row.entryCount += 1;
+    row.basicHours = roundHours(row.basicHours + entry.basicHours);
+    row.bonusHours = roundHours(row.bonusHours + entry.bonusHours);
+    row.totalHours = roundHours(row.totalHours + entry.totalHours);
+    row.amount += amount;
+    row.entries.push({ ...entry, amount });
+    rowsByWorker.set(entry.workerId, row);
+  }
+
+  for (const row of rowsByWorker.values()) {
+    row.entries.sort((a, b) => {
+      const byDate = a.date.localeCompare(b.date);
+      return byDate !== 0 ? byDate : a.clientName.localeCompare(b.clientName, "ko");
+    });
+  }
+
+  return {
+    rows: [...rowsByWorker.values()].sort((a, b) => a.workerName.localeCompare(b.workerName, "ko")),
+    totalAmount,
+  };
+}
+
 function csvCell(value: string | number): string {
   const text = String(value);
   if (!/[",\n]/.test(text)) return text;
@@ -194,6 +261,24 @@ export function buildSelfPayCsv(
       row.bonusHours,
       row.totalHours,
       ...(withCost ? [costRow?.hourlyRate ?? 0, costRow?.monthlyCost ?? 0] : []),
+    ]));
+  }
+
+  lines.push("");
+  lines.push(csvRow([
+    "지원인력별", "지원인력", "건수", "기본시간", "가산시간", "청구시간",
+    ...(withCost ? ["지급액"] : []),
+  ]));
+  const workerSummary = groupSelfPayByWorker(summary, sheet ?? { defaultRate: 0, rates: {} });
+  for (const row of workerSummary.rows) {
+    lines.push(csvRow([
+      "지급",
+      row.workerName,
+      row.entryCount,
+      row.basicHours,
+      row.bonusHours,
+      row.totalHours,
+      ...(withCost ? [row.amount] : []),
     ]));
   }
 

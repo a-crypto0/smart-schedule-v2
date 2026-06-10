@@ -3,6 +3,7 @@ import {
   applySelfPayRates,
   buildSelfPayCsv,
   calcSelfPayEntry,
+  groupSelfPayByWorker,
   summarizeSelfPay,
 } from "./selfPay";
 import type { Schedule } from "@/types";
@@ -71,6 +72,38 @@ describe("self-pay aggregation", () => {
     expect(a.monthlyCost).toBe(60000); // 3h * 20000
     expect(b.monthlyCost).toBe(30000); // 3h * 10000 (기본)
     expect(cost.totalCost).toBe(90000);
+  });
+
+  it("regroups billed amounts by worker so totals match the client view", () => {
+    const summary = summarizeSelfPay({
+      schedules: [
+        { ...base, id: "a", workerId: "w1", workerName: "워커1", clientId: "client-1", clientName: "대상자A" }, // 3h
+        { ...base, id: "b", workerId: "w1", workerName: "워커1", clientId: "client-2", clientName: "대상자B" }, // 3h
+        { ...base, id: "c", workerId: "w2", workerName: "워커2", clientId: "client-1", clientName: "대상자A" }, // 3h
+      ],
+      holidaySet: new Set<string>(),
+    });
+    const sheet = { defaultRate: 10000, rates: { "client-1": 20000 } };
+    const byWorker = groupSelfPayByWorker(summary, sheet);
+
+    const w1 = byWorker.rows.find((r) => r.workerId === "w1")!;
+    const w2 = byWorker.rows.find((r) => r.workerId === "w2")!;
+    expect(w1.amount).toBe(90000);    // 3h*20000(client-1) + 3h*10000(client-2)
+    expect(w1.totalHours).toBe(6);
+    expect(w1.entries).toHaveLength(2);
+    expect(w2.amount).toBe(60000);    // 3h*20000(client-1)
+    expect(byWorker.totalAmount).toBe(150000);
+
+    // 지원인력 합계 === 대상자 합계
+    expect(byWorker.totalAmount).toBe(applySelfPayRates(summary, sheet).totalCost);
+  });
+
+  it("includes a per-worker payout block in the CSV", () => {
+    const summary = summarizeSelfPay({ schedules: [base], holidaySet: new Set<string>() });
+    const csv = buildSelfPayCsv(summary, { year: 2026, month: 6 }, { defaultRate: 10000, rates: {} });
+
+    expect(csv).toContain("지원인력별,지원인력,건수,기본시간,가산시간,청구시간,지급액");
+    expect(csv).toContain("지급,지원인력1,1,3,0,3,30000");
   });
 
   it("builds CSV with cost columns when a rate sheet is given", () => {
