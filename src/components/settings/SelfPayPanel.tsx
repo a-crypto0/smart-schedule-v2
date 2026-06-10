@@ -198,11 +198,18 @@ export function SelfPayPanel() {
                     <span className="ml-2 font-semibold text-primary">{w.amount.toLocaleString()}원</span>
                   </div>
                 </div>
-                <div className="mt-1.5 space-y-1">
+                <div className="mt-1.5 space-y-1.5">
                   {w.entries.map((e) => (
-                    <div key={e.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span className="truncate">{e.date} · {e.clientName} · 청구 {e.totalHours}h</span>
-                      <span className="whitespace-nowrap text-foreground">{e.amount.toLocaleString()}원</span>
+                    <div key={e.id} className="text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-muted-foreground">
+                          {e.date} · {e.startTime}~{e.endTime}{e.isOvernightEnd ? " (익일)" : ""} · {e.clientName}
+                        </span>
+                        <span className="whitespace-nowrap font-medium text-foreground">{e.amount.toLocaleString()}원</span>
+                      </div>
+                      <div className="text-muted-foreground/80">
+                        기본 {e.basicHours}h · 가산 {e.bonusHours}h · 청구 {e.totalHours}h
+                      </div>
                     </div>
                   ))}
                 </div>

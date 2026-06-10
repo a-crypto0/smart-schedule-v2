@@ -14,6 +14,9 @@ function roundHours(hours: number): number {
 export interface SelfPayEntry {
   id: string;
   date: string;
+  startTime: string;
+  endTime: string;
+  isOvernightEnd: boolean;
   clientId: string;
   clientName: string;
   workerId: string;
@@ -56,6 +59,9 @@ export function calcSelfPayEntry(schedule: Schedule, holidaySet: Set<string>): S
   return {
     id: schedule.id,
     date: schedule.date,
+    startTime: schedule.startTime,
+    endTime: schedule.endTime,
+    isOvernightEnd: schedule.isOvernightEnd ?? false,
     clientId: schedule.clientId,
     clientName: schedule.clientName,
     workerId: schedule.workerId,

@@ -39,6 +39,13 @@ describe("self-pay aggregation", () => {
     expect(entry?.totalHours).toBe(3.5);
   });
 
+  it("carries the work time range through to the entry", () => {
+    const entry = calcSelfPayEntry({ ...base, startTime: "22:00", endTime: "06:00", isOvernightEnd: true }, new Set());
+    expect(entry?.startTime).toBe("22:00");
+    expect(entry?.endTime).toBe("06:00");
+    expect(entry?.isOvernightEnd).toBe(true);
+  });
+
   it("groups entries by client and totals billable hours", () => {
     const summary = summarizeSelfPay({
       schedules: [
