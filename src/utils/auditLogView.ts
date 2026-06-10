@@ -19,6 +19,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "unitPrice.create": "단가 생성",
   "unitPrice.update": "단가 수정",
   "unitPrice.delete": "단가 삭제",
+  "monthlyRate.update": "월별 시급 변경",
   "staffAttendance.create": "직원 근태 생성",
   "staffAttendance.update": "직원 근태 수정",
   "staffAttendance.delete": "직원 근태 삭제",
@@ -60,6 +61,11 @@ export function formatAuditSummary(log: AuditLog): string {
   if (log.resource === "unitPrices") {
     const s = log.summary;
     return `${s.year} ${s.service} ${s.grade} ${s.minMinutes}-${s.maxMinutes}분 ${s.basePrice.toLocaleString()}원`;
+  }
+  if (log.resource === "monthlyRates") {
+    const s = log.summary;
+    const scopeLabel = s.scope === "payroll" ? "급여" : "자부담";
+    return `${s.year}.${String(s.month).padStart(2, "0")} ${scopeLabel} 기본 ${s.defaultRate.toLocaleString()}원 / 개별 ${s.entryCount}건`;
   }
   if (log.resource === "staffAttendance") {
     const s = log.summary;

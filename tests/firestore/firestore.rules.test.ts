@@ -288,6 +288,28 @@ describe("direct write schema validation", () => {
     }));
   });
 
+  it("denies direct monthly rate writes because rates are mutated through server APIs", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+
+    await assertFails(setDoc(doc(adminDb, "monthlyRates", "payroll-2026-06"), {
+      scope: "payroll",
+      year: 2026,
+      month: 6,
+      defaultRate: 12000,
+      rates: { "worker-1": 15000 },
+      createdAt: "2026-05-25T00:00:00.000Z",
+      updatedAt: "2026-05-25T00:00:00.000Z",
+    }));
+    await assertFails(addDoc(collection(adminDb, "monthlyRates"), {
+      scope: "selfPay",
+      year: 2026,
+      month: 6,
+      defaultRate: 9000,
+      rates: {},
+      createdAt: "2026-05-25T00:00:00.000Z",
+    }));
+  });
+
   it("denies direct holiday and settings writes because mutations use server APIs", async () => {
     const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
 
@@ -336,6 +358,26 @@ describe("read-only roles and audit boundary", () => {
     await assertFails(getDoc(doc(workerDb, "schedules", "schedule-for-worker-2")));
     await assertFails(getDoc(doc(workerDb, "schedules", "malicious-worker-assignment")));
     await assertFails(getDoc(doc(workerDb, "houseCoachShifts", "shift-1")));
+  });
+
+  it("limits monthly rate reads to admins", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "monthlyRates", "payroll-2026-06"), {
+        scope: "payroll",
+        year: 2026,
+        month: 6,
+        defaultRate: 12000,
+        rates: {},
+        createdAt: "2026-05-25T00:00:00.000Z",
+        updatedAt: "2026-05-25T00:00:00.000Z",
+      });
+    });
+
+    await assertSucceeds(getDoc(doc(adminDb, "monthlyRates", "payroll-2026-06")));
+    await assertFails(getDoc(doc(staffDb, "monthlyRates", "payroll-2026-06")));
   });
 
   it("denies clients creating audit log records", async () => {

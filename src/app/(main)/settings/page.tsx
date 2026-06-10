@@ -11,6 +11,7 @@ import { RateTablePanel } from "@/components/settings/RateTablePanel";
 import { AuditLogPanel } from "@/components/settings/AuditLogPanel";
 import { StaffAttendancePanel } from "@/components/settings/StaffAttendancePanel";
 import { PayrollPanel } from "@/components/settings/PayrollPanel";
+import { SelfPayPanel } from "@/components/settings/SelfPayPanel";
 
 const ALL_TABS = [
   { key: "clients",  label: "대상자", icon: "users", adminOnly: false },
@@ -19,6 +20,7 @@ const ALL_TABS = [
   { key: "rates",    label: "단가표", icon: "price-tag", adminOnly: true },
   { key: "attendance", label: "근태", icon: "clipboard", adminOnly: true },
   { key: "payroll",  label: "급여", icon: "receipt", adminOnly: true },
+  { key: "selfpay",  label: "자부담", icon: "wallet", adminOnly: true },
   { key: "holidays", label: "공휴일", icon: "calendar-check", adminOnly: true },
   { key: "data",     label: "데이터", icon: "database", adminOnly: true },
   { key: "audit",    label: "감사", icon: "shield", adminOnly: true },
@@ -61,6 +63,11 @@ const TAB_ICONS: Record<string, React.ReactNode> = {
   receipt: (
     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 3h10a2 2 0 012 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5a2 2 0 012-2zm3 6h4m-4 4h6" />
+    </svg>
+  ),
+  wallet: (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M3 10l1-4a2 2 0 012-2h12a2 2 0 012 2l1 4M3 10v8a2 2 0 002 2h14a2 2 0 002-2v-8M16 14h.01" />
     </svg>
   ),
   database: (
@@ -128,6 +135,7 @@ export default function SettingsPage() {
           {tab === "rates"    && <RateTablePanel />}
           {tab === "attendance" && <StaffAttendancePanel />}
           {tab === "payroll"  && <PayrollPanel />}
+          {tab === "selfpay"  && <SelfPayPanel />}
           {tab === "holidays" && <HolidayPanel />}
           {tab === "data"     && <DataResetPanel />}
           {tab === "audit"    && <AuditLogPanel />}

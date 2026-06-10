@@ -1,4 +1,4 @@
-import type { Client, Holiday, HouseCoachShift, Pattern, Schedule, StaffAttendance, Todo, UnitPrice } from "@/types";
+import type { Client, Holiday, HouseCoachShift, MonthlyRateSheet, Pattern, Schedule, StaffAttendance, Todo, UnitPrice } from "@/types";
 
 export type ScheduleAuditAction = "schedule.create" | "schedule.update" | "schedule.delete";
 export type ClientAuditAction = "client.create" | "client.update" | "client.delete";
@@ -9,6 +9,7 @@ export type HouseCoachShiftAuditAction =
   | "houseCoachShift.delete";
 export type PatternAuditAction = "pattern.create" | "pattern.update" | "pattern.delete";
 export type UnitPriceAuditAction = "unitPrice.create" | "unitPrice.update" | "unitPrice.delete";
+export type MonthlyRateAuditAction = "monthlyRate.update";
 export type StaffAttendanceAuditAction =
   | "staffAttendance.create"
   | "staffAttendance.update"
@@ -27,6 +28,7 @@ export type AuditAction =
   | HouseCoachShiftAuditAction
   | PatternAuditAction
   | UnitPriceAuditAction
+  | MonthlyRateAuditAction
   | StaffAttendanceAuditAction
   | HolidayAuditAction
   | SettingsAuditAction
@@ -132,6 +134,18 @@ export interface UnitPriceAuditLog extends AuditLogBase {
   };
 }
 
+export interface MonthlyRateAuditLog extends AuditLogBase {
+  action: MonthlyRateAuditAction;
+  resource: "monthlyRates";
+  summary: {
+    scope: string;
+    year: number;
+    month: number;
+    defaultRate: number;
+    entryCount: number;
+  };
+}
+
 export interface StaffAttendanceAuditLog extends AuditLogBase {
   action: StaffAttendanceAuditAction;
   resource: "staffAttendance";
@@ -190,6 +204,7 @@ export type AuditLog =
   | HouseCoachShiftAuditLog
   | PatternAuditLog
   | UnitPriceAuditLog
+  | MonthlyRateAuditLog
   | StaffAttendanceAuditLog
   | HolidayAuditLog
   | SettingsAuditLog
@@ -377,6 +392,33 @@ export function buildUnitPriceAuditLog({
       minMinutes: unitPrice.minMinutes,
       maxMinutes: unitPrice.maxMinutes,
       basePrice: unitPrice.basePrice,
+    },
+  };
+}
+
+export function buildMonthlyRateAuditLog({
+  actor,
+  sheet,
+  timestamp,
+}: {
+  actor: AuditActor;
+  sheet: MonthlyRateSheet;
+  timestamp: string;
+}): MonthlyRateAuditLog {
+  return {
+    action: "monthlyRate.update",
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    resource: "monthlyRates",
+    resourceId: sheet.id,
+    timestamp,
+    summary: {
+      scope: sheet.scope,
+      year: sheet.year,
+      month: sheet.month,
+      defaultRate: sheet.defaultRate,
+      entryCount: Object.keys(sheet.rates).length,
     },
   };
 }

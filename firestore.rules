@@ -305,6 +305,10 @@ service cloud.firestore {
       allow read: if isActive();
       allow create, update, delete: if false;
     }
+    match /monthlyRates/{id} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
     match /staffAttendance/{id} {
       allow read: if isAdmin();
       allow create, update, delete: if false;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyPayrollRates,
   buildPayrollCsv,
   calcPayrollEntryFromHouseCoachShift,
   summarizePayroll,
@@ -80,5 +81,35 @@ describe("payroll helpers", () => {
     expect(csv).toContain("구분,일자,직원,서비스,기본시간,야간가산(0.5x),휴일가산(0.5x),지급환산시간");
     expect(csv).toContain("상세,2026-06-01,Worker 1,일용근로,8,0,0,8");
     expect(csv).toContain("합계,,,전체,8,0,0,8");
+  });
+
+  it("applies per-worker wage with default fallback to compute monthly pay", () => {
+    const summary = summarizePayroll({
+      schedules: [scheduleBase],          // Worker 1, 일용근로 8h → 지급환산 8h
+      houseCoachShifts: [shiftBase],       // Coach 1, 야간 → 지급환산 15h
+      holidaySet: new Set<string>(),
+    });
+    const pay = applyPayrollRates(summary, { defaultRate: 10000, rates: { "coach-1": 20000 } });
+
+    const worker = pay.rows.find((row) => row.workerId === "worker-1")!;
+    const coach = pay.rows.find((row) => row.workerId === "coach-1")!;
+    expect(worker.hourlyWage).toBe(10000);
+    expect(worker.monthlyPay).toBe(80000);   // 8h * 10000
+    expect(coach.hourlyWage).toBe(20000);
+    expect(coach.monthlyPay).toBe(300000);    // 15h * 20000
+    expect(pay.totalPay).toBe(380000);
+  });
+
+  it("adds wage and amount columns to the CSV when a rate sheet is provided", () => {
+    const summary = summarizePayroll({
+      schedules: [scheduleBase],
+      houseCoachShifts: [],
+      holidaySet: new Set<string>(),
+    });
+    const csv = buildPayrollCsv(summary, { year: 2026, month: 6 }, { defaultRate: 10000, rates: {} });
+
+    expect(csv).toContain("구분,일자,직원,서비스,기본시간,야간가산(0.5x),휴일가산(0.5x),지급환산시간,시급,금액");
+    expect(csv).toContain("상세,2026-06-01,Worker 1,일용근로,8,0,0,8,10000,80000");
+    expect(csv).toContain("합계,,,전체,8,0,0,8,,80000");
   });
 });

@@ -1,0 +1,215 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { RateControlBar } from "@/components/settings/RateControlBar";
+import { useMonthlyRateSheet } from "@/components/settings/useMonthlyRateSheet";
+import { buildHolidaySet, subscribeHolidaysByYear } from "@/services/holiday.service";
+import { subscribeSchedulesByMonth } from "@/services/schedule.service";
+import { applySelfPayRates, buildSelfPayCsv, summarizeSelfPay } from "@/utils/selfPay";
+import { resolveRate } from "@/utils/rateSheet";
+import type { Holiday, Schedule } from "@/types";
+import toast from "react-hot-toast";
+
+export function SelfPayPanel() {
+  const now = new Date();
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
+
+  useEffect(() => subscribeSchedulesByMonth(year, month, setSchedules), [year, month]);
+  useEffect(() => subscribeHolidaysByYear(year, setHolidays), [year]);
+
+  const rateSheet = useMonthlyRateSheet("selfPay", year, month);
+
+  const summary = useMemo(() => summarizeSelfPay({
+    schedules,
+    holidaySet: buildHolidaySet(holidays),
+  }), [schedules, holidays]);
+
+  const costSummary = useMemo(() => applySelfPayRates(summary, rateSheet.values), [summary, rateSheet.values]);
+  const costByClient = useMemo(
+    () => new Map(costSummary.rows.map((row) => [row.clientId, row])),
+    [costSummary],
+  );
+
+  function moveMonth(delta: number) {
+    const value = new Date(year, month - 1 + delta, 1);
+    setYear(value.getFullYear());
+    setMonth(value.getMonth() + 1);
+  }
+
+  function downloadCsv() {
+    if (summary.entries.length === 0) {
+      toast.error("내보낼 자부담 데이터가 없습니다.");
+      return;
+    }
+    const csv = buildSelfPayCsv(summary, { year, month }, rateSheet.values);
+    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `self-pay-${year}-${String(month).padStart(2, "0")}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success("자부담 명세서 CSV를 다운로드했습니다.");
+  }
+
+  const ratePlaceholder = rateSheet.values.defaultRate > 0
+    ? `기본 ${rateSheet.values.defaultRate.toLocaleString()}`
+    : "시급";
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h3 className="text-lg font-semibold text-foreground">자부담 명세서</h3>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            대상자별 자부담 근무 시간을 집계하고 시급(단가)으로 월 비용을 계산합니다
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(-1)} aria-label="이전 달">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+          </Button>
+          <span className="w-24 text-center text-sm font-semibold text-foreground">
+            {year}.{String(month).padStart(2, "0")}
+          </span>
+          <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(1)} aria-label="다음 달">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </Button>
+        </div>
+      </div>
+
+      <RateControlBar
+        defaultRate={rateSheet.defaultRate}
+        onDefaultRateChange={rateSheet.setDefaultRate}
+        defaultRateLabel="기본 단가(시급)"
+        totalLabel="총 월 비용"
+        totalAmount={costSummary.totalCost}
+        dirty={rateSheet.dirty}
+        saving={rateSheet.saving}
+        hasRecords={summary.entries.length > 0}
+        onSave={rateSheet.save}
+        onDownloadCsv={downloadCsv}
+      />
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-lg border border-border p-3">
+          <p className="settings-label">기본시간</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.basicHours}h</p>
+        </div>
+        <div className="rounded-lg border border-border p-3">
+          <p className="settings-label">가산시간</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.bonusHours}h</p>
+        </div>
+        <div className="rounded-lg border border-border p-3">
+          <p className="settings-label">청구시간</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.totalHours}h</p>
+        </div>
+      </div>
+
+      <p className="text-sm text-muted-foreground">
+        대상 기록 {summary.entries.length}건 · 대상자 {summary.rows.length}명
+      </p>
+
+      <div className="border border-border rounded-xl overflow-hidden">
+        {summary.rows.length === 0 ? (
+          <div className="p-8 text-center text-sm text-muted-foreground">
+            이번 달 자부담 근무가 없습니다.
+          </div>
+        ) : (
+          <table className="w-full text-sm">
+            <thead className="bg-muted/60 text-xs text-muted-foreground">
+              <tr>
+                <th className="px-4 py-2 text-left font-medium">대상자</th>
+                <th className="px-3 py-2 text-right font-medium">건수</th>
+                <th className="px-3 py-2 text-right font-medium">기본</th>
+                <th className="px-3 py-2 text-right font-medium">가산</th>
+                <th className="px-3 py-2 text-right font-medium">청구</th>
+                <th className="px-3 py-2 text-right font-medium">시급</th>
+                <th className="px-4 py-2 text-right font-medium">월 비용</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {summary.rows.map((row) => {
+                const costRow = costByClient.get(row.clientId);
+                return (
+                  <tr key={row.clientId} className="bg-card">
+                    <td className="px-4 py-2 font-medium text-foreground">{row.clientName}</td>
+                    <td className="px-3 py-2 text-right text-muted-foreground">{row.entryCount}</td>
+                    <td className="px-3 py-2 text-right">{row.basicHours}h</td>
+                    <td className="px-3 py-2 text-right">{row.bonusHours}h</td>
+                    <td className="px-3 py-2 text-right font-semibold text-foreground">{row.totalHours}h</td>
+                    <td className="px-3 py-2 text-right">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={rateSheet.rateInputs[row.clientId] ?? ""}
+                        onChange={(e) => rateSheet.setRate(row.clientId, e.target.value)}
+                        placeholder={ratePlaceholder}
+                        aria-label={`${row.clientName} 시급`}
+                        className="w-24 h-8 px-2 text-right text-sm bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                      />
+                    </td>
+                    <td className="px-4 py-2 text-right font-semibold text-foreground whitespace-nowrap">
+                      {(costRow?.monthlyCost ?? 0).toLocaleString()}원
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="bg-muted/40 font-semibold text-foreground">
+                <td className="px-4 py-2.5">합계</td>
+                <td className="px-3 py-2.5 text-right text-muted-foreground">{summary.total.entryCount}</td>
+                <td className="px-3 py-2.5 text-right">{summary.total.basicHours}h</td>
+                <td className="px-3 py-2.5 text-right">{summary.total.bonusHours}h</td>
+                <td className="px-3 py-2.5 text-right">{summary.total.totalHours}h</td>
+                <td className="px-3 py-2.5" />
+                <td className="px-4 py-2.5 text-right text-primary whitespace-nowrap">
+                  {costSummary.totalCost.toLocaleString()}원
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        )}
+      </div>
+
+      {summary.entries.length > 0 && (
+        <div className="border border-border rounded-xl overflow-hidden">
+          <div className="px-4 py-2 bg-muted/60">
+            <span className="text-xs font-semibold text-muted-foreground">상세 기록</span>
+          </div>
+          <div className="divide-y divide-border max-h-72 overflow-y-auto custom-scrollbar">
+            {summary.entries.map((entry) => {
+              const rate = resolveRate(entry.clientId, rateSheet.values);
+              return (
+                <div key={entry.id} className="grid gap-2 px-4 py-3 text-sm sm:grid-cols-[1fr_auto]">
+                  <div>
+                    <div className="font-medium text-foreground">
+                      {entry.date} · {entry.clientName}
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-0.5">
+                      지원인력 {entry.workerName}
+                    </div>
+                  </div>
+                  <div className="text-xs text-muted-foreground sm:text-right">
+                    기본 {entry.basicHours}h · 가산 {entry.bonusHours}h · 청구 {entry.totalHours}h
+                    <span className="ml-1 font-medium text-foreground">
+                      → {(Math.round(entry.totalHours * rate)).toLocaleString()}원
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

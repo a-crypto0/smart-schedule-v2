@@ -159,6 +159,21 @@ export interface UnitPrice {
   updatedAt?: ISOTimestamp;
 }
 
+// 월별 시급(단가) 스냅샷 — 급여(직원별)·자부담(대상자별)
+// 월 단위로 기록을 고정해, 이후 시급을 바꿔도 과거 월의 명세는 변하지 않는다.
+export type MonthlyRateScope = "payroll" | "selfPay";
+
+export interface MonthlyRateSheet {
+  id: string;                       // `${scope}-${year}-${MM}`
+  scope: MonthlyRateScope;
+  year: number;
+  month: number;
+  defaultRate: number;              // 기본 시급 (개별 미설정 시 적용), 0 = 미설정
+  rates: Record<string, number>;    // workerId(급여) 또는 clientId(자부담) → 시급
+  createdAt: ISOTimestamp;
+  updatedAt?: ISOTimestamp;
+}
+
 export type StaffAttendanceType = "annual" | "halfAnnual" | "sick" | "official";
 
 export interface StaffAttendance {

@@ -66,6 +66,7 @@ export const COLLECTIONS = {
   SETTINGS: "settings",
   UNIT_PRICES: "unitPrices",
   STAFF_ATTENDANCE: "staffAttendance",
+  MONTHLY_RATES: "monthlyRates",
 } as const;
 
 export const LTC_RATE_SERVICES = ["방문요양", "데이케어", "방문목욕"] as const;

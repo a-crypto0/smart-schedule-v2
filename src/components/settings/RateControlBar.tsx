@@ -1,0 +1,77 @@
+"use client";
+import { Button } from "@/components/ui/Button";
+
+interface RateControlBarProps {
+  defaultRate: string;
+  onDefaultRateChange: (value: string) => void;
+  defaultRateLabel: string;       // 예: "기본 시급" / "기본 단가(시급)"
+  totalLabel: string;             // 예: "총 월 지급액" / "총 월 비용"
+  totalAmount: number;
+  dirty: boolean;
+  saving: boolean;
+  hasRecords: boolean;
+  onSave: () => void;
+  onDownloadCsv: () => void;
+}
+
+export function RateControlBar({
+  defaultRate,
+  onDefaultRateChange,
+  defaultRateLabel,
+  totalLabel,
+  totalAmount,
+  dirty,
+  saving,
+  hasRecords,
+  onSave,
+  onDownloadCsv,
+}: RateControlBarProps) {
+  return (
+    <div className="rounded-xl border border-border bg-muted/30 p-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-wrap items-end gap-4">
+          <div>
+            <label className="settings-label">{defaultRateLabel}</label>
+            <div className="mt-1 flex items-center gap-1.5">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={defaultRate}
+                onChange={(e) => onDefaultRateChange(e.target.value)}
+                placeholder="예: 12000"
+                className="settings-input w-36"
+                aria-label={defaultRateLabel}
+              />
+              <span className="text-sm text-muted-foreground">원/시간</span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              개별 시급을 비워두면 기본 시급이 적용됩니다
+            </p>
+          </div>
+          <div>
+            <p className="settings-label">{totalLabel}</p>
+            <p className="mt-1 text-2xl font-bold text-primary">{totalAmount.toLocaleString()}원</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {dirty && (
+            <span className="text-xs font-medium text-amber-600">저장되지 않음</span>
+          )}
+          <Button type="button" variant="outline" size="sm" onClick={onDownloadCsv} disabled={!hasRecords}>
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v12m0 0l4-4m-4 4l-4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+            </svg>
+            CSV
+          </Button>
+          <Button type="button" size="sm" onClick={onSave} disabled={saving || !dirty}>
+            {saving ? "저장 중…" : "시급 저장"}
+          </Button>
+        </div>
+      </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        시급은 <span className="font-medium text-foreground">월 단위로 저장</span>됩니다. 다른 달의 시급을 바꿔도 이번 달 기록은 그대로 유지됩니다.
+      </p>
+    </div>
+  );
+}

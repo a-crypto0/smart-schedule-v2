@@ -1,5 +1,6 @@
 import type { HouseCoachShift, Schedule } from "@/types";
 import { calcBreakMinutes } from "./workCalculation";
+import { calcAmount, resolveRate, type RateSheetValues } from "./rateSheet";
 
 const PAYROLL_SCHEDULE_SERVICES = new Set(["돌봄코치", "일용근로"]);
 
@@ -243,6 +244,30 @@ export function summarizePayroll({
   };
 }
 
+// ── 시급 적용 (월급 계산) ────────────────────────────────────────────────────
+
+export interface PayrollPayRow extends PayrollSummaryRow {
+  hourlyWage: number;   // 적용된 시급
+  monthlyPay: number;   // 지급환산시간 × 시급 (원)
+}
+
+export interface PayrollPaySummary {
+  rows: PayrollPayRow[];
+  totalPay: number;     // 전체 월급 합계 (원)
+}
+
+/** 직원별 지급환산시간에 시급을 적용해 월급을 계산한다. */
+export function applyPayrollRates(summary: PayrollSummary, sheet: RateSheetValues): PayrollPaySummary {
+  let totalPay = 0;
+  const rows = summary.rows.map((row) => {
+    const hourlyWage = resolveRate(row.workerId, sheet);
+    const monthlyPay = calcAmount(row.totalPayableHours, hourlyWage);
+    totalPay += monthlyPay;
+    return { ...row, hourlyWage, monthlyPay };
+  });
+  return { rows, totalPay };
+}
+
 function csvCell(value: string | number): string {
   const text = String(value);
   if (!/[",\n]/.test(text)) return text;
@@ -256,13 +281,22 @@ function csvRow(cells: Array<string | number>): string {
 export function buildPayrollCsv(
   summary: PayrollSummary,
   period: { year: number; month: number },
+  sheet?: RateSheetValues,
 ): string {
+  const withPay = Boolean(sheet);
+  const pay = sheet ? applyPayrollRates(summary, sheet) : null;
+  const payByWorker = new Map(pay?.rows.map((row) => [row.workerId, row]) ?? []);
+
   const lines = [
     `${period.year}년 ${period.month}월 급여명세서`,
-    csvRow(["구분", "일자", "직원", "서비스", "기본시간", "야간가산(0.5x)", "휴일가산(0.5x)", "지급환산시간"]),
+    csvRow([
+      "구분", "일자", "직원", "서비스", "기본시간", "야간가산(0.5x)", "휴일가산(0.5x)", "지급환산시간",
+      ...(withPay ? ["시급", "금액"] : []),
+    ]),
   ];
 
   for (const entry of summary.entries) {
+    const wage = sheet ? resolveRate(entry.workerId, sheet) : 0;
     lines.push(csvRow([
       "상세",
       entry.date,
@@ -272,12 +306,17 @@ export function buildPayrollCsv(
       entry.nightBonusHours,
       entry.holidayBonusHours,
       entry.totalPayableHours,
+      ...(withPay ? [wage, calcAmount(entry.totalPayableHours, wage)] : []),
     ]));
   }
 
   lines.push("");
-  lines.push(csvRow(["직원별", "직원", "건수", "기본시간", "야간가산", "휴일가산", "지급환산시간"]));
+  lines.push(csvRow([
+    "직원별", "직원", "건수", "기본시간", "야간가산", "휴일가산", "지급환산시간",
+    ...(withPay ? ["시급", "월급"] : []),
+  ]));
   for (const row of summary.rows) {
+    const payRow = payByWorker.get(row.workerId);
     lines.push(csvRow([
       "요약",
       row.workerName,
@@ -286,6 +325,7 @@ export function buildPayrollCsv(
       row.nightBonusHours,
       row.holidayBonusHours,
       row.totalPayableHours,
+      ...(withPay ? [payRow?.hourlyWage ?? 0, payRow?.monthlyPay ?? 0] : []),
     ]));
   }
 
@@ -298,6 +338,7 @@ export function buildPayrollCsv(
     summary.total.nightBonusHours,
     summary.total.holidayBonusHours,
     summary.total.totalPayableHours,
+    ...(withPay ? ["", pay?.totalPay ?? 0] : []),
   ]));
 
   return lines.join("\n");
