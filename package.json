@@ -13,6 +13,7 @@
     "smoke:remote:roles": "node scripts/role-smoke.js --strict-roles",
     "smoke:vercel-readiness": "node scripts/vercel-readiness.js",
     "smoke:vercel-readiness:strict": "node scripts/vercel-readiness.js --strict-env",
+    "migrate:roles": "node scripts/migrate-roles.js",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run tests/firestore/firestore.rules.test.ts\""
   },
   "dependencies": {

@@ -26,6 +26,7 @@ import { SummaryPanel } from "./SummaryPanel";
 import { PrintModal } from "@/components/modals/PrintModal";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients, getVisibleClientScope, historicalCacheKey, isAssignedToClient, isTimeOverlap } from "@/utils/permissions";
+import { canEditScheduling, canReadAllClients, hasAnyRole, hasRole } from "@/utils/roles";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
@@ -93,10 +94,12 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     () => user ? getVisibleClientScope(user, clients, selectedClientIds) : [],
     [user, clients, selectedClientIds],
   );
-  const canWrite = user?.role === "admin" || user?.role === "staff";
-  const canViewCenterWideTodos = user?.role === "admin" || user?.role === "staff" || user?.role === "coach";
+  const canWrite = canEditScheduling(user);
+  const canViewCenterWideTodos = canReadAllClients(user);
+  // 전체 조회 권한이 없는 순수 지원인력 (본인 근무만 표시)
+  const isWorkerOnly = hasRole(user, "worker") && !canReadAllClients(user);
   const canWriteSelectedClient = !!canWrite && (
-    user?.role === "admin"
+    hasRole(user, "admin")
     || (selectedClientIds.length > 0 && selectedClientIds.every((id) => isAssignedToClient(user, id, clients)))
   );
 
@@ -113,7 +116,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       subscribeSchedulesByMonthForUser(year, month, user, visibleClientScope, setSchedules),
       subscribeTodosByMonthForUser(year, month, user, visibleClientScope, setTodos),
     ];
-    if (user?.role === "admin" || user?.role === "staff" || user?.role === "coach") {
+    if (canReadAllClients(user)) {
       unsubs.push(subscribeHouseCoachShiftsByMonth(year, month, setCoachShifts));
     } else {
       setCoachShifts([]);
@@ -127,21 +130,21 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   useEffect(() => {
     const unsubs: Array<() => void> = [];
-    if (user?.role === "admin" || user?.role === "staff" || user?.role === "coach") {
+    if (canReadAllClients(user)) {
       unsubs.push(
         subscribeWorkers((all) => {
-          setWorkers(all.filter((w) => w.role === "worker"));
-          setCoaches(all.filter((w) => w.role === "coach"));
+          setWorkers(all.filter((w) => hasRole(w, "worker")));
+          setCoaches(all.filter((w) => hasRole(w, "coach")));
         }),
       );
     } else {
       setWorkers([]);
       setCoaches([]);
     }
-    if (user?.role === "admin" || user?.role === "staff") {
-      const assignedClientIds = user.role === "staff"
-        ? getAssignedClients(user, clients).map((client) => client.id)
-        : undefined;
+    if (hasAnyRole(user, ["admin", "staff"])) {
+      const assignedClientIds = hasRole(user, "admin")
+        ? undefined
+        : getAssignedClients(user, clients).map((client) => client.id);
       unsubs.push(subscribeActivePatterns(
         setActivePatterns,
         assignedClientIds ? { role: "staff", assignedClients: assignedClientIds } : undefined,
@@ -225,8 +228,8 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
   // Worker의 근무 일정
   const workerSchedules = useMemo(
-    () => user?.role === "worker" ? schedules.filter((s) => s.workerId === user.uid) : [],
-    [schedules, user?.uid, user?.role]
+    () => hasRole(user, "worker") ? schedules.filter((s) => s.workerId === user!.uid) : [],
+    [schedules, user]
   );
 
   const monthlySchedules = useMemo(
@@ -237,10 +240,10 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   // 권한 기반 필터링된 일정
   const authFilteredSchedules = useMemo(() => {
     if (!user) return [];
-    if (user.role === "coach" || user.role === "admin" || user.role === "staff") {
+    if (canReadAllClients(user)) {
       return schedules; // 모든 일정 조회 가능
     }
-    if (user.role === "worker") {
+    if (hasRole(user, "worker")) {
       return schedules.filter((s) => s.workerId === user.uid); // 자신의 근무 일정만
     }
     return [];
@@ -249,10 +252,10 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   // 권한 기반 필터링된 할일
   const authFilteredTodos = useMemo(() => {
     if (!user) return [];
-    if (user.role === "coach" || user.role === "admin" || user.role === "staff") {
+    if (canReadAllClients(user)) {
       return todos; // 모든 할일 조회 가능
     }
-    if (user.role === "worker") {
+    if (hasRole(user, "worker")) {
       // 담당 대상자의 할일 중 근무시간과 겹치는 것만
       return todos.filter((t) => {
         const isAssigned = t.clientId && clients.some(
@@ -597,7 +600,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         {/* Right: Filters */}
         <div className="flex items-center gap-3 flex-wrap">
           {/* Client chips */}
-          {user?.role !== "worker" && assignedClients.length > 0 && !filterClientDropdown && (
+          {!isWorkerOnly && assignedClients.length > 0 && !filterClientDropdown && (
             <div className="flex items-center gap-1.5 flex-wrap">
               {assignedClients.map((c) => {
                 const selected = filterClients.includes(c.id);
@@ -623,9 +626,9 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
           )}
 
           {/* Dropdowns */}
-          {(user?.role === "admin" || user?.role === "staff") && (
-            <select 
-              value={filterClientDropdown} 
+          {canEditScheduling(user) && (
+            <select
+              value={filterClientDropdown}
               onChange={(e) => {
                 const value = e.target.value;
                 if (value) {
@@ -643,9 +646,9 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           )}
-          {(user?.role === "admin" || user?.role === "staff" || user?.role === "coach") && (
-            <select 
-              value={filterWorker} 
+          {canReadAllClients(user) && (
+            <select
+              value={filterWorker}
               onChange={(e) => setFilterWorker(e.target.value)} 
               className="h-8 border border-border rounded-lg px-2.5 text-xs bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
             >
@@ -697,7 +700,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
 
       {/* Calendar grid — 높이 제약 없음: 내용에 따라 자유롭게 확장 */}
       <div className="calendar-grid border-l border-border">
-        {!filterClientDropdown && filterClients.length === 0 && user?.role !== "worker" && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix) && (
+        {!filterClientDropdown && filterClients.length === 0 && !isWorkerOnly && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix) && (
           <div className="col-span-7 flex flex-col items-center justify-center py-20 text-muted-foreground">
             <svg className="w-16 h-16 mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />

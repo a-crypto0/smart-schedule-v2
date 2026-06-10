@@ -5,6 +5,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveHouseCoachShift, deleteHouseCoachShift } from "@/services/house-coach.service";
 import { useAuth } from "@/lib/auth-context";
+import { canEditScheduling } from "@/utils/roles";
 import toast from "react-hot-toast";
 import type { CoachModalState, Worker } from "@/types";
 
@@ -43,7 +44,7 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
 
   const handleSave = async () => {
     if (isSaving) return;
-    if (!user || user.role === "worker" || user.role === "coach") {
+    if (!user || !canEditScheduling(user)) {
       toast.error("권한이 없습니다.");
       return;
     }
@@ -78,7 +79,7 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
 
   const handleDelete = async () => {
     if (!state.data?.id || isSaving || !user) return;
-    if (user.role === "worker" || user.role === "coach") {
+    if (!canEditScheduling(user)) {
       toast.error("권한이 없습니다.");
       return;
     }

@@ -6,7 +6,13 @@ import {
 import { auth, db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/utils/dateHelpers";
+import { canReadAllClients, hasRole } from "@/utils/roles";
 import type { AppUser, Schedule } from "@/types";
+
+/** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 전체 조회 권한이 있으면 false) */
+function isWorkerScoped(user: AppUser): boolean {
+  return hasRole(user, "worker") && !canReadAllClients(user);
+}
 
 const IN_QUERY_CHUNK_SIZE = 10;
 
@@ -126,7 +132,7 @@ export function subscribeSchedulesByMonthForUser(
   const { from, to } = getMonthRange(year, month);
   const fromWithOvernight = previousDate(from);
   const toWithOvernight = nextDate(to);
-  if (user.role === "worker") {
+  if (isWorkerScoped(user)) {
     return subscribeSchedulesForWorker(fromWithOvernight, toWithOvernight, user.uid, clientScope ?? [], cb);
   }
   if (clientScope !== null) return subscribeSchedulesForClients(fromWithOvernight, toWithOvernight, clientScope, cb);
@@ -144,7 +150,7 @@ export function subscribeSchedulesByDateRangeForUser(
     cb([]);
     return () => {};
   }
-  if (user.role === "worker") {
+  if (isWorkerScoped(user)) {
     return subscribeSchedulesForWorker(startDate, endDate, user.uid, clientScope ?? [], cb);
   }
   if (clientScope !== null) return subscribeSchedulesForClients(startDate, endDate, clientScope, cb);
@@ -246,7 +252,7 @@ export async function fetchSchedulesByDateRangeForUser(
   clientScope: string[] | null,
 ): Promise<Schedule[]> {
   if (!user) return [];
-  if (user.role === "worker") {
+  if (isWorkerScoped(user)) {
     if (!clientScope || clientScope.length === 0) return [];
     const pages = await Promise.all(chunk(clientScope, IN_QUERY_CHUNK_SIZE).map(async (ids) => {
       const q = query(

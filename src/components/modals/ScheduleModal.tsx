@@ -11,6 +11,7 @@ import { calcCareCoachAnnualStats } from "@/utils/carryover";
 import { suggestWorkers, type WorkerSuggestion } from "@/utils/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/utils/permissions";
+import { canEditScheduling, hasRole } from "@/utils/roles";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
 
@@ -79,8 +80,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       return;
     }
 
-    // 권한 체크: worker와 coach는 수정 불가
-    if (user.role === "worker" || user.role === "coach") {
+    // 권한 체크: 운영 편집 권한(admin/staff)이 없으면 불가
+    if (!canEditScheduling(user)) {
       toast.error("권한이 없습니다.");
       return;
     }
@@ -220,7 +221,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     if (!state.data?.id || !user || isSaving) return;
 
     // 권한 체크
-    if (user.role === "worker" || user.role === "coach") {
+    if (!canEditScheduling(user)) {
       toast.error("권한이 없습니다.");
       return;
     }
@@ -247,10 +248,10 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
 
   const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
-  // 사회복지사는 담당 대상자만 선택 가능
+  // 사회복지사(관리자 권한 없음)는 담당 대상자만 선택 가능
   const availableClients =
-    user?.role === "staff"
-      ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid!))
+    hasRole(user, "staff") && !hasRole(user, "admin")
+      ? clients.filter((c) => c.assignedStaffIds?.includes(user!.uid!))
       : clients;
 
   // 선택한 대상자와 연결된 지원인력만 표시

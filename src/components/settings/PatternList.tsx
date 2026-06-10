@@ -7,6 +7,7 @@ import { subscribePatterns, togglePatternActive, savePattern } from "@/services/
 import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
+import { hasRole } from "@/utils/roles";
 import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
@@ -37,8 +38,9 @@ export function PatternList() {
   useEffect(() => {
     const assignedClients = isAdmin() ? [] : getAssignedClients(user, clients).map((c) => c.id);
     const unsubs = [
-      subscribePatterns(setPatterns, isAdmin() ? undefined : { role: user?.role, assignedClients }),
-      subscribeWorkers((all) => setWorkers(all.filter((w) => w.role === "worker"))),
+      // 패턴은 admin(전체) 또는 staff(담당)만 조회 가능
+      subscribePatterns(setPatterns, isAdmin() ? undefined : { role: "staff", assignedClients }),
+      subscribeWorkers((all) => setWorkers(all.filter((w) => hasRole(w, "worker")))),
     ];
     return () => unsubs.forEach((u) => u());
   }, [user, clients, isAdmin]);

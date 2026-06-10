@@ -75,6 +75,8 @@ git diff --check
 
 역할 값은 현재 코드 기준 `admin`, `staff`, `coach`, `worker`입니다. 예전 문서의 `houseCoach` 표기는 코드에 쓰지 않습니다.
 
+**멀티롤(겸직)**: `users` 문서는 `roles: UserRole[]`(보유 역할 전체)를 정본으로 쓰고, `role`은 대표 역할(=`roles[0]`, 표시·하위호환용)로 유지합니다. 한 계정이 여러 역할을 동시에 가질 수 있습니다(예: 주거코치 + 지원인력). 권한/가시성은 "보유 역할 중 하나라도 허용하면 허용"하는 합집합 의미입니다. 모든 역할 판정은 순수 헬퍼 `src/utils/roles.ts`(`getUserRoles`/`hasRole`/`hasAnyRole`/`canEditScheduling`/`canReadAllClients` 등)와 Firestore rules의 `rolesOf()`/`hasRole()`를 통해 일관 처리하며, `roles`가 없는 레거시 문서는 `[role]`로 폴백합니다.
+
 ## 완성도
 
 2026-06-06 기준 추정:
@@ -122,3 +124,15 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **CSV 파서 RFC 4180 준수**(`utils/csv-parser.ts`): 따옴표·이스케이프(`""`)·필드 내 쉼표/줄바꿈/CRLF 처리.
 - 단위 테스트 추가: `carryover`(연도 경계), `csv-parser`, `workerSuggestion`, `workCalculation`(자부담=활동지원).
 - 참고(미수정): `api/schedules/route.ts` DELETE 핸들러의 `돌봄코치` 문자열이 인코딩 깨짐(`?뚮큵...`)으로 보임 — 기존 master(codex)에 존재하던 사안. 별도 확인 권장.
+
+## 멀티롤(겸직 계정) 도입 (claude/jolly-brahmagupta-4za4s1)
+
+주거코치가 지원인력(활동지원)을 겸할 때 계정 2개가 필요하던 문제를 해결. `role` 단일값을 `roles: UserRole[]`로 확장(완전 멀티롤).
+
+- **데이터 모델**: `users.roles` 정본 + `role`(대표) 유지. 신규 헬퍼 `src/utils/roles.ts`. 레거시 `role`-only 문서는 `[role]`로 폴백.
+- **서버 경계**: `/api/schedules`·`/api/patterns`는 `hasRole(worker,"worker")`, `/api/house-coach-shifts`는 `hasRole(coach,"coach")`로 배정 검증. `requireScheduleEditor`/`requireAdmin`은 `roles` 기반. `/api/admin/accounts`는 `roles` 배열을 받음.
+- **교차 이중배정 방지**: 같은 사람의 주거코치 근무(`houseCoachShifts`)와 지원인력 근무(`schedules`)가 시간상 겹치면 양쪽 API에서 거부(교차 컬렉션 overlap 검사 추가).
+- **디렉터리 쿼리/Rules**: `users` 조회를 `roles array-contains[-any]`로 전환. Rules `users.list`는 `resource.data.roles.hasAny([...])`. `firestore.indexes.json`에 `roles(CONTAINS)+isActive` 인덱스 추가.
+- **UI**: 계정 생성/CSV에서 역할 다중 선택(CSV는 `coach/worker`처럼 `/` 구분). 배지/라벨 다중 표시.
+- **검증**: lint·`vitest`(25 files/109 tests)·build·`test:rules`(23 tests)·`smoke:http` 통과.
+- **⚠ 배포 필수 단계**: 새 코드/규칙 배포와 함께 **`npm run migrate:roles`** 를 실행해 기존 `users`에 `roles`를 백필해야 합니다(미실행 시 인력/코치 선택 목록이 비어 보임). 자격증명은 서버와 동일한 `FIREBASE_*` env 사용, `--dry-run` 지원.

@@ -48,6 +48,12 @@ export const ROLE_LABELS: Record<string, string> = {
   worker: "지원인력",
 };
 
+/** 여러 역할을 한 줄 라벨로 표시 (예: "주거코치·지원인력") */
+export function formatRoleLabels(roles: string[] | undefined): string {
+  if (!roles || roles.length === 0) return "";
+  return roles.map((role) => ROLE_LABELS[role] ?? role).join("·");
+}
+
 export const STAFF_ATTENDANCE_TYPE_LABELS: Record<string, string> = {
   annual: "연차",
   halfAnnual: "반차",

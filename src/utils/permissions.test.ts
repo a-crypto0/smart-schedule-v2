@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AppUser, Client, Schedule } from "@/types";
 import {
   canEditSchedule,
+  canViewClient,
   getAssignedClients,
   getDefaultClientScope,
   getVisibleClientScope,
@@ -33,5 +34,21 @@ describe("permission helpers", () => {
     expect(getDefaultClientScope(staff, clients)).toEqual(["assigned"]);
     expect(getVisibleClientScope(staff, clients, ["other"])).toEqual(["other"]);
     expect(getDefaultClientScope(admin, clients)).toBeNull();
+  });
+
+  it("treats a coach+worker as a full-scope reader (coach grant wins)", () => {
+    const coachWorker = { uid: "worker-1", role: "coach", roles: ["coach", "worker"] } as AppUser;
+    // coach 권한으로 전체 조회 (담당으로 한정되지 않음)
+    expect(getDefaultClientScope(coachWorker, clients)).toBeNull();
+    expect(canViewClient(coachWorker, "other", clients)).toBe(true);
+    // 그러나 편집 권한(admin/staff)은 없음
+    const schedule = { clientId: "assigned" } as Schedule;
+    expect(canEditSchedule(coachWorker, schedule, clients)).toBe(false);
+  });
+
+  it("treats a staff+worker as an editor scoped to assigned clients", () => {
+    const staffWorker = { uid: "staff-1", role: "staff", roles: ["staff", "worker"] } as AppUser;
+    expect(canEditSchedule(staffWorker, { clientId: "assigned" } as Schedule, clients)).toBe(true);
+    expect(canEditSchedule(staffWorker, { clientId: "other" } as Schedule, clients)).toBe(false);
   });
 });

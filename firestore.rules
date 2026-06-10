@@ -17,8 +17,13 @@ service cloud.firestore {
       return signedIn() && currentUser().isActive == true;
     }
 
+    // 멀티롤 지원: roles 배열 우선, 없으면 레거시 role 단일값으로 폴백.
+    function rolesOf(data) {
+      return ('roles' in data) ? data.roles : [data.role];
+    }
+
     function hasRole(role) {
-      return isActive() && currentUser().role == role;
+      return isActive() && (role in rolesOf(currentUser()));
     }
 
     function isAdmin() {
@@ -264,10 +269,12 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin() || isStaff());
+      // 디렉터리 조회: admin은 전체, staff/coach는 활성 worker/coach만.
+      // roles 배열 기준(겸직 포함). 마이그레이션으로 모든 user 문서에 roles가 존재해야 한다.
       allow list: if isAdmin()
         || ((isStaff() || isCoach())
           && resource.data.isActive == true
-          && resource.data.role in ["worker", "coach"]);
+          && resource.data.roles.hasAny(["worker", "coach"]));
       allow create, update, delete: if false;
     }
     match /clients/{id} {

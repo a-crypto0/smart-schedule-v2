@@ -3,6 +3,7 @@ import { type DocumentData, type Transaction } from "firebase-admin/firestore";
 import { SERVICES } from "@/constants";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
 import { buildPatternAuditLog } from "@/utils/auditLog";
+import { hasRole } from "@/utils/roles";
 import { isValidFirestoreDocumentId, isValidTimeString } from "@/utils/scheduleMutation";
 import type { Client, Pattern } from "@/types";
 
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest) {
         const worker = workers.get(item.workerId);
         assertEditorClient(editor, client);
         if (existing) assertEditorClient(editor, clients.get(existing.clientId));
-        if (!worker || worker.role !== "worker" || !worker.isActive) throw new Error("invalid-worker");
+        if (!worker || !hasRole(worker, "worker") || !worker.isActive) throw new Error("invalid-worker");
         if (!client?.assignedStaffIds?.includes(item.workerId)) throw new Error("invalid-worker");
 
         const ref = item.id ? db.collection("patterns").doc(item.id) : db.collection("patterns").doc();

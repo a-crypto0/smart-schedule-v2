@@ -87,6 +87,7 @@ export async function POST(request: NextRequest) {
         loginId,
         name,
         role: "admin",
+        roles: ["admin"],
         email,
         isActive: true,
         createdAt: new Date().toISOString(),

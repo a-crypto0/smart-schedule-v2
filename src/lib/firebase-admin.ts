@@ -1,6 +1,8 @@
 import { getApps, initializeApp, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
+import { getUserRoles, hasAnyRole, hasRole, primaryRole } from "@/utils/roles";
+import type { UserRole } from "@/types";
 
 function buildCredential() {
   const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
@@ -32,7 +34,9 @@ export function getAdminDb() {
   return getFirestore(getAdminApp());
 }
 
-export async function requireActiveUser(authorization: string | null): Promise<{ uid: string; name: string; role: string }> {
+export async function requireActiveUser(
+  authorization: string | null,
+): Promise<{ uid: string; name: string; role: UserRole; roles: UserRole[] }> {
   if (!authorization?.startsWith("Bearer ")) throw new Error("missing-token");
 
   const adminAuth = getAdminAuth();
@@ -42,17 +46,21 @@ export async function requireActiveUser(authorization: string | null): Promise<{
   const user = userDoc.data();
   if (!user?.isActive) throw new Error("active-user-required");
 
-  return { uid: decoded.uid, name: user.name ?? decoded.uid, role: user.role };
+  const roles = getUserRoles(user);
+  if (roles.length === 0) throw new Error("active-user-required");
+
+  return { uid: decoded.uid, name: user.name ?? decoded.uid, role: primaryRole(user)!, roles };
 }
 
 export async function requireAdmin(authorization: string | null): Promise<{ uid: string; name: string }> {
   const user = await requireActiveUser(authorization);
-  if (user.role !== "admin") throw new Error("admin-required");
+  if (!hasRole(user, "admin")) throw new Error("admin-required");
   return { uid: user.uid, name: user.name };
 }
 
 export async function requireScheduleEditor(authorization: string | null): Promise<{ uid: string; name: string; role: "admin" | "staff" }> {
   const user = await requireActiveUser(authorization);
-  if (user.role !== "admin" && user.role !== "staff") throw new Error("editor-required");
-  return { uid: user.uid, name: user.name, role: user.role };
+  if (!hasAnyRole(user, ["admin", "staff"])) throw new Error("editor-required");
+  // admin 권한이 staff보다 우선(담당 제약 없음). 정규화된 단일 편집자 역할을 반환.
+  return { uid: user.uid, name: user.name, role: hasRole(user, "admin") ? "admin" : "staff" };
 }

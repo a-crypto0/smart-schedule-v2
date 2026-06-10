@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { saveTodo, deleteTodo } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/utils/permissions";
+import { canEditScheduling, hasRole } from "@/utils/roles";
 import toast from "react-hot-toast";
 import type { TodoModalState, Client } from "@/types";
 
@@ -37,14 +38,14 @@ export function TodoModal({ state, clients, onClose }: Props) {
     if (isSaving) return;
     if (!content.trim() || !user) { toast.error("내용을 입력해주세요."); return; }
 
-    // 권한 체크: worker와 coach는 수정 불가
-    if (user.role === "worker" || user.role === "coach") {
+    // 권한 체크: 운영 편집 권한(admin/staff)이 없으면 불가
+    if (!canEditScheduling(user)) {
       toast.error("권한이 없습니다.");
       return;
     }
 
-    // 권한 체크: 대상자가 있으면 담당자만 수정 가능
-    if (user.role === "staff" && !clientId) {
+    // 센터 공통(대상자 없음) 할일은 관리자만 생성 가능
+    if (!hasRole(user, "admin") && !clientId) {
       toast.error("대상자를 선택해주세요.");
       return;
     }
@@ -87,7 +88,7 @@ export function TodoModal({ state, clients, onClose }: Props) {
     if (!state.data?.id || !user || isSaving) return;
 
     // 권한 체크
-    if (user.role === "worker" || user.role === "coach") {
+    if (!canEditScheduling(user)) {
       toast.error("권한이 없습니다.");
       return;
     }
@@ -121,7 +122,7 @@ export function TodoModal({ state, clients, onClose }: Props) {
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">대상자 (선택)</label>
           <select value={clientId} onChange={(e) => setClientId(e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
-            {user?.role === "admin" && <option value="">센터 공통</option>}
+            {hasRole(user, "admin") && <option value="">센터 공통</option>}
             {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>

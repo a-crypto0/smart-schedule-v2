@@ -129,19 +129,27 @@ beforeEach(async () => {
     const db = context.firestore();
     await Promise.all([
       setDoc(doc(db, "users", "admin-1"), {
-        uid: "admin-1", role: "admin", isActive: true, name: "Admin",
+        uid: "admin-1", role: "admin", roles: ["admin"], isActive: true, name: "Admin",
       }),
       setDoc(doc(db, "users", "staff-1"), {
-        uid: "staff-1", role: "staff", isActive: true, name: "Staff",
+        uid: "staff-1", role: "staff", roles: ["staff"], isActive: true, name: "Staff",
       }),
       setDoc(doc(db, "users", "coach-1"), {
-        uid: "coach-1", role: "coach", isActive: true, name: "Coach",
+        uid: "coach-1", role: "coach", roles: ["coach"], isActive: true, name: "Coach",
       }),
       setDoc(doc(db, "users", "worker-1"), {
-        uid: "worker-1", role: "worker", isActive: true, name: "Worker 1",
+        uid: "worker-1", role: "worker", roles: ["worker"], isActive: true, name: "Worker 1",
       }),
       setDoc(doc(db, "users", "worker-2"), {
-        uid: "worker-2", role: "worker", isActive: true, name: "Worker 2",
+        uid: "worker-2", role: "worker", roles: ["worker"], isActive: true, name: "Worker 2",
+      }),
+      // 겸직: 주거코치 + 지원인력 (대표 역할 coach)
+      setDoc(doc(db, "users", "coach-worker-1"), {
+        uid: "coach-worker-1", role: "coach", roles: ["coach", "worker"], isActive: true, name: "Coach Worker",
+      }),
+      // 레거시: roles 배열이 없는 단일 role 문서 (폴백 동작 확인용)
+      setDoc(doc(db, "users", "legacy-worker"), {
+        uid: "legacy-worker", role: "worker", isActive: true, name: "Legacy Worker",
       }),
       setDoc(doc(db, "clients", "assigned-client"), {
         name: "Assigned",
@@ -327,13 +335,32 @@ describe("read-only roles and audit boundary", () => {
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     await assertSucceeds(getDocs(query(
       collection(staffDb, "users"),
-      where("role", "in", ["worker", "coach"]),
+      where("roles", "array-contains-any", ["worker", "coach"]),
+      where("isActive", "==", true),
+    )));
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "users"),
+      where("roles", "array-contains", "worker"),
       where("isActive", "==", true),
     )));
     await assertFails(getDocs(collection(staffDb, "users")));
     await assertFails(getDocs(query(
       collection(staffDb, "users"),
-      where("role", "in", ["admin", "staff"]),
+      where("roles", "array-contains-any", ["admin", "staff"]),
+      where("isActive", "==", true),
+    )));
+  });
+
+  it("lets a dual-role coach+worker read shifts and schedules through the coach grant", async () => {
+    const coachWorkerDb = getTestEnv().authenticatedContext("coach-worker-1").firestore();
+    // coach 권한으로 전체 근무/주거코치 근무 조회 가능
+    await assertSucceeds(getDoc(doc(coachWorkerDb, "houseCoachShifts", "shift-1")));
+    await assertSucceeds(getDoc(doc(coachWorkerDb, "schedules", "schedule-for-worker-2")));
+    // 겸직자도 디렉터리에 노출됨 (coach 사용자가 조회)
+    const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
+    await assertSucceeds(getDocs(query(
+      collection(coachDb, "users"),
+      where("roles", "array-contains-any", ["worker", "coach"]),
       where("isActive", "==", true),
     )));
   });

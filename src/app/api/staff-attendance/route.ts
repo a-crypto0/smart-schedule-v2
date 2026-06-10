@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { type DocumentData, type Transaction } from "firebase-admin/firestore";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { buildStaffAttendanceAuditLog } from "@/utils/auditLog";
+import { hasAnyRole } from "@/utils/roles";
 import { isValidDateString, isValidFirestoreDocumentId } from "@/utils/scheduleMutation";
 import type { StaffAttendance, StaffAttendanceType } from "@/types";
 
@@ -53,7 +54,7 @@ async function loadStaff(transaction: Transaction, staffIds: Set<string>): Promi
 }
 
 function assertStaffUser(staff: DocumentData | undefined) {
-  if (!staff || staff.isActive !== true || (staff.role !== "admin" && staff.role !== "staff")) {
+  if (!staff || staff.isActive !== true || !hasAnyRole(staff, ["admin", "staff"])) {
     throw new Error("invalid-staff");
   }
 }

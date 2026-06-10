@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { subscribeAllUsers, createAccount, toggleUserActive, resetAccountPassword } from "@/services/settings.service";
-import { ROLE_LABELS } from "@/constants";
+import { ROLE_LABELS, formatRoleLabels } from "@/constants";
 import { Button } from "@/components/ui/Button";
+import { getUserRoles } from "@/utils/roles";
 import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
 import type { AppUser, UserRole } from "@/types";
@@ -18,7 +19,7 @@ const ROLE_BADGES: Record<UserRole, string> = {
 
 export function AccountList() {
   const [accounts, setAccounts] = useState<AppUser[]>([]);
-  const [form, setForm] = useState({ name: "", loginId: "", password: "", role: "worker" as UserRole });
+  const [form, setForm] = useState({ name: "", loginId: "", password: "", roles: ["worker"] as UserRole[] });
   const [adding, setAdding] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
 
@@ -74,7 +75,7 @@ export function AccountList() {
 
     for (const account of csvPreview) {
       try {
-        await createAccount(account.loginId, account.password, account.name, account.role);
+        await createAccount(account.loginId, account.password, account.name, account.roles);
 
         successCount++;
       } catch (err) {
@@ -110,11 +111,15 @@ export function AccountList() {
       toast.error("이름, 아이디, 비밀번호를 모두 입력해주세요.");
       return;
     }
+    if (form.roles.length === 0) {
+      toast.error("역할을 1개 이상 선택해주세요.");
+      return;
+    }
     setAdding(true);
     try {
-      await createAccount(form.loginId, form.password, form.name, form.role);
+      await createAccount(form.loginId, form.password, form.name, form.roles);
 
-      setForm({ name: "", loginId: "", password: "", role: "worker" });
+      setForm({ name: "", loginId: "", password: "", roles: ["worker"] });
       setShowAddForm(false);
       toast.success("계정이 생성됐습니다.");
     } catch (err: unknown) {
@@ -122,6 +127,13 @@ export function AccountList() {
     } finally {
       setAdding(false);
     }
+  };
+
+  const toggleFormRole = (role: UserRole) => {
+    setForm((f) => ({
+      ...f,
+      roles: f.roles.includes(role) ? f.roles.filter((r) => r !== role) : [...f.roles, role],
+    }));
   };
 
   const handleToggle = async (uid: string, currentActive: boolean) => {
@@ -219,15 +231,28 @@ export function AccountList() {
               onChange={(e) => set("password", e.target.value)}
               className="settings-input"
             />
-            <select
-              value={form.role}
-              onChange={(e) => set("role", e.target.value)}
-              className="settings-select"
-            >
-              {ROLES.map((r) => (
-                <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-              ))}
-            </select>
+          </div>
+          <div>
+            <p className="text-xs font-medium text-muted-foreground mb-1.5">역할 (여러 개 선택 가능 — 예: 주거코치 + 지원인력 겸직)</p>
+            <div className="flex flex-wrap gap-2">
+              {ROLES.map((r) => {
+                const checked = form.roles.includes(r);
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => toggleFormRole(r)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      checked
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-card text-muted-foreground border-border hover:border-primary/50"
+                    }`}
+                  >
+                    {ROLE_LABELS[r]}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <Button size="sm" onClick={handleAdd} disabled={adding}>
             {adding ? "생성 중..." : "계정 생성"}
@@ -288,7 +313,7 @@ export function AccountList() {
                   <tr key={i} className="border-b border-border/50">
                     <td className="px-2 py-1.5">{a.name}</td>
                     <td className="px-2 py-1.5 text-muted-foreground">{a.loginId}</td>
-                    <td className="px-2 py-1.5">{ROLE_LABELS[a.role]}</td>
+                    <td className="px-2 py-1.5">{formatRoleLabels(a.roles)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -327,11 +352,13 @@ export function AccountList() {
                   {a.name.charAt(0)}
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-medium text-foreground truncate">{a.name}</span>
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${ROLE_BADGES[a.role]}`}>
-                      {ROLE_LABELS[a.role]}
-                    </span>
+                    {getUserRoles(a).map((r) => (
+                      <span key={r} className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${ROLE_BADGES[r]}`}>
+                        {ROLE_LABELS[r]}
+                      </span>
+                    ))}
                   </div>
                   <span className="text-xs text-muted-foreground">{a.loginId}</span>
                 </div>
@@ -374,7 +401,7 @@ export function AccountList() {
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-foreground truncate line-through">{a.name}</span>
                       <span className="text-[10px] px-1.5 py-0.5 rounded border bg-muted text-muted-foreground font-medium">
-                        {ROLE_LABELS[a.role]}
+                        {formatRoleLabels(getUserRoles(a))}
                       </span>
                     </div>
                     <span className="text-xs text-muted-foreground">{a.loginId}</span>

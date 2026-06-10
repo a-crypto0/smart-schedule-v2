@@ -5,6 +5,7 @@ import {
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
+import { canReadAllClients, hasAnyRole, hasRole } from "@/utils/roles";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 
 export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
@@ -25,7 +26,8 @@ export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Clie
     cb([]);
     return () => {};
   }
-  if (user?.role === "worker") {
+  // 순수 지원인력(전체 조회 권한 없음)만 담당 대상자로 제한. 겸직(예: 코치)은 전체 조회.
+  if (hasRole(user, "worker") && !canReadAllClients(user)) {
     const q = query(
       collection(db, COLLECTIONS.CLIENTS),
       where("assignedStaffIds", "array-contains", user.uid),
@@ -49,7 +51,8 @@ export function subscribeDashboardClientsForUser(user: AppUser | null, cb: (clie
     cb([]);
     return () => {};
   }
-  if (user.role === "staff" || user.role === "worker") {
+  // 전체 조회 권한(admin/coach)이 없으면 담당 대상자로 제한
+  if (!hasAnyRole(user, ["admin", "coach"])) {
     const q = query(
       collection(db, COLLECTIONS.CLIENTS),
       where("assignedStaffIds", "array-contains", user.uid),
@@ -121,11 +124,11 @@ export async function deleteClient(id: string): Promise<void> {
   await assertOk(response, "Failed to delete client");
 }
 
-// Returns all active non-admin users (지원인력 + 코치)
+// 활성 지원인력 + 코치 (겸직 포함 — roles 배열 기준)
 export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.USERS),
-    where("role", "in", ["worker", "coach"]),
+    where("roles", "array-contains-any", ["worker", "coach"]),
     where("isActive", "==", true)
   );
   return onSnapshot(q,
@@ -134,11 +137,11 @@ export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
   );
 }
 
-// Returns all active staff + worker + admin users (사회복지사 + 지원인력 + 관리자)
+// 활성 사회복지사 + 지원인력 + 관리자 (admin 전용 디렉터리, 겸직 포함)
 export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.USERS),
-    where("role", "in", ["staff", "worker", "admin"]),
+    where("roles", "array-contains-any", ["staff", "worker", "admin"]),
     where("isActive", "==", true)
   );
   return onSnapshot(q,
@@ -147,10 +150,11 @@ export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubs
   );
 }
 
+// 대상자에 배정 가능한 활성 지원인력 (겸직 포함 — worker 역할 보유자)
 export function subscribeAssignableWorkers(cb: (users: AppUser[]) => void): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.USERS),
-    where("role", "==", "worker"),
+    where("roles", "array-contains", "worker"),
     where("isActive", "==", true),
   );
   return onSnapshot(q,
@@ -171,7 +175,7 @@ export async function createAccount(
   loginId: string,
   password: string,
   name: string,
-  role: UserRole
+  roles: UserRole[]
 ): Promise<void> {
   const idToken = await getRequiredIdToken();
   const response = await fetch("/api/admin/accounts", {
@@ -180,7 +184,7 @@ export async function createAccount(
       "Content-Type": "application/json",
       Authorization: `Bearer ${idToken}`,
     },
-    body: JSON.stringify({ loginId, password, name, role }),
+    body: JSON.stringify({ loginId, password, name, roles }),
   });
   if (!response.ok) {
     const error = await response.json();

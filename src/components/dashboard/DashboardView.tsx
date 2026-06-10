@@ -7,6 +7,7 @@ import { subscribeDashboardClientsForUser } from "@/services/settings.service";
 import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
 import { subscribeTodosByDateRangeForUser } from "@/services/todo.service";
 import { getAssignedClients, getDefaultClientScope } from "@/utils/permissions";
+import { canEditScheduling } from "@/utils/roles";
 import { useAuth } from "@/lib/auth-context";
 import { SERVICE_COLORS, SERVICE_ABBR } from "@/constants";
 import type { Client, Schedule, Todo } from "@/types";
@@ -214,7 +215,7 @@ export function DashboardView() {
   // 통계
   const totalTodayHours = todaySchedules.reduce((acc, s) => acc + s.hours + (s.bonusHours ?? 0), 0);
   const incompleteTodos = todayTodos.filter((t) => !t.isDone).length;
-  const canWrite = user?.role === "admin" || user?.role === "staff";
+  const canWrite = canEditScheduling(user);
 
   const handleTodoToggle = async (id: string, isDone: boolean) => {
     // Optimistic update handled by subscription

@@ -1,4 +1,5 @@
 import { SERVICES } from "@/constants";
+import { ALL_ROLES, normalizeRoles } from "@/utils/roles";
 import type { UserRole, Client, Worker } from "@/types";
 
 export interface ParsedAccount {
@@ -6,7 +7,7 @@ export interface ParsedAccount {
   name: string;
   loginId: string;
   password: string;
-  role: UserRole;
+  roles: UserRole[];
 }
 
 export interface ParsedClient {
@@ -133,8 +134,13 @@ export function parseAccountsFromCSV(
 
     if (!password || password.length < 6) lineErrors.push("비밀번호는 6자 이상이어야 합니다.");
 
-    const validRoles: UserRole[] = ["admin", "staff", "worker", "coach"];
-    if (!role || !validRoles.includes(role as UserRole)) lineErrors.push("역할이 올바르지 않습니다. (admin/staff/worker/coach)");
+    // 역할은 여러 개 가능 — 공백/슬래시/플러스/쉼표(따옴표 시)로 구분 (예: "coach/worker")
+    const roleTokens = (role ?? "").split(/[\s/|+,]+/).map((t) => t.trim()).filter(Boolean);
+    const invalidTokens = roleTokens.filter((t) => !(ALL_ROLES as readonly string[]).includes(t));
+    const roles = normalizeRoles(roleTokens);
+    if (roleTokens.length === 0 || invalidTokens.length > 0) {
+      lineErrors.push("역할이 올바르지 않습니다. (admin/staff/worker/coach, 여러 개는 '/'로 구분)");
+    }
 
     if (lineErrors.length > 0) {
       errors.push({ lineNumber, content: line.join(","), errors: lineErrors });
@@ -144,7 +150,7 @@ export function parseAccountsFromCSV(
         name,
         loginId,
         password,
-        role: role as UserRole,
+        roles,
       });
     }
   }
@@ -215,7 +221,7 @@ export function generateAccountTemplate(): string {
     `이름,아이디,비밀번호,역할
 김철수,kim123,password123,staff
 이영희,lee456,password456,worker
-박준호,park789,password789,coach
+박준호,park789,password789,coach/worker
 정미영,jung000,password000,admin`
   );
 }

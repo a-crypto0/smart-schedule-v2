@@ -61,7 +61,25 @@ describe("parseAccountsFromCSV with quoted fields", () => {
       name: "홍길동",
       loginId: "hong01",
       password: "pa,ss123",
-      role: "staff",
+      roles: ["staff"],
     });
+  });
+});
+
+describe("parseAccountsFromCSV with multiple roles", () => {
+  it("parses slash-separated roles into a normalized roles array", () => {
+    const csv = "이름,아이디,비밀번호,역할\n박준호,park789,password789,coach/worker";
+    const { valid, errors } = parseAccountsFromCSV(csv, []);
+    expect(errors).toEqual([]);
+    expect(valid).toHaveLength(1);
+    // 우선순위 순서(coach 가 worker 보다 앞)로 정규화
+    expect(valid[0].roles).toEqual(["coach", "worker"]);
+  });
+
+  it("rejects an unknown role token", () => {
+    const csv = "이름,아이디,비밀번호,역할\n김철수,kim123,password123,coach/manager";
+    const { valid, errors } = parseAccountsFromCSV(csv, []);
+    expect(valid).toHaveLength(0);
+    expect(errors).toHaveLength(1);
   });
 });

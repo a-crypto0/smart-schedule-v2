@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { type DocumentData } from "firebase-admin/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
 import { buildHouseCoachShiftAuditLog } from "@/utils/auditLog";
-import { checkWorkerOverlap } from "@/utils/overlap";
+import { checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
+import { hasRole } from "@/utils/roles";
 import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/utils/scheduleMutation";
 import type { HouseCoachShift } from "@/types";
 
@@ -105,10 +106,28 @@ export async function POST(request: NextRequest) {
       );
       let plannedShifts = conflictSnap.docs.map(mapShiftDoc);
 
+      // 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(coachId == workerId)의
+      // 지원인력 근무(schedules)와 시간이 겹치는지 교차 검사한다.
+      const scheduleSnap = await transaction.get(
+        db.collection("schedules").where("date", ">=", from).where("date", "<=", to),
+      );
+      const scheduleSlots: TimeSlot[] = scheduleSnap.docs.map((doc) => {
+        const data = doc.data();
+        return {
+          date: data.date,
+          startTime: data.startTime,
+          endTime: data.endTime,
+          isOvernightEnd: data.isOvernightEnd ?? false,
+          workerId: data.workerId,
+          clientId: data.clientId,
+          id: `schedule:${doc.id}`,
+        };
+      });
+
       for (const item of items) {
         const existing = item.id ? existingById.get(item.id) : undefined;
         const coach = coaches.get(item.coachId);
-        if (!coach || coach.role !== "coach" || !coach.isActive) throw new Error("invalid-coach");
+        if (!coach || !hasRole(coach, "coach") || !coach.isActive) throw new Error("invalid-coach");
 
         plannedShifts = plannedShifts.filter((shift) => shift.id !== item.id);
         const newSlot = {
@@ -129,7 +148,7 @@ export async function POST(request: NextRequest) {
           workerId: shift.coachId,
           clientId: "house-coach",
         }));
-        if (checkWorkerOverlap(newSlot, existingSlots).hasOverlap) {
+        if (checkWorkerOverlap(newSlot, [...existingSlots, ...scheduleSlots]).hasOverlap) {
           throw new Error("house-coach-shift-overlap");
         }
 

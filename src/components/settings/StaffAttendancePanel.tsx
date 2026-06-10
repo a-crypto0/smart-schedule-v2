@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { STAFF_ATTENDANCE_TYPE_LABELS } from "@/constants";
 import { subscribeAllUsers } from "@/services/settings.service";
+import { hasAnyRole } from "@/utils/roles";
 import {
   deleteStaffAttendance,
   saveStaffAttendance,
@@ -45,7 +46,7 @@ export function StaffAttendancePanel() {
 
   const staffUsers = useMemo(
     () => users
-      .filter((user) => user.isActive && (user.role === "admin" || user.role === "staff"))
+      .filter((user) => user.isActive && hasAnyRole(user, ["admin", "staff"]))
       .sort((a, b) => a.name.localeCompare(b.name, "ko")),
     [users],
   );

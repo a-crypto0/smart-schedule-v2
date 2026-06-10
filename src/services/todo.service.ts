@@ -6,6 +6,7 @@ import {
 import { auth, db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/utils/dateHelpers";
+import { canReadAllClients } from "@/utils/roles";
 import type { AppUser, Todo } from "@/types";
 
 const IN_QUERY_CHUNK_SIZE = 10;
@@ -69,7 +70,7 @@ export function subscribeTodosByDateRangeForUser(
 }
 
 function canReadCenterWideTodos(user: AppUser): boolean {
-  return user.role === "admin" || user.role === "staff" || user.role === "coach";
+  return canReadAllClients(user); // admin / staff / coach
 }
 
 function subscribeTodosForClients(

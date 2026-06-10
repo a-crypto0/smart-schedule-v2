@@ -8,6 +8,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "./firebase";
+import { hasRole } from "@/utils/roles";
 import type { AppUser } from "@/types";
 
 interface AuthContextValue {
@@ -56,8 +57,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   };
 
-  const isAdmin = useCallback(() => user?.role === "admin", [user?.role]);
-  const isStaff = useCallback(() => user?.role === "staff", [user?.role]);
+  const isAdmin = useCallback(() => hasRole(user, "admin"), [user]);
+  const isStaff = useCallback(() => hasRole(user, "staff"), [user]);
 
   return (
     <AuthContext.Provider value={{ user, loading, login, logout, isAdmin, isStaff }}>

@@ -1,19 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { buildUserAdminAuditLog } from "@/utils/auditLog";
+import { normalizeRoles, primaryRole } from "@/utils/roles";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
-    const { loginId, password, name, role } = await request.json();
+    const { loginId, password, name, role, roles: rawRoles } = await request.json();
 
-    if (!loginId || !password || !name || !role) {
+    // roles 배열 우선, 없으면 레거시 단일 role을 사용
+    const roles = normalizeRoles(rawRoles ?? role);
+
+    if (!loginId || !password || !name || roles.length === 0) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
-    }
-    if (!["admin", "staff", "coach", "worker"].includes(role)) {
-      return NextResponse.json({ error: "Invalid role" }, { status: 400 });
     }
 
     const adminAuth = getAdminAuth();
@@ -25,7 +26,8 @@ export async function POST(request: NextRequest) {
       uid: credential.uid,
       loginId,
       name,
-      role,
+      role: primaryRole({ roles })!, // 대표 역할(표시/하위호환)
+      roles,
       email,
       isActive: true,
       createdAt: now,

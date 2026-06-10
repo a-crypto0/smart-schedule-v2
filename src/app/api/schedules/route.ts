@@ -3,7 +3,8 @@ import { type DocumentData, type DocumentReference, type Transaction } from "fir
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
 import { SERVICES } from "@/constants";
 import { buildScheduleAuditLog } from "@/utils/auditLog";
-import { checkClientOverlap, checkWorkerOverlap } from "@/utils/overlap";
+import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
+import { hasRole } from "@/utils/roles";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
 import {
   calcCareCoachUsedHours,
@@ -156,6 +157,24 @@ export async function POST(request: NextRequest) {
       );
       let plannedSchedules = conflictSnap.docs.map(mapScheduleDoc);
 
+      // 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(workerId == coachId)의
+      // 주거코치 근무와 시간이 겹치는지 교차 검사한다.
+      const coachShiftSnap = await transaction.get(
+        db.collection("houseCoachShifts").where("date", ">=", minDate).where("date", "<=", maxDate),
+      );
+      const coachShiftSlots: TimeSlot[] = coachShiftSnap.docs.map((doc) => {
+        const data = doc.data();
+        return {
+          date: data.date,
+          startTime: data.startTime,
+          endTime: data.endTime,
+          isOvernightEnd: data.isOvernightEnd ?? false,
+          workerId: data.coachId,
+          clientId: "house-coach",
+          id: `coach:${doc.id}`,
+        };
+      });
+
       const dates = new Set(items.flatMap((item) => occupiedDates(item)));
       const holidaySnaps = dates.size
         ? await transaction.getAll(...[...dates].map((date) => db.collection("holidays").doc(date)))
@@ -181,7 +200,7 @@ export async function POST(request: NextRequest) {
         const client = clients.get(item.clientId);
         const worker = workers.get(item.workerId);
         if (!isSchedulableClient(client)) throw new Error("inactive-client");
-        if (!worker || worker.role !== "worker" || !worker.isActive) throw new Error("invalid-assignment");
+        if (!worker || !hasRole(worker, "worker") || !worker.isActive) throw new Error("invalid-assignment");
         if (!client.assignedStaffIds?.includes(item.workerId)) throw new Error("invalid-assignment");
         if (editor.role === "staff") {
           if (!client.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
@@ -211,7 +230,11 @@ export async function POST(request: NextRequest) {
           service: schedule.service,
           id: schedule.id,
         }));
-        if (checkWorkerOverlap(slot, slots).hasOverlap || checkClientOverlap(slot, slots).hasOverlap) {
+        // 지원인력 시간 겹침은 다른 근무 + 본인의 주거코치 근무까지 함께 검사한다.
+        if (
+          checkWorkerOverlap(slot, [...slots, ...coachShiftSlots]).hasOverlap ||
+          checkClientOverlap(slot, slots).hasOverlap
+        ) {
           throw new Error("schedule-overlap");
         }
 

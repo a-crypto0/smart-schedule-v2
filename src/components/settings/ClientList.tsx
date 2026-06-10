@@ -9,6 +9,7 @@ import {
 } from "@/services/settings.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
+import { hasRole } from "@/utils/roles";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES, SERVICE_COLORS } from "@/constants";
@@ -374,15 +375,15 @@ function AssignedStaffModal({
     return isAdminUser ? subscribeStaffAndWorkers(setStaffList) : subscribeAssignableWorkers(setStaffList);
   }, [isAdminUser]);
 
-  // staff는 worker만 선택 가능
+  // staff는 worker만 선택 가능 (겸직 포함 — worker 역할 보유자)
   const selectableStaffList = useMemo(
-    () => isAdminUser ? staffList : staffList.filter((u) => u.role === "worker"),
+    () => isAdminUser ? staffList : staffList.filter((u) => hasRole(u, "worker")),
     [isAdminUser, staffList],
   );
 
   const handleSave = async () => {
     // staff는 worker 배정만 변경하며, 기존 비-worker 배정은 보존한다.
-    const editableWorkerIds = new Set(staffList.filter((user) => user.role === "worker").map((user) => user.uid));
+    const editableWorkerIds = new Set(staffList.filter((user) => hasRole(user, "worker")).map((user) => user.uid));
     const retainedAssignments = client.assignedStaffIds.filter((uid) => !editableWorkerIds.has(uid));
     const savingUsers = isAdminUser
       ? Array.from(selected)
