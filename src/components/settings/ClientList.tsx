@@ -9,7 +9,7 @@ import {
 } from "@/services/settings.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
-import { hasRole } from "@/utils/roles";
+import { hasRole, primaryRole } from "@/utils/roles";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES, SERVICE_COLORS } from "@/constants";
@@ -411,9 +411,10 @@ function AssignedStaffModal({
     setSelected(newSelected);
   };
 
-  // 역할별로 그룹화
+  // 역할별로 그룹화. 겸직자(예: 주거코치+지원인력)는 이 모달의 배정 맥락(지원인력 담당)에
+  // 맞춰 worker 보유 시 "지원인력" 그룹으로 묶어 표시한다(대표 역할로만 묶으면 누락되어 보임).
   const groupedStaff = selectableStaffList.reduce((acc, u) => {
-    const role = u.role;
+    const role = hasRole(u, "worker") ? "worker" : (primaryRole(u) ?? "worker");
     if (!acc[role]) acc[role] = [];
     acc[role].push(u);
     return acc;
