@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday, endOfMonth } from "date-fns";
 import {
-  DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
+  DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors,
   type DragStartEvent, type DragEndEvent,
 } from "@dnd-kit/core";
 import { CalendarCell } from "./CalendarCell";
@@ -69,8 +69,10 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
   const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
 
+  // 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
   );
   const [scheduleModal, setScheduleModal] = useState<ScheduleModalState>({
     isOpen: false, mode: "create", date: null, data: null,
@@ -293,12 +295,14 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   // Filtered data (기존 필터 + 권한 필터링)
   const filteredSchedules = useMemo(
     () => {
-      if (selectedClientIds.length === 0) return [];
+      // worker는 대상자 선택 UI가 없으므로 미선택 시 본인 일정 전체 표시
+      // (구독이 이미 본인 일정만 수신 — staff/admin의 빈 선택 동작은 불변)
+      if (selectedClientIds.length === 0) return isWorkerOnly ? authFilteredSchedules : [];
       return authFilteredSchedules
         .filter((s) => !filterWorker || s.workerId === filterWorker)
         .filter((s) => selectedClientIds.includes(s.clientId));
     },
-    [authFilteredSchedules, filterWorker, selectedClientIds]
+    [authFilteredSchedules, filterWorker, selectedClientIds, isWorkerOnly]
   );
   const filteredCoachShifts = useMemo(
     () => coachShifts.filter((s) => !filterWorker || s.coachId === filterWorker),
@@ -323,8 +327,12 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   }, [filteredSchedules]);
 
   const visibleTodos = useMemo(
-    () => filterTodosForClientSelection(authFilteredTodos, selectedClientIds, canViewCenterWideTodos),
-    [authFilteredTodos, canViewCenterWideTodos, selectedClientIds],
+    () => {
+      // worker 미선택 폴백: 본인 근무와 연동된 할일 전체 (filteredSchedules와 동일 규칙)
+      if (isWorkerOnly && selectedClientIds.length === 0) return authFilteredTodos;
+      return filterTodosForClientSelection(authFilteredTodos, selectedClientIds, canViewCenterWideTodos);
+    },
+    [authFilteredTodos, canViewCenterWideTodos, selectedClientIds, isWorkerOnly],
   );
 
   const todosByDate = useMemo(

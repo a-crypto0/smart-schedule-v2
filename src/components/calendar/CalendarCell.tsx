@@ -50,7 +50,7 @@ function DraggableCard({
       {...attributes}
       onClick={(e) => e.stopPropagation()}
       className="schedule-card"
-      style={{ opacity: isDragging ? 0.3 : 1, touchAction: "none" }}
+      style={{ opacity: isDragging ? 0.3 : 1, touchAction: "manipulation" }}
     >
       {children}
     </div>
