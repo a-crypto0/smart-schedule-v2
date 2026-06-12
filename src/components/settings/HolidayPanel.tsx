@@ -177,7 +177,7 @@ export function HolidayPanel() {
                   <span className="text-sm font-mono text-muted-foreground w-24">{h.date}</span>
                   <span className="text-sm text-foreground">{h.name}</span>
                   {h.isManual && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 border border-amber-200">수동</span>
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 border border-amber-200">수동</span>
                   )}
                 </div>
                 <button 

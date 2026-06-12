@@ -159,7 +159,7 @@ export function AgendaView({
                         {s.bonusHours ? `${s.hours}+${s.bonusHours}h` : `${s.hours}h`}
                       </span>
                       {s.hasWarning && (
-                        <span className="shrink-0 bg-orange-600 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">!</span>
+                        <span className="shrink-0 bg-orange-600 text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">!</span>
                       )}
                     </div>
                     <p className="text-base font-medium text-foreground mt-1.5 truncate">

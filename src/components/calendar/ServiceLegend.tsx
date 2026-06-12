@@ -16,7 +16,7 @@ export function ServiceLegend({ services, showTodo = true, showCoach = true }: P
         const st = SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE;
         return (
           <span key={s} className="flex items-center gap-1">
-            <span className={`${st.badge} px-1 py-0.5 rounded text-[10px] font-bold leading-none`}>
+            <span className={`${st.badge} px-1 py-0.5 rounded text-xs font-bold leading-none`}>
               {SERVICE_ABBR[s] ?? s}
             </span>
             {s}

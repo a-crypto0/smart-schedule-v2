@@ -912,7 +912,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
               <HouseCoachCard shift={activeDrag.item as HouseCoachShift} onClick={() => {}} />
             )}
             {isCopyMode && (
-              <span className="absolute -top-1 -right-1 bg-green-500 text-white text-[10px] font-bold rounded-full px-1 leading-4">
+              <span className="absolute -top-1 -right-1 bg-green-500 text-white text-xs font-bold rounded-full px-1 leading-4">
                 복사
               </span>
             )}
@@ -922,7 +922,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     </div>
       {showSummaryPanel && (
         <>
-          <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setShowSummaryPanel(false)} />
+          <div className="no-print fixed inset-0 bg-black/20 z-30" onClick={() => setShowSummaryPanel(false)} />
           <SummaryPanel
             schedules={monthlySchedules}
             clients={clients}
@@ -935,7 +935,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       )}
       {showPatternPanel && user && canWriteSelectedClient && (
         <>
-          <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setShowPatternPanel(false)} />
+          <div className="no-print fixed inset-0 bg-black/20 z-30" onClick={() => setShowPatternPanel(false)} />
           <PatternApplyPanel
             patterns={activePatterns}
             holidaySet={holidaySet}

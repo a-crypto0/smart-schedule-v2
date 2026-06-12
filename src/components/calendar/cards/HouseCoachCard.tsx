@@ -12,7 +12,7 @@ export function HouseCoachCard({ shift, onClick, readOnly = false }: Props) {
     <button
       onClick={readOnly ? undefined : () => onClick(shift)}
       disabled={readOnly}
-      className="w-full text-left rounded px-1.5 py-1 text-[11px] leading-none font-medium 
+      className="w-full text-left rounded px-1.5 py-1 text-xs leading-none font-medium 
                  bg-purple-100 text-purple-700 border border-purple-200/60 
                  transition-all duration-150 hover:brightness-95
                  flex items-center gap-1"

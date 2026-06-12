@@ -247,7 +247,7 @@ export function PatternList() {
                     <td className="px-2 py-1.5">{p.service}</td>
                     <td className="px-2 py-1.5 text-muted-foreground">{p.workerName}</td>
                     <td className="px-2 py-1.5">{p.startTime}~{p.endTime}</td>
-                    <td className="px-2 py-1.5 text-muted-foreground text-[10px]">
+                    <td className="px-2 py-1.5 text-muted-foreground text-xs">
                       {[p.skipHolidays && "공휴일제외", p.isOvernightEnd && "야간"].filter(Boolean).join(" ")}
                     </td>
                   </tr>
@@ -325,7 +325,7 @@ export function PatternList() {
                             {(Array.isArray(p.dayOfWeek) ? p.dayOfWeek : [p.dayOfWeek]).map((d) => (
                               <span
                                 key={d}
-                                className={`w-6 h-6 flex items-center justify-center text-[10px] font-bold rounded-full ${
+                                className={`w-6 h-6 flex items-center justify-center text-xs font-bold rounded-full ${
                                   d === 0 
                                     ? "bg-red-100 text-red-600" 
                                     : d === 6 

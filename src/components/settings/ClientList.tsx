@@ -321,7 +321,7 @@ function ServiceLimitModal({
                   className={`border rounded px-2 py-1 text-xs w-20 text-right ${errors["dayActivityExtended"] ? "border-destructive" : ""}`}
                 />
                 <span className="text-xs text-gray-400">h</span>
-                <span className="text-[11px] text-gray-400">활동지원 한도에서 차감</span>
+                <span className="text-xs text-muted-foreground">활동지원 한도에서 차감</span>
               </>
             )}
           </div>
@@ -648,7 +648,7 @@ function ClientEditModal({
               완전 삭제
             </button>
           </div>
-          <p className="text-[11px] text-muted-foreground">완전 삭제는 근무·할일·패턴 이력이 전혀 없을 때만 가능합니다(잘못 추가한 대상자 정리용).</p>
+          <p className="text-xs text-muted-foreground">완전 삭제는 근무·할일·패턴 이력이 전혀 없을 때만 가능합니다(잘못 추가한 대상자 정리용).</p>
         </div>
       </div>
     </Modal>

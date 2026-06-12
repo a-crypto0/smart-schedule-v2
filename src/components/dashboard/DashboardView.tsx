@@ -11,6 +11,7 @@ import { canEditScheduling } from "@/utils/roles";
 import { useAuth } from "@/lib/auth-context";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
+import { FontSizeControl } from "@/components/ui/FontSizeControl";
 import type { Client, Schedule, Todo } from "@/types";
 
 function ClientCard({ client, todayHours, upcomingCount }: { client: Client; todayHours: number; upcomingCount: number }) {
@@ -359,9 +360,9 @@ export function DashboardView() {
             ) : (
               <div className="grid gap-3">
                 {assignedClients.map((client) => (
-                  <ClientCard 
-                    key={client.id} 
-                    client={client} 
+                  <ClientCard
+                    key={client.id}
+                    client={client}
                     todayHours={clientStats[client.id]?.todayHours ?? 0}
                     upcomingCount={clientStats[client.id]?.upcomingCount ?? 0}
                   />
@@ -369,6 +370,12 @@ export function DashboardView() {
               </div>
             )}
           </div>
+        </div>
+
+        {/* 화면 글자 크기 — 설정 접근 권한이 없는 worker/coach도 도달 가능한 위치 */}
+        <div className="bg-card rounded-xl border border-border/60 p-4 max-w-md">
+          <h2 className="text-base font-semibold text-foreground mb-3">화면 글자 크기</h2>
+          <FontSizeControl />
         </div>
       </div>
     </div>

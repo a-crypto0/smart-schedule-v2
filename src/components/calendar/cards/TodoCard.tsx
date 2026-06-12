@@ -49,7 +49,7 @@ export function TodoCard({ todo, onClick, onToggle, readOnly = false }: Props) {
       <button
         onClick={readOnly ? undefined : () => onClick(todo)}
         disabled={readOnly}
-        className={`flex-1 text-left text-[11px] leading-none truncate ${todo.isDone ? "line-through text-muted-foreground" : "text-foreground"}`}
+        className={`flex-1 text-left text-xs leading-none truncate ${todo.isDone ? "line-through text-muted-foreground" : "text-foreground"}`}
       >
         {todo.startTime && <span className={`${c.text} mr-1 font-medium`}>{todo.startTime}</span>}
         <span>{todo.content}</span>

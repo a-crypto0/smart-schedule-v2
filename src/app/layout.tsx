@@ -28,8 +28,15 @@ export const dynamic = "force-dynamic";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko" className="bg-background">
+    <html lang="ko" className="bg-background" suppressHydrationWarning>
       <body className="bg-background text-foreground antialiased">
+        {/* 글자 크기 설정 부트스트랩 — 페인트 전에 적용해 깜빡임/hydration mismatch 방지 */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              `try{var s=localStorage.getItem("fontScale");if(s==="large"||s==="xlarge")document.documentElement.dataset.fontScale=s;}catch(e){}`,
+          }}
+        />
         <AuthProvider>
           {children}
           <Toaster 

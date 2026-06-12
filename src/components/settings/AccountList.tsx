@@ -451,7 +451,7 @@ export function AccountList() {
                       {a.name}
                     </button>
                     {getUserRoles(a).map((r) => (
-                      <span key={r} className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${ROLE_BADGES[r]}`}>
+                      <span key={r} className={`text-xs px-1.5 py-0.5 rounded border font-medium ${ROLE_BADGES[r]}`}>
                         {ROLE_LABELS[r]}
                       </span>
                     ))}
@@ -501,7 +501,7 @@ export function AccountList() {
                       >
                         {a.name}
                       </button>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded border bg-muted text-muted-foreground font-medium">
+                      <span className="text-xs px-1.5 py-0.5 rounded border bg-muted text-muted-foreground font-medium">
                         {formatRoleLabels(getUserRoles(a))}
                       </span>
                     </div>

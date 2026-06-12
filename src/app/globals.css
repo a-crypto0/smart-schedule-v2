@@ -15,7 +15,8 @@
     --secondary: 210 40% 96.1%;
     --secondary-foreground: 222.2 47.4% 11.2%;
     --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    /* 42%: 흰 배경 대비 ≈5.5:1 (46.9%는 4.5:1 경계라 고령 사용자 가독성 위해 강화) */
+    --muted-foreground: 215.4 16.3% 42%;
     --accent: 210 40% 96.1%;
     --accent-foreground: 222.2 47.4% 11.2%;
     --destructive: 0 84.2% 60.2%;
@@ -34,6 +35,15 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+}
+
+/* 화면 글자 크기 설정 (FontSizeControl) — rem 기반 Tailwind 클래스에 전역 적용 */
+html[data-font-scale="large"] {
+  font-size: 112.5%;
+}
+
+html[data-font-scale="xlarge"] {
+  font-size: 125%;
 }
 
 /* Calendar custom styles */
@@ -166,6 +176,8 @@
     width: 297mm;
     overflow-x: hidden;
     overflow-y: visible;
+    /* 글자 크기 설정과 무관하게 인쇄 출력은 항상 동일 (A4 레이아웃·8.5px 배지 규칙 보존) */
+    font-size: 100% !important;
   }
 
   body {
