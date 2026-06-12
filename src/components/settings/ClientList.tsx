@@ -196,8 +196,9 @@ function ServiceLimitModal({
       await saveClient(updates as Partial<Client>, client.id, { deleteFields });
       toast.success("한도가 저장됐습니다.");
       onClose();
-    } catch {
-      toast.error("저장 중 오류 발생");
+    } catch (e) {
+      const msg = e instanceof Error && e.message ? e.message : "";
+      toast.error(msg ? `저장 실패: ${msg}` : "저장 중 오류 발생");
     }
   };
 
