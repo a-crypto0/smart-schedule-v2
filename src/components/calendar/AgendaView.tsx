@@ -1,0 +1,222 @@
+// src/components/calendar/AgendaView.tsx
+// 아젠다(목록) 뷰 — 모바일·고령 사용자를 위한 큰 글씨/터치 타깃의 날짜별 일정 목록.
+// 자체 구독 없이 UnifiedCalendar의 필터 결과를 그대로 받아 표시한다.
+"use client";
+import { useEffect, useMemo, useRef } from "react";
+import { format } from "date-fns";
+import { ko } from "date-fns/locale";
+import { buildAgendaDays, findNextShift } from "@/utils/agenda";
+import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
+import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
+import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
+
+interface Props {
+  year: number;
+  month: number;
+  monthPrefix: string;
+  schedules: Schedule[];
+  todos: Todo[];
+  coachShifts: HouseCoachShift[];
+  holidaySet: Set<string>;
+  layers: CalendarLayers;
+  isWorkerOnly: boolean;
+  nameMode: ScheduleNameMode;
+  readOnly?: boolean;
+  onScheduleClick: (s: Schedule) => void;
+  onTodoClick: (t: Todo) => void;
+  onTodoToggle: (id: string, isDone: boolean) => void;
+  onCoachShiftClick: (s: HouseCoachShift) => void;
+}
+
+function dayHeaderColor(date: string, isHoliday: boolean): string {
+  const dow = new Date(date + "T00:00:00").getDay();
+  if (dow === 0 || isHoliday) return "text-red-500";
+  if (dow === 6) return "text-blue-500";
+  return "text-foreground";
+}
+
+function formatDayHeader(date: string): string {
+  return format(new Date(date + "T00:00:00"), "M월 d일 EEEE", { locale: ko });
+}
+
+export function AgendaView({
+  year, month, monthPrefix, schedules, todos, coachShifts, holidaySet,
+  layers, isWorkerOnly, nameMode, readOnly = false,
+  onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick,
+}: Props) {
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const todayRef = useRef<HTMLDivElement | null>(null);
+
+  const days = useMemo(
+    () => buildAgendaDays(
+      monthPrefix,
+      layers.schedule ? schedules : [],
+      layers.todo ? todos : [],
+      layers.coach ? coachShifts : [],
+      { alwaysInclude: todayStr },
+    ),
+    [monthPrefix, schedules, todos, coachShifts, layers, todayStr],
+  );
+
+  const nextShift = useMemo(
+    () => (isWorkerOnly ? findNextShift(schedules, todayStr, format(new Date(), "HH:mm")) : undefined),
+    [isWorkerOnly, schedules, todayStr],
+  );
+  const todayShiftCount = useMemo(
+    () => schedules.filter((s) => s.date === todayStr && !s.isPublicHolidaySession).length,
+    [schedules, todayStr],
+  );
+
+  // 이번 달 진입 시 오늘 섹션으로 스크롤
+  useEffect(() => {
+    todayRef.current?.scrollIntoView({ block: "start" });
+  }, [monthPrefix]);
+
+  const hasAnyItem = days.some(
+    (d) => d.schedules.length > 0 || d.todos.length > 0 || d.coachShifts.length > 0,
+  );
+
+  return (
+    <div className="max-w-2xl mx-auto px-3 py-4 space-y-4">
+      {/* 지원인력 전용: 오늘/다음 근무 강조 카드 */}
+      {isWorkerOnly && (
+        <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3.5">
+          <p className="text-sm font-semibold text-primary">
+            오늘 근무 {todayShiftCount}건
+          </p>
+          {nextShift ? (
+            <>
+              <p className="text-xl font-bold text-foreground mt-1 leading-snug">
+                {formatDayHeader(nextShift.date)} {nextShift.startTime}–{nextShift.endTime}
+              </p>
+              <p className="text-base text-slate-600 mt-0.5">
+                {nextShift.clientName} · {nextShift.service}
+              </p>
+            </>
+          ) : (
+            <p className="text-base text-muted-foreground mt-1">이번 달 남은 근무가 없습니다</p>
+          )}
+        </div>
+      )}
+
+      {!hasAnyItem && (
+        <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+          <svg className="w-14 h-14 mb-3 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <p className="text-base font-medium">{year}년 {month}월에 표시할 일정이 없습니다</p>
+        </div>
+      )}
+
+      {days.map(({ date, schedules: daySchedules, todos: dayTodos, coachShifts: dayShifts }) => {
+        const isToday = date === todayStr;
+        const isEmpty = daySchedules.length === 0 && dayTodos.length === 0 && dayShifts.length === 0;
+        if (isEmpty && !isToday) return null;
+
+        return (
+          <div
+            key={date}
+            ref={isToday ? todayRef : undefined}
+            className={`rounded-xl border p-3 scroll-mt-2 ${
+              isToday ? "border-primary/50 ring-1 ring-primary/30 bg-card" : "border-border bg-card"
+            }`}
+          >
+            <div className="flex items-center gap-2 mb-2">
+              <span className={`text-base font-bold ${dayHeaderColor(date, holidaySet.has(date))}`}>
+                {formatDayHeader(date)}
+              </span>
+              {isToday && (
+                <span className="bg-primary text-primary-foreground text-xs font-bold px-2 py-0.5 rounded-full">
+                  오늘
+                </span>
+              )}
+            </div>
+
+            {isEmpty && (
+              <p className="text-sm text-muted-foreground py-1">일정이 없습니다</p>
+            )}
+
+            <div className="space-y-2">
+              {daySchedules.map((s) => {
+                const st = SERVICE_COLOR_STYLES[s.service] ?? DEFAULT_SERVICE_COLOR_STYLE;
+                const { primary, secondary } = getScheduleDisplayName(s, nameMode);
+                return (
+                  <button
+                    key={s.id}
+                    onClick={readOnly ? undefined : () => onScheduleClick(s)}
+                    disabled={readOnly}
+                    className={`w-full text-left rounded-lg border border-l-4 px-3 py-3 min-h-[56px] ${st.card} transition-all duration-150 ${readOnly ? "" : "hover:brightness-[0.97]"}`}
+                    style={{ borderLeftColor: st.accent }}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-lg font-bold text-foreground whitespace-nowrap leading-none">
+                        {s.startTime}<span className="text-slate-400">–</span>{s.endTime}
+                      </span>
+                      <span className={`${st.badge} px-1.5 py-0.5 rounded text-xs font-bold shrink-0`}>
+                        {SERVICE_ABBR[s.service] ?? s.service}
+                      </span>
+                      <span className="text-sm text-slate-500 shrink-0 ml-auto">
+                        {s.bonusHours ? `${s.hours}+${s.bonusHours}h` : `${s.hours}h`}
+                      </span>
+                      {s.hasWarning && (
+                        <span className="shrink-0 bg-orange-600 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">!</span>
+                      )}
+                    </div>
+                    <p className="text-base font-medium text-foreground mt-1.5 truncate">
+                      {primary}
+                      {secondary && <span className="font-normal text-slate-500"> · {secondary}</span>}
+                    </p>
+                  </button>
+                );
+              })}
+
+              {dayTodos.map((t) => (
+                <div
+                  key={t.id}
+                  className={`flex items-center gap-2.5 rounded-lg border border-amber-200/70 bg-amber-50/60 px-3 py-2.5 ${t.isDone ? "opacity-50" : ""}`}
+                >
+                  {!readOnly && (
+                    <input
+                      type="checkbox"
+                      checked={t.isDone}
+                      onChange={(e) => onTodoToggle(t.id, e.target.checked)}
+                      className="shrink-0 w-5 h-5 rounded accent-amber-500 cursor-pointer"
+                    />
+                  )}
+                  <button
+                    onClick={readOnly ? undefined : () => onTodoClick(t)}
+                    disabled={readOnly}
+                    className={`flex-1 text-left text-sm leading-snug ${t.isDone ? "line-through text-muted-foreground" : "text-foreground"}`}
+                  >
+                    {t.startTime && <span className="text-amber-600 font-semibold mr-1.5">{t.startTime}</span>}
+                    {t.clientName && <span className="text-amber-700 font-medium">[{t.clientName}] </span>}
+                    {t.content}
+                  </button>
+                </div>
+              ))}
+
+              {dayShifts.map((shift) => (
+                <button
+                  key={shift.id}
+                  onClick={readOnly ? undefined : () => onCoachShiftClick(shift)}
+                  disabled={readOnly}
+                  className={`w-full flex items-center gap-2.5 text-left rounded-lg border border-purple-200/70 bg-purple-50 px-3 py-2.5 ${readOnly ? "" : "hover:brightness-[0.97]"} transition-all duration-150`}
+                >
+                  <span className="shrink-0 w-6 h-6 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-600">
+                    <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
+                    </svg>
+                  </span>
+                  <span className="text-sm font-medium text-purple-800 truncate">{shift.coachName}</span>
+                  <span className="text-sm text-purple-600 shrink-0 ml-auto">
+                    {shift.startTime}–{shift.endTime}{shift.isOvernightEnd ? " (익일)" : ""}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

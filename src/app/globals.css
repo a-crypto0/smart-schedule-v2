@@ -119,6 +119,13 @@
   display: contents;
 }
 
+/* 모바일: 월 그리드는 보조 뷰(기본은 목록 뷰) — 셀 최소 높이만 축소 */
+@media (max-width: 640px) {
+  .calendar-cell {
+    min-height: 72px;
+  }
+}
+
 /* ===== 인쇄 스타일 ===== */
 @media print {
   @page {

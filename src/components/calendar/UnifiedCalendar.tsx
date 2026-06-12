@@ -34,6 +34,7 @@ import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/utils/todoFilters";
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
 import { ServiceLegend } from "./ServiceLegend";
+import { AgendaView } from "./AgendaView";
 import { SERVICES } from "@/constants";
 import toast from "react-hot-toast";
 import type {
@@ -59,6 +60,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [coaches, setCoaches] = useState<Worker[]>([]);
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: true });
   const [showLegend, setShowLegend] = useState(false);
+  const [view, setView] = useState<"month" | "agenda">("month");
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [activePatterns, setActivePatterns] = useState<Pattern[]>([]);
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
@@ -125,6 +127,25 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       try { localStorage.setItem("calendarLegendOpen", next ? "1" : "0"); } catch { /* storage 불가 환경 무시 */ }
       return next;
     });
+  };
+
+  // 뷰 모드 복원: 저장값 우선, 없으면 worker 또는 모바일 폭에서 목록 뷰 기본
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("calendarViewMode");
+      if (saved === "agenda" || saved === "month") {
+        setView(saved);
+        return;
+      }
+    } catch { /* storage 불가 환경 무시 */ }
+    if (isWorkerOnly || window.matchMedia("(max-width: 767px)").matches) {
+      setView("agenda");
+    }
+  }, [isWorkerOnly]);
+
+  const changeView = (next: "month" | "agenda") => {
+    setView(next);
+    try { localStorage.setItem("calendarViewMode", next); } catch { /* storage 불가 환경 무시 */ }
   };
 
   useEffect(() => {
@@ -608,8 +629,26 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             </Button>
           </div>
           <Button variant="outline" size="sm" onClick={goToday}>오늘</Button>
+          <div className="flex items-center bg-secondary rounded-lg p-0.5">
+            <button
+              onClick={() => changeView("month")}
+              className={`h-8 px-3 rounded-md text-xs font-medium transition-colors ${
+                view === "month" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              월
+            </button>
+            <button
+              onClick={() => changeView("agenda")}
+              className={`h-8 px-3 rounded-md text-xs font-medium transition-colors ${
+                view === "agenda" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              목록
+            </button>
+          </div>
           <div className="h-6 w-px bg-border mx-1" />
-          {canWriteSelectedClient && (
+          {view === "month" && canWriteSelectedClient && (
             <Button variant="secondary" size="sm" onClick={() => setShowPatternPanel(true)}>
               <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
@@ -623,13 +662,15 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             </svg>
             현황
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setShowPrintModal(true)}>
-            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-            </svg>
-            내보내기
-          </Button>
-          {canWriteSelectedClient && (
+          {view === "month" && (
+            <Button variant="secondary" size="sm" onClick={() => setShowPrintModal(true)}>
+              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+              </svg>
+              내보내기
+            </Button>
+          )}
+          {view === "month" && canWriteSelectedClient && (
             <Button variant="ghost" size="sm" onClick={handleMonthDelete} className="text-destructive hover:text-destructive hover:bg-destructive/10">
               <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -737,7 +778,31 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         />
       )}
 
+      {/* 아젠다(목록) 뷰 — 인쇄/패턴/일괄작업은 월 뷰 전용 */}
+      {view === "agenda" && (
+        <div className="flex-1 overflow-auto bg-background custom-scrollbar">
+          <AgendaView
+            year={year}
+            month={month}
+            monthPrefix={monthPrefix}
+            schedules={filteredSchedules}
+            todos={visibleTodos}
+            coachShifts={filteredCoachShifts}
+            holidaySet={holidaySet}
+            layers={layers}
+            isWorkerOnly={isWorkerOnly}
+            nameMode={scheduleNameMode}
+            readOnly={!canWriteSelectedClient}
+            onScheduleClick={openEditSchedule}
+            onTodoClick={openEditTodo}
+            onTodoToggle={handleTodoToggle}
+            onCoachShiftClick={openEditCoach}
+          />
+        </div>
+      )}
+
       {/* Printable area: scroll 컨테이너를 이 레벨로 올려서 calendar-grid가 자유롭게 확장 */}
+      {view === "month" && (
       <div id="calendar-printable" className="flex-1 overflow-auto bg-background custom-scrollbar">
 
       {/* 인쇄 전용 제목 (화면에서는 숨김, data-pdf-show로 PDF 캡처 시 표시) */}
@@ -797,7 +862,8 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
           </div>
         ))}
       </div>
-      </div>{/* /calendar-printable */}
+      </div>
+      )}{/* /calendar-printable */}
 
       {/* Date action menu */}
       {actionMenu && canWriteSelectedClient && (
