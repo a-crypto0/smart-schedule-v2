@@ -48,6 +48,9 @@ export const canEditScheduling = (user: RoleBearer): boolean => hasAnyRole(user,
 export const canReadAllClients = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "staff", "coach"]);
 /** 계정/설정 관리 권한 (admin) */
 export const canManageAccounts = (user: RoleBearer): boolean => hasRole(user, "admin");
+/** 전체 조회 권한이 없는 순수 지원인력 — 본인 근무 중심 UI(아젠다 기본, 다음 근무 강조)를 보여줄 대상 */
+export const isWorkerOnlyUser = (user: RoleBearer): boolean =>
+  hasRole(user, "worker") && !canReadAllClients(user);
 
 /**
  * 임의의 입력을 유효한 역할 배열로 정규화.

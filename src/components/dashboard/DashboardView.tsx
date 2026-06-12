@@ -7,7 +7,10 @@ import { subscribeDashboardClientsForUser } from "@/services/settings.service";
 import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
 import { subscribeTodosByDateRangeForUser } from "@/services/todo.service";
 import { getAssignedClients, getDefaultClientScope } from "@/utils/permissions";
-import { canEditScheduling } from "@/utils/roles";
+import { canEditScheduling, isWorkerOnlyUser } from "@/utils/roles";
+import { findNextShift } from "@/utils/agenda";
+import { NextShiftHero } from "./NextShiftHero";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/lib/auth-context";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
@@ -127,7 +130,7 @@ function StatCard({ label, value, icon, color }: { label: string; value: string 
       </div>
       <div>
         <p className="text-2xl font-bold text-foreground">{value}</p>
-        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="text-sm text-muted-foreground">{label}</p>
       </div>
     </div>
   );
@@ -138,13 +141,21 @@ export function DashboardView() {
   const [clients, setClients] = useState<Client[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
+  // 초기 구독 완료 플래그 — 첫 스냅샷 전에는 스켈레톤 표시
+  const [clientsLoaded, setClientsLoaded] = useState(false);
+  const [schedulesLoaded, setSchedulesLoaded] = useState(false);
+  const [todosLoaded, setTodosLoaded] = useState(false);
 
   const today = useMemo(() => new Date(), []);
   const todayStr = format(today, "yyyy-MM-dd");
   const weekEndStr = format(addDays(today, 7), "yyyy-MM-dd");
 
   useEffect(() => {
-    return subscribeDashboardClientsForUser(user, setClients);
+    setClientsLoaded(false);
+    return subscribeDashboardClientsForUser(user, (c) => {
+      setClients(c);
+      setClientsLoaded(true);
+    });
   }, [user]);
 
   const clientScope = useMemo(
@@ -153,12 +164,22 @@ export function DashboardView() {
   );
 
   useEffect(() => {
+    setSchedulesLoaded(false);
+    setTodosLoaded(false);
     const unsubs = [
-      subscribeSchedulesByDateRangeForUser(todayStr, weekEndStr, user, clientScope, setSchedules),
-      subscribeTodosByDateRangeForUser(todayStr, todayStr, user, clientScope, setTodos),
+      subscribeSchedulesByDateRangeForUser(todayStr, weekEndStr, user, clientScope, (s) => {
+        setSchedules(s);
+        setSchedulesLoaded(true);
+      }),
+      subscribeTodosByDateRangeForUser(todayStr, todayStr, user, clientScope, (t) => {
+        setTodos(t);
+        setTodosLoaded(true);
+      }),
     ];
     return () => unsubs.forEach((u) => u());
   }, [todayStr, weekEndStr, user, clientScope]);
+
+  const isLoading = !(clientsLoaded && schedulesLoaded && todosLoaded);
 
   const assignedClients = useMemo(
     () => getAssignedClients(user, clients),
@@ -214,6 +235,13 @@ export function DashboardView() {
   const totalTodayHours = todaySchedules.reduce((acc, s) => acc + s.hours + (s.bonusHours ?? 0), 0);
   const incompleteTodos = todayTodos.filter((t) => !t.isDone).length;
   const canWrite = canEditScheduling(user);
+  const isWorkerOnly = isWorkerOnlyUser(user);
+
+  // 지원인력: 다음(또는 진행 중인) 근무 — 구독 범위는 오늘→+7일
+  const nextShift = useMemo(
+    () => (isWorkerOnly ? findNextShift(weekSchedules, todayStr, format(new Date(), "HH:mm")) : undefined),
+    [isWorkerOnly, weekSchedules, todayStr],
+  );
 
   const handleTodoToggle = async (id: string, isDone: boolean) => {
     // Optimistic update handled by subscription
@@ -223,7 +251,7 @@ export function DashboardView() {
 
   return (
     <div className="min-h-full bg-muted/30">
-      <div className="max-w-6xl mx-auto p-6 space-y-8">
+      <div className="max-w-6xl mx-auto px-4 py-6 sm:p-6 space-y-6 sm:space-y-8">
         {/* Header */}
         <div className="flex items-end justify-between">
           <div>
@@ -247,9 +275,32 @@ export function DashboardView() {
 
         <InstallPrompt />
 
+        {/* 로딩 스켈레톤 — 첫 스냅샷 전 빈 화면 방지 */}
+        {isLoading && (
+          <>
+            {isWorkerOnly && <Skeleton className="h-24 rounded-xl" />}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <Skeleton className="h-20 rounded-xl" />
+              <Skeleton className="h-20 rounded-xl" />
+              <Skeleton className="h-20 rounded-xl hidden md:block" />
+              <Skeleton className="h-20 rounded-xl hidden md:block" />
+            </div>
+            <div className="grid gap-2">
+              <Skeleton className="h-16 rounded-lg" />
+              <Skeleton className="h-16 rounded-lg" />
+              <Skeleton className="h-16 rounded-lg" />
+            </div>
+          </>
+        )}
+
+        {/* 지원인력: 다음 근무 강조 카드 */}
+        {!isLoading && isWorkerOnly && (
+          <NextShiftHero shift={nextShift} todayCount={todaySchedules.length} />
+        )}
+
         {/* Stats */}
-        {assignedClients.length > 0 && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {!isLoading && assignedClients.length > 0 && (
+          <div className={isWorkerOnly ? "grid grid-cols-2 gap-4 max-w-xl" : "grid grid-cols-2 md:grid-cols-4 gap-4"}>
             <StatCard
               label="오늘 근무시간"
               value={`${totalTodayHours}h`}
@@ -261,8 +312,8 @@ export function DashboardView() {
               }
             />
             <StatCard
-              label="오늘 일정"
-              value={todaySchedules.length}
+              label={isWorkerOnly ? "이번 주 일정" : "오늘 일정"}
+              value={isWorkerOnly ? weekSchedules.length : todaySchedules.length}
               color="bg-emerald-100 text-emerald-600"
               icon={
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -270,30 +321,36 @@ export function DashboardView() {
                 </svg>
               }
             />
-            <StatCard
-              label="미완료 할일"
-              value={incompleteTodos}
-              color="bg-amber-100 text-amber-600"
-              icon={
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              }
-            />
-            <StatCard
-              label="담당 대상자"
-              value={assignedClients.length}
-              color="bg-purple-100 text-purple-600"
-              icon={
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                </svg>
-              }
-            />
+            {/* 지원인력에게 할일/대상자 수는 부차 정보 — 핵심 2개만 표시 */}
+            {!isWorkerOnly && (
+              <>
+                <StatCard
+                  label="미완료 할일"
+                  value={incompleteTodos}
+                  color="bg-amber-100 text-amber-600"
+                  icon={
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  }
+                />
+                <StatCard
+                  label="담당 대상자"
+                  value={assignedClients.length}
+                  color="bg-purple-100 text-purple-600"
+                  icon={
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                  }
+                />
+              </>
+            )}
           </div>
         )}
 
         {/* Main Content Grid */}
+        {!isLoading && (
         <div className="grid lg:grid-cols-3 gap-6">
           {/* Today's Schedule */}
           <div className="lg:col-span-2 space-y-4">
@@ -317,6 +374,14 @@ export function DashboardView() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
                 <p className="text-sm text-muted-foreground">오늘 예정된 일정이 없습니다</p>
+                {canWrite && (
+                  <Link
+                    href="/calendar"
+                    className="mt-3 inline-flex items-center min-h-[44px] px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
+                  >
+                    달력에서 일정 추가
+                  </Link>
+                )}
               </div>
             )}
 
@@ -348,13 +413,16 @@ export function DashboardView() {
                 <svg className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
-                <p className="text-sm text-muted-foreground mb-2">담당 대상자가 없습니다</p>
+                <p className="text-sm text-muted-foreground mb-3">담당 대상자가 없습니다</p>
                 {isAdmin() ? (
-                  <Link href="/settings" className="text-xs text-primary hover:underline">
-                    설정에서 대상자를 배정하세요 →
+                  <Link
+                    href="/settings"
+                    className="inline-flex items-center min-h-[44px] px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
+                  >
+                    설정에서 대상자 배정
                   </Link>
                 ) : (
-                  <p className="text-xs text-muted-foreground">관리자에게 대상자 배정을 요청해 주세요</p>
+                  <p className="text-sm text-muted-foreground">관리자에게 대상자 배정을 요청해 주세요</p>
                 )}
               </div>
             ) : (
@@ -371,6 +439,7 @@ export function DashboardView() {
             )}
           </div>
         </div>
+        )}
 
         {/* 화면 글자 크기 — 설정 접근 권한이 없는 worker/coach도 도달 가능한 위치 */}
         <div className="bg-card rounded-xl border border-border/60 p-4 max-w-md">

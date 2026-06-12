@@ -7,6 +7,7 @@ import {
   getUserRoles,
   hasAnyRole,
   hasRole,
+  isWorkerOnlyUser,
   normalizeRoles,
   primaryRole,
 } from "./roles";
@@ -61,6 +62,14 @@ describe("capability helpers", () => {
   it("treats staff+worker as an editor", () => {
     expect(canEditScheduling(staffWorker)).toBe(true);
     expect(hasRole(staffWorker, "worker")).toBe(true);
+  });
+
+  it("identifies worker-only users (no full-read roles)", () => {
+    expect(isWorkerOnlyUser(legacyWorker)).toBe(true);
+    expect(isWorkerOnlyUser(coachWorker)).toBe(false);
+    expect(isWorkerOnlyUser(staffWorker)).toBe(false);
+    expect(isWorkerOnlyUser(null)).toBe(false);
+    expect(isWorkerOnlyUser({})).toBe(false);
   });
 });
 

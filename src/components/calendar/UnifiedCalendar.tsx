@@ -26,7 +26,7 @@ import { SummaryPanel } from "./SummaryPanel";
 import { PrintModal } from "@/components/modals/PrintModal";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients, getVisibleClientScope, historicalCacheKey, isAssignedToClient, isTimeOverlap } from "@/utils/permissions";
-import { canEditScheduling, canReadAllClients, hasAnyRole, hasRole } from "@/utils/roles";
+import { canEditScheduling, canReadAllClients, hasAnyRole, hasRole, isWorkerOnlyUser } from "@/utils/roles";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
@@ -61,6 +61,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: true });
   const [showLegend, setShowLegend] = useState(false);
   const [view, setView] = useState<"month" | "agenda">("month");
+  const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [activePatterns, setActivePatterns] = useState<Pattern[]>([]);
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
@@ -105,7 +106,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const canWrite = canEditScheduling(user);
   const canViewCenterWideTodos = canReadAllClients(user);
   // 전체 조회 권한이 없는 순수 지원인력 (본인 근무만 표시)
-  const isWorkerOnly = hasRole(user, "worker") && !canReadAllClients(user);
+  const isWorkerOnly = isWorkerOnlyUser(user);
   const canWriteSelectedClient = !!canWrite && (
     hasRole(user, "admin")
     || (selectedClientIds.length > 0 && selectedClientIds.every((id) => isAssignedToClient(user, id, clients)))
@@ -157,8 +158,12 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   }, []);
 
   useEffect(() => {
+    setSchedulesLoaded(false);
     const unsubs = [
-      subscribeSchedulesByMonthForUser(year, month, user, visibleClientScope, setSchedules),
+      subscribeSchedulesByMonthForUser(year, month, user, visibleClientScope, (s) => {
+        setSchedules(s);
+        setSchedulesLoaded(true);
+      }),
       subscribeTodosByMonthForUser(year, month, user, visibleClientScope, setTodos),
     ];
     if (canReadAllClients(user)) {
@@ -785,6 +790,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             year={year}
             month={month}
             monthPrefix={monthPrefix}
+            isLoading={!schedulesLoaded}
             schedules={filteredSchedules}
             todos={visibleTodos}
             coachShifts={filteredCoachShifts}

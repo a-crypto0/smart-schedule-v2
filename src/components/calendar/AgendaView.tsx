@@ -8,12 +8,14 @@ import { ko } from "date-fns/locale";
 import { buildAgendaDays, findNextShift } from "@/utils/agenda";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
 
 interface Props {
   year: number;
   month: number;
   monthPrefix: string;
+  isLoading?: boolean;
   schedules: Schedule[];
   todos: Todo[];
   coachShifts: HouseCoachShift[];
@@ -40,7 +42,7 @@ function formatDayHeader(date: string): string {
 }
 
 export function AgendaView({
-  year, month, monthPrefix, schedules, todos, coachShifts, holidaySet,
+  year, month, monthPrefix, isLoading = false, schedules, todos, coachShifts, holidaySet,
   layers, isWorkerOnly, nameMode, readOnly = false,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick,
 }: Props) {
@@ -75,6 +77,18 @@ export function AgendaView({
   const hasAnyItem = days.some(
     (d) => d.schedules.length > 0 || d.todos.length > 0 || d.coachShifts.length > 0,
   );
+
+  // 초기 로드 중에는 빈 상태 대신 스켈레톤 — "빈 화면 = 일정 없음?" 모호함 방지
+  if (isLoading) {
+    return (
+      <div className="max-w-2xl mx-auto px-3 py-4 space-y-4">
+        {isWorkerOnly && <Skeleton className="h-24 rounded-xl" />}
+        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-28 rounded-xl" />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-2xl mx-auto px-3 py-4 space-y-4">
