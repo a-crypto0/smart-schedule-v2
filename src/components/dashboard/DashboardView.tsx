@@ -10,6 +10,7 @@ import { getAssignedClients, getDefaultClientScope } from "@/utils/permissions";
 import { canEditScheduling } from "@/utils/roles";
 import { useAuth } from "@/lib/auth-context";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
+import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import type { Client, Schedule, Todo } from "@/types";
 
 function ClientCard({ client, todayHours, upcomingCount }: { client: Client; todayHours: number; upcomingCount: number }) {
@@ -242,6 +243,8 @@ export function DashboardView() {
             </svg>
           </Link>
         </div>
+
+        <InstallPrompt />
 
         {/* Stats */}
         {assignedClients.length > 0 && (

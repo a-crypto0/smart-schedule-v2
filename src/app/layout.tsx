@@ -4,9 +4,18 @@ import { AuthProvider } from "@/lib/auth-context";
 import { Toaster } from "react-hot-toast";
 import "./globals.css";
 
-export const metadata: Metadata = { 
+export const metadata: Metadata = {
   title: "근무표 관리 시스템",
   description: "효율적인 근무 일정 관리를 위한 스마트 스케줄 시스템",
+  applicationName: "근무표",
+  appleWebApp: {
+    capable: true,
+    title: "근무표",
+    statusBarStyle: "default",
+  },
+  icons: {
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {

@@ -10,6 +10,7 @@ const DEFAULT_PUBLIC_FIREBASE_ENV = {
 };
 
 const SMOKE_PATHS = ["/login", "/dashboard", "/calendar", "/settings"];
+const MANIFEST_PATH = "/manifest.webmanifest";
 const HOST = "127.0.0.1";
 const START_PORT = Number(process.env.SMOKE_PORT ?? process.env.PORT ?? 3101);
 const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS ?? 90_000);
@@ -122,6 +123,15 @@ async function main() {
     if (!isStatusOk || !isHtmlOk) {
       throw new Error(`Smoke check failed for ${pathname}: status=${result.statusCode}, html=${isHtmlOk}`);
     }
+  }
+
+  // PWA 매니페스트: HTML이 아닌 JSON 응답이므로 별도 검증
+  const manifest = await requestPath(port, MANIFEST_PATH);
+  const isManifestOk =
+    manifest.statusCode >= 200 && manifest.statusCode < 400 && manifest.body.includes('"short_name"');
+  console.log(`SMOKE ${MANIFEST_PATH} ${manifest.statusCode}`);
+  if (!isManifestOk) {
+    throw new Error(`Smoke check failed for ${MANIFEST_PATH}: status=${manifest.statusCode}`);
   }
 
   cleanup();
