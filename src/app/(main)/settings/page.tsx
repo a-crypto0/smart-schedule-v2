@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { ClientList } from "@/components/settings/ClientList";
@@ -87,6 +87,27 @@ export default function SettingsPage() {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("clients");
 
+  // 모바일에서 탭이 잘려 있음을 알리는 우측 페이드 + 활성 탭 자동 노출
+  const tabScrollRef = useRef<HTMLDivElement | null>(null);
+  const activeTabRef = useRef<HTMLButtonElement | null>(null);
+  const [showRightFade, setShowRightFade] = useState(false);
+
+  const updateFade = useCallback(() => {
+    const el = tabScrollRef.current;
+    if (!el) return;
+    setShowRightFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateFade();
+    window.addEventListener("resize", updateFade);
+    return () => window.removeEventListener("resize", updateFade);
+  }, [updateFade]);
+
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [tab]);
+
   const canAccess = isAdmin() || isStaff();
 
   useEffect(() => {
@@ -107,24 +128,34 @@ export default function SettingsPage() {
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex gap-1 p-1 bg-muted rounded-xl mb-6 overflow-x-auto">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`
-                flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg whitespace-nowrap
-                transition-all duration-200
-                ${tab === t.key
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-                }
-              `}
-            >
-              {TAB_ICONS[t.icon]}
-              {t.label}
-            </button>
-          ))}
+        <div className="relative mb-6">
+          <div
+            ref={tabScrollRef}
+            onScroll={updateFade}
+            className="flex gap-1 p-1 bg-muted rounded-xl overflow-x-auto"
+          >
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                ref={tab === t.key ? activeTabRef : undefined}
+                onClick={() => setTab(t.key)}
+                className={`
+                  flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg whitespace-nowrap
+                  transition-all duration-200
+                  ${tab === t.key
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground hover:bg-card/50"
+                  }
+                `}
+              >
+                {TAB_ICONS[t.icon]}
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {showRightFade && (
+            <div className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-xl bg-gradient-to-l from-muted to-transparent md:hidden" />
+          )}
         </div>
 
         {/* Tab Content */}

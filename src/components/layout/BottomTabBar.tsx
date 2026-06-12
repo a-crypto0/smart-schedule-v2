@@ -1,0 +1,48 @@
+// src/components/layout/BottomTabBar.tsx
+// 모바일 하단 탭 바 — 아이콘+라벨 상시 표시, PWA standalone 하단 safe-area 보정.
+// 데스크톱(md 이상)에서는 헤더 내비가 대신 표시된다.
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
+import { getBottomTabs } from "@/utils/navigation";
+import { HomeIcon, CalendarIcon, SettingsIcon } from "./NavIcons";
+
+const TAB_ICONS: Record<string, (props: { className?: string }) => React.JSX.Element> = {
+  "/dashboard": HomeIcon,
+  "/calendar": CalendarIcon,
+  "/settings": SettingsIcon,
+};
+
+export function BottomTabBar() {
+  const { user } = useAuth();
+  const pathname = usePathname();
+  const tabs = getBottomTabs(user);
+
+  return (
+    <nav
+      aria-label="주 메뉴"
+      className="no-print fixed bottom-0 inset-x-0 z-40 md:hidden border-t border-border bg-card/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)]"
+    >
+      <div className="flex h-16">
+        {tabs.map(({ href, label }) => {
+          const Icon = TAB_ICONS[href] ?? HomeIcon;
+          const isActive = pathname === href;
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={isActive ? "page" : undefined}
+              className={`flex-1 flex flex-col items-center justify-center gap-1 min-h-[56px] transition-colors duration-150 ${
+                isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon className="w-6 h-6" />
+              <span className="text-xs font-medium">{label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
