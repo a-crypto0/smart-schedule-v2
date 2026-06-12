@@ -28,6 +28,7 @@ function statusFor(message: string): number {
     message === "unassigned-client"
   ) return 403;
   if (message === "client-not-found") return 404;
+  if (message === "client-has-records") return 409;
   if (message.startsWith("invalid-")) return 400;
   return 500;
 }
@@ -127,6 +128,7 @@ export async function DELETE(request: NextRequest) {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     if (editor.role !== "admin") throw new Error("admin-required");
     const body = await request.json();
+    const hard = body?.mode === "hard";
     const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
     const ids = rawIds.filter((id): id is string => typeof id === "string");
     if (
@@ -147,6 +149,32 @@ export async function DELETE(request: NextRequest) {
       const snaps = await transaction.getAll(...refs);
       if (snaps.some((snap) => !snap.exists)) throw new Error("client-not-found");
 
+      if (hard) {
+        // 완전 삭제는 이력(근무/할일/패턴)이 전혀 없을 때만 허용한다.
+        // 모든 읽기를 쓰기보다 먼저 수행해야 하므로 참조 검사를 선행한다.
+        for (const id of ids) {
+          const [schedules, todos, patterns] = await Promise.all([
+            transaction.get(db.collection("schedules").where("clientId", "==", id).limit(1)),
+            transaction.get(db.collection("todos").where("clientId", "==", id).limit(1)),
+            transaction.get(db.collection("patterns").where("clientId", "==", id).limit(1)),
+          ]);
+          if (!schedules.empty || !todos.empty || !patterns.empty) {
+            throw new Error("client-has-records");
+          }
+        }
+        snaps.forEach((snap, index) => {
+          transaction.delete(refs[index]);
+          transaction.set(db.collection("auditLogs").doc(), buildClientAuditLog({
+            action: "client.delete",
+            actor: editor,
+            client: mapClientDoc(snap),
+            timestamp: now,
+          }));
+        });
+        return;
+      }
+
+      // 기본: soft-delete(비활성화) — 이력 보존
       snaps.forEach((snap, index) => {
         const client = { ...mapClientDoc(snap), isActive: false };
         transaction.update(refs[index], { isActive: false, updatedAt: now });

@@ -3,8 +3,10 @@ import { useEffect, useMemo, useState } from "react";
 import {
   subscribeAssignableWorkers,
   subscribeClients,
+  subscribeInactiveClients,
   saveClient,
   deleteClient,
+  hardDeleteClient,
   subscribeStaffAndWorkers,
 } from "@/services/settings.service";
 import { useAuth } from "@/lib/auth-context";
@@ -467,13 +469,125 @@ function AssignedStaffModal({
   );
 }
 
+// 관리자 전용: 이름 클릭 시 대상자 수정 허브(이름·담당자·한도 + 삭제)
+function ClientEditModal({
+  client,
+  onClose,
+  onOpenStaff,
+  onOpenLimit,
+}: {
+  client: Client;
+  onClose: () => void;
+  onOpenStaff: () => void;
+  onOpenLimit: () => void;
+}) {
+  const [name, setName] = useState(client.name);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleRename = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) { toast.error("이름을 입력해주세요."); return; }
+    if (trimmed === client.name) { onClose(); return; }
+    setSaving(true);
+    try {
+      await saveClient({ name: trimmed }, client.id);
+      toast.success("이름이 변경됐습니다.");
+      onClose();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "변경 실패");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeactivate = async () => {
+    if (!confirm(`"${client.name}"을(를) 비활성화하시겠습니까? 근무 이력은 보존됩니다.`)) return;
+    setDeleting(true);
+    try {
+      await deleteClient(client.id);
+      toast.success("비활성화됐습니다.");
+      onClose();
+    } catch {
+      toast.error("오류가 발생했습니다.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleHardDelete = async () => {
+    if (!confirm(`"${client.name}"을(를) 완전히 삭제하시겠습니까? 되돌릴 수 없습니다.`)) return;
+    setDeleting(true);
+    try {
+      await hardDeleteClient(client.id);
+      toast.success("완전히 삭제됐습니다.");
+      onClose();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "삭제 실패";
+      toast.error(msg === "client-has-records"
+        ? "근무·할일·패턴 이력이 있어 완전 삭제할 수 없습니다. 대신 비활성화하세요."
+        : msg);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title="대상자 수정">
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs font-medium text-muted-foreground mb-1">이름</label>
+          <div className="flex gap-2">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleRename()}
+              className="settings-input flex-1"
+            />
+            <Button size="sm" onClick={handleRename} disabled={saving}>{saving ? "저장 중..." : "이름 저장"}</Button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <Button size="sm" variant="secondary" onClick={onOpenStaff}>담당자 설정</Button>
+          <Button size="sm" variant="secondary" onClick={onOpenLimit}>한도·서비스 설정</Button>
+        </div>
+
+        <div className="pt-3 border-t border-border space-y-2">
+          <p className="text-xs font-medium text-muted-foreground">삭제</p>
+          <div className="flex gap-2">
+            <button
+              onClick={handleDeactivate}
+              disabled={deleting}
+              className="flex-1 text-xs px-3 py-2 rounded-lg border border-border text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
+            >
+              비활성화 (이력 보존)
+            </button>
+            <button
+              onClick={handleHardDelete}
+              disabled={deleting}
+              className="flex-1 text-xs px-3 py-2 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 disabled:opacity-50 transition-colors"
+            >
+              완전 삭제
+            </button>
+          </div>
+          <p className="text-[11px] text-muted-foreground">완전 삭제는 근무·할일·패턴 이력이 전혀 없을 때만 가능합니다(잘못 추가한 대상자 정리용).</p>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function ClientList() {
   const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
   const [newName, setNewName] = useState("");
   const [limitTarget, setLimitTarget] = useState<Client | null>(null);
   const [staffTarget, setStaffTarget] = useState<Client | null>(null);
+  const [editTarget, setEditTarget] = useState<Client | null>(null);
   const [staffList, setStaffList] = useState<AppUser[]>([]);
+  const [showInactive, setShowInactive] = useState(false);
+  const [inactiveClients, setInactiveClients] = useState<Client[]>([]);
 
   // CSV 업로드 상태
   const [csvPreview, setCSVPreview] = useState<ParsedClient[]>([]);
@@ -498,6 +612,36 @@ export function ClientList() {
   useEffect(() => {
     return isAdminUser ? subscribeStaffAndWorkers(setStaffList) : subscribeAssignableWorkers(setStaffList);
   }, [isAdminUser]);
+
+  useEffect(() => {
+    if (!isAdminUser || !showInactive) {
+      setInactiveClients([]);
+      return;
+    }
+    return subscribeInactiveClients(setInactiveClients);
+  }, [isAdminUser, showInactive]);
+
+  const handleReactivate = async (id: string, name: string) => {
+    try {
+      await saveClient({ isActive: true }, id);
+      toast.success(`"${name}"을(를) 복구했습니다.`);
+    } catch {
+      toast.error("복구 중 오류가 발생했습니다.");
+    }
+  };
+
+  const handleHardDeleteInactive = async (id: string, name: string) => {
+    if (!confirm(`"${name}"을(를) 완전히 삭제하시겠습니까? 되돌릴 수 없습니다.`)) return;
+    try {
+      await hardDeleteClient(id);
+      toast.success("완전히 삭제됐습니다.");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "삭제 실패";
+      toast.error(msg === "client-has-records"
+        ? "근무·할일·패턴 이력이 있어 완전 삭제할 수 없습니다."
+        : msg);
+    }
+  };
 
   const handleCSVFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -700,9 +844,19 @@ export function ClientList() {
                       {c.name.charAt(0)}
                     </div>
                     <div className="min-w-0">
-                      <span className={`text-sm font-medium ${isReadonly ? "text-muted-foreground" : "text-foreground"}`}>
-                        {c.name}
-                      </span>
+                      {isAdminUser ? (
+                        <button
+                          onClick={() => setEditTarget(c)}
+                          className="text-sm font-medium text-foreground hover:text-primary hover:underline text-left"
+                          title="대상자 수정 (이름·담당자·한도·삭제)"
+                        >
+                          {c.name}
+                        </button>
+                      ) : (
+                        <span className={`text-sm font-medium ${isReadonly ? "text-muted-foreground" : "text-foreground"}`}>
+                          {c.name}
+                        </span>
+                      )}
                       {assignedStaffNames && (
                         <p className="text-xs text-muted-foreground truncate">담당: {assignedStaffNames}</p>
                       )}
@@ -735,7 +889,7 @@ export function ClientList() {
                         onClick={() => handleDelete(c.id, c.name)}
                         className="text-xs text-destructive/70 hover:text-destructive transition-colors"
                       >
-                        삭제
+                        비활성화
                       </button>
                     )}
                   </div>
@@ -749,6 +903,57 @@ export function ClientList() {
         </ul>
       </div>
 
+      {/* Inactive (deleted) clients — admin recovery / permanent delete */}
+      {isAdminUser && (
+        <div>
+          <button
+            onClick={() => setShowInactive((v) => !v)}
+            className="text-xs text-muted-foreground hover:text-foreground underline"
+          >
+            {showInactive ? "비활성 대상자 숨기기" : "비활성(삭제된) 대상자 보기"}
+          </button>
+          {showInactive && (
+            <ul className="mt-2 divide-y divide-border rounded-xl border border-border overflow-hidden">
+              {inactiveClients.map((c) => (
+                <li key={c.id} className="flex items-center justify-between px-4 py-3 bg-muted/30">
+                  <div className="flex items-center gap-3 min-w-0 opacity-70">
+                    <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-medium text-sm shrink-0">
+                      {c.name.charAt(0)}
+                    </div>
+                    <span className="text-sm font-medium text-foreground truncate line-through">{c.name}</span>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      onClick={() => handleReactivate(c.id, c.name)}
+                      className="text-xs text-emerald-600 hover:text-emerald-700 transition-colors"
+                    >
+                      복구
+                    </button>
+                    <button
+                      onClick={() => handleHardDeleteInactive(c.id, c.name)}
+                      className="text-xs text-destructive/70 hover:text-destructive transition-colors"
+                    >
+                      완전 삭제
+                    </button>
+                  </div>
+                </li>
+              ))}
+              {inactiveClients.length === 0 && (
+                <li className="px-4 py-6 text-sm text-muted-foreground text-center">비활성 대상자가 없습니다.</li>
+              )}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {editTarget && isAdminUser && (
+        <ClientEditModal
+          client={editTarget}
+          onClose={() => setEditTarget(null)}
+          onOpenStaff={() => { setStaffTarget(editTarget); setEditTarget(null); }}
+          onOpenLimit={() => { setLimitTarget(editTarget); setEditTarget(null); }}
+        />
+      )}
       {limitTarget && (
         <ServiceLimitModal client={limitTarget} onClose={() => setLimitTarget(null)} />
       )}

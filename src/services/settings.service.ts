@@ -21,6 +21,20 @@ export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
   );
 }
 
+// 비활성(삭제된) 대상자 — 관리자 복구/완전삭제용
+export function subscribeInactiveClients(cb: (clients: Client[]) => void): Unsubscribe {
+  const q = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", false));
+  return onSnapshot(q,
+    (snap) => {
+      const clients = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() } as Client))
+        .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+      cb(clients);
+    },
+    (err) => console.error("subscribeInactiveClients:", err),
+  );
+}
+
 export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Client[]) => void): Unsubscribe {
   if (!user) {
     cb([]);
@@ -120,6 +134,15 @@ export async function deleteClient(id: string): Promise<void> {
   const response = await requestJson("/api/clients", {
     method: "DELETE",
     body: JSON.stringify({ ids: [id] }),
+  });
+  await assertOk(response, "Failed to delete client");
+}
+
+// 완전 삭제 — 서버에서 근무/할일/패턴 이력이 없을 때만 허용(없으면 client-has-records)
+export async function hardDeleteClient(id: string): Promise<void> {
+  const response = await requestJson("/api/clients", {
+    method: "DELETE",
+    body: JSON.stringify({ ids: [id], mode: "hard" }),
   });
   await assertOk(response, "Failed to delete client");
 }
