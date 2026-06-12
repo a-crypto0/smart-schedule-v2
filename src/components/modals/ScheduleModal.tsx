@@ -1,6 +1,6 @@
 // src/components/modals/ScheduleModal.tsx
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES } from "@/constants";
@@ -26,6 +26,7 @@ interface Props {
 
 export function ScheduleModal({ state, clients, workers, holidays, allMonthSchedules, onClose }: Props) {
   const { user } = useAuth();
+  const fieldId = useId();
   const [isSaving, setIsSaving] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestions, setSuggestions] = useState<WorkerSuggestion[] | null>(null);
@@ -304,26 +305,26 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "근무 추가" : "근무 수정"}>
       <div className="space-y-3">
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">날짜</label>
-          <p className="text-sm text-gray-800">{state.date}</p>
+          <span className="form-label">날짜</span>
+          <p className="text-base text-foreground">{state.date}</p>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">대상자</label>
-          <select value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
+          <label htmlFor={`${fieldId}-client`} className="form-label">대상자</label>
+          <select id={`${fieldId}-client`} value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="form-select">
             <option value="">선택</option>
             {availableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">서비스</label>
-          <select value={form.service} onChange={(e) => set("service", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
+          <label htmlFor={`${fieldId}-service`} className="form-label">서비스</label>
+          <select id={`${fieldId}-service`} value={form.service} onChange={(e) => set("service", e.target.value)} className="form-select">
             {SERVICES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">지원인력</label>
+          <label htmlFor={`${fieldId}-worker`} className="form-label">지원인력</label>
           <div className="flex gap-2">
-            <select value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="flex-1 border rounded px-2 py-1.5 text-sm" disabled={!form.clientId}>
+            <select id={`${fieldId}-worker`} value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="form-select flex-1 disabled:opacity-50 disabled:cursor-not-allowed" disabled={!form.clientId}>
               <option value="">선택</option>
               {availableWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
@@ -338,7 +339,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
               {suggesting ? "추천 중..." : "자동 추천"}
             </Button>
           </div>
-          {!form.clientId && <p className="text-xs text-gray-400 mt-1">대상자를 먼저 선택해주세요.</p>}
+          {!form.clientId && <p className="text-sm text-muted-foreground mt-1">대상자를 먼저 선택해주세요.</p>}
           {suggestions && suggestions.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {suggestions.slice(0, 5).map((s) => (
@@ -346,7 +347,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
                   key={s.worker.id}
                   type="button"
                   onClick={() => set("workerId", s.worker.id)}
-                  className={`px-2 py-1 rounded text-[11px] border transition ${
+                  className={`px-2 py-1.5 rounded text-xs border transition ${
                     form.workerId === s.worker.id
                       ? "border-blue-500 bg-blue-50 text-blue-700"
                       : "border-gray-200 bg-white text-gray-600 hover:border-blue-300"
@@ -361,34 +362,34 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         </div>
         <div className="flex gap-2">
           <div className="flex-1">
-            <label className="block text-xs font-medium text-gray-600 mb-1">시작</label>
-            <input type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+            <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
+            <input id={`${fieldId}-start`} type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="form-input" />
           </div>
           <div className="flex-1">
-            <label className="block text-xs font-medium text-gray-600 mb-1">종료</label>
-            <input type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+            <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
+            <input id={`${fieldId}-end`} type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="form-input" />
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+        <label className="flex items-center gap-2 text-base cursor-pointer select-none min-h-[44px]">
           <input
             type="checkbox"
             checked={form.isOvernightEnd}
             onChange={(e) => set("isOvernightEnd", e.target.checked)}
-            className="accent-blue-600"
+            className="w-5 h-5 accent-primary"
           />
           익일 종료 (야간 근무)
         </label>
 
         {/* 계산 미리보기 */}
         {calcResult && calcResult.rawMinutes > 0 && (
-          <div className="rounded bg-blue-50 px-3 py-2 text-xs text-blue-800">
+          <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
             {calcResult.label}
           </div>
         )}
 
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">메모</label>
-          <input type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" placeholder="선택사항" />
+          <label htmlFor={`${fieldId}-note`} className="form-label">메모</label>
+          <input id={`${fieldId}-note`} type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="form-input" placeholder="선택사항" />
         </div>
         <div className="flex items-center justify-between pt-2">
           {state.mode === "edit" && (

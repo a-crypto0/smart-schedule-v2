@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveTodo, deleteTodo } from "@/services/todo.service";
@@ -17,6 +17,7 @@ interface Props {
 
 export function TodoModal({ state, clients, onClose }: Props) {
   const { user } = useAuth();
+  const fieldId = useId();
   const [isSaving, setIsSaving] = useState(false);
   const [content, setContent] = useState("");
   const [clientId, setClientId] = useState("");
@@ -116,45 +117,46 @@ export function TodoModal({ state, clients, onClose }: Props) {
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "일정 추가" : "일정 수정"}>
       <div className="space-y-3">
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">날짜</label>
-          <p className="text-sm text-gray-800">{state.date}</p>
+          <span className="form-label">날짜</span>
+          <p className="text-base text-foreground">{state.date}</p>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">대상자 (선택)</label>
-          <select value={clientId} onChange={(e) => setClientId(e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
+          <label htmlFor={`${fieldId}-client`} className="form-label">대상자 (선택)</label>
+          <select id={`${fieldId}-client`} value={clientId} onChange={(e) => setClientId(e.target.value)} className="form-select">
             {hasRole(user, "admin") && <option value="">센터 공통</option>}
             {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">내용</label>
+          <label htmlFor={`${fieldId}-content`} className="form-label">내용</label>
           <textarea
+            id={`${fieldId}-content`}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            className="w-full border rounded px-2 py-1.5 text-sm resize-none h-20"
+            className="form-input h-20 py-2 resize-none"
             placeholder="일정 내용 입력"
             autoFocus
           />
         </div>
         <div>
-          <label className="flex items-center gap-2 text-xs font-medium text-gray-600 cursor-pointer">
+          <label className="flex items-center gap-2 text-base cursor-pointer min-h-[44px]">
             <input
               type="checkbox"
               checked={hasTime}
               onChange={(e) => setHasTime(e.target.checked)}
-              className="accent-amber-500"
+              className="w-5 h-5 accent-amber-500"
             />
             시간 지정
           </label>
           {hasTime && (
             <div className="flex gap-2 mt-2">
               <div className="flex-1">
-                <label className="block text-xs text-gray-500 mb-1">시작</label>
-                <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+                <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
+                <input id={`${fieldId}-start`} type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="form-input" />
               </div>
               <div className="flex-1">
-                <label className="block text-xs text-gray-500 mb-1">종료</label>
-                <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+                <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
+                <input id={`${fieldId}-end`} type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="form-input" />
               </div>
             </div>
           )}

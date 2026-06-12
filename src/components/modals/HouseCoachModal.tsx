@@ -1,6 +1,6 @@
 // src/components/modals/HouseCoachModal.tsx
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveHouseCoachShift, deleteHouseCoachShift } from "@/services/house-coach.service";
@@ -17,6 +17,7 @@ interface Props {
 
 export function HouseCoachModal({ state, coaches, onClose }: Props) {
   const { user } = useAuth();
+  const fieldId = useId();
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState({
     coachId: "", startTime: "20:00", endTime: "08:00",
@@ -98,47 +99,48 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "주거코치 근무 추가" : "주거코치 근무 수정"}>
       <div className="space-y-3">
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">날짜 (근무 시작일)</label>
-          <p className="text-sm text-gray-800">{state.date}</p>
+          <span className="form-label">날짜 (근무 시작일)</span>
+          <p className="text-base text-foreground">{state.date}</p>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">주거코치</label>
-          <select value={form.coachId} onChange={(e) => set("coachId", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
+          <label htmlFor={`${fieldId}-coach`} className="form-label">주거코치</label>
+          <select id={`${fieldId}-coach`} value={form.coachId} onChange={(e) => set("coachId", e.target.value)} className="form-select">
             <option value="">선택</option>
             {coaches.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div className="flex gap-2">
           <div className="flex-1">
-            <label className="block text-xs font-medium text-gray-600 mb-1">시작</label>
-            <input type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+            <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
+            <input id={`${fieldId}-start`} type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="form-input" />
           </div>
           <div className="flex-1">
-            <label className="block text-xs font-medium text-gray-600 mb-1">종료</label>
-            <input type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+            <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
+            <input id={`${fieldId}-end`} type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="form-input" />
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
-          <input type="checkbox" checked={form.isOvernightEnd} onChange={(e) => set("isOvernightEnd", e.target.checked)} className="accent-purple-600" />
+        <label className="flex items-center gap-2 text-base cursor-pointer select-none min-h-[44px]">
+          <input type="checkbox" checked={form.isOvernightEnd} onChange={(e) => set("isOvernightEnd", e.target.checked)} className="w-5 h-5 accent-purple-600" />
           익일 종료 (야간 근무)
         </label>
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">휴게시간</label>
+          <label htmlFor={`${fieldId}-break`} className="form-label">휴게시간</label>
           <div className="flex items-center gap-2">
             <input
+              id={`${fieldId}-break`}
               type="number"
               min={0}
               step={30}
               value={form.breakMinutes}
               onChange={(e) => set("breakMinutes", Math.max(0, Number(e.target.value)))}
-              className="w-24 border rounded px-2 py-1.5 text-sm"
+              className="form-input w-28 text-right"
             />
-            <span className="text-sm text-gray-500">분</span>
+            <span className="text-base text-muted-foreground">분</span>
           </div>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">메모</label>
-          <input type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" placeholder="선택사항" />
+          <label htmlFor={`${fieldId}-note`} className="form-label">메모</label>
+          <input id={`${fieldId}-note`} type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="form-input" placeholder="선택사항" />
         </div>
         <div className="flex items-center justify-between pt-2">
           {state.mode === "edit" && <Button variant="danger" size="sm" onClick={handleDelete} disabled={isSaving}>삭제</Button>}

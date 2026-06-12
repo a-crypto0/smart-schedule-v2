@@ -1,6 +1,6 @@
 // src/components/ui/Modal.tsx
 "use client";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 
 interface ModalProps {
   isOpen: boolean;
@@ -10,11 +10,14 @@ interface ModalProps {
 }
 
 export function Modal({ isOpen, onClose, title, children }: ModalProps) {
+  const titleId = useId();
+
   useEffect(() => {
+    if (!isOpen) return;
     const handler = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -22,12 +25,27 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       {/* Mobile: bottom sheet / Desktop: centered modal */}
-      <div className="relative z-10 w-full sm:max-w-md sm:rounded-xl rounded-t-2xl bg-white shadow-xl mx-0 sm:mx-4">
-        <div className="flex items-center justify-between border-b px-5 py-4">
-          <h2 className="text-base font-semibold text-gray-800">{title}</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative z-10 w-full sm:max-w-md sm:rounded-xl rounded-t-2xl bg-card shadow-xl mx-0 sm:mx-4"
+      >
+        <div className="flex items-center justify-between border-b border-border px-5 py-3">
+          <h2 id={titleId} className="text-base font-semibold text-foreground">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="닫기"
+            className="w-11 h-11 -mr-3 flex items-center justify-center rounded-lg text-muted-foreground
+                       hover:text-foreground hover:bg-muted transition-colors text-xl leading-none"
+          >
+            &times;
+          </button>
         </div>
-        <div className="px-5 py-4 max-h-[80vh] overflow-y-auto">{children}</div>
+        <div className="px-5 py-4 max-h-[80dvh] overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
+          {children}
+        </div>
       </div>
     </div>
   );

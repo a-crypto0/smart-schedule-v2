@@ -1,16 +1,24 @@
 // src/app/change-password/page.tsx
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { changeOwnPassword } from "@/services/settings.service";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import toast from "react-hot-toast";
+
+interface FieldErrors {
+  newPassword?: string;
+  confirm?: string;
+}
 
 export default function ChangePasswordPage() {
   const { user, loading, logout, refreshUser } = useAuth();
   const router = useRouter();
+  const id = useId();
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -31,14 +39,11 @@ export default function ChangePasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
-    if (newPassword.length < 6) {
-      toast.error("비밀번호는 6자 이상이어야 합니다.");
-      return;
-    }
-    if (newPassword !== confirm) {
-      toast.error("비밀번호가 일치하지 않습니다.");
-      return;
-    }
+    const next: FieldErrors = {};
+    if (newPassword.length < 6) next.newPassword = "비밀번호는 6자 이상이어야 합니다.";
+    if (newPassword !== confirm) next.confirm = "비밀번호가 일치하지 않습니다.";
+    setErrors(next);
+    if (next.newPassword || next.confirm) return;
     setSaving(true);
     try {
       await changeOwnPassword(newPassword);
@@ -64,34 +69,34 @@ export default function ChangePasswordPage() {
         </div>
 
         <div className="bg-card rounded-2xl shadow-lg border border-border p-8">
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">새 비밀번호</label>
-              <input
-                type="password"
+              <label htmlFor={`${id}-new`} className="form-label">새 비밀번호</label>
+              <PasswordInput
+                id={`${id}-new`}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full border border-border rounded-lg px-4 py-2.5 text-sm bg-background text-foreground
-                           placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 placeholder="6자 이상"
+                aria-invalid={errors.newPassword ? "true" : undefined}
                 autoFocus
               />
+              {errors.newPassword && <p className="form-error">{errors.newPassword}</p>}
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">새 비밀번호 확인</label>
-              <input
-                type="password"
+              <label htmlFor={`${id}-confirm`} className="form-label">새 비밀번호 확인</label>
+              <PasswordInput
+                id={`${id}-confirm`}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
-                className="w-full border border-border rounded-lg px-4 py-2.5 text-sm bg-background text-foreground
-                           placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 placeholder="새 비밀번호 다시 입력"
+                aria-invalid={errors.confirm ? "true" : undefined}
               />
+              {errors.confirm && <p className="form-error">{errors.confirm}</p>}
             </div>
             <button
               type="submit"
               disabled={saving}
-              className="w-full bg-primary text-primary-foreground py-2.5 rounded-lg text-sm font-semibold
+              className="w-full bg-primary text-primary-foreground h-11 rounded-lg text-base font-semibold
                          hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-150"
             >
               {saving ? "변경 중..." : "비밀번호 변경하고 시작하기"}

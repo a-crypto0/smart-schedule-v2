@@ -87,6 +87,34 @@
   @apply text-xs font-medium text-muted-foreground uppercase tracking-wide;
 }
 
+/* Form styles — 모달/로그인 등 일반 폼 표준 (44px 터치 + 16px = iOS 포커스 줌 방지)
+   데스크톱 밀집 설정 화면은 .settings-input(h-9) 유지 */
+.form-input {
+  @apply w-full h-11 px-3 text-base bg-background text-foreground border border-input rounded-lg
+         placeholder:text-muted-foreground
+         focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
+         transition-all duration-150;
+}
+
+.form-select {
+  @apply w-full h-11 px-3 text-base bg-background text-foreground border border-input rounded-lg
+         focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
+         transition-all duration-150 cursor-pointer;
+}
+
+.form-label {
+  @apply block text-sm font-medium text-foreground mb-1.5;
+}
+
+.form-error {
+  @apply text-sm text-destructive mt-1;
+}
+
+.form-input[aria-invalid="true"],
+.form-select[aria-invalid="true"] {
+  @apply border-destructive focus:ring-destructive/20 focus:border-destructive;
+}
+
 /* Card animations */
 .schedule-card {
   @apply transition-all duration-150 ease-out;

@@ -85,16 +85,22 @@ function ServiceLimitModal({
     client.돌봄코치AnnualLimit !== undefined ? String(client.돌봄코치AnnualLimit) : "",
   );
 
+  // 필드 단위 검증 오류 (키: voucher-복지부, dayActivity, limit-시니어 등)
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
   const parseH = (v: string) => (v.trim() === "" ? undefined : Number(v.trim()));
   const parseAmt = (v: string) => (v.trim() === "" ? undefined : Number(v.trim().replace(/,/g, "")));
 
   const handleSave = async () => {
+    // 필드 단위 검증 — 오류는 모아서 해당 입력 밑에 표시
+    const errs: Record<string, string> = {};
+
     // 활동지원 바우처 파싱
     const voucherParsed: { 복지부?: number; 서울시?: number; 지역구?: number } = {};
     for (const k of ["복지부", "서울시", "지역구"] as const) {
       const n = parseH(voucher[k]);
       if (n !== undefined) {
-        if (isNaN(n) || n < 0) { toast.error(`활동지원 ${k}: 올바른 시간을 입력해주세요.`); return; }
+        if (isNaN(n) || n < 0) { errs[`voucher-${k}`] = "올바른 시간을 입력해주세요."; continue; }
         voucherParsed[k] = n;
       }
     }
@@ -103,29 +109,29 @@ function ServiceLimitModal({
     // 주간활동 한도 파싱
     const dayN = parseH(dayActivityLimit);
     if (dayN !== undefined && (isNaN(dayN) || dayN < 0)) {
-      toast.error("주간활동: 올바른 시간을 입력해주세요."); return;
+      errs["dayActivity"] = "올바른 시간을 입력해주세요.";
     }
 
     // 주간활동 확장형 파싱 (체크 시 시간 필수)
     const dayExtN = dayActivityExtended ? parseH(dayActivityExtendedHours) : undefined;
     if (dayActivityExtended && (dayExtN === undefined || isNaN(dayExtN) || dayExtN < 0)) {
-      toast.error("주간활동 확장형: 올바른 시간을 입력해주세요."); return;
+      errs["dayActivityExtended"] = "확장형 시간을 입력해주세요.";
     }
 
     // 장기요양 금액 파싱
     const ltcAmountN = parseAmt(ltcAmount);
     if (ltcAmountN !== undefined && (isNaN(ltcAmountN) || ltcAmountN < 0)) {
-      toast.error("장기요양 월 급여 한도: 올바른 금액을 입력해주세요."); return;
+      errs["ltcAmount"] = "올바른 금액을 입력해주세요.";
     }
 
     // 서비스 한도 통합
     const serviceLimits: Record<string, number> = {};
     if (activityTotal > 0) serviceLimits["활동지원"] = activityTotal;
-    if (dayN !== undefined) serviceLimits["주간활동"] = dayN;
+    if (dayN !== undefined && !errs["dayActivity"]) serviceLimits["주간활동"] = dayN;
     for (const s of LTC_SERVICES) {
       const n = parseH(ltcLimits[s]);
       if (n !== undefined) {
-        if (isNaN(n) || n < 0) { toast.error(`${s}: 올바른 시간을 입력해주세요.`); return; }
+        if (isNaN(n) || n < 0) { errs[`limit-${s}`] = "올바른 시간을 입력해주세요."; continue; }
         serviceLimits[s] = n;
       }
     }
@@ -133,13 +139,12 @@ function ServiceLimitModal({
       const n = parseH(limits[s]);
       if (n !== undefined) {
         if (isNaN(n) || n < 0) {
-          const unit = s === "시니어" ? "회" : "시간";
-          toast.error(`${s}: 올바른 ${unit}을 입력해주세요.`);
-          return;
+          errs[`limit-${s}`] = s === "시니어" ? "올바른 회차를 입력해주세요." : "올바른 시간을 입력해주세요.";
+          continue;
         }
         if (s === "시니어" && !Number.isInteger(n)) {
-          toast.error("시니어: 정수만 입력 가능합니다.");
-          return;
+          errs[`limit-${s}`] = "정수만 입력 가능합니다.";
+          continue;
         }
         serviceLimits[s] = n;
       }
@@ -148,14 +153,20 @@ function ServiceLimitModal({
     // 돌봄코치 연간 한도
     const annualN = parseH(careCoachAnnual);
     if (annualN !== undefined && (isNaN(annualN) || annualN < 0)) {
-      toast.error("돌봄코치 연간 한도: 올바른 시간을 입력해주세요."); return;
+      errs["careCoachAnnual"] = "올바른 시간을 입력해주세요.";
     }
 
     // 복지부 이월 설정 파싱
     const carryoverStartMonthN = parseInt(carryoverStartMonth, 10);
     const initialCarryoverN = parseH(initialCarryover);
     if (initialCarryoverN !== undefined && (isNaN(initialCarryoverN) || initialCarryoverN < 0)) {
-      toast.error("복지부 시작 이월값: 올바른 시간을 입력해주세요."); return;
+      errs["initialCarryover"] = "올바른 시간을 입력해주세요.";
+    }
+
+    setErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      toast.error("입력값을 확인해주세요.");
+      return;
     }
 
     try {
@@ -220,16 +231,20 @@ function ServiceLimitModal({
           </div>
           <div className="ml-4 space-y-1">
             {(["복지부", "서울시", "지역구"] as const).map((t) => (
-              <div key={t} className="flex items-center gap-2">
-                <span className="text-xs text-gray-500 w-14">{t}{t === "복지부" ? " ↺" : ""}</span>
-                <input
-                  type="number" min="0"
-                  value={voucher[t]}
-                  onChange={(e) => setVoucher((v) => ({ ...v, [t]: e.target.value }))}
-                  placeholder="—"
-                  className="border rounded px-2 py-1 text-xs w-20 text-right"
-                />
-                <span className="text-xs text-gray-400">h</span>
+              <div key={t}>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-gray-500 w-14">{t}{t === "복지부" ? " ↺" : ""}</span>
+                  <input
+                    type="number" min="0"
+                    value={voucher[t]}
+                    onChange={(e) => setVoucher((v) => ({ ...v, [t]: e.target.value }))}
+                    placeholder="—"
+                    aria-invalid={errors[`voucher-${t}`] ? "true" : undefined}
+                    className={`border rounded px-2 py-1 text-xs w-20 text-right ${errors[`voucher-${t}`] ? "border-destructive" : ""}`}
+                  />
+                  <span className="text-xs text-gray-400">h</span>
+                </div>
+                {errors[`voucher-${t}`] && <p className="form-error ml-16">{errors[`voucher-${t}`]}</p>}
               </div>
             ))}
           </div>
@@ -258,10 +273,12 @@ function ServiceLimitModal({
                 value={initialCarryover}
                 onChange={(e) => setInitialCarryover(e.target.value)}
                 placeholder="—"
-                className="border rounded px-2 py-1 text-xs flex-1 text-right"
+                aria-invalid={errors["initialCarryover"] ? "true" : undefined}
+                className={`border rounded px-2 py-1 text-xs flex-1 text-right ${errors["initialCarryover"] ? "border-destructive" : ""}`}
               />
               <span className="text-xs text-gray-400">h</span>
             </div>
+            {errors["initialCarryover"] && <p className="form-error ml-16">{errors["initialCarryover"]}</p>}
           </div>
         </div>
 
@@ -276,11 +293,13 @@ function ServiceLimitModal({
                 value={dayActivityLimit}
                 onChange={(e) => setDayActivityLimit(e.target.value)}
                 placeholder="—"
-                className="border rounded px-2 py-1 text-sm w-20 text-right"
+                aria-invalid={errors["dayActivity"] ? "true" : undefined}
+                className={`border rounded px-2 py-1 text-sm w-20 text-right ${errors["dayActivity"] ? "border-destructive" : ""}`}
               />
               <span className="text-xs text-gray-400">h</span>
             </div>
           </div>
+          {errors["dayActivity"] && <p className="form-error text-right">{errors["dayActivity"]}</p>}
           <div className="ml-4 mt-1.5 flex items-center gap-2">
             <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
               <input
@@ -298,13 +317,15 @@ function ServiceLimitModal({
                   value={dayActivityExtendedHours}
                   onChange={(e) => setDayActivityExtendedHours(e.target.value)}
                   placeholder="—"
-                  className="border rounded px-2 py-1 text-xs w-20 text-right"
+                  aria-invalid={errors["dayActivityExtended"] ? "true" : undefined}
+                  className={`border rounded px-2 py-1 text-xs w-20 text-right ${errors["dayActivityExtended"] ? "border-destructive" : ""}`}
                 />
                 <span className="text-xs text-gray-400">h</span>
                 <span className="text-[11px] text-gray-400">활동지원 한도에서 차감</span>
               </>
             )}
           </div>
+          {errors["dayActivityExtended"] && <p className="form-error ml-4">{errors["dayActivityExtended"]}</p>}
         </div>
 
         {/* 장기요양: 등급 + 월 급여 한도 + 서비스별 시간 */}
@@ -332,22 +353,28 @@ function ServiceLimitModal({
                 value={ltcAmount}
                 onChange={(e) => setLtcAmount(e.target.value)}
                 placeholder="—"
-                className="border rounded px-2 py-1 text-xs w-32 text-right"
+                aria-invalid={errors["ltcAmount"] ? "true" : undefined}
+                className={`border rounded px-2 py-1 text-xs w-32 text-right ${errors["ltcAmount"] ? "border-destructive" : ""}`}
               />
               <span className="text-xs text-gray-400">원</span>
             </div>
+            {errors["ltcAmount"] && <p className="form-error ml-16">{errors["ltcAmount"]}</p>}
             {LTC_SERVICES.map((s) => (
-              <div key={s} className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }} />
-                <span className="text-xs text-gray-600 w-12">{s}</span>
-                <input
-                  type="number" min="0"
-                  value={ltcLimits[s]}
-                  onChange={(e) => setLtcLimits((l) => ({ ...l, [s]: e.target.value }))}
-                  placeholder="—"
-                  className="border rounded px-2 py-1 text-xs w-20 text-right"
-                />
-                <span className="text-xs text-gray-400">h</span>
+              <div key={s}>
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }} />
+                  <span className="text-xs text-gray-600 w-12">{s}</span>
+                  <input
+                    type="number" min="0"
+                    value={ltcLimits[s]}
+                    onChange={(e) => setLtcLimits((l) => ({ ...l, [s]: e.target.value }))}
+                    placeholder="—"
+                    aria-invalid={errors[`limit-${s}`] ? "true" : undefined}
+                    className={`border rounded px-2 py-1 text-xs w-20 text-right ${errors[`limit-${s}`] ? "border-destructive" : ""}`}
+                  />
+                  <span className="text-xs text-gray-400">h</span>
+                </div>
+                {errors[`limit-${s}`] && <p className="form-error ml-16">{errors[`limit-${s}`]}</p>}
               </div>
             ))}
           </div>
@@ -365,11 +392,13 @@ function ServiceLimitModal({
                   value={limits[s]}
                   onChange={(e) => setLimits((l) => ({ ...l, [s]: e.target.value }))}
                   placeholder="—"
-                  className="border rounded px-2 py-1 text-sm w-20 text-right"
+                  aria-invalid={errors[`limit-${s}`] ? "true" : undefined}
+                  className={`border rounded px-2 py-1 text-sm w-20 text-right ${errors[`limit-${s}`] ? "border-destructive" : ""}`}
                 />
                 <span className="text-xs text-gray-400">{s === "시니어" ? "회" : "h"}</span>
               </div>
             </div>
+            {errors[`limit-${s}`] && <p className="form-error text-right">{errors[`limit-${s}`]}</p>}
             {s === "돌봄코치" && hasCareCoachLimit && (
               <div className="ml-5 mt-1.5 flex items-center gap-2">
                 <span className="text-xs text-gray-500">연간 풀:</span>
@@ -378,11 +407,13 @@ function ServiceLimitModal({
                   value={careCoachAnnual}
                   onChange={(e) => setCareCoachAnnual(e.target.value)}
                   placeholder="240"
-                  className="border rounded px-2 py-1 text-xs w-20 text-right"
+                  aria-invalid={errors["careCoachAnnual"] ? "true" : undefined}
+                  className={`border rounded px-2 py-1 text-xs w-20 text-right ${errors["careCoachAnnual"] ? "border-destructive" : ""}`}
                 />
                 <span className="text-xs text-gray-400">h</span>
               </div>
             )}
+            {s === "돌봄코치" && errors["careCoachAnnual"] && <p className="form-error ml-5">{errors["careCoachAnnual"]}</p>}
           </div>
         ))}
 

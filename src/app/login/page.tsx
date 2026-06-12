@@ -1,15 +1,23 @@
 // src/app/login/page.tsx
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
-import toast from "react-hot-toast";
+import { PasswordInput } from "@/components/ui/PasswordInput";
+
+interface FieldErrors {
+  loginId?: string;
+  password?: string;
+  form?: string;
+}
 
 export default function LoginPage() {
   const { login, user } = useAuth();
   const router = useRouter();
+  const id = useId();
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
 
   if (user) {
@@ -19,13 +27,18 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!loginId || !password) return;
+    const next: FieldErrors = {};
+    if (!loginId.trim()) next.loginId = "아이디를 입력해주세요.";
+    if (!password) next.password = "비밀번호를 입력해주세요.";
+    setErrors(next);
+    if (next.loginId || next.password) return;
+
     setLoading(true);
     try {
       await login(loginId, password);
       router.replace("/dashboard");
     } catch {
-      toast.error("아이디 또는 비밀번호가 올바르지 않습니다.");
+      setErrors({ form: "아이디 또는 비밀번호가 올바르지 않습니다." });
     } finally {
       setLoading(false);
     }
@@ -47,45 +60,48 @@ export default function LoginPage() {
 
         {/* Login Card */}
         <div className="bg-card rounded-2xl shadow-lg border border-border p-8">
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+            {errors.form && (
+              <p className="rounded-lg bg-destructive/10 text-destructive text-sm px-3 py-2.5" role="alert">
+                {errors.form}
+              </p>
+            )}
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">아이디</label>
+              <label htmlFor={`${id}-loginId`} className="form-label">아이디</label>
               <input
+                id={`${id}-loginId`}
                 type="text"
                 value={loginId}
                 onChange={(e) => setLoginId(e.target.value)}
-                className="w-full border border-border rounded-lg px-4 py-2.5 text-sm bg-background text-foreground 
-                           placeholder:text-muted-foreground
-                           focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
-                           transition-all duration-150"
+                className="form-input"
                 placeholder="아이디를 입력하세요"
+                aria-invalid={errors.loginId ? "true" : undefined}
                 autoFocus
               />
+              {errors.loginId && <p className="form-error">{errors.loginId}</p>}
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">비밀번호</label>
-              <input
-                type="password"
+              <label htmlFor={`${id}-password`} className="form-label">비밀번호</label>
+              <PasswordInput
+                id={`${id}-password`}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full border border-border rounded-lg px-4 py-2.5 text-sm bg-background text-foreground
-                           placeholder:text-muted-foreground
-                           focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
-                           transition-all duration-150"
                 placeholder="비밀번호를 입력하세요"
+                aria-invalid={errors.password ? "true" : undefined}
               />
+              {errors.password && <p className="form-error">{errors.password}</p>}
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-primary text-primary-foreground py-2.5 rounded-lg text-sm font-semibold 
+              className="w-full bg-primary text-primary-foreground h-11 rounded-lg text-base font-semibold
                          hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed
                          shadow-sm hover:shadow-md
                          transition-all duration-150 flex items-center justify-center gap-2"
             >
               {loading ? (
                 <>
-                  <div className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
+                  <div className="w-5 h-5 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
                   로그인 중...
                 </>
               ) : (
