@@ -144,3 +144,15 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **디자인 개선(달력)**: ScheduleCard 색상 반전(연한 틴트 카드+진한 글자+솔리드 약어 배지, `SERVICE_COLOR_STYLES` 대비 ≥4.5:1), 이름 표시 모드(`scheduleDisplay.ts` — worker는 대상자명, 복수 대상자는 "대상자·인력"), 색상 범례(`ServiceLegend`), 아젠다 목록 뷰(`AgendaView`+`utils/agenda.ts`, worker/모바일 기본·localStorage `calendarViewMode` 영속), dnd-kit Mouse/Touch 센서 분리(터치 스크롤 허용, 250ms 롱프레스 드래그), worker `/calendar` 직접 진입 빈 화면 수정.
 - **PWA**: `src/app/manifest.ts`(standalone, start_url=/dashboard) + `public/icons/*`(재생성: `node scripts/generate-pwa-icons.js`, sharp는 Next 동반 의존성) + iOS `appleWebApp` 메타 + 대시보드 `InstallPrompt`(Android beforeinstallprompt / iOS 수동 안내). 서비스 워커는 의도적으로 미도입(인증 HTML 캐싱 리스크) — 오프라인 열람이 필요해지면 Firestore `persistentLocalCache` 또는 serwist를 별도 검토. 스토어 출시가 필요해지면 Capacitor 래핑(4~6주, Apple $99/yr + Play $25)을 별도 프로젝트로 진행.
 - `smoke:http`가 `/manifest.webmanifest`도 점검.
+
+## 디자인 개선 2차 (claude/wizardly-heisenberg-2ik2k1, 2026-06-12)
+
+리서치(Material 3·KWCAG 2.2·토스/Deputy 패턴) 기반 앱 전반 개선. **다크모드는 의도적 제외**(고령 사용자 연구: 인지 성능 저하·글자 후광 — 라이트 기본, 추후 선택 옵션만 검토).
+
+- **모바일 하단 탭 바**: `layout/BottomTabBar.tsx`(+`utils/navigation.ts` getBottomTabs — worker/coach 2탭, admin/staff 3탭), 아이콘+라벨 상시, safe-area 보정, md 이상은 기존 헤더 내비(`hidden md:flex`). 설정 탭바에 우측 페이드 스크롤 단서 + 활성 탭 자동 노출. 로그아웃 확인 모달.
+- **폼 표준**: `.form-input`/`.form-select`(h-11=44px 터치, **text-base=iOS 포커스 줌 방지**)/`.form-label`/`.form-error` + `aria-invalid` 스타일 — 모달/로그인용. 밀집 설정 화면은 `.settings-input`(h-9) 유지(후속 통합 과제). `ui/PasswordInput`(표시 토글), 로그인·비밀번호 변경·모달 3종 htmlFor/id 연결, 한도 모달 필드 단위 오류. `ui/Modal`은 role=dialog + 44px 닫기 + Esc isOpen 게이트 + 80dvh.
+- **글자 크기 설정**: `ui/FontSizeControl`(대시보드 하단 — worker/coach 도달 가능 유일 위치), html[data-font-scale] 112.5%/125% + localStorage `fontScale`, 루트 레이아웃 부트스트랩 스크립트(suppressHydrationWarning). **인쇄는 항상 font-size 100% 고정**(print 블록). px 고정 글자는 text-xs(rem)로 전환 — **예외: ScheduleCard 배지 text-[10px]**(calendar-print.ts가 리터럴 클래스에 의존). `--muted-foreground` 42%(대비 5.5:1).
+- **대시보드**: `dashboard/NextShiftHero`(worker 다음 근무, `isWorkerOnlyUser` — utils/roles로 추출), `ui/Skeleton` + 구독 첫 스냅샷 플래그(대시보드·아젠다 뷰), worker 스탯 2개 축소, 빈 상태 CTA(44px), SummaryPanel 토큰화 + max-w-[90vw] + no-print.
+- **z-index 맵**: backdrop z-30 < 헤더/하단 탭/SummaryPanel z-40 < Modal z-50.
+- **localStorage 키**: calendarViewMode, calendarLegendOpen, pwaInstallDismissed, patternGroupState, fontScale.
+- 범위 외 기록: 설정 테이블 모바일(AccountList는 이미 카드형 — 작업 불요 확인; PayrollPanel/RateTablePanel은 가로 스크롤+고정 첫 열 권장), 하단 탭용 별도 워커 탭, 다크모드.
