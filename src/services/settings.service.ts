@@ -192,6 +192,41 @@ export async function createAccount(
   }
 }
 
+export async function updateAccount(
+  uid: string,
+  data: { name?: string; roles?: UserRole[] },
+): Promise<void> {
+  const idToken = await getRequiredIdToken();
+  const response = await fetch(`/api/admin/users/${uid}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || "Failed to update account");
+  }
+}
+
+export async function changeOwnPassword(newPassword: string): Promise<void> {
+  const idToken = await getRequiredIdToken();
+  const response = await fetch("/api/account/password", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ newPassword }),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || "Failed to change password");
+  }
+}
+
 export async function toggleUserActive(uid: string, isActive: boolean): Promise<void> {
   const idToken = await getRequiredIdToken();
   const response = await fetch(`/api/admin/users/${uid}/active`, {

@@ -13,7 +13,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   if (user) {
-    router.replace("/dashboard");
+    router.replace(user.mustChangePassword ? "/change-password" : "/dashboard");
     return null;
   }
 

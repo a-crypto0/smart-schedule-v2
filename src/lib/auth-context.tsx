@@ -16,6 +16,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (loginId: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
   isAdmin: () => boolean;
   isStaff: () => boolean;
 }
@@ -57,11 +58,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   };
 
+  const refreshUser = useCallback(async () => {
+    const firebaseUser = auth.currentUser;
+    if (!firebaseUser) {
+      setUser(null);
+      return;
+    }
+    const snap = await getDoc(doc(db, "users", firebaseUser.uid));
+    if (!snap.exists()) return;
+    const data = snap.data() as AppUser;
+    if (data.isActive) {
+      setUser({ ...data, uid: firebaseUser.uid });
+    } else {
+      await signOut(auth);
+      setUser(null);
+    }
+  }, []);
+
   const isAdmin = useCallback(() => hasRole(user, "admin"), [user]);
   const isStaff = useCallback(() => hasRole(user, "staff"), [user]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, isAdmin, isStaff }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser, isAdmin, isStaff }}>
       {children}
     </AuthContext.Provider>
   );

@@ -18,8 +18,10 @@ export type HolidayAuditAction = "holiday.upsert" | "holiday.delete";
 export type SettingsAuditAction = "settings.holidayApiKey.update";
 export type UserAdminAuditAction =
   | "admin.account.create"
+  | "admin.account.update"
   | "admin.user.active.update"
-  | "admin.password.reset";
+  | "admin.password.reset"
+  | "account.password.change";
 export type SystemAdminAuditAction = "admin.data.reset";
 export type AuditAction =
   | ScheduleAuditAction

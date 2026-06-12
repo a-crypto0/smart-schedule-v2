@@ -27,8 +27,10 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "holiday.delete": "공휴일 삭제",
   "settings.holidayApiKey.update": "공휴일 API 키 변경",
   "admin.account.create": "계정 생성",
+  "admin.account.update": "계정 수정",
   "admin.user.active.update": "계정 활성 상태 변경",
   "admin.password.reset": "비밀번호 초기화",
+  "account.password.change": "비밀번호 변경",
   "admin.data.reset": "데이터 초기화",
 };
 

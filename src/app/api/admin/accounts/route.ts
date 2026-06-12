@@ -30,6 +30,7 @@ export async function POST(request: NextRequest) {
       roles,
       email,
       isActive: true,
+      mustChangePassword: true, // 관리자가 설정한 비밀번호는 임시 — 첫 로그인 시 변경 강제
       createdAt: now,
     };
     const batch = adminDb.batch();

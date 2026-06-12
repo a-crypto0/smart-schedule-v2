@@ -18,6 +18,8 @@ export interface AppUser {
   roles?: UserRole[];
   email: string;     // loginId@center.local (Firebase Auth virtual email)
   isActive: boolean;
+  // true면 첫 로그인(또는 관리자 초기화) 후 본인이 비밀번호를 변경할 때까지 강제한다.
+  mustChangePassword?: boolean;
   createdAt: ISOTimestamp;
 }
 

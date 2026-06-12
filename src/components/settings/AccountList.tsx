@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import { subscribeAllUsers, createAccount, toggleUserActive, resetAccountPassword } from "@/services/settings.service";
+import { subscribeAllUsers, createAccount, updateAccount, toggleUserActive, resetAccountPassword } from "@/services/settings.service";
 import { ROLE_LABELS, formatRoleLabels } from "@/constants";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { getUserRoles } from "@/utils/roles";
 import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
@@ -17,11 +18,97 @@ const ROLE_BADGES: Record<UserRole, string> = {
   worker: "bg-emerald-100 text-emerald-700 border-emerald-200",
 };
 
+const UPDATE_ERROR_LABELS: Record<string, string> = {
+  "cannot-remove-own-admin": "본인 계정의 관리자 역할은 제거할 수 없습니다.",
+  "invalid-name": "이름이 올바르지 않습니다.",
+  "invalid-roles": "역할을 1개 이상 선택해주세요.",
+};
+
+function EditAccountModal({
+  account,
+  onClose,
+  onResetPassword,
+}: {
+  account: AppUser;
+  onClose: () => void;
+  onResetPassword: () => void;
+}) {
+  const [name, setName] = useState(account.name);
+  const [roles, setRoles] = useState<UserRole[]>(getUserRoles(account));
+  const [saving, setSaving] = useState(false);
+
+  const toggleRole = (r: UserRole) =>
+    setRoles((prev) => (prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r]));
+
+  const handleSave = async () => {
+    if (!name.trim()) { toast.error("이름을 입력해주세요."); return; }
+    if (roles.length === 0) { toast.error("역할을 1개 이상 선택해주세요."); return; }
+    setSaving(true);
+    try {
+      await updateAccount(account.uid, { name: name.trim(), roles });
+      toast.success("계정이 수정됐습니다.");
+      onClose();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "수정 실패";
+      toast.error(UPDATE_ERROR_LABELS[msg] ?? msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title={`${account.loginId} — 계정 수정`}>
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs font-medium text-muted-foreground mb-1">이름</label>
+          <input value={name} onChange={(e) => setName(e.target.value)} className="settings-input w-full" />
+        </div>
+        <div>
+          <p className="text-xs font-medium text-muted-foreground mb-1.5">역할 (여러 개 선택 가능 — 겸직 지원)</p>
+          <div className="flex flex-wrap gap-2">
+            {ROLES.map((r) => {
+              const checked = roles.includes(r);
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => toggleRole(r)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                    checked
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-card text-muted-foreground border-border hover:border-primary/50"
+                  }`}
+                >
+                  {ROLE_LABELS[r]}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="flex items-center justify-between pt-3 border-t border-border">
+          <button
+            type="button"
+            onClick={onResetPassword}
+            className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+          >
+            🔑 비밀번호 재설정
+          </button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" onClick={onClose} disabled={saving}>취소</Button>
+            <Button size="sm" onClick={handleSave} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function AccountList() {
   const [accounts, setAccounts] = useState<AppUser[]>([]);
   const [form, setForm] = useState({ name: "", loginId: "", password: "", roles: ["worker"] as UserRole[] });
   const [adding, setAdding] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editTarget, setEditTarget] = useState<AppUser | null>(null);
 
   // CSV 업로드 상태
   const [csvPreview, setCSVPreview] = useState<ParsedAccount[]>([]);
@@ -254,6 +341,9 @@ export function AccountList() {
               })}
             </div>
           </div>
+          <p className="text-xs text-muted-foreground">
+            입력한 비밀번호는 <span className="font-medium text-foreground">임시 비밀번호</span>입니다. 사용자가 첫 로그인 시 직접 변경합니다.
+          </p>
           <Button size="sm" onClick={handleAdd} disabled={adding}>
             {adding ? "생성 중..." : "계정 생성"}
           </Button>
@@ -353,7 +443,13 @@ export function AccountList() {
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-medium text-foreground truncate">{a.name}</span>
+                    <button
+                      onClick={() => setEditTarget(a)}
+                      className="text-sm font-medium text-foreground truncate hover:text-primary hover:underline"
+                      title="계정 수정"
+                    >
+                      {a.name}
+                    </button>
                     {getUserRoles(a).map((r) => (
                       <span key={r} className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${ROLE_BADGES[r]}`}>
                         {ROLE_LABELS[r]}
@@ -365,11 +461,10 @@ export function AccountList() {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
-                  onClick={() => handleResetPasswordClick(a.uid, a.name)}
-                  className="text-xs text-blue-600 hover:text-blue-700 transition-colors"
-                  title="비밀번호 재설정"
+                  onClick={() => setEditTarget(a)}
+                  className="text-xs text-primary hover:underline transition-colors"
                 >
-                  🔑
+                  수정
                 </button>
                 <button
                   onClick={() => handleToggle(a.uid, a.isActive)}
@@ -399,7 +494,13 @@ export function AccountList() {
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-foreground truncate line-through">{a.name}</span>
+                      <button
+                        onClick={() => setEditTarget(a)}
+                        className="text-sm font-medium text-foreground truncate line-through hover:text-primary"
+                        title="계정 수정"
+                      >
+                        {a.name}
+                      </button>
                       <span className="text-[10px] px-1.5 py-0.5 rounded border bg-muted text-muted-foreground font-medium">
                         {formatRoleLabels(getUserRoles(a))}
                       </span>
@@ -417,6 +518,19 @@ export function AccountList() {
             ))}
           </ul>
         </div>
+      )}
+
+      {/* Edit Account Modal */}
+      {editTarget && (
+        <EditAccountModal
+          account={editTarget}
+          onClose={() => setEditTarget(null)}
+          onResetPassword={() => {
+            const target = editTarget;
+            setEditTarget(null);
+            handleResetPasswordClick(target.uid, target.name);
+          }}
+        />
       )}
 
       {/* Password Reset Modal */}
@@ -445,7 +559,7 @@ export function AccountList() {
                   </div>
                 </div>
                 <p className="text-xs text-destructive/70 mb-4">
-                  ⚠️ 이 비밀번호를 사용자에게 전달하신 후 창을 닫으세요.
+                  ⚠️ 이 비밀번호를 사용자에게 전달하신 후 창을 닫으세요. 사용자는 다음 로그인 시 비밀번호를 직접 변경해야 합니다.
                 </p>
                 <button
                   onClick={handleClosePasswordReset}

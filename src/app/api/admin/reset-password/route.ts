@@ -23,14 +23,23 @@ export async function POST(request: NextRequest) {
     const newPassword = generateTempPassword();
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
+    const userRef = adminDb.collection("users").doc(uid);
+    const userSnap = await userRef.get();
+    if (!userSnap.exists) {
+      return NextResponse.json({ error: "user-not-found" }, { status: 404 });
+    }
     await adminAuth.updateUser(uid, { password: newPassword });
-    const userSnap = await adminDb.collection("users").doc(uid).get();
-    await adminDb.collection("auditLogs").doc().set(buildUserAdminAuditLog({
+    const now = new Date().toISOString();
+    const batch = adminDb.batch();
+    // 재설정한 비밀번호도 임시 — 사용자가 다시 로그인하면 변경 강제
+    batch.update(userRef, { mustChangePassword: true });
+    batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
       action: "admin.password.reset",
       actor: { ...actor, role: "admin" },
       target: { uid, ...userSnap.data() },
-      timestamp: new Date().toISOString(),
+      timestamp: now,
     }));
+    await batch.commit();
 
     return NextResponse.json({ success: true, newPassword });
   } catch (error) {
