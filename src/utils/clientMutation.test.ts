@@ -47,6 +47,34 @@ describe("client mutation validation", () => {
     })).toThrow("invalid-client-input");
   });
 
+  it("accepts 주간활동ExtendedHours as a staff-editable service setting", () => {
+    const input = normalizeClientMutationInput({
+      id: "client-1",
+      data: { 주간활동ExtendedHours: 10.5 },
+    });
+    expect(input.data.주간활동ExtendedHours).toBe(10.5);
+    expect(() => assertClientMutationAllowed(input, "staff")).not.toThrow();
+
+    const removal = normalizeClientMutationInput({
+      id: "client-1",
+      data: {},
+      deleteFields: ["주간활동ExtendedHours"],
+    });
+    expect(() => assertClientMutationAllowed(removal, "staff")).not.toThrow();
+  });
+
+  it("rejects invalid 주간활동ExtendedHours values", () => {
+    expect(() => normalizeClientMutationInput({
+      id: "client-1",
+      data: { 주간활동ExtendedHours: -2 },
+    })).toThrow("invalid-client-input");
+
+    expect(() => normalizeClientMutationInput({
+      id: "client-1",
+      data: { 주간활동ExtendedHours: "10" },
+    })).toThrow("invalid-client-input");
+  });
+
   it("allows staff service settings but rejects assignment changes", () => {
     const serviceSettings = normalizeClientMutationInput({
       id: "client-1",

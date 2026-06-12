@@ -73,7 +73,7 @@ export function checkWorkerOverlap(
 // ── 서비스 분류 ────────────────────────────────────────────────────────────
 
 /** 기관 이용 서비스 — 방문형과 동시 이용 불가 */
-const FACILITY_SERVICES = new Set(["주간활동", "주간활동(확장형)", "데이케어"]);
+const FACILITY_SERVICES = new Set(["주간활동", "데이케어"]);
 
 /** 장기요양 방문 서비스 — 상호 간 중복 불가 */
 const LTC_VISIT_SERVICES = new Set(["방문요양", "방문목욕", "데이케어"]);

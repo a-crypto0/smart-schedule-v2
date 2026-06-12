@@ -46,6 +46,14 @@ function ServiceLimitModal({
     client.serviceLimits?.["주간활동"] !== undefined ? String(client.serviceLimits["주간활동"]) : ""
   );
 
+  // 주간활동 확장형: 설정한 시간만큼 활동지원 월 한도에서 자동 차감
+  const [dayActivityExtended, setDayActivityExtended] = useState(
+    client.주간활동ExtendedHours !== undefined
+  );
+  const [dayActivityExtendedHours, setDayActivityExtendedHours] = useState(
+    client.주간활동ExtendedHours !== undefined ? String(client.주간활동ExtendedHours) : ""
+  );
+
   // 장기요양: 등급 + 월 급여 한도 + 서비스별 시간 한도
   const LTC_SERVICES = ["방문요양", "데이케어", "방문목욕"] as const;
   const LTC_GRADES = ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원등급"] as const;
@@ -96,6 +104,12 @@ function ServiceLimitModal({
     const dayN = parseH(dayActivityLimit);
     if (dayN !== undefined && (isNaN(dayN) || dayN < 0)) {
       toast.error("주간활동: 올바른 시간을 입력해주세요."); return;
+    }
+
+    // 주간활동 확장형 파싱 (체크 시 시간 필수)
+    const dayExtN = dayActivityExtended ? parseH(dayActivityExtendedHours) : undefined;
+    if (dayActivityExtended && (dayExtN === undefined || isNaN(dayExtN) || dayExtN < 0)) {
+      toast.error("주간활동 확장형: 올바른 시간을 입력해주세요."); return;
     }
 
     // 장기요양 금액 파싱
@@ -158,6 +172,11 @@ function ServiceLimitModal({
         updates["활동지원InitialCarryover"] = initialCarryoverN;
       } else {
         deleteFields.push("활동지원InitialCarryover");
+      }
+      if (dayActivityExtended && dayExtN !== undefined) {
+        updates["주간활동ExtendedHours"] = dayExtN;
+      } else {
+        deleteFields.push("주간활동ExtendedHours");
       }
       if (ltcGrade) {
         updates["장기요양Grade"] = ltcGrade;
@@ -246,18 +265,44 @@ function ServiceLimitModal({
         </div>
 
         {/* 주간활동 */}
-        <div className="flex items-center gap-3">
-          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS["주간활동"] }} />
-          <span className="text-sm text-gray-700 flex-1">주간활동</span>
-          <div className="flex items-center gap-1">
-            <input
-              type="number" min="0"
-              value={dayActivityLimit}
-              onChange={(e) => setDayActivityLimit(e.target.value)}
-              placeholder="—"
-              className="border rounded px-2 py-1 text-sm w-20 text-right"
-            />
-            <span className="text-xs text-gray-400">h</span>
+        <div>
+          <div className="flex items-center gap-3">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS["주간활동"] }} />
+            <span className="text-sm text-gray-700 flex-1">주간활동</span>
+            <div className="flex items-center gap-1">
+              <input
+                type="number" min="0"
+                value={dayActivityLimit}
+                onChange={(e) => setDayActivityLimit(e.target.value)}
+                placeholder="—"
+                className="border rounded px-2 py-1 text-sm w-20 text-right"
+              />
+              <span className="text-xs text-gray-400">h</span>
+            </div>
+          </div>
+          <div className="ml-4 mt-1.5 flex items-center gap-2">
+            <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={dayActivityExtended}
+                onChange={(e) => setDayActivityExtended(e.target.checked)}
+                className="w-3.5 h-3.5 rounded"
+              />
+              확장형
+            </label>
+            {dayActivityExtended && (
+              <>
+                <input
+                  type="number" min="0" step="0.5"
+                  value={dayActivityExtendedHours}
+                  onChange={(e) => setDayActivityExtendedHours(e.target.value)}
+                  placeholder="—"
+                  className="border rounded px-2 py-1 text-xs w-20 text-right"
+                />
+                <span className="text-xs text-gray-400">h</span>
+                <span className="text-[11px] text-gray-400">활동지원 한도에서 차감</span>
+              </>
+            )}
           </div>
         </div>
 

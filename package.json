@@ -14,6 +14,7 @@
     "smoke:vercel-readiness": "node scripts/vercel-readiness.js",
     "smoke:vercel-readiness:strict": "node scripts/vercel-readiness.js --strict-env",
     "migrate:roles": "node scripts/migrate-roles.js",
+    "migrate:day-activity-extended": "node scripts/migrate-day-activity-extended.js",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run tests/firestore/firestore.rules.test.ts\""
   },
   "dependencies": {

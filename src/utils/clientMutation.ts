@@ -9,6 +9,7 @@ export const CLIENT_SERVICE_SETTING_FIELDS = [
   "활동지원Voucher",
   "활동지원CarryoverStartMonth",
   "활동지원InitialCarryover",
+  "주간활동ExtendedHours",
   "장기요양Grade",
   "장기요양MonthlyAmount",
   "돌봄코치AnnualLimit",
@@ -17,6 +18,7 @@ export const CLIENT_SERVICE_SETTING_FIELDS = [
 export const CLIENT_DELETE_FIELDS = [
   "활동지원Voucher",
   "활동지원InitialCarryover",
+  "주간활동ExtendedHours",
   "장기요양Grade",
   "장기요양MonthlyAmount",
   "돌봄코치AnnualLimit",
@@ -131,6 +133,10 @@ function sanitizeClientData(value: unknown): Partial<Client> {
       case "활동지원InitialCarryover":
         assertFiniteNonNegative(fieldValue);
         result.활동지원InitialCarryover = fieldValue;
+        break;
+      case "주간활동ExtendedHours":
+        assertFiniteNonNegative(fieldValue);
+        result.주간활동ExtendedHours = fieldValue;
         break;
       case "장기요양Grade":
         result.장기요양Grade = sanitizeString(fieldValue);

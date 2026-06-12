@@ -4,6 +4,7 @@ import { useMemo, useEffect, useState } from "react";
 import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
 import { getSeniorSessionCount } from "@/utils/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/utils/carryover";
+import { getDayActivityExtendedHours } from "@/utils/clientLimits";
 import { getSchedulesForClient, groupSchedulesByClient } from "@/utils/summaryAggregation";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import type { Schedule, Client, UnitPrice } from "@/types";
@@ -17,6 +18,7 @@ interface ServiceRow {
   limitHours: number | undefined;
   carryoverHours: number;
   복지부Base: number;
+  extendedDeduction: number;               // 주간활동 확장형 — 활동지원 한도에서 차감된 시간
   effectiveLimitHours: number | undefined;
   annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
   totalCost: number;
@@ -190,6 +192,15 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
           .map(([service, { used, bonus, cost, workerBreakdown, visitCount }]) => {
             let limitHours = client.serviceLimits?.[service];
 
+            // 주간활동 확장형: 설정 시간만큼 활동지원 월 한도에서 자동 차감
+            let extendedDeduction = 0;
+            if (service === "활동지원" && limitHours !== undefined) {
+              extendedDeduction = getDayActivityExtendedHours(client);
+              if (extendedDeduction > 0) {
+                limitHours = Math.max(0, limitHours - extendedDeduction);
+              }
+            }
+
             let seniorSessionCount = 0;
             if (service === "시니어") {
               seniorSessionCount = getSeniorSessionCount(client.id, year, month, cs);
@@ -229,6 +240,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
               limitHours,
               carryoverHours,
               복지부Base,
+              extendedDeduction,
               effectiveLimitHours,
               annualStats,
               totalCost: cost,
@@ -309,7 +321,7 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
                 {/* 비-LTC 서비스 */}
                 {nonLtc.map(({
                   service, usedHours, effectiveLimitHours,
-                  carryoverHours, 복지부Base, annualStats,
+                  carryoverHours, 복지부Base, extendedDeduction, annualStats,
                   workerBreakdown, nextCarryover,
                 }) => {
                   const color = SERVICE_COLORS[service] ?? "#6B7280";
@@ -332,6 +344,13 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
                         remaining={remaining}
                         unit={unit}
                       />
+
+                      {/* 활동지원 확장형 차감 */}
+                      {service === "활동지원" && extendedDeduction > 0 && (
+                        <p className="text-[10px] text-violet-500 mt-0.5">
+                          주간활동 확장형 {fmt(extendedDeduction)}h 차감 반영
+                        </p>
+                      )}
 
                       {/* 활동지원 이월 */}
                       {service === "활동지원" && carryoverHours > 0 && (

@@ -136,3 +136,8 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **UI**: 계정 생성/CSV에서 역할 다중 선택(CSV는 `coach/worker`처럼 `/` 구분). 배지/라벨 다중 표시.
 - **검증**: lint·`vitest`(25 files/109 tests)·build·`test:rules`(23 tests)·`smoke:http` 통과.
 - **⚠ 배포 필수 단계**: 새 코드/규칙 배포와 함께 **`npm run migrate:roles`** 를 실행해 기존 `users`에 `roles`를 백필해야 합니다(미실행 시 인력/코치 선택 목록이 비어 보임). 자격증명은 서버와 동일한 `FIREBASE_*` env 사용, `--dry-run` 지원.
+
+## 주간활동(확장형) 폐지 + 디자인 개선 (claude/wizardly-heisenberg-2ik2k1)
+
+- **주간활동(확장형) 서비스 폐지**: SERVICES/SERVICE_ABBR/SERVICE_COLORS, `workCalculation` NO_BONUS, `overlap` FACILITY에서 제거. 대신 대상자 한도(설정→대상자→한도)에서 주간활동 옆 **"확장형" 체크 + 시간 입력**(`clients.주간활동ExtendedHours`) → **활동지원 월 한도에서 자동 차감**(`src/utils/clientLimits.ts`, SummaryPanel 배정/잔여에 반영). 복지부 이월 계산(`carryover.ts`)은 변경하지 않음.
+- **⚠ 배포 필수 단계**: 새 코드 배포 "전에" **`npm run migrate:day-activity-extended`** 실행(미실행 시 기존 확장형 일정의 수정·패턴 적용이 `invalid-schedule-input`으로 거부됨). `schedules`/`patterns`의 service를 `주간활동`으로, `clients.serviceLimits["주간활동(확장형)"]`을 `주간활동ExtendedHours`로 변환. `--dry-run` 지원.
