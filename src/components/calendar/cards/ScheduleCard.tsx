@@ -1,35 +1,41 @@
 // src/components/calendar/cards/ScheduleCard.tsx
-import { SERVICE_ABBR, SERVICE_COLORS } from "@/constants";
+import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
+import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
 import type { Schedule } from "@/types";
 
 interface Props {
   schedule: Schedule;
   onClick: (s: Schedule) => void;
   readOnly?: boolean;
+  nameMode?: ScheduleNameMode;
 }
 
-export function ScheduleCard({ schedule, onClick, readOnly = false }: Props) {
-  const color = SERVICE_COLORS[schedule.service] ?? "#6B7280";
+export function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker" }: Props) {
+  const st = SERVICE_COLOR_STYLES[schedule.service] ?? DEFAULT_SERVICE_COLOR_STYLE;
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
-  const hoursDisplay = schedule.bonusHours 
-    ? `${schedule.hours}+${schedule.bonusHours}h` 
+  const { primary, secondary } = getScheduleDisplayName(schedule, nameMode);
+  const hoursDisplay = schedule.bonusHours
+    ? `${schedule.hours}+${schedule.bonusHours}h`
     : `${schedule.hours}h`;
 
   return (
     <button
       onClick={readOnly ? undefined : () => onClick(schedule)}
       disabled={readOnly}
-      className="w-full text-left rounded px-2 py-1.5 text-white transition-all duration-150 hover:brightness-110"
-      style={{ backgroundColor: color }}
-      title={`${schedule.clientName} · ${schedule.service} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}`}
+      className={`w-full text-left rounded border border-l-4 px-2 py-1.5 ${st.card} transition-all duration-150 hover:brightness-[0.97]`}
+      style={{ borderLeftColor: st.accent }}
+      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}`}
     >
       <div className="flex items-center gap-1.5 text-xs leading-none">
-        <span className="bg-white/25 px-1 py-0.5 rounded text-[10px] font-bold shrink-0">{abbr}</span>
-        <span className="truncate font-medium">{schedule.workerName}</span>
-        <span className="text-white/90 shrink-0 ml-auto">{schedule.startTime}-{schedule.endTime}</span>
-        <span className="schedule-hours text-white/70 shrink-0">({hoursDisplay})</span>
+        <span className={`${st.badge} px-1 py-0.5 rounded text-[10px] font-bold shrink-0`}>{abbr}</span>
+        <span className="truncate font-medium text-foreground">
+          {primary}
+          {secondary && <span className="font-normal text-slate-500"> · {secondary}</span>}
+        </span>
+        <span className="text-slate-600 shrink-0 ml-auto">{schedule.startTime}-{schedule.endTime}</span>
+        <span className="schedule-hours text-slate-500 shrink-0">({hoursDisplay})</span>
         {schedule.hasWarning && (
-          <span className="schedule-warning shrink-0 bg-orange-400 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">!</span>
+          <span className="schedule-warning shrink-0 bg-orange-600 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">!</span>
         )}
       </div>
     </button>

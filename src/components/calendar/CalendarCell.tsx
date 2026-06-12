@@ -3,6 +3,7 @@ import { useDroppable, useDraggable } from "@dnd-kit/core";
 import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
+import type { ScheduleNameMode } from "@/utils/scheduleDisplay";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
   todos: Todo[];
   coachShifts: HouseCoachShift[];
   layers: CalendarLayers;
+  scheduleNameMode?: ScheduleNameMode;
   readOnly?: boolean;
   onDateClick: (date: string, x: number, y: number) => void;
   onScheduleClick: (s: Schedule) => void;
@@ -57,7 +59,7 @@ function DraggableCard({
 
 export function CalendarCell({
   date, dayNumber, isCurrentMonth, isToday, isHoliday,
-  schedules, todos, coachShifts, layers, onDateClick,
+  schedules, todos, coachShifts, layers, scheduleNameMode = "worker", onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
@@ -104,10 +106,10 @@ export function CalendarCell({
         {layers.schedule &&
           visibleSchedules.map((s) => (
             readOnly
-              ? <ScheduleCard key={s.id} schedule={s} onClick={onScheduleClick} readOnly />
+              ? <ScheduleCard key={s.id} schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} readOnly />
               : (
                 <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-                  <ScheduleCard schedule={s} onClick={onScheduleClick} />
+                  <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} />
                 </DraggableCard>
               )
           ))}

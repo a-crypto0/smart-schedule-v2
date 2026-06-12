@@ -32,6 +32,9 @@ import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalc
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
 import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/utils/todoFilters";
+import { getScheduleNameMode } from "@/utils/scheduleDisplay";
+import { ServiceLegend } from "./ServiceLegend";
+import { SERVICES } from "@/constants";
 import toast from "react-hot-toast";
 import type {
   Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
@@ -55,6 +58,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [coaches, setCoaches] = useState<Worker[]>([]);
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: true });
+  const [showLegend, setShowLegend] = useState(false);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [activePatterns, setActivePatterns] = useState<Pattern[]>([]);
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
@@ -102,6 +106,24 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     hasRole(user, "admin")
     || (selectedClientIds.length > 0 && selectedClientIds.every((id) => isAssignedToClient(user, id, clients)))
   );
+
+  // 범례 표시 상태 복원 (hydration mismatch 방지를 위해 mount 후 적용)
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("calendarLegendOpen");
+      setShowLegend(saved === null ? true : saved === "1");
+    } catch {
+      setShowLegend(true);
+    }
+  }, []);
+
+  const toggleLegend = () => {
+    setShowLegend((v) => {
+      const next = !v;
+      try { localStorage.setItem("calendarLegendOpen", next ? "1" : "0"); } catch { /* storage 불가 환경 무시 */ }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => { if (e.key === "Control" || e.key === "Meta") setIsCopyMode(true); };
@@ -287,6 +309,18 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     () => bucketItemsByDate(filteredSchedules, (a, b) => a.startTime.localeCompare(b.startTime)),
     [filteredSchedules],
   );
+
+  // 카드 이름 표시 모드: worker 본인 화면 → 대상자명, 대상자 1명 → 인력명, 복수/전체 → 둘 다
+  const scheduleNameMode = useMemo(
+    () => getScheduleNameMode(isWorkerOnly, selectedClientIds.length),
+    [isWorkerOnly, selectedClientIds],
+  );
+
+  // 범례: 이번 달 화면에 실제로 표시 중인 서비스만 (SERVICES 정의 순서 유지)
+  const legendServices = useMemo(() => {
+    const present = new Set(filteredSchedules.map((s) => s.service));
+    return SERVICES.filter((s) => present.has(s));
+  }, [filteredSchedules]);
 
   const visibleTodos = useMemo(
     () => filterTodosForClientSelection(authFilteredTodos, selectedClientIds, canViewCenterWideTodos),
@@ -675,8 +709,25 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
               주거코치
             </label>
           </div>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={toggleLegend}
+            className={showLegend ? "text-primary" : "text-muted-foreground"}
+          >
+            범례
+          </Button>
         </div>
       </div>
+
+      {showLegend && (
+        <ServiceLegend
+          services={legendServices}
+          showTodo={layers.todo}
+          showCoach={layers.coach && filteredCoachShifts.length > 0}
+        />
+      )}
 
       {/* Printable area: scroll 컨테이너를 이 레벨로 올려서 calendar-grid가 자유롭게 확장 */}
       <div id="calendar-printable" className="flex-1 overflow-auto bg-background custom-scrollbar">
@@ -725,6 +776,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
                   todos={getDateBucket(todosByDate, dateStr)}
                   coachShifts={getDateBucket(coachShiftsByDate, dateStr)}
                   layers={layers}
+                  scheduleNameMode={scheduleNameMode}
                   readOnly={!canWriteSelectedClient || !isSameMonth(d, currentDate)}
                   onDateClick={handleDateClick}
                   onScheduleClick={openEditSchedule}
@@ -777,7 +829,7 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
         {activeDrag && (
           <div className="relative opacity-90 pointer-events-none">
             {activeDrag.type === "schedule" && (
-              <ScheduleCard schedule={activeDrag.item as Schedule} onClick={() => {}} />
+              <ScheduleCard schedule={activeDrag.item as Schedule} onClick={() => {}} nameMode={scheduleNameMode} />
             )}
             {activeDrag.type === "todo" && (
               <TodoCard todo={activeDrag.item as Todo} onClick={() => {}} onToggle={() => {}} />

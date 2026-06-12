@@ -9,7 +9,7 @@ import { subscribeTodosByDateRangeForUser } from "@/services/todo.service";
 import { getAssignedClients, getDefaultClientScope } from "@/utils/permissions";
 import { canEditScheduling } from "@/utils/roles";
 import { useAuth } from "@/lib/auth-context";
-import { SERVICE_COLORS, SERVICE_ABBR } from "@/constants";
+import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
 import type { Client, Schedule, Todo } from "@/types";
 
 function ClientCard({ client, todayHours, upcomingCount }: { client: Client; todayHours: number; upcomingCount: number }) {
@@ -35,8 +35,7 @@ function ClientCard({ client, todayHours, upcomingCount }: { client: Client; tod
             {services.map((s) => (
               <span
                 key={s}
-                className="text-xs px-2.5 py-1 rounded-full text-white font-medium shadow-sm"
-                style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }}
+                className={`text-xs px-2.5 py-1 rounded-full font-medium shadow-sm ${(SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE).badge}`}
               >
                 {s}
               </span>
@@ -68,24 +67,21 @@ function ClientCard({ client, todayHours, upcomingCount }: { client: Client; tod
 }
 
 function QuickScheduleCard({ schedule }: { schedule: Schedule }) {
-  const color = SERVICE_COLORS[schedule.service] ?? "#6B7280";
+  const st = SERVICE_COLOR_STYLES[schedule.service] ?? DEFAULT_SERVICE_COLOR_STYLE;
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
-  
+
   return (
-    <div 
+    <div
       className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border/60 hover:border-primary/30 transition-colors"
     >
-      <div 
-        className="w-1 h-10 rounded-full shrink-0" 
-        style={{ backgroundColor: color }} 
+      <div
+        className="w-1 h-10 rounded-full shrink-0"
+        style={{ backgroundColor: st.accent }}
       />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-0.5">
           <span className="font-semibold text-sm text-foreground">{schedule.clientName}</span>
-          <span 
-            className="text-xs px-1.5 py-0.5 rounded text-white font-medium"
-            style={{ backgroundColor: color }}
-          >
+          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${st.badge}`}>
             {abbr}
           </span>
         </div>
