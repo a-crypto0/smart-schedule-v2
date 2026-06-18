@@ -60,6 +60,11 @@ async function smokeRoleApis(baseUrl, apiKey, roles, core) {
 async function main() {
   const roleSmokeCore = (await import("./role-smoke-core.js")).default;
   const strictRoles = process.argv.includes("--strict-roles");
+  const labelArg = process.argv.find((arg) => arg.startsWith("--target="));
+  const targetLabel = (labelArg?.slice("--target=".length) || process.env.SMOKE_TARGET || "unspecified").toLowerCase();
+  if (!["preview", "production", "local", "unspecified"].includes(targetLabel)) {
+    throw new Error("SMOKE_TARGET or --target must be one of: preview, production, local.");
+  }
   const baseUrl = roleSmokeCore.normalizeBaseUrl(
     process.env.SMOKE_BASE_URL ?? process.env.VERCEL_PREVIEW_URL ?? process.env.NEXT_PUBLIC_APP_URL,
   );
@@ -70,6 +75,7 @@ async function main() {
     return;
   }
 
+  console.log(`SMOKE target=${targetLabel} baseUrl=${baseUrl}`);
   await smokeHtml(baseUrl);
 
   const apiKey = process.env.SMOKE_FIREBASE_API_KEY ?? process.env.NEXT_PUBLIC_FIREBASE_API_KEY;

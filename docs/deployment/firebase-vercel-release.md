@@ -188,3 +188,19 @@ Rollback sequence:
 - Firebase CLI deploy and `firebase.json`: <https://firebase.google.com/docs/cli>
 - Vercel environments: <https://vercel.com/docs/deployments/custom-environments>
 - Vercel environment variables: <https://vercel.com/docs/projects/environment-variables>
+
+## Additional release gates added after hardening
+
+Use these checks before a Preview/Production promotion when credentials are available:
+
+```powershell
+npm.cmd run check:roles
+npm.cmd run measure:schedule-api -- --year=2026 --month=6
+npm.cmd run smoke:vercel-readiness:strict
+$env:SMOKE_TARGET="preview"; npm.cmd run smoke:remote:preview
+$env:SMOKE_TARGET="production"; npm.cmd run smoke:remote:production
+```
+
+- `check:roles` fails if any `users` document is missing a valid `role`, a non-empty valid `roles` array, a boolean `isActive`, or a name.
+- `measure:schedule-api` reads representative schedule and house-coach-shift ranges without writing data and reports the estimated worst-case read candidates for one care-coach schedule mutation.
+- Remote smoke output includes the target label and URL so Preview and Production evidence can be copied into this runbook without ambiguity.

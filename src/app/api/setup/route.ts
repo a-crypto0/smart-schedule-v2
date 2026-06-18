@@ -20,8 +20,14 @@ async function hasAnyUser(): Promise<boolean> {
   return !snap.empty;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    if (!process.env.SETUP_BOOTSTRAP_SECRET) {
+      return NextResponse.json({ error: "Setup is unavailable" }, { status: 404 });
+    }
+    if (!hasValidBootstrapSecret(request)) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
     return NextResponse.json({ hasUsers: await hasAnyUser() });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
