@@ -350,7 +350,7 @@ export async function DELETE(request: NextRequest) {
       const lockIds = new Set<string>();
       schedules.forEach((schedule) => {
         occupiedDates(schedule).forEach((date) => lockIds.add(`date-${date}`));
-        if (schedule.service === "?뚮큵肄붿튂") {
+        if (schedule.service === "돌봄코치") {
           lockIds.add(`annual-${schedule.date.slice(0, 4)}-${schedule.clientId}`);
         }
       });

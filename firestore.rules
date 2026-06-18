@@ -321,10 +321,10 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
     match /scheduleMutationLocks/{id} {
-      allow read, write: if isAdmin();
+      allow read, write: if false;
     }
     match /scheduleMutationRateLimits/{id} {
-      allow read, write: if isAdmin();
+      allow read, write: if false;
     }
     match /auditLogs/{id} {
       allow read: if isAdmin();

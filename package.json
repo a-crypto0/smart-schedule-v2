@@ -15,7 +15,11 @@
     "smoke:vercel-readiness:strict": "node scripts/vercel-readiness.js --strict-env",
     "migrate:roles": "node scripts/migrate-roles.js",
     "migrate:day-activity-extended": "node scripts/migrate-day-activity-extended.js",
-    "test:rules": "firebase emulators:exec --only firestore \"vitest run tests/firestore/firestore.rules.test.ts\""
+    "test:rules": "firebase emulators:exec --only firestore \"vitest run tests/firestore/firestore.rules.test.ts\"",
+    "check:roles": "node scripts/check-roles-data.js",
+    "measure:schedule-api": "node scripts/measure-schedule-api-load.js",
+    "smoke:remote:preview": "node scripts/role-smoke.js --strict-roles --target=preview",
+    "smoke:remote:production": "node scripts/role-smoke.js --strict-roles --target=production"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

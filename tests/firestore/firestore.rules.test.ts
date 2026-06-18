@@ -417,15 +417,17 @@ describe("read-only roles and audit boundary", () => {
     }));
   });
 
-  it("allows only admins to clear operational mutation guard documents", async () => {
+  it("denies all client access to server-only mutation guard documents", async () => {
     const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
 
-    await assertSucceeds(deleteDoc(doc(adminDb, "scheduleMutationLocks", "date-2026-06-01")));
-    await assertSucceeds(deleteDoc(doc(adminDb, "scheduleMutationRateLimits", "staff-1")));
-    await assertFails(setDoc(doc(staffDb, "scheduleMutationLocks", "date-2026-06-02"), {
+    await assertFails(getDoc(doc(adminDb, "scheduleMutationLocks", "date-2026-06-01")));
+    await assertFails(deleteDoc(doc(adminDb, "scheduleMutationLocks", "date-2026-06-01")));
+    await assertFails(setDoc(doc(adminDb, "scheduleMutationLocks", "date-2026-06-02"), {
       updatedAt: "2026-05-25T00:00:00.000Z",
     }));
+    await assertFails(getDoc(doc(adminDb, "scheduleMutationRateLimits", "staff-1")));
+    await assertFails(deleteDoc(doc(adminDb, "scheduleMutationRateLimits", "staff-1")));
     await assertFails(setDoc(doc(staffDb, "scheduleMutationRateLimits", "staff-1"), {
       windowStartAt: "2026-06-05T03:00:00.000Z",
       attempts: 0,
