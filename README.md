@@ -45,12 +45,12 @@
 | 제품 기능 | A | 98.8% | 핵심 운영 기능과 기존 HIGH/MEDIUM/LOW TODO 대부분 구현, 로컬/원격 smoke 자동화 준비 |
 | 보안/권한 | A+ | 99% | 운영 쓰기 서버 API화, `clients` 직접 쓰기 차단, rules/emulator 검증 통과 |
 | 유지보수 | A | 98% | 순수 유틸 분리와 테스트 보강, smoke/readiness/role smoke 자동화 추가, 남은 대형 컴포넌트 분리 필요 |
-| 종합 | A | 99% | 로컬 제어 가능한 작업은 완료, 운영 시크릿 기반 최종 인수 검증만 외부 의존 |
+| 종합 | A- | 96% | Production read-only UI/a11y 검증은 통과, 역할별 smoke와 Firestore 데이터 gate는 시크릿/테스트 계정 부재로 미확정 |
 
 ## 남은 계획
 
 1. 실계정 역할별 smoke: `npm.cmd run smoke:remote:roles`를 Preview URL, Firebase API key, admin/staff/coach/worker 테스트 계정 env와 함께 실행.
-2. Vercel Preview smoke: Firebase public env와 Admin server env 설정 후 `npm.cmd run smoke:vercel-readiness:strict`, `npm.cmd run smoke:remote:roles` 실행.
+2. 데이터 gate: 로컬에서 사용할 수 있는 Firebase Admin credential로 `migrate:roles -- --dry-run`, `check:roles`, `measure:schedule-api` 실행.
 3. moderate advisory 5건 추적: Firebase/Next upstream 패치가 포함된 버전에서 별도 검증. `npm audit fix --force`는 breaking downgrade라 사용하지 않음.
 4. 다음 리팩토링/최적화: `UnifiedCalendar`, `ClientList`, `AccountList`, `SummaryPanel`의 더 큰 hook/selector/panel 분리는 별도 브랜치에서 진행.
 
@@ -87,6 +87,6 @@ npm.cmd run release:verify:production -- --year=2026 --month=6
 - `smoke:vercel-readiness`: Vercel/Firebase 배포 파일, Firebase Admin credential 형태, public Firebase env, setup bootstrap secret 상태를 점검합니다. 로컬 시크릿이 없으면 경고로 처리합니다.
 - `smoke:vercel-readiness:strict`: Preview/Production 배포 전용 gate입니다. env 누락을 실패로 처리합니다.
 - `test:e2e:local`: Playwright로 핵심 화면을 모바일/태블릿/데스크톱에서 로컬 smoke합니다.
-- `test:e2e:remote`: `SMOKE_BASE_URL` 또는 `VERCEL_PREVIEW_URL` 기준으로 같은 핵심 화면을 원격 smoke합니다.
+- `test:e2e:remote`: `SMOKE_BASE_URL` 또는 `VERCEL_PREVIEW_URL` 기준으로 같은 핵심 화면을 원격 smoke합니다. 2026-06-19 Production 기준 12 passed / 3 skipped입니다.
 - `test:a11y`: 원격 핵심 화면의 critical 접근성 위반을 검사합니다.
 - `release:verify:*`: 로컬 gate, strict readiness, 데이터 품질, 일정 API 측정, remote smoke, Playwright 검증을 순차 실행합니다. Production 검증은 read-only만 허용합니다.

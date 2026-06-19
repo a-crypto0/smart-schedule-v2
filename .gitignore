@@ -8,3 +8,5 @@ firebase-debug.log
 tsconfig.tsbuildinfo
 test-results/
 playwright-report/
+
+.vercel

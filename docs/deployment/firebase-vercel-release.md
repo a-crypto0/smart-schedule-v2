@@ -110,6 +110,18 @@ Measure in a staging Firebase project with representative data:
 | Deletes/day equivalent | Not measured | Pending |
 | Free-tier approval | Not evaluated | Pending |
 
+### Data Gate Evidence (2026-06-19)
+
+| Check | Evidence | Status |
+| --- | --- | --- |
+| Production Admin env presence | Vercel Production has `FIREBASE_SERVICE_ACCOUNT_KEY` configured as a sensitive variable | Present |
+| Local production env pull | `vercel env pull --environment=production` masks the sensitive service account value as empty | Blocked |
+| `migrate:roles -- --dry-run` | Not executable from this workstation without an explicit service account value or split Admin credentials | Blocked |
+| `check:roles` | Not executable from this workstation without an explicit service account value or split Admin credentials | Blocked |
+| `measure:schedule-api -- --year=2026 --month=6` | Not executable from this workstation without an explicit service account value or split Admin credentials | Blocked |
+
+The application deployment can use the sensitive Vercel runtime variable, but local read-only Firestore validation scripts cannot consume it because Vercel intentionally does not reveal sensitive values through env pull.
+
 ## Staging Deployment
 
 1. Configure Preview environment variables in Vercel using the contract above.
@@ -132,6 +144,16 @@ Do not deploy the remediated rules in front of an older application deployment: 
 | Vercel Preview deployment | `4nN584uD8`, commit `56874e8`, status `Ready` | Passed |
 | Preview Admin credential check | API route present; Preview intentionally lacks the Production-only Admin secret | Recorded |
 | Index definitions after deploy | 13 composite index definitions visible through Firebase CLI | Passed |
+
+### Preview Evidence (2026-06-19)
+
+| Check | Evidence | Status |
+| --- | --- | --- |
+| Vercel Preview deployment | `Cnn6aukAE87BqbtjuSnRsn9Wxqib`, URL `smart-schedule-v2-lmophmv1p-a-crypto0s-projects.vercel.app`, build completed | Passed |
+| Direct public smoke | `npm run smoke:remote` returned `401` on `/login` because the Preview deployment is protected | Blocked |
+| Protected preview access | Temporary Vercel share access returned HTTP `200` for `/login`, `/dashboard`, `/calendar`, and `/settings` | Passed |
+| Preview runtime logs | No `error` or `fatal` runtime logs found in the last 2 hours | Passed |
+| Preview role smoke | `SMOKE_*` role test account environment variables are not configured in Vercel or the local shell | Blocked |
 
 ## Role Smoke Test
 
@@ -190,6 +212,22 @@ Production promotion sequence:
 | Rules enforcement smoke | Authenticated direct REST create attempt on `schedules` returned `403 PERMISSION_DENIED`; no document was created | Passed |
 
 The remaining complete role matrix and quota load measurement require representative worker/staff/coach sessions and measured operational traffic; the automated emulator suite covers their allow/deny rule boundaries for this release.
+
+### Production Evidence (2026-06-19)
+
+| Check | Evidence | Status |
+| --- | --- | --- |
+| GitHub push | `master` pushed from `0d52603` to `e5664e61ab0801d918c9213beb2e02c988014838` | Passed |
+| Vercel production deployment | `dpl_BsFRt744w9n5fjqVjxuUWFsvmxzs`, alias `smart-schedule-v2.vercel.app`, state `READY` | Passed |
+| Remote HTML smoke | `npm run smoke:remote` against `https://smart-schedule-v2.vercel.app` returned `200` for `/login`, `/dashboard`, `/calendar`, and `/settings` | Passed |
+| Remote Playwright smoke | `npm run test:e2e:remote`: `12` passed, `3` skipped because role login env is absent | Passed with skips |
+| Remote accessibility smoke | `npm run test:a11y`: `12` passed, critical WCAG 2A/2AA violations `0` | Passed |
+| Runtime logs | No `error` or `fatal` production runtime logs found in the last 2 hours | Passed |
+| Production env presence | Public Firebase env and sensitive `FIREBASE_SERVICE_ACCOUNT_KEY` are configured in Vercel Production | Present |
+| Strict readiness | `SETUP_BOOTSTRAP_SECRET` and `SETUP_BOOTSTRAP_SECRET_ROTATED` are not configured in the pulled/visible environment | Blocked |
+| Role API smoke | `SMOKE_FIREBASE_API_KEY` and role test account variables are not configured in Vercel or the local shell | Blocked |
+
+Current evidence supports a production read-only UI release check, but not the full 98%+ gate. The full gate still requires explicit role smoke credentials and a locally usable Firebase Admin credential for read-only data validation.
 
 Rollback sequence:
 
