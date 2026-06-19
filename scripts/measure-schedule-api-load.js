@@ -10,6 +10,9 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트
 const admin = require("firebase-admin");
 
+const SINGLE_MUTATION_READ_LIMIT = 1000;
+const REPRESENTATIVE_DAILY_READ_LIMIT = 35000;
+
 function buildCredential() {
   const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
   if (serviceAccountKey) return admin.credential.cert(JSON.parse(serviceAccountKey));
@@ -87,18 +90,47 @@ async function main() {
   });
   const dailyCounts = [...schedulesByDate.values()];
   const annualCareCoachCounts = [...schedulesByClientYear.values()];
+  const scopedAnnualP95 = percentile(annualCareCoachCounts, 0.95);
+  const scopedAnnualMax = annualCareCoachCounts.length ? Math.max(...annualCareCoachCounts) : 0;
+  const estimatedWorstCaseReads = scheduleSnap.size + coachSnap.size + scopedAnnualMax;
+  const estimatedRepresentativeDailyReads = scheduleSnap.size + coachSnap.size + scopedAnnualP95;
+  const summary = {
+    year,
+    month,
+    range: { monthStart, monthEnd, queryStart, queryEnd },
+    thresholds: {
+      singleMutationReads: SINGLE_MUTATION_READ_LIMIT,
+      representativeDailyReads: REPRESENTATIVE_DAILY_READ_LIMIT,
+    },
+    candidates: {
+      monthSchedules: scheduleSnap.size,
+      monthHouseCoachShifts: coachSnap.size,
+      legacyAnnualSchedules: annualSnap.size,
+      scopedAnnualCareCoachP95: scopedAnnualP95,
+      scopedAnnualCareCoachMax: scopedAnnualMax,
+    },
+    estimates: {
+      singleCareCoachMutationReads: estimatedWorstCaseReads,
+      representativeDailyReads: estimatedRepresentativeDailyReads,
+    },
+    pass: {
+      singleMutation: estimatedWorstCaseReads <= SINGLE_MUTATION_READ_LIMIT,
+      representativeDaily: estimatedRepresentativeDailyReads <= REPRESENTATIVE_DAILY_READ_LIMIT,
+    },
+  };
 
   console.log(`측정 범위: ${monthStart}..${monthEnd} (/api/schedules 충돌조회 ${queryStart}..${queryEnd})`);
   console.log(`월±1일 schedules 읽기 후보: ${scheduleSnap.size}`);
   console.log(`월±1일 houseCoachShifts 읽기 후보: ${coachSnap.size}`);
-  console.log(`연간 schedules 읽기 후보(돌봄코치 한도 계산): ${annualSnap.size}`);
+  console.log(`기존 연간 schedules 읽기 후보(비교용): ${annualSnap.size}`);
   console.log(`일별 schedules p95/max: ${percentile(dailyCounts, 0.95)} / ${dailyCounts.length ? Math.max(...dailyCounts) : 0}`);
-  console.log(`대상자별 연간 돌봄코치 일정 p95/max: ${percentile(annualCareCoachCounts, 0.95)} / ${annualCareCoachCounts.length ? Math.max(...annualCareCoachCounts) : 0}`);
+  console.log(`대상자별 연간 돌봄코치 일정 p95/max: ${scopedAnnualP95} / ${scopedAnnualMax}`);
+  console.log(`추정 최악 읽기 수(단일 돌봄코치 변경): ${estimatedWorstCaseReads} / 기준 ${SINGLE_MUTATION_READ_LIMIT}`);
+  console.log(`대표 일 읽기 환산 후보: ${estimatedRepresentativeDailyReads} / 기준 ${REPRESENTATIVE_DAILY_READ_LIMIT}`);
+  console.log(`JSON_SUMMARY ${JSON.stringify(summary)}`);
 
-  const estimatedWorstCaseReads = scheduleSnap.size + coachSnap.size + annualSnap.size;
-  console.log(`추정 최악 읽기 수(단일 돌봄코치 변경, 문서/holiday/client/user/lock 제외): ${estimatedWorstCaseReads}`);
-  if (estimatedWorstCaseReads > 5000) {
-    console.warn("WARN 일정 변경 1회당 읽기 후보가 5,000건을 초과합니다. 집계 문서/좁은 복합 쿼리 설계를 검토하세요.");
+  if (!summary.pass.singleMutation || !summary.pass.representativeDaily) {
+    console.warn("WARN 일정 API 읽기 후보가 운영 승인 기준을 초과합니다. 집계 문서나 더 좁은 쿼리 설계를 검토하세요.");
     process.exitCode = 1;
   }
 }

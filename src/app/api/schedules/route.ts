@@ -180,17 +180,24 @@ export async function POST(request: NextRequest) {
         ? await transaction.getAll(...[...dates].map((date) => db.collection("holidays").doc(date)))
         : [];
       const holidaySet = new Set(holidaySnaps.filter((snap) => snap.exists).map((snap) => snap.id));
-      const annualYears = new Set(items.filter((item) => item.service === "돌봄코치").map((item) => item.date.slice(0, 4)));
+      const annualKeys = new Set(items
+        .filter((item) => item.service === "돌봄코치")
+        .map((item) => `${item.date.slice(0, 4)}:${item.clientId}`));
       const annualSchedules = new Map<string, Schedule[]>();
-      for (const year of annualYears) {
+      for (const key of annualKeys) {
+        const [year, clientId] = key.split(":");
         const snap = await transaction.get(
-          db.collection("schedules").where("date", ">=", `${year}-01-01`).where("date", "<=", `${year}-12-31`),
+          db.collection("schedules")
+            .where("clientId", "==", clientId)
+            .where("service", "==", "돌봄코치")
+            .where("date", ">=", `${year}-01-01`)
+            .where("date", "<=", `${year}-12-31`),
         );
-        annualSchedules.set(year, snap.docs.map(mapScheduleDoc));
+        annualSchedules.set(key, snap.docs.map(mapScheduleDoc));
       }
       const annualPlannedSchedules = new Map(
-        [...annualSchedules].map(([year, schedules]) => [
-          year,
+        [...annualSchedules].map(([key, schedules]) => [
+          key,
           schedules.filter((schedule) => !mutatingIds.has(schedule.id)),
         ]),
       );
@@ -262,8 +269,9 @@ export async function POST(request: NextRequest) {
         }
         if (item.service === "돌봄코치") {
           const year = item.date.slice(0, 4);
+          const annualKey = `${year}:${item.clientId}`;
           const annualLimit = resolveCareCoachAnnualLimit(client);
-          const annual = calcCareCoachUsedHours(item.clientId, annualPlannedSchedules.get(year) ?? []);
+          const annual = calcCareCoachUsedHours(item.clientId, annualPlannedSchedules.get(annualKey) ?? []);
           if (annual + result.effectiveHours > annualLimit) throw new Error("annual-limit-exceeded");
         }
 
@@ -299,7 +307,7 @@ export async function POST(request: NextRequest) {
           timestamp: now,
         }));
         if (item.service === "돌봄코치") {
-          annualPlannedSchedules.get(item.date.slice(0, 4))?.push(plannedSchedule);
+          annualPlannedSchedules.get(`${item.date.slice(0, 4)}:${item.clientId}`)?.push(plannedSchedule);
         }
       }
 
@@ -370,7 +378,7 @@ export async function DELETE(request: NextRequest) {
           timestamp: now,
         }));
       });
-      lockRefs.forEach((ref) => transaction.set(ref, { updatedAt: now, updatedBy: editor.uid }, { merge: true }));
+      lockRefs.forEach((ref) => transaction.delete(ref));
     });
 
     return NextResponse.json({ success: true });

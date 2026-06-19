@@ -19,7 +19,12 @@
     "check:roles": "node scripts/check-roles-data.js",
     "measure:schedule-api": "node scripts/measure-schedule-api-load.js",
     "smoke:remote:preview": "node scripts/role-smoke.js --strict-roles --target=preview",
-    "smoke:remote:production": "node scripts/role-smoke.js --strict-roles --target=production"
+    "smoke:remote:production": "node scripts/role-smoke.js --strict-roles --target=production",
+    "release:verify:preview": "node scripts/release-verify.js --target=preview",
+    "release:verify:production": "node scripts/release-verify.js --target=production",
+    "test:e2e:local": "node scripts/run-playwright.js test tests/e2e/critical-pages.spec.js --config=playwright.config.js",
+    "test:e2e:remote": "node scripts/run-playwright.js test tests/e2e/critical-pages.spec.js --config=playwright.remote.config.js",
+    "test:a11y": "node scripts/run-playwright.js test tests/e2e/a11y.spec.js --config=playwright.remote.config.js"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -59,10 +64,12 @@
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.1",
+    "@playwright/test": "^1.61.0",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "autoprefixer": "^10.0.1",
+    "axe-core": "^4.12.1",
     "eslint": "^8",
     "eslint-config-next": "^15.5.18",
     "firebase-tools": "^15.18.0",

@@ -33,10 +33,11 @@ Set the initial provisioning guard separately:
 
 ```dotenv
 SETUP_BOOTSTRAP_SECRET=
+SETUP_BOOTSTRAP_SECRET_ROTATED=
 ```
 
 Never place a service account JSON value, private key, or setup secret in Git.
-`SETUP_BOOTSTRAP_SECRET` is a one-time operator secret entered on `/setup`; keep it server-side in Vercel and rotate or remove it after initial provisioning.
+`SETUP_BOOTSTRAP_SECRET` is a one-time operator secret entered on `/setup`; keep it server-side in Vercel and rotate or remove it after initial provisioning. If the secret has been rotated or removed after the first admin account is provisioned, set `SETUP_BOOTSTRAP_SECRET_ROTATED=true` so strict readiness can distinguish the secure post-setup state from a missing pre-setup secret.
 
 Schedule create/update operations now execute through `/api/schedules`. The server recalculates payable hours and validates active target clients, assignments, overlaps, hard limits, and stored care-coach annual-limit types in a Firestore transaction. It writes private `scheduleMutationLocks` documents to serialize overlapping date or annual-limit mutations; do not grant browser access to that collection.
 The API also rejects empty, slash-containing, and Firestore-reserved (`__...__`) document IDs before opening document references.
@@ -52,6 +53,9 @@ npm.cmd test
 npm.cmd run test:rules
 npm.cmd run lint
 npm.cmd run build
+npm.cmd audit --audit-level=high
+npm.cmd run smoke:http
+npm.cmd run test:e2e:local
 git diff --check
 ```
 
@@ -59,14 +63,19 @@ git diff --check
 
 | Check | Status | Evidence |
 | --- | --- | --- |
-| Unit regression suite | Passed locally | 2026-05-26: `7` files / `21` tests passed after clean install |
-| Firestore Rules Emulator suite | Passed locally | 2026-05-26: `1` file / `11` tests passed with Java 21 and Firebase 12 SDK |
-| ESLint | Passed locally | 2026-05-26: non-interactive `eslint` completed with status `0` |
-| Next.js production build | Passed locally | 2026-05-26: `next@15.5.18` build completed with status `0` |
-| Diff whitespace check | Passed locally | 2026-05-26: `git diff --check` completed with no findings |
-| High/critical dependency audit | Passed locally | 2026-05-26: `npm audit --audit-level=high` reported `0` high and `0` critical findings |
+| Unit regression suite | Passed locally | 2026-06-19: `31` files / `144` tests passed |
+| Firestore Rules Emulator suite | Passed locally | 2026-06-19: `1` file / `23` tests passed |
+| ESLint | Passed locally | 2026-06-19: non-interactive `eslint` completed with status `0` |
+| Next.js production build | Passed locally | 2026-06-19: `next@15.5.19` build completed with status `0` |
+| Diff whitespace check | Passed locally | 2026-06-19: `git diff --check` completed with no findings |
+| High/critical dependency audit | Passed locally | 2026-06-19: `npm audit --audit-level=high` reported `0` high and `0` critical findings |
 
-The high-severity gate was resolved by updating `next` to `15.5.18`, updating the Firebase web SDK and rules test SDK to their compatible current lines, patching vulnerable protobuf dependencies, and replacing unpatched `xlsx` with `read-excel-file`. The remaining `11` moderate advisories are transitive dependencies pinned inside the current official `next`, `firebase-admin`, and `firebase-tools` packages; npm only offers incompatible downgrades as automated fixes, so they are recorded for upstream tracking rather than forcibly overridden.
+The high-severity gate was resolved by updating `next` to the `15.5.x` line, updating the Firebase web SDK and rules test SDK to their compatible current lines, patching vulnerable protobuf dependencies, and replacing unpatched `xlsx` with `read-excel-file`. As of 2026-06-19, the remaining `5` moderate advisories are upstream/transitive dependencies inside current official packages:
+
+- `@opentelemetry/core <2.8.0` through `@google-cloud/pubsub` and `firebase-tools`: GHSA-8988-4f7v-96qf. npm only offers a breaking `firebase-tools` downgrade, so this remains an upstream-tracked tooling advisory.
+- `postcss <8.5.10` through `next`: GHSA-qx2v-qp2m-jg93. npm only offers a breaking Next downgrade, so this remains an upstream-tracked framework advisory.
+
+Do not use `npm audit fix --force` for these advisories unless the resulting Next/Firebase toolchain is separately validated.
 
 ## Firestore Free-Tier Gate
 
@@ -77,6 +86,13 @@ The official Cloud Firestore free quota for one eligible database is 50,000 docu
 | Reads/day | <= 35,000 |
 | Writes/day | <= 14,000 |
 | Deletes/day | <= 14,000 |
+
+Schedule API mutation approval uses a stricter per-action threshold:
+
+| Metric | Approval Threshold |
+| --- | ---: |
+| Single care-coach schedule mutation read candidates | <= 1,000 |
+| Representative daily read candidates from `measure:schedule-api` | <= 35,000 |
 
 Measure in a staging Firebase project with representative data:
 
@@ -194,13 +210,26 @@ Rollback sequence:
 Use these checks before a Preview/Production promotion when credentials are available:
 
 ```powershell
+npm.cmd run release:verify:preview -- --year=2026 --month=6
+npm.cmd run release:verify:production -- --year=2026 --month=6
+```
+
+The release verification scripts run the local gate, strict Vercel/Firebase readiness, roles dry-run, roles data quality, schedule API read measurement, remote role smoke, remote Playwright smoke, and remote accessibility checks. Production verification must remain read-only; do not set `SMOKE_WRITE_MODE` for Production unless it is explicitly `read-only`.
+
+Individual checks remain available for targeted reruns:
+
+```powershell
 npm.cmd run check:roles
 npm.cmd run measure:schedule-api -- --year=2026 --month=6
 npm.cmd run smoke:vercel-readiness:strict
 $env:SMOKE_TARGET="preview"; npm.cmd run smoke:remote:preview
 $env:SMOKE_TARGET="production"; npm.cmd run smoke:remote:production
+npm.cmd run test:e2e:remote
+npm.cmd run test:a11y
 ```
 
 - `check:roles` fails if any `users` document is missing a valid `role`, a non-empty valid `roles` array, a boolean `isActive`, or a name.
-- `measure:schedule-api` reads representative schedule and house-coach-shift ranges without writing data and reports the estimated worst-case read candidates for one care-coach schedule mutation.
+- `measure:schedule-api` reads representative schedule and house-coach-shift ranges without writing data and reports both human-readable metrics and a `JSON_SUMMARY` object.
 - Remote smoke output includes the target label and URL so Preview and Production evidence can be copied into this runbook without ambiguity.
+- `test:e2e:remote` checks `/login`, `/dashboard`, `/calendar`, and `/settings` across mobile, tablet, and desktop viewports for console errors and horizontal overflow.
+- `test:a11y` runs axe-core against the same critical routes and fails on critical WCAG 2A/2AA violations.

@@ -14,6 +14,7 @@ const MANIFEST_PATH = "/manifest.webmanifest";
 const HOST = "127.0.0.1";
 const START_PORT = Number(process.env.SMOKE_PORT ?? process.env.PORT ?? 3101);
 const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS ?? 90_000);
+const REQUEST_TIMEOUT_MS = Number(process.env.SMOKE_REQUEST_TIMEOUT_MS ?? 30_000);
 
 let childProcess;
 let cleanedUp = false;
@@ -44,7 +45,7 @@ async function findAvailablePort(startPort) {
 async function requestPath(port, pathname) {
   const http = await import("node:http");
   return new Promise((resolve, reject) => {
-    const request = http.get({ host: HOST, port, path: pathname, timeout: 10_000 }, (response) => {
+    const request = http.get({ host: HOST, port, path: pathname, timeout: REQUEST_TIMEOUT_MS }, (response) => {
       let body = "";
       response.setEncoding("utf8");
       response.on("data", (chunk) => {

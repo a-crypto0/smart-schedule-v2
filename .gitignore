@@ -5,3 +5,6 @@ node_modules/
 .env*.local
 firestore-debug.log
 firebase-debug.log
+tsconfig.tsbuildinfo
+test-results/
+playwright-report/

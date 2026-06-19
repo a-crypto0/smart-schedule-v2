@@ -170,8 +170,7 @@ function ServiceLimitModal({
     }
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const updates: Record<string, any> = { serviceLimits };
+      const updates: Partial<Client> = { serviceLimits };
       const deleteFields: string[] = [];
       if (Object.keys(voucherParsed).length > 0) {
         updates["활동지원Voucher"] = voucherParsed;
@@ -204,7 +203,7 @@ function ServiceLimitModal({
       } else {
         deleteFields.push("돌봄코치AnnualLimit");
       }
-      await saveClient(updates as Partial<Client>, client.id, { deleteFields });
+      await saveClient(updates, client.id, { deleteFields });
       toast.success("한도가 저장됐습니다.");
       onClose();
     } catch (e) {

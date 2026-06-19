@@ -17,6 +17,10 @@ function isSet(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+function isTruthyFlag(value) {
+  return ["1", "true", "yes"].includes(String(value ?? "").trim().toLowerCase());
+}
+
 function makeCheck(id, status, message, details = {}) {
   return { id, status, message, ...details };
 }
@@ -94,13 +98,17 @@ function evaluateReadiness(options = {}) {
     );
   }
 
+  const setupSecretPresent = isSet(env.SETUP_BOOTSTRAP_SECRET);
+  const setupSecretRotated = isTruthyFlag(env.SETUP_BOOTSTRAP_SECRET_ROTATED);
   checks.push(
     makeCheck(
       "setup-bootstrap-secret",
-      isSet(env.SETUP_BOOTSTRAP_SECRET) ? "pass" : "warn",
-      isSet(env.SETUP_BOOTSTRAP_SECRET)
+      setupSecretPresent || setupSecretRotated ? "pass" : "warn",
+      setupSecretPresent
         ? "SETUP_BOOTSTRAP_SECRET is present."
-        : "SETUP_BOOTSTRAP_SECRET is missing; setup POST will be unavailable until configured.",
+        : setupSecretRotated
+          ? "SETUP_BOOTSTRAP_SECRET is marked as rotated or removed after initial provisioning."
+          : "SETUP_BOOTSTRAP_SECRET is missing; setup POST will be unavailable until configured.",
       { strictEnv: true },
     ),
   );

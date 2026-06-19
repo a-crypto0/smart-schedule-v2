@@ -84,4 +84,26 @@ describe("deployment readiness checks", () => {
     expect(checks.find((check) => check.id === "firebase-admin-env")?.status).toBe("pass");
     expect(summarizeReadiness(checks, { strictEnv: true }).failureCount).toBe(0);
   });
+
+  it("accepts a rotated setup bootstrap secret marker in strict mode", () => {
+    const checks = evaluateReadiness({
+      env: {
+        NEXT_PUBLIC_FIREBASE_API_KEY: "key",
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "project.firebaseapp.com",
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: "project",
+        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: "project.appspot.com",
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "sender",
+        NEXT_PUBLIC_FIREBASE_APP_ID: "app",
+        FIREBASE_PROJECT_ID: "project",
+        FIREBASE_CLIENT_EMAIL: "firebase-adminsdk@example.iam.gserviceaccount.com",
+        FIREBASE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nkey\\n-----END PRIVATE KEY-----",
+        SETUP_BOOTSTRAP_SECRET_ROTATED: "true",
+      },
+      fileExists: (relativePath) => requiredFiles.has(relativePath),
+      readTextFile: readDeploymentFixture,
+    });
+
+    expect(checks.find((check) => check.id === "setup-bootstrap-secret")?.status).toBe("pass");
+    expect(summarizeReadiness(checks, { strictEnv: true }).failureCount).toBe(0);
+  });
 });
