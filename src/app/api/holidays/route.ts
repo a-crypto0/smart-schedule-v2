@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { buildHolidayApiKeyAuditLog, buildHolidayAuditLog } from "@/utils/auditLog";
+import { bumpReportSources, yearKeysFromDates } from "@/lib/reportCache";
 import { isValidDateString } from "@/utils/scheduleMutation";
 import type { Holiday } from "@/types";
 
@@ -132,6 +133,12 @@ export async function POST(request: NextRequest) {
     });
     await batch.commit();
 
+    try {
+      await bumpReportSources(db, "holidays", yearKeysFromDates(items.map((holiday) => holiday.date)));
+    } catch (bumpError) {
+      console.error("reportSources bump (holidays POST) failed:", bumpError);
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
@@ -166,6 +173,12 @@ export async function DELETE(request: NextRequest) {
         }));
       });
     });
+
+    try {
+      await bumpReportSources(db, "holidays", yearKeysFromDates(ids));
+    } catch (bumpError) {
+      console.error("reportSources bump (holidays DELETE) failed:", bumpError);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

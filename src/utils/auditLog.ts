@@ -43,6 +43,18 @@ export interface AuditActor {
   role: string;
 }
 
+/** 감사 로그 보존 기간(일). Firestore TTL 정책의 `expireAt` 필드 계산에 사용. */
+export const AUDIT_LOG_RETENTION_DAYS = 730;
+
+/**
+ * 감사 로그 만료 시각(timestamp + 보존기간). Admin SDK가 Firestore Timestamp로 저장하며,
+ * `expireAt`에 TTL 정책을 걸면 보존기간 경과 로그가 자동 삭제된다(저장 1 GiB 한도 대비).
+ * 보존 기간/정책 적용 여부는 운영(법적 보존요건)에 맞춰 결정한다.
+ */
+export function auditLogExpireAt(timestamp: string): Date {
+  return new Date(new Date(timestamp).getTime() + AUDIT_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+}
+
 interface AuditLogBase {
   action: string;
   actorUid: string;
@@ -51,6 +63,7 @@ interface AuditLogBase {
   resource: string;
   resourceId: string;
   timestamp: string;
+  expireAt?: Date;
 }
 
 export interface ScheduleAuditLog extends AuditLogBase {
@@ -229,6 +242,7 @@ export function buildScheduleAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "schedules",
     resourceId: schedule.id,
     timestamp,
@@ -262,6 +276,7 @@ export function buildClientAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "clients",
     resourceId: client.id,
     timestamp,
@@ -290,6 +305,7 @@ export function buildTodoAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "todos",
     resourceId: todo.id,
     timestamp,
@@ -319,6 +335,7 @@ export function buildHouseCoachShiftAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "houseCoachShifts",
     resourceId: shift.id,
     timestamp,
@@ -350,6 +367,7 @@ export function buildPatternAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "patterns",
     resourceId: pattern.id,
     timestamp,
@@ -384,6 +402,7 @@ export function buildUnitPriceAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "unitPrices",
     resourceId: unitPrice.id,
     timestamp,
@@ -412,6 +431,7 @@ export function buildMonthlyRateAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "monthlyRates",
     resourceId: sheet.id,
     timestamp,
@@ -441,6 +461,7 @@ export function buildStaffAttendanceAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "staffAttendance",
     resourceId: attendance.id,
     timestamp,
@@ -469,6 +490,7 @@ export function buildHolidayAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "holidays",
     resourceId: holiday.date,
     timestamp,
@@ -492,6 +514,7 @@ export function buildHolidayApiKeyAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "settings",
     resourceId: "apiConfig",
     timestamp,
@@ -524,6 +547,7 @@ export function buildUserAdminAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "users",
     resourceId: target.uid,
     timestamp,
@@ -551,6 +575,7 @@ export function buildDataResetAuditLog({
     actorUid: actor.uid,
     actorName: actor.name,
     actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
     resource: "system",
     resourceId: "data-reset",
     timestamp,

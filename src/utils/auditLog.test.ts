@@ -44,6 +44,7 @@ describe("audit log builders", () => {
       resource: "schedules",
       resourceId: "schedule-1",
       timestamp: "2026-06-05T03:00:00.000Z",
+      expireAt: expect.any(Date),
       summary: {
         date: "2026-06-05",
         clientId: "client-1",
@@ -124,6 +125,7 @@ describe("audit log builders", () => {
       resource: "users",
       resourceId: "worker-1",
       timestamp: "2026-06-05T03:10:00.000Z",
+      expireAt: expect.any(Date),
       summary: {
         loginId: "worker01",
         name: "Worker",
@@ -153,6 +155,7 @@ describe("audit log builders", () => {
       resource: "system",
       resourceId: "data-reset",
       timestamp: "2026-06-05T03:20:00.000Z",
+      expireAt: expect.any(Date),
       summary: {
         deletedCounts: {
           schedules: 12,
@@ -190,6 +193,7 @@ describe("audit log builders", () => {
       resource: "todos",
       resourceId: "todo-1",
       timestamp: "2026-06-05T03:20:00.000Z",
+      expireAt: expect.any(Date),
       summary: {
         date: "2026-06-05",
         clientId: null,
@@ -230,6 +234,7 @@ describe("audit log builders", () => {
       resource: "houseCoachShifts",
       resourceId: "shift-1",
       timestamp: "2026-06-05T03:30:00.000Z",
+      expireAt: expect.any(Date),
       summary: {
         coachId: "coach-1",
         coachName: "Coach",
@@ -273,6 +278,7 @@ describe("audit log builders", () => {
       resource: "patterns",
       resourceId: "pattern-1",
       timestamp: "2026-06-05T03:40:00.000Z",
+      expireAt: expect.any(Date),
       summary: {
         clientId: "client-1",
         clientName: "Client",
@@ -315,6 +321,7 @@ describe("audit log builders", () => {
       resource: "unitPrices",
       resourceId: "price-1",
       timestamp: "2026-06-05T03:50:00.000Z",
+      expireAt: expect.any(Date),
       summary: {
         year: 2026,
         service: "방문요양",
@@ -353,6 +360,7 @@ describe("audit log builders", () => {
       resource: "staffAttendance",
       resourceId: "attendance-1",
       timestamp: "2026-06-05T04:00:00.000Z",
+      expireAt: expect.any(Date),
       summary: {
         staffId: "staff-1",
         staffName: "Staff",
@@ -387,6 +395,7 @@ describe("audit log builders", () => {
       resource: "clients",
       resourceId: "client-1",
       timestamp: "2026-06-06T01:00:00.000Z",
+      expireAt: expect.any(Date),
       summary: {
         name: "Client",
         assignedStaffCount: 2,

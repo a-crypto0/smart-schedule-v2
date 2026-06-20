@@ -1,35 +1,40 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { RateControlBar } from "@/components/settings/RateControlBar";
 import { useMonthlyRateSheet } from "@/components/settings/useMonthlyRateSheet";
-import { subscribeHouseCoachShiftsByMonth } from "@/services/house-coach.service";
-import { buildHolidaySet, subscribeHolidaysByYear } from "@/services/holiday.service";
-import { subscribeSchedulesByMonth } from "@/services/schedule.service";
-import { applyPayrollRates, buildPayrollCsv, summarizePayroll } from "@/utils/payroll";
+import { fetchPayrollSummary } from "@/services/report.service";
+import { applyPayrollRates, buildPayrollCsv, summarizePayroll, type PayrollSummary } from "@/utils/payroll";
 import { resolveRate } from "@/utils/rateSheet";
-import type { Holiday, HouseCoachShift, Schedule } from "@/types";
 import toast from "react-hot-toast";
+
+const EMPTY_PAYROLL_SUMMARY: PayrollSummary = summarizePayroll({
+  schedules: [],
+  houseCoachShifts: [],
+  holidaySet: new Set(),
+});
 
 export function PayrollPanel() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [houseCoachShifts, setHouseCoachShifts] = useState<HouseCoachShift[]>([]);
-  const [holidays, setHolidays] = useState<Holiday[]>([]);
+  // 월 요약은 서버 캐시(/api/reports/payroll)에서 가져온다 — 월 전체 schedules 직접 구독 제거.
+  const [summary, setSummary] = useState<PayrollSummary>(EMPTY_PAYROLL_SUMMARY);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => subscribeSchedulesByMonth(year, month, setSchedules), [year, month]);
-  useEffect(() => subscribeHouseCoachShiftsByMonth(year, month, setHouseCoachShifts), [year, month]);
-  useEffect(() => subscribeHolidaysByYear(year, setHolidays), [year]);
+  const loadReport = useCallback((opts?: { refresh?: boolean }) => {
+    let cancelled = false;
+    setLoading(true);
+    fetchPayrollSummary(year, month, opts)
+      .then((data) => { if (!cancelled) setSummary(data); })
+      .catch(() => { if (!cancelled) toast.error("급여 데이터를 불러오지 못했습니다."); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [year, month]);
+
+  useEffect(() => loadReport(), [loadReport]);
 
   const rateSheet = useMonthlyRateSheet("payroll", year, month);
-
-  const summary = useMemo(() => summarizePayroll({
-    schedules,
-    houseCoachShifts,
-    holidaySet: buildHolidaySet(holidays),
-  }), [schedules, houseCoachShifts, holidays]);
 
   const paySummary = useMemo(() => applyPayrollRates(summary, rateSheet.values), [summary, rateSheet.values]);
   const payByWorker = useMemo(
@@ -73,6 +78,19 @@ export function PayrollPanel() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => loadReport({ refresh: true })}
+            disabled={loading}
+            aria-label="새로고침"
+            title="최신 데이터로 다시 계산"
+          >
+            <svg className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </Button>
           <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(-1)} aria-label="이전 달">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -122,7 +140,7 @@ export function PayrollPanel() {
       </div>
 
       <p className="text-sm text-muted-foreground">
-        대상 기록 {summary.entries.length}건 · 직원 {summary.rows.length}명
+        {loading ? "불러오는 중…" : `대상 기록 ${summary.entries.length}건 · 직원 ${summary.rows.length}명`}
       </p>
 
       <div className="border border-border rounded-xl overflow-hidden">

@@ -3,6 +3,7 @@ import { type DocumentData, type DocumentReference, type Transaction } from "fir
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
 import { SERVICES } from "@/constants";
 import { buildScheduleAuditLog } from "@/utils/auditLog";
+import { bumpReportSources, monthKeysFromDates } from "@/lib/reportCache";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
 import { hasRole } from "@/utils/roles";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
@@ -318,6 +319,13 @@ export async function POST(request: NextRequest) {
       lockRefs.forEach((ref) => transaction.delete(ref));
     });
 
+    // 급여/자부담 캐시 무효화(best-effort) — 실패해도 이미 커밋된 변경에는 영향 없음.
+    try {
+      await bumpReportSources(db, "schedules", monthKeysFromDates(items.map((item) => item.date)));
+    } catch (bumpError) {
+      console.error("reportSources bump (schedules POST) failed:", bumpError);
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
@@ -340,12 +348,14 @@ export async function DELETE(request: NextRequest) {
     const now = new Date().toISOString();
     await consumeMutationRateLimit(editor.uid, now);
 
+    const deletedDates: string[] = [];
     await db.runTransaction(async (transaction) => {
       const refs = ids.map((id) => db.collection("schedules").doc(id));
       const snaps = await transaction.getAll(...refs);
       if (snaps.some((snap) => !snap.exists)) throw new Error("schedule-not-found");
       const schedules = snaps.map(mapScheduleDoc);
       assertScheduleBatchDateSpan(schedules);
+      deletedDates.splice(0, deletedDates.length, ...schedules.map((schedule) => schedule.date));
 
       const clientIds = new Set(schedules.map((schedule) => schedule.clientId));
       const clientSnaps = clientIds.size
@@ -380,6 +390,12 @@ export async function DELETE(request: NextRequest) {
       });
       lockRefs.forEach((ref) => transaction.delete(ref));
     });
+
+    try {
+      await bumpReportSources(db, "schedules", monthKeysFromDates(deletedDates));
+    } catch (bumpError) {
+      console.error("reportSources bump (schedules DELETE) failed:", bumpError);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

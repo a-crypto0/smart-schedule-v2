@@ -11,6 +11,8 @@ export const RESET_COLLECTIONS = [
   COLLECTIONS.STAFF_ATTENDANCE,
   "scheduleMutationLocks",
   "scheduleMutationRateLimits",
+  "reportCaches",
+  "reportSources",
 ] as const;
 
 export function chunkDocumentIds(ids: string[], size = 500): string[][] {
