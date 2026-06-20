@@ -330,5 +330,12 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update, delete: if false;
     }
+    // 급여/자부담 서버 집계 캐시와 소스 버전 카운터 — 서버(Admin)에서만 접근.
+    match /reportCaches/{id} {
+      allow read, write: if false;
+    }
+    match /reportSources/{id} {
+      allow read, write: if false;
+    }
   }
 }

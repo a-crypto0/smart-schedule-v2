@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { type DocumentData } from "firebase-admin/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
 import { buildHouseCoachShiftAuditLog } from "@/utils/auditLog";
+import { bumpReportSources, monthKeysFromDates } from "@/lib/reportCache";
 import { checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
 import { hasRole } from "@/utils/roles";
 import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/utils/scheduleMutation";
@@ -179,6 +180,12 @@ export async function POST(request: NextRequest) {
       }
     });
 
+    try {
+      await bumpReportSources(db, "houseCoachShifts", monthKeysFromDates(items.map((item) => item.date)));
+    } catch (bumpError) {
+      console.error("reportSources bump (houseCoachShifts POST) failed:", bumpError);
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
@@ -198,10 +205,12 @@ export async function DELETE(request: NextRequest) {
     const db = getAdminDb();
     const now = new Date().toISOString();
 
+    const deletedDates: string[] = [];
     await db.runTransaction(async (transaction) => {
       const refs = ids.map((id) => db.collection("houseCoachShifts").doc(id));
       const snaps = await transaction.getAll(...refs);
       if (snaps.some((snap) => !snap.exists)) throw new Error("house-coach-shift-not-found");
+      deletedDates.splice(0, deletedDates.length, ...snaps.map((snap) => mapShiftDoc(snap).date));
       snaps.forEach((snap, index) => {
         const shift = mapShiftDoc(snap);
         transaction.delete(refs[index]);
@@ -213,6 +222,12 @@ export async function DELETE(request: NextRequest) {
         }));
       });
     });
+
+    try {
+      await bumpReportSources(db, "houseCoachShifts", monthKeysFromDates(deletedDates));
+    } catch (bumpError) {
+      console.error("reportSources bump (houseCoachShifts DELETE) failed:", bumpError);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -58,38 +58,53 @@ Spark 무료 한도(자격 DB 1개 기준): **읽기 50,000/일, 쓰기 20,000/�
 
 > 핵심 통찰: 서버 API로 옮겨도 Admin SDK 읽기는 **같은 DB 단위 할당량에 카운트**되므로 단순 서버화로는 읽기가 줄지 않는다. 효과는 **로컬 캐시 + 쿼리 스코핑 + 집계 캐시**에서 나온다.
 
-### 3.2 이번 PR에서 구현한 것
+### 3.2 구현 내용 (이번 PR)
 
-**Lever 1 — Firestore `persistentLocalCache`(멀티탭) 활성화 [전역·고효과·저위험] ✅ 구현**
-- `src/lib/firebase.ts`: `getFirestore(app)` → `initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) })`. SSR/빌드(Node)에서는 IndexedDB가 없으므로 `getFirestore` 폴백, HMR·영속 캐시 불가 환경은 try/catch 폴백.
-- **효과:** 이미 받은 문서의 재마운트·월 재이동·새로고침·멀티탭·**동시 중복 리스너(`subscribeAllUsers` 등)** 가 서버 재읽기 없이 캐시 제공(서버에서 실제 가져온 문서만 과금). 모든 사용자·모든 패널·캘린더 반복 탐색의 누적 읽기를 크게 절감한다. CLAUDE.md가 명시 허용한 옵션(서비스워커와 무관).
-- **남는 비용:** 각 디바이스/세션의 *최초* 로드(급여 ~6k, 근태 ~7.5k)는 그대로 1회 발생 → 연말 12개월 스윕 등 버스트는 Lever 3로 마감.
+**Lever 1 — Firestore `persistentLocalCache`(멀티탭) 활성화 [전역·고효과·저위험] ✅**
+- `src/lib/firebase.ts`: `getFirestore(app)` → `initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) })`. SSR/빌드(Node)는 IndexedDB가 없으므로 `getFirestore` 폴백, HMR·영속 캐시 불가 환경은 try/catch 폴백.
+- **효과:** 이미 받은 문서의 재마운트·월 재이동·새로고침·멀티탭·동시 중복 리스너가 서버 재읽기 없이 캐시 제공(서버에서 실제 가져온 문서만 과금). 모든 사용자·패널·캘린더 반복 탐색의 누적 읽기를 크게 절감. CLAUDE.md가 명시 허용한 옵션(서비스워커와 무관).
 
-### 3.3 권장 후속 (별도 PR로 분리 권장)
+**Lever 2 — 급여/자부담 서버 집계 캐시 [연말·동시 admin 버스트 차단] ✅**
+- 신규 읽기전용 엔드포인트 `GET /api/reports/payroll`·`/api/reports/self-pay`(admin 전용, `src/app/api/reports/*`)가 `src/lib/reportCache.ts`로 월 요약을 계산·캐시(`reportCaches/{payroll|selfPay}-YYYY-MM`). 패널(`PayrollPanel`·`SelfPayPanel`)은 월 전체 schedules 직접 구독을 제거하고 요약 1건만 fetch + "새로고침" 버튼(강제 재계산) 추가. 시급 적용·CSV는 그대로 클라이언트.
+- **무효화:** `reportSources/{kind}-{key}` 버전 카운터를 `/api/schedules`·`/api/house-coach-shifts`·`/api/holidays` 쓰기 "이후" **best-effort**로 증가(원래 트랜잭션은 손대지 않음 → 핵심 일정 기능 무위험). 캐시는 계산 시점 버전을 저장하고 버전이 같으면 재계산 없이 반환.
+- **효과:** 변경 없는 월은 조회 시 버전 docs + 캐시 doc ≈ **수 건 읽기**. 연말 12개월 스윕(≈72k) → 각 월이 마감 시점에 한 번 계산돼 있으면 ≈ 십수 건. 재계산은 그 달 데이터가 실제 바뀐 경우에만 발생.
+- **신뢰 모델:** best-effort 무효화라 (드물게) 버전 증가 유실 시 캐시가 잠깐 낡을 수 있어, 패널 "새로고침"으로 항상 강제 재계산 가능. 급여 정합성 최우선.
 
-**Lever 2 — 근태 패널 스코핑 [중·트레이드오프 있음]**
-- 패널은 `selectedStaffId` 한 명만 표시하므로, 특정 staff만 보는 흐름에서는 `where("staffId","==",id)` 스코프(연 ~250 docs)가 7,500→250으로 큰 절감.
-- 단, admin이 *전 staff를 순회*하면 30×250 = 7,500으로 동일하고 round-trip이 늘어, 영속 캐시가 적용된 연(年) 쿼리(1회 7.5k 후 캐시)가 더 나을 수 있다. `firestore.indexes.json`에 `staffId+date` 복합 인덱스 **선배포** 필요. → 사용 패턴 측정 후 결정 권장.
+**Lever 3 — 근태 패널 staff 스코핑 [저위험·인덱스 불필요] ✅**
+- 근태(`staffAttendance`)는 휴가/병가 등 **건수가 적은** 기록이며 패널은 한 번에 한 명만 표시. `subscribeStaffAttendanceForStaff(staffId)`(`where("staffId","==",id)` — 단일 필드 자동 인덱스, **복합 인덱스/배포순서 위험 없음**)로 전환하고 연(年)은 클라이언트 필터 → 연도 이동 시 추가 읽기 0.
 
-**Lever 3 — 급여/자부담 집계 캐시 [연말·동시 admin 버스트 차단, Spark 안전 마감]**
-- 읽기전용 서버 엔드포인트 `/api/reports/payroll`·`/api/reports/self-pay`: Admin SDK로 월 데이터를 읽어 요약 계산 후 `reportCaches/{payroll|selfPay}-YYYY-MM`에 캐시. 패널은 **요약 문서 1건만 구독**.
-- 무효화: `/api/schedules`·`/api/house-coach-shifts` 쓰기 시 `scheduleMonthVersion/{YYYY-MM}` 카운터 +1(쓰기 1). 캐시에 계산 버전 저장 → 버전 불일치 시에만 재계산(월 전체 읽기 1회).
-- 효과: 같은 월을 몇 번/몇 명이 열든 변경 없으면 ~1 doc. 12개월 스윕 72k → ~12 읽기. (신규 컬렉션·규칙·무효화 훅으로 surface가 커서 별도 PR 권장.)
+**Lever 4 — `auditLogs` 보존 필드 [저장 1 GiB 대비] ✅(필드만)**
+- 모든 감사 로그 빌더(`src/utils/auditLog.ts`)에 `expireAt`(timestamp + `AUDIT_LOG_RETENTION_DAYS`=730일) 추가. **실제 자동삭제는 Firebase Console에서 `auditLogs.expireAt`에 TTL 정책을 켜야 동작**(아래 배포 절차). 복지/근무 감사로그 보존기간은 **법적 요건**에 맞춰 조정.
 
-**Lever 4 — `auditLogs` 보존정책 [저장 1 GiB 대비, 중기]**
-- 만료 타임스탬프 필드 + Firestore **TTL 정책**(예: 12~24개월). 단, 복지/근무 기록 감사로그는 **법적 보존요건**이 있을 수 있으므로 보존기간은 운영정책에 맞춰 결정해야 한다(코드로 일괄 삭제를 강제하지 않음). TTL 삭제의 Spark 삭제 할당량 영향은 적용 후 Usage로 확인.
+### 3.3 배포 시 주의
+- **Firestore 규칙 동반 배포:** `reportCaches`/`reportSources` 클라이언트 차단(`allow read,write: if false`) 블록 추가 → 새 코드와 함께 `firestore:rules`를 배포해야 클라이언트가 캐시 컬렉션에 접근하지 않는다(서버 Admin만 사용).
+- **인덱스:** 본 PR은 신규 복합 인덱스를 요구하지 않는다(집계 캐시는 `date` 단일 범위 자동 인덱스, 근태는 `staffId` 동등 자동 인덱스).
+- **auditLogs TTL(선택):** Firebase Console → Firestore → TTL → 컬렉션 `auditLogs`, 필드 `expireAt`로 정책 생성. TTL 삭제의 Spark 삭제 할당량 영향은 적용 후 Usage로 확인(현재 삭제량이 극소라 여유 충분).
 
 ### 3.4 운영 권장
 - Firebase Console **Usage** 탭에서 월말 포함 대표 하루 읽기량을 실측해 50k 이내를 확인한다.
-- admin 운영 가이드: 연말 정산 시 급여/자부담의 *불필요한 12개월 연속 탐색*을 지양(Lever 3 적용 전까지). 같은 월 재조회는 캐시로 무료.
-- 연말 다수 admin 동시 사용이 잦으면 Lever 3 적용 후에도 여유를 재평가한다.
+- 급여/자부담은 변경 없는 과거 월을 다시 열 때 캐시로 ≈수 건만 읽으므로 연말 정산도 안전권. 데이터를 방금 바꿨는데 수치가 낡아 보이면 패널 "새로고침"으로 강제 재계산.
+- 연말 다수 admin 동시 사용이 매우 잦아지면 적용 후에도 Usage로 여유를 재평가한다.
 
 ---
 
 ## 변경 파일 (이번 PR)
 - `src/lib/firebase.ts` — `persistentLocalCache`(멀티탭) 활성화 + SSR 폴백.
+- `src/lib/reportCache.ts`(신규) — 급여/자부담 서버 집계·캐시·버전 무효화.
+- `src/app/api/reports/payroll/route.ts`·`self-pay/route.ts`(신규) — admin 전용 읽기 엔드포인트.
+- `src/services/report.service.ts`(신규) — 패널용 fetch 클라이언트.
+- `src/components/settings/PayrollPanel.tsx`·`SelfPayPanel.tsx` — 월 전체 구독 제거 → 캐시 fetch + 새로고침.
+- `src/app/api/schedules/route.ts`·`house-coach-shifts/route.ts`·`holidays/route.ts` — best-effort 버전 무효화 호출(트랜잭션 외부).
+- `src/services/staff-attendance.service.ts`·`StaffAttendancePanel.tsx` — 근태 staff 스코핑.
+- `src/utils/auditLog.ts` — 모든 감사 로그에 `expireAt` 필드(+ 테스트 갱신).
+- `firestore.rules` — `reportCaches`/`reportSources` 클라이언트 차단.
+- `src/utils/dataReset.ts` — 데이터 초기화에 `reportCaches`/`reportSources` 포함.
 - `docs/deployment/firestore-free-tier-optimization.md` — 본 문서.
 
-## 검증
-- `npm run lint` / `npm test` / `npm run build` / `npm run smoke:http` 통과로 회귀 없음 및 SSR/빌드에서 캐시 init이 throw하지 않음 확인.
-- 브라우저 수동: DevTools에서 캘린더 월 **재**이동 시 Firestore Listen 재요청이 캐시로 대체되는지 확인.
+## 검증 (이번 PR, 로컬)
+- `npm run lint` ✅ (0 warnings)
+- `npm test` ✅ 31 files / 144 tests (auditLog 빌더 `expireAt`, dataReset 목록 갱신 포함)
+- `npm run build` ✅ (`/api/reports/payroll`·`self-pay` 라우트 컴파일 확인)
+- `npm run test:rules` ✅ 1 file / 23 tests (Firestore 에뮬레이터)
+- `npm run smoke:http` ✅ `/login` `/dashboard` `/calendar` `/settings` `/manifest.webmanifest` 200
+- 브라우저 수동(권장): DevTools에서 캘린더 월 **재**이동·급여 패널 재오픈 시 Firestore 읽기 급감, 급여/자부담 "새로고침"이 강제 재계산하는지 확인.

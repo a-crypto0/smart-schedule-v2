@@ -7,7 +7,7 @@ import { hasAnyRole } from "@/utils/roles";
 import {
   deleteStaffAttendance,
   saveStaffAttendance,
-  subscribeStaffAttendanceByYear,
+  subscribeStaffAttendanceForStaff,
 } from "@/services/staff-attendance.service";
 import {
   STAFF_ATTENDANCE_TYPES,
@@ -42,7 +42,7 @@ export function StaffAttendancePanel() {
 
   useEffect(() => subscribeAllUsers(setUsers), []);
 
-  useEffect(() => subscribeStaffAttendanceByYear(year, setRecords), [year]);
+  useEffect(() => subscribeStaffAttendanceForStaff(selectedStaffId, setRecords), [selectedStaffId]);
 
   const staffUsers = useMemo(
     () => users
@@ -63,7 +63,7 @@ export function StaffAttendancePanel() {
 
   const selectedStaff = staffUsers.find((user) => user.uid === selectedStaffId);
   const selectedRecords = records
-    .filter((record) => record.staffId === selectedStaffId)
+    .filter((record) => record.staffId === selectedStaffId && record.date.slice(0, 4) === String(year))
     .sort((a, b) => b.date.localeCompare(a.date));
   const stats = calcStaffAttendanceStats(selectedRecords, year, annualEntitlement);
 

@@ -14,6 +14,8 @@ describe("data reset helpers", () => {
       "staffAttendance",
       "scheduleMutationLocks",
       "scheduleMutationRateLimits",
+      "reportCaches",
+      "reportSources",
     ]);
     expect(RESET_COLLECTIONS).not.toContain("users");
     expect(RESET_COLLECTIONS).not.toContain("settings");
