@@ -23,7 +23,6 @@ import { subscribeHolidaysByYear, buildHolidaySet } from "@/services/holiday.ser
 import { subscribeActivePatterns } from "@/services/pattern.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
-import { PrintModal } from "@/components/modals/PrintModal";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients, getVisibleClientScope, historicalCacheKey, isAssignedToClient, isTimeOverlap } from "@/utils/permissions";
 import { canEditScheduling, canReadAllClients, hasAnyRole, hasRole, isWorkerOnlyUser } from "@/utils/roles";
@@ -68,7 +67,6 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   const [isCopyMode, setIsCopyMode] = useState(false);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
-  const [showPrintModal, setShowPrintModal] = useState(false);
   const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
   const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
 
@@ -579,7 +577,6 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
   };
 
   const handlePrintExport = useCallback(async () => {
-    setShowPrintModal(false);
     // window.open must be called synchronously (before any await) to avoid popup blockers
     const printWin = window.open("", "_blank", "width=1280,height=900");
     if (!printWin) {
@@ -595,19 +592,6 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
       console.error(e);
       toast.error("오류가 발생했습니다.", { id: toastId });
       printWin.close();
-    }
-  }, [year, month]);
-
-  const handlePdfExport = useCallback(async () => {
-    setShowPrintModal(false);
-    const toastId = toast.loading("PDF 생성 중...");
-    try {
-      const { generateCalendarPDFFromElement } = await import("@/utils/calendar-print");
-      await generateCalendarPDFFromElement("calendar-printable", year, month);
-      toast.success("PDF 저장을 시작했습니다.", { id: toastId });
-    } catch (e) {
-      console.error(e);
-      toast.error("PDF 생성 중 오류가 발생했습니다.", { id: toastId });
     }
   }, [year, month]);
 
@@ -668,11 +652,11 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             현황
           </Button>
           {view === "month" && (
-            <Button variant="secondary" size="sm" onClick={() => setShowPrintModal(true)}>
+            <Button variant="secondary" size="sm" onClick={handlePrintExport}>
               <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
               </svg>
-              내보내기
+              인쇄
             </Button>
           )}
           {view === "month" && canWriteSelectedClient && (
@@ -955,14 +939,6 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
           />
         </>
       )}
-      <PrintModal
-        isOpen={showPrintModal}
-        onClose={() => setShowPrintModal(false)}
-        year={year}
-        month={month}
-        onPdf={handlePdfExport}
-        onPrint={handlePrintExport}
-      />
     </DndContext>
   );
 }

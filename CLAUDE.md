@@ -156,3 +156,11 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **z-index 맵**: backdrop z-30 < 헤더/하단 탭/SummaryPanel z-40 < Modal z-50.
 - **localStorage 키**: calendarViewMode, calendarLegendOpen, pwaInstallDismissed, patternGroupState, fontScale.
 - 범위 외 기록: 설정 테이블 모바일(AccountList는 이미 카드형 — 작업 불요 확인; PayrollPanel/RateTablePanel은 가로 스크롤+고정 첫 열 권장), 하단 탭용 별도 워커 탭, 다크모드.
+
+## 달력 PDF 내보내기 → 네이티브 인쇄 단일화 (claude/wizardly-hopper-dd4msz, 2026-06-20)
+
+기존 "내보내기 → PDF 파일 저장" 버튼(`generateCalendarPDFFromElement`)은 html2canvas로 달력 DOM을 스크린샷해 JPEG를 jsPDF에 넣는 방식이라 PDF가 **깨져서** 저장됐다. 증상: ① 현재 달의 편집 가능한 근무 카드 내용(배지·이름·시간)이 전부 미렌더(빈 카드), ② 렌더된 한글이 자모 분해로 깨짐, ③ 셀 내용 잘림. 원인은 `html2canvas@1.4.1`(미유지보수)의 자체 렌더 엔진 한계(한글 shaping 불가 + flex 레이아웃 미칠).
+
+- **수정**: 깨진 html2canvas 경로 폐기. 툴바 버튼을 "내보내기"→"**인쇄**"로 바꾸고 클릭 시 바로 `buildAndPrintCalendar`(실제 HTML `<table>` 재구성 + 브라우저 native print) 실행. 인쇄 대화상자에서 "PDF로 저장"을 선택하면 한글이 정상 출력된 올바른 PDF를 얻는다. `PrintModal`(2지선다 모달) 및 `handlePdfExport` 제거.
+- **calendar-print.ts 정리**: `generateCalendarPDFFromElement`·`generateCalendarPDF`(미사용, Helvetica라 한글 불가) 및 `jspdf`/`html2canvas` import 삭제. `getCalendarPdfFileName`(+테스트)·`buildAndPrintCalendar`만 유지. → `jspdf`/`html2canvas`/`jspdf-autotable` npm 의존성은 이제 코드 미사용(번들 미포함). 후속 정리 시 `package.json`에서 제거 가능.
+- **검증**: lint·vitest·build 통과.
