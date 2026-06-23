@@ -1,7 +1,7 @@
 // src/components/calendar/UnifiedCalendar.tsx
 "use client";
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
-import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday, endOfMonth } from "date-fns";
+import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday, endOfMonth, parseISO, isValid } from "date-fns";
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors,
   type DragStartEvent, type DragEndEvent,
@@ -35,6 +35,7 @@ import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/util
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
 import { ServiceLegend } from "./ServiceLegend";
 import { AgendaView } from "./AgendaView";
+import { ClientSearchBox } from "@/components/ui/ClientSearchBox";
 import { SERVICES } from "@/constants";
 import toast from "react-hot-toast";
 import type {
@@ -49,9 +50,15 @@ type ActiveDrag =
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
-export function UnifiedCalendar({ initialClients = [] }: { initialClients?: string[] }) {
+export function UnifiedCalendar({ initialClients = [], initialDate }: { initialClients?: string[]; initialDate?: string }) {
   const { user } = useAuth();
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(() => {
+    if (initialDate) {
+      const parsed = parseISO(initialDate);
+      if (isValid(parsed)) return parsed;
+    }
+    return new Date();
+  });
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
   const [coachShifts, setCoachShifts] = useState<HouseCoachShift[]>([]);
@@ -536,6 +543,18 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
     catch { toast.error("변경 중 오류가 발생했습니다."); }
   };
 
+  // 입주자명 검색/드롭다운 공용 선택 핸들러: 단일 대상자 필터로 전환, 빈 값이면 칩 선택 복원
+  const selectClientFilter = useCallback((clientId: string) => {
+    if (clientId) {
+      savedFilterClientsRef.current = filterClients;
+      setFilterClientDropdown(clientId);
+      setFilterClients([]);
+    } else {
+      setFilterClientDropdown("");
+      setFilterClients(savedFilterClientsRef.current);
+    }
+  }, [filterClients]);
+
   const prevMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1));
   const nextMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1));
   const goToday = () => setCurrentDate(new Date());
@@ -713,26 +732,15 @@ export function UnifiedCalendar({ initialClients = [] }: { initialClients?: stri
             </div>
           )}
 
-          {/* Dropdowns */}
+          {/* 입주자명 검색 (단일 대상자 필터) */}
           {canEditScheduling(user) && (
-            <select
-              value={filterClientDropdown}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (value) {
-                  savedFilterClientsRef.current = filterClients;
-                  setFilterClientDropdown(value);
-                  setFilterClients([]);
-                } else {
-                  setFilterClientDropdown("");
-                  setFilterClients(savedFilterClientsRef.current);
-                }
-              }} 
-              className="h-8 border border-border rounded-lg px-2.5 text-xs bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-            >
-              <option value="">전체 대상자</option>
-              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <ClientSearchBox
+              clients={clients}
+              selectedId={filterClientDropdown}
+              onSelect={selectClientFilter}
+              placeholder="입주자명 검색"
+              className="w-44"
+            />
           )}
           {canReadAllClients(user) && (
             <select
