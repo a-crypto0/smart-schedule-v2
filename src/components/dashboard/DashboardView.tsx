@@ -10,6 +10,7 @@ import { getAssignedClients, getDefaultClientScope } from "@/utils/permissions";
 import { canEditScheduling, isWorkerOnlyUser } from "@/utils/roles";
 import { findNextShift } from "@/utils/agenda";
 import { NextShiftHero } from "./NextShiftHero";
+import { DashboardSearch } from "./DashboardSearch";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/lib/auth-context";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
@@ -274,6 +275,9 @@ export function DashboardView() {
         </div>
 
         <InstallPrompt />
+
+        {/* 입주자명 / 날짜 검색 — 달력으로 바로 이동 */}
+        <DashboardSearch clients={clients} />
 
         {/* 로딩 스켈레톤 — 첫 스냅샷 전 빈 화면 방지 */}
         {isLoading && (
