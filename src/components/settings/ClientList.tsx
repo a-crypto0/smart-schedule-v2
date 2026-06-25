@@ -684,9 +684,9 @@ export function ClientList() {
   const [staffList, setStaffList] = useState<AppUser[]>([]);
   const [showInactive, setShowInactive] = useState(false);
   const [inactiveClients, setInactiveClients] = useState<Client[]>([]);
-  // 인원이 많을 때: 검색 + 기본 축소(20명) → 더보기
+  // 인원이 많을 때: 검색 + 페이지네이션(20명/페이지)
   const [query, setQuery] = useState("");
-  const [visibleLimit, setVisibleLimit] = useState(20);
+  const [page, setPage] = useState(1);
 
   // CSV 업로드 상태
   const [csvPreview, setCSVPreview] = useState<ParsedClient[]>([]);
@@ -717,7 +717,10 @@ export function ClientList() {
       return c.name.toLowerCase().includes(q) || staffNames.includes(q);
     });
   }, [clients, query, staffNameByUid]);
-  const displayedClients = filteredClients.slice(0, visibleLimit);
+  const PAGE_SIZE = 20;
+  const totalPages = Math.max(1, Math.ceil(filteredClients.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const displayedClients = filteredClients.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   useEffect(() => {
     return subscribeClients(setClients);
@@ -949,7 +952,7 @@ export function ClientList() {
           </svg>
           <input
             value={query}
-            onChange={(e) => { setQuery(e.target.value); setVisibleLimit(20); }}
+            onChange={(e) => { setQuery(e.target.value); setPage(1); }}
             placeholder="이름 또는 담당자로 검색"
             aria-label="대상자 검색"
             className="settings-input pl-9"
@@ -1030,13 +1033,33 @@ export function ClientList() {
             <li className="px-4 py-8 text-sm text-muted-foreground text-center">{query ? "검색 결과가 없습니다" : "등록된 대상자가 없습니다"}</li>
           )}
         </ul>
-        {filteredClients.length > displayedClients.length && (
-          <button
-            onClick={() => setVisibleLimit((n) => n + 20)}
-            className="mt-2 w-full py-2.5 text-sm font-medium text-primary rounded-xl border border-white/60 bg-white/50 hover:bg-white/70 transition-colors"
-          >
-            {filteredClients.length - displayedClients.length}명 더보기
-          </button>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-center gap-1 mt-3">
+            <button
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={safePage === 1}
+              aria-label="이전 페이지"
+              className="w-9 h-9 flex items-center justify-center rounded-lg border border-white/60 bg-white/60 text-muted-foreground disabled:opacity-40 hover:bg-white/80 transition-colors"
+            >‹</button>
+            {Array.from({ length: totalPages }).map((_, i) => (
+              <button
+                key={i}
+                onClick={() => setPage(i + 1)}
+                aria-current={safePage === i + 1 ? "page" : undefined}
+                className={`w-9 h-9 flex items-center justify-center rounded-lg text-sm font-medium border transition-colors ${
+                  safePage === i + 1
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-white/60 text-foreground border-white/60 hover:bg-white/80"
+                }`}
+              >{i + 1}</button>
+            ))}
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={safePage === totalPages}
+              aria-label="다음 페이지"
+              className="w-9 h-9 flex items-center justify-center rounded-lg border border-white/60 bg-white/60 text-muted-foreground disabled:opacity-40 hover:bg-white/80 transition-colors"
+            >›</button>
+          </div>
         )}
       </div>
 

@@ -33,6 +33,7 @@ import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/utils/todoFilters";
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
 import { ServiceLegend } from "./ServiceLegend";
+import { ClientFilterMenu } from "./ClientFilterMenu";
 import { AgendaView } from "./AgendaView";
 import { ClientSearchBox } from "@/components/ui/ClientSearchBox";
 import { SERVICES } from "@/constants";
@@ -66,8 +67,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [coaches, setCoaches] = useState<Worker[]>([]);
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: true });
   const [showLegend, setShowLegend] = useState(false);
-  // 대상자 칩이 많을 때 기본 축소(선택 + 일부만 노출)
-  const [expandClients, setExpandClients] = useState(false);
   const [view, setView] = useState<"month" | "agenda">("month");
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
@@ -693,56 +692,13 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         {/* Right: Filters */}
         <div className="flex items-center gap-3 flex-wrap">
           {/* Client chips */}
-          {!isWorkerOnly && assignedClients.length > 0 && !filterClientDropdown && (() => {
-            const COLLAPSE = 6;
-            const selectedChips = assignedClients.filter((c) => filterClients.includes(c.id));
-            const unselected = assignedClients.filter((c) => !filterClients.includes(c.id));
-            const collapsed = !expandClients && unselected.length > COLLAPSE;
-            const shownUnselected = collapsed ? unselected.slice(0, COLLAPSE) : unselected;
-            const hiddenCount = unselected.length - shownUnselected.length;
-            const renderChip = (c: Client) => {
-              const selected = filterClients.includes(c.id);
-              return (
-                <button
-                  key={c.id}
-                  onClick={() =>
-                    setFilterClients((prev) =>
-                      selected ? prev.filter((id) => id !== c.id) : [...prev, c.id]
-                    )
-                  }
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-150 ${
-                    selected
-                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                      : "bg-white/60 text-muted-foreground border-white/60 hover:border-primary/50 hover:text-foreground"
-                  }`}
-                >
-                  {c.name}
-                </button>
-              );
-            };
-            return (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {selectedChips.map(renderChip)}
-                {shownUnselected.map(renderChip)}
-                {unselected.length > COLLAPSE && (
-                  <button
-                    onClick={() => setExpandClients((v) => !v)}
-                    className="px-3 py-1.5 rounded-full text-xs font-medium border border-white/60 bg-white/40 text-primary hover:bg-white/70 transition-colors"
-                  >
-                    {expandClients ? "접기" : `+${hiddenCount}명`}
-                  </button>
-                )}
-                {filterClients.length > 0 && (
-                  <button
-                    onClick={() => setFilterClients([])}
-                    className="px-2.5 py-1.5 rounded-full text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    초기화
-                  </button>
-                )}
-              </div>
-            );
-          })()}
+          {!isWorkerOnly && assignedClients.length > 0 && !filterClientDropdown && (
+            <ClientFilterMenu
+              clients={assignedClients}
+              selected={filterClients}
+              onChange={setFilterClients}
+            />
+          )}
 
           {/* 입주자명 검색 (단일 대상자 필터) */}
           {canEditScheduling(user) && (

@@ -150,6 +150,8 @@ export function DashboardView() {
   // 담당 대상자가 많을 때: 검색 + 기본 6명 축소 → 더보기
   const [clientQuery, setClientQuery] = useState("");
   const [clientLimit, setClientLimit] = useState(6);
+  // 오늘 일정이 많을 때: 기본 8건 → 더보기
+  const [scheduleLimit, setScheduleLimit] = useState(8);
 
   const today = useMemo(() => new Date(), []);
   const todayStr = format(today, "yyyy-MM-dd");
@@ -377,11 +379,21 @@ export function DashboardView() {
             </div>
             
             {todaySchedules.length > 0 ? (
-              <div className="grid gap-2">
-                {todaySchedules.map((s) => (
-                  <QuickScheduleCard key={s.id} schedule={s} />
-                ))}
-              </div>
+              <>
+                <div className="grid gap-2">
+                  {todaySchedules.slice(0, scheduleLimit).map((s) => (
+                    <QuickScheduleCard key={s.id} schedule={s} />
+                  ))}
+                </div>
+                {todaySchedules.length > scheduleLimit && (
+                  <button
+                    onClick={() => setScheduleLimit((n) => n + 8)}
+                    className="w-full mt-2 py-2.5 text-sm font-medium text-primary rounded-xl border border-white/60 bg-white/50 hover:bg-white/70 transition-colors"
+                  >
+                    {todaySchedules.length - scheduleLimit}건 더보기
+                  </button>
+                )}
+              </>
             ) : (
               <div className="text-center py-12 glass-card">
                 <svg className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
