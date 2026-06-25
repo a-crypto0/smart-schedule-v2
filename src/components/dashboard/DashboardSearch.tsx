@@ -21,7 +21,7 @@ export function DashboardSearch({ clients }: { clients: Client[] }) {
   };
 
   return (
-    <div className="bg-card rounded-xl border border-border/60 p-4 shadow-sm">
+    <div className="glass-card p-4 shadow-glass-sm">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         {clients.length > 0 && (
           <div className="flex-1">
@@ -42,11 +42,11 @@ export function DashboardSearch({ clients }: { clients: Client[] }) {
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="h-11 text-base rounded-lg border border-border bg-card px-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="h-11 text-base rounded-xl border border-white/70 bg-white/60 backdrop-blur-sm px-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/60"
             />
             <button
               type="submit"
-              className="h-11 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors whitespace-nowrap"
+              className="h-11 px-5 rounded-xl neumorphic-btn-primary text-sm font-semibold whitespace-nowrap"
             >
               이동
             </button>

@@ -12,20 +12,21 @@ interface Props {
 
 export function NextShiftHero({ shift, todayCount }: Props) {
   return (
-    <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3.5">
-      <p className="text-sm font-semibold text-primary">오늘 근무 {todayCount}건</p>
+    <div className="rounded-2xl border border-primary/25 bg-primary/10 backdrop-blur-sm px-5 py-4 relative overflow-hidden shadow-glass-sm">
+      <div className="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-primary/20 blur-2xl pointer-events-none" />
+      <p className="text-sm font-semibold text-primary relative">오늘 근무 {todayCount}건</p>
       {shift ? (
         <>
-          <p className="text-2xl font-bold text-foreground mt-1 leading-snug">
+          <p className="text-2xl font-display font-bold text-foreground mt-1 leading-snug relative">
             {format(new Date(shift.date + "T00:00:00"), "M월 d일 EEEE", { locale: ko })}{" "}
             {shift.startTime}–{shift.endTime}
           </p>
-          <p className="text-base text-slate-600 mt-0.5">
+          <p className="text-base text-slate-600 mt-0.5 relative">
             {shift.clientName} · {shift.service}
           </p>
         </>
       ) : (
-        <p className="text-base text-muted-foreground mt-1">앞으로 7일 내 예정 근무가 없습니다</p>
+        <p className="text-base text-muted-foreground mt-1 relative">앞으로 7일 내 예정 근무가 없습니다</p>
       )}
     </div>
   );

@@ -23,7 +23,7 @@ function ClientCard({ client, todayHours, upcomingCount }: { client: Client; tod
   return (
     <Link
       href={`/calendar?clients=${client.id}`}
-      className="group block bg-card rounded-xl border border-border/60 shadow-sm hover:shadow-lg hover:border-primary/30 hover:-translate-y-1 transition-all duration-200 p-5 relative overflow-hidden"
+      className="group block glass-card shadow-glass-sm hover:shadow-glass hover:border-primary/30 hover:-translate-y-1 transition-all duration-200 p-5 relative overflow-hidden"
     >
       <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
       <div className="relative">
@@ -78,16 +78,16 @@ function QuickScheduleCard({ schedule }: { schedule: Schedule }) {
 
   return (
     <div
-      className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border/60 hover:border-primary/30 transition-colors"
+      className="flex items-center gap-3 p-3.5 glass-card hover:bg-white/90 transition-colors"
     >
       <div
-        className="w-1 h-10 rounded-full shrink-0"
+        className="w-1.5 h-11 rounded-full shrink-0"
         style={{ backgroundColor: st.accent }}
       />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-0.5">
           <span className="font-semibold text-sm text-foreground">{schedule.clientName}</span>
-          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${st.badge}`}>
+          <span className={`text-xs px-1.5 py-0.5 rounded-md font-bold ${st.badge}`}>
             {abbr}
           </span>
         </div>
@@ -101,7 +101,7 @@ function QuickScheduleCard({ schedule }: { schedule: Schedule }) {
 
 function TodayTodoCard({ todo, onToggle }: { todo: Todo; onToggle?: (id: string, done: boolean) => void }) {
   return (
-    <div className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border/60 hover:border-amber-300 transition-colors">
+    <div className="flex items-center gap-3 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/60 backdrop-blur-sm hover:bg-amber-50/90 transition-colors">
       {onToggle && (
         <input
           type="checkbox"
@@ -125,13 +125,14 @@ function TodayTodoCard({ todo, onToggle }: { todo: Todo; onToggle?: (id: string,
 
 function StatCard({ label, value, icon, color }: { label: string; value: string | number; icon: React.ReactNode; color: string }) {
   return (
-    <div className="bg-card rounded-xl border border-border/60 p-4 flex items-center gap-4">
-      <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${color}`}>
+    <div className="glass-card p-5 flex items-center gap-4 relative overflow-hidden group">
+      <div className="absolute -right-4 -top-4 w-20 h-20 rounded-full bg-primary/5 blur-2xl group-hover:bg-primary/10 transition-colors" />
+      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${color}`}>
         {icon}
       </div>
-      <div>
-        <p className="text-2xl font-bold text-foreground">{value}</p>
-        <p className="text-sm text-muted-foreground">{label}</p>
+      <div className="relative">
+        <p className="text-3xl font-display font-bold text-foreground tracking-tight leading-none">{value}</p>
+        <p className="text-sm text-muted-foreground mt-1">{label}</p>
       </div>
     </div>
   );
@@ -251,7 +252,7 @@ export function DashboardView() {
   };
 
   return (
-    <div className="min-h-full bg-muted/30">
+    <div className="min-h-full">
       <div className="max-w-6xl mx-auto px-4 py-6 sm:p-6 space-y-6 sm:space-y-8">
         {/* Header */}
         <div className="flex items-end justify-between">
@@ -373,7 +374,7 @@ export function DashboardView() {
                 ))}
               </div>
             ) : (
-              <div className="text-center py-12 bg-card rounded-xl border border-border/60">
+              <div className="text-center py-12 glass-card">
                 <svg className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
@@ -381,7 +382,7 @@ export function DashboardView() {
                 {canWrite && (
                   <Link
                     href="/calendar"
-                    className="mt-3 inline-flex items-center min-h-[44px] px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
+                    className="mt-3 inline-flex items-center min-h-[44px] px-4 rounded-xl neumorphic-btn-primary text-sm font-semibold transition-colors"
                   >
                     달력에서 일정 추가
                   </Link>
@@ -413,7 +414,7 @@ export function DashboardView() {
             <h2 className="text-lg font-semibold text-foreground">담당 대상자</h2>
             
             {assignedClients.length === 0 ? (
-              <div className="text-center py-12 bg-card rounded-xl border border-border/60">
+              <div className="text-center py-12 glass-card">
                 <svg className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
@@ -421,7 +422,7 @@ export function DashboardView() {
                 {isAdmin() ? (
                   <Link
                     href="/settings"
-                    className="inline-flex items-center min-h-[44px] px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
+                    className="inline-flex items-center min-h-[44px] px-4 rounded-xl neumorphic-btn-primary text-sm font-semibold transition-colors"
                   >
                     설정에서 대상자 배정
                   </Link>
@@ -446,7 +447,7 @@ export function DashboardView() {
         )}
 
         {/* 화면 글자 크기 — 설정 접근 권한이 없는 worker/coach도 도달 가능한 위치 */}
-        <div className="bg-card rounded-xl border border-border/60 p-4 max-w-md">
+        <div className="glass-card p-4 max-w-md">
           <h2 className="text-base font-semibold text-foreground mb-3">화면 글자 크기</h2>
           <FontSizeControl />
         </div>
