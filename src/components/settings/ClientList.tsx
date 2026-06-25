@@ -448,6 +448,7 @@ function AssignedStaffModal({
   const [staffList, setStaffList] = useState<AppUser[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set(client.assignedStaffIds || []));
   const isAdminUser = isAdmin();
+  const [q, setQ] = useState("");
 
   useEffect(() => {
     return isAdminUser ? subscribeStaffAndWorkers(setStaffList) : subscribeAssignableWorkers(setStaffList);
@@ -458,6 +459,12 @@ function AssignedStaffModal({
     () => isAdminUser ? staffList : staffList.filter((u) => hasRole(u, "worker")),
     [isAdminUser, staffList],
   );
+
+  // 인력이 많을 때(예: 150명) 이름 검색으로 좁히기
+  const visibleStaff = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return t ? selectableStaffList.filter((u) => u.name.toLowerCase().includes(t)) : selectableStaffList;
+  }, [selectableStaffList, q]);
 
   const handleSave = async () => {
     // staff는 worker 배정만 변경하며, 기존 비-worker 배정은 보존한다.
@@ -491,7 +498,7 @@ function AssignedStaffModal({
 
   // 역할별로 그룹화. 겸직자(예: 주거코치+지원인력)는 이 모달의 배정 맥락(지원인력 담당)에
   // 맞춰 worker 보유 시 "지원인력" 그룹으로 묶어 표시한다(대표 역할로만 묶으면 누락되어 보임).
-  const groupedStaff = selectableStaffList.reduce((acc, u) => {
+  const groupedStaff = visibleStaff.reduce((acc, u) => {
     const role = hasRole(u, "worker") ? "worker" : (primaryRole(u) ?? "worker");
     if (!acc[role]) acc[role] = [];
     acc[role].push(u);
@@ -503,9 +510,22 @@ function AssignedStaffModal({
 
   return (
     <Modal isOpen onClose={onClose} title={`${client.name} — 담당자 설정`}>
+      {selectableStaffList.length > 0 && (
+        <div className="mb-3">
+          <div className="text-xs text-muted-foreground mb-1.5">선택됨 {selected.size}명 / 전체 {selectableStaffList.length}명</div>
+          <div className="relative">
+            <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
+            </svg>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="인력 이름 검색" aria-label="인력 검색" className="settings-input pl-9" />
+          </div>
+        </div>
+      )}
       <div className="space-y-4 max-h-96 overflow-y-auto">
         {selectableStaffList.length === 0 ? (
           <p className="text-sm text-muted-foreground text-center py-4">담당자로 설정할 사용자가 없습니다.</p>
+        ) : sortedRoles.length === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-4">검색 결과가 없습니다.</p>
         ) : (
           sortedRoles.map((role) => (
             <div key={role}>
@@ -521,9 +541,9 @@ function AssignedStaffModal({
                       onClick={() => toggleUser(u.uid)}
                       className={`
                         px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 border
-                        ${isSelected 
-                          ? "bg-primary text-primary-foreground border-primary shadow-sm" 
-                          : "bg-card text-foreground border-border hover:border-primary/50 hover:bg-muted"
+                        ${isSelected
+                          ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                          : "bg-white/60 text-foreground border-white/60 hover:border-primary/50 hover:bg-white"
                         }
                       `}
                     >

@@ -109,6 +109,10 @@ export function AccountList() {
   const [adding, setAdding] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [editTarget, setEditTarget] = useState<AppUser | null>(null);
+  // 계정이 많을 때(예: 150명): 검색 + 역할 필터 + 기본 30명 축소
+  const [accQuery, setAccQuery] = useState("");
+  const [accRole, setAccRole] = useState<UserRole | "all">("all");
+  const [accLimit, setAccLimit] = useState(30);
 
   // CSV 업로드 상태
   const [csvPreview, setCSVPreview] = useState<ParsedAccount[]>([]);
@@ -279,6 +283,13 @@ export function AccountList() {
   const activeAccounts = accounts.filter(a => a.isActive);
   const inactiveAccounts = accounts.filter(a => !a.isActive);
 
+  const filteredActive = activeAccounts.filter((a) => {
+    if (accRole !== "all" && !getUserRoles(a).includes(accRole)) return false;
+    const q = accQuery.trim().toLowerCase();
+    return !q || a.name.toLowerCase().includes(q) || a.loginId.toLowerCase().includes(q);
+  });
+  const displayedActive = filteredActive.slice(0, accLimit);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -433,10 +444,32 @@ export function AccountList() {
 
       {/* Active Accounts */}
       <div>
-        <h4 className="settings-label mb-2">활성 계정 ({activeAccounts.length})</h4>
-        <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
-          {activeAccounts.map((a) => (
-            <li key={a.uid} className="flex items-center justify-between px-4 py-3 bg-card hover:bg-muted/30 transition-colors">
+        <div className="flex items-center justify-between mb-2 gap-2">
+          <h4 className="settings-label">활성 계정 ({activeAccounts.length})</h4>
+          {(accQuery || accRole !== "all") && <span className="text-xs text-muted-foreground">{filteredActive.length}명</span>}
+        </div>
+        <div className="relative mb-2">
+          <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
+          </svg>
+          <input value={accQuery} onChange={(e) => { setAccQuery(e.target.value); setAccLimit(30); }} placeholder="이름 또는 아이디로 검색" aria-label="계정 검색" className="settings-input pl-9" />
+        </div>
+        <div className="flex flex-wrap gap-1.5 mb-3">
+          {(["all", "admin", "staff", "coach", "worker"] as const).map((r) => (
+            <button
+              key={r}
+              onClick={() => { setAccRole(r); setAccLimit(30); }}
+              className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                accRole === r ? "bg-primary text-primary-foreground border-primary" : "bg-white/60 text-muted-foreground border-white/60 hover:text-foreground"
+              }`}
+            >
+              {r === "all" ? "전체" : ROLE_LABELS[r]}
+            </button>
+          ))}
+        </div>
+        <ul className="divide-y divide-white/50 rounded-2xl border border-white/60 overflow-hidden">
+          {displayedActive.map((a) => (
+            <li key={a.uid} className="flex items-center justify-between px-4 py-3 bg-white/50 hover:bg-white/80 transition-colors">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium text-sm shrink-0">
                   {a.name.charAt(0)}
@@ -475,10 +508,15 @@ export function AccountList() {
               </div>
             </li>
           ))}
-          {activeAccounts.length === 0 && (
-            <li className="px-4 py-8 text-sm text-muted-foreground text-center">활성 계정이 없습니다.</li>
+          {filteredActive.length === 0 && (
+            <li className="px-4 py-8 text-sm text-muted-foreground text-center">{accQuery || accRole !== "all" ? "검색 결과가 없습니다" : "활성 계정이 없습니다."}</li>
           )}
         </ul>
+        {filteredActive.length > displayedActive.length && (
+          <button onClick={() => setAccLimit((n) => n + 30)} className="mt-2 w-full py-2.5 text-sm font-medium text-primary rounded-xl border border-white/60 bg-white/50 hover:bg-white/70 transition-colors">
+            {filteredActive.length - displayedActive.length}명 더보기
+          </button>
+        )}
       </div>
 
       {/* Inactive Accounts */}
