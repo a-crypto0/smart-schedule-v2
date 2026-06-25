@@ -6,6 +6,16 @@ const NO_BONUS_SERVICES = new Set(["시니어", "주간활동", "데이케어"])
 // 활동지원·자부담: 휴게 공제 없음 + 가산 일 4h 캡 (바우처 시간/수당 계산 동일)
 const TYPE_A_SERVICES = new Set(["활동지원", "자부담"]);
 const LTC_SERVICES = new Set(["방문요양", "데이케어", "방문목욕"]); // 일요일 0.3x
+const HALF_HOUR_ROUNDING_SERVICES = new Set(["활동지원"]);
+
+export function roundMinutesToHalfHour(minutes: number): number {
+  return Math.round(minutes / 30) * 30;
+}
+
+export function getCalendarDisplayHours(service: string, hours: number): number {
+  if (service !== "데이케어" && !HALF_HOUR_ROUNDING_SERVICES.has(service)) return hours;
+  return roundMinutesToHalfHour(Math.round(hours * 60)) / 60;
+}
 
 // ── 내부 헬퍼 ──────────────────────────────────────────────────────────────
 
@@ -151,7 +161,10 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
 
   const rawMinutes = segs.reduce((s, seg) => s + seg.rawMin, 0);
   const breakMinutes = calcBreakMinutes(rawMinutes, input.service);
-  const effectiveMinutes = rawMinutes - breakMinutes;
+  const unroundedEffectiveMinutes = rawMinutes - breakMinutes;
+  const effectiveMinutes = HALF_HOUR_ROUNDING_SERVICES.has(input.service)
+    ? roundMinutesToHalfHour(unroundedEffectiveMinutes)
+    : unroundedEffectiveMinutes;
 
   let bonusMinutes = segs.reduce(
     (s, seg) => s + calcSegmentBonusMinutes(seg, input.service, holidaySet),

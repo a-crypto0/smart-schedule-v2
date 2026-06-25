@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcWork } from "./workCalculation";
+import { calcWork, getCalendarDisplayHours } from "./workCalculation";
 
 describe("calcWork", () => {
   it("does not add bonus hours for day activity", () => {
@@ -66,5 +66,58 @@ describe("calcWork", () => {
     expect(result.breakMinutes).toBe(0);
     expect(result.effectiveHours).toBe(9);
     expect(result.bonusHours).toBe(0);
+  });
+
+  it("rounds activity support effective hours to the nearest 30 minutes", () => {
+    const result = calcWork(
+      {
+        date: "2026-06-08",
+        startTime: "09:15",
+        endTime: "10:10",
+        service: "활동지원",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.rawMinutes).toBe(55);
+    expect(result.effectiveMinutes).toBe(60);
+    expect(result.effectiveHours).toBe(1);
+    expect(result.label).toBe("1h");
+    expect(getCalendarDisplayHours("활동지원", 55 / 60)).toBe(1);
+  });
+
+  it("rounds activity support down when the remainder is under 15 minutes", () => {
+    const result = calcWork(
+      {
+        date: "2026-06-08",
+        startTime: "09:00",
+        endTime: "09:44",
+        service: "활동지원",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.rawMinutes).toBe(44);
+    expect(result.effectiveMinutes).toBe(30);
+    expect(result.effectiveHours).toBe(0.5);
+  });
+
+  it("rounds daycare hours for calendar display without changing calculated hours", () => {
+    const result = calcWork(
+      {
+        date: "2026-06-08",
+        startTime: "09:15",
+        endTime: "10:10",
+        service: "데이케어",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.effectiveMinutes).toBe(55);
+    expect(result.effectiveHours).toBe(55 / 60);
+    expect(getCalendarDisplayHours("데이케어", result.effectiveHours)).toBe(1);
   });
 });

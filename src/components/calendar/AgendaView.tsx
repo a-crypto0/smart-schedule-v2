@@ -8,6 +8,7 @@ import { ko } from "date-fns/locale";
 import { buildAgendaDays, findNextShift } from "@/utils/agenda";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
+import { getCalendarDisplayHours } from "@/utils/workCalculation";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
 
@@ -170,7 +171,9 @@ export function AgendaView({
                         {SERVICE_ABBR[s.service] ?? s.service}
                       </span>
                       <span className="text-sm text-slate-500 shrink-0 ml-auto">
-                        {s.bonusHours ? `${s.hours}+${s.bonusHours}h` : `${s.hours}h`}
+                        {s.bonusHours
+                          ? `${getCalendarDisplayHours(s.service, s.hours)}+${s.bonusHours}h`
+                          : `${getCalendarDisplayHours(s.service, s.hours)}h`}
                       </span>
                       {s.hasWarning && (
                         <span className="shrink-0 bg-orange-600 text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">!</span>

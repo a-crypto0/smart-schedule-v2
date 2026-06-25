@@ -1,6 +1,7 @@
 // src/components/calendar/cards/ScheduleCard.tsx
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
+import { getCalendarDisplayHours } from "@/utils/workCalculation";
 import type { Schedule } from "@/types";
 
 interface Props {
@@ -14,9 +15,10 @@ export function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "
   const st = SERVICE_COLOR_STYLES[schedule.service] ?? DEFAULT_SERVICE_COLOR_STYLE;
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
   const { primary, secondary } = getScheduleDisplayName(schedule, nameMode);
+  const displayHours = getCalendarDisplayHours(schedule.service, schedule.hours);
   const hoursDisplay = schedule.bonusHours
-    ? `${schedule.hours}+${schedule.bonusHours}h`
-    : `${schedule.hours}h`;
+    ? `${displayHours}+${schedule.bonusHours}h`
+    : `${displayHours}h`;
 
   return (
     <button
