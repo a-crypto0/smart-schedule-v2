@@ -23,22 +23,22 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="absolute inset-0 bg-slate-900/30 backdrop-blur-sm" onClick={onClose} />
       {/* Mobile: bottom sheet / Desktop: centered modal */}
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 w-full sm:max-w-md sm:rounded-xl rounded-t-2xl bg-card shadow-xl mx-0 sm:mx-4"
+        className="relative z-10 w-full sm:max-w-lg sm:rounded-3xl rounded-t-3xl bg-white/85 backdrop-blur-xl border border-white/80 shadow-glass mx-0 sm:mx-4"
       >
-        <div className="flex items-center justify-between border-b border-border px-5 py-3">
+        <div className="flex items-center justify-between border-b border-white/60 px-5 py-3.5">
           <h2 id={titleId} className="text-base font-semibold text-foreground">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="w-11 h-11 -mr-3 flex items-center justify-center rounded-lg text-muted-foreground
-                       hover:text-foreground hover:bg-muted transition-colors text-xl leading-none"
+            className="w-11 h-11 -mr-2 flex items-center justify-center rounded-xl text-muted-foreground
+                       hover:text-foreground hover:bg-white/70 transition-colors text-xl leading-none"
           >
             &times;
           </button>

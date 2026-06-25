@@ -20,11 +20,11 @@ export function Button({
         size === "md" && "px-4 py-2 text-sm gap-2",
         size === "lg" && "h-11 px-5 text-base gap-2",
         size === "icon" && "w-8 h-8 p-0",
-        variant === "primary" && "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm",
-        variant === "secondary" && "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        variant === "danger" && "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        variant === "ghost" && "bg-transparent text-muted-foreground hover:text-foreground hover:bg-muted",
-        variant === "outline" && "border border-border bg-transparent text-foreground hover:bg-muted",
+        variant === "primary" && "bg-gradient-to-br from-primary to-indigo-600 text-primary-foreground shadow-primary-glow hover:from-indigo-500 hover:to-indigo-700",
+        variant === "secondary" && "bg-white/70 border border-white/80 text-foreground hover:bg-white shadow-sm backdrop-blur-sm",
+        variant === "danger" && "bg-destructive text-destructive-foreground hover:bg-destructive/90 shadow-sm",
+        variant === "ghost" && "bg-transparent text-muted-foreground hover:text-foreground hover:bg-white/60",
+        variant === "outline" && "border border-white/70 bg-white/40 text-foreground hover:bg-white/70 backdrop-blur-sm",
         className
       )}
       {...props}

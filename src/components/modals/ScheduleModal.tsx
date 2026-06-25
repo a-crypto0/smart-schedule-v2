@@ -347,10 +347,10 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
                   key={s.worker.id}
                   type="button"
                   onClick={() => set("workerId", s.worker.id)}
-                  className={`px-2 py-1.5 rounded text-xs border transition ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs border transition ${
                     form.workerId === s.worker.id
-                      ? "border-blue-500 bg-blue-50 text-blue-700"
-                      : "border-gray-200 bg-white text-gray-600 hover:border-blue-300"
+                      ? "border-primary bg-primary/10 text-indigo-700 font-semibold"
+                      : "border-white/70 bg-white/60 text-slate-600 hover:border-primary/40"
                   } ${s.available ? "" : "opacity-50"}`}
                   title={s.available ? "해당 시간 배정 가능" : "해당 시간에 다른 근무와 겹침"}
                 >
@@ -382,7 +382,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
 
         {/* 계산 미리보기 */}
         {calcResult && calcResult.rawMinutes > 0 && (
-          <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          <div className="rounded-xl bg-primary/10 border border-primary/20 px-4 py-2.5 text-sm font-medium text-indigo-800">
             {calcResult.label}
           </div>
         )}
