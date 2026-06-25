@@ -616,12 +616,12 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-    <div className="calendar-root flex flex-col h-full bg-background">
+    <div className="calendar-root flex flex-col h-full">
       {/* Toolbar */}
-      <div className="no-print flex items-center justify-between px-4 py-3 bg-card border-b border-border flex-wrap gap-3">
+      <div className="no-print flex items-center justify-between px-4 py-3 bg-white/60 backdrop-blur-md border-b border-white/60 flex-wrap gap-3">
         {/* Left: Navigation */}
         <div className="flex items-center gap-2">
-          <div className="flex items-center bg-secondary rounded-lg p-0.5">
+          <div className="flex items-center bg-white/60 border border-white/60 rounded-xl p-0.5">
             <Button variant="ghost" size="icon" onClick={prevMonth} className="hover:bg-card">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -637,11 +637,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             </Button>
           </div>
           <Button variant="outline" size="sm" onClick={goToday}>오늘</Button>
-          <div className="flex items-center bg-secondary rounded-lg p-0.5">
+          <div className="flex items-center bg-white/60 border border-white/60 rounded-xl p-0.5">
             <button
               onClick={() => changeView("month")}
               className={`h-8 px-3 rounded-md text-xs font-medium transition-colors ${
-                view === "month" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                view === "month" ? "bg-white text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
               월
@@ -649,7 +649,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             <button
               onClick={() => changeView("agenda")}
               className={`h-8 px-3 rounded-md text-xs font-medium transition-colors ${
-                view === "agenda" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                view === "agenda" ? "bg-white text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
             >
               목록
@@ -706,7 +706,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
                     className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-150 ${
                       selected
                         ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                        : "bg-card text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
+                        : "bg-white/60 text-muted-foreground border-white/60 hover:border-primary/50 hover:text-foreground"
                     }`}
                   >
                     {c.name}
@@ -730,7 +730,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             <select
               value={filterWorker}
               onChange={(e) => setFilterWorker(e.target.value)} 
-              className="h-8 border border-border rounded-lg px-2.5 text-xs bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              className="h-8 border border-white/60 rounded-lg px-2.5 text-xs bg-white/70 backdrop-blur-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
             >
               <option value="">전체 인력</option>
               {allWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -777,7 +777,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
       {/* 아젠다(목록) 뷰 — 인쇄/패턴/일괄작업은 월 뷰 전용 */}
       {view === "agenda" && (
-        <div className="flex-1 overflow-auto bg-background custom-scrollbar">
+        <div className="flex-1 overflow-auto bg-transparent custom-scrollbar">
           <AgendaView
             year={year}
             month={month}
@@ -801,7 +801,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
       {/* Printable area: scroll 컨테이너를 이 레벨로 올려서 calendar-grid가 자유롭게 확장 */}
       {view === "month" && (
-      <div id="calendar-printable" className="flex-1 overflow-auto bg-background custom-scrollbar">
+      <div id="calendar-printable" className="flex-1 overflow-auto bg-transparent custom-scrollbar">
 
       {/* 인쇄 전용 제목 (화면에서는 숨김, data-pdf-show로 PDF 캡처 시 표시) */}
       <div className="hidden print:block text-center font-bold text-lg py-3 border-b" data-pdf-show="true">
@@ -809,7 +809,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       </div>
 
       {/* Day-of-week header — sticky: 스크롤해도 요일명 고정 */}
-      <div className="calendar-header-row grid grid-cols-7 bg-muted/50 border-b border-border sticky top-0 z-10">
+      <div className="calendar-header-row grid grid-cols-7 bg-white/50 backdrop-blur-md border-b border-white/60 sticky top-0 z-10">
         {DAYS.map((d, i) => (
           <div
             key={d}

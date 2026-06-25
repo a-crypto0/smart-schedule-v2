@@ -22,7 +22,7 @@ export function BottomTabBar() {
   return (
     <nav
       aria-label="주 메뉴"
-      className="no-print fixed bottom-0 inset-x-0 z-40 md:hidden border-t border-border bg-card/95 backdrop-blur-sm pb-[env(safe-area-inset-bottom)]"
+      className="no-print fixed bottom-0 inset-x-0 z-40 md:hidden border-t border-white/60 bg-white/70 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
       <div className="flex h-16">
         {tabs.map(({ href, label }) => {

@@ -38,9 +38,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col">
       {/* Header */}
-      <header className="no-print sticky top-0 z-40 bg-card/95 backdrop-blur-sm border-b border-border">
+      <header className="no-print sticky top-0 z-40 bg-white/70 backdrop-blur-md border-b border-white/60">
         <div className="max-w-screen-2xl mx-auto px-4 h-14 flex items-center justify-between">
           {/* Logo & Nav */}
           <div className="flex items-center gap-8">
@@ -66,7 +66,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
                       transition-colors duration-150
                       ${isActive
                         ? "bg-primary/10 text-primary"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                        : "text-muted-foreground hover:text-foreground hover:bg-white/60"
                       }
                     `}
                   >
@@ -83,7 +83,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
                     transition-colors duration-150
                     ${pathname === "/settings"
                       ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      : "text-muted-foreground hover:text-foreground hover:bg-white/60"
                     }
                   `}
                 >
@@ -97,7 +97,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
           {/* User Menu */}
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
+              <div className="w-8 h-8 rounded-full bg-white/60 border border-white/70 flex items-center justify-center">
                 <span className="text-sm font-medium text-muted-foreground">
                   {user.name.charAt(0)}
                 </span>
@@ -107,7 +107,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
             <button
               onClick={() => setConfirmLogout(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm text-muted-foreground
-                         hover:text-foreground hover:bg-muted transition-colors"
+                         hover:text-foreground hover:bg-white/60 transition-colors"
             >
               <LogoutIcon className="w-4 h-4" />
               <span className="hidden sm:inline">로그아웃</span>

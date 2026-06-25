@@ -11,7 +11,7 @@ interface Props {
 export function ServiceLegend({ services, showTodo = true, showCoach = true }: Props) {
   if (services.length === 0 && !showTodo && !showCoach) return null;
   return (
-    <div className="no-print flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 bg-muted/30 border-b border-border text-xs text-muted-foreground">
+    <div className="no-print flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 bg-white/40 backdrop-blur-md border-b border-white/60 text-xs text-muted-foreground">
       {services.map((s) => {
         const st = SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE;
         return (

@@ -65,7 +65,8 @@ html[data-font-scale="xlarge"] {
 }
 
 .calendar-cell {
-  @apply border-b border-r border-border/50 bg-card transition-all duration-150;
+  /* 배경만 반투명(라벤더 비침), 테두리 색은 유지 — 인쇄 시 흰 배경 위 그리드 라인 가독성 보존 */
+  @apply border-b border-r border-border/50 bg-white/40 transition-all duration-150;
   /* 최소 높이만 지정, 내용이 많으면 자동으로 늘어남 */
   min-height: 96px;
 }
