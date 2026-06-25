@@ -84,22 +84,22 @@ html[data-font-scale="xlarge"] {
 
 /* Settings page styles */
 .settings-card {
-  @apply bg-card rounded-xl border border-border p-5 transition-shadow duration-200;
+  @apply rounded-2xl border border-white/70 bg-white/70 backdrop-blur-md p-5 shadow-glass-sm transition-shadow duration-200;
 }
 
 .settings-card:hover {
-  @apply shadow-sm;
+  @apply shadow-glass;
 }
 
 .settings-input {
-  @apply w-full h-9 px-3 text-sm bg-background border border-input rounded-lg 
-         focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
+  @apply w-full h-9 px-3 text-sm rounded-xl border border-white/70 bg-white/60 backdrop-blur-sm
+         focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/60 focus:bg-white/85
          transition-all duration-150;
 }
 
 .settings-select {
-  @apply h-9 px-3 text-sm bg-background border border-input rounded-lg 
-         focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
+  @apply h-9 px-3 text-sm rounded-xl border border-white/70 bg-white/70 backdrop-blur-sm
+         focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/60
          transition-all duration-150 cursor-pointer;
 }
 

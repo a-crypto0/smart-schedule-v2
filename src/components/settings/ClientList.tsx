@@ -902,7 +902,7 @@ export function ClientList() {
       {/* Client List */}
       <div>
         <h4 className="settings-label mb-2">대상자 목록</h4>
-        <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
+        <ul className="divide-y divide-white/50 rounded-2xl border border-white/60 overflow-hidden">
           {clients.map((c) => {
             const limitCount = Object.keys(c.serviceLimits ?? {}).length;
             const assignedStaffNames = (c.assignedStaffIds || [])
@@ -913,7 +913,7 @@ export function ClientList() {
             const isReadonly = !isEditable;
 
             return (
-              <li key={c.id} className={`px-4 py-3 ${isReadonly ? "bg-muted/30" : "bg-card hover:bg-muted/30"} transition-colors`}>
+              <li key={c.id} className={`px-4 py-3 ${isReadonly ? "bg-white/30" : "bg-white/50 hover:bg-white/80"} transition-colors`}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-medium text-sm shrink-0">
@@ -989,7 +989,7 @@ export function ClientList() {
             {showInactive ? "비활성 대상자 숨기기" : "비활성(삭제된) 대상자 보기"}
           </button>
           {showInactive && (
-            <ul className="mt-2 divide-y divide-border rounded-xl border border-border overflow-hidden">
+            <ul className="mt-2 divide-y divide-white/50 rounded-2xl border border-white/60 overflow-hidden">
               {inactiveClients.map((c) => (
                 <li key={c.id} className="flex items-center justify-between px-4 py-3 bg-muted/30">
                   <div className="flex items-center gap-3 min-w-0 opacity-70">
