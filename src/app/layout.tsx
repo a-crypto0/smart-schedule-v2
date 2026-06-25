@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#3B82F6",
+  themeColor: "#6366f1",
   width: "device-width",
   initialScale: 1,
 };
@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ko" className="bg-background" suppressHydrationWarning>
-      <body className="bg-background text-foreground antialiased">
+      <body className="bg-background text-foreground antialiased font-sans">
         {/* 글자 크기 설정 부트스트랩 — 페인트 전에 적용해 깜빡임/hydration mismatch 방지 */}
         <script
           dangerouslySetInnerHTML={{

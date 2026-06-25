@@ -43,6 +43,28 @@ module.exports = {
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
+      fontFamily: {
+        // 한글 본문은 Pretendard, 영문/숫자 강조는 Quicksand (한글 글리프 없음 → Pretendard 폴백)
+        sans: [
+          "Pretendard",
+          "Pretendard Variable",
+          "system-ui",
+          "-apple-system",
+          "Apple SD Gothic Neo",
+          "Noto Sans KR",
+          "sans-serif",
+        ],
+        display: ["Quicksand", "Pretendard", "system-ui", "sans-serif"],
+      },
+      boxShadow: {
+        glass: "0 8px 32px 0 rgba(31, 38, 135, 0.08)",
+        "glass-sm": "0 4px 16px 0 rgba(31, 38, 135, 0.05)",
+        neumorphic:
+          "4px 4px 10px rgba(99, 102, 241, 0.08), -4px -4px 10px rgba(255, 255, 255, 0.9)",
+        "neumorphic-inset":
+          "inset 3px 3px 7px rgba(99, 102, 241, 0.1), inset -3px -3px 7px rgba(255, 255, 255, 0.9)",
+        "primary-glow": "0 4px 14px 0 rgba(99, 102, 241, 0.4)",
+      },
     },
   },
   plugins: [],

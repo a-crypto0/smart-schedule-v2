@@ -1,30 +1,38 @@
+/* 폰트: 한글 Pretendard + 영문/숫자 Quicksand. 런타임 로드(브라우저)라 빌드 네트워크 불필요 */
+@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap');
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /* 배경: 라벤더 톤 (body 그라데이션과 조화) */
+    --background: 226 100% 97%;
+    --foreground: 222 47% 11%;
+    /* 카드/팝오버는 흰색 유지 — 모달·표 위 텍스트 대비 확보 */
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    /* 42%: 흰 배경 대비 ≈5.5:1 (46.9%는 4.5:1 경계라 고령 사용자 가독성 위해 강화) */
-    --muted-foreground: 215.4 16.3% 42%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.75rem;
+    --popover-foreground: 222 47% 11%;
+    /* 프라이머리: 소프트 인디고 #6366f1 (흰 글자 대비 ≈4.6:1) */
+    --primary: 239 84% 67%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 226 60% 95%;
+    --secondary-foreground: 239 45% 28%;
+    --muted: 226 48% 96%;
+    /* 42%: 흰 배경 대비 ≈5.5:1 (고령 사용자 가독성) */
+    --muted-foreground: 222 16% 42%;
+    --accent: 226 60% 95%;
+    --accent-foreground: 239 45% 28%;
+    /* destructive: rose-600 #e11d48 (흰 글자/흰 배경 양방향 대비 ≥4.5:1) */
+    --destructive: 347 79% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 226 40% 90%;
+    --input: 226 40% 90%;
+    --ring: 239 84% 67%;
+    --radius: 1rem;
   }
 }
 
@@ -33,7 +41,9 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-foreground antialiased font-sans;
+    background-image: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+    background-attachment: fixed;
   }
 }
 
@@ -100,16 +110,19 @@ html[data-font-scale="xlarge"] {
 /* Form styles — 모달/로그인 등 일반 폼 표준 (44px 터치 + 16px = iOS 포커스 줌 방지)
    데스크톱 밀집 설정 화면은 .settings-input(h-9) 유지 */
 .form-input {
-  @apply w-full h-11 px-3 text-base bg-background text-foreground border border-input rounded-lg
-         placeholder:text-muted-foreground
-         focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
-         transition-all duration-150;
+  @apply w-full h-11 px-4 text-base text-foreground rounded-xl
+         border border-white/70 bg-white/60 backdrop-blur-sm
+         placeholder:text-muted-foreground/70
+         shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)]
+         focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/60 focus:bg-white/85
+         transition-all duration-200;
 }
 
 .form-select {
-  @apply w-full h-11 px-3 text-base bg-background text-foreground border border-input rounded-lg
-         focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
-         transition-all duration-150 cursor-pointer;
+  @apply w-full h-11 px-4 text-base text-foreground rounded-xl
+         border border-white/70 bg-white/70 backdrop-blur-sm
+         focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/60 focus:bg-white/90
+         transition-all duration-200 cursor-pointer;
 }
 
 .form-label {
@@ -123,6 +136,66 @@ html[data-font-scale="xlarge"] {
 .form-input[aria-invalid="true"],
 .form-select[aria-invalid="true"] {
   @apply border-destructive focus:ring-destructive/20 focus:border-destructive;
+}
+
+/* ===== 글래스모피즘 / 뉴모피즘 (접근성 적응 버전) ===== */
+/* 텍스트가 얹히는 표면은 불투명도 ≥0.72로 유지해 대비 4.5:1 확보 */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.08);
+  border-radius: 1.5rem;
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 16px 0 rgba(31, 38, 135, 0.05);
+  border-radius: 1rem;
+}
+
+.neumorphic-btn {
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 4px 4px 10px rgba(99, 102, 241, 0.08), -4px -4px 10px rgba(255, 255, 255, 0.9);
+  transition: all 0.2s ease;
+}
+.neumorphic-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 6px 6px 14px rgba(99, 102, 241, 0.12), -6px -6px 14px rgba(255, 255, 255, 1);
+}
+.neumorphic-btn:active {
+  transform: translateY(0);
+  box-shadow: inset 3px 3px 7px rgba(99, 102, 241, 0.1), inset -3px -3px 7px rgba(255, 255, 255, 0.9);
+}
+
+.neumorphic-btn-primary {
+  background: linear-gradient(135deg, #818cf8 0%, #6366f1 50%, #4f46e5 100%);
+  color: #fff;
+  border: none;
+  box-shadow: 0 4px 14px 0 rgba(99, 102, 241, 0.4);
+  transition: all 0.2s ease;
+}
+.neumorphic-btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px 0 rgba(99, 102, 241, 0.5);
+}
+.neumorphic-btn-primary:active {
+  transform: translateY(1px);
+  box-shadow: 0 2px 8px 0 rgba(99, 102, 241, 0.4);
+}
+
+/* 장식용 블러 블롭 — 배경 깊이감 (텍스트 뒤가 아닌 곳에만 배치) */
+.bg-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(64px);
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  z-index: 0;
 }
 
 /* Card animations */
@@ -178,6 +251,9 @@ html[data-font-scale="xlarge"] {
     overflow-y: visible;
     /* 글자 크기 설정과 무관하게 인쇄 출력은 항상 동일 (A4 레이아웃·8.5px 배지 규칙 보존) */
     font-size: 100% !important;
+    /* 라벤더 그라데이션 배경은 인쇄하지 않음 — 흰 바탕 고정 */
+    background: #fff !important;
+    background-image: none !important;
   }
 
   body {
@@ -186,6 +262,8 @@ html[data-font-scale="xlarge"] {
     padding: 0 !important;
     overflow-x: hidden !important;
     overflow-y: visible !important;
+    background: #fff !important;
+    background-image: none !important;
   }
 
   /* 색상 강제 출력 */
