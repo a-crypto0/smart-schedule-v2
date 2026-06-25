@@ -86,6 +86,15 @@ function StatRow({
   remaining?: number;
   unit?: string;
 }) {
+  const limit = assigned ?? 0;
+  const hasLimit = limit > 0;
+  const ratio = hasLimit ? used / limit : 0;
+  const pct = Math.round(ratio * 100);
+  const over = remaining !== undefined && remaining < 0;
+  const near = hasLimit && !over && ratio >= 0.85;
+  // 진행 바·퍼센트 색상: 정상=인디고 / 임박(85%↑)=앰버 / 초과=로즈
+  const barColor = over ? "bg-rose-500" : near ? "bg-amber-500" : "bg-primary";
+  const pctColor = over ? "text-rose-600" : near ? "text-amber-600" : "text-muted-foreground";
   const remColor =
     remaining === undefined
       ? "text-muted-foreground"
@@ -93,28 +102,41 @@ function StatRow({
       ? "text-green-600"
       : remaining === 0
       ? "text-muted-foreground"
-      : "text-red-600";
+      : "text-rose-600";
 
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs mt-0.5">
-      {assigned !== undefined && (
-        <span className="text-muted-foreground">
-          배정 <b className="text-foreground">{fmt(assigned)}{unit}</b>
-        </span>
+    <div className="mt-1 space-y-1">
+      {hasLimit && (
+        <div className="flex items-center gap-2">
+          <div className="flex-1 h-2 rounded-full bg-white/70 border border-white/60 overflow-hidden shadow-inner">
+            <div
+              className={`h-full rounded-full ${barColor} transition-all`}
+              style={{ width: `${Math.min(100, pct)}%` }}
+            />
+          </div>
+          <span className={`text-[11px] font-display font-bold tabular-nums ${pctColor}`}>{pct}%</span>
+        </div>
       )}
-      <span className="text-muted-foreground">
-        사용 <b className="text-foreground">{fmt(used)}{unit}</b>
-      </span>
-      {remaining !== undefined && (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        {assigned !== undefined && (
+          <span className="text-muted-foreground">
+            배정 <b className="text-foreground">{fmt(assigned)}{unit}</b>
+          </span>
+        )}
         <span className="text-muted-foreground">
-          잔여{" "}
-          <b className={remColor}>
-            {remaining < 0
-              ? `${fmt(-remaining)}${unit} 초과`
-              : `${fmt(remaining)}${unit}`}
-          </b>
+          사용 <b className="text-foreground">{fmt(used)}{unit}</b>
         </span>
-      )}
+        {remaining !== undefined && (
+          <span className="text-muted-foreground">
+            잔여{" "}
+            <b className={remColor}>
+              {remaining < 0
+                ? `${fmt(-remaining)}${unit} 초과`
+                : `${fmt(remaining)}${unit}`}
+            </b>
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -128,7 +150,7 @@ function WorkerChips({ breakdown }: { breakdown: Record<string, number> }) {
       {entries.map(([name, hours]) => (
         <span
           key={name}
-          className="px-1.5 py-0.5 rounded bg-muted text-xs text-muted-foreground"
+          className="px-1.5 py-0.5 rounded-md bg-white/60 border border-white/50 text-xs text-slate-600"
         >
           {name} {fmt(hours)}h
         </span>
@@ -284,14 +306,14 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
   const LTC_KEYS = LTC_RATE_SERVICES as readonly string[];
 
   return (
-    <div className="no-print fixed inset-y-0 right-0 w-96 max-w-[90vw] bg-card shadow-2xl border-l border-border z-40 flex flex-col">
+    <div className="no-print fixed inset-y-0 right-0 w-96 max-w-[90vw] bg-white/80 backdrop-blur-xl shadow-glass border-l border-white/60 z-40 flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between pl-4 pr-1 py-1 border-b border-border">
+      <div className="flex items-center justify-between pl-4 pr-1 py-1.5 border-b border-white/60">
         <h3 className="text-sm font-semibold text-foreground">바우처 현황 — {year}년 {month}월</h3>
         <button
           onClick={onClose}
           aria-label="현황 패널 닫기"
-          className="w-11 h-11 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors text-lg leading-none"
+          className="w-11 h-11 flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-white/70 transition-colors text-lg leading-none"
         >
           ×
         </button>
@@ -309,12 +331,12 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
           const ltc    = services.filter((r) =>  LTC_KEYS.includes(r.service));
 
           return (
-            <div key={client.id} className="rounded-lg border border-border bg-card overflow-hidden">
+            <div key={client.id} className="glass-card overflow-hidden">
               {/* Client header */}
-              <div className="flex items-center justify-between px-3 py-2 bg-muted/50 border-b border-border">
-                <span className="text-xs font-semibold text-foreground">{client.name}</span>
+              <div className="flex items-center justify-between px-3 py-2 bg-white/50 border-b border-white/60">
+                <span className="text-sm font-bold text-foreground">{client.name}</span>
                 <div className="text-right">
-                  <span className="text-xs text-muted-foreground">{fmt(totalUsed)}h · {clientCount}건</span>
+                  <span className="text-xs text-muted-foreground font-display font-semibold">{fmt(totalUsed)}h · {clientCount}건</span>
                   {clientCost > 0 && (
                     <div className="text-xs text-emerald-600 font-medium">{fmtWon(clientCost)}</div>
                   )}
@@ -399,7 +421,12 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
                     ltcRemaining === undefined ? "text-muted-foreground"
                     : ltcRemaining > 0 ? "text-green-600"
                     : ltcRemaining === 0 ? "text-muted-foreground"
-                    : "text-red-600";
+                    : "text-rose-600";
+                  // 금액 기준 진행 바
+                  const ltcPct = monthlyLimit && monthlyLimit > 0 ? Math.round((ltcTotalCost / monthlyLimit) * 100) : 0;
+                  const ltcOver = ltcRemaining !== undefined && ltcRemaining < 0;
+                  const ltcNear = !ltcOver && !!monthlyLimit && ltcTotalCost / monthlyLimit >= 0.85;
+                  const ltcBar = ltcOver ? "bg-rose-500" : ltcNear ? "bg-amber-500" : "bg-primary";
 
                   return (
                     <div>
@@ -413,6 +440,12 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
                           <>
                             <div className="text-muted-foreground">
                               한도 <b className="text-foreground">{fmtWon(monthlyLimit)}</b>
+                            </div>
+                            <div className="flex items-center gap-2 my-1">
+                              <div className="flex-1 h-2 rounded-full bg-white/70 border border-white/60 overflow-hidden shadow-inner">
+                                <div className={`h-full rounded-full ${ltcBar} transition-all`} style={{ width: `${Math.min(100, ltcPct)}%` }} />
+                              </div>
+                              <span className={`text-[11px] font-display font-bold tabular-nums ${ltcOver ? "text-rose-600" : ltcNear ? "text-amber-600" : "text-muted-foreground"}`}>{ltcPct}%</span>
                             </div>
                             <div className="flex flex-wrap items-center gap-x-2">
                               <span className="text-muted-foreground">
@@ -468,8 +501,8 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
 
         {/* ── 근무자별 실적 ── */}
         {workerStats.length > 0 && (
-          <div className="rounded-lg border border-border bg-card overflow-hidden">
-            <div className="px-3 py-2 bg-muted/50 border-b border-border">
+          <div className="glass-card overflow-hidden">
+            <div className="px-3 py-2 bg-white/50 border-b border-white/60">
               <span className="text-xs font-semibold text-foreground">근무자별 실적</span>
             </div>
             <div className="px-3 py-2 space-y-2">
@@ -493,10 +526,10 @@ export function SummaryPanel({ schedules, clients, year, month, historicalSchedu
       </div>
 
       {/* Footer */}
-      <div className="border-t px-4 py-2.5 text-xs text-muted-foreground flex justify-between items-center">
+      <div className="border-t border-white/60 px-4 py-2.5 text-xs text-muted-foreground flex justify-between items-center bg-white/40">
         <span>총 {totalCount}건</span>
         <div className="text-right">
-          <span className="font-medium text-foreground">{fmt(totalHours)}h</span>
+          <span className="font-display font-bold text-foreground">{fmt(totalHours)}h</span>
           {grandTotalCost > 0 && (
             <div className="text-xs text-emerald-600 font-medium">{fmtWon(grandTotalCost)}</div>
           )}
