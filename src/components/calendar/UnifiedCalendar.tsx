@@ -34,6 +34,7 @@ import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/util
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
 import { ServiceLegend } from "./ServiceLegend";
 import { ClientFilterMenu } from "./ClientFilterMenu";
+import { WorkerFilterMenu } from "./WorkerFilterMenu";
 import { AgendaView } from "./AgendaView";
 import { ClientSearchBox } from "@/components/ui/ClientSearchBox";
 import { SERVICES } from "@/constants";
@@ -711,14 +712,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             />
           )}
           {canReadAllClients(user) && (
-            <select
-              value={filterWorker}
-              onChange={(e) => setFilterWorker(e.target.value)} 
-              className="h-8 border border-white/60 rounded-lg px-2.5 text-xs bg-white/70 backdrop-blur-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-            >
-              <option value="">전체 인력</option>
-              {allWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </select>
+            <WorkerFilterMenu workers={allWorkers} selectedId={filterWorker} onSelect={setFilterWorker} />
           )}
 
           {/* Layer toggles */}
