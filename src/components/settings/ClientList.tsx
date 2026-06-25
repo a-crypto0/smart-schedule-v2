@@ -664,6 +664,9 @@ export function ClientList() {
   const [staffList, setStaffList] = useState<AppUser[]>([]);
   const [showInactive, setShowInactive] = useState(false);
   const [inactiveClients, setInactiveClients] = useState<Client[]>([]);
+  // 인원이 많을 때: 검색 + 기본 축소(20명) → 더보기
+  const [query, setQuery] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(20);
 
   // CSV 업로드 상태
   const [csvPreview, setCSVPreview] = useState<ParsedClient[]>([]);
@@ -680,6 +683,21 @@ export function ClientList() {
     () => new Map(staffList.map((staff) => [staff.uid, staff.name])),
     [staffList],
   );
+
+  // 이름 또는 담당자명으로 검색
+  const filteredClients = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter((c) => {
+      const staffNames = (c.assignedStaffIds || [])
+        .map((uid) => staffNameByUid.get(uid))
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return c.name.toLowerCase().includes(q) || staffNames.includes(q);
+    });
+  }, [clients, query, staffNameByUid]);
+  const displayedClients = filteredClients.slice(0, visibleLimit);
 
   useEffect(() => {
     return subscribeClients(setClients);
@@ -901,9 +919,24 @@ export function ClientList() {
 
       {/* Client List */}
       <div>
-        <h4 className="settings-label mb-2">대상자 목록</h4>
+        <div className="flex items-center justify-between mb-2 gap-2">
+          <h4 className="settings-label">대상자 목록</h4>
+          <span className="text-xs text-muted-foreground">{query ? `${filteredClients.length}명 검색됨` : `총 ${clients.length}명`}</span>
+        </div>
+        <div className="relative mb-2">
+          <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
+          </svg>
+          <input
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setVisibleLimit(20); }}
+            placeholder="이름 또는 담당자로 검색"
+            aria-label="대상자 검색"
+            className="settings-input pl-9"
+          />
+        </div>
         <ul className="divide-y divide-white/50 rounded-2xl border border-white/60 overflow-hidden">
-          {clients.map((c) => {
+          {displayedClients.map((c) => {
             const limitCount = Object.keys(c.serviceLimits ?? {}).length;
             const assignedStaffNames = (c.assignedStaffIds || [])
               .map((uid) => staffNameByUid.get(uid))
@@ -973,10 +1006,18 @@ export function ClientList() {
               </li>
             );
           })}
-          {clients.length === 0 && (
-            <li className="px-4 py-8 text-sm text-muted-foreground text-center">등록된 대상자가 없습니다</li>
+          {filteredClients.length === 0 && (
+            <li className="px-4 py-8 text-sm text-muted-foreground text-center">{query ? "검색 결과가 없습니다" : "등록된 대상자가 없습니다"}</li>
           )}
         </ul>
+        {filteredClients.length > displayedClients.length && (
+          <button
+            onClick={() => setVisibleLimit((n) => n + 20)}
+            className="mt-2 w-full py-2.5 text-sm font-medium text-primary rounded-xl border border-white/60 bg-white/50 hover:bg-white/70 transition-colors"
+          >
+            {filteredClients.length - displayedClients.length}명 더보기
+          </button>
+        )}
       </div>
 
       {/* Inactive (deleted) clients — admin recovery / permanent delete */}

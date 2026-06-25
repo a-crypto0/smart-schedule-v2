@@ -147,6 +147,9 @@ export function DashboardView() {
   const [clientsLoaded, setClientsLoaded] = useState(false);
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [todosLoaded, setTodosLoaded] = useState(false);
+  // 담당 대상자가 많을 때: 검색 + 기본 6명 축소 → 더보기
+  const [clientQuery, setClientQuery] = useState("");
+  const [clientLimit, setClientLimit] = useState(6);
 
   const today = useMemo(() => new Date(), []);
   const todayStr = format(today, "yyyy-MM-dd");
@@ -187,6 +190,12 @@ export function DashboardView() {
     () => getAssignedClients(user, clients),
     [user, clients]
   );
+
+  const filteredAssigned = useMemo(() => {
+    const q = clientQuery.trim().toLowerCase();
+    return q ? assignedClients.filter((c) => c.name.toLowerCase().includes(q)) : assignedClients;
+  }, [assignedClients, clientQuery]);
+  const displayedAssigned = filteredAssigned.slice(0, clientLimit);
 
   // 오늘 일정
   const todaySchedules = useMemo(
@@ -411,8 +420,23 @@ export function DashboardView() {
 
           {/* Client Cards */}
           <div className="space-y-4">
-            <h2 className="text-lg font-semibold text-foreground">담당 대상자</h2>
-            
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-foreground">담당 대상자</h2>
+              {assignedClients.length > 6 && (
+                <span className="text-sm text-muted-foreground">{clientQuery ? `${filteredAssigned.length}명` : `${assignedClients.length}명`}</span>
+              )}
+            </div>
+
+            {assignedClients.length > 6 && (
+              <input
+                value={clientQuery}
+                onChange={(e) => { setClientQuery(e.target.value); setClientLimit(6); }}
+                placeholder="대상자 검색"
+                aria-label="담당 대상자 검색"
+                className="form-input h-10"
+              />
+            )}
+
             {assignedClients.length === 0 ? (
               <div className="text-center py-12 glass-card">
                 <svg className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -431,16 +455,29 @@ export function DashboardView() {
                 )}
               </div>
             ) : (
-              <div className="grid gap-3">
-                {assignedClients.map((client) => (
-                  <ClientCard
-                    key={client.id}
-                    client={client}
-                    todayHours={clientStats[client.id]?.todayHours ?? 0}
-                    upcomingCount={clientStats[client.id]?.upcomingCount ?? 0}
-                  />
-                ))}
-              </div>
+              <>
+                <div className="grid gap-3">
+                  {displayedAssigned.map((client) => (
+                    <ClientCard
+                      key={client.id}
+                      client={client}
+                      todayHours={clientStats[client.id]?.todayHours ?? 0}
+                      upcomingCount={clientStats[client.id]?.upcomingCount ?? 0}
+                    />
+                  ))}
+                  {displayedAssigned.length === 0 && (
+                    <p className="text-sm text-muted-foreground text-center py-4">검색 결과가 없습니다</p>
+                  )}
+                </div>
+                {filteredAssigned.length > displayedAssigned.length && (
+                  <button
+                    onClick={() => setClientLimit((n) => n + 6)}
+                    className="w-full py-2.5 text-sm font-medium text-primary rounded-xl border border-white/60 bg-white/50 hover:bg-white/70 transition-colors"
+                  >
+                    {filteredAssigned.length - displayedAssigned.length}명 더보기
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
