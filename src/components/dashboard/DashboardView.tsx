@@ -146,6 +146,11 @@ export function DashboardView() {
   const [clientsLoaded, setClientsLoaded] = useState(false);
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [todosLoaded, setTodosLoaded] = useState(false);
+  // 인원/일정이 많을 때 기본 축소 — 더 보기로 펼침
+  const [showAllClients, setShowAllClients] = useState(false);
+  const [showAllSchedules, setShowAllSchedules] = useState(false);
+  const CLIENT_CARD_LIMIT = 6;
+  const SCHEDULE_LIMIT = 8;
 
   const today = useMemo(() => new Date(), []);
   const todayStr = format(today, "yyyy-MM-dd");
@@ -368,9 +373,17 @@ export function DashboardView() {
             
             {todaySchedules.length > 0 ? (
               <div className="grid gap-2">
-                {todaySchedules.map((s) => (
+                {(showAllSchedules ? todaySchedules : todaySchedules.slice(0, SCHEDULE_LIMIT)).map((s) => (
                   <QuickScheduleCard key={s.id} schedule={s} />
                 ))}
+                {todaySchedules.length > SCHEDULE_LIMIT && (
+                  <button
+                    onClick={() => setShowAllSchedules((v) => !v)}
+                    className="text-sm text-primary hover:text-primary/80 font-medium py-2 rounded-lg border border-border hover:bg-muted transition-colors"
+                  >
+                    {showAllSchedules ? "접기" : `+${todaySchedules.length - SCHEDULE_LIMIT}건 더 보기`}
+                  </button>
+                )}
               </div>
             ) : (
               <div className="text-center py-12 bg-card rounded-xl border border-border/60">
@@ -410,8 +423,13 @@ export function DashboardView() {
 
           {/* Client Cards */}
           <div className="space-y-4">
-            <h2 className="text-lg font-semibold text-foreground">담당 대상자</h2>
-            
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-foreground">담당 대상자</h2>
+              {assignedClients.length > 0 && (
+                <span className="text-sm text-muted-foreground">{assignedClients.length}명</span>
+              )}
+            </div>
+
             {assignedClients.length === 0 ? (
               <div className="text-center py-12 bg-card rounded-xl border border-border/60">
                 <svg className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -430,16 +448,26 @@ export function DashboardView() {
                 )}
               </div>
             ) : (
-              <div className="grid gap-3">
-                {assignedClients.map((client) => (
-                  <ClientCard
-                    key={client.id}
-                    client={client}
-                    todayHours={clientStats[client.id]?.todayHours ?? 0}
-                    upcomingCount={clientStats[client.id]?.upcomingCount ?? 0}
-                  />
-                ))}
-              </div>
+              <>
+                <div className="grid gap-3">
+                  {(showAllClients ? assignedClients : assignedClients.slice(0, CLIENT_CARD_LIMIT)).map((client) => (
+                    <ClientCard
+                      key={client.id}
+                      client={client}
+                      todayHours={clientStats[client.id]?.todayHours ?? 0}
+                      upcomingCount={clientStats[client.id]?.upcomingCount ?? 0}
+                    />
+                  ))}
+                </div>
+                {assignedClients.length > CLIENT_CARD_LIMIT && (
+                  <button
+                    onClick={() => setShowAllClients((v) => !v)}
+                    className="w-full text-sm text-primary hover:text-primary/80 font-medium py-2 rounded-lg border border-border hover:bg-muted transition-colors"
+                  >
+                    {showAllClients ? "접기" : `+${assignedClients.length - CLIENT_CARD_LIMIT}명 더 보기`}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>

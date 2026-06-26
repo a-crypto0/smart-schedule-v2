@@ -74,6 +74,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [isCopyMode, setIsCopyMode] = useState(false);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
+  const [showAllClientChips, setShowAllClientChips] = useState(false);
   const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
   const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
 
@@ -387,6 +388,16 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     [user, clients]
   );
 
+  // 담당 대상자가 많으면 칩이 줄줄이 넘쳐 불편 — 기본은 앞 8개만,
+  // 단 선택된 대상자는 접힌 상태에서도 항상 보이도록 포함한다.
+  const CHIP_COLLAPSE_LIMIT = 8;
+  const collapsedChips = useMemo(
+    () => assignedClients.filter((c, i) => i < CHIP_COLLAPSE_LIMIT || filterClients.includes(c.id)),
+    [assignedClients, filterClients],
+  );
+  const visibleChips = showAllClientChips ? assignedClients : collapsedChips;
+  const hiddenChipCount = assignedClients.length - collapsedChips.length;
+
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const data = event.active.data.current as { type: "schedule" | "todo" | "coach"; item: Schedule | Todo | HouseCoachShift };
     setActiveDrag({ type: data.type, item: data.item } as ActiveDrag);
@@ -690,10 +701,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
         {/* Right: Filters */}
         <div className="flex items-center gap-3 flex-wrap">
-          {/* Client chips */}
+          {/* Client chips — 많으면 기본 8개만, 나머지는 "+N" 펼치기 */}
           {!isWorkerOnly && assignedClients.length > 0 && !filterClientDropdown && (
             <div className="flex items-center gap-1.5 flex-wrap">
-              {assignedClients.map((c) => {
+              {visibleChips.map((c) => {
                 const selected = filterClients.includes(c.id);
                 return (
                   <button
@@ -713,6 +724,22 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
                   </button>
                 );
               })}
+              {hiddenChipCount > 0 && (
+                <button
+                  onClick={() => setShowAllClientChips((v) => !v)}
+                  className="px-3 py-1.5 rounded-full text-xs font-medium border border-dashed border-border text-muted-foreground hover:border-primary/50 hover:text-foreground transition-all duration-150"
+                >
+                  {showAllClientChips ? "접기" : `+${hiddenChipCount}명`}
+                </button>
+              )}
+              {filterClients.length > 0 && (
+                <button
+                  onClick={() => setFilterClients([])}
+                  className="px-2.5 py-1.5 rounded-full text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  전체 해제
+                </button>
+              )}
             </div>
           )}
 

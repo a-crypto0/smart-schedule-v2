@@ -665,6 +665,12 @@ export function ClientList() {
   const [showInactive, setShowInactive] = useState(false);
   const [inactiveClients, setInactiveClients] = useState<Client[]>([]);
 
+  // 인원이 많을 때 찾기/축소 — 이름 검색, 담당만 보기(staff), 기본 표시 수 제한
+  const [query, setQuery] = useState("");
+  const [assignedOnly, setAssignedOnly] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(20);
+  const PAGE_SIZE = 20;
+
   // CSV 업로드 상태
   const [csvPreview, setCSVPreview] = useState<ParsedClient[]>([]);
   const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
@@ -680,6 +686,26 @@ export function ClientList() {
     () => new Map(staffList.map((staff) => [staff.uid, staff.name])),
     [staffList],
   );
+
+  // 검색·담당 필터 적용 (이름 부분일치, 담당만 보기)
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredClients = useMemo(
+    () =>
+      clients.filter((c) => {
+        if (assignedOnly && !assignedClientIdSet.has(c.id)) return false;
+        if (normalizedQuery && !c.name.toLowerCase().includes(normalizedQuery)) return false;
+        return true;
+      }),
+    [clients, assignedOnly, assignedClientIdSet, normalizedQuery],
+  );
+  // 기본 축소: filteredClients의 앞 visibleCount명만 노출, 나머지는 "더 보기"
+  const visibleClients = filteredClients.slice(0, visibleCount);
+  const hiddenCount = filteredClients.length - visibleClients.length;
+
+  // 검색/필터가 바뀌면 다시 처음부터(20명) 보여준다
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [normalizedQuery, assignedOnly]);
 
   useEffect(() => {
     return subscribeClients(setClients);
@@ -901,9 +927,59 @@ export function ClientList() {
 
       {/* Client List */}
       <div>
-        <h4 className="settings-label mb-2">대상자 목록</h4>
+        <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
+          <h4 className="settings-label mb-0">대상자 목록</h4>
+          <span className="text-xs text-muted-foreground">
+            {normalizedQuery || assignedOnly
+              ? `${filteredClients.length}명 / 총 ${clients.length}명`
+              : `총 ${clients.length}명`}
+          </span>
+        </div>
+
+        {/* 찾기: 이름 검색 + 담당만 보기(staff) */}
+        <div className="flex items-center gap-2 mb-3 flex-wrap">
+          <div className="relative flex-1 min-w-[180px]">
+            <svg
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
+              fill="none" stroke="currentColor" viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
+            </svg>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="대상자 이름 검색"
+              aria-label="대상자 이름 검색"
+              className="settings-input w-full pl-8 pr-8"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="검색어 지우기"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            )}
+          </div>
+          {!isAdminUser && (
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={assignedOnly}
+                onChange={(e) => setAssignedOnly(e.target.checked)}
+                className="w-3.5 h-3.5 rounded accent-primary"
+              />
+              담당만 보기
+            </label>
+          )}
+        </div>
+
         <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
-          {clients.map((c) => {
+          {visibleClients.map((c) => {
             const limitCount = Object.keys(c.serviceLimits ?? {}).length;
             const assignedStaffNames = (c.assignedStaffIds || [])
               .map((uid) => staffNameByUid.get(uid))
@@ -976,7 +1052,19 @@ export function ClientList() {
           {clients.length === 0 && (
             <li className="px-4 py-8 text-sm text-muted-foreground text-center">등록된 대상자가 없습니다</li>
           )}
+          {clients.length > 0 && filteredClients.length === 0 && (
+            <li className="px-4 py-8 text-sm text-muted-foreground text-center">검색 결과가 없습니다</li>
+          )}
         </ul>
+
+        {hiddenCount > 0 && (
+          <button
+            onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+            className="mt-2 w-full text-sm text-primary hover:text-primary/80 font-medium py-2 rounded-lg border border-border hover:bg-muted transition-colors"
+          >
+            더 보기 ({hiddenCount}명 더)
+          </button>
+        )}
       </div>
 
       {/* Inactive (deleted) clients — admin recovery / permanent delete */}
