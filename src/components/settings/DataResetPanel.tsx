@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/Button";
+import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import toast from "react-hot-toast";
 
 export function DataResetPanel() {
@@ -34,12 +35,10 @@ export function DataResetPanel() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h3 className="text-lg font-semibold text-foreground">데이터 관리</h3>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          시스템 데이터를 초기화하거나 백업합니다
-        </p>
-      </div>
+      <SettingsPanelHeader
+        title="데이터 관리"
+        description="시스템 데이터를 초기화하거나 백업합니다"
+      />
 
       {/* Warning Card */}
       <div className="bg-destructive/5 border border-destructive/20 rounded-xl p-5">

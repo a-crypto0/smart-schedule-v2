@@ -2,6 +2,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { PatternModal } from "./PatternModal";
 import { subscribePatterns, togglePatternActive, savePattern } from "@/services/pattern.service";
 import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
@@ -29,6 +30,7 @@ export function PatternList() {
   const [csvPreview, setCSVPreview] = useState<ParsedPattern[]>([]);
   const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
   const [csvImporting, setCSVImporting] = useState(false);
+  const [showCsv, setShowCsv] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -173,27 +175,31 @@ export function PatternList() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-foreground">근무 패턴</h3>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            총 {totalPatterns}개 패턴 (활성 {activePatterns}개)
-          </p>
-        </div>
-        <Button size="sm" onClick={() => setEditTarget("new")}>
-          + 패턴 추가
-        </Button>
-      </div>
+      <SettingsPanelHeader
+        title="근무 패턴"
+        description={`총 ${totalPatterns}개 패턴 (활성 ${activePatterns}개)`}
+        actions={
+          <Button size="sm" onClick={() => setEditTarget("new")}>
+            + 패턴 추가
+          </Button>
+        }
+      />
 
-      {/* CSV Upload */}
-      <div className="bg-primary/5 rounded-xl p-4 space-y-3 border border-primary/20">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            <span className="text-sm font-medium text-foreground">CSV 일괄 등록</span>
-          </div>
+      {/* CSV Upload (기본 접힘 — 목록을 먼저 보이게) */}
+      <div>
+        <button
+          onClick={() => setShowCsv((v) => !v)}
+          className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+          aria-expanded={showCsv}
+        >
+          <svg className={`w-4 h-4 transition-transform ${showCsv ? "" : "-rotate-90"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+          </svg>
+          CSV 일괄 등록
+        </button>
+      {showCsv && (
+      <div className="mt-2 bg-primary/5 rounded-xl p-4 space-y-3 border border-primary/20">
+        <div className="flex items-center justify-end">
           <button
             onClick={downloadTemplate}
             className="text-xs text-primary hover:underline font-medium"
@@ -267,6 +273,8 @@ export function PatternList() {
             </Button>
           </div>
         )}
+      </div>
+      )}
       </div>
 
       {/* Pattern List */}

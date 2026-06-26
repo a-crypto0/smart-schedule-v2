@@ -2,6 +2,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import {
   getApiKey, saveApiKey, subscribeHolidays,
   fetchAndSaveHolidays, addHoliday, deleteHoliday,
@@ -75,12 +76,10 @@ export function HolidayPanel() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h3 className="text-lg font-semibold text-foreground">공휴일 관리</h3>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          공휴일을 등록하면 달력에 표시되고 근무 시간이 자동 가산됩니다
-        </p>
-      </div>
+      <SettingsPanelHeader
+        title="공휴일 관리"
+        description="공휴일을 등록하면 달력에 표시되고 근무 시간이 자동 가산됩니다"
+      />
 
       {/* API Key Section */}
       <div className="bg-muted/50 rounded-xl p-4 space-y-3 border border-border">

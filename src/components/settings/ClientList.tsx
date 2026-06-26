@@ -14,6 +14,7 @@ import { getAssignedClients } from "@/utils/permissions";
 import { hasRole, primaryRole } from "@/utils/roles";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { SERVICES, SERVICE_COLORS } from "@/constants";
 import { parseClientsFromCSV, generateClientTemplate, type ParsedClient, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
@@ -669,6 +670,7 @@ export function ClientList() {
   const [query, setQuery] = useState("");
   const [assignedOnly, setAssignedOnly] = useState(false);
   const [visibleCount, setVisibleCount] = useState(20);
+  const [showCsv, setShowCsv] = useState(false);
   const PAGE_SIZE = 20;
 
   // CSV 업로드 상태
@@ -833,14 +835,10 @@ export function ClientList() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-foreground">대상자 관리</h3>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            총 {clients.length}명의 대상자
-          </p>
-        </div>
-      </div>
+      <SettingsPanelHeader
+        title="대상자 관리"
+        description={`총 ${clients.length}명의 대상자`}
+      />
 
       {isAdminUser && (
         <>
@@ -856,15 +854,21 @@ export function ClientList() {
             <Button size="sm" onClick={handleAdd}>추가</Button>
           </div>
 
-          {/* CSV Upload */}
-          <div className="bg-emerald-50/50 rounded-xl p-4 space-y-3 border border-emerald-200/50">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          {/* CSV Upload (기본 접힘 — 목록을 먼저 보이게) */}
+          <div>
+          <button
+            onClick={() => setShowCsv((v) => !v)}
+            className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+            aria-expanded={showCsv}
+          >
+            <svg className={`w-4 h-4 transition-transform ${showCsv ? "" : "-rotate-90"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
             </svg>
-            <span className="text-sm font-medium text-foreground">CSV 일괄 등록</span>
-          </div>
+            CSV 일괄 등록
+          </button>
+          {showCsv && (
+          <div className="mt-2 bg-emerald-50/50 rounded-xl p-4 space-y-3 border border-emerald-200/50">
+        <div className="flex items-center justify-end">
           <button
             onClick={downloadTemplate}
             className="text-xs text-emerald-600 hover:underline font-medium"
@@ -921,6 +925,8 @@ export function ClientList() {
             </Button>
           </div>
         )}
+          </div>
+          )}
           </div>
         </>
       )}

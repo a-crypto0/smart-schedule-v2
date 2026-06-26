@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { RateControlBar } from "@/components/settings/RateControlBar";
+import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { useMonthlyRateSheet } from "@/components/settings/useMonthlyRateSheet";
 import { fetchPayrollSummary } from "@/services/report.service";
 import { applyPayrollRates, buildPayrollCsv, summarizePayroll, type PayrollSummary } from "@/utils/payroll";
@@ -70,42 +71,40 @@ export function PayrollPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-foreground">급여명세서</h3>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            돌봄코치, 일용근로, 주거코치 근무의 환산 시간을 집계하고 시급으로 월급을 계산합니다
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => loadReport({ refresh: true })}
-            disabled={loading}
-            aria-label="새로고침"
-            title="최신 데이터로 다시 계산"
-          >
-            <svg className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-          </Button>
-          <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(-1)} aria-label="이전 달">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-          </Button>
-          <span className="w-24 text-center text-sm font-semibold text-foreground">
-            {year}.{String(month).padStart(2, "0")}
-          </span>
-          <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(1)} aria-label="다음 달">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </Button>
-        </div>
-      </div>
+      <SettingsPanelHeader
+        title="급여명세서"
+        description="돌봄코치, 일용근로, 주거코치 근무의 환산 시간을 집계하고 시급으로 월급을 계산합니다"
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => loadReport({ refresh: true })}
+              disabled={loading}
+              aria-label="새로고침"
+              title="최신 데이터로 다시 계산"
+            >
+              <svg className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </Button>
+            <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(-1)} aria-label="이전 달">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+            </Button>
+            <span className="w-24 text-center text-sm font-semibold text-foreground">
+              {year}.{String(month).padStart(2, "0")}
+            </span>
+            <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(1)} aria-label="다음 달">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </Button>
+          </>
+        }
+      />
 
       <RateControlBar
         defaultRate={rateSheet.defaultRate}

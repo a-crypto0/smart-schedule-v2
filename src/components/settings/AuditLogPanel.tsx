@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { subscribeRecentAuditLogs } from "@/services/audit-log.service";
+import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { formatAuditAction, formatAuditSummary, formatAuditTimestamp } from "@/utils/auditLogView";
 import type { AuditLog } from "@/utils/auditLog";
 
@@ -11,12 +12,10 @@ export function AuditLogPanel() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h3 className="text-lg font-semibold text-foreground">감사 로그</h3>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          최근 서버 작업 기록을 확인합니다
-        </p>
-      </div>
+      <SettingsPanelHeader
+        title="감사 로그"
+        description="최근 서버 작업 기록을 확인합니다"
+      />
 
       <div className="border border-border rounded-xl overflow-hidden">
         {logs.length === 0 ? (

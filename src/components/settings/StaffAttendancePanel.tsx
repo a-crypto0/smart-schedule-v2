@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { STAFF_ATTENDANCE_TYPE_LABELS } from "@/constants";
 import { subscribeAllUsers } from "@/services/settings.service";
 import { hasAnyRole } from "@/utils/roles";
@@ -123,39 +124,37 @@ export function StaffAttendancePanel() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-foreground">직원 근태 관리</h3>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            연차, 반차, 병가, 공가를 기록하고 연차 잔여를 확인합니다
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setYear((value) => value - 1)}
-            aria-label="이전 연도"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-          </Button>
-          <span className="w-16 text-center text-sm font-semibold text-foreground">{year}년</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setYear((value) => value + 1)}
-            aria-label="다음 연도"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </Button>
-        </div>
-      </div>
+      <SettingsPanelHeader
+        title="직원 근태 관리"
+        description="연차, 반차, 병가, 공가를 기록하고 연차 잔여를 확인합니다"
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setYear((value) => value - 1)}
+              aria-label="이전 연도"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+            </Button>
+            <span className="w-16 text-center text-sm font-semibold text-foreground">{year}년</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setYear((value) => value + 1)}
+              aria-label="다음 연도"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
         <label className="space-y-1">

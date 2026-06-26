@@ -4,6 +4,7 @@ import { subscribeAllUsers, createAccount, updateAccount, toggleUserActive, rese
 import { ROLE_LABELS, formatRoleLabels } from "@/constants";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { getUserRoles } from "@/utils/roles";
 import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
@@ -109,6 +110,13 @@ export function AccountList() {
   const [adding, setAdding] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [editTarget, setEditTarget] = useState<AppUser | null>(null);
+
+  // 인원이 많을 때 찾기/축소 — 이름·아이디 검색, 역할 필터, 기본 표시 수 제한, CSV 접기
+  const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
+  const [visibleCount, setVisibleCount] = useState(20);
+  const [showCsv, setShowCsv] = useState(false);
+  const PAGE_SIZE = 20;
 
   // CSV 업로드 상태
   const [csvPreview, setCSVPreview] = useState<ParsedAccount[]>([]);
@@ -276,23 +284,37 @@ export function AccountList() {
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  const activeAccounts = accounts.filter(a => a.isActive);
-  const inactiveAccounts = accounts.filter(a => !a.isActive);
+  // 검색·역할 필터
+  const normalizedQuery = query.trim().toLowerCase();
+  const isFiltering = normalizedQuery.length > 0 || roleFilter !== "all";
+  const matchesFilter = (a: AppUser) => {
+    if (roleFilter !== "all" && !getUserRoles(a).includes(roleFilter)) return false;
+    if (normalizedQuery && !`${a.name} ${a.loginId}`.toLowerCase().includes(normalizedQuery)) return false;
+    return true;
+  };
+  const totalActiveAll = accounts.filter((a) => a.isActive).length;
+  const activeAccounts = accounts.filter((a) => a.isActive && matchesFilter(a));
+  const inactiveAccounts = accounts.filter((a) => !a.isActive && matchesFilter(a));
+  const visibleActive = activeAccounts.slice(0, visibleCount);
+  const hiddenActiveCount = activeAccounts.length - visibleActive.length;
+
+  // 검색/필터가 바뀌면 다시 처음부터(20명) 보여준다
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [normalizedQuery, roleFilter]);
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-lg font-semibold text-foreground">계정 관리</h3>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            총 {accounts.length}개 계정 (활성 {activeAccounts.length}명)
-          </p>
-        </div>
-        <Button size="sm" onClick={() => setShowAddForm(!showAddForm)}>
-          {showAddForm ? "취소" : "+ 계정 추가"}
-        </Button>
-      </div>
+      <SettingsPanelHeader
+        title="계정 관리"
+        description={`총 ${accounts.length}개 계정 (활성 ${totalActiveAll}명)`}
+        actions={
+          <Button size="sm" onClick={() => setShowAddForm(!showAddForm)}>
+            {showAddForm ? "취소" : "+ 계정 추가"}
+          </Button>
+        }
+      />
 
       {/* Add Form */}
       {showAddForm && (
@@ -350,15 +372,21 @@ export function AccountList() {
         </div>
       )}
 
-      {/* CSV Upload */}
-      <div className="bg-primary/5 rounded-xl p-4 space-y-3 border border-primary/20">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            <span className="text-sm font-medium text-foreground">CSV 일괄 등록</span>
-          </div>
+      {/* CSV Upload (기본 접힘 — 목록을 먼저 보이게) */}
+      <div>
+        <button
+          onClick={() => setShowCsv((v) => !v)}
+          className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+          aria-expanded={showCsv}
+        >
+          <svg className={`w-4 h-4 transition-transform ${showCsv ? "" : "-rotate-90"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+          </svg>
+          CSV 일괄 등록
+        </button>
+      {showCsv && (
+      <div className="mt-2 bg-primary/5 rounded-xl p-4 space-y-3 border border-primary/20">
+        <div className="flex items-center justify-end">
           <button
             onClick={downloadTemplate}
             className="text-xs text-primary hover:underline font-medium"
@@ -430,12 +458,65 @@ export function AccountList() {
           </div>
         )}
       </div>
+      )}
+      </div>
+
+      {/* 찾기: 이름·아이디 검색 + 역할 필터 */}
+      <div className="space-y-2">
+        <div className="relative">
+          <svg
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
+            fill="none" stroke="currentColor" viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
+          </svg>
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="이름 또는 아이디 검색"
+            aria-label="계정 검색"
+            className="settings-input w-full pl-8 pr-8"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="검색어 지우기"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {(["all", ...ROLES] as const).map((r) => {
+            const selected = roleFilter === r;
+            return (
+              <button
+                key={r}
+                onClick={() => setRoleFilter(r)}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                  selected
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-card text-muted-foreground border-border hover:border-primary/50"
+                }`}
+              >
+                {r === "all" ? "전체" : ROLE_LABELS[r]}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Active Accounts */}
       <div>
-        <h4 className="settings-label mb-2">활성 계정 ({activeAccounts.length})</h4>
+        <h4 className="settings-label mb-2">
+          활성 계정 ({activeAccounts.length}{isFiltering ? ` / ${totalActiveAll}` : ""})
+        </h4>
         <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
-          {activeAccounts.map((a) => (
+          {visibleActive.map((a) => (
             <li key={a.uid} className="flex items-center justify-between px-4 py-3 bg-card hover:bg-muted/30 transition-colors">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium text-sm shrink-0">
@@ -476,9 +557,19 @@ export function AccountList() {
             </li>
           ))}
           {activeAccounts.length === 0 && (
-            <li className="px-4 py-8 text-sm text-muted-foreground text-center">활성 계정이 없습니다.</li>
+            <li className="px-4 py-8 text-sm text-muted-foreground text-center">
+              {isFiltering ? "검색 결과가 없습니다." : "활성 계정이 없습니다."}
+            </li>
           )}
         </ul>
+        {hiddenActiveCount > 0 && (
+          <button
+            onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+            className="mt-2 w-full text-sm text-primary hover:text-primary/80 font-medium py-2 rounded-lg border border-border hover:bg-muted transition-colors"
+          >
+            더 보기 ({hiddenActiveCount}명 더)
+          </button>
+        )}
       </div>
 
       {/* Inactive Accounts */}

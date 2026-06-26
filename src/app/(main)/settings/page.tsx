@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { ClientList } from "@/components/settings/ClientList";
@@ -12,8 +12,10 @@ import { AuditLogPanel } from "@/components/settings/AuditLogPanel";
 import { StaffAttendancePanel } from "@/components/settings/StaffAttendancePanel";
 import { PayrollPanel } from "@/components/settings/PayrollPanel";
 import { SelfPayPanel } from "@/components/settings/SelfPayPanel";
+import { SettingsOverview } from "@/components/settings/SettingsOverview";
 
 const ALL_TABS = [
+  { key: "overview", label: "개요", icon: "overview", adminOnly: true },
   { key: "clients",  label: "대상자", icon: "users", adminOnly: false },
   { key: "accounts", label: "계정", icon: "user-cog", adminOnly: true },
   { key: "patterns", label: "패턴", icon: "calendar-clock", adminOnly: false },
@@ -28,7 +30,22 @@ const ALL_TABS = [
 
 type TabKey = typeof ALL_TABS[number]["key"];
 
+const TAB_BY_KEY = Object.fromEntries(ALL_TABS.map((t) => [t.key, t])) as Record<TabKey, typeof ALL_TABS[number]>;
+
+// 카테고리 그룹 — overview는 그룹 밖 최상단 단독 항목
+const SETTINGS_GROUPS: { label: string; items: TabKey[] }[] = [
+  { label: "운영", items: ["clients", "patterns", "holidays"] },
+  { label: "인사", items: ["accounts", "attendance"] },
+  { label: "정산", items: ["payroll", "selfpay", "rates"] },
+  { label: "시스템", items: ["data", "audit"] },
+];
+
 const TAB_ICONS: Record<string, React.ReactNode> = {
+  overview: (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+    </svg>
+  ),
   users: (
     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
@@ -86,90 +103,127 @@ export default function SettingsPage() {
   const { user, isAdmin, isStaff } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("clients");
-
-  // 모바일에서 탭이 잘려 있음을 알리는 우측 페이드 + 활성 탭 자동 노출
-  const tabScrollRef = useRef<HTMLDivElement | null>(null);
-  const activeTabRef = useRef<HTMLButtonElement | null>(null);
-  const [showRightFade, setShowRightFade] = useState(false);
-
-  const updateFade = useCallback(() => {
-    const el = tabScrollRef.current;
-    if (!el) return;
-    setShowRightFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }, []);
-
-  useEffect(() => {
-    updateFade();
-    window.addEventListener("resize", updateFade);
-    return () => window.removeEventListener("resize", updateFade);
-  }, [updateFade]);
-
-  useEffect(() => {
-    activeTabRef.current?.scrollIntoView({ inline: "nearest", block: "nearest" });
-  }, [tab]);
+  const [tabReady, setTabReady] = useState(false);
 
   const canAccess = isAdmin() || isStaff();
+  const isVisible = (key: TabKey) => !TAB_BY_KEY[key].adminOnly || isAdmin();
 
   useEffect(() => {
     if (user && !canAccess) router.replace("/calendar");
   }, [user, canAccess, router]);
 
+  // 진입 시 기본 탭 결정: 저장된 탭(접근 가능 시) > admin은 개요 > 그 외 대상자
+  useEffect(() => {
+    if (!user || !canAccess || tabReady) return;
+    let initial: TabKey = isAdmin() ? "overview" : "clients";
+    try {
+      const saved = localStorage.getItem("settingsTab") as TabKey | null;
+      if (saved && ALL_TABS.some((t) => t.key === saved) && isVisible(saved)) {
+        initial = saved;
+      }
+    } catch { /* storage 불가 환경 무시 */ }
+    setTab(initial);
+    setTabReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, canAccess, tabReady]);
+
+  const selectTab = (key: TabKey) => {
+    setTab(key);
+    try { localStorage.setItem("settingsTab", key); } catch { /* storage 불가 환경 무시 */ }
+  };
+
   if (!user || !canAccess) return null;
 
-  const tabs = ALL_TABS.filter((t) => !t.adminOnly || isAdmin());
+  const navItemClass = (key: TabKey) =>
+    `w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors text-left ${
+      tab === key
+        ? "bg-card text-foreground shadow-sm"
+        : "text-muted-foreground hover:text-foreground hover:bg-card/50"
+    }`;
+
+  const showOverview = isVisible("overview");
 
   return (
     <div className="min-h-screen bg-muted/30">
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className="max-w-5xl mx-auto px-4 py-8">
         {/* Header */}
-        <div className="mb-8">
+        <div className="mb-6">
           <h1 className="text-2xl font-bold text-foreground">설정</h1>
           <p className="text-sm text-muted-foreground mt-1">시스템 설정 및 데이터를 관리합니다</p>
         </div>
 
-        {/* Tab Navigation */}
-        <div className="relative mb-6">
-          <div
-            ref={tabScrollRef}
-            onScroll={updateFade}
-            className="flex gap-1 p-1 bg-muted rounded-xl overflow-x-auto"
+        {/* Mobile: 그룹 select */}
+        <div className="md:hidden mb-4">
+          <label htmlFor="settings-tab-select" className="sr-only">설정 메뉴</label>
+          <select
+            id="settings-tab-select"
+            value={tab}
+            onChange={(e) => selectTab(e.target.value as TabKey)}
+            className="settings-select w-full"
           >
-            {tabs.map((t) => (
-              <button
-                key={t.key}
-                ref={tab === t.key ? activeTabRef : undefined}
-                onClick={() => setTab(t.key)}
-                className={`
-                  flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg whitespace-nowrap
-                  transition-all duration-200
-                  ${tab === t.key
-                    ? "bg-card text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground hover:bg-card/50"
-                  }
-                `}
-              >
-                {TAB_ICONS[t.icon]}
-                {t.label}
-              </button>
-            ))}
-          </div>
-          {showRightFade && (
-            <div className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-xl bg-gradient-to-l from-muted to-transparent md:hidden" />
-          )}
+            {showOverview && <option value="overview">개요</option>}
+            {SETTINGS_GROUPS.map((group) => {
+              const items = group.items.filter(isVisible);
+              if (items.length === 0) return null;
+              return (
+                <optgroup key={group.label} label={group.label}>
+                  {items.map((key) => (
+                    <option key={key} value={key}>{TAB_BY_KEY[key].label}</option>
+                  ))}
+                </optgroup>
+              );
+            })}
+          </select>
         </div>
 
-        {/* Tab Content */}
-        <div className="settings-card">
-          {tab === "clients"  && <ClientList />}
-          {tab === "accounts" && <AccountList />}
-          {tab === "patterns" && <PatternList />}
-          {tab === "rates"    && <RateTablePanel />}
-          {tab === "attendance" && <StaffAttendancePanel />}
-          {tab === "payroll"  && <PayrollPanel />}
-          {tab === "selfpay"  && <SelfPayPanel />}
-          {tab === "holidays" && <HolidayPanel />}
-          {tab === "data"     && <DataResetPanel />}
-          {tab === "audit"    && <AuditLogPanel />}
+        <div className="flex gap-6">
+          {/* Desktop: 그룹 사이드바 */}
+          <aside className="hidden md:block w-48 shrink-0">
+            <nav className="space-y-5">
+              {showOverview && (
+                <button onClick={() => selectTab("overview")} className={navItemClass("overview")}>
+                  {TAB_ICONS["overview"]}
+                  개요
+                </button>
+              )}
+              {SETTINGS_GROUPS.map((group) => {
+                const items = group.items.filter(isVisible);
+                if (items.length === 0) return null;
+                return (
+                  <div key={group.label}>
+                    <p className="px-3 mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {group.label}
+                    </p>
+                    <div className="space-y-0.5">
+                      {items.map((key) => (
+                        <button key={key} onClick={() => selectTab(key)} className={navItemClass(key)}>
+                          {TAB_ICONS[TAB_BY_KEY[key].icon]}
+                          {TAB_BY_KEY[key].label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </nav>
+          </aside>
+
+          {/* Content */}
+          <div className="flex-1 min-w-0">
+            <div className="settings-card">
+              {tab === "overview" && showOverview && <SettingsOverview onNavigate={(key) => selectTab(key as TabKey)} />}
+              {tab === "clients"  && <ClientList />}
+              {tab === "accounts" && <AccountList />}
+              {tab === "patterns" && <PatternList />}
+              {tab === "rates"    && <RateTablePanel />}
+              {tab === "attendance" && <StaffAttendancePanel />}
+              {tab === "payroll"  && <PayrollPanel />}
+              {tab === "selfpay"  && <SelfPayPanel />}
+              {tab === "holidays" && <HolidayPanel />}
+              {tab === "data"     && <DataResetPanel />}
+              {tab === "audit"    && <AuditLogPanel />}
+            </div>
+          </div>
         </div>
       </div>
     </div>
