@@ -619,8 +619,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
     <div className="calendar-root flex flex-col h-full">
-      {/* Toolbar */}
-      <div className="no-print flex items-center justify-between px-4 py-3 bg-white/60 backdrop-blur-md border-b border-white/60 flex-wrap gap-3">
+      {/* Toolbar — relative z-20: 드롭다운(검색/필터)이 뒤따르는 범례·sticky 요일헤더(z-10) 위에 칠해지도록
+          쌓임 맥락을 끌어올린다. 없으면 backdrop-blur 형제 패널들이 드롭다운 위로 덧칠돼 블러처럼 보인다. */}
+      <div className="no-print relative z-20 flex items-center justify-between px-4 py-3 bg-white/60 backdrop-blur-md border-b border-white/60 flex-wrap gap-3">
         {/* Left: Navigation */}
         <div className="flex items-center gap-2">
           <div className="flex items-center bg-white/60 border border-white/60 rounded-xl p-0.5">
