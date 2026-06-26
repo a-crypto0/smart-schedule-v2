@@ -109,34 +109,38 @@ html[data-font-scale="xlarge"] {
 }
 
 /* Form styles — 모달/로그인 등 일반 폼 표준 (44px 터치 + 16px = iOS 포커스 줌 방지)
-   데스크톱 밀집 설정 화면은 .settings-input(h-9) 유지 */
-.form-input {
-  @apply w-full h-11 px-4 text-base text-foreground rounded-xl
-         border border-white/70 bg-white/60 backdrop-blur-sm
-         placeholder:text-muted-foreground/70
-         shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)]
-         focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/60 focus:bg-white/85
-         transition-all duration-200;
-}
+   데스크톱 밀집 설정 화면은 .settings-input(h-9) 유지.
+   @layer components: 유틸리티(@tailwind utilities)가 뒤 순서로 정상 오버라이드하도록 한다.
+   (밖에 두면 px-4 등이 호출부의 pl-12·pr-12·w-28·h-20 등을 덮어 아이콘과 글자가 겹쳤음) */
+@layer components {
+  .form-input {
+    @apply w-full h-11 px-4 text-base text-foreground rounded-xl
+           border border-white/70 bg-white/60 backdrop-blur-sm
+           placeholder:text-muted-foreground/70
+           shadow-[inset_0_1px_2px_rgba(0,0,0,0.02)]
+           focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/60 focus:bg-white/85
+           transition-all duration-200;
+  }
 
-.form-select {
-  @apply w-full h-11 px-4 text-base text-foreground rounded-xl
-         border border-white/70 bg-white/70 backdrop-blur-sm
-         focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/60 focus:bg-white/90
-         transition-all duration-200 cursor-pointer;
-}
+  .form-select {
+    @apply w-full h-11 px-4 text-base text-foreground rounded-xl
+           border border-white/70 bg-white/70 backdrop-blur-sm
+           focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary/60 focus:bg-white/90
+           transition-all duration-200 cursor-pointer;
+  }
 
-.form-label {
-  @apply block text-sm font-medium text-foreground mb-1.5;
-}
+  .form-label {
+    @apply block text-sm font-medium text-foreground mb-1.5;
+  }
 
-.form-error {
-  @apply text-sm text-destructive mt-1;
-}
+  .form-error {
+    @apply text-sm text-destructive mt-1;
+  }
 
-.form-input[aria-invalid="true"],
-.form-select[aria-invalid="true"] {
-  @apply border-destructive focus:ring-destructive/20 focus:border-destructive;
+  .form-input[aria-invalid="true"],
+  .form-select[aria-invalid="true"] {
+    @apply border-destructive focus:ring-destructive/20 focus:border-destructive;
+  }
 }
 
 /* ===== 글래스모피즘 / 뉴모피즘 (접근성 적응 버전) ===== */
