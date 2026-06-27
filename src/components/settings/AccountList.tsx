@@ -1,14 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
-import { subscribeAllUsers, createAccount, updateAccount, toggleUserActive, resetAccountPassword } from "@/services/settings.service";
+import { useEffect, useRef, useState } from "react";
+import { subscribeAllUsers, subscribeClients, saveClientsBatch, createAccount, updateAccount, toggleUserActive, resetAccountPassword } from "@/services/settings.service";
 import { ROLE_LABELS, formatRoleLabels } from "@/constants";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
-import { getUserRoles } from "@/utils/roles";
+import { getUserRoles, hasAnyRole } from "@/utils/roles";
 import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
-import type { AppUser, UserRole } from "@/types";
+import type { AppUser, Client, UserRole } from "@/types";
 
 const ROLES: UserRole[] = ["admin", "staff", "coach", "worker"];
 
@@ -27,10 +27,12 @@ const UPDATE_ERROR_LABELS: Record<string, string> = {
 
 function EditAccountModal({
   account,
+  clients,
   onClose,
   onResetPassword,
 }: {
   account: AppUser;
+  clients: Client[];
   onClose: () => void;
   onResetPassword: () => void;
 }) {
@@ -38,8 +40,34 @@ function EditAccountModal({
   const [roles, setRoles] = useState<UserRole[]>(getUserRoles(account));
   const [saving, setSaving] = useState(false);
 
+  // 담당 대상자 — 사회복지사/지원인력 계정만 (이 계정이 담당할 대상자를 선택)
+  const canAssignClients = hasAnyRole(account, ["staff", "worker"]);
+  const [assignedClientIds, setAssignedClientIds] = useState<Set<string>>(new Set());
+  const [clientQuery, setClientQuery] = useState("");
+  const initedRef = useRef(false);
+
+  // 대상자 목록이 준비되면 현재 배정으로 1회 초기화 (구독 지연 대비)
+  useEffect(() => {
+    if (initedRef.current || clients.length === 0) return;
+    setAssignedClientIds(new Set(clients.filter((c) => c.assignedStaffIds?.includes(account.uid)).map((c) => c.id)));
+    initedRef.current = true;
+  }, [clients, account.uid]);
+
   const toggleRole = (r: UserRole) =>
     setRoles((prev) => (prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r]));
+
+  const toggleClient = (id: string) =>
+    setAssignedClientIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const normalizedClientQuery = clientQuery.trim().toLowerCase();
+  const visibleClients = clients.filter(
+    (c) => !normalizedClientQuery || c.name.toLowerCase().includes(normalizedClientQuery),
+  );
 
   const handleSave = async () => {
     if (!name.trim()) { toast.error("이름을 입력해주세요."); return; }
@@ -47,6 +75,21 @@ function EditAccountModal({
     setSaving(true);
     try {
       await updateAccount(account.uid, { name: name.trim(), roles });
+
+      // 담당 대상자 배정 반영 — 변경된 대상자만, 이 uid만 토글(다른 담당자는 보존)
+      if (canAssignClients) {
+        const batch: { id: string; data: Partial<Client> }[] = [];
+        for (const c of clients) {
+          const has = c.assignedStaffIds?.includes(account.uid) ?? false;
+          const should = assignedClientIds.has(c.id);
+          if (has === should) continue;
+          const base = c.assignedStaffIds ?? [];
+          const next = should ? [...base, account.uid] : base.filter((uid) => uid !== account.uid);
+          batch.push({ id: c.id, data: { assignedStaffIds: next } });
+        }
+        if (batch.length > 0) await saveClientsBatch(batch);
+      }
+
       toast.success("계정이 수정됐습니다.");
       onClose();
     } catch (err) {
@@ -86,6 +129,53 @@ function EditAccountModal({
             })}
           </div>
         </div>
+
+        {/* 담당 대상자 (사회복지사/지원인력 계정만) */}
+        {canAssignClients && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground mb-1.5">
+              담당 대상자 ({assignedClientIds.size}명)
+            </p>
+            {clients.length === 0 ? (
+              <p className="text-xs text-muted-foreground">등록된 대상자가 없습니다.</p>
+            ) : (
+              <>
+                <div className="relative mb-2">
+                  <svg
+                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
+                  </svg>
+                  <input
+                    value={clientQuery}
+                    onChange={(e) => setClientQuery(e.target.value)}
+                    placeholder="대상자 검색"
+                    aria-label="대상자 검색"
+                    className="settings-input w-full pl-8"
+                  />
+                </div>
+                <div className="max-h-48 overflow-y-auto rounded-lg border border-border divide-y divide-border">
+                  {visibleClients.map((c) => (
+                    <label key={c.id} className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-muted/50">
+                      <input
+                        type="checkbox"
+                        checked={assignedClientIds.has(c.id)}
+                        onChange={() => toggleClient(c.id)}
+                        className="w-4 h-4 rounded accent-primary"
+                      />
+                      <span className="text-sm text-foreground">{c.name}</span>
+                    </label>
+                  ))}
+                  {visibleClients.length === 0 && (
+                    <p className="px-3 py-3 text-xs text-muted-foreground text-center">검색 결과가 없습니다.</p>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center justify-between pt-3 border-t border-border">
           <button
             type="button"
@@ -106,6 +196,7 @@ function EditAccountModal({
 
 export function AccountList() {
   const [accounts, setAccounts] = useState<AppUser[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [form, setForm] = useState({ name: "", loginId: "", password: "", roles: ["worker"] as UserRole[] });
   const [adding, setAdding] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -139,6 +230,7 @@ export function AccountList() {
   });
 
   useEffect(() => subscribeAllUsers(setAccounts), []);
+  useEffect(() => subscribeClients(setClients), []);
 
   const handleCSVFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -617,6 +709,7 @@ export function AccountList() {
       {editTarget && (
         <EditAccountModal
           account={editTarget}
+          clients={clients}
           onClose={() => setEditTarget(null)}
           onResetPassword={() => {
             const target = editTarget;

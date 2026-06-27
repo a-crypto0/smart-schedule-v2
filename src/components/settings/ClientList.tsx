@@ -11,7 +11,7 @@ import {
 } from "@/services/settings.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
-import { hasRole, primaryRole } from "@/utils/roles";
+import { hasRole } from "@/utils/roles";
 import { getClientLimitChips } from "@/utils/clientLimitsView";
 import { getDayActivityExtendedHours } from "@/utils/clientLimits";
 import { Button } from "@/components/ui/Button";
@@ -25,12 +25,45 @@ function activityTotalDisplay(v: { 복지부: string; 서울시: string; 지역�
   return (Number(v.복지부) || 0) + (Number(v.서울시) || 0) + (Number(v.지역구) || 0);
 }
 
-function getRoleLabel(role: string): string {
-  if (role === "staff") return "사회복지사";
-  if (role === "worker") return "지원인력";
-  if (role === "coach") return "주거코치";
-  if (role === "admin") return "관리자";
-  return role;
+// 담당자(역할별) 읽기 전용 표시 — 편집기·읽기뷰 공용. 변경은 계정 탭에서 한다.
+function AssignedStaffView({
+  client,
+  staffList,
+  hint,
+}: {
+  client: Client;
+  staffList: AppUser[];
+  hint?: string;
+}) {
+  const userByUid = new Map(staffList.map((u) => [u.uid, u]));
+  const assigned = (client.assignedStaffIds ?? [])
+    .map((uid) => userByUid.get(uid))
+    .filter((u): u is AppUser => !!u);
+  const groupRole = (u: AppUser) =>
+    hasRole(u, "worker") ? "worker" : hasRole(u, "staff") ? "staff" : hasRole(u, "coach") ? "coach" : "admin";
+  const roleOrder = ["staff", "worker", "coach", "admin"] as const;
+  const groupedStaff = roleOrder
+    .map((role) => ({ role, names: assigned.filter((u) => groupRole(u) === role).map((u) => u.name) }))
+    .filter((g) => g.names.length > 0);
+
+  return (
+    <div>
+      <p className="font-medium text-muted-foreground mb-1">담당자</p>
+      {groupedStaff.length === 0 ? (
+        <p className="text-muted-foreground/70">담당자 미지정</p>
+      ) : (
+        <div className="space-y-0.5">
+          {groupedStaff.map((g) => (
+            <div key={g.role} className="flex gap-2">
+              <span className="text-muted-foreground w-16 shrink-0">{ROLE_LABELS[g.role]}</span>
+              <span className="text-foreground">{g.names.join(", ")}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {hint && <p className="text-muted-foreground/60 mt-1">{hint}</p>}
+    </div>
+  );
 }
 
 // 펼친 행에서 바로 편집 — 이름·담당자·한도(+삭제)를 한 폼에서 처리하고 한 번에 저장한다.
@@ -46,10 +79,10 @@ function ClientInlineEditor({
   staffList: AppUser[];
   onClose: () => void;
 }) {
-  // 이름 (admin)
+  // 이름 (admin) — 클릭해야 수정 (실수 방지)
   const [name, setName] = useState(client.name);
-  // 담당자 선택 (admin)
-  const [selected, setSelected] = useState<Set<string>>(new Set(client.assignedStaffIds || []));
+  const [editingName, setEditingName] = useState(false);
+  const [savingName, setSavingName] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -118,22 +151,22 @@ function ClientInlineEditor({
   const parseH = (v: string) => (v.trim() === "" ? undefined : Number(v.trim()));
   const parseAmt = (v: string) => (v.trim() === "" ? undefined : Number(v.trim().replace(/,/g, "")));
 
-  // 담당자 선택 (admin) — worker 보유 시 "지원인력" 그룹으로 묶어 표시
-  const toggleUser = (uid: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(uid)) next.delete(uid);
-      else next.add(uid);
-      return next;
-    });
-  const groupedStaff = staffList.reduce((acc, u) => {
-    const role = hasRole(u, "worker") ? "worker" : (primaryRole(u) ?? "worker");
-    if (!acc[role]) acc[role] = [];
-    acc[role].push(u);
-    return acc;
-  }, {} as Record<string, AppUser[]>);
-  const roleOrder = ["staff", "worker", "coach", "admin"];
-  const sortedRoles = Object.keys(groupedStaff).sort((a, b) => roleOrder.indexOf(a) - roleOrder.indexOf(b));
+  // 이름 변경은 별도 저장 (한도 저장과 분리)
+  const handleRename = async () => {
+    const trimmed = name.trim();
+    if (!trimmed) { toast.error("이름을 입력해주세요."); return; }
+    if (trimmed === client.name) { setEditingName(false); return; }
+    setSavingName(true);
+    try {
+      await saveClient({ name: trimmed }, client.id);
+      toast.success("이름이 변경됐습니다.");
+      setEditingName(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "변경 실패");
+    } finally {
+      setSavingName(false);
+    }
+  };
 
   const handleSave = async () => {
     // 필드 단위 검증 — 오류는 모아서 해당 입력 밑에 표시
@@ -213,13 +246,6 @@ function ClientInlineEditor({
       return;
     }
 
-    // 이름 검증 (admin)
-    let nameTrimmed = client.name;
-    if (isAdminUser) {
-      nameTrimmed = name.trim();
-      if (!nameTrimmed) { toast.error("이름을 입력해주세요."); return; }
-    }
-
     setSaving(true);
     try {
       const updates: Partial<Client> = { serviceLimits };
@@ -254,12 +280,6 @@ function ClientInlineEditor({
         updates["돌봄코치AnnualLimit"] = annualN;
       } else {
         deleteFields.push("돌봄코치AnnualLimit");
-      }
-
-      // 이름·담당자는 admin만 수정 (staff는 한도만)
-      if (isAdminUser) {
-        if (nameTrimmed !== client.name) updates.name = nameTrimmed;
-        updates.assignedStaffIds = Array.from(selected);
       }
 
       await saveClient(updates, client.id, { deleteFields });
@@ -307,50 +327,39 @@ function ClientInlineEditor({
 
   return (
     <div className="mt-3 pt-3 border-t border-border space-y-4">
-      {/* 이름 (admin) */}
+      {/* 이름 — 클릭해야 수정 (admin) */}
       {isAdminUser && (
         <div>
-          <label className="block text-xs font-medium text-muted-foreground mb-1">이름</label>
-          <input value={name} onChange={(e) => setName(e.target.value)} className="settings-input w-full" />
-        </div>
-      )}
-
-      {/* 담당자 (admin) */}
-      {isAdminUser && (
-        <div>
-          <p className="text-xs font-medium text-muted-foreground mb-1.5">담당자</p>
-          {staffList.length === 0 ? (
-            <p className="text-xs text-muted-foreground">담당자로 설정할 사용자가 없습니다.</p>
+          <p className="text-xs font-medium text-muted-foreground mb-1">이름</p>
+          {editingName ? (
+            <div className="flex gap-2">
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleRename()}
+                autoFocus
+                className="settings-input flex-1"
+              />
+              <Button size="sm" onClick={handleRename} disabled={savingName}>{savingName ? "저장 중..." : "저장"}</Button>
+              <Button size="sm" variant="secondary" onClick={() => { setName(client.name); setEditingName(false); }}>취소</Button>
+            </div>
           ) : (
-            <div className="space-y-2">
-              {sortedRoles.map((role) => (
-                <div key={role}>
-                  <p className="text-xs text-muted-foreground/80 mb-1">{getRoleLabel(role)}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {groupedStaff[role].map((u) => {
-                      const isSelected = selected.has(u.uid);
-                      return (
-                        <button
-                          key={u.uid}
-                          type="button"
-                          onClick={() => toggleUser(u.uid)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                            isSelected
-                              ? "bg-primary text-primary-foreground border-primary"
-                              : "bg-card text-foreground border-border hover:border-primary/50 hover:bg-muted"
-                          }`}
-                        >
-                          {u.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-foreground">{client.name}</span>
+              <button type="button" onClick={() => setEditingName(true)} className="text-xs text-primary hover:underline">수정</button>
             </div>
           )}
         </div>
       )}
+
+      {/* 담당자 — 읽기 전용 (변경은 계정 탭) */}
+      <div className="text-xs">
+        <AssignedStaffView
+          client={client}
+          staffList={staffList}
+          hint={isAdminUser ? "담당자는 계정 탭에서 변경합니다." : undefined}
+        />
+      </div>
 
       {/* 서비스·한도 */}
       <div className="space-y-2">
@@ -626,17 +635,6 @@ function LimitChips({ client }: { client: Client }) {
 
 /** 펼쳤을 때 보이는 담당자(역할별) + 한도 상세 — 읽기 전용(편집 권한 없는 대상자용) */
 function ClientInlineDetail({ client, staffList }: { client: Client; staffList: AppUser[] }) {
-  const userByUid = new Map(staffList.map((u) => [u.uid, u]));
-  const assigned = (client.assignedStaffIds ?? [])
-    .map((uid) => userByUid.get(uid))
-    .filter((u): u is AppUser => !!u);
-  const groupRole = (u: AppUser) =>
-    hasRole(u, "worker") ? "worker" : hasRole(u, "staff") ? "staff" : hasRole(u, "coach") ? "coach" : "admin";
-  const roleOrder = ["staff", "worker", "coach", "admin"] as const;
-  const groupedStaff = roleOrder
-    .map((role) => ({ role, names: assigned.filter((u) => groupRole(u) === role).map((u) => u.name) }))
-    .filter((g) => g.names.length > 0);
-
   const voucher = client.활동지원Voucher;
   const voucherEntries = voucher
     ? (["복지부", "서울시", "지역구"] as const).filter((k) => typeof voucher[k] === "number" && (voucher[k] as number) > 0)
@@ -668,21 +666,7 @@ function ClientInlineDetail({ client, staffList }: { client: Client; staffList: 
   return (
     <div className="mt-3 pt-3 border-t border-border space-y-3 text-xs">
       {/* 담당자 */}
-      <div>
-        <p className="font-medium text-muted-foreground mb-1">담당자</p>
-        {groupedStaff.length === 0 ? (
-          <p className="text-muted-foreground/70">담당자 미지정</p>
-        ) : (
-          <div className="space-y-0.5">
-            {groupedStaff.map((g) => (
-              <div key={g.role} className="flex gap-2">
-                <span className="text-muted-foreground w-16 shrink-0">{ROLE_LABELS[g.role]}</span>
-                <span className="text-foreground">{g.names.join(", ")}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <AssignedStaffView client={client} staffList={staffList} />
 
       {/* 서비스·한도 */}
       <div>
