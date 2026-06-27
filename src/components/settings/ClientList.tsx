@@ -14,7 +14,6 @@ import { getAssignedClients } from "@/utils/permissions";
 import { hasRole, primaryRole } from "@/utils/roles";
 import { getClientLimitChips } from "@/utils/clientLimitsView";
 import { getDayActivityExtendedHours } from "@/utils/clientLimits";
-import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { SERVICES, SERVICE_COLORS, ROLE_LABELS } from "@/constants";
@@ -22,13 +21,38 @@ import { parseClientsFromCSV, generateClientTemplate, type ParsedClient, type Pa
 import toast from "react-hot-toast";
 import type { Client, AppUser } from "@/types";
 
-function ServiceLimitModal({
+function activityTotalDisplay(v: { 복지부: string; 서울시: string; 지역구: string }): number {
+  return (Number(v.복지부) || 0) + (Number(v.서울시) || 0) + (Number(v.지역구) || 0);
+}
+
+function getRoleLabel(role: string): string {
+  if (role === "staff") return "사회복지사";
+  if (role === "worker") return "지원인력";
+  if (role === "coach") return "주거코치";
+  if (role === "admin") return "관리자";
+  return role;
+}
+
+// 펼친 행에서 바로 편집 — 이름·담당자·한도(+삭제)를 한 폼에서 처리하고 한 번에 저장한다.
+// 기존 ServiceLimitModal/AssignedStaffModal/ClientEditModal의 폼·검증·저장 로직을 통합했다.
+function ClientInlineEditor({
   client,
+  isAdminUser,
+  staffList,
   onClose,
 }: {
   client: Client;
+  isAdminUser: boolean;
+  staffList: AppUser[];
   onClose: () => void;
 }) {
+  // 이름 (admin)
+  const [name, setName] = useState(client.name);
+  // 담당자 선택 (admin)
+  const [selected, setSelected] = useState<Set<string>>(new Set(client.assignedStaffIds || []));
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
   // 활동지원: 바우처별 개별 입력 (복지부만 이월)
   const [voucher, setVoucher] = useState({
     복지부: client.활동지원Voucher?.복지부 !== undefined ? String(client.활동지원Voucher.복지부) : "",
@@ -93,6 +117,23 @@ function ServiceLimitModal({
 
   const parseH = (v: string) => (v.trim() === "" ? undefined : Number(v.trim()));
   const parseAmt = (v: string) => (v.trim() === "" ? undefined : Number(v.trim().replace(/,/g, "")));
+
+  // 담당자 선택 (admin) — worker 보유 시 "지원인력" 그룹으로 묶어 표시
+  const toggleUser = (uid: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(uid)) next.delete(uid);
+      else next.add(uid);
+      return next;
+    });
+  const groupedStaff = staffList.reduce((acc, u) => {
+    const role = hasRole(u, "worker") ? "worker" : (primaryRole(u) ?? "worker");
+    if (!acc[role]) acc[role] = [];
+    acc[role].push(u);
+    return acc;
+  }, {} as Record<string, AppUser[]>);
+  const roleOrder = ["staff", "worker", "coach", "admin"];
+  const sortedRoles = Object.keys(groupedStaff).sort((a, b) => roleOrder.indexOf(a) - roleOrder.indexOf(b));
 
   const handleSave = async () => {
     // 필드 단위 검증 — 오류는 모아서 해당 입력 밑에 표시
@@ -172,6 +213,14 @@ function ServiceLimitModal({
       return;
     }
 
+    // 이름 검증 (admin)
+    let nameTrimmed = client.name;
+    if (isAdminUser) {
+      nameTrimmed = name.trim();
+      if (!nameTrimmed) { toast.error("이름을 입력해주세요."); return; }
+    }
+
+    setSaving(true);
     try {
       const updates: Partial<Client> = { serviceLimits };
       const deleteFields: string[] = [];
@@ -206,21 +255,107 @@ function ServiceLimitModal({
       } else {
         deleteFields.push("돌봄코치AnnualLimit");
       }
+
+      // 이름·담당자는 admin만 수정 (staff는 한도만)
+      if (isAdminUser) {
+        if (nameTrimmed !== client.name) updates.name = nameTrimmed;
+        updates.assignedStaffIds = Array.from(selected);
+      }
+
       await saveClient(updates, client.id, { deleteFields });
-      toast.success("한도가 저장됐습니다.");
-      onClose();
+      toast.success("저장됐습니다.");
     } catch (e) {
       const msg = e instanceof Error && e.message ? e.message : "";
       toast.error(msg ? `저장 실패: ${msg}` : "저장 중 오류 발생");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeactivate = async () => {
+    if (!confirm(`"${client.name}"을(를) 비활성화하시겠습니까? 근무 이력은 보존됩니다.`)) return;
+    setDeleting(true);
+    try {
+      await deleteClient(client.id);
+      toast.success("비활성화됐습니다.");
+      onClose();
+    } catch {
+      toast.error("오류가 발생했습니다.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleHardDelete = async () => {
+    if (!confirm(`"${client.name}"을(를) 완전히 삭제하시겠습니까? 되돌릴 수 없습니다.`)) return;
+    setDeleting(true);
+    try {
+      await hardDeleteClient(client.id);
+      toast.success("완전히 삭제됐습니다.");
+      onClose();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "삭제 실패";
+      toast.error(msg === "client-has-records"
+        ? "근무·할일·패턴 이력이 있어 완전 삭제할 수 없습니다. 대신 비활성화하세요."
+        : msg);
+    } finally {
+      setDeleting(false);
     }
   };
 
   const hasCareCoachLimit = limits["돌봄코치"].trim() !== "";
 
   return (
-    <Modal isOpen onClose={onClose} title={`${client.name} — 서비스별 월 한도`}>
+    <div className="mt-3 pt-3 border-t border-border space-y-4">
+      {/* 이름 (admin) */}
+      {isAdminUser && (
+        <div>
+          <label className="block text-xs font-medium text-muted-foreground mb-1">이름</label>
+          <input value={name} onChange={(e) => setName(e.target.value)} className="settings-input w-full" />
+        </div>
+      )}
+
+      {/* 담당자 (admin) */}
+      {isAdminUser && (
+        <div>
+          <p className="text-xs font-medium text-muted-foreground mb-1.5">담당자</p>
+          {staffList.length === 0 ? (
+            <p className="text-xs text-muted-foreground">담당자로 설정할 사용자가 없습니다.</p>
+          ) : (
+            <div className="space-y-2">
+              {sortedRoles.map((role) => (
+                <div key={role}>
+                  <p className="text-xs text-muted-foreground/80 mb-1">{getRoleLabel(role)}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {groupedStaff[role].map((u) => {
+                      const isSelected = selected.has(u.uid);
+                      return (
+                        <button
+                          key={u.uid}
+                          type="button"
+                          onClick={() => toggleUser(u.uid)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                            isSelected
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "bg-card text-foreground border-border hover:border-primary/50 hover:bg-muted"
+                          }`}
+                        >
+                          {u.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 서비스·한도 */}
       <div className="space-y-2">
-        <p className="text-xs text-gray-500 mb-3">비워두면 해당 서비스는 한도 없이 표시됩니다.</p>
+        <p className="text-xs font-medium text-muted-foreground">서비스·한도</p>
+        <p className="text-xs text-muted-foreground">비워두면 해당 서비스는 한도 없이 표시됩니다.</p>
 
         {/* 활동지원: 바우처별 개별 입력 */}
         <div>
@@ -418,220 +553,16 @@ function ServiceLimitModal({
             {s === "돌봄코치" && errors["careCoachAnnual"] && <p className="form-error ml-5">{errors["careCoachAnnual"]}</p>}
           </div>
         ))}
-
-        <div className="flex justify-end gap-2 pt-3 border-t mt-3">
-          <Button variant="secondary" size="sm" onClick={onClose}>취소</Button>
-          <Button size="sm" onClick={handleSave}>저장</Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function activityTotalDisplay(v: { 복지부: string; 서울시: string; 지역구: string }): number {
-  return (Number(v.복지부) || 0) + (Number(v.서울시) || 0) + (Number(v.지역구) || 0);
-}
-
-function getRoleLabel(role: string): string {
-  if (role === "staff") return "사회복지사";
-  if (role === "worker") return "지원인력";
-  if (role === "coach") return "주거코치";
-  if (role === "admin") return "관리자";
-  return role;
-}
-
-function AssignedStaffModal({
-  client,
-  onClose,
-}: {
-  client: Client;
-  onClose: () => void;
-}) {
-  const { isAdmin } = useAuth();
-  const [staffList, setStaffList] = useState<AppUser[]>([]);
-  const [selected, setSelected] = useState<Set<string>>(new Set(client.assignedStaffIds || []));
-  const isAdminUser = isAdmin();
-
-  useEffect(() => {
-    return isAdminUser ? subscribeStaffAndWorkers(setStaffList) : subscribeAssignableWorkers(setStaffList);
-  }, [isAdminUser]);
-
-  // staff는 worker만 선택 가능 (겸직 포함 — worker 역할 보유자)
-  const selectableStaffList = useMemo(
-    () => isAdminUser ? staffList : staffList.filter((u) => hasRole(u, "worker")),
-    [isAdminUser, staffList],
-  );
-
-  const handleSave = async () => {
-    // staff는 worker 배정만 변경하며, 기존 비-worker 배정은 보존한다.
-    const editableWorkerIds = new Set(staffList.filter((user) => hasRole(user, "worker")).map((user) => user.uid));
-    const retainedAssignments = client.assignedStaffIds.filter((uid) => !editableWorkerIds.has(uid));
-    const savingUsers = isAdminUser
-      ? Array.from(selected)
-      : [
-          ...retainedAssignments,
-          ...Array.from(selected).filter((uid) => editableWorkerIds.has(uid)),
-        ];
-
-    try {
-      await saveClient({ assignedStaffIds: savingUsers }, client.id);
-      toast.success("담당자가 저장됐습니다.");
-      onClose();
-    } catch {
-      toast.error("저장 중 오류 발생");
-    }
-  };
-
-  const toggleUser = (uid: string) => {
-    const newSelected = new Set(selected);
-    if (newSelected.has(uid)) {
-      newSelected.delete(uid);
-    } else {
-      newSelected.add(uid);
-    }
-    setSelected(newSelected);
-  };
-
-  // 역할별로 그룹화. 겸직자(예: 주거코치+지원인력)는 이 모달의 배정 맥락(지원인력 담당)에
-  // 맞춰 worker 보유 시 "지원인력" 그룹으로 묶어 표시한다(대표 역할로만 묶으면 누락되어 보임).
-  const groupedStaff = selectableStaffList.reduce((acc, u) => {
-    const role = hasRole(u, "worker") ? "worker" : (primaryRole(u) ?? "worker");
-    if (!acc[role]) acc[role] = [];
-    acc[role].push(u);
-    return acc;
-  }, {} as Record<string, AppUser[]>);
-
-  const roleOrder = ["staff", "worker", "coach", "admin"];
-  const sortedRoles = Object.keys(groupedStaff).sort((a, b) => roleOrder.indexOf(a) - roleOrder.indexOf(b));
-
-  return (
-    <Modal isOpen onClose={onClose} title={`${client.name} — 담당자 설정`}>
-      <div className="space-y-4 max-h-96 overflow-y-auto">
-        {selectableStaffList.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-4">담당자로 설정할 사용자가 없습니다.</p>
-        ) : (
-          sortedRoles.map((role) => (
-            <div key={role}>
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
-                {getRoleLabel(role)}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {groupedStaff[role].map((u) => {
-                  const isSelected = selected.has(u.uid);
-                  return (
-                    <button
-                      key={u.uid}
-                      onClick={() => toggleUser(u.uid)}
-                      className={`
-                        px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 border
-                        ${isSelected 
-                          ? "bg-primary text-primary-foreground border-primary shadow-sm" 
-                          : "bg-card text-foreground border-border hover:border-primary/50 hover:bg-muted"
-                        }
-                      `}
-                    >
-                      {u.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))
-        )}
       </div>
 
-      <div className="flex justify-end gap-2 pt-3 border-t mt-3">
-        <Button variant="secondary" size="sm" onClick={onClose}>취소</Button>
-        <Button size="sm" onClick={handleSave}>저장</Button>
+      {/* 저장 / 닫기 */}
+      <div className="flex items-center gap-2">
+        <Button size="sm" onClick={handleSave} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>
+        <Button size="sm" variant="secondary" onClick={onClose}>닫기</Button>
       </div>
-    </Modal>
-  );
-}
 
-// 관리자 전용: 이름 클릭 시 대상자 수정 허브(이름·담당자·한도 + 삭제)
-function ClientEditModal({
-  client,
-  onClose,
-  onOpenStaff,
-  onOpenLimit,
-}: {
-  client: Client;
-  onClose: () => void;
-  onOpenStaff: () => void;
-  onOpenLimit: () => void;
-}) {
-  const [name, setName] = useState(client.name);
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  const handleRename = async () => {
-    const trimmed = name.trim();
-    if (!trimmed) { toast.error("이름을 입력해주세요."); return; }
-    if (trimmed === client.name) { onClose(); return; }
-    setSaving(true);
-    try {
-      await saveClient({ name: trimmed }, client.id);
-      toast.success("이름이 변경됐습니다.");
-      onClose();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "변경 실패");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDeactivate = async () => {
-    if (!confirm(`"${client.name}"을(를) 비활성화하시겠습니까? 근무 이력은 보존됩니다.`)) return;
-    setDeleting(true);
-    try {
-      await deleteClient(client.id);
-      toast.success("비활성화됐습니다.");
-      onClose();
-    } catch {
-      toast.error("오류가 발생했습니다.");
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const handleHardDelete = async () => {
-    if (!confirm(`"${client.name}"을(를) 완전히 삭제하시겠습니까? 되돌릴 수 없습니다.`)) return;
-    setDeleting(true);
-    try {
-      await hardDeleteClient(client.id);
-      toast.success("완전히 삭제됐습니다.");
-      onClose();
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "삭제 실패";
-      toast.error(msg === "client-has-records"
-        ? "근무·할일·패턴 이력이 있어 완전 삭제할 수 없습니다. 대신 비활성화하세요."
-        : msg);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  return (
-    <Modal isOpen onClose={onClose} title="대상자 수정">
-      <div className="space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-muted-foreground mb-1">이름</label>
-          <div className="flex gap-2">
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleRename()}
-              className="settings-input flex-1"
-            />
-            <Button size="sm" onClick={handleRename} disabled={saving}>{saving ? "저장 중..." : "이름 저장"}</Button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <Button size="sm" variant="secondary" onClick={onOpenStaff}>담당자 설정</Button>
-          <Button size="sm" variant="secondary" onClick={onOpenLimit}>한도·서비스 설정</Button>
-        </div>
-
+      {/* 삭제 (admin) */}
+      {isAdminUser && (
         <div className="pt-3 border-t border-border space-y-2">
           <p className="text-xs font-medium text-muted-foreground">삭제</p>
           <div className="flex gap-2">
@@ -652,8 +583,8 @@ function ClientEditModal({
           </div>
           <p className="text-xs text-muted-foreground">완전 삭제는 근무·할일·패턴 이력이 전혀 없을 때만 가능합니다(잘못 추가한 대상자 정리용).</p>
         </div>
-      </div>
-    </Modal>
+      )}
+    </div>
   );
 }
 
@@ -693,7 +624,7 @@ function LimitChips({ client }: { client: Client }) {
   );
 }
 
-/** 펼쳤을 때 보이는 담당자(역할별) + 한도 상세 — 모두 읽기 전용 */
+/** 펼쳤을 때 보이는 담당자(역할별) + 한도 상세 — 읽기 전용(편집 권한 없는 대상자용) */
 function ClientInlineDetail({ client, staffList }: { client: Client; staffList: AppUser[] }) {
   const userByUid = new Map(staffList.map((u) => [u.uid, u]));
   const assigned = (client.assignedStaffIds ?? [])
@@ -842,9 +773,6 @@ export function ClientList() {
   const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
   const [newName, setNewName] = useState("");
-  const [limitTarget, setLimitTarget] = useState<Client | null>(null);
-  const [staffTarget, setStaffTarget] = useState<Client | null>(null);
-  const [editTarget, setEditTarget] = useState<Client | null>(null);
   const [staffList, setStaffList] = useState<AppUser[]>([]);
   const [showInactive, setShowInactive] = useState(false);
   const [inactiveClients, setInactiveClients] = useState<Client[]>([]);
@@ -1010,17 +938,6 @@ export function ClientList() {
       toast.success("대상자가 추가됐습니다.");
     } catch {
       toast.error("추가 중 오류 발생");
-    }
-  };
-
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`"${name}"을(를) 비활성화하시겠습니까?`)) return;
-    try {
-      await deleteClient(id);
-
-      toast.success("비활성화됐습니다.");
-    } catch {
-      toast.error("오류가 발생했습니다.");
     }
   };
 
@@ -1208,19 +1125,13 @@ export function ClientList() {
                         {c.name.charAt(0)}
                       </div>
                       <div className="min-w-0">
-                        {isAdminUser ? (
-                          <button
-                            onClick={() => setEditTarget(c)}
-                            className="text-sm font-medium text-foreground hover:text-primary hover:underline text-left"
-                            title="대상자 수정 (이름·담당자·한도·삭제)"
-                          >
-                            {c.name}
-                          </button>
-                        ) : (
-                          <span className={`text-sm font-medium ${isReadonly ? "text-muted-foreground" : "text-foreground"}`}>
-                            {c.name}
-                          </span>
-                        )}
+                        <button
+                          onClick={() => toggleExpand(c.id)}
+                          className={`text-sm font-medium hover:text-primary hover:underline text-left ${isReadonly ? "text-muted-foreground" : "text-foreground"}`}
+                          title={isEditable ? "펼쳐서 수정" : "펼쳐서 상세 보기"}
+                        >
+                          {c.name}
+                        </button>
                         {assignedStaffNames && (
                           <p className="text-xs text-muted-foreground truncate">담당: {assignedStaffNames}</p>
                         )}
@@ -1232,27 +1143,18 @@ export function ClientList() {
                       <LimitChips client={c} />
                     </div>
 
-                    {/* 펼친 상세 */}
+                    {/* 펼친 패널: 편집 가능하면 바로 편집, 아니면 읽기 전용 */}
                     {isExpanded && (
-                      <>
+                      isEditable ? (
+                        <ClientInlineEditor
+                          client={c}
+                          isAdminUser={isAdminUser}
+                          staffList={staffList}
+                          onClose={() => toggleExpand(c.id)}
+                        />
+                      ) : (
                         <ClientInlineDetail client={c} staffList={staffList} />
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {isAdminUser && (
-                            <Button size="sm" variant="secondary" onClick={() => setStaffTarget(c)}>담당자 변경</Button>
-                          )}
-                          <Button size="sm" variant="secondary" disabled={isReadonly} onClick={() => setLimitTarget(c)}>
-                            한도·서비스 수정
-                          </Button>
-                          {isAdminUser && (
-                            <button
-                              onClick={() => handleDelete(c.id, c.name)}
-                              className="text-xs px-3 py-1.5 rounded-lg border border-destructive/30 text-destructive/80 hover:text-destructive hover:bg-destructive/10 transition-colors"
-                            >
-                              비활성화
-                            </button>
-                          )}
-                        </div>
-                      </>
+                      )
                     )}
                   </div>
                 </div>
@@ -1318,21 +1220,6 @@ export function ClientList() {
             </ul>
           )}
         </div>
-      )}
-
-      {editTarget && isAdminUser && (
-        <ClientEditModal
-          client={editTarget}
-          onClose={() => setEditTarget(null)}
-          onOpenStaff={() => { setStaffTarget(editTarget); setEditTarget(null); }}
-          onOpenLimit={() => { setLimitTarget(editTarget); setEditTarget(null); }}
-        />
-      )}
-      {limitTarget && (
-        <ServiceLimitModal client={limitTarget} onClose={() => setLimitTarget(null)} />
-      )}
-      {staffTarget && isAdminUser && (
-        <AssignedStaffModal client={staffTarget} onClose={() => setStaffTarget(null)} />
       )}
     </div>
   );
