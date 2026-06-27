@@ -584,7 +584,7 @@ export function AccountList() {
                     {a.name.charAt(0)}
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <button
                         onClick={() => setEditTarget(a)}
                         className="text-sm font-medium text-foreground truncate line-through hover:text-primary"
@@ -592,9 +592,11 @@ export function AccountList() {
                       >
                         {a.name}
                       </button>
-                      <span className="text-xs px-1.5 py-0.5 rounded border bg-muted text-muted-foreground font-medium">
-                        {formatRoleLabels(getUserRoles(a))}
-                      </span>
+                      {getUserRoles(a).map((r) => (
+                        <span key={r} className={`text-xs px-1.5 py-0.5 rounded border font-medium ${ROLE_BADGES[r]}`}>
+                          {ROLE_LABELS[r]}
+                        </span>
+                      ))}
                     </div>
                     <span className="text-xs text-muted-foreground">{a.loginId}</span>
                   </div>

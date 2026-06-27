@@ -12,10 +12,12 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
 import { hasRole, primaryRole } from "@/utils/roles";
+import { getClientLimitChips } from "@/utils/clientLimitsView";
+import { getDayActivityExtendedHours } from "@/utils/clientLimits";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
-import { SERVICES, SERVICE_COLORS } from "@/constants";
+import { SERVICES, SERVICE_COLORS, ROLE_LABELS } from "@/constants";
 import { parseClientsFromCSV, generateClientTemplate, type ParsedClient, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
 import type { Client, AppUser } from "@/types";
@@ -655,6 +657,187 @@ function ClientEditModal({
   );
 }
 
+const fmtH = (n: number) => (n % 1 === 0 ? String(n) : n.toFixed(1));
+
+const MONTH_LABEL = (m: number) => `${m}월`;
+const LTC_DETAIL_SERVICES = ["방문요양", "데이케어", "방문목욕"] as const;
+
+/** 서비스 색점 */
+function Dot({ service }: { service: string }) {
+  return (
+    <span
+      className="w-2 h-2 rounded-full shrink-0"
+      style={{ backgroundColor: SERVICE_COLORS[service] ?? "#6B7280" }}
+    />
+  );
+}
+
+/** 행에 항상 표시하는 서비스·한도 칩 줄 */
+function LimitChips({ client }: { client: Client }) {
+  const chips = getClientLimitChips(client);
+  if (chips.length === 0) {
+    return <span className="text-xs text-muted-foreground/70">한도 미설정</span>;
+  }
+  return (
+    <div className="flex flex-wrap gap-1">
+      {chips.map((c) => (
+        <span
+          key={c.service}
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
+        >
+          <Dot service={c.service} />
+          {c.service} {fmtH(c.value)}{c.unit}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** 펼쳤을 때 보이는 담당자(역할별) + 한도 상세 — 모두 읽기 전용 */
+function ClientInlineDetail({ client, staffList }: { client: Client; staffList: AppUser[] }) {
+  const userByUid = new Map(staffList.map((u) => [u.uid, u]));
+  const assigned = (client.assignedStaffIds ?? [])
+    .map((uid) => userByUid.get(uid))
+    .filter((u): u is AppUser => !!u);
+  const groupRole = (u: AppUser) =>
+    hasRole(u, "worker") ? "worker" : hasRole(u, "staff") ? "staff" : hasRole(u, "coach") ? "coach" : "admin";
+  const roleOrder = ["staff", "worker", "coach", "admin"] as const;
+  const groupedStaff = roleOrder
+    .map((role) => ({ role, names: assigned.filter((u) => groupRole(u) === role).map((u) => u.name) }))
+    .filter((g) => g.names.length > 0);
+
+  const voucher = client.활동지원Voucher;
+  const voucherEntries = voucher
+    ? (["복지부", "서울시", "지역구"] as const).filter((k) => typeof voucher[k] === "number" && (voucher[k] as number) > 0)
+    : [];
+  const extended = getDayActivityExtendedHours(client);
+  const carryStartMonth = client.활동지원CarryoverStartMonth;
+  const carryInitial = client.활동지원InitialCarryover;
+  const hasCarryover = (carryStartMonth !== undefined && carryStartMonth !== 1) || (carryInitial !== undefined && carryInitial > 0);
+
+  const activityTotal = client.serviceLimits?.["활동지원"];
+  const dayActivity = client.serviceLimits?.["주간활동"];
+
+  const ltcRows: { s: string; v: number }[] = [];
+  for (const s of LTC_DETAIL_SERVICES) {
+    const v = client.serviceLimits?.[s];
+    if (typeof v === "number") ltcRows.push({ s, v });
+  }
+  const hasLtc = !!client.장기요양Grade || client.장기요양MonthlyAmount !== undefined || ltcRows.length > 0;
+
+  const otherRows: { s: string; v: number }[] = [];
+  for (const s of ["시니어", "돌봄코치", "일용근로", "자부담"] as const) {
+    const v = client.serviceLimits?.[s];
+    if (typeof v === "number" && v > 0) otherRows.push({ s, v });
+  }
+
+  const hasAnyLimit =
+    activityTotal !== undefined || dayActivity !== undefined || hasLtc || otherRows.length > 0;
+
+  return (
+    <div className="mt-3 pt-3 border-t border-border space-y-3 text-xs">
+      {/* 담당자 */}
+      <div>
+        <p className="font-medium text-muted-foreground mb-1">담당자</p>
+        {groupedStaff.length === 0 ? (
+          <p className="text-muted-foreground/70">담당자 미지정</p>
+        ) : (
+          <div className="space-y-0.5">
+            {groupedStaff.map((g) => (
+              <div key={g.role} className="flex gap-2">
+                <span className="text-muted-foreground w-16 shrink-0">{ROLE_LABELS[g.role]}</span>
+                <span className="text-foreground">{g.names.join(", ")}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 서비스·한도 */}
+      <div>
+        <p className="font-medium text-muted-foreground mb-1">서비스·한도</p>
+        {!hasAnyLimit ? (
+          <p className="text-muted-foreground/70">한도 미설정</p>
+        ) : (
+          <div className="space-y-1.5">
+            {/* 활동지원 */}
+            {activityTotal !== undefined && (
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <Dot service="활동지원" />
+                  <span className="text-foreground">활동지원</span>
+                  <span className="ml-auto font-medium text-foreground">{fmtH(activityTotal)}h</span>
+                </div>
+                {voucherEntries.length > 0 && (
+                  <p className="ml-3.5 text-muted-foreground">
+                    {voucherEntries.map((k) => `${k} ${fmtH(voucher![k] as number)}h${k === "복지부" ? " ↺" : ""}`).join(" · ")}
+                  </p>
+                )}
+                {hasCarryover && (
+                  <p className="ml-3.5 text-blue-500">
+                    복지부 이월 {carryStartMonth !== undefined ? `${MONTH_LABEL(carryStartMonth)} 시작` : ""}
+                    {carryInitial !== undefined && carryInitial > 0 ? ` · 시작값 ${fmtH(carryInitial)}h` : ""}
+                  </p>
+                )}
+                {extended > 0 && (
+                  <p className="ml-3.5 text-violet-500">주간활동 확장형 {fmtH(extended)}h 차감</p>
+                )}
+              </div>
+            )}
+
+            {/* 주간활동 */}
+            {dayActivity !== undefined && (
+              <div className="flex items-center gap-1.5">
+                <Dot service="주간활동" />
+                <span className="text-foreground">주간활동</span>
+                <span className="ml-auto font-medium text-foreground">{fmtH(dayActivity)}h</span>
+              </div>
+            )}
+
+            {/* 장기요양 */}
+            {hasLtc && (
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500" />
+                  <span className="text-foreground">장기요양</span>
+                  {(client.장기요양Grade || client.장기요양MonthlyAmount !== undefined) && (
+                    <span className="ml-auto text-muted-foreground">
+                      {[
+                        client.장기요양Grade || null,
+                        client.장기요양MonthlyAmount !== undefined ? `${client.장기요양MonthlyAmount.toLocaleString()}원` : null,
+                      ].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </div>
+                {ltcRows.map((r) => (
+                  <p key={r.s} className="ml-3.5 flex items-center gap-1.5 text-muted-foreground">
+                    <Dot service={r.s} />
+                    {r.s} {fmtH(r.v)}h
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {/* 기타 */}
+            {otherRows.map((r) => (
+              <div key={r.s} className="flex items-center gap-1.5">
+                <Dot service={r.s} />
+                <span className="text-foreground">{r.s}</span>
+                <span className="ml-auto font-medium text-foreground">
+                  {fmtH(r.v)}{r.s === "시니어" ? "회" : "h"}
+                </span>
+                {r.s === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined && (
+                  <span className="text-muted-foreground">(연간 {fmtH(client.돌봄코치AnnualLimit)}h)</span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function ClientList() {
   const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
@@ -671,7 +854,16 @@ export function ClientList() {
   const [assignedOnly, setAssignedOnly] = useState(false);
   const [visibleCount, setVisibleCount] = useState(20);
   const [showCsv, setShowCsv] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const PAGE_SIZE = 20;
+
+  const toggleExpand = (id: string) =>
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   // CSV 업로드 상태
   const [csvPreview, setCSVPreview] = useState<ParsedClient[]>([]);
@@ -986,69 +1178,81 @@ export function ClientList() {
 
         <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
           {visibleClients.map((c) => {
-            const limitCount = Object.keys(c.serviceLimits ?? {}).length;
             const assignedStaffNames = (c.assignedStaffIds || [])
               .map((uid) => staffNameByUid.get(uid))
               .filter(Boolean)
               .join(", ");
             const isEditable = assignedClientIdSet.has(c.id);
             const isReadonly = !isEditable;
+            const isExpanded = expandedIds.has(c.id);
 
             return (
               <li key={c.id} className={`px-4 py-3 ${isReadonly ? "bg-muted/30" : "bg-card hover:bg-muted/30"} transition-colors`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-medium text-sm shrink-0">
-                      {c.name.charAt(0)}
+                <div className="flex items-start gap-2">
+                  {/* 펼치기 토글 */}
+                  <button
+                    onClick={() => toggleExpand(c.id)}
+                    aria-expanded={isExpanded}
+                    aria-label={isExpanded ? "상세 접기" : "상세 펼치기"}
+                    className="mt-1 p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted shrink-0"
+                  >
+                    <svg className={`w-4 h-4 transition-transform ${isExpanded ? "" : "-rotate-90"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+
+                  <div className="min-w-0 flex-1">
+                    {/* 이름 + 담당 */}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-medium text-sm shrink-0">
+                        {c.name.charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        {isAdminUser ? (
+                          <button
+                            onClick={() => setEditTarget(c)}
+                            className="text-sm font-medium text-foreground hover:text-primary hover:underline text-left"
+                            title="대상자 수정 (이름·담당자·한도·삭제)"
+                          >
+                            {c.name}
+                          </button>
+                        ) : (
+                          <span className={`text-sm font-medium ${isReadonly ? "text-muted-foreground" : "text-foreground"}`}>
+                            {c.name}
+                          </span>
+                        )}
+                        {assignedStaffNames && (
+                          <p className="text-xs text-muted-foreground truncate">담당: {assignedStaffNames}</p>
+                        )}
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      {isAdminUser ? (
-                        <button
-                          onClick={() => setEditTarget(c)}
-                          className="text-sm font-medium text-foreground hover:text-primary hover:underline text-left"
-                          title="대상자 수정 (이름·담당자·한도·삭제)"
-                        >
-                          {c.name}
-                        </button>
-                      ) : (
-                        <span className={`text-sm font-medium ${isReadonly ? "text-muted-foreground" : "text-foreground"}`}>
-                          {c.name}
-                        </span>
-                      )}
-                      {assignedStaffNames && (
-                        <p className="text-xs text-muted-foreground truncate">담당: {assignedStaffNames}</p>
-                      )}
+
+                    {/* 한도 칩 (항상 표시) */}
+                    <div className="mt-1.5">
+                      <LimitChips client={c} />
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {isAdminUser && (
-                      <button
-                        onClick={() => setStaffTarget(c)}
-                        className="text-xs px-2 py-1 rounded-lg border transition-colors text-muted-foreground hover:text-foreground border-border hover:bg-muted"
-                      >
-                        담당자
-                      </button>
-                    )}
-                    <button
-                      onClick={() => setLimitTarget(c)}
-                      disabled={isReadonly}
-                      className={`text-xs px-2 py-1 rounded-lg border transition-colors ${
-                        isReadonly
-                          ? "text-muted-foreground/50 border-border/50 cursor-not-allowed"
-                          : limitCount > 0
-                            ? "text-emerald-600 border-emerald-200 bg-emerald-50 hover:bg-emerald-100"
-                            : "text-muted-foreground hover:text-foreground border-border hover:bg-muted"
-                      }`}
-                    >
-                      {limitCount > 0 ? `한도 ${limitCount}건` : "한도"}
-                    </button>
-                    {isAdminUser && (
-                      <button
-                        onClick={() => handleDelete(c.id, c.name)}
-                        className="text-xs text-destructive/70 hover:text-destructive transition-colors"
-                      >
-                        비활성화
-                      </button>
+
+                    {/* 펼친 상세 */}
+                    {isExpanded && (
+                      <>
+                        <ClientInlineDetail client={c} staffList={staffList} />
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {isAdminUser && (
+                            <Button size="sm" variant="secondary" onClick={() => setStaffTarget(c)}>담당자 변경</Button>
+                          )}
+                          <Button size="sm" variant="secondary" disabled={isReadonly} onClick={() => setLimitTarget(c)}>
+                            한도·서비스 수정
+                          </Button>
+                          {isAdminUser && (
+                            <button
+                              onClick={() => handleDelete(c.id, c.name)}
+                              className="text-xs px-3 py-1.5 rounded-lg border border-destructive/30 text-destructive/80 hover:text-destructive hover:bg-destructive/10 transition-colors"
+                            >
+                              비활성화
+                            </button>
+                          )}
+                        </div>
+                      </>
                     )}
                   </div>
                 </div>

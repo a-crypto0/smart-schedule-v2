@@ -9,6 +9,7 @@ import { subscribeClients, subscribeWorkers } from "@/services/settings.service"
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
 import { hasRole } from "@/utils/roles";
+import { SERVICE_COLORS } from "@/constants";
 import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
@@ -295,12 +296,13 @@ export function PatternList() {
             const isExpanded = expandedGroups[clientId] !== false;
             const patternCount = groupPatterns.length;
             const activeCount = groupPatterns.filter(p => p.isActive).length;
+            const uniqueServices = [...new Set(groupPatterns.map((p) => p.service))];
 
             return (
               <div key={clientId} className="rounded-xl border border-border overflow-hidden bg-card">
                 <button
                   onClick={() => toggleGroupExpanded(clientId)}
-                  className="w-full flex items-center justify-between bg-muted/50 hover:bg-muted px-4 py-3 transition-colors"
+                  className="w-full bg-muted/50 hover:bg-muted px-4 py-3 transition-colors text-left"
                 >
                   <div className="flex items-center gap-3">
                     <span
@@ -317,6 +319,20 @@ export function PatternList() {
                       {patternCount}개 패턴 ({activeCount}개 활성)
                     </span>
                   </div>
+                  {/* 펼치지 않아도 어떤 서비스 패턴이 있는지 한눈에 */}
+                  {uniqueServices.length > 0 && (
+                    <div className="mt-1.5 ml-8 flex flex-wrap gap-1">
+                      {uniqueServices.map((s) => (
+                        <span
+                          key={s}
+                          className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-xs text-foreground"
+                        >
+                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }} />
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </button>
                 {isExpanded && (
                   <ul className="divide-y divide-border">
