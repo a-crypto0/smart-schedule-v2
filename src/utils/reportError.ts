@@ -1,0 +1,24 @@
+// src/utils/reportError.ts
+// 급여/자부담 리포트 API 오류 코드를 사용자에게 보여줄 한국어 안내로 변환한다.
+// 서버는 statusFor/route에서 짧은 코드("admin-required" 등) 또는 원문 메시지를 내려준다.
+
+export function reportErrorMessage(raw: string | undefined | null): string {
+  const msg = (raw ?? "").trim();
+  if (!msg) return "알 수 없는 오류가 발생했습니다.";
+
+  if (msg === "missing-token") {
+    return "로그인 정보가 만료됐습니다. 다시 로그인한 뒤 시도해주세요.";
+  }
+  if (msg === "admin-required" || msg === "active-user-required") {
+    return "관리자 권한이 있는 활성 계정만 조회할 수 있습니다. 계정 역할·활성 상태를 확인해주세요.";
+  }
+  if (msg.startsWith("invalid-")) {
+    return "조회 조건(연/월)이 올바르지 않습니다.";
+  }
+  // 서버 환경변수(Firebase Admin 시크릿) 누락 — buildCredential()이 던지는 메시지
+  if (/firebase admin credentials/i.test(msg)) {
+    return "서버 설정이 누락됐습니다(Firebase 관리자 시크릿). 배포 환경변수 설정이 필요합니다.";
+  }
+  // 그 외(예상치 못한 서버 오류)는 원문을 그대로 노출해 진단을 돕는다.
+  return msg;
+}

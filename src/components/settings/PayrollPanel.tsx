@@ -7,6 +7,7 @@ import { useMonthlyRateSheet } from "@/components/settings/useMonthlyRateSheet";
 import { fetchPayrollSummary } from "@/services/report.service";
 import { applyPayrollRates, buildPayrollCsv, summarizePayroll, type PayrollSummary } from "@/utils/payroll";
 import { resolveRate } from "@/utils/rateSheet";
+import { reportErrorMessage } from "@/utils/reportError";
 import toast from "react-hot-toast";
 
 const EMPTY_PAYROLL_SUMMARY: PayrollSummary = summarizePayroll({
@@ -22,13 +23,20 @@ export function PayrollPanel() {
   // 월 요약은 서버 캐시(/api/reports/payroll)에서 가져온다 — 월 전체 schedules 직접 구독 제거.
   const [summary, setSummary] = useState<PayrollSummary>(EMPTY_PAYROLL_SUMMARY);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const loadReport = useCallback((opts?: { refresh?: boolean }) => {
     let cancelled = false;
     setLoading(true);
     fetchPayrollSummary(year, month, opts)
-      .then((data) => { if (!cancelled) setSummary(data); })
-      .catch(() => { if (!cancelled) toast.error("급여 데이터를 불러오지 못했습니다."); })
+      .then((data) => { if (!cancelled) { setSummary(data); setError(null); } })
+      .catch((e) => {
+        if (cancelled) return;
+        console.error("payroll report load failed:", e);
+        const reason = reportErrorMessage(e instanceof Error ? e.message : "");
+        setError(reason);
+        toast.error(`급여 데이터를 불러오지 못했습니다: ${reason}`);
+      })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [year, month]);
@@ -105,6 +113,23 @@ export function PayrollPanel() {
           </>
         }
       />
+
+      {error && (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+          <div className="flex items-start gap-2">
+            <svg className="w-5 h-5 text-destructive shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-destructive">급여 데이터를 불러오지 못했습니다</p>
+              <p className="text-sm text-destructive/80 mt-0.5 break-words">{error}</p>
+            </div>
+            <Button type="button" size="sm" variant="outline" onClick={() => loadReport({ refresh: true })} disabled={loading}>
+              다시 시도
+            </Button>
+          </div>
+        </div>
+      )}
 
       <RateControlBar
         defaultRate={rateSheet.defaultRate}
