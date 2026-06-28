@@ -1,0 +1,134 @@
+"use client";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+
+type Item = { id: string; name: string };
+
+/**
+ * 검색형 다중선택 필터 드롭다운.
+ * - 버튼을 누르면 검색 입력 + 체크박스 목록이 열린다.
+ * - 이름으로 좁혀서 여러 개를 체크해 필터한다(선택은 부모가 `selectedIds`로 제어).
+ * 달력 툴바의 대상자/지원인력 필터에 공용으로 쓴다.
+ */
+export function MultiSelectFilter({
+  label,
+  items,
+  selectedIds,
+  onChange,
+  placeholder = "검색",
+  className = "",
+}: {
+  label: string;
+  items: Item[];
+  selectedIds: string[];
+  onChange: (ids: string[]) => void;
+  placeholder?: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? items.filter((i) => i.name.toLowerCase().includes(q)) : items;
+  }, [items, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  const toggle = (id: string) => {
+    onChange(selectedSet.has(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
+  };
+
+  const buttonLabel =
+    selectedIds.length === 0
+      ? `${label} 전체`
+      : selectedIds.length === 1
+        ? items.find((i) => i.id === selectedIds[0])?.name ?? `${label} 1`
+        : `${label} ${selectedIds.length}`;
+
+  return (
+    <div ref={rootRef} className={`relative ${className}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className={`h-8 w-full flex items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors ${
+          selectedIds.length > 0
+            ? "border-primary/50 bg-primary/5 text-foreground"
+            : "border-border bg-card text-muted-foreground hover:text-foreground"
+        }`}
+      >
+        <svg className="w-3.5 h-3.5 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
+        </svg>
+        <span className="truncate flex-1 text-left">{buttonLabel}</span>
+        <svg className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute right-0 z-50 mt-1 w-60 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg">
+          <div className="p-2 border-b border-border">
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={placeholder}
+              aria-label={placeholder}
+              className="w-full h-8 rounded-md border border-border bg-card px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+          <ul id={listId} className="max-h-64 overflow-auto py-1 custom-scrollbar">
+            {results.length === 0 ? (
+              <li className="px-3 py-2 text-xs text-muted-foreground">검색 결과가 없습니다</li>
+            ) : (
+              results.map((i) => {
+                const checked = selectedSet.has(i.id);
+                return (
+                  <li key={i.id}>
+                    <label className="flex items-center gap-2 px-3 py-1.5 cursor-pointer hover:bg-muted/50">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggle(i.id)}
+                        className="w-4 h-4 rounded accent-primary shrink-0"
+                      />
+                      <span className="truncate text-sm text-foreground">{i.name}</span>
+                    </label>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+          {selectedIds.length > 0 && (
+            <div className="p-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="w-full text-xs text-muted-foreground hover:text-foreground"
+              >
+                전체 해제 ({selectedIds.length})
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

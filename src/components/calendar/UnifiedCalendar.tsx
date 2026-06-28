@@ -1,6 +1,6 @@
 // src/components/calendar/UnifiedCalendar.tsx
 "use client";
-import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday, endOfMonth, parseISO, isValid } from "date-fns";
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors,
@@ -34,7 +34,7 @@ import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/util
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
 import { ServiceLegend } from "./ServiceLegend";
 import { AgendaView } from "./AgendaView";
-import { ClientSearchBox } from "@/components/ui/ClientSearchBox";
+import { MultiSelectFilter } from "./MultiSelectFilter";
 import { SERVICES } from "@/constants";
 import toast from "react-hot-toast";
 import type {
@@ -74,7 +74,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [isCopyMode, setIsCopyMode] = useState(false);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
-  const [showAllClientChips, setShowAllClientChips] = useState(false);
   const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
   const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
 
@@ -93,18 +92,13 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     isOpen: false, mode: "create", date: null, data: null,
   });
   const [actionMenu, setActionMenu] = useState<{ date: string; x: number; y: number } | null>(null);
-  const [filterWorker, setFilterWorker] = useState<string>("");
+  const [filterWorkers, setFilterWorkers] = useState<string[]>([]);
   const [filterClients, setFilterClients] = useState<string[]>(initialClients);
-  const [filterClientDropdown, setFilterClientDropdown] = useState<string>("");
-  const savedFilterClientsRef = useRef<string[]>([]);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth() + 1;
   const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
-  const selectedClientIds = useMemo(
-    () => filterClientDropdown ? [filterClientDropdown] : filterClients,
-    [filterClientDropdown, filterClients],
-  );
+  const selectedClientIds = filterClients;
   const visibleClientScope = useMemo(
     () => user ? getVisibleClientScope(user, clients, selectedClientIds) : [],
     [user, clients, selectedClientIds],
@@ -331,14 +325,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       // (구독이 이미 본인 일정만 수신 — staff/admin의 빈 선택 동작은 불변)
       if (selectedClientIds.length === 0) return isWorkerOnly ? authFilteredSchedules : [];
       return authFilteredSchedules
-        .filter((s) => !filterWorker || s.workerId === filterWorker)
+        .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
         .filter((s) => selectedClientIds.includes(s.clientId));
     },
-    [authFilteredSchedules, filterWorker, selectedClientIds, isWorkerOnly]
+    [authFilteredSchedules, filterWorkers, selectedClientIds, isWorkerOnly]
   );
   const filteredCoachShifts = useMemo(
-    () => coachShifts.filter((s) => !filterWorker || s.coachId === filterWorker),
-    [coachShifts, filterWorker]
+    () => coachShifts.filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.coachId)),
+    [coachShifts, filterWorkers]
   );
 
   const schedulesByDate = useMemo(
@@ -382,21 +376,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   );
 
   const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
-
-  const assignedClients = useMemo(
-    () => getAssignedClients(user, clients),
-    [user, clients]
-  );
-
-  // 담당 대상자가 많으면 칩이 줄줄이 넘쳐 불편 — 기본은 앞 8개만,
-  // 단 선택된 대상자는 접힌 상태에서도 항상 보이도록 포함한다.
-  const CHIP_COLLAPSE_LIMIT = 8;
-  const collapsedChips = useMemo(
-    () => assignedClients.filter((c, i) => i < CHIP_COLLAPSE_LIMIT || filterClients.includes(c.id)),
-    [assignedClients, filterClients],
-  );
-  const visibleChips = showAllClientChips ? assignedClients : collapsedChips;
-  const hiddenChipCount = assignedClients.length - collapsedChips.length;
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const data = event.active.data.current as { type: "schedule" | "todo" | "coach"; item: Schedule | Todo | HouseCoachShift };
@@ -552,18 +531,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     catch { toast.error("변경 중 오류가 발생했습니다."); }
   };
 
-  // 입주자명 검색/드롭다운 공용 선택 핸들러: 단일 대상자 필터로 전환, 빈 값이면 칩 선택 복원
-  const selectClientFilter = useCallback((clientId: string) => {
-    if (clientId) {
-      savedFilterClientsRef.current = filterClients;
-      setFilterClientDropdown(clientId);
-      setFilterClients([]);
-    } else {
-      setFilterClientDropdown("");
-      setFilterClients(savedFilterClientsRef.current);
-    }
-  }, [filterClients]);
-
   const prevMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1));
   const nextMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1));
   const goToday = () => setCurrentDate(new Date());
@@ -576,20 +543,20 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     }
     const targetSchedules = monthlySchedules
       .filter((s) => selectedClientIds.includes(s.clientId))
-      .filter((s) => !filterWorker || s.workerId === filterWorker);
-    const targetTodos = filterWorker
+      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId));
+    const targetTodos = filterWorkers.length > 0
       ? []
       : todos.filter((t) => t.clientId != null && selectedClientIds.includes(t.clientId));
 
     const filterLabel =
-      filterClientDropdown
-        ? `대상자 "${clients.find((c) => c.id === filterClientDropdown)?.name ?? filterClientDropdown}"`
-        : filterClients.length === 1
+      filterClients.length === 1
         ? `대상자 "${clients.find((c) => c.id === filterClients[0])?.name ?? filterClients[0]}"`
         : filterClients.length > 1
         ? `대상자 ${filterClients.length}명`
-        : filterWorker
-        ? `지원인력 "${allWorkers.find((w) => w.id === filterWorker)?.name ?? filterWorker}"`
+        : filterWorkers.length === 1
+        ? `지원인력 "${allWorkers.find((w) => w.id === filterWorkers[0])?.name ?? filterWorkers[0]}"`
+        : filterWorkers.length > 1
+        ? `지원인력 ${filterWorkers.length}명`
         : "전체";
 
     const msg = `${year}년 ${month}월 [${filterLabel}] 데이터를 삭제합니다.\n근무 ${targetSchedules.length}건${targetTodos.length > 0 ? ` · 일정 ${targetTodos.length}건` : ""}`;
@@ -700,68 +667,28 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         </div>
 
         {/* Right: Filters */}
-        <div className="flex items-center gap-3 flex-wrap">
-          {/* Client chips — 많으면 기본 8개만, 나머지는 "+N" 펼치기 */}
-          {!isWorkerOnly && assignedClients.length > 0 && !filterClientDropdown && (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {visibleChips.map((c) => {
-                const selected = filterClients.includes(c.id);
-                return (
-                  <button
-                    key={c.id}
-                    onClick={() =>
-                      setFilterClients((prev) =>
-                        selected ? prev.filter((id) => id !== c.id) : [...prev, c.id]
-                      )
-                    }
-                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-150 ${
-                      selected
-                        ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                        : "bg-card text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
-                    }`}
-                  >
-                    {c.name}
-                  </button>
-                );
-              })}
-              {hiddenChipCount > 0 && (
-                <button
-                  onClick={() => setShowAllClientChips((v) => !v)}
-                  className="px-3 py-1.5 rounded-full text-xs font-medium border border-dashed border-border text-muted-foreground hover:border-primary/50 hover:text-foreground transition-all duration-150"
-                >
-                  {showAllClientChips ? "접기" : `+${hiddenChipCount}명`}
-                </button>
-              )}
-              {filterClients.length > 0 && (
-                <button
-                  onClick={() => setFilterClients([])}
-                  className="px-2.5 py-1.5 rounded-full text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  전체 해제
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* 입주자명 검색 (단일 대상자 필터) */}
-          {canEditScheduling(user) && (
-            <ClientSearchBox
-              clients={clients}
-              selectedId={filterClientDropdown}
-              onSelect={selectClientFilter}
-              placeholder="입주자명 검색"
-              className="w-44"
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* 대상자 필터 — 검색해서 체크(다중 선택) */}
+          {!isWorkerOnly && (
+            <MultiSelectFilter
+              label="대상자"
+              items={clients}
+              selectedIds={filterClients}
+              onChange={setFilterClients}
+              placeholder="대상자 검색"
+              className="w-40"
             />
           )}
+          {/* 지원인력 필터 — 검색해서 체크(다중 선택) */}
           {canReadAllClients(user) && (
-            <select
-              value={filterWorker}
-              onChange={(e) => setFilterWorker(e.target.value)} 
-              className="h-8 border border-border rounded-lg px-2.5 text-xs bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-            >
-              <option value="">전체 인력</option>
-              {allWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </select>
+            <MultiSelectFilter
+              label="지원인력"
+              items={allWorkers}
+              selectedIds={filterWorkers}
+              onChange={setFilterWorkers}
+              placeholder="지원인력 검색"
+              className="w-40"
+            />
           )}
 
           {/* Layer toggles */}
@@ -849,13 +776,13 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
       {/* Calendar grid — 높이 제약 없음: 내용에 따라 자유롭게 확장 */}
       <div className="calendar-grid border-l border-border">
-        {!filterClientDropdown && filterClients.length === 0 && !isWorkerOnly && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix) && (
+        {filterClients.length === 0 && !isWorkerOnly && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix) && (
           <div className="col-span-7 flex flex-col items-center justify-center py-20 text-muted-foreground">
             <svg className="w-16 h-16 mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
             <p className="text-sm font-medium">대상자를 선택하면 근무표가 표시됩니다</p>
-            <p className="text-xs mt-1 text-muted-foreground/70">상단의 대상자 버튼이나 드롭다운을 이용하세요</p>
+            <p className="text-xs mt-1 text-muted-foreground/70">상단의 “대상자” 필터에서 검색해 선택하세요</p>
           </div>
         )}
         {Array.from({ length: 6 }, (_, weekIdx) => gridDates.slice(weekIdx * 7, weekIdx * 7 + 7)).map((weekDates, weekIdx) => (
