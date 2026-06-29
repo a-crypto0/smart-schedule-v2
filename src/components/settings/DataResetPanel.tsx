@@ -3,13 +3,16 @@ import { useState } from "react";
 import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
+import { HOUSE_COACH_ENABLED } from "@/constants";
 import toast from "react-hot-toast";
 
 export function DataResetPanel() {
   const [loading, setLoading] = useState(false);
 
   const handleReset = async () => {
-    if (!confirm("모든 데이터(근무, 일정, 대상자, 주거코치 근무)가 영구 삭제됩니다.\n\n정말 초기화하시겠습니까?")) return;
+    // 주거코치 숨김: 안내 문구에서만 "주거코치 근무"를 감춘다(서버 초기화 범위는 변경하지 않음).
+    const resetScope = HOUSE_COACH_ENABLED ? "근무, 일정, 대상자, 주거코치 근무" : "근무, 일정, 대상자";
+    if (!confirm(`모든 데이터(${resetScope})가 영구 삭제됩니다.\n\n정말 초기화하시겠습니까?`)) return;
     if (!confirm("마지막 확인: 되돌릴 수 없습니다. 계속하시겠습니까?")) return;
 
     setLoading(true);
@@ -72,12 +75,15 @@ export function DataResetPanel() {
                 </svg>
                 모든 대상자 정보
               </li>
-              <li className="flex items-center gap-2">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-                모든 주거코치 근무
-              </li>
+              {/* 주거코치 숨김: HOUSE_COACH_ENABLED=true로 복원 */}
+              {HOUSE_COACH_ENABLED && (
+                <li className="flex items-center gap-2">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                  모든 주거코치 근무
+                </li>
+              )}
               <li className="flex items-center gap-2">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

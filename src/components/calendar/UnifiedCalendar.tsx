@@ -35,7 +35,7 @@ import { getScheduleNameMode } from "@/utils/scheduleDisplay";
 import { ServiceLegend } from "./ServiceLegend";
 import { AgendaView } from "./AgendaView";
 import { MultiSelectFilter } from "./MultiSelectFilter";
-import { SERVICES } from "@/constants";
+import { SERVICES, HOUSE_COACH_ENABLED } from "@/constants";
 import toast from "react-hot-toast";
 import type {
   Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
@@ -166,7 +166,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       }),
       subscribeTodosByMonthForUser(year, month, user, visibleClientScope, setTodos),
     ];
-    if (canReadAllClients(user)) {
+    // 주거코치 숨김: 플래그가 켜진 경우에만 주거코치 근무를 구독한다(꺼지면 항상 빈 목록 → 달력 전반에서 미표시).
+    if (HOUSE_COACH_ENABLED && canReadAllClients(user)) {
       unsubs.push(subscribeHouseCoachShiftsByMonth(year, month, setCoachShifts));
     } else {
       setCoachShifts([]);
@@ -184,7 +185,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       unsubs.push(
         subscribeWorkers((all) => {
           setWorkers(all.filter((w) => hasRole(w, "worker")));
-          setCoaches(all.filter((w) => hasRole(w, "coach")));
+          // 주거코치 숨김: 코치 목록을 비워 필터/모달에서 주거코치(coach 전용 계정)가 노출되지 않게 한다.
+          setCoaches(HOUSE_COACH_ENABLED ? all.filter((w) => hasRole(w, "coach")) : []);
         }),
       );
     } else {
@@ -703,11 +705,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               <span className="w-2 h-2 rounded-full bg-amber-500" />
               일정
             </label>
-            <label className="flex items-center gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
-              <input type="checkbox" checked={layers.coach} onChange={(e) => setLayers((l) => ({ ...l, coach: e.target.checked }))} className="w-3.5 h-3.5 rounded accent-purple-600" />
-              <span className="w-2 h-2 rounded-full bg-purple-500" />
-              주거코치
-            </label>
+            {/* 주거코치 숨김: HOUSE_COACH_ENABLED=true로 복원 */}
+            {HOUSE_COACH_ENABLED && (
+              <label className="flex items-center gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
+                <input type="checkbox" checked={layers.coach} onChange={(e) => setLayers((l) => ({ ...l, coach: e.target.checked }))} className="w-3.5 h-3.5 rounded accent-purple-600" />
+                <span className="w-2 h-2 rounded-full bg-purple-500" />
+                주거코치
+              </label>
+            )}
           </div>
 
           <Button
@@ -725,7 +730,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         <ServiceLegend
           services={legendServices}
           showTodo={layers.todo}
-          showCoach={layers.coach && filteredCoachShifts.length > 0}
+          showCoach={HOUSE_COACH_ENABLED && layers.coach && filteredCoachShifts.length > 0}
         />
       )}
 
@@ -843,11 +848,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             clients={clients}
             onClose={() => setTodoModal((s) => ({ ...s, isOpen: false }))}
           />
-          <HouseCoachModal
-            state={coachModal}
-            coaches={coaches}
-            onClose={() => setCoachModal((s) => ({ ...s, isOpen: false }))}
-          />
+          {/* 주거코치 숨김: HOUSE_COACH_ENABLED=true로 복원 */}
+          {HOUSE_COACH_ENABLED && (
+            <HouseCoachModal
+              state={coachModal}
+              coaches={coaches}
+              onClose={() => setCoachModal((s) => ({ ...s, isOpen: false }))}
+            />
+          )}
         </>
       )}
 

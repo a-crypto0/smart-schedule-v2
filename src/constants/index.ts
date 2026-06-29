@@ -81,6 +81,20 @@ export function formatRoleLabels(roles: string[] | undefined): string {
   return roles.map((role) => ROLE_LABELS[role] ?? role).join("·");
 }
 
+/**
+ * ─── 주거코치 기능 노출 스위치 ──────────────────────────────────────────────
+ * 주거코치(= `coach` 역할 + `houseCoachShifts` 야간 근무)를 이 앱에서 관리하지 않기로 하여
+ * 관련 UI를 전부 숨겼습니다(달력 레이어/카드/모달, 날짜 액션 메뉴의 "주거코치 근무",
+ * 계정 역할 선택/필터의 "주거코치", 데이터 초기화·급여명세서의 안내 문구 등).
+ *
+ * 데이터/서비스/API/Firestore 규칙/타입/급여 환산 로직은 그대로 보존했으므로
+ * 이 값을 `true`로 바꾸면 숨겼던 주거코치 UI가 그대로 복원됩니다(주석을 푸는 것과 동일).
+ *
+ * 복원 시 함께 확인할 것: 기존 `coach` 계정/`houseCoachShifts` 데이터는 삭제하지 않았으므로
+ * 별도 마이그레이션 없이 다시 노출됩니다.
+ */
+export const HOUSE_COACH_ENABLED: boolean = false;
+
 export const STAFF_ATTENDANCE_TYPE_LABELS: Record<string, string> = {
   annual: "연차",
   halfAnnual: "반차",

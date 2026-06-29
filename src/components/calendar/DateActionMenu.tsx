@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { format, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
+import { HOUSE_COACH_ENABLED } from "@/constants";
 
 interface Props {
   date: string;
@@ -35,17 +36,20 @@ const MENU_ITEMS = [
     bgHover: "hover:bg-amber-50",
     textColor: "text-amber-600",
   },
-  {
-    type: "coach" as const,
-    label: "주거코치 근무",
-    icon: (
-      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-        <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
-      </svg>
-    ),
-    bgHover: "hover:bg-purple-50",
-    textColor: "text-purple-600",
-  },
+  // 주거코치 숨김: HOUSE_COACH_ENABLED=true로 복원하면 "주거코치 근무" 메뉴가 다시 나타난다.
+  ...(HOUSE_COACH_ENABLED
+    ? [{
+        type: "coach" as const,
+        label: "주거코치 근무",
+        icon: (
+          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
+          </svg>
+        ),
+        bgHover: "hover:bg-purple-50",
+        textColor: "text-purple-600",
+      }]
+    : []),
 ];
 
 export function DateActionMenu({ date, x, y, onSelect, onClose }: Props) {

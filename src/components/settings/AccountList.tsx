@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { subscribeAllUsers, subscribeClients, saveClientsBatch, createAccount, updateAccount, toggleUserActive, resetAccountPassword } from "@/services/settings.service";
-import { ROLE_LABELS, formatRoleLabels } from "@/constants";
+import { ROLE_LABELS, formatRoleLabels, HOUSE_COACH_ENABLED } from "@/constants";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
@@ -11,6 +11,11 @@ import toast from "react-hot-toast";
 import type { AppUser, Client, UserRole } from "@/types";
 
 const ROLES: UserRole[] = ["admin", "staff", "coach", "worker"];
+
+// 주거코치 숨김: 역할 "선택/필터"에서만 coach를 제외한다(HOUSE_COACH_ENABLED=true로 복원).
+// 기존 coach 계정의 배지/라벨 표시는 ROLE_LABELS·getUserRoles로 그대로 유지된다.
+const SELECTABLE_ROLES: UserRole[] = HOUSE_COACH_ENABLED ? ROLES : ROLES.filter((r) => r !== "coach");
+const ROLE_FILTERS: (UserRole | "all")[] = ["all", ...SELECTABLE_ROLES];
 
 const ROLE_BADGES: Record<UserRole, string> = {
   admin: "bg-red-100 text-red-700 border-red-200",
@@ -110,7 +115,7 @@ function EditAccountModal({
         <div>
           <p className="text-xs font-medium text-muted-foreground mb-1.5">역할 (여러 개 선택 가능 — 겸직 지원)</p>
           <div className="flex flex-wrap gap-2">
-            {ROLES.map((r) => {
+            {SELECTABLE_ROLES.map((r) => {
               const checked = roles.includes(r);
               return (
                 <button
@@ -434,9 +439,9 @@ export function AccountList() {
             />
           </div>
           <div>
-            <p className="text-xs font-medium text-muted-foreground mb-1.5">역할 (여러 개 선택 가능 — 예: 주거코치 + 지원인력 겸직)</p>
+            <p className="text-xs font-medium text-muted-foreground mb-1.5">역할 (여러 개 선택 가능 — 겸직 지원)</p>
             <div className="flex flex-wrap gap-2">
-              {ROLES.map((r) => {
+              {SELECTABLE_ROLES.map((r) => {
                 const checked = form.roles.includes(r);
                 return (
                   <button
@@ -583,7 +588,7 @@ export function AccountList() {
           )}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {(["all", ...ROLES] as const).map((r) => {
+          {ROLE_FILTERS.map((r) => {
             const selected = roleFilter === r;
             return (
               <button

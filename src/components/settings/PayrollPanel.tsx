@@ -8,6 +8,7 @@ import { fetchPayrollSummary } from "@/services/report.service";
 import { applyPayrollRates, buildPayrollCsv, summarizePayroll, type PayrollSummary } from "@/utils/payroll";
 import { resolveRate } from "@/utils/rateSheet";
 import { reportErrorMessage } from "@/utils/reportError";
+import { HOUSE_COACH_ENABLED } from "@/constants";
 import toast from "react-hot-toast";
 
 const EMPTY_PAYROLL_SUMMARY: PayrollSummary = summarizePayroll({
@@ -81,7 +82,9 @@ export function PayrollPanel() {
     <div className="space-y-6">
       <SettingsPanelHeader
         title="급여명세서"
-        description="돌봄코치, 일용근로, 주거코치 근무의 환산 시간을 집계하고 시급으로 월급을 계산합니다"
+        description={HOUSE_COACH_ENABLED
+          ? "돌봄코치, 일용근로, 주거코치 근무의 환산 시간을 집계하고 시급으로 월급을 계산합니다"
+          : "돌봄코치, 일용근로 근무의 환산 시간을 집계하고 시급으로 월급을 계산합니다"}
         actions={
           <>
             <Button
