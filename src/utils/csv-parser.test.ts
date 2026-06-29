@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCSV, parseAccountsFromCSV } from "./csv-parser";
+import { HOUSE_COACH_ENABLED } from "@/constants";
 
 describe("parseCSV", () => {
   it("parses a simple comma-separated grid", () => {
@@ -68,18 +69,33 @@ describe("parseAccountsFromCSV with quoted fields", () => {
 
 describe("parseAccountsFromCSV with multiple roles", () => {
   it("parses slash-separated roles into a normalized roles array", () => {
-    const csv = "이름,아이디,비밀번호,역할\n박준호,park789,password789,coach/worker";
+    // 주거코치 숨김 상태에서도 유효한 staff/worker 조합으로 다중 역할 파싱을 검증
+    const csv = "이름,아이디,비밀번호,역할\n박준호,park789,password789,staff/worker";
     const { valid, errors } = parseAccountsFromCSV(csv, []);
     expect(errors).toEqual([]);
     expect(valid).toHaveLength(1);
-    // 우선순위 순서(coach 가 worker 보다 앞)로 정규화
-    expect(valid[0].roles).toEqual(["coach", "worker"]);
+    // 우선순위 순서(staff 가 worker 보다 앞)로 정규화
+    expect(valid[0].roles).toEqual(["staff", "worker"]);
   });
 
   it("rejects an unknown role token", () => {
-    const csv = "이름,아이디,비밀번호,역할\n김철수,kim123,password123,coach/manager";
+    const csv = "이름,아이디,비밀번호,역할\n김철수,kim123,password123,worker/manager";
     const { valid, errors } = parseAccountsFromCSV(csv, []);
     expect(valid).toHaveLength(0);
     expect(errors).toHaveLength(1);
+  });
+
+  it("주거코치(coach) 토큰은 숨김 상태에서 거부, 노출 상태에서 허용", () => {
+    const csv = "이름,아이디,비밀번호,역할\n박준호,park789,password789,coach/worker";
+    const { valid, errors } = parseAccountsFromCSV(csv, []);
+    if (HOUSE_COACH_ENABLED) {
+      expect(errors).toEqual([]);
+      expect(valid).toHaveLength(1);
+      expect(valid[0].roles).toEqual(["coach", "worker"]);
+    } else {
+      // coach 는 허용 역할에서 빠져 무효 토큰으로 처리되어 행 전체가 거부된다
+      expect(valid).toHaveLength(0);
+      expect(errors).toHaveLength(1);
+    }
   });
 });

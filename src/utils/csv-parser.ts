@@ -1,6 +1,14 @@
-import { SERVICES } from "@/constants";
+import { SERVICES, HOUSE_COACH_ENABLED } from "@/constants";
 import { ALL_ROLES, normalizeRoles } from "@/utils/roles";
 import type { UserRole, Client, Worker } from "@/types";
+
+// 주거코치 숨김: CSV 일괄 등록에서도 coach 역할을 받지 않는다(HOUSE_COACH_ENABLED=true로 복원).
+const SELECTABLE_ROLE_TOKENS: readonly string[] = HOUSE_COACH_ENABLED
+  ? ALL_ROLES
+  : ALL_ROLES.filter((r) => r !== "coach");
+const ROLE_ERROR_MESSAGE = HOUSE_COACH_ENABLED
+  ? "역할이 올바르지 않습니다. (admin/staff/worker/coach, 여러 개는 '/'로 구분)"
+  : "역할이 올바르지 않습니다. (admin/staff/worker, 여러 개는 '/'로 구분)";
 
 export interface ParsedAccount {
   lineNumber: number;
@@ -134,12 +142,13 @@ export function parseAccountsFromCSV(
 
     if (!password || password.length < 6) lineErrors.push("비밀번호는 6자 이상이어야 합니다.");
 
-    // 역할은 여러 개 가능 — 공백/슬래시/플러스/쉼표(따옴표 시)로 구분 (예: "coach/worker")
+    // 역할은 여러 개 가능 — 공백/슬래시/플러스/쉼표(따옴표 시)로 구분 (예: "staff/worker")
     const roleTokens = (role ?? "").split(/[\s/|+,]+/).map((t) => t.trim()).filter(Boolean);
-    const invalidTokens = roleTokens.filter((t) => !(ALL_ROLES as readonly string[]).includes(t));
-    const roles = normalizeRoles(roleTokens);
+    // 주거코치 숨김: coach 토큰은 허용 목록에서 빠져 있어 무효 토큰으로 처리된다.
+    const invalidTokens = roleTokens.filter((t) => !SELECTABLE_ROLE_TOKENS.includes(t));
+    const roles = normalizeRoles(roleTokens).filter((r) => HOUSE_COACH_ENABLED || r !== "coach");
     if (roleTokens.length === 0 || invalidTokens.length > 0) {
-      lineErrors.push("역할이 올바르지 않습니다. (admin/staff/worker/coach, 여러 개는 '/'로 구분)");
+      lineErrors.push(ROLE_ERROR_MESSAGE);
     }
 
     if (lineErrors.length > 0) {
@@ -221,7 +230,7 @@ export function generateAccountTemplate(): string {
     `이름,아이디,비밀번호,역할
 김철수,kim123,password123,staff
 이영희,lee456,password456,worker
-박준호,park789,password789,coach/worker
+박준호,park789,password789,${HOUSE_COACH_ENABLED ? "coach/worker" : "staff/worker"}
 정미영,jung000,password000,admin`
   );
 }

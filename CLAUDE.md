@@ -164,3 +164,14 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **수정**: 깨진 html2canvas 경로 폐기. 툴바 버튼을 "내보내기"→"**인쇄**"로 바꾸고 클릭 시 바로 `buildAndPrintCalendar`(실제 HTML `<table>` 재구성 + 브라우저 native print) 실행. 인쇄 대화상자에서 "PDF로 저장"을 선택하면 한글이 정상 출력된 올바른 PDF를 얻는다. `PrintModal`(2지선다 모달) 및 `handlePdfExport` 제거.
 - **calendar-print.ts 정리**: `generateCalendarPDFFromElement`·`generateCalendarPDF`(미사용, Helvetica라 한글 불가) 및 `jspdf`/`html2canvas` import 삭제. `getCalendarPdfFileName`(+테스트)·`buildAndPrintCalendar`만 유지. → `jspdf`/`html2canvas`/`jspdf-autotable` npm 의존성은 이제 코드 미사용(번들 미포함). 후속 정리 시 `package.json`에서 제거 가능.
 - **검증**: lint·vitest·build 통과.
+
+## 주거코치(주거코치 역할·근무) 숨김 (claude/housing-coach-hide-content-z86s1g, 2026-06-29)
+
+주거코치(= `coach` 역할 + `houseCoachShifts` 야간 근무)를 이 앱에서 관리하지 않기로 하여 관련 UI를 전부 숨김. **데이터/서비스/API/Firestore 규칙/타입/급여 환산 로직은 보존**해 복원 가능하게 둠.
+
+- **단일 복원 스위치**: `src/constants/index.ts`의 `HOUSE_COACH_ENABLED`(기본 `false`). `true`로 바꾸면 숨긴 UI가 그대로 복원됨(주석 해제와 동일). 숨긴 자리마다 `// 주거코치 숨김: HOUSE_COACH_ENABLED=true로 복원` 주석 표기.
+- **숨긴 UI**: 달력(레이어 토글·범례·구독·카드·모달, 인력 필터의 coach 목록 → `UnifiedCalendar`), 날짜 액션 메뉴 "주거코치 근무"(`DateActionMenu`), 계정 관리 역할 선택/필터의 "주거코치"(`AccountList`의 `SELECTABLE_ROLES`/`ROLE_FILTERS` — **기존 coach 계정 배지/라벨 표시는 유지**), 데이터 초기화·급여명세서 안내 문구(`DataResetPanel`/`PayrollPanel`).
+- **CSV 일괄 등록**: `csv-parser.ts`가 `HOUSE_COACH_ENABLED=false`일 때 `coach` 토큰을 무효 처리(행 거부) + 템플릿 다중역할 예시를 `staff/worker`로 노출. 플래그 인지 테스트 추가(`csv-parser.test.ts`).
+- **coach 전용 계정 비활성화**: `npm run deactivate:coach`(`scripts/deactivate-coach-accounts.js`, `--dry-run` 지원). 보유 역할이 `coach` 하나뿐인 계정만 `isActive=false`로 내림(겸직 계정은 미대상). 문서 삭제가 아니므로 계정 관리 "비활성 계정"에서 활성화로 되돌릴 수 있음. 자격증명은 서버와 동일한 `FIREBASE_*` env 사용.
+- **주의**: `돌봄코치`(care coach — 대상자 서비스/급여 환산, `돌봄코치AnnualLimit`·`calcCareCoachAnnualStats`·payroll `돌봄코치`)는 주거코치와 무관하므로 그대로 둠.
+- **검증**: lint·vitest(33 files/156 tests)·build 통과.
