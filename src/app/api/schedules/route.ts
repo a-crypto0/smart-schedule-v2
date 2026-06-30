@@ -98,6 +98,75 @@ async function readReferencedDocs(
   };
 }
 
+// Firestore `in` 연산자 최대 비교값(Admin SDK) — 영향 인력/대상자를 이 크기로 분할 조회한다.
+const CONFLICT_IN_CHUNK_SIZE = 30;
+
+function chunkIds(items: string[], size: number): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+  return chunks;
+}
+
+/**
+ * 충돌검사용 근무 조회를 "조직 전체 기간"이 아니라 "이번 변경에 영향받는 인력/대상자"로 스코프한다.
+ * 시간 겹침은 같은 workerId(인력 이중배정) 또는 같은 clientId(대상자 이중배정)에서만 발생하므로,
+ * 두 축으로 나눠 읽고 id로 중복 제거하면 전체 조회와 동일한 검증 결과를 얻으면서 읽기를 크게 줄인다.
+ * (인덱스: schedules workerId+date, clientId+date)
+ */
+async function readScheduleConflicts(
+  transaction: Transaction,
+  workerIds: string[],
+  clientIds: string[],
+  minDate: string,
+  maxDate: string,
+): Promise<Schedule[]> {
+  const db = getAdminDb();
+  const queries = [
+    ...chunkIds(workerIds, CONFLICT_IN_CHUNK_SIZE).map((ids) =>
+      db.collection("schedules").where("workerId", "in", ids)
+        .where("date", ">=", minDate).where("date", "<=", maxDate)),
+    ...chunkIds(clientIds, CONFLICT_IN_CHUNK_SIZE).map((ids) =>
+      db.collection("schedules").where("clientId", "in", ids)
+        .where("date", ">=", minDate).where("date", "<=", maxDate)),
+  ];
+  const byId = new Map<string, Schedule>();
+  for (const q of queries) {
+    const snap = await transaction.get(q);
+    snap.docs.forEach((doc) => byId.set(doc.id, mapScheduleDoc(doc)));
+  }
+  return [...byId.values()];
+}
+
+/** 겸직(주거코치+지원인력) 교차검사용 — 영향 인력의 주거코치 근무만 스코프 조회. (인덱스: houseCoachShifts coachId+date) */
+async function readCoachShiftSlots(
+  transaction: Transaction,
+  coachIds: string[],
+  minDate: string,
+  maxDate: string,
+): Promise<TimeSlot[]> {
+  const db = getAdminDb();
+  const byId = new Map<string, TimeSlot>();
+  for (const ids of chunkIds(coachIds, CONFLICT_IN_CHUNK_SIZE)) {
+    const snap = await transaction.get(
+      db.collection("houseCoachShifts").where("coachId", "in", ids)
+        .where("date", ">=", minDate).where("date", "<=", maxDate),
+    );
+    snap.docs.forEach((doc) => {
+      const data = doc.data();
+      byId.set(doc.id, {
+        date: data.date,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        isOvernightEnd: data.isOvernightEnd ?? false,
+        workerId: data.coachId,
+        clientId: "house-coach",
+        id: `coach:${doc.id}`,
+      });
+    });
+  }
+  return [...byId.values()];
+}
+
 async function consumeMutationRateLimit(uid: string, now: string): Promise<void> {
   const db = getAdminDb();
   const ref = db.collection("scheduleMutationRateLimits").doc(uid);
@@ -153,28 +222,18 @@ export async function POST(request: NextRequest) {
         .map((item) => shiftDate(item.date, 1))
         .sort()
         .at(-1)!;
-      const conflictSnap = await transaction.get(
-        db.collection("schedules").where("date", ">=", minDate).where("date", "<=", maxDate),
+      // 충돌검사는 이번 변경에 영향받는 인력/대상자로만 스코프 조회한다(조직 전체 X).
+      const affectedWorkerIds = [...new Set(items.map((item) => item.workerId))];
+      const affectedClientIds = [...new Set(items.map((item) => item.clientId))];
+      let plannedSchedules = await readScheduleConflicts(
+        transaction, affectedWorkerIds, affectedClientIds, minDate, maxDate,
       );
-      let plannedSchedules = conflictSnap.docs.map(mapScheduleDoc);
 
       // 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(workerId == coachId)의
       // 주거코치 근무와 시간이 겹치는지 교차 검사한다.
-      const coachShiftSnap = await transaction.get(
-        db.collection("houseCoachShifts").where("date", ">=", minDate).where("date", "<=", maxDate),
+      const coachShiftSlots: TimeSlot[] = await readCoachShiftSlots(
+        transaction, affectedWorkerIds, minDate, maxDate,
       );
-      const coachShiftSlots: TimeSlot[] = coachShiftSnap.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          date: data.date,
-          startTime: data.startTime,
-          endTime: data.endTime,
-          isOvernightEnd: data.isOvernightEnd ?? false,
-          workerId: data.coachId,
-          clientId: "house-coach",
-          id: `coach:${doc.id}`,
-        };
-      });
 
       const dates = new Set(items.flatMap((item) => occupiedDates(item)));
       const holidaySnaps = dates.size

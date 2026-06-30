@@ -216,12 +216,15 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     setHistoricalLoadedFor("");
   }, [user?.uid, user?.role]);
 
-  // 이월 계산용 연초~전월 데이터 — 월 변경 시 일회성 로드 (세션 내 캐시)
+  // 이월 계산용 연초~전월 데이터 — 요약 패널을 열 때만 일회성 로드 (세션 내 캐시)
+  // 이월 통계는 관리자 요약 패널(SummaryPanel)에서만 소비되므로, 패널을 열기 전에는
+  // 연초~전월 전체 근무를 읽지 않는다. (특히 전체 조회 권한 admin의 콜드 읽기 폭증을 방지)
   useEffect(() => {
     if (!user) {
       setHistoricalSchedules([]);
       return;
     }
+    if (!showSummaryPanel) return;
     // 이월 데이터 시작일: 기본 연초.
     // 단, 활동지원 이월 사이클이 전년도에 시작한 대상자가 있으면(이번달 < 시작월)
     // 그 시점까지 포함해 연도 경계 이월을 정확히 계산한다.
@@ -265,7 +268,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         setHistoricalSchedules([]);
         setHistoricalLoadedFor(key);
       });
-  }, [year, month, historicalLoadedFor, user, visibleClientScope, clients]);
+  }, [year, month, historicalLoadedFor, user, visibleClientScope, clients, showSummaryPanel]);
 
   // Build 6-week grid
   const gridDates = useMemo<Date[]>(() => {

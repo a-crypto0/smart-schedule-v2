@@ -119,6 +119,14 @@
       ]
     },
     {
+      "collectionGroup": "houseCoachShifts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "coachId", "order": "ASCENDING" },
+        { "fieldPath": "date", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "unitPrices",
       "queryScope": "COLLECTION",
       "fields": [
