@@ -9,6 +9,7 @@ import { FieldPath, FieldValue, type Firestore } from "firebase-admin/firestore"
 import { getMonthRange } from "@/utils/dateHelpers";
 import { summarizePayroll, type PayrollSummary } from "@/utils/payroll";
 import { summarizeSelfPay, type SelfPaySummary } from "@/utils/selfPay";
+import { summarizeMonthlyUsage, type MonthlyUsageMap } from "@/utils/monthlyUsage";
 import type { HouseCoachShift, Schedule } from "@/types";
 
 const REPORT_CACHES = "reportCaches";
@@ -150,6 +151,65 @@ export async function getOrComputePayrollSummary(
     computedAt: new Date().toISOString(),
   });
   return summary;
+}
+
+/**
+ * 한 달치 이월 사용량 집계(대상자×서비스 시간 합계)를 버전 캐시로 반환한다.
+ * 해당 월의 schedules 소스 버전이 그대로면 재계산 없이 캐시를 돌려준다 → 과거월은
+ * 거의 항상 캐시 적중(불변), 현재월만 변경 시 그 한 달만 재계산한다.
+ */
+async function getOrComputeMonthUsage(
+  db: Firestore,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<MonthlyUsageMap> {
+  const mk = monthKey(year, month);
+  const sourceIds = [sourceDocId("schedules", mk)];
+  const versions = await readVersions(db, sourceIds);
+  const cacheId = `monthlyUsage-${mk}`;
+
+  if (!forceRefresh) {
+    const cached = (await db.collection(REPORT_CACHES).doc(cacheId).get()).data();
+    if (cached?.usage && versionsMatch(versions, cached.sourceVersions)) {
+      return cached.usage as MonthlyUsageMap;
+    }
+  }
+
+  const { from, to } = getMonthRange(year, month);
+  const schedules = await fetchSchedules(db, from, to);
+  const usage = summarizeMonthlyUsage(schedules);
+  await writeCache(db, cacheId, {
+    scope: "monthlyUsage",
+    year,
+    month,
+    usage,
+    sourceVersions: versions,
+    computedAt: new Date().toISOString(),
+  });
+  return usage;
+}
+
+/**
+ * 한 해 전체의 이월 사용량 맵(대상자×월×서비스 시간 합계)을 월별 캐시로 조립해 반환한다.
+ * 월 단위로 캐시·무효화하므로 현재월의 잦은 편집이 과거월 캐시를 깨지 않는다.
+ */
+export async function getOrComputeMonthlyUsage(
+  db: Firestore,
+  year: number,
+  forceRefresh: boolean,
+): Promise<MonthlyUsageMap> {
+  const monthMaps = await Promise.all(
+    Array.from({ length: 12 }, (_, i) => getOrComputeMonthUsage(db, year, i + 1, forceRefresh)),
+  );
+  const merged: MonthlyUsageMap = {};
+  for (const monthUsage of monthMaps) {
+    for (const [clientId, months] of Object.entries(monthUsage)) {
+      const target = (merged[clientId] ??= {});
+      Object.assign(target, months);
+    }
+  }
+  return merged;
 }
 
 export async function getOrComputeSelfPaySummary(

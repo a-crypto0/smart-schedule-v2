@@ -15,7 +15,9 @@ import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
-import { subscribeSchedulesByMonthForUser, saveSchedule, fetchSchedulesByDateRangeForUser, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation, deleteSchedulesBatch } from "@/services/schedule.service";
+import { subscribeSchedulesByMonthForUser, saveSchedule, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation, deleteSchedulesBatch } from "@/services/schedule.service";
+import { fetchMonthlyUsage } from "@/services/monthly-usage.service";
+import { mergeMonthlyUsage, monthlyUsageToSchedules, type MonthlyUsageMap } from "@/utils/monthlyUsage";
 import { subscribeTodosByMonthForUser, toggleTodoDone, saveTodo, deleteTodosBatch } from "@/services/todo.service";
 import { subscribeHouseCoachShiftsByMonth, saveHouseCoachShift } from "@/services/house-coach.service";
 import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
@@ -234,6 +236,12 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       return;
     }
     if (!showSummaryPanel) return;
+    // 이월 통계는 관리자 요약(ManagerSummaryPanel)에서만 쓰인다. worker 요약은 historical을
+    // 쓰지 않으므로 전체 조회 권한이 없으면 로드하지 않는다.
+    if (!canReadAllClients(user)) {
+      setHistoricalSchedules([]);
+      return;
+    }
     // 이월 데이터 시작일: 기본 연초.
     // 단, 활동지원 이월 사이클이 전년도에 시작한 대상자가 있으면(이번달 < 시작월)
     // 그 시점까지 포함해 연도 경계 이월을 정확히 계산한다.
@@ -265,10 +273,16 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         sessionStorage.removeItem(key);
       }
     }
+    // 과거월 원시 근무를 직접 읽지 않고, 서버 캐시된 월별 사용량 요약을 받아 합성한다.
     const endMonth = month - 1;
     const endDate = format(endOfMonth(new Date(year, endMonth - 1)), "yyyy-MM-dd");
-    fetchSchedulesByDateRangeForUser(historyStart, endDate, user, visibleClientScope)
-      .then((data) => {
+    const startMonthKey = historyStart.slice(0, 7);
+    const endMonthKey = endDate.slice(0, 7);
+    const years = needsCrossYearHistory ? [year - 1, year] : [year];
+    Promise.all(years.map((y) => fetchMonthlyUsage(y)))
+      .then((maps) => {
+        const usage = maps.reduce((acc, m) => mergeMonthlyUsage(acc, m), {} as MonthlyUsageMap);
+        const data = monthlyUsageToSchedules(usage, visibleClientScope, startMonthKey, endMonthKey);
         try { sessionStorage.setItem(key, JSON.stringify(data)); } catch { /* quota */ }
         setHistoricalSchedules(data);
         setHistoricalLoadedFor(key);
