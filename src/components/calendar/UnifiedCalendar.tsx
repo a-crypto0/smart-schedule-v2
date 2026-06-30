@@ -107,6 +107,15 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const canViewCenterWideTodos = canReadAllClients(user);
   // 전체 조회 권한이 없는 순수 지원인력 (본인 근무만 표시)
   const isWorkerOnly = isWorkerOnlyUser(user);
+  // 본인(staff 등)이 담당하는 대상자 — 달력 "내 담당" 칩으로 한 번에 선택
+  const myAssignedClientIds = useMemo(
+    () => (user ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid)).map((c) => c.id) : []),
+    [user, clients],
+  );
+  const isMyClientsActive = myAssignedClientIds.length > 0
+    && filterClients.length === myAssignedClientIds.length
+    && myAssignedClientIds.every((id) => filterClients.includes(id));
+  const toggleMyClients = () => setFilterClients(isMyClientsActive ? [] : myAssignedClientIds);
   const canWriteSelectedClient = !!canWrite && (
     hasRole(user, "admin")
     || (selectedClientIds.length > 0 && selectedClientIds.every((id) => isAssignedToClient(user, id, clients)))
@@ -671,6 +680,22 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
         {/* Right: Filters */}
         <div className="flex items-center gap-2 flex-wrap">
+          {/* 내 담당 대상자 빠른 선택 칩 — 담당 대상자가 있는 사용자(staff 등)에게만 노출 */}
+          {!isWorkerOnly && myAssignedClientIds.length > 0 && (
+            <button
+              type="button"
+              onClick={toggleMyClients}
+              aria-pressed={isMyClientsActive}
+              title="내가 담당하는 대상자만 보기"
+              className={`h-9 px-3 rounded-lg text-xs font-medium border transition-colors ${
+                isMyClientsActive
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card text-muted-foreground border-border hover:text-foreground hover:bg-muted"
+              }`}
+            >
+              내 담당 {myAssignedClientIds.length}
+            </button>
+          )}
           {/* 대상자 필터 — 검색해서 체크(다중 선택) */}
           {!isWorkerOnly && (
             <MultiSelectFilter
