@@ -75,16 +75,32 @@ describe("self-pay aggregation", () => {
     expect(summary.entries[0].totalHours).toBe(2);
   });
 
-  it("keeps the full bonus when the 활동지원 is for another client or another day", () => {
+  it("keeps the full 자부담 bonus when the same-day 활동지원 is a different worker (each own 4h)", () => {
+    // 하루에 2명이 나눠 근무: worker-2가 활동지원(자기 4h 소진), worker-1이 자부담.
+    // 근무자가 다르므로 자부담(worker-1)은 자기 한도 안에서 온전히 인정된다.
     const summary = summarizeSelfPay({
       schedules: [
-        { ...base, id: "as-1", service: "활동지원", clientId: "client-2", clientName: "대상자B", date: "2026-06-06", startTime: "09:00", endTime: "18:00", hours: 9 },
-        { ...base, id: "sp-h", date: "2026-06-06", startTime: "18:00", endTime: "20:00", hours: 2 },
+        { ...base, id: "as-1", service: "활동지원", workerId: "worker-2", workerName: "지원인력2", date: "2026-06-06", startTime: "09:00", endTime: "18:00", hours: 9 },
+        { ...base, id: "sp-h", workerId: "worker-1", date: "2026-06-06", startTime: "18:00", endTime: "20:00", hours: 2 },
       ],
       holidaySet: new Set(["2026-06-06"]),
     });
 
-    expect(summary.entries[0].bonusHours).toBe(1); // 공휴일 2h * 0.5
+    expect(summary.entries[0].bonusHours).toBe(1); // 공휴일 2h * 0.5, 다른 근무자라 캡 공유 안 함
+  });
+
+  it("shares one worker's cap even when 활동지원 and 자부담 are for different clients", () => {
+    // 같은 근무자가 하루에 (다른 대상자에게라도) 활동지원+자부담 → 합산 4h.
+    const summary = summarizeSelfPay({
+      schedules: [
+        { ...base, id: "as-1", service: "활동지원", clientId: "client-2", clientName: "대상자B", date: "2026-06-06", startTime: "09:00", endTime: "18:00", hours: 9 },
+        { ...base, id: "sp-h", clientId: "client-1", date: "2026-06-06", startTime: "18:00", endTime: "20:00", hours: 2 },
+      ],
+      holidaySet: new Set(["2026-06-06"]),
+    });
+
+    // 활동지원(worker-1)이 4h 캡을 다 써서 자부담(worker-1)은 0
+    expect(summary.entries[0].bonusHours).toBe(0);
   });
 
   it("groups entries by client and totals billable hours", () => {

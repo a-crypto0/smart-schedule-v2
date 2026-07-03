@@ -2,11 +2,11 @@
 /*
  * 활동지원·자부담 가산 일 4h 캡 "합산 적용" 백필 마이그레이션
  *
- * 기존에는 가산 일 4h 캡이 근무 1건 단위로만 적용되어, 같은 대상자가 같은 날
- * 활동지원과 자부담을 함께 이용하면 가산이 각각 최대 4시간씩 인정될 수 있었다.
- * 새 규칙은 "같은 대상자 + 같은 날짜(근무 시작일)"의 활동지원+자부담 가산을 합산해
- * 일 4시간까지만 인정한다(활동지원 우선, 자부담은 잔여 한도만).
- * 이 스크립트는 기존 schedules 문서의 bonusHours를 새 규칙대로 재계산해 맞춘다.
+ * 기존에는 가산 일 4h 캡이 근무 1건 단위로만 적용되어, 한 근무자가 같은 날
+ * 활동지원과 자부담을 함께 근무하면 가산이 각각 최대 4시간씩 인정될 수 있었다.
+ * 새 규칙은 "같은 근무자 + 같은 날짜(근무 시작일)"의 활동지원+자부담 가산을 합산해
+ * 일 4시간까지만 인정한다(활동지원 우선, 자부담은 잔여 한도만). 근무자가 다르면
+ * 각자 별도 4h. 이 스크립트는 기존 schedules 문서의 bonusHours를 새 규칙대로 맞춘다.
  * (src/utils/workCalculation.ts의 allocateTypeADayBonusMinutes와 동일 로직)
  *
  * 자격증명은 서버 API와 동일한 환경변수를 사용한다:
@@ -88,7 +88,7 @@ function calcUncappedBonusMinutes(schedule, holidaySet) {
   }, 0);
 }
 
-/** 같은 대상자·같은 날짜(시작일) 그룹에 가산 일 4h 캡을 활동지원 우선으로 배분 */
+/** 같은 근무자·같은 날짜(시작일) 그룹에 가산 일 4h 캡을 활동지원 우선으로 배분 */
 function allocateGroup(group, holidaySet) {
   group.sort((a, b) => {
     const pa = a.service === "자부담" ? 1 : 0;
@@ -130,7 +130,7 @@ async function main() {
     const schedule = {
       id: docSnap.id,
       ref: docSnap.ref,
-      clientId: data.clientId,
+      workerId: data.workerId,
       date: data.date,
       startTime: data.startTime,
       endTime: data.endTime,
@@ -138,7 +138,7 @@ async function main() {
       service: data.service,
       bonusHours: typeof data.bonusHours === "number" ? data.bonusHours : 0,
     };
-    const key = `${schedule.clientId}|${schedule.date}`;
+    const key = `${schedule.workerId}|${schedule.date}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(schedule);
   });

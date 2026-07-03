@@ -70,7 +70,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   }, [form.clientId, form.service, form.startTime, form.endTime, form.isOvernightEnd]);
 
   // 실시간 계산 미리보기 — hooks는 항상 early return 전에 호출해야 함
-  // 활동지원·자부담은 같은 대상자·같은 날짜의 가산 일 4h 캡 공유(활동지원 우선)까지 반영
+  // 활동지원·자부담은 같은 근무자·같은 날짜의 가산 일 4h 캡 공유(활동지원 우선)까지 반영
   const calcPreview = useMemo(() => {
     if (!state.date) return null;
     const base = calcWork(
@@ -78,11 +78,11 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         service: form.service, isOvernightEnd: form.isOvernightEnd },
       holidays,
     );
-    if (!isTypeABonusService(form.service) || !form.clientId) {
+    if (!isTypeABonusService(form.service) || !form.workerId) {
       return { result: base, dayCapApplied: false };
     }
     const sameDaySchedules = allMonthSchedules.filter((s) =>
-      s.clientId === form.clientId &&
+      s.workerId === form.workerId &&
       s.date === state.date &&
       isTypeABonusService(s.service) &&
       s.id !== state.data?.id,
@@ -90,14 +90,14 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     if (sameDaySchedules.length === 0) return { result: base, dayCapApplied: false };
     const result = applyTypeADayBonusContext(
       base,
-      { id: state.data?.id, clientId: form.clientId, date: state.date,
+      { id: state.data?.id, workerId: form.workerId, date: state.date,
         startTime: form.startTime, endTime: form.endTime,
         isOvernightEnd: form.isOvernightEnd, service: form.service },
       sameDaySchedules,
       holidays,
     );
     return { result, dayCapApplied: result.bonusMinutes < base.bonusMinutes };
-  }, [form.startTime, form.endTime, form.service, form.isOvernightEnd, form.clientId,
+  }, [form.startTime, form.endTime, form.service, form.isOvernightEnd, form.workerId,
       state.date, state.data?.id, allMonthSchedules, holidays]);
   const calcResult = calcPreview?.result ?? null;
 
@@ -415,7 +415,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
             {calcResult.label}
             {calcPreview?.dayCapApplied && (
               <p className="mt-1 text-xs text-amber-700">
-                같은 날 활동지원·자부담 가산은 합산 일 4시간까지만 인정되어 가산이 조정됐습니다.
+                같은 근무자의 같은 날 활동지원·자부담 가산은 합산 일 4시간까지만 인정되어 가산이 조정됐습니다.
               </p>
             )}
           </div>

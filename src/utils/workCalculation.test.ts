@@ -136,7 +136,7 @@ describe("allocateTypeADayBonusMinutes", () => {
 
   const schedule = (over: Partial<TypeADayBonusSchedule>): TypeADayBonusSchedule => ({
     id: "s-1",
-    clientId: "client-1",
+    workerId: "worker-1",
     date: HOLIDAY,
     startTime: "09:00",
     endTime: "12:00",
@@ -187,16 +187,29 @@ describe("allocateTypeADayBonusMinutes", () => {
     expect(allocation.get("late")).toBe(0);
   });
 
-  it("keeps different clients and different dates independent", () => {
+  it("keeps different workers and different dates independent (each worker own 4h cap)", () => {
+    // 같은 날 2명이 나눠 근무: worker-1 활동지원(캡 4h), worker-2 자부담(자기 한도 내 인정).
     const allocation = allocateTypeADayBonusMinutes([
       schedule({ id: "support", startTime: "09:00", endTime: "18:00" }),
-      schedule({ id: "other-client", service: "자부담", clientId: "client-2", startTime: "18:00", endTime: "20:00" }),
+      schedule({ id: "other-worker", service: "자부담", workerId: "worker-2", startTime: "18:00", endTime: "20:00" }),
       schedule({ id: "other-date", service: "자부담", date: "2026-06-07", startTime: "09:00", endTime: "13:00" }),
     ], new Set([HOLIDAY, "2026-06-07"]));
 
     expect(allocation.get("support")).toBe(240);
-    expect(allocation.get("other-client")).toBe(60);  // 공휴일 2h * 0.5
-    expect(allocation.get("other-date")).toBe(120);   // 공휴일 4h * 0.5
+    expect(allocation.get("other-worker")).toBe(60);  // 다른 근무자 → 별도 4h 안에서 공휴일 2h*0.5
+    expect(allocation.get("other-date")).toBe(120);   // 다른 날짜 → 별도 4h 안에서 공휴일 4h*0.5
+  });
+
+  it("shares one worker's cap across their multiple clients on the same day", () => {
+    // 한 근무자가 하루에 활동지원+자부담을 (다른 대상자에게라도) 근무 → 합산 4h.
+    // clientId는 그룹 기준이 아니므로 대상자가 달라도 근무자 기준으로 합산된다.
+    const allocation = allocateTypeADayBonusMinutes([
+      schedule({ id: "support-clientA", startTime: "09:00", endTime: "18:00" }), // 활동지원 9h → 4h 캡
+      schedule({ id: "selfpay-clientB", service: "자부담", startTime: "18:00", endTime: "22:00" }), // 자부담 → 잔여 0
+    ], holidays);
+
+    expect(allocation.get("support-clientA")).toBe(240);
+    expect(allocation.get("selfpay-clientB")).toBe(0);
   });
 
   it("ignores non TYPE_A services entirely", () => {
@@ -227,14 +240,14 @@ describe("applyTypeADayBonusContext", () => {
       endTime: "19:00",
       service: "자부담",
       isOvernightEnd: false,
-      clientId: "client-1",
+      workerId: "worker-1",
     };
     const base = calcWork(target, holidays);
     expect(base.bonusMinutes).toBe(120); // 단독이면 공휴일 4h * 0.5
 
     const adjusted = applyTypeADayBonusContext(base, target, [{
       id: "support",
-      clientId: "client-1",
+      workerId: "worker-1",
       date: HOLIDAY,
       startTime: "09:00",
       endTime: "15:00",
@@ -254,12 +267,12 @@ describe("applyTypeADayBonusContext", () => {
       endTime: "19:00",
       service: "자부담",
       isOvernightEnd: false,
-      clientId: "client-1",
+      workerId: "worker-1",
     };
     const base = calcWork(target, holidays);
     const adjusted = applyTypeADayBonusContext(base, target, [{
       id: "self-pay",
-      clientId: "client-1",
+      workerId: "worker-1",
       date: HOLIDAY,
       startTime: "15:00",
       endTime: "19:00",
@@ -276,7 +289,7 @@ describe("applyTypeADayBonusContext", () => {
       endTime: "12:00",
       service: "방문요양",
       isOvernightEnd: false,
-      clientId: "client-1",
+      workerId: "worker-1",
     };
     const base = calcWork(target, holidays);
     expect(applyTypeADayBonusContext(base, target, [], holidays)).toBe(base);

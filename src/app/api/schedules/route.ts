@@ -85,9 +85,9 @@ function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefined }): 
   return { id: doc.id, ...doc.data() } as Schedule;
 }
 
-// 활동지원·자부담 가산 일 4h 캡 공유 그룹: 같은 대상자 + 같은 날짜(근무 시작일)
-function typeABonusGroupKey(schedule: Pick<Schedule, "clientId" | "date">): string {
-  return `${schedule.clientId}|${schedule.date}`;
+// 활동지원·자부담 가산 일 4h 캡 공유 그룹: 같은 근무자 + 같은 날짜(근무 시작일)
+function typeABonusGroupKey(schedule: Pick<Schedule, "workerId" | "date">): string {
+  return `${schedule.workerId}|${schedule.date}`;
 }
 
 /** 재배분 결과 저장값과 달라진 기존 문서의 bonusHours 갱신 목록 (감사 로그용 원본 포함) */
@@ -208,11 +208,11 @@ export async function POST(request: NextRequest) {
         };
       });
 
-      // 활동지원·자부담 가산 재배분 대상 그룹(같은 대상자·같은 시작일).
-      // 수정으로 대상자/날짜/서비스가 바뀌는 경우 기존 문서 쪽 그룹도 재배분해야 한다.
+      // 활동지원·자부담 가산 재배분 대상 그룹(같은 근무자·같은 시작일).
+      // 수정으로 근무자/날짜/서비스가 바뀌는 경우 기존 문서 쪽 그룹도 재배분해야 한다.
       const typeAGroupKeys = new Set<string>();
       const typeAGroupDates = new Set<string>();
-      const collectTypeAGroup = (schedule: Pick<Schedule, "clientId" | "date" | "service">) => {
+      const collectTypeAGroup = (schedule: Pick<Schedule, "workerId" | "date" | "service">) => {
         if (!isTypeABonusService(schedule.service)) return;
         typeAGroupKeys.add(typeABonusGroupKey(schedule));
         typeAGroupDates.add(schedule.date);
@@ -363,9 +363,9 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // 활동지원·자부담 가산 일 4h 캡을 같은 대상자·같은 날짜 단위로 공유 재배분한다.
-      // 활동지원이 우선 인정되므로, 예를 들어 자부담이 먼저 저장돼 있어도 활동지원을
-      // 추가하면 기존 자부담 문서의 bonusHours가 잔여 한도로 줄어든다(형제 문서 갱신).
+      // 활동지원·자부담 가산 일 4h 캡을 같은 근무자·같은 날짜 단위로 공유 재배분한다.
+      // 활동지원이 우선 인정되므로, 예를 들어 자부담이 먼저 저장돼 있어도 같은 근무자의
+      // 활동지원을 추가하면 기존 자부담 문서의 bonusHours가 잔여 한도로 줄어든다(형제 갱신).
       let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
       if (typeAGroupKeys.size > 0) {
         const members = plannedSchedules.filter((schedule) =>
@@ -471,7 +471,7 @@ export async function DELETE(request: NextRequest) {
       const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
       if (lockRefs.length) await transaction.getAll(...lockRefs);
 
-      // 활동지원·자부담 삭제 시 같은 대상자·같은 날짜의 남은 근무에 가산 일 4h 한도를
+      // 활동지원·자부담 삭제 시 같은 근무자·같은 날짜의 남은 근무에 가산 일 4h 한도를
       // 재배분한다 (예: 활동지원 삭제로 자부담 가산이 잔여 한도만큼 되살아남).
       const deletedIds = new Set(ids);
       const typeAGroupKeys = new Set(

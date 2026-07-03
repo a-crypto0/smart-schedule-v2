@@ -1,7 +1,7 @@
 // src/utils/selfPay.ts
 // 자부담 비용 집계 — 대상자별 자부담 시간을 모아 시급(단가)으로 월 비용을 계산한다.
 // 자부담은 활동지원과 동일 계산식(휴게 공제 없음 + 가산 일 4h 캡)을 따르며,
-// 가산 일 4h 캡은 같은 대상자·같은 날짜의 활동지원과 합산해 적용한다(활동지원 우선).
+// 가산 일 4h 캡은 같은 근무자·같은 날짜의 활동지원과 합산해 적용한다(활동지원 우선).
 import type { Schedule } from "@/types";
 import { allocateTypeADayBonusMinutes, calcWork } from "./workCalculation";
 import { calcAmount, resolveRate, type RateSheetValues } from "./rateSheet";
@@ -23,7 +23,7 @@ export interface SelfPayEntry {
   workerId: string;
   workerName: string;
   basicHours: number;   // 휴게 공제 없는 실시간
-  bonusHours: number;   // 야간/휴일/일요일 가산 (같은 날 활동지원과 합산 일 4h 캡)
+  bonusHours: number;   // 야간/휴일/일요일 가산 (같은 근무자의 같은 날 활동지원과 합산 일 4h 캡)
   totalHours: number;   // basicHours + bonusHours (자부담 청구 시간)
 }
 
@@ -46,7 +46,7 @@ export interface SelfPaySummary {
 export function calcSelfPayEntry(
   schedule: Schedule,
   holidaySet: Set<string>,
-  // 같은 대상자·같은 날짜의 활동지원과 가산 일 4h 캡을 공유 배분한 인정 가산 분.
+  // 같은 근무자·같은 날짜의 활동지원과 가산 일 4h 캡을 공유 배분한 인정 가산 분.
   // 생략하면 이 근무 단독 기준(calcWork)으로 계산한다.
   allocatedBonusMinutes?: number,
 ): SelfPayEntry | null {

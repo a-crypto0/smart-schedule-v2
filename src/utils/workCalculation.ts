@@ -211,7 +211,7 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
 
 export interface TypeADayBonusSchedule {
   id: string;
-  clientId: string;
+  workerId: string;
   date: string;          // 근무 시작일 — 이 날짜 기준으로 일 한도를 공유한다
   startTime: string;
   endTime: string;
@@ -220,8 +220,9 @@ export interface TypeADayBonusSchedule {
 }
 
 /**
- * 활동지원·자부담 가산의 일 4h 캡을 "같은 대상자 + 같은 날짜(근무 시작일)" 단위로
- * 합산 적용해 근무별 인정 가산 분을 배분한다.
+ * 활동지원·자부담 가산의 일 4h 캡을 "같은 근무자 + 같은 날짜(근무 시작일)" 단위로
+ * 합산 적용해 근무별 인정 가산 분을 배분한다. 즉 한 활동지원사가 하루에 인정받는
+ * 가산은 담당 대상자가 여럿이어도 합산해 4h까지다(근무자가 다르면 각자 별도 4h).
  *
  * 배분 우선순위: 활동지원 → 자부담 (활동지원에서 이미 인정된 만큼 자부담 한도가 줄어든다).
  * 같은 서비스끼리는 시작 시각 순(동시각이면 id 순)으로 잔여 한도를 소진한다.
@@ -236,7 +237,7 @@ export function allocateTypeADayBonusMinutes(
   const groups = new Map<string, TypeADayBonusSchedule[]>();
   for (const schedule of schedules) {
     if (!TYPE_A_SERVICES.has(schedule.service)) continue;
-    const key = `${schedule.clientId}|${schedule.date}`;
+    const key = `${schedule.workerId}|${schedule.date}`;
     const group = groups.get(key);
     if (group) group.push(schedule);
     else groups.set(key, [schedule]);
@@ -271,7 +272,7 @@ export function allocateTypeADayBonusMinutes(
 }
 
 /**
- * calcWork 결과에 "같은 대상자·같은 날짜"의 다른 활동지원·자부담 근무까지 고려한
+ * calcWork 결과에 "같은 근무자·같은 날짜"의 다른 활동지원·자부담 근무까지 고려한
  * 일 한도 공유 배분을 반영한다. TYPE_A 외 서비스면 원본 결과를 그대로 반환한다.
  * target.id가 있으면 sameDaySchedules에서 자기 자신을 제외한다(수정 미리보기용).
  */
