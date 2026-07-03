@@ -4,7 +4,15 @@
 const BREAK_SERVICES = new Set(["돌봄코치", "일용근로"]);
 const NO_BONUS_SERVICES = new Set(["시니어", "주간활동", "데이케어"]);
 // 활동지원·자부담: 휴게 공제 없음 + 가산 일 4h 캡 (바우처 시간/수당 계산 동일)
+// 캡은 "같은 대상자·같은 날짜(근무 시작일)"의 두 서비스 합산 기준이며,
+// 활동지원이 우선 인정되고 자부담은 잔여 한도만 인정된다.
 const TYPE_A_SERVICES = new Set(["활동지원", "자부담"]);
+export const TYPE_A_DAILY_BONUS_CAP_MINUTES = 4 * 60;
+
+/** 가산 일 4h 캡을 공유하는 서비스(활동지원·자부담)인지 */
+export function isTypeABonusService(service: string): boolean {
+  return TYPE_A_SERVICES.has(service);
+}
 const LTC_SERVICES = new Set(["방문요양", "데이케어", "방문목욕"]); // 일요일 0.3x
 const HALF_HOUR_ROUNDING_SERVICES = new Set(["활동지원"]);
 
@@ -132,6 +140,19 @@ function calcSegmentBonusMinutes(
   return bonusMin;
 }
 
+/** 캡 적용 전 가산 분 합계 (자정 넘김이면 두 세그먼트 합산) */
+function calcUncappedBonusMinutes(input: WorkCalcInput, holidaySet: Set<string>): number {
+  const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
+  return segs.reduce((s, seg) => s + calcSegmentBonusMinutes(seg, input.service, holidaySet), 0);
+}
+
+function buildWorkLabel(effectiveMinutes: number, bonusMinutes: number, service: string): string {
+  const hasBonus = bonusMinutes > 0 && !NO_BONUS_SERVICES.has(service);
+  return hasBonus
+    ? `기본 ${fmtH(effectiveMinutes)} + 가산 ${fmtH(bonusMinutes)} = 총 ${fmtH(effectiveMinutes + bonusMinutes)}`
+    : fmtH(effectiveMinutes);
+}
+
 // ── 공개 인터페이스 ────────────────────────────────────────────────────────
 
 export interface WorkCalcInput {
@@ -166,23 +187,12 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
     ? roundMinutesToHalfHour(unroundedEffectiveMinutes)
     : unroundedEffectiveMinutes;
 
-  let bonusMinutes = segs.reduce(
-    (s, seg) => s + calcSegmentBonusMinutes(seg, input.service, holidaySet),
-    0,
-  );
+  let bonusMinutes = calcUncappedBonusMinutes(input, holidaySet);
   if (TYPE_A_SERVICES.has(input.service)) {
-    bonusMinutes = Math.min(bonusMinutes, 4 * 60);
+    bonusMinutes = Math.min(bonusMinutes, TYPE_A_DAILY_BONUS_CAP_MINUTES);
   }
 
   const totalMinutes = effectiveMinutes + bonusMinutes;
-  const effectiveHours = effectiveMinutes / 60;
-  const bonusHours = bonusMinutes / 60;
-  const totalHours = totalMinutes / 60;
-
-  const hasBonus = bonusMinutes > 0 && !NO_BONUS_SERVICES.has(input.service);
-  const label = hasBonus
-    ? `기본 ${fmtH(effectiveMinutes)} + 가산 ${fmtH(bonusMinutes)} = 총 ${fmtH(totalMinutes)}`
-    : fmtH(effectiveMinutes);
 
   return {
     rawMinutes,
@@ -190,10 +200,107 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
     effectiveMinutes,
     bonusMinutes,
     totalMinutes,
-    effectiveHours,
-    bonusHours,
-    totalHours,
-    label,
+    effectiveHours: effectiveMinutes / 60,
+    bonusHours: bonusMinutes / 60,
+    totalHours: totalMinutes / 60,
+    label: buildWorkLabel(effectiveMinutes, bonusMinutes, input.service),
+  };
+}
+
+// ── 활동지원·자부담 가산 일 한도 공유 배분 ─────────────────────────────────
+
+export interface TypeADayBonusSchedule {
+  id: string;
+  workerId: string;
+  date: string;          // 근무 시작일 — 이 날짜 기준으로 일 한도를 공유한다
+  startTime: string;
+  endTime: string;
+  isOvernightEnd?: boolean;
+  service: string;
+}
+
+/**
+ * 활동지원·자부담 가산의 일 4h 캡을 "같은 근무자 + 같은 날짜(근무 시작일)" 단위로
+ * 합산 적용해 근무별 인정 가산 분을 배분한다. 즉 한 활동지원사가 하루에 인정받는
+ * 가산은 담당 대상자가 여럿이어도 합산해 4h까지다(근무자가 다르면 각자 별도 4h).
+ *
+ * 배분 우선순위: 활동지원 → 자부담 (활동지원에서 이미 인정된 만큼 자부담 한도가 줄어든다).
+ * 같은 서비스끼리는 시작 시각 순(동시각이면 id 순)으로 잔여 한도를 소진한다.
+ * TYPE_A 외 서비스는 무시하며 반환 Map에 포함하지 않는다.
+ *
+ * @returns scheduleId → 인정 가산 분(minutes)
+ */
+export function allocateTypeADayBonusMinutes(
+  schedules: TypeADayBonusSchedule[],
+  holidaySet: Set<string>,
+): Map<string, number> {
+  const groups = new Map<string, TypeADayBonusSchedule[]>();
+  for (const schedule of schedules) {
+    if (!TYPE_A_SERVICES.has(schedule.service)) continue;
+    const key = `${schedule.workerId}|${schedule.date}`;
+    const group = groups.get(key);
+    if (group) group.push(schedule);
+    else groups.set(key, [schedule]);
+  }
+
+  const allocated = new Map<string, number>();
+  for (const group of groups.values()) {
+    group.sort((a, b) => {
+      const priorityA = a.service === "자부담" ? 1 : 0;
+      const priorityB = b.service === "자부담" ? 1 : 0;
+      if (priorityA !== priorityB) return priorityA - priorityB;
+      const byStart = a.startTime.localeCompare(b.startTime);
+      if (byStart !== 0) return byStart;
+      return a.id.localeCompare(b.id);
+    });
+
+    let remaining = TYPE_A_DAILY_BONUS_CAP_MINUTES;
+    for (const schedule of group) {
+      const uncapped = calcUncappedBonusMinutes({
+        date: schedule.date,
+        startTime: schedule.startTime,
+        endTime: schedule.endTime,
+        service: schedule.service,
+        isOvernightEnd: schedule.isOvernightEnd ?? false,
+      }, holidaySet);
+      const minutes = Math.min(uncapped, remaining);
+      allocated.set(schedule.id, minutes);
+      remaining -= minutes;
+    }
+  }
+  return allocated;
+}
+
+/**
+ * calcWork 결과에 "같은 근무자·같은 날짜"의 다른 활동지원·자부담 근무까지 고려한
+ * 일 한도 공유 배분을 반영한다. TYPE_A 외 서비스면 원본 결과를 그대로 반환한다.
+ * target.id가 있으면 sameDaySchedules에서 자기 자신을 제외한다(수정 미리보기용).
+ */
+export function applyTypeADayBonusContext(
+  result: WorkCalcResult,
+  target: Omit<TypeADayBonusSchedule, "id"> & { id?: string },
+  sameDaySchedules: TypeADayBonusSchedule[],
+  holidaySet: Set<string>,
+): WorkCalcResult {
+  if (!TYPE_A_SERVICES.has(target.service)) return result;
+
+  const targetId = target.id ?? "__bonus-context-target__";
+  const allocation = allocateTypeADayBonusMinutes([
+    ...sameDaySchedules.filter((schedule) => schedule.id !== targetId),
+    { ...target, id: targetId },
+  ], holidaySet);
+
+  const bonusMinutes = allocation.get(targetId) ?? 0;
+  if (bonusMinutes === result.bonusMinutes) return result;
+
+  const totalMinutes = result.effectiveMinutes + bonusMinutes;
+  return {
+    ...result,
+    bonusMinutes,
+    totalMinutes,
+    bonusHours: bonusMinutes / 60,
+    totalHours: totalMinutes / 60,
+    label: buildWorkLabel(result.effectiveMinutes, bonusMinutes, target.service),
   };
 }
 

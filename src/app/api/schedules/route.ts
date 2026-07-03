@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { type DocumentData, type DocumentReference, type Transaction } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
 import { SERVICES } from "@/constants";
 import { buildScheduleAuditLog } from "@/utils/auditLog";
 import { bumpReportSources, monthKeysFromDates } from "@/lib/reportCache";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
 import { hasRole } from "@/utils/roles";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
+import {
+  allocateTypeADayBonusMinutes,
+  calcWork,
+  getDailyLimitHours,
+  isDailyLimitHard,
+  isTypeABonusService,
+} from "@/utils/workCalculation";
 import {
   calcCareCoachUsedHours,
   assertScheduleBatchDateSpan,
@@ -79,6 +85,28 @@ function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefined }): 
   return { id: doc.id, ...doc.data() } as Schedule;
 }
 
+// 활동지원·자부담 가산 일 4h 캡 공유 그룹: 같은 근무자 + 같은 날짜(근무 시작일)
+function typeABonusGroupKey(schedule: Pick<Schedule, "workerId" | "date">): string {
+  return `${schedule.workerId}|${schedule.date}`;
+}
+
+/** 재배분 결과 저장값과 달라진 기존 문서의 bonusHours 갱신 목록 (감사 로그용 원본 포함) */
+function diffTypeASiblingBonusHours(
+  members: Schedule[],
+  allocation: Map<string, number>,
+  skipIds: Set<string>,
+): Array<{ schedule: Schedule; bonusHours: number }> {
+  const updates: Array<{ schedule: Schedule; bonusHours: number }> = [];
+  for (const member of members) {
+    if (skipIds.has(member.id)) continue;
+    const bonusHours = (allocation.get(member.id) ?? 0) / 60;
+    if (Math.abs((member.bonusHours ?? 0) - bonusHours) > 1e-9) {
+      updates.push({ schedule: member, bonusHours });
+    }
+  }
+  return updates;
+}
+
 async function readReferencedDocs(
   transaction: Transaction,
   items: ScheduleInput[],
@@ -125,6 +153,9 @@ export async function POST(request: NextRequest) {
     const now = new Date().toISOString();
     await consumeMutationRateLimit(editor.uid, now);
 
+    // 캐시 무효화 대상 월 — 수정으로 날짜가 바뀌면 기존 날짜의 월도 포함해야 한다.
+    const affectedMonthDates = new Set(items.map((item) => item.date));
+
     await db.runTransaction(async (transaction) => {
       const updateRefs = items
         .filter((item): item is ScheduleInput & { id: string } => Boolean(item.id))
@@ -132,6 +163,7 @@ export async function POST(request: NextRequest) {
       const updateSnaps = updateRefs.length ? await transaction.getAll(...updateRefs) : [];
       const existingById = new Map(updateSnaps.map((snap) => [snap.id, mapScheduleDoc(snap)]));
       if (updateSnaps.some((snap) => !snap.exists)) throw new Error("schedule-not-found");
+      existingById.forEach((schedule) => affectedMonthDates.add(schedule.date));
       assertScheduleBatchDateSpan([...items, ...existingById.values()]);
 
       const { clients, workers } = await readReferencedDocs(transaction, items, existingById);
@@ -176,7 +208,24 @@ export async function POST(request: NextRequest) {
         };
       });
 
+      // 활동지원·자부담 가산 재배분 대상 그룹(같은 근무자·같은 시작일).
+      // 수정으로 근무자/날짜/서비스가 바뀌는 경우 기존 문서 쪽 그룹도 재배분해야 한다.
+      const typeAGroupKeys = new Set<string>();
+      const typeAGroupDates = new Set<string>();
+      const collectTypeAGroup = (schedule: Pick<Schedule, "workerId" | "date" | "service">) => {
+        if (!isTypeABonusService(schedule.service)) return;
+        typeAGroupKeys.add(typeABonusGroupKey(schedule));
+        typeAGroupDates.add(schedule.date);
+      };
+      items.forEach(collectTypeAGroup);
+      existingById.forEach(collectTypeAGroup);
+
       const dates = new Set(items.flatMap((item) => occupiedDates(item)));
+      // 그룹의 형제 근무가 자정을 넘길 수 있으므로 그룹 날짜와 그 다음날 공휴일까지 읽는다.
+      typeAGroupDates.forEach((date) => {
+        dates.add(date);
+        dates.add(shiftDate(date, 1));
+      });
       const holidaySnaps = dates.size
         ? await transaction.getAll(...[...dates].map((date) => db.collection("holidays").doc(date)))
         : [];
@@ -202,6 +251,14 @@ export async function POST(request: NextRequest) {
           schedules.filter((schedule) => !mutatingIds.has(schedule.id)),
         ]),
       );
+
+      // 문서 쓰기는 가산 재배분 이후로 미룬다 (트랜잭션 읽기 → 쓰기 순서 유지 겸
+      // 같은 문서를 두 번 쓰지 않기 위함).
+      const pendingWrites: Array<{
+        ref: DocumentReference;
+        data: Omit<Schedule, "id">;
+        action: "schedule.create" | "schedule.update";
+      }> = [];
 
       for (const item of items) {
         const existing = item.id ? existingById.get(item.id) : undefined;
@@ -279,7 +336,7 @@ export async function POST(request: NextRequest) {
         const ref: DocumentReference = item.id
           ? db.collection("schedules").doc(item.id)
           : db.collection("schedules").doc();
-        const data = {
+        const data: Omit<Schedule, "id"> = {
           date: item.date,
           clientId: item.clientId,
           clientName: client.name,
@@ -298,18 +355,57 @@ export async function POST(request: NextRequest) {
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,
         };
-        transaction.set(ref, data);
+        pendingWrites.push({ ref, data, action: existing ? "schedule.update" : "schedule.create" });
         const plannedSchedule = { id: ref.id, ...data };
         plannedSchedules.push(plannedSchedule);
-        transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
-          action: existing ? "schedule.update" : "schedule.create",
-          actor: editor,
-          schedule: plannedSchedule,
-          timestamp: now,
-        }));
         if (item.service === "돌봄코치") {
           annualPlannedSchedules.get(`${item.date.slice(0, 4)}:${item.clientId}`)?.push(plannedSchedule);
         }
+      }
+
+      // 활동지원·자부담 가산 일 4h 캡을 같은 근무자·같은 날짜 단위로 공유 재배분한다.
+      // 활동지원이 우선 인정되므로, 예를 들어 자부담이 먼저 저장돼 있어도 같은 근무자의
+      // 활동지원을 추가하면 기존 자부담 문서의 bonusHours가 잔여 한도로 줄어든다(형제 갱신).
+      let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
+      if (typeAGroupKeys.size > 0) {
+        const members = plannedSchedules.filter((schedule) =>
+          isTypeABonusService(schedule.service) && typeAGroupKeys.has(typeABonusGroupKey(schedule)),
+        );
+        const allocation = allocateTypeADayBonusMinutes(members, holidaySet);
+        const pendingIds = new Set(pendingWrites.map((pending) => pending.ref.id));
+        for (const pending of pendingWrites) {
+          if (!isTypeABonusService(pending.data.service)) continue;
+          const bonusHours = (allocation.get(pending.ref.id) ?? 0) / 60;
+          if (bonusHours > 0) pending.data.bonusHours = bonusHours;
+          else delete pending.data.bonusHours;
+        }
+        siblingBonusUpdates = diffTypeASiblingBonusHours(members, allocation, pendingIds);
+      }
+
+      for (const pending of pendingWrites) {
+        transaction.set(pending.ref, pending.data);
+        transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
+          action: pending.action,
+          actor: editor,
+          schedule: { id: pending.ref.id, ...pending.data },
+          timestamp: now,
+        }));
+      }
+      // 형제 문서의 bonusHours 재배분도 감사 로그로 남긴다(급여·청구에 영향 있는 값 변경).
+      for (const { schedule, bonusHours } of siblingBonusUpdates) {
+        transaction.update(db.collection("schedules").doc(schedule.id), {
+          bonusHours: bonusHours > 0 ? bonusHours : FieldValue.delete(),
+          updatedAt: now,
+          updatedBy: editor.uid,
+        });
+        const { bonusHours: _prev, ...rest } = schedule;
+        void _prev;
+        transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
+          action: "schedule.update",
+          actor: editor,
+          schedule: { ...rest, ...(bonusHours > 0 && { bonusHours }), updatedBy: editor.uid, updatedAt: now },
+          timestamp: now,
+        }));
       }
 
       // 락 문서는 직렬화(동시 변경 충돌 감지)를 위해 트랜잭션에서 읽고(getAll) 다시 쓴다.
@@ -321,7 +417,7 @@ export async function POST(request: NextRequest) {
 
     // 급여/자부담 캐시 무효화(best-effort) — 실패해도 이미 커밋된 변경에는 영향 없음.
     try {
-      await bumpReportSources(db, "schedules", monthKeysFromDates(items.map((item) => item.date)));
+      await bumpReportSources(db, "schedules", monthKeysFromDates(affectedMonthDates));
     } catch (bumpError) {
       console.error("reportSources bump (schedules POST) failed:", bumpError);
     }
@@ -375,6 +471,39 @@ export async function DELETE(request: NextRequest) {
       const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
       if (lockRefs.length) await transaction.getAll(...lockRefs);
 
+      // 활동지원·자부담 삭제 시 같은 근무자·같은 날짜의 남은 근무에 가산 일 4h 한도를
+      // 재배분한다 (예: 활동지원 삭제로 자부담 가산이 잔여 한도만큼 되살아남).
+      const deletedIds = new Set(ids);
+      const typeAGroupKeys = new Set(
+        schedules.filter((schedule) => isTypeABonusService(schedule.service)).map(typeABonusGroupKey),
+      );
+      let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
+      if (typeAGroupKeys.size > 0) {
+        const groupDates = [...new Set(
+          schedules.filter((schedule) => isTypeABonusService(schedule.service)).map((schedule) => schedule.date),
+        )].sort();
+        const groupSnap = await transaction.get(
+          db.collection("schedules")
+            .where("date", ">=", groupDates[0])
+            .where("date", "<=", groupDates.at(-1)!),
+        );
+        const holidayDates = [...new Set(groupDates.flatMap((date) => [date, shiftDate(date, 1)]))];
+        const holidaySnaps = await transaction.getAll(
+          ...holidayDates.map((date) => db.collection("holidays").doc(date)),
+        );
+        const holidaySet = new Set(holidaySnaps.filter((snap) => snap.exists).map((snap) => snap.id));
+        const members = groupSnap.docs.map(mapScheduleDoc).filter((schedule) =>
+          !deletedIds.has(schedule.id) &&
+          isTypeABonusService(schedule.service) &&
+          typeAGroupKeys.has(typeABonusGroupKey(schedule)),
+        );
+        siblingBonusUpdates = diffTypeASiblingBonusHours(
+          members,
+          allocateTypeADayBonusMinutes(members, holidaySet),
+          new Set(),
+        );
+      }
+
       schedules.forEach((schedule, index) => {
         if (editor.role === "staff") {
           const client = clients.get(schedule.clientId);
@@ -388,6 +517,22 @@ export async function DELETE(request: NextRequest) {
           timestamp: now,
         }));
       });
+      // 삭제로 풀린 한도가 남은 형제에 복원되며 bonusHours가 바뀌면 감사 로그로 남긴다.
+      for (const { schedule, bonusHours } of siblingBonusUpdates) {
+        transaction.update(db.collection("schedules").doc(schedule.id), {
+          bonusHours: bonusHours > 0 ? bonusHours : FieldValue.delete(),
+          updatedAt: now,
+          updatedBy: editor.uid,
+        });
+        const { bonusHours: _prev, ...rest } = schedule;
+        void _prev;
+        transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
+          action: "schedule.update",
+          actor: editor,
+          schedule: { ...rest, ...(bonusHours > 0 && { bonusHours }), updatedBy: editor.uid, updatedAt: now },
+          timestamp: now,
+        }));
+      }
       lockRefs.forEach((ref) => transaction.delete(ref));
     });
 
