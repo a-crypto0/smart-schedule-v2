@@ -164,3 +164,15 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **수정**: 깨진 html2canvas 경로 폐기. 툴바 버튼을 "내보내기"→"**인쇄**"로 바꾸고 클릭 시 바로 `buildAndPrintCalendar`(실제 HTML `<table>` 재구성 + 브라우저 native print) 실행. 인쇄 대화상자에서 "PDF로 저장"을 선택하면 한글이 정상 출력된 올바른 PDF를 얻는다. `PrintModal`(2지선다 모달) 및 `handlePdfExport` 제거.
 - **calendar-print.ts 정리**: `generateCalendarPDFFromElement`·`generateCalendarPDF`(미사용, Helvetica라 한글 불가) 및 `jspdf`/`html2canvas` import 삭제. `getCalendarPdfFileName`(+테스트)·`buildAndPrintCalendar`만 유지. → `jspdf`/`html2canvas`/`jspdf-autotable` npm 의존성은 이제 코드 미사용(번들 미포함). 후속 정리 시 `package.json`에서 제거 가능.
 - **검증**: lint·vitest·build 통과.
+
+## 활동지원·자부담 가산 일 4h 캡 합산 적용 (claude/activity-support-surcharge-logic-rswxcs, 2026-07-03)
+
+같은 대상자가 같은 날 활동지원과 자부담을 함께 이용할 때, 기존에는 가산(야간/공휴일/일요일)이 근무 1건 단위로 각각 최대 4시간씩 인정될 수 있었다. 새 규칙: **같은 대상자 + 같은 날짜(근무 시작일)의 활동지원+자부담 가산을 합산해 일 4시간까지만 인정**. 활동지원이 우선 인정되고 자부담은 잔여 한도만 인정된다(예: 활동지원 가산 3h 인정 → 자부담 최대 1h). 같은 서비스끼리는 시작 시각 순으로 잔여 한도를 소진한다.
+
+- **순수 로직**(`utils/workCalculation.ts`): `allocateTypeADayBonusMinutes`(대상자·날짜 그룹별 배분), `applyTypeADayBonusContext`(단건 미리보기용), `isTypeABonusService`, `TYPE_A_DAILY_BONUS_CAP_MINUTES`. 자정 넘김 근무의 가산은 기존과 동일하게 시작일 기준으로 귀속.
+- **서버 경계**(`api/schedules/route.ts`): POST는 쓰기를 재배분 이후로 미루고, 저장/수정으로 우선순위가 바뀌면 **같은 그룹의 기존 형제 문서 `bonusHours`도 트랜잭션 안에서 갱신**(예: 자부담 먼저 저장 후 활동지원 추가 → 자부담 가산 자동 축소). DELETE는 삭제로 풀린 한도를 남은 형제에 복원. 공휴일 읽기를 그룹 날짜+익일까지 확장. 캐시 무효화(`bumpReportSources`)가 수정 전 날짜의 월도 포함하도록 수정(월 이동 시 이전 월 캐시 미갱신 버그).
+- **자부담 명세서**(`utils/selfPay.ts`): `summarizeSelfPay`가 월 전체 근무(활동지원 포함)로 배분을 계산해 자부담 청구 가산에 반영 — 저장값이 아닌 실시간 재계산. 단 `/api/reports/self-pay`는 `reportSources` 버전 게이팅 캐시라 소스가 안 바뀐 월은 배포 후에도 옛 요약을 돌려줄 수 있어, 마이그레이션이 영향받은 월의 캐시 버전을 올려 재계산을 강제한다(아래).
+- **UI/감사 로그**(`ScheduleModal`): 계산 미리보기가 같은 날 형제 근무를 반영하고, 캡으로 가산이 줄면 안내 문구 표시. 형제 문서의 `bonusHours` 재배분(POST/DELETE)도 감사 로그(`schedule.update`)로 남긴다.
+- **⚠ 배포 권장 단계**: **`npm run migrate:type-a-bonus-cap`** 실행(`--dry-run` 지원)으로 기존 문서의 `bonusHours` 백필 + 영향받은 월의 자부담 캐시 무효화(reportSources bump). 미실행 시 저장값(SummaryPanel 사용시간)은 다음 수정/삭제 때 자동 재배분되고 캐시도 그때 갱신되지만, 표시를 즉시 맞추려면 배포와 함께 실행 권장.
+- **참고(의도된 동작)**: 자정 넘김 근무의 가산은 시작일 그룹에 귀속하므로, 한 달력일에 전날 시작 야간분 + 당일 근무가 겹치면 달력일 기준으로는 4h를 넘어 보일 수 있다(기존 일 한도·이월 규칙과 동일한 시작일 기준). 마이그레이션 BulkWriter는 라이브 편집과 경합 시 stale 값을 쓸 수 있으나, 다음 수정/삭제에서 서버가 재배분해 자동 교정된다(기존 마이그레이션과 동일 성격).
+- 검증: lint·vitest(33 files/168 tests)·build 통과.

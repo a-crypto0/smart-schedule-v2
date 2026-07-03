@@ -46,6 +46,47 @@ describe("self-pay aggregation", () => {
     expect(entry?.isOvernightEnd).toBe(true);
   });
 
+  it("shares the daily 4h bonus cap with same-day 활동지원 (활동지원 우선)", () => {
+    // 공휴일(2026-06-06 토): 활동지원 6h → 가산 3h 인정, 자부담 4h → 가산 2h 중 잔여 1h만
+    const summary = summarizeSelfPay({
+      schedules: [
+        { ...base, id: "as-1", service: "활동지원", date: "2026-06-06", startTime: "09:00", endTime: "15:00", hours: 6 },
+        { ...base, id: "sp-h", date: "2026-06-06", startTime: "15:00", endTime: "19:00", hours: 4 },
+      ],
+      holidaySet: new Set(["2026-06-06"]),
+    });
+
+    expect(summary.entries).toHaveLength(1); // 활동지원은 명세서에 포함되지 않음
+    expect(summary.entries[0].basicHours).toBe(4);
+    expect(summary.entries[0].bonusHours).toBe(1);
+    expect(summary.entries[0].totalHours).toBe(5);
+  });
+
+  it("gives 자부담 no bonus when same-day 활동지원 already used the full 4h cap", () => {
+    const summary = summarizeSelfPay({
+      schedules: [
+        { ...base, id: "as-1", service: "활동지원", date: "2026-06-06", startTime: "09:00", endTime: "18:00", hours: 9 },
+        { ...base, id: "sp-h", date: "2026-06-06", startTime: "18:00", endTime: "20:00", hours: 2 },
+      ],
+      holidaySet: new Set(["2026-06-06"]),
+    });
+
+    expect(summary.entries[0].bonusHours).toBe(0);
+    expect(summary.entries[0].totalHours).toBe(2);
+  });
+
+  it("keeps the full bonus when the 활동지원 is for another client or another day", () => {
+    const summary = summarizeSelfPay({
+      schedules: [
+        { ...base, id: "as-1", service: "활동지원", clientId: "client-2", clientName: "대상자B", date: "2026-06-06", startTime: "09:00", endTime: "18:00", hours: 9 },
+        { ...base, id: "sp-h", date: "2026-06-06", startTime: "18:00", endTime: "20:00", hours: 2 },
+      ],
+      holidaySet: new Set(["2026-06-06"]),
+    });
+
+    expect(summary.entries[0].bonusHours).toBe(1); // 공휴일 2h * 0.5
+  });
+
   it("groups entries by client and totals billable hours", () => {
     const summary = summarizeSelfPay({
       schedules: [

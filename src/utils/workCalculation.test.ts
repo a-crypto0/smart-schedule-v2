@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { calcWork, getCalendarDisplayHours } from "./workCalculation";
+import {
+  allocateTypeADayBonusMinutes,
+  applyTypeADayBonusContext,
+  calcWork,
+  getCalendarDisplayHours,
+  isTypeABonusService,
+  type TypeADayBonusSchedule,
+} from "./workCalculation";
 
 describe("calcWork", () => {
   it("does not add bonus hours for day activity", () => {
@@ -119,5 +126,159 @@ describe("calcWork", () => {
     expect(result.effectiveMinutes).toBe(55);
     expect(result.effectiveHours).toBe(55 / 60);
     expect(getCalendarDisplayHours("데이케어", result.effectiveHours)).toBe(1);
+  });
+});
+
+describe("allocateTypeADayBonusMinutes", () => {
+  // 2026-06-06(토)을 공휴일로 지정 — 일요일 중복 가산 없이 공휴일 0.5x만 적용된다.
+  const HOLIDAY = "2026-06-06";
+  const holidays = new Set([HOLIDAY]);
+
+  const schedule = (over: Partial<TypeADayBonusSchedule>): TypeADayBonusSchedule => ({
+    id: "s-1",
+    clientId: "client-1",
+    date: HOLIDAY,
+    startTime: "09:00",
+    endTime: "12:00",
+    service: "활동지원",
+    ...over,
+  });
+
+  it("recognizes 자부담 bonus only up to the remainder after 활동지원 (3h → 1h)", () => {
+    // 활동지원 공휴일 6h → 가산 3h 인정, 자부담 공휴일 4h → 가산 2h 중 잔여 1h만 인정
+    const allocation = allocateTypeADayBonusMinutes([
+      schedule({ id: "support", startTime: "09:00", endTime: "15:00" }),
+      schedule({ id: "self-pay", service: "자부담", startTime: "15:00", endTime: "19:00" }),
+    ], holidays);
+
+    expect(allocation.get("support")).toBe(180);
+    expect(allocation.get("self-pay")).toBe(60);
+  });
+
+  it("gives 자부담 no bonus when 활동지원 already used the full 4h daily cap", () => {
+    // 활동지원 공휴일 9h → 가산 4.5h 중 4h 인정(캡), 자부담은 잔여 0
+    const allocation = allocateTypeADayBonusMinutes([
+      schedule({ id: "support", startTime: "09:00", endTime: "18:00" }),
+      schedule({ id: "self-pay", service: "자부담", startTime: "18:00", endTime: "20:00" }),
+    ], holidays);
+
+    expect(allocation.get("support")).toBe(240);
+    expect(allocation.get("self-pay")).toBe(0);
+  });
+
+  it("prioritizes 활동지원 even when 자부담 starts earlier in the day", () => {
+    // 자부담 00:00-08:00 (야간 3h + 공휴일 4h = 가산 7h), 활동지원 09:00-17:00 (가산 4h)
+    const allocation = allocateTypeADayBonusMinutes([
+      schedule({ id: "self-pay", service: "자부담", startTime: "00:00", endTime: "08:00" }),
+      schedule({ id: "support", startTime: "09:00", endTime: "17:00" }),
+    ], holidays);
+
+    expect(allocation.get("support")).toBe(240);
+    expect(allocation.get("self-pay")).toBe(0);
+  });
+
+  it("shares the cap across multiple 자부담 schedules of the same day in start-time order", () => {
+    const allocation = allocateTypeADayBonusMinutes([
+      schedule({ id: "late", service: "자부담", startTime: "19:00", endTime: "21:00" }),
+      schedule({ id: "early", service: "자부담", startTime: "09:00", endTime: "18:00" }),
+    ], holidays);
+
+    expect(allocation.get("early")).toBe(240); // 4.5h 중 4h 캡
+    expect(allocation.get("late")).toBe(0);
+  });
+
+  it("keeps different clients and different dates independent", () => {
+    const allocation = allocateTypeADayBonusMinutes([
+      schedule({ id: "support", startTime: "09:00", endTime: "18:00" }),
+      schedule({ id: "other-client", service: "자부담", clientId: "client-2", startTime: "18:00", endTime: "20:00" }),
+      schedule({ id: "other-date", service: "자부담", date: "2026-06-07", startTime: "09:00", endTime: "13:00" }),
+    ], new Set([HOLIDAY, "2026-06-07"]));
+
+    expect(allocation.get("support")).toBe(240);
+    expect(allocation.get("other-client")).toBe(60);  // 공휴일 2h * 0.5
+    expect(allocation.get("other-date")).toBe(120);   // 공휴일 4h * 0.5
+  });
+
+  it("ignores non TYPE_A services entirely", () => {
+    const allocation = allocateTypeADayBonusMinutes([
+      schedule({ id: "ltc", service: "방문요양", startTime: "09:00", endTime: "18:00" }),
+      schedule({ id: "self-pay", service: "자부담", startTime: "18:00", endTime: "20:00" }),
+    ], holidays);
+
+    expect(allocation.has("ltc")).toBe(false);
+    expect(allocation.get("self-pay")).toBe(60); // 방문요양은 한도를 소모하지 않음
+  });
+
+  it("identifies TYPE_A services", () => {
+    expect(isTypeABonusService("활동지원")).toBe(true);
+    expect(isTypeABonusService("자부담")).toBe(true);
+    expect(isTypeABonusService("방문요양")).toBe(false);
+  });
+});
+
+describe("applyTypeADayBonusContext", () => {
+  const HOLIDAY = "2026-06-06";
+  const holidays = new Set([HOLIDAY]);
+
+  it("reduces the preview bonus by the same-day 활동지원 recognition and rebuilds the label", () => {
+    const target = {
+      date: HOLIDAY,
+      startTime: "15:00",
+      endTime: "19:00",
+      service: "자부담",
+      isOvernightEnd: false,
+      clientId: "client-1",
+    };
+    const base = calcWork(target, holidays);
+    expect(base.bonusMinutes).toBe(120); // 단독이면 공휴일 4h * 0.5
+
+    const adjusted = applyTypeADayBonusContext(base, target, [{
+      id: "support",
+      clientId: "client-1",
+      date: HOLIDAY,
+      startTime: "09:00",
+      endTime: "15:00",
+      service: "활동지원",
+    }], holidays);
+
+    expect(adjusted.bonusMinutes).toBe(60);
+    expect(adjusted.totalHours).toBe(5);
+    expect(adjusted.label).toBe("기본 4h + 가산 1h = 총 5h");
+  });
+
+  it("excludes the schedule itself when editing (same id in context)", () => {
+    const target = {
+      id: "self-pay",
+      date: HOLIDAY,
+      startTime: "15:00",
+      endTime: "19:00",
+      service: "자부담",
+      isOvernightEnd: false,
+      clientId: "client-1",
+    };
+    const base = calcWork(target, holidays);
+    const adjusted = applyTypeADayBonusContext(base, target, [{
+      id: "self-pay",
+      clientId: "client-1",
+      date: HOLIDAY,
+      startTime: "15:00",
+      endTime: "19:00",
+      service: "자부담",
+    }], holidays);
+
+    expect(adjusted.bonusMinutes).toBe(120); // 자기 자신은 한도를 소모하지 않음
+  });
+
+  it("returns the original result for non TYPE_A services", () => {
+    const target = {
+      date: HOLIDAY,
+      startTime: "09:00",
+      endTime: "12:00",
+      service: "방문요양",
+      isOvernightEnd: false,
+      clientId: "client-1",
+    };
+    const base = calcWork(target, holidays);
+    expect(applyTypeADayBonusContext(base, target, [], holidays)).toBe(base);
   });
 });
