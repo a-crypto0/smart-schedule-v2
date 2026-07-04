@@ -3,9 +3,10 @@ import {
   collection, doc, getDoc,
   onSnapshot, Unsubscribe, query, where, documentId,
 } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { Holiday } from "@/types";
+import { getRequiredIdToken } from "./api-client";
 
 export async function getApiKey(): Promise<string> {
   const snap = await getDoc(doc(db, COLLECTIONS.SETTINGS, "apiConfig"));
@@ -111,10 +112,4 @@ async function saveHolidaysBatch(
       throw new Error(error.error || "Failed to save holidays");
     }
   }
-}
-
-async function getRequiredIdToken(): Promise<string> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("User not authenticated");
-  return currentUser.getIdToken();
 }

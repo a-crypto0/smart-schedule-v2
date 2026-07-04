@@ -3,9 +3,10 @@ import {
   collection,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { UnitPrice } from "@/types";
+import { getRequiredIdToken } from "./api-client";
 
 export function subscribeUnitPricesByYear(
   year: number,
@@ -70,10 +71,4 @@ export async function deleteUnitPricesBatch(ids: string[]): Promise<void> {
       throw new Error(error.error || "Failed to delete unit prices");
     }
   }
-}
-
-async function getRequiredIdToken(): Promise<string> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("User not authenticated");
-  return currentUser.getIdToken();
 }

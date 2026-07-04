@@ -1,8 +1,9 @@
 // src/services/monthly-rate.service.ts
 import { doc, onSnapshot, Unsubscribe } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { MonthlyRateScope, MonthlyRateSheet } from "@/types";
+import { getRequiredIdToken } from "./api-client";
 
 function rateDocId(scope: MonthlyRateScope, year: number, month: number): string {
   return `${scope}-${year}-${String(month).padStart(2, "0")}`;
@@ -44,10 +45,4 @@ export async function saveMonthlyRate(input: {
     const error = await response.json().catch(() => ({}));
     throw new Error(error.error || "Failed to save monthly rates");
   }
-}
-
-async function getRequiredIdToken(): Promise<string> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("User not authenticated");
-  return currentUser.getIdToken();
 }

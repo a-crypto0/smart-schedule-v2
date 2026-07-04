@@ -2,16 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { buildUserAdminAuditLog } from "@/utils/auditLog";
 import { normalizeRoles, primaryRole } from "@/utils/roles";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
-
-function statusFor(message: string): number {
-  if (message === "missing-token") return 401;
-  if (message === "admin-required" || message === "active-user-required") return 403;
-  if (message === "user-not-found") return 404;
-  if (message.startsWith("invalid-") || message === "cannot-remove-own-admin") return 400;
-  return 500;
-}
 
 export async function PATCH(
   request: NextRequest,
@@ -68,6 +61,6 @@ export async function PATCH(
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

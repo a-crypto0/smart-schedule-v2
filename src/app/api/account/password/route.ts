@@ -2,16 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, requireActiveUser } from "@/lib/firebase-admin";
 import { consumeScopedRateLimit } from "@/lib/mutationRateLimit";
 import { buildUserAdminAuditLog } from "@/utils/auditLog";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
-
-function statusFor(message: string): number {
-  if (message === "missing-token") return 401;
-  if (message === "active-user-required") return 403;
-  if (message === "rate-limit-exceeded") return 429;
-  if (message.startsWith("invalid-")) return 400;
-  return 500;
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -42,6 +35,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

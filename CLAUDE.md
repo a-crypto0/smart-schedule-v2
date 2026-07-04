@@ -195,3 +195,14 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - 2026-07-04 재검증: lint·vitest(33/170)·build·test:rules(23)·smoke:http·diff check 통과. 단 **`npm audit --audit-level=high`는 신규 undici advisory(dev 체인)로 현재 실패** — `npm audit fix`(비파괴)로 해소 가능.
 - 최우선(P0~P1) 갭: ① audit fix ② **백업 체계 부재 + 데이터 초기화 안전장치 약함**(DataResetPanel "백업" 문구는 미구현 허위 표기, 삭제 목록에 staffAttendance 누락) ③ ErrorBoundary 전무 + auth-context 무한 로딩 위험 ④ schedules↔houseCoachShifts 동시 쓰기 레이스 창(락 비대칭) ⑤ ScheduleModal 서버 에러 삼킴 + 핵심 onSnapshot 에러 콜백 누락.
 - 확인된 강점: 레이어 위반 0·`any` 0·TODO 0, 전 라우트 인증, 원자적 감사 로그, 락 삭제·이월 연 경계·공휴일 프록시·CSV 파서 등 과거 지적 사항 해소 재확인.
+- **→ P0~P3 로드맵은 같은 브랜치에서 같은 날 구현 완료(아래 섹션). 위 갭 ①~⑤ 전부 해소됨.**
+
+## 완성도 개선 P0~P3 적용 (claude/program-evaluation-refinement-nfjx9u, 2026-07-04)
+
+세부평가 §15 로드맵을 커밋 4건(P0/P1/P2/P3)으로 구현. 상세 상태표는 평가 문서 §15.5 참조.
+
+- **P0**: `npm audit fix`(undici high 해소, high 게이트 복구) · **데이터 초기화 안전장치**(타이핑 확인 "초기화" + 서버 재검증 + 3회/분 제한, 허위 "백업" 문구 제거, 삭제 목록을 `RESET_COLLECTIONS`에서 파생해 근태·캐시 누락 표기 해소) · **백업 수단**: `npm run backup:export`(Spark에서도 동작하는 전 컬렉션 JSONL 덤프) + `docs/deployment/firestore-backup.md`(PITR/예약 export 절차 — **실제 활성화는 운영자 1회 실행 필요**).
+- **P1**: `app/error.tsx`+`global-error.tsx`(렌더 예외 복구 화면) · auth-context getDoc try/finally(영구 로딩 제거) · **house-coach-shifts에 `date-*` 락+레이트리밋 대칭 적용**(겸직 이중배정 레이스 봉합) — 이 과정에서 **실버그 발견·수정**: 비야간 신규 근무의 겹침 조회가 전날 시작 야간 근무를 놓침(조회 범위 항상 ±1일로, `docs/errors.md`) · `utils/scheduleErrorMessage`로 Schedule/HouseCoach 모달 서버 에러 사유 표면화 · 핵심 구독(schedules/todos/holidays/unitPrices/houseCoachShifts) onSnapshot 에러 콜백.
+- **P2**: 죽은 의존성 4종 제거(jspdf·html2canvas·jspdf-autotable·@opentelemetry/api) + `optimizePackageImports` · CSV 대상자 등록 `saveClientsBatch` 200청크 전환 · `CalendarCell`+카드 3종 `React.memo`(+빈 버킷 단일 인스턴스, 셀 핸들러 useCallback) · **rules 하드닝**: users get을 본인·admin·활성 worker/coach 디렉터리로 축소(테스트 24개) · 스코프별 레이트리밋(비번 변경 5/분·초기화 10/분·리셋 3/분·계정 생성 120/분) · 부트스트랩 최초 admin 생성 감사 로그.
+- **P3**: `utils/apiErrorStatus`로 18개 라우트 statusFor 중복 통합(+테스트) · `services/api-client`로 10개 서비스 토큰 헬퍼 통합 · `ScheduleWriteInput` DTO를 서버 검증·클라이언트 저장이 공유 · **overlap 서비스 조합 매트릭스 테스트**(허용 4쌍·차단 8쌍) · **훅 분리**: `useCalendarData`(UnifiedCalendar의 구독 6이펙트+visibleClientScope/holidaySet), `useClientCsvImport`(ClientList CSV 로직) — 동작 불변 이동 · `docs/errors.md` 운영 대장 가동.
+- 미착수(사유): schedules 라우트 에뮬레이터 통합 테스트(하네스 신설 필요, 별도 작업), Sentry류 APM(DSN 시크릿 필요), PITR/예약 export 실제 활성화·measure 실측·원격 role smoke(운영 자격증명 필요 — 기존과 동일한 외부 의존).

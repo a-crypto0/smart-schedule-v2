@@ -5,11 +5,11 @@ import {
   subscribeClients,
   subscribeInactiveClients,
   saveClient,
-  saveClientsBatch,
   deleteClient,
   hardDeleteClient,
   subscribeStaffAndWorkers,
 } from "@/services/settings.service";
+import { useClientCsvImport } from "./useClientCsvImport";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
 import { hasRole } from "@/utils/roles";
@@ -18,7 +18,6 @@ import { getDayActivityExtendedHours } from "@/utils/clientLimits";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { SERVICES, SERVICE_COLORS, ROLE_LABELS } from "@/constants";
-import { parseClientsFromCSV, generateClientTemplate, type ParsedClient, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
 import type { Client, AppUser } from "@/types";
 
@@ -778,10 +777,11 @@ export function ClientList() {
       return next;
     });
 
-  // CSV 업로드 상태
-  const [csvPreview, setCSVPreview] = useState<ParsedClient[]>([]);
-  const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
-  const [csvImporting, setCSVImporting] = useState(false);
+  // CSV 대량 등록 (파싱/배치 등록/템플릿) — useClientCsvImport 훅으로 분리
+  const {
+    csvPreview, csvErrors, csvImporting, clearCsv,
+    handleCSVFileSelect, handleCSVImport, downloadTemplate,
+  } = useClientCsvImport(clients);
 
   // admin은 모든 클라이언트를 수정 가능, staff는 담당 클라이언트만
   const isAdminUser = isAdmin();
@@ -850,70 +850,6 @@ export function ClientList() {
         ? "근무·할일·패턴 이력이 있어 완전 삭제할 수 없습니다."
         : msg);
     }
-  };
-
-  const handleCSVFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      const text = await file.text();
-      const existingNames = clients.map((c) => c.name);
-      const { valid, errors } = parseClientsFromCSV(text, existingNames);
-      setCSVPreview(valid);
-      setCSVErrors(errors);
-
-      if (errors.length === 0 && valid.length > 0) {
-        toast.success(`${valid.length}개의 대상자가 준비되었습니다.`);
-      }
-    } catch {
-      toast.error("CSV 파일을 읽을 수 없습니다.");
-    }
-  };
-
-  const handleCSVImport = async () => {
-    if (csvPreview.length === 0) {
-      toast.error("가져올 대상자가 없습니다.");
-      return;
-    }
-
-    setCSVImporting(true);
-    let successCount = 0;
-    let failedCount = 0;
-
-    // N명 = N회 왕복이던 순차 저장을 서버 배치(청크당 트랜잭션 1회)로 전환.
-    // 청크 단위 전부-아니면-전무 — 실패 청크의 인원수만큼 실패로 집계된다.
-    const BATCH_SIZE = 200;
-    for (let start = 0; start < csvPreview.length; start += BATCH_SIZE) {
-      const chunk = csvPreview.slice(start, start + BATCH_SIZE);
-      try {
-        await saveClientsBatch(chunk.map((client) => ({
-          data: { name: client.name, assignedStaffIds: [], isActive: true },
-        })));
-        successCount += chunk.length;
-      } catch {
-        failedCount += chunk.length;
-      }
-    }
-
-    setCSVImporting(false);
-    setCSVPreview([]);
-    setCSVErrors([]);
-    (document.querySelector('input[type="file"][data-csv-client]') as HTMLInputElement).value = "";
-
-    toast.success(`${successCount}개의 대상자가 추가되었습니다.`);
-    if (failedCount > 0) {
-      toast.error(`${failedCount}개의 대상자 추가에 실패했습니다.`);
-    }
-  };
-
-  const downloadTemplate = () => {
-    const template = generateClientTemplate();
-    const blob = new Blob([template], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "client_template.csv";
-    link.click();
   };
 
   const handleAdd = async () => {
@@ -1013,8 +949,7 @@ export function ClientList() {
               size="sm"
               variant="secondary"
               onClick={() => {
-                setCSVPreview([]);
-                setCSVErrors([]);
+                clearCsv();
                 (document.querySelector('input[type="file"][data-csv-client]') as HTMLInputElement).value = "";
               }}
             >

@@ -25,16 +25,12 @@ import {
   isValidTimeString,
   resolveCareCoachAnnualLimit,
 } from "@/utils/scheduleMutation";
-import type { Client, Schedule } from "@/types";
+import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 
 export const runtime = "nodejs";
 
-type ScheduleInput = Pick<Schedule,
-  "date" | "clientId" | "service" | "workerId" | "startTime" | "endTime" | "note"
-> & {
-  id?: string;
-  isOvernightEnd?: boolean;
-};
+// 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
+type ScheduleInput = ScheduleWriteInput;
 
 function shiftDate(date: string, amount: number): string {
   const [year, month, day] = date.split("-").map(Number);

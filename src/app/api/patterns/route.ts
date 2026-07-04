@@ -6,6 +6,7 @@ import { buildPatternAuditLog } from "@/utils/auditLog";
 import { hasRole } from "@/utils/roles";
 import { isValidFirestoreDocumentId, isValidTimeString } from "@/utils/scheduleMutation";
 import type { Client, Pattern } from "@/types";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
 
@@ -86,14 +87,6 @@ function assertEditorClient(editor: { uid: string; role: "admin" | "staff" }, cl
   }
 }
 
-function statusFor(message: string): number {
-  if (message === "missing-token") return 401;
-  if (message === "editor-required" || message === "active-user-required" || message === "unassigned-client") return 403;
-  if (message === "pattern-not-found") return 404;
-  if (message.startsWith("invalid-")) return 400;
-  return 500;
-}
-
 export async function POST(request: NextRequest) {
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
@@ -159,7 +152,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }
 
@@ -198,6 +191,6 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

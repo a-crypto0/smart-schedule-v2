@@ -5,6 +5,7 @@ import { buildStaffAttendanceAuditLog } from "@/utils/auditLog";
 import { hasAnyRole } from "@/utils/roles";
 import { isValidDateString, isValidFirestoreDocumentId } from "@/utils/scheduleMutation";
 import type { StaffAttendance, StaffAttendanceType } from "@/types";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
 
@@ -57,14 +58,6 @@ function assertStaffUser(staff: DocumentData | undefined) {
   if (!staff || staff.isActive !== true || !hasAnyRole(staff, ["admin", "staff"])) {
     throw new Error("invalid-staff");
   }
-}
-
-function statusFor(message: string): number {
-  if (message === "missing-token") return 401;
-  if (message === "admin-required" || message === "active-user-required") return 403;
-  if (message === "staff-attendance-not-found") return 404;
-  if (message.startsWith("invalid-")) return 400;
-  return 500;
 }
 
 export async function POST(request: NextRequest) {
@@ -120,7 +113,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }
 
@@ -155,6 +148,6 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

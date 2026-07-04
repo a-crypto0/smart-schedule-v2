@@ -5,6 +5,7 @@ import { buildHolidayApiKeyAuditLog, buildHolidayAuditLog } from "@/utils/auditL
 import { bumpReportSources, yearKeysFromDates } from "@/lib/reportCache";
 import { isValidDateString } from "@/utils/scheduleMutation";
 import type { Holiday } from "@/types";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
 
@@ -27,14 +28,6 @@ function validateHolidayInput(value: unknown): HolidayInput {
     name: item.name.trim(),
     ...(item.isManual && { isManual: true }),
   };
-}
-
-function statusFor(message: string): number {
-  if (message === "missing-token") return 401;
-  if (message === "admin-required" || message === "active-user-required") return 403;
-  if (message === "holiday-not-found") return 404;
-  if (message.startsWith("invalid-")) return 400;
-  return 500;
 }
 
 export async function GET(req: NextRequest) {
@@ -104,7 +97,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }
 
@@ -142,7 +135,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }
 
@@ -183,6 +176,6 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

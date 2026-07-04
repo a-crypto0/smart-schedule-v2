@@ -1,12 +1,13 @@
 // src/components/calendar/UnifiedCalendar.tsx
 "use client";
 import { useEffect, useState, useMemo, useCallback } from "react";
-import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday, endOfMonth, parseISO, isValid } from "date-fns";
+import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday, parseISO, isValid } from "date-fns";
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors,
   type DragStartEvent, type DragEndEvent,
 } from "@dnd-kit/core";
 import { CalendarCell } from "./CalendarCell";
+import { useCalendarData } from "./useCalendarData";
 import { DateActionMenu } from "./DateActionMenu";
 import { ScheduleModal } from "@/components/modals/ScheduleModal";
 import { TodoModal } from "@/components/modals/TodoModal";
@@ -15,17 +16,14 @@ import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
-import { subscribeSchedulesByMonthForUser, saveSchedule, fetchSchedulesByDateRangeForUser, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation, deleteSchedulesBatch } from "@/services/schedule.service";
-import { subscribeTodosByMonthForUser, toggleTodoDone, saveTodo, deleteTodosBatch } from "@/services/todo.service";
-import { subscribeHouseCoachShiftsByMonth, saveHouseCoachShift } from "@/services/house-coach.service";
-import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
-import { subscribeHolidaysByYear, buildHolidaySet } from "@/services/holiday.service";
-import { subscribeActivePatterns } from "@/services/pattern.service";
+import { saveSchedule, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation, deleteSchedulesBatch } from "@/services/schedule.service";
+import { toggleTodoDone, saveTodo, deleteTodosBatch } from "@/services/todo.service";
+import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { useAuth } from "@/lib/auth-context";
-import { getAssignedClients, getVisibleClientScope, historicalCacheKey, isAssignedToClient, isTimeOverlap } from "@/utils/permissions";
-import { canEditScheduling, canReadAllClients, hasAnyRole, hasRole, isWorkerOnlyUser } from "@/utils/roles";
+import { isAssignedToClient, isTimeOverlap } from "@/utils/permissions";
+import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from "@/utils/roles";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
@@ -38,7 +36,7 @@ import { MultiSelectFilter } from "./MultiSelectFilter";
 import { SERVICES } from "@/constants";
 import toast from "react-hot-toast";
 import type {
-  Schedule, Todo, HouseCoachShift, Client, Worker, Holiday, Pattern,
+  Schedule, Todo, HouseCoachShift,
   CalendarLayers, ScheduleModalState, TodoModalState, CoachModalState,
 } from "@/types";
 
@@ -58,24 +56,13 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     }
     return new Date();
   });
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [coachShifts, setCoachShifts] = useState<HouseCoachShift[]>([]);
-  const [clients, setClients] = useState<Client[]>([]);
-  const [workers, setWorkers] = useState<Worker[]>([]);
-  const [coaches, setCoaches] = useState<Worker[]>([]);
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: true });
   const [showLegend, setShowLegend] = useState(false);
   const [view, setView] = useState<"month" | "agenda">("month");
-  const [schedulesLoaded, setSchedulesLoaded] = useState(false);
-  const [holidays, setHolidays] = useState<Holiday[]>([]);
-  const [activePatterns, setActivePatterns] = useState<Pattern[]>([]);
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
   const [isCopyMode, setIsCopyMode] = useState(false);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
-  const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
-  const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
 
   // 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과
   const sensors = useSensors(
@@ -99,10 +86,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const month = currentDate.getMonth() + 1;
   const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
   const selectedClientIds = filterClients;
-  const visibleClientScope = useMemo(
-    () => user ? getVisibleClientScope(user, clients, selectedClientIds) : [],
-    [user, clients, selectedClientIds],
-  );
+  // 데이터 구독 계층(월 데이터·디렉터리·공휴일·패턴·이월 히스토리)은 훅으로 분리
+  const {
+    schedules, todos, coachShifts, clients, workers, coaches,
+    holidaySet, activePatterns, schedulesLoaded, historicalSchedules,
+  } = useCalendarData(user, year, month, selectedClientIds);
   const canWrite = canEditScheduling(user);
   const canViewCenterWideTodos = canReadAllClients(user);
   // 전체 조회 권한이 없는 순수 지원인력 (본인 근무만 표시)
@@ -157,115 +145,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
   }, []);
 
-  useEffect(() => {
-    setSchedulesLoaded(false);
-    const unsubs = [
-      subscribeSchedulesByMonthForUser(year, month, user, visibleClientScope, (s) => {
-        setSchedules(s);
-        setSchedulesLoaded(true);
-      }),
-      subscribeTodosByMonthForUser(year, month, user, visibleClientScope, setTodos),
-    ];
-    if (canReadAllClients(user)) {
-      unsubs.push(subscribeHouseCoachShiftsByMonth(year, month, setCoachShifts));
-    } else {
-      setCoachShifts([]);
-    }
-    return () => unsubs.forEach((u) => u());
-  }, [year, month, user, visibleClientScope]);
-
-  useEffect(() => {
-    return subscribeClientsForUser(user, setClients);
-  }, [user]);
-
-  useEffect(() => {
-    const unsubs: Array<() => void> = [];
-    if (canReadAllClients(user)) {
-      unsubs.push(
-        subscribeWorkers((all) => {
-          setWorkers(all.filter((w) => hasRole(w, "worker")));
-          setCoaches(all.filter((w) => hasRole(w, "coach")));
-        }),
-      );
-    } else {
-      setWorkers([]);
-      setCoaches([]);
-    }
-    if (hasAnyRole(user, ["admin", "staff"])) {
-      const assignedClientIds = hasRole(user, "admin")
-        ? undefined
-        : getAssignedClients(user, clients).map((client) => client.id);
-      unsubs.push(subscribeActivePatterns(
-        setActivePatterns,
-        assignedClientIds ? { role: "staff", assignedClients: assignedClientIds } : undefined,
-      ));
-    } else {
-      setActivePatterns([]);
-    }
-    return () => unsubs.forEach((u) => u());
-  }, [user, clients]);
-
-  useEffect(() => {
-    return subscribeHolidaysByYear(year, setHolidays);
-  }, [year]);
-
-  const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
-
-  useEffect(() => {
-    setHistoricalSchedules([]);
-    setHistoricalLoadedFor("");
-  }, [user?.uid, user?.role]);
-
-  // 이월 계산용 연초~전월 데이터 — 월 변경 시 일회성 로드 (세션 내 캐시)
-  useEffect(() => {
-    if (!user) {
-      setHistoricalSchedules([]);
-      return;
-    }
-    // 이월 데이터 시작일: 기본 연초.
-    // 단, 활동지원 이월 사이클이 전년도에 시작한 대상자가 있으면(이번달 < 시작월)
-    // 그 시점까지 포함해 연도 경계 이월을 정확히 계산한다.
-    let historyStart = `${year}-01-01`;
-    for (const c of clients) {
-      const sm = c.활동지원CarryoverStartMonth ?? 1;
-      if (month < sm) {
-        const candidate = `${year - 1}-${String(sm).padStart(2, "0")}-01`;
-        if (candidate < historyStart) historyStart = candidate;
-      }
-    }
-    const needsCrossYearHistory = historyStart < `${year}-01-01`;
-
-    const key = historicalCacheKey(user, year, month, visibleClientScope)
-      + (needsCrossYearHistory ? `-cy${historyStart}` : "");
-    if (historicalLoadedFor === key) return;
-    if (month === 1 && !needsCrossYearHistory) {
-      setHistoricalSchedules([]);
-      setHistoricalLoadedFor(key);
-      return;
-    }
-    const cached = sessionStorage.getItem(key);
-    if (cached) {
-      try {
-        setHistoricalSchedules(JSON.parse(cached) as Schedule[]);
-        setHistoricalLoadedFor(key);
-        return;
-      } catch {
-        sessionStorage.removeItem(key);
-      }
-    }
-    const endMonth = month - 1;
-    const endDate = format(endOfMonth(new Date(year, endMonth - 1)), "yyyy-MM-dd");
-    fetchSchedulesByDateRangeForUser(historyStart, endDate, user, visibleClientScope)
-      .then((data) => {
-        try { sessionStorage.setItem(key, JSON.stringify(data)); } catch { /* quota */ }
-        setHistoricalSchedules(data);
-        setHistoricalLoadedFor(key);
-      })
-      .catch(() => {
-        setHistoricalSchedules([]);
-        setHistoricalLoadedFor(key);
-      });
-  }, [year, month, historicalLoadedFor, user, visibleClientScope, clients]);
 
   // Build 6-week grid
   const gridDates = useMemo<Date[]>(() => {
@@ -435,7 +314,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           service: item.service,
           isOvernightEnd: item.isOvernightEnd ?? false,
         }, holidaySet);
-        let hasWarning = false;
         const limitH = getDailyLimitHours(item.service);
         if (limitH !== undefined) {
           const todayHours = validationSchedules
@@ -452,7 +330,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               toast.error(msg);
               return;
             }
-            hasWarning = true;
+            // 소프트 한도: 경고만 표시하고 저장은 진행 — hasWarning 플래그는 서버가 재산출한다.
             toast(msg, { icon: "⚠️" });
           }
         }
@@ -475,17 +353,17 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           }
         }
 
+        // 쓰기 계약(ScheduleWriteInput) 필드만 전송 — 시간·가산·작성자는 서버가 재산출한다.
         const scheduleData = rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">;
-        const { bonusHours: _bonusHours, hasWarning: _hasWarning, ...baseSchedule } = scheduleData;
-        void _bonusHours;
-        void _hasWarning;
         await saveSchedule({
-          ...baseSchedule,
           date: targetDate,
-          hours: calc.effectiveHours,
-          ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
-          ...(hasWarning && { hasWarning: true }),
-          updatedBy: user.uid,
+          clientId: scheduleData.clientId,
+          service: scheduleData.service,
+          workerId: scheduleData.workerId,
+          startTime: scheduleData.startTime,
+          endTime: scheduleData.endTime,
+          note: scheduleData.note,
+          ...(scheduleData.isOvernightEnd && { isOvernightEnd: true }),
         }, copy ? undefined : id);
       } else if (drag.type === "todo") {
         await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);

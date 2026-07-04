@@ -3,11 +3,12 @@ import {
   collection,
   onSnapshot, getDocs, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/utils/dateHelpers";
 import { canReadAllClients, hasRole } from "@/utils/roles";
-import type { AppUser, Schedule } from "@/types";
+import type { AppUser, Schedule, ScheduleWriteInput } from "@/types";
+import { getRequiredIdToken } from "./api-client";
 
 /** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 전체 조회 권한이 있으면 false) */
 function isWorkerScoped(user: AppUser): boolean {
@@ -175,15 +176,15 @@ export function subscribeSchedulesByDateRange(
 }
 
 export async function saveSchedule(
-  data: Omit<Schedule, "id" | "createdAt" | "updatedAt">,
+  data: Omit<ScheduleWriteInput, "id">,
   id?: string
 ): Promise<void> {
   await saveSchedulesBatch([{ ...data, ...(id && { id }) }]);
 }
 
-export async function saveSchedulesBatch(
-  items: Array<Omit<Schedule, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
-): Promise<void> {
+// 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다.
+// 초과 필드(clientName·hours 등)는 서버가 무시하고 재산출한다.
+export async function saveSchedulesBatch(items: ScheduleWriteInput[]): Promise<void> {
   const token = await getRequiredIdToken();
   for (let i = 0; i < items.length; i += 200) {
     const response = await fetch("/api/schedules", {
@@ -222,12 +223,6 @@ export async function deleteSchedulesBatch(ids: string[]): Promise<void> {
       throw new Error(error.error || "Failed to delete schedules");
     }
   }
-}
-
-async function getRequiredIdToken(): Promise<string> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("User not authenticated");
-  return currentUser.getIdToken();
 }
 
 /** 날짜 범위 일회성 조회 — 이월 계산용 */

@@ -8,6 +8,7 @@ import { checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
 import { hasRole } from "@/utils/roles";
 import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/utils/scheduleMutation";
 import type { HouseCoachShift } from "@/types";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
 
@@ -62,16 +63,6 @@ function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): Hou
 /** 근무가 실제로 점유하는 달력일. schedules 라우트의 occupiedDates와 동일 의미. */
 function occupiedDates(item: { date: string; isOvernightEnd?: boolean }): string[] {
   return item.isOvernightEnd ? [item.date, shiftDate(item.date, 1)] : [item.date];
-}
-
-function statusFor(message: string): number {
-  if (message === "missing-token") return 401;
-  if (message === "editor-required" || message === "active-user-required") return 403;
-  if (message === "schedule-rate-limit-exceeded") return 429;
-  if (message === "house-coach-shift-not-found") return 404;
-  if (message === "house-coach-shift-overlap") return 409;
-  if (message.startsWith("invalid-")) return 400;
-  return 500;
 }
 
 export async function POST(request: NextRequest) {
@@ -204,7 +195,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }
 
@@ -248,6 +239,6 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

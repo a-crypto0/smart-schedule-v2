@@ -3,6 +3,7 @@ import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { consumeScopedRateLimit } from "@/lib/mutationRateLimit";
 import { buildDataResetAuditLog } from "@/utils/auditLog";
 import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, chunkDocumentIds } from "@/utils/dataReset";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
 
@@ -37,11 +38,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, deletedCounts });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    const status = message === "missing-token" ? 401
-      : message === "admin-required" || message === "active-user-required" ? 403
-      : message === "invalid-confirmation" ? 400
-      : message === "rate-limit-exceeded" ? 429
-      : 500;
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

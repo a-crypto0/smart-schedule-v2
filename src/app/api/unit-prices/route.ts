@@ -5,6 +5,7 @@ import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { buildUnitPriceAuditLog } from "@/utils/auditLog";
 import { isValidFirestoreDocumentId } from "@/utils/scheduleMutation";
 import type { UnitPrice } from "@/types";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
 
@@ -52,14 +53,6 @@ function mapUnitPriceDoc(doc: { id: string; data(): DocumentData | undefined }):
   return { id: doc.id, ...doc.data() } as UnitPrice;
 }
 
-function statusFor(message: string): number {
-  if (message === "missing-token") return 401;
-  if (message === "admin-required" || message === "active-user-required") return 403;
-  if (message === "unit-price-not-found") return 404;
-  if (message.startsWith("invalid-")) return 400;
-  return 500;
-}
-
 export async function POST(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
@@ -105,7 +98,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }
 
@@ -140,6 +133,6 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }
