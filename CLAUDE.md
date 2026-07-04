@@ -123,7 +123,7 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **자동 배치 추천**(`utils/workerSuggestion.ts` + `ScheduleModal`): 해당 시간 배정 가능 여부 + 당일 부하 기준 지원인력 추천(✅/⛔ 칩 UI).
 - **CSV 파서 RFC 4180 준수**(`utils/csv-parser.ts`): 따옴표·이스케이프(`""`)·필드 내 쉼표/줄바꿈/CRLF 처리.
 - 단위 테스트 추가: `carryover`(연도 경계), `csv-parser`, `workerSuggestion`, `workCalculation`(자부담=활동지원).
-- 참고(미수정): `api/schedules/route.ts` DELETE 핸들러의 `돌봄코치` 문자열이 인코딩 깨짐(`?뚮큵...`)으로 보임 — 기존 master(codex)에 존재하던 사안. 별도 확인 권장.
+- 참고(종결): `api/schedules/route.ts` DELETE 핸들러의 `돌봄코치` 인코딩 깨짐 의혹은 2026-07-04 전수 스캔(U+FFFD·모지바케 패턴 0건)으로 **현재 코드에 존재하지 않음을 확인**. `route.ts:467` 정상 인코딩.
 
 ## 멀티롤(겸직 계정) 도입 (claude/jolly-brahmagupta-4za4s1)
 
@@ -176,3 +176,22 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **⚠ 배포 권장 단계**: **`npm run migrate:type-a-bonus-cap`** 실행(`--dry-run` 지원)으로 기존 문서의 `bonusHours` 백필 + 영향받은 월의 자부담 캐시 무효화(reportSources bump). 미실행 시 저장값(SummaryPanel 사용시간)은 다음 수정/삭제 때 자동 재배분되고 캐시도 그때 갱신되지만, 표시를 즉시 맞추려면 배포와 함께 실행 권장.
 - **참고(의도된 동작)**: 자정 넘김 근무의 가산은 시작일 그룹에 귀속하므로, 한 달력일에 전날 시작 야간분 + 당일 근무가 겹치면 달력일 기준으로는 4h를 넘어 보일 수 있다(기존 일 한도·이월 규칙과 동일한 시작일 기준). 마이그레이션 BulkWriter는 라이브 편집과 경합 시 stale 값을 쓸 수 있으나, 다음 수정/삭제에서 서버가 재배분해 자동 교정된다(기존 마이그레이션과 동일 성격).
 - 검증: lint·vitest(33 files/170 tests)·build 통과.
+
+## 완성도 세부 평가 (claude/program-evaluation-refinement-nfjx9u, 2026-07-04)
+
+전 소스 정적 분석 + 영역별 5개 병렬 심층 조사 + 로컬 검증 게이트 전체 재실행으로 완성도를 13개 영역으로 세분화 평가. 상세 근거·파일:줄·개선 로드맵은 **`docs/완성도-세부평가-2026-07-04.md`** 참조.
+
+| 영역 | 등급 | 점수 | 영역 | 등급 | 점수 |
+| --- | --- | ---: | --- | --- | ---: |
+| 설계(아키텍처) | A | 95 | 성능(렌더/스케일) | B+ | 84 |
+| 보안/권한 | A− | 92 | 오류 처리 | B+ | 85 |
+| 기능 완성도 | A | 96 | 리팩토링/코드 품질 | A− | 91 |
+| 데이터 관리 | B+ | 85 | 테스트/자동화 | A− | 89 |
+| 최적화(비용) | A− | 90 | 관측성/운영 준비 | C+ | 72 |
+| 처리속도(응답성) | B+ | 85 | 문서화 | A− | 90 |
+| 안정성 | B+ | 84 | **종합** | **A−** | **88** |
+
+- 기준 차이: 기존 "종합 99%"는 계획 기능 구현율, 이번 88점은 백업·관측성·렌더 확장성까지 포함한 **운영 준비도 절대평가** — 두 수치는 측정 대상이 다름.
+- 2026-07-04 재검증: lint·vitest(33/170)·build·test:rules(23)·smoke:http·diff check 통과. 단 **`npm audit --audit-level=high`는 신규 undici advisory(dev 체인)로 현재 실패** — `npm audit fix`(비파괴)로 해소 가능.
+- 최우선(P0~P1) 갭: ① audit fix ② **백업 체계 부재 + 데이터 초기화 안전장치 약함**(DataResetPanel "백업" 문구는 미구현 허위 표기, 삭제 목록에 staffAttendance 누락) ③ ErrorBoundary 전무 + auth-context 무한 로딩 위험 ④ schedules↔houseCoachShifts 동시 쓰기 레이스 창(락 비대칭) ⑤ ScheduleModal 서버 에러 삼킴 + 핵심 onSnapshot 에러 콜백 누락.
+- 확인된 강점: 레이어 위반 0·`any` 0·TODO 0, 전 라우트 인증, 원자적 감사 로그, 락 삭제·이월 연 경계·공휴일 프록시·CSV 파서 등 과거 지적 사항 해소 재확인.
