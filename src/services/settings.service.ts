@@ -3,10 +3,11 @@ import {
   collection,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { db, auth } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { canReadAllClients, hasAnyRole, hasRole } from "@/utils/roles";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
+import { getRequiredIdToken } from "./api-client";
 
 export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
   const q = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", true));
@@ -264,14 +265,6 @@ export async function toggleUserActive(uid: string, isActive: boolean): Promise<
     const error = await response.json();
     throw new Error(error.error || "Failed to update account");
   }
-}
-
-async function getRequiredIdToken(): Promise<string> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
-    throw new Error("User not authenticated");
-  }
-  return currentUser.getIdToken();
 }
 
 export async function resetAccountPassword(uid: string): Promise<string> {

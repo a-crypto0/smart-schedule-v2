@@ -268,7 +268,15 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow get: if signedIn() && (request.auth.uid == uid || isAdmin() || isStaff());
+      // get도 list와 같은 의미로 제한: 본인·admin 외에는 활성 worker/coach 디렉터리 항목만.
+      // (기존엔 staff가 uid만 알면 admin 포함 임의 사용자 문서를 단건 조회할 수 있었다.)
+      allow get: if signedIn() && (
+        request.auth.uid == uid
+        || isAdmin()
+        || ((isStaff() || isCoach())
+          && resource.data.isActive == true
+          && resource.data.roles.hasAny(["worker", "coach"]))
+      );
       // 디렉터리 조회: admin은 전체, staff/coach는 활성 worker/coach만.
       // roles 배열 기준(겸직 포함). 마이그레이션으로 모든 user 문서에 roles가 존재해야 한다.
       allow list: if isAdmin()

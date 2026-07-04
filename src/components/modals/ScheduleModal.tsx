@@ -19,6 +19,7 @@ import { suggestWorkers, type WorkerSuggestion } from "@/utils/workerSuggestion"
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/utils/permissions";
 import { canEditScheduling, hasRole } from "@/utils/roles";
+import { scheduleErrorMessage } from "@/utils/scheduleErrorMessage";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
 
@@ -240,8 +241,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
 
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
-    } catch {
-      toast.error("저장 중 오류가 발생했습니다.");
+    } catch (error) {
+      toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다."));
     } finally {
       setIsSaving(false);
     }
@@ -269,8 +270,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
 
       toast.success("삭제됐습니다.");
       onClose();
-    } catch {
-      toast.error("삭제 중 오류가 발생했습니다.");
+    } catch (error) {
+      toast.error(scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다."));
     } finally {
       setIsSaving(false);
     }

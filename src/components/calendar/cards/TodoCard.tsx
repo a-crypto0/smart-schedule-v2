@@ -1,4 +1,5 @@
 // src/components/calendar/cards/TodoCard.tsx
+import { memo } from "react";
 import type { Todo } from "@/types";
 
 const CLIENT_COLORS = [
@@ -26,7 +27,7 @@ interface Props {
   readOnly?: boolean;
 }
 
-export function TodoCard({ todo, onClick, onToggle, readOnly = false }: Props) {
+export const TodoCard = memo(function TodoCard({ todo, onClick, onToggle, readOnly = false }: Props) {
   const c = clientColor(todo.clientId);
   return (
     <div 
@@ -56,4 +57,4 @@ export function TodoCard({ todo, onClick, onToggle, readOnly = false }: Props) {
       </button>
     </div>
   );
-}
+});

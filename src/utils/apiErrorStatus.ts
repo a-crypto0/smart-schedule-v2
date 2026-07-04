@@ -1,0 +1,22 @@
+// src/utils/apiErrorStatus.ts
+// API 라우트 공용 오류 코드 → HTTP status 매핑.
+// 각 라우트가 복붙하던 statusFor를 통합한 것으로, 기존 라우트별 매핑의 상위집합이다.
+// 예외: /api/schedules는 별도 계약(예: schedule-not-found → 400)을 가진
+// getScheduleMutationErrorStatus(utils/scheduleMutation)를 유지한다.
+
+const FORBIDDEN_CODES = new Set([
+  "admin-required",
+  "editor-required",
+  "active-user-required",
+  "unassigned-client",
+]);
+
+export function apiErrorStatus(message: string): number {
+  if (message === "missing-token") return 401;
+  if (FORBIDDEN_CODES.has(message)) return 403;
+  if (message === "rate-limit-exceeded" || message === "schedule-rate-limit-exceeded") return 429;
+  if (message.endsWith("-not-found")) return 404;
+  if (message.endsWith("-overlap") || message === "client-has-records") return 409;
+  if (message.startsWith("invalid-") || message === "cannot-remove-own-admin") return 400;
+  return 500;
+}

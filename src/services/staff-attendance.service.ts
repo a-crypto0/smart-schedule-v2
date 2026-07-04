@@ -6,9 +6,10 @@ import {
   where,
   type Unsubscribe,
 } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { StaffAttendance } from "@/types";
+import { getRequiredIdToken } from "./api-client";
 
 export type StaffAttendanceInput = Pick<
   StaffAttendance,
@@ -104,10 +105,4 @@ export async function deleteStaffAttendanceBatch(ids: string[]): Promise<void> {
       throw new Error(error.error || "Failed to delete staff attendance");
     }
   }
-}
-
-async function getRequiredIdToken(): Promise<string> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("User not authenticated");
-  return currentUser.getIdToken();
 }

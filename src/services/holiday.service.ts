@@ -3,9 +3,10 @@ import {
   collection, doc, getDoc,
   onSnapshot, Unsubscribe, query, where, documentId,
 } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { Holiday } from "@/types";
+import { getRequiredIdToken } from "./api-client";
 
 export async function getApiKey(): Promise<string> {
   const snap = await getDoc(doc(db, COLLECTIONS.SETTINGS, "apiConfig"));
@@ -31,7 +32,7 @@ export async function saveApiKey(key: string): Promise<void> {
 export function subscribeHolidays(cb: (holidays: Holiday[]) => void): Unsubscribe {
   return onSnapshot(collection(db, COLLECTIONS.HOLIDAYS), (snap) => {
     cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
-  });
+  }, (err) => console.error("subscribeHolidays:", err));
 }
 
 export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) => void): Unsubscribe {
@@ -44,7 +45,7 @@ export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) 
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
-  });
+  }, (err) => console.error("subscribeHolidaysByYear:", err));
 }
 
 export async function fetchAndSaveHolidays(year: number): Promise<number> {
@@ -111,10 +112,4 @@ async function saveHolidaysBatch(
       throw new Error(error.error || "Failed to save holidays");
     }
   }
-}
-
-async function getRequiredIdToken(): Promise<string> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("User not authenticated");
-  return currentUser.getIdToken();
 }

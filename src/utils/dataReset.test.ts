@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { RESET_COLLECTIONS, chunkDocumentIds } from "./dataReset";
+import {
+  DATA_RESET_CONFIRM_TEXT,
+  RESET_COLLECTIONS,
+  RESET_COLLECTION_LABELS,
+  chunkDocumentIds,
+} from "./dataReset";
 
 describe("data reset helpers", () => {
   it("includes operational collections but preserves users and settings", () => {
@@ -19,6 +24,17 @@ describe("data reset helpers", () => {
     ]);
     expect(RESET_COLLECTIONS).not.toContain("users");
     expect(RESET_COLLECTIONS).not.toContain("settings");
+  });
+
+  it("labels every reset collection so the UI list cannot drift from reality", () => {
+    RESET_COLLECTIONS.forEach((col) => {
+      expect(RESET_COLLECTION_LABELS[col]).toBeTruthy();
+    });
+    expect(RESET_COLLECTION_LABELS.staffAttendance).toContain("근태");
+  });
+
+  it("uses a non-empty confirmation phrase", () => {
+    expect(DATA_RESET_CONFIRM_TEXT.length).toBeGreaterThan(0);
   });
 
   it("chunks document ids into Firestore batch-sized pages", () => {

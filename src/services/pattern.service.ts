@@ -3,9 +3,10 @@ import {
   collection,
   onSnapshot, query, where, Unsubscribe,
 } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { Pattern, UserRole } from "@/types";
+import { getRequiredIdToken } from "./api-client";
 
 const IN_QUERY_CHUNK_SIZE = 10;
 
@@ -147,10 +148,4 @@ export async function deletePatternsBatch(ids: string[]): Promise<void> {
       throw new Error(error.error || "Failed to delete patterns");
     }
   }
-}
-
-async function getRequiredIdToken(): Promise<string> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("User not authenticated");
-  return currentUser.getIdToken();
 }

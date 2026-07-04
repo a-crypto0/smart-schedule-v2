@@ -3,10 +3,12 @@ import { type DocumentData } from "firebase-admin/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
 import { buildHouseCoachShiftAuditLog } from "@/utils/auditLog";
 import { bumpReportSources, monthKeysFromDates } from "@/lib/reportCache";
+import { consumeMutationRateLimit } from "@/lib/mutationRateLimit";
 import { checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
 import { hasRole } from "@/utils/roles";
 import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/utils/scheduleMutation";
 import type { HouseCoachShift } from "@/types";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
 
@@ -58,20 +60,9 @@ function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): Hou
   return { id: doc.id, ...doc.data() } as HouseCoachShift;
 }
 
-function occupiedRange(item: { date: string; isOvernightEnd?: boolean }) {
-  return {
-    from: shiftDate(item.date, item.isOvernightEnd ? -1 : 0),
-    to: shiftDate(item.date, item.isOvernightEnd ? 1 : 0),
-  };
-}
-
-function statusFor(message: string): number {
-  if (message === "missing-token") return 401;
-  if (message === "editor-required" || message === "active-user-required") return 403;
-  if (message === "house-coach-shift-not-found") return 404;
-  if (message === "house-coach-shift-overlap") return 409;
-  if (message.startsWith("invalid-")) return 400;
-  return 500;
+/** 근무가 실제로 점유하는 달력일. schedules 라우트의 occupiedDates와 동일 의미. */
+function occupiedDates(item: { date: string; isOvernightEnd?: boolean }): string[] {
+  return item.isOvernightEnd ? [item.date, shiftDate(item.date, 1)] : [item.date];
 }
 
 export async function POST(request: NextRequest) {
@@ -83,6 +74,7 @@ export async function POST(request: NextRequest) {
     const items: HouseCoachShiftInput[] = rawItems.map(validateShiftInput);
     const db = getAdminDb();
     const now = new Date().toISOString();
+    await consumeMutationRateLimit(db, editor.uid, now);
 
     await db.runTransaction(async (transaction) => {
       const updateRefs = items
@@ -99,9 +91,20 @@ export async function POST(request: NextRequest) {
         .filter((snap) => snap.exists)
         .map((snap) => [snap.id, snap.data()]));
 
-      const ranges = [...items, ...existingById.values()].map(occupiedRange);
-      const from = ranges.map((range) => range.from).sort()[0];
-      const to = ranges.map((range) => range.to).sort().at(-1)!;
+      // schedules 라우트와 같은 date-* 락을 읽어 두 컬렉션의 동시 쓰기를 직렬화한다.
+      // (겸직 이중배정 검사는 상대 컬렉션 쿼리에 의존하므로, 공유 락 없이는 동시
+      // 커밋되는 신규 문서를 서로 볼 수 없는 레이스 창이 생긴다.)
+      const lockIds = new Set<string>();
+      [...items, ...existingById.values()].forEach((item) => {
+        occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`));
+      });
+      const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
+      if (lockRefs.length) await transaction.getAll(...lockRefs);
+
+      // 전날 시작한 야간 근무가 오늘로 이어질 수 있으므로 조회 범위는 항상 ±1일로 넓힌다.
+      const allDates = [...items, ...existingById.values()].map((item) => item.date).sort();
+      const from = shiftDate(allDates[0], -1);
+      const to = shiftDate(allDates.at(-1)!, 1);
       const conflictSnap = await transaction.get(
         db.collection("houseCoachShifts").where("date", ">=", from).where("date", "<=", to),
       );
@@ -178,6 +181,9 @@ export async function POST(request: NextRequest) {
           timestamp: now,
         }));
       }
+
+      // 락 문서는 읽기+삭제로만 쓰여 경쟁 트랜잭션을 재시도시키고, 누적을 방지한다.
+      lockRefs.forEach((ref) => transaction.delete(ref));
     });
 
     try {
@@ -189,7 +195,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }
 
@@ -204,6 +210,7 @@ export async function DELETE(request: NextRequest) {
     }
     const db = getAdminDb();
     const now = new Date().toISOString();
+    await consumeMutationRateLimit(db, editor.uid, now);
 
     const deletedDates: string[] = [];
     await db.runTransaction(async (transaction) => {
@@ -232,6 +239,6 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

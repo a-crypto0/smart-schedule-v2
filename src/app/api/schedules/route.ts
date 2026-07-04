@@ -4,6 +4,7 @@ import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
 import { SERVICES } from "@/constants";
 import { buildScheduleAuditLog } from "@/utils/auditLog";
 import { bumpReportSources, monthKeysFromDates } from "@/lib/reportCache";
+import { consumeMutationRateLimit } from "@/lib/mutationRateLimit";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
 import { hasRole } from "@/utils/roles";
 import {
@@ -17,7 +18,6 @@ import {
   calcCareCoachUsedHours,
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
-  consumeScheduleMutationRateLimit,
   getScheduleMutationErrorStatus,
   isSchedulableClient,
   isValidDateString,
@@ -25,16 +25,12 @@ import {
   isValidTimeString,
   resolveCareCoachAnnualLimit,
 } from "@/utils/scheduleMutation";
-import type { Client, Schedule } from "@/types";
+import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 
 export const runtime = "nodejs";
 
-type ScheduleInput = Pick<Schedule,
-  "date" | "clientId" | "service" | "workerId" | "startTime" | "endTime" | "note"
-> & {
-  id?: string;
-  isOvernightEnd?: boolean;
-};
+// 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
+type ScheduleInput = ScheduleWriteInput;
 
 function shiftDate(date: string, amount: number): string {
   const [year, month, day] = date.split("-").map(Number);
@@ -126,20 +122,6 @@ async function readReferencedDocs(
   };
 }
 
-async function consumeMutationRateLimit(uid: string, now: string): Promise<void> {
-  const db = getAdminDb();
-  const ref = db.collection("scheduleMutationRateLimits").doc(uid);
-  await db.runTransaction(async (transaction) => {
-    const snap = await transaction.get(ref);
-    const nextState = consumeScheduleMutationRateLimit(snap.data(), now);
-    transaction.set(ref, {
-      ...nextState,
-      updatedAt: now,
-      updatedBy: uid,
-    }, { merge: true });
-  });
-}
-
 export async function POST(request: NextRequest) {
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
@@ -151,7 +133,7 @@ export async function POST(request: NextRequest) {
     const mutatingIds = new Set(items.flatMap((item) => item.id ? [item.id] : []));
     const db = getAdminDb();
     const now = new Date().toISOString();
-    await consumeMutationRateLimit(editor.uid, now);
+    await consumeMutationRateLimit(db, editor.uid, now);
 
     // 캐시 무효화 대상 월 — 수정으로 날짜가 바뀌면 기존 날짜의 월도 포함해야 한다.
     const affectedMonthDates = new Set(items.map((item) => item.date));
@@ -442,7 +424,7 @@ export async function DELETE(request: NextRequest) {
 
     const db = getAdminDb();
     const now = new Date().toISOString();
-    await consumeMutationRateLimit(editor.uid, now);
+    await consumeMutationRateLimit(db, editor.uid, now);
 
     const deletedDates: string[] = [];
     await db.runTransaction(async (transaction) => {

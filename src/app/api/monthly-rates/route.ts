@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { buildMonthlyRateAuditLog } from "@/utils/auditLog";
 import type { MonthlyRateScope } from "@/types";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
 
@@ -56,13 +57,6 @@ function validateInput(body: unknown): MonthlyRateInput {
   };
 }
 
-function statusFor(message: string): number {
-  if (message === "missing-token") return 401;
-  if (message === "admin-required" || message === "active-user-required") return 403;
-  if (message.startsWith("invalid-")) return 400;
-  return 500;
-}
-
 export async function POST(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
@@ -95,6 +89,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

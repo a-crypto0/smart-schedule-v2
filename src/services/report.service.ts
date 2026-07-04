@@ -1,14 +1,8 @@
 // src/services/report.service.ts
 // 급여/자부담 요약을 서버 캐시 엔드포인트에서 가져온다(월 전체 schedules 직접 구독 대체).
-import { auth } from "@/lib/firebase";
 import type { PayrollSummary } from "@/utils/payroll";
 import type { SelfPaySummary } from "@/utils/selfPay";
-
-async function getRequiredIdToken(): Promise<string> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error("User not authenticated");
-  return currentUser.getIdToken();
-}
+import { getRequiredIdToken } from "./api-client";
 
 async function fetchReport<T>(
   path: string,

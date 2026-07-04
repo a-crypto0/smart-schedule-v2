@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
+import { buildUserAdminAuditLog } from "@/utils/auditLog";
 
 export const runtime = "nodejs";
 const BOOTSTRAP_LOCK_TTL_MS = 10 * 60 * 1000;
@@ -88,7 +89,8 @@ export async function POST(request: NextRequest) {
     try {
       const credential = await adminAuth.createUser({ email, password, displayName: name, disabled: false });
       createdUid = credential.uid;
-      await adminDb.collection("users").doc(credential.uid).set({
+      const now = new Date().toISOString();
+      const userData = {
         uid: credential.uid,
         loginId,
         name,
@@ -96,8 +98,18 @@ export async function POST(request: NextRequest) {
         roles: ["admin"],
         email,
         isActive: true,
-        createdAt: new Date().toISOString(),
-      });
+        createdAt: now,
+      };
+      // 최초·최고권한 계정 생성도 감사 추적에 남긴다 (사용자 문서와 같은 batch로 원자 기록).
+      const batch = adminDb.batch();
+      batch.set(adminDb.collection("users").doc(credential.uid), userData);
+      batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
+        action: "admin.account.create",
+        actor: { uid: credential.uid, name, role: "admin" },
+        target: userData,
+        timestamp: now,
+      }));
+      await batch.commit();
       await bootstrapRef.set({ status: "completed", adminUid: credential.uid }, { merge: true });
     } catch (error) {
       if (createdUid) {

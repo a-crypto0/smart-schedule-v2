@@ -1,15 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { getOrComputePayrollSummary } from "@/lib/reportCache";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
-
-function statusFor(message: string): number {
-  if (message === "missing-token") return 401;
-  if (message === "admin-required" || message === "active-user-required") return 403;
-  if (message.startsWith("invalid-")) return 400;
-  return 500;
-}
 
 function parsePeriod(searchParams: URLSearchParams): { year: number; month: number } {
   const year = Number(searchParams.get("year"));
@@ -33,6 +27,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ summary });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    return NextResponse.json({ error: message }, { status: statusFor(message) });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

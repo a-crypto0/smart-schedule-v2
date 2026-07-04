@@ -1,5 +1,8 @@
 import { COLLECTIONS } from "@/constants";
 
+/** 초기화 실행 전 사용자가 정확히 입력해야 하는 확인 문구. 서버도 동일 값을 검증한다. */
+export const DATA_RESET_CONFIRM_TEXT = "초기화";
+
 export const RESET_COLLECTIONS = [
   COLLECTIONS.SCHEDULES,
   COLLECTIONS.TODOS,
@@ -14,6 +17,22 @@ export const RESET_COLLECTIONS = [
   "reportCaches",
   "reportSources",
 ] as const;
+
+/** 초기화로 삭제되는 컬렉션의 사용자 표시 라벨. UI 목록은 이 맵에서 파생해 실제 삭제 대상과 어긋나지 않게 한다. */
+export const RESET_COLLECTION_LABELS: Record<(typeof RESET_COLLECTIONS)[number], string> = {
+  [COLLECTIONS.SCHEDULES]: "모든 근무 일정",
+  [COLLECTIONS.TODOS]: "모든 일정(Todo)",
+  [COLLECTIONS.HOUSE_COACH_SHIFTS]: "모든 주거코치 근무",
+  [COLLECTIONS.CLIENTS]: "모든 대상자 정보",
+  [COLLECTIONS.PATTERNS]: "모든 반복 패턴",
+  [COLLECTIONS.HOLIDAYS]: "공휴일 데이터",
+  [COLLECTIONS.UNIT_PRICES]: "장기요양 단가표",
+  [COLLECTIONS.STAFF_ATTENDANCE]: "직원 근태 기록",
+  scheduleMutationLocks: "근무 저장 잠금",
+  scheduleMutationRateLimits: "근무 저장 횟수 제한 기록",
+  reportCaches: "급여·자부담 집계 캐시",
+  reportSources: "집계 캐시 버전 정보",
+};
 
 export function chunkDocumentIds(ids: string[], size = 500): string[][] {
   const chunks: string[][] = [];

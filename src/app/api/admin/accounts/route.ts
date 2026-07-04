@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/lib/firebase-admin";
+import { consumeScopedRateLimit } from "@/lib/mutationRateLimit";
 import { buildUserAdminAuditLog } from "@/utils/auditLog";
 import { normalizeRoles, primaryRole } from "@/utils/roles";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
 export const runtime = "nodejs";
 
@@ -19,6 +21,8 @@ export async function POST(request: NextRequest) {
 
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
+    // CSV 일괄 생성(건당 1호출·순차)을 막지 않는 넉넉한 상한 — 폭주 스크립트만 차단.
+    await consumeScopedRateLimit(adminDb, "account-create", actor.uid, new Date().toISOString(), { maxAttempts: 120 });
     const email = `${loginId}@center.local`;
     const credential = await adminAuth.createUser({ email, password, displayName: name, disabled: false });
     const now = new Date().toISOString();
@@ -46,7 +50,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, uid: credential.uid });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    const status = message === "missing-token" ? 401 : message === "admin-required" || message === "active-user-required" ? 403 : 500;
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
   }
 }

@@ -71,6 +71,18 @@ export interface Schedule {
   updatedAt: ISOTimestamp;
 }
 
+/**
+ * /api/schedules 쓰기 계약 — 서버가 실제로 소비하는 필드만.
+ * 이름·시간·가산은 서버가 참조 문서와 계산식으로 재산출하므로 계약에 포함하지 않는다.
+ * (서버 validateInput과 클라이언트 saveSchedulesBatch가 이 타입을 공유한다.)
+ */
+export type ScheduleWriteInput = Pick<Schedule,
+  "date" | "clientId" | "service" | "workerId" | "startTime" | "endTime" | "note"
+> & {
+  id?: string;
+  isOvernightEnd?: boolean;
+};
+
 export interface Todo {
   id: string;
   date: DateString;
