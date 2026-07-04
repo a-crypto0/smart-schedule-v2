@@ -73,7 +73,7 @@ function subscribeSchedulesForClients(
     return onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
       cb(sortSchedules([...state.values()].flat()));
-    });
+    }, (err) => console.error("subscribeSchedules(chunk):", err));
   });
   return () => unsubs.forEach((unsub) => unsub());
 }
@@ -104,7 +104,7 @@ function subscribeSchedulesForWorker(
     return onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
       cb(sortSchedules([...state.values()].flat()));
-    });
+    }, (err) => console.error("subscribeSchedules(chunk):", err));
   });
   return () => unsubs.forEach((unsub) => unsub());
 }
@@ -171,7 +171,7 @@ export function subscribeSchedulesByDateRange(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-  });
+  }, (err) => console.error("subscribeSchedulesByDateRange:", err));
 }
 
 export async function saveSchedule(

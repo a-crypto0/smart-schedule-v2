@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { saveHouseCoachShift, deleteHouseCoachShift } from "@/services/house-coach.service";
 import { useAuth } from "@/lib/auth-context";
 import { canEditScheduling } from "@/utils/roles";
+import { scheduleErrorMessage } from "@/utils/scheduleErrorMessage";
 import toast from "react-hot-toast";
 import type { CoachModalState, Worker } from "@/types";
 
@@ -74,7 +75,7 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
 
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
-    } catch { toast.error("저장 중 오류가 발생했습니다."); }
+    } catch (error) { toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다.")); }
     finally { setIsSaving(false); }
   };
 
@@ -91,7 +92,7 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
 
       toast.success("삭제됐습니다.");
       onClose();
-    } catch { toast.error("삭제 중 오류가 발생했습니다."); }
+    } catch (error) { toast.error(scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다.")); }
     finally { setIsSaving(false); }
   };
 

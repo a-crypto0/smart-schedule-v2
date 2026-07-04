@@ -31,7 +31,7 @@ export async function saveApiKey(key: string): Promise<void> {
 export function subscribeHolidays(cb: (holidays: Holiday[]) => void): Unsubscribe {
   return onSnapshot(collection(db, COLLECTIONS.HOLIDAYS), (snap) => {
     cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
-  });
+  }, (err) => console.error("subscribeHolidays:", err));
 }
 
 export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) => void): Unsubscribe {
@@ -44,7 +44,7 @@ export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) 
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
-  });
+  }, (err) => console.error("subscribeHolidaysByYear:", err));
 }
 
 export async function fetchAndSaveHolidays(year: number): Promise<number> {

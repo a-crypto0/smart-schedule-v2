@@ -23,7 +23,7 @@ export function subscribeHouseCoachShiftsByMonth(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as HouseCoachShift)));
-  });
+  }, (err) => console.error("subscribeHouseCoachShifts:", err));
 }
 
 export async function saveHouseCoachShift(

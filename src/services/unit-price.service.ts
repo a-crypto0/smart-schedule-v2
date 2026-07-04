@@ -19,7 +19,7 @@ export function subscribeUnitPricesByYear(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as UnitPrice)));
-  });
+  }, (err) => console.error("subscribeUnitPrices:", err));
 }
 
 export async function saveUnitPrice(

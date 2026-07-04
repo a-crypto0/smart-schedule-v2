@@ -97,7 +97,7 @@ function subscribeTodosForClients(
     return onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
       cb(sortTodos([...state.values()].flat()));
-    });
+    }, (err) => console.error("subscribeTodos(chunk):", err));
   });
 
   if (includeCenterWideTodos) {
@@ -111,7 +111,7 @@ function subscribeTodosForClients(
     unsubs.push(onSnapshot(q, (snap) => {
       state.set(-1, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
       cb(sortTodos([...state.values()].flat()));
-    }));
+    }, (err) => console.error("subscribeTodos(center):", err)));
   }
 
   return () => unsubs.forEach((unsub) => unsub());
@@ -130,7 +130,7 @@ export function subscribeTodosByDateRange(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
-  });
+  }, (err) => console.error("subscribeTodosByDateRange:", err));
 }
 
 export async function saveTodo(

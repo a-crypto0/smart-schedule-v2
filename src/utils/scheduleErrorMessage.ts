@@ -1,0 +1,30 @@
+// src/utils/scheduleErrorMessage.ts
+// 근무/주거코치 저장·삭제 API의 오류 코드를 사용자 한국어 안내로 변환한다.
+// 클라이언트 사전검증을 통과했더라도 서버가 전체 데이터 기준으로 거부한 사유
+// (겹침·한도·레이트리밋·동시성)를 뭉개지 않고 그대로 표면화하기 위한 매핑이다.
+
+const MESSAGES: Record<string, string> = {
+  "schedule-overlap": "서버 기준 최신 일정과 시간이 겹쳐 저장이 거부됐습니다. 달력을 새로고침한 뒤 다시 확인해 주세요.",
+  "house-coach-shift-overlap": "같은 사람의 다른 근무와 시간이 겹쳐 저장이 거부됐습니다.",
+  "schedule-rate-limit-exceeded": "저장 요청이 너무 잦습니다. 잠시(1분 이내) 후 다시 시도해 주세요.",
+  "daily-limit-exceeded": "해당 날짜의 서비스 일일 한도를 초과해 저장이 거부됐습니다.",
+  "annual-limit-exceeded": "돌봄코치 연간 한도를 초과해 저장이 거부됐습니다.",
+  "inactive-client": "비활성화된 대상자입니다. 대상자 목록을 새로고침해 주세요.",
+  "invalid-assignment": "선택한 지원인력에게 배정할 수 없습니다(비활성 계정이거나 지원인력 역할이 없음).",
+  "invalid-coach": "선택한 주거코치에게 배정할 수 없습니다(비활성 계정이거나 코치 역할이 없음).",
+  "unassigned-client": "담당하지 않는 대상자입니다.",
+  "schedule-not-found": "이미 삭제되거나 변경된 근무입니다. 화면을 새로고침해 주세요.",
+  "house-coach-shift-not-found": "이미 삭제되거나 변경된 근무입니다. 화면을 새로고침해 주세요.",
+  "missing-token": "로그인 정보가 만료됐습니다. 다시 로그인한 뒤 시도해 주세요.",
+  "editor-required": "근무를 편집할 권한이 없습니다.",
+  "active-user-required": "비활성 계정입니다. 관리자에게 문의해 주세요.",
+};
+
+/** 서버 오류 코드 → 사용자 안내. 모르는 코드는 fallback 문구에 코드를 병기해 진단을 돕는다. */
+export function scheduleErrorMessage(raw: unknown, fallback: string): string {
+  const msg = (raw instanceof Error ? raw.message : typeof raw === "string" ? raw : "").trim();
+  if (!msg) return fallback;
+  if (MESSAGES[msg]) return MESSAGES[msg];
+  if (msg.startsWith("invalid-")) return "입력값이 올바르지 않아 저장이 거부됐습니다. 시간·날짜를 다시 확인해 주세요.";
+  return `${fallback} (${msg})`;
+}

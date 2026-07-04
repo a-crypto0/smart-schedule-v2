@@ -29,21 +29,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        const snap = await getDoc(doc(db, "users", firebaseUser.uid));
-        if (snap.exists()) {
-          const data = snap.data() as AppUser;
-          if (data.isActive) {
-            setUser({ ...data, uid: firebaseUser.uid });
-          } else {
-            await signOut(auth);
-            setUser(null);
+      // getDoc 실패(네트워크/권한) 시에도 반드시 loading을 풀어야 앱이 스피너에 갇히지 않는다.
+      try {
+        if (firebaseUser) {
+          const snap = await getDoc(doc(db, "users", firebaseUser.uid));
+          if (snap.exists()) {
+            const data = snap.data() as AppUser;
+            if (data.isActive) {
+              setUser({ ...data, uid: firebaseUser.uid });
+            } else {
+              await signOut(auth);
+              setUser(null);
+            }
           }
+        } else {
+          setUser(null);
         }
-      } else {
+      } catch (error) {
+        console.error("auth-context: 사용자 문서 로드 실패", error);
         setUser(null);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     });
     return unsub;
   }, []);
