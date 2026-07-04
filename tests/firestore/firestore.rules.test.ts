@@ -351,6 +351,19 @@ describe("read-only roles and audit boundary", () => {
     )));
   });
 
+  it("limits non-admin single user get to self or active worker/coach directory records", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    // 본인 문서와 활성 worker/coach 문서는 조회 가능
+    await assertSucceeds(getDoc(doc(staffDb, "users", "staff-1")));
+    await assertSucceeds(getDoc(doc(staffDb, "users", "worker-1")));
+    await assertSucceeds(getDoc(doc(staffDb, "users", "coach-1")));
+    // admin·다른 staff 문서 단건 조회는 차단 (uid 기반 PII 노출 봉쇄)
+    await assertFails(getDoc(doc(staffDb, "users", "admin-1")));
+    // admin은 전체 단건 조회 가능
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    await assertSucceeds(getDoc(doc(adminDb, "users", "staff-1")));
+  });
+
   it("lets a dual-role coach+worker read shifts and schedules through the coach grant", async () => {
     const coachWorkerDb = getTestEnv().authenticatedContext("coach-worker-1").firestore();
     // coach 권한으로 전체 근무/주거코치 근무 조회 가능

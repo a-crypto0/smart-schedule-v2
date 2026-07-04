@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
+import { consumeScopedRateLimit } from "@/lib/mutationRateLimit";
 import { buildDataResetAuditLog } from "@/utils/auditLog";
 import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, chunkDocumentIds } from "@/utils/dataReset";
 
@@ -14,6 +15,7 @@ export async function POST(request: NextRequest) {
     if (confirmText !== DATA_RESET_CONFIRM_TEXT) throw new Error("invalid-confirmation");
     const adminDb = getAdminDb();
     const now = new Date().toISOString();
+    await consumeScopedRateLimit(adminDb, "data-reset", actor.uid, now, { maxAttempts: 3 });
     const deletedCounts: Record<string, number> = {};
 
     for (const col of RESET_COLLECTIONS) {
@@ -38,6 +40,7 @@ export async function POST(request: NextRequest) {
     const status = message === "missing-token" ? 401
       : message === "admin-required" || message === "active-user-required" ? 403
       : message === "invalid-confirmation" ? 400
+      : message === "rate-limit-exceeded" ? 429
       : 500;
     return NextResponse.json({ error: message }, { status });
   }

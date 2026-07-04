@@ -1,4 +1,5 @@
 "use client";
+import { memo } from "react";
 import { useDroppable, useDraggable } from "@dnd-kit/core";
 import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
@@ -57,7 +58,9 @@ function DraggableCard({
   );
 }
 
-export function CalendarCell({
+// 달력 42셀이 드래그/토글 등 상위 상태 변화마다 통째로 리렌더되지 않도록 memo.
+// 버킷 배열(getDateBucket)과 셀 핸들러(useCallback)가 참조 안정이라 얕은 비교가 유효하다.
+export const CalendarCell = memo(function CalendarCell({
   date, dayNumber, isCurrentMonth, isToday, isHoliday,
   schedules, todos, coachShifts, layers, scheduleNameMode = "worker", onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
@@ -138,4 +141,4 @@ export function CalendarCell({
       </div>
     </div>
   );
-}
+});

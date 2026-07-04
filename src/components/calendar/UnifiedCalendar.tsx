@@ -507,16 +507,17 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
   const openCreateSchedule = (date: string) =>
     setScheduleModal({ isOpen: true, mode: "create", date, data: null });
-  const openEditSchedule = (s: Schedule) =>
-    setScheduleModal({ isOpen: true, mode: "edit", date: s.date, data: s });
+  // 셀에 내려가는 핸들러는 참조가 안정돼야 CalendarCell memo가 유효하다.
+  const openEditSchedule = useCallback((s: Schedule) =>
+    setScheduleModal({ isOpen: true, mode: "edit", date: s.date, data: s }), []);
   const openCreateTodo = (date: string) =>
     setTodoModal({ isOpen: true, mode: "create", date, data: null });
-  const openEditTodo = (t: Todo) =>
-    setTodoModal({ isOpen: true, mode: "edit", date: t.date, data: t });
+  const openEditTodo = useCallback((t: Todo) =>
+    setTodoModal({ isOpen: true, mode: "edit", date: t.date, data: t }), []);
   const openCreateCoach = (date: string) =>
     setCoachModal({ isOpen: true, mode: "create", date, data: null });
-  const openEditCoach = (s: HouseCoachShift) =>
-    setCoachModal({ isOpen: true, mode: "edit", date: s.date, data: s });
+  const openEditCoach = useCallback((s: HouseCoachShift) =>
+    setCoachModal({ isOpen: true, mode: "edit", date: s.date, data: s }), []);
 
   const handleActionSelect = (type: "schedule" | "todo" | "coach") => {
     if (!actionMenu) return;
@@ -525,11 +526,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     else openCreateCoach(actionMenu.date);
   };
 
-  const handleTodoToggle = async (id: string, isDone: boolean) => {
+  const handleTodoToggle = useCallback(async (id: string, isDone: boolean) => {
     if (!canWriteSelectedClient) return;
     try { await toggleTodoDone(id, isDone); }
     catch { toast.error("변경 중 오류가 발생했습니다."); }
-  };
+  }, [canWriteSelectedClient]);
 
   const prevMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1));
   const nextMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1));

@@ -1,4 +1,5 @@
 // src/components/calendar/cards/HouseCoachCard.tsx
+import { memo } from "react";
 import type { HouseCoachShift } from "@/types";
 
 interface Props {
@@ -7,7 +8,7 @@ interface Props {
   readOnly?: boolean;
 }
 
-export function HouseCoachCard({ shift, onClick, readOnly = false }: Props) {
+export const HouseCoachCard = memo(function HouseCoachCard({ shift, onClick, readOnly = false }: Props) {
   return (
     <button
       onClick={readOnly ? undefined : () => onClick(shift)}
@@ -27,4 +28,4 @@ export function HouseCoachCard({ shift, onClick, readOnly = false }: Props) {
       <span className="text-purple-500 shrink-0">{shift.startTime}</span>
     </button>
   );
-}
+});

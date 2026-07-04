@@ -5,6 +5,7 @@ import {
   subscribeClients,
   subscribeInactiveClients,
   saveClient,
+  saveClientsBatch,
   deleteClient,
   hardDeleteClient,
   subscribeStaffAndWorkers,
@@ -878,17 +879,20 @@ export function ClientList() {
 
     setCSVImporting(true);
     let successCount = 0;
-    const failedItems: { client: ParsedClient; error: string }[] = [];
+    let failedCount = 0;
 
-    for (const client of csvPreview) {
+    // N명 = N회 왕복이던 순차 저장을 서버 배치(청크당 트랜잭션 1회)로 전환.
+    // 청크 단위 전부-아니면-전무 — 실패 청크의 인원수만큼 실패로 집계된다.
+    const BATCH_SIZE = 200;
+    for (let start = 0; start < csvPreview.length; start += BATCH_SIZE) {
+      const chunk = csvPreview.slice(start, start + BATCH_SIZE);
       try {
-        await saveClient({ name: client.name, assignedStaffIds: [], isActive: true });
-        successCount++;
-      } catch (err) {
-        failedItems.push({
-          client,
-          error: err instanceof Error ? err.message : "오류 발생",
-        });
+        await saveClientsBatch(chunk.map((client) => ({
+          data: { name: client.name, assignedStaffIds: [], isActive: true },
+        })));
+        successCount += chunk.length;
+      } catch {
+        failedCount += chunk.length;
       }
     }
 
@@ -898,8 +902,8 @@ export function ClientList() {
     (document.querySelector('input[type="file"][data-csv-client]') as HTMLInputElement).value = "";
 
     toast.success(`${successCount}개의 대상자가 추가되었습니다.`);
-    if (failedItems.length > 0) {
-      toast.error(`${failedItems.length}개의 대상자 추가에 실패했습니다.`);
+    if (failedCount > 0) {
+      toast.error(`${failedCount}개의 대상자 추가에 실패했습니다.`);
     }
   };
 

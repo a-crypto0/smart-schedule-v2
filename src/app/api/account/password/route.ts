@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, requireActiveUser } from "@/lib/firebase-admin";
+import { consumeScopedRateLimit } from "@/lib/mutationRateLimit";
 import { buildUserAdminAuditLog } from "@/utils/auditLog";
 
 export const runtime = "nodejs";
@@ -7,6 +8,7 @@ export const runtime = "nodejs";
 function statusFor(message: string): number {
   if (message === "missing-token") return 401;
   if (message === "active-user-required") return 403;
+  if (message === "rate-limit-exceeded") return 429;
   if (message.startsWith("invalid-")) return 400;
   return 500;
 }
@@ -22,6 +24,7 @@ export async function POST(request: NextRequest) {
 
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
+    await consumeScopedRateLimit(adminDb, "password-change", user.uid, new Date().toISOString(), { maxAttempts: 5 });
     await adminAuth.updateUser(user.uid, { password: newPassword });
 
     const now = new Date().toISOString();

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomInt } from "node:crypto";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/lib/firebase-admin";
+import { consumeScopedRateLimit } from "@/lib/mutationRateLimit";
 import { buildUserAdminAuditLog } from "@/utils/auditLog";
 
 export const runtime = "nodejs";
@@ -23,6 +24,7 @@ export async function POST(request: NextRequest) {
     const newPassword = generateTempPassword();
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
+    await consumeScopedRateLimit(adminDb, "password-reset", actor.uid, new Date().toISOString(), { maxAttempts: 10 });
     const userRef = adminDb.collection("users").doc(uid);
     const userSnap = await userRef.get();
     if (!userSnap.exists) {
@@ -44,7 +46,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, newPassword });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    const status = message === "missing-token" ? 401 : message === "admin-required" || message === "active-user-required" ? 403 : 500;
+    const status = message === "missing-token" ? 401
+      : message === "admin-required" || message === "active-user-required" ? 403
+      : message === "rate-limit-exceeded" ? 429
+      : 500;
     return NextResponse.json({ error: message }, { status });
   }
 }

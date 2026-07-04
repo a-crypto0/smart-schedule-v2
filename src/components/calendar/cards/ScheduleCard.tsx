@@ -1,4 +1,5 @@
 // src/components/calendar/cards/ScheduleCard.tsx
+import { memo } from "react";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
 import { getCalendarDisplayHours } from "@/utils/workCalculation";
@@ -11,7 +12,7 @@ interface Props {
   nameMode?: ScheduleNameMode;
 }
 
-export function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker" }: Props) {
+export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker" }: Props) {
   const st = SERVICE_COLOR_STYLES[schedule.service] ?? DEFAULT_SERVICE_COLOR_STYLE;
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
   const { primary, secondary } = getScheduleDisplayName(schedule, nameMode);
@@ -42,4 +43,4 @@ export function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "
       </div>
     </button>
   );
-}
+});
