@@ -10,3 +10,6 @@ test-results/
 playwright-report/
 
 .vercel
+
+# Firestore JSON 백업 덤프 (scripts/export-firestore-json.js)
+backups/

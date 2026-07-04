@@ -3,13 +3,16 @@ import { useState } from "react";
 import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
+import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, RESET_COLLECTION_LABELS } from "@/utils/dataReset";
 import toast from "react-hot-toast";
 
 export function DataResetPanel() {
   const [loading, setLoading] = useState(false);
+  const [confirmInput, setConfirmInput] = useState("");
+  const confirmed = confirmInput === DATA_RESET_CONFIRM_TEXT;
 
   const handleReset = async () => {
-    if (!confirm("모든 데이터(근무, 일정, 대상자, 주거코치 근무)가 영구 삭제됩니다.\n\n정말 초기화하시겠습니까?")) return;
+    if (!confirmed) return;
     if (!confirm("마지막 확인: 되돌릴 수 없습니다. 계속하시겠습니까?")) return;
 
     setLoading(true);
@@ -18,15 +21,18 @@ export function DataResetPanel() {
       if (!token) throw new Error("missing-token");
       const response = await fetch("/api/admin/data-reset", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmText: confirmInput }),
       });
       if (!response.ok) {
         const error = await response.json();
         throw new Error(error.error || "data-reset-failed");
       }
+      setConfirmInput("");
       toast.success("모든 데이터가 초기화됐습니다.");
-    } catch {
-      toast.error("초기화 중 오류가 발생했습니다.");
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      toast.error(code ? `초기화 중 오류가 발생했습니다. (${code})` : "초기화 중 오류가 발생했습니다.");
     } finally {
       setLoading(false);
     }
@@ -37,7 +43,7 @@ export function DataResetPanel() {
       {/* Header */}
       <SettingsPanelHeader
         title="데이터 관리"
-        description="시스템 데이터를 초기화하거나 백업합니다"
+        description="시스템 데이터를 초기화합니다"
       />
 
       {/* Warning Card */}
@@ -53,50 +59,49 @@ export function DataResetPanel() {
             <p className="text-sm text-destructive/80 mb-4">
               다음 운영 데이터가 영구적으로 삭제됩니다:
             </p>
-            <ul className="text-sm text-destructive/70 space-y-1 mb-4">
-              <li className="flex items-center gap-2">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-                모든 근무 일정
-              </li>
-              <li className="flex items-center gap-2">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-                모든 일정(Todo)
-              </li>
-              <li className="flex items-center gap-2">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-                모든 대상자 정보
-              </li>
-              <li className="flex items-center gap-2">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-                모든 주거코치 근무
-              </li>
-              <li className="flex items-center gap-2">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-                반복 패턴, 공휴일, 단가표, 근무 저장 잠금
-              </li>
+            <ul className="text-sm text-destructive/70 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 mb-4">
+              {RESET_COLLECTIONS.map((col) => (
+                <li key={col} className="flex items-center gap-2">
+                  <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                  {RESET_COLLECTION_LABELS[col]}
+                </li>
+              ))}
             </ul>
-            <div className="flex items-center gap-3 pt-2 border-t border-destructive/20">
+            <div className="flex flex-col gap-1.5 pt-2 border-t border-destructive/20">
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                계정(사용자)은 삭제되지 않습니다
+                계정(사용자)·감사 로그·월 시급 기록은 삭제되지 않습니다
+              </div>
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                자동 백업 기능은 없습니다. 실행 전 Firebase 백업(예약 내보내기/PITR) 상태를 확인하세요.
               </div>
             </div>
           </div>
         </div>
-        <div className="mt-4 pt-4 border-t border-destructive/20">
-          <Button variant="danger" size="sm" onClick={handleReset} disabled={loading}>
+        <div className="mt-4 pt-4 border-t border-destructive/20 space-y-3">
+          <div>
+            <label htmlFor="data-reset-confirm" className="form-label text-destructive">
+              초기화하려면 아래에 <span className="font-semibold">&quot;{DATA_RESET_CONFIRM_TEXT}&quot;</span> 를 입력하세요
+            </label>
+            <input
+              id="data-reset-confirm"
+              type="text"
+              className="form-input max-w-xs"
+              value={confirmInput}
+              onChange={(event) => setConfirmInput(event.target.value)}
+              placeholder={DATA_RESET_CONFIRM_TEXT}
+              autoComplete="off"
+              disabled={loading}
+            />
+          </div>
+          <Button variant="danger" size="sm" onClick={handleReset} disabled={loading || !confirmed}>
             {loading ? (
               <span className="flex items-center gap-1.5">
                 <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">

@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { buildDataResetAuditLog } from "@/utils/auditLog";
-import { RESET_COLLECTIONS, chunkDocumentIds } from "@/utils/dataReset";
+import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, chunkDocumentIds } from "@/utils/dataReset";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
+    // 되돌릴 수 없는 전체 삭제이므로 UI 확인 문구를 서버에서도 재검증한다.
+    const body = await request.json().catch(() => null);
+    const confirmText = body && typeof body === "object" ? (body as Record<string, unknown>).confirmText : undefined;
+    if (confirmText !== DATA_RESET_CONFIRM_TEXT) throw new Error("invalid-confirmation");
     const adminDb = getAdminDb();
     const now = new Date().toISOString();
     const deletedCounts: Record<string, number> = {};
@@ -31,7 +35,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, deletedCounts });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
-    const status = message === "missing-token" ? 401 : message === "admin-required" || message === "active-user-required" ? 403 : 500;
+    const status = message === "missing-token" ? 401
+      : message === "admin-required" || message === "active-user-required" ? 403
+      : message === "invalid-confirmation" ? 400
+      : 500;
     return NextResponse.json({ error: message }, { status });
   }
 }

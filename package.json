@@ -16,6 +16,7 @@
     "migrate:roles": "node scripts/migrate-roles.js",
     "migrate:day-activity-extended": "node scripts/migrate-day-activity-extended.js",
     "migrate:type-a-bonus-cap": "node scripts/migrate-type-a-bonus-cap.js",
+    "backup:export": "node scripts/export-firestore-json.js",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run tests/firestore/firestore.rules.test.ts\"",
     "check:roles": "node scripts/check-roles-data.js",
     "measure:schedule-api": "node scripts/measure-schedule-api-load.js",
