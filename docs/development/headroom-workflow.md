@@ -24,8 +24,8 @@ PowerShell sessions. Codex's bundled Python runtime is available and Headroom
 CLI is installed there:
 
 ```powershell
-$Python = "C:\Users\민경배\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
-$Headroom = "C:\Users\민경배\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Scripts\headroom.exe"
+$Python = "C:\Users\<사용자>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
+$Headroom = "C:\Users\<사용자>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Scripts\headroom.exe"
 ```
 
 Installed package state:
@@ -52,7 +52,7 @@ Codex wrapping.
 Then start future Codex work from the repository root:
 
 ```powershell
-cd C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes
+cd work/smart-schedule-v2
 & $Headroom wrap codex --memory
 ```
 
@@ -81,13 +81,13 @@ before changing the rules.
 After a meaningful debugging session, run Headroom learning in dry-run mode:
 
 ```powershell
-& $Headroom learn --project C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes
+& $Headroom learn --project work/smart-schedule-v2
 ```
 
 Only apply the learned section after reviewing it:
 
 ```powershell
-& $Headroom learn --project C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes --apply
+& $Headroom learn --project work/smart-schedule-v2 --apply
 ```
 
 Review any generated changes before committing. Do not let generated learnings

@@ -6,9 +6,9 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 작업 경로 | `work/smart-schedule-v2` |
-| 작업 브랜치 | `master` |
-| 기준 커밋 | `0d52603 chore: refresh dependency lockfile audit fixes` + 현재 working tree |
+| 저장소 | `a-crypto0/smart-schedule-v2` |
+| 작업 경로 | 로컬 체크아웃 (예: `work/smart-schedule-v2`) |
+| 기본 브랜치 | `master` |
 | 런타임 | Next.js 15.5.x, React 19, TypeScript, Firebase Auth/Firestore |
 | 배포 대상 | Vercel + Firebase |
 
@@ -17,21 +17,21 @@
 - 서버 API 경계: clients, schedules, todos, houseCoachShifts, patterns, holidays/settings API key, unitPrices, staffAttendance, admin accounts, data reset.
 - Firestore Rules: 운영 컬렉션의 브라우저 직접 쓰기 차단, auditLogs 클라이언트 쓰기 차단, users list 축소.
 - 감사 로그: client/schedule/todo/houseCoachShift/pattern/holiday/unitPrice/staffAttendance/admin/data-reset 작업 기록.
-- 운영 기능: 통합 달력, DnD 이동/복사, 센터 공통 todo, 반복 패턴 적용, 직원 근태, 급여 CSV, A4 가로 PDF 저장/브라우저 인쇄 분리.
-- 성능: PDF 관련 무거운 의존성은 동적 import로 분리되어 `/calendar` First Load JS가 약 267kB입니다.
+- 운영 기능: 통합 달력, DnD 이동/복사, 센터 공통 todo, 반복 패턴 적용, 직원 근태, 급여 CSV, 달력 브라우저 인쇄(인쇄 대화상자에서 "PDF로 저장" 선택 시 한글이 정상 출력됩니다).
+- 성능: 한글이 깨지던 html2canvas·jsPDF 기반 PDF 내보내기는 네이티브 인쇄로 단일화하며 관련 의존성(`jspdf`·`html2canvas`·`jspdf-autotable`)을 제거했습니다. `/calendar` First Load JS는 약 295kB입니다.
 - 최적화: 달력 날짜별 항목 bucket, 대상자 담당자 lookup, SummaryPanel 대상자별 schedule grouping을 순수 유틸로 분리했습니다.
 - 운영 배포 게이트: Preview/Production release verify, 역할별 smoke, 일정 API 읽기 후보 측정, Playwright 핵심 화면/접근성 검증을 자동화합니다.
 
 ## 검증 결과
 
-2026-06-19 기준 최신 로컬 검증:
+2026-07-05 기준 최신 로컬 검증:
 
 | 명령 | 결과 |
 | --- | --- |
 | `npm.cmd run lint` | 통과 |
-| `npm.cmd test` | 통과: 31 files / 144 tests |
+| `npm.cmd test` | 통과: 35 files / 194 tests |
 | `npm.cmd run build` | 통과: Next.js production build |
-| `npm.cmd run test:rules` | 통과: 23 tests |
+| `npm.cmd run test:rules` | 통과: 24 tests |
 | `npm.cmd audit --audit-level=high` | 통과: high 없음 |
 | `git diff --check` | 통과 |
 | `npm.cmd run smoke:http` | 통과: 더미 public Firebase env로 `/login`, `/dashboard`, `/calendar`, `/settings` 200 |
@@ -59,8 +59,8 @@
 Headroom은 앱 런타임 의존성이 아니라 개발 보조 도구입니다. `package.json`에는 넣지 않습니다.
 
 ```powershell
-$Headroom = "C:\Users\민경배\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Scripts\headroom.exe"
-cd C:\Users\민경배\Documents\Codex\2026-06-19\prior-conversation-with-codex-conversation-role\work\smart-schedule-v2
+$Headroom = "C:\Users\<사용자>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Scripts\headroom.exe"
+cd work/smart-schedule-v2
 & $Headroom wrap codex --memory
 ```
 

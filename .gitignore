@@ -11,5 +11,9 @@ playwright-report/
 
 .vercel
 
+# Claude Code 로컬 설정과 임시 worktree (개발자/머신 종속, 공유하지 않음)
+.claude/settings.local.json
+.claude/worktrees/
+
 # Firestore JSON 백업 덤프 (scripts/export-firestore-json.js)
 backups/
