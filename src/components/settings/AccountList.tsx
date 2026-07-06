@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { subscribeAllUsers, subscribeClients, saveClientsBatch, createAccount, updateAccount, toggleUserActive, resetAccountPassword } from "@/services/settings.service";
+import { subscribeAllUsers, subscribeClients, saveClientsBatch, createAccount, updateAccount, toggleUserActive, resetAccountPassword, resolveSignupRequest } from "@/services/settings.service";
 import { ROLE_LABELS, formatRoleLabels } from "@/constants";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -333,6 +333,23 @@ export function AccountList() {
     }
   };
 
+  const [resolvingUid, setResolvingUid] = useState<string | null>(null);
+
+  const handleResolveSignup = async (account: AppUser, action: "approve" | "reject") => {
+    if (action === "reject" && !confirm(`${account.name}(${account.loginId})님의 가입 신청을 거절하시겠습니까?\n계정이 삭제되며, 같은 아이디로 다시 신청할 수 있습니다.`)) {
+      return;
+    }
+    setResolvingUid(account.uid);
+    try {
+      await resolveSignupRequest(account.uid, action);
+      toast.success(action === "approve" ? `${account.name}님의 가입을 승인했습니다.` : "가입 신청을 거절했습니다.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "처리 중 오류가 발생했습니다.");
+    } finally {
+      setResolvingUid(null);
+    }
+  };
+
   const handleResetPasswordClick = (uid: string, name: string) => {
     setResetPasswordState({
       isOpen: true,
@@ -384,9 +401,12 @@ export function AccountList() {
     if (normalizedQuery && !`${a.name} ${a.loginId}`.toLowerCase().includes(normalizedQuery)) return false;
     return true;
   };
-  const totalActiveAll = accounts.filter((a) => a.isActive).length;
-  const activeAccounts = accounts.filter((a) => a.isActive && matchesFilter(a));
-  const inactiveAccounts = accounts.filter((a) => !a.isActive && matchesFilter(a));
+  // 가입 승인 대기 계정은 활성/비활성 목록과 분리해 별도 섹션으로 보여준다.
+  const isPending = (a: AppUser) => a.approvalStatus === "pending";
+  const pendingAccounts = accounts.filter(isPending);
+  const totalActiveAll = accounts.filter((a) => a.isActive && !isPending(a)).length;
+  const activeAccounts = accounts.filter((a) => a.isActive && !isPending(a) && matchesFilter(a));
+  const inactiveAccounts = accounts.filter((a) => !a.isActive && !isPending(a) && matchesFilter(a));
   const visibleActive = activeAccounts.slice(0, visibleCount);
   const hiddenActiveCount = activeAccounts.length - visibleActive.length;
 
@@ -400,7 +420,7 @@ export function AccountList() {
       {/* Header */}
       <SettingsPanelHeader
         title="계정 관리"
-        description={`총 ${accounts.length}개 계정 (활성 ${totalActiveAll}명)`}
+        description={`총 ${accounts.length}개 계정 (활성 ${totalActiveAll}명${pendingAccounts.length > 0 ? `, 승인 대기 ${pendingAccounts.length}명` : ""})`}
         actions={
           <Button size="sm" onClick={() => setShowAddForm(!showAddForm)}>
             {showAddForm ? "취소" : "+ 계정 추가"}
@@ -601,6 +621,53 @@ export function AccountList() {
           })}
         </div>
       </div>
+
+      {/* 가입 승인 대기 (회원가입 신청) */}
+      {pendingAccounts.length > 0 && (
+        <div>
+          <h4 className="settings-label mb-2">가입 승인 대기 ({pendingAccounts.length})</h4>
+          <ul className="divide-y divide-amber-200 rounded-xl border border-amber-300 bg-amber-50/50 overflow-hidden">
+            {pendingAccounts.map((a) => (
+              <li key={a.uid} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 font-medium text-sm shrink-0">
+                    {a.name.charAt(0)}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-medium text-foreground truncate">{a.name}</span>
+                      {getUserRoles(a).map((r) => (
+                        <span key={r} className={`text-xs px-1.5 py-0.5 rounded border font-medium ${ROLE_BADGES[r]}`}>
+                          {ROLE_LABELS[r]}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {a.loginId} · 신청 {new Date(a.createdAt).toLocaleDateString("ko-KR")}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    size="sm"
+                    onClick={() => handleResolveSignup(a, "approve")}
+                    disabled={resolvingUid === a.uid}
+                  >
+                    {resolvingUid === a.uid ? "처리 중..." : "승인"}
+                  </Button>
+                  <button
+                    onClick={() => handleResolveSignup(a, "reject")}
+                    disabled={resolvingUid === a.uid}
+                    className="text-xs text-destructive/70 hover:text-destructive disabled:opacity-50 transition-colors"
+                  >
+                    거절
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Active Accounts */}
       <div>

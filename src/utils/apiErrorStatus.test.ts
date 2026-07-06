@@ -8,6 +8,7 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("editor-required")).toBe(403);
     expect(apiErrorStatus("active-user-required")).toBe(403);
     expect(apiErrorStatus("unassigned-client")).toBe(403);
+    expect(apiErrorStatus("admin-role-forbidden")).toBe(403);
   });
 
   it("maps rate limits to 429", () => {
@@ -20,6 +21,8 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("client-not-found")).toBe(404);
     expect(apiErrorStatus("house-coach-shift-overlap")).toBe(409);
     expect(apiErrorStatus("client-has-records")).toBe(409);
+    expect(apiErrorStatus("login-id-taken")).toBe(409);
+    expect(apiErrorStatus("signup-not-pending")).toBe(409);
   });
 
   it("maps validation errors to 400", () => {

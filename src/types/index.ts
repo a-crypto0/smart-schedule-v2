@@ -20,6 +20,11 @@ export interface AppUser {
   isActive: boolean;
   // true면 첫 로그인(또는 관리자 초기화) 후 본인이 비밀번호를 변경할 때까지 강제한다.
   mustChangePassword?: boolean;
+  // 자가 회원가입 승인 상태. "pending"이면 Auth 계정도 disabled라 로그인 불가.
+  // 관리자 생성 계정·레거시 문서는 필드가 없으며 승인된 것으로 취급한다.
+  approvalStatus?: "pending" | "approved";
+  approvedAt?: ISOTimestamp;
+  approvedBy?: string; // 승인한 관리자 uid
   createdAt: ISOTimestamp;
 }
 

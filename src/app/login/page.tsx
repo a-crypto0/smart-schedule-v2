@@ -37,8 +37,14 @@ export default function LoginPage() {
     try {
       await login(loginId, password);
       router.replace("/dashboard");
-    } catch {
-      setErrors({ form: "아이디 또는 비밀번호가 올바르지 않습니다." });
+    } catch (err) {
+      // 회원가입 승인 전(또는 관리자가 비활성화한) 계정은 Auth가 disabled 상태다.
+      const code = (err as { code?: string } | null)?.code;
+      setErrors({
+        form: code === "auth/user-disabled"
+          ? "관리자 승인 대기 중이거나 비활성화된 계정입니다. 센터 관리자에게 문의해주세요."
+          : "아이디 또는 비밀번호가 올바르지 않습니다.",
+      });
     } finally {
       setLoading(false);
     }
@@ -113,6 +119,12 @@ export default function LoginPage() {
 
         {/* Footer */}
         <div className="mt-6 space-y-3 text-center text-sm text-muted-foreground">
+          <p>
+            계정이 없으신가요?{" "}
+            <a href="/signup" className="text-primary font-medium hover:underline">
+              회원가입
+            </a>
+          </p>
           <p>
             처음 사용하시나요?{" "}
             <a href="/setup" className="text-primary font-medium hover:underline">
