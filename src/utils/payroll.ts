@@ -1,7 +1,12 @@
 import type { HouseCoachDayType, HouseCoachShift, Schedule } from "@/types";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import { calcBreakMinutes } from "./workCalculation";
-import { calcCoachShiftHours, coachShiftDayType, type CoachMonthlyInput } from "./coachPayroll";
+import {
+  calcCoachShiftHours,
+  coachShiftDayType,
+  type CoachMonthlyInput,
+  type CoachPayrollSummary,
+} from "./coachPayroll";
 import { calcAmount, resolveRate, type RateSheetValues } from "./rateSheet";
 
 const PAYROLL_SCHEDULE_SERVICES = new Set(["돌봄코치", "일용근로"]);
@@ -367,6 +372,7 @@ export function buildPayrollCsv(
   summary: PayrollSummary,
   period: { year: number; month: number },
   sheet?: RateSheetValues,
+  coachPay?: CoachPayrollSummary,
 ): string {
   const withPay = Boolean(sheet);
   const pay = sheet ? applyPayrollRates(summary, sheet) : null;
@@ -430,6 +436,42 @@ export function buildPayrollCsv(
     summary.total.totalPayableHours,
     ...(withPay ? ["", pay?.totalPay ?? 0] : []),
   ]));
+
+  if (coachPay && coachPay.rows.length > 0) {
+    lines.push("");
+    lines.push(`주거코치 월급여 (공휴일 ${coachPay.holidayCount}일 기준)`);
+    lines.push(csvRow([
+      "주거코치", "근무일수", "근로시간", "연장", "야간", "휴일근로", "연차(일)", "소정근로(h/일)", "시급",
+      "기본급", "연장수당", "야간수당", "휴일근로수당", "주휴수당", "유급휴일수당", "연차수당", "추가급여", "총급여",
+    ]));
+    for (const row of coachPay.rows) {
+      lines.push(csvRow([
+        row.coachName,
+        row.workDays,
+        row.workHours,
+        row.overtimeHours,
+        row.nightHours,
+        row.holidayWorkHours,
+        row.annualLeaveDays,
+        row.dailyContractHours,
+        row.hourlyWage,
+        row.basePay,
+        row.overtimePay,
+        row.nightPay,
+        row.holidayWorkPay,
+        row.weeklyRestPay,
+        row.paidHolidayPay,
+        row.annualLeavePay,
+        row.extraPay,
+        row.totalPay,
+      ]));
+    }
+    lines.push(csvRow([
+      "합계", "", "", "", "", "", "", "", "",
+      "", "", "", "", "", "", "", "",
+      coachPay.totalPay,
+    ]));
+  }
 
   return lines.join("\n");
 }
