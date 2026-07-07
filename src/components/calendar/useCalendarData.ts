@@ -11,14 +11,14 @@ import {
   fetchSchedulesByDateRangeForUser,
 } from "@/services/schedule.service";
 import { subscribeTodosByMonthForUser } from "@/services/todo.service";
-import { subscribeHouseCoachShiftsByMonth } from "@/services/house-coach.service";
+import { subscribeHouseCoachConfig, subscribeHouseCoachShiftsByMonth } from "@/services/house-coach.service";
 import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
 import { subscribeHolidaysByYear, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
 import { getAssignedClients, getVisibleClientScope, historicalCacheKey } from "@/utils/permissions";
 import { canReadAllClients, hasAnyRole, hasRole } from "@/utils/roles";
 import type {
-  AppUser, Client, Holiday, HouseCoachShift, Pattern, Schedule, Todo, Worker,
+  AppUser, Client, Holiday, HouseCoachConfig, HouseCoachShift, Pattern, Schedule, Todo, Worker,
 } from "@/types";
 
 export function useCalendarData(
@@ -30,6 +30,7 @@ export function useCalendarData(
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
   const [coachShifts, setCoachShifts] = useState<HouseCoachShift[]>([]);
+  const [coachConfig, setCoachConfig] = useState<HouseCoachConfig | null>(null);
   const [clients, setClients] = useState<Client[]>([]);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [coaches, setCoaches] = useState<Worker[]>([]);
@@ -60,6 +61,15 @@ export function useCalendarData(
     }
     return () => unsubs.forEach((u) => u());
   }, [year, month, user, visibleClientScope]);
+
+  // 근무 코드 프리셋(모달 프리셋 선택용) — rules상 admin/staff/coach만 읽을 수 있다
+  useEffect(() => {
+    if (!canReadAllClients(user)) {
+      setCoachConfig(null);
+      return;
+    }
+    return subscribeHouseCoachConfig(setCoachConfig);
+  }, [user]);
 
   useEffect(() => {
     return subscribeClientsForUser(user, setClients);
@@ -158,6 +168,7 @@ export function useCalendarData(
     schedules,
     todos,
     coachShifts,
+    coachConfig,
     clients,
     workers,
     coaches,
