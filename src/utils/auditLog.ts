@@ -21,7 +21,10 @@ export type UserAdminAuditAction =
   | "admin.account.update"
   | "admin.user.active.update"
   | "admin.password.reset"
-  | "account.password.change";
+  | "account.password.change"
+  | "user.signup.request"
+  | "admin.signup.approve"
+  | "admin.signup.reject";
 export type SystemAdminAuditAction = "admin.data.reset";
 export type AuditAction =
   | ScheduleAuditAction

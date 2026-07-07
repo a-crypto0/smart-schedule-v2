@@ -31,6 +31,9 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "admin.user.active.update": "계정 활성 상태 변경",
   "admin.password.reset": "비밀번호 초기화",
   "account.password.change": "비밀번호 변경",
+  "user.signup.request": "회원가입 신청",
+  "admin.signup.approve": "가입 승인",
+  "admin.signup.reject": "가입 거절",
   "admin.data.reset": "데이터 초기화",
 };
 

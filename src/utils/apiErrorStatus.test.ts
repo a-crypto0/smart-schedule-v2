@@ -20,6 +20,8 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("client-not-found")).toBe(404);
     expect(apiErrorStatus("house-coach-shift-overlap")).toBe(409);
     expect(apiErrorStatus("client-has-records")).toBe(409);
+    expect(apiErrorStatus("login-id-taken")).toBe(409);
+    expect(apiErrorStatus("signup-not-pending")).toBe(409);
   });
 
   it("maps validation errors to 400", () => {

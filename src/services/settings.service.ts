@@ -251,6 +251,20 @@ export async function changeOwnPassword(newPassword: string): Promise<void> {
   }
 }
 
+// 회원가입 신청 승인/거절 — admin 전용. reject는 Auth 계정과 문서를 삭제한다.
+// approve 시 roles를 함께 보내면 승인하면서 역할을 조정한다(생략 시 신청 역할 유지).
+export async function resolveSignupRequest(
+  uid: string,
+  action: "approve" | "reject",
+  roles?: UserRole[],
+): Promise<void> {
+  const response = await requestJson(`/api/admin/users/${uid}/approval`, {
+    method: "POST",
+    body: JSON.stringify({ action, ...(roles && { roles }) }),
+  });
+  await assertOk(response, "Failed to resolve signup request");
+}
+
 export async function toggleUserActive(uid: string, isActive: boolean): Promise<void> {
   const idToken = await getRequiredIdToken();
   const response = await fetch(`/api/admin/users/${uid}/active`, {

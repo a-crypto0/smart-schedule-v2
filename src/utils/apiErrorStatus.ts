@@ -11,12 +11,18 @@ const FORBIDDEN_CODES = new Set([
   "unassigned-client",
 ]);
 
+const CONFLICT_CODES = new Set([
+  "client-has-records",
+  "login-id-taken",
+  "signup-not-pending",
+]);
+
 export function apiErrorStatus(message: string): number {
   if (message === "missing-token") return 401;
   if (FORBIDDEN_CODES.has(message)) return 403;
   if (message === "rate-limit-exceeded" || message === "schedule-rate-limit-exceeded") return 429;
   if (message.endsWith("-not-found")) return 404;
-  if (message.endsWith("-overlap") || message === "client-has-records") return 409;
+  if (message.endsWith("-overlap") || CONFLICT_CODES.has(message)) return 409;
   if (message.startsWith("invalid-") || message === "cannot-remove-own-admin") return 400;
   return 500;
 }
