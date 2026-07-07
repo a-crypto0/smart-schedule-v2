@@ -5,7 +5,6 @@ const valid = {
   loginId: "worker01",
   password: "secret1",
   name: "홍길동",
-  roles: ["worker"],
 };
 
 describe("validateSignupInput", () => {
@@ -14,25 +13,11 @@ describe("validateSignupInput", () => {
       loginId: "worker01",
       password: "secret1",
       name: "홍길동",
-      roles: ["worker"],
     });
   });
 
-  it("겸직(코치+지원인력) 신청을 허용하고 우선순위 순으로 정렬한다", () => {
-    expect(validateSignupInput({ ...valid, roles: ["worker", "coach", "worker"] }).roles)
-      .toEqual(["coach", "worker"]);
-  });
-
-  it("admin 역할 신청은 절대 거부한다", () => {
-    expect(() => validateSignupInput({ ...valid, roles: ["admin"] })).toThrow("admin-role-forbidden");
-    // 다른 역할에 끼워 넣어도 거부
-    expect(() => validateSignupInput({ ...valid, roles: ["worker", "admin"] })).toThrow("admin-role-forbidden");
-  });
-
-  it("유효한 역할이 없으면 invalid-roles", () => {
-    expect(() => validateSignupInput({ ...valid, roles: [] })).toThrow("invalid-roles");
-    expect(() => validateSignupInput({ ...valid, roles: ["superuser"] })).toThrow("invalid-roles");
-    expect(() => validateSignupInput({ ...valid, roles: undefined })).toThrow("invalid-roles");
+  it("역할 입력은 받지 않는다 — admin을 넣어 보내도 결과에 포함되지 않는다", () => {
+    expect(validateSignupInput({ ...valid, roles: ["admin"], role: "admin" })).toEqual(valid);
   });
 
   it("아이디는 영문+숫자 3~20자만 허용한다", () => {

@@ -6,16 +6,13 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { requestSignup } from "@/services/signup.service";
-import { SIGNUP_ALLOWED_ROLES, LOGIN_ID_PATTERN, PASSWORD_MIN_LENGTH } from "@/utils/signup";
-import { ROLE_LABELS } from "@/constants";
-import type { UserRole } from "@/types";
+import { LOGIN_ID_PATTERN, PASSWORD_MIN_LENGTH } from "@/utils/signup";
 
 interface FieldErrors {
   name?: string;
   loginId?: string;
   password?: string;
   passwordConfirm?: string;
-  roles?: string;
   form?: string;
 }
 
@@ -24,8 +21,6 @@ const SERVER_ERROR_LABELS: Record<string, string> = {
   "invalid-login-id": "아이디는 영문+숫자 3~20자여야 합니다.",
   "invalid-password": `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다.`,
   "invalid-name": "이름을 올바르게 입력해주세요.",
-  "invalid-roles": "역할을 1개 이상 선택해주세요.",
-  "admin-role-forbidden": "관리자 역할로는 가입할 수 없습니다.",
   "rate-limit-exceeded": "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.",
 };
 
@@ -37,7 +32,6 @@ export default function SignupPage() {
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
-  const [roles, setRoles] = useState<UserRole[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -47,9 +41,6 @@ export default function SignupPage() {
     return null;
   }
 
-  const toggleRole = (role: UserRole) =>
-    setRoles((prev) => (prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]));
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: FieldErrors = {};
@@ -57,13 +48,12 @@ export default function SignupPage() {
     if (!LOGIN_ID_PATTERN.test(loginId.trim())) next.loginId = "영문+숫자 3~20자로 입력해주세요.";
     if (password.length < PASSWORD_MIN_LENGTH) next.password = `${PASSWORD_MIN_LENGTH}자 이상 입력해주세요.`;
     if (password !== passwordConfirm) next.passwordConfirm = "비밀번호가 일치하지 않습니다.";
-    if (roles.length === 0) next.roles = "역할을 1개 이상 선택해주세요.";
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
     setLoading(true);
     try {
-      await requestSignup({ loginId: loginId.trim(), password, name: name.trim(), roles });
+      await requestSignup({ loginId: loginId.trim(), password, name: name.trim() });
       setSubmitted(true);
     } catch (err) {
       const code = err instanceof Error ? err.message : "";
@@ -174,30 +164,9 @@ export default function SignupPage() {
               />
               {errors.passwordConfirm && <p className="form-error">{errors.passwordConfirm}</p>}
             </div>
-            <div>
-              <p className="form-label">역할 (여러 개 선택 가능 — 겸직 지원)</p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="역할 선택">
-                {SIGNUP_ALLOWED_ROLES.map((role) => {
-                  const checked = roles.includes(role);
-                  return (
-                    <button
-                      key={role}
-                      type="button"
-                      onClick={() => toggleRole(role)}
-                      aria-pressed={checked}
-                      className={`px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${
-                        checked
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-card text-muted-foreground border-border hover:border-primary/50"
-                      }`}
-                    >
-                      {ROLE_LABELS[role]}
-                    </button>
-                  );
-                })}
-              </div>
-              {errors.roles && <p className="form-error">{errors.roles}</p>}
-            </div>
+            <p className="text-xs text-muted-foreground">
+              역할은 관리자가 가입을 승인하면서 지정합니다.
+            </p>
             <p className="text-xs text-muted-foreground">
               가입 신청 시{" "}
               <Link href="/terms" className="text-primary hover:underline">

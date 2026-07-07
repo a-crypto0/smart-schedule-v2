@@ -334,14 +334,31 @@ export function AccountList() {
   };
 
   const [resolvingUid, setResolvingUid] = useState<string | null>(null);
+  // 승인 전에 관리자가 조정한 역할(가입은 항상 worker로 신청됨). 미조정 시 신청 역할 그대로.
+  const [pendingRoles, setPendingRoles] = useState<Record<string, UserRole[]>>({});
+
+  const rolesForPending = (account: AppUser): UserRole[] =>
+    pendingRoles[account.uid] ?? getUserRoles(account);
+
+  const togglePendingRole = (account: AppUser, role: UserRole) =>
+    setPendingRoles((prev) => {
+      const current = prev[account.uid] ?? getUserRoles(account);
+      const next = current.includes(role) ? current.filter((r) => r !== role) : [...current, role];
+      return { ...prev, [account.uid]: next };
+    });
 
   const handleResolveSignup = async (account: AppUser, action: "approve" | "reject") => {
     if (action === "reject" && !confirm(`${account.name}(${account.loginId})님의 가입 신청을 거절하시겠습니까?\n계정이 삭제되며, 같은 아이디로 다시 신청할 수 있습니다.`)) {
       return;
     }
+    const roles = rolesForPending(account);
+    if (action === "approve" && roles.length === 0) {
+      toast.error("역할을 1개 이상 선택해주세요.");
+      return;
+    }
     setResolvingUid(account.uid);
     try {
-      await resolveSignupRequest(account.uid, action);
+      await resolveSignupRequest(account.uid, action, action === "approve" ? roles : undefined);
       toast.success(action === "approve" ? `${account.name}님의 가입을 승인했습니다.` : "가입 신청을 거절했습니다.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "처리 중 오류가 발생했습니다.");
@@ -628,40 +645,58 @@ export function AccountList() {
           <h4 className="settings-label mb-2">가입 승인 대기 ({pendingAccounts.length})</h4>
           <ul className="divide-y divide-amber-200 rounded-xl border border-amber-300 bg-amber-50/50 overflow-hidden">
             {pendingAccounts.map((a) => (
-              <li key={a.uid} className="flex items-center justify-between gap-3 px-4 py-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 font-medium text-sm shrink-0">
-                    {a.name.charAt(0)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-medium text-foreground truncate">{a.name}</span>
-                      {getUserRoles(a).map((r) => (
-                        <span key={r} className={`text-xs px-1.5 py-0.5 rounded border font-medium ${ROLE_BADGES[r]}`}>
-                          {ROLE_LABELS[r]}
-                        </span>
-                      ))}
+              <li key={a.uid} className="px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 font-medium text-sm shrink-0">
+                      {a.name.charAt(0)}
                     </div>
-                    <span className="text-xs text-muted-foreground">
-                      {a.loginId} · 신청 {new Date(a.createdAt).toLocaleDateString("ko-KR")}
-                    </span>
+                    <div className="min-w-0">
+                      <span className="text-sm font-medium text-foreground truncate block">{a.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {a.loginId} · 신청 {new Date(a.createdAt).toLocaleDateString("ko-KR")}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      onClick={() => handleResolveSignup(a, "approve")}
+                      disabled={resolvingUid === a.uid}
+                    >
+                      {resolvingUid === a.uid ? "처리 중..." : "승인"}
+                    </Button>
+                    <button
+                      onClick={() => handleResolveSignup(a, "reject")}
+                      disabled={resolvingUid === a.uid}
+                      className="text-xs text-destructive/70 hover:text-destructive disabled:opacity-50 transition-colors"
+                    >
+                      거절
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    onClick={() => handleResolveSignup(a, "approve")}
-                    disabled={resolvingUid === a.uid}
-                  >
-                    {resolvingUid === a.uid ? "처리 중..." : "승인"}
-                  </Button>
-                  <button
-                    onClick={() => handleResolveSignup(a, "reject")}
-                    disabled={resolvingUid === a.uid}
-                    className="text-xs text-destructive/70 hover:text-destructive disabled:opacity-50 transition-colors"
-                  >
-                    거절
-                  </button>
+                {/* 승인할 역할 — 가입은 지원인력으로 신청되므로 필요 시 여기서 조정 후 승인 */}
+                <div className="flex flex-wrap items-center gap-1.5 pl-11">
+                  <span className="text-xs text-muted-foreground mr-0.5">승인할 역할:</span>
+                  {ROLES.map((r) => {
+                    const checked = rolesForPending(a).includes(r);
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => togglePendingRole(a, r)}
+                        disabled={resolvingUid === a.uid}
+                        aria-pressed={checked}
+                        className={`px-2 py-1 rounded-lg text-xs font-medium border transition-colors disabled:opacity-50 ${
+                          checked
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-card text-muted-foreground border-border hover:border-primary/50"
+                        }`}
+                      >
+                        {ROLE_LABELS[r]}
+                      </button>
+                    );
+                  })}
                 </div>
               </li>
             ))}

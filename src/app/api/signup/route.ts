@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 import { consumeScopedRateLimit } from "@/lib/mutationRateLimit";
 import { buildUserAdminAuditLog } from "@/utils/auditLog";
-import { primaryRole } from "@/utils/roles";
 import { validateSignupInput } from "@/utils/signup";
 import { apiErrorStatus } from "@/utils/apiErrorStatus";
 
@@ -51,12 +50,13 @@ export async function POST(request: NextRequest) {
       });
       createdUid = credential.uid;
 
+      // 역할은 항상 지원인력으로 신청되고, 관리자가 승인하면서 조정한다.
       const userData = {
         uid: credential.uid,
         loginId: input.loginId,
         name: input.name,
-        role: primaryRole({ roles: input.roles })!,
-        roles: input.roles,
+        role: "worker" as const,
+        roles: ["worker"],
         email,
         isActive: false,
         approvalStatus: "pending" as const,

@@ -8,7 +8,6 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("editor-required")).toBe(403);
     expect(apiErrorStatus("active-user-required")).toBe(403);
     expect(apiErrorStatus("unassigned-client")).toBe(403);
-    expect(apiErrorStatus("admin-role-forbidden")).toBe(403);
   });
 
   it("maps rate limits to 429", () => {

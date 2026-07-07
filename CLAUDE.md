@@ -209,10 +209,10 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 
 ## 회원가입 + 관리자 승인 (claude/user-signup-admin-approval-i1dupy, 2026-07-06)
 
-관리자만 계정을 만들 수 있던 구조에 **자가 회원가입**을 추가. 가입 즉시 이용은 불가하며 **관리자 승인 후에만 로그인 가능**, **admin 역할은 자가 가입 절대 불가**(서버에서 `admin-role-forbidden` 403으로 명시 거부).
+관리자만 계정을 만들 수 있던 구조에 **자가 회원가입**을 추가. 가입 즉시 이용은 불가하며 **관리자 승인 후에만 로그인 가능**. **가입 시 역할 선택은 없음** — 서버가 항상 지원인력(worker)으로 생성하고 관리자가 승인하면서 역할을 조정한다(요청 본문의 역할 입력을 아예 받지 않으므로 admin 자가 가입은 구조적으로 불가).
 
-- **가입 흐름**: `/signup`(공개 페이지, 이름·아이디·비밀번호·역할 다중선택 — staff/coach/worker만 노출) → `POST /api/signup`(무인증) → Firebase Auth 계정을 **`disabled: true`** + `users` 문서를 `isActive: false, approvalStatus: "pending"`으로 생성 + 감사 로그(`user.signup.request`). 승인 전에는 Auth 자체가 disabled라 로그인 불가(로그인 페이지가 `auth/user-disabled`를 "승인 대기 중" 안내로 표시). 부분 실패 시 Auth/문서 롤백, 중복 아이디는 `login-id-taken` 409.
-- **입력 검증**(`src/utils/signup.ts` + 테스트): 아이디 영문+숫자 3~20자, 비밀번호 ≥6자, 이름 ≤30자, `normalizeRoles` 후 admin 포함 시 거부·허용 역할(staff/coach/worker) 외 거부. 무인증 엔드포인트라 **이중 레이트리밋**(IP별 5/분 + 전역 30/분, `consumeScopedRateLimit` 재사용).
-- **승인/거절**: `POST /api/admin/users/[uid]/approval` `{action: approve|reject}`(admin 전용, `approvalStatus == "pending"`만 허용). approve = Auth enable + `isActive: true, approvalStatus: "approved", approvedAt/By`. reject = **Auth 계정·문서 삭제**(아이디 재사용 가능). 각각 감사 로그(`admin.signup.approve`/`admin.signup.reject`). UI는 설정→계정 관리 상단 "가입 승인 대기" 섹션(승인/거절 버튼) — pending은 활성/비활성 목록에서 제외.
+- **가입 흐름**: `/signup`(공개 페이지, 이름·아이디·비밀번호만) → `POST /api/signup`(무인증) → Firebase Auth 계정을 **`disabled: true`** + `users` 문서를 `isActive: false, approvalStatus: "pending", roles: ["worker"]`로 생성 + 감사 로그(`user.signup.request`). 승인 전에는 Auth 자체가 disabled라 로그인 불가(로그인 페이지가 `auth/user-disabled`를 "승인 대기 중" 안내로 표시). 부분 실패 시 Auth/문서 롤백, 중복 아이디는 `login-id-taken` 409.
+- **입력 검증**(`src/utils/signup.ts` + 테스트): 아이디 영문+숫자 3~20자, 비밀번호 ≥6자, 이름 ≤30자. 무인증 엔드포인트라 **이중 레이트리밋**(IP별 5/분 + 전역 30/분, `consumeScopedRateLimit` 재사용).
+- **승인/거절**: `POST /api/admin/users/[uid]/approval` `{action: approve|reject, roles?}`(admin 전용, `approvalStatus == "pending"`만 허용). approve = Auth enable + `isActive: true, approvalStatus: "approved", approvedAt/By` + **roles를 보내면 역할 조정**(normalizeRoles, 생략 시 worker 유지). reject = **Auth 계정·문서 삭제**(아이디 재사용 가능). 각각 감사 로그(`admin.signup.approve`/`admin.signup.reject`). UI는 설정→계정 관리 상단 "가입 승인 대기" 섹션 — 행마다 "승인할 역할" 칩을 조정한 뒤 승인/거절, pending은 활성/비활성 목록에서 제외.
 - **데이터 모델**: `AppUser.approvalStatus?: "pending"|"approved"` — 관리자 생성·레거시 문서는 필드 없음 = 승인됨(마이그레이션 불필요). 자가 가입은 본인이 비밀번호를 정했으므로 `mustChangePassword` 미설정. Firestore rules 변경 없음(가입/승인 모두 Admin SDK 서버 경계, 클라이언트 `users` write는 기존대로 차단·pending 문서는 isActive=false라 디렉터리 쿼리에도 안 잡힘).
 - `smoke:http`가 `/signup`도 점검. 검증: lint·vitest(36 files/202 tests)·build·smoke:http 통과.
