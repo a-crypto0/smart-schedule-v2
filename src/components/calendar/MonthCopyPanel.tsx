@@ -1,0 +1,228 @@
+// src/components/calendar/MonthCopyPanel.tsx
+// 지난달 복사 — 엑셀의 "지난달 시트 복사" 워크플로 대체.
+// 지난달 근무를 주차+요일 정렬로 이번 달에 전개하고, 겹침·주차 소멸은 건너뛴 뒤 미리보기로 보여준다.
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { buildMonthCopyPlan } from "@/utils/monthCopy";
+import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
+import {
+  fetchSchedulesByDateRange,
+  fetchSchedulesForYearValidation,
+  saveSchedulesBatch,
+} from "@/services/schedule.service";
+import toast from "react-hot-toast";
+import type { Schedule, Client } from "@/types";
+
+interface Props {
+  year: number;   // 대상(이번) 달
+  month: number;  // 1~12
+  holidaySet: Set<string>;
+  clients: Client[];
+  selectedClientIds: string[];
+  filterWorkers: string[];
+  onClose: () => void;
+}
+
+export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClientIds, filterWorkers, onClose }: Props) {
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevPrefix = `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
+
+  const [sourceSchedules, setSourceSchedules] = useState<Schedule[]>([]);
+  const [validationSchedules, setValidationSchedules] = useState<Schedule[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [skipHolidays, setSkipHolidays] = useState(false);
+  const [applying, setApplying] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    Promise.all([
+      fetchSchedulesByDateRange(`${prevPrefix}-01`, `${prevPrefix}-31`),
+      fetchSchedulesForYearValidation(year),
+    ])
+      .then(([source, validation]) => {
+        if (!active) return;
+        setSourceSchedules(source);
+        setValidationSchedules(validation);
+      })
+      .catch(() => {
+        if (active) toast.error("지난달 근무 데이터를 불러오지 못했습니다.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [prevPrefix, year]);
+
+  // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력 필터)의 근무만 복사
+  const filteredSource = useMemo(
+    () =>
+      sourceSchedules
+        .filter((s) => selectedClientIds.includes(s.clientId))
+        .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId)),
+    [sourceSchedules, selectedClientIds, filterWorkers],
+  );
+
+  const plan = useMemo(
+    () =>
+      buildMonthCopyPlan({
+        sourceSchedules: filteredSource,
+        targetYear: year,
+        targetMonth: month,
+        existingSchedules: validationSchedules,
+        holidaySet,
+        skipHolidays,
+      }),
+    [filteredSource, year, month, validationSchedules, holidaySet, skipHolidays],
+  );
+
+  // 대상자별 생성 예정 건수 (미리보기)
+  const perClient = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { source } of plan.items) {
+      counts.set(source.clientName, (counts.get(source.clientName) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], "ko"));
+  }, [plan.items]);
+
+  const handleApply = async () => {
+    if (plan.items.length === 0) { toast.error("복사할 수 있는 근무가 없습니다."); return; }
+    setApplying(true);
+    try {
+      const now = new Date().toISOString();
+      const plannedSchedules = [...validationSchedules];
+      const scheduleItems: Array<Omit<Schedule, "id">> = [];
+
+      for (const { source, targetDate } of plan.items) {
+        const calc = calcWork(
+          {
+            date: targetDate,
+            startTime: source.startTime,
+            endTime: source.endTime,
+            service: source.service,
+            isOvernightEnd: source.isOvernightEnd ?? false,
+          },
+          holidaySet,
+        );
+        // 하드 한도는 배치 전체가 거부되기 전에 사전 검사 (패턴 적용과 동일 규칙)
+        const limitH = getDailyLimitHours(source.service);
+        if (limitH !== undefined && isDailyLimitHard(source.service)) {
+          const todayHours = plannedSchedules
+            .filter((s) => s.date === targetDate && s.workerId === source.workerId && s.service === source.service)
+            .reduce((sum, s) => sum + (s.hours ?? 0), 0);
+          if (todayHours + calc.effectiveHours > limitH) {
+            throw new Error(`${targetDate} ${source.service} 일일 ${limitH}시간 한도를 초과합니다.`);
+          }
+        }
+        if (source.service === "돌봄코치") {
+          const client = clients.find((c) => c.id === source.clientId);
+          const annualLimit = client?.돌봄코치AnnualLimit ?? 240;
+          const usedHours = plannedSchedules
+            .filter((s) => s.clientId === source.clientId && s.service === "돌봄코치" && s.date.startsWith(`${year}-`))
+            .reduce((sum, s) => sum + (s.hours ?? 0), 0);
+          if (usedHours + calc.effectiveHours > annualLimit) {
+            throw new Error(`${source.clientName} 돌봄코치 연간 ${annualLimit}시간 한도를 초과합니다.`);
+          }
+        }
+
+        const scheduleData = {
+          date: targetDate,
+          clientId: source.clientId,
+          clientName: source.clientName,
+          service: source.service,
+          workerId: source.workerId,
+          workerName: source.workerName,
+          startTime: source.startTime,
+          endTime: source.endTime,
+          hours: calc.effectiveHours,
+          ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
+          ...(source.isOvernightEnd && { isOvernightEnd: true }),
+          note: source.note,
+          createdBy: source.createdBy,
+          updatedBy: source.updatedBy,
+          createdAt: now,
+          updatedAt: now,
+        };
+        scheduleItems.push(scheduleData);
+        plannedSchedules.push({ id: `planned-copy-${source.id}-${targetDate}`, ...scheduleData });
+      }
+
+      await saveSchedulesBatch(scheduleItems);
+      toast.success(
+        `${plan.items.length}건을 복사했습니다.` +
+        (plan.conflicts.length > 0 ? ` (겹침 ${plan.conflicts.length}건 건너뜀)` : ""),
+      );
+      onClose();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "알 수 없는 오류";
+      toast.error(`복사 중 오류가 발생했습니다: ${message}`);
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-y-0 right-0 w-80 max-w-[90vw] bg-white shadow-2xl border-l z-40 flex flex-col">
+      <div className="flex items-center justify-between px-4 py-3 border-b">
+        <h3 className="text-sm font-semibold text-gray-800">
+          지난달 복사 — {prevYear}년 {prevMonth}월 → {year}년 {month}월
+        </h3>
+        <button onClick={onClose} aria-label="닫기" className="w-11 h-11 -mr-2 flex items-center justify-center text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <p className="text-xs text-gray-500 leading-relaxed">
+          지난달 근무를 <strong>같은 주차·같은 요일</strong>로 이번 달에 복사합니다.
+          (예: 지난달 둘째 주 월요일 → 이번 달 둘째 주 월요일)
+          이번 달에 없는 주차의 근무와 이미 등록된 근무와 겹치는 건은 건너뜁니다.
+        </p>
+
+        <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none min-h-[44px]">
+          <input
+            type="checkbox"
+            checked={skipHolidays}
+            onChange={(e) => setSkipHolidays(e.target.checked)}
+            className="w-5 h-5 accent-blue-600"
+          />
+          공휴일에 떨어지는 근무는 건너뛰기
+        </label>
+
+        {loading ? (
+          <p className="text-xs text-gray-400 text-center py-8">지난달 근무를 불러오는 중...</p>
+        ) : filteredSource.length === 0 ? (
+          <p className="text-xs text-gray-400 text-center py-8">
+            지난달({prevYear}년 {prevMonth}월)에 선택한 대상자의 근무가 없습니다.
+          </p>
+        ) : (
+          <div className="rounded-lg border border-gray-200 divide-y">
+            {perClient.map(([name, count]) => (
+              <div key={name} className="flex items-center justify-between px-3 py-2 text-sm">
+                <span className="text-gray-800">{name}</span>
+                <span className="text-green-600 font-medium">{count}건</span>
+              </div>
+            ))}
+            {perClient.length === 0 && (
+              <p className="text-xs text-gray-400 text-center py-4">복사 가능한 근무가 없습니다.</p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="border-t px-4 py-3 space-y-2">
+        <div className="text-xs text-gray-600 flex flex-wrap gap-x-3 gap-y-1">
+          <span>복사 예정: <strong className="text-green-600">{plan.items.length}건</strong></span>
+          {plan.conflicts.length > 0 && <span>겹침 건너뜀: <strong className="text-red-500">{plan.conflicts.length}건</strong></span>}
+          {plan.dropped.length > 0 && <span>날짜 없음/공휴일: <strong className="text-gray-500">{plan.dropped.length}건</strong></span>}
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
+          <Button size="sm" onClick={handleApply} disabled={loading || applying || plan.items.length === 0} className="flex-1">
+            {loading ? "불러오는 중..." : applying ? "복사 중..." : "복사"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

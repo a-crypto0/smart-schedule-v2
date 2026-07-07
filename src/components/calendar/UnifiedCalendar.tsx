@@ -16,10 +16,12 @@ import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
-import { saveSchedule, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation, deleteSchedulesBatch } from "@/services/schedule.service";
-import { toggleTodoDone, saveTodo, deleteTodosBatch } from "@/services/todo.service";
+import { saveSchedule, saveSchedulesBatch, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation, deleteSchedulesBatch } from "@/services/schedule.service";
+import { toggleTodoDone, saveTodo, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
 import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
+import { MonthCopyPanel } from "./MonthCopyPanel";
+import { ScheduleImportPanel } from "./ScheduleImportPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient, isTimeOverlap } from "@/utils/permissions";
@@ -32,11 +34,12 @@ import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/util
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
 import { ServiceLegend } from "./ServiceLegend";
 import { AgendaView } from "./AgendaView";
+import { MatrixView } from "./MatrixView";
 import { MultiSelectFilter } from "./MultiSelectFilter";
 import { SERVICES } from "@/constants";
 import toast from "react-hot-toast";
 import type {
-  Schedule, Todo, HouseCoachShift,
+  Schedule, Todo, HouseCoachShift, ScheduleWriteInput,
   CalendarLayers, ScheduleModalState, TodoModalState, CoachModalState,
 } from "@/types";
 
@@ -58,10 +61,12 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   });
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: true });
   const [showLegend, setShowLegend] = useState(false);
-  const [view, setView] = useState<"month" | "agenda">("month");
+  const [view, setView] = useState<"month" | "agenda" | "matrix">("month");
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
   const [isCopyMode, setIsCopyMode] = useState(false);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
+  const [showMonthCopyPanel, setShowMonthCopyPanel] = useState(false);
+  const [showImportPanel, setShowImportPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
 
   // 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과
@@ -122,7 +127,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   useEffect(() => {
     try {
       const saved = localStorage.getItem("calendarViewMode");
-      if (saved === "agenda" || saved === "month") {
+      if (saved === "agenda" || saved === "month" || saved === "matrix") {
         setView(saved);
         return;
       }
@@ -132,7 +137,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     }
   }, [isWorkerOnly]);
 
-  const changeView = (next: "month" | "agenda") => {
+  const changeView = (next: "month" | "agenda" | "matrix") => {
     setView(next);
     try { localStorage.setItem("calendarViewMode", next); } catch { /* storage 불가 환경 무시 */ }
   };
@@ -441,16 +446,77 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     const msg = `${year}년 ${month}월 [${filterLabel}] 데이터를 삭제합니다.\n근무 ${targetSchedules.length}건${targetTodos.length > 0 ? ` · 일정 ${targetTodos.length}건` : ""}`;
     if (!window.confirm(msg)) return;
 
+    // 되돌리기용 스냅샷 — 삭제 후 10초 안에 재등록할 수 있다(서버가 겹침·한도 재검증)
+    const scheduleSnapshots: ScheduleWriteInput[] = targetSchedules.map((s) => ({
+      date: s.date,
+      clientId: s.clientId,
+      service: s.service,
+      workerId: s.workerId,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      note: s.note,
+      ...(s.isOvernightEnd && { isOvernightEnd: true }),
+    }));
+    const todoSnapshots = targetTodos.map((t) => {
+      const { id, createdAt, updatedAt, ...rest } = t;
+      void id; void createdAt; void updatedAt;
+      return { ...rest, updatedBy: user!.uid! };
+    });
+
     try {
       await Promise.all([
         deleteSchedulesBatch(targetSchedules.map((s) => s.id)),
         deleteTodosBatch(targetTodos.map((t) => t.id)),
       ]);
-      toast.success("삭제 완료");
+      toast.success(
+        (t) => (
+          <span className="flex items-center gap-3">
+            삭제 완료
+            <button
+              type="button"
+              className="shrink-0 font-semibold text-primary underline underline-offset-2"
+              onClick={async () => {
+                toast.dismiss(t.id);
+                try {
+                  if (scheduleSnapshots.length > 0) await saveSchedulesBatch(scheduleSnapshots);
+                  if (todoSnapshots.length > 0) await saveTodosBatch(todoSnapshots);
+                  toast.success("삭제한 데이터를 복구했습니다.");
+                } catch {
+                  toast.error("복구 중 오류가 발생했습니다. 일부만 복구되었을 수 있으니 달력을 확인해주세요.");
+                }
+              }}
+            >
+              되돌리기
+            </button>
+          </span>
+        ),
+        { duration: 10000 },
+      );
     } catch {
       toast.error("삭제 중 오류가 발생했습니다.");
     }
   };
+
+  // 근무표 CSV 내보내기 — 화면에 보이는(현재 월+필터) 근무를 엑셀용 CSV로 다운로드
+  const handleCsvExport = useCallback(async () => {
+    const monthSchedules = filteredSchedules.filter((s) => s.date.startsWith(monthPrefix));
+    const monthCoachShifts = layers.coach
+      ? filteredCoachShifts.filter((c) => c.date.startsWith(monthPrefix))
+      : [];
+    if (monthSchedules.length === 0 && monthCoachShifts.length === 0) {
+      toast.error("내보낼 근무가 없습니다. 대상자 필터를 확인해주세요.");
+      return;
+    }
+    const { buildScheduleCsv, getScheduleCsvFileName } = await import("@/utils/scheduleExport");
+    const csv = buildScheduleCsv(monthSchedules, monthCoachShifts);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = getScheduleCsvFileName(year, month);
+    link.click();
+    URL.revokeObjectURL(link.href);
+    toast.success("근무표 파일을 내려받았습니다. 엑셀에서 열 수 있습니다.");
+  }, [filteredSchedules, filteredCoachShifts, layers.coach, monthPrefix, year, month]);
 
   const handlePrintExport = useCallback(async () => {
     // window.open must be called synchronously (before any await) to avoid popup blockers
@@ -511,6 +577,17 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             >
               목록
             </button>
+            {!isWorkerOnly && (
+              <button
+                onClick={() => changeView("matrix")}
+                title="행=사람, 열=날짜의 엑셀식 표로 봅니다"
+                className={`h-8 px-3 rounded-md text-xs font-medium transition-colors ${
+                  view === "matrix" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                표
+              </button>
+            )}
           </div>
           <div className="h-6 w-px bg-border mx-1" />
           {view === "month" && canWriteSelectedClient && (
@@ -519,6 +596,38 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
               </svg>
               패턴
+            </Button>
+          )}
+          {view === "month" && canWriteSelectedClient && (
+            <Button
+              variant="secondary"
+              size="sm"
+              title="지난달 근무를 같은 주차·요일로 이번 달에 복사합니다"
+              onClick={() => {
+                if (selectedClientIds.length === 0) {
+                  toast.error("대상자를 먼저 선택해주세요.");
+                  return;
+                }
+                setShowMonthCopyPanel(true);
+              }}
+            >
+              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              지난달 복사
+            </Button>
+          )}
+          {view === "month" && canWrite && (
+            <Button
+              variant="secondary"
+              size="sm"
+              title="엑셀에서 만든 근무표 CSV를 한 번에 등록합니다"
+              onClick={() => setShowImportPanel(true)}
+            >
+              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 16V4m0 0L8 8m4-4l4 4M4 20h16" />
+              </svg>
+              가져오기
             </Button>
           )}
           <Button variant="secondary" size="sm" onClick={() => setShowSummaryPanel(true)}>
@@ -535,6 +644,12 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               인쇄
             </Button>
           )}
+          <Button variant="secondary" size="sm" onClick={handleCsvExport} title="현재 화면의 근무를 엑셀에서 열 수 있는 CSV 파일로 저장합니다">
+            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
+            </svg>
+            엑셀 저장
+          </Button>
           {view === "month" && canWriteSelectedClient && (
             <Button variant="ghost" size="sm" onClick={handleMonthDelete} className="text-destructive hover:text-destructive hover:bg-destructive/10">
               <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -628,6 +743,21 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             onTodoClick={openEditTodo}
             onTodoToggle={handleTodoToggle}
             onCoachShiftClick={openEditCoach}
+          />
+        </div>
+      )}
+
+      {/* 매트릭스(표) 뷰 — 행=사람, 열=날짜 (엑셀 근무표 배치) */}
+      {view === "matrix" && (
+        <div className="flex-1 overflow-auto bg-background custom-scrollbar">
+          <MatrixView
+            year={year}
+            month={month}
+            schedules={filteredSchedules.filter((s) => s.date.startsWith(monthPrefix))}
+            holidaySet={holidaySet}
+            readOnly={!canWriteSelectedClient}
+            isLoading={!schedulesLoaded}
+            onScheduleClick={openEditSchedule}
           />
         </div>
       )}
@@ -773,6 +903,35 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           />
         </>
       )}
+      {showImportPanel && user && canWrite && (
+        <>
+          <div className="no-print fixed inset-0 bg-black/20 z-30" onClick={() => setShowImportPanel(false)} />
+          <ScheduleImportPanel
+            /* staff는 담당 대상자만 등록 가능 — 미담당 이름은 파서가 "찾을 수 없음"으로 표시 */
+            clients={hasRole(user, "admin") ? clients : clients.filter((c) => c.assignedStaffIds?.includes(user.uid))}
+            workers={workers}
+            holidaySet={holidaySet}
+            userUid={user.uid}
+            onClose={() => setShowImportPanel(false)}
+          />
+        </>
+      )}
+
+      {showMonthCopyPanel && user && canWriteSelectedClient && (
+        <>
+          <div className="no-print fixed inset-0 bg-black/20 z-30" onClick={() => setShowMonthCopyPanel(false)} />
+          <MonthCopyPanel
+            year={year}
+            month={month}
+            holidaySet={holidaySet}
+            clients={clients}
+            selectedClientIds={selectedClientIds}
+            filterWorkers={filterWorkers}
+            onClose={() => setShowMonthCopyPanel(false)}
+          />
+        </>
+      )}
+
       {showPatternPanel && user && canWriteSelectedClient && (
         <>
           <div className="no-print fixed inset-0 bg-black/20 z-30" onClick={() => setShowPatternPanel(false)} />

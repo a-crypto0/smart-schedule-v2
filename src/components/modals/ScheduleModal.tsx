@@ -21,7 +21,7 @@ import { isAssignedToClient } from "@/utils/permissions";
 import { canEditScheduling, hasRole } from "@/utils/roles";
 import { scheduleErrorMessage } from "@/utils/scheduleErrorMessage";
 import toast from "react-hot-toast";
-import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
+import type { Schedule, ScheduleModalState, ScheduleWriteInput, Client, Worker } from "@/types";
 
 interface Props {
   state: ScheduleModalState;
@@ -277,10 +277,43 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
 
     if (!confirm("이 근무를 삭제하시겠습니까?")) return;
     setIsSaving(true);
+    // 되돌리기용 스냅샷 — 삭제 후 8초 안에 같은 내용으로 재등록할 수 있다(서버가 겹침·한도 재검증)
+    const snapshot: Omit<ScheduleWriteInput, "id"> = {
+      date: state.data.date,
+      clientId: state.data.clientId,
+      service: state.data.service,
+      workerId: state.data.workerId,
+      startTime: state.data.startTime,
+      endTime: state.data.endTime,
+      note: state.data.note,
+      ...(state.data.isOvernightEnd && { isOvernightEnd: true }),
+    };
     try {
       await deleteSchedule(state.data.id);
 
-      toast.success("삭제됐습니다.");
+      toast.success(
+        (t) => (
+          <span className="flex items-center gap-3">
+            삭제됐습니다.
+            <button
+              type="button"
+              className="shrink-0 font-semibold text-primary underline underline-offset-2"
+              onClick={async () => {
+                toast.dismiss(t.id);
+                try {
+                  await saveSchedule(snapshot);
+                  toast.success("근무를 복구했습니다.");
+                } catch (error) {
+                  toast.error(scheduleErrorMessage(error, "복구하지 못했습니다. 다시 등록해주세요."));
+                }
+              }}
+            >
+              되돌리기
+            </button>
+          </span>
+        ),
+        { duration: 8000 },
+      );
       onClose();
     } catch (error) {
       setErrors({ form: scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다.") });

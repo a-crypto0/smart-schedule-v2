@@ -4,6 +4,7 @@ import {
   parseAccountsFromCSV,
   parseClientsFromCSV,
   parsePatternsFromCSV,
+  parseSchedulesFromCSV,
   generateParseErrorReport,
 } from "./csv-parser";
 import type { Client, Worker } from "@/types";
@@ -150,5 +151,56 @@ describe("generateParseErrorReport", () => {
     ]);
     expect(report.startsWith("﻿줄번호,내용,오류")).toBe(true);
     expect(report).toContain('2,"a,""b","이름은 필수입니다. / 역할이 올바르지 않습니다."');
+  });
+});
+
+describe("parseSchedulesFromCSV", () => {
+  const clients = [{ id: "c1", name: "김영희" }] as Client[];
+  const workers = [{ id: "w1", name: "박철수" }] as Worker[];
+
+  it("parses valid rows and normalizes lenient date/time formats", () => {
+    const csv = "날짜,대상자,서비스,지원인력,시작,종료,야간근무,메모\n2026.7.6,김영희,활동지원,박철수,9:00,12:00,,메모";
+    const { valid, errors } = parseSchedulesFromCSV(csv, clients, workers);
+    expect(errors).toEqual([]);
+    expect(valid).toHaveLength(1);
+    expect(valid[0]).toMatchObject({
+      date: "2026-07-06",
+      clientId: "c1",
+      workerId: "w1",
+      startTime: "09:00",
+      endTime: "12:00",
+      isOvernightEnd: false,
+      note: "메모",
+    });
+  });
+
+  it("accepts reordered columns and treats 야간근무/메모 as optional", () => {
+    const csv = "지원인력,시작,종료,날짜,서비스,대상자\n박철수,22:00,08:00,2026-07-06,활동지원,김영희";
+    const { valid, errors } = parseSchedulesFromCSV(csv, clients, workers);
+    // 야간근무 열이 없으면 아니오 취급 → 22:00>=08:00이라 시간 오류가 떠야 한다
+    expect(valid).toHaveLength(0);
+    expect(errors[0].errors.join(" ")).toContain("야간근무");
+  });
+
+  it("accepts overnight rows when 야간근무 is 예", () => {
+    const csv = "날짜,대상자,서비스,지원인력,시작,종료,야간근무\n2026-07-06,김영희,활동지원,박철수,22:00,08:00,예";
+    const { valid, errors } = parseSchedulesFromCSV(csv, clients, workers);
+    expect(errors).toEqual([]);
+    expect(valid[0].isOvernightEnd).toBe(true);
+  });
+
+  it("collects per-row errors for unknown names and bad dates", () => {
+    const csv = "날짜,대상자,서비스,지원인력,시작,종료\n2026-02-30,없는사람,이상서비스,박철수,09:00,12:00";
+    const { valid, errors } = parseSchedulesFromCSV(csv, clients, workers);
+    expect(valid).toHaveLength(0);
+    expect(errors).toHaveLength(1);
+    expect(errors[0].errors.length).toBeGreaterThanOrEqual(3); // 날짜·대상자·서비스
+  });
+
+  it("reports missing required columns by name", () => {
+    const csv = "날짜,대상자\n2026-07-06,김영희";
+    const { errors } = parseSchedulesFromCSV(csv, clients, workers);
+    expect(errors[0].errors[0]).toContain("서비스");
+    expect(errors[0].errors[0]).toContain("지원인력");
   });
 });

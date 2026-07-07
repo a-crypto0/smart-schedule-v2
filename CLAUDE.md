@@ -233,3 +233,15 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **첫 로그인 안내**: `onboarding/WelcomeGuide`(대시보드 마운트, 역할별 3장 슬라이드 — worker용/편집자용, localStorage `welcomeGuideSeen` 1회).
 - **localStorage 키 추가**: `welcomeGuideSeen`.
 - 검증: lint·vitest(36 files/206 tests)·build·smoke:http 통과.
+
+## 엑셀 전환 격차 해소 (claude/usability-elderly-users-igjmk3, 2026-07-07)
+
+엑셀 근무표 워크플로(시트 복사·붙여넣기 일괄 입력·엑셀 가공·Ctrl+Z·매트릭스 보기)와의 격차를 분석 후 해소. 하드 검증(겹침·한도)·다중 선택 일괄 수정·자유 텍스트 검색·동시 수정 버전 체크는 의도적으로 범위 외.
+
+- **엑셀 저장(내보내기)**: 달력 툴바 "엑셀 저장" — 현재 월+필터의 근무(+주거코치 레이어 켜짐 시 포함)를 BOM CSV로 다운로드(`utils/scheduleExport.ts` `buildScheduleCsv`, 열: 날짜/요일/구분/대상자/서비스/지원인력/시작/종료/익일종료/시간/가산/메모). 월·목록·표 뷰 공통 노출.
+- **지난달 복사**: 툴바 "지난달 복사"(월 뷰, 대상자 선택 필수) → `MonthCopyPanel`. 지난달 근무를 **같은 주차·같은 요일**로 이번 달에 전개(`utils/monthCopy.ts` `mapDateByWeekAndDow`/`buildMonthCopyPlan`). 주차 소멸(5주차)·공휴일 제외(옵션)·겹침은 건너뛰고 미리보기(대상자별 건수/충돌/제외) 후 `saveSchedulesBatch`. 시니어 공휴일 자동 카운트 행은 복사 제외. 하드 한도(시니어 일3h·돌봄코치 연간)는 패턴 적용과 동일하게 사전 검사.
+- **근무 CSV 가져오기**: 툴바 "가져오기"(월 뷰, admin/staff — staff는 담당 대상자 목록만 전달) → `ScheduleImportPanel`. `parseSchedulesFromCSV`(csv-parser.ts, 열 순서 무관, 날짜 `2026.7.6`·시간 `9:00` 관용 정규화, 야간근무/메모 선택) + 템플릿 다운로드 + 45일 span 사전 검사 + **겹침 사전 검사**(기존 ±1일 fetch, 겹침 행은 앰버 배너로 제외 표시) → 미리보기 → `saveSchedulesBatch`.
+- **삭제 되돌리기**: ScheduleModal 단건 삭제 토스트에 "되돌리기"(8초, 스냅샷 재저장 — 서버 재검증), 이달 삭제 토스트에 "되돌리기"(10초, `saveSchedulesBatch`+`saveTodosBatch` 재등록).
+- **매트릭스(표) 뷰**: 뷰 토글 3번째 "표"(worker-only 제외) — 행=지원인력/대상자(토글, localStorage `calendarMatrixAxis`), 열=1~말일, 셀=압축 시간(`9-12`, 익일 `22-8+`) 카드(클릭=편집), 행 끝 합계(실근무+가산). `utils/matrix.ts` `buildScheduleMatrix`/`compactTimeRange`, `MatrixView.tsx`(첫 열 sticky+overflow-x). `calendarViewMode`에 `"matrix"` 추가.
+- **localStorage 키 추가**: `calendarMatrixAxis`.
+- 검증: lint·vitest(39 files/231 tests)·build·smoke:http 통과.
