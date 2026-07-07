@@ -10,6 +10,7 @@ import { HolidayPanel } from "@/components/settings/HolidayPanel";
 import { RateTablePanel } from "@/components/settings/RateTablePanel";
 import { AuditLogPanel } from "@/components/settings/AuditLogPanel";
 import { StaffAttendancePanel } from "@/components/settings/StaffAttendancePanel";
+import { HouseCoachRosterPanel } from "@/components/settings/HouseCoachRosterPanel";
 import { PayrollPanel } from "@/components/settings/PayrollPanel";
 import { SelfPayPanel } from "@/components/settings/SelfPayPanel";
 import { SettingsOverview } from "@/components/settings/SettingsOverview";
@@ -19,6 +20,7 @@ const ALL_TABS = [
   { key: "clients",  label: "대상자", icon: "users", adminOnly: false },
   { key: "accounts", label: "계정", icon: "user-cog", adminOnly: true },
   { key: "patterns", label: "패턴", icon: "calendar-clock", adminOnly: false },
+  { key: "coach-roster", label: "주거코치 근무표", icon: "moon", adminOnly: false },
   { key: "rates",    label: "단가표", icon: "price-tag", adminOnly: true },
   { key: "attendance", label: "근태", icon: "clipboard", adminOnly: true },
   { key: "payroll",  label: "급여", icon: "receipt", adminOnly: true },
@@ -34,7 +36,7 @@ const TAB_BY_KEY = Object.fromEntries(ALL_TABS.map((t) => [t.key, t])) as Record
 
 // 카테고리 그룹 — overview는 그룹 밖 최상단 단독 항목
 const SETTINGS_GROUPS: { label: string; items: TabKey[] }[] = [
-  { label: "운영", items: ["clients", "patterns", "holidays"] },
+  { label: "운영", items: ["clients", "patterns", "coach-roster", "holidays"] },
   { label: "인사", items: ["accounts", "attendance"] },
   { label: "정산", items: ["payroll", "selfpay", "rates"] },
   { label: "시스템", items: ["data", "audit"] },
@@ -95,6 +97,11 @@ const TAB_ICONS: Record<string, React.ReactNode> = {
   shield: (
     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5-5v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V5l8-3 8 3z" />
+    </svg>
+  ),
+  moon: (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
     </svg>
   ),
 };
@@ -215,6 +222,7 @@ export default function SettingsPage() {
               {tab === "clients"  && <ClientList />}
               {tab === "accounts" && <AccountList />}
               {tab === "patterns" && <PatternList />}
+              {tab === "coach-roster" && <HouseCoachRosterPanel />}
               {tab === "rates"    && <RateTablePanel />}
               {tab === "attendance" && <StaffAttendancePanel />}
               {tab === "payroll"  && <PayrollPanel />}
