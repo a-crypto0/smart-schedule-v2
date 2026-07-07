@@ -660,8 +660,17 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             <svg className="w-16 h-16 mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
-            <p className="text-sm font-medium">대상자를 선택하면 근무표가 표시됩니다</p>
-            <p className="text-xs mt-1 text-muted-foreground/70">상단의 “대상자” 필터에서 검색해 선택하세요</p>
+            <p className="text-base font-medium">대상자를 선택하면 근무표가 표시됩니다</p>
+            <p className="text-sm mt-1 text-muted-foreground/70">상단의 “대상자” 필터에서 검색해 선택하거나, 아래 버튼을 눌러주세요.</p>
+            {clients.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setFilterClients(clients.map((c) => c.id))}
+                className="mt-5 min-h-[48px] px-6 rounded-lg bg-primary text-primary-foreground text-base font-medium shadow-sm hover:brightness-95 transition"
+              >
+                전체 대상자 표시
+              </button>
+            )}
           </div>
         )}
         {Array.from({ length: 6 }, (_, weekIdx) => gridDates.slice(weekIdx * 7, weekIdx * 7 + 7)).map((weekDates, weekIdx) => (

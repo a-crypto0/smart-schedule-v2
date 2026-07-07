@@ -17,6 +17,8 @@ import { getClientLimitChips } from "@/utils/clientLimitsView";
 import { getDayActivityExtendedHours } from "@/utils/clientLimits";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
+import { CsvErrorList } from "@/components/settings/CsvErrorList";
+import { HelpTip } from "@/components/ui/HelpTip";
 import { SERVICES, SERVICE_COLORS, ROLE_LABELS } from "@/constants";
 import toast from "react-hot-toast";
 import type { Client, AppUser } from "@/types";
@@ -379,7 +381,10 @@ function ClientInlineEditor({
             {(["복지부", "서울시", "지역구"] as const).map((t) => (
               <div key={t}>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500 w-14">{t}{t === "복지부" ? " ↺" : ""}</span>
+                  <span className="text-xs text-gray-500 w-14 inline-flex items-center gap-1">
+                    {t}
+                    {t === "복지부" && <HelpTip label="복지부 바우처 도움말" text="복지부 바우처만 남은 시간이 다음 달로 이월됩니다. 서울시·지역구 바우처는 이월되지 않습니다." />}
+                  </span>
                   <input
                     type="number" min="0"
                     value={voucher[t]}
@@ -397,7 +402,10 @@ function ClientInlineEditor({
 
           {/* 복지부 이월 설정 */}
           <div className="ml-4 mt-2 pt-2 border-t border-gray-200 space-y-1">
-            <div className="text-xs text-gray-600 font-medium mb-1">복지부 이월 설정</div>
+            <div className="text-xs text-gray-600 font-medium mb-1 flex items-center gap-1">
+              복지부 이월 설정
+              <HelpTip label="이월 설정 도움말" text="이월: 지난달에 쓰지 않고 남은 복지부 시간을 다음 달 한도에 더하는 것입니다. 시스템 사용을 시작하는 달(시작월)과 그 시점에 이미 남아 있던 시간(시작값)을 입력하면 이후는 자동 계산됩니다." />
+            </div>
             <div className="flex items-center gap-2">
               <span className="text-xs text-gray-500 w-14">시작월</span>
               <select
@@ -456,6 +464,7 @@ function ClientInlineEditor({
               />
               확장형
             </label>
+            <HelpTip label="확장형 도움말" text="주간활동 확장형: 입력한 시간만큼 활동지원 월 한도에서 자동으로 빼고 계산합니다. 확장형 이용 시간이 활동지원 시간을 대체하기 때문입니다." />
             {dayActivityExtended && (
               <>
                 <input
@@ -917,17 +926,7 @@ export function ClientList() {
           className="settings-input text-sm file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-600 file:text-white file:text-xs file:font-medium file:cursor-pointer"
         />
 
-        {csvErrors.length > 0 && (
-          <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3">
-            <p className="text-xs font-medium text-destructive mb-1">검증 오류:</p>
-            <ul className="text-xs text-destructive/80 space-y-0.5">
-              {csvErrors.slice(0, 5).map((err, i) => (
-                <li key={i}>줄 {err.lineNumber}: {err.errors.join(", ")}</li>
-              ))}
-              {csvErrors.length > 5 && <li>... 외 {csvErrors.length - 5}개</li>}
-            </ul>
-          </div>
-        )}
+        <CsvErrorList errors={csvErrors} fileLabel="대상자" />
 
         {csvPreview.length > 0 && (
           <div className="bg-card border border-border rounded-lg p-3 max-h-32 overflow-y-auto">

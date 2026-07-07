@@ -22,6 +22,44 @@ export interface ParseError {
 }
 
 /**
+ * 헤더 이름 → 열 위치 매핑 (열 순서 무관)
+ * 엑셀에서 열 순서를 바꾸거나 열을 추가해도 이름이 맞으면 읽는다.
+ */
+function buildHeaderIndex(
+  header: string[],
+  required: string[],
+): { index: Map<string, number>; missing: string[] } {
+  const index = new Map<string, number>();
+  header.forEach((h, i) => {
+    const key = h.trim();
+    if (key && !index.has(key)) index.set(key, i);
+  });
+  const missing = required.filter((h) => !index.has(h));
+  return { index, missing };
+}
+
+/** 화면에 쓰는 한글 역할명도 CSV에서 그대로 받는다 (영문 코드와 혼용 가능) */
+const ROLE_ALIASES: Record<string, UserRole> = {
+  admin: "admin", 관리자: "admin",
+  staff: "staff", 사회복지사: "staff",
+  worker: "worker", 지원인력: "worker",
+  coach: "coach", 주거코치: "coach",
+};
+
+/**
+ * 검증 오류 전체를 CSV 리포트로 생성 (다운로드용)
+ * 화면에는 일부만 보여도 전체 목록은 파일로 확인할 수 있게 한다.
+ */
+export function generateParseErrorReport(errors: ParseError[]): string {
+  const bom = "﻿";
+  const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  const rows = errors.map((e) =>
+    [String(e.lineNumber), quote(e.content), quote(e.errors.join(" / "))].join(","),
+  );
+  return bom + ["줄번호,내용,오류", ...rows].join("\n");
+}
+
+/**
  * CSV 문자열을 파싱 (RFC 4180 준수)
  * - 큰따옴표로 감싼 필드 지원: 필드 안의 쉼표, 줄바꿈, 이스케이프된 따옴표("")를 보존
  * - 따옴표 없는 필드는 앞뒤 공백 제거
@@ -100,30 +138,36 @@ export function parseAccountsFromCSV(
   const valid: ParsedAccount[] = [];
   const errors: ParseError[] = [];
 
-  // 헤더 확인
-  if (lines.length === 0 || lines[0].length < 4) {
+  // 헤더 확인 — 열 순서는 무관, 필수 열 이름만 있으면 됨
+  if (lines.length === 0) {
     return { valid: [], errors: [{ lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] }] };
   }
 
-  const header = lines[0];
   const expectedHeaders = ["이름", "아이디", "비밀번호", "역할"];
-  const headerMismatch = header.some((h, i) => h !== expectedHeaders[i]);
-  if (headerMismatch) {
-    errors.push({
-      lineNumber: 1,
-      content: header.join(","),
-      errors: [`헤더가 올바르지 않습니다. 예: ${expectedHeaders.join(", ")}`],
-    });
+  const { index: headerIndex, missing } = buildHeaderIndex(lines[0], expectedHeaders);
+  if (missing.length > 0) {
+    return {
+      valid: [],
+      errors: [{
+        lineNumber: 1,
+        content: lines[0].join(","),
+        errors: [`필수 열이 없습니다: ${missing.join(", ")} (열 순서는 상관없습니다)`],
+      }],
+    };
   }
+  const col = (line: string[], name: string) => line[headerIndex.get(name)!]?.trim() ?? "";
 
   // 데이터 행 처리
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     const lineNumber = i + 1;
 
-    if (line.length < 4) continue; // 빈 줄 무시
+    const name = col(line, "이름");
+    const loginId = col(line, "아이디");
+    const password = col(line, "비밀번호");
+    const role = col(line, "역할");
+    if (!name && !loginId && !password && !role) continue; // 빈 줄 무시
 
-    const [name, loginId, password, role] = line;
     const lineErrors: string[] = [];
 
     // 검증
@@ -135,11 +179,15 @@ export function parseAccountsFromCSV(
     if (!password || password.length < 6) lineErrors.push("비밀번호는 6자 이상이어야 합니다.");
 
     // 역할은 여러 개 가능 — 공백/슬래시/플러스/쉼표(따옴표 시)로 구분 (예: "coach/worker")
+    // 한글 역할명(관리자/사회복지사/지원인력/주거코치)도 그대로 허용한다.
     const roleTokens = (role ?? "").split(/[\s/|+,]+/).map((t) => t.trim()).filter(Boolean);
-    const invalidTokens = roleTokens.filter((t) => !(ALL_ROLES as readonly string[]).includes(t));
-    const roles = normalizeRoles(roleTokens);
+    const mappedTokens = roleTokens.map((t) => ROLE_ALIASES[t] ?? t);
+    const invalidTokens = mappedTokens.filter((t) => !(ALL_ROLES as readonly string[]).includes(t));
+    const roles = normalizeRoles(mappedTokens);
     if (roleTokens.length === 0 || invalidTokens.length > 0) {
-      lineErrors.push("역할이 올바르지 않습니다. (admin/staff/worker/coach, 여러 개는 '/'로 구분)");
+      lineErrors.push(
+        "역할이 올바르지 않습니다. (관리자/사회복지사/지원인력/주거코치 또는 admin/staff/worker/coach, 여러 개는 '/'로 구분)",
+      );
     }
 
     if (lineErrors.length > 0) {
@@ -169,28 +217,32 @@ export function parseClientsFromCSV(
   const valid: ParsedClient[] = [];
   const errors: ParseError[] = [];
 
-  // 헤더 확인
+  // 헤더 확인 — '이름' 열이 어느 위치에 있든 찾아서 사용
   if (lines.length === 0 || lines[0].length < 1) {
     return { valid: [], errors: [{ lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] }] };
   }
 
-  const header = lines[0];
-  if (header[0] !== "이름") {
-    errors.push({
-      lineNumber: 1,
-      content: header.join(","),
-      errors: ["헤더는 '이름'으로 시작해야 합니다."],
-    });
+  const { index: headerIndex, missing } = buildHeaderIndex(lines[0], ["이름"]);
+  if (missing.length > 0) {
+    return {
+      valid: [],
+      errors: [{
+        lineNumber: 1,
+        content: lines[0].join(","),
+        errors: ["'이름' 열이 필요합니다. (열 순서는 상관없습니다)"],
+      }],
+    };
   }
+  const nameCol = headerIndex.get("이름")!;
 
   // 데이터 행 처리
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     const lineNumber = i + 1;
 
-    if (line.length === 0 || !line[0]) continue; // 빈 줄 무시
+    const name = line[nameCol]?.trim() ?? "";
+    if (!name) continue; // 빈 줄 무시
 
-    const name = line[0];
     const lineErrors: string[] = [];
 
     // 검증
@@ -288,19 +340,27 @@ export function parsePatternsFromCSV(
   const valid: ParsedPattern[] = [];
   const errors: ParseError[] = [];
 
-  if (lines.length === 0 || lines[0].length < 9) {
+  if (lines.length === 0) {
     return { valid: [], errors: [{ lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] }] };
   }
 
-  const expectedHeaders = ["대상자", "요일", "서비스", "지원인력", "시작", "종료", "공휴일제외", "야간근무", "메모"];
-  const headerMismatch = expectedHeaders.some((h, i) => lines[0][i] !== h);
-  if (headerMismatch) {
-    errors.push({
-      lineNumber: 1,
-      content: lines[0].join(","),
-      errors: [`헤더가 올바르지 않습니다. 예: ${expectedHeaders.join(", ")}`],
-    });
+  // 열 순서 무관 — 필수 열 이름만 있으면 됨 (메모는 선택)
+  const requiredHeaders = ["대상자", "요일", "서비스", "지원인력", "시작", "종료", "공휴일제외", "야간근무"];
+  const { index: headerIndex, missing } = buildHeaderIndex(lines[0], requiredHeaders);
+  if (missing.length > 0) {
+    return {
+      valid: [],
+      errors: [{
+        lineNumber: 1,
+        content: lines[0].join(","),
+        errors: [`필수 열이 없습니다: ${missing.join(", ")} (열 순서는 상관없습니다)`],
+      }],
+    };
   }
+  const col = (line: string[], name: string) => {
+    const idx = headerIndex.get(name);
+    return idx === undefined ? "" : line[idx]?.trim() ?? "";
+  };
 
   const clientNames = clients.map((c) => c.name);
   const workerNames = workers.map((w) => w.name);
@@ -310,10 +370,17 @@ export function parsePatternsFromCSV(
     const line = lines[i];
     const lineNumber = i + 1;
 
-    if (line.length < 8 || !line[0]) continue;
+    const clientName = col(line, "대상자");
+    if (!clientName) continue;
 
-    const [clientName, dayStr, service, workerName, startTime, endTime, skipHolidaysStr, isOvernightStr] = line;
-    const note = line[8]?.trim() ?? "";
+    const dayStr = col(line, "요일");
+    const service = col(line, "서비스");
+    const workerName = col(line, "지원인력");
+    const startTime = col(line, "시작");
+    const endTime = col(line, "종료");
+    const skipHolidaysStr = col(line, "공휴일제외");
+    const isOvernightStr = col(line, "야간근무");
+    const note = col(line, "메모");
     const lineErrors: string[] = [];
 
     if (!clientNames.includes(clientName)) lineErrors.push(`대상자 '${clientName}'을(를) 찾을 수 없습니다.`);

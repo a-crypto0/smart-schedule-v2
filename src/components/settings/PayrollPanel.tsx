@@ -173,10 +173,12 @@ export function PayrollPanel() {
             이번 달 급여명세서 대상 근무가 없습니다.
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-muted/60 text-xs text-muted-foreground">
+          /* 좁은 화면: 가로 스크롤 + 직원 열 고정 */
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead className="bg-muted text-xs text-muted-foreground">
               <tr>
-                <th className="px-4 py-2 text-left font-medium">직원</th>
+                <th className="px-4 py-2 text-left font-medium sticky left-0 z-10 bg-muted">직원</th>
                 <th className="px-3 py-2 text-right font-medium">건수</th>
                 <th className="px-3 py-2 text-right font-medium">기본</th>
                 <th className="px-3 py-2 text-right font-medium">야간</th>
@@ -191,7 +193,7 @@ export function PayrollPanel() {
                 const payRow = payByWorker.get(row.workerId);
                 return (
                   <tr key={row.workerId} className="bg-card">
-                    <td className="px-4 py-2 font-medium text-foreground">{row.workerName}</td>
+                    <td className="px-4 py-2 font-medium text-foreground sticky left-0 z-10 bg-card">{row.workerName}</td>
                     <td className="px-3 py-2 text-right text-muted-foreground">{row.entryCount}</td>
                     <td className="px-3 py-2 text-right">{row.basicHours}h</td>
                     <td className="px-3 py-2 text-right">{row.nightBonusHours}h</td>
@@ -216,8 +218,8 @@ export function PayrollPanel() {
               })}
             </tbody>
             <tfoot>
-              <tr className="bg-muted/40 font-semibold text-foreground">
-                <td className="px-4 py-2.5">합계</td>
+              <tr className="bg-muted font-semibold text-foreground">
+                <td className="px-4 py-2.5 sticky left-0 z-10 bg-muted">합계</td>
                 <td className="px-3 py-2.5 text-right text-muted-foreground">{summary.total.entryCount}</td>
                 <td className="px-3 py-2.5 text-right">{summary.total.basicHours}h</td>
                 <td className="px-3 py-2.5 text-right">{summary.total.nightBonusHours}h</td>
@@ -230,6 +232,7 @@ export function PayrollPanel() {
               </tr>
             </tfoot>
           </table>
+          </div>
         )}
       </div>
 

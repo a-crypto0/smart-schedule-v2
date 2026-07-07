@@ -39,11 +39,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <AuthProvider>
           {children}
-          <Toaster 
-            position="top-right"
+          {/* 고령 사용자 배려: 화면 중앙 상단 + 넉넉한 표시 시간(오류는 더 길게) + 큰 글자 */}
+          <Toaster
+            position="top-center"
             toastOptions={{
-              className: "!bg-card !text-foreground !border !border-border !shadow-lg",
-              duration: 3000,
+              className: "!bg-card !text-foreground !border !border-border !shadow-lg !text-base !max-w-[92vw]",
+              duration: 6000,
+              error: { duration: 8000 },
             }}
           />
         </AuthProvider>

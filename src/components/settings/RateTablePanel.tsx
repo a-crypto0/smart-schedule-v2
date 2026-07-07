@@ -10,6 +10,7 @@ import {
   saveUnitPricesBatch,
   subscribeUnitPricesByYear,
 } from "@/services/unit-price.service";
+import toast from "react-hot-toast";
 import type { UnitPrice } from "@/types";
 import { parseRateTableRows } from "@/utils/rateTableImport";
 
@@ -37,6 +38,8 @@ export function RateTablePanel() {
   const [form, setForm] = useState<FormData>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // 엑셀 업로드 검증 오류 — alert() 대신 화면에 남겨서 다시 읽을 수 있게 한다
+  const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -107,17 +110,15 @@ export function RateTablePanel() {
       const rows = await readSheet(file);
       const { items, errors } = parseRateTableRows(year, rows);
 
-      if (errors.length > 0) {
-        alert(`일부 행에 오류가 있습니다:\n${errors.join("\n")}`);
-      }
+      setUploadErrors(errors);
       if (items.length === 0) {
-        alert("가져올 유효한 데이터가 없습니다.");
+        if (errors.length === 0) setUploadErrors(["가져올 유효한 데이터가 없습니다."]);
         return;
       }
       await saveUnitPricesBatch(items);
-      alert(`${items.length}건 업로드 완료`);
+      toast.success(`${items.length}건 업로드 완료`);
     } catch {
-      alert("엑셀 파일을 읽는 중 오류가 발생했습니다.");
+      setUploadErrors(["엑셀 파일을 읽는 중 오류가 발생했습니다."]);
     }
   }
 
@@ -162,6 +163,27 @@ export function RateTablePanel() {
         }
       />
 
+      {/* 엑셀 업로드 오류 — 닫기 전까지 화면에 유지 */}
+      {uploadErrors.length > 0 && (
+        <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <p className="text-xs font-medium text-destructive">엑셀 업로드 오류 {uploadErrors.length}건:</p>
+            <button
+              type="button"
+              onClick={() => setUploadErrors([])}
+              className="text-xs font-medium text-destructive underline underline-offset-2 shrink-0"
+            >
+              닫기
+            </button>
+          </div>
+          <ul className="text-xs text-destructive/80 space-y-0.5">
+            {uploadErrors.map((msg, i) => (
+              <li key={i}>{msg}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Service sections */}
       <div className="space-y-4 mt-4">
         {grouped.map(({ service, rows }) => (
@@ -195,20 +217,18 @@ export function RateTablePanel() {
                         {p.basePrice.toLocaleString()}원
                       </td>
                       <td className="px-4 py-2">
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => openEdit(p)}
-                            className="text-muted-foreground hover:text-primary"
-                            title="수정"
+                            className="px-2 py-1 rounded text-xs font-medium text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
                           >
-                            ✏️
+                            수정
                           </button>
                           <button
                             onClick={() => handleDelete(p)}
-                            className="text-muted-foreground hover:text-destructive"
-                            title="삭제"
+                            className="px-2 py-1 rounded text-xs font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
                           >
-                            🗑️
+                            삭제
                           </button>
                         </div>
                       </td>

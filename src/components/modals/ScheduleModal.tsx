@@ -38,17 +38,23 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   const [isSaving, setIsSaving] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestions, setSuggestions] = useState<WorkerSuggestion[] | null>(null);
+  // 검증 실패를 토스트 대신 필드 옆에 고정 표시 — 놓쳐도 다시 읽을 수 있게 한다
+  const [errors, setErrors] = useState<{
+    client?: string; worker?: string; time?: string; form?: string;
+  }>({});
   const [form, setForm] = useState<{
-    clientId: string; service: string; workerId: string;
+    date: string; clientId: string; service: string; workerId: string;
     startTime: string; endTime: string; isOvernightEnd: boolean; note: string;
   }>({
-    clientId: "", service: SERVICES[0], workerId: "",
+    date: "", clientId: "", service: SERVICES[0], workerId: "",
     startTime: "09:00", endTime: "12:00", isOvernightEnd: false, note: "",
   });
 
   useEffect(() => {
+    setErrors({});
     if (state.data) {
       setForm({
+        date: state.data.date ?? state.date ?? "",
         clientId: state.data.clientId,
         service: state.data.service,
         workerId: state.data.workerId,
@@ -59,7 +65,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       });
     } else {
       setForm({
-        clientId: "", service: SERVICES[0], workerId: "",
+        date: state.date ?? "", clientId: "", service: SERVICES[0], workerId: "",
         startTime: "09:00", endTime: "12:00", isOvernightEnd: false, note: "",
       });
     }
@@ -68,14 +74,14 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   // 배정 조건이 바뀌면 이전 추천 결과는 무효화
   useEffect(() => {
     setSuggestions(null);
-  }, [form.clientId, form.service, form.startTime, form.endTime, form.isOvernightEnd]);
+  }, [form.date, form.clientId, form.service, form.startTime, form.endTime, form.isOvernightEnd]);
 
   // 실시간 계산 미리보기 — hooks는 항상 early return 전에 호출해야 함
   // 활동지원·자부담은 같은 근무자·같은 날짜의 가산 일 4h 캡 공유(활동지원 우선)까지 반영
   const calcPreview = useMemo(() => {
-    if (!state.date) return null;
+    if (!form.date) return null;
     const base = calcWork(
-      { date: state.date, startTime: form.startTime, endTime: form.endTime,
+      { date: form.date, startTime: form.startTime, endTime: form.endTime,
         service: form.service, isOvernightEnd: form.isOvernightEnd },
       holidays,
     );
@@ -84,22 +90,22 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     }
     const sameDaySchedules = allMonthSchedules.filter((s) =>
       s.workerId === form.workerId &&
-      s.date === state.date &&
+      s.date === form.date &&
       isTypeABonusService(s.service) &&
       s.id !== state.data?.id,
     );
     if (sameDaySchedules.length === 0) return { result: base, dayCapApplied: false };
     const result = applyTypeADayBonusContext(
       base,
-      { id: state.data?.id, workerId: form.workerId, date: state.date,
+      { id: state.data?.id, workerId: form.workerId, date: form.date,
         startTime: form.startTime, endTime: form.endTime,
         isOvernightEnd: form.isOvernightEnd, service: form.service },
       sameDaySchedules,
       holidays,
     );
     return { result, dayCapApplied: result.bonusMinutes < base.bonusMinutes };
-  }, [form.startTime, form.endTime, form.service, form.isOvernightEnd, form.workerId,
-      state.date, state.data?.id, allMonthSchedules, holidays]);
+  }, [form.date, form.startTime, form.endTime, form.service, form.isOvernightEnd, form.workerId,
+      state.data?.id, allMonthSchedules, holidays]);
   const calcResult = calcPreview?.result ?? null;
 
   if (!state.isOpen || !state.date) return null;
@@ -107,64 +113,68 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   const handleSave = async () => {
     if (isSaving) return;
     if (!user) {
-      toast.error("로그인이 필요합니다.");
+      setErrors({ form: "로그인이 필요합니다." });
       return;
     }
 
     // 권한 체크: 운영 편집 권한(admin/staff)이 없으면 불가
     if (!canEditScheduling(user)) {
-      toast.error("권한이 없습니다.");
+      setErrors({ form: "권한이 없습니다." });
       return;
     }
 
-    if (!form.clientId || !form.workerId) {
-      toast.error("대상자와 지원인력을 선택해주세요.");
-      return;
-    }
-
+    // 입력 검증은 한 번에 모두 표시 — 하나 고치면 또 다른 오류가 나오는 반복을 막는다
+    const inputErrors: typeof errors = {};
+    if (!form.date) inputErrors.form = "날짜를 선택해주세요.";
+    if (!form.clientId) inputErrors.client = "대상자를 선택해주세요.";
+    if (!form.workerId) inputErrors.worker = "지원인력을 선택해주세요.";
     if (!form.isOvernightEnd && form.startTime >= form.endTime) {
-      toast.error("종료 시간은 시작 시간보다 이후여야 합니다.");
+      inputErrors.time = "종료 시간은 시작 시간보다 이후여야 합니다. 자정을 넘기면 '익일 종료'를 체크해주세요.";
+    }
+    if (Object.keys(inputErrors).length > 0) {
+      setErrors(inputErrors);
       return;
     }
+
     const client = clients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
     if (!client || !worker || !calcResult) return;
     let validationSchedules: Schedule[];
     try {
-      validationSchedules = await fetchSchedulesForMutationDate(state.date!);
+      validationSchedules = await fetchSchedulesForMutationDate(form.date);
     } catch {
-      toast.error("중복 검사를 위한 근무 데이터를 불러오지 못했습니다.");
+      setErrors({ form: "중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요." });
       return;
     }
 
     // 권한 체크: admin/staff는 담당 대상자만 수정 가능
     const isAssigned = isAssignedToClient(user, form.clientId, clients);
     if (!isAssigned) {
-      toast.error("담당하지 않는 대상자의 일정을 수정할 수 없습니다.");
+      setErrors({ form: "담당하지 않는 대상자의 일정을 수정할 수 없습니다." });
       return;
     }
 
     // 돌봄코치 연간 한도 체크 (하드 리밋)
     if (form.service === "돌봄코치") {
       const annualLimit = client.돌봄코치AnnualLimit ?? 240;
-      const annualSchedules = await fetchSchedulesForYearValidation(new Date(state.date!).getFullYear());
+      const annualSchedules = await fetchSchedulesForYearValidation(new Date(form.date).getFullYear());
       const { remainingAnnual } = calcCareCoachAnnualStats(
         form.clientId,
         annualLimit,
         [],
         annualSchedules.filter((s) => s.id !== state.data?.id),
-        new Date(state.date!).getFullYear(),
+        new Date(form.date).getFullYear(),
       );
       if (remainingAnnual - calcResult.effectiveHours < 0) {
-        toast.error(`연간 한도 ${annualLimit}h를 초과합니다. (잔여 ${remainingAnnual.toFixed(1)}h)`);
+        setErrors({ form: `연간 한도 ${annualLimit}시간을 초과합니다. (남은 시간 ${remainingAnnual.toFixed(1)}시간)` });
         return;
       }
     }
 
     // 시니어 월-금 회차 한도 체크 (소프트 리밋)
     if (form.service === "시니어") {
-      const year = new Date(state.date!).getFullYear();
-      const month = new Date(state.date!).getMonth() + 1;
+      const year = new Date(form.date).getFullYear();
+      const month = new Date(form.date).getMonth() + 1;
       const currentSessions = getSeniorSessionCount(form.clientId, year, month, allMonthSchedules.filter((s) => s.id !== state.data?.id));
       const seniorLimit = client.시니어SessionLimit ?? 20;
       if (currentSessions >= seniorLimit) {
@@ -182,16 +192,16 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       const todayHours = validationSchedules
         .filter((s) =>
           s.id !== state.data?.id &&
-          s.date === state.date &&
+          s.date === form.date &&
           s.workerId === form.workerId &&
           s.service === form.service
         )
         .reduce((sum, s) => sum + (s.hours ?? 0), 0);
       const newHours = calcResult.effectiveHours;
       if (todayHours + newHours > limitH) {
-        const msg = `일일 ${limitH}시간을 초과합니다. (현재 ${todayHours}h + 신규 ${newHours.toFixed(1)}h)`;
+        const msg = `일일 ${limitH}시간을 초과합니다. (현재 ${todayHours}시간 + 신규 ${newHours.toFixed(1)}시간)`;
         if (isDailyLimitHard(form.service)) {
-          toast.error(msg);
+          setErrors({ form: msg });
           return;
         }
         toast(msg, { icon: "⚠️" });
@@ -207,21 +217,22 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       service: s.service, id: s.id,
     }));
     const newSlot = {
-      date: state.date!,
+      date: form.date,
       startTime: form.startTime, endTime: form.endTime,
       isOvernightEnd: form.isOvernightEnd,
       workerId: form.workerId, clientId: form.clientId,
       service: form.service, id: state.data?.id,
     };
     const workerConflict = checkWorkerOverlap(newSlot, slots);
-    if (workerConflict.hasOverlap) { toast.error(workerConflict.message); return; }
+    if (workerConflict.hasOverlap) { setErrors({ form: workerConflict.message }); return; }
     const clientConflict = checkClientOverlap(newSlot, slots);
-    if (clientConflict.hasOverlap) { toast.error(clientConflict.message); return; }
+    if (clientConflict.hasOverlap) { setErrors({ form: clientConflict.message }); return; }
 
+    setErrors({});
     setIsSaving(true);
     try {
       const scheduleData = {
-        date: state.date!,
+        date: form.date,
         clientId: form.clientId,
         clientName: client.name,
         service: form.service,
@@ -242,7 +253,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch (error) {
-      toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다."));
+      // 모달 안에 고정 표시 — 토스트가 사라져도 실패 사유를 다시 읽을 수 있다
+      setErrors({ form: scheduleErrorMessage(error, "저장 중 오류가 발생했습니다.") });
     } finally {
       setIsSaving(false);
     }
@@ -253,13 +265,13 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
 
     // 권한 체크
     if (!canEditScheduling(user)) {
-      toast.error("권한이 없습니다.");
+      setErrors({ form: "권한이 없습니다." });
       return;
     }
 
     const isAssigned = isAssignedToClient(user, state.data.clientId, clients);
     if (!isAssigned) {
-      toast.error("담당하지 않는 대상자의 일정을 삭제할 수 없습니다.");
+      setErrors({ form: "담당하지 않는 대상자의 일정을 삭제할 수 없습니다." });
       return;
     }
 
@@ -271,13 +283,27 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       toast.success("삭제됐습니다.");
       onClose();
     } catch (error) {
-      toast.error(scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다."));
+      setErrors({ form: scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다.") });
     } finally {
       setIsSaving(false);
     }
   };
 
-  const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+  // 필드를 고치기 시작하면 해당 필드 오류와 폼 오류를 지운다
+  const ERROR_KEY_BY_FIELD: Record<string, "client" | "worker" | "time" | undefined> = {
+    clientId: "client", workerId: "worker",
+    startTime: "time", endTime: "time", isOvernightEnd: "time",
+  };
+  const set = (k: string, v: string | boolean) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrors((e) => {
+      if (!e.form && !e[ERROR_KEY_BY_FIELD[k] ?? "form"]) return e;
+      const next = { ...e, form: undefined };
+      const fieldKey = ERROR_KEY_BY_FIELD[k];
+      if (fieldKey) next[fieldKey] = undefined;
+      return next;
+    });
+  };
 
   // 사회복지사(관리자 권한 없음)는 담당 대상자만 선택 가능
   const availableClients =
@@ -306,9 +332,9 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     }
     setSuggesting(true);
     try {
-      const daySchedules = await fetchSchedulesForMutationDate(state.date!);
+      const daySchedules = await fetchSchedulesForMutationDate(form.date);
       const ranked = suggestWorkers(availableWorkers, daySchedules, {
-        date: state.date!,
+        date: form.date,
         startTime: form.startTime,
         endTime: form.endTime,
         isOvernightEnd: form.isOvernightEnd,
@@ -335,15 +361,25 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "근무 추가" : "근무 수정"}>
       <div className="space-y-3">
         <div>
-          <span className="form-label">날짜</span>
-          <p className="text-base text-foreground">{state.date}</p>
+          <label htmlFor={`${fieldId}-date`} className="form-label">날짜</label>
+          <input
+            id={`${fieldId}-date`}
+            type="date"
+            value={form.date}
+            onChange={(e) => set("date", e.target.value)}
+            className="form-input"
+          />
+          {state.mode === "edit" && form.date !== (state.data?.date ?? state.date) && (
+            <p className="text-sm text-muted-foreground mt-1">저장하면 이 근무가 선택한 날짜로 이동합니다.</p>
+          )}
         </div>
         <div>
           <label htmlFor={`${fieldId}-client`} className="form-label">대상자</label>
-          <select id={`${fieldId}-client`} value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="form-select">
+          <select id={`${fieldId}-client`} value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="form-select" aria-invalid={errors.client ? "true" : undefined}>
             <option value="">선택</option>
             {availableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
+          {errors.client && <p className="form-error" role="alert">{errors.client}</p>}
         </div>
         <div>
           <label htmlFor={`${fieldId}-service`} className="form-label">서비스</label>
@@ -354,7 +390,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         <div>
           <label htmlFor={`${fieldId}-worker`} className="form-label">지원인력</label>
           <div className="flex gap-2">
-            <select id={`${fieldId}-worker`} value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="form-select flex-1 disabled:opacity-50 disabled:cursor-not-allowed" disabled={!form.clientId}>
+            <select id={`${fieldId}-worker`} value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="form-select flex-1 disabled:opacity-50 disabled:cursor-not-allowed" disabled={!form.clientId} aria-invalid={errors.worker ? "true" : undefined}>
               <option value="">선택</option>
               {availableWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
@@ -370,6 +406,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
             </Button>
           </div>
           {!form.clientId && <p className="text-sm text-muted-foreground mt-1">대상자를 먼저 선택해주세요.</p>}
+          {errors.worker && <p className="form-error" role="alert">{errors.worker}</p>}
           {suggestions && suggestions.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {suggestions.slice(0, 5).map((s) => (
@@ -390,15 +427,18 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
             </div>
           )}
         </div>
-        <div className="flex gap-2">
-          <div className="flex-1">
-            <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
-            <input id={`${fieldId}-start`} type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="form-input" />
+        <div>
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
+              <input id={`${fieldId}-start`} type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+            </div>
+            <div className="flex-1">
+              <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
+              <input id={`${fieldId}-end`} type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+            </div>
           </div>
-          <div className="flex-1">
-            <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
-            <input id={`${fieldId}-end`} type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="form-input" />
-          </div>
+          {errors.time && <p className="form-error" role="alert">{errors.time}</p>}
         </div>
         <label className="flex items-center gap-2 text-base cursor-pointer select-none min-h-[44px]">
           <input
@@ -426,6 +466,13 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
           <label htmlFor={`${fieldId}-note`} className="form-label">메모</label>
           <input id={`${fieldId}-note`} type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="form-input" placeholder="선택사항" />
         </div>
+        {/* 저장/삭제 실패 사유 — 토스트와 달리 사라지지 않고 남는다 */}
+        {errors.form && (
+          <div role="alert" className="rounded-lg bg-destructive/10 border border-destructive/30 px-3 py-2 text-sm text-destructive">
+            {errors.form}
+          </div>
+        )}
+
         <div className="flex items-center justify-between pt-2">
           {state.mode === "edit" && (
             <Button variant="danger" size="sm" onClick={handleDelete} disabled={isSaving}>삭제</Button>

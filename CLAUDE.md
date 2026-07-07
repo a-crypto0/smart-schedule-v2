@@ -216,3 +216,20 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **승인/거절**: `POST /api/admin/users/[uid]/approval` `{action: approve|reject, roles?}`(admin 전용, `approvalStatus == "pending"`만 허용). approve = Auth enable + `isActive: true, approvalStatus: "approved", approvedAt/By` + **roles를 보내면 역할 조정**(normalizeRoles, 생략 시 worker 유지). reject = **Auth 계정·문서 삭제**(아이디 재사용 가능). 각각 감사 로그(`admin.signup.approve`/`admin.signup.reject`). UI는 설정→계정 관리 상단 "가입 승인 대기" 섹션 — 행마다 "승인할 역할" 칩을 조정한 뒤 승인/거절, pending은 활성/비활성 목록에서 제외.
 - **데이터 모델**: `AppUser.approvalStatus?: "pending"|"approved"` — 관리자 생성·레거시 문서는 필드 없음 = 승인됨(마이그레이션 불필요). 자가 가입은 본인이 비밀번호를 정했으므로 `mustChangePassword` 미설정. Firestore rules 변경 없음(가입/승인 모두 Admin SDK 서버 경계, 클라이언트 `users` write는 기존대로 차단·pending 문서는 isActive=false라 디렉터리 쿼리에도 안 잡힘).
 - `smoke:http`가 `/signup`도 점검. 검증: lint·vitest(36 files/202 tests)·build·smoke:http 통과.
+
+## 고령 사용자·엑셀 전환 사용성 개선 (claude/usability-elderly-users-igjmk3, 2026-07-07)
+
+주 사용자(고령 지원인력)와 엑셀에 익숙한 사회복지사 30명의 적응 장벽을 코드 수준에서 평가한 뒤 P0~P2 로드맵을 구현. 평가 결론: 목록(아젠다) 뷰·모달 폼·하단 탭은 이미 고령 친화적이나, 토스트·글자 크기 접근성·드래그 전용 이동·CSV 엄격성·패턴 동선 분리가 취약.
+
+- **토스트**(`app/layout.tsx`): top-right 3초 → **top-center 6초(오류 8초)** + text-base + max-w-[92vw].
+- **글자 크기 접근성**: `ui/FontSizeMenu`(헤더 "가+" 버튼 → FontSizeControl 팝오버, 모든 화면에서 접근 가능 — 기존 대시보드 하단 배치는 유지). ScheduleCard의 `text-[10px]`/`text-[9px]` 고정 px 배지를 **rem 기반 `.schedule-badge`/`.schedule-warning`**(globals.css)으로 전환해 폰트 스케일에 함께 확대. **calendar-print.ts의 인쇄 축소 선택자도 `.text-\[10px\]` → `.schedule-badge`로 동기화**(인쇄 8.5px 유지).
+- **ScheduleModal 인라인 에러 + 날짜 편집**: 검증 오류를 토스트 대신 필드 옆 `.form-error` + `aria-invalid`로 고정 표시(입력 오류는 한 번에 모두 표시), 서버 실패 사유는 모달 하단 배너로 유지. **날짜가 읽기전용 → date input**으로 변경(수정 모드에서 날짜를 바꾸면 이동 안내 문구) — 드래그 없이 근무 이동 가능, 서버 POST는 기존/새 날짜 양쪽 락·캐시·가산 재배분을 이미 지원.
+- **CSV 관용성**(`utils/csv-parser.ts`): 계정/대상자/패턴 모두 **헤더 열 순서 무관 매칭**(필수 열 이름만 요구, 추가 열 무시, 패턴 메모는 선택), **한글 역할명 허용**(관리자/사회복지사/지원인력/주거코치 ↔ 영문 코드 혼용), `generateParseErrorReport`(BOM CSV) + `settings/CsvErrorList`(공용 오류 표시, 6건 이상이면 "오류 전체 다운로드") — 계정/대상자/패턴 3개 패널에 적용. 단가 엑셀 업로드는 `alert()` → 인라인 오류 배너 + toast로 통일, ✏️🗑️ 이모지 버튼 → "수정"/"삭제" 텍스트 버튼.
+- **달력 빈 화면**: 대상자 미선택 시 안내 확대 + **"전체 대상자 표시" CTA 버튼**(48px)으로 전 대상자 선택.
+- **패턴 동선**: PatternList 상단에 "만들기≠적용" 안내 배너 + **"달력에서 적용하기" 링크**, 패턴 추가 성공 토스트에 적용 위치 안내.
+- **용어 도움말**: `ui/HelpTip`(탭/클릭 토글 "?" 팝오버 — hover title 불가 터치 대응). SummaryPanel(가산/이월/확장형)과 ClientList 한도 폼(복지부 바우처/이월 설정/확장형)에 배치.
+- **급여표 반응형**(`PayrollPanel`): overflow-x 래퍼 + min-w-[640px] + **직원 열 sticky 고정**(sticky 셀은 불투명 bg-muted/bg-card).
+- **승인/설치 안내**: 로그인 `auth/user-disabled` 문구를 "승인되면 같은 아이디로 바로 로그인" 안내로 개선, 일반 실패 문구에 아이디 형식 힌트. InstallPrompt iOS 안내에 공유 아이콘 SVG 그림 추가.
+- **첫 로그인 안내**: `onboarding/WelcomeGuide`(대시보드 마운트, 역할별 3장 슬라이드 — worker용/편집자용, localStorage `welcomeGuideSeen` 1회).
+- **localStorage 키 추가**: `welcomeGuideSeen`.
+- 검증: lint·vitest(36 files/206 tests)·build·smoke:http 통과.

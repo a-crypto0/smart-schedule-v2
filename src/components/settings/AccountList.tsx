@@ -5,6 +5,7 @@ import { ROLE_LABELS, formatRoleLabels } from "@/constants";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
+import { CsvErrorList } from "@/components/settings/CsvErrorList";
 import { getUserRoles, hasAnyRole } from "@/utils/roles";
 import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type ParseError } from "@/utils/csv-parser";
 import toast from "react-hot-toast";
@@ -711,17 +712,7 @@ export function AccountList() {
         />
 
         {/* Errors */}
-        {csvErrors.length > 0 && (
-          <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3">
-            <p className="text-xs font-medium text-destructive mb-1">검증 오류:</p>
-            <ul className="text-xs text-destructive/80 space-y-0.5">
-              {csvErrors.slice(0, 5).map((err, i) => (
-                <li key={i}>줄 {err.lineNumber}: {err.errors.join(", ")}</li>
-              ))}
-              {csvErrors.length > 5 && <li>... 외 {csvErrors.length - 5}개</li>}
-            </ul>
-          </div>
-        )}
+        <CsvErrorList errors={csvErrors} fileLabel="계정" />
 
         {/* Preview */}
         {csvPreview.length > 0 && (

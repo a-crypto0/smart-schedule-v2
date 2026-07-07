@@ -8,6 +8,7 @@ import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { HomeIcon, CalendarIcon, SettingsIcon, LogoutIcon } from "@/components/layout/NavIcons";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { FontSizeMenu } from "@/components/ui/FontSizeMenu";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "홈", icon: HomeIcon },
@@ -96,6 +97,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
 
           {/* User Menu */}
           <div className="flex items-center gap-3">
+            <FontSizeMenu />
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
                 <span className="text-sm font-medium text-muted-foreground">
