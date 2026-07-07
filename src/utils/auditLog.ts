@@ -15,7 +15,9 @@ export type StaffAttendanceAuditAction =
   | "staffAttendance.update"
   | "staffAttendance.delete";
 export type HolidayAuditAction = "holiday.upsert" | "holiday.delete";
-export type SettingsAuditAction = "settings.holidayApiKey.update";
+export type SettingsAuditAction =
+  | "settings.holidayApiKey.update"
+  | "settings.houseCoachConfig.update";
 export type UserAdminAuditAction =
   | "admin.account.create"
   | "admin.account.update"
@@ -115,10 +117,14 @@ export interface HouseCoachShiftAuditLog extends AuditLogBase {
     coachId: string;
     coachName: string;
     date: string;
+    dayType?: string;    // work 외 마커(주휴/연차/교육·회의)만 기록
+    shiftCode?: string;
     startTime: string;
     endTime: string;
     isOvernightEnd: boolean;
     breakMinutes?: number;
+    nightBreakMinutes?: number;
+    educationMinutes?: number;
   };
 }
 
@@ -189,7 +195,9 @@ export interface SettingsAuditLog extends AuditLogBase {
   action: SettingsAuditAction;
   resource: "settings";
   summary: {
-    key: "holidayApiKey";
+    key: "holidayApiKey" | "houseCoachConfig";
+    presetCount?: number;
+    coachParamCount?: number;
   };
 }
 
@@ -346,10 +354,14 @@ export function buildHouseCoachShiftAuditLog({
       coachId: shift.coachId,
       coachName: shift.coachName,
       date: shift.date,
+      ...(shift.dayType && shift.dayType !== "work" && { dayType: shift.dayType }),
+      ...(typeof shift.shiftCode === "string" && { shiftCode: shift.shiftCode }),
       startTime: shift.startTime,
       endTime: shift.endTime,
       isOvernightEnd: shift.isOvernightEnd,
       ...(typeof shift.breakMinutes === "number" && { breakMinutes: shift.breakMinutes }),
+      ...(typeof shift.nightBreakMinutes === "number" && { nightBreakMinutes: shift.nightBreakMinutes }),
+      ...(typeof shift.educationMinutes === "number" && { educationMinutes: shift.educationMinutes }),
     },
   };
 }
@@ -523,6 +535,34 @@ export function buildHolidayApiKeyAuditLog({
     timestamp,
     summary: {
       key: "holidayApiKey",
+    },
+  };
+}
+
+export function buildHouseCoachConfigAuditLog({
+  actor,
+  timestamp,
+  presetCount,
+  coachParamCount,
+}: {
+  actor: AuditActor;
+  timestamp: string;
+  presetCount: number;
+  coachParamCount: number;
+}): SettingsAuditLog {
+  return {
+    action: "settings.houseCoachConfig.update",
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
+    resource: "settings",
+    resourceId: "houseCoachConfig",
+    timestamp,
+    summary: {
+      key: "houseCoachConfig",
+      presetCount,
+      coachParamCount,
     },
   };
 }

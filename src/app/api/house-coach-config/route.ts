@@ -1,0 +1,112 @@
+// src/app/api/house-coach-config/route.ts
+// 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터(settings/houseCoachConfig) 저장.
+// 읽기는 클라이언트 SDK(rules에서 admin/staff/coach read 허용), 쓰기는 이 라우트만.
+import { NextRequest, NextResponse } from "next/server";
+import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
+import { buildHouseCoachConfigAuditLog } from "@/utils/auditLog";
+import { isValidFirestoreDocumentId, isValidTimeString } from "@/utils/scheduleMutation";
+import type { HouseCoachConfig, HouseCoachPayParams, HouseCoachShiftPreset } from "@/types";
+import { apiErrorStatus } from "@/utils/apiErrorStatus";
+
+export const runtime = "nodejs";
+
+const MAX_PRESETS = 50;
+const MAX_COACH_PARAMS = 200;
+
+function validatePreset(value: unknown): HouseCoachShiftPreset {
+  const item = value as Partial<HouseCoachShiftPreset>;
+  if (
+    !item ||
+    typeof item.code !== "string" ||
+    item.code.trim().length === 0 ||
+    item.code.trim().length > 20 ||
+    typeof item.startTime !== "string" ||
+    !isValidTimeString(item.startTime) ||
+    typeof item.endTime !== "string" ||
+    !isValidTimeString(item.endTime) ||
+    typeof item.isOvernightEnd !== "boolean" ||
+    typeof item.breakMinutes !== "number" ||
+    item.breakMinutes < 0 ||
+    item.breakMinutes > 24 * 60 ||
+    typeof item.nightBreakMinutes !== "number" ||
+    item.nightBreakMinutes < 0 ||
+    item.nightBreakMinutes > item.breakMinutes
+  ) {
+    throw new Error("invalid-house-coach-config");
+  }
+  if (!item.isOvernightEnd && item.startTime >= item.endTime) throw new Error("invalid-house-coach-config");
+  return {
+    code: item.code.trim(),
+    startTime: item.startTime,
+    endTime: item.endTime,
+    isOvernightEnd: item.isOvernightEnd,
+    breakMinutes: Math.round(item.breakMinutes),
+    nightBreakMinutes: Math.round(item.nightBreakMinutes),
+  };
+}
+
+function validateCoachParams(value: unknown): HouseCoachPayParams {
+  const item = value as Partial<HouseCoachPayParams>;
+  if (
+    !item ||
+    typeof item.dailyContractHours !== "number" ||
+    !Number.isFinite(item.dailyContractHours) ||
+    item.dailyContractHours <= 0 ||
+    item.dailyContractHours > 24 ||
+    typeof item.weeklyRestEligible !== "boolean"
+  ) {
+    throw new Error("invalid-house-coach-config");
+  }
+  return {
+    dailyContractHours: item.dailyContractHours,
+    weeklyRestEligible: item.weeklyRestEligible,
+  };
+}
+
+function validateConfig(value: unknown): Omit<HouseCoachConfig, "updatedAt"> {
+  const body = value as Partial<HouseCoachConfig>;
+  if (!body || !Array.isArray(body.presets) || body.presets.length > MAX_PRESETS) {
+    throw new Error("invalid-house-coach-config");
+  }
+  const presets = body.presets.map(validatePreset);
+  const codes = new Set(presets.map((preset) => preset.code));
+  if (codes.size !== presets.length) throw new Error("invalid-house-coach-config");
+
+  const rawParams = body.coachParams;
+  if (!rawParams || typeof rawParams !== "object" || Array.isArray(rawParams)) {
+    throw new Error("invalid-house-coach-config");
+  }
+  const entries = Object.entries(rawParams);
+  if (entries.length > MAX_COACH_PARAMS) throw new Error("invalid-house-coach-config");
+  const coachParams: Record<string, HouseCoachPayParams> = {};
+  for (const [coachId, params] of entries) {
+    if (!isValidFirestoreDocumentId(coachId)) throw new Error("invalid-house-coach-config");
+    coachParams[coachId] = validateCoachParams(params);
+  }
+
+  return { presets, coachParams };
+}
+
+export async function PUT(request: NextRequest) {
+  try {
+    const actor = await requireAdmin(request.headers.get("authorization"));
+    const config = validateConfig(await request.json());
+
+    const db = getAdminDb();
+    const now = new Date().toISOString();
+    const batch = db.batch();
+    batch.set(db.collection("settings").doc("houseCoachConfig"), { ...config, updatedAt: now });
+    batch.set(db.collection("auditLogs").doc(), buildHouseCoachConfigAuditLog({
+      actor: { ...actor, role: "admin" },
+      timestamp: now,
+      presetCount: config.presets.length,
+      coachParamCount: Object.keys(config.coachParams).length,
+    }));
+    await batch.commit();
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Internal server error";
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
+  }
+}

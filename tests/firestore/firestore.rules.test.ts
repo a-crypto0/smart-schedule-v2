@@ -328,6 +328,26 @@ describe("direct write schema validation", () => {
       holidayApiKey: "secret",
     }));
   });
+
+  it("allows staff and coach to read house coach config while other settings stay admin-only", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "settings", "houseCoachConfig"), { presets: [], coachParams: {} });
+      await setDoc(doc(db, "settings", "apiConfig"), { holidayApiKey: "secret" });
+    });
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
+    const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
+
+    await assertSucceeds(getDoc(doc(staffDb, "settings", "houseCoachConfig")));
+    await assertSucceeds(getDoc(doc(coachDb, "settings", "houseCoachConfig")));
+    await assertFails(getDoc(doc(workerDb, "settings", "houseCoachConfig")));
+    // API 키 등 다른 settings 문서는 여전히 admin 전용 읽기
+    await assertFails(getDoc(doc(staffDb, "settings", "apiConfig")));
+    // 쓰기는 역할과 무관하게 서버 경계(/api/house-coach-config)만 가능
+    await assertFails(setDoc(doc(staffDb, "settings", "houseCoachConfig"), { presets: [], coachParams: {} }));
+    await assertFails(setDoc(doc(coachDb, "settings", "houseCoachConfig"), { presets: [], coachParams: {} }));
+  });
 });
 
 describe("read-only roles and audit boundary", () => {

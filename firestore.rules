@@ -316,6 +316,13 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update, delete: if false;
     }
+    // 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터.
+    // 근무표 편집(staff)·코치 본인 조회에 필요해 읽기를 넓힌다(시크릿 없음).
+    // 쓰기는 /api/house-coach-config(admin) 서버 경계만.
+    match /settings/houseCoachConfig {
+      allow read: if isAdminOrStaff() || isCoach();
+      allow create, update, delete: if false;
+    }
     match /unitPrices/{id} {
       allow read: if isActive();
       allow create, update, delete: if false;

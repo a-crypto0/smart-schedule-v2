@@ -14,6 +14,10 @@ import type { HouseCoachShift, Schedule } from "@/types";
 const REPORT_CACHES = "reportCaches";
 const REPORT_SOURCES = "reportSources";
 
+// summary 구조가 바뀌면 올린다 — 소스 버전이 그대로여도 구 스키마 캐시를 무효화한다.
+// v2: 주거코치 격일제 개편(연장가산·dayType 마커·coachWork·monthHolidayDates 추가).
+const PAYROLL_CACHE_SCHEMA_VERSION = 2;
+
 export type ReportSourceKind = "schedules" | "houseCoachShifts" | "holidays";
 
 function pad2(value: number): string {
@@ -129,7 +133,11 @@ export async function getOrComputePayrollSummary(
 
   if (!forceRefresh) {
     const cached = (await db.collection(REPORT_CACHES).doc(cacheId).get()).data();
-    if (cached?.summary && versionsMatch(versions, cached.sourceVersions)) {
+    if (
+      cached?.summary &&
+      cached.schemaVersion === PAYROLL_CACHE_SCHEMA_VERSION &&
+      versionsMatch(versions, cached.sourceVersions)
+    ) {
       return cached.summary as PayrollSummary;
     }
   }
@@ -140,12 +148,13 @@ export async function getOrComputePayrollSummary(
     fetchCoachShifts(db, from, to),
     fetchHolidaySet(db, year),
   ]);
-  const summary = summarizePayroll({ schedules, houseCoachShifts, holidaySet });
+  const summary = summarizePayroll({ schedules, houseCoachShifts, holidaySet, monthRange: { from, to } });
   await writeCache(db, cacheId, {
     scope: "payroll",
     year,
     month,
     summary,
+    schemaVersion: PAYROLL_CACHE_SCHEMA_VERSION,
     sourceVersions: versions,
     computedAt: new Date().toISOString(),
   });

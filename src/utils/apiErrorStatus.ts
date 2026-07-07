@@ -15,6 +15,7 @@ const CONFLICT_CODES = new Set([
   "client-has-records",
   "login-id-taken",
   "signup-not-pending",
+  "house-coach-day-conflict",
 ]);
 
 export function apiErrorStatus(message: string): number {
