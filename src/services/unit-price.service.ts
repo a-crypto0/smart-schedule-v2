@@ -1,6 +1,6 @@
 // src/services/unit-price.service.ts
 import {
-  collection,
+  collection, getDocs,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -21,6 +21,18 @@ export function subscribeUnitPricesByYear(
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as UnitPrice)));
   }, (err) => console.error("subscribeUnitPrices:", err));
+}
+
+/** 일회성 조회 — "전년도 복사"용 */
+export async function fetchUnitPricesByYear(year: number): Promise<UnitPrice[]> {
+  const q = query(
+    collection(db, COLLECTIONS.UNIT_PRICES),
+    where("year", "==", year),
+    orderBy("service"),
+    orderBy("minMinutes"),
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as UnitPrice));
 }
 
 export async function saveUnitPrice(

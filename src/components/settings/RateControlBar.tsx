@@ -12,6 +12,10 @@ interface RateControlBarProps {
   hasRecords: boolean;
   onSave: () => void;
   onDownloadCsv: () => void;
+  /** 이번 달 시급이 비어 있을 때 전월 저장분을 폼에 채우는 버튼 (선택) */
+  showLoadPreviousMonth?: boolean;
+  loadingPreviousMonth?: boolean;
+  onLoadPreviousMonth?: () => void;
 }
 
 export function RateControlBar({
@@ -25,6 +29,9 @@ export function RateControlBar({
   hasRecords,
   onSave,
   onDownloadCsv,
+  showLoadPreviousMonth,
+  loadingPreviousMonth,
+  onLoadPreviousMonth,
 }: RateControlBarProps) {
   return (
     <div className="rounded-xl border border-border bg-muted/30 p-4">
@@ -57,6 +64,18 @@ export function RateControlBar({
         <div className="flex items-center gap-2">
           {dirty && (
             <span className="text-xs font-medium text-amber-600">저장되지 않음</span>
+          )}
+          {showLoadPreviousMonth && onLoadPreviousMonth && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onLoadPreviousMonth}
+              disabled={loadingPreviousMonth}
+              title="지난달에 저장한 시급을 이번 달 입력칸에 채웁니다"
+            >
+              {loadingPreviousMonth ? "불러오는 중…" : "전월 값 불러오기"}
+            </Button>
           )}
           <Button type="button" variant="outline" size="sm" onClick={onDownloadCsv} disabled={!hasRecords}>
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

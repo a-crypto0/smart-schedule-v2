@@ -245,3 +245,19 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **매트릭스(표) 뷰**: 뷰 토글 3번째 "표"(worker-only 제외) — 행=지원인력/대상자(토글, localStorage `calendarMatrixAxis`), 열=1~말일, 셀=압축 시간(`9-12`, 익일 `22-8+`) 카드(클릭=편집), 행 끝 합계(실근무+가산). `utils/matrix.ts` `buildScheduleMatrix`/`compactTimeRange`, `MatrixView.tsx`(첫 열 sticky+overflow-x). `calendarViewMode`에 `"matrix"` 추가.
 - **localStorage 키 추가**: `calendarMatrixAxis`.
 - 검증: lint·vitest(39 files/231 tests)·build·smoke:http 통과.
+
+## 관리자 세팅·운영 사용성 개선 (claude/usability-elderly-users-igjmk3, 2026-07-08)
+
+관리자 관점 평가(초기 세팅 여정 + 반복 운영) 후 P0~P2 구현. 핵심 발견: ① 신규 대상자는 `assignedStaffIds: []`라 배정 전엔 근무 등록이 불가한데 화면 안내가 없었음(배정 UI도 계정 탭 단방향) ② 급여·자부담 시급이 매월 전면 재입력 ③ 가입 승인 대기를 발견할 수단 부재 ④ 연차 부여값이 로컬 상태라 미저장.
+
+- **양방향 배정**(P0): `ClientList` 편집기의 담당자 표시를 admin은 **체크박스 편집**(사회복지사/지원인력 역할별)으로 전환 — 저장 시 `assignedStaffIds` 포함(admin만, staff는 읽기 전용 유지). ScheduleModal은 배정 0명 대상자 선택 시 인라인 안내("설정→대상자에서 담당 인력 지정"), 대상자 신규 추가 토스트에도 배정 필요 안내.
+- **개요 탭 "지금 처리할 일"**(P0): `SettingsOverview` 상단에 앰버 경고 카드 — 승인 대기 N명 / 담당 인력 0명 대상자 N명 / 올해 공휴일 0건 / 이번 달 기본 시급 미설정 / 올해 단가표 0건. 각 카드 클릭 시 해당 탭 이동, 첫 스냅샷 전엔 미표시(오탐 방지). payroll 시급 확인용으로 `subscribeMonthlyRate` 구독 추가.
+- **대시보드 승인 대기 알림**(P0): `dashboard/PendingApprovalsCard` — admin 전용, 대기 >0일 때만 렌더, 클릭 시 localStorage `settingsTab=accounts` 세팅 후 /settings 이동.
+- **전월 값 불러오기**(P1): `monthly-rate.service.fetchMonthlyRate`(getDoc) + `useMonthlyRateSheet`에 `isEmpty`/`loadPreviousMonth` — `RateControlBar` 버튼(이번 달 비었을 때만 노출), 급여·자부담 공통. 불러온 뒤 기존 저장 버튼으로 확정.
+- **연차 부여값 저장**(P1): `settings/staffLeaveEntitlements` 문서 `{entitlements: {staffId: days}}` — `/api/staff-attendance` **PUT**(admin, 0~366 검증, users 문서 확인, 감사 로그 `settings.staffLeaveEntitlement.update`). `StaffAttendancePanel` 구독+저장 버튼(dirty 가드), settings 읽기는 rules상 admin 전용이라 적합.
+- **단가표 전년도 복사**(P1): `fetchUnitPricesByYear` + RateTablePanel "전년도 복사" 버튼(기존 데이터 있으면 confirm 후 추가 복사).
+- **감사 로그 필터**(P2): `AuditLogPanel` 텍스트 검색(이름·내용·resourceId) + 유형 select(액션 접두어 매칭) — 로드된 최근 100건 내 클라이언트 필터.
+- **근태 비활성 포함**(P2): 직원 드롭다운에 "비활성(퇴사) 직원 포함" 체크(이름에 "(비활성)" 표기) — 퇴사자 과거 근태 조회 가능.
+- **setup 안내**(P2): /setup 비밀키 필드에 `SETUP_BOOTSTRAP_SECRET` 획득처(배포 담당자) 설명.
+- **연말 전환 체크리스트**(P2): `docs/운영-연말전환-체크리스트.md` — 공휴일/단가표(전년도 복사)/1월 시급(전월 불러오기)/대상자 한도·이월/연차 부여/패턴/백업 순서 정리.
+- 검증: lint·vitest(39 files/231 tests)·build·smoke:http 통과.

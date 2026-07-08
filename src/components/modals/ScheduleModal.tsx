@@ -439,6 +439,11 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
             </Button>
           </div>
           {!form.clientId && <p className="text-sm text-muted-foreground mt-1">대상자를 먼저 선택해주세요.</p>}
+          {form.clientId && availableWorkers.length === 0 && (
+            <p className="form-error" role="alert">
+              이 대상자에게 배정된 지원인력이 없습니다. 설정 → 대상자에서 담당 인력을 지정한 뒤 근무를 등록할 수 있습니다.
+            </p>
+          )}
           {errors.worker && <p className="form-error" role="alert">{errors.worker}</p>}
           {suggestions && suggestions.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">

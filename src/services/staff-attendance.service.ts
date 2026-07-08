@@ -1,5 +1,6 @@
 import {
   collection,
+  doc,
   onSnapshot,
   orderBy,
   query,
@@ -85,6 +86,37 @@ export async function saveStaffAttendanceBatch(
       const error = await response.json();
       throw new Error(error.error || "Failed to save staff attendance");
     }
+  }
+}
+
+/** 직원별 연차 부여일수 구독 — settings/staffLeaveEntitlements (admin 전용 읽기) */
+export function subscribeStaffLeaveEntitlements(
+  cb: (entitlements: Record<string, number>) => void,
+): Unsubscribe {
+  const ref = doc(db, COLLECTIONS.SETTINGS, "staffLeaveEntitlements");
+  return onSnapshot(ref,
+    (snap) => {
+      const data = snap.data();
+      cb((data?.entitlements as Record<string, number> | undefined) ?? {});
+    },
+    (err) => console.error("subscribeStaffLeaveEntitlements:", err),
+  );
+}
+
+/** 직원별 연차 부여일수 저장 — 화면 임시값이 아니라 서버에 영구 기록 */
+export async function saveStaffLeaveEntitlement(staffId: string, days: number): Promise<void> {
+  const token = await getRequiredIdToken();
+  const response = await fetch("/api/staff-attendance", {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ staffId, days }),
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to save leave entitlement");
   }
 }
 

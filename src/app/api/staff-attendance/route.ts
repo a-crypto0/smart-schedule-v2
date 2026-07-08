@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { type DocumentData, type Transaction } from "firebase-admin/firestore";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
-import { buildStaffAttendanceAuditLog } from "@/utils/auditLog";
+import { buildStaffAttendanceAuditLog, buildStaffLeaveEntitlementAuditLog } from "@/utils/auditLog";
 import { hasAnyRole } from "@/utils/roles";
 import { isValidDateString, isValidFirestoreDocumentId } from "@/utils/scheduleMutation";
 import type { StaffAttendance, StaffAttendanceType } from "@/types";
@@ -108,6 +108,49 @@ export async function POST(request: NextRequest) {
           timestamp: now,
         }));
       }
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Internal server error";
+    return NextResponse.json({ error: message }, { status: apiErrorStatus(message) });
+  }
+}
+
+// 직원별 연차 부여일수 저장 — settings/staffLeaveEntitlements 문서에 { entitlements: { [staffId]: days } }
+export async function PUT(request: NextRequest) {
+  try {
+    const actor = await requireAdmin(request.headers.get("authorization"));
+    const body = await request.json();
+    const staffId: unknown = body.staffId;
+    const days: unknown = body.days;
+    if (
+      typeof staffId !== "string" ||
+      !isValidFirestoreDocumentId(staffId) ||
+      typeof days !== "number" ||
+      !Number.isFinite(days) ||
+      days < 0 ||
+      days > 366
+    ) {
+      throw new Error("invalid-staff-entitlement-input");
+    }
+    const db = getAdminDb();
+    const now = new Date().toISOString();
+
+    await db.runTransaction(async (transaction) => {
+      const staffSnap = await transaction.get(db.collection("users").doc(staffId));
+      assertStaffUser(staffSnap.data());
+      transaction.set(
+        db.collection("settings").doc("staffLeaveEntitlements"),
+        { entitlements: { [staffId]: days } },
+        { merge: true },
+      );
+      transaction.set(db.collection("auditLogs").doc(), buildStaffLeaveEntitlementAuditLog({
+        actor: { ...actor, role: "admin" },
+        staffId,
+        days,
+        timestamp: now,
+      }));
     });
 
     return NextResponse.json({ success: true });

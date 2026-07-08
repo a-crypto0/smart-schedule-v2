@@ -26,6 +26,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "holiday.upsert": "공휴일 저장",
   "holiday.delete": "공휴일 삭제",
   "settings.holidayApiKey.update": "공휴일 API 키 변경",
+  "settings.staffLeaveEntitlement.update": "연차 부여일수 변경",
   "admin.account.create": "계정 생성",
   "admin.account.update": "계정 수정",
   "admin.user.active.update": "계정 활성 상태 변경",
@@ -81,6 +82,10 @@ export function formatAuditSummary(log: AuditLog): string {
     return `${s.date} ${s.name}${s.isManual ? " (수동)" : ""}`;
   }
   if (log.resource === "settings") {
+    const s = log.summary;
+    if (s.key === "staffLeaveEntitlement") {
+      return `연차 부여 ${s.days ?? "?"}일 (${s.staffId ?? ""})`;
+    }
     return "holidayApiKey";
   }
   if (log.resource === "users") {

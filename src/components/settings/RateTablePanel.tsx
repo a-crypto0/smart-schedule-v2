@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import {
   deleteUnitPrice,
+  fetchUnitPricesByYear,
   saveUnitPrice,
   saveUnitPricesBatch,
   subscribeUnitPricesByYear,
@@ -102,6 +103,36 @@ export function RateTablePanel() {
     await deleteUnitPrice(p.id);
   }
 
+  // 전년도 단가표 복사 — 새해에 빈 상태에서 전부 재입력하는 반복을 줄인다
+  const [copyingPrevYear, setCopyingPrevYear] = useState(false);
+  async function handleCopyPreviousYear() {
+    if (copyingPrevYear) return;
+    if (prices.length > 0 && !confirm(`${year}년에 이미 ${prices.length}개 구간이 있습니다. 전년도 단가를 추가로 복사할까요?`)) {
+      return;
+    }
+    setCopyingPrevYear(true);
+    try {
+      const prev = await fetchUnitPricesByYear(year - 1);
+      if (prev.length === 0) {
+        setUploadErrors([`${year - 1}년에 저장된 단가가 없습니다.`]);
+        return;
+      }
+      await saveUnitPricesBatch(prev.map((p) => ({
+        year,
+        service: p.service,
+        grade: p.grade,
+        minMinutes: p.minMinutes,
+        maxMinutes: p.maxMinutes,
+        basePrice: p.basePrice,
+      })));
+      toast.success(`${year - 1}년 단가 ${prev.length}건을 ${year}년으로 복사했습니다. 변경된 단가만 수정해주세요.`);
+    } catch {
+      setUploadErrors(["전년도 단가 복사 중 오류가 발생했습니다."]);
+    } finally {
+      setCopyingPrevYear(false);
+    }
+  }
+
   async function handleExcelUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -155,6 +186,15 @@ export function RateTablePanel() {
               className="hidden"
               onChange={handleExcelUpload}
             />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCopyPreviousYear}
+              disabled={copyingPrevYear}
+              title={`${year - 1}년 단가표를 ${year}년으로 복사합니다`}
+            >
+              {copyingPrevYear ? "복사 중..." : "전년도 복사"}
+            </Button>
             <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
               엑셀 업로드
             </Button>

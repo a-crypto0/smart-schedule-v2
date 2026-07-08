@@ -147,6 +147,15 @@ function ClientInlineEditor({
     client.돌봄코치AnnualLimit !== undefined ? String(client.돌봄코치AnnualLimit) : "",
   );
 
+  // 담당 인력 배정 (admin) — 계정 탭과 양방향. 배정이 없으면 이 대상자의 근무 등록이 불가하다.
+  const [assignedIds, setAssignedIds] = useState<Set<string>>(() => new Set(client.assignedStaffIds ?? []));
+  const toggleAssigned = (uid: string) =>
+    setAssignedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(uid)) next.delete(uid); else next.add(uid);
+      return next;
+    });
+
   // 필드 단위 검증 오류 (키: voucher-복지부, dayActivity, limit-시니어 등)
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -251,6 +260,8 @@ function ClientInlineEditor({
     setSaving(true);
     try {
       const updates: Partial<Client> = { serviceLimits };
+      // 담당자 배정은 admin만 수정 가능 (서버가 staff의 배정 변경을 거부)
+      if (isAdminUser) updates.assignedStaffIds = [...assignedIds];
       const deleteFields: string[] = [];
       if (Object.keys(voucherParsed).length > 0) {
         updates["활동지원Voucher"] = voucherParsed;
@@ -354,14 +365,44 @@ function ClientInlineEditor({
         </div>
       )}
 
-      {/* 담당자 — 읽기 전용 (변경은 계정 탭) */}
-      <div className="text-xs">
-        <AssignedStaffView
-          client={client}
-          staffList={staffList}
-          hint={isAdminUser ? "담당자는 계정 탭에서 변경합니다." : undefined}
-        />
-      </div>
+      {/* 담당자 — admin은 여기서 바로 배정 가능 (계정 탭과 양방향) */}
+      {isAdminUser ? (
+        <div className="text-xs">
+          <p className="font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
+            담당자
+            <HelpTip label="담당자 도움말" text="담당 지원인력을 지정해야 이 대상자의 근무를 등록할 수 있습니다. 지정하지 않으면 근무 등록 화면에서 인력 목록이 비어 보입니다." />
+          </p>
+          {(["staff", "worker"] as const).map((role) => {
+            const candidates = staffList.filter((u) => u.isActive !== false && hasRole(u, role));
+            if (candidates.length === 0) return null;
+            return (
+              <div key={role} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-1.5">
+                <span className="text-muted-foreground w-16 shrink-0">{ROLE_LABELS[role]}</span>
+                {candidates.map((u) => (
+                  <label key={u.uid} className="flex items-center gap-1.5 cursor-pointer select-none min-h-[28px]">
+                    <input
+                      type="checkbox"
+                      checked={assignedIds.has(u.uid!)}
+                      onChange={() => toggleAssigned(u.uid!)}
+                      className="w-4 h-4 rounded accent-primary"
+                    />
+                    <span className={assignedIds.has(u.uid!) ? "text-foreground" : "text-muted-foreground"}>{u.name}</span>
+                  </label>
+                ))}
+              </div>
+            );
+          })}
+          {assignedIds.size === 0 && (
+            <p className="text-amber-600 mt-1">
+              담당 인력이 없으면 이 대상자의 근무를 등록할 수 없습니다. 아래에서 지정 후 저장해주세요.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="text-xs">
+          <AssignedStaffView client={client} staffList={staffList} hint="담당자 변경은 관리자에게 요청해주세요." />
+        </div>
+      )}
 
       {/* 서비스·한도 */}
       <div className="space-y-2">
@@ -868,7 +909,7 @@ export function ClientList() {
       await saveClient(clientData);
 
       setNewName("");
-      toast.success("대상자가 추가됐습니다.");
+      toast.success("대상자가 추가됐습니다. 목록에서 펼쳐 담당 인력을 지정해야 근무를 등록할 수 있습니다.", { duration: 8000 });
     } catch {
       toast.error("추가 중 오류 발생");
     }
