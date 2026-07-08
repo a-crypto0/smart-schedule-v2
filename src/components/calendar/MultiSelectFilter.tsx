@@ -16,6 +16,7 @@ export function MultiSelectFilter({
   onChange,
   placeholder = "검색",
   className = "",
+  openSignal,
 }: {
   label: string;
   items: Item[];
@@ -23,6 +24,8 @@ export function MultiSelectFilter({
   onChange: (ids: string[]) => void;
   placeholder?: string;
   className?: string;
+  /** 값이 바뀔 때마다 드롭다운을 연다(빈 달력 CTA 등 외부 트리거용). */
+  openSignal?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -49,6 +52,11 @@ export function MultiSelectFilter({
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
+
+  // 외부 신호(빈 달력 CTA·근무 추가 버튼)로 드롭다운 열기
+  useEffect(() => {
+    if (openSignal) setOpen(true);
+  }, [openSignal]);
 
   const toggle = (id: string) => {
     onChange(selectedSet.has(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);

@@ -15,8 +15,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/lib/auth-context";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
+import { FirstRunGuide } from "@/components/onboarding/FirstRunGuide";
 import { FontSizeControl } from "@/components/ui/FontSizeControl";
-import { WelcomeGuide } from "@/components/onboarding/WelcomeGuide";
 import { PendingApprovalsCard } from "@/components/dashboard/PendingApprovalsCard";
 import type { Client, Schedule, Todo } from "@/types";
 
@@ -281,14 +281,14 @@ export function DashboardView() {
           </Link>
         </div>
 
-        <WelcomeGuide />
+        <FirstRunGuide isWorkerOnly={isWorkerOnly} canWrite={canWrite} />
 
         {/* 관리자: 가입 승인 대기 알림 (0명이면 미표시) */}
         <PendingApprovalsCard />
 
         <InstallPrompt />
 
-        {/* 입주자명 / 날짜 검색 — 달력으로 바로 이동 */}
+        {/* 대상자명 / 날짜 검색 — 달력으로 바로 이동 */}
         <DashboardSearch clients={clients} />
 
         {/* 로딩 스켈레톤 — 첫 스냅샷 전 빈 화면 방지 */}

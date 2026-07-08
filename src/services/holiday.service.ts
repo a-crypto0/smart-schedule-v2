@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { Holiday } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export async function getApiKey(): Promise<string> {
   const snap = await getDoc(doc(db, COLLECTIONS.SETTINGS, "apiConfig"));
@@ -32,7 +33,7 @@ export async function saveApiKey(key: string): Promise<void> {
 export function subscribeHolidays(cb: (holidays: Holiday[]) => void): Unsubscribe {
   return onSnapshot(collection(db, COLLECTIONS.HOLIDAYS), (snap) => {
     cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
-  }, (err) => console.error("subscribeHolidays:", err));
+  }, (err) => notifySubscriptionError("subscribeHolidays", err));
 }
 
 export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) => void): Unsubscribe {
@@ -45,7 +46,7 @@ export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) 
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
-  }, (err) => console.error("subscribeHolidaysByYear:", err));
+  }, (err) => notifySubscriptionError("subscribeHolidaysByYear", err));
 }
 
 export async function fetchAndSaveHolidays(year: number): Promise<number> {

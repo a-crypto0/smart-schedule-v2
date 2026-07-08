@@ -16,6 +16,7 @@ import { hasRole } from "@/utils/roles";
 import { getClientLimitChips } from "@/utils/clientLimitsView";
 import { getDayActivityExtendedHours } from "@/utils/clientLimits";
 import { Button } from "@/components/ui/Button";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { CsvErrorList } from "@/components/settings/CsvErrorList";
 import { HelpTip } from "@/components/ui/HelpTip";
@@ -406,7 +407,10 @@ function ClientInlineEditor({
 
       {/* 서비스·한도 */}
       <div className="space-y-2">
-        <p className="text-xs font-medium text-muted-foreground">서비스·한도</p>
+        <p className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+          서비스·한도
+          <InfoTip termKey="한도" />
+        </p>
         <p className="text-xs text-muted-foreground">비워두면 해당 서비스는 한도 없이 표시됩니다.</p>
 
         {/* 활동지원: 바우처별 개별 입력 */}
@@ -414,6 +418,7 @@ function ClientInlineEditor({
           <div className="flex items-center gap-2 mb-1.5">
             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERVICE_COLORS["활동지원"] }} />
             <span className="text-sm text-gray-700">활동지원</span>
+            <InfoTip termKey="바우처" />
             {activityTotalDisplay(voucher) > 0 && (
               <span className="text-xs text-gray-400 ml-auto">총 {activityTotalDisplay(voucher)}h</span>
             )}
@@ -505,7 +510,7 @@ function ClientInlineEditor({
               />
               확장형
             </label>
-            <HelpTip label="확장형 도움말" text="주간활동 확장형: 입력한 시간만큼 활동지원 월 한도에서 자동으로 빼고 계산합니다. 확장형 이용 시간이 활동지원 시간을 대체하기 때문입니다." />
+            <InfoTip termKey="확장형" />
             {dayActivityExtended && (
               <>
                 <input
@@ -532,7 +537,7 @@ function ClientInlineEditor({
           </div>
           <div className="ml-4 space-y-1.5">
             <div className="flex items-center gap-2">
-              <span className="text-xs text-gray-500 w-14">등급</span>
+              <span className="text-xs text-gray-500 w-14 flex items-center gap-1">등급<InfoTip termKey="등급" /></span>
               <select
                 value={ltcGrade}
                 onChange={(e) => setLtcGrade(e.target.value)}
@@ -597,7 +602,7 @@ function ClientInlineEditor({
             {errors[`limit-${s}`] && <p className="form-error text-right">{errors[`limit-${s}`]}</p>}
             {s === "돌봄코치" && hasCareCoachLimit && (
               <div className="ml-5 mt-1.5 flex items-center gap-2">
-                <span className="text-xs text-gray-500">연간 풀:</span>
+                <span className="text-xs text-gray-500 flex items-center gap-1">연간 풀:<InfoTip termKey="연간풀" /></span>
                 <input
                   type="number" min="0"
                   value={careCoachAnnual}

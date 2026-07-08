@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { UnitPrice } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export function subscribeUnitPricesByYear(
   year: number,
@@ -20,7 +21,7 @@ export function subscribeUnitPricesByYear(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as UnitPrice)));
-  }, (err) => console.error("subscribeUnitPrices:", err));
+  }, (err) => notifySubscriptionError("subscribeUnitPrices", err));
 }
 
 /** 일회성 조회 — "전년도 복사"용 */

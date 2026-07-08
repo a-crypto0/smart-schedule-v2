@@ -9,6 +9,7 @@ import { getMonthRange } from "@/utils/dateHelpers";
 import { canReadAllClients, hasRole } from "@/utils/roles";
 import type { AppUser, Schedule, ScheduleWriteInput } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 /** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 전체 조회 권한이 있으면 false) */
 function isWorkerScoped(user: AppUser): boolean {
@@ -74,7 +75,7 @@ function subscribeSchedulesForClients(
     return onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
       cb(sortSchedules([...state.values()].flat()));
-    }, (err) => console.error("subscribeSchedules(chunk):", err));
+    }, (err) => notifySubscriptionError("subscribeSchedules", err));
   });
   return () => unsubs.forEach((unsub) => unsub());
 }
@@ -105,7 +106,7 @@ function subscribeSchedulesForWorker(
     return onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
       cb(sortSchedules([...state.values()].flat()));
-    }, (err) => console.error("subscribeSchedules(chunk):", err));
+    }, (err) => notifySubscriptionError("subscribeSchedules", err));
   });
   return () => unsubs.forEach((unsub) => unsub());
 }
@@ -172,7 +173,7 @@ export function subscribeSchedulesByDateRange(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-  }, (err) => console.error("subscribeSchedulesByDateRange:", err));
+  }, (err) => notifySubscriptionError("subscribeSchedulesByDateRange", err));
 }
 
 export async function saveSchedule(

@@ -117,18 +117,13 @@ export default function LoginPage() {
           </form>
         </div>
 
-        {/* Footer */}
+        {/* Footer — '초기 설정'(최초 관리자 부트스트랩)은 개발/운영자 전용이라 노출하지 않는다.
+            일반 사용자는 회원가입으로 진입하고, 부트스트랩이 필요하면 /setup에 직접 접속한다. */}
         <div className="mt-6 space-y-3 text-center text-sm text-muted-foreground">
           <p>
             계정이 없으신가요?{" "}
             <a href="/signup" className="text-primary font-medium hover:underline">
               회원가입
-            </a>
-          </p>
-          <p>
-            처음 사용하시나요?{" "}
-            <a href="/setup" className="text-primary font-medium hover:underline">
-              초기 설정
             </a>
           </p>
         </div>

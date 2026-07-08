@@ -9,6 +9,7 @@ import { getMonthRange } from "@/utils/dateHelpers";
 import { canReadAllClients } from "@/utils/roles";
 import type { AppUser, Todo } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 const IN_QUERY_CHUNK_SIZE = 10;
 
@@ -98,7 +99,7 @@ function subscribeTodosForClients(
     return onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
       cb(sortTodos([...state.values()].flat()));
-    }, (err) => console.error("subscribeTodos(chunk):", err));
+    }, (err) => notifySubscriptionError("subscribeTodos", err));
   });
 
   if (includeCenterWideTodos) {
@@ -112,7 +113,7 @@ function subscribeTodosForClients(
     unsubs.push(onSnapshot(q, (snap) => {
       state.set(-1, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
       cb(sortTodos([...state.values()].flat()));
-    }, (err) => console.error("subscribeTodos(center):", err)));
+    }, (err) => notifySubscriptionError("subscribeTodos", err)));
   }
 
   return () => unsubs.forEach((unsub) => unsub());
@@ -131,7 +132,7 @@ export function subscribeTodosByDateRange(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
-  }, (err) => console.error("subscribeTodosByDateRange:", err));
+  }, (err) => notifySubscriptionError("subscribeTodosByDateRange", err));
 }
 
 export async function saveTodo(

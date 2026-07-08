@@ -24,8 +24,11 @@ export function TodoModal({ state, clients, onClose }: Props) {
   const [hasTime, setHasTime] = useState(false);
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("12:00");
+  // 검증 오류: 필드 인라인 + form 배너(토스트는 놓치기 쉬워 저장 차단 오류는 화면에 남긴다)
+  const [errors, setErrors] = useState<{ content?: string; client?: string; time?: string; form?: string }>({});
 
   useEffect(() => {
+    setErrors({});
     setContent(state.data?.content ?? "");
     setClientId(state.data?.clientId ?? "");
     setHasTime(!!(state.data?.startTime));
@@ -37,29 +40,30 @@ export function TodoModal({ state, clients, onClose }: Props) {
 
   const handleSave = async () => {
     if (isSaving) return;
-    if (!content.trim() || !user) { toast.error("내용을 입력해주세요."); return; }
+    if (!user) { setErrors({ form: "로그인이 필요합니다." }); return; }
 
     // 권한 체크: 운영 편집 권한(admin/staff)이 없으면 불가
     if (!canEditScheduling(user)) {
-      toast.error("권한이 없습니다.");
+      setErrors({ form: "권한이 없습니다." });
       return;
     }
 
+    // 필드별 검증을 모아 한 번에 표시
+    const next: { content?: string; client?: string; time?: string; form?: string } = {};
+    if (!content.trim()) next.content = "내용을 입력해주세요.";
     // 센터 공통(대상자 없음) 할일은 관리자만 생성 가능
-    if (!hasRole(user, "admin") && !clientId) {
-      toast.error("대상자를 선택해주세요.");
+    if (!hasRole(user, "admin") && !clientId) next.client = "대상자를 선택해주세요.";
+    if (hasTime && startTime >= endTime) next.time = "종료 시간은 시작 시간보다 이후여야 합니다.";
+    if (next.content || next.client || next.time) {
+      setErrors(next);
       return;
     }
 
     if (clientId && !isAssignedToClient(user, clientId, clients)) {
-      toast.error("담당하지 않는 대상자의 일정을 수정할 수 없습니다.");
+      setErrors({ form: "담당하지 않는 대상자의 할 일을 수정할 수 없습니다." });
       return;
     }
-
-    if (hasTime && startTime >= endTime) {
-      toast.error("종료 시간은 시작 시간보다 이후여야 합니다.");
-      return;
-    }
+    setErrors({});
 
     const client = clients.find((c) => c.id === clientId);
     setIsSaving(true);
@@ -76,10 +80,10 @@ export function TodoModal({ state, clients, onClose }: Props) {
       };
       await saveTodo(todoData, state.data?.id);
 
-      toast.success(state.mode === "create" ? "일정이 추가됐습니다." : "수정됐습니다.");
+      toast.success(state.mode === "create" ? "할 일이 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch {
-      toast.error("저장 중 오류가 발생했습니다.");
+      setErrors({ form: "저장 중 오류가 발생했습니다." });
     } finally {
       setIsSaving(false);
     }
@@ -90,16 +94,16 @@ export function TodoModal({ state, clients, onClose }: Props) {
 
     // 권한 체크
     if (!canEditScheduling(user)) {
-      toast.error("권한이 없습니다.");
+      setErrors({ form: "권한이 없습니다." });
       return;
     }
 
     if (state.data.clientId && !isAssignedToClient(user, state.data.clientId, clients)) {
-      toast.error("담당하지 않는 대상자의 일정을 삭제할 수 없습니다.");
+      setErrors({ form: "담당하지 않는 대상자의 할 일을 삭제할 수 없습니다." });
       return;
     }
 
-    if (!confirm("이 일정을 삭제하시겠습니까?")) return;
+    if (!confirm("이 할 일을 삭제하시겠습니까?")) return;
     setIsSaving(true);
     try {
       await deleteTodo(state.data.id);
@@ -107,36 +111,44 @@ export function TodoModal({ state, clients, onClose }: Props) {
       toast.success("삭제됐습니다.");
       onClose();
     } catch {
-      toast.error("삭제 중 오류가 발생했습니다.");
+      setErrors({ form: "삭제 중 오류가 발생했습니다." });
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "일정 추가" : "일정 수정"}>
+    <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "할 일 추가" : "할 일 수정"}>
       <div className="space-y-3">
+        {errors.form && (
+          <p className="rounded-lg bg-destructive/10 text-destructive text-sm px-3 py-2.5" role="alert">
+            {errors.form}
+          </p>
+        )}
         <div>
           <span className="form-label">날짜</span>
           <p className="text-base text-foreground">{state.date}</p>
         </div>
         <div>
           <label htmlFor={`${fieldId}-client`} className="form-label">대상자 (선택)</label>
-          <select id={`${fieldId}-client`} value={clientId} onChange={(e) => setClientId(e.target.value)} className="form-select">
+          <select id={`${fieldId}-client`} value={clientId} onChange={(e) => { setClientId(e.target.value); setErrors({}); }} className="form-select" aria-invalid={errors.client ? "true" : undefined}>
             {hasRole(user, "admin") && <option value="">센터 공통</option>}
             {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
+          {errors.client && <p className="form-error">{errors.client}</p>}
         </div>
         <div>
           <label htmlFor={`${fieldId}-content`} className="form-label">내용</label>
           <textarea
             id={`${fieldId}-content`}
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            onChange={(e) => { setContent(e.target.value); setErrors({}); }}
             className="form-input h-20 py-2 resize-none"
-            placeholder="일정 내용 입력"
+            placeholder="할 일 내용 입력"
+            aria-invalid={errors.content ? "true" : undefined}
             autoFocus
           />
+          {errors.content && <p className="form-error">{errors.content}</p>}
         </div>
         <div>
           <label className="flex items-center gap-2 text-base cursor-pointer min-h-[44px]">
@@ -149,16 +161,19 @@ export function TodoModal({ state, clients, onClose }: Props) {
             시간 지정
           </label>
           {hasTime && (
-            <div className="flex gap-2 mt-2">
-              <div className="flex-1">
-                <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
-                <input id={`${fieldId}-start`} type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="form-input" />
+            <>
+              <div className="flex gap-2 mt-2">
+                <div className="flex-1">
+                  <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
+                  <input id={`${fieldId}-start`} type="time" value={startTime} onChange={(e) => { setStartTime(e.target.value); setErrors({}); }} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+                </div>
+                <div className="flex-1">
+                  <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
+                  <input id={`${fieldId}-end`} type="time" value={endTime} onChange={(e) => { setEndTime(e.target.value); setErrors({}); }} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+                </div>
               </div>
-              <div className="flex-1">
-                <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
-                <input id={`${fieldId}-end`} type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="form-input" />
-              </div>
-            </div>
+              {errors.time && <p className="form-error">{errors.time}</p>}
+            </>
           )}
         </div>
         <div className="flex items-center justify-between pt-2">

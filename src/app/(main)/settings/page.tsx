@@ -14,6 +14,7 @@ import { HouseCoachRosterPanel } from "@/components/settings/HouseCoachRosterPan
 import { PayrollPanel } from "@/components/settings/PayrollPanel";
 import { SelfPayPanel } from "@/components/settings/SelfPayPanel";
 import { SettingsOverview } from "@/components/settings/SettingsOverview";
+import { FontSizeControl } from "@/components/ui/FontSizeControl";
 
 const ALL_TABS = [
   { key: "overview", label: "개요", icon: "overview", adminOnly: true },
@@ -157,6 +158,14 @@ export default function SettingsPage() {
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-foreground">설정</h1>
           <p className="text-sm text-muted-foreground mt-1">시스템 설정 및 데이터를 관리합니다</p>
+        </div>
+
+        {/* 화면 글자 크기 — 설정 작업 중에도 조절 가능하게 (대시보드 하단 외 두 번째 도달 지점) */}
+        <div className="mb-6 rounded-xl border border-border bg-card p-4">
+          <p className="text-sm font-medium text-foreground mb-2">화면 글자 크기</p>
+          <div className="max-w-xs">
+            <FontSizeControl />
+          </div>
         </div>
 
         {/* Mobile: 그룹 select */}

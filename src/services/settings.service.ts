@@ -8,6 +8,7 @@ import { COLLECTIONS } from "@/constants";
 import { canReadAllClients, hasAnyRole, hasRole } from "@/utils/roles";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
   const q = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", true));
@@ -18,7 +19,7 @@ export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
         .sort((a, b) => a.name.localeCompare(b.name, "ko"));
       cb(clients);
     },
-    (err) => console.error("subscribeClients:", err)
+    (err) => notifySubscriptionError("subscribeClients", err)
   );
 }
 
@@ -32,7 +33,7 @@ export function subscribeInactiveClients(cb: (clients: Client[]) => void): Unsub
         .sort((a, b) => a.name.localeCompare(b.name, "ko"));
       cb(clients);
     },
-    (err) => console.error("subscribeInactiveClients:", err),
+    (err) => notifySubscriptionError("subscribeInactiveClients", err),
   );
 }
 
@@ -55,7 +56,7 @@ export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Clie
           .sort((a, b) => a.name.localeCompare(b.name, "ko"));
         cb(clients);
       },
-      (err) => console.error("subscribeClientsForUser:", err)
+      (err) => notifySubscriptionError("subscribeClientsForUser", err)
     );
   }
   return subscribeClients(cb);
@@ -80,7 +81,7 @@ export function subscribeDashboardClientsForUser(user: AppUser | null, cb: (clie
           .sort((a, b) => a.name.localeCompare(b.name, "ko"));
         cb(clients);
       },
-      (err) => console.error("subscribeDashboardClientsForUser:", err),
+      (err) => notifySubscriptionError("subscribeDashboardClientsForUser", err),
     );
   }
   return subscribeClients(cb);
@@ -157,7 +158,7 @@ export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
   );
   return onSnapshot(q,
     (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Worker))); },
-    (err) => console.error("subscribeWorkers:", err)
+    (err) => notifySubscriptionError("subscribeWorkers", err)
   );
 }
 
@@ -170,7 +171,7 @@ export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubs
   );
   return onSnapshot(q,
     (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
-    (err) => console.error("subscribeStaffAndWorkers:", err)
+    (err) => notifySubscriptionError("subscribeStaffAndWorkers", err)
   );
 }
 
@@ -183,7 +184,7 @@ export function subscribeAssignableWorkers(cb: (users: AppUser[]) => void): Unsu
   );
   return onSnapshot(q,
     (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
-    (err) => console.error("subscribeAssignableWorkers:", err),
+    (err) => notifySubscriptionError("subscribeAssignableWorkers", err),
   );
 }
 
@@ -191,7 +192,7 @@ export function subscribeAllUsers(cb: (users: AppUser[]) => void): Unsubscribe {
   const q = query(collection(db, COLLECTIONS.USERS), orderBy("name"));
   return onSnapshot(q,
     (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
-    (err) => console.error("subscribeAllUsers:", err)
+    (err) => notifySubscriptionError("subscribeAllUsers", err)
   );
 }
 
