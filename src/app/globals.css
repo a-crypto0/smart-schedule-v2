@@ -46,6 +46,16 @@ html[data-font-scale="xlarge"] {
   font-size: 125%;
 }
 
+/* 달력 카드 배지/경고 — rem 기반이라 글자 크기 설정(112.5%/125%)에 함께 확대된다.
+   인쇄(calendar-print.ts)는 .schedule-badge 선택자로 별도 축소 오버라이드. */
+.schedule-badge {
+  font-size: 0.625rem; /* = 10px @ 100% */
+}
+
+.schedule-warning {
+  font-size: 0.5625rem; /* = 9px @ 100% */
+}
+
 /* Calendar custom styles */
 .calendar-grid {
   display: grid;

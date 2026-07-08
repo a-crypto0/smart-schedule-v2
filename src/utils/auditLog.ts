@@ -17,7 +17,8 @@ export type StaffAttendanceAuditAction =
 export type HolidayAuditAction = "holiday.upsert" | "holiday.delete";
 export type SettingsAuditAction =
   | "settings.holidayApiKey.update"
-  | "settings.houseCoachConfig.update";
+  | "settings.houseCoachConfig.update"
+  | "settings.staffLeaveEntitlement.update";
 export type UserAdminAuditAction =
   | "admin.account.create"
   | "admin.account.update"
@@ -195,9 +196,11 @@ export interface SettingsAuditLog extends AuditLogBase {
   action: SettingsAuditAction;
   resource: "settings";
   summary: {
-    key: "holidayApiKey" | "houseCoachConfig";
+    key: "holidayApiKey" | "houseCoachConfig" | "staffLeaveEntitlement";
     presetCount?: number;
     coachParamCount?: number;
+    staffId?: string;
+    days?: number;
   };
 }
 
@@ -563,6 +566,34 @@ export function buildHouseCoachConfigAuditLog({
       key: "houseCoachConfig",
       presetCount,
       coachParamCount,
+    },
+  };
+}
+
+export function buildStaffLeaveEntitlementAuditLog({
+  actor,
+  staffId,
+  days,
+  timestamp,
+}: {
+  actor: AuditActor;
+  staffId: string;
+  days: number;
+  timestamp: string;
+}): SettingsAuditLog {
+  return {
+    action: "settings.staffLeaveEntitlement.update",
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
+    resource: "settings",
+    resourceId: "staffLeaveEntitlements",
+    timestamp,
+    summary: {
+      key: "staffLeaveEntitlement",
+      staffId,
+      days,
     },
   };
 }

@@ -16,6 +16,8 @@ import { useAuth } from "@/lib/auth-context";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { FontSizeControl } from "@/components/ui/FontSizeControl";
+import { WelcomeGuide } from "@/components/onboarding/WelcomeGuide";
+import { PendingApprovalsCard } from "@/components/dashboard/PendingApprovalsCard";
 import type { Client, Schedule, Todo } from "@/types";
 
 function ClientCard({ client, todayHours, upcomingCount }: { client: Client; todayHours: number; upcomingCount: number }) {
@@ -278,6 +280,11 @@ export function DashboardView() {
             </svg>
           </Link>
         </div>
+
+        <WelcomeGuide />
+
+        {/* 관리자: 가입 승인 대기 알림 (0명이면 미표시) */}
+        <PendingApprovalsCard />
 
         <InstallPrompt />
 

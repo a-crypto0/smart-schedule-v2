@@ -118,7 +118,11 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
       };
       await savePattern(patternData, pattern?.id);
 
-      toast.success(pattern ? "패턴이 수정됐습니다." : "패턴이 추가됐습니다.");
+      toast.success(
+        pattern
+          ? "패턴이 수정됐습니다."
+          : "패턴이 추가됐습니다. 실제 근무 생성은 달력 화면의 \"패턴\" 버튼에서 적용하세요.",
+      );
       onClose();
     } catch {
       toast.error("저장 중 오류가 발생했습니다.");

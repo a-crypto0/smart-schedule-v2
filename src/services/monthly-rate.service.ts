@@ -1,5 +1,5 @@
 // src/services/monthly-rate.service.ts
-import { doc, onSnapshot, Unsubscribe } from "firebase/firestore";
+import { doc, getDoc, onSnapshot, Unsubscribe } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { MonthlyRateScope, MonthlyRateSheet } from "@/types";
@@ -23,6 +23,16 @@ export function subscribeMonthlyRate(
     },
     (err) => console.error("subscribeMonthlyRate:", err),
   );
+}
+
+/** 일회성 조회 — "전월 값 불러오기"용 */
+export async function fetchMonthlyRate(
+  scope: MonthlyRateScope,
+  year: number,
+  month: number,
+): Promise<MonthlyRateSheet | null> {
+  const snap = await getDoc(doc(db, COLLECTIONS.MONTHLY_RATES, rateDocId(scope, year, month)));
+  return snap.exists() ? ({ id: snap.id, ...snap.data() } as MonthlyRateSheet) : null;
 }
 
 export async function saveMonthlyRate(input: {

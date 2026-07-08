@@ -86,6 +86,11 @@ export default function SetupPage() {
               className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               placeholder="배포 환경에 설정된 비밀키"
             />
+            <p className="mt-1.5 text-xs text-gray-400 leading-relaxed">
+              비밀키는 시스템을 배포한 담당자(개발자)가 배포 환경 변수
+              <code className="mx-1 px-1 bg-gray-100 rounded text-gray-600">SETUP_BOOTSTRAP_SECRET</code>
+              로 설정한 값입니다. 모르시면 배포 담당자에게 문의해주세요.
+            </p>
           </div>
           <button
             type="submit"

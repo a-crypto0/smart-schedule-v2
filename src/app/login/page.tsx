@@ -42,8 +42,8 @@ export default function LoginPage() {
       const code = (err as { code?: string } | null)?.code;
       setErrors({
         form: code === "auth/user-disabled"
-          ? "관리자 승인 대기 중이거나 비활성화된 계정입니다. 센터 관리자에게 문의해주세요."
-          : "아이디 또는 비밀번호가 올바르지 않습니다.",
+          ? "아직 관리자 승인이 완료되지 않았거나 사용이 중지된 계정입니다. 승인이 완료되면 같은 아이디로 바로 로그인할 수 있습니다. 궁금하시면 센터 관리자에게 문의해주세요."
+          : "아이디 또는 비밀번호가 올바르지 않습니다. 아이디는 영문과 숫자로만 되어 있습니다.",
       });
     } finally {
       setLoading(false);

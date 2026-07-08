@@ -9,6 +9,7 @@ import { aggregateWorkerSchedules, getSchedulesForClient, groupSchedulesByClient
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { useAuth } from "@/lib/auth-context";
 import { isWorkerOnlyUser } from "@/utils/roles";
+import { HelpTip } from "@/components/ui/HelpTip";
 import type { Schedule, Client, UnitPrice } from "@/types";
 
 // ── 인터페이스 ────────────────────────────────────────────────
@@ -194,7 +195,10 @@ function WorkerSummaryPanel({ schedules, year, month, workerId, onClose }: Props
         <div className="mt-0.5 text-xs text-muted-foreground">
           실근무 <b className="text-foreground">{fmt(summary.totalHours)}h</b>
           {summary.totalBonus > 0 && (
-            <> · 가산 <b className="text-amber-600">{fmt(summary.totalBonus)}h</b></>
+            <>
+              {" · "}가산 <b className="text-amber-600">{fmt(summary.totalBonus)}h</b>{" "}
+              <HelpTip label="가산 도움말" text="가산: 야간·일요일·공휴일 근무에 추가로 인정되는 시간입니다. 같은 날 활동지원·자부담을 합해 하루 최대 4시간까지 인정됩니다." />
+            </>
           )}
           {" · "}{summary.totalCount}건
         </div>
@@ -468,14 +472,16 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
                       {/* 활동지원 확장형 차감 */}
                       {service === "활동지원" && extendedDeduction > 0 && (
                         <p className="text-xs text-violet-500 mt-0.5">
-                          주간활동 확장형 {fmt(extendedDeduction)}h 차감 반영
+                          주간활동 확장형 {fmt(extendedDeduction)}h 차감 반영{" "}
+                          <HelpTip label="확장형 도움말" text="주간활동 확장형: 대상자 설정에 입력한 확장형 시간만큼 활동지원 월 한도에서 미리 빼고 계산합니다." />
                         </p>
                       )}
 
                       {/* 활동지원 이월 */}
                       {service === "활동지원" && carryoverHours > 0 && (
                         <p className="text-xs text-blue-500 mt-0.5">
-                          복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h 포함
+                          복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h 포함{" "}
+                          <HelpTip label="이월 도움말" text="이월: 지난달까지 쓰지 않고 남은 복지부 바우처 시간이 이번 달 한도에 더해진 것입니다. 복지부 바우처만 이월되며, 서울시·지역구 바우처는 이월되지 않습니다." />
                         </p>
                       )}
                       {service === "활동지원" && 복지부Base > 0 && nextCarryover > 0 && (

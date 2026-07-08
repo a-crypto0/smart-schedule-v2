@@ -141,6 +141,9 @@ export function SelfPayPanel() {
         hasRecords={summary.entries.length > 0}
         onSave={rateSheet.save}
         onDownloadCsv={downloadCsv}
+        showLoadPreviousMonth={rateSheet.isEmpty}
+        loadingPreviousMonth={rateSheet.loadingPrev}
+        onLoadPreviousMonth={rateSheet.loadPreviousMonth}
       />
 
       <div className="grid gap-3 sm:grid-cols-3">

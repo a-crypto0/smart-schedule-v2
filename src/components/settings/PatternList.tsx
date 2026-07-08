@@ -1,8 +1,10 @@
 // src/components/settings/PatternList.tsx
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
+import { CsvErrorList } from "@/components/settings/CsvErrorList";
 import { PatternModal } from "./PatternModal";
 import { subscribePatterns, togglePatternActive, savePattern } from "@/services/pattern.service";
 import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
@@ -186,6 +188,19 @@ export function PatternList() {
         }
       />
 
+      {/* 만들기(여기)와 적용(달력)이 분리되어 있음을 안내 — "만들었는데 달력에 안 나옴" 혼란 방지 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-blue-50 border border-blue-200 px-3 py-2.5">
+        <p className="text-sm text-blue-800">
+          여기서 만든 패턴은 자동으로 근무가 되지 않습니다. 달력 화면의 <strong>&quot;패턴&quot;</strong> 버튼에서 월을 정해 적용하면 근무가 생성됩니다.
+        </p>
+        <Link
+          href="/calendar"
+          className="shrink-0 inline-flex items-center min-h-[36px] px-3 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
+        >
+          달력에서 적용하기 →
+        </Link>
+      </div>
+
       {/* CSV Upload (기본 접힘 — 목록을 먼저 보이게) */}
       <div>
         <button
@@ -217,17 +232,7 @@ export function PatternList() {
         />
 
         {/* Errors */}
-        {csvErrors.length > 0 && (
-          <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3">
-            <p className="text-xs font-medium text-destructive mb-1">검증 오류:</p>
-            <ul className="text-xs text-destructive/80 space-y-0.5">
-              {csvErrors.slice(0, 5).map((err, i) => (
-                <li key={i}>줄 {err.lineNumber}: {err.errors.join(", ")}</li>
-              ))}
-              {csvErrors.length > 5 && <li>... 외 {csvErrors.length - 5}개</li>}
-            </ul>
-          </div>
-        )}
+        <CsvErrorList errors={csvErrors} fileLabel="패턴" />
 
         {/* Preview */}
         {csvPreview.length > 0 && (

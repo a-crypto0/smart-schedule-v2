@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { saveMonthlyRate, subscribeMonthlyRate } from "@/services/monthly-rate.service";
+import { fetchMonthlyRate, saveMonthlyRate, subscribeMonthlyRate } from "@/services/monthly-rate.service";
 import { parseRateInput, type RateSheetValues } from "@/utils/rateSheet";
 import type { MonthlyRateScope } from "@/types";
 
@@ -69,5 +69,38 @@ export function useMonthlyRateSheet(scope: MonthlyRateScope, year: number, month
     }
   }
 
-  return { defaultRate, setDefaultRate, rateInputs, setRate, values, dirty, saving, save };
+  // 이번 달 시급이 아직 비어 있는지 (전월 불러오기 버튼 노출 조건)
+  const isEmpty = !dirty && defaultRate === "" && Object.keys(rateInputs).length === 0;
+
+  const [loadingPrev, setLoadingPrev] = useState(false);
+
+  /** 지난달 저장분을 이번 달 폼에 채운다 — 매달 전면 재입력 부담을 줄이는 경로. 저장은 별도. */
+  async function loadPreviousMonth() {
+    if (loadingPrev) return;
+    setLoadingPrev(true);
+    try {
+      const prevYear = month === 1 ? year - 1 : year;
+      const prevMonth = month === 1 ? 12 : month - 1;
+      const sheet = await fetchMonthlyRate(scope, prevYear, prevMonth);
+      if (!sheet) {
+        toast(`${prevYear}년 ${prevMonth}월에 저장된 시급이 없습니다.`, { icon: "ℹ️" });
+        return;
+      }
+      setDefaultRateState(sheet.defaultRate ? String(sheet.defaultRate) : "");
+      const inputs: Record<string, string> = {};
+      for (const [id, value] of Object.entries(sheet.rates)) inputs[id] = String(value);
+      setRateInputs(inputs);
+      markDirty();
+      toast.success(`${prevYear}년 ${prevMonth}월 시급을 불러왔습니다. 확인 후 저장해주세요.`);
+    } catch {
+      toast.error("전월 시급을 불러오지 못했습니다.");
+    } finally {
+      setLoadingPrev(false);
+    }
+  }
+
+  return {
+    defaultRate, setDefaultRate, rateInputs, setRate, values, dirty, saving, save,
+    isEmpty, loadingPrev, loadPreviousMonth,
+  };
 }

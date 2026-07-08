@@ -74,8 +74,15 @@ export function InstallPrompt() {
           </p>
         ) : (
           <p className="text-sm text-muted-foreground mt-0.5">
-            Safari 하단의 <span className="font-semibold text-foreground">공유 버튼</span>을 누른 뒤{" "}
-            <span className="font-semibold text-foreground">&ldquo;홈 화면에 추가&rdquo;</span>를 선택하세요.
+            Safari 하단의 공유 버튼{" "}
+            {/* iOS 공유 아이콘 (사각형 + 위 화살표) — 글자만으로 못 찾는 사용자를 위한 그림 */}
+            <span aria-hidden="true" className="inline-flex items-center justify-center w-6 h-6 align-middle rounded border border-border bg-card text-blue-500">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0-12l-4 4m4-4l4 4" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 11H5a1 1 0 00-1 1v8a1 1 0 001 1h14a1 1 0 001-1v-8a1 1 0 00-1-1h-1" />
+              </svg>
+            </span>{" "}
+            을 누른 뒤 <span className="font-semibold text-foreground">&ldquo;홈 화면에 추가&rdquo;</span>를 선택하세요.
           </p>
         )}
         <div className="flex items-center gap-2 mt-2.5">

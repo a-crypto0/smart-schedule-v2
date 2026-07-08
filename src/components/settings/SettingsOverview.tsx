@@ -1,10 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { subscribeClients, subscribeAllUsers } from "@/services/settings.service";
 import { subscribePatterns } from "@/services/pattern.service";
 import { subscribeHolidays } from "@/services/holiday.service";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
-import type { AppUser, Client, Holiday, Pattern, UnitPrice } from "@/types";
+import { subscribeMonthlyRate } from "@/services/monthly-rate.service";
+import type { AppUser, Client, Holiday, MonthlyRateSheet, Pattern, UnitPrice } from "@/types";
 
 /**
  * 설정 개요(관리자 진입 랜딩).
@@ -47,6 +48,19 @@ function OverviewCard({ label, value, sub, hint, onClick }: OverviewCardProps) {
   );
 }
 
+/** 조건이 충족되지 않은 세팅을 경고 카드로 노출 — "왜 안 되는지"를 개요에서 먼저 알려준다 */
+function ActionItem({ text, actionLabel, onClick }: { text: string; actionLabel: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="w-full flex items-center justify-between gap-3 text-left rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 hover:border-amber-400 transition-colors"
+    >
+      <span className="text-sm text-amber-900">{text}</span>
+      <span className="shrink-0 text-sm font-medium text-amber-700 underline underline-offset-2">{actionLabel} →</span>
+    </button>
+  );
+}
+
 function GroupSection({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
@@ -57,22 +71,77 @@ function GroupSection({ label, children }: { label: string; children: React.Reac
 }
 
 export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => void }) {
-  const year = new Date().getFullYear();
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
   const [clients, setClients] = useState<Client[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
   const [patterns, setPatterns] = useState<Pattern[]>([]);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [prices, setPrices] = useState<UnitPrice[]>([]);
+  const [payrollSheet, setPayrollSheet] = useState<MonthlyRateSheet | null>(null);
+  const [loaded, setLoaded] = useState({ clients: false, users: false, holidays: false, prices: false, payroll: false });
 
-  useEffect(() => subscribeClients(setClients), []);
-  useEffect(() => subscribeAllUsers(setUsers), []);
+  useEffect(() => subscribeClients((v) => { setClients(v); setLoaded((l) => ({ ...l, clients: true })); }), []);
+  useEffect(() => subscribeAllUsers((v) => { setUsers(v); setLoaded((l) => ({ ...l, users: true })); }), []);
   useEffect(() => subscribePatterns(setPatterns), []);
-  useEffect(() => subscribeHolidays(setHolidays), []);
-  useEffect(() => subscribeUnitPricesByYear(year, setPrices), [year]);
+  useEffect(() => subscribeHolidays((v) => { setHolidays(v); setLoaded((l) => ({ ...l, holidays: true })); }), []);
+  useEffect(() => subscribeUnitPricesByYear(year, (v) => { setPrices(v); setLoaded((l) => ({ ...l, prices: true })); }), [year]);
+  useEffect(
+    () => subscribeMonthlyRate("payroll", year, month, (v) => { setPayrollSheet(v); setLoaded((l) => ({ ...l, payroll: true })); }),
+    [year, month],
+  );
 
   const activeAccounts = users.filter((u) => u.isActive).length;
   const activePatterns = patterns.filter((p) => p.isActive).length;
   const thisYearHolidays = holidays.filter((h) => h.date.startsWith(String(year))).length;
+
+  // "지금 처리할 일" — 첫 스냅샷 전에는 오탐을 피하기 위해 숨긴다
+  const actionItems = useMemo(() => {
+    const items: { key: string; text: string; actionLabel: string; tab: string }[] = [];
+    if (loaded.users) {
+      const pending = users.filter((u) => u.approvalStatus === "pending").length;
+      if (pending > 0) {
+        items.push({ key: "pending", text: `가입 승인 대기 ${pending}명이 있습니다.`, actionLabel: "승인하기", tab: "accounts" });
+      }
+    }
+    if (loaded.clients) {
+      const unassigned = clients.filter((c) => c.isActive !== false && (c.assignedStaffIds?.length ?? 0) === 0).length;
+      if (unassigned > 0) {
+        items.push({
+          key: "unassigned",
+          text: `담당 인력이 없는 대상자가 ${unassigned}명 있습니다. 지정 전에는 근무 등록이 안 됩니다.`,
+          actionLabel: "지정하기",
+          tab: "clients",
+        });
+      }
+    }
+    if (loaded.holidays && thisYearHolidays === 0) {
+      items.push({
+        key: "holidays",
+        text: `${year}년 공휴일이 등록되지 않았습니다. 휴일 가산이 계산에 빠집니다.`,
+        actionLabel: "불러오기",
+        tab: "holidays",
+      });
+    }
+    if (loaded.payroll && (!payrollSheet || !payrollSheet.defaultRate)) {
+      items.push({
+        key: "payroll",
+        text: `${month}월 기본 시급이 설정되지 않았습니다. 급여가 0원으로 계산됩니다.`,
+        actionLabel: "설정하기",
+        tab: "payroll",
+      });
+    }
+    if (loaded.prices && prices.length === 0) {
+      items.push({
+        key: "prices",
+        text: `${year}년 단가표가 비어 있습니다. 장기요양 급여 산정에 필요합니다.`,
+        actionLabel: "등록하기",
+        tab: "rates",
+      });
+    }
+    return items;
+  }, [loaded, users, clients, thisYearHolidays, payrollSheet, prices.length, year, month]);
 
   return (
     <div className="space-y-6">
@@ -82,6 +151,22 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
           영역별 현황을 한눈에 확인하고 바로 이동합니다
         </p>
       </div>
+
+      {actionItems.length > 0 && (
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-700">지금 처리할 일</p>
+          <div className="space-y-2">
+            {actionItems.map((item) => (
+              <ActionItem
+                key={item.key}
+                text={item.text}
+                actionLabel={item.actionLabel}
+                onClick={() => onNavigate(item.tab)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       <GroupSection label="운영">
         <OverviewCard

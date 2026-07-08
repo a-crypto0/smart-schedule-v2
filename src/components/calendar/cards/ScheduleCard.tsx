@@ -30,7 +30,7 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
       title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}`}
     >
       <div className="flex items-center gap-1.5 text-xs leading-none">
-        <span className={`${st.badge} px-1 py-0.5 rounded text-[10px] font-bold shrink-0`}>{abbr}</span>
+        <span className={`${st.badge} schedule-badge px-1 py-0.5 rounded font-bold shrink-0`}>{abbr}</span>
         <span className="truncate font-medium text-foreground">
           {primary}
           {secondary && <span className="font-normal text-slate-500"> · {secondary}</span>}
@@ -38,7 +38,7 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
         <span className="text-slate-600 shrink-0 ml-auto">{schedule.startTime}-{schedule.endTime}</span>
         <span className="schedule-hours text-slate-500 shrink-0">({hoursDisplay})</span>
         {schedule.hasWarning && (
-          <span className="schedule-warning shrink-0 bg-orange-600 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">!</span>
+          <span className="schedule-warning shrink-0 bg-orange-600 text-white font-bold w-4 h-4 rounded-full flex items-center justify-center">!</span>
         )}
       </div>
     </button>
