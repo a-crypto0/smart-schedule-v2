@@ -20,6 +20,7 @@ import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/utils/permissions";
 import { canEditScheduling, hasRole } from "@/utils/roles";
 import { scheduleErrorMessage } from "@/utils/scheduleErrorMessage";
+import { InfoTip } from "@/components/ui/InfoTip";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
 
@@ -435,6 +436,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         {calcResult && calcResult.rawMinutes > 0 && (
           <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
             {calcResult.label}
+            {calcResult.bonusHours > 0 && <InfoTip termKey="가산" className="ml-1" />}
             {calcPreview?.dayCapApplied && (
               <p className="mt-1 text-xs text-amber-700">
                 같은 근무자의 같은 날 활동지원·자부담 가산은 합산 일 4시간까지만 인정되어 가산이 조정됐습니다.

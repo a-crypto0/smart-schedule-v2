@@ -31,6 +31,7 @@ import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/utils/todoFilters";
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
 import { ServiceLegend } from "./ServiceLegend";
+import { GlossaryModal } from "@/components/help/GlossaryModal";
 import { AgendaView } from "./AgendaView";
 import { MultiSelectFilter } from "./MultiSelectFilter";
 import { SERVICES } from "@/constants";
@@ -58,9 +59,12 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   });
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: true });
   const [showLegend, setShowLegend] = useState(false);
+  const [showGlossary, setShowGlossary] = useState(false);
   const [view, setView] = useState<"month" | "agenda">("month");
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
-  const [isCopyMode, setIsCopyMode] = useState(false);
+  const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
+  const [copyToggle, setCopyToggle] = useState(false);  // 터치용 "복사 모드" 토글
+  const [dragHintDismissed, setDragHintDismissed] = useState(true);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
   // 빈 달력 CTA/근무 추가 버튼에서 대상자 필터 드롭다운을 열기 위한 신호(증가할 때마다 열림)
@@ -101,6 +105,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     hasRole(user, "admin")
     || (selectedClientIds.length > 0 && selectedClientIds.every((id) => isAssignedToClient(user, id, clients)))
   );
+  // 데스크톱 Ctrl-드래그 또는 "복사 모드" 토글 → 드래그 시 복사
+  const copyMode = isCopyMode || copyToggle;
 
   // 범례 표시 상태 복원 (hydration mismatch 방지를 위해 mount 후 적용)
   useEffect(() => {
@@ -111,6 +117,20 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       setShowLegend(true);
     }
   }, []);
+
+  // 드래그 이동 힌트 노출 여부 복원 (mount 후 — hydration mismatch 방지)
+  useEffect(() => {
+    try {
+      setDragHintDismissed(localStorage.getItem("calendarDragHintDismissed") === "1");
+    } catch {
+      setDragHintDismissed(false);
+    }
+  }, []);
+
+  const dismissDragHint = () => {
+    setDragHintDismissed(true);
+    try { localStorage.setItem("calendarDragHintDismissed", "1"); } catch { /* storage 불가 환경 무시 */ }
+  };
 
   const toggleLegend = () => {
     setShowLegend((v) => {
@@ -272,7 +292,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     const targetDate = (over.data.current as { date: string }).date;
     if (drag.sourceDate === targetDate) return;
 
-    const copy = isCopyMode;
+    const copy = copyMode;
     const { id, createdAt, updatedAt, ...rest } = drag.item;
     void createdAt;
     void updatedAt;
@@ -376,7 +396,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     } catch {
       toast.error("저장 중 오류가 발생했습니다.");
     }
-  }, [user, canWriteSelectedClient, isCopyMode, holidaySet, clients, year]);
+  }, [user, canWriteSelectedClient, copyMode, holidaySet, clients, year]);
 
   const handleDateClick = useCallback(
     (date: string, x: number, y: number) => {
@@ -465,7 +485,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         ? `지원인력 ${filterWorkers.length}명`
         : "전체";
 
-    const msg = `${year}년 ${month}월 [${filterLabel}] 데이터를 삭제합니다.\n근무 ${targetSchedules.length}건${targetTodos.length > 0 ? ` · 일정 ${targetTodos.length}건` : ""}`;
+    const msg = `${year}년 ${month}월 [${filterLabel}] 데이터를 삭제합니다.\n근무 ${targetSchedules.length}건${targetTodos.length > 0 ? ` · 할 일 ${targetTodos.length}건` : ""}`;
     if (!window.confirm(msg)) return;
 
     try {
@@ -571,6 +591,20 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             </Button>
           )}
           {view === "month" && canWriteSelectedClient && (
+            <Button
+              variant={copyToggle ? "primary" : "secondary"}
+              size="sm"
+              onClick={() => setCopyToggle((v) => !v)}
+              aria-pressed={copyToggle}
+              title="켜고 근무 카드를 다른 날짜로 끌면 복사됩니다 (터치 지원)"
+            >
+              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
+              </svg>
+              복사 모드{copyToggle ? " 켜짐" : ""}
+            </Button>
+          )}
+          {view === "month" && canWriteSelectedClient && (
             <Button variant="ghost" size="sm" onClick={handleMonthDelete} className="text-destructive hover:text-destructive hover:bg-destructive/10">
               <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -616,7 +650,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             <label className="flex items-center gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
               <input type="checkbox" checked={layers.todo} onChange={(e) => setLayers((l) => ({ ...l, todo: e.target.checked }))} className="w-3.5 h-3.5 rounded accent-amber-500" />
               <span className="w-2 h-2 rounded-full bg-amber-500" />
-              일정
+              할 일
             </label>
             <label className="flex items-center gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
               <input type="checkbox" checked={layers.coach} onChange={(e) => setLayers((l) => ({ ...l, coach: e.target.checked }))} className="w-3.5 h-3.5 rounded accent-purple-600" />
@@ -633,6 +667,17 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           >
             범례
           </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowGlossary(true)}
+            className="text-muted-foreground"
+          >
+            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            도움말
+          </Button>
         </div>
       </div>
 
@@ -642,6 +687,24 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           showTodo={layers.todo}
           showCoach={layers.coach && filteredCoachShifts.length > 0}
         />
+      )}
+
+      {/* 드래그 이동 안내 — 1회성(닫으면 다시 안 뜸) */}
+      {view === "month" && canWriteSelectedClient && !dragHintDismissed && (
+        <div className="no-print flex items-center gap-2 px-4 py-2 bg-primary/5 border-b border-border text-xs text-muted-foreground">
+          <svg className="w-4 h-4 shrink-0 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+          </svg>
+          <span className="flex-1">근무 카드를 다른 날짜로 끌어 옮길 수 있어요. (휴대폰은 카드를 길게 누른 뒤 이동 · 복사하려면 위 ‘복사 모드’를 켜세요)</span>
+          <button
+            type="button"
+            onClick={dismissDragHint}
+            aria-label="안내 닫기"
+            className="shrink-0 min-h-[32px] px-2 text-muted-foreground hover:text-foreground"
+          >
+            ✕
+          </button>
+        </div>
       )}
 
       {/* 아젠다(목록) 뷰 — 인쇄/패턴/일괄작업은 월 뷰 전용 */}
@@ -752,6 +815,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         </button>
       )}
 
+      {/* 도움말·용어 안내 — 전 역할 접근 */}
+      <GlossaryModal isOpen={showGlossary} onClose={() => setShowGlossary(false)} />
+
       {/* Date action menu */}
       {actionMenu && canWriteSelectedClient && (
         <div className="no-print"><DateActionMenu
@@ -798,7 +864,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             {activeDrag.type === "coach" && (
               <HouseCoachCard shift={activeDrag.item as HouseCoachShift} onClick={() => {}} />
             )}
-            {isCopyMode && (
+            {copyMode && (
               <span className="absolute -top-1 -right-1 bg-green-500 text-white text-xs font-bold rounded-full px-1 leading-4">
                 복사
               </span>

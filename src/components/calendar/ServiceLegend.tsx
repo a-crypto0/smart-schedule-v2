@@ -26,7 +26,7 @@ export function ServiceLegend({ services, showTodo = true, showCoach = true }: P
       {showTodo && (
         <span className="flex items-center gap-1">
           <span className="w-3 h-3 rounded bg-amber-50 border border-amber-300" />
-          일정(대상자별 색)
+          할 일(대상자별 색)
         </span>
       )}
       {showCoach && (

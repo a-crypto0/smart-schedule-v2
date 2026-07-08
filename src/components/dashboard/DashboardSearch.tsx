@@ -7,7 +7,7 @@ import type { Client } from "@/types";
 
 /**
  * 대시보드 검색 바.
- * - 입주자명으로 검색하면 해당 대상자로 필터된 달력으로 이동한다.
+ * - 대상자명으로 검색하면 해당 대상자로 필터된 달력으로 이동한다.
  * - 날짜를 고르면 그 달/날짜의 달력으로 이동한다.
  */
 export function DashboardSearch({ clients }: { clients: Client[] }) {
@@ -25,11 +25,11 @@ export function DashboardSearch({ clients }: { clients: Client[] }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         {clients.length > 0 && (
           <div className="flex-1">
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5">입주자 검색</label>
+            <label className="block text-xs font-medium text-muted-foreground mb-1.5">대상자 검색</label>
             <ClientSearchBox
               clients={clients}
               onSelect={(id) => { if (id) router.push(`/calendar?clients=${id}`); }}
-              placeholder="입주자명으로 검색"
+              placeholder="대상자명으로 검색"
               inputClassName="h-11 text-base"
             />
           </div>

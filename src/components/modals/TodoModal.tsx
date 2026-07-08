@@ -60,7 +60,7 @@ export function TodoModal({ state, clients, onClose }: Props) {
     }
 
     if (clientId && !isAssignedToClient(user, clientId, clients)) {
-      setErrors({ form: "담당하지 않는 대상자의 일정을 수정할 수 없습니다." });
+      setErrors({ form: "담당하지 않는 대상자의 할 일을 수정할 수 없습니다." });
       return;
     }
     setErrors({});
@@ -80,7 +80,7 @@ export function TodoModal({ state, clients, onClose }: Props) {
       };
       await saveTodo(todoData, state.data?.id);
 
-      toast.success(state.mode === "create" ? "일정이 추가됐습니다." : "수정됐습니다.");
+      toast.success(state.mode === "create" ? "할 일이 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch {
       setErrors({ form: "저장 중 오류가 발생했습니다." });
@@ -99,11 +99,11 @@ export function TodoModal({ state, clients, onClose }: Props) {
     }
 
     if (state.data.clientId && !isAssignedToClient(user, state.data.clientId, clients)) {
-      setErrors({ form: "담당하지 않는 대상자의 일정을 삭제할 수 없습니다." });
+      setErrors({ form: "담당하지 않는 대상자의 할 일을 삭제할 수 없습니다." });
       return;
     }
 
-    if (!confirm("이 일정을 삭제하시겠습니까?")) return;
+    if (!confirm("이 할 일을 삭제하시겠습니까?")) return;
     setIsSaving(true);
     try {
       await deleteTodo(state.data.id);
@@ -118,7 +118,7 @@ export function TodoModal({ state, clients, onClose }: Props) {
   };
 
   return (
-    <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "일정 추가" : "일정 수정"}>
+    <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "할 일 추가" : "할 일 수정"}>
       <div className="space-y-3">
         {errors.form && (
           <p className="rounded-lg bg-destructive/10 text-destructive text-sm px-3 py-2.5" role="alert">
@@ -144,7 +144,7 @@ export function TodoModal({ state, clients, onClose }: Props) {
             value={content}
             onChange={(e) => { setContent(e.target.value); setErrors({}); }}
             className="form-input h-20 py-2 resize-none"
-            placeholder="일정 내용 입력"
+            placeholder="할 일 내용 입력"
             aria-invalid={errors.content ? "true" : undefined}
             autoFocus
           />

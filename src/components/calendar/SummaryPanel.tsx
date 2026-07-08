@@ -9,6 +9,7 @@ import { aggregateWorkerSchedules, getSchedulesForClient, groupSchedulesByClient
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { useAuth } from "@/lib/auth-context";
 import { isWorkerOnlyUser } from "@/utils/roles";
+import { InfoTip } from "@/components/ui/InfoTip";
 import type { Schedule, Client, UnitPrice } from "@/types";
 
 // ── 인터페이스 ────────────────────────────────────────────────
@@ -401,7 +402,10 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
     <div className="no-print fixed inset-y-0 right-0 w-96 max-w-[90vw] bg-card shadow-2xl border-l border-border z-40 flex flex-col">
       {/* Header */}
       <div className="flex items-center justify-between pl-4 pr-1 py-1 border-b border-border">
-        <h3 className="text-sm font-semibold text-foreground">바우처 현황 — {year}년 {month}월</h3>
+        <h3 className="text-sm font-semibold text-foreground flex items-center gap-1">
+          바우처 현황 — {year}년 {month}월
+          <InfoTip termKey="바우처" />
+        </h3>
         <button
           onClick={onClose}
           aria-label="현황 패널 닫기"
@@ -476,6 +480,7 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
                       {service === "활동지원" && carryoverHours > 0 && (
                         <p className="text-xs text-blue-500 mt-0.5">
                           복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h 포함
+                          <InfoTip termKey="이월" className="ml-1" />
                         </p>
                       )}
                       {service === "활동지원" && 복지부Base > 0 && nextCarryover > 0 && (
