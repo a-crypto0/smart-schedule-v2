@@ -8,6 +8,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
+import { notifySubscriptionError } from "@/utils/subscriptionError";
 import type { StaffAttendance } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 
@@ -30,7 +31,7 @@ export function subscribeStaffAttendanceByYear(
   );
   return onSnapshot(q,
     (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as StaffAttendance))),
-    (err) => console.error("subscribeStaffAttendanceByYear:", err),
+    (err) => notifySubscriptionError("subscribeStaffAttendanceByYear", err),
   );
 }
 
@@ -53,7 +54,7 @@ export function subscribeStaffAttendanceForStaff(
   );
   return onSnapshot(q,
     (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as StaffAttendance))),
-    (err) => console.error("subscribeStaffAttendanceForStaff:", err),
+    (err) => notifySubscriptionError("subscribeStaffAttendanceForStaff", err),
   );
 }
 

@@ -8,6 +8,7 @@ import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/utils/dateHelpers";
 import type { HouseCoachShift } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export function subscribeHouseCoachShiftsByMonth(
   year: number,
@@ -24,7 +25,7 @@ export function subscribeHouseCoachShiftsByMonth(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as HouseCoachShift)));
-  }, (err) => console.error("subscribeHouseCoachShifts:", err));
+  }, (err) => notifySubscriptionError("subscribeHouseCoachShifts", err));
 }
 
 export async function saveHouseCoachShift(

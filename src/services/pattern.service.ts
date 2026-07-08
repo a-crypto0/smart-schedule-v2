@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { Pattern, UserRole } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 const IN_QUERY_CHUNK_SIZE = 10;
 
@@ -41,7 +42,7 @@ function subscribePatternChunks(
         state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern)));
         cb([...state.values()].flat());
       },
-      (err) => console.error("subscribePatterns:", err),
+      (err) => notifySubscriptionError("subscribePatterns", err),
     );
   });
   return () => unsubs.forEach((unsub) => unsub());
@@ -56,7 +57,7 @@ export function subscribePatterns(
     return onSnapshot(
       collection(db, COLLECTIONS.PATTERNS),
       (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern))); },
-      (err) => console.error("subscribePatterns:", err)
+      (err) => notifySubscriptionError("subscribePatterns", err)
     );
   }
 
@@ -80,7 +81,7 @@ export function subscribeActivePatterns(
   const q = query(collection(db, COLLECTIONS.PATTERNS), where("isActive", "==", true));
   return onSnapshot(q,
     (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern))); },
-    (err) => console.error("subscribeActivePatterns:", err)
+    (err) => notifySubscriptionError("subscribeActivePatterns", err)
   );
 }
 

@@ -38,6 +38,9 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   const [isSaving, setIsSaving] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [suggestions, setSuggestions] = useState<WorkerSuggestion[] | null>(null);
+  // 검증 오류: 필드별 인라인 + form(상단 지속 배너). 토스트는 사라져서 놓치기 쉬우므로
+  // 저장을 막는 오류는 화면에 남긴다(소프트 경고·성공 안내는 토스트 유지).
+  const [errors, setErrors] = useState<{ client?: string; worker?: string; time?: string; form?: string }>({});
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;
     startTime: string; endTime: string; isOvernightEnd: boolean; note: string;
@@ -47,6 +50,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   });
 
   useEffect(() => {
+    setErrors({});
     if (state.data) {
       setForm({
         clientId: state.data.clientId,
@@ -107,25 +111,29 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   const handleSave = async () => {
     if (isSaving) return;
     if (!user) {
-      toast.error("로그인이 필요합니다.");
+      setErrors({ form: "로그인이 필요합니다." });
       return;
     }
 
     // 권한 체크: 운영 편집 권한(admin/staff)이 없으면 불가
     if (!canEditScheduling(user)) {
-      toast.error("권한이 없습니다.");
+      setErrors({ form: "권한이 없습니다." });
       return;
     }
 
-    if (!form.clientId || !form.workerId) {
-      toast.error("대상자와 지원인력을 선택해주세요.");
-      return;
-    }
-
+    // 필드별 검증 — 모든 항목을 모아 한 번에 표시(첫 오류만 보이는 문제 해소)
+    const next: { client?: string; worker?: string; time?: string; form?: string } = {};
+    if (!form.clientId) next.client = "대상자를 선택해주세요.";
+    if (!form.workerId) next.worker = "지원인력을 선택해주세요.";
     if (!form.isOvernightEnd && form.startTime >= form.endTime) {
-      toast.error("종료 시간은 시작 시간보다 이후여야 합니다.");
+      next.time = "종료 시간은 시작 시간보다 이후여야 합니다.";
+    }
+    if (next.client || next.worker || next.time) {
+      setErrors(next);
       return;
     }
+    setErrors({});
+
     const client = clients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
     if (!client || !worker || !calcResult) return;
@@ -133,14 +141,14 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     try {
       validationSchedules = await fetchSchedulesForMutationDate(state.date!);
     } catch {
-      toast.error("중복 검사를 위한 근무 데이터를 불러오지 못했습니다.");
+      setErrors({ form: "중복 검사를 위한 근무 데이터를 불러오지 못했습니다." });
       return;
     }
 
     // 권한 체크: admin/staff는 담당 대상자만 수정 가능
     const isAssigned = isAssignedToClient(user, form.clientId, clients);
     if (!isAssigned) {
-      toast.error("담당하지 않는 대상자의 일정을 수정할 수 없습니다.");
+      setErrors({ form: "담당하지 않는 대상자의 일정을 수정할 수 없습니다." });
       return;
     }
 
@@ -156,7 +164,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         new Date(state.date!).getFullYear(),
       );
       if (remainingAnnual - calcResult.effectiveHours < 0) {
-        toast.error(`연간 한도 ${annualLimit}h를 초과합니다. (잔여 ${remainingAnnual.toFixed(1)}h)`);
+        setErrors({ form: `연간 한도 ${annualLimit}h를 초과합니다. (잔여 ${remainingAnnual.toFixed(1)}h)` });
         return;
       }
     }
@@ -191,7 +199,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       if (todayHours + newHours > limitH) {
         const msg = `일일 ${limitH}시간을 초과합니다. (현재 ${todayHours}h + 신규 ${newHours.toFixed(1)}h)`;
         if (isDailyLimitHard(form.service)) {
-          toast.error(msg);
+          setErrors({ form: msg });
           return;
         }
         toast(msg, { icon: "⚠️" });
@@ -214,9 +222,9 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       service: form.service, id: state.data?.id,
     };
     const workerConflict = checkWorkerOverlap(newSlot, slots);
-    if (workerConflict.hasOverlap) { toast.error(workerConflict.message); return; }
+    if (workerConflict.hasOverlap) { setErrors({ form: workerConflict.message }); return; }
     const clientConflict = checkClientOverlap(newSlot, slots);
-    if (clientConflict.hasOverlap) { toast.error(clientConflict.message); return; }
+    if (clientConflict.hasOverlap) { setErrors({ form: clientConflict.message }); return; }
 
     setIsSaving(true);
     try {
@@ -242,7 +250,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch (error) {
-      toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다."));
+      setErrors({ form: scheduleErrorMessage(error, "저장 중 오류가 발생했습니다.") });
     } finally {
       setIsSaving(false);
     }
@@ -253,13 +261,13 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
 
     // 권한 체크
     if (!canEditScheduling(user)) {
-      toast.error("권한이 없습니다.");
+      setErrors({ form: "권한이 없습니다." });
       return;
     }
 
     const isAssigned = isAssignedToClient(user, state.data.clientId, clients);
     if (!isAssigned) {
-      toast.error("담당하지 않는 대상자의 일정을 삭제할 수 없습니다.");
+      setErrors({ form: "담당하지 않는 대상자의 일정을 삭제할 수 없습니다." });
       return;
     }
 
@@ -271,13 +279,16 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       toast.success("삭제됐습니다.");
       onClose();
     } catch (error) {
-      toast.error(scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다."));
+      setErrors({ form: scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다.") });
     } finally {
       setIsSaving(false);
     }
   };
 
-  const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: string, v: string | boolean) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrors({}); // 편집을 시작하면 이전 오류를 지운다
+  };
 
   // 사회복지사(관리자 권한 없음)는 담당 대상자만 선택 가능
   const availableClients =
@@ -334,16 +345,22 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   return (
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "근무 추가" : "근무 수정"}>
       <div className="space-y-3">
+        {errors.form && (
+          <p className="rounded-lg bg-destructive/10 text-destructive text-sm px-3 py-2.5" role="alert">
+            {errors.form}
+          </p>
+        )}
         <div>
           <span className="form-label">날짜</span>
           <p className="text-base text-foreground">{state.date}</p>
         </div>
         <div>
           <label htmlFor={`${fieldId}-client`} className="form-label">대상자</label>
-          <select id={`${fieldId}-client`} value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="form-select">
+          <select id={`${fieldId}-client`} value={form.clientId} onChange={(e) => set("clientId", e.target.value)} className="form-select" aria-invalid={errors.client ? "true" : undefined}>
             <option value="">선택</option>
             {availableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
+          {errors.client && <p className="form-error">{errors.client}</p>}
         </div>
         <div>
           <label htmlFor={`${fieldId}-service`} className="form-label">서비스</label>
@@ -354,7 +371,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         <div>
           <label htmlFor={`${fieldId}-worker`} className="form-label">지원인력</label>
           <div className="flex gap-2">
-            <select id={`${fieldId}-worker`} value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="form-select flex-1 disabled:opacity-50 disabled:cursor-not-allowed" disabled={!form.clientId}>
+            <select id={`${fieldId}-worker`} value={form.workerId} onChange={(e) => set("workerId", e.target.value)} className="form-select flex-1 disabled:opacity-50 disabled:cursor-not-allowed" disabled={!form.clientId} aria-invalid={errors.worker ? "true" : undefined}>
               <option value="">선택</option>
               {availableWorkers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
@@ -370,6 +387,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
             </Button>
           </div>
           {!form.clientId && <p className="text-sm text-muted-foreground mt-1">대상자를 먼저 선택해주세요.</p>}
+          {errors.worker && <p className="form-error">{errors.worker}</p>}
           {suggestions && suggestions.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {suggestions.slice(0, 5).map((s) => (
@@ -390,15 +408,18 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
             </div>
           )}
         </div>
-        <div className="flex gap-2">
-          <div className="flex-1">
-            <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
-            <input id={`${fieldId}-start`} type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="form-input" />
+        <div>
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
+              <input id={`${fieldId}-start`} type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+            </div>
+            <div className="flex-1">
+              <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
+              <input id={`${fieldId}-end`} type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+            </div>
           </div>
-          <div className="flex-1">
-            <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
-            <input id={`${fieldId}-end`} type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="form-input" />
-          </div>
+          {errors.time && <p className="form-error">{errors.time}</p>}
         </div>
         <label className="flex items-center gap-2 text-base cursor-pointer select-none min-h-[44px]">
           <input

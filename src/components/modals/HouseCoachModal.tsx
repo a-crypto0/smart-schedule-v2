@@ -20,12 +20,15 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
   const { user } = useAuth();
   const fieldId = useId();
   const [isSaving, setIsSaving] = useState(false);
+  // 검증 오류: 필드 인라인 + form 배너(토스트는 놓치기 쉬워 저장 차단 오류는 화면에 남긴다)
+  const [errors, setErrors] = useState<{ coach?: string; time?: string; form?: string }>({});
   const [form, setForm] = useState({
     coachId: "", startTime: "20:00", endTime: "08:00",
     isOvernightEnd: true, breakMinutes: 60, note: "",
   });
 
   useEffect(() => {
+    setErrors({});
     if (state.data) {
       setForm({
         coachId: state.data.coachId,
@@ -42,19 +45,27 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
 
   if (!state.isOpen || !state.date) return null;
 
-  const set = (k: string, v: string | boolean | number) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: string, v: string | boolean | number) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrors({});
+  };
 
   const handleSave = async () => {
     if (isSaving) return;
     if (!user || !canEditScheduling(user)) {
-      toast.error("권한이 없습니다.");
+      setErrors({ form: "권한이 없습니다." });
       return;
     }
-    if (!form.coachId) { toast.error("주거코치를 선택해주세요."); return; }
+    const next: { coach?: string; time?: string; form?: string } = {};
+    if (!form.coachId) next.coach = "주거코치를 선택해주세요.";
     if (!form.isOvernightEnd && form.startTime >= form.endTime) {
-      toast.error("종료 시간은 시작 시간보다 이후여야 합니다. 야간 근무라면 '익일 종료'를 체크하세요.");
+      next.time = "종료 시간은 시작 시간보다 이후여야 합니다. 야간 근무라면 ‘익일 종료’를 체크하세요.";
+    }
+    if (next.coach || next.time) {
+      setErrors(next);
       return;
     }
+    setErrors({});
     const coach = coaches.find((c) => c.id === form.coachId);
     if (!coach) return;
     setIsSaving(true);
@@ -75,14 +86,14 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
 
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
-    } catch (error) { toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다.")); }
+    } catch (error) { setErrors({ form: scheduleErrorMessage(error, "저장 중 오류가 발생했습니다.") }); }
     finally { setIsSaving(false); }
   };
 
   const handleDelete = async () => {
     if (!state.data?.id || isSaving || !user) return;
     if (!canEditScheduling(user)) {
-      toast.error("권한이 없습니다.");
+      setErrors({ form: "권한이 없습니다." });
       return;
     }
     if (!confirm("이 근무를 삭제하시겠습니까?")) return;
@@ -92,33 +103,42 @@ export function HouseCoachModal({ state, coaches, onClose }: Props) {
 
       toast.success("삭제됐습니다.");
       onClose();
-    } catch (error) { toast.error(scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다.")); }
+    } catch (error) { setErrors({ form: scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다.") }); }
     finally { setIsSaving(false); }
   };
 
   return (
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "주거코치 근무 추가" : "주거코치 근무 수정"}>
       <div className="space-y-3">
+        {errors.form && (
+          <p className="rounded-lg bg-destructive/10 text-destructive text-sm px-3 py-2.5" role="alert">
+            {errors.form}
+          </p>
+        )}
         <div>
           <span className="form-label">날짜 (근무 시작일)</span>
           <p className="text-base text-foreground">{state.date}</p>
         </div>
         <div>
           <label htmlFor={`${fieldId}-coach`} className="form-label">주거코치</label>
-          <select id={`${fieldId}-coach`} value={form.coachId} onChange={(e) => set("coachId", e.target.value)} className="form-select">
+          <select id={`${fieldId}-coach`} value={form.coachId} onChange={(e) => set("coachId", e.target.value)} className="form-select" aria-invalid={errors.coach ? "true" : undefined}>
             <option value="">선택</option>
             {coaches.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
+          {errors.coach && <p className="form-error">{errors.coach}</p>}
         </div>
-        <div className="flex gap-2">
-          <div className="flex-1">
-            <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
-            <input id={`${fieldId}-start`} type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="form-input" />
+        <div>
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
+              <input id={`${fieldId}-start`} type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+            </div>
+            <div className="flex-1">
+              <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
+              <input id={`${fieldId}-end`} type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+            </div>
           </div>
-          <div className="flex-1">
-            <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
-            <input id={`${fieldId}-end`} type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="form-input" />
-          </div>
+          {errors.time && <p className="form-error">{errors.time}</p>}
         </div>
         <label className="flex items-center gap-2 text-base cursor-pointer select-none min-h-[44px]">
           <input type="checkbox" checked={form.isOvernightEnd} onChange={(e) => set("isOvernightEnd", e.target.checked)} className="w-5 h-5 accent-purple-600" />

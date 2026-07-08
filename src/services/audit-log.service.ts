@@ -8,6 +8,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import type { AuditLog } from "@/utils/auditLog";
+import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export function subscribeRecentAuditLogs(
   cb: (logs: AuditLog[]) => void,
@@ -20,6 +21,6 @@ export function subscribeRecentAuditLogs(
   );
   return onSnapshot(q,
     (snap) => cb(snap.docs.map((d) => ({ ...d.data(), resourceId: d.data().resourceId ?? d.id } as AuditLog))),
-    (err) => console.error("subscribeRecentAuditLogs:", err),
+    (err) => notifySubscriptionError("subscribeRecentAuditLogs", err),
   );
 }

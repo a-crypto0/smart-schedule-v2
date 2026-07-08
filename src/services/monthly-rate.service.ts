@@ -4,6 +4,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { MonthlyRateScope, MonthlyRateSheet } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 function rateDocId(scope: MonthlyRateScope, year: number, month: number): string {
   return `${scope}-${year}-${String(month).padStart(2, "0")}`;
@@ -21,7 +22,7 @@ export function subscribeMonthlyRate(
     (snap) => {
       cb(snap.exists() ? ({ id: snap.id, ...snap.data() } as MonthlyRateSheet) : null);
     },
-    (err) => console.error("subscribeMonthlyRate:", err),
+    (err) => notifySubscriptionError("subscribeMonthlyRate", err),
   );
 }
 

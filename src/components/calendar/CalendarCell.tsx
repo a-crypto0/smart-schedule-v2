@@ -75,7 +75,10 @@ export const CalendarCell = memo(function CalendarCell({
   return (
     <div
       ref={setNodeRef}
-      onClick={readOnly ? undefined : (e) => onDateClick(date, e.clientX, e.clientY)}
+      // 이번 달 셀은 항상 클릭을 상위로 전달한다. 쓰기 권한/대상자 선택 여부는
+      // 상위 handleDateClick이 판단해 메뉴를 열거나 안내를 띄운다(무반응 dead-click 방지).
+      // 지난/다음 달 셀만 비활성.
+      onClick={isCurrentMonth ? (e) => onDateClick(date, e.clientX, e.clientY) : undefined}
       className={`
         calendar-cell p-1 flex flex-col cursor-pointer
         ${isOver ? "!bg-primary/15 ring-2 ring-inset ring-primary/40" : ""}

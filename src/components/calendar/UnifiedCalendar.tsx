@@ -63,6 +63,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [isCopyMode, setIsCopyMode] = useState(false);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
+  // 빈 달력 CTA/근무 추가 버튼에서 대상자 필터 드롭다운을 열기 위한 신호(증가할 때마다 열림)
+  const [clientFilterOpenSignal, setClientFilterOpenSignal] = useState(0);
 
   // 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과
   const sensors = useSensors(
@@ -378,10 +380,35 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
   const handleDateClick = useCallback(
     (date: string, x: number, y: number) => {
-      if (canWriteSelectedClient) setActionMenu({ date, x, y });
+      if (canWriteSelectedClient) {
+        setActionMenu({ date, x, y });
+        return;
+      }
+      // 쓰기 권한은 있으나(관리/복지사) 담당 대상자를 아직 고르지 않은 경우:
+      // 아무 반응이 없으면 "고장난 줄" 오해하므로 안내하고 대상자 필터를 연다.
+      if (canWrite) {
+        toast("먼저 위 ‘대상자’ 필터에서 담당 대상자를 선택하세요.", { icon: "ℹ️" });
+        setClientFilterOpenSignal((n) => n + 1);
+      }
     },
-    [canWriteSelectedClient],
+    [canWriteSelectedClient, canWrite],
   );
+
+  // 현재 보는 달에 오늘이 포함되면 오늘, 아니면 그 달 1일을 기본 날짜로.
+  const defaultCreateDate = () =>
+    year === new Date().getFullYear() && month === new Date().getMonth() + 1
+      ? format(new Date(), "yyyy-MM-dd")
+      : format(startOfMonth(currentDate), "yyyy-MM-dd");
+
+  // 툴바 "+ 근무 추가" 버튼 / 모바일 FAB 공통 핸들러
+  const handleAddSchedule = () => {
+    if (!canWriteSelectedClient) {
+      toast("먼저 위 ‘대상자’ 필터에서 담당 대상자를 선택하세요.", { icon: "ℹ️" });
+      setClientFilterOpenSignal((n) => n + 1);
+      return;
+    }
+    openCreateSchedule(defaultCreateDate());
+  };
 
   const openCreateSchedule = (date: string) =>
     setScheduleModal({ isOpen: true, mode: "create", date, data: null });
@@ -513,6 +540,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             </button>
           </div>
           <div className="h-6 w-px bg-border mx-1" />
+          {canWrite && (
+            <Button variant="primary" size="sm" onClick={handleAddSchedule}>
+              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              근무 추가
+            </Button>
+          )}
           {view === "month" && canWriteSelectedClient && (
             <Button variant="secondary" size="sm" onClick={() => setShowPatternPanel(true)}>
               <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -556,6 +591,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               onChange={setFilterClients}
               placeholder="대상자 검색"
               className="w-40"
+              openSignal={clientFilterOpenSignal}
             />
           )}
           {/* 지원인력 필터 — 검색해서 체크(다중 선택) */}
@@ -656,12 +692,18 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       {/* Calendar grid — 높이 제약 없음: 내용에 따라 자유롭게 확장 */}
       <div className="calendar-grid border-l border-border">
         {filterClients.length === 0 && !isWorkerOnly && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix) && (
-          <div className="col-span-7 flex flex-col items-center justify-center py-20 text-muted-foreground">
+          <div className="col-span-7 flex flex-col items-center justify-center py-20 px-4 text-center text-muted-foreground">
             <svg className="w-16 h-16 mb-4 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
-            <p className="text-sm font-medium">대상자를 선택하면 근무표가 표시됩니다</p>
-            <p className="text-xs mt-1 text-muted-foreground/70">상단의 “대상자” 필터에서 검색해 선택하세요</p>
+            <p className="text-base font-semibold text-foreground">먼저 대상자를 선택하세요</p>
+            <p className="text-sm mt-1 mb-5 text-muted-foreground">대상자를 선택하면 근무표가 표시되고 근무를 추가할 수 있습니다.</p>
+            <Button variant="primary" size="lg" onClick={() => setClientFilterOpenSignal((n) => n + 1)}>
+              <svg className="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
+              </svg>
+              대상자 선택하기
+            </Button>
           </div>
         )}
         {Array.from({ length: 6 }, (_, weekIdx) => gridDates.slice(weekIdx * 7, weekIdx * 7 + 7)).map((weekDates, weekIdx) => (
@@ -695,6 +737,20 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       </div>
       </div>
       )}{/* /calendar-printable */}
+
+      {/* 모바일 근무 추가 FAB — 하단 탭바(h-16) 위에 배치 */}
+      {canWrite && (
+        <button
+          type="button"
+          onClick={handleAddSchedule}
+          aria-label="근무 추가"
+          className="no-print md:hidden fixed right-4 bottom-20 z-40 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95 transition-transform"
+        >
+          <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+          </svg>
+        </button>
+      )}
 
       {/* Date action menu */}
       {actionMenu && canWriteSelectedClient && (
