@@ -88,6 +88,13 @@ export const STAFF_ATTENDANCE_TYPE_LABELS: Record<string, string> = {
   official: "공가",
 };
 
+export const HOUSE_COACH_DAY_TYPE_LABELS: Record<string, string> = {
+  work: "근무",
+  weeklyRest: "주휴",
+  annualLeave: "연차",
+  education: "교육·회의",
+};
+
 export const COLLECTIONS = {
   USERS: "users",
   CLIENTS: "clients",

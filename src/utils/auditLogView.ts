@@ -1,4 +1,5 @@
 import type { AuditAction, AuditLog } from "./auditLog";
+import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
   "schedule.create": "근무 생성",
@@ -26,6 +27,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "holiday.upsert": "공휴일 저장",
   "holiday.delete": "공휴일 삭제",
   "settings.holidayApiKey.update": "공휴일 API 키 변경",
+  "settings.houseCoachConfig.update": "주거코치 근무 코드·급여 설정 변경",
   "admin.account.create": "계정 생성",
   "admin.account.update": "계정 수정",
   "admin.user.active.update": "계정 활성 상태 변경",
@@ -57,7 +59,13 @@ export function formatAuditSummary(log: AuditLog): string {
   }
   if (log.resource === "houseCoachShifts") {
     const s = log.summary;
-    return `${s.date} ${s.coachName} ${s.startTime}-${s.endTime}${s.isOvernightEnd ? " 익일" : ""}`;
+    if (s.dayType && s.dayType !== "work") {
+      const label = HOUSE_COACH_DAY_TYPE_LABELS[s.dayType] ?? s.dayType;
+      const education = typeof s.educationMinutes === "number" ? ` ${Math.round((s.educationMinutes / 60) * 100) / 100}h` : "";
+      return `${s.date} ${s.coachName} ${label}${education}`;
+    }
+    const code = s.shiftCode ? ` ${s.shiftCode}` : "";
+    return `${s.date} ${s.coachName}${code} ${s.startTime}-${s.endTime}${s.isOvernightEnd ? " 익일" : ""}`;
   }
   if (log.resource === "patterns") {
     const s = log.summary;
@@ -81,6 +89,10 @@ export function formatAuditSummary(log: AuditLog): string {
     return `${s.date} ${s.name}${s.isManual ? " (수동)" : ""}`;
   }
   if (log.resource === "settings") {
+    const s = log.summary;
+    if (s.key === "houseCoachConfig") {
+      return `근무 코드 ${s.presetCount ?? 0}개 / 코치 파라미터 ${s.coachParamCount ?? 0}명`;
+    }
     return "holidayApiKey";
   }
   if (log.resource === "users") {

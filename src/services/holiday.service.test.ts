@@ -46,7 +46,8 @@ describe("fetchAndSaveHolidays", () => {
 
     const count = await fetchAndSaveHolidays(2026);
 
-    expect(count).toBe(12);
+    // 12개월 응답 12건 + 자동 추가된 근로자의날(5/1) 1건
+    expect(count).toBe(13);
     expect(authMock.getIdToken).toHaveBeenCalledOnce();
     const getCalls = fetchMock.mock.calls.filter(([input]) => String(input).startsWith("/api/holidays?"));
     const saveCalls = fetchMock.mock.calls.filter(([input]) => String(input) === "/api/holidays");
@@ -67,7 +68,10 @@ describe("fetchAndSaveHolidays", () => {
       },
     });
     expect(JSON.parse(String(saveCalls[0][1]?.body))).toEqual({
-      items: Array.from({ length: 12 }, () => ({ date: "2026-01-01", name: "신정" })),
+      items: [
+        ...Array.from({ length: 12 }, () => ({ date: "2026-01-01", name: "신정" })),
+        { date: "2026-05-01", name: "근로자의날", isManual: true },
+      ],
     });
   });
 });

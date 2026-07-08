@@ -50,7 +50,7 @@ export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) 
 
 export async function fetchAndSaveHolidays(year: number): Promise<number> {
   const token = await getRequiredIdToken();
-  const allItems: { date: string; name: string }[] = [];
+  const allItems: { date: string; name: string; isManual?: boolean }[] = [];
   let total = 0;
 
   for (let month = 1; month <= 12; month++) {
@@ -61,6 +61,14 @@ export async function fetchAndSaveHolidays(year: number): Promise<number> {
     const items: { date: string; name: string }[] = await res.json();
     allItems.push(...items);
     total += items.length;
+  }
+
+  // 근로자의날(5/1)은 관공서 공휴일이 아니라 정부 API에 없지만, 근로기준법상
+  // 유급휴일이라 주거코치 휴일근로·유급휴일수당 계산에 필요해 자동으로 채운다.
+  const laborDay = `${year}-05-01`;
+  if (allItems.length > 0 && !allItems.some((item) => item.date === laborDay)) {
+    allItems.push({ date: laborDay, name: "근로자의날", isManual: true });
+    total += 1;
   }
 
   if (allItems.length > 0) {

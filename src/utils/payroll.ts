@@ -1,5 +1,12 @@
-import type { HouseCoachShift, Schedule } from "@/types";
+import type { HouseCoachDayType, HouseCoachShift, Schedule } from "@/types";
+import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import { calcBreakMinutes } from "./workCalculation";
+import {
+  calcCoachShiftHours,
+  coachShiftDayType,
+  type CoachMonthlyInput,
+  type CoachPayrollSummary,
+} from "./coachPayroll";
 import { calcAmount, resolveRate, type RateSheetValues } from "./rateSheet";
 
 const PAYROLL_SCHEDULE_SERVICES = new Set(["돌봄코치", "일용근로"]);
@@ -9,6 +16,14 @@ interface PayrollSegment {
   startMin: number;
   endMin: number;
   rawMinutes: number;
+}
+
+/** 주거코치 work 근무의 원시 시간(분) — 코치 월급여(coachPayroll)가 근무 단위로 재계산할 때 쓴다 */
+export interface CoachWorkMinutes {
+  workMinutes: number;
+  overtimeMinutes: number;
+  nightMinutes: number;
+  holidayMinutes: number;
 }
 
 export interface PayrollEntry {
@@ -21,9 +36,16 @@ export interface PayrollEntry {
   rawHours: number;
   breakHours: number;
   basicHours: number;
+  overtimeBonusHours: number;
   nightBonusHours: number;
   holidayBonusHours: number;
   totalPayableHours: number;
+  /** 주거코치 전용 — work 외 마커(주휴/연차/교육·회의) 구분. 없으면 work */
+  dayType?: HouseCoachDayType;
+  /** 주거코치 work 근무 전용 원시 분 */
+  coachWork?: CoachWorkMinutes;
+  /** dayType === "education" 전용 */
+  educationMinutes?: number;
 }
 
 export interface PayrollSummaryRow {
@@ -33,6 +55,7 @@ export interface PayrollSummaryRow {
   rawHours: number;
   breakHours: number;
   basicHours: number;
+  overtimeBonusHours: number;
   nightBonusHours: number;
   holidayBonusHours: number;
   totalPayableHours: number;
@@ -43,6 +66,8 @@ export interface PayrollSummary {
   rows: PayrollSummaryRow[];
   entries: PayrollEntry[];
   total: Omit<PayrollSummaryRow, "workerId" | "workerName" | "entries">;
+  /** 조회 월 범위 내 공휴일 — 유급휴일수당·주휴수당 인정시간 계산용 */
+  monthHolidayDates: string[];
 }
 
 function toMinutes(time: string): number {
@@ -139,42 +164,66 @@ export function calcPayrollEntryFromSchedule(
     rawHours: hours(rawMinutes),
     breakHours: hours(breakMinutes),
     basicHours,
+    overtimeBonusHours: 0,
     nightBonusHours,
     holidayBonusHours,
     totalPayableHours: roundHours(basicHours + nightBonusHours + holidayBonusHours),
   };
 }
 
+// 주거코치는 격일제 규칙으로 계산한다(coachPayroll.calcCoachShiftHours):
+// 일요일 무가산, 휴일은 시작일 귀속, 야간은 야간대 휴게 공제, 8h 초과 연장 가산.
+// 주휴/연차/교육·회의 마커는 시간 0인 기록으로 남겨 월급여 집계(연차수당 등)에 쓴다.
 export function calcPayrollEntryFromHouseCoachShift(
   shift: HouseCoachShift,
   holidaySet: Set<string>,
 ): PayrollEntry {
-  const segments = splitAtMidnight(
-    shift.date,
-    shift.startTime,
-    shift.endTime,
-    shift.isOvernightEnd,
-  );
-  const rawMinutes = segments.reduce((sum, segment) => sum + segment.rawMinutes, 0);
-  const breakMinutes = shift.breakMinutes ?? 60;
-  const premiums = premiumMinutes(segments, holidaySet);
-  const basicHours = hours(Math.max(0, rawMinutes - breakMinutes));
-  const nightBonusHours = hours(premiums.night);
-  const holidayBonusHours = hours(premiums.holiday);
-
-  return {
+  const dayType = coachShiftDayType(shift);
+  const base = {
     id: shift.id,
-    source: "houseCoachShift",
+    source: "houseCoachShift" as const,
     date: shift.date,
     workerId: shift.coachId,
     workerName: shift.coachName,
     service: "주거코치",
-    rawHours: hours(rawMinutes),
-    breakHours: hours(breakMinutes),
+  };
+
+  if (dayType !== "work") {
+    return {
+      ...base,
+      rawHours: 0,
+      breakHours: 0,
+      basicHours: 0,
+      overtimeBonusHours: 0,
+      nightBonusHours: 0,
+      holidayBonusHours: 0,
+      totalPayableHours: 0,
+      dayType,
+      ...(dayType === "education" && { educationMinutes: shift.educationMinutes ?? 0 }),
+    };
+  }
+
+  const coachHours = calcCoachShiftHours(shift, holidaySet);
+  const basicHours = hours(coachHours.workMinutes);
+  const overtimeBonusHours = hours(coachHours.overtimeMinutes * 0.5);
+  const nightBonusHours = hours(coachHours.nightMinutes * 0.5);
+  const holidayBonusHours = hours(coachHours.holidayMinutes * 0.5);
+
+  return {
+    ...base,
+    rawHours: hours(coachHours.rawMinutes),
+    breakHours: hours(coachHours.breakMinutes),
     basicHours,
+    overtimeBonusHours,
     nightBonusHours,
     holidayBonusHours,
-    totalPayableHours: roundHours(basicHours + nightBonusHours + holidayBonusHours),
+    totalPayableHours: roundHours(basicHours + overtimeBonusHours + nightBonusHours + holidayBonusHours),
+    coachWork: {
+      workMinutes: coachHours.workMinutes,
+      overtimeMinutes: coachHours.overtimeMinutes,
+      nightMinutes: coachHours.nightMinutes,
+      holidayMinutes: coachHours.holidayMinutes,
+    },
   };
 }
 
@@ -184,6 +233,7 @@ function emptyTotal(): PayrollSummary["total"] {
     rawHours: 0,
     breakHours: 0,
     basicHours: 0,
+    overtimeBonusHours: 0,
     nightBonusHours: 0,
     holidayBonusHours: 0,
     totalPayableHours: 0,
@@ -195,6 +245,7 @@ function addEntry(total: PayrollSummary["total"], entry: PayrollEntry) {
   total.rawHours = roundHours(total.rawHours + entry.rawHours);
   total.breakHours = roundHours(total.breakHours + entry.breakHours);
   total.basicHours = roundHours(total.basicHours + entry.basicHours);
+  total.overtimeBonusHours = roundHours(total.overtimeBonusHours + entry.overtimeBonusHours);
   total.nightBonusHours = roundHours(total.nightBonusHours + entry.nightBonusHours);
   total.holidayBonusHours = roundHours(total.holidayBonusHours + entry.holidayBonusHours);
   total.totalPayableHours = roundHours(total.totalPayableHours + entry.totalPayableHours);
@@ -204,10 +255,13 @@ export function summarizePayroll({
   schedules,
   houseCoachShifts,
   holidaySet,
+  monthRange,
 }: {
   schedules: Schedule[];
   houseCoachShifts: HouseCoachShift[];
   holidaySet: Set<string>;
+  /** 조회 월 범위 — 지정 시 monthHolidayDates(유급휴일수당용)를 채운다 */
+  monthRange?: { from: string; to: string };
 }): PayrollSummary {
   const entries = [
     ...schedules
@@ -237,11 +291,47 @@ export function summarizePayroll({
     rowsByWorker.set(key, row);
   }
 
+  const monthHolidayDates = monthRange
+    ? [...holidaySet].filter((date) => date >= monthRange.from && date <= monthRange.to).sort()
+    : [];
+
   return {
     entries,
     rows: [...rowsByWorker.values()].sort((a, b) => a.workerName.localeCompare(b.workerName, "ko")),
     total,
+    monthHolidayDates,
   };
+}
+
+/**
+ * PayrollSummary(서버 캐시 결과)에서 주거코치 월급여 계산 입력을 뽑아낸다.
+ * 주거코치 기록이 1건이라도 있는 사람만 포함한다(마커만 있어도 포함 — 연차수당 지급 대상).
+ */
+export function buildCoachMonthlyInputs(summary: PayrollSummary): CoachMonthlyInput[] {
+  const byCoach = new Map<string, CoachMonthlyInput>();
+  for (const entry of summary.entries) {
+    if (entry.source !== "houseCoachShift") continue;
+    const input = byCoach.get(entry.workerId) ?? {
+      coachId: entry.workerId,
+      coachName: entry.workerName,
+      workShifts: [],
+      annualLeaveDays: 0,
+      weeklyRestDays: 0,
+      educationMinutes: 0,
+    };
+    const dayType = entry.dayType ?? "work";
+    if (dayType === "work" && entry.coachWork) {
+      input.workShifts.push(entry.coachWork);
+    } else if (dayType === "annualLeave") {
+      input.annualLeaveDays += 1;
+    } else if (dayType === "weeklyRest") {
+      input.weeklyRestDays += 1;
+    } else if (dayType === "education") {
+      input.educationMinutes += entry.educationMinutes ?? 0;
+    }
+    byCoach.set(entry.workerId, input);
+  }
+  return [...byCoach.values()];
 }
 
 // ── 시급 적용 (월급 계산) ────────────────────────────────────────────────────
@@ -282,6 +372,7 @@ export function buildPayrollCsv(
   summary: PayrollSummary,
   period: { year: number; month: number },
   sheet?: RateSheetValues,
+  coachPay?: CoachPayrollSummary,
 ): string {
   const withPay = Boolean(sheet);
   const pay = sheet ? applyPayrollRates(summary, sheet) : null;
@@ -290,7 +381,7 @@ export function buildPayrollCsv(
   const lines = [
     `${period.year}년 ${period.month}월 급여명세서`,
     csvRow([
-      "구분", "일자", "직원", "서비스", "기본시간", "야간가산(0.5x)", "휴일가산(0.5x)", "지급환산시간",
+      "구분", "일자", "직원", "서비스", "기본시간", "연장가산(0.5x)", "야간가산(0.5x)", "휴일가산(0.5x)", "지급환산시간",
       ...(withPay ? ["시급", "금액"] : []),
     ]),
   ];
@@ -301,8 +392,11 @@ export function buildPayrollCsv(
       "상세",
       entry.date,
       entry.workerName,
-      entry.service,
+      entry.dayType && entry.dayType !== "work"
+        ? `${entry.service}(${HOUSE_COACH_DAY_TYPE_LABELS[entry.dayType] ?? entry.dayType})`
+        : entry.service,
       entry.basicHours,
+      entry.overtimeBonusHours,
       entry.nightBonusHours,
       entry.holidayBonusHours,
       entry.totalPayableHours,
@@ -312,7 +406,7 @@ export function buildPayrollCsv(
 
   lines.push("");
   lines.push(csvRow([
-    "직원별", "직원", "건수", "기본시간", "야간가산", "휴일가산", "지급환산시간",
+    "직원별", "직원", "건수", "기본시간", "연장가산", "야간가산", "휴일가산", "지급환산시간",
     ...(withPay ? ["시급", "월급"] : []),
   ]));
   for (const row of summary.rows) {
@@ -322,6 +416,7 @@ export function buildPayrollCsv(
       row.workerName,
       row.entryCount,
       row.basicHours,
+      row.overtimeBonusHours,
       row.nightBonusHours,
       row.holidayBonusHours,
       row.totalPayableHours,
@@ -335,11 +430,48 @@ export function buildPayrollCsv(
     "",
     "전체",
     summary.total.basicHours,
+    summary.total.overtimeBonusHours,
     summary.total.nightBonusHours,
     summary.total.holidayBonusHours,
     summary.total.totalPayableHours,
     ...(withPay ? ["", pay?.totalPay ?? 0] : []),
   ]));
+
+  if (coachPay && coachPay.rows.length > 0) {
+    lines.push("");
+    lines.push(`주거코치 월급여 (공휴일 ${coachPay.holidayCount}일 기준)`);
+    lines.push(csvRow([
+      "주거코치", "근무일수", "근로시간", "연장", "야간", "휴일근로", "연차(일)", "소정근로(h/일)", "시급",
+      "기본급", "연장수당", "야간수당", "휴일근로수당", "주휴수당", "유급휴일수당", "연차수당", "추가급여", "총급여",
+    ]));
+    for (const row of coachPay.rows) {
+      lines.push(csvRow([
+        row.coachName,
+        row.workDays,
+        row.workHours,
+        row.overtimeHours,
+        row.nightHours,
+        row.holidayWorkHours,
+        row.annualLeaveDays,
+        row.dailyContractHours,
+        row.hourlyWage,
+        row.basePay,
+        row.overtimePay,
+        row.nightPay,
+        row.holidayWorkPay,
+        row.weeklyRestPay,
+        row.paidHolidayPay,
+        row.annualLeavePay,
+        row.extraPay,
+        row.totalPay,
+      ]));
+    }
+    lines.push(csvRow([
+      "합계", "", "", "", "", "", "", "", "",
+      "", "", "", "", "", "", "", "",
+      coachPay.totalPay,
+    ]));
+  }
 
   return lines.join("\n");
 }

@@ -1,13 +1,45 @@
 // src/services/house-coach.service.ts
 import {
-  collection,
+  collection, doc,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/utils/dateHelpers";
-import type { HouseCoachShift } from "@/types";
+import type { HouseCoachConfig, HouseCoachShift } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+
+const HOUSE_COACH_CONFIG_DOC = "houseCoachConfig";
+
+/** 근무 코드 프리셋 + 코치별 급여 파라미터 구독 (rules: admin/staff/coach 읽기 허용) */
+export function subscribeHouseCoachConfig(
+  cb: (config: HouseCoachConfig | null) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, COLLECTIONS.SETTINGS, HOUSE_COACH_CONFIG_DOC),
+    (snap) => cb(snap.exists() ? (snap.data() as HouseCoachConfig) : null),
+    (err) => console.error("subscribeHouseCoachConfig:", err),
+  );
+}
+
+/** 근무 코드 프리셋 + 코치별 파라미터 저장 — 서버 경계(admin 전용) */
+export async function saveHouseCoachConfig(
+  config: Omit<HouseCoachConfig, "updatedAt">,
+): Promise<void> {
+  const token = await getRequiredIdToken();
+  const response = await fetch("/api/house-coach-config", {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(config),
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Failed to save house coach config");
+  }
+}
 
 export function subscribeHouseCoachShiftsByMonth(
   year: number,

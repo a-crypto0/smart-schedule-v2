@@ -1,5 +1,6 @@
 // src/components/calendar/cards/HouseCoachCard.tsx
 import { memo } from "react";
+import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift } from "@/types";
 
 interface Props {
@@ -8,16 +9,45 @@ interface Props {
   readOnly?: boolean;
 }
 
+// 마커(주휴/연차/교육·회의)별 톤 — 근무(보라)와 한눈에 구분되도록
+const MARKER_STYLES: Record<string, string> = {
+  weeklyRest: "bg-sky-100 text-sky-700 border-sky-200/60",
+  annualLeave: "bg-emerald-100 text-emerald-700 border-emerald-200/60",
+  education: "bg-amber-100 text-amber-800 border-amber-200/60",
+};
+
 export const HouseCoachCard = memo(function HouseCoachCard({ shift, onClick, readOnly = false }: Props) {
+  const dayType = shift.dayType ?? "work";
+
+  if (dayType !== "work") {
+    const label = HOUSE_COACH_DAY_TYPE_LABELS[dayType] ?? dayType;
+    const educationHours = typeof shift.educationMinutes === "number"
+      ? ` ${Math.round((shift.educationMinutes / 60) * 10) / 10}h`
+      : "";
+    return (
+      <button
+        onClick={readOnly ? undefined : () => onClick(shift)}
+        disabled={readOnly}
+        className={`w-full text-left rounded px-1.5 py-1 text-xs leading-none font-medium border
+                   transition-all duration-150 hover:brightness-95 flex items-center gap-1
+                   ${MARKER_STYLES[dayType] ?? "bg-gray-100 text-gray-700 border-gray-200/60"}`}
+        title={`${shift.coachName} · ${label}${educationHours}`}
+      >
+        <span className="truncate">{shift.coachName}</span>
+        <span className="shrink-0 font-semibold">{label}{educationHours}</span>
+      </button>
+    );
+  }
+
   return (
     <button
       onClick={readOnly ? undefined : () => onClick(shift)}
       disabled={readOnly}
-      className="w-full text-left rounded px-1.5 py-1 text-xs leading-none font-medium 
-                 bg-purple-100 text-purple-700 border border-purple-200/60 
+      className="w-full text-left rounded px-1.5 py-1 text-xs leading-none font-medium
+                 bg-purple-100 text-purple-700 border border-purple-200/60
                  transition-all duration-150 hover:brightness-95
                  flex items-center gap-1"
-      title={`${shift.coachName} · ${shift.startTime}-${shift.endTime}${shift.isOvernightEnd ? "(익일)" : ""}`}
+      title={`${shift.coachName}${shift.shiftCode ? ` · ${shift.shiftCode}` : ""} · ${shift.startTime}-${shift.endTime}${shift.isOvernightEnd ? "(익일)" : ""}`}
     >
       <span className="shrink-0 w-4 h-4 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-600">
         <svg className="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20">
@@ -25,7 +55,7 @@ export const HouseCoachCard = memo(function HouseCoachCard({ shift, onClick, rea
         </svg>
       </span>
       <span className="truncate">{shift.coachName}</span>
-      <span className="text-purple-500 shrink-0">{shift.startTime}</span>
+      <span className="text-purple-500 shrink-0">{shift.shiftCode || shift.startTime}</span>
     </button>
   );
 });

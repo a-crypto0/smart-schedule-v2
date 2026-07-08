@@ -7,7 +7,7 @@ import { format } from "date-fns";
 import { ko } from "date-fns/locale";
 import { buildAgendaDays, findNextShift } from "@/utils/agenda";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
-import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
+import { DEFAULT_SERVICE_COLOR_STYLE, HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
 import { getCalendarDisplayHours } from "@/utils/workCalculation";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
@@ -212,24 +212,34 @@ export function AgendaView({
                 </div>
               ))}
 
-              {dayShifts.map((shift) => (
-                <button
-                  key={shift.id}
-                  onClick={readOnly ? undefined : () => onCoachShiftClick(shift)}
-                  disabled={readOnly}
-                  className={`w-full flex items-center gap-2.5 text-left rounded-lg border border-purple-200/70 bg-purple-50 px-3 py-2.5 ${readOnly ? "" : "hover:brightness-[0.97]"} transition-all duration-150`}
-                >
-                  <span className="shrink-0 w-6 h-6 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-600">
-                    <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
-                    </svg>
-                  </span>
-                  <span className="text-sm font-medium text-purple-800 truncate">{shift.coachName}</span>
-                  <span className="text-sm text-purple-600 shrink-0 ml-auto">
-                    {shift.startTime}–{shift.endTime}{shift.isOvernightEnd ? " (익일)" : ""}
-                  </span>
-                </button>
-              ))}
+              {dayShifts.map((shift) => {
+                const dayType = shift.dayType ?? "work";
+                const isMarker = dayType !== "work";
+                const markerLabel = HOUSE_COACH_DAY_TYPE_LABELS[dayType] ?? dayType;
+                const educationHours = typeof shift.educationMinutes === "number"
+                  ? ` ${Math.round((shift.educationMinutes / 60) * 10) / 10}h`
+                  : "";
+                return (
+                  <button
+                    key={shift.id}
+                    onClick={readOnly ? undefined : () => onCoachShiftClick(shift)}
+                    disabled={readOnly}
+                    className={`w-full flex items-center gap-2.5 text-left rounded-lg border border-purple-200/70 bg-purple-50 px-3 py-2.5 ${readOnly ? "" : "hover:brightness-[0.97]"} transition-all duration-150`}
+                  >
+                    <span className="shrink-0 w-6 h-6 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-600">
+                      <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
+                      </svg>
+                    </span>
+                    <span className="text-sm font-medium text-purple-800 truncate">{shift.coachName}</span>
+                    <span className="text-sm text-purple-600 shrink-0 ml-auto">
+                      {isMarker
+                        ? `${markerLabel}${educationHours}`
+                        : `${shift.shiftCode ? `${shift.shiftCode} · ` : ""}${shift.startTime}–${shift.endTime}${shift.isOvernightEnd ? " (익일)" : ""}`}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         );

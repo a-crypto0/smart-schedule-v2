@@ -5,9 +5,15 @@ import { RateControlBar } from "@/components/settings/RateControlBar";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { useMonthlyRateSheet } from "@/components/settings/useMonthlyRateSheet";
 import { fetchPayrollSummary } from "@/services/report.service";
-import { applyPayrollRates, buildPayrollCsv, summarizePayroll, type PayrollSummary } from "@/utils/payroll";
+import { subscribeHouseCoachConfig } from "@/services/house-coach.service";
+import {
+  applyPayrollRates, buildCoachMonthlyInputs, buildPayrollCsv, summarizePayroll, type PayrollSummary,
+} from "@/utils/payroll";
+import { summarizeCoachPayroll } from "@/utils/coachPayroll";
 import { resolveRate } from "@/utils/rateSheet";
 import { reportErrorMessage } from "@/utils/reportError";
+import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
+import type { HouseCoachConfig } from "@/types";
 import toast from "react-hot-toast";
 
 const EMPTY_PAYROLL_SUMMARY: PayrollSummary = summarizePayroll({
@@ -22,6 +28,7 @@ export function PayrollPanel() {
   const [month, setMonth] = useState(now.getMonth() + 1);
   // 월 요약은 서버 캐시(/api/reports/payroll)에서 가져온다 — 월 전체 schedules 직접 구독 제거.
   const [summary, setSummary] = useState<PayrollSummary>(EMPTY_PAYROLL_SUMMARY);
+  const [coachConfig, setCoachConfig] = useState<HouseCoachConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +49,7 @@ export function PayrollPanel() {
   }, [year, month]);
 
   useEffect(() => loadReport(), [loadReport]);
+  useEffect(() => subscribeHouseCoachConfig(setCoachConfig), []);
 
   const rateSheet = useMonthlyRateSheet("payroll", year, month);
 
@@ -50,6 +58,13 @@ export function PayrollPanel() {
     () => new Map(paySummary.rows.map((row) => [row.workerId, row])),
     [paySummary],
   );
+  // 주거코치 월급여 — 엑셀 산식(기본급+연장·야간·휴일 가산+주휴+유급휴일+연차+교육) 그대로
+  const coachPaySummary = useMemo(() => summarizeCoachPayroll({
+    coaches: buildCoachMonthlyInputs(summary),
+    monthHolidayDates: summary.monthHolidayDates ?? [],
+    config: coachConfig,
+    rateSheet: rateSheet.values,
+  }), [summary, coachConfig, rateSheet.values]);
 
   function moveMonth(delta: number) {
     const value = new Date(year, month - 1 + delta, 1);
@@ -62,7 +77,7 @@ export function PayrollPanel() {
       toast.error("내보낼 급여명세서 데이터가 없습니다.");
       return;
     }
-    const csv = buildPayrollCsv(summary, { year, month }, rateSheet.values);
+    const csv = buildPayrollCsv(summary, { year, month }, rateSheet.values, coachPaySummary);
     const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -144,10 +159,14 @@ export function PayrollPanel() {
         onDownloadCsv={downloadCsv}
       />
 
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-5">
         <div className="rounded-lg border border-border p-3">
           <p className="settings-label">기본시간</p>
           <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.basicHours}h</p>
+        </div>
+        <div className="rounded-lg border border-border p-3">
+          <p className="settings-label">연장가산</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.overtimeBonusHours ?? 0}h</p>
         </div>
         <div className="rounded-lg border border-border p-3">
           <p className="settings-label">야간가산</p>
@@ -179,6 +198,7 @@ export function PayrollPanel() {
                 <th className="px-4 py-2 text-left font-medium">직원</th>
                 <th className="px-3 py-2 text-right font-medium">건수</th>
                 <th className="px-3 py-2 text-right font-medium">기본</th>
+                <th className="px-3 py-2 text-right font-medium">연장</th>
                 <th className="px-3 py-2 text-right font-medium">야간</th>
                 <th className="px-3 py-2 text-right font-medium">휴일</th>
                 <th className="px-3 py-2 text-right font-medium">지급환산</th>
@@ -194,6 +214,7 @@ export function PayrollPanel() {
                     <td className="px-4 py-2 font-medium text-foreground">{row.workerName}</td>
                     <td className="px-3 py-2 text-right text-muted-foreground">{row.entryCount}</td>
                     <td className="px-3 py-2 text-right">{row.basicHours}h</td>
+                    <td className="px-3 py-2 text-right">{row.overtimeBonusHours ?? 0}h</td>
                     <td className="px-3 py-2 text-right">{row.nightBonusHours}h</td>
                     <td className="px-3 py-2 text-right">{row.holidayBonusHours}h</td>
                     <td className="px-3 py-2 text-right font-semibold text-foreground">{row.totalPayableHours}h</td>
@@ -220,6 +241,7 @@ export function PayrollPanel() {
                 <td className="px-4 py-2.5">합계</td>
                 <td className="px-3 py-2.5 text-right text-muted-foreground">{summary.total.entryCount}</td>
                 <td className="px-3 py-2.5 text-right">{summary.total.basicHours}h</td>
+                <td className="px-3 py-2.5 text-right">{summary.total.overtimeBonusHours ?? 0}h</td>
                 <td className="px-3 py-2.5 text-right">{summary.total.nightBonusHours}h</td>
                 <td className="px-3 py-2.5 text-right">{summary.total.holidayBonusHours}h</td>
                 <td className="px-3 py-2.5 text-right">{summary.total.totalPayableHours}h</td>
@@ -233,6 +255,69 @@ export function PayrollPanel() {
         )}
       </div>
 
+      {coachPaySummary.rows.length > 0 && (
+        <div className="space-y-3">
+          <div>
+            <h4 className="text-base font-semibold text-foreground">주거코치 월급여</h4>
+            <p className="text-sm text-muted-foreground">
+              격일제 규칙 적용: 연장·야간·휴일 50% 가산 + 주휴수당(월 174시간 캡) + 유급휴일수당(공휴일 {coachPaySummary.holidayCount}일)
+              + 연차수당 + 교육·회의. 1일 소정근로·주휴 대상 설정은 주거코치 근무표 탭에서 관리합니다.
+            </p>
+          </div>
+          <div className="border border-border rounded-xl overflow-x-auto">
+            <table className="w-full text-sm whitespace-nowrap">
+              <thead className="bg-muted/60 text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2 text-left font-medium">코치</th>
+                  <th className="px-3 py-2 text-right font-medium">근무</th>
+                  <th className="px-3 py-2 text-right font-medium">근로</th>
+                  <th className="px-3 py-2 text-right font-medium">연차</th>
+                  <th className="px-3 py-2 text-right font-medium">기본급</th>
+                  <th className="px-3 py-2 text-right font-medium">연장</th>
+                  <th className="px-3 py-2 text-right font-medium">야간</th>
+                  <th className="px-3 py-2 text-right font-medium">휴일근로</th>
+                  <th className="px-3 py-2 text-right font-medium">주휴</th>
+                  <th className="px-3 py-2 text-right font-medium">유급휴일</th>
+                  <th className="px-3 py-2 text-right font-medium">연차수당</th>
+                  <th className="px-3 py-2 text-right font-medium">추가</th>
+                  <th className="px-4 py-2 text-right font-medium">총급여</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {coachPaySummary.rows.map((row) => (
+                  <tr key={row.coachId} className="bg-card">
+                    <td className="px-4 py-2 font-medium text-foreground">
+                      {row.coachName}
+                      {!row.weeklyRestEligible && (
+                        <span className="ml-1.5 text-xs text-muted-foreground">(주휴 제외)</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right text-muted-foreground">{row.workDays}일</td>
+                    <td className="px-3 py-2 text-right">{row.workHours}h</td>
+                    <td className="px-3 py-2 text-right">{row.annualLeaveDays}일</td>
+                    <td className="px-3 py-2 text-right">{row.basePay.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right">{row.overtimePay.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right">{row.nightPay.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right">{row.holidayWorkPay.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right">{row.weeklyRestPay.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right">{row.paidHolidayPay.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right">{row.annualLeavePay.toLocaleString()}</td>
+                    <td className="px-3 py-2 text-right">{row.extraPay.toLocaleString()}</td>
+                    <td className="px-4 py-2 text-right font-semibold text-foreground">{row.totalPay.toLocaleString()}원</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-muted/40 font-semibold text-foreground">
+                  <td className="px-4 py-2.5" colSpan={12}>합계</td>
+                  <td className="px-4 py-2.5 text-right text-primary">{coachPaySummary.totalPay.toLocaleString()}원</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+
       {summary.entries.length > 0 && (
         <div className="border border-border rounded-xl overflow-hidden">
           <div className="px-4 py-2 bg-muted/60">
@@ -241,22 +326,30 @@ export function PayrollPanel() {
           <div className="divide-y divide-border max-h-72 overflow-y-auto custom-scrollbar">
             {summary.entries.map((entry) => {
               const wage = resolveRate(entry.workerId, rateSheet.values);
+              const isMarker = entry.dayType && entry.dayType !== "work";
               return (
                 <div key={`${entry.source}-${entry.id}`} className="grid gap-2 px-4 py-3 text-sm sm:grid-cols-[1fr_auto]">
                   <div>
                     <div className="font-medium text-foreground">
                       {entry.date} · {entry.workerName} · {entry.service}
+                      {isMarker && ` (${HOUSE_COACH_DAY_TYPE_LABELS[entry.dayType!] ?? entry.dayType})`}
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5">
-                      원시간 {entry.rawHours}h · 휴게 {entry.breakHours}h
+                      {isMarker
+                        ? (entry.dayType === "education"
+                          ? `교육·회의 ${Math.round(((entry.educationMinutes ?? 0) / 60) * 100) / 100}h — 추가급여로 지급`
+                          : "시간 집계 없음 — 주거코치 월급여에 반영")
+                        : `원시간 ${entry.rawHours}h · 휴게 ${entry.breakHours}h`}
                     </div>
                   </div>
-                  <div className="text-xs text-muted-foreground sm:text-right">
-                    기본 {entry.basicHours}h · 야간 {entry.nightBonusHours}h · 휴일 {entry.holidayBonusHours}h
-                    <span className="ml-1 font-medium text-foreground">
-                      → {(Math.round(entry.totalPayableHours * wage)).toLocaleString()}원
-                    </span>
-                  </div>
+                  {!isMarker && (
+                    <div className="text-xs text-muted-foreground sm:text-right">
+                      기본 {entry.basicHours}h · 연장 {entry.overtimeBonusHours ?? 0}h · 야간 {entry.nightBonusHours}h · 휴일 {entry.holidayBonusHours}h
+                      <span className="ml-1 font-medium text-foreground">
+                        → {(Math.round(entry.totalPayableHours * wage)).toLocaleString()}원
+                      </span>
+                    </div>
+                  )}
                 </div>
               );
             })}
