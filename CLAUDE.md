@@ -274,3 +274,14 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **setup 안내**(P2): /setup 비밀키 필드에 `SETUP_BOOTSTRAP_SECRET` 획득처(배포 담당자) 설명.
 - **연말 전환 체크리스트**(P2): `docs/운영-연말전환-체크리스트.md` — 공휴일/단가표(전년도 복사)/1월 시급(전월 불러오기)/대상자 한도·이월/연차 부여/패턴/백업 순서 정리.
 - 검증: lint·vitest(39 files/231 tests)·build·smoke:http 통과.
+
+## 3개 브랜치 통합 병합 (claude/merge-branches-conflict-review-ibw24p, 2026-07-08)
+
+`residential-coach-schedule-payroll-sygg62`(주거코치 근무표+급여) → `usability-elderly-users-igjmk3`(사용성 3차) → `app-usability-older-users-br332m`(근무표 UI 사용성 P0~P1) 순으로 master 기준 순차 병합. 세 브랜치 모두 같은 시점(cd1a089)에서 분기해 겹치는 파일이 많아 아래와 같이 충돌을 해소했다.
+
+- **감사 로그**(auditLog/auditLogView): `settings.houseCoachConfig.update`(sygg62)와 `settings.staffLeaveEntitlement.update`(igjmk3) 신규 액션·빌더·라벨을 모두 병존.
+- **온보딩 가이드 중복**: igjmk3 `WelcomeGuide`(welcomeGuideSeen)와 br332m `FirstRunGuide`(onboardingSeen)가 같은 목적(첫 로그인 1회 안내) — 병합 기능 전체(근무 추가 버튼·"?" 용어 도움말)를 안내에 포함하는 **FirstRunGuide만 채택, WelcomeGuide 삭제**. localStorage 키는 `onboardingSeen`. igjmk3의 `PendingApprovalsCard`는 유지.
+- **용어 도움말 2계열 병존**: igjmk3 `HelpTip`(자유 텍스트)과 br332m `InfoTip`(+`constants/glossary.ts` 용어사전, `GlossaryModal`) — 같은 위치에 겹친 곳은 용어사전 정의로 충분하면 InfoTip, 입력 필드 안내가 더 구체적이면 HelpTip(예: ClientList 이월 설정의 시작월/시작값 안내). 후속 과제: HelpTip 사용처를 GLOSSARY로 이관해 단일화 가능.
+- **ScheduleModal/HouseCoachModal 인라인 오류**: 양쪽이 각자 구현 — igjmk3 쪽(날짜 date input 편집·필드별 오류 해제·role="alert"·배정 0명 안내)을 기준으로 통합하고, HouseCoachModal은 sygg62의 유형(dayType)·프리셋 구조에 br332m의 errors 상태(필드 인라인+form 배너, catch를 setErrors로) 패턴을 이식.
+- **UnifiedCalendar**: matrix 뷰(igjmk3)와 용어사전 모달·복사 모드 토글·근무 추가 버튼(br332m) 병존. 빈 달력 CTA는 "대상자 선택하기"(필터 열기, br332m) + "전체 대상자 표시"(igjmk3) 두 버튼 병렬.
+- 검증: lint·vitest(41 files/255 tests)·build·test:rules(25)·`git diff --check` 통과. (tsc 전수 검사에서 보이는 테스트 픽스처 타입 오류 6건은 master에도 동일하게 존재하는 기존 사항 — 게이트 미포함.)
