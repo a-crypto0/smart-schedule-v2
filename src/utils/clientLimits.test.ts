@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { getActivitySupportEffectiveLimit, getDayActivityExtendedHours } from "./clientLimits";
+import {
+  getActivitySupportEffectiveLimit,
+  getActivitySupportHolidayBonus,
+  getDayActivityExtendedHours,
+  getSeoulHolidayExtraHours,
+  isMyeongjeolMonth,
+} from "./clientLimits";
 import type { Client } from "@/types";
 
 function client(overrides: Partial<Client>): Client {
@@ -46,5 +52,50 @@ describe("getActivitySupportEffectiveLimit", () => {
   it("clamps at 0 when deduction exceeds the limit", () => {
     const c = client({ serviceLimits: { 활동지원: 5 }, 주간활동ExtendedHours: 10 });
     expect(getActivitySupportEffectiveLimit(c)).toBe(0);
+  });
+});
+
+describe("isMyeongjeolMonth", () => {
+  it("detects 설날/추석 (대체공휴일 명칭 포함)", () => {
+    expect(isMyeongjeolMonth(["설날"])).toBe(true);
+    expect(isMyeongjeolMonth(["추석", "추석 다음날"])).toBe(true);
+    expect(isMyeongjeolMonth(["설날 다음날"])).toBe(true);
+  });
+
+  it("returns false for non-명절 holidays or empty months", () => {
+    expect(isMyeongjeolMonth([])).toBe(false);
+    expect(isMyeongjeolMonth(["삼일절", "어린이날", "현충일"])).toBe(false);
+  });
+});
+
+describe("getSeoulHolidayExtraHours", () => {
+  it("returns 0 when unset", () => {
+    expect(getSeoulHolidayExtraHours(client({}))).toBe(0);
+  });
+
+  it("returns the configured hours", () => {
+    expect(getSeoulHolidayExtraHours(client({ 활동지원명절추가시간: 20 }))).toBe(20);
+  });
+
+  it("treats invalid values as 0", () => {
+    expect(getSeoulHolidayExtraHours(client({ 활동지원명절추가시간: -5 }))).toBe(0);
+    expect(getSeoulHolidayExtraHours(client({ 활동지원명절추가시간: Number.NaN }))).toBe(0);
+  });
+});
+
+describe("getActivitySupportHolidayBonus", () => {
+  const seoulClient = client({ 활동지원명절추가시간: 20 });
+
+  it("adds the extra hours only in 명절 months", () => {
+    expect(getActivitySupportHolidayBonus(seoulClient, ["추석"])).toBe(20);
+  });
+
+  it("returns 0 in non-명절 months even when configured", () => {
+    expect(getActivitySupportHolidayBonus(seoulClient, ["어린이날"])).toBe(0);
+    expect(getActivitySupportHolidayBonus(seoulClient, [])).toBe(0);
+  });
+
+  it("returns 0 when the client has no extra hours configured", () => {
+    expect(getActivitySupportHolidayBonus(client({}), ["설날"])).toBe(0);
   });
 });

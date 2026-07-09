@@ -100,7 +100,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   // 데이터 구독 계층(월 데이터·디렉터리·공휴일·패턴·이월 히스토리)은 훅으로 분리
   const {
     schedules, todos, coachShifts, coachConfig, clients, workers, coaches,
-    holidaySet, activePatterns, schedulesLoaded, historicalSchedules,
+    holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules,
   } = useCalendarData(user, year, month, selectedClientIds);
   const canWrite = canEditScheduling(user);
   const canViewCenterWideTodos = canReadAllClients(user);
@@ -1024,6 +1024,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             year={year}
             month={month}
             historicalSchedules={historicalSchedules}
+            holidays={holidays}
             onClose={() => setShowSummaryPanel(false)}
           />
         </>

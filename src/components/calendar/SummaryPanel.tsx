@@ -4,14 +4,14 @@ import { useMemo, useEffect, useState } from "react";
 import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
 import { getSeniorSessionCount } from "@/utils/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/utils/carryover";
-import { getDayActivityExtendedHours } from "@/utils/clientLimits";
+import { getDayActivityExtendedHours, getSeoulHolidayExtraHours, isMyeongjeolMonth } from "@/utils/clientLimits";
 import { aggregateWorkerSchedules, getSchedulesForClient, groupSchedulesByClient } from "@/utils/summaryAggregation";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { useAuth } from "@/lib/auth-context";
 import { isWorkerOnlyUser } from "@/utils/roles";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { InfoTip } from "@/components/ui/InfoTip";
-import type { Schedule, Client, UnitPrice } from "@/types";
+import type { Schedule, Client, Holiday, UnitPrice } from "@/types";
 
 // ── 인터페이스 ────────────────────────────────────────────────
 
@@ -23,6 +23,7 @@ interface ServiceRow {
   carryoverHours: number;
   복지부Base: number;
   extendedDeduction: number;               // 주간활동 확장형 — 활동지원 한도에서 차감된 시간
+  holidayBonusHours: number;               // 서울시 명절 추가 — 명절 달 활동지원 한도에 더한 시간
   effectiveLimitHours: number | undefined;
   annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
   totalCost: number;
@@ -47,6 +48,7 @@ interface Props {
   year: number;
   month: number;
   historicalSchedules: Schedule[];
+  holidays: Holiday[];
   onClose: () => void;
 }
 
@@ -253,13 +255,21 @@ function WorkerSummaryPanel({ schedules, year, month, workerId, onClose }: Props
 
 // ── 관리(사회복지사/관리자) 뷰 — 대상자별 한도·바우처 현황 ──────
 
-function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedules, onClose }: Props) {
+function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedules, holidays, onClose }: Props) {
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
 
   useEffect(() => {
     const unsub = subscribeUnitPricesByYear(year, setUnitPrices);
     return unsub;
   }, [year]);
+
+  // 이번 달이 명절(설날·추석) 달인지 — 서울시 바우처 명절 추가 시간 적용 판정에 사용
+  const isHolidaySeasonMonth = useMemo(() => {
+    const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+    return isMyeongjeolMonth(
+      holidays.filter((h) => h.date.startsWith(monthPrefix)).map((h) => h.name),
+    );
+  }, [holidays, year, month]);
 
   // ── 대상자별 집계 ──────────────────────────────────────────
   const schedulesByClient = useMemo(() => groupSchedulesByClient(schedules), [schedules]);
@@ -332,7 +342,14 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
                 client.id, 복지부Base, client, historicalSchedules, year, month,
               );
             }
-            const effectiveLimitHours = limitHours !== undefined ? limitHours + carryoverHours : undefined;
+
+            // 서울시 명절 추가 시간: 명절 달에만 활동지원 유효 한도에 더한다(이월 없음).
+            const holidayBonusHours = service === "활동지원" && isHolidaySeasonMonth
+              ? getSeoulHolidayExtraHours(client)
+              : 0;
+            const effectiveLimitHours = limitHours !== undefined
+              ? limitHours + carryoverHours + holidayBonusHours
+              : undefined;
 
             // 다음달 이월 예상 (s.hours 기준 — bonusHours 제외)
             let nextCarryover = 0;
@@ -359,6 +376,7 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
               carryoverHours,
               복지부Base,
               extendedDeduction,
+              holidayBonusHours,
               effectiveLimitHours,
               annualStats,
               totalCost: cost,
@@ -377,7 +395,7 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
       })
       .filter((s): s is ClientSummary => s !== null)
       .sort((a, b) => b.totalUsed - a.totalUsed);
-  }, [schedules, schedulesByClient, clients, historicalSchedules, year, month, unitPrices]);
+  }, [schedules, schedulesByClient, clients, historicalSchedules, year, month, unitPrices, isHolidaySeasonMonth]);
 
   // ── 근무자별 실적 집계 ────────────────────────────────────
   const workerStats = useMemo(() => {
@@ -449,7 +467,7 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
                 {/* 비-LTC 서비스 */}
                 {nonLtc.map(({
                   service, usedHours, effectiveLimitHours,
-                  carryoverHours, 복지부Base, extendedDeduction, annualStats,
+                  carryoverHours, 복지부Base, extendedDeduction, holidayBonusHours, annualStats,
                   workerBreakdown, workerBonusBreakdown, nextCarryover,
                 }) => {
                   const color = SERVICE_COLORS[service] ?? "#6B7280";
@@ -478,6 +496,14 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
                         <p className="text-xs text-violet-500 mt-0.5">
                           주간활동 확장형 {fmt(extendedDeduction)}h 차감 반영{" "}
                           <HelpTip label="확장형 도움말" text="주간활동 확장형: 대상자 설정에 입력한 확장형 시간만큼 활동지원 월 한도에서 미리 빼고 계산합니다." />
+                        </p>
+                      )}
+
+                      {/* 서울시 명절 추가 시간 (명절 달에만, 이월 없음) */}
+                      {service === "활동지원" && holidayBonusHours > 0 && (
+                        <p className="text-xs text-rose-500 mt-0.5">
+                          서울시 명절 추가 +{fmt(holidayBonusHours)}h 포함 (이월 안 됨)
+                          <HelpTip label="명절 추가 도움말" text="서울시 바우처 이용자는 명절(설날·추석)이 있는 달에 서울시가 추가로 주는 활동지원 시간을 이 달 한도에 더합니다. 다음 달로 이월되지 않고 이 달 안에 사용해야 합니다." />
                         </p>
                       )}
 

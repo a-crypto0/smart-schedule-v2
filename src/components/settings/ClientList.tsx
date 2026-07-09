@@ -14,7 +14,7 @@ import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/utils/permissions";
 import { hasRole } from "@/utils/roles";
 import { getClientLimitChips } from "@/utils/clientLimitsView";
-import { getDayActivityExtendedHours } from "@/utils/clientLimits";
+import { getDayActivityExtendedHours, getSeoulHolidayExtraHours } from "@/utils/clientLimits";
 import { Button } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
@@ -102,6 +102,11 @@ function ClientInlineEditor({
   );
   const [initialCarryover, setInitialCarryover] = useState<string>(
     client.활동지원InitialCarryover !== undefined ? String(client.활동지원InitialCarryover) : "",
+  );
+
+  // 서울시 명절 추가 시간 (명절 달에만 한도에 더함, 이월 없음)
+  const [holidayExtraHours, setHolidayExtraHours] = useState<string>(
+    client.활동지원명절추가시간 !== undefined ? String(client.활동지원명절추가시간) : "",
   );
 
   // 주간활동 한도
@@ -252,6 +257,12 @@ function ClientInlineEditor({
       errs["initialCarryover"] = "올바른 시간을 입력해주세요.";
     }
 
+    // 서울시 명절 추가 시간 파싱
+    const holidayExtraN = parseH(holidayExtraHours);
+    if (holidayExtraN !== undefined && (isNaN(holidayExtraN) || holidayExtraN < 0)) {
+      errs["holidayExtra"] = "올바른 시간을 입력해주세요.";
+    }
+
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       toast.error("입력값을 확인해주세요.");
@@ -274,6 +285,11 @@ function ClientInlineEditor({
         updates["활동지원InitialCarryover"] = initialCarryoverN;
       } else {
         deleteFields.push("활동지원InitialCarryover");
+      }
+      if (holidayExtraN !== undefined && holidayExtraN > 0) {
+        updates["활동지원명절추가시간"] = holidayExtraN;
+      } else {
+        deleteFields.push("활동지원명절추가시간");
       }
       if (dayActivityExtended && dayExtN !== undefined) {
         updates["주간활동ExtendedHours"] = dayExtN;
@@ -479,6 +495,27 @@ function ClientInlineEditor({
               <span className="text-xs text-gray-400">h</span>
             </div>
             {errors["initialCarryover"] && <p className="form-error ml-16">{errors["initialCarryover"]}</p>}
+          </div>
+
+          {/* 서울시 명절 추가 시간 */}
+          <div className="ml-4 mt-2 pt-2 border-t border-gray-200 space-y-1">
+            <div className="text-xs text-gray-600 font-medium mb-1 flex items-center gap-1">
+              서울시 명절 추가 시간
+              <HelpTip label="명절 추가 도움말" text="서울시 바우처 이용자에게만 입력합니다. 명절(설날·추석)이 있는 달의 활동지원 한도에 이 시간을 더합니다. 다음 달로 이월되지 않고 그 달에 사용해야 합니다. 서울시 바우처가 아니면 비워두세요." />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-500 w-14">추가 시간</span>
+              <input
+                type="number" min="0" step="0.5"
+                value={holidayExtraHours}
+                onChange={(e) => setHolidayExtraHours(e.target.value)}
+                placeholder="—"
+                aria-invalid={errors["holidayExtra"] ? "true" : undefined}
+                className={`border rounded px-2 py-1 text-xs flex-1 text-right ${errors["holidayExtra"] ? "border-destructive" : ""}`}
+              />
+              <span className="text-xs text-gray-400">h</span>
+            </div>
+            {errors["holidayExtra"] && <p className="form-error ml-16">{errors["holidayExtra"]}</p>}
           </div>
         </div>
 
@@ -695,6 +732,7 @@ function ClientInlineDetail({ client, staffList }: { client: Client; staffList: 
     ? (["복지부", "서울시", "지역구"] as const).filter((k) => typeof voucher[k] === "number" && (voucher[k] as number) > 0)
     : [];
   const extended = getDayActivityExtendedHours(client);
+  const holidayExtra = getSeoulHolidayExtraHours(client);
   const carryStartMonth = client.활동지원CarryoverStartMonth;
   const carryInitial = client.활동지원InitialCarryover;
   const hasCarryover = (carryStartMonth !== undefined && carryStartMonth !== 1) || (carryInitial !== undefined && carryInitial > 0);
@@ -751,6 +789,9 @@ function ClientInlineDetail({ client, staffList }: { client: Client; staffList: 
                 )}
                 {extended > 0 && (
                   <p className="ml-3.5 text-violet-500">주간활동 확장형 {fmtH(extended)}h 차감</p>
+                )}
+                {holidayExtra > 0 && (
+                  <p className="ml-3.5 text-rose-500">서울시 명절 추가 +{fmtH(holidayExtra)}h (명절 달, 이월 없음)</p>
                 )}
               </div>
             )}

@@ -39,6 +39,7 @@ export interface Client {
   주간활동ExtendedHours?: number;  // 주간활동 확장형 이용 시간 — 활동지원 월 한도에서 자동 차감 (미설정 = 확장형 미사용)
   활동지원CarryoverStartMonth?: number;    // 1~12 (복지부 이월 시작월, 미설정 시 1월)
   활동지원InitialCarryover?: number;       // 복지부 초기 이월값 (예: 5.5)
+  활동지원명절추가시간?: number;           // 서울시 바우처 명절(설날·추석) 추가 시간. 명절 달 한도에만 더하고 이월 안 됨 (미설정=미사용)
   장기요양Grade?: string;          // "1등급"~"5등급" | "인지지원등급"
   장기요양MonthlyAmount?: number;  // 월 급여 한도 (원)
   돌봄코치AnnualLimit?: number;    // 연간 한도 (기본 240h, 매년 변경 가능)
