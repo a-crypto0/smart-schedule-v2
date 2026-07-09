@@ -81,9 +81,18 @@ function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefined }): 
   return { id: doc.id, ...doc.data() } as Schedule;
 }
 
-// 활동지원·자부담 가산 일 4h 캡 공유 그룹: 같은 근무자 + 같은 날짜(근무 시작일)
-function typeABonusGroupKey(schedule: Pick<Schedule, "workerId" | "date">): string {
-  return `${schedule.workerId}|${schedule.date}`;
+// 한 근무가 가산 캡을 공유하는 (근무자|날짜) 그룹 키 목록.
+// 활동지원·자부담 가산 일 4h 캡은 같은 근무자 + 같은 날짜(근무 시작일)로 공유한다.
+// 기본 근무는 시작일 그룹 하나. splitBonusAtMidnight 자정 넘김 근무는 시작일 세그먼트와
+// 익일 세그먼트가 각 날짜 4h 캡을 따로 공유하므로 시작일+익일 두 그룹에 걸친다.
+function typeAUnitGroupKeys(
+  schedule: Pick<Schedule, "workerId" | "date" | "isOvernightEnd" | "splitBonusAtMidnight">,
+): string[] {
+  const keys = [`${schedule.workerId}|${schedule.date}`];
+  if (schedule.splitBonusAtMidnight === true && schedule.isOvernightEnd === true) {
+    keys.push(`${schedule.workerId}|${shiftDate(schedule.date, 1)}`);
+  }
+  return keys;
 }
 
 /** 재배분 결과 저장값과 달라진 기존 문서의 bonusHours 갱신 목록 (감사 로그용 원본 포함) */
@@ -192,15 +201,24 @@ export async function POST(request: NextRequest) {
 
       // 활동지원·자부담 가산 재배분 대상 그룹(같은 근무자·같은 시작일).
       // 수정으로 근무자/날짜/서비스가 바뀌는 경우 기존 문서 쪽 그룹도 재배분해야 한다.
+      // splitBonusAtMidnight 자정 넘김 근무는 익일 그룹까지 대상에 포함한다.
       const typeAGroupKeys = new Set<string>();
       const typeAGroupDates = new Set<string>();
-      const collectTypeAGroup = (schedule: Pick<Schedule, "workerId" | "date" | "service">) => {
+      const collectTypeAGroup = (
+        schedule: Pick<Schedule, "workerId" | "date" | "service" | "isOvernightEnd">,
+        split: boolean,
+      ) => {
         if (!isTypeABonusService(schedule.service)) return;
-        typeAGroupKeys.add(typeABonusGroupKey(schedule));
-        typeAGroupDates.add(schedule.date);
+        typeAUnitGroupKeys({ ...schedule, splitBonusAtMidnight: split }).forEach((key) => {
+          typeAGroupKeys.add(key);
+          typeAGroupDates.add(key.split("|")[1]);
+        });
       };
-      items.forEach(collectTypeAGroup);
-      existingById.forEach(collectTypeAGroup);
+      items.forEach((item) => collectTypeAGroup(
+        { workerId: item.workerId, date: item.date, service: item.service, isOvernightEnd: item.isOvernightEnd },
+        clients.get(item.clientId)?.splitBonusAtMidnight === true,
+      ));
+      existingById.forEach((existing) => collectTypeAGroup(existing, existing.splitBonusAtMidnight === true));
 
       const dates = new Set(items.flatMap((item) => occupiedDates(item)));
       // 그룹의 형제 근무가 자정을 넘길 수 있으므로 그룹 날짜와 그 다음날 공휴일까지 읽는다.
@@ -285,12 +303,14 @@ export async function POST(request: NextRequest) {
           throw new Error("schedule-overlap");
         }
 
+        const splitBonusAtMidnight = client.splitBonusAtMidnight === true;
         const result = calcWork({
           date: item.date,
           startTime: item.startTime,
           endTime: item.endTime,
           service: item.service,
           isOvernightEnd: item.isOvernightEnd ?? false,
+          splitBonusAtMidnight,
         }, holidaySet);
         let hasWarning = false;
         const limitHours = getDailyLimitHours(item.service);
@@ -330,6 +350,9 @@ export async function POST(request: NextRequest) {
           hours: result.effectiveHours,
           ...(result.bonusHours > 0 && { bonusHours: result.bonusHours }),
           ...(item.isOvernightEnd && { isOvernightEnd: true }),
+          // 대상자 설정을 문서에 denormalize — 형제 재배분·명세서·삭제 복원이 클라이언트
+          // 문서 없이도 자정 분할 여부를 알 수 있게 한다(clientName/bonusHours와 동일 패턴).
+          ...(splitBonusAtMidnight && { splitBonusAtMidnight: true }),
           ...(hasWarning && { hasWarning: true }),
           note: item.note,
           createdBy: existing?.createdBy ?? editor.uid,
@@ -351,7 +374,8 @@ export async function POST(request: NextRequest) {
       let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
       if (typeAGroupKeys.size > 0) {
         const members = plannedSchedules.filter((schedule) =>
-          isTypeABonusService(schedule.service) && typeAGroupKeys.has(typeABonusGroupKey(schedule)),
+          isTypeABonusService(schedule.service) &&
+          typeAUnitGroupKeys(schedule).some((key) => typeAGroupKeys.has(key)),
         );
         const allocation = allocateTypeADayBonusMinutes(members, holidaySet);
         const pendingIds = new Set(pendingWrites.map((pending) => pending.ref.id));
@@ -456,19 +480,26 @@ export async function DELETE(request: NextRequest) {
       // 활동지원·자부담 삭제 시 같은 근무자·같은 날짜의 남은 근무에 가산 일 4h 한도를
       // 재배분한다 (예: 활동지원 삭제로 자부담 가산이 잔여 한도만큼 되살아남).
       const deletedIds = new Set(ids);
+      // 삭제된 활동지원·자부담 근무가 풀어준 가산 캡 그룹(splitBonusAtMidnight 자정 넘김은 익일까지).
       const typeAGroupKeys = new Set(
-        schedules.filter((schedule) => isTypeABonusService(schedule.service)).map(typeABonusGroupKey),
+        schedules
+          .filter((schedule) => isTypeABonusService(schedule.service))
+          .flatMap(typeAUnitGroupKeys),
       );
       let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
       if (typeAGroupKeys.size > 0) {
+        // 시작일 ±1일까지 읽어 자정 분할 형제(전날 시작 야간 / 익일 시작 근무)를 포함한다.
         const groupDates = [...new Set(
-          schedules.filter((schedule) => isTypeABonusService(schedule.service)).map((schedule) => schedule.date),
+          schedules
+            .filter((schedule) => isTypeABonusService(schedule.service))
+            .flatMap((schedule) => [shiftDate(schedule.date, -1), schedule.date, shiftDate(schedule.date, 1)]),
         )].sort();
         const groupSnap = await transaction.get(
           db.collection("schedules")
             .where("date", ">=", groupDates[0])
             .where("date", "<=", groupDates.at(-1)!),
         );
+        // 자정 넘김 세그먼트가 그룹 마지막 날의 익일까지 걸칠 수 있으므로 +1일 공휴일도 읽는다.
         const holidayDates = [...new Set(groupDates.flatMap((date) => [date, shiftDate(date, 1)]))];
         const holidaySnaps = await transaction.getAll(
           ...holidayDates.map((date) => db.collection("holidays").doc(date)),
@@ -477,7 +508,7 @@ export async function DELETE(request: NextRequest) {
         const members = groupSnap.docs.map(mapScheduleDoc).filter((schedule) =>
           !deletedIds.has(schedule.id) &&
           isTypeABonusService(schedule.service) &&
-          typeAGroupKeys.has(typeABonusGroupKey(schedule)),
+          typeAUnitGroupKeys(schedule).some((key) => typeAGroupKeys.has(key)),
         );
         siblingBonusUpdates = diffTypeASiblingBonusHours(
           members,

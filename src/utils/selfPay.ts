@@ -58,6 +58,7 @@ export function calcSelfPayEntry(
     endTime: schedule.endTime,
     service: SELF_PAY_SERVICE,
     isOvernightEnd: schedule.isOvernightEnd ?? false,
+    splitBonusAtMidnight: schedule.splitBonusAtMidnight ?? false,
   }, holidaySet);
 
   const basicHours = roundHours(result.effectiveHours);

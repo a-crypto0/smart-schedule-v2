@@ -360,6 +360,75 @@ describe("allocateTypeADayBonusMinutes", () => {
   });
 });
 
+describe("splitBonusAtMidnight (자정 기준 가산 분할 정산)", () => {
+  // 2026-06-13(토, 평일 취급) → 2026-06-14(일). 공휴일 없음.
+  const SAT = "2026-06-13";
+  const SUN = "2026-06-14";
+  const noHolidays = new Set<string>();
+
+  const overnight = {
+    date: SAT,
+    startTime: "10:00",
+    endTime: "07:00",
+    service: "활동지원",
+    isOvernightEnd: true,
+  };
+
+  it("caps to 4h on the start day when split is off (종전 동작)", () => {
+    // 토 야간 1h + 일 3.5h = 4.5h → 시작일 합산 캡 4h
+    const result = calcWork(overnight, noHolidays);
+    expect(result.bonusMinutes).toBe(240);
+    expect(result.bonusHours).toBe(4);
+  });
+
+  it("splits the bonus per calendar day so each day keeps its own 4h cap", () => {
+    // 토요일 야간 1h(≤4h) + 일요일 3.5h(≤4h) = 4.5h (합산 캡에 걸리지 않음)
+    const result = calcWork({ ...overnight, splitBonusAtMidnight: true }, noHolidays);
+    expect(result.bonusMinutes).toBe(270);
+    expect(result.bonusHours).toBe(4.5);
+    expect(result.effectiveHours).toBe(21); // 휴게 공제 없는 실근무 21h
+    expect(result.totalHours).toBe(25.5);
+  });
+
+  it("still caps each day at 4h under split (한 날짜 가산이 4h를 넘으면 그 날만 4h)", () => {
+    // 공휴일 토요일 20:00 → 일 08:00. 토 세그먼트(20-24, 4h) 공휴일 4h*0.5=2h.
+    // 일 세그먼트(00-08, 8h) 일요일 8h*0.5=4h. split: 2h + 4h = 6h (각 날짜 4h 이내).
+    const result = calcWork(
+      { date: SAT, startTime: "20:00", endTime: "08:00", service: "활동지원",
+        isOvernightEnd: true, splitBonusAtMidnight: true },
+      new Set([SAT]),
+    );
+    expect(result.bonusMinutes).toBe(360); // 120 + 240
+  });
+
+  it("allocates split segments to each day's group (single overnight shift)", () => {
+    const allocation = allocateTypeADayBonusMinutes([
+      { id: "split", workerId: "w1", ...overnight, splitBonusAtMidnight: true },
+    ], noHolidays);
+    expect(allocation.get("split")).toBe(270); // 토 60 + 일 210
+  });
+
+  it("shares the Sunday cap between a split overnight's tail and a Sunday-starting shift", () => {
+    // split 토→일(일 세그먼트 3.5h) + 같은 근무자 일요일 08:00~16:00 활동지원(일 4h).
+    // 일요일 그룹 캡 4h: 자정 세그먼트(210) 우선 → 잔여 30분만 일요일 근무에 인정.
+    const allocation = allocateTypeADayBonusMinutes([
+      { id: "split", workerId: "w1", ...overnight, splitBonusAtMidnight: true },
+      { id: "sunday", workerId: "w1", date: SUN, startTime: "08:00", endTime: "16:00",
+        service: "활동지원", isOvernightEnd: false },
+    ], noHolidays);
+    expect(allocation.get("split")).toBe(270);  // 토 60 + 일 210
+    expect(allocation.get("sunday")).toBe(30);  // 일요일 잔여 캡
+  });
+
+  it("keeps non-split shifts lumped on the start day even alongside a split shift", () => {
+    // 같은 근무자에 non-split 토→일 근무를 추가하면 시작일(토) 그룹에서 합산 캡을 받는다.
+    const allocation = allocateTypeADayBonusMinutes([
+      { id: "nonsplit", workerId: "w1", ...overnight },
+    ], noHolidays);
+    expect(allocation.get("nonsplit")).toBe(240); // 시작일 합산 캡 4h
+  });
+});
+
 describe("applyTypeADayBonusContext", () => {
   const HOLIDAY = "2026-06-06";
   const holidays = new Set([HOLIDAY]);

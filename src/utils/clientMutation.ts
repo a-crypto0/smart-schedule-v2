@@ -14,6 +14,7 @@ export const CLIENT_SERVICE_SETTING_FIELDS = [
   "장기요양Grade",
   "장기요양MonthlyAmount",
   "돌봄코치AnnualLimit",
+  "splitBonusAtMidnight",
 ] as const;
 
 export const CLIENT_DELETE_FIELDS = [
@@ -24,6 +25,7 @@ export const CLIENT_DELETE_FIELDS = [
   "장기요양Grade",
   "장기요양MonthlyAmount",
   "돌봄코치AnnualLimit",
+  "splitBonusAtMidnight",
 ] as const;
 
 const CLIENT_ADMIN_MUTATION_FIELDS = [
@@ -154,6 +156,10 @@ function sanitizeClientData(value: unknown): Partial<Client> {
       case "돌봄코치AnnualLimit":
         assertFiniteNonNegative(fieldValue);
         result.돌봄코치AnnualLimit = fieldValue;
+        break;
+      case "splitBonusAtMidnight":
+        if (typeof fieldValue !== "boolean") throw new Error("invalid-client-input");
+        result.splitBonusAtMidnight = fieldValue;
         break;
       case "시니어SessionLimit":
         if (typeof fieldValue !== "number" || !Number.isFinite(fieldValue) || fieldValue < 0 || !Number.isInteger(fieldValue)) {

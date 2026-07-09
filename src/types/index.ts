@@ -44,6 +44,7 @@ export interface Client {
   장기요양MonthlyAmount?: number;  // 월 급여 한도 (원)
   돌봄코치AnnualLimit?: number;    // 연간 한도 (기본 240h, 매년 변경 가능)
   시니어SessionLimit?: number;     // 월-금 기준 회차 한도 (기본 20)
+  splitBonusAtMidnight?: boolean;  // 활동지원·자부담 가산 일 4h 캡을 자정 기준 날짜별로 분할 정산 (00시에 근무를 끊어 계산하는 대상자 — 달력 카드는 쪼개지 않음, 미설정=종전 시작일 합산)
 }
 
 export interface Worker {
@@ -68,6 +69,7 @@ export interface Schedule {
   hours: number;           // 실근무 시간 (휴게 공제 후)
   bonusHours?: number;     // 가산 시간
   isOvernightEnd?: boolean; // 익일 종료 여부
+  splitBonusAtMidnight?: boolean; // 대상자 설정(Client.splitBonusAtMidnight)을 저장 시 denormalize — 가산 캡을 자정 기준 날짜별로 분할 적용
   hasWarning?: boolean;    // 일일 한도 초과 경고 (소프트 리밋)
   isPublicHolidaySession?: boolean; // true = 공휴일 자동 카운트 (시니어 전용, 근무 기록 없음)
   note: string;

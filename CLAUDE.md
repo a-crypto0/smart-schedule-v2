@@ -285,3 +285,16 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **ScheduleModal/HouseCoachModal 인라인 오류**: 양쪽이 각자 구현 — igjmk3 쪽(날짜 date input 편집·필드별 오류 해제·role="alert"·배정 0명 안내)을 기준으로 통합하고, HouseCoachModal은 sygg62의 유형(dayType)·프리셋 구조에 br332m의 errors 상태(필드 인라인+form 배너, catch를 setErrors로) 패턴을 이식.
 - **UnifiedCalendar**: matrix 뷰(igjmk3)와 용어사전 모달·복사 모드 토글·근무 추가 버튼(br332m) 병존. 빈 달력 CTA는 "대상자 선택하기"(필터 열기, br332m) + "전체 대상자 표시"(igjmk3) 두 버튼 병렬.
 - 검증: lint·vitest(41 files/255 tests)·build·test:rules(25)·`git diff --check` 통과. (tsc 전수 검사에서 보이는 테스트 픽스처 타입 오류 6건은 master에도 동일하게 존재하는 기존 사항 — 게이트 미포함.)
+
+## 대상자별 자정 기준 가산 분할 정산 (claude/night-shift-surcharge-split-wis4uy)
+
+활동지원·자부담 야간가산 일 4h 캡은 자정 넘김 근무를 "시작일 합산"으로 인정한다(예: 토 10:00~일 07:00 → 토 야간 1h + 일 3.5h = 4.5h → **시작일 캡 4h**). 그런데 특정 대상자는 00시에 근무를 끊어 **토요일 야간 1h + 일요일 3.5h = 4.5h**로 각 날짜에 따로 계산해야 한다. 달력에 근무를 쪼개 넣으면 근무가 많아 보여 불편하므로, **대상자 설정 플래그로 계산만 자정 기준 날짜별로 분할**한다(달력 카드는 그대로 1건).
+
+- **데이터 모델**: `Client.splitBonusAtMidnight?: boolean`(설정) + `Schedule.splitBonusAtMidnight?: boolean`(저장 시 서버가 대상자 설정에서 denormalize — clientName/bonusHours와 동일 패턴, 형제 재배분·명세서·삭제 복원이 클라이언트 문서 없이 동작하게 함).
+- **순수 로직**(`utils/workCalculation.ts`): `WorkCalcInput`/`TypeADayBonusSchedule`에 `splitBonusAtMidnight?` 추가. 신규 `calcSegmentBonuses`(세그먼트별 가산)로 리팩터. `calcWork`는 split이면 **날짜별로 4h 캡을 따로** 적용(off면 종전 시작일 합산 캡). `allocateTypeADayBonusMinutes`는 근무별 가산을 "배분 단위(unit)"로 펼쳐 (근무자|날짜) 그룹에 배분 — split 자정 넘김 근무는 시작일·익일 두 그룹에 걸치며(한 scheduleId가 두 그룹), 익일 세그먼트는 그 날짜에 시작하는 형제 활동지원과 **일요일 캡을 공유**한다.
+- **서버 경계**(`api/schedules/route.ts`): 저장 시 `client.splitBonusAtMidnight`를 문서에 denormalize + `calcWork`에 전달. 가산 재배분 그룹 수집(`typeAUnitGroupKeys`)과 형제 members 필터를 **시작일+익일** 기준으로 확장(POST·DELETE 모두), DELETE 조회 범위를 ±1일로 넓혀 자정 분할 형제(전날 시작 야간/익일 시작 근무)를 포함. `typeABonusGroupKey`는 `typeAUnitGroupKeys`로 대체.
+- **자부담 명세서**(`utils/selfPay.ts`): 실시간 재계산이 문서의 split 플래그를 반영(allocateTypeADayBonusMinutes가 자동 처리) + `calcSelfPayEntry` fallback도 플래그 전달.
+- **UI**: 설정→대상자 편집 활동지원 영역에 "자정 기준 가산 분할" 체크박스(+HelpTip). ScheduleModal 계산 미리보기가 선택 대상자의 플래그를 반영.
+- **⚠ 배포 권장 단계**: 대상자 설정을 켠 뒤 **`npm run migrate:midnight-split`**(`--dry-run` 지원) 실행 — split 대상자의 기존 근무에 플래그 denormalize + bonusHours 재계산 + 영향 월 자부담 캐시 무효화. 미실행 시 기존 근무는 다음 수정/삭제 때 서버가 자동 재배분하지만, 요약 표시를 즉시 맞추려면 실행 권장.
+- **참고(의도된 동작)**: split off(기본)는 종전 동작과 완전 동일(회귀 없음). 자정 넘김 가산의 시작월 귀속(bonusHours 저장값은 근무 시작일=문서 date 기준)은 유지 — 월 경계에서 일요일분이 다음 달로 넘어가진 않는다(가산 금액 정합이 목적, 월 귀속은 종전 규칙 유지).
+- 검증: lint·vitest(workCalculation/selfPay/clientMutation 포함, 자정 분할 시나리오 테스트 추가)·build 통과. (test:rules는 규칙 변경 없음 — 에뮬레이터 필요.)

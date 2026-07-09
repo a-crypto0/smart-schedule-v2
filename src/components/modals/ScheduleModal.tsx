@@ -81,9 +81,11 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   // 활동지원·자부담은 같은 근무자·같은 날짜의 가산 일 4h 캡 공유(활동지원 우선)까지 반영
   const calcPreview = useMemo(() => {
     if (!form.date) return null;
+    const splitBonusAtMidnight =
+      clients.find((c) => c.id === form.clientId)?.splitBonusAtMidnight ?? false;
     const base = calcWork(
       { date: form.date, startTime: form.startTime, endTime: form.endTime,
-        service: form.service, isOvernightEnd: form.isOvernightEnd },
+        service: form.service, isOvernightEnd: form.isOvernightEnd, splitBonusAtMidnight },
       holidays,
     );
     if (!isTypeABonusService(form.service) || !form.workerId) {
@@ -100,13 +102,13 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       base,
       { id: state.data?.id, workerId: form.workerId, date: form.date,
         startTime: form.startTime, endTime: form.endTime,
-        isOvernightEnd: form.isOvernightEnd, service: form.service },
+        isOvernightEnd: form.isOvernightEnd, service: form.service, splitBonusAtMidnight },
       sameDaySchedules,
       holidays,
     );
     return { result, dayCapApplied: result.bonusMinutes < base.bonusMinutes };
   }, [form.date, form.startTime, form.endTime, form.service, form.isOvernightEnd, form.workerId,
-      state.data?.id, allMonthSchedules, holidays]);
+      form.clientId, clients, state.data?.id, allMonthSchedules, holidays]);
   const calcResult = calcPreview?.result ?? null;
 
   if (!state.isOpen || !state.date) return null;

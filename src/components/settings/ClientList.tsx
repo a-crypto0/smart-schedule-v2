@@ -109,6 +109,12 @@ function ClientInlineEditor({
     client.활동지원명절추가시간 !== undefined ? String(client.활동지원명절추가시간) : "",
   );
 
+  // 자정 분할 정산: 활동지원·자부담 야간가산 일 4h 캡을 자정 기준 날짜별로 나눠 적용
+  // (00시에 근무를 끊어 토/일 가산을 따로 계산하는 대상자 — 달력 카드는 쪼개지 않음)
+  const [splitBonusAtMidnight, setSplitBonusAtMidnight] = useState(
+    client.splitBonusAtMidnight === true,
+  );
+
   // 주간활동 한도
   const [dayActivityLimit, setDayActivityLimit] = useState(
     client.serviceLimits?.["주간활동"] !== undefined ? String(client.serviceLimits["주간활동"]) : ""
@@ -290,6 +296,11 @@ function ClientInlineEditor({
         updates["활동지원명절추가시간"] = holidayExtraN;
       } else {
         deleteFields.push("활동지원명절추가시간");
+      }
+      if (splitBonusAtMidnight) {
+        updates["splitBonusAtMidnight"] = true;
+      } else {
+        deleteFields.push("splitBonusAtMidnight");
       }
       if (dayActivityExtended && dayExtN !== undefined) {
         updates["주간활동ExtendedHours"] = dayExtN;
@@ -516,6 +527,23 @@ function ClientInlineEditor({
               <span className="text-xs text-gray-400">h</span>
             </div>
             {errors["holidayExtra"] && <p className="form-error ml-16">{errors["holidayExtra"]}</p>}
+          </div>
+          <div className="ml-4 mt-1.5">
+            <label className="flex items-start gap-1.5 text-xs text-gray-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={splitBonusAtMidnight}
+                onChange={(e) => setSplitBonusAtMidnight(e.target.checked)}
+                className="w-3.5 h-3.5 rounded mt-0.5 shrink-0"
+              />
+              <span>
+                자정 기준 가산 분할
+                <HelpTip
+                  label="자정 분할 도움말"
+                  text="이 대상자의 활동지원·자부담 야간가산 일 4시간 한도를 자정(00시) 기준으로 날짜별로 나눠 계산합니다. 예: 토 10:00~일 07:00 근무는 토요일 야간 1시간 + 일요일 3.5시간으로 각 날짜에 4시간까지 따로 인정됩니다(합산 시작일 4시간 캡 대신). 달력 카드는 쪼개지 않고 계산만 나눕니다. 켠 뒤 기존 근무에 반영하려면 해당 근무를 다시 저장하거나 migrate:midnight-split을 실행하세요."
+                />
+              </span>
+            </label>
           </div>
         </div>
 
