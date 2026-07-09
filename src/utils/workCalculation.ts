@@ -126,6 +126,16 @@ function calcSegmentBonusMinutes(
   const isHol = holidaySet.has(seg.date);
   const isSun = isSundayDate(seg.date);
 
+  // 활동지원·자부담(바우처): 야간 가산과 휴일(공휴일·일요일) 가산을 겹쳐서 인정하지 않는다.
+  // 휴일이면 근무 전체가 0.5x 가산이고 그 안의 야간분에 야간 가산을 추가로 더하지 않는다.
+  // (예: 일요일 00:00~07:00 → 7h*0.5 = 3.5h. 야간 3h를 합산하지 않음)
+  // 평일 야간은 종전대로 야간 가산 0.5x를 그대로 인정한다.
+  if (TYPE_A_SERVICES.has(service)) {
+    if (isHol || isSun) return seg.rawMin * 0.5;
+    return nightMin * 0.5;
+  }
+
+  // 그 외 서비스(근로기준법 임금 가산): 야간 가산 + 휴일/일요일 가산을 합산한다.
   // 야간 가산: 0.5x
   let bonusMin = nightMin * 0.5;
 

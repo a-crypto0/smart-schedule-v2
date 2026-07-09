@@ -111,6 +111,101 @@ describe("calcWork", () => {
     expect(result.effectiveHours).toBe(0.5);
   });
 
+  it("does not stack night + Sunday surcharge for 활동지원 (일요일 00:00~07:00 → 가산 3.5h)", () => {
+    // 2026-06-07은 일요일, 공휴일 아님. 야간 6h와 일요일 7h를 합산하지 않고 일요일 0.5x만 인정.
+    const result = calcWork(
+      {
+        date: "2026-06-07",
+        startTime: "00:00",
+        endTime: "07:00",
+        service: "활동지원",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.bonusMinutes).toBe(210); // 7h * 0.5 = 3.5h (기존 합산 시 4h로 캡됐음)
+    expect(result.bonusHours).toBe(3.5);
+  });
+
+  it("does not stack night + Sunday surcharge for 활동지원 (일요일 00:00~02:00 → 가산 1h)", () => {
+    const result = calcWork(
+      {
+        date: "2026-06-07",
+        startTime: "00:00",
+        endTime: "02:00",
+        service: "활동지원",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.bonusMinutes).toBe(60); // 2h * 0.5 = 1h (기존 야간 1h + 일요일 1h = 2h)
+  });
+
+  it("treats 자부담 the same as 활동지원 for Sunday (no night stacking)", () => {
+    const result = calcWork(
+      {
+        date: "2026-06-07",
+        startTime: "00:00",
+        endTime: "07:00",
+        service: "자부담",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.bonusMinutes).toBe(210);
+  });
+
+  it("keeps weekday night surcharge for 활동지원 (평일 야간은 유지)", () => {
+    // 2026-06-09은 화요일, 휴일 아님 → 야간 2h * 0.5 = 1h 가산 그대로 인정
+    const result = calcWork(
+      {
+        date: "2026-06-09",
+        startTime: "22:00",
+        endTime: "24:00",
+        service: "활동지원",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.bonusMinutes).toBe(60);
+  });
+
+  it("does not stack night + holiday surcharge for 활동지원 (공휴일도 동일)", () => {
+    // 공휴일 00:00~07:00 → 7h * 0.5 = 3.5h (야간 합산 없음)
+    const result = calcWork(
+      {
+        date: "2026-06-08",
+        startTime: "00:00",
+        endTime: "07:00",
+        service: "활동지원",
+        isOvernightEnd: false,
+      },
+      new Set(["2026-06-08"]),
+    );
+
+    expect(result.bonusMinutes).toBe(210);
+  });
+
+  it("still stacks night + Sunday surcharge for non-voucher services (근로기준법 임금)", () => {
+    // 일용근로 일요일 00:00~02:00 → 야간 1h + 일요일 1h = 2h (합산 유지)
+    const result = calcWork(
+      {
+        date: "2026-06-07",
+        startTime: "00:00",
+        endTime: "02:00",
+        service: "일용근로",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.bonusMinutes).toBe(120);
+  });
+
   it("rounds daycare hours for calendar display without changing calculated hours", () => {
     const result = calcWork(
       {
@@ -167,7 +262,7 @@ describe("allocateTypeADayBonusMinutes", () => {
   });
 
   it("prioritizes 활동지원 even when 자부담 starts earlier in the day", () => {
-    // 자부담 00:00-08:00 (야간 3h + 공휴일 4h = 가산 7h), 활동지원 09:00-17:00 (가산 4h)
+    // 자부담 00:00-08:00 (공휴일 8h*0.5 = 가산 4h, 야간 합산 없음), 활동지원 09:00-17:00 (가산 4h)
     const allocation = allocateTypeADayBonusMinutes([
       schedule({ id: "self-pay", service: "자부담", startTime: "00:00", endTime: "08:00" }),
       schedule({ id: "support", startTime: "09:00", endTime: "17:00" }),
