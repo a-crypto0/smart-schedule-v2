@@ -154,19 +154,58 @@ function calcSegmentBonusMinutes(
   return bonusMin;
 }
 
-/** 캡 적용 전 가산 분 합계 (자정 넘김이면 두 세그먼트 합산) */
-function calcUncappedBonusMinutes(input: WorkCalcInput, holidaySet: Set<string>): number {
+interface SegmentBonus {
+  date: string;    // 이 세그먼트가 귀속되는 달력일
+  startMin: number;
+  bonusMin: number;
+}
+
+/** 세그먼트별 가산 분 (자정 넘김이면 시작일·익일 두 세그먼트로 분리) */
+function calcSegmentBonuses(input: WorkCalcInput, holidaySet: Set<string>): SegmentBonus[] {
   const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
   const totalRaw = segs.reduce((s, seg) => s + seg.rawMin, 0);
   // 휴게 공제는 근무 전체(raw 합계) 기준으로 산정된 뒤, 휴일 가산 계산을 위해
   // 세그먼트별 raw 비율로 안분한다(단일 세그먼트면 그대로 raw - 휴게).
   const breakMin = calcBreakMinutes(totalRaw, input.service);
-  return segs.reduce((s, seg) => {
+  return segs.map((seg) => {
     const effectiveSegMin = totalRaw > 0
       ? seg.rawMin - breakMin * (seg.rawMin / totalRaw)
       : 0;
-    return s + calcSegmentBonusMinutes(seg, input.service, holidaySet, effectiveSegMin);
-  }, 0);
+    return {
+      date: seg.date,
+      startMin: seg.startMin,
+      bonusMin: calcSegmentBonusMinutes(seg, input.service, holidaySet, effectiveSegMin),
+    };
+  });
+}
+
+/** 캡 적용 전 가산 분 합계 (자정 넘김이면 두 세그먼트 합산) */
+function calcUncappedBonusMinutes(input: WorkCalcInput, holidaySet: Set<string>): number {
+  return calcSegmentBonuses(input, holidaySet).reduce((s, seg) => s + seg.bonusMin, 0);
+}
+
+/**
+ * TYPE_A 가산 분에 일 4h 캡을 적용한다.
+ * - 기본(splitBonusAtMidnight=false): 근무 전체(자정 넘김이면 두 세그먼트 합산)를
+ *   시작일 기준 한 덩어리로 보고 4h까지만 인정 → 자정 넘김 야간은 시작일에 귀속.
+ * - splitBonusAtMidnight=true: 자정을 기준으로 세그먼트를 각자의 달력일에 귀속시켜
+ *   날짜별로 4h 캡을 따로 적용 → 예) 토 10:00~일 07:00 활동지원은
+ *   토요일 야간 1h + 일요일 3.5h = 4.5h(각 날짜 4h 이내라 그대로 인정).
+ */
+function capTypeABonusMinutes(input: WorkCalcInput, holidaySet: Set<string>): number {
+  const segments = calcSegmentBonuses(input, holidaySet);
+  if (!input.splitBonusAtMidnight) {
+    const total = segments.reduce((s, seg) => s + seg.bonusMin, 0);
+    return Math.min(total, TYPE_A_DAILY_BONUS_CAP_MINUTES);
+  }
+  const byDate = new Map<string, number>();
+  for (const seg of segments) {
+    byDate.set(seg.date, (byDate.get(seg.date) ?? 0) + seg.bonusMin);
+  }
+  return [...byDate.values()].reduce(
+    (s, dayBonus) => s + Math.min(dayBonus, TYPE_A_DAILY_BONUS_CAP_MINUTES),
+    0,
+  );
 }
 
 function buildWorkLabel(effectiveMinutes: number, bonusMinutes: number, service: string): string {
@@ -184,6 +223,10 @@ export interface WorkCalcInput {
   endTime: string;
   service: string;
   isOvernightEnd: boolean;
+  // 활동지원·자부담 가산 일 4h 캡을 자정 기준으로 날짜별 분할 적용할지 여부.
+  // 이 대상자(Client.splitBonusAtMidnight)만 켜며, 달력 카드는 쪼개지 않고
+  // 계산만 시작일/익일로 나눠 각 날짜 4h 캡을 따로 적용한다. (기본 false = 종전 동작)
+  splitBonusAtMidnight?: boolean;
 }
 
 export interface WorkCalcResult {
@@ -210,10 +253,9 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
     ? roundMinutesToHalfHour(unroundedEffectiveMinutes)
     : unroundedEffectiveMinutes;
 
-  let bonusMinutes = calcUncappedBonusMinutes(input, holidaySet);
-  if (TYPE_A_SERVICES.has(input.service)) {
-    bonusMinutes = Math.min(bonusMinutes, TYPE_A_DAILY_BONUS_CAP_MINUTES);
-  }
+  const bonusMinutes = TYPE_A_SERVICES.has(input.service)
+    ? capTypeABonusMinutes(input, holidaySet)
+    : calcUncappedBonusMinutes(input, holidaySet);
 
   const totalMinutes = effectiveMinutes + bonusMinutes;
 
@@ -240,6 +282,9 @@ export interface TypeADayBonusSchedule {
   endTime: string;
   isOvernightEnd?: boolean;
   service: string;
+  // 대상자(Client.splitBonusAtMidnight)가 켜져 있으면 자정 넘김 근무의 가산을
+  // 시작일/익일 세그먼트로 나눠 각 달력일 4h 캡에 따로 배분한다. (기본 false)
+  splitBonusAtMidnight?: boolean;
 }
 
 /**
@@ -257,13 +302,51 @@ export function allocateTypeADayBonusMinutes(
   schedules: TypeADayBonusSchedule[],
   holidaySet: Set<string>,
 ): Map<string, number> {
-  const groups = new Map<string, TypeADayBonusSchedule[]>();
+  // 근무별 가산을 "배분 단위(unit)"로 펼친다.
+  // - 기본 근무: 근무 전체 가산을 시작일 그룹에 한 단위로 넣는다(자정 넘김 야간 포함).
+  // - splitBonusAtMidnight 근무: 자정 넘김 세그먼트를 각자의 달력일 그룹에 따로 넣어
+  //   날짜별로 4h 캡을 공유한다(한 scheduleId가 두 그룹에 걸칠 수 있다).
+  interface BonusUnit {
+    scheduleId: string;
+    service: string;
+    startMin: number;
+    uncappedMin: number;
+  }
+  const groups = new Map<string, BonusUnit[]>();
+  const pushUnit = (groupKey: string, unit: BonusUnit) => {
+    const group = groups.get(groupKey);
+    if (group) group.push(unit);
+    else groups.set(groupKey, [unit]);
+  };
+
   for (const schedule of schedules) {
     if (!TYPE_A_SERVICES.has(schedule.service)) continue;
-    const key = `${schedule.workerId}|${schedule.date}`;
-    const group = groups.get(key);
-    if (group) group.push(schedule);
-    else groups.set(key, [schedule]);
+    const segments = calcSegmentBonuses({
+      date: schedule.date,
+      startTime: schedule.startTime,
+      endTime: schedule.endTime,
+      service: schedule.service,
+      isOvernightEnd: schedule.isOvernightEnd ?? false,
+    }, holidaySet);
+
+    if (schedule.splitBonusAtMidnight) {
+      for (const seg of segments) {
+        if (seg.bonusMin <= 0) continue;
+        pushUnit(`${schedule.workerId}|${seg.date}`, {
+          scheduleId: schedule.id,
+          service: schedule.service,
+          startMin: seg.startMin,
+          uncappedMin: seg.bonusMin,
+        });
+      }
+    } else {
+      pushUnit(`${schedule.workerId}|${schedule.date}`, {
+        scheduleId: schedule.id,
+        service: schedule.service,
+        startMin: toMin(schedule.startTime),
+        uncappedMin: segments.reduce((s, seg) => s + seg.bonusMin, 0),
+      });
+    }
   }
 
   const allocated = new Map<string, number>();
@@ -272,22 +355,15 @@ export function allocateTypeADayBonusMinutes(
       const priorityA = a.service === "자부담" ? 1 : 0;
       const priorityB = b.service === "자부담" ? 1 : 0;
       if (priorityA !== priorityB) return priorityA - priorityB;
-      const byStart = a.startTime.localeCompare(b.startTime);
-      if (byStart !== 0) return byStart;
-      return a.id.localeCompare(b.id);
+      if (a.startMin !== b.startMin) return a.startMin - b.startMin;
+      return a.scheduleId.localeCompare(b.scheduleId);
     });
 
     let remaining = TYPE_A_DAILY_BONUS_CAP_MINUTES;
-    for (const schedule of group) {
-      const uncapped = calcUncappedBonusMinutes({
-        date: schedule.date,
-        startTime: schedule.startTime,
-        endTime: schedule.endTime,
-        service: schedule.service,
-        isOvernightEnd: schedule.isOvernightEnd ?? false,
-      }, holidaySet);
-      const minutes = Math.min(uncapped, remaining);
-      allocated.set(schedule.id, minutes);
+    for (const unit of group) {
+      const minutes = Math.min(unit.uncappedMin, remaining);
+      // 한 scheduleId가 여러 그룹(날짜)에 걸치면 각 그룹 인정분을 합산한다.
+      allocated.set(unit.scheduleId, (allocated.get(unit.scheduleId) ?? 0) + minutes);
       remaining -= minutes;
     }
   }
