@@ -7,8 +7,9 @@ import { format } from "date-fns";
 import { ko } from "date-fns/locale";
 import { buildAgendaDays, findNextShift } from "@/utils/agenda";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
-import { DEFAULT_SERVICE_COLOR_STYLE, HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
+import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR } from "@/constants";
 import { getCalendarDisplayHours } from "@/utils/workCalculation";
+import { resolveScheduleCardColors, type WorkerColor } from "@/utils/workerColors";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
 
@@ -24,6 +25,7 @@ interface Props {
   layers: CalendarLayers;
   isWorkerOnly: boolean;
   nameMode: ScheduleNameMode;
+  workerColors?: Map<string, WorkerColor>;
   readOnly?: boolean;
   onScheduleClick: (s: Schedule) => void;
   onTodoClick: (t: Todo) => void;
@@ -44,7 +46,7 @@ function formatDayHeader(date: string): string {
 
 export function AgendaView({
   year, month, monthPrefix, isLoading = false, schedules, todos, coachShifts, holidaySet,
-  layers, isWorkerOnly, nameMode, readOnly = false,
+  layers, isWorkerOnly, nameMode, workerColors, readOnly = false,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick,
 }: Props) {
   const todayStr = format(new Date(), "yyyy-MM-dd");
@@ -153,21 +155,21 @@ export function AgendaView({
 
             <div className="space-y-2">
               {daySchedules.map((s) => {
-                const st = SERVICE_COLOR_STYLES[s.service] ?? DEFAULT_SERVICE_COLOR_STYLE;
+                const colors = resolveScheduleCardColors(s.service, s.workerId, workerColors);
                 const { primary, secondary } = getScheduleDisplayName(s, nameMode);
                 return (
                   <button
                     key={s.id}
                     onClick={readOnly ? undefined : () => onScheduleClick(s)}
                     disabled={readOnly}
-                    className={`w-full text-left rounded-lg border border-l-4 px-3 py-3 min-h-[56px] ${st.card} transition-all duration-150 ${readOnly ? "" : "hover:brightness-[0.97]"}`}
-                    style={{ borderLeftColor: st.accent }}
+                    className={`w-full text-left rounded-lg border border-l-4 px-3 py-3 min-h-[56px] ${colors.cardClassName} transition-all duration-150 ${readOnly ? "" : "hover:brightness-[0.97]"}`}
+                    style={{ ...colors.cardStyle, borderLeftColor: colors.accent }}
                   >
                     <div className="flex items-center gap-2.5">
                       <span className="text-lg font-bold text-foreground whitespace-nowrap leading-none">
                         {s.startTime}<span className="text-slate-400">–</span>{s.endTime}
                       </span>
-                      <span className={`${st.badge} px-1.5 py-0.5 rounded text-xs font-bold shrink-0`}>
+                      <span className={`${colors.badgeClassName} px-1.5 py-0.5 rounded text-xs font-bold shrink-0`} style={colors.badgeStyle}>
                         {SERVICE_ABBR[s.service] ?? s.service}
                       </span>
                       <span className="text-sm text-slate-500 shrink-0 ml-auto">

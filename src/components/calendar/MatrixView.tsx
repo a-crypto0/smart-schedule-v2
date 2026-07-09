@@ -4,7 +4,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { buildScheduleMatrix, compactTimeRange, type MatrixAxis } from "@/utils/matrix";
-import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_COLOR_STYLES } from "@/constants";
+import { resolveScheduleCardColors, type WorkerColor } from "@/utils/workerColors";
 import type { Schedule } from "@/types";
 
 interface Props {
@@ -14,13 +14,14 @@ interface Props {
   holidaySet: Set<string>;
   readOnly: boolean;
   isLoading: boolean;
+  workerColors?: Map<string, WorkerColor>;
   onScheduleClick: (s: Schedule) => void;
 }
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 const AXIS_STORAGE_KEY = "calendarMatrixAxis";
 
-export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoading, onScheduleClick }: Props) {
+export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoading, workerColors, onScheduleClick }: Props) {
   const [axis, setAxis] = useState<MatrixAxis>("worker");
 
   useEffect(() => {
@@ -113,7 +114,7 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
                     return (
                       <td key={d.date} className="px-0.5 py-1 align-top text-center">
                         {bucket?.map((s) => {
-                          const st = SERVICE_COLOR_STYLES[s.service] ?? DEFAULT_SERVICE_COLOR_STYLE;
+                          const colors = resolveScheduleCardColors(s.service, s.workerId, workerColors);
                           return (
                             <button
                               key={s.id}
@@ -121,8 +122,8 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
                               disabled={readOnly}
                               onClick={readOnly ? undefined : () => onScheduleClick(s)}
                               title={`${s.clientName} · ${s.service} · ${s.workerName} · ${s.startTime}-${s.endTime}`}
-                              className={`block w-full rounded px-1 py-0.5 mb-0.5 last:mb-0 whitespace-nowrap ${st.card} ${readOnly ? "" : "hover:brightness-95"}`}
-                              style={{ borderLeft: `3px solid ${st.accent}` }}
+                              className={`block w-full rounded px-1 py-0.5 mb-0.5 last:mb-0 whitespace-nowrap ${colors.cardClassName} ${readOnly ? "" : "hover:brightness-95"}`}
+                              style={{ ...colors.cardStyle, borderLeft: `3px solid ${colors.accent}` }}
                             >
                               {compactTimeRange(s.startTime, s.endTime, s.isOvernightEnd)}
                             </button>
