@@ -91,7 +91,7 @@ export function MultiSelectFilter({
       </button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-1 w-60 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg">
+        <div className="absolute left-0 right-0 z-50 mt-1 w-full max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg">
           <div className="p-2 border-b border-border">
             <input
               ref={inputRef}
