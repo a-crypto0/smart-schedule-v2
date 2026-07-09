@@ -190,6 +190,42 @@ describe("calcWork", () => {
     expect(result.bonusMinutes).toBe(210);
   });
 
+  it("bases 돌봄코치 holiday surcharge on worked hours after break (공휴일 10:00~22:00 → 가산 5.5h)", () => {
+    // raw 12h, 휴게 1h 공제 → 실근로 11h. 휴게는 무급이라 가산 대상 아님.
+    const result = calcWork(
+      {
+        date: "2026-06-08",
+        startTime: "10:00",
+        endTime: "22:00",
+        service: "돌봄코치",
+        isOvernightEnd: false,
+      },
+      new Set(["2026-06-08"]),
+    );
+
+    expect(result.breakMinutes).toBe(60);
+    expect(result.effectiveHours).toBe(11);
+    expect(result.bonusMinutes).toBe(330); // 11h * 0.5 = 5.5h (기존엔 raw 12h 기준 6h)
+    expect(result.bonusHours).toBe(5.5);
+  });
+
+  it("bases 일용근로 Sunday surcharge on worked hours after break", () => {
+    // 일요일 raw 12h, 휴게 1h → 실근로 11h → 야간 0h + 일요일 11h*0.5 = 5.5h
+    const result = calcWork(
+      {
+        date: "2026-06-07",
+        startTime: "10:00",
+        endTime: "22:00",
+        service: "일용근로",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.effectiveHours).toBe(11);
+    expect(result.bonusMinutes).toBe(330);
+  });
+
   it("still stacks night + Sunday surcharge for non-voucher services (근로기준법 임금)", () => {
     // 일용근로 일요일 00:00~02:00 → 야간 1h + 일요일 1h = 2h (합산 유지)
     const result = calcWork(

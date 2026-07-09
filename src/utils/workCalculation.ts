@@ -119,6 +119,7 @@ function calcSegmentBonusMinutes(
   seg: DaySegment,
   service: string,
   holidaySet: Set<string>,
+  effectiveSegMin: number,
 ): number {
   if (NO_BONUS_SERVICES.has(service)) return 0;
 
@@ -131,7 +132,7 @@ function calcSegmentBonusMinutes(
   // (예: 일요일 00:00~07:00 → 7h*0.5 = 3.5h. 야간 3h를 합산하지 않음)
   // 평일 야간은 종전대로 야간 가산 0.5x를 그대로 인정한다.
   if (TYPE_A_SERVICES.has(service)) {
-    if (isHol || isSun) return seg.rawMin * 0.5;
+    if (isHol || isSun) return effectiveSegMin * 0.5;
     return nightMin * 0.5;
   }
 
@@ -139,12 +140,15 @@ function calcSegmentBonusMinutes(
   // 야간 가산: 0.5x
   let bonusMin = nightMin * 0.5;
 
-  // 공휴일 가산: 전체 시간 0.5x
+  // 공휴일·일요일 가산은 휴게시간을 뺀 실근로 시간(effectiveSegMin) 기준으로 계산한다.
+  // 휴게는 무급이라 가산 대상이 아니다. (예: 돌봄코치 공휴일 10:00~22:00 →
+  // raw 12h - 휴게 1h = 실근로 11h → 가산 11h*0.5 = 5.5h)
   if (isHol) {
-    bonusMin += seg.rawMin * 0.5;
+    // 공휴일 가산: 전체 시간 0.5x
+    bonusMin += effectiveSegMin * 0.5;
   } else if (isSun) {
     // 일요일 가산: 장기요양 3종은 0.3x, 나머지는 0.5x
-    bonusMin += seg.rawMin * (LTC_SERVICES.has(service) ? 0.3 : 0.5);
+    bonusMin += effectiveSegMin * (LTC_SERVICES.has(service) ? 0.3 : 0.5);
   }
 
   return bonusMin;
@@ -153,7 +157,16 @@ function calcSegmentBonusMinutes(
 /** 캡 적용 전 가산 분 합계 (자정 넘김이면 두 세그먼트 합산) */
 function calcUncappedBonusMinutes(input: WorkCalcInput, holidaySet: Set<string>): number {
   const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
-  return segs.reduce((s, seg) => s + calcSegmentBonusMinutes(seg, input.service, holidaySet), 0);
+  const totalRaw = segs.reduce((s, seg) => s + seg.rawMin, 0);
+  // 휴게 공제는 근무 전체(raw 합계) 기준으로 산정된 뒤, 휴일 가산 계산을 위해
+  // 세그먼트별 raw 비율로 안분한다(단일 세그먼트면 그대로 raw - 휴게).
+  const breakMin = calcBreakMinutes(totalRaw, input.service);
+  return segs.reduce((s, seg) => {
+    const effectiveSegMin = totalRaw > 0
+      ? seg.rawMin - breakMin * (seg.rawMin / totalRaw)
+      : 0;
+    return s + calcSegmentBonusMinutes(seg, input.service, holidaySet, effectiveSegMin);
+  }, 0);
 }
 
 function buildWorkLabel(effectiveMinutes: number, bonusMinutes: number, service: string): string {
