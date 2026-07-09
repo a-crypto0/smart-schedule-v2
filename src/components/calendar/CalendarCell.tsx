@@ -5,6 +5,7 @@ import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import type { ScheduleNameMode } from "@/utils/scheduleDisplay";
+import type { WorkerColor } from "@/utils/workerColors";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
   coachShifts: HouseCoachShift[];
   layers: CalendarLayers;
   scheduleNameMode?: ScheduleNameMode;
+  workerColors?: Map<string, WorkerColor>;
   readOnly?: boolean;
   onDateClick: (date: string, x: number, y: number) => void;
   onScheduleClick: (s: Schedule) => void;
@@ -62,7 +64,7 @@ function DraggableCard({
 // 버킷 배열(getDateBucket)과 셀 핸들러(useCallback)가 참조 안정이라 얕은 비교가 유효하다.
 export const CalendarCell = memo(function CalendarCell({
   date, dayNumber, isCurrentMonth, isToday, isHoliday,
-  schedules, todos, coachShifts, layers, scheduleNameMode = "worker", onDateClick,
+  schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors, onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
@@ -112,10 +114,10 @@ export const CalendarCell = memo(function CalendarCell({
         {layers.schedule &&
           visibleSchedules.map((s) => (
             readOnly
-              ? <ScheduleCard key={s.id} schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} readOnly />
+              ? <ScheduleCard key={s.id} schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} readOnly />
               : (
                 <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-                  <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} />
+                  <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} />
                 </DraggableCard>
               )
           ))}

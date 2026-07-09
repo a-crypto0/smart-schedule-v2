@@ -298,3 +298,13 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **⚠ 배포 권장 단계**: 대상자 설정을 켠 뒤 **`npm run migrate:midnight-split`**(`--dry-run` 지원) 실행 — split 대상자의 기존 근무에 플래그 denormalize + bonusHours 재계산 + 영향 월 자부담 캐시 무효화. 미실행 시 기존 근무는 다음 수정/삭제 때 서버가 자동 재배분하지만, 요약 표시를 즉시 맞추려면 실행 권장.
 - **참고(의도된 동작)**: split off(기본)는 종전 동작과 완전 동일(회귀 없음). 자정 넘김 가산의 시작월 귀속(bonusHours 저장값은 근무 시작일=문서 date 기준)은 유지 — 월 경계에서 일요일분이 다음 달로 넘어가진 않는다(가산 금액 정합이 목적, 월 귀속은 종전 규칙 유지).
 - 검증: lint·vitest(workCalculation/selfPay/clientMutation 포함, 자정 분할 시나리오 테스트 추가)·build 통과. (test:rules는 규칙 변경 없음 — 에뮬레이터 필요.)
+
+## 달력 지원인력별 색 표시 토글 (claude/night-shift-surcharge-split-wis4uy)
+
+근무 카드는 서비스별 색이 기본이나, 누가 언제 근무하는지 한눈에 보려는 요청으로 **"인력색" 토글**을 추가했다. 켜면 카드를 서비스 대신 **지원인력(근무자)별 색**으로 칠한다(달력 월/아젠다/매트릭스 공통).
+
+- **순수 헬퍼**(`utils/workerColors.ts` + 테스트): 20색 팔레트 + `buildWorkerColorMap`(근무자 id 정렬 후 순서대로 배정 — 같은 명단이면 항상 같은 색, 팔레트 초과 시 순환) + `getWorkerColor`(맵에 없는 퇴사자 등은 id 해시로 안정 색) + `resolveScheduleCardColors`(서비스 모드=Tailwind 클래스, 인력 모드=inline hex를 통일 반환). 서비스 색은 JIT 리터럴 클래스라 유지, 인력 색은 런타임 배정이라 inline style.
+- **적용**: `ScheduleCard`·`AgendaView`·`MatrixView`가 `resolveScheduleCardColors` 공유. `workerColors?: Map` prop이 있으면 인력색, 없으면 서비스색(기존 동작). `UnifiedCalendar`가 `workers` 명단으로 맵을 만들어 월(CalendarCell)·아젠다·매트릭스·드래그 오버레이에 전달.
+- **UI**: 툴바 "인력색" 토글 버튼(worker 본인 화면 제외 — 자기 근무만 보여 무의미), localStorage `calendarColorBy`("service"|"worker") 영속. 범례는 인력색 모드에서 **현재 화면에 표시 중인 근무자 이름+색 스와치**로 바뀐다(서비스 모드는 기존 ServiceLegend).
+- **localStorage 키 추가**: `calendarColorBy`.
+- 검증: lint·vitest(workerColors 테스트 추가)·build·smoke:http 통과.

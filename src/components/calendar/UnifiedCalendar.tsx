@@ -32,6 +32,7 @@ import { calcCareCoachAnnualStats } from "@/utils/carryover";
 import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/utils/todoFilters";
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
+import { buildWorkerColorMap, getWorkerColor } from "@/utils/workerColors";
 import { ServiceLegend } from "./ServiceLegend";
 import { GlossaryModal } from "@/components/help/GlossaryModal";
 import { AgendaView } from "./AgendaView";
@@ -63,6 +64,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: true });
   const [showLegend, setShowLegend] = useState(false);
   const [showGlossary, setShowGlossary] = useState(false);
+  const [colorBy, setColorBy] = useState<"service" | "worker">("service"); // 카드 색 기준
   const [view, setView] = useState<"month" | "agenda" | "matrix">("month");
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
   const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
@@ -152,6 +154,22 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     setShowLegend((v) => {
       const next = !v;
       try { localStorage.setItem("calendarLegendOpen", next ? "1" : "0"); } catch { /* storage 불가 환경 무시 */ }
+      return next;
+    });
+  };
+
+  // 카드 색 기준(서비스/지원인력) 복원 + 토글
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("calendarColorBy");
+      if (saved === "worker" || saved === "service") setColorBy(saved);
+    } catch { /* storage 불가 환경 무시 */ }
+  }, []);
+
+  const toggleColorBy = () => {
+    setColorBy((v) => {
+      const next = v === "worker" ? "service" : "worker";
+      try { localStorage.setItem("calendarColorBy", next); } catch { /* storage 불가 환경 무시 */ }
       return next;
     });
   };
@@ -293,6 +311,19 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   );
 
   const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
+
+  // 지원인력별 색: 명단을 정렬해 색을 배정(같은 명단이면 항상 같은 색). 서비스 모드면 undefined.
+  const workerColorMap = useMemo(() => buildWorkerColorMap(workers.map((w) => w.id)), [workers]);
+  const workerColorsForCards = colorBy === "worker" ? workerColorMap : undefined;
+  // 인력색 범례: 현재 화면에 표시 중인 근무자만 (이름 가나다순)
+  const visibleWorkerLegend = useMemo(() => {
+    if (colorBy !== "worker") return [];
+    const byId = new Map<string, string>();
+    filteredSchedules.forEach((s) => { if (!byId.has(s.workerId)) byId.set(s.workerId, s.workerName); });
+    return [...byId.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  }, [colorBy, filteredSchedules]);
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const data = event.active.data.current as { type: "schedule" | "todo" | "coach"; item: Schedule | Todo | HouseCoachShift };
@@ -793,6 +824,18 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           >
             범례
           </Button>
+          {!isWorkerOnly && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={toggleColorBy}
+              aria-pressed={colorBy === "worker"}
+              title="근무 카드를 지원인력별 색으로 표시"
+              className={colorBy === "worker" ? "text-primary" : "text-muted-foreground"}
+            >
+              인력색
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -846,12 +889,29 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         </div>
       )}
 
-      {showLegend && (
+      {showLegend && colorBy === "service" && (
         <ServiceLegend
           services={legendServices}
           showTodo={layers.todo}
           showCoach={layers.coach && filteredCoachShifts.length > 0}
         />
+      )}
+      {showLegend && colorBy === "worker" && (
+        <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 bg-muted/40 border-b border-border text-xs">
+          <span className="font-medium text-muted-foreground">지원인력</span>
+          {visibleWorkerLegend.length === 0 && (
+            <span className="text-muted-foreground">표시할 근무가 없습니다</span>
+          )}
+          {visibleWorkerLegend.map((w) => (
+            <span key={w.id} className="flex items-center gap-1.5">
+              <span
+                className="w-3 h-3 rounded-sm shrink-0"
+                style={{ backgroundColor: getWorkerColor(w.id, workerColorMap).solid }}
+              />
+              <span className="text-foreground">{w.name}</span>
+            </span>
+          ))}
+        </div>
       )}
 
       {/* 드래그 이동 안내 — 1회성(닫으면 다시 안 뜸) */}
@@ -887,6 +947,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             layers={layers}
             isWorkerOnly={isWorkerOnly}
             nameMode={scheduleNameMode}
+            workerColors={workerColorsForCards}
             readOnly={!canWriteSelectedClient}
             onScheduleClick={openEditSchedule}
             onTodoClick={openEditTodo}
@@ -906,6 +967,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             holidaySet={holidaySet}
             readOnly={!canWriteSelectedClient}
             isLoading={!schedulesLoaded}
+            workerColors={workerColorsForCards}
             onScheduleClick={openEditSchedule}
           />
         </div>
@@ -977,6 +1039,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
                   coachShifts={getDateBucket(coachShiftsByDate, dateStr)}
                   layers={layers}
                   scheduleNameMode={scheduleNameMode}
+                  workerColors={workerColorsForCards}
                   readOnly={!canWriteSelectedClient || !isSameMonth(d, currentDate)}
                   onDateClick={handleDateClick}
                   onScheduleClick={openEditSchedule}
@@ -1048,7 +1111,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         {activeDrag && (
           <div className="relative opacity-90 pointer-events-none">
             {activeDrag.type === "schedule" && (
-              <ScheduleCard schedule={activeDrag.item as Schedule} onClick={() => {}} nameMode={scheduleNameMode} />
+              <ScheduleCard schedule={activeDrag.item as Schedule} onClick={() => {}} nameMode={scheduleNameMode} workerColors={workerColorsForCards} />
             )}
             {activeDrag.type === "todo" && (
               <TodoCard todo={activeDrag.item as Todo} onClick={() => {}} onToggle={() => {}} />
