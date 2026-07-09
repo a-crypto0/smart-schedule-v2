@@ -858,8 +858,9 @@ export function ClientList() {
   const [inactiveClients, setInactiveClients] = useState<Client[]>([]);
 
   // 인원이 많을 때 찾기/축소 — 이름 검색, 담당만 보기(staff), 기본 표시 수 제한
+  // staff는 기본으로 담당 대상자만 표시(전체 목록이 불편) — 다른 대상자는 검색으로 노출
   const [query, setQuery] = useState("");
-  const [assignedOnly, setAssignedOnly] = useState(false);
+  const [assignedOnly, setAssignedOnly] = useState(true);
   const [visibleCount, setVisibleCount] = useState(20);
   const [showCsv, setShowCsv] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -895,7 +896,8 @@ export function ClientList() {
   const filteredClients = useMemo(
     () =>
       clients.filter((c) => {
-        if (assignedOnly && !assignedClientIdSet.has(c.id)) return false;
+        // 검색 중에는 담당 범위를 넘어 전체에서 찾도록 허용 (다른 대상자는 검색으로 노출)
+        if (assignedOnly && !normalizedQuery && !assignedClientIdSet.has(c.id)) return false;
         if (normalizedQuery && !c.name.toLowerCase().includes(normalizedQuery)) return false;
         return true;
       }),
@@ -1101,6 +1103,11 @@ export function ClientList() {
             </label>
           )}
         </div>
+        {!isAdminUser && assignedOnly && !normalizedQuery && (
+          <p className="-mt-1 mb-3 text-xs text-muted-foreground">
+            담당 대상자만 표시 중입니다. 다른 대상자는 이름으로 검색하세요.
+          </p>
+        )}
 
         <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
           {visibleClients.map((c) => {
