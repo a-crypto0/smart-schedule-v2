@@ -110,20 +110,16 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     hasRole(user, "admin")
     || (selectedClientIds.length > 0 && selectedClientIds.every((id) => isAssignedToClient(user, id, clients)))
   );
-  // 본인이 담당(assignedStaffIds)하는 대상자 — 사회복지사가 검색 없이 빠르게 좁혀 보기 위한 목록
-  const myClientIds = useMemo(
-    () => (user ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid)).map((c) => c.id) : []),
+  // 본인이 담당(assignedStaffIds)하는 대상자 — 사회복지사가 검색 없이 이름 버튼으로 바로 고르기 위한 목록
+  const myClients = useMemo(
+    () => (user ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid)) : []),
     [clients, user],
   );
   // 담당 대상자가 있고 전체 조회 UI가 있는 사용자(주로 사회복지사)에게만 노출
-  const showMyClientsButton = !isWorkerOnly && myClientIds.length > 0;
-  // 현재 필터가 "내 담당" 전체와 정확히 일치하면 켜짐 상태(다시 누르면 해제)
-  const isShowingMyClients =
-    myClientIds.length > 0 &&
-    filterClients.length === myClientIds.length &&
-    myClientIds.every((id) => filterClients.includes(id));
-  const handleShowMyClients = () => {
-    setFilterClients(isShowingMyClients ? [] : myClientIds);
+  const showMyClientsButtons = !isWorkerOnly && myClients.length > 0;
+  // 대상자 이름 버튼 토글 — 눌린 대상자만 필터에 넣거나 뺀다(다중 선택 유지)
+  const toggleClientFilter = (id: string) => {
+    setFilterClients((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
   // 데스크톱 Ctrl-드래그 또는 "복사 모드" 토글 → 드래그 시 복사
   const copyMode = isCopyMode || copyToggle;
@@ -808,23 +804,47 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             </svg>
             도움말
           </Button>
-          {/* 내 담당 대상자 바로가기 — 사회복지사가 검색 없이 담당 대상자만 즉시 표시 */}
-          {showMyClientsButton && (
-            <Button
-              variant={isShowingMyClients ? "primary" : "secondary"}
-              size="sm"
-              onClick={handleShowMyClients}
-              aria-pressed={isShowingMyClients}
-              title="내가 담당하는 대상자만 달력에 표시합니다 (다시 누르면 해제)"
-            >
-              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4z" />
-              </svg>
-              내 담당 대상자 ({myClientIds.length})
-            </Button>
-          )}
         </div>
       </div>
+
+      {/* 내 담당 대상자 이름 버튼 — 검색 없이 담당 대상자를 바로 켜고 끈다(다중 선택) */}
+      {showMyClientsButtons && (
+        <div className="no-print flex items-center gap-2 px-4 py-2 bg-primary/5 border-b border-border overflow-x-auto custom-scrollbar">
+          <span className="shrink-0 flex items-center gap-1 text-xs font-medium text-muted-foreground">
+            <svg className="w-4 h-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4z" />
+            </svg>
+            내 담당
+          </span>
+          {myClients.map((c) => {
+            const active = filterClients.includes(c.id);
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => toggleClientFilter(c.id)}
+                aria-pressed={active}
+                className={`shrink-0 h-8 px-3 rounded-full border text-xs font-medium transition-colors ${
+                  active
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-foreground hover:bg-muted"
+                }`}
+              >
+                {c.name}
+              </button>
+            );
+          })}
+          {myClients.some((c) => filterClients.includes(c.id)) && (
+            <button
+              type="button"
+              onClick={() => setFilterClients([])}
+              className="shrink-0 h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+            >
+              전체 해제
+            </button>
+          )}
+        </div>
+      )}
 
       {showLegend && (
         <ServiceLegend
