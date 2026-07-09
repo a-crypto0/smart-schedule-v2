@@ -131,9 +131,15 @@ The application deployment can use the sensitive Vercel runtime variable, but lo
 
 ```powershell
 npx firebase-tools deploy --only firestore:rules,firestore:indexes --project smart-schedule-v2
+# or, equivalently, via package scripts:
+npm.cmd run deploy:firestore            # rules + indexes
+npm.cmd run deploy:firestore:indexes    # indexes only
+npm.cmd run deploy:firestore:rules      # rules only
 ```
 
 5. Confirm all new composite indexes reach `Ready` before smoke testing.
+
+> **Index/rules drift guard.** Any commit that edits `firestore.indexes.json` or `firestore.rules` MUST be paired with `npm run deploy:firestore` in the same release, and every new composite index must reach `Ready` in the Firebase Console. If a query-driving index is defined in the repo but never deployed, the app fails at runtime with `9 FAILED_PRECONDITION: The query requires an index` even though the JSON already declares it (see `docs/errors.md`, 2026-07-09). The `clientId + service + date` schedules index — used by the care-coach annual-limit check in `/api/schedules` — was added in the 2026-06-19 release without a follow-up `firestore:indexes` deploy, which caused exactly this failure.
 
 Do not deploy the remediated rules in front of an older application deployment: the rules intentionally reject direct browser schedule creates/updates, while the remediated app writes through `/api/schedules`.
 
