@@ -30,7 +30,8 @@ export function TodoModal({ state, clients, onClose }: Props) {
   useEffect(() => {
     setErrors({});
     setContent(state.data?.content ?? "");
-    setClientId(state.data?.clientId ?? "");
+    // 수정이면 기존 대상자, 추가면 달력에서 선택한 대상자(1명)를 미리 채운다.
+    setClientId(state.data ? (state.data.clientId ?? "") : (state.presetClientId ?? ""));
     setHasTime(!!(state.data?.startTime));
     setStartTime(state.data?.startTime ?? "09:00");
     setEndTime(state.data?.endTime ?? "12:00");

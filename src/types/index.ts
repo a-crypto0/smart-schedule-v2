@@ -173,6 +173,8 @@ export interface ScheduleModalState {
   mode: ModalMode;
   date: DateString | null;
   data: Schedule | null;
+  // 추가(create) 시 미리 채울 대상자 — 달력에서 대상자 1명만 선택한 상태로 근무를 추가할 때 사용
+  presetClientId?: string;
 }
 
 export interface TodoModalState {
@@ -180,6 +182,8 @@ export interface TodoModalState {
   mode: ModalMode;
   date: DateString | null;
   data: Todo | null;
+  // 추가(create) 시 미리 채울 대상자 — 달력에서 대상자 1명만 선택한 상태로 할 일을 추가할 때 사용
+  presetClientId?: string;
 }
 
 export interface Pattern {

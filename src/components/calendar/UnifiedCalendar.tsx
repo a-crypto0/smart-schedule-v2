@@ -503,13 +503,16 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     openCreateSchedule(defaultCreateDate());
   };
 
+  // 대상자를 정확히 1명만 선택한 상태면 추가 모달에 그 대상자를 미리 채운다
+  // (여러 명 선택 시엔 어느 대상자인지 모호하므로 비운다)
+  const presetClientId = selectedClientIds.length === 1 ? selectedClientIds[0] : undefined;
   const openCreateSchedule = (date: string) =>
-    setScheduleModal({ isOpen: true, mode: "create", date, data: null });
+    setScheduleModal({ isOpen: true, mode: "create", date, data: null, presetClientId });
   // 셀에 내려가는 핸들러는 참조가 안정돼야 CalendarCell memo가 유효하다.
   const openEditSchedule = useCallback((s: Schedule) =>
     setScheduleModal({ isOpen: true, mode: "edit", date: s.date, data: s }), []);
   const openCreateTodo = (date: string) =>
-    setTodoModal({ isOpen: true, mode: "create", date, data: null });
+    setTodoModal({ isOpen: true, mode: "create", date, data: null, presetClientId });
   const openEditTodo = useCallback((t: Todo) =>
     setTodoModal({ isOpen: true, mode: "edit", date: t.date, data: t }), []);
   const openCreateCoach = (date: string) =>
