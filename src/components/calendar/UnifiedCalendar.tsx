@@ -74,6 +74,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [showMonthCopyPanel, setShowMonthCopyPanel] = useState(false);
   const [showImportPanel, setShowImportPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
+  const [summaryPanelInitialized, setSummaryPanelInitialized] = useState(false);
   // 빈 달력 CTA/근무 추가 버튼에서 대상자 필터 드롭다운을 열기 위한 신호(증가할 때마다 열림)
   const [clientFilterOpenSignal, setClientFilterOpenSignal] = useState(0);
 
@@ -172,6 +173,28 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       try { localStorage.setItem("calendarColorBy", next); } catch { /* storage 불가 환경 무시 */ }
       return next;
     });
+  };
+
+  // 현황 패널 열림 복원 — 저장값 우선, 없으면 사회복지사(staff)는 기본 열림.
+  // 달력을 편집하며 현황 변화를 바로 확인할 수 있도록 데스크톱(md+)은 오른쪽에 도킹된다.
+  // md 미만(모바일)은 패널이 화면을 덮는 오버레이라 자동 열림을 하지 않는다.
+  useEffect(() => {
+    if (!user || summaryPanelInitialized) return;
+    setSummaryPanelInitialized(true);
+    if (!window.matchMedia("(min-width: 768px)").matches) return;
+    try {
+      const saved = localStorage.getItem("calendarSummaryOpen");
+      if (saved !== null) {
+        setShowSummaryPanel(saved === "1");
+        return;
+      }
+    } catch { /* storage 불가 환경 무시 */ }
+    if (hasRole(user, "staff")) setShowSummaryPanel(true);
+  }, [user, summaryPanelInitialized]);
+
+  const setSummaryPanelOpen = (open: boolean) => {
+    setShowSummaryPanel(open);
+    try { localStorage.setItem("calendarSummaryOpen", open ? "1" : "0"); } catch { /* storage 불가 환경 무시 */ }
   };
 
   // 뷰 모드 복원: 저장값 우선, 없으면 worker 또는 모바일 폭에서 목록 뷰 기본
@@ -628,7 +651,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-    <div className="calendar-root flex flex-col h-full bg-background">
+    {/* md+에서 현황 패널이 달력 오른쪽에 도킹되도록 가로 flex로 감싼다 */}
+    <div className="flex h-full min-h-0 bg-background">
+    <div className="calendar-root flex flex-col h-full flex-1 min-w-0 bg-background">
       {/* Toolbar */}
       <div className="no-print flex items-center justify-between px-4 py-3 bg-card border-b border-border flex-wrap gap-3">
         {/* Left: Navigation */}
@@ -727,7 +752,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               가져오기
             </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={() => setShowSummaryPanel(true)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setSummaryPanelOpen(!showSummaryPanel)}
+            aria-pressed={showSummaryPanel}
+            title="대상자별 바우처·한도 현황을 오른쪽에 표시합니다"
+            className={showSummaryPanel ? "text-primary" : ""}
+          >
             <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
             </svg>
@@ -1130,18 +1162,22 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     </div>
       {showSummaryPanel && (
         <>
-          <div className="no-print fixed inset-0 bg-black/20 z-30" onClick={() => setShowSummaryPanel(false)} />
+          {/* backdrop은 모바일 오버레이 전용 — md+는 도킹이라 달력 조작을 막지 않는다 */}
+          <div className="no-print fixed inset-0 bg-black/20 z-30 md:hidden" onClick={() => setSummaryPanelOpen(false)} />
           <SummaryPanel
-            schedules={monthlySchedules}
+            /* 월말 익일 근무의 자정 분할 귀속을 위해 ±1일 포함 구독 전체를 전달 —
+               월 귀속(시작일/이월분) 판정은 패널이 처리한다 */
+            schedules={schedules}
             clients={clients}
             year={year}
             month={month}
             historicalSchedules={historicalSchedules}
             holidays={holidays}
-            onClose={() => setShowSummaryPanel(false)}
+            onClose={() => setSummaryPanelOpen(false)}
           />
         </>
       )}
+    </div>{/* /가로 flex (달력 + 도킹 현황) */}
       {showImportPanel && user && canWrite && (
         <>
           <div className="no-print fixed inset-0 bg-black/20 z-30" onClick={() => setShowImportPanel(false)} />

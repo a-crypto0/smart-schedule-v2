@@ -308,3 +308,13 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **UI**: 툴바 "인력색" 토글 버튼(worker 본인 화면 제외 — 자기 근무만 보여 무의미), localStorage `calendarColorBy`("service"|"worker") 영속. 범례는 인력색 모드에서 **현재 화면에 표시 중인 근무자 이름+색 스와치**로 바뀐다(서비스 모드는 기존 ServiceLegend).
 - **localStorage 키 추가**: `calendarColorBy`.
 - 검증: lint·vitest(workerColors 테스트 추가)·build·smoke:http 통과.
+
+## 달력 색상·현황 도킹·당월만 표시·월 경계 분할 (claude/calendar-colors-display-63msj7, 2026-07-10)
+
+- **서비스 색상 변경**(`constants/index.ts` — 홈/달력/설정/범례/인쇄 공통 반영): 자부담을 눈에 띄는 **빨강**(red-600 배지 / red-50 카드 / #EF4444)으로, 빨강과의 혼동을 피해 시니어는 **회색**(기존 자부담 회색 계열: gray-500 / #9CA3AF), 돌봄코치는 **남색**(indigo-800 / indigo-50 / #3730A3)으로 변경. SERVICE_COLORS·SERVICE_COLOR_STYLES accent 동기 유지, 배지 대비 ≥4.5:1(red-600 4.8:1).
+- **현황 패널 도킹 + 사회복지사 기본 열림**: 데스크톱(md+)에서 현황(SummaryPanel)을 오버레이 대신 **달력 오른쪽에 도킹**(backdrop 없음 — 달력을 편집하면서 현황 변화를 실시간 확인). staff는 기본 열림, 툴바 "현황" 버튼이 토글로 바뀌고 localStorage `calendarSummaryOpen`으로 영속(저장값 우선, 자동 열림은 md+에서만 — 모바일은 기존 오버레이+backdrop 유지). 인쇄는 종전대로 달력만(no-print + 별도 인쇄 창).
+- **달력 당월만 표시**: 월 뷰의 지난달 말일·다음달 초일 셀은 날짜 숫자만 흐리게 남기고 근무/할일/주거코치 카드를 렌더하지 않음(`CalendarCell`). 인쇄(buildAndPrintCalendar)가 셀 innerHTML을 복제하므로 인쇄에도 자동 반영.
+- **월말 익일 근무 월 단위 분할**(`utils/monthlyAttribution.ts` + 테스트): 자정 넘김 근무가 월 경계를 넘으면 실근무(hours)를 **00시 기준으로 나눠 각 월에 귀속** — 월 한도 정합. 적용처: 현황 대상자별 사용/잔여, 활동지원 이월(`calcActiveSupportCarryover`), 다음달 이월 예상, 돌봄코치 연간(연 경계 분할). 안분은 자정 앞/뒤 raw 분 비율(활동지원·자부담은 휴게 공제가 없어 정확한 자정 분할, 두 구간 합 = 저장 hours 보장). SummaryPanel은 ±1일 포함 구독 전체를 받아 지난달 말일 시작 근무의 이월(00시 이후) 구간도 이번 달에 반영한다.
+- **의도적 미변경**: 저장 문서(date)·달력 카드 표시·가산(bonusHours) 월 귀속·건수·방문비용, 급여/자부담 명세서, 근무자별 실적·지원인력 "내 근무 현황"은 종전대로 시작일 달 귀속(급여 월 귀속 관행과 서버 저장값 유지 — 대상자 월 한도 계산에만 분할 적용).
+- **localStorage 키 추가**: `calendarSummaryOpen`.
+- 검증: lint·vitest(43 files/300 tests)·build·smoke:http·`git diff --check` 통과.

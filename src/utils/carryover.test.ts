@@ -21,6 +21,7 @@ function schedule(partial: Partial<Schedule>): Schedule {
     workerName: partial.workerName ?? "지원인력",
     startTime: partial.startTime ?? "09:00",
     endTime: partial.endTime ?? "17:00",
+    isOvernightEnd: partial.isOvernightEnd,
     hours: partial.hours ?? 0,
     bonusHours: partial.bonusHours,
     note: partial.note ?? "",
@@ -122,6 +123,26 @@ describe("calcActiveSupportCarryover", () => {
     // 11월: 0+40-10=30, 12월: 30+40-20=50
     expect(carryover).toBe(50);
   });
+
+  it("splits month-end overnight work at midnight between the two months", () => {
+    // 1/31 22:00~익일 08:00 (10h) → 1월 2h + 2월 8h 귀속.
+    // 시작일 전량 귀속(종전)이라면 1월 사용 41h로 잔여가 음수→0으로 소멸해
+    // 3월 이월이 40h가 되지만, 자정 분할이면 1월 33h 사용으로 7h가 살아남는다.
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 },
+      [
+        schedule({ date: "2026-01-10", service: "활동지원", hours: 31 }),
+        schedule({ date: "2026-01-31", startTime: "22:00", endTime: "08:00", isOvernightEnd: true, service: "활동지원", hours: 10 }),
+      ],
+      2026,
+      3,
+    );
+
+    // 1월: 0+40-(31+2)=7, 2월: 7+40-8=39
+    expect(carryover).toBe(39);
+  });
 });
 
 describe("calcCareCoachAnnualStats", () => {
@@ -136,5 +157,19 @@ describe("calcCareCoachAnnualStats", () => {
 
     expect(stats.usedSoFar).toBe(230);
     expect(stats.remainingAnnual).toBe(10);
+  });
+
+  it("attributes only the current-year portion of a year-end overnight shift", () => {
+    // 12/31 22:00~익일 06:00 (raw 8h, 휴게 30분 → 7.5h) → 당해 연도 귀속은 자정 이전 비율분
+    const stats = calcCareCoachAnnualStats(
+      "client-1",
+      240,
+      [],
+      [schedule({ date: "2026-12-31", startTime: "22:00", endTime: "06:00", isOvernightEnd: true, service: "돌봄코치", hours: 7.5 })],
+      2026,
+    );
+
+    // 앞 구간 2h/8h 비율 → 7.5 * 2/8 = 1.88 (소수 2자리 반올림)
+    expect(stats.usedSoFar).toBeCloseTo(1.88, 2);
   });
 });

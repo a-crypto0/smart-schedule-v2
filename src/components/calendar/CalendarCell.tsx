@@ -109,7 +109,9 @@ export const CalendarCell = memo(function CalendarCell({
         </span>
       </div>
 
-      {/* Content - auto height */}
+      {/* Content - auto height. 지난/다음 달 셀은 날짜만 흐리게 표시하고
+          해당 월이 아닌 내용(근무/할일/주거코치)은 렌더하지 않는다. */}
+      {isCurrentMonth && (
       <div className="flex flex-col gap-0.5">
         {layers.schedule &&
           visibleSchedules.map((s) => (
@@ -144,6 +146,7 @@ export const CalendarCell = memo(function CalendarCell({
               )
           ))}
       </div>
+      )}
     </div>
   );
 });
