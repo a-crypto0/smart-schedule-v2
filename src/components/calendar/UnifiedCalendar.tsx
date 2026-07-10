@@ -304,6 +304,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     [isWorkerOnly, selectedClientIds],
   );
 
+  // 할일 카드 대상자별 색: 대상자 1명만 보는 화면에선 구분이 불필요해 공통(호박색)으로
+  const todoColorByClient = selectedClientIds.length !== 1;
+
   // 범례: 이번 달 화면에 실제로 표시 중인 서비스만 (SERVICES 정의 순서 유지)
   const legendServices = useMemo(() => {
     const present = new Set(filteredSchedules.map((s) => s.service));
@@ -925,6 +928,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         <ServiceLegend
           services={legendServices}
           showTodo={layers.todo}
+          todoColorByClient={todoColorByClient}
           showCoach={layers.coach && filteredCoachShifts.length > 0}
         />
       )}
@@ -1072,6 +1076,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
                   layers={layers}
                   scheduleNameMode={scheduleNameMode}
                   workerColors={workerColorsForCards}
+                  todoColorByClient={todoColorByClient}
                   readOnly={!canWriteSelectedClient || !isSameMonth(d, currentDate)}
                   onDateClick={handleDateClick}
                   onScheduleClick={openEditSchedule}
@@ -1146,7 +1151,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               <ScheduleCard schedule={activeDrag.item as Schedule} onClick={() => {}} nameMode={scheduleNameMode} workerColors={workerColorsForCards} />
             )}
             {activeDrag.type === "todo" && (
-              <TodoCard todo={activeDrag.item as Todo} onClick={() => {}} onToggle={() => {}} />
+              <TodoCard todo={activeDrag.item as Todo} onClick={() => {}} onToggle={() => {}} colorByClient={todoColorByClient} />
             )}
             {activeDrag.type === "coach" && (
               <HouseCoachCard shift={activeDrag.item as HouseCoachShift} onClick={() => {}} />

@@ -5,10 +5,12 @@ import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from 
 interface Props {
   services: string[];
   showTodo?: boolean;
+  // 대상자 1명만 선택된 화면에서는 할일이 공통색이라 "(대상자별 색)" 표기를 뺀다
+  todoColorByClient?: boolean;
   showCoach?: boolean;
 }
 
-export function ServiceLegend({ services, showTodo = true, showCoach = true }: Props) {
+export function ServiceLegend({ services, showTodo = true, todoColorByClient = true, showCoach = true }: Props) {
   if (services.length === 0 && !showTodo && !showCoach) return null;
   return (
     <div className="no-print flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 bg-muted/30 border-b border-border text-xs text-muted-foreground">
@@ -26,7 +28,7 @@ export function ServiceLegend({ services, showTodo = true, showCoach = true }: P
       {showTodo && (
         <span className="flex items-center gap-1">
           <span className="w-3 h-3 rounded bg-amber-50 border border-amber-300" />
-          할 일(대상자별 색)
+          {todoColorByClient ? "할 일(대상자별 색)" : "할 일"}
         </span>
       )}
       {showCoach && (

@@ -20,6 +20,7 @@ interface Props {
   layers: CalendarLayers;
   scheduleNameMode?: ScheduleNameMode;
   workerColors?: Map<string, WorkerColor>;
+  todoColorByClient?: boolean;
   readOnly?: boolean;
   onDateClick: (date: string, x: number, y: number) => void;
   onScheduleClick: (s: Schedule) => void;
@@ -64,7 +65,8 @@ function DraggableCard({
 // 버킷 배열(getDateBucket)과 셀 핸들러(useCallback)가 참조 안정이라 얕은 비교가 유효하다.
 export const CalendarCell = memo(function CalendarCell({
   date, dayNumber, isCurrentMonth, isToday, isHoliday,
-  schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors, onDateClick,
+  schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
+  todoColorByClient = true, onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
@@ -127,10 +129,10 @@ export const CalendarCell = memo(function CalendarCell({
         {layers.todo &&
           todos.map((t) => (
             readOnly
-              ? <TodoCard key={t.id} todo={t} onClick={onTodoClick} onToggle={onTodoToggle} readOnly />
+              ? <TodoCard key={t.id} todo={t} onClick={onTodoClick} onToggle={onTodoToggle} colorByClient={todoColorByClient} readOnly />
               : (
                 <DraggableCard key={t.id} dragId={`todo-${t.id}`} type="todo" item={t} sourceDate={date}>
-                  <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} />
+                  <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} colorByClient={todoColorByClient} />
                 </DraggableCard>
               )
           ))}
