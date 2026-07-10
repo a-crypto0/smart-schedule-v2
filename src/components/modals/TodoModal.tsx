@@ -37,6 +37,12 @@ export function TodoModal({ state, clients, onClose }: Props) {
     setEndTime(state.data?.endTime ?? "12:00");
   }, [state]);
 
+  // 사회복지사(관리자 권한 없음)는 담당 대상자만 선택 가능 — 근무 모달과 동일 규칙
+  const availableClients =
+    hasRole(user, "staff") && !hasRole(user, "admin")
+      ? clients.filter((c) => c.assignedStaffIds?.includes(user!.uid!))
+      : clients;
+
   if (!state.isOpen || !state.date) return null;
 
   const handleSave = async () => {
@@ -134,7 +140,7 @@ export function TodoModal({ state, clients, onClose }: Props) {
           <label htmlFor={`${fieldId}-client`} className="form-label">대상자 (선택)</label>
           <select id={`${fieldId}-client`} value={clientId} onChange={(e) => { setClientId(e.target.value); setErrors({}); }} className="form-select" aria-invalid={errors.client ? "true" : undefined}>
             {hasRole(user, "admin") && <option value="">센터 공통</option>}
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {availableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           {errors.client && <p className="form-error">{errors.client}</p>}
         </div>

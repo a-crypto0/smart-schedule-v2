@@ -61,7 +61,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     }
     return new Date();
   });
-  const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: true });
+  // 기본은 근무·할일만. 주거코치는 필요할 때 툴바에서 켜서 본다.
+  const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: false });
   const [showLegend, setShowLegend] = useState(false);
   const [showGlossary, setShowGlossary] = useState(false);
   const [colorBy, setColorBy] = useState<"service" | "worker">("service"); // 카드 색 기준
@@ -288,8 +289,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     },
     [authFilteredSchedules, filterWorkers, selectedClientIds, isWorkerOnly]
   );
+  // 달력에는 실제 근무(누가 몇시~몇시)만 표시 — 주휴/연차/교육 마커는 제외한다.
   const filteredCoachShifts = useMemo(
-    () => coachShifts.filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.coachId)),
+    () => coachShifts
+      .filter((s) => (s.dayType ?? "work") === "work")
+      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.coachId)),
     [coachShifts, filterWorkers]
   );
 

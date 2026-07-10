@@ -55,7 +55,8 @@ export const HouseCoachCard = memo(function HouseCoachCard({ shift, onClick, rea
         </svg>
       </span>
       <span className="truncate">{shift.coachName}</span>
-      <span className="text-purple-500 shrink-0">{shift.shiftCode || shift.startTime}</span>
+      {/* 누가 몇시~몇시 근무하는지: 코드 대신 실제 시간 표시(자정 넘김은 +) */}
+      <span className="text-purple-500 shrink-0">{shift.startTime}~{shift.endTime}{shift.isOvernightEnd ? "+" : ""}</span>
     </button>
   );
 });
