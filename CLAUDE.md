@@ -330,3 +330,13 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
   - **UI**(`HouseCoachRosterImportPanel` + `HouseCoachRosterPanel` 헤더 "양식"·"가져오기" 버튼): 파일 → 형식/코드 검증(`CsvErrorList`) → **이미 배정된 칸(같은 코치·같은 날)·파일 내 중복은 건너뜀**(재업로드 시 기존 배정 보존) → 코치별 칸 수 미리보기 → `saveHouseCoachShiftsBatch`(200칸 청크). 서버 검증(겹침·마커 충돌·겸직 이중배정)은 기존 경계 그대로 재사용.
 - **달력 기본 표시 단순화**: 달력 레이어 기본값을 **근무·할일만**으로(주거코치 off — 툴바에서 필요할 때 켬). 주거코치 레이어를 켜도 달력에는 **실제 근무(누가 몇시~몇시)만** 표시하고 주휴/연차/교육 마커는 제외(`filteredCoachShifts`가 `dayType === "work"`만 통과 → 월/아젠다/범례/엑셀 저장 공통). `HouseCoachCard` 근무 카드는 코드 대신 **시작~종료 시간**(자정 넘김 `+`) 표시.
 - 검증: lint·vitest(44 files/310 tests)·build·smoke:http 통과.
+
+## 세션 실행취소(수정 되돌리기, A+) (claude/schedule-auto-fill-client-akfzxc, 2026-07-10)
+
+근무·할일을 **수정**할 때 편집 직전 스냅샷을 세션 스택에 쌓아 **여러 단계 되돌리기**를 지원(방안 A+). 새로고침하면 사라지는 세션 한정이며, 되돌리기는 서버 쓰기 경로(`/api/schedules`·`/api/todos`)를 그대로 거쳐 겹침·한도·가산이 재검증된다.
+
+- **캡처**: `ScheduleModal`/`TodoModal`에 옵셔널 `onEdited(before)` 추가 — 수정(edit) 성공 시에만 편집 직전 문서(`state.data`, 무손실 전체) 전달. 추가(create)·삭제(delete)는 스택 제외(삭제는 기존 토스트 되돌리기 유지).
+- **스택**: `UnifiedCalendar`의 `undoStack`(세션 state, 상한 50). `handleUndo`가 맨 위 항목의 직전 상태를 `saveSchedule`/`saveTodo`(같은 id)로 복원. 낙관적 pop 후 실패 시 스택 복구 + 사유 토스트(`scheduleErrorMessage`). stale 스냅샷이 현재 규칙에 어긋나거나 대상이 삭제됐으면(`schedule-not-found`) 실패로 알림.
+- **UI**: 툴바 "실행 취소 (N)" 버튼(스택 있을 때만, `canWrite`) + **Ctrl/⌘+Z** 단축키(입력 포커스·모달 열림 시 무시해 텍스트 편집 취소와 충돌 방지).
+- **한계(설계상)**: 세션 한정(새로고침 시 소멸), 같은 근무 1건을 다른 사용자가 동시 수정하면 옛 스냅샷이 상대 최신본을 덮을 수 있음(서로 다른 대상자·문서는 무관). 영구·다사용자 이력이 필요하면 방안 B(버전 이력) 별도.
+- 검증: lint·vitest(44 files/310 tests)·build·smoke:http 통과.

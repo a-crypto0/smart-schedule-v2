@@ -31,9 +31,11 @@ interface Props {
   holidays: Set<string>;
   allMonthSchedules: Schedule[];    // 이번달 전체 (돌봄코치 연간 합산용)
   onClose: () => void;
+  // 수정 성공 시 편집 직전 문서를 부모에 전달 — 세션 실행취소 스택에 쌓기 위함
+  onEdited?: (before: Schedule) => void;
 }
 
-export function ScheduleModal({ state, clients, workers, holidays, allMonthSchedules, onClose }: Props) {
+export function ScheduleModal({ state, clients, workers, holidays, allMonthSchedules, onClose, onEdited }: Props) {
   const { user } = useAuth();
   const fieldId = useId();
   const [isSaving, setIsSaving] = useState(false);
@@ -255,6 +257,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       };
       await saveSchedule(scheduleData, state.data?.id);
 
+      // 수정이면 편집 직전 스냅샷을 부모에 넘겨 실행취소 스택에 쌓는다(추가·삭제는 제외)
+      if (state.mode === "edit" && state.data) onEdited?.(state.data);
       toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch (error) {
