@@ -21,12 +21,14 @@ import { toggleTodoDone, saveTodo, saveTodosBatch, deleteTodosBatch } from "@/se
 import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { MonthCopyPanel } from "./MonthCopyPanel";
+import { VoucherAutoFillPanel } from "./VoucherAutoFillPanel";
 import { ScheduleImportPanel } from "./ScheduleImportPanel";
 import { SummaryPanel } from "./SummaryPanel";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient, isTimeOverlap } from "@/utils/permissions";
 import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from "@/utils/roles";
 import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
+import { buildAdjustmentChecker } from "@/utils/patternDeviation";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
 import { calcCareCoachAnnualStats } from "@/utils/carryover";
 import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
@@ -81,6 +83,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [dragHintDismissed, setDragHintDismissed] = useState(true);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showMonthCopyPanel, setShowMonthCopyPanel] = useState(false);
+  const [showVoucherFillPanel, setShowVoucherFillPanel] = useState(false);
   const [showImportPanel, setShowImportPanel] = useState(false);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);
   const [summaryPanelInitialized, setSummaryPanelInitialized] = useState(false);
@@ -316,6 +319,12 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     () => bucketItemsByDate(filteredSchedules, (a, b) => a.startTime.localeCompare(b.startTime)),
     [filteredSchedules],
   );
+
+  // 패턴을 벗어난 "조정된" 근무 id 집합 — 달력/아젠다/매트릭스에서 굵은 테두리로 강조.
+  const adjustedScheduleIds = useMemo(() => {
+    const isAdjusted = buildAdjustmentChecker(activePatterns, year, month, holidaySet);
+    return new Set(filteredSchedules.filter(isAdjusted).map((s) => s.id));
+  }, [filteredSchedules, activePatterns, year, month, holidaySet]);
 
   // 카드 이름 표시 모드: worker 본인 화면 → 대상자명, 대상자 1명 → 인력명, 복수/전체 → 둘 다
   const scheduleNameMode = useMemo(
@@ -829,6 +838,19 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               지난달 복사
             </Button>
           )}
+          {view === "month" && canWriteSelectedClient && (
+            <Button
+              variant="secondary"
+              size="sm"
+              title="현재 근무표를 바우처(활동지원 시간·장기요양 금액)와 대조해 부족·잔여를 계산하고, 과거 조정 이력대로 근무 추가/축소를 제안합니다"
+              onClick={() => setShowVoucherFillPanel(true)}
+            >
+              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m-6 4h6m-6 4h4M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+              </svg>
+              바우처 제안
+            </Button>
+          )}
           {view === "month" && canWrite && (
             <Button
               variant="secondary"
@@ -1071,6 +1093,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             isWorkerOnly={isWorkerOnly}
             nameMode={scheduleNameMode}
             workerColors={workerColorsForCards}
+            adjustedScheduleIds={adjustedScheduleIds}
             readOnly={!canWriteSelectedClient}
             onScheduleClick={openEditSchedule}
             onTodoClick={openEditTodo}
@@ -1091,6 +1114,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             readOnly={!canWriteSelectedClient}
             isLoading={!schedulesLoaded}
             workerColors={workerColorsForCards}
+            adjustedScheduleIds={adjustedScheduleIds}
             onScheduleClick={openEditSchedule}
           />
         </div>
@@ -1163,6 +1187,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
                   layers={layers}
                   scheduleNameMode={scheduleNameMode}
                   workerColors={workerColorsForCards}
+                  adjustedScheduleIds={adjustedScheduleIds}
                   todoColorByClient={todoColorByClient}
                   readOnly={!canWriteSelectedClient || !isSameMonth(d, currentDate)}
                   onDateClick={handleDateClick}
@@ -1297,6 +1322,24 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             selectedClientIds={selectedClientIds}
             filterWorkers={filterWorkers}
             onClose={() => setShowMonthCopyPanel(false)}
+          />
+        </>
+      )}
+
+      {showVoucherFillPanel && user && canWriteSelectedClient && (
+        <>
+          <div className="no-print fixed inset-0 bg-black/20 z-30" onClick={() => setShowVoucherFillPanel(false)} />
+          <VoucherAutoFillPanel
+            year={year}
+            month={month}
+            holidaySet={holidaySet}
+            holidays={holidays}
+            clients={clients}
+            selectedClientIds={selectedClientIds}
+            currentSchedules={schedules}
+            historicalSchedules={historicalSchedules}
+            patterns={activePatterns}
+            onClose={() => setShowVoucherFillPanel(false)}
           />
         </>
       )}

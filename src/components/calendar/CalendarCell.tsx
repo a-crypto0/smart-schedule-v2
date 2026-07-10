@@ -20,6 +20,8 @@ interface Props {
   layers: CalendarLayers;
   scheduleNameMode?: ScheduleNameMode;
   workerColors?: Map<string, WorkerColor>;
+  // 패턴을 벗어난 "조정된" 근무 id 집합 — 굵은 테두리 강조용.
+  adjustedScheduleIds?: Set<string>;
   todoColorByClient?: boolean;
   readOnly?: boolean;
   onDateClick: (date: string, x: number, y: number) => void;
@@ -66,7 +68,7 @@ function DraggableCard({
 export const CalendarCell = memo(function CalendarCell({
   date, dayNumber, isCurrentMonth, isToday, isHoliday,
   schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
-  todoColorByClient = true, onDateClick,
+  adjustedScheduleIds, todoColorByClient = true, onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
@@ -118,10 +120,10 @@ export const CalendarCell = memo(function CalendarCell({
         {layers.schedule &&
           visibleSchedules.map((s) => (
             readOnly
-              ? <ScheduleCard key={s.id} schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} readOnly />
+              ? <ScheduleCard key={s.id} schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} readOnly />
               : (
                 <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-                  <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} />
+                  <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} />
                 </DraggableCard>
               )
           ))}
