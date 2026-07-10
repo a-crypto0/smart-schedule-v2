@@ -7,15 +7,17 @@ import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/utils/permissions";
 import { canEditScheduling, hasRole } from "@/utils/roles";
 import toast from "react-hot-toast";
-import type { TodoModalState, Client } from "@/types";
+import type { TodoModalState, Client, Todo } from "@/types";
 
 interface Props {
   state: TodoModalState;
   clients: Client[];
   onClose: () => void;
+  // 수정 성공 시 편집 직전 문서를 부모에 전달 — 세션 실행취소 스택에 쌓기 위함
+  onEdited?: (before: Todo) => void;
 }
 
-export function TodoModal({ state, clients, onClose }: Props) {
+export function TodoModal({ state, clients, onClose, onEdited }: Props) {
   const { user } = useAuth();
   const fieldId = useId();
   const [isSaving, setIsSaving] = useState(false);
@@ -87,6 +89,8 @@ export function TodoModal({ state, clients, onClose }: Props) {
       };
       await saveTodo(todoData, state.data?.id);
 
+      // 수정이면 편집 직전 스냅샷을 부모에 넘겨 실행취소 스택에 쌓는다(추가·삭제는 제외)
+      if (state.mode === "edit" && state.data) onEdited?.(state.data);
       toast.success(state.mode === "create" ? "할 일이 추가됐습니다." : "수정됐습니다.");
       onClose();
     } catch {
