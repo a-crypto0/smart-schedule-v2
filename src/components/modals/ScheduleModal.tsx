@@ -65,8 +65,10 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         note: state.data.note,
       });
     } else {
+      // 달력에서 대상자 1명을 선택한 상태로 추가하면 그 대상자를 미리 채운다.
+      // (추가 모달은 canWriteSelectedClient일 때만 열리므로 프리셋은 항상 담당/선택 가능한 대상자다)
       setForm({
-        date: state.date ?? "", clientId: "", service: SERVICES[0], workerId: "",
+        date: state.date ?? "", clientId: state.presetClientId ?? "", service: SERVICES[0], workerId: "",
         startTime: "09:00", endTime: "12:00", isOvernightEnd: false, note: "",
       });
     }
