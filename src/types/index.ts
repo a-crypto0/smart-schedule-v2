@@ -150,6 +150,9 @@ export interface HouseCoachShiftPreset {
 export interface HouseCoachPayParams {
   dailyContractHours: number;
   weeklyRestEligible: boolean;
+  // 조(팀) 식별자 — 연차 자동배치에서 "같은 조 안에서만" 대체 근무를 허용하기 위한 그룹.
+  // (예: 주택A-1조). 미설정 코치는 대체 풀에서 제외한다. 급여 계산에는 영향 없음.
+  teamId?: string;
 }
 
 // settings/houseCoachConfig 단일 문서 — 프리셋 + 코치별 파라미터.

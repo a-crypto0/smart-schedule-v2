@@ -57,9 +57,18 @@ function validateCoachParams(value: unknown): HouseCoachPayParams {
   ) {
     throw new Error("invalid-house-coach-config");
   }
+  // teamId는 선택 — 문자열이면 검증(빈 문자열/과도한 길이 거부), 없으면 미포함.
+  let teamId: string | undefined;
+  if (item.teamId !== undefined) {
+    if (typeof item.teamId !== "string" || item.teamId.trim().length === 0 || item.teamId.trim().length > 40) {
+      throw new Error("invalid-house-coach-config");
+    }
+    teamId = item.teamId.trim();
+  }
   return {
     dailyContractHours: item.dailyContractHours,
     weeklyRestEligible: item.weeklyRestEligible,
+    ...(teamId !== undefined && { teamId }),
   };
 }
 

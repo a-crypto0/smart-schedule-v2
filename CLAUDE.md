@@ -340,3 +340,19 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **UI**: 툴바 "실행 취소 (N)" 버튼(스택 있을 때만, `canWrite`) + **Ctrl/⌘+Z** 단축키(입력 포커스·모달 열림 시 무시해 텍스트 편집 취소와 충돌 방지).
 - **한계(설계상)**: 세션 한정(새로고침 시 소멸), 같은 근무 1건을 다른 사용자가 동시 수정하면 옛 스냅샷이 상대 최신본을 덮을 수 있음(서로 다른 대상자·문서는 무관). 영구·다사용자 이력이 필요하면 방안 B(버전 이력) 별도.
 - 검증: lint·vitest(44 files/310 tests)·build·smoke:http 통과.
+
+## 자동 근무표 제안 — 활동지원 바우처 + 주거코치 연차 자동배치 (claude/auto-recommendation-scheduling-9fd7gc, 2026-07-10)
+
+기존 "자동 배치 추천"(`utils/workerSuggestion.ts`)은 근무 1건을 누구에게 배정할지만 돕는 단건 추천이었다. 월 단위 바우처 최적화와 주거코치 연차 백필을 추가.
+
+- **활동지원 바우처 자동 조정 제안**: 동선 2단계 — ① 먼저 **패턴 적용/지난달 복사**로 그 달 근무표를 채운 뒤 ② 달력 툴바 **"바우처 제안"** 버튼으로 현재 로드된 근무를 바우처(**시간=활동지원, 금액=장기요양**)와 대조해 부족/잔여 계산 + 조정 제안.
+  - `utils/patternDeviation.ts`(신규): `getPatternSlotsForMonth`·`buildAdjustmentChecker`·`isScheduleAdjusted`·`extractAdjustmentTemplates`. 스키마 변경 없이 "패턴과 다른(조정된) 근무"를 동적 판정. 과거 근무의 조정을 (요일·시간·인력) 단위로 집계(공휴일 정보 불필요).
+  - `utils/voucherAutoFill.ts`(신규): `buildVoucherFillPlan` — 대상자별 시간/금액 잔여 계산(`clientLimits`/`carryover`/`monthlyAttribution` 재사용, 금액은 `lookupUnitPrice` 복제) + 과거 조정 템플릿을 겹치지 않는 빈 날짜에 그리디 배치(초과 안 함) + 초과 시 **조정된 근무만 뒤쪽(말일)부터** 축소(패턴 보존). 과거 조정 이력 없으면 `noHistory`로 표시하고 자동 추가 안 함.
+  - `calendar/VoucherAutoFillPanel.tsx`(신규): MonthCopyPanel 구조 미러 드로어. `saveSchedulesBatch`(추가)+`deleteSchedulesBatch`(축소). 단가표 자체 fetch.
+  - **조정 근무 굵은 테두리 강조**: `ScheduleCard`/`CalendarCell`/`AgendaView`/`MatrixView`에 `adjustedScheduleIds`(=`buildAdjustmentChecker` 결과) 전달 — 월/아젠다/매트릭스·인쇄 공통 `border-2 border-slate-800`.
+- **주거코치 연차 자동배치(52h·조 단위)**: 근무표 초안 + 연차 날짜를 넣으면 비는 근무를 **같은 조(team) 안에서** 주 52h 이내 최소부하 코치에게 자동 배정.
+  - `HouseCoachPayParams.teamId?`(신규) — 대체는 같은 teamId끼리만(2주택×2조, 각 조 남/녀 2명). config UI(`HouseCoachRosterPanel` ConfigEditor)에 "조(팀)" 열, `/api/house-coach-config`에 teamId 검증. 미설정 코치는 대체 풀 제외.
+  - `utils/coachAutoRoster.ts`(신규): `weekKey`(월~일 ISO 주), `buildWeeklyLoad`(`calcCoachShiftHours` 실근로 합산), `buildCoachBackfillPlan` — 연차 코치 근무 삭제+연차 마커, 같은 조에서 그 주 근로 최소자(동률 시 전날 야간 회피) 우선 배정, 겹침·주 52h 초과·조 미설정이면 `uncovered`(빈칸) 경고.
+  - `settings/CoachAutoRosterPanel.tsx`(신규): 연차 입력 → 대체/빈칸/52h 미리보기 → `deleteHouseCoachShiftsBatch`+`saveHouseCoachShiftsBatch`. 서버(`/api/house-coach-shifts`) 겹침·마커충돌·겸직 이중배정 검증 상속.
+- **의도적 후속(미착수)**: 서버측 주 52h 하드 가드(현재 클라이언트 미리보기 가드만), 격일제 전용 주 기준(현재 월~일), 활동지원 과거 학습 lookback 개월수 조정.
+- 검증: lint·vitest(47 files/326 tests)·build·smoke:http·`git diff --check` 통과.
