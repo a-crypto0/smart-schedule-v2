@@ -7,6 +7,8 @@ import { format, parseISO } from "date-fns";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { HouseCoachModal } from "@/components/modals/HouseCoachModal";
+import { HouseCoachRosterImportPanel } from "@/components/settings/HouseCoachRosterImportPanel";
+import { generateHouseCoachRosterTemplate } from "@/utils/csv-parser";
 import {
   deleteHouseCoachShift,
   saveHouseCoachConfig,
@@ -60,6 +62,7 @@ export function HouseCoachRosterPanel() {
   const [cellMenu, setCellMenu] = useState<CellMenuState | null>(null);
   const [modal, setModal] = useState<CoachModalState>({ isOpen: false, mode: "create", date: null, data: null });
   const [saving, setSaving] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => subscribeHouseCoachShiftsByMonth(year, month, setShifts), [year, month]);
@@ -100,6 +103,15 @@ export function HouseCoachRosterPanel() {
     setYear(value.getFullYear());
     setMonth(value.getMonth() + 1);
     setCellMenu(null);
+  }
+
+  function downloadTemplate() {
+    const blob = new Blob([generateHouseCoachRosterTemplate(coaches, year, month)], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `house_coach_roster_${year}-${pad2(month)}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
   }
 
   async function quickAssign(coach: Worker, date: string, preset: HouseCoachShiftPreset) {
@@ -207,6 +219,12 @@ export function HouseCoachRosterPanel() {
         description="셀을 눌러 근무 코드·주휴·연차를 지정합니다. 공휴일 시작 근무는 자동으로 휴일근로(공)로 계산됩니다"
         actions={
           <>
+            <Button type="button" variant="outline" size="sm" onClick={downloadTemplate} title="이 달의 코치·날짜가 채워진 엑셀 그리드 양식을 내려받습니다">
+              양식
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setShowImport(true)} title="엑셀 그리드 CSV를 올려 한 번에 등록합니다">
+              가져오기
+            </Button>
             <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(-1)} aria-label="이전 달">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -400,6 +418,21 @@ export function HouseCoachRosterPanel() {
         config={config}
         onClose={() => setModal((s) => ({ ...s, isOpen: false }))}
       />
+
+      {showImport && user && (
+        <>
+          <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setShowImport(false)} />
+          <HouseCoachRosterImportPanel
+            coaches={coaches}
+            presets={presets}
+            existingShifts={shifts}
+            year={year}
+            month={month}
+            userUid={user.uid}
+            onClose={() => setShowImport(false)}
+          />
+        </>
+      )}
     </div>
   );
 }

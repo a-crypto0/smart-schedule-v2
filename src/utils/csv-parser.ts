@@ -1,6 +1,6 @@
 import { SERVICES } from "@/constants";
 import { ALL_ROLES, normalizeRoles } from "@/utils/roles";
-import type { UserRole, Client, Worker } from "@/types";
+import type { UserRole, Client, Worker, HouseCoachDayType, HouseCoachShiftPreset } from "@/types";
 
 export interface ParsedAccount {
   lineNumber: number;
@@ -578,4 +578,166 @@ export function generateScheduleTemplate(): string {
 2026-07-06,김영희,활동지원,박철수,09:00,12:00,아니오,
 2026-07-07,이철수,방문요양,이영희,14:00,17:00,,오후 방문`
   );
+}
+
+// ─── 주거코치 근무표 (엑셀 그리드: 행=코치, 열=날짜) ───────────────────────────
+// 화면 근무표와 같은 배치로 한 달을 통째로 올린다. 셀에는 근무 코드(N10 등),
+// 주휴/연차 마커, 또는 교육 시간(교육3 = 3시간)을 적는다. 빈 칸은 건너뛴다.
+
+const WEEKDAY_CHARS = ["일", "월", "화", "수", "목", "금", "토"];
+
+export interface ParsedCoachShiftCell {
+  lineNumber: number;
+  coachId: string;
+  coachName: string;
+  date: string; // YYYY-MM-DD
+  raw: string;
+  kind: HouseCoachDayType;
+  preset?: HouseCoachShiftPreset; // kind === "work"
+  educationMinutes?: number;      // kind === "education"
+}
+
+function pad2Str(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** 셀 하나를 해석. 빈 칸은 null, 알 수 없는 값은 error 문자열을 돌려준다. */
+function interpretRosterCell(
+  raw: string,
+  presetByCode: Map<string, HouseCoachShiftPreset>,
+): { kind: HouseCoachDayType; preset?: HouseCoachShiftPreset; educationMinutes?: number } | null | { error: string } {
+  const value = raw.trim();
+  if (!value) return null;
+
+  // 주휴/연차 마커 (표시용 별칭 포함)
+  if (value === "주휴" || value === "주휴일") return { kind: "weeklyRest" };
+  if (value === "연차" || value === "연차휴가" || value === "연가") return { kind: "annualLeave" };
+
+  // 교육·회의 N시간 (교육3, 교육 3h, 회의1.5시간 …)
+  const eduMatch = value.match(/^(?:교육|회의)\s*([0-9]+(?:\.[0-9]+)?)\s*(?:시간|h)?$/i);
+  if (eduMatch) {
+    const hours = Number(eduMatch[1]);
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 24) {
+      return { error: "교육 시간은 0보다 크고 24시간 이하여야 합니다. 예: 교육3" };
+    }
+    return { kind: "education", educationMinutes: Math.round(hours * 60) };
+  }
+  if (/^(?:교육|회의)/.test(value)) {
+    return { error: "교육·회의는 시간을 함께 적어주세요. 예: 교육3" };
+  }
+
+  // 근무 코드 — 표시용 "공"(공휴일) 접두사가 붙어 있으면 떼고 매칭한다
+  const codeKey = (value.startsWith("공") ? value.slice(1) : value).trim().toLowerCase();
+  const preset = presetByCode.get(codeKey);
+  if (preset) return { kind: "work", preset };
+
+  return {
+    error: `알 수 없는 값 '${value}'. 근무 코드·주휴·연차·교육N 중 하나여야 합니다.`,
+  };
+}
+
+/**
+ * 주거코치 근무표 그리드 CSV 파싱 및 검증.
+ * 첫 행: "코치" + 날짜(1~말일, "1" 또는 "1(수)" 형태 허용). 이후 각 행: 코치명 + 셀 값.
+ * 코치명은 활성 주거코치와, 근무 코드는 등록된 프리셋과 일치해야 한다.
+ */
+export function parseHouseCoachRosterCSV(
+  csvText: string,
+  coaches: Worker[],
+  presets: HouseCoachShiftPreset[],
+  year: number,
+  month: number,
+): { valid: ParsedCoachShiftCell[]; errors: ParseError[] } {
+  const lines = parseCSV(csvText);
+  const valid: ParsedCoachShiftCell[] = [];
+  const errors: ParseError[] = [];
+
+  if (lines.length === 0) {
+    return { valid: [], errors: [{ lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] }] };
+  }
+
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const header = lines[0];
+  // 열 위치 → 날짜(일). 첫 열은 코치명이라 건너뛰고, 나머지는 앞의 정수를 날짜로 읽는다.
+  const colToDay = new Map<number, number>();
+  for (let c = 1; c < header.length; c++) {
+    const m = header[c].trim().match(/^(\d{1,2})/);
+    if (!m) continue;
+    const day = Number(m[1]);
+    if (day >= 1 && day <= daysInMonth) colToDay.set(c, day);
+  }
+  if (colToDay.size === 0) {
+    return {
+      valid: [],
+      errors: [{
+        lineNumber: 1,
+        content: header.join(","),
+        errors: ["첫 행에 날짜(1~말일) 열이 필요합니다. 템플릿을 내려받아 사용하세요."],
+      }],
+    };
+  }
+
+  const coachByName = new Map(coaches.map((w) => [w.name, w]));
+  const presetByCode = new Map(presets.map((p) => [p.code.trim().toLowerCase(), p]));
+
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    const lineNumber = i + 1;
+    const coachName = (line[0] ?? "").trim();
+    if (!coachName) continue; // 빈 줄 무시
+
+    const coach = coachByName.get(coachName);
+    if (!coach) {
+      errors.push({ lineNumber, content: coachName, errors: [`주거코치 '${coachName}'을(를) 찾을 수 없습니다.`] });
+      continue;
+    }
+
+    const cellErrors: string[] = [];
+    for (const [col, day] of colToDay) {
+      const raw = line[col] ?? "";
+      const result = interpretRosterCell(raw, presetByCode);
+      if (result === null) continue;
+      if ("error" in result) {
+        cellErrors.push(`${day}일: ${result.error}`);
+        continue;
+      }
+      valid.push({
+        lineNumber,
+        coachId: coach.id,
+        coachName: coach.name,
+        date: `${year}-${pad2Str(month)}-${pad2Str(day)}`,
+        raw: raw.trim(),
+        kind: result.kind,
+        ...(result.preset && { preset: result.preset }),
+        ...(result.educationMinutes !== undefined && { educationMinutes: result.educationMinutes }),
+      });
+    }
+    if (cellErrors.length > 0) {
+      errors.push({ lineNumber, content: coachName, errors: cellErrors });
+    }
+  }
+
+  return { valid, errors };
+}
+
+/**
+ * 주거코치 근무표 그리드 템플릿 — 코치 이름과 해당 월의 날짜(요일 포함) 열을 미리 채워
+ * 관리자는 칸만 입력하면 된다. UTF-8 BOM으로 엑셀 한글 표시를 보장한다.
+ */
+export function generateHouseCoachRosterTemplate(
+  coaches: Worker[],
+  year: number,
+  month: number,
+): string {
+  const bom = "﻿";
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const dayHeaders = Array.from({ length: daysInMonth }, (_, i) => {
+    const day = i + 1;
+    const weekday = new Date(year, month - 1, day).getDay();
+    return `${day}(${WEEKDAY_CHARS[weekday]})`;
+  });
+  const headerRow = ["코치", ...dayHeaders].join(",");
+  const rows = coaches.map((c) => [c.name, ...Array.from({ length: daysInMonth }, () => "")].join(","));
+  const body = rows.length > 0 ? rows : ["코치이름을_여기에"];
+  return bom + [headerRow, ...body].join("\n");
 }
