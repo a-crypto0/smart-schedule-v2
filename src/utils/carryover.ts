@@ -1,6 +1,7 @@
 // src/utils/carryover.ts
 // 바우처 이월 및 연간 통계 계산
 
+import { getHoursForMonthPrefix, getHoursForYearPrefix } from "@/utils/monthlyAttribution";
 import type { Schedule, Client } from "@/types";
 
 /**
@@ -40,9 +41,12 @@ export function calcActiveSupportCarryover(
   let m = startMonth;
   while (!(y === targetYear && m === targetMonth)) {
     const prefix = `${y}-${String(m).padStart(2, "0")}-`;
+    // 월말 익일 근무는 자정(00시) 기준으로 나눠 각 월에 귀속시킨다 — 월 한도 정합.
+    // (getHoursForMonthPrefix가 시작일 달/다음 달 귀속분을 함께 처리하므로
+    //  date prefix 사전 필터 없이 전 기간에서 해당 월 귀속분을 합산한다.)
     const used = historicalSchedules
-      .filter((s) => s.clientId === clientId && s.service === "활동지원" && s.date.startsWith(prefix))
-      .reduce((sum, s) => sum + (s.hours ?? 0), 0);
+      .filter((s) => s.clientId === clientId && s.service === "활동지원")
+      .reduce((sum, s) => sum + getHoursForMonthPrefix(s, prefix), 0);
 
     const remainder = balance + monthlyBase - used;
     balance = remainder >= 0.5 ? remainder : 0;
@@ -76,9 +80,10 @@ export function calcCareCoachAnnualStats(
     ...currentMonthSchedules.filter((s) => s.date.startsWith(prefix)),
   ];
 
+  // 연말 익일 근무(12/31→1/1)는 자정 기준으로 나눠 당해 연도 귀속분만 합산한다.
   const usedSoFar = allYearSchedules
     .filter((s) => s.clientId === clientId && s.service === "돌봄코치")
-    .reduce((sum, s) => sum + (s.hours ?? 0), 0);
+    .reduce((sum, s) => sum + getHoursForYearPrefix(s, prefix), 0);
 
   const remainingAnnual = Math.max(0, annualLimit - usedSoFar);
 

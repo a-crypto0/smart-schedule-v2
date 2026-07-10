@@ -64,31 +64,33 @@ export function getWorkerColor(workerId: string, map?: Map<string, WorkerColor>)
 
 export interface ScheduleCardColors {
   cardClassName: string;   // 서비스 모드: st.card(Tailwind), 인력 모드: ""(색은 style로)
-  badgeClassName: string;  // 서비스 모드: st.badge, 인력 모드: "text-white"
+  badgeClassName: string;  // 서비스 약어 배지 — 양쪽 모드 모두 서비스 색(st.badge) 유지
   cardStyle: CSSProperties;
   badgeStyle: CSSProperties;
-  accent: string;          // 왼쪽 강조선 hex (양쪽 모드 공통)
+  accent: string;          // 왼쪽 강조선 hex (서비스 모드=서비스 색, 인력 모드=근무자 색)
 }
 
 /**
  * 근무 카드 색을 해석한다. workerColors가 있으면(=인력색 모드) 근무자 색을,
  * 없으면 서비스 색(기존 동작)을 돌려준다. 카드/배지 렌더 3곳(월·아젠다·매트릭스)이 공유한다.
+ * 서비스 약어 배지(활/자/요…)는 인력색 모드에서도 서비스 색을 유지한다 —
+ * 카드 바탕·강조선(인력색)으로 "누가", 배지 색으로 "무슨 서비스"를 동시에 구분.
  */
 export function resolveScheduleCardColors(
   service: string,
   workerId: string,
   workerColors?: Map<string, WorkerColor>,
 ): ScheduleCardColors {
+  const st = SERVICE_COLOR_STYLES[service] ?? DEFAULT_SERVICE_COLOR_STYLE;
   if (!workerColors) {
-    const st = SERVICE_COLOR_STYLES[service] ?? DEFAULT_SERVICE_COLOR_STYLE;
     return { cardClassName: st.card, badgeClassName: st.badge, cardStyle: {}, badgeStyle: {}, accent: st.accent };
   }
   const color = getWorkerColor(workerId, workerColors);
   return {
     cardClassName: "",
-    badgeClassName: "text-white",
+    badgeClassName: st.badge,
     cardStyle: { backgroundColor: color.tint, borderColor: color.border },
-    badgeStyle: { backgroundColor: color.solid },
+    badgeStyle: {},
     accent: color.solid,
   };
 }

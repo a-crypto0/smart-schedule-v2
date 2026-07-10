@@ -5,6 +5,7 @@ import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
 import { getSeniorSessionCount } from "@/utils/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/utils/carryover";
 import { getDayActivityExtendedHours, getSeoulHolidayExtraHours, isMyeongjeolMonth } from "@/utils/clientLimits";
+import { buildMonthPrefix, getHoursForMonthPrefix } from "@/utils/monthlyAttribution";
 import { aggregateWorkerSchedules, getSchedulesForClient, groupSchedulesByClient } from "@/utils/summaryAggregation";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { useAuth } from "@/lib/auth-context";
@@ -43,6 +44,8 @@ interface ClientSummary {
 }
 
 interface Props {
+  // 구독 중인 월 범위(±1일 포함) 근무 전체 — 월말 익일 근무의 자정 분할 귀속을 위해
+  // 지난달 말일 시작 근무까지 포함해 받고, 월 귀속은 패널 안에서 판정한다.
   schedules: Schedule[];
   clients: Client[];
   year: number;
@@ -51,6 +54,12 @@ interface Props {
   holidays: Holiday[];
   onClose: () => void;
 }
+
+// 패널 배치 — 모바일은 기존 오버레이(fixed), 데스크톱(md+)은 달력 오른쪽에 도킹해
+// 달력을 편집하면서 현황 변화를 바로 확인할 수 있다. 인쇄는 no-print로 항상 제외.
+const PANEL_CLASSES =
+  "no-print fixed inset-y-0 right-0 z-40 w-96 max-w-[90vw] bg-card shadow-2xl border-l border-border flex flex-col " +
+  "md:static md:inset-auto md:z-auto md:h-full md:max-w-none md:shrink-0 md:shadow-none";
 
 // ── 순수 헬퍼 ────────────────────────────────────────────────
 
@@ -173,10 +182,14 @@ export function SummaryPanel(props: Props) {
 // ── 지원인력 뷰 — 내 근무 현황 ────────────────────────────────
 
 function WorkerSummaryPanel({ schedules, year, month, workerId, onClose }: Props & { workerId: string }) {
-  const summary = useMemo(() => aggregateWorkerSchedules(schedules, workerId), [schedules, workerId]);
+  // 지원인력 뷰는 급여 월 귀속과 동일하게 시작일(문서 date) 기준으로 이번 달 근무만 집계한다.
+  const summary = useMemo(() => {
+    const monthPrefix = buildMonthPrefix(year, month);
+    return aggregateWorkerSchedules(schedules.filter((s) => s.date.startsWith(monthPrefix)), workerId);
+  }, [schedules, year, month, workerId]);
 
   return (
-    <div className="no-print fixed inset-y-0 right-0 w-96 max-w-[90vw] bg-card shadow-2xl border-l border-border z-40 flex flex-col">
+    <div className={PANEL_CLASSES}>
       {/* Header */}
       <div className="flex items-center justify-between pl-4 pr-1 py-1 border-b border-border">
         <h3 className="text-sm font-semibold text-foreground">내 근무 현황 — {year}년 {month}월</h3>
@@ -263,16 +276,31 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
     return unsub;
   }, [year]);
 
+  const monthPrefix = buildMonthPrefix(year, month);
+
   // 이번 달이 명절(설날·추석) 달인지 — 서울시 바우처 명절 추가 시간 적용 판정에 사용
   const isHolidaySeasonMonth = useMemo(() => {
-    const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
     return isMyeongjeolMonth(
       holidays.filter((h) => h.date.startsWith(monthPrefix)).map((h) => h.name),
     );
-  }, [holidays, year, month]);
+  }, [holidays, monthPrefix]);
+
+  // 이번 달에 귀속되는 근무 — 시작일이 이번 달이거나, 지난달 말일 시작 자정 넘김 근무의
+  // 00시 이후 구간이 이번 달로 넘어온 경우(월말 익일 근무의 월 단위 분할).
+  const monthSchedules = useMemo(
+    () => schedules.filter(
+      (s) => s.date.startsWith(monthPrefix) || getHoursForMonthPrefix(s, monthPrefix) > 0,
+    ),
+    [schedules, monthPrefix],
+  );
+  // 시작일이 이번 달인 근무 — 건수·가산·비용·연간 통계는 종전대로 시작일 달에 귀속한다.
+  const monthStartSchedules = useMemo(
+    () => monthSchedules.filter((s) => s.date.startsWith(monthPrefix)),
+    [monthSchedules, monthPrefix],
+  );
 
   // ── 대상자별 집계 ──────────────────────────────────────────
-  const schedulesByClient = useMemo(() => groupSchedulesByClient(schedules), [schedules]);
+  const schedulesByClient = useMemo(() => groupSchedulesByClient(monthSchedules), [monthSchedules]);
 
   const summaries = useMemo<ClientSummary[]>(() => {
     return clients
@@ -295,23 +323,29 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
             const prev = serviceMap.get(s.service) ?? {
               used: 0, bonus: 0, cost: 0, workerBreakdown: {}, workerBonusBreakdown: {}, visitCount: 0,
             };
-            const bonus = s.bonusHours ?? 0;
+            // 월말 익일 근무는 자정(00시) 기준으로 이번 달 귀속 실근무만 반영한다(월 한도 정합).
+            // 가산·건수·방문비용은 종전대로 시작일 달에 귀속한다.
+            const startsThisMonth = s.date.startsWith(monthPrefix);
+            const hoursInMonth = getHoursForMonthPrefix(s, monthPrefix);
+            const bonus = startsThisMonth ? (s.bonusHours ?? 0) : 0;
             const durationMin = Math.round((s.hours ?? 0) * 60);
-            const visitCost = lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices);
+            const visitCost = startsThisMonth
+              ? lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices)
+              : 0;
             const isLTC = LTC_RATE_SERVICES.includes(s.service as typeof LTC_RATE_SERVICES[number]);
 
             const wb = { ...prev.workerBreakdown };
-            wb[s.workerName] = (wb[s.workerName] ?? 0) + (s.hours ?? 0) + bonus;
+            wb[s.workerName] = (wb[s.workerName] ?? 0) + hoursInMonth + bonus;
             const wbBonus = { ...prev.workerBonusBreakdown };
             if (bonus > 0) wbBonus[s.workerName] = (wbBonus[s.workerName] ?? 0) + bonus;
 
             serviceMap.set(s.service, {
-              used: prev.used + (s.hours ?? 0) + bonus,
+              used: prev.used + hoursInMonth + bonus,
               bonus: prev.bonus + bonus,
               cost: prev.cost + visitCost,
               workerBreakdown: wb,
               workerBonusBreakdown: wbBonus,
-              visitCount: prev.visitCount + (isLTC && !isHoliday ? 1 : 0),
+              visitCount: prev.visitCount + (isLTC && !isHoliday && startsThisMonth ? 1 : 0),
             });
           }
         });
@@ -361,8 +395,9 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
 
             let annualStats: ServiceRow["annualStats"] = undefined;
             if (service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined) {
+              // historicalSchedules(연초~전월)와 중복되지 않도록 시작일이 이번 달인 근무만 전달
               const stats = calcCareCoachAnnualStats(
-                client.id, client.돌봄코치AnnualLimit, historicalSchedules, schedules, year,
+                client.id, client.돌봄코치AnnualLimit, historicalSchedules, monthStartSchedules, year,
               );
               annualStats = { ...stats, annualLimit: client.돌봄코치AnnualLimit };
             }
@@ -388,19 +423,22 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
           })
           .sort((a, b) => b.usedHours - a.usedHours);
 
-        const totalBonus = cs.reduce((sum, s) => sum + (s.bonusHours ?? 0), 0);
-        const totalUsed = cs.reduce((sum, s) => sum + (s.hours ?? 0), 0) + totalBonus;
+        // 건수·가산은 시작일 달 기준, 실근무는 자정 분할 후 이번 달 귀속분 기준
+        const startCs = cs.filter((s) => s.date.startsWith(monthPrefix));
+        const totalBonus = startCs.reduce((sum, s) => sum + (s.bonusHours ?? 0), 0);
+        const totalUsed = cs.reduce((sum, s) => sum + getHoursForMonthPrefix(s, monthPrefix), 0) + totalBonus;
         const totalCost = services.reduce((sum, r) => sum + r.totalCost, 0);
-        return { client, totalUsed, totalBonus, totalCount: cs.length, totalCost, services };
+        return { client, totalUsed, totalBonus, totalCount: startCs.length, totalCost, services };
       })
       .filter((s): s is ClientSummary => s !== null)
       .sort((a, b) => b.totalUsed - a.totalUsed);
-  }, [schedules, schedulesByClient, clients, historicalSchedules, year, month, unitPrices, isHolidaySeasonMonth]);
+  }, [monthStartSchedules, schedulesByClient, clients, historicalSchedules, year, month, monthPrefix, unitPrices, isHolidaySeasonMonth]);
 
   // ── 근무자별 실적 집계 ────────────────────────────────────
+  // 급여 월 귀속과 동일하게 시작일(문서 date) 기준 — 자정 분할은 대상자 한도에만 적용한다.
   const workerStats = useMemo(() => {
     const map = new Map<string, { total: number; byService: Record<string, number> }>();
-    schedules.forEach((s) => {
+    monthStartSchedules.forEach((s) => {
       if (s.isPublicHolidaySession) return;
       const hours = (s.hours ?? 0) + (s.bonusHours ?? 0);
       const prev = map.get(s.workerName) ?? { total: 0, byService: {} };
@@ -411,7 +449,7 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
     return [...map.entries()]
       .map(([name, { total, byService }]) => ({ name, total, byService }))
       .sort((a, b) => b.total - a.total);
-  }, [schedules]);
+  }, [monthStartSchedules]);
 
   // ── 총합 ─────────────────────────────────────────────────
   const totalHours = summaries.reduce((sum, s) => sum + s.totalUsed, 0);
@@ -421,7 +459,7 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
   const LTC_KEYS = LTC_RATE_SERVICES as readonly string[];
 
   return (
-    <div className="no-print fixed inset-y-0 right-0 w-96 max-w-[90vw] bg-card shadow-2xl border-l border-border z-40 flex flex-col">
+    <div className={PANEL_CLASSES}>
       {/* Header */}
       <div className="flex items-center justify-between pl-4 pr-1 py-1 border-b border-border">
         <h3 className="text-sm font-semibold text-foreground flex items-center gap-1">

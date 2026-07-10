@@ -41,12 +41,13 @@ describe("resolveScheduleCardColors", () => {
     expect(colors.badgeStyle).toEqual({});
   });
 
-  it("uses inline worker colors when a map is given", () => {
+  it("uses inline worker colors for the card but keeps the service badge", () => {
     const map = buildWorkerColorMap(["w1"]);
     const colors = resolveScheduleCardColors("활동지원", "w1", map);
     expect(colors.cardClassName).toBe("");
-    expect(colors.badgeClassName).toBe("text-white");
-    expect(colors.badgeStyle.backgroundColor).toBe(WORKER_COLOR_PALETTE[0].solid);
+    // 배지(서비스 약어)는 인력색 모드에서도 서비스 색을 유지한다
+    expect(colors.badgeClassName).toContain("bg-blue-600");
+    expect(colors.badgeStyle).toEqual({});
     expect(colors.cardStyle.backgroundColor).toBe(WORKER_COLOR_PALETTE[0].tint);
     expect(colors.accent).toBe(WORKER_COLOR_PALETTE[0].solid);
   });

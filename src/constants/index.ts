@@ -32,10 +32,10 @@ export const SERVICE_COLORS: Record<string, string> = {
   주간활동: "#8B5CF6",
   데이케어: "#F59E0B",
   방문목욕: "#06B6D4",
-  시니어: "#EC4899",
-  돌봄코치: "#F97316",
+  시니어: "#9CA3AF",
+  돌봄코치: "#3730A3",
   일용근로: "#6B7280",
-  자부담: "#9CA3AF",
+  자부담: "#EF4444",
 };
 
 /**
@@ -55,10 +55,11 @@ export const SERVICE_COLOR_STYLES: Record<string, ServiceColorStyle> = {
   주간활동: { badge: "bg-violet-600 text-white", card: "bg-violet-50 border-violet-200", accent: "#8B5CF6" },
   데이케어: { badge: "bg-amber-400 text-amber-950", card: "bg-amber-50 border-amber-200", accent: "#F59E0B" },
   방문목욕: { badge: "bg-cyan-700 text-white", card: "bg-cyan-50 border-cyan-200", accent: "#06B6D4" },
-  시니어: { badge: "bg-pink-700 text-white", card: "bg-pink-50 border-pink-200", accent: "#EC4899" },
-  돌봄코치: { badge: "bg-orange-700 text-white", card: "bg-orange-50 border-orange-200", accent: "#F97316" },
+  // 자부담은 눈에 잘 띄는 빨강 계열. 빨강과 혼동을 피하려 시니어는 회색, 돌봄코치는 남색(인디고).
+  시니어: { badge: "bg-gray-500 text-white", card: "bg-gray-50 border-gray-200", accent: "#9CA3AF" },
+  돌봄코치: { badge: "bg-indigo-800 text-white", card: "bg-indigo-50 border-indigo-200", accent: "#3730A3" },
   일용근로: { badge: "bg-gray-700 text-white", card: "bg-gray-50 border-gray-300", accent: "#6B7280" },
-  자부담: { badge: "bg-gray-500 text-white", card: "bg-gray-50 border-gray-200", accent: "#9CA3AF" },
+  자부담: { badge: "bg-red-600 text-white", card: "bg-red-50 border-red-200", accent: "#EF4444" },
 };
 
 /** 레거시/미등록 서비스명 폴백 */

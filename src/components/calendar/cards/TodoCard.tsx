@@ -25,10 +25,12 @@ interface Props {
   onClick: (t: Todo) => void;
   onToggle: (id: string, isDone: boolean) => void;
   readOnly?: boolean;
+  // 대상자 1명만 선택된 화면처럼 구분이 불필요할 때 false — 공통(호박색)으로 표시
+  colorByClient?: boolean;
 }
 
-export const TodoCard = memo(function TodoCard({ todo, onClick, onToggle, readOnly = false }: Props) {
-  const c = clientColor(todo.clientId);
+export const TodoCard = memo(function TodoCard({ todo, onClick, onToggle, readOnly = false, colorByClient = true }: Props) {
+  const c = clientColor(colorByClient ? todo.clientId : null);
   return (
     <div 
       className={`
