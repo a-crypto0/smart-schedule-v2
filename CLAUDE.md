@@ -328,4 +328,5 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
   - **파서**(`utils/csv-parser.ts` `parseHouseCoachRosterCSV` + 테스트 `houseCoachRoster.test.ts`): 첫 행 `코치` + 날짜열(`1` 또는 `1(수)` 형태 허용, 월 범위 밖 열은 무시), 각 행 코치명 + 셀. 셀 해석 = 근무 코드(프리셋 매칭, 표시용 `공` 접두 자동 제거)·`주휴`/`연차` 마커·`교육N`(N시간). 알 수 없는 값/미등록 코치는 날짜와 함께 오류 목록.
   - **템플릿**(`generateHouseCoachRosterTemplate`): 해당 월의 코치 이름·날짜(요일 포함) 열을 미리 채운 BOM CSV — 관리자는 칸만 입력.
   - **UI**(`HouseCoachRosterImportPanel` + `HouseCoachRosterPanel` 헤더 "양식"·"가져오기" 버튼): 파일 → 형식/코드 검증(`CsvErrorList`) → **이미 배정된 칸(같은 코치·같은 날)·파일 내 중복은 건너뜀**(재업로드 시 기존 배정 보존) → 코치별 칸 수 미리보기 → `saveHouseCoachShiftsBatch`(200칸 청크). 서버 검증(겹침·마커 충돌·겸직 이중배정)은 기존 경계 그대로 재사용.
+- **달력 기본 표시 단순화**: 달력 레이어 기본값을 **근무·할일만**으로(주거코치 off — 툴바에서 필요할 때 켬). 주거코치 레이어를 켜도 달력에는 **실제 근무(누가 몇시~몇시)만** 표시하고 주휴/연차/교육 마커는 제외(`filteredCoachShifts`가 `dayType === "work"`만 통과 → 월/아젠다/범례/엑셀 저장 공통). `HouseCoachCard` 근무 카드는 코드 대신 **시작~종료 시간**(자정 넘김 `+`) 표시.
 - 검증: lint·vitest(44 files/310 tests)·build·smoke:http 통과.
