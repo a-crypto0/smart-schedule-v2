@@ -26,6 +26,7 @@ import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from 
 import { useCalendarPreferences } from "./useCalendarPreferences";
 import { useUndoStack } from "./useUndoStack";
 import { useScheduleDragDrop } from "./useScheduleDragDrop";
+import { useCalendarExport } from "./useCalendarExport";
 import { buildAdjustmentChecker } from "@/utils/patternDeviation";
 import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/utils/todoFilters";
@@ -409,45 +410,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     }
   };
 
-  // 근무표 CSV 내보내기 — 화면에 보이는(현재 월+필터) 근무를 엑셀용 CSV로 다운로드
-  const handleCsvExport = useCallback(async () => {
-    const monthSchedules = filteredSchedules.filter((s) => s.date.startsWith(monthPrefix));
-    const monthCoachShifts = layers.coach
-      ? filteredCoachShifts.filter((c) => c.date.startsWith(monthPrefix))
-      : [];
-    if (monthSchedules.length === 0 && monthCoachShifts.length === 0) {
-      toast.error("내보낼 근무가 없습니다. 대상자 필터를 확인해주세요.");
-      return;
-    }
-    const { buildScheduleCsv, getScheduleCsvFileName } = await import("@/utils/scheduleExport");
-    const csv = buildScheduleCsv(monthSchedules, monthCoachShifts);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = getScheduleCsvFileName(year, month);
-    link.click();
-    URL.revokeObjectURL(link.href);
-    toast.success("근무표 파일을 내려받았습니다. 엑셀에서 열 수 있습니다.");
-  }, [filteredSchedules, filteredCoachShifts, layers.coach, monthPrefix, year, month]);
-
-  const handlePrintExport = useCallback(async () => {
-    // window.open must be called synchronously (before any await) to avoid popup blockers
-    const printWin = window.open("", "_blank", "width=1280,height=900");
-    if (!printWin) {
-      toast.error("팝업이 차단되어 있습니다. 브라우저 주소창 옆 팝업 허용 버튼을 클릭해주세요.");
-      return;
-    }
-    const toastId = toast.loading("인쇄 준비 중...");
-    try {
-      const { buildAndPrintCalendar } = await import("@/utils/calendar-print");
-      await buildAndPrintCalendar(printWin, "calendar-printable", year, month);
-      toast.success("인쇄 창이 열렸습니다.", { id: toastId });
-    } catch (e) {
-      console.error(e);
-      toast.error("오류가 발생했습니다.", { id: toastId });
-      printWin.close();
-    }
-  }, [year, month]);
+  // 내보내기(엑셀 CSV · 네이티브 인쇄) — 화면(현재 월+필터) 데이터 기준
+  const { handleCsvExport, handlePrintExport } = useCalendarExport({
+    filteredSchedules, filteredCoachShifts, coachLayerOn: layers.coach, monthPrefix, year, month,
+  });
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
