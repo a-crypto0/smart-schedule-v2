@@ -7,7 +7,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { canReadAllClients, hasAnyRole, hasRole } from "@/utils/roles";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { assertOk, getRequiredIdToken, requestJson } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
@@ -85,25 +85,6 @@ export function subscribeDashboardClientsForUser(user: AppUser | null, cb: (clie
     );
   }
   return subscribeClients(cb);
-}
-
-async function requestJson(path: string, init: RequestInit): Promise<Response> {
-  const idToken = await getRequiredIdToken();
-  return fetch(path, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-      ...init.headers,
-    },
-  });
-}
-
-async function assertOk(response: Response, fallback: string): Promise<void> {
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || fallback);
-  }
 }
 
 export async function saveClient(
