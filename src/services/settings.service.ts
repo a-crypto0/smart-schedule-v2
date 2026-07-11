@@ -7,7 +7,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { canReadAllClients, hasAnyRole, hasRole } from "@/utils/roles";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
-import { assertOk, getRequiredIdToken, requestJson } from "./api-client";
+import { assertOk, requestJson } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
@@ -183,54 +183,30 @@ export async function createAccount(
   name: string,
   roles: UserRole[]
 ): Promise<void> {
-  const idToken = await getRequiredIdToken();
-  const response = await fetch("/api/admin/accounts", {
+  const response = await requestJson("/api/admin/accounts", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
     body: JSON.stringify({ loginId, password, name, roles }),
   });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to create account");
-  }
+  await assertOk(response, "Failed to create account");
 }
 
 export async function updateAccount(
   uid: string,
   data: { name?: string; roles?: UserRole[] },
 ): Promise<void> {
-  const idToken = await getRequiredIdToken();
-  const response = await fetch(`/api/admin/users/${uid}`, {
+  const response = await requestJson(`/api/admin/users/${uid}`, {
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
     body: JSON.stringify(data),
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || "Failed to update account");
-  }
+  await assertOk(response, "Failed to update account");
 }
 
 export async function changeOwnPassword(newPassword: string): Promise<void> {
-  const idToken = await getRequiredIdToken();
-  const response = await fetch("/api/account/password", {
+  const response = await requestJson("/api/account/password", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
     body: JSON.stringify({ newPassword }),
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || "Failed to change password");
-  }
+  await assertOk(response, "Failed to change password");
 }
 
 // 회원가입 신청 승인/거절 — admin 전용. reject는 Auth 계정과 문서를 삭제한다.
@@ -248,37 +224,19 @@ export async function resolveSignupRequest(
 }
 
 export async function toggleUserActive(uid: string, isActive: boolean): Promise<void> {
-  const idToken = await getRequiredIdToken();
-  const response = await fetch(`/api/admin/users/${uid}/active`, {
+  const response = await requestJson(`/api/admin/users/${uid}/active`, {
     method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
     body: JSON.stringify({ isActive }),
   });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to update account");
-  }
+  await assertOk(response, "Failed to update account");
 }
 
 export async function resetAccountPassword(uid: string): Promise<string> {
-  const idToken = await getRequiredIdToken();
-  const response = await fetch("/api/admin/reset-password", {
+  const response = await requestJson("/api/admin/reset-password", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
     body: JSON.stringify({ uid }),
   });
-
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to reset password");
-  }
-
+  await assertOk(response, "Failed to reset password");
   const data = await response.json();
   return data.newPassword;
 }
