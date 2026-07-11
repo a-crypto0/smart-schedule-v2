@@ -1,14 +1,12 @@
 "use client";
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import { format, parseISO, startOfDay, addDays } from "date-fns";
 import { ko } from "date-fns/locale";
-import { subscribeDashboardClientsForUser } from "@/services/settings.service";
-import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
-import { subscribeTodosByDateRangeForUser } from "@/services/todo.service";
-import { getAssignedClients, getDefaultClientScope } from "@/utils/permissions";
+import { getAssignedClients } from "@/utils/permissions";
 import { canEditScheduling, isWorkerOnlyUser } from "@/utils/roles";
 import { findNextShift } from "@/utils/agenda";
+import { useDashboardData } from "./useDashboardData";
 import { NextShiftHero } from "./NextShiftHero";
 import { DashboardSearch } from "./DashboardSearch";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -141,53 +139,12 @@ function StatCard({ label, value, icon, color }: { label: string; value: string 
 
 export function DashboardView() {
   const { user, isAdmin } = useAuth();
-  const [clients, setClients] = useState<Client[]>([]);
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [todos, setTodos] = useState<Todo[]>([]);
-  // 초기 구독 완료 플래그 — 첫 스냅샷 전에는 스켈레톤 표시
-  const [clientsLoaded, setClientsLoaded] = useState(false);
-  const [schedulesLoaded, setSchedulesLoaded] = useState(false);
-  const [todosLoaded, setTodosLoaded] = useState(false);
+  const { clients, schedules, todos, isLoading, today, todayStr } = useDashboardData(user);
   // 인원/일정이 많을 때 기본 축소 — 더 보기로 펼침
   const [showAllClients, setShowAllClients] = useState(false);
   const [showAllSchedules, setShowAllSchedules] = useState(false);
   const CLIENT_CARD_LIMIT = 6;
   const SCHEDULE_LIMIT = 8;
-
-  const today = useMemo(() => new Date(), []);
-  const todayStr = format(today, "yyyy-MM-dd");
-  const weekEndStr = format(addDays(today, 7), "yyyy-MM-dd");
-
-  useEffect(() => {
-    setClientsLoaded(false);
-    return subscribeDashboardClientsForUser(user, (c) => {
-      setClients(c);
-      setClientsLoaded(true);
-    });
-  }, [user]);
-
-  const clientScope = useMemo(
-    () => user ? getDefaultClientScope(user, clients) : [],
-    [user, clients],
-  );
-
-  useEffect(() => {
-    setSchedulesLoaded(false);
-    setTodosLoaded(false);
-    const unsubs = [
-      subscribeSchedulesByDateRangeForUser(todayStr, weekEndStr, user, clientScope, (s) => {
-        setSchedules(s);
-        setSchedulesLoaded(true);
-      }),
-      subscribeTodosByDateRangeForUser(todayStr, todayStr, user, clientScope, (t) => {
-        setTodos(t);
-        setTodosLoaded(true);
-      }),
-    ];
-    return () => unsubs.forEach((u) => u());
-  }, [todayStr, weekEndStr, user, clientScope]);
-
-  const isLoading = !(clientsLoaded && schedulesLoaded && todosLoaded);
 
   const assignedClients = useMemo(
     () => getAssignedClients(user, clients),
