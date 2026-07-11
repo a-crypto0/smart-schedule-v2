@@ -5,13 +5,12 @@ import { SERVICES } from "@/constants";
 import { buildScheduleAuditLog } from "@/utils/auditLog";
 import { bumpReportSources, monthKeysFromDates } from "@/lib/reportCache";
 import { consumeMutationRateLimit } from "@/lib/mutationRateLimit";
-import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
+import { type TimeSlot } from "@/utils/overlap";
 import { hasRole } from "@/utils/roles";
+import { validateSchedule } from "@/utils/scheduleValidation";
 import {
   allocateTypeADayBonusMinutes,
   calcWork,
-  getDailyLimitHours,
-  isDailyLimitHard,
   isTypeABonusService,
 } from "@/utils/workCalculation";
 import {
@@ -275,33 +274,6 @@ export async function POST(request: NextRequest) {
         }
 
         plannedSchedules = plannedSchedules.filter((schedule) => schedule.id !== item.id);
-        const slot = {
-          date: item.date,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          isOvernightEnd: item.isOvernightEnd ?? false,
-          workerId: item.workerId,
-          clientId: item.clientId,
-          service: item.service,
-          id: item.id,
-        };
-        const slots = plannedSchedules.map((schedule) => ({
-          date: schedule.date,
-          startTime: schedule.startTime,
-          endTime: schedule.endTime,
-          isOvernightEnd: schedule.isOvernightEnd ?? false,
-          workerId: schedule.workerId,
-          clientId: schedule.clientId,
-          service: schedule.service,
-          id: schedule.id,
-        }));
-        // 지원인력 시간 겹침은 다른 근무 + 본인의 주거코치 근무까지 함께 검사한다.
-        if (
-          checkWorkerOverlap(slot, [...slots, ...coachShiftSlots]).hasOverlap ||
-          checkClientOverlap(slot, slots).hasOverlap
-        ) {
-          throw new Error("schedule-overlap");
-        }
 
         const splitBonusAtMidnight = client.splitBonusAtMidnight === true;
         const result = calcWork({
@@ -312,28 +284,36 @@ export async function POST(request: NextRequest) {
           isOvernightEnd: item.isOvernightEnd ?? false,
           splitBonusAtMidnight,
         }, holidaySet);
-        let hasWarning = false;
-        const limitHours = getDailyLimitHours(item.service);
-        if (limitHours !== undefined) {
-          const sameServiceHours = plannedSchedules
-            .filter((schedule) =>
-              schedule.date === item.date &&
-              schedule.workerId === item.workerId &&
-              schedule.service === item.service
-            )
-            .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-          if (sameServiceHours + result.effectiveHours > limitHours) {
-            if (isDailyLimitHard(item.service)) throw new Error("daily-limit-exceeded");
-            hasWarning = true;
-          }
-        }
+
+        // 돌봄코치 연간 사용량은 해당 연도 전체 계획 근무(annualPlannedSchedules)로 계산한다.
+        let careCoach: { annualLimit: number; usedHours: number } | undefined;
         if (item.service === "돌봄코치") {
-          const year = item.date.slice(0, 4);
-          const annualKey = `${year}:${item.clientId}`;
-          const annualLimit = resolveCareCoachAnnualLimit(client);
-          const annual = calcCareCoachUsedHours(item.clientId, annualPlannedSchedules.get(annualKey) ?? []);
-          if (annual + result.effectiveHours > annualLimit) throw new Error("annual-limit-exceeded");
+          const annualKey = `${item.date.slice(0, 4)}:${item.clientId}`;
+          careCoach = {
+            annualLimit: resolveCareCoachAnnualLimit(client),
+            usedHours: calcCareCoachUsedHours(item.clientId, annualPlannedSchedules.get(annualKey) ?? []),
+          };
         }
+
+        // 겹침(지원인력은 본인 주거코치 근무 포함)·일일 한도·연간 한도를 공용 검증으로 처리.
+        const validation = validateSchedule({
+          candidate: {
+            id: item.id,
+            date: item.date,
+            startTime: item.startTime,
+            endTime: item.endTime,
+            isOvernightEnd: item.isOvernightEnd ?? false,
+            workerId: item.workerId,
+            clientId: item.clientId,
+            service: item.service,
+          },
+          effectiveHours: result.effectiveHours,
+          existing: plannedSchedules,
+          extraWorkerSlots: coachShiftSlots,
+          careCoach,
+        });
+        if (!validation.ok) throw new Error(validation.hardError!.code);
+        const hasWarning = validation.warnings.some((w) => w.code === "daily-limit-warning");
 
         const ref: DocumentReference = item.id
           ? db.collection("schedules").doc(item.id)
