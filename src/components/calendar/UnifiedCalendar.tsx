@@ -18,7 +18,7 @@ import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
 import { saveSchedule, saveSchedulesBatch, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation, deleteSchedulesBatch } from "@/services/schedule.service";
 import { toggleTodoDone, saveTodo, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
-import { saveHouseCoachShift } from "@/services/house-coach.service";
+import { saveHouseCoachShift, fetchHouseCoachShiftsForMutationDate } from "@/services/house-coach.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { MonthCopyPanel } from "./MonthCopyPanel";
 import { VoucherAutoFillPanel } from "./VoucherAutoFillPanel";
@@ -27,10 +27,10 @@ import { SummaryPanel } from "./SummaryPanel";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient, isTimeOverlap } from "@/utils/permissions";
 import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from "@/utils/roles";
-import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
+import { validateSchedule, houseCoachShiftToWorkerSlot } from "@/utils/scheduleValidation";
+import { calcCareCoachUsedHours, resolveCareCoachAnnualLimit } from "@/utils/scheduleMutation";
 import { buildAdjustmentChecker } from "@/utils/patternDeviation";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
-import { calcCareCoachAnnualStats } from "@/utils/carryover";
+import { calcWork } from "@/utils/workCalculation";
 import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/utils/todoFilters";
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
@@ -401,34 +401,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     try {
       if (drag.type === "schedule") {
         const item = drag.item as Schedule;
-        const validationSchedules = await fetchSchedulesForMutationDate(targetDate);
-        const targetDateSlots = validationSchedules.map((s) => ({
-          date: s.date,
-          startTime: s.startTime,
-          endTime: s.endTime,
-          isOvernightEnd: s.isOvernightEnd ?? false,
-          workerId: s.workerId,
-          clientId: s.clientId,
-          service: s.service,
-          id: s.id,
-        }));
-
-        const newSlot = {
-          date: targetDate,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          isOvernightEnd: item.isOvernightEnd ?? false,
-          workerId: item.workerId,
-          clientId: item.clientId,
-          service: item.service,
-          id: copy ? undefined : id, // 이동 시 자기 자신 제외 (같은 날짜 복사본 방지)
-        };
-
-        const workerResult = checkWorkerOverlap(newSlot, targetDateSlots);
-        if (workerResult.hasOverlap) { toast.error(workerResult.message); return; }
-
-        const clientResult = checkClientOverlap(newSlot, targetDateSlots);
-        if (clientResult.hasOverlap) { toast.error(clientResult.message); return; }
+        // 겹침·한도 검사 데이터: 대상 날짜 ±1일 근무 + 본인 주거코치 근무(서버와 동일).
+        const [validationSchedules, coachShifts] = await Promise.all([
+          fetchSchedulesForMutationDate(targetDate),
+          fetchHouseCoachShiftsForMutationDate(targetDate),
+        ]);
 
         const calc = calcWork({
           date: targetDate,
@@ -437,44 +414,42 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           service: item.service,
           isOvernightEnd: item.isOvernightEnd ?? false,
         }, holidaySet);
-        const limitH = getDailyLimitHours(item.service);
-        if (limitH !== undefined) {
-          const todayHours = validationSchedules
-            .filter((schedule) =>
-              schedule.id !== (copy ? undefined : id) &&
-              schedule.date === targetDate &&
-              schedule.workerId === item.workerId &&
-              schedule.service === item.service
-            )
-            .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-          if (todayHours + calc.effectiveHours > limitH) {
-            const msg = `일일 ${limitH}시간을 초과합니다.`;
-            if (isDailyLimitHard(item.service)) {
-              toast.error(msg);
-              return;
-            }
-            // 소프트 한도: 경고만 표시하고 저장은 진행 — hasWarning 플래그는 서버가 재산출한다.
-            toast(msg, { icon: "⚠️" });
-          }
-        }
-        if (copy && item.service === "돌봄코치") {
+
+        // 돌봄코치 연간(이동·복사 모두, 서버 기준) — 이동은 본인 제외, 복사는 신규라 미제외.
+        let careCoach: { annualLimit: number; usedHours: number } | undefined;
+        if (item.service === "돌봄코치") {
           const client = clients.find((entry) => entry.id === item.clientId);
           if (client) {
-            const annualLimit = client.돌봄코치AnnualLimit ?? 240;
             const annualSchedules = await fetchSchedulesForYearValidation(year);
-            const { remainingAnnual } = calcCareCoachAnnualStats(
-              item.clientId,
-              annualLimit,
-              [],
-              annualSchedules,
-              year,
-            );
-            if (remainingAnnual - calc.effectiveHours < 0) {
-              toast.error(`연간 한도 ${annualLimit}h를 초과합니다.`);
-              return;
-            }
+            careCoach = {
+              annualLimit: resolveCareCoachAnnualLimit(client),
+              usedHours: calcCareCoachUsedHours(
+                item.clientId,
+                annualSchedules.filter((s) => s.id !== (copy ? undefined : id)),
+              ),
+            };
           }
         }
+
+        const validation = validateSchedule({
+          candidate: {
+            id: copy ? undefined : id, // 이동 시 자기 자신 제외 (같은 날짜 복사본 방지)
+            date: targetDate,
+            startTime: item.startTime,
+            endTime: item.endTime,
+            isOvernightEnd: item.isOvernightEnd ?? false,
+            workerId: item.workerId,
+            clientId: item.clientId,
+            service: item.service,
+          },
+          effectiveHours: calc.effectiveHours,
+          existing: validationSchedules,
+          extraWorkerSlots: coachShifts.map(houseCoachShiftToWorkerSlot),
+          careCoach,
+        });
+        if (!validation.ok) { toast.error(validation.hardError!.message); return; }
+        // 소프트 한도: 경고만 표시하고 저장은 진행 — hasWarning 플래그는 서버가 재산출한다.
+        for (const w of validation.warnings) toast(w.message, { icon: "⚠️" });
 
         // 쓰기 계약(ScheduleWriteInput) 필드만 전송 — 시간·가산·작성자는 서버가 재산출한다.
         const scheduleData = rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">;
