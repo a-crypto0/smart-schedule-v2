@@ -356,3 +356,17 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
   - `settings/CoachAutoRosterPanel.tsx`(신규): 연차 입력 → 대체/빈칸/52h 미리보기 → `deleteHouseCoachShiftsBatch`+`saveHouseCoachShiftsBatch`. 서버(`/api/house-coach-shifts`) 겹침·마커충돌·겸직 이중배정 검증 상속.
 - **의도적 후속(미착수)**: 서버측 주 52h 하드 가드(현재 클라이언트 미리보기 가드만), 격일제 전용 주 기준(현재 월~일), 활동지원 과거 학습 lookback 개월수 조정.
 - 검증: lint·vitest(47 files/326 tests)·build·smoke:http·`git diff --check` 통과.
+
+### 바우처 3종 확장 + 초과분 처리 전략 (같은 브랜치, 2026-07-11)
+
+바우처 자동 조정을 활동지원뿐 아니라 **장기요양·돌봄코치**까지 확장하고, 부족(초과)분을 **대상자별로** 처리하도록 개선.
+
+- **3개 바우처 상태**(`voucherAutoFill.ts` `computeVouchers`): 활동지원(시간)·장기요양(금액)·**돌봄코치(시간, 연간 한도 기준 + 월 60시간 미만 캡)**. 돌봄코치 유효 잔여 = `min(60 − 월사용, 연간잔여)`(`calcCareCoachAnnualStats` 재사용). 한도가 설정된 바우처만 표시.
+- **잔여 채우기**: 바우처별로 과거 조정 템플릿(같은 kind 서비스)을 빈 날짜에 그리디 배치(각 바우처 한도 내).
+- **초과분 처리 전략**(`ShortfallStrategy` = `selfPay`|`reallocate`|`trim`, 대상자별 `strategyByClient`): 초과 대상은 "조정된(패턴 이탈) 근무"만 뒤쪽부터.
+  - `selfPay`: 초과분 근무를 **자부담** 서비스로 전환(바우처 유지, 초과만 본인 부담).
+  - `reallocate`: **잔여가 가장 많은(한도 대비 비율) 다른 바우처**로 서비스 변경 — 그 바우처가 이 근무를 흡수 가능(한도 내)한 경우만.
+  - `trim`: 초과분 근무 삭제.
+  - 서비스 변경은 `saveSchedulesBatch`로 같은 문서 id를 update(서버가 hours/가산 재산출), 삭제는 `deleteSchedulesBatch`.
+- **UI**(`VoucherAutoFillPanel`): 대상자별 3개 바우처 잔여/초과 표시 + 초과 시 **전략 select(자부담/재배치/축소)** — 선택 시 `useMemo`로 재계산. 추가/변경/축소 카운트 표시.
+- 검증: lint·vitest(47 files/328 tests)·build·smoke:http·`git diff --check` 통과.
