@@ -14,17 +14,14 @@ import {
   deleteHouseCoachShift,
   saveHouseCoachConfig,
   saveHouseCoachShiftsBatch,
-  subscribeHouseCoachConfig,
-  subscribeHouseCoachShiftsByMonth,
 } from "@/services/house-coach.service";
-import { subscribeWorkers } from "@/services/settings.service";
-import { buildHolidaySet, subscribeHolidaysByYear } from "@/services/holiday.service";
+import { useHouseCoachRosterData } from "./useHouseCoachRosterData";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/utils/roles";
 import { scheduleErrorMessage } from "@/utils/scheduleErrorMessage";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type {
-  CoachModalState, Holiday, HouseCoachConfig, HouseCoachPayParams,
+  CoachModalState, HouseCoachConfig, HouseCoachPayParams,
   HouseCoachShift, HouseCoachShiftPreset, Worker,
 } from "@/types";
 import toast from "react-hot-toast";
@@ -56,10 +53,6 @@ export function HouseCoachRosterPanel() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
-  const [shifts, setShifts] = useState<HouseCoachShift[]>([]);
-  const [coaches, setCoaches] = useState<Worker[]>([]);
-  const [config, setConfig] = useState<HouseCoachConfig | null>(null);
-  const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [cellMenu, setCellMenu] = useState<CellMenuState | null>(null);
   const [modal, setModal] = useState<CoachModalState>({ isOpen: false, mode: "create", date: null, data: null });
   const [saving, setSaving] = useState(false);
@@ -67,10 +60,8 @@ export function HouseCoachRosterPanel() {
   const [showAutoRoster, setShowAutoRoster] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => subscribeHouseCoachShiftsByMonth(year, month, setShifts), [year, month]);
-  useEffect(() => subscribeWorkers((all) => setCoaches(all.filter((w) => hasRole(w, "coach")))), []);
-  useEffect(() => subscribeHouseCoachConfig(setConfig), []);
-  useEffect(() => subscribeHolidaysByYear(year, setHolidays), [year]);
+  // 데이터 구독(근무·코치·config·공휴일)은 훅으로 분리 — 파생 holidaySet/presets 포함
+  const { shifts, coaches, config, holidaySet, presets } = useHouseCoachRosterData({ year, month });
 
   useEffect(() => {
     if (!cellMenu) return;
@@ -81,8 +72,6 @@ export function HouseCoachRosterPanel() {
     return () => document.removeEventListener("mousedown", handler);
   }, [cellMenu]);
 
-  const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
-  const presets = useMemo(() => config?.presets ?? [], [config]);
   const daysInMonth = new Date(year, month, 0).getDate();
   const days = useMemo(() => Array.from({ length: daysInMonth }, (_, i) => {
     const date = `${year}-${pad2(month)}-${pad2(i + 1)}`;
