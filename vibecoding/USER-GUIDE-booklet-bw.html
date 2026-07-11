@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>vibecoding 사용설명서 — 흑백 인쇄용</title>
+<style>
+  :root{
+    --ink:#1d2433; --ink-soft:#4a5468; --line:#dfe3ea;
+    --accent:#3d4ea8; --accent-soft:#eef0fb;
+    --warn:#b5582a; --warn-soft:#fbefe6;
+    --ok:#2f7d52; --ok-soft:#e9f4ee;
+    --paper:#ffffff; --bubble-me:#3d4ea8; --bubble-sys:#f1f3f8;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","맑은 고딕",sans-serif;
+    color:var(--ink); line-height:1.62; background:#aeb4c2; font-size:10.5pt;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ── 페이지 (화면=A4 시트 모양) ── */
+  .page{
+    width:210mm; min-height:297mm; background:var(--paper);
+    margin:8mm auto; padding:18mm 16mm; position:relative;
+    box-shadow:0 4px 18px rgba(0,0,0,.22); overflow:visible;
+  }
+
+  /* ── 인쇄: 자연 흐름 + 시트당 한 섹션, 넘치면 다음 장으로 ── */
+  @page{ size:A4 portrait; margin:14mm 13mm 16mm; }
+  @media print{
+    *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    body{ background:#fff; font-size:10pt; }
+    .page{ width:auto; min-height:0; margin:0; padding:0; box-shadow:none;
+           page-break-after:always; overflow:visible; }
+    .page:last-child{ page-break-after:auto; }
+    .cover{ break-before:auto; min-height:255mm; }
+    .cover-inner{ min-height:0; padding:24mm 12mm; }
+    a{ color:var(--ink); text-decoration:none; }
+    .runfoot{ position:fixed; bottom:5mm; left:0; right:0; text-align:center;
+              font-size:7.5pt; color:#aaa; }
+  }
+  .runfoot{ display:none; }
+  .pfoot{ display:none; }   /* 페이지번호 푸터 비활성(어긋남 방지) */
+
+  /* ── 표지 ── */
+  .cover{ background:linear-gradient(150deg,#2b3576 0%,#3d4ea8 55%,#5566c4 100%); color:#fff; }
+  .cover-inner{ padding:34mm 16mm; display:flex; flex-direction:column; min-height:261mm; }
+  .cover .kicker{ font-size:11pt; letter-spacing:.25em; opacity:.8; }
+  .cover h1{ font-size:38pt; line-height:1.15; margin:6mm 0 0; font-weight:800; letter-spacing:-.01em; }
+  .cover .sub{ font-size:14pt; opacity:.92; margin-top:8mm; font-weight:500; line-height:1.5; }
+  .cover .tag{ margin-top:auto; }
+  .cover .tag p{ margin:2px 0; opacity:.85; font-size:10pt; }
+  .cover .badge{ display:inline-block; border:1.5px solid rgba(255,255,255,.6); border-radius:999px;
+                 padding:4px 16px; font-size:9.5pt; letter-spacing:.05em; margin-top:4mm; }
+  .cover .flowline{ font-size:10pt; opacity:.85; margin-top:12mm; line-height:2; }
+
+  /* ── 제목 ── */
+  h2.chap{ font-size:19pt; font-weight:800; color:var(--accent); margin:0 0 2mm; letter-spacing:-.01em; }
+  h2.chap.sub{ font-size:15pt; }
+  .chap-no{ display:inline-block; background:var(--accent); color:#fff; font-size:9.5pt;
+            border-radius:6px; padding:2px 10px; font-weight:700; margin-bottom:3.5mm; letter-spacing:.05em; }
+  .chap-lead{ color:var(--ink-soft); font-size:10.5pt; margin:0 0 6mm; border-left:3px solid var(--accent); padding-left:4mm; }
+  h3{ font-size:12.5pt; font-weight:700; margin:5.5mm 0 1.5mm; color:var(--ink); }
+  h3 .em{ color:var(--accent); }
+  p{ margin:0 0 2.5mm; }
+  strong{ color:var(--ink); font-weight:700; }
+  .hl{ background:linear-gradient(transparent 60%, #fff2a8 60%); padding:0 1px; font-weight:600; }
+
+  /* ── 표 ── */
+  table{ width:100%; border-collapse:collapse; margin:2.5mm 0 4mm; font-size:9.6pt; }
+  th,td{ border:1px solid var(--line); padding:4px 8px; text-align:left; vertical-align:top; }
+  th{ background:var(--accent-soft); color:var(--accent); font-weight:700; }
+
+  /* ── 명령어 카드 (압축) ── */
+  .cmd{ border:1px solid var(--line); border-radius:10px; padding:4mm 5mm; margin:0 0 4mm;
+        break-inside:avoid; page-break-inside:avoid; background:#fff; }
+  .cmd-head{ display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:.5mm; }
+  .cmd-name{ font-size:13pt; font-weight:800; color:var(--accent); }
+  .cmd-owner{ font-size:9pt; color:var(--ink-soft); background:var(--accent-soft); border-radius:6px; padding:1px 9px; }
+  .cmd-oneline{ font-weight:600; margin:.6mm 0 1.5mm; }
+  .cmd .label{ font-size:8.4pt; font-weight:800; letter-spacing:.06em; color:var(--accent);
+               text-transform:uppercase; display:block; margin:2.4mm 0 1mm; }
+  .say{ background:var(--ok-soft); border-radius:7px; padding:2px 9px; display:inline-block;
+        margin:1.5px 4px 1.5px 0; font-size:9.4pt; }
+  .result{ font-size:9.3pt; color:var(--ink-soft); }
+
+  /* 예시 대화 (압축) */
+  .ex{ background:#f7f8fb; border:1px solid var(--line); border-radius:8px; padding:2.6mm 4mm; margin:1.4mm 0 0; break-inside:avoid; }
+  .ex .who{ font-size:8.3pt; font-weight:700; color:var(--ink-soft); margin-bottom:.8mm; }
+  .bubble{ margin:1.3mm 0; display:flex; }
+  .bubble.me{ justify-content:flex-end; }
+  .bubble .msg{ max-width:84%; padding:4px 10px; border-radius:13px; font-size:9.3pt; line-height:1.48; }
+  .bubble.me .msg{ background:var(--bubble-me); color:#fff; border-bottom-right-radius:4px; }
+  .bubble.sys .msg{ background:var(--bubble-sys); color:var(--ink); border-bottom-left-radius:4px; }
+  .name{ font-size:7.6pt; color:#9aa1b1; align-self:flex-end; margin:0 6px; }
+
+  /* 박스 */
+  .box{ border-radius:9px; padding:3mm 4.5mm; margin:3mm 0; break-inside:avoid; }
+  .box.warn{ background:var(--warn-soft); border:1px solid #f0d3c0; }
+  .box.tip{ background:var(--ok-soft); border:1px solid #cfe7d9; }
+  .box.note{ background:var(--accent-soft); border:1px solid #d6dbf4; }
+  .box .bt{ font-weight:800; display:block; margin-bottom:1.2mm; }
+  .box.warn .bt{ color:var(--warn); }
+  .box.tip .bt{ color:var(--ok); }
+  .box.note .bt{ color:var(--accent); }
+  .box ul{ margin:1mm 0 0; padding-left:5mm; }
+  .box li{ margin:.8mm 0; }
+
+  ul.clean{ padding-left:5mm; margin:1.5mm 0 3mm; }
+  ul.clean li{ margin:1.2mm 0; }
+
+  /* 목차 */
+  .toc{ font-size:11pt; }
+  .toc-item{ display:flex; align-items:baseline; margin:3.4mm 0; }
+  .toc-item .n{ color:var(--accent); font-weight:800; width:13mm; flex:none; }
+  .toc-item .t{ font-weight:700; }
+  .toc-item .t em{ color:var(--ink-soft); font-weight:400; font-style:normal; }
+
+  .mentor{ background:#fff8ed; border:1px solid #f3e2c2; border-radius:9px; padding:3mm 4.5mm; margin:3mm 0; break-inside:avoid; }
+  .mentor .bt{ font-weight:800; color:#9a6a1a; display:block; margin-bottom:1.2mm; }
+
+  .flow{ background:#0f1530; color:#dfe4f5; border-radius:10px; padding:5mm 6mm; font-size:9.8pt; line-height:2; }
+  .flow b{ color:#fff; }
+  .flow .arr{ color:#7f8cd6; }
+
+  .lede-num{ font-size:12.5pt; font-weight:800; color:var(--accent); }
+  /* ===== 흑백 인쇄 전용 오버라이드 (어두운 영역 → 흰 바탕+검정) ===== */
+  :root{
+    --ink:#000; --ink-soft:#333; --line:#9a9a9a;
+    --accent:#000; --accent-soft:#ededed;
+    --warn:#000; --warn-soft:#f2f2f2;
+    --ok:#000; --ok-soft:#f2f2f2;
+    --bubble-sys:#ededed;
+  }
+  body{ background:#fff !important; color:#000; }
+  .page{ box-shadow:none; }
+  .cover{ background:#fff; color:#000; border-top:6px solid #000; border-bottom:6px solid #000; }
+  .cover .kicker{ opacity:1; color:#333; }
+  .cover h1{ color:#000; }
+  .cover .sub{ opacity:1; }
+  .cover .badge{ border-color:#000; color:#000; }
+  .cover .flowline{ opacity:1; color:#222; }
+  .cover .tag p{ opacity:1; color:#333; }
+  .chap-no{ background:#000; color:#fff; }
+  h2.chap{ color:#000; }
+  .chap-lead{ border-left-color:#000; color:#222; }
+  h3 .em, .lede-num, .cmd-name, .cmd .label{ color:#000; }
+  .hl{ background:none; font-weight:700; border-bottom:2px solid #000; padding:0; }
+  th{ background:#e6e6e6; color:#000; }
+  .cmd-owner, .say{ background:#ededed; color:#000; border:1px solid #bdbdbd; }
+  .box.warn, .box.tip, .box.note{ background:#f2f2f2; border:1px solid #999; border-left:5px solid #000; }
+  .box.warn .bt, .box.tip .bt, .box.note .bt{ color:#000; }
+  .mentor{ background:#f2f2f2; border:1px solid #999; border-left:5px solid #000; }
+  .mentor .bt{ color:#000; }
+  .bubble.me .msg{ background:#fff; color:#000; border:1.6px solid #000; }
+  .bubble.sys .msg{ background:#ededed; color:#000; border:1px solid #bdbdbd; }
+  .flow{ background:#fff; color:#000; border:1.6px solid #000; }
+  .flow b{ color:#000; }
+  .flow .arr{ color:#555; }
+  .toc-item .n{ color:#000; }
+  @media print{ body{ background:#fff; } }
+</style>
+</head>
+<body>
+<div class="runfoot">vibecoding 사용설명서 · 비개발자를 위한 자연어 개발 시스템</div>
+
+<!-- ════════ 표지 ════════ -->
+<section class="page cover">
+  <div class="cover-inner">
+    <div class="kicker">VIBECODING · 사용설명서</div>
+    <h1>말하면<br>만들어집니다</h1>
+    <div class="sub">코딩을 몰라도, 평소 말하듯 요청하면<br>16명의 전문가가 프로그램을 완성합니다.</div>
+    <span class="badge">비개발자를 위한 자연어 개발 시스템</span>
+    <div class="flowline">"○○ 만들고 싶어" &nbsp;→&nbsp; 기획 &nbsp;→&nbsp; 디자인 &nbsp;→&nbsp; 코딩 &nbsp;→&nbsp; 검증 &nbsp;→&nbsp; 배포 🎉</div>
+    <div class="tag">
+      <p>이 책자는 vibecoding 시스템을 처음 쓰는 분을 위한 안내서입니다.</p>
+      <p>당신의 직책은 <b>CEO</b> — 최종 결정권자입니다.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ════════ 목차 ════════ -->
+<section class="page">
+  <span class="chap-no">목차</span>
+  <h2 class="chap">무엇을 담았나요</h2>
+  <p class="chap-lead">코딩 과정을 몰라도 괜찮습니다. 앞에서부터 한 장씩 읽으면, 무엇을 어떻게 말해야 하는지 자연스럽게 익히도록 구성했습니다.</p>
+
+  <div class="toc">
+    <div class="toc-item"><span class="n">01</span><span class="t">이 시스템은 무엇인가 <em>— 목적과 작동 원리</em></span></div>
+    <div class="toc-item"><span class="n">02</span><span class="t">누가 쓰나 <em>— 당신은 'CEO'입니다</em></span></div>
+    <div class="toc-item"><span class="n">03</span><span class="t">무엇이 좋은가 <em>— 7가지 특징</em></span></div>
+    <div class="toc-item"><span class="n">04</span><span class="t">명령어 사전 <em>— 15개 · 디자인 수정법 · 시뮬레이션 점검</em></span></div>
+    <div class="toc-item"><span class="n">05</span><span class="t">회의 참여법 <em>— 의견·반대·새 기능 내는 법</em></span></div>
+    <div class="toc-item"><span class="n">06</span><span class="t">주의할 점 <em>— 꼭 알아둘 경계선</em></span></div>
+    <div class="toc-item"><span class="n">07</span><span class="t">완성도를 높이는 노하우 10가지</span></div>
+    <div class="toc-item"><span class="n">08</span><span class="t">쓸수록 당신에게 맞춰 자란다 <em>— 스킬 자가 성장</em></span></div>
+    <div class="toc-item"><span class="n">09</span><span class="t">이론에 근거해 판단한다 <em>— 내장 지식 베이스 & 보안·배포 강화</em></span></div>
+    <div class="toc-item"><span class="n">10</span><span class="t">한눈에 보는 전체 흐름 · 부록</span></div>
+  </div>
+
+  <div class="box note" style="margin-top:10mm;">
+    <span class="bt">💡 코딩을 전혀 몰라도 됩니다</span>
+    이 시스템의 핵심은 "명령어 암기"가 아니라 <b>"평소 말로 요청하기"</b>입니다.
+    명령어(/로 시작하는 단어)는 참고용일 뿐, 외울 필요가 없습니다. 그냥 한국어로 말하면 됩니다.
+  </div>
+</section>
+
+<!-- ════════ 01 목적 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 01</span>
+  <h2 class="chap">이 시스템은 무엇인가</h2>
+  <p class="chap-lead">"만들고 싶다"는 한 문장을, 검증된 프로그램까지 데려가는 것 — 그것이 vibecoding의 목적입니다.</p>
+
+  <p>vibecoding은 코딩 지식이 전혀 없는 사람도 평소 말하듯 요청하면, 🧭 <strong>파일럿</strong>이 그 뜻을 알아채고
+  <strong>16명의 전문 페르소나</strong>(기획·디자인·개발·검증 담당자)에게 일을 나눠 맡기는 시스템입니다.</p>
+
+  <h3>당신은 명령어를 외울 필요가 없습니다</h3>
+  <p>그냥 이렇게 말하면, 알맞은 담당자가 받습니다.</p>
+  <table>
+    <tr><th style="width:48%">이렇게 말하면</th><th>이 담당자가 받습니다</th></tr>
+    <tr><td>"가계부 앱 만들고 싶어"</td><td>📋 기획자</td></tr>
+    <tr><td>"에러 나는데 안 돼"</td><td>🔧 수리공</td></tr>
+    <tr><td>"이거 잘 만든 거 맞아?"</td><td>🕵️ 감사관</td></tr>
+    <tr><td>"어디까지 했더라?"</td><td>🧭 파일럿 (이어서)</td></tr>
+  </table>
+
+  <h3>작동 원리 — <span class="em">한 줄로</span></h3>
+  <div class="flow" style="line-height:1.9;">
+    당신 &nbsp;<span class="arr">──말로 요청──▶</span>&nbsp; <b>🧭 파일럿</b> &nbsp;<span class="arr">──적임자에게 배정──▶</span>&nbsp; <b>담당 페르소나</b> &nbsp;<span class="arr">──실행──▶</span>&nbsp; <b>결과 보고</b>
+  </div>
+  <p style="margin-top:3.5mm;">시스템은 항상 <span class="hl">"누가 · 무슨 일을 · 어떻게"</span> 하는지 한 줄로 먼저 알려줍니다.
+  예: <code>💻 개발자가 /코딩으로 T003 작업만 진행합니다.</code></p>
+
+  <p>목표는 단순히 코드를 뱉는 것이 아니라, <strong>기획 → 디자인 → 코딩 → 검증 → 배포</strong>의 전 과정을
+  <strong>누락·과잉·범위 이탈 없이</strong> 통과시키는 것입니다.</p>
+</section>
+
+<!-- ════════ 02 사용자 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 02</span>
+  <h2 class="chap">누가 쓰나 — 당신은 'CEO'입니다</h2>
+  <p class="chap-lead">이 시스템은 '혼자 만들지만 혼자 판단하기는 불안한 사람'을 위해 설계되었습니다.</p>
+
+  <table>
+    <tr><th style="width:42%">이런 분에게 맞습니다</th><th>이유</th></tr>
+    <tr><td>코딩을 모르는 비개발자</td><td>모든 대화·문서·보고가 비개발자 눈높이의 한국어로 진행됩니다</td></tr>
+    <tr><td>혼자 만들지만 판단이 불안한 사람</td><td>16명이 서로 견제·검증합니다 — 한 사람 생각만으로 결정하지 않습니다</td></tr>
+    <tr><td>"어디부터?"가 막막한 사람</td><td>기획자가 <b>목표 1문장 + 핵심기능 3개 + 안 만들 것</b>부터 정리합니다</td></tr>
+    <tr><td>만들다 멈추기를 반복하는 사람</td><td>진행 상태를 저장해, "이어서"라는 한마디로 정확히 재개합니다</td></tr>
+  </table>
+
+  <div class="box note">
+    <span class="bt">👑 당신의 공식 직책은 'CEO'입니다</span>
+    최종 결정권자는 항상 당신입니다. 시스템은 당신을 <b>대신해 일하지만</b>, 당신을 <b>대신해 결정하지는 않습니다.</b>
+    중요한 갈림길에서는 추측하지 않고 반드시 당신에게 <b>묻습니다.</b>
+  </div>
+
+  <h3>16명은 어떤 사람들인가</h3>
+  <table>
+    <tr><th style="width:24%">그룹</th><th>구성원 (역할)</th></tr>
+    <tr><td>🔨 제작 (6)</td><td>기획자 · 디자이너 · 개발자 · 수리공 · 정리담당 · 관리인</td></tr>
+    <tr><td>🔭 제안 (1)</td><td>개척자 — 확장 아이디어만 기록 (끼어들지 않음)</td></tr>
+    <tr><td>🔍 견제 (4)</td><td>검수자 · 사용자대표 · 반론자 · 감사관 (읽기 전용 · 거부권 없음)</td></tr>
+    <tr><td>🧭 조율 (2)</td><td>파일럿(배정) · 수석(분쟁 중재 · 회의 주재)</td></tr>
+    <tr><td>🎓 성장 (1)</td><td>멘토 — 프로그램이 아니라 <b>당신</b>을 보고 코칭</td></tr>
+    <tr><td>🔎 외부 전문가 (2)</td><td>자문가 · 정보원 — 도메인 자문 · 외부 정보 수집 (읽기 전용 · 결정권 없음)</td></tr>
+  </table>
+  <p><strong>핵심 설계:</strong> 만드는 사람 · 가능성을 보는 사람 · 평가하는 사람을 <span class="hl">일부러 분리</span>했습니다.
+  그래서 만든 사람이 자기 결과를 스스로 합격시키는 일이 생기지 않습니다.</p>
+</section>
+
+<!-- ════════ 03 특징 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 03</span>
+  <h2 class="chap">무엇이 좋은가 — 7가지 특징</h2>
+  <p class="chap-lead">같은 작업이라도, 이 시스템은 비개발자가 가장 자주 사고 나는 지점을 구조로 막아줍니다.</p>
+
+  <h3><span class="lede-num">①</span> 명령어를 몰라도 된다</h3>
+  <p>평소 말로 하면 파일럿이 알맞은 담당자에게 배정하고, 누가·무슨 명령으로·무엇을 하는지 먼저 한 줄로 선언합니다.</p>
+
+  <h3><span class="lede-num">②</span> 혼자 만들지 않는다</h3>
+  <p>16명이 서로 견제합니다. 견제 담당(검수자·반론자·감사관 등)은 <b>읽기만</b> 하고 코드를 고치지 않으며, 거부권도 없습니다 — 압박이 아니라 점검입니다.</p>
+
+  <h3><span class="lede-num">③</span> 수정 범위를 대신 제한해 준다 (모듈 격리)</h3>
+  <p>화면 · 로직 · 데이터를 <b>모듈로 격리</b>하고 요청과 직접 관련된 줄만 고쳐, 비개발자가 가장 두려워하는 <span class="hl">"고치다 다 망가뜨림"</span>을 구조로 막습니다.</p>
+
+  <h3><span class="lede-num">④</span> 누락도 과잉도 막는다</h3>
+  <p><b>과잉</b>은 'YAGNI'로(요청 안 한 건 안 만듦), <b>누락</b>은 '요구원장'으로(말한 요구를 번호로 박제·추적) 막습니다.</p>
+
+  <h3><span class="lede-num">⑤</span> 멈춰도 이어진다</h3>
+  <p>한도에 걸리거나 "그만"이라고 해도 진행 상태가 저장됩니다. <b>"이어서 해줘"</b> 한마디면 정확히 그 지점부터 재개합니다.</p>
+
+  <h3><span class="lede-num">⑥</span> 모든 결정에 회의록이 남는다</h3>
+  <p>중요한 결정은 회의를 거치고 <b>"회의록 없이 결재 없음"</b>이 원칙입니다. "왜 이렇게 결정했지?"를 항상 되짚을 수 있습니다.</p>
+
+  <h3><span class="lede-num">⑦</span> 쓸수록 당신에게 맞춰 자란다</h3>
+  <p>프로젝트가 끝나면 실수·개선점을 모아 <b>"스킬 업데이트 해줘"</b> 한마디로 시스템 자신을 보강합니다. 쓸수록 <span class="hl">당신의 습관과 분야에 맞춰지는</span> 도구가 됩니다. <span style="font-size:9pt;color:var(--ink-soft);">(자세히 → 8장)</span></p>
+
+  <div class="box tip">
+    <span class="bt">🔒 안심 포인트</span> 코드를 읽지 못해도 됩니다. 시스템이 <b>① 무엇을 고칠지 미리 선언</b>하고 <b>② 끝나면 한국어로 보고</b>하며 <b>③ 되돌릴(롤백) 근거</b>를 남기기 때문입니다.
+  </div>
+</section>
+
+<!-- ════════ 04-1 명령어: 시작 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 04</span>
+  <h2 class="chap">명령어 사전 — 15개</h2>
+  <p class="chap-lead">외울 필요는 없지만 '누가 무슨 일을 하는지' 알면 더 정확히 요청할 수 있습니다. 각 명령어는 <b>① 한마디 ② 이렇게 말하면 ③ 실제 예시 ④ 결과</b>로 정리했습니다.</p>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/아이디어</span><span class="cmd-owner">📋 기획자</span></div>
+    <div class="cmd-oneline">막연한 생각을 '목표 1문장 + 핵심기능 3개 + 안 만들 것'으로 정리합니다.</div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"○○ 만들고 싶어"</span><span class="say">"이런 거 가능해?"</span><span class="say">"다음 버전 키우고 싶어"</span>
+    <span class="label">실제 예시</span>
+    <div class="ex">
+      <div class="bubble me"><div class="msg">아이들 받아쓰기 연습시키는 앱 만들고 싶어</div></div>
+      <div class="bubble sys"><div class="msg">📋 기획자: <b>목표</b> = 초등 저학년이 혼자 받아쓰기를 연습하는 웹앱 / <b>핵심기능 3개</b> = 문제 듣기·답 채점·틀린 문제 다시보기 / <b>안 만들 것</b> = 회원가입·통계(다음 버전)</div></div>
+    </div>
+    <span class="label">결과물</span><span class="result">docs/idea.md (아이디어 노트)</span>
+  </div>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/기획</span><span class="cmd-owner">📋 기획자</span></div>
+    <div class="cmd-oneline">기술 선택·외부 비용·요구사항 목록을 확정합니다. <b>(확인 게이트 1)</b></div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"기능 정리해줘"</span><span class="say">"뭐부터 해야 해?"</span>
+    <span class="label">실제 예시</span>
+    <div class="ex">
+      <div class="bubble me"><div class="msg">받아쓰기 문제는 어떻게 들려주지?</div></div>
+      <div class="bubble sys"><div class="msg">📋 기획자: 음성 방식에 <b>결정이 필요</b>합니다.<br>(A) 무료 브라우저 음성 — 비용 0, 발음 단조로움<br>(B) 외부 음성 API — 자연스럽지만 <b>비용 발생</b><br>어느 쪽으로 갈까요? (비용 드는 B는 CEO 결재 사안입니다)</div></div>
+    </div>
+    <div class="box note" style="margin:2mm 0; padding:2.5mm 4mm; font-size:9.2pt; line-height:1.55;">
+      <b>💡 기획 착수 전</b> &nbsp;
+      <b>필수</b> — "이 앱을 쓸 사람은 ○○입니다" 한 마디: 👤 사용자대표가 그 눈높이로 검증합니다 &nbsp;/&nbsp;
+      <b>필요시</b> — "전문가 자문 요청해줘": 🔎 자문가(해석) · 📚 정보원(수집)이 기획에 자문합니다
+    </div>
+    <span class="label">결과물</span><span class="result">docs/plan.md · docs/requirements.md(요구원장) · CLAUDE.md</span>
+  </div>
+</section>
+
+<!-- ════════ 04-2 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 04</span>
+  <h2 class="chap sub">명령어 사전 — 화면과 제작</h2>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/디자인</span><span class="cmd-owner">🎨 디자이너</span></div>
+    <div class="cmd-oneline">화면 모양을 정합니다. 반응형·다크모드·사용성을 표준으로 점검합니다. <b>(확인 게이트 2)</b></div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"화면 디자인 해줘"</span><span class="say">"이런 느낌이면 좋겠어"</span>
+    <span class="label">실제 예시</span>
+    <div class="ex">
+      <div class="bubble me"><div class="msg">아이들이 쓰는 거니까 글씨 크고 버튼 큼직하게</div></div>
+      <div class="bubble sys"><div class="msg">🎨 디자이너: 반영했습니다. 큰 버튼·고대비 색·읽기 쉬운 글꼴로 화면 명세를 만들고, <b>이 화면대로 진행할지</b> 확인 받겠습니다.</div></div>
+    </div>
+    <span class="label">결과물</span><span class="result">docs/design-spec.md (디자인 명세)</span>
+  </div>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/코딩</span><span class="cmd-owner">💻 개발자</span></div>
+    <div class="cmd-oneline">실제로 프로그램을 만듭니다. <b>모듈 골격을 먼저</b> 세운 뒤 작업별로 구현·검증합니다.</div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"만들어줘"</span><span class="say">"구현해줘"</span>
+    <span class="label">실제 예시</span>
+    <div class="ex">
+      <div class="bubble me"><div class="msg">이제 만들어줘</div></div>
+      <div class="bubble sys"><div class="msg">💻 개발자가 /코딩으로 진행합니다. 먼저 <b>모듈 골격</b>(화면·로직·데이터 칸막이)을 세우고, 작업을 T001·T002…로 나눠 하나씩 만들고 검증합니다.</div></div>
+    </div>
+    <div class="box warn" style="margin:2.5mm 0 0;">
+      <span class="bt">⚠️ "기획에 없던 기능"은 /코딩 직행 금지</span> "이것도 추가해줘"는 <b>/기획부터</b> 다시 거칩니다 — 안 그러면 범위가 샙니다.
+    </div>
+    <span class="label">결과물</span><span class="result">실제 코드 + docs/flow.md(구동흐름도) + docs/module-index.md</span>
+  </div>
+</section>
+
+<!-- ════════ 04-2b 디자인 수정 지정법 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 04</span>
+  <h2 class="chap sub">디자인 수정은 '격자 + 이름표'로</h2>
+  <p class="chap-lead">"여기 좀 더 크게"처럼 막연히 말하면 여러 번 왔다 갔다 하며 시간·비용이 듭니다. 시스템은 화면에 <b>좌표 격자와 이름표</b>를 얹어, 한 번에 정확히 지시하도록 돕습니다.</p>
+
+  <h3>화면에 이렇게 표시됩니다</h3>
+  <ul class="clean">
+    <li><b>격자 가로 = 대문자</b> (A·B·C … H) &nbsp;/&nbsp; <b>격자 세로 = 숫자</b> (1·2 … 5) → 위치는 <span class="hl">A4</span>처럼</li>
+    <li><b>버튼·요소 = 소문자</b> 이름표 (a·b·c …) — 각 버튼 옆에 붙습니다</li>
+  </ul>
+  <p>대문자(위치)와 소문자(버튼)로 자연히 갈려서, 헷갈리지 않습니다.</p>
+
+  <h3>이렇게 말하면 됩니다</h3>
+  <div class="ex">
+    <div class="bubble me"><div class="msg">a를 A4의 f 버튼 뒤로 옮겨줘</div></div>
+    <div class="bubble sys"><div class="msg">🎨 디자이너: a(목표 패널)를 f 뒤(A4 위치)로 옮기고, <b>그 요소만</b> 외과수술식으로 수정했습니다.</div></div>
+  </div>
+  <span class="say">"p를 더 크게"</span><span class="say">"c를 g 뒤로"</span><span class="say">"i를 C2로"</span>
+
+  <div class="box tip" style="margin-top:3mm;">
+    <span class="bt">💡 핵심</span> 이름표(소문자)와 위치(대문자+숫자)로 콕 집으면 AI가 추측하지 않습니다 — <b>반복 왕복·시간 낭비가 사라집니다.</b> 코딩 후 실제 화면을 고칠 때도 같은 방식으로 지시하면 됩니다.
+  </div>
+</section>
+
+<!-- ════════ 04-2b 드래그 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 04</span>
+  <h2 class="chap sub">디자인 수정 — 마우스로 끌어 옮기기 (드래그)</h2>
+  <p class="chap-lead">이름표를 타이핑하는 대신, <b>버튼을 마우스로 직접 끌어다 놓아도</b> 됩니다. "드래그로 보여줘"라고 하면 끌 수 있는 화면이 뜨고, 놓는 순간 위치 명령이 자동으로 만들어져 전송됩니다.</p>
+
+  <h3>이렇게 동작합니다</h3>
+  <ul class="clean">
+    <li><b>끌어서 놓기:</b> 버튼을 원하는 칸으로 끌면 → "<span class="hl">a를 C2 칸으로</span>" 같은 명령이 자동 생성·전송</li>
+    <li><b>한 칸에 여러 개:</b> 한 칸에 버튼을 여럿 넣을 수 있고, 다른 버튼의 <b>왼쪽 = 앞 / 오른쪽 = 뒤</b>로 놓는 위치까지 잡힙니다</li>
+    <li><b>다 옮긴 뒤:</b> <b>"이 배치로 확정"</b>을 누르면 최종 배치 전체가 한 번에 명세로 전달됩니다</li>
+  </ul>
+
+  <div class="box note">
+    <span class="bt">💡 언제 타이핑, 언제 드래그?</span>
+    <ul>
+      <li><b>한두 개</b>만 옮기기 → 이름표 타이핑이 빠름 ("a를 f 뒤로")</li>
+      <li><b>여러 개를 정밀하게</b> 재배치 → 드래그가 편함. 색·크기 같은 세부는 드래그 후 <b>채팅으로 덧붙이면</b> 됩니다 ("방금 옮긴 a, 색은 강조색으로")</li>
+    </ul>
+  </div>
+
+  <div class="box tip">
+    <span class="bt">📌 알아두면 좋은 점</span> 여러 번 옮기다 보면 "○ 뒤로"라고 기준 삼은 버튼이 다른 칸으로 가버릴 수 있어요. 그럴 땐 <b>"이 배치로 확정"</b> 한 번이면 헷갈림 없이 최종 모습 그대로 정리됩니다.
+  </div>
+</section>
+
+<!-- ════════ 04-3 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 04</span>
+  <h2 class="chap sub">명령어 사전 — 고치고 확인하기</h2>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/오류수정</span><span class="cmd-owner">🔧 수리공</span></div>
+    <div class="cmd-oneline">에러를 안전하게 고칩니다. 유사 사례 조회 → 원인 진단 → 격리 수술 순으로.</div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"에러 나"</span><span class="say">"안 돼"</span><span class="say">"느려/버벅여"</span><span class="say">(에러 메시지 붙여넣기)</span>
+    <span class="label">실제 예시</span>
+    <div class="ex">
+      <div class="bubble me"><div class="msg">채점 버튼 누르면 화면이 멈춰</div></div>
+      <div class="bubble sys"><div class="msg">🔧 수리공: 증상을 진단합니다. 원인 후보 3개를 좁혀 <b>관련된 줄만</b> 수술하고, 같은 에러가 또 안 나도록 오류리포트에 기록합니다.</div></div>
+    </div>
+    <div class="box tip" style="margin:2.5mm 0 0;">
+      <span class="bt">💡 "느려요"도 에러입니다</span>
+      "이 줄 지워주세요"라고 하지 말고 <b>증상을 그대로</b> 말해주세요. 근본 원인을 진단합니다.
+    </div>
+    <span class="label">결과물</span><span class="result">고친 코드 + docs/errors.md (오류리포트)</span>
+  </div>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/테스트</span><span class="cmd-owner">✅ 검수자 + 👤 사용자대표</span></div>
+    <div class="cmd-oneline">실제 사용 동선을 따라 직접 돌려봅니다. 버그가 나오면 수리공에게 넘깁니다.</div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"잘 되는지 확인해줘"</span><span class="say">"테스트해줘"</span>
+    <span class="label">실제 예시</span>
+    <div class="ex">
+      <div class="bubble me"><div class="msg">실제로 잘 도는지 봐줘</div></div>
+      <div class="bubble sys"><div class="msg">✅ 검수자: 문제 듣기 → 답 입력 → 채점 → 다시보기 동선을 실제로 실행했습니다. 3개 통과, 1개 이슈 발견 → 🔧 수리공에게 회부.</div></div>
+    </div>
+    <div class="box tip" style="margin:2.5mm 0 0;">
+      <span class="bt">🧪 더 깊게: "시뮬레이션"으로 전 기능 실제 점검 (배포 직전용)</span>
+      <b>"시뮬레이션해줘"</b>라고 하면, 검수자가 앱을 진짜로 띄워 <b>모든 기능을 사람처럼 클릭·입력</b>하고, 데이터가 쌓일 때 느려지는지까지 점검합니다. (보통 테스트보다 무거우니 <b>배포 직전</b>에)
+      <br>· 시작 전 <b>모델 전환 안내</b>가 떠요 — 토큰 절약을 위해 가벼운 모델(Sonnet)로 바꾼 뒤 <b>"이어서"</b>라고 하면 진행합니다.
+      <br>· 끝나면 보고서가 <b>①된 것 ②직접 확인할 것 ③나중에 터질 위험 ④다음 보강</b> 4칸으로 나오고, 마지막에 <b>"다시 Opus로 바꾸세요"</b> 안내로 끝납니다.
+    </div>
+    <span class="label">결과물</span><span class="result">docs/test-report.md (테스트 보고) · 시뮬레이션 시 docs/simulation-report.md</span>
+  </div>
+</section>
+
+<!-- ════════ 04-4 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 04</span>
+  <h2 class="chap sub">명령어 사전 — 감사와 정리</h2>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/코드리뷰</span><span class="cmd-owner">🕵️ 감사관</span></div>
+    <div class="cmd-oneline">코드가 기획대로 됐는지(일치율 %)와 전체 구조를 감사합니다. <b>읽기만 하고 고치진 않습니다.</b></div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"코드 좀 봐줘"</span><span class="say">"잘 짠 거 맞아?"</span>
+    <span class="label">실제 예시</span>
+    <div class="ex">
+      <div class="bubble me"><div class="msg">이거 제대로 만든 거 맞나 한번 봐줘</div></div>
+      <div class="bubble sys"><div class="msg">🕵️ 감사관: 기획 명세와 <b>92% 일치</b>. 어긋난 2건은 정리담당으로, 의심 1건은 수리공으로 회부합니다. (저는 고치지 않습니다)</div></div>
+    </div>
+    <div class="box tip" style="margin:2.5mm 0 0;">
+      <span class="bt">🔍 더 독립적으로: "C모드 / 독립 리뷰"</span>
+      보안·민감정보·핵심 코드처럼 <b>꼭 객관적으로 봐야 할 때</b>는 <b>"독립 리뷰"</b>(C모드)라고 하세요. 시스템이 "새 대화를 여세요" 안내 + <b>[복사 블록]</b>을 줍니다 — <b>킥오프 C모드와 똑같은 방식</b>(복사→새 대화 붙여넣기→결과 복사→돌아와 "리뷰 결과 붙임"). 같은 대화의 감사관은 "내가 본 코드"라 봐주기 쉽지만, 새 대화의 감사관은 <b>처음 보는 남</b>이라 더 날카롭습니다. ⛔ 새 대화에서 "이어서" 금지.
+    </div>
+    <span class="label">결과물</span><span class="result">docs/code-review.md (코드리뷰 보고)</span>
+  </div>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/리팩토링</span><span class="cmd-owner">🧹 정리담당</span></div>
+    <div class="cmd-oneline">회부된 항목만 정리합니다. <b>동작이 바뀌지 않음</b>을 증명하고, 다르면 되돌립니다.</div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"코드 정리해줘"</span><span class="say">"지저분한 것 같아"</span>
+    <span class="label">실제 예시</span>
+    <div class="ex">
+      <div class="bubble sys"><div class="msg">🧹 정리담당: 회부된 2건만 정리했습니다. 정리 전후 <b>동작이 같음</b>을 확인했고, 달랐다면 자동 롤백됩니다. (새 기능은 추가하지 않습니다)</div></div>
+    </div>
+    <span class="label">결과물</span><span class="result">docs/cleanup-report.md (정리 보고)</span>
+  </div>
+</section>
+
+<!-- ════════ 04-5 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 04</span>
+  <h2 class="chap sub">명령어 사전 — 관리와 학습</h2>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/모듈</span><span class="cmd-owner">🗂️ 관리인</span></div>
+    <div class="cmd-oneline">프로그램을 '칸막이(모듈)'로 정리해 어디를 고쳐야 할지 지도를 만듭니다.</div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"어떤 파일 고쳐야 해?"</span><span class="say">"구조 정리"</span>
+    <span class="result" style="display:block;margin-top:1.5mm;">결과물: docs/module-index.md · docs/modules/*</span>
+  </div>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/주석</span><span class="cmd-owner">🗂️ 관리인</span></div>
+    <div class="cmd-oneline">코드에 '[무엇]/[왜]' 한글 설명을 달아줍니다 — 당신의 학습용입니다.</div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"설명 좀 달아줘"</span><span class="say">"주석 붙여줘"</span>
+    <span class="result" style="display:block;margin-top:1.5mm;">결과물: 코드 안 한글 주석 (이미 굳은 코드 위에만)</span>
+  </div>
+
+  <div class="box tip">
+    <span class="bt">🔍 코드를 못 읽어도 검증하는 법 — 보고의 '왜(평어)'</span>
+    /코딩·/오류수정·/코드리뷰·/리팩토링이 끝나면 보고에 <b>핵심 결정을 1~3줄 쉬운 말(평어)로 설명</b>하는 "왜(평어)"가 자동으로 붙습니다. 코드를 한 줄도 안 읽고 <b>"내가 원한 게 맞나"를 판단</b>하게 해주는 장치입니다.
+    <ul>
+      <li>예: <i>"비밀번호는 되돌릴 수 없게 변환해 저장해요(원문 안 남김). 5번 틀리면 30분 잠급니다 — 이 시간 조정 원하면 말씀하세요."</i> → 코드를 몰라도 '30분'이 우리 현장에 맞는지 당신이 판단할 수 있습니다.</li>
+      <li><b>/주석과 다릅니다:</b> /주석은 <b>코드 안에</b> 설명을 적고(학습용), '왜(평어)'는 <b>보고에</b> 붙어 그 자리에서 검증하게 합니다.</li>
+    </ul>
+  </div>
+
+  <div class="box tip">
+    <span class="bt">🗺️ 코드를 못 읽어도 구조를 보는 법 — 둘러보기 &amp; 시각화 (필요할 때만)</span>
+    내 프로그램이 어떻게 생겼고 어떻게 도는지 궁금할 때, 코드를 한 글자도 건드리지 않고 보여주는 두 가지 방법이 있습니다.
+    <ul>
+      <li><b>둘러보기</b> — <i>"코드 둘러보기 해줘"</i>라고 하면 🗂️ 관리인이 <b>"여기서 시작해 → 이게 보이는 화면 → 버튼 누르면 이 부분이 일하고 → 데이터는 여기 저장돼요"</b> 식으로 흐름을 말로 안내합니다.</li>
+      <li><b>시각화</b> — <i>"구조 그림으로 보여줘" · "모듈 지도 시각화해줘"</i>라고 하면 관계가 핵심인 문서(모듈 지도·구동 흐름도)를 <b>트리·그래프 그림</b>으로 그려줍니다. (개별 코드 설명서 같은 줄글 문서는 대상 아님)</li>
+      <li><b>둘 다 "필요할 때만":</b> 평소엔 자동으로 나오지 않고, 말씀하시면 그때만 보여줍니다 (토큰 절약 — 간혹 보는 용도).</li>
+    </ul>
+  </div>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/배포</span><span class="cmd-owner">✅ 검수자</span></div>
+    <div class="cmd-oneline">출고 점검 → 반론자 최종 이의 → 배포 → 실제 주소 확인 → 문서 정리까지 마칩니다.</div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"배포해줘"</span><span class="say">"완성했어, 공유하고 싶어"</span>
+    <span class="label">실제 예시</span>
+    <div class="ex">
+      <div class="bubble me"><div class="msg">이제 다른 사람도 쓰게 올리고 싶어</div></div>
+      <div class="bubble sys"><div class="msg">✅ 검수자: 출고 게이트를 통과했고, 🚩 반론자가 마지막 이의를 검토했습니다. 배포 후 <b>실제 주소</b>로 접속까지 확인하고 사용설명서를 만들어 드립니다.</div></div>
+    </div>
+    <div class="box tip" style="margin:2.5mm 0 0;">
+      <span class="bt">💡 배포할 땐 "그 프로젝트를 만든 계정"으로 로그인돼 있어야 해요</span>
+      앱이 서버(예: Firebase)에 <b>연결되어 작동하는 것</b>과, 그 서버에 <b>배포할 권한</b>은 다릅니다.
+      배포는 그 프로젝트를 <b>직접 만든 계정</b>으로 로그인돼 있어야 합니다 — 다른 계정이면 "권한 없음"이 떠요. 검수자가 계정 확인·전환을 한 단계씩 안내합니다.
+    </div>
+    <span class="label">결과물</span><span class="result">실제 배포 주소 + docs/user-guide.md · docs/changelog.md</span>
+  </div>
+</section>
+
+<!-- ════════ 04-6 이어서 + 회의 명령어 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 04</span>
+  <h2 class="chap sub">명령어 사전 — 이어가기 · 회의</h2>
+
+  <div class="cmd">
+    <div class="cmd-head"><span class="cmd-name">/이어서</span><span class="cmd-owner">🧭 파일럿</span></div>
+    <div class="cmd-oneline">멈췄던 작업의 상태를 읽어 '어디까지 했는지' 브리핑하고 그 지점부터 재개합니다.</div>
+    <span class="label">이렇게 말하면 됩니다</span>
+    <span class="say">"이어서 해줘"</span><span class="say">"어디까지 했지?"</span><span class="say">"그만" → 나중에 "이어서"</span>
+    <span class="label">실제 예시</span>
+    <div class="ex">
+      <div class="bubble me"><div class="msg">어제 하던 거 이어서 하자</div></div>
+      <div class="bubble sys"><div class="msg">🧭 파일럿: 상태를 확인했습니다. <b>T004까지 완료, T005 채점 로직 진행 중</b>이었습니다. 반쪽만 된 파일을 점검한 뒤, 묻지 않고 그 지점부터 이어갑니다.</div></div>
+    </div>
+    <span class="label">결과물</span><span class="result">재개 + docs/state.json 갱신</span>
+  </div>
+
+  <h3>회의 명령어 3개 <span style="font-size:9.5pt;color:var(--ink-soft);">(상세 사용법은 5장)</span></h3>
+  <table>
+    <tr><th style="width:22%">명령어</th><th style="width:30%">언제</th><th>이렇게 말하면</th></tr>
+    <tr><td><b>/킥오프</b></td><td>새로 시작할 때</td><td>"회의 시작", "착수하자"</td></tr>
+    <tr><td><b>/점검</b></td><td>중간에 방향 확인</td><td>"중간 점검", "잘 가고 있나"</td></tr>
+    <tr><td><b>/결재</b></td><td>다 만들고 승인할 때</td><td>"결재", "배포해도 되나"</td></tr>
+  </table>
+
+  <div class="box note">
+    <span class="bt">📌 변형 명령어는 없습니다</span>
+    명령어는 정확히 15개입니다. "약간 다른 버전"이 필요하면 새 명령어를 만들지 않고 <b>기존 명령어의 옵션</b>으로 처리합니다. (예: "/테스트, 보고만 해줘")
+  </div>
+</section>
+
+<!-- ════════ 04-7 흐름 요약 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 04</span>
+  <h2 class="chap sub">명령어는 보통 이 순서로 흐릅니다</h2>
+  <p class="chap-lead">외울 필요는 없지만, 큰 그림을 알면 "지금 어디쯤인지" 감이 옵니다.</p>
+
+  <div class="flow">
+    <b>"○○ 만들고 싶어"</b><br>
+    &nbsp;&nbsp;<span class="arr">↓</span> &nbsp;📋 기획자 &nbsp;<b>/아이디어 → /기획</b> &nbsp;<span class="arr">(확인1: 기획 확정)</span><br>
+    &nbsp;&nbsp;<span class="arr">↓</span> &nbsp;🎨 디자이너 &nbsp;<b>/디자인</b> &nbsp;<span class="arr">(확인2: 화면 확정)</span><br>
+    &nbsp;&nbsp;<span class="arr">↓</span> &nbsp;💻 개발자 &nbsp;<b>/코딩</b> &nbsp;<span class="arr">(모듈 골격 먼저!)</span><br>
+    &nbsp;&nbsp;<span class="arr">↓</span> &nbsp;🔧 수리공 &nbsp;<b>/오류수정</b> &nbsp;<span class="arr">(필요할 때)</span><br>
+    &nbsp;&nbsp;<span class="arr">↓</span> &nbsp;🕵️ 감사관 &nbsp;<b>/코드리뷰</b> &nbsp;→ &nbsp;🧹 정리담당 &nbsp;<b>/리팩토링</b><br>
+    &nbsp;&nbsp;<span class="arr">↓</span> &nbsp;✅ 검수자 &nbsp;<b>/테스트</b> &nbsp;→ &nbsp;🗂️ 관리인 &nbsp;<b>/주석</b><br>
+    &nbsp;&nbsp;<span class="arr">↓</span> &nbsp;✅ 검수자 &nbsp;<b>/배포</b><br>
+    <b>완성 🎉</b> &nbsp;<span class="arr">(멈추면 언제든 "이어서")</span>
+  </div>
+
+  <div class="box tip">
+    <span class="bt">🤖 "알아서 다 해줘"도 됩니다</span>
+    "전부 자동으로 해줘"라고 하면 위 흐름을 자동으로 진행합니다. 단, <b>당신이 답해야 할 지점 2곳</b>(기획 확정·화면 확정)과
+    <b>설계 질문 3~5개</b>는 남습니다 — 시스템이 함부로 정하면 안 되는, 당신의 결정이기 때문입니다.
+  </div>
+
+  <div class="mentor">
+    <span class="bt">🎓 멘토 노트</span>
+    명령어를 외우려 애쓰지 마세요. "무엇을 원하는지"만 분명히 말하면 어떤 명령어로 갈지는 파일럿이 정합니다. 당신이 신경 쓸 것은 <b>"내가 진짜 원하는 게 이게 맞나"</b> 하나입니다.
+  </div>
+</section>
+
+<!-- ════════ 05-1 회의 참여법 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 05</span>
+  <h2 class="chap">회의 참여법</h2>
+  <p class="chap-lead">회의는 '결과 중 하나를 고르는 것'이 전부가 아닙니다. 회의 도중 채팅으로 <b>새 기능을 제안하고, 논의를 넓히고, 반대 의견</b>을 낼 수 있습니다. 당신은 관객이 아니라 <b>참여자</b>입니다.</p>
+
+  <h3>회의는 3종류입니다</h3>
+  <table>
+    <tr><th style="width:20%">회의</th><th style="width:34%">언제</th><th>당신(CEO)의 자리</th></tr>
+    <tr><td><b>/킥오프</b></td><td>새 기능·프로젝트 착수</td><td><b>맨 처음</b> 무엇이 필요한지 말함</td></tr>
+    <tr><td><b>/점검</b></td><td>만드는 중간 방향 확인</td><td>이탈 여부를 함께 점검</td></tr>
+    <tr><td><b>/결재</b></td><td>완성품 배포 승인</td><td><b>마지막 전까지 침묵</b> → 최종 결정</td></tr>
+  </table>
+
+  <div class="box note">
+    <span class="bt">⚖️ 가장 중요한 원칙: "논의가 결정을 앞선다"</span>
+    당신이 먼저 정답을 내리지 않습니다. 16명이 <b>먼저 토론</b>하고, 거기서 권장안이 <b>도출된 뒤</b> 당신이 결정합니다. 그래야 "왜 이렇게 결정했는지"가 사라지지 않습니다.
+  </div>
+
+  <h3>회의는 이렇게 흘러갑니다 <span class="em">(3라운드 토론)</span></h3>
+  <ul class="clean">
+    <li><b>1라운드 — 초기 입장:</b> 각 담당자가 자기 관점에서 입장을 밝힘 (서로 공격 안 함)</li>
+    <li><b>2라운드 — 직접 반박:</b> "기획팀, 방금 그 부분은…" 하고 <b>근거를 들어</b> 반박</li>
+    <li><b>3라운드 — 방어·수정:</b> 반박이 타당하면 부분 수용, 약하면 입장 유지</li>
+    <li><b>본부장 종결:</b> ⚖️ 수석이 합의/미합의를 정리하고 <b>회의 결과 블록</b>(결정·제외·다음 버전·업무분장) 출력</li>
+  </ul>
+
+  <div class="box note">
+    <span class="bt">📝 첫 회의(/킥오프)는 조금 다릅니다 — "글로 먼저, 따로따로"</span>
+    킥오프는 위 토론 <b>앞에 한 단계</b>가 더 있습니다: ① 기획팀이 <b>기획서 초안</b>을 글로 완성해 제출(잠금) → ② 반론자들이 그 초안을 <b>각자 따로 읽고 서면으로</b> 반론 → ③ 그 다음 다 모여 토론.
+    <br><b>왜?</b> 한자리에서 바로 말로 주고받으면 서로 의견에 휩쓸리기 쉽습니다. 글로 먼저 따로 쓰면 <b>더 독립적인 검토</b>가 됩니다. 돈·보안·데이터 구조·방향처럼 <b>되돌리기 어려운 중대 결정</b>일수록 더 철저히 분리해서 검토합니다.
+    <br>· <b>중대 결정이면 시스템이 멈추고 "새 대화를 여세요"라고 안내</b>합니다 — 그 새 대화에 초안만 붙여넣어 반론을 받고, 돌아와서 "서면 반론 붙임"이라고 하면 토론이 이어집니다. (가장 독립적인 검토를 위한 한 단계)
+  </div>
+
+  <div class="box tip">
+    <span class="bt">💡 좋은 신호 vs 위험 신호</span>
+    <ul>
+      <li><b>좋은 신호:</b> 담당자들이 서로 <b>다른 주장</b>을 한다 → 제대로 검증되고 있다는 뜻</li>
+      <li><b>위험 신호:</b> 전원이 <b>똑같이 동의</b>한다 → 검증이 부족했을 가능성</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ════════ 05-1b 중대결정 새대화 따라하기 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 05</span>
+  <h2 class="chap sub">중대 결정일 때 — '새 대화'로 반론 받기 (따라하기)</h2>
+  <p class="chap-lead">돈·보안·데이터·방향이 걸린 <b>중대 결정</b>이면, 시스템이 멈추고 "새 대화를 여세요"라고 안내합니다. 코딩을 몰라도 됩니다 — <b>복사·붙여넣기 네 번</b>이 전부예요.</p>
+
+  <div class="ex">
+    <div class="who">예: "틀린 문제를 부모에게 문자로 보내기" (문자 = 외부 서비스 + 비용 → 중대 결정)</div>
+    <div class="bubble sys"><div class="msg">⚠️ <b>중대 결정입니다.</b> 가장 독립적인 검토를 위해 <b>새 대화</b>에서 반론을 받습니다.<br>① 새 채팅을 여세요 → ② 아래 <b>[복사 블록]</b>을 통째로 붙여넣으세요 → ③ 나온 글을 복사해 여기로 돌아와 붙이고 <b>"서면 반론 붙임"</b>이라 하세요<br><br>📋 <b>[복사 블록]</b> (이대로 복사하면 됩니다)<br><span style="opacity:.85">"당신은 이 가안을 쓰지 않은 독립 반론자입니다… 저자가 틀렸다 가정하고 비평하세요. ── 기획서 가안 ── (가안 전문이 자동으로 여기 들어있음) ──"</span></div></div>
+  </div>
+
+  <h3>당신이 하는 것 — 딱 4번의 복붙</h3>
+  <ul class="clean">
+    <li><b>1️⃣ 복사:</b> 시스템이 준 <b>[복사 블록]</b>을 통째로 복사 (기획서가 그 안에 들어있어요)</li>
+    <li><b>2️⃣ 붙여넣기:</b> <b>새 채팅</b>을 열고 붙여넣기 → 엔터</li>
+    <li><b>3️⃣ 복사:</b> 새 채팅이 써준 <b>반론 글</b>을 복사</li>
+    <li><b>4️⃣ 붙여넣기:</b> <b>원래 대화</b>로 돌아와 붙여넣고 <b>"서면 반론 붙임"</b></li>
+  </ul>
+
+  <div class="box warn">
+    <span class="bt">⛔ 새 대화에서 절대 "이어서"라고 하지 마세요</span>
+    "이어서"는 <b>이전 대화 내용을 통째로 다시 불러오는</b> 기능입니다. 새 대화의 목적은 <b>아무것도 모르는 새 사람</b>에게 기획서만 보여주고 솔직한 반론을 받는 것이라, "이어서"를 하면 그 효과가 사라집니다. <b>그냥 붙여넣고 엔터</b>만 하세요.
+  </div>
+
+  <div class="box tip">
+    <span class="bt">💡 왜 이렇게까지 하나요?</span>
+    같은 대화 안에서는 AI가 "내가 방금 쓴 기획서"라는 걸 알아서 <b>자기 글을 봐주기</b> 쉽습니다. 새 대화의 AI는 그 기획서를 <b>처음 보는 남</b>이라 더 날카롭게 지적합니다. 중대한 결정일수록 이 "남의 눈"이 값집니다.
+  </div>
+</section>
+
+<!-- ════════ 05-2 채팅으로 의견 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 05</span>
+  <h2 class="chap sub">회의 중 채팅으로 의견 내기</h2>
+  <p class="chap-lead">회의는 정해진 보기에서 고르는 설문이 아닙니다. <b>채팅창에 평소 말로</b> 끼어들면 됩니다. 아래 3가지가 대표적입니다.</p>
+
+  <h3><span class="em">상황 ①</span> 회의 중에 새 기능이 떠올랐다</h3>
+  <div class="ex">
+    <div class="who">킥오프 회의 도중</div>
+    <div class="bubble me"><div class="msg">잠깐, 틀린 문제를 부모한테 문자로 보내주는 기능도 있으면 좋겠는데?</div></div>
+    <div class="bubble sys"><div class="msg">📋 기획자: 좋은 아이디어지만 <b>지금 기획엔 없던 신규 기능</b>입니다. 문자 발송은 <b>외부 API·비용</b>이 들어 CEO 결재 사안이고요.<br>🚩 반론자: 이번 목표는 '아이 혼자 연습'입니다. 지금 넣으면 착수가 늦어집니다.<br>⚖️ 수석: <b>이번 버전 제외 + 🔭 다음 버전 후보로 보관</b>을 권장합니다. 지금 넣을까요, 다음으로 미룰까요?</div><div class="name">권장안 도출 후 당신이 결정</div></div>
+  </div>
+  <div class="box note" style="margin-top:1.5mm;">
+    <span class="bt">→ 핵심</span> 새 기능 제안은 <b>그냥 채팅으로</b> 말하면 됩니다. 시스템은 무턱대고 넣지 않고 <b>비용·범위·우선순위를 따져</b> "지금 vs 다음 버전"으로 정리해 가져옵니다. <b>버려지지 않고 로드맵에 기록</b>됩니다.
+  </div>
+
+  <h3><span class="em">상황 ②</span> 논의를 더 넓히고 싶다</h3>
+  <div class="ex">
+    <div class="who">설계 질문에 답하다가</div>
+    <div class="bubble me"><div class="msg">채점을 맞다/틀리다만 말고, 비슷하게 쓴 글자는 '아깝다'로 알려주면 어때?</div></div>
+    <div class="bubble sys"><div class="msg">📋 기획자: 채점 기준을 <b>2단계(정답/오답)에서 3단계(정답/아깝다/오답)로 확장</b>하는 논의로 받겠습니다.<br>💻 개발자: 구현 가능합니다. 다만 '아깝다' 기준을 정의해야 합니다.<br>⚖️ 수석: 이 갈림길을 <b>먼저 토론</b>한 뒤 결정하겠습니다.</div></div>
+  </div>
+  <div class="box note" style="margin-top:1.5mm;">
+    <span class="bt">→ 핵심</span> "이런 관점도 보자"고 던지면 그 주제를 <b>새 갈림길로 세워</b> 토론을 펼칩니다. 한 번에 객관식으로 몰지 않고 <b>갈림길 하나씩</b> 논의→결정합니다.
+  </div>
+</section>
+
+<!-- ════════ 05-3 반대의견 + 권한 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 05</span>
+  <h2 class="chap sub">반대 의견 내기 · 당신의 권한</h2>
+
+  <h3><span class="em">상황 ③</span> 결정에 반대한다</h3>
+  <div class="ex">
+    <div class="who">결재 회의에서 본부장이 '배포 승인'을 낸 직후</div>
+    <div class="bubble me"><div class="msg">디자인은 좋은데, 솔직히 우리 애가 이 글씨로는 못 읽을 것 같아요. 이대로는 못 쓰겠어요.</div></div>
+    <div class="bubble sys"><div class="msg">👤 사용자대표: 같은 우려입니다 — 실사용 관점에서 글씨가 작습니다.<br>⚖️ 수석: 이미 난 결정은 이 회의에선 유지되지만, <b>비동의를 회의록에 기록</b>하고 <b>다음 회의에서 반드시 재확인</b>합니다.<br>📋 기획자: '글씨 크기 키우기'를 <b>가독성 보정 항목</b>으로 등록하겠습니다.</div><div class="name">반대는 기록되고 다뤄집니다</div></div>
+  </div>
+
+  <div class="box warn">
+    <span class="bt">⚠️ 반대 의견에 대한 정직한 안내</span>
+    <ul>
+      <li>당신의 의견은 <b>무조건 자동 반영되지 않습니다.</b> 반영이든 거절이든 <b>이유를 붙여</b> 답합니다.</li>
+      <li>본부장 결정이 이미 났으면 그 회의에선 유지됩니다. 단, <b>반대는 기록되고 다음 회의에서 재확인</b>됩니다.</li>
+      <li>그래도 <b>최종 거부권은 당신에게</b> 있습니다 — "이건 안 돼요"는 가장 강한 한마디입니다.</li>
+    </ul>
+  </div>
+
+  <h3>당신이 가진 3가지 권한</h3>
+  <table>
+    <tr><th style="width:20%">권한</th><th>내용</th></tr>
+    <tr><td><b>결정권</b></td><td>목적·방향·범위·최종 확정 — 당신만 행사, 즉시 유효</td></tr>
+    <tr><td><b>의견권</b></td><td>기획·설계·코드·디자인·배포 <b>어디든</b> 의견을 낼 수 있음</td></tr>
+    <tr><td><b>거부권</b></td><td>어떤 결정이든 막을 수 있는 <b>최종 방어선</b></td></tr>
+  </table>
+
+  <div class="box tip">
+    <span class="bt">💡 의견을 낼 때 팁 (비개발자용)</span>
+    <ul>
+      <li>전문 용어를 몰라도 됩니다. <b>"써보니 불편하다", "이게 빠진 것 같다"</b>처럼 <b>실사용 느낌</b>으로 말하면 가장 강력합니다.</li>
+      <li>"왜 그렇게 생각하는지" 한 줄만 덧붙이면 시스템이 더 정확히 받아들입니다.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ════════ 06 주의 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 06</span>
+  <h2 class="chap">주의할 점 — 꼭 알아둘 경계선</h2>
+  <p class="chap-lead">시스템을 잘 쓰려면 '시스템이 안 하는 것'과 '당신이 해야만 하는 것'을 알아야 합니다.</p>
+
+  <h3>당신이 직접 해야 하는 일</h3>
+  <ul class="clean">
+    <li><b>결정:</b> 목적·방향·범위·최종 확정은 당신만 할 수 있습니다. 시스템은 추측하지 않고 <b>묻습니다.</b></li>
+    <li><b>설계 질문 답하기:</b> 새 기능 착수 시 3~5개 질문이 옵니다. 이건 '승인'이 아니라 <b>설계 입력</b>입니다. AI가 임의로 채우지 않습니다.</li>
+    <li><b>실제로 한 번 봐주기:</b> "테스트했다"는 보고를 받으면, 진짜 돌아가는지 한 번은 직접 확인해 주세요.</li>
+  </ul>
+
+  <h3>시스템이 일부러 안 하는 것</h3>
+  <div class="box warn">
+    <ul>
+      <li><b>확인 없는 '범위 변경' 금지:</b> "자동으로 진행"이라도, 당신이 말한 요구가 <b>축소·제외되면 반드시 멈추고 알립니다.</b> '단순화'는 위임돼도 '범위 변경'은 위임 대상이 아닙니다.</li>
+      <li><b>묵시적 직접 실행 금지:</b> 모든 제작·수정은 담당 명령어를 거칩니다. 갑자기 파일부터 만들지 않습니다.</li>
+      <li><b>기획에 없는 기능 직행 금지:</b> "이것도 추가해줘"는 /코딩이 아니라 <b>/기획부터</b> 갱신합니다.</li>
+    </ul>
+  </div>
+
+  <h3>흔한 오해</h3>
+  <table>
+    <tr><th style="width:46%">오해</th><th>진실</th></tr>
+    <tr><td>"내 의견이니까 무조건 반영되겠지"</td><td>의견은 <b>검토 대상</b>. 반영·거절 모두 <b>이유를 붙여</b> 답합니다.</td></tr>
+    <tr><td>"AI가 다 알아서 완벽하게"</td><td>외부 API·비용·데이터 구조가 걸리면 <b>당신에게 가져옵니다</b> — 그게 당신의 권한이라서.</td></tr>
+    <tr><td>"한 번에 다 끝내야 한다"</td><td>멈춰도 됩니다. "이어서"가 더 안전합니다 (7장 노하우 ⑦).</td></tr>
+  </table>
+
+  <div class="mentor">
+    <span class="bt">🎓 멘토 노트</span>
+    멘토 노트는 잔소리가 아닙니다. "직접 실행해 확인하셨나요?", "비밀번호·API 키를 코드에 그대로 넣지 않으셨죠?" 같은 말은 <b>비개발자가 가장 자주 사고 나는 지점</b>을 미리 짚는 안전벨트입니다.
+  </div>
+</section>
+
+<!-- ════════ 07-1 노하우 ①~④ ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 07</span>
+  <h2 class="chap">완성도를 높이는 노하우 10가지</h2>
+  <p class="chap-lead">같은 시스템이라도, 이렇게 쓰면 결과물이 확 좋아집니다. <span style="color:var(--ink-soft);">(①~④ — 다음 장에 ⑤~⑩)</span></p>
+
+  <h3><span class="lede-num">①</span> 처음에 "안 만들 것"을 분명히 말하라</h3>
+  <p>핵심기능 3개만큼이나 <b>"이건 안 만든다"</b>가 중요합니다. 범위가 흐리면 끝이 안 납니다. "이번엔 ○○까지만, 나머지는 다음 버전"이라고 못 박으세요.</p>
+
+  <h3><span class="lede-num">②</span> 모호하면 정의부터</h3>
+  <p>"멋지게", "잘 되게" 같은 말은 시스템이 다시 묻습니다. 헷갈리는 용어(예: '회원' = 가입자? 결제자?)는 <b>기능으로 바꾸기 전에 뜻을 확정</b>하세요. 미루면 나중에 큰 수정이 됩니다.</p>
+
+  <h3><span class="lede-num">③</span> "알아서 다 해줘"는 신중하게</h3>
+  <p>전자동은 편하지만, <b>확인 게이트 2곳과 설계 질문</b>이 당신 입력 지점입니다. 완전 위임하면 AI가 임시 답으로 채우고 'AI 추정'으로 기록합니다 — 중요한 프로젝트일수록 직접 답하는 게 완성도를 높입니다.</p>
+
+  <h3><span class="lede-num">④</span> 에러는 '증상'이지 원인이 아니다</h3>
+  <p>"이 줄 지워주세요"가 아니라 <b>증상을 그대로</b> 말하세요. "느려요"도 근본 원인을 진단합니다. 당황해서 코드를 직접 지우라고 하면 오히려 더 망가질 수 있습니다.</p>
+</section>
+
+<!-- ════════ 07-2 노하우 ⑤~⑧ ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 07</span>
+  <h2 class="chap sub">노하우 (이어서) ⑤~⑩</h2>
+
+  <h3><span class="lede-num">⑤</span> 만든 다음 꼭 거쳐야 할 3단계</h3>
+  <p><b>/테스트</b>(실제 돌려보기) → <b>/코드리뷰</b>(기획 일치율 점검) → <b>/배포</b>(출고 게이트). 보고만 받지 말고, 테스트는 한 번 직접도 확인하세요.</p>
+
+  <h3><span class="lede-num">⑥</span> 멘토의 노트를 무시하지 마라</h3>
+  <p>멘토는 프로그램이 아니라 <b>당신의 습관</b>을 봅니다. 검증·보안 노트는 비개발자가 가장 자주 사고 나는 지점입니다.</p>
+
+  <h3><span class="lede-num">⑦</span> "이어서"를 믿어라 — 무리해서 끝내지 마라</h3>
+  <p>피곤하거나 한도에 걸리면 "그만"이라고 하세요. 무리하게 한 번에 욱여넣다 흐름이 꼬이는 것보다, <b>/이어서로 깔끔히 재개</b>하는 게 완성도가 높습니다.</p>
+
+  <h3><span class="lede-num">⑧</span> 기록 자산을 신뢰하라</h3>
+  <table style="font-size:9.3pt;">
+    <tr><th style="width:34%">문서</th><th>역할</th></tr>
+    <tr><td>requirements.md (요구원장)</td><td>당신이 말한 게 빠졌는지 추적하는 기준 — 가끔 열어보세요</td></tr>
+    <tr><td>errors.md (오류리포트)</td><td>같은 에러 재발 방지</td></tr>
+    <tr><td>roadmap.md (확장로드맵)</td><td>지금은 안 하지만 버린 건 아닌 아이디어 보관함</td></tr>
+    <tr><td>state.json</td><td>중단·재개의 원천</td></tr>
+  </table>
+
+  <h3><span class="lede-num">⑨</span> 기획 전 '사용자 대표'를 정확히 말하라 <span style="color:var(--warn);font-size:9pt;font-weight:400;">(필수)</span></h3>
+  <p>"이 프로그램을 쓸 사람은 ○○입니다" 한 줄이 검증 정밀도를 바꿉니다. 👤 사용자대표가 그 눈높이로 테스트·회의에서 판단합니다. 지정 없으면 AI 추정으로 대체됩니다.</p>
+
+  <h3><span class="lede-num">⑩</span> 전문 분야라면 '자문가·정보원' 투입을 요청하라 <span style="color:var(--ink-soft);font-size:9pt;font-weight:400;">(필요시)</span></h3>
+  <p>복지·교육·의료처럼 도메인 지식이 설계를 좌우할 때 "전문가 자문 요청해줘"라고 말하세요. 🔎 자문가(해석·판단) · 📚 정보원(자료 수집)이 자문합니다. 결정권은 없습니다.</p>
+</section>
+
+<!-- ════════ 08 스킬 자가 성장 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 08</span>
+  <h2 class="chap">쓸수록 당신에게 맞춰 자랍니다</h2>
+  <p class="chap-lead">이 시스템의 가장 큰 장점 — 프로젝트를 끝낼 때마다 도구 자체가 당신에게 맞게 개선됩니다. '남이 만든 도구'가 아니라 '나에게 맞춰지는 도구'가 됩니다.</p>
+
+  <h3>무엇인가요?</h3>
+  <p>프로젝트를 만들다 보면 실수·헷갈린 점·"다음엔 이렇게 하자" 싶은 교훈이 쌓입니다. 이걸 흘려보내지 않고, 당신이 <b>"스킬 업데이트 해줘"</b> 한마디만 하면 시스템이 그 교훈을 <b>vibecoding 자신의 규칙·절차에 반영</b>합니다. 그래서 쓸수록 당신의 습관과 분야에 <span class="hl">맞춰지는 도구</span>로 자랍니다.</p>
+
+  <div class="box note">
+    <span class="bt">⚖️ 핵심은 '반자동' — 당신이 항목별로 승인합니다</span> AI가 교훈 후보를 모아 <b>제안</b>하고, 채택 여부는 <b>당신이 하나씩 결정</b>합니다. AI가 혼자 스킬을 바꾸지 않습니다.
+  </div>
+
+  <h3>언제 하나요?</h3>
+  <p>① 배포·결재가 끝난 뒤 (가장 자연스러움) &nbsp; ② 회고를 쓸 때 &nbsp; ③ 같은 에러가 3번 반복될 때 &nbsp; ④ 그냥 "스킬 정비하자"고 할 때.</p>
+
+  <h3>이렇게 진행됩니다</h3>
+  <div class="ex">
+    <div class="who">프로젝트 배포를 마친 뒤</div>
+    <div class="bubble me"><div class="msg">이번 프로젝트 하며 느낀 점 반영해서 스킬 업데이트 해줘</div></div>
+    <div class="bubble sys"><div class="msg">기록에서 <b>교훈 후보 2건</b>을 모았습니다 (이미 반영된 건 제외).<br>① "당연한 기능이 누락됐다" → /기획에 '암묵 요구 점검' 강화<br>② "테스트를 보고만 받았다" → 멘토 노트에 직접 확인 항목 추가<br>각 항목을 <b>채택·보류·기각</b> 중에서 정해주세요.</div></div>
+    <div class="bubble me"><div class="msg">①은 채택, ②는 보류</div></div>
+    <div class="bubble sys"><div class="msg">①만 반영하고 ②는 '다음 후보'로 남겼습니다. 바꾼 내용은 <b>CHANGELOG에 날짜와 함께 기록</b>했습니다. (기록 없는 스킬 수정은 미완료)</div></div>
+  </div>
+
+  <div class="box tip">
+    <span class="bt">💡 코드 정리(/리팩토링·/모듈)와는 다릅니다</span>
+    그 둘은 <b>프로젝트</b>를 정리하고, 이 기능은 <b>vibecoding 시스템 자체</b>를 다듬습니다. 당신의 프로젝트 코드·데이터는 건드리지 않습니다.
+  </div>
+</section>
+
+<!-- ════════ 09 내장 지식 베이스 & 보안 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 09</span>
+  <h2 class="chap">이론에 근거해 판단합니다</h2>
+  <p class="chap-lead">최근 업데이트로, 시스템이 기술 결정을 '감'이 아니라 <b>내장된 지식 베이스</b>에 근거해 내립니다. "왜 이렇게 만들었나"가 항상 근거에 연결됩니다.</p>
+
+  <h3>3종류의 내장 지식</h3>
+  <table>
+    <tr><th style="width:26%">종류</th><th>무엇을 담나</th></tr>
+    <tr><td><b>기술 개념</b> (TF)</td><td>계층 분리·인증·네트워크·클라우드·DB·AI(LLM·RAG)·개인정보 보호 등 — 비개발자 비유로 정리된 기초 지식</td></tr>
+    <tr><td><b>방법론</b> (VC)</td><td>바이브코딩을 잘 하는 법 — 작업을 작게 나누기, 성숙도 5단계, "AI를 맹신하지 않기"</td></tr>
+    <tr><td><b>구현 패턴</b> (MP)</td><td>로그인·DB·대시보드처럼 자주 나오는 모듈의 표준 설계 — 매번 새로 헤매지 않음</td></tr>
+  </table>
+  <p>당신이 이 내용을 알 필요는 없습니다. 다만 담당자들이 이 근거 위에서 일하므로, 결과가 더 <b>일관되고 설명 가능</b>해집니다.</p>
+
+  <h3>회사 배포·유지보수 수준으로 강화</h3>
+  <ul class="clean">
+    <li><b>보안·개인정보 우선:</b> 이름·연락처·건강 같은 민감정보를 다루면 <b>최소 수집·접근 통제·저장 보호</b>를 설계 전제로 못 박습니다. (개인정보 취급은 CEO 결재 사안)</li>
+    <li><b>서버 오류 플레이북:</b> 통신·서버 오류를 한 단계씩 헤매지 않고 <b>전 구간(화면→통신→서버→DB)을 한 번에</b> 추적해 같은 오류 재발을 막습니다.</li>
+    <li><b>핵심 모듈 패턴:</b> 로그인·DB·대시보드는 검증된 표준 골격을 재사용합니다.</li>
+  </ul>
+
+  <div class="box tip">
+    <span class="bt">💡 이게 왜 좋은가</span>
+    '장난감'이 아니라 <b>회사에서 쓰고 오래 유지보수할 프로그램</b>을 만들 때는 보안·구조·재사용이 첫 단추입니다. 시스템이 그 첫 단추를 대신 챙깁니다.
+  </div>
+
+  <div class="mentor">
+    <span class="bt">🎓 멘토 노트</span>
+    지식이 늘었다고 당신이 공부할 필요는 없습니다. 다만 <b>"이 데이터, 개인정보 아닌가요?"</b> 한 번 되묻는 습관 — 그것만으로 가장 큰 사고를 막습니다.
+  </div>
+</section>
+
+<!-- ════════ 09-1 한눈에 + 빠른표 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 10</span>
+  <h2 class="chap">한눈에 보기 · 부록</h2>
+
+  <h3>전형적인 한 사이클</h3>
+  <div class="flow" style="line-height:1.9;">
+    <b>"○○ 만들고 싶어"</b><br>
+    &nbsp;<span class="arr">↓</span> 📋 /아이디어 → /기획 <span class="arr">(확인1)</span> &nbsp;→&nbsp; 🎨 /디자인 <span class="arr">(확인2)</span><br>
+    &nbsp;<span class="arr">↓</span> 💻 /코딩 → 🔧 /오류수정 → 🕵️ /코드리뷰 → 🧹 /리팩토링<br>
+    &nbsp;<span class="arr">↓</span> ✅ /테스트 → 🗂️ /주석 → ✅ /배포 &nbsp;→&nbsp; <b>완성 🎉</b><br>
+    &nbsp;<span class="arr">↓</span> 멈추면 → <b>"이어서"</b> / 큰 결정은 → <b>회의(/킥오프·/점검·/결재)</b> / 끝나면 → <b>"스킬 업데이트"</b>
+  </div>
+
+  <h3>부록 A — 명령어 빠른 표</h3>
+  <table style="font-size:8.7pt;">
+    <tr><th>명령어</th><th>담당</th><th>한마디</th></tr>
+    <tr><td>/아이디어</td><td>📋 기획자</td><td>목표·핵심3·안 만들 것 정리</td></tr>
+    <tr><td>/기획</td><td>📋 기획자</td><td>기술·비용·요구 확정 (확인1)</td></tr>
+    <tr><td>/디자인</td><td>🎨 디자이너</td><td>화면 모양 확정 (확인2)</td></tr>
+    <tr><td>/코딩</td><td>💻 개발자</td><td>실제 제작 (모듈 골격 먼저)</td></tr>
+    <tr><td>/오류수정</td><td>🔧 수리공</td><td>에러 안전하게 수술</td></tr>
+    <tr><td>/테스트</td><td>✅ 검수자</td><td>실제 동선 돌려보기</td></tr>
+    <tr><td>/코드리뷰</td><td>🕵️ 감사관</td><td>기획 일치·구조 감사(읽기만)</td></tr>
+    <tr><td>/리팩토링</td><td>🧹 정리담당</td><td>회부분만 정리(동작 불변)</td></tr>
+    <tr><td>/모듈</td><td>🗂️ 관리인</td><td>칸막이 지도 정리</td></tr>
+    <tr><td>/주석</td><td>🗂️ 관리인</td><td>한글 학습 주석</td></tr>
+    <tr><td>/배포</td><td>✅ 검수자</td><td>출고·배포·문서화</td></tr>
+    <tr><td>/이어서</td><td>🧭 파일럿</td><td>멈춘 지점부터 재개</td></tr>
+    <tr><td>/킥오프 · /점검 · /결재</td><td>⚖️ 수석</td><td>착수 · 중간점검 · 승인 회의</td></tr>
+  </table>
+</section>
+
+<!-- ════════ 09-2 기억할 3가지 ════════ -->
+<section class="page">
+  <span class="chap-no">CHAPTER 10</span>
+  <h2 class="chap sub">기억할 단 3가지</h2>
+
+  <div class="box tip" style="font-size:11pt;">
+    <ul>
+      <li style="margin:3mm 0;"><b>1.</b> 명령어 외우지 말고, <b>원하는 것을 말로</b> 하라.</li>
+      <li style="margin:3mm 0;"><b>2.</b> 회의에서 <b>침묵하지 말고</b> — 새 기능·확장·반대를 채팅으로 던져라.</li>
+      <li style="margin:3mm 0;"><b>3.</b> 멈춰도 괜찮다 — <b>"이어서"</b>. 끝나면 — <b>"스킬 업데이트"</b>로 도구를 키워라.</li>
+    </ul>
+  </div>
+
+  <div class="mentor" style="margin-top:8mm;">
+    <span class="bt">🎓 마지막 멘토 노트</span>
+    이 도구의 진짜 주인은 AI가 아니라 <b>당신</b>입니다. 결정하고, 의견 내고, 끝나면 교훈을 남기세요. 그렇게 한 프로젝트씩 쌓일 때마다, 시스템도 당신도 함께 자랍니다.
+  </div>
+
+  <p style="margin-top:14mm; font-size:8.5pt; color:#9aa1b1; text-align:center;">
+    vibecoding 사용설명서 · 비개발자를 위한 자연어 개발 시스템<br>
+    이 책자는 vibecoding/USER-GUIDE.md를 바탕으로 제작되었습니다. · 2026-06-20 갱신 (코드 둘러보기·구조 시각화(주문형) · 킥오프 블라인드 서면 반론 · 중대 결정 새 대화 격리 게이트 · 디자인 드래그 수정 · 시뮬레이션 검증 모드 · 배포 계정 안내 / 직전 2026-06-17: 지식 베이스 TF/VC/MP · 디자인 수정 지정법 · 보안·배포 강화)
+  </p>
+</section>
+
+</body>
+</html>
