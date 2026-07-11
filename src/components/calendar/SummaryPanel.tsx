@@ -2,11 +2,9 @@
 "use client";
 import { useMemo, useEffect, useState } from "react";
 import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
-import { getSeniorSessionCount } from "@/utils/workCalculation";
-import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/utils/carryover";
-import { getDayActivityExtendedHours, getSeoulHolidayExtraHours, isMyeongjeolMonth } from "@/utils/clientLimits";
-import { buildMonthPrefix, getHoursForMonthPrefix } from "@/utils/monthlyAttribution";
-import { aggregateWorkerSchedules, getSchedulesForClient, groupSchedulesByClient } from "@/utils/summaryAggregation";
+import { computeClientSummaries } from "@/utils/clientSummary";
+import { buildMonthPrefix } from "@/utils/monthlyAttribution";
+import { aggregateWorkerSchedules } from "@/utils/summaryAggregation";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { useAuth } from "@/lib/auth-context";
 import { isWorkerOnlyUser } from "@/utils/roles";
@@ -15,33 +13,7 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import type { Schedule, Client, Holiday, UnitPrice } from "@/types";
 
 // ── 인터페이스 ────────────────────────────────────────────────
-
-interface ServiceRow {
-  service: string;
-  usedHours: number;
-  bonusHours: number;
-  limitHours: number | undefined;
-  carryoverHours: number;
-  복지부Base: number;
-  extendedDeduction: number;               // 주간활동 확장형 — 활동지원 한도에서 차감된 시간
-  holidayBonusHours: number;               // 서울시 명절 추가 — 명절 달 활동지원 한도에 더한 시간
-  effectiveLimitHours: number | undefined;
-  annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
-  totalCost: number;
-  workerBreakdown: Record<string, number>;      // workerName → hours (effectiveHours + bonusHours)
-  workerBonusBreakdown: Record<string, number>; // workerName → 가산(추가 수당) 시간만
-  nextCarryover: number;                   // 활동지원 복지부 다음달 이월 예상
-  visitCount: number;                      // LTC 방문 횟수
-}
-
-interface ClientSummary {
-  client: Client;
-  totalUsed: number;
-  totalBonus: number;
-  totalCount: number;
-  totalCost: number;
-  services: ServiceRow[];
-}
+// ServiceRow/ClientSummary 타입과 계산 로직은 utils/clientSummary.ts로 이전.
 
 interface Props {
   // 구독 중인 월 범위(±1일 포함) 근무 전체 — 월말 익일 근무의 자정 분할 귀속을 위해
@@ -69,23 +41,6 @@ function fmt(h: number) {
 
 function fmtWon(n: number) {
   return n.toLocaleString() + "원";
-}
-
-function lookupUnitPrice(
-  service: string,
-  grade: string | undefined,
-  durationMin: number,
-  unitPrices: UnitPrice[]
-): number {
-  if (!LTC_RATE_SERVICES.includes(service as typeof LTC_RATE_SERVICES[number])) return 0;
-  const match = unitPrices.find(
-    (p) =>
-      p.service === service &&
-      (p.grade === grade || p.grade === "공통") &&
-      p.minMinutes <= durationMin &&
-      durationMin < p.maxMinutes
-  );
-  return match?.basePrice ?? 0;
 }
 
 // ── 헬퍼 컴포넌트 ────────────────────────────────────────────
@@ -276,183 +231,13 @@ function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedu
     return unsub;
   }, [year]);
 
-  const monthPrefix = buildMonthPrefix(year, month);
-
-  // 이번 달이 명절(설날·추석) 달인지 — 서울시 바우처 명절 추가 시간 적용 판정에 사용
-  const isHolidaySeasonMonth = useMemo(() => {
-    return isMyeongjeolMonth(
-      holidays.filter((h) => h.date.startsWith(monthPrefix)).map((h) => h.name),
-    );
-  }, [holidays, monthPrefix]);
-
-  // 이번 달에 귀속되는 근무 — 시작일이 이번 달이거나, 지난달 말일 시작 자정 넘김 근무의
-  // 00시 이후 구간이 이번 달로 넘어온 경우(월말 익일 근무의 월 단위 분할).
-  const monthSchedules = useMemo(
-    () => schedules.filter(
-      (s) => s.date.startsWith(monthPrefix) || getHoursForMonthPrefix(s, monthPrefix) > 0,
-    ),
-    [schedules, monthPrefix],
+  // 대상자별 현황·근무자별 실적 계산은 utils/clientSummary로 이전(뷰는 렌더만).
+  const { summaries, workerStats, totalHours } = useMemo(
+    () => computeClientSummaries({ schedules, clients, year, month, historicalSchedules, holidays, unitPrices }),
+    [schedules, clients, year, month, historicalSchedules, holidays, unitPrices],
   );
-  // 시작일이 이번 달인 근무 — 건수·가산·비용·연간 통계는 종전대로 시작일 달에 귀속한다.
-  const monthStartSchedules = useMemo(
-    () => monthSchedules.filter((s) => s.date.startsWith(monthPrefix)),
-    [monthSchedules, monthPrefix],
-  );
-
-  // ── 대상자별 집계 ──────────────────────────────────────────
-  const schedulesByClient = useMemo(() => groupSchedulesByClient(monthSchedules), [monthSchedules]);
-
-  const summaries = useMemo<ClientSummary[]>(() => {
-    return clients
-      .map((client) => {
-        const cs = getSchedulesForClient(schedulesByClient, client.id);
-        if (cs.length === 0) return null;
-
-        const serviceMap = new Map<string, {
-          used: number;
-          bonus: number;
-          cost: number;
-          workerBreakdown: Record<string, number>;
-          workerBonusBreakdown: Record<string, number>;
-          visitCount: number;
-        }>();
-
-        cs.forEach((s) => {
-          const isHoliday = s.isPublicHolidaySession ?? false;
-          if (s.service !== "시니어" || !isHoliday) {
-            const prev = serviceMap.get(s.service) ?? {
-              used: 0, bonus: 0, cost: 0, workerBreakdown: {}, workerBonusBreakdown: {}, visitCount: 0,
-            };
-            // 월말 익일 근무는 자정(00시) 기준으로 이번 달 귀속 실근무만 반영한다(월 한도 정합).
-            // 가산·건수·방문비용은 종전대로 시작일 달에 귀속한다.
-            const startsThisMonth = s.date.startsWith(monthPrefix);
-            const hoursInMonth = getHoursForMonthPrefix(s, monthPrefix);
-            const bonus = startsThisMonth ? (s.bonusHours ?? 0) : 0;
-            const durationMin = Math.round((s.hours ?? 0) * 60);
-            const visitCost = startsThisMonth
-              ? lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices)
-              : 0;
-            const isLTC = LTC_RATE_SERVICES.includes(s.service as typeof LTC_RATE_SERVICES[number]);
-
-            const wb = { ...prev.workerBreakdown };
-            wb[s.workerName] = (wb[s.workerName] ?? 0) + hoursInMonth + bonus;
-            const wbBonus = { ...prev.workerBonusBreakdown };
-            if (bonus > 0) wbBonus[s.workerName] = (wbBonus[s.workerName] ?? 0) + bonus;
-
-            serviceMap.set(s.service, {
-              used: prev.used + hoursInMonth + bonus,
-              bonus: prev.bonus + bonus,
-              cost: prev.cost + visitCost,
-              workerBreakdown: wb,
-              workerBonusBreakdown: wbBonus,
-              visitCount: prev.visitCount + (isLTC && !isHoliday && startsThisMonth ? 1 : 0),
-            });
-          }
-        });
-
-        const services: ServiceRow[] = Array.from(serviceMap.entries())
-          .map(([service, { used, bonus, cost, workerBreakdown, workerBonusBreakdown, visitCount }]) => {
-            let limitHours = client.serviceLimits?.[service];
-
-            // 주간활동 확장형: 설정 시간만큼 활동지원 월 한도에서 자동 차감
-            let extendedDeduction = 0;
-            if (service === "활동지원" && limitHours !== undefined) {
-              extendedDeduction = getDayActivityExtendedHours(client);
-              if (extendedDeduction > 0) {
-                limitHours = Math.max(0, limitHours - extendedDeduction);
-              }
-            }
-
-            let seniorSessionCount = 0;
-            if (service === "시니어") {
-              seniorSessionCount = getSeniorSessionCount(client.id, year, month, cs);
-              limitHours = client.시니어SessionLimit ?? 20;
-            }
-
-            let carryoverHours = 0;
-            const 복지부Base = service === "활동지원" ? (client.활동지원Voucher?.복지부 ?? 0) : 0;
-            if (service === "활동지원" && 복지부Base > 0) {
-              carryoverHours = calcActiveSupportCarryover(
-                client.id, 복지부Base, client, historicalSchedules, year, month,
-              );
-            }
-
-            // 서울시 명절 추가 시간: 명절 달에만 활동지원 유효 한도에 더한다(이월 없음).
-            const holidayBonusHours = service === "활동지원" && isHolidaySeasonMonth
-              ? getSeoulHolidayExtraHours(client)
-              : 0;
-            const effectiveLimitHours = limitHours !== undefined
-              ? limitHours + carryoverHours + holidayBonusHours
-              : undefined;
-
-            // 다음달 이월 예상 (s.hours 기준 — bonusHours 제외)
-            let nextCarryover = 0;
-            if (service === "활동지원" && 복지부Base > 0) {
-              const rawUsedHours = used - bonus;
-              const nextBalance = (복지부Base + carryoverHours) - rawUsedHours;
-              nextCarryover = nextBalance >= 0.5 ? nextBalance : 0;
-            }
-
-            let annualStats: ServiceRow["annualStats"] = undefined;
-            if (service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined) {
-              // historicalSchedules(연초~전월)와 중복되지 않도록 시작일이 이번 달인 근무만 전달
-              const stats = calcCareCoachAnnualStats(
-                client.id, client.돌봄코치AnnualLimit, historicalSchedules, monthStartSchedules, year,
-              );
-              annualStats = { ...stats, annualLimit: client.돌봄코치AnnualLimit };
-            }
-
-            const displayUsedHours = service === "시니어" ? seniorSessionCount : used;
-            return {
-              service,
-              usedHours: displayUsedHours,
-              bonusHours: bonus,
-              limitHours,
-              carryoverHours,
-              복지부Base,
-              extendedDeduction,
-              holidayBonusHours,
-              effectiveLimitHours,
-              annualStats,
-              totalCost: cost,
-              workerBreakdown,
-              workerBonusBreakdown,
-              nextCarryover,
-              visitCount,
-            };
-          })
-          .sort((a, b) => b.usedHours - a.usedHours);
-
-        // 건수·가산은 시작일 달 기준, 실근무는 자정 분할 후 이번 달 귀속분 기준
-        const startCs = cs.filter((s) => s.date.startsWith(monthPrefix));
-        const totalBonus = startCs.reduce((sum, s) => sum + (s.bonusHours ?? 0), 0);
-        const totalUsed = cs.reduce((sum, s) => sum + getHoursForMonthPrefix(s, monthPrefix), 0) + totalBonus;
-        const totalCost = services.reduce((sum, r) => sum + r.totalCost, 0);
-        return { client, totalUsed, totalBonus, totalCount: startCs.length, totalCost, services };
-      })
-      .filter((s): s is ClientSummary => s !== null)
-      .sort((a, b) => b.totalUsed - a.totalUsed);
-  }, [monthStartSchedules, schedulesByClient, clients, historicalSchedules, year, month, monthPrefix, unitPrices, isHolidaySeasonMonth]);
-
-  // ── 근무자별 실적 집계 ────────────────────────────────────
-  // 급여 월 귀속과 동일하게 시작일(문서 date) 기준 — 자정 분할은 대상자 한도에만 적용한다.
-  const workerStats = useMemo(() => {
-    const map = new Map<string, { total: number; byService: Record<string, number> }>();
-    monthStartSchedules.forEach((s) => {
-      if (s.isPublicHolidaySession) return;
-      const hours = (s.hours ?? 0) + (s.bonusHours ?? 0);
-      const prev = map.get(s.workerName) ?? { total: 0, byService: {} };
-      prev.total += hours;
-      prev.byService[s.service] = (prev.byService[s.service] ?? 0) + hours;
-      map.set(s.workerName, prev);
-    });
-    return [...map.entries()]
-      .map(([name, { total, byService }]) => ({ name, total, byService }))
-      .sort((a, b) => b.total - a.total);
-  }, [monthStartSchedules]);
 
   // ── 총합 ─────────────────────────────────────────────────
-  const totalHours = summaries.reduce((sum, s) => sum + s.totalUsed, 0);
   const totalCount = summaries.reduce((sum, s) => sum + s.totalCount, 0);
   const grandTotalCost = summaries.reduce((sum, s) => sum + s.totalCost, 0);
 
