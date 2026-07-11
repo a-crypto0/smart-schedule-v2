@@ -66,6 +66,37 @@ export function assertScheduleBatchDateSpan(items: ScheduleBatchDateItem[]): voi
   }
 }
 
+/** 근무가 점유하는 날짜(자정 넘김이면 시작일+익일) — 락 키·충돌 검사 대상 날짜. */
+export function occupiedDates(item: { date: string; isOvernightEnd?: boolean }): string[] {
+  return item.isOvernightEnd ? [item.date, shiftDate(item.date, 1)] : [item.date];
+}
+
+export interface ScheduleLockInput {
+  date: string;
+  isOvernightEnd?: boolean;
+  service: string;
+  clientId: string;
+}
+
+/**
+ * 근무 저장/삭제 트랜잭션이 획득할 락 문서 id 집합.
+ * 점유 날짜마다 `date-<날짜>`, 돌봄코치는 연간 한도 직렬화를 위해 `annual-<연도>-<대상자>`.
+ * includeAnnual=false면 date 락만 — POST에서 수정 전(기존) 문서는 date 락만 잡던 동작 보존.
+ */
+export function collectScheduleLockIds(
+  schedules: ScheduleLockInput[],
+  { includeAnnual }: { includeAnnual: boolean },
+): Set<string> {
+  const lockIds = new Set<string>();
+  for (const s of schedules) {
+    for (const date of occupiedDates(s)) lockIds.add(`date-${date}`);
+    if (includeAnnual && s.service === "돌봄코치") {
+      lockIds.add(`annual-${s.date.slice(0, 4)}-${s.clientId}`);
+    }
+  }
+  return lockIds;
+}
+
 export function consumeScheduleMutationRateLimit(
   state: ScheduleMutationRateLimitState | undefined,
   nowIso: string,

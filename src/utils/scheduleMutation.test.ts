@@ -3,14 +3,46 @@ import {
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
   calcCareCoachUsedHours,
+  collectScheduleLockIds,
   consumeScheduleMutationRateLimit,
   getScheduleMutationErrorStatus,
   isSchedulableClient,
   isValidDateString,
   isValidFirestoreDocumentId,
   isValidTimeString,
+  occupiedDates,
   resolveCareCoachAnnualLimit,
 } from "./scheduleMutation";
+
+describe("occupiedDates / collectScheduleLockIds", () => {
+  it("occupies start date only, or start + next day for overnight", () => {
+    expect(occupiedDates({ date: "2026-07-11" })).toEqual(["2026-07-11"]);
+    expect(occupiedDates({ date: "2026-07-11", isOvernightEnd: true })).toEqual(["2026-07-11", "2026-07-12"]);
+  });
+
+  it("builds date locks for every occupied date and annual locks for 돌봄코치", () => {
+    const ids = collectScheduleLockIds(
+      [
+        { date: "2026-07-11", service: "활동지원", clientId: "c1" },
+        { date: "2026-07-11", isOvernightEnd: true, service: "돌봄코치", clientId: "c2" },
+      ],
+      { includeAnnual: true },
+    );
+    expect(ids).toEqual(new Set([
+      "date-2026-07-11",
+      "date-2026-07-12",
+      "annual-2026-c2",
+    ]));
+  });
+
+  it("omits annual locks when includeAnnual is false (pre-edit docs)", () => {
+    const ids = collectScheduleLockIds(
+      [{ date: "2026-07-11", service: "돌봄코치", clientId: "c2" }],
+      { includeAnnual: false },
+    );
+    expect(ids).toEqual(new Set(["date-2026-07-11"]));
+  });
+});
 
 describe("schedule mutation validation", () => {
   it("rejects normalized invalid dates and times outside clock ranges", () => {

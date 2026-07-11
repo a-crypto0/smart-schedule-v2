@@ -17,11 +17,13 @@ import {
   calcCareCoachUsedHours,
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
+  collectScheduleLockIds,
   getScheduleMutationErrorStatus,
   isSchedulableClient,
   isValidDateString,
   isValidFirestoreDocumentId,
   isValidTimeString,
+  occupiedDates,
   resolveCareCoachAnnualLimit,
 } from "@/utils/scheduleMutation";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
@@ -34,10 +36,6 @@ type ScheduleInput = ScheduleWriteInput;
 function shiftDate(date: string, amount: number): string {
   const [year, month, day] = date.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + amount)).toISOString().slice(0, 10);
-}
-
-function occupiedDates(item: ScheduleInput): string[] {
-  return item.isOvernightEnd ? [item.date, shiftDate(item.date, 1)] : [item.date];
 }
 
 function validateInput(value: unknown): ScheduleInput {
@@ -157,14 +155,11 @@ export async function POST(request: NextRequest) {
       assertScheduleBatchDateSpan([...items, ...existingById.values()]);
 
       const { clients, workers } = await readReferencedDocs(transaction, items, existingById);
-      const lockIds = new Set<string>();
-      items.forEach((item) => {
-        occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`));
-        if (item.service === "돌봄코치") {
-          lockIds.add(`annual-${item.date.slice(0, 4)}-${item.clientId}`);
-        }
-      });
-      existingById.forEach((item) => occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`)));
+      // 신규/수정 대상은 date+annual 락, 수정 전(기존) 문서는 date 락만(종전 동작 보존).
+      const lockIds = collectScheduleLockIds(items, { includeAnnual: true });
+      for (const id of collectScheduleLockIds([...existingById.values()], { includeAnnual: false })) {
+        lockIds.add(id);
+      }
       const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
       if (lockRefs.length) await transaction.getAll(...lockRefs);
 
@@ -447,13 +442,7 @@ export async function DELETE(request: NextRequest) {
         .filter((snap) => snap.exists)
         .map((snap) => [snap.id, { id: snap.id, ...snap.data() } as Client]));
 
-      const lockIds = new Set<string>();
-      schedules.forEach((schedule) => {
-        occupiedDates(schedule).forEach((date) => lockIds.add(`date-${date}`));
-        if (schedule.service === "돌봄코치") {
-          lockIds.add(`annual-${schedule.date.slice(0, 4)}-${schedule.clientId}`);
-        }
-      });
+      const lockIds = collectScheduleLockIds(schedules, { includeAnnual: true });
       const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
       if (lockRefs.length) await transaction.getAll(...lockRefs);
 
