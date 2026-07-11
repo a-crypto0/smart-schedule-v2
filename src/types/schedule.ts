@@ -1,0 +1,90 @@
+// src/types/schedule.ts
+// 근무 일정·할일·반복 패턴과 각 모달 상태 타입 (스케줄링 도메인).
+
+import type { DateString, TimeString, ISOTimestamp, ModalMode } from "./common";
+
+export interface Schedule {
+  id: string;
+  date: DateString;
+  clientId: string;
+  clientName: string;
+  service: string;
+  workerId: string;
+  workerName: string;
+  startTime: TimeString;
+  endTime: TimeString;
+  hours: number;           // 실근무 시간 (휴게 공제 후)
+  bonusHours?: number;     // 가산 시간
+  isOvernightEnd?: boolean; // 익일 종료 여부
+  splitBonusAtMidnight?: boolean; // 대상자 설정(Client.splitBonusAtMidnight)을 저장 시 denormalize — 가산 캡을 자정 기준 날짜별로 분할 적용
+  hasWarning?: boolean;    // 일일 한도 초과 경고 (소프트 리밋)
+  isPublicHolidaySession?: boolean; // true = 공휴일 자동 카운트 (시니어 전용, 근무 기록 없음)
+  note: string;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: ISOTimestamp;
+  updatedAt: ISOTimestamp;
+}
+
+/**
+ * /api/schedules 쓰기 계약 — 서버가 실제로 소비하는 필드만.
+ * 이름·시간·가산은 서버가 참조 문서와 계산식으로 재산출하므로 계약에 포함하지 않는다.
+ * (서버 validateInput과 클라이언트 saveSchedulesBatch가 이 타입을 공유한다.)
+ */
+export type ScheduleWriteInput = Pick<Schedule,
+  "date" | "clientId" | "service" | "workerId" | "startTime" | "endTime" | "note"
+> & {
+  id?: string;
+  isOvernightEnd?: boolean;
+};
+
+export interface ScheduleModalState {
+  isOpen: boolean;
+  mode: ModalMode;
+  date: DateString | null;
+  data: Schedule | null;
+  // 추가(create) 시 미리 채울 대상자 — 달력에서 대상자 1명만 선택한 상태로 근무를 추가할 때 사용
+  presetClientId?: string;
+}
+
+export interface Todo {
+  id: string;
+  date: DateString;
+  clientId: string | null;     // null = 일반 센터 업무
+  clientName: string;
+  content: string;
+  isDone: boolean;
+  startTime?: TimeString;
+  endTime?: TimeString;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: ISOTimestamp;
+  updatedAt: ISOTimestamp;
+}
+
+export interface TodoModalState {
+  isOpen: boolean;
+  mode: ModalMode;
+  date: DateString | null;
+  data: Todo | null;
+  // 추가(create) 시 미리 채울 대상자 — 달력에서 대상자 1명만 선택한 상태로 할 일을 추가할 때 사용
+  presetClientId?: string;
+}
+
+export interface Pattern {
+  id: string;
+  clientId: string;
+  clientName: string;
+  dayOfWeek: number[];  // 0=일, 1=월, ..., 6=토 (복수 선택)
+  service: string;
+  workerId: string;
+  workerName: string;
+  startTime: TimeString;
+  endTime: TimeString;
+  skipHolidays: boolean;
+  isOvernightEnd?: boolean;  // 익일 종료 여부
+  note: string;
+  isActive: boolean;
+  createdAt: ISOTimestamp;
+  updatedAt?: ISOTimestamp;
+}

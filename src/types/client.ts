@@ -1,0 +1,23 @@
+// src/types/client.ts
+// 대상자(서비스 이용자)와 서비스 한도·바우처 설정 타입.
+
+import type { ISOTimestamp } from "./common";
+
+export interface Client {
+  id: string;
+  name: string;
+  assignedStaffIds: string[];  // 담당 인력 uid 목록 (사회복지사 staff + 지원인력 worker 모두 포함)
+  isActive: boolean;
+  createdAt: ISOTimestamp;
+  serviceLimits?: Record<string, number>;  // { "활동지원": 40, "방문요양": 20 }
+  활동지원Voucher?: { 복지부?: number; 서울시?: number; 지역구?: number }; // 복지부만 이월, 합계 = serviceLimits["활동지원"]
+  주간활동ExtendedHours?: number;  // 주간활동 확장형 이용 시간 — 활동지원 월 한도에서 자동 차감 (미설정 = 확장형 미사용)
+  활동지원CarryoverStartMonth?: number;    // 1~12 (복지부 이월 시작월, 미설정 시 1월)
+  활동지원InitialCarryover?: number;       // 복지부 초기 이월값 (예: 5.5)
+  활동지원명절추가시간?: number;           // 서울시 바우처 명절(설날·추석) 추가 시간. 명절 달 한도에만 더하고 이월 안 됨 (미설정=미사용)
+  장기요양Grade?: string;          // "1등급"~"5등급" | "인지지원등급"
+  장기요양MonthlyAmount?: number;  // 월 급여 한도 (원)
+  돌봄코치AnnualLimit?: number;    // 연간 한도 (기본 240h, 매년 변경 가능)
+  시니어SessionLimit?: number;     // 월-금 기준 회차 한도 (기본 20)
+  splitBonusAtMidnight?: boolean;  // 활동지원·자부담 가산 일 4h 캡을 자정 기준 날짜별로 분할 정산 (00시에 근무를 끊어 계산하는 대상자 — 달력 카드는 쪼개지 않음, 미설정=종전 시작일 합산)
+}
