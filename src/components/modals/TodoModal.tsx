@@ -4,8 +4,8 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveTodo, deleteTodo } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
-import { isAssignedToClient } from "@/utils/permissions";
-import { canEditScheduling, hasRole } from "@/utils/roles";
+import { isAssignedToClient } from "@/domain/access/permissions";
+import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import toast from "react-hot-toast";
 import type { TodoModalState, Client, Todo } from "@/types";
 

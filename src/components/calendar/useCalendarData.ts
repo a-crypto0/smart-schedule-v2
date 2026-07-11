@@ -15,8 +15,8 @@ import { subscribeHouseCoachConfig, subscribeHouseCoachShiftsByMonth } from "@/s
 import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
 import { subscribeHolidaysByYear, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
-import { getAssignedClients, getVisibleClientScope, historicalCacheKey } from "@/utils/permissions";
-import { canReadAllClients, hasAnyRole, hasRole } from "@/utils/roles";
+import { getAssignedClients, getVisibleClientScope, historicalCacheKey } from "@/domain/access/permissions";
+import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
 import type {
   AppUser, Client, Holiday, HouseCoachConfig, HouseCoachShift, Pattern, Schedule, Todo, Worker,
 } from "@/types";

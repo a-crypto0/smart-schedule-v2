@@ -11,10 +11,10 @@ import {
 } from "@/services/settings.service";
 import { useClientCsvImport } from "./useClientCsvImport";
 import { useAuth } from "@/lib/auth-context";
-import { getAssignedClients } from "@/utils/permissions";
-import { hasRole } from "@/utils/roles";
+import { getAssignedClients } from "@/domain/access/permissions";
+import { hasRole } from "@/domain/access/roles";
 import { getClientLimitChips } from "@/utils/clientLimitsView";
-import { getDayActivityExtendedHours, getSeoulHolidayExtraHours } from "@/utils/clientLimits";
+import { getDayActivityExtendedHours, getSeoulHolidayExtraHours } from "@/domain/client/clientLimits";
 import { Button } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";

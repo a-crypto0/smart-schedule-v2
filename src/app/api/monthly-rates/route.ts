@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
-import { buildMonthlyRateAuditLog } from "@/utils/auditLog";
+import { buildMonthlyRateAuditLog } from "@/domain/audit/auditLog";
 import type { MonthlyRateScope } from "@/types";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 

@@ -6,9 +6,9 @@
 // 버전이 그대로면(=해당 월/연 소스가 안 바뀜) 재계산 없이 캐시를 돌려준다 → 연말 다개월
 // 조회·다수 admin 동시 조회의 읽기를 대폭 줄인다. 시급 적용/CSV는 그대로 클라이언트에서 한다.
 import { FieldPath, FieldValue, type Firestore } from "firebase-admin/firestore";
-import { getMonthRange } from "@/utils/dateHelpers";
-import { summarizePayroll, type PayrollSummary } from "@/utils/payroll";
-import { summarizeSelfPay, type SelfPaySummary } from "@/utils/selfPay";
+import { getMonthRange } from "@/domain/shared/dateHelpers";
+import { summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
+import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
 import type { HouseCoachShift, Schedule } from "@/types";
 
 const REPORT_CACHES = "reportCaches";

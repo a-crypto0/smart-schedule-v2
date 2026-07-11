@@ -9,7 +9,7 @@ import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { HouseCoachModal } from "@/components/modals/HouseCoachModal";
 import { HouseCoachRosterImportPanel } from "@/components/settings/HouseCoachRosterImportPanel";
 import { CoachAutoRosterPanel } from "@/components/settings/CoachAutoRosterPanel";
-import { generateHouseCoachRosterTemplate } from "@/utils/csv-parser";
+import { generateHouseCoachRosterTemplate } from "@/domain/shared/csv-parser";
 import {
   deleteHouseCoachShift,
   saveHouseCoachConfig,
@@ -20,8 +20,8 @@ import {
 import { subscribeWorkers } from "@/services/settings.service";
 import { buildHolidaySet, subscribeHolidaysByYear } from "@/services/holiday.service";
 import { useAuth } from "@/lib/auth-context";
-import { hasRole } from "@/utils/roles";
-import { scheduleErrorMessage } from "@/utils/scheduleErrorMessage";
+import { hasRole } from "@/domain/access/roles";
+import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type {
   CoachModalState, Holiday, HouseCoachConfig, HouseCoachPayParams,

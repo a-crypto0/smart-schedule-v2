@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { type DocumentData } from "firebase-admin/firestore";
 import { LTC_GRADES, LTC_RATE_SERVICES } from "@/constants";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
-import { buildUnitPriceAuditLog } from "@/utils/auditLog";
-import { isValidFirestoreDocumentId } from "@/utils/scheduleMutation";
+import { buildUnitPriceAuditLog } from "@/domain/audit/auditLog";
+import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
 import type { UnitPrice } from "@/types";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 

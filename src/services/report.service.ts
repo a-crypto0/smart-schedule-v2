@@ -1,7 +1,7 @@
 // src/services/report.service.ts
 // 급여/자부담 요약을 서버 캐시 엔드포인트에서 가져온다(월 전체 schedules 직접 구독 대체).
-import type { PayrollSummary } from "@/utils/payroll";
-import type { SelfPaySummary } from "@/utils/selfPay";
+import type { PayrollSummary } from "@/domain/payroll/payroll";
+import type { SelfPaySummary } from "@/domain/payroll/selfPay";
 import { getRequiredIdToken } from "./api-client";
 
 async function fetchReport<T>(

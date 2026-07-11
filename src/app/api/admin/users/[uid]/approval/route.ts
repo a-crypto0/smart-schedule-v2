@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/lib/firebase-admin";
-import { buildUserAdminAuditLog } from "@/utils/auditLog";
-import { normalizeRoles, primaryRole } from "@/utils/roles";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
+import { normalizeRoles, primaryRole } from "@/domain/access/roles";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 

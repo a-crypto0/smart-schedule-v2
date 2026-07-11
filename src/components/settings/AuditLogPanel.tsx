@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { subscribeRecentAuditLogs } from "@/services/audit-log.service";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { formatAuditAction, formatAuditSummary, formatAuditTimestamp } from "@/utils/auditLogView";
-import type { AuditLog } from "@/utils/auditLog";
+import type { AuditLog } from "@/domain/audit/auditLog";
 
 /** 리소스 대분류 필터 — 액션 문자열의 접두어로 묶는다 */
 const RESOURCE_FILTERS = [

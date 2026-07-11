@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getBottomTabs } from "./navigation";
+import { getBottomTabs } from "@/utils/navigation";
 import type { AppUser, UserRole } from "@/types";
 
 function user(roles: UserRole[]): AppUser {

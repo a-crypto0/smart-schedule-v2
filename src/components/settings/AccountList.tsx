@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { CsvErrorList } from "@/components/settings/CsvErrorList";
-import { getUserRoles, hasAnyRole } from "@/utils/roles";
-import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type ParseError } from "@/utils/csv-parser";
+import { getUserRoles, hasAnyRole } from "@/domain/access/roles";
+import { parseAccountsFromCSV, generateAccountTemplate, type ParsedAccount, type ParseError } from "@/domain/shared/csv-parser";
 import toast from "react-hot-toast";
 import type { AppUser, Client, UserRole } from "@/types";
 

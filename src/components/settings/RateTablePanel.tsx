@@ -13,7 +13,7 @@ import {
 } from "@/services/unit-price.service";
 import toast from "react-hot-toast";
 import type { UnitPrice } from "@/types";
-import { parseRateTableRows } from "@/utils/rateTableImport";
+import { parseRateTableRows } from "@/domain/payroll/rateTableImport";
 
 interface FormData {
   service: string;

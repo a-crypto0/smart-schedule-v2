@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getClientLimitChips } from "./clientLimitsView";
+import { getClientLimitChips } from "@/utils/clientLimitsView";
 import type { Client } from "@/types";
 
 const baseClient: Client = {

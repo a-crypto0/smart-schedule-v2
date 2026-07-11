@@ -2,18 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { FieldValue, type DocumentData, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
 import { SERVICES } from "@/constants";
-import { buildScheduleAuditLog } from "@/utils/auditLog";
+import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
 import { bumpReportSources, monthKeysFromDates } from "@/lib/reportCache";
 import { consumeMutationRateLimit } from "@/lib/mutationRateLimit";
-import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
-import { hasRole } from "@/utils/roles";
+import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
+import { hasRole } from "@/domain/access/roles";
 import {
   allocateTypeADayBonusMinutes,
   calcWork,
   getDailyLimitHours,
   isDailyLimitHard,
   isTypeABonusService,
-} from "@/utils/workCalculation";
+} from "@/domain/schedule/workCalculation";
 import {
   calcCareCoachUsedHours,
   assertScheduleBatchDateSpan,
@@ -24,7 +24,7 @@ import {
   isValidFirestoreDocumentId,
   isValidTimeString,
   resolveCareCoachAnnualLimit,
-} from "@/utils/scheduleMutation";
+} from "@/domain/schedule/scheduleMutation";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 
 export const runtime = "nodejs";

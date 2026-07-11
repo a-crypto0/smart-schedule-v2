@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bucketItemsByDate, getDateBucket } from "./calendarBuckets";
+import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
 
 interface DatedItem {
   id: string;

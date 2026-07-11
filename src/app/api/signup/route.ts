@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
 import { consumeScopedRateLimit } from "@/lib/mutationRateLimit";
-import { buildUserAdminAuditLog } from "@/utils/auditLog";
-import { validateSignupInput } from "@/utils/signup";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
+import { validateSignupInput } from "@/domain/access/signup";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 

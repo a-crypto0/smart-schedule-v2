@@ -5,7 +5,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { savePattern, deletePattern } from "@/services/pattern.service";
 import { useAuth } from "@/lib/auth-context";
-import { getAssignedClients } from "@/utils/permissions";
+import { getAssignedClients } from "@/domain/access/permissions";
 import toast from "react-hot-toast";
 import { SERVICES } from "@/constants";
 import type { Pattern, Client, Worker, AppUser } from "@/types";

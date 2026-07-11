@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAgendaDays, findNextShift } from "./agenda";
+import { buildAgendaDays, findNextShift } from "@/utils/agenda";
 import type { Schedule, Todo, HouseCoachShift } from "@/types";
 
 function schedule(overrides: Partial<Schedule>): Schedule {

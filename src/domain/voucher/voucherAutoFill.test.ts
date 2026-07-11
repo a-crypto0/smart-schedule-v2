@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import { buildVoucherFillPlan, type VoucherFillInput } from "@/domain/voucher/voucherAutoFill";
+import type { Client, Pattern, Schedule } from "@/types";
+
+const client = (over: Partial<Client>): Client => ({
+  id: "c1",
+  name: "김영희",
+  assignedStaffIds: ["w1"],
+  isActive: true,
+  createdAt: "",
+  ...over,
+});
+
+const pattern = (over: Partial<Pattern>): Pattern => ({
+  id: "p1",
+  clientId: "c1",
+  clientName: "김영희",
+  dayOfWeek: [1], // 월
+  service: "활동지원",
+  workerId: "w1",
+  workerName: "박철수",
+  startTime: "09:00",
+  endTime: "12:00",
+  skipHolidays: false,
+  note: "",
+  isActive: true,
+  createdAt: "",
+  ...over,
+});
+
+const schedule = (over: Partial<Schedule>): Schedule => ({
+  id: "s1",
+  date: "2026-06-01",
+  clientId: "c1",
+  clientName: "김영희",
+  service: "활동지원",
+  workerId: "w1",
+  workerName: "박철수",
+  startTime: "09:00",
+  endTime: "12:00",
+  hours: 3,
+  note: "",
+  createdBy: "u",
+  updatedBy: "u",
+  createdAt: "",
+  updatedAt: "",
+  ...over,
+});
+
+const baseInput = (over: Partial<VoucherFillInput>): VoucherFillInput => ({
+  clients: [],
+  year: 2026,
+  month: 6,
+  currentSchedules: [],
+  historySchedules: [],
+  patterns: [pattern({})],
+  holidaySet: new Set(),
+  monthHolidayNames: [],
+  unitPrices: [],
+  ...over,
+});
+
+describe("buildVoucherFillPlan — 활동지원 시간", () => {
+  it("잔여 시간을 과거 조정(금요일 추가) 이력대로 빈 금요일에 채운다", () => {
+    const plan = buildVoucherFillPlan(
+      baseInput({
+        clients: [client({ serviceLimits: { 활동지원: 40 } })],
+        currentSchedules: [
+          schedule({ id: "cur1", date: "2026-06-01" }),
+          schedule({ id: "cur2", date: "2026-06-08" }),
+        ], // 사용 6h, 잔여 34h
+        historySchedules: [
+          schedule({ id: "h1", date: "2026-05-01", startTime: "14:00", endTime: "16:00" }),
+          schedule({ id: "h2", date: "2026-05-08", startTime: "14:00", endTime: "16:00" }),
+        ],
+      }),
+    );
+    // 2026-06 금요일: 05,12,19,26 (4건)
+    expect(plan.additions).toHaveLength(4);
+    const st = plan.byClient[0];
+    const activity = st.vouchers.find((v) => v.kind === "activity")!;
+    expect(activity.remaining).toBe(34);
+    expect(st.suggestedAddCount).toBe(4);
+  });
+
+  it("과거 조정 이력이 없으면 채우지 않고 noHistory로 표시한다", () => {
+    const plan = buildVoucherFillPlan(
+      baseInput({
+        clients: [client({ serviceLimits: { 활동지원: 40 } })],
+        currentSchedules: [schedule({ id: "cur1", date: "2026-06-01" })],
+        historySchedules: [],
+      }),
+    );
+    expect(plan.additions).toHaveLength(0);
+    expect(plan.byClient[0].noHistory).toBe(true);
+  });
+});
+
+describe("buildVoucherFillPlan — 초과분 전략", () => {
+  const overInput = (strategy?: Record<string, "selfPay" | "reallocate" | "trim">) =>
+    baseInput({
+      clients: [client({ serviceLimits: { 활동지원: 10 }, 장기요양Grade: "공통", 장기요양MonthlyAmount: 200000 })],
+      currentSchedules: [
+        schedule({ id: "mon", date: "2026-06-01" }), // 패턴 월요일 3h
+        schedule({ id: "fri1", date: "2026-06-05", startTime: "14:00", endTime: "20:00", hours: 6 }), // 조정 6h
+        schedule({ id: "fri2", date: "2026-06-12", startTime: "14:00", endTime: "20:00", hours: 6 }), // 조정 6h
+      ], // 활동지원 사용 15h > 10h → 5h 초과
+      unitPrices: [{
+        id: "u1", year: 2026, service: "방문요양", grade: "공통",
+        minMinutes: 60, maxMinutes: 600, basePrice: 30000, createdAt: "",
+      }],
+      strategyByClient: strategy,
+    });
+
+  it("trim: 조정된 근무만 뒤쪽부터 축소하고 패턴 근무는 남긴다", () => {
+    const plan = buildVoucherFillPlan(overInput({ c1: "trim" }));
+    expect(plan.removals).toHaveLength(1);
+    expect(plan.removals[0].id).toBe("fri2");
+    expect(plan.conversions).toHaveLength(0);
+  });
+
+  it("selfPay: 초과분 조정 근무를 자부담으로 전환한다", () => {
+    const plan = buildVoucherFillPlan(overInput({ c1: "selfPay" }));
+    expect(plan.removals).toHaveLength(0);
+    expect(plan.conversions).toHaveLength(1);
+    expect(plan.conversions[0]).toMatchObject({ toService: "자부담" });
+    expect(plan.conversions[0].schedule.id).toBe("fri2");
+  });
+
+  it("reallocate: 잔여 있는 장기요양 바우처로 서비스 변경한다", () => {
+    const plan = buildVoucherFillPlan(overInput({ c1: "reallocate" }));
+    expect(plan.conversions).toHaveLength(1);
+    expect(plan.conversions[0].toService).toBe("방문요양");
+    expect(plan.conversions[0].reason).toContain("장기요양");
+  });
+});
+
+describe("buildVoucherFillPlan — 돌봄코치 월 60h 미만(캡=59h) 제한", () => {
+  it("돌봄코치 잔여를 월 59시간 상한으로 제한해 계산한다(60h 자체는 허용 안 함)", () => {
+    const plan = buildVoucherFillPlan(
+      baseInput({
+        clients: [client({ 돌봄코치AnnualLimit: 240 })],
+        patterns: [pattern({ service: "돌봄코치" })],
+        currentSchedules: [
+          schedule({ id: "cc1", service: "돌봄코치", date: "2026-06-02", startTime: "09:00", endTime: "17:00", hours: 8 }),
+        ], // 월 8h 사용 → 잔여 51h (59-8), 연간 240 넉넉
+      }),
+    );
+    const cc = plan.byClient[0].vouchers.find((v) => v.kind === "careCoach")!;
+    expect(cc.limit).toBe(59);
+    expect(cc.used).toBe(8);
+    expect(cc.remaining).toBe(51);
+  });
+});

@@ -2,7 +2,7 @@
 import { memo } from "react";
 import { SERVICE_ABBR } from "@/constants";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
-import { getCalendarDisplayHours } from "@/utils/workCalculation";
+import { getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
 import { resolveScheduleCardColors, type WorkerColor } from "@/utils/workerColors";
 import type { Schedule } from "@/types";
 

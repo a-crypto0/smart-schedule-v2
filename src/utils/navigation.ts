@@ -1,7 +1,7 @@
 // src/utils/navigation.ts
 // 하단 탭 바 구성 — 역할에 따라 노출할 탭을 결정한다.
 
-import { hasAnyRole } from "./roles";
+import { hasAnyRole } from "@/domain/access/roles";
 import type { AppUser } from "@/types";
 
 export interface BottomTab {

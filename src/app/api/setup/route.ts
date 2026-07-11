@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase-admin";
-import { buildUserAdminAuditLog } from "@/utils/auditLog";
+import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 
 export const runtime = "nodejs";
 const BOOTSTRAP_LOCK_TTL_MS = 10 * 60 * 1000;

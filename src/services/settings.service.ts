@@ -5,7 +5,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { canReadAllClients, hasAnyRole, hasRole } from "@/utils/roles";
+import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";

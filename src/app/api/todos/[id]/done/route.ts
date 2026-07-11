@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
-import { buildTodoAuditLog } from "@/utils/auditLog";
-import { isValidFirestoreDocumentId } from "@/utils/scheduleMutation";
+import { buildTodoAuditLog } from "@/domain/audit/auditLog";
+import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
 import type { Client, Todo } from "@/types";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 

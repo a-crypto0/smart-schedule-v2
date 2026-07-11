@@ -9,10 +9,10 @@ import { PatternModal } from "./PatternModal";
 import { subscribePatterns, togglePatternActive, savePattern } from "@/services/pattern.service";
 import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
 import { useAuth } from "@/lib/auth-context";
-import { getAssignedClients } from "@/utils/permissions";
-import { hasRole } from "@/utils/roles";
+import { getAssignedClients } from "@/domain/access/permissions";
+import { hasRole } from "@/domain/access/roles";
 import { SERVICE_COLORS } from "@/constants";
-import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern, type ParseError } from "@/utils/csv-parser";
+import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern, type ParseError } from "@/domain/shared/csv-parser";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
 

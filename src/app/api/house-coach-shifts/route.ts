@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { type DocumentData } from "firebase-admin/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
-import { buildHouseCoachShiftAuditLog } from "@/utils/auditLog";
+import { buildHouseCoachShiftAuditLog } from "@/domain/audit/auditLog";
 import { bumpReportSources, monthKeysFromDates } from "@/lib/reportCache";
 import { consumeMutationRateLimit } from "@/lib/mutationRateLimit";
-import { checkWorkerOverlap, type TimeSlot } from "@/utils/overlap";
-import { hasRole } from "@/utils/roles";
-import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/utils/scheduleMutation";
+import { checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
+import { hasRole } from "@/domain/access/roles";
+import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/domain/schedule/scheduleMutation";
 import type { HouseCoachDayType, HouseCoachShift } from "@/types";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 

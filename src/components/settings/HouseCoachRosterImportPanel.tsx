@@ -10,7 +10,7 @@ import {
   generateHouseCoachRosterTemplate,
   type ParsedCoachShiftCell,
   type ParseError,
-} from "@/utils/csv-parser";
+} from "@/domain/shared/csv-parser";
 import { saveHouseCoachShiftsBatch } from "@/services/house-coach.service";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift, HouseCoachShiftPreset, Worker } from "@/types";

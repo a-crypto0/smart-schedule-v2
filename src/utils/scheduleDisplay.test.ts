@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getScheduleDisplayName, getScheduleNameMode } from "./scheduleDisplay";
+import { getScheduleDisplayName, getScheduleNameMode } from "@/utils/scheduleDisplay";
 
 const schedule = { clientName: "김대상", workerName: "박지원" };
 

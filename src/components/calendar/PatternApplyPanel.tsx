@@ -2,8 +2,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
-import { buildPatternBatchPlan, buildPatternDatePlan } from "@/utils/patternApply";
+import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import { buildPatternBatchPlan, buildPatternDatePlan } from "@/domain/voucher/patternApply";
 import { fetchSchedulesForYearValidation, saveSchedulesBatch } from "@/services/schedule.service";
 import toast from "react-hot-toast";
 import type { Pattern, Schedule, Client } from "@/types";

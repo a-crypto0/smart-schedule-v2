@@ -10,10 +10,10 @@ import {
   generateScheduleTemplate,
   type ParsedScheduleRow,
   type ParseError,
-} from "@/utils/csv-parser";
-import { checkClientOverlap, checkWorkerOverlap } from "@/utils/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
-import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/utils/scheduleMutation";
+} from "@/domain/shared/csv-parser";
+import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
+import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation";
 import { fetchSchedulesByDateRange, saveSchedulesBatch } from "@/services/schedule.service";
 import toast from "react-hot-toast";
 import type { Schedule, Client, Worker } from "@/types";

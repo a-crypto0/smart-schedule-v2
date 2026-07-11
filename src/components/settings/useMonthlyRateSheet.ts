@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { fetchMonthlyRate, saveMonthlyRate, subscribeMonthlyRate } from "@/services/monthly-rate.service";
-import { parseRateInput, type RateSheetValues } from "@/utils/rateSheet";
+import { parseRateInput, type RateSheetValues } from "@/domain/payroll/rateSheet";
 import type { MonthlyRateScope } from "@/types";
 
 /**

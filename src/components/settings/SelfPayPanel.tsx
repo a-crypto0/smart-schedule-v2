@@ -5,7 +5,7 @@ import { RateControlBar } from "@/components/settings/RateControlBar";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { useMonthlyRateSheet } from "@/components/settings/useMonthlyRateSheet";
 import { fetchSelfPaySummary } from "@/services/report.service";
-import { applySelfPayRates, buildSelfPayCsv, groupSelfPayByWorker, summarizeSelfPay, type SelfPaySummary } from "@/utils/selfPay";
+import { applySelfPayRates, buildSelfPayCsv, groupSelfPayByWorker, summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
 import { reportErrorMessage } from "@/utils/reportError";
 import toast from "react-hot-toast";
 

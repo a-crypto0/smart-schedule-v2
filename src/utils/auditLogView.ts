@@ -1,4 +1,4 @@
-import type { AuditAction, AuditLog } from "./auditLog";
+import type { AuditAction, AuditLog } from "@/domain/audit/auditLog";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 
 const ACTION_LABELS: Record<AuditAction, string> = {

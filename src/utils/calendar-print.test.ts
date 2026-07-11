@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getCalendarPdfFileName } from "./calendar-print";
+import { getCalendarPdfFileName } from "@/utils/calendar-print";
 
 describe("calendar print helpers", () => {
   it("builds a zero-padded monthly PDF filename", () => {

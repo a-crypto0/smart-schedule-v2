@@ -5,8 +5,8 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { getMonthRange } from "@/utils/dateHelpers";
-import { canReadAllClients, hasRole } from "@/utils/roles";
+import { getMonthRange } from "@/domain/shared/dateHelpers";
+import { canReadAllClients, hasRole } from "@/domain/access/roles";
 import type { AppUser, Schedule, ScheduleWriteInput } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";

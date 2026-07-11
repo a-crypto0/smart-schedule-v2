@@ -5,7 +5,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { getMonthRange } from "@/utils/dateHelpers";
+import { getMonthRange } from "@/domain/shared/dateHelpers";
 import type { HouseCoachConfig, HouseCoachShift } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";

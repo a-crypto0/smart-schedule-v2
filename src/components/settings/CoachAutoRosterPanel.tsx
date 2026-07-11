@@ -4,7 +4,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { buildCoachBackfillPlan, COACH_WEEKLY_HOUR_LIMIT_MINUTES } from "@/utils/coachAutoRoster";
+import { buildCoachBackfillPlan, COACH_WEEKLY_HOUR_LIMIT_MINUTES } from "@/domain/coach/coachAutoRoster";
 import {
   deleteHouseCoachShiftsBatch,
   saveHouseCoachShiftsBatch,

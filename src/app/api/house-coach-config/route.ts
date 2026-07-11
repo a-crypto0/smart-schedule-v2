@@ -3,10 +3,10 @@
 // 읽기는 클라이언트 SDK(rules에서 admin/staff/coach read 허용), 쓰기는 이 라우트만.
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
-import { buildHouseCoachConfigAuditLog } from "@/utils/auditLog";
-import { isValidFirestoreDocumentId, isValidTimeString } from "@/utils/scheduleMutation";
+import { buildHouseCoachConfigAuditLog } from "@/domain/audit/auditLog";
+import { isValidFirestoreDocumentId, isValidTimeString } from "@/domain/schedule/scheduleMutation";
 import type { HouseCoachConfig, HouseCoachPayParams, HouseCoachShiftPreset } from "@/types";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 

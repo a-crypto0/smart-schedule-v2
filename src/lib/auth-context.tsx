@@ -8,7 +8,7 @@ import {
 } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "./firebase";
-import { hasRole } from "@/utils/roles";
+import { hasRole } from "@/domain/access/roles";
 import type { AppUser } from "@/types";
 
 interface AuthContextValue {

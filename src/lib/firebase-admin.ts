@@ -1,7 +1,7 @@
 import { getApps, initializeApp, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { getUserRoles, hasAnyRole, hasRole, primaryRole } from "@/utils/roles";
+import { getUserRoles, hasAnyRole, hasRole, primaryRole } from "@/domain/access/roles";
 import type { UserRole } from "@/types";
 
 function buildCredential() {

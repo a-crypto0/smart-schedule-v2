@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { consumeScopedRateLimit } from "@/lib/mutationRateLimit";
-import { buildDataResetAuditLog } from "@/utils/auditLog";
+import { buildDataResetAuditLog } from "@/domain/audit/auditLog";
 import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, chunkDocumentIds } from "@/utils/dataReset";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 

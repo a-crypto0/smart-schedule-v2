@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { STAFF_ATTENDANCE_TYPE_LABELS } from "@/constants";
 import { subscribeAllUsers } from "@/services/settings.service";
-import { hasAnyRole } from "@/utils/roles";
+import { hasAnyRole } from "@/domain/access/roles";
 import {
   deleteStaffAttendance,
   saveStaffAttendance,
@@ -15,7 +15,7 @@ import {
 import {
   STAFF_ATTENDANCE_TYPES,
   calcStaffAttendanceStats,
-} from "@/utils/staffAttendance";
+} from "@/domain/payroll/staffAttendance";
 import type { AppUser, StaffAttendance, StaffAttendanceType } from "@/types";
 import toast from "react-hot-toast";
 

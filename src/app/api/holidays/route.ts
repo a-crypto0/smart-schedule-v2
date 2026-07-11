@@ -1,11 +1,11 @@
 // src/app/api/holidays/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
-import { buildHolidayApiKeyAuditLog, buildHolidayAuditLog } from "@/utils/auditLog";
+import { buildHolidayApiKeyAuditLog, buildHolidayAuditLog } from "@/domain/audit/auditLog";
 import { bumpReportSources, yearKeysFromDates } from "@/lib/reportCache";
-import { isValidDateString } from "@/utils/scheduleMutation";
+import { isValidDateString } from "@/domain/schedule/scheduleMutation";
 import type { Holiday } from "@/types";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 

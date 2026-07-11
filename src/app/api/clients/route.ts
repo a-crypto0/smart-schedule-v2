@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FieldValue, type DocumentData } from "firebase-admin/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
-import { buildClientAuditLog } from "@/utils/auditLog";
+import { buildClientAuditLog } from "@/domain/audit/auditLog";
 import {
   applyClientMutationForAudit,
   assertClientBatchSize,
@@ -9,10 +9,10 @@ import {
   assertStaffCanMutateClient,
   normalizeClientMutationInput,
   type ClientMutationInput,
-} from "@/utils/clientMutation";
-import { isValidFirestoreDocumentId } from "@/utils/scheduleMutation";
+} from "@/domain/client/clientMutation";
+import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
 import type { Client } from "@/types";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 

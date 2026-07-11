@@ -1,5 +1,5 @@
 import type { Firestore } from "firebase-admin/firestore";
-import { consumeScheduleMutationRateLimit } from "@/utils/scheduleMutation";
+import { consumeScheduleMutationRateLimit } from "@/domain/schedule/scheduleMutation";
 
 /**
  * 사용자별 뮤테이션 레이트리밋(60초/30회)을 소비한다.

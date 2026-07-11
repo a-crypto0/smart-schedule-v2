@@ -8,9 +8,9 @@ import { fetchPayrollSummary } from "@/services/report.service";
 import { subscribeHouseCoachConfig } from "@/services/house-coach.service";
 import {
   applyPayrollRates, buildCoachMonthlyInputs, buildPayrollCsv, summarizePayroll, type PayrollSummary,
-} from "@/utils/payroll";
-import { summarizeCoachPayroll } from "@/utils/coachPayroll";
-import { resolveRate } from "@/utils/rateSheet";
+} from "@/domain/payroll/payroll";
+import { summarizeCoachPayroll } from "@/domain/payroll/coachPayroll";
+import { resolveRate } from "@/domain/payroll/rateSheet";
 import { reportErrorMessage } from "@/utils/reportError";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachConfig } from "@/types";

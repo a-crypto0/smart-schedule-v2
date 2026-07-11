@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reportErrorMessage } from "./reportError";
+import { reportErrorMessage } from "@/utils/reportError";
 
 describe("reportErrorMessage", () => {
   it("maps known server codes to Korean guidance", () => {

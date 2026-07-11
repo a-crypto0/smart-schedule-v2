@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FONT_SCALES, fontScaleDatasetValue, normalizeFontScale } from "./fontScale";
+import { FONT_SCALES, fontScaleDatasetValue, normalizeFontScale } from "@/utils/fontScale";
 
 describe("normalizeFontScale", () => {
   it("accepts valid keys", () => {

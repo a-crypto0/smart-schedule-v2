@@ -4,7 +4,7 @@ import {
   RESET_COLLECTIONS,
   RESET_COLLECTION_LABELS,
   chunkDocumentIds,
-} from "./dataReset";
+} from "@/utils/dataReset";
 
 describe("data reset helpers", () => {
   it("includes operational collections but preserves users and settings", () => {

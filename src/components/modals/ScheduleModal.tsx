@@ -5,7 +5,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES } from "@/constants";
 import { saveSchedule, deleteSchedule, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation } from "@/services/schedule.service";
-import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
+import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
 import {
   applyTypeADayBonusContext,
   calcWork,
@@ -13,13 +13,13 @@ import {
   getSeniorSessionCount,
   isDailyLimitHard,
   isTypeABonusService,
-} from "@/utils/workCalculation";
-import { calcCareCoachAnnualStats } from "@/utils/carryover";
-import { suggestWorkers, type WorkerSuggestion } from "@/utils/workerSuggestion";
+} from "@/domain/schedule/workCalculation";
+import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
+import { suggestWorkers, type WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
-import { isAssignedToClient } from "@/utils/permissions";
-import { canEditScheduling, hasRole } from "@/utils/roles";
-import { scheduleErrorMessage } from "@/utils/scheduleErrorMessage";
+import { isAssignedToClient } from "@/domain/access/permissions";
+import { canEditScheduling, hasRole } from "@/domain/access/roles";
+import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { InfoTip } from "@/components/ui/InfoTip";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, ScheduleWriteInput, Client, Worker } from "@/types";

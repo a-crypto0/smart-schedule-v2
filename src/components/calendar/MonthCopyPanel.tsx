@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildMonthCopyPlan } from "@/utils/monthCopy";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/utils/workCalculation";
+import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import {
   fetchSchedulesByDateRange,
   fetchSchedulesForYearValidation,

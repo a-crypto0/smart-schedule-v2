@@ -6,7 +6,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { buildVoucherFillPlan, type ShortfallStrategy, type VoucherStatus } from "@/utils/voucherAutoFill";
+import { buildVoucherFillPlan, type ShortfallStrategy, type VoucherStatus } from "@/domain/voucher/voucherAutoFill";
 import { deleteSchedulesBatch, saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import toast from "react-hot-toast";

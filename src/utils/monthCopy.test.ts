@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMonthCopyPlan, mapDateByWeekAndDow } from "./monthCopy";
+import { buildMonthCopyPlan, mapDateByWeekAndDow } from "@/utils/monthCopy";
 import type { Schedule } from "@/types";
 
 const schedule = (over: Partial<Schedule>): Schedule => ({

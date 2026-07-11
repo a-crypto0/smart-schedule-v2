@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { requestSignup } from "@/services/signup.service";
-import { LOGIN_ID_PATTERN, PASSWORD_MIN_LENGTH } from "@/utils/signup";
+import { LOGIN_ID_PATTERN, PASSWORD_MIN_LENGTH } from "@/domain/access/signup";
 
 interface FieldErrors {
   name?: string;

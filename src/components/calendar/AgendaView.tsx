@@ -8,7 +8,7 @@ import { ko } from "date-fns/locale";
 import { buildAgendaDays, findNextShift } from "@/utils/agenda";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
 import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR } from "@/constants";
-import { getCalendarDisplayHours } from "@/utils/workCalculation";
+import { getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
 import { resolveScheduleCardColors, type WorkerColor } from "@/utils/workerColors";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";

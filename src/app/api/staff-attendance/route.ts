@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { type DocumentData, type Transaction } from "firebase-admin/firestore";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
-import { buildStaffAttendanceAuditLog, buildStaffLeaveEntitlementAuditLog } from "@/utils/auditLog";
-import { hasAnyRole } from "@/utils/roles";
-import { isValidDateString, isValidFirestoreDocumentId } from "@/utils/scheduleMutation";
+import { buildStaffAttendanceAuditLog, buildStaffLeaveEntitlementAuditLog } from "@/domain/audit/auditLog";
+import { hasAnyRole } from "@/domain/access/roles";
+import { isValidDateString, isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
 import type { StaffAttendance, StaffAttendanceType } from "@/types";
-import { apiErrorStatus } from "@/utils/apiErrorStatus";
+import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 
