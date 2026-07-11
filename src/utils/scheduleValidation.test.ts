@@ -4,6 +4,7 @@ import {
   checkDailyLimit,
   checkScheduleOverlaps,
   checkSeniorSessionSoftLimit,
+  houseCoachShiftToWorkerSlot,
   validateSchedule,
   type ScheduleForValidation,
 } from "./scheduleValidation";
@@ -53,6 +54,26 @@ describe("checkScheduleOverlaps", () => {
     expect(withoutExtra.hasOverlap).toBe(false);
     expect(withExtra.hasOverlap).toBe(true);
     expect(withExtra.kind).toBe("worker");
+  });
+});
+
+describe("houseCoachShiftToWorkerSlot", () => {
+  it("maps coachId to workerId with a sentinel client and coach: id prefix", () => {
+    const slot = houseCoachShiftToWorkerSlot({
+      id: "hc1", date: "2026-07-11", startTime: "20:00", endTime: "09:00",
+      isOvernightEnd: true, coachId: "person1",
+    });
+    expect(slot.workerId).toBe("person1");
+    expect(slot.clientId).toBe("house-coach");
+    expect(slot.id).toBe("coach:hc1");
+    expect(slot.isOvernightEnd).toBe(true);
+  });
+
+  it("leaves id undefined when the shift has no id", () => {
+    const slot = houseCoachShiftToWorkerSlot({
+      date: "2026-07-11", startTime: "20:00", endTime: "09:00", coachId: "person1",
+    });
+    expect(slot.id).toBeUndefined();
   });
 });
 

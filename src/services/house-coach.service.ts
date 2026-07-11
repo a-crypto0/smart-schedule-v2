@@ -1,7 +1,7 @@
 // src/services/house-coach.service.ts
 import {
   collection, doc,
-  onSnapshot, query, where, orderBy, Unsubscribe,
+  onSnapshot, getDocs, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
@@ -58,6 +58,26 @@ export function subscribeHouseCoachShiftsByMonth(
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as HouseCoachShift)));
   }, (err) => notifySubscriptionError("subscribeHouseCoachShifts", err));
+}
+
+function shiftDate(date: string, delta: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + delta)).toISOString().slice(0, 10);
+}
+
+/**
+ * 근무 저장 사전검증용 — 대상 날짜 ±1일 범위의 주거코치 근무를 일회성 조회한다.
+ * 겸직 이중배정(같은 사람의 주거코치 근무와 지원인력 근무 겹침) 사전 검사에 쓴다.
+ * 서버 route가 트랜잭션에서 읽는 범위(±1일)와 동일.
+ */
+export async function fetchHouseCoachShiftsForMutationDate(date: string): Promise<HouseCoachShift[]> {
+  const q = query(
+    collection(db, COLLECTIONS.HOUSE_COACH_SHIFTS),
+    where("date", ">=", shiftDate(date, -1)),
+    where("date", "<=", shiftDate(date, 1)),
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as HouseCoachShift));
 }
 
 export async function saveHouseCoachShift(

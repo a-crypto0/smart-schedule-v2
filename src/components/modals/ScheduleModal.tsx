@@ -5,16 +5,15 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { SERVICES } from "@/constants";
 import { saveSchedule, deleteSchedule, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation } from "@/services/schedule.service";
-import { checkWorkerOverlap, checkClientOverlap } from "@/utils/overlap";
+import { fetchHouseCoachShiftsForMutationDate } from "@/services/house-coach.service";
 import {
   applyTypeADayBonusContext,
   calcWork,
-  getDailyLimitHours,
   getSeniorSessionCount,
-  isDailyLimitHard,
   isTypeABonusService,
 } from "@/utils/workCalculation";
-import { calcCareCoachAnnualStats } from "@/utils/carryover";
+import { validateSchedule, houseCoachShiftToWorkerSlot } from "@/utils/scheduleValidation";
+import { calcCareCoachUsedHours, resolveCareCoachAnnualLimit } from "@/utils/scheduleMutation";
 import { suggestWorkers, type WorkerSuggestion } from "@/utils/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/utils/permissions";
@@ -22,7 +21,7 @@ import { canEditScheduling, hasRole } from "@/utils/roles";
 import { scheduleErrorMessage } from "@/utils/scheduleErrorMessage";
 import { InfoTip } from "@/components/ui/InfoTip";
 import toast from "react-hot-toast";
-import type { Schedule, ScheduleModalState, ScheduleWriteInput, Client, Worker } from "@/types";
+import type { Schedule, ScheduleModalState, ScheduleWriteInput, Client, Worker, HouseCoachShift } from "@/types";
 
 interface Props {
   state: ScheduleModalState;
@@ -146,13 +145,6 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     const client = clients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
     if (!client || !worker || !calcResult) return;
-    let validationSchedules: Schedule[];
-    try {
-      validationSchedules = await fetchSchedulesForMutationDate(form.date);
-    } catch {
-      setErrors({ form: "중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요." });
-      return;
-    }
 
     // 권한 체크: admin/staff는 담당 대상자만 수정 가능
     const isAssigned = isAssignedToClient(user, form.clientId, clients);
@@ -161,79 +153,73 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       return;
     }
 
-    // 돌봄코치 연간 한도 체크 (하드 리밋)
+    // 겹침·한도 검사에 쓸 데이터: 대상 날짜 ±1일 근무 + 본인 주거코치 근무.
+    // 지원인력 겹침은 서버와 동일하게 주거코치 근무까지 포함한다(겸직 이중배정 방지).
+    let validationSchedules: Schedule[];
+    let coachShifts: HouseCoachShift[];
+    try {
+      [validationSchedules, coachShifts] = await Promise.all([
+        fetchSchedulesForMutationDate(form.date),
+        fetchHouseCoachShiftsForMutationDate(form.date),
+      ]);
+    } catch {
+      setErrors({ form: "중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요." });
+      return;
+    }
+
+    // 돌봄코치 연간 사용량(본인 제외) — 서버와 동일한 헬퍼로 계산한다.
+    let careCoach: { annualLimit: number; usedHours: number } | undefined;
     if (form.service === "돌봄코치") {
-      const annualLimit = client.돌봄코치AnnualLimit ?? 240;
-      const annualSchedules = await fetchSchedulesForYearValidation(new Date(form.date).getFullYear());
-      const { remainingAnnual } = calcCareCoachAnnualStats(
-        form.clientId,
-        annualLimit,
-        [],
-        annualSchedules.filter((s) => s.id !== state.data?.id),
-        new Date(form.date).getFullYear(),
-      );
-      if (remainingAnnual - calcResult.effectiveHours < 0) {
-        setErrors({ form: `연간 한도 ${annualLimit}시간을 초과합니다. (남은 시간 ${remainingAnnual.toFixed(1)}시간)` });
+      try {
+        const annualSchedules = await fetchSchedulesForYearValidation(new Date(form.date).getFullYear());
+        careCoach = {
+          annualLimit: resolveCareCoachAnnualLimit(client),
+          usedHours: calcCareCoachUsedHours(
+            form.clientId,
+            annualSchedules.filter((s) => s.id !== state.data?.id),
+          ),
+        };
+      } catch {
+        setErrors({ form: "연간 한도 검사를 위한 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요." });
         return;
       }
     }
 
-    // 시니어 월-금 회차 한도 체크 (소프트 리밋)
+    // 시니어 월-금 회차(소프트 경고) 입력
+    let senior: { sessionCount: number; sessionLimit: number } | undefined;
     if (form.service === "시니어") {
       const year = new Date(form.date).getFullYear();
       const month = new Date(form.date).getMonth() + 1;
-      const currentSessions = getSeniorSessionCount(form.clientId, year, month, allMonthSchedules.filter((s) => s.id !== state.data?.id));
-      const seniorLimit = client.시니어SessionLimit ?? 20;
-      if (currentSessions >= seniorLimit) {
-        toast(
-          `시니어 월-금 회차 한도(${seniorLimit}회) 도달했습니다. 필요시 조정 가능합니다.`,
-          { icon: "⚠️" }
-        );
-      }
+      senior = {
+        sessionCount: getSeniorSessionCount(form.clientId, year, month, allMonthSchedules.filter((s) => s.id !== state.data?.id)),
+        sessionLimit: client.시니어SessionLimit ?? 20,
+      };
     }
 
-    // 일일 한도 체크
+    const validation = validateSchedule({
+      candidate: {
+        id: state.data?.id,
+        date: form.date,
+        startTime: form.startTime,
+        endTime: form.endTime,
+        isOvernightEnd: form.isOvernightEnd,
+        workerId: form.workerId,
+        clientId: form.clientId,
+        service: form.service,
+      },
+      effectiveHours: calcResult.effectiveHours,
+      existing: validationSchedules,
+      extraWorkerSlots: coachShifts.map(houseCoachShiftToWorkerSlot),
+      careCoach,
+      senior,
+    });
+    if (!validation.ok) { setErrors({ form: validation.hardError!.message }); return; }
+    // 소프트 경고는 토스트로 안내하고 저장은 진행. 일일 소프트 한도는 hasWarning으로 저장한다.
     let hasWarning = false;
-    const limitH = getDailyLimitHours(form.service);
-    if (limitH !== undefined) {
-      const todayHours = validationSchedules
-        .filter((s) =>
-          s.id !== state.data?.id &&
-          s.date === form.date &&
-          s.workerId === form.workerId &&
-          s.service === form.service
-        )
-        .reduce((sum, s) => sum + (s.hours ?? 0), 0);
-      const newHours = calcResult.effectiveHours;
-      if (todayHours + newHours > limitH) {
-        const msg = `일일 ${limitH}시간을 초과합니다. (현재 ${todayHours}시간 + 신규 ${newHours.toFixed(1)}시간)`;
-        if (isDailyLimitHard(form.service)) {
-          setErrors({ form: msg });
-          return;
-        }
-        toast(msg, { icon: "⚠️" });
-        hasWarning = true;
-      }
+    for (const w of validation.warnings) {
+      toast(w.message, { icon: "⚠️" });
+      if (w.code === "daily-limit-warning") hasWarning = true;
     }
-
-    const slots = validationSchedules.map((s) => ({
-      date: s.date,
-      startTime: s.startTime, endTime: s.endTime,
-      isOvernightEnd: s.isOvernightEnd,
-      workerId: s.workerId, clientId: s.clientId,
-      service: s.service, id: s.id,
-    }));
-    const newSlot = {
-      date: form.date,
-      startTime: form.startTime, endTime: form.endTime,
-      isOvernightEnd: form.isOvernightEnd,
-      workerId: form.workerId, clientId: form.clientId,
-      service: form.service, id: state.data?.id,
-    };
-    const workerConflict = checkWorkerOverlap(newSlot, slots);
-    if (workerConflict.hasOverlap) { setErrors({ form: workerConflict.message }); return; }
-    const clientConflict = checkClientOverlap(newSlot, slots);
-    if (clientConflict.hasOverlap) { setErrors({ form: clientConflict.message }); return; }
 
     setErrors({});
     setIsSaving(true);

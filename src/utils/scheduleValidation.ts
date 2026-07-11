@@ -63,6 +63,31 @@ export function checkScheduleOverlaps(
   return { hasOverlap: false, message: "" };
 }
 
+/**
+ * 주거코치 근무를 지원인력 겹침 검사용 슬롯으로 변환한다.
+ * 겸직(주거코치+지원인력) 이중배정 방지 — 같은 사람은 coachId==workerId로 겹침 판정,
+ * 대상자는 sentinel("house-coach")로 두어 대상자 겹침에는 걸리지 않게 한다.
+ * 서버 route(api/schedules)의 coachShiftSlots 매핑과 동일.
+ */
+export function houseCoachShiftToWorkerSlot(shift: {
+  id?: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  isOvernightEnd?: boolean;
+  coachId: string;
+}): TimeSlot {
+  return {
+    date: shift.date,
+    startTime: shift.startTime,
+    endTime: shift.endTime,
+    isOvernightEnd: shift.isOvernightEnd ?? false,
+    workerId: shift.coachId,
+    clientId: "house-coach",
+    id: shift.id ? `coach:${shift.id}` : undefined,
+  };
+}
+
 export interface DailyLimitCheckResult {
   /** 한도가 있고 초과했는가. */
   exceeded: boolean;
