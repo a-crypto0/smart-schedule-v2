@@ -26,6 +26,7 @@ interface Props {
   isWorkerOnly: boolean;
   nameMode: ScheduleNameMode;
   workerColors?: Map<string, WorkerColor>;
+  adjustedScheduleIds?: Set<string>;
   readOnly?: boolean;
   onScheduleClick: (s: Schedule) => void;
   onTodoClick: (t: Todo) => void;
@@ -46,7 +47,7 @@ function formatDayHeader(date: string): string {
 
 export function AgendaView({
   year, month, monthPrefix, isLoading = false, schedules, todos, coachShifts, holidaySet,
-  layers, isWorkerOnly, nameMode, workerColors, readOnly = false,
+  layers, isWorkerOnly, nameMode, workerColors, adjustedScheduleIds, readOnly = false,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick,
 }: Props) {
   const todayStr = format(new Date(), "yyyy-MM-dd");
@@ -157,12 +158,13 @@ export function AgendaView({
               {daySchedules.map((s) => {
                 const colors = resolveScheduleCardColors(s.service, s.workerId, workerColors);
                 const { primary, secondary } = getScheduleDisplayName(s, nameMode);
+                const isAdjusted = adjustedScheduleIds?.has(s.id) ?? false;
                 return (
                   <button
                     key={s.id}
                     onClick={readOnly ? undefined : () => onScheduleClick(s)}
                     disabled={readOnly}
-                    className={`w-full text-left rounded-lg border border-l-4 px-3 py-3 min-h-[56px] ${colors.cardClassName} transition-all duration-150 ${readOnly ? "" : "hover:brightness-[0.97]"}`}
+                    className={`w-full text-left rounded-lg ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-3 py-3 min-h-[56px] ${colors.cardClassName} transition-all duration-150 ${readOnly ? "" : "hover:brightness-[0.97]"}`}
                     style={{ ...colors.cardStyle, borderLeftColor: colors.accent }}
                   >
                     <div className="flex items-center gap-2.5">

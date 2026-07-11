@@ -1,0 +1,212 @@
+// src/components/calendar/VoucherAutoFillPanel.tsx
+// 바우처 조정 제안 — 이미 로드된 그 달 근무를 3개 바우처(활동지원=시간, 장기요양=금액,
+// 돌봄코치=시간·연간+월60h)와 대조해 부족/잔여를 계산하고, 과거 조정 이력대로 근무 추가를,
+// 초과 시 대상자별 전략(자부담 전환 / 여유 바우처 재배치 / 축소)을 제안한다.
+// (전제: 사용자가 먼저 패턴 적용/지난달 복사로 근무를 채워둔 상태에서 연다.)
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { buildVoucherFillPlan, type ShortfallStrategy, type VoucherStatus } from "@/utils/voucherAutoFill";
+import { deleteSchedulesBatch, saveSchedulesBatch } from "@/services/schedule.service";
+import { fetchUnitPricesByYear } from "@/services/unit-price.service";
+import toast from "react-hot-toast";
+import type { Client, Holiday, Pattern, Schedule, UnitPrice } from "@/types";
+
+interface Props {
+  year: number;
+  month: number; // 1~12
+  holidaySet: Set<string>;
+  holidays: Holiday[];
+  clients: Client[];
+  selectedClientIds: string[];
+  currentSchedules: Schedule[];
+  historicalSchedules: Schedule[];
+  patterns: Pattern[];
+  onClose: () => void;
+}
+
+const STRATEGY_LABELS: Record<ShortfallStrategy, string> = {
+  selfPay: "자부담 전환",
+  reallocate: "여유 바우처 재배치",
+  trim: "근무 축소",
+};
+
+function fmtRemaining(v: VoucherStatus): string {
+  const r = v.remaining;
+  if (v.unit === "won") {
+    return r < 0 ? `${Math.round(-r).toLocaleString()}원 초과` : `${Math.round(r).toLocaleString()}원 남음`;
+  }
+  const h = Math.round(Math.abs(r) * 10) / 10;
+  const hs = h % 1 === 0 ? String(h) : h.toFixed(1);
+  return r < 0 ? `${hs}h 초과` : `${hs}h 남음`;
+}
+
+export function VoucherAutoFillPanel({
+  year, month, holidaySet, holidays, clients, selectedClientIds,
+  currentSchedules, historicalSchedules, patterns, onClose,
+}: Props) {
+  const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [applying, setApplying] = useState(false);
+  const [strategyByClient, setStrategyByClient] = useState<Record<string, ShortfallStrategy>>({});
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchUnitPricesByYear(year)
+      .then((prices) => { if (active) setUnitPrices(prices); })
+      .catch(() => { if (active) toast.error("단가표를 불러오지 못했습니다."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [year]);
+
+  const targetClients = useMemo(
+    () => (selectedClientIds.length > 0 ? clients.filter((c) => selectedClientIds.includes(c.id)) : clients),
+    [clients, selectedClientIds],
+  );
+
+  const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+  const monthHolidayNames = useMemo(
+    () => holidays.filter((h) => h.date.startsWith(monthPrefix)).map((h) => h.name),
+    [holidays, monthPrefix],
+  );
+
+  const plan = useMemo(
+    () =>
+      buildVoucherFillPlan({
+        clients: targetClients, year, month,
+        currentSchedules, historySchedules: historicalSchedules, patterns,
+        holidaySet, monthHolidayNames, unitPrices, strategyByClient,
+      }),
+    [targetClients, year, month, currentSchedules, historicalSchedules, patterns, holidaySet, monthHolidayNames, unitPrices, strategyByClient],
+  );
+
+  const rows = useMemo(
+    () =>
+      plan.byClient
+        .filter((s) =>
+          s.suggestedAddCount > 0 || s.suggestedConvertCount > 0 || s.suggestedRemoveCount > 0 ||
+          s.hasOver ||
+          s.vouchers.some((v) => (v.unit === "hours" ? Math.abs(v.remaining) >= 0.5 : Math.abs(v.remaining) >= 1)))
+        .sort((a, b) => a.clientName.localeCompare(b.clientName, "ko")),
+    [plan.byClient],
+  );
+
+  const handleApply = async () => {
+    if (plan.additions.length === 0 && plan.conversions.length === 0 && plan.removals.length === 0) {
+      toast.error("적용할 제안이 없습니다.");
+      return;
+    }
+    setApplying(true);
+    try {
+      // 추가 + 서비스 변경(같은 id update)을 한 번에 저장 — 서버가 clientName/hours/가산 재산출
+      const conversionWrites = plan.conversions.map((c) => ({
+        id: c.schedule.id,
+        date: c.schedule.date,
+        clientId: c.schedule.clientId,
+        service: c.toService,
+        workerId: c.schedule.workerId,
+        startTime: c.schedule.startTime,
+        endTime: c.schedule.endTime,
+        note: c.schedule.note,
+        ...(c.schedule.isOvernightEnd && { isOvernightEnd: true }),
+      }));
+      const writes = [...plan.additions, ...conversionWrites];
+      if (writes.length > 0) {
+        await saveSchedulesBatch(writes);
+      }
+      if (plan.removals.length > 0) {
+        await deleteSchedulesBatch(plan.removals.map((s) => s.id));
+      }
+      toast.success(
+        "제안을 적용했습니다." +
+        (plan.additions.length > 0 ? ` 추가 ${plan.additions.length}건` : "") +
+        (plan.conversions.length > 0 ? ` 변경 ${plan.conversions.length}건` : "") +
+        (plan.removals.length > 0 ? ` 축소 ${plan.removals.length}건` : ""),
+      );
+      onClose();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "알 수 없는 오류";
+      toast.error(`적용 중 오류: ${message}`);
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-y-0 right-0 w-96 max-w-[92vw] bg-white shadow-2xl border-l z-40 flex flex-col">
+      <div className="flex items-center justify-between px-4 py-3 border-b">
+        <h3 className="text-sm font-semibold text-gray-800">바우처 조정 제안 — {year}년 {month}월</h3>
+        <button onClick={onClose} aria-label="닫기" className="w-11 h-11 -mr-2 flex items-center justify-center text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <p className="text-xs text-gray-500 leading-relaxed">
+          현재 로드된 근무를 <strong>활동지원·장기요양·돌봄코치</strong> 바우처와 대조해 부족·잔여를 계산합니다.
+          잔여는 과거 조정 이력대로 채우고, <strong>초과분은 대상자마다</strong> 자부담 전환·여유 바우처 재배치·축소 중 선택하세요.
+          먼저 <strong>패턴 적용/지난달 복사</strong>로 근무를 채운 뒤 사용하세요.
+        </p>
+
+        {loading ? (
+          <p className="text-xs text-gray-400 text-center py-8">단가표를 불러오는 중...</p>
+        ) : rows.length === 0 ? (
+          <p className="text-xs text-gray-400 text-center py-8">부족·잔여가 있는 대상자가 없습니다.</p>
+        ) : (
+          <div className="space-y-2">
+            {rows.map((s) => (
+              <div key={s.clientId} className="rounded-lg border border-gray-200 px-3 py-2 text-sm">
+                <div className="font-medium text-gray-800">{s.clientName}</div>
+                {s.vouchers.map((v) => (
+                  <div key={v.kind} className="text-xs mt-1 flex justify-between">
+                    <span className="text-gray-500">{v.label}</span>
+                    <span className={v.remaining < 0 ? "text-red-500 font-medium" : "text-green-600 font-medium"}>
+                      {fmtRemaining(v)}
+                    </span>
+                  </div>
+                ))}
+                {s.hasOver && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="text-xs text-gray-500 shrink-0">초과 처리</span>
+                    <select
+                      value={s.strategy}
+                      onChange={(e) => setStrategyByClient((prev) => ({ ...prev, [s.clientId]: e.target.value as ShortfallStrategy }))}
+                      className="form-select text-xs flex-1 h-8 py-0"
+                      aria-label={`${s.clientName} 초과 처리 방식`}
+                    >
+                      <option value="selfPay">{STRATEGY_LABELS.selfPay}</option>
+                      <option value="reallocate">{STRATEGY_LABELS.reallocate}</option>
+                      <option value="trim">{STRATEGY_LABELS.trim}</option>
+                    </select>
+                  </div>
+                )}
+                <div className="text-xs mt-1 flex gap-3">
+                  {s.suggestedAddCount > 0 && <span className="text-green-600">추가 {s.suggestedAddCount}건</span>}
+                  {s.suggestedConvertCount > 0 && <span className="text-blue-600">변경 {s.suggestedConvertCount}건</span>}
+                  {s.suggestedRemoveCount > 0 && <span className="text-red-500">축소 {s.suggestedRemoveCount}건</span>}
+                  {s.noHistory && s.suggestedAddCount === 0 && !s.hasOver && (
+                    <span className="text-gray-400">과거 조정 이력 없음 — 수동 조정</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="border-t px-4 py-3 space-y-2">
+        <div className="text-xs text-gray-600 flex flex-wrap gap-x-3 gap-y-1">
+          {plan.additions.length > 0 && <span>추가: <strong className="text-green-600">{plan.additions.length}건</strong></span>}
+          {plan.conversions.length > 0 && <span>변경: <strong className="text-blue-600">{plan.conversions.length}건</strong></span>}
+          {plan.removals.length > 0 && <span>축소: <strong className="text-red-500">{plan.removals.length}건</strong></span>}
+          {plan.conflicts > 0 && <span>겹침 제외: <strong className="text-gray-500">{plan.conflicts}건</strong></span>}
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
+          <Button size="sm" onClick={handleApply} disabled={loading || applying || (plan.additions.length === 0 && plan.conversions.length === 0 && plan.removals.length === 0)} className="flex-1">
+            {applying ? "적용 중..." : "제안 적용"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

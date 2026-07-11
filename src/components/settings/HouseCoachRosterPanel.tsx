@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/components/settings/SettingsPanelHeader";
 import { HouseCoachModal } from "@/components/modals/HouseCoachModal";
 import { HouseCoachRosterImportPanel } from "@/components/settings/HouseCoachRosterImportPanel";
+import { CoachAutoRosterPanel } from "@/components/settings/CoachAutoRosterPanel";
 import { generateHouseCoachRosterTemplate } from "@/utils/csv-parser";
 import {
   deleteHouseCoachShift,
@@ -63,6 +64,7 @@ export function HouseCoachRosterPanel() {
   const [modal, setModal] = useState<CoachModalState>({ isOpen: false, mode: "create", date: null, data: null });
   const [saving, setSaving] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [showAutoRoster, setShowAutoRoster] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => subscribeHouseCoachShiftsByMonth(year, month, setShifts), [year, month]);
@@ -224,6 +226,9 @@ export function HouseCoachRosterPanel() {
             </Button>
             <Button type="button" variant="secondary" size="sm" onClick={() => setShowImport(true)} title="엑셀 그리드 CSV를 올려 한 번에 등록합니다">
               가져오기
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setShowAutoRoster(true)} title="연차 낸 코치의 근무를 같은 조 안에서 주 52시간 이내로 자동 배정합니다">
+              연차 자동배치
             </Button>
             <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(-1)} aria-label="이전 달">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -433,6 +438,22 @@ export function HouseCoachRosterPanel() {
           />
         </>
       )}
+
+      {showAutoRoster && user && (
+        <>
+          <div className="fixed inset-0 bg-black/20 z-30" onClick={() => setShowAutoRoster(false)} />
+          <CoachAutoRosterPanel
+            coaches={coaches}
+            config={config}
+            shifts={shifts}
+            holidaySet={holidaySet}
+            year={year}
+            month={month}
+            userUid={user.uid}
+            onClose={() => setShowAutoRoster(false)}
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -481,9 +502,17 @@ function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: HouseCoa
     }
     setSaving(true);
     try {
+      // teamId 빈 문자열은 미설정으로 정규화(서버가 빈 문자열을 거부하므로 필드 자체를 제거)
+      const cleanedParams: Record<string, HouseCoachPayParams> = {};
+      for (const [coachId, value] of Object.entries(params)) {
+        const teamId = value.teamId?.trim();
+        cleanedParams[coachId] = teamId
+          ? { ...value, teamId }
+          : { dailyContractHours: value.dailyContractHours, weeklyRestEligible: value.weeklyRestEligible };
+      }
       await saveHouseCoachConfig({
         presets: presets.map((preset) => ({ ...preset, code: preset.code.trim() })),
-        coachParams: params,
+        coachParams: cleanedParams,
       });
       setDirty(false);
       toast.success("설정이 저장됐습니다.");
@@ -588,13 +617,15 @@ function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: HouseCoa
         <p className="text-sm text-muted-foreground">
           1일 소정근로시간은 주휴수당 인정시간·유급휴일수당·연차수당 계산에 쓰입니다.
           주 15시간 미만 대체 인력은 &quot;주휴·유급휴일 대상&quot;을 해제하세요.
+          <strong className="text-foreground"> 조(팀)</strong>는 연차 자동배치에서 대체 근무를 같은 조 안에서만 찾는 그룹입니다(예: 주택A-1조).
         </p>
       </div>
-      <div className="border border-border rounded-xl overflow-hidden">
+      <div className="border border-border rounded-xl overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-muted/60 text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-2 text-left font-medium">코치</th>
+              <th className="px-3 py-2 text-left font-medium">조(팀)</th>
               <th className="px-3 py-2 text-right font-medium">1일 소정근로시간</th>
               <th className="px-3 py-2 text-center font-medium">주휴·유급휴일 대상</th>
             </tr>
@@ -602,13 +633,23 @@ function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: HouseCoa
           <tbody className="divide-y divide-border">
             {coaches.length === 0 ? (
               <tr>
-                <td colSpan={3} className="p-4 text-center text-sm text-muted-foreground">활성 주거코치 계정이 없습니다.</td>
+                <td colSpan={4} className="p-4 text-center text-sm text-muted-foreground">활성 주거코치 계정이 없습니다.</td>
               </tr>
             ) : coaches.map((coach) => {
               const value = params[coach.id] ?? DEFAULT_PARAMS;
               return (
                 <tr key={coach.id} className="bg-card">
                   <td className="px-3 py-1.5 font-medium text-foreground">{coach.name}</td>
+                  <td className="px-3 py-1.5">
+                    <input
+                      type="text"
+                      value={value.teamId ?? ""}
+                      onChange={(e) => setCoachParams(coach.id, { teamId: e.target.value })}
+                      className="settings-input w-28"
+                      placeholder="예: 주택A-1조"
+                      aria-label={`${coach.name} 조(팀)`}
+                    />
+                  </td>
                   <td className="px-3 py-1.5 text-right">
                     <input
                       type="number" min={1} max={24} step={0.5}

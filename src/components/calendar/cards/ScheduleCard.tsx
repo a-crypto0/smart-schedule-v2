@@ -13,9 +13,11 @@ interface Props {
   nameMode?: ScheduleNameMode;
   // 지정 시 서비스 대신 지원인력별 색으로 카드를 칠한다(인력색 모드).
   workerColors?: Map<string, WorkerColor>;
+  // true면 패턴을 벗어난 "조정된" 근무 — 굵은 테두리로 강조한다.
+  isAdjusted?: boolean;
 }
 
-export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker", workerColors }: Props) {
+export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker", workerColors, isAdjusted = false }: Props) {
   const colors = resolveScheduleCardColors(schedule.service, schedule.workerId, workerColors);
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
   const { primary, secondary } = getScheduleDisplayName(schedule, nameMode);
@@ -28,9 +30,9 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
     <button
       onClick={readOnly ? undefined : () => onClick(schedule)}
       disabled={readOnly}
-      className={`w-full text-left rounded border border-l-4 px-2 py-1.5 ${colors.cardClassName} transition-all duration-150 hover:brightness-[0.97]`}
+      className={`w-full text-left rounded ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-2 py-1.5 ${colors.cardClassName} transition-all duration-150 hover:brightness-[0.97]`}
       style={{ ...colors.cardStyle, borderLeftColor: colors.accent }}
-      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}`}
+      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}`}
     >
       <div className="flex items-center gap-1.5 text-xs leading-none">
         <span className={`${colors.badgeClassName} schedule-badge px-1 py-0.5 rounded font-bold shrink-0`} style={colors.badgeStyle}>{abbr}</span>
