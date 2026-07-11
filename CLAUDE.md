@@ -361,7 +361,7 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 
 바우처 자동 조정을 활동지원뿐 아니라 **장기요양·돌봄코치**까지 확장하고, 부족(초과)분을 **대상자별로** 처리하도록 개선.
 
-- **3개 바우처 상태**(`voucherAutoFill.ts` `computeVouchers`): 활동지원(시간)·장기요양(금액)·**돌봄코치(시간, 연간 한도 기준 + 월 60시간 미만 캡)**. 돌봄코치 유효 잔여 = `min(60 − 월사용, 연간잔여)`(`calcCareCoachAnnualStats` 재사용). 한도가 설정된 바우처만 표시.
+- **3개 바우처 상태**(`voucherAutoFill.ts` `computeVouchers`): 활동지원(시간)·장기요양(금액)·**돌봄코치(시간, 연간 한도 기준 + 월 60시간 미만 캡)**. "미만"을 하드 경계로 강제하기 위해 `CARE_COACH_MONTHLY_CAP_HOURS=59`(60h 자체는 허용 안 함). 돌봄코치 유효 잔여 = `min(59 − 월사용, 연간잔여)`(`calcCareCoachAnnualStats` 재사용). 한도가 설정된 바우처만 표시.
 - **잔여 채우기**: 바우처별로 과거 조정 템플릿(같은 kind 서비스)을 빈 날짜에 그리디 배치(각 바우처 한도 내).
 - **초과분 처리 전략**(`ShortfallStrategy` = `selfPay`|`reallocate`|`trim`, 대상자별 `strategyByClient`): 초과 대상은 "조정된(패턴 이탈) 근무"만 뒤쪽부터.
   - `selfPay`: 초과분 근무를 **자부담** 서비스로 전환(바우처 유지, 초과만 본인 부담).

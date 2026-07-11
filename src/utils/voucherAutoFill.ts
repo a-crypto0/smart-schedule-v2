@@ -33,8 +33,9 @@ import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
 const ROUNDING_EPSILON = 0.01;
 /** 잔여가 이 값 미만이면 채우지 않는다(시간). */
 const MIN_FILL_HOURS = 0.5;
-/** 돌봄코치 월 상한(시간) — 연간 한도와 별개로 월 60시간 미만만 허용. */
-export const CARE_COACH_MONTHLY_CAP_HOURS = 60;
+/** 돌봄코치 월 상한(시간) — 연간 한도와 별개로 월 60시간 미만만 허용.
+ *  "미만"을 하드 경계로 강제하기 위해 실무상 상한을 59h로 둔다(60h 자체는 허용 안 함). */
+export const CARE_COACH_MONTHLY_CAP_HOURS = 59;
 export const SELF_PAY_SERVICE = "자부담";
 
 export type VoucherKind = "activity" | "ltc" | "careCoach";

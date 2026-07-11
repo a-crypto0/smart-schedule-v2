@@ -135,20 +135,20 @@ describe("buildVoucherFillPlan — 초과분 전략", () => {
   });
 });
 
-describe("buildVoucherFillPlan — 돌봄코치 월 60h 캡", () => {
-  it("돌봄코치 잔여를 월 60시간 미만으로 제한해 계산한다", () => {
+describe("buildVoucherFillPlan — 돌봄코치 월 60h 미만(캡=59h) 제한", () => {
+  it("돌봄코치 잔여를 월 59시간 상한으로 제한해 계산한다(60h 자체는 허용 안 함)", () => {
     const plan = buildVoucherFillPlan(
       baseInput({
         clients: [client({ 돌봄코치AnnualLimit: 240 })],
         patterns: [pattern({ service: "돌봄코치" })],
         currentSchedules: [
           schedule({ id: "cc1", service: "돌봄코치", date: "2026-06-02", startTime: "09:00", endTime: "17:00", hours: 8 }),
-        ], // 월 8h 사용 → 잔여 52h (60-8), 연간 240 넉넉
+        ], // 월 8h 사용 → 잔여 51h (59-8), 연간 240 넉넉
       }),
     );
     const cc = plan.byClient[0].vouchers.find((v) => v.kind === "careCoach")!;
-    expect(cc.limit).toBe(60);
+    expect(cc.limit).toBe(59);
     expect(cc.used).toBe(8);
-    expect(cc.remaining).toBe(52);
+    expect(cc.remaining).toBe(51);
   });
 });
