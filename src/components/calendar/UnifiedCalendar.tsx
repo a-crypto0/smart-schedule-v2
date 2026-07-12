@@ -10,6 +10,7 @@ import { CalendarCell } from "./CalendarCell";
 import { useCalendarData } from "./useCalendarData";
 import { useUndoStack } from "./useUndoStack";
 import { useCalendarPreferences } from "./useCalendarPreferences";
+import { useCalendarFilters } from "./useCalendarFilters";
 import { DateActionMenu } from "./DateActionMenu";
 import { ScheduleModal } from "@/components/modals/ScheduleModal";
 import { TodoModal } from "@/components/modals/TodoModal";
@@ -46,7 +47,7 @@ import { SERVICES } from "@/constants";
 import toast from "react-hot-toast";
 import type {
   Schedule, Todo, HouseCoachShift, ScheduleWriteInput,
-  CalendarLayers, ScheduleModalState, TodoModalState, CoachModalState,
+  ScheduleModalState, TodoModalState, CoachModalState,
 } from "@/types";
 
 type ActiveDrag =
@@ -65,8 +66,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     }
     return new Date();
   });
-  // 기본은 근무·할일만. 주거코치는 필요할 때 툴바에서 켜서 본다.
-  const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: false });
+  // 필터·레이어 상태(대상자/근무자 필터, 근무·할일·주거코치 레이어) — useCalendarFilters로 분리.
+  const {
+    layers, setLayers, filterWorkers, setFilterWorkers, filterClients, setFilterClients,
+    clientFilterOpenSignal, setClientFilterOpenSignal, toggleClientFilter,
+  } = useCalendarFilters(initialClients);
   const [showGlossary, setShowGlossary] = useState(false);
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
   const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
@@ -75,8 +79,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [showMonthCopyPanel, setShowMonthCopyPanel] = useState(false);
   const [showVoucherFillPanel, setShowVoucherFillPanel] = useState(false);
   const [showImportPanel, setShowImportPanel] = useState(false);
-  // 빈 달력 CTA/근무 추가 버튼에서 대상자 필터 드롭다운을 열기 위한 신호(증가할 때마다 열림)
-  const [clientFilterOpenSignal, setClientFilterOpenSignal] = useState(0);
 
   // 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과
   const sensors = useSensors(
@@ -93,8 +95,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     isOpen: false, mode: "create", date: null, data: null,
   });
   const [actionMenu, setActionMenu] = useState<{ date: string; x: number; y: number } | null>(null);
-  const [filterWorkers, setFilterWorkers] = useState<string[]>([]);
-  const [filterClients, setFilterClients] = useState<string[]>(initialClients);
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth() + 1;
   const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
@@ -125,10 +125,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   );
   // 담당 대상자가 있고 전체 조회 UI가 있는 사용자(주로 사회복지사)에게만 노출
   const showMyClientsButtons = !isWorkerOnly && myClients.length > 0;
-  // 대상자 이름 버튼 토글 — 눌린 대상자만 필터에 넣거나 뺀다(다중 선택 유지)
-  const toggleClientFilter = (id: string) => {
-    setFilterClients((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
   // 데스크톱 Ctrl-드래그 또는 "복사 모드" 토글 → 드래그 시 복사
   const copyMode = isCopyMode || copyToggle;
 
@@ -415,7 +411,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         setClientFilterOpenSignal((n) => n + 1);
       }
     },
-    [canWriteSelectedClient, canWrite],
+    [canWriteSelectedClient, canWrite, setClientFilterOpenSignal],
   );
 
   // 현재 보는 달에 오늘이 포함되면 오늘, 아니면 그 달 1일을 기본 날짜로.
