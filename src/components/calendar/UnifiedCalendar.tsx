@@ -9,6 +9,7 @@ import {
 import { CalendarCell } from "./CalendarCell";
 import { useCalendarData } from "./useCalendarData";
 import { useUndoStack } from "./useUndoStack";
+import { useCalendarPreferences } from "./useCalendarPreferences";
 import { DateActionMenu } from "./DateActionMenu";
 import { ScheduleModal } from "@/components/modals/ScheduleModal";
 import { TodoModal } from "@/components/modals/TodoModal";
@@ -66,20 +67,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   });
   // 기본은 근무·할일만. 주거코치는 필요할 때 툴바에서 켜서 본다.
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: false });
-  const [showLegend, setShowLegend] = useState(false);
   const [showGlossary, setShowGlossary] = useState(false);
-  const [colorBy, setColorBy] = useState<"service" | "worker">("service"); // 카드 색 기준
-  const [view, setView] = useState<"month" | "agenda" | "matrix">("month");
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
   const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
   const [copyToggle, setCopyToggle] = useState(false);  // 터치용 "복사 모드" 토글
-  const [dragHintDismissed, setDragHintDismissed] = useState(true);
   const [showPatternPanel, setShowPatternPanel] = useState(false);
   const [showMonthCopyPanel, setShowMonthCopyPanel] = useState(false);
   const [showVoucherFillPanel, setShowVoucherFillPanel] = useState(false);
   const [showImportPanel, setShowImportPanel] = useState(false);
-  const [showSummaryPanel, setShowSummaryPanel] = useState(false);
-  const [summaryPanelInitialized, setSummaryPanelInitialized] = useState(false);
   // 빈 달력 CTA/근무 추가 버튼에서 대상자 필터 드롭다운을 열기 위한 신호(증가할 때마다 열림)
   const [clientFilterOpenSignal, setClientFilterOpenSignal] = useState(0);
 
@@ -137,94 +132,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   // 데스크톱 Ctrl-드래그 또는 "복사 모드" 토글 → 드래그 시 복사
   const copyMode = isCopyMode || copyToggle;
 
-  // 범례 표시 상태 복원 (hydration mismatch 방지를 위해 mount 후 적용)
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("calendarLegendOpen");
-      setShowLegend(saved === null ? true : saved === "1");
-    } catch {
-      setShowLegend(true);
-    }
-  }, []);
-
-  // 드래그 이동 힌트 노출 여부 복원 (mount 후 — hydration mismatch 방지)
-  useEffect(() => {
-    try {
-      setDragHintDismissed(localStorage.getItem("calendarDragHintDismissed") === "1");
-    } catch {
-      setDragHintDismissed(false);
-    }
-  }, []);
-
-  const dismissDragHint = () => {
-    setDragHintDismissed(true);
-    try { localStorage.setItem("calendarDragHintDismissed", "1"); } catch { /* storage 불가 환경 무시 */ }
-  };
-
-  const toggleLegend = () => {
-    setShowLegend((v) => {
-      const next = !v;
-      try { localStorage.setItem("calendarLegendOpen", next ? "1" : "0"); } catch { /* storage 불가 환경 무시 */ }
-      return next;
-    });
-  };
-
-  // 카드 색 기준(서비스/지원인력) 복원 + 토글
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("calendarColorBy");
-      if (saved === "worker" || saved === "service") setColorBy(saved);
-    } catch { /* storage 불가 환경 무시 */ }
-  }, []);
-
-  const toggleColorBy = () => {
-    setColorBy((v) => {
-      const next = v === "worker" ? "service" : "worker";
-      try { localStorage.setItem("calendarColorBy", next); } catch { /* storage 불가 환경 무시 */ }
-      return next;
-    });
-  };
-
-  // 현황 패널 열림 복원 — 저장값 우선, 없으면 사회복지사(staff)는 기본 열림.
-  // 달력을 편집하며 현황 변화를 바로 확인할 수 있도록 데스크톱(md+)은 오른쪽에 도킹된다.
-  // md 미만(모바일)은 패널이 화면을 덮는 오버레이라 자동 열림을 하지 않는다.
-  useEffect(() => {
-    if (!user || summaryPanelInitialized) return;
-    setSummaryPanelInitialized(true);
-    if (!window.matchMedia("(min-width: 768px)").matches) return;
-    try {
-      const saved = localStorage.getItem("calendarSummaryOpen");
-      if (saved !== null) {
-        setShowSummaryPanel(saved === "1");
-        return;
-      }
-    } catch { /* storage 불가 환경 무시 */ }
-    if (hasRole(user, "staff")) setShowSummaryPanel(true);
-  }, [user, summaryPanelInitialized]);
-
-  const setSummaryPanelOpen = (open: boolean) => {
-    setShowSummaryPanel(open);
-    try { localStorage.setItem("calendarSummaryOpen", open ? "1" : "0"); } catch { /* storage 불가 환경 무시 */ }
-  };
-
-  // 뷰 모드 복원: 저장값 우선, 없으면 worker 또는 모바일 폭에서 목록 뷰 기본
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("calendarViewMode");
-      if (saved === "agenda" || saved === "month" || saved === "matrix") {
-        setView(saved);
-        return;
-      }
-    } catch { /* storage 불가 환경 무시 */ }
-    if (isWorkerOnly || window.matchMedia("(max-width: 767px)").matches) {
-      setView("agenda");
-    }
-  }, [isWorkerOnly]);
-
-  const changeView = (next: "month" | "agenda" | "matrix") => {
-    setView(next);
-    try { localStorage.setItem("calendarViewMode", next); } catch { /* storage 불가 환경 무시 */ }
-  };
+  // 뷰 설정(뷰 모드·카드 색·범례·현황 패널·드래그 힌트) + localStorage 영속 — useCalendarPreferences로 분리(동작 불변).
+  const {
+    view, changeView, colorBy, toggleColorBy, showLegend, toggleLegend,
+    showSummaryPanel, setSummaryPanelOpen, dragHintDismissed, dismissDragHint,
+  } = useCalendarPreferences({ user, isWorkerOnly });
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => { if (e.key === "Control" || e.key === "Meta") setIsCopyMode(true); };
