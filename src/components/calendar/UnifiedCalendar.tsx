@@ -8,6 +8,7 @@ import {
 } from "@dnd-kit/core";
 import { CalendarCell } from "./CalendarCell";
 import { useCalendarData } from "./useCalendarData";
+import { useUndoStack } from "./useUndoStack";
 import { DateActionMenu } from "./DateActionMenu";
 import { ScheduleModal } from "@/components/modals/ScheduleModal";
 import { TodoModal } from "@/components/modals/TodoModal";
@@ -34,7 +35,6 @@ import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
-import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { buildWorkerColorMap, getWorkerColor } from "@/utils/workerColors";
 import { ServiceLegend } from "./ServiceLegend";
 import { GlossaryModal } from "@/components/help/GlossaryModal";
@@ -52,13 +52,6 @@ type ActiveDrag =
   | { type: "schedule"; item: Schedule }
   | { type: "todo"; item: Todo }
   | { type: "coach"; item: HouseCoachShift };
-
-// 세션 실행취소 스택 항목 — 편집 "직전" 문서 전체를 보관한다(무손실 복원용).
-type UndoEntry =
-  | { kind: "schedule"; before: Schedule }
-  | { kind: "todo"; before: Todo };
-
-const MAX_UNDO = 50; // 세션 스택 상한(메모리 보호)
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -107,14 +100,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [actionMenu, setActionMenu] = useState<{ date: string; x: number; y: number } | null>(null);
   const [filterWorkers, setFilterWorkers] = useState<string[]>([]);
   const [filterClients, setFilterClients] = useState<string[]>(initialClients);
-  // 세션 실행취소 스택 — 이번 세션에 수정한 근무/할일의 편집 직전 스냅샷을 순서대로 쌓는다.
-  // 여러 단계 되돌리기 지원(새로고침하면 사라짐). 되돌리기 동작 자체는 스택에 쌓지 않는다.
-  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
-  const [undoing, setUndoing] = useState(false);
-  const pushUndo = useCallback((entry: UndoEntry) => {
-    setUndoStack((s) => [...s, entry].slice(-MAX_UNDO));
-  }, []);
-
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth() + 1;
   const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
@@ -126,6 +111,12 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   } = useCalendarData(user, year, month, selectedClientIds);
   const canWrite = canEditScheduling(user);
   const canViewCenterWideTodos = canReadAllClients(user);
+  // 세션 실행취소 스택(수정 되돌리기) — 로직은 useUndoStack로 분리(동작 불변).
+  const { undoCount, undoing, pushUndo, handleUndo } = useUndoStack({
+    user,
+    canWrite: !!canWrite,
+    isAnyModalOpen: scheduleModal.isOpen || todoModal.isOpen || coachModal.isOpen,
+  });
   // 전체 조회 권한이 없는 순수 지원인력 (본인 근무만 표시)
   const isWorkerOnly = isWorkerOnlyUser(user);
   const canWriteSelectedClient = !!canWrite && (
@@ -561,56 +552,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     catch { toast.error("변경 중 오류가 발생했습니다."); }
   }, [canWriteSelectedClient]);
 
-  // 실행취소 — 스택 맨 위(가장 최근 편집)의 직전 상태로 되돌린다. 서버가 겹침·한도를
-  // 다시 검증하므로 stale 스냅샷이 지금 규칙에 어긋나면 실패 토스트로 알린다.
-  const handleUndo = useCallback(async () => {
-    if (undoing || !user) return;
-    const entry = undoStack[undoStack.length - 1];
-    if (!entry) return;
-    setUndoing(true);
-    setUndoStack((s) => s.slice(0, -1)); // 낙관적 pop — 실패 시 되돌린다
-    try {
-      if (entry.kind === "schedule") {
-        const b = entry.before;
-        await saveSchedule({
-          date: b.date, clientId: b.clientId, service: b.service, workerId: b.workerId,
-          startTime: b.startTime, endTime: b.endTime, note: b.note,
-          ...(b.isOvernightEnd && { isOvernightEnd: true }),
-        }, b.id);
-        toast.success(`${b.clientName} · ${b.date} 근무를 이전 상태로 되돌렸습니다.`);
-      } else {
-        const b = entry.before;
-        await saveTodo({
-          date: b.date, clientId: b.clientId, clientName: b.clientName,
-          content: b.content, isDone: b.isDone,
-          ...(b.startTime && b.endTime && { startTime: b.startTime, endTime: b.endTime }),
-          createdBy: b.createdBy, updatedBy: user.uid,
-        }, b.id);
-        toast.success("할 일을 이전 상태로 되돌렸습니다.");
-      }
-    } catch (error) {
-      setUndoStack((s) => [...s, entry]); // 실패 → 스택 복구
-      toast.error(scheduleErrorMessage(error, "되돌리기에 실패했습니다. 대상이 삭제됐거나 다른 근무와 겹칠 수 있습니다."));
-    } finally {
-      setUndoing(false);
-    }
-  }, [undoStack, undoing, user]);
-
-  // Ctrl+Z(⌘Z) 실행취소 — 입력 중이거나 모달이 열려 있으면 무시(텍스트 편집 취소와 충돌 방지)
-  useEffect(() => {
-    if (!canWrite) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
-      if (e.key.toLowerCase() !== "z") return;
-      if (scheduleModal.isOpen || todoModal.isOpen || coachModal.isOpen) return;
-      const el = document.activeElement as HTMLElement | null;
-      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-      e.preventDefault();
-      void handleUndo();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [canWrite, handleUndo, scheduleModal.isOpen, todoModal.isOpen, coachModal.isOpen]);
 
   const prevMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1));
   const nextMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1));
@@ -797,7 +738,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               근무 추가
             </Button>
           )}
-          {canWrite && undoStack.length > 0 && (
+          {canWrite && undoCount > 0 && (
             <Button
               variant="secondary"
               size="sm"
@@ -808,7 +749,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a5 5 0 010 10h-3M3 10l4-4M3 10l4 4" />
               </svg>
-              실행 취소 ({undoStack.length})
+              실행 취소 ({undoCount})
             </Button>
           )}
           {view === "month" && canWriteSelectedClient && (
