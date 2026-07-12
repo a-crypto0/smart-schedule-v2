@@ -20,10 +20,11 @@ function buildCredential() {
 
 function getAdminApp() {
   if (getApps().length > 0) return getApps()[0];
-  return initializeApp({
-    credential: buildCredential(),
-    projectId: process.env.FIREBASE_PROJECT_ID ?? process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  });
+  const projectId = process.env.FIREBASE_PROJECT_ID ?? process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  // 에뮬레이터(e2e/통합 테스트)에서는 실제 자격증명이 필요 없다. FIRESTORE_EMULATOR_HOST가
+  // 있으면 projectId만으로 초기화한다(프로덕션에는 이 변수가 없으므로 종전대로 cert 사용).
+  if (process.env.FIRESTORE_EMULATOR_HOST) return initializeApp({ projectId: projectId ?? "demo-emulator" });
+  return initializeApp({ credential: buildCredential(), projectId });
 }
 
 export function getAdminAuth() {

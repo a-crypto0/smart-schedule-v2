@@ -20,6 +20,7 @@
     "backup:export": "node scripts/export-firestore-json.js",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run tests/firestore/firestore.rules.test.ts\"",
     "test:integration": "firebase emulators:exec --only firestore --project demo-schedule-integration \"vitest run tests/integration\"",
+    "test:e2e:emulator": "firebase emulators:exec --only auth,firestore --project demo-e2e \"node scripts/seed-e2e.js && node scripts/run-playwright.js test --config=playwright.emulator.config.js\"",
     "check:roles": "node scripts/check-roles-data.js",
     "measure:schedule-api": "node scripts/measure-schedule-api-load.js",
     "smoke:remote:preview": "node scripts/role-smoke.js --strict-roles --target=preview",
