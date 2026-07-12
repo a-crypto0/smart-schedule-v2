@@ -1,0 +1,153 @@
+// src/components/calendar/summary/summaryShared.tsx
+// SummaryPanel에서 분리한 공용 타입·포맷·소품(현황 패널 워커/매니저 뷰가 공유). 동작 불변.
+"use client";
+import { LTC_RATE_SERVICES } from "@/constants";
+import type { Schedule, Client, Holiday, UnitPrice } from "@/types";
+
+export interface ServiceRow {
+  service: string;
+  usedHours: number;
+  bonusHours: number;
+  limitHours: number | undefined;
+  carryoverHours: number;
+  복지부Base: number;
+  extendedDeduction: number;               // 주간활동 확장형 — 활동지원 한도에서 차감된 시간
+  holidayBonusHours: number;               // 서울시 명절 추가 — 명절 달 활동지원 한도에 더한 시간
+  effectiveLimitHours: number | undefined;
+  annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
+  totalCost: number;
+  workerBreakdown: Record<string, number>;      // workerName → hours (effectiveHours + bonusHours)
+  workerBonusBreakdown: Record<string, number>; // workerName → 가산(추가 수당) 시간만
+  nextCarryover: number;                   // 활동지원 복지부 다음달 이월 예상
+  visitCount: number;                      // LTC 방문 횟수
+}
+
+export interface ClientSummary {
+  client: Client;
+  totalUsed: number;
+  totalBonus: number;
+  totalCount: number;
+  totalCost: number;
+  services: ServiceRow[];
+}
+
+export interface Props {
+  // 구독 중인 월 범위(±1일 포함) 근무 전체 — 월말 익일 근무의 자정 분할 귀속을 위해
+  // 지난달 말일 시작 근무까지 포함해 받고, 월 귀속은 패널 안에서 판정한다.
+  schedules: Schedule[];
+  clients: Client[];
+  year: number;
+  month: number;
+  historicalSchedules: Schedule[];
+  holidays: Holiday[];
+  onClose: () => void;
+}
+
+// 패널 배치 — 모바일은 기존 오버레이(fixed), 데스크톱(md+)은 달력 오른쪽에 도킹해
+// 달력을 편집하면서 현황 변화를 바로 확인할 수 있다. 인쇄는 no-print로 항상 제외.
+export const PANEL_CLASSES =
+  "no-print fixed inset-y-0 right-0 z-40 w-96 max-w-[90vw] bg-card shadow-2xl border-l border-border flex flex-col " +
+  "md:static md:inset-auto md:z-auto md:h-full md:max-w-none md:shrink-0 md:shadow-none";
+
+// ── 순수 헬퍼 ────────────────────────────────────────────────
+
+export function fmt(h: number) {
+  return h % 1 === 0 ? String(h) : h.toFixed(1);
+}
+
+export function fmtWon(n: number) {
+  return n.toLocaleString() + "원";
+}
+
+export function lookupUnitPrice(
+  service: string,
+  grade: string | undefined,
+  durationMin: number,
+  unitPrices: UnitPrice[]
+): number {
+  if (!LTC_RATE_SERVICES.includes(service as typeof LTC_RATE_SERVICES[number])) return 0;
+  const match = unitPrices.find(
+    (p) =>
+      p.service === service &&
+      (p.grade === grade || p.grade === "공통") &&
+      p.minMinutes <= durationMin &&
+      durationMin < p.maxMinutes
+  );
+  return match?.basePrice ?? 0;
+}
+
+// ── 헬퍼 컴포넌트 ────────────────────────────────────────────
+
+/** 배정·사용·잔여 한 줄 표시 (progress bar 대체) */
+export function StatRow({
+  assigned,
+  used,
+  remaining,
+  unit = "h",
+}: {
+  assigned?: number;
+  used: number;
+  remaining?: number;
+  unit?: string;
+}) {
+  const remColor =
+    remaining === undefined
+      ? "text-muted-foreground"
+      : remaining > 0
+      ? "text-green-600"
+      : remaining === 0
+      ? "text-muted-foreground"
+      : "text-red-600";
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs mt-0.5">
+      {assigned !== undefined && (
+        <span className="text-muted-foreground">
+          배정 <b className="text-foreground">{fmt(assigned)}{unit}</b>
+        </span>
+      )}
+      <span className="text-muted-foreground">
+        사용 <b className="text-foreground">{fmt(used)}{unit}</b>
+      </span>
+      {remaining !== undefined && (
+        <span className="text-muted-foreground">
+          잔여{" "}
+          <b className={remColor}>
+            {remaining < 0
+              ? `${fmt(-remaining)}${unit} 초과`
+              : `${fmt(remaining)}${unit}`}
+          </b>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** 지원인력별 시간 chip — 가산(추가 수당) 시간이 있으면 함께 표시 (총시간에 포함된 양) */
+export function WorkerChips({
+  breakdown,
+  bonus,
+}: {
+  breakdown: Record<string, number>;
+  bonus?: Record<string, number>;
+}) {
+  const entries = Object.entries(breakdown).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1 mt-1">
+      {entries.map(([name, hours]) => {
+        const bonusHours = bonus?.[name] ?? 0;
+        return (
+          <span
+            key={name}
+            className="px-1.5 py-0.5 rounded bg-muted text-xs text-muted-foreground"
+            title={bonusHours > 0 ? `가산 ${fmt(bonusHours)}h 포함` : undefined}
+          >
+            {name} {fmt(hours)}h
+            {bonusHours > 0 && <span className="text-amber-600"> (가산 {fmt(bonusHours)})</span>}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
