@@ -59,3 +59,32 @@ test("달력 툴바에서 인쇄·현황 등 컨트롤이 보인다", async ({ p
   await expect(page.getByRole("button", { name: "인쇄" })).toBeVisible();
   await expectNoAppError(page);
 });
+
+test("근무를 추가하면 달력에 나타나고 삭제할 수 있다", async ({ page }) => {
+  await login(page);
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "월", exact: true }).click();
+  // 대상자 미선택 시 관리자 달력은 근무를 숨기므로 전체 대상자를 표시한다.
+  await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+
+  // 근무 추가 모달 — 대상자는 프리셋(1명), 지원인력·시간 입력 후 저장.
+  await page.getByRole("button", { name: "근무 추가" }).first().click();
+  await page.getByLabel("대상자", { exact: true }).selectOption("client-e2e");
+  await page.getByLabel("지원인력", { exact: true }).selectOption("worker-e2e");
+  await page.getByLabel("시작", { exact: true }).fill("09:00");
+  await page.getByLabel("종료", { exact: true }).fill("12:00");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+
+  // 저장 성공: 모달이 닫히고 근무 카드가 달력에 나타난다(카드 title로 식별).
+  await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
+  const card = page.locator('button[title*="09:00-12:00"]');
+  await expect(card).toBeVisible();
+  await expectNoAppError(page);
+
+  // 삭제(네이티브 confirm 수락) → 카드가 사라진다.
+  page.on("dialog", (d) => d.accept());
+  await card.click();
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(page.locator('button[title*="09:00-12:00"]')).toHaveCount(0);
+  await expectNoAppError(page);
+});
