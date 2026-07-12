@@ -19,6 +19,7 @@
     "migrate:midnight-split": "node scripts/migrate-midnight-split.js",
     "backup:export": "node scripts/export-firestore-json.js",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run tests/firestore/firestore.rules.test.ts\"",
+    "test:integration": "firebase emulators:exec --only firestore --project demo-schedule-integration \"vitest run tests/integration\"",
     "check:roles": "node scripts/check-roles-data.js",
     "measure:schedule-api": "node scripts/measure-schedule-api-load.js",
     "smoke:remote:preview": "node scripts/role-smoke.js --strict-roles --target=preview",
