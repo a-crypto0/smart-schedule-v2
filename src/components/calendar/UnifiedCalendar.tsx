@@ -1,5 +1,6 @@
 // src/components/calendar/UnifiedCalendar.tsx
 "use client";
+import dynamic from "next/dynamic";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday, parseISO, isValid } from "date-fns";
 import {
@@ -21,10 +22,11 @@ import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
 import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
 import { toggleTodoDone, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
-import { PatternApplyPanel } from "./PatternApplyPanel";
-import { MonthCopyPanel } from "./MonthCopyPanel";
-import { VoucherAutoFillPanel } from "./VoucherAutoFillPanel";
-import { ScheduleImportPanel } from "./ScheduleImportPanel";
+// 토글로만 열리는 무거운 패널·매트릭스 뷰는 지연 로드해 /calendar 첫 로드 JS를 줄인다.
+const PatternApplyPanel = dynamic(() => import("./PatternApplyPanel").then((m) => ({ default: m.PatternApplyPanel })), { ssr: false });
+const MonthCopyPanel = dynamic(() => import("./MonthCopyPanel").then((m) => ({ default: m.MonthCopyPanel })), { ssr: false });
+const VoucherAutoFillPanel = dynamic(() => import("./VoucherAutoFillPanel").then((m) => ({ default: m.VoucherAutoFillPanel })), { ssr: false });
+const ScheduleImportPanel = dynamic(() => import("./ScheduleImportPanel").then((m) => ({ default: m.ScheduleImportPanel })), { ssr: false });
 import { SummaryPanel } from "./SummaryPanel";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
@@ -37,7 +39,7 @@ import { buildWorkerColorMap, getWorkerColor } from "@/utils/workerColors";
 import { ServiceLegend } from "./ServiceLegend";
 import { GlossaryModal } from "@/components/help/GlossaryModal";
 import { AgendaView } from "./AgendaView";
-import { MatrixView } from "./MatrixView";
+const MatrixView = dynamic(() => import("./MatrixView").then((m) => ({ default: m.MatrixView })), { ssr: false });
 import { MultiSelectFilter } from "./MultiSelectFilter";
 import { SERVICES } from "@/constants";
 import toast from "react-hot-toast";
