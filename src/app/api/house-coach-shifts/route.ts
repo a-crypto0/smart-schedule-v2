@@ -6,117 +6,16 @@ import { bumpReportSources, monthKeysFromDates } from "@/lib/reportCache";
 import { consumeMutationRateLimit } from "@/lib/mutationRateLimit";
 import { checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import { hasRole } from "@/domain/access/roles";
-import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/domain/schedule/scheduleMutation";
-import type { HouseCoachDayType, HouseCoachShift } from "@/types";
+import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
+import { validateShiftInput, dayTypeOf, type HouseCoachShiftInput } from "@/domain/coach/houseCoachValidation";
+import type { HouseCoachShift } from "@/types";
 import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export const runtime = "nodejs";
 
-type HouseCoachShiftInput = Pick<HouseCoachShift,
-  "coachId" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "note"
-> & {
-  id?: string;
-  dayType?: HouseCoachDayType;
-  shiftCode?: string;
-  breakMinutes?: number;
-  nightBreakMinutes?: number;
-  educationMinutes?: number;
-};
-
-const DAY_TYPES = new Set<HouseCoachDayType>(["work", "weeklyRest", "annualLeave", "education"]);
-
-function shiftDate(date: string, amount: number): string {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + amount)).toISOString().slice(0, 10);
-}
-
-function dayTypeOf(item: { dayType?: HouseCoachDayType }): HouseCoachDayType {
-  return item.dayType ?? "work";
-}
-
-function validateShiftInput(value: unknown): HouseCoachShiftInput {
-  const item = value as Partial<HouseCoachShiftInput>;
-  if (
-    !item ||
-    typeof item.coachId !== "string" ||
-    !isValidFirestoreDocumentId(item.coachId) ||
-    typeof item.date !== "string" ||
-    !isValidDateString(item.date) ||
-    typeof item.note !== "string" ||
-    (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
-    (item.dayType !== undefined && !DAY_TYPES.has(item.dayType))
-  ) {
-    throw new Error("invalid-house-coach-shift-input");
-  }
-
-  const dayType = dayTypeOf(item);
-  const base = {
-    ...(typeof item.id === "string" && { id: item.id }),
-    coachId: item.coachId,
-    date: item.date,
-    note: item.note,
-  };
-
-  // 마커(주휴/연차/교육·회의)는 시간이 없는 하루 단위 기록.
-  // orderBy(startTime) 쿼리에서 빠지지 않도록 시간을 00:00으로 고정 저장한다.
-  if (dayType !== "work") {
-    if (dayType === "education") {
-      if (
-        typeof item.educationMinutes !== "number" ||
-        !Number.isFinite(item.educationMinutes) ||
-        item.educationMinutes <= 0 ||
-        item.educationMinutes > 24 * 60
-      ) {
-        throw new Error("invalid-house-coach-shift-input");
-      }
-    } else if (item.educationMinutes !== undefined) {
-      throw new Error("invalid-house-coach-shift-input");
-    }
-    return {
-      ...base,
-      dayType,
-      startTime: "00:00",
-      endTime: "00:00",
-      isOvernightEnd: false,
-      ...(dayType === "education" && { educationMinutes: Math.round(item.educationMinutes as number) }),
-    };
-  }
-
-  if (
-    typeof item.startTime !== "string" ||
-    !isValidTimeString(item.startTime) ||
-    typeof item.endTime !== "string" ||
-    !isValidTimeString(item.endTime) ||
-    typeof item.isOvernightEnd !== "boolean" ||
-    (item.shiftCode !== undefined && (typeof item.shiftCode !== "string" || item.shiftCode.length === 0 || item.shiftCode.length > 20)) ||
-    (item.breakMinutes !== undefined && (typeof item.breakMinutes !== "number" || item.breakMinutes < 0 || item.breakMinutes > 24 * 60)) ||
-    (item.nightBreakMinutes !== undefined && (
-      typeof item.nightBreakMinutes !== "number" ||
-      item.nightBreakMinutes < 0 ||
-      item.nightBreakMinutes > (item.breakMinutes ?? 0)
-    ))
-  ) {
-    throw new Error("invalid-house-coach-shift-input");
-  }
-  if (!item.isOvernightEnd && item.startTime >= item.endTime) throw new Error("invalid-time-range");
-  return {
-    ...base,
-    startTime: item.startTime,
-    endTime: item.endTime,
-    isOvernightEnd: item.isOvernightEnd,
-    ...(typeof item.shiftCode === "string" && { shiftCode: item.shiftCode }),
-    ...(typeof item.breakMinutes === "number" && { breakMinutes: item.breakMinutes }),
-    ...(typeof item.nightBreakMinutes === "number" && { nightBreakMinutes: item.nightBreakMinutes }),
-  };
-}
-
 function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): HouseCoachShift {
   return { id: doc.id, ...doc.data() } as HouseCoachShift;
-}
-
-/** 근무가 실제로 점유하는 달력일. schedules 라우트의 occupiedDates와 동일 의미. */
-function occupiedDates(item: { date: string; isOvernightEnd?: boolean }): string[] {
-  return item.isOvernightEnd ? [item.date, shiftDate(item.date, 1)] : [item.date];
 }
 
 export async function POST(request: NextRequest) {

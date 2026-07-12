@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FieldValue, type DocumentData, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/lib/firebase-admin";
-import { SERVICES } from "@/constants";
 import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
 import { bumpReportSources, monthKeysFromDates } from "@/lib/reportCache";
 import { consumeMutationRateLimit } from "@/lib/mutationRateLimit";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import { hasRole } from "@/domain/access/roles";
+import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
+import { typeAUnitGroupKeys, diffTypeASiblingBonusHours } from "@/domain/schedule/typeABonusAllocation";
+import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
 import {
   allocateTypeADayBonusMinutes,
   calcWork,
@@ -20,9 +22,7 @@ import {
   assertScheduleBatchSize,
   getScheduleMutationErrorStatus,
   isSchedulableClient,
-  isValidDateString,
   isValidFirestoreDocumentId,
-  isValidTimeString,
   resolveCareCoachAnnualLimit,
 } from "@/domain/schedule/scheduleMutation";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
@@ -32,84 +32,8 @@ export const runtime = "nodejs";
 // 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
 type ScheduleInput = ScheduleWriteInput;
 
-function shiftDate(date: string, amount: number): string {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + amount)).toISOString().slice(0, 10);
-}
-
-function occupiedDates(item: ScheduleInput): string[] {
-  return item.isOvernightEnd ? [item.date, shiftDate(item.date, 1)] : [item.date];
-}
-
-function validateInput(value: unknown): ScheduleInput {
-  const item = value as Partial<ScheduleInput>;
-  if (
-    !item ||
-    typeof item.date !== "string" ||
-    typeof item.clientId !== "string" ||
-    typeof item.service !== "string" ||
-    typeof item.workerId !== "string" ||
-    typeof item.startTime !== "string" ||
-    typeof item.endTime !== "string" ||
-    typeof item.note !== "string" ||
-    !SERVICES.includes(item.service as (typeof SERVICES)[number]) ||
-    !isValidDateString(item.date) ||
-    !isValidTimeString(item.startTime) ||
-    !isValidTimeString(item.endTime) ||
-    !isValidFirestoreDocumentId(item.clientId) ||
-    !isValidFirestoreDocumentId(item.workerId) ||
-    (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
-    (item.isOvernightEnd !== undefined && typeof item.isOvernightEnd !== "boolean")
-  ) {
-    throw new Error("invalid-schedule-input");
-  }
-  if (!item.isOvernightEnd && item.startTime >= item.endTime) throw new Error("invalid-time-range");
-  return {
-    ...(typeof item.id === "string" && { id: item.id }),
-    date: item.date,
-    clientId: item.clientId,
-    service: item.service,
-    workerId: item.workerId,
-    startTime: item.startTime,
-    endTime: item.endTime,
-    note: item.note,
-    ...(item.isOvernightEnd && { isOvernightEnd: true }),
-  };
-}
-
 function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefined }): Schedule {
   return { id: doc.id, ...doc.data() } as Schedule;
-}
-
-// 한 근무가 가산 캡을 공유하는 (근무자|날짜) 그룹 키 목록.
-// 활동지원·자부담 가산 일 4h 캡은 같은 근무자 + 같은 날짜(근무 시작일)로 공유한다.
-// 기본 근무는 시작일 그룹 하나. splitBonusAtMidnight 자정 넘김 근무는 시작일 세그먼트와
-// 익일 세그먼트가 각 날짜 4h 캡을 따로 공유하므로 시작일+익일 두 그룹에 걸친다.
-function typeAUnitGroupKeys(
-  schedule: Pick<Schedule, "workerId" | "date" | "isOvernightEnd" | "splitBonusAtMidnight">,
-): string[] {
-  const keys = [`${schedule.workerId}|${schedule.date}`];
-  if (schedule.splitBonusAtMidnight === true && schedule.isOvernightEnd === true) {
-    keys.push(`${schedule.workerId}|${shiftDate(schedule.date, 1)}`);
-  }
-  return keys;
-}
-
-/** 재배분 결과 저장값과 달라진 기존 문서의 bonusHours 갱신 목록 (감사 로그용 원본 포함) */
-function diffTypeASiblingBonusHours(
-  members: Schedule[],
-  allocation: Map<string, number>,
-  skipIds: Set<string>,
-): Array<{ schedule: Schedule; bonusHours: number }> {
-  const updates: Array<{ schedule: Schedule; bonusHours: number }> = [];
-  for (const member of members) {
-    if (skipIds.has(member.id)) continue;
-    const bonusHours = (allocation.get(member.id) ?? 0) / 60;
-    if (Math.abs((member.bonusHours ?? 0) - bonusHours) > 1e-9) {
-      updates.push({ schedule: member, bonusHours });
-    }
-  }
-  return updates;
 }
 
 async function readReferencedDocs(
@@ -137,7 +61,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const values = Array.isArray(body.items) ? body.items : [];
     assertScheduleBatchSize(values.length);
-    const items: ScheduleInput[] = values.map((value: unknown) => validateInput(value));
+    const items: ScheduleInput[] = values.map((value: unknown) => validateScheduleInput(value));
     assertScheduleBatchDateSpan(items);
     const mutatingIds = new Set(items.flatMap((item) => item.id ? [item.id] : []));
     const db = getAdminDb();

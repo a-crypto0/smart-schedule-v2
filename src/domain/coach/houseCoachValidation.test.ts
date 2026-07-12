@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { validateShiftInput, dayTypeOf } from "./houseCoachValidation";
+
+const work = {
+  coachId: "coach1",
+  date: "2026-07-11",
+  note: "",
+  startTime: "20:00",
+  endTime: "09:00",
+  isOvernightEnd: true,
+};
+
+describe("dayTypeOf", () => {
+  it("defaults to work when dayType is absent", () => {
+    expect(dayTypeOf({})).toBe("work");
+    expect(dayTypeOf({ dayType: "annualLeave" })).toBe("annualLeave");
+  });
+});
+
+describe("validateShiftInput", () => {
+  it("accepts a valid overnight work shift", () => {
+    expect(validateShiftInput(work)).toEqual(work);
+  });
+
+  it("keeps optional shiftCode / break fields when present", () => {
+    const out = validateShiftInput({ ...work, shiftCode: "N10", breakMinutes: 180, nightBreakMinutes: 180 });
+    expect(out).toMatchObject({ shiftCode: "N10", breakMinutes: 180, nightBreakMinutes: 180 });
+  });
+
+  it("rejects nightBreakMinutes greater than breakMinutes", () => {
+    expect(() => validateShiftInput({ ...work, breakMinutes: 60, nightBreakMinutes: 120 }))
+      .toThrow("invalid-house-coach-shift-input");
+  });
+
+  it("forces marker days to 00:00 with no time", () => {
+    const rest = validateShiftInput({ coachId: "coach1", date: "2026-07-11", note: "", dayType: "weeklyRest" });
+    expect(rest).toEqual({
+      coachId: "coach1", date: "2026-07-11", note: "",
+      dayType: "weeklyRest", startTime: "00:00", endTime: "00:00", isOvernightEnd: false,
+    });
+  });
+
+  it("requires positive educationMinutes for education days and rounds it", () => {
+    expect(validateShiftInput({ coachId: "coach1", date: "2026-07-11", note: "", dayType: "education", educationMinutes: 90.4 }))
+      .toMatchObject({ dayType: "education", educationMinutes: 90 });
+    expect(() => validateShiftInput({ coachId: "coach1", date: "2026-07-11", note: "", dayType: "education", educationMinutes: 0 }))
+      .toThrow("invalid-house-coach-shift-input");
+  });
+
+  it("rejects educationMinutes on non-education marker days", () => {
+    expect(() => validateShiftInput({ coachId: "coach1", date: "2026-07-11", note: "", dayType: "weeklyRest", educationMinutes: 60 }))
+      .toThrow("invalid-house-coach-shift-input");
+  });
+
+  it("rejects a same-day work shift with start >= end", () => {
+    expect(() => validateShiftInput({ ...work, startTime: "12:00", endTime: "09:00", isOvernightEnd: false }))
+      .toThrow("invalid-time-range");
+  });
+
+  it("rejects bad coachId / date", () => {
+    expect(() => validateShiftInput({ ...work, coachId: "a/b" })).toThrow("invalid-house-coach-shift-input");
+    expect(() => validateShiftInput({ ...work, date: "2026-02-30" })).toThrow("invalid-house-coach-shift-input");
+  });
+});
