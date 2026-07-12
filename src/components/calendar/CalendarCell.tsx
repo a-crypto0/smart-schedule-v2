@@ -4,8 +4,8 @@ import { useDroppable, useDraggable } from "@dnd-kit/core";
 import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
-import type { ScheduleNameMode } from "@/utils/scheduleDisplay";
-import type { WorkerColor } from "@/utils/workerColors";
+import type { ScheduleNameMode } from "@/components/calendar/helpers/scheduleDisplay";
+import type { WorkerColor } from "@/components/calendar/helpers/workerColors";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
 
 interface Props {

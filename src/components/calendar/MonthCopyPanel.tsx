@@ -4,7 +4,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { buildMonthCopyPlan } from "@/utils/monthCopy";
+import { buildMonthCopyPlan } from "@/components/calendar/helpers/monthCopy";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import {
   fetchSchedulesByDateRange,

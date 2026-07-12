@@ -8,7 +8,7 @@ import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.servic
 import { subscribeTodosByDateRangeForUser } from "@/services/todo.service";
 import { getAssignedClients, getDefaultClientScope } from "@/domain/access/permissions";
 import { canEditScheduling, isWorkerOnlyUser } from "@/domain/access/roles";
-import { findNextShift } from "@/utils/agenda";
+import { findNextShift } from "@/components/calendar/helpers/agenda";
 import { NextShiftHero } from "./NextShiftHero";
 import { DashboardSearch } from "./DashboardSearch";
 import { Skeleton } from "@/components/ui/Skeleton";

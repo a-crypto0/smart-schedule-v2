@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildScheduleMatrix, compactTimeRange, getMonthDates } from "@/utils/matrix";
+import { buildScheduleMatrix, compactTimeRange, getMonthDates } from "@/components/calendar/helpers/matrix";
 import type { Schedule } from "@/types";
 
 const schedule = (over: Partial<Schedule>): Schedule => ({

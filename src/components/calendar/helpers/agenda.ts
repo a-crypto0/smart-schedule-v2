@@ -1,7 +1,7 @@
 // src/utils/agenda.ts
 // 아젠다(목록) 뷰 데이터 구성 — 월 그리드와 동일한 필터 결과를 날짜 섹션 목록으로 변환
 
-import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
+import { bucketItemsByDate, getDateBucket } from "@/components/calendar/helpers/calendarBuckets";
 import type { Schedule, Todo, HouseCoachShift } from "@/types";
 
 export interface AgendaDay {

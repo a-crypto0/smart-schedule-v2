@@ -32,10 +32,10 @@ import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
 import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
-import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
+import { bucketItemsByDate, getDateBucket } from "@/components/calendar/helpers/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
-import { getScheduleNameMode } from "@/utils/scheduleDisplay";
-import { buildWorkerColorMap, getWorkerColor } from "@/utils/workerColors";
+import { getScheduleNameMode } from "@/components/calendar/helpers/scheduleDisplay";
+import { buildWorkerColorMap, getWorkerColor } from "@/components/calendar/helpers/workerColors";
 import { ServiceLegend } from "./ServiceLegend";
 import { GlossaryModal } from "@/components/help/GlossaryModal";
 import { AgendaView } from "./AgendaView";
@@ -450,7 +450,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     }
     const toastId = toast.loading("인쇄 준비 중...");
     try {
-      const { buildAndPrintCalendar } = await import("@/utils/calendar-print");
+      const { buildAndPrintCalendar } = await import("@/components/calendar/helpers/calendar-print");
       await buildAndPrintCalendar(printWin, "calendar-printable", year, month);
       toast.success("인쇄 창이 열렸습니다.", { id: toastId });
     } catch (e) {

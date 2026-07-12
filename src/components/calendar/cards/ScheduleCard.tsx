@@ -1,9 +1,9 @@
 // src/components/calendar/cards/ScheduleCard.tsx
 import { memo } from "react";
 import { SERVICE_ABBR } from "@/constants";
-import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
+import { getScheduleDisplayName, type ScheduleNameMode } from "@/components/calendar/helpers/scheduleDisplay";
 import { getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
-import { resolveScheduleCardColors, type WorkerColor } from "@/utils/workerColors";
+import { resolveScheduleCardColors, type WorkerColor } from "@/components/calendar/helpers/workerColors";
 import type { Schedule } from "@/types";
 
 interface Props {

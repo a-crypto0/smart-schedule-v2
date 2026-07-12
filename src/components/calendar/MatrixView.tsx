@@ -3,8 +3,8 @@
 // 첫 열은 sticky로 고정하고 가로 스크롤한다. 셀의 근무를 누르면 편집 모달이 열린다.
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { buildScheduleMatrix, compactTimeRange, type MatrixAxis } from "@/utils/matrix";
-import { resolveScheduleCardColors, type WorkerColor } from "@/utils/workerColors";
+import { buildScheduleMatrix, compactTimeRange, type MatrixAxis } from "@/components/calendar/helpers/matrix";
+import { resolveScheduleCardColors, type WorkerColor } from "@/components/calendar/helpers/workerColors";
 import type { Schedule } from "@/types";
 
 interface Props {

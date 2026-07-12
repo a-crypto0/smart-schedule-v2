@@ -4,7 +4,7 @@ import {
   getWorkerColor,
   resolveScheduleCardColors,
   WORKER_COLOR_PALETTE,
-} from "@/utils/workerColors";
+} from "@/components/calendar/helpers/workerColors";
 
 describe("buildWorkerColorMap", () => {
   it("assigns palette colors by sorted id order (stable for the same roster)", () => {

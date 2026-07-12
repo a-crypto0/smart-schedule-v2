@@ -5,11 +5,11 @@
 import { useEffect, useMemo, useRef } from "react";
 import { format } from "date-fns";
 import { ko } from "date-fns/locale";
-import { buildAgendaDays, findNextShift } from "@/utils/agenda";
-import { getScheduleDisplayName, type ScheduleNameMode } from "@/utils/scheduleDisplay";
+import { buildAgendaDays, findNextShift } from "@/components/calendar/helpers/agenda";
+import { getScheduleDisplayName, type ScheduleNameMode } from "@/components/calendar/helpers/scheduleDisplay";
 import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR } from "@/constants";
 import { getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
-import { resolveScheduleCardColors, type WorkerColor } from "@/utils/workerColors";
+import { resolveScheduleCardColors, type WorkerColor } from "@/components/calendar/helpers/workerColors";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
 
