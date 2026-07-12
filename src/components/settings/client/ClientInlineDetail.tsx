@@ -1,0 +1,133 @@
+// src/components/settings/client/ClientInlineDetail.tsx
+// ClientList에서 분리한 대상자 상세(읽기 전용) 뷰. 동작 불변.
+"use client";
+import { getDayActivityExtendedHours, getSeoulHolidayExtraHours } from "@/domain/client/clientLimits";
+import { fmtH, Dot, AssignedStaffView } from "./clientParts";
+import type { Client, AppUser } from "@/types";
+
+const MONTH_LABEL = (m: number) => `${m}월`;
+const LTC_DETAIL_SERVICES = ["방문요양", "데이케어", "방문목욕"] as const;
+
+/** 펼쳤을 때 보이는 담당자(역할별) + 한도 상세 — 읽기 전용(편집 권한 없는 대상자용) */
+export function ClientInlineDetail({ client, staffList }: { client: Client; staffList: AppUser[] }) {
+  const voucher = client.활동지원Voucher;
+  const voucherEntries = voucher
+    ? (["복지부", "서울시", "지역구"] as const).filter((k) => typeof voucher[k] === "number" && (voucher[k] as number) > 0)
+    : [];
+  const extended = getDayActivityExtendedHours(client);
+  const holidayExtra = getSeoulHolidayExtraHours(client);
+  const carryStartMonth = client.활동지원CarryoverStartMonth;
+  const carryInitial = client.활동지원InitialCarryover;
+  const hasCarryover = (carryStartMonth !== undefined && carryStartMonth !== 1) || (carryInitial !== undefined && carryInitial > 0);
+
+  const activityTotal = client.serviceLimits?.["활동지원"];
+  const dayActivity = client.serviceLimits?.["주간활동"];
+
+  const ltcRows: { s: string; v: number }[] = [];
+  for (const s of LTC_DETAIL_SERVICES) {
+    const v = client.serviceLimits?.[s];
+    if (typeof v === "number") ltcRows.push({ s, v });
+  }
+  const hasLtc = !!client.장기요양Grade || client.장기요양MonthlyAmount !== undefined || ltcRows.length > 0;
+
+  const otherRows: { s: string; v: number }[] = [];
+  for (const s of ["시니어", "돌봄코치", "일용근로", "자부담"] as const) {
+    const v = client.serviceLimits?.[s];
+    if (typeof v === "number" && v > 0) otherRows.push({ s, v });
+  }
+
+  const hasAnyLimit =
+    activityTotal !== undefined || dayActivity !== undefined || hasLtc || otherRows.length > 0;
+
+  return (
+    <div className="mt-3 pt-3 border-t border-border space-y-3 text-xs">
+      {/* 담당자 */}
+      <AssignedStaffView client={client} staffList={staffList} />
+
+      {/* 서비스·한도 */}
+      <div>
+        <p className="font-medium text-muted-foreground mb-1">서비스·한도</p>
+        {!hasAnyLimit ? (
+          <p className="text-muted-foreground/70">한도 미설정</p>
+        ) : (
+          <div className="space-y-1.5">
+            {/* 활동지원 */}
+            {activityTotal !== undefined && (
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <Dot service="활동지원" />
+                  <span className="text-foreground">활동지원</span>
+                  <span className="ml-auto font-medium text-foreground">{fmtH(activityTotal)}h</span>
+                </div>
+                {voucherEntries.length > 0 && (
+                  <p className="ml-3.5 text-muted-foreground">
+                    {voucherEntries.map((k) => `${k} ${fmtH(voucher![k] as number)}h${k === "복지부" ? " ↺" : ""}`).join(" · ")}
+                  </p>
+                )}
+                {hasCarryover && (
+                  <p className="ml-3.5 text-blue-500">
+                    복지부 이월 {carryStartMonth !== undefined ? `${MONTH_LABEL(carryStartMonth)} 시작` : ""}
+                    {carryInitial !== undefined && carryInitial > 0 ? ` · 시작값 ${fmtH(carryInitial)}h` : ""}
+                  </p>
+                )}
+                {extended > 0 && (
+                  <p className="ml-3.5 text-violet-500">주간활동 확장형 {fmtH(extended)}h 차감</p>
+                )}
+                {holidayExtra > 0 && (
+                  <p className="ml-3.5 text-rose-500">서울시 명절 추가 +{fmtH(holidayExtra)}h (명절 달, 이월 없음)</p>
+                )}
+              </div>
+            )}
+
+            {/* 주간활동 */}
+            {dayActivity !== undefined && (
+              <div className="flex items-center gap-1.5">
+                <Dot service="주간활동" />
+                <span className="text-foreground">주간활동</span>
+                <span className="ml-auto font-medium text-foreground">{fmtH(dayActivity)}h</span>
+              </div>
+            )}
+
+            {/* 장기요양 */}
+            {hasLtc && (
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500" />
+                  <span className="text-foreground">장기요양</span>
+                  {(client.장기요양Grade || client.장기요양MonthlyAmount !== undefined) && (
+                    <span className="ml-auto text-muted-foreground">
+                      {[
+                        client.장기요양Grade || null,
+                        client.장기요양MonthlyAmount !== undefined ? `${client.장기요양MonthlyAmount.toLocaleString()}원` : null,
+                      ].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </div>
+                {ltcRows.map((r) => (
+                  <p key={r.s} className="ml-3.5 flex items-center gap-1.5 text-muted-foreground">
+                    <Dot service={r.s} />
+                    {r.s} {fmtH(r.v)}h
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {/* 기타 */}
+            {otherRows.map((r) => (
+              <div key={r.s} className="flex items-center gap-1.5">
+                <Dot service={r.s} />
+                <span className="text-foreground">{r.s}</span>
+                <span className="ml-auto font-medium text-foreground">
+                  {fmtH(r.v)}{r.s === "시니어" ? "회" : "h"}
+                </span>
+                {r.s === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined && (
+                  <span className="text-muted-foreground">(연간 {fmtH(client.돌봄코치AnnualLimit)}h)</span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
