@@ -1,18 +1,21 @@
 "use client";
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
-import { ClientList } from "@/components/settings/ClientList";
-import { AccountList } from "@/components/settings/AccountList";
-import { DataResetPanel } from "@/components/settings/DataResetPanel";
-import { PatternList } from "@/components/settings/PatternList";
-import { HolidayPanel } from "@/components/settings/HolidayPanel";
-import { RateTablePanel } from "@/components/settings/RateTablePanel";
-import { AuditLogPanel } from "@/components/settings/AuditLogPanel";
-import { StaffAttendancePanel } from "@/components/settings/StaffAttendancePanel";
-import { HouseCoachRosterPanel } from "@/components/settings/HouseCoachRosterPanel";
-import { PayrollPanel } from "@/components/settings/PayrollPanel";
-import { SelfPayPanel } from "@/components/settings/SelfPayPanel";
+// 탭 패널은 활성 탭 1개만 렌더되므로 지연 로드해 /settings 첫 로드 JS를 줄인다.
+// 기본 탭(SettingsOverview)만 정적 로드해 첫 화면 깜빡임을 피한다.
+const ClientList = dynamic(() => import("@/components/settings/ClientList").then((m) => ({ default: m.ClientList })), { ssr: false });
+const AccountList = dynamic(() => import("@/components/settings/AccountList").then((m) => ({ default: m.AccountList })), { ssr: false });
+const DataResetPanel = dynamic(() => import("@/components/settings/DataResetPanel").then((m) => ({ default: m.DataResetPanel })), { ssr: false });
+const PatternList = dynamic(() => import("@/components/settings/PatternList").then((m) => ({ default: m.PatternList })), { ssr: false });
+const HolidayPanel = dynamic(() => import("@/components/settings/HolidayPanel").then((m) => ({ default: m.HolidayPanel })), { ssr: false });
+const RateTablePanel = dynamic(() => import("@/components/settings/RateTablePanel").then((m) => ({ default: m.RateTablePanel })), { ssr: false });
+const AuditLogPanel = dynamic(() => import("@/components/settings/AuditLogPanel").then((m) => ({ default: m.AuditLogPanel })), { ssr: false });
+const StaffAttendancePanel = dynamic(() => import("@/components/settings/StaffAttendancePanel").then((m) => ({ default: m.StaffAttendancePanel })), { ssr: false });
+const HouseCoachRosterPanel = dynamic(() => import("@/components/settings/HouseCoachRosterPanel").then((m) => ({ default: m.HouseCoachRosterPanel })), { ssr: false });
+const PayrollPanel = dynamic(() => import("@/components/settings/PayrollPanel").then((m) => ({ default: m.PayrollPanel })), { ssr: false });
+const SelfPayPanel = dynamic(() => import("@/components/settings/SelfPayPanel").then((m) => ({ default: m.SelfPayPanel })), { ssr: false });
 import { SettingsOverview } from "@/components/settings/SettingsOverview";
 import { FontSizeControl } from "@/components/ui/FontSizeControl";
 

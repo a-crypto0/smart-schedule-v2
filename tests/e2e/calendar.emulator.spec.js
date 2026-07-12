@@ -60,6 +60,17 @@ test("달력 툴바에서 인쇄·현황 등 컨트롤이 보인다", async ({ p
   await expectNoAppError(page);
 });
 
+test("설정 대상자 탭을 열면 대상자 목록(지연 로드)이 렌더된다", async ({ page }) => {
+  await login(page);
+  await page.goto("/settings", { waitUntil: "domcontentloaded" });
+  // 대상자 탭 클릭 → 지연 로드된 ClientList가 헤더·시드 대상자를 렌더한다.
+  await page.getByRole("button", { name: "대상자", exact: true }).click();
+  // 지연 로드된 ClientList의 헤더가 뜨면 로드 성공.
+  await expect(page.getByText("대상자 관리")).toBeVisible();
+  await expect(page.getByPlaceholder("대상자 이름을 입력하세요")).toBeVisible();
+  await expectNoAppError(page);
+});
+
 test("근무를 추가하면 달력에 나타나고 삭제할 수 있다", async ({ page }) => {
   await login(page);
   await page.goto("/calendar", { waitUntil: "domcontentloaded" });
