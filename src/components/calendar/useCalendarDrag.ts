@@ -1,0 +1,157 @@
+// src/components/calendar/useCalendarDrag.ts
+// 달력 드래그(근무/할일/주거코치 이동·복사) 오케스트레이션을 UnifiedCalendar에서 분리한 훅.
+// 로직 무변 — 겹침·일일한도·연간한도 재검증 후 서버 쓰기 경로로 저장한다.
+"use client";
+import { useCallback, useState } from "react";
+import type { DragStartEvent, DragEndEvent } from "@dnd-kit/core";
+import toast from "react-hot-toast";
+import { saveSchedule, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation } from "@/services/schedule.service";
+import { saveTodo } from "@/services/todo.service";
+import { saveHouseCoachShift } from "@/services/house-coach.service";
+import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
+import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
+import type { Schedule, Todo, HouseCoachShift, Client } from "@/types";
+
+export type ActiveDrag =
+  | { type: "schedule"; item: Schedule }
+  | { type: "todo"; item: Todo }
+  | { type: "coach"; item: HouseCoachShift };
+
+export function useCalendarDrag(params: {
+  user: { uid: string } | null;
+  canWriteSelectedClient: boolean;
+  copyMode: boolean;
+  holidaySet: Set<string>;
+  clients: Client[];
+  year: number;
+}): {
+  activeDrag: ActiveDrag | null;
+  handleDragStart: (event: DragStartEvent) => void;
+  handleDragEnd: (event: DragEndEvent) => Promise<void>;
+} {
+  const { user, canWriteSelectedClient, copyMode, holidaySet, clients, year } = params;
+  const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
+
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    const data = event.active.data.current as { type: "schedule" | "todo" | "coach"; item: Schedule | Todo | HouseCoachShift };
+    setActiveDrag({ type: data.type, item: data.item } as ActiveDrag);
+  }, []);
+
+  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
+    setActiveDrag(null);
+    const { active, over } = event;
+    if (!over || !user || !canWriteSelectedClient) return;
+
+    const drag = active.data.current as { type: string; item: Schedule & Todo & HouseCoachShift; sourceDate: string };
+    const targetDate = (over.data.current as { date: string }).date;
+    if (drag.sourceDate === targetDate) return;
+
+    const copy = copyMode;
+    const { id, createdAt, updatedAt, ...rest } = drag.item;
+    void createdAt;
+    void updatedAt;
+
+    try {
+      if (drag.type === "schedule") {
+        const item = drag.item as Schedule;
+        const validationSchedules = await fetchSchedulesForMutationDate(targetDate);
+        const targetDateSlots = validationSchedules.map((s) => ({
+          date: s.date,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          isOvernightEnd: s.isOvernightEnd ?? false,
+          workerId: s.workerId,
+          clientId: s.clientId,
+          service: s.service,
+          id: s.id,
+        }));
+
+        const newSlot = {
+          date: targetDate,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          isOvernightEnd: item.isOvernightEnd ?? false,
+          workerId: item.workerId,
+          clientId: item.clientId,
+          service: item.service,
+          id: copy ? undefined : id, // 이동 시 자기 자신 제외 (같은 날짜 복사본 방지)
+        };
+
+        const workerResult = checkWorkerOverlap(newSlot, targetDateSlots);
+        if (workerResult.hasOverlap) { toast.error(workerResult.message); return; }
+
+        const clientResult = checkClientOverlap(newSlot, targetDateSlots);
+        if (clientResult.hasOverlap) { toast.error(clientResult.message); return; }
+
+        const calc = calcWork({
+          date: targetDate,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          service: item.service,
+          isOvernightEnd: item.isOvernightEnd ?? false,
+        }, holidaySet);
+        const limitH = getDailyLimitHours(item.service);
+        if (limitH !== undefined) {
+          const todayHours = validationSchedules
+            .filter((schedule) =>
+              schedule.id !== (copy ? undefined : id) &&
+              schedule.date === targetDate &&
+              schedule.workerId === item.workerId &&
+              schedule.service === item.service
+            )
+            .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
+          if (todayHours + calc.effectiveHours > limitH) {
+            const msg = `일일 ${limitH}시간을 초과합니다.`;
+            if (isDailyLimitHard(item.service)) {
+              toast.error(msg);
+              return;
+            }
+            // 소프트 한도: 경고만 표시하고 저장은 진행 — hasWarning 플래그는 서버가 재산출한다.
+            toast(msg, { icon: "⚠️" });
+          }
+        }
+        if (copy && item.service === "돌봄코치") {
+          const client = clients.find((entry) => entry.id === item.clientId);
+          if (client) {
+            const annualLimit = client.돌봄코치AnnualLimit ?? 240;
+            const annualSchedules = await fetchSchedulesForYearValidation(year);
+            const { remainingAnnual } = calcCareCoachAnnualStats(
+              item.clientId,
+              annualLimit,
+              [],
+              annualSchedules,
+              year,
+            );
+            if (remainingAnnual - calc.effectiveHours < 0) {
+              toast.error(`연간 한도 ${annualLimit}h를 초과합니다.`);
+              return;
+            }
+          }
+        }
+
+        // 쓰기 계약(ScheduleWriteInput) 필드만 전송 — 시간·가산·작성자는 서버가 재산출한다.
+        const scheduleData = rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">;
+        await saveSchedule({
+          date: targetDate,
+          clientId: scheduleData.clientId,
+          service: scheduleData.service,
+          workerId: scheduleData.workerId,
+          startTime: scheduleData.startTime,
+          endTime: scheduleData.endTime,
+          note: scheduleData.note,
+          ...(scheduleData.isOvernightEnd && { isOvernightEnd: true }),
+        }, copy ? undefined : id);
+      } else if (drag.type === "todo") {
+        await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
+      } else if (drag.type === "coach") {
+        await saveHouseCoachShift({ ...(rest as Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
+      }
+      toast.success(copy ? "복사됐습니다." : "이동됐습니다.");
+    } catch {
+      toast.error("저장 중 오류가 발생했습니다.");
+    }
+  }, [user, canWriteSelectedClient, copyMode, holidaySet, clients, year]);
+
+  return { activeDrag, handleDragStart, handleDragEnd };
+}

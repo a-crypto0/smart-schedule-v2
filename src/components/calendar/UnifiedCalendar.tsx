@@ -4,13 +4,13 @@ import { useEffect, useState, useMemo, useCallback } from "react";
 import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday, parseISO, isValid } from "date-fns";
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors,
-  type DragStartEvent, type DragEndEvent,
 } from "@dnd-kit/core";
 import { CalendarCell } from "./CalendarCell";
 import { useCalendarData } from "./useCalendarData";
 import { useUndoStack } from "./useUndoStack";
 import { useCalendarPreferences } from "./useCalendarPreferences";
 import { useCalendarFilters } from "./useCalendarFilters";
+import { useCalendarDrag } from "./useCalendarDrag";
 import { DateActionMenu } from "./DateActionMenu";
 import { ScheduleModal } from "@/components/modals/ScheduleModal";
 import { TodoModal } from "@/components/modals/TodoModal";
@@ -19,9 +19,8 @@ import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { Button } from "@/components/ui/Button";
-import { saveSchedule, saveSchedulesBatch, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation, deleteSchedulesBatch } from "@/services/schedule.service";
-import { toggleTodoDone, saveTodo, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
-import { saveHouseCoachShift } from "@/services/house-coach.service";
+import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
+import { toggleTodoDone, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
 import { PatternApplyPanel } from "./PatternApplyPanel";
 import { MonthCopyPanel } from "./MonthCopyPanel";
 import { VoucherAutoFillPanel } from "./VoucherAutoFillPanel";
@@ -30,10 +29,7 @@ import { SummaryPanel } from "./SummaryPanel";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
 import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
-import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
-import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { bucketItemsByDate, getDateBucket } from "@/utils/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
 import { getScheduleNameMode } from "@/utils/scheduleDisplay";
@@ -49,11 +45,6 @@ import type {
   Schedule, Todo, HouseCoachShift, ScheduleWriteInput,
   ScheduleModalState, TodoModalState, CoachModalState,
 } from "@/types";
-
-type ActiveDrag =
-  | { type: "schedule"; item: Schedule }
-  | { type: "todo"; item: Todo }
-  | { type: "coach"; item: HouseCoachShift };
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -72,7 +63,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     clientFilterOpenSignal, setClientFilterOpenSignal, toggleClientFilter,
   } = useCalendarFilters(initialClients);
   const [showGlossary, setShowGlossary] = useState(false);
-  const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
   const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
   const [copyToggle, setCopyToggle] = useState(false);  // 터치용 "복사 모드" 토글
   const [showPatternPanel, setShowPatternPanel] = useState(false);
@@ -278,125 +268,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       .sort((a, b) => a.name.localeCompare(b.name, "ko"));
   }, [colorBy, filteredSchedules]);
 
-  const handleDragStart = useCallback((event: DragStartEvent) => {
-    const data = event.active.data.current as { type: "schedule" | "todo" | "coach"; item: Schedule | Todo | HouseCoachShift };
-    setActiveDrag({ type: data.type, item: data.item } as ActiveDrag);
-  }, []);
-
-  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
-    setActiveDrag(null);
-    const { active, over } = event;
-    if (!over || !user || !canWriteSelectedClient) return;
-
-    const drag = active.data.current as { type: string; item: Schedule & Todo & HouseCoachShift; sourceDate: string };
-    const targetDate = (over.data.current as { date: string }).date;
-    if (drag.sourceDate === targetDate) return;
-
-    const copy = copyMode;
-    const { id, createdAt, updatedAt, ...rest } = drag.item;
-    void createdAt;
-    void updatedAt;
-
-    try {
-      if (drag.type === "schedule") {
-        const item = drag.item as Schedule;
-        const validationSchedules = await fetchSchedulesForMutationDate(targetDate);
-        const targetDateSlots = validationSchedules.map((s) => ({
-          date: s.date,
-          startTime: s.startTime,
-          endTime: s.endTime,
-          isOvernightEnd: s.isOvernightEnd ?? false,
-          workerId: s.workerId,
-          clientId: s.clientId,
-          service: s.service,
-          id: s.id,
-        }));
-
-        const newSlot = {
-          date: targetDate,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          isOvernightEnd: item.isOvernightEnd ?? false,
-          workerId: item.workerId,
-          clientId: item.clientId,
-          service: item.service,
-          id: copy ? undefined : id, // 이동 시 자기 자신 제외 (같은 날짜 복사본 방지)
-        };
-
-        const workerResult = checkWorkerOverlap(newSlot, targetDateSlots);
-        if (workerResult.hasOverlap) { toast.error(workerResult.message); return; }
-
-        const clientResult = checkClientOverlap(newSlot, targetDateSlots);
-        if (clientResult.hasOverlap) { toast.error(clientResult.message); return; }
-
-        const calc = calcWork({
-          date: targetDate,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          service: item.service,
-          isOvernightEnd: item.isOvernightEnd ?? false,
-        }, holidaySet);
-        const limitH = getDailyLimitHours(item.service);
-        if (limitH !== undefined) {
-          const todayHours = validationSchedules
-            .filter((schedule) =>
-              schedule.id !== (copy ? undefined : id) &&
-              schedule.date === targetDate &&
-              schedule.workerId === item.workerId &&
-              schedule.service === item.service
-            )
-            .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-          if (todayHours + calc.effectiveHours > limitH) {
-            const msg = `일일 ${limitH}시간을 초과합니다.`;
-            if (isDailyLimitHard(item.service)) {
-              toast.error(msg);
-              return;
-            }
-            // 소프트 한도: 경고만 표시하고 저장은 진행 — hasWarning 플래그는 서버가 재산출한다.
-            toast(msg, { icon: "⚠️" });
-          }
-        }
-        if (copy && item.service === "돌봄코치") {
-          const client = clients.find((entry) => entry.id === item.clientId);
-          if (client) {
-            const annualLimit = client.돌봄코치AnnualLimit ?? 240;
-            const annualSchedules = await fetchSchedulesForYearValidation(year);
-            const { remainingAnnual } = calcCareCoachAnnualStats(
-              item.clientId,
-              annualLimit,
-              [],
-              annualSchedules,
-              year,
-            );
-            if (remainingAnnual - calc.effectiveHours < 0) {
-              toast.error(`연간 한도 ${annualLimit}h를 초과합니다.`);
-              return;
-            }
-          }
-        }
-
-        // 쓰기 계약(ScheduleWriteInput) 필드만 전송 — 시간·가산·작성자는 서버가 재산출한다.
-        const scheduleData = rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">;
-        await saveSchedule({
-          date: targetDate,
-          clientId: scheduleData.clientId,
-          service: scheduleData.service,
-          workerId: scheduleData.workerId,
-          startTime: scheduleData.startTime,
-          endTime: scheduleData.endTime,
-          note: scheduleData.note,
-          ...(scheduleData.isOvernightEnd && { isOvernightEnd: true }),
-        }, copy ? undefined : id);
-      } else if (drag.type === "todo") {
-        await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
-      } else if (drag.type === "coach") {
-        await saveHouseCoachShift({ ...(rest as Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
-      }
-      toast.success(copy ? "복사됐습니다." : "이동됐습니다.");
-    } catch {
-      toast.error("저장 중 오류가 발생했습니다.");
-    }
-  }, [user, canWriteSelectedClient, copyMode, holidaySet, clients, year]);
+  // 드래그(근무/할일/주거코치 이동·복사) — useCalendarDrag로 분리(동작 불변).
+  const { activeDrag, handleDragStart, handleDragEnd } = useCalendarDrag({
+    user, canWriteSelectedClient, copyMode, holidaySet, clients, year,
+  });
 
   const handleDateClick = useCallback(
     (date: string, x: number, y: number) => {
