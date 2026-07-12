@@ -1,0 +1,127 @@
+// src/components/dashboard/cards.tsx
+// DashboardView에서 분리한 카드 소품(대상자/근무/할일/스탯). 순수 표시. 동작 불변.
+"use client";
+import Link from "next/link";
+import { SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
+import type React from "react";
+import type { Client, Schedule, Todo } from "@/types";
+
+export function ClientCard({ client, todayHours, upcomingCount }: { client: Client; todayHours: number; upcomingCount: number }) {
+  const services = Object.keys(client.serviceLimits ?? {});
+  return (
+    <Link
+      href={`/calendar?clients=${client.id}`}
+      className="group block bg-card rounded-xl border border-border/60 shadow-sm hover:shadow-lg hover:border-primary/30 hover:-translate-y-1 transition-all duration-200 p-5 relative overflow-hidden"
+    >
+      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+      <div className="relative">
+        <div className="flex items-start justify-between mb-3">
+          <h3 className="text-lg font-bold text-foreground truncate flex-1">{client.name}</h3>
+          <div className="flex items-center gap-1 ml-2">
+            <svg className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </div>
+        </div>
+        
+        {services.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5 mb-4">
+            {services.map((s) => (
+              <span
+                key={s}
+                className={`text-xs px-2.5 py-1 rounded-full font-medium shadow-sm ${(SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE).badge}`}
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground block mb-4">서비스 미등록</span>
+        )}
+
+        <div className="flex items-center gap-4 text-xs text-muted-foreground">
+          {todayHours > 0 && (
+            <div className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+              <span>오늘 {todayHours}h</span>
+            </div>
+          )}
+          {upcomingCount > 0 && (
+            <div className="flex items-center gap-1">
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span>이번 주 {upcomingCount}건</span>
+            </div>
+          )}
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+export function QuickScheduleCard({ schedule }: { schedule: Schedule }) {
+  const st = SERVICE_COLOR_STYLES[schedule.service] ?? DEFAULT_SERVICE_COLOR_STYLE;
+  const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
+
+  return (
+    <div
+      className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border/60 hover:border-primary/30 transition-colors"
+    >
+      <div
+        className="w-1 h-10 rounded-full shrink-0"
+        style={{ backgroundColor: st.accent }}
+      />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 mb-0.5">
+          <span className="font-semibold text-sm text-foreground">{schedule.clientName}</span>
+          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${st.badge}`}>
+            {abbr}
+          </span>
+        </div>
+        <div className="text-xs text-muted-foreground">
+          {schedule.workerName} · {schedule.startTime}~{schedule.endTime} ({schedule.hours}h)
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function TodayTodoCard({ todo, onToggle }: { todo: Todo; onToggle?: (id: string, done: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border/60 hover:border-amber-300 transition-colors">
+      {onToggle && (
+        <input
+          type="checkbox"
+          checked={todo.isDone}
+          onChange={(e) => onToggle(todo.id, e.target.checked)}
+          className="shrink-0 w-4 h-4 rounded accent-amber-500"
+        />
+      )}
+      <div className="flex-1 min-w-0">
+        <p className={`text-sm ${todo.isDone ? "line-through text-muted-foreground" : "text-foreground"}`}>
+          {todo.clientName && <span className="text-amber-600 font-medium">[{todo.clientName}] </span>}
+          {todo.content}
+        </p>
+        {todo.startTime && (
+          <p className="text-xs text-muted-foreground mt-0.5">{todo.startTime}{todo.endTime ? `~${todo.endTime}` : ""}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function StatCard({ label, value, icon, color }: { label: string; value: string | number; icon: React.ReactNode; color: string }) {
+  return (
+    <div className="bg-card rounded-xl border border-border/60 p-4 flex items-center gap-4">
+      <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${color}`}>
+        {icon}
+      </div>
+      <div>
+        <p className="text-2xl font-bold text-foreground">{value}</p>
+        <p className="text-sm text-muted-foreground">{label}</p>
+      </div>
+    </div>
+  );
+}
+
