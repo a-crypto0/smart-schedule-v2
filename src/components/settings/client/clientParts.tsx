@@ -2,7 +2,7 @@
 // ClientList에서 분리한 공용 소품(편집기·상세·목록이 공유). 순수 표시/포맷 위주.
 "use client";
 import { hasRole } from "@/domain/access/roles";
-import { getClientLimitChips } from "@/utils/clientLimitsView";
+import { getClientLimitChips } from "@/components/settings/client/clientLimitsView";
 import { ROLE_LABELS, SERVICE_COLORS } from "@/constants";
 import type { Client, AppUser } from "@/types";
 

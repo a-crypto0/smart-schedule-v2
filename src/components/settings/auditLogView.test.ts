@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAuditAction, formatAuditSummary } from "@/utils/auditLogView";
+import { formatAuditAction, formatAuditSummary } from "@/components/settings/auditLogView";
 import type { AuditLog } from "@/domain/audit/auditLog";
 
 describe("audit log view helpers", () => {
