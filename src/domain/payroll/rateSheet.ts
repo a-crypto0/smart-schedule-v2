@@ -1,6 +1,5 @@
 // src/utils/rateSheet.ts
 // 월별 시급(단가) 스냅샷의 값 해석 — 급여/자부담 공용
-import type { MonthlyRateScope } from "@/types";
 
 export interface RateSheetValues {
   defaultRate: number;                 // 개별 시급 미설정 시 적용
@@ -26,8 +25,3 @@ export function parseRateInput(raw: string): number | null {
   if (!Number.isFinite(value) || value < 0) return null;
   return Math.round(value);
 }
-
-export const RATE_SCOPE_LABELS: Record<MonthlyRateScope, string> = {
-  payroll: "급여",
-  selfPay: "자부담",
-};

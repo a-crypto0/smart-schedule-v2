@@ -2,7 +2,6 @@
 // 고령(40~60대) 사용자를 위한 앱 내 용어 사전 — 단일 소스.
 // InfoTip("?") 팝오버와 GlossaryModal(도움말)이 이 정의를 공유한다.
 // 정의 문구는 앱 곳곳의 기존 마이크로카피(4h 캡·이월·차감·시급 규칙 등)에서 정리했다.
-import { SERVICES } from "./index";
 
 export interface GlossaryEntry {
   /** 표시 용어 */
@@ -88,6 +87,3 @@ export const SERVICE_DESCRIPTIONS: Record<string, string> = {
   일용근로: "일용 형태로 기록하는 근무.",
   자부담: "대상자가 본인 비용으로 이용하는 근무(계산은 활동지원과 동일).",
 };
-
-// SERVICES 전체가 SERVICE_DESCRIPTIONS에 존재하는지 개발 중 조기 감지(테스트에서도 검증).
-export const SERVICE_DESCRIPTION_KEYS: readonly string[] = SERVICES;

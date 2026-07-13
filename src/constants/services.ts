@@ -13,8 +13,6 @@ export const SERVICES = [
   "자부담",
 ] as const;
 
-export type ServiceName = typeof SERVICES[number];
-
 export const SERVICE_ABBR: Record<string, string> = {
   활동지원: "활",
   방문요양: "요",

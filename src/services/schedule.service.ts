@@ -111,15 +111,6 @@ function subscribeSchedulesForWorker(
   return () => unsubs.forEach((unsub) => unsub());
 }
 
-export function subscribeSchedulesByMonth(
-  year: number,
-  month: number,
-  cb: (schedules: Schedule[]) => void
-): Unsubscribe {
-  const { from, to } = getMonthRange(year, month);
-  return subscribeSchedulesByDateRange(from, to, cb);
-}
-
 export function subscribeSchedulesByMonthForUser(
   year: number,
   month: number,
