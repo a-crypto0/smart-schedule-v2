@@ -56,7 +56,10 @@ test("달력이 렌더되고 월/목록/표 뷰를 전환할 수 있다", async 
 test("달력 툴바에서 인쇄·현황 등 컨트롤이 보인다", async ({ page }) => {
   await login(page);
   await page.goto("/calendar", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("button", { name: "인쇄" })).toBeVisible();
+  // 현황은 Tier1 상시 노출, 인쇄는 "더보기" 오버플로 메뉴로 이동 — 메뉴를 열면 보인다.
+  await expect(page.getByRole("button", { name: "현황" })).toBeVisible();
+  await page.getByRole("button", { name: "더보기" }).click();
+  await expect(page.getByRole("menuitem", { name: "인쇄" })).toBeVisible();
   await expectNoAppError(page);
 });
 

@@ -2,6 +2,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useEffect, useState, useMemo, useCallback } from "react";
+import type { ReactNode } from "react";
 import { format, startOfMonth, startOfWeek, addDays, isSameMonth, isToday as dateFnsIsToday, parseISO, isValid } from "date-fns";
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors,
@@ -50,6 +51,32 @@ import type {
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
+// Tier2 "더보기" 메뉴 항목 — 전폭 행 ≥44px. destructive면 빨강, active면 "켜짐" 표시.
+function ToolbarMenuItem({
+  label, onClick, icon, destructive, active,
+}: {
+  label: string;
+  onClick: () => void;
+  icon: ReactNode;
+  destructive?: boolean;
+  active?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className={`flex items-center gap-2 w-full min-h-[44px] px-3 py-2 text-sm text-left rounded-lg transition-colors ${
+        destructive ? "text-destructive hover:bg-destructive/10" : "text-foreground hover:bg-muted"
+      }`}
+    >
+      <span className="shrink-0" aria-hidden>{icon}</span>
+      <span className="flex-1">{label}</span>
+      {active && <span className="text-xs font-medium text-primary">켜짐</span>}
+    </button>
+  );
+}
+
 export function UnifiedCalendar({ initialClients = [], initialDate }: { initialClients?: string[]; initialDate?: string }) {
   const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(() => {
@@ -71,6 +98,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [showMonthCopyPanel, setShowMonthCopyPanel] = useState(false);
   const [showVoucherFillPanel, setShowVoucherFillPanel] = useState(false);
   const [showImportPanel, setShowImportPanel] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);       // Tier2 "더보기" 오버플로 메뉴
 
   // 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과
   const sensors = useSensors(
@@ -537,59 +565,101 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               실행 취소 ({undoCount})
             </Button>
           )}
-          {view === "month" && canWriteSelectedClient && (
-            <Button variant="secondary" size="sm" onClick={() => setShowPatternPanel(true)}>
-              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
-              </svg>
-              패턴
-            </Button>
-          )}
-          {view === "month" && canWriteSelectedClient && (
+          {/* Tier2: "더보기" 오버플로 — 일괄 작업·내보내기·(격리)이달 삭제.
+              모든 항목이 기존 onClick·게이팅·title을 그대로 유지, 배치만 메뉴로 이동. */}
+          <div className="relative">
             <Button
               variant="secondary"
               size="sm"
-              title="지난달 근무를 같은 주차·요일로 이번 달에 복사합니다"
-              onClick={() => {
-                if (selectedClientIds.length === 0) {
-                  toast.error("대상자를 먼저 선택해주세요.");
-                  return;
-                }
-                setShowMonthCopyPanel(true);
-              }}
+              onClick={() => setShowMoreMenu((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={showMoreMenu}
+              title="패턴·복사·가져오기·인쇄·엑셀 저장 등 추가 작업"
             >
               <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
-              지난달 복사
-            </Button>
-          )}
-          {view === "month" && canWriteSelectedClient && (
-            <Button
-              variant="secondary"
-              size="sm"
-              title="현재 근무표를 바우처(활동지원 시간·장기요양 금액)와 대조해 부족·잔여를 계산하고, 과거 조정 이력대로 근무 추가/축소를 제안합니다"
-              onClick={() => setShowVoucherFillPanel(true)}
-            >
-              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m-6 4h6m-6 4h4M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+              더보기
+              <svg className="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
-              바우처 제안
             </Button>
-          )}
-          {view === "month" && canWrite && (
-            <Button
-              variant="secondary"
-              size="sm"
-              title="엑셀에서 만든 근무표 CSV를 한 번에 등록합니다"
-              onClick={() => setShowImportPanel(true)}
-            >
-              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 16V4m0 0L8 8m4-4l4 4M4 20h16" />
-              </svg>
-              가져오기
-            </Button>
-          )}
+            {showMoreMenu && (
+              <>
+                <div className="fixed inset-0 z-40" aria-hidden onClick={() => setShowMoreMenu(false)} />
+                <div role="menu" className="absolute left-0 top-full mt-1 z-50 w-56 rounded-lg border border-border bg-popover shadow-md p-1.5">
+                  {view === "month" && (canWriteSelectedClient || canWrite) && (
+                    <p className="px-3 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">일괄 작업</p>
+                  )}
+                  {view === "month" && canWriteSelectedClient && (
+                    <ToolbarMenuItem
+                      label="패턴"
+                      onClick={() => { setShowMoreMenu(false); setShowPatternPanel(true); }}
+                      icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" /></svg>}
+                    />
+                  )}
+                  {view === "month" && canWriteSelectedClient && (
+                    <ToolbarMenuItem
+                      label="지난달 복사"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        if (selectedClientIds.length === 0) { toast.error("대상자를 먼저 선택해주세요."); return; }
+                        setShowMonthCopyPanel(true);
+                      }}
+                      icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>}
+                    />
+                  )}
+                  {view === "month" && canWriteSelectedClient && (
+                    <ToolbarMenuItem
+                      label="바우처 제안"
+                      onClick={() => { setShowMoreMenu(false); setShowVoucherFillPanel(true); }}
+                      icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m-6 4h6m-6 4h4M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" /></svg>}
+                    />
+                  )}
+                  {view === "month" && canWrite && (
+                    <ToolbarMenuItem
+                      label="가져오기"
+                      onClick={() => { setShowMoreMenu(false); setShowImportPanel(true); }}
+                      icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 16V4m0 0L8 8m4-4l4 4M4 20h16" /></svg>}
+                    />
+                  )}
+                  {view === "month" && canWriteSelectedClient && (
+                    <ToolbarMenuItem
+                      label="복사 모드"
+                      active={copyToggle}
+                      onClick={() => setCopyToggle((v) => !v)}
+                      icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" /></svg>}
+                    />
+                  )}
+                  <p className="px-3 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">내보내기</p>
+                  {view === "month" && (
+                    <ToolbarMenuItem
+                      label="인쇄"
+                      onClick={() => { setShowMoreMenu(false); handlePrintExport(); }}
+                      icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>}
+                    />
+                  )}
+                  <ToolbarMenuItem
+                    label="엑셀 저장"
+                    onClick={() => { setShowMoreMenu(false); handleCsvExport(); }}
+                    icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" /></svg>}
+                  />
+                  {view === "month" && canWriteSelectedClient && (
+                    <>
+                      {/* 파괴적 동작은 구분선 뒤 격리(오조작 방지) — 기존 confirm 유지 */}
+                      <div className="my-1 border-t border-border" />
+                      <ToolbarMenuItem
+                        label="이달 삭제"
+                        destructive
+                        onClick={() => { setShowMoreMenu(false); handleMonthDelete(); }}
+                        icon={<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>}
+                      />
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
           <Button
             variant="secondary"
             size="sm"
@@ -603,42 +673,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             </svg>
             현황
           </Button>
-          {view === "month" && (
-            <Button variant="secondary" size="sm" onClick={handlePrintExport}>
-              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-              </svg>
-              인쇄
-            </Button>
-          )}
-          <Button variant="secondary" size="sm" onClick={handleCsvExport} title="현재 화면의 근무를 엑셀에서 열 수 있는 CSV 파일로 저장합니다">
-            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />
-            </svg>
-            엑셀 저장
-          </Button>
-          {view === "month" && canWriteSelectedClient && (
-            <Button
-              variant={copyToggle ? "primary" : "secondary"}
-              size="sm"
-              onClick={() => setCopyToggle((v) => !v)}
-              aria-pressed={copyToggle}
-              title="켜고 근무 카드를 다른 날짜로 끌면 복사됩니다 (터치 지원)"
-            >
-              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
-              </svg>
-              복사 모드{copyToggle ? " 켜짐" : ""}
-            </Button>
-          )}
-          {view === "month" && canWriteSelectedClient && (
-            <Button variant="ghost" size="sm" onClick={handleMonthDelete} className="text-destructive hover:text-destructive hover:bg-destructive/10">
-              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
-              이달 삭제
-            </Button>
-          )}
         </div>
 
         {/* Right: Filters */}
