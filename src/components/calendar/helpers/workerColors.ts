@@ -10,28 +10,30 @@ export interface WorkerColor {
   border: string;  // 카드 테두리
 }
 
-// 서로 구분되는 20색 팔레트. solid는 흰 글자 대비를 위해 충분히 진하게 둔다.
+// 서로 구분되는 20색 팔레트. solid는 강조 바 전용(텍스트 대비 무관).
+// 리뉴얼(2026-07-13): 서비스·할일 팔레트와 lockstep으로 solid 채도를 ~8~10% 낮춰 차분하게.
+// hue·lightness는 유지해 20색 구별력을 보존한다(과도 하향 금지). tint/border는 이미 옅어 유지.
 export const WORKER_COLOR_PALETTE: WorkerColor[] = [
-  { solid: "#2563EB", tint: "#EFF6FF", border: "#BFDBFE" }, // blue
-  { solid: "#059669", tint: "#ECFDF5", border: "#A7F3D0" }, // emerald
-  { solid: "#7C3AED", tint: "#F5F3FF", border: "#DDD6FE" }, // violet
-  { solid: "#B45309", tint: "#FFFBEB", border: "#FDE68A" }, // amber
-  { solid: "#E11D48", tint: "#FFF1F2", border: "#FECDD3" }, // rose
-  { solid: "#0891B2", tint: "#ECFEFF", border: "#A5F3FC" }, // cyan
-  { solid: "#EA580C", tint: "#FFF7ED", border: "#FED7AA" }, // orange
-  { solid: "#0D9488", tint: "#F0FDFA", border: "#99F6E4" }, // teal
-  { solid: "#4F46E5", tint: "#EEF2FF", border: "#C7D2FE" }, // indigo
-  { solid: "#DB2777", tint: "#FDF2F8", border: "#FBCFE8" }, // pink
-  { solid: "#4D7C0F", tint: "#F7FEE7", border: "#D9F99D" }, // lime
-  { solid: "#C026D3", tint: "#FDF4FF", border: "#F5D0FE" }, // fuchsia
-  { solid: "#0284C7", tint: "#F0F9FF", border: "#BAE6FD" }, // sky
-  { solid: "#DC2626", tint: "#FEF2F2", border: "#FECACA" }, // red
-  { solid: "#16A34A", tint: "#F0FDF4", border: "#BBF7D0" }, // green
-  { solid: "#9333EA", tint: "#FAF5FF", border: "#E9D5FF" }, // purple
-  { solid: "#475569", tint: "#F8FAFC", border: "#CBD5E1" }, // slate
-  { solid: "#A16207", tint: "#FEFCE8", border: "#FEF08A" }, // yellow
-  { solid: "#0F766E", tint: "#F0FDFA", border: "#5EEAD4" }, // teal-dark
-  { solid: "#BE185D", tint: "#FDF2F8", border: "#FBCFE8" }, // pink-dark
+  { solid: "#3A6FCF", tint: "#EFF6FF", border: "#BFDBFE" }, // blue
+  { solid: "#2A9270", tint: "#ECFDF5", border: "#A7F3D0" }, // emerald
+  { solid: "#8459D6", tint: "#F5F3FF", border: "#DDD6FE" }, // violet
+  { solid: "#AC6321", tint: "#FFFBEB", border: "#FDE68A" }, // amber
+  { solid: "#D24063", tint: "#FFF1F2", border: "#FECDD3" }, // rose
+  { solid: "#2C93AC", tint: "#ECFEFF", border: "#A5F3FC" }, // cyan
+  { solid: "#DB6832", tint: "#FFF7ED", border: "#FED7AA" }, // orange
+  { solid: "#2C9086", tint: "#F0FDFA", border: "#99F6E4" }, // teal
+  { solid: "#5A53D6", tint: "#EEF2FF", border: "#C7D2FE" }, // indigo
+  { solid: "#CF4088", tint: "#FDF2F8", border: "#FBCFE8" }, // pink
+  { solid: "#5C7C2C", tint: "#F7FEE7", border: "#D9F99D" }, // lime
+  { solid: "#B843C6", tint: "#FDF4FF", border: "#F5D0FE" }, // fuchsia
+  { solid: "#2C82BE", tint: "#F0F9FF", border: "#BAE6FD" }, // sky
+  { solid: "#CF3B3B", tint: "#FEF2F2", border: "#FECACA" }, // red
+  { solid: "#2E9E56", tint: "#F0FDF4", border: "#BBF7D0" }, // green
+  { solid: "#9346D6", tint: "#FAF5FF", border: "#E9D5FF" }, // purple
+  { solid: "#525E70", tint: "#F8FAFC", border: "#CBD5E1" }, // slate
+  { solid: "#9A6A22", tint: "#FEFCE8", border: "#FEF08A" }, // yellow
+  { solid: "#2C766E", tint: "#F0FDFA", border: "#5EEAD4" }, // teal-dark
+  { solid: "#B23A68", tint: "#FDF2F8", border: "#FBCFE8" }, // pink-dark
 ];
 
 function hashString(value: string): number {
