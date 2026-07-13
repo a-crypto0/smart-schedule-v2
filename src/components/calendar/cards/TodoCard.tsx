@@ -2,19 +2,21 @@
 import { memo } from "react";
 import type { Todo } from "@/types";
 
+// accent는 체크박스 색(accentColor)에만 쓰인다. 리뉴얼(2026-07-13): 서비스 팔레트와 lockstep으로
+// 채도 ~10~15% 낮춤(bg/border/text는 이미 연한 Tailwind 클래스라 유지).
 const CLIENT_COLORS = [
-  { bg: "bg-blue-50",   border: "border-blue-200/60",   text: "text-blue-600",   accent: "#3B82F6" },
-  { bg: "bg-emerald-50",border: "border-emerald-200/60",text: "text-emerald-600",accent: "#10B981" },
-  { bg: "bg-violet-50", border: "border-violet-200/60", text: "text-violet-600", accent: "#8B5CF6" },
-  { bg: "bg-pink-50",   border: "border-pink-200/60",   text: "text-pink-600",   accent: "#EC4899" },
-  { bg: "bg-teal-50",   border: "border-teal-200/60",   text: "text-teal-600",   accent: "#14B8A6" },
-  { bg: "bg-orange-50", border: "border-orange-200/60", text: "text-orange-600", accent: "#F97316" },
-  { bg: "bg-indigo-50", border: "border-indigo-200/60", text: "text-indigo-600", accent: "#6366F1" },
-  { bg: "bg-rose-50",   border: "border-rose-200/60",   text: "text-rose-600",   accent: "#F43F5E" },
+  { bg: "bg-blue-50",   border: "border-blue-200/60",   text: "text-blue-600",   accent: "#4A7FD1" },
+  { bg: "bg-emerald-50",border: "border-emerald-200/60",text: "text-emerald-600",accent: "#1F9E79" },
+  { bg: "bg-violet-50", border: "border-violet-200/60", text: "text-violet-600", accent: "#8968D6" },
+  { bg: "bg-pink-50",   border: "border-pink-200/60",   text: "text-pink-600",   accent: "#DB5C9A" },
+  { bg: "bg-teal-50",   border: "border-teal-200/60",   text: "text-teal-600",   accent: "#2AA99B" },
+  { bg: "bg-orange-50", border: "border-orange-200/60", text: "text-orange-600", accent: "#E07B3A" },
+  { bg: "bg-indigo-50", border: "border-indigo-200/60", text: "text-indigo-600", accent: "#6A6CD6" },
+  { bg: "bg-rose-50",   border: "border-rose-200/60",   text: "text-rose-600",   accent: "#DB5266" },
 ];
 
 function clientColor(clientId: string | null) {
-  if (!clientId) return { bg: "bg-amber-50", border: "border-amber-200/60", text: "text-amber-600", accent: "#F59E0B" };
+  if (!clientId) return { bg: "bg-amber-50", border: "border-amber-200/60", text: "text-amber-600", accent: "#DE9526" };
   let hash = 0;
   for (let i = 0; i < clientId.length; i++) hash = (hash * 31 + clientId.charCodeAt(i)) >>> 0;
   return CLIENT_COLORS[hash % CLIENT_COLORS.length];
