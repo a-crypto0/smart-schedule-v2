@@ -38,7 +38,8 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
             onClick={onClose}
             aria-label="닫기"
             className="w-11 h-11 -mr-3 flex items-center justify-center rounded-lg text-muted-foreground
-                       hover:text-foreground hover:bg-muted transition-colors text-xl leading-none"
+                       hover:text-foreground hover:bg-muted transition-colors text-xl leading-none
+                       focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           >
             &times;
           </button>

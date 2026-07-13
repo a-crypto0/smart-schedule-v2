@@ -90,11 +90,11 @@ html[data-font-scale="xlarge"] {
 
 /* Settings page styles */
 .settings-card {
-  @apply bg-card rounded-xl border border-border p-5 transition-shadow duration-200;
+  @apply bg-card rounded-xl border border-border p-5 shadow-sm transition-shadow duration-200;
 }
 
 .settings-card:hover {
-  @apply shadow-sm;
+  @apply shadow-md;
 }
 
 .settings-input {
