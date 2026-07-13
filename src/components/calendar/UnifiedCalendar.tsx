@@ -99,6 +99,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const [showVoucherFillPanel, setShowVoucherFillPanel] = useState(false);
   const [showImportPanel, setShowImportPanel] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);       // Tier2 "더보기" 오버플로 메뉴
+  const [showMobileFilters, setShowMobileFilters] = useState(false); // Tier3 필터 밴드 — 모바일 접기
 
   // 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과
   const sensors = useSensors(
@@ -660,6 +661,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               </>
             )}
           </div>
+        </div>
+        {/* Tier1 우측: 현황 토글 */}
+        <div className="flex items-center gap-2">
           <Button
             variant="secondary"
             size="sm"
@@ -674,9 +678,25 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             현황
           </Button>
         </div>
+      </div>
 
-        {/* Right: Filters */}
-        <div className="flex items-center gap-2 flex-wrap">
+      {/* Tier3: 필터 밴드 — 데스크톱(md+) 상시, 모바일은 "필터 ▾"로 접어 버튼 벽 방지 */}
+      <div className="no-print bg-card border-b border-border">
+        <div className="md:hidden px-4 pt-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowMobileFilters((v) => !v)}
+            aria-expanded={showMobileFilters}
+            className="text-muted-foreground"
+          >
+            <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2a1 1 0 01-.293.707L14 13.414V19a1 1 0 01-.553.894l-4 2A1 1 0 018 21v-7.586L3.293 6.707A1 1 0 013 6V4z" />
+            </svg>
+            필터 {showMobileFilters ? "▲" : "▼"}
+          </Button>
+        </div>
+        <div className={`${showMobileFilters ? "flex" : "hidden"} md:flex items-center gap-2 px-4 pb-2 pt-1 md:py-2 flex-wrap`}>
           {/* 대상자 필터 — 검색해서 체크(다중 선택) */}
           {!isWorkerOnly && (
             <MultiSelectFilter
@@ -702,7 +722,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           )}
 
           {/* Layer toggles */}
-          <div className="flex items-center gap-2 pl-2 border-l border-border">
+          <div className="flex items-center gap-2 md:pl-2 md:border-l border-border">
             <label className="flex items-center gap-1.5 text-xs cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
               <input type="checkbox" checked={layers.schedule} onChange={(e) => setLayers((l) => ({ ...l, schedule: e.target.checked }))} className="w-3.5 h-3.5 rounded accent-primary" />
               <span className="w-2 h-2 rounded-full bg-primary" />
