@@ -11,10 +11,9 @@ export function ClientCard({ client, todayHours, upcomingCount }: { client: Clie
   return (
     <Link
       href={`/calendar?clients=${client.id}`}
-      className="group block bg-card rounded-xl border border-border/60 shadow-sm hover:shadow-lg hover:border-primary/30 hover:-translate-y-1 transition-all duration-200 p-5 relative overflow-hidden"
+      className="group block bg-card rounded-xl border border-border shadow-sm hover:shadow-md hover:border-primary/30 transition-shadow duration-200 p-5"
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-      <div className="relative">
+      <div>
         <div className="flex items-start justify-between mb-3">
           <h3 className="text-lg font-bold text-foreground truncate flex-1">{client.name}</h3>
           <div className="flex items-center gap-1 ml-2">
@@ -113,7 +112,7 @@ export function TodayTodoCard({ todo, onToggle }: { todo: Todo; onToggle?: (id: 
 
 export function StatCard({ label, value, icon, color }: { label: string; value: string | number; icon: React.ReactNode; color: string }) {
   return (
-    <div className="bg-card rounded-xl border border-border/60 p-4 flex items-center gap-4">
+    <div className="bg-card rounded-xl border border-border shadow-sm p-4 flex items-center gap-4">
       <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${color}`}>
         {icon}
       </div>
