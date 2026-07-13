@@ -15,6 +15,17 @@ const NAV_ITEMS = [
   { href: "/calendar", label: "달력", icon: CalendarIcon },
 ];
 
+// 활성 표시는 색만이 아니라 형태(하단 2px 밑줄)+굵기로도 구분 — 색각 의존 방지(접근성).
+// 비활성에도 투명 border-b-2를 둬서 활성 전환 시 높이 점프가 없다.
+function navItemClass(isActive: boolean) {
+  return [
+    "flex items-center gap-2 px-3 py-2 rounded-lg rounded-b-none border-b-2 text-sm transition-colors duration-150",
+    isActive
+      ? "bg-primary/10 text-primary font-semibold border-primary"
+      : "text-muted-foreground font-medium border-transparent hover:text-foreground hover:bg-muted",
+  ].join(" ");
+}
+
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, logout, isAdmin, isStaff } = useAuth();
   const router = useRouter();
@@ -56,38 +67,14 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
 
             {/* 데스크톱 내비 — 모바일은 하단 탭 바가 담당 */}
             <nav className="hidden md:flex items-center gap-1">
-              {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-                const isActive = pathname === href;
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    className={`
-                      flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium
-                      transition-colors duration-150
-                      ${isActive
-                        ? "bg-primary/10 text-primary"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                      }
-                    `}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{label}</span>
-                  </Link>
-                );
-              })}
+              {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
+                <Link key={href} href={href} className={navItemClass(pathname === href)}>
+                  <Icon className="w-4 h-4" />
+                  <span>{label}</span>
+                </Link>
+              ))}
               {(isAdmin() || isStaff()) && (
-                <Link
-                  href="/settings"
-                  className={`
-                    flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium
-                    transition-colors duration-150
-                    ${pathname === "/settings"
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                    }
-                  `}
-                >
+                <Link href="/settings" className={navItemClass(pathname === "/settings")}>
                   <SettingsIcon className="w-4 h-4" />
                   <span>설정</span>
                 </Link>
@@ -109,7 +96,8 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
             <button
               onClick={() => setConfirmLogout(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm text-muted-foreground
-                         hover:text-foreground hover:bg-muted transition-colors"
+                         hover:text-foreground hover:bg-muted transition-colors
+                         focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
             >
               <LogoutIcon className="w-4 h-4" />
               <span className="hidden sm:inline">로그아웃</span>

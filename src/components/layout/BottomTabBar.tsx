@@ -33,12 +33,16 @@ export function BottomTabBar() {
               key={href}
               href={href}
               aria-current={isActive ? "page" : undefined}
-              className={`flex-1 flex flex-col items-center justify-center gap-1 min-h-[56px] transition-colors duration-150 ${
+              className={`relative flex-1 flex flex-col items-center justify-center gap-1 min-h-[56px] transition-colors duration-150 ${
                 isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
               }`}
             >
+              {/* 활성 표시는 색만이 아니라 상단 3px 바+굵기로도 구분(색각 의존 방지) */}
+              {isActive && (
+                <span aria-hidden className="absolute top-0 inset-x-4 h-[3px] rounded-b-full bg-primary" />
+              )}
               <Icon className="w-6 h-6" />
-              <span className="text-xs font-medium">{label}</span>
+              <span className={`text-sm ${isActive ? "font-semibold" : "font-medium"}`}>{label}</span>
             </Link>
           );
         })}
