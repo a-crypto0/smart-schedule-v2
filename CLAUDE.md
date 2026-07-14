@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-06-06
+> 마지막 업데이트: 2026-07-05
 > 목적: Codex/Claude 계열 에이전트가 `smart-schedule-v2`의 최신 상태를 빠르게 파악하기 위한 운영 문서입니다.
 
 ## 프로젝트
@@ -8,9 +8,9 @@
 | 항목 | 내용 |
 | --- | --- |
 | 앱 | 근무표 관리 시스템 |
-| 경로 | `C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes` |
-| 브랜치 | `codex-firestore-scale-fixes` |
-| 기준 커밋 | `5ac33ad` |
+| 저장소 | `a-crypto0/smart-schedule-v2` |
+| 경로 | 로컬 체크아웃 (예: `work/smart-schedule-v2`) |
+| 기본 브랜치 | `master` |
 | 배포 | Vercel |
 | 데이터 | Firebase Auth + Cloud Firestore |
 
@@ -19,7 +19,7 @@
 ## 실행과 검증
 
 ```powershell
-cd C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes
+cd work/smart-schedule-v2
 npm.cmd run dev
 npm.cmd run lint
 npm.cmd test
@@ -34,7 +34,7 @@ npm.cmd audit --audit-level=high
 git diff --check
 ```
 
-최신 검증 결과: lint 통과, Vitest 20 files / 62 tests 통과, Next build 통과, Firestore rules 20 tests 통과, high audit 통과, diff check 통과, `npm.cmd run smoke:http`(`/login`, `/dashboard`, `/calendar`, `/settings`) 통과.
+최신 검증 결과(2026-07-05): lint 통과, Vitest 35 files / 194 tests 통과, Next build 통과, Firestore rules 24 tests, high audit 통과, diff check 통과, `npm.cmd run smoke:http`(`/login`, `/dashboard`, `/calendar`, `/settings`) 통과.
 
 ## 기술 스택
 
@@ -67,7 +67,7 @@ git diff --check
 - `clients`, `schedules`, `todos`, `houseCoachShifts`, `patterns`, `holidays`, `settings`, `unitPrices`, `staffAttendance`, `auditLogs`의 직접 쓰기는 차단 또는 서버 경계로 제한했습니다.
 - 대상자 CRUD/한도 수정은 `/api/clients`를 통해서만 처리합니다. staff는 담당 대상자의 서비스 설정 필드만 수정할 수 있습니다.
 - `users` list는 active worker/coach 디렉터리성 조회로 축소했습니다.
-- Rules 테스트는 `tests/firestore/firestore.rules.test.ts`에 있으며 최신 20 tests가 통과합니다.
+- Rules 테스트는 `tests/firestore/firestore.rules.test.ts`에 있으며 최신 24 tests가 통과합니다.
 
 ## 데이터 모델 요약
 
@@ -103,9 +103,11 @@ git diff --check
 Headroom은 개발 보조 도구입니다. 앱 의존성으로 넣지 않습니다.
 
 ```powershell
-$Headroom = "C:\Users\민경배\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Scripts\headroom.exe"
+$Headroom = "C:\Users\<사용자>\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Scripts\headroom.exe"
 & $Headroom wrap codex --memory
 ```
+
+자세한 설치·경로는 `docs/development/headroom-workflow.md`를 참고합니다.
 
 ## 다음 계획
 
