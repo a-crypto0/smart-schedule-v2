@@ -46,7 +46,8 @@ describe("calcActiveSupportCarryover", () => {
     expect(carryover).toBe(35);
   });
 
-  it("subtracts only effective hours, not bonus hours", () => {
+  it("consumes both effective hours and bonus (가산) hours", () => {
+    // 잔여(사용=실근무+가산)와 동일 기준으로 이월한다: 40 − 8 − 4 = 28.
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
@@ -56,15 +57,16 @@ describe("calcActiveSupportCarryover", () => {
       2,
     );
 
-    expect(carryover).toBe(32);
+    expect(carryover).toBe(28);
   });
 
-  it("drops active support carryover below 0.5 hours", () => {
+  it("drops active support carryover below 0.5 hours (bonus 포함)", () => {
+    // 실근무 36 + 가산 3.6 = 39.6 소진 → 40 − 39.6 = 0.4 (< 0.5) → 0.
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
       { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 },
-      [schedule({ date: "2026-01-10", service: "활동지원", hours: 39.6, bonusHours: 3 })],
+      [schedule({ date: "2026-01-10", service: "활동지원", hours: 36, bonusHours: 3.6 })],
       2026,
       2,
     );

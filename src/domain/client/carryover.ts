@@ -44,9 +44,15 @@ export function calcActiveSupportCarryover(
     // 월말 익일 근무는 자정(00시) 기준으로 나눠 각 월에 귀속시킨다 — 월 한도 정합.
     // (getHoursForMonthPrefix가 시작일 달/다음 달 귀속분을 함께 처리하므로
     //  date prefix 사전 필터 없이 전 기간에서 해당 월 귀속분을 합산한다.)
+    // 사용 = 실근무(월 귀속) + 가산수당(bonusHours). 가산은 분할하지 않고 시작일 달에 귀속하며,
+    // 현황(사용/잔여)과 동일하게 바우처를 소진한다 → 잔여가 그대로 이월된다.
     const used = historicalSchedules
       .filter((s) => s.clientId === clientId && s.service === "활동지원")
-      .reduce((sum, s) => sum + getHoursForMonthPrefix(s, prefix), 0);
+      .reduce(
+        (sum, s) =>
+          sum + getHoursForMonthPrefix(s, prefix) + (s.date.startsWith(prefix) ? (s.bonusHours ?? 0) : 0),
+        0,
+      );
 
     const remainder = balance + monthlyBase - used;
     balance = remainder >= 0.5 ? remainder : 0;

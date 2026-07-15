@@ -132,11 +132,11 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
               ? limitHours + carryoverHours + holidayBonusHours
               : undefined;
 
-            // 다음달 이월 예상 (s.hours 기준 — bonusHours 제외)
+            // 다음달 이월 예상 — 잔여와 동일 기준(used = 실근무 + 가산 포함)으로 소진한다.
+            // calcActiveSupportCarryover도 가산을 소진하므로, 이 예상값이 다음달 실제 이월과 일치한다.
             let nextCarryover = 0;
             if (service === "활동지원" && 복지부Base > 0) {
-              const rawUsedHours = used - bonus;
-              const nextBalance = (복지부Base + carryoverHours) - rawUsedHours;
+              const nextBalance = (복지부Base + carryoverHours) - used;
               nextCarryover = nextBalance >= 0.5 ? nextBalance : 0;
             }
 
