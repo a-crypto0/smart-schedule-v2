@@ -2,7 +2,6 @@ import {
   collection,
   doc,
   onSnapshot,
-  orderBy,
   query,
   where,
   type Unsubscribe,
@@ -18,31 +17,14 @@ export type StaffAttendanceInput = Pick<
   "staffId" | "staffName" | "date" | "type" | "note"
 >;
 
-export function subscribeStaffAttendanceByYear(
-  year: number,
-  cb: (records: StaffAttendance[]) => void,
-): Unsubscribe {
-  const from = `${year}-01-01`;
-  const to = `${year}-12-31`;
-  const q = query(
-    collection(db, COLLECTIONS.STAFF_ATTENDANCE),
-    where("date", ">=", from),
-    where("date", "<=", to),
-    orderBy("date", "desc"),
-  );
-  return onSnapshot(q,
-    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as StaffAttendance))),
-    (err) => notifySubscriptionError("subscribeStaffAttendanceByYear", err),
-  );
-}
-
 /**
  * 선택한 직원 한 명의 근태 기록만 구독한다(staffId 동등 필터 → 단일 필드 자동 인덱스).
- * 연(年) 필터는 클라이언트에서 적용 → 연도 이동 시 추가 읽기 없음, 복합 인덱스 불필요.
- * 근태 패널은 항상 한 명만 표시하므로 전체-직원/전체-연도 읽기를 이 구독으로 대체한다.
+ * 직원과 연도 범위를 서버 쿼리에 함께 적용해 불필요한 문서 읽기를 피한다.
+ * 근태 패널은 항상 한 명만 표시하므로 전체 직원 구독 대신 이 범위 구독을 사용한다.
  */
 export function subscribeStaffAttendanceForStaff(
   staffId: string,
+  year: number,
   cb: (records: StaffAttendance[]) => void,
 ): Unsubscribe {
   if (!staffId) {
@@ -52,6 +34,8 @@ export function subscribeStaffAttendanceForStaff(
   const q = query(
     collection(db, COLLECTIONS.STAFF_ATTENDANCE),
     where("staffId", "==", staffId),
+    where("date", ">=", `${year}-01-01`),
+    where("date", "<=", `${year}-12-31`),
   );
   return onSnapshot(q,
     (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as StaffAttendance))),

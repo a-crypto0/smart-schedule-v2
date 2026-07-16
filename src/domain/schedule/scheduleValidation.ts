@@ -3,8 +3,14 @@
 // 검증 실패 시 던지는 Error 메시지는 getScheduleMutationErrorStatus가 HTTP 상태로 매핑한다.
 
 import { SERVICES } from "@/constants";
-import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/domain/schedule/scheduleMutation";
+import {
+  isConsistentTimeRange,
+  isValidDateString,
+  isValidFirestoreDocumentId,
+  isValidTimeString,
+} from "@/domain/schedule/scheduleMutation";
 import type { ScheduleWriteInput } from "@/types";
+import { isValidFreeText } from "@/domain/shared/inputLimits";
 
 export function validateScheduleInput(value: unknown): ScheduleWriteInput {
   const item = value as Partial<ScheduleWriteInput>;
@@ -16,7 +22,7 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
     typeof item.workerId !== "string" ||
     typeof item.startTime !== "string" ||
     typeof item.endTime !== "string" ||
-    typeof item.note !== "string" ||
+    !isValidFreeText(item.note) ||
     !SERVICES.includes(item.service as (typeof SERVICES)[number]) ||
     !isValidDateString(item.date) ||
     !isValidTimeString(item.startTime) ||
@@ -28,7 +34,9 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
   ) {
     throw new Error("invalid-schedule-input");
   }
-  if (!item.isOvernightEnd && item.startTime >= item.endTime) throw new Error("invalid-time-range");
+  if (!isConsistentTimeRange(item.startTime, item.endTime, item.isOvernightEnd === true)) {
+    throw new Error("invalid-time-range");
+  }
   return {
     ...(typeof item.id === "string" && { id: item.id }),
     date: item.date,

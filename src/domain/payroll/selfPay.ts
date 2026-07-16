@@ -94,14 +94,18 @@ function addEntry(total: SelfPaySummary["total"], entry: SelfPayEntry) {
 export function summarizeSelfPay({
   schedules,
   holidaySet,
+  outputRange,
 }: {
   schedules: Schedule[];  // 자부담 외 근무 포함 가능 — 활동지원은 가산 캡 공유 계산에 쓰인다
   holidaySet: Set<string>;
+  outputRange?: { from: string; to: string };
 }): SelfPaySummary {
   const bonusAllocation = allocateTypeADayBonusMinutes(schedules, holidaySet);
   const entries = schedules
     .map((schedule) => calcSelfPayEntry(schedule, holidaySet, bonusAllocation.get(schedule.id)))
     .filter((entry): entry is SelfPayEntry => entry !== null)
+    // 월경계 가산 배분에는 앞뒤 달 형제 근무를 사용하되 명세서에는 조회 월만 표시한다.
+    .filter((entry) => !outputRange || (entry.date >= outputRange.from && entry.date <= outputRange.to))
     .sort((a, b) => {
       const byClient = a.clientName.localeCompare(b.clientName, "ko");
       if (byClient !== 0) return byClient;

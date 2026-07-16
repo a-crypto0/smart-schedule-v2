@@ -79,11 +79,12 @@ export function calcCareCoachAnnualStats(
   currentMonthSchedules: Schedule[],
   currentYear: number,
 ): { usedSoFar: number; remainingAnnual: number } {
-  // 연초부터 현재까지의 모든 근무 기록
+  // 전달받은 기록에는 전년도 12/31 야간 근무가 포함될 수 있다. 시작일로 먼저
+  // 잘라내면 1/1 이후 구간이 사라지므로, 각 근무의 연도 귀속 시간을 직접 계산한다.
   const prefix = `${currentYear}-`;
   const allYearSchedules = [
-    ...historicalSchedules.filter((s) => s.date.startsWith(prefix)),
-    ...currentMonthSchedules.filter((s) => s.date.startsWith(prefix)),
+    ...historicalSchedules,
+    ...currentMonthSchedules,
   ];
 
   // 연말 익일 근무(12/31→1/1)는 자정 기준으로 나눠 당해 연도 귀속분만 합산한다.

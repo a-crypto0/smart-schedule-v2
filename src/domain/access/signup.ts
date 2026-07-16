@@ -7,6 +7,7 @@
 
 export const LOGIN_ID_PATTERN = /^[a-zA-Z0-9]{3,20}$/;
 export const PASSWORD_MIN_LENGTH = 6;
+export const PASSWORD_MAX_LENGTH = 128;
 export const NAME_MAX_LENGTH = 30;
 
 export interface SignupInput {
@@ -28,7 +29,9 @@ export function validateSignupInput(body: unknown): SignupInput {
   if (!LOGIN_ID_PATTERN.test(loginId)) throw new Error("invalid-login-id");
 
   const password = typeof raw.password === "string" ? raw.password : "";
-  if (password.length < PASSWORD_MIN_LENGTH) throw new Error("invalid-password");
+  if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
+    throw new Error("invalid-password");
+  }
 
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
   if (name.length === 0 || name.length > NAME_MAX_LENGTH) throw new Error("invalid-name");

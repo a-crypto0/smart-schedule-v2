@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-06-06
+> 마지막 업데이트: 2026-07-15
 > 목적: Codex/Claude 계열 에이전트가 `smart-schedule-v2`의 최신 상태를 빠르게 파악하기 위한 운영 문서입니다.
 
 ## 프로젝트
@@ -8,18 +8,18 @@
 | 항목 | 내용 |
 | --- | --- |
 | 앱 | 근무표 관리 시스템 |
-| 경로 | `C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes` |
-| 브랜치 | `codex-firestore-scale-fixes` |
-| 기준 커밋 | `5ac33ad` |
+| 경로 | `C:\Users\ahmin\Documents\schedule\smart-schedule-v2-master` |
+| 브랜치 | `master` |
+| 기준 커밋 | `5e6745b` + 현재 working tree |
 | 배포 | Vercel |
 | 데이터 | Firebase Auth + Cloud Firestore |
 
-`C:\ST`에는 별도 로컬 변경이 있을 수 있습니다. 명시 요청 없이 되돌리거나 덮어쓰지 않습니다.
+현재 독립 감사 결과와 개선 우선순위는 `docs/code-review.md`와 `docs/improvement-plan-2026-07-15.md`를 기준으로 합니다. 기존 변경 이력 섹션은 역사 기록이며 현재 상태 판단에 사용하지 않습니다.
 
 ## 실행과 검증
 
 ```powershell
-cd C:\Users\Public\Documents\ESTsoft\CreatorTemp\ST-firestore-scale-fixes
+cd C:\Users\ahmin\Documents\schedule\smart-schedule-v2-master
 npm.cmd run dev
 npm.cmd run lint
 npm.cmd test
@@ -34,15 +34,15 @@ npm.cmd audit --audit-level=high
 git diff --check
 ```
 
-최신 검증 결과: lint 통과, Vitest 20 files / 62 tests 통과, Next build 통과, Firestore rules 20 tests 통과, high audit 통과, diff check 통과, `npm.cmd run smoke:http`(`/login`, `/dashboard`, `/calendar`, `/settings`) 통과.
+최신 검증 결과(2026-07-15): lint 통과, Vitest 55 files / 380 tests 통과, Next production build 통과, Firestore Rules 및 일정 API integration emulator suite 통과, diff check 통과, `npm.cmd run smoke:http` 6개 경로 통과. 의존성은 기준 감사 이후 변경하지 않았다.
 
 ## 기술 스택
 
-- Next.js 15.5.18 App Router, React 19, TypeScript
+- Next.js 15.5.20 App Router, React 19, TypeScript
 - TailwindCSS, `@dnd-kit/core`, `react-hot-toast`
 - Firebase Web SDK, Firebase Admin SDK, Firestore Rules
 - Vitest, Firebase Rules Unit Testing
-- `html2canvas`, `jspdf`, `jspdf-autotable`
+- 브라우저 네이티브 인쇄(과거 `html2canvas`/`jspdf` 경로 제거)
 
 ## 서버 API 경계
 
@@ -79,16 +79,16 @@ git diff --check
 
 ## 완성도
 
-2026-06-06 기준 추정:
+2026-07-15 독립 감사 및 실행 검증 기준:
 
 | 영역 | 등급 | 퍼센트 |
 | --- | --- | ---: |
-| 제품 기능 | A | 98.5% |
-| 보안/권한 | A+ | 99% |
-| 유지보수 | A | 98% |
-| 종합 | A | 99% |
+| 제품 기능 | B | 72% |
+| 보안/권한 | B+ | 78% |
+| 유지보수 | B+ | 82% |
+| 종합 | B | 76% |
 
-근거: 핵심 기능 구현, 운영 쓰기 서버 API화, `clients` 직접 쓰기 차단, 감사 로그 확장, 자동화된 local/remote/role smoke와 readiness 점검, uuid advisory override, unit/build/rules/high-audit 검증 통과. 남은 리스크는 운영 시크릿이 필요한 Preview role smoke 실행과 Next 내부 PostCSS moderate advisory 2건입니다.
+근거: 서버 API화·Rules·도메인 테스트는 강하지만 연말/월경계 계산, 재무 보고서 캐시, 주 52시간 하드가드 등 P0/P1 항목이 남아 있습니다. 상세 근거는 `docs/code-review.md`를 봅니다.
 
 ## 자동화된 운영 점검
 

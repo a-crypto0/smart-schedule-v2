@@ -1,0 +1,222 @@
+// src/lib/reportCache.ts
+// 급여/자부담 집계 서버 캐시.
+// 패널이 월 전체 schedules(최대 수천 건)를 매번 직접 구독하던 것을, 서버가 한 번
+// 계산해 `reportCaches` 문서에 담아두고 패널은 요약 1건만 받도록 바꾼다.
+// 무효화는 `reportSources/{kind}-{key}` 버전 카운터로 하며 원본 쓰기와 원자적으로 증가한다.
+// 버전이 그대로면(=해당 월/연 소스가 안 바뀜) 재계산 없이 캐시를 돌려준다 → 연말 다개월
+// 조회·다수 admin 동시 조회의 읽기를 대폭 줄인다. 시급 적용/CSV는 그대로 클라이언트에서 한다.
+import {
+  FieldPath,
+  FieldValue,
+  type Firestore,
+  type Transaction,
+  type WriteBatch,
+} from "@/server/firebase/firestore";
+import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
+import { summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
+import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
+import type { HouseCoachShift, Schedule } from "@/types";
+
+const REPORT_CACHES = "reportCaches";
+const REPORT_SOURCES = "reportSources";
+
+// summary 구조가 바뀌면 올린다 — 소스 버전이 그대로여도 구 스키마 캐시를 무효화한다.
+// v2: 주거코치 격일제 개편(연장가산·dayType 마커·coachWork·monthHolidayDates 추가).
+const PAYROLL_CACHE_SCHEMA_VERSION = 2;
+// v2: 월경계 자정 분할 가산 캡 계산에 전월 말일·익월 첫날 형제 근무를 포함한다.
+const SELF_PAY_CACHE_SCHEMA_VERSION = 2;
+
+export type ReportSourceKind = "schedules" | "houseCoachShifts" | "holidays";
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function monthKey(year: number, month: number): string {
+  return `${year}-${pad2(month)}`;
+}
+
+function sourceDocId(kind: ReportSourceKind, key: string): string {
+  return `${kind}-${key}`;
+}
+
+/** "YYYY-MM-DD" 목록 → 중복 제거한 "YYYY-MM" 키 목록 */
+export function monthKeysFromDates(dates: Iterable<string>): string[] {
+  return [...new Set([...dates].map((date) => date.slice(0, 7)))];
+}
+
+/** 수정 전·후 날짜를 함께 포함한 캐시 월 키. 월 이동 시 양쪽 보고서를 모두 무효화한다. */
+export function monthKeysFromCurrentAndPrevious(
+  currentDates: Iterable<string>,
+  previousDates: Iterable<string>,
+): string[] {
+  return monthKeysFromDates([...currentDates, ...previousDates]);
+}
+
+/** "YYYY-MM-DD" 목록 → 중복 제거한 "YYYY" 키 목록 */
+export function yearKeysFromDates(dates: Iterable<string>): string[] {
+  return [...new Set([...dates].map((date) => date.slice(0, 4)))];
+}
+
+/** 원본 쓰기와 같은 transaction/batch에 소스 버전 증가를 포함한다. */
+export function queueReportSourceBumps(
+  writer: Transaction | WriteBatch,
+  db: Firestore,
+  kind: ReportSourceKind,
+  keys: Iterable<string>,
+  now: string,
+): void {
+  const unique = [...new Set(keys)].filter((key) => key.length > 0);
+  if (unique.length === 0) return;
+  for (const key of unique) {
+    (writer as WriteBatch).set(
+      db.collection(REPORT_SOURCES).doc(sourceDocId(kind, key)),
+      { version: FieldValue.increment(1), updatedAt: now },
+      { merge: true },
+    );
+  }
+}
+
+async function readVersions(db: Firestore, ids: string[]): Promise<Record<string, number>> {
+  if (ids.length === 0) return {};
+  const snaps = await db.getAll(...ids.map((id) => db.collection(REPORT_SOURCES).doc(id)));
+  const versions: Record<string, number> = {};
+  for (const snap of snaps) {
+    const value = snap.data()?.version;
+    versions[snap.id] = typeof value === "number" ? value : 0;
+  }
+  return versions;
+}
+
+function versionsMatch(current: Record<string, number>, cached: unknown): boolean {
+  if (!cached || typeof cached !== "object") return false;
+  const cachedMap = cached as Record<string, number>;
+  const keys = Object.keys(current);
+  if (keys.length !== Object.keys(cachedMap).length) return false;
+  return keys.every((key) => current[key] === cachedMap[key]);
+}
+
+async function fetchSchedules(db: Firestore, from: string, to: string): Promise<Schedule[]> {
+  const snap = await db.collection("schedules").where("date", ">=", from).where("date", "<=", to).get();
+  return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Schedule));
+}
+
+async function fetchCoachShifts(db: Firestore, from: string, to: string): Promise<HouseCoachShift[]> {
+  const snap = await db.collection("houseCoachShifts").where("date", ">=", from).where("date", "<=", to).get();
+  return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() } as HouseCoachShift));
+}
+
+async function fetchHolidaySet(db: Firestore, year: number): Promise<Set<string>> {
+  const snap = await db
+    .collection("holidays")
+    .where(FieldPath.documentId(), ">=", `${year}-01-01`)
+    .where(FieldPath.documentId(), "<=", `${year}-12-31`)
+    .get();
+  return new Set(snap.docs.map((doc) => doc.id));
+}
+
+async function writeCache(
+  db: Firestore,
+  cacheId: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await db.collection(REPORT_CACHES).doc(cacheId).set(payload);
+  } catch (error) {
+    // 1 MiB 문서 한도 초과 등 → 캐시 없이 계산 결과만 반환(기존 동작과 동일, 오류 아님).
+    console.error(`reportCache write skipped (${cacheId}):`, error);
+  }
+}
+
+export async function getOrComputePayrollSummary(
+  db: Firestore,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<PayrollSummary> {
+  const mk = monthKey(year, month);
+  const sourceIds = [
+    sourceDocId("schedules", mk),
+    sourceDocId("houseCoachShifts", mk),
+    sourceDocId("holidays", String(year)),
+  ];
+  const versions = await readVersions(db, sourceIds);
+  const cacheId = `payroll-${mk}`;
+
+  if (!forceRefresh) {
+    const cached = (await db.collection(REPORT_CACHES).doc(cacheId).get()).data();
+    if (
+      cached?.summary &&
+      cached.schemaVersion === PAYROLL_CACHE_SCHEMA_VERSION &&
+      versionsMatch(versions, cached.sourceVersions)
+    ) {
+      return cached.summary as PayrollSummary;
+    }
+  }
+
+  const { from, to } = getMonthRange(year, month);
+  const [schedules, houseCoachShifts, holidaySet] = await Promise.all([
+    fetchSchedules(db, from, to),
+    fetchCoachShifts(db, from, to),
+    fetchHolidaySet(db, year),
+  ]);
+  const summary = summarizePayroll({ schedules, houseCoachShifts, holidaySet, monthRange: { from, to } });
+  await writeCache(db, cacheId, {
+    scope: "payroll",
+    year,
+    month,
+    summary,
+    schemaVersion: PAYROLL_CACHE_SCHEMA_VERSION,
+    sourceVersions: versions,
+    computedAt: new Date().toISOString(),
+  });
+  return summary;
+}
+
+export async function getOrComputeSelfPaySummary(
+  db: Firestore,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<SelfPaySummary> {
+  const mk = monthKey(year, month);
+  const { from, to } = getMonthRange(year, month);
+  const contextFrom = shiftDate(from, -1);
+  const contextTo = shiftDate(to, 1);
+  const scheduleSourceKeys = monthKeysFromDates([contextFrom, from, contextTo]);
+  const holidaySourceKeys = yearKeysFromDates([contextFrom, from, contextTo]);
+  const sourceIds = [
+    ...scheduleSourceKeys.map((key) => sourceDocId("schedules", key)),
+    ...holidaySourceKeys.map((key) => sourceDocId("holidays", key)),
+  ];
+  const versions = await readVersions(db, sourceIds);
+  const cacheId = `selfPay-${mk}`;
+
+  if (!forceRefresh) {
+    const cached = (await db.collection(REPORT_CACHES).doc(cacheId).get()).data();
+    if (
+      cached?.summary &&
+      cached.schemaVersion === SELF_PAY_CACHE_SCHEMA_VERSION &&
+      versionsMatch(versions, cached.sourceVersions)
+    ) {
+      return cached.summary as SelfPaySummary;
+    }
+  }
+
+  const [schedules, holidaySets] = await Promise.all([
+    fetchSchedules(db, contextFrom, contextTo),
+    Promise.all(holidaySourceKeys.map((key) => fetchHolidaySet(db, Number(key)))),
+  ]);
+  const holidaySet = new Set(holidaySets.flatMap((set) => [...set]));
+  const summary = summarizeSelfPay({ schedules, holidaySet, outputRange: { from, to } });
+  await writeCache(db, cacheId, {
+    scope: "selfPay",
+    year,
+    month,
+    summary,
+    schemaVersion: SELF_PAY_CACHE_SCHEMA_VERSION,
+    sourceVersions: versions,
+    computedAt: new Date().toISOString(),
+  });
+  return summary;
+}

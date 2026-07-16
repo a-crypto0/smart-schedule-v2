@@ -19,11 +19,14 @@ const CONFLICT_CODES = new Set([
 ]);
 
 export function apiErrorStatus(message: string): number {
-  if (message === "missing-token") return 401;
+  if (message === "missing-token" || message === "invalid-token") return 401;
+  if (message === "request-too-large") return 413;
+  if (message === "maintenance-mode") return 503;
   if (FORBIDDEN_CODES.has(message)) return 403;
   if (message === "rate-limit-exceeded" || message === "schedule-rate-limit-exceeded") return 429;
   if (message.endsWith("-not-found")) return 404;
   if (message.endsWith("-overlap") || CONFLICT_CODES.has(message)) return 409;
+  if (message === "data-reset-in-progress") return 409;
   if (message.startsWith("invalid-") || message === "cannot-remove-own-admin") return 400;
   return 500;
 }

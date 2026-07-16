@@ -31,6 +31,7 @@ describe("validateSignupInput", () => {
   it("비밀번호는 6자 이상이어야 한다", () => {
     expect(() => validateSignupInput({ ...valid, password: "12345" })).toThrow("invalid-password");
     expect(() => validateSignupInput({ ...valid, password: undefined })).toThrow("invalid-password");
+    expect(() => validateSignupInput({ ...valid, password: "x".repeat(129) })).toThrow("invalid-password");
   });
 
   it("이름은 비어 있거나 30자를 넘으면 거부한다", () => {

@@ -12,7 +12,7 @@ const shared = vi.hoisted(() => ({
   db: undefined as unknown,
 }));
 
-vi.mock("@/lib/firebase-admin", async () => {
+vi.mock("@/server/firebase/admin", async () => {
   const { getApps, initializeApp } = await import("firebase-admin/app");
   const { getFirestore } = await import("firebase-admin/firestore");
   if (!getApps().length) initializeApp({ projectId: "schedule-manager-integration" });
@@ -24,7 +24,7 @@ vi.mock("@/lib/firebase-admin", async () => {
 });
 
 import { POST, DELETE } from "@/app/api/schedules/route";
-import type { Firestore } from "firebase-admin/firestore";
+import type { Firestore } from "@/server/firebase/firestore";
 
 function db(): Firestore {
   return shared.db as Firestore;

@@ -2,6 +2,18 @@ import { COLLECTIONS } from "@/constants";
 
 /** 초기화 실행 전 사용자가 정확히 입력해야 하는 확인 문구. 서버도 동일 값을 검증한다. */
 export const DATA_RESET_CONFIRM_TEXT = "초기화";
+export const DATA_RESET_OPERATION_COLLECTION = "systemOperations";
+export const DATA_RESET_OPERATION_ID = "data-reset";
+export const DATA_RESET_STALE_AFTER_MS = 10 * 60 * 1000;
+
+export function isDataResetLockActive(
+  state: { status?: unknown; updatedAt?: unknown } | undefined,
+  nowMs = Date.now(),
+): boolean {
+  if (state?.status !== "running" || typeof state.updatedAt !== "string") return false;
+  const updatedAtMs = Date.parse(state.updatedAt);
+  return Number.isFinite(updatedAtMs) && nowMs - updatedAtMs < DATA_RESET_STALE_AFTER_MS;
+}
 
 export const RESET_COLLECTIONS = [
   COLLECTIONS.SCHEDULES,

@@ -5,12 +5,23 @@
 // 클라이언트 SDK는 NEXT_PUBLIC_USE_FIREBASE_EMULATOR=1로 에뮬레이터에 붙고,
 // 서버(admin SDK)는 FIRESTORE/AUTH_EMULATOR_HOST를 상속받아 같은 에뮬레이터에 붙는다.
 const { defineConfig } = require("@playwright/test");
+const fs = require("node:fs");
 const path = require("node:path");
 
 const host = "127.0.0.1";
 const port = Number(process.env.E2E_PORT ?? 3202);
 const baseURL = `http://${host}:${port}`;
 const nextCli = path.join(process.cwd(), "node_modules", "next", "dist", "bin", "next");
+
+// CI의 사전 설치 Chromium과 Windows 개발 PC의 Chrome/Edge를 모두 지원한다.
+// 후보가 없으면 Playwright가 관리하는 기본 브라우저 경로를 사용한다.
+const browserExecutable = [
+  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+  "/opt/pw-browsers/chromium",
+  process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, "Google", "Chrome", "Application", "chrome.exe"),
+  process.env["PROGRAMFILES(X86)"] && path.join(process.env["PROGRAMFILES(X86)"], "Microsoft", "Edge", "Application", "msedge.exe"),
+  process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Google", "Chrome", "Application", "chrome.exe"),
+].find((candidate) => candidate && fs.existsSync(candidate));
 
 const emulatorEnv = {
   NEXT_PUBLIC_USE_FIREBASE_EMULATOR: "1",
@@ -45,8 +56,7 @@ module.exports = defineConfig({
       use: {
         browserName: "chromium",
         viewport: { width: 1440, height: 900 },
-        // 이 환경은 chromium이 미리 설치돼 있다(버전 핀 불일치). 다운로드 대신 실행 파일을 직접 지정.
-        launchOptions: { executablePath: "/opt/pw-browsers/chromium" },
+        launchOptions: browserExecutable ? { executablePath: browserExecutable } : undefined,
       },
     },
   ],

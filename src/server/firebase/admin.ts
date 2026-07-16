@@ -1,0 +1,81 @@
+import { getApps, initializeApp, cert } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "@/server/firebase/firestore";
+import { getUserRoles, hasAnyRole, hasRole, primaryRole } from "@/domain/access/roles";
+import type { UserRole } from "@/types";
+
+function buildCredential() {
+  const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+  if (serviceAccountKey) return cert(JSON.parse(serviceAccountKey));
+
+  const projectId = process.env.FIREBASE_PROJECT_ID ?? process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  if (projectId && clientEmail && privateKey) return cert({ projectId, clientEmail, privateKey });
+
+  throw new Error(
+    "Firebase Admin credentials are missing. Configure FIREBASE_SERVICE_ACCOUNT_KEY or FIREBASE_PROJECT_ID/FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY.",
+  );
+}
+
+function getAdminApp() {
+  if (getApps().length > 0) return getApps()[0];
+  const projectId = process.env.FIREBASE_PROJECT_ID ?? process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  // 에뮬레이터(e2e/통합 테스트)에서는 실제 자격증명이 필요 없다. FIRESTORE_EMULATOR_HOST가
+  // 있으면 projectId만으로 초기화한다(프로덕션에는 이 변수가 없으므로 종전대로 cert 사용).
+  if (process.env.FIRESTORE_EMULATOR_HOST) return initializeApp({ projectId: projectId ?? "demo-emulator" });
+  return initializeApp({ credential: buildCredential(), projectId });
+}
+
+export function getAdminAuth() {
+  return getAuth(getAdminApp());
+}
+
+export function getAdminDb() {
+  return getFirestore(getAdminApp());
+}
+
+export async function requireActiveUser(
+  authorization: string | null,
+  options: { allowMaintenance?: boolean } = {},
+): Promise<{ uid: string; name: string; role: UserRole; roles: UserRole[] }> {
+  if (!authorization?.startsWith("Bearer ")) throw new Error("missing-token");
+
+  const adminAuth = getAdminAuth();
+  const adminDb = getAdminDb();
+  let decoded;
+  try {
+    decoded = await adminAuth.verifyIdToken(authorization.slice("Bearer ".length));
+  } catch {
+    // Firebase SDK 세부 오류를 외부에 노출하지 않고 인증 실패로 정규화한다.
+    throw new Error("invalid-token");
+  }
+  const userDoc = await adminDb.collection("users").doc(decoded.uid).get();
+  const user = userDoc.data();
+  if (!user?.isActive) throw new Error("active-user-required");
+
+  const roles = getUserRoles(user);
+  if (roles.length === 0) throw new Error("active-user-required");
+  if (!options.allowMaintenance) {
+    const operation = await adminDb.collection("systemOperations").doc("data-reset").get();
+    if (operation.data()?.status === "running") throw new Error("maintenance-mode");
+  }
+
+  return { uid: decoded.uid, name: user.name ?? decoded.uid, role: primaryRole(user)!, roles };
+}
+
+export async function requireAdmin(
+  authorization: string | null,
+  options: { allowMaintenance?: boolean } = {},
+): Promise<{ uid: string; name: string }> {
+  const user = await requireActiveUser(authorization, options);
+  if (!hasRole(user, "admin")) throw new Error("admin-required");
+  return { uid: user.uid, name: user.name };
+}
+
+export async function requireScheduleEditor(authorization: string | null): Promise<{ uid: string; name: string; role: "admin" | "staff" }> {
+  const user = await requireActiveUser(authorization);
+  if (!hasAnyRole(user, ["admin", "staff"])) throw new Error("editor-required");
+  // admin 권한이 staff보다 우선(담당 제약 없음). 정규화된 단일 편집자 역할을 반환.
+  return { uid: user.uid, name: user.name, role: hasRole(user, "admin") ? "admin" : "staff" };
+}

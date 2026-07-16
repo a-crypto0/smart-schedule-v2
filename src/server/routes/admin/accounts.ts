@@ -1,0 +1,93 @@
+import { apiErrorResponse } from "@/server/http/apiErrorResponse";
+import { NextRequest, NextResponse } from "next/server";
+import { readJsonBody } from "@/server/http/jsonBody";
+import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin";
+import { consumeScopedRateLimit } from "@/server/security/rateLimit";
+import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
+import { normalizeRoles, primaryRole } from "@/domain/access/roles";
+import {
+  compensateAccountMutation,
+  findAccountConsistencyIssues,
+} from "@/domain/admin/accountConsistency";
+import { validateSignupInput } from "@/domain/access/signup";
+
+export const runtime = "nodejs";
+
+export async function GET(request: NextRequest) {
+  try {
+    await requireAdmin(request.headers.get("authorization"));
+    const adminAuth = getAdminAuth();
+    const authAccounts = [];
+    let pageToken: string | undefined;
+    do {
+      const page = await adminAuth.listUsers(1000, pageToken);
+      authAccounts.push(...page.users.map((user) => ({
+        uid: user.uid,
+        disabled: user.disabled,
+        ...(user.displayName && { displayName: user.displayName }),
+      })));
+      pageToken = page.pageToken;
+    } while (pageToken);
+
+    const userSnap = await getAdminDb().collection("users").get();
+    const firestoreAccounts = userSnap.docs.map((doc) => ({
+      uid: doc.id,
+      isActive: doc.data().isActive,
+      name: doc.data().name,
+    }));
+    const issues = findAccountConsistencyIssues(authAccounts, firestoreAccounts);
+    return NextResponse.json({ consistent: issues.length === 0, issues });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const actor = await requireAdmin(request.headers.get("authorization"));
+    const body = await readJsonBody(request);
+    const { loginId, password, name } = validateSignupInput(body);
+    const { role, roles: rawRoles } = body;
+
+    // roles 배열 우선, 없으면 레거시 단일 role을 사용
+    const roles = normalizeRoles(rawRoles ?? role);
+
+    if (roles.length === 0) throw new Error("invalid-roles");
+
+    const adminAuth = getAdminAuth();
+    const adminDb = getAdminDb();
+    // CSV 일괄 생성(건당 1호출·순차)을 막지 않는 넉넉한 상한 — 폭주 스크립트만 차단.
+    await consumeScopedRateLimit(adminDb, "account-create", actor.uid, new Date().toISOString(), { maxAttempts: 120 });
+    const email = `${loginId}@center.local`;
+    const credential = await adminAuth.createUser({ email, password, displayName: name, disabled: false });
+    const now = new Date().toISOString();
+    const userData = {
+      uid: credential.uid,
+      loginId,
+      name,
+      role: primaryRole({ roles })!, // 대표 역할(표시/하위호환)
+      roles,
+      email,
+      isActive: true,
+      mustChangePassword: true, // 관리자가 설정한 비밀번호는 임시 — 첫 로그인 시 변경 강제
+      createdAt: now,
+    };
+    const batch = adminDb.batch();
+    batch.set(adminDb.collection("users").doc(credential.uid), userData);
+    batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
+      action: "admin.account.create",
+      actor: { ...actor, role: "admin" },
+      target: userData,
+      timestamp: now,
+    }));
+    try {
+      await batch.commit();
+    } catch (error) {
+      await compensateAccountMutation(error, () => adminAuth.deleteUser(credential.uid));
+    }
+
+    return NextResponse.json({ success: true, uid: credential.uid });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}

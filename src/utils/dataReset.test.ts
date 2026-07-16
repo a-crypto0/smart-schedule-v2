@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   DATA_RESET_CONFIRM_TEXT,
+  DATA_RESET_STALE_AFTER_MS,
   RESET_COLLECTIONS,
   RESET_COLLECTION_LABELS,
   chunkDocumentIds,
+  isDataResetLockActive,
 } from "@/utils/dataReset";
 
 describe("data reset helpers", () => {
@@ -45,5 +47,15 @@ describe("data reset helpers", () => {
     expect(chunks).toHaveLength(2);
     expect(chunks[0]).toHaveLength(500);
     expect(chunks[1]).toEqual(["doc-500"]);
+  });
+
+  it("최근 실행 잠금만 활성 상태로 판단해 중단 작업을 재개할 수 있게 한다", () => {
+    const now = Date.parse("2026-07-15T10:00:00.000Z");
+    expect(isDataResetLockActive({ status: "running", updatedAt: "2026-07-15T09:59:00.000Z" }, now)).toBe(true);
+    expect(isDataResetLockActive({
+      status: "running",
+      updatedAt: new Date(now - DATA_RESET_STALE_AFTER_MS - 1).toISOString(),
+    }, now)).toBe(false);
+    expect(isDataResetLockActive({ status: "failed", updatedAt: "2026-07-15T09:59:00.000Z" }, now)).toBe(false);
   });
 });

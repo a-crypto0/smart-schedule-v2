@@ -1,0 +1,710 @@
+// src/components/calendar/UnifiedCalendar.tsx
+"use client";
+import { useEffect, useState, useMemo, useCallback } from "react";
+import { format, startOfMonth, startOfWeek, addDays, parseISO, isValid } from "date-fns";
+import {
+  DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors,
+} from "@dnd-kit/core";
+import { useCalendarData } from "./useCalendarData";
+import { useUndoStack } from "./useUndoStack";
+import { useCalendarPreferences } from "./useCalendarPreferences";
+import { useCalendarFilters } from "./useCalendarFilters";
+import { useCalendarDrag } from "./useCalendarDrag";
+import { DateActionMenu } from "./DateActionMenu";
+import { ScheduleModal } from "@/features/calendar/modals/ScheduleModal";
+import { TodoModal } from "@/features/calendar/modals/TodoModal";
+import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
+import { ScheduleCard } from "./cards/ScheduleCard";
+import { TodoCard } from "./cards/TodoCard";
+import { HouseCoachCard } from "./cards/HouseCoachCard";
+import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
+import { toggleTodoDone, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
+import { useAuth } from "@/lib/auth-context";
+import { isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
+import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
+import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
+import { bucketItemsByDate } from "@/features/calendar/components/helpers/calendarBuckets";
+import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
+import { getScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
+import { buildWorkerColorMap, getWorkerColor } from "@/features/calendar/components/helpers/workerColors";
+import { ServiceLegend } from "./ServiceLegend";
+import { GlossaryModal } from "@/features/calendar/help/GlossaryModal";
+import { SERVICES } from "@/constants";
+import toast from "react-hot-toast";
+import type {
+  Schedule, Todo, HouseCoachShift, ScheduleWriteInput,
+  ScheduleModalState, TodoModalState, CoachModalState,
+} from "@/types";
+import { CalendarCommandBar } from "@/features/calendar/components/CalendarCommandBar";
+import { CalendarFilterBar } from "@/features/calendar/components/CalendarFilterBar";
+import { AssignedClientFilterBar } from "@/features/calendar/components/AssignedClientFilterBar";
+import { CalendarViews } from "@/features/calendar/components/CalendarViews";
+import { CalendarSummaryDock } from "@/features/calendar/components/CalendarSummaryDock";
+import { CalendarBulkPanels } from "@/features/calendar/components/CalendarBulkPanels";
+
+export function UnifiedCalendar({ initialClients = [], initialDate }: { initialClients?: string[]; initialDate?: string }) {
+  const { user } = useAuth();
+  const [currentDate, setCurrentDate] = useState(() => {
+    if (initialDate) {
+      const parsed = parseISO(initialDate);
+      if (isValid(parsed)) return parsed;
+    }
+    return new Date();
+  });
+  // 필터·레이어 상태(대상자/근무자 필터, 근무·할일·주거코치 레이어) — useCalendarFilters로 분리.
+  const {
+    layers, setLayers, filterWorkers, setFilterWorkers, filterClients, setFilterClients,
+    clientFilterOpenSignal, setClientFilterOpenSignal, toggleClientFilter,
+  } = useCalendarFilters(initialClients);
+  const [showGlossary, setShowGlossary] = useState(false);
+  const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
+  const [copyToggle, setCopyToggle] = useState(false);  // 터치용 "복사 모드" 토글
+  const [showPatternPanel, setShowPatternPanel] = useState(false);
+  const [showMonthCopyPanel, setShowMonthCopyPanel] = useState(false);
+  const [showVoucherFillPanel, setShowVoucherFillPanel] = useState(false);
+  const [showImportPanel, setShowImportPanel] = useState(false);
+
+  // 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+  );
+  const [scheduleModal, setScheduleModal] = useState<ScheduleModalState>({
+    isOpen: false, mode: "create", date: null, data: null,
+  });
+  const [todoModal, setTodoModal] = useState<TodoModalState>({
+    isOpen: false, mode: "create", date: null, data: null,
+  });
+  const [coachModal, setCoachModal] = useState<CoachModalState>({
+    isOpen: false, mode: "create", date: null, data: null,
+  });
+  const [actionMenu, setActionMenu] = useState<{ date: string; x: number; y: number } | null>(null);
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth() + 1;
+  const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+  const selectedClientIds = filterClients;
+  // 데이터 구독 계층(월 데이터·디렉터리·공휴일·패턴·이월 히스토리)은 훅으로 분리
+  const {
+    schedules, todos, coachShifts, coachConfig, clients, workers, coaches,
+    holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules,
+  } = useCalendarData(user, year, month, selectedClientIds);
+  const canWrite = canEditScheduling(user);
+  const canViewCenterWideTodos = canReadAllClients(user);
+  // 세션 실행취소 스택(수정 되돌리기) — 로직은 useUndoStack로 분리(동작 불변).
+  const { undoCount, undoing, pushUndo, handleUndo } = useUndoStack({
+    user,
+    canWrite: !!canWrite,
+    isAnyModalOpen: scheduleModal.isOpen || todoModal.isOpen || coachModal.isOpen,
+  });
+  // 전체 조회 권한이 없는 순수 지원인력 (본인 근무만 표시)
+  const isWorkerOnly = isWorkerOnlyUser(user);
+  const canWriteSelectedClient = !!canWrite && (
+    hasRole(user, "admin")
+    || (selectedClientIds.length > 0 && selectedClientIds.every((id) => isAssignedToClient(user, id, clients)))
+  );
+  // 본인이 담당(assignedStaffIds)하는 대상자 — 사회복지사가 검색 없이 이름 버튼으로 바로 고르기 위한 목록
+  const myClients = useMemo(
+    () => (user ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid)) : []),
+    [clients, user],
+  );
+  // 담당 대상자가 있고 전체 조회 UI가 있는 사용자(주로 사회복지사)에게만 노출
+  const showMyClientsButtons = !isWorkerOnly && myClients.length > 0;
+  // 데스크톱 Ctrl-드래그 또는 "복사 모드" 토글 → 드래그 시 복사
+  const copyMode = isCopyMode || copyToggle;
+
+  // 뷰 설정(뷰 모드·카드 색·범례·현황 패널·드래그 힌트) + localStorage 영속 — useCalendarPreferences로 분리(동작 불변).
+  const {
+    view, changeView, colorBy, toggleColorBy, showLegend, toggleLegend,
+    showSummaryPanel, setSummaryPanelOpen, dragHintDismissed, dismissDragHint,
+  } = useCalendarPreferences({ user, isWorkerOnly });
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => { if (e.key === "Control" || e.key === "Meta") setIsCopyMode(true); };
+    const up = (e: KeyboardEvent) => { if (e.key === "Control" || e.key === "Meta") setIsCopyMode(false); };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+  }, []);
+
+
+  // Build 6-week grid
+  const gridDates = useMemo<Date[]>(() => {
+    const dates: Date[] = [];
+    const monthStart = startOfMonth(currentDate);
+    const calStart = startOfWeek(monthStart, { weekStartsOn: 0 });
+    for (let i = 0; i < 42; i++) dates.push(addDays(calStart, i));
+    return dates;
+  }, [currentDate]);
+
+  // Worker의 근무 일정
+  const workerSchedules = useMemo(
+    () => hasRole(user, "worker") ? schedules.filter((s) => s.workerId === user!.uid) : [],
+    [schedules, user]
+  );
+
+  const monthlySchedules = useMemo(
+    () => schedules.filter((schedule) => schedule.date.startsWith(monthPrefix)),
+    [schedules, monthPrefix]
+  );
+
+  // 권한 기반 필터링된 일정
+  const authFilteredSchedules = useMemo(() => {
+    if (!user) return [];
+    if (canReadAllClients(user)) {
+      return schedules; // 모든 일정 조회 가능
+    }
+    if (hasRole(user, "worker")) {
+      return schedules.filter((s) => s.workerId === user.uid); // 자신의 근무 일정만
+    }
+    return [];
+  }, [schedules, user]);
+
+  // 권한 기반 필터링된 할일
+  const authFilteredTodos = useMemo(() => {
+    if (!user) return [];
+    if (canReadAllClients(user)) {
+      return todos; // 모든 할일 조회 가능
+    }
+    if (hasRole(user, "worker")) {
+      // 담당 대상자의 할일 중 근무시간과 겹치는 것만
+      return todos.filter((t) => {
+        const isAssigned = t.clientId && clients.some(
+          (c) => c.id === t.clientId && c.assignedStaffIds?.includes(user.uid!)
+        );
+        if (!isAssigned) return false;
+        return isTimeOverlap(workerSchedules, t.startTime, t.endTime);
+      });
+    }
+    return [];
+  }, [todos, user, clients, workerSchedules]);
+
+  // Filtered data (기존 필터 + 권한 필터링)
+  const filteredSchedules = useMemo(
+    () => {
+      // worker는 대상자 선택 UI가 없으므로 미선택 시 본인 일정 전체 표시
+      // (구독이 이미 본인 일정만 수신 — staff/admin의 빈 선택 동작은 불변)
+      if (selectedClientIds.length === 0) return isWorkerOnly ? authFilteredSchedules : [];
+      return authFilteredSchedules
+        .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
+        .filter((s) => selectedClientIds.includes(s.clientId));
+    },
+    [authFilteredSchedules, filterWorkers, selectedClientIds, isWorkerOnly]
+  );
+  // 달력에는 실제 근무(누가 몇시~몇시)만 표시 — 주휴/연차/교육 마커는 제외한다.
+  const filteredCoachShifts = useMemo(
+    () => coachShifts
+      .filter((s) => (s.dayType ?? "work") === "work")
+      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.coachId)),
+    [coachShifts, filterWorkers]
+  );
+
+  const schedulesByDate = useMemo(
+    () => bucketItemsByDate(filteredSchedules, (a, b) => a.startTime.localeCompare(b.startTime)),
+    [filteredSchedules],
+  );
+
+  // 패턴을 벗어난 "조정된" 근무 id 집합 — 달력/아젠다/매트릭스에서 굵은 테두리로 강조.
+  const adjustedScheduleIds = useMemo(() => {
+    const isAdjusted = buildAdjustmentChecker(activePatterns, year, month, holidaySet);
+    return new Set(filteredSchedules.filter(isAdjusted).map((s) => s.id));
+  }, [filteredSchedules, activePatterns, year, month, holidaySet]);
+
+  // 카드 이름 표시 모드: worker 본인 화면 → 대상자명, 대상자 1명 → 인력명, 복수/전체 → 둘 다
+  const scheduleNameMode = useMemo(
+    () => getScheduleNameMode(isWorkerOnly, selectedClientIds.length),
+    [isWorkerOnly, selectedClientIds],
+  );
+
+  // 할일 카드 대상자별 색: 대상자 1명만 보는 화면에선 구분이 불필요해 공통(호박색)으로
+  const todoColorByClient = selectedClientIds.length !== 1;
+
+  // 범례: 이번 달 화면에 실제로 표시 중인 서비스만 (SERVICES 정의 순서 유지)
+  const legendServices = useMemo(() => {
+    const present = new Set(filteredSchedules.map((s) => s.service));
+    return SERVICES.filter((s) => present.has(s));
+  }, [filteredSchedules]);
+
+  const visibleTodos = useMemo(
+    () => {
+      // worker 미선택 폴백: 본인 근무와 연동된 할일 전체 (filteredSchedules와 동일 규칙)
+      if (isWorkerOnly && selectedClientIds.length === 0) return authFilteredTodos;
+      return filterTodosForClientSelection(authFilteredTodos, selectedClientIds, canViewCenterWideTodos);
+    },
+    [authFilteredTodos, canViewCenterWideTodos, selectedClientIds, isWorkerOnly],
+  );
+
+  const todosByDate = useMemo(
+    () => bucketItemsByDate(visibleTodos, (a, b) => {
+      const byStart = (a.startTime ?? "").localeCompare(b.startTime ?? "");
+      if (byStart !== 0) return byStart;
+      return a.content.localeCompare(b.content, "ko");
+    }),
+    [visibleTodos],
+  );
+
+  const coachShiftsByDate = useMemo(
+    () => bucketItemsByDate(filteredCoachShifts, (a, b) => a.startTime.localeCompare(b.startTime)),
+    [filteredCoachShifts],
+  );
+
+  const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
+
+  // 지원인력별 색: 명단을 정렬해 색을 배정(같은 명단이면 항상 같은 색). 서비스 모드면 undefined.
+  const workerColorMap = useMemo(() => buildWorkerColorMap(workers.map((w) => w.id)), [workers]);
+  const workerColorsForCards = colorBy === "worker" ? workerColorMap : undefined;
+  // 인력색 범례: 현재 화면에 표시 중인 근무자만 (이름 가나다순)
+  const visibleWorkerLegend = useMemo(() => {
+    if (colorBy !== "worker") return [];
+    const byId = new Map<string, string>();
+    filteredSchedules.forEach((s) => { if (!byId.has(s.workerId)) byId.set(s.workerId, s.workerName); });
+    return [...byId.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  }, [colorBy, filteredSchedules]);
+
+  // 드래그(근무/할일/주거코치 이동·복사) — useCalendarDrag로 분리(동작 불변).
+  const { activeDrag, handleDragStart, handleDragEnd } = useCalendarDrag({
+    user, canWriteSelectedClient, copyMode, holidaySet, clients, year,
+  });
+
+  const handleDateClick = useCallback(
+    (date: string, x: number, y: number) => {
+      if (canWriteSelectedClient) {
+        setActionMenu({ date, x, y });
+        return;
+      }
+      // 쓰기 권한은 있으나(관리/복지사) 담당 대상자를 아직 고르지 않은 경우:
+      // 아무 반응이 없으면 "고장난 줄" 오해하므로 안내하고 대상자 필터를 연다.
+      if (canWrite) {
+        toast("먼저 위 ‘대상자’ 필터에서 담당 대상자를 선택하세요.", { icon: "ℹ️" });
+        setClientFilterOpenSignal((n) => n + 1);
+      }
+    },
+    [canWriteSelectedClient, canWrite, setClientFilterOpenSignal],
+  );
+
+  // 현재 보는 달에 오늘이 포함되면 오늘, 아니면 그 달 1일을 기본 날짜로.
+  const defaultCreateDate = () =>
+    year === new Date().getFullYear() && month === new Date().getMonth() + 1
+      ? format(new Date(), "yyyy-MM-dd")
+      : format(startOfMonth(currentDate), "yyyy-MM-dd");
+
+  // 툴바 "+ 근무 추가" 버튼 / 모바일 FAB 공통 핸들러
+  const handleAddSchedule = () => {
+    if (!canWriteSelectedClient) {
+      toast("먼저 위 ‘대상자’ 필터에서 담당 대상자를 선택하세요.", { icon: "ℹ️" });
+      setClientFilterOpenSignal((n) => n + 1);
+      return;
+    }
+    openCreateSchedule(defaultCreateDate());
+  };
+
+  // 대상자를 정확히 1명만 선택한 상태면 추가 모달에 그 대상자를 미리 채운다
+  // (여러 명 선택 시엔 어느 대상자인지 모호하므로 비운다)
+  const presetClientId = selectedClientIds.length === 1 ? selectedClientIds[0] : undefined;
+  const openCreateSchedule = (date: string) =>
+    setScheduleModal({ isOpen: true, mode: "create", date, data: null, presetClientId });
+  // 셀에 내려가는 핸들러는 참조가 안정돼야 CalendarCell memo가 유효하다.
+  const openEditSchedule = useCallback((s: Schedule) =>
+    setScheduleModal({ isOpen: true, mode: "edit", date: s.date, data: s }), []);
+  const openCreateTodo = (date: string) =>
+    setTodoModal({ isOpen: true, mode: "create", date, data: null, presetClientId });
+  const openEditTodo = useCallback((t: Todo) =>
+    setTodoModal({ isOpen: true, mode: "edit", date: t.date, data: t }), []);
+  const openCreateCoach = (date: string) =>
+    setCoachModal({ isOpen: true, mode: "create", date, data: null });
+  const openEditCoach = useCallback((s: HouseCoachShift) =>
+    setCoachModal({ isOpen: true, mode: "edit", date: s.date, data: s }), []);
+
+  const handleActionSelect = (type: "schedule" | "todo" | "coach") => {
+    if (!actionMenu) return;
+    if (type === "schedule") openCreateSchedule(actionMenu.date);
+    else if (type === "todo") openCreateTodo(actionMenu.date);
+    else openCreateCoach(actionMenu.date);
+  };
+
+  const handleTodoToggle = useCallback(async (id: string, isDone: boolean) => {
+    if (!canWriteSelectedClient) return;
+    try { await toggleTodoDone(id, isDone); }
+    catch { toast.error("변경 중 오류가 발생했습니다."); }
+  }, [canWriteSelectedClient]);
+
+
+  const prevMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1));
+  const nextMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1));
+  const goToday = () => setCurrentDate(new Date());
+
+  const handleMonthDelete = async () => {
+    if (!canWriteSelectedClient) return;
+    if (selectedClientIds.length === 0) {
+      toast.error("대상자를 선택해주세요.");
+      return;
+    }
+    const targetSchedules = monthlySchedules
+      .filter((s) => selectedClientIds.includes(s.clientId))
+      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId));
+    const targetTodos = filterWorkers.length > 0
+      ? []
+      : todos.filter((t) => t.clientId != null && selectedClientIds.includes(t.clientId));
+
+    const filterLabel =
+      filterClients.length === 1
+        ? `대상자 "${clients.find((c) => c.id === filterClients[0])?.name ?? filterClients[0]}"`
+        : filterClients.length > 1
+        ? `대상자 ${filterClients.length}명`
+        : filterWorkers.length === 1
+        ? `지원인력 "${allWorkers.find((w) => w.id === filterWorkers[0])?.name ?? filterWorkers[0]}"`
+        : filterWorkers.length > 1
+        ? `지원인력 ${filterWorkers.length}명`
+        : "전체";
+
+    const msg = `${year}년 ${month}월 [${filterLabel}] 데이터를 삭제합니다.\n근무 ${targetSchedules.length}건${targetTodos.length > 0 ? ` · 할 일 ${targetTodos.length}건` : ""}`;
+    if (!window.confirm(msg)) return;
+
+    // 되돌리기용 스냅샷 — 삭제 후 10초 안에 재등록할 수 있다(서버가 겹침·한도 재검증)
+    const scheduleSnapshots: ScheduleWriteInput[] = targetSchedules.map((s) => ({
+      date: s.date,
+      clientId: s.clientId,
+      service: s.service,
+      workerId: s.workerId,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      note: s.note,
+      ...(s.isOvernightEnd && { isOvernightEnd: true }),
+    }));
+    const todoSnapshots = targetTodos.map((t) => {
+      const { id, createdAt, updatedAt, ...rest } = t;
+      void id; void createdAt; void updatedAt;
+      return { ...rest, updatedBy: user!.uid! };
+    });
+
+    try {
+      await Promise.all([
+        deleteSchedulesBatch(targetSchedules.map((s) => s.id)),
+        deleteTodosBatch(targetTodos.map((t) => t.id)),
+      ]);
+      toast.success(
+        (t) => (
+          <span className="flex items-center gap-3">
+            삭제 완료
+            <button
+              type="button"
+              className="shrink-0 font-semibold text-primary underline underline-offset-2"
+              onClick={async () => {
+                toast.dismiss(t.id);
+                try {
+                  if (scheduleSnapshots.length > 0) await saveSchedulesBatch(scheduleSnapshots);
+                  if (todoSnapshots.length > 0) await saveTodosBatch(todoSnapshots);
+                  toast.success("삭제한 데이터를 복구했습니다.");
+                } catch {
+                  toast.error("복구 중 오류가 발생했습니다. 일부만 복구되었을 수 있으니 달력을 확인해주세요.");
+                }
+              }}
+            >
+              되돌리기
+            </button>
+          </span>
+        ),
+        { duration: 10000 },
+      );
+    } catch {
+      toast.error("삭제 중 오류가 발생했습니다.");
+    }
+  };
+
+  // 근무표 CSV 내보내기 — 화면에 보이는(현재 월+필터) 근무를 엑셀용 CSV로 다운로드
+  const handleCsvExport = useCallback(async () => {
+    const monthSchedules = filteredSchedules.filter((s) => s.date.startsWith(monthPrefix));
+    const monthCoachShifts = layers.coach
+      ? filteredCoachShifts.filter((c) => c.date.startsWith(monthPrefix))
+      : [];
+    if (monthSchedules.length === 0 && monthCoachShifts.length === 0) {
+      toast.error("내보낼 근무가 없습니다. 대상자 필터를 확인해주세요.");
+      return;
+    }
+    const { buildScheduleCsv, getScheduleCsvFileName } = await import("@/domain/schedule/scheduleExport");
+    const csv = buildScheduleCsv(monthSchedules, monthCoachShifts);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = getScheduleCsvFileName(year, month);
+    link.click();
+    URL.revokeObjectURL(link.href);
+    toast.success("근무표 파일을 내려받았습니다. 엑셀에서 열 수 있습니다.");
+  }, [filteredSchedules, filteredCoachShifts, layers.coach, monthPrefix, year, month]);
+
+  const handlePrintExport = useCallback(async () => {
+    // window.open must be called synchronously (before any await) to avoid popup blockers
+    const printWin = window.open("", "_blank", "width=1280,height=900");
+    if (!printWin) {
+      toast.error("팝업이 차단되어 있습니다. 브라우저 주소창 옆 팝업 허용 버튼을 클릭해주세요.");
+      return;
+    }
+    const toastId = toast.loading("인쇄 준비 중...");
+    try {
+      const { buildAndPrintCalendar } = await import("@/features/calendar/components/helpers/calendar-print");
+      await buildAndPrintCalendar(printWin, "calendar-printable", year, month);
+      toast.success("인쇄 창이 열렸습니다.", { id: toastId });
+    } catch (e) {
+      console.error(e);
+      toast.error("오류가 발생했습니다.", { id: toastId });
+      printWin.close();
+    }
+  }, [year, month]);
+
+  return (
+    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    {/* md+에서 현황 패널이 달력 오른쪽에 도킹되도록 가로 flex로 감싼다 */}
+    <div className="flex h-full min-h-0 bg-background">
+    <div className="calendar-root flex flex-col h-full flex-1 min-w-0 bg-background">
+      <CalendarCommandBar
+        year={year}
+        month={month}
+        view={view}
+        isWorkerOnly={isWorkerOnly}
+        canWrite={canWrite}
+        canWriteSelectedClient={canWriteSelectedClient}
+        undoCount={undoCount}
+        undoing={undoing}
+        copyModeActive={copyToggle}
+        summaryOpen={showSummaryPanel}
+        onPreviousMonth={prevMonth}
+        onNextMonth={nextMonth}
+        onToday={goToday}
+        onViewChange={changeView}
+        onAddSchedule={handleAddSchedule}
+        onUndo={handleUndo}
+        onOpenPattern={() => setShowPatternPanel(true)}
+        onOpenMonthCopy={() => {
+          if (selectedClientIds.length === 0) {
+      toast.error("대상자를 선택해주세요.");
+            return;
+          }
+          setShowMonthCopyPanel(true);
+        }}
+        onOpenVoucherFill={() => setShowVoucherFillPanel(true)}
+        onOpenImport={() => setShowImportPanel(true)}
+        onToggleCopyMode={() => setCopyToggle((enabled) => !enabled)}
+        onPrint={handlePrintExport}
+        onExportCsv={handleCsvExport}
+        onDeleteMonth={handleMonthDelete}
+        onToggleSummary={() => setSummaryPanelOpen(!showSummaryPanel)}
+      />
+
+      <CalendarFilterBar
+        clients={clients}
+        workers={allWorkers}
+        selectedClientIds={filterClients}
+        selectedWorkerIds={filterWorkers}
+        layers={layers}
+        clientFilterOpenSignal={clientFilterOpenSignal}
+        isWorkerOnly={isWorkerOnly}
+        canFilterWorkers={canReadAllClients(user)}
+        showLegend={showLegend}
+        colorBy={colorBy}
+        onClientChange={setFilterClients}
+        onWorkerChange={setFilterWorkers}
+        setLayers={setLayers}
+        onToggleLegend={toggleLegend}
+        onToggleColorBy={toggleColorBy}
+        onOpenHelp={() => setShowGlossary(true)}
+      />
+
+      {showMyClientsButtons && (
+        <AssignedClientFilterBar
+          clients={myClients}
+          selectedIds={filterClients}
+          onToggle={toggleClientFilter}
+          onClear={() => setFilterClients([])}
+        />
+      )}
+      {showLegend && colorBy === "service" && (
+        <ServiceLegend
+          services={legendServices}
+          showTodo={layers.todo}
+          todoColorByClient={todoColorByClient}
+          showCoach={layers.coach && filteredCoachShifts.length > 0}
+        />
+      )}
+      {showLegend && colorBy === "worker" && (
+        <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 bg-muted/40 border-b border-border text-xs">
+          <span className="font-medium text-muted-foreground">지원인력</span>
+          {visibleWorkerLegend.length === 0 && (
+            <span className="text-muted-foreground">표시할 근무가 없습니다</span>
+          )}
+          {visibleWorkerLegend.map((w) => (
+            <span key={w.id} className="flex items-center gap-1.5">
+              <span
+                className="w-3 h-3 rounded-sm shrink-0"
+                style={{ backgroundColor: getWorkerColor(w.id, workerColorMap).solid }}
+              />
+              <span className="text-foreground">{w.name}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* 드래그 이동 안내 — 1회성(닫으면 다시 안 뜸) */}
+      {view === "month" && canWriteSelectedClient && !dragHintDismissed && (
+        <div className="no-print flex items-center gap-2 px-4 py-2 bg-primary/5 border-b border-border text-xs text-muted-foreground">
+          <svg className="w-4 h-4 shrink-0 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+          </svg>
+          <span className="flex-1">근무 카드를 다른 날짜로 끌어 옮길 수 있어요. (휴대폰은 카드를 길게 누른 뒤 이동 · 복사하려면 위 ‘복사 모드’를 켜세요)</span>
+          <button
+            type="button"
+            onClick={dismissDragHint}
+            aria-label="안내 닫기"
+            className="shrink-0 min-h-[32px] px-2 text-muted-foreground hover:text-foreground"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      <CalendarViews
+        view={view}
+        year={year}
+        month={month}
+        monthPrefix={monthPrefix}
+        currentDate={currentDate}
+        gridDates={gridDates}
+        isLoading={!schedulesLoaded}
+        schedules={filteredSchedules}
+        todos={visibleTodos}
+        coachShifts={filteredCoachShifts}
+        schedulesByDate={schedulesByDate}
+        todosByDate={todosByDate}
+        coachShiftsByDate={coachShiftsByDate}
+        holidaySet={holidaySet}
+        layers={layers}
+        isWorkerOnly={isWorkerOnly}
+        scheduleNameMode={scheduleNameMode}
+        workerColors={workerColorsForCards}
+        adjustedScheduleIds={adjustedScheduleIds}
+        todoColorByClient={todoColorByClient}
+        canWriteSelectedClient={canWriteSelectedClient}
+        showClientPicker={filterClients.length === 0 && !isWorkerOnly && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix)}
+        hasClients={clients.length > 0}
+        onPromptClientFilter={() => setClientFilterOpenSignal((signal) => signal + 1)}
+        onShowAllClients={() => setFilterClients(clients.map((client) => client.id))}
+        onDateClick={handleDateClick}
+        onScheduleClick={openEditSchedule}
+        onTodoClick={openEditTodo}
+        onTodoToggle={handleTodoToggle}
+        onCoachShiftClick={openEditCoach}
+      />
+      {/* 모바일 근무 추가 FAB — 하단 탭바(h-16) 위에 배치 */}
+      {canWrite && (
+        <button
+          type="button"
+          onClick={handleAddSchedule}
+          aria-label="근무 추가"
+          className="no-print md:hidden fixed right-4 bottom-20 z-40 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95 transition-transform"
+        >
+          <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+          </svg>
+        </button>
+      )}
+
+      {/* 도움말·용어 안내 — 전 역할 접근 */}
+      <GlossaryModal isOpen={showGlossary} onClose={() => setShowGlossary(false)} />
+
+      {/* Date action menu */}
+      {actionMenu && canWriteSelectedClient && (
+        <div className="no-print"><DateActionMenu
+          date={actionMenu.date}
+          x={actionMenu.x}
+          y={actionMenu.y}
+          onSelect={handleActionSelect}
+          onClose={() => setActionMenu(null)}
+        /></div>
+      )}
+
+      {canWriteSelectedClient && (
+        <>
+          <ScheduleModal
+            state={scheduleModal}
+            clients={clients}
+            workers={workers}
+            holidays={holidaySet}
+            allMonthSchedules={monthlySchedules}
+            onClose={() => setScheduleModal((s) => ({ ...s, isOpen: false }))}
+            onEdited={(before) => pushUndo({ kind: "schedule", before })}
+          />
+          <TodoModal
+            state={todoModal}
+            clients={clients}
+            onClose={() => setTodoModal((s) => ({ ...s, isOpen: false }))}
+            onEdited={(before) => pushUndo({ kind: "todo", before })}
+          />
+          <HouseCoachModal
+            state={coachModal}
+            coaches={coaches}
+            config={coachConfig}
+            onClose={() => setCoachModal((s) => ({ ...s, isOpen: false }))}
+          />
+        </>
+      )}
+
+      <DragOverlay dropAnimation={null}>
+        {activeDrag && (
+          <div className="relative opacity-90 pointer-events-none">
+            {activeDrag.type === "schedule" && (
+              <ScheduleCard schedule={activeDrag.item as Schedule} onClick={() => {}} nameMode={scheduleNameMode} workerColors={workerColorsForCards} />
+            )}
+            {activeDrag.type === "todo" && (
+              <TodoCard todo={activeDrag.item as Todo} onClick={() => {}} onToggle={() => {}} colorByClient={todoColorByClient} />
+            )}
+            {activeDrag.type === "coach" && (
+              <HouseCoachCard shift={activeDrag.item as HouseCoachShift} onClick={() => {}} />
+            )}
+            {copyMode && (
+              <span className="absolute -top-1 -right-1 bg-green-500 text-white text-xs font-bold rounded-full px-1 leading-4">
+                복사
+              </span>
+            )}
+          </div>
+        )}
+      </DragOverlay>
+    </div>
+      <CalendarSummaryDock
+        open={showSummaryPanel}
+        schedules={schedules}
+        clients={clients}
+        year={year}
+        month={month}
+        historicalSchedules={historicalSchedules}
+        holidays={holidays}
+        onClose={() => setSummaryPanelOpen(false)}
+      />
+    </div>{/* /가로 flex (달력 + 도킹 현황) */}
+      <CalendarBulkPanels
+        userUid={user?.uid}
+        canWrite={canWrite}
+        canWriteSelectedClient={canWriteSelectedClient}
+        year={year}
+        month={month}
+        showImport={showImportPanel}
+        showMonthCopy={showMonthCopyPanel}
+        showVoucherFill={showVoucherFillPanel}
+        showPattern={showPatternPanel}
+        importClients={hasRole(user, "admin") ? clients : clients.filter((client) => client.assignedStaffIds?.includes(user?.uid ?? ""))}
+        clients={clients}
+        workers={workers}
+        holidaySet={holidaySet}
+        holidays={holidays}
+        selectedClientIds={selectedClientIds}
+        selectedWorkerIds={filterWorkers}
+        schedules={schedules}
+        historicalSchedules={historicalSchedules}
+        patterns={activePatterns}
+        onCloseImport={() => setShowImportPanel(false)}
+        onCloseMonthCopy={() => setShowMonthCopyPanel(false)}
+        onCloseVoucherFill={() => setShowVoucherFillPanel(false)}
+        onClosePattern={() => setShowPatternPanel(false)}
+      />
+    </DndContext>
+  );
+}

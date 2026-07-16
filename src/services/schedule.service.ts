@@ -10,6 +10,7 @@ import { canReadAllClients, hasRole } from "@/domain/access/roles";
 import type { AppUser, Schedule, ScheduleWriteInput } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
+import { invalidateHistoricalScheduleCache } from "@/utils/scheduleHistoryCache";
 
 /** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 전체 조회 권한이 있으면 false) */
 function isWorkerScoped(user: AppUser): boolean {
@@ -191,6 +192,7 @@ export async function saveSchedulesBatch(items: ScheduleWriteInput[]): Promise<v
       const error = await response.json();
       throw new Error(error.error || "Failed to save schedules");
     }
+    invalidateHistoricalScheduleCache();
   }
 }
 
@@ -214,6 +216,7 @@ export async function deleteSchedulesBatch(ids: string[]): Promise<void> {
       const error = await response.json();
       throw new Error(error.error || "Failed to delete schedules");
     }
+    invalidateHistoricalScheduleCache();
   }
 }
 

@@ -13,3 +13,6 @@ playwright-report/
 
 # Firestore JSON 백업 덤프 (scripts/export-firestore-json.js)
 backups/
+
+# 배포 검증 실행 결과(운영 문서 ID가 포함될 수 있어 저장소에는 커밋하지 않음)
+artifacts/release-gates/

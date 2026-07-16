@@ -174,4 +174,17 @@ describe("calcCareCoachAnnualStats", () => {
     // 앞 구간 2h/8h 비율 → 7.5 * 2/8 = 1.88 (소수 2자리 반올림)
     expect(stats.usedSoFar).toBeCloseTo(1.88, 2);
   });
+
+  it("attributes the after-midnight portion to the following year", () => {
+    const stats = calcCareCoachAnnualStats(
+      "client-1",
+      240,
+      [schedule({ date: "2026-12-31", startTime: "22:00", endTime: "06:00", isOvernightEnd: true, service: "돌봄코치", hours: 7.5 })],
+      [],
+      2027,
+    );
+
+    // 뒤 구간 6h/8h 비율 → 7.5 * 6/8 = 5.62 (앞 구간을 1.88로 반올림한 잔여)
+    expect(stats.usedSoFar).toBeCloseTo(5.62, 2);
+  });
 });

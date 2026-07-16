@@ -28,7 +28,7 @@ export type UserAdminAuditAction =
   | "user.signup.request"
   | "admin.signup.approve"
   | "admin.signup.reject";
-export type SystemAdminAuditAction = "admin.data.reset";
+export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed";
 export type AuditAction =
   | ScheduleAuditAction
   | ClientAuditAction
@@ -226,6 +226,17 @@ export interface DataResetAuditLog extends AuditLogBase {
   };
 }
 
+export interface DataResetFailureAuditLog extends AuditLogBase {
+  action: "admin.data.reset.failed";
+  resource: "system";
+  resourceId: "data-reset";
+  summary: {
+    operationId: string;
+    currentCollection?: string;
+    error: string;
+  };
+}
+
 export type AuditLog =
   | ScheduleAuditLog
   | ClientAuditLog
@@ -238,7 +249,8 @@ export type AuditLog =
   | HolidayAuditLog
   | SettingsAuditLog
   | UserAdminAuditLog
-  | DataResetAuditLog;
+  | DataResetAuditLog
+  | DataResetFailureAuditLog;
 
 export function buildScheduleAuditLog({
   action,
@@ -656,6 +668,36 @@ export function buildDataResetAuditLog({
     summary: {
       deletedCounts,
       totalDeleted: Object.values(deletedCounts).reduce((sum, count) => sum + count, 0),
+    },
+  };
+}
+
+export function buildDataResetFailureAuditLog({
+  actor,
+  operationId,
+  currentCollection,
+  error,
+  timestamp,
+}: {
+  actor: AuditActor;
+  operationId: string;
+  currentCollection?: string;
+  error: string;
+  timestamp: string;
+}): DataResetFailureAuditLog {
+  return {
+    action: "admin.data.reset.failed",
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
+    resource: "system",
+    resourceId: "data-reset",
+    timestamp,
+    summary: {
+      operationId,
+      ...(currentCollection && { currentCollection }),
+      error,
     },
   };
 }

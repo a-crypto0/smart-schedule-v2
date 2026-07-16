@@ -1,0 +1,187 @@
+"use client";
+
+import { format, isSameMonth, isToday } from "date-fns";
+import dynamic from "next/dynamic";
+import { Button } from "@/components/ui/Button";
+import { AgendaView } from "@/features/calendar/components/AgendaView";
+import { CalendarCell } from "@/features/calendar/components/CalendarCell";
+import { getDateBucket } from "@/features/calendar/components/helpers/calendarBuckets";
+import type { ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
+import type { WorkerColor } from "@/features/calendar/components/helpers/workerColors";
+import type { CalendarView } from "@/features/calendar/components/useCalendarPreferences";
+import type { CalendarLayers, HouseCoachShift, Schedule, Todo } from "@/types";
+
+const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+const MatrixView = dynamic(() => import("@/features/calendar/components/MatrixView").then((module) => module.MatrixView), { ssr: false });
+
+interface CalendarViewsProps {
+  view: CalendarView;
+  year: number;
+  month: number;
+  monthPrefix: string;
+  currentDate: Date;
+  gridDates: Date[];
+  isLoading: boolean;
+  schedules: Schedule[];
+  todos: Todo[];
+  coachShifts: HouseCoachShift[];
+  schedulesByDate: Map<string, Schedule[]>;
+  todosByDate: Map<string, Todo[]>;
+  coachShiftsByDate: Map<string, HouseCoachShift[]>;
+  holidaySet: Set<string>;
+  layers: CalendarLayers;
+  isWorkerOnly: boolean;
+  scheduleNameMode: ScheduleNameMode;
+  workerColors?: Map<string, WorkerColor>;
+  adjustedScheduleIds: Set<string>;
+  todoColorByClient: boolean;
+  canWriteSelectedClient: boolean;
+  showClientPicker: boolean;
+  hasClients: boolean;
+  onPromptClientFilter: () => void;
+  onShowAllClients: () => void;
+  onDateClick: (date: string, x: number, y: number) => void;
+  onScheduleClick: (schedule: Schedule) => void;
+  onTodoClick: (todo: Todo) => void;
+  onTodoToggle: (id: string, isDone: boolean) => void;
+  onCoachShiftClick: (shift: HouseCoachShift) => void;
+}
+
+export function CalendarViews({
+  view,
+  year,
+  month,
+  monthPrefix,
+  currentDate,
+  gridDates,
+  isLoading,
+  schedules,
+  todos,
+  coachShifts,
+  schedulesByDate,
+  todosByDate,
+  coachShiftsByDate,
+  holidaySet,
+  layers,
+  isWorkerOnly,
+  scheduleNameMode,
+  workerColors,
+  adjustedScheduleIds,
+  todoColorByClient,
+  canWriteSelectedClient,
+  showClientPicker,
+  hasClients,
+  onPromptClientFilter,
+  onShowAllClients,
+  onDateClick,
+  onScheduleClick,
+  onTodoClick,
+  onTodoToggle,
+  onCoachShiftClick,
+}: CalendarViewsProps) {
+  if (view === "agenda") {
+    return (
+      <div className="flex-1 overflow-auto bg-background custom-scrollbar">
+        <AgendaView
+          year={year}
+          month={month}
+          monthPrefix={monthPrefix}
+          isLoading={isLoading}
+          schedules={schedules}
+          todos={todos}
+          coachShifts={coachShifts}
+          holidaySet={holidaySet}
+          layers={layers}
+          isWorkerOnly={isWorkerOnly}
+          nameMode={scheduleNameMode}
+          workerColors={workerColors}
+          adjustedScheduleIds={adjustedScheduleIds}
+          readOnly={!canWriteSelectedClient}
+          onScheduleClick={onScheduleClick}
+          onTodoClick={onTodoClick}
+          onTodoToggle={onTodoToggle}
+          onCoachShiftClick={onCoachShiftClick}
+        />
+      </div>
+    );
+  }
+
+  if (view === "matrix") {
+    return (
+      <div className="flex-1 overflow-auto bg-background custom-scrollbar">
+        <MatrixView
+          year={year}
+          month={month}
+          schedules={schedules.filter((schedule) => schedule.date.startsWith(monthPrefix))}
+          holidaySet={holidaySet}
+          readOnly={!canWriteSelectedClient}
+          isLoading={isLoading}
+          workerColors={workerColors}
+          adjustedScheduleIds={adjustedScheduleIds}
+          onScheduleClick={onScheduleClick}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div id="calendar-printable" className="flex-1 overflow-auto bg-background custom-scrollbar">
+      <div className="hidden border-b py-3 text-center text-lg font-bold print:block" data-pdf-show="true">
+        {year}년 {month}월 근무표
+      </div>
+      <div className="calendar-header-row sticky top-0 z-10 grid grid-cols-7 border-b border-border bg-muted/50">
+        {DAYS.map((day, index) => (
+          <div key={day} className={`py-2.5 text-center text-xs font-semibold ${index === 0 ? "text-red-500" : index === 6 ? "text-blue-500" : "text-muted-foreground"}`}>
+            {day}
+          </div>
+        ))}
+      </div>
+      <div className="calendar-grid border-l border-border">
+        {showClientPicker && (
+          <div className="col-span-7 flex flex-col items-center justify-center px-4 py-20 text-center text-muted-foreground">
+            <svg className="mb-4 size-16 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <p className="text-base font-semibold text-foreground">먼저 대상자를 선택하세요</p>
+            <p className="mb-5 mt-1 text-sm text-muted-foreground">대상자를 선택하면 근무표가 표시되고 근무를 추가할 수 있습니다.</p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button variant="primary" size="lg" onClick={onPromptClientFilter}>대상자 선택하기</Button>
+              {hasClients && <Button variant="outline" size="lg" onClick={onShowAllClients}>전체 대상자 표시</Button>}
+            </div>
+          </div>
+        )}
+        {Array.from({ length: 6 }, (_, weekIndex) => gridDates.slice(weekIndex * 7, weekIndex * 7 + 7)).map((weekDates, weekIndex) => (
+          <div key={weekIndex} className="calendar-week-row">
+            {weekDates.map((date) => {
+              const dateString = format(date, "yyyy-MM-dd");
+              return (
+                <CalendarCell
+                  key={dateString}
+                  date={dateString}
+                  dayNumber={date.getDate()}
+                  isCurrentMonth={isSameMonth(date, currentDate)}
+                  isToday={isToday(date)}
+                  isHoliday={holidaySet.has(dateString)}
+                  schedules={getDateBucket(schedulesByDate, dateString)}
+                  todos={getDateBucket(todosByDate, dateString)}
+                  coachShifts={getDateBucket(coachShiftsByDate, dateString)}
+                  layers={layers}
+                  scheduleNameMode={scheduleNameMode}
+                  workerColors={workerColors}
+                  adjustedScheduleIds={adjustedScheduleIds}
+                  todoColorByClient={todoColorByClient}
+                  readOnly={!canWriteSelectedClient || !isSameMonth(date, currentDate)}
+                  onDateClick={onDateClick}
+                  onScheduleClick={onScheduleClick}
+                  onTodoClick={onTodoClick}
+                  onTodoToggle={onTodoToggle}
+                  onCoachShiftClick={onCoachShiftClick}
+                />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

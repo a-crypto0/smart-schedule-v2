@@ -6,10 +6,10 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 작업 경로 | `work/smart-schedule-v2` |
+| 작업 경로 | `C:\Users\ahmin\Documents\schedule\smart-schedule-v2-master` |
 | 작업 브랜치 | `master` |
-| 기준 커밋 | `0d52603 chore: refresh dependency lockfile audit fixes` + 현재 working tree |
-| 런타임 | Next.js 15.5.x, React 19, TypeScript, Firebase Auth/Firestore |
+| 기준 커밋 | `5e6745b fix(carryover): consume 가산수당 in 활동지원 voucher carryover` + 현재 working tree |
+| 런타임 | Next.js 15.5.20, React 19, TypeScript, Firebase Auth/Firestore |
 | 배포 대상 | Vercel + Firebase |
 
 ## 주요 구현 상태
@@ -18,41 +18,47 @@
 - Firestore Rules: 운영 컬렉션의 브라우저 직접 쓰기 차단, auditLogs 클라이언트 쓰기 차단, users list 축소.
 - 감사 로그: client/schedule/todo/houseCoachShift/pattern/holiday/unitPrice/staffAttendance/admin/data-reset 작업 기록.
 - 운영 기능: 통합 달력, DnD 이동/복사, 센터 공통 todo, 반복 패턴 적용, 직원 근태, 급여 CSV, A4 가로 PDF 저장/브라우저 인쇄 분리.
-- 성능: PDF 관련 무거운 의존성은 동적 import로 분리되어 `/calendar` First Load JS가 약 267kB입니다.
+- 성능: `/calendar`와 `/settings`의 무거운 패널을 동적 로드하며, 2026-07-15 build 기준 First Load JS는 각각 약 310kB·253kB입니다.
 - 최적화: 달력 날짜별 항목 bucket, 대상자 담당자 lookup, SummaryPanel 대상자별 schedule grouping을 순수 유틸로 분리했습니다.
+- 프론트엔드 구조: 얇은 App Router 위에 `features/app-shell`, `features/dashboard`, `features/calendar`, `features/settings` 워크스페이스를 두고, 데스크톱 사이드바·모바일 앱 바·운영 요약형 대시보드·설정 콘솔로 재설계했습니다.
+- 서버 구조: `server/http`의 표준 API 오류 응답 경계를 대표 mutation 라우트에 적용했습니다.
 - 운영 배포 게이트: Preview/Production release verify, 역할별 smoke, 일정 API 읽기 후보 측정, Playwright 핵심 화면/접근성 검증을 자동화합니다.
 
 ## 검증 결과
 
-2026-06-19 기준 최신 로컬 검증:
+2026-07-16 기준 최신 로컬 검증:
 
 | 명령 | 결과 |
 | --- | --- |
 | `npm.cmd run lint` | 통과 |
-| `npm.cmd test` | 통과: 31 files / 144 tests |
+| `npm.cmd test` | 통과: 56 files / 382 tests |
 | `npm.cmd run build` | 통과: Next.js production build |
-| `npm.cmd run test:rules` | 통과: 23 tests |
+| `npm.cmd run test:rules` | 통과: Firestore emulator suite |
+| `npm.cmd run test:integration` | 통과: 일정 API Firestore 통합 테스트 |
 | `npm.cmd audit --audit-level=high` | 통과: high 없음 |
 | `git diff --check` | 통과 |
-| `npm.cmd run smoke:http` | 통과: 더미 public Firebase env로 `/login`, `/dashboard`, `/calendar`, `/settings` 200 |
+| `npm.cmd run smoke:http` | 통과: `/login`, `/signup`, `/dashboard`, `/calendar`, `/settings`, `/manifest.webmanifest` 200 |
+| `npm.cmd run test:e2e:emulator` | 통과: 로그인·새 앱 셸·달력·설정·근무 CRUD 5개 |
 
-`npm audit`에는 high/critical advisory가 없습니다. 남은 moderate 5건은 `firebase-tools` 경유 OpenTelemetry advisory와 Next 경유 PostCSS advisory이며, `npm audit fix --force`가 Firebase/Next breaking downgrade를 제안하므로 upstream 패치 추적 대상으로 둡니다.
+`npm audit`에는 high/critical advisory가 없습니다. 남은 moderate 6건은 `firebase-tools` 경유 OpenTelemetry·morgan과 Next 경유 PostCSS advisory이며, 자동 수정 일부가 Firebase/Next의 breaking downgrade를 제안하므로 upstream 패치 추적 대상으로 둡니다.
 
 ## 완성도 평가
 
 | 영역 | 등급 | 완성도 | 근거 |
 | --- | --- | ---: | --- |
-| 제품 기능 | A | 98.8% | 핵심 운영 기능과 기존 HIGH/MEDIUM/LOW TODO 대부분 구현, 로컬/원격 smoke 자동화 준비 |
-| 보안/권한 | A+ | 99% | 운영 쓰기 서버 API화, `clients` 직접 쓰기 차단, rules/emulator 검증 통과 |
-| 유지보수 | A | 98% | 순수 유틸 분리와 테스트 보강, smoke/readiness/role smoke 자동화 추가, 남은 대형 컴포넌트 분리 필요 |
-| 종합 | A- | 96% | Production read-only UI/a11y 검증은 통과, 역할별 smoke와 Firestore 데이터 gate는 시크릿/테스트 계정 부재로 미확정 |
+| 제품 기능 | A- | 90% | 연말·월경계·휴게·overnight·주 52시간 경계 결함을 서버 회귀선으로 보강 |
+| 보안/권한 | A- | 89% | 토큰 401 정규화, 공유 PC 메모리 캐시 기본값, 계정 교차 저장소 보상·점검 추가 |
+| 유지보수 | A- | 90% | 원자적 캐시 버전, 재개 가능한 초기화, 공통 입력 제한, 현재 모듈 명세 복원 |
+| 종합 | A- | 90% | P0·P1 구현 및 전체 단위·Rules·통합·build·HTTP smoke 통과 |
+
+상세 근거는 `docs/code-review.md`, 실행 결과는 `docs/test-report.md`, 정리 내역은 `docs/cleanup-report.md`를 봅니다.
 
 ## 남은 계획
 
-1. 실계정 역할별 smoke: `npm.cmd run smoke:remote:roles`를 Preview URL, Firebase API key, admin/staff/coach/worker 테스트 계정 env와 함께 실행.
-2. 데이터 gate: 로컬에서 사용할 수 있는 Firebase Admin credential로 `migrate:roles -- --dry-run`, `check:roles`, `measure:schedule-api` 실행.
-3. moderate advisory 5건 추적: Firebase/Next upstream 패치가 포함된 버전에서 별도 검증. `npm audit fix --force`는 breaking downgrade라 사용하지 않음.
-4. 다음 리팩토링/최적화: `UnifiedCalendar`, `ClientList`, `AccountList`, `SummaryPanel`의 더 큰 hook/selector/panel 분리는 별도 브랜치에서 진행.
+1. 실계정 역할별 smoke를 Preview URL과 admin/staff/coach/worker 테스트 계정으로 실행.
+2. 운영 release gate가 생성하는 `artifacts/release-gates/**`를 보호된 CI 산출물로 보존.
+3. `check:roles` 문제 0건을 확인한 별도 배포에서만 레거시 `role` 폴백·인덱스 제거를 검토.
+4. moderate advisory 6건은 Firebase/Next upstream 패치가 포함된 버전에서 별도 검증하고 강제 downgrade는 적용하지 않음.
 
 ## Headroom
 

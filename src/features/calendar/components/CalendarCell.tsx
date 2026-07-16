@@ -1,0 +1,156 @@
+"use client";
+import { memo } from "react";
+import { useDroppable, useDraggable } from "@dnd-kit/core";
+import { ScheduleCard } from "./cards/ScheduleCard";
+import { TodoCard } from "./cards/TodoCard";
+import { HouseCoachCard } from "./cards/HouseCoachCard";
+import type { ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
+import type { WorkerColor } from "@/features/calendar/components/helpers/workerColors";
+import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
+
+interface Props {
+  date: string;
+  dayNumber: number;
+  isCurrentMonth: boolean;
+  isToday: boolean;
+  isHoliday: boolean;
+  schedules: Schedule[];
+  todos: Todo[];
+  coachShifts: HouseCoachShift[];
+  layers: CalendarLayers;
+  scheduleNameMode?: ScheduleNameMode;
+  workerColors?: Map<string, WorkerColor>;
+  // 패턴을 벗어난 "조정된" 근무 id 집합 — 굵은 테두리 강조용.
+  adjustedScheduleIds?: Set<string>;
+  todoColorByClient?: boolean;
+  readOnly?: boolean;
+  onDateClick: (date: string, x: number, y: number) => void;
+  onScheduleClick: (s: Schedule) => void;
+  onTodoClick: (t: Todo) => void;
+  onTodoToggle: (id: string, isDone: boolean) => void;
+  onCoachShiftClick: (s: HouseCoachShift) => void;
+}
+
+function DraggableCard({
+  dragId,
+  type,
+  item,
+  sourceDate,
+  children,
+}: {
+  dragId: string;
+  type: "schedule" | "todo" | "coach";
+  item: Schedule | Todo | HouseCoachShift;
+  sourceDate: string;
+  children: React.ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: dragId,
+    data: { type, item, sourceDate },
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      onClick={(e) => e.stopPropagation()}
+      className="schedule-card"
+      style={{ opacity: isDragging ? 0.3 : 1, touchAction: "manipulation" }}
+    >
+      {children}
+    </div>
+  );
+}
+
+// 달력 42셀이 드래그/토글 등 상위 상태 변화마다 통째로 리렌더되지 않도록 memo.
+// 버킷 배열(getDateBucket)과 셀 핸들러(useCallback)가 참조 안정이라 얕은 비교가 유효하다.
+export const CalendarCell = memo(function CalendarCell({
+  date, dayNumber, isCurrentMonth, isToday, isHoliday,
+  schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
+  adjustedScheduleIds, todoColorByClient = true, onDateClick,
+  onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
+}: Props) {
+  const dayOfWeek = new Date(date + "T00:00:00").getDay();
+  const { setNodeRef, isOver } = useDroppable({ id: `cell-${date}`, data: { date }, disabled: readOnly });
+  const isSunOrHoliday = dayOfWeek === 0 || isHoliday;
+  const isSat = dayOfWeek === 6;
+
+  const visibleSchedules = schedules.filter((s) => !s.isPublicHolidaySession);
+
+  return (
+    <div
+      ref={setNodeRef}
+      // 이번 달 셀은 항상 클릭을 상위로 전달한다. 쓰기 권한/대상자 선택 여부는
+      // 상위 handleDateClick이 판단해 메뉴를 열거나 안내를 띄운다(무반응 dead-click 방지).
+      // 지난/다음 달 셀만 비활성.
+      onClick={isCurrentMonth ? (e) => onDateClick(date, e.clientX, e.clientY) : undefined}
+      className={`
+        calendar-cell p-1 flex flex-col cursor-pointer
+        ${isOver ? "!bg-primary/15 ring-2 ring-inset ring-primary/40" : ""}
+        ${!isCurrentMonth ? "is-other-month" : ""}
+        ${isToday ? "is-today" : ""}
+      `}
+    >
+      {/* Date header */}
+      <div className="flex items-center justify-between shrink-0 mb-0.5">
+        <span
+          className={`
+            w-6 h-6 flex items-center justify-center text-xs rounded-full font-semibold
+            transition-colors duration-150
+            ${isToday 
+              ? "bg-primary text-primary-foreground shadow-sm" 
+              : isSunOrHoliday 
+                ? "text-red-500" 
+                : isSat 
+                  ? "text-blue-500" 
+                  : "text-foreground"
+            }
+            ${!isCurrentMonth ? "opacity-40" : ""}
+          `}
+        >
+          {dayNumber}
+        </span>
+      </div>
+
+      {/* Content - auto height. 지난/다음 달 셀은 날짜만 흐리게 표시하고
+          해당 월이 아닌 내용(근무/할일/주거코치)은 렌더하지 않는다. */}
+      {isCurrentMonth && (
+      <div className="flex flex-col gap-0.5">
+        {layers.schedule &&
+          visibleSchedules.map((s) => (
+            readOnly
+              ? <ScheduleCard key={s.id} schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} readOnly />
+              : (
+                <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
+                  <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} />
+                </DraggableCard>
+              )
+          ))}
+
+        {layers.todo &&
+          todos.map((t) => (
+            readOnly
+              ? <TodoCard key={t.id} todo={t} onClick={onTodoClick} onToggle={onTodoToggle} colorByClient={todoColorByClient} readOnly />
+              : (
+                <DraggableCard key={t.id} dragId={`todo-${t.id}`} type="todo" item={t} sourceDate={date}>
+                  <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} colorByClient={todoColorByClient} />
+                </DraggableCard>
+              )
+          ))}
+
+        {layers.coach &&
+          coachShifts.map((s) => (
+            readOnly
+              ? <HouseCoachCard key={s.id} shift={s} onClick={onCoachShiftClick} readOnly />
+              : (
+                <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="coach" item={s} sourceDate={date}>
+                  <HouseCoachCard shift={s} onClick={onCoachShiftClick} />
+                </DraggableCard>
+              )
+          ))}
+      </div>
+      )}
+    </div>
+  );
+});

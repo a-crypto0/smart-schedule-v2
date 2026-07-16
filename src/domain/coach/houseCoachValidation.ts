@@ -2,8 +2,14 @@
 // 주거코치 근무 쓰기 입력 검증 — 순수 로직 (api/house-coach-shifts POST가 사용).
 // dayType(근무/주휴/연차/교육) 분기와 마커 시간 고정(00:00) 규칙을 담는다.
 
-import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/domain/schedule/scheduleMutation";
+import {
+  isConsistentTimeRange,
+  isValidDateString,
+  isValidFirestoreDocumentId,
+  isValidTimeString,
+} from "@/domain/schedule/scheduleMutation";
 import type { HouseCoachDayType, HouseCoachShift } from "@/types";
+import { isValidFreeText } from "@/domain/shared/inputLimits";
 
 export type HouseCoachShiftInput = Pick<HouseCoachShift,
   "coachId" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "note"
@@ -30,7 +36,7 @@ export function validateShiftInput(value: unknown): HouseCoachShiftInput {
     !isValidFirestoreDocumentId(item.coachId) ||
     typeof item.date !== "string" ||
     !isValidDateString(item.date) ||
-    typeof item.note !== "string" ||
+    !isValidFreeText(item.note) ||
     (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
     (item.dayType !== undefined && !DAY_TYPES.has(item.dayType))
   ) {
@@ -86,7 +92,9 @@ export function validateShiftInput(value: unknown): HouseCoachShiftInput {
   ) {
     throw new Error("invalid-house-coach-shift-input");
   }
-  if (!item.isOvernightEnd && item.startTime >= item.endTime) throw new Error("invalid-time-range");
+  if (!isConsistentTimeRange(item.startTime, item.endTime, item.isOvernightEnd)) {
+    throw new Error("invalid-time-range");
+  }
   return {
     ...base,
     startTime: item.startTime,

@@ -126,6 +126,14 @@
         { "fieldPath": "service", "order": "ASCENDING" },
         { "fieldPath": "minMinutes", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "staffAttendance",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "staffId", "order": "ASCENDING" },
+        { "fieldPath": "date", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

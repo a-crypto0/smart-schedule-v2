@@ -4,10 +4,12 @@ import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 describe("apiErrorStatus", () => {
   it("maps auth and role errors", () => {
     expect(apiErrorStatus("missing-token")).toBe(401);
+    expect(apiErrorStatus("invalid-token")).toBe(401);
     expect(apiErrorStatus("admin-required")).toBe(403);
     expect(apiErrorStatus("editor-required")).toBe(403);
     expect(apiErrorStatus("active-user-required")).toBe(403);
     expect(apiErrorStatus("unassigned-client")).toBe(403);
+    expect(apiErrorStatus("maintenance-mode")).toBe(503);
   });
 
   it("maps rate limits to 429", () => {
@@ -22,11 +24,14 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("client-has-records")).toBe(409);
     expect(apiErrorStatus("login-id-taken")).toBe(409);
     expect(apiErrorStatus("signup-not-pending")).toBe(409);
+    expect(apiErrorStatus("data-reset-in-progress")).toBe(409);
   });
 
   it("maps validation errors to 400", () => {
     expect(apiErrorStatus("invalid-schedule-input")).toBe(400);
     expect(apiErrorStatus("invalid-confirmation")).toBe(400);
+    expect(apiErrorStatus("invalid-json")).toBe(400);
+    expect(apiErrorStatus("request-too-large")).toBe(413);
     expect(apiErrorStatus("cannot-remove-own-admin")).toBe(400);
   });
 

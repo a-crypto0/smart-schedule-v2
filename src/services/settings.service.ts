@@ -301,3 +301,11 @@ export async function resetAccountPassword(uid: string): Promise<string> {
   const data = await response.json();
   return data.newPassword;
 }
+
+export async function resetApplicationData(confirmText: string): Promise<void> {
+  const response = await requestJson("/api/admin/data-reset", {
+    method: "POST",
+    body: JSON.stringify({ confirmText }),
+  });
+  await assertOk(response, "data-reset-failed");
+}

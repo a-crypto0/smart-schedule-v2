@@ -30,7 +30,8 @@ describe("fetchAndSaveHolidays", () => {
   });
 
   it("does not send the holiday API key in query strings", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      void _init;
       if (String(input).startsWith("/api/holidays?")) {
         return {
           ok: true,

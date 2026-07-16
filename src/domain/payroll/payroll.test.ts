@@ -3,6 +3,7 @@ import {
   applyPayrollRates,
   buildPayrollCsv,
   calcPayrollEntryFromHouseCoachShift,
+  calcPayrollEntryFromSchedule,
   summarizePayroll,
 } from "@/domain/payroll/payroll";
 import type { HouseCoachShift, Schedule } from "@/types";
@@ -57,6 +58,16 @@ describe("payroll helpers", () => {
   it("counts the whole coach shift as holiday work when it starts on a holiday", () => {
     const entry = calcPayrollEntryFromHouseCoachShift(shiftBase, new Set(["2026-06-01"]));
     expect(entry.holidayBonusHours).toBe(5.5); // 11h × 0.5
+  });
+
+  it("excludes unpaid break time from schedule holiday premium", () => {
+    const entry = calcPayrollEntryFromSchedule(
+      { ...scheduleBase, date: "2026-06-06", startTime: "10:00", endTime: "22:00", hours: 11 },
+      new Set(["2026-06-06"]),
+    );
+
+    expect(entry?.breakHours).toBe(1);
+    expect(entry?.holidayBonusHours).toBe(5.5);
   });
 
   it("does not add Sunday premium for coach shifts (격일제)", () => {

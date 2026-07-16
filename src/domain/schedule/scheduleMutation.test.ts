@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
-  calcCareCoachUsedHours,
+  calcCareCoachUsedHoursForYear,
   consumeScheduleMutationRateLimit,
   getScheduleMutationErrorStatus,
   isSchedulableClient,
@@ -10,6 +10,7 @@ import {
   isValidFirestoreDocumentId,
   isValidTimeString,
   resolveCareCoachAnnualLimit,
+  scheduleAttributedYears,
 } from "@/domain/schedule/scheduleMutation";
 
 describe("schedule mutation validation", () => {
@@ -42,11 +43,22 @@ describe("schedule mutation validation", () => {
   });
 
   it("checks annual usage from the full post-mutation schedule state", () => {
-    expect(calcCareCoachUsedHours("c1", [
-      { clientId: "c1", service: "돌봄코치", hours: 150 },
-      { clientId: "c1", service: "돌봄코치", hours: 150 },
-      { clientId: "c2", service: "돌봄코치", hours: 10 },
+    const base = { date: "2026-06-01", startTime: "09:00", endTime: "18:00", isOvernightEnd: false };
+    expect(calcCareCoachUsedHoursForYear("c1", "2026", [
+      { ...base, clientId: "c1", service: "돌봄코치", hours: 150 },
+      { ...base, clientId: "c1", service: "돌봄코치", hours: 150 },
+      { ...base, clientId: "c2", service: "돌봄코치", hours: 10 },
     ])).toBe(300);
+  });
+
+  it("splits a year-end overnight shift across both annual limits", () => {
+    const shift = {
+      clientId: "c1", service: "돌봄코치", date: "2026-12-31",
+      startTime: "22:00", endTime: "06:00", isOvernightEnd: true, hours: 7.5,
+    };
+    expect(scheduleAttributedYears(shift)).toEqual(["2026", "2027"]);
+    expect(calcCareCoachUsedHoursForYear("c1", "2026", [shift])).toBeCloseTo(1.88, 2);
+    expect(calcCareCoachUsedHoursForYear("c1", "2027", [shift])).toBeCloseTo(5.62, 2);
   });
 
   it("rejects malformed care coach annual limits instead of bypassing the cap", () => {
@@ -103,6 +115,7 @@ describe("schedule mutation validation", () => {
 
   it("maps schedule mutation rate limit failures to HTTP 429", () => {
     expect(getScheduleMutationErrorStatus("schedule-rate-limit-exceeded")).toBe(429);
+    expect(getScheduleMutationErrorStatus("invalid-token")).toBe(401);
     expect(getScheduleMutationErrorStatus("invalid-schedule-input")).toBe(400);
     expect(getScheduleMutationErrorStatus("schedule-overlap")).toBe(409);
   });

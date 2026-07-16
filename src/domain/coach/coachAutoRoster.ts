@@ -96,6 +96,17 @@ export function buildWeeklyLoad(
   return load;
 }
 
+/** 저장하려는 코치의 해당 주 실근로가 법정 상한을 넘으면 서버 쓰기를 거부한다. */
+export function assertCoachWeeklyHourLimit(
+  shifts: Array<Pick<HouseCoachShift, "coachId" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "breakMinutes" | "nightBreakMinutes" | "dayType">>,
+  coachId: string,
+  date: string,
+  weeklyLimitMinutes = COACH_WEEKLY_HOUR_LIMIT_MINUTES,
+): void {
+  const minutes = buildWeeklyLoad(shifts, new Set()).get(`${coachId}|${weekKey(date)}`) ?? 0;
+  if (minutes > weeklyLimitMinutes) throw new Error("coach-weekly-hour-limit-exceeded");
+}
+
 function toSlot(shift: HouseCoachShift, coachId: string): TimeSlot {
   return {
     date: shift.date,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildClientAuditLog,
   buildDataResetAuditLog,
+  buildDataResetFailureAuditLog,
   buildHouseCoachShiftAuditLog,
   buildPatternAuditLog,
   buildScheduleAuditLog,
@@ -113,7 +114,7 @@ describe("audit log builders", () => {
         email: "worker01@center.local",
         password: "secret-password",
         newPassword: "temporary-password",
-      },
+      } as unknown as Parameters<typeof buildUserAdminAuditLog>[0]["target"],
       timestamp: "2026-06-05T03:10:00.000Z",
     });
 
@@ -163,6 +164,22 @@ describe("audit log builders", () => {
         },
         totalDeleted: 15,
       },
+    });
+  });
+
+  it("builds resumable data reset failure audit logs without SDK details", () => {
+    const log = buildDataResetFailureAuditLog({
+      actor: { uid: "admin-1", name: "Admin", role: "admin" },
+      operationId: "op-1",
+      currentCollection: "schedules",
+      error: "data-reset-failed",
+      timestamp: "2026-06-05T03:20:00.000Z",
+    });
+    expect(log.action).toBe("admin.data.reset.failed");
+    expect(log.summary).toEqual({
+      operationId: "op-1",
+      currentCollection: "schedules",
+      error: "data-reset-failed",
     });
   });
 
@@ -383,7 +400,7 @@ describe("audit log builders", () => {
         createdAt: "2026-06-06T00:00:00.000Z",
         serviceLimits: { activeSupport: 40, careCoach: 12 },
         voucherPrivateValue: "secret memo",
-      },
+      } as unknown as Parameters<typeof buildClientAuditLog>[0]["client"],
       timestamp: "2026-06-06T01:00:00.000Z",
     });
 

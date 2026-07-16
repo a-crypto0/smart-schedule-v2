@@ -1,0 +1,142 @@
+import { Button } from "@/components/ui/Button";
+import { InfoTip } from "@/components/ui/InfoTip";
+import { SERVICES } from "@/constants";
+import type { WorkCalcResult } from "@/domain/schedule/workCalculation";
+import type { WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
+import type { Client, ScheduleModalState, Worker } from "@/types";
+
+export interface ScheduleFormState {
+  date: string;
+  clientId: string;
+  service: string;
+  workerId: string;
+  startTime: string;
+  endTime: string;
+  isOvernightEnd: boolean;
+  note: string;
+}
+
+export interface ScheduleFormErrors {
+  client?: string;
+  worker?: string;
+  time?: string;
+  form?: string;
+}
+
+interface ScheduleFormProps {
+  state: ScheduleModalState;
+  fieldId: string;
+  form: ScheduleFormState;
+  errors: ScheduleFormErrors;
+  availableClients: Client[];
+  availableWorkers: Worker[];
+  suggestions: WorkerSuggestion[] | null;
+  suggesting: boolean;
+  calculation: WorkCalcResult | null;
+  dayCapApplied: boolean;
+  isSaving: boolean;
+  onChange: (key: keyof ScheduleFormState, value: string | boolean) => void;
+  onSuggest: () => void;
+  onDelete: () => void;
+  onSave: () => void;
+  onClose: () => void;
+}
+
+export function ScheduleForm({
+  state,
+  fieldId,
+  form,
+  errors,
+  availableClients,
+  availableWorkers,
+  suggestions,
+  suggesting,
+  calculation,
+  dayCapApplied,
+  isSaving,
+  onChange,
+  onSuggest,
+  onDelete,
+  onSave,
+  onClose,
+}: ScheduleFormProps) {
+  return (
+    <div className="space-y-3">
+      {errors.form && <p className="rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive" role="alert">{errors.form}</p>}
+      <div>
+        <label htmlFor={`${fieldId}-date`} className="form-label">날짜</label>
+        <input id={`${fieldId}-date`} type="date" value={form.date} onChange={(event) => onChange("date", event.target.value)} className="form-input" />
+        {state.mode === "edit" && form.date !== (state.data?.date ?? state.date) && <p className="mt-1 text-sm text-muted-foreground">저장하면 이 근무가 선택한 날짜로 이동합니다.</p>}
+      </div>
+      <div>
+        <label htmlFor={`${fieldId}-client`} className="form-label">대상자</label>
+        <select id={`${fieldId}-client`} value={form.clientId} onChange={(event) => onChange("clientId", event.target.value)} className="form-select" aria-invalid={errors.client ? "true" : undefined}>
+          <option value="">선택</option>
+          {availableClients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+        </select>
+        {errors.client && <p className="form-error" role="alert">{errors.client}</p>}
+      </div>
+      <div>
+        <label htmlFor={`${fieldId}-service`} className="form-label">서비스</label>
+        <select id={`${fieldId}-service`} value={form.service} onChange={(event) => onChange("service", event.target.value)} className="form-select">
+          {SERVICES.map((service) => <option key={service} value={service}>{service}</option>)}
+        </select>
+      </div>
+      <div>
+        <label htmlFor={`${fieldId}-worker`} className="form-label">지원인력</label>
+        <div className="flex gap-2">
+          <select id={`${fieldId}-worker`} value={form.workerId} onChange={(event) => onChange("workerId", event.target.value)} className="form-select flex-1 disabled:cursor-not-allowed disabled:opacity-50" disabled={!form.clientId} aria-invalid={errors.worker ? "true" : undefined}>
+            <option value="">선택</option>
+            {availableWorkers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
+          </select>
+          <Button type="button" variant="secondary" size="sm" onClick={onSuggest} disabled={!form.clientId || suggesting} title="해당 시간에 배정 가능하고 당일 근무가 적은 지원인력을 추천합니다">{suggesting ? "추천 중..." : "자동 추천"}</Button>
+        </div>
+        {!form.clientId && <p className="mt-1 text-sm text-muted-foreground">대상자를 먼저 선택해주세요.</p>}
+        {form.clientId && availableWorkers.length === 0 && <p className="form-error" role="alert">이 대상자에게 배정된 지원인력이 없습니다. 설정 → 대상자에서 담당 인력을 지정한 뒤 근무를 등록할 수 있습니다.</p>}
+        {errors.worker && <p className="form-error" role="alert">{errors.worker}</p>}
+        {suggestions && suggestions.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {suggestions.slice(0, 5).map((suggestion) => (
+              <button key={suggestion.worker.id} type="button" onClick={() => onChange("workerId", suggestion.worker.id)} className={`rounded border px-2 py-1.5 text-xs transition ${form.workerId === suggestion.worker.id ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200 bg-white text-gray-600 hover:border-blue-300"} ${suggestion.available ? "" : "opacity-50"}`} title={suggestion.available ? "해당 시간 배정 가능" : "해당 시간에 다른 근무와 겹침"}>
+                {suggestion.available ? "✅" : "⛔"} {suggestion.worker.name} · {suggestion.dailyHours.toFixed(1)}h
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div>
+        <div className="flex gap-2">
+          <TimeField id={`${fieldId}-start`} label="시작" value={form.startTime} invalid={Boolean(errors.time)} onChange={(value) => onChange("startTime", value)} />
+          <TimeField id={`${fieldId}-end`} label="종료" value={form.endTime} invalid={Boolean(errors.time)} onChange={(value) => onChange("endTime", value)} />
+        </div>
+        {errors.time && <p className="form-error" role="alert">{errors.time}</p>}
+      </div>
+      <label className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-base">
+        <input type="checkbox" checked={form.isOvernightEnd} onChange={(event) => onChange("isOvernightEnd", event.target.checked)} className="size-5 accent-primary" />
+        익일 종료 (야간 근무)
+      </label>
+      {calculation && calculation.rawMinutes > 0 && (
+        <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          {calculation.label}
+          {calculation.bonusHours > 0 && <InfoTip termKey="가산" className="ml-1" />}
+          {dayCapApplied && <p className="mt-1 text-xs text-amber-700">같은 근무자의 같은 날 활동지원·자부담 가산은 합산 일 4시간까지만 인정되어 가산이 조정됐습니다.</p>}
+        </div>
+      )}
+      <div>
+        <label htmlFor={`${fieldId}-note`} className="form-label">메모</label>
+        <input id={`${fieldId}-note`} type="text" value={form.note} onChange={(event) => onChange("note", event.target.value)} className="form-input" placeholder="선택사항" />
+      </div>
+      <div className="flex items-center justify-between pt-2">
+        {state.mode === "edit" && <Button variant="danger" size="sm" onClick={onDelete} disabled={isSaving}>삭제</Button>}
+        <div className="ml-auto flex gap-2">
+          <Button variant="secondary" size="sm" onClick={onClose} disabled={isSaving}>취소</Button>
+          <Button size="sm" onClick={onSave} disabled={isSaving}>{isSaving ? "저장 중..." : "저장"}</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TimeField({ id, label, value, invalid, onChange }: { id: string; label: string; value: string; invalid: boolean; onChange: (value: string) => void }) {
+  return <div className="flex-1"><label htmlFor={id} className="form-label">{label}</label><input id={id} type="time" value={value} onChange={(event) => onChange(event.target.value)} className="form-input" aria-invalid={invalid ? "true" : undefined} /></div>;
+}

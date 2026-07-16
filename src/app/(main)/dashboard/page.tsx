@@ -1,5 +1,5 @@
-import { DashboardView } from "@/components/dashboard/DashboardView";
+import { DashboardWorkspace } from "@/features/dashboard/DashboardWorkspace";
 
 export default function DashboardPage() {
-  return <DashboardView />;
+  return <DashboardWorkspace />;
 }

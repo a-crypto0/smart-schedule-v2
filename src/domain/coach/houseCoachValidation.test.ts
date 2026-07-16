@@ -57,6 +57,13 @@ describe("validateShiftInput", () => {
       .toThrow("invalid-time-range");
   });
 
+  it("rejects overnight work when the end is not earlier than the start", () => {
+    expect(() => validateShiftInput({ ...work, startTime: "08:00", endTime: "17:00", isOvernightEnd: true }))
+      .toThrow("invalid-time-range");
+    expect(() => validateShiftInput({ ...work, startTime: "00:00", endTime: "00:00", isOvernightEnd: true }))
+      .toThrow("invalid-time-range");
+  });
+
   it("rejects bad coachId / date", () => {
     expect(() => validateShiftInput({ ...work, coachId: "a/b" })).toThrow("invalid-house-coach-shift-input");
     expect(() => validateShiftInput({ ...work, date: "2026-02-30" })).toThrow("invalid-house-coach-shift-input");

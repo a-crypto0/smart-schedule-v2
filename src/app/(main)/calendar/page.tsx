@@ -1,4 +1,4 @@
-import { UnifiedCalendar } from "@/components/calendar/UnifiedCalendar";
+import { CalendarWorkspace } from "@/features/calendar/CalendarWorkspace";
 
 export default async function CalendarPage({
   searchParams,
@@ -13,9 +13,5 @@ export default async function CalendarPage({
   const initialDate = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)
     ? params.date
     : undefined;
-  return (
-    <div className="h-[calc(100vh-56px)] flex flex-col">
-      <UnifiedCalendar initialClients={initialClients} initialDate={initialDate} />
-    </div>
-  );
+  return <CalendarWorkspace initialClients={initialClients} initialDate={initialDate} />;
 }

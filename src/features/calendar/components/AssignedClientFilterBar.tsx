@@ -1,0 +1,39 @@
+interface AssignedClientFilterBarProps {
+  clients: { id: string; name: string }[];
+  selectedIds: string[];
+  onToggle: (id: string) => void;
+  onClear: () => void;
+}
+
+export function AssignedClientFilterBar({ clients, selectedIds, onToggle, onClear }: AssignedClientFilterBarProps) {
+  if (clients.length === 0) return null;
+  const hasSelection = clients.some((client) => selectedIds.includes(client.id));
+
+  return (
+    <div className="no-print flex items-center gap-2 overflow-x-auto border-b border-border bg-primary/5 px-4 py-2 custom-scrollbar">
+      <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
+        <svg className="size-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4z" />
+        </svg>
+        내 담당
+      </span>
+      {clients.map((client) => {
+        const active = selectedIds.includes(client.id);
+        return (
+          <button
+            key={client.id}
+            type="button"
+            onClick={() => onToggle(client.id)}
+            aria-pressed={active}
+            className={active
+              ? "h-8 shrink-0 rounded-full border border-primary bg-primary px-3 text-xs font-medium text-primary-foreground"
+              : "h-8 shrink-0 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"}
+          >
+            {client.name}
+          </button>
+        );
+      })}
+      {hasSelection && <button type="button" onClick={onClear} className="h-8 shrink-0 px-2 text-xs text-muted-foreground hover:text-foreground">전체 해제</button>}
+    </div>
+  );
+}

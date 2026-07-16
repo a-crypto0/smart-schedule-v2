@@ -103,6 +103,31 @@ describe("self-pay aggregation", () => {
     expect(summary.entries[0].bonusHours).toBe(0);
   });
 
+  it("uses adjacent-month siblings for allocation but outputs only the requested month", () => {
+    const summary = summarizeSelfPay({
+      schedules: [
+        {
+          ...base, id: "june-overnight", date: "2026-06-30", startTime: "22:00", endTime: "06:00",
+          isOvernightEnd: true, splitBonusAtMidnight: true, hours: 8,
+        },
+        {
+          ...base, id: "july-support", service: "활동지원", date: "2026-07-01",
+          startTime: "09:00", endTime: "18:00", hours: 9,
+        },
+        {
+          ...base, id: "july-self-pay", date: "2026-07-01",
+          startTime: "18:00", endTime: "20:00", hours: 2,
+        },
+      ],
+      holidaySet: new Set(["2026-07-01"]),
+      outputRange: { from: "2026-06-01", to: "2026-06-30" },
+    });
+
+    expect(summary.entries.map((entry) => entry.id)).toEqual(["june-overnight"]);
+    // 7/1 활동지원이 당일 4h 캡을 먼저 사용하므로 6/30 야간 자부담은 6/30 세그먼트 1h만 인정.
+    expect(summary.entries[0].bonusHours).toBe(1);
+  });
+
   it("groups entries by client and totals billable hours", () => {
     const summary = summarizeSelfPay({
       schedules: [

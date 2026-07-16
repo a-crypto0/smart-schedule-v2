@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildCoachBackfillPlan, weekKey } from "@/domain/coach/coachAutoRoster";
+import {
+  assertCoachWeeklyHourLimit,
+  buildCoachBackfillPlan,
+  weekKey,
+} from "@/domain/coach/coachAutoRoster";
 import type { HouseCoachPayParams, HouseCoachShift } from "@/types";
 
 // N10 프리셋: 20:00~익09:00, 휴게 180(야간대 180) → 실근로 10h
@@ -49,6 +53,29 @@ describe("weekKey", () => {
     expect(weekKey("2026-06-01")).toBe("2026-06-01");
     expect(weekKey("2026-06-07")).toBe("2026-06-01");
     expect(weekKey("2026-06-08")).toBe("2026-06-08");
+  });
+});
+
+describe("assertCoachWeeklyHourLimit", () => {
+  it("같은 월~일 주의 실근로가 52시간을 넘으면 거부한다", () => {
+    const shifts = ["01", "02", "03", "04", "05", "06"].map((day, index) =>
+      shift({ id: `s${index}`, coachId: "A", date: `2026-06-${day}` }),
+    );
+
+    expect(() => assertCoachWeeklyHourLimit(shifts, "A", "2026-06-06"))
+      .toThrow("coach-weekly-hour-limit-exceeded");
+  });
+
+  it("다른 코치와 다른 주의 근무는 합산하지 않는다", () => {
+    const shifts = [
+      ...["01", "02", "03", "04", "05"].map((day, index) =>
+        shift({ id: `a${index}`, coachId: "A", date: `2026-06-${day}` }),
+      ),
+      shift({ id: "b1", coachId: "B", date: "2026-06-06" }),
+      shift({ id: "a-next", coachId: "A", date: "2026-06-08" }),
+    ];
+
+    expect(() => assertCoachWeeklyHourLimit(shifts, "A", "2026-06-05")).not.toThrow();
   });
 });
 

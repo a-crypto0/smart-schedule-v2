@@ -1,5 +1,6 @@
 import { SERVICES } from "@/constants";
 import type { Client } from "@/types";
+import { MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
 
 export const MAX_CLIENT_BATCH_SIZE = 200;
@@ -88,7 +89,7 @@ function sanitizeVoucher(value: unknown): Client["활동지원Voucher"] {
 }
 
 function sanitizeString(value: unknown): string {
-  if (typeof value !== "string" || value.trim().length === 0) {
+  if (typeof value !== "string" || value.trim().length === 0 || value.trim().length > MAX_NAME_LENGTH) {
     throw new Error("invalid-client-input");
   }
   return value.trim();

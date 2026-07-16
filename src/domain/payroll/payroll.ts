@@ -125,11 +125,15 @@ function hours(minutes: number): number {
   return roundHours(minutes / 60);
 }
 
-function premiumMinutes(segments: PayrollSegment[], holidaySet: Set<string>) {
+function premiumMinutes(segments: PayrollSegment[], holidaySet: Set<string>, breakMinutes: number) {
+  const totalRawMinutes = segments.reduce((sum, segment) => sum + segment.rawMinutes, 0);
   return segments.reduce((acc, segment) => {
     acc.night += nightMinutes(segment) * 0.5;
     if (holidaySet.has(segment.date) || isSunday(segment.date)) {
-      acc.holiday += segment.rawMinutes * 0.5;
+      const allocatedBreak = totalRawMinutes > 0
+        ? breakMinutes * (segment.rawMinutes / totalRawMinutes)
+        : 0;
+      acc.holiday += Math.max(0, segment.rawMinutes - allocatedBreak) * 0.5;
     }
     return acc;
   }, { night: 0, holiday: 0 });
@@ -149,7 +153,7 @@ export function calcPayrollEntryFromSchedule(
   );
   const rawMinutes = segments.reduce((sum, segment) => sum + segment.rawMinutes, 0);
   const breakMinutes = calcBreakMinutes(rawMinutes, schedule.service);
-  const premiums = premiumMinutes(segments, holidaySet);
+  const premiums = premiumMinutes(segments, holidaySet, breakMinutes);
   const basicHours = roundHours(schedule.hours);
   const nightBonusHours = hours(premiums.night);
   const holidayBonusHours = hours(premiums.holiday);

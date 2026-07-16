@@ -1,4 +1,5 @@
 import type { Client, Schedule } from "@/types";
+import { getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
 
 export const MAX_SCHEDULE_BATCH_SIZE = 200;
 export const MAX_SCHEDULE_BATCH_SPAN_DAYS = 45;
@@ -29,6 +30,15 @@ export function isValidDateString(value: string): boolean {
 
 export function isValidTimeString(value: string): boolean {
   return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+/** 익일 종료 플래그와 시각 방향이 일치하는지 확인한다. 같은 시각의 24시간 근무는 허용하지 않는다. */
+export function isConsistentTimeRange(
+  startTime: string,
+  endTime: string,
+  isOvernightEnd: boolean,
+): boolean {
+  return isOvernightEnd ? startTime > endTime : startTime < endTime;
 }
 
 export function isValidFirestoreDocumentId(value: string): boolean {
@@ -90,7 +100,7 @@ export function consumeScheduleMutationRateLimit(
 }
 
 export function getScheduleMutationErrorStatus(message: string): number {
-  if (message === "missing-token") return 401;
+  if (message === "missing-token" || message === "invalid-token") return 401;
   if (
     message === "editor-required" ||
     message === "active-user-required" ||
@@ -115,11 +125,26 @@ export function resolveCareCoachAnnualLimit(client: { 돌봄코치AnnualLimit?: 
   return limit;
 }
 
-export function calcCareCoachUsedHours(
+type CareCoachAnnualSchedule = Pick<
+  Schedule,
+  "clientId" | "service" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "hours"
+>;
+
+export function scheduleAttributedYears(
+  schedule: Pick<Schedule, "date" | "isOvernightEnd">,
+): string[] {
+  const years = new Set([schedule.date.slice(0, 4)]);
+  if (schedule.isOvernightEnd) years.add(shiftDate(schedule.date, 1).slice(0, 4));
+  return [...years];
+}
+
+export function calcCareCoachUsedHoursForYear(
   clientId: string,
-  schedules: Array<Pick<Schedule, "clientId" | "service" | "hours">>,
+  year: string,
+  schedules: CareCoachAnnualSchedule[],
 ): number {
+  const yearPrefix = `${year}-`;
   return schedules
     .filter((schedule) => schedule.clientId === clientId && schedule.service === "돌봄코치")
-    .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
+    .reduce((sum, schedule) => sum + getHoursForYearPrefix(schedule, yearPrefix), 0);
 }

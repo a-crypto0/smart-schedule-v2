@@ -1,0 +1,277 @@
+"use client";
+import { useState } from "react";
+import Link from "next/link";
+import { format } from "date-fns";
+import { ko } from "date-fns/locale";
+import { NextShiftHero } from "./NextShiftHero";
+import { DashboardSearch } from "./DashboardSearch";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { InstallPrompt } from "@/features/dashboard/pwa/InstallPrompt";
+import { FirstRunGuide } from "@/features/dashboard/onboarding/FirstRunGuide";
+import { FontSizeControl } from "@/components/ui/FontSizeControl";
+import { PendingApprovalsCard } from "@/features/dashboard/components/PendingApprovalsCard";
+import { useDashboardOverview } from "@/features/dashboard/useDashboardOverview";
+
+import { ClientCard, QuickScheduleCard, TodayTodoCard, StatCard } from "./cards";
+export function DashboardView() {
+  const {
+    user,
+    isAdmin,
+    today,
+    clients,
+    assignedClients,
+    todaySchedules,
+    todayTodos,
+    weekSchedules,
+    clientStats,
+    totalTodayHours,
+    incompleteTodos,
+    canWrite,
+    isWorkerOnly,
+    nextShift,
+    handleTodoToggle,
+    isLoading,
+  } = useDashboardOverview();
+  const [showAllClients, setShowAllClients] = useState(false);
+  const [showAllSchedules, setShowAllSchedules] = useState(false);
+  const CLIENT_CARD_LIMIT = 6;
+  const SCHEDULE_LIMIT = 8;
+
+  return (
+    <div className="min-h-full bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.09),transparent_30rem)]">
+      <div className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 sm:space-y-8 sm:p-8">
+        <header className="overflow-hidden rounded-3xl border border-primary/10 bg-primary text-primary-foreground shadow-[0_24px_70px_-45px_hsl(var(--primary))]">
+          <div className="grid gap-6 px-5 py-6 sm:px-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:px-9 lg:py-8">
+            <div>
+              <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-primary-foreground/65">
+                {format(today, "M월 d일 EEEE", { locale: ko })}
+              </p>
+              <h1 className="text-3xl font-bold tracking-[-0.035em] sm:text-4xl">
+                {user?.name}님의 오늘
+              </h1>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-primary-foreground/75">
+                {isLoading
+                  ? "최신 운영 정보를 불러오는 중입니다."
+                  : `오늘 일정 ${todaySchedules.length}건과 미완료 할 일 ${incompleteTodos}건을 확인하세요.`}
+              </p>
+            </div>
+            <Link
+              href="/calendar"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-sm font-bold text-primary shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              통합 달력 열기
+              <svg className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </Link>
+          </div>
+        </header>
+
+        <FirstRunGuide isWorkerOnly={isWorkerOnly} canWrite={canWrite} />
+
+        {/* 관리자: 가입 승인 대기 알림 (0명이면 미표시) */}
+        <PendingApprovalsCard />
+
+        <InstallPrompt />
+
+        {/* 대상자명 / 날짜 검색 — 달력으로 바로 이동 */}
+        <DashboardSearch clients={clients} />
+
+        {/* 로딩 스켈레톤 — 첫 스냅샷 전 빈 화면 방지 */}
+        {isLoading && (
+          <>
+            {isWorkerOnly && <Skeleton className="h-24 rounded-xl" />}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <Skeleton className="h-20 rounded-xl" />
+              <Skeleton className="h-20 rounded-xl" />
+              <Skeleton className="h-20 rounded-xl hidden md:block" />
+              <Skeleton className="h-20 rounded-xl hidden md:block" />
+            </div>
+            <div className="grid gap-2">
+              <Skeleton className="h-16 rounded-lg" />
+              <Skeleton className="h-16 rounded-lg" />
+              <Skeleton className="h-16 rounded-lg" />
+            </div>
+          </>
+        )}
+
+        {/* 지원인력: 다음 근무 강조 카드 */}
+        {!isLoading && isWorkerOnly && (
+          <NextShiftHero shift={nextShift} todayCount={todaySchedules.length} />
+        )}
+
+        {/* Stats */}
+        {!isLoading && assignedClients.length > 0 && (
+          <div className={isWorkerOnly ? "grid grid-cols-2 gap-4 max-w-xl" : "grid grid-cols-2 md:grid-cols-4 gap-4"}>
+            <StatCard
+              label="오늘 근무시간"
+              value={`${totalTodayHours}h`}
+              color="bg-primary/10 text-primary"
+              icon={
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              }
+            />
+            <StatCard
+              label={isWorkerOnly ? "이번 주 일정" : "오늘 일정"}
+              value={isWorkerOnly ? weekSchedules.length : todaySchedules.length}
+              color="bg-emerald-100 text-emerald-600"
+              icon={
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                </svg>
+              }
+            />
+            {/* 지원인력에게 할일/대상자 수는 부차 정보 — 핵심 2개만 표시 */}
+            {!isWorkerOnly && (
+              <>
+                <StatCard
+                  label="미완료 할일"
+                  value={incompleteTodos}
+                  color="bg-amber-100 text-amber-600"
+                  icon={
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  }
+                />
+                <StatCard
+                  label="담당 대상자"
+                  value={assignedClients.length}
+                  color="bg-purple-100 text-purple-600"
+                  icon={
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                  }
+                />
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Main Content Grid */}
+        {!isLoading && (
+        <div className="grid lg:grid-cols-3 gap-6">
+          {/* Today's Schedule */}
+          <div className="lg:col-span-2 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                오늘의 일정
+              </h2>
+              <span className="text-sm text-muted-foreground">{todaySchedules.length}건</span>
+            </div>
+            
+            {todaySchedules.length > 0 ? (
+              <div className="grid gap-2">
+                {(showAllSchedules ? todaySchedules : todaySchedules.slice(0, SCHEDULE_LIMIT)).map((s) => (
+                  <QuickScheduleCard key={s.id} schedule={s} />
+                ))}
+                {todaySchedules.length > SCHEDULE_LIMIT && (
+                  <button
+                    onClick={() => setShowAllSchedules((v) => !v)}
+                    className="text-sm text-primary hover:text-primary/80 font-medium py-2 rounded-lg border border-border hover:bg-muted transition-colors"
+                  >
+                    {showAllSchedules ? "접기" : `+${todaySchedules.length - SCHEDULE_LIMIT}건 더 보기`}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="text-center py-12 bg-card rounded-xl border border-border/60">
+                <svg className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <p className="text-sm text-muted-foreground">오늘 예정된 일정이 없습니다</p>
+                {canWrite && (
+                  <Link
+                    href="/calendar"
+                    className="mt-3 inline-flex items-center min-h-[44px] px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
+                  >
+                    달력에서 일정 추가
+                  </Link>
+                )}
+              </div>
+            )}
+
+            {/* Today's Todos */}
+            {todayTodos.length > 0 && (
+              <>
+                <div className="flex items-center justify-between mt-6">
+                  <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-amber-500" />
+                    오늘의 할 일
+                  </h2>
+                  <span className="text-sm text-muted-foreground">{todayTodos.filter(t => !t.isDone).length}/{todayTodos.length}</span>
+                </div>
+                <div className="grid gap-2">
+                  {todayTodos.map((t) => (
+                    <TodayTodoCard key={t.id} todo={t} onToggle={canWrite ? handleTodoToggle : undefined} />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Client Cards */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-foreground">담당 대상자</h2>
+              {assignedClients.length > 0 && (
+                <span className="text-sm text-muted-foreground">{assignedClients.length}명</span>
+              )}
+            </div>
+
+            {assignedClients.length === 0 ? (
+              <div className="text-center py-12 bg-card rounded-xl border border-border/60">
+                <svg className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <p className="text-sm text-muted-foreground mb-3">담당 대상자가 없습니다</p>
+                {isAdmin() ? (
+                  <Link
+                    href="/settings"
+                    className="inline-flex items-center min-h-[44px] px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
+                  >
+                    설정에서 대상자 배정
+                  </Link>
+                ) : (
+                  <p className="text-sm text-muted-foreground">관리자에게 대상자 배정을 요청해 주세요</p>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-3">
+                  {(showAllClients ? assignedClients : assignedClients.slice(0, CLIENT_CARD_LIMIT)).map((client) => (
+                    <ClientCard
+                      key={client.id}
+                      client={client}
+                      todayHours={clientStats[client.id]?.todayHours ?? 0}
+                      upcomingCount={clientStats[client.id]?.upcomingCount ?? 0}
+                    />
+                  ))}
+                </div>
+                {assignedClients.length > CLIENT_CARD_LIMIT && (
+                  <button
+                    onClick={() => setShowAllClients((v) => !v)}
+                    className="w-full text-sm text-primary hover:text-primary/80 font-medium py-2 rounded-lg border border-border hover:bg-muted transition-colors"
+                  >
+                    {showAllClients ? "접기" : `+${assignedClients.length - CLIENT_CARD_LIMIT}명 더 보기`}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+        )}
+
+        {/* 화면 글자 크기 — 설정 접근 권한이 없는 worker/coach도 도달 가능한 위치 */}
+        <div className="bg-card rounded-xl border border-border/60 p-4 max-w-md">
+          <h2 className="text-base font-semibold text-foreground mb-3">화면 글자 크기</h2>
+          <FontSizeControl />
+        </div>
+      </div>
+    </div>
+  );
+}

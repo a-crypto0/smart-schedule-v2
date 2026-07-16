@@ -17,8 +17,8 @@ describe("validateScheduleInput", () => {
   });
 
   it("keeps id and normalises isOvernightEnd to true only when set", () => {
-    expect(validateScheduleInput({ ...valid, id: "s1", isOvernightEnd: true }))
-      .toEqual({ ...valid, id: "s1", isOvernightEnd: true });
+    expect(validateScheduleInput({ ...valid, id: "s1", startTime: "22:00", endTime: "07:00", isOvernightEnd: true }))
+      .toEqual({ ...valid, id: "s1", startTime: "22:00", endTime: "07:00", isOvernightEnd: true });
     expect(validateScheduleInput({ ...valid, isOvernightEnd: false })).toEqual(valid);
   });
 
@@ -46,5 +46,12 @@ describe("validateScheduleInput", () => {
       .toThrow("invalid-time-range");
     expect(validateScheduleInput({ ...valid, startTime: "22:00", endTime: "07:00", isOvernightEnd: true }))
       .toEqual({ ...valid, startTime: "22:00", endTime: "07:00", isOvernightEnd: true });
+  });
+
+  it("rejects overnight when the end is not earlier than the start", () => {
+    expect(() => validateScheduleInput({ ...valid, startTime: "08:00", endTime: "17:00", isOvernightEnd: true }))
+      .toThrow("invalid-time-range");
+    expect(() => validateScheduleInput({ ...valid, startTime: "00:00", endTime: "00:00", isOvernightEnd: true }))
+      .toThrow("invalid-time-range");
   });
 });

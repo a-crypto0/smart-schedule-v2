@@ -33,6 +33,12 @@ async function expectNoAppError(page) {
 test("관리자로 로그인하면 대시보드로 이동한다", async ({ page }) => {
   await login(page);
   await expect(page).toHaveURL(/\/dashboard/);
+  const navigation = page.getByRole("navigation", { name: "주 메뉴" });
+  await expect(page.getByText("스마트 근무표", { exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: /홈/ })).toHaveAttribute("aria-current", "page");
+  await expect(navigation.getByRole("link", { name: /통합 달력/ })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: /운영 관리/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /님의 오늘/ })).toBeVisible();
   await expectNoAppError(page);
 });
 

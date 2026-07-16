@@ -6,6 +6,7 @@ import {
   getFirestore,
   initializeFirestore,
   connectFirestoreEmulator,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
 } from "firebase/firestore";
@@ -13,6 +14,7 @@ import {
 // e2e 전용: NEXT_PUBLIC_USE_FIREBASE_EMULATOR=1일 때만 로컬 에뮬레이터에 연결한다.
 // 프로덕션·프리뷰에는 이 플래그가 없으므로 동작이 전혀 바뀌지 않는다.
 const USE_EMULATOR = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === "1";
+const USE_PERSISTENT_CACHE = process.env.NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE === "1";
 
 export const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -32,9 +34,9 @@ if (USE_EMULATOR) {
 
 /**
  * Firestore 읽기 비용 최적화.
- * 브라우저에서는 IndexedDB 영속 로컬 캐시(멀티탭)를 사용해, 이미 받은 문서의
- * 재마운트·월 재이동·새로고침·동시 중복 리스너를 서버 재읽기 없이 캐시에서 제공한다.
- * (서버에서 실제로 가져온 문서만 읽기로 과금되므로 무료 한도 절감 효과가 크다.)
+ * 공유 PC의 데이터 잔존을 피하기 위해 기본값은 메모리 캐시다.
+ * 개인 전용 기기에서 NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=1을 명시한 경우에만
+ * IndexedDB 영속 로컬 캐시(멀티탭)를 사용한다.
  * SSR/빌드(Node)에는 IndexedDB가 없으므로 기본 getFirestore로 폴백한다.
  */
 function createDb(): Firestore {
@@ -47,7 +49,9 @@ function createDb(): Firestore {
   }
   try {
     return initializeFirestore(app, {
-      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      localCache: USE_PERSISTENT_CACHE
+        ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        : memoryLocalCache(),
     });
   } catch {
     // 이미 초기화됨(HMR/중복 import) 또는 영속 캐시 사용 불가 환경 → 안전 폴백.
