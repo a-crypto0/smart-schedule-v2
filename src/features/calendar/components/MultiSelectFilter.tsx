@@ -17,6 +17,8 @@ export function MultiSelectFilter({
   placeholder = "검색",
   className = "",
   openSignal,
+  selectAllIds,
+  selectAllLabel,
 }: {
   label: string;
   items: Item[];
@@ -26,6 +28,9 @@ export function MultiSelectFilter({
   className?: string;
   /** 값이 바뀔 때마다 드롭다운을 연다(빈 달력 CTA 등 외부 트리거용). */
   openSignal?: number;
+  /** 전체 선택 시 적용할 범위. 생략하면 모든 항목을 선택한다. */
+  selectAllIds?: string[];
+  selectAllLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -34,6 +39,13 @@ export function MultiSelectFilter({
   const listId = useId();
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectableIds = useMemo(
+    () => selectAllIds ?? items.map((item) => item.id),
+    [items, selectAllIds],
+  );
+  const allSelectableSelected = selectableIds.length > 0
+    && selectedIds.length === selectableIds.length
+    && selectableIds.every((id) => selectedSet.has(id));
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -124,15 +136,25 @@ export function MultiSelectFilter({
               })
             )}
           </ul>
-          {selectedIds.length > 0 && (
-            <div className="p-2 border-t border-border">
+          {selectableIds.length > 0 && (
+            <div className="flex gap-2 border-t border-border p-2">
               <button
                 type="button"
-                onClick={() => onChange([])}
-                className="w-full text-xs text-muted-foreground hover:text-foreground"
+                onClick={() => onChange(selectableIds)}
+                disabled={allSelectableSelected}
+                className="min-h-8 flex-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-primary/5 disabled:text-muted-foreground disabled:opacity-60"
               >
-                전체 해제 ({selectedIds.length})
+                {selectAllLabel ?? `${label} 전체 선택`}
               </button>
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChange([])}
+                  className="min-h-8 flex-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  전체 해제 ({selectedIds.length})
+                </button>
+              )}
             </div>
           )}
         </div>

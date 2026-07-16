@@ -66,7 +66,9 @@ html[data-font-scale="xlarge"] {
 /* Calendar custom styles */
 .calendar-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   /* 행 높이를 content 기준으로 결정 — stretch 금지로 셀이 컨테이너를 균등 분할하지 않음 */
   align-content: start;
 }
@@ -75,6 +77,16 @@ html[data-font-scale="xlarge"] {
   @apply border-b border-r border-border/50 bg-card transition-all duration-150;
   /* 최소 높이만 지정, 내용이 많으면 자동으로 늘어남 */
   min-height: 96px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.calendar-header-row {
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
 .calendar-cell:hover {
@@ -145,10 +157,131 @@ html[data-font-scale="xlarge"] {
 /* Card animations */
 .schedule-card {
   @apply transition-all duration-150 ease-out;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .schedule-card:hover {
   @apply scale-[1.02] shadow-sm;
+}
+
+/* 달력 셀 너비를 기준으로 근무 카드 정보를 재배치한다.
+   우측 현황 패널이 열리거나 모바일 7열이 좁아져도 카드가 열 너비를 밀어내지 않는다. */
+.calendar-schedule-content {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  column-gap: 0.375rem;
+}
+
+.calendar-schedule-time,
+.schedule-hours,
+.schedule-warning {
+  white-space: nowrap;
+}
+
+.calendar-todo-button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 175px) {
+  .calendar-schedule-card {
+    padding: 0.3rem 0.375rem;
+  }
+
+  .calendar-schedule-content {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.2rem 0.3rem;
+  }
+
+  .calendar-schedule-time {
+    grid-column: 2 / -1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.625rem;
+    line-height: 1.15;
+  }
+
+  .schedule-hours {
+    display: none;
+  }
+}
+
+@container (max-width: 115px) {
+  .calendar-schedule-card {
+    border-left-width: 3px;
+    padding: 0.25rem 0.25rem;
+  }
+
+  .calendar-schedule-content {
+    column-gap: 0.2rem;
+  }
+
+  .calendar-schedule-secondary {
+    display: none;
+  }
+
+  .calendar-schedule-time {
+    grid-column: 1 / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .calendar-todo-card,
+  .calendar-coach-card {
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+  }
+
+  .calendar-todo-time,
+  .calendar-coach-time {
+    display: none;
+  }
+}
+
+@container (max-width: 82px) {
+  .calendar-schedule-card {
+    padding: 0.2rem;
+  }
+
+  .calendar-schedule-content {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.15rem;
+  }
+
+  .schedule-badge {
+    grid-column: 1;
+    justify-self: start;
+    font-size: 0.5rem;
+  }
+
+  .calendar-schedule-names {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: 0.625rem;
+    line-height: 1.1;
+  }
+
+  .calendar-schedule-time {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    font-size: 0.5625rem;
+  }
+
+  .schedule-warning {
+    grid-column: 2;
+    grid-row: 1;
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  .calendar-todo-content,
+  .calendar-coach-name {
+    font-size: 0.625rem;
+  }
 }
 
 /* Scrollbar styling */
@@ -178,6 +311,22 @@ html[data-font-scale="xlarge"] {
 @media (max-width: 640px) {
   .calendar-cell {
     min-height: 72px;
+    padding: 0.2rem;
+  }
+
+  .calendar-cell > div:first-child {
+    margin-bottom: 0.125rem;
+  }
+
+  .calendar-cell > div:first-child > span {
+    width: 1.25rem;
+    height: 1.25rem;
+    font-size: 0.625rem;
+  }
+
+  .calendar-header-row > div {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
   }
 }
 

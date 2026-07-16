@@ -38,6 +38,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const canManage = isAdmin() || isStaff();
 
   useEffect(() => {
@@ -49,23 +50,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (user.mustChangePassword) router.replace("/change-password");
   }, [loading, router, user]);
 
+  useEffect(() => {
+    setSidebarCollapsed(window.localStorage.getItem("smart-schedule:sidebar-collapsed") === "true");
+  }, []);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((collapsed) => {
+      const next = !collapsed;
+      window.localStorage.setItem("smart-schedule:sidebar-collapsed", String(next));
+      return next;
+    });
+  };
+
   if (loading || !user || user.mustChangePassword) return <AppShellLoading />;
 
   const navigation = APP_NAVIGATION.filter((item) => !item.requiresManagement || canManage);
   const current = navigation.find((item) => isNavigationActive(pathname, item.href)) ?? navigation[0];
 
   return (
-    <div className="min-h-screen bg-background md:grid md:grid-cols-[15.5rem_minmax(0,1fr)]">
-      <aside className="no-print hidden min-h-screen border-r border-border/80 bg-[hsl(var(--sidebar))] md:sticky md:top-0 md:flex md:h-screen md:flex-col">
-        <div className="flex h-24 items-center gap-3 px-6">
+    <div
+      className={clsx(
+        "min-h-screen bg-background md:grid md:transition-[grid-template-columns] md:duration-200",
+        sidebarCollapsed
+          ? "md:grid-cols-[4.75rem_minmax(0,1fr)]"
+          : "md:grid-cols-[15.5rem_minmax(0,1fr)]",
+      )}
+    >
+      <aside className="no-print relative hidden min-h-screen overflow-visible border-r border-border/80 bg-[hsl(var(--sidebar))] md:sticky md:top-0 md:flex md:h-screen md:flex-col">
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          aria-label={sidebarCollapsed ? "왼쪽 메뉴 펼치기" : "왼쪽 메뉴 접기"}
+          aria-expanded={!sidebarCollapsed}
+          className="absolute -right-3 top-8 z-20 grid size-7 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          title={sidebarCollapsed ? "메뉴 펼치기" : "메뉴 접기"}
+        >
+          <svg className={clsx("size-4 transition-transform", sidebarCollapsed && "rotate-180")} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+
+        <div className={clsx("flex h-24 items-center gap-3 overflow-hidden", sidebarCollapsed ? "justify-center px-3" : "px-6")}>
           <BrandMark />
-          <div>
+          <div className={clsx("min-w-0 whitespace-nowrap transition-opacity", sidebarCollapsed && "pointer-events-none w-0 opacity-0")}>
             <p className="font-bold tracking-[-0.02em] text-foreground">스마트 근무표</p>
             <p className="text-xs text-muted-foreground">센터 운영 워크스페이스</p>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-2 px-3" aria-label="주 메뉴">
+        <nav className={clsx("flex-1 space-y-2", sidebarCollapsed ? "px-2" : "px-3")} aria-label="주 메뉴">
           {navigation.map(({ href, label, description, icon: Icon }) => {
             const active = isNavigationActive(pathname, href);
             return (
@@ -73,8 +106,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
+                aria-label={sidebarCollapsed ? `${label}: ${description}` : undefined}
+                title={sidebarCollapsed ? label : undefined}
                 className={clsx(
-                  "group flex min-h-[4.25rem] items-center gap-3 rounded-2xl border px-3.5 transition-colors",
+                  "group flex items-center rounded-2xl border transition-colors",
+                  sidebarCollapsed ? "min-h-14 justify-center px-0" : "min-h-[4.25rem] gap-3 px-3.5",
                   active
                     ? "border-primary/15 bg-primary text-primary-foreground shadow-sm"
                     : "border-transparent text-muted-foreground hover:border-border hover:bg-card hover:text-foreground",
@@ -83,7 +119,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className={clsx("grid size-9 place-items-center rounded-xl", active ? "bg-white/15" : "bg-muted group-hover:bg-background")}>
                   <Icon className="size-5" />
                 </span>
-                <span className="min-w-0">
+                <span className={clsx("min-w-0 whitespace-nowrap transition-opacity", sidebarCollapsed && "pointer-events-none w-0 overflow-hidden opacity-0")}>
                   <span className="block text-sm font-semibold">{label}</span>
                   <span className={clsx("block truncate text-xs", active ? "text-primary-foreground/75" : "text-muted-foreground")}>{description}</span>
                 </span>
@@ -92,12 +128,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="m-3 rounded-2xl border border-border/80 bg-card p-3 shadow-sm">
-          <div className="flex items-center gap-3">
+        <div className={clsx("rounded-2xl border border-border/80 bg-card shadow-sm", sidebarCollapsed ? "m-2 p-2" : "m-3 p-3")}>
+          <div className={clsx("flex items-center", sidebarCollapsed ? "flex-col gap-2" : "gap-3")}>
             <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent font-bold text-accent-foreground">
               {user.name.charAt(0)}
             </div>
-            <div className="min-w-0 flex-1">
+            <div className={clsx("min-w-0 flex-1", sidebarCollapsed && "hidden")}>
               <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
               <p className="truncate text-xs text-muted-foreground">{current.label} 이용 중</p>
             </div>
@@ -106,10 +142,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setConfirmLogout(true)}
-            className="mt-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-xl text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={sidebarCollapsed ? "로그아웃" : undefined}
+            title={sidebarCollapsed ? "로그아웃" : undefined}
+            className={clsx(
+              "flex min-h-10 w-full items-center justify-center rounded-xl text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              sidebarCollapsed ? "mt-2" : "mt-3 gap-2",
+            )}
           >
             <LogoutIcon className="size-4" />
-            로그아웃
+            {!sidebarCollapsed && "로그아웃"}
           </button>
         </div>
       </aside>

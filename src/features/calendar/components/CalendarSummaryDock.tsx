@@ -23,7 +23,7 @@ export function CalendarSummaryDock({
   if (!open) return null;
   return (
     <>
-      <button type="button" className="no-print fixed inset-0 z-30 bg-black/20 md:hidden" aria-label="현황 패널 닫기" onClick={onClose} />
+      <button type="button" className="no-print fixed inset-0 z-30 bg-black/20 xl:hidden" aria-label="현황 패널 닫기" onClick={onClose} />
       <SummaryPanel
         schedules={schedules}
         clients={clients}

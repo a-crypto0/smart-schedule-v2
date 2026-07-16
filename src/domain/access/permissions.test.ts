@@ -4,6 +4,7 @@ import {
   canEditSchedule,
   canViewClient,
   getAssignedClients,
+  getCalendarSelectAllClientIds,
   getDefaultClientScope,
   getVisibleClientScope,
   historicalCacheKey,
@@ -50,5 +51,15 @@ describe("permission helpers", () => {
     const staffWorker = { uid: "staff-1", role: "staff", roles: ["staff", "worker"] } as AppUser;
     expect(canEditSchedule(staffWorker, { clientId: "assigned" } as Schedule, clients)).toBe(true);
     expect(canEditSchedule(staffWorker, { clientId: "other" } as Schedule, clients)).toBe(false);
+  });
+
+  it("limits calendar select-all to a social worker's assigned clients", () => {
+    expect(getCalendarSelectAllClientIds(staff, clients)).toEqual(["assigned"]);
+    expect(getCalendarSelectAllClientIds(admin, clients)).toEqual(["assigned", "other"]);
+  });
+
+  it("keeps administrator scope when an administrator also has the staff role", () => {
+    const adminStaff = { uid: "admin-1", role: "admin", roles: ["admin", "staff"] } as AppUser;
+    expect(getCalendarSelectAllClientIds(adminStaff, clients)).toEqual(["assigned", "other"]);
   });
 });

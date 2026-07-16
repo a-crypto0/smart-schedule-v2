@@ -28,7 +28,7 @@ export const HouseCoachCard = memo(function HouseCoachCard({ shift, onClick, rea
       <button
         onClick={readOnly ? undefined : () => onClick(shift)}
         disabled={readOnly}
-        className={`w-full text-left rounded px-1.5 py-1 text-xs leading-none font-medium border
+        className={`calendar-coach-card w-full min-w-0 max-w-full overflow-hidden text-left rounded px-1.5 py-1 text-xs leading-none font-medium border
                    transition-all duration-150 hover:brightness-95 flex items-center gap-1
                    ${MARKER_STYLES[dayType] ?? "bg-gray-100 text-gray-700 border-gray-200/60"}`}
         title={`${shift.coachName} · ${label}${educationHours}`}
@@ -43,7 +43,7 @@ export const HouseCoachCard = memo(function HouseCoachCard({ shift, onClick, rea
     <button
       onClick={readOnly ? undefined : () => onClick(shift)}
       disabled={readOnly}
-      className="w-full text-left rounded px-1.5 py-1 text-xs leading-none font-medium
+      className="calendar-coach-card w-full min-w-0 max-w-full overflow-hidden text-left rounded px-1.5 py-1 text-xs leading-none font-medium
                  bg-purple-100 text-purple-700 border border-purple-200/60
                  transition-all duration-150 hover:brightness-95
                  flex items-center gap-1"
@@ -54,9 +54,9 @@ export const HouseCoachCard = memo(function HouseCoachCard({ shift, onClick, rea
           <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
         </svg>
       </span>
-      <span className="truncate">{shift.coachName}</span>
+      <span className="calendar-coach-name min-w-0 truncate">{shift.coachName}</span>
       {/* 누가 몇시~몇시 근무하는지: 코드 대신 실제 시간 표시(자정 넘김은 +) */}
-      <span className="text-purple-500 shrink-0">{shift.startTime}~{shift.endTime}{shift.isOvernightEnd ? "+" : ""}</span>
+      <span className="calendar-coach-time shrink-0 text-purple-500">{shift.startTime}~{shift.endTime}{shift.isOvernightEnd ? "+" : ""}</span>
     </button>
   );
 });

@@ -38,6 +38,7 @@ interface CalendarViewsProps {
   canWriteSelectedClient: boolean;
   showClientPicker: boolean;
   hasClients: boolean;
+  showAllClientsLabel: string;
   onPromptClientFilter: () => void;
   onShowAllClients: () => void;
   onDateClick: (date: string, x: number, y: number) => void;
@@ -71,6 +72,7 @@ export function CalendarViews({
   canWriteSelectedClient,
   showClientPicker,
   hasClients,
+  showAllClientsLabel,
   onPromptClientFilter,
   onShowAllClients,
   onDateClick,
@@ -125,11 +127,11 @@ export function CalendarViews({
   }
 
   return (
-    <div id="calendar-printable" className="flex-1 overflow-auto bg-background custom-scrollbar">
+    <div id="calendar-printable" className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-background custom-scrollbar">
       <div className="hidden border-b py-3 text-center text-lg font-bold print:block" data-pdf-show="true">
         {year}년 {month}월 근무표
       </div>
-      <div className="calendar-header-row sticky top-0 z-10 grid grid-cols-7 border-b border-border bg-muted/50">
+      <div className="calendar-header-row sticky top-0 z-10 grid min-w-0 grid-cols-7 border-b border-border bg-muted/50">
         {DAYS.map((day, index) => (
           <div key={day} className={`py-2.5 text-center text-xs font-semibold ${index === 0 ? "text-red-500" : index === 6 ? "text-blue-500" : "text-muted-foreground"}`}>
             {day}
@@ -146,7 +148,7 @@ export function CalendarViews({
             <p className="mb-5 mt-1 text-sm text-muted-foreground">대상자를 선택하면 근무표가 표시되고 근무를 추가할 수 있습니다.</p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Button variant="primary" size="lg" onClick={onPromptClientFilter}>대상자 선택하기</Button>
-              {hasClients && <Button variant="outline" size="lg" onClick={onShowAllClients}>전체 대상자 표시</Button>}
+              {hasClients && <Button variant="outline" size="lg" onClick={onShowAllClients}>{showAllClientsLabel}</Button>}
             </div>
           </div>
         )}

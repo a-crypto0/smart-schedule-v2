@@ -14,16 +14,20 @@ async function fillStable(locator, value) {
   }).toPass({ timeout: 10_000 });
 }
 
-async function login(page) {
+async function login(page, loginId = "admin") {
   // 첫 방문은 dev 온디맨드 컴파일과 경쟁해 청크 로드가 중단될 수 있다.
   // 한 번 더 로드해 이미 컴파일된 안정 청크로 하이드레이션을 보장한다.
   await page.goto("/login", { waitUntil: "load" });
   await page.reload({ waitUntil: "load" });
   await expect(page.getByRole("button", { name: "로그인" })).toBeEnabled();
-  await fillStable(page.getByLabel("아이디", { exact: true }), "admin");
+  await fillStable(page.getByLabel("아이디", { exact: true }), loginId);
   await fillStable(page.getByLabel("비밀번호", { exact: true }), "test1234");
   await page.getByRole("button", { name: "로그인" }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+  const welcomeDialog = page.getByRole("dialog", { name: "환영합니다 👋" });
+  if (await welcomeDialog.isVisible()) {
+    await welcomeDialog.getByRole("button", { name: "닫기" }).click();
+  }
 }
 
 async function expectNoAppError(page) {
@@ -40,6 +44,21 @@ test("관리자로 로그인하면 대시보드로 이동한다", async ({ page 
   await expect(navigation.getByRole("link", { name: /운영 관리/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /님의 오늘/ })).toBeVisible();
   await expectNoAppError(page);
+});
+
+test("데스크톱 왼쪽 메뉴를 접고 다시 펼칠 수 있다", async ({ page }) => {
+  await login(page);
+  const sidebar = page.locator("aside");
+  await expect(sidebar).toBeVisible();
+  await expect.poll(async () => (await sidebar.boundingBox())?.width ?? 0).toBeGreaterThan(200);
+
+  await page.getByRole("button", { name: "왼쪽 메뉴 접기" }).click();
+  await expect(page.getByRole("button", { name: "왼쪽 메뉴 펼치기" })).toBeVisible();
+  await expect.poll(async () => (await sidebar.boundingBox())?.width ?? 999).toBeLessThan(100);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("smart-schedule:sidebar-collapsed"))).toBe("true");
+
+  await page.getByRole("button", { name: "왼쪽 메뉴 펼치기" }).click();
+  await expect.poll(async () => (await sidebar.boundingBox())?.width ?? 0).toBeGreaterThan(200);
 });
 
 test("달력이 렌더되고 월/목록/표 뷰를 전환할 수 있다", async ({ page }) => {
@@ -67,6 +86,65 @@ test("달력 툴바에서 인쇄·현황 등 컨트롤이 보인다", async ({ p
   await page.getByRole("button", { name: "더보기" }).click();
   await expect(page.getByRole("menuitem", { name: "인쇄" })).toBeVisible();
   await expectNoAppError(page);
+});
+
+test("현황 패널과 모바일 화면에서도 달력 7열과 근무 카드가 셀 안에 맞는다", async ({ page }) => {
+  await login(page);
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+  await expect(page.locator('button[title*="10:00-18:00"]')).toBeVisible();
+
+  await page.getByRole("button", { name: "현황" }).click();
+  const desktopMetrics = await page.evaluate(() => {
+    const printable = document.querySelector("#calendar-printable");
+    const grid = document.querySelector(".calendar-grid");
+    const card = document.querySelector(".calendar-schedule-card");
+    const cell = card?.closest(".calendar-cell");
+    if (!printable || !grid || !card || !cell) return null;
+    const printableRect = printable.getBoundingClientRect();
+    const gridRect = grid.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    const cellRect = cell.getBoundingClientRect();
+    return {
+      gridFits: gridRect.right <= printableRect.right + 1,
+      cardFits: cardRect.right <= cellRect.right + 1,
+      columnCount: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+    };
+  });
+  expect(desktopMetrics).toEqual({ gridFits: true, cardFits: true, columnCount: 7 });
+
+  await page.getByRole("button", { name: "현황 패널 닫기" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileMetrics = await page.evaluate(() => {
+    const headers = [...document.querySelectorAll(".calendar-header-row > div")];
+    const cells = [...document.querySelectorAll(".calendar-cell")].slice(0, 7);
+    const card = document.querySelector(".calendar-schedule-card");
+    const cell = card?.closest(".calendar-cell");
+    if (headers.length !== 7 || cells.length !== 7 || !card || !cell) return null;
+    const headerWidths = headers.map((node) => node.getBoundingClientRect().width);
+    const cellWidths = cells.map((node) => node.getBoundingClientRect().width);
+    const cardRect = card.getBoundingClientRect();
+    const cellRect = cell.getBoundingClientRect();
+    return {
+      aligned: headerWidths.every((width, index) => Math.abs(width - cellWidths[index]) < 1),
+      cardFits: cardRect.right <= cellRect.right + 1,
+      columnCount: getComputedStyle(document.querySelector(".calendar-grid")).gridTemplateColumns.split(" ").length,
+    };
+  });
+  expect(mobileMetrics).toEqual({ aligned: true, cardFits: true, columnCount: 7 });
+});
+
+test("사회복지사의 전체 선택은 담당 대상자만 선택한다", async ({ page }) => {
+  await login(page, "staff");
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "담당 대상자 전체 표시" }).click();
+  const clientFilterButton = page.getByRole("button", { name: "담당 대상자", exact: true }).first();
+  await expect(clientFilterButton).toBeVisible();
+
+  await clientFilterButton.click();
+  const dropdown = page.getByLabel("대상자 검색").locator("../..");
+  await expect(dropdown.locator('input[type="checkbox"]:checked')).toHaveCount(1);
+  await expect(dropdown.getByText("미담당 대상자", { exact: true })).toBeVisible();
 });
 
 test("설정 대상자 탭을 열면 대상자 목록(지연 로드)이 렌더된다", async ({ page }) => {

@@ -15,6 +15,8 @@ interface CalendarFilterBarProps {
   selectedWorkerIds: string[];
   layers: CalendarLayers;
   clientFilterOpenSignal: number;
+  clientSelectAllIds: string[];
+  clientSelectAllLabel: string;
   isWorkerOnly: boolean;
   canFilterWorkers: boolean;
   showLegend: boolean;
@@ -34,6 +36,8 @@ export function CalendarFilterBar({
   selectedWorkerIds,
   layers,
   clientFilterOpenSignal,
+  clientSelectAllIds,
+  clientSelectAllLabel,
   isWorkerOnly,
   canFilterWorkers,
   showLegend,
@@ -59,7 +63,17 @@ export function CalendarFilterBar({
       </div>
       <div className={`${mobileOpen ? "flex" : "hidden"} flex-wrap items-center gap-2 px-4 pb-2 pt-1 md:flex md:py-2`}>
         {!isWorkerOnly && (
-          <MultiSelectFilter label="대상자" items={clients} selectedIds={selectedClientIds} onChange={onClientChange} placeholder="대상자 검색" className="w-40" openSignal={clientFilterOpenSignal} />
+          <MultiSelectFilter
+            label="대상자"
+            items={clients}
+            selectedIds={selectedClientIds}
+            onChange={onClientChange}
+            placeholder="대상자 검색"
+            className="w-40"
+            openSignal={clientFilterOpenSignal}
+            selectAllIds={clientSelectAllIds}
+            selectAllLabel={clientSelectAllLabel}
+          />
         )}
         {canFilterWorkers && (
           <MultiSelectFilter label="지원인력" items={workers} selectedIds={selectedWorkerIds} onChange={onWorkerChange} placeholder="지원인력 검색" className="w-40" />

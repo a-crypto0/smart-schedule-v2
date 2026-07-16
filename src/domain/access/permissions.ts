@@ -48,6 +48,22 @@ export function getAssignedClients(user: AppUser | null, clients: Client[]): Cli
 }
 
 /**
+ * 달력의 "전체 대상자" 동작에 사용할 범위.
+ * 사회복지사는 센터 전체를 조회할 수 있어도 일괄 선택은 담당 대상자로 제한한다.
+ * 관리자는 담당 배정과 무관하게 센터 전체를 선택한다.
+ */
+export function getCalendarSelectAllClientIds(user: AppUser | null, clients: Client[]): string[] {
+  if (!user) return [];
+  if (hasRole(user, "admin")) return clients.map((client) => client.id);
+  if (hasRole(user, "staff")) {
+    return clients
+      .filter((client) => client.assignedStaffIds?.includes(user.uid) ?? false)
+      .map((client) => client.id);
+  }
+  return clients.map((client) => client.id);
+}
+
+/**
  * 사용자가 특정 클라이언트를 담당하는지 확인
  */
 export function isAssignedToClient(user: AppUser | null, clientId: string, clients: Client[]): boolean {

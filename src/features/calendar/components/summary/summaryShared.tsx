@@ -43,11 +43,11 @@ export interface Props {
   onClose: () => void;
 }
 
-// 패널 배치 — 모바일은 기존 오버레이(fixed), 데스크톱(md+)은 달력 오른쪽에 도킹해
-// 달력을 편집하면서 현황 변화를 바로 확인할 수 있다. 인쇄는 no-print로 항상 제외.
+// 패널 배치 — 좁은/중간 화면은 우측 오버레이, 넓은 화면(xl+)은 달력 오른쪽 도킹.
+// 도킹 너비도 화면 비율을 넘지 않게 제한해 달력 7열을 함께 보존한다.
 export const PANEL_CLASSES =
   "no-print fixed inset-y-0 right-0 z-40 w-96 max-w-[90vw] bg-card shadow-2xl border-l border-border flex flex-col " +
-  "md:static md:inset-auto md:z-auto md:h-full md:max-w-none md:shrink-0 md:shadow-none";
+  "xl:static xl:inset-auto xl:z-auto xl:h-full xl:w-[22rem] xl:max-w-[32vw] xl:shrink-0 xl:shadow-none 2xl:w-96";
 
 // ── 순수 헬퍼 ────────────────────────────────────────────────
 

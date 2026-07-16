@@ -20,7 +20,7 @@ import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
 import { toggleTodoDone, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
-import { isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
+import { getCalendarSelectAllClientIds, isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
 import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { bucketItemsByDate } from "@/features/calendar/components/helpers/calendarBuckets";
@@ -107,6 +107,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     () => (user ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid)) : []),
     [clients, user],
   );
+  const selectAllClientIds = useMemo(
+    () => getCalendarSelectAllClientIds(user, clients),
+    [clients, user],
+  );
+  const isStaffSelectAll = hasRole(user, "staff") && !hasRole(user, "admin");
   // 담당 대상자가 있고 전체 조회 UI가 있는 사용자(주로 사회복지사)에게만 노출
   const showMyClientsButtons = !isWorkerOnly && myClients.length > 0;
   // 데스크톱 Ctrl-드래그 또는 "복사 모드" 토글 → 드래그 시 복사
@@ -454,8 +459,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-    {/* md+에서 현황 패널이 달력 오른쪽에 도킹되도록 가로 flex로 감싼다 */}
-    <div className="flex h-full min-h-0 bg-background">
+    {/* 넓은 화면(xl+)에서 현황 패널이 달력 오른쪽에 도킹되도록 가로 flex로 감싼다 */}
+    <div className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background">
     <div className="calendar-root flex flex-col h-full flex-1 min-w-0 bg-background">
       <CalendarCommandBar
         year={year}
@@ -498,6 +503,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         selectedWorkerIds={filterWorkers}
         layers={layers}
         clientFilterOpenSignal={clientFilterOpenSignal}
+        clientSelectAllIds={selectAllClientIds}
+        clientSelectAllLabel={isStaffSelectAll ? "담당 대상자 전체 선택" : "전체 대상자 선택"}
         isWorkerOnly={isWorkerOnly}
         canFilterWorkers={canReadAllClients(user)}
         showLegend={showLegend}
@@ -585,9 +592,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         todoColorByClient={todoColorByClient}
         canWriteSelectedClient={canWriteSelectedClient}
         showClientPicker={filterClients.length === 0 && !isWorkerOnly && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix)}
-        hasClients={clients.length > 0}
+        hasClients={selectAllClientIds.length > 0}
+        showAllClientsLabel={isStaffSelectAll ? "담당 대상자 전체 표시" : "전체 대상자 표시"}
         onPromptClientFilter={() => setClientFilterOpenSignal((signal) => signal + 1)}
-        onShowAllClients={() => setFilterClients(clients.map((client) => client.id))}
+        onShowAllClients={() => setFilterClients(selectAllClientIds)}
         onDateClick={handleDateClick}
         onScheduleClick={openEditSchedule}
         onTodoClick={openEditTodo}

@@ -30,17 +30,17 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
     <button
       onClick={readOnly ? undefined : () => onClick(schedule)}
       disabled={readOnly}
-      className={`w-full text-left rounded ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-2 py-1.5 ${colors.cardClassName} transition-all duration-150 hover:brightness-[0.97]`}
+      className={`calendar-schedule-card w-full min-w-0 max-w-full overflow-hidden text-left rounded ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-2 py-1.5 ${colors.cardClassName} transition-all duration-150 hover:brightness-[0.97]`}
       style={{ ...colors.cardStyle, borderLeftColor: colors.accent }}
       title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}`}
     >
-      <div className="flex items-center gap-1.5 text-xs leading-none">
+      <div className="calendar-schedule-content text-xs leading-none">
         <span className={`${colors.badgeClassName} schedule-badge px-1 py-0.5 rounded font-bold shrink-0`} style={colors.badgeStyle}>{abbr}</span>
-        <span className="truncate font-medium text-foreground">
-          {primary}
-          {secondary && <span className="font-normal text-slate-500"> · {secondary}</span>}
+        <span className="calendar-schedule-names min-w-0 truncate font-medium text-foreground">
+          <span className="calendar-schedule-primary">{primary}</span>
+          {secondary && <span className="calendar-schedule-secondary font-normal text-slate-500"> · {secondary}</span>}
         </span>
-        <span className="text-slate-600 shrink-0 ml-auto">{schedule.startTime}-{schedule.endTime}</span>
+        <span className="calendar-schedule-time text-slate-600">{schedule.startTime}-{schedule.endTime}</span>
         <span className="schedule-hours text-slate-500 shrink-0">({hoursDisplay})</span>
         {schedule.hasWarning && (
           <span className="schedule-warning shrink-0 bg-orange-600 text-white font-bold w-4 h-4 rounded-full flex items-center justify-center">!</span>

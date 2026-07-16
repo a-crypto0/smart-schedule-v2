@@ -36,7 +36,7 @@ export const TodoCard = memo(function TodoCard({ todo, onClick, onToggle, readOn
   return (
     <div 
       className={`
-        w-full flex items-center gap-1 rounded px-1.5 py-1
+        calendar-todo-card w-full min-w-0 max-w-full flex items-center gap-1 overflow-hidden rounded px-1.5 py-1
         ${c.bg} border ${c.border} 
         transition-all duration-150 hover:brightness-95
         ${todo.isDone ? "opacity-50" : ""}
@@ -54,10 +54,10 @@ export const TodoCard = memo(function TodoCard({ todo, onClick, onToggle, readOn
       <button
         onClick={readOnly ? undefined : () => onClick(todo)}
         disabled={readOnly}
-        className={`flex-1 text-left text-xs leading-none truncate ${todo.isDone ? "line-through text-muted-foreground" : "text-foreground"}`}
+        className={`calendar-todo-button min-w-0 flex-1 text-left text-xs leading-none ${todo.isDone ? "line-through text-muted-foreground" : "text-foreground"}`}
       >
-        {todo.startTime && <span className={`${c.text} mr-1 font-medium`}>{todo.startTime}</span>}
-        <span>{todo.content}</span>
+        {todo.startTime && <span className={`calendar-todo-time ${c.text} mr-1 font-medium`}>{todo.startTime}</span>}
+        <span className="calendar-todo-content">{todo.content}</span>
       </button>
     </div>
   );

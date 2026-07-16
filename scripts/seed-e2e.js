@@ -33,6 +33,17 @@ async function main() {
     loginId: "admin", name: "관리자", role: "admin", roles: ["admin"],
     email: "admin@center.local", isActive: true, createdAt: now,
   });
+  let staffUid;
+  try {
+    staffUid = (await auth.getUserByEmail("staff@center.local")).uid;
+    await auth.updateUser(staffUid, { password: "test1234", disabled: false });
+  } catch {
+    staffUid = (await auth.createUser({ email: "staff@center.local", password: "test1234", emailVerified: true })).uid;
+  }
+  await db.collection("users").doc(staffUid).set({
+    loginId: "staff", name: "사회복지사", role: "staff", roles: ["staff"],
+    email: "staff@center.local", isActive: true, createdAt: now,
+  });
   // 배정 가능한 지원인력 + 대상자 (근무 추가 시나리오용).
   await db.collection("users").doc("worker-e2e").set({
     loginId: "worker", name: "인력", role: "worker", roles: ["worker"],
@@ -41,8 +52,38 @@ async function main() {
   await db.collection("clients").doc("client-e2e").set({
     name: "대상자", assignedStaffIds: [uid, "worker-e2e"], isActive: true, createdAt: now,
   });
+  await db.collection("clients").doc("client-staff-e2e").set({
+    name: "담당 대상자", assignedStaffIds: [staffUid], isActive: true, createdAt: now,
+  });
+  await db.collection("clients").doc("client-other-e2e").set({
+    name: "미담당 대상자", assignedStaffIds: [], isActive: true, createdAt: now,
+  });
+  await db.collection("clients").doc("client-layout-e2e").set({
+    name: "반응형화면검증대상자", assignedStaffIds: [uid], isActive: true, createdAt: now,
+  });
 
-  console.log("[seed-e2e] admin uid =", uid);
+  const today = new Date();
+  const date = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
+  await db.collection("schedules").doc("schedule-layout-e2e").set({
+    date,
+    clientId: "client-layout-e2e",
+    clientName: "반응형화면검증대상자",
+    service: "활동지원",
+    workerId: "worker-layout-e2e",
+    workerName: "반응형화면검증지원인력",
+    startTime: "10:00",
+    endTime: "18:00",
+    hours: 8,
+    bonusHours: 4,
+    hasWarning: true,
+    note: "반응형 달력 카드 검증",
+    createdBy: uid,
+    updatedBy: uid,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  console.log("[seed-e2e] admin uid =", uid, "staff uid =", staffUid);
 }
 
 main().catch((error) => {
