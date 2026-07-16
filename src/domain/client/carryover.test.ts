@@ -145,6 +145,26 @@ describe("calcActiveSupportCarryover", () => {
     // 1월: 0+40-(31+2)=7, 2월: 7+40-8=39
     expect(carryover).toBe(39);
   });
+
+  it("splits month-end overnight bonus between the two months", () => {
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 },
+      [
+        schedule({ date: "2026-01-10", service: "활동지원", hours: 30 }),
+        schedule({
+          date: "2026-01-31", startTime: "22:00", endTime: "08:00",
+          isOvernightEnd: true, service: "활동지원", hours: 10, bonusHours: 4,
+        }),
+      ],
+      2026,
+      3,
+    );
+
+    // 1월 사용 30+2+1=33 → 잔여 7, 2월 사용 8+3=11 → 3월 이월 36.
+    expect(carryover).toBe(36);
+  });
 });
 
 describe("calcCareCoachAnnualStats", () => {

@@ -23,7 +23,7 @@ import { useAuth } from "@/lib/auth-context";
 import { getCalendarSelectAllClientIds, isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
 import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
-import { bucketItemsByDate } from "@/features/calendar/components/helpers/calendarBuckets";
+import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
 import { getScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { buildWorkerColorMap, getWorkerColor } from "@/features/calendar/components/helpers/workerColors";
@@ -204,7 +204,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   );
 
   const schedulesByDate = useMemo(
-    () => bucketItemsByDate(filteredSchedules, (a, b) => a.startTime.localeCompare(b.startTime)),
+    () => bucketSchedulesByCalendarDate(filteredSchedules, (a, b) => a.startTime.localeCompare(b.startTime)),
     [filteredSchedules],
   );
 

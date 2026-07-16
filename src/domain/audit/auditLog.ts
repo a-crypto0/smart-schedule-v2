@@ -142,6 +142,7 @@ export interface PatternAuditLog extends AuditLogBase {
     startTime: string;
     endTime: string;
     skipHolidays: boolean;
+    holidayPolicy?: Pattern["holidayPolicy"];
     isActive: boolean;
   };
 }
@@ -411,6 +412,7 @@ export function buildPatternAuditLog({
       startTime: pattern.startTime,
       endTime: pattern.endTime,
       skipHolidays: pattern.skipHolidays,
+      ...(pattern.holidayPolicy && { holidayPolicy: pattern.holidayPolicy }),
       isActive: pattern.isActive,
     },
   };

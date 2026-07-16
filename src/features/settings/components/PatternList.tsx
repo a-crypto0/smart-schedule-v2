@@ -13,6 +13,7 @@ import { getAssignedClients } from "@/domain/access/permissions";
 import { hasRole } from "@/domain/access/roles";
 import { SERVICE_COLORS } from "@/constants";
 import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern, type ParseError } from "@/domain/shared/csv-parser";
+import { resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
 
@@ -371,8 +372,11 @@ export function PatternList() {
                             <p className="font-medium text-foreground truncate text-sm">{p.service}</p>
                             <p className="text-xs text-muted-foreground truncate">
                               {p.workerName} · {p.startTime}~{p.endTime}
-                              {p.skipHolidays && (
+                              {resolvePatternHolidayPolicy(p) === "exclude" && (
                                 <span className="ml-1 text-amber-600">· 공휴일 제외</span>
+                              )}
+                              {resolvePatternHolidayPolicy(p) === "only" && (
+                                <span className="ml-1 text-emerald-600">· 공휴일만 적용</span>
                               )}
                               {p.isOvernightEnd && (
                                 <span className="ml-1 text-purple-600">· 야간</span>

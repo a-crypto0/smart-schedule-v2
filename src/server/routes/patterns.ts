@@ -13,6 +13,7 @@ import {
 } from "@/domain/schedule/scheduleMutation";
 import type { Client, Pattern } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
+import { isPatternHolidayPolicy, resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 
 export const runtime = "nodejs";
 
@@ -21,6 +22,7 @@ type PatternInput = Pick<Pattern,
 > & {
   id?: string;
   isOvernightEnd?: boolean;
+  holidayPolicy?: Pattern["holidayPolicy"];
 };
 
 function validatePatternInput(value: unknown): PatternInput {
@@ -41,6 +43,7 @@ function validatePatternInput(value: unknown): PatternInput {
     typeof item.endTime !== "string" ||
     !isValidTimeString(item.endTime) ||
     typeof item.skipHolidays !== "boolean" ||
+    (item.holidayPolicy !== undefined && !isPatternHolidayPolicy(item.holidayPolicy)) ||
     !isValidFreeText(item.note) ||
     typeof item.isActive !== "boolean" ||
     (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
@@ -51,6 +54,10 @@ function validatePatternInput(value: unknown): PatternInput {
   if (!isConsistentTimeRange(item.startTime, item.endTime, item.isOvernightEnd === true)) {
     throw new Error("invalid-time-range");
   }
+  const holidayPolicy = resolvePatternHolidayPolicy({
+    skipHolidays: item.skipHolidays,
+    holidayPolicy: item.holidayPolicy,
+  });
   return {
     ...(typeof item.id === "string" && { id: item.id }),
     clientId: item.clientId,
@@ -59,7 +66,8 @@ function validatePatternInput(value: unknown): PatternInput {
     workerId: item.workerId,
     startTime: item.startTime,
     endTime: item.endTime,
-    skipHolidays: item.skipHolidays,
+    skipHolidays: holidayPolicy === "exclude",
+    holidayPolicy,
     note: item.note,
     isActive: item.isActive,
     ...(item.isOvernightEnd && { isOvernightEnd: true }),
@@ -141,6 +149,7 @@ export async function POST(request: NextRequest) {
           startTime: item.startTime,
           endTime: item.endTime,
           skipHolidays: item.skipHolidays,
+          holidayPolicy: item.holidayPolicy,
           ...(item.isOvernightEnd && { isOvernightEnd: true }),
           note: item.note,
           isActive: item.isActive,

@@ -280,6 +280,7 @@ describe("audit log builders", () => {
         startTime: "09:00",
         endTime: "12:00",
         skipHolidays: false,
+        holidayPolicy: "only",
         note: "private note",
         isActive: true,
         createdAt: "2026-06-05T03:40:00.000Z",
@@ -306,6 +307,7 @@ describe("audit log builders", () => {
         startTime: "09:00",
         endTime: "12:00",
         skipHolidays: false,
+        holidayPolicy: "only",
         isActive: true,
       },
     });

@@ -15,9 +15,11 @@ interface Props {
   workerColors?: Map<string, WorkerColor>;
   // true면 패턴을 벗어난 "조정된" 근무 — 굵은 테두리로 강조한다.
   isAdjusted?: boolean;
+  // 월말 익일 종료 근무를 다음 달 1일에 재표시한 읽기 전용 카드.
+  isOvernightContinuation?: boolean;
 }
 
-export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker", workerColors, isAdjusted = false }: Props) {
+export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker", workerColors, isAdjusted = false, isOvernightContinuation = false }: Props) {
   const colors = resolveScheduleCardColors(schedule.service, schedule.workerId, workerColors);
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
   const { primary, secondary } = getScheduleDisplayName(schedule, nameMode);
@@ -32,10 +34,13 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
       disabled={readOnly}
       className={`calendar-schedule-card w-full min-w-0 max-w-full overflow-hidden text-left rounded ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-2 py-1.5 ${colors.cardClassName} transition-all duration-150 hover:brightness-[0.97]`}
       style={{ ...colors.cardStyle, borderLeftColor: colors.accent }}
-      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}`}
+      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
     >
       <div className="calendar-schedule-content text-xs leading-none">
         <span className={`${colors.badgeClassName} schedule-badge px-1 py-0.5 rounded font-bold shrink-0`} style={colors.badgeStyle}>{abbr}</span>
+        {isOvernightContinuation && (
+          <span className="shrink-0 rounded bg-violet-100 px-1 py-0.5 font-bold text-violet-700">익</span>
+        )}
         <span className="calendar-schedule-names min-w-0 truncate font-medium text-foreground">
           <span className="calendar-schedule-primary">{primary}</span>
           {secondary && <span className="calendar-schedule-secondary font-normal text-slate-500"> · {secondary}</span>}

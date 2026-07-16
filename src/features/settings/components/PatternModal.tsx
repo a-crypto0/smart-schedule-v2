@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/domain/access/permissions";
 import toast from "react-hot-toast";
 import { SERVICES } from "@/constants";
+import { resolvePatternHolidayPolicy, type PatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import type { Pattern, Client, Worker, AppUser } from "@/types";
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -28,11 +29,11 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
   const [form, setForm] = useState<{
     clientId: string; service: string; workerId: string;
     dayOfWeek: number[]; startTime: string; endTime: string;
-    skipHolidays: boolean; isOvernightEnd: boolean; note: string;
+    holidayPolicy: PatternHolidayPolicy; isOvernightEnd: boolean; note: string;
   }>({
     clientId: "", service: SERVICES[0], workerId: "",
     dayOfWeek: [1], startTime: "09:00", endTime: "12:00",
-    skipHolidays: false, isOvernightEnd: false, note: "",
+    holidayPolicy: "include", isOvernightEnd: false, note: "",
   });
 
   useEffect(() => {
@@ -44,7 +45,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
         dayOfWeek: Array.isArray(pattern.dayOfWeek) ? pattern.dayOfWeek : [pattern.dayOfWeek],
         startTime: pattern.startTime,
         endTime: pattern.endTime,
-        skipHolidays: pattern.skipHolidays,
+        holidayPolicy: resolvePatternHolidayPolicy(pattern),
         isOvernightEnd: pattern.isOvernightEnd ?? false,
         note: pattern.note,
       });
@@ -52,7 +53,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
       setForm({
         clientId: "", service: SERVICES[0], workerId: "",
         dayOfWeek: [1], startTime: "09:00", endTime: "12:00",
-        skipHolidays: false, isOvernightEnd: false, note: "",
+        holidayPolicy: "include", isOvernightEnd: false, note: "",
       });
     }
   }, [pattern]);
@@ -111,7 +112,8 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
         dayOfWeek: form.dayOfWeek,
         startTime: form.startTime,
         endTime: form.endTime,
-        skipHolidays: form.skipHolidays,
+        skipHolidays: form.holidayPolicy === "exclude",
+        holidayPolicy: form.holidayPolicy,
         isOvernightEnd: form.isOvernightEnd,
         note: form.note,
         isActive: pattern?.isActive ?? true,
@@ -195,15 +197,34 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
           </div>
         </div>
         <div>
-          <label className="flex items-center gap-2 text-xs font-medium text-gray-600 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={form.skipHolidays}
-              onChange={(e) => set("skipHolidays", e.target.checked)}
-              className="accent-blue-600"
-            />
-            공휴일 제외
-          </label>
+          <span className="block text-xs font-medium text-gray-600 mb-1">공휴일 적용</span>
+          <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="공휴일 적용 방식">
+            {([
+              ["include", "요일대로"],
+              ["exclude", "공휴일 제외"],
+              ["only", "공휴일만"],
+            ] as const).map(([value, label]) => (
+              <label
+                key={value}
+                className={`flex min-h-9 cursor-pointer items-center justify-center rounded border px-2 text-xs font-medium transition-colors ${
+                  form.holidayPolicy === value
+                    ? "border-blue-600 bg-blue-50 text-blue-700"
+                    : "border-gray-300 text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="holidayPolicy"
+                  value={value}
+                  checked={form.holidayPolicy === value}
+                  onChange={() => set("holidayPolicy", value)}
+                  className="sr-only"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-gray-400">공휴일만은 선택한 요일 중 공휴일인 날짜에만 생성합니다.</p>
         </div>
         <div>
           <label className="flex items-center gap-2 text-xs font-medium text-gray-600 cursor-pointer">

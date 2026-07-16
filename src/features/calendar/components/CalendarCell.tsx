@@ -118,15 +118,29 @@ export const CalendarCell = memo(function CalendarCell({
       {isCurrentMonth && (
       <div className="flex flex-col gap-0.5">
         {layers.schedule &&
-          visibleSchedules.map((s) => (
-            readOnly
-              ? <ScheduleCard key={s.id} schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} readOnly />
-              : (
-                <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-                  <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} />
-                </DraggableCard>
-              )
-          ))}
+          visibleSchedules.map((s) => {
+            const isOvernightContinuation = s.date !== date;
+            return (
+              readOnly || isOvernightContinuation
+                ? (
+                  <ScheduleCard
+                    key={s.id}
+                    schedule={s}
+                    onClick={onScheduleClick}
+                    nameMode={scheduleNameMode}
+                    workerColors={workerColors}
+                    isAdjusted={!isOvernightContinuation && adjustedScheduleIds?.has(s.id)}
+                    isOvernightContinuation={isOvernightContinuation}
+                    readOnly
+                  />
+                )
+                : (
+                  <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
+                    <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} />
+                  </DraggableCard>
+                )
+            );
+          })}
 
         {layers.todo &&
           todos.map((t) => (

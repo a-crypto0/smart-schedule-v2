@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPatternBatchPlan, buildPatternDatePlan } from "@/domain/voucher/patternApply";
+import { buildPatternBatchPlan, buildPatternDatePlan, getPatternDates } from "@/domain/voucher/patternApply";
 import type { Pattern, Schedule } from "@/types";
 
 function pattern(partial: Partial<Pattern>): Pattern {
@@ -14,6 +14,7 @@ function pattern(partial: Partial<Pattern>): Pattern {
     startTime: partial.startTime ?? "10:00",
     endTime: partial.endTime ?? "11:00",
     skipHolidays: partial.skipHolidays ?? false,
+    holidayPolicy: partial.holidayPolicy,
     note: partial.note ?? "",
     isActive: partial.isActive ?? true,
     createdAt: partial.createdAt ?? "2026-01-01T00:00:00.000Z",
@@ -42,6 +43,20 @@ function schedule(partial: Partial<Schedule>): Schedule {
 }
 
 describe("buildPatternDatePlan", () => {
+  it("supports include, exclude, and holiday-only policies while preserving legacy documents", () => {
+    const holidays = new Set(["2026-06-01", "2026-06-15"]);
+    expect(getPatternDates(pattern({ dayOfWeek: [1], holidayPolicy: "include" }), 2026, 6, holidays)).toHaveLength(5);
+    expect(getPatternDates(pattern({ dayOfWeek: [1], holidayPolicy: "exclude" }), 2026, 6, holidays)).toEqual([
+      "2026-06-08", "2026-06-22", "2026-06-29",
+    ]);
+    expect(getPatternDates(pattern({ dayOfWeek: [1], holidayPolicy: "only" }), 2026, 6, holidays)).toEqual([
+      "2026-06-01", "2026-06-15",
+    ]);
+    expect(getPatternDates(pattern({ dayOfWeek: [1], skipHolidays: true }), 2026, 6, holidays)).toEqual([
+      "2026-06-08", "2026-06-22", "2026-06-29",
+    ]);
+  });
+
   it("uses the selected pattern weekday for senior patterns", () => {
     const plan = buildPatternDatePlan({
       pattern: pattern({ dayOfWeek: [1], service: "시니어" }),

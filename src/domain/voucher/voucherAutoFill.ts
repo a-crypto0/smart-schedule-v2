@@ -21,7 +21,7 @@ import {
   isMyeongjeolMonth,
 } from "@/domain/client/clientLimits";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
-import { getHoursForMonthPrefix, buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
+import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix, buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import {
   buildAdjustmentChecker,
   extractAdjustmentTemplates,
@@ -170,24 +170,29 @@ function computeActivityLimit(
   year: number,
   month: number,
   monthHolidayNames: string[],
+  holidaySet: Set<string>,
 ): number | undefined {
   const base = getActivitySupportEffectiveLimit(client);
   if (base === undefined) return undefined;
   const 복지부Base = client.활동지원Voucher?.복지부 ?? 0;
   const carryover =
     복지부Base > 0
-      ? calcActiveSupportCarryover(client.id, 복지부Base, client, historySchedules, year, month)
+      ? calcActiveSupportCarryover(client.id, 복지부Base, client, historySchedules, year, month, holidaySet)
       : 0;
   const holidayBonus = isMyeongjeolMonth(monthHolidayNames) ? getSeoulHolidayExtraHours(client) : 0;
   return base + carryover + holidayBonus;
 }
 
-function computeActivityUsed(clientSchedules: Schedule[], monthPrefix: string): number {
+function computeActivityUsed(
+  clientSchedules: Schedule[],
+  monthPrefix: string,
+  holidaySet: Set<string>,
+): number {
   return clientSchedules
     .filter((s) => s.service === "활동지원")
     .reduce((sum, s) => {
-      const bonus = s.date.startsWith(monthPrefix) ? s.bonusHours ?? 0 : 0;
-      return sum + getHoursForMonthPrefix(s, monthPrefix) + bonus;
+      return sum + getHoursForMonthPrefix(s, monthPrefix) +
+        getBonusHoursForMonthPrefix(s, monthPrefix, holidaySet);
     }, 0);
 }
 
@@ -222,12 +227,13 @@ function computeVouchers(
   monthPrefix: string,
   monthHolidayNames: string[],
   unitPrices: UnitPrice[],
+  holidaySet: Set<string>,
 ): VoucherStatus[] {
   const vouchers: VoucherStatus[] = [];
 
-  const activityLimit = computeActivityLimit(client, historySchedules, year, month, monthHolidayNames);
+  const activityLimit = computeActivityLimit(client, historySchedules, year, month, monthHolidayNames, holidaySet);
   if (activityLimit !== undefined) {
-    const used = computeActivityUsed(clientSchedules, monthPrefix);
+    const used = computeActivityUsed(clientSchedules, monthPrefix, holidaySet);
     vouchers.push({
       kind: "activity", label: VOUCHER_LABEL.activity, unit: "hours",
       limit: round2(activityLimit), used: round2(used), remaining: round2(activityLimit - used),
@@ -331,7 +337,7 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
   for (const client of clients) {
     const clientSchedules = currentSchedules.filter((s) => s.clientId === client.id);
     const vouchers = computeVouchers(
-      client, clientSchedules, historySchedules, year, month, monthPrefix, monthHolidayNames, unitPrices,
+      client, clientSchedules, historySchedules, year, month, monthPrefix, monthHolidayNames, unitPrices, holidaySet,
     );
     const strategy = strategyByClient[client.id] ?? "selfPay";
     const status: ClientVoucherStatus = {

@@ -6,7 +6,7 @@ import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
 import { getSeniorSessionCount } from "@/domain/schedule/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { getDayActivityExtendedHours, getSeoulHolidayExtraHours, isMyeongjeolMonth } from "@/domain/client/clientLimits";
-import { buildMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
+import { buildMonthPrefix, getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { getSchedulesForClient, groupSchedulesByClient } from "@/domain/schedule/summaryAggregation";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { HelpTip } from "@/components/ui/HelpTip";
@@ -24,6 +24,7 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
   }, [year]);
 
   const monthPrefix = buildMonthPrefix(year, month);
+  const holidaySet = useMemo(() => new Set(holidays.map((holiday) => holiday.date)), [holidays]);
 
   // 이번 달이 명절(설날·추석) 달인지 — 서울시 바우처 명절 추가 시간 적용 판정에 사용
   const isHolidaySeasonMonth = useMemo(() => {
@@ -36,11 +37,13 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
   // 00시 이후 구간이 이번 달로 넘어온 경우(월말 익일 근무의 월 단위 분할).
   const monthSchedules = useMemo(
     () => schedules.filter(
-      (s) => s.date.startsWith(monthPrefix) || getHoursForMonthPrefix(s, monthPrefix) > 0,
+      (s) => s.date.startsWith(monthPrefix) ||
+        getHoursForMonthPrefix(s, monthPrefix) > 0 ||
+        getBonusHoursForMonthPrefix(s, monthPrefix, holidaySet) > 0,
     ),
-    [schedules, monthPrefix],
+    [schedules, monthPrefix, holidaySet],
   );
-  // 시작일이 이번 달인 근무 — 건수·가산·비용·연간 통계는 종전대로 시작일 달에 귀속한다.
+  // 시작일이 이번 달인 근무 — 건수·비용·급여용 근무자 실적은 시작일 달에 귀속한다.
   const monthStartSchedules = useMemo(
     () => monthSchedules.filter((s) => s.date.startsWith(monthPrefix)),
     [monthSchedules, monthPrefix],
@@ -71,10 +74,10 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
               used: 0, bonus: 0, cost: 0, workerBreakdown: {}, workerBonusBreakdown: {}, visitCount: 0,
             };
             // 월말 익일 근무는 자정(00시) 기준으로 이번 달 귀속 실근무만 반영한다(월 한도 정합).
-            // 가산·건수·방문비용은 종전대로 시작일 달에 귀속한다.
+            // 가산도 실제 발생 비중으로 분할하고, 건수·방문비용만 시작일 달에 귀속한다.
             const startsThisMonth = s.date.startsWith(monthPrefix);
             const hoursInMonth = getHoursForMonthPrefix(s, monthPrefix);
-            const bonus = startsThisMonth ? (s.bonusHours ?? 0) : 0;
+            const bonus = getBonusHoursForMonthPrefix(s, monthPrefix, holidaySet);
             const durationMin = Math.round((s.hours ?? 0) * 60);
             const visitCost = startsThisMonth
               ? lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices)
@@ -120,7 +123,7 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
             const 복지부Base = service === "활동지원" ? (client.활동지원Voucher?.복지부 ?? 0) : 0;
             if (service === "활동지원" && 복지부Base > 0) {
               carryoverHours = calcActiveSupportCarryover(
-                client.id, 복지부Base, client, historicalSchedules, year, month,
+                client.id, 복지부Base, client, historicalSchedules, year, month, holidaySet,
               );
             }
 
@@ -170,16 +173,19 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
           })
           .sort((a, b) => b.usedHours - a.usedHours);
 
-        // 건수·가산은 시작일 달 기준, 실근무는 자정 분할 후 이번 달 귀속분 기준
+        // 건수는 시작일 달 기준, 실근무·가산은 자정 분할 후 이번 달 귀속분 기준
         const startCs = cs.filter((s) => s.date.startsWith(monthPrefix));
-        const totalBonus = startCs.reduce((sum, s) => sum + (s.bonusHours ?? 0), 0);
+        const totalBonus = cs.reduce(
+          (sum, s) => sum + getBonusHoursForMonthPrefix(s, monthPrefix, holidaySet),
+          0,
+        );
         const totalUsed = cs.reduce((sum, s) => sum + getHoursForMonthPrefix(s, monthPrefix), 0) + totalBonus;
         const totalCost = services.reduce((sum, r) => sum + r.totalCost, 0);
         return { client, totalUsed, totalBonus, totalCount: startCs.length, totalCost, services };
       })
       .filter((s): s is ClientSummary => s !== null)
       .sort((a, b) => b.totalUsed - a.totalUsed);
-  }, [monthStartSchedules, schedulesByClient, clients, historicalSchedules, year, month, monthPrefix, unitPrices, isHolidaySeasonMonth]);
+  }, [monthStartSchedules, schedulesByClient, clients, historicalSchedules, year, month, monthPrefix, unitPrices, isHolidaySeasonMonth, holidaySet]);
 
   // ── 근무자별 실적 집계 ────────────────────────────────────
   // 급여 월 귀속과 동일하게 시작일(문서 date) 기준 — 자정 분할은 대상자 한도에만 적용한다.

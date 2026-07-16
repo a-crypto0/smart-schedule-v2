@@ -1,7 +1,7 @@
 // src/utils/carryover.ts
 // 바우처 이월 및 연간 통계 계산
 
-import { getHoursForMonthPrefix, getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
+import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix, getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
 import type { Schedule, Client } from "@/types";
 
 /**
@@ -23,6 +23,7 @@ export function calcActiveSupportCarryover(
   historicalSchedules: Schedule[],
   targetYear: number,
   targetMonth: number,
+  holidaySet: Set<string> = new Set<string>(),
 ): number {
   const startMonth = client.활동지원CarryoverStartMonth ?? 1; // 미설정 시 1월
   const initial = client.활동지원InitialCarryover ?? 0;
@@ -44,13 +45,13 @@ export function calcActiveSupportCarryover(
     // 월말 익일 근무는 자정(00시) 기준으로 나눠 각 월에 귀속시킨다 — 월 한도 정합.
     // (getHoursForMonthPrefix가 시작일 달/다음 달 귀속분을 함께 처리하므로
     //  date prefix 사전 필터 없이 전 기간에서 해당 월 귀속분을 합산한다.)
-    // 사용 = 실근무(월 귀속) + 가산수당(bonusHours). 가산은 분할하지 않고 시작일 달에 귀속하며,
+    // 사용 = 실근무(월 귀속) + 가산수당(자정 전·후 실제 발생 비중으로 월 귀속).
     // 현황(사용/잔여)과 동일하게 바우처를 소진한다 → 잔여가 그대로 이월된다.
     const used = historicalSchedules
       .filter((s) => s.clientId === clientId && s.service === "활동지원")
       .reduce(
         (sum, s) =>
-          sum + getHoursForMonthPrefix(s, prefix) + (s.date.startsWith(prefix) ? (s.bonusHours ?? 0) : 0),
+          sum + getHoursForMonthPrefix(s, prefix) + getBonusHoursForMonthPrefix(s, prefix, holidaySet),
         0,
       );
 

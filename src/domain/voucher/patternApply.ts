@@ -1,4 +1,5 @@
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
+import { resolvePatternHolidayPolicy, type PatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import type { Pattern, Schedule } from "@/types";
 
 export interface PatternDatePlanInput {
@@ -30,7 +31,7 @@ function getDatesForDayOfWeek(
   year: number,
   month: number,
   dayOfWeek: number,
-  skipHolidays: boolean,
+  holidayPolicy: PatternHolidayPolicy,
   holidaySet: Set<string>,
 ): string[] {
   const dates: string[] = [];
@@ -38,7 +39,14 @@ function getDatesForDayOfWeek(
   while (d.getMonth() === month - 1) {
     if (d.getDay() === dayOfWeek) {
       const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      if (!skipHolidays || !holidaySet.has(dateStr)) dates.push(dateStr);
+      const isHoliday = holidaySet.has(dateStr);
+      if (
+        holidayPolicy === "include" ||
+        (holidayPolicy === "exclude" && !isHoliday) ||
+        (holidayPolicy === "only" && isHoliday)
+      ) {
+        dates.push(dateStr);
+      }
     }
     d.setDate(d.getDate() + 1);
   }
@@ -52,8 +60,9 @@ export function getPatternDates(
   holidaySet: Set<string>,
 ): string[] {
   const days = Array.isArray(pattern.dayOfWeek) ? pattern.dayOfWeek : [pattern.dayOfWeek];
+  const holidayPolicy = resolvePatternHolidayPolicy(pattern);
   return days
-    .flatMap((dow) => getDatesForDayOfWeek(year, month, dow, pattern.skipHolidays, holidaySet))
+    .flatMap((dow) => getDatesForDayOfWeek(year, month, dow, holidayPolicy, holidaySet))
     .sort();
 }
 

@@ -6,9 +6,10 @@
 // 종전대로 시작일 기준 1건이며, 현황(SummaryPanel)·이월(carryover) 등 월 한도
 // 계산에서만 이 헬퍼로 귀속을 나눈다.
 //
-// 가산(bonusHours)·건수·급여(월급여/명세서)는 종전대로 시작일(문서 date) 달에
-// 귀속한다 — 가산 월 귀속 규칙(CLAUDE.md "자정 기준 가산 분할" 참고)과 급여 월
-// 귀속 관행을 바꾸지 않기 위함.
+// 가산(bonusHours)도 현황·바우처 한도 계산에서는 실제 발생 비중으로 자정 분할한다.
+// 건수·급여(월급여/명세서)는 시작일(문서 date) 기준을 유지한다.
+
+import { getBonusMinutesByDate } from "@/domain/schedule/workCalculation";
 
 export interface MonthAttributableSchedule {
   date: string;             // yyyy-MM-dd (근무 시작일)
@@ -16,6 +17,8 @@ export interface MonthAttributableSchedule {
   endTime: string;          // HH:mm
   isOvernightEnd?: boolean; // 익일 종료 여부
   hours?: number;           // 저장된 실근무 시간 (휴게 공제 후)
+  service?: string;
+  bonusHours?: number;
 }
 
 /** "yyyy-MM-dd" → "yyyy-MM-" (월 prefix) */
@@ -78,12 +81,74 @@ export function splitHoursByMonth(
   ];
 }
 
+function roundHours(hours: number): number {
+  return Math.round(hours * 1_000_000) / 1_000_000;
+}
+
+/**
+ * 저장된 최종 가산 합계를 자정 전·후의 실제 가산 발생 비중으로 월별 안분한다.
+ * 공휴일 정보나 서비스가 없는 과거 자료는 자정 전·후 원시 근무시간 비중으로
+ * 대체하며, 두 월의 합은 항상 저장된 bonusHours와 같다.
+ */
+export function splitBonusHoursByMonth(
+  s: MonthAttributableSchedule,
+  holidaySet: Set<string> = new Set<string>(),
+): Array<{ monthPrefix: string; hours: number }> {
+  const bonusHours = s.bonusHours ?? 0;
+  if (!crossesMonthBoundary(s)) {
+    return [{ monthPrefix: monthPrefixOf(s.date), hours: bonusHours }];
+  }
+
+  const nextDate = nextDayStr(s.date);
+  let firstWeight = 0;
+  let secondWeight = 0;
+  if (s.service) {
+    for (const portion of getBonusMinutesByDate({
+      date: s.date,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      service: s.service,
+      isOvernightEnd: s.isOvernightEnd ?? false,
+    }, holidaySet)) {
+      if (portion.date === s.date) firstWeight += portion.bonusMinutes;
+      if (portion.date === nextDate) secondWeight += portion.bonusMinutes;
+    }
+  }
+
+  if (firstWeight + secondWeight <= 0) {
+    firstWeight = 1440 - toMin(s.startTime);
+    secondWeight = toMin(s.endTime);
+  }
+  const totalWeight = firstWeight + secondWeight;
+  if (totalWeight <= 0) {
+    return [{ monthPrefix: monthPrefixOf(s.date), hours: bonusHours }];
+  }
+
+  const firstHours = roundHours(bonusHours * firstWeight / totalWeight);
+  // 뒤 구간은 반올림한 앞 구간을 뺀 잔여로 두어 저장된 총합을 보존한다.
+  const secondHours = bonusHours - firstHours;
+  return [
+    { monthPrefix: monthPrefixOf(s.date), hours: firstHours },
+    { monthPrefix: monthPrefixOf(nextDate), hours: secondHours },
+  ];
+}
+
 /** 해당 월("yyyy-MM-" prefix)에 귀속되는 실근무 시간 */
 export function getHoursForMonthPrefix(
   s: MonthAttributableSchedule,
   monthPrefix: string,
 ): number {
   const entry = splitHoursByMonth(s).find((e) => e.monthPrefix === monthPrefix);
+  return entry?.hours ?? 0;
+}
+
+/** 해당 월("yyyy-MM-" prefix)에 귀속되는 가산 시간 */
+export function getBonusHoursForMonthPrefix(
+  s: MonthAttributableSchedule,
+  monthPrefix: string,
+  holidaySet: Set<string> = new Set<string>(),
+): number {
+  const entry = splitBonusHoursByMonth(s, holidaySet).find((e) => e.monthPrefix === monthPrefix);
   return entry?.hours ?? 0;
 }
 

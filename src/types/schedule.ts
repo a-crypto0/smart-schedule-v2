@@ -82,6 +82,8 @@ export interface Pattern {
   startTime: TimeString;
   endTime: TimeString;
   skipHolidays: boolean;
+  /** 반복 요일과 공휴일의 관계. 미설정 문서는 skipHolidays로 해석한다. */
+  holidayPolicy?: "include" | "exclude" | "only";
   isOvernightEnd?: boolean;  // 익일 종료 여부
   note: string;
   isActive: boolean;

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildMonthPrefix,
   crossesMonthBoundary,
+  getBonusHoursForMonthPrefix,
   getHoursForMonthPrefix,
   getHoursForYearPrefix,
   monthPrefixOf,
+  splitBonusHoursByMonth,
   splitHoursByMonth,
 } from "@/domain/schedule/monthlyAttribution";
 
@@ -112,6 +114,42 @@ describe("getHoursForMonthPrefix", () => {
       { date: "2026-07-10", startTime: "09:00", endTime: "17:00", hours: 8 },
       "2026-07-",
     )).toBe(8);
+  });
+});
+
+describe("splitBonusHoursByMonth / getBonusHoursForMonthPrefix", () => {
+  const shift = {
+    date: "2026-07-31",
+    startTime: "22:00",
+    endTime: "08:00",
+    isOvernightEnd: true,
+    service: "활동지원",
+    hours: 10,
+    bonusHours: 4,
+  };
+
+  it("splits stored bonus by the actual bonus generated before and after midnight", () => {
+    // 평일 야간: 22~24 가산 1h, 00~06 가산 3h.
+    expect(splitBonusHoursByMonth(shift, new Set())).toEqual([
+      { monthPrefix: "2026-07-", hours: 1 },
+      { monthPrefix: "2026-08-", hours: 3 },
+    ]);
+  });
+
+  it("preserves a capped stored total while using holiday-aware segment weights", () => {
+    // 8/1이 공휴일이면 발생 비중은 1:4지만 저장된 일 캡 총합 4h는 그대로 유지한다.
+    const parts = splitBonusHoursByMonth(shift, new Set(["2026-08-01"]));
+    expect(parts).toEqual([
+      { monthPrefix: "2026-07-", hours: 0.8 },
+      { monthPrefix: "2026-08-", hours: 3.2 },
+    ]);
+    expect(parts.reduce((sum, part) => sum + part.hours, 0)).toBe(4);
+  });
+
+  it("returns each month portion and zero for unrelated months", () => {
+    expect(getBonusHoursForMonthPrefix(shift, "2026-07-", new Set())).toBe(1);
+    expect(getBonusHoursForMonthPrefix(shift, "2026-08-", new Set())).toBe(3);
+    expect(getBonusHoursForMonthPrefix(shift, "2026-09-", new Set())).toBe(0);
   });
 });
 

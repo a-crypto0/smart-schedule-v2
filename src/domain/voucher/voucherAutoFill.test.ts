@@ -61,6 +61,29 @@ const baseInput = (over: Partial<VoucherFillInput>): VoucherFillInput => ({
 });
 
 describe("buildVoucherFillPlan — 활동지원 시간", () => {
+  it("월말 익일 근무의 실근무와 가산을 자정 이후 몫만 익월 사용량에 반영한다", () => {
+    const plan = buildVoucherFillPlan(
+      baseInput({
+        year: 2026,
+        month: 8,
+        clients: [client({ serviceLimits: { 활동지원: 40 } })],
+        currentSchedules: [schedule({
+          id: "month-end",
+          date: "2026-07-31",
+          startTime: "22:00",
+          endTime: "08:00",
+          isOvernightEnd: true,
+          hours: 10,
+          bonusHours: 4,
+        })],
+      }),
+    );
+
+    const activity = plan.byClient[0].vouchers.find((voucher) => voucher.kind === "activity")!;
+    expect(activity.used).toBe(11); // 실근무 8h + 평일 야간 가산 3h
+    expect(activity.remaining).toBe(29);
+  });
+
   it("잔여 시간을 과거 조정(금요일 추가) 이력대로 빈 금요일에 채운다", () => {
     const plan = buildVoucherFillPlan(
       baseInput({

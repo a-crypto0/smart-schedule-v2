@@ -179,6 +179,21 @@ function calcSegmentBonuses(input: WorkCalcInput, holidaySet: Set<string>): Segm
   });
 }
 
+/**
+ * 자정 전·후 각 날짜에서 발생한 캡 적용 전 가산 분.
+ * 월 경계 귀속은 저장된 최종 가산 합계를 이 비중으로 안분하므로, 일 4h 캡이나
+ * 같은 날 형제 근무 재배분으로 총합이 줄어도 월별 합은 저장값과 일치한다.
+ */
+export function getBonusMinutesByDate(
+  input: WorkCalcInput,
+  holidaySet: Set<string>,
+): Array<{ date: string; bonusMinutes: number }> {
+  return calcSegmentBonuses(input, holidaySet).map((segment) => ({
+    date: segment.date,
+    bonusMinutes: segment.bonusMin,
+  }));
+}
+
 /** 캡 적용 전 가산 분 합계 (자정 넘김이면 두 세그먼트 합산) */
 function calcUncappedBonusMinutes(input: WorkCalcInput, holidaySet: Set<string>): number {
   return calcSegmentBonuses(input, holidaySet).reduce((s, seg) => s + seg.bonusMin, 0);
