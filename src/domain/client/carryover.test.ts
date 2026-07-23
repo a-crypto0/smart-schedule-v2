@@ -88,41 +88,77 @@ describe("calcActiveSupportCarryover", () => {
     expect(carryover).toBe(7);
   });
 
-  it("accumulates across a year boundary when the cycle starts in the previous year", () => {
-    // 시작월 10월, 2026년 2월 조회 → 2025-10, 2025-11, 2025-12, 2026-01 누적
+  it("does not carry over across the year boundary — resets at January (연도 이월 금지)", () => {
+    // 시작월 10월, 2027년 2월 조회. 전년(2026) 10~12월 잔여는 넘어오지 않고,
+    // 당해 1월(잔여 0)부터 새로 누적한다.
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
       { ...baseClient, 활동지원CarryoverStartMonth: 10, 활동지원InitialCarryover: 0 },
       [
-        schedule({ date: "2025-10-05", service: "활동지원", hours: 30 }), // 10월: 0+40-30=10
-        schedule({ date: "2025-11-05", service: "활동지원", hours: 35 }), // 11월: 10+40-35=15
-        schedule({ date: "2025-12-05", service: "활동지원", hours: 40 }), // 12월: 15+40-40=15
-        schedule({ date: "2026-01-05", service: "활동지원", hours: 50 }), // 1월: 15+40-50=5
+        schedule({ date: "2026-10-05", service: "활동지원", hours: 10 }), // 전년도 → 무시
+        schedule({ date: "2026-11-05", service: "활동지원", hours: 10 }), // 전년도 → 무시
+        schedule({ date: "2026-12-05", service: "활동지원", hours: 10 }), // 전년도 → 무시
+        schedule({ date: "2027-01-05", service: "활동지원", hours: 30 }), // 1월: 0+40-30=10
       ],
-      2026,
+      2027,
       2,
     );
 
-    expect(carryover).toBe(5);
+    // 2월 이월 = 당해 1월 잔여(10)만. 전년도 누적은 반영되지 않는다.
+    expect(carryover).toBe(10);
   });
 
-  it("ignores other clients and services across the year boundary", () => {
+  it("returns 0 in January when the cycle would start in the previous year", () => {
+    // 시작월 10월, 2027년 1월 조회 → 전년도 사이클을 가져오지 않고 1월은 0에서 시작
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 11, 활동지원InitialCarryover: 0 },
+      { ...baseClient, 활동지원CarryoverStartMonth: 10, 활동지원InitialCarryover: 0 },
       [
-        schedule({ date: "2025-11-05", service: "활동지원", hours: 10 }),                 // 카운트
-        schedule({ date: "2025-11-06", service: "방문요양", hours: 30 }),                 // 무시 (다른 서비스)
-        schedule({ date: "2025-12-05", service: "활동지원", hours: 10, clientId: "other" }), // 무시 (다른 대상자)
-        schedule({ date: "2025-12-07", service: "활동지원", hours: 20 }),                 // 카운트
+        schedule({ date: "2026-10-05", service: "활동지원", hours: 5 }),
+        schedule({ date: "2026-12-05", service: "활동지원", hours: 5 }),
       ],
-      2026,
+      2027,
       1,
     );
 
-    // 11월: 0+40-10=30, 12월: 30+40-20=50
+    expect(carryover).toBe(0);
+  });
+
+  it("still accumulates within the same year when the start month is later than January", () => {
+    // 시작월 3월, 2027년 5월 조회 → 같은 해 3·4월만 누적(클램프 없음, 시드 유지)
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      { ...baseClient, 활동지원CarryoverStartMonth: 3, 활동지원InitialCarryover: 2 },
+      [
+        schedule({ date: "2027-03-05", service: "활동지원", hours: 10 }), // 3월: 2+40-10=32
+        schedule({ date: "2027-04-05", service: "활동지원", hours: 20 }), // 4월: 32+40-20=52
+      ],
+      2027,
+      5,
+    );
+
+    expect(carryover).toBe(52);
+  });
+
+  it("ignores other clients and services within the year", () => {
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 },
+      [
+        schedule({ date: "2027-01-05", service: "활동지원", hours: 10 }),                 // 카운트
+        schedule({ date: "2027-01-06", service: "방문요양", hours: 30 }),                 // 무시 (다른 서비스)
+        schedule({ date: "2027-02-05", service: "활동지원", hours: 10, clientId: "other" }), // 무시 (다른 대상자)
+        schedule({ date: "2027-02-07", service: "활동지원", hours: 20 }),                 // 카운트
+      ],
+      2027,
+      3,
+    );
+
+    // 1월: 0+40-10=30, 2월: 30+40-20=50
     expect(carryover).toBe(50);
   });
 
