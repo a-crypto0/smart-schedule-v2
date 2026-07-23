@@ -254,8 +254,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
   const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
 
-  // 지원인력별 색: 명단을 정렬해 색을 배정(같은 명단이면 항상 같은 색). 서비스 모드면 undefined.
-  const workerColorMap = useMemo(() => buildWorkerColorMap(workers.map((w) => w.id)), [workers]);
+  // 지원인력별 색: 한 대상자의 담당 인력끼리는 서로 다른 색을 받도록 대상자 그룹 단위로 배정한다
+  // (대상자 간에는 색이 겹칠 수 있음). 서비스 모드면 undefined.
+  const workerColorMap = useMemo(() => {
+    const workerIds = workers.map((w) => w.id);
+    const workerIdSet = new Set(workerIds);
+    const groups = clients.map((c) => (c.assignedStaffIds ?? []).filter((id) => workerIdSet.has(id)));
+    return buildWorkerColorMap(workerIds, groups);
+  }, [workers, clients]);
   const workerColorsForCards = colorBy === "worker" ? workerColorMap : undefined;
   // 인력색 범례: 현재 화면에 표시 중인 근무자만 (이름 가나다순)
   const visibleWorkerLegend = useMemo(() => {

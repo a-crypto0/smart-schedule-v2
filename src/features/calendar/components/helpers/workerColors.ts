@@ -45,15 +45,54 @@ function hashString(value: string): number {
 }
 
 /**
- * 근무자 id 목록을 정렬해 팔레트 색을 순서대로 배정한다(같은 명단이면 항상 같은 색).
- * 팔레트보다 인력이 많으면 색이 순환한다.
+ * 근무자 id 목록에 팔레트 색을 배정한다(같은 명단이면 항상 같은 색).
+ *
+ * clientWorkerGroups(대상자별 담당 인력 id 목록)를 주면 **한 대상자 안의 인력끼리는
+ * 서로 다른 팔레트 색**을 받도록 배정한다. 대상자마다 앞쪽 인덱스(0,1,2…)부터 채우므로
+ * 서로 다른 대상자끼리는 색이 겹칠 수 있으나(허용), 한 대상자의 4~5명은 확실히 구분된다.
+ * 이미 다른 대상자에서 색을 받은 인력(겸임)은 그 색을 유지하고, 같은 그룹의 나머지는 그 색을 피한다.
+ * 그룹에 속하지 않은 인력은 기존 방식(정렬 후 순차)으로 채운다.
+ *
+ * clientWorkerGroups가 없으면 기존 동작(전체 id 정렬 후 순차 배정, 초과 시 순환)과 동일하다.
  */
-export function buildWorkerColorMap(workerIds: string[]): Map<string, WorkerColor> {
-  const sorted = [...new Set(workerIds)].sort();
-  const map = new Map<string, WorkerColor>();
-  sorted.forEach((id, index) => {
-    map.set(id, WORKER_COLOR_PALETTE[index % WORKER_COLOR_PALETTE.length]);
+export function buildWorkerColorMap(
+  workerIds: string[],
+  clientWorkerGroups?: string[][],
+): Map<string, WorkerColor> {
+  const validIds = new Set(workerIds);
+  const indexById = new Map<string, number>();
+  const paletteSize = WORKER_COLOR_PALETTE.length;
+
+  if (clientWorkerGroups && clientWorkerGroups.length > 0) {
+    for (const group of clientWorkerGroups) {
+      const members = [...new Set(group)].filter((id) => validIds.has(id)).sort();
+      // 이 그룹에서 이미 사용 중인 색 인덱스(겸임 인력이 다른 대상자에서 받은 색 포함)
+      const takenInGroup = new Set<number>();
+      for (const id of members) {
+        const existing = indexById.get(id);
+        if (existing !== undefined) takenInGroup.add(existing);
+      }
+      for (const id of members) {
+        if (indexById.has(id)) continue;
+        let idx = 0;
+        while (takenInGroup.has(idx) && takenInGroup.size < paletteSize) idx += 1;
+        idx %= paletteSize;
+        indexById.set(id, idx);
+        takenInGroup.add(idx);
+      }
+    }
+  }
+
+  // 그룹에 없는 나머지 인력은 기존 방식으로 정렬 후 순차 배정한다.
+  const remaining = [...validIds].filter((id) => !indexById.has(id)).sort();
+  remaining.forEach((id, index) => {
+    indexById.set(id, index % paletteSize);
   });
+
+  const map = new Map<string, WorkerColor>();
+  for (const [id, idx] of indexById) {
+    map.set(id, WORKER_COLOR_PALETTE[idx]);
+  }
   return map;
 }
 

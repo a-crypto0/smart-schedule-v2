@@ -58,7 +58,7 @@ export function WorkerSummaryPanel({ schedules, year, month, workerId, onClose }
               <div className="flex items-center justify-between px-3 py-2 bg-muted/50 border-b border-border">
                 <span className="text-xs font-semibold text-foreground">{c.clientName}</span>
                 <span className="text-xs text-muted-foreground">
-                  <b className="text-foreground">{fmt(c.total)}h</b>
+                  <b className="text-foreground">{fmt(c.hours)}h</b>
                   {c.bonus > 0 && <span className="text-amber-600"> (가산 {fmt(c.bonus)})</span>}
                   {" · "}{c.count}건
                 </span>
@@ -73,7 +73,7 @@ export function WorkerSummaryPanel({ schedules, year, month, workerId, onClose }
                         {s.service}
                       </span>
                       <span className="text-muted-foreground">
-                        {fmt(s.hours + s.bonus)}h
+                        {fmt(s.hours)}h
                         {s.bonus > 0 && <span className="text-amber-600"> (가산 {fmt(s.bonus)})</span>}
                       </span>
                     </div>

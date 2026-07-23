@@ -67,20 +67,19 @@ function calcNightMinutes(startMin: number, endMin: number): number {
 
 /**
  * 근로기준법 제54조 — 4시간마다 30분 휴게
- * 휴게 시간 자체가 raw에 포함되므로 임계값이 4.5h씩 증가:
- *   1회(30분): raw ≥ 4h    → 4h 근무 후 30분; 남은 raw = 3.5h < 4h → 추가 불필요
- *   2회(60분): raw ≥ 8.5h  → 4h + 0.5h(휴게) + 4h 도달 시 2회차
- *   3회(90분): raw ≥ 13h   → 8.5h + 0.5h(휴게) + 4h 도달 시 3회차
+ * 휴게 시간 자체가 raw에 포함되므로 한 단위 = 4h 근무 + 0.5h 휴게 = 4.5h(270분).
+ * n번째 휴게는 span이 (270n − 30)분에 도달하면 발생하므로
+ *   count = floor((raw + 30) / 270), 공제 = 30분 × count.
+ * 상한 없이 비례하므로 13h 이상 장시간 근무도 4h마다 30분씩 계속 공제된다
+ *   (예: 4h→30, 8.5h→60, 13h→90, 17.5h→120, 22h→150, 24h→150분).
  *
  * BREAK_SERVICES(돌봄코치, 일용근로)에만 적용
  * (자부담은 활동지원과 동일하게 휴게 공제 없음 — 바우처 시간 계산)
  */
 export function calcBreakMinutes(rawMin: number, service: string): number {
   if (!BREAK_SERVICES.has(service)) return 0;
-  if (rawMin < 4 * 60) return 0;        // < 4h    → 휴게 없음
-  if (rawMin < 8.5 * 60) return 30;     // 4h~8.5h → 30분
-  if (rawMin < 13 * 60) return 60;      // 8.5h~13h → 60분
-  return 90;                             // 13h~    → 90분
+  if (rawMin < 4 * 60) return 0; // < 4h → 휴게 없음
+  return 30 * Math.floor((rawMin + 30) / 270);
 }
 
 // ── 날짜 분할 ──────────────────────────────────────────────────────────────
@@ -133,7 +132,12 @@ function calcSegmentBonusMinutes(
   // 평일 야간은 종전대로 야간 가산 0.5x를 그대로 인정한다.
   if (TYPE_A_SERVICES.has(service)) {
     if (isHol || isSun) return effectiveSegMin * 0.5;
-    return nightMin * 0.5;
+    // 활동지원(반올림 대상)은 평일 야간 가산도 야간 분을 0.5h 단위로 반올림해
+    // 기본시간과 동일하게 깔끔한 0.25h 배수로 인정한다.
+    const nightBase = HALF_HOUR_ROUNDING_SERVICES.has(service)
+      ? roundMinutesToHalfHour(nightMin)
+      : nightMin;
+    return nightBase * 0.5;
   }
 
   // 그 외 서비스(근로기준법 임금 가산): 야간 가산 + 휴일/일요일 가산을 합산한다.
@@ -167,10 +171,17 @@ function calcSegmentBonuses(input: WorkCalcInput, holidaySet: Set<string>): Segm
   // 휴게 공제는 근무 전체(raw 합계) 기준으로 산정된 뒤, 휴일 가산 계산을 위해
   // 세그먼트별 raw 비율로 안분한다(단일 세그먼트면 그대로 raw - 휴게).
   const breakMin = calcBreakMinutes(totalRaw, input.service);
+  const roundBonusBase = HALF_HOUR_ROUNDING_SERVICES.has(input.service);
   return segs.map((seg) => {
-    const effectiveSegMin = totalRaw > 0
+    const rawEffectiveSegMin = totalRaw > 0
       ? seg.rawMin - breakMin * (seg.rawMin / totalRaw)
       : 0;
+    // 활동지원은 기본시간을 0.5h 단위로 반올림하므로(calcWork), 휴일/일요일 가산도
+    // 같은 반올림된 실근무 기준으로 계산해 가산이 기본시간과 정합되게 한다.
+    // (예: 16:50~17:10 = 20분 → 반올림 30분 → 공휴일 가산 30분*0.5 = 0.25h)
+    const effectiveSegMin = roundBonusBase
+      ? roundMinutesToHalfHour(rawEffectiveSegMin)
+      : rawEffectiveSegMin;
     return {
       date: seg.date,
       startMin: seg.startMin,
@@ -459,4 +470,37 @@ export function getSeniorSessionCount(
     // 실제 근무 또는 공휴일 자동 포함
     return true;
   }).length;
+}
+
+/**
+ * 시니어 평일(월~금) 공휴일 자동 카운트.
+ * 시니어는 공휴일에 근무하지 않으므로, 그 달의 평일 공휴일 중 해당 대상자에게
+ * 시니어 일정이 없는 날의 수를 반환한다. 호출부는 이 수만큼 배정(한도)을 차감해
+ * "근무를 넣지 않아도 공휴일이 회차를 소진한 것"으로 표시한다.
+ * (토·일 공휴일은 시니어 근무일이 아니므로 제외한다.)
+ */
+export function getSeniorHolidayAutoCount(
+  clientId: string,
+  year: number,
+  month: number,
+  schedules: Schedule[],
+  holidaySet: Set<string>,
+): number {
+  const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+  const seniorDates = new Set(
+    schedules
+      .filter((s) => s.clientId === clientId && s.service === "시니어" && s.date.startsWith(monthPrefix))
+      .map((s) => s.date),
+  );
+
+  let count = 0;
+  for (const date of holidaySet) {
+    if (!date.startsWith(monthPrefix)) continue;
+    const [y, mo, d] = date.split("-").map(Number);
+    const weekday = new Date(y, mo - 1, d).getDay(); // 0=일 … 6=토, 1~5 = 월~금
+    if (weekday < 1 || weekday > 5) continue;
+    if (seniorDates.has(date)) continue; // 이미 근무가 있는 공휴일은 실적으로 이미 집계됨
+    count += 1;
+  }
+  return count;
 }

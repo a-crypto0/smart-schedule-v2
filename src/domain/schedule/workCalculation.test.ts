@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   allocateTypeADayBonusMinutes,
   applyTypeADayBonusContext,
+  calcBreakMinutes,
   calcWork,
   getCalendarDisplayHours,
+  getSeniorHolidayAutoCount,
   isTypeABonusService,
   type TypeADayBonusSchedule,
 } from "@/domain/schedule/workCalculation";
+import type { Schedule } from "@/types";
 
 describe("calcWork", () => {
   it("does not add bonus hours for day activity", () => {
@@ -109,6 +112,42 @@ describe("calcWork", () => {
     expect(result.rawMinutes).toBe(44);
     expect(result.effectiveMinutes).toBe(30);
     expect(result.effectiveHours).toBe(0.5);
+  });
+
+  it("rounds activity-support holiday surcharge to match the rounded 0.5h base (16:50~17:10 → 가산 0.25h)", () => {
+    const result = calcWork(
+      {
+        date: "2026-08-17", // 공휴일로 지정
+        startTime: "16:50",
+        endTime: "17:10",
+        service: "활동지원",
+        isOvernightEnd: false,
+      },
+      new Set(["2026-08-17"]),
+    );
+
+    // raw 20분 → 반올림 30분(0.5h) 기준으로 공휴일 가산 계산: 30 * 0.5 = 15분 = 0.25h
+    expect(result.rawMinutes).toBe(20);
+    expect(result.effectiveHours).toBe(0.5);
+    expect(result.bonusMinutes).toBe(15);
+    expect(result.bonusHours).toBe(0.25);
+  });
+
+  it("rounds activity-support weekday night surcharge to the half-hour base (평일 야간도 반올림)", () => {
+    // 2026-08-18(화, 평일·공휴일 아님) 20:00~22:20 → 야간 20분 → 반올림 30분 → 가산 0.25h
+    const result = calcWork(
+      {
+        date: "2026-08-18",
+        startTime: "20:00",
+        endTime: "22:20",
+        service: "활동지원",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.bonusMinutes).toBe(15);
+    expect(result.bonusHours).toBe(0.25);
   });
 
   it("does not stack night + Sunday surcharge for 활동지원 (일요일 00:00~07:00 → 가산 3.5h)", () => {
@@ -493,5 +532,78 @@ describe("applyTypeADayBonusContext", () => {
     };
     const base = calcWork(target, holidays);
     expect(applyTypeADayBonusContext(base, target, [], holidays)).toBe(base);
+  });
+});
+
+describe("calcBreakMinutes (돌봄코치·일용근로 휴게 공제 비례 확장)", () => {
+  it("keeps the existing staircase up to 13h", () => {
+    expect(calcBreakMinutes(3.9 * 60, "돌봄코치")).toBe(0); // < 4h
+    expect(calcBreakMinutes(4 * 60, "돌봄코치")).toBe(30);
+    expect(calcBreakMinutes(8 * 60, "돌봄코치")).toBe(30);
+    expect(calcBreakMinutes(8.5 * 60, "돌봄코치")).toBe(60);
+    expect(calcBreakMinutes(12 * 60, "돌봄코치")).toBe(60); // 기존 테스트와 동일
+    expect(calcBreakMinutes(13 * 60, "돌봄코치")).toBe(90);
+  });
+
+  it("scales beyond 13h instead of capping at 90 minutes", () => {
+    expect(calcBreakMinutes(17.5 * 60, "일용근로")).toBe(120);
+    expect(calcBreakMinutes(22 * 60, "일용근로")).toBe(150);
+    expect(calcBreakMinutes(24 * 60, "일용근로")).toBe(150); // 24h → 2.5h (기존엔 1.5h로 고정됐음)
+    expect(calcBreakMinutes(26.5 * 60, "일용근로")).toBe(180);
+  });
+
+  it("does not deduct break time for non-break services", () => {
+    expect(calcBreakMinutes(24 * 60, "활동지원")).toBe(0);
+    expect(calcBreakMinutes(24 * 60, "자부담")).toBe(0);
+  });
+});
+
+describe("getSeniorHolidayAutoCount (시니어 평일 공휴일 자동 카운트)", () => {
+  const seniorSchedule = (over: Partial<Schedule>): Schedule => ({
+    id: "s-1",
+    date: "2026-08-03",
+    clientId: "client-1",
+    clientName: "대상자 1",
+    service: "시니어",
+    workerId: "worker-1",
+    workerName: "인력 1",
+    startTime: "09:00",
+    endTime: "12:00",
+    hours: 3,
+    note: "",
+    createdBy: "admin-1",
+    updatedBy: "admin-1",
+    createdAt: "2026-08-03T00:00:00.000Z",
+    updatedAt: "2026-08-03T00:00:00.000Z",
+    ...over,
+  });
+
+  it("counts weekday public holidays that have no scheduled senior session", () => {
+    // 2026-08-17은 월요일(광복절 대체) 공휴일. 근무를 안 넣었으므로 자동 카운트 1.
+    const count = getSeniorHolidayAutoCount("client-1", 2026, 8, [], new Set(["2026-08-17"]));
+    expect(count).toBe(1);
+  });
+
+  it("excludes weekend holidays (시니어 근무일 아님)", () => {
+    // 2026-08-15(토) 광복절 — 토요일이라 제외
+    const count = getSeniorHolidayAutoCount("client-1", 2026, 8, [], new Set(["2026-08-15"]));
+    expect(count).toBe(0);
+  });
+
+  it("does not double-count a holiday that already has a senior session", () => {
+    const schedules = [seniorSchedule({ id: "on-holiday", date: "2026-08-17" })];
+    const count = getSeniorHolidayAutoCount("client-1", 2026, 8, schedules, new Set(["2026-08-17"]));
+    expect(count).toBe(0);
+  });
+
+  it("only counts holidays within the requested month", () => {
+    const count = getSeniorHolidayAutoCount(
+      "client-1",
+      2026,
+      8,
+      [],
+      new Set(["2026-08-17", "2026-09-21"]), // 9월 공휴일은 제외
+    );
+    expect(count).toBe(1);
   });
 });

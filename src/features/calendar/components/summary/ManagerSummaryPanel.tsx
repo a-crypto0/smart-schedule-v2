@@ -3,7 +3,7 @@
 "use client";
 import { useMemo, useEffect, useState } from "react";
 import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
-import { getSeniorSessionCount } from "@/domain/schedule/workCalculation";
+import { getSeniorSessionCount, getSeniorHolidayAutoCount } from "@/domain/schedule/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { getDayActivityExtendedHours, getSeoulHolidayExtraHours, isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { buildMonthPrefix, getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
@@ -116,7 +116,9 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
             let seniorSessionCount = 0;
             if (service === "시니어") {
               seniorSessionCount = getSeniorSessionCount(client.id, year, month, cs);
-              limitHours = client.시니어SessionLimit ?? 20;
+              // 평일 공휴일은 근무를 넣지 않아도 회차를 소진한 것으로 보고 배정(한도)에서 차감한다.
+              const holidayAutoCount = getSeniorHolidayAutoCount(client.id, year, month, cs, holidaySet);
+              limitHours = Math.max(0, (client.시니어SessionLimit ?? 20) - holidayAutoCount);
             }
 
             let carryoverHours = 0;
@@ -137,8 +139,9 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
 
             // 다음달 이월 예상 — 잔여와 동일 기준(used = 실근무 + 가산 포함)으로 소진한다.
             // calcActiveSupportCarryover도 가산을 소진하므로, 이 예상값이 다음달 실제 이월과 일치한다.
+            // 단 12월 잔여는 다음 해 1월로 이월되지 않으므로(연도 이월 금지) 예상치를 내지 않는다.
             let nextCarryover = 0;
-            if (service === "활동지원" && 복지부Base > 0) {
+            if (service === "활동지원" && 복지부Base > 0 && month < 12) {
               const nextBalance = (복지부Base + carryoverHours) - used;
               nextCarryover = nextBalance >= 0.5 ? nextBalance : 0;
             }

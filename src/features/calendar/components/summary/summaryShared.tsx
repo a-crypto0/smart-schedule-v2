@@ -123,7 +123,7 @@ export function StatRow({
   );
 }
 
-/** 지원인력별 시간 chip — 가산(추가 수당) 시간이 있으면 함께 표시 (총시간에 포함된 양) */
+/** 지원인력별 시간 chip — 기본시간(가산 제외)을 표시하고, 가산은 별도로 "(가산 N)"으로 병기 */
 export function WorkerChips({
   breakdown,
   bonus,
@@ -137,13 +137,15 @@ export function WorkerChips({
     <div className="flex flex-wrap gap-1 mt-1">
       {entries.map(([name, hours]) => {
         const bonusHours = bonus?.[name] ?? 0;
+        // breakdown은 기본+가산 합계이므로 가산을 빼서 기본시간만 표시한다.
+        const baseHours = hours - bonusHours;
         return (
           <span
             key={name}
             className="px-1.5 py-0.5 rounded bg-muted text-xs text-muted-foreground"
-            title={bonusHours > 0 ? `가산 ${fmt(bonusHours)}h 포함` : undefined}
+            title={bonusHours > 0 ? `기본 ${fmt(baseHours)}h + 가산 ${fmt(bonusHours)}h` : undefined}
           >
-            {name} {fmt(hours)}h
+            {name} {fmt(baseHours)}h
             {bonusHours > 0 && <span className="text-amber-600"> (가산 {fmt(bonusHours)})</span>}
           </span>
         );
