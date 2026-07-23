@@ -16,7 +16,7 @@ import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.s
 import { subscribeHolidays, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
 import { getAssignedClients, getVisibleClientScope, historicalCacheKey } from "@/domain/access/permissions";
-import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
+import { hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
 import {
   readHistoricalScheduleCache,
   SCHEDULE_HISTORY_INVALIDATED_EVENT,
@@ -59,7 +59,7 @@ export function useCalendarData(
       }),
       subscribeTodosByMonthForUser(year, month, user, visibleClientScope, setTodos),
     ];
-    if (canReadAllClients(user)) {
+    if (isCenterViewer(user)) {
       unsubs.push(subscribeHouseCoachShiftsByMonth(year, month, setCoachShifts));
     } else {
       setCoachShifts([]);
@@ -69,7 +69,7 @@ export function useCalendarData(
 
   // 근무 코드 프리셋(모달 프리셋 선택용) — rules상 admin/staff/coach만 읽을 수 있다
   useEffect(() => {
-    if (!canReadAllClients(user)) {
+    if (!isCenterViewer(user)) {
       setCoachConfig(null);
       return;
     }
@@ -82,7 +82,7 @@ export function useCalendarData(
 
   useEffect(() => {
     const unsubs: Array<() => void> = [];
-    if (canReadAllClients(user)) {
+    if (isCenterViewer(user)) {
       unsubs.push(
         subscribeWorkers((all) => {
           setWorkers(all.filter((w) => hasRole(w, "worker")));

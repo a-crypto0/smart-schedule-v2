@@ -373,6 +373,7 @@ export function AccountList() {
         <EditAccountModal
           account={editTarget}
           clients={clients}
+          orgSuggestions={Array.from(new Set(accounts.flatMap((a) => a.organizations ?? []))).sort((a, b) => a.localeCompare(b, "ko"))}
           onClose={() => setEditTarget(null)}
           onResetPassword={() => {
             const target = editTarget;

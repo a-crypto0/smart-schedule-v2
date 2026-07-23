@@ -5,7 +5,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
+import { canReadAllClients, hasAnyRole } from "@/domain/access/roles";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -42,8 +42,8 @@ export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Clie
     cb([]);
     return () => {};
   }
-  // 순수 지원인력(전체 조회 권한 없음)만 담당 대상자로 제한. 겸직(예: 코치)은 전체 조회.
-  if (hasRole(user, "worker") && !canReadAllClients(user)) {
+  // 전체 조회 권한(admin/coach)이 없으면 담당 대상자로 제한 — 사회복지사(staff)·지원인력 모두 담당만.
+  if (!canReadAllClients(user)) {
     const q = query(
       collection(db, COLLECTIONS.CLIENTS),
       where("assignedStaffIds", "array-contains", user.uid),
@@ -200,7 +200,8 @@ export async function createAccount(
   loginId: string,
   password: string,
   name: string,
-  roles: UserRole[]
+  roles: UserRole[],
+  profile?: { organizations?: string[]; memo?: string },
 ): Promise<void> {
   const idToken = await getRequiredIdToken();
   const response = await fetch("/api/admin/accounts", {
@@ -209,7 +210,7 @@ export async function createAccount(
       "Content-Type": "application/json",
       Authorization: `Bearer ${idToken}`,
     },
-    body: JSON.stringify({ loginId, password, name, roles }),
+    body: JSON.stringify({ loginId, password, name, roles, ...profile }),
   });
   if (!response.ok) {
     const error = await response.json();
@@ -219,7 +220,7 @@ export async function createAccount(
 
 export async function updateAccount(
   uid: string,
-  data: { name?: string; roles?: UserRole[] },
+  data: { name?: string; roles?: UserRole[]; organizations?: string[]; memo?: string },
 ): Promise<void> {
   const idToken = await getRequiredIdToken();
   const response = await fetch(`/api/admin/users/${uid}`, {

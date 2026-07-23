@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
 import type React from "react";
-import type { Client, Schedule, Todo } from "@/types";
+import type { Client, Schedule, Todo, Worker } from "@/types";
 
 export function ClientCard({ client, todayHours, upcomingCount }: { client: Client; todayHours: number; upcomingCount: number }) {
   const services = Object.keys(client.serviceLimits ?? {});
@@ -106,6 +106,34 @@ export function TodayTodoCard({ todo, onToggle }: { todo: Todo; onToggle?: (id: 
           <p className="text-xs text-muted-foreground mt-0.5">{todo.startTime}{todo.endTime ? `~${todo.endTime}` : ""}</p>
         )}
       </div>
+    </div>
+  );
+}
+
+export function AssignedWorkerCard({ worker }: { worker: Worker }) {
+  return (
+    <div className="bg-card rounded-xl border border-border/60 shadow-sm p-4">
+      <div className="flex items-center gap-2 mb-1.5">
+        <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-semibold shrink-0">
+          {worker.name.charAt(0)}
+        </div>
+        <span className="font-semibold text-sm text-foreground truncate">{worker.name}</span>
+      </div>
+      {worker.organizations && worker.organizations.length > 0 && (
+        <div className="flex flex-wrap gap-1 mb-1.5">
+          {worker.organizations.map((org) => (
+            <span
+              key={org}
+              className="text-[11px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground border border-border"
+            >
+              {org}
+            </span>
+          ))}
+        </div>
+      )}
+      {worker.memo && (
+        <p className="text-xs text-amber-700 whitespace-pre-wrap leading-5">📝 {worker.memo}</p>
+      )}
     </div>
   );
 }

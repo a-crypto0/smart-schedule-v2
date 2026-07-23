@@ -75,18 +75,23 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
     match /clients/{id} {
-      allow read: if isAdminOrStaff() || isCoach() || (isWorker() && request.auth.uid in resource.data.assignedStaffIds);
+      // 사회복지사(staff)도 담당 대상자만 조회 — 지원인력과 동일하게 assignedStaffIds로 제한. admin/coach는 전체.
+      allow read: if isAdmin() || isCoach() || ((isStaff() || isWorker()) && request.auth.uid in resource.data.assignedStaffIds);
       allow create, update, delete: if false;
     }
     match /schedules/{id} {
-      allow read: if isAdminOrStaff() || isCoach()
+      allow read: if isAdmin() || isCoach()
+        || (isStaff() && assignedToClient(resource.data.clientId))
         || (isWorker()
           && resource.data.workerId == request.auth.uid
           && assignedToClient(resource.data.clientId));
       allow create, update, delete: if false;
     }
     match /todos/{id} {
-      allow read: if isAdminOrStaff() || isCoach() || (isWorker() && resource.data.clientId != null && assignedToClient(resource.data.clientId));
+      // staff는 담당 대상자 할일 + 센터 공통(clientId 없음) 할일. worker는 담당 대상자 할일만.
+      allow read: if isAdmin() || isCoach()
+        || (isStaff() && (resource.data.clientId == null || assignedToClient(resource.data.clientId)))
+        || (isWorker() && resource.data.clientId != null && assignedToClient(resource.data.clientId));
       allow create, update, delete: if false;
     }
     match /houseCoachShifts/{id} {

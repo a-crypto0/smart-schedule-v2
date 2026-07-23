@@ -4,21 +4,24 @@ import { addDays, format, parseISO, startOfDay } from "date-fns";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { findNextShift } from "@/domain/schedule/nextShift";
 import { getAssignedClients, getDefaultClientScope } from "@/domain/access/permissions";
-import { canEditScheduling, isWorkerOnlyUser } from "@/domain/access/roles";
+import { canEditScheduling, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { useAuth } from "@/lib/auth-context";
 import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
-import { subscribeDashboardClientsForUser } from "@/services/settings.service";
+import { subscribeDashboardClientsForUser, subscribeWorkers } from "@/services/settings.service";
 import { subscribeTodosByDateRangeForUser } from "@/services/todo.service";
-import type { Client, Schedule, Todo } from "@/types";
+import type { Client, Schedule, Todo, Worker } from "@/types";
 
 export function useDashboardOverview() {
   const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
+  const [workers, setWorkers] = useState<Worker[]>([]);
   const [clientsLoaded, setClientsLoaded] = useState(false);
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [todosLoaded, setTodosLoaded] = useState(false);
+  // 담당 지원인력 패널은 사회복지사(겸직 관리자 제외)에게만 노출 — 인력 디렉터리도 그때만 구독.
+  const isStaffViewer = hasRole(user, "staff") && !hasRole(user, "admin");
   const today = useMemo(() => new Date(), []);
   const todayStr = format(today, "yyyy-MM-dd");
   const weekEndStr = format(addDays(today, 7), "yyyy-MM-dd");
@@ -30,6 +33,14 @@ export function useDashboardOverview() {
       setClientsLoaded(true);
     });
   }, [user]);
+
+  useEffect(() => {
+    if (!isStaffViewer) {
+      setWorkers([]);
+      return;
+    }
+    return subscribeWorkers(setWorkers);
+  }, [isStaffViewer]);
 
   const clientScope = useMemo(
     () => user ? getDefaultClientScope(user, clients) : [],
@@ -104,6 +115,15 @@ export function useDashboardOverview() {
     return stats;
   }, [assignedClients, todaySchedules, weekSchedules]);
 
+  // 담당 대상자에 연결된 지원인력(worker 역할) — assignedStaffIds ∩ worker 디렉터리. 중복 제거·이름순.
+  const connectedWorkers = useMemo(() => {
+    if (!isStaffViewer) return [];
+    const assignedIds = new Set(assignedClients.flatMap((client) => client.assignedStaffIds ?? []));
+    return workers
+      .filter((worker) => hasRole(worker, "worker") && assignedIds.has(worker.id))
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  }, [assignedClients, workers, isStaffViewer]);
+
   const isWorkerOnly = isWorkerOnlyUser(user);
   const nextShift = useMemo(
     () => isWorkerOnly
@@ -122,6 +142,7 @@ export function useDashboardOverview() {
     today,
     clients,
     assignedClients,
+    connectedWorkers,
     todaySchedules,
     todayTodos,
     weekSchedules,
@@ -133,6 +154,7 @@ export function useDashboardOverview() {
     incompleteTodos: todayTodos.filter((todo) => !todo.isDone).length,
     canWrite: canEditScheduling(user),
     isWorkerOnly,
+    isStaffViewer,
     nextShift,
     handleTodoToggle,
     isLoading: !(clientsLoaded && schedulesLoaded && todosLoaded),

@@ -24,6 +24,10 @@ export interface AppUser {
   approvalStatus?: "pending" | "approved";
   approvedAt?: ISOTimestamp;
   approvedBy?: string; // 승인한 관리자 uid
+  // 지원인력 소속(제공기관). 한 사람이 여러 대상자를 담당하며 여러 기관에 소속될 수 있어 배열이다.
+  organizations?: string[];
+  // 근무표 작성 시 참고할 자유 메모(예: "수요일은 17시까지만 근무 가능"). 관리자가 편집, 사회복지사가 열람.
+  memo?: string;
   createdAt: ISOTimestamp;
 }
 
@@ -33,5 +37,8 @@ export interface Worker {
   role: UserRole;
   roles?: UserRole[];
   isActive: boolean;
+  // AppUser에서 denormalize 없이 그대로 전달되는 소속/메모(디렉터리 표시용).
+  organizations?: string[];
+  memo?: string;
   createdAt: ISOTimestamp;
 }

@@ -21,7 +21,7 @@ import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.se
 import { toggleTodoDone, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
 import { getCalendarSelectAllClientIds, isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
-import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
+import { canEditScheduling, canReadAllClients, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
@@ -89,7 +89,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules,
   } = useCalendarData(user, year, month, selectedClientIds);
   const canWrite = canEditScheduling(user);
-  const canViewCenterWideTodos = canReadAllClients(user);
+  const canViewCenterWideTodos = isCenterViewer(user);
   // 세션 실행취소 스택(수정 되돌리기) — 로직은 useUndoStack로 분리(동작 불변).
   const { undoCount, undoing, pushUndo, handleUndo } = useUndoStack({
     user,
@@ -156,22 +156,26 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const authFilteredSchedules = useMemo(() => {
     if (!user) return [];
     if (canReadAllClients(user)) {
-      return schedules; // 모든 일정 조회 가능
+      return schedules; // admin/coach: 모든 일정 조회 가능
     }
-    if (hasRole(user, "worker")) {
-      return schedules.filter((s) => s.workerId === user.uid); // 자신의 근무 일정만
+    if (isWorkerOnlyUser(user)) {
+      return schedules.filter((s) => s.workerId === user.uid); // 순수 지원인력: 자신의 근무만
     }
-    return [];
-  }, [schedules, user]);
+    // 사회복지사(및 staff 겸직): 담당 대상자의 근무만
+    const assignedIds = new Set(
+      clients.filter((c) => c.assignedStaffIds?.includes(user.uid)).map((c) => c.id),
+    );
+    return schedules.filter((s) => assignedIds.has(s.clientId));
+  }, [schedules, user, clients]);
 
   // 권한 기반 필터링된 할일
   const authFilteredTodos = useMemo(() => {
     if (!user) return [];
     if (canReadAllClients(user)) {
-      return todos; // 모든 할일 조회 가능
+      return todos; // admin/coach: 모든 할일 조회 가능
     }
-    if (hasRole(user, "worker")) {
-      // 담당 대상자의 할일 중 근무시간과 겹치는 것만
+    if (isWorkerOnlyUser(user)) {
+      // 순수 지원인력: 담당 대상자의 할일 중 근무시간과 겹치는 것만
       return todos.filter((t) => {
         const isAssigned = t.clientId && clients.some(
           (c) => c.id === t.clientId && c.assignedStaffIds?.includes(user.uid!)
@@ -180,7 +184,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         return isTimeOverlap(workerSchedules, t.startTime, t.endTime);
       });
     }
-    return [];
+    // 사회복지사: 센터 공통(clientId 없음) + 담당 대상자 할일
+    const assignedIds = new Set(
+      clients.filter((c) => c.assignedStaffIds?.includes(user.uid)).map((c) => c.id),
+    );
+    return todos.filter((t) => !t.clientId || assignedIds.has(t.clientId));
   }, [todos, user, clients, workerSchedules]);
 
   // Filtered data (기존 필터 + 권한 필터링)
@@ -512,7 +520,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         clientSelectAllIds={selectAllClientIds}
         clientSelectAllLabel={isStaffSelectAll ? "담당 대상자 전체 선택" : "전체 대상자 선택"}
         isWorkerOnly={isWorkerOnly}
-        canFilterWorkers={canReadAllClients(user)}
+        canFilterWorkers={isCenterViewer(user)}
         showLegend={showLegend}
         colorBy={colorBy}
         onClientChange={setFilterClients}

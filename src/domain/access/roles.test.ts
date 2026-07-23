@@ -7,6 +7,7 @@ import {
   getUserRoles,
   hasAnyRole,
   hasRole,
+  isCenterViewer,
   isWorkerOnlyUser,
   normalizeRoles,
   primaryRole,
@@ -16,6 +17,8 @@ type Bearer = { role?: UserRole; roles?: UserRole[] };
 
 const coachWorker: Bearer = { role: "coach", roles: ["coach", "worker"] };
 const staffWorker: Bearer = { role: "staff", roles: ["staff", "worker"] };
+const pureStaff: Bearer = { role: "staff", roles: ["staff"] };
+const pureCoach: Bearer = { role: "coach", roles: ["coach"] };
 const legacyWorker: Bearer = { role: "worker" };
 
 describe("getUserRoles", () => {
@@ -62,6 +65,21 @@ describe("capability helpers", () => {
   it("treats staff+worker as an editor", () => {
     expect(canEditScheduling(staffWorker)).toBe(true);
     expect(hasRole(staffWorker, "worker")).toBe(true);
+  });
+
+  it("excludes staff from full-client read (담당 대상자만 조회)", () => {
+    // canReadAllClients는 admin/coach만 — staff는 담당 대상자로 제한
+    expect(canReadAllClients(pureStaff)).toBe(false);
+    expect(canReadAllClients(staffWorker)).toBe(false);
+    expect(canReadAllClients(pureCoach)).toBe(true);
+  });
+
+  it("treats admin/staff/coach as center viewers (worker-only UI가 아님)", () => {
+    expect(isCenterViewer(pureStaff)).toBe(true);
+    expect(isCenterViewer(staffWorker)).toBe(true);
+    expect(isCenterViewer(pureCoach)).toBe(true);
+    expect(isCenterViewer(legacyWorker)).toBe(false);
+    expect(isCenterViewer(null)).toBe(false);
   });
 
   it("identifies worker-only users (no full-read roles)", () => {

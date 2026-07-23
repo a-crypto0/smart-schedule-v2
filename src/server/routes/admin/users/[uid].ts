@@ -4,6 +4,7 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { normalizeRoles, primaryRole } from "@/domain/access/roles";
+import { sanitizeMemo, sanitizeOrganizations } from "@/domain/access/accountProfile";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 
 export const runtime = "nodejs";
@@ -17,7 +18,7 @@ export async function PATCH(
     const { uid } = await params;
     const body = await readJsonBody(request);
 
-    const update: { name?: string; roles?: string[]; role?: string } = {};
+    const update: { name?: string; roles?: string[]; role?: string; organizations?: string[]; memo?: string } = {};
 
     if (body.name !== undefined) {
       if (typeof body.name !== "string" || body.name.trim().length === 0 || body.name.trim().length > 100) {
@@ -35,7 +36,20 @@ export async function PATCH(
       update.role = primaryRole({ roles })!;
     }
 
-    if (update.name === undefined && update.roles === undefined) {
+    // 소속(제공기관)·메모 — 값이 오면 정제해 덮어씀(빈 값이면 초기화).
+    if (body.organizations !== undefined) {
+      update.organizations = sanitizeOrganizations(body.organizations);
+    }
+    if (body.memo !== undefined) {
+      update.memo = sanitizeMemo(body.memo);
+    }
+
+    if (
+      update.name === undefined
+      && update.roles === undefined
+      && update.organizations === undefined
+      && update.memo === undefined
+    ) {
       throw new Error("invalid-empty-update");
     }
 

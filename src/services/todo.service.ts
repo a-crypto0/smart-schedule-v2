@@ -6,7 +6,7 @@ import {
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { canReadAllClients } from "@/domain/access/roles";
+import { isCenterViewer } from "@/domain/access/roles";
 import type { AppUser, Todo } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -72,7 +72,7 @@ export function subscribeTodosByDateRangeForUser(
 }
 
 function canReadCenterWideTodos(user: AppUser): boolean {
-  return canReadAllClients(user); // admin / staff / coach
+  return isCenterViewer(user); // admin / staff / coach — 센터 공통(clientId=null) 할일 조회
 }
 
 function subscribeTodosForClients(

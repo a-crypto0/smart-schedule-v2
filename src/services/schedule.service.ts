@@ -6,15 +6,15 @@ import {
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { canReadAllClients, hasRole } from "@/domain/access/roles";
+import { hasRole, isCenterViewer } from "@/domain/access/roles";
 import type { AppUser, Schedule, ScheduleWriteInput } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { invalidateHistoricalScheduleCache } from "@/utils/scheduleHistoryCache";
 
-/** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 전체 조회 권한이 있으면 false) */
+/** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 상급 뷰어 권한이 있으면 false) */
 function isWorkerScoped(user: AppUser): boolean {
-  return hasRole(user, "worker") && !canReadAllClients(user);
+  return hasRole(user, "worker") && !isCenterViewer(user);
 }
 
 const IN_QUERY_CHUNK_SIZE = 10;

@@ -6,14 +6,14 @@ import { canReadAllClients, getUserRoles, hasAnyRole, hasRole } from "@/domain/a
  */
 export function canViewClient(user: AppUser | null, clientId: string, clients: Client[]): boolean {
   if (!user) return false;
-  // admin/staff/coach: 모든 클라이언트 조회 가능
+  // admin/coach: 모든 클라이언트 조회 가능
   if (canReadAllClients(user)) return true;
 
   const client = clients.find((c) => c.id === clientId);
   if (!client) return false;
 
-  // worker: 담당 클라이언트만 조회 가능
-  if (hasRole(user, "worker")) {
+  // staff/worker: 담당 클라이언트만 조회 가능
+  if (hasAnyRole(user, ["staff", "worker"])) {
     return client.assignedStaffIds?.includes(user.uid!) ?? false;
   }
 

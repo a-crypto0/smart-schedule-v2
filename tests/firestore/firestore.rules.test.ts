@@ -163,6 +163,9 @@ beforeEach(async () => {
       }),
       setDoc(doc(db, "schedules", "schedule-for-worker-2"), scheduleFor("other-client", "worker-2")),
       setDoc(doc(db, "schedules", "s1"), scheduleFor("assigned-client")),
+      setDoc(doc(db, "todos", "todo-assigned"), todoFor("assigned-client")),
+      setDoc(doc(db, "todos", "todo-other"), todoFor("other-client")),
+      setDoc(doc(db, "todos", "todo-center"), todoFor(null)),
       setDoc(doc(db, "houseCoachShifts", "shift-1"), shiftFor()),
       setDoc(doc(db, "patterns", "assigned-pattern"), {
         clientId: "assigned-client", isActive: true,
@@ -214,6 +217,40 @@ describe("schedule and pattern permissions", () => {
       where("clientId", "in", ["assigned-client"]),
     )));
     await assertFails(getDocs(collection(staffDb, "patterns")));
+  });
+});
+
+describe("staff read scope (담당 대상자로 제한)", () => {
+  it("lets staff read only assigned clients, schedules, and todos", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    // 담당 대상자·근무·할일 — 조회 허용
+    await assertSucceeds(getDoc(doc(staffDb, "clients", "assigned-client")));
+    await assertSucceeds(getDoc(doc(staffDb, "schedules", "s1")));
+    await assertSucceeds(getDoc(doc(staffDb, "todos", "todo-assigned")));
+    // 센터 공통(clientId 없음) 할일 — 사회복지사는 조회 허용
+    await assertSucceeds(getDoc(doc(staffDb, "todos", "todo-center")));
+    // 비담당 대상자·근무·할일 — 조회 거부
+    await assertFails(getDoc(doc(staffDb, "clients", "other-client")));
+    await assertFails(getDoc(doc(staffDb, "schedules", "schedule-for-worker-2")));
+    await assertFails(getDoc(doc(staffDb, "todos", "todo-other")));
+  });
+
+  it("requires staff client listeners to be constrained to assigned clients", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "clients"),
+      where("assignedStaffIds", "array-contains", "staff-1"),
+    )));
+    // 담당 필터 없는 전체 목록 조회는 거부(비담당 문서 포함 → 규칙 위반)
+    await assertFails(getDocs(collection(staffDb, "clients")));
+  });
+
+  it("still lets admin and coach read all clients and schedules", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
+    await assertSucceeds(getDoc(doc(adminDb, "clients", "other-client")));
+    await assertSucceeds(getDoc(doc(coachDb, "clients", "other-client")));
+    await assertSucceeds(getDoc(doc(coachDb, "schedules", "schedule-for-worker-2")));
   });
 });
 
