@@ -37,27 +37,30 @@ export function subscribeInactiveClients(cb: (clients: Client[]) => void): Unsub
   );
 }
 
+// 전체 조회 권한이 없는 사용자용 스코프 쿼리:
+// 사회복지사(팀 설정됨) → 본인 팀 대상자, 그 외(팀 없는 staff·지원인력) → 담당 대상자.
+function subscribeScopedClients(user: AppUser, cb: (clients: Client[]) => void, label: string): Unsubscribe {
+  const teams = user.teams ?? [];
+  const useTeams = hasRole(user, "staff") && teams.length > 0;
+  const q = useTeams
+    ? query(collection(db, COLLECTIONS.CLIENTS), where("team", "in", teams), where("isActive", "==", true))
+    : query(collection(db, COLLECTIONS.CLIENTS), where("assignedStaffIds", "array-contains", user.uid), where("isActive", "==", true));
+  return onSnapshot(q,
+    (snap) => cb(snap.docs
+      .map((d) => ({ id: d.id, ...d.data() } as Client))
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"))),
+    (err) => notifySubscriptionError(label, err),
+  );
+}
+
 export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Client[]) => void): Unsubscribe {
   if (!user) {
     cb([]);
     return () => {};
   }
-  // 순수 지원인력(전체 조회 권한 없음)만 담당 대상자로 제한. 겸직(예: 코치)은 전체 조회.
-  if (hasRole(user, "worker") && !canReadAllClients(user)) {
-    const q = query(
-      collection(db, COLLECTIONS.CLIENTS),
-      where("assignedStaffIds", "array-contains", user.uid),
-      where("isActive", "==", true),
-    );
-    return onSnapshot(q,
-      (snap) => {
-        const clients = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() } as Client))
-          .sort((a, b) => a.name.localeCompare(b.name, "ko"));
-        cb(clients);
-      },
-      (err) => notifySubscriptionError("subscribeClientsForUser", err)
-    );
+  // admin/coach는 전체. 사회복지사는 팀(설정 시)·담당, 지원인력은 담당만.
+  if (!canReadAllClients(user)) {
+    return subscribeScopedClients(user, cb, "subscribeClientsForUser");
   }
   return subscribeClients(cb);
 }
@@ -67,22 +70,9 @@ export function subscribeDashboardClientsForUser(user: AppUser | null, cb: (clie
     cb([]);
     return () => {};
   }
-  // 전체 조회 권한(admin/coach)이 없으면 담당 대상자로 제한
+  // 전체 조회 권한(admin/coach)이 없으면 스코프 제한 — 사회복지사는 팀(설정 시)·담당, 지원인력은 담당.
   if (!hasAnyRole(user, ["admin", "coach"])) {
-    const q = query(
-      collection(db, COLLECTIONS.CLIENTS),
-      where("assignedStaffIds", "array-contains", user.uid),
-      where("isActive", "==", true),
-    );
-    return onSnapshot(q,
-      (snap) => {
-        const clients = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() } as Client))
-          .sort((a, b) => a.name.localeCompare(b.name, "ko"));
-        cb(clients);
-      },
-      (err) => notifySubscriptionError("subscribeDashboardClientsForUser", err),
-    );
+    return subscribeScopedClients(user, cb, "subscribeDashboardClientsForUser");
   }
   return subscribeClients(cb);
 }
@@ -200,7 +190,8 @@ export async function createAccount(
   loginId: string,
   password: string,
   name: string,
-  roles: UserRole[]
+  roles: UserRole[],
+  profile?: { organizations?: string[]; memo?: string },
 ): Promise<void> {
   const idToken = await getRequiredIdToken();
   const response = await fetch("/api/admin/accounts", {
@@ -209,7 +200,7 @@ export async function createAccount(
       "Content-Type": "application/json",
       Authorization: `Bearer ${idToken}`,
     },
-    body: JSON.stringify({ loginId, password, name, roles }),
+    body: JSON.stringify({ loginId, password, name, roles, ...profile }),
   });
   if (!response.ok) {
     const error = await response.json();
@@ -219,7 +210,7 @@ export async function createAccount(
 
 export async function updateAccount(
   uid: string,
-  data: { name?: string; roles?: UserRole[] },
+  data: { name?: string; roles?: UserRole[]; teams?: string[]; organizations?: string[]; memo?: string },
 ): Promise<void> {
   const idToken = await getRequiredIdToken();
   const response = await fetch(`/api/admin/users/${uid}`, {

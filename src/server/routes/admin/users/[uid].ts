@@ -1,25 +1,31 @@
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
-import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin";
+import { getAdminAuth, getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
-import { normalizeRoles, primaryRole } from "@/domain/access/roles";
+import { hasRole, normalizeRoles, primaryRole } from "@/domain/access/roles";
+import { sanitizeMemo, sanitizeOrganizations } from "@/domain/access/accountProfile";
+import { sanitizeTeamList } from "@/domain/team/teamConfig";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
+import type { UserRole } from "@/types";
 
 export const runtime = "nodejs";
 
+// 이름·역할·팀 = 관리자 전용. 소속·메모 = 관리자 또는 사회복지사(지원인력 대상)도 편집 가능.
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ uid: string }> },
 ) {
   try {
-    const actor = await requireAdmin(request.headers.get("authorization"));
+    const actor = await requireScheduleEditor(request.headers.get("authorization"));
+    const isAdminActor = actor.role === "admin";
     const { uid } = await params;
     const body = await readJsonBody(request);
 
-    const update: { name?: string; roles?: string[]; role?: string } = {};
+    const update: { name?: string; roles?: string[]; role?: string; teams?: string[]; organizations?: string[]; memo?: string } = {};
 
     if (body.name !== undefined) {
+      if (!isAdminActor) throw new Error("admin-required");
       if (typeof body.name !== "string" || body.name.trim().length === 0 || body.name.trim().length > 100) {
         throw new Error("invalid-name");
       }
@@ -27,6 +33,7 @@ export async function PATCH(
     }
 
     if (body.roles !== undefined) {
+      if (!isAdminActor) throw new Error("admin-required");
       const roles = normalizeRoles(body.roles);
       if (roles.length === 0) throw new Error("invalid-roles");
       // 관리자 본인의 관리자 역할 제거 방지 (셀프 락아웃 방지)
@@ -35,7 +42,27 @@ export async function PATCH(
       update.role = primaryRole({ roles })!;
     }
 
-    if (update.name === undefined && update.roles === undefined) {
+    // 사회복지사 팀 — 관리자 전용.
+    if (body.teams !== undefined) {
+      if (!isAdminActor) throw new Error("admin-required");
+      update.teams = sanitizeTeamList(body.teams);
+    }
+
+    // 소속(제공기관)·메모 — 관리자 또는 사회복지사. 값이 오면 정제해 덮어씀(빈 값이면 초기화).
+    if (body.organizations !== undefined) {
+      update.organizations = sanitizeOrganizations(body.organizations);
+    }
+    if (body.memo !== undefined) {
+      update.memo = sanitizeMemo(body.memo);
+    }
+
+    if (
+      update.name === undefined
+      && update.roles === undefined
+      && update.teams === undefined
+      && update.organizations === undefined
+      && update.memo === undefined
+    ) {
       throw new Error("invalid-empty-update");
     }
 
@@ -43,6 +70,11 @@ export async function PATCH(
     const userRef = adminDb.collection("users").doc(uid);
     const userSnap = await userRef.get();
     if (!userSnap.exists) throw new Error("user-not-found");
+
+    // 사회복지사는 지원인력(worker) 계정의 소속·메모만 편집 가능.
+    if (!isAdminActor && !hasRole(userSnap.data() as { role?: UserRole; roles?: UserRole[] }, "worker")) {
+      throw new Error("worker-target-required");
+    }
 
     const adminAuth = getAdminAuth();
     const authUser = update.name !== undefined ? await adminAuth.getUser(uid) : null;
@@ -54,7 +86,7 @@ export async function PATCH(
     batch.update(userRef, update);
     batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
       action: "admin.account.update",
-      actor: { ...actor, role: "admin" },
+      actor,
       target,
       timestamp: now,
     }));

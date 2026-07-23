@@ -44,13 +44,22 @@ export function primaryRole(user: RoleBearer): UserRole | undefined {
 // ── 역량(capability) 헬퍼 — 합집합 의미 ─────────────────────────────
 /** 근무/할일/패턴 등 운영 데이터를 생성·수정할 수 있는가 (admin 또는 staff) */
 export const canEditScheduling = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "staff"]);
-/** 센터 전체 클라이언트/근무/할일을 조회할 수 있는가 (admin/staff/coach) */
-export const canReadAllClients = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "staff", "coach"]);
+/**
+ * 센터 전체 클라이언트/근무/할일을 조회할 수 있는가 (admin/coach).
+ * 사회복지사(staff)는 담당 대상자만 조회하므로 제외한다 — 담당 여부는 assignedStaffIds로 판정.
+ */
+export const canReadAllClients = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "coach"]);
+/**
+ * worker 전용(본인 근무 중심) UI가 아닌 상급 뷰어인가 (admin/staff/coach).
+ * 주거코치 근무/설정·인력 디렉터리·센터 공통 할일 등 "담당 대상자 데이터가 아닌" 조회 게이트에 쓴다.
+ * (전체 대상자 데이터 조회는 canReadAllClients, 담당 대상자만 보는 staff는 여기 포함되지만 canReadAllClients엔 미포함.)
+ */
+export const isCenterViewer = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "staff", "coach"]);
 /** 계정/설정 관리 권한 (admin) */
 export const canManageAccounts = (user: RoleBearer): boolean => hasRole(user, "admin");
 /** 전체 조회 권한이 없는 순수 지원인력 — 본인 근무 중심 UI(아젠다 기본, 다음 근무 강조)를 보여줄 대상 */
 export const isWorkerOnlyUser = (user: RoleBearer): boolean =>
-  hasRole(user, "worker") && !canReadAllClients(user);
+  hasRole(user, "worker") && !isCenterViewer(user);
 
 /**
  * 임의의 입력을 유효한 역할 배열로 정규화.

@@ -2,6 +2,7 @@ import { SERVICES } from "@/constants";
 import type { Client } from "@/types";
 import { MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { sanitizeTeamName } from "@/domain/team/teamConfig";
 
 export const MAX_CLIENT_BATCH_SIZE = 200;
 
@@ -27,12 +28,14 @@ export const CLIENT_DELETE_FIELDS = [
   "장기요양MonthlyAmount",
   "돌봄코치AnnualLimit",
   "splitBonusAtMidnight",
+  "team",
 ] as const;
 
 const CLIENT_ADMIN_MUTATION_FIELDS = [
   "name",
   "assignedStaffIds",
   "isActive",
+  "team",
   "시니어SessionLimit",
   ...CLIENT_SERVICE_SETTING_FIELDS,
 ] as const;
@@ -168,6 +171,12 @@ function sanitizeClientData(value: unknown): Partial<Client> {
         }
         result.시니어SessionLimit = fieldValue;
         break;
+      case "team": {
+        const team = sanitizeTeamName(fieldValue);
+        if (team === undefined) throw new Error("invalid-client-input");
+        result.team = team;
+        break;
+      }
     }
   });
 

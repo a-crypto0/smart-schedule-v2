@@ -20,8 +20,8 @@ import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
 import { toggleTodoDone, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
-import { getCalendarSelectAllClientIds, isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
-import { canEditScheduling, canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
+import { getCalendarSelectAllClientIds, getViewableClients, isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
+import { canEditScheduling, canReadAllClients, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
@@ -38,6 +38,7 @@ import type {
 import { CalendarCommandBar } from "@/features/calendar/components/CalendarCommandBar";
 import { CalendarFilterBar } from "@/features/calendar/components/CalendarFilterBar";
 import { AssignedClientFilterBar } from "@/features/calendar/components/AssignedClientFilterBar";
+import { TeamFilterBar } from "@/features/calendar/components/TeamFilterBar";
 import { CalendarViews } from "@/features/calendar/components/CalendarViews";
 import { CalendarSummaryDock } from "@/features/calendar/components/CalendarSummaryDock";
 import { CalendarBulkPanels } from "@/features/calendar/components/CalendarBulkPanels";
@@ -89,7 +90,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules,
   } = useCalendarData(user, year, month, selectedClientIds);
   const canWrite = canEditScheduling(user);
-  const canViewCenterWideTodos = canReadAllClients(user);
+  const canViewCenterWideTodos = isCenterViewer(user);
   // 세션 실행취소 스택(수정 되돌리기) — 로직은 useUndoStack로 분리(동작 불변).
   const { undoCount, undoing, pushUndo, handleUndo } = useUndoStack({
     user,
@@ -107,6 +108,19 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     () => (user ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid)) : []),
     [clients, user],
   );
+  // 팀 단위 열람 — 로드된 대상자에서 팀별로 묶는다(사회복지사는 본인 팀, 관리자는 전체 팀).
+  const teamGroups = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const c of clients) {
+      if (!c.team) continue;
+      const arr = map.get(c.team);
+      if (arr) arr.push(c.id);
+      else map.set(c.team, [c.id]);
+    }
+    return [...map.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0], "ko"))
+      .map(([name, clientIds]) => ({ name, clientIds }));
+  }, [clients]);
   const selectAllClientIds = useMemo(
     () => getCalendarSelectAllClientIds(user, clients),
     [clients, user],
@@ -156,22 +170,24 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const authFilteredSchedules = useMemo(() => {
     if (!user) return [];
     if (canReadAllClients(user)) {
-      return schedules; // 모든 일정 조회 가능
+      return schedules; // admin/coach: 모든 일정 조회 가능
     }
-    if (hasRole(user, "worker")) {
-      return schedules.filter((s) => s.workerId === user.uid); // 자신의 근무 일정만
+    if (isWorkerOnlyUser(user)) {
+      return schedules.filter((s) => s.workerId === user.uid); // 순수 지원인력: 자신의 근무만
     }
-    return [];
-  }, [schedules, user]);
+    // 사회복지사(및 staff 겸직): 담당 ∪ 팀 대상자의 근무만
+    const viewableIds = new Set(getViewableClients(user, clients).map((c) => c.id));
+    return schedules.filter((s) => viewableIds.has(s.clientId));
+  }, [schedules, user, clients]);
 
   // 권한 기반 필터링된 할일
   const authFilteredTodos = useMemo(() => {
     if (!user) return [];
     if (canReadAllClients(user)) {
-      return todos; // 모든 할일 조회 가능
+      return todos; // admin/coach: 모든 할일 조회 가능
     }
-    if (hasRole(user, "worker")) {
-      // 담당 대상자의 할일 중 근무시간과 겹치는 것만
+    if (isWorkerOnlyUser(user)) {
+      // 순수 지원인력: 담당 대상자의 할일 중 근무시간과 겹치는 것만
       return todos.filter((t) => {
         const isAssigned = t.clientId && clients.some(
           (c) => c.id === t.clientId && c.assignedStaffIds?.includes(user.uid!)
@@ -180,7 +196,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         return isTimeOverlap(workerSchedules, t.startTime, t.endTime);
       });
     }
-    return [];
+    // 사회복지사: 센터 공통(clientId 없음) + 담당 ∪ 팀 대상자 할일
+    const viewableIds = new Set(getViewableClients(user, clients).map((c) => c.id));
+    return todos.filter((t) => !t.clientId || viewableIds.has(t.clientId));
   }, [todos, user, clients, workerSchedules]);
 
   // Filtered data (기존 필터 + 권한 필터링)
@@ -512,7 +530,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         clientSelectAllIds={selectAllClientIds}
         clientSelectAllLabel={isStaffSelectAll ? "담당 대상자 전체 선택" : "전체 대상자 선택"}
         isWorkerOnly={isWorkerOnly}
-        canFilterWorkers={canReadAllClients(user)}
+        canFilterWorkers={isCenterViewer(user)}
         showLegend={showLegend}
         colorBy={colorBy}
         onClientChange={setFilterClients}
@@ -528,6 +546,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           clients={myClients}
           selectedIds={filterClients}
           onToggle={toggleClientFilter}
+          onClear={() => setFilterClients([])}
+        />
+      )}
+      {!isWorkerOnly && teamGroups.length > 0 && (
+        <TeamFilterBar
+          teams={teamGroups}
+          selectedIds={filterClients}
+          onSelectTeam={(ids) => setFilterClients(ids)}
           onClear={() => setFilterClients([])}
         />
       )}

@@ -132,7 +132,7 @@ beforeEach(async () => {
         uid: "admin-1", role: "admin", roles: ["admin"], isActive: true, name: "Admin",
       }),
       setDoc(doc(db, "users", "staff-1"), {
-        uid: "staff-1", role: "staff", roles: ["staff"], isActive: true, name: "Staff",
+        uid: "staff-1", role: "staff", roles: ["staff"], isActive: true, name: "Staff", teams: ["1팀"],
       }),
       setDoc(doc(db, "users", "coach-1"), {
         uid: "coach-1", role: "coach", roles: ["coach"], isActive: true, name: "Coach",
@@ -161,8 +161,21 @@ beforeEach(async () => {
         assignedStaffIds: ["worker-2"],
         isActive: true,
       }),
+      // 팀 열람 테스트용: staff-1은 1팀 소속(위 users 시드). team1은 담당 아님이지만 팀으로 열람 가능.
+      setDoc(doc(db, "clients", "team1-client"), {
+        name: "Team1", assignedStaffIds: [], isActive: true, team: "1팀",
+      }),
+      setDoc(doc(db, "clients", "team2-client"), {
+        name: "Team2", assignedStaffIds: [], isActive: true, team: "2팀",
+      }),
       setDoc(doc(db, "schedules", "schedule-for-worker-2"), scheduleFor("other-client", "worker-2")),
       setDoc(doc(db, "schedules", "s1"), scheduleFor("assigned-client")),
+      setDoc(doc(db, "schedules", "s-team1"), scheduleFor("team1-client", "worker-2")),
+      setDoc(doc(db, "schedules", "s-team2"), scheduleFor("team2-client", "worker-2")),
+      setDoc(doc(db, "todos", "todo-assigned"), todoFor("assigned-client")),
+      setDoc(doc(db, "todos", "todo-other"), todoFor("other-client")),
+      setDoc(doc(db, "todos", "todo-team1"), todoFor("team1-client")),
+      setDoc(doc(db, "todos", "todo-center"), todoFor(null)),
       setDoc(doc(db, "houseCoachShifts", "shift-1"), shiftFor()),
       setDoc(doc(db, "patterns", "assigned-pattern"), {
         clientId: "assigned-client", isActive: true,
@@ -214,6 +227,56 @@ describe("schedule and pattern permissions", () => {
       where("clientId", "in", ["assigned-client"]),
     )));
     await assertFails(getDocs(collection(staffDb, "patterns")));
+  });
+});
+
+describe("staff read scope (담당 ∪ 팀)", () => {
+  it("lets staff read assigned and own-team clients, schedules, and todos", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    // 담당 대상자·근무·할일 — 조회 허용
+    await assertSucceeds(getDoc(doc(staffDb, "clients", "assigned-client")));
+    await assertSucceeds(getDoc(doc(staffDb, "schedules", "s1")));
+    await assertSucceeds(getDoc(doc(staffDb, "todos", "todo-assigned")));
+    // 센터 공통(clientId 없음) 할일 — 사회복지사는 조회 허용
+    await assertSucceeds(getDoc(doc(staffDb, "todos", "todo-center")));
+    // 본인 팀(1팀) 대상자·근무·할일 — 담당이 아니어도 조회 허용
+    await assertSucceeds(getDoc(doc(staffDb, "clients", "team1-client")));
+    await assertSucceeds(getDoc(doc(staffDb, "schedules", "s-team1")));
+    await assertSucceeds(getDoc(doc(staffDb, "todos", "todo-team1")));
+    // 비담당·타 팀(2팀) 대상자·근무·할일 — 조회 거부
+    await assertFails(getDoc(doc(staffDb, "clients", "other-client")));
+    await assertFails(getDoc(doc(staffDb, "clients", "team2-client")));
+    await assertFails(getDoc(doc(staffDb, "schedules", "schedule-for-worker-2")));
+    await assertFails(getDoc(doc(staffDb, "schedules", "s-team2")));
+    await assertFails(getDoc(doc(staffDb, "todos", "todo-other")));
+  });
+
+  it("constrains staff client listeners to assigned or own-team queries", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "clients"),
+      where("assignedStaffIds", "array-contains", "staff-1"),
+    )));
+    // 본인 팀 쿼리 허용
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "clients"),
+      where("team", "in", ["1팀"]),
+    )));
+    // 타 팀 쿼리는 거부(읽을 수 없는 문서 포함)
+    await assertFails(getDocs(query(
+      collection(staffDb, "clients"),
+      where("team", "in", ["2팀"]),
+    )));
+    // 담당·팀 필터 없는 전체 목록 조회는 거부
+    await assertFails(getDocs(collection(staffDb, "clients")));
+  });
+
+  it("still lets admin and coach read all clients and schedules", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
+    await assertSucceeds(getDoc(doc(adminDb, "clients", "other-client")));
+    await assertSucceeds(getDoc(doc(coachDb, "clients", "other-client")));
+    await assertSucceeds(getDoc(doc(coachDb, "schedules", "schedule-for-worker-2")));
   });
 });
 

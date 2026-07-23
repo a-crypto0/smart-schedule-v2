@@ -39,6 +39,7 @@ function buildCreatePayload(data: Partial<Client>, now: string): Omit<Client, "i
     ...(data.돌봄코치AnnualLimit !== undefined && { 돌봄코치AnnualLimit: data.돌봄코치AnnualLimit }),
     ...(data.시니어SessionLimit !== undefined && { 시니어SessionLimit: data.시니어SessionLimit }),
     ...(data.splitBonusAtMidnight !== undefined && { splitBonusAtMidnight: data.splitBonusAtMidnight }),
+    ...(data.team !== undefined && { team: data.team }),
   };
 }
 

@@ -4,20 +4,32 @@ import { canReadAllClients, getUserRoles, hasAnyRole, hasRole } from "@/domain/a
 /**
  * 사용자가 특정 클라이언트를 볼 수 있는지 확인
  */
+/**
+ * 사용자가 조회(열람)할 수 있는 대상자 목록.
+ * admin/coach → 전체. 사회복지사 → 담당 대상자 ∪ 본인 팀(teams)의 대상자(팀 미설정 시 담당만). worker → 담당.
+ * 편집(쓰기) 권한과는 별개 — 쓰기는 항상 담당 대상자로 제한(서버 경계).
+ */
+export function getViewableClients(user: AppUser | null, clients: Client[]): Client[] {
+  if (!user) return [];
+  if (hasAnyRole(user, ["admin", "coach"])) return clients;
+  const teams = user.teams ?? [];
+  if (hasRole(user, "staff") && teams.length > 0) {
+    return clients.filter(
+      (c) => (c.team != null && teams.includes(c.team)) || (c.assignedStaffIds?.includes(user.uid) ?? false),
+    );
+  }
+  if (hasAnyRole(user, ["staff", "worker"])) {
+    return clients.filter((c) => c.assignedStaffIds?.includes(user.uid) ?? false);
+  }
+  return [];
+}
+
 export function canViewClient(user: AppUser | null, clientId: string, clients: Client[]): boolean {
   if (!user) return false;
-  // admin/staff/coach: 모든 클라이언트 조회 가능
+  // admin/coach: 모든 클라이언트 조회 가능
   if (canReadAllClients(user)) return true;
-
-  const client = clients.find((c) => c.id === clientId);
-  if (!client) return false;
-
-  // worker: 담당 클라이언트만 조회 가능
-  if (hasRole(user, "worker")) {
-    return client.assignedStaffIds?.includes(user.uid!) ?? false;
-  }
-
-  return false;
+  // 사회복지사(팀 ∪ 담당)·지원인력(담당)
+  return getViewableClients(user, clients).some((c) => c.id === clientId);
 }
 
 /**

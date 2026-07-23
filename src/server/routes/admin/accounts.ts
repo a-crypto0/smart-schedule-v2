@@ -5,6 +5,7 @@ import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin"
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { normalizeRoles, primaryRole } from "@/domain/access/roles";
+import { sanitizeMemo, sanitizeOrganizations } from "@/domain/access/accountProfile";
 import {
   compensateAccountMutation,
   findAccountConsistencyIssues,
@@ -54,6 +55,10 @@ export async function POST(request: NextRequest) {
 
     if (roles.length === 0) throw new Error("invalid-roles");
 
+    // 소속(제공기관)·메모 — 지원인력 부가 정보. 비어 있으면 문서에서 생략.
+    const organizations = sanitizeOrganizations(body.organizations);
+    const memo = sanitizeMemo(body.memo);
+
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
     // CSV 일괄 생성(건당 1호출·순차)을 막지 않는 넉넉한 상한 — 폭주 스크립트만 차단.
@@ -70,6 +75,8 @@ export async function POST(request: NextRequest) {
       email,
       isActive: true,
       mustChangePassword: true, // 관리자가 설정한 비밀번호는 임시 — 첫 로그인 시 변경 강제
+      ...(organizations.length > 0 && { organizations }),
+      ...(memo && { memo }),
       createdAt: now,
     };
     const batch = adminDb.batch();

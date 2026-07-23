@@ -86,6 +86,23 @@ export function AccountRow({
               ))}
             </div>
             <span className="text-xs text-muted-foreground">{account.loginId}</span>
+            {account.organizations && account.organizations.length > 0 && (
+              <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                {account.organizations.map((org) => (
+                  <span
+                    key={org}
+                    className="text-[11px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground border border-border"
+                  >
+                    {org}
+                  </span>
+                ))}
+              </div>
+            )}
+            {account.memo && (
+              <p className="mt-0.5 text-[11px] text-amber-700 truncate max-w-[18rem]" title={account.memo}>
+                📝 {account.memo}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">

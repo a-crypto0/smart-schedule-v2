@@ -5,26 +5,52 @@ import { useEffect, useRef, useState } from "react";
 import { updateAccount, saveClientsBatch } from "@/services/settings.service";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { getUserRoles, hasAnyRole } from "@/domain/access/roles";
+import { getUserRoles, hasAnyRole, hasRole } from "@/domain/access/roles";
 import { ROLE_LABELS } from "@/constants";
 import { ROLES, UPDATE_ERROR_LABELS } from "./accountParts";
+import { useTeamConfig } from "@/features/settings/hooks/useTeamConfig";
+import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 import toast from "react-hot-toast";
 import type { AppUser, Client, UserRole } from "@/types";
 
 export function EditAccountModal({
   account,
   clients,
+  orgSuggestions = [],
   onClose,
   onResetPassword,
 }: {
   account: AppUser;
   clients: Client[];
+  orgSuggestions?: string[];
   onClose: () => void;
   onResetPassword: () => void;
 }) {
   const [name, setName] = useState(account.name);
   const [roles, setRoles] = useState<UserRole[]>(getUserRoles(account));
   const [saving, setSaving] = useState(false);
+
+  // 소속(제공기관)·메모 — 지원인력 계정만 (사회복지사가 근무표 작성 시 참고)
+  const isWorkerAccount = hasRole(account, "worker");
+  const [organizations, setOrganizations] = useState<string[]>(account.organizations ?? []);
+  const [orgInput, setOrgInput] = useState("");
+  const [memo, setMemo] = useState(account.memo ?? "");
+
+  const addOrg = (raw: string) => {
+    const value = raw.trim();
+    if (!value) return;
+    setOrganizations((prev) => (prev.includes(value) ? prev : [...prev, value]));
+    setOrgInput("");
+  };
+  const removeOrg = (value: string) => setOrganizations((prev) => prev.filter((o) => o !== value));
+
+  // 담당 팀 — 사회복지사 계정만. 설정된 팀 목록에서 다중 선택(기존 값이 목록 밖이면 함께 노출).
+  const isStaffAccount = hasRole(account, "staff");
+  const configuredTeams = useTeamConfig();
+  const [teams, setTeams] = useState<string[]>(account.teams ?? []);
+  const teamOptions = Array.from(new Set([...(configuredTeams.length ? configuredTeams : [...DEFAULT_TEAMS]), ...teams]));
+  const toggleTeam = (t: string) =>
+    setTeams((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
 
   // 담당 대상자 — 사회복지사/지원인력 계정만 (이 계정이 담당할 대상자를 선택)
   const canAssignClients = hasAnyRole(account, ["staff", "worker"]);
@@ -60,7 +86,12 @@ export function EditAccountModal({
     if (roles.length === 0) { toast.error("역할을 1개 이상 선택해주세요."); return; }
     setSaving(true);
     try {
-      await updateAccount(account.uid, { name: name.trim(), roles });
+      await updateAccount(account.uid, {
+        name: name.trim(),
+        roles,
+        ...(isStaffAccount && { teams }),
+        ...(isWorkerAccount && { organizations, memo: memo.trim() }),
+      });
 
       // 담당 대상자 배정 반영 — 변경된 대상자만, 이 uid만 토글(다른 담당자는 보존)
       if (canAssignClients) {
@@ -115,6 +146,105 @@ export function EditAccountModal({
             })}
           </div>
         </div>
+
+        {/* 담당 팀 (사회복지사 계정만) — 팀 단위 열람 범위 */}
+        {isStaffAccount && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground mb-1.5">담당 팀 (여러 개 선택 가능)</p>
+            {teamOptions.length === 0 ? (
+              <p className="text-xs text-muted-foreground">설정된 팀이 없습니다. 대상자 관리에서 팀을 먼저 만들어주세요.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {teamOptions.map((t) => {
+                  const checked = teams.includes(t);
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => toggleTeam(t)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                        checked
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-card text-muted-foreground border-border hover:border-primary/50"
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 소속(제공기관)·메모 (지원인력 계정만) */}
+        {isWorkerAccount && (
+          <>
+            <div>
+              <p className="text-xs font-medium text-muted-foreground mb-1.5">소속(제공기관)</p>
+              {organizations.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {organizations.map((org) => (
+                    <span
+                      key={org}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-secondary text-foreground border border-border"
+                    >
+                      {org}
+                      <button
+                        type="button"
+                        onClick={() => removeOrg(org)}
+                        aria-label={`${org} 삭제`}
+                        className="text-muted-foreground hover:text-red-600 leading-none"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2">
+                <input
+                  value={orgInput}
+                  onChange={(e) => setOrgInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addOrg(orgInput);
+                    }
+                  }}
+                  list="account-org-suggestions"
+                  placeholder="기관명 입력 후 Enter (여러 개 가능)"
+                  aria-label="소속 기관 추가"
+                  className="settings-input w-full"
+                />
+                <Button type="button" size="sm" variant="secondary" onClick={() => addOrg(orgInput)}>
+                  추가
+                </Button>
+              </div>
+              <datalist id="account-org-suggestions">
+                {orgSuggestions.map((o) => (
+                  <option key={o} value={o} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-muted-foreground mb-1" htmlFor="account-memo">
+                메모
+              </label>
+              <textarea
+                id="account-memo"
+                value={memo}
+                onChange={(e) => setMemo(e.target.value)}
+                rows={3}
+                placeholder="예: 수요일은 17시까지만 근무 가능 / 매월 첫째주 목요일 근무 불가"
+                className="settings-input w-full resize-y"
+              />
+              <p className="text-[11px] text-muted-foreground mt-1">
+                근무표 작성 시 사회복지사가 홈 화면에서 확인합니다.
+              </p>
+            </div>
+          </>
+        )}
 
         {/* 담당 대상자 (사회복지사/지원인력 계정만) */}
         {canAssignClients && (
