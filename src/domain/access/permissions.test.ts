@@ -6,6 +6,7 @@ import {
   getAssignedClients,
   getCalendarSelectAllClientIds,
   getDefaultClientScope,
+  getViewableClients,
   getVisibleClientScope,
   historicalCacheKey,
   isAssignedToClient,
@@ -61,5 +62,30 @@ describe("permission helpers", () => {
   it("keeps administrator scope when an administrator also has the staff role", () => {
     const adminStaff = { uid: "admin-1", role: "admin", roles: ["admin", "staff"] } as AppUser;
     expect(getCalendarSelectAllClientIds(adminStaff, clients)).toEqual(["assigned", "other"]);
+  });
+});
+
+describe("team-scoped viewing (getViewableClients / canViewClient)", () => {
+  const staffWithTeam = { uid: "staff-2", role: "staff", roles: ["staff"], teams: ["1팀"] } as AppUser;
+  const teamClients = [
+    { id: "a", assignedStaffIds: ["staff-3"], team: "1팀" },      // 팀만
+    { id: "b", assignedStaffIds: [], team: "2팀" },               // 타 팀
+    { id: "c", assignedStaffIds: ["staff-2"], team: "2팀" },      // 담당(팀 외)
+  ] as Client[];
+
+  it("lets a social worker view their team's clients plus assigned off-team clients", () => {
+    expect(getViewableClients(staffWithTeam, teamClients).map((c) => c.id).sort()).toEqual(["a", "c"]);
+    expect(canViewClient(staffWithTeam, "a", teamClients)).toBe(true);  // 팀
+    expect(canViewClient(staffWithTeam, "b", teamClients)).toBe(false); // 타 팀·비담당
+    expect(canViewClient(staffWithTeam, "c", teamClients)).toBe(true);  // 담당
+  });
+
+  it("falls back to assigned-only when a social worker has no teams", () => {
+    const noTeamStaff = { uid: "staff-2", role: "staff" } as AppUser;
+    expect(getViewableClients(noTeamStaff, teamClients).map((c) => c.id)).toEqual(["c"]);
+  });
+
+  it("gives admin all clients regardless of team", () => {
+    expect(getViewableClients(admin, teamClients).map((c) => c.id)).toEqual(["a", "b", "c"]);
   });
 });

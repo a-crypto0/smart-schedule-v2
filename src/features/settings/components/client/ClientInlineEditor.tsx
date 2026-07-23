@@ -12,6 +12,7 @@ import toast from "react-hot-toast";
 import type { Client, AppUser } from "@/types";
 import { ClientLimitsEditor } from "@/features/settings/components/client/ClientLimitsEditor";
 import { LTC_SERVICES, OTHER_SERVICES } from "@/features/settings/components/client/clientLimitConstants";
+import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 
 // 펼친 행에서 바로 편집 — 이름·담당자·한도(+삭제)를 한 폼에서 처리하고 한 번에 저장한다.
 // 기존 ServiceLimitModal/AssignedStaffModal/ClientEditModal의 폼·검증·저장 로직을 통합했다.
@@ -19,11 +20,13 @@ export function ClientInlineEditor({
   client,
   isAdminUser,
   staffList,
+  teams,
   onClose,
 }: {
   client: Client;
   isAdminUser: boolean;
   staffList: AppUser[];
+  teams: string[];
   onClose: () => void;
 }) {
   // 이름 (admin) — 클릭해야 수정 (실수 방지)
@@ -106,6 +109,12 @@ export function ClientInlineEditor({
       if (next.has(uid)) next.delete(uid); else next.add(uid);
       return next;
     });
+
+  // 팀 (admin) — 설정된 팀 목록에서 선택. 목록이 없으면 기본 팀, 기존 값이 목록 밖이면 함께 노출.
+  const [team, setTeam] = useState<string>(client.team ?? "");
+  const teamOptions = Array.from(
+    new Set([...(teams.length ? teams : [...DEFAULT_TEAMS]), ...(team ? [team] : [])]),
+  );
 
   // 필드 단위 검증 오류 (키: voucher-복지부, dayActivity, limit-시니어 등)
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -220,6 +229,11 @@ export function ClientInlineEditor({
       // 담당자 배정은 admin만 수정 가능 (서버가 staff의 배정 변경을 거부)
       if (isAdminUser) updates.assignedStaffIds = [...assignedIds];
       const deleteFields: string[] = [];
+      // 팀 — admin만 지정 (서버 허용목록에서도 admin 전용)
+      if (isAdminUser) {
+        if (team) updates.team = team;
+        else deleteFields.push("team");
+      }
       if (Object.keys(voucherParsed).length > 0) {
         updates["활동지원Voucher"] = voucherParsed;
       } else {
@@ -366,6 +380,19 @@ export function ClientInlineEditor({
       ) : (
         <div className="text-xs">
           <AssignedStaffView client={client} staffList={staffList} hint="담당자 변경은 관리자에게 요청해주세요." />
+        </div>
+      )}
+
+      {/* 팀 (admin 전용) */}
+      {isAdminUser && (
+        <div className="text-xs">
+          <p className="font-medium text-muted-foreground mb-1.5">팀</p>
+          <select value={team} onChange={(e) => setTeam(e.target.value)} className="settings-input">
+            <option value="">(미지정)</option>
+            {teamOptions.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
         </div>
       )}
 

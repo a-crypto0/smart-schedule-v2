@@ -56,6 +56,18 @@ service cloud.firestore {
         && request.auth.uid in get(clientPath(clientId)).data.assignedStaffIds;
     }
 
+    // 사회복지사 소속 팀(레거시 문서엔 없을 수 있어 폴백 []).
+    function myTeams() {
+      return ('teams' in currentUser()) ? currentUser().teams : [];
+    }
+
+    // 해당 대상자의 팀이 내 팀 목록에 있는지 — 사회복지사 팀 단위 열람용.
+    function clientTeamVisible(clientId) {
+      return exists(clientPath(clientId))
+        && ('team' in get(clientPath(clientId)).data)
+        && (get(clientPath(clientId)).data.team in myTeams());
+    }
+
     match /users/{uid} {
       // get도 list와 같은 의미로 제한: 본인·admin 외에는 활성 worker/coach 디렉터리 항목만.
       // (기존엔 staff가 uid만 알면 admin 포함 임의 사용자 문서를 단건 조회할 수 있었다.)
@@ -75,22 +87,27 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
     match /clients/{id} {
-      // 사회복지사(staff)도 담당 대상자만 조회 — 지원인력과 동일하게 assignedStaffIds로 제한. admin/coach는 전체.
-      allow read: if isAdmin() || isCoach() || ((isStaff() || isWorker()) && request.auth.uid in resource.data.assignedStaffIds);
+      // 사회복지사(staff)는 담당 대상자 또는 본인 팀의 대상자를 조회. admin/coach는 전체, worker는 담당만.
+      allow read: if isAdmin() || isCoach()
+        || (isWorker() && request.auth.uid in resource.data.assignedStaffIds)
+        || (isStaff() && ((request.auth.uid in resource.data.assignedStaffIds)
+          || ('team' in resource.data && resource.data.team in myTeams())));
       allow create, update, delete: if false;
     }
     match /schedules/{id} {
       allow read: if isAdmin() || isCoach()
-        || (isStaff() && assignedToClient(resource.data.clientId))
+        || (isStaff() && (assignedToClient(resource.data.clientId) || clientTeamVisible(resource.data.clientId)))
         || (isWorker()
           && resource.data.workerId == request.auth.uid
           && assignedToClient(resource.data.clientId));
       allow create, update, delete: if false;
     }
     match /todos/{id} {
-      // staff는 담당 대상자 할일 + 센터 공통(clientId 없음) 할일. worker는 담당 대상자 할일만.
+      // staff는 담당/팀 대상자 할일 + 센터 공통(clientId 없음) 할일. worker는 담당 대상자 할일만.
       allow read: if isAdmin() || isCoach()
-        || (isStaff() && (resource.data.clientId == null || assignedToClient(resource.data.clientId)))
+        || (isStaff() && (resource.data.clientId == null
+          || assignedToClient(resource.data.clientId)
+          || clientTeamVisible(resource.data.clientId)))
         || (isWorker() && resource.data.clientId != null && assignedToClient(resource.data.clientId));
       allow create, update, delete: if false;
     }
@@ -99,7 +116,8 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
     match /patterns/{id} {
-      allow read: if isAdmin() || (isStaff() && assignedToClient(resource.data.clientId));
+      allow read: if isAdmin()
+        || (isStaff() && (assignedToClient(resource.data.clientId) || clientTeamVisible(resource.data.clientId)));
       allow create, update, delete: if false;
     }
     match /holidays/{id} {
@@ -115,6 +133,11 @@ service cloud.firestore {
     // 쓰기는 /api/house-coach-config(admin) 서버 경계만.
     match /settings/houseCoachConfig {
       allow read: if isAdminOrStaff() || isCoach();
+      allow create, update, delete: if false;
+    }
+    // 대상자 팀 목록 — 팀 단위 열람 필터에 필요해 활성 사용자 read 허용. 쓰기는 /api/team-config(admin)만.
+    match /settings/teamConfig {
+      allow read: if isActive();
       allow create, update, delete: if false;
     }
     match /unitPrices/{id} {

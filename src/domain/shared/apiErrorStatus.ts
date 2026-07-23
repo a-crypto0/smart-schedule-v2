@@ -9,6 +9,7 @@ const FORBIDDEN_CODES = new Set([
   "editor-required",
   "active-user-required",
   "unassigned-client",
+  "worker-target-required",
 ]);
 
 const CONFLICT_CODES = new Set([

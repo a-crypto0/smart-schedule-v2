@@ -110,14 +110,19 @@ export function TodayTodoCard({ todo, onToggle }: { todo: Todo; onToggle?: (id: 
   );
 }
 
-export function AssignedWorkerCard({ worker }: { worker: Worker }) {
-  return (
-    <div className="bg-card rounded-xl border border-border/60 shadow-sm p-4">
+export function AssignedWorkerCard({ worker, onClick }: { worker: Worker; onClick?: () => void }) {
+  const inner = (
+    <>
       <div className="flex items-center gap-2 mb-1.5">
         <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-semibold shrink-0">
           {worker.name.charAt(0)}
         </div>
         <span className="font-semibold text-sm text-foreground truncate">{worker.name}</span>
+        {onClick && (
+          <svg className="w-3.5 h-3.5 ml-auto text-muted-foreground shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+          </svg>
+        )}
       </div>
       {worker.organizations && worker.organizations.length > 0 && (
         <div className="flex flex-wrap gap-1 mb-1.5">
@@ -134,8 +139,21 @@ export function AssignedWorkerCard({ worker }: { worker: Worker }) {
       {worker.memo && (
         <p className="text-xs text-amber-700 whitespace-pre-wrap leading-5">📝 {worker.memo}</p>
       )}
-    </div>
+    </>
   );
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        title="소속·메모 편집"
+        className="w-full text-left bg-card rounded-xl border border-border/60 shadow-sm p-4 hover:border-primary/40 transition-colors"
+      >
+        {inner}
+      </button>
+    );
+  }
+  return <div className="bg-card rounded-xl border border-border/60 shadow-sm p-4">{inner}</div>;
 }
 
 export function StatCard({ label, value, icon, color }: { label: string; value: string | number; icon: React.ReactNode; color: string }) {

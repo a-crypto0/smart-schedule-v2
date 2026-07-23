@@ -13,6 +13,8 @@ import { PendingApprovalsCard } from "@/features/dashboard/components/PendingApp
 import { useDashboardOverview } from "@/features/dashboard/useDashboardOverview";
 
 import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayTodoCard, StatCard } from "./cards";
+import { EditWorkerProfileModal } from "./EditWorkerProfileModal";
+import type { Worker } from "@/types";
 export function DashboardView() {
   const {
     user,
@@ -36,8 +38,13 @@ export function DashboardView() {
   } = useDashboardOverview();
   const [showAllClients, setShowAllClients] = useState(false);
   const [showAllSchedules, setShowAllSchedules] = useState(false);
+  const [editWorker, setEditWorker] = useState<Worker | null>(null);
   const CLIENT_CARD_LIMIT = 6;
   const SCHEDULE_LIMIT = 8;
+  // 홈 인력 편집 모달 소속 자동완성 — 담당 지원인력들의 기존 소속 합집합
+  const workerOrgSuggestions = Array.from(
+    new Set(connectedWorkers.flatMap((w) => w.organizations ?? [])),
+  ).sort((a, b) => a.localeCompare(b, "ko"));
 
   // 역할별 본문을 조합하기 위한 재사용 블록 — 표시는 동일, 배치만 역할에 따라 달라진다.
   const scheduleBlock = (
@@ -168,7 +175,7 @@ export function DashboardView() {
       {connectedWorkers.length > 0 ? (
         <div className="grid gap-3">
           {connectedWorkers.map((w) => (
-            <AssignedWorkerCard key={w.id} worker={w} />
+            <AssignedWorkerCard key={w.id} worker={w} onClick={() => setEditWorker(w)} />
           ))}
         </div>
       ) : (
@@ -326,6 +333,15 @@ export function DashboardView() {
           <FontSizeControl />
         </div>
       </div>
+
+      {/* 담당 지원인력 소속·메모 편집 (사회복지사) */}
+      {editWorker && (
+        <EditWorkerProfileModal
+          worker={editWorker}
+          orgSuggestions={workerOrgSuggestions}
+          onClose={() => setEditWorker(null)}
+        />
+      )}
     </div>
   );
 }

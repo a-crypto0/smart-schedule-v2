@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   subscribeAssignableWorkers,
-  subscribeClients,
+  subscribeClientsForUser,
   subscribeInactiveClients,
   saveClient,
   hardDeleteClient,
@@ -10,6 +10,8 @@ import {
 } from "@/services/settings.service";
 import { useClientCsvImport } from "./useClientCsvImport";
 import { LimitChips } from "./client/clientParts";
+import { TeamConfigEditor } from "./client/TeamConfigEditor";
+import { useTeamConfig } from "@/features/settings/hooks/useTeamConfig";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/domain/access/permissions";
 import { Button } from "@/components/ui/Button";
@@ -54,6 +56,7 @@ export function ClientList() {
 
   // admin은 모든 클라이언트를 수정 가능, staff는 담당 클라이언트만
   const isAdminUser = isAdmin();
+  const teams = useTeamConfig();
   const assignedClientIdSet = useMemo(
     () => new Set(isAdminUser ? clients.map((c) => c.id) : getAssignedClients(user, clients).map((c) => c.id)),
     [clients, isAdminUser, user],
@@ -85,8 +88,8 @@ export function ClientList() {
   }, [normalizedQuery, assignedOnly]);
 
   useEffect(() => {
-    return subscribeClients(setClients);
-  }, []);
+    return subscribeClientsForUser(user, setClients);
+  }, [user]);
 
   useEffect(() => {
     return isAdminUser ? subscribeStaffAndWorkers(setStaffList) : subscribeAssignableWorkers(setStaffList);
@@ -145,6 +148,9 @@ export function ClientList() {
 
       {isAdminUser && (
         <>
+          {/* 팀 목록 관리 (관리자) */}
+          <TeamConfigEditor />
+
           {/* Add Form */}
           <div className="flex gap-2">
             <input
@@ -323,6 +329,9 @@ export function ClientList() {
                         {assignedStaffNames && (
                           <p className="text-xs text-muted-foreground truncate">담당: {assignedStaffNames}</p>
                         )}
+                        {c.team && (
+                          <span className="mt-0.5 inline-block text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">{c.team}</span>
+                        )}
                       </div>
                     </div>
 
@@ -338,6 +347,7 @@ export function ClientList() {
                           client={c}
                           isAdminUser={isAdminUser}
                           staffList={staffList}
+                          teams={teams}
                           onClose={() => toggleExpand(c.id)}
                         />
                       ) : (

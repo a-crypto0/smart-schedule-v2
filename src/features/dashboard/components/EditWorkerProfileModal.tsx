@@ -1,0 +1,101 @@
+"use client";
+import { useState } from "react";
+import { updateAccount } from "@/services/settings.service";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import toast from "react-hot-toast";
+import type { Worker } from "@/types";
+
+/**
+ * 홈 "담당 지원인력" 카드에서 여는 편집 모달 — 소속(제공기관)·메모만.
+ * 이름·역할·담당 대상자는 관리자 전용이라 여기서 편집하지 않는다(서버도 사회복지사에겐 소속·메모만 허용).
+ */
+export function EditWorkerProfileModal({
+  worker,
+  orgSuggestions = [],
+  onClose,
+}: {
+  worker: Worker;
+  orgSuggestions?: string[];
+  onClose: () => void;
+}) {
+  const [organizations, setOrganizations] = useState<string[]>(worker.organizations ?? []);
+  const [orgInput, setOrgInput] = useState("");
+  const [memo, setMemo] = useState(worker.memo ?? "");
+  const [saving, setSaving] = useState(false);
+
+  const addOrg = (raw: string) => {
+    const value = raw.trim();
+    if (!value) return;
+    setOrganizations((prev) => (prev.includes(value) ? prev : [...prev, value]));
+    setOrgInput("");
+  };
+  const removeOrg = (value: string) => setOrganizations((prev) => prev.filter((o) => o !== value));
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await updateAccount(worker.id, { organizations, memo: memo.trim() });
+      toast.success("저장됐습니다.");
+      onClose();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "저장 실패");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal isOpen onClose={onClose} title={`${worker.name} — 소속·메모`}>
+      <div className="space-y-4">
+        <p className="text-xs text-muted-foreground">이름·역할·담당 대상자는 관리자만 변경할 수 있습니다.</p>
+
+        <div>
+          <p className="text-xs font-medium text-muted-foreground mb-1.5">소속(제공기관)</p>
+          {organizations.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {organizations.map((org) => (
+                <span key={org} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-secondary text-foreground border border-border">
+                  {org}
+                  <button type="button" onClick={() => removeOrg(org)} aria-label={`${org} 삭제`} className="text-muted-foreground hover:text-red-600 leading-none">×</button>
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="flex gap-2">
+            <input
+              value={orgInput}
+              onChange={(e) => setOrgInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOrg(orgInput); } }}
+              list="worker-profile-org-suggestions"
+              placeholder="기관명 입력 후 Enter (여러 개 가능)"
+              aria-label="소속 기관 추가"
+              className="form-input w-full"
+            />
+            <Button type="button" size="sm" variant="secondary" onClick={() => addOrg(orgInput)}>추가</Button>
+          </div>
+          <datalist id="worker-profile-org-suggestions">
+            {orgSuggestions.map((o) => <option key={o} value={o} />)}
+          </datalist>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-muted-foreground mb-1" htmlFor="worker-profile-memo">메모</label>
+          <textarea
+            id="worker-profile-memo"
+            value={memo}
+            onChange={(e) => setMemo(e.target.value)}
+            rows={3}
+            placeholder="예: 수요일은 17시까지만 근무 가능 / 매월 첫째주 목요일 근무 불가"
+            className="form-input w-full resize-y"
+          />
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+          <Button size="sm" variant="secondary" onClick={onClose} disabled={saving}>취소</Button>
+          <Button size="sm" onClick={handleSave} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

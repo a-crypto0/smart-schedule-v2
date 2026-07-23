@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { getUserRoles, hasAnyRole, hasRole } from "@/domain/access/roles";
 import { ROLE_LABELS } from "@/constants";
 import { ROLES, UPDATE_ERROR_LABELS } from "./accountParts";
+import { useTeamConfig } from "@/features/settings/hooks/useTeamConfig";
+import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 import toast from "react-hot-toast";
 import type { AppUser, Client, UserRole } from "@/types";
 
@@ -41,6 +43,14 @@ export function EditAccountModal({
     setOrgInput("");
   };
   const removeOrg = (value: string) => setOrganizations((prev) => prev.filter((o) => o !== value));
+
+  // 담당 팀 — 사회복지사 계정만. 설정된 팀 목록에서 다중 선택(기존 값이 목록 밖이면 함께 노출).
+  const isStaffAccount = hasRole(account, "staff");
+  const configuredTeams = useTeamConfig();
+  const [teams, setTeams] = useState<string[]>(account.teams ?? []);
+  const teamOptions = Array.from(new Set([...(configuredTeams.length ? configuredTeams : [...DEFAULT_TEAMS]), ...teams]));
+  const toggleTeam = (t: string) =>
+    setTeams((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
 
   // 담당 대상자 — 사회복지사/지원인력 계정만 (이 계정이 담당할 대상자를 선택)
   const canAssignClients = hasAnyRole(account, ["staff", "worker"]);
@@ -79,6 +89,7 @@ export function EditAccountModal({
       await updateAccount(account.uid, {
         name: name.trim(),
         roles,
+        ...(isStaffAccount && { teams }),
         ...(isWorkerAccount && { organizations, memo: memo.trim() }),
       });
 
@@ -135,6 +146,36 @@ export function EditAccountModal({
             })}
           </div>
         </div>
+
+        {/* 담당 팀 (사회복지사 계정만) — 팀 단위 열람 범위 */}
+        {isStaffAccount && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground mb-1.5">담당 팀 (여러 개 선택 가능)</p>
+            {teamOptions.length === 0 ? (
+              <p className="text-xs text-muted-foreground">설정된 팀이 없습니다. 대상자 관리에서 팀을 먼저 만들어주세요.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {teamOptions.map((t) => {
+                  const checked = teams.includes(t);
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => toggleTeam(t)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                        checked
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-card text-muted-foreground border-border hover:border-primary/50"
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 소속(제공기관)·메모 (지원인력 계정만) */}
         {isWorkerAccount && (

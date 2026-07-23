@@ -20,7 +20,7 @@ import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
 import { toggleTodoDone, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
-import { getCalendarSelectAllClientIds, isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
+import { getCalendarSelectAllClientIds, getViewableClients, isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
 import { canEditScheduling, canReadAllClients, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
@@ -38,6 +38,7 @@ import type {
 import { CalendarCommandBar } from "@/features/calendar/components/CalendarCommandBar";
 import { CalendarFilterBar } from "@/features/calendar/components/CalendarFilterBar";
 import { AssignedClientFilterBar } from "@/features/calendar/components/AssignedClientFilterBar";
+import { TeamFilterBar } from "@/features/calendar/components/TeamFilterBar";
 import { CalendarViews } from "@/features/calendar/components/CalendarViews";
 import { CalendarSummaryDock } from "@/features/calendar/components/CalendarSummaryDock";
 import { CalendarBulkPanels } from "@/features/calendar/components/CalendarBulkPanels";
@@ -107,6 +108,19 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     () => (user ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid)) : []),
     [clients, user],
   );
+  // 팀 단위 열람 — 로드된 대상자에서 팀별로 묶는다(사회복지사는 본인 팀, 관리자는 전체 팀).
+  const teamGroups = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const c of clients) {
+      if (!c.team) continue;
+      const arr = map.get(c.team);
+      if (arr) arr.push(c.id);
+      else map.set(c.team, [c.id]);
+    }
+    return [...map.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0], "ko"))
+      .map(([name, clientIds]) => ({ name, clientIds }));
+  }, [clients]);
   const selectAllClientIds = useMemo(
     () => getCalendarSelectAllClientIds(user, clients),
     [clients, user],
@@ -161,11 +175,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     if (isWorkerOnlyUser(user)) {
       return schedules.filter((s) => s.workerId === user.uid); // 순수 지원인력: 자신의 근무만
     }
-    // 사회복지사(및 staff 겸직): 담당 대상자의 근무만
-    const assignedIds = new Set(
-      clients.filter((c) => c.assignedStaffIds?.includes(user.uid)).map((c) => c.id),
-    );
-    return schedules.filter((s) => assignedIds.has(s.clientId));
+    // 사회복지사(및 staff 겸직): 담당 ∪ 팀 대상자의 근무만
+    const viewableIds = new Set(getViewableClients(user, clients).map((c) => c.id));
+    return schedules.filter((s) => viewableIds.has(s.clientId));
   }, [schedules, user, clients]);
 
   // 권한 기반 필터링된 할일
@@ -184,11 +196,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         return isTimeOverlap(workerSchedules, t.startTime, t.endTime);
       });
     }
-    // 사회복지사: 센터 공통(clientId 없음) + 담당 대상자 할일
-    const assignedIds = new Set(
-      clients.filter((c) => c.assignedStaffIds?.includes(user.uid)).map((c) => c.id),
-    );
-    return todos.filter((t) => !t.clientId || assignedIds.has(t.clientId));
+    // 사회복지사: 센터 공통(clientId 없음) + 담당 ∪ 팀 대상자 할일
+    const viewableIds = new Set(getViewableClients(user, clients).map((c) => c.id));
+    return todos.filter((t) => !t.clientId || viewableIds.has(t.clientId));
   }, [todos, user, clients, workerSchedules]);
 
   // Filtered data (기존 필터 + 권한 필터링)
@@ -536,6 +546,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           clients={myClients}
           selectedIds={filterClients}
           onToggle={toggleClientFilter}
+          onClear={() => setFilterClients([])}
+        />
+      )}
+      {!isWorkerOnly && teamGroups.length > 0 && (
+        <TeamFilterBar
+          teams={teamGroups}
+          selectedIds={filterClients}
+          onSelectTeam={(ids) => setFilterClients(ids)}
           onClear={() => setFilterClients([])}
         />
       )}

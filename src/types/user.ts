@@ -28,6 +28,8 @@ export interface AppUser {
   organizations?: string[];
   // 근무표 작성 시 참고할 자유 메모(예: "수요일은 17시까지만 근무 가능"). 관리자가 편집, 사회복지사가 열람.
   memo?: string;
+  // 사회복지사 소속 팀(복수 가능). 관리자만 지정. 팀 단위 열람 범위를 정한다.
+  teams?: string[];
   createdAt: ISOTimestamp;
 }
 
