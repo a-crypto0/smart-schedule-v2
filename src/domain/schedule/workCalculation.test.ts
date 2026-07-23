@@ -133,6 +133,23 @@ describe("calcWork", () => {
     expect(result.bonusHours).toBe(0.25);
   });
 
+  it("rounds activity-support weekday night surcharge to the half-hour base (평일 야간도 반올림)", () => {
+    // 2026-08-18(화, 평일·공휴일 아님) 20:00~22:20 → 야간 20분 → 반올림 30분 → 가산 0.25h
+    const result = calcWork(
+      {
+        date: "2026-08-18",
+        startTime: "20:00",
+        endTime: "22:20",
+        service: "활동지원",
+        isOvernightEnd: false,
+      },
+      new Set(),
+    );
+
+    expect(result.bonusMinutes).toBe(15);
+    expect(result.bonusHours).toBe(0.25);
+  });
+
   it("does not stack night + Sunday surcharge for 활동지원 (일요일 00:00~07:00 → 가산 3.5h)", () => {
     // 2026-06-07은 일요일, 공휴일 아님. 야간 6h와 일요일 7h를 합산하지 않고 일요일 0.5x만 인정.
     const result = calcWork(

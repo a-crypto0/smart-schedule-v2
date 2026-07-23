@@ -106,7 +106,8 @@ function calcSegmentBonusMinutes(seg, service, holidaySet, effectiveSegMin) {
 
   if (TYPE_A_SERVICES.has(service)) {
     if (isHol || isSun) return effectiveSegMin * 0.5;
-    return nightMin * 0.5;
+    const nightBase = HALF_HOUR_ROUNDING_SERVICES.has(service) ? roundMinutesToHalfHour(nightMin) : nightMin;
+    return nightBase * 0.5;
   }
 
   let bonusMin = nightMin * 0.5;

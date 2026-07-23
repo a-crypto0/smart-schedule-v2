@@ -132,7 +132,12 @@ function calcSegmentBonusMinutes(
   // 평일 야간은 종전대로 야간 가산 0.5x를 그대로 인정한다.
   if (TYPE_A_SERVICES.has(service)) {
     if (isHol || isSun) return effectiveSegMin * 0.5;
-    return nightMin * 0.5;
+    // 활동지원(반올림 대상)은 평일 야간 가산도 야간 분을 0.5h 단위로 반올림해
+    // 기본시간과 동일하게 깔끔한 0.25h 배수로 인정한다.
+    const nightBase = HALF_HOUR_ROUNDING_SERVICES.has(service)
+      ? roundMinutesToHalfHour(nightMin)
+      : nightMin;
+    return nightBase * 0.5;
   }
 
   // 그 외 서비스(근로기준법 임금 가산): 야간 가산 + 휴일/일요일 가산을 합산한다.
