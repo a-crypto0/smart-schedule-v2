@@ -3,7 +3,7 @@
 "use client";
 import { useMemo, useEffect, useState } from "react";
 import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
-import { getSeniorSessionCount } from "@/domain/schedule/workCalculation";
+import { getSeniorSessionCount, getSeniorHolidayAutoCount } from "@/domain/schedule/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { getDayActivityExtendedHours, getSeoulHolidayExtraHours, isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { buildMonthPrefix, getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
@@ -116,7 +116,9 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
             let seniorSessionCount = 0;
             if (service === "시니어") {
               seniorSessionCount = getSeniorSessionCount(client.id, year, month, cs);
-              limitHours = client.시니어SessionLimit ?? 20;
+              // 평일 공휴일은 근무를 넣지 않아도 회차를 소진한 것으로 보고 배정(한도)에서 차감한다.
+              const holidayAutoCount = getSeniorHolidayAutoCount(client.id, year, month, cs, holidaySet);
+              limitHours = Math.max(0, (client.시니어SessionLimit ?? 20) - holidayAutoCount);
             }
 
             let carryoverHours = 0;
