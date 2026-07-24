@@ -114,9 +114,6 @@ export function AssignedWorkerCard({ worker, onClick }: { worker: Worker; onClic
   const inner = (
     <>
       <div className="flex items-center gap-2 mb-1.5">
-        <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-semibold shrink-0">
-          {worker.name.charAt(0)}
-        </div>
         <span className="font-semibold text-sm text-foreground truncate">{worker.name}</span>
         {onClick && (
           <svg className="w-3.5 h-3.5 ml-auto text-muted-foreground shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
@@ -129,7 +126,7 @@ export function AssignedWorkerCard({ worker, onClick }: { worker: Worker; onClic
           {worker.organizations.map((org) => (
             <span
               key={org}
-              className="text-[11px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground border border-border"
+              className="text-[11px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200 font-medium"
             >
               {org}
             </span>

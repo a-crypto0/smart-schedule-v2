@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { updateAccount } from "@/services/settings.service";
+import { updateAccount, resetAccountPassword } from "@/services/settings.service";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import toast from "react-hot-toast";
@@ -23,6 +23,8 @@ export function EditWorkerProfileModal({
   const [orgInput, setOrgInput] = useState("");
   const [memo, setMemo] = useState(worker.memo ?? "");
   const [saving, setSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [tempPassword, setTempPassword] = useState<string | null>(null);
 
   const addOrg = (raw: string) => {
     const value = raw.trim();
@@ -43,6 +45,26 @@ export function EditWorkerProfileModal({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleResetPassword = async () => {
+    if (!confirm(`${worker.name}님의 비밀번호를 재설정하시겠습니까?\n임시 비밀번호가 생성되며, 본인이 다시 로그인하면 변경을 요청받습니다.`)) return;
+    setResetting(true);
+    try {
+      const pw = await resetAccountPassword(worker.id);
+      setTempPassword(pw);
+      toast.success("임시 비밀번호가 생성됐습니다.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "비밀번호 재설정 실패");
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const copyPassword = async () => {
+    if (!tempPassword) return;
+    await navigator.clipboard.writeText(tempPassword);
+    toast.success("비밀번호를 복사했습니다.");
   };
 
   return (
@@ -89,6 +111,28 @@ export function EditWorkerProfileModal({
             placeholder="예: 수요일은 17시까지만 근무 가능 / 매월 첫째주 목요일 근무 불가"
             className="form-input w-full resize-y"
           />
+        </div>
+
+        {/* 비밀번호 재설정 — 담당 지원인력 한정(서버에서 재검증) */}
+        <div className="pt-3 border-t border-border">
+          {tempPassword ? (
+            <div className="rounded-lg bg-muted p-3">
+              <p className="text-xs text-muted-foreground mb-1.5">임시 비밀번호 — 지원인력에게 전달하세요(다음 로그인 시 변경 요청됨).</p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 break-all rounded border border-border bg-card px-2 py-1 text-sm font-mono">{tempPassword}</code>
+                <Button type="button" size="sm" variant="secondary" onClick={copyPassword}>복사</Button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleResetPassword}
+              disabled={resetting}
+              className="text-xs font-medium text-blue-600 hover:text-blue-700 disabled:opacity-50"
+            >
+              🔑 {resetting ? "재설정 중..." : "비밀번호 재설정"}
+            </button>
+          )}
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">

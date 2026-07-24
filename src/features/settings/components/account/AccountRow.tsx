@@ -91,7 +91,7 @@ export function AccountRow({
                 {account.organizations.map((org) => (
                   <span
                     key={org}
-                    className="text-[11px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground border border-border"
+                    className="text-[11px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-200 font-medium"
                   >
                     {org}
                   </span>

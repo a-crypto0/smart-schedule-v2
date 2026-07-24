@@ -2,11 +2,13 @@ import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { randomInt } from "node:crypto";
-import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin";
+import { getAdminAuth, getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
+import { hasRole } from "@/domain/access/roles";
 import { FieldValue } from "@/server/firebase/firestore";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
+import type { UserRole } from "@/types";
 
 export const runtime = "nodejs";
 
@@ -19,7 +21,8 @@ function generateTempPassword(): string {
 
 export async function POST(request: NextRequest) {
   try {
-    const actor = await requireAdmin(request.headers.get("authorization"));
+    // 관리자 또는 사회복지사(본인 담당 지원인력 한정)
+    const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const { uid } = await readJsonBody(request);
     if (!uid || typeof uid !== "string") {
       return apiError("Invalid uid parameter", 400);
@@ -34,6 +37,17 @@ export async function POST(request: NextRequest) {
     if (!userSnap.exists) {
       return apiError("user-not-found", 404);
     }
+
+    // 사회복지사는 지원인력(worker) 계정 중 본인 담당 대상자를 공유하는 인력만 재설정 가능.
+    if (actor.role !== "admin") {
+      const target = userSnap.data() as { role?: UserRole; roles?: UserRole[] };
+      if (!hasRole(target, "worker")) return apiError("worker-target-required", 403);
+      const myClients = await adminDb.collection("clients")
+        .where("assignedStaffIds", "array-contains", actor.uid).get();
+      const connected = myClients.docs.some((d) => ((d.data().assignedStaffIds as string[] | undefined) ?? []).includes(uid));
+      if (!connected) return apiError("unassigned-client", 403);
+    }
+
     const now = new Date().toISOString();
     const batch = adminDb.batch();
     const auditRef = adminDb.collection("auditLogs").doc();
@@ -41,7 +55,7 @@ export async function POST(request: NextRequest) {
     batch.update(userRef, { mustChangePassword: true });
     batch.set(auditRef, buildUserAdminAuditLog({
       action: "admin.password.reset",
-      actor: { ...actor, role: "admin" },
+      actor,
       target: { uid, ...userSnap.data() },
       timestamp: now,
     }));
