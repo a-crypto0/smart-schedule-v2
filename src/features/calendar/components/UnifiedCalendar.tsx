@@ -15,7 +15,7 @@ import { ScheduleModal } from "@/features/calendar/modals/ScheduleModal";
 import { TodoModal } from "@/features/calendar/modals/TodoModal";
 import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
 import { ScheduleCard } from "./cards/ScheduleCard";
-import { TodoCard } from "./cards/TodoCard";
+import { TodoCard, buildTodoClientColorMap } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
 import { toggleTodoDone, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
@@ -254,6 +254,15 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       return filterTodosForClientSelection(authFilteredTodos, selectedClientIds, canViewCenterWideTodos);
     },
     [authFilteredTodos, canViewCenterWideTodos, selectedClientIds, isWorkerOnly],
+  );
+
+  // 대상자 → 색 인덱스 맵을 순서대로 배정해 선택한 대상자끼리 색이 겹치지 않게 한다(해시 충돌 제거).
+  // 선택이 있으면 선택 대상자 기준, 없으면(worker 등) 화면에 보이는 할일의 대상자 기준.
+  const todoClientColorMap = useMemo(
+    () => buildTodoClientColorMap(
+      selectedClientIds.length > 0 ? selectedClientIds : visibleTodos.map((t) => t.clientId),
+    ),
+    [selectedClientIds, visibleTodos],
   );
 
   const todosByDate = useMemo(
@@ -622,6 +631,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         workerColors={workerColorsForCards}
         adjustedScheduleIds={adjustedScheduleIds}
         todoColorByClient={todoColorByClient}
+        todoClientColorMap={todoClientColorMap}
         canWriteSelectedClient={canWriteSelectedClient}
         showClientPicker={filterClients.length === 0 && !isWorkerOnly && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix)}
         hasClients={selectAllClientIds.length > 0}
@@ -695,7 +705,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
               <ScheduleCard schedule={activeDrag.item as Schedule} onClick={() => {}} nameMode={scheduleNameMode} workerColors={workerColorsForCards} />
             )}
             {activeDrag.type === "todo" && (
-              <TodoCard todo={activeDrag.item as Todo} onClick={() => {}} onToggle={() => {}} colorByClient={todoColorByClient} />
+              <TodoCard todo={activeDrag.item as Todo} onClick={() => {}} onToggle={() => {}} colorByClient={todoColorByClient} clientColorMap={todoClientColorMap} />
             )}
             {activeDrag.type === "coach" && (
               <HouseCoachCard shift={activeDrag.item as HouseCoachShift} onClick={() => {}} />
