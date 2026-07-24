@@ -112,7 +112,7 @@ export function DashboardView() {
     </section>
   );
 
-  const clientBlock = (
+  const clientBlock = (compact: boolean) => (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">담당 대상자</h2>
@@ -139,13 +139,14 @@ export function DashboardView() {
         </div>
       ) : (
         <>
-          <div className="grid gap-3">
+          <div className={compact ? "grid grid-cols-2 gap-2" : "grid gap-3"}>
             {(showAllClients ? assignedClients : assignedClients.slice(0, CLIENT_CARD_LIMIT)).map((client) => (
               <ClientCard
                 key={client.id}
                 client={client}
                 todayHours={clientStats[client.id]?.todayHours ?? 0}
                 upcomingCount={clientStats[client.id]?.upcomingCount ?? 0}
+                compact={compact}
               />
             ))}
           </div>
@@ -171,7 +172,7 @@ export function DashboardView() {
         )}
       </div>
       {connectedWorkers.length > 0 ? (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-2 gap-2">
           {connectedWorkers.map((w) => (
             <AssignedWorkerCard key={w.id} worker={w} onClick={() => setEditWorker(w)} />
           ))}
@@ -291,10 +292,10 @@ export function DashboardView() {
         {/* 본문 — 역할별 구성 */}
         {!isLoading && (
           isStaffViewer ? (
-            /* 사회복지사: 오늘의 할 일(좌) · 담당 대상자(중) · 담당 지원인력(우) */
+            /* 사회복지사: 오늘의 할 일(좌) · 담당 대상자(중, 2열) · 담당 지원인력(우, 2열) */
             <div className="grid gap-6 lg:grid-cols-3">
               {todoBlock}
-              {clientBlock}
+              {clientBlock(true)}
               {workerBlock}
             </div>
           ) : isAdmin() ? (
@@ -310,7 +311,7 @@ export function DashboardView() {
                 {scheduleBlock}
                 {todayTodos.length > 0 && todoBlock}
               </div>
-              {clientBlock}
+              {clientBlock(false)}
             </div>
           )
         )}

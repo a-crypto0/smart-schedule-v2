@@ -6,39 +6,39 @@ import { SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from 
 import type React from "react";
 import type { Client, Schedule, Todo, Worker } from "@/types";
 
-export function ClientCard({ client, todayHours, upcomingCount }: { client: Client; todayHours: number; upcomingCount: number }) {
+export function ClientCard({ client, todayHours, upcomingCount, compact = false }: { client: Client; todayHours: number; upcomingCount: number; compact?: boolean }) {
   const services = Object.keys(client.serviceLimits ?? {});
   return (
     <Link
       href={`/calendar?clients=${client.id}`}
-      className="group block bg-card rounded-xl border border-border shadow-sm hover:shadow-md hover:border-primary/30 transition-shadow duration-200 p-5"
+      className={`group block bg-card rounded-xl border border-border shadow-sm hover:shadow-md hover:border-primary/30 transition-shadow duration-200 ${compact ? "p-3" : "p-5"}`}
     >
       <div>
-        <div className="flex items-start justify-between mb-3">
-          <h3 className="text-lg font-bold text-foreground truncate flex-1">{client.name}</h3>
+        <div className={`flex items-start justify-between ${compact ? "mb-2" : "mb-3"}`}>
+          <h3 className={`font-bold text-foreground truncate flex-1 ${compact ? "text-sm" : "text-lg"}`}>{client.name}</h3>
           <div className="flex items-center gap-1 ml-2">
             <svg className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
             </svg>
           </div>
         </div>
-        
+
         {services.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5 mb-4">
+          <div className={`flex flex-wrap gap-1 ${compact ? "mb-2" : "mb-4"}`}>
             {services.map((s) => (
               <span
                 key={s}
-                className={`text-xs px-2.5 py-1 rounded-full font-medium shadow-sm ${(SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE).badge}`}
+                className={`font-medium shadow-sm ${compact ? "text-[11px] px-1.5 py-0.5 rounded" : "text-xs px-2.5 py-1 rounded-full"} ${(SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE).badge}`}
               >
                 {s}
               </span>
             ))}
           </div>
         ) : (
-          <span className="text-xs text-muted-foreground block mb-4">서비스 미등록</span>
+          <span className={`text-xs text-muted-foreground block ${compact ? "mb-2" : "mb-4"}`}>서비스 미등록</span>
         )}
 
-        <div className="flex items-center gap-4 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {todayHours > 0 && (
             <div className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
@@ -147,18 +147,18 @@ export function AssignedWorkerCard({ worker, onClick }: { worker: Worker; onClic
         type="button"
         onClick={onClick}
         title="소속·메모 편집"
-        className="w-full text-left bg-card rounded-xl border border-border/60 shadow-sm p-4 hover:border-primary/40 transition-colors"
+        className="w-full text-left bg-card rounded-xl border border-border/60 shadow-sm p-3 hover:border-primary/40 transition-colors"
       >
         {inner}
       </button>
     );
   }
-  return <div className="bg-card rounded-xl border border-border/60 shadow-sm p-4">{inner}</div>;
+  return <div className="bg-card rounded-xl border border-border/60 shadow-sm p-3">{inner}</div>;
 }
 
 export function StatCard({ label, value, icon, color }: { label: string; value: string | number; icon: React.ReactNode; color: string }) {
   return (
-    <div className="bg-card rounded-xl border border-border shadow-sm p-4 flex items-center gap-4">
+    <div className="bg-card rounded-xl border border-border shadow-sm p-3 flex items-center gap-4">
       <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${color}`}>
         {icon}
       </div>
