@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { useAuth } from "@/lib/auth-context";
 import { enablePushOnThisDevice, saveNotificationPrefs } from "@/services/push-token.service";
+import { generateCalendarFeedToken, disableCalendarFeed, calendarFeedUrl } from "@/services/calendar-feed.service";
 import { isPushSupported, pushPermission, onForegroundMessage } from "@/lib/messaging";
+import { hasRole } from "@/domain/access/roles";
 import { resolveNotificationPrefs, type NotificationPrefs } from "@/types";
 import toast from "react-hot-toast";
 
@@ -12,11 +14,13 @@ const LEAD_OPTIONS = [0, 5, 10, 15, 30, 60];
 
 export function NotificationSettingsPanel() {
   const { user, refreshUser } = useAuth();
+  const isStaff = hasRole(user, "staff");
   const [prefs, setPrefs] = useState<NotificationPrefs>(() => resolveNotificationPrefs(user?.notificationPrefs));
   const [supported, setSupported] = useState<boolean | null>(null);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("unsupported");
   const [enabling, setEnabling] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [feedBusy, setFeedBusy] = useState(false);
 
   useEffect(() => {
     setPrefs(resolveNotificationPrefs(user?.notificationPrefs));
@@ -75,6 +79,42 @@ export function NotificationSettingsPanel() {
     setPrefs((p) => ({ ...p, [key]: !p[key] }));
   }
 
+  async function handleGenerateFeed() {
+    setFeedBusy(true);
+    try {
+      await generateCalendarFeedToken();
+      await refreshUser();
+      toast.success("캘린더 구독 주소를 만들었습니다.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "구독 주소 생성에 실패했습니다.");
+    } finally {
+      setFeedBusy(false);
+    }
+  }
+
+  async function handleDisableFeed() {
+    setFeedBusy(true);
+    try {
+      await disableCalendarFeed();
+      await refreshUser();
+      toast.success("캘린더 연동을 해제했습니다.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "연동 해제에 실패했습니다.");
+    } finally {
+      setFeedBusy(false);
+    }
+  }
+
+  async function copyFeedUrl() {
+    if (!user?.calendarFeedToken) return;
+    try {
+      await navigator.clipboard.writeText(calendarFeedUrl(user.calendarFeedToken));
+      toast.success("구독 주소를 복사했습니다.");
+    } catch {
+      toast.error("복사에 실패했습니다. 주소를 길게 눌러 복사해 주세요.");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <SettingsPanelHeader
@@ -116,6 +156,40 @@ export function NotificationSettingsPanel() {
           </Button>
         </div>
       </section>
+
+      {isStaff && (
+        <section className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <h4 className="font-semibold text-foreground">캘린더 연동 (할 일)</h4>
+          <p className="text-sm text-muted-foreground">
+            구글 캘린더·아이폰(iCloud) 캘린더에 <b>할 일</b>을 자동으로 표시합니다(근무 일정은 포함되지 않습니다).
+            아래 주소를 복사해 캘린더 앱의 <b>&quot;캘린더 구독/URL로 추가&quot;</b>에 붙여넣으세요.
+          </p>
+          {user?.calendarFeedToken ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <input
+                  readOnly
+                  className="form-input flex-1 text-xs"
+                  value={calendarFeedUrl(user.calendarFeedToken)}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <Button variant="outline" onClick={copyFeedUrl}>복사</Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                이 주소를 아는 사람은 회원님의 할 일을 볼 수 있으니 공유하지 마세요. 유출되면 &quot;주소 재발급&quot;으로 이전 주소를 무효화하세요.
+              </p>
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={handleGenerateFeed} disabled={feedBusy}>주소 재발급</Button>
+                <Button variant="ghost" onClick={handleDisableFeed} disabled={feedBusy}>연동 해제</Button>
+              </div>
+            </div>
+          ) : (
+            <Button onClick={handleGenerateFeed} disabled={feedBusy}>
+              {feedBusy ? "만드는 중…" : "캘린더 구독 주소 만들기"}
+            </Button>
+          )}
+        </section>
+      )}
     </div>
   );
 }
