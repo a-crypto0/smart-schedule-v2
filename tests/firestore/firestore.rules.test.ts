@@ -428,6 +428,29 @@ describe("direct write schema validation", () => {
     await assertFails(getDoc(doc(adminDb, "notificationDispatchLog", "shift:s1:worker-1")));
     await assertFails(setDoc(doc(workerDb, "notificationDispatchLog", "shift:s2:worker-1"), { uid: "worker-1" }));
   });
+
+  it("lets only announcement recipients (and admin) read; all writes are server-only", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "announcements", "a-1"), {
+        title: "회의", body: "안내", targetType: "client",
+        recipientUids: ["worker-1"], createdBy: "staff-1", createdByName: "Staff",
+        createdAt: "2026-07-24T00:00:00.000Z",
+      });
+    });
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
+    const worker2Db = getTestEnv().authenticatedContext("worker-2").firestore();
+
+    await assertSucceeds(getDoc(doc(workerDb, "announcements", "a-1")));   // 수신자 본인
+    await assertSucceeds(getDoc(doc(adminDb, "announcements", "a-1")));    // admin
+    await assertFails(getDoc(doc(worker2Db, "announcements", "a-1")));     // 비수신자
+    // 쓰기는 역할 무관 서버 경계(/api/announcements)만
+    await assertFails(setDoc(doc(adminDb, "announcements", "a-2"), {
+      title: "x", body: "y", targetType: "center", recipientUids: ["worker-1"],
+      createdBy: "admin-1", createdByName: "Admin", createdAt: "2026-07-24T00:00:00.000Z",
+    }));
+  });
 });
 
 describe("read-only roles and audit boundary", () => {

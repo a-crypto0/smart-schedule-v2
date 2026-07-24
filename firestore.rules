@@ -169,6 +169,11 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update, delete: if false;
     }
+    // 전체공지 — 수신자 본인 또는 admin만 읽기. 발송은 서버(/api/announcements)만.
+    match /announcements/{id} {
+      allow read: if isAdmin() || (isActive() && request.auth.uid in resource.data.recipientUids);
+      allow create, update, delete: if false;
+    }
     // 급여/자부담 서버 집계 캐시와 소스 버전 카운터 — 서버(Admin)에서만 접근.
     match /reportCaches/{id} {
       allow read, write: if false;

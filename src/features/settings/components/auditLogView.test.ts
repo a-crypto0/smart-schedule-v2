@@ -84,6 +84,36 @@ describe("audit log view helpers", () => {
     } as AuditLog)).toBe("2026-06-05 Staff annual");
   });
 
+  it("formats announcement audit actions and summaries", () => {
+    expect(formatAuditAction("announcement.send")).toBe("공지 발송");
+    expect(formatAuditSummary({
+      action: "announcement.send",
+      actorUid: "staff-1",
+      actorName: "Staff",
+      actorRole: "staff",
+      resource: "announcements",
+      resourceId: "a-1",
+      timestamp: "2026-07-24T01:00:00.000Z",
+      summary: {
+        title: "회의 안내",
+        targetType: "client",
+        clientId: "client-1",
+        clientName: "홍길동",
+        recipientCount: 3,
+      },
+    } as AuditLog)).toBe("홍길동 / 회의 안내 (3명)");
+    expect(formatAuditSummary({
+      action: "announcement.send",
+      actorUid: "admin-1",
+      actorName: "Admin",
+      actorRole: "admin",
+      resource: "announcements",
+      resourceId: "a-2",
+      timestamp: "2026-07-24T02:00:00.000Z",
+      summary: { title: "전체 공지", targetType: "center", recipientCount: 12 },
+    } as AuditLog)).toBe("센터 전체 / 전체 공지 (12명)");
+  });
+
   it("formats client audit actions and summaries", () => {
     expect(formatAuditAction("client.update")).toBe("대상자 수정");
     expect(formatAuditSummary({

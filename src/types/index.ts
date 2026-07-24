@@ -4,6 +4,7 @@
 
 export * from "./common";
 export * from "./notification";
+export * from "./announcement";
 export * from "./user";
 export * from "./client";
 export * from "./schedule";

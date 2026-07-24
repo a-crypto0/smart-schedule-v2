@@ -35,6 +35,8 @@ export interface AppUser {
   notificationPrefs?: NotificationPrefs;
   // 캘린더 구독(ICS) 개인 비밀 토큰. 사회복지사만 발급. 서버가 생성/재발급.
   calendarFeedToken?: string;
+  // 공지 마지막 확인 시각. 이 시각 이후 생성된 공지가 "안 읽음"으로 표시된다.
+  announcementsReadAt?: ISOTimestamp;
   createdAt: ISOTimestamp;
 }
 
