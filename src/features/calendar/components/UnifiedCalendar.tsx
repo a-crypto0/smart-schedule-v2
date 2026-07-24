@@ -238,8 +238,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     [isWorkerOnly, selectedClientIds],
   );
 
-  // 할일 카드 대상자별 색: 대상자 1명만 보는 화면에선 구분이 불필요해 공통(호박색)으로
-  const todoColorByClient = selectedClientIds.length !== 1;
+  // 할일 카드는 항상 담당 대상자별 색으로 구분한다(대상자 1명만 보는 화면에서도 유지).
+  const todoColorByClient = true;
 
   // 범례: 이번 달 화면에 실제로 표시 중인 서비스만 (SERVICES 정의 순서 유지)
   const legendServices = useMemo(() => {
