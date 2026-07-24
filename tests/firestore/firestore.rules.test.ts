@@ -411,6 +411,23 @@ describe("direct write schema validation", () => {
     await assertFails(setDoc(doc(staffDb, "settings", "houseCoachConfig"), { presets: [], coachParams: {} }));
     await assertFails(setDoc(doc(coachDb, "settings", "houseCoachConfig"), { presets: [], coachParams: {} }));
   });
+
+  it("keeps push tokens and dispatch log fully server-only (no client read or write)", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "pushTokens", "token-hash-1"), { token: "t", uid: "worker-1", platform: "web" });
+      await setDoc(doc(db, "notificationDispatchLog", "shift:s1:worker-1"), { uid: "worker-1", sentAt: "x" });
+    });
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
+
+    // 본인·admin이라도 클라이언트 직접 읽기/쓰기는 모두 차단(서버 Admin SDK만 접근).
+    await assertFails(getDoc(doc(workerDb, "pushTokens", "token-hash-1")));
+    await assertFails(getDoc(doc(adminDb, "pushTokens", "token-hash-1")));
+    await assertFails(setDoc(doc(workerDb, "pushTokens", "token-hash-2"), { token: "x", uid: "worker-1" }));
+    await assertFails(getDoc(doc(adminDb, "notificationDispatchLog", "shift:s1:worker-1")));
+    await assertFails(setDoc(doc(workerDb, "notificationDispatchLog", "shift:s2:worker-1"), { uid: "worker-1" }));
+  });
 });
 
 describe("read-only roles and audit boundary", () => {

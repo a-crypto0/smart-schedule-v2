@@ -152,6 +152,13 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update, delete: if false;
     }
+    // 기기 푸시 토큰·발송 로그 — 전적으로 서버(Admin)에서만 접근(클라이언트는 /api/push/register).
+    match /pushTokens/{id} {
+      allow read, write: if false;
+    }
+    match /notificationDispatchLog/{id} {
+      allow read, write: if false;
+    }
     match /scheduleMutationLocks/{id} {
       allow read, write: if false;
     }

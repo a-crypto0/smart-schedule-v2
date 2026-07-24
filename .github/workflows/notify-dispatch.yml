@@ -1,0 +1,30 @@
+# 근무/할일 리마인더 발송 트리거.
+# Vercel Cron(Pro 필요)·Firebase Cloud Scheduler(Blaze 필요) 없이 무료로 스케줄링한다.
+# 5분마다 배포된 /api/push/dispatch 를 공유 시크릿으로 호출한다.
+#
+# 필요한 저장소 시크릿(Settings → Secrets and variables → Actions):
+#   NOTIFY_DISPATCH_URL  예) https://<프로덕션-도메인>/api/push/dispatch
+#   CRON_SECRET          서버 env CRON_SECRET 과 동일한 값
+name: notify-dispatch
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # 5분마다 (GitHub Actions 최소 간격)
+  workflow_dispatch:         # 수동 실행 허용(테스트용)
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger reminder dispatch
+        run: |
+          if [ -z "${{ secrets.NOTIFY_DISPATCH_URL }}" ] || [ -z "${{ secrets.CRON_SECRET }}" ]; then
+            echo "NOTIFY_DISPATCH_URL / CRON_SECRET 시크릿이 설정되지 않았습니다."
+            exit 1
+          fi
+          code=$(curl -sS -o /tmp/resp.json -w "%{http_code}" \
+            -X POST "${{ secrets.NOTIFY_DISPATCH_URL }}" \
+            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}")
+          echo "HTTP $code"
+          cat /tmp/resp.json || true
+          if [ "$code" != "200" ]; then exit 1; fi
