@@ -190,7 +190,7 @@ export function DashboardView() {
       <div className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 sm:space-y-8 sm:p-8">
         <header className="overflow-hidden rounded-3xl border border-primary/10 bg-primary text-primary-foreground shadow-[0_24px_70px_-45px_hsl(var(--primary))]">
           <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-7 lg:px-9">
-            <p className="text-sm font-bold uppercase tracking-[0.2em] text-primary-foreground/80">
+            <p className="text-lg font-bold tracking-tight text-primary-foreground sm:text-xl">
               {format(today, "M월 d일 EEEE", { locale: ko })}
             </p>
             <Link
