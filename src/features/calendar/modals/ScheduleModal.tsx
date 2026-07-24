@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/domain/access/permissions";
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, ScheduleWriteInput, Client, Worker } from "@/types";
 import { ScheduleForm, type ScheduleFormErrors, type ScheduleFormState } from "@/features/calendar/modals/ScheduleForm";
@@ -86,7 +87,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         service: form.service, isOvernightEnd: form.isOvernightEnd, splitBonusAtMidnight },
       holidays,
     );
-    if (!isTypeABonusService(form.service) || !form.workerId) {
+    // 공백(미배정)은 근무자 기준 가산 4h 캡 공유 대상이 아니므로 단건 계산만 표시한다.
+    if (!isTypeABonusService(form.service) || !form.workerId || isVacantWorkerId(form.workerId)) {
       return { result: base, dayCapApplied: false };
     }
     const sameDaySchedules = allMonthSchedules.filter((s) =>
@@ -137,9 +139,12 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       return;
     }
 
+    const isVacant = isVacantWorkerId(form.workerId);
     const client = clients.find((c) => c.id === form.clientId);
     const worker = workers.find((w) => w.id === form.workerId);
-    if (!client || !worker || !calcResult) return;
+    // 공백(미배정) 근무는 실제 근무자 없이 자리표시자로 저장한다 — 근무자 조회를 건너뛴다.
+    if (!client || (!isVacant && !worker) || !calcResult) return;
+    const workerName = isVacant ? VACANT_WORKER_NAME : worker!.name;
     let validationSchedules: Schedule[];
     try {
       validationSchedules = await fetchSchedulesForMutationDate(form.date);
@@ -186,10 +191,10 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       }
     }
 
-    // 일일 한도 체크
+    // 일일 한도 체크 — 근무자별 한도이므로 공백(미배정)은 건너뛴다.
     let hasWarning = false;
     const limitH = getDailyLimitHours(form.service);
-    if (limitH !== undefined) {
+    if (limitH !== undefined && !isVacant) {
       const todayHours = validationSchedules
         .filter((s) =>
           s.id !== state.data?.id &&
@@ -224,8 +229,11 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       workerId: form.workerId, clientId: form.clientId,
       service: form.service, id: state.data?.id,
     };
-    const workerConflict = checkWorkerOverlap(newSlot, slots);
-    if (workerConflict.hasOverlap) { setErrors({ form: workerConflict.message }); return; }
+    // 근무자 시간 겹침은 실제 근무자 기준 — 공백(미배정)끼리는 겹쳐도 무방하므로 건너뛴다.
+    if (!isVacant) {
+      const workerConflict = checkWorkerOverlap(newSlot, slots);
+      if (workerConflict.hasOverlap) { setErrors({ form: workerConflict.message }); return; }
+    }
     const clientConflict = checkClientOverlap(newSlot, slots);
     if (clientConflict.hasOverlap) { setErrors({ form: clientConflict.message }); return; }
 
@@ -238,7 +246,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         clientName: client.name,
         service: form.service,
         workerId: form.workerId,
-        workerName: worker.name,
+        workerName,
         startTime: form.startTime,
         endTime: form.endTime,
         hours: calcResult.effectiveHours,

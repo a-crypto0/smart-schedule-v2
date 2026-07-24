@@ -4,6 +4,7 @@ import { SERVICE_ABBR } from "@/constants";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
+import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
 
 interface Props {
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker", workerColors, isAdjusted = false, isOvernightContinuation = false }: Props) {
+  const isVacant = isVacantWorkerId(schedule.workerId);
   const colors = resolveScheduleCardColors(schedule.service, schedule.workerId, workerColors);
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
   const { primary, secondary } = getScheduleDisplayName(schedule, nameMode);
@@ -32,9 +34,9 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
     <button
       onClick={readOnly ? undefined : () => onClick(schedule)}
       disabled={readOnly}
-      className={`calendar-schedule-card w-full min-w-0 max-w-full overflow-hidden text-left rounded ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-2 py-1.5 ${colors.cardClassName} transition-all duration-150 hover:brightness-[0.97]`}
-      style={{ ...colors.cardStyle, borderLeftColor: colors.accent }}
-      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
+      className={`calendar-schedule-card w-full min-w-0 max-w-full overflow-hidden text-left rounded ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-2 py-1.5 ${isVacant ? "border-dashed border-warning bg-warning/10" : colors.cardClassName} transition-all duration-150 hover:brightness-[0.97]`}
+      style={{ ...(isVacant ? {} : colors.cardStyle), borderLeftColor: isVacant ? "hsl(var(--warning))" : colors.accent }}
+      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName}${isVacant ? "(미배정)" : ""} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
     >
       <div className="calendar-schedule-content text-xs leading-none">
         <span className={`${colors.badgeClassName} schedule-badge px-1 py-0.5 rounded font-bold shrink-0`} style={colors.badgeStyle}>{abbr}</span>
@@ -47,8 +49,8 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
         </span>
         <span className="calendar-schedule-time text-slate-600">{schedule.startTime}-{schedule.endTime}</span>
         <span className="schedule-hours text-slate-500 shrink-0">({hoursDisplay})</span>
-        {schedule.hasWarning && (
-          <span className="schedule-warning shrink-0 bg-orange-600 text-white font-bold w-4 h-4 rounded-full flex items-center justify-center">!</span>
+        {(schedule.hasWarning || isVacant) && (
+          <span className={`schedule-warning shrink-0 ${isVacant ? "bg-warning" : "bg-orange-600"} text-white font-bold w-4 h-4 rounded-full flex items-center justify-center`}>!</span>
         )}
       </div>
     </button>

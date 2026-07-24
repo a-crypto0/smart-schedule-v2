@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SERVICES } from "@/constants";
+import { VACANT_WORKER_ID, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { WorkCalcResult } from "@/domain/schedule/workCalculation";
 import type { WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import type { Client, ScheduleModalState, Worker } from "@/types";
@@ -87,12 +88,18 @@ export function ScheduleForm({
         <div className="flex gap-2">
           <select id={`${fieldId}-worker`} value={form.workerId} onChange={(event) => onChange("workerId", event.target.value)} className="form-select flex-1 disabled:cursor-not-allowed disabled:opacity-50" disabled={!form.clientId} aria-invalid={errors.worker ? "true" : undefined}>
             <option value="">선택</option>
+            <option value={VACANT_WORKER_ID}>공백 (미배정)</option>
             {availableWorkers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
           </select>
           <Button type="button" variant="secondary" size="sm" onClick={onSuggest} disabled={!form.clientId || suggesting} title="해당 시간에 배정 가능하고 당일 근무가 적은 지원인력을 추천합니다">{suggesting ? "추천 중..." : "자동 추천"}</Button>
         </div>
         {!form.clientId && <p className="mt-1 text-sm text-muted-foreground">대상자를 먼저 선택해주세요.</p>}
-        {form.clientId && availableWorkers.length === 0 && <p className="form-error" role="alert">이 대상자에게 배정된 지원인력이 없습니다. 설정 → 대상자에서 담당 인력을 지정한 뒤 근무를 등록할 수 있습니다.</p>}
+        {form.clientId && availableWorkers.length === 0 && !isVacantWorkerId(form.workerId) && <p className="form-error" role="alert">이 대상자에게 배정된 지원인력이 없습니다. 설정 → 대상자에서 담당 인력을 지정하거나, 우선 &lsquo;공백(미배정)&rsquo;으로 근무를 등록할 수 있습니다.</p>}
+        {isVacantWorkerId(form.workerId) && (
+          <p className="mt-1 rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning" role="status">
+            ⚠ 담당자가 지정되지 않은 공백 근무입니다. 나중에 담당 인력을 지정해주세요.
+          </p>
+        )}
         {errors.worker && <p className="form-error" role="alert">{errors.worker}</p>}
         {suggestions && suggestions.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">

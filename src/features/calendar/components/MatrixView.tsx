@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { buildScheduleMatrix, compactTimeRange, type MatrixAxis } from "@/features/calendar/components/helpers/matrix";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
+import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
 
 interface Props {
@@ -115,6 +116,7 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
                     return (
                       <td key={d.date} className="px-0.5 py-1 align-top text-center">
                         {bucket?.map((s) => {
+                          const isVacant = isVacantWorkerId(s.workerId);
                           const colors = resolveScheduleCardColors(s.service, s.workerId, workerColors);
                           const isAdjusted = adjustedScheduleIds?.has(s.id) ?? false;
                           return (
@@ -123,9 +125,9 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
                               type="button"
                               disabled={readOnly}
                               onClick={readOnly ? undefined : () => onScheduleClick(s)}
-                              title={`${s.clientName} · ${s.service} · ${s.workerName} · ${s.startTime}-${s.endTime}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}`}
-                              className={`block w-full rounded px-1 py-0.5 mb-0.5 last:mb-0 whitespace-nowrap ${isAdjusted ? "border-2 border-slate-800" : ""} ${colors.cardClassName} ${readOnly ? "" : "hover:brightness-95"}`}
-                              style={{ ...colors.cardStyle, borderLeft: `3px solid ${colors.accent}` }}
+                              title={`${s.clientName} · ${s.service} · ${s.workerName}${isVacant ? "(미배정)" : ""} · ${s.startTime}-${s.endTime}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}`}
+                              className={`block w-full rounded px-1 py-0.5 mb-0.5 last:mb-0 whitespace-nowrap ${isAdjusted ? "border-2 border-slate-800" : ""} ${isVacant ? "border border-dashed border-warning bg-warning/10" : colors.cardClassName} ${readOnly ? "" : "hover:brightness-95"}`}
+                              style={isVacant ? { borderLeft: "3px solid hsl(var(--warning))" } : { ...colors.cardStyle, borderLeft: `3px solid ${colors.accent}` }}
                             >
                               {compactTimeRange(s.startTime, s.endTime, s.isOvernightEnd)}
                             </button>

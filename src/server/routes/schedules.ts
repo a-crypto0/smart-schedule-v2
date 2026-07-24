@@ -10,6 +10,7 @@ import { hasRole } from "@/domain/access/roles";
 import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
 import { typeAUnitGroupKeys, diffTypeASiblingBonusHours } from "@/domain/schedule/typeABonusAllocation";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
+import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import {
   allocateTypeADayBonusMinutes,
   calcWork,
@@ -141,6 +142,8 @@ export async function POST(request: NextRequest) {
         split: boolean,
       ) => {
         if (!isTypeABonusService(schedule.service)) return;
+        // 공백(미배정)은 근무자별 가산 캡 공유 대상이 아니다 — 단건 계산만 유지한다.
+        if (isVacantWorkerId(schedule.workerId)) return;
         typeAUnitGroupKeys({ ...schedule, splitBonusAtMidnight: split }).forEach((key) => {
           typeAGroupKeys.add(key);
           typeAGroupDates.add(key.split("|")[1]);
@@ -197,9 +200,13 @@ export async function POST(request: NextRequest) {
         const existing = item.id ? existingById.get(item.id) : undefined;
         const client = clients.get(item.clientId);
         const worker = workers.get(item.workerId);
+        const isVacant = isVacantWorkerId(item.workerId);
         if (!isSchedulableClient(client)) throw new Error("inactive-client");
-        if (!worker || !hasRole(worker, "worker") || !worker.isActive) throw new Error("invalid-assignment");
-        if (!client.assignedStaffIds?.includes(item.workerId)) throw new Error("invalid-assignment");
+        // 공백(미배정) 근무는 실제 근무자가 없으므로 근무자 존재/역할/배정 검증을 건너뛴다.
+        if (!isVacant) {
+          if (!worker || !hasRole(worker, "worker") || !worker.isActive) throw new Error("invalid-assignment");
+          if (!client.assignedStaffIds?.includes(item.workerId)) throw new Error("invalid-assignment");
+        }
         if (editor.role === "staff") {
           if (!client.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
           if (existing && !clients.get(existing.clientId)?.assignedStaffIds?.includes(editor.uid)) {
@@ -229,8 +236,9 @@ export async function POST(request: NextRequest) {
           id: schedule.id,
         }));
         // 지원인력 시간 겹침은 다른 근무 + 본인의 주거코치 근무까지 함께 검사한다.
+        // 공백(미배정)은 실제 근무자가 없어 근무자 겹침 대상이 아니다(공백끼리 겹쳐도 무방).
         if (
-          checkWorkerOverlap(slot, [...slots, ...coachShiftSlots]).hasOverlap ||
+          (!isVacant && checkWorkerOverlap(slot, [...slots, ...coachShiftSlots]).hasOverlap) ||
           checkClientOverlap(slot, slots).hasOverlap
         ) {
           throw new Error("schedule-overlap");
@@ -247,7 +255,8 @@ export async function POST(request: NextRequest) {
         }, holidaySet);
         let hasWarning = false;
         const limitHours = getDailyLimitHours(item.service);
-        if (limitHours !== undefined) {
+        // 일일 한도는 근무자별 합산이므로 공백(미배정)은 건너뛴다.
+        if (limitHours !== undefined && !isVacant) {
           const sameServiceHours = plannedSchedules
             .filter((schedule) =>
               schedule.date === item.date &&
@@ -292,7 +301,7 @@ export async function POST(request: NextRequest) {
           clientName: client.name,
           service: item.service,
           workerId: item.workerId,
-          workerName: worker.name,
+          workerName: isVacant ? VACANT_WORKER_NAME : worker!.name,
           startTime: item.startTime,
           endTime: item.endTime,
           hours: result.effectiveHours,
@@ -331,6 +340,8 @@ export async function POST(request: NextRequest) {
         const pendingIds = new Set(pendingWrites.map((pending) => pending.ref.id));
         for (const pending of pendingWrites) {
           if (!isTypeABonusService(pending.data.service)) continue;
+          // 공백은 그룹 배분에서 제외되므로 calcWork가 산출한 자체 가산을 그대로 둔다.
+          if (isVacantWorkerId(pending.data.workerId)) continue;
           const bonusHours = (allocation.get(pending.ref.id) ?? 0) / 60;
           if (bonusHours > 0) pending.data.bonusHours = bonusHours;
           else delete pending.data.bonusHours;
@@ -426,7 +437,7 @@ export async function DELETE(request: NextRequest) {
       // 삭제된 활동지원·자부담 근무가 풀어준 가산 캡 그룹(splitBonusAtMidnight 자정 넘김은 익일까지).
       const typeAGroupKeys = new Set(
         schedules
-          .filter((schedule) => isTypeABonusService(schedule.service))
+          .filter((schedule) => isTypeABonusService(schedule.service) && !isVacantWorkerId(schedule.workerId))
           .flatMap(typeAUnitGroupKeys),
       );
       let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
