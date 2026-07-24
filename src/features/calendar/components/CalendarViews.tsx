@@ -35,6 +35,7 @@ interface CalendarViewsProps {
   workerColors?: Map<string, WorkerColor>;
   adjustedScheduleIds: Set<string>;
   todoColorByClient: boolean;
+  todoClientColorMap: Map<string, number>;
   canWriteSelectedClient: boolean;
   showClientPicker: boolean;
   hasClients: boolean;
@@ -69,6 +70,7 @@ export function CalendarViews({
   workerColors,
   adjustedScheduleIds,
   todoColorByClient,
+  todoClientColorMap,
   canWriteSelectedClient,
   showClientPicker,
   hasClients,
@@ -172,6 +174,7 @@ export function CalendarViews({
                   workerColors={workerColors}
                   adjustedScheduleIds={adjustedScheduleIds}
                   todoColorByClient={todoColorByClient}
+                  todoClientColorMap={todoClientColorMap}
                   readOnly={!canWriteSelectedClient || !isSameMonth(date, currentDate)}
                   onDateClick={onDateClick}
                   onScheduleClick={onScheduleClick}

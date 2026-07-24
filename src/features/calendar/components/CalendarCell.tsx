@@ -23,6 +23,7 @@ interface Props {
   // 패턴을 벗어난 "조정된" 근무 id 집합 — 굵은 테두리 강조용.
   adjustedScheduleIds?: Set<string>;
   todoColorByClient?: boolean;
+  todoClientColorMap?: Map<string, number>;
   readOnly?: boolean;
   onDateClick: (date: string, x: number, y: number) => void;
   onScheduleClick: (s: Schedule) => void;
@@ -68,7 +69,7 @@ function DraggableCard({
 export const CalendarCell = memo(function CalendarCell({
   date, dayNumber, isCurrentMonth, isToday, isHoliday,
   schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
-  adjustedScheduleIds, todoColorByClient = true, onDateClick,
+  adjustedScheduleIds, todoColorByClient = true, todoClientColorMap, onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
@@ -145,10 +146,10 @@ export const CalendarCell = memo(function CalendarCell({
         {layers.todo &&
           todos.map((t) => (
             readOnly
-              ? <TodoCard key={t.id} todo={t} onClick={onTodoClick} onToggle={onTodoToggle} colorByClient={todoColorByClient} readOnly />
+              ? <TodoCard key={t.id} todo={t} onClick={onTodoClick} onToggle={onTodoToggle} colorByClient={todoColorByClient} clientColorMap={todoClientColorMap} readOnly />
               : (
                 <DraggableCard key={t.id} dragId={`todo-${t.id}`} type="todo" item={t} sourceDate={date}>
-                  <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} colorByClient={todoColorByClient} />
+                  <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} colorByClient={todoColorByClient} clientColorMap={todoClientColorMap} />
                 </DraggableCard>
               )
           ))}
