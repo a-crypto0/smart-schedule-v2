@@ -11,6 +11,7 @@ import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calend
 import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR } from "@/constants";
 import { getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
+import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
 
@@ -157,6 +158,7 @@ export function AgendaView({
 
             <div className="space-y-2">
               {daySchedules.map((s) => {
+                const isVacant = isVacantWorkerId(s.workerId);
                 const colors = resolveScheduleCardColors(s.service, s.workerId, workerColors);
                 const { primary, secondary } = getScheduleDisplayName(s, nameMode);
                 const isAdjusted = adjustedScheduleIds?.has(s.id) ?? false;
@@ -165,8 +167,8 @@ export function AgendaView({
                     key={s.id}
                     onClick={readOnly ? undefined : () => onScheduleClick(s)}
                     disabled={readOnly}
-                    className={`w-full text-left rounded-lg ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-3 py-3 min-h-[56px] ${colors.cardClassName} transition-all duration-150 ${readOnly ? "" : "hover:brightness-[0.97]"}`}
-                    style={{ ...colors.cardStyle, borderLeftColor: colors.accent }}
+                    className={`w-full text-left rounded-lg ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-3 py-3 min-h-[56px] ${isVacant ? "border-dashed border-warning bg-warning/10" : colors.cardClassName} transition-all duration-150 ${readOnly ? "" : "hover:brightness-[0.97]"}`}
+                    style={{ ...(isVacant ? {} : colors.cardStyle), borderLeftColor: isVacant ? "hsl(var(--warning))" : colors.accent }}
                   >
                     <div className="flex items-center gap-2.5">
                       <span className="text-lg font-bold text-foreground whitespace-nowrap leading-none">
@@ -180,13 +182,14 @@ export function AgendaView({
                           ? `${getCalendarDisplayHours(s.service, s.hours)}+${s.bonusHours}h`
                           : `${getCalendarDisplayHours(s.service, s.hours)}h`}
                       </span>
-                      {s.hasWarning && (
-                        <span className="shrink-0 bg-orange-600 text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center">!</span>
+                      {(s.hasWarning || isVacant) && (
+                        <span className={`shrink-0 ${isVacant ? "bg-warning" : "bg-orange-600"} text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center`}>!</span>
                       )}
                     </div>
                     <p className="text-base font-medium text-foreground mt-1.5 truncate">
                       {primary}
                       {secondary && <span className="font-normal text-slate-500"> · {secondary}</span>}
+                      {isVacant && <span className="ml-1 font-normal text-warning">· 미배정</span>}
                     </p>
                   </button>
                 );
