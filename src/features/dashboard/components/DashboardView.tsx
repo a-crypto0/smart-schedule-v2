@@ -8,7 +8,6 @@ import { DashboardSearch } from "./DashboardSearch";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { InstallPrompt } from "@/features/dashboard/pwa/InstallPrompt";
 import { FirstRunGuide } from "@/features/dashboard/onboarding/FirstRunGuide";
-import { FontSizeControl } from "@/components/ui/FontSizeControl";
 import { PendingApprovalsCard } from "@/features/dashboard/components/PendingApprovalsCard";
 import { useDashboardOverview } from "@/features/dashboard/useDashboardOverview";
 
@@ -17,7 +16,6 @@ import { EditWorkerProfileModal } from "./EditWorkerProfileModal";
 import type { Worker } from "@/types";
 export function DashboardView() {
   const {
-    user,
     isAdmin,
     today,
     clients,
@@ -190,23 +188,13 @@ export function DashboardView() {
     <div className="min-h-full bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.09),transparent_30rem)]">
       <div className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 sm:space-y-8 sm:p-8">
         <header className="overflow-hidden rounded-3xl border border-primary/10 bg-primary text-primary-foreground shadow-[0_24px_70px_-45px_hsl(var(--primary))]">
-          <div className="grid gap-6 px-5 py-6 sm:px-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:px-9 lg:py-8">
-            <div>
-              <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-primary-foreground/65">
-                {format(today, "M월 d일 EEEE", { locale: ko })}
-              </p>
-              <h1 className="text-3xl font-bold tracking-[-0.035em] sm:text-4xl">
-                {user?.name}님의 오늘
-              </h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-primary-foreground/75">
-                {isLoading
-                  ? "최신 운영 정보를 불러오는 중입니다."
-                  : `오늘 일정 ${todaySchedules.length}건과 미완료 할 일 ${incompleteTodos}건을 확인하세요.`}
-              </p>
-            </div>
+          <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-7 lg:px-9">
+            <p className="text-sm font-bold uppercase tracking-[0.2em] text-primary-foreground/80">
+              {format(today, "M월 d일 EEEE", { locale: ko })}
+            </p>
             <Link
               href="/calendar"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-sm font-bold text-primary shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-sm font-bold text-primary shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               통합 달력 열기
               <svg className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
@@ -303,10 +291,10 @@ export function DashboardView() {
         {/* 본문 — 역할별 구성 */}
         {!isLoading && (
           isStaffViewer ? (
-            /* 사회복지사: 담당 대상자(좌) · 오늘의 할 일(중) · 담당 지원인력(우) */
+            /* 사회복지사: 오늘의 할 일(좌) · 담당 대상자(중) · 담당 지원인력(우) */
             <div className="grid gap-6 lg:grid-cols-3">
-              {clientBlock}
               {todoBlock}
+              {clientBlock}
               {workerBlock}
             </div>
           ) : isAdmin() ? (
@@ -327,11 +315,6 @@ export function DashboardView() {
           )
         )}
 
-        {/* 화면 글자 크기 — 설정 접근 권한이 없는 worker/coach도 도달 가능한 위치 */}
-        <div className="bg-card rounded-xl border border-border/60 p-4 max-w-md">
-          <h2 className="text-base font-semibold text-foreground mb-3">화면 글자 크기</h2>
-          <FontSizeControl />
-        </div>
       </div>
 
       {/* 담당 지원인력 소속·메모 편집 (사회복지사) */}
