@@ -76,7 +76,7 @@ export function CalendarCommandBar({
   };
 
   return (
-    <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-card/95 px-3 py-3 shadow-sm backdrop-blur-xl sm:px-5">
+    <div className="no-print relative z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border/80 bg-card/95 px-3 py-3 shadow-sm backdrop-blur-xl sm:px-5">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center rounded-xl bg-secondary p-1">
           <Button variant="ghost" size="icon" onClick={onPreviousMonth} className="hover:bg-card" aria-label="이전 달">
