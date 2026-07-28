@@ -112,6 +112,26 @@ export async function buildAndPrintCalendar(
     /* 근무카드 텍스트 글자 크기 축소 (한 줄 유지) */
     .text-xs { font-size: 10px !important; line-height: 1.2 !important; }
     .schedule-badge { font-size: 8.5px !important; }
+    /* 인쇄: 시간을 이름 아래가 아닌 오른쪽에 한 줄로 배치(페이지 넘침 방지) + 이름·시간 굵게.
+       좁은 셀 폭(~149px)에서 걸리는 @container 규칙(시간 줄바꿈)을 덮어쓴다. */
+    .calendar-schedule-content {
+      grid-template-columns: auto minmax(0, 1fr) auto !important;
+      column-gap: 0.25rem !important;
+      row-gap: 0 !important;
+    }
+    .calendar-schedule-names {
+      grid-column: 2 !important;
+      grid-row: 1 !important;
+      font-weight: 700 !important;
+    }
+    .calendar-schedule-primary,
+    .calendar-schedule-secondary { font-weight: 700 !important; }
+    .calendar-schedule-time {
+      grid-column: 3 !important;
+      grid-row: 1 !important;
+      white-space: nowrap !important;
+      font-weight: 700 !important;
+    }
   </style>
 </head>
 <body>
