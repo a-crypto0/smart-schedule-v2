@@ -48,9 +48,25 @@ function nextDayStr(date: string): string {
   ].join("-");
 }
 
-function isSundayDate(date: string): boolean {
+export function isSundayDate(date: string): boolean {
   const [y, mo, d] = date.split("-").map(Number);
   return new Date(y, mo - 1, d).getDay() === 0;
+}
+
+/**
+ * 방문요양 요양급여 금액 가산 배수 (일요일 1.3, 공휴일 1.5, 그 외 1).
+ * 데이케어·방문목욕·야간은 금액 가산 대상이 아니다. 공휴일이 우선한다.
+ * 시작일(date) 기준으로 판정한다(금액·건수의 시작일 귀속 관행과 동일).
+ */
+export function ltcVisitSurchargeFactor(
+  service: string,
+  date: string,
+  holidaySet: Set<string>,
+): number {
+  if (service !== "방문요양") return 1;
+  if (holidaySet.has(date)) return 1.5; // 공휴일 우선
+  if (isSundayDate(date)) return 1.3;
+  return 1;
 }
 
 /** 두 구간의 겹침 길이 */

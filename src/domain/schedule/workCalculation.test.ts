@@ -7,6 +7,7 @@ import {
   getCalendarDisplayHours,
   getSeniorHolidayAutoCount,
   isTypeABonusService,
+  ltcVisitSurchargeFactor,
   type TypeADayBonusSchedule,
 } from "@/domain/schedule/workCalculation";
 import type { Schedule } from "@/types";
@@ -605,5 +606,47 @@ describe("getSeniorHolidayAutoCount (시니어 평일 공휴일 자동 카운트
       new Set(["2026-08-17", "2026-09-21"]), // 9월 공휴일은 제외
     );
     expect(count).toBe(1);
+  });
+});
+
+describe("ltcVisitSurchargeFactor", () => {
+  const sunday = "2026-08-02"; // 일요일
+  const weekday = "2026-08-03"; // 월요일
+  const holiday = "2026-07-06"; // 공휴일로 지정할 평일(월요일)
+  const noHolidays = new Set<string>();
+
+  it("방문요양 평일은 가산 없음(1배)", () => {
+    expect(ltcVisitSurchargeFactor("방문요양", weekday, noHolidays)).toBe(1);
+  });
+
+  it("방문요양 일요일은 1.3배", () => {
+    expect(ltcVisitSurchargeFactor("방문요양", sunday, noHolidays)).toBe(1.3);
+  });
+
+  it("방문요양 공휴일은 1.5배", () => {
+    expect(ltcVisitSurchargeFactor("방문요양", holiday, new Set([holiday]))).toBe(1.5);
+  });
+
+  it("공휴일이 일요일과 겹치면 공휴일 1.5배가 우선", () => {
+    expect(ltcVisitSurchargeFactor("방문요양", sunday, new Set([sunday]))).toBe(1.5);
+  });
+
+  it("데이케어·방문목욕은 일요일·공휴일에도 가산 없음(방문요양만 대상)", () => {
+    expect(ltcVisitSurchargeFactor("데이케어", sunday, noHolidays)).toBe(1);
+    expect(ltcVisitSurchargeFactor("데이케어", holiday, new Set([holiday]))).toBe(1);
+    expect(ltcVisitSurchargeFactor("방문목욕", sunday, noHolidays)).toBe(1);
+    expect(ltcVisitSurchargeFactor("방문목욕", holiday, new Set([holiday]))).toBe(1);
+  });
+
+  it("요양급여가 아닌 서비스는 항상 1배", () => {
+    expect(ltcVisitSurchargeFactor("활동지원", sunday, new Set([sunday]))).toBe(1);
+  });
+
+  it("기본단가 70,080원 → 일요일 91,104원 / 공휴일 105,120원", () => {
+    const base = 70080;
+    expect(Math.round(base * ltcVisitSurchargeFactor("방문요양", sunday, noHolidays))).toBe(91104);
+    expect(
+      Math.round(base * ltcVisitSurchargeFactor("방문요양", holiday, new Set([holiday]))),
+    ).toBe(105120);
   });
 });
