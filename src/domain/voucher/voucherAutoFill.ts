@@ -14,7 +14,7 @@
 //   초과분 대상은 "패턴을 벗어난 조정 근무"만, 뒤쪽(말일)부터 고른다(패턴 보존).
 
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import { calcWork, getDailyLimitHours, isDailyLimitHard, ltcVisitSurchargeFactor } from "@/domain/schedule/workCalculation";
 import {
   getActivitySupportEffectiveLimit,
   getSeoulHolidayExtraHours,
@@ -201,12 +201,16 @@ function computeLtcUsed(
   client: Client,
   monthPrefix: string,
   unitPrices: UnitPrice[],
+  holidaySet: Set<string>,
 ): number {
   return clientSchedules
     .filter((s) => isLtcService(s.service) && s.date.startsWith(monthPrefix) && !s.isPublicHolidaySession)
     .reduce((sum, s) => {
       const durationMin = Math.round((s.hours ?? 0) * 60);
-      return sum + lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices);
+      return sum + Math.round(
+        lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices) *
+          ltcVisitSurchargeFactor(s.service, s.date, holidaySet),
+      );
     }, 0);
 }
 
@@ -241,7 +245,7 @@ function computeVouchers(
   }
 
   if (client.장기요양MonthlyAmount !== undefined) {
-    const used = computeLtcUsed(clientSchedules, client, monthPrefix, unitPrices);
+    const used = computeLtcUsed(clientSchedules, client, monthPrefix, unitPrices, holidaySet);
     vouchers.push({
       kind: "ltc", label: VOUCHER_LABEL.ltc, unit: "won",
       limit: client.장기요양MonthlyAmount, used, remaining: client.장기요양MonthlyAmount - used,
@@ -272,17 +276,31 @@ function costInVoucher(
   service: string,
   client: Client,
   unitPrices: UnitPrice[],
+  date: string,
+  holidaySet: Set<string>,
 ): number {
   if (kind === "activity") return calc.effectiveHours + calc.bonusHours;
   if (kind === "careCoach") return calc.effectiveHours;
-  return lookupUnitPrice(service, client.장기요양Grade, Math.round(calc.effectiveHours * 60), unitPrices);
+  return Math.round(
+    lookupUnitPrice(service, client.장기요양Grade, Math.round(calc.effectiveHours * 60), unitPrices) *
+      ltcVisitSurchargeFactor(service, date, holidaySet),
+  );
 }
 
 /** 저장된 근무 한 건이 특정 바우처에서 차지하는 사용량 */
-function shiftAmountInVoucher(s: Schedule, kind: VoucherKind, client: Client, unitPrices: UnitPrice[]): number {
+function shiftAmountInVoucher(
+  s: Schedule,
+  kind: VoucherKind,
+  client: Client,
+  unitPrices: UnitPrice[],
+  holidaySet: Set<string>,
+): number {
   if (kind === "activity") return (s.hours ?? 0) + (s.bonusHours ?? 0);
   if (kind === "careCoach") return s.hours ?? 0;
-  return lookupUnitPrice(s.service, client.장기요양Grade, Math.round((s.hours ?? 0) * 60), unitPrices);
+  return Math.round(
+    lookupUnitPrice(s.service, client.장기요양Grade, Math.round((s.hours ?? 0) * 60), unitPrices) *
+      ltcVisitSurchargeFactor(s.service, s.date, holidaySet),
+  );
 }
 
 /** 재배치 대상 바우처 선택 — 잔여가 가장 많은(한도 대비 비율) 바우처 중 이 근무를 흡수 가능한 곳 */
@@ -303,7 +321,7 @@ function pickReallocationTarget(
         { date: s.date, startTime: s.startTime, endTime: s.endTime, service, isOvernightEnd: s.isOvernightEnd ?? false },
         holidaySet,
       );
-      const cost = costInVoucher(v.kind, calc, service, client, unitPrices);
+      const cost = costInVoucher(v.kind, calc, service, client, unitPrices, s.date, holidaySet);
       const remaining = remainingByKind.get(v.kind) ?? 0;
       const fraction = v.limit > 0 ? remaining / v.limit : 0;
       return { kind: v.kind, service, cost, remaining, fraction };
@@ -395,7 +413,7 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
 
       for (const s of overShifts) {
         if (over <= ROUNDING_EPSILON) break;
-        const amount = shiftAmountInVoucher(s, v.kind, client, unitPrices);
+        const amount = shiftAmountInVoucher(s, v.kind, client, unitPrices, holidaySet);
 
         if (strategy === "trim") {
           removals.push(s);
@@ -456,7 +474,7 @@ function fillFromTemplate(args: FillArgs): FillResult {
       { date, startTime: template.startTime, endTime: template.endTime, service: template.service, isOvernightEnd: template.isOvernightEnd },
       holidaySet,
     );
-    const cost = costInVoucher(kind, calc, template.service, client, unitPrices);
+    const cost = costInVoucher(kind, calc, template.service, client, unitPrices, date, holidaySet);
     if (cost <= 0) continue;
     if (cost > remaining + ROUNDING_EPSILON) continue;
 

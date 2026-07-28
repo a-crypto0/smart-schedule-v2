@@ -158,6 +158,48 @@ describe("buildVoucherFillPlan — 초과분 전략", () => {
   });
 });
 
+describe("buildVoucherFillPlan — 장기요양 요양급여 금액 가산", () => {
+  const ltcUnitPrice = {
+    id: "u1", year: 2026, service: "방문요양", grade: "공통",
+    minMinutes: 60, maxMinutes: 600, basePrice: 70080, createdAt: "",
+  };
+  const ltcClient = () => client({ 장기요양Grade: "공통", 장기요양MonthlyAmount: 2000000 });
+
+  it("방문요양 일요일 근무는 기본단가의 1.3배로 사용액을 계산한다", () => {
+    const plan = buildVoucherFillPlan(
+      baseInput({
+        year: 2026,
+        month: 8,
+        clients: [ltcClient()],
+        currentSchedules: [schedule({
+          id: "ltc-sun", service: "방문요양", date: "2026-08-02", // 일요일
+          startTime: "09:00", endTime: "13:00", hours: 4,
+        })],
+        unitPrices: [ltcUnitPrice],
+      }),
+    );
+    const ltc = plan.byClient[0].vouchers.find((v) => v.kind === "ltc")!;
+    expect(ltc.used).toBe(91104); // 70,080 × 1.3
+  });
+
+  it("방문요양 평일 근무는 기본단가 그대로 계산한다", () => {
+    const plan = buildVoucherFillPlan(
+      baseInput({
+        year: 2026,
+        month: 8,
+        clients: [ltcClient()],
+        currentSchedules: [schedule({
+          id: "ltc-mon", service: "방문요양", date: "2026-08-03", // 월요일
+          startTime: "09:00", endTime: "13:00", hours: 4,
+        })],
+        unitPrices: [ltcUnitPrice],
+      }),
+    );
+    const ltc = plan.byClient[0].vouchers.find((v) => v.kind === "ltc")!;
+    expect(ltc.used).toBe(70080);
+  });
+});
+
 describe("buildVoucherFillPlan — 돌봄코치 월 60h 미만(캡=59h) 제한", () => {
   it("돌봄코치 잔여를 월 59시간 상한으로 제한해 계산한다(60h 자체는 허용 안 함)", () => {
     const plan = buildVoucherFillPlan(

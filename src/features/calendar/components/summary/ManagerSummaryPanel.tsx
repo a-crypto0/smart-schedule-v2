@@ -3,7 +3,7 @@
 "use client";
 import { useMemo, useEffect, useState } from "react";
 import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
-import { getSeniorSessionCount, getSeniorHolidayAutoCount } from "@/domain/schedule/workCalculation";
+import { getSeniorSessionCount, getSeniorHolidayAutoCount, ltcVisitSurchargeFactor } from "@/domain/schedule/workCalculation";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { getDayActivityExtendedHours, getSeoulHolidayExtraHours, isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { buildMonthPrefix, getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
@@ -80,7 +80,10 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
             const bonus = getBonusHoursForMonthPrefix(s, monthPrefix, holidaySet);
             const durationMin = Math.round((s.hours ?? 0) * 60);
             const visitCost = startsThisMonth
-              ? lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices)
+              ? Math.round(
+                  lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices) *
+                    ltcVisitSurchargeFactor(s.service, s.date, holidaySet),
+                )
               : 0;
             const isLTC = LTC_RATE_SERVICES.includes(s.service as typeof LTC_RATE_SERVICES[number]);
 
