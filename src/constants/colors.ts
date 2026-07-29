@@ -15,7 +15,7 @@ export const SERVICE_COLORS: Record<string, string> = {
   활동지원: "#60A5FA",
   방문요양: "#22C55E",
   주간활동: "#8968D6",
-  데이케어: "#DB2777",
+  데이케어: "#8968D6",
   방문목욕: "#2AA3B8",
   시니어: "#9CA3AF",
   돌봄코치: "#FACC15",
@@ -40,8 +40,8 @@ export const SERVICE_COLOR_STYLES: Record<string, ServiceColorStyle> = {
   // 방문요양: 쨍한 초록(green-500)+진한 글자. 연한 파랑(활동지원)과 확실히 구분. 대비 6.5:1(AA).
   방문요양: { badge: "bg-green-500 text-green-950", card: "bg-green-50 border-green-200", accent: "#22C55E" },
   주간활동: { badge: "bg-violet-600 text-white", card: "bg-violet-50 border-violet-200", accent: "#8968D6" },
-  // 데이케어: 주황·빨강 계열과 겹치지 않게 마젠타/핑크(pink-600, 흰글자). 대비 4.6:1(AA).
-  데이케어: { badge: "bg-pink-600 text-white", card: "bg-pink-50 border-pink-200", accent: "#DB2777" },
+  // 데이케어: 주간활동과 동일한 보라색(violet-600)으로 처리(요청). 대비 AA.
+  데이케어: { badge: "bg-violet-600 text-white", card: "bg-violet-50 border-violet-200", accent: "#8968D6" },
   방문목욕: { badge: "bg-cyan-700 text-white", card: "bg-cyan-50 border-cyan-200", accent: "#2AA3B8" },
   // 자부담은 눈에 잘 띄는 빨강 계열. 빨강과 혼동을 피하려 시니어는 회색을 유지.
   시니어: { badge: "bg-gray-500 text-white", card: "bg-gray-50 border-gray-200", accent: "#9CA3AF" },
