@@ -78,8 +78,8 @@ describe("resolveScheduleCardColors", () => {
     const map = buildWorkerColorMap(["w1"]);
     const colors = resolveScheduleCardColors("활동지원", "w1", map);
     expect(colors.cardClassName).toBe("");
-    // 배지(서비스 약어)는 인력색 모드에서도 서비스 색을 유지한다 (리뉴얼: 활동지원=브랜드 블루 bg-blue-700)
-    expect(colors.badgeClassName).toContain("bg-blue-700");
+    // 배지(서비스 약어)는 인력색 모드에서도 서비스 색을 유지한다 (활동지원=연한 파랑 bg-blue-400)
+    expect(colors.badgeClassName).toContain("bg-blue-400");
     expect(colors.badgeStyle).toEqual({});
     expect(colors.cardStyle.backgroundColor).toBe(WORKER_COLOR_PALETTE[0].tint);
     expect(colors.accent).toBe(WORKER_COLOR_PALETTE[0].solid);
