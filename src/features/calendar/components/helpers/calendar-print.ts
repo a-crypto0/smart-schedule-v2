@@ -13,6 +13,8 @@ export async function buildAndPrintCalendar(
   elementId: string,
   year: number,
   month: number,
+  // true면 인쇄 시 근무 카드의 이름을 숨기고 시간만 크게 표시(지원인력 1명만 선택한 상태).
+  timeOnly = false,
 ): Promise<void> {
   const element = document.getElementById(elementId);
   if (!element) throw new Error("달력 영역을 찾을 수 없습니다.");
@@ -134,7 +136,7 @@ export async function buildAndPrintCalendar(
     }
   </style>
 </head>
-<body>
+<body class="${timeOnly ? "print-time-only" : ""}">
   ${titleHTML}
   <table>${theadHTML}${tbodyHTML}</table>
   <script>

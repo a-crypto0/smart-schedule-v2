@@ -433,4 +433,32 @@ html[data-font-scale="xlarge"] {
   .schedule-warning {
     display: none !important;
   }
+
+  /* 인쇄: 근무 카드 글씨를 더 진한 먹색 + 굵게 (카드 내부 배경색은 유지한 채 가독성 확보) */
+  .calendar-schedule-names,
+  .calendar-schedule-primary {
+    color: #0f172a !important;
+    font-weight: 700 !important;
+  }
+  .calendar-schedule-secondary {
+    color: #1e293b !important;
+    font-weight: 700 !important;
+  }
+  .calendar-schedule-time {
+    color: #0f172a !important;
+    font-weight: 700 !important;
+  }
+
+  /* 인쇄 + 지원인력 1명만 선택(.print-time-only): 이름(지원인력·대상자)은 숨기고 시간만 크게.
+     화면에는 영향 없음 — 인쇄 시에만, 그리고 1명 선택 상태에서만 적용된다. */
+  .print-time-only .calendar-schedule-names {
+    display: none !important;
+  }
+  .print-time-only .calendar-schedule-time {
+    grid-column: 2 / -1 !important;
+    justify-self: start !important;
+    font-size: 13px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+  }
 }

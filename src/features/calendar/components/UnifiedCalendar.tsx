@@ -481,20 +481,21 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     const toastId = toast.loading("인쇄 준비 중...");
     try {
       const { buildAndPrintCalendar } = await import("@/features/calendar/components/helpers/calendar-print");
-      await buildAndPrintCalendar(printWin, "calendar-printable", year, month);
+      // 지원인력 1명만 선택한 상태면 인쇄 시 이름을 숨기고 시간만 크게 표시한다.
+      await buildAndPrintCalendar(printWin, "calendar-printable", year, month, filterWorkers.length === 1);
       toast.success("인쇄 창이 열렸습니다.", { id: toastId });
     } catch (e) {
       console.error(e);
       toast.error("오류가 발생했습니다.", { id: toastId });
       printWin.close();
     }
-  }, [year, month]);
+  }, [year, month, filterWorkers]);
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
     {/* 넓은 화면(xl+)에서 현황 패널이 달력 오른쪽에 도킹되도록 가로 flex로 감싼다 */}
     <div className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background">
-    <div className="calendar-root flex flex-col h-full flex-1 min-w-0 bg-background">
+    <div className={`calendar-root flex flex-col h-full flex-1 min-w-0 bg-background${filterWorkers.length === 1 ? " print-time-only" : ""}`}>
       <CalendarCommandBar
         year={year}
         month={month}
