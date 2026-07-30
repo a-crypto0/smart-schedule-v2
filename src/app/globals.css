@@ -433,4 +433,28 @@ html[data-font-scale="xlarge"] {
   .schedule-warning {
     display: none !important;
   }
+
+  /* 인쇄: 카드 내부 배경색 제거(흰 바탕) — 색이 깔린 카드 위 글씨 가독성 확보.
+     서비스 모드(bg-*-50)·인력색 모드(inline 배경)·할일/주거코치 카드 색을 모두 흰색으로 덮는다.
+     왼쪽 강조선(border-l-4 inline accent 색)과 서비스 배지(.schedule-badge 색)는 건드리지 않아 유지된다. */
+  .calendar-schedule-card,
+  .calendar-todo-card,
+  .calendar-coach-card {
+    background-color: #fff !important;
+  }
+
+  /* 인쇄: 근무 카드 글씨를 더 진한 먹색으로 (흰 바탕에서 또렷하게) */
+  .calendar-schedule-names,
+  .calendar-schedule-primary {
+    color: #0f172a !important;
+  }
+  .calendar-schedule-secondary {
+    color: #334155 !important;
+  }
+  .calendar-schedule-time {
+    color: #1f2937 !important;
+  }
+  .calendar-todo-button {
+    color: #1f2937 !important;
+  }
 }
