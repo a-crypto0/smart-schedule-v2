@@ -1,4 +1,4 @@
-import type { Client, Holiday, HouseCoachShift, MonthlyRateSheet, Pattern, Schedule, StaffAttendance, Todo, UnitPrice } from "@/types";
+import type { Announcement, Client, Holiday, HouseCoachShift, MonthlyRateSheet, Pattern, Schedule, StaffAttendance, Todo, UnitPrice } from "@/types";
 
 export type ScheduleAuditAction = "schedule.create" | "schedule.update" | "schedule.delete";
 export type ClientAuditAction = "client.create" | "client.update" | "client.delete";
@@ -30,6 +30,7 @@ export type UserAdminAuditAction =
   | "admin.signup.approve"
   | "admin.signup.reject";
 export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed";
+export type AnnouncementAuditAction = "announcement.send";
 export type AuditAction =
   | ScheduleAuditAction
   | ClientAuditAction
@@ -42,7 +43,8 @@ export type AuditAction =
   | HolidayAuditAction
   | SettingsAuditAction
   | UserAdminAuditAction
-  | SystemAdminAuditAction;
+  | SystemAdminAuditAction
+  | AnnouncementAuditAction;
 
 export interface AuditActor {
   uid: string;
@@ -240,6 +242,18 @@ export interface DataResetFailureAuditLog extends AuditLogBase {
   };
 }
 
+export interface AnnouncementAuditLog extends AuditLogBase {
+  action: AnnouncementAuditAction;
+  resource: "announcements";
+  summary: {
+    title: string;
+    targetType: "client" | "center";
+    clientId?: string;
+    clientName?: string;
+    recipientCount: number;
+  };
+}
+
 export type AuditLog =
   | ScheduleAuditLog
   | ClientAuditLog
@@ -253,7 +267,8 @@ export type AuditLog =
   | SettingsAuditLog
   | UserAdminAuditLog
   | DataResetAuditLog
-  | DataResetFailureAuditLog;
+  | DataResetFailureAuditLog
+  | AnnouncementAuditLog;
 
 export function buildScheduleAuditLog({
   action,
@@ -672,6 +687,34 @@ export function buildUserAdminAuditLog({
       ...(typeof target.role === "string" && { role: target.role }),
       ...(typeof target.email === "string" && { email: target.email }),
       ...(typeof target.isActive === "boolean" && { isActive: target.isActive }),
+    },
+  };
+}
+
+export function buildAnnouncementAuditLog({
+  actor,
+  announcement,
+  timestamp,
+}: {
+  actor: AuditActor;
+  announcement: Announcement;
+  timestamp: string;
+}): AnnouncementAuditLog {
+  return {
+    action: "announcement.send",
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
+    resource: "announcements",
+    resourceId: announcement.id,
+    timestamp,
+    summary: {
+      title: announcement.title,
+      targetType: announcement.targetType,
+      ...(announcement.clientId && { clientId: announcement.clientId }),
+      ...(announcement.clientName && { clientName: announcement.clientName }),
+      recipientCount: announcement.recipientUids.length,
     },
   };
 }

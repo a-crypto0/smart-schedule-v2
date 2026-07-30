@@ -40,6 +40,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "admin.signup.reject": "가입 거절",
   "admin.data.reset": "데이터 초기화",
   "admin.data.reset.failed": "데이터 초기화 실패",
+  "announcement.send": "공지 발송",
 };
 
 export function formatAuditAction(action: string): string {
@@ -107,6 +108,11 @@ export function formatAuditSummary(log: AuditLog): string {
   if (log.resource === "users") {
     const s = log.summary;
     return [s.name, s.loginId, s.role].filter(Boolean).join(" / ");
+  }
+  if (log.resource === "announcements") {
+    const s = log.summary;
+    const scope = s.targetType === "center" ? "센터 전체" : (s.clientName ?? "대상자");
+    return `${scope} / ${s.title} (${s.recipientCount}명)`;
   }
   if (log.resource === "system") {
     if (log.action === "admin.data.reset.failed") {

@@ -13,4 +13,7 @@ export const COLLECTIONS = {
   UNIT_PRICES: "unitPrices",
   STAFF_ATTENDANCE: "staffAttendance",
   MONTHLY_RATES: "monthlyRates",
+  PUSH_TOKENS: "pushTokens",
+  NOTIFICATION_DISPATCH_LOG: "notificationDispatchLog",
+  ANNOUNCEMENTS: "announcements",
 } as const;

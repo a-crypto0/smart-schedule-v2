@@ -3,6 +3,8 @@
 // (기존 import 경로를 바꾸지 않으려고 배럴을 유지한다.)
 
 export * from "./common";
+export * from "./notification";
+export * from "./announcement";
 export * from "./user";
 export * from "./client";
 export * from "./schedule";

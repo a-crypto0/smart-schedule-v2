@@ -370,3 +370,16 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
   - 서비스 변경은 `saveSchedulesBatch`로 같은 문서 id를 update(서버가 hours/가산 재산출), 삭제는 `deleteSchedulesBatch`.
 - **UI**(`VoucherAutoFillPanel`): 대상자별 3개 바우처 잔여/초과 표시 + 초과 시 **전략 select(자부담/재배치/축소)** — 선택 시 `useMemo`로 재계산. 추가/변경/축소 카운트 표시.
 - 검증: lint·vitest(47 files/328 tests)·build·smoke:http·`git diff --check` 통과.
+
+## 앱 푸시 알림 + 전체공지 + 할일 캘린더 연동 (claude/app-push-calendar-integration-4n7nfj)
+
+카카오톡 대체·근무/할일 알람·사회복지사 캘린더 연동 요구를 3단계로 구현. **⚠ 배포 1회성 설정 필수** — 자세한 절차는 `docs/deployment/push-and-calendar.md` 참조(VAPID 키·CRON_SECRET·GitHub Actions 시크릿·rules/indexes 배포).
+
+- **앱 푸시 기반(FCM)**: 서비스 워커를 **푸시 전용**으로만 도입(`public/firebase-messaging-sw.js` — `fetch` 핸들러/프리캐시 없음 → 인증 HTML 미캐싱, 기존 "SW 미도입" 취지 유지). 신규 npm 의존성 0(`firebase`/`firebase-admin`에 messaging 포함). 공개 설정은 SW 등록 시 쿼리스트링 전달, 웹 푸시 공개키는 `NEXT_PUBLIC_FIREBASE_VAPID_KEY`.
+  - **데이터**: `pushTokens`(서버 전용, 문서 id=토큰 sha256), `AppUser.notificationPrefs`(shiftReminder/todoReminder/announcements/leadMinutes, 기본 10분 전 — `resolveNotificationPrefs`), `notificationDispatchLog`(멱등 발송 키 `${type}:${eventId}:${uid}`).
+  - **서버**: `POST/DELETE /api/push/register`(토큰 upsert·설정 저장, `requireActiveUser`), `POST /api/push/dispatch`(**`x-cron-secret` 헤더 인증** — 사용자 토큰 아님). 디스패처는 KST(+9, 무 DST) 기준 오늘·내일 근무/할일 조회 → 근무=workerId·할일=client.assignedStaffIds로 대상 산정 → `selectDueReminders`(start−lead≤now<start+5분) → 로그 create-if-absent 멱등 클레임 → `sendPushToUsers`(무효 토큰 자동 정리). 순수 로직 `src/domain/notifications/reminderDispatch.ts` + 테스트.
+  - **스케줄러**: `.github/workflows/notify-dispatch.yml`(5분 크론, 무료) → `CRON_SECRET`으로 dispatch 호출. Vercel Cron(Pro)/Cloud Scheduler(Blaze) 회피.
+  - **UI**: 설정 "알림" 탭(`NotificationSettingsPanel`, 전 역할) — 기기 등록·수신 유형·lead time·포그라운드 토스트. **iOS는 설치 PWA에서만 푸시 지원**(안내만).
+- **전체공지(브로드캐스트)**: `announcements` 컬렉션 + `AppUser.announcementsReadAt`(간단 seen 마커). `POST /api/announcements`(`requireScheduleEditor` — staff는 담당 대상자만, **센터 전체는 admin 전용**) → recipientUids 산정(대상자 assignedStaffIds 또는 활성 전원) → 문서+감사로그(`announcement.send`) batch → Phase1 푸시 재사용(수신 off 제외). `POST /api/announcements/read`(확인 시각 갱신). 헤더 종 아이콘 `NotificationBell`(미읽음 배지·드롭다운, 편집자는 "새 공지" `AnnouncementComposeModal`). rules: 수신자·admin read, 쓰기 서버 전용 + `recipientUids CONTAINS + createdAt DESC` 인덱스.
+- **할일 캘린더 연동(ICS, staff 전용)**: `AppUser.calendarFeedToken`(개인 비밀). `POST/DELETE /api/calendar/feed-token`(staff 전용 발급/재발급/해제, `staff-required`→403). `GET /api/calendar/todos/[token]`(**무인증·토큰 인증**): 담당 대상자+센터 공통 할일을 지난달~다음 2개월 범위로 `.ics` 생성(근무 제외). 순수 빌더 `src/domain/notifications/ics.ts`(KST→UTC Z표기·종일 이벤트·RFC5545 이스케이프/폴딩) + 테스트. 설정 "알림" 탭 staff 전용 "캘린더 연동" 섹션(URL 복사·재발급·해제, 구글/애플 안내). **구글·iCloud 공통 "캘린더 구독"으로 추가**(OAuth 불필요, 단방향).
+- **검증**: lint·vitest(61 files/439 tests)·build·test:rules(30)·smoke:http·`git diff --check` 통과.

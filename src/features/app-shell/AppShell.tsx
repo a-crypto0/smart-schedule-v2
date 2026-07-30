@@ -8,6 +8,7 @@ import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { LogoutIcon } from "@/components/layout/NavIcons";
 import { Button } from "@/components/ui/Button";
 import { FontSizeMenu } from "@/components/ui/FontSizeMenu";
+import { NotificationBell } from "@/features/announcements/NotificationBell";
 import { Modal } from "@/components/ui/Modal";
 import { APP_NAVIGATION, isNavigationActive } from "@/features/app-shell/navigation";
 import { useAuth } from "@/lib/auth-context";
@@ -137,6 +138,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
               <p className="truncate text-xs text-muted-foreground">{current.label} 이용 중</p>
             </div>
+            <NotificationBell />
             <FontSizeMenu />
           </div>
           <button
@@ -165,6 +167,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </Link>
           <div className="flex items-center gap-1">
+            <NotificationBell />
             <FontSizeMenu />
             <button
               type="button"

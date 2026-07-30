@@ -15,6 +15,7 @@ const StaffAttendancePanel = dynamic(() => import("@/features/settings/component
 const HouseCoachRosterPanel = dynamic(() => import("@/features/settings/components/HouseCoachRosterPanel").then((module) => module.HouseCoachRosterPanel), { ssr: false });
 const PayrollPanel = dynamic(() => import("@/features/settings/components/PayrollPanel").then((module) => module.PayrollPanel), { ssr: false });
 const SelfPayPanel = dynamic(() => import("@/features/settings/components/SelfPayPanel").then((module) => module.SelfPayPanel), { ssr: false });
+const NotificationSettingsPanel = dynamic(() => import("@/features/settings/components/NotificationSettingsPanel").then((module) => module.NotificationSettingsPanel), { ssr: false });
 
 export function SettingsPanel({ tab, onNavigate }: { tab: SettingsTabKey; onNavigate: (tab: SettingsTabKey) => void }) {
   switch (tab) {
@@ -27,6 +28,7 @@ export function SettingsPanel({ tab, onNavigate }: { tab: SettingsTabKey; onNavi
     case "attendance": return <StaffAttendancePanel />;
     case "payroll": return <PayrollPanel />;
     case "selfpay": return <SelfPayPanel />;
+    case "notifications": return <NotificationSettingsPanel />;
     case "holidays": return <HolidayPanel />;
     case "data": return <DataResetPanel />;
     case "audit": return <AuditLogPanel />;

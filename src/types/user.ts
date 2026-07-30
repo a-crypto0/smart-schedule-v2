@@ -2,6 +2,7 @@
 // 계정·역할·인력 디렉터리 타입.
 
 import type { ISOTimestamp } from "./common";
+import type { NotificationPrefs } from "./notification";
 
 // admin = 센터장/팀장, staff = 사회복지사(낮 근무), coach = 주거코치(야간 격일제), worker = 지원인력(대상자 1:1)
 export type UserRole = "admin" | "staff" | "coach" | "worker";
@@ -30,6 +31,12 @@ export interface AppUser {
   memo?: string;
   // 사회복지사 소속 팀(복수 가능). 관리자만 지정. 팀 단위 열람 범위를 정한다.
   teams?: string[];
+  // 앱 푸시 알림 설정(근무/할일 리마인더·공지 수신). 없으면 DEFAULT_NOTIFICATION_PREFS로 해석.
+  notificationPrefs?: NotificationPrefs;
+  // 캘린더 구독(ICS) 개인 비밀 토큰. 사회복지사만 발급. 서버가 생성/재발급.
+  calendarFeedToken?: string;
+  // 공지 마지막 확인 시각. 이 시각 이후 생성된 공지가 "안 읽음"으로 표시된다.
+  announcementsReadAt?: ISOTimestamp;
   createdAt: ISOTimestamp;
 }
 

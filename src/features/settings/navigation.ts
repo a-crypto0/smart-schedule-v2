@@ -9,6 +9,7 @@ export const SETTINGS_TABS = [
   { key: "payroll", label: "급여", icon: "finance", adminOnly: true },
   { key: "selfpay", label: "자부담", icon: "finance", adminOnly: true },
   { key: "holidays", label: "공휴일", icon: "calendar", adminOnly: true },
+  { key: "notifications", label: "알림", icon: "bell", adminOnly: false },
   { key: "data", label: "데이터", icon: "system", adminOnly: true },
   { key: "audit", label: "감사", icon: "system", adminOnly: true },
 ] as const;
@@ -24,7 +25,7 @@ export const SETTINGS_GROUPS: { label: string; description: string; items: Setti
   { label: "운영", description: "서비스 운영 기준", items: ["clients", "patterns", "coach-roster", "holidays"] },
   { label: "인사", description: "계정과 근태", items: ["accounts", "attendance"] },
   { label: "정산", description: "급여와 비용", items: ["payroll", "selfpay", "rates"] },
-  { label: "시스템", description: "데이터와 변경 이력", items: ["data", "audit"] },
+  { label: "시스템", description: "데이터와 변경 이력", items: ["notifications", "data", "audit"] },
 ];
 
 export function isKnownSettingsTab(value: string | null): value is SettingsTabKey {
