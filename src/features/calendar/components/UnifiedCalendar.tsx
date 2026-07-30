@@ -25,6 +25,7 @@ import { canEditScheduling, canReadAllClients, hasRole, isCenterViewer, isWorker
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
+import { aggregateWorkerSchedules } from "@/domain/schedule/summaryAggregation";
 import { getScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { buildWorkerColorMap, getWorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { ServiceLegend } from "./ServiceLegend";
@@ -287,6 +288,41 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   );
 
   const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
+
+  // 인쇄 제목 괄호에 붙일 이름 — 대상자가 1명이면 대상자명, 대상자를 좁히지 않고
+  // 지원인력만 1명 선택했으면 지원인력명. 둘 다 아니면 이름 없이 "N년 M월 근무표".
+  const printTitleName = useMemo(() => {
+    const clientIds = new Set(filteredSchedules.map((s) => s.clientId));
+    if (clientIds.size === 1) {
+      const onlyId = [...clientIds][0];
+      return clients.find((c) => c.id === onlyId)?.name
+        ?? filteredSchedules.find((s) => s.clientId === onlyId)?.clientName;
+    }
+    if (selectedClientIds.length === 1) {
+      return clients.find((c) => c.id === selectedClientIds[0])?.name;
+    }
+    if (filterWorkers.length === 1) {
+      return allWorkers.find((w) => w.id === filterWorkers[0])?.name;
+    }
+    return undefined;
+  }, [filteredSchedules, clients, selectedClientIds, filterWorkers, allWorkers]);
+
+  // 인쇄 헤더 우측의 작은 현황 — "지원인력 본인 것만". 본인 화면(worker)이면 본인,
+  // 사회복지사·관리자가 지원인력 1명만 필터했으면 그 인력의 이번 달 근무 요약을 낸다.
+  const printWorkerSummary = useMemo(() => {
+    const targetId = isWorkerOnly ? user?.uid : filterWorkers.length === 1 ? filterWorkers[0] : undefined;
+    if (!targetId) return undefined;
+    const workerName = allWorkers.find((w) => w.id === targetId)?.name
+      ?? filteredSchedules.find((s) => s.workerId === targetId)?.workerName
+      ?? "";
+    // 급여 월 귀속과 동일하게 시작일(문서 date)이 이번 달인 근무만 집계한다.
+    const summary = aggregateWorkerSchedules(
+      filteredSchedules.filter((s) => s.date.startsWith(monthPrefix)),
+      targetId,
+    );
+    if (summary.totalCount === 0) return undefined;
+    return { workerName, summary };
+  }, [isWorkerOnly, user?.uid, filterWorkers, allWorkers, filteredSchedules, monthPrefix]);
 
   // 지원인력별 색: 한 대상자의 담당 인력끼리는 서로 다른 색을 받도록 대상자 그룹 단위로 배정한다
   // (대상자 간에는 색이 겹칠 수 있음). 서비스 모드면 undefined.
@@ -641,6 +677,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         todoColorByClient={todoColorByClient}
         todoClientColorMap={todoClientColorMap}
         canWriteSelectedClient={canWriteSelectedClient}
+        printTitleName={printTitleName}
+        printWorkerSummary={printWorkerSummary}
         showClientPicker={filterClients.length === 0 && !isWorkerOnly && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix)}
         hasClients={selectAllClientIds.length > 0}
         showAllClientsLabel={isStaffSelectAll ? "담당 대상자 전체 표시" : "전체 대상자 표시"}

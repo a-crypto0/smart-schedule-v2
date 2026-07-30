@@ -434,6 +434,23 @@ html[data-font-scale="xlarge"] {
     display: none !important;
   }
 
+  /* 인쇄 헤더: 제목(좌) + 지원인력 본인 현황(우, 작게).
+     근무 일정이 지면의 주역이므로 현황은 헤더 우측의 작은 공간만 차지하게 크기를 고정한다. */
+  .calendar-print-title {
+    font-size: 15px !important;
+    font-weight: 700 !important;
+  }
+  .calendar-print-status {
+    font-size: 8.5px !important;
+    line-height: 1.35 !important;
+  }
+  .calendar-print-status-name {
+    font-size: 9px !important;
+  }
+  .calendar-print-status-total {
+    font-size: 11px !important;
+  }
+
   /* 인쇄: 근무 카드 글씨를 더 진한 먹색 + 굵게 (카드 내부 배경색은 유지한 채 가독성 확보) */
   .calendar-schedule-names,
   .calendar-schedule-primary {

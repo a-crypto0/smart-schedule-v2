@@ -58,10 +58,11 @@ export async function buildAndPrintCalendar(
     // ── 달력을 <table> 구조로 재구성 ──────────────────────────────────────
     // <thead>는 브라우저가 매 인쇄 페이지마다 자동 반복 → position:fixed 불필요
 
-    // 제목 (data-pdf-show)
+    // 인쇄 헤더 (data-pdf-show) — 제목(좌) + 지원인력 본인 현황(우). innerText로 납작하게 만들면
+    // 좌우 배치가 사라지므로 innerHTML을 그대로 복제하고 글자 크기는 아래 <style> 규칙이 맡는다.
     const titleEl = element.querySelector<HTMLElement>("[data-pdf-show]");
     const titleHTML = titleEl
-      ? `<div style="font-size:15px;font-weight:700;margin-bottom:6px;">${titleEl.innerText}</div>`
+      ? `<div class="calendar-print-header" style="margin-bottom:6px;">${titleEl.innerHTML}</div>`
       : "";
 
     // 요일 헤더 셀
@@ -103,6 +104,12 @@ export async function buildAndPrintCalendar(
     html, body { width: 277mm !important; margin: 0 !important; padding: 0 !important; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     .no-print, .schedule-hours, .schedule-warning { display: none !important; }
+    /* 인쇄 헤더: 제목(좌) + 지원인력 본인 현황(우, 작게). 달력 표를 밀지 않도록 크기를 고정한다. */
+    .calendar-print-header { display: block !important; }
+    .calendar-print-title { font-size: 15px !important; font-weight: 700 !important; }
+    .calendar-print-status { font-size: 8.5px !important; line-height: 1.35 !important; }
+    .calendar-print-status-name { font-size: 9px !important; }
+    .calendar-print-status-total { font-size: 11px !important; }
     table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; }
     thead { display: table-header-group !important; }
     thead th { background: white !important; }

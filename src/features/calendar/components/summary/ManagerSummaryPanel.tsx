@@ -11,7 +11,7 @@ import { getSchedulesForClient, groupSchedulesByClient } from "@/domain/schedule
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { StatRow, WorkerChips, fmt, fmtWon, lookupUnitPrice, PANEL_CLASSES, type ServiceRow, type ClientSummary, type Props } from "./summaryShared";
+import { VoucherTable, WorkerChips, fmt, fmtWon, lookupUnitPrice, PANEL_CLASSES, type ServiceRow, type ClientSummary, type Props } from "./summaryShared";
 import type { UnitPrice } from "@/types";
 
 
@@ -261,32 +261,35 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
               {/* Service rows */}
               <div className="px-3 py-2.5 space-y-3">
 
-                {/* 비-LTC 서비스 */}
+                {/* 비-LTC 바우처 — 엑셀 현황과 같은 표(배정/사용/추가/잔여 + 합계) */}
+                {nonLtc.length > 0 && (
+                  <VoucherTable
+                    rows={nonLtc.map(({ service, usedHours, bonusHours, effectiveLimitHours }) => ({
+                      key: service,
+                      label: service,
+                      color: SERVICE_COLORS[service] ?? "#6B7280",
+                      assigned: effectiveLimitHours,
+                      used: usedHours,
+                      // 잔여는 가산(추가)을 포함한 사용시간 기준 — usedHours에 이미 가산이 들어 있다.
+                      bonus: service === "시니어" ? 0 : bonusHours,
+                      remaining: effectiveLimitHours !== undefined ? effectiveLimitHours - usedHours : undefined,
+                      unit: service === "시니어" ? "회" : "h",
+                    }))}
+                  />
+                )}
+
+                {/* 바우처별 부가 설명(이월·확장형·명절 추가·연간 한도)과 지원인력별 시간 */}
                 {nonLtc.map(({
-                  service, usedHours, effectiveLimitHours,
-                  carryoverHours, 복지부Base, extendedDeduction, holidayBonusHours, annualStats,
+                  service, carryoverHours, 복지부Base, extendedDeduction, holidayBonusHours, annualStats,
                   workerBreakdown, workerBonusBreakdown, nextCarryover,
                 }) => {
                   const color = SERVICE_COLORS[service] ?? "#6B7280";
-                  const isSenior = service === "시니어";
-                  const unit = isSenior ? "회" : "h";
-                  const remaining = effectiveLimitHours !== undefined
-                    ? effectiveLimitHours - usedHours
-                    : undefined;
-
                   return (
                     <div key={service}>
                       <div className="flex items-center gap-1.5 text-xs text-foreground font-medium">
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
                         {service}
                       </div>
-
-                      <StatRow
-                        assigned={effectiveLimitHours}
-                        used={usedHours}
-                        remaining={remaining}
-                        unit={unit}
-                      />
 
                       {/* 활동지원 확장형 차감 */}
                       {service === "활동지원" && extendedDeduction > 0 && (
