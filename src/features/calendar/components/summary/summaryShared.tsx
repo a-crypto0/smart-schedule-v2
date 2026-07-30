@@ -97,17 +97,13 @@ export interface VoucherTableRow {
 export function VoucherTable({ rows, totalLabel = "합계" }: { rows: VoucherTableRow[]; totalLabel?: string }) {
   if (rows.length === 0) return null;
 
-  const sum = (pick: (r: VoucherTableRow) => number | undefined) =>
-    rows.reduce((acc, r) => acc + (pick(r) ?? 0), 0);
-  // 시간 단위(h) 행만 합계에 넣는다 — 시니어(회)처럼 단위가 다른 행은 섞지 않는다.
-  const hourRows = rows.filter((r) => (r.unit ?? "h") === "h");
-  const hasAssigned = hourRows.some((r) => r.assigned !== undefined);
-  const totalAssigned = hasAssigned ? sum((r) => (r.unit ?? "h") === "h" ? r.assigned : 0) : undefined;
-  const totalUsed = hourRows.reduce((acc, r) => acc + r.used, 0);
-  const totalBonus = hourRows.reduce((acc, r) => acc + r.bonus, 0);
-  const totalRemaining = hasAssigned
-    ? hourRows.reduce((acc, r) => acc + (r.remaining ?? 0), 0)
-    : undefined;
+  // 합계는 **배정이 있는 시간(h) 바우처만** 더한다 — 배정이 없는 요양급여(방문요양·데이케어·
+  // 방문목욕)·자부담은 사용시간만 보여주고 합계에는 넣지 않는다(단위가 다른 시니어(회)도 제외).
+  const summable = rows.filter((r) => (r.unit ?? "h") === "h" && r.assigned !== undefined);
+  const totalAssigned = summable.reduce((acc, r) => acc + (r.assigned ?? 0), 0);
+  const totalUsed = summable.reduce((acc, r) => acc + r.used, 0);
+  const totalBonus = summable.reduce((acc, r) => acc + r.bonus, 0);
+  const totalRemaining = summable.reduce((acc, r) => acc + (r.remaining ?? 0), 0);
 
   const remClass = (v: number | undefined) =>
     v === undefined ? "text-muted-foreground" : v > 0 ? "text-green-600" : v === 0 ? "text-muted-foreground" : "text-red-600";
@@ -150,12 +146,10 @@ export function VoucherTable({ rows, totalLabel = "합계" }: { rows: VoucherTab
             </tr>
           );
         })}
-        {hourRows.length > 1 && (
+        {summable.length > 1 && (
           <tr className="border-t-2 border-border bg-muted/40 font-semibold text-foreground">
-            <td className="py-1 pr-1 text-left">{totalLabel}</td>
-            <td className="py-1 px-0.5 text-right">
-              {totalAssigned !== undefined ? `${fmt(totalAssigned)}h` : <span className="text-muted-foreground">—</span>}
-            </td>
+            <td className="py-1 pr-1 text-left" title="배정이 있는 바우처만 합산합니다">{totalLabel}</td>
+            <td className="py-1 px-0.5 text-right">{fmt(totalAssigned)}h</td>
             <td className="py-1 px-0.5 text-right">{fmt(totalUsed)}h</td>
             <td className="py-1 px-0.5 text-right">
               {totalBonus > 0 ? <span className="text-amber-600">{fmt(totalBonus)}h</span> : "0"}

@@ -114,11 +114,14 @@ export async function buildAndPrintCalendar(
     .calendar-print-status-table td { padding: 0 2px !important; white-space: nowrap !important; }
     .calendar-print-status-table thead th { border-bottom: 1px solid #94a3b8 !important; }
     .calendar-print-status-total td { border-top: 1px solid #94a3b8 !important; }
-    table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; }
-    thead { display: table-header-group !important; }
-    thead th { background: white !important; }
-    tbody tr { break-inside: avoid !important; page-break-inside: avoid !important; }
-    tbody td { vertical-align: top !important; }
+    /* 달력 표에만 적용 — 전역 table 선택자로 두면 헤더의 현황 표까지 폭 100%/고정 레이아웃이
+       걸려 깨진다(현황 표는 내용 폭 그대로 우측 상단에 작게 있어야 한다). */
+    .calendar-print-table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; }
+    .calendar-print-table thead { display: table-header-group !important; }
+    .calendar-print-table thead th { background: white !important; }
+    .calendar-print-table tbody tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+    .calendar-print-table tbody td { vertical-align: top !important; }
+    .calendar-print-status-table { width: auto !important; table-layout: auto !important; }
     .calendar-cell { min-height: 60px !important; border: none !important; overflow: visible !important; }
     .schedule-card { overflow: visible !important; }
     .truncate { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
@@ -149,7 +152,7 @@ export async function buildAndPrintCalendar(
 </head>
 <body class="${timeOnly ? "print-time-only" : ""}">
   ${titleHTML}
-  <table>${theadHTML}${tbodyHTML}</table>
+  <table class="calendar-print-table">${theadHTML}${tbodyHTML}</table>
   <script>
     window.addEventListener('load', function() {
       setTimeout(function() { window.print(); }, 600);

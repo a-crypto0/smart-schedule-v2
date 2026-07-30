@@ -261,10 +261,12 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
               {/* Service rows */}
               <div className="px-3 py-2.5 space-y-3">
 
-                {/* 비-LTC 바우처 — 엑셀 현황과 같은 표(배정/사용/추가/잔여 + 합계) */}
-                {nonLtc.length > 0 && (
+                {/* 바우처 표(배정/사용/추가/잔여 + 합계) — 엑셀 현황과 같은 배치.
+                    요양급여(방문요양·데이케어·방문목욕)는 시간 배정이 없어 사용시간만 나오고
+                    합계에도 잡히지 않는다(금액 한도는 아래 "요양급여 합산"에서 따로 본다). */}
+                {services.length > 0 && (
                   <VoucherTable
-                    rows={nonLtc.map(({ service, usedHours, bonusHours, effectiveLimitHours }) => ({
+                    rows={services.map(({ service, usedHours, bonusHours, effectiveLimitHours }) => ({
                       key: service,
                       label: service,
                       color: SERVICE_COLORS[service] ?? "#6B7280",
