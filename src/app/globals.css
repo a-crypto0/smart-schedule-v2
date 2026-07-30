@@ -449,8 +449,9 @@ html[data-font-scale="xlarge"] {
     font-weight: 700 !important;
   }
 
-  /* 인쇄 + 지원인력 1명만 선택(.print-time-only): 이름(지원인력·대상자)은 숨기고 시간만 크게.
-     화면에는 영향 없음 — 인쇄 시에만, 그리고 1명 선택 상태에서만 적용된다. */
+  /* 인쇄 + 대상자 1명(.print-time-only): 이름(지원인력·대상자)은 숨기고 시간만 크게.
+     화면에는 영향 없음 — 인쇄 시에만, 그리고 표시 중인 대상자가 1명일 때만 적용된다.
+     대상자가 여럿이면 이 클래스가 없어 대상자 이름이 그대로 나온다. */
   .print-time-only .calendar-schedule-names {
     display: none !important;
   }

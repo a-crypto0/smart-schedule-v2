@@ -238,6 +238,13 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     [isWorkerOnly, selectedClientIds],
   );
 
+  // 인쇄 시 "시간만 크게" 모드: 화면에 표시 중인 근무의 대상자가 1명뿐이면 이름이 불필요하므로
+  // 인쇄할 때만 이름을 숨기고 시간만 크게 표시한다. 여러 대상자면 대상자 이름을 그대로 보여준다.
+  const printTimeOnly = useMemo(() => {
+    const clientIds = new Set(filteredSchedules.map((s) => s.clientId));
+    return clientIds.size === 1;
+  }, [filteredSchedules]);
+
   // 할일 카드는 항상 담당 대상자별 색으로 구분한다(대상자 1명만 보는 화면에서도 유지).
   const todoColorByClient = true;
 
@@ -481,21 +488,21 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     const toastId = toast.loading("인쇄 준비 중...");
     try {
       const { buildAndPrintCalendar } = await import("@/features/calendar/components/helpers/calendar-print");
-      // 지원인력 1명만 선택한 상태면 인쇄 시 이름을 숨기고 시간만 크게 표시한다.
-      await buildAndPrintCalendar(printWin, "calendar-printable", year, month, filterWorkers.length === 1);
+      // 대상자가 1명뿐이면 인쇄 시 이름을 숨기고 시간만 크게 표시한다.
+      await buildAndPrintCalendar(printWin, "calendar-printable", year, month, printTimeOnly);
       toast.success("인쇄 창이 열렸습니다.", { id: toastId });
     } catch (e) {
       console.error(e);
       toast.error("오류가 발생했습니다.", { id: toastId });
       printWin.close();
     }
-  }, [year, month, filterWorkers]);
+  }, [year, month, printTimeOnly]);
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
     {/* 넓은 화면(xl+)에서 현황 패널이 달력 오른쪽에 도킹되도록 가로 flex로 감싼다 */}
     <div className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background">
-    <div className={`calendar-root flex flex-col h-full flex-1 min-w-0 bg-background${filterWorkers.length === 1 ? " print-time-only" : ""}`}>
+    <div className={`calendar-root flex flex-col h-full flex-1 min-w-0 bg-background${printTimeOnly ? " print-time-only" : ""}`}>
       <CalendarCommandBar
         year={year}
         month={month}

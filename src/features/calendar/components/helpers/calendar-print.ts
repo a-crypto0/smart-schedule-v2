@@ -13,7 +13,7 @@ export async function buildAndPrintCalendar(
   elementId: string,
   year: number,
   month: number,
-  // true면 인쇄 시 근무 카드의 이름을 숨기고 시간만 크게 표시(지원인력 1명만 선택한 상태).
+  // true면 인쇄 시 근무 카드의 이름을 숨기고 시간만 크게 표시(표시 중인 대상자가 1명뿐인 상태).
   timeOnly = false,
 ): Promise<void> {
   const element = document.getElementById(elementId);
