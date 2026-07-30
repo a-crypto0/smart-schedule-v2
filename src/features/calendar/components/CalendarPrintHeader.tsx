@@ -2,8 +2,9 @@
 // 인쇄 전용 헤더 — 왼쪽에 제목("2026년 7월 근무표 (이름)"), 오른쪽 위에 지원인력 본인 근무 요약을 작게.
 // 근무 일정이 지면의 주역이므로 요약은 헤더 우측의 작은 별도 공간에만 둔다(달력 표를 밀지 않음).
 "use client";
+import { useMemo } from "react";
 import { fmt } from "@/features/calendar/components/summary/summaryShared";
-import type { WorkerSummary } from "@/domain/schedule/summaryAggregation";
+import { aggregateWorkerByService, type WorkerSummary } from "@/domain/schedule/summaryAggregation";
 
 export interface PrintWorkerSummary {
   workerName: string;
@@ -20,6 +21,11 @@ interface Props {
 }
 
 export function CalendarPrintHeader({ year, month, titleName, workerSummary }: Props) {
+  const byService = useMemo(
+    () => (workerSummary ? aggregateWorkerByService(workerSummary.summary) : []),
+    [workerSummary],
+  );
+
   return (
     <div className="calendar-print-header hidden border-b py-2 print:block" data-pdf-show="true">
       <div className="flex items-start justify-between gap-4">
@@ -28,16 +34,39 @@ export function CalendarPrintHeader({ year, month, titleName, workerSummary }: P
         </div>
 
         {workerSummary && (
-          <div className="calendar-print-status shrink-0 rounded border border-slate-400 px-2 py-1 text-right leading-tight">
-            <div className="calendar-print-status-name font-bold">{workerSummary.workerName}</div>
-            <div className="calendar-print-status-total font-bold">
-              총 {fmt(workerSummary.summary.total)}h
+          <div className="calendar-print-status shrink-0 rounded border border-slate-400 px-1.5 py-1 leading-tight">
+            <div className="calendar-print-status-name mb-0.5 text-right font-bold">
+              {workerSummary.workerName} · {workerSummary.summary.totalCount}건
             </div>
-            <div className="calendar-print-status-sub">
-              실근무 {fmt(workerSummary.summary.totalHours)}h
-              {workerSummary.summary.totalBonus > 0 && <> · 추가 {fmt(workerSummary.summary.totalBonus)}h</>}
-              {" · "}{workerSummary.summary.totalCount}건
-            </div>
+            {/* 바우처별 실근무·추가·합계 — 본인 근무에 해당하는 바우처만 */}
+            <table className="calendar-print-status-table tabular-nums">
+              <thead>
+                <tr>
+                  <th className="pr-1.5 text-left font-semibold">바우처</th>
+                  <th className="px-1 text-right font-semibold">실근무</th>
+                  <th className="px-1 text-right font-semibold">추가</th>
+                  <th className="pl-1 text-right font-semibold">합계</th>
+                </tr>
+              </thead>
+              <tbody>
+                {byService.map((row) => (
+                  <tr key={row.service}>
+                    <td className="pr-1.5 text-left">{row.service}</td>
+                    <td className="px-1 text-right">{fmt(row.hours)}</td>
+                    <td className="px-1 text-right">{row.bonus > 0 ? fmt(row.bonus) : "-"}</td>
+                    <td className="pl-1 text-right font-bold">{fmt(row.total)}</td>
+                  </tr>
+                ))}
+                <tr className="calendar-print-status-total font-bold">
+                  <td className="pr-1.5 text-left">합계</td>
+                  <td className="px-1 text-right">{fmt(workerSummary.summary.totalHours)}</td>
+                  <td className="px-1 text-right">
+                    {workerSummary.summary.totalBonus > 0 ? fmt(workerSummary.summary.totalBonus) : "-"}
+                  </td>
+                  <td className="pl-1 text-right">{fmt(workerSummary.summary.total)}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         )}
       </div>

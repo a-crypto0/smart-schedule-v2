@@ -441,14 +441,25 @@ html[data-font-scale="xlarge"] {
     font-weight: 700 !important;
   }
   .calendar-print-status {
-    font-size: 8.5px !important;
-    line-height: 1.35 !important;
+    font-size: 8px !important;
+    line-height: 1.3 !important;
   }
   .calendar-print-status-name {
     font-size: 9px !important;
   }
-  .calendar-print-status-total {
-    font-size: 11px !important;
+  .calendar-print-status-table {
+    border-collapse: collapse !important;
+  }
+  .calendar-print-status-table th,
+  .calendar-print-status-table td {
+    padding: 0 2px !important;
+    white-space: nowrap !important;
+  }
+  .calendar-print-status-table thead th {
+    border-bottom: 1px solid #94a3b8 !important;
+  }
+  .calendar-print-status-total td {
+    border-top: 1px solid #94a3b8 !important;
   }
 
   /* 인쇄: 근무 카드 글씨를 더 진한 먹색 + 굵게 (카드 내부 배경색은 유지한 채 가독성 확보) */

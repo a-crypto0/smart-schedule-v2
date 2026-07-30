@@ -107,9 +107,13 @@ export async function buildAndPrintCalendar(
     /* 인쇄 헤더: 제목(좌) + 지원인력 본인 현황(우, 작게). 달력 표를 밀지 않도록 크기를 고정한다. */
     .calendar-print-header { display: block !important; }
     .calendar-print-title { font-size: 15px !important; font-weight: 700 !important; }
-    .calendar-print-status { font-size: 8.5px !important; line-height: 1.35 !important; }
+    .calendar-print-status { font-size: 8px !important; line-height: 1.3 !important; }
     .calendar-print-status-name { font-size: 9px !important; }
-    .calendar-print-status-total { font-size: 11px !important; }
+    .calendar-print-status-table { border-collapse: collapse !important; }
+    .calendar-print-status-table th,
+    .calendar-print-status-table td { padding: 0 2px !important; white-space: nowrap !important; }
+    .calendar-print-status-table thead th { border-bottom: 1px solid #94a3b8 !important; }
+    .calendar-print-status-total td { border-top: 1px solid #94a3b8 !important; }
     table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; }
     thead { display: table-header-group !important; }
     thead th { background: white !important; }

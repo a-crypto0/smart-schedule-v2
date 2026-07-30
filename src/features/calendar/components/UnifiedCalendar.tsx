@@ -239,12 +239,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     [isWorkerOnly, selectedClientIds],
   );
 
-  // 인쇄 시 "시간만 크게" 모드: 화면에 표시 중인 근무의 대상자가 1명뿐이면 이름이 불필요하므로
-  // 인쇄할 때만 이름을 숨기고 시간만 크게 표시한다. 여러 대상자면 대상자 이름을 그대로 보여준다.
-  const printTimeOnly = useMemo(() => {
-    const clientIds = new Set(filteredSchedules.map((s) => s.clientId));
-    return clientIds.size === 1;
-  }, [filteredSchedules]);
+  // 인쇄 시 "시간만 크게" 모드: **지원인력 1명을 선택해 인쇄할 때만** 이름을 숨기고 시간만 크게 낸다
+  // (그 인력의 개인 근무표라 이름이 반복되어 무의미). 대상자를 선택해 인쇄하면 누가 오는지가 중요하므로
+  // 이름(지원인력명)과 시간을 함께 표시한다 — 대상자가 1명이어도 숨기지 않는다.
+  const printTimeOnly = filterWorkers.length === 1;
 
   // 할일 카드는 항상 담당 대상자별 색으로 구분한다(대상자 1명만 보는 화면에서도 유지).
   const todoColorByClient = true;
@@ -289,9 +287,13 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
   const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
 
-  // 인쇄 제목 괄호에 붙일 이름 — 대상자가 1명이면 대상자명, 대상자를 좁히지 않고
-  // 지원인력만 1명 선택했으면 지원인력명. 둘 다 아니면 이름 없이 "N년 M월 근무표".
+  // 인쇄 제목 괄호에 붙일 이름 — **지원인력을 1명 선택했으면 지원인력명이 우선**이다
+  // (그 인력의 개인 근무표이므로). 인력을 좁히지 않았고 대상자가 1명이면 대상자명.
   const printTitleName = useMemo(() => {
+    if (filterWorkers.length === 1) {
+      return allWorkers.find((w) => w.id === filterWorkers[0])?.name
+        ?? filteredSchedules.find((s) => s.workerId === filterWorkers[0])?.workerName;
+    }
     const clientIds = new Set(filteredSchedules.map((s) => s.clientId));
     if (clientIds.size === 1) {
       const onlyId = [...clientIds][0];
@@ -300,9 +302,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     }
     if (selectedClientIds.length === 1) {
       return clients.find((c) => c.id === selectedClientIds[0])?.name;
-    }
-    if (filterWorkers.length === 1) {
-      return allWorkers.find((w) => w.id === filterWorkers[0])?.name;
     }
     return undefined;
   }, [filteredSchedules, clients, selectedClientIds, filterWorkers, allWorkers]);

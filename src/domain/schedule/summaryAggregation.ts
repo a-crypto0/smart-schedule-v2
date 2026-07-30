@@ -99,3 +99,30 @@ export function aggregateWorkerSchedules(schedules: Schedule[], workerId: string
 
   return { clients, totalHours, totalBonus, total: totalHours + totalBonus, totalCount };
 }
+
+export interface WorkerServiceTotal {
+  service: string;
+  hours: number;   // 실근무 합계
+  bonus: number;   // 추가(가산) 합계
+  total: number;   // hours + bonus
+}
+
+/**
+ * 한 지원인력의 월 근무를 대상자 구분 없이 **바우처(서비스)별**로 합친다.
+ * 인쇄 헤더의 "본인 현황"처럼 바우처별 실근무·추가·합계만 필요할 때 쓴다.
+ * 총시간 내림차순 정렬.
+ */
+export function aggregateWorkerByService(summary: WorkerSummary): WorkerServiceTotal[] {
+  const map = new Map<string, { hours: number; bonus: number }>();
+  for (const client of summary.clients) {
+    for (const sv of client.byService) {
+      const prev = map.get(sv.service) ?? { hours: 0, bonus: 0 };
+      prev.hours += sv.hours;
+      prev.bonus += sv.bonus;
+      map.set(sv.service, prev);
+    }
+  }
+  return [...map.entries()]
+    .map(([service, v]) => ({ service, hours: v.hours, bonus: v.bonus, total: v.hours + v.bonus }))
+    .sort((a, b) => b.total - a.total);
+}
