@@ -355,15 +355,18 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       ? clients.filter((c) => c.assignedStaffIds?.includes(user!.uid!))
       : clients;
 
-  // 선택한 대상자와 연결된 지원인력만 표시
-  const availableWorkers = form.clientId
-    ? (() => {
-        const client = clients.find((c) => c.id === form.clientId);
-        return client?.assignedStaffIds
-          ? workers.filter((w) => client.assignedStaffIds?.includes(w.id))
-          : workers;
-      })()
-    : workers;
+  // 선택한 대상자와 연결된 지원인력만 표시 (이름순 정렬)
+  const availableWorkers = (() => {
+    const base = form.clientId
+      ? (() => {
+          const client = clients.find((c) => c.id === form.clientId);
+          return client?.assignedStaffIds
+            ? workers.filter((w) => client.assignedStaffIds?.includes(w.id))
+            : workers;
+        })()
+      : workers;
+    return [...base].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  })();
 
   // 자동 배치 추천 — 가능 여부 + 당일 부하 기준으로 지원인력 추천
   const handleSuggest = async () => {

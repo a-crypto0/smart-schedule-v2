@@ -279,7 +279,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     [filteredCoachShifts],
   );
 
-  const allWorkers = useMemo(() => [...workers, ...coaches], [workers, coaches]);
+  const allWorkers = useMemo(
+    () => [...workers, ...coaches].sort((a, b) => a.name.localeCompare(b.name, "ko")),
+    [workers, coaches],
+  );
 
   // 지원인력별 색: 한 대상자의 담당 인력끼리는 서로 다른 색을 받도록 대상자 그룹 단위로 배정한다
   // (대상자 간에는 색이 겹칠 수 있음). 서비스 모드면 undefined.
