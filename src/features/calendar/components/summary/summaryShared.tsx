@@ -2,7 +2,7 @@
 // SummaryPanel에서 분리한 공용 타입·포맷·소품(현황 패널 워커/매니저 뷰가 공유). 동작 불변.
 "use client";
 import { LTC_RATE_SERVICES } from "@/constants";
-import type { Schedule, Client, Holiday, UnitPrice } from "@/types";
+import type { Schedule, Client, Holiday, UnitPrice, Worker } from "@/types";
 
 export interface ServiceRow {
   service: string;
@@ -40,6 +40,9 @@ export interface Props {
   month: number;
   historicalSchedules: Schedule[];
   holidays: Holiday[];
+  // 지원인력 디렉터리(memo 포함) — 매니저 현황 뷰에서 이번 달 근무한 근무자의 메모 표시에 사용.
+  // worker-only 뷰(WorkerSummaryPanel)는 사용하지 않아 옵셔널이다.
+  workers?: Worker[];
   onClose: () => void;
 }
 

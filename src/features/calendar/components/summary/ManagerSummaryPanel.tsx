@@ -15,8 +15,18 @@ import { StatRow, WorkerChips, fmt, fmtWon, lookupUnitPrice, PANEL_CLASSES, type
 import type { UnitPrice } from "@/types";
 
 
-export function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedules, holidays, onClose }: Props) {
+export function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedules, holidays, workers, onClose }: Props) {
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
+
+  // 지원인력 memo(홈 "담당 지원인력" 카드와 동일한 자유 메모) — workerId로 조회.
+  const workerMemoById = useMemo(() => {
+    const map = new Map<string, string>();
+    (workers ?? []).forEach((w) => {
+      const memo = w.memo?.trim();
+      if (memo) map.set(w.id, memo);
+    });
+    return map;
+  }, [workers]);
 
   useEffect(() => {
     const unsub = subscribeUnitPricesByYear(year, setUnitPrices);
@@ -196,19 +206,20 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
   // ── 근무자별 실적 집계 ────────────────────────────────────
   // 급여 월 귀속과 동일하게 시작일(문서 date) 기준 — 자정 분할은 대상자 한도에만 적용한다.
   const workerStats = useMemo(() => {
-    const map = new Map<string, { total: number; byService: Record<string, number> }>();
+    // workerId 키로 집계(동명이인 방지) + 이번 달 근무한 근무자의 memo를 함께 붙인다.
+    const map = new Map<string, { name: string; total: number; byService: Record<string, number> }>();
     monthStartSchedules.forEach((s) => {
       if (s.isPublicHolidaySession) return;
       const hours = (s.hours ?? 0) + (s.bonusHours ?? 0);
-      const prev = map.get(s.workerName) ?? { total: 0, byService: {} };
+      const prev = map.get(s.workerId) ?? { name: s.workerName, total: 0, byService: {} };
       prev.total += hours;
       prev.byService[s.service] = (prev.byService[s.service] ?? 0) + hours;
-      map.set(s.workerName, prev);
+      map.set(s.workerId, prev);
     });
     return [...map.entries()]
-      .map(([name, { total, byService }]) => ({ name, total, byService }))
+      .map(([id, { name, total, byService }]) => ({ id, name, total, byService, memo: workerMemoById.get(id) }))
       .sort((a, b) => b.total - a.total);
-  }, [monthStartSchedules]);
+  }, [monthStartSchedules, workerMemoById]);
 
   // ── 총합 ─────────────────────────────────────────────────
   const totalHours = summaries.reduce((sum, s) => sum + s.totalUsed, 0);
@@ -420,10 +431,10 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
               <span className="text-xs font-semibold text-foreground">근무자별 실적</span>
             </div>
             <div className="px-3 py-2 space-y-2">
-              {workerStats.map(({ name, total, byService }) => {
+              {workerStats.map(({ id, name, total, byService, memo }) => {
                 const svcEntries = Object.entries(byService).sort((a, b) => b[1] - a[1]);
                 return (
-                  <div key={name}>
+                  <div key={id}>
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-foreground">{name}</span>
                       <span className="text-xs text-muted-foreground">{fmt(total)}h</span>
@@ -431,6 +442,9 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {svcEntries.map(([svc, h]) => `${svc} ${fmt(h)}h`).join(" · ")}
                     </p>
+                    {memo && (
+                      <p className="text-xs text-amber-700 whitespace-pre-wrap leading-5 mt-0.5">📝 {memo}</p>
+                    )}
                   </div>
                 );
               })}

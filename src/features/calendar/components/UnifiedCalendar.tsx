@@ -841,6 +841,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         month={month}
         historicalSchedules={historicalSchedules}
         holidays={holidays}
+        workers={workers}
         onClose={() => setSummaryPanelOpen(false)}
       />
     </div>{/* /가로 flex (달력 + 도킹 현황) */}
