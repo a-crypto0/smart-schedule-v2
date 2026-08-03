@@ -1,5 +1,5 @@
 import { SummaryPanel } from "@/features/calendar/components/SummaryPanel";
-import type { Client, Holiday, Schedule } from "@/types";
+import type { Client, Holiday, Schedule, Worker } from "@/types";
 
 export function CalendarSummaryDock({
   open,
@@ -9,6 +9,7 @@ export function CalendarSummaryDock({
   month,
   historicalSchedules,
   holidays,
+  workers,
   onClose,
 }: {
   open: boolean;
@@ -18,6 +19,7 @@ export function CalendarSummaryDock({
   month: number;
   historicalSchedules: Schedule[];
   holidays: Holiday[];
+  workers: Worker[];
   onClose: () => void;
 }) {
   if (!open) return null;
@@ -31,6 +33,7 @@ export function CalendarSummaryDock({
         month={month}
         historicalSchedules={historicalSchedules}
         holidays={holidays}
+        workers={workers}
         onClose={onClose}
       />
     </>
