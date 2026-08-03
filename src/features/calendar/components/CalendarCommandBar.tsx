@@ -27,6 +27,7 @@ interface CalendarCommandBarProps {
   onOpenMonthCopy: () => void;
   onOpenVoucherFill: () => void;
   onOpenImport: () => void;
+  onOpenScenario: () => void;
   onToggleCopyMode: () => void;
   onPrint: () => void;
   onExportCsv: () => void;
@@ -63,6 +64,7 @@ export function CalendarCommandBar({
   onOpenMonthCopy,
   onOpenVoucherFill,
   onOpenImport,
+  onOpenScenario,
   onToggleCopyMode,
   onPrint,
   onExportCsv,
@@ -142,6 +144,9 @@ export function CalendarCommandBar({
                 )}
                 {view === "month" && canWrite && (
                   <CalendarMenuItem label="가져오기" onClick={() => runMenuAction(onOpenImport)} icon={<CommandIcon path="M12 16V4m0 0L8 8m4-4l4 4M4 20h16" />} />
+                )}
+                {view === "month" && canWrite && (
+                  <CalendarMenuItem label="시나리오 비교" onClick={() => runMenuAction(onOpenScenario)} icon={<CommandIcon path="M8 7h12M8 7l4-4M8 7l4 4m8 6H8m12 0l-4-4m4 4l-4 4" />} />
                 )}
                 <p className="px-3 pb-0.5 pt-1.5 text-xs font-medium text-muted-foreground">내보내기</p>
                 {view === "month" && (

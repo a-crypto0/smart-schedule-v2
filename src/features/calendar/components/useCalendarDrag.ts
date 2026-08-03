@@ -5,7 +5,7 @@
 import { useCallback, useState } from "react";
 import type { DragStartEvent, DragEndEvent } from "@dnd-kit/core";
 import toast from "react-hot-toast";
-import { saveSchedule, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation } from "@/services/schedule.service";
+import { liveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
 import { saveTodo } from "@/services/todo.service";
 import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
@@ -25,12 +25,17 @@ export function useCalendarDrag(params: {
   holidaySet: Set<string>;
   clients: Client[];
   year: number;
+  // 시나리오 편집 시 스냅샷 기반 쓰기로 주입 교체(기본은 실제 서버 경로)
+  editorApi?: ScheduleEditorApi;
+  // 시나리오 모드에선 근무만 스냅샷으로 이동 — 할일/주거코치 드래그는 실제 데이터라 막는다
+  scenarioActive?: boolean;
 }): {
   activeDrag: ActiveDrag | null;
   handleDragStart: (event: DragStartEvent) => void;
   handleDragEnd: (event: DragEndEvent) => Promise<void>;
 } {
-  const { user, canWriteSelectedClient, copyMode, holidaySet, clients, year } = params;
+  const { user, canWriteSelectedClient, copyMode, holidaySet, clients, year, editorApi, scenarioActive } = params;
+  const api = editorApi ?? liveScheduleEditorApi;
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
@@ -55,7 +60,7 @@ export function useCalendarDrag(params: {
     try {
       if (drag.type === "schedule") {
         const item = drag.item as Schedule;
-        const validationSchedules = await fetchSchedulesForMutationDate(targetDate);
+        const validationSchedules = await api.fetchSchedulesForMutationDate(targetDate);
         const targetDateSlots = validationSchedules.map((s) => ({
           date: s.date,
           startTime: s.startTime,
@@ -115,7 +120,7 @@ export function useCalendarDrag(params: {
           const client = clients.find((entry) => entry.id === item.clientId);
           if (client) {
             const annualLimit = client.돌봄코치AnnualLimit ?? 240;
-            const annualSchedules = await fetchSchedulesForYearValidation(year);
+            const annualSchedules = await api.fetchSchedulesForYearValidation(year);
             const { remainingAnnual } = calcCareCoachAnnualStats(
               item.clientId,
               annualLimit,
@@ -132,7 +137,7 @@ export function useCalendarDrag(params: {
 
         // 쓰기 계약(ScheduleWriteInput) 필드만 전송 — 시간·가산·작성자는 서버가 재산출한다.
         const scheduleData = rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">;
-        await saveSchedule({
+        await api.saveSchedule({
           date: targetDate,
           clientId: scheduleData.clientId,
           service: scheduleData.service,
@@ -143,15 +148,18 @@ export function useCalendarDrag(params: {
           ...(scheduleData.isOvernightEnd && { isOvernightEnd: true }),
         }, copy ? undefined : id);
       } else if (drag.type === "todo") {
+        // 시나리오 모드에선 근무 스냅샷만 편집 — 할일은 실제 데이터라 이동을 막는다.
+        if (scenarioActive) { toast("시나리오에서는 근무만 이동할 수 있어요.", { icon: "ℹ️" }); return; }
         await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       } else if (drag.type === "coach") {
+        if (scenarioActive) { toast("시나리오에서는 근무만 이동할 수 있어요.", { icon: "ℹ️" }); return; }
         await saveHouseCoachShift({ ...(rest as Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       }
       toast.success(copy ? "복사됐습니다." : "이동됐습니다.");
     } catch {
       toast.error("저장 중 오류가 발생했습니다.");
     }
-  }, [user, canWriteSelectedClient, copyMode, holidaySet, clients, year]);
+  }, [user, canWriteSelectedClient, copyMode, holidaySet, clients, year, api, scenarioActive]);
 
   return { activeDrag, handleDragStart, handleDragEnd };
 }

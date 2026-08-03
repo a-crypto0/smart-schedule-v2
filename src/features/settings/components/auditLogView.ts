@@ -40,6 +40,9 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "admin.signup.reject": "가입 거절",
   "admin.data.reset": "데이터 초기화",
   "admin.data.reset.failed": "데이터 초기화 실패",
+  "scenario.create": "시나리오 생성",
+  "scenario.update": "시나리오 수정",
+  "scenario.delete": "시나리오 삭제",
 };
 
 export function formatAuditAction(action: string): string {
@@ -113,6 +116,10 @@ export function formatAuditSummary(log: AuditLog): string {
       return `${log.summary.currentCollection ?? "시작 단계"} / 재개 필요 (${log.summary.operationId})`;
     }
     return `총 ${log.summary.totalDeleted}건 삭제`;
+  }
+  if (log.resource === "scheduleScenarios") {
+    const s = log.summary;
+    return `${s.year}.${String(s.month).padStart(2, "0")} ${s.name} (근무 ${s.scheduleCount}건)`;
   }
   return "";
 }

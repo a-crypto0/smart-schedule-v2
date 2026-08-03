@@ -1,0 +1,240 @@
+// src/features/calendar/components/useScenarioEditor.ts
+// 근무표 시나리오(복사본) 세션 상태 + 편집기. 실제 schedules를 건드리지 않고 "그 달 근무의
+// 편집 가능한 스냅샷"을 메모리에서 편집하고(=즉시 반영), 디바운스로 시나리오 문서에 저장한다.
+// 편집은 라이브와 같은 ScheduleEditorApi 인터페이스로 노출해 ScheduleModal·드래그가 그대로
+// 시나리오를 대상으로 동작하게 한다(계산은 recomputeScenarioSnapshot로 서버와 동일 규칙).
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import toast from "react-hot-toast";
+import {
+  subscribeScenariosByMonth, saveScenario, deleteScenario,
+} from "@/services/scenario.service";
+import { recomputeScenarioSnapshot } from "@/domain/scenario/scenarioCalc";
+import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import type {
+  ScheduleScenario, ScenarioSchedule, Client, Worker, Schedule,
+} from "@/types";
+import type { ScheduleEditorApi } from "@/services/schedule.service";
+
+export type ScenarioSaveStatus = "idle" | "saving" | "saved" | "error";
+
+interface Session {
+  id: string;
+  name: string;
+  snapshot: ScenarioSchedule[];
+}
+
+function scenarioErrorMessage(error: unknown): string {
+  const msg = error instanceof Error ? error.message : "";
+  if (msg === "request-too-large") return "시나리오가 너무 큽니다(근무 수 초과). 일부를 줄여주세요.";
+  if (msg === "scenario-not-found") return "시나리오를 찾을 수 없습니다. 목록을 새로고침해주세요.";
+  if (msg.startsWith("invalid-")) return "시나리오 저장에 실패했습니다(입력 형식 오류).";
+  if (msg === "editor-required" || msg === "active-user-required") return "권한이 없습니다.";
+  return "시나리오 저장 중 오류가 발생했습니다.";
+}
+
+function toDate(date: string, offset: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10);
+}
+
+export function useScenarioEditor(params: {
+  user: { uid: string } | null;
+  year: number;
+  month: number;
+  canWrite: boolean;
+  clients: Client[];
+  workers: Worker[];
+  holidaySet: Set<string>;
+}) {
+  const { user, year, month, canWrite, clients, workers, holidaySet } = params;
+  const [scenarios, setScenarios] = useState<ScheduleScenario[]>([]);
+  const [session, setSession] = useState<Session | null>(null);
+  const [status, setStatus] = useState<ScenarioSaveStatus>("idle");
+
+  const sessionRef = useRef<Session | null>(null);
+  useEffect(() => { sessionRef.current = session; }, [session]);
+
+  // 디바운스 저장 대기열
+  const pendingRef = useRef<Session | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flush = useCallback(async () => {
+    const s = pendingRef.current;
+    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+    if (!s) return;
+    pendingRef.current = null;
+    setStatus("saving");
+    try {
+      await saveScenario({ id: s.id, name: s.name, year, month, snapshot: s.snapshot });
+      setStatus("saved");
+    } catch (error) {
+      setStatus("error");
+      pendingRef.current = s; // 재시도 대비 보존
+      toast.error(scenarioErrorMessage(error));
+    }
+  }, [year, month]);
+
+  const schedulePersist = useCallback((next: Session) => {
+    pendingRef.current = next;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => { void flush(); }, 700);
+  }, [flush]);
+
+  // 시나리오 목록 구독 (편집자만)
+  useEffect(() => {
+    if (!canWrite) { setScenarios([]); return; }
+    const unsub = subscribeScenariosByMonth(year, month, setScenarios);
+    return () => unsub();
+  }, [canWrite, year, month]);
+
+  // 월이 바뀌면 활성 세션 종료(시나리오는 특정 월 소속). 대기 저장은 flush.
+  useEffect(() => {
+    if (sessionRef.current) { void flush(); }
+    setSession(null);
+    setStatus("idle");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year, month]);
+
+  const isActive = session !== null;
+  const activeId = session?.id ?? null;
+  const activeName = session?.name ?? "";
+  const workingSnapshot = useMemo(() => session?.snapshot ?? [], [session]);
+
+  const openScenario = useCallback((id: string) => {
+    const found = scenarios.find((s) => s.id === id);
+    if (!found) { toast.error("시나리오를 찾을 수 없습니다."); return; }
+    setSession({ id: found.id, name: found.name, snapshot: found.snapshot.map((it) => ({ ...it })) });
+    setStatus("idle");
+  }, [scenarios]);
+
+  const exitScenario = useCallback(async () => {
+    await flush();
+    setSession(null);
+    setStatus("idle");
+  }, [flush]);
+
+  const createScenario = useCallback(async (name: string, sourceSchedules: Schedule[]) => {
+    const snapshot = recomputeScenarioSnapshot(
+      sourceSchedules.map((s) => ({ ...s, id: crypto.randomUUID() } as ScenarioSchedule)),
+      holidaySet,
+    );
+    setStatus("saving");
+    try {
+      const id = await saveScenario({ name, year, month, snapshot });
+      setSession({ id, name, snapshot });
+      setStatus("saved");
+      return id;
+    } catch (error) {
+      setStatus("error");
+      toast.error(scenarioErrorMessage(error));
+      return null;
+    }
+  }, [holidaySet, year, month]);
+
+  const renameScenario = useCallback((id: string, name: string) => {
+    // 활성 세션이면 세션 이름도 갱신
+    if (sessionRef.current?.id === id) {
+      const next = { ...sessionRef.current, name };
+      setSession(next);
+      schedulePersist(next);
+      return;
+    }
+    // 비활성 시나리오 이름 변경 — 목록에서 스냅샷을 찾아 그대로 재저장
+    const found = scenarios.find((s) => s.id === id);
+    if (!found) return;
+    void saveScenario({ id, name, year, month, snapshot: found.snapshot })
+      .catch((error) => toast.error(scenarioErrorMessage(error)));
+  }, [scenarios, schedulePersist, year, month]);
+
+  const removeScenario = useCallback(async (id: string) => {
+    if (sessionRef.current?.id === id) {
+      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+      pendingRef.current = null;
+      setSession(null);
+      setStatus("idle");
+    }
+    try {
+      await deleteScenario(id);
+    } catch (error) {
+      toast.error(scenarioErrorMessage(error));
+    }
+  }, []);
+
+  // ── 스냅샷 기반 ScheduleEditorApi (ScheduleModal·드래그 주입용) ──
+  const editorApi = useMemo<ScheduleEditorApi>(() => {
+    const fetchForRange = (start: string, end: string): Schedule[] =>
+      (sessionRef.current?.snapshot ?? []).filter((s) => s.date >= start && s.date <= end) as Schedule[];
+
+    return {
+      saveSchedule: async (data, id) => {
+        const current = sessionRef.current;
+        if (!current) throw new Error("scenario-not-found");
+        const client = clients.find((c) => c.id === data.clientId);
+        const isVacant = isVacantWorkerId(data.workerId);
+        const worker = workers.find((w) => w.id === data.workerId);
+        const clientName = client?.name ?? data.clientName ?? "";
+        const workerName = isVacant ? VACANT_WORKER_NAME : (worker?.name ?? data.workerName ?? "");
+        const splitBonusAtMidnight = client?.splitBonusAtMidnight ?? data.splitBonusAtMidnight ?? false;
+        const now = new Date().toISOString();
+        const existing = id ? current.snapshot.find((s) => s.id === id) : undefined;
+        const item: ScenarioSchedule = {
+          id: id ?? crypto.randomUUID(),
+          date: data.date,
+          clientId: data.clientId,
+          clientName,
+          service: data.service,
+          workerId: data.workerId,
+          workerName,
+          startTime: data.startTime,
+          endTime: data.endTime,
+          hours: 0, // recompute가 확정
+          ...(data.isOvernightEnd && { isOvernightEnd: true }),
+          ...(splitBonusAtMidnight && { splitBonusAtMidnight: true }),
+          ...(data.hasWarning && { hasWarning: true }),
+          note: data.note ?? "",
+          createdBy: existing?.createdBy ?? user?.uid ?? "",
+          updatedBy: user?.uid ?? "",
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        };
+        const nextItems = existing
+          ? current.snapshot.map((s) => (s.id === id ? item : s))
+          : [...current.snapshot, item];
+        const recomputed = recomputeScenarioSnapshot(nextItems, holidaySet);
+        const next = { ...current, snapshot: recomputed };
+        setSession(next);
+        schedulePersist(next);
+      },
+      deleteSchedule: async (id) => {
+        const current = sessionRef.current;
+        if (!current) throw new Error("scenario-not-found");
+        const recomputed = recomputeScenarioSnapshot(
+          current.snapshot.filter((s) => s.id !== id),
+          holidaySet,
+        );
+        const next = { ...current, snapshot: recomputed };
+        setSession(next);
+        schedulePersist(next);
+      },
+      fetchSchedulesForMutationDate: async (date) => fetchForRange(toDate(date, -1), toDate(date, 1)),
+      fetchSchedulesForYearValidation: async (yr) =>
+        (sessionRef.current?.snapshot ?? []).filter((s) => s.date.startsWith(`${yr}-`)) as Schedule[],
+    };
+  }, [clients, workers, holidaySet, user, schedulePersist]);
+
+  return {
+    scenarios,
+    isActive,
+    activeId,
+    activeName,
+    workingSnapshot,
+    status,
+    editorApi,
+    openScenario,
+    exitScenario,
+    createScenario,
+    renameScenario,
+    removeScenario,
+  };
+}

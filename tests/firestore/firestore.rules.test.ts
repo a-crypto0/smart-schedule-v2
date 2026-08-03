@@ -190,6 +190,17 @@ beforeEach(async () => {
         windowStartAt: "2026-06-05T03:00:00.000Z",
         attempts: 30,
       }),
+      setDoc(doc(db, "scheduleScenarios", "scenario-1"), {
+        name: "직원A 휴가案",
+        year: 2026,
+        month: 8,
+        snapshot: [],
+        ownerId: "staff-1",
+        createdBy: "staff-1",
+        updatedBy: "staff-1",
+        createdAt: "2026-07-20T00:00:00.000Z",
+        updatedAt: "2026-07-20T00:00:00.000Z",
+      }),
     ]);
   });
 });
@@ -227,6 +238,33 @@ describe("schedule and pattern permissions", () => {
       where("clientId", "in", ["assigned-client"]),
     )));
     await assertFails(getDocs(collection(staffDb, "patterns")));
+  });
+});
+
+describe("schedule scenario permissions", () => {
+  it("lets admin and staff read scenarios but denies client writes", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertSucceeds(getDoc(doc(adminDb, "scheduleScenarios", "scenario-1")));
+    await assertSucceeds(getDoc(doc(staffDb, "scheduleScenarios", "scenario-1")));
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "scheduleScenarios"),
+      where("year", "==", 2026),
+      where("month", "==", 8),
+    )));
+    // 쓰기는 서버 경계(/api/schedule-scenarios)만 — 클라이언트 직접 쓰기는 차단
+    await assertFails(addDoc(collection(adminDb, "scheduleScenarios"), {
+      name: "x", year: 2026, month: 8, snapshot: [],
+    }));
+    await assertFails(updateDoc(doc(staffDb, "scheduleScenarios", "scenario-1"), { name: "y" }));
+    await assertFails(deleteDoc(doc(adminDb, "scheduleScenarios", "scenario-1")));
+  });
+
+  it("denies worker and coach from reading scenarios", async () => {
+    const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
+    const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
+    await assertFails(getDoc(doc(workerDb, "scheduleScenarios", "scenario-1")));
+    await assertFails(getDoc(doc(coachDb, "scheduleScenarios", "scenario-1")));
   });
 });
 

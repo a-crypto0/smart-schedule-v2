@@ -13,4 +13,5 @@ export const COLLECTIONS = {
   UNIT_PRICES: "unitPrices",
   STAFF_ATTENDANCE: "staffAttendance",
   MONTHLY_RATES: "monthlyRates",
+  SCHEDULE_SCENARIOS: "scheduleScenarios",
 } as const;

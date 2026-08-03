@@ -175,6 +175,35 @@ export async function saveSchedule(
   await saveSchedulesBatch([{ ...data, ...(id && { id }) }]);
 }
 
+/**
+ * 근무 편집기가 소비하는 쓰기/검증 조회 인터페이스. 기본은 실제 서버 경로(liveScheduleEditorApi)이며,
+ * 시나리오 모드에서는 스냅샷 기반 구현으로 주입 교체한다(ScheduleModal·useCalendarDrag 공용).
+ */
+// 최소 쓰기 계약(ScheduleWriteInput) + 시나리오 편집기가 활용할 수 있는 선택적 비정규화 필드.
+// 모달은 전부 채워 보내고 드래그는 최소 필드만 보낸다(서버 경로는 비정규화 필드를 무시하고 재산출).
+export type ScheduleEditorSaveInput = Omit<ScheduleWriteInput, "id"> & {
+  clientName?: string;
+  workerName?: string;
+  hours?: number;
+  bonusHours?: number;
+  hasWarning?: boolean;
+  splitBonusAtMidnight?: boolean;
+  createdBy?: string;
+  updatedBy?: string;
+};
+export interface ScheduleEditorApi {
+  saveSchedule: (data: ScheduleEditorSaveInput, id?: string) => Promise<void>;
+  deleteSchedule: (id: string) => Promise<void>;
+  fetchSchedulesForMutationDate: (date: string) => Promise<Schedule[]>;
+  fetchSchedulesForYearValidation: (year: number) => Promise<Schedule[]>;
+}
+export const liveScheduleEditorApi: ScheduleEditorApi = {
+  saveSchedule: (data, id) => saveSchedule(data, id),
+  deleteSchedule: (id) => deleteSchedule(id),
+  fetchSchedulesForMutationDate,
+  fetchSchedulesForYearValidation,
+};
+
 // 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다.
 // 초과 필드(clientName·hours 등)는 서버가 무시하고 재산출한다.
 export async function saveSchedulesBatch(items: ScheduleWriteInput[]): Promise<void> {

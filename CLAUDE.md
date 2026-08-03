@@ -370,3 +370,15 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
   - 서비스 변경은 `saveSchedulesBatch`로 같은 문서 id를 update(서버가 hours/가산 재산출), 삭제는 `deleteSchedulesBatch`.
 - **UI**(`VoucherAutoFillPanel`): 대상자별 3개 바우처 잔여/초과 표시 + 초과 시 **전략 select(자부담/재배치/축소)** — 선택 시 `useMemo`로 재계산. 추가/변경/축소 카운트 표시.
 - 검증: lint·vitest(47 files/328 tests)·build·smoke:http·`git diff --check` 통과.
+
+## 근무표 시나리오(복사본) — 편집·비교·적용 (claude/schedule-copy-compare-1hdm5k)
+
+"8월 근무표를 확정했는데 불확실한 상황(직원 휴가·인력 충원 등)을 예측해 **복사본을 따로 만들어 고쳐 보고 원본과 비교**하고 싶다"는 요청. 엑셀 시트 복사에 해당하는 what-if 샌드박스. **실제 `schedules`를 절대 건드리지 않는 별도 컬렉션**으로 격리했다.
+
+- **데이터 모델**: 신규 컬렉션 `scheduleScenarios`(문서 1개 = 시나리오 1개). `ScheduleScenario`(`src/types/scenario.ts`)가 `snapshot: ScenarioSchedule[]`(그 달 근무의 편집 가능한 복사본 전체)을 임베드. `ScenarioSchedule`은 `Schedule`과 동일 필드(id는 로컬 uuid). 한 달에 이름 붙인 여러 개 생성 가능.
+- **서버 경계**: `/api/schedule-scenarios`(`src/server/routes/schedule-scenarios.ts`, POST create/update·DELETE) — `requireScheduleEditor`, 스냅샷 구조·크기 검증(≤1000건/≤800KB), 감사 로그(`scenario.create|update|delete`). schedules의 무거운 트랜잭션(겹침·한도·가산)을 **타지 않는다**(계산은 클라이언트 순수 로직). 읽기는 rules `scheduleScenarios`(admin/staff), 쓰기 서버만. `firestore.indexes.json`에 `year+month+updatedAt` 인덱스.
+- **순수 계산 재사용**: `src/domain/scenario/scenarioCalc.ts` `recomputeScenarioSnapshot`가 `calcWork`+`allocateTypeADayBonusMinutes`로 hours/가산을 **서버와 동일 규칙**으로 재산출(형제 4h 캡 배분 포함). `scenarioDiff.ts` `buildScenarioDiff`(자연 키 매칭 → 추가/삭제/유지).
+- **편집 어댑터**: `useScenarioEditor`(세션 상태·디바운스 저장·스냅샷 기반 `ScheduleEditorApi` 노출). `ScheduleModal`·`useCalendarDrag`에 `editorApi` prop을 주입(미지정 시 기존 라이브 동작 — 회귀 없음). 시나리오 모드에서 `UnifiedCalendar`가 `effectiveSchedules`(스냅샷)를 달력·현황·모달에 흘려보내 실제 달력처럼 추가·이동·삭제·드래그가 스냅샷만 편집(즉시 반영, 디바운스로 문서 저장). 할일·주거코치는 실제 데이터라 시나리오 모드에서 편집 차단(안내 토스트).
+- **UI**: 더보기▸"시나리오 비교"(`ScenarioPanel` 드로어 — 목록·만들기·열기·이름변경·삭제). 활성 시 `ScenarioBanner`(🧪 실제 아님 + 원본과 비교/실제로 적용/편집 종료), `ScenarioComparePanel`(대상자별 실근무+가산 원본↔시나리오 델타), 배너의 "현황"은 `effectiveSchedules` 덕분에 시나리오 기준 배정/사용/잔여를 그대로 보여줌.
+- **실제 반영(promote)**: `ScenarioApplyModal` 확인 → 그 달 스냅샷 대상자들의 실제 근무를 `deleteSchedulesBatch`+`saveSchedulesBatch`로 교체(이 경로만 `/api/schedules` 재검증). **비원자적**(삭제→저장)이라 저장 실패 시 삭제분 복구 시도 + 사유 토스트. worker 필터로 만든 부분 스냅샷은 대상자 단위 전체 교체이므로 주의(문서화된 한계).
+- 검증: lint·tsc·vitest(`src` 443)·build·test:rules(30, scenario read 허용/차단·client write 차단 포함)·smoke:http·`git diff --check` 통과.

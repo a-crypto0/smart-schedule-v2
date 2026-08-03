@@ -152,6 +152,12 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update, delete: if false;
     }
+    // 근무표 시나리오(복사본) — 실제 schedules와 분리된 계획·비교용 샌드박스.
+    // 근무 편집자(admin/staff)만 읽고, 쓰기는 /api/schedule-scenarios 서버 경계만.
+    match /scheduleScenarios/{id} {
+      allow read: if isAdminOrStaff();
+      allow create, update, delete: if false;
+    }
     match /scheduleMutationLocks/{id} {
       allow read, write: if false;
     }

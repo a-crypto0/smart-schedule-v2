@@ -30,6 +30,7 @@ export type UserAdminAuditAction =
   | "admin.signup.approve"
   | "admin.signup.reject";
 export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed";
+export type ScenarioAuditAction = "scenario.create" | "scenario.update" | "scenario.delete";
 export type AuditAction =
   | ScheduleAuditAction
   | ClientAuditAction
@@ -42,7 +43,8 @@ export type AuditAction =
   | HolidayAuditAction
   | SettingsAuditAction
   | UserAdminAuditAction
-  | SystemAdminAuditAction;
+  | SystemAdminAuditAction
+  | ScenarioAuditAction;
 
 export interface AuditActor {
   uid: string;
@@ -240,6 +242,17 @@ export interface DataResetFailureAuditLog extends AuditLogBase {
   };
 }
 
+export interface ScenarioAuditLog extends AuditLogBase {
+  action: ScenarioAuditAction;
+  resource: "scheduleScenarios";
+  summary: {
+    name: string;
+    year: number;
+    month: number;
+    scheduleCount: number;
+  };
+}
+
 export type AuditLog =
   | ScheduleAuditLog
   | ClientAuditLog
@@ -253,7 +266,8 @@ export type AuditLog =
   | SettingsAuditLog
   | UserAdminAuditLog
   | DataResetAuditLog
-  | DataResetFailureAuditLog;
+  | DataResetFailureAuditLog
+  | ScenarioAuditLog;
 
 export function buildScheduleAuditLog({
   action,
@@ -672,6 +686,35 @@ export function buildUserAdminAuditLog({
       ...(typeof target.role === "string" && { role: target.role }),
       ...(typeof target.email === "string" && { email: target.email }),
       ...(typeof target.isActive === "boolean" && { isActive: target.isActive }),
+    },
+  };
+}
+
+export function buildScenarioAuditLog({
+  action,
+  actor,
+  scenario,
+  timestamp,
+}: {
+  action: ScenarioAuditAction;
+  actor: AuditActor;
+  scenario: { id: string; name: string; year: number; month: number; scheduleCount: number };
+  timestamp: string;
+}): ScenarioAuditLog {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
+    resource: "scheduleScenarios",
+    resourceId: scenario.id,
+    timestamp,
+    summary: {
+      name: scenario.name,
+      year: scenario.year,
+      month: scenario.month,
+      scheduleCount: scenario.scheduleCount,
     },
   };
 }
