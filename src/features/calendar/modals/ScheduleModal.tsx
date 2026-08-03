@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { SERVICES } from "@/constants";
-import { saveSchedule, deleteSchedule, fetchSchedulesForMutationDate, fetchSchedulesForYearValidation } from "@/services/schedule.service";
+import { liveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
 import {
   applyTypeADayBonusContext,
@@ -33,10 +33,13 @@ interface Props {
   onClose: () => void;
   // 수정 성공 시 편집 직전 문서를 부모에 전달 — 세션 실행취소 스택에 쌓기 위함
   onEdited?: (before: Schedule) => void;
+  // 시나리오 편집 시 스냅샷 기반 쓰기/검증 조회로 주입 교체(기본은 실제 서버 경로)
+  editorApi?: ScheduleEditorApi;
 }
 
-export function ScheduleModal({ state, clients, workers, holidays, allMonthSchedules, onClose, onEdited }: Props) {
+export function ScheduleModal({ state, clients, workers, holidays, allMonthSchedules, onClose, onEdited, editorApi }: Props) {
   const { user } = useAuth();
+  const api = editorApi ?? liveScheduleEditorApi;
   const fieldId = useId();
   const [isSaving, setIsSaving] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
@@ -147,7 +150,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     const workerName = isVacant ? VACANT_WORKER_NAME : worker!.name;
     let validationSchedules: Schedule[];
     try {
-      validationSchedules = await fetchSchedulesForMutationDate(form.date);
+      validationSchedules = await api.fetchSchedulesForMutationDate(form.date);
     } catch {
       setErrors({ form: "중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요." });
       return;
@@ -163,7 +166,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     // 돌봄코치 연간 한도 체크 (하드 리밋)
     if (form.service === "돌봄코치") {
       const annualLimit = client.돌봄코치AnnualLimit ?? 240;
-      const annualSchedules = await fetchSchedulesForYearValidation(new Date(form.date).getFullYear());
+      const annualSchedules = await api.fetchSchedulesForYearValidation(new Date(form.date).getFullYear());
       const { remainingAnnual } = calcCareCoachAnnualStats(
         form.clientId,
         annualLimit,
@@ -257,7 +260,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         createdBy: user.uid,
         updatedBy: user.uid,
       };
-      await saveSchedule(scheduleData, state.data?.id);
+      await api.saveSchedule(scheduleData, state.data?.id);
 
       // 수정이면 편집 직전 스냅샷을 부모에 넘겨 실행취소 스택에 쌓는다(추가·삭제는 제외)
       if (state.mode === "edit" && state.data) onEdited?.(state.data);
@@ -300,7 +303,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       ...(state.data.isOvernightEnd && { isOvernightEnd: true }),
     };
     try {
-      await deleteSchedule(state.data.id);
+      await api.deleteSchedule(state.data.id);
 
       toast.success(
         (t) => (
@@ -312,7 +315,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
               onClick={async () => {
                 toast.dismiss(t.id);
                 try {
-                  await saveSchedule(snapshot);
+                  await api.saveSchedule(snapshot);
                   toast.success("근무를 복구했습니다.");
                 } catch (error) {
                   toast.error(scheduleErrorMessage(error, "복구하지 못했습니다. 다시 등록해주세요."));
@@ -376,7 +379,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     }
     setSuggesting(true);
     try {
-      const daySchedules = await fetchSchedulesForMutationDate(form.date);
+      const daySchedules = await api.fetchSchedulesForMutationDate(form.date);
       const ranked = suggestWorkers(availableWorkers, daySchedules, {
         date: form.date,
         startTime: form.startTime,
