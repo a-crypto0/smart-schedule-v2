@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/Button";
 import { AgendaView } from "@/features/calendar/components/AgendaView";
 import { CalendarCell } from "@/features/calendar/components/CalendarCell";
+import { CalendarPrintHeader, type PrintWorkerSummary } from "@/features/calendar/components/CalendarPrintHeader";
 import { getDateBucket } from "@/features/calendar/components/helpers/calendarBuckets";
 import type { ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import type { WorkerColor } from "@/features/calendar/components/helpers/workerColors";
@@ -37,6 +38,10 @@ interface CalendarViewsProps {
   todoColorByClient: boolean;
   todoClientColorMap: Map<string, number>;
   canWriteSelectedClient: boolean;
+  /** 인쇄 제목 괄호 이름 — 대상자 1명이면 대상자명, 지원인력만 1명 선택했으면 지원인력명. */
+  printTitleName?: string;
+  /** 인쇄 헤더 우측에 작게 표시할 지원인력 본인 근무 요약(없으면 미표시). */
+  printWorkerSummary?: PrintWorkerSummary;
   showClientPicker: boolean;
   hasClients: boolean;
   showAllClientsLabel: string;
@@ -72,6 +77,8 @@ export function CalendarViews({
   todoColorByClient,
   todoClientColorMap,
   canWriteSelectedClient,
+  printTitleName,
+  printWorkerSummary,
   showClientPicker,
   hasClients,
   showAllClientsLabel,
@@ -130,9 +137,12 @@ export function CalendarViews({
 
   return (
     <div id="calendar-printable" className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-background custom-scrollbar">
-      <div className="hidden border-b py-3 text-center text-lg font-bold print:block" data-pdf-show="true">
-        {year}년 {month}월 근무표
-      </div>
+      <CalendarPrintHeader
+        year={year}
+        month={month}
+        titleName={printTitleName}
+        workerSummary={printWorkerSummary}
+      />
       <div className="calendar-header-row sticky top-0 z-10 grid min-w-0 grid-cols-7 border-b border-border bg-muted/50">
         {DAYS.map((day, index) => (
           <div key={day} className={`py-2.5 text-center text-xs font-semibold ${index === 0 ? "text-red-500" : index === 6 ? "text-blue-500" : "text-muted-foreground"}`}>

@@ -81,48 +81,87 @@ export function lookupUnitPrice(
 
 // ── 헬퍼 컴포넌트 ────────────────────────────────────────────
 
-/** 배정·사용·잔여 한 줄 표시 (progress bar 대체) */
-export function StatRow({
-  assigned,
-  used,
-  remaining,
-  unit = "h",
-}: {
-  assigned?: number;
-  used: number;
-  remaining?: number;
-  unit?: string;
-}) {
-  const remColor =
-    remaining === undefined
-      ? "text-muted-foreground"
-      : remaining > 0
-      ? "text-green-600"
-      : remaining === 0
-      ? "text-muted-foreground"
-      : "text-red-600";
+/**
+ * 바우처 현황 표 — 행=바우처(대상자×바우처가 한 줄), 열=배정/사용/추가/잔여.
+ * 운영에서 쓰던 엑셀 현황과 같은 배치로, 대상자 카드 안에 소형 표로 들어간다.
+ * 잔여는 가산(추가)을 포함한 사용시간 기준으로 계산한 값을 그대로 받는다.
+ */
+export interface VoucherTableRow {
+  key: string;
+  label: string;          // 바우처명 (예: 활동지원)
+  color?: string;         // 서비스 색 — 행 왼쪽 색 막대
+  assigned?: number;      // 배정(유효 한도). 자부담처럼 배정이 없으면 undefined
+  used: number;           // 사용(실근무 + 가산)
+  bonus: number;          // 추가(가산)
+  remaining?: number;     // 잔여 = 배정 − 사용. 배정이 없으면 undefined
+  unit?: string;          // 기본 "h", 시니어는 "회"
+}
+
+export function VoucherTable({ rows, totalLabel = "합계" }: { rows: VoucherTableRow[]; totalLabel?: string }) {
+  if (rows.length === 0) return null;
+
+  // 합계는 **배정이 있는 시간(h) 바우처만** 더한다 — 배정이 없는 요양급여(방문요양·데이케어·
+  // 방문목욕)·자부담은 사용시간만 보여주고 합계에는 넣지 않는다(단위가 다른 시니어(회)도 제외).
+  const summable = rows.filter((r) => (r.unit ?? "h") === "h" && r.assigned !== undefined);
+  const totalAssigned = summable.reduce((acc, r) => acc + (r.assigned ?? 0), 0);
+  const totalUsed = summable.reduce((acc, r) => acc + r.used, 0);
+  const totalBonus = summable.reduce((acc, r) => acc + r.bonus, 0);
+  const totalRemaining = summable.reduce((acc, r) => acc + (r.remaining ?? 0), 0);
+
+  const remClass = (v: number | undefined) =>
+    v === undefined ? "text-muted-foreground" : v > 0 ? "text-green-600" : v === 0 ? "text-muted-foreground" : "text-red-600";
+
+  const remText = (v: number | undefined, unit: string) =>
+    v === undefined ? "—" : v < 0 ? `${fmt(-v)} 초과` : `${fmt(v)}${unit}`;
 
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs mt-0.5">
-      {assigned !== undefined && (
-        <span className="text-muted-foreground">
-          배정 <b className="text-foreground">{fmt(assigned)}{unit}</b>
-        </span>
-      )}
-      <span className="text-muted-foreground">
-        사용 <b className="text-foreground">{fmt(used)}{unit}</b>
-      </span>
-      {remaining !== undefined && (
-        <span className="text-muted-foreground">
-          잔여{" "}
-          <b className={remColor}>
-            {remaining < 0
-              ? `${fmt(-remaining)}${unit} 초과`
-              : `${fmt(remaining)}${unit}`}
-          </b>
-        </span>
-      )}
-    </div>
+    <table className="w-full table-fixed text-xs tabular-nums">
+      <thead>
+        <tr className="text-muted-foreground">
+          <th className="w-[34%] py-1 pr-1 text-left font-medium">바우처</th>
+          <th className="py-1 px-0.5 text-right font-medium">배정</th>
+          <th className="py-1 px-0.5 text-right font-medium">사용</th>
+          <th className="py-1 px-0.5 text-right font-medium">추가</th>
+          <th className="py-1 pl-0.5 text-right font-medium">잔여</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => {
+          const unit = r.unit ?? "h";
+          return (
+            <tr key={r.key} className="border-t border-border/60">
+              <td className="py-1 pr-1 text-left">
+                <span className="flex items-center gap-1">
+                  {r.color && <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: r.color }} />}
+                  <span className="truncate font-medium text-foreground">{r.label}</span>
+                </span>
+              </td>
+              <td className="py-1 px-0.5 text-right text-foreground">
+                {r.assigned !== undefined ? `${fmt(r.assigned)}${unit}` : <span className="text-muted-foreground">—</span>}
+              </td>
+              <td className="py-1 px-0.5 text-right font-semibold text-foreground">{fmt(r.used)}{unit}</td>
+              <td className="py-1 px-0.5 text-right">
+                {r.bonus > 0 ? <span className="text-amber-600">{fmt(r.bonus)}{unit}</span> : <span className="text-muted-foreground">0</span>}
+              </td>
+              <td className={`py-1 pl-0.5 text-right font-semibold ${remClass(r.remaining)}`}>
+                {remText(r.remaining, unit)}
+              </td>
+            </tr>
+          );
+        })}
+        {summable.length > 1 && (
+          <tr className="border-t-2 border-border bg-muted/40 font-semibold text-foreground">
+            <td className="py-1 pr-1 text-left" title="배정이 있는 바우처만 합산합니다">{totalLabel}</td>
+            <td className="py-1 px-0.5 text-right">{fmt(totalAssigned)}h</td>
+            <td className="py-1 px-0.5 text-right">{fmt(totalUsed)}h</td>
+            <td className="py-1 px-0.5 text-right">
+              {totalBonus > 0 ? <span className="text-amber-600">{fmt(totalBonus)}h</span> : "0"}
+            </td>
+            <td className={`py-1 pl-0.5 text-right ${remClass(totalRemaining)}`}>{remText(totalRemaining, "h")}</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
   );
 }
 

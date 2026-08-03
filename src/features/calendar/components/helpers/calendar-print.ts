@@ -13,6 +13,8 @@ export async function buildAndPrintCalendar(
   elementId: string,
   year: number,
   month: number,
+  // true면 인쇄 시 근무 카드의 이름을 숨기고 시간만 크게 표시(표시 중인 대상자가 1명뿐인 상태).
+  timeOnly = false,
 ): Promise<void> {
   const element = document.getElementById(elementId);
   if (!element) throw new Error("달력 영역을 찾을 수 없습니다.");
@@ -56,10 +58,11 @@ export async function buildAndPrintCalendar(
     // ── 달력을 <table> 구조로 재구성 ──────────────────────────────────────
     // <thead>는 브라우저가 매 인쇄 페이지마다 자동 반복 → position:fixed 불필요
 
-    // 제목 (data-pdf-show)
+    // 인쇄 헤더 (data-pdf-show) — 제목(좌) + 지원인력 본인 현황(우). innerText로 납작하게 만들면
+    // 좌우 배치가 사라지므로 innerHTML을 그대로 복제하고 글자 크기는 아래 <style> 규칙이 맡는다.
     const titleEl = element.querySelector<HTMLElement>("[data-pdf-show]");
     const titleHTML = titleEl
-      ? `<div style="font-size:15px;font-weight:700;margin-bottom:6px;">${titleEl.innerText}</div>`
+      ? `<div class="calendar-print-header" style="margin-bottom:6px;">${titleEl.innerHTML}</div>`
       : "";
 
     // 요일 헤더 셀
@@ -101,11 +104,24 @@ export async function buildAndPrintCalendar(
     html, body { width: 277mm !important; margin: 0 !important; padding: 0 !important; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     .no-print, .schedule-hours, .schedule-warning { display: none !important; }
-    table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; }
-    thead { display: table-header-group !important; }
-    thead th { background: white !important; }
-    tbody tr { break-inside: avoid !important; page-break-inside: avoid !important; }
-    tbody td { vertical-align: top !important; }
+    /* 인쇄 헤더: 제목(좌) + 지원인력 본인 현황(우, 작게). 달력 표를 밀지 않도록 크기를 고정한다. */
+    .calendar-print-header { display: block !important; }
+    .calendar-print-title { font-size: 15px !important; font-weight: 700 !important; }
+    .calendar-print-status { font-size: 8px !important; line-height: 1.3 !important; }
+    .calendar-print-status-name { font-size: 9px !important; }
+    .calendar-print-status-table { border-collapse: collapse !important; }
+    .calendar-print-status-table th,
+    .calendar-print-status-table td { padding: 0 2px !important; white-space: nowrap !important; }
+    .calendar-print-status-table thead th { border-bottom: 1px solid #94a3b8 !important; }
+    .calendar-print-status-total td { border-top: 1px solid #94a3b8 !important; }
+    /* 달력 표에만 적용 — 전역 table 선택자로 두면 헤더의 현황 표까지 폭 100%/고정 레이아웃이
+       걸려 깨진다(현황 표는 내용 폭 그대로 우측 상단에 작게 있어야 한다). */
+    .calendar-print-table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; }
+    .calendar-print-table thead { display: table-header-group !important; }
+    .calendar-print-table thead th { background: white !important; }
+    .calendar-print-table tbody tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+    .calendar-print-table tbody td { vertical-align: top !important; }
+    .calendar-print-status-table { width: auto !important; table-layout: auto !important; }
     .calendar-cell { min-height: 60px !important; border: none !important; overflow: visible !important; }
     .schedule-card { overflow: visible !important; }
     .truncate { overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
@@ -134,9 +150,9 @@ export async function buildAndPrintCalendar(
     }
   </style>
 </head>
-<body>
+<body class="${timeOnly ? "print-time-only" : ""}">
   ${titleHTML}
-  <table>${theadHTML}${tbodyHTML}</table>
+  <table class="calendar-print-table">${theadHTML}${tbodyHTML}</table>
   <script>
     window.addEventListener('load', function() {
       setTimeout(function() { window.print(); }, 600);

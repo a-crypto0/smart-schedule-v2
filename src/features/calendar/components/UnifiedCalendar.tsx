@@ -25,6 +25,7 @@ import { canEditScheduling, canReadAllClients, hasRole, isCenterViewer, isWorker
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
 import { filterTodosForClientSelection, hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
+import { aggregateWorkerSchedules } from "@/domain/schedule/summaryAggregation";
 import { getScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { buildWorkerColorMap, getWorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { ServiceLegend } from "./ServiceLegend";
@@ -258,6 +259,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     [isWorkerOnly, selectedClientIds],
   );
 
+  // 인쇄 시 "시간만 크게" 모드: **지원인력 1명을 선택해 인쇄할 때만** 이름을 숨기고 시간만 크게 낸다
+  // (그 인력의 개인 근무표라 이름이 반복되어 무의미). 대상자를 선택해 인쇄하면 누가 오는지가 중요하므로
+  // 이름(지원인력명)과 시간을 함께 표시한다 — 대상자가 1명이어도 숨기지 않는다.
+  const printTimeOnly = filterWorkers.length === 1;
+
   // 할일 카드는 항상 담당 대상자별 색으로 구분한다(대상자 1명만 보는 화면에서도 유지).
   const todoColorByClient = true;
 
@@ -303,6 +309,42 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     () => [...workers, ...coaches].sort((a, b) => a.name.localeCompare(b.name, "ko")),
     [workers, coaches],
   );
+
+  // 인쇄 제목 괄호에 붙일 이름 — **지원인력을 1명 선택했으면 지원인력명이 우선**이다
+  // (그 인력의 개인 근무표이므로). 인력을 좁히지 않았고 대상자가 1명이면 대상자명.
+  const printTitleName = useMemo(() => {
+    if (filterWorkers.length === 1) {
+      return allWorkers.find((w) => w.id === filterWorkers[0])?.name
+        ?? filteredSchedules.find((s) => s.workerId === filterWorkers[0])?.workerName;
+    }
+    const clientIds = new Set(filteredSchedules.map((s) => s.clientId));
+    if (clientIds.size === 1) {
+      const onlyId = [...clientIds][0];
+      return clients.find((c) => c.id === onlyId)?.name
+        ?? filteredSchedules.find((s) => s.clientId === onlyId)?.clientName;
+    }
+    if (selectedClientIds.length === 1) {
+      return clients.find((c) => c.id === selectedClientIds[0])?.name;
+    }
+    return undefined;
+  }, [filteredSchedules, clients, selectedClientIds, filterWorkers, allWorkers]);
+
+  // 인쇄 헤더 우측의 작은 현황 — "지원인력 본인 것만". 본인 화면(worker)이면 본인,
+  // 사회복지사·관리자가 지원인력 1명만 필터했으면 그 인력의 이번 달 근무 요약을 낸다.
+  const printWorkerSummary = useMemo(() => {
+    const targetId = isWorkerOnly ? user?.uid : filterWorkers.length === 1 ? filterWorkers[0] : undefined;
+    if (!targetId) return undefined;
+    const workerName = allWorkers.find((w) => w.id === targetId)?.name
+      ?? filteredSchedules.find((s) => s.workerId === targetId)?.workerName
+      ?? "";
+    // 급여 월 귀속과 동일하게 시작일(문서 date)이 이번 달인 근무만 집계한다.
+    const summary = aggregateWorkerSchedules(
+      filteredSchedules.filter((s) => s.date.startsWith(monthPrefix)),
+      targetId,
+    );
+    if (summary.totalCount === 0) return undefined;
+    return { workerName, summary };
+  }, [isWorkerOnly, user?.uid, filterWorkers, allWorkers, filteredSchedules, monthPrefix]);
 
   // 지원인력별 색: 한 대상자의 담당 인력끼리는 서로 다른 색을 받도록 대상자 그룹 단위로 배정한다
   // (대상자 간에는 색이 겹칠 수 있음). 서비스 모드면 undefined.
@@ -512,14 +554,15 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     const toastId = toast.loading("인쇄 준비 중...");
     try {
       const { buildAndPrintCalendar } = await import("@/features/calendar/components/helpers/calendar-print");
-      await buildAndPrintCalendar(printWin, "calendar-printable", year, month);
+      // 대상자가 1명뿐이면 인쇄 시 이름을 숨기고 시간만 크게 표시한다.
+      await buildAndPrintCalendar(printWin, "calendar-printable", year, month, printTimeOnly);
       toast.success("인쇄 창이 열렸습니다.", { id: toastId });
     } catch (e) {
       console.error(e);
       toast.error("오류가 발생했습니다.", { id: toastId });
       printWin.close();
     }
-  }, [year, month]);
+  }, [year, month, printTimeOnly]);
 
   // 시나리오 복제 원본 — 항상 "실제(라이브) 근무표"에서 현재 화면 필터(권한·대상자·인력)로 뽑는다.
   // (effectiveSchedules가 아니라 raw schedules 사용 — 시나리오 편집 중 다른 시나리오를 만들어도 실제 근무를 복사)
@@ -595,7 +638,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
     {/* 넓은 화면(xl+)에서 현황 패널이 달력 오른쪽에 도킹되도록 가로 flex로 감싼다 */}
     <div className="flex h-full min-h-0 min-w-0 overflow-hidden bg-background">
-    <div className="calendar-root flex flex-col h-full flex-1 min-w-0 bg-background">
+    <div className={`calendar-root flex flex-col h-full flex-1 min-w-0 bg-background${printTimeOnly ? " print-time-only" : ""}`}>
       <CalendarCommandBar
         year={year}
         month={month}
@@ -749,6 +792,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         todoColorByClient={todoColorByClient}
         todoClientColorMap={todoClientColorMap}
         canWriteSelectedClient={canWriteSelectedClient}
+        printTitleName={printTitleName}
+        printWorkerSummary={printWorkerSummary}
         showClientPicker={filterClients.length === 0 && !isWorkerOnly && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix)}
         hasClients={selectAllClientIds.length > 0}
         showAllClientsLabel={isStaffSelectAll ? "담당 대상자 전체 표시" : "전체 대상자 표시"}

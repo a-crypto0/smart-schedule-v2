@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateWorkerSchedules, getSchedulesForClient, groupSchedulesByClient } from "@/domain/schedule/summaryAggregation";
+import { aggregateWorkerByService, aggregateWorkerSchedules, getSchedulesForClient, groupSchedulesByClient } from "@/domain/schedule/summaryAggregation";
 import type { Schedule } from "@/types";
 
 const scheduleBase = {
@@ -83,5 +83,27 @@ describe("aggregateWorkerSchedules", () => {
   it("returns empty summary when the worker has no schedules", () => {
     const result = aggregateWorkerSchedules([], "worker-1");
     expect(result).toEqual({ clients: [], totalHours: 0, totalBonus: 0, total: 0, totalCount: 0 });
+  });
+});
+
+describe("aggregateWorkerByService", () => {
+  it("merges the same service across clients and sorts by total desc", () => {
+    const schedules: Schedule[] = [
+      { ...scheduleBase, id: "a", clientId: "c1", service: "활동지원", hours: 5, bonusHours: 1 },
+      { ...scheduleBase, id: "b", clientId: "c2", service: "활동지원", hours: 4 },
+      { ...scheduleBase, id: "c", clientId: "c2", service: "방문요양", hours: 2, bonusHours: 0.5 },
+    ];
+
+    const byService = aggregateWorkerByService(aggregateWorkerSchedules(schedules, "worker-1"));
+
+    // 활동지원은 두 대상자에 걸쳐 있어도 한 줄로 합쳐진다(9h + 가산 1h)
+    expect(byService).toEqual([
+      { service: "활동지원", hours: 9, bonus: 1, total: 10 },
+      { service: "방문요양", hours: 2, bonus: 0.5, total: 2.5 },
+    ]);
+  });
+
+  it("returns an empty list for a summary with no schedules", () => {
+    expect(aggregateWorkerByService(aggregateWorkerSchedules([], "worker-1"))).toEqual([]);
   });
 });
