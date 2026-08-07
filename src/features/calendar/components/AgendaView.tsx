@@ -30,6 +30,8 @@ interface Props {
   workerColors?: Map<string, WorkerColor>;
   adjustedScheduleIds?: Set<string>;
   readOnly?: boolean;
+  /** 주거코치 근무는 관리자만 편집 — true면 코치 항목 클릭을 막는다. */
+  coachReadOnly?: boolean;
   onScheduleClick: (s: Schedule) => void;
   onTodoClick: (t: Todo) => void;
   onTodoToggle: (id: string, isDone: boolean) => void;
@@ -50,6 +52,7 @@ function formatDayHeader(date: string): string {
 export function AgendaView({
   year, month, monthPrefix, isLoading = false, schedules, todos, coachShifts, holidaySet,
   layers, isWorkerOnly, nameMode, workerColors, adjustedScheduleIds, readOnly = false,
+  coachReadOnly = false,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick,
 }: Props) {
   const todayStr = format(new Date(), "yyyy-MM-dd");
@@ -230,9 +233,9 @@ export function AgendaView({
                 return (
                   <button
                     key={shift.id}
-                    onClick={readOnly ? undefined : () => onCoachShiftClick(shift)}
-                    disabled={readOnly}
-                    className={`w-full flex items-center gap-2.5 text-left rounded-lg border border-purple-200/70 bg-purple-50 px-3 py-2.5 ${readOnly ? "" : "hover:brightness-[0.97]"} transition-all duration-150`}
+                    onClick={readOnly || coachReadOnly ? undefined : () => onCoachShiftClick(shift)}
+                    disabled={readOnly || coachReadOnly}
+                    className={`w-full flex items-center gap-2.5 text-left rounded-lg border border-purple-200/70 bg-purple-50 px-3 py-2.5 ${readOnly || coachReadOnly ? "" : "hover:brightness-[0.97]"} transition-all duration-150`}
                   >
                     <span className="shrink-0 w-6 h-6 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-600">
                       <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">

@@ -8,6 +8,8 @@ interface Props {
   date: string;
   x: number;
   y: number;
+  /** 주거코치 근무 추가는 관리자만 — false면 해당 항목을 감춘다. */
+  allowCoach?: boolean;
   onSelect: (type: "schedule" | "todo" | "coach") => void;
   onClose: () => void;
 }
@@ -48,7 +50,8 @@ const MENU_ITEMS = [
   },
 ];
 
-export function DateActionMenu({ date, x, y, onSelect, onClose }: Props) {
+export function DateActionMenu({ date, x, y, allowCoach = true, onSelect, onClose }: Props) {
+  const menuItems = allowCoach ? MENU_ITEMS : MENU_ITEMS.filter((item) => item.type !== "coach");
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -78,7 +81,7 @@ export function DateActionMenu({ date, x, y, onSelect, onClose }: Props) {
         {formattedDate}
       </p>
       <div className="py-1">
-        {MENU_ITEMS.map(({ type, label, icon, bgHover, textColor }) => (
+        {menuItems.map(({ type, label, icon, bgHover, textColor }) => (
           <button
             key={type}
             onClick={() => { onSelect(type); onClose(); }}

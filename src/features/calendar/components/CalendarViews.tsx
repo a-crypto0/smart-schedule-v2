@@ -38,6 +38,8 @@ interface CalendarViewsProps {
   todoColorByClient: boolean;
   todoClientColorMap: Map<string, number>;
   canWriteSelectedClient: boolean;
+  /** 주거코치 근무는 관리자만 편집 가능 — true면 카드 클릭·드래그를 막고 조회만 허용한다. */
+  coachReadOnly: boolean;
   /** 인쇄 제목 괄호 이름 — 대상자 1명이면 대상자명, 지원인력만 1명 선택했으면 지원인력명. */
   printTitleName?: string;
   /** 인쇄 헤더 우측에 작게 표시할 지원인력 본인 근무 요약(없으면 미표시). */
@@ -77,6 +79,7 @@ export function CalendarViews({
   todoColorByClient,
   todoClientColorMap,
   canWriteSelectedClient,
+  coachReadOnly,
   printTitleName,
   printWorkerSummary,
   showClientPicker,
@@ -108,6 +111,7 @@ export function CalendarViews({
           workerColors={workerColors}
           adjustedScheduleIds={adjustedScheduleIds}
           readOnly={!canWriteSelectedClient}
+          coachReadOnly={coachReadOnly}
           onScheduleClick={onScheduleClick}
           onTodoClick={onTodoClick}
           onTodoToggle={onTodoToggle}
@@ -186,6 +190,7 @@ export function CalendarViews({
                   todoColorByClient={todoColorByClient}
                   todoClientColorMap={todoClientColorMap}
                   readOnly={!canWriteSelectedClient || !isSameMonth(date, currentDate)}
+                  coachReadOnly={coachReadOnly}
                   onDateClick={onDateClick}
                   onScheduleClick={onScheduleClick}
                   onTodoClick={onTodoClick}

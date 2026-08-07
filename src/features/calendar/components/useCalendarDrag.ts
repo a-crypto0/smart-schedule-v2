@@ -21,6 +21,8 @@ export type ActiveDrag =
 export function useCalendarDrag(params: {
   user: { uid: string } | null;
   canWriteSelectedClient: boolean;
+  /** 주거코치 근무 편집 권한(관리자 전용) — false면 코치 카드 드래그 이동을 막는다. */
+  canEditCoach: boolean;
   copyMode: boolean;
   holidaySet: Set<string>;
   clients: Client[];
@@ -34,7 +36,7 @@ export function useCalendarDrag(params: {
   handleDragStart: (event: DragStartEvent) => void;
   handleDragEnd: (event: DragEndEvent) => Promise<void>;
 } {
-  const { user, canWriteSelectedClient, copyMode, holidaySet, clients, year, editorApi, scenarioActive } = params;
+  const { user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, year, editorApi, scenarioActive } = params;
   const api = editorApi ?? liveScheduleEditorApi;
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
 
@@ -153,13 +155,14 @@ export function useCalendarDrag(params: {
         await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       } else if (drag.type === "coach") {
         if (scenarioActive) { toast("시나리오에서는 근무만 이동할 수 있어요.", { icon: "ℹ️" }); return; }
+        if (!canEditCoach) { toast.error("주거코치 근무는 관리자만 수정할 수 있어요."); return; }
         await saveHouseCoachShift({ ...(rest as Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       }
       toast.success(copy ? "복사됐습니다." : "이동됐습니다.");
     } catch {
       toast.error("저장 중 오류가 발생했습니다.");
     }
-  }, [user, canWriteSelectedClient, copyMode, holidaySet, clients, year, api, scenarioActive]);
+  }, [user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, year, api, scenarioActive]);
 
   return { activeDrag, handleDragStart, handleDragEnd };
 }

@@ -2,12 +2,13 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { type DocumentData } from "@/server/firebase/firestore";
-import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
+import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildHouseCoachShiftAuditLog } from "@/domain/audit/auditLog";
 import { monthKeysFromCurrentAndPrevious, monthKeysFromDates, queueReportSourceBumps } from "@/server/cache/reportCache";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import { hasRole } from "@/domain/access/roles";
+import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
 import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
 import { validateShiftInput, dayTypeOf, type HouseCoachShiftInput } from "@/domain/coach/houseCoachValidation";
@@ -22,7 +23,8 @@ function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): Hou
 
 export async function POST(request: NextRequest) {
   try {
-    const editor = await requireScheduleEditor(request.headers.get("authorization"));
+    // 주거코치 근무표는 관리자 전용이다(사회복지사·지원인력은 조회만).
+    const editor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const rawItems = Array.isArray(body.items) ? body.items : [];
     if (rawItems.length === 0 || rawItems.length > 200) throw new Error("invalid-house-coach-shift-batch");
@@ -62,26 +64,50 @@ export async function POST(request: NextRequest) {
       const allDates = [...items, ...existingById.values()].map((item) => item.date).sort();
       const from = shiftDate(allDates[0], -1);
       const to = shiftDate(allDates.at(-1)!, 1);
-      const conflictSnap = await transaction.get(
-        db.collection("houseCoachShifts").where("date", ">=", from).where("date", "<=", to),
-      );
-      let plannedShifts = conflictSnap.docs.map(mapShiftDoc);
+      // 하루 유형 충돌·시간 겹침·주 52시간은 모두 "같은 코치" 안에서만 성립하므로
+      // 조직 전체를 읽지 않고 이번 변경에 관련된 코치로 좁힌다(검증 결과 동일).
+      const scopeCoachIds = [...new Set(
+        [...items, ...existingById.values()].map((item) => item.coachId).filter(Boolean),
+      )];
+
+      const conflictDocs = new Map<string, HouseCoachShift>();
+      for (const chunk of chunkForInQuery(scopeCoachIds)) {
+        const snap = await transaction.get(
+          db.collection("houseCoachShifts")
+            .where("coachId", "in", chunk)
+            .where("date", ">=", from).where("date", "<=", to),
+        );
+        snap.docs.forEach((doc) => conflictDocs.set(doc.id, mapShiftDoc(doc)));
+      }
+      let plannedShifts = [...conflictDocs.values()];
 
       // API 직접 저장도 자동배치와 같은 월~일 52시간 상한을 강제한다.
       const weeklyFrom = weekKey(allDates[0]);
       const weeklyTo = shiftDate(weekKey(allDates.at(-1)!), 6);
-      const weeklySnap = await transaction.get(
-        db.collection("houseCoachShifts").where("date", ">=", weeklyFrom).where("date", "<=", weeklyTo),
-      );
-      let weeklyPlannedShifts = weeklySnap.docs.map(mapShiftDoc);
+      const weeklyDocs = new Map<string, HouseCoachShift>();
+      for (const chunk of chunkForInQuery(scopeCoachIds)) {
+        const snap = await transaction.get(
+          db.collection("houseCoachShifts")
+            .where("coachId", "in", chunk)
+            .where("date", ">=", weeklyFrom).where("date", "<=", weeklyTo),
+        );
+        snap.docs.forEach((doc) => weeklyDocs.set(doc.id, mapShiftDoc(doc)));
+      }
+      let weeklyPlannedShifts = [...weeklyDocs.values()];
 
       // 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(coachId == workerId)의
       // 지원인력 근무(schedules)와 시간이 겹치는지 교차 검사한다.
-      const scheduleSnap = await transaction.get(
-        db.collection("schedules").where("date", ">=", from).where("date", "<=", to),
-      );
-      const scheduleSlots: TimeSlot[] = scheduleSnap.docs.map((doc) => {
-        const data = doc.data();
+      // 해당 코치 본인의 지원인력 근무만 필요하므로 workerId로 좁혀 읽는다.
+      const scheduleDocs = new Map<string, DocumentData>();
+      for (const chunk of chunkForInQuery(scopeCoachIds)) {
+        const snap = await transaction.get(
+          db.collection("schedules")
+            .where("workerId", "in", chunk)
+            .where("date", ">=", from).where("date", "<=", to),
+        );
+        snap.docs.forEach((doc) => scheduleDocs.set(doc.id, doc.data()));
+      }
+      const scheduleSlots: TimeSlot[] = [...scheduleDocs].map(([docId, data]) => {
         return {
           date: data.date,
           startTime: data.startTime,
@@ -89,7 +115,7 @@ export async function POST(request: NextRequest) {
           isOvernightEnd: data.isOvernightEnd ?? false,
           workerId: data.workerId,
           clientId: data.clientId,
-          id: `schedule:${doc.id}`,
+          id: `schedule:${docId}`,
         };
       });
 
@@ -174,7 +200,7 @@ export async function POST(request: NextRequest) {
         }
         transaction.set(db.collection("auditLogs").doc(), buildHouseCoachShiftAuditLog({
           action: existing ? "houseCoachShift.update" : "houseCoachShift.create",
-          actor: editor,
+          actor: { ...editor, role: "admin" },
           shift: plannedShift,
           timestamp: now,
         }));
@@ -199,7 +225,8 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const editor = await requireScheduleEditor(request.headers.get("authorization"));
+    // 주거코치 근무표는 관리자 전용이다(사회복지사·지원인력은 조회만).
+    const editor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
     const ids = rawIds.filter((id): id is string => typeof id === "string");
@@ -221,7 +248,7 @@ export async function DELETE(request: NextRequest) {
         transaction.delete(refs[index]);
         transaction.set(db.collection("auditLogs").doc(), buildHouseCoachShiftAuditLog({
           action: "houseCoachShift.delete",
-          actor: editor,
+          actor: { ...editor, role: "admin" },
           shift,
           timestamp: now,
         }));
