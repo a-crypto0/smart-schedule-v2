@@ -116,8 +116,14 @@ html[data-font-scale="xlarge"] {
          transition-all duration-150;
 }
 
+/* 아이콘이 들어간 검색 입력.
+   .settings-input은 @layer 밖(= utilities 뒤)에 정의돼 같은 특이도의 pl-8/pr-8 유틸리티를
+   px-3으로 덮어쓴다. 특이도를 (0,2,0)으로 올려 아이콘 자리를 확보한다. */
+.settings-input.has-leading-icon { @apply pl-8; }
+.settings-input.has-trailing-icon { @apply pr-8; }
+
 .settings-select {
-  @apply h-9 px-3 text-sm bg-background border border-input rounded-lg 
+  @apply h-9 px-3 text-sm bg-background border border-input rounded-lg
          focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary
          transition-all duration-150 cursor-pointer;
 }

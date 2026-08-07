@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { BottomTabBar } from "@/components/layout/BottomTabBar";
 import { LogoutIcon } from "@/components/layout/NavIcons";
 import { Button } from "@/components/ui/Button";
+import { FontSizeControl } from "@/components/ui/FontSizeControl";
 import { FontSizeMenu } from "@/components/ui/FontSizeMenu";
 import { Modal } from "@/components/ui/Modal";
 import { APP_NAVIGATION, isNavigationActive } from "@/features/app-shell/navigation";
@@ -128,7 +129,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
+        {/* 글자 크기 — 이름/로그아웃 카드와 같은 크기의 형제 카드로 그 위에 둔다.
+            팝오버(FontSizeMenu)는 사이드바 최하단에서 아래로 열려 화면 밖으로 잘렸으므로
+            여기서는 인라인 컨트롤을 그대로 노출한다. */}
         <div className={clsx("rounded-2xl border border-border/80 bg-card shadow-sm", sidebarCollapsed ? "m-2 p-2" : "m-3 p-3")}>
+          {!sidebarCollapsed && (
+            <p className="mb-2 text-xs font-semibold text-muted-foreground">화면 글자 크기</p>
+          )}
+          <FontSizeControl vertical={sidebarCollapsed} />
+        </div>
+
+        <div className={clsx("rounded-2xl border border-border/80 bg-card shadow-sm", sidebarCollapsed ? "mx-2 mb-2 p-2" : "mx-3 mb-3 p-3")}>
           <div className={clsx("flex items-center", sidebarCollapsed ? "flex-col gap-2" : "gap-3")}>
             <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent font-bold text-accent-foreground">
               {user.name.charAt(0)}
@@ -137,7 +148,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
               <p className="truncate text-xs text-muted-foreground">{current.label} 이용 중</p>
             </div>
-            <FontSizeMenu />
           </div>
           <button
             type="button"

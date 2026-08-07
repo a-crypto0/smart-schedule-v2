@@ -17,7 +17,8 @@ const SAMPLE_SIZE: Record<FontScaleKey, string> = {
   xlarge: "text-xl",
 };
 
-export function FontSizeControl() {
+/** vertical: 폭이 좁은 곳(접힌 사이드바 등)에서 3단계를 세로로 쌓는다. */
+export function FontSizeControl({ vertical = false }: { vertical?: boolean } = {}) {
   const [scale, setScale] = useState<FontScaleKey>("normal");
 
   // 부트스트랩 스크립트가 이미 적용한 dataset에서 동기화 (hydration-safe)
@@ -37,7 +38,7 @@ export function FontSizeControl() {
   };
 
   return (
-    <div className="flex gap-2" role="group" aria-label="화면 글자 크기">
+    <div className={`flex gap-2 ${vertical ? "flex-col" : ""}`} role="group" aria-label="화면 글자 크기">
       {FONT_SCALES.map(({ key, label }) => (
         <button
           key={key}

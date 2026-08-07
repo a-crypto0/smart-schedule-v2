@@ -3,7 +3,6 @@
 import { clsx } from "clsx";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { FontSizeControl } from "@/components/ui/FontSizeControl";
 import {
   isKnownSettingsTab,
   SETTINGS_GROUPS,
@@ -59,18 +58,12 @@ export function SettingsWorkspace() {
   return (
     <div className="min-h-screen bg-[radial-gradient(circle_at_top_right,hsl(var(--accent)/0.45),transparent_30rem)]">
       <div className="mx-auto w-full max-w-[96rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <header className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-          <div>
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-primary">운영 콘솔</p>
-            <h1 className="text-3xl font-bold tracking-[-0.03em] text-foreground">설정 및 데이터 관리</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              대상자 운영부터 근태, 정산, 시스템 변경 이력까지 한 공간에서 관리합니다.
-            </p>
-          </div>
-          <div className="rounded-2xl border border-border/80 bg-card/90 p-4 shadow-sm">
-            <p className="mb-2 text-xs font-semibold text-muted-foreground">화면 글자 크기</p>
-            <FontSizeControl />
-          </div>
+        <header className="mb-6">
+          <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-primary">운영 콘솔</p>
+          <h1 className="text-3xl font-bold tracking-[-0.03em] text-foreground">설정 및 데이터 관리</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+            대상자 운영부터 근태, 정산, 시스템 변경 이력까지 한 공간에서 관리합니다.
+          </p>
         </header>
 
         <div className="mb-4 md:hidden">
