@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
-import { subscribeAllUsers } from "@/services/settings.service";
+import { subscribePendingApprovalUsers } from "@/services/settings.service";
 import type { AppUser } from "@/types";
 
 export function PendingApprovalsCard() {
@@ -15,11 +15,11 @@ export function PendingApprovalsCard() {
 
   useEffect(() => {
     if (!admin) return;
-    return subscribeAllUsers(setUsers);
+    return subscribePendingApprovalUsers(setUsers);
   }, [admin]);
 
   if (!admin) return null;
-  const pending = users.filter((u) => u.approvalStatus === "pending");
+  const pending = users;
   if (pending.length === 0) return null;
 
   const names = pending.slice(0, 3).map((u) => u.name).join(", ");

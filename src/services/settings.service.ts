@@ -186,6 +186,18 @@ export function subscribeAllUsers(cb: (users: AppUser[]) => void): Unsubscribe {
   );
 }
 
+/**
+ * 가입 승인 대기 계정만 구독한다.
+ * 대시보드 알림 카드가 users 전체(비활성 포함 130+건)를 읽던 것을 쿼리로 좁힌 것.
+ */
+export function subscribePendingApprovalUsers(cb: (users: AppUser[]) => void): Unsubscribe {
+  const q = query(collection(db, COLLECTIONS.USERS), where("approvalStatus", "==", "pending"));
+  return onSnapshot(q,
+    (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
+    (err) => notifySubscriptionError("subscribePendingApprovalUsers", err),
+  );
+}
+
 export async function createAccount(
   loginId: string,
   password: string,

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { subscribeClients, subscribeAllUsers } from "@/services/settings.service";
 import { subscribePatterns } from "@/services/pattern.service";
-import { subscribeHolidays } from "@/services/holiday.service";
+import { subscribeHolidaysByYear } from "@/services/holiday.service";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { subscribeMonthlyRate } from "@/services/monthly-rate.service";
 import type { AppUser, Client, Holiday, MonthlyRateSheet, Pattern, UnitPrice } from "@/types";
@@ -85,7 +85,8 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
   useEffect(() => subscribeClients((v) => { setClients(v); setLoaded((l) => ({ ...l, clients: true })); }), []);
   useEffect(() => subscribeAllUsers((v) => { setUsers(v); setLoaded((l) => ({ ...l, users: true })); }), []);
   useEffect(() => subscribePatterns(setPatterns), []);
-  useEffect(() => subscribeHolidays((v) => { setHolidays(v); setLoaded((l) => ({ ...l, holidays: true })); }), []);
+  // 개요 카드는 올해 공휴일 건수만 쓰므로 전체 컬렉션 대신 해당 연도만 구독한다.
+  useEffect(() => subscribeHolidaysByYear(year, (v) => { setHolidays(v); setLoaded((l) => ({ ...l, holidays: true })); }), [year]);
   useEffect(() => subscribeUnitPricesByYear(year, (v) => { setPrices(v); setLoaded((l) => ({ ...l, prices: true })); }), [year]);
   useEffect(
     () => subscribeMonthlyRate("payroll", year, month, (v) => { setPayrollSheet(v); setLoaded((l) => ({ ...l, payroll: true })); }),

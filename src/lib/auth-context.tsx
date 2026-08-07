@@ -7,7 +7,7 @@ import {
   onAuthStateChanged,
 } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
-import { auth, db } from "./firebase";
+import { auth, clearFirestoreCache, db } from "./firebase";
 import { hasRole } from "@/domain/access/roles";
 import type { AppUser } from "@/types";
 
@@ -63,6 +63,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     await signOut(auth);
     setUser(null);
+    // 영속 캐시(IndexedDB)를 비워 공유 PC에 데이터가 남지 않게 한다.
+    // terminate된 Firestore 인스턴스는 재사용할 수 없어 앱을 새로 띄운다.
+    await clearFirestoreCache();
+    if (typeof window !== "undefined") window.location.replace("/login");
   };
 
   const refreshUser = useCallback(async () => {

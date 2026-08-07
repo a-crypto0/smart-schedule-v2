@@ -41,15 +41,22 @@ export function PatternList() {
     return subscribeClients(setClients);
   }, []);
 
+  // clients 배열 identity가 아니라 담당 대상자 목록의 "내용"으로 재구독을 판단한다.
+  // (identity를 쓰면 대상자 스냅샷마다 패턴 전량 + 인력 ~130건을 다시 읽는다.)
+  const admin = isAdmin();
+  const assignedClientIdsKey = admin
+    ? ""
+    : getAssignedClients(user, clients).map((c) => c.id).sort().join(",");
+
   useEffect(() => {
-    const assignedClients = isAdmin() ? [] : getAssignedClients(user, clients).map((c) => c.id);
+    const assignedClients = admin ? [] : assignedClientIdsKey.split(",").filter(Boolean);
     const unsubs = [
       // 패턴은 admin(전체) 또는 staff(담당)만 조회 가능
-      subscribePatterns(setPatterns, isAdmin() ? undefined : { role: "staff", assignedClients }),
+      subscribePatterns(setPatterns, admin ? undefined : { role: "staff", assignedClients }),
       subscribeWorkers((all) => setWorkers(all.filter((w) => hasRole(w, "worker")))),
     ];
     return () => unsubs.forEach((u) => u());
-  }, [user, clients, isAdmin]);
+  }, [admin, assignedClientIdsKey]);
 
   useEffect(() => {
     const saved = localStorage.getItem("patternGroupState");

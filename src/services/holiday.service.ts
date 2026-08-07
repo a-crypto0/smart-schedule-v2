@@ -49,6 +49,25 @@ export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) 
   }, (err) => notifySubscriptionError("subscribeHolidaysByYear", err));
 }
 
+/**
+ * 연 경계(전년도 12/31 야간, 이월 계산)를 위해 필요한 범위만 구독한다.
+ * 공휴일 전체 컬렉션 구독은 운영 연차가 쌓일수록 선형으로 늘어나므로 범위 쿼리로 좁혔다.
+ */
+export function subscribeHolidaysForYearRange(
+  fromYear: number,
+  toYear: number,
+  cb: (holidays: Holiday[]) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, COLLECTIONS.HOLIDAYS),
+    where(documentId(), ">=", `${fromYear}-01-01`),
+    where(documentId(), "<=", `${toYear}-12-31`),
+  );
+  return onSnapshot(q, (snap) => {
+    cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
+  }, (err) => notifySubscriptionError("subscribeHolidaysForYearRange", err));
+}
+
 export async function fetchAndSaveHolidays(year: number): Promise<number> {
   const token = await getRequiredIdToken();
   const allItems: { date: string; name: string; isManual?: boolean }[] = [];
