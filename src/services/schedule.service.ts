@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { hasRole, isCenterViewer } from "@/domain/access/roles";
+import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import type { AppUser, Schedule, ScheduleWriteInput } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -17,13 +18,7 @@ function isWorkerScoped(user: AppUser): boolean {
   return hasRole(user, "worker") && !isCenterViewer(user);
 }
 
-const IN_QUERY_CHUNK_SIZE = 10;
 
-function chunk<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-  return chunks;
-}
 
 function sortSchedules(schedules: Schedule[]): Schedule[] {
   return [...schedules].sort((a, b) => {
@@ -64,7 +59,7 @@ function subscribeSchedulesForClients(
   }
 
   const state = new Map<number, Schedule[]>();
-  const unsubs = chunk(clientIds, IN_QUERY_CHUNK_SIZE).map((ids, index) => {
+  const unsubs = chunkForInQuery(clientIds).map((ids, index) => {
     const q = query(
       collection(db, COLLECTIONS.SCHEDULES),
       where("clientId", "in", ids),
@@ -94,7 +89,7 @@ function subscribeSchedulesForWorker(
   }
 
   const state = new Map<number, Schedule[]>();
-  const unsubs = chunk(clientIds, IN_QUERY_CHUNK_SIZE).map((ids, index) => {
+  const unsubs = chunkForInQuery(clientIds).map((ids, index) => {
     const q = query(
       collection(db, COLLECTIONS.SCHEDULES),
       where("workerId", "==", workerId),
@@ -273,7 +268,7 @@ export async function fetchSchedulesByDateRangeForUser(
   if (!user) return [];
   if (isWorkerScoped(user)) {
     if (!clientScope || clientScope.length === 0) return [];
-    const pages = await Promise.all(chunk(clientScope, IN_QUERY_CHUNK_SIZE).map(async (ids) => {
+    const pages = await Promise.all(chunkForInQuery(clientScope).map(async (ids) => {
       const q = query(
         collection(db, COLLECTIONS.SCHEDULES),
         where("workerId", "==", user.uid),
@@ -288,7 +283,7 @@ export async function fetchSchedulesByDateRangeForUser(
     return sortSchedules(pages.flat());
   }
   if (clientScope !== null) {
-    const pages = await Promise.all(chunk(clientScope, IN_QUERY_CHUNK_SIZE).map(async (ids) => {
+    const pages = await Promise.all(chunkForInQuery(clientScope).map(async (ids) => {
       if (ids.length === 0) return [];
       const q = query(
         collection(db, COLLECTIONS.SCHEDULES),

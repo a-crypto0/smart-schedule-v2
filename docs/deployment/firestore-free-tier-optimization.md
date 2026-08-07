@@ -108,3 +108,71 @@ Spark 무료 한도(자격 DB 1개 기준): **읽기 50,000/일, 쓰기 20,000/�
 - `npm run test:rules` ✅ 1 file / 23 tests (Firestore 에뮬레이터)
 - `npm run smoke:http` ✅ `/login` `/dashboard` `/calendar` `/settings` `/manifest.webmanifest` 200
 - 브라우저 수동(권장): DevTools에서 캘린더 월 **재**이동·급여 패널 재오픈 시 Firestore 읽기 급감, 급여/자부담 "새로고침"이 강제 재계산하는지 확인.
+
+---
+
+## 2차 최적화 (claude/ui-permissions-performance-fixes-it5qmm)
+
+> 배경: 사용자 5명 기준으로 일 읽기 약 30,000이 소모돼(무료 한도 50,000/일의 60%) 목표 규모
+> (사회복지사 30명 + 지원인력 100명)로는 확장이 불가능했다. 원인은 사용자 수가 아니라
+> **동작 1회당 읽기량**이었다.
+
+### 위 1차 문서와 달라진 사실
+
+1차에서 "적용됨"으로 기록한 **Lever 1(persistentLocalCache)은 이후 기본값이 뒤집혀 있었다.**
+`src/lib/firebase.ts`가 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE === "1"`일 때만 영속 캐시를
+쓰고 기본은 `memoryLocalCache()`였는데, 이 env는 리포지토리 어디에도 설정돼 있지 않다.
+즉 **운영은 메모리 캐시로 동작**했고 새로고침·탭 이동·PWA 콜드 스타트마다 모든 리스너 결과를
+전량 재읽기했다.
+
+### 적용 내용
+
+**A. 영속 캐시 기본 활성화 + 로그아웃 시 삭제**
+- `src/lib/firebase.ts`: 기본을 `persistentLocalCache`(멀티탭)로 되돌리고, env를 **opt-out**
+  (`NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0`)으로 의미 반전. 공유 PC 정책이 필요한 배포만 끈다.
+- `clearFirestoreCache()` 신설 + `auth-context` 로그아웃에서 호출 → `terminate` 후
+  `clearIndexedDbPersistence`로 IndexedDB를 비우고 `/login`으로 하드 이동한다.
+  (공유 PC 잔존 우려를 캐시를 끄지 않고 해소한다.)
+
+**B. 이월 이력 로드 지연 + 서버 집계 캐시로 대체 — 최대 소비원**
+- 달력 진입 시 무조건 연초~전월 근무를 읽던 경로(admin은 센터 전체 = 추정 5만 건)를,
+  소비처(현황 패널·바우처 제안)가 **열렸을 때만** 읽도록 `useCalendarData(..., loadHistorical)`로 게이트.
+- 열렸을 때도 원본 근무 대신 **월별 사용량 요약**을 받는다:
+  `src/domain/schedule/monthlyUsage.ts`(순수) + `getOrComputeMonthlyUsage`(reportSources 버전 캐시 재사용)
+  + `GET /api/reports/monthly-usage` + `src/services/monthly-usage.service.ts`.
+  요약을 합성 근무로 되돌리므로 `carryover.ts`·SummaryPanel은 **무변경**이며,
+  `monthlyUsage.test.ts`가 원본 대비 이월·연간 계산 동일성을 고정한다
+  (연말 12/31→1/1 자정 분할 포함).
+- 응답은 호출자 가시 범위로 좁힌다 — admin/coach는 전체, staff는 담당 대상자만.
+
+**C. 서버 충돌검사 쿼리 스코프화**
+- `src/server/routes/schedules.ts`: 날짜 범위만으로 조직 전체를 읽던 충돌검사를
+  `workerId in […]` + `clientId in […]` 두 축으로 좁히고 문서 id로 dedupe.
+  시간 겹침·일 한도·가산 재배분은 모두 같은 근무자/대상자 안에서만 성립하므로 검증 결과는 동일하다.
+- `src/server/routes/house-coach-shifts.ts`: 세 개의 범위 쿼리를 `coachId in […]` /
+  `workerId in […]`로 좁힘(특히 겸직 교차검사가 센터 전체 `schedules`를 읽던 것).
+- 공용 헬퍼 `src/domain/shared/inQueryChunk.ts`(클라이언트 서비스와 공유).
+- **⚠ 배포 순서**: `firestore.indexes.json`에 추가한 `houseCoachShifts (coachId, date)` 인덱스를
+  **코드보다 먼저** 배포해야 한다(미배포 시 쿼리 실패). `schedules`의 `(workerId,date)`·
+  `(clientId,date)` 인덱스는 이미 존재한다.
+
+**D. 구독 범위·재구독 정리**
+- `getVisibleClientScope`/`getDefaultClientScope`가 매번 새 배열을 반환해 구독 effect deps의
+  identity가 흔들리던 문제 → `clientScopeKey`(내용 기반 키)로 고정.
+  무관한 `clients` 스냅샷 하나에 근무·할일·주거코치 리스너가 통째로 재구독(=결과 전량 재과금)되던 것을 제거.
+  적용: `useCalendarData`, `useDashboardOverview`, `PatternList`.
+- 공휴일 전체 컬렉션 구독 → 달력은 `subscribeHolidaysForYearRange(year-1, year)`,
+  설정 개요는 `subscribeHolidaysByYear(year)`. (관리 화면 `HolidayPanel`은 전체 목록이 필요해 유지.)
+- `PendingApprovalsCard`가 `subscribeAllUsers`(130+건)로 읽던 것을
+  `subscribePendingApprovalUsers`(`approvalStatus == "pending"`)로 축소.
+
+### 검증
+
+lint · `tsc --noEmit` · vitest 64 files / 455 tests · build · `test:rules` 30 ·
+`test:integration` 9(충돌검사 스코프 2축 회귀 테스트 추가) · `smoke:http` · `git diff --check` 통과.
+
+### 배포 후 확인
+
+- Firebase Console → Usage에서 대표적인 하루 읽기량을 재측정한다(경보 40,000/일 권장).
+- 달력 진입(현황 패널 닫힘) 시 과거월 읽기가 없고, 현황을 열면 요약 1회만 나가는지 DevTools로 확인.
+- 로그아웃 후 Application → IndexedDB가 비워졌는지 확인.

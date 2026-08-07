@@ -13,6 +13,7 @@ import {
   type WriteBatch,
 } from "@/server/firebase/firestore";
 import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
+import { summarizeMonthlyUsage, type MonthlyUsageEntry } from "@/domain/schedule/monthlyUsage";
 import { summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
 import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
 import type { HouseCoachShift, Schedule } from "@/types";
@@ -25,6 +26,8 @@ const REPORT_SOURCES = "reportSources";
 const PAYROLL_CACHE_SCHEMA_VERSION = 2;
 // v2: 월경계 자정 분할 가산 캡 계산에 전월 말일·익월 첫날 형제 근무를 포함한다.
 const SELF_PAY_CACHE_SCHEMA_VERSION = 2;
+// 이월 계산용 (대상자 × 서비스 × 월) 사용량 요약.
+const MONTHLY_USAGE_CACHE_SCHEMA_VERSION = 1;
 
 export type ReportSourceKind = "schedules" | "houseCoachShifts" | "holidays";
 
@@ -219,4 +222,57 @@ export async function getOrComputeSelfPaySummary(
     computedAt: new Date().toISOString(),
   });
   return summary;
+}
+
+/**
+ * 이월(carryover)·연간 한도 계산용 월별 사용량 요약.
+ *
+ * 달력이 연초~전월 근무를 통째로 읽던 것을 대체한다(관리자 기준 한 번에 수만 건).
+ * 요약은 연 단위 캐시 1건이며, 소스 버전(schedules/holidays)이 그대로면 재계산하지 않는다.
+ * 전년도 12/31 야간 근무의 당해 귀속분을 살리기 위해 전년도 12월까지 함께 읽는다.
+ */
+export async function getOrComputeMonthlyUsage(
+  db: Firestore,
+  year: number,
+  forceRefresh: boolean,
+): Promise<MonthlyUsageEntry[]> {
+  const from = `${year - 1}-12-01`;
+  const to = `${year}-12-31`;
+  // 전년도 12월 + 당해 12개월치 schedules 월 키 + 관련 연도 공휴일.
+  const scheduleKeys = [monthKey(year - 1, 12), ...Array.from({ length: 12 }, (_, i) => monthKey(year, i + 1))];
+  const sourceIds = [
+    ...scheduleKeys.map((key) => sourceDocId("schedules", key)),
+    sourceDocId("holidays", String(year - 1)),
+    sourceDocId("holidays", String(year)),
+  ];
+  const versions = await readVersions(db, sourceIds);
+  const cacheId = `monthlyUsage-${year}`;
+
+  if (!forceRefresh) {
+    const cached = (await db.collection(REPORT_CACHES).doc(cacheId).get()).data();
+    if (
+      Array.isArray(cached?.entries) &&
+      cached.schemaVersion === MONTHLY_USAGE_CACHE_SCHEMA_VERSION &&
+      versionsMatch(versions, cached.sourceVersions)
+    ) {
+      return cached.entries as MonthlyUsageEntry[];
+    }
+  }
+
+  const [schedules, previousHolidays, currentHolidays] = await Promise.all([
+    fetchSchedules(db, from, to),
+    fetchHolidaySet(db, year - 1),
+    fetchHolidaySet(db, year),
+  ]);
+  const holidaySet = new Set([...previousHolidays, ...currentHolidays]);
+  const entries = summarizeMonthlyUsage(schedules, holidaySet);
+  await writeCache(db, cacheId, {
+    scope: "monthlyUsage",
+    year,
+    entries,
+    schemaVersion: MONTHLY_USAGE_CACHE_SCHEMA_VERSION,
+    sourceVersions: versions,
+    computedAt: new Date().toISOString(),
+  });
+  return entries;
 }

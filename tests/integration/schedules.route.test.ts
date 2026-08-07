@@ -163,6 +163,25 @@ describe("POST /api/schedules — 겹침·권한", () => {
     expect(await listSchedules()).toHaveLength(1);
   });
 
+  // 충돌검사 쿼리를 근무자·대상자 축으로 스코프화했으므로, 두 축이 모두 살아 있는지 고정한다.
+  it("근무자가 달라도 같은 대상자의 시간이 겹치면 거부한다", async () => {
+    await seedWorker("w2");
+    await seedClient("c1", { assignedStaffIds: ["w1", "w2", "staff-1"] });
+    await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    const r = await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w2", startTime: "11:00", endTime: "13:00", note: "" }]);
+    expect(r.body.error).toBe("schedule-overlap");
+    expect(await listSchedules()).toHaveLength(1);
+  });
+
+  it("근무자·대상자가 모두 다르면 시간이 겹쳐도 허용한다", async () => {
+    await seedWorker("w2");
+    await seedClient("c2", { assignedStaffIds: ["w2", "staff-1"] });
+    await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    const r = await post([{ date: "2026-06-01", clientId: "c2", service: "활동지원", workerId: "w2", startTime: "09:00", endTime: "12:00", note: "" }]);
+    expect(r.body).toEqual({ success: true });
+    expect(await listSchedules()).toHaveLength(2);
+  });
+
   it("담당하지 않는 대상자를 staff가 배정하면 거부한다", async () => {
     shared.editor = { uid: "staff-x", name: "미담당", role: "staff" };
     const r = await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);

@@ -382,3 +382,36 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
 - **UI**: 더보기▸"시나리오 비교"(`ScenarioPanel` 드로어 — 목록·만들기·열기·이름변경·삭제). 활성 시 `ScenarioBanner`(🧪 실제 아님 + 원본과 비교/실제로 적용/편집 종료), `ScenarioComparePanel`(대상자별 실근무+가산 원본↔시나리오 델타), 배너의 "현황"은 `effectiveSchedules` 덕분에 시나리오 기준 배정/사용/잔여를 그대로 보여줌.
 - **실제 반영(promote)**: `ScenarioApplyModal` 확인 → 그 달 스냅샷 대상자들의 실제 근무를 `deleteSchedulesBatch`+`saveSchedulesBatch`로 교체(이 경로만 `/api/schedules` 재검증). **비원자적**(삭제→저장)이라 저장 실패 시 삭제분 복구 시도 + 사유 토스트. worker 필터로 만든 부분 스냅샷은 대상자 단위 전체 교체이므로 주의(문서화된 한계).
 - 검증: lint·tsc·vitest(`src` 443)·build·test:rules(30, scenario read 허용/차단·client write 차단 포함)·smoke:http·`git diff --check` 통과.
+
+## UI 수정 · 주거코치 권한 · 데이케어 표시 · 읽기 최적화 (claude/ui-permissions-performance-fixes-it5qmm)
+
+운영 중 접수된 6건. 1~3은 화면 결함, 4는 권한 경계, 5는 표시 형식, 6은 비용/확장성이다.
+
+- **검색 입력 아이콘 겹침**: `.settings-input`이 `@layer` 밖(= `@tailwind utilities` 뒤)에 정의돼
+  같은 특이도의 `pl-8`/`pr-8`을 `px-3`으로 덮어쓰던 것이 원인. `globals.css`에 특이도 (0,2,0)
+  수식 클래스 `.settings-input.has-leading-icon` / `.has-trailing-icon`을 추가하고 대상자·계정·
+  계정편집 3개 검색창에 적용. **전역 `@layer components` 이관은 하지 않았다** — `.settings-input`이
+  `w-full`을 포함해 `settings-input w-20/w-28/w-36/w-40` 사용처가 한꺼번에 좁아지기 때문(별도 과제).
+- **설정 우상단 글자 크기 카드 삭제**(`SettingsWorkspace`). 남은 진입점은 사이드바 + 모바일 헤더.
+- **사이드바 글자 크기 재배치**: 이름/로그아웃 카드 안의 `FontSizeMenu` 팝오버가 `top-full`로 아래로
+  열리는데 카드가 `md:h-screen` 사이드바 최하단이라 화면 밖으로 잘렸다(게다가 팝오버 `w-72` >
+  사이드바 15.5rem). 팝오버를 없애고 **이름 카드 위에 같은 크기의 형제 카드**로 인라인
+  `FontSizeControl`을 배치. 접힘 상태용 `vertical` prop 추가.
+- **주거코치 근무표 관리자 전용**: `/api/house-coach-shifts`를 `requireScheduleEditor` →
+  **`requireAdmin`**(감사 로그 actor는 `{...editor, role:"admin"}`), 설정 탭 `coach-roster`를
+  `adminOnly: true`, 패널 내부에도 `isAdmin` 가드(양식·가져오기·연차 자동배치·셀 팝오버·쓰기 함수).
+  **달력 편집 경로도 함께 차단** — `canEditCoach`로 `DateActionMenu`의 "주거코치 근무" 항목,
+  `HouseCoachModal` 렌더, 카드 클릭, `CalendarCell`/`AgendaView`의 코치 카드 드래그를 막는다
+  (`coachReadOnly` prop). staff는 달력에서 **조회만** 가능(rules 읽기 범위 변경 없음).
+- **데이케어 카드 소수점 1자리**: `getCalendarDisplayHours`의 데이케어 분기를 30분 단위 반올림 →
+  1자리 반올림으로 분리(활동지원의 30분 규칙은 유지). 표시 전용이라 저장·정산값은 불변.
+  *참고(미해결)*: 반올림 규칙이 없는 서비스는 카드에 `0.9166666666666666h`처럼 raw 값이 찍힌다.
+- **Firestore 읽기 최적화**: 상세는 `docs/deployment/firestore-free-tier-optimization.md` §2차.
+  요약 — ① 영속 캐시 기본 활성화(+로그아웃 시 IndexedDB 삭제) ② 이월 이력을 소비처가 열릴 때만,
+  그것도 서버 집계 요약(`monthlyUsage` + `/api/reports/monthly-usage`)으로 ③ 서버 충돌검사 쿼리를
+  workerId/clientId 축으로 스코프화 ④ 스코프 배열 identity로 인한 재구독 폭풍 제거·공휴일 2개년
+  스코프·승인대기 쿼리 필터.
+- **⚠ 배포 순서**: `firestore.indexes.json`의 **`houseCoachShifts (coachId, date)` 인덱스를 코드보다
+  먼저 배포**한다(미배포 시 주거코치 저장이 실패). 마이그레이션 스크립트는 필요 없다.
+- 검증: lint · tsc · vitest 64 files/455 tests · build · test:rules 30 · test:integration 9 ·
+  smoke:http · `git diff --check` 통과.
