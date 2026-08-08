@@ -20,8 +20,15 @@ export function roundMinutesToHalfHour(minutes: number): number {
   return Math.round(minutes / 30) * 30;
 }
 
+/**
+ * 달력 카드 표시용 시간. 저장·정산에 쓰이는 계산값(effectiveHours)은 바꾸지 않는다.
+ * - 활동지원: 30분 단위 반올림(기존 규칙 유지)
+ * - 데이케어: 소수점 1자리 반올림
+ * - 그 외: 원값 그대로
+ */
 export function getCalendarDisplayHours(service: string, hours: number): number {
-  if (service !== "데이케어" && !HALF_HOUR_ROUNDING_SERVICES.has(service)) return hours;
+  if (service === "데이케어") return Math.round(hours * 10) / 10;
+  if (!HALF_HOUR_ROUNDING_SERVICES.has(service)) return hours;
   return roundMinutesToHalfHour(Math.round(hours * 60)) / 60;
 }
 

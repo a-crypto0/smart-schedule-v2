@@ -11,6 +11,7 @@ import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
 import { typeAUnitGroupKeys, diffTypeASiblingBonusHours } from "@/domain/schedule/typeABonusAllocation";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import {
   allocateTypeADayBonusMinutes,
   calcWork,
@@ -109,18 +110,47 @@ export async function POST(request: NextRequest) {
         .map((item) => shiftDate(item.date, 1))
         .sort()
         .at(-1)!;
-      const conflictSnap = await transaction.get(
-        db.collection("schedules").where("date", ">=", minDate).where("date", "<=", maxDate),
-      );
-      let plannedSchedules = conflictSnap.docs.map(mapScheduleDoc);
+      // 충돌검사·한도·가산 재배분은 모두 "같은 근무자" 또는 "같은 대상자" 안에서만 성립한다.
+      // 조직 전체 기간을 읽던 것을 이번 변경에 관련된 근무자·대상자 축으로 좁힌다
+      // (검증 결과는 동일하고 읽기량만 줄어든다 — 대형 배치에서 수천 건 → 수십 건).
+      const scopeSources = [...items, ...existingById.values()];
+      const scopeWorkerIds = [...new Set(
+        scopeSources.map((item) => item.workerId).filter((id): id is string => !!id && !isVacantWorkerId(id)),
+      )];
+      const scopeClientIds = [...new Set(scopeSources.map((item) => item.clientId).filter(Boolean))];
+
+      const conflictDocs = new Map<string, Schedule>();
+      for (const chunk of chunkForInQuery(scopeWorkerIds)) {
+        const snap = await transaction.get(
+          db.collection("schedules")
+            .where("workerId", "in", chunk)
+            .where("date", ">=", minDate).where("date", "<=", maxDate),
+        );
+        snap.docs.forEach((doc) => conflictDocs.set(doc.id, mapScheduleDoc(doc)));
+      }
+      for (const chunk of chunkForInQuery(scopeClientIds)) {
+        const snap = await transaction.get(
+          db.collection("schedules")
+            .where("clientId", "in", chunk)
+            .where("date", ">=", minDate).where("date", "<=", maxDate),
+        );
+        snap.docs.forEach((doc) => conflictDocs.set(doc.id, mapScheduleDoc(doc)));
+      }
+      let plannedSchedules = [...conflictDocs.values()];
 
       // 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(workerId == coachId)의
       // 주거코치 근무와 시간이 겹치는지 교차 검사한다.
-      const coachShiftSnap = await transaction.get(
-        db.collection("houseCoachShifts").where("date", ">=", minDate).where("date", "<=", maxDate),
-      );
-      const coachShiftSlots: TimeSlot[] = coachShiftSnap.docs.map((doc) => {
-        const data = doc.data();
+      // 관련 근무자(coachId)로 좁혀 읽는다 — 다른 코치의 근무는 검사 대상이 아니다.
+      const coachShiftDocs = new Map<string, DocumentData>();
+      for (const chunk of chunkForInQuery(scopeWorkerIds)) {
+        const snap = await transaction.get(
+          db.collection("houseCoachShifts")
+            .where("coachId", "in", chunk)
+            .where("date", ">=", minDate).where("date", "<=", maxDate),
+        );
+        snap.docs.forEach((doc) => coachShiftDocs.set(doc.id, doc.data()));
+      }
+      const coachShiftSlots: TimeSlot[] = [...coachShiftDocs].map(([docId, data]) => {
         return {
           date: data.date,
           startTime: data.startTime,
@@ -128,7 +158,7 @@ export async function POST(request: NextRequest) {
           isOvernightEnd: data.isOvernightEnd ?? false,
           workerId: data.coachId,
           clientId: "house-coach",
-          id: `coach:${doc.id}`,
+          id: `coach:${docId}`,
         };
       });
 

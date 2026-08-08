@@ -96,11 +96,23 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const month = currentDate.getMonth() + 1;
   const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
   const selectedClientIds = filterClients;
+  // 전체 조회 권한이 없는 순수 지원인력 (본인 근무만 표시)
+  const isWorkerOnly = isWorkerOnlyUser(user);
+  // 뷰 설정(뷰 모드·카드 색·범례·현황 패널·드래그 힌트) + localStorage 영속 — useCalendarPreferences로 분리.
+  // 이월 히스토리 로드 여부(showSummaryPanel)를 결정하므로 데이터 구독보다 먼저 호출한다.
+  const {
+    view, changeView, colorBy, toggleColorBy, showLegend, toggleLegend,
+    showSummaryPanel, setSummaryPanelOpen, dragHintDismissed, dismissDragHint,
+  } = useCalendarPreferences({ user, isWorkerOnly });
   // 데이터 구독 계층(월 데이터·디렉터리·공휴일·패턴·이월 히스토리)은 훅으로 분리
   const {
     schedules, todos, coachShifts, coachConfig, clients, workers, coaches,
     holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules,
-  } = useCalendarData(user, year, month, selectedClientIds);
+  } = useCalendarData(
+    user, year, month, selectedClientIds,
+    // 이월 히스토리는 소비처(현황 패널·바우처 제안)가 열렸을 때만 읽는다.
+    showSummaryPanel || showVoucherFillPanel,
+  );
   const canWrite = canEditScheduling(user);
   const canViewCenterWideTodos = isCenterViewer(user);
   // 세션 실행취소 스택(수정 되돌리기) — 로직은 useUndoStack로 분리(동작 불변).
@@ -109,12 +121,12 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     canWrite: !!canWrite,
     isAnyModalOpen: scheduleModal.isOpen || todoModal.isOpen || coachModal.isOpen,
   });
-  // 전체 조회 권한이 없는 순수 지원인력 (본인 근무만 표시)
-  const isWorkerOnly = isWorkerOnlyUser(user);
   const canWriteSelectedClient = !!canWrite && (
     hasRole(user, "admin")
     || (selectedClientIds.length > 0 && selectedClientIds.every((id) => isAssignedToClient(user, id, clients)))
   );
+  // 주거코치 근무표는 관리자 전용이다. 사회복지사·지원인력은 달력에서 조회만 가능하다.
+  const canEditCoach = canWriteSelectedClient && hasRole(user, "admin");
   // 본인이 담당(assignedStaffIds)하는 대상자 — 사회복지사가 검색 없이 이름 버튼으로 바로 고르기 위한 목록
   const myClients = useMemo(
     () => (user ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid)) : []),
@@ -151,12 +163,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const scenarioActive = scenario.isActive;
   // 시나리오 모드면 달력·현황·편집이 스냅샷을 바라본다(원본 schedules는 비교용으로 유지).
   const effectiveSchedules = scenarioActive ? (scenario.workingSnapshot as Schedule[]) : schedules;
-
-  // 뷰 설정(뷰 모드·카드 색·범례·현황 패널·드래그 힌트) + localStorage 영속 — useCalendarPreferences로 분리(동작 불변).
-  const {
-    view, changeView, colorBy, toggleColorBy, showLegend, toggleLegend,
-    showSummaryPanel, setSummaryPanelOpen, dragHintDismissed, dismissDragHint,
-  } = useCalendarPreferences({ user, isWorkerOnly });
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => { if (e.key === "Control" || e.key === "Meta") setIsCopyMode(true); };
@@ -367,7 +373,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
   // 드래그(근무/할일/주거코치 이동·복사) — useCalendarDrag로 분리(동작 불변).
   const { activeDrag, handleDragStart, handleDragEnd } = useCalendarDrag({
-    user, canWriteSelectedClient, copyMode, holidaySet, clients, year,
+    user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, year,
     editorApi: scenarioActive ? scenario.editorApi : undefined,
     scenarioActive,
   });
@@ -431,7 +437,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     if (type === "schedule") openCreateSchedule(actionMenu.date);
     else if (scenarioActive) blockInScenario();
     else if (type === "todo") openCreateTodo(actionMenu.date);
-    else openCreateCoach(actionMenu.date);
+    else if (canEditCoach) openCreateCoach(actionMenu.date);
   };
 
   const handleTodoToggle = useCallback(async (id: string, isDone: boolean) => {
@@ -792,6 +798,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         todoColorByClient={todoColorByClient}
         todoClientColorMap={todoClientColorMap}
         canWriteSelectedClient={canWriteSelectedClient}
+        coachReadOnly={!canEditCoach}
         printTitleName={printTitleName}
         printWorkerSummary={printWorkerSummary}
         showClientPicker={filterClients.length === 0 && !isWorkerOnly && !hasCenterWideTodosInMonth(authFilteredTodos, monthPrefix)}
@@ -803,7 +810,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         onScheduleClick={openEditSchedule}
         onTodoClick={scenarioActive ? blockInScenario : openEditTodo}
         onTodoToggle={scenarioActive ? () => {} : handleTodoToggle}
-        onCoachShiftClick={scenarioActive ? blockInScenario : openEditCoach}
+        onCoachShiftClick={scenarioActive ? blockInScenario : (canEditCoach ? openEditCoach : () => {})}
       />
       {/* 모바일 근무 추가 FAB — 하단 탭바(h-16) 위에 배치 */}
       {canWrite && (
@@ -828,6 +835,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           date={actionMenu.date}
           x={actionMenu.x}
           y={actionMenu.y}
+          allowCoach={canEditCoach}
           onSelect={handleActionSelect}
           onClose={() => setActionMenu(null)}
         /></div>
@@ -851,12 +859,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
             onClose={() => setTodoModal((s) => ({ ...s, isOpen: false }))}
             onEdited={(before) => pushUndo({ kind: "todo", before })}
           />
-          <HouseCoachModal
-            state={coachModal}
-            coaches={coaches}
-            config={coachConfig}
-            onClose={() => setCoachModal((s) => ({ ...s, isOpen: false }))}
-          />
+          {canEditCoach && (
+            <HouseCoachModal
+              state={coachModal}
+              coaches={coaches}
+              config={coachConfig}
+              onClose={() => setCoachModal((s) => ({ ...s, isOpen: false }))}
+            />
+          )}
         </>
       )}
 

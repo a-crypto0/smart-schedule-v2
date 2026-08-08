@@ -3,7 +3,7 @@ export const SETTINGS_TABS = [
   { key: "clients", label: "대상자", icon: "people", adminOnly: false },
   { key: "accounts", label: "계정", icon: "people", adminOnly: true },
   { key: "patterns", label: "패턴", icon: "calendar", adminOnly: false },
-  { key: "coach-roster", label: "주거코치 근무표", icon: "calendar", adminOnly: false },
+  { key: "coach-roster", label: "주거코치 근무표", icon: "calendar", adminOnly: true },
   { key: "rates", label: "단가표", icon: "finance", adminOnly: true },
   { key: "attendance", label: "근태", icon: "people", adminOnly: true },
   { key: "payroll", label: "급여", icon: "finance", adminOnly: true },

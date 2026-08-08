@@ -268,7 +268,7 @@ export function EditAccountModal({
                     onChange={(e) => setClientQuery(e.target.value)}
                     placeholder="대상자 검색"
                     aria-label="대상자 검색"
-                    className="settings-input w-full pl-8"
+                    className="settings-input w-full has-leading-icon"
                   />
                 </div>
                 <div className="max-h-48 overflow-y-auto rounded-lg border border-border divide-y divide-border">

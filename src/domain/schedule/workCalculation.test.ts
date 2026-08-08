@@ -282,7 +282,7 @@ describe("calcWork", () => {
     expect(result.bonusMinutes).toBe(120);
   });
 
-  it("rounds daycare hours for calendar display without changing calculated hours", () => {
+  it("rounds daycare hours to one decimal for calendar display without changing calculated hours", () => {
     const result = calcWork(
       {
         date: "2026-06-08",
@@ -296,7 +296,14 @@ describe("calcWork", () => {
 
     expect(result.effectiveMinutes).toBe(55);
     expect(result.effectiveHours).toBe(55 / 60);
-    expect(getCalendarDisplayHours("데이케어", result.effectiveHours)).toBe(1);
+    expect(getCalendarDisplayHours("데이케어", result.effectiveHours)).toBe(0.9);
+  });
+
+  it("keeps daycare display at one decimal for other durations", () => {
+    expect(getCalendarDisplayHours("데이케어", 100 / 60)).toBe(1.7);
+    expect(getCalendarDisplayHours("데이케어", 8)).toBe(8);
+    // 활동지원의 30분 단위 반올림은 그대로 유지된다.
+    expect(getCalendarDisplayHours("활동지원", 55 / 60)).toBe(1);
   });
 });
 

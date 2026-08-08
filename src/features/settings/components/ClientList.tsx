@@ -254,7 +254,7 @@ export function ClientList() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="대상자 이름 검색"
               aria-label="대상자 이름 검색"
-              className="settings-input w-full pl-8 pr-8"
+              className="settings-input w-full has-leading-icon has-trailing-icon"
             />
             {query && (
               <button

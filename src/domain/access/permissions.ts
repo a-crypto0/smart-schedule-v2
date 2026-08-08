@@ -109,13 +109,22 @@ export function isTimeOverlap(
   });
 }
 
+/**
+ * 클라이언트 스코프 배열의 내용 기반 키. 같은 내용이면 같은 문자열이 나오므로,
+ * 매 렌더마다 새 배열이 만들어지는 스코프 계산 결과를 useMemo로 안정화할 때 쓴다
+ * (구독 effect의 deps에 배열 identity가 들어가면 불필요한 재구독=재과금이 발생한다).
+ */
+export function clientScopeKey(clientScope: string[] | null): string {
+  return clientScope === null ? "all" : [...clientScope].sort().join(",") || "none";
+}
+
 export function historicalCacheKey(
   user: AppUser,
   year: number,
   month: number,
   clientScope: string[] | null = null,
 ): string {
-  const scopeKey = clientScope === null ? "all" : [...clientScope].sort().join(",") || "none";
+  const scopeKey = clientScopeKey(clientScope);
   const roleKey = getUserRoles(user).join("+");
   return `historical-${user.uid}-${roleKey}-${year}-${month}-${scopeKey}`;
 }

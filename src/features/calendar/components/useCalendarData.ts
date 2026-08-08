@@ -1,21 +1,19 @@
 // src/components/calendar/useCalendarData.ts
 // UnifiedCalendar의 데이터 구독 계층을 분리한 훅. 월 범위 근무/할일/주거코치,
-// 대상자/인력/코치 디렉터리, 공휴일, 활성 패턴, 이월 계산용 과거 근무(세션 캐시)를
+// 대상자/인력/코치 디렉터리, 공휴일, 활성 패턴, 이월 계산용 과거 사용량 요약(세션 캐시)을
 // 구독하고 파생값(visibleClientScope, holidaySet)까지 계산해 돌려준다.
 // UnifiedCalendar에 있던 이펙트를 동작 그대로 옮긴 것으로, UI 상태는 다루지 않는다.
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { format, endOfMonth } from "date-fns";
-import {
-  subscribeSchedulesByMonthForUser,
-  fetchSchedulesByDateRangeForUser,
-} from "@/services/schedule.service";
+import { subscribeSchedulesByMonthForUser } from "@/services/schedule.service";
 import { subscribeTodosByMonthForUser } from "@/services/todo.service";
 import { subscribeHouseCoachConfig, subscribeHouseCoachShiftsByMonth } from "@/services/house-coach.service";
 import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
-import { subscribeHolidays, buildHolidaySet } from "@/services/holiday.service";
+import { subscribeHolidaysForYearRange, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
-import { getAssignedClients, getVisibleClientScope, historicalCacheKey } from "@/domain/access/permissions";
+import { clientScopeKey, getAssignedClients, getVisibleClientScope, historicalCacheKey } from "@/domain/access/permissions";
+import { fetchMonthlyUsage } from "@/services/monthly-usage.service";
+import { filterMonthlyUsageBefore, monthlyUsageToSchedules } from "@/domain/schedule/monthlyUsage";
 import { hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
 import {
   readHistoricalScheduleCache,
@@ -31,6 +29,11 @@ export function useCalendarData(
   year: number,
   month: number,
   selectedClientIds: string[],
+  /**
+   * 이월 계산용 과거 근무(연초~전월)를 실제로 읽을지. 소비처(현황 패널·바우처 제안)가
+   * 닫혀 있으면 false — 관리자 기준 한 번에 수만 건이 읽히므로 열 때만 가져온다.
+   */
+  loadHistorical: boolean,
 ) {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
@@ -45,10 +48,21 @@ export function useCalendarData(
   const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
   const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
 
+  // 스코프 계산은 매번 새 배열을 반환한다. 그대로 deps에 넣으면 무관한 clients 스냅샷 하나에도
+  // 근무·할일·주거코치 리스너가 통째로 재구독되어 결과 전량이 다시 과금된다.
+  // 내용 기반 키로 identity를 고정해 실제 스코프가 바뀔 때만 재구독한다.
+  const rawVisibleClientScope = user ? getVisibleClientScope(user, clients, selectedClientIds) : [];
+  const visibleClientScopeKey = clientScopeKey(rawVisibleClientScope);
   const visibleClientScope = useMemo(
-    () => user ? getVisibleClientScope(user, clients, selectedClientIds) : [],
-    [user, clients, selectedClientIds],
+    () => rawVisibleClientScope,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 내용 기반 키로 배열 identity를 고정한다.
+    [visibleClientScopeKey],
   );
+
+  // 담당 대상자 id 목록의 내용 키 — 패턴/디렉터리 구독 재구독 조건을 identity가 아닌 내용으로 좁힌다.
+  const assignedClientIdsKey = user
+    ? getAssignedClients(user, clients).map((client) => client.id).sort().join(",")
+    : "";
 
   useEffect(() => {
     setSchedulesLoaded(false);
@@ -96,7 +110,7 @@ export function useCalendarData(
     if (hasAnyRole(user, ["admin", "staff"])) {
       const assignedClientIds = hasRole(user, "admin")
         ? undefined
-        : getAssignedClients(user, clients).map((client) => client.id);
+        : assignedClientIdsKey.split(",").filter(Boolean);
       unsubs.push(subscribeActivePatterns(
         setActivePatterns,
         assignedClientIds ? { role: "staff", assignedClients: assignedClientIds } : undefined,
@@ -105,13 +119,15 @@ export function useCalendarData(
       setActivePatterns([]);
     }
     return () => unsubs.forEach((u) => u());
-  }, [user, clients]);
+    // clients 배열 identity가 아니라 담당 대상자 목록의 "내용"이 바뀔 때만 재구독한다
+    // (users ~130건 + 패턴 전량을 매 clients 스냅샷마다 다시 읽지 않도록).
+  }, [user, assignedClientIdsKey]);
 
   useEffect(() => {
     // 월말 익일 근무의 가산 귀속과 이월 계산에는 이전 연도 공휴일도 필요하다.
-    // 공휴일 문서는 연간 수십 건 규모이므로 전체를 한 번 구독해 연 경계 누락을 막는다.
-    return subscribeHolidays(setHolidays);
-  }, []);
+    // 전체 컬렉션 대신 전년도~당해 2개년만 구독한다(운영 연차가 쌓여도 읽기량이 늘지 않음).
+    return subscribeHolidaysForYearRange(year - 1, year, setHolidays);
+  }, [year]);
 
   const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
 
@@ -129,52 +145,43 @@ export function useCalendarData(
     return () => window.removeEventListener(SCHEDULE_HISTORY_INVALIDATED_EVENT, invalidate);
   }, []);
 
-  // 이월 계산용 연초~전월 데이터 — 월 변경 시 일회성 로드 (세션 내 캐시)
+  // 이월 계산용 과거 사용량 — 서버 집계 요약 1건으로 받는다.
+  // (예전에는 연초~전월 근무를 통째로 읽어 관리자 기준 한 번에 수만 건이 나갔다.
+  //  요약은 (대상자 × 서비스 × 월) 합계라 carryover 계산 결과는 동일하다 —
+  //  monthlyUsage.test.ts가 원본 대비 동일성을 고정한다.)
   useEffect(() => {
-    if (!user) {
-      setHistoricalSchedules([]);
+    if (!user || !loadHistorical) {
+      // 소비처(현황·바우처 제안)가 닫혀 있으면 아예 읽지 않는다.
+      if (!user) setHistoricalSchedules([]);
       return;
     }
-    // 이월 데이터 시작일: 기본 연초.
-    // 단, 활동지원 이월 사이클이 전년도에 시작한 대상자가 있으면(이번달 < 시작월)
-    // 그 시점까지 포함해 연도 경계 이월을 정확히 계산한다.
-    let historyStart = `${year}-01-01`;
-    for (const c of clients) {
-      const sm = c.활동지원CarryoverStartMonth ?? 1;
-      if (month < sm) {
-        const candidate = `${year - 1}-${String(sm).padStart(2, "0")}-01`;
-        if (candidate < historyStart) historyStart = candidate;
-      }
-    }
-    const needsCrossYearHistory = historyStart < `${year}-01-01`;
-
-    const key = historicalCacheKey(user, year, month, visibleClientScope)
-      + (needsCrossYearHistory ? `-cy${historyStart}` : "");
+    const key = historicalCacheKey(user, year, month, visibleClientScope);
     if (historicalLoadedFor === key) return;
-    if (month === 1 && !needsCrossYearHistory) {
-      setHistoricalSchedules([]);
-      setHistoricalLoadedFor(key);
-      return;
-    }
+
     const cached = readHistoricalScheduleCache(sessionStorage, key);
     if (cached) {
       setHistoricalSchedules(cached);
       setHistoricalLoadedFor(key);
       return;
     }
-    const endMonth = month - 1;
-    const endDate = format(endOfMonth(new Date(year, endMonth - 1)), "yyyy-MM-dd");
-    fetchSchedulesByDateRangeForUser(historyStart, endDate, user, visibleClientScope)
-      .then((data) => {
+    let cancelled = false;
+    fetchMonthlyUsage(year)
+      .then((entries) => {
+        if (cancelled) return;
+        // 이월은 "전월까지"만 누적한다. 서버는 전년도 12월분(연말 자정 넘김 귀속)까지 포함해 주므로
+        // 여기서 대상 월 이후만 잘라내면 기존 동작과 같은 범위가 된다.
+        const data = monthlyUsageToSchedules(filterMonthlyUsageBefore(entries, year, month));
         try { writeHistoricalScheduleCache(sessionStorage, key, data); } catch { /* quota */ }
         setHistoricalSchedules(data);
         setHistoricalLoadedFor(key);
       })
       .catch(() => {
+        if (cancelled) return;
         setHistoricalSchedules([]);
         setHistoricalLoadedFor(key);
       });
-  }, [year, month, historicalLoadedFor, user, visibleClientScope, clients]);
+    return () => { cancelled = true; };
+  }, [year, month, historicalLoadedFor, user, visibleClientScope, loadHistorical]);
 
   return {
     schedules,

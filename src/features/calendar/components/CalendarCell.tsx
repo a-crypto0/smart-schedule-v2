@@ -25,6 +25,8 @@ interface Props {
   todoColorByClient?: boolean;
   todoClientColorMap?: Map<string, number>;
   readOnly?: boolean;
+  /** 주거코치 근무는 관리자만 편집 — true면 코치 카드의 클릭·드래그를 막는다. */
+  coachReadOnly?: boolean;
   onDateClick: (date: string, x: number, y: number) => void;
   onScheduleClick: (s: Schedule) => void;
   onTodoClick: (t: Todo) => void;
@@ -71,6 +73,7 @@ export const CalendarCell = memo(function CalendarCell({
   schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
   adjustedScheduleIds, todoColorByClient = true, todoClientColorMap, onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
+  coachReadOnly = false,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
   const { setNodeRef, isOver } = useDroppable({ id: `cell-${date}`, data: { date }, disabled: readOnly });
@@ -156,7 +159,7 @@ export const CalendarCell = memo(function CalendarCell({
 
         {layers.coach &&
           coachShifts.map((s) => (
-            readOnly
+            readOnly || coachReadOnly
               ? <HouseCoachCard key={s.id} shift={s} onClick={onCoachShiftClick} readOnly />
               : (
                 <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="coach" item={s} sourceDate={date}>

@@ -6,15 +6,20 @@ import {
   getFirestore,
   initializeFirestore,
   connectFirestoreEmulator,
+  clearIndexedDbPersistence,
   memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
+  terminate,
 } from "firebase/firestore";
 
 // e2e 전용: NEXT_PUBLIC_USE_FIREBASE_EMULATOR=1일 때만 로컬 에뮬레이터에 연결한다.
 // 프로덕션·프리뷰에는 이 플래그가 없으므로 동작이 전혀 바뀌지 않는다.
 const USE_EMULATOR = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === "1";
-const USE_PERSISTENT_CACHE = process.env.NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE === "1";
+// 영속 캐시는 읽기 비용 절감의 핵심이라 기본 활성화한다.
+// 공유 PC 등 잔존 데이터가 문제되는 배포는 NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0으로 끈다.
+// (로그아웃 시 auth-context가 IndexedDB 캐시를 비운다.)
+const USE_PERSISTENT_CACHE = process.env.NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE !== "0";
 const AUTH_EMULATOR_HOST = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
 const FIRESTORE_EMULATOR_HOST = process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8085";
 
@@ -36,9 +41,9 @@ if (USE_EMULATOR) {
 
 /**
  * Firestore 읽기 비용 최적화.
- * 공유 PC의 데이터 잔존을 피하기 위해 기본값은 메모리 캐시다.
- * 개인 전용 기기에서 NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=1을 명시한 경우에만
- * IndexedDB 영속 로컬 캐시(멀티탭)를 사용한다.
+ * 기본은 IndexedDB 영속 로컬 캐시(멀티탭)다 — 새로고침·탭 이동·재방문에서 변경된 문서만
+ * 서버에서 다시 읽으므로 일일 읽기량이 크게 줄어든다.
+ * 공유 PC 정책이 필요한 배포는 NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0으로 메모리 캐시를 쓴다.
  * SSR/빌드(Node)에는 IndexedDB가 없으므로 기본 getFirestore로 폴백한다.
  */
 function createDb(): Firestore {
@@ -65,3 +70,19 @@ function createDb(): Firestore {
 }
 
 export const db = createDb();
+
+/**
+ * 로그아웃 시 IndexedDB 영속 캐시를 비운다(공유 PC 데이터 잔존 방지).
+ * clearIndexedDbPersistence는 terminate 이후에만 호출할 수 있고, terminate한 인스턴스는
+ * 다시 쓸 수 없다 → 호출부는 이 함수 뒤에 하드 내비게이션으로 앱을 새로 띄워야 한다.
+ * 메모리 캐시 모드이거나 다른 탭이 열려 있으면 실패할 수 있는데, 그때는 조용히 넘어간다.
+ */
+export async function clearFirestoreCache(): Promise<void> {
+  if (typeof window === "undefined" || !USE_PERSISTENT_CACHE) return;
+  try {
+    await terminate(db);
+    await clearIndexedDbPersistence(db);
+  } catch {
+    // 다른 탭이 캐시를 잡고 있거나 영속 캐시가 아닌 환경 — 로그아웃 자체는 계속 진행한다.
+  }
+}

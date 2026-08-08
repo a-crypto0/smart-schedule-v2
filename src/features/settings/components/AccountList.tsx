@@ -217,7 +217,7 @@ export function AccountList() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="이름 또는 아이디 검색"
             aria-label="계정 검색"
-            className="settings-input w-full pl-8 pr-8"
+            className="settings-input w-full has-leading-icon has-trailing-icon"
           />
           {query && (
             <button

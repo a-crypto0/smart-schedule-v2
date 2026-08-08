@@ -111,7 +111,7 @@ export function HouseCoachRosterPanel() {
   }
 
   async function quickAssign(coach: Worker, date: string, preset: HouseCoachShiftPreset) {
-    if (!user || saving) return;
+    if (!user || !isAdmin || saving) return;
     setSaving(true);
     try {
       await saveHouseCoachShiftsBatch([{
@@ -137,7 +137,7 @@ export function HouseCoachRosterPanel() {
   }
 
   async function quickMarker(coach: Worker, date: string, dayType: "weeklyRest" | "annualLeave") {
-    if (!user || saving) return;
+    if (!user || !isAdmin || saving) return;
     setSaving(true);
     try {
       await saveHouseCoachShiftsBatch([{
@@ -161,7 +161,7 @@ export function HouseCoachRosterPanel() {
   }
 
   async function removeShift(shift: HouseCoachShift) {
-    if (saving) return;
+    if (!isAdmin || saving) return;
     setSaving(true);
     try {
       await deleteHouseCoachShift(shift.id);
@@ -203,6 +203,7 @@ export function HouseCoachRosterPanel() {
   }
 
   const openCellMenu = (e: React.MouseEvent, coach: Worker, date: string) => {
+    if (!isAdmin) return;
     setCellMenu({ coach, date, x: e.clientX, y: e.clientY });
   };
 
@@ -215,15 +216,20 @@ export function HouseCoachRosterPanel() {
         description="셀을 눌러 근무 코드·주휴·연차를 지정합니다. 공휴일 시작 근무는 자동으로 휴일근로(공)로 계산됩니다"
         actions={
           <>
-            <Button type="button" variant="outline" size="sm" onClick={downloadTemplate} title="이 달의 코치·날짜가 채워진 엑셀 그리드 양식을 내려받습니다">
-              양식
-            </Button>
-            <Button type="button" variant="secondary" size="sm" onClick={() => setShowImport(true)} title="엑셀 그리드 CSV를 올려 한 번에 등록합니다">
-              가져오기
-            </Button>
-            <Button type="button" variant="secondary" size="sm" onClick={() => setShowAutoRoster(true)} title="연차 낸 코치의 근무를 같은 조 안에서 주 52시간 이내로 자동 배정합니다">
-              연차 자동배치
-            </Button>
+            {/* 양식·가져오기·연차 자동배치는 쓰기 동작이므로 관리자에게만 노출한다. */}
+            {isAdmin && (
+              <>
+                <Button type="button" variant="outline" size="sm" onClick={downloadTemplate} title="이 달의 코치·날짜가 채워진 엑셀 그리드 양식을 내려받습니다">
+                  양식
+                </Button>
+                <Button type="button" variant="secondary" size="sm" onClick={() => setShowImport(true)} title="엑셀 그리드 CSV를 올려 한 번에 등록합니다">
+                  가져오기
+                </Button>
+                <Button type="button" variant="secondary" size="sm" onClick={() => setShowAutoRoster(true)} title="연차 낸 코치의 근무를 같은 조 안에서 주 52시간 이내로 자동 배정합니다">
+                  연차 자동배치
+                </Button>
+              </>
+            )}
             <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(-1)} aria-label="이전 달">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -288,7 +294,8 @@ export function HouseCoachRosterPanel() {
                         <button
                           type="button"
                           onClick={(e) => openCellMenu(e, coach, date)}
-                          className="w-full min-h-[44px] px-0.5 py-1 flex flex-col items-stretch gap-0.5 hover:bg-muted/50 transition-colors"
+                          disabled={!isAdmin}
+                          className={`w-full min-h-[44px] px-0.5 py-1 flex flex-col items-stretch gap-0.5 transition-colors ${isAdmin ? "hover:bg-muted/50" : "cursor-default"}`}
                           aria-label={`${coach.name} ${date}`}
                         >
                           {cellShifts.map((shift) => {

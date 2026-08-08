@@ -42,7 +42,7 @@ export const RESET_COLLECTION_LABELS: Record<(typeof RESET_COLLECTIONS)[number],
   [COLLECTIONS.STAFF_ATTENDANCE]: "직원 근태 기록",
   scheduleMutationLocks: "근무 저장 잠금",
   scheduleMutationRateLimits: "근무 저장 횟수 제한 기록",
-  reportCaches: "급여·자부담 집계 캐시",
+  reportCaches: "급여·자부담·사용량 집계 캐시",
   reportSources: "집계 캐시 버전 정보",
 };
 

@@ -3,7 +3,7 @@
 import { addDays, format, parseISO, startOfDay } from "date-fns";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { findNextShift } from "@/domain/schedule/nextShift";
-import { getAssignedClients, getDefaultClientScope } from "@/domain/access/permissions";
+import { clientScopeKey, getAssignedClients, getDefaultClientScope } from "@/domain/access/permissions";
 import { canEditScheduling, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { useAuth } from "@/lib/auth-context";
 import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
@@ -42,9 +42,14 @@ export function useDashboardOverview() {
     return subscribeWorkers(setWorkers);
   }, [isStaffViewer]);
 
+  // 스코프 배열은 매 렌더마다 새로 만들어진다. deps에 그대로 넣으면 clients 스냅샷 하나에도
+  // 근무·할일 리스너가 재구독되어 결과 전량이 다시 과금되므로 내용 기반 키로 identity를 고정한다.
+  const rawClientScope = user ? getDefaultClientScope(user, clients) : [];
+  const scopeKey = clientScopeKey(rawClientScope);
   const clientScope = useMemo(
-    () => user ? getDefaultClientScope(user, clients) : [],
-    [clients, user],
+    () => rawClientScope,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 내용 기반 키로 배열 identity를 고정한다.
+    [scopeKey],
   );
 
   useEffect(() => {
