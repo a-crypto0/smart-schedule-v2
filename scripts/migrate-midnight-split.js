@@ -84,12 +84,25 @@ function splitAtMidnight(schedule) {
   return segs;
 }
 
-/** 세그먼트별 가산 분 (야간 0.5x, 공휴일/일요일 0.5x — 야간과 겹쳐 인정 안 함) — TYPE_A 전용 */
+function roundMinutesToHalfHour(minutes) {
+  return Math.round(minutes / 30) * 30;
+}
+
+/**
+ * 세그먼트별 가산 분 (야간 0.5x, 공휴일/일요일 0.5x — 야간과 겹쳐 인정 안 함) — TYPE_A 전용
+ *
+ * TYPE_A는 기본시간을 30분 격자로 반올림하므로 가산 기준시간도 같은 격자를 쓴다
+ * (원본 workCalculation.calcSegmentBonuses와 동일). 이 미러는 반올림이 빠져 있어
+ * 원본과 어긋나 있었다 — 2026-08-09 자부담을 격자 대상에 넣으면서 함께 맞췄다.
+ */
 function calcSegmentBonuses(schedule, holidaySet) {
   return splitAtMidnight(schedule).map((seg) => {
     const nightMin = overlap(seg.startMin, seg.endMin, 1320, 1440) + overlap(seg.startMin, seg.endMin, 0, 360);
-    let bonusMin = nightMin * 0.5;
-    if (holidaySet.has(seg.date) || isSundayDate(seg.date)) bonusMin = seg.rawMin * 0.5;
+    let bonusMin = roundMinutesToHalfHour(nightMin) * 0.5;
+    if (holidaySet.has(seg.date) || isSundayDate(seg.date)) {
+      // TYPE_A는 휴게 공제가 없어 실근무 = raw다.
+      bonusMin = roundMinutesToHalfHour(seg.rawMin) * 0.5;
+    }
     return { date: seg.date, startMin: seg.startMin, bonusMin };
   });
 }

@@ -22,21 +22,19 @@ export function isTypeABonusService(service: string): boolean {
   return TYPE_A_SERVICES.has(service);
 }
 const LTC_SERVICES = new Set(["방문요양", "데이케어", "방문목욕"]); // 일요일 0.3x
-// ⚠️ 이 집합은 calcWork의 effectiveMinutes 산출(저장·정산값)에도 쓰인다. 표시만 바꾸려면
-// 아래 CALENDAR_HALF_HOUR_DISPLAY_SERVICES를 수정할 것.
-const HALF_HOUR_ROUNDING_SERVICES = new Set(["활동지원"]);
-
-// 달력 카드 "표시" 전용 30분 격자. 자부담은 활동지원과 같은 격자로 읽히길 원해 함께 넣는다.
-// 저장값에는 영향이 없다(calcWork는 HALF_HOUR_ROUNDING_SERVICES만 본다).
-const CALENDAR_HALF_HOUR_DISPLAY_SERVICES = new Set(["활동지원", "자부담"]);
+// ⚠️ 이 집합은 calcWork의 effectiveMinutes 산출(저장·정산값)에 쓰인다 — 표시 전용이 아니다.
+// 자부담은 활동지원과 계산식이 같으므로(휴게 공제 없음 + 가산 일 4h 캡 공유) 청구 시간
+// 격자도 같아야 한다. 예전에는 활동지원만 있어 자부담 저장값이 30분 격자를 벗어났다.
+const HALF_HOUR_ROUNDING_SERVICES = new Set(["활동지원", "자부담"]);
 
 export function roundMinutesToHalfHour(minutes: number): number {
   return Math.round(minutes / 30) * 30;
 }
 
 /**
- * 달력 카드 표시용 시간. 저장·정산에 쓰이는 계산값(effectiveHours)은 바꾸지 않는다.
- * - 활동지원·자부담: 30분 단위 반올림
+ * 달력 카드 표시용 시간.
+ * - 활동지원·자부담: 30분 단위 반올림. 저장값도 같은 격자라 보통은 값이 그대로지만,
+ *   자부담 규칙이 바뀌기 전에 저장된 근무(마이그레이션 미실행분)는 여기서 격자에 맞춘다.
  * - 그 외: 소수점 1자리 반올림
  *
  * 반올림 규칙이 없는 서비스가 원값을 그대로 돌려주던 탓에 카드에
@@ -44,7 +42,7 @@ export function roundMinutesToHalfHour(minutes: number): number {
  * (fmtH·summaryShared.fmt)와 자릿수를 맞춘다.
  */
 export function getCalendarDisplayHours(service: string, hours: number): number {
-  if (!CALENDAR_HALF_HOUR_DISPLAY_SERVICES.has(service)) return roundHoursToOneDecimal(hours);
+  if (!HALF_HOUR_ROUNDING_SERVICES.has(service)) return roundHoursToOneDecimal(hours);
   return roundMinutesToHalfHour(Math.round(hours * 60)) / 60;
 }
 

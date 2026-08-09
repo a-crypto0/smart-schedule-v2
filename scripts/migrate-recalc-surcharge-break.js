@@ -1,12 +1,17 @@
 /* eslint-env node */
 /*
- * 공휴일 가산 반올림(활동지원) + 휴게 공제 비례 확장(돌봄코치·일용근로) 백필 마이그레이션
+ * 실근무·가산 시간 백필 마이그레이션 (30분 격자 · 공휴일 가산 반올림 · 휴게 공제 비례)
  *
  * 변경 내용(src/domain/schedule/workCalculation.ts와 동일 로직):
  *  1) 활동지원 공휴일/일요일 가산을 반올림된 0.5h 실근무 기준으로 계산
  *     (예: 16:50~17:10 = 20분 → 30분 → 공휴일 가산 0.25h). bonusHours 재계산.
  *  2) 돌봄코치·일용근로 휴게 공제를 4시간마다 30분으로 상한 없이 비례 적용
  *     (기존엔 13h 이상 90분 고정). hours(실근무) + bonusHours 재계산.
+ *  3) **자부담 30분 격자**(2026-08-09): 자부담도 활동지원과 같이 실근무·가산 기준시간을
+ *     30분 단위로 반올림한다. 규칙 변경 전에 저장된 자부담 근무는 격자를 벗어난 hours를
+ *     들고 있으므로(예: 55분) 이 스크립트로 재계산해야 현황·명세서 표시가 맞는다.
+ *
+ * 전체 재계산 방식이라 여러 번 실행해도 같은 결과가 나온다(멱등).
  *
  * ⚠ 주의: 2)는 13h 이상 돌봄코치·일용근로 근무의 과거 hours를 바꾸므로 과거 급여
  *   재계산에 영향을 줄 수 있다. 반드시 --dry-run으로 영향 문서/월을 먼저 확인할 것.
@@ -30,7 +35,7 @@ const TYPE_A_SERVICES = new Set(["활동지원", "자부담"]);
 const BREAK_SERVICES = new Set(["돌봄코치", "일용근로"]);
 const NO_BONUS_SERVICES = new Set(["시니어", "주간활동", "데이케어"]);
 const LTC_SERVICES = new Set(["방문요양", "데이케어", "방문목욕"]); // 일요일 0.3x
-const HALF_HOUR_ROUNDING_SERVICES = new Set(["활동지원"]);
+const HALF_HOUR_ROUNDING_SERVICES = new Set(["활동지원", "자부담"]);
 const DAILY_BONUS_CAP_MINUTES = 4 * 60;
 const TARGET_SERVICES = [...TYPE_A_SERVICES, ...BREAK_SERVICES];
 

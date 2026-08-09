@@ -118,7 +118,7 @@ $Headroom = "C:\Users\민경배\.cache\codex-runtimes\codex-primary-runtime\depe
 
 codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)으로 두고, 아래 고유 개선을 추가 병합:
 
-- **자부담 = 활동지원 계산식 동일화**(`utils/workCalculation.ts`): `자부담`을 `BREAK_SERVICES`에서 제거(휴게 공제 없음) + `TYPE_A_SERVICES`에 추가(가산 일 4h 캡). `calcWork(자부담) ≡ calcWork(활동지원)`.
+- **자부담 = 활동지원 계산식 동일화**(`utils/workCalculation.ts`): `자부담`을 `BREAK_SERVICES`에서 제거(휴게 공제 없음) + `TYPE_A_SERVICES`에 추가(가산 일 4h 캡). `calcWork(자부담) ≡ calcWork(활동지원)`. (⚠ 이때 `HALF_HOUR_ROUNDING_SERVICES`에는 넣지 않아 등식이 실제로는 성립하지 않았다 — 2026-08-09에 해소, 아래 섹션 참조.)
 - **활동지원 이월 연도 경계 처리**(`utils/carryover.ts`): 이월 시작월이 연 후반(예 10월)이면 전년도→당해로 누적. `UnifiedCalendar` 이월 히스토리 로드가 필요 시 전년도 데이터까지 포함.
 - **자동 배치 추천**(`utils/workerSuggestion.ts` + `ScheduleModal`): 해당 시간 배정 가능 여부 + 당일 부하 기준 지원인력 추천(✅/⛔ 칩 UI).
 - **CSV 파서 RFC 4180 준수**(`utils/csv-parser.ts`): 따옴표·이스케이프(`""`)·필드 내 쉼표/줄바꿈/CRLF 처리.
@@ -415,3 +415,27 @@ codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)�
   먼저 배포**한다(미배포 시 주거코치 저장이 실패). 마이그레이션 스크립트는 필요 없다.
 - 검증: lint · tsc · vitest 64 files/455 tests · build · test:rules 30 · test:integration 9 ·
   smoke:http · `git diff --check` 통과.
+
+## 자부담 30분 격자 적용 (claude/vibecoding-modularization-review-jqnvts, 2026-08-09)
+
+`자부담`을 `HALF_HOUR_ROUNDING_SERVICES`에 추가해 **활동지원과 동일하게 실근무·가산 기준시간을
+30분 단위로 반올림**한다. 2026-06-09에 "자부담 = 활동지원 계산식 동일화"를 하면서 휴게 공제와
+가산 4h 캡만 맞추고 이 집합은 빠뜨려, `calcWork(자부담) ≡ calcWork(활동지원)` 등식이 실제로는
+성립하지 않았다(예: 09:15~10:10 → 활동지원 1h, 자부담 0.9166…h).
+
+- **바뀌는 값**: `calcWork`의 ① `effectiveMinutes`(저장 `hours`) ② 공휴일·일요일 가산의 기준
+  실근무 ③ 평일 야간 가산의 기준 야간분 — 세 곳 모두 활동지원과 같은 경로를 탄다.
+  달력 표시는 `getCalendarDisplayHours`가 이미 자부담을 30분 격자로 보여주고 있어 변화가 없다
+  (표시 전용 집합 `CALENDAR_HALF_HOUR_DISPLAY_SERVICES`는 저장값과 같아져 제거).
+- **영향 범위**: 새로 저장·수정하는 자부담 근무의 `hours`/`bonusHours`. 자부담 명세서
+  (`summarizeSelfPay`)는 저장값이 아니라 `calcWork` 실시간 재계산이라 **배포 즉시** 새 격자로
+  청구된다. 반면 현황 패널 사용시간은 저장값을 쓰므로 기존 문서는 아래 마이그레이션 전까지
+  옛 값이다.
+- **⚠ 배포 권장 단계**: **`npm run migrate:recalc-surcharge-break`**(`--dry-run` 지원)을 실행해
+  기존 자부담 문서의 `hours`/`bonusHours`를 재계산하고 영향 월의 자부담 캐시를 무효화한다.
+  전체 재계산 방식이라 멱등이다. 미실행 시 기존 근무는 다음 수정/삭제 때 서버가 자동으로
+  새 값을 쓰지만, 표시를 즉시 맞추려면 실행할 것.
+- **부수 수정**: `scripts/migrate-midnight-split.js`의 가산 미러에 30분 반올림이 빠져 있어
+  원본(`workCalculation`)과 어긋나 있었다(활동지원에도 해당하던 기존 결함). 함께 맞췄다.
+- 검증: lint · tsc · vitest 69 files/493 tests · build · test:rules · test:integration ·
+  test:e2e:emulator · `git diff --check` 통과.

@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  allocateTypeADayBonusMinutes,
-  applyTypeADayBonusContext,
   calcBreakMinutes,
   calcWork,
   getCalendarDisplayBonusHours,
   getCalendarDisplayHours,
-  isTypeABonusService,
   ltcVisitSurchargeFactor,
-  type TypeADayBonusSchedule,
 } from "@/domain/schedule/workCalculation";
 
 describe("calcWork", () => {
@@ -329,262 +325,42 @@ describe("calcWork", () => {
     expect(getCalendarDisplayBonusHours(4)).toBe(4);
   });
 
-  it("does not change stored or settled values for 자부담", () => {
-    // 표시 전용 계약: 자부담 표시를 30분 격자로 올려도 calcWork 저장값은 종전 그대로다.
-    // (자부담은 calcWork에서 30분 반올림 대상이 아니다 — 활동지원과 다른 부분)
-    const result = calcWork(
-      {
-        date: "2026-06-08",
-        startTime: "09:15",
-        endTime: "10:10",
-        service: "자부담",
-        isOvernightEnd: false,
-      },
-      new Set(),
-    );
-
-    expect(result.effectiveMinutes).toBe(55);
-    expect(result.effectiveHours).toBe(55 / 60);
-    // 저장값은 55분인데 카드 표시는 30분 격자로 1h.
-    expect(getCalendarDisplayHours("자부담", result.effectiveHours)).toBe(1);
-  });
-});
-
-describe("allocateTypeADayBonusMinutes", () => {
-  // 2026-06-06(토)을 공휴일로 지정 — 일요일 중복 가산 없이 공휴일 0.5x만 적용된다.
-  const HOLIDAY = "2026-06-06";
-  const holidays = new Set([HOLIDAY]);
-
-  const schedule = (over: Partial<TypeADayBonusSchedule>): TypeADayBonusSchedule => ({
-    id: "s-1",
-    workerId: "worker-1",
-    date: HOLIDAY,
-    startTime: "09:00",
-    endTime: "12:00",
-    service: "활동지원",
-    ...over,
-  });
-
-  it("recognizes 자부담 bonus only up to the remainder after 활동지원 (3h → 1h)", () => {
-    // 활동지원 공휴일 6h → 가산 3h 인정, 자부담 공휴일 4h → 가산 2h 중 잔여 1h만 인정
-    const allocation = allocateTypeADayBonusMinutes([
-      schedule({ id: "support", startTime: "09:00", endTime: "15:00" }),
-      schedule({ id: "self-pay", service: "자부담", startTime: "15:00", endTime: "19:00" }),
-    ], holidays);
-
-    expect(allocation.get("support")).toBe(180);
-    expect(allocation.get("self-pay")).toBe(60);
-  });
-
-  it("gives 자부담 no bonus when 활동지원 already used the full 4h daily cap", () => {
-    // 활동지원 공휴일 9h → 가산 4.5h 중 4h 인정(캡), 자부담은 잔여 0
-    const allocation = allocateTypeADayBonusMinutes([
-      schedule({ id: "support", startTime: "09:00", endTime: "18:00" }),
-      schedule({ id: "self-pay", service: "자부담", startTime: "18:00", endTime: "20:00" }),
-    ], holidays);
-
-    expect(allocation.get("support")).toBe(240);
-    expect(allocation.get("self-pay")).toBe(0);
-  });
-
-  it("prioritizes 활동지원 even when 자부담 starts earlier in the day", () => {
-    // 자부담 00:00-08:00 (공휴일 8h*0.5 = 가산 4h, 야간 합산 없음), 활동지원 09:00-17:00 (가산 4h)
-    const allocation = allocateTypeADayBonusMinutes([
-      schedule({ id: "self-pay", service: "자부담", startTime: "00:00", endTime: "08:00" }),
-      schedule({ id: "support", startTime: "09:00", endTime: "17:00" }),
-    ], holidays);
-
-    expect(allocation.get("support")).toBe(240);
-    expect(allocation.get("self-pay")).toBe(0);
-  });
-
-  it("shares the cap across multiple 자부담 schedules of the same day in start-time order", () => {
-    const allocation = allocateTypeADayBonusMinutes([
-      schedule({ id: "late", service: "자부담", startTime: "19:00", endTime: "21:00" }),
-      schedule({ id: "early", service: "자부담", startTime: "09:00", endTime: "18:00" }),
-    ], holidays);
-
-    expect(allocation.get("early")).toBe(240); // 4.5h 중 4h 캡
-    expect(allocation.get("late")).toBe(0);
-  });
-
-  it("keeps different workers and different dates independent (each worker own 4h cap)", () => {
-    // 같은 날 2명이 나눠 근무: worker-1 활동지원(캡 4h), worker-2 자부담(자기 한도 내 인정).
-    const allocation = allocateTypeADayBonusMinutes([
-      schedule({ id: "support", startTime: "09:00", endTime: "18:00" }),
-      schedule({ id: "other-worker", service: "자부담", workerId: "worker-2", startTime: "18:00", endTime: "20:00" }),
-      schedule({ id: "other-date", service: "자부담", date: "2026-06-07", startTime: "09:00", endTime: "13:00" }),
-    ], new Set([HOLIDAY, "2026-06-07"]));
-
-    expect(allocation.get("support")).toBe(240);
-    expect(allocation.get("other-worker")).toBe(60);  // 다른 근무자 → 별도 4h 안에서 공휴일 2h*0.5
-    expect(allocation.get("other-date")).toBe(120);   // 다른 날짜 → 별도 4h 안에서 공휴일 4h*0.5
-  });
-
-  it("shares one worker's cap across their multiple clients on the same day", () => {
-    // 한 근무자가 하루에 활동지원+자부담을 (다른 대상자에게라도) 근무 → 합산 4h.
-    // clientId는 그룹 기준이 아니므로 대상자가 달라도 근무자 기준으로 합산된다.
-    const allocation = allocateTypeADayBonusMinutes([
-      schedule({ id: "support-clientA", startTime: "09:00", endTime: "18:00" }), // 활동지원 9h → 4h 캡
-      schedule({ id: "selfpay-clientB", service: "자부담", startTime: "18:00", endTime: "22:00" }), // 자부담 → 잔여 0
-    ], holidays);
-
-    expect(allocation.get("support-clientA")).toBe(240);
-    expect(allocation.get("selfpay-clientB")).toBe(0);
-  });
-
-  it("ignores non TYPE_A services entirely", () => {
-    const allocation = allocateTypeADayBonusMinutes([
-      schedule({ id: "ltc", service: "방문요양", startTime: "09:00", endTime: "18:00" }),
-      schedule({ id: "self-pay", service: "자부담", startTime: "18:00", endTime: "20:00" }),
-    ], holidays);
-
-    expect(allocation.has("ltc")).toBe(false);
-    expect(allocation.get("self-pay")).toBe(60); // 방문요양은 한도를 소모하지 않음
-  });
-
-  it("identifies TYPE_A services", () => {
-    expect(isTypeABonusService("활동지원")).toBe(true);
-    expect(isTypeABonusService("자부담")).toBe(true);
-    expect(isTypeABonusService("방문요양")).toBe(false);
-  });
-});
-
-describe("splitBonusAtMidnight (자정 기준 가산 분할 정산)", () => {
-  // 2026-06-13(토, 평일 취급) → 2026-06-14(일). 공휴일 없음.
-  const SAT = "2026-06-13";
-  const SUN = "2026-06-14";
-  const noHolidays = new Set<string>();
-
-  const overnight = {
-    date: SAT,
-    startTime: "10:00",
-    endTime: "07:00",
-    service: "활동지원",
-    isOvernightEnd: true,
-  };
-
-  it("caps to 4h on the start day when split is off (종전 동작)", () => {
-    // 토 야간 1h + 일 3.5h = 4.5h → 시작일 합산 캡 4h
-    const result = calcWork(overnight, noHolidays);
-    expect(result.bonusMinutes).toBe(240);
-    expect(result.bonusHours).toBe(4);
-  });
-
-  it("splits the bonus per calendar day so each day keeps its own 4h cap", () => {
-    // 토요일 야간 1h(≤4h) + 일요일 3.5h(≤4h) = 4.5h (합산 캡에 걸리지 않음)
-    const result = calcWork({ ...overnight, splitBonusAtMidnight: true }, noHolidays);
-    expect(result.bonusMinutes).toBe(270);
-    expect(result.bonusHours).toBe(4.5);
-    expect(result.effectiveHours).toBe(21); // 휴게 공제 없는 실근무 21h
-    expect(result.totalHours).toBe(25.5);
-  });
-
-  it("still caps each day at 4h under split (한 날짜 가산이 4h를 넘으면 그 날만 4h)", () => {
-    // 공휴일 토요일 20:00 → 일 08:00. 토 세그먼트(20-24, 4h) 공휴일 4h*0.5=2h.
-    // 일 세그먼트(00-08, 8h) 일요일 8h*0.5=4h. split: 2h + 4h = 6h (각 날짜 4h 이내).
-    const result = calcWork(
-      { date: SAT, startTime: "20:00", endTime: "08:00", service: "활동지원",
-        isOvernightEnd: true, splitBonusAtMidnight: true },
-      new Set([SAT]),
-    );
-    expect(result.bonusMinutes).toBe(360); // 120 + 240
-  });
-
-  it("allocates split segments to each day's group (single overnight shift)", () => {
-    const allocation = allocateTypeADayBonusMinutes([
-      { id: "split", workerId: "w1", ...overnight, splitBonusAtMidnight: true },
-    ], noHolidays);
-    expect(allocation.get("split")).toBe(270); // 토 60 + 일 210
-  });
-
-  it("shares the Sunday cap between a split overnight's tail and a Sunday-starting shift", () => {
-    // split 토→일(일 세그먼트 3.5h) + 같은 근무자 일요일 08:00~16:00 활동지원(일 4h).
-    // 일요일 그룹 캡 4h: 자정 세그먼트(210) 우선 → 잔여 30분만 일요일 근무에 인정.
-    const allocation = allocateTypeADayBonusMinutes([
-      { id: "split", workerId: "w1", ...overnight, splitBonusAtMidnight: true },
-      { id: "sunday", workerId: "w1", date: SUN, startTime: "08:00", endTime: "16:00",
-        service: "활동지원", isOvernightEnd: false },
-    ], noHolidays);
-    expect(allocation.get("split")).toBe(270);  // 토 60 + 일 210
-    expect(allocation.get("sunday")).toBe(30);  // 일요일 잔여 캡
-  });
-
-  it("keeps non-split shifts lumped on the start day even alongside a split shift", () => {
-    // 같은 근무자에 non-split 토→일 근무를 추가하면 시작일(토) 그룹에서 합산 캡을 받는다.
-    const allocation = allocateTypeADayBonusMinutes([
-      { id: "nonsplit", workerId: "w1", ...overnight },
-    ], noHolidays);
-    expect(allocation.get("nonsplit")).toBe(240); // 시작일 합산 캡 4h
-  });
-});
-
-describe("applyTypeADayBonusContext", () => {
-  const HOLIDAY = "2026-06-06";
-  const holidays = new Set([HOLIDAY]);
-
-  it("reduces the preview bonus by the same-day 활동지원 recognition and rebuilds the label", () => {
-    const target = {
-      date: HOLIDAY,
-      startTime: "15:00",
-      endTime: "19:00",
-      service: "자부담",
+  it("rounds 자부담 stored time to the same 30-minute grid as 활동지원", () => {
+    // 자부담은 활동지원과 계산식이 같으므로(휴게 공제 없음 + 가산 일 4h 캡 공유)
+    // 청구 시간 격자도 같다. 예전에는 자부담만 55분처럼 격자를 벗어난 값이 저장됐다.
+    const input = {
+      date: "2026-06-08",
+      startTime: "09:15",
+      endTime: "10:10",
       isOvernightEnd: false,
-      workerId: "worker-1",
     };
-    const base = calcWork(target, holidays);
-    expect(base.bonusMinutes).toBe(120); // 단독이면 공휴일 4h * 0.5
+    const selfPay = calcWork({ ...input, service: "자부담" }, new Set());
+    const activeSupport = calcWork({ ...input, service: "활동지원" }, new Set());
 
-    const adjusted = applyTypeADayBonusContext(base, target, [{
-      id: "support",
-      workerId: "worker-1",
-      date: HOLIDAY,
-      startTime: "09:00",
-      endTime: "15:00",
-      service: "활동지원",
-    }], holidays);
-
-    expect(adjusted.bonusMinutes).toBe(60);
-    expect(adjusted.totalHours).toBe(5);
-    expect(adjusted.label).toBe("기본 4h + 가산 1h = 총 5h");
+    expect(selfPay.effectiveMinutes).toBe(60);
+    expect(selfPay.effectiveHours).toBe(1);
+    expect(selfPay).toEqual(activeSupport); // 같은 근무면 두 서비스 계산이 완전히 일치한다
+    expect(getCalendarDisplayHours("자부담", selfPay.effectiveHours)).toBe(1);
   });
 
-  it("excludes the schedule itself when editing (same id in context)", () => {
-    const target = {
-      id: "self-pay",
-      date: HOLIDAY,
-      startTime: "15:00",
-      endTime: "19:00",
-      service: "자부담",
+  it("rounds the 자부담 holiday bonus base too, matching 활동지원", () => {
+    // 공휴일 가산은 반올림된 실근로 기준이라, 기본시간과 가산이 같은 격자에서 나온다.
+    // (16:50~17:10 = 20분 → 격자 30분 → 가산 30분 × 0.5 = 15분)
+    const input = {
+      date: "2026-06-08",
+      startTime: "16:50",
+      endTime: "17:10",
       isOvernightEnd: false,
-      workerId: "worker-1",
     };
-    const base = calcWork(target, holidays);
-    const adjusted = applyTypeADayBonusContext(base, target, [{
-      id: "self-pay",
-      workerId: "worker-1",
-      date: HOLIDAY,
-      startTime: "15:00",
-      endTime: "19:00",
-      service: "자부담",
-    }], holidays);
+    const holidays = new Set(["2026-06-08"]);
+    const selfPay = calcWork({ ...input, service: "자부담" }, holidays);
 
-    expect(adjusted.bonusMinutes).toBe(120); // 자기 자신은 한도를 소모하지 않음
-  });
-
-  it("returns the original result for non TYPE_A services", () => {
-    const target = {
-      date: HOLIDAY,
-      startTime: "09:00",
-      endTime: "12:00",
-      service: "방문요양",
-      isOvernightEnd: false,
-      workerId: "worker-1",
-    };
-    const base = calcWork(target, holidays);
-    expect(applyTypeADayBonusContext(base, target, [], holidays)).toBe(base);
+    expect(selfPay.effectiveMinutes).toBe(30);
+    expect(selfPay.bonusMinutes).toBe(15);
+    expect(selfPay).toEqual(calcWork({ ...input, service: "활동지원" }, holidays));
   });
 });
+
 
 describe("calcBreakMinutes (돌봄코치·일용근로 휴게 공제 비례 확장)", () => {
   it("keeps the existing staircase up to 13h", () => {
