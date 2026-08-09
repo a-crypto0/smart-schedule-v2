@@ -3,33 +3,8 @@
 "use client";
 import type { Schedule, Client, Holiday, Worker } from "@/types";
 export { lookupUnitPrice } from "@/domain/voucher/voucherPricing";
-
-export interface ServiceRow {
-  service: string;
-  usedHours: number;
-  bonusHours: number;
-  limitHours: number | undefined;
-  carryoverHours: number;
-  복지부Base: number;
-  extendedDeduction: number;               // 주간활동 확장형 — 활동지원 한도에서 차감된 시간
-  holidayBonusHours: number;               // 서울시 명절 추가 — 명절 달 활동지원 한도에 더한 시간
-  effectiveLimitHours: number | undefined;
-  annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
-  totalCost: number;
-  workerBreakdown: Record<string, number>;      // workerName → hours (effectiveHours + bonusHours)
-  workerBonusBreakdown: Record<string, number>; // workerName → 가산(추가 수당) 시간만
-  nextCarryover: number;                   // 활동지원 복지부 다음달 이월 예상
-  visitCount: number;                      // LTC 방문 횟수
-}
-
-export interface ClientSummary {
-  client: Client;
-  totalUsed: number;
-  totalBonus: number;
-  totalCount: number;
-  totalCost: number;
-  services: ServiceRow[];
-}
+// 현황 표의 행 타입은 그 값을 만드는 업무 규칙과 같은 곳(domain)에 산다.
+export type { ServiceRow, ClientSummary } from "@/domain/client/clientMonthSummary";
 
 export interface Props {
   // 구독 중인 월 범위(±1일 포함) 근무 전체 — 월말 익일 근무의 자정 분할 귀속을 위해
