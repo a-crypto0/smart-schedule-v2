@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+// src/features/calendar/components/useUndoStack.test.tsx
+// 실행취소 스택은 서버 쓰기 경로를 거치므로 실패할 수 있다. 실패했을 때 스택을 복구하지
+// 않으면 사용자는 되돌리기를 영영 잃는다 — 그 복구 경로와 Ctrl+Z 억제 조건을 고정한다.
+import { act, render } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Schedule } from "@/types";
+
+const saveSchedule = vi.hoisted(() => vi.fn(async (_data: Record<string, unknown>, _id?: string) => {}));
+
+vi.mock("@/services/schedule.service", () => ({ saveSchedule }));
+vi.mock("@/services/todo.service", () => ({ saveTodo: vi.fn(async () => {}) }));
+vi.mock("react-hot-toast", () => ({
+  default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+}));
+
+import { useUndoStack } from "@/features/calendar/components/useUndoStack";
+
+const BEFORE = {
+  id: "s1",
+  date: "2026-08-03",
+  clientId: "c1",
+  clientName: "대상자",
+  service: "활동지원",
+  workerId: "w1",
+  workerName: "인력",
+  startTime: "09:00",
+  endTime: "12:00",
+  hours: 3,
+} as Schedule;
+
+type Hook = ReturnType<typeof useUndoStack>;
+
+function renderHook(isAnyModalOpen = false) {
+  const captured = { current: null as Hook | null };
+  function Probe() {
+    captured.current = useUndoStack({ user: { uid: "u1" }, canWrite: true, isAnyModalOpen });
+    return null;
+  }
+  render(<Probe />);
+  return captured;
+}
+
+beforeEach(() => {
+  saveSchedule.mockClear();
+  saveSchedule.mockResolvedValue(undefined);
+});
+
+describe("useUndoStack", () => {
+  it("되돌리기에 성공하면 스택에서 빠진다", async () => {
+    const hook = renderHook();
+    await act(async () => { hook.current!.pushUndo({ kind: "schedule", before: BEFORE }); });
+    expect(hook.current!.undoCount).toBe(1);
+
+    await act(async () => { await hook.current!.handleUndo(); });
+
+    expect(saveSchedule).toHaveBeenCalledTimes(1);
+    // 편집 직전 문서 전체가 아니라 쓰기 계약 필드만 보낸다(서버가 시간·가산을 재산출).
+    expect(saveSchedule.mock.calls[0][0]).toMatchObject({ date: "2026-08-03", startTime: "09:00" });
+    expect(saveSchedule.mock.calls[0][1]).toBe("s1");
+    expect(hook.current!.undoCount).toBe(0);
+  });
+
+  it("되돌리기가 서버에서 거부되면 스택을 복구해 다시 시도할 수 있게 한다", async () => {
+    saveSchedule.mockRejectedValueOnce(new Error("schedule-overlap"));
+    const hook = renderHook();
+    await act(async () => { hook.current!.pushUndo({ kind: "schedule", before: BEFORE }); });
+
+    await act(async () => { await hook.current!.handleUndo(); });
+
+    // 낙관적 pop 뒤 실패했으므로 되돌아와 있어야 한다.
+    expect(hook.current!.undoCount).toBe(1);
+  });
+
+  it("모달이 열려 있으면 Ctrl+Z를 무시한다 (텍스트 편집 취소와 충돌 방지)", async () => {
+    const hook = renderHook(true);
+    await act(async () => { hook.current!.pushUndo({ kind: "schedule", before: BEFORE }); });
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true }));
+    });
+
+    expect(saveSchedule).not.toHaveBeenCalled();
+    expect(hook.current!.undoCount).toBe(1);
+  });
+
+  it("입력란에 포커스가 있으면 Ctrl+Z를 무시한다", async () => {
+    const hook = renderHook();
+    await act(async () => { hook.current!.pushUndo({ kind: "schedule", before: BEFORE }); });
+
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true }));
+    });
+
+    expect(saveSchedule).not.toHaveBeenCalled();
+    input.remove();
+  });
+
+  it("Ctrl+Z로 되돌리기가 실행된다", async () => {
+    const hook = renderHook();
+    await act(async () => { hook.current!.pushUndo({ kind: "schedule", before: BEFORE }); });
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true }));
+    });
+
+    expect(saveSchedule).toHaveBeenCalledTimes(1);
+  });
+});
