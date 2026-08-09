@@ -1,4 +1,4 @@
-// src/components/settings/PatternList.tsx
+// src/features/settings/components/PatternList.tsx
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";

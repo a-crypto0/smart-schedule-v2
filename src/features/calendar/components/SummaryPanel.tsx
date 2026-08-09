@@ -1,4 +1,4 @@
-// src/components/calendar/SummaryPanel.tsx
+// src/features/calendar/components/SummaryPanel.tsx
 // 현황 패널 — 역할에 따라 워커/매니저 뷰로 분기하는 얇은 디스패처.
 "use client";
 import { useAuth } from "@/lib/auth-context";

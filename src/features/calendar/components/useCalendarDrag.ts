@@ -1,4 +1,4 @@
-// src/components/calendar/useCalendarDrag.ts
+// src/features/calendar/components/useCalendarDrag.ts
 // 달력 드래그(근무/할일/주거코치 이동·복사) 오케스트레이션을 UnifiedCalendar에서 분리한 훅.
 // 로직 무변 — 겹침·일일한도·연간한도 재검증 후 서버 쓰기 경로로 저장한다.
 "use client";

@@ -1,4 +1,4 @@
-// src/app/signup/page.tsx
+// src/features/access/SignupPage.tsx
 "use client";
 import { useId, useState } from "react";
 import Link from "next/link";

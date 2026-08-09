@@ -1,4 +1,4 @@
-// src/components/calendar/summary/summaryShared.tsx
+// src/features/calendar/components/summary/summaryShared.tsx
 // SummaryPanel에서 분리한 공용 타입·포맷·소품(현황 패널 워커/매니저 뷰가 공유). 동작 불변.
 "use client";
 import { LTC_RATE_SERVICES } from "@/constants";

@@ -1,4 +1,4 @@
-// src/utils/matrix.ts
+// src/features/calendar/components/helpers/matrix.ts
 // 매트릭스(표) 뷰 데이터 빌더 — 행=사람(지원인력 또는 대상자), 열=날짜.
 // 엑셀 근무표의 "한 사람의 한 달을 한 줄로" 보기를 재현한다.
 import type { Schedule } from "@/types";

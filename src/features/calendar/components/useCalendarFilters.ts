@@ -1,4 +1,4 @@
-// src/components/calendar/useCalendarFilters.ts
+// src/features/calendar/components/useCalendarFilters.ts
 // 달력 필터·레이어 상태(대상자/근무자 필터, 근무·할일·주거코치 레이어)를
 // UnifiedCalendar에서 분리한 훅. 순수 상태 소유 — 파생 로직은 컴포넌트에 남는다.
 "use client";

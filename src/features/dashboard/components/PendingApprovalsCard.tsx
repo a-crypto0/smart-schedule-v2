@@ -1,4 +1,4 @@
-// src/components/dashboard/PendingApprovalsCard.tsx
+// src/features/dashboard/components/PendingApprovalsCard.tsx
 // 관리자 대시보드 알림 — 가입 승인 대기자가 있으면 카드로 노출한다.
 // 설정→계정 탭을 열어야만 발견되던 사각지대를 해소한다. 대기 0명이면 아무것도 렌더하지 않는다.
 "use client";

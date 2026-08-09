@@ -1,4 +1,4 @@
-// src/components/calendar/ScheduleImportPanel.tsx
+// src/features/calendar/components/ScheduleImportPanel.tsx
 // 근무 CSV 일괄 등록 — 엑셀에서 만든 근무표를 그대로 올리는 경로.
 // 파일 선택 → 형식·이름 검증(CsvErrorList) → 겹침 사전 검사 → 미리보기 → 등록.
 "use client";

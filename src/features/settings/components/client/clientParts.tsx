@@ -1,4 +1,4 @@
-// src/components/settings/client/clientParts.tsx
+// src/features/settings/components/client/clientParts.tsx
 // ClientList에서 분리한 공용 소품(편집기·상세·목록이 공유). 순수 표시/포맷 위주.
 "use client";
 import { hasRole } from "@/domain/access/roles";

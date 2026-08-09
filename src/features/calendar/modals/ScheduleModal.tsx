@@ -1,4 +1,4 @@
-// src/components/modals/ScheduleModal.tsx
+// src/features/calendar/modals/ScheduleModal.tsx
 "use client";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/Modal";

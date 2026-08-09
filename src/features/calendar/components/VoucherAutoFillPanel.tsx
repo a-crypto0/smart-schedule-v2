@@ -1,4 +1,4 @@
-// src/components/calendar/VoucherAutoFillPanel.tsx
+// src/features/calendar/components/VoucherAutoFillPanel.tsx
 // 바우처 조정 제안 — 이미 로드된 그 달 근무를 3개 바우처(활동지원=시간, 장기요양=금액,
 // 돌봄코치=시간·연간+월60h)와 대조해 부족/잔여를 계산하고, 과거 조정 이력대로 근무 추가를,
 // 초과 시 대상자별 전략(자부담 전환 / 여유 바우처 재배치 / 축소)을 제안한다.

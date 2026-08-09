@@ -1,4 +1,4 @@
-// src/utils/coachAutoRoster.ts
+// src/domain/coach/coachAutoRoster.ts
 // 주거코치 연차 자동배치 — 근무표 초안 + 연차 사용 날짜를 넣으면, 연차로 비는 근무를
 // "같은 조(team) 안에서" 다른 코치에게 자동 배정해 공백을 메운다.
 //

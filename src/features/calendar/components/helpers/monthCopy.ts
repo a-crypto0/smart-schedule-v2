@@ -1,4 +1,4 @@
-// src/utils/monthCopy.ts
+// src/features/calendar/components/helpers/monthCopy.ts
 // 지난달 근무표 복사 — 엑셀의 "지난달 시트 복사" 워크플로 대체.
 // 날짜는 주차+요일 정렬로 대응시킨다: 지난달 2번째 월요일 → 이번 달 2번째 월요일.
 // 대응 날짜가 없는 주차(예: 5번째 금요일)는 건너뛰고, 겹침은 기존 패턴 적용과 같은 규칙으로 건너뛴다.

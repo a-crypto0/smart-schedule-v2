@@ -1,4 +1,4 @@
-// src/components/calendar/PatternApplyPanel.tsx
+// src/features/calendar/components/PatternApplyPanel.tsx
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";

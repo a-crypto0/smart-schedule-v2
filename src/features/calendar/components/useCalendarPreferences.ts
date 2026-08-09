@@ -1,4 +1,4 @@
-// src/components/calendar/useCalendarPreferences.ts
+// src/features/calendar/components/useCalendarPreferences.ts
 // 달력 화면의 뷰 설정(뷰 모드·카드 색·범례·현황 패널·드래그 힌트) + localStorage 영속을
 // UnifiedCalendar에서 분리한 훅(동작 불변). 반환 식별자는 종전과 동일해 렌더 코드는 안 바뀐다.
 "use client";

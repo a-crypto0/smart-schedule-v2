@@ -1,4 +1,4 @@
-// src/utils/workCalculation.ts
+// src/domain/schedule/workCalculation.ts
 // 근무 계산 엔진 — 가산 수당, 휴게시간 공제, 날짜 분할
 
 const BREAK_SERVICES = new Set(["돌봄코치", "일용근로"]);

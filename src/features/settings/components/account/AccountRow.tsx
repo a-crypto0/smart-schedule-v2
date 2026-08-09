@@ -1,4 +1,4 @@
-// src/components/settings/account/AccountRow.tsx
+// src/features/settings/components/account/AccountRow.tsx
 // AccountList에서 분리한 계정 목록 한 행(역할 인라인 편집·수정·비번초기화·활성 토글). 동작 불변.
 "use client";
 import { useState } from "react";

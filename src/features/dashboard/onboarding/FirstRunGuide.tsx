@@ -1,4 +1,4 @@
-// src/components/onboarding/FirstRunGuide.tsx
+// src/features/dashboard/onboarding/FirstRunGuide.tsx
 // 첫 로그인 1회성 안내 — 고령 사용자를 위한 짧고 큰 글씨의 단계 카드.
 // localStorage("onboardingSeen") 플래그로 1회만 노출(InstallPrompt와 동일 패턴).
 // 역할별로 내용이 다르다(지원인력=조회 중심, 관리/복지사=근무 만들기 중심).

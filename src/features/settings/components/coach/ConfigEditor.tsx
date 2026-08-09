@@ -1,4 +1,4 @@
-// src/components/settings/coach/ConfigEditor.tsx
+// src/features/settings/components/coach/ConfigEditor.tsx
 // HouseCoachRosterPanel에서 분리한 근무 코드 프리셋 + 코치별 급여 파라미터 편집(admin 전용). 동작 불변.
 "use client";
 import { useState, useEffect } from "react";

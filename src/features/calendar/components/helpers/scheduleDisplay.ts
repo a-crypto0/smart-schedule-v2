@@ -1,4 +1,4 @@
-// src/utils/scheduleDisplay.ts
+// src/features/calendar/components/helpers/scheduleDisplay.ts
 // 일정 카드의 이름 표시 모드 — 보는 사람의 문맥에 따라 대상자/지원인력을 선택한다.
 
 import type { Schedule } from "@/types";

@@ -1,4 +1,4 @@
-// src/components/calendar/ServiceLegend.tsx
+// src/features/calendar/components/ServiceLegend.tsx
 // 달력 색상 범례 — 이번 달에 표시 중인 서비스의 약어 배지와 보조 레이어 색을 안내한다.
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
 

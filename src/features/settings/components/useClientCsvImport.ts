@@ -1,4 +1,4 @@
-// src/components/settings/useClientCsvImport.ts
+// src/features/settings/components/useClientCsvImport.ts
 // ClientList의 CSV 대량 등록 로직(파싱 미리보기 → 배치 등록 → 템플릿 다운로드)을
 // 분리한 훅. 동작은 ClientList에 있던 구현을 그대로 옮긴 것이다.
 "use client";

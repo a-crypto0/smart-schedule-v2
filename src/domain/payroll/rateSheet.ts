@@ -1,4 +1,4 @@
-// src/utils/rateSheet.ts
+// src/domain/payroll/rateSheet.ts
 // 월별 시급(단가) 스냅샷의 값 해석 — 급여/자부담 공용
 
 export interface RateSheetValues {

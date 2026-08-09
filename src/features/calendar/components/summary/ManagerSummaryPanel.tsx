@@ -1,4 +1,4 @@
-// src/components/calendar/summary/ManagerSummaryPanel.tsx
+// src/features/calendar/components/summary/ManagerSummaryPanel.tsx
 // 관리(사회복지사/관리자) 현황 뷰 — 대상자별 한도·바우처 현황. SummaryPanel에서 분리(동작 불변).
 "use client";
 import { useMemo, useEffect, useState } from "react";

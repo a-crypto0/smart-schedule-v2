@@ -1,4 +1,4 @@
-// src/app/api/holidays/route.ts
+// src/server/routes/holidays.ts
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";

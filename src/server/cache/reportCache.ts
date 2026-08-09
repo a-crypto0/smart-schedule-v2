@@ -1,4 +1,4 @@
-// src/lib/reportCache.ts
+// src/server/cache/reportCache.ts
 // 급여/자부담 집계 서버 캐시.
 // 패널이 월 전체 schedules(최대 수천 건)를 매번 직접 구독하던 것을, 서버가 한 번
 // 계산해 `reportCaches` 문서에 담아두고 패널은 요약 1건만 받도록 바꾼다.

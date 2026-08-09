@@ -1,4 +1,4 @@
-// src/components/settings/PatternModal.tsx
+// src/features/settings/components/PatternModal.tsx
 "use client";
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";

@@ -1,4 +1,4 @@
-// src/components/calendar/cards/ScheduleCard.tsx
+// src/features/calendar/components/cards/ScheduleCard.tsx
 import { memo } from "react";
 import { SERVICE_ABBR } from "@/constants";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";

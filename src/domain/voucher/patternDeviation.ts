@@ -1,4 +1,4 @@
-// src/utils/patternDeviation.ts
+// src/domain/voucher/patternDeviation.ts
 // 패턴 이탈(조정) 감지 — 스키마 변경 없이 "이 근무가 활성 패턴과 일치하는가"를 동적으로 판정한다.
 //
 // 목적:

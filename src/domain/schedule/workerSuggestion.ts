@@ -1,4 +1,4 @@
-// src/utils/workerSuggestion.ts
+// src/domain/schedule/workerSuggestion.ts
 // 자동 배치 추천 — 순수 함수 (Firebase 의존성 없음)
 //
 // 근무 생성 시 "어떤 지원인력을 배정할지"를 추천한다.

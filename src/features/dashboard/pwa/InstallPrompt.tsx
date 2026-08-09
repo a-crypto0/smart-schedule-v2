@@ -1,4 +1,4 @@
-// src/components/pwa/InstallPrompt.tsx
+// src/features/dashboard/pwa/InstallPrompt.tsx
 // 홈 화면 설치 안내 — Android는 네이티브 설치 프롬프트, iOS Safari는 수동 안내.
 // 이미 설치(standalone)되었거나 사용자가 닫은 경우 표시하지 않는다.
 "use client";

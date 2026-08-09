@@ -1,4 +1,4 @@
-// src/utils/coachPayroll.ts
+// src/domain/payroll/coachPayroll.ts
 // 주거코치(야간 격일제) 근무 시간·급여 계산 — 운영 엑셀 근무표의 산식을 그대로 이식.
 //
 // 격일제 특성상 일반 근무 규칙과 다른 점:

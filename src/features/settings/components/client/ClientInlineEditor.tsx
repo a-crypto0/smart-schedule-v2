@@ -1,4 +1,4 @@
-// src/components/settings/client/ClientInlineEditor.tsx
+// src/features/settings/components/client/ClientInlineEditor.tsx
 // ClientList에서 분리한 대상자 편집 폼(이름·담당자·한도·바우처·이월). 동작 불변.
 "use client";
 import { useState } from "react";

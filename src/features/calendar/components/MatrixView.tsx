@@ -1,4 +1,4 @@
-// src/components/calendar/MatrixView.tsx
+// src/features/calendar/components/MatrixView.tsx
 // 매트릭스(표) 뷰 — 행=사람(지원인력/대상자), 열=날짜. 엑셀 근무표와 같은 배치.
 // 첫 열은 sticky로 고정하고 가로 스크롤한다. 셀의 근무를 누르면 편집 모달이 열린다.
 "use client";

@@ -1,4 +1,4 @@
-// src/app/change-password/page.tsx
+// src/features/access/ChangePasswordPage.tsx
 "use client";
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";

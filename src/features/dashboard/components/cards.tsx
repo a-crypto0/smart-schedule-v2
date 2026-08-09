@@ -1,4 +1,4 @@
-// src/components/dashboard/cards.tsx
+// src/features/dashboard/components/cards.tsx
 // DashboardView에서 분리한 카드 소품(대상자/근무/할일/스탯). 순수 표시. 동작 불변.
 "use client";
 import Link from "next/link";

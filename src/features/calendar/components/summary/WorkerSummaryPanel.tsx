@@ -1,4 +1,4 @@
-// src/components/calendar/summary/WorkerSummaryPanel.tsx
+// src/features/calendar/components/summary/WorkerSummaryPanel.tsx
 // 지원인력(worker) 현황 뷰 — 본인 이번 달 근무/급여. SummaryPanel에서 분리(동작 불변).
 "use client";
 import { useMemo } from "react";

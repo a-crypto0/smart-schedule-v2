@@ -1,4 +1,4 @@
-// src/components/calendar/MonthCopyPanel.tsx
+// src/features/calendar/components/MonthCopyPanel.tsx
 // 지난달 복사 — 엑셀의 "지난달 시트 복사" 워크플로 대체.
 // 지난달 근무를 주차+요일 정렬로 이번 달에 전개하고, 겹침·주차 소멸은 건너뛴 뒤 미리보기로 보여준다.
 "use client";
