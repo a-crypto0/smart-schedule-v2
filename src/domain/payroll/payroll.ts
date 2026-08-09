@@ -1,3 +1,11 @@
+// src/domain/payroll/payroll.ts
+// 급여 계산 — 시간 산수는 domain/schedule/timeMath를 공유한다(예전에는 같은 함수를 따로 구현).
+import {
+  isSundayDate,
+  nightMinutes,
+  splitAtMidnight,
+  type TimeSegment,
+} from "@/domain/schedule/timeMath";
 import type { HouseCoachDayType, HouseCoachShift, Schedule } from "@/types";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import { calcBreakMinutes } from "@/domain/schedule/workCalculation";
@@ -11,12 +19,9 @@ import { calcAmount, resolveRate, type RateSheetValues } from "@/domain/payroll/
 
 const PAYROLL_SCHEDULE_SERVICES = new Set(["돌봄코치", "일용근로"]);
 
-interface PayrollSegment {
-  date: string;
-  startMin: number;
-  endMin: number;
-  rawMinutes: number;
-}
+// 급여 계산이 쓰는 구간 = timeMath의 자정 분할 결과. 예전에는 같은 모양을 따로 정의하고
+// 분할 로직까지 복제하고 있었다.
+type PayrollSegment = TimeSegment;
 
 /** 주거코치 work 근무의 원시 시간(분) — 코치 월급여(coachPayroll)가 근무 단위로 재계산할 때 쓴다 */
 export interface CoachWorkMinutes {
@@ -70,53 +75,6 @@ export interface PayrollSummary {
   monthHolidayDates: string[];
 }
 
-function toMinutes(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-function nextDate(date: string): string {
-  const [year, month, day] = date.split("-").map(Number);
-  const value = new Date(Date.UTC(year, month - 1, day + 1));
-  return value.toISOString().slice(0, 10);
-}
-
-function overlap(aStart: number, aEnd: number, bStart: number, bEnd: number): number {
-  return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
-}
-
-function splitAtMidnight(
-  date: string,
-  startTime: string,
-  endTime: string,
-  isOvernightEnd: boolean,
-): PayrollSegment[] {
-  const startMin = toMinutes(startTime);
-  const endMin = toMinutes(endTime);
-  if (!isOvernightEnd) {
-    return [{ date, startMin, endMin, rawMinutes: Math.max(0, endMin - startMin) }];
-  }
-
-  const segments: PayrollSegment[] = [];
-  if (startMin < 1440) {
-    segments.push({ date, startMin, endMin: 1440, rawMinutes: 1440 - startMin });
-  }
-  if (endMin > 0) {
-    segments.push({ date: nextDate(date), startMin: 0, endMin, rawMinutes: endMin });
-  }
-  return segments;
-}
-
-function nightMinutes(segment: PayrollSegment): number {
-  return overlap(segment.startMin, segment.endMin, 1320, 1440)
-    + overlap(segment.startMin, segment.endMin, 0, 360);
-}
-
-function isSunday(date: string): boolean {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(year, month - 1, day).getDay() === 0;
-}
-
 function roundHours(hours: number): number {
   return Math.round(hours * 100) / 100;
 }
@@ -128,8 +86,8 @@ function hours(minutes: number): number {
 function premiumMinutes(segments: PayrollSegment[], holidaySet: Set<string>, breakMinutes: number) {
   const totalRawMinutes = segments.reduce((sum, segment) => sum + segment.rawMinutes, 0);
   return segments.reduce((acc, segment) => {
-    acc.night += nightMinutes(segment) * 0.5;
-    if (holidaySet.has(segment.date) || isSunday(segment.date)) {
+    acc.night += nightMinutes(segment.startMin, segment.endMin) * 0.5;
+    if (holidaySet.has(segment.date) || isSundayDate(segment.date)) {
       const allocatedBreak = totalRawMinutes > 0
         ? breakMinutes * (segment.rawMinutes / totalRawMinutes)
         : 0;

@@ -1,5 +1,13 @@
 // src/domain/schedule/workCalculation.ts
 // 근무 계산 엔진 — 가산 수당, 휴게시간 공제, 날짜 분할
+// 시간 산수(파싱·겹침·야간대·자정 분할)는 timeMath가 담당한다.
+import {
+  isSundayDate,
+  nightMinutes,
+  splitAtMidnight,
+  toMinutes,
+  type TimeSegment,
+} from "@/domain/schedule/timeMath";
 
 const BREAK_SERVICES = new Set(["돌봄코치", "일용근로"]);
 const NO_BONUS_SERVICES = new Set(["시니어", "주간활동", "데이케어"]);
@@ -54,30 +62,10 @@ function roundHoursToOneDecimal(hours: number): number {
 
 // ── 내부 헬퍼 ──────────────────────────────────────────────────────────────
 
-function toMin(t: string): number {
-  const [h, m] = t.split(":").map(Number);
-  return h * 60 + m;
-}
-
 /** 분 → "Xh" 또는 "X.Yh" (소수점 1자리) */
 export function fmtH(min: number): string {
   const h = Math.round(min * 10 / 60) / 10;
   return h % 1 === 0 ? `${h}h` : `${h.toFixed(1)}h`;
-}
-
-function nextDayStr(date: string): string {
-  const [y, mo, d] = date.split("-").map(Number);
-  const dt = new Date(y, mo - 1, d + 1);
-  return [
-    dt.getFullYear(),
-    String(dt.getMonth() + 1).padStart(2, "0"),
-    String(dt.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-export function isSundayDate(date: string): boolean {
-  const [y, mo, d] = date.split("-").map(Number);
-  return new Date(y, mo - 1, d).getDay() === 0;
 }
 
 /**
@@ -94,16 +82,6 @@ export function ltcVisitSurchargeFactor(
   if (holidaySet.has(date)) return 1.5; // 공휴일 우선
   if (isSundayDate(date)) return 1.3;
   return 1;
-}
-
-/** 두 구간의 겹침 길이 */
-function overlap(a: number, b: number, c: number, d: number): number {
-  return Math.max(0, Math.min(b, d) - Math.max(a, c));
-}
-
-/** 야간 구간(22:00-24:00, 00:00-06:00) 내 분 수 */
-function calcNightMinutes(startMin: number, endMin: number): number {
-  return overlap(startMin, endMin, 1320, 1440) + overlap(startMin, endMin, 0, 360);
 }
 
 // ── 휴게시간 공제 ──────────────────────────────────────────────────────────
@@ -125,47 +103,17 @@ export function calcBreakMinutes(rawMin: number, service: string): number {
   return 30 * Math.floor((rawMin + 30) / 270);
 }
 
-// ── 날짜 분할 ──────────────────────────────────────────────────────────────
-
-interface DaySegment {
-  date: string;
-  startMin: number; // 0–1440
-  endMin: number;   // 0–1440 (1440 = 익일 00:00)
-  rawMin: number;
-}
-
-function splitAtMidnight(
-  date: string,
-  startTime: string,
-  endTime: string,
-  isOvernightEnd: boolean,
-): DaySegment[] {
-  const startMin = toMin(startTime);
-  const endMin = toMin(endTime);
-
-  if (!isOvernightEnd) {
-    return [{ date, startMin, endMin, rawMin: Math.max(0, endMin - startMin) }];
-  }
-
-  const segs: DaySegment[] = [];
-  const seg1Raw = 1440 - startMin;
-  if (seg1Raw > 0) segs.push({ date, startMin, endMin: 1440, rawMin: seg1Raw });
-  const seg2Raw = endMin;
-  if (seg2Raw > 0) segs.push({ date: nextDayStr(date), startMin: 0, endMin, rawMin: seg2Raw });
-  return segs;
-}
-
 // ── 세그먼트별 가산 분 계산 ─────────────────────────────────────────────────
 
 function calcSegmentBonusMinutes(
-  seg: DaySegment,
+  seg: TimeSegment,
   service: string,
   holidaySet: Set<string>,
   effectiveSegMin: number,
 ): number {
   if (NO_BONUS_SERVICES.has(service)) return 0;
 
-  const nightMin = calcNightMinutes(seg.startMin, seg.endMin);
+  const nightMin = nightMinutes(seg.startMin, seg.endMin);
   const isHol = holidaySet.has(seg.date);
   const isSun = isSundayDate(seg.date);
 
@@ -210,14 +158,14 @@ interface SegmentBonus {
 /** 세그먼트별 가산 분 (자정 넘김이면 시작일·익일 두 세그먼트로 분리) */
 function calcSegmentBonuses(input: WorkCalcInput, holidaySet: Set<string>): SegmentBonus[] {
   const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
-  const totalRaw = segs.reduce((s, seg) => s + seg.rawMin, 0);
+  const totalRaw = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
   // 휴게 공제는 근무 전체(raw 합계) 기준으로 산정된 뒤, 휴일 가산 계산을 위해
   // 세그먼트별 raw 비율로 안분한다(단일 세그먼트면 그대로 raw - 휴게).
   const breakMin = calcBreakMinutes(totalRaw, input.service);
   const roundBonusBase = HALF_HOUR_ROUNDING_SERVICES.has(input.service);
   return segs.map((seg) => {
     const rawEffectiveSegMin = totalRaw > 0
-      ? seg.rawMin - breakMin * (seg.rawMin / totalRaw)
+      ? seg.rawMinutes - breakMin * (seg.rawMinutes / totalRaw)
       : 0;
     // 활동지원은 기본시간을 0.5h 단위로 반올림하므로(calcWork), 휴일/일요일 가산도
     // 같은 반올림된 실근무 기준으로 계산해 가산이 기본시간과 정합되게 한다.
@@ -315,7 +263,7 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
     input.date, input.startTime, input.endTime, input.isOvernightEnd,
   );
 
-  const rawMinutes = segs.reduce((s, seg) => s + seg.rawMin, 0);
+  const rawMinutes = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
   const breakMinutes = calcBreakMinutes(rawMinutes, input.service);
   const unroundedEffectiveMinutes = rawMinutes - breakMinutes;
   const effectiveMinutes = HALF_HOUR_ROUNDING_SERVICES.has(input.service)
@@ -412,7 +360,7 @@ export function allocateTypeADayBonusMinutes(
       pushUnit(`${schedule.workerId}|${schedule.date}`, {
         scheduleId: schedule.id,
         service: schedule.service,
-        startMin: toMin(schedule.startTime),
+        startMin: toMinutes(schedule.startTime),
         uncappedMin: segments.reduce((s, seg) => s + seg.bonusMin, 0),
       });
     }

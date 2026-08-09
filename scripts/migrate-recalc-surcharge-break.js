@@ -50,7 +50,10 @@ function buildCredential() {
   );
 }
 
-// ── src/domain/schedule/workCalculation.ts 계산 로직 미러 ─────────────────────
+// ⚠️ 아래 블록은 src/domain/schedule/timeMath.ts + workCalculation.ts의 **미러**다.
+// 이 스크립트는 CommonJS라 TS 모듈을 직접 import할 수 없어 복제가 불가피하다.
+// 원본(특히 자정 분할·야간대·휴게 공제)을 고치면 여기도 함께 고쳐야 한다.
+// 후속 과제: tsx 러너를 도입해 미러를 없앤다(docs/modularization-plan-2026-08-09.md 부록 C).
 
 function toMin(time) {
   const [h, m] = time.split(":").map(Number);
