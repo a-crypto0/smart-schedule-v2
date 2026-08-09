@@ -1,15 +1,33 @@
 # 일정 도메인 명세
 
-- 버전: 1.1.0
-- 코드: `src/domain/schedule`, `src/app/api/schedules`, `src/services/schedule.service.ts`
+- 버전: 1.2.0
+- 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/scheduleTransaction.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
 서버가 입력 시간·overnight 불변식, 대상자/지원인력 배정, 동일 인력·대상자 겹침, 서비스별 일일 한도,
 돌봄코치 연간 한도와 활동지원·자부담 가산 배분을 최종 판정한다. 야간 근무는 자정 기준으로 월·연도에
 분할 귀속하며, 보고서 소스 버전은 원본 쓰기와 같은 트랜잭션에서 증가한다.
 
-클라이언트 계산은 빠른 피드백용이며 권한·한도의 신뢰 경계가 아니다. 과거 일정 캐시는 15분 TTL과
-버전 스키마를 사용하고 일정 저장/삭제 직후 제거한다.
+클라이언트 계산은 빠른 피드백용이며 권한·한도의 신뢰 경계가 아니다. 저장 전 검증 조회는 달력 필터가
+아니라 **권한 스코프**(`getValidationClientScope`)를 건다 — Firestore가 목록 쿼리에서 한 문서라도
+규칙에 걸리면 쿼리 전체를 거부하기 때문이다.
 
-주요 회귀 테스트: `scheduleValidation.test.ts`, `scheduleMutation.test.ts`, `monthlyAttribution.test.ts`,
-`workCalculation.test.ts`, `tests/integration/schedules.route.test.ts`.
+## 구성 (1.2.0에서 분해)
+
+| 파일 | 담당 |
+| --- | --- |
+| `timeMath.ts` | 시간 산수 단일 출처 — 파싱·겹침·야간대·자정 분할. 급여(`domain/payroll`)와 공유한다 |
+| `workCalculation.ts` | 실근무·가산 계산. `HALF_HOUR_ROUNDING_SERVICES`(활동지원·자부담)는 **저장값 산출**에 쓰인다 |
+| `typeABonusAllocation.ts` | 가산 일 4h 캡의 (근무자\|날짜) 그룹 키·형제 재배분 차이 |
+| `seniorSessions.ts` | 시니어 회차 집계(시간이 아니라 회차 축) |
+| `scheduleMutation.ts` | 배치 크기·기간·쓰기 상한·락 id·레이트리밋 |
+| `scheduleValidation.ts` / `scheduleFormValidation.ts` | 서버 입력 거부 / 화면 필드 오류 전체 표시 |
+| `workerMonthStats.ts` | 근무자 월 실적(시작일 귀속 — 대상자 한도와 축이 다르다) |
+| `monthlyAttribution.ts` / `monthlyUsage.ts` | 자정·월 경계 귀속 |
+
+`server/schedules/scheduleTransaction.ts`는 트랜잭션 조각을 담는다. Firestore는 **모든 읽기가
+모든 쓰기보다 앞서야** 하므로 함수 이름이 호출 순서를 드러낸다(`read*`/`acquire*` vs `apply*`).
+
+주요 회귀 테스트: `timeMath.test.ts`, `workCalculation.test.ts`, `typeADayBonusCap.test.ts`,
+`scheduleValidation.test.ts`, `scheduleFormValidation.test.ts`, `scheduleMutation.test.ts`,
+`monthlyAttribution.test.ts`, `workerMonthStats.test.ts`, `tests/integration/schedules.route.test.ts`.

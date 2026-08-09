@@ -1,0 +1,334 @@
+# 변경 이력 (브랜치별)
+
+> `CLAUDE.md`에서 옮긴 기록이다. 그 문서는 **지금 어떤 상태인가**만 담고,
+> **어떻게 여기까지 왔는가**는 여기에 남긴다. 브랜치가 병합될 때마다 위에 덧붙인다.
+>
+> 아래 항목의 파일 경로는 **작성 당시 기준**이라 지금과 다를 수 있다
+> (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
+> 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
+
+## 최근 통합 (claude/gifted-volta-l7HpC → master, 2026-06-09)
+
+codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)으로 두고, 아래 고유 개선을 추가 병합:
+
+- **자부담 = 활동지원 계산식 동일화**(`utils/workCalculation.ts`): `자부담`을 `BREAK_SERVICES`에서 제거(휴게 공제 없음) + `TYPE_A_SERVICES`에 추가(가산 일 4h 캡). `calcWork(자부담) ≡ calcWork(활동지원)`. (⚠ 이때 `HALF_HOUR_ROUNDING_SERVICES`에는 넣지 않아 등식이 실제로는 성립하지 않았다 — 2026-08-09에 해소, 아래 섹션 참조.)
+- **활동지원 이월 연도 경계 처리**(`utils/carryover.ts`): 이월 시작월이 연 후반(예 10월)이면 전년도→당해로 누적. `UnifiedCalendar` 이월 히스토리 로드가 필요 시 전년도 데이터까지 포함.
+- **자동 배치 추천**(`utils/workerSuggestion.ts` + `ScheduleModal`): 해당 시간 배정 가능 여부 + 당일 부하 기준 지원인력 추천(✅/⛔ 칩 UI).
+- **CSV 파서 RFC 4180 준수**(`utils/csv-parser.ts`): 따옴표·이스케이프(`""`)·필드 내 쉼표/줄바꿈/CRLF 처리.
+- 단위 테스트 추가: `carryover`(연도 경계), `csv-parser`, `workerSuggestion`, `workCalculation`(자부담=활동지원).
+- 참고(종결): `api/schedules/route.ts` DELETE 핸들러의 `돌봄코치` 인코딩 깨짐 의혹은 2026-07-04 전수 스캔(U+FFFD·모지바케 패턴 0건)으로 **현재 코드에 존재하지 않음을 확인**. `route.ts:467` 정상 인코딩.
+
+## 멀티롤(겸직 계정) 도입 (claude/jolly-brahmagupta-4za4s1)
+
+주거코치가 지원인력(활동지원)을 겸할 때 계정 2개가 필요하던 문제를 해결. `role` 단일값을 `roles: UserRole[]`로 확장(완전 멀티롤).
+
+- **데이터 모델**: `users.roles` 정본 + `role`(대표) 유지. 신규 헬퍼 `src/utils/roles.ts`. 레거시 `role`-only 문서는 `[role]`로 폴백.
+- **서버 경계**: `/api/schedules`·`/api/patterns`는 `hasRole(worker,"worker")`, `/api/house-coach-shifts`는 `hasRole(coach,"coach")`로 배정 검증. `requireScheduleEditor`/`requireAdmin`은 `roles` 기반. `/api/admin/accounts`는 `roles` 배열을 받음.
+- **교차 이중배정 방지**: 같은 사람의 주거코치 근무(`houseCoachShifts`)와 지원인력 근무(`schedules`)가 시간상 겹치면 양쪽 API에서 거부(교차 컬렉션 overlap 검사 추가).
+- **디렉터리 쿼리/Rules**: `users` 조회를 `roles array-contains[-any]`로 전환. Rules `users.list`는 `resource.data.roles.hasAny([...])`. `firestore.indexes.json`에 `roles(CONTAINS)+isActive` 인덱스 추가.
+- **UI**: 계정 생성/CSV에서 역할 다중 선택(CSV는 `coach/worker`처럼 `/` 구분). 배지/라벨 다중 표시.
+- **검증**: lint·`vitest`(25 files/109 tests)·build·`test:rules`(23 tests)·`smoke:http` 통과.
+- **⚠ 배포 필수 단계**: 새 코드/규칙 배포와 함께 **`npm run migrate:roles`** 를 실행해 기존 `users`에 `roles`를 백필해야 합니다(미실행 시 인력/코치 선택 목록이 비어 보임). 자격증명은 서버와 동일한 `FIREBASE_*` env 사용, `--dry-run` 지원.
+
+## 주간활동(확장형) 폐지 + 디자인 개선 (claude/wizardly-heisenberg-2ik2k1)
+
+- **주간활동(확장형) 서비스 폐지**: SERVICES/SERVICE_ABBR/SERVICE_COLORS, `workCalculation` NO_BONUS, `overlap` FACILITY에서 제거. 대신 대상자 한도(설정→대상자→한도)에서 주간활동 옆 **"확장형" 체크 + 시간 입력**(`clients.주간활동ExtendedHours`) → **활동지원 월 한도에서 자동 차감**(`src/utils/clientLimits.ts`, SummaryPanel 배정/잔여에 반영). 복지부 이월 계산(`carryover.ts`)은 변경하지 않음.
+- **⚠ 배포 필수 단계**: 새 코드 배포 "전에" **`npm run migrate:day-activity-extended`** 실행(미실행 시 기존 확장형 일정의 수정·패턴 적용이 `invalid-schedule-input`으로 거부됨). `schedules`/`patterns`의 service를 `주간활동`으로, `clients.serviceLimits["주간활동(확장형)"]`을 `주간활동ExtendedHours`로 변환. `--dry-run` 지원.
+- **디자인 개선(달력)**: ScheduleCard 색상 반전(연한 틴트 카드+진한 글자+솔리드 약어 배지, `SERVICE_COLOR_STYLES` 대비 ≥4.5:1), 이름 표시 모드(`scheduleDisplay.ts` — worker는 대상자명, 복수 대상자는 "대상자·인력"), 색상 범례(`ServiceLegend`), 아젠다 목록 뷰(`AgendaView`+`utils/agenda.ts`, worker/모바일 기본·localStorage `calendarViewMode` 영속), dnd-kit Mouse/Touch 센서 분리(터치 스크롤 허용, 250ms 롱프레스 드래그), worker `/calendar` 직접 진입 빈 화면 수정.
+- **PWA**: `src/app/manifest.ts`(standalone, start_url=/dashboard) + `public/icons/*`(재생성: `node scripts/generate-pwa-icons.js`, sharp는 Next 동반 의존성) + iOS `appleWebApp` 메타 + 대시보드 `InstallPrompt`(Android beforeinstallprompt / iOS 수동 안내). 서비스 워커는 의도적으로 미도입(인증 HTML 캐싱 리스크) — 오프라인 열람이 필요해지면 Firestore `persistentLocalCache` 또는 serwist를 별도 검토. 스토어 출시가 필요해지면 Capacitor 래핑(4~6주, Apple $99/yr + Play $25)을 별도 프로젝트로 진행.
+- `smoke:http`가 `/manifest.webmanifest`도 점검.
+
+## 디자인 개선 2차 (claude/wizardly-heisenberg-2ik2k1, 2026-06-12)
+
+리서치(Material 3·KWCAG 2.2·토스/Deputy 패턴) 기반 앱 전반 개선. **다크모드는 의도적 제외**(고령 사용자 연구: 인지 성능 저하·글자 후광 — 라이트 기본, 추후 선택 옵션만 검토).
+
+- **모바일 하단 탭 바**: `layout/BottomTabBar.tsx`(+`utils/navigation.ts` getBottomTabs — worker/coach 2탭, admin/staff 3탭), 아이콘+라벨 상시, safe-area 보정, md 이상은 기존 헤더 내비(`hidden md:flex`). 설정 탭바에 우측 페이드 스크롤 단서 + 활성 탭 자동 노출. 로그아웃 확인 모달.
+- **폼 표준**: `.form-input`/`.form-select`(h-11=44px 터치, **text-base=iOS 포커스 줌 방지**)/`.form-label`/`.form-error` + `aria-invalid` 스타일 — 모달/로그인용. 밀집 설정 화면은 `.settings-input`(h-9) 유지(후속 통합 과제). `ui/PasswordInput`(표시 토글), 로그인·비밀번호 변경·모달 3종 htmlFor/id 연결, 한도 모달 필드 단위 오류. `ui/Modal`은 role=dialog + 44px 닫기 + Esc isOpen 게이트 + 80dvh.
+- **글자 크기 설정**: `ui/FontSizeControl`(대시보드 하단 — worker/coach 도달 가능 유일 위치), html[data-font-scale] 112.5%/125% + localStorage `fontScale`, 루트 레이아웃 부트스트랩 스크립트(suppressHydrationWarning). **인쇄는 항상 font-size 100% 고정**(print 블록). px 고정 글자는 text-xs(rem)로 전환 — **예외: ScheduleCard 배지 text-[10px]**(calendar-print.ts가 리터럴 클래스에 의존). `--muted-foreground` 42%(대비 5.5:1).
+- **대시보드**: `dashboard/NextShiftHero`(worker 다음 근무, `isWorkerOnlyUser` — utils/roles로 추출), `ui/Skeleton` + 구독 첫 스냅샷 플래그(대시보드·아젠다 뷰), worker 스탯 2개 축소, 빈 상태 CTA(44px), SummaryPanel 토큰화 + max-w-[90vw] + no-print.
+- **z-index 맵**: backdrop z-30 < 헤더/하단 탭/SummaryPanel z-40 < Modal z-50.
+- **localStorage 키**: calendarViewMode, calendarLegendOpen, pwaInstallDismissed, patternGroupState, fontScale.
+- 범위 외 기록: 설정 테이블 모바일(AccountList는 이미 카드형 — 작업 불요 확인; PayrollPanel/RateTablePanel은 가로 스크롤+고정 첫 열 권장), 하단 탭용 별도 워커 탭, 다크모드.
+
+## 달력 PDF 내보내기 → 네이티브 인쇄 단일화 (claude/wizardly-hopper-dd4msz, 2026-06-20)
+
+기존 "내보내기 → PDF 파일 저장" 버튼(`generateCalendarPDFFromElement`)은 html2canvas로 달력 DOM을 스크린샷해 JPEG를 jsPDF에 넣는 방식이라 PDF가 **깨져서** 저장됐다. 증상: ① 현재 달의 편집 가능한 근무 카드 내용(배지·이름·시간)이 전부 미렌더(빈 카드), ② 렌더된 한글이 자모 분해로 깨짐, ③ 셀 내용 잘림. 원인은 `html2canvas@1.4.1`(미유지보수)의 자체 렌더 엔진 한계(한글 shaping 불가 + flex 레이아웃 미칠).
+
+- **수정**: 깨진 html2canvas 경로 폐기. 툴바 버튼을 "내보내기"→"**인쇄**"로 바꾸고 클릭 시 바로 `buildAndPrintCalendar`(실제 HTML `<table>` 재구성 + 브라우저 native print) 실행. 인쇄 대화상자에서 "PDF로 저장"을 선택하면 한글이 정상 출력된 올바른 PDF를 얻는다. `PrintModal`(2지선다 모달) 및 `handlePdfExport` 제거.
+- **calendar-print.ts 정리**: `generateCalendarPDFFromElement`·`generateCalendarPDF`(미사용, Helvetica라 한글 불가) 및 `jspdf`/`html2canvas` import 삭제. `getCalendarPdfFileName`(+테스트)·`buildAndPrintCalendar`만 유지. → `jspdf`/`html2canvas`/`jspdf-autotable` npm 의존성은 이제 코드 미사용(번들 미포함). 후속 정리 시 `package.json`에서 제거 가능.
+- **검증**: lint·vitest·build 통과.
+
+## 활동지원·자부담 가산 일 4h 캡 합산 적용 (claude/activity-support-surcharge-logic-rswxcs, 2026-07-03)
+
+한 활동지원사(근무자)가 같은 날 활동지원과 자부담을 함께 근무할 때, 기존에는 가산(야간/공휴일/일요일)이 근무 1건 단위로 각각 최대 4시간씩 인정될 수 있었다. 새 규칙: **같은 근무자 + 같은 날짜(근무 시작일)의 활동지원+자부담 가산을 합산해 일 4시간까지만 인정**. 활동지원이 우선 인정되고 자부담은 잔여 한도만 인정된다(예: 활동지원 가산 3h 인정 → 자부담 최대 1h). 같은 서비스끼리는 시작 시각 순으로 잔여 한도를 소진한다. **한도는 활동지원사 1명당 하루 기준이므로 근무자가 다르면 각자 별도 4h**(예: 2명이 시간을 나눠 근무하면 각자 4h). 한 근무자가 하루에 여러 대상자를 담당해도 그 근무자 기준으로 합산한다.
+
+- **순수 로직**(`utils/workCalculation.ts`): `allocateTypeADayBonusMinutes`(근무자·날짜 그룹별 배분), `applyTypeADayBonusContext`(단건 미리보기용), `isTypeABonusService`, `TYPE_A_DAILY_BONUS_CAP_MINUTES`. 자정 넘김 근무의 가산은 기존과 동일하게 시작일 기준으로 귀속.
+- **서버 경계**(`api/schedules/route.ts`): POST는 쓰기를 재배분 이후로 미루고, 저장/수정으로 우선순위가 바뀌면 **같은 그룹의 기존 형제 문서 `bonusHours`도 트랜잭션 안에서 갱신**(예: 자부담 먼저 저장 후 활동지원 추가 → 자부담 가산 자동 축소). DELETE는 삭제로 풀린 한도를 남은 형제에 복원. 공휴일 읽기를 그룹 날짜+익일까지 확장. 캐시 무효화(`bumpReportSources`)가 수정 전 날짜의 월도 포함하도록 수정(월 이동 시 이전 월 캐시 미갱신 버그).
+- **자부담 명세서**(`utils/selfPay.ts`): `summarizeSelfPay`가 월 전체 근무(활동지원 포함)로 배분을 계산해 자부담 청구 가산에 반영 — 저장값이 아닌 실시간 재계산. 단 `/api/reports/self-pay`는 `reportSources` 버전 게이팅 캐시라 소스가 안 바뀐 월은 배포 후에도 옛 요약을 돌려줄 수 있어, 마이그레이션이 영향받은 월의 캐시 버전을 올려 재계산을 강제한다(아래).
+- **UI/감사 로그**(`ScheduleModal`): 계산 미리보기가 같은 날 형제 근무를 반영하고, 캡으로 가산이 줄면 안내 문구 표시. 형제 문서의 `bonusHours` 재배분(POST/DELETE)도 감사 로그(`schedule.update`)로 남긴다.
+- **⚠ 배포 권장 단계**: **`npm run migrate:type-a-bonus-cap`** 실행(`--dry-run` 지원)으로 기존 문서의 `bonusHours` 백필 + 영향받은 월의 자부담 캐시 무효화(reportSources bump). 미실행 시 저장값(SummaryPanel 사용시간)은 다음 수정/삭제 때 자동 재배분되고 캐시도 그때 갱신되지만, 표시를 즉시 맞추려면 배포와 함께 실행 권장.
+- **참고(의도된 동작)**: 자정 넘김 근무의 가산은 시작일 그룹에 귀속하므로, 한 달력일에 전날 시작 야간분 + 당일 근무가 겹치면 달력일 기준으로는 4h를 넘어 보일 수 있다(기존 일 한도·이월 규칙과 동일한 시작일 기준). 마이그레이션 BulkWriter는 라이브 편집과 경합 시 stale 값을 쓸 수 있으나, 다음 수정/삭제에서 서버가 재배분해 자동 교정된다(기존 마이그레이션과 동일 성격).
+- 검증: lint·vitest(33 files/170 tests)·build 통과.
+
+## 완성도 세부 평가 (claude/program-evaluation-refinement-nfjx9u, 2026-07-04)
+
+전 소스 정적 분석 + 영역별 5개 병렬 심층 조사 + 로컬 검증 게이트 전체 재실행으로 완성도를 13개 영역으로 세분화 평가. 상세 근거·파일:줄·개선 로드맵은 **`docs/완성도-세부평가-2026-07-04.md`** 참조.
+
+| 영역 | 등급 | 점수 | 영역 | 등급 | 점수 |
+| --- | --- | ---: | --- | --- | ---: |
+| 설계(아키텍처) | A | 95 | 성능(렌더/스케일) | B+ | 84 |
+| 보안/권한 | A− | 92 | 오류 처리 | B+ | 85 |
+| 기능 완성도 | A | 96 | 리팩토링/코드 품질 | A− | 91 |
+| 데이터 관리 | B+ | 85 | 테스트/자동화 | A− | 89 |
+| 최적화(비용) | A− | 90 | 관측성/운영 준비 | C+ | 72 |
+| 처리속도(응답성) | B+ | 85 | 문서화 | A− | 90 |
+| 안정성 | B+ | 84 | **종합** | **A−** | **88** |
+
+- 기준 차이: 기존 "종합 99%"는 계획 기능 구현율, 이번 88점은 백업·관측성·렌더 확장성까지 포함한 **운영 준비도 절대평가** — 두 수치는 측정 대상이 다름.
+- 2026-07-04 재검증: lint·vitest(33/170)·build·test:rules(23)·smoke:http·diff check 통과. 단 **`npm audit --audit-level=high`는 신규 undici advisory(dev 체인)로 현재 실패** — `npm audit fix`(비파괴)로 해소 가능.
+- 최우선(P0~P1) 갭: ① audit fix ② **백업 체계 부재 + 데이터 초기화 안전장치 약함**(DataResetPanel "백업" 문구는 미구현 허위 표기, 삭제 목록에 staffAttendance 누락) ③ ErrorBoundary 전무 + auth-context 무한 로딩 위험 ④ schedules↔houseCoachShifts 동시 쓰기 레이스 창(락 비대칭) ⑤ ScheduleModal 서버 에러 삼킴 + 핵심 onSnapshot 에러 콜백 누락.
+- 확인된 강점: 레이어 위반 0·`any` 0·TODO 0, 전 라우트 인증, 원자적 감사 로그, 락 삭제·이월 연 경계·공휴일 프록시·CSV 파서 등 과거 지적 사항 해소 재확인.
+- **→ P0~P3 로드맵은 같은 브랜치에서 같은 날 구현 완료(아래 섹션). 위 갭 ①~⑤ 전부 해소됨.**
+
+## 완성도 개선 P0~P3 적용 (claude/program-evaluation-refinement-nfjx9u, 2026-07-04)
+
+세부평가 §15 로드맵을 커밋 4건(P0/P1/P2/P3)으로 구현. 상세 상태표는 평가 문서 §15.5 참조.
+
+- **P0**: `npm audit fix`(undici high 해소, high 게이트 복구) · **데이터 초기화 안전장치**(타이핑 확인 "초기화" + 서버 재검증 + 3회/분 제한, 허위 "백업" 문구 제거, 삭제 목록을 `RESET_COLLECTIONS`에서 파생해 근태·캐시 누락 표기 해소) · **백업 수단**: `npm run backup:export`(Spark에서도 동작하는 전 컬렉션 JSONL 덤프) + `docs/deployment/firestore-backup.md`(PITR/예약 export 절차 — **실제 활성화는 운영자 1회 실행 필요**).
+- **P1**: `app/error.tsx`+`global-error.tsx`(렌더 예외 복구 화면) · auth-context getDoc try/finally(영구 로딩 제거) · **house-coach-shifts에 `date-*` 락+레이트리밋 대칭 적용**(겸직 이중배정 레이스 봉합) — 이 과정에서 **실버그 발견·수정**: 비야간 신규 근무의 겹침 조회가 전날 시작 야간 근무를 놓침(조회 범위 항상 ±1일로, `docs/errors.md`) · `utils/scheduleErrorMessage`로 Schedule/HouseCoach 모달 서버 에러 사유 표면화 · 핵심 구독(schedules/todos/holidays/unitPrices/houseCoachShifts) onSnapshot 에러 콜백.
+- **P2**: 죽은 의존성 4종 제거(jspdf·html2canvas·jspdf-autotable·@opentelemetry/api) + `optimizePackageImports` · CSV 대상자 등록 `saveClientsBatch` 200청크 전환 · `CalendarCell`+카드 3종 `React.memo`(+빈 버킷 단일 인스턴스, 셀 핸들러 useCallback) · **rules 하드닝**: users get을 본인·admin·활성 worker/coach 디렉터리로 축소(테스트 24개) · 스코프별 레이트리밋(비번 변경 5/분·초기화 10/분·리셋 3/분·계정 생성 120/분) · 부트스트랩 최초 admin 생성 감사 로그.
+- **P3**: `utils/apiErrorStatus`로 18개 라우트 statusFor 중복 통합(+테스트) · `services/api-client`로 10개 서비스 토큰 헬퍼 통합 · `ScheduleWriteInput` DTO를 서버 검증·클라이언트 저장이 공유 · **overlap 서비스 조합 매트릭스 테스트**(허용 4쌍·차단 8쌍) · **훅 분리**: `useCalendarData`(UnifiedCalendar의 구독 6이펙트+visibleClientScope/holidaySet), `useClientCsvImport`(ClientList CSV 로직) — 동작 불변 이동 · `docs/errors.md` 운영 대장 가동.
+- 미착수(사유): schedules 라우트 에뮬레이터 통합 테스트(하네스 신설 필요, 별도 작업), Sentry류 APM(DSN 시크릿 필요), PITR/예약 export 실제 활성화·measure 실측·원격 role smoke(운영 자격증명 필요 — 기존과 동일한 외부 의존).
+
+## 회원가입 + 관리자 승인 (claude/user-signup-admin-approval-i1dupy, 2026-07-06)
+
+관리자만 계정을 만들 수 있던 구조에 **자가 회원가입**을 추가. 가입 즉시 이용은 불가하며 **관리자 승인 후에만 로그인 가능**. **가입 시 역할 선택은 없음** — 서버가 항상 지원인력(worker)으로 생성하고 관리자가 승인하면서 역할을 조정한다(요청 본문의 역할 입력을 아예 받지 않으므로 admin 자가 가입은 구조적으로 불가).
+
+- **가입 흐름**: `/signup`(공개 페이지, 이름·아이디·비밀번호만) → `POST /api/signup`(무인증) → Firebase Auth 계정을 **`disabled: true`** + `users` 문서를 `isActive: false, approvalStatus: "pending", roles: ["worker"]`로 생성 + 감사 로그(`user.signup.request`). 승인 전에는 Auth 자체가 disabled라 로그인 불가(로그인 페이지가 `auth/user-disabled`를 "승인 대기 중" 안내로 표시). 부분 실패 시 Auth/문서 롤백, 중복 아이디는 `login-id-taken` 409.
+- **입력 검증**(`src/utils/signup.ts` + 테스트): 아이디 영문+숫자 3~20자, 비밀번호 ≥6자, 이름 ≤30자. 무인증 엔드포인트라 **이중 레이트리밋**(IP별 5/분 + 전역 30/분, `consumeScopedRateLimit` 재사용).
+- **승인/거절**: `POST /api/admin/users/[uid]/approval` `{action: approve|reject, roles?}`(admin 전용, `approvalStatus == "pending"`만 허용). approve = Auth enable + `isActive: true, approvalStatus: "approved", approvedAt/By` + **roles를 보내면 역할 조정**(normalizeRoles, 생략 시 worker 유지). reject = **Auth 계정·문서 삭제**(아이디 재사용 가능). 각각 감사 로그(`admin.signup.approve`/`admin.signup.reject`). UI는 설정→계정 관리 상단 "가입 승인 대기" 섹션 — 행마다 "승인할 역할" 칩을 조정한 뒤 승인/거절, pending은 활성/비활성 목록에서 제외.
+- **데이터 모델**: `AppUser.approvalStatus?: "pending"|"approved"` — 관리자 생성·레거시 문서는 필드 없음 = 승인됨(마이그레이션 불필요). 자가 가입은 본인이 비밀번호를 정했으므로 `mustChangePassword` 미설정. Firestore rules 변경 없음(가입/승인 모두 Admin SDK 서버 경계, 클라이언트 `users` write는 기존대로 차단·pending 문서는 isActive=false라 디렉터리 쿼리에도 안 잡힘).
+- `smoke:http`가 `/signup`도 점검. 검증: lint·vitest(36 files/202 tests)·build·smoke:http 통과.
+
+## 주거코치 격일제 근무표 + 급여 계산 (claude/residential-coach-schedule-payroll-sygg62, 2026-07-07)
+
+주거코치는 야간 격일 근무(예: 20:00~익9:00)라 일반 규칙이 안 맞아 운영 엑셀로 따로 관리하던 근무표·급여를 앱으로 이식. **엑셀 산식과 원 단위 일치**가 목표(2026-07 실측치 픽스처로 고정). 연차 "부여" 계산(입사일·회계연도 비례·정산 — 엑셀 연차/시간계산 시트)은 다음 단계.
+
+- **데이터 모델**: `HouseCoachShift`에 `dayType`(work/weeklyRest/annualLeave/education — 없으면 work), `shiftCode`(프리셋 표시용), `nightBreakMinutes`(휴게 중 야간대 22~06시 배치분), `educationMinutes` 추가. 마커(주휴/연차/교육)는 시간 없는 하루 기록이지만 orderBy(startTime) 쿼리 누락 방지를 위해 startTime/endTime="00:00"으로 저장. 신규 `settings/houseCoachConfig` = 근무 코드 프리셋(`HouseCoachShiftPreset[]` — 코드·시간·휴게·야간대 휴게) + 코치별 파라미터(`coachParams: {dailyContractHours(7/7.5/8h 등), weeklyRestEligible}`).
+- **격일제 계산 규칙**(`src/utils/coachPayroll.ts` — 순수): 연장 = 근무 1건 8h 초과분. 야간 = 22~06 겹침 − nightBreakMinutes(같은 시간대라도 N10 야간 5h vs M10 8h — 휴게 배치가 좌우). **휴일 = 시작일 귀속**(시작일이 공휴일이면 근로 전체가 휴일근로, 전날 시작 야간분은 0 — 엑셀 공N 코드와 동일). **일요일은 휴일 아님**(주거코치만 변경 — 돌봄코치/일용근로는 기존 일요일 가산 유지). 레거시 문서 호환: breakMinutes 없으면 60분, nightBreak 없으면 0(기존 계산과 동일 → 마이그레이션 불요, 과거 월 정밀 재계산이 필요하면 그리드에서 프리셋 재지정).
+- **월급여 8개 항목**(`summarizeCoachPayroll`): ①기본급=Σ근로×시급 ②연장 ③야간 ④휴일근로(각 ×ceil(시급×0.5), 근무 1건 단위 반올림 합산 — 엑셀 동일) ⑤주휴수당=min(근로+(연차일+공휴일수)×소정근로, **174h 캡**)×ceil(시급×0.2) — `weeklyRestEligible`(주 15h 미만 대체인력 제외)만 ⑥유급휴일수당=공휴일수×소정근로×시급 — 근무 여부 무관 ⑦연차수당=연차일×소정근로×시급(**원 단위 올림**) ⑧추가급여=교육·회의 시간×시급. 시급은 기존 monthlyRates(payroll 스코프) 공유. 엑셀 2026-07 실측 픽스처(코치 A 2,834,062 / B 3,082,559 / E 363,640 / F 3,643,196·174h캡·근무단위 반올림) 테스트로 고정(`coachPayroll.test.ts`).
+- **서버 경계**: `/api/house-coach-shifts`에 dayType 분기 검증 + **같은 코치·같은 날 마커 1건, 주휴·연차 날 근무 배정 차단**(`house-coach-day-conflict` 409, 교육은 근무와 공존 허용). 겹침 검사는 work만 대상. 신규 `/api/house-coach-config`(PUT admin, 스키마 검증+감사 로그 `settings.houseCoachConfig.update`). rules: `settings/houseCoachConfig` 읽기를 admin/staff/coach로 확대(쓰기 서버만, rules 테스트 25개). `reportCache` payroll 캐시에 **schemaVersion** 도입(구 스키마 자동 무효화 — summary 구조 변경 시 올릴 것) + `summary.monthHolidayDates`(유급휴일·주휴 계산용, 클라이언트에서 coachParams·시급과 함께 적용하므로 config 변경은 캐시 무효화 불요).
+- **UI**: 설정→운영→**"주거코치 근무표"** 탭(staff 접근 가능) — 엑셀형 그리드(행=코치, 열=날짜), 셀 클릭 팝오버로 근무 코드/주휴/연차 즉시 지정, 공휴일 시작 근무는 "공" 접두 빨간 칩, 행 끝 집계, admin 전용 근무 코드·코치 파라미터 편집 섹션(`HouseCoachRosterPanel`). `HouseCoachModal`에 유형 선택+프리셋 선택(수동 수정 시 코드 해제)+야간대 휴게 입력. 급여명세서 탭에 **주거코치 월급여 섹션**(8개 항목+총급여, CSV에도 섹션 추가), 기존 표·카드에 연장가산 열 추가. 달력 카드/아젠다에 코드 배지·마커 스타일(주휴 하늘/연차 초록/교육 호박).
+- **근로자의날(5/1)**: 관공서 공휴일이 아니라 정부 API에 없음 — `fetchAndSaveHolidays`가 자동 upsert(isManual). 엑셀과 동일하게 휴일근로·유급휴일수당 대상.
+- 참고(의도된 미처리): 지정 주휴일에 실제 근무하는 경우의 휴일가산은 엑셀도 미처리라 동일하게 미처리 — 대신 그리드/서버가 주휴+근무 동시 지정을 차단한다. 주휴수당은 엑셀의 시간비례 간이식(174h 캡×시급 20%)을 그대로 따른다(일반적 "주 개근 8h×시급" 방식과 다름).
+- 검증: lint·vitest(37 files/219 tests)·build·test:rules(25)·smoke:http·`git diff --check` 통과.
+
+## 고령 사용자·엑셀 전환 사용성 개선 (claude/usability-elderly-users-igjmk3, 2026-07-07)
+
+주 사용자(고령 지원인력)와 엑셀에 익숙한 사회복지사 30명의 적응 장벽을 코드 수준에서 평가한 뒤 P0~P2 로드맵을 구현. 평가 결론: 목록(아젠다) 뷰·모달 폼·하단 탭은 이미 고령 친화적이나, 토스트·글자 크기 접근성·드래그 전용 이동·CSV 엄격성·패턴 동선 분리가 취약.
+
+- **토스트**(`app/layout.tsx`): top-right 3초 → **top-center 6초(오류 8초)** + text-base + max-w-[92vw].
+- **글자 크기 접근성**: `ui/FontSizeMenu`(헤더 "가+" 버튼 → FontSizeControl 팝오버, 모든 화면에서 접근 가능 — 기존 대시보드 하단 배치는 유지). ScheduleCard의 `text-[10px]`/`text-[9px]` 고정 px 배지를 **rem 기반 `.schedule-badge`/`.schedule-warning`**(globals.css)으로 전환해 폰트 스케일에 함께 확대. **calendar-print.ts의 인쇄 축소 선택자도 `.text-\[10px\]` → `.schedule-badge`로 동기화**(인쇄 8.5px 유지).
+- **ScheduleModal 인라인 에러 + 날짜 편집**: 검증 오류를 토스트 대신 필드 옆 `.form-error` + `aria-invalid`로 고정 표시(입력 오류는 한 번에 모두 표시), 서버 실패 사유는 모달 하단 배너로 유지. **날짜가 읽기전용 → date input**으로 변경(수정 모드에서 날짜를 바꾸면 이동 안내 문구) — 드래그 없이 근무 이동 가능, 서버 POST는 기존/새 날짜 양쪽 락·캐시·가산 재배분을 이미 지원.
+- **CSV 관용성**(`utils/csv-parser.ts`): 계정/대상자/패턴 모두 **헤더 열 순서 무관 매칭**(필수 열 이름만 요구, 추가 열 무시, 패턴 메모는 선택), **한글 역할명 허용**(관리자/사회복지사/지원인력/주거코치 ↔ 영문 코드 혼용), `generateParseErrorReport`(BOM CSV) + `settings/CsvErrorList`(공용 오류 표시, 6건 이상이면 "오류 전체 다운로드") — 계정/대상자/패턴 3개 패널에 적용. 단가 엑셀 업로드는 `alert()` → 인라인 오류 배너 + toast로 통일, ✏️🗑️ 이모지 버튼 → "수정"/"삭제" 텍스트 버튼.
+- **달력 빈 화면**: 대상자 미선택 시 안내 확대 + **"전체 대상자 표시" CTA 버튼**(48px)으로 전 대상자 선택.
+- **패턴 동선**: PatternList 상단에 "만들기≠적용" 안내 배너 + **"달력에서 적용하기" 링크**, 패턴 추가 성공 토스트에 적용 위치 안내.
+- **용어 도움말**: `ui/HelpTip`(탭/클릭 토글 "?" 팝오버 — hover title 불가 터치 대응). SummaryPanel(가산/이월/확장형)과 ClientList 한도 폼(복지부 바우처/이월 설정/확장형)에 배치.
+- **급여표 반응형**(`PayrollPanel`): overflow-x 래퍼 + min-w-[640px] + **직원 열 sticky 고정**(sticky 셀은 불투명 bg-muted/bg-card).
+- **승인/설치 안내**: 로그인 `auth/user-disabled` 문구를 "승인되면 같은 아이디로 바로 로그인" 안내로 개선, 일반 실패 문구에 아이디 형식 힌트. InstallPrompt iOS 안내에 공유 아이콘 SVG 그림 추가.
+- **첫 로그인 안내**: `onboarding/WelcomeGuide`(대시보드 마운트, 역할별 3장 슬라이드 — worker용/편집자용, localStorage `welcomeGuideSeen` 1회).
+- **localStorage 키 추가**: `welcomeGuideSeen`.
+- 검증: lint·vitest(36 files/206 tests)·build·smoke:http 통과.
+
+## 엑셀 전환 격차 해소 (claude/usability-elderly-users-igjmk3, 2026-07-07)
+
+엑셀 근무표 워크플로(시트 복사·붙여넣기 일괄 입력·엑셀 가공·Ctrl+Z·매트릭스 보기)와의 격차를 분석 후 해소. 하드 검증(겹침·한도)·다중 선택 일괄 수정·자유 텍스트 검색·동시 수정 버전 체크는 의도적으로 범위 외.
+
+- **엑셀 저장(내보내기)**: 달력 툴바 "엑셀 저장" — 현재 월+필터의 근무(+주거코치 레이어 켜짐 시 포함)를 BOM CSV로 다운로드(`utils/scheduleExport.ts` `buildScheduleCsv`, 열: 날짜/요일/구분/대상자/서비스/지원인력/시작/종료/익일종료/시간/가산/메모). 월·목록·표 뷰 공통 노출.
+- **지난달 복사**: 툴바 "지난달 복사"(월 뷰, 대상자 선택 필수) → `MonthCopyPanel`. 지난달 근무를 **같은 주차·같은 요일**로 이번 달에 전개(`utils/monthCopy.ts` `mapDateByWeekAndDow`/`buildMonthCopyPlan`). 주차 소멸(5주차)·공휴일 제외(옵션)·겹침은 건너뛰고 미리보기(대상자별 건수/충돌/제외) 후 `saveSchedulesBatch`. 시니어 공휴일 자동 카운트 행은 복사 제외. 하드 한도(시니어 일3h·돌봄코치 연간)는 패턴 적용과 동일하게 사전 검사.
+- **근무 CSV 가져오기**: 툴바 "가져오기"(월 뷰, admin/staff — staff는 담당 대상자 목록만 전달) → `ScheduleImportPanel`. `parseSchedulesFromCSV`(csv-parser.ts, 열 순서 무관, 날짜 `2026.7.6`·시간 `9:00` 관용 정규화, 야간근무/메모 선택) + 템플릿 다운로드 + 45일 span 사전 검사 + **겹침 사전 검사**(기존 ±1일 fetch, 겹침 행은 앰버 배너로 제외 표시) → 미리보기 → `saveSchedulesBatch`.
+- **삭제 되돌리기**: ScheduleModal 단건 삭제 토스트에 "되돌리기"(8초, 스냅샷 재저장 — 서버 재검증), 이달 삭제 토스트에 "되돌리기"(10초, `saveSchedulesBatch`+`saveTodosBatch` 재등록).
+- **매트릭스(표) 뷰**: 뷰 토글 3번째 "표"(worker-only 제외) — 행=지원인력/대상자(토글, localStorage `calendarMatrixAxis`), 열=1~말일, 셀=압축 시간(`9-12`, 익일 `22-8+`) 카드(클릭=편집), 행 끝 합계(실근무+가산). `utils/matrix.ts` `buildScheduleMatrix`/`compactTimeRange`, `MatrixView.tsx`(첫 열 sticky+overflow-x). `calendarViewMode`에 `"matrix"` 추가.
+- **localStorage 키 추가**: `calendarMatrixAxis`.
+- 검증: lint·vitest(39 files/231 tests)·build·smoke:http 통과.
+
+## 관리자 세팅·운영 사용성 개선 (claude/usability-elderly-users-igjmk3, 2026-07-08)
+
+관리자 관점 평가(초기 세팅 여정 + 반복 운영) 후 P0~P2 구현. 핵심 발견: ① 신규 대상자는 `assignedStaffIds: []`라 배정 전엔 근무 등록이 불가한데 화면 안내가 없었음(배정 UI도 계정 탭 단방향) ② 급여·자부담 시급이 매월 전면 재입력 ③ 가입 승인 대기를 발견할 수단 부재 ④ 연차 부여값이 로컬 상태라 미저장.
+
+- **양방향 배정**(P0): `ClientList` 편집기의 담당자 표시를 admin은 **체크박스 편집**(사회복지사/지원인력 역할별)으로 전환 — 저장 시 `assignedStaffIds` 포함(admin만, staff는 읽기 전용 유지). ScheduleModal은 배정 0명 대상자 선택 시 인라인 안내("설정→대상자에서 담당 인력 지정"), 대상자 신규 추가 토스트에도 배정 필요 안내.
+- **개요 탭 "지금 처리할 일"**(P0): `SettingsOverview` 상단에 앰버 경고 카드 — 승인 대기 N명 / 담당 인력 0명 대상자 N명 / 올해 공휴일 0건 / 이번 달 기본 시급 미설정 / 올해 단가표 0건. 각 카드 클릭 시 해당 탭 이동, 첫 스냅샷 전엔 미표시(오탐 방지). payroll 시급 확인용으로 `subscribeMonthlyRate` 구독 추가.
+- **대시보드 승인 대기 알림**(P0): `dashboard/PendingApprovalsCard` — admin 전용, 대기 >0일 때만 렌더, 클릭 시 localStorage `settingsTab=accounts` 세팅 후 /settings 이동.
+- **전월 값 불러오기**(P1): `monthly-rate.service.fetchMonthlyRate`(getDoc) + `useMonthlyRateSheet`에 `isEmpty`/`loadPreviousMonth` — `RateControlBar` 버튼(이번 달 비었을 때만 노출), 급여·자부담 공통. 불러온 뒤 기존 저장 버튼으로 확정.
+- **연차 부여값 저장**(P1): `settings/staffLeaveEntitlements` 문서 `{entitlements: {staffId: days}}` — `/api/staff-attendance` **PUT**(admin, 0~366 검증, users 문서 확인, 감사 로그 `settings.staffLeaveEntitlement.update`). `StaffAttendancePanel` 구독+저장 버튼(dirty 가드), settings 읽기는 rules상 admin 전용이라 적합.
+- **단가표 전년도 복사**(P1): `fetchUnitPricesByYear` + RateTablePanel "전년도 복사" 버튼(기존 데이터 있으면 confirm 후 추가 복사).
+- **감사 로그 필터**(P2): `AuditLogPanel` 텍스트 검색(이름·내용·resourceId) + 유형 select(액션 접두어 매칭) — 로드된 최근 100건 내 클라이언트 필터.
+- **근태 비활성 포함**(P2): 직원 드롭다운에 "비활성(퇴사) 직원 포함" 체크(이름에 "(비활성)" 표기) — 퇴사자 과거 근태 조회 가능.
+- **setup 안내**(P2): /setup 비밀키 필드에 `SETUP_BOOTSTRAP_SECRET` 획득처(배포 담당자) 설명.
+- **연말 전환 체크리스트**(P2): `docs/운영-연말전환-체크리스트.md` — 공휴일/단가표(전년도 복사)/1월 시급(전월 불러오기)/대상자 한도·이월/연차 부여/패턴/백업 순서 정리.
+- 검증: lint·vitest(39 files/231 tests)·build·smoke:http 통과.
+
+## 3개 브랜치 통합 병합 (claude/merge-branches-conflict-review-ibw24p, 2026-07-08)
+
+`residential-coach-schedule-payroll-sygg62`(주거코치 근무표+급여) → `usability-elderly-users-igjmk3`(사용성 3차) → `app-usability-older-users-br332m`(근무표 UI 사용성 P0~P1) 순으로 master 기준 순차 병합. 세 브랜치 모두 같은 시점(cd1a089)에서 분기해 겹치는 파일이 많아 아래와 같이 충돌을 해소했다.
+
+- **감사 로그**(auditLog/auditLogView): `settings.houseCoachConfig.update`(sygg62)와 `settings.staffLeaveEntitlement.update`(igjmk3) 신규 액션·빌더·라벨을 모두 병존.
+- **온보딩 가이드 중복**: igjmk3 `WelcomeGuide`(welcomeGuideSeen)와 br332m `FirstRunGuide`(onboardingSeen)가 같은 목적(첫 로그인 1회 안내) — 병합 기능 전체(근무 추가 버튼·"?" 용어 도움말)를 안내에 포함하는 **FirstRunGuide만 채택, WelcomeGuide 삭제**. localStorage 키는 `onboardingSeen`. igjmk3의 `PendingApprovalsCard`는 유지.
+- **용어 도움말 2계열 병존**: igjmk3 `HelpTip`(자유 텍스트)과 br332m `InfoTip`(+`constants/glossary.ts` 용어사전, `GlossaryModal`) — 같은 위치에 겹친 곳은 용어사전 정의로 충분하면 InfoTip, 입력 필드 안내가 더 구체적이면 HelpTip(예: ClientList 이월 설정의 시작월/시작값 안내). 후속 과제: HelpTip 사용처를 GLOSSARY로 이관해 단일화 가능.
+- **ScheduleModal/HouseCoachModal 인라인 오류**: 양쪽이 각자 구현 — igjmk3 쪽(날짜 date input 편집·필드별 오류 해제·role="alert"·배정 0명 안내)을 기준으로 통합하고, HouseCoachModal은 sygg62의 유형(dayType)·프리셋 구조에 br332m의 errors 상태(필드 인라인+form 배너, catch를 setErrors로) 패턴을 이식.
+- **UnifiedCalendar**: matrix 뷰(igjmk3)와 용어사전 모달·복사 모드 토글·근무 추가 버튼(br332m) 병존. 빈 달력 CTA는 "대상자 선택하기"(필터 열기, br332m) + "전체 대상자 표시"(igjmk3) 두 버튼 병렬.
+- 검증: lint·vitest(41 files/255 tests)·build·test:rules(25)·`git diff --check` 통과. (tsc 전수 검사에서 보이는 테스트 픽스처 타입 오류 6건은 master에도 동일하게 존재하는 기존 사항 — 게이트 미포함.)
+
+## 대상자별 자정 기준 가산 분할 정산 (claude/night-shift-surcharge-split-wis4uy)
+
+활동지원·자부담 야간가산 일 4h 캡은 자정 넘김 근무를 "시작일 합산"으로 인정한다(예: 토 10:00~일 07:00 → 토 야간 1h + 일 3.5h = 4.5h → **시작일 캡 4h**). 그런데 특정 대상자는 00시에 근무를 끊어 **토요일 야간 1h + 일요일 3.5h = 4.5h**로 각 날짜에 따로 계산해야 한다. 달력에 근무를 쪼개 넣으면 근무가 많아 보여 불편하므로, **대상자 설정 플래그로 계산만 자정 기준 날짜별로 분할**한다(달력 카드는 그대로 1건).
+
+- **데이터 모델**: `Client.splitBonusAtMidnight?: boolean`(설정) + `Schedule.splitBonusAtMidnight?: boolean`(저장 시 서버가 대상자 설정에서 denormalize — clientName/bonusHours와 동일 패턴, 형제 재배분·명세서·삭제 복원이 클라이언트 문서 없이 동작하게 함).
+- **순수 로직**(`utils/workCalculation.ts`): `WorkCalcInput`/`TypeADayBonusSchedule`에 `splitBonusAtMidnight?` 추가. 신규 `calcSegmentBonuses`(세그먼트별 가산)로 리팩터. `calcWork`는 split이면 **날짜별로 4h 캡을 따로** 적용(off면 종전 시작일 합산 캡). `allocateTypeADayBonusMinutes`는 근무별 가산을 "배분 단위(unit)"로 펼쳐 (근무자|날짜) 그룹에 배분 — split 자정 넘김 근무는 시작일·익일 두 그룹에 걸치며(한 scheduleId가 두 그룹), 익일 세그먼트는 그 날짜에 시작하는 형제 활동지원과 **일요일 캡을 공유**한다.
+- **서버 경계**(`api/schedules/route.ts`): 저장 시 `client.splitBonusAtMidnight`를 문서에 denormalize + `calcWork`에 전달. 가산 재배분 그룹 수집(`typeAUnitGroupKeys`)과 형제 members 필터를 **시작일+익일** 기준으로 확장(POST·DELETE 모두), DELETE 조회 범위를 ±1일로 넓혀 자정 분할 형제(전날 시작 야간/익일 시작 근무)를 포함. `typeABonusGroupKey`는 `typeAUnitGroupKeys`로 대체.
+- **자부담 명세서**(`utils/selfPay.ts`): 실시간 재계산이 문서의 split 플래그를 반영(allocateTypeADayBonusMinutes가 자동 처리) + `calcSelfPayEntry` fallback도 플래그 전달.
+- **UI**: 설정→대상자 편집 활동지원 영역에 "자정 기준 가산 분할" 체크박스(+HelpTip). ScheduleModal 계산 미리보기가 선택 대상자의 플래그를 반영.
+- **⚠ 배포 권장 단계**: 대상자 설정을 켠 뒤 **`npm run migrate:midnight-split`**(`--dry-run` 지원) 실행 — split 대상자의 기존 근무에 플래그 denormalize + bonusHours 재계산 + 영향 월 자부담 캐시 무효화. 미실행 시 기존 근무는 다음 수정/삭제 때 서버가 자동 재배분하지만, 요약 표시를 즉시 맞추려면 실행 권장.
+- **참고(의도된 동작)**: split off(기본)는 종전 동작과 완전 동일(회귀 없음). 자정 넘김 가산의 시작월 귀속(bonusHours 저장값은 근무 시작일=문서 date 기준)은 유지 — 월 경계에서 일요일분이 다음 달로 넘어가진 않는다(가산 금액 정합이 목적, 월 귀속은 종전 규칙 유지).
+- 검증: lint·vitest(workCalculation/selfPay/clientMutation 포함, 자정 분할 시나리오 테스트 추가)·build 통과. (test:rules는 규칙 변경 없음 — 에뮬레이터 필요.)
+
+## 달력 지원인력별 색 표시 토글 (claude/night-shift-surcharge-split-wis4uy)
+
+근무 카드는 서비스별 색이 기본이나, 누가 언제 근무하는지 한눈에 보려는 요청으로 **"인력색" 토글**을 추가했다. 켜면 카드를 서비스 대신 **지원인력(근무자)별 색**으로 칠한다(달력 월/아젠다/매트릭스 공통).
+
+- **순수 헬퍼**(`utils/workerColors.ts` + 테스트): 20색 팔레트 + `buildWorkerColorMap`(근무자 id 정렬 후 순서대로 배정 — 같은 명단이면 항상 같은 색, 팔레트 초과 시 순환) + `getWorkerColor`(맵에 없는 퇴사자 등은 id 해시로 안정 색) + `resolveScheduleCardColors`(서비스 모드=Tailwind 클래스, 인력 모드=inline hex를 통일 반환). 서비스 색은 JIT 리터럴 클래스라 유지, 인력 색은 런타임 배정이라 inline style.
+- **적용**: `ScheduleCard`·`AgendaView`·`MatrixView`가 `resolveScheduleCardColors` 공유. `workerColors?: Map` prop이 있으면 인력색, 없으면 서비스색(기존 동작). `UnifiedCalendar`가 `workers` 명단으로 맵을 만들어 월(CalendarCell)·아젠다·매트릭스·드래그 오버레이에 전달.
+- **UI**: 툴바 "인력색" 토글 버튼(worker 본인 화면 제외 — 자기 근무만 보여 무의미), localStorage `calendarColorBy`("service"|"worker") 영속. 범례는 인력색 모드에서 **현재 화면에 표시 중인 근무자 이름+색 스와치**로 바뀐다(서비스 모드는 기존 ServiceLegend).
+- **localStorage 키 추가**: `calendarColorBy`.
+- 검증: lint·vitest(workerColors 테스트 추가)·build·smoke:http 통과.
+
+## 달력 색상·현황 도킹·당월만 표시·월 경계 분할 (claude/calendar-colors-display-63msj7, 2026-07-10)
+
+- **서비스 색상 변경**(`constants/index.ts` — 홈/달력/설정/범례/인쇄 공통 반영): 자부담을 눈에 띄는 **빨강**(red-600 배지 / red-50 카드 / #EF4444)으로, 빨강과의 혼동을 피해 시니어는 **회색**(기존 자부담 회색 계열: gray-500 / #9CA3AF), 돌봄코치는 **남색**(indigo-800 / indigo-50 / #3730A3)으로 변경. SERVICE_COLORS·SERVICE_COLOR_STYLES accent 동기 유지, 배지 대비 ≥4.5:1(red-600 4.8:1).
+- **현황 패널 도킹 + 사회복지사 기본 열림**: 데스크톱(md+)에서 현황(SummaryPanel)을 오버레이 대신 **달력 오른쪽에 도킹**(backdrop 없음 — 달력을 편집하면서 현황 변화를 실시간 확인). staff는 기본 열림, 툴바 "현황" 버튼이 토글로 바뀌고 localStorage `calendarSummaryOpen`으로 영속(저장값 우선, 자동 열림은 md+에서만 — 모바일은 기존 오버레이+backdrop 유지). 인쇄는 종전대로 달력만(no-print + 별도 인쇄 창).
+- **달력 당월만 표시**: 월 뷰의 지난달 말일·다음달 초일 셀은 날짜 숫자만 흐리게 남기고 근무/할일/주거코치 카드를 렌더하지 않음(`CalendarCell`). 인쇄(buildAndPrintCalendar)가 셀 innerHTML을 복제하므로 인쇄에도 자동 반영.
+- **월말 익일 근무 월 단위 분할**(`utils/monthlyAttribution.ts` + 테스트): 자정 넘김 근무가 월 경계를 넘으면 실근무(hours)를 **00시 기준으로 나눠 각 월에 귀속** — 월 한도 정합. 적용처: 현황 대상자별 사용/잔여, 활동지원 이월(`calcActiveSupportCarryover`), 다음달 이월 예상, 돌봄코치 연간(연 경계 분할). 안분은 자정 앞/뒤 raw 분 비율(활동지원·자부담은 휴게 공제가 없어 정확한 자정 분할, 두 구간 합 = 저장 hours 보장). SummaryPanel은 ±1일 포함 구독 전체를 받아 지난달 말일 시작 근무의 이월(00시 이후) 구간도 이번 달에 반영한다.
+- **의도적 미변경**: 저장 문서(date)·달력 카드 표시·가산(bonusHours) 월 귀속·건수·방문비용, 급여/자부담 명세서, 근무자별 실적·지원인력 "내 근무 현황"은 종전대로 시작일 달 귀속(급여 월 귀속 관행과 서버 저장값 유지 — 대상자 월 한도 계산에만 분할 적용).
+- **인력색 모드 배지 = 서비스 색 유지**(`resolveScheduleCardColors`): 인력색을 켜도 서비스 약어 배지(활/자/요…)는 서비스 색을 유지 — 카드 바탕·강조선(인력색)으로 "누가", 배지 색으로 "무슨 서비스"를 동시에 구분(월/아젠다/매트릭스 공통).
+- **할일 카드 색**: 대상자 1명만 선택된 월 뷰에서는 할일 대상자별 색을 끄고 공통(호박색)으로 표시(`TodoCard.colorByClient`), 범례 표기도 "할 일"로 단순화.
+- **localStorage 키 추가**: `calendarSummaryOpen`.
+- 검증: lint·vitest(43 files/300 tests)·build·smoke:http·`git diff --check` 통과.
+
+## 할일 담당 대상자 제한 + 주거코치 근무표 그리드 업로드 (claude/schedule-auto-fill-client-akfzxc, 2026-07-10)
+
+- **할일 추가 대상자 제한**(`TodoModal`): 근무 모달과 동일하게 사회복지사(관리자 아님)는 담당 대상자(`assignedStaffIds`)만 선택 가능하도록 대상자 드롭다운을 `availableClients`로 좁힘(admin은 전체 + "센터 공통"). 저장 시 `isAssignedToClient` 재검증은 종전대로 유지.
+- **주거코치 근무표 엑셀 그리드 업로드**: 화면 근무표와 같은 "행=코치, 열=날짜" CSV를 한 번에 등록.
+  - **파서**(`utils/csv-parser.ts` `parseHouseCoachRosterCSV` + 테스트 `houseCoachRoster.test.ts`): 첫 행 `코치` + 날짜열(`1` 또는 `1(수)` 형태 허용, 월 범위 밖 열은 무시), 각 행 코치명 + 셀. 셀 해석 = 근무 코드(프리셋 매칭, 표시용 `공` 접두 자동 제거)·`주휴`/`연차` 마커·`교육N`(N시간). 알 수 없는 값/미등록 코치는 날짜와 함께 오류 목록.
+  - **템플릿**(`generateHouseCoachRosterTemplate`): 해당 월의 코치 이름·날짜(요일 포함) 열을 미리 채운 BOM CSV — 관리자는 칸만 입력.
+  - **UI**(`HouseCoachRosterImportPanel` + `HouseCoachRosterPanel` 헤더 "양식"·"가져오기" 버튼): 파일 → 형식/코드 검증(`CsvErrorList`) → **이미 배정된 칸(같은 코치·같은 날)·파일 내 중복은 건너뜀**(재업로드 시 기존 배정 보존) → 코치별 칸 수 미리보기 → `saveHouseCoachShiftsBatch`(200칸 청크). 서버 검증(겹침·마커 충돌·겸직 이중배정)은 기존 경계 그대로 재사용.
+- **달력 기본 표시 단순화**: 달력 레이어 기본값을 **근무·할일만**으로(주거코치 off — 툴바에서 필요할 때 켬). 주거코치 레이어를 켜도 달력에는 **실제 근무(누가 몇시~몇시)만** 표시하고 주휴/연차/교육 마커는 제외(`filteredCoachShifts`가 `dayType === "work"`만 통과 → 월/아젠다/범례/엑셀 저장 공통). `HouseCoachCard` 근무 카드는 코드 대신 **시작~종료 시간**(자정 넘김 `+`) 표시.
+- 검증: lint·vitest(44 files/310 tests)·build·smoke:http 통과.
+
+## 세션 실행취소(수정 되돌리기, A+) (claude/schedule-auto-fill-client-akfzxc, 2026-07-10)
+
+근무·할일을 **수정**할 때 편집 직전 스냅샷을 세션 스택에 쌓아 **여러 단계 되돌리기**를 지원(방안 A+). 새로고침하면 사라지는 세션 한정이며, 되돌리기는 서버 쓰기 경로(`/api/schedules`·`/api/todos`)를 그대로 거쳐 겹침·한도·가산이 재검증된다.
+
+- **캡처**: `ScheduleModal`/`TodoModal`에 옵셔널 `onEdited(before)` 추가 — 수정(edit) 성공 시에만 편집 직전 문서(`state.data`, 무손실 전체) 전달. 추가(create)·삭제(delete)는 스택 제외(삭제는 기존 토스트 되돌리기 유지).
+- **스택**: `UnifiedCalendar`의 `undoStack`(세션 state, 상한 50). `handleUndo`가 맨 위 항목의 직전 상태를 `saveSchedule`/`saveTodo`(같은 id)로 복원. 낙관적 pop 후 실패 시 스택 복구 + 사유 토스트(`scheduleErrorMessage`). stale 스냅샷이 현재 규칙에 어긋나거나 대상이 삭제됐으면(`schedule-not-found`) 실패로 알림.
+- **UI**: 툴바 "실행 취소 (N)" 버튼(스택 있을 때만, `canWrite`) + **Ctrl/⌘+Z** 단축키(입력 포커스·모달 열림 시 무시해 텍스트 편집 취소와 충돌 방지).
+- **한계(설계상)**: 세션 한정(새로고침 시 소멸), 같은 근무 1건을 다른 사용자가 동시 수정하면 옛 스냅샷이 상대 최신본을 덮을 수 있음(서로 다른 대상자·문서는 무관). 영구·다사용자 이력이 필요하면 방안 B(버전 이력) 별도.
+- 검증: lint·vitest(44 files/310 tests)·build·smoke:http 통과.
+
+## 자동 근무표 제안 — 활동지원 바우처 + 주거코치 연차 자동배치 (claude/auto-recommendation-scheduling-9fd7gc, 2026-07-10)
+
+기존 "자동 배치 추천"(`utils/workerSuggestion.ts`)은 근무 1건을 누구에게 배정할지만 돕는 단건 추천이었다. 월 단위 바우처 최적화와 주거코치 연차 백필을 추가.
+
+- **활동지원 바우처 자동 조정 제안**: 동선 2단계 — ① 먼저 **패턴 적용/지난달 복사**로 그 달 근무표를 채운 뒤 ② 달력 툴바 **"바우처 제안"** 버튼으로 현재 로드된 근무를 바우처(**시간=활동지원, 금액=장기요양**)와 대조해 부족/잔여 계산 + 조정 제안.
+  - `utils/patternDeviation.ts`(신규): `getPatternSlotsForMonth`·`buildAdjustmentChecker`·`isScheduleAdjusted`·`extractAdjustmentTemplates`. 스키마 변경 없이 "패턴과 다른(조정된) 근무"를 동적 판정. 과거 근무의 조정을 (요일·시간·인력) 단위로 집계(공휴일 정보 불필요).
+  - `utils/voucherAutoFill.ts`(신규): `buildVoucherFillPlan` — 대상자별 시간/금액 잔여 계산(`clientLimits`/`carryover`/`monthlyAttribution` 재사용, 금액은 `lookupUnitPrice` 복제) + 과거 조정 템플릿을 겹치지 않는 빈 날짜에 그리디 배치(초과 안 함) + 초과 시 **조정된 근무만 뒤쪽(말일)부터** 축소(패턴 보존). 과거 조정 이력 없으면 `noHistory`로 표시하고 자동 추가 안 함.
+  - `calendar/VoucherAutoFillPanel.tsx`(신규): MonthCopyPanel 구조 미러 드로어. `saveSchedulesBatch`(추가)+`deleteSchedulesBatch`(축소). 단가표 자체 fetch.
+  - **조정 근무 굵은 테두리 강조**: `ScheduleCard`/`CalendarCell`/`AgendaView`/`MatrixView`에 `adjustedScheduleIds`(=`buildAdjustmentChecker` 결과) 전달 — 월/아젠다/매트릭스·인쇄 공통 `border-2 border-slate-800`.
+- **주거코치 연차 자동배치(52h·조 단위)**: 근무표 초안 + 연차 날짜를 넣으면 비는 근무를 **같은 조(team) 안에서** 주 52h 이내 최소부하 코치에게 자동 배정.
+  - `HouseCoachPayParams.teamId?`(신규) — 대체는 같은 teamId끼리만(2주택×2조, 각 조 남/녀 2명). config UI(`HouseCoachRosterPanel` ConfigEditor)에 "조(팀)" 열, `/api/house-coach-config`에 teamId 검증. 미설정 코치는 대체 풀 제외.
+  - `utils/coachAutoRoster.ts`(신규): `weekKey`(월~일 ISO 주), `buildWeeklyLoad`(`calcCoachShiftHours` 실근로 합산), `buildCoachBackfillPlan` — 연차 코치 근무 삭제+연차 마커, 같은 조에서 그 주 근로 최소자(동률 시 전날 야간 회피) 우선 배정, 겹침·주 52h 초과·조 미설정이면 `uncovered`(빈칸) 경고.
+  - `settings/CoachAutoRosterPanel.tsx`(신규): 연차 입력 → 대체/빈칸/52h 미리보기 → `deleteHouseCoachShiftsBatch`+`saveHouseCoachShiftsBatch`. 서버(`/api/house-coach-shifts`) 겹침·마커충돌·겸직 이중배정 검증 상속.
+- **의도적 후속(미착수)**: 서버측 주 52h 하드 가드(현재 클라이언트 미리보기 가드만), 격일제 전용 주 기준(현재 월~일), 활동지원 과거 학습 lookback 개월수 조정.
+- 검증: lint·vitest(47 files/326 tests)·build·smoke:http·`git diff --check` 통과.
+
+### 바우처 3종 확장 + 초과분 처리 전략 (같은 브랜치, 2026-07-11)
+
+바우처 자동 조정을 활동지원뿐 아니라 **장기요양·돌봄코치**까지 확장하고, 부족(초과)분을 **대상자별로** 처리하도록 개선.
+
+- **3개 바우처 상태**(`voucherAutoFill.ts` `computeVouchers`): 활동지원(시간)·장기요양(금액)·**돌봄코치(시간, 연간 한도 기준 + 월 60시간 미만 캡)**. "미만"을 하드 경계로 강제하기 위해 `CARE_COACH_MONTHLY_CAP_HOURS=59`(60h 자체는 허용 안 함). 돌봄코치 유효 잔여 = `min(59 − 월사용, 연간잔여)`(`calcCareCoachAnnualStats` 재사용). 한도가 설정된 바우처만 표시.
+- **잔여 채우기**: 바우처별로 과거 조정 템플릿(같은 kind 서비스)을 빈 날짜에 그리디 배치(각 바우처 한도 내).
+- **초과분 처리 전략**(`ShortfallStrategy` = `selfPay`|`reallocate`|`trim`, 대상자별 `strategyByClient`): 초과 대상은 "조정된(패턴 이탈) 근무"만 뒤쪽부터.
+  - `selfPay`: 초과분 근무를 **자부담** 서비스로 전환(바우처 유지, 초과만 본인 부담).
+  - `reallocate`: **잔여가 가장 많은(한도 대비 비율) 다른 바우처**로 서비스 변경 — 그 바우처가 이 근무를 흡수 가능(한도 내)한 경우만.
+  - `trim`: 초과분 근무 삭제.
+  - 서비스 변경은 `saveSchedulesBatch`로 같은 문서 id를 update(서버가 hours/가산 재산출), 삭제는 `deleteSchedulesBatch`.
+- **UI**(`VoucherAutoFillPanel`): 대상자별 3개 바우처 잔여/초과 표시 + 초과 시 **전략 select(자부담/재배치/축소)** — 선택 시 `useMemo`로 재계산. 추가/변경/축소 카운트 표시.
+- 검증: lint·vitest(47 files/328 tests)·build·smoke:http·`git diff --check` 통과.
+
+## 근무표 시나리오(복사본) — 편집·비교·적용 (claude/schedule-copy-compare-1hdm5k)
+
+"8월 근무표를 확정했는데 불확실한 상황(직원 휴가·인력 충원 등)을 예측해 **복사본을 따로 만들어 고쳐 보고 원본과 비교**하고 싶다"는 요청. 엑셀 시트 복사에 해당하는 what-if 샌드박스. **실제 `schedules`를 절대 건드리지 않는 별도 컬렉션**으로 격리했다.
+
+- **데이터 모델**: 신규 컬렉션 `scheduleScenarios`(문서 1개 = 시나리오 1개). `ScheduleScenario`(`src/types/scenario.ts`)가 `snapshot: ScenarioSchedule[]`(그 달 근무의 편집 가능한 복사본 전체)을 임베드. `ScenarioSchedule`은 `Schedule`과 동일 필드(id는 로컬 uuid). 한 달에 이름 붙인 여러 개 생성 가능.
+- **서버 경계**: `/api/schedule-scenarios`(`src/server/routes/schedule-scenarios.ts`, POST create/update·DELETE) — `requireScheduleEditor`, 스냅샷 구조·크기 검증(≤1000건/≤800KB), 감사 로그(`scenario.create|update|delete`). schedules의 무거운 트랜잭션(겹침·한도·가산)을 **타지 않는다**(계산은 클라이언트 순수 로직). 읽기는 rules `scheduleScenarios`(admin/staff), 쓰기 서버만. `firestore.indexes.json`에 `year+month+updatedAt` 인덱스.
+- **순수 계산 재사용**: `src/domain/scenario/scenarioCalc.ts` `recomputeScenarioSnapshot`가 `calcWork`+`allocateTypeADayBonusMinutes`로 hours/가산을 **서버와 동일 규칙**으로 재산출(형제 4h 캡 배분 포함). `scenarioDiff.ts` `buildScenarioDiff`(자연 키 매칭 → 추가/삭제/유지).
+- **편집 어댑터**: `useScenarioEditor`(세션 상태·디바운스 저장·스냅샷 기반 `ScheduleEditorApi` 노출). `ScheduleModal`·`useCalendarDrag`에 `editorApi` prop을 주입(미지정 시 기존 라이브 동작 — 회귀 없음). 시나리오 모드에서 `UnifiedCalendar`가 `effectiveSchedules`(스냅샷)를 달력·현황·모달에 흘려보내 실제 달력처럼 추가·이동·삭제·드래그가 스냅샷만 편집(즉시 반영, 디바운스로 문서 저장). 할일·주거코치는 실제 데이터라 시나리오 모드에서 편집 차단(안내 토스트).
+- **UI**: 더보기▸"시나리오 비교"(`ScenarioPanel` 드로어 — 목록·만들기·열기·이름변경·삭제). 활성 시 `ScenarioBanner`(🧪 실제 아님 + 원본과 비교/실제로 적용/편집 종료), `ScenarioComparePanel`(대상자별 실근무+가산 원본↔시나리오 델타), 배너의 "현황"은 `effectiveSchedules` 덕분에 시나리오 기준 배정/사용/잔여를 그대로 보여줌.
+- **실제 반영(promote)**: `ScenarioApplyModal` 확인 → 그 달 스냅샷 대상자들의 실제 근무를 `deleteSchedulesBatch`+`saveSchedulesBatch`로 교체(이 경로만 `/api/schedules` 재검증). **비원자적**(삭제→저장)이라 저장 실패 시 삭제분 복구 시도 + 사유 토스트. worker 필터로 만든 부분 스냅샷은 대상자 단위 전체 교체이므로 주의(문서화된 한계).
+- 검증: lint·tsc·vitest(`src` 443)·build·test:rules(30, scenario read 허용/차단·client write 차단 포함)·smoke:http·`git diff --check` 통과.
+
+## UI 수정 · 주거코치 권한 · 데이케어 표시 · 읽기 최적화 (claude/ui-permissions-performance-fixes-it5qmm)
+
+운영 중 접수된 6건. 1~3은 화면 결함, 4는 권한 경계, 5는 표시 형식, 6은 비용/확장성이다.
+
+- **검색 입력 아이콘 겹침**: `.settings-input`이 `@layer` 밖(= `@tailwind utilities` 뒤)에 정의돼
+  같은 특이도의 `pl-8`/`pr-8`을 `px-3`으로 덮어쓰던 것이 원인. `globals.css`에 특이도 (0,2,0)
+  수식 클래스 `.settings-input.has-leading-icon` / `.has-trailing-icon`을 추가하고 대상자·계정·
+  계정편집 3개 검색창에 적용. **전역 `@layer components` 이관은 하지 않았다** — `.settings-input`이
+  `w-full`을 포함해 `settings-input w-20/w-28/w-36/w-40` 사용처가 한꺼번에 좁아지기 때문(별도 과제).
+- **설정 우상단 글자 크기 카드 삭제**(`SettingsWorkspace`). 남은 진입점은 사이드바 + 모바일 헤더.
+- **사이드바 글자 크기 재배치**: 이름/로그아웃 카드 안의 `FontSizeMenu` 팝오버가 `top-full`로 아래로
+  열리는데 카드가 `md:h-screen` 사이드바 최하단이라 화면 밖으로 잘렸다(게다가 팝오버 `w-72` >
+  사이드바 15.5rem). 팝오버를 없애고 **이름 카드 위에 같은 크기의 형제 카드**로 인라인
+  `FontSizeControl`을 배치. 접힘 상태용 `vertical` prop 추가.
+- **주거코치 근무표 관리자 전용**: `/api/house-coach-shifts`를 `requireScheduleEditor` →
+  **`requireAdmin`**(감사 로그 actor는 `{...editor, role:"admin"}`), 설정 탭 `coach-roster`를
+  `adminOnly: true`, 패널 내부에도 `isAdmin` 가드(양식·가져오기·연차 자동배치·셀 팝오버·쓰기 함수).
+  **달력 편집 경로도 함께 차단** — `canEditCoach`로 `DateActionMenu`의 "주거코치 근무" 항목,
+  `HouseCoachModal` 렌더, 카드 클릭, `CalendarCell`/`AgendaView`의 코치 카드 드래그를 막는다
+  (`coachReadOnly` prop). staff는 달력에서 **조회만** 가능(rules 읽기 범위 변경 없음).
+- **데이케어 카드 소수점 1자리**: `getCalendarDisplayHours`의 데이케어 분기를 30분 단위 반올림 →
+  1자리 반올림으로 분리(활동지원의 30분 규칙은 유지). 표시 전용이라 저장·정산값은 불변.
+  *참고(미해결)*: 반올림 규칙이 없는 서비스는 카드에 `0.9166666666666666h`처럼 raw 값이 찍힌다.
+- **Firestore 읽기 최적화**: 상세는 `docs/deployment/firestore-free-tier-optimization.md` §2차.
+  요약 — ① 영속 캐시 기본 활성화(+로그아웃 시 IndexedDB 삭제) ② 이월 이력을 소비처가 열릴 때만,
+  그것도 서버 집계 요약(`monthlyUsage` + `/api/reports/monthly-usage`)으로 ③ 서버 충돌검사 쿼리를
+  workerId/clientId 축으로 스코프화 ④ 스코프 배열 identity로 인한 재구독 폭풍 제거·공휴일 2개년
+  스코프·승인대기 쿼리 필터.
+- **⚠ 배포 순서**: `firestore.indexes.json`의 **`houseCoachShifts (coachId, date)` 인덱스를 코드보다
+  먼저 배포**한다(미배포 시 주거코치 저장이 실패). 마이그레이션 스크립트는 필요 없다.
+- 검증: lint · tsc · vitest 64 files/455 tests · build · test:rules 30 · test:integration 9 ·
+  smoke:http · `git diff --check` 통과.
+
+## 자부담 30분 격자 적용 (claude/vibecoding-modularization-review-jqnvts, 2026-08-09)
+
+`자부담`을 `HALF_HOUR_ROUNDING_SERVICES`에 추가해 **활동지원과 동일하게 실근무·가산 기준시간을
+30분 단위로 반올림**한다. 2026-06-09에 "자부담 = 활동지원 계산식 동일화"를 하면서 휴게 공제와
+가산 4h 캡만 맞추고 이 집합은 빠뜨려, `calcWork(자부담) ≡ calcWork(활동지원)` 등식이 실제로는
+성립하지 않았다(예: 09:15~10:10 → 활동지원 1h, 자부담 0.9166…h).
+
+- **바뀌는 값**: `calcWork`의 ① `effectiveMinutes`(저장 `hours`) ② 공휴일·일요일 가산의 기준
+  실근무 ③ 평일 야간 가산의 기준 야간분 — 세 곳 모두 활동지원과 같은 경로를 탄다.
+  달력 표시는 `getCalendarDisplayHours`가 이미 자부담을 30분 격자로 보여주고 있어 변화가 없다
+  (표시 전용 집합 `CALENDAR_HALF_HOUR_DISPLAY_SERVICES`는 저장값과 같아져 제거).
+- **영향 범위**: 새로 저장·수정하는 자부담 근무의 `hours`/`bonusHours`. 자부담 명세서
+  (`summarizeSelfPay`)는 저장값이 아니라 `calcWork` 실시간 재계산이라 **배포 즉시** 새 격자로
+  청구된다. 반면 현황 패널 사용시간은 저장값을 쓰므로 기존 문서는 아래 마이그레이션 전까지
+  옛 값이다.
+- **⚠ 배포 권장 단계**: **`npm run migrate:recalc-surcharge-break`**(`--dry-run` 지원)을 실행해
+  기존 자부담 문서의 `hours`/`bonusHours`를 재계산하고 영향 월의 자부담 캐시를 무효화한다.
+  전체 재계산 방식이라 멱등이다. 미실행 시 기존 근무는 다음 수정/삭제 때 서버가 자동으로
+  새 값을 쓰지만, 표시를 즉시 맞추려면 실행할 것.
+- **부수 수정**: `scripts/migrate-midnight-split.js`의 가산 미러에 30분 반올림이 빠져 있어
+  원본(`workCalculation`)과 어긋나 있었다(활동지원에도 해당하던 기존 결함). 함께 맞췄다.
+- 검증: lint · tsc · vitest 69 files/493 tests · build · test:rules · test:integration ·
+  test:e2e:emulator · `git diff --check` 통과.
