@@ -9,6 +9,7 @@ import { hasRole } from "@/domain/access/roles";
 import { FieldValue } from "@/server/firebase/firestore";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import type { UserRole } from "@/types";
+import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
 
 export const runtime = "nodejs";
 
@@ -24,7 +25,8 @@ export async function POST(request: NextRequest) {
     // 관리자 또는 사회복지사(본인 담당 지원인력 한정)
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const { uid } = await readJsonBody(request);
-    if (!uid || typeof uid !== "string") {
+    // 형식 검증이 없으면 "/"가 든 uid가 Admin SDK 경로 오류를 일으켜 400 대신 500이 나간다.
+    if (typeof uid !== "string" || !isValidFirestoreDocumentId(uid)) {
       return apiError("Invalid uid parameter", 400);
     }
 

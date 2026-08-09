@@ -4,7 +4,7 @@
 // 시간·가산·겹침·한도 계산은 클라이언트(useScenarioEditor)가 순수 로직으로 처리하므로
 // 이 라우트는 스냅샷을 재계산하지 않고 구조·크기만 검증한다. 읽기는 rules(admin/staff).
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonBody } from "@/server/http/jsonBody";
+import { assertApiRequestBodySize, readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb } from "@/server/firebase/admin";
 import { requireScheduleEditor } from "@/server/firebase/admin";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
@@ -104,7 +104,9 @@ function validateInput(value: unknown): {
     throw new Error("invalid-scenario");
   }
   const snapshot = body.snapshot.map(validateSnapshotItem);
-  if (JSON.stringify(snapshot).length > MAX_SERIALIZED_BYTES) throw new Error("request-too-large");
+  // .length는 UTF-16 문자 수라 한글(UTF-8 3바이트)에서 실제 크기를 3배까지 과소평가한다.
+  // 통과시킨 뒤 Firestore 1MiB 한도에서 불투명한 500이 나던 것을 실제 바이트로 막는다.
+  assertApiRequestBodySize(JSON.stringify(snapshot), MAX_SERIALIZED_BYTES);
   let id: string | undefined;
   if (body.id !== undefined) {
     if (typeof body.id !== "string" || !isValidFirestoreDocumentId(body.id)) throw new Error("invalid-scenario");

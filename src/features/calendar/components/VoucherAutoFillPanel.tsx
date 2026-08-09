@@ -112,11 +112,14 @@ export function VoucherAutoFillPanel({
         ...(c.schedule.isOvernightEnd && { isOvernightEnd: true }),
       }));
       const writes = [...plan.additions, ...conversionWrites];
-      if (writes.length > 0) {
-        await saveSchedulesBatch(writes);
-      }
+      // 삭제를 먼저 한다. 추가가 성공한 뒤 삭제가 실패하면 롤백이 없어, 사용자가
+      // "아무것도 안 됐다"고 보고 다시 누르면 추가분만 중복으로 쌓였다.
+      // 순서를 뒤집으면 중간 실패의 결과가 "일부 축소만 반영"이라 재실행이 안전하다.
       if (plan.removals.length > 0) {
         await deleteSchedulesBatch(plan.removals.map((s) => s.id));
+      }
+      if (writes.length > 0) {
+        await saveSchedulesBatch(writes);
       }
       toast.success(
         "제안을 적용했습니다." +
