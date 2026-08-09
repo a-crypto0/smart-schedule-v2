@@ -2,6 +2,7 @@
 // ClientList에서 분리한 대상자 편집 폼(이름·담당자·한도·바우처·이월). 동작 불변.
 "use client";
 import { useState } from "react";
+import { buildClientEditorUpdate } from "@/domain/client/clientEditorForm";
 import { saveClient, deleteClient, hardDeleteClient } from "@/services/settings.service";
 import { hasRole } from "@/domain/access/roles";
 import { AssignedStaffView } from "./clientParts";
@@ -11,7 +12,7 @@ import { ROLE_LABELS } from "@/constants";
 import toast from "react-hot-toast";
 import type { Client, AppUser } from "@/types";
 import { ClientLimitsEditor } from "@/features/settings/components/client/ClientLimitsEditor";
-import { LTC_SERVICES, OTHER_SERVICES } from "@/features/settings/components/client/clientLimitConstants";
+import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
 import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 
 // 펼친 행에서 바로 편집 — 이름·담당자·한도(+삭제)를 한 폼에서 처리하고 한 번에 저장한다.
@@ -119,9 +120,6 @@ export function ClientInlineEditor({
   // 필드 단위 검증 오류 (키: voucher-복지부, dayActivity, limit-시니어 등)
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const parseH = (v: string) => (v.trim() === "" ? undefined : Number(v.trim()));
-  const parseAmt = (v: string) => (v.trim() === "" ? undefined : Number(v.trim().replace(/,/g, "")));
-
   // 이름 변경은 별도 저장 (한도 저장과 분리)
   const handleRename = async () => {
     const trimmed = name.trim();
@@ -140,83 +138,13 @@ export function ClientInlineEditor({
   };
 
   const handleSave = async () => {
-    // 필드 단위 검증 — 오류는 모아서 해당 입력 밑에 표시
-    const errs: Record<string, string> = {};
-
-    // 활동지원 바우처 파싱
-    const voucherParsed: { 복지부?: number; 서울시?: number; 지역구?: number } = {};
-    for (const k of ["복지부", "서울시", "지역구"] as const) {
-      const n = parseH(voucher[k]);
-      if (n !== undefined) {
-        if (isNaN(n) || n < 0) { errs[`voucher-${k}`] = "올바른 시간을 입력해주세요."; continue; }
-        voucherParsed[k] = n;
-      }
-    }
-    const activityTotal = Object.values(voucherParsed).reduce((s, v) => s + (v ?? 0), 0);
-
-    // 주간활동 한도 파싱
-    const dayN = parseH(dayActivityLimit);
-    if (dayN !== undefined && (isNaN(dayN) || dayN < 0)) {
-      errs["dayActivity"] = "올바른 시간을 입력해주세요.";
-    }
-
-    // 주간활동 확장형 파싱 (체크 시 시간 필수)
-    const dayExtN = dayActivityExtended ? parseH(dayActivityExtendedHours) : undefined;
-    if (dayActivityExtended && (dayExtN === undefined || isNaN(dayExtN) || dayExtN < 0)) {
-      errs["dayActivityExtended"] = "확장형 시간을 입력해주세요.";
-    }
-
-    // 장기요양 금액 파싱
-    const ltcAmountN = parseAmt(ltcAmount);
-    if (ltcAmountN !== undefined && (isNaN(ltcAmountN) || ltcAmountN < 0)) {
-      errs["ltcAmount"] = "올바른 금액을 입력해주세요.";
-    }
-
-    // 서비스 한도 통합
-    const serviceLimits: Record<string, number> = {};
-    if (activityTotal > 0) serviceLimits["활동지원"] = activityTotal;
-    if (dayN !== undefined && !errs["dayActivity"]) serviceLimits["주간활동"] = dayN;
-    for (const s of LTC_SERVICES) {
-      const n = parseH(ltcLimits[s]);
-      if (n !== undefined) {
-        if (isNaN(n) || n < 0) { errs[`limit-${s}`] = "올바른 시간을 입력해주세요."; continue; }
-        serviceLimits[s] = n;
-      }
-    }
-    for (const s of OTHER_SERVICES) {
-      const n = parseH(limits[s]);
-      if (n !== undefined) {
-        if (isNaN(n) || n < 0) {
-          errs[`limit-${s}`] = s === "시니어" ? "올바른 회차를 입력해주세요." : "올바른 시간을 입력해주세요.";
-          continue;
-        }
-        if (s === "시니어" && !Number.isInteger(n)) {
-          errs[`limit-${s}`] = "정수만 입력 가능합니다.";
-          continue;
-        }
-        serviceLimits[s] = n;
-      }
-    }
-
-    // 돌봄코치 연간 한도
-    const annualN = parseH(careCoachAnnual);
-    if (annualN !== undefined && (isNaN(annualN) || annualN < 0)) {
-      errs["careCoachAnnual"] = "올바른 시간을 입력해주세요.";
-    }
-
-    // 복지부 이월 설정 파싱
-    const carryoverStartMonthN = parseInt(carryoverStartMonth, 10);
-    const initialCarryoverN = parseH(initialCarryover);
-    if (initialCarryoverN !== undefined && (isNaN(initialCarryoverN) || initialCarryoverN < 0)) {
-      errs["initialCarryover"] = "올바른 시간을 입력해주세요.";
-    }
-
-    // 서울시 명절 추가 시간 파싱
-    const holidayExtraN = parseH(holidayExtraHours);
-    if (holidayExtraN !== undefined && (isNaN(holidayExtraN) || holidayExtraN < 0)) {
-      errs["holidayExtra"] = "올바른 시간을 입력해주세요.";
-    }
-
+    // 폼 → 저장 요청(변경/삭제) 규칙은 domain/client/clientEditorForm이 결정한다(테스트 있음).
+    const { errors: errs, updates, deleteFields } = buildClientEditorUpdate({
+      voucher, carryoverStartMonth, initialCarryover, holidayExtraHours, splitBonusAtMidnight,
+      dayActivityLimit, dayActivityExtended, dayActivityExtendedHours,
+      ltcGrade, ltcAmount, ltcLimits, limits, careCoachAnnual,
+      team, assignedStaffIds: [...assignedIds], isAdmin: isAdminUser,
+    });
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       toast.error("입력값을 확인해주세요.");
@@ -225,57 +153,6 @@ export function ClientInlineEditor({
 
     setSaving(true);
     try {
-      const updates: Partial<Client> = { serviceLimits };
-      // 담당자 배정은 admin만 수정 가능 (서버가 staff의 배정 변경을 거부)
-      if (isAdminUser) updates.assignedStaffIds = [...assignedIds];
-      const deleteFields: string[] = [];
-      // 팀 — admin만 지정 (서버 허용목록에서도 admin 전용)
-      if (isAdminUser) {
-        if (team) updates.team = team;
-        else deleteFields.push("team");
-      }
-      if (Object.keys(voucherParsed).length > 0) {
-        updates["활동지원Voucher"] = voucherParsed;
-      } else {
-        deleteFields.push("활동지원Voucher");
-      }
-      updates["활동지원CarryoverStartMonth"] = carryoverStartMonthN;
-      if (initialCarryoverN !== undefined) {
-        updates["활동지원InitialCarryover"] = initialCarryoverN;
-      } else {
-        deleteFields.push("활동지원InitialCarryover");
-      }
-      if (holidayExtraN !== undefined && holidayExtraN > 0) {
-        updates["활동지원명절추가시간"] = holidayExtraN;
-      } else {
-        deleteFields.push("활동지원명절추가시간");
-      }
-      if (splitBonusAtMidnight) {
-        updates["splitBonusAtMidnight"] = true;
-      } else {
-        deleteFields.push("splitBonusAtMidnight");
-      }
-      if (dayActivityExtended && dayExtN !== undefined) {
-        updates["주간활동ExtendedHours"] = dayExtN;
-      } else {
-        deleteFields.push("주간활동ExtendedHours");
-      }
-      if (ltcGrade) {
-        updates["장기요양Grade"] = ltcGrade;
-      } else {
-        deleteFields.push("장기요양Grade");
-      }
-      if (ltcAmountN !== undefined) {
-        updates["장기요양MonthlyAmount"] = ltcAmountN;
-      } else {
-        deleteFields.push("장기요양MonthlyAmount");
-      }
-      if (annualN !== undefined) {
-        updates["돌봄코치AnnualLimit"] = annualN;
-      } else {
-        deleteFields.push("돌봄코치AnnualLimit");
-      }
-
       await saveClient(updates, client.id, { deleteFields });
       toast.success("저장됐습니다.");
     } catch (e) {

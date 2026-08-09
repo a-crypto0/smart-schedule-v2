@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth-context";
 import { getValidationClientScope, isAssignedToClient } from "@/domain/access/permissions";
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import { hasScheduleFieldErrors, validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, ScheduleWriteInput, Client, Worker } from "@/types";
@@ -132,14 +133,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     }
 
     // 입력 검증은 한 번에 모두 표시 — 하나 고치면 또 다른 오류가 나오는 반복을 막는다
-    const inputErrors: typeof errors = {};
-    if (!form.date) inputErrors.form = "날짜를 선택해주세요.";
-    if (!form.clientId) inputErrors.client = "대상자를 선택해주세요.";
-    if (!form.workerId) inputErrors.worker = "지원인력을 선택해주세요.";
-    if (!form.isOvernightEnd && form.startTime >= form.endTime) {
-      inputErrors.time = "종료 시간은 시작 시간보다 이후여야 합니다. 자정을 넘기면 '익일 종료'를 체크해주세요.";
-    }
-    if (Object.keys(inputErrors).length > 0) {
+    const inputErrors = validateScheduleForm(form);
+    if (hasScheduleFieldErrors(inputErrors)) {
       setErrors(inputErrors);
       return;
     }
