@@ -28,6 +28,7 @@ import type {
   HouseCoachShift, HouseCoachShiftPreset, Worker,
 } from "@/types";
 import toast from "react-hot-toast";
+import { pad2 } from "@/domain/shared/dateHelpers";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -38,10 +39,6 @@ interface CellMenuState {
   date: string;
   x: number;
   y: number;
-}
-
-function pad2(value: number): string {
-  return String(value).padStart(2, "0");
 }
 
 export function HouseCoachRosterPanel() {

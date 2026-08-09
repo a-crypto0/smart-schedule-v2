@@ -9,10 +9,10 @@ import {
   applyTypeADayBonusContext,
   calcWork,
   getDailyLimitHours,
-  getSeniorSessionCount,
   isDailyLimitHard,
   isTypeABonusService,
 } from "@/domain/schedule/workCalculation";
+import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { suggestWorkers, type WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";

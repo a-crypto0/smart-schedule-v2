@@ -2,41 +2,18 @@
 // ClientList의 CSV 대량 등록 로직(파싱 미리보기 → 배치 등록 → 템플릿 다운로드)을
 // 분리한 훅. 동작은 ClientList에 있던 구현을 그대로 옮긴 것이다.
 "use client";
-import { useState } from "react";
 import { saveClientsBatch } from "@/services/settings.service";
 import { parseClientsFromCSV, generateClientTemplate, type ParsedClient } from "@/domain/shared/csv/clients";
-import type { ParseError } from "@/domain/shared/csv/core";
+import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
 import toast from "react-hot-toast";
 import type { Client } from "@/types";
 
 export function useClientCsvImport(clients: Client[]) {
-  const [csvPreview, setCSVPreview] = useState<ParsedClient[]>([]);
-  const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
-  const [csvImporting, setCSVImporting] = useState(false);
-
-  const clearCsv = () => {
-    setCSVPreview([]);
-    setCSVErrors([]);
-  };
-
-  const handleCSVFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      const text = await file.text();
-      const existingNames = clients.map((c) => c.name);
-      const { valid, errors } = parseClientsFromCSV(text, existingNames);
-      setCSVPreview(valid);
-      setCSVErrors(errors);
-
-      if (errors.length === 0 && valid.length > 0) {
-        toast.success(`${valid.length}개의 대상자가 준비되었습니다.`);
-      }
-    } catch {
-      toast.error("CSV 파일을 읽을 수 없습니다.");
-    }
-  };
+  const { csvPreview, csvErrors, csvImporting, setCSVImporting, clearCsv, handleCSVFileSelect } =
+    useCsvPreview<ParsedClient>(
+      (text) => parseClientsFromCSV(text, clients.map((c) => c.name)),
+      "대상자",
+    );
 
   const handleCSVImport = async () => {
     if (csvPreview.length === 0) {

@@ -12,7 +12,7 @@ import {
   type Transaction,
   type WriteBatch,
 } from "@/server/firebase/firestore";
-import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
+import { getMonthRange, pad2, shiftDate } from "@/domain/shared/dateHelpers";
 import { summarizeMonthlyUsage, type MonthlyUsageEntry } from "@/domain/schedule/monthlyUsage";
 import { summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
 import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
@@ -30,10 +30,6 @@ const SELF_PAY_CACHE_SCHEMA_VERSION = 2;
 const MONTHLY_USAGE_CACHE_SCHEMA_VERSION = 1;
 
 export type ReportSourceKind = "schedules" | "houseCoachShifts" | "holidays";
-
-function pad2(value: number): string {
-  return String(value).padStart(2, "0");
-}
 
 function monthKey(year: number, month: number): string {
   return `${year}-${pad2(month)}`;

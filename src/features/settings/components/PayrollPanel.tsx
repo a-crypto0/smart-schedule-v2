@@ -7,8 +7,9 @@ import { useMonthlyRateSheet } from "@/features/settings/components/useMonthlyRa
 import { fetchPayrollSummary } from "@/services/report.service";
 import { subscribeHouseCoachConfig } from "@/services/house-coach.service";
 import {
-  applyPayrollRates, buildCoachMonthlyInputs, buildPayrollCsv, summarizePayroll, type PayrollSummary,
+  applyPayrollRates, buildCoachMonthlyInputs, summarizePayroll, type PayrollSummary,
 } from "@/domain/payroll/payroll";
+import { buildPayrollCsv } from "@/domain/payroll/payrollCsv";
 import { summarizeCoachPayroll } from "@/domain/payroll/coachPayroll";
 import { resolveRate } from "@/domain/payroll/rateSheet";
 import { reportErrorMessage } from "@/utils/reportError";

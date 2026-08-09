@@ -1,13 +1,18 @@
 // src/domain/shared/dateHelpers.ts
 // 날짜 계산 순수 헬퍼 (프레임워크·Firebase 무관).
 
+/** 월·일을 "07"처럼 두 자리로 — 날짜 문자열을 만드는 곳이면 어디서나 쓴다. */
+export function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
 /** 월의 첫날(from)과 마지막날(to)을 "YYYY-MM-DD" 형식으로 반환 */
 export function getMonthRange(year: number, month: number): { from: string; to: string } {
-  const mm = String(month).padStart(2, "0");
+  const mm = pad2(month);
   const lastDay = new Date(year, month, 0).getDate();
   return {
     from: `${year}-${mm}-01`,
-    to: `${year}-${mm}-${String(lastDay).padStart(2, "0")}`,
+    to: `${year}-${mm}-${pad2(lastDay)}`,
   };
 }
 

@@ -7,15 +7,13 @@ import {
   type TimeSegment,
 } from "@/domain/schedule/timeMath";
 import type { HouseCoachDayType, HouseCoachShift, Schedule } from "@/types";
-import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import { calcBreakMinutes } from "@/domain/schedule/workCalculation";
 import {
   calcCoachShiftHours,
   coachShiftDayType,
   type CoachMonthlyInput,
-  type CoachPayrollSummary,
 } from "@/domain/payroll/coachPayroll";
-import { calcAmount, resolveRate, type RateSheetValues } from "@/domain/payroll/rateSheet";
+import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/domain/payroll/rateSheet";
 
 const PAYROLL_SCHEDULE_SERVICES = new Set(["돌봄코치", "일용근로"]);
 
@@ -73,10 +71,6 @@ export interface PayrollSummary {
   total: Omit<PayrollSummaryRow, "workerId" | "workerName" | "entries">;
   /** 조회 월 범위 내 공휴일 — 유급휴일수당·주휴수당 인정시간 계산용 */
   monthHolidayDates: string[];
-}
-
-function roundHours(hours: number): number {
-  return Math.round(hours * 100) / 100;
 }
 
 function hours(minutes: number): number {
@@ -318,122 +312,4 @@ export function applyPayrollRates(summary: PayrollSummary, sheet: RateSheetValue
     return { ...row, hourlyWage, monthlyPay };
   });
   return { rows, totalPay };
-}
-
-function csvCell(value: string | number): string {
-  const text = String(value);
-  if (!/[",\n]/.test(text)) return text;
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
-function csvRow(cells: Array<string | number>): string {
-  return cells.map(csvCell).join(",");
-}
-
-export function buildPayrollCsv(
-  summary: PayrollSummary,
-  period: { year: number; month: number },
-  sheet?: RateSheetValues,
-  coachPay?: CoachPayrollSummary,
-): string {
-  const withPay = Boolean(sheet);
-  const pay = sheet ? applyPayrollRates(summary, sheet) : null;
-  const payByWorker = new Map(pay?.rows.map((row) => [row.workerId, row]) ?? []);
-
-  const lines = [
-    `${period.year}년 ${period.month}월 급여명세서`,
-    csvRow([
-      "구분", "일자", "직원", "서비스", "기본시간", "연장가산(0.5x)", "야간가산(0.5x)", "휴일가산(0.5x)", "지급환산시간",
-      ...(withPay ? ["시급", "금액"] : []),
-    ]),
-  ];
-
-  for (const entry of summary.entries) {
-    const wage = sheet ? resolveRate(entry.workerId, sheet) : 0;
-    lines.push(csvRow([
-      "상세",
-      entry.date,
-      entry.workerName,
-      entry.dayType && entry.dayType !== "work"
-        ? `${entry.service}(${HOUSE_COACH_DAY_TYPE_LABELS[entry.dayType] ?? entry.dayType})`
-        : entry.service,
-      entry.basicHours,
-      entry.overtimeBonusHours,
-      entry.nightBonusHours,
-      entry.holidayBonusHours,
-      entry.totalPayableHours,
-      ...(withPay ? [wage, calcAmount(entry.totalPayableHours, wage)] : []),
-    ]));
-  }
-
-  lines.push("");
-  lines.push(csvRow([
-    "직원별", "직원", "건수", "기본시간", "연장가산", "야간가산", "휴일가산", "지급환산시간",
-    ...(withPay ? ["시급", "월급"] : []),
-  ]));
-  for (const row of summary.rows) {
-    const payRow = payByWorker.get(row.workerId);
-    lines.push(csvRow([
-      "요약",
-      row.workerName,
-      row.entryCount,
-      row.basicHours,
-      row.overtimeBonusHours,
-      row.nightBonusHours,
-      row.holidayBonusHours,
-      row.totalPayableHours,
-      ...(withPay ? [payRow?.hourlyWage ?? 0, payRow?.monthlyPay ?? 0] : []),
-    ]));
-  }
-
-  lines.push(csvRow([
-    "합계",
-    "",
-    "",
-    "전체",
-    summary.total.basicHours,
-    summary.total.overtimeBonusHours,
-    summary.total.nightBonusHours,
-    summary.total.holidayBonusHours,
-    summary.total.totalPayableHours,
-    ...(withPay ? ["", pay?.totalPay ?? 0] : []),
-  ]));
-
-  if (coachPay && coachPay.rows.length > 0) {
-    lines.push("");
-    lines.push(`주거코치 월급여 (공휴일 ${coachPay.holidayCount}일 기준)`);
-    lines.push(csvRow([
-      "주거코치", "근무일수", "근로시간", "연장", "야간", "휴일근로", "연차(일)", "소정근로(h/일)", "시급",
-      "기본급", "연장수당", "야간수당", "휴일근로수당", "주휴수당", "유급휴일수당", "연차수당", "추가급여", "총급여",
-    ]));
-    for (const row of coachPay.rows) {
-      lines.push(csvRow([
-        row.coachName,
-        row.workDays,
-        row.workHours,
-        row.overtimeHours,
-        row.nightHours,
-        row.holidayWorkHours,
-        row.annualLeaveDays,
-        row.dailyContractHours,
-        row.hourlyWage,
-        row.basePay,
-        row.overtimePay,
-        row.nightPay,
-        row.holidayWorkPay,
-        row.weeklyRestPay,
-        row.paidHolidayPay,
-        row.annualLeavePay,
-        row.extraPay,
-        row.totalPay,
-      ]));
-    }
-    lines.push(csvRow([
-      "합계", "", "", "", "", "", "", "", "",
-      "", "", "", "", "", "", "", "",
-      coachPay.totalPay,
-    ]));
-  }
-
-  return lines.join("\n");
 }

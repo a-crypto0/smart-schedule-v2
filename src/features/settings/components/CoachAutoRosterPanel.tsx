@@ -11,6 +11,7 @@ import {
 } from "@/services/house-coach.service";
 import toast from "react-hot-toast";
 import type { HouseCoachConfig, HouseCoachShift, Worker } from "@/types";
+import { pad2 } from "@/domain/shared/dateHelpers";
 
 interface Props {
   coaches: Worker[];
@@ -23,7 +24,6 @@ interface Props {
   onClose: () => void;
 }
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
 
 function fmtMinutes(min: number): string {
   const h = Math.round((min / 60) * 10) / 10;

@@ -3,7 +3,8 @@
 "use client";
 import { useMemo, useEffect, useState } from "react";
 import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
-import { getSeniorSessionCount, getSeniorHolidayAutoCount, ltcVisitSurchargeFactor } from "@/domain/schedule/workCalculation";
+import { ltcVisitSurchargeFactor } from "@/domain/schedule/workCalculation";
+import { getSeniorHolidayAutoCount, getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { getDayActivityExtendedHours, getSeoulHolidayExtraHours, isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { buildMonthPrefix, getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";

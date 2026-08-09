@@ -7,7 +7,7 @@ import {
   chunkDocumentIds,
   MAX_DATA_RESET_DELETES_PER_BATCH,
   isDataResetLockActive,
-} from "@/utils/dataReset";
+} from "@/domain/admin/dataReset";
 
 describe("data reset helpers", () => {
   it("includes operational collections but preserves users and settings", () => {

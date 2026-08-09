@@ -26,6 +26,23 @@ export function buildHeaderIndex(
 }
 
 /**
+ * CSV 한 칸을 쓴다 — 구분자·따옴표·줄바꿈이 들어 있을 때만 감싸고 `"`를 이스케이프한다.
+ * 급여·자부담 명세서가 같은 함수를 각자 들고 있었다(둘은 문자까지 동일했다).
+ * 판정 문자에 `\r`를 넣은 것은 CR만 든 값이 감싸이지 않은 채 나가면 일부 리더가
+ * 행이 끝난 것으로 읽기 때문이다(scheduleExport가 이미 그렇게 하고 있었다).
+ */
+export function csvCell(value: string | number): string {
+  const text = String(value);
+  if (!/[",\n\r]/.test(text)) return text;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+/** CSV 한 줄 — 각 칸을 csvCell로 쓰고 쉼표로 잇는다. */
+export function csvRow(cells: Array<string | number>): string {
+  return cells.map(csvCell).join(",");
+}
+
+/**
  * 검증 오류 전체를 CSV 리포트로 생성 (다운로드용)
  * 화면에는 일부만 보여도 전체 목록은 파일로 확인할 수 있게 한다.
  */

@@ -15,7 +15,9 @@ export default defineConfig({
   test: {
     environment: "node",
     setupFiles: ["./vitest.setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
+    // `tests/scripts`는 `scripts/*.js`(배포 점검·역할 smoke) 순수 로직 테스트다.
+    // 앱 소스가 아니라 src 밖에 두되, 에뮬레이터가 필요 없으므로 여기서 함께 돈다.
+    include: ["src/**/*.test.{ts,tsx}", "tests/scripts/**/*.test.{ts,tsx}"],
   },
   resolve: {
     alias: {

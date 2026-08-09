@@ -17,6 +17,7 @@ import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation
 import { fetchSchedulesByDateRangeForUser, saveSchedulesBatch } from "@/services/schedule.service";
 import toast from "react-hot-toast";
 import type { AppUser, Schedule, Client, Worker } from "@/types";
+import { shiftDate } from "@/domain/shared/dateHelpers";
 
 interface Props {
   clients: Client[];
@@ -27,12 +28,6 @@ interface Props {
   user: AppUser | null;
   validationScope: string[] | null;
   onClose: () => void;
-}
-
-function shiftDate(date: string, amount: number): string {
-  const [y, m, d] = date.split("-").map(Number);
-  const next = new Date(Date.UTC(y, m - 1, d + amount));
-  return next.toISOString().slice(0, 10);
 }
 
 function spanDays(minDate: string, maxDate: string): number {

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
-import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, RESET_COLLECTION_LABELS } from "@/utils/dataReset";
+import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, RESET_COLLECTION_LABELS } from "@/domain/admin/dataReset";
 import { resetApplicationData } from "@/services/settings.service";
 import toast from "react-hot-toast";
 

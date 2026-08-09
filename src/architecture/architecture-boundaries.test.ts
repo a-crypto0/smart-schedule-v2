@@ -144,10 +144,10 @@ describe("architecture boundaries", () => {
     expect(outboundViolations("services", ["@/features", "@/components", "@/app", "@/server"])).toEqual([]);
   });
 
-  it("keeps the server layer independent of UI code", () => {
-    // `@/utils`는 아직 예외다 — server/routes/admin/data-reset.ts가 utils/dataReset을 쓴다.
-    // 그 모듈을 domain으로 옮기는 것은 3단계 작업이며, 옮긴 뒤 여기에 "@/utils"를 추가한다.
-    expect(outboundViolations("server", ["@/features", "@/components"])).toEqual([]);
+  it("keeps the server layer independent of UI and browser utilities", () => {
+    // `@/utils`에는 localStorage를 쓰는 브라우저 전용 모듈이 있다. 서버가 그쪽을 참조하면
+    // 순수 로직이 브라우저 API에 묶인다(dataReset을 domain/admin으로 옮겨 이 규칙을 켰다).
+    expect(outboundViolations("server", ["@/features", "@/components", "@/utils"])).toEqual([]);
   });
 
   it("keeps the domain layer free of app and browser-utility imports", () => {
@@ -207,8 +207,8 @@ describe("architecture boundaries", () => {
     // 분해가 끝나면 목록에서 지운다(3·4단계).
     const DEFAULT_LIMIT = 600;
     const PENDING_SPLIT: Record<string, number> = {
-      "features/calendar/components/UnifiedCalendar.tsx": 1000,
-      "domain/schedule/workCalculation.test.ts": 710,
+      "features/calendar/components/UnifiedCalendar.tsx": 997,
+      "domain/schedule/workCalculation.test.ts": 654,
     };
 
     const violations = filesUnder(".")

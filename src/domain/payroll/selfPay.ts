@@ -4,13 +4,10 @@
 // 가산 일 4h 캡은 같은 근무자·같은 날짜의 활동지원과 합산해 적용한다(활동지원 우선).
 import type { Schedule } from "@/types";
 import { allocateTypeADayBonusMinutes, calcWork } from "@/domain/schedule/workCalculation";
-import { calcAmount, resolveRate, type RateSheetValues } from "@/domain/payroll/rateSheet";
+import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/domain/payroll/rateSheet";
+import { csvRow } from "@/domain/shared/csv/core";
 
 const SELF_PAY_SERVICE = "자부담";
-
-function roundHours(hours: number): number {
-  return Math.round(hours * 100) / 100;
-}
 
 export interface SelfPayEntry {
   id: string;
@@ -222,16 +219,6 @@ export function groupSelfPayByWorker(summary: SelfPaySummary, sheet: RateSheetVa
     rows: [...rowsByWorker.values()].sort((a, b) => a.workerName.localeCompare(b.workerName, "ko")),
     totalAmount,
   };
-}
-
-function csvCell(value: string | number): string {
-  const text = String(value);
-  if (!/[",\n]/.test(text)) return text;
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
-function csvRow(cells: Array<string | number>): string {
-  return cells.map(csvCell).join(",");
 }
 
 export function buildSelfPayCsv(

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   applyPayrollRates,
-  buildPayrollCsv,
   calcPayrollEntryFromHouseCoachShift,
   calcPayrollEntryFromSchedule,
   summarizePayroll,
 } from "@/domain/payroll/payroll";
+import { buildPayrollCsv } from "@/domain/payroll/payrollCsv";
 import type { HouseCoachShift, Schedule } from "@/types";
 
 const scheduleBase = {

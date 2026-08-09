@@ -2,6 +2,7 @@
 // 주거코치 근무표 그리드 CSV — 행=코치, 열=날짜. 화면 근무표와 같은 모양을 그대로 받는다.
 import type { HouseCoachDayType, HouseCoachShiftPreset, Worker } from "@/types";
 import { parseCSV, type ParseError } from "@/domain/shared/csv/core";
+import { pad2 } from "@/domain/shared/dateHelpers";
 
 // 주휴/연차 마커, 또는 교육 시간(교육3 = 3시간)을 적는다. 빈 칸은 건너뛴다.
 
@@ -16,10 +17,6 @@ export interface ParsedCoachShiftCell {
   kind: HouseCoachDayType;
   preset?: HouseCoachShiftPreset; // kind === "work"
   educationMinutes?: number;      // kind === "education"
-}
-
-function pad2Str(value: number): string {
-  return String(value).padStart(2, "0");
 }
 
 /** 셀 하나를 해석. 빈 칸은 null, 알 수 없는 값은 error 문자열을 돌려준다. */
@@ -126,7 +123,7 @@ export function parseHouseCoachRosterCSV(
         lineNumber,
         coachId: coach.id,
         coachName: coach.name,
-        date: `${year}-${pad2Str(month)}-${pad2Str(day)}`,
+        date: `${year}-${pad2(month)}-${pad2(day)}`,
         raw: raw.trim(),
         kind: result.kind,
         ...(result.preset && { preset: result.preset }),

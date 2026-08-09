@@ -27,6 +27,7 @@ import {
   extractAdjustmentTemplates,
   type AdjustmentTemplate,
 } from "@/domain/voucher/patternDeviation";
+import { isLtcRateService, lookupUnitPrice } from "@/domain/voucher/voucherPricing";
 import { LTC_RATE_SERVICES } from "@/constants";
 import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
 
@@ -113,31 +114,11 @@ export interface VoucherFillPlan {
   conflicts: number;
 }
 
-function isLtcService(service: string): boolean {
-  return LTC_SERVICE_SET.has(service);
-}
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-/** 장기요양 단가 조회 (SummaryPanel.lookupUnitPrice와 동일 규칙) */
-function lookupUnitPrice(
-  service: string,
-  grade: string | undefined,
-  durationMin: number,
-  unitPrices: UnitPrice[],
-): number {
-  if (!isLtcService(service)) return 0;
-  const match = unitPrices.find(
-    (p) =>
-      p.service === service &&
-      (p.grade === grade || p.grade === "공통") &&
-      p.minMinutes <= durationMin &&
-      durationMin < p.maxMinutes,
-  );
-  return match?.basePrice ?? 0;
-}
 
 function toSlot(s: Schedule): TimeSlot {
   return {
@@ -204,7 +185,7 @@ function computeLtcUsed(
   holidaySet: Set<string>,
 ): number {
   return clientSchedules
-    .filter((s) => isLtcService(s.service) && s.date.startsWith(monthPrefix) && !s.isPublicHolidaySession)
+    .filter((s) => isLtcRateService(s.service) && s.date.startsWith(monthPrefix) && !s.isPublicHolidaySession)
     .reduce((sum, s) => {
       const durationMin = Math.round((s.hours ?? 0) * 60);
       return sum + Math.round(

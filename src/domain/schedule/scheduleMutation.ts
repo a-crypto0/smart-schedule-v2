@@ -1,5 +1,6 @@
 import type { Client, Schedule } from "@/types";
 import { getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
+import { shiftDate } from "@/domain/shared/dateHelpers";
 
 // Firestore 트랜잭션 커밋 상한(500 writes)에서 역산한 값.
 // 항목 1건당 schedules.set + auditLogs.set = 2 writes가 기본이고, 여기에 형제 가산
@@ -62,11 +63,6 @@ export function isConsistentTimeRange(
 
 export function isValidFirestoreDocumentId(value: string): boolean {
   return value.length > 0 && !value.includes("/") && !/^__.*__$/.test(value);
-}
-
-function shiftDate(date: string, amount: number): string {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + amount)).toISOString().slice(0, 10);
 }
 
 function diffDaysInclusive(from: string, to: string): number {

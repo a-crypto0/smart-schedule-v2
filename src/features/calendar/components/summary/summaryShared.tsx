@@ -1,8 +1,8 @@
 // src/features/calendar/components/summary/summaryShared.tsx
 // SummaryPanel에서 분리한 공용 타입·포맷·소품(현황 패널 워커/매니저 뷰가 공유). 동작 불변.
 "use client";
-import { LTC_RATE_SERVICES } from "@/constants";
-import type { Schedule, Client, Holiday, UnitPrice, Worker } from "@/types";
+import type { Schedule, Client, Holiday, Worker } from "@/types";
+export { lookupUnitPrice } from "@/domain/voucher/voucherPricing";
 
 export interface ServiceRow {
   service: string;
@@ -62,22 +62,6 @@ export function fmtWon(n: number) {
   return n.toLocaleString() + "원";
 }
 
-export function lookupUnitPrice(
-  service: string,
-  grade: string | undefined,
-  durationMin: number,
-  unitPrices: UnitPrice[]
-): number {
-  if (!LTC_RATE_SERVICES.includes(service as typeof LTC_RATE_SERVICES[number])) return 0;
-  const match = unitPrices.find(
-    (p) =>
-      p.service === service &&
-      (p.grade === grade || p.grade === "공통") &&
-      p.minMinutes <= durationMin &&
-      durationMin < p.maxMinutes
-  );
-  return match?.basePrice ?? 0;
-}
 
 // ── 헬퍼 컴포넌트 ────────────────────────────────────────────
 
