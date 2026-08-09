@@ -14,7 +14,13 @@ export function isTypeABonusService(service: string): boolean {
   return TYPE_A_SERVICES.has(service);
 }
 const LTC_SERVICES = new Set(["방문요양", "데이케어", "방문목욕"]); // 일요일 0.3x
+// ⚠️ 이 집합은 calcWork의 effectiveMinutes 산출(저장·정산값)에도 쓰인다. 표시만 바꾸려면
+// 아래 CALENDAR_HALF_HOUR_DISPLAY_SERVICES를 수정할 것.
 const HALF_HOUR_ROUNDING_SERVICES = new Set(["활동지원"]);
+
+// 달력 카드 "표시" 전용 30분 격자. 자부담은 활동지원과 같은 격자로 읽히길 원해 함께 넣는다.
+// 저장값에는 영향이 없다(calcWork는 HALF_HOUR_ROUNDING_SERVICES만 본다).
+const CALENDAR_HALF_HOUR_DISPLAY_SERVICES = new Set(["활동지원", "자부담"]);
 
 export function roundMinutesToHalfHour(minutes: number): number {
   return Math.round(minutes / 30) * 30;
@@ -22,14 +28,28 @@ export function roundMinutesToHalfHour(minutes: number): number {
 
 /**
  * 달력 카드 표시용 시간. 저장·정산에 쓰이는 계산값(effectiveHours)은 바꾸지 않는다.
- * - 활동지원: 30분 단위 반올림(기존 규칙 유지)
- * - 데이케어: 소수점 1자리 반올림
- * - 그 외: 원값 그대로
+ * - 활동지원·자부담: 30분 단위 반올림
+ * - 그 외: 소수점 1자리 반올림
+ *
+ * 반올림 규칙이 없는 서비스가 원값을 그대로 돌려주던 탓에 카드에
+ * `0.9166666666666666h`가 노출됐다. 기본값을 1자리로 둬서 다른 표시 경로
+ * (fmtH·summaryShared.fmt)와 자릿수를 맞춘다.
  */
 export function getCalendarDisplayHours(service: string, hours: number): number {
-  if (service === "데이케어") return Math.round(hours * 10) / 10;
-  if (!HALF_HOUR_ROUNDING_SERVICES.has(service)) return hours;
+  if (!CALENDAR_HALF_HOUR_DISPLAY_SERVICES.has(service)) return roundHoursToOneDecimal(hours);
   return roundMinutesToHalfHour(Math.round(hours * 60)) / 60;
+}
+
+/**
+ * 달력 카드 표시용 가산 시간. 가산은 근로시간이 아닌 파생 수치라 서비스별 30분 규칙을
+ * 따르지 않고 항상 소수점 1자리로 표시한다(현황 패널·인쇄 머리글과 동일 자릿수).
+ */
+export function getCalendarDisplayBonusHours(bonusHours: number): number {
+  return roundHoursToOneDecimal(bonusHours);
+}
+
+function roundHoursToOneDecimal(hours: number): number {
+  return Math.round(hours * 10) / 10;
 }
 
 // ── 내부 헬퍼 ──────────────────────────────────────────────────────────────

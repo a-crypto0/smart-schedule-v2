@@ -51,6 +51,10 @@ import { ScenarioApplyModal } from "@/features/calendar/components/ScenarioApply
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 
+// 권한이 없거나 시나리오 모드일 때 넘기는 no-op. 인라인 `() => {}`를 쓰면 매 렌더 새 함수가 되어
+// CalendarCell의 React.memo 얕은 비교가 항상 실패한다(42개 셀 전체 리렌더).
+const NOOP = () => {};
+
 export function UnifiedCalendar({ initialClients = [], initialDate }: { initialClients?: string[]; initialDate?: string }) {
   const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(() => {
@@ -809,8 +813,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         onDateClick={handleDateClick}
         onScheduleClick={openEditSchedule}
         onTodoClick={scenarioActive ? blockInScenario : openEditTodo}
-        onTodoToggle={scenarioActive ? () => {} : handleTodoToggle}
-        onCoachShiftClick={scenarioActive ? blockInScenario : (canEditCoach ? openEditCoach : () => {})}
+        onTodoToggle={scenarioActive ? NOOP : handleTodoToggle}
+        onCoachShiftClick={scenarioActive ? blockInScenario : (canEditCoach ? openEditCoach : NOOP)}
       />
       {/* 모바일 근무 추가 FAB — 하단 탭바(h-16) 위에 배치 */}
       {canWrite && (

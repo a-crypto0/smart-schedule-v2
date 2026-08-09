@@ -13,7 +13,7 @@ interface Props {
   activeId: string | null;
   sourceCount: number;          // 복제 대상(현재 필터의 실제 근무) 건수
   canCreate: boolean;           // 대상자 선택 등 복제 가능 여부
-  onCreate: (name: string) => void;
+  onCreate: (name: string) => void | Promise<void>;
   onOpen: (id: string) => void;
   onExit: () => void;
   onRename: (id: string, name: string) => void;
@@ -32,12 +32,20 @@ export function ScenarioPanel({
   onCreate, onOpen, onExit, onRename, onRemove, onClose,
 }: Props) {
   const [newName, setNewName] = useState("");
+  const [creating, setCreating] = useState(false);
 
-  const handleCreate = () => {
+  // onCreate는 서버 왕복이라 await 없이 두면 Enter를 두 번 눌러 시나리오가 2개 만들어진다.
+  const handleCreate = async () => {
+    if (creating) return;
     const name = newName.trim();
     if (!name) return;
-    onCreate(name);
-    setNewName("");
+    setCreating(true);
+    try {
+      await onCreate(name);
+      setNewName("");
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
@@ -65,7 +73,7 @@ export function ScenarioPanel({
             type="text"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") handleCreate(); }}
+            onKeyDown={(e) => { if (e.key === "Enter") void handleCreate(); }}
             placeholder="예: 직원A 휴가案"
             maxLength={60}
             className="form-input"
@@ -75,8 +83,8 @@ export function ScenarioPanel({
               ? `현재 필터의 실제 근무 ${sourceCount}건을 복사합니다.`
               : "먼저 위 ‘대상자’ 필터에서 대상자를 선택하세요."}
           </p>
-          <Button size="sm" onClick={handleCreate} disabled={!canCreate || newName.trim().length === 0} className="w-full">
-            시나리오 만들기
+          <Button size="sm" onClick={handleCreate} disabled={creating || !canCreate || newName.trim().length === 0} className="w-full">
+            {creating ? "만드는 중…" : "시나리오 만들기"}
           </Button>
         </div>
 

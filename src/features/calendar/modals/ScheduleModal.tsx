@@ -116,8 +116,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
 
   if (!state.isOpen || !state.date) return null;
 
-  const handleSave = async () => {
-    if (isSaving) return;
+  const runSaveFlow = async () => {
     if (!user) {
       setErrors({ form: "로그인이 필요합니다." });
       return;
@@ -241,7 +240,6 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     if (clientConflict.hasOverlap) { setErrors({ form: clientConflict.message }); return; }
 
     setErrors({});
-    setIsSaving(true);
     try {
       const scheduleData = {
         date: form.date,
@@ -269,6 +267,18 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     } catch (error) {
       // 모달 안에 고정 표시 — 토스트가 사라져도 실패 사유를 다시 읽을 수 있다
       setErrors({ form: scheduleErrorMessage(error, "저장 중 오류가 발생했습니다.") });
+    }
+  };
+
+  // 중복 검사·연간 한도 조회로 서버 왕복이 시작되기 "전에" 잠근다.
+  // 이전에는 저장 직전에야 잠겨서, 느린 회선에서 저장을 두 번 누르면 두 요청이 모두
+  // 사전 검증을 통과해 동일 근무가 2건 생성될 수 있었다.
+  // finally로 감싸 조회 실패(rejection)에도 버튼이 잠긴 채 남지 않게 한다.
+  const handleSave = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      await runSaveFlow();
     } finally {
       setIsSaving(false);
     }

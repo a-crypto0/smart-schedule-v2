@@ -11,6 +11,7 @@ import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
+import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { Schedule, Todo, HouseCoachShift, Client } from "@/types";
 
 export type ActiveDrag =
@@ -159,8 +160,10 @@ export function useCalendarDrag(params: {
         await saveHouseCoachShift({ ...(rest as Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       }
       toast.success(copy ? "복사됐습니다." : "이동됐습니다.");
-    } catch {
-      toast.error("저장 중 오류가 발생했습니다.");
+    } catch (error) {
+      // 서버가 준 사유(겹침·한도·담당 아님 등)를 버리지 않고 그대로 보여준다.
+      // 모달·실행취소 경로가 이미 쓰는 매핑을 공유한다.
+      toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다."));
     }
   }, [user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, year, api, scenarioActive]);
 

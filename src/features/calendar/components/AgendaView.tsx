@@ -9,7 +9,7 @@ import { buildAgendaDays } from "@/features/calendar/components/helpers/agenda";
 import { findNextShift } from "@/domain/schedule/nextShift";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR } from "@/constants";
-import { getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
+import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -182,7 +182,7 @@ export function AgendaView({
                       </span>
                       <span className="text-sm text-slate-500 shrink-0 ml-auto">
                         {s.bonusHours
-                          ? `${getCalendarDisplayHours(s.service, s.hours)}+${s.bonusHours}h`
+                          ? `${getCalendarDisplayHours(s.service, s.hours)}+${getCalendarDisplayBonusHours(s.bonusHours)}h`
                           : `${getCalendarDisplayHours(s.service, s.hours)}h`}
                       </span>
                       {(s.hasWarning || isVacant) && (
