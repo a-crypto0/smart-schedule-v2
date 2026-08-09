@@ -207,7 +207,7 @@ describe("architecture boundaries", () => {
     // 분해가 끝나면 목록에서 지운다(3·4단계).
     const DEFAULT_LIMIT = 600;
     const PENDING_SPLIT: Record<string, number> = {
-      "features/calendar/components/UnifiedCalendar.tsx": 997,
+      "features/calendar/components/UnifiedCalendar.tsx": 828,
     };
 
     const violations = filesUnder(".")

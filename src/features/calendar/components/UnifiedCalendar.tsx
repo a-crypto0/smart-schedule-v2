@@ -10,6 +10,10 @@ import { useUndoStack } from "./useUndoStack";
 import { useCalendarPreferences } from "./useCalendarPreferences";
 import { useCalendarFilters } from "./useCalendarFilters";
 import { useCalendarDrag } from "./useCalendarDrag";
+import { useCalendarExport } from "./useCalendarExport";
+import { useCalendarPanels } from "./useCalendarPanels";
+import { useScenarioActions } from "./useScenarioActions";
+import { useMonthDelete } from "./useMonthDelete";
 import { DateActionMenu } from "./DateActionMenu";
 import { ScheduleModal } from "@/features/calendar/modals/ScheduleModal";
 import { TodoModal } from "@/features/calendar/modals/TodoModal";
@@ -17,8 +21,7 @@ import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
 import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard, buildTodoClientColorMap } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
-import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
-import { toggleTodoDone, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
+import { toggleTodoDone } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
 import { getCalendarSelectAllClientIds, getValidationClientScope, getViewableClients, isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
 import { canEditScheduling, canReadAllClients, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
@@ -32,10 +35,7 @@ import { ServiceLegend } from "./ServiceLegend";
 import { GlossaryModal } from "@/features/calendar/help/GlossaryModal";
 import { SERVICES } from "@/constants";
 import toast from "react-hot-toast";
-import type {
-  Schedule, Todo, HouseCoachShift, ScheduleWriteInput,
-  ScheduleModalState, TodoModalState, CoachModalState,
-} from "@/types";
+import type { Schedule, Todo, HouseCoachShift } from "@/types";
 import { CalendarCommandBar } from "@/features/calendar/components/CalendarCommandBar";
 import { CalendarFilterBar } from "@/features/calendar/components/CalendarFilterBar";
 import { AssignedClientFilterBar } from "@/features/calendar/components/AssignedClientFilterBar";
@@ -48,8 +48,6 @@ import { ScenarioBanner } from "@/features/calendar/components/ScenarioBanner";
 import { ScenarioPanel } from "@/features/calendar/components/ScenarioPanel";
 import { ScenarioComparePanel } from "@/features/calendar/components/ScenarioComparePanel";
 import { ScenarioApplyModal } from "@/features/calendar/components/ScenarioApplyModal";
-import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
-import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 
 // 권한이 없거나 시나리오 모드일 때 넘기는 no-op. 인라인 `() => {}`를 쓰면 매 렌더 새 함수가 되어
 // CalendarCell의 React.memo 얕은 비교가 항상 실패한다(42개 셀 전체 리렌더).
@@ -69,33 +67,33 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     layers, setLayers, filterWorkers, setFilterWorkers, filterClients, setFilterClients,
     clientFilterOpenSignal, setClientFilterOpenSignal, toggleClientFilter,
   } = useCalendarFilters(initialClients);
-  const [showGlossary, setShowGlossary] = useState(false);
   const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
   const [copyToggle, setCopyToggle] = useState(false);  // 터치용 "복사 모드" 토글
-  const [showPatternPanel, setShowPatternPanel] = useState(false);
-  const [showMonthCopyPanel, setShowMonthCopyPanel] = useState(false);
-  const [showVoucherFillPanel, setShowVoucherFillPanel] = useState(false);
-  const [showImportPanel, setShowImportPanel] = useState(false);
-  const [showScenarioPanel, setShowScenarioPanel] = useState(false);
-  const [showComparePanel, setShowComparePanel] = useState(false);
-  const [showApplyModal, setShowApplyModal] = useState(false);
-  const [applyingScenario, setApplyingScenario] = useState(false);
+  // 드로어·모달 열림 상태 — useCalendarPanels로 분리(동작 불변).
+  const {
+    showPatternPanel, setShowPatternPanel,
+    showMonthCopyPanel, setShowMonthCopyPanel,
+    showVoucherFillPanel, setShowVoucherFillPanel,
+    showImportPanel, setShowImportPanel,
+    showScenarioPanel, setShowScenarioPanel,
+    showComparePanel, setShowComparePanel,
+    showGlossary, setShowGlossary,
+    showApplyModal, setShowApplyModal,
+    scheduleModal, setScheduleModal,
+    todoModal, setTodoModal,
+    coachModal, setCoachModal,
+    actionMenu, setActionMenu,
+  } = useCalendarPanels();
+  // useScenarioActions에 넘길 닫기 동작 — 참조가 안정돼야 그쪽 useCallback이 매번 새로 만들어지지 않는다.
+  const closeComparePanel = useCallback(() => setShowComparePanel(false), [setShowComparePanel]);
+  const closeApplyModal = useCallback(() => setShowApplyModal(false), [setShowApplyModal]);
+  const closeScenarioPanel = useCallback(() => setShowScenarioPanel(false), [setShowScenarioPanel]);
 
   // 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
   );
-  const [scheduleModal, setScheduleModal] = useState<ScheduleModalState>({
-    isOpen: false, mode: "create", date: null, data: null,
-  });
-  const [todoModal, setTodoModal] = useState<TodoModalState>({
-    isOpen: false, mode: "create", date: null, data: null,
-  });
-  const [coachModal, setCoachModal] = useState<CoachModalState>({
-    isOpen: false, mode: "create", date: null, data: null,
-  });
-  const [actionMenu, setActionMenu] = useState<{ date: string; x: number; y: number } | null>(null);
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth() + 1;
   const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
@@ -398,7 +396,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         setClientFilterOpenSignal((n) => n + 1);
       }
     },
-    [canWriteSelectedClient, canWrite, setClientFilterOpenSignal],
+    [canWriteSelectedClient, canWrite, setClientFilterOpenSignal, setActionMenu],
   );
 
   // 현재 보는 달에 오늘이 포함되면 오늘, 아니면 그 달 1일을 기본 날짜로.
@@ -424,15 +422,15 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     setScheduleModal({ isOpen: true, mode: "create", date, data: null, presetClientId });
   // 셀에 내려가는 핸들러는 참조가 안정돼야 CalendarCell memo가 유효하다.
   const openEditSchedule = useCallback((s: Schedule) =>
-    setScheduleModal({ isOpen: true, mode: "edit", date: s.date, data: s }), []);
+    setScheduleModal({ isOpen: true, mode: "edit", date: s.date, data: s }), [setScheduleModal]);
   const openCreateTodo = (date: string) =>
     setTodoModal({ isOpen: true, mode: "create", date, data: null, presetClientId });
   const openEditTodo = useCallback((t: Todo) =>
-    setTodoModal({ isOpen: true, mode: "edit", date: t.date, data: t }), []);
+    setTodoModal({ isOpen: true, mode: "edit", date: t.date, data: t }), [setTodoModal]);
   const openCreateCoach = (date: string) =>
     setCoachModal({ isOpen: true, mode: "create", date, data: null });
   const openEditCoach = useCallback((s: HouseCoachShift) =>
-    setCoachModal({ isOpen: true, mode: "edit", date: s.date, data: s }), []);
+    setCoachModal({ isOpen: true, mode: "edit", date: s.date, data: s }), [setCoachModal]);
 
   // 시나리오 모드에서는 근무만 스냅샷으로 편집한다 — 할일/주거코치는 실제 데이터라 안내 후 막는다.
   const blockInScenario = useCallback(() => {
@@ -458,194 +456,27 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const nextMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1));
   const goToday = () => setCurrentDate(new Date());
 
-  const handleMonthDelete = async () => {
-    if (!canWriteSelectedClient) return;
-    if (selectedClientIds.length === 0) {
-      toast.error("대상자를 선택해주세요.");
-      return;
-    }
-    const targetSchedules = monthlySchedules
-      .filter((s) => selectedClientIds.includes(s.clientId))
-      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId));
-    const targetTodos = filterWorkers.length > 0
-      ? []
-      : todos.filter((t) => t.clientId != null && selectedClientIds.includes(t.clientId));
+  // 이달 삭제(+되돌리기) — useMonthDelete로 분리(동작 불변).
+  const { handleMonthDelete } = useMonthDelete({
+    user, canWriteSelectedClient, year, month,
+    monthlySchedules, todos, clients, allWorkers,
+    selectedClientIds, filterClients, filterWorkers,
+  });
 
-    const filterLabel =
-      filterClients.length === 1
-        ? `대상자 "${clients.find((c) => c.id === filterClients[0])?.name ?? filterClients[0]}"`
-        : filterClients.length > 1
-        ? `대상자 ${filterClients.length}명`
-        : filterWorkers.length === 1
-        ? `지원인력 "${allWorkers.find((w) => w.id === filterWorkers[0])?.name ?? filterWorkers[0]}"`
-        : filterWorkers.length > 1
-        ? `지원인력 ${filterWorkers.length}명`
-        : "전체";
+  // 내보내기(CSV·인쇄) — useCalendarExport로 분리(동작 불변).
+  const { handleCsvExport, handlePrintExport } = useCalendarExport({
+    filteredSchedules, filteredCoachShifts, coachLayerOn: layers.coach,
+    monthPrefix, year, month, printTimeOnly,
+  });
 
-    const msg = `${year}년 ${month}월 [${filterLabel}] 데이터를 삭제합니다.\n근무 ${targetSchedules.length}건${targetTodos.length > 0 ? ` · 할 일 ${targetTodos.length}건` : ""}`;
-    if (!window.confirm(msg)) return;
-
-    // 되돌리기용 스냅샷 — 삭제 후 10초 안에 재등록할 수 있다(서버가 겹침·한도 재검증)
-    const scheduleSnapshots: ScheduleWriteInput[] = targetSchedules.map((s) => ({
-      date: s.date,
-      clientId: s.clientId,
-      service: s.service,
-      workerId: s.workerId,
-      startTime: s.startTime,
-      endTime: s.endTime,
-      note: s.note,
-      ...(s.isOvernightEnd && { isOvernightEnd: true }),
-    }));
-    const todoSnapshots = targetTodos.map((t) => {
-      const { id, createdAt, updatedAt, ...rest } = t;
-      void id; void createdAt; void updatedAt;
-      return { ...rest, updatedBy: user!.uid! };
-    });
-
-    try {
-      await Promise.all([
-        deleteSchedulesBatch(targetSchedules.map((s) => s.id)),
-        deleteTodosBatch(targetTodos.map((t) => t.id)),
-      ]);
-      toast.success(
-        (t) => (
-          <span className="flex items-center gap-3">
-            삭제 완료
-            <button
-              type="button"
-              className="shrink-0 font-semibold text-primary underline underline-offset-2"
-              onClick={async () => {
-                toast.dismiss(t.id);
-                try {
-                  if (scheduleSnapshots.length > 0) await saveSchedulesBatch(scheduleSnapshots);
-                  if (todoSnapshots.length > 0) await saveTodosBatch(todoSnapshots);
-                  toast.success("삭제한 데이터를 복구했습니다.");
-                } catch {
-                  toast.error("복구 중 오류가 발생했습니다. 일부만 복구되었을 수 있으니 달력을 확인해주세요.");
-                }
-              }}
-            >
-              되돌리기
-            </button>
-          </span>
-        ),
-        { duration: 10000 },
-      );
-    } catch {
-      toast.error("삭제 중 오류가 발생했습니다.");
-    }
-  };
-
-  // 근무표 CSV 내보내기 — 화면에 보이는(현재 월+필터) 근무를 엑셀용 CSV로 다운로드
-  const handleCsvExport = useCallback(async () => {
-    const monthSchedules = filteredSchedules.filter((s) => s.date.startsWith(monthPrefix));
-    const monthCoachShifts = layers.coach
-      ? filteredCoachShifts.filter((c) => c.date.startsWith(monthPrefix))
-      : [];
-    if (monthSchedules.length === 0 && monthCoachShifts.length === 0) {
-      toast.error("내보낼 근무가 없습니다. 대상자 필터를 확인해주세요.");
-      return;
-    }
-    const { buildScheduleCsv, getScheduleCsvFileName } = await import("@/domain/schedule/scheduleExport");
-    const csv = buildScheduleCsv(monthSchedules, monthCoachShifts);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = getScheduleCsvFileName(year, month);
-    link.click();
-    URL.revokeObjectURL(link.href);
-    toast.success("근무표 파일을 내려받았습니다. 엑셀에서 열 수 있습니다.");
-  }, [filteredSchedules, filteredCoachShifts, layers.coach, monthPrefix, year, month]);
-
-  const handlePrintExport = useCallback(async () => {
-    // window.open must be called synchronously (before any await) to avoid popup blockers
-    const printWin = window.open("", "_blank", "width=1280,height=900");
-    if (!printWin) {
-      toast.error("팝업이 차단되어 있습니다. 브라우저 주소창 옆 팝업 허용 버튼을 클릭해주세요.");
-      return;
-    }
-    const toastId = toast.loading("인쇄 준비 중...");
-    try {
-      const { buildAndPrintCalendar } = await import("@/features/calendar/components/helpers/calendar-print");
-      // 대상자가 1명뿐이면 인쇄 시 이름을 숨기고 시간만 크게 표시한다.
-      await buildAndPrintCalendar(printWin, "calendar-printable", year, month, printTimeOnly);
-      toast.success("인쇄 창이 열렸습니다.", { id: toastId });
-    } catch (e) {
-      console.error(e);
-      toast.error("오류가 발생했습니다.", { id: toastId });
-      printWin.close();
-    }
-  }, [year, month, printTimeOnly]);
-
-  // 시나리오 복제 원본 — 항상 "실제(라이브) 근무표"에서 현재 화면 필터(권한·대상자·인력)로 뽑는다.
-  // (effectiveSchedules가 아니라 raw schedules 사용 — 시나리오 편집 중 다른 시나리오를 만들어도 실제 근무를 복사)
-  const scenarioSourceSchedules = useMemo(() => {
-    if (!user) return [] as Schedule[];
-    let base: Schedule[];
-    if (canReadAllClients(user)) base = schedules;
-    else if (isWorkerOnlyUser(user)) base = schedules.filter((s) => s.workerId === user.uid);
-    else {
-      const ids = new Set(getViewableClients(user, clients).map((c) => c.id));
-      base = schedules.filter((s) => ids.has(s.clientId));
-    }
-    return base
-      .filter((s) => s.date.startsWith(monthPrefix))
-      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
-      .filter((s) => selectedClientIds.includes(s.clientId));
-  }, [schedules, user, clients, monthPrefix, filterWorkers, selectedClientIds]);
-
-  const handleExitScenario = useCallback(() => {
-    setShowComparePanel(false);
-    setShowApplyModal(false);
-    void scenario.exitScenario();
-  }, [scenario]);
-
-  const handleCreateScenario = useCallback(async (name: string) => {
-    const id = await scenario.createScenario(name, scenarioSourceSchedules);
-    if (id) {
-      setShowScenarioPanel(false);
-      toast.success(`시나리오 "${name}"을(를) 만들었습니다. 자유롭게 편집해 보세요.`);
-    }
-  }, [scenario, scenarioSourceSchedules]);
-
-  // 적용(promote) 범위 — 시나리오 스냅샷의 대상자들, 이번 달. 실제 근무를 스냅샷으로 교체한다.
-  const promoteScope = useMemo(() => {
-    const snapMonth = scenario.workingSnapshot.filter((s) => s.date.startsWith(monthPrefix));
-    const clientIds = new Set(snapMonth.map((s) => s.clientId));
-    const liveTargets = schedules.filter((s) => s.date.startsWith(monthPrefix) && clientIds.has(s.clientId));
-    const diff = buildScenarioDiff(liveTargets, snapMonth);
-    return { snapMonth, clientIds, liveTargets, diff };
-  }, [scenario.workingSnapshot, schedules, monthPrefix]);
-
-  const handleScenarioPromote = useCallback(async () => {
-    setApplyingScenario(true);
-    const { snapMonth, liveTargets } = promoteScope;
-    const toWriteInput = (s: Schedule): ScheduleWriteInput => ({
-      date: s.date, clientId: s.clientId, service: s.service, workerId: s.workerId,
-      startTime: s.startTime, endTime: s.endTime, note: s.note,
-      ...(s.isOvernightEnd && { isOvernightEnd: true }),
-    });
-    const restoreSnapshots: ScheduleWriteInput[] = liveTargets.map(toWriteInput);
-    try {
-      if (liveTargets.length > 0) await deleteSchedulesBatch(liveTargets.map((s) => s.id));
-      try {
-        if (snapMonth.length > 0) await saveSchedulesBatch(snapMonth.map(toWriteInput));
-      } catch (saveError) {
-        // 저장 실패 시 삭제한 실제 근무를 복구 시도(비원자적 교체의 안전장치)
-        if (restoreSnapshots.length > 0) {
-          try { await saveSchedulesBatch(restoreSnapshots); } catch { /* 복구 실패는 아래 안내로 이어짐 */ }
-        }
-        throw saveError;
-      }
-      toast.success("시나리오를 실제 근무표에 반영했습니다.");
-      setShowApplyModal(false);
-      await scenario.exitScenario();
-    } catch (error) {
-      toast.error(scheduleErrorMessage(error, "반영 중 오류가 발생했습니다. 달력을 확인해주세요."));
-    } finally {
-      setApplyingScenario(false);
-    }
-  }, [promoteScope, scenario]);
+  // 시나리오 만들기·나가기·실제 반영 — useScenarioActions로 분리(동작 불변).
+  const {
+    applyingScenario, promoteScope, scenarioSourceSchedules,
+    handleExitScenario, handleCreateScenario, handleScenarioPromote,
+  } = useScenarioActions({
+    scenario, user, clients, schedules, monthPrefix, filterWorkers, selectedClientIds,
+    closeComparePanel, closeApplyModal, closeScenarioPanel,
+  });
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
