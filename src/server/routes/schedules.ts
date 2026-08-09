@@ -1,19 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
-import { FieldValue, type DocumentData, type DocumentReference, type Transaction } from "@/server/firebase/firestore";
+import { type DocumentReference, type Transaction } from "@/server/firebase/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
 import { monthKeysFromDates, queueReportSourceBumps } from "@/server/cache/reportCache";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
-import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
+import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import { hasRole } from "@/domain/access/roles";
 import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
-import { typeAUnitGroupKeys, diffTypeASiblingBonusHours } from "@/domain/schedule/typeABonusAllocation";
+import {
+  collectTypeAGroupKeys,
+  diffTypeASiblingBonusHours,
+  typeAUnitGroupKeys,
+} from "@/domain/schedule/typeABonusAllocation";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
-import { dayTypeOf } from "@/domain/coach/houseCoachValidation";
-import type { HouseCoachDayType } from "@/types";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import {
+  acquireMutationLocks,
+  applySiblingBonusUpdates,
+  mapScheduleDoc,
+  readCoachShiftSlots,
+  readHolidaySet,
+  readScopedSchedules,
+  releaseMutationLocks,
+} from "@/server/schedules/scheduleTransaction";
 import {
   allocateTypeADayBonusMinutes,
   calcWork,
@@ -24,6 +34,7 @@ import {
 import {
   calcCareCoachUsedHoursForYear,
   assertScheduleBatchDateSpan,
+  collectScheduleLockIds,
   assertScheduleBatchSize,
   assertScheduleTransactionWrites,
   getScheduleMutationErrorStatus,
@@ -39,10 +50,6 @@ export const runtime = "nodejs";
 
 // 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
 type ScheduleInput = ScheduleWriteInput;
-
-function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefined }): Schedule {
-  return { id: doc.id, ...doc.data() } as Schedule;
-}
 
 async function readReferencedDocs(
   transaction: Transaction,
@@ -90,21 +97,10 @@ export async function POST(request: NextRequest) {
       assertScheduleBatchDateSpan([...items, ...existingById.values()]);
 
       const { clients, workers } = await readReferencedDocs(transaction, items, existingById);
-      const lockIds = new Set<string>();
-      items.forEach((item) => {
-        occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`));
-        if (item.service === "돌봄코치") {
-          scheduleAttributedYears(item).forEach((year) => lockIds.add(`annual-${year}-${item.clientId}`));
-        }
-      });
-      existingById.forEach((item) => {
-        occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`));
-        if (item.service === "돌봄코치") {
-          scheduleAttributedYears(item).forEach((year) => lockIds.add(`annual-${year}-${item.clientId}`));
-        }
-      });
-      const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
-      if (lockRefs.length) await transaction.getAll(...lockRefs);
+      // 수정으로 날짜가 바뀌면 기존 날짜도 잠가야 하므로 저장할 항목과 기존 문서를 함께 넣는다.
+      const lockRefs = await acquireMutationLocks(
+        transaction, db, collectScheduleLockIds([...items, ...existingById.values()]),
+      );
 
       // ±2일. ±1은 겹침 검사에는 충분하지만 가산 캡 그룹에는 모자란다:
       // 자정 분할(splitBonusAtMidnight) 근무는 시작일과 익일 두 그룹에 걸치므로,
@@ -126,76 +122,28 @@ export async function POST(request: NextRequest) {
       )];
       const scopeClientIds = [...new Set(scopeSources.map((item) => item.clientId).filter(Boolean))];
 
-      const conflictDocs = new Map<string, Schedule>();
-      for (const chunk of chunkForInQuery(scopeWorkerIds)) {
-        const snap = await transaction.get(
-          db.collection("schedules")
-            .where("workerId", "in", chunk)
-            .where("date", ">=", minDate).where("date", "<=", maxDate),
-        );
-        snap.docs.forEach((doc) => conflictDocs.set(doc.id, mapScheduleDoc(doc)));
-      }
-      for (const chunk of chunkForInQuery(scopeClientIds)) {
-        const snap = await transaction.get(
-          db.collection("schedules")
-            .where("clientId", "in", chunk)
-            .where("date", ">=", minDate).where("date", "<=", maxDate),
-        );
-        snap.docs.forEach((doc) => conflictDocs.set(doc.id, mapScheduleDoc(doc)));
-      }
-      let plannedSchedules = [...conflictDocs.values()];
+      const scopedSchedules = await readScopedSchedules(transaction, db, {
+        workerIds: scopeWorkerIds, clientIds: scopeClientIds, minDate, maxDate,
+      });
+      let plannedSchedules = [...scopedSchedules.values()];
 
       // 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(workerId == coachId)의
       // 주거코치 근무와 시간이 겹치는지 교차 검사한다.
-      // 관련 근무자(coachId)로 좁혀 읽는다 — 다른 코치의 근무는 검사 대상이 아니다.
-      const coachShiftDocs = new Map<string, DocumentData>();
-      for (const chunk of chunkForInQuery(scopeWorkerIds)) {
-        const snap = await transaction.get(
-          db.collection("houseCoachShifts")
-            .where("coachId", "in", chunk)
-            .where("date", ">=", minDate).where("date", "<=", maxDate),
-        );
-        snap.docs.forEach((doc) => coachShiftDocs.set(doc.id, doc.data()));
-      }
-      // 주휴·연차·교육 마커는 시간 없는 하루 기록이라 startTime/endTime이 "00:00"으로 저장된다.
-      // 이를 겹침 슬롯으로 만들면 그 날 자정을 지나는 근무가 "00:00~00:00과 겹침"으로 거부된다.
-      // 실제 근무(work)만 검사한다 — /api/house-coach-shifts 쪽 겹침 검사와 같은 기준이다.
-      const coachShiftSlots: TimeSlot[] = [...coachShiftDocs]
-        .filter(([, data]) => dayTypeOf(data as { dayType?: HouseCoachDayType }) === "work")
-        .map(([docId, data]) => {
-        return {
-          date: data.date,
-          startTime: data.startTime,
-          endTime: data.endTime,
-          isOvernightEnd: data.isOvernightEnd ?? false,
-          workerId: data.coachId,
-          clientId: "house-coach",
-          id: `coach:${docId}`,
-        };
-      });
+      const coachShiftSlots = await readCoachShiftSlots(transaction, db, scopeWorkerIds, minDate, maxDate);
 
       // 활동지원·자부담 가산 재배분 대상 그룹(같은 근무자·같은 시작일).
       // 수정으로 근무자/날짜/서비스가 바뀌는 경우 기존 문서 쪽 그룹도 재배분해야 한다.
       // splitBonusAtMidnight 자정 넘김 근무는 익일 그룹까지 대상에 포함한다.
-      const typeAGroupKeys = new Set<string>();
-      const typeAGroupDates = new Set<string>();
-      const collectTypeAGroup = (
-        schedule: Pick<Schedule, "workerId" | "date" | "service" | "isOvernightEnd">,
-        split: boolean,
-      ) => {
-        if (!isTypeABonusService(schedule.service)) return;
-        // 공백(미배정)은 근무자별 가산 캡 공유 대상이 아니다 — 단건 계산만 유지한다.
-        if (isVacantWorkerId(schedule.workerId)) return;
-        typeAUnitGroupKeys({ ...schedule, splitBonusAtMidnight: split }).forEach((key) => {
-          typeAGroupKeys.add(key);
-          typeAGroupDates.add(key.split("|")[1]);
-        });
-      };
-      items.forEach((item) => collectTypeAGroup(
-        { workerId: item.workerId, date: item.date, service: item.service, isOvernightEnd: item.isOvernightEnd },
-        clients.get(item.clientId)?.splitBonusAtMidnight === true,
-      ));
-      existingById.forEach((existing) => collectTypeAGroup(existing, existing.splitBonusAtMidnight === true));
+      const typeAGroupKeys = collectTypeAGroupKeys([
+        ...items.map((item) => ({
+          workerId: item.workerId,
+          date: item.date,
+          service: item.service,
+          isOvernightEnd: item.isOvernightEnd,
+          splitBonusAtMidnight: clients.get(item.clientId)?.splitBonusAtMidnight === true,
+        })),
+        ...existingById.values(),
+      ]);
 
       // 재배분 대상이 되는 형제는 전부 [minDate, maxDate] 안에서 시작하고, 자정을 넘기면
       // 그 다음날까지 걸친다. 따라서 공휴일은 이 구간 전체 + 하루를 읽어야 한다.
@@ -207,10 +155,7 @@ export async function POST(request: NextRequest) {
         dates.add(date);
         dates.add(shiftDate(date, 1));
       }
-      const holidaySnaps = dates.size
-        ? await transaction.getAll(...[...dates].map((date) => db.collection("holidays").doc(date)))
-        : [];
-      const holidaySet = new Set(holidaySnaps.filter((snap) => snap.exists).map((snap) => snap.id));
+      const holidaySet = await readHolidaySet(transaction, db, dates);
       const annualKeys = new Set(items
         .filter((item) => item.service === "돌봄코치")
         .flatMap((item) => scheduleAttributedYears(item).map((year) => `${year}:${item.clientId}`)));
@@ -410,28 +355,9 @@ export async function POST(request: NextRequest) {
           timestamp: now,
         }));
       }
-      // 형제 문서의 bonusHours 재배분도 감사 로그로 남긴다(급여·청구에 영향 있는 값 변경).
-      for (const { schedule, bonusHours } of siblingBonusUpdates) {
-        transaction.update(db.collection("schedules").doc(schedule.id), {
-          bonusHours: bonusHours > 0 ? bonusHours : FieldValue.delete(),
-          updatedAt: now,
-          updatedBy: editor.uid,
-        });
-        const { bonusHours: _prev, ...rest } = schedule;
-        void _prev;
-        transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
-          action: "schedule.update",
-          actor: editor,
-          schedule: { ...rest, ...(bonusHours > 0 && { bonusHours }), updatedBy: editor.uid, updatedAt: now },
-          timestamp: now,
-        }));
-      }
+      applySiblingBonusUpdates(transaction, db, siblingBonusUpdates, editor, now);
 
-      // 락 문서는 직렬화(동시 변경 충돌 감지)를 위해 트랜잭션에서 읽고(getAll) 다시 쓴다.
-      // 같은 ref를 읽은 다른 트랜잭션이 이 쓰기로 인해 재시도되므로 직렬화가 보장된다.
-      // set(merge) 대신 delete를 사용해 동일한 직렬화 효과를 내면서 락 문서가
-      // 무한히 누적되지 않도록 한다.
-      lockRefs.forEach((ref) => transaction.delete(ref));
+      releaseMutationLocks(transaction, lockRefs);
       // 형제 문서의 bonusHours가 바뀌면 그 문서가 속한 달의 보고서도 낡는다.
       // (예: 12/31 형제가 1/1 저장으로 재배분되면 전년도 이월·바우처 잔여가 그대로 캐시된다.)
       siblingBonusUpdates.forEach(({ schedule }) => affectedMonthDates.add(schedule.date));
@@ -476,25 +402,13 @@ export async function DELETE(request: NextRequest) {
         .filter((snap) => snap.exists)
         .map((snap) => [snap.id, { id: snap.id, ...snap.data() } as Client]));
 
-      const lockIds = new Set<string>();
-      schedules.forEach((schedule) => {
-        occupiedDates(schedule).forEach((date) => lockIds.add(`date-${date}`));
-        if (schedule.service === "돌봄코치") {
-          scheduleAttributedYears(schedule).forEach((year) => lockIds.add(`annual-${year}-${schedule.clientId}`));
-        }
-      });
-      const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
-      if (lockRefs.length) await transaction.getAll(...lockRefs);
+      const lockRefs = await acquireMutationLocks(transaction, db, collectScheduleLockIds(schedules));
 
       // 활동지원·자부담 삭제 시 같은 근무자·같은 날짜의 남은 근무에 가산 일 4h 한도를
       // 재배분한다 (예: 활동지원 삭제로 자부담 가산이 잔여 한도만큼 되살아남).
       const deletedIds = new Set(ids);
       // 삭제된 활동지원·자부담 근무가 풀어준 가산 캡 그룹(splitBonusAtMidnight 자정 넘김은 익일까지).
-      const typeAGroupKeys = new Set(
-        schedules
-          .filter((schedule) => isTypeABonusService(schedule.service) && !isVacantWorkerId(schedule.workerId))
-          .flatMap(typeAUnitGroupKeys),
-      );
+      const typeAGroupKeys = collectTypeAGroupKeys(schedules);
       let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
       if (typeAGroupKeys.size > 0) {
         // 시작일 ±1일까지 읽어 자정 분할 형제(전날 시작 야간 / 익일 시작 근무)를 포함한다.
@@ -509,11 +423,9 @@ export async function DELETE(request: NextRequest) {
             .where("date", "<=", groupDates.at(-1)!),
         );
         // 자정 넘김 세그먼트가 그룹 마지막 날의 익일까지 걸칠 수 있으므로 +1일 공휴일도 읽는다.
-        const holidayDates = [...new Set(groupDates.flatMap((date) => [date, shiftDate(date, 1)]))];
-        const holidaySnaps = await transaction.getAll(
-          ...holidayDates.map((date) => db.collection("holidays").doc(date)),
+        const holidaySet = await readHolidaySet(
+          transaction, db, groupDates.flatMap((date) => [date, shiftDate(date, 1)]),
         );
-        const holidaySet = new Set(holidaySnaps.filter((snap) => snap.exists).map((snap) => snap.id));
         const members = groupSnap.docs.map(mapScheduleDoc).filter((schedule) =>
           !deletedIds.has(schedule.id) &&
           isTypeABonusService(schedule.service) &&
@@ -540,22 +452,8 @@ export async function DELETE(request: NextRequest) {
         }));
       });
       // 삭제로 풀린 한도가 남은 형제에 복원되며 bonusHours가 바뀌면 감사 로그로 남긴다.
-      for (const { schedule, bonusHours } of siblingBonusUpdates) {
-        transaction.update(db.collection("schedules").doc(schedule.id), {
-          bonusHours: bonusHours > 0 ? bonusHours : FieldValue.delete(),
-          updatedAt: now,
-          updatedBy: editor.uid,
-        });
-        const { bonusHours: _prev, ...rest } = schedule;
-        void _prev;
-        transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
-          action: "schedule.update",
-          actor: editor,
-          schedule: { ...rest, ...(bonusHours > 0 && { bonusHours }), updatedBy: editor.uid, updatedAt: now },
-          timestamp: now,
-        }));
-      }
-      lockRefs.forEach((ref) => transaction.delete(ref));
+      applySiblingBonusUpdates(transaction, db, siblingBonusUpdates, editor, now);
+      releaseMutationLocks(transaction, lockRefs);
       // 삭제로 한도가 풀려 형제의 bonusHours가 복원되면 그 형제의 달도 무효화해야 한다.
       siblingBonusUpdates.forEach(({ schedule }) => deletedDates.push(schedule.date));
       queueReportSourceBumps(transaction, db, "schedules", monthKeysFromDates(deletedDates), now);

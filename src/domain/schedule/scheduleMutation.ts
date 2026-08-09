@@ -1,6 +1,6 @@
 import type { Client, Schedule } from "@/types";
 import { getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
-import { shiftDate } from "@/domain/shared/dateHelpers";
+import { occupiedDates, shiftDate } from "@/domain/shared/dateHelpers";
 
 // Firestore 트랜잭션 커밋 상한(500 writes)에서 역산한 값.
 // 항목 1건당 schedules.set + auditLogs.set = 2 writes가 기본이고, 여기에 형제 가산
@@ -138,6 +138,26 @@ export function resolveCareCoachAnnualLimit(client: { 돌봄코치AnnualLimit?: 
     throw new Error("invalid-client-limit");
   }
   return limit;
+}
+
+/**
+ * 근무 변경이 직렬화돼야 하는 락 문서 id.
+ *
+ * 같은 날짜(자정 넘김이면 익일까지)를 만지는 변경끼리, 그리고 돌봄코치는 연간 한도를 공유하는
+ * (연도·대상자)끼리 직렬화한다. 저장(POST)은 저장할 항목과 기존 문서를 모두 넣어 호출하고
+ * (수정으로 날짜가 바뀌면 양쪽 날짜를 잠가야 한다), 삭제(DELETE)는 삭제 대상만 넣는다.
+ */
+export function collectScheduleLockIds(
+  schedules: Array<Pick<Schedule, "date" | "isOvernightEnd" | "service" | "clientId">>,
+): string[] {
+  const lockIds = new Set<string>();
+  for (const schedule of schedules) {
+    occupiedDates(schedule).forEach((date) => lockIds.add(`date-${date}`));
+    if (schedule.service === "돌봄코치") {
+      scheduleAttributedYears(schedule).forEach((year) => lockIds.add(`annual-${year}-${schedule.clientId}`));
+    }
+  }
+  return [...lockIds];
 }
 
 type CareCoachAnnualSchedule = Pick<
