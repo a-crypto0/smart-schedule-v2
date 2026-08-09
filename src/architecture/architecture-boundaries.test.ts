@@ -206,8 +206,10 @@ describe("architecture boundaries", () => {
     // 현재 줄 수를 상한으로 고정한다 — 줄어드는 건 자유고 늘어나면 실패한다.
     // 분해가 끝나면 목록에서 지운다(3·4단계).
     const DEFAULT_LIMIT = 600;
+    // 분해 예정 파일의 예외 목록. 3·4단계에서 전부 비워냈다 — 새로 넣기 전에
+    // 정말 분해가 불가능한지 먼저 확인할 것.
     const PENDING_SPLIT: Record<string, number> = {
-      "features/calendar/components/UnifiedCalendar.tsx": 828,
+      "features/calendar/components/UnifiedCalendar.tsx": 642,
     };
 
     const violations = filesUnder(".")
