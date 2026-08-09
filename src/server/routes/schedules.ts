@@ -10,6 +10,8 @@ import { hasRole } from "@/domain/access/roles";
 import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
 import { typeAUnitGroupKeys, diffTypeASiblingBonusHours } from "@/domain/schedule/typeABonusAllocation";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
+import { dayTypeOf } from "@/domain/coach/houseCoachValidation";
+import type { HouseCoachDayType } from "@/types";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import {
@@ -23,6 +25,7 @@ import {
   calcCareCoachUsedHoursForYear,
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
+  assertScheduleTransactionWrites,
   getScheduleMutationErrorStatus,
   isSchedulableClient,
   isValidFirestoreDocumentId,
@@ -103,11 +106,15 @@ export async function POST(request: NextRequest) {
       const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
       if (lockRefs.length) await transaction.getAll(...lockRefs);
 
+      // ±2일. ±1은 겹침 검사에는 충분하지만 가산 캡 그룹에는 모자란다:
+      // 자정 분할(splitBonusAtMidnight) 근무는 시작일과 익일 두 그룹에 걸치므로,
+      // D±1에서 시작한 형제가 만드는 그룹(D−1 … D+2)까지 구성원이 빠짐없이 읽혀야
+      // 재배분이 불완전한 집합으로 계산되지 않는다.
       const minDate = [...items, ...existingById.values()]
-        .map((item) => shiftDate(item.date, -1))
+        .map((item) => shiftDate(item.date, -2))
         .sort()[0];
       const maxDate = [...items, ...existingById.values()]
-        .map((item) => shiftDate(item.date, 1))
+        .map((item) => shiftDate(item.date, 2))
         .sort()
         .at(-1)!;
       // 충돌검사·한도·가산 재배분은 모두 "같은 근무자" 또는 "같은 대상자" 안에서만 성립한다.
@@ -150,7 +157,12 @@ export async function POST(request: NextRequest) {
         );
         snap.docs.forEach((doc) => coachShiftDocs.set(doc.id, doc.data()));
       }
-      const coachShiftSlots: TimeSlot[] = [...coachShiftDocs].map(([docId, data]) => {
+      // 주휴·연차·교육 마커는 시간 없는 하루 기록이라 startTime/endTime이 "00:00"으로 저장된다.
+      // 이를 겹침 슬롯으로 만들면 그 날 자정을 지나는 근무가 "00:00~00:00과 겹침"으로 거부된다.
+      // 실제 근무(work)만 검사한다 — /api/house-coach-shifts 쪽 겹침 검사와 같은 기준이다.
+      const coachShiftSlots: TimeSlot[] = [...coachShiftDocs]
+        .filter(([, data]) => dayTypeOf(data as { dayType?: HouseCoachDayType }) === "work")
+        .map(([docId, data]) => {
         return {
           date: data.date,
           startTime: data.startTime,
@@ -185,12 +197,16 @@ export async function POST(request: NextRequest) {
       ));
       existingById.forEach((existing) => collectTypeAGroup(existing, existing.splitBonusAtMidnight === true));
 
+      // 재배분 대상이 되는 형제는 전부 [minDate, maxDate] 안에서 시작하고, 자정을 넘기면
+      // 그 다음날까지 걸친다. 따라서 공휴일은 이 구간 전체 + 하루를 읽어야 한다.
+      // (이전에는 그룹 날짜와 D+1만 읽어, D−1에서 시작한 자정 분할 형제의 공휴일 여부를
+      //  모른 채 재계산해 저장된 가산을 깎아 쓰는 버그가 있었다. DELETE 경로는 D−1까지
+      //  읽고 있어 두 경로가 비대칭이었다.)
       const dates = new Set(items.flatMap((item) => occupiedDates(item)));
-      // 그룹의 형제 근무가 자정을 넘길 수 있으므로 그룹 날짜와 그 다음날 공휴일까지 읽는다.
-      typeAGroupDates.forEach((date) => {
+      for (let date = minDate; date <= maxDate; date = shiftDate(date, 1)) {
         dates.add(date);
         dates.add(shiftDate(date, 1));
-      });
+      }
       const holidaySnaps = dates.size
         ? await transaction.getAll(...[...dates].map((date) => db.collection("holidays").doc(date)))
         : [];
@@ -379,6 +395,12 @@ export async function POST(request: NextRequest) {
         siblingBonusUpdates = diffTypeASiblingBonusHours(members, allocation, pendingIds);
       }
 
+      // 문서 쓰기 + 감사로그(각 2) + 형제 갱신·감사로그(각 2) + 락 삭제 + 캐시 버전 증가.
+      // 상한을 넘으면 Firestore가 커밋 자체를 거부하므로 그 전에 사용자 오류로 돌려준다.
+      assertScheduleTransactionWrites(
+        pendingWrites.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length + affectedMonthDates.size,
+      );
+
       for (const pending of pendingWrites) {
         transaction.set(pending.ref, pending.data);
         transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
@@ -410,6 +432,9 @@ export async function POST(request: NextRequest) {
       // set(merge) 대신 delete를 사용해 동일한 직렬화 효과를 내면서 락 문서가
       // 무한히 누적되지 않도록 한다.
       lockRefs.forEach((ref) => transaction.delete(ref));
+      // 형제 문서의 bonusHours가 바뀌면 그 문서가 속한 달의 보고서도 낡는다.
+      // (예: 12/31 형제가 1/1 저장으로 재배분되면 전년도 이월·바우처 잔여가 그대로 캐시된다.)
+      siblingBonusUpdates.forEach(({ schedule }) => affectedMonthDates.add(schedule.date));
       queueReportSourceBumps(transaction, db, "schedules", monthKeysFromDates(affectedMonthDates), now);
     });
 
@@ -531,6 +556,8 @@ export async function DELETE(request: NextRequest) {
         }));
       }
       lockRefs.forEach((ref) => transaction.delete(ref));
+      // 삭제로 한도가 풀려 형제의 bonusHours가 복원되면 그 형제의 달도 무효화해야 한다.
+      siblingBonusUpdates.forEach(({ schedule }) => deletedDates.push(schedule.date));
       queueReportSourceBumps(transaction, db, "schedules", monthKeysFromDates(deletedDates), now);
     });
 

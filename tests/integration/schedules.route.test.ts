@@ -89,7 +89,19 @@ async function countAudit(action: string) {
 const COLLECTIONS = [
   "schedules", "clients", "users", "holidays", "auditLogs",
   "scheduleMutationLocks", "scheduleMutationRateLimits", "reportSources",
+  "houseCoachShifts",
 ];
+
+async function seedCoachShift(id: string, fields: Record<string, unknown>) {
+  await db().collection("houseCoachShifts").doc(id).set({
+    createdAt: NOW, updatedAt: NOW, createdBy: "admin-1", updatedBy: "admin-1", ...fields,
+  });
+}
+
+async function reportSourceIds(): Promise<string[]> {
+  const snap = await db().collection("reportSources").get();
+  return snap.docs.map((d) => d.id).sort();
+}
 
 async function clearAll() {
   for (const name of COLLECTIONS) {
@@ -222,5 +234,97 @@ describe("가산 일 4h 캡 — 활동지원 우선, 자부담 잔여", () => {
 
     expect(selfPayBonus).toBeLessThanOrEqual(activityBonusAfter + 1e-9); // 활동지원 우선
     expect(activityBonusAfter + selfPayBonus).toBeLessThanOrEqual(4 + 1e-9); // 캡 공유
+  });
+});
+
+describe("자정 분할 가산 — 형제 재배분의 조회 범위", () => {
+  // splitBonusAtMidnight 대상자는 자정 넘김 근무의 가산을 날짜별로 따로 인정한다.
+  // 형제 재배분이 이 근무를 다시 계산할 때 시작일(D−1)의 공휴일 여부를 모르면
+  // 저장돼 있던 가산을 깎아 쓴다 — 실제 돈이 줄어드는 회귀다.
+  it("전날 시작한 자정 분할 근무를 재배분할 때 시작일 공휴일을 반영한다", async () => {
+    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedHoliday("2026-06-10"); // D−1이 공휴일
+
+    // D−1 10:00 ~ D 06:00 자부담(자정 분할) — 공휴일 구간 가산이 붙는다.
+    await post([{
+      date: "2026-06-10", clientId: "split-c", service: "자부담",
+      workerId: "w1", startTime: "10:00", endTime: "06:00", note: "", isOvernightEnd: true,
+    }]);
+    const before = (await listSchedules()).find((s) => s.service === "자부담")!;
+    const bonusBefore = (before.bonusHours as number | undefined) ?? 0;
+    expect(bonusBefore).toBeGreaterThan(0);
+
+    // D(6/11)에 같은 근무자의 활동지원 추가 → 그룹 W|2026-06-11이 형제를 재배분한다.
+    await post([{
+      date: "2026-06-11", clientId: "split-c", service: "활동지원",
+      workerId: "w1", startTime: "09:00", endTime: "12:00", note: "",
+    }]);
+
+    const after = (await listSchedules()).find((s) => s.id === before.id)!;
+    const bonusAfter = (after.bonusHours as number | undefined) ?? 0;
+    // 6/11 근무는 6/10 공휴일 가산과 무관하므로 기존 가산이 줄어서는 안 된다.
+    expect(bonusAfter).toBeGreaterThanOrEqual(bonusBefore - 1e-9);
+  });
+
+  it("형제의 가산이 바뀌면 그 형제가 속한 달의 캐시도 무효화한다", async () => {
+    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    // 6/30 22:00 ~ 7/1 06:00 자부담 — 6월과 7월 두 그룹에 걸친다.
+    await post([{
+      date: "2026-06-30", clientId: "split-c", service: "자부담",
+      workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true,
+    }]);
+    const bonusBefore = ((await listSchedules())[0].bonusHours as number | undefined) ?? 0;
+    expect(bonusBefore).toBeGreaterThan(0);
+    await db().collection("reportSources").doc("schedules-2026-06").delete();
+
+    // 7/1을 공휴일로 두고 활동지원을 추가한다. 활동지원이 캡을 우선 가져가므로
+    // 6/30 형제의 7/1 구간 가산이 줄어든다(= 형제 문서가 갱신된다).
+    await seedHoliday("2026-07-01");
+    await post([{
+      date: "2026-07-01", clientId: "split-c", service: "활동지원",
+      workerId: "w1", startTime: "09:00", endTime: "17:00", note: "",
+    }]);
+
+    const sibling = (await listSchedules()).find((s) => s.date === "2026-06-30")!;
+    expect((sibling.bonusHours as number | undefined) ?? 0).toBeLessThan(bonusBefore);
+
+    const ids = await reportSourceIds();
+    expect(ids).toContain("schedules-2026-07");
+    // 형제(6/30)의 달이 빠지면 전월 이월·바우처 잔여가 옛 값으로 캐시된 채 남는다.
+    expect(ids).toContain("schedules-2026-06");
+  });
+});
+
+describe("겸직(주거코치+지원인력) 교차 검사", () => {
+  it("주휴·연차 마커는 근무 겹침으로 보지 않는다", async () => {
+    // 마커는 시간 없는 하루 기록이라 00:00~00:00으로 저장된다.
+    // 이를 겹침 슬롯으로 만들면 그 날 자정을 지나는 근무가 전부 거부된다.
+    await seedCoachShift("leave-1", {
+      coachId: "w1", date: "2026-06-12", startTime: "00:00", endTime: "00:00",
+      dayType: "annualLeave",
+    });
+
+    const r = await post([{
+      date: "2026-06-11", clientId: "c1", service: "활동지원",
+      workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true,
+    }]);
+
+    expect(r.body).toEqual({ success: true });
+    expect(await listSchedules()).toHaveLength(1);
+  });
+
+  it("실제 주거코치 근무와 겹치면 여전히 거부한다", async () => {
+    await seedCoachShift("work-1", {
+      coachId: "w1", date: "2026-06-12", startTime: "20:00", endTime: "09:00",
+      dayType: "work", isOvernightEnd: true,
+    });
+
+    const r = await post([{
+      date: "2026-06-12", clientId: "c1", service: "활동지원",
+      workerId: "w1", startTime: "21:00", endTime: "23:00", note: "",
+    }]);
+
+    expect(r.body.error).toBe("schedule-overlap");
+    expect(await listSchedules()).toHaveLength(0);
   });
 });

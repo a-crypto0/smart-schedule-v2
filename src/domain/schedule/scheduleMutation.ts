@@ -1,7 +1,26 @@
 import type { Client, Schedule } from "@/types";
 import { getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
 
-export const MAX_SCHEDULE_BATCH_SIZE = 200;
+// Firestore 트랜잭션 커밋 상한(500 writes)에서 역산한 값.
+// 항목 1건당 schedules.set + auditLogs.set = 2 writes가 기본이고, 여기에 형제 가산
+// 재배분(건당 2) · 날짜 락 삭제(최대 46) · 캐시 버전 증가(최대 3)가 더해진다.
+// 200이면 기본만으로 400이라 형제가 25건만 넘어도 상한을 넘겨 트랜잭션 전체가
+// INVALID_ARGUMENT로 실패하고, 매핑되지 않은 500으로 나갔다.
+export const MAX_SCHEDULE_BATCH_SIZE = 150;
+
+/** 커밋 직전 쓰기 수 상한 — 500에서 재시도·여유분을 뺀 보수적 값. */
+export const MAX_SCHEDULE_TRANSACTION_WRITES = 480;
+
+/**
+ * 트랜잭션이 Firestore 쓰기 상한을 넘기 전에 막는다.
+ * 형제 재배분 건수는 사전에 알 수 없으므로 배치 크기 제한만으로는 부족하다.
+ * 넘으면 불투명한 500 대신 사용자가 이해할 수 있는 409로 나간다.
+ */
+export function assertScheduleTransactionWrites(writeCount: number): void {
+  if (writeCount > MAX_SCHEDULE_TRANSACTION_WRITES) {
+    throw new Error("schedule-batch-writes-exceeded");
+  }
+}
 export const MAX_SCHEDULE_BATCH_SPAN_DAYS = 45;
 export const SCHEDULE_MUTATION_RATE_LIMIT_WINDOW_MS = 60_000;
 export const SCHEDULE_MUTATION_RATE_LIMIT_MAX_ATTEMPTS = 30;

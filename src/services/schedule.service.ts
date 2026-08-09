@@ -8,6 +8,7 @@ import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { hasRole, isCenterViewer } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
 import type { AppUser, Schedule, ScheduleWriteInput } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -227,14 +228,14 @@ export function createLiveScheduleEditorApi(
 // 초과 필드(clientName·hours 등)는 서버가 무시하고 재산출한다.
 export async function saveSchedulesBatch(items: ScheduleWriteInput[]): Promise<void> {
   const token = await getRequiredIdToken();
-  for (let i = 0; i < items.length; i += 200) {
+  for (let i = 0; i < items.length; i += MAX_SCHEDULE_BATCH_SIZE) {
     const response = await fetch("/api/schedules", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ items: items.slice(i, i + 200) }),
+      body: JSON.stringify({ items: items.slice(i, i + MAX_SCHEDULE_BATCH_SIZE) }),
     });
     if (!response.ok) {
       const error = await response.json();
@@ -251,14 +252,14 @@ export async function deleteSchedule(id: string): Promise<void> {
 export async function deleteSchedulesBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += 200) {
+  for (let i = 0; i < ids.length; i += MAX_SCHEDULE_BATCH_SIZE) {
     const response = await fetch("/api/schedules", {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
+      body: JSON.stringify({ ids: ids.slice(i, i + MAX_SCHEDULE_BATCH_SIZE) }),
     });
     if (!response.ok) {
       const error = await response.json();
