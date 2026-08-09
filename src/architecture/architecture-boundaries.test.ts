@@ -208,7 +208,6 @@ describe("architecture boundaries", () => {
     const DEFAULT_LIMIT = 600;
     const PENDING_SPLIT: Record<string, number> = {
       "features/calendar/components/UnifiedCalendar.tsx": 1000,
-      "domain/audit/auditLog.ts": 780,
       "domain/schedule/workCalculation.test.ts": 710,
     };
 
