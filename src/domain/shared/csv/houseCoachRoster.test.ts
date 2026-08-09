@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseHouseCoachRosterCSV, generateHouseCoachRosterTemplate } from "@/domain/shared/csv-parser";
+import { parseHouseCoachRosterCSV, generateHouseCoachRosterTemplate } from "@/domain/shared/csv/houseCoachRoster";
 import type { Worker, HouseCoachShiftPreset } from "@/types";
 
 const coaches = [

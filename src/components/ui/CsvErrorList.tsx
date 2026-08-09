@@ -2,7 +2,7 @@
 // CSV 업로드 검증 오류 표시 — 화면에는 앞 5건만 보여주고,
 // 6건 이상이면 전체 목록을 CSV 파일로 내려받을 수 있게 한다.
 "use client";
-import { generateParseErrorReport, type ParseError } from "@/domain/shared/csv-parser";
+import { generateParseErrorReport, type ParseError } from "@/domain/shared/csv/core";
 
 interface Props {
   errors: ParseError[];

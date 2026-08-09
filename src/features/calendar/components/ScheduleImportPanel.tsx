@@ -9,8 +9,8 @@ import {
   parseSchedulesFromCSV,
   generateScheduleTemplate,
   type ParsedScheduleRow,
-  type ParseError,
-} from "@/domain/shared/csv-parser";
+} from "@/domain/shared/csv/schedules";
+import type { ParseError } from "@/domain/shared/csv/core";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation";

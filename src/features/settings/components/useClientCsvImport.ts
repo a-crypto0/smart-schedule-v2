@@ -4,7 +4,8 @@
 "use client";
 import { useState } from "react";
 import { saveClientsBatch } from "@/services/settings.service";
-import { parseClientsFromCSV, generateClientTemplate, type ParsedClient, type ParseError } from "@/domain/shared/csv-parser";
+import { parseClientsFromCSV, generateClientTemplate, type ParsedClient } from "@/domain/shared/csv/clients";
+import type { ParseError } from "@/domain/shared/csv/core";
 import toast from "react-hot-toast";
 import type { Client } from "@/types";
 

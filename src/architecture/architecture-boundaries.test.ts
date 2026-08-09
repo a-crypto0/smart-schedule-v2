@@ -209,7 +209,6 @@ describe("architecture boundaries", () => {
     const PENDING_SPLIT: Record<string, number> = {
       "features/calendar/components/UnifiedCalendar.tsx": 1000,
       "domain/audit/auditLog.ts": 780,
-      "domain/shared/csv-parser.ts": 745,
       "domain/schedule/workCalculation.test.ts": 710,
     };
 

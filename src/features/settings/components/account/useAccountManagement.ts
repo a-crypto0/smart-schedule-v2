@@ -3,7 +3,8 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import toast from "react-hot-toast";
 import { getUserRoles } from "@/domain/access/roles";
-import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount, type ParseError } from "@/domain/shared/csv-parser";
+import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount } from "@/domain/shared/csv/accounts";
+import type { ParseError } from "@/domain/shared/csv/core";
 import {
   createAccount,
   resetAccountPassword,

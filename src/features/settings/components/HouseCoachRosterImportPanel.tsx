@@ -9,8 +9,8 @@ import {
   parseHouseCoachRosterCSV,
   generateHouseCoachRosterTemplate,
   type ParsedCoachShiftCell,
-  type ParseError,
-} from "@/domain/shared/csv-parser";
+} from "@/domain/shared/csv/houseCoachRoster";
+import type { ParseError } from "@/domain/shared/csv/core";
 import { saveHouseCoachShiftsBatch } from "@/services/house-coach.service";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift, HouseCoachShiftPreset, Worker } from "@/types";

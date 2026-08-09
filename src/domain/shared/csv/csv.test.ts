@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  parseCSV,
-  parseAccountsFromCSV,
-  parseClientsFromCSV,
-  parsePatternsFromCSV,
-  parseSchedulesFromCSV,
-  generateParseErrorReport,
-} from "@/domain/shared/csv-parser";
+import { parseCSV, generateParseErrorReport } from "@/domain/shared/csv/core";
+import { parseAccountsFromCSV } from "@/domain/shared/csv/accounts";
+import { parseClientsFromCSV } from "@/domain/shared/csv/clients";
+import { parsePatternsFromCSV } from "@/domain/shared/csv/patterns";
+import { parseSchedulesFromCSV } from "@/domain/shared/csv/schedules";
 import type { Client, Worker } from "@/types";
 
 describe("parseCSV", () => {

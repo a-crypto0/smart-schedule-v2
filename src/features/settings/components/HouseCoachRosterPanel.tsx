@@ -10,7 +10,7 @@ import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
 import { HouseCoachRosterImportPanel } from "@/features/settings/components/HouseCoachRosterImportPanel";
 import { CoachAutoRosterPanel } from "@/features/settings/components/CoachAutoRosterPanel";
 import { ConfigEditor } from "./coach/ConfigEditor";
-import { generateHouseCoachRosterTemplate } from "@/domain/shared/csv-parser";
+import { generateHouseCoachRosterTemplate } from "@/domain/shared/csv/houseCoachRoster";
 import {
   deleteHouseCoachShift,
   saveHouseCoachShiftsBatch,
