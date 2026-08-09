@@ -309,6 +309,32 @@ describe("staff read scope (담당 ∪ 팀)", () => {
     await assertFails(getDocs(collection(staffDb, "clients")));
   });
 
+  // 근무 편집기(ScheduleModal·드래그·일괄 패널)가 중복 검사용으로 쓰는 조회다.
+  // 날짜 범위만 건 무스코프 목록 조회는 담당 밖 문서를 포함하는 순간 쿼리 전체가 거부되므로,
+  // 클라이언트는 반드시 대상자 스코프를 함께 걸어야 한다.
+  it("constrains staff schedule listeners to assigned or own-team queries", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    // 담당 대상자로 좁힌 조회 — 허용
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "schedules"),
+      where("clientId", "in", ["assigned-client"]),
+      where("date", ">=", "2026-06-01"),
+      where("date", "<=", "2026-06-30"),
+    )));
+    // 담당 ∪ 팀으로 좁힌 조회 — 허용
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "schedules"),
+      where("clientId", "in", ["assigned-client", "team1-client"]),
+    )));
+    // 날짜 범위만 건 무스코프 조회 — 거부(담당 밖 근무가 범위에 들어온다)
+    await assertFails(getDocs(query(
+      collection(staffDb, "schedules"),
+      where("date", ">=", "2026-06-01"),
+      where("date", "<=", "2026-06-30"),
+    )));
+    await assertFails(getDocs(collection(staffDb, "schedules")));
+  });
+
   it("still lets admin and coach read all clients and schedules", async () => {
     const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
     const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();

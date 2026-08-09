@@ -39,12 +39,26 @@ function nextDate(date: string): string {
   return value.toISOString().slice(0, 10);
 }
 
-export async function fetchSchedulesForMutationDate(date: string): Promise<Schedule[]> {
-  return fetchSchedulesByDateRange(previousDate(date), nextDate(date));
+/**
+ * 저장 전 겹침·한도 검증에 쓰는 조회. `clientScope`는 `getValidationClientScope` 결과를 그대로 넘긴다.
+ *
+ * 스코프 없이 날짜 범위만 걸면 firestore.rules가 담당 밖 문서 때문에 **쿼리 전체를 거부**해
+ * 사회복지사·지원인력은 근무 저장 자체가 막힌다(admin·coach는 scope=null이라 종전과 동일).
+ */
+export async function fetchSchedulesForMutationDate(
+  date: string,
+  user: AppUser | null,
+  clientScope: string[] | null,
+): Promise<Schedule[]> {
+  return fetchSchedulesByDateRangeForUser(previousDate(date), nextDate(date), user, clientScope);
 }
 
-export async function fetchSchedulesForYearValidation(year: number): Promise<Schedule[]> {
-  return fetchSchedulesByDateRange(`${year - 1}-12-31`, `${year}-12-31`);
+export async function fetchSchedulesForYearValidation(
+  year: number,
+  user: AppUser | null,
+  clientScope: string[] | null,
+): Promise<Schedule[]> {
+  return fetchSchedulesByDateRangeForUser(`${year - 1}-12-31`, `${year}-12-31`, user, clientScope);
 }
 
 function subscribeSchedulesForClients(
@@ -171,7 +185,7 @@ export async function saveSchedule(
 }
 
 /**
- * 근무 편집기가 소비하는 쓰기/검증 조회 인터페이스. 기본은 실제 서버 경로(liveScheduleEditorApi)이며,
+ * 근무 편집기가 소비하는 쓰기/검증 조회 인터페이스. 기본은 실제 서버 경로(createLiveScheduleEditorApi)이며,
  * 시나리오 모드에서는 스냅샷 기반 구현으로 주입 교체한다(ScheduleModal·useCalendarDrag 공용).
  */
 // 최소 쓰기 계약(ScheduleWriteInput) + 시나리오 편집기가 활용할 수 있는 선택적 비정규화 필드.
@@ -192,12 +206,22 @@ export interface ScheduleEditorApi {
   fetchSchedulesForMutationDate: (date: string) => Promise<Schedule[]>;
   fetchSchedulesForYearValidation: (year: number) => Promise<Schedule[]>;
 }
-export const liveScheduleEditorApi: ScheduleEditorApi = {
-  saveSchedule: (data, id) => saveSchedule(data, id),
-  deleteSchedule: (id) => deleteSchedule(id),
-  fetchSchedulesForMutationDate,
-  fetchSchedulesForYearValidation,
-};
+/**
+ * 실제 서버 경로 구현. 검증 조회가 rules를 통과하려면 사용자·대상자 스코프가 필요하므로
+ * 모듈 상수가 아니라 팩토리다. **호출부는 반드시 useMemo로 감싼다** — 매 렌더 새 객체가 되면
+ * 드래그 핸들러(useCallback deps에 api 포함)가 매번 재생성된다.
+ */
+export function createLiveScheduleEditorApi(
+  user: AppUser | null,
+  clientScope: string[] | null,
+): ScheduleEditorApi {
+  return {
+    saveSchedule: (data, id) => saveSchedule(data, id),
+    deleteSchedule: (id) => deleteSchedule(id),
+    fetchSchedulesForMutationDate: (date) => fetchSchedulesForMutationDate(date, user, clientScope),
+    fetchSchedulesForYearValidation: (year) => fetchSchedulesForYearValidation(year, user, clientScope),
+  };
+}
 
 // 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다.
 // 초과 필드(clientName·hours 등)는 서버가 무시하고 재산출한다.

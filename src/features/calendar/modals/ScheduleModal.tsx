@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { SERVICES } from "@/constants";
-import { liveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
+import { createLiveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
 import {
   applyTypeADayBonusContext,
@@ -16,7 +16,7 @@ import {
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { suggestWorkers, type WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
-import { isAssignedToClient } from "@/domain/access/permissions";
+import { getValidationClientScope, isAssignedToClient } from "@/domain/access/permissions";
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
@@ -39,7 +39,10 @@ interface Props {
 
 export function ScheduleModal({ state, clients, workers, holidays, allMonthSchedules, onClose, onEdited, editorApi }: Props) {
   const { user } = useAuth();
-  const api = editorApi ?? liveScheduleEditorApi;
+  // 검증 조회는 rules 읽기 범위와 같은 스코프를 걸어야 한다(무스코프면 staff는 쿼리 전체가 거부됨).
+  const validationScope = useMemo(() => getValidationClientScope(user, clients), [user, clients]);
+  const liveApi = useMemo(() => createLiveScheduleEditorApi(user, validationScope), [user, validationScope]);
+  const api = editorApi ?? liveApi;
   const fieldId = useId();
   const [isSaving, setIsSaving] = useState(false);
   const [suggesting, setSuggesting] = useState(false);

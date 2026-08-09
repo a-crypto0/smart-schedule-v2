@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/Button";
 import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import {
-  fetchSchedulesByDateRange,
+  fetchSchedulesByDateRangeForUser,
   fetchSchedulesForYearValidation,
   saveSchedulesBatch,
 } from "@/services/schedule.service";
 import toast from "react-hot-toast";
-import type { Schedule, Client } from "@/types";
+import type { AppUser, Schedule, Client } from "@/types";
 
 interface Props {
   year: number;   // 대상(이번) 달
@@ -21,10 +21,13 @@ interface Props {
   clients: Client[];
   selectedClientIds: string[];
   filterWorkers: string[];
+  // 지난달 조회·연간 한도 검증을 rules 읽기 범위로 좁히기 위한 사용자·대상자 스코프.
+  user: AppUser | null;
+  validationScope: string[] | null;
   onClose: () => void;
 }
 
-export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClientIds, filterWorkers, onClose }: Props) {
+export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClientIds, filterWorkers, user, validationScope, onClose }: Props) {
   const prevYear = month === 1 ? year - 1 : year;
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevPrefix = `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
@@ -39,8 +42,8 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
     let active = true;
     setLoading(true);
     Promise.all([
-      fetchSchedulesByDateRange(`${prevPrefix}-01`, `${prevPrefix}-31`),
-      fetchSchedulesForYearValidation(year),
+      fetchSchedulesByDateRangeForUser(`${prevPrefix}-01`, `${prevPrefix}-31`, user, validationScope),
+      fetchSchedulesForYearValidation(year, user, validationScope),
     ])
       .then(([source, validation]) => {
         if (!active) return;
@@ -54,7 +57,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [prevPrefix, year]);
+  }, [prevPrefix, year, user, validationScope]);
 
   // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력 필터)의 근무만 복사
   const filteredSource = useMemo(

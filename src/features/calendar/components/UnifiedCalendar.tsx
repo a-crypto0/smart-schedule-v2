@@ -20,7 +20,7 @@ import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
 import { toggleTodoDone, saveTodosBatch, deleteTodosBatch } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
-import { getCalendarSelectAllClientIds, getViewableClients, isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
+import { getCalendarSelectAllClientIds, getValidationClientScope, getViewableClients, isAssignedToClient, isTimeOverlap } from "@/domain/access/permissions";
 import { canEditScheduling, canReadAllClients, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
@@ -118,6 +118,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     showSummaryPanel || showVoucherFillPanel,
   );
   const canWrite = canEditScheduling(user);
+  // 저장 전 검증 조회에 쓰는 대상자 스코프 — 달력 필터가 아니라 rules 읽기 범위를 따른다.
+  // (필터를 따르면 관리자가 대상자 1명만 볼 때 검증 근거가 그만큼 좁아진다.)
+  const validationScope = useMemo(() => getValidationClientScope(user, clients), [user, clients]);
   const canViewCenterWideTodos = isCenterViewer(user);
   // 세션 실행취소 스택(수정 되돌리기) — 로직은 useUndoStack로 분리(동작 불변).
   const { undoCount, undoing, pushUndo, handleUndo } = useUndoStack({
@@ -909,6 +912,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     </div>{/* /가로 flex (달력 + 도킹 현황) */}
       <CalendarBulkPanels
         userUid={user?.uid}
+        user={user}
+        validationScope={validationScope}
         canWrite={canWrite}
         canWriteSelectedClient={canWriteSelectedClient}
         year={year}
