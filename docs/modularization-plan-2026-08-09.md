@@ -10,7 +10,7 @@
 | 1단계 — P0 버그 수정 | ✅ 완료 | 커밋 6건. staff 저장 차단·가산 계산 3건·배치 상한 2건·시나리오 권한·화면 5건 |
 | 2단계 — 안전망 | ✅ 완료 | CI 신설, 테스트 설정 분리, 훅 테스트 환경, 경계 규칙 6종 |
 | 3단계 — 저위험 모듈 분해 | ✅ 완료 | 커밋 4건. timeMath 추출, csv-parser 743줄 → 6모듈, auditLog 775줄 분리·봉투 공통화, 잔여 중복 정리 |
-| 4단계 — 핵심 계산·화면 분해 | ⬜ 예정 | ManagerSummaryPanel 업무 규칙, schedules POST, UnifiedCalendar |
+| 4단계 — 핵심 계산·화면 분해 | ✅ 완료 | 커밋 5건. 현황 규칙·대상자 한도 규칙 domain화(+테스트 29), schedules 트랜잭션 조각화, UnifiedCalendar 997→641 |
 | 5단계 — 문서 단일 원천 | ⬜ 예정 | CLAUDE.md 재구성, module-index 갱신, 모듈 명세 복원 |
 
 > 아래 본문은 최초 계획 그대로다(변경 이력은 커밋과 `docs/errors.md`에 있다).
