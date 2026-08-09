@@ -1,22 +1,35 @@
 // src/services/scenario.service.ts
-// 근무표 시나리오(복사본) 읽기/쓰기. 읽기는 클라이언트 SDK onSnapshot(rules: admin/staff),
+// 근무표 시나리오(복사본) 읽기/쓰기. 읽기는 클라이언트 SDK onSnapshot(rules: 관리자 전체·사회복지사 본인 것),
 // 쓰기는 /api/schedule-scenarios 서버 경계(감사 로그·검증). schedules와 완전히 분리된 컬렉션.
 import {
   collection, onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import type { ScheduleScenario, ScenarioWriteInput } from "@/types";
+import type { AppUser, ScheduleScenario, ScenarioWriteInput } from "@/types";
+import { hasRole } from "@/domain/access/roles";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
+/**
+ * 그 달의 시나리오 구독. 사회복지사는 rules상 본인 것만 읽을 수 있으므로 `ownerId` 조건을
+ * 반드시 함께 건다 — 빠지면 남의 문서가 결과에 섞여 쿼리 전체가 permission-denied가 된다.
+ * (이 조건은 `ownerId+year+month+updatedAt` 복합 인덱스를 쓴다.)
+ */
 export function subscribeScenariosByMonth(
   year: number,
   month: number,
+  user: AppUser | null,
   cb: (scenarios: ScheduleScenario[]) => void,
 ): Unsubscribe {
+  if (!user) {
+    cb([]);
+    return () => {};
+  }
+  const ownerConstraint = hasRole(user, "admin") ? [] : [where("ownerId", "==", user.uid)];
   const q = query(
     collection(db, COLLECTIONS.SCHEDULE_SCENARIOS),
+    ...ownerConstraint,
     where("year", "==", year),
     where("month", "==", month),
     orderBy("updatedAt", "desc"),

@@ -10,6 +10,7 @@ const FORBIDDEN_CODES = new Set([
   "active-user-required",
   "unassigned-client",
   "worker-target-required",
+  "scenario-forbidden",
 ]);
 
 const CONFLICT_CODES = new Set([

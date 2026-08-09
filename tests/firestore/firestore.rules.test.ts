@@ -190,6 +190,17 @@ beforeEach(async () => {
         windowStartAt: "2026-06-05T03:00:00.000Z",
         attempts: 30,
       }),
+      setDoc(doc(db, "scheduleScenarios", "scenario-admin"), {
+        name: "관리자 초안",
+        year: 2026,
+        month: 8,
+        snapshot: [],
+        ownerId: "admin-1",
+        createdBy: "admin-1",
+        updatedBy: "admin-1",
+        createdAt: "2026-07-20T00:00:00.000Z",
+        updatedAt: "2026-07-20T00:00:00.000Z",
+      }),
       setDoc(doc(db, "scheduleScenarios", "scenario-1"), {
         name: "직원A 휴가案",
         year: 2026,
@@ -242,12 +253,21 @@ describe("schedule and pattern permissions", () => {
 });
 
 describe("schedule scenario permissions", () => {
-  it("lets admin and staff read scenarios but denies client writes", async () => {
+  it("lets admin and the owner read scenarios but denies client writes", async () => {
     const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    // scenario-1의 ownerId는 staff-1이다.
     await assertSucceeds(getDoc(doc(adminDb, "scheduleScenarios", "scenario-1")));
     await assertSucceeds(getDoc(doc(staffDb, "scheduleScenarios", "scenario-1")));
+    // 사회복지사 목록 조회는 ownerId 조건을 함께 걸어야 통과한다.
     await assertSucceeds(getDocs(query(
+      collection(staffDb, "scheduleScenarios"),
+      where("ownerId", "==", "staff-1"),
+      where("year", "==", 2026),
+      where("month", "==", 8),
+    )));
+    // 조건 없는 목록 조회는 남의 문서가 섞이므로 거부된다.
+    await assertFails(getDocs(query(
       collection(staffDb, "scheduleScenarios"),
       where("year", "==", 2026),
       where("month", "==", 8),
@@ -258,6 +278,16 @@ describe("schedule scenario permissions", () => {
     }));
     await assertFails(updateDoc(doc(staffDb, "scheduleScenarios", "scenario-1"), { name: "y" }));
     await assertFails(deleteDoc(doc(adminDb, "scheduleScenarios", "scenario-1")));
+  });
+
+  it("denies a social worker from reading someone else's scenario", async () => {
+    // 스냅샷에 대상자·인력 이름과 시간이 통째로 들어 있어 담당 밖 정보가 새어나간다.
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertFails(getDoc(doc(staffDb, "scheduleScenarios", "scenario-admin")));
+    await assertFails(getDocs(query(
+      collection(staffDb, "scheduleScenarios"),
+      where("ownerId", "==", "admin-1"),
+    )));
   });
 
   it("denies worker and coach from reading scenarios", async () => {

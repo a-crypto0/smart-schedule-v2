@@ -164,7 +164,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
   // 시나리오(복사본) 세션 — 실제 schedules를 건드리지 않고 편집/비교/적용.
   const scenario = useScenarioEditor({
-    user: user ? { uid: user.uid } : null,
+    user,
     year, month, canWrite: !!canWrite, clients, workers, holidaySet,
   });
   const scenarioActive = scenario.isActive;

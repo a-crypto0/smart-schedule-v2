@@ -12,7 +12,7 @@ import {
 import { recomputeScenarioSnapshot } from "@/domain/scenario/scenarioCalc";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type {
-  ScheduleScenario, ScenarioSchedule, Client, Worker, Schedule,
+  AppUser, ScheduleScenario, ScenarioSchedule, Client, Worker, Schedule,
 } from "@/types";
 import type { ScheduleEditorApi } from "@/services/schedule.service";
 
@@ -39,7 +39,8 @@ function toDate(date: string, offset: number): string {
 }
 
 export function useScenarioEditor(params: {
-  user: { uid: string } | null;
+  // 시나리오 구독을 rules 범위(관리자 전체 / 사회복지사 본인 것)로 좁히려면 역할이 필요하다.
+  user: AppUser | null;
   year: number;
   month: number;
   canWrite: boolean;
@@ -84,9 +85,9 @@ export function useScenarioEditor(params: {
   // 시나리오 목록 구독 (편집자만)
   useEffect(() => {
     if (!canWrite) { setScenarios([]); return; }
-    const unsub = subscribeScenariosByMonth(year, month, setScenarios);
+    const unsub = subscribeScenariosByMonth(year, month, user, setScenarios);
     return () => unsub();
-  }, [canWrite, year, month]);
+  }, [canWrite, year, month, user]);
 
   // 월이 바뀌면 활성 세션 종료(시나리오는 특정 월 소속). 대기 저장은 flush.
   useEffect(() => {
@@ -95,6 +96,12 @@ export function useScenarioEditor(params: {
     setStatus("idle");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [year, month]);
+
+  // 언마운트 시 대기 중인 편집을 저장한다. 700ms 디바운스가 끝나기 전에 다른 탭으로
+  // 이동하면 타이머와 함께 마지막 편집이 조용히 사라졌다.
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(() => () => { void flushRef.current(); }, []);
 
   const isActive = session !== null;
   const activeId = session?.id ?? null;
@@ -110,6 +117,11 @@ export function useScenarioEditor(params: {
 
   const exitScenario = useCallback(async () => {
     await flush();
+    // flush가 실패하면 pendingRef에 편집이 남는다. 그대로 세션을 버리면 조용히 사라지므로 확인받는다.
+    if (pendingRef.current && !window.confirm("저장하지 못한 편집이 있습니다. 그래도 시나리오 편집을 끝낼까요?")) {
+      return;
+    }
+    pendingRef.current = null;
     setSession(null);
     setStatus("idle");
   }, [flush]);

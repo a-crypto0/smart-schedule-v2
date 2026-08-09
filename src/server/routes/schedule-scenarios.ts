@@ -113,6 +113,15 @@ function validateInput(value: unknown): {
   return { ...(id !== undefined && { id }), name, year: body.year, month: body.month, snapshot };
 }
 
+/**
+ * 시나리오는 만든 사람의 개인 작업본이다. 남의 시나리오를 덮어쓰거나 지울 수 없게 막는다.
+ * (관리자는 운영상 정리가 필요하므로 예외.) ownerId가 없는 레거시 문서는 편집자를 소유자로 본다.
+ */
+function assertScenarioOwner(ownerId: string, editor: { uid: string; role: string }): void {
+  if (editor.role === "admin") return;
+  if (ownerId !== editor.uid) throw new Error("scenario-forbidden");
+}
+
 export async function POST(request: NextRequest) {
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
@@ -135,6 +144,7 @@ export async function POST(request: NextRequest) {
       createdBy = data.createdBy ?? editor.uid;
       createdAt = data.createdAt ?? now;
       ownerId = data.ownerId ?? editor.uid;
+      assertScenarioOwner(ownerId, editor);
     }
 
     const batch = db.batch();
@@ -174,7 +184,10 @@ export async function DELETE(request: NextRequest) {
     const ref = db.collection("scheduleScenarios").doc(id);
     const existing = await ref.get();
     if (!existing.exists) throw new Error("scenario-not-found");
-    const data = existing.data() as { name?: string; year?: number; month?: number; snapshot?: unknown[] };
+    const data = existing.data() as {
+      name?: string; year?: number; month?: number; snapshot?: unknown[]; ownerId?: string;
+    };
+    assertScenarioOwner(data.ownerId ?? editor.uid, editor);
 
     const batch = db.batch();
     batch.delete(ref);
