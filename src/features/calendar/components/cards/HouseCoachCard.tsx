@@ -1,4 +1,4 @@
-// src/components/calendar/cards/HouseCoachCard.tsx
+// src/features/calendar/components/cards/HouseCoachCard.tsx
 import { memo } from "react";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift } from "@/types";

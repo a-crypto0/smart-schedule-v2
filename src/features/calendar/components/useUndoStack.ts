@@ -1,4 +1,4 @@
-// src/components/calendar/useUndoStack.ts
+// src/features/calendar/components/useUndoStack.ts
 // 세션 실행취소 스택 훅 — UnifiedCalendar에서 분리(동작 불변).
 // 이번 세션에 "수정"한 근무/할일의 편집 직전 스냅샷을 순서대로 쌓아 여러 단계 되돌린다.
 // 되돌리기는 서버 쓰기 경로(saveSchedule/saveTodo)를 그대로 거쳐 겹침·한도·가산이 재검증된다.

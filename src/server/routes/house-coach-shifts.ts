@@ -243,6 +243,16 @@ export async function DELETE(request: NextRequest) {
       const snaps = await transaction.getAll(...refs);
       if (snaps.some((snap) => !snap.exists)) throw new Error("house-coach-shift-not-found");
       deletedDates.splice(0, deletedDates.length, ...snaps.map((snap) => mapShiftDoc(snap).date));
+
+      // POST와 같은 date-* 락을 잡는다. DELETE만 락이 없으면 삭제 중인 근무를
+      // /api/schedules POST가 그대로 읽어 정상 저장을 겹침으로 거부할 수 있다.
+      const lockIds = new Set<string>();
+      snaps.forEach((snap) => {
+        occupiedDates(mapShiftDoc(snap)).forEach((date) => lockIds.add(`date-${date}`));
+      });
+      const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
+      if (lockRefs.length) await transaction.getAll(...lockRefs);
+
       snaps.forEach((snap, index) => {
         const shift = mapShiftDoc(snap);
         transaction.delete(refs[index]);
@@ -253,6 +263,7 @@ export async function DELETE(request: NextRequest) {
           timestamp: now,
         }));
       });
+      lockRefs.forEach((ref) => transaction.delete(ref));
       queueReportSourceBumps(transaction, db, "houseCoachShifts", monthKeysFromDates(deletedDates), now);
     });
 

@@ -1,4 +1,4 @@
-// src/app/terms/page.tsx
+// src/features/access/TermsPage.tsx
 "use client";
 import { useRouter } from "next/navigation";
 

@@ -57,11 +57,14 @@ export function ScenarioComparePanel({ year, month, monthPrefix, original, snaps
     const before = aggregate(original, monthPrefix);
     const after = aggregate(snapshot, monthPrefix);
     const clientIds = new Set<string>([...before.keys(), ...after.keys()]);
-    const nameOf = (id: string) => clients.find((c) => c.id === id)?.name ?? id;
+    const nameById = new Map(clients.map((c) => [c.id, c.name]));
     return [...clientIds]
+      // 볼 수 없는 대상자는 아예 행에서 제외한다. 예전에는 이름을 못 찾으면 Firestore
+      // 문서 ID를 그대로 표시해, 담당 밖 대상자의 존재와 월 합계 시간이 노출됐다.
+      .filter((id) => nameById.has(id))
       .map((id) => ({
         id,
-        name: nameOf(id),
+        name: nameById.get(id)!,
         before: before.get(id) ?? { hours: 0, bonus: 0, count: 0 },
         after: after.get(id) ?? { hours: 0, bonus: 0, count: 0 },
       }))

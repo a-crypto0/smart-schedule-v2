@@ -1,4 +1,4 @@
-// src/components/calendar/PatternApplyPanel.tsx
+// src/features/calendar/components/PatternApplyPanel.tsx
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -6,7 +6,7 @@ import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedul
 import { buildPatternBatchPlan, buildPatternDatePlan } from "@/domain/voucher/patternApply";
 import { fetchSchedulesForYearValidation, saveSchedulesBatch } from "@/services/schedule.service";
 import toast from "react-hot-toast";
-import type { Pattern, Schedule, Client } from "@/types";
+import type { AppUser, Pattern, Schedule, Client } from "@/types";
 
 interface PatternInfo {
   pattern: Pattern;
@@ -22,20 +22,23 @@ interface Props {
   existingSchedules: Schedule[];
   clients: Client[];
   userUid: string;
+  // 연간 한도 검증 조회를 rules 읽기 범위로 좁히기 위한 사용자·대상자 스코프.
+  user: AppUser | null;
+  validationScope: string[] | null;
   onClose: () => void;
   selectedClientIds?: string[];
 }
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
-export function PatternApplyPanel({ patterns, holidaySet, year, month, existingSchedules, clients, userUid, onClose, selectedClientIds }: Props) {
+export function PatternApplyPanel({ patterns, holidaySet, year, month, existingSchedules, clients, userUid, user, validationScope, onClose, selectedClientIds }: Props) {
   const [validationSchedules, setValidationSchedules] = useState<Schedule[]>(existingSchedules);
   const [validationLoading, setValidationLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     setValidationLoading(true);
-    fetchSchedulesForYearValidation(year)
+    fetchSchedulesForYearValidation(year, user, validationScope)
       .then((items) => {
         if (active) setValidationSchedules(items);
       })
@@ -46,7 +49,7 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
         if (active) setValidationLoading(false);
       });
     return () => { active = false; };
-  }, [year, month]);
+  }, [year, month, user, validationScope]);
 
   const filteredPatterns = useMemo(() => {
     if (!selectedClientIds || selectedClientIds.length === 0) return patterns;

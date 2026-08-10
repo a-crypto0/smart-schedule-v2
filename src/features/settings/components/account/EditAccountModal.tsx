@@ -1,4 +1,4 @@
-// src/components/settings/account/EditAccountModal.tsx
+// src/features/settings/components/account/EditAccountModal.tsx
 // AccountList에서 분리한 계정 수정 모달(이름·역할 편집). 동작 불변.
 "use client";
 import { useEffect, useRef, useState } from "react";

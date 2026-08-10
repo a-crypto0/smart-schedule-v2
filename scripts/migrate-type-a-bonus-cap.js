@@ -20,7 +20,24 @@
  * 새 코드 배포 이후에도 미실행 상태의 기존 문서는 다음 수정/삭제 시점에 서버가
  * 자동으로 재배분하지만, 요약 화면(SummaryPanel 등)의 저장값 표시를 즉시 맞추려면
  * 배포와 함께 실행할 것. (자부담 명세서는 저장값이 아닌 실시간 재계산이라 즉시 정확함)
+ *
+ * ⚠️ 사용 중지(SUPERSEDED)
+ * 이 스크립트의 계산은 야간+휴일 가산을 합산하던 구버전 규칙이라 현재 규칙과 맞지 않고,
+ * splitBonusAtMidnight(자정 분할)도 다루지 않는다. 그대로 실행하면 모든 활동지원·자부담
+ * 문서의 bonusHours가 옛 공식으로 덮어써진다.
+ * 대체: scripts/migrate-recalc-surcharge-break.js
+ * 그래도 실행해야 하면 ALLOW_SUPERSEDED_MIGRATION=1을 붙인다.
  */
+
+if (!process.env.ALLOW_SUPERSEDED_MIGRATION) {
+  console.error(
+    "[migrate-type-a-bonus-cap] 이 스크립트는 사용 중지됐습니다.\n" +
+    "  구버전 가산 공식(야간+휴일 합산)이라 현재 규칙과 맞지 않고 자정 분할도 처리하지 않습니다.\n" +
+    "  대신 scripts/migrate-recalc-surcharge-break.js를 사용하세요.\n" +
+    "  그래도 실행하려면 ALLOW_SUPERSEDED_MIGRATION=1을 지정하세요.",
+  );
+  process.exit(1);
+}
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트
 const admin = require("firebase-admin");
@@ -44,7 +61,10 @@ function buildCredential() {
   );
 }
 
-// ── src/utils/workCalculation.ts 계산 로직 미러 ──────────────────────────────
+// ⚠️ 아래 블록은 src/domain/schedule/timeMath.ts + workCalculation.ts의 **미러**다.
+// 이 스크립트는 CommonJS라 TS 모듈을 직접 import할 수 없어 복제가 불가피하다.
+// 원본(특히 자정 분할·야간대·휴게 공제)을 고치면 여기도 함께 고쳐야 한다.
+// 후속 과제: tsx 러너를 도입해 미러를 없앤다(docs/modularization-plan-2026-08-09.md 부록 C).
 
 function toMin(time) {
   const [h, m] = time.split(":").map(Number);

@@ -1,273 +1,60 @@
+// src/domain/audit/auditLog.ts
+// 리소스별 감사 로그 빌더. 타입 정의는 auditLog.types.ts.
 import type { Client, Holiday, HouseCoachShift, MonthlyRateSheet, Pattern, Schedule, StaffAttendance, Todo, UnitPrice } from "@/types";
+import { auditLogExpireAt } from "@/domain/audit/auditLog.types";
+import type {
+  AuditAction,
+  AuditActor,
+  AuditLog,
+  ClientAuditAction,
+  ClientAuditLog,
+  DataResetAuditLog,
+  DataResetFailureAuditLog,
+  HolidayAuditAction,
+  HolidayAuditLog,
+  HouseCoachShiftAuditAction,
+  HouseCoachShiftAuditLog,
+  MonthlyRateAuditLog,
+  PatternAuditAction,
+  PatternAuditLog,
+  ScenarioAuditAction,
+  ScenarioAuditLog,
+  ScheduleAuditAction,
+  SettingsAuditLog,
+  StaffAttendanceAuditAction,
+  StaffAttendanceAuditLog,
+  TodoAuditAction,
+  TodoAuditLog,
+  UnitPriceAuditAction,
+  UnitPriceAuditLog,
+  UserAdminAuditAction,
+  UserAdminAuditLog,
+} from "@/domain/audit/auditLog.types";
 
-export type ScheduleAuditAction = "schedule.create" | "schedule.update" | "schedule.delete";
-export type ClientAuditAction = "client.create" | "client.update" | "client.delete";
-export type TodoAuditAction = "todo.create" | "todo.update" | "todo.delete";
-export type HouseCoachShiftAuditAction =
-  | "houseCoachShift.create"
-  | "houseCoachShift.update"
-  | "houseCoachShift.delete";
-export type PatternAuditAction = "pattern.create" | "pattern.update" | "pattern.delete";
-export type UnitPriceAuditAction = "unitPrice.create" | "unitPrice.update" | "unitPrice.delete";
-export type MonthlyRateAuditAction = "monthlyRate.update";
-export type StaffAttendanceAuditAction =
-  | "staffAttendance.create"
-  | "staffAttendance.update"
-  | "staffAttendance.delete";
-export type HolidayAuditAction = "holiday.upsert" | "holiday.delete";
-export type SettingsAuditAction =
-  | "settings.holidayApiKey.update"
-  | "settings.houseCoachConfig.update"
-  | "settings.teamConfig.update"
-  | "settings.staffLeaveEntitlement.update";
-export type UserAdminAuditAction =
-  | "admin.account.create"
-  | "admin.account.update"
-  | "admin.user.active.update"
-  | "admin.password.reset"
-  | "account.password.change"
-  | "user.signup.request"
-  | "admin.signup.approve"
-  | "admin.signup.reject";
-export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed";
-export type ScenarioAuditAction = "scenario.create" | "scenario.update" | "scenario.delete";
-export type AuditAction =
-  | ScheduleAuditAction
-  | ClientAuditAction
-  | TodoAuditAction
-  | HouseCoachShiftAuditAction
-  | PatternAuditAction
-  | UnitPriceAuditAction
-  | MonthlyRateAuditAction
-  | StaffAttendanceAuditAction
-  | HolidayAuditAction
-  | SettingsAuditAction
-  | UserAdminAuditAction
-  | SystemAdminAuditAction
-  | ScenarioAuditAction;
-
-export interface AuditActor {
-  uid: string;
-  name: string;
-  role: string;
-}
-
-/** 감사 로그 보존 기간(일). Firestore TTL 정책의 `expireAt` 필드 계산에 사용. */
-export const AUDIT_LOG_RETENTION_DAYS = 730;
+// 타입은 여기서 재노출한다 — 소비처(서버 라우트 20여 곳)의 진입점은 계속 `auditLog`다.
+export * from "@/domain/audit/auditLog.types";
 
 /**
- * 감사 로그 만료 시각(timestamp + 보존기간). Admin SDK가 Firestore Timestamp로 저장하며,
- * `expireAt`에 TTL 정책을 걸면 보존기간 경과 로그가 자동 삭제된다(저장 1 GiB 한도 대비).
- * 보존 기간/정책 적용 여부는 운영(법적 보존요건)에 맞춰 결정한다.
+ * 모든 감사 로그가 공유하는 봉투(누가·언제·무엇을·보존만료).
+ * 빌더 17개가 이 6개 필드를 각자 복붙하고 있었다 — 한 곳에서 만든다.
+ * action의 구체 유니온 타입을 잃지 않도록 제네릭으로 받는다.
  */
-export function auditLogExpireAt(timestamp: string): Date {
-  return new Date(new Date(timestamp).getTime() + AUDIT_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000);
-}
-
-interface AuditLogBase {
-  action: string;
-  actorUid: string;
-  actorName: string;
-  actorRole: string;
-  resource: string;
-  resourceId: string;
-  timestamp: string;
-  expireAt?: Date;
-}
-
-export interface ScheduleAuditLog extends AuditLogBase {
-  action: ScheduleAuditAction;
-  resource: "schedules";
-  summary: {
-    date: string;
-    clientId: string;
-    clientName: string;
-    service: string;
-    workerId: string;
-    workerName: string;
-    startTime: string;
-    endTime: string;
-    hours: number;
+function auditEnvelope<A extends AuditAction, R extends string>(
+  action: A,
+  actor: AuditActor,
+  resourceId: R,
+  timestamp: string,
+) {
+  return {
+    action,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    expireAt: auditLogExpireAt(timestamp),
+    resourceId,
+    timestamp,
   };
 }
-
-export interface ClientAuditLog extends AuditLogBase {
-  action: ClientAuditAction;
-  resource: "clients";
-  summary: {
-    name: string;
-    assignedStaffCount: number;
-    isActive: boolean;
-    serviceLimitKeys: string[];
-  };
-}
-
-export interface TodoAuditLog extends AuditLogBase {
-  action: TodoAuditAction;
-  resource: "todos";
-  summary: {
-    date: string;
-    clientId: string | null;
-    clientName: string;
-    content: string;
-    isDone: boolean;
-  };
-}
-
-export interface HouseCoachShiftAuditLog extends AuditLogBase {
-  action: HouseCoachShiftAuditAction;
-  resource: "houseCoachShifts";
-  summary: {
-    coachId: string;
-    coachName: string;
-    date: string;
-    dayType?: string;    // work 외 마커(주휴/연차/교육·회의)만 기록
-    shiftCode?: string;
-    startTime: string;
-    endTime: string;
-    isOvernightEnd: boolean;
-    breakMinutes?: number;
-    nightBreakMinutes?: number;
-    educationMinutes?: number;
-  };
-}
-
-export interface PatternAuditLog extends AuditLogBase {
-  action: PatternAuditAction;
-  resource: "patterns";
-  summary: {
-    clientId: string;
-    clientName: string;
-    dayOfWeek: number[];
-    service: string;
-    workerId: string;
-    workerName: string;
-    startTime: string;
-    endTime: string;
-    skipHolidays: boolean;
-    holidayPolicy?: Pattern["holidayPolicy"];
-    isActive: boolean;
-  };
-}
-
-export interface UnitPriceAuditLog extends AuditLogBase {
-  action: UnitPriceAuditAction;
-  resource: "unitPrices";
-  summary: {
-    year: number;
-    service: string;
-    grade: string;
-    minMinutes: number;
-    maxMinutes: number;
-    basePrice: number;
-  };
-}
-
-export interface MonthlyRateAuditLog extends AuditLogBase {
-  action: MonthlyRateAuditAction;
-  resource: "monthlyRates";
-  summary: {
-    scope: string;
-    year: number;
-    month: number;
-    defaultRate: number;
-    entryCount: number;
-  };
-}
-
-export interface StaffAttendanceAuditLog extends AuditLogBase {
-  action: StaffAttendanceAuditAction;
-  resource: "staffAttendance";
-  summary: {
-    staffId: string;
-    staffName: string;
-    date: string;
-    type: string;
-  };
-}
-
-export interface HolidayAuditLog extends AuditLogBase {
-  action: HolidayAuditAction;
-  resource: "holidays";
-  summary: {
-    date: string;
-    name: string;
-    isManual?: boolean;
-  };
-}
-
-export interface SettingsAuditLog extends AuditLogBase {
-  action: SettingsAuditAction;
-  resource: "settings";
-  summary: {
-    key: "holidayApiKey" | "houseCoachConfig" | "teamConfig" | "staffLeaveEntitlement";
-    presetCount?: number;
-    coachParamCount?: number;
-    teamCount?: number;
-    staffId?: string;
-    days?: number;
-  };
-}
-
-export interface UserAdminAuditLog extends AuditLogBase {
-  action: UserAdminAuditAction;
-  resource: "users";
-  summary: {
-    loginId?: string;
-    name?: string;
-    role?: string;
-    email?: string;
-    isActive?: boolean;
-  };
-}
-
-export interface DataResetAuditLog extends AuditLogBase {
-  action: "admin.data.reset";
-  resource: "system";
-  resourceId: "data-reset";
-  summary: {
-    deletedCounts: Record<string, number>;
-    totalDeleted: number;
-  };
-}
-
-export interface DataResetFailureAuditLog extends AuditLogBase {
-  action: "admin.data.reset.failed";
-  resource: "system";
-  resourceId: "data-reset";
-  summary: {
-    operationId: string;
-    currentCollection?: string;
-    error: string;
-  };
-}
-
-export interface ScenarioAuditLog extends AuditLogBase {
-  action: ScenarioAuditAction;
-  resource: "scheduleScenarios";
-  summary: {
-    name: string;
-    year: number;
-    month: number;
-    scheduleCount: number;
-  };
-}
-
-export type AuditLog =
-  | ScheduleAuditLog
-  | ClientAuditLog
-  | TodoAuditLog
-  | HouseCoachShiftAuditLog
-  | PatternAuditLog
-  | UnitPriceAuditLog
-  | MonthlyRateAuditLog
-  | StaffAttendanceAuditLog
-  | HolidayAuditLog
-  | SettingsAuditLog
-  | UserAdminAuditLog
-  | DataResetAuditLog
-  | DataResetFailureAuditLog
-  | ScenarioAuditLog;
 
 export function buildScheduleAuditLog({
   action,
@@ -281,14 +68,8 @@ export function buildScheduleAuditLog({
   timestamp: string;
 }): AuditLog {
   return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope(action, actor, schedule.id, timestamp),
     resource: "schedules",
-    resourceId: schedule.id,
-    timestamp,
     summary: {
       date: schedule.date,
       clientId: schedule.clientId,
@@ -315,14 +96,8 @@ export function buildClientAuditLog({
   timestamp: string;
 }): ClientAuditLog {
   return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope(action, actor, client.id, timestamp),
     resource: "clients",
-    resourceId: client.id,
-    timestamp,
     summary: {
       name: client.name,
       assignedStaffCount: Array.isArray(client.assignedStaffIds) ? client.assignedStaffIds.length : 0,
@@ -344,14 +119,8 @@ export function buildTodoAuditLog({
   timestamp: string;
 }): TodoAuditLog {
   return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope(action, actor, todo.id, timestamp),
     resource: "todos",
-    resourceId: todo.id,
-    timestamp,
     summary: {
       date: todo.date,
       clientId: todo.clientId,
@@ -374,14 +143,8 @@ export function buildHouseCoachShiftAuditLog({
   timestamp: string;
 }): HouseCoachShiftAuditLog {
   return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope(action, actor, shift.id, timestamp),
     resource: "houseCoachShifts",
-    resourceId: shift.id,
-    timestamp,
     summary: {
       coachId: shift.coachId,
       coachName: shift.coachName,
@@ -410,14 +173,8 @@ export function buildPatternAuditLog({
   timestamp: string;
 }): PatternAuditLog {
   return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope(action, actor, pattern.id, timestamp),
     resource: "patterns",
-    resourceId: pattern.id,
-    timestamp,
     summary: {
       clientId: pattern.clientId,
       clientName: pattern.clientName,
@@ -446,14 +203,8 @@ export function buildUnitPriceAuditLog({
   timestamp: string;
 }): UnitPriceAuditLog {
   return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope(action, actor, unitPrice.id, timestamp),
     resource: "unitPrices",
-    resourceId: unitPrice.id,
-    timestamp,
     summary: {
       year: unitPrice.year,
       service: unitPrice.service,
@@ -475,14 +226,8 @@ export function buildMonthlyRateAuditLog({
   timestamp: string;
 }): MonthlyRateAuditLog {
   return {
-    action: "monthlyRate.update",
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope("monthlyRate.update", actor, sheet.id, timestamp),
     resource: "monthlyRates",
-    resourceId: sheet.id,
-    timestamp,
     summary: {
       scope: sheet.scope,
       year: sheet.year,
@@ -505,14 +250,8 @@ export function buildStaffAttendanceAuditLog({
   timestamp: string;
 }): StaffAttendanceAuditLog {
   return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope(action, actor, attendance.id, timestamp),
     resource: "staffAttendance",
-    resourceId: attendance.id,
-    timestamp,
     summary: {
       staffId: attendance.staffId,
       staffName: attendance.staffName,
@@ -534,14 +273,8 @@ export function buildHolidayAuditLog({
   timestamp: string;
 }): HolidayAuditLog {
   return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope(action, actor, holiday.date, timestamp),
     resource: "holidays",
-    resourceId: holiday.date,
-    timestamp,
     summary: {
       date: holiday.date,
       name: holiday.name,
@@ -558,14 +291,8 @@ export function buildHolidayApiKeyAuditLog({
   timestamp: string;
 }): SettingsAuditLog {
   return {
-    action: "settings.holidayApiKey.update",
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope("settings.holidayApiKey.update", actor, "apiConfig", timestamp),
     resource: "settings",
-    resourceId: "apiConfig",
-    timestamp,
     summary: {
       key: "holidayApiKey",
     },
@@ -582,14 +309,8 @@ export function buildTeamConfigAuditLog({
   teamCount: number;
 }): SettingsAuditLog {
   return {
-    action: "settings.teamConfig.update",
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope("settings.teamConfig.update", actor, "teamConfig", timestamp),
     resource: "settings",
-    resourceId: "teamConfig",
-    timestamp,
     summary: {
       key: "teamConfig",
       teamCount,
@@ -609,14 +330,8 @@ export function buildHouseCoachConfigAuditLog({
   coachParamCount: number;
 }): SettingsAuditLog {
   return {
-    action: "settings.houseCoachConfig.update",
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope("settings.houseCoachConfig.update", actor, "houseCoachConfig", timestamp),
     resource: "settings",
-    resourceId: "houseCoachConfig",
-    timestamp,
     summary: {
       key: "houseCoachConfig",
       presetCount,
@@ -637,14 +352,8 @@ export function buildStaffLeaveEntitlementAuditLog({
   timestamp: string;
 }): SettingsAuditLog {
   return {
-    action: "settings.staffLeaveEntitlement.update",
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope("settings.staffLeaveEntitlement.update", actor, "staffLeaveEntitlements", timestamp),
     resource: "settings",
-    resourceId: "staffLeaveEntitlements",
-    timestamp,
     summary: {
       key: "staffLeaveEntitlement",
       staffId,
@@ -672,14 +381,8 @@ export function buildUserAdminAuditLog({
   timestamp: string;
 }): UserAdminAuditLog {
   return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope(action, actor, target.uid, timestamp),
     resource: "users",
-    resourceId: target.uid,
-    timestamp,
     summary: {
       ...(typeof target.loginId === "string" && { loginId: target.loginId }),
       ...(typeof target.name === "string" && { name: target.name }),
@@ -702,14 +405,8 @@ export function buildScenarioAuditLog({
   timestamp: string;
 }): ScenarioAuditLog {
   return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope(action, actor, scenario.id, timestamp),
     resource: "scheduleScenarios",
-    resourceId: scenario.id,
-    timestamp,
     summary: {
       name: scenario.name,
       year: scenario.year,
@@ -729,14 +426,8 @@ export function buildDataResetAuditLog({
   timestamp: string;
 }): DataResetAuditLog {
   return {
-    action: "admin.data.reset",
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope("admin.data.reset", actor, "data-reset", timestamp),
     resource: "system",
-    resourceId: "data-reset",
-    timestamp,
     summary: {
       deletedCounts,
       totalDeleted: Object.values(deletedCounts).reduce((sum, count) => sum + count, 0),
@@ -758,14 +449,8 @@ export function buildDataResetFailureAuditLog({
   timestamp: string;
 }): DataResetFailureAuditLog {
   return {
-    action: "admin.data.reset.failed",
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
+    ...auditEnvelope("admin.data.reset.failed", actor, "data-reset", timestamp),
     resource: "system",
-    resourceId: "data-reset",
-    timestamp,
     summary: {
       operationId,
       ...(currentCollection && { currentCollection }),

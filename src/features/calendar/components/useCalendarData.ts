@@ -1,4 +1,4 @@
-// src/components/calendar/useCalendarData.ts
+// src/features/calendar/components/useCalendarData.ts
 // UnifiedCalendar의 데이터 구독 계층을 분리한 훅. 월 범위 근무/할일/주거코치,
 // 대상자/인력/코치 디렉터리, 공휴일, 활성 패턴, 이월 계산용 과거 사용량 요약(세션 캐시)을
 // 구독하고 파생값(visibleClientScope, holidaySet)까지 계산해 돌려준다.

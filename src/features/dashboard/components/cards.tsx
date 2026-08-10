@@ -1,8 +1,9 @@
-// src/components/dashboard/cards.tsx
+// src/features/dashboard/components/cards.tsx
 // DashboardView에서 분리한 카드 소품(대상자/근무/할일/스탯). 순수 표시. 동작 불변.
 "use client";
 import Link from "next/link";
 import { SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
+import { getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
 import type React from "react";
 import type { Client, Schedule, Todo, Worker } from "@/types";
 
@@ -79,7 +80,7 @@ export function QuickScheduleCard({ schedule }: { schedule: Schedule }) {
           </span>
         </div>
         <div className="text-xs text-muted-foreground">
-          {schedule.workerName} · {schedule.startTime}~{schedule.endTime} ({schedule.hours}h)
+          {schedule.workerName} · {schedule.startTime}~{schedule.endTime} ({getCalendarDisplayHours(schedule.service, schedule.hours)}h)
         </div>
       </div>
     </div>

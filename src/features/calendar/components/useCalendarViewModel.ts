@@ -1,0 +1,259 @@
+// src/features/calendar/components/useCalendarViewModel.ts
+// 달력이 그리는 값 전부 — 6주 그리드, 권한 필터, 화면 필터, 날짜별 버킷, 범례, 인쇄 머리글, 색.
+//
+// UnifiedCalendar 본문에 파생 `useMemo`가 20개 가까이 늘어서 있어, 컴포넌트를 읽어도
+// "무엇을 그리는가"와 "무엇을 실행하는가"가 구분되지 않았다. 입력(데이터·권한·필터·설정)을
+// 받아 그릴 값만 돌려주는 계층으로 분리했다(동작 불변 — 순서·의존 배열 그대로).
+//
+// 입력이 많은 것은 감추지 않는다: 달력 화면이 실제로 이만큼에 의존한다는 뜻이다.
+"use client";
+import { useMemo } from "react";
+import { startOfMonth, startOfWeek, addDays } from "date-fns";
+import { getViewableClients, isTimeOverlap } from "@/domain/access/permissions";
+import { canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
+import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
+import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
+import { filterTodosForClientSelection } from "@/domain/schedule/todoFilters";
+import { aggregateWorkerSchedules } from "@/domain/schedule/summaryAggregation";
+import { getScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
+import { buildWorkerColorMap } from "@/features/calendar/components/helpers/workerColors";
+import { buildTodoClientColorMap } from "./cards/TodoCard";
+import { SERVICES } from "@/constants";
+import type { AppUser, Client, HouseCoachShift, Pattern, Schedule, Todo, Worker } from "@/types";
+
+interface Options {
+  user: AppUser | null;
+  clients: Client[];
+  workers: Worker[];
+  coaches: Worker[];
+  todos: Todo[];
+  coachShifts: HouseCoachShift[];
+  /** 시나리오 모드면 스냅샷, 아니면 실제 근무 */
+  effectiveSchedules: Schedule[];
+  activePatterns: Pattern[];
+  holidaySet: Set<string>;
+  currentDate: Date;
+  year: number;
+  month: number;
+  monthPrefix: string;
+  selectedClientIds: string[];
+  filterWorkers: string[];
+  isWorkerOnly: boolean;
+  canViewCenterWideTodos: boolean;
+  colorBy: "service" | "worker";
+}
+
+export function useCalendarViewModel({
+  user, clients, workers, coaches, todos, coachShifts, effectiveSchedules, activePatterns,
+  holidaySet, currentDate, year, month, monthPrefix, selectedClientIds, filterWorkers,
+  isWorkerOnly, canViewCenterWideTodos, colorBy,
+}: Options) {
+  // Build 6-week grid
+  const gridDates = useMemo<Date[]>(() => {
+    const dates: Date[] = [];
+    const monthStart = startOfMonth(currentDate);
+    const calStart = startOfWeek(monthStart, { weekStartsOn: 0 });
+    for (let i = 0; i < 42; i++) dates.push(addDays(calStart, i));
+    return dates;
+  }, [currentDate]);
+
+  // Worker의 근무 일정
+  const workerSchedules = useMemo(
+    () => hasRole(user, "worker") ? effectiveSchedules.filter((s) => s.workerId === user!.uid) : [],
+    [effectiveSchedules, user]
+  );
+
+  const monthlySchedules = useMemo(
+    () => effectiveSchedules.filter((schedule) => schedule.date.startsWith(monthPrefix)),
+    [effectiveSchedules, monthPrefix]
+  );
+
+  // 권한 기반 필터링된 일정 (시나리오 모드면 스냅샷 기준)
+  const authFilteredSchedules = useMemo(() => {
+    if (!user) return [];
+    if (canReadAllClients(user)) {
+      return effectiveSchedules; // admin/coach: 모든 일정 조회 가능
+    }
+    if (isWorkerOnlyUser(user)) {
+      return effectiveSchedules.filter((s) => s.workerId === user.uid); // 순수 지원인력: 자신의 근무만
+    }
+    // 사회복지사(및 staff 겸직): 담당 ∪ 팀 대상자의 근무만
+    const viewableIds = new Set(getViewableClients(user, clients).map((c) => c.id));
+    return effectiveSchedules.filter((s) => viewableIds.has(s.clientId));
+  }, [effectiveSchedules, user, clients]);
+
+  // 권한 기반 필터링된 할일
+  const authFilteredTodos = useMemo(() => {
+    if (!user) return [];
+    if (canReadAllClients(user)) {
+      return todos; // admin/coach: 모든 할일 조회 가능
+    }
+    if (isWorkerOnlyUser(user)) {
+      // 순수 지원인력: 담당 대상자의 할일 중 근무시간과 겹치는 것만
+      return todos.filter((t) => {
+        const isAssigned = t.clientId && clients.some(
+          (c) => c.id === t.clientId && c.assignedStaffIds?.includes(user.uid!)
+        );
+        if (!isAssigned) return false;
+        return isTimeOverlap(workerSchedules, t.startTime, t.endTime);
+      });
+    }
+    // 사회복지사: 센터 공통(clientId 없음) + 담당 ∪ 팀 대상자 할일
+    const viewableIds = new Set(getViewableClients(user, clients).map((c) => c.id));
+    return todos.filter((t) => !t.clientId || viewableIds.has(t.clientId));
+  }, [todos, user, clients, workerSchedules]);
+
+  // Filtered data (기존 필터 + 권한 필터링)
+  const filteredSchedules = useMemo(
+    () => {
+      // worker는 대상자 선택 UI가 없으므로 미선택 시 본인 일정 전체 표시
+      // (구독이 이미 본인 일정만 수신 — staff/admin의 빈 선택 동작은 불변)
+      if (selectedClientIds.length === 0) return isWorkerOnly ? authFilteredSchedules : [];
+      return authFilteredSchedules
+        .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
+        .filter((s) => selectedClientIds.includes(s.clientId));
+    },
+    [authFilteredSchedules, filterWorkers, selectedClientIds, isWorkerOnly]
+  );
+  // 달력에는 실제 근무(누가 몇시~몇시)만 표시 — 주휴/연차/교육 마커는 제외한다.
+  const filteredCoachShifts = useMemo(
+    () => coachShifts
+      .filter((s) => (s.dayType ?? "work") === "work")
+      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.coachId)),
+    [coachShifts, filterWorkers]
+  );
+
+  const schedulesByDate = useMemo(
+    () => bucketSchedulesByCalendarDate(filteredSchedules, (a, b) => a.startTime.localeCompare(b.startTime)),
+    [filteredSchedules],
+  );
+
+  // 패턴을 벗어난 "조정된" 근무 id 집합 — 달력/아젠다/매트릭스에서 굵은 테두리로 강조.
+  const adjustedScheduleIds = useMemo(() => {
+    const isAdjusted = buildAdjustmentChecker(activePatterns, year, month, holidaySet);
+    return new Set(filteredSchedules.filter(isAdjusted).map((s) => s.id));
+  }, [filteredSchedules, activePatterns, year, month, holidaySet]);
+
+  // 카드 이름 표시 모드: worker 본인 화면 → 대상자명, 대상자 1명 → 인력명, 복수/전체 → 둘 다
+  const scheduleNameMode = useMemo(
+    () => getScheduleNameMode(isWorkerOnly, selectedClientIds.length),
+    [isWorkerOnly, selectedClientIds],
+  );
+
+  // 인쇄 시 "시간만 크게" 모드: **지원인력 1명을 선택해 인쇄할 때만** 이름을 숨기고 시간만 크게 낸다
+  // (그 인력의 개인 근무표라 이름이 반복되어 무의미). 대상자를 선택해 인쇄하면 누가 오는지가 중요하므로
+  // 이름(지원인력명)과 시간을 함께 표시한다 — 대상자가 1명이어도 숨기지 않는다.
+  const printTimeOnly = filterWorkers.length === 1;
+
+  // 할일 카드는 항상 담당 대상자별 색으로 구분한다(대상자 1명만 보는 화면에서도 유지).
+  const todoColorByClient = true;
+
+  // 범례: 이번 달 화면에 실제로 표시 중인 서비스만 (SERVICES 정의 순서 유지)
+  const legendServices = useMemo(() => {
+    const present = new Set(filteredSchedules.map((s) => s.service));
+    return SERVICES.filter((s) => present.has(s));
+  }, [filteredSchedules]);
+
+  const visibleTodos = useMemo(
+    () => {
+      // worker 미선택 폴백: 본인 근무와 연동된 할일 전체 (filteredSchedules와 동일 규칙)
+      if (isWorkerOnly && selectedClientIds.length === 0) return authFilteredTodos;
+      return filterTodosForClientSelection(authFilteredTodos, selectedClientIds, canViewCenterWideTodos);
+    },
+    [authFilteredTodos, canViewCenterWideTodos, selectedClientIds, isWorkerOnly],
+  );
+
+  // 대상자 → 색 인덱스 맵을 순서대로 배정해 선택한 대상자끼리 색이 겹치지 않게 한다(해시 충돌 제거).
+  // 선택이 있으면 선택 대상자 기준, 없으면(worker 등) 화면에 보이는 할일의 대상자 기준.
+  const todoClientColorMap = useMemo(
+    () => buildTodoClientColorMap(
+      selectedClientIds.length > 0 ? selectedClientIds : visibleTodos.map((t) => t.clientId),
+    ),
+    [selectedClientIds, visibleTodos],
+  );
+
+  const todosByDate = useMemo(
+    () => bucketItemsByDate(visibleTodos, (a, b) => {
+      const byStart = (a.startTime ?? "").localeCompare(b.startTime ?? "");
+      if (byStart !== 0) return byStart;
+      return a.content.localeCompare(b.content, "ko");
+    }),
+    [visibleTodos],
+  );
+
+  const coachShiftsByDate = useMemo(
+    () => bucketItemsByDate(filteredCoachShifts, (a, b) => a.startTime.localeCompare(b.startTime)),
+    [filteredCoachShifts],
+  );
+
+  const allWorkers = useMemo(
+    () => [...workers, ...coaches].sort((a, b) => a.name.localeCompare(b.name, "ko")),
+    [workers, coaches],
+  );
+
+  // 인쇄 제목 괄호에 붙일 이름 — **지원인력을 1명 선택했으면 지원인력명이 우선**이다
+  // (그 인력의 개인 근무표이므로). 인력을 좁히지 않았고 대상자가 1명이면 대상자명.
+  const printTitleName = useMemo(() => {
+    if (filterWorkers.length === 1) {
+      return allWorkers.find((w) => w.id === filterWorkers[0])?.name
+        ?? filteredSchedules.find((s) => s.workerId === filterWorkers[0])?.workerName;
+    }
+    const clientIds = new Set(filteredSchedules.map((s) => s.clientId));
+    if (clientIds.size === 1) {
+      const onlyId = [...clientIds][0];
+      return clients.find((c) => c.id === onlyId)?.name
+        ?? filteredSchedules.find((s) => s.clientId === onlyId)?.clientName;
+    }
+    if (selectedClientIds.length === 1) {
+      return clients.find((c) => c.id === selectedClientIds[0])?.name;
+    }
+    return undefined;
+  }, [filteredSchedules, clients, selectedClientIds, filterWorkers, allWorkers]);
+
+  // 인쇄 헤더 우측의 작은 현황 — "지원인력 본인 것만". 본인 화면(worker)이면 본인,
+  // 사회복지사·관리자가 지원인력 1명만 필터했으면 그 인력의 이번 달 근무 요약을 낸다.
+  const printWorkerSummary = useMemo(() => {
+    const targetId = isWorkerOnly ? user?.uid : filterWorkers.length === 1 ? filterWorkers[0] : undefined;
+    if (!targetId) return undefined;
+    const workerName = allWorkers.find((w) => w.id === targetId)?.name
+      ?? filteredSchedules.find((s) => s.workerId === targetId)?.workerName
+      ?? "";
+    // 급여 월 귀속과 동일하게 시작일(문서 date)이 이번 달인 근무만 집계한다.
+    const summary = aggregateWorkerSchedules(
+      filteredSchedules.filter((s) => s.date.startsWith(monthPrefix)),
+      targetId,
+    );
+    if (summary.totalCount === 0) return undefined;
+    return { workerName, summary };
+  }, [isWorkerOnly, user?.uid, filterWorkers, allWorkers, filteredSchedules, monthPrefix]);
+
+  // 지원인력별 색: 한 대상자의 담당 인력끼리는 서로 다른 색을 받도록 대상자 그룹 단위로 배정한다
+  // (대상자 간에는 색이 겹칠 수 있음). 서비스 모드면 undefined.
+  const workerColorMap = useMemo(() => {
+    const workerIds = workers.map((w) => w.id);
+    const workerIdSet = new Set(workerIds);
+    const groups = clients.map((c) => (c.assignedStaffIds ?? []).filter((id) => workerIdSet.has(id)));
+    return buildWorkerColorMap(workerIds, groups);
+  }, [workers, clients]);
+  const workerColorsForCards = colorBy === "worker" ? workerColorMap : undefined;
+  // 인력색 범례: 현재 화면에 표시 중인 근무자만 (이름 가나다순)
+  const visibleWorkerLegend = useMemo(() => {
+    if (colorBy !== "worker") return [];
+    const byId = new Map<string, string>();
+    filteredSchedules.forEach((s) => { if (!byId.has(s.workerId)) byId.set(s.workerId, s.workerName); });
+    return [...byId.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  }, [colorBy, filteredSchedules]);
+
+  return {
+    gridDates, workerSchedules, monthlySchedules,
+    authFilteredSchedules, authFilteredTodos,
+    filteredSchedules, filteredCoachShifts,
+    schedulesByDate, todosByDate, coachShiftsByDate,
+    adjustedScheduleIds, scheduleNameMode, printTimeOnly, todoColorByClient,
+    legendServices, visibleTodos, todoClientColorMap,
+    allWorkers, printTitleName, printWorkerSummary,
+    workerColorMap, workerColorsForCards, visibleWorkerLegend,
+  };
+}

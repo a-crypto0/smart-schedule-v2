@@ -1,4 +1,4 @@
-// src/utils/clientLimitsView.ts
+// src/features/settings/components/client/clientLimitsView.ts
 // 대상자 한도를 설정 화면에서 "한눈에" 보여주기 위한 읽기 전용 표시 헬퍼.
 
 import { SERVICES } from "@/constants";

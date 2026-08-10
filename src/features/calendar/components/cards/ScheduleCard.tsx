@@ -1,8 +1,8 @@
-// src/components/calendar/cards/ScheduleCard.tsx
+// src/features/calendar/components/cards/ScheduleCard.tsx
 import { memo } from "react";
 import { SERVICE_ABBR } from "@/constants";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
-import { getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
+import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
@@ -26,8 +26,9 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
   const { primary, secondary } = getScheduleDisplayName(schedule, nameMode);
   const displayHours = getCalendarDisplayHours(schedule.service, schedule.hours);
+  const displayBonusHours = schedule.bonusHours ? getCalendarDisplayBonusHours(schedule.bonusHours) : 0;
   const hoursDisplay = schedule.bonusHours
-    ? `${displayHours}+${schedule.bonusHours}h`
+    ? `${displayHours}+${displayBonusHours}h`
     : `${displayHours}h`;
 
   return (
@@ -36,7 +37,7 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
       disabled={readOnly}
       className={`calendar-schedule-card w-full min-w-0 max-w-full overflow-hidden text-left rounded ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-2 py-1.5 ${isVacant ? "border-dashed border-warning bg-warning/10" : colors.cardClassName} transition-all duration-150 hover:brightness-[0.97]`}
       style={{ ...(isVacant ? {} : colors.cardStyle), borderLeftColor: isVacant ? "hsl(var(--warning))" : colors.accent }}
-      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName}${isVacant ? "(미배정)" : ""} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${schedule.bonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
+      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName}${isVacant ? "(미배정)" : ""} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${displayBonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
     >
       <div className="calendar-schedule-content text-xs leading-none">
         <span className={`${colors.badgeClassName} schedule-badge px-1 py-0.5 rounded font-bold shrink-0`} style={colors.badgeStyle}>{abbr}</span>

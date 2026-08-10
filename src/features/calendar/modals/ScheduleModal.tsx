@@ -1,24 +1,25 @@
-// src/components/modals/ScheduleModal.tsx
+// src/features/calendar/modals/ScheduleModal.tsx
 "use client";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { SERVICES } from "@/constants";
-import { liveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
+import { createLiveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
 import {
   applyTypeADayBonusContext,
   calcWork,
   getDailyLimitHours,
-  getSeniorSessionCount,
   isDailyLimitHard,
   isTypeABonusService,
 } from "@/domain/schedule/workCalculation";
+import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { suggestWorkers, type WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
-import { isAssignedToClient } from "@/domain/access/permissions";
+import { getValidationClientScope, isAssignedToClient } from "@/domain/access/permissions";
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import { hasScheduleFieldErrors, validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, ScheduleWriteInput, Client, Worker } from "@/types";
@@ -39,7 +40,10 @@ interface Props {
 
 export function ScheduleModal({ state, clients, workers, holidays, allMonthSchedules, onClose, onEdited, editorApi }: Props) {
   const { user } = useAuth();
-  const api = editorApi ?? liveScheduleEditorApi;
+  // 검증 조회는 rules 읽기 범위와 같은 스코프를 걸어야 한다(무스코프면 staff는 쿼리 전체가 거부됨).
+  const validationScope = useMemo(() => getValidationClientScope(user, clients), [user, clients]);
+  const liveApi = useMemo(() => createLiveScheduleEditorApi(user, validationScope), [user, validationScope]);
+  const api = editorApi ?? liveApi;
   const fieldId = useId();
   const [isSaving, setIsSaving] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
@@ -116,8 +120,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
 
   if (!state.isOpen || !state.date) return null;
 
-  const handleSave = async () => {
-    if (isSaving) return;
+  const runSaveFlow = async () => {
     if (!user) {
       setErrors({ form: "로그인이 필요합니다." });
       return;
@@ -130,14 +133,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     }
 
     // 입력 검증은 한 번에 모두 표시 — 하나 고치면 또 다른 오류가 나오는 반복을 막는다
-    const inputErrors: typeof errors = {};
-    if (!form.date) inputErrors.form = "날짜를 선택해주세요.";
-    if (!form.clientId) inputErrors.client = "대상자를 선택해주세요.";
-    if (!form.workerId) inputErrors.worker = "지원인력을 선택해주세요.";
-    if (!form.isOvernightEnd && form.startTime >= form.endTime) {
-      inputErrors.time = "종료 시간은 시작 시간보다 이후여야 합니다. 자정을 넘기면 '익일 종료'를 체크해주세요.";
-    }
-    if (Object.keys(inputErrors).length > 0) {
+    const inputErrors = validateScheduleForm(form);
+    if (hasScheduleFieldErrors(inputErrors)) {
       setErrors(inputErrors);
       return;
     }
@@ -241,7 +238,6 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     if (clientConflict.hasOverlap) { setErrors({ form: clientConflict.message }); return; }
 
     setErrors({});
-    setIsSaving(true);
     try {
       const scheduleData = {
         date: form.date,
@@ -269,6 +265,18 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     } catch (error) {
       // 모달 안에 고정 표시 — 토스트가 사라져도 실패 사유를 다시 읽을 수 있다
       setErrors({ form: scheduleErrorMessage(error, "저장 중 오류가 발생했습니다.") });
+    }
+  };
+
+  // 중복 검사·연간 한도 조회로 서버 왕복이 시작되기 "전에" 잠근다.
+  // 이전에는 저장 직전에야 잠겨서, 느린 회선에서 저장을 두 번 누르면 두 요청이 모두
+  // 사전 검증을 통과해 동일 근무가 2건 생성될 수 있었다.
+  // finally로 감싸 조회 실패(rejection)에도 버튼이 잠긴 채 남지 않게 한다.
+  const handleSave = async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      await runSaveFlow();
     } finally {
       setIsSaving(false);
     }

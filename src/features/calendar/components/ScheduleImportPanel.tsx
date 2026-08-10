@@ -1,4 +1,4 @@
-// src/components/calendar/ScheduleImportPanel.tsx
+// src/features/calendar/components/ScheduleImportPanel.tsx
 // 근무 CSV 일괄 등록 — 엑셀에서 만든 근무표를 그대로 올리는 경로.
 // 파일 선택 → 형식·이름 검증(CsvErrorList) → 겹침 사전 검사 → 미리보기 → 등록.
 "use client";
@@ -9,27 +9,25 @@ import {
   parseSchedulesFromCSV,
   generateScheduleTemplate,
   type ParsedScheduleRow,
-  type ParseError,
-} from "@/domain/shared/csv-parser";
+} from "@/domain/shared/csv/schedules";
+import type { ParseError } from "@/domain/shared/csv/core";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation";
-import { fetchSchedulesByDateRange, saveSchedulesBatch } from "@/services/schedule.service";
+import { fetchSchedulesByDateRangeForUser, saveSchedulesBatch } from "@/services/schedule.service";
 import toast from "react-hot-toast";
-import type { Schedule, Client, Worker } from "@/types";
+import type { AppUser, Schedule, Client, Worker } from "@/types";
+import { shiftDate } from "@/domain/shared/dateHelpers";
 
 interface Props {
   clients: Client[];
   workers: Worker[];
   holidaySet: Set<string>;
   userUid: string;
+  // 겹침 사전 검사 조회를 rules 읽기 범위로 좁히기 위한 사용자·대상자 스코프.
+  user: AppUser | null;
+  validationScope: string[] | null;
   onClose: () => void;
-}
-
-function shiftDate(date: string, amount: number): string {
-  const [y, m, d] = date.split("-").map(Number);
-  const next = new Date(Date.UTC(y, m - 1, d + amount));
-  return next.toISOString().slice(0, 10);
 }
 
 function spanDays(minDate: string, maxDate: string): number {
@@ -40,7 +38,7 @@ function spanDays(minDate: string, maxDate: string): number {
   return Math.floor((toMs(maxDate) - toMs(minDate)) / 86_400_000) + 1;
 }
 
-export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, onClose }: Props) {
+export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, user, validationScope, onClose }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<ParsedScheduleRow[]>([]);
   const [parseErrors, setParseErrors] = useState<ParseError[]>([]);
@@ -92,7 +90,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, onC
       }
 
       // 겹침 사전 검사 — 기존 근무(±1일 포함) + 파일 안 앞선 행과 비교
-      const existing = await fetchSchedulesByDateRange(shiftDate(minDate, -1), shiftDate(maxDate, 1));
+      const existing = await fetchSchedulesByDateRangeForUser(shiftDate(minDate, -1), shiftDate(maxDate, 1), user, validationScope);
       const planned: Schedule[] = [...existing];
       const clean: ParsedScheduleRow[] = [];
       const conflictErrors: ParseError[] = [];

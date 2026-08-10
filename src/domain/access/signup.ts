@@ -1,4 +1,4 @@
-// src/utils/signup.ts
+// src/domain/access/signup.ts
 // 회원가입(자가 가입) 입력 검증 — 순수 로직 (서버 라우트 /api/signup 이 소비).
 //
 // 가입 시 역할은 선택할 수 없다. 서버가 항상 지원인력(worker)으로 생성하고,

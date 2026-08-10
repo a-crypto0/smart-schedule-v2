@@ -1,4 +1,4 @@
-// src/utils/scheduleErrorMessage.ts
+// src/domain/schedule/scheduleErrorMessage.ts
 // 근무/주거코치 저장·삭제 API의 오류 코드를 사용자 한국어 안내로 변환한다.
 // 클라이언트 사전검증을 통과했더라도 서버가 전체 데이터 기준으로 거부한 사유
 // (겹침·한도·레이트리밋·동시성)를 뭉개지 않고 그대로 표면화하기 위한 매핑이다.
@@ -8,6 +8,7 @@ const MESSAGES: Record<string, string> = {
   "house-coach-shift-overlap": "같은 사람의 다른 근무와 시간이 겹쳐 저장이 거부됐습니다.",
   "house-coach-day-conflict": "해당 날짜의 기록과 충돌합니다(주휴·연차 날에는 근무를 배정할 수 없고, 하루에 마커는 1개만 가능합니다).",
   "schedule-rate-limit-exceeded": "저장 요청이 너무 잦습니다. 잠시(1분 이내) 후 다시 시도해 주세요.",
+  "schedule-batch-writes-exceeded": "한 번에 저장할 근무가 너무 많습니다. 기간을 나눠 다시 시도해 주세요.",
   "daily-limit-exceeded": "해당 날짜의 서비스 일일 한도를 초과해 저장이 거부됐습니다.",
   "annual-limit-exceeded": "돌봄코치 연간 한도를 초과해 저장이 거부됐습니다.",
   "inactive-client": "비활성화된 대상자입니다. 대상자 목록을 새로고침해 주세요.",

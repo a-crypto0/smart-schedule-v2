@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { Client, Holiday, Pattern, Schedule, Worker } from "@/types";
+import type { AppUser, Client, Holiday, Pattern, Schedule, Worker } from "@/types";
 
 const PatternApplyPanel = dynamic(() => import("@/features/calendar/components/PatternApplyPanel").then((module) => module.PatternApplyPanel), { ssr: false });
 const MonthCopyPanel = dynamic(() => import("@/features/calendar/components/MonthCopyPanel").then((module) => module.MonthCopyPanel), { ssr: false });
@@ -10,6 +10,9 @@ const ScheduleImportPanel = dynamic(() => import("@/features/calendar/components
 
 interface CalendarBulkPanelsProps {
   userUid?: string;
+  // 검증 조회(겹침·연간 한도)를 firestore.rules 읽기 범위 안에서 하기 위한 사용자·대상자 스코프.
+  user: AppUser | null;
+  validationScope: string[] | null;
   canWrite: boolean;
   canWriteSelectedClient: boolean;
   year: number;
@@ -40,6 +43,8 @@ function PanelBackdrop({ onClick, label }: { onClick: () => void; label: string 
 
 export function CalendarBulkPanels({
   userUid,
+  user,
+  validationScope,
   canWrite,
   canWriteSelectedClient,
   year,
@@ -69,13 +74,13 @@ export function CalendarBulkPanels({
       {showImport && canWrite && (
         <>
           <PanelBackdrop label="가져오기 패널 닫기" onClick={onCloseImport} />
-          <ScheduleImportPanel clients={importClients} workers={workers} holidaySet={holidaySet} userUid={userUid} onClose={onCloseImport} />
+          <ScheduleImportPanel clients={importClients} workers={workers} holidaySet={holidaySet} userUid={userUid} user={user} validationScope={validationScope} onClose={onCloseImport} />
         </>
       )}
       {showMonthCopy && canWriteSelectedClient && (
         <>
           <PanelBackdrop label="지난달 복사 패널 닫기" onClick={onCloseMonthCopy} />
-          <MonthCopyPanel year={year} month={month} holidaySet={holidaySet} clients={clients} selectedClientIds={selectedClientIds} filterWorkers={selectedWorkerIds} onClose={onCloseMonthCopy} />
+          <MonthCopyPanel year={year} month={month} holidaySet={holidaySet} clients={clients} selectedClientIds={selectedClientIds} filterWorkers={selectedWorkerIds} user={user} validationScope={validationScope} onClose={onCloseMonthCopy} />
         </>
       )}
       {showVoucherFill && canWriteSelectedClient && (
@@ -87,7 +92,7 @@ export function CalendarBulkPanels({
       {showPattern && canWriteSelectedClient && (
         <>
           <PanelBackdrop label="패턴 패널 닫기" onClick={onClosePattern} />
-          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} onClose={onClosePattern} selectedClientIds={selectedClientIds} />
+          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} user={user} validationScope={validationScope} onClose={onClosePattern} selectedClientIds={selectedClientIds} />
         </>
       )}
     </>

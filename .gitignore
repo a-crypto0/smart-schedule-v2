@@ -16,3 +16,7 @@ backups/
 
 # 배포 검증 실행 결과(운영 문서 ID가 포함될 수 있어 저장소에는 커밋하지 않음)
 artifacts/release-gates/
+
+# Claude Code 작업용 worktree — 저장소 내용이 아니다.
+# 과거에 실수로 커밋돼 .gitmodules 없는 gitlink로 남아, checkout마다 git submodule 오류를 냈다.
+.claude/worktrees/

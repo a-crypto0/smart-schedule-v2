@@ -1,17 +1,19 @@
-// src/components/calendar/useCalendarDrag.ts
+// src/features/calendar/components/useCalendarDrag.ts
 // 달력 드래그(근무/할일/주거코치 이동·복사) 오케스트레이션을 UnifiedCalendar에서 분리한 훅.
 // 로직 무변 — 겹침·일일한도·연간한도 재검증 후 서버 쓰기 경로로 저장한다.
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { DragStartEvent, DragEndEvent } from "@dnd-kit/core";
 import toast from "react-hot-toast";
-import { liveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
+import { createLiveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
 import { saveTodo } from "@/services/todo.service";
 import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
-import type { Schedule, Todo, HouseCoachShift, Client } from "@/types";
+import { getValidationClientScope } from "@/domain/access/permissions";
+import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import type { AppUser, Schedule, Todo, HouseCoachShift, Client } from "@/types";
 
 export type ActiveDrag =
   | { type: "schedule"; item: Schedule }
@@ -19,7 +21,8 @@ export type ActiveDrag =
   | { type: "coach"; item: HouseCoachShift };
 
 export function useCalendarDrag(params: {
-  user: { uid: string } | null;
+  // 검증 조회 스코프(getValidationClientScope)를 만들려면 역할·팀까지 필요해 AppUser를 받는다.
+  user: AppUser | null;
   canWriteSelectedClient: boolean;
   /** 주거코치 근무 편집 권한(관리자 전용) — false면 코치 카드 드래그 이동을 막는다. */
   canEditCoach: boolean;
@@ -37,7 +40,11 @@ export function useCalendarDrag(params: {
   handleDragEnd: (event: DragEndEvent) => Promise<void>;
 } {
   const { user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, year, editorApi, scenarioActive } = params;
-  const api = editorApi ?? liveScheduleEditorApi;
+  // 검증 조회는 rules 읽기 범위와 같은 스코프를 걸어야 한다. api는 useCallback deps에 들어가므로
+  // 반드시 memo로 참조를 고정한다(매 렌더 새 객체면 드래그 핸들러가 통째로 재생성된다).
+  const validationScope = useMemo(() => getValidationClientScope(user, clients), [user, clients]);
+  const liveApi = useMemo(() => createLiveScheduleEditorApi(user, validationScope), [user, validationScope]);
+  const api = editorApi ?? liveApi;
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
@@ -159,8 +166,10 @@ export function useCalendarDrag(params: {
         await saveHouseCoachShift({ ...(rest as Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
       }
       toast.success(copy ? "복사됐습니다." : "이동됐습니다.");
-    } catch {
-      toast.error("저장 중 오류가 발생했습니다.");
+    } catch (error) {
+      // 서버가 준 사유(겹침·한도·담당 아님 등)를 버리지 않고 그대로 보여준다.
+      // 모달·실행취소 경로가 이미 쓰는 매핑을 공유한다.
+      toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다."));
     }
   }, [user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, year, api, scenarioActive]);
 

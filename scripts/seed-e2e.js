@@ -52,8 +52,9 @@ async function main() {
   await db.collection("clients").doc("client-e2e").set({
     name: "대상자", assignedStaffIds: [uid, "worker-e2e"], isActive: true, createdAt: now,
   });
+  // 사회복지사가 실제로 근무를 저장하려면 대상자에 지원인력도 배정돼 있어야 한다(서버 검증).
   await db.collection("clients").doc("client-staff-e2e").set({
-    name: "담당 대상자", assignedStaffIds: [staffUid], isActive: true, createdAt: now,
+    name: "담당 대상자", assignedStaffIds: [staffUid, "worker-e2e"], isActive: true, createdAt: now,
   });
   await db.collection("clients").doc("client-other-e2e").set({
     name: "미담당 대상자", assignedStaffIds: [], isActive: true, createdAt: now,

@@ -1,4 +1,4 @@
-// src/utils/scheduleExport.ts
+// src/domain/schedule/scheduleExport.ts
 // 근무표 CSV 내보내기 — 화면(현재 월 + 필터)의 근무 데이터를 엑셀에서 열 수 있는
 // BOM CSV로 만든다. 엑셀 근무표로 일하던 사회복지사가 데이터를 직접 검증·가공할 수 있게 하는 안전망.
 import type { Schedule, HouseCoachShift } from "@/types";

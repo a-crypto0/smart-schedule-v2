@@ -1,4 +1,4 @@
-// src/components/settings/HolidayPanel.tsx
+// src/features/settings/components/HolidayPanel.tsx
 "use client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";

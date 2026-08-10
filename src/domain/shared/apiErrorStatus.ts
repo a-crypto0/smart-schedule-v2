@@ -1,4 +1,4 @@
-// src/utils/apiErrorStatus.ts
+// src/domain/shared/apiErrorStatus.ts
 // API 라우트 공용 오류 코드 → HTTP status 매핑.
 // 각 라우트가 복붙하던 statusFor를 통합한 것으로, 기존 라우트별 매핑의 상위집합이다.
 // 예외: /api/schedules는 별도 계약(예: schedule-not-found → 400)을 가진
@@ -10,6 +10,7 @@ const FORBIDDEN_CODES = new Set([
   "active-user-required",
   "unassigned-client",
   "worker-target-required",
+  "scenario-forbidden",
 ]);
 
 const CONFLICT_CODES = new Set([

@@ -1,4 +1,4 @@
-// src/utils/overlap.ts
+// src/domain/schedule/overlap.ts
 // Pure functions — no Firebase dependency
 
 export interface TimeSlot {

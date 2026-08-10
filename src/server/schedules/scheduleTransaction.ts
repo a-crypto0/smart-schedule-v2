@@ -1,0 +1,142 @@
+// src/server/schedules/scheduleTransaction.ts
+// /api/schedules 트랜잭션이 쓰는 읽기·쓰기 조각.
+//
+// ⚠️ Firestore 트랜잭션은 **모든 읽기가 모든 쓰기보다 앞서야** 한다. 여기 있는 함수는
+// 이름으로 그 순서를 드러낸다 — `read*`/`acquire*`는 쓰기 전에만, `apply*`는 읽기가 끝난
+// 뒤에만 호출한다. POST와 DELETE가 같은 조각을 쓰던 것을 한 곳으로 모았다.
+import { FieldValue, type DocumentData, type DocumentReference, type Firestore, type Transaction } from "@/server/firebase/firestore";
+import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
+import type { TimeSlot } from "@/domain/schedule/overlap";
+import { dayTypeOf } from "@/domain/coach/houseCoachValidation";
+import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import type { AuditActor } from "@/domain/audit/auditLog";
+import type { HouseCoachDayType, Schedule } from "@/types";
+
+export function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefined }): Schedule {
+  return { id: doc.id, ...doc.data() } as Schedule;
+}
+
+/**
+ * 락 문서를 읽어 이 트랜잭션을 같은 날짜·연도를 만지는 다른 트랜잭션과 직렬화한다.
+ * 읽기만 하고 반환된 ref는 쓰기 단계에서 delete한다(releaseMutationLocks).
+ */
+export async function acquireMutationLocks(
+  transaction: Transaction,
+  db: Firestore,
+  lockIds: string[],
+): Promise<DocumentReference[]> {
+  const lockRefs = lockIds.map((id) => db.collection("scheduleMutationLocks").doc(id));
+  if (lockRefs.length) await transaction.getAll(...lockRefs);
+  return lockRefs;
+}
+
+/**
+ * 락 해제 — set(merge)이 아니라 delete로 같은 직렬화 효과를 내면서 락 문서가 무한히
+ * 쌓이지 않게 한다. 같은 ref를 읽은 다른 트랜잭션은 이 쓰기 때문에 재시도된다.
+ */
+export function releaseMutationLocks(transaction: Transaction, lockRefs: DocumentReference[]): void {
+  lockRefs.forEach((ref) => transaction.delete(ref));
+}
+
+/**
+ * 충돌 검사·한도·가산 재배분에 필요한 근무를 읽는다.
+ *
+ * 세 판정 모두 "같은 근무자" 또는 "같은 대상자" 안에서만 성립하므로 조직 전체가 아니라
+ * 이번 변경에 관련된 축으로만 읽는다(결과는 같고 읽기량만 줄어든다).
+ */
+export async function readScopedSchedules(
+  transaction: Transaction,
+  db: Firestore,
+  scope: { workerIds: string[]; clientIds: string[]; minDate: string; maxDate: string },
+): Promise<Map<string, Schedule>> {
+  const found = new Map<string, Schedule>();
+  const byField = async (field: "workerId" | "clientId", ids: string[]) => {
+    for (const chunk of chunkForInQuery(ids)) {
+      const snap = await transaction.get(
+        db.collection("schedules")
+          .where(field, "in", chunk)
+          .where("date", ">=", scope.minDate).where("date", "<=", scope.maxDate),
+      );
+      snap.docs.forEach((doc) => found.set(doc.id, mapScheduleDoc(doc)));
+    }
+  };
+  await byField("workerId", scope.workerIds);
+  await byField("clientId", scope.clientIds);
+  return found;
+}
+
+/**
+ * 겸직(주거코치 + 지원인력) 이중배정 검사용 슬롯.
+ *
+ * 주휴·연차·교육 마커는 시간 없는 하루 기록이라 startTime/endTime이 "00:00"으로 저장된다.
+ * 이를 겹침 슬롯으로 만들면 그날 자정을 지나는 근무가 "00:00~00:00과 겹침"으로 거부되므로
+ * 실제 근무(work)만 검사한다 — /api/house-coach-shifts 쪽 겹침 검사와 같은 기준이다.
+ */
+export async function readCoachShiftSlots(
+  transaction: Transaction,
+  db: Firestore,
+  coachIds: string[],
+  minDate: string,
+  maxDate: string,
+): Promise<TimeSlot[]> {
+  const docs = new Map<string, DocumentData>();
+  for (const chunk of chunkForInQuery(coachIds)) {
+    const snap = await transaction.get(
+      db.collection("houseCoachShifts")
+        .where("coachId", "in", chunk)
+        .where("date", ">=", minDate).where("date", "<=", maxDate),
+    );
+    snap.docs.forEach((doc) => docs.set(doc.id, doc.data()));
+  }
+  return [...docs]
+    .filter(([, data]) => dayTypeOf(data as { dayType?: HouseCoachDayType }) === "work")
+    .map(([docId, data]) => ({
+      date: data.date,
+      startTime: data.startTime,
+      endTime: data.endTime,
+      isOvernightEnd: data.isOvernightEnd ?? false,
+      workerId: data.coachId,
+      clientId: "house-coach",
+      id: `coach:${docId}`,
+    }));
+}
+
+/** 공휴일 문서 조회 — 존재하는 날짜만 담긴 Set. */
+export async function readHolidaySet(
+  transaction: Transaction,
+  db: Firestore,
+  dates: Iterable<string>,
+): Promise<Set<string>> {
+  const list = [...new Set(dates)];
+  if (list.length === 0) return new Set();
+  const snaps = await transaction.getAll(...list.map((date) => db.collection("holidays").doc(date)));
+  return new Set(snaps.filter((snap) => snap.exists).map((snap) => snap.id));
+}
+
+/**
+ * 형제 문서의 bonusHours 재배분을 쓰고 감사 로그를 남긴다.
+ * 급여·청구에 영향이 있는 값이라 저장(POST)·삭제(DELETE) 어느 쪽으로 바뀌든 기록한다.
+ */
+export function applySiblingBonusUpdates(
+  transaction: Transaction,
+  db: Firestore,
+  updates: Array<{ schedule: Schedule; bonusHours: number }>,
+  actor: AuditActor,
+  now: string,
+): void {
+  for (const { schedule, bonusHours } of updates) {
+    transaction.update(db.collection("schedules").doc(schedule.id), {
+      bonusHours: bonusHours > 0 ? bonusHours : FieldValue.delete(),
+      updatedAt: now,
+      updatedBy: actor.uid,
+    });
+    const { bonusHours: _previous, ...rest } = schedule;
+    void _previous;
+    transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
+      action: "schedule.update",
+      actor,
+      schedule: { ...rest, ...(bonusHours > 0 && { bonusHours }), updatedBy: actor.uid, updatedAt: now },
+      timestamp: now,
+    }));
+  }
+}

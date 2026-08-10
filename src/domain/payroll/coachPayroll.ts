@@ -1,4 +1,4 @@
-// src/utils/coachPayroll.ts
+// src/domain/payroll/coachPayroll.ts
 // 주거코치(야간 격일제) 근무 시간·급여 계산 — 운영 엑셀 근무표의 산식을 그대로 이식.
 //
 // 격일제 특성상 일반 근무 규칙과 다른 점:
@@ -15,6 +15,7 @@ import type {
   HouseCoachShift,
 } from "@/types";
 import { resolveRate, type RateSheetValues } from "@/domain/payroll/rateSheet";
+import { roundHours as roundHoursFromHours } from "@/domain/payroll/rateSheet";
 
 /** 주휴수당 인정 시간 상한 (월 소정근로 174h = 주 40h 환산) */
 export const COACH_WEEKLY_REST_CAP_HOURS = 174;
@@ -147,8 +148,9 @@ export interface CoachPayrollSummary {
   totalPay: number;
 }
 
+/** 분 → 시간(소수 2자리). 반올림 규칙은 rateSheet가 단일 출처다. */
 function roundHours(minutes: number): number {
-  return Math.round((minutes / 60) * 100) / 100;
+  return roundHoursFromHours(minutes / 60);
 }
 
 /**

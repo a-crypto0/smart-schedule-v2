@@ -24,9 +24,14 @@ async function login(page, loginId = "admin") {
   await fillStable(page.getByLabel("비밀번호", { exact: true }), "test1234");
   await page.getByRole("button", { name: "로그인" }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+  // 첫 로그인 안내(FirstRunGuide)는 테스트 컨텍스트마다 새로 뜨고 렌더가 한 박자 늦을 수 있다.
+  // isVisible()은 즉시 판정이라 그 순간을 놓치면 안내가 그대로 남고, 뒤이은 클릭을
+  // backdrop(bg-black/40)이 가로채 관계없는 테스트가 타임아웃된다. 잠깐 기다렸다 닫는다.
   const welcomeDialog = page.getByRole("dialog", { name: "환영합니다 👋" });
+  await welcomeDialog.waitFor({ state: "visible", timeout: 3000 }).catch(() => {});
   if (await welcomeDialog.isVisible()) {
     await welcomeDialog.getByRole("button", { name: "닫기" }).click();
+    await expect(welcomeDialog).toBeHidden();
   }
 }
 
@@ -42,7 +47,8 @@ test("관리자로 로그인하면 대시보드로 이동한다", async ({ page 
   await expect(navigation.getByRole("link", { name: /홈/ })).toHaveAttribute("aria-current", "page");
   await expect(navigation.getByRole("link", { name: /통합 달력/ })).toBeVisible();
   await expect(navigation.getByRole("link", { name: /운영 관리/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /님의 오늘/ })).toBeVisible();
+  // 2026-07-16 재구조화로 인사말 헤딩(/님의 오늘/)이 "오늘의 운영 상태" 구성으로 대체됐다.
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
   await expectNoAppError(page);
 });
 
@@ -144,7 +150,31 @@ test("사회복지사의 전체 선택은 담당 대상자만 선택한다", asy
   await clientFilterButton.click();
   const dropdown = page.getByLabel("대상자 검색").locator("../..");
   await expect(dropdown.locator('input[type="checkbox"]:checked')).toHaveCount(1);
-  await expect(dropdown.getByText("미담당 대상자", { exact: true })).toBeVisible();
+  // 사회복지사의 대상자 구독이 담당 ∪ 팀으로 좁혀진 뒤로는 미담당 대상자가 목록에 아예 오르지 않는다
+  // (예전에는 목록에 보이되 선택만 안 되는 구조였다).
+  await expect(dropdown.getByText("미담당 대상자", { exact: true })).toHaveCount(0);
+});
+
+// 회귀 방지: 검증 조회에 대상자 스코프가 없으면 firestore.rules가 쿼리 전체를 거부해
+// (범위 안에 담당 밖 근무 schedule-layout-e2e가 있다) 사회복지사는 저장 자체가 막힌다.
+// 증상이 "중복 검사를 위한 근무 데이터를 불러오지 못했습니다"로 위장되므로 저장 성공까지 확인한다.
+test("사회복지사도 담당 대상자의 근무를 저장할 수 있다", async ({ page }) => {
+  await login(page, "staff");
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "월", exact: true }).click();
+  await page.getByRole("button", { name: "담당 대상자 전체 표시" }).click();
+
+  await page.getByRole("button", { name: "근무 추가" }).first().click();
+  await page.getByLabel("대상자", { exact: true }).selectOption("client-staff-e2e");
+  await page.getByLabel("지원인력", { exact: true }).selectOption("worker-e2e");
+  await page.getByLabel("시작", { exact: true }).fill("13:00");
+  await page.getByLabel("종료", { exact: true }).fill("15:00");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+
+  await expect(page.getByText("중복 검사를 위한 근무 데이터를 불러오지 못했습니다.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
+  await expect(page.locator('button[title*="13:00-15:00"]')).toBeVisible();
+  await expectNoAppError(page);
 });
 
 test("설정 대상자 탭을 열면 대상자 목록(지연 로드)이 렌더된다", async ({ page }) => {

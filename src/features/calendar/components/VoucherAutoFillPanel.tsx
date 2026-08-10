@@ -1,4 +1,4 @@
-// src/components/calendar/VoucherAutoFillPanel.tsx
+// src/features/calendar/components/VoucherAutoFillPanel.tsx
 // 바우처 조정 제안 — 이미 로드된 그 달 근무를 3개 바우처(활동지원=시간, 장기요양=금액,
 // 돌봄코치=시간·연간+월60h)와 대조해 부족/잔여를 계산하고, 과거 조정 이력대로 근무 추가를,
 // 초과 시 대상자별 전략(자부담 전환 / 여유 바우처 재배치 / 축소)을 제안한다.
@@ -112,11 +112,14 @@ export function VoucherAutoFillPanel({
         ...(c.schedule.isOvernightEnd && { isOvernightEnd: true }),
       }));
       const writes = [...plan.additions, ...conversionWrites];
-      if (writes.length > 0) {
-        await saveSchedulesBatch(writes);
-      }
+      // 삭제를 먼저 한다. 추가가 성공한 뒤 삭제가 실패하면 롤백이 없어, 사용자가
+      // "아무것도 안 됐다"고 보고 다시 누르면 추가분만 중복으로 쌓였다.
+      // 순서를 뒤집으면 중간 실패의 결과가 "일부 축소만 반영"이라 재실행이 안전하다.
       if (plan.removals.length > 0) {
         await deleteSchedulesBatch(plan.removals.map((s) => s.id));
+      }
+      if (writes.length > 0) {
+        await saveSchedulesBatch(writes);
       }
       toast.success(
         "제안을 적용했습니다." +

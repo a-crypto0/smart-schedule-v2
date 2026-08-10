@@ -1,4 +1,4 @@
-// src/components/settings/CoachAutoRosterPanel.tsx
+// src/features/settings/components/CoachAutoRosterPanel.tsx
 // 주거코치 연차 자동배치 — 근무표 초안 + 연차 사용 날짜를 넣으면, 연차로 비는 근무를
 // 같은 조(team) 안에서 주 52시간을 넘기지 않는 최소부하 코치에게 자동 배정 제안한다.
 "use client";
@@ -11,6 +11,7 @@ import {
 } from "@/services/house-coach.service";
 import toast from "react-hot-toast";
 import type { HouseCoachConfig, HouseCoachShift, Worker } from "@/types";
+import { pad2 } from "@/domain/shared/dateHelpers";
 
 interface Props {
   coaches: Worker[];
@@ -23,7 +24,6 @@ interface Props {
   onClose: () => void;
 }
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
 
 function fmtMinutes(min: number): string {
   const h = Math.round((min / 60) * 10) / 10;

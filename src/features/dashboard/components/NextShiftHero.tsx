@@ -1,4 +1,4 @@
-// src/components/dashboard/NextShiftHero.tsx
+// src/features/dashboard/components/NextShiftHero.tsx
 // 지원인력 대시보드 상단 "다음 근무" 강조 카드 — 고령 사용자가 가장 먼저 찾는 정보.
 // 대시보드 구독 범위(오늘→+7일) 내에서만 탐색하므로 없을 때 문구도 그 범위를 명시한다.
 import { format } from "date-fns";

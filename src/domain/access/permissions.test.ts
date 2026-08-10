@@ -6,6 +6,7 @@ import {
   getAssignedClients,
   getCalendarSelectAllClientIds,
   getDefaultClientScope,
+  getValidationClientScope,
   getViewableClients,
   getVisibleClientScope,
   historicalCacheKey,
@@ -87,5 +88,37 @@ describe("team-scoped viewing (getViewableClients / canViewClient)", () => {
 
   it("gives admin all clients regardless of team", () => {
     expect(getViewableClients(admin, teamClients).map((c) => c.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("getValidationClientScope", () => {
+  const teamClients = [
+    { id: "a", assignedStaffIds: ["staff-3"], team: "1팀" },
+    { id: "b", assignedStaffIds: [], team: "2팀" },
+    { id: "c", assignedStaffIds: ["staff-2"], team: "2팀" },
+  ] as Client[];
+
+  it("returns null for admin and coach so the query stays unscoped", () => {
+    // rules가 전체 읽기를 허용하므로 스코프를 걸 이유가 없다(기존 동작 유지).
+    expect(getValidationClientScope({ uid: "a1", role: "admin", roles: ["admin"] } as AppUser, teamClients)).toBeNull();
+    expect(getValidationClientScope({ uid: "c1", role: "coach", roles: ["coach"] } as AppUser, teamClients)).toBeNull();
+  });
+
+  it("matches the rules read scope for staff (담당 ∪ 팀)", () => {
+    const staffWithTeam = { uid: "staff-2", role: "staff", roles: ["staff"], teams: ["1팀"] } as AppUser;
+    expect(getValidationClientScope(staffWithTeam, teamClients)?.sort()).toEqual(["a", "c"]);
+  });
+
+  it("ignores the calendar filter — validation must see the whole readable range", () => {
+    // getVisibleClientScope와의 핵심 차이: 화면에서 대상자 한 명만 골라도 좁아지지 않는다.
+    const staff = { uid: "staff-2", role: "staff", roles: ["staff"], teams: ["1팀"] } as AppUser;
+    expect(getVisibleClientScope(staff, teamClients, ["c"])).toEqual(["c"]);
+    expect(getValidationClientScope(staff, teamClients)?.sort()).toEqual(["a", "c"]);
+  });
+
+  it("scopes a worker to assigned clients and returns an empty scope for no user", () => {
+    const worker = { uid: "staff-2", role: "worker", roles: ["worker"] } as AppUser;
+    expect(getValidationClientScope(worker, teamClients)).toEqual(["c"]);
+    expect(getValidationClientScope(null, teamClients)).toEqual([]);
   });
 });

@@ -1,35 +1,10 @@
-// src/components/calendar/summary/summaryShared.tsx
+// src/features/calendar/components/summary/summaryShared.tsx
 // SummaryPanel에서 분리한 공용 타입·포맷·소품(현황 패널 워커/매니저 뷰가 공유). 동작 불변.
 "use client";
-import { LTC_RATE_SERVICES } from "@/constants";
-import type { Schedule, Client, Holiday, UnitPrice, Worker } from "@/types";
-
-export interface ServiceRow {
-  service: string;
-  usedHours: number;
-  bonusHours: number;
-  limitHours: number | undefined;
-  carryoverHours: number;
-  복지부Base: number;
-  extendedDeduction: number;               // 주간활동 확장형 — 활동지원 한도에서 차감된 시간
-  holidayBonusHours: number;               // 서울시 명절 추가 — 명절 달 활동지원 한도에 더한 시간
-  effectiveLimitHours: number | undefined;
-  annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
-  totalCost: number;
-  workerBreakdown: Record<string, number>;      // workerName → hours (effectiveHours + bonusHours)
-  workerBonusBreakdown: Record<string, number>; // workerName → 가산(추가 수당) 시간만
-  nextCarryover: number;                   // 활동지원 복지부 다음달 이월 예상
-  visitCount: number;                      // LTC 방문 횟수
-}
-
-export interface ClientSummary {
-  client: Client;
-  totalUsed: number;
-  totalBonus: number;
-  totalCount: number;
-  totalCost: number;
-  services: ServiceRow[];
-}
+import type { Schedule, Client, Holiday, Worker } from "@/types";
+export { lookupUnitPrice } from "@/domain/voucher/voucherPricing";
+// 현황 표의 행 타입은 그 값을 만드는 업무 규칙과 같은 곳(domain)에 산다.
+export type { ServiceRow, ClientSummary } from "@/domain/client/clientMonthSummary";
 
 export interface Props {
   // 구독 중인 월 범위(±1일 포함) 근무 전체 — 월말 익일 근무의 자정 분할 귀속을 위해
@@ -62,22 +37,6 @@ export function fmtWon(n: number) {
   return n.toLocaleString() + "원";
 }
 
-export function lookupUnitPrice(
-  service: string,
-  grade: string | undefined,
-  durationMin: number,
-  unitPrices: UnitPrice[]
-): number {
-  if (!LTC_RATE_SERVICES.includes(service as typeof LTC_RATE_SERVICES[number])) return 0;
-  const match = unitPrices.find(
-    (p) =>
-      p.service === service &&
-      (p.grade === grade || p.grade === "공통") &&
-      p.minMinutes <= durationMin &&
-      durationMin < p.maxMinutes
-  );
-  return match?.basePrice ?? 0;
-}
 
 // ── 헬퍼 컴포넌트 ────────────────────────────────────────────
 

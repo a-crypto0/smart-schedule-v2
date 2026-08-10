@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { getUserRoles } from "@/domain/access/roles";
-import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount, type ParseError } from "@/domain/shared/csv-parser";
+import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount } from "@/domain/shared/csv/accounts";
+import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
 import {
   createAccount,
   resetAccountPassword,
@@ -29,9 +30,11 @@ export function useAccountManagement() {
   const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
   const [visibleCount, setVisibleCount] = useState(ACCOUNT_PAGE_SIZE);
   const [showCsv, setShowCsv] = useState(false);
-  const [csvPreview, setCSVPreview] = useState<ParsedAccount[]>([]);
-  const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
-  const [csvImporting, setCSVImporting] = useState(false);
+  const { csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, setCSVImporting, handleCSVFileSelect } =
+    useCsvPreview<ParsedAccount>(
+      (text) => parseAccountsFromCSV(text, accounts.map((account) => account.loginId)),
+      "계정",
+    );
   const [resolvingUid, setResolvingUid] = useState<string | null>(null);
   const [pendingRoles, setPendingRoles] = useState<Record<string, UserRole[]>>({});
   const [resetPasswordState, setResetPasswordState] = useState({
@@ -44,19 +47,6 @@ export function useAccountManagement() {
 
   useEffect(() => subscribeAllUsers(setAccounts), []);
   useEffect(() => subscribeClients(setClients), []);
-
-  const handleCSVFileSelect = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try {
-      const { valid, errors } = parseAccountsFromCSV(await file.text(), accounts.map((account) => account.loginId));
-      setCSVPreview(valid);
-      setCSVErrors(errors);
-      if (errors.length === 0 && valid.length > 0) toast.success(`${valid.length}개의 계정이 준비되었습니다.`);
-    } catch {
-      toast.error("CSV 파일을 읽을 수 없습니다.");
-    }
-  };
 
   const handleCSVImport = async () => {
     if (csvPreview.length === 0) {

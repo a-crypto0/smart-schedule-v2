@@ -1,4 +1,4 @@
-// src/components/settings/account/accountParts.tsx
+// src/features/settings/components/account/accountParts.tsx
 // AccountList에서 분리한 공용 상수 + 활성 토글 스위치(행·모달·목록이 공유).
 "use client";
 import type { UserRole } from "@/types";

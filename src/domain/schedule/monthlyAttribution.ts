@@ -1,4 +1,4 @@
-// src/utils/monthlyAttribution.ts
+// src/domain/schedule/monthlyAttribution.ts
 // 월 단위 실근무 귀속 — 자정(00시) 기준으로 월 경계를 넘는 근무를 나눈다.
 //
 // 월말 익일 근무(예: 7/31 22:00 ~ 8/1 08:00)의 실근무(hours)를 시작일 달과

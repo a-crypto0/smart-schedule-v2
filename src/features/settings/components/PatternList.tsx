@@ -1,9 +1,10 @@
-// src/components/settings/PatternList.tsx
+// src/features/settings/components/PatternList.tsx
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
+import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
 import { CsvErrorList } from "@/components/ui/CsvErrorList";
 import { PatternModal } from "./PatternModal";
 import { subscribePatterns, togglePatternActive, savePattern } from "@/services/pattern.service";
@@ -12,7 +13,7 @@ import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/domain/access/permissions";
 import { hasRole } from "@/domain/access/roles";
 import { SERVICE_COLORS } from "@/constants";
-import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern, type ParseError } from "@/domain/shared/csv-parser";
+import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern } from "@/domain/shared/csv/patterns";
 import { resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
@@ -31,9 +32,8 @@ export function PatternList() {
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [editTarget, setEditTarget] = useState<Pattern | null | "new">(null);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-  const [csvPreview, setCSVPreview] = useState<ParsedPattern[]>([]);
-  const [csvErrors, setCSVErrors] = useState<ParseError[]>([]);
-  const [csvImporting, setCSVImporting] = useState(false);
+  const { csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, setCSVImporting, handleCSVFileSelect } =
+    useCsvPreview<ParsedPattern>((text) => parsePatternsFromCSV(text, clients, workers), "패턴");
   const [showCsv, setShowCsv] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
@@ -73,22 +73,6 @@ export function PatternList() {
     const updated = { ...expandedGroups, [clientId]: !expandedGroups[clientId] };
     setExpandedGroups(updated);
     localStorage.setItem("patternGroupState", JSON.stringify(updated));
-  };
-
-  const handleCSVFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const { valid, errors } = parsePatternsFromCSV(text, clients, workers);
-      setCSVPreview(valid);
-      setCSVErrors(errors);
-      if (errors.length === 0 && valid.length > 0) {
-        toast.success(`${valid.length}개의 패턴이 준비되었습니다.`);
-      }
-    } catch {
-      toast.error("CSV 파일을 읽을 수 없습니다.");
-    }
   };
 
   const handleCSVImport = async () => {

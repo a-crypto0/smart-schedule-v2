@@ -1,4 +1,4 @@
-// src/utils/roles.ts
+// src/domain/access/roles.ts
 // 멀티롤 지원을 위한 순수 헬퍼 — Firebase 의존성 없음 (서버/클라이언트 공용)
 //
 // 사용자는 여러 역할을 동시에 가질 수 있습니다(예: 주거코치 + 지원인력).

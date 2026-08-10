@@ -16,7 +16,7 @@ import {
   RESET_COLLECTIONS,
   chunkDocumentIds,
   isDataResetLockActive,
-} from "@/utils/dataReset";
+} from "@/domain/admin/dataReset";
 import { apiError } from "@/server/http/apiErrorResponse";
 
 export const runtime = "nodejs";

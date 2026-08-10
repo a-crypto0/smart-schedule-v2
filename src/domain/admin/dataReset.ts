@@ -46,7 +46,11 @@ export const RESET_COLLECTION_LABELS: Record<(typeof RESET_COLLECTIONS)[number],
   reportSources: "집계 캐시 버전 정보",
 };
 
-export function chunkDocumentIds(ids: string[], size = 500): string[][] {
+// Firestore 배치 상한은 500 writes다. 호출부가 청크마다 진행상황 카운터 update를
+// 1건 더 넣으므로 삭제는 499까지만 담는다(500이면 커밋이 항상 실패했다).
+export const MAX_DATA_RESET_DELETES_PER_BATCH = 499;
+
+export function chunkDocumentIds(ids: string[], size = MAX_DATA_RESET_DELETES_PER_BATCH): string[][] {
   const chunks: string[][] = [];
   for (let index = 0; index < ids.length; index += size) {
     chunks.push(ids.slice(index, index + size));

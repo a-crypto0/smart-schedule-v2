@@ -10,7 +10,7 @@ import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
 import { HouseCoachRosterImportPanel } from "@/features/settings/components/HouseCoachRosterImportPanel";
 import { CoachAutoRosterPanel } from "@/features/settings/components/CoachAutoRosterPanel";
 import { ConfigEditor } from "./coach/ConfigEditor";
-import { generateHouseCoachRosterTemplate } from "@/domain/shared/csv-parser";
+import { generateHouseCoachRosterTemplate } from "@/domain/shared/csv/houseCoachRoster";
 import {
   deleteHouseCoachShift,
   saveHouseCoachShiftsBatch,
@@ -28,6 +28,7 @@ import type {
   HouseCoachShift, HouseCoachShiftPreset, Worker,
 } from "@/types";
 import toast from "react-hot-toast";
+import { pad2 } from "@/domain/shared/dateHelpers";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -38,10 +39,6 @@ interface CellMenuState {
   date: string;
   x: number;
   y: number;
-}
-
-function pad2(value: number): string {
-  return String(value).padStart(2, "0");
 }
 
 export function HouseCoachRosterPanel() {

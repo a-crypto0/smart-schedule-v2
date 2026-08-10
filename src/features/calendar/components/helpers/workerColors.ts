@@ -1,4 +1,4 @@
-// src/utils/workerColors.ts
+// src/features/calendar/components/helpers/workerColors.ts
 // 지원인력별 색상 — 근무 카드를 서비스 대신 지원인력(근무자) 기준으로 색칠할 때 사용.
 // 서비스 색은 Tailwind 리터럴 클래스(JIT 안전)지만 인력 색은 런타임 배정이라 inline hex를 쓴다.
 import type { CSSProperties } from "react";

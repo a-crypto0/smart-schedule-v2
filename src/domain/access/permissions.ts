@@ -146,3 +146,20 @@ export function getVisibleClientScope(
   }
   return getDefaultClientScope(user, clients);
 }
+
+/**
+ * 근무 저장 전 검증 조회(겹침·한도)에 쓰는 대상자 스코프.
+ *
+ * `getVisibleClientScope`와 달리 **달력 필터 선택을 반영하지 않는다** — 화면에서 대상자
+ * 한 명만 보고 있어도 검증은 읽을 수 있는 범위 전체를 봐야 하기 때문이다.
+ * 반환 범위는 firestore.rules의 schedules 읽기 조건(admin·coach 전체 /
+ * staff는 담당 ∪ 팀 / worker는 담당)과 일치시킨다. 이보다 넓으면 쿼리 전체가
+ * permission-denied로 거부되고, 좁히면 검증 근거가 불필요하게 줄어든다.
+ *
+ * null은 "스코프 없이 조회해도 되는 사용자"(admin·coach)를 뜻한다.
+ */
+export function getValidationClientScope(user: AppUser | null, clients: Client[]): string[] | null {
+  if (!user) return [];
+  if (hasAnyRole(user, ["admin", "coach"])) return null;
+  return getViewableClients(user, clients).map((client) => client.id);
+}

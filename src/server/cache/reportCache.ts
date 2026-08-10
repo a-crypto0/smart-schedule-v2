@@ -1,4 +1,4 @@
-// src/lib/reportCache.ts
+// src/server/cache/reportCache.ts
 // 급여/자부담 집계 서버 캐시.
 // 패널이 월 전체 schedules(최대 수천 건)를 매번 직접 구독하던 것을, 서버가 한 번
 // 계산해 `reportCaches` 문서에 담아두고 패널은 요약 1건만 받도록 바꾼다.
@@ -12,7 +12,7 @@ import {
   type Transaction,
   type WriteBatch,
 } from "@/server/firebase/firestore";
-import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
+import { getMonthRange, pad2, shiftDate } from "@/domain/shared/dateHelpers";
 import { summarizeMonthlyUsage, type MonthlyUsageEntry } from "@/domain/schedule/monthlyUsage";
 import { summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
 import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
@@ -30,10 +30,6 @@ const SELF_PAY_CACHE_SCHEMA_VERSION = 2;
 const MONTHLY_USAGE_CACHE_SCHEMA_VERSION = 1;
 
 export type ReportSourceKind = "schedules" | "houseCoachShifts" | "holidays";
-
-function pad2(value: number): string {
-  return String(value).padStart(2, "0");
-}
 
 function monthKey(year: number, month: number): string {
   return `${year}-${pad2(month)}`;

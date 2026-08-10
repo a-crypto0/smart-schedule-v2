@@ -1,4 +1,4 @@
-// src/components/help/GlossaryModal.tsx
+// src/features/calendar/help/GlossaryModal.tsx
 // 중앙 도움말 — 서비스 색·약어 범례 + 서비스 설명 + 자주 쓰는 용어 사전.
 // 달력 툴바 "도움말" 버튼에서 열리며 전 역할(지원인력 포함)이 접근 가능하다.
 "use client";

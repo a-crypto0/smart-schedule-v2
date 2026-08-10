@@ -3,6 +3,8 @@
 // 순수 로직 — 서버 트랜잭션(api/schedules)이 allocateTypeADayBonusMinutes와 함께 사용한다.
 
 import { shiftDate } from "@/domain/shared/dateHelpers";
+import { isTypeABonusService } from "@/domain/schedule/workCalculation";
+import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
 
 // 한 근무가 가산 캡을 공유하는 (근무자|날짜) 그룹 키 목록.
@@ -15,6 +17,25 @@ export function typeAUnitGroupKeys(
   const keys = [`${schedule.workerId}|${schedule.date}`];
   if (schedule.splitBonusAtMidnight === true && schedule.isOvernightEnd === true) {
     keys.push(`${schedule.workerId}|${shiftDate(schedule.date, 1)}`);
+  }
+  return keys;
+}
+
+/**
+ * 이번 변경으로 가산을 다시 나눠야 하는 그룹 키를 모은다.
+ *
+ * 가산 캡 그룹의 구성원이 바뀌면 그 그룹 전체를 다시 배분해야 한다. 수정으로 근무자·날짜·
+ * 서비스가 바뀌면 **새 그룹과 기존 그룹 양쪽**이 대상이므로, 저장할 항목과 기존 문서를 모두
+ * 넣어 호출한다. 공백(미배정)은 근무자별 캡 공유 대상이 아니라 단건 계산만 유지한다.
+ */
+export function collectTypeAGroupKeys(
+  schedules: Array<Pick<Schedule, "workerId" | "date" | "service" | "isOvernightEnd" | "splitBonusAtMidnight">>,
+): Set<string> {
+  const keys = new Set<string>();
+  for (const schedule of schedules) {
+    if (!isTypeABonusService(schedule.service)) continue;
+    if (isVacantWorkerId(schedule.workerId)) continue;
+    typeAUnitGroupKeys(schedule).forEach((key) => keys.add(key));
   }
   return keys;
 }

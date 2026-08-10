@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
+  assertScheduleTransactionWrites,
+  MAX_SCHEDULE_BATCH_SIZE,
+  MAX_SCHEDULE_TRANSACTION_WRITES,
   calcCareCoachUsedHoursForYear,
   consumeScheduleMutationRateLimit,
   getScheduleMutationErrorStatus,
@@ -70,9 +73,9 @@ describe("schedule mutation validation", () => {
 
   it("rejects empty, oversized, or overly wide schedule batches", () => {
     expect(() => assertScheduleBatchSize(1)).not.toThrow();
-    expect(() => assertScheduleBatchSize(200)).not.toThrow();
+    expect(() => assertScheduleBatchSize(MAX_SCHEDULE_BATCH_SIZE)).not.toThrow();
     expect(() => assertScheduleBatchSize(0)).toThrow("invalid-schedule-batch-size");
-    expect(() => assertScheduleBatchSize(201)).toThrow("invalid-schedule-batch-size");
+    expect(() => assertScheduleBatchSize(MAX_SCHEDULE_BATCH_SIZE + 1)).toThrow("invalid-schedule-batch-size");
 
     expect(() => assertScheduleBatchDateSpan([
       { date: "2026-06-01" },
@@ -118,5 +121,25 @@ describe("schedule mutation validation", () => {
     expect(getScheduleMutationErrorStatus("invalid-token")).toBe(401);
     expect(getScheduleMutationErrorStatus("invalid-schedule-input")).toBe(400);
     expect(getScheduleMutationErrorStatus("schedule-overlap")).toBe(409);
+  });
+});
+
+describe("assertScheduleTransactionWrites — Firestore 커밋 상한", () => {
+  it("상한 이하는 통과하고 초과는 전용 코드로 거부한다", () => {
+    expect(() => assertScheduleTransactionWrites(MAX_SCHEDULE_TRANSACTION_WRITES)).not.toThrow();
+    expect(() => assertScheduleTransactionWrites(MAX_SCHEDULE_TRANSACTION_WRITES + 1))
+      .toThrow("schedule-batch-writes-exceeded");
+  });
+
+  it("최대 배치가 기본 쓰기(문서+감사로그)만으로 상한을 넘지 않는다", () => {
+    // 항목당 2 writes + 날짜 락 최대 46 + 캐시 버전 최대 3.
+    // 여기서 여유가 남아야 형제 가산 재배분(건당 2)이 들어갈 자리가 생긴다.
+    const baseWrites = MAX_SCHEDULE_BATCH_SIZE * 2 + 46 + 3;
+    expect(baseWrites).toBeLessThanOrEqual(MAX_SCHEDULE_TRANSACTION_WRITES);
+    expect(() => assertScheduleTransactionWrites(baseWrites)).not.toThrow();
+  });
+
+  it("429가 아니라 409로 매핑된다 (한도 초과 계열)", () => {
+    expect(getScheduleMutationErrorStatus("schedule-batch-writes-exceeded")).toBe(409);
   });
 });

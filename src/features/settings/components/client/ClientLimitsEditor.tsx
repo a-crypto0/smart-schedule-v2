@@ -3,7 +3,7 @@ import { SERVICE_COLORS } from "@/constants";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { activityTotalDisplay } from "@/features/settings/components/client/clientParts";
-import { LTC_GRADES, LTC_SERVICES, OTHER_SERVICES } from "@/features/settings/components/client/clientLimitConstants";
+import { LTC_GRADES, LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
 
 type VoucherState = Record<"복지부" | "서울시" | "지역구", string>;
 

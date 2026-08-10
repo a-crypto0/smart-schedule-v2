@@ -1,4 +1,4 @@
-// src/components/settings/HouseCoachRosterImportPanel.tsx
+// src/features/settings/components/HouseCoachRosterImportPanel.tsx
 // 주거코치 근무표 그리드 CSV 일괄 등록 — 화면 근무표와 같은 "행=코치, 열=날짜" 배치를 그대로 올린다.
 // 파일 선택 → 형식·코드 검증(CsvErrorList) → 이미 배정된 칸 건너뛰기 → 미리보기 → 등록.
 "use client";
@@ -9,8 +9,8 @@ import {
   parseHouseCoachRosterCSV,
   generateHouseCoachRosterTemplate,
   type ParsedCoachShiftCell,
-  type ParseError,
-} from "@/domain/shared/csv-parser";
+} from "@/domain/shared/csv/houseCoachRoster";
+import type { ParseError } from "@/domain/shared/csv/core";
 import { saveHouseCoachShiftsBatch } from "@/services/house-coach.service";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift, HouseCoachShiftPreset, Worker } from "@/types";

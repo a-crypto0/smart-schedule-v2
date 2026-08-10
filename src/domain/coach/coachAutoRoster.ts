@@ -1,4 +1,4 @@
-// src/utils/coachAutoRoster.ts
+// src/domain/coach/coachAutoRoster.ts
 // 주거코치 연차 자동배치 — 근무표 초안 + 연차 사용 날짜를 넣으면, 연차로 비는 근무를
 // "같은 조(team) 안에서" 다른 코치에게 자동 배정해 공백을 메운다.
 //
@@ -15,6 +15,7 @@
 import { calcCoachShiftHours, coachShiftDayType } from "@/domain/payroll/coachPayroll";
 import { checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import type { HouseCoachPayParams, HouseCoachShift } from "@/types";
+import { pad2 } from "@/domain/shared/dateHelpers";
 
 /** 주 52시간(실근로) 한도 — 분 단위 */
 export const COACH_WEEKLY_HOUR_LIMIT_MINUTES = 52 * 60;
@@ -59,7 +60,6 @@ export interface CoachBackfillPlan {
   weeklyWarnings: Array<{ coachId: string; coachName: string; weekKey: string; minutes: number }>;
 }
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
 
 /** 날짜가 속한 주(월~일)의 월요일 날짜 키 "yyyy-MM-dd" */
 export function weekKey(date: string): string {

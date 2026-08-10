@@ -1,0 +1,273 @@
+// src/domain/audit/auditLog.types.ts
+// 감사 로그의 액션 코드와 리소스별 로그 형태. 빌더는 auditLog.ts에 있다.
+// (한 파일에 타입 270줄 + 빌더 500줄이 함께 있어 어느 쪽을 보러 왔든 스크롤해야 했다.)
+import type { Pattern } from "@/types";
+
+export type ScheduleAuditAction = "schedule.create" | "schedule.update" | "schedule.delete";
+export type ClientAuditAction = "client.create" | "client.update" | "client.delete";
+export type TodoAuditAction = "todo.create" | "todo.update" | "todo.delete";
+export type HouseCoachShiftAuditAction =
+  | "houseCoachShift.create"
+  | "houseCoachShift.update"
+  | "houseCoachShift.delete";
+export type PatternAuditAction = "pattern.create" | "pattern.update" | "pattern.delete";
+export type UnitPriceAuditAction = "unitPrice.create" | "unitPrice.update" | "unitPrice.delete";
+export type MonthlyRateAuditAction = "monthlyRate.update";
+export type StaffAttendanceAuditAction =
+  | "staffAttendance.create"
+  | "staffAttendance.update"
+  | "staffAttendance.delete";
+export type HolidayAuditAction = "holiday.upsert" | "holiday.delete";
+export type SettingsAuditAction =
+  | "settings.holidayApiKey.update"
+  | "settings.houseCoachConfig.update"
+  | "settings.teamConfig.update"
+  | "settings.staffLeaveEntitlement.update";
+export type UserAdminAuditAction =
+  | "admin.account.create"
+  | "admin.account.update"
+  | "admin.user.active.update"
+  | "admin.password.reset"
+  | "account.password.change"
+  | "user.signup.request"
+  | "admin.signup.approve"
+  | "admin.signup.reject";
+export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed";
+export type ScenarioAuditAction = "scenario.create" | "scenario.update" | "scenario.delete";
+export type AuditAction =
+  | ScheduleAuditAction
+  | ClientAuditAction
+  | TodoAuditAction
+  | HouseCoachShiftAuditAction
+  | PatternAuditAction
+  | UnitPriceAuditAction
+  | MonthlyRateAuditAction
+  | StaffAttendanceAuditAction
+  | HolidayAuditAction
+  | SettingsAuditAction
+  | UserAdminAuditAction
+  | SystemAdminAuditAction
+  | ScenarioAuditAction;
+
+export interface AuditActor {
+  uid: string;
+  name: string;
+  role: string;
+}
+
+/** 감사 로그 보존 기간(일). Firestore TTL 정책의 `expireAt` 필드 계산에 사용. */
+export const AUDIT_LOG_RETENTION_DAYS = 730;
+
+/**
+ * 감사 로그 만료 시각(timestamp + 보존기간). Admin SDK가 Firestore Timestamp로 저장하며,
+ * `expireAt`에 TTL 정책을 걸면 보존기간 경과 로그가 자동 삭제된다(저장 1 GiB 한도 대비).
+ * 보존 기간/정책 적용 여부는 운영(법적 보존요건)에 맞춰 결정한다.
+ */
+export function auditLogExpireAt(timestamp: string): Date {
+  return new Date(new Date(timestamp).getTime() + AUDIT_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+}
+
+interface AuditLogBase {
+  action: string;
+  actorUid: string;
+  actorName: string;
+  actorRole: string;
+  resource: string;
+  resourceId: string;
+  timestamp: string;
+  expireAt?: Date;
+}
+
+export interface ScheduleAuditLog extends AuditLogBase {
+  action: ScheduleAuditAction;
+  resource: "schedules";
+  summary: {
+    date: string;
+    clientId: string;
+    clientName: string;
+    service: string;
+    workerId: string;
+    workerName: string;
+    startTime: string;
+    endTime: string;
+    hours: number;
+  };
+}
+
+export interface ClientAuditLog extends AuditLogBase {
+  action: ClientAuditAction;
+  resource: "clients";
+  summary: {
+    name: string;
+    assignedStaffCount: number;
+    isActive: boolean;
+    serviceLimitKeys: string[];
+  };
+}
+
+export interface TodoAuditLog extends AuditLogBase {
+  action: TodoAuditAction;
+  resource: "todos";
+  summary: {
+    date: string;
+    clientId: string | null;
+    clientName: string;
+    content: string;
+    isDone: boolean;
+  };
+}
+
+export interface HouseCoachShiftAuditLog extends AuditLogBase {
+  action: HouseCoachShiftAuditAction;
+  resource: "houseCoachShifts";
+  summary: {
+    coachId: string;
+    coachName: string;
+    date: string;
+    dayType?: string;    // work 외 마커(주휴/연차/교육·회의)만 기록
+    shiftCode?: string;
+    startTime: string;
+    endTime: string;
+    isOvernightEnd: boolean;
+    breakMinutes?: number;
+    nightBreakMinutes?: number;
+    educationMinutes?: number;
+  };
+}
+
+export interface PatternAuditLog extends AuditLogBase {
+  action: PatternAuditAction;
+  resource: "patterns";
+  summary: {
+    clientId: string;
+    clientName: string;
+    dayOfWeek: number[];
+    service: string;
+    workerId: string;
+    workerName: string;
+    startTime: string;
+    endTime: string;
+    skipHolidays: boolean;
+    holidayPolicy?: Pattern["holidayPolicy"];
+    isActive: boolean;
+  };
+}
+
+export interface UnitPriceAuditLog extends AuditLogBase {
+  action: UnitPriceAuditAction;
+  resource: "unitPrices";
+  summary: {
+    year: number;
+    service: string;
+    grade: string;
+    minMinutes: number;
+    maxMinutes: number;
+    basePrice: number;
+  };
+}
+
+export interface MonthlyRateAuditLog extends AuditLogBase {
+  action: MonthlyRateAuditAction;
+  resource: "monthlyRates";
+  summary: {
+    scope: string;
+    year: number;
+    month: number;
+    defaultRate: number;
+    entryCount: number;
+  };
+}
+
+export interface StaffAttendanceAuditLog extends AuditLogBase {
+  action: StaffAttendanceAuditAction;
+  resource: "staffAttendance";
+  summary: {
+    staffId: string;
+    staffName: string;
+    date: string;
+    type: string;
+  };
+}
+
+export interface HolidayAuditLog extends AuditLogBase {
+  action: HolidayAuditAction;
+  resource: "holidays";
+  summary: {
+    date: string;
+    name: string;
+    isManual?: boolean;
+  };
+}
+
+export interface SettingsAuditLog extends AuditLogBase {
+  action: SettingsAuditAction;
+  resource: "settings";
+  summary: {
+    key: "holidayApiKey" | "houseCoachConfig" | "teamConfig" | "staffLeaveEntitlement";
+    presetCount?: number;
+    coachParamCount?: number;
+    teamCount?: number;
+    staffId?: string;
+    days?: number;
+  };
+}
+
+export interface UserAdminAuditLog extends AuditLogBase {
+  action: UserAdminAuditAction;
+  resource: "users";
+  summary: {
+    loginId?: string;
+    name?: string;
+    role?: string;
+    email?: string;
+    isActive?: boolean;
+  };
+}
+
+export interface DataResetAuditLog extends AuditLogBase {
+  action: "admin.data.reset";
+  resource: "system";
+  resourceId: "data-reset";
+  summary: {
+    deletedCounts: Record<string, number>;
+    totalDeleted: number;
+  };
+}
+
+export interface DataResetFailureAuditLog extends AuditLogBase {
+  action: "admin.data.reset.failed";
+  resource: "system";
+  resourceId: "data-reset";
+  summary: {
+    operationId: string;
+    currentCollection?: string;
+    error: string;
+  };
+}
+
+export interface ScenarioAuditLog extends AuditLogBase {
+  action: ScenarioAuditAction;
+  resource: "scheduleScenarios";
+  summary: {
+    name: string;
+    year: number;
+    month: number;
+    scheduleCount: number;
+  };
+}
+
+export type AuditLog =
+  | ScheduleAuditLog
+  | ClientAuditLog
+  | TodoAuditLog
+  | HouseCoachShiftAuditLog
+  | PatternAuditLog
+  | UnitPriceAuditLog
+  | MonthlyRateAuditLog
+  | StaffAttendanceAuditLog
+  | HolidayAuditLog
+  | SettingsAuditLog
+  | UserAdminAuditLog
+  | DataResetAuditLog
+  | DataResetFailureAuditLog
+  | ScenarioAuditLog;

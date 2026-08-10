@@ -1,4 +1,4 @@
-// src/components/settings/client/ClientInlineDetail.tsx
+// src/features/settings/components/client/ClientInlineDetail.tsx
 // ClientList에서 분리한 대상자 상세(읽기 전용) 뷰. 동작 불변.
 "use client";
 import { getDayActivityExtendedHours, getSeoulHolidayExtraHours } from "@/domain/client/clientLimits";

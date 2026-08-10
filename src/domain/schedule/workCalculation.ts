@@ -1,5 +1,13 @@
-// src/utils/workCalculation.ts
+// src/domain/schedule/workCalculation.ts
 // 근무 계산 엔진 — 가산 수당, 휴게시간 공제, 날짜 분할
+// 시간 산수(파싱·겹침·야간대·자정 분할)는 timeMath가 담당한다.
+import {
+  isSundayDate,
+  nightMinutes,
+  splitAtMidnight,
+  toMinutes,
+  type TimeSegment,
+} from "@/domain/schedule/timeMath";
 
 const BREAK_SERVICES = new Set(["돌봄코치", "일용근로"]);
 const NO_BONUS_SERVICES = new Set(["시니어", "주간활동", "데이케어"]);
@@ -14,50 +22,48 @@ export function isTypeABonusService(service: string): boolean {
   return TYPE_A_SERVICES.has(service);
 }
 const LTC_SERVICES = new Set(["방문요양", "데이케어", "방문목욕"]); // 일요일 0.3x
-const HALF_HOUR_ROUNDING_SERVICES = new Set(["활동지원"]);
+// ⚠️ 이 집합은 calcWork의 effectiveMinutes 산출(저장·정산값)에 쓰인다 — 표시 전용이 아니다.
+// 자부담은 활동지원과 계산식이 같으므로(휴게 공제 없음 + 가산 일 4h 캡 공유) 청구 시간
+// 격자도 같아야 한다. 예전에는 활동지원만 있어 자부담 저장값이 30분 격자를 벗어났다.
+const HALF_HOUR_ROUNDING_SERVICES = new Set(["활동지원", "자부담"]);
 
 export function roundMinutesToHalfHour(minutes: number): number {
   return Math.round(minutes / 30) * 30;
 }
 
 /**
- * 달력 카드 표시용 시간. 저장·정산에 쓰이는 계산값(effectiveHours)은 바꾸지 않는다.
- * - 활동지원: 30분 단위 반올림(기존 규칙 유지)
- * - 데이케어: 소수점 1자리 반올림
- * - 그 외: 원값 그대로
+ * 달력 카드 표시용 시간.
+ * - 활동지원·자부담: 30분 단위 반올림. 저장값도 같은 격자라 보통은 값이 그대로지만,
+ *   자부담 규칙이 바뀌기 전에 저장된 근무(마이그레이션 미실행분)는 여기서 격자에 맞춘다.
+ * - 그 외: 소수점 1자리 반올림
+ *
+ * 반올림 규칙이 없는 서비스가 원값을 그대로 돌려주던 탓에 카드에
+ * `0.9166666666666666h`가 노출됐다. 기본값을 1자리로 둬서 다른 표시 경로
+ * (fmtH·summaryShared.fmt)와 자릿수를 맞춘다.
  */
 export function getCalendarDisplayHours(service: string, hours: number): number {
-  if (service === "데이케어") return Math.round(hours * 10) / 10;
-  if (!HALF_HOUR_ROUNDING_SERVICES.has(service)) return hours;
+  if (!HALF_HOUR_ROUNDING_SERVICES.has(service)) return roundHoursToOneDecimal(hours);
   return roundMinutesToHalfHour(Math.round(hours * 60)) / 60;
 }
 
-// ── 내부 헬퍼 ──────────────────────────────────────────────────────────────
-
-function toMin(t: string): number {
-  const [h, m] = t.split(":").map(Number);
-  return h * 60 + m;
+/**
+ * 달력 카드 표시용 가산 시간. 가산은 근로시간이 아닌 파생 수치라 서비스별 30분 규칙을
+ * 따르지 않고 항상 소수점 1자리로 표시한다(현황 패널·인쇄 머리글과 동일 자릿수).
+ */
+export function getCalendarDisplayBonusHours(bonusHours: number): number {
+  return roundHoursToOneDecimal(bonusHours);
 }
+
+function roundHoursToOneDecimal(hours: number): number {
+  return Math.round(hours * 10) / 10;
+}
+
+// ── 내부 헬퍼 ──────────────────────────────────────────────────────────────
 
 /** 분 → "Xh" 또는 "X.Yh" (소수점 1자리) */
 export function fmtH(min: number): string {
   const h = Math.round(min * 10 / 60) / 10;
   return h % 1 === 0 ? `${h}h` : `${h.toFixed(1)}h`;
-}
-
-function nextDayStr(date: string): string {
-  const [y, mo, d] = date.split("-").map(Number);
-  const dt = new Date(y, mo - 1, d + 1);
-  return [
-    dt.getFullYear(),
-    String(dt.getMonth() + 1).padStart(2, "0"),
-    String(dt.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-export function isSundayDate(date: string): boolean {
-  const [y, mo, d] = date.split("-").map(Number);
-  return new Date(y, mo - 1, d).getDay() === 0;
 }
 
 /**
@@ -74,16 +80,6 @@ export function ltcVisitSurchargeFactor(
   if (holidaySet.has(date)) return 1.5; // 공휴일 우선
   if (isSundayDate(date)) return 1.3;
   return 1;
-}
-
-/** 두 구간의 겹침 길이 */
-function overlap(a: number, b: number, c: number, d: number): number {
-  return Math.max(0, Math.min(b, d) - Math.max(a, c));
-}
-
-/** 야간 구간(22:00-24:00, 00:00-06:00) 내 분 수 */
-function calcNightMinutes(startMin: number, endMin: number): number {
-  return overlap(startMin, endMin, 1320, 1440) + overlap(startMin, endMin, 0, 360);
 }
 
 // ── 휴게시간 공제 ──────────────────────────────────────────────────────────
@@ -105,47 +101,17 @@ export function calcBreakMinutes(rawMin: number, service: string): number {
   return 30 * Math.floor((rawMin + 30) / 270);
 }
 
-// ── 날짜 분할 ──────────────────────────────────────────────────────────────
-
-interface DaySegment {
-  date: string;
-  startMin: number; // 0–1440
-  endMin: number;   // 0–1440 (1440 = 익일 00:00)
-  rawMin: number;
-}
-
-function splitAtMidnight(
-  date: string,
-  startTime: string,
-  endTime: string,
-  isOvernightEnd: boolean,
-): DaySegment[] {
-  const startMin = toMin(startTime);
-  const endMin = toMin(endTime);
-
-  if (!isOvernightEnd) {
-    return [{ date, startMin, endMin, rawMin: Math.max(0, endMin - startMin) }];
-  }
-
-  const segs: DaySegment[] = [];
-  const seg1Raw = 1440 - startMin;
-  if (seg1Raw > 0) segs.push({ date, startMin, endMin: 1440, rawMin: seg1Raw });
-  const seg2Raw = endMin;
-  if (seg2Raw > 0) segs.push({ date: nextDayStr(date), startMin: 0, endMin, rawMin: seg2Raw });
-  return segs;
-}
-
 // ── 세그먼트별 가산 분 계산 ─────────────────────────────────────────────────
 
 function calcSegmentBonusMinutes(
-  seg: DaySegment,
+  seg: TimeSegment,
   service: string,
   holidaySet: Set<string>,
   effectiveSegMin: number,
 ): number {
   if (NO_BONUS_SERVICES.has(service)) return 0;
 
-  const nightMin = calcNightMinutes(seg.startMin, seg.endMin);
+  const nightMin = nightMinutes(seg.startMin, seg.endMin);
   const isHol = holidaySet.has(seg.date);
   const isSun = isSundayDate(seg.date);
 
@@ -190,14 +156,14 @@ interface SegmentBonus {
 /** 세그먼트별 가산 분 (자정 넘김이면 시작일·익일 두 세그먼트로 분리) */
 function calcSegmentBonuses(input: WorkCalcInput, holidaySet: Set<string>): SegmentBonus[] {
   const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
-  const totalRaw = segs.reduce((s, seg) => s + seg.rawMin, 0);
+  const totalRaw = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
   // 휴게 공제는 근무 전체(raw 합계) 기준으로 산정된 뒤, 휴일 가산 계산을 위해
   // 세그먼트별 raw 비율로 안분한다(단일 세그먼트면 그대로 raw - 휴게).
   const breakMin = calcBreakMinutes(totalRaw, input.service);
   const roundBonusBase = HALF_HOUR_ROUNDING_SERVICES.has(input.service);
   return segs.map((seg) => {
     const rawEffectiveSegMin = totalRaw > 0
-      ? seg.rawMin - breakMin * (seg.rawMin / totalRaw)
+      ? seg.rawMinutes - breakMin * (seg.rawMinutes / totalRaw)
       : 0;
     // 활동지원은 기본시간을 0.5h 단위로 반올림하므로(calcWork), 휴일/일요일 가산도
     // 같은 반올림된 실근무 기준으로 계산해 가산이 기본시간과 정합되게 한다.
@@ -295,7 +261,7 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
     input.date, input.startTime, input.endTime, input.isOvernightEnd,
   );
 
-  const rawMinutes = segs.reduce((s, seg) => s + seg.rawMin, 0);
+  const rawMinutes = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
   const breakMinutes = calcBreakMinutes(rawMinutes, input.service);
   const unroundedEffectiveMinutes = rawMinutes - breakMinutes;
   const effectiveMinutes = HALF_HOUR_ROUNDING_SERVICES.has(input.service)
@@ -392,7 +358,7 @@ export function allocateTypeADayBonusMinutes(
       pushUnit(`${schedule.workerId}|${schedule.date}`, {
         scheduleId: schedule.id,
         service: schedule.service,
-        startMin: toMin(schedule.startTime),
+        startMin: toMinutes(schedule.startTime),
         uncappedMin: segments.reduce((s, seg) => s + seg.bonusMin, 0),
       });
     }
@@ -465,65 +431,4 @@ export function getDailyLimitHours(service: string): number | undefined {
 /** 시니어의 경우 하드 리밋(저장 불가), 나머지는 경고 */
 export function isDailyLimitHard(service: string): boolean {
   return service === "시니어";
-}
-
-// ── 시니어 회차 계산 ────────────────────────────────────────────────────────
-
-import type { Schedule } from "@/types";
-
-/**
- * 시니어 서비스 월 회차 계산
- * 해당 월·해당 대상자의 시니어 일정 건수를 모두 합산한다.
- * (실제 근무 기록 + isPublicHolidaySession=true 인 공휴일 자동 카운트 포함.
- *  요일 구분 없이 한 건당 1회차로 집계하며, 회차 한도(시니어SessionLimit)는
- *  소프트 경고 용도로만 사용된다.)
- */
-export function getSeniorSessionCount(
-  clientId: string,
-  year: number,
-  month: number,
-  schedules: Schedule[],
-): number {
-  const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
-
-  return schedules.filter((s) => {
-    if (s.clientId !== clientId || s.service !== "시니어" || !s.date.startsWith(monthPrefix)) {
-      return false;
-    }
-    // 실제 근무 또는 공휴일 자동 포함
-    return true;
-  }).length;
-}
-
-/**
- * 시니어 평일(월~금) 공휴일 자동 카운트.
- * 시니어는 공휴일에 근무하지 않으므로, 그 달의 평일 공휴일 중 해당 대상자에게
- * 시니어 일정이 없는 날의 수를 반환한다. 호출부는 이 수만큼 배정(한도)을 차감해
- * "근무를 넣지 않아도 공휴일이 회차를 소진한 것"으로 표시한다.
- * (토·일 공휴일은 시니어 근무일이 아니므로 제외한다.)
- */
-export function getSeniorHolidayAutoCount(
-  clientId: string,
-  year: number,
-  month: number,
-  schedules: Schedule[],
-  holidaySet: Set<string>,
-): number {
-  const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
-  const seniorDates = new Set(
-    schedules
-      .filter((s) => s.clientId === clientId && s.service === "시니어" && s.date.startsWith(monthPrefix))
-      .map((s) => s.date),
-  );
-
-  let count = 0;
-  for (const date of holidaySet) {
-    if (!date.startsWith(monthPrefix)) continue;
-    const [y, mo, d] = date.split("-").map(Number);
-    const weekday = new Date(y, mo - 1, d).getDay(); // 0=일 … 6=토, 1~5 = 월~금
-    if (weekday < 1 || weekday > 5) continue;
-    if (seniorDates.has(date)) continue; // 이미 근무가 있는 공휴일은 실적으로 이미 집계됨
-    count += 1;
-  }
-  return count;
 }

@@ -1,4 +1,4 @@
-// src/utils/clientLimits.ts
+// src/domain/client/clientLimits.ts
 // 대상자 서비스 한도 계산 헬퍼
 
 import type { Client } from "@/types";
