@@ -151,8 +151,15 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     let validationSchedules: Schedule[];
     try {
       validationSchedules = await api.fetchSchedulesForMutationDate(form.date);
-    } catch {
-      setErrors({ form: "중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요." });
+    } catch (error) {
+      // 사유를 삼키면 권한/인덱스/네트워크 중 무엇인지 구분할 수 없다 — 원문을 함께 남긴다.
+      console.error("[schedule] 중복 검사용 근무 조회 실패", error);
+      setErrors({
+        form: scheduleErrorMessage(
+          error,
+          "중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.",
+        ),
+      });
       return;
     }
 

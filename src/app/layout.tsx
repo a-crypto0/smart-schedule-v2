@@ -33,6 +33,9 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   icons: {
+    // icon을 지정하지 않으면 브라우저가 /favicon.ico를 자동 요청하는데 그 파일이 없어
+    // 모든 페이지에서 404가 콘솔에 찍혔다(기능 영향은 없지만 실오류 판독을 방해).
+    icon: "/icons/icon-192.png",
     apple: "/apple-touch-icon.png",
   },
 };

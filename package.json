@@ -19,6 +19,8 @@
     "migrate:midnight-split": "node scripts/migrate-midnight-split.js",
     "migrate:recalc-surcharge-break": "node scripts/migrate-recalc-surcharge-break.js",
     "backup:export": "node scripts/export-firestore-json.js",
+    "deploy:indexes": "firebase deploy --only firestore:indexes --project smart-schedule-v2",
+    "deploy:rules": "firebase deploy --only firestore:rules --project smart-schedule-v2",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run tests/firestore/firestore.rules.test.ts\"",
     "test:integration": "firebase emulators:exec --only firestore --project demo-schedule-integration \"vitest run tests/integration\"",
     "test:e2e:emulator": "firebase emulators:exec --only auth,firestore --project demo-e2e \"node scripts/seed-e2e.js && node scripts/run-playwright.js test --config=playwright.emulator.config.js\"",
