@@ -16,7 +16,8 @@ import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { suggestWorkers, type WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
-import { getValidationClientScope, isAssignedToClient } from "@/domain/access/permissions";
+import { isAssignedToClient } from "@/domain/access/permissions";
+import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { hasScheduleFieldErrors, validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
@@ -41,7 +42,7 @@ interface Props {
 export function ScheduleModal({ state, clients, workers, holidays, allMonthSchedules, onClose, onEdited, editorApi }: Props) {
   const { user } = useAuth();
   // 검증 조회는 rules 읽기 범위와 같은 스코프를 걸어야 한다(무스코프면 staff는 쿼리 전체가 거부됨).
-  const validationScope = useMemo(() => getValidationClientScope(user, clients), [user, clients]);
+  const validationScope = useValidationClientScope(user, clients);
   const liveApi = useMemo(() => createLiveScheduleEditorApi(user, validationScope), [user, validationScope]);
   const api = editorApi ?? liveApi;
   const fieldId = useId();
@@ -163,7 +164,10 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     // 돌봄코치 연간 한도 체크 (하드 리밋)
     if (form.service === "돌봄코치") {
       const annualLimit = client.돌봄코치AnnualLimit ?? 240;
-      const annualSchedules = await api.fetchSchedulesForYearValidation(new Date(form.date).getFullYear());
+      const annualSchedules = await api.fetchCareCoachAnnualSchedules(
+        new Date(form.date).getFullYear(),
+        form.clientId,
+      );
       const { remainingAnnual } = calcCareCoachAnnualStats(
         form.clientId,
         annualLimit,

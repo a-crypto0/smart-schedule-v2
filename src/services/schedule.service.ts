@@ -54,12 +54,64 @@ export async function fetchSchedulesForMutationDate(
   return fetchSchedulesByDateRangeForUser(previousDate(date), nextDate(date), user, clientScope);
 }
 
-export async function fetchSchedulesForYearValidation(
+/**
+ * 패턴 적용·이달 복사의 **충돌 검사**용 조회 — 대상 월 ±1일만 읽는다.
+ *
+ * 충돌(시간 겹침·일일 한도)은 같은 날짜 안에서만 성립하므로 1년치가 필요 없다.
+ * 범위는 `subscribeSchedulesByMonthForUser`와 같다(자정 넘김 근무 때문에 앞뒤 1일 포함).
+ */
+export async function fetchSchedulesForMonthValidation(
   year: number,
+  month: number,
   user: AppUser | null,
   clientScope: string[] | null,
 ): Promise<Schedule[]> {
-  return fetchSchedulesByDateRangeForUser(`${year - 1}-12-31`, `${year}-12-31`, user, clientScope);
+  const { from, to } = getMonthRange(year, month);
+  return fetchSchedulesByDateRangeForUser(previousDate(from), nextDate(to), user, clientScope);
+}
+
+/**
+ * 돌봄코치 연간 한도 검증용 조회 — **대상자 1명 + 돌봄코치 서비스**로만 좁힌다.
+ *
+ * 서버 트랜잭션(`src/server/routes/schedules.ts`의 연간 한도 검사)과 같은 쿼리다.
+ * 소비처가 `clientId` + `service === "돌봄코치"`로만 합산하므로(`domain/client/carryover.ts`),
+ * 예전처럼 센터 전체 1년치를 읽으면 결과의 1%도 쓰지 않고 버리게 된다.
+ * 전년도 12/31을 범위에 넣는 이유는 연말 자정 넘김 근무의 1/1 이후 구간 때문이다.
+ *
+ * 복합 인덱스 `schedules (clientId, service, date)`는 이미 배포돼 있다(`firestore.indexes.json`).
+ *
+ * 호출부는 근무를 편집할 수 있는 사용자(admin·staff)뿐이다. 두 역할 모두
+ * firestore.rules의 `schedules` 읽기 조건을 `clientId ==` 단일 대상자 쿼리로 통과한다
+ * (staff는 담당·팀 대상자여야 하며, 호출 전에 담당 여부를 확인한다).
+ */
+export async function fetchCareCoachAnnualSchedules(
+  year: number,
+  clientId: string,
+): Promise<Schedule[]> {
+  const q = query(
+    collection(db, COLLECTIONS.SCHEDULES),
+    where("clientId", "==", clientId),
+    where("service", "==", "돌봄코치"),
+    where("date", ">=", `${year - 1}-12-31`),
+    where("date", "<=", `${year}-12-31`),
+    orderBy("date"),
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
+}
+
+/**
+ * 여러 대상자의 돌봄코치 연간 근무를 한 번에 모은다(패턴 적용·이달 복사의 일괄 검증용).
+ * 대상자 수만큼 쿼리가 나가지만 각 쿼리가 수십 건이라 예전 무필터 1년치보다 훨씬 저렴하다.
+ */
+export async function fetchCareCoachAnnualSchedulesForClients(
+  year: number,
+  clientIds: string[],
+): Promise<Schedule[]> {
+  const unique = [...new Set(clientIds)];
+  if (unique.length === 0) return [];
+  const pages = await Promise.all(unique.map((clientId) => fetchCareCoachAnnualSchedules(year, clientId)));
+  return sortSchedules(pages.flat());
 }
 
 function subscribeSchedulesForClients(
@@ -205,7 +257,8 @@ export interface ScheduleEditorApi {
   saveSchedule: (data: ScheduleEditorSaveInput, id?: string) => Promise<void>;
   deleteSchedule: (id: string) => Promise<void>;
   fetchSchedulesForMutationDate: (date: string) => Promise<Schedule[]>;
-  fetchSchedulesForYearValidation: (year: number) => Promise<Schedule[]>;
+  /** 돌봄코치 연간 한도 검증 — 대상자 1명 분량만 돌려준다. */
+  fetchCareCoachAnnualSchedules: (year: number, clientId: string) => Promise<Schedule[]>;
 }
 /**
  * 실제 서버 경로 구현. 검증 조회가 rules를 통과하려면 사용자·대상자 스코프가 필요하므로
@@ -220,7 +273,7 @@ export function createLiveScheduleEditorApi(
     saveSchedule: (data, id) => saveSchedule(data, id),
     deleteSchedule: (id) => deleteSchedule(id),
     fetchSchedulesForMutationDate: (date) => fetchSchedulesForMutationDate(date, user, clientScope),
-    fetchSchedulesForYearValidation: (year) => fetchSchedulesForYearValidation(year, user, clientScope),
+    fetchCareCoachAnnualSchedules: (year, clientId) => fetchCareCoachAnnualSchedules(year, clientId),
   };
 }
 

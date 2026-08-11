@@ -165,7 +165,8 @@ export function useCalendarData(
       return;
     }
     let cancelled = false;
-    fetchMonthlyUsage(year)
+    // 이월은 "전월까지"만 쓴다 — 당월을 서버 조립에서 빼면 당월 저장이 캐시를 깨지 않는다.
+    fetchMonthlyUsage(year, { throughMonth: month })
       .then((entries) => {
         if (cancelled) return;
         // 이월은 "전월까지"만 누적한다. 서버는 전년도 12월분(연말 자정 넘김 귀속)까지 포함해 주므로

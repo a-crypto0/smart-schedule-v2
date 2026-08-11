@@ -63,8 +63,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     await signOut(auth);
     setUser(null);
-    // 영속 캐시(IndexedDB)를 비워 공유 PC에 데이터가 남지 않게 한다.
-    // terminate된 Firestore 인스턴스는 재사용할 수 없어 앱을 새로 띄운다.
+    // 캐시 비우기는 공유 PC 배포(NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1)에서만 동작한다 —
+    // 기본은 캐시를 유지해 재로그인 시 전량 재읽기(=재과금)를 피한다.
+    // terminate된 Firestore 인스턴스는 재사용할 수 없고, 로그아웃 후에도 리스너가 남으면
+    // 권한 오류가 나므로 어느 쪽이든 하드 내비게이션으로 앱을 새로 띄운다.
     await clearFirestoreCache();
     if (typeof window !== "undefined") window.location.replace("/login");
   };

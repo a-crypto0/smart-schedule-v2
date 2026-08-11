@@ -11,7 +11,7 @@ import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
-import { getValidationClientScope } from "@/domain/access/permissions";
+import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { AppUser, Schedule, Todo, HouseCoachShift, Client } from "@/types";
 
@@ -42,7 +42,7 @@ export function useCalendarDrag(params: {
   const { user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, year, editorApi, scenarioActive } = params;
   // 검증 조회는 rules 읽기 범위와 같은 스코프를 걸어야 한다. api는 useCallback deps에 들어가므로
   // 반드시 memo로 참조를 고정한다(매 렌더 새 객체면 드래그 핸들러가 통째로 재생성된다).
-  const validationScope = useMemo(() => getValidationClientScope(user, clients), [user, clients]);
+  const validationScope = useValidationClientScope(user, clients);
   const liveApi = useMemo(() => createLiveScheduleEditorApi(user, validationScope), [user, validationScope]);
   const api = editorApi ?? liveApi;
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
@@ -129,7 +129,7 @@ export function useCalendarDrag(params: {
           const client = clients.find((entry) => entry.id === item.clientId);
           if (client) {
             const annualLimit = client.돌봄코치AnnualLimit ?? 240;
-            const annualSchedules = await api.fetchSchedulesForYearValidation(year);
+            const annualSchedules = await api.fetchCareCoachAnnualSchedules(year, item.clientId);
             const { remainingAnnual } = calcCareCoachAnnualStats(
               item.clientId,
               annualLimit,

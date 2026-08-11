@@ -155,6 +155,8 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 - `npm run smoke:remote:roles` — 역할별 API 권한 smoke. Firebase API key와 역할별 테스트 계정 env 필요.
 - `npm run smoke:vercel-readiness[:strict]` — 배포 직전 env·파일 점검(strict는 누락을 실패 처리).
 - `npm run backup:export` — 전 컬렉션 JSONL 덤프(Spark 요금제에서도 동작).
+- `npm run measure:read-budget` — 무료 한도(50,000 읽기/일) 대비 **스파이크 3종 + 역할별 기저
+  읽기량**을 실데이터로 측정. 쓰기는 없지만 세는 것 자체가 읽기라 한도가 빡빡한 날엔 돌리지 않는다.
 
 ## 배포 시 주의
 
@@ -176,3 +178,8 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 3. 마이그레이션 스크립트의 `.js` 미러 제거(tsx 러너 도입).
 4. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.
 5. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`.
+6. `PatternList`가 admin 분기에서 `clients`·`patterns`를 무필터 구독하는데 patterns 탭은
+   staff에게도 열려 있다 → rules상 staff에게 쿼리 전체가 거부될 수 있다(확인 필요).
+   `ClientList`의 `subscribeClientsForUser` 방식이 정답이다.
+7. admin·coach의 무필터 월 근무 구독(≈6,000건)은 아직 그대로다. 더 줄이려면 월 근무를
+   요약 문서로 묶는 구조 변경이 필요하다 — `docs/deployment/firestore-free-tier-optimization.md` 3차 절.

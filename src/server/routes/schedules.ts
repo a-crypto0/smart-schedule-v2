@@ -10,9 +10,11 @@ import { hasRole } from "@/domain/access/roles";
 import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
 import {
   collectTypeAGroupKeys,
+  collectTypeAWorkerIds,
   diffTypeASiblingBonusHours,
   typeAUnitGroupKeys,
 } from "@/domain/schedule/typeABonusAllocation";
+import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import {
@@ -417,16 +419,24 @@ export async function DELETE(request: NextRequest) {
             .filter((schedule) => isTypeABonusService(schedule.service))
             .flatMap((schedule) => [shiftDate(schedule.date, -1), schedule.date, shiftDate(schedule.date, 1)]),
         )].sort();
-        const groupSnap = await transaction.get(
-          db.collection("schedules")
-            .where("date", ">=", groupDates[0])
-            .where("date", "<=", groupDates.at(-1)!),
-        );
+        // 가산 캡 그룹 키가 `근무자|날짜`라 형제는 반드시 이 근무자들 안에 있다 →
+        // 날짜 범위만으로 조직 전체를 읽지 않고 근무자 축으로 좁힌다(POST 경로와 같은 원칙).
+        const groupWorkerIds = collectTypeAWorkerIds(schedules);
+        const groupDocs = new Map<string, Schedule>();
+        for (const chunk of chunkForInQuery(groupWorkerIds)) {
+          const chunkSnap = await transaction.get(
+            db.collection("schedules")
+              .where("workerId", "in", chunk)
+              .where("date", ">=", groupDates[0])
+              .where("date", "<=", groupDates.at(-1)!),
+          );
+          chunkSnap.docs.forEach((doc) => groupDocs.set(doc.id, mapScheduleDoc(doc)));
+        }
         // 자정 넘김 세그먼트가 그룹 마지막 날의 익일까지 걸칠 수 있으므로 +1일 공휴일도 읽는다.
         const holidaySet = await readHolidaySet(
           transaction, db, groupDates.flatMap((date) => [date, shiftDate(date, 1)]),
         );
-        const members = groupSnap.docs.map(mapScheduleDoc).filter((schedule) =>
+        const members = [...groupDocs.values()].filter((schedule) =>
           !deletedIds.has(schedule.id) &&
           isTypeABonusService(schedule.service) &&
           typeAUnitGroupKeys(schedule).some((key) => typeAGroupKeys.has(key)),

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   filterMonthlyUsageBefore,
+  monthlyUsageFetchRange,
   monthlyUsageToSchedules,
   summarizeMonthlyUsage,
 } from "./monthlyUsage";
@@ -97,6 +98,63 @@ describe("요약 → 합성 근무 왕복이 이월 계산 결과를 보존한�
     expect(fromSummary.usedSoFar).toBeCloseTo(fromRaw.usedSoFar, 5);
     // 전년도 12/31 시작분(2h)은 빠지고 1/1 이후 8h + 1월 5h만 잡힌다.
     expect(fromSummary.usedSoFar).toBeCloseTo(13, 5);
+  });
+});
+
+describe("월별 분할 조립 = 창 전체 한 번 계산 (reportCache 월 단위 캐시의 안전망)", () => {
+  // 서버 캐시가 monthlyUsage를 연 1건에서 월 13건으로 쪼갰다. 쪼갠 결과를 이어 붙인 값이
+  // 창 전체를 한 번에 계산한 값과 **완전히 같아야** 이월·연간 한도 숫자가 바뀌지 않는다.
+  const WINDOW_START = "2025-12-01";
+  const MONTHS: Array<{ key: string; year: number; month: number }> = [
+    { key: "2025-12", year: 2025, month: 12 },
+    ...Array.from({ length: 12 }, (_, index) => ({
+      key: `2026-${String(index + 1).padStart(2, "0")}`, year: 2026, month: index + 1,
+    })),
+  ];
+
+  /** reportCache.computeMonthlyUsageForMonth와 같은 규칙으로 월별 계산 후 이어 붙인다. */
+  function assembleByMonth(all: Schedule[], holidaySet: Set<string>) {
+    return MONTHS.flatMap(({ key, year, month }) => {
+      const { from, to } = monthlyUsageFetchRange(year, month, WINDOW_START);
+      const slice = all.filter((s) => s.date >= from && s.date <= to);
+      return summarizeMonthlyUsage(slice, holidaySet).filter((entry) => entry.month === key);
+    });
+  }
+
+  function assembleWholeWindow(all: Schedule[], holidaySet: Set<string>) {
+    const windowed = all.filter((s) => s.date >= WINDOW_START && s.date <= "2026-12-31");
+    const keys = new Set(MONTHS.map((m) => m.key));
+    // 창 전체 계산은 12/31 자정 넘김 때문에 창 밖(2027-01) 항목도 만든다 — 그건 소비처가 버린다.
+    return summarizeMonthlyUsage(windowed, holidaySet).filter((entry) => keys.has(entry.month));
+  }
+
+  it("월 경계 자정 넘김·연말 자정 넘김을 포함해 동일한 결과를 낸다", () => {
+    const holidaySet = new Set(["2026-01-01", "2026-03-01"]);
+    const all = [
+      // 창 시작 이전 — 두 방식 모두 읽지 않는다.
+      schedule({ id: "before", date: "2025-11-30", startTime: "22:00", endTime: "08:00", isOvernightEnd: true, hours: 10 }),
+      // 연말 자정 넘김 — 2025-12와 2026-01 양쪽에 나뉜다.
+      schedule({ id: "ny", date: "2025-12-31", startTime: "22:00", endTime: "08:00", isOvernightEnd: true, hours: 10 }),
+      // 월 경계 자정 넘김(1월 말 → 2월).
+      schedule({ id: "janEnd", date: "2026-01-31", startTime: "21:00", endTime: "06:00", isOvernightEnd: true, hours: 9 }),
+      // 월 중간 자정 넘김 — 한 달 안에서만 나뉜다.
+      schedule({ id: "mid", date: "2026-03-10", startTime: "23:00", endTime: "07:00", isOvernightEnd: true, hours: 8 }),
+      // 평범한 근무 여러 건 + 다른 대상자·서비스.
+      schedule({ id: "p1", date: "2026-02-14", hours: 3 }),
+      schedule({ id: "p2", clientId: "c2", service: "자부담", date: "2026-02-14", hours: 2, bonusHours: 1 }),
+      schedule({ id: "p3", clientId: "c2", service: "돌봄코치", date: "2026-12-31", hours: 4 }),
+      // 12/31 자정 넘김 — 창 밖(2027-01) 몫이 생기는 경우.
+      schedule({ id: "yearEnd", date: "2026-12-31", startTime: "22:00", endTime: "08:00", isOvernightEnd: true, hours: 10 }),
+    ];
+
+    expect(assembleByMonth(all, holidaySet)).toEqual(assembleWholeWindow(all, holidaySet));
+  });
+
+  it("창의 첫 달은 창 시작 이전으로 넘어가지 않는다", () => {
+    // 이 규칙이 없으면 2025-11-30 시작 근무가 새로 잡혀 이월 숫자가 달라진다.
+    expect(monthlyUsageFetchRange(2025, 12, WINDOW_START).from).toBe("2025-12-01");
+    // 창 중간 달은 전월 말일까지 읽는다.
+    expect(monthlyUsageFetchRange(2026, 2, WINDOW_START)).toEqual({ from: "2026-01-31", to: "2026-02-28" });
   });
 });
 

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { STAFF_ATTENDANCE_TYPE_LABELS } from "@/constants";
-import { subscribeAllUsers } from "@/services/settings.service";
+import { subscribeAdminAndStaffUsers } from "@/services/settings.service";
 import { hasAnyRole } from "@/domain/access/roles";
 import {
   deleteStaffAttendance,
@@ -49,7 +49,8 @@ export function StaffAttendancePanel() {
   const [entDirty, setEntDirty] = useState(false);
   const [entSaving, setEntSaving] = useState(false);
 
-  useEffect(() => subscribeAllUsers(setUsers), []);
+  // 근태는 관리자·사회복지사만 대상이라 그 역할만 구독한다(전체 users 130건 → 수십 건).
+  useEffect(() => subscribeAdminAndStaffUsers(setUsers), []);
   useEffect(() => subscribeStaffLeaveEntitlements(setEntitlements), []);
 
   useEffect(

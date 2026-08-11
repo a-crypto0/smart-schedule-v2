@@ -30,7 +30,8 @@
     "release:verify:production": "node scripts/release-verify.js --target=production",
     "test:e2e:local": "node scripts/run-playwright.js test tests/e2e/critical-pages.spec.js --config=playwright.config.js",
     "test:e2e:remote": "node scripts/run-playwright.js test tests/e2e/critical-pages.spec.js --config=playwright.remote.config.js",
-    "test:a11y": "node scripts/run-playwright.js test tests/e2e/a11y.spec.js --config=playwright.remote.config.js"
+    "test:a11y": "node scripts/run-playwright.js test tests/e2e/a11y.spec.js --config=playwright.remote.config.js",
+    "measure:read-budget": "node scripts/measure-read-budget.js"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -15,7 +15,31 @@ import {
   monthPrefixOf,
   splitHoursByMonth,
 } from "@/domain/schedule/monthlyAttribution";
+import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
 import type { Schedule } from "@/types";
+
+/**
+ * 한 달(`year`-`month`)분 요약을 만들려면 읽어야 하는 날짜 범위.
+ *
+ * 자정 넘김 근무는 시작일과 그 다음 날에 시간이 나뉘고, 하나의 근무는 자정을 한 번만
+ * 넘으므로 **어떤 달에 귀속되는 근무는 그 달에 시작했거나 전월 말일에 시작한 것뿐**이다
+ * → 앞으로 딱 1일만 더 읽으면 충분하다.
+ *
+ * `windowStart`를 주면 그보다 앞으로는 나가지 않는다 — 여러 달을 이어 붙일 때
+ * 창 전체를 한 번에 계산한 결과와 문서 집합을 정확히 일치시키는 데 쓴다.
+ */
+export function monthlyUsageFetchRange(
+  year: number,
+  month: number,
+  windowStart?: string,
+): { from: string; to: string } {
+  const { from, to } = getMonthRange(year, month);
+  const contextFrom = shiftDate(from, -1);
+  return {
+    from: windowStart !== undefined && contextFrom < windowStart ? windowStart : contextFrom,
+    to,
+  };
+}
 
 export interface MonthlyUsageEntry {
   clientId: string;

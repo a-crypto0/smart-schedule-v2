@@ -40,6 +40,25 @@ export function collectTypeAGroupKeys(
   return keys;
 }
 
+/**
+ * 재배분 대상 그룹에 속할 수 있는 **근무자 id 목록**.
+ *
+ * 그룹 키가 `근무자|날짜`이므로 재배분 형제는 반드시 이 근무자들 중 하나에 속한다 →
+ * 서버가 형제를 찾을 때 조직 전체가 아니라 이 축으로만 읽으면 결과가 같다.
+ * 판정 규칙(활동지원·자부담만, 공백 근무자 제외)은 `collectTypeAGroupKeys`와 동일하게 유지한다.
+ */
+export function collectTypeAWorkerIds(
+  schedules: Array<Pick<Schedule, "workerId" | "service">>,
+): string[] {
+  const workerIds = new Set<string>();
+  for (const schedule of schedules) {
+    if (!isTypeABonusService(schedule.service)) continue;
+    if (isVacantWorkerId(schedule.workerId)) continue;
+    workerIds.add(schedule.workerId);
+  }
+  return [...workerIds];
+}
+
 /** 재배분 결과 저장값과 달라진 기존 문서의 bonusHours 갱신 목록 (감사 로그용 원본 포함) */
 export function diffTypeASiblingBonusHours(
   members: Schedule[],

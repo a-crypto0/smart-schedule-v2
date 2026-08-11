@@ -3,6 +3,7 @@ import { getApps, initializeApp } from "firebase/app";
 import { getAuth, connectAuthEmulator } from "firebase/auth";
 import {
   type Firestore,
+  CACHE_SIZE_UNLIMITED,
   getFirestore,
   initializeFirestore,
   connectFirestoreEmulator,
@@ -18,8 +19,15 @@ import {
 const USE_EMULATOR = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === "1";
 // 영속 캐시는 읽기 비용 절감의 핵심이라 기본 활성화한다.
 // 공유 PC 등 잔존 데이터가 문제되는 배포는 NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0으로 끈다.
-// (로그아웃 시 auth-context가 IndexedDB 캐시를 비운다.)
+// (그런 배포는 NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1도 함께 켜서 로그아웃 시 캐시를 비운다.)
 const USE_PERSISTENT_CACHE = process.env.NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE !== "0";
+/**
+ * 로그아웃 시 IndexedDB 캐시를 비울지 — **기본 꺼짐**(opt-in).
+ *
+ * 캐시를 비우면 재로그인마다 모든 리스너 결과를 전량 재읽기하므로 일일 읽기량이 크게 늘어난다.
+ * 개인 기기 위주 운영에서는 비울 이유가 없어 기본을 유지로 두고, 공유 PC 배포만 켠다.
+ */
+const CLEAR_CACHE_ON_LOGOUT = process.env.NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT === "1";
 const AUTH_EMULATOR_HOST = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099";
 const FIRESTORE_EMULATOR_HOST = process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8085";
 
@@ -60,7 +68,12 @@ function createDb(): Firestore {
   try {
     return initializeFirestore(app, {
       localCache: USE_PERSISTENT_CACHE
-        ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        ? persistentLocalCache({
+            tabManager: persistentMultipleTabManager(),
+            // 기본 상한 40MB는 근무 수만 건 규모에 부족해 LRU 축출이 일어나고,
+            // 축출된 문서는 다음 조회에서 서버 재읽기(=재과금)가 된다. 상한을 없앤다.
+            cacheSizeBytes: CACHE_SIZE_UNLIMITED,
+          })
         : memoryLocalCache(),
     });
   } catch {
@@ -76,9 +89,13 @@ export const db = createDb();
  * clearIndexedDbPersistence는 terminate 이후에만 호출할 수 있고, terminate한 인스턴스는
  * 다시 쓸 수 없다 → 호출부는 이 함수 뒤에 하드 내비게이션으로 앱을 새로 띄워야 한다.
  * 메모리 캐시 모드이거나 다른 탭이 열려 있으면 실패할 수 있는데, 그때는 조용히 넘어간다.
+ *
+ * `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`이 아닐 때는 **아무것도 하지 않는다** —
+ * 캐시를 유지해 재로그인 시 전량 재읽기를 피하는 것이 기본 동작이다.
  */
 export async function clearFirestoreCache(): Promise<void> {
   if (typeof window === "undefined" || !USE_PERSISTENT_CACHE) return;
+  if (!CLEAR_CACHE_ON_LOGOUT) return;
   try {
     await terminate(db);
     await clearIndexedDbPersistence(db);

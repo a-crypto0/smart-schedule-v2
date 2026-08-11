@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/Button";
 import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import {
+  fetchCareCoachAnnualSchedulesForClients,
   fetchSchedulesByDateRangeForUser,
-  fetchSchedulesForYearValidation,
+  fetchSchedulesForMonthValidation,
   saveSchedulesBatch,
 } from "@/services/schedule.service";
 import toast from "react-hot-toast";
@@ -43,7 +44,8 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
     setLoading(true);
     Promise.all([
       fetchSchedulesByDateRangeForUser(`${prevPrefix}-01`, `${prevPrefix}-31`, user, validationScope),
-      fetchSchedulesForYearValidation(year, user, validationScope),
+      // 충돌 검사는 대상 월만 필요하다 — 연간 한도는 적용 시점에 대상자별로 따로 읽는다.
+      fetchSchedulesForMonthValidation(year, month, user, validationScope),
     ])
       .then(([source, validation]) => {
         if (!active) return;
@@ -57,7 +59,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [prevPrefix, year, user, validationScope]);
+  }, [prevPrefix, year, month, user, validationScope]);
 
   // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력 필터)의 근무만 복사
   const filteredSource = useMemo(
@@ -98,6 +100,13 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
       const plannedSchedules = [...validationSchedules];
       const scheduleItems: Array<Omit<Schedule, "id">> = [];
 
+      // 돌봄코치 연간 한도는 월 데이터로는 판정할 수 없어 관여 대상자만 따로 읽는다.
+      // (복사할 돌봄코치 근무가 없으면 조회가 아예 나가지 않는다.)
+      const annualPool = await fetchCareCoachAnnualSchedulesForClients(
+        year,
+        plan.items.filter(({ source }) => source.service === "돌봄코치").map(({ source }) => source.clientId),
+      );
+
       for (const { source, targetDate } of plan.items) {
         const calc = calcWork(
           {
@@ -122,8 +131,8 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         if (source.service === "돌봄코치") {
           const client = clients.find((c) => c.id === source.clientId);
           const annualLimit = client?.돌봄코치AnnualLimit ?? 240;
-          const usedHours = plannedSchedules
-            .filter((s) => s.clientId === source.clientId && s.service === "돌봄코치" && s.date.startsWith(`${year}-`))
+          const usedHours = annualPool
+            .filter((s) => s.clientId === source.clientId && s.date.startsWith(`${year}-`))
             .reduce((sum, s) => sum + (s.hours ?? 0), 0);
           if (usedHours + calc.effectiveHours > annualLimit) {
             throw new Error(`${source.clientName} 돌봄코치 연간 ${annualLimit}시간 한도를 초과합니다.`);
@@ -149,7 +158,10 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           updatedAt: now,
         };
         scheduleItems.push(scheduleData);
-        plannedSchedules.push({ id: `planned-copy-${source.id}-${targetDate}`, ...scheduleData });
+        const planned = { id: `planned-copy-${source.id}-${targetDate}`, ...scheduleData };
+        plannedSchedules.push(planned);
+        // 같은 배치 안의 돌봄코치 근무도 연간 누계에 반영해야 한다(한 번에 여러 건 복사).
+        if (source.service === "돌봄코치") annualPool.push(planned);
       }
 
       await saveSchedulesBatch(scheduleItems);
