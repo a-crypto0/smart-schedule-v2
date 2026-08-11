@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { subscribeClients, subscribeAllUsers } from "@/services/settings.service";
-import { subscribePatterns } from "@/services/pattern.service";
+import { countUsers, subscribeClients, subscribePendingApprovalUsers } from "@/services/settings.service";
+import { countPatterns } from "@/services/pattern.service";
 import { subscribeHolidaysByYear } from "@/services/holiday.service";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { subscribeMonthlyRate } from "@/services/monthly-rate.service";
-import type { AppUser, Client, Holiday, MonthlyRateSheet, Pattern, UnitPrice } from "@/types";
+import type { AppUser, Client, Holiday, MonthlyRateSheet, UnitPrice } from "@/types";
 
 /**
  * 설정 개요(관리자 진입 랜딩).
@@ -75,16 +75,36 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
   const [clients, setClients] = useState<Client[]>([]);
-  const [users, setUsers] = useState<AppUser[]>([]);
-  const [patterns, setPatterns] = useState<Pattern[]>([]);
+  // 개요는 계정·패턴의 **숫자만** 쓴다. 예전에는 users·patterns 컬렉션을 통째로 구독해
+  // 정수 몇 개를 위해 260건 가까이 읽었다 → 집계 쿼리(문서당 과금 없음)로 바꿨다.
+  const [userCounts, setUserCounts] = useState<{ total: number; active: number } | null>(null);
+  const [patternCounts, setPatternCounts] = useState<{ total: number; active: number } | null>(null);
+  const [pendingUsers, setPendingUsers] = useState<AppUser[]>([]);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [prices, setPrices] = useState<UnitPrice[]>([]);
   const [payrollSheet, setPayrollSheet] = useState<MonthlyRateSheet | null>(null);
-  const [loaded, setLoaded] = useState({ clients: false, users: false, holidays: false, prices: false, payroll: false });
+  const [loaded, setLoaded] = useState({
+    clients: false, counts: false, pending: false, holidays: false, prices: false, payroll: false,
+  });
 
   useEffect(() => subscribeClients((v) => { setClients(v); setLoaded((l) => ({ ...l, clients: true })); }), []);
-  useEffect(() => subscribeAllUsers((v) => { setUsers(v); setLoaded((l) => ({ ...l, users: true })); }), []);
-  useEffect(() => subscribePatterns(setPatterns), []);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([countUsers(), countPatterns()])
+      .then(([users, patterns]) => {
+        if (!active) return;
+        setUserCounts(users);
+        setPatternCounts(patterns);
+      })
+      .catch(() => { /* 카드 숫자는 없으면 "-"로 표시한다 */ })
+      .finally(() => { if (active) setLoaded((l) => ({ ...l, counts: true })); });
+    return () => { active = false; };
+  }, []);
+  // 승인 대기는 "지금 처리할 일"이라 실시간으로 본다 — 보통 0건이라 구독 비용이 사실상 없다.
+  useEffect(() => subscribePendingApprovalUsers((v) => {
+    setPendingUsers(v);
+    setLoaded((l) => ({ ...l, pending: true }));
+  }), []);
   // 개요 카드는 올해 공휴일 건수만 쓰므로 전체 컬렉션 대신 해당 연도만 구독한다.
   useEffect(() => subscribeHolidaysByYear(year, (v) => { setHolidays(v); setLoaded((l) => ({ ...l, holidays: true })); }), [year]);
   useEffect(() => subscribeUnitPricesByYear(year, (v) => { setPrices(v); setLoaded((l) => ({ ...l, prices: true })); }), [year]);
@@ -93,18 +113,18 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
     [year, month],
   );
 
-  const activeAccounts = users.filter((u) => u.isActive).length;
-  const activePatterns = patterns.filter((p) => p.isActive).length;
   const thisYearHolidays = holidays.filter((h) => h.date.startsWith(String(year))).length;
 
   // "지금 처리할 일" — 첫 스냅샷 전에는 오탐을 피하기 위해 숨긴다
   const actionItems = useMemo(() => {
     const items: { key: string; text: string; actionLabel: string; tab: string }[] = [];
-    if (loaded.users) {
-      const pending = users.filter((u) => u.approvalStatus === "pending").length;
-      if (pending > 0) {
-        items.push({ key: "pending", text: `가입 승인 대기 ${pending}명이 있습니다.`, actionLabel: "승인하기", tab: "accounts" });
-      }
+    if (loaded.pending && pendingUsers.length > 0) {
+      items.push({
+        key: "pending",
+        text: `가입 승인 대기 ${pendingUsers.length}명이 있습니다.`,
+        actionLabel: "승인하기",
+        tab: "accounts",
+      });
     }
     if (loaded.clients) {
       const unassigned = clients.filter((c) => c.isActive !== false && (c.assignedStaffIds?.length ?? 0) === 0).length;
@@ -142,7 +162,7 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
       });
     }
     return items;
-  }, [loaded, users, clients, thisYearHolidays, payrollSheet, prices.length, year, month]);
+  }, [loaded, pendingUsers.length, clients, thisYearHolidays, payrollSheet, prices.length, year, month]);
 
   return (
     <div className="space-y-6">
@@ -178,8 +198,8 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
         />
         <OverviewCard
           label="활성 패턴"
-          value={activePatterns}
-          sub={`/ ${patterns.length}`}
+          value={patternCounts?.active ?? "-"}
+          sub={patternCounts ? `/ ${patternCounts.total}` : ""}
           onClick={() => onNavigate("patterns")}
         />
         <OverviewCard
@@ -193,8 +213,8 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
       <GroupSection label="인사">
         <OverviewCard
           label="활성 계정"
-          value={activeAccounts}
-          sub={`/ ${users.length}`}
+          value={userCounts?.active ?? "-"}
+          sub={userCounts ? `/ ${userCounts.total}` : ""}
           onClick={() => onNavigate("accounts")}
         />
         <OverviewCard label="근태" hint="연차·병가 관리" onClick={() => onNavigate("attendance")} />

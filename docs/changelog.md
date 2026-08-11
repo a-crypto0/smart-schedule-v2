@@ -7,6 +7,29 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## Firestore 읽기 3차 최적화 (claude/free-read-limit-exceeded-nbd2wm)
+
+실사용자 1~10명인데 무료 한도 50,000 읽기/일을 초과했다. 원인은 사용자 수가 아니라
+**동작 1회당 읽기량** — 남아 있던 무스코프 13개월 스캔 3종이었다.
+역할별 진단(admin ≈ coach > staff > worker)과 조치 상세는
+`docs/deployment/firestore-free-tier-optimization.md`의 "3차 최적화" 절에 있다.
+
+- **S2 돌봄코치 연간 검증**: `fetchSchedulesForYearValidation`(무필터 1년치) →
+  `fetchCareCoachAnnualSchedules(year, clientId)`. 서버가 이미 쓰던 쿼리를 미러링.
+  패널 2곳은 충돌 검사(월 범위)와 연간 한도(대상자별)로 분리. 25,000~45,000 → 수십 건.
+- **S1 이월 요약**: `monthlyUsage` 캐시를 연 1건 → 월 13건으로 분할해 무효화 입도를 월로 낮췄다.
+  `through` 파라미터로 편집 중인 당월을 조립에서 제외 → 당월 저장이 캐시를 깨지 않는다.
+  `monthlyUsageFetchRange`로 문서 집합을 기존과 동일하게 유지(숫자 불변, 테스트로 고정).
+- **S3 삭제 형제 재배분**: 무필터 날짜 범위 → 근무자 축(`collectTypeAWorkerIds`).
+  가산 캡 그룹 키가 `근무자|날짜`라 무손실. POST에만 있던 스코프화를 DELETE에도 맞췄다.
+- **캐시 수명**: 로그아웃 시 IndexedDB 삭제를 `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1` opt-in으로
+  전환(개인 기기 위주 운영), `cacheSizeBytes: CACHE_SIZE_UNLIMITED`로 LRU 축출 방지.
+- **구독 정리**: `useValidationClientScope`로 재구독 재과금 차단(2차 누락분), 설정 개요의
+  `users`·`patterns` 전체 구독 → 집계 쿼리(`countUsers`/`countPatterns`), 근태 패널 →
+  `subscribeAdminAndStaffUsers`, 공휴일 관리 → 연도 선택 + 연도별 구독,
+  점검 플래그 10초 TTL 캐시(모든 `/api/*` 호출당 1읽기 제거).
+- 신규 진단 도구 `npm run measure:read-budget`. 신규 인덱스 없음(배포 순서 위험 없음).
+
 ## 최근 통합 (claude/gifted-volta-l7HpC → master, 2026-06-09)
 
 codex hardening(서버 API·감사로그·근태·급여 등)을 기준(master)으로 두고, 아래 고유 개선을 추가 병합:

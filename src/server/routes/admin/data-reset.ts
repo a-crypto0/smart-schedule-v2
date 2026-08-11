@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { FieldValue } from "@/server/firebase/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
-import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
+import { getAdminDb, invalidateMaintenanceFlagCache, requireAdmin } from "@/server/firebase/admin";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import {
   buildDataResetAuditLog,
@@ -81,6 +81,8 @@ export async function POST(request: NextRequest) {
         updatedAt: startedAt,
       });
     });
+    // 점검 플래그는 짧은 TTL로 캐시된다 — 상태를 바꿀 때마다 이 인스턴스의 캐시를 비운다.
+    invalidateMaintenanceFlagCache();
 
     for (let index = startIndex; index < RESET_COLLECTIONS.length; index += 1) {
       const collection = RESET_COLLECTIONS[index];
@@ -123,6 +125,7 @@ export async function POST(request: NextRequest) {
       timestamp: completedAt,
     }));
     await finalBatch.commit();
+    invalidateMaintenanceFlagCache();
 
     return NextResponse.json({ success: true, operationId, resumed, deletedCounts });
   } catch (error) {
@@ -151,6 +154,7 @@ export async function POST(request: NextRequest) {
           timestamp: failedAt,
         }));
         await failureBatch.commit();
+        invalidateMaintenanceFlagCache();
       } catch (failureStateError) {
         console.error("Failed to persist data reset failure state", failureStateError);
       }

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  getOrComputeMonthlyUsage,
   monthKeysFromCurrentAndPrevious,
   monthKeysFromDates,
+  monthlyUsageWindow,
   yearKeysFromDates,
 } from "@/server/cache/reportCache";
+import type { Firestore } from "@/server/firebase/firestore";
 
 describe("report cache source keys", () => {
   it("deduplicates month and year keys", () => {
@@ -16,5 +19,179 @@ describe("report cache source keys", () => {
   it("invalidates both previous and current months when a shift moves", () => {
     expect(monthKeysFromCurrentAndPrevious(["2026-07-01"], ["2026-06-30"]))
       .toEqual(["2026-07", "2026-06"]);
+  });
+});
+
+// ── monthlyUsage 월 단위 캐시 ────────────────────────────────────────────
+// 이 캐시가 연 1건이던 시절에는 연중 아무 근무 1건만 저장해도 창 전체(13개월)가
+// 무효화되어 다음 조회가 13개월을 다시 스캔했다. 아래 테스트가 "저장한 달만
+// 다시 읽는다"를 고정한다 — 이게 깨지면 무료 한도 초과가 재발한다.
+
+type StoredDoc = Record<string, unknown> | undefined;
+
+interface FakeState {
+  /** `schedules` 컬렉션에 나간 날짜 범위 조회 기록 — 읽기량 검증의 핵심. */
+  scheduleQueries: Array<{ from: string; to: string }>;
+  /** `holidays` 조회 횟수 — 달마다 중복으로 나가지 않아야 한다. */
+  holidayQueries: number;
+  /** 캐시에 기록된 문서 id 목록. */
+  cacheWrites: string[];
+}
+
+function makeFakeDb(seed: {
+  reportSources?: Record<string, { version: number }>;
+  reportCaches?: Record<string, Record<string, unknown>>;
+}): { db: Firestore; state: FakeState } {
+  const reportSources = seed.reportSources ?? {};
+  const reportCaches: Record<string, Record<string, unknown>> = { ...(seed.reportCaches ?? {}) };
+  const state: FakeState = { scheduleQueries: [], holidayQueries: 0, cacheWrites: [] };
+
+  const snapshotOf = (collection: string, id: string) => ({
+    id,
+    data: (): StoredDoc => (collection === "reportSources" ? reportSources[id] : reportCaches[id]),
+  });
+
+  const docRef = (collection: string, id: string) => ({
+    __collection: collection,
+    id,
+    set: async (payload: Record<string, unknown>) => {
+      reportCaches[id] = payload;
+      state.cacheWrites.push(id);
+    },
+  });
+
+  // where(...)를 몇 번 이어 붙여도 되는 최소 쿼리 빌더. 범위만 기록하고 빈 결과를 준다
+  // (여기서 검증하는 것은 "무엇을 읽었는가"이지 집계 결과가 아니다 —
+  //  집계 동일성은 domain/schedule/monthlyUsage.test.ts가 담당한다).
+  const queryBuilder = (collection: string, bounds: { from?: string; to?: string }) => ({
+    where(field: unknown, op: string, value: string) {
+      const next = { ...bounds };
+      if (op === ">=") next.from = value;
+      if (op === "<=") next.to = value;
+      return queryBuilder(collection, next);
+    },
+    get: async () => {
+      if (collection === "schedules") {
+        state.scheduleQueries.push({ from: bounds.from ?? "", to: bounds.to ?? "" });
+      }
+      if (collection === "holidays") state.holidayQueries += 1;
+      return { docs: [] as Array<{ id: string; data(): StoredDoc }> };
+    },
+  });
+
+  const db = {
+    collection: (name: string) => ({
+      ...queryBuilder(name, {}),
+      doc: (id: string) => docRef(name, id),
+    }),
+    getAll: async (...refs: Array<{ __collection: string; id: string }>) =>
+      refs.map((ref) => snapshotOf(ref.__collection, ref.id)),
+  };
+
+  return { db: db as unknown as Firestore, state };
+}
+
+/** 소스 버전이 전부 0인 상태에서 유효한(히트하는) 월 캐시 문서. */
+function freshMonthCache(year: number, key: string) {
+  return {
+    scope: "monthlyUsage",
+    entries: [],
+    schemaVersion: 2,
+    sourceVersions: {
+      [`schedules-${key}`]: 0,
+      [`holidays-${year - 1}`]: 0,
+      [`holidays-${year}`]: 0,
+    },
+  };
+}
+
+function allFreshCaches(year: number): Record<string, Record<string, unknown>> {
+  return Object.fromEntries(
+    monthlyUsageWindow(year).map(({ key }) => [`monthlyUsage-${key}`, freshMonthCache(year, key)]),
+  );
+}
+
+describe("getOrComputeMonthlyUsage — 월 단위 무효화", () => {
+  it("창은 전년도 12월 + 당해 12개월이다", () => {
+    const keys = monthlyUsageWindow(2026).map(({ key }) => key);
+    expect(keys[0]).toBe("2025-12");
+    expect(keys).toHaveLength(13);
+    expect(keys.at(-1)).toBe("2026-12");
+  });
+
+  it("모든 달 캐시가 유효하면 schedules를 한 번도 읽지 않는다", async () => {
+    const { db, state } = makeFakeDb({ reportCaches: allFreshCaches(2026) });
+
+    await getOrComputeMonthlyUsage(db, 2026, false);
+
+    expect(state.scheduleQueries).toEqual([]);
+    expect(state.cacheWrites).toEqual([]);
+  });
+
+  it("한 달 소스만 바뀌면 그 달만 다시 읽는다 (나머지 12개월은 캐시 유지)", async () => {
+    const { db, state } = makeFakeDb({
+      reportCaches: allFreshCaches(2026),
+      reportSources: { "schedules-2026-03": { version: 1 } },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, false);
+
+    // 3월분 한 번만 — 전월 말일 컨텍스트 1일을 포함한 범위.
+    expect(state.scheduleQueries).toEqual([{ from: "2026-02-28", to: "2026-03-31" }]);
+    expect(state.cacheWrites).toEqual(["monthlyUsage-2026-03"]);
+  });
+
+  it("공휴일이 바뀌면 창 전체가 다시 계산된다", async () => {
+    const { db, state } = makeFakeDb({
+      reportCaches: allFreshCaches(2026),
+      reportSources: { "holidays-2026": { version: 1 } },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, false);
+
+    expect(state.scheduleQueries).toHaveLength(13);
+  });
+
+  it("through를 주면 그 달 이후는 캐시도 계산도 건드리지 않는다", async () => {
+    // 당월(6월)을 편집하는 중 — 6월 소스가 바뀌어도 이월 응답은 영향을 받지 않아야 한다.
+    const { db, state } = makeFakeDb({
+      reportCaches: allFreshCaches(2026),
+      reportSources: { "schedules-2026-06": { version: 1 }, "schedules-2026-09": { version: 1 } },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, false, 6);
+
+    expect(state.scheduleQueries).toEqual([]);
+    expect(state.cacheWrites).toEqual([]);
+  });
+
+  it("창의 첫 달은 창 시작 이전을 읽지 않는다", async () => {
+    const { db, state } = makeFakeDb({
+      reportCaches: allFreshCaches(2026),
+      reportSources: { "schedules-2025-12": { version: 1 } },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, false);
+
+    expect(state.scheduleQueries).toEqual([{ from: "2025-12-01", to: "2025-12-31" }]);
+  });
+
+  it("forceRefresh는 캐시를 무시하고 전부 다시 계산한다", async () => {
+    const { db, state } = makeFakeDb({ reportCaches: allFreshCaches(2026) });
+
+    await getOrComputeMonthlyUsage(db, 2026, true);
+
+    expect(state.scheduleQueries).toHaveLength(13);
+    expect(state.cacheWrites).toHaveLength(13);
+  });
+
+  it("13개월을 함께 재계산해도 공휴일은 연도당 한 번만 읽는다", async () => {
+    // 달 처리는 병렬이라 프로미스를 메모하지 않으면 달마다 공휴일 조회가 중복된다.
+    const { db, state } = makeFakeDb({});
+
+    await getOrComputeMonthlyUsage(db, 2026, true);
+
+    // 전년도 + 당해, 딱 2건.
+    expect(state.holidayQueries).toBe(2);
   });
 });

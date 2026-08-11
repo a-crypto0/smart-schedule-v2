@@ -4,13 +4,18 @@
 import type { MonthlyUsageEntry } from "@/domain/schedule/monthlyUsage";
 import { getRequiredIdToken } from "./api-client";
 
+/**
+ * `throughMonth`는 "이 달 **이전**까지만 필요하다"는 뜻이다(이월은 전월까지만 쓴다).
+ * 넘기면 서버가 당월을 조립 대상에서 빼므로, 편집 중인 당월 저장이 캐시를 깨지 않는다.
+ */
 export async function fetchMonthlyUsage(
   year: number,
-  opts?: { refresh?: boolean },
+  opts?: { refresh?: boolean; throughMonth?: number },
 ): Promise<MonthlyUsageEntry[]> {
   const token = await getRequiredIdToken();
   const params = new URLSearchParams({ year: String(year) });
   if (opts?.refresh) params.set("refresh", "1");
+  if (opts?.throughMonth !== undefined) params.set("through", String(opts.throughMonth));
   const response = await fetch(`/api/reports/monthly-usage?${params.toString()}`, {
     headers: { Authorization: `Bearer ${token}` },
   });

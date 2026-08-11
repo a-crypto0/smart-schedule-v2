@@ -1,6 +1,7 @@
 // src/services/settings.service.ts
 import {
   collection,
+  getCountFromServer,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -178,12 +179,44 @@ export function subscribeAssignableWorkers(cb: (users: AppUser[]) => void): Unsu
   );
 }
 
+/**
+ * 관리자 + 사회복지사 (비활성 포함) — 근태 화면의 담당자 선택 목록용.
+ *
+ * 예전에는 `subscribeAllUsers`로 130건을 읽어 30건만 걸러 썼다. 비활성도 보여주는
+ * 토글이 있어 `isActive` 조건은 걸지 않는다(단일 `array-contains-any`라 복합 인덱스 불필요).
+ * 다른 역할 기반 구독과 같이 `roles` 배열을 기준으로 한다 —
+ * 모든 user 문서에 `roles`가 있어야 한다(rules의 `rolesOf()`도 같은 전제).
+ */
+export function subscribeAdminAndStaffUsers(cb: (users: AppUser[]) => void): Unsubscribe {
+  const q = query(collection(db, COLLECTIONS.USERS), where("roles", "array-contains-any", ["admin", "staff"]));
+  return onSnapshot(q,
+    (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
+    (err) => notifySubscriptionError("subscribeAdminAndStaffUsers", err),
+  );
+}
+
 export function subscribeAllUsers(cb: (users: AppUser[]) => void): Unsubscribe {
   const q = query(collection(db, COLLECTIONS.USERS), orderBy("name"));
   return onSnapshot(q,
     (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
     (err) => notifySubscriptionError("subscribeAllUsers", err)
   );
+}
+
+/**
+ * 계정 수(전체·활성)만 센다 — **문서를 읽지 않는다**.
+ *
+ * 집계 쿼리는 결과 문서 1,000건당 1회 읽기로 과금되므로 130건 구독이 2회 읽기가 된다.
+ * 개요 카드처럼 숫자만 필요한 곳에 쓴다(목록이 필요하면 구독 함수를 쓸 것).
+ * admin 전용 — firestore.rules의 `users` list는 admin에게만 전체를 허용한다.
+ */
+export async function countUsers(): Promise<{ total: number; active: number }> {
+  const users = collection(db, COLLECTIONS.USERS);
+  const [total, active] = await Promise.all([
+    getCountFromServer(users),
+    getCountFromServer(query(users, where("isActive", "==", true))),
+  ]);
+  return { total: total.data().count, active: active.data().count };
 }
 
 /**

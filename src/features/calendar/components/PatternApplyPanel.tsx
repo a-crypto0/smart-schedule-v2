@@ -4,7 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import { buildPatternBatchPlan, buildPatternDatePlan } from "@/domain/voucher/patternApply";
-import { fetchSchedulesForYearValidation, saveSchedulesBatch } from "@/services/schedule.service";
+import {
+  fetchCareCoachAnnualSchedulesForClients,
+  fetchSchedulesForMonthValidation,
+  saveSchedulesBatch,
+} from "@/services/schedule.service";
 import toast from "react-hot-toast";
 import type { AppUser, Pattern, Schedule, Client } from "@/types";
 
@@ -38,7 +42,8 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
   useEffect(() => {
     let active = true;
     setValidationLoading(true);
-    fetchSchedulesForYearValidation(year, user, validationScope)
+    // 충돌 검사는 대상 월만 필요하다 — 연간 한도는 적용 시점에 대상자별로 따로 읽는다.
+    fetchSchedulesForMonthValidation(year, month, user, validationScope)
       .then((items) => {
         if (active) setValidationSchedules(items);
       })
@@ -103,6 +108,13 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
       const plannedSchedules = [...validationSchedules];
       const scheduleItems: Array<Omit<Schedule, "id">> = [];
 
+      // 돌봄코치 연간 한도는 월 데이터로는 판정할 수 없어 관여 대상자만 따로 읽는다.
+      // (돌봄코치 패턴이 없으면 조회가 아예 나가지 않는다.)
+      const careCoachClientIds = patternInfos
+        .filter(({ pattern, okDates }) => checked.has(pattern.id) && pattern.service === "돌봄코치" && okDates.length > 0)
+        .map(({ pattern }) => pattern.clientId);
+      const annualPool = await fetchCareCoachAnnualSchedulesForClients(year, careCoachClientIds);
+
       for (const { pattern, okDates } of patternInfos) {
         if (!checked.has(pattern.id)) continue;
 
@@ -133,10 +145,9 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
           if (pattern.service === "돌봄코치") {
             const client = clients.find((entry) => entry.id === pattern.clientId);
             const annualLimit = client?.돌봄코치AnnualLimit ?? 240;
-            const usedHours = plannedSchedules
+            const usedHours = annualPool
               .filter((schedule) =>
                 schedule.clientId === pattern.clientId &&
-                schedule.service === "돌봄코치" &&
                 schedule.date.startsWith(`${year}-`)
               )
               .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
@@ -164,7 +175,10 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
             updatedAt: now,
           };
           scheduleItems.push(scheduleData);
-          plannedSchedules.push({ id: `planned-${pattern.id}-${date}`, ...scheduleData });
+          const planned = { id: `planned-${pattern.id}-${date}`, ...scheduleData };
+          plannedSchedules.push(planned);
+          // 같은 배치 안의 돌봄코치 근무도 연간 누계에 반영해야 한다(한 번에 여러 건 생성).
+          if (pattern.service === "돌봄코치") annualPool.push(planned);
         }
       }
 

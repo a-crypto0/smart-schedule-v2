@@ -13,9 +13,21 @@ function parseYear(searchParams: URLSearchParams): number {
 }
 
 /**
+ * `through`(1~12)는 "이 달 **이전**까지만 필요하다"는 뜻이다. 이월은 전월까지만 쓰므로
+ * 이 값을 주면 편집 중인 당월이 조립 대상에서 빠져 저장이 응답 캐시를 깨지 않는다.
+ */
+function parseThroughMonth(searchParams: URLSearchParams): number | undefined {
+  const raw = searchParams.get("through");
+  if (raw === null) return undefined;
+  const month = Number(raw);
+  if (!Number.isInteger(month) || month < 1 || month > 12) throw new Error("invalid-report-params");
+  return month;
+}
+
+/**
  * 이월 계산용 월별 사용량 요약.
  *
- * 캐시는 조직 전체 기준으로 1건만 계산하고, 응답은 호출자가 볼 수 있는 대상자로 좁힌다.
+ * 캐시는 조직 전체 기준으로 월별 1건씩 계산하고, 응답은 호출자가 볼 수 있는 대상자로 좁힌다.
  * (admin·coach는 전체, staff는 담당 대상자만 — 달력 가시성 규칙과 동일.)
  */
 export async function GET(request: NextRequest) {
@@ -27,9 +39,10 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const year = parseYear(searchParams);
     const forceRefresh = searchParams.get("refresh") === "1";
+    const throughMonth = parseThroughMonth(searchParams);
 
     const db = getAdminDb();
-    const entries = await getOrComputeMonthlyUsage(db, year, forceRefresh);
+    const entries = await getOrComputeMonthlyUsage(db, year, forceRefresh, throughMonth);
 
     if (canReadAllClients(user)) return NextResponse.json({ entries });
 

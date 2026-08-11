@@ -1,6 +1,7 @@
 // src/services/pattern.service.ts
 import {
   collection,
+  getCountFromServer,
   onSnapshot, query, where, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -83,6 +84,20 @@ export function subscribeActivePatterns(
     (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern))); },
     (err) => notifySubscriptionError("subscribeActivePatterns", err)
   );
+}
+
+/**
+ * 패턴 수(전체·활성)만 센다 — **문서를 읽지 않는다**.
+ * 개요 카드가 숫자 2개를 위해 patterns 전체를 구독하던 것을 집계 쿼리로 바꾼 것이다.
+ * (집계는 결과 1,000건당 1회 읽기로 과금된다.)
+ */
+export async function countPatterns(): Promise<{ total: number; active: number }> {
+  const patterns = collection(db, COLLECTIONS.PATTERNS);
+  const [total, active] = await Promise.all([
+    getCountFromServer(patterns),
+    getCountFromServer(query(patterns, where("isActive", "==", true))),
+  ]);
+  return { total: total.data().count, active: active.data().count };
 }
 
 export async function savePattern(

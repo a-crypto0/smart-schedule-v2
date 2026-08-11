@@ -230,8 +230,11 @@ export function useScenarioEditor(params: {
         schedulePersist(next);
       },
       fetchSchedulesForMutationDate: async (date) => fetchForRange(toDate(date, -1), toDate(date, 1)),
-      fetchSchedulesForYearValidation: async (yr) =>
-        (sessionRef.current?.snapshot ?? []).filter((s) => s.date.startsWith(`${yr}-`)) as Schedule[],
+      // 실제 경로와 같은 범위로 좁힌다(대상자 1명 + 돌봄코치) — 시나리오는 스냅샷 안에서 필터한다.
+      fetchCareCoachAnnualSchedules: async (yr, clientId) =>
+        (sessionRef.current?.snapshot ?? []).filter(
+          (s) => s.date.startsWith(`${yr}-`) && s.clientId === clientId && s.service === "돌봄코치",
+        ) as Schedule[],
     };
   }, [clients, workers, holidaySet, user, schedulePersist]);
 

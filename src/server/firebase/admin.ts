@@ -1,6 +1,6 @@
 import { getApps, initializeApp, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore } from "@/server/firebase/firestore";
+import { getFirestore, type Firestore } from "@/server/firebase/firestore";
 import { getUserRoles, hasAnyRole, hasRole, primaryRole } from "@/domain/access/roles";
 import type { UserRole } from "@/types";
 
@@ -35,6 +35,35 @@ export function getAdminDb() {
   return getFirestore(getAdminApp());
 }
 
+/**
+ * 점검 모드 플래그의 프로세스 내 캐시.
+ *
+ * `systemOperations/data-reset`은 1년에 몇 번 바뀌는 문서인데 **모든 `/api/*` 호출마다**
+ * 1회 읽기였다. 짧은 TTL로 웜 인스턴스의 반복 읽기를 없앤다.
+ *
+ * 트레이드오프: 초기화가 시작된 뒤 최대 TTL 동안 통과하는 요청이 있을 수 있다.
+ * 원래도 "검사 직후 플래그가 바뀌는" 경쟁은 존재했으므로 창의 크기만 유한하게 커진다 —
+ * 그래서 TTL을 초 단위로 짧게 잡는다.
+ */
+const MAINTENANCE_FLAG_TTL_MS = 10_000;
+let maintenanceFlagCache: { running: boolean; readAt: number } | null = null;
+
+async function isMaintenanceRunning(adminDb: Firestore): Promise<boolean> {
+  const now = Date.now();
+  if (maintenanceFlagCache && now - maintenanceFlagCache.readAt < MAINTENANCE_FLAG_TTL_MS) {
+    return maintenanceFlagCache.running;
+  }
+  const operation = await adminDb.collection("systemOperations").doc("data-reset").get();
+  const running = operation.data()?.status === "running";
+  maintenanceFlagCache = { running, readAt: now };
+  return running;
+}
+
+/** 데이터 초기화가 플래그를 바꾼 직후 같은 인스턴스가 낡은 값을 쓰지 않게 비운다. */
+export function invalidateMaintenanceFlagCache(): void {
+  maintenanceFlagCache = null;
+}
+
 export async function requireActiveUser(
   authorization: string | null,
   options: { allowMaintenance?: boolean } = {},
@@ -56,9 +85,8 @@ export async function requireActiveUser(
 
   const roles = getUserRoles(user);
   if (roles.length === 0) throw new Error("active-user-required");
-  if (!options.allowMaintenance) {
-    const operation = await adminDb.collection("systemOperations").doc("data-reset").get();
-    if (operation.data()?.status === "running") throw new Error("maintenance-mode");
+  if (!options.allowMaintenance && await isMaintenanceRunning(adminDb)) {
+    throw new Error("maintenance-mode");
   }
 
   return { uid: decoded.uid, name: user.name ?? decoded.uid, role: primaryRole(user)!, roles };

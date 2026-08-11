@@ -211,6 +211,37 @@ describe("DELETE /api/schedules", () => {
     expect(await listSchedules()).toHaveLength(0);
     expect(await countAudit("schedule.delete")).toBe(1);
   });
+
+  // 형제 재배분 조회는 예전에 날짜 범위만 걸어 센터 전체를 읽었다(근무자 1명 30건 삭제에
+  // 센터 한 달). 가산 캡 그룹 키가 `근무자|날짜`라 근무자 축으로 좁혀도 무손실인데,
+  // 좁히다가 형제를 못 찾으면 삭제로 풀린 가산이 복원되지 않는다 — 실제 돈이 줄어드는 회귀다.
+  it("근무자 축으로 좁혀 읽어도 삭제로 풀린 가산을 형제에게 복원한다", async () => {
+    await seedHoliday("2026-06-01");
+    await seedWorker("w2");
+    await seedClient("c2", { assignedStaffIds: ["w2", "staff-1"] });
+
+    // 같은 근무자·같은 날: 야간 활동지원이 가산 4h 캡을 채우고 자부담은 0이 된다.
+    await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true }]);
+    await post([{ date: "2026-06-01", clientId: "c1", service: "자부담", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    // 다른 근무자의 같은 날짜 근무 — 무필터 조회라면 함께 읽히던 "노이즈"다.
+    await post([{ date: "2026-06-01", clientId: "c2", service: "활동지원", workerId: "w2", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true }]);
+
+    const before = await listSchedules();
+    const activity = before.find((s) => s.workerId === "w1" && s.service === "활동지원")!;
+    const selfPayBefore = before.find((s) => s.service === "자부담")!;
+    const otherBefore = before.find((s) => s.workerId === "w2")!;
+    expect((selfPayBefore.bonusHours as number | undefined) ?? 0).toBe(0);
+
+    await del([activity.id]);
+
+    const after = await listSchedules();
+    const selfPayAfter = after.find((s) => s.service === "자부담")!;
+    const otherAfter = after.find((s) => s.workerId === "w2")!;
+    // 캡이 풀렸으므로 자부담 가산이 되살아난다.
+    expect((selfPayAfter.bonusHours as number | undefined) ?? 0).toBeGreaterThan(0);
+    // 다른 근무자의 근무는 캡을 공유하지 않으므로 그대로다.
+    expect(otherAfter.bonusHours).toBe(otherBefore.bonusHours);
+  });
 });
 
 describe("가산 일 4h 캡 — 활동지원 우선, 자부담 잔여", () => {

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import {
-  getApiKey, saveApiKey, subscribeHolidays,
+  getApiKey, saveApiKey, subscribeHolidaysByYear,
   fetchAndSaveHolidays, addHoliday, deleteHoliday,
 } from "@/services/holiday.service";
 import toast from "react-hot-toast";
@@ -15,15 +15,16 @@ export function HolidayPanel() {
   const [savedKey, setSavedKey] = useState("");
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [fetchYear, setFetchYear] = useState(new Date().getFullYear());
+  const [viewYear, setViewYear] = useState(new Date().getFullYear());
   const [loading, setLoading] = useState(false);
   const [newDate, setNewDate] = useState("");
   const [newName, setNewName] = useState("");
 
-  useEffect(() => {
-    getApiKey().then((k) => { setApiKey(k); setSavedKey(k); });
-    const unsub = subscribeHolidays(setHolidays);
-    return unsub;
-  }, []);
+  useEffect(() => { getApiKey().then((k) => { setApiKey(k); setSavedKey(k); }); }, []);
+
+  // 한 번에 한 연도만 구독한다 — 전체 컬렉션 구독은 운영 연차가 쌓일수록 읽기량이
+  // 선형으로 늘어난다(연도 선택으로 과거 연도도 그대로 조회·삭제할 수 있다).
+  useEffect(() => subscribeHolidaysByYear(viewYear, setHolidays), [viewYear]);
 
   const handleSaveKey = async () => {
     try {
@@ -70,8 +71,8 @@ export function HolidayPanel() {
 
   const sorted = [...holidays].sort((a, b) => a.date.localeCompare(b.date));
   const currentYear = new Date().getFullYear();
-  const thisYearHolidays = sorted.filter(h => h.date.startsWith(String(currentYear)));
-  const otherHolidays = sorted.filter(h => !h.date.startsWith(String(currentYear)));
+  // 선택 연도를 구독하므로 목록은 그 연도 것뿐이다.
+  const viewYearOptions = Array.from({ length: 7 }, (_, index) => currentYear + 1 - index);
 
   return (
     <div className="space-y-6">
@@ -165,12 +166,22 @@ export function HolidayPanel() {
 
       {/* Holiday List */}
       <div>
-        <h4 className="settings-label mb-2">
-          {currentYear}년 공휴일 ({thisYearHolidays.length}건)
-        </h4>
-        {thisYearHolidays.length > 0 ? (
+        <div className="mb-2 flex items-center gap-2">
+          <h4 className="settings-label">공휴일 ({sorted.length}건)</h4>
+          <select
+            value={viewYear}
+            onChange={(e) => setViewYear(Number(e.target.value))}
+            className="settings-select"
+            aria-label="조회 연도"
+          >
+            {viewYearOptions.map((y) => (
+              <option key={y} value={y}>{y}년</option>
+            ))}
+          </select>
+        </div>
+        {sorted.length > 0 ? (
           <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
-            {thisYearHolidays.map((h) => (
+            {sorted.map((h) => (
               <li key={h.date} className="flex items-center justify-between px-4 py-2.5 bg-card hover:bg-muted/30 transition-colors">
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-mono text-muted-foreground w-24">{h.date}</span>
@@ -190,33 +201,10 @@ export function HolidayPanel() {
           </ul>
         ) : (
           <div className="text-center py-8 text-muted-foreground text-sm border border-dashed border-border rounded-xl">
-            등록된 공휴일이 없습니다
+            {viewYear}년에 등록된 공휴일이 없습니다
           </div>
         )}
       </div>
-
-      {/* Other Years */}
-      {otherHolidays.length > 0 && (
-        <div>
-          <h4 className="settings-label mb-2">기타 연도 ({otherHolidays.length}건)</h4>
-          <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden max-h-40 overflow-y-auto">
-            {otherHolidays.map((h) => (
-              <li key={h.date} className="flex items-center justify-between px-4 py-2 bg-muted/30 text-sm">
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-muted-foreground w-24">{h.date}</span>
-                  <span className="text-foreground/70">{h.name}</span>
-                </div>
-                <button 
-                  onClick={() => handleDelete(h.date)} 
-                  className="text-xs text-destructive/50 hover:text-destructive transition-colors"
-                >
-                  삭제
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

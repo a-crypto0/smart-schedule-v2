@@ -65,7 +65,7 @@ Spark 무료 한도(자격 DB 1개 기준): **읽기 50,000/일, 쓰기 20,000/�
 - **효과:** 이미 받은 문서의 재마운트·월 재이동·새로고침·멀티탭·동시 중복 리스너가 서버 재읽기 없이 캐시 제공(서버에서 실제 가져온 문서만 과금). 모든 사용자·패널·캘린더 반복 탐색의 누적 읽기를 크게 절감. CLAUDE.md가 명시 허용한 옵션(서비스워커와 무관).
 
 **Lever 2 — 급여/자부담 서버 집계 캐시 [연말·동시 admin 버스트 차단] ✅**
-- 신규 읽기전용 엔드포인트 `GET /api/reports/payroll`·`/api/reports/self-pay`(admin 전용, `src/app/api/reports/*`)가 `src/lib/reportCache.ts`로 월 요약을 계산·캐시(`reportCaches/{payroll|selfPay}-YYYY-MM`). 패널(`PayrollPanel`·`SelfPayPanel`)은 월 전체 schedules 직접 구독을 제거하고 요약 1건만 fetch + "새로고침" 버튼(강제 재계산) 추가. 시급 적용·CSV는 그대로 클라이언트.
+- 신규 읽기전용 엔드포인트 `GET /api/reports/payroll`·`/api/reports/self-pay`(admin 전용, `src/app/api/reports/*`)가 `src/server/cache/reportCache.ts`(문서 작성 당시 `src/lib/reportCache.ts`)로 월 요약을 계산·캐시(`reportCaches/{payroll|selfPay}-YYYY-MM`). 패널(`PayrollPanel`·`SelfPayPanel`)은 월 전체 schedules 직접 구독을 제거하고 요약 1건만 fetch + "새로고침" 버튼(강제 재계산) 추가. 시급 적용·CSV는 그대로 클라이언트.
 - **무효화:** `reportSources/{kind}-{key}` 버전 카운터를 `/api/schedules`·`/api/house-coach-shifts`·`/api/holidays` 쓰기 "이후" **best-effort**로 증가(원래 트랜잭션은 손대지 않음 → 핵심 일정 기능 무위험). 캐시는 계산 시점 버전을 저장하고 버전이 같으면 재계산 없이 반환.
 - **효과:** 변경 없는 월은 조회 시 버전 docs + 캐시 doc ≈ **수 건 읽기**. 연말 12개월 스윕(≈72k) → 각 월이 마감 시점에 한 번 계산돼 있으면 ≈ 십수 건. 재계산은 그 달 데이터가 실제 바뀐 경우에만 발생.
 - **신뢰 모델:** best-effort 무효화라 (드물게) 버전 증가 유실 시 캐시가 잠깐 낡을 수 있어, 패널 "새로고침"으로 항상 강제 재계산 가능. 급여 정합성 최우선.
@@ -90,10 +90,10 @@ Spark 무료 한도(자격 DB 1개 기준): **읽기 50,000/일, 쓰기 20,000/�
 
 ## 변경 파일 (이번 PR)
 - `src/lib/firebase.ts` — `persistentLocalCache`(멀티탭) 활성화 + SSR 폴백.
-- `src/lib/reportCache.ts`(신규) — 급여/자부담 서버 집계·캐시·버전 무효화.
+- `src/server/cache/reportCache.ts`(신규 — 당시 경로 `src/lib/reportCache.ts`) — 급여/자부담 서버 집계·캐시·버전 무효화.
 - `src/app/api/reports/payroll/route.ts`·`self-pay/route.ts`(신규) — admin 전용 읽기 엔드포인트.
 - `src/services/report.service.ts`(신규) — 패널용 fetch 클라이언트.
-- `src/components/settings/PayrollPanel.tsx`·`SelfPayPanel.tsx` — 월 전체 구독 제거 → 캐시 fetch + 새로고침.
+- `src/features/settings/components/PayrollPanel.tsx`·`SelfPayPanel.tsx`(당시 경로 `src/components/settings/`) — 월 전체 구독 제거 → 캐시 fetch + 새로고침.
 - `src/app/api/schedules/route.ts`·`house-coach-shifts/route.ts`·`holidays/route.ts` — best-effort 버전 무효화 호출(트랜잭션 외부).
 - `src/services/staff-attendance.service.ts`·`StaffAttendancePanel.tsx` — 근태 staff 스코핑.
 - `src/utils/auditLog.ts` — 모든 감사 로그에 `expireAt` 필드(+ 테스트 갱신).
@@ -175,4 +175,112 @@ lint · `tsc --noEmit` · vitest 64 files / 455 tests · build · `test:rules` 3
 
 - Firebase Console → Usage에서 대표적인 하루 읽기량을 재측정한다(경보 40,000/일 권장).
 - 달력 진입(현황 패널 닫힘) 시 과거월 읽기가 없고, 현황을 열면 요약 1회만 나가는지 DevTools로 확인.
-- 로그아웃 후 Application → IndexedDB가 비워졌는지 확인.
+- 로그아웃 후 Application → IndexedDB가 비워졌는지 확인. (3차에서 이 동작은 opt-in으로 바뀌었다.)
+
+---
+
+## 3차 최적화 (claude/free-read-limit-exceeded-nbd2wm)
+
+> 배경: **실사용자 1~10명인데 한도 50,000 읽기/일을 초과**했다. 이 앱은 로그인 수가 아니라
+> **근무 문서 수**가 데이터 규모를 정한다 — 소수 관리자가 100여 명분 근무를 입력하므로
+> 사용자가 적어도 월 수천 건 규모의 컬렉션을 반복 스캔하게 된다.
+> 즉 원인은 사용자 수가 아니라 **동작 1회당 읽기량**이었다.
+
+### 역할별 읽기량 (달력 1회 진입 기저치)
+
+| 역할 | 1세션 추정 | 이유 |
+| --- | --- | --- |
+| admin | ≈ 8,000–10,000 | `getDefaultClientScope`가 `null` → 무필터 월 스캔 |
+| **coach** | ≈ 8,000–9,000 | **admin과 동일 무게** — `canReadAllClients`가 `["admin","coach"]`라 coach도 `null` 스코프 |
+| staff | ≈ 900–3,000 | `clientId in [담당]` 청크로 좁혀짐 |
+| worker | ≈ 70–150 | `workerId== + clientId in` |
+
+기저치만으로는 한도를 넘지 않는다. 실제 원인은 아래 **무스코프 13개월 스캔 3종**이었고,
+그중 가장 큰 것은 **staff가 트리거**한다(현황 패널이 staff에게 기본 열림).
+
+| # | 경로 | 조치 전 1회 | 언제 |
+| --- | --- | --- | --- |
+| **S1** | `getOrComputeMonthlyUsage`의 창 전체 스캔 | 25,000–78,000 | 현황 패널 열린 달력 진입. 캐시가 14개 월 버전 **전부** 일치해야 히트라 **연중 저장 1건이 연 캐시를 통째로 무효화** → 근무 입력 중엔 상시 콜드 |
+| **S2** | `fetchSchedulesForYearValidation`의 무필터 1년치 | 25,000–45,000 | admin·coach의 돌봄코치 저장·드래그 복사·패턴적용/이달복사 패널 열기 |
+| **S3** | 삭제 트랜잭션의 무필터 날짜 범위 | 2,000–9,000 | 이달 삭제(근무자 1명 30건 삭제에 센터 전체 한 달을 읽음) |
+
+### 적용 내용
+
+**A. S2 — 돌봄코치 연간 조회를 대상자·서비스로 스코프화 [최대 단일 절감]**
+- 소비처(`domain/client/carryover.ts`)는 `clientId` + `service === "돌봄코치"`만 합산했는데
+  클라이언트는 센터 전체 1년치를 읽고 있었다. **서버는 이미 정확히 좁혀 읽고 있었다**
+  (`server/routes/schedules.ts`의 연간 한도 검사) — 그 쿼리를 그대로 미러링했다.
+- `fetchSchedulesForYearValidation` → `fetchCareCoachAnnualSchedules(year, clientId)` /
+  `fetchCareCoachAnnualSchedulesForClients(year, clientIds)`로 교체.
+  `ScheduleEditorApi` 계약도 함께 좁혔다(시나리오 구현은 스냅샷 필터).
+- 패널 2곳은 용도가 갈린다 → **충돌 검사는 대상 월만**(`fetchSchedulesForMonthValidation`),
+  **연간 한도는 적용 시점에 관여 대상자만**. 돌봄코치 패턴이 없으면 연간 조회가 아예 안 나간다.
+- 인덱스 `schedules (clientId, service, date)`는 이미 있어 **배포 순서 위험 없음**.
+
+**B. S1 — `monthlyUsage` 캐시를 연 1건 → 월 13건으로 분할**
+- 각 월 캐시를 **자기 달 `schedules-YYYY-MM` 버전만**으로 게이팅한다(공휴일 2개 연도는
+  가산에 영향을 주므로 함께 게이트 — 공휴일 수정은 드물고 그때는 13개월 재계산이 맞다).
+  → 저장한 그 달만 다시 계산한다.
+- 엔드포인트에 `through=YYYY-MM` 추가. 이월은 전월까지만 쓰므로 **편집 중인 당월이 조립
+  대상에서 빠져** 당월 저장이 이월 응답 캐시를 깨지 않는다.
+- ⚠ 숫자가 바뀌지 않도록 각 월의 조회 범위를 `max(창 시작, 전월 말일)`로 잡았다
+  (`monthlyUsageFetchRange`). 창 첫 달이 창 밖으로 나가지 않으므로 문서 집합이 기존과 동일하다.
+  `monthlyUsage.test.ts`가 **월별 조립 = 창 전체 한 번 계산** 동일성을 고정한다.
+- 병렬 처리라 공휴일 조회는 **프로미스**를 메모한다(값을 메모하면 13개월 재계산 시 2건이 26건이 된다).
+- 캐시 문서 id가 바뀌므로 기존 `monthlyUsage-YYYY` 문서는 고아로 남는다(읽히지 않음).
+  데이터 초기화 대상 컬렉션에는 이미 포함돼 있다.
+
+**C. S3 — 삭제 트랜잭션 조회를 근무자 축으로 스코프화**
+- 가산 캡 그룹 키가 `근무자|날짜`라 형제는 반드시 그 근무자들 안에 있다 → 무손실.
+  규칙 단일 출처를 위해 `collectTypeAWorkerIds`(domain)를 추가하고 `chunkForInQuery`로 나눴다.
+  POST 경로에만 적용돼 있던 스코프화를 DELETE에도 맞춘 것이다.
+- 인덱스 `schedules (workerId, date)`는 이미 있어 **배포 순서 위험 없음**.
+
+**D. 캐시 수명 — 로그아웃 시 캐시 삭제를 opt-in으로**
+- 개인 기기 위주 운영이라 재로그인마다 전량 재읽기를 할 이유가 없다.
+  `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`일 때만 비운다(공유 PC 배포용).
+- `persistentLocalCache`에 `cacheSizeBytes: CACHE_SIZE_UNLIMITED` 추가 — 기본 40MB는
+  근무 수만 건 규모에 부족해 LRU 축출 → 재읽기가 발생했다.
+
+**E. 구독 재구독·과다 구독 정리**
+- `getValidationClientScope`가 매 `clients` 스냅샷마다 새 배열을 반환해 패널 effect가
+  1년치를 재조회하던 문제 → `useValidationClientScope` 훅으로 내용 기반 키 고정.
+  (2차에서 `clientScopeKey`로 고친 패턴인데 이 경로만 누락돼 있었다.)
+- 설정 개요가 정수 4개를 위해 `users`·`patterns` 전체를 구독하던 것을 **집계 쿼리**로 교체
+  (`countUsers`/`countPatterns`). 집계는 결과 1,000건당 1회 읽기라 ~260건이 4회가 된다.
+  승인 대기만 `subscribePendingApprovalUsers`로 실시간 유지(보통 0건).
+- 근태 패널: `subscribeAllUsers`(130건) → `subscribeAdminAndStaffUsers`(수십 건).
+- 공휴일 관리 패널: 컬렉션 전체 구독 → **연도 선택** + 해당 연도만 구독
+  (전체 구독은 운영 연차에 비례해 계속 늘어난다). 과거 연도는 선택해서 그대로 조회·삭제 가능.
+- 점검 플래그(`systemOperations/data-reset`)는 모든 `/api/*` 호출마다 1회 읽기였다 →
+  프로세스 내 10초 TTL 캐시. 상태를 바꾸는 지점에서 `invalidateMaintenanceFlagCache()`로 비운다.
+
+### 확인했지만 바꾸지 않은 것
+
+- **staff의 `houseCoachShifts` 월 구독**은 달력에 실제로 표시되는 데이터다
+  (`CalendarViews.tsx`가 날짜별 코치 근무 카드를 렌더). 게이트를 줄이면 기능이 사라지므로 유지.
+- **admin·coach의 무필터 월 근무 구독(≈6,000건)** 은 달력의 본질적 데이터라 유지.
+  영속 캐시로 재방문은 저렴하다. 더 줄이려면 월 근무를 요약 문서로 묶는 구조 변경이 필요하다.
+
+### 별건으로 발견한 정합성 문제 (읽기와 무관)
+
+`PatternList`가 `subscribePatterns`의 admin 분기에서 무필터 컬렉션을 구독하는데
+patterns 탭은 staff에게도 열려 있다. `firestore.rules`는 staff에게 담당·팀 대상자만
+허용하므로 **staff에게 쿼리 전체가 `permission-denied`로 거부될 가능성**이 있다
+(Firestore는 한 문서라도 걸리면 전체를 거부한다). `ClientList`는 `subscribeClientsForUser`로
+올바르게 처리한다. 이번 변경 범위 밖이라 손대지 않았다 — 별도 확인·수정 권장.
+
+### 측정
+
+`npm run measure:read-budget -- --year=2026 --month=8` (신규) — S1·S2·S3과 역할별 기저
+읽기량을 실데이터로 세어 조치 전/후를 표로 출력한다. 쓰기는 없지만 **세는 것 자체가 읽기**라
+한도가 빡빡한 날에는 돌리지 않는다.
+
+### 배포 후 확인
+
+1. admin으로 ① 돌봄코치 저장 ② 패턴적용 패널 열기 ③ 이달복사 패널 열기 →
+   `schedules` 조회가 수십 건인지 DevTools로 확인.
+2. staff로 달력 진입(현황 패널 기본 열림) → `/api/reports/monthly-usage`가 캐시 히트인지,
+   **관리자가 근무 1건 저장한 직후에도** 히트인지 확인(B의 핵심).
+3. 로그아웃 → 재로그인 시 IndexedDB가 **유지**되고 재읽기가 없는지 확인.
+4. Firebase Console → Usage로 대표적 하루 읽기량 재측정(경보 40,000/일).

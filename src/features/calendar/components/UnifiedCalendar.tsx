@@ -24,7 +24,8 @@ import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { toggleTodoDone } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
-import { getCalendarSelectAllClientIds, getValidationClientScope, isAssignedToClient } from "@/domain/access/permissions";
+import { getCalendarSelectAllClientIds, isAssignedToClient } from "@/domain/access/permissions";
+import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { canEditScheduling, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 import { hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
 import { getWorkerColor } from "@/features/calendar/components/helpers/workerColors";
@@ -113,8 +114,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   );
   const canWrite = canEditScheduling(user);
   // 저장 전 검증 조회에 쓰는 대상자 스코프 — 달력 필터가 아니라 rules 읽기 범위를 따른다.
-  // (필터를 따르면 관리자가 대상자 1명만 볼 때 검증 근거가 그만큼 좁아진다.)
-  const validationScope = useMemo(() => getValidationClientScope(user, clients), [user, clients]);
+  const validationScope = useValidationClientScope(user, clients);
   const canViewCenterWideTodos = isCenterViewer(user);
   // 세션 실행취소 스택(수정 되돌리기) — 로직은 useUndoStack로 분리(동작 불변).
   const { undoCount, undoing, pushUndo, handleUndo } = useUndoStack({
