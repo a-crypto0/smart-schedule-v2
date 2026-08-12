@@ -50,10 +50,20 @@ service cloud.firestore {
       return /databases/$(database)/documents/clients/$(clientId);
     }
 
+    // ⚠️ 문서 접근 호출(get/exists)은 **쿼리 한 건당 20회**가 상한이고, 같은 경로에 대한
+    // get은 캐시되지만 exists와 get은 **따로 계산된다**. 대상자 1명당 2회를 쓰면
+    // `1(사용자 문서) + 2×대상자수 ≤ 20` → 대상자 10명짜리 `in` 청크에서 21회가 되어
+    // **쿼리 전체가 permission-denied**로 거부됐다(담당 대상자 10명 이상인 사회복지사의
+    // 달력·할일·패턴·중복검사 조회가 전부 실패). 그래서 exists를 버리고 get 하나로 판정한다 —
+    // 없는 문서의 get은 null이므로 `!= null`로 먼저 걸러야 `.data` 접근 오류가 나지 않는다.
+    function clientDataIfReadable(clientId) {
+      return get(clientPath(clientId));
+    }
+
     function assignedToClient(clientId) {
       return signedIn()
-        && exists(clientPath(clientId))
-        && request.auth.uid in get(clientPath(clientId)).data.assignedStaffIds;
+        && clientDataIfReadable(clientId) != null
+        && request.auth.uid in clientDataIfReadable(clientId).data.assignedStaffIds;
     }
 
     // 사회복지사 소속 팀(레거시 문서엔 없을 수 있어 폴백 []).
@@ -63,9 +73,9 @@ service cloud.firestore {
 
     // 해당 대상자의 팀이 내 팀 목록에 있는지 — 사회복지사 팀 단위 열람용.
     function clientTeamVisible(clientId) {
-      return exists(clientPath(clientId))
-        && ('team' in get(clientPath(clientId)).data)
-        && (get(clientPath(clientId)).data.team in myTeams());
+      return clientDataIfReadable(clientId) != null
+        && ('team' in clientDataIfReadable(clientId).data)
+        && (clientDataIfReadable(clientId).data.team in myTeams());
     }
 
     match /users/{uid} {

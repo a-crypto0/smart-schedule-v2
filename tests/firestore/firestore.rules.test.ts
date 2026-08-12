@@ -392,6 +392,52 @@ describe("staff read scope (담당 ∪ 팀)", () => {
     )));
   });
 
+  // 회귀 방지: 문서 접근 호출(get/exists) 상한은 **쿼리당 20회**다. 대상자 1명당 2회를 쓰면
+  // `IN_QUERY_CHUNK_SIZE`(10) 가득 찬 청크에서 21회가 되어 쿼리 전체가 거부됐다 —
+  // 담당 대상자 10명 이상인 사회복지사의 달력·할일·중복검사 조회가 모두 실패하던 실제 버그다.
+  // 대상자당 1회로 줄였으므로 가득 찬 청크가 통과해야 한다.
+  it("allows a full IN-chunk (10 clients) staff query within the rules get() budget", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      for (let i = 0; i < 10; i += 1) {
+        // 담당·팀 두 경로를 섞는다 — 둘 다 같은 대상자 문서를 캐시로 공유해야 예산 안에 든다.
+        await setDoc(doc(db, "clients", `bulk-${i}`), {
+          name: `Bulk${i}`,
+          assignedStaffIds: i % 2 === 0 ? ["staff-1"] : [],
+          isActive: true,
+          team: "1팀",
+        });
+        await setDoc(doc(db, "schedules", `bulk-s-${i}`), scheduleFor(`bulk-${i}`));
+        await setDoc(doc(db, "todos", `bulk-t-${i}`), todoFor(`bulk-${i}`));
+      }
+    });
+    const ids = Array.from({ length: 10 }, (_, i) => `bulk-${i}`);
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "schedules"),
+      where("clientId", "in", ids),
+      where("date", ">=", "2026-05-31"),
+      where("date", "<=", "2026-06-02"),
+      orderBy("date"),
+    )));
+    // 할일·패턴도 같은 헬퍼를 쓰므로 함께 고정한다.
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "todos"),
+      where("clientId", "in", ids),
+      where("date", ">=", "2026-05-31"),
+      where("date", "<=", "2026-06-02"),
+    )));
+  });
+
+  // 예산을 줄였어도 담당·팀 밖은 여전히 막혀야 한다(스코프 축소가 권한 완화가 아님을 고정).
+  it("still denies a chunk that includes a client outside assigned ∪ team", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertFails(getDocs(query(
+      collection(staffDb, "schedules"),
+      where("clientId", "in", ["assigned-client", "other-client"]),
+    )));
+  });
+
   it("still lets admin and coach read all clients and schedules", async () => {
     const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
     const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
