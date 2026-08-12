@@ -16,6 +16,7 @@ import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedul
 import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation";
 import { fetchSchedulesByDateRangeForUser, saveSchedulesBatch } from "@/services/schedule.service";
 import toast from "react-hot-toast";
+import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Schedule, Client, Worker } from "@/types";
 import { shiftDate } from "@/domain/shared/dateHelpers";
 
@@ -140,8 +141,13 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
       }
       setConflicts(conflictErrors);
       setRows(clean);
-    } catch {
-      toast.error("CSV 파일을 읽을 수 없습니다.");
+    } catch (error) {
+      // 이 try는 CSV 파싱과 기존 근무 조회를 함께 감싼다 — Firestore 코드가 있으면
+      // 파일 문제가 아니라 조회 실패이므로 원인을 함께 보여준다(오진 방지).
+      const detail = describeOperationError("scheduleImport:prepare", error);
+      toast.error(detail
+        ? `가져오기 준비 중 오류가 발생했습니다.${detail}`
+        : "CSV 파일을 읽을 수 없습니다.");
     } finally {
       setChecking(false);
       if (fileRef.current) fileRef.current.value = "";

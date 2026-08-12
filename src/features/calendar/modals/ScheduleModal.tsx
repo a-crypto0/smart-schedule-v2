@@ -20,6 +20,7 @@ import { isAssignedToClient } from "@/domain/access/permissions";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import { describeOperationError } from "@/utils/operationError";
 import { hasScheduleFieldErrors, validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import toast from "react-hot-toast";
@@ -149,8 +150,9 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     let validationSchedules: Schedule[];
     try {
       validationSchedules = await api.fetchSchedulesForMutationDate(form.date);
-    } catch {
-      setErrors({ form: "중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요." });
+    } catch (error) {
+      const detail = describeOperationError("fetchSchedulesForMutationDate", error);
+      setErrors({ form: `중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.${detail}` });
       return;
     }
 

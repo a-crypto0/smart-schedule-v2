@@ -5,7 +5,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
 const PROJECT_ID = "schedule-manager-rules-test";
@@ -363,6 +363,33 @@ describe("staff read scope (담당 ∪ 팀)", () => {
       where("date", "<=", "2026-06-30"),
     )));
     await assertFails(getDocs(collection(staffDb, "schedules")));
+  });
+
+  // 위 테스트는 담당 대상자 1명 형태만 봤다. 런타임(ScheduleModal 중복검사)은
+  // 담당 ∪ 팀 스코프에 날짜 범위와 orderBy를 함께 건다 — 그 형태를 그대로 고정한다.
+  // (⚠ 에뮬레이터는 복합 인덱스를 강제하지 않으므로 이 테스트는 rules만 보증한다.)
+  it("allows the staff mutation-validation query shape (assigned ∪ team + date range + orderBy)", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "schedules"),
+      where("clientId", "in", ["assigned-client", "team1-client"]),
+      where("date", ">=", "2026-05-31"),
+      where("date", "<=", "2026-06-02"),
+      orderBy("date"),
+    )));
+  });
+
+  // 3차 최적화로 도입된 돌봄코치 연간 한도 조회(대상자 1명 + 서비스 고정) 형태.
+  it("allows the staff care-coach annual query shape (clientId + service + date range)", async () => {
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "schedules"),
+      where("clientId", "==", "assigned-client"),
+      where("service", "==", "돌봄코치"),
+      where("date", ">=", "2025-12-31"),
+      where("date", "<=", "2026-12-31"),
+      orderBy("date"),
+    )));
   });
 
   it("still lets admin and coach read all clients and schedules", async () => {
