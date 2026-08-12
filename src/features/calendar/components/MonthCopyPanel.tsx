@@ -13,6 +13,7 @@ import {
   saveSchedulesBatch,
 } from "@/services/schedule.service";
 import toast from "react-hot-toast";
+import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Schedule, Client } from "@/types";
 
 interface Props {
@@ -52,8 +53,9 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         setSourceSchedules(source);
         setValidationSchedules(validation);
       })
-      .catch(() => {
-        if (active) toast.error("지난달 근무 데이터를 불러오지 못했습니다.");
+      .catch((error) => {
+        const detail = describeOperationError("monthCopy:fetchSchedules", error);
+        if (active) toast.error(`지난달 근무 데이터를 불러오지 못했습니다.${detail}`);
       })
       .finally(() => {
         if (active) setLoading(false);

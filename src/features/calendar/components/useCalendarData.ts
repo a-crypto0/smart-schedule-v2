@@ -13,6 +13,7 @@ import { subscribeHolidaysForYearRange, buildHolidaySet } from "@/services/holid
 import { subscribeActivePatterns } from "@/services/pattern.service";
 import { clientScopeKey, getAssignedClients, getVisibleClientScope, historicalCacheKey } from "@/domain/access/permissions";
 import { fetchMonthlyUsage } from "@/services/monthly-usage.service";
+import { describeOperationError } from "@/utils/operationError";
 import { filterMonthlyUsageBefore, monthlyUsageToSchedules } from "@/domain/schedule/monthlyUsage";
 import { hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
 import {
@@ -176,7 +177,10 @@ export function useCalendarData(
         setHistoricalSchedules(data);
         setHistoricalLoadedFor(key);
       })
-      .catch(() => {
+      .catch((error) => {
+        // 실패하면 이월이 0으로 보인다 — 조용히 넘기면 잘못된 숫자를 근거로 판단하게 되므로
+        // 최소한 원인은 남긴다.
+        describeOperationError("fetchMonthlyUsage", error);
         if (cancelled) return;
         setHistoricalSchedules([]);
         setHistoricalLoadedFor(key);

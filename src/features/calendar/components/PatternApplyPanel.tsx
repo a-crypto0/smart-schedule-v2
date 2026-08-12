@@ -10,6 +10,7 @@ import {
   saveSchedulesBatch,
 } from "@/services/schedule.service";
 import toast from "react-hot-toast";
+import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Pattern, Schedule, Client } from "@/types";
 
 interface PatternInfo {
@@ -47,8 +48,9 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
       .then((items) => {
         if (active) setValidationSchedules(items);
       })
-      .catch(() => {
-        if (active) toast.error("패턴 충돌 검사용 근무 데이터를 불러오지 못했습니다.");
+      .catch((error) => {
+        const detail = describeOperationError("fetchSchedulesForMonthValidation", error);
+        if (active) toast.error(`패턴 충돌 검사용 근무 데이터를 불러오지 못했습니다.${detail}`);
       })
       .finally(() => {
         if (active) setValidationLoading(false);
