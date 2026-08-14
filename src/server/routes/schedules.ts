@@ -32,6 +32,7 @@ import {
   getDailyLimitHours,
   isDailyLimitHard,
   isTypeABonusService,
+  matchesDailyLimitScope,
 } from "@/domain/schedule/workCalculation";
 import {
   calcCareCoachUsedHoursForYear,
@@ -249,13 +250,11 @@ export async function POST(request: NextRequest) {
         let hasWarning = false;
         const limitHours = getDailyLimitHours(item.service);
         // 일일 한도는 근무자별 합산이므로 공백(미배정)은 건너뛴다.
+        // (기관 서비스는 대상자별 합산이라 공백이어도 의미가 있지만, 공백 근무는 인력이
+        //  정해지기 전 임시 칸이므로 기존대로 한도 검사를 건너뛴다.)
         if (limitHours !== undefined && !isVacant) {
           const sameServiceHours = plannedSchedules
-            .filter((schedule) =>
-              schedule.date === item.date &&
-              schedule.workerId === item.workerId &&
-              schedule.service === item.service
-            )
+            .filter((schedule) => matchesDailyLimitScope(item, schedule))
             .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
           if (sameServiceHours + result.effectiveHours > limitHours) {
             if (isDailyLimitHard(item.service)) throw new Error("daily-limit-exceeded");

@@ -14,7 +14,7 @@
 //   초과분 대상은 "패턴을 벗어난 조정 근무"만, 뒤쪽(말일)부터 고른다(패턴 보존).
 
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard, ltcVisitSurchargeFactor } from "@/domain/schedule/workCalculation";
+import { calcWork, getDailyLimitHours, isDailyLimitHard, ltcVisitSurchargeFactor, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import {
   buildAdjustmentChecker,
@@ -334,7 +334,7 @@ function fillFromTemplate(args: FillArgs): FillResult {
     const limitH = getDailyLimitHours(template.service);
     if (limitH !== undefined && isDailyLimitHard(template.service)) {
       const todayHours = planned
-        .filter((s) => s.date === date && s.workerId === template.workerId && s.service === template.service)
+        .filter((s) => matchesDailyLimitScope({ ...template, date }, s))
         .reduce((sum, s) => sum + (s.hours ?? 0), 0);
       if (todayHours + calc.effectiveHours > limitH) continue;
     }

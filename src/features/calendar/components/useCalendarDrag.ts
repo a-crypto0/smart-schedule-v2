@@ -9,7 +9,7 @@ import { createLiveScheduleEditorApi, type ScheduleEditorApi } from "@/services/
 import { saveTodo } from "@/services/todo.service";
 import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import { calcWork, getDailyLimitHours, isDailyLimitHard, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
@@ -110,9 +110,7 @@ export function useCalendarDrag(params: {
           const todayHours = validationSchedules
             .filter((schedule) =>
               schedule.id !== (copy ? undefined : id) &&
-              schedule.date === targetDate &&
-              schedule.workerId === item.workerId &&
-              schedule.service === item.service
+              matchesDailyLimitScope({ ...item, date: targetDate }, schedule)
             )
             .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
           if (todayHours + calc.effectiveHours > limitH) {

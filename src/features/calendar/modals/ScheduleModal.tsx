@@ -11,6 +11,7 @@ import {
   getDailyLimitHours,
   isDailyLimitHard,
   isTypeABonusService,
+  matchesDailyLimitScope,
 } from "@/domain/schedule/workCalculation";
 import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
@@ -202,12 +203,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     const limitH = getDailyLimitHours(form.service);
     if (limitH !== undefined && !isVacant) {
       const todayHours = validationSchedules
-        .filter((s) =>
-          s.id !== state.data?.id &&
-          s.date === form.date &&
-          s.workerId === form.workerId &&
-          s.service === form.service
-        )
+        .filter((s) => s.id !== state.data?.id && matchesDailyLimitScope(form, s))
         .reduce((sum, s) => sum + (s.hours ?? 0), 0);
       const newHours = calcResult.effectiveHours;
       if (todayHours + newHours > limitH) {
