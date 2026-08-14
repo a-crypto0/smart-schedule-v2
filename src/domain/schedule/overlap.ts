@@ -53,6 +53,39 @@ export interface OverlapResult {
   message: string;
 }
 
+// ── 서비스 분류 ────────────────────────────────────────────────────────────
+
+/** 기관 이용 서비스 — 방문형과 동시 이용 불가 */
+const FACILITY_SERVICES = new Set(["주간활동", "데이케어"]);
+
+/** 장기요양 방문 서비스 — 상호 간 중복 불가 */
+const LTC_VISIT_SERVICES = new Set(["방문요양", "방문목욕", "데이케어"]);
+
+/**
+ * 같은 지원인력이 여러 대상자를 **동시에** 담당할 수 있는 서비스인지.
+ *
+ * 주간활동·데이케어는 센터에 모인 이용자를 한 인력이 함께 돌보는 기관 서비스라
+ * "한 사람은 한 번에 한 명만"이라는 방문형 전제가 성립하지 않는다.
+ */
+export function allowsConcurrentClients(service: string): boolean {
+  return FACILITY_SERVICES.has(service);
+}
+
+/**
+ * 근무자 겹침 검사에서 예외로 둘 조합인지 — 같은 기관 서비스를 **서로 다른 대상자**에게
+ * 제공하는 경우만 허용한다.
+ *
+ * - 서비스가 다르면(예: 데이케어 ↔ 활동지원, 데이케어 ↔ 주거코치 근무) 그대로 차단한다.
+ *   기관 근무 중에 방문·주거코치 일정을 겹쳐 잡는 것은 여전히 이중배정이다.
+ * - 같은 대상자의 같은 서비스 중복은 그대로 차단한다(대상자 겹침 검사와 이중으로 막힌다).
+ */
+function isConcurrentFacilityPair(a: TimeSlot, b: TimeSlot): boolean {
+  const serviceA = a.service ?? "";
+  if (!allowsConcurrentClients(serviceA)) return false;
+  if (serviceA !== (b.service ?? "")) return false;
+  return a.clientId !== b.clientId;
+}
+
 export function checkWorkerOverlap(
   newSlot: TimeSlot,
   existingSlots: TimeSlot[]
@@ -61,7 +94,8 @@ export function checkWorkerOverlap(
     (s) =>
       s.id !== newSlot.id &&
       s.workerId === newSlot.workerId &&
-      timesOverlap(newSlot, s)
+      timesOverlap(newSlot, s) &&
+      !isConcurrentFacilityPair(newSlot, s)
   );
   if (conflicts.length === 0) return { hasOverlap: false, message: "" };
   return {
@@ -69,14 +103,6 @@ export function checkWorkerOverlap(
     message: `지원인력이 ${conflicts[0].startTime}~${conflicts[0].endTime}에 이미 배정되어 있습니다.`,
   };
 }
-
-// ── 서비스 분류 ────────────────────────────────────────────────────────────
-
-/** 기관 이용 서비스 — 방문형과 동시 이용 불가 */
-const FACILITY_SERVICES = new Set(["주간활동", "데이케어"]);
-
-/** 장기요양 방문 서비스 — 상호 간 중복 불가 */
-const LTC_VISIT_SERVICES = new Set(["방문요양", "방문목욕", "데이케어"]);
 
 /**
  * 두 서비스 조합이 중복을 허용하는지 판단

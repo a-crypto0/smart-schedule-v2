@@ -7,6 +7,25 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 데이케어·주간활동 동시 이용 허용 (claude/daycare-activity-concurrent-support-04yfyj)
+
+센터(데이케어·주간활동) 근무는 한 지원인력이 모여 있는 여러 이용자를 함께 돌본다.
+그런데 근무자 겹침 검사가 서비스를 보지 않고 "한 사람은 한 번에 한 명"만 허용해서,
+같은 센터를 같은 시간에 이용하는 대상자 2명을 같은 인력에게 배정할 수 없었다.
+
+- **근무자 겹침 예외**(`domain/schedule/overlap.ts`): `allowsConcurrentClients(service)`
+  (주간활동·데이케어)를 추가하고, **같은 기관 서비스 + 서로 다른 대상자**인 조합만
+  근무자 축 충돌에서 제외한다. 서비스가 다른 조합(데이케어 ↔ 활동지원, 데이케어 ↔
+  주거코치 근무)과 같은 대상자의 중복은 그대로 차단 — 겸직 이중배정 검사는 그대로다.
+  대상자 겹침 검사(`checkClientOverlap`)는 손대지 않았다.
+- **일일 한도 합산 축**(`domain/schedule/workCalculation.ts`): `matchesDailyLimitScope`를
+  추가해 방문형은 근무자 축, 기관형은 **대상자 축**으로 합산한다. 동시 담당을 허용하면
+  근무자 축 합산이 남의 이용시간까지 더해 데이케어 8시간을 늘 넘기게 되는데,
+  이 한도는 원래 이용자 1명의 하루 이용시간 제한이다.
+  합산 축이 흩어져 있던 4곳(`/api/schedules`·`ScheduleModal`·`useCalendarDrag`·
+  `voucherAutoFill`)을 이 함수 하나로 모았다.
+- 검증: lint · tsc · vitest(75 files / 547 tests) · build 통과. 인덱스·마이그레이션 없음.
+
 ## Firestore 읽기 3차 최적화 (claude/free-read-limit-exceeded-nbd2wm)
 
 실사용자 1~10명인데 무료 한도 50,000 읽기/일을 초과했다. 원인은 사용자 수가 아니라
