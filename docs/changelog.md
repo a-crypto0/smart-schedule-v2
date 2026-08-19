@@ -7,6 +7,20 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 대상자 담당자 목록 이름순 정렬 (claude/beneficiary-management-sorting-cycn3m)
+
+설정 → 대상자 관리에서 담당 사회복지사·지원인력을 체크할 때 목록이 Firestore가
+돌려준 문서 순서 그대로라 사람을 눈으로 찾기 어려웠다. 다른 목록 구독은 이미
+`localeCompare(..., "ko")`로 정렬해 두고 있어 같은 방식을 맞췄다.
+
+- `services/settings.service.ts`: `subscribeStaffAndWorkers`(admin)·
+  `subscribeAssignableWorkers`(staff) 스냅샷을 이름 순으로 정렬해서 넘긴다.
+  → `ClientInlineEditor`의 사회복지사·지원인력 체크박스가 이름 순으로 나온다.
+- `client/clientParts.tsx`(`AssignedStaffView`)·`ClientList.tsx`의 담당자 이름 표시도
+  `assignedStaffIds` 배정 순서가 아니라 이름 순으로 정렬한다.
+- 표시 순서만 바뀐다 — 저장되는 `assignedStaffIds` 값·순서는 그대로다.
+- 검증: lint · tsc · vitest(75 files / 547 tests) · build · diff check 통과.
+
 ## 데이케어·주간활동 동시 이용 허용 (claude/daycare-activity-concurrent-support-04yfyj)
 
 센터(데이케어·주간활동) 근무는 한 지원인력이 모여 있는 여러 이용자를 함께 돌본다.

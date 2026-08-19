@@ -291,7 +291,8 @@ export function ClientList() {
           {visibleClients.map((c) => {
             const assignedStaffNames = (c.assignedStaffIds || [])
               .map((uid) => staffNameByUid.get(uid))
-              .filter(Boolean)
+              .filter((n): n is string => !!n)
+              .sort((a, b) => a.localeCompare(b, "ko"))
               .join(", ");
             const isEditable = assignedClientIdSet.has(c.id);
             const isReadonly = !isEditable;

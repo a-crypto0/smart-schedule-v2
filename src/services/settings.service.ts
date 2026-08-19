@@ -161,7 +161,12 @@ export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubs
     where("isActive", "==", true)
   );
   return onSnapshot(q,
-    (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
+    (snap) => {
+      // 대상자 담당자 체크박스 목록에 그대로 쓰인다 — 이름 순으로 정렬해 찾기 쉽게 한다.
+      cb(snap.docs
+        .map((d) => ({ ...d.data(), uid: d.id } as AppUser))
+        .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "", "ko")));
+    },
     (err) => notifySubscriptionError("subscribeStaffAndWorkers", err)
   );
 }
@@ -174,7 +179,11 @@ export function subscribeAssignableWorkers(cb: (users: AppUser[]) => void): Unsu
     where("isActive", "==", true),
   );
   return onSnapshot(q,
-    (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
+    (snap) => {
+      cb(snap.docs
+        .map((d) => ({ ...d.data(), uid: d.id } as AppUser))
+        .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "", "ko")));
+    },
     (err) => notifySubscriptionError("subscribeAssignableWorkers", err),
   );
 }
