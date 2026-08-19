@@ -31,7 +31,14 @@ export function AssignedStaffView({
     hasRole(u, "worker") ? "worker" : hasRole(u, "staff") ? "staff" : hasRole(u, "coach") ? "coach" : "admin";
   const roleOrder = ["staff", "worker", "coach", "admin"] as const;
   const groupedStaff = roleOrder
-    .map((role) => ({ role, names: assigned.filter((u) => groupRole(u) === role).map((u) => u.name) }))
+    .map((role) => ({
+      role,
+      // 배정 순서(assignedStaffIds)가 아니라 이름 순 — 사람이 눈으로 찾는 목록이다.
+      names: assigned
+        .filter((u) => groupRole(u) === role)
+        .map((u) => u.name)
+        .sort((a, b) => (a ?? "").localeCompare(b ?? "", "ko")),
+    }))
     .filter((g) => g.names.length > 0);
 
   return (
