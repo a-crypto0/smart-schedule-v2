@@ -37,7 +37,7 @@ vi.mock("@/services/settings.service", () => ({
   subscribeWorkers: () => { calls.workers += 1; return () => {}; },
 }));
 vi.mock("@/services/holiday.service", () => ({
-  subscribeHolidaysForYearRange: () => () => {},
+  subscribeCalendarHolidays: () => () => {},
   buildHolidaySet: () => new Set<string>(),
 }));
 vi.mock("@/services/pattern.service", () => ({ subscribeActivePatterns: () => () => {} }));

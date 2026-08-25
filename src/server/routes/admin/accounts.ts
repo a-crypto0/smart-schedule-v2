@@ -2,6 +2,7 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin";
+import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { normalizeRoles, primaryRole } from "@/domain/access/roles";
@@ -81,6 +82,7 @@ export async function POST(request: NextRequest) {
     };
     const batch = adminDb.batch();
     batch.set(adminDb.collection("users").doc(credential.uid), userData);
+    queueWorkerDirectoryUpdate(batch, adminDb, credential.uid, userData, now);
     batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
       action: "admin.account.create",
       actor: { ...actor, role: "admin" },

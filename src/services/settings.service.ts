@@ -1,12 +1,18 @@
 // src/services/settings.service.ts
 import {
   collection,
+  doc,
   getCountFromServer,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
+import {
+  DIRECTORIES_COLLECTION,
+  WORKER_DIRECTORY_DOC_ID,
+  workerDirectoryToWorkers,
+} from "@/domain/access/workerDirectory";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -140,8 +146,8 @@ export async function hardDeleteClient(id: string): Promise<void> {
   await assertOk(response, "Failed to delete client");
 }
 
-// 활성 지원인력 + 코치 (겸직 포함 — roles 배열 기준)
-export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
+// 활성 지원인력 + 코치 (겸직 포함 — roles 배열 기준). 요약 문서가 없을 때의 폴백 경로다.
+function subscribeWorkersFromUsers(cb: (workers: Worker[]) => void): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.USERS),
     where("roles", "array-contains-any", ["worker", "coach"]),
@@ -151,6 +157,43 @@ export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
     (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Worker))); },
     (err) => notifySubscriptionError("subscribeWorkers", err)
   );
+}
+
+/**
+ * 활성 지원인력 + 주거코치 디렉터리 — **요약 문서 1건**으로 읽는다.
+ *
+ * 예전에는 users를 낱개로 읽어 ≈150건이었다. 전 센터 뷰어에게 내용이 똑같은 목록이라
+ * 인원수만큼 곱해졌다. 요약은 `/api/admin/*` 쓰기와 같은 batch에서 갱신되는 파생본이고,
+ * 화면이 쓰는 필드만 담아 무관한 인력의 loginId·email이 더 이상 나가지 않는다.
+ *
+ * 요약이 아직 백필되지 않았거나 읽기가 실패하면 **users 쿼리로 폴백**한다 —
+ * 전환 중에 인력 목록이 비어 근무 카드의 이름이 사라지는 것보다 조금 더 읽는 편이 낫다.
+ */
+export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
+  let fallback: Unsubscribe | null = null;
+  const startFallback = () => { fallback ??= subscribeWorkersFromUsers(cb); };
+  const stopFallback = () => { fallback?.(); fallback = null; };
+
+  const unsubscribe = onSnapshot(
+    doc(db, DIRECTORIES_COLLECTION, WORKER_DIRECTORY_DOC_ID),
+    (snap) => {
+      if (!snap.exists()) {
+        startFallback();
+        return;
+      }
+      stopFallback();
+      cb(workerDirectoryToWorkers(snap.data()));
+    },
+    (err) => {
+      notifySubscriptionError("subscribeWorkerDirectory", err);
+      startFallback();
+    },
+  );
+
+  return () => {
+    unsubscribe();
+    stopFallback();
+  };
 }
 
 // 활성 사회복지사 + 지원인력 + 관리자 (admin 전용 디렉터리, 겸직 포함)

@@ -559,6 +559,51 @@ describe("direct write schema validation", () => {
     }));
   });
 
+  it("keeps the worker directory readable by center viewers only and never writable", async () => {
+    // users를 낱개로 읽던 것을 대신하는 요약 문서 — 읽기 범위가 users list 규칙보다 넓어지면 안 된다.
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "directories", "workers"), {
+        entries: { "worker-1": { name: "인력", roles: ["worker"] } },
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
+    });
+
+    for (const uid of ["admin-1", "staff-1", "coach-1"]) {
+      const db = getTestEnv().authenticatedContext(uid).firestore();
+      await assertSucceeds(getDoc(doc(db, "directories", "workers")));
+    }
+    // 지원인력은 인력 디렉터리를 볼 화면이 없다 — 원본 users list 규칙과 같게 막는다.
+    await assertFails(
+      getDoc(doc(getTestEnv().authenticatedContext("worker-1").firestore(), "directories", "workers")),
+    );
+    await assertFails(
+      setDoc(doc(getTestEnv().authenticatedContext("admin-1").firestore(), "directories", "workers"), {
+        entries: {},
+      }),
+    );
+  });
+
+  it("lets every active role read the holiday index but never write it", async () => {
+    // 달력이 낱개 공휴일 대신 읽는 연 1건짜리 파생 문서 — 원본과 같은 읽기 범위여야 한다.
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "holidayIndex", "2026"), {
+        dates: { "2026-01-01": "신정" },
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
+    });
+
+    for (const uid of ["admin-1", "staff-1", "coach-1", "worker-1"]) {
+      const db = getTestEnv().authenticatedContext(uid).firestore();
+      await assertSucceeds(getDoc(doc(db, "holidayIndex", "2026")));
+    }
+    await assertFails(
+      setDoc(doc(getTestEnv().authenticatedContext("admin-1").firestore(), "holidayIndex", "2026"), {
+        dates: {},
+      }),
+    );
+    await assertFails(getDoc(doc(getTestEnv().unauthenticatedContext().firestore(), "holidayIndex", "2026")));
+  });
+
   it("allows staff and coach to read house coach config while other settings stay admin-only", async () => {
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();

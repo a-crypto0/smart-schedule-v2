@@ -9,7 +9,7 @@ import { subscribeSchedulesByMonthForUser } from "@/services/schedule.service";
 import { subscribeTodosByMonthForUser } from "@/services/todo.service";
 import { subscribeHouseCoachConfig, subscribeHouseCoachShiftsByMonth } from "@/services/house-coach.service";
 import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
-import { subscribeHolidaysForYearRange, buildHolidaySet } from "@/services/holiday.service";
+import { subscribeCalendarHolidays, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
 import { clientScopeKey, getAssignedClients, getCalendarClientScope, historicalCacheKey } from "@/domain/access/permissions";
 import { fetchMonthlyUsage } from "@/services/monthly-usage.service";
@@ -146,8 +146,8 @@ export function useCalendarData(
 
   useEffect(() => {
     // 월말 익일 근무의 가산 귀속과 이월 계산에는 이전 연도 공휴일도 필요하다.
-    // 전체 컬렉션 대신 전년도~당해 2개년만 구독한다(운영 연차가 쌓여도 읽기량이 늘지 않음).
-    return subscribeHolidaysForYearRange(year - 1, year, setHolidays);
+    // 연 단위 색인 문서로 2건만 읽는다(낱개로 읽으면 연 15~20건 × 2년 × 사용자 수가 된다).
+    return subscribeCalendarHolidays(year - 1, year, setHolidays);
   }, [year]);
 
   const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);

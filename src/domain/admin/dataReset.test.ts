@@ -18,6 +18,7 @@ describe("data reset helpers", () => {
       "clients",
       "patterns",
       "holidays",
+      "holidayIndex",
       "unitPrices",
       "staffAttendance",
       "scheduleMutationLocks",

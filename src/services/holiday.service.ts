@@ -6,6 +6,11 @@ import {
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { Holiday } from "@/types";
+import {
+  HOLIDAY_INDEX_COLLECTION,
+  holidayIndexToHolidays,
+  holidayIndexYearId,
+} from "@/domain/shared/holidayIndex";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
@@ -66,6 +71,56 @@ export function subscribeHolidaysForYearRange(
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
   }, (err) => notifySubscriptionError("subscribeHolidaysForYearRange", err));
+}
+
+/**
+ * 달력용 공휴일 구독 — **연 단위 색인 문서**를 읽는다(2개년 = 2건).
+ *
+ * 공휴일은 전 사용자에게 내용이 같은 참조 데이터인데 낱개 문서로 읽으면 연 15~20건 × 2년이
+ * 사용자 수만큼 곱해진다. 색인은 `/api/holidays` 쓰기와 같은 커밋에서 갱신되는 파생본이다.
+ *
+ * 색인이 아직 백필되지 않았거나(배포 순서) 읽기가 실패하면 **원본 컬렉션 구독으로 폴백**한다 —
+ * 전환 중에 공휴일이 사라져 가산·이월이 조용히 틀리는 것보다 조금 더 읽는 편이 낫다.
+ */
+export function subscribeCalendarHolidays(
+  fromYear: number,
+  toYear: number,
+  cb: (holidays: Holiday[]) => void,
+): Unsubscribe {
+  const years: string[] = [];
+  for (let year = fromYear; year <= toYear; year += 1) years.push(holidayIndexYearId(year));
+
+  let fallback: Unsubscribe | null = null;
+  const startFallback = () => {
+    fallback ??= subscribeHolidaysForYearRange(fromYear, toYear, cb);
+  };
+  const stopFallback = () => {
+    fallback?.();
+    fallback = null;
+  };
+
+  const q = query(
+    collection(db, HOLIDAY_INDEX_COLLECTION),
+    where(documentId(), ">=", years[0]),
+    where(documentId(), "<=", years[years.length - 1]),
+  );
+  const unsubscribe = onSnapshot(q, (snap) => {
+    const byYear = new Map(snap.docs.map((d) => [d.id, d.data()]));
+    if (years.some((year) => !byYear.has(year))) {
+      startFallback();
+      return;
+    }
+    stopFallback();
+    cb(years.flatMap((year) => holidayIndexToHolidays(byYear.get(year))));
+  }, (err) => {
+    notifySubscriptionError("subscribeCalendarHolidays", err);
+    startFallback();
+  });
+
+  return () => {
+    unsubscribe();
+    stopFallback();
+  };
 }
 
 export async function fetchAndSaveHolidays(year: number): Promise<number> {

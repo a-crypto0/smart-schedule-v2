@@ -96,6 +96,13 @@ service cloud.firestore {
           && resource.data.roles.hasAny(["worker", "coach"]));
       allow create, update, delete: if false;
     }
+    // 인력 디렉터리 요약 — users의 파생 문서(활성 worker/coach의 이름·역할·소속·메모만).
+    // 달력·대시보드·설정이 users를 낱개(≈150건)로 읽던 것을 1건으로 접는다.
+    // 읽기 범위는 users list 규칙과 같게 유지한다(admin/staff/coach). 쓰기는 /api/admin/* 서버 경계만.
+    match /directories/{id} {
+      allow read: if isAdminOrStaff() || isCoach();
+      allow create, update, delete: if false;
+    }
     match /clients/{id} {
       // 사회복지사(staff)는 담당 대상자 또는 본인 팀의 대상자를 조회. admin/coach는 전체, worker는 담당만.
       allow read: if isAdmin() || isCoach()
@@ -131,6 +138,13 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
     match /holidays/{id} {
+      allow read: if isActive();
+      allow create, update, delete: if false;
+    }
+    // 연 단위 공휴일 색인 — holidays와 같은 내용의 파생 문서(연 1건).
+    // 달력이 낱개 문서 대신 이걸 읽는다(사용자 전원이 매 세션 읽는 데이터라 인원수만큼 곱해졌다).
+    // 원본과 같은 batch/transaction에서 /api/holidays가 갱신한다.
+    match /holidayIndex/{year} {
       allow read: if isActive();
       allow create, update, delete: if false;
     }

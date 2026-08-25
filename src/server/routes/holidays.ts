@@ -4,6 +4,8 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildHolidayApiKeyAuditLog, buildHolidayAuditLog } from "@/domain/audit/auditLog";
 import { queueReportSourceBumps, yearKeysFromDates } from "@/server/cache/reportCache";
+import { FieldValue, type Firestore, type Transaction, type WriteBatch } from "@/server/firebase/firestore";
+import { HOLIDAY_INDEX_COLLECTION, holidayIndexYearIdOfDate } from "@/domain/shared/holidayIndex";
 import { isValidDateString } from "@/domain/schedule/scheduleMutation";
 import type { Holiday } from "@/types";
 import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
@@ -104,6 +106,37 @@ export async function PUT(request: NextRequest) {
   }
 }
 
+/**
+ * 연 단위 공휴일 색인(`holidayIndex/{YYYY}`)을 **원본 쓰기와 같은 batch/transaction**에서 갱신한다.
+ *
+ * 달력이 공휴일을 낱개로 읽던 것을 연 1건으로 접기 위한 파생 문서다(사용자 전원이 매 세션
+ * 읽는 데이터라 낭비가 인원수만큼 곱해졌다). 원본과 한 커밋에 묶여 있어 따로 어긋나지 않는다.
+ *
+ * `set(..., { merge: true })`라 문서를 미리 읽지 않아도 되고 없으면 만들어진다 —
+ * 삭제도 맵 필드에 `FieldValue.delete()`를 병합해 처리한다.
+ */
+function queueHolidayIndexUpdates(
+  writer: Transaction | WriteBatch,
+  db: Firestore,
+  entries: Array<{ date: string; name: string | null }>,
+  now: string,
+): void {
+  const byYear = new Map<string, Record<string, unknown>>();
+  for (const entry of entries) {
+    const year = holidayIndexYearIdOfDate(entry.date);
+    const dates = byYear.get(year) ?? {};
+    dates[entry.date] = entry.name === null ? FieldValue.delete() : entry.name;
+    byYear.set(year, dates);
+  }
+  for (const [year, dates] of byYear) {
+    (writer as WriteBatch).set(
+      db.collection(HOLIDAY_INDEX_COLLECTION).doc(year),
+      { dates, updatedAt: now },
+      { merge: true },
+    );
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
@@ -127,6 +160,7 @@ export async function POST(request: NextRequest) {
         timestamp: now,
       }));
     });
+    queueHolidayIndexUpdates(batch, db, items.map((holiday) => ({ date: holiday.date, name: holiday.name })), now);
     queueReportSourceBumps(batch, db, "holidays", yearKeysFromDates(items.map((holiday) => holiday.date)), now);
     await batch.commit();
 
@@ -162,6 +196,7 @@ export async function DELETE(request: NextRequest) {
           timestamp: now,
         }));
       });
+      queueHolidayIndexUpdates(transaction, db, ids.map((date) => ({ date, name: null })), now);
       queueReportSourceBumps(transaction, db, "holidays", yearKeysFromDates(ids), now);
     });
 

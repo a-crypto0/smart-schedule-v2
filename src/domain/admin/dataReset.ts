@@ -1,4 +1,5 @@
 import { COLLECTIONS } from "@/constants";
+import { HOLIDAY_INDEX_COLLECTION } from "@/domain/shared/holidayIndex";
 
 /** 초기화 실행 전 사용자가 정확히 입력해야 하는 확인 문구. 서버도 동일 값을 검증한다. */
 export const DATA_RESET_CONFIRM_TEXT = "초기화";
@@ -15,6 +16,8 @@ export function isDataResetLockActive(
   return Number.isFinite(updatedAtMs) && nowMs - updatedAtMs < DATA_RESET_STALE_AFTER_MS;
 }
 
+// ⚠️ `directories`(인력 디렉터리 요약)는 여기 없다 — users에서 파생되는데 users는 보존
+// 대상이라, 지우면 원본은 그대로인 채 요약만 사라진다(폴백으로 동작은 하지만 읽기가 늘어난다).
 export const RESET_COLLECTIONS = [
   COLLECTIONS.SCHEDULES,
   COLLECTIONS.TODOS,
@@ -22,6 +25,7 @@ export const RESET_COLLECTIONS = [
   COLLECTIONS.CLIENTS,
   COLLECTIONS.PATTERNS,
   COLLECTIONS.HOLIDAYS,
+  HOLIDAY_INDEX_COLLECTION,
   COLLECTIONS.UNIT_PRICES,
   COLLECTIONS.STAFF_ATTENDANCE,
   "scheduleMutationLocks",
@@ -38,6 +42,7 @@ export const RESET_COLLECTION_LABELS: Record<(typeof RESET_COLLECTIONS)[number],
   [COLLECTIONS.CLIENTS]: "모든 대상자 정보",
   [COLLECTIONS.PATTERNS]: "모든 반복 패턴",
   [COLLECTIONS.HOLIDAYS]: "공휴일 데이터",
+  [HOLIDAY_INDEX_COLLECTION]: "공휴일 연 단위 색인",
   [COLLECTIONS.UNIT_PRICES]: "장기요양 단가표",
   [COLLECTIONS.STAFF_ATTENDANCE]: "직원 근태 기록",
   scheduleMutationLocks: "근무 저장 잠금",
