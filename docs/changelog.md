@@ -80,7 +80,17 @@
   형태로 표시한다.
 - **분해**: 줄 래칫을 지키려고 `UnifiedCalendar`의 편집 모달 3종 → `CalendarEditModals`,
   모바일 FAB → `MobileAddScheduleFab`로 옮겼다. 래칫 641 → 634.
-- 검증: lint · tsc · vitest **80 files / 628 tests** · build · test:rules 36 ·
+- **지원인력 필터를 대상자 기준으로 좁힌다**(`helpers/workerFilterOptions.ts` 신규):
+  대상자를 골라 놓고도 툴바 `지원인력` 검색이 센터 전체 인력을 쏟아 훑기 어려웠다.
+  대상자를 고르면 그 대상자와 관계있는 인력만 남긴다 — ① 담당(`assignedStaffIds`),
+  ② 이번 달 그 대상자의 근무에 실제로 등장하는 인력(배정이 바뀌어 담당에서 빠졌어도 카드는
+  달력에 남아 있다), ③ 지금 필터에 선택된 인력(목록에서 사라지면 **해제할 수도 없다**).
+  주거코치는 대상자 배정과 무관하게 `coachId`로만 좁히므로 그대로 남긴다.
+  좁혀졌을 때 검색 안내를 `담당 지원인력 검색`으로 바꿔 "왜 안 보이지"를 막는다.
+  겸직(주거코치+지원인력) 계정이 `workers`·`coaches` 두 디렉터리에 모두 들어 있어
+  목록에 **두 번** 나오던 문제도 id 병합으로 함께 고쳤다.
+  이름 조회용 전체 목록(인쇄 제목·이달 삭제)은 종전 그대로 유지한다.
+- 검증: lint · tsc · vitest **81 files / 638 tests** · build · test:rules 36 ·
   test:integration 14 · test:e2e:emulator 9 · diff check 통과.
 
 ## 대상자 담당자 목록 이름순 정렬 (claude/beneficiary-management-sorting-cycn3m)

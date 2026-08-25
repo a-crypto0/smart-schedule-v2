@@ -184,7 +184,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     schedulesByDate, todosByDate, coachShiftsByDate,
     adjustedScheduleIds, scheduleNameMode, printTimeOnly, todoColorByClient,
     legendServices, visibleTodos, todoClientColorMap,
-    allWorkers, printTitleName, printWorkerSummary,
+    allWorkers, filterableWorkers, printTitleName, printWorkerSummary,
     workerColorMap, workerColorsForCards, visibleWorkerLegend, authFilteredTodos,
   } = useCalendarViewModel({
     user, clients, workers, coaches, todos, coachShifts, effectiveSchedules, activePatterns,
@@ -377,7 +377,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
       <CalendarFilterBar
         clients={clients}
-        workers={allWorkers}
+        workers={filterableWorkers}
         selectedClientIds={filterClients}
         selectedWorkerIds={filterWorkers}
         layers={layers}

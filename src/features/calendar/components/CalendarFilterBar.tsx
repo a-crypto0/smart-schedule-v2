@@ -76,7 +76,7 @@ export function CalendarFilterBar({
           />
         )}
         {canFilterWorkers && (
-          <MultiSelectFilter label="지원인력" items={workers} selectedIds={selectedWorkerIds} onChange={onWorkerChange} placeholder="지원인력 검색" className="w-40" />
+          <MultiSelectFilter label="지원인력" items={workers} selectedIds={selectedWorkerIds} onChange={onWorkerChange} placeholder={selectedClientIds.length > 0 ? "담당 지원인력 검색" : "지원인력 검색"} className="w-40" />
         )}
         <div className="flex items-center gap-2 border-border md:border-l md:pl-2">
           <LayerToggle label="근무" colorClass="bg-primary" checked={layers.schedule} onChange={(checked) => setLayers((current) => ({ ...current, schedule: checked }))} />

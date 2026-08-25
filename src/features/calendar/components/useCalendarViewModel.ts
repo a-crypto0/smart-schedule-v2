@@ -17,6 +17,7 @@ import { filterTodosForClientSelection } from "@/domain/schedule/todoFilters";
 import { aggregateWorkerSchedules } from "@/domain/schedule/summaryAggregation";
 import { getScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { buildWorkerColorMap } from "@/features/calendar/components/helpers/workerColors";
+import { buildWorkerFilterOptions } from "@/features/calendar/components/helpers/workerFilterOptions";
 import { buildTodoClientColorMap } from "./cards/TodoCard";
 import { SERVICES } from "@/constants";
 import type { AppUser, Client, HouseCoachShift, Pattern, Schedule, Todo, Worker } from "@/types";
@@ -186,9 +187,21 @@ export function useCalendarViewModel({
     [filteredCoachShifts],
   );
 
+  // 이름 조회용 전체 목록(인쇄 제목·이달 삭제 요약) — 여기서 사람을 빼면 이름이 안 나온다.
   const allWorkers = useMemo(
-    () => [...workers, ...coaches].sort((a, b) => a.name.localeCompare(b.name, "ko")),
-    [workers, coaches],
+    () => buildWorkerFilterOptions({
+      workers, coaches, clients, selectedClientIds: [], monthSchedules: [], selectedWorkerIds: [],
+    }),
+    [workers, coaches, clients],
+  );
+  // 툴바 "지원인력" 필터에 넣을 목록 — 대상자를 골랐으면 그 대상자와 관계있는 인력만.
+  const filterableWorkers = useMemo(
+    () => buildWorkerFilterOptions({
+      workers, coaches, clients, selectedClientIds,
+      monthSchedules: authFilteredSchedules,
+      selectedWorkerIds: filterWorkers,
+    }),
+    [workers, coaches, clients, selectedClientIds, authFilteredSchedules, filterWorkers],
   );
 
   // 인쇄 제목 괄호에 붙일 이름 — **지원인력을 1명 선택했으면 지원인력명이 우선**이다
@@ -253,7 +266,7 @@ export function useCalendarViewModel({
     schedulesByDate, todosByDate, coachShiftsByDate,
     adjustedScheduleIds, scheduleNameMode, printTimeOnly, todoColorByClient,
     legendServices, visibleTodos, todoClientColorMap,
-    allWorkers, printTitleName, printWorkerSummary,
+    allWorkers, filterableWorkers, printTitleName, printWorkerSummary,
     workerColorMap, workerColorsForCards, visibleWorkerLegend,
   };
 }

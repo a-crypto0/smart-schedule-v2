@@ -48,7 +48,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-08-25): lint · tsc · vitest **80 files / 628 tests** · build ·
+최신 검증(2026-08-25): lint · tsc · vitest **81 files / 638 tests** · build ·
 test:rules 36 · test:integration 14 · test:e2e:emulator 9 · diff check 전부 통과.
 
 ## 기술 스택
