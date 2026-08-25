@@ -7,6 +7,33 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## Firestore 읽기 4차 최적화 (claude/firebase-read-optimization-7elqpz)
+
+관리자 4 + 사회복지사 6명인데도 한도(읽기 50,000/일)에 근접했고 목표는 175명이다.
+3차 문서가 "달력의 본질적 데이터라 유지"로 남긴 전제가 **틀렸다** — 달력은 대상자를
+고르기 전에 근무를 한 건도 그리지 않는데(`useCalendarViewModel`의 `filteredSchedules`),
+`getVisibleClientScope`가 빈 선택을 admin·coach에게 `null`(무스코프)로 돌려줘 월 전체
+≈6,000건을 읽고 통째로 버렸다. 상세는 `docs/deployment/firestore-free-tier-optimization.md` 4차 절.
+
+- **1단계 · 그리지 않는 것은 읽지 않는다**: `getCalendarClientScope`(`null` 반환 없음),
+  코치 레이어가 켜졌을 때만 주거코치 구독, 인력 디렉터리·패턴 이펙트 분리,
+  `historicalCacheKey`에서 스코프 제거, 관리자 대시보드를 오늘까지로.
+- **2단계 · 검증 조회를 관여 축으로**: `fetchSchedulesForMutationScope`(대상자+근무자 축),
+  `fetchSchedulesForRangeValidation`(축 선택적), 일괄 패널은 손대는 날짜 범위만,
+  `refresh=1` admin 전용, reportCache single-flight.
+  staff·worker는 종전 스코프 유지 — rules는 필터가 아니라 거부기다.
+- **3단계 · 참조 데이터를 문서 1건으로**: `holidayIndex/{YYYY}`(2개년 30여 건 → 2건),
+  `directories/workers`(≈150건 → 1건, loginId·email 노출도 함께 제거).
+  원본 쓰기와 같은 커밋에서 갱신하고 없으면 원본으로 폴백. 백필 스크립트 2개 신설.
+- **4단계 · 지원인력 월 근무 캐시**: `workerMonth-{uid}-{YYYY-MM}` + 근무자별 버전
+  (`schedulesWorker-{uid}-{YYYY-MM}`). ≈40건 → ≈6건. 게이트가 근무자별이라 다른 사람
+  근무가 저장돼도 히트를 유지한다. DELETE 트랜잭션에 쓰기 상한 검사 추가.
+- **0단계 · 예산 측정기**: 동작 1회당 읽기만 세던 것을 **일일 총합**(인원 × 세션) 게이트로.
+
+모델 기준 167,700(335%) → 20,500~49,200(41~98%). 남은 항목은 사회복지사·관리자가
+대상자 여러 명의 한 달을 펼치는 조회로, 실시간 리스너를 쓰는 한 문서당 1 읽기가 불가피하다
+(다음 단계 2안을 문서에 남겼다).
+
 ## 바우처 현황 표 통일 · 달력 다중 선택 · 패턴 부분 적용 (claude/voucher-schedule-improvements-djs06d)
 
 운영자가 매일 보는 세 자리를 손봤다. ① 현황 표의 어휘가 앱 안에서 갈라져 있었고,

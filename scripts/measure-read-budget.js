@@ -3,8 +3,11 @@
  * Firestore 일일 읽기 예산 진단 도구.
  *
  * `measure-schedule-api-load.js`는 /api/schedules 저장 경로만 본다. 이 스크립트는
- * 무료 한도(50,000 읽기/일)를 실제로 태우던 **스파이크 3종**과 **역할별 기저 읽기량**을
- * 실데이터로 세어 조치 전/후를 비교한다.
+ * 무료 한도(50,000 읽기/일)를 **일일 총합**으로 모델링한다.
+ *
+ * ⚠️ 예전에는 동작 1회당 읽기(스파이크 3종)만 세고 역할별 인원 × 세션 수를 곱하지 않아,
+ *   통과해도 일일 한도를 넘을 수 있었다(false-safe). 지금은 실데이터로 잰 세션당 읽기에
+ *   운영 인원과 하루 콜드 세션 수를 곱해 **일일 p50/p95를 게이트한다.**
  *
  *   S1  이월 요약(monthlyUsage) — 연 캐시 무효화로 13개월 재스캔
  *   S2  돌봄코치 연간 한도 검증 — 무필터 1년치 조회
@@ -15,12 +18,20 @@
  *
  * 사용:
  *   node scripts/measure-read-budget.js --year=2026 --month=8
+ *   node scripts/measure-read-budget.js --admins=5 --staff=20 --workers=150 --sessions=2
+ *
+ * 인원 옵션(기본값은 실제 users 컬렉션에서 센다):
+ *   --admins --staff --coaches --workers   역할별 인원
+ *   --sessions        1인당 하루 콜드 세션 수(기본 2). 30분 넘게 끊긴 리스너는 재과금된다.
+ *   --clients-per-view 관리자·사회복지사가 한 세션에서 여는 대상자 수(기본 담당 p95)
  */
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트
 const admin = require("firebase-admin");
 
 const FREE_TIER_DAILY_READS = 50000;
+/** 운영 경보선 — 한도를 안 넘어도 여유가 없으면 실패로 다룬다(하루 편차·재연결 여지). */
+const DAILY_READ_WARN_THRESHOLD = 35000;
 
 function buildCredential() {
   const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
@@ -156,6 +167,17 @@ async function measureSpikes(db, year, month) {
   };
 }
 
+/** 활성 계정의 역할별 인원 — 일일 총합의 곱셈 계수다. */
+async function countRoles(db) {
+  const [admins, staff, coaches, workers] = await Promise.all([
+    countQuery(db.collection("users").where("roles", "array-contains", "admin").where("isActive", "==", true)),
+    countQuery(db.collection("users").where("roles", "array-contains", "staff").where("isActive", "==", true)),
+    countQuery(db.collection("users").where("roles", "array-contains", "coach").where("isActive", "==", true)),
+    countQuery(db.collection("users").where("roles", "array-contains", "worker").where("isActive", "==", true)),
+  ]);
+  return { admins, staff, coaches, workers };
+}
+
 async function measureRoleBaselines(db, year, month) {
   const bounds = monthBounds(year, month);
   const from = shiftDate(bounds.from, -1);
@@ -184,6 +206,8 @@ async function measureRoleBaselines(db, year, month) {
   });
   const assignedCounts = [...perStaffClients.values()];
   const clientShare = activeClients > 0 ? monthSchedules / activeClients : 0;
+  // 지원인력 1명이 담당하는 대상자 수 — 보통 1~2명이다(1:1 배정).
+  const workerAssignedP95 = percentile(assignedCounts.filter((count) => count <= 3), 0.95) || 1;
 
   return {
     monthSchedules,
@@ -193,8 +217,56 @@ async function measureRoleBaselines(db, year, month) {
     users: { all: allUsers, active: activeUsers, workerCoach: workerCoachUsers, adminStaff: adminStaffUsers },
     patterns: { all: allPatterns, active: activePatterns },
     staffAssignedClientsP95: percentile(assignedCounts, 0.95),
+    workerAssignedClientsP95: workerAssignedP95,
+    roleCounts: await countRoles(db),
     estimatedStaffMonthSchedules: Math.round(clientShare * percentile(assignedCounts, 0.95)),
   };
+}
+
+/**
+ * 세션당 읽기 모델 — 4차 최적화 후의 실제 구독 구성을 실측값으로 채운다.
+ *
+ * 달력은 대상자를 고르기 전에 근무를 그리지 않으므로 근무·할일 읽기는 **고른 대상자 수**에
+ * 비례한다(예전에는 관리자·주거코치가 월 전체를 읽고 버렸다).
+ */
+function perSessionReads(baselines, clientsPerView) {
+  const perClientMonth = baselines.activeClients > 0 ? baselines.monthSchedules / baselines.activeClients : 0;
+  const perClientTodos = baselines.activeClients > 0 ? baselines.monthTodos / baselines.activeClients : 0;
+  const viewed = Math.min(clientsPerView, baselines.activeClients);
+  const selection = Math.round((perClientMonth + perClientTodos) * viewed);
+  // 공휴일 색인 2건 + 인력 디렉터리 1건 + 근무 코드 프리셋 1건.
+  const REFERENCE_DOCS = 4;
+  // /api/reports/monthly-usage 캐시 히트 1회(버전 14 + 캐시 13).
+  const MONTHLY_USAGE_CACHE_HIT = 27;
+  // /api/schedules/mine 캐시 히트(버전 3 + 캐시 1 + 담당 대상자 조회).
+  const WORKER_MONTH_CACHE_HIT = 6;
+
+  const admin = selection + baselines.activeClients + baselines.patterns.active
+    + REFERENCE_DOCS + MONTHLY_USAGE_CACHE_HIT
+    // 대시보드는 오늘 하루치(관리자는 센터 전체).
+    + Math.round(baselines.monthSchedules / 30);
+  const staff = selection + baselines.staffAssignedClientsP95 + REFERENCE_DOCS + MONTHLY_USAGE_CACHE_HIT
+    + Math.round(perClientMonth * baselines.staffAssignedClientsP95 / 30);
+  const worker = WORKER_MONTH_CACHE_HIT
+    + Math.round(perClientTodos * Math.max(1, baselines.workerAssignedClientsP95))
+    + Math.max(1, baselines.workerAssignedClientsP95) + 2;
+
+  return { admin, coach: admin, staff, worker, viewed };
+}
+
+function measureDailyBudget(baselines, headcount, sessions, clientsPerView) {
+  const per = perSessionReads(baselines, clientsPerView);
+  const rows = [
+    { role: "admin", people: headcount.admins, each: per.admin },
+    { role: "coach", people: headcount.coaches, each: per.coach },
+    { role: "staff", people: headcount.staff, each: per.staff },
+    { role: "worker", people: headcount.workers, each: per.worker },
+  ];
+  const sessionTotal = rows.reduce((sum, row) => sum + row.people * row.each * sessions, 0);
+  // 저장·드래그·일괄 작업의 검증 조회 + 서버 트랜잭션 읽기. 근무 1건당 약 30건으로 잡고
+  // 한 달 근무를 20 영업일에 나눈다(패턴·일괄은 배치라 실제로는 이보다 싸다 — 보수적 상한).
+  const mutations = Math.round((baselines.monthSchedules / 20) * 30);
+  return { rows, per, sessionTotal, mutations, total: sessionTotal + mutations };
 }
 
 async function main() {
@@ -223,21 +295,49 @@ async function main() {
   console.log(line("S2 돌봄코치 연간 검증", spikes.s2.before, spikes.s2.afterMax, `대상자 ${spikes.s2.clientsWithCareCoach}명 중 최대`));
   console.log(line("S3 삭제 형제 재배분", spikes.s3.before, spikes.s3.afterMax, "근무자 1명 최대"));
 
-  console.log("\n── 역할별 기저 읽기량 (달력 1회 진입) ──────────────────────────");
-  const adminBase = baselines.monthSchedules + baselines.monthTodos + baselines.monthCoachShifts
-    + baselines.activeClients + baselines.users.workerCoach + baselines.patterns.active;
-  const staffBase = baselines.estimatedStaffMonthSchedules + baselines.monthCoachShifts
-    + baselines.users.workerCoach + baselines.staffAssignedClientsP95;
-  console.log(`admin·coach : 약 ${adminBase.toLocaleString()} (월 근무 ${baselines.monthSchedules} 무필터 + 할일 ${baselines.monthTodos} + 주거코치 ${baselines.monthCoachShifts} + 대상자 ${baselines.activeClients} + 인력 ${baselines.users.workerCoach} + 패턴 ${baselines.patterns.active})`);
-  console.log(`staff       : 약 ${staffBase.toLocaleString()} (담당 대상자 p95 ${baselines.staffAssignedClientsP95}명 → 월 근무 약 ${baselines.estimatedStaffMonthSchedules})`);
-  console.log(`worker      : 담당 대상자·본인 근무만 — 보통 수십 건`);
+  const headcount = {
+    admins: Number(getArg("admins", baselines.roleCounts.admins)),
+    staff: Number(getArg("staff", baselines.roleCounts.staff)),
+    coaches: Number(getArg("coaches", baselines.roleCounts.coaches)),
+    workers: Number(getArg("workers", baselines.roleCounts.workers)),
+  };
+  const sessions = Number(getArg("sessions", "2"));
+  const clientsPerView = Number(getArg("clients-per-view", baselines.staffAssignedClientsP95 || 1));
+  const budget = measureDailyBudget(baselines, headcount, sessions, clientsPerView);
+
+  console.log("\n── 세션당 읽기 (달력 + 대시보드 1회 진입) ──────────────────────");
+  console.log(`가정: 한 세션에 대상자 ${budget.per.viewed}명을 연다(--clients-per-view). 대상자를 고르기 전에는 근무 읽기가 0이다.`);
+  for (const row of budget.rows) {
+    console.log(`  ${row.role.padEnd(7)} ${String(row.each).padStart(7)} 읽기/세션`);
+  }
+
+  console.log("\n── 일일 총합 (인원 × 세션) ────────────────────────────────────");
+  console.log(`${"".padEnd(10)}${"인원".padStart(6)}${"세션당".padStart(9)}${"×세션".padStart(7)}${"일일".padStart(11)}`);
+  for (const row of budget.rows) {
+    const daily = row.people * row.each * sessions;
+    console.log(
+      `  ${row.role.padEnd(8)}${String(row.people).padStart(6)}${String(row.each).padStart(9)}${String(sessions).padStart(7)}${daily.toLocaleString().padStart(11)}`,
+    );
+  }
+  console.log(`  ${"저장·검증".padEnd(7)}${"".padStart(6)}${"".padStart(9)}${"".padStart(7)}${budget.mutations.toLocaleString().padStart(11)}`);
+  console.log(`  ${"합계".padEnd(8)}${"".padStart(6)}${"".padStart(9)}${"".padStart(7)}${budget.total.toLocaleString().padStart(11)}`);
+  console.log(`  한도 대비 ${Math.round((budget.total / FREE_TIER_DAILY_READS) * 100)}% (${FREE_TIER_DAILY_READS.toLocaleString()}/일)`);
 
   console.log("\n── 집계로 대체한 구독 (설정 개요) ─────────────────────────────");
   console.log(line("users 전체 구독 → 집계 2회", baselines.users.all, 2));
   console.log(line("patterns 전체 구독 → 집계 2회", baselines.patterns.all, 2));
 
-  const summary = { year, month, spikes, baselines, estimates: { adminBase, staffBase } };
+  const summary = { year, month, spikes, baselines, headcount, sessions, budget };
   console.log(`\nJSON_SUMMARY ${JSON.stringify(summary)}`);
+
+  // 게이트는 **일일 총합**이다 — 동작 1회만 보면 인원을 곱한 실제 소비를 놓친다.
+  if (budget.total > FREE_TIER_DAILY_READS) {
+    console.error(`\nFAIL 일일 예상 ${budget.total.toLocaleString()}이 무료 한도 ${FREE_TIER_DAILY_READS.toLocaleString()}을 넘습니다.`);
+    process.exitCode = 1;
+  } else if (budget.total > DAILY_READ_WARN_THRESHOLD) {
+    console.warn(`\nWARN 일일 예상 ${budget.total.toLocaleString()}이 경보선 ${DAILY_READ_WARN_THRESHOLD.toLocaleString()}을 넘습니다 — 여유가 없습니다.`);
+    process.exitCode = 1;
+  }
 
   const worstSpike = Math.max(spikes.s1.afterWorstMonth, spikes.s2.afterMax, spikes.s3.afterMax);
   if (worstSpike > FREE_TIER_DAILY_READS / 10) {

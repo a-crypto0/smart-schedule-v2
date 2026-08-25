@@ -94,6 +94,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값 |
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시) |
+| `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
 | `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화 |
 
@@ -102,6 +103,24 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 **근무 저장 트랜잭션**은 이 저장소에서 가장 복잡한 경로입니다 — 읽기 순서·조회 범위·
 재배분·캐시 무효화가 얽혀 있고 과거 버그 4건이 전부 여기서 나왔습니다.
 손대기 전에 `docs/구동흐름도.md` §1을 읽으세요.
+
+## 읽기 예산 (Spark 무료 한도)
+
+읽기 50,000/일이 이 앱의 실질적 설계 제약이다. 사용자 수가 아니라 **동작 1회당 읽기**가
+비용을 정하고, 그것이 역할별 인원만큼 곱해진다. 지켜야 할 규칙 셋:
+
+1. **화면에 그리지 않는 것은 구독하지 않는다.** 달력은 대상자를 고르기 전에 근무를 한 건도
+   그리지 않는다 — 그래서 `getCalendarClientScope`는 `null`(무스코프)을 절대 반환하지 않는다.
+   레이어가 꺼져 있으면(주거코치) 구독도 걸지 않는다.
+2. **검증 조회는 관여하는 축만 읽는다.** 겹침·일일 한도는 같은 근무자 또는 같은 대상자
+   안에서만 성립한다(`fetchSchedulesForMutationScope`). ⚠️ 단 staff·worker에게 `workerId`
+   축을 걸면 안 된다 — rules는 필터가 아니라 거부기라 담당 밖 문서가 섞이면 쿼리 전체가 거부된다.
+3. **전원이 똑같이 읽는 데이터는 문서 1건으로 접는다**(공휴일·인력 디렉터리).
+   그리고 **캐시 무효화 입도를 소비 단위에 맞춘다** — 조직 단위 버전으로 게이팅하면
+   누가 어디서 1건만 저장해도 전원의 캐시가 식어 상시 콜드가 된다.
+
+`npm run measure:read-budget`가 일일 총합을 게이트한다. 상세는
+`docs/deployment/firestore-free-tier-optimization.md`.
 
 ## Firestore Rules
 
@@ -121,6 +140,14 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 `holidays`, `settings`, `unitPrices`, `monthlyRates`, `staffAttendance`, `auditLogs`,
 `scheduleScenarios`, `reportCache`, `reportSources`, `scheduleMutationLocks`,
 `scheduleMutationRateLimits`.
+
+**파생 요약 문서**(원본 쓰기와 **같은 batch/transaction**에서 갱신 — 따로 두면 어긋난다):
+`holidayIndex/{YYYY}`(공휴일 연 1건), `directories/workers`(활성 지원인력·주거코치 1건).
+전 사용자가 매 세션 읽는 참조 데이터를 낱개(30여 건·150여 건)로 읽던 것을 접은 것이다.
+읽는 쪽은 문서가 없으면 원본 구독으로 **폴백**하므로 배포 순서가 어긋나도 화면은 살아 있다.
+`reportCaches/workerMonth-{uid}-{YYYY-MM}`는 지원인력 본인 월 근무 캐시로,
+`reportSources/schedulesWorker-{uid}-{YYYY-MM}` 버전으로만 무효화된다 —
+**다른 사람 근무가 저장돼도 히트를 유지한다**(이게 이 분할의 핵심이다).
 
 역할 값은 `admin`·`staff`·`coach`·`worker`입니다(예전 문서의 `houseCoach` 표기는 쓰지 않습니다).
 
@@ -168,8 +195,14 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 - `npm run smoke:remote:roles` — 역할별 API 권한 smoke. Firebase API key와 역할별 테스트 계정 env 필요.
 - `npm run smoke:vercel-readiness[:strict]` — 배포 직전 env·파일 점검(strict는 누락을 실패 처리).
 - `npm run backup:export` — 전 컬렉션 JSONL 덤프(Spark 요금제에서도 동작).
-- `npm run measure:read-budget` — 무료 한도(50,000 읽기/일) 대비 **스파이크 3종 + 역할별 기저
-  읽기량**을 실데이터로 측정. 쓰기는 없지만 세는 것 자체가 읽기라 한도가 빡빡한 날엔 돌리지 않는다.
+- `npm run measure:read-budget` — 무료 한도(50,000 읽기/일) 대비 **일일 총합**을 모델링한다.
+  세션당 읽기를 실데이터로 재고 역할별 인원 × 콜드 세션 수를 곱한다
+  (`--admins=5 --staff=20 --workers=150 --sessions=2`). 경보 35,000 / 실패 50,000.
+  쓰기는 없지만 세는 것 자체가 읽기라 한도가 빡빡한 날엔 돌리지 않는다.
+- `npm run backfill:holiday-index`, `npm run backfill:worker-directory` — 파생 요약 문서
+  (`holidayIndex/{YYYY}`·`directories/workers`) 생성·재구축. 멱등, `--dry-run` 지원.
+  평소 갱신은 서버 API가 원본 쓰기와 같은 커밋에서 처리하므로, 이 스크립트는 전환 1회와
+  **어긋났을 때의 복구 도구**다.
 
 ## 배포 시 주의
 
@@ -197,5 +230,10 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 6. `PatternList`가 admin 분기에서 `clients`·`patterns`를 무필터 구독하는데 patterns 탭은
    staff에게도 열려 있다 → rules상 staff에게 쿼리 전체가 거부될 수 있다(확인 필요).
    `ClientList`의 `subscribeClientsForUser` 방식이 정답이다.
-7. admin·coach의 무필터 월 근무 구독(≈6,000건)은 아직 그대로다. 더 줄이려면 월 근무를
-   요약 문서로 묶는 구조 변경이 필요하다 — `docs/deployment/firestore-free-tier-optimization.md` 3차 절.
+7. **사회복지사·관리자가 대상자 여러 명의 한 달을 펼치는 조회**가 남은 최대 비용이다.
+   (admin·coach의 무필터 월 구독은 4차에서 없앴다 — 달력은 대상자를 고르기 전에 근무를
+   그리지 않으므로 아예 읽지 않는다.) 남은 비용은 `여는 대상자 수 × 대상자당 월 근무`에
+   정확히 비례하고, **화면에 실제로 그리는 데이터**라 스코프로는 더 줄일 수 없다.
+   팀 단위(3~8명)면 한도 안이고 담당 15명을 전부 펼치면 넘는다.
+   다음 단계 2안(대상자별 월 캐시 / 캐시 + 라이브 dirty 신호)은
+   `docs/deployment/firestore-free-tier-optimization.md` 4차 절 §남은 항목에 있다.
