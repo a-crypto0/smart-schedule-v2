@@ -287,6 +287,58 @@ function subscribeSchedulesForWorker(
   return () => unsubs.forEach((unsub) => unsub());
 }
 
+/** 화면이 다시 보일 때 재요청하는 이벤트 — 탭 복귀·포커스. */
+const REFETCH_EVENTS = ["visibilitychange", "focus"] as const;
+
+/**
+ * 지원인력 본인 월 근무 — **서버 집계 캐시**에서 받는다(실시간 구독이 아니다).
+ *
+ * 지원인력은 목표 규모(175명)의 86%이고 근무를 편집하지 않는다. 낱개 구독(1인 ≈40건)을
+ * 캐시 조회(≈6건)로 바꾸면 이 계층의 읽기가 한 자릿수로 내려간다. 캐시는 **본인 근무가
+ * 바뀔 때만** 식으므로 관리자가 다른 사람 근무를 입력하는 중에도 히트한다.
+ *
+ * 실시간을 잃는 대신 화면이 다시 보일 때(탭 복귀·포커스)와 근무 변경 이벤트에 재요청한다.
+ * 본인 근무는 자주 바뀌지 않고, 바뀌었다면 다음에 앱을 볼 때 최신이 뜬다.
+ */
+export function subscribeMyMonthSchedules(
+  year: number,
+  month: number,
+  cb: (schedules: Schedule[]) => void,
+): Unsubscribe {
+  let cancelled = false;
+  let inFlight = false;
+
+  const load = async () => {
+    if (cancelled || inFlight) return;
+    inFlight = true;
+    try {
+      const token = await getRequiredIdToken();
+      const response = await fetch(`/api/schedules/mine?year=${year}&month=${month}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error(`my-schedules-${response.status}`);
+      const body = await response.json();
+      if (!cancelled) cb(sortSchedules(body.schedules ?? []));
+    } catch (error) {
+      // 조용히 비우면 "근무가 없는 것"처럼 보인다 — 기존 구독 실패와 같은 방식으로 알린다.
+      notifySubscriptionError("subscribeMyMonthSchedules", error);
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  const onWake = () => {
+    if (document.visibilityState === "visible") void load();
+  };
+  REFETCH_EVENTS.forEach((event) => window.addEventListener(event, onWake));
+  void load();
+
+  return () => {
+    cancelled = true;
+    REFETCH_EVENTS.forEach((event) => window.removeEventListener(event, onWake));
+  };
+}
+
 export function subscribeSchedulesByMonthForUser(
   year: number,
   month: number,
@@ -301,9 +353,9 @@ export function subscribeSchedulesByMonthForUser(
   const { from, to } = getMonthRange(year, month);
   const fromWithOvernight = previousDate(from);
   const toWithOvernight = nextDate(to);
-  if (isWorkerScoped(user)) {
-    return subscribeSchedulesForWorker(fromWithOvernight, toWithOvernight, user.uid, clientScope ?? [], cb);
-  }
+  // 지원인력 본인 달력은 서버 집계 캐시로 받는다(≈40건 → ≈6건). 편집 권한이 없어
+  // 실시간이 필요 없고, 화면 복귀 때 재요청해 최신을 유지한다.
+  if (isWorkerScoped(user)) return subscribeMyMonthSchedules(year, month, cb);
   if (clientScope !== null) return subscribeSchedulesForClients(fromWithOvernight, toWithOvernight, clientScope, cb);
   return subscribeSchedulesByDateRange(fromWithOvernight, toWithOvernight, cb);
 }

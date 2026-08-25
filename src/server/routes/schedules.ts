@@ -3,7 +3,7 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { type DocumentReference, type Transaction } from "@/server/firebase/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
-import { monthKeysFromDates, queueReportSourceBumps } from "@/server/cache/reportCache";
+import { monthKeysFromDates, queueReportSourceBumps, workerMonthSourceKeys } from "@/server/cache/reportCache";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import { hasRole } from "@/domain/access/roles";
@@ -341,10 +341,20 @@ export async function POST(request: NextRequest) {
         siblingBonusUpdates = diffTypeASiblingBonusHours(members, allocation, pendingIds);
       }
 
-      // 문서 쓰기 + 감사로그(각 2) + 형제 갱신·감사로그(각 2) + 락 삭제 + 캐시 버전 증가.
-      // 상한을 넘으면 Firestore가 커밋 자체를 거부하므로 그 전에 사용자 오류로 돌려준다.
+      // 근무자별 캐시 무효화 축 — 저장할 근무, 수정 전 문서(근무자·날짜가 바뀌었을 수 있다),
+      // 가산 재배분으로 bonusHours가 바뀐 형제까지 전부 포함해야 그 사람 달력이 낡지 않는다.
+      const workerSourceKeys = workerMonthSourceKeys([
+        ...items,
+        ...existingById.values(),
+        ...siblingBonusUpdates.map(({ schedule }) => schedule),
+      ]);
+
+      // 문서 쓰기 + 감사로그(각 2) + 형제 갱신·감사로그(각 2) + 락 삭제 + 캐시 버전 증가
+      // (조직 월 단위 + 근무자별). 상한을 넘으면 Firestore가 커밋 자체를 거부하므로
+      // 그 전에 사용자 오류로 돌려준다.
       assertScheduleTransactionWrites(
-        pendingWrites.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length + affectedMonthDates.size,
+        pendingWrites.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length
+        + affectedMonthDates.size + workerSourceKeys.length,
       );
 
       for (const pending of pendingWrites) {
@@ -363,6 +373,7 @@ export async function POST(request: NextRequest) {
       // (예: 12/31 형제가 1/1 저장으로 재배분되면 전년도 이월·바우처 잔여가 그대로 캐시된다.)
       siblingBonusUpdates.forEach(({ schedule }) => affectedMonthDates.add(schedule.date));
       queueReportSourceBumps(transaction, db, "schedules", monthKeysFromDates(affectedMonthDates), now);
+      queueReportSourceBumps(transaction, db, "schedulesWorker", workerSourceKeys, now);
     });
 
     return NextResponse.json({ success: true });
@@ -447,6 +458,23 @@ export async function DELETE(request: NextRequest) {
         );
       }
 
+      const workerSourceKeys = workerMonthSourceKeys([
+        ...schedules,
+        ...siblingBonusUpdates.map(({ schedule }) => schedule),
+      ]);
+      // 삭제 + 감사로그(각 2) + 형제 갱신·감사로그(각 2) + 락 삭제 + 캐시 버전 증가
+      // (조직 월 단위 + 근무자별). POST에만 있던 상한 검사를 DELETE에도 맞춘다 —
+      // 근무자별 버전이 추가되면서 150건 배치가 상한(500)에 닿을 수 있게 됐다.
+      assertScheduleTransactionWrites(
+        schedules.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length
+        // 형제의 달도 커밋 직전에 deletedDates로 합쳐지므로 여기서 함께 센다(과소 계산 금지).
+        + monthKeysFromDates([
+          ...deletedDates,
+          ...siblingBonusUpdates.map(({ schedule }) => schedule.date),
+        ]).length
+        + workerSourceKeys.length,
+      );
+
       schedules.forEach((schedule, index) => {
         if (editor.role === "staff") {
           const client = clients.get(schedule.clientId);
@@ -466,6 +494,7 @@ export async function DELETE(request: NextRequest) {
       // 삭제로 한도가 풀려 형제의 bonusHours가 복원되면 그 형제의 달도 무효화해야 한다.
       siblingBonusUpdates.forEach(({ schedule }) => deletedDates.push(schedule.date));
       queueReportSourceBumps(transaction, db, "schedules", monthKeysFromDates(deletedDates), now);
+      queueReportSourceBumps(transaction, db, "schedulesWorker", workerSourceKeys, now);
     });
 
     return NextResponse.json({ success: true });

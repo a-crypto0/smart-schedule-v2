@@ -96,9 +96,12 @@ describe("useCalendarData 읽기 예산", () => {
     expect(calls.todos.at(-1)).toEqual(["c2"]);
   });
 
-  it("지원인력은 선택 UI가 없으므로 담당 대상자를 그대로 구독한다", () => {
+  it("지원인력은 선택 UI가 없으므로 담당 대상자 스코프를 그대로 넘긴다", () => {
+    // 근무 자체는 서버 집계 캐시(/api/schedules/mine)로 받지만, 할일은 이 스코프로 조회하고
+    // rules 통과 범위도 이 값이다 — 비어 있으면 지원인력 화면이 통째로 빈다.
     mount(WORKER, []);
     expect(calls.schedules.at(-1)).toEqual(["c1"]);
+    expect(calls.todos.at(-1)).toEqual(["c1"]);
   });
 
   it("주거코치 근무는 레이어를 켰을 때만 읽는다", () => {
