@@ -14,6 +14,7 @@ import { subscribeActivePatterns } from "@/services/pattern.service";
 import { clientScopeKey, getAssignedClients, getVisibleClientScope, historicalCacheKey } from "@/domain/access/permissions";
 import { fetchMonthlyUsage } from "@/services/monthly-usage.service";
 import { describeOperationError } from "@/utils/operationError";
+import toast from "react-hot-toast";
 import { filterMonthlyUsageBefore, monthlyUsageToSchedules } from "@/domain/schedule/monthlyUsage";
 import { hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
 import {
@@ -48,6 +49,11 @@ export function useCalendarData(
   const [activePatterns, setActivePatterns] = useState<Pattern[]>([]);
   const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
   const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
+  // 이월 이력 조회가 실패했는지. ⚠️ 실패를 빈 배열로 두면 이월이 **부풀어 오른다** —
+  // 과거 월 사용량이 0으로 잡혀 월 배정이 그대로 잔여로 누적되기 때문이다
+  // (복지부 180h·8월 시작이면 10월 이월이 360h로 나온다). 숫자를 조용히 틀리게
+  // 보여주는 대신 소비처가 경고할 수 있게 실패를 노출한다.
+  const [historicalLoadFailed, setHistoricalLoadFailed] = useState(false);
 
   // 스코프 계산은 매번 새 배열을 반환한다. 그대로 deps에 넣으면 무관한 clients 스냅샷 하나에도
   // 근무·할일·주거코치 리스너가 통째로 재구독되어 결과 전량이 다시 과금된다.
@@ -163,6 +169,7 @@ export function useCalendarData(
     if (cached) {
       setHistoricalSchedules(cached);
       setHistoricalLoadedFor(key);
+      setHistoricalLoadFailed(false);
       return;
     }
     let cancelled = false;
@@ -176,14 +183,18 @@ export function useCalendarData(
         try { writeHistoricalScheduleCache(sessionStorage, key, data); } catch { /* quota */ }
         setHistoricalSchedules(data);
         setHistoricalLoadedFor(key);
+        setHistoricalLoadFailed(false);
       })
       .catch((error) => {
-        // 실패하면 이월이 0으로 보인다 — 조용히 넘기면 잘못된 숫자를 근거로 판단하게 되므로
-        // 최소한 원인은 남긴다.
-        describeOperationError("fetchMonthlyUsage", error);
+        // ⚠️ 실패하면 이월이 0이 아니라 **부풀어 오른다**(과거 사용량이 0으로 잡혀 월 배정이
+        // 그대로 누적된다). 배정·잔여를 근거로 근무를 넣는 화면이라 조용히 넘기면 안 된다 —
+        // 실패를 알리고 소비처가 이월을 계산 불가로 표시하게 한다.
+        const detail = describeOperationError("fetchMonthlyUsage", error);
         if (cancelled) return;
+        toast.error(`지난 근무를 불러오지 못해 이월을 계산할 수 없습니다.${detail}`);
         setHistoricalSchedules([]);
         setHistoricalLoadedFor(key);
+        setHistoricalLoadFailed(true);
       });
     return () => { cancelled = true; };
   }, [year, month, historicalLoadedFor, user, visibleClientScope, loadHistorical]);
@@ -201,6 +212,7 @@ export function useCalendarData(
     activePatterns,
     schedulesLoaded,
     historicalSchedules,
+    historicalLoadFailed,
     visibleClientScope,
   };
 }

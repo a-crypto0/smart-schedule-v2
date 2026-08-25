@@ -26,6 +26,7 @@ import {
   VOUCHER_LABEL,
   VOUCHER_PRIMARY_SERVICE,
   computeVouchers,
+  costInVoucher,
   voucherKindOfService,
   type VoucherKind,
   type VoucherStatus,
@@ -106,24 +107,6 @@ function datesForDayOfWeek(year: number, month: number, dayOfWeek: number): stri
     d.setDate(d.getDate() + 1);
   }
   return dates;
-}
-
-/** 근무 한 건이 특정 바우처를 소비하는 양(그 바우처 단위) — 미리보기 계산치 */
-function costInVoucher(
-  kind: VoucherKind,
-  calc: { effectiveHours: number; bonusHours: number },
-  service: string,
-  client: Client,
-  unitPrices: UnitPrice[],
-  date: string,
-  holidaySet: Set<string>,
-): number {
-  if (kind === "activity") return calc.effectiveHours + calc.bonusHours;
-  if (kind === "careCoach") return calc.effectiveHours;
-  return Math.round(
-    lookupUnitPrice(service, client.장기요양Grade, Math.round(calc.effectiveHours * 60), unitPrices) *
-      ltcVisitSurchargeFactor(service, date, holidaySet),
-  );
 }
 
 /** 저장된 근무 한 건이 특정 바우처에서 차지하는 사용량 */

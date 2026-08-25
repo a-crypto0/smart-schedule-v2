@@ -1,3 +1,5 @@
+// src/features/calendar/components/CalendarCell.tsx
+// 월 뷰의 날짜 셀 하나 — 날짜 머리글 + 근무/할일/주거코치 카드. 다중 선택 표시도 여기서 한다.
 "use client";
 import { memo } from "react";
 import { useDroppable, useDraggable } from "@dnd-kit/core";
@@ -27,8 +29,12 @@ interface Props {
   readOnly?: boolean;
   /** 주거코치 근무는 관리자만 편집 — true면 코치 카드의 클릭·드래그를 막는다. */
   coachReadOnly?: boolean;
-  onDateClick: (date: string, x: number, y: number) => void;
-  onScheduleClick: (s: Schedule) => void;
+  /** 일괄 작업을 위해 선택된 날짜인지 */
+  isSelected?: boolean;
+  /** 일괄 수정을 위해 선택된 근무 id — 하루에 여러 건이면 고른 것만 강조한다. */
+  selectedScheduleIds?: Set<string>;
+  onDateClick: (date: string, x: number, y: number, modifiers: { shiftKey: boolean }) => void;
+  onScheduleClick: (s: Schedule, modifiers?: { shiftKey: boolean; metaKey: boolean }) => void;
   onTodoClick: (t: Todo) => void;
   onTodoToggle: (id: string, isDone: boolean) => void;
   onCoachShiftClick: (s: HouseCoachShift) => void;
@@ -73,7 +79,7 @@ export const CalendarCell = memo(function CalendarCell({
   schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
   adjustedScheduleIds, todoColorByClient = true, todoClientColorMap, onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
-  coachReadOnly = false,
+  coachReadOnly = false, isSelected = false, selectedScheduleIds,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
   const { setNodeRef, isOver } = useDroppable({ id: `cell-${date}`, data: { date }, disabled: readOnly });
@@ -88,10 +94,12 @@ export const CalendarCell = memo(function CalendarCell({
       // 이번 달 셀은 항상 클릭을 상위로 전달한다. 쓰기 권한/대상자 선택 여부는
       // 상위 handleDateClick이 판단해 메뉴를 열거나 안내를 띄운다(무반응 dead-click 방지).
       // 지난/다음 달 셀만 비활성.
-      onClick={isCurrentMonth ? (e) => onDateClick(date, e.clientX, e.clientY) : undefined}
+      onClick={isCurrentMonth ? (e) => onDateClick(date, e.clientX, e.clientY, { shiftKey: e.shiftKey }) : undefined}
+      aria-selected={isCurrentMonth ? isSelected : undefined}
       className={`
         calendar-cell p-1 flex flex-col cursor-pointer
         ${isOver ? "!bg-primary/15 ring-2 ring-inset ring-primary/40" : ""}
+        ${isSelected ? "!bg-accent ring-2 ring-inset ring-primary" : ""}
         ${!isCurrentMonth ? "is-other-month" : ""}
         ${isToday ? "is-today" : ""}
       `}
@@ -140,7 +148,7 @@ export const CalendarCell = memo(function CalendarCell({
                 )
                 : (
                   <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-                    <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} />
+                    <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} isSelected={selectedScheduleIds?.has(s.id) ?? false} />
                   </DraggableCard>
                 )
             );

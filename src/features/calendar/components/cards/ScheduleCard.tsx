@@ -9,7 +9,9 @@ import type { Schedule } from "@/types";
 
 interface Props {
   schedule: Schedule;
-  onClick: (s: Schedule) => void;
+  /** modifiers는 다중 선택(shift/ctrl+클릭) 판정에 쓴다 — 평소 클릭은 편집 모달을 연다.
+   *  선택이 없는 뷰(아젠다·표)는 modifiers를 받지 않는 핸들러를 그대로 넘길 수 있다. */
+  onClick: (s: Schedule, modifiers?: { shiftKey: boolean; metaKey: boolean }) => void;
   readOnly?: boolean;
   nameMode?: ScheduleNameMode;
   // 지정 시 서비스 대신 지원인력별 색으로 카드를 칠한다(인력색 모드).
@@ -18,9 +20,11 @@ interface Props {
   isAdjusted?: boolean;
   // 월말 익일 종료 근무를 다음 달 1일에 재표시한 읽기 전용 카드.
   isOvernightContinuation?: boolean;
+  // 일괄 수정을 위해 선택된 근무 — 하루에 여러 건이 있어도 고른 것만 눈에 띄어야 한다.
+  isSelected?: boolean;
 }
 
-export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker", workerColors, isAdjusted = false, isOvernightContinuation = false }: Props) {
+export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker", workerColors, isAdjusted = false, isOvernightContinuation = false, isSelected = false }: Props) {
   const isVacant = isVacantWorkerId(schedule.workerId);
   const colors = resolveScheduleCardColors(schedule.service, schedule.workerId, workerColors);
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
@@ -33,9 +37,10 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
 
   return (
     <button
-      onClick={readOnly ? undefined : () => onClick(schedule)}
+      onClick={readOnly ? undefined : (event) => onClick(schedule, { shiftKey: event.shiftKey, metaKey: event.metaKey || event.ctrlKey })}
       disabled={readOnly}
-      className={`calendar-schedule-card w-full min-w-0 max-w-full overflow-hidden text-left rounded ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-2 py-1.5 ${isVacant ? "border-dashed border-warning bg-warning/10" : colors.cardClassName} transition-all duration-150 hover:brightness-[0.97]`}
+      aria-pressed={isSelected || undefined}
+      className={`calendar-schedule-card w-full min-w-0 max-w-full overflow-hidden text-left rounded ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-2 py-1.5 ${isVacant ? "border-dashed border-warning bg-warning/10" : colors.cardClassName} ${isSelected ? "ring-2 ring-primary ring-offset-1" : ""} transition-all duration-150 hover:brightness-[0.97]`}
       style={{ ...(isVacant ? {} : colors.cardStyle), borderLeftColor: isVacant ? "hsl(var(--warning))" : colors.accent }}
       title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName}${isVacant ? "(미배정)" : ""} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${displayBonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
     >

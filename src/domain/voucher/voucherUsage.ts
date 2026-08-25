@@ -117,6 +117,30 @@ function computeCareCoachMonthUsed(clientSchedules: Schedule[], monthPrefix: str
     .reduce((sum, s) => sum + getHoursForMonthPrefix(s, monthPrefix), 0);
 }
 
+/**
+ * 근무 한 건이 특정 바우처를 소비하는 양(그 바우처 단위).
+ *
+ * 저장 전 미리보기 계산치다 — 활동지원은 가산까지 바우처를 소비하지만 가산은 서버가
+ * 근무자·하루 4시간 공유 캡으로 재배분하므로(allocateTypeADayBonusMinutes) 최종 저장값과
+ * 조금 어긋날 수 있다. 바우처 제안(voucherAutoFill)과 패턴 예산(patternBudgetPlan)이 공유한다.
+ */
+export function costInVoucher(
+  kind: VoucherKind,
+  calc: { effectiveHours: number; bonusHours: number },
+  service: string,
+  client: Client,
+  unitPrices: UnitPrice[],
+  date: string,
+  holidaySet: Set<string>,
+): number {
+  if (kind === "activity") return calc.effectiveHours + calc.bonusHours;
+  if (kind === "careCoach") return calc.effectiveHours;
+  return Math.round(
+    lookupUnitPrice(service, client.장기요양Grade, Math.round(calc.effectiveHours * 60), unitPrices) *
+      ltcVisitSurchargeFactor(service, date, holidaySet),
+  );
+}
+
 /** 대상자의 3개 바우처 상태 계산 (한도가 설정된 바우처만 포함) */
 export function computeVouchers(
   client: Client,

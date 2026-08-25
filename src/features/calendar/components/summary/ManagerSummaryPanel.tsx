@@ -4,18 +4,26 @@
 import { useMemo, useEffect, useState } from "react";
 import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
 import { isMyeongjeolMonth } from "@/domain/client/clientLimits";
-import { buildClientMonthSummaries } from "@/domain/client/clientMonthSummary";
+import { buildClientMonthSummaries, type ServiceRow } from "@/domain/client/clientMonthSummary";
 import { buildWorkerMonthStats } from "@/domain/schedule/workerMonthStats";
 import { buildMonthPrefix, getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { groupSchedulesByClient } from "@/domain/schedule/summaryAggregation";
+import { buildVoucherTableRows } from "@/features/calendar/components/helpers/voucherTable";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { VoucherTable, WorkerChips, fmt, fmtWon, PANEL_CLASSES, type Props } from "./summaryShared";
+import { VoucherTable, fmt, fmtWon, PANEL_CLASSES, type Props } from "./summaryShared";
 import type { UnitPrice } from "@/types";
 
 
-export function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedules, holidays, workers, onClose }: Props) {
+/** 바우처 표 아래 각주가 필요한 행인지 — 설명할 것이 없으면 제목만 남아 소음이 된다. */
+function hasVoucherNotes(row: ServiceRow): boolean {
+  if (row.annualStats !== undefined) return true;
+  if (row.service !== "활동지원") return false;
+  return row.extendedDeduction > 0 || row.holidayBonusHours > 0 || row.carryoverHours > 0 || row.복지부Base > 0;
+}
+
+export function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedules, historicalLoadFailed = false, holidays, workers, onClose }: Props) {
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
 
   // 지원인력 memo(홈 "담당 지원인력" 카드와 동일한 자유 메모) — workerId로 조회.
@@ -112,6 +120,16 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
 
       {/* Scrollable body */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        {/* 이월 이력을 못 읽으면 배정·잔여가 실제보다 커진다(과거 사용량이 0으로 잡힌다).
+            숫자를 그대로 두고 조용히 넘기면 그 값을 근거로 근무를 넣게 되므로 먼저 경고한다. */}
+        {historicalLoadFailed && (
+          <p className="rounded-lg bg-destructive/10 px-3 py-2.5 text-xs text-destructive" role="alert">
+            지난 근무를 불러오지 못해 <b>이월을 계산할 수 없습니다</b>. 아래 배정·잔여는 이월이
+            빠져 실제보다 클 수 있으니 근거로 쓰지 마세요. 새로 고침 후에도 같으면 관리자에게
+            알려주세요.
+          </p>
+        )}
+
         {summaries.length === 0 && (
           <p className="text-xs text-muted-foreground text-center py-8">이번 달 근무 기록이 없습니다.</p>
         )}
@@ -120,6 +138,7 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
         {summaries.map(({ client, totalUsed, totalCount: clientCount, totalCost: clientCost, services }) => {
           const nonLtc = services.filter((r) => !LTC_KEYS.includes(r.service));
           const ltc    = services.filter((r) =>  LTC_KEYS.includes(r.service));
+          const noteRows = nonLtc.filter(hasVoucherNotes);
 
           return (
             <div key={client.id} className="rounded-lg border border-border bg-card overflow-hidden">
@@ -137,88 +156,73 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
               {/* Service rows */}
               <div className="px-3 py-2.5 space-y-3">
 
-                {/* 바우처 표(배정/사용/추가/잔여 + 합계) — 엑셀 현황과 같은 배치.
-                    요양급여(방문요양·데이케어·방문목욕)는 시간 배정이 없어 사용시간만 나오고
-                    합계에도 잡히지 않는다(금액 한도는 아래 "요양급여 합산"에서 따로 본다). */}
-                {services.length > 0 && (
-                  <VoucherTable
-                    rows={services.map(({ service, usedHours, bonusHours, effectiveLimitHours }) => ({
-                      key: service,
-                      label: service,
-                      color: SERVICE_COLORS[service] ?? "#6B7280",
-                      assigned: effectiveLimitHours,
-                      used: usedHours,
-                      // 잔여는 가산(추가)을 포함한 사용시간 기준 — usedHours에 이미 가산이 들어 있다.
-                      bonus: service === "시니어" ? 0 : bonusHours,
-                      remaining: effectiveLimitHours !== undefined ? effectiveLimitHours - usedHours : undefined,
-                      unit: service === "시니어" ? "회" : "h",
-                    }))}
-                  />
-                )}
+                {/* 바우처 표(배정/실근무/가산/사용/잔여 + 합계) — 엑셀 현황과 같은 배치.
+                    지원인력은 바우처 행의 하위 행으로 들어간다. 요양급여(방문요양·데이케어·
+                    방문목욕)는 시간 배정이 없어 사용시간만 나오고 합계에도 잡히지 않는다
+                    (금액 한도는 아래 "요양급여 합산"에서 따로 본다). */}
+                {services.length > 0 && <VoucherTable rows={buildVoucherTableRows(services)} />}
 
-                {/* 바우처별 부가 설명(이월·확장형·명절 추가·연간 한도)과 지원인력별 시간 */}
-                {nonLtc.map(({
-                  service, carryoverHours, 복지부Base, extendedDeduction, holidayBonusHours, annualStats,
-                  workerBreakdown, workerBonusBreakdown, nextCarryover,
-                }) => {
-                  const color = SERVICE_COLORS[service] ?? "#6B7280";
-                  return (
-                    <div key={service}>
-                      <div className="flex items-center gap-1.5 text-xs text-foreground font-medium">
-                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                        {service}
-                      </div>
-
-                      {/* 활동지원 확장형 차감 */}
-                      {service === "활동지원" && extendedDeduction > 0 && (
-                        <p className="text-xs text-violet-500 mt-0.5">
-                          주간활동 확장형 {fmt(extendedDeduction)}h 차감 반영{" "}
-                          <HelpTip label="확장형 도움말" text="주간활동 확장형: 대상자 설정에 입력한 확장형 시간만큼 활동지원 월 한도에서 미리 빼고 계산합니다." />
-                        </p>
-                      )}
-
-                      {/* 서울시 명절 추가 시간 (명절 달에만, 이월 없음) */}
-                      {service === "활동지원" && holidayBonusHours > 0 && (
-                        <p className="text-xs text-rose-500 mt-0.5">
-                          서울시 명절 추가 +{fmt(holidayBonusHours)}h 포함 (이월 안 됨)
-                          <HelpTip label="명절 추가 도움말" text="서울시 바우처 이용자는 명절(설날·추석)이 있는 달에 서울시가 추가로 주는 활동지원 시간을 이 달 한도에 더합니다. 다음 달로 이월되지 않고 이 달 안에 사용해야 합니다." />
-                        </p>
-                      )}
-
-                      {/* 활동지원 이월 */}
-                      {service === "활동지원" && carryoverHours > 0 && (
-                        <p className="text-xs text-blue-500 mt-0.5">
-                          복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h 포함
-                          <InfoTip termKey="이월" className="ml-1" />
-                        </p>
-                      )}
-                      {service === "활동지원" && 복지부Base > 0 && nextCarryover > 0 && (
-                        <p className="text-xs text-indigo-400 mt-0.5">
-                          다음달 이월 예상: {fmt(nextCarryover)}h
-                        </p>
-                      )}
-                      {service === "활동지원" && 복지부Base > 0 && nextCarryover === 0 && (
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          다음달 이월 예상: 없음
-                        </p>
-                      )}
-
-                      {/* 돌봄코치 연간 */}
-                      {annualStats !== undefined && (
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          연간 사용: {fmt(annualStats.usedSoFar)}h / {fmt(annualStats.annualLimit)}h
-                          {annualStats.remainingAnnual < 0 && (
-                            <span className="text-red-500 ml-1">(초과 {fmt(-annualStats.remainingAnnual)}h)</span>
-                          )}
-                        </p>
-                      )}
-
-                      <WorkerChips breakdown={workerBreakdown} bonus={workerBonusBreakdown} />
+                {/* 표 아래 각주 — 바우처별 부가 설명(이월·확장형·명절 추가·연간 한도) */}
+                {noteRows.map(({
+                  service, carryoverHours, 복지부Base, extendedDeduction, holidayBonusHours,
+                  annualStats, nextCarryover,
+                }) => (
+                  <div key={service}>
+                    <div className="flex items-center gap-1.5 text-xs text-foreground font-medium">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: SERVICE_COLORS[service] ?? "#6B7280" }}
+                      />
+                      {service}
                     </div>
-                  );
-                })}
 
-                {/* LTC 요양급여 그룹 */}
+                    {/* 활동지원 확장형 차감 */}
+                    {service === "활동지원" && extendedDeduction > 0 && (
+                      <p className="text-xs text-violet-500 mt-0.5">
+                        주간활동 확장형 {fmt(extendedDeduction)}h 차감 반영{" "}
+                        <HelpTip label="확장형 도움말" text="주간활동 확장형: 대상자 설정에 입력한 확장형 시간만큼 활동지원 월 한도에서 미리 빼고 계산합니다." />
+                      </p>
+                    )}
+
+                    {/* 서울시 명절 추가 시간 (명절 달에만, 이월 없음) */}
+                    {service === "활동지원" && holidayBonusHours > 0 && (
+                      <p className="text-xs text-rose-500 mt-0.5">
+                        서울시 명절 추가 +{fmt(holidayBonusHours)}h 포함 (이월 안 됨)
+                        <HelpTip label="명절 추가 도움말" text="서울시 바우처 이용자는 명절(설날·추석)이 있는 달에 서울시가 추가로 주는 활동지원 시간을 이 달 한도에 더합니다. 다음 달로 이월되지 않고 이 달 안에 사용해야 합니다." />
+                      </p>
+                    )}
+
+                    {/* 활동지원 이월 — 이력 조회가 실패하면 값이 부풀어 오르므로 숨긴다. */}
+                    {service === "활동지원" && !historicalLoadFailed && carryoverHours > 0 && (
+                      <p className="text-xs text-blue-500 mt-0.5">
+                        복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h 포함
+                        <InfoTip termKey="이월" className="ml-1" />
+                      </p>
+                    )}
+                    {service === "활동지원" && !historicalLoadFailed && 복지부Base > 0 && nextCarryover > 0 && (
+                      <p className="text-xs text-indigo-400 mt-0.5">
+                        다음달 이월 예상: {fmt(nextCarryover)}h
+                      </p>
+                    )}
+                    {service === "활동지원" && !historicalLoadFailed && 복지부Base > 0 && nextCarryover === 0 && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        다음달 이월 예상: 없음
+                      </p>
+                    )}
+
+                    {/* 돌봄코치 연간 */}
+                    {annualStats !== undefined && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        연간 사용: {fmt(annualStats.usedSoFar)}h / {fmt(annualStats.annualLimit)}h
+                        {annualStats.remainingAnnual < 0 && (
+                          <span className="text-red-500 ml-1">(초과 {fmt(-annualStats.remainingAnnual)}h)</span>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                ))}
+
+                {/* 요양급여는 금액 한도로 관리한다 — 시간·방문 횟수·지원인력은 위 표에 있다. */}
                 {ltc.length > 0 && (() => {
                   const ltcTotalCost = ltc.reduce((s, r) => s + r.totalCost, 0);
                   const monthlyLimit = client.장기요양MonthlyAmount;
@@ -264,28 +268,6 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
                           </div>
                         )}
                       </div>
-
-                      <hr className="my-1.5 border-border/60" />
-
-                      {/* 서비스별 시간/횟수 */}
-                      {(["방문요양", "데이케어", "방문목욕"] as const).map((svcName) => {
-                        const row = ltc.find((r) => r.service === svcName);
-                        return (
-                          <div key={svcName} className="py-0.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs text-muted-foreground font-medium">{svcName}</span>
-                              {row ? (
-                                <span className="text-xs text-muted-foreground">
-                                  {row.visitCount}회 · {fmt(row.usedHours)}h
-                                </span>
-                              ) : (
-                                <span className="text-xs text-muted-foreground/50">—</span>
-                              )}
-                            </div>
-                            {row && <WorkerChips breakdown={row.workerBreakdown} bonus={row.workerBonusBreakdown} />}
-                          </div>
-                        );
-                      })}
                     </div>
                   );
                 })()}
@@ -301,7 +283,7 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
               <span className="text-xs font-semibold text-foreground">근무자별 실적</span>
             </div>
             <div className="px-3 py-2 space-y-2">
-              {workerStats.map(({ id, name, total, byService, memo }) => {
+              {workerStats.map(({ id, name, total, byService, countByService, memo }) => {
                 const svcEntries = Object.entries(byService).sort((a, b) => b[1] - a[1]);
                 return (
                   <div key={id}>
@@ -310,7 +292,10 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
                       <span className="text-xs text-muted-foreground">{fmt(total)}h</span>
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {svcEntries.map(([svc, h]) => `${svc} ${fmt(h)}h`).join(" · ")}
+                      {/* 건수는 요양급여(방문당 청구)에서 특히 필요해 표 라벨에서 여기로 옮겼다. */}
+                      {svcEntries
+                        .map(([svc, h]) => `${svc} ${fmt(h)}h (${countByService[svc] ?? 0}회)`)
+                        .join(" · ")}
                     </p>
                     {memo && (
                       <p className="text-xs text-amber-700 whitespace-pre-wrap leading-5 mt-0.5">📝 {memo}</p>

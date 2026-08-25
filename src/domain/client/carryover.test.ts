@@ -244,3 +244,58 @@ describe("calcCareCoachAnnualStats", () => {
     expect(stats.usedSoFar).toBeCloseTo(5.62, 2);
   });
 });
+
+describe("calcActiveSupportCarryover — 이력이 비면 이월이 부풀어 오른다(실패를 숨기면 안 되는 이유)", () => {
+  // 2026-08 프리뷰 사고: 조회가 실패해 historicalSchedules가 []로 들어가자 과거 월 사용량이
+  // 0으로 잡혀 월 배정이 그대로 잔여로 누적됐다. 화면은 "복지부 180h + 이월 360h 포함"을
+  // 아무 경고 없이 보여줬다 — 운영자가 그 배정을 근거로 근무를 넣는 숫자다.
+  // 실패를 빈 배열로 대신하는 코드가 다시 들어오면 이 테스트가 그 방향을 알려준다.
+  it("credits the full monthly base for every past month when no history is supplied", () => {
+    const client = {
+      id: "c1",
+      name: "대상자",
+      assignedStaffIds: [],
+      isActive: true,
+      createdAt: "",
+      활동지원CarryoverStartMonth: 8,
+      활동지원Voucher: { 복지부: 180 },
+    } as Client;
+
+    // 8월 시작 → 8·9월이 누적된다. 사용이 0이면 180 × 2 = 360h.
+    expect(calcActiveSupportCarryover("c1", 180, client, [], 2026, 10)).toBe(360);
+  });
+
+  it("shrinks as soon as the real past usage is supplied", () => {
+    const client = {
+      id: "c1",
+      name: "대상자",
+      assignedStaffIds: [],
+      isActive: true,
+      createdAt: "",
+      활동지원CarryoverStartMonth: 8,
+      활동지원Voucher: { 복지부: 180 },
+    } as Client;
+    const usage = (month: string, hours: number): Schedule => ({
+      id: `u-${month}`,
+      date: `${month}-01`,
+      clientId: "c1",
+      clientName: "",
+      service: "활동지원",
+      workerId: "",
+      workerName: "",
+      startTime: "00:00",
+      endTime: "01:00",
+      hours,
+      note: "",
+      createdBy: "",
+      updatedBy: "",
+      createdAt: "",
+      updatedAt: "",
+    });
+
+    // 8월 170h · 9월 175h를 썼다면 이월은 10h + 5h = 15h다(360h가 아니다).
+    expect(
+      calcActiveSupportCarryover("c1", 180, client, [usage("2026-08", 170), usage("2026-09", 175)], 2026, 10),
+    ).toBe(15);
+  });
+});

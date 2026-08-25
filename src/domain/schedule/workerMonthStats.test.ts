@@ -34,9 +34,47 @@ describe("buildWorkerMonthStats", () => {
     );
 
     expect(stats).toEqual([
-      { id: "w1", name: "김", total: 6, byService: { 활동지원: 4, 자부담: 2 }, memo: undefined },
-      { id: "w2", name: "이", total: 1, byService: { 활동지원: 1 }, memo: undefined },
+      {
+        id: "w1", name: "김", total: 6,
+        byService: { 활동지원: 4, 자부담: 2 },
+        countByService: { 활동지원: 1, 자부담: 1 },
+        memo: undefined,
+      },
+      {
+        id: "w2", name: "이", total: 1,
+        byService: { 활동지원: 1 },
+        countByService: { 활동지원: 1 },
+        memo: undefined,
+      },
     ]);
+  });
+
+  it("counts schedules per service so 요양급여 방문 횟수가 읽힌다", () => {
+    // 방문요양은 방문당 청구라 시간만으로는 몇 번 갔는지 알 수 없다.
+    // 예전에는 이 숫자를 바우처 표 라벨에 붙였는데 좁은 패널에서 서비스명이 잘렸다.
+    const stats = buildWorkerMonthStats(
+      [
+        schedule({ id: "a", service: "방문요양", hours: 1.5 }),
+        schedule({ id: "b", service: "방문요양", date: "2026-08-11", hours: 1.5 }),
+        schedule({ id: "c", service: "방문요양", date: "2026-08-12", hours: 1.5 }),
+        schedule({ id: "d", service: "활동지원", date: "2026-08-13", hours: 3 }),
+      ],
+      new Map(),
+    );
+
+    expect(stats[0].countByService).toEqual({ 방문요양: 3, 활동지원: 1 });
+  });
+
+  it("does not count the 시니어 holiday auto-count row", () => {
+    const stats = buildWorkerMonthStats(
+      [
+        schedule({ id: "real", service: "시니어", hours: 3 }),
+        schedule({ id: "auto", service: "시니어", date: "2026-08-15", hours: 3, isPublicHolidaySession: true }),
+      ],
+      new Map(),
+    );
+
+    expect(stats[0].countByService).toEqual({ 시니어: 1 });
   });
 
   it("keeps same-named workers apart by id", () => {
