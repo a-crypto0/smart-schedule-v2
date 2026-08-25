@@ -1,12 +1,16 @@
+// src/features/calendar/components/CalendarBulkPanels.tsx
+// 일괄 작업 패널 묶음 — 가져오기·지난달 복사·바우처 제안·패턴 적용·달력 다중 선택 일괄 작성/수정.
 "use client";
 
 import dynamic from "next/dynamic";
+import type { BulkMode } from "@/features/calendar/components/BulkSchedulePanel";
 import type { AppUser, Client, Holiday, Pattern, Schedule, Worker } from "@/types";
 
 const PatternApplyPanel = dynamic(() => import("@/features/calendar/components/PatternApplyPanel").then((module) => module.PatternApplyPanel), { ssr: false });
 const MonthCopyPanel = dynamic(() => import("@/features/calendar/components/MonthCopyPanel").then((module) => module.MonthCopyPanel), { ssr: false });
 const VoucherAutoFillPanel = dynamic(() => import("@/features/calendar/components/VoucherAutoFillPanel").then((module) => module.VoucherAutoFillPanel), { ssr: false });
 const ScheduleImportPanel = dynamic(() => import("@/features/calendar/components/ScheduleImportPanel").then((module) => module.ScheduleImportPanel), { ssr: false });
+const BulkSchedulePanel = dynamic(() => import("@/features/calendar/components/BulkSchedulePanel").then((module) => module.BulkSchedulePanel), { ssr: false });
 
 interface CalendarBulkPanelsProps {
   userUid?: string;
@@ -21,6 +25,14 @@ interface CalendarBulkPanelsProps {
   showMonthCopy: boolean;
   showVoucherFill: boolean;
   showPattern: boolean;
+  /** 달력에서 날짜를 여러 개 고른 뒤 열리는 일괄 작성/수정 — null이면 닫힘 */
+  bulkMode: BulkMode | null;
+  /** 고른 날짜(오름차순) */
+  selectedDates: string[];
+  /** 고른 날짜 안의, 화면 필터를 통과한 근무 — 일괄 수정 대상 */
+  bulkEditTargets: Schedule[];
+  /** 대상자를 1명만 고른 상태면 일괄 작성 폼에 미리 채운다 */
+  presetClientId?: string;
   importClients: Client[];
   clients: Client[];
   workers: Worker[];
@@ -35,6 +47,7 @@ interface CalendarBulkPanelsProps {
   onCloseMonthCopy: () => void;
   onCloseVoucherFill: () => void;
   onClosePattern: () => void;
+  onCloseBulk: () => void;
 }
 
 function PanelBackdrop({ onClick, label }: { onClick: () => void; label: string }) {
@@ -53,6 +66,10 @@ export function CalendarBulkPanels({
   showMonthCopy,
   showVoucherFill,
   showPattern,
+  bulkMode,
+  selectedDates,
+  bulkEditTargets,
+  presetClientId,
   importClients,
   clients,
   workers,
@@ -67,6 +84,7 @@ export function CalendarBulkPanels({
   onCloseMonthCopy,
   onCloseVoucherFill,
   onClosePattern,
+  onCloseBulk,
 }: CalendarBulkPanelsProps) {
   if (!userUid) return null;
   return (
@@ -92,7 +110,26 @@ export function CalendarBulkPanels({
       {showPattern && canWriteSelectedClient && (
         <>
           <PanelBackdrop label="패턴 패널 닫기" onClick={onClosePattern} />
-          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} user={user} validationScope={validationScope} onClose={onClosePattern} selectedClientIds={selectedClientIds} />
+          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} user={user} validationScope={validationScope} historicalSchedules={historicalSchedules} holidays={holidays} onClose={onClosePattern} selectedClientIds={selectedClientIds} />
+        </>
+      )}
+      {bulkMode && canWriteSelectedClient && (
+        <>
+          <PanelBackdrop label="일괄 작업 패널 닫기" onClick={onCloseBulk} />
+          <BulkSchedulePanel
+            mode={bulkMode}
+            selectedDates={selectedDates}
+            editTargets={bulkEditTargets}
+            year={year}
+            month={month}
+            clients={clients}
+            workers={workers}
+            holidaySet={holidaySet}
+            user={user}
+            validationScope={validationScope}
+            presetClientId={presetClientId}
+            onClose={onCloseBulk}
+          />
         </>
       )}
     </>

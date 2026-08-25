@@ -1,23 +1,19 @@
 // src/features/calendar/components/PatternApplyPanel.tsx
+// 패턴 적용 패널 — 되는 날짜까지만 적용한다(배정 소진·한도 초과는 그 날짜만 건너뜀).
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
-import { buildPatternBatchPlan, buildPatternDatePlan } from "@/domain/voucher/patternApply";
+import { buildPatternDatePlan } from "@/domain/voucher/patternApply";
+import { buildPatternBudgetPlan, type PatternBudgetDatePlan } from "@/domain/voucher/patternBudgetPlan";
 import {
   fetchCareCoachAnnualSchedulesForClients,
   fetchSchedulesForMonthValidation,
   saveSchedulesBatch,
 } from "@/services/schedule.service";
+import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
-import type { AppUser, Pattern, Schedule, Client } from "@/types";
-
-interface PatternInfo {
-  pattern: Pattern;
-  okDates: string[];
-  conflictDates: string[];
-}
+import type { AppUser, Holiday, Pattern, Schedule, Client, UnitPrice } from "@/types";
 
 interface Props {
   patterns: Pattern[];
@@ -30,20 +26,34 @@ interface Props {
   // 연간 한도 검증 조회를 rules 읽기 범위로 좁히기 위한 사용자·대상자 스코프.
   user: AppUser | null;
   validationScope: string[] | null;
+  // 배정(월 한도) 계산에 필요한 것 — 이월은 연초~전월 근무에서, 명절 추가는 공휴일 이름에서 나온다.
+  historicalSchedules: Schedule[];
+  holidays: Holiday[];
   onClose: () => void;
   selectedClientIds?: string[];
 }
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
-export function PatternApplyPanel({ patterns, holidaySet, year, month, existingSchedules, clients, userUid, user, validationScope, onClose, selectedClientIds }: Props) {
+/** 배정 부족·한도 초과를 합쳐 "건너뜀"으로 보여준다 — 사용자에게는 둘 다 "안 들어간 날"이다. */
+function skippedCount(plan: PatternBudgetDatePlan): number {
+  return plan.budgetSkippedDates.length + plan.limitSkippedDates.length;
+}
+
+export function PatternApplyPanel({
+  patterns, holidaySet, year, month, existingSchedules, clients, userUid, user, validationScope,
+  historicalSchedules, holidays, onClose, selectedClientIds,
+}: Props) {
   const [validationSchedules, setValidationSchedules] = useState<Schedule[]>(existingSchedules);
   const [validationLoading, setValidationLoading] = useState(true);
+  const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
+  // 돌봄코치 연간 한도는 월 데이터로 판정할 수 없어 관여 대상자의 그 해 근무를 따로 읽는다.
+  const [annualPool, setAnnualPool] = useState<Schedule[]>([]);
 
   useEffect(() => {
     let active = true;
     setValidationLoading(true);
-    // 충돌 검사는 대상 월만 필요하다 — 연간 한도는 적용 시점에 대상자별로 따로 읽는다.
+    // 충돌 검사는 대상 월만 필요하다 — 연간 한도는 아래에서 대상자별로 따로 읽는다.
     fetchSchedulesForMonthValidation(year, month, user, validationScope)
       .then((items) => {
         if (active) setValidationSchedules(items);
@@ -58,6 +68,18 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
     return () => { active = false; };
   }, [year, month, user, validationScope]);
 
+  // 장기요양 배정은 금액이라 단가표가 필요하다(바우처 제안 패널과 같은 조회).
+  useEffect(() => {
+    let active = true;
+    fetchUnitPricesByYear(year)
+      .then((items) => { if (active) setUnitPrices(items); })
+      .catch((error) => {
+        const detail = describeOperationError("fetchUnitPricesByYear", error);
+        if (active) toast.error(`요양급여 단가를 불러오지 못했습니다. 금액 배정 검사는 건너뜁니다.${detail}`);
+      });
+    return () => { active = false; };
+  }, [year]);
+
   const filteredPatterns = useMemo(() => {
     if (!selectedClientIds || selectedClientIds.length === 0) return patterns;
     return patterns.filter((p) => selectedClientIds.includes(p.clientId));
@@ -65,30 +87,65 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
 
   const [checked, setChecked] = useState<Set<string>>(() => new Set(patterns.map((p) => p.id)));
 
-  const patternInfos = useMemo<PatternInfo[]>(() => {
-    const selectedPlans = buildPatternBatchPlan({
+  const careCoachClientIds = useMemo(
+    () => [...new Set(
+      filteredPatterns
+        .filter((pattern) => checked.has(pattern.id) && pattern.service === "돌봄코치")
+        .map((pattern) => pattern.clientId),
+    )],
+    [filteredPatterns, checked],
+  );
+  const careCoachKey = careCoachClientIds.join(",");
+
+  useEffect(() => {
+    let active = true;
+    if (careCoachKey === "") { setAnnualPool([]); return; }
+    fetchCareCoachAnnualSchedulesForClients(year, careCoachKey.split(","))
+      .then((items) => { if (active) setAnnualPool(items); })
+      .catch((error) => {
+        const detail = describeOperationError("fetchCareCoachAnnualSchedulesForClients", error);
+        if (active) toast.error(`돌봄코치 연간 한도 검사용 근무를 불러오지 못했습니다.${detail}`);
+      });
+    return () => { active = false; };
+  }, [year, careCoachKey]);
+
+  const monthHolidayNames = useMemo(() => {
+    const prefix = `${year}-${String(month).padStart(2, "0")}`;
+    return holidays.filter((holiday) => holiday.date.startsWith(prefix)).map((holiday) => holiday.name);
+  }, [holidays, year, month]);
+
+  // 체크한 패턴은 배정·한도까지 반영한 계획으로, 체크 안 한 패턴은 겹침만 본 미리보기로.
+  const budgetPlan = useMemo(
+    () => buildPatternBudgetPlan({
       patterns: filteredPatterns.filter((pattern) => checked.has(pattern.id)),
       year,
       month,
       holidaySet,
       existingSchedules: validationSchedules,
-    });
-    const selectedById = new Map(selectedPlans.map((plan) => [plan.pattern.id, plan]));
+      clients,
+      historySchedules: historicalSchedules,
+      monthHolidayNames,
+      unitPrices,
+      careCoachAnnualSchedules: annualPool,
+    }),
+    [filteredPatterns, checked, year, month, holidaySet, validationSchedules, clients,
+      historicalSchedules, monthHolidayNames, unitPrices, annualPool],
+  );
+
+  const patternInfos = useMemo<PatternBudgetDatePlan[]>(() => {
+    const selectedById = new Map(budgetPlan.perPattern.map((plan) => [plan.pattern.id, plan]));
 
     return filteredPatterns.map((pattern) => {
       const selectedPlan = selectedById.get(pattern.id);
       if (selectedPlan) return selectedPlan;
 
+      // 체크가 풀린 패턴은 "체크하면 몇 건이 될지"만 보여주면 되므로 겹침만 계산한다.
       const { okDates, conflictDates } = buildPatternDatePlan({
-        pattern,
-        year,
-        month,
-        holidaySet,
-        existingSchedules: validationSchedules,
+        pattern, year, month, holidaySet, existingSchedules: validationSchedules,
       });
-      return { pattern, okDates, conflictDates };
+      return { pattern, okDates, conflictDates, budgetSkippedDates: [], limitSkippedDates: [] };
     });
-  }, [filteredPatterns, checked, holidaySet, year, month, validationSchedules]);
+  }, [filteredPatterns, budgetPlan, holidaySet, year, month, validationSchedules]);
 
   const toggleCheck = (id: string) =>
     setChecked((prev) => {
@@ -97,8 +154,9 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
       return next;
     });
 
-  const totalOk = patternInfos.filter((pi) => checked.has(pi.pattern.id)).reduce((sum, pi) => sum + pi.okDates.length, 0);
-  const totalConflict = patternInfos.filter((pi) => checked.has(pi.pattern.id)).reduce((sum, pi) => sum + pi.conflictDates.length, 0);
+  const totalOk = budgetPlan.shifts.length;
+  const totalConflict = budgetPlan.perPattern.reduce((sum, plan) => sum + plan.conflictDates.length, 0);
+  const totalSkipped = budgetPlan.perPattern.reduce((sum, plan) => sum + skippedCount(plan), 0);
 
   const [applying, setApplying] = useState(false);
 
@@ -107,85 +165,32 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
     setApplying(true);
     try {
       const now = new Date().toISOString();
-      const plannedSchedules = [...validationSchedules];
-      const scheduleItems: Array<Omit<Schedule, "id">> = [];
-
-      // 돌봄코치 연간 한도는 월 데이터로는 판정할 수 없어 관여 대상자만 따로 읽는다.
-      // (돌봄코치 패턴이 없으면 조회가 아예 나가지 않는다.)
-      const careCoachClientIds = patternInfos
-        .filter(({ pattern, okDates }) => checked.has(pattern.id) && pattern.service === "돌봄코치" && okDates.length > 0)
-        .map(({ pattern }) => pattern.clientId);
-      const annualPool = await fetchCareCoachAnnualSchedulesForClients(year, careCoachClientIds);
-
-      for (const { pattern, okDates } of patternInfos) {
-        if (!checked.has(pattern.id)) continue;
-
-        for (const date of okDates) {
-          const calc = calcWork(
-            {
-              date,
-              startTime: pattern.startTime,
-              endTime: pattern.endTime,
-              service: pattern.service,
-              isOvernightEnd: pattern.isOvernightEnd ?? false,
-            },
-            holidaySet,
-          );
-          const limitH = getDailyLimitHours(pattern.service);
-          if (limitH !== undefined && isDailyLimitHard(pattern.service)) {
-            const todayHours = plannedSchedules
-              .filter((schedule) =>
-                schedule.date === date &&
-                schedule.workerId === pattern.workerId &&
-                schedule.service === pattern.service
-              )
-              .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-            if (todayHours + calc.effectiveHours > limitH) {
-              throw new Error(`${date} 시니어 일일 ${limitH}시간 한도를 초과합니다.`);
-            }
-          }
-          if (pattern.service === "돌봄코치") {
-            const client = clients.find((entry) => entry.id === pattern.clientId);
-            const annualLimit = client?.돌봄코치AnnualLimit ?? 240;
-            const usedHours = annualPool
-              .filter((schedule) =>
-                schedule.clientId === pattern.clientId &&
-                schedule.date.startsWith(`${year}-`)
-              )
-              .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-            if (usedHours + calc.effectiveHours > annualLimit) {
-              throw new Error(`${pattern.clientName} 돌봄코치 연간 ${annualLimit}시간 한도를 초과합니다.`);
-            }
-          }
-
-          const scheduleData = {
-            date,
-            clientId: pattern.clientId,
-            clientName: pattern.clientName,
-            service: pattern.service,
-            workerId: pattern.workerId,
-            workerName: pattern.workerName,
-            startTime: pattern.startTime,
-            endTime: pattern.endTime,
-            hours: calc.effectiveHours,
-            ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
-            ...(pattern.isOvernightEnd && { isOvernightEnd: true }),
-            note: pattern.note,
-            createdBy: userUid,
-            updatedBy: userUid,
-            createdAt: now,
-            updatedAt: now,
-          };
-          scheduleItems.push(scheduleData);
-          const planned = { id: `planned-${pattern.id}-${date}`, ...scheduleData };
-          plannedSchedules.push(planned);
-          // 같은 배치 안의 돌봄코치 근무도 연간 누계에 반영해야 한다(한 번에 여러 건 생성).
-          if (pattern.service === "돌봄코치") annualPool.push(planned);
-        }
-      }
+      // 계획은 이미 날짜 순이다 — 저장 메타만 채워 그대로 보낸다.
+      const scheduleItems = budgetPlan.shifts.map(({ pattern, date, hours, bonusHours }) => ({
+        date,
+        clientId: pattern.clientId,
+        clientName: pattern.clientName,
+        service: pattern.service,
+        workerId: pattern.workerId,
+        workerName: pattern.workerName,
+        startTime: pattern.startTime,
+        endTime: pattern.endTime,
+        hours,
+        ...(bonusHours > 0 && { bonusHours }),
+        ...(pattern.isOvernightEnd && { isOvernightEnd: true }),
+        note: pattern.note,
+        createdBy: userUid,
+        updatedBy: userUid,
+        createdAt: now,
+        updatedAt: now,
+      }));
 
       await saveSchedulesBatch(scheduleItems);
-      toast.success(`${totalOk}건의 근무가 생성됐습니다.${totalConflict > 0 ? ` (충돌 ${totalConflict}건 건너뜀)` : ""}`);
+      const skipped = [
+        totalConflict > 0 ? `충돌 ${totalConflict}건` : "",
+        totalSkipped > 0 ? `배정·한도 부족 ${totalSkipped}건` : "",
+      ].filter(Boolean).join(", ");
+      toast.success(`${totalOk}건의 근무가 생성됐습니다.${skipped ? ` (${skipped} 건너뜀)` : ""}`);
       onClose();
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : '알 수 없는 오류';
@@ -207,53 +212,86 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
         {patternInfos.length === 0 && (
           <p className="text-xs text-gray-400 text-center py-8">활성 패턴이 없습니다.</p>
         )}
-        {patternInfos.map(({ pattern, okDates, conflictDates }) => (
-          <label
-            key={pattern.id}
-            className={`flex gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-              checked.has(pattern.id) ? "border-blue-300 bg-blue-50" : "border-gray-200 bg-gray-50"
-            }`}
-          >
-            <input
-              type="checkbox"
-              checked={checked.has(pattern.id)}
-              onChange={() => toggleCheck(pattern.id)}
-              className="mt-0.5 accent-blue-600 shrink-0"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 mb-1">
-                <div className="flex gap-0.5 shrink-0">
-                  {(Array.isArray(pattern.dayOfWeek) ? pattern.dayOfWeek : [pattern.dayOfWeek]).map((d) => (
-                    <span key={d} className="w-5 h-5 flex items-center justify-center text-xs font-bold rounded-full bg-blue-100 text-blue-700">
-                      {DAY_LABELS[d]}
-                    </span>
-                  ))}
+        {patternInfos.map((plan) => {
+          const { pattern, okDates, conflictDates } = plan;
+          const skipped = skippedCount(plan);
+          return (
+            <label
+              key={pattern.id}
+              className={`flex gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+                checked.has(pattern.id) ? "border-blue-300 bg-blue-50" : "border-gray-200 bg-gray-50"
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={checked.has(pattern.id)}
+                onChange={() => toggleCheck(pattern.id)}
+                className="mt-0.5 accent-blue-600 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 mb-1">
+                  <div className="flex gap-0.5 shrink-0">
+                    {(Array.isArray(pattern.dayOfWeek) ? pattern.dayOfWeek : [pattern.dayOfWeek]).map((d) => (
+                      <span key={d} className="w-5 h-5 flex items-center justify-center text-xs font-bold rounded-full bg-blue-100 text-blue-700">
+                        {DAY_LABELS[d]}
+                      </span>
+                    ))}
+                  </div>
+                  <span className="text-xs font-medium text-gray-800 truncate">
+                    {pattern.clientName} · {pattern.service}
+                  </span>
                 </div>
-                <span className="text-xs font-medium text-gray-800 truncate">
-                  {pattern.clientName} · {pattern.service}
-                </span>
+                <p className="text-xs text-gray-500">{pattern.workerName} · {pattern.startTime}~{pattern.endTime}</p>
+                <div className="flex flex-wrap gap-2 mt-1.5 text-xs">
+                  {okDates.length > 0 && (
+                    <span className="text-green-600">생성 {okDates.length}건</span>
+                  )}
+                  {conflictDates.length > 0 && (
+                    <span className="text-red-500">충돌 {conflictDates.length}건 건너뜀</span>
+                  )}
+                  {skipped > 0 && (
+                    <span className="text-amber-600">배정 부족 {skipped}건 건너뜀</span>
+                  )}
+                  {okDates.length === 0 && conflictDates.length === 0 && skipped === 0 && (
+                    <span className="text-gray-400">해당 날짜 없음</span>
+                  )}
+                </div>
+                {skipped > 0 && (
+                  <p className="mt-1 text-xs text-gray-500">
+                    남은 배정으로 들어가는 날짜까지만 적용합니다 ({plan.budgetSkippedDates[0] ?? plan.limitSkippedDates[0]} 이후 일부).
+                  </p>
+                )}
               </div>
-              <p className="text-xs text-gray-500">{pattern.workerName} · {pattern.startTime}~{pattern.endTime}</p>
-              <div className="flex gap-2 mt-1.5 text-xs">
-                {okDates.length > 0 && (
-                  <span className="text-green-600">생성 {okDates.length}건</span>
-                )}
-                {conflictDates.length > 0 && (
-                  <span className="text-red-500">충돌 {conflictDates.length}건 건너뜀</span>
-                )}
-                {okDates.length === 0 && conflictDates.length === 0 && (
-                  <span className="text-gray-400">해당 날짜 없음</span>
-                )}
-              </div>
-            </div>
-          </label>
-        ))}
+            </label>
+          );
+        })}
+
+        {/* 적용 후 예상 잔여 — 배정을 실제로 쓴 바우처만 */}
+        {budgetPlan.budgets.length > 0 && (
+          <div className="rounded-lg border border-gray-200 bg-white p-3">
+            <p className="text-xs font-medium text-gray-700">적용 후 배정 잔여 (예상)</p>
+            <ul className="mt-1 space-y-0.5">
+              {budgetPlan.budgets.map((budget) => (
+                <li key={`${budget.clientId}-${budget.kind}`} className="flex justify-between text-xs text-gray-600">
+                  <span className="truncate">{budget.clientName} · {budget.label}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {formatBudget(budget.remainingBefore, budget.unit)} → <b className={budget.remainingAfter < 0 ? "text-red-500" : "text-gray-800"}>{formatBudget(budget.remainingAfter, budget.unit)}</b>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-xs text-gray-400">
+              가산은 저장 시 하루 4시간 한도로 다시 배분되므로 실제 값과 조금 다를 수 있습니다.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="border-t px-4 py-3 space-y-2">
-        <div className="text-xs text-gray-600 flex justify-between">
+        <div className="text-xs text-gray-600 flex flex-wrap justify-between gap-x-2">
           <span>생성 예정: <strong className="text-green-600">{totalOk}건</strong></span>
-          {totalConflict > 0 && <span>충돌 건너뜀: <strong className="text-red-500">{totalConflict}건</strong></span>}
+          {totalConflict > 0 && <span>충돌: <strong className="text-red-500">{totalConflict}건</strong></span>}
+          {totalSkipped > 0 && <span>배정 부족: <strong className="text-amber-600">{totalSkipped}건</strong></span>}
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
@@ -264,4 +302,9 @@ export function PatternApplyPanel({ patterns, holidaySet, year, month, existingS
       </div>
     </div>
   );
+}
+
+function formatBudget(value: number, unit: "hours" | "won"): string {
+  if (unit === "won") return `${value.toLocaleString()}원`;
+  return `${value % 1 === 0 ? value : value.toFixed(1)}h`;
 }

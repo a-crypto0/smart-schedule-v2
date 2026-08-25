@@ -18,10 +18,10 @@
 
 | 모듈 | 버전 | 담당(대표 파일) | 상태 |
 | --- | --- | --- | --- |
-| [`domain-schedule`](modules/scheduling.md) | 1.2.0 | `domain/schedule/*` — timeMath, workCalculation, seniorSessions, typeABonusAllocation, overlap, monthlyAttribution, monthlyUsage, scheduleMutation, scheduleValidation, scheduleFormValidation, scheduleExport, scheduleErrorMessage, summaryAggregation, workerMonthStats, workerSuggestion, todoFilters, nextShift, vacantWorker | 운영 |
+| [`domain-schedule`](modules/scheduling.md) | 1.3.0 | `domain/schedule/*` — timeMath, workCalculation, seniorSessions, typeABonusAllocation, overlap, monthlyAttribution, monthlyUsage, scheduleMutation, scheduleValidation, scheduleFormValidation, **bulkSchedulePlan**, scheduleExport, scheduleErrorMessage, summaryAggregation, workerMonthStats, workerSuggestion, todoFilters, nextShift, vacantWorker | 운영 |
 | [`domain-client`](modules/client-limits.md) | 1.2.0 | `domain/client/*` — clientLimits, clientLimitFields, carryover, clientMutation, clientEditorForm, clientMonthSummary | 운영 |
 | [`domain-payroll`](modules/payroll-reporting.md) | 1.2.0 | `domain/payroll/*` — payroll, payrollCsv, coachPayroll, selfPay, rateSheet, rateTableImport, staffAttendance | 운영 |
-| [`domain-voucher`](modules/client-limits.md) | 1.1.0 | `domain/voucher/*` — voucherUsage, voucherPricing, voucherAutoFill, patternDeviation, patternApply, patternHolidayPolicy | 운영 |
+| [`domain-voucher`](modules/client-limits.md) | 1.2.0 | `domain/voucher/*` — voucherUsage(`costInVoucher` 포함), voucherPricing, voucherAutoFill, patternDeviation, patternApply, **patternBudgetPlan**, patternHolidayPolicy | 운영 |
 | [`domain-coach`](modules/coach-and-data.md) | 1.1.0 | `domain/coach/*` — coachAutoRoster, houseCoachValidation | 운영 |
 | `domain-audit` | 1.1.0 | `domain/audit/*` — auditLog(빌더), auditLog.types(액션·페이로드 타입) | 운영 |
 | [`domain-access`](modules/access-operations.md) | 1.1.0 | `domain/access/*` — roles, permissions, signup, accountProfile | 운영 |
@@ -61,7 +61,7 @@
 | `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 사이드바, 모바일 앱 바, 인증·로그아웃 경계 | 신규 운영 |
 | `feature-access` | `features/access/*` — 로그인·가입·초기 설정·비밀번호 변경·약관 | 이주 완료 |
 | `feature-coach` | `features/coach/HouseCoachModal.tsx` — 달력·설정이 공유하는 주거코치 편집 유스케이스 | 이주 완료 |
-| `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 641줄) + 훅 9개(`useCalendarData`·`useCalendarViewModel`·`useCalendarPanels`·`useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`) + 뷰·요약·일괄 패널·모달 | 분해 완료 |
+| `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 641줄) + 훅 10개(`useCalendarData`·`useCalendarViewModel`·`useCalendarPanels`·`useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`) + 뷰·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·범례(`ServiceLegend`/`WorkerLegend`)·모달 | 분해 완료 |
 | `feature-dashboard` | `features/dashboard/useDashboardOverview.ts` — 구독·권한 범위·운영 집계 + 대시보드 워크스페이스 | 조회 모델 분리 완료 |
 | `feature-settings` | `features/settings/*` — 탭 계약·아이콘·지연 패널 레지스트리·권한 워크스페이스 | 라우트 분리 완료 |
 | `feature-clients` | `features/settings/components/ClientList.tsx` + `client/`(표시·편집·한도 편집) + `useClientCsvImport` | 분해 완료 |
@@ -103,6 +103,7 @@
 | `ClientList.tsx`(1270) god | `ClientList.tsx`(414) + `settings/client/*` |
 | `AccountList.tsx` god | `features/settings/components/AccountList.tsx` + `account/useAccountManagement.ts` + 행·편집 모달 |
 | `UnifiedCalendar.tsx` 인라인 로직 | 오케스트레이터 + `use*` 데이터 훅 + 명령·필터·뷰·요약·일괄 패널 |
+| `UnifiedCalendar.tsx` 인라인 범례·안내·시나리오 마운트 | `WorkerLegend`·`DragHintBar`·`CalendarScenarioPanels` |
 | `(main)/layout.tsx` 인증·내비게이션 셸 | `features/app-shell/{AppShell,navigation}` + 6줄 라우트 layout |
 | `(main)/settings/page.tsx`(250) 탭·SVG·동적 패널 | `features/settings/*` 4개 경계 + 5줄 라우트 page |
 | `DashboardView.tsx` 구독·집계 로직 | `features/dashboard/useDashboardOverview.ts` 조회 모델 |
@@ -113,9 +114,9 @@
 
 | 하네스 | 위치 | 커버 |
 | --- | --- | --- |
-| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (74 files / 522 tests, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
-| 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (32, `npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한 |
-| 통합(에뮬레이터) | `tests/integration/schedules.route.test.ts` (13, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump) |
+| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (80 files / 616 tests, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
+| 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (36, `npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한 |
+| 통합(에뮬레이터) | `tests/integration/schedules.route.test.ts` (14, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump) |
 | e2e(에뮬레이터+인증) | `tests/e2e/calendar.emulator.spec.js` (9, `npm run test:e2e:emulator`) | 로그인·달력 렌더/뷰토글·근무 생성/삭제·staff 저장·설정 대상자탭 지연로드 |
 | CI | `.github/workflows/ci.yml` | `static`(lint·tsc·vitest·build·diff) + `emulator`(rules·integration·e2e) 2 job |
 

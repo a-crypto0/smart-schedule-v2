@@ -16,6 +16,7 @@ interface CalendarCommandBarProps {
   undoCount: number;
   undoing: boolean;
   copyModeActive: boolean;
+  selectionModeActive: boolean;
   summaryOpen: boolean;
   onPreviousMonth: () => void;
   onNextMonth: () => void;
@@ -29,6 +30,7 @@ interface CalendarCommandBarProps {
   onOpenImport: () => void;
   onOpenScenario: () => void;
   onToggleCopyMode: () => void;
+  onToggleSelectionMode: () => void;
   onPrint: () => void;
   onExportCsv: () => void;
   onDeleteMonth: () => void;
@@ -53,6 +55,7 @@ export function CalendarCommandBar({
   undoCount,
   undoing,
   copyModeActive,
+  selectionModeActive,
   summaryOpen,
   onPreviousMonth,
   onNextMonth,
@@ -66,6 +69,7 @@ export function CalendarCommandBar({
   onOpenImport,
   onOpenScenario,
   onToggleCopyMode,
+  onToggleSelectionMode,
   onPrint,
   onExportCsv,
   onDeleteMonth,
@@ -119,7 +123,7 @@ export function CalendarCommandBar({
             onClick={() => setMenuOpen((open) => !open)}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            title="패턴·복사·가져오기·인쇄·엑셀 저장 등 추가 작업"
+            title="패턴·복사·범위 선택·가져오기·인쇄·엑셀 저장 등 추가 작업"
           >
             <span className="mr-1"><CommandIcon path="M4 6h16M4 12h16M4 18h16" /></span>
             더보기
@@ -140,6 +144,7 @@ export function CalendarCommandBar({
                     <CalendarMenuItem label="지난달 복사" onClick={() => runMenuAction(onOpenMonthCopy)} icon={<CommandIcon path="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />} />
                     <CalendarMenuItem label="바우처 제안" onClick={() => runMenuAction(onOpenVoucherFill)} icon={<CommandIcon path="M9 7h6m-6 4h6m-6 4h4M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />} />
                     <CalendarMenuItem label="복사 모드" active={copyModeActive} onClick={onToggleCopyMode} icon={<CommandIcon path="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h7l5 5v7a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />} />
+                    <CalendarMenuItem label="범위 선택" active={selectionModeActive} onClick={onToggleSelectionMode} icon={<CommandIcon path="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z" />} />
                   </>
                 )}
                 {view === "month" && canWrite && (

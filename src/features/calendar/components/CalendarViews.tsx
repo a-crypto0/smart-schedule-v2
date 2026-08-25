@@ -49,7 +49,9 @@ interface CalendarViewsProps {
   showAllClientsLabel: string;
   onPromptClientFilter: () => void;
   onShowAllClients: () => void;
-  onDateClick: (date: string, x: number, y: number) => void;
+  /** 일괄 작업을 위해 고른 날짜 — 월 뷰 셀 강조에 쓴다. */
+  selectedDates?: Set<string>;
+  onDateClick: (date: string, x: number, y: number, modifiers: { shiftKey: boolean }) => void;
   onScheduleClick: (schedule: Schedule) => void;
   onTodoClick: (todo: Todo) => void;
   onTodoToggle: (id: string, isDone: boolean) => void;
@@ -87,6 +89,7 @@ export function CalendarViews({
   showAllClientsLabel,
   onPromptClientFilter,
   onShowAllClients,
+  selectedDates,
   onDateClick,
   onScheduleClick,
   onTodoClick,
@@ -191,6 +194,7 @@ export function CalendarViews({
                   todoClientColorMap={todoClientColorMap}
                   readOnly={!canWriteSelectedClient || !isSameMonth(date, currentDate)}
                   coachReadOnly={coachReadOnly}
+                  isSelected={selectedDates?.has(dateString) ?? false}
                   onDateClick={onDateClick}
                   onScheduleClick={onScheduleClick}
                   onTodoClick={onTodoClick}

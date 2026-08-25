@@ -38,14 +38,15 @@ export function CalendarPrintHeader({ year, month, titleName, workerSummary }: P
             <div className="calendar-print-status-name mb-0.5 text-right font-bold">
               {workerSummary.workerName} · {workerSummary.summary.totalCount}건
             </div>
-            {/* 바우처별 실근무·추가·합계 — 본인 근무에 해당하는 바우처만 */}
+            {/* 바우처별 실근무·가산·사용 — 본인 근무에 해당하는 바우처만.
+                열 이름은 현황 패널(summaryShared VoucherTable)과 같은 어휘를 쓴다. */}
             <table className="calendar-print-status-table tabular-nums">
               <thead>
                 <tr>
                   <th className="pr-1.5 text-left font-semibold">바우처</th>
                   <th className="px-1 text-right font-semibold">실근무</th>
-                  <th className="px-1 text-right font-semibold">추가</th>
-                  <th className="pl-1 text-right font-semibold">합계</th>
+                  <th className="px-1 text-right font-semibold">가산</th>
+                  <th className="pl-1 text-right font-semibold">사용</th>
                 </tr>
               </thead>
               <tbody>

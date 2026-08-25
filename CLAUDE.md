@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-08-09 (모듈화 리팩토링 1~5단계)
+> 마지막 업데이트: 2026-08-25 (바우처 현황 표 통일 · 달력 다중 선택 · 패턴 부분 적용)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -48,8 +48,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-08-09): lint · tsc · vitest **74 files / 522 tests** · build ·
-test:rules 32 · test:integration 13 · test:e2e:emulator 9 · diff check 전부 통과.
+최신 검증(2026-08-25): lint · tsc · vitest **80 files / 616 tests** · build ·
+test:rules 36 · test:integration 14 · test:e2e:emulator 9 · diff check 전부 통과.
 
 ## 기술 스택
 
@@ -136,6 +136,10 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 
 ## 계산 규칙에서 자주 틀리는 곳
 
+- **현황 표 열 정의**: `사용 = 실근무 + 가산`, `잔여 = 배정 − 사용`입니다. 도메인의
+  `ServiceRow.usedHours`가 이미 가산을 **포함**하므로 `실근무 = usedHours − bonusHours`로
+  파생합니다(`helpers/voucherTable.ts`). 표 아래 총합 행(`합계`)은 배정이 있는 시간(h)
+  바우처만 더합니다 — 자부담·요양급여·시니어(회)는 제외.
 - **가산 일 4h 캡**은 활동지원·자부담을 합쳐 **근무자 1명·하루** 단위로 공유합니다.
   활동지원이 우선이라, 자부담이 먼저 저장돼 있어도 활동지원을 추가하면 기존 자부담 문서의
   `bonusHours`가 줄어듭니다(형제 갱신).
@@ -179,6 +183,9 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 `docs/modularization-plan-2026-08-09.md`의 부록 C(후속 과제)와 아래:
 
 1. 주 52시간 서버측 하드 가드(현재 클라이언트 미리보기 가드만).
+   **월 배정(활동지원 시간·장기요양 금액·돌봄코치 월 59h) 하드 가드도 서버에 없다** —
+   패턴 적용·일괄 작업은 `patternBudgetPlan`/`bulkSchedulePlan`으로 사전 검사하지만
+   모달 단건 저장·드래그·CSV로는 배정을 넘길 수 있다.
 2. staff의 근무자 축 겹침 미리보기 복원 — 서버 조회 엔드포인트 필요(저장은 서버가 이미 막음).
 3. 마이그레이션 스크립트의 `.js` 미러 제거(tsx 러너 도입).
 4. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.

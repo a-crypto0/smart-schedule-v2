@@ -13,6 +13,7 @@ import { useCalendarDrag } from "./useCalendarDrag";
 import { useCalendarExport } from "./useCalendarExport";
 import { useCalendarPanels } from "./useCalendarPanels";
 import { useCalendarViewModel } from "./useCalendarViewModel";
+import { useCalendarSelection } from "./useCalendarSelection";
 import { useScenarioActions } from "./useScenarioActions";
 import { useMonthDelete } from "./useMonthDelete";
 import { DateActionMenu } from "./DateActionMenu";
@@ -28,8 +29,9 @@ import { getCalendarSelectAllClientIds, isAssignedToClient } from "@/domain/acce
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { canEditScheduling, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 import { hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
-import { getWorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { ServiceLegend } from "./ServiceLegend";
+import { WorkerLegend } from "./WorkerLegend";
+import { DragHintBar } from "./DragHintBar";
 import { GlossaryModal } from "@/features/calendar/help/GlossaryModal";
 import toast from "react-hot-toast";
 import type { Schedule, Todo, HouseCoachShift } from "@/types";
@@ -40,11 +42,11 @@ import { TeamFilterBar } from "@/features/calendar/components/TeamFilterBar";
 import { CalendarViews } from "@/features/calendar/components/CalendarViews";
 import { CalendarSummaryDock } from "@/features/calendar/components/CalendarSummaryDock";
 import { CalendarBulkPanels } from "@/features/calendar/components/CalendarBulkPanels";
+import { CalendarSelectionBar } from "@/features/calendar/components/CalendarSelectionBar";
+import type { BulkMode } from "@/features/calendar/components/BulkSchedulePanel";
 import { useScenarioEditor } from "@/features/calendar/components/useScenarioEditor";
 import { ScenarioBanner } from "@/features/calendar/components/ScenarioBanner";
-import { ScenarioPanel } from "@/features/calendar/components/ScenarioPanel";
-import { ScenarioComparePanel } from "@/features/calendar/components/ScenarioComparePanel";
-import { ScenarioApplyModal } from "@/features/calendar/components/ScenarioApplyModal";
+import { CalendarScenarioPanels } from "@/features/calendar/components/CalendarScenarioPanels";
 
 // 권한이 없거나 시나리오 모드일 때 넘기는 no-op. 인라인 `() => {}`를 쓰면 매 렌더 새 함수가 되어
 // CalendarCell의 React.memo 얕은 비교가 항상 실패한다(42개 셀 전체 리렌더).
@@ -109,8 +111,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules,
   } = useCalendarData(
     user, year, month, selectedClientIds,
-    // 이월 히스토리는 소비처(현황 패널·바우처 제안)가 열렸을 때만 읽는다.
-    showSummaryPanel || showVoucherFillPanel,
+    // 이월 히스토리는 소비처(현황 패널·바우처 제안·패턴 적용)가 열렸을 때만 읽는다.
+    // 패턴 적용은 배정(월 한도 + 이월)까지 봐야 "되는 날까지"를 판정할 수 있다.
+    showSummaryPanel || showVoucherFillPanel || showPatternPanel,
   );
   const canWrite = canEditScheduling(user);
   // 저장 전 검증 조회에 쓰는 대상자 스코프 — 달력 필터가 아니라 rules 읽기 범위를 따른다.
@@ -197,9 +200,29 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     scenarioActive,
   });
 
+  // 월 뷰 다중 선택(shift+클릭 · 범위 선택 토글) — 상태·단축키는 useCalendarSelection이 맡는다.
+  const [bulkMode, setBulkMode] = useState<BulkMode | null>(null);
+  const canSelectDates = canWriteSelectedClient && view === "month" && !scenarioActive;
+  const openBulkCreate = useCallback(() => setBulkMode("create"), []);
+  const {
+    selectionMode, toggleSelectionMode, selectedDates, selectedDateSet, pickDate, clearSelection,
+  } = useCalendarSelection({
+    year,
+    month,
+    enabled: canSelectDates,
+    isAnyModalOpen: scheduleModal.isOpen || todoModal.isOpen || coachModal.isOpen || bulkMode !== null,
+    onBulkShortcut: openBulkCreate,
+  });
+  // 일괄 수정 대상 — 고른 날짜 안의, 화면 필터를 통과한 근무만 건드린다.
+  const bulkEditTargets = useMemo(
+    () => filteredSchedules.filter((s) => selectedDateSet.has(s.date) && !s.isPublicHolidaySession),
+    [filteredSchedules, selectedDateSet],
+  );
+
   const handleDateClick = useCallback(
-    (date: string, x: number, y: number) => {
+    (date: string, x: number, y: number, modifiers: { shiftKey: boolean }) => {
       if (canWriteSelectedClient) {
+        if (pickDate(date, modifiers) === "selected") return;
         setActionMenu({ date, x, y });
         return;
       }
@@ -210,7 +233,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         setClientFilterOpenSignal((n) => n + 1);
       }
     },
-    [canWriteSelectedClient, canWrite, setClientFilterOpenSignal, setActionMenu],
+    [canWriteSelectedClient, canWrite, setClientFilterOpenSignal, setActionMenu, pickDate],
   );
 
   // 현재 보는 달에 오늘이 포함되면 오늘, 아니면 그 달 1일을 기본 날짜로.
@@ -250,6 +273,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const blockInScenario = useCallback(() => {
     toast("시나리오에서는 근무만 편집할 수 있어요. (할일·주거코치는 실제 데이터)", { icon: "ℹ️" });
   }, []);
+
+  // 범위 선택을 못 쓰는 이유는 셋뿐이다 — 무반응 대신 무엇을 먼저 해야 하는지 말해준다.
+  const blockSelection = () => {
+    if (scenarioActive) { blockInScenario(); return; }
+    if (view !== "month") { toast("범위 선택은 월 달력에서만 쓸 수 있어요.", { icon: "ℹ️" }); return; }
+    toast("먼저 위 ‘대상자’ 필터에서 담당 대상자를 선택하세요.", { icon: "ℹ️" });
+    setClientFilterOpenSignal((n) => n + 1);
+  };
 
   const handleActionSelect = (type: "schedule" | "todo" | "coach") => {
     if (!actionMenu) return;
@@ -307,6 +338,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         undoCount={scenarioActive ? 0 : undoCount}
         undoing={undoing}
         copyModeActive={copyToggle}
+        selectionModeActive={selectionMode}
         summaryOpen={showSummaryPanel}
         onPreviousMonth={prevMonth}
         onNextMonth={nextMonth}
@@ -327,6 +359,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         onOpenImport={() => (scenarioActive ? blockInScenario() : setShowImportPanel(true))}
         onOpenScenario={() => setShowScenarioPanel(true)}
         onToggleCopyMode={() => setCopyToggle((enabled) => !enabled)}
+        onToggleSelectionMode={() => (canSelectDates ? toggleSelectionMode() : blockSelection())}
         onPrint={handlePrintExport}
         onExportCsv={handleCsvExport}
         onDeleteMonth={() => (scenarioActive ? blockInScenario() : handleMonthDelete())}
@@ -379,39 +412,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         />
       )}
       {showLegend && colorBy === "worker" && (
-        <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 bg-muted/40 border-b border-border text-xs">
-          <span className="font-medium text-muted-foreground">지원인력</span>
-          {visibleWorkerLegend.length === 0 && (
-            <span className="text-muted-foreground">표시할 근무가 없습니다</span>
-          )}
-          {visibleWorkerLegend.map((w) => (
-            <span key={w.id} className="flex items-center gap-1.5">
-              <span
-                className="w-3 h-3 rounded-sm shrink-0"
-                style={{ backgroundColor: getWorkerColor(w.id, workerColorMap).solid }}
-              />
-              <span className="text-foreground">{w.name}</span>
-            </span>
-          ))}
-        </div>
+        <WorkerLegend workers={visibleWorkerLegend} workerColorMap={workerColorMap} />
       )}
-
-      {/* 드래그 이동 안내 — 1회성(닫으면 다시 안 뜸) */}
       {view === "month" && canWriteSelectedClient && !dragHintDismissed && (
-        <div className="no-print flex items-center gap-2 px-4 py-2 bg-primary/5 border-b border-border text-xs text-muted-foreground">
-          <svg className="w-4 h-4 shrink-0 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
-          </svg>
-          <span className="flex-1">근무 카드를 다른 날짜로 끌어 옮길 수 있어요. (휴대폰은 카드를 길게 누른 뒤 이동 · 복사하려면 위 ‘복사 모드’를 켜세요)</span>
-          <button
-            type="button"
-            onClick={dismissDragHint}
-            aria-label="안내 닫기"
-            className="shrink-0 min-h-[32px] px-2 text-muted-foreground hover:text-foreground"
-          >
-            ✕
-          </button>
-        </div>
+        <DragHintBar onDismiss={dismissDragHint} />
       )}
 
       {scenarioActive && (
@@ -424,6 +428,17 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           onCompare={() => setShowComparePanel(true)}
           onPromote={() => setShowApplyModal(true)}
           onExit={handleExitScenario}
+        />
+      )}
+
+      {selectedDates.length > 0 && (
+        <CalendarSelectionBar
+          selectedDates={selectedDates}
+          editableCount={bulkEditTargets.length}
+          selectionMode={selectionMode}
+          onBulkCreate={openBulkCreate}
+          onBulkEdit={() => setBulkMode("edit")}
+          onClear={clearSelection}
         />
       )}
 
@@ -458,6 +473,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         showAllClientsLabel={isStaffSelectAll ? "담당 대상자 전체 표시" : "전체 대상자 표시"}
         onPromptClientFilter={() => setClientFilterOpenSignal((signal) => signal + 1)}
         onShowAllClients={() => setFilterClients(selectAllClientIds)}
+        selectedDates={selectedDateSet}
         onDateClick={handleDateClick}
         onScheduleClick={openEditSchedule}
         onTodoClick={scenarioActive ? blockInScenario : openEditTodo}
@@ -567,6 +583,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         showMonthCopy={showMonthCopyPanel}
         showVoucherFill={showVoucherFillPanel}
         showPattern={showPatternPanel}
+        bulkMode={bulkMode}
+        selectedDates={selectedDates}
+        bulkEditTargets={bulkEditTargets}
+        presetClientId={presetClientId}
         importClients={hasRole(user, "admin") ? clients : clients.filter((client) => client.assignedStaffIds?.includes(user?.uid ?? ""))}
         clients={clients}
         workers={workers}
@@ -581,61 +601,40 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         onCloseMonthCopy={() => setShowMonthCopyPanel(false)}
         onCloseVoucherFill={() => setShowVoucherFillPanel(false)}
         onClosePattern={() => setShowPatternPanel(false)}
+        onCloseBulk={() => { setBulkMode(null); clearSelection(); }}
       />
 
-      {/* 시나리오 관리 드로어 */}
-      {showScenarioPanel && (
-        <>
-          <button type="button" className="no-print fixed inset-0 z-30 bg-black/20" aria-label="시나리오 패널 닫기" onClick={() => setShowScenarioPanel(false)} />
-          <ScenarioPanel
-            year={year}
-            month={month}
-            scenarios={scenario.scenarios}
-            activeId={scenario.activeId}
-            sourceCount={scenarioSourceSchedules.length}
-            canCreate={selectedClientIds.length > 0}
-            onCreate={handleCreateScenario}
-            onOpen={(id) => { setShowComparePanel(false); setShowApplyModal(false); scenario.openScenario(id); setShowScenarioPanel(false); }}
-            onExit={handleExitScenario}
-            onRename={scenario.renameScenario}
-            onRemove={scenario.removeScenario}
-            onClose={() => setShowScenarioPanel(false)}
-          />
-        </>
-      )}
-
-      {/* 원본 ↔ 시나리오 비교 드로어 */}
-      {showComparePanel && scenarioActive && (
-        <>
-          <button type="button" className="no-print fixed inset-0 z-30 bg-black/20" aria-label="비교 패널 닫기" onClick={() => setShowComparePanel(false)} />
-          <ScenarioComparePanel
-            year={year}
-            month={month}
-            monthPrefix={monthPrefix}
-            original={schedules}
-            snapshot={scenario.workingSnapshot}
-            clients={clients}
-            onClose={() => setShowComparePanel(false)}
-          />
-        </>
-      )}
-
-      {/* 실제 반영(promote) 확인 모달 */}
-      {scenarioActive && (
-        <ScenarioApplyModal
-          isOpen={showApplyModal}
-          name={scenario.activeName}
-          year={year}
-          month={month}
-          addedCount={promoteScope.diff.added.length}
-          removedCount={promoteScope.diff.removed.length}
-          keptCount={promoteScope.diff.keptCount}
-          scopeLabel={`대상자 ${promoteScope.clientIds.size}명`}
-          applying={applyingScenario}
-          onConfirm={handleScenarioPromote}
-          onClose={() => setShowApplyModal(false)}
-        />
-      )}
+      <CalendarScenarioPanels
+        year={year}
+        month={month}
+        monthPrefix={monthPrefix}
+        scenarioActive={scenarioActive}
+        showScenarioPanel={showScenarioPanel}
+        showComparePanel={showComparePanel}
+        showApplyModal={showApplyModal}
+        scenarios={scenario.scenarios}
+        activeId={scenario.activeId}
+        activeName={scenario.activeName}
+        sourceCount={scenarioSourceSchedules.length}
+        canCreate={selectedClientIds.length > 0}
+        clients={clients}
+        original={schedules}
+        snapshot={scenario.workingSnapshot}
+        addedCount={promoteScope.diff.added.length}
+        removedCount={promoteScope.diff.removed.length}
+        keptCount={promoteScope.diff.keptCount}
+        scopeLabel={`대상자 ${promoteScope.clientIds.size}명`}
+        applying={applyingScenario}
+        onCreate={handleCreateScenario}
+        onOpen={(id) => { setShowComparePanel(false); setShowApplyModal(false); scenario.openScenario(id); setShowScenarioPanel(false); }}
+        onExit={handleExitScenario}
+        onRename={scenario.renameScenario}
+        onRemove={scenario.removeScenario}
+        onCloseScenarioPanel={closeScenarioPanel}
+        onCloseComparePanel={closeComparePanel}
+        onCloseApplyModal={closeApplyModal}
+        onPromote={handleScenarioPromote}
+      />
     </DndContext>
   );
 }

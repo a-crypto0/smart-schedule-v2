@@ -209,7 +209,7 @@ describe("architecture boundaries", () => {
     // 분해 예정 파일의 예외 목록. 3·4단계에서 전부 비워냈다 — 새로 넣기 전에
     // 정말 분해가 불가능한지 먼저 확인할 것.
     const PENDING_SPLIT: Record<string, number> = {
-      "features/calendar/components/UnifiedCalendar.tsx": 642,
+      "features/calendar/components/UnifiedCalendar.tsx": 641,
     };
 
     const violations = filesUnder(".")
