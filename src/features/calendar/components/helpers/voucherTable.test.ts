@@ -64,18 +64,14 @@ describe("buildVoucherTableRows", () => {
     expect(table.remaining).toBe(0);
   });
 
-  it("suffixes the LTC label with the visit count", () => {
+  it("keeps the label to the service name so it never gets truncated in the docked panel", () => {
+    // 예전에는 `방문요양 · 12회`를 붙였는데 22rem 도킹 폭에서 서비스명이 잘려
+    // ("방문요양 · …") 정작 필요한 이름을 못 읽었다. 건수는 근무자별 실적에서 본다.
     const [table] = buildVoucherTableRows([
       row({ service: "방문요양", usedHours: 24, visitCount: 12 }),
     ]);
 
-    expect(table.label).toBe("방문요양 · 12회");
-  });
-
-  it("keeps the plain label when an LTC service has no visits attributed to this month", () => {
-    const [table] = buildVoucherTableRows([row({ service: "방문목욕", usedHours: 2 })]);
-
-    expect(table.label).toBe("방문목욕");
+    expect(table.label).toBe("방문요양");
   });
 
   it("builds worker sub rows whose 실근무 sums back to the voucher row", () => {

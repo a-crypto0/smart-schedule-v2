@@ -57,6 +57,32 @@
   test:integration 14 · test:e2e:emulator 9 · diff check 통과.
   `/calendar` 첫 로드 JS 325 → 328kB(선택 훅·선택 바 추가, 일괄 패널은 지연 로드).
 
+### 프리뷰 리뷰 후속 (같은 브랜치)
+
+- **근무 카드 단위 선택**: 날짜 셀만 고를 수 있어 "하루 3건 중 1건만 인력 교체"가 안 됐다.
+  이제 근무 카드를 shift(또는 ctrl)+클릭하면 그 근무만 선택된다. 카드는 구간이 아니라
+  **하나씩** 토글한다(카드에는 "사이"라는 순서가 없다). 일괄 수정 대상은 **근무를 직접
+  골랐으면 그것만**, 날짜만 골랐으면 그 날짜의 근무 전부다 — 선택 바가 어느 쪽인지
+  건수와 함께 밝힌다. 선택을 지원하지 않는 뷰(아젠다·표)는 modifiers 없이 호출하므로
+  `범위 선택`이 켜져 있어도 늘 편집 모달이 열린다(테스트로 고정).
+- **이월 조회 실패를 조용히 넘기지 않는다**: 프리뷰에서 "복지부 180h + 이월 360h"가
+  경고 없이 나왔다. 원인은 계산이 아니라 **입력**이었다 — `fetchMonthlyUsage`가 실패하면
+  `historicalSchedules`가 `[]`가 되고, 과거 월 사용량이 0으로 잡혀 월 배정이 그대로 잔여로
+  누적된다(8월 시작·복지부 180h면 10월 이월이 정확히 360h). 기존 코드는 이 실패를
+  `describeOperationError` 반환값을 버리며 삼켰고, 주석은 "실패하면 이월이 0으로 보인다"고
+  **반대로** 적혀 있었다. 이제 `useCalendarData`가 실패를 상태(`historicalLoadFailed`)로
+  노출하고 토스트를 띄우며, 현황 패널은 경고 배너를 띄우고 이월·다음달 이월 예상 줄을
+  **감춘다**(틀린 숫자를 근거로 쓰지 않게). 패턴 적용 패널도 배정이 부풀 수 있다고 경고한다.
+  위험 방향은 `carryover.test.ts`에 회귀 테스트로 고정했다.
+- **방문 횟수를 근무자별 실적으로**: 바우처 표 라벨의 `· N회`가 22rem 도킹 폭에서
+  서비스명을 잘라("방문요양 · …") 정작 필요한 이름을 못 읽게 했다. 라벨은 서비스명만 두고,
+  건수는 `buildWorkerMonthStats.countByService`로 근무자별 실적 줄에 `방문요양 34.8h (12회)`
+  형태로 표시한다.
+- **분해**: 줄 래칫을 지키려고 `UnifiedCalendar`의 편집 모달 3종 → `CalendarEditModals`,
+  모바일 FAB → `MobileAddScheduleFab`로 옮겼다. 래칫 641 → 634.
+- 검증: lint · tsc · vitest **80 files / 628 tests** · build · test:rules 36 ·
+  test:integration 14 · test:e2e:emulator 9 · diff check 통과.
+
 ## 대상자 담당자 목록 이름순 정렬 (claude/beneficiary-management-sorting-cycn3m)
 
 설정 → 대상자 관리에서 담당 사회복지사·지원인력을 체크할 때 목록이 Firestore가

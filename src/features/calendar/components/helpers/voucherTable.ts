@@ -11,9 +11,8 @@
 // 지원인력은 별도 chip이 아니라 바우처 행의 **하위 행**으로 들어간다. 같은 계산식이므로
 // 한 표에서 배분이 읽힌다. 인력 단위로는 배정·잔여가 없어 비운다.
 import type { ServiceRow } from "@/domain/client/clientMonthSummary";
-import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
+import { SERVICE_COLORS } from "@/constants";
 
-const LTC_KEYS = LTC_RATE_SERVICES as readonly string[];
 const FALLBACK_COLOR = "#6B7280";
 
 /** 표 하위 행 — 지원인력 1명의 실근무·가산·사용 */
@@ -68,17 +67,17 @@ function buildSubRows(row: ServiceRow): VoucherTableSubRow[] {
  *
  * 시니어는 시간이 아니라 회차로 관리하므로 단위가 "회"이고, 회차와 가산 시간을 같은 열에
  * 섞을 수 없어 가산을 0으로 둔다(종전 표와 동일). 하위 행은 인력별 시간이라 그대로 둔다.
- * 요양급여(방문요양·데이케어·방문목욕)는 시간 배정이 없어 라벨에 방문 횟수를 붙인다 —
- * 금액 한도는 표 밖 "요양급여 합산"에서 본다.
+ *
+ * 요양급여 방문 횟수는 **라벨에 붙이지 않는다** — 좁은 도킹 패널에서 서비스명이 잘려
+ * ("방문요양 · …") 정작 중요한 이름을 못 읽게 만들었다. 건수는 아래 "근무자별 실적"에서 본다.
  */
 export function buildVoucherTableRows(services: ServiceRow[]): VoucherTableRow[] {
   return services.map((row) => {
     const isSenior = row.service === "시니어";
     const bonus = isSenior ? 0 : row.bonusHours;
-    const isLtc = LTC_KEYS.includes(row.service);
     return {
       key: row.service,
-      label: isLtc && row.visitCount > 0 ? `${row.service} · ${row.visitCount}회` : row.service,
+      label: row.service,
       color: SERVICE_COLORS[row.service] ?? FALLBACK_COLOR,
       assigned: row.effectiveLimitHours,
       baseUsed: round2(row.usedHours - bonus),

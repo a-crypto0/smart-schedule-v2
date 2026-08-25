@@ -17,9 +17,8 @@ import { useCalendarSelection } from "./useCalendarSelection";
 import { useScenarioActions } from "./useScenarioActions";
 import { useMonthDelete } from "./useMonthDelete";
 import { DateActionMenu } from "./DateActionMenu";
-import { ScheduleModal } from "@/features/calendar/modals/ScheduleModal";
-import { TodoModal } from "@/features/calendar/modals/TodoModal";
-import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
+import { CalendarEditModals } from "./CalendarEditModals";
+import { MobileAddScheduleFab } from "./MobileAddScheduleFab";
 import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
@@ -108,7 +107,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   // 데이터 구독 계층(월 데이터·디렉터리·공휴일·패턴·이월 히스토리)은 훅으로 분리
   const {
     schedules, todos, coachShifts, coachConfig, clients, workers, coaches,
-    holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules,
+    holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules, historicalLoadFailed,
   } = useCalendarData(
     user, year, month, selectedClientIds,
     // 이월 히스토리는 소비처(현황 패널·바우처 제안·패턴 적용)가 열렸을 때만 읽는다.
@@ -205,7 +204,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const canSelectDates = canWriteSelectedClient && view === "month" && !scenarioActive;
   const openBulkCreate = useCallback(() => setBulkMode("create"), []);
   const {
-    selectionMode, toggleSelectionMode, selectedDates, selectedDateSet, pickDate, clearSelection,
+    selectionMode, toggleSelectionMode, selectedDates, selectedDateSet,
+    selectedScheduleIds, selectedScheduleIdSet, hasSelection, pickDate, pickSchedule, clearSelection,
   } = useCalendarSelection({
     year,
     month,
@@ -213,10 +213,13 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     isAnyModalOpen: scheduleModal.isOpen || todoModal.isOpen || coachModal.isOpen || bulkMode !== null,
     onBulkShortcut: openBulkCreate,
   });
-  // 일괄 수정 대상 — 고른 날짜 안의, 화면 필터를 통과한 근무만 건드린다.
+  // 일괄 수정 대상 — 근무를 직접 골랐으면 **그것만**, 날짜만 골랐으면 그 날짜의 근무 전부.
+  // (하루 3건 중 1건만 인력을 바꾸는 것이 실제 작업이라 카드 선택이 날짜 선택을 이긴다.)
   const bulkEditTargets = useMemo(
-    () => filteredSchedules.filter((s) => selectedDateSet.has(s.date) && !s.isPublicHolidaySession),
-    [filteredSchedules, selectedDateSet],
+    () => (selectedScheduleIds.length > 0
+      ? filteredSchedules.filter((s) => selectedScheduleIdSet.has(s.id))
+      : filteredSchedules.filter((s) => selectedDateSet.has(s.date) && !s.isPublicHolidaySession)),
+    [filteredSchedules, selectedDateSet, selectedScheduleIds.length, selectedScheduleIdSet],
   );
 
   const handleDateClick = useCallback(
@@ -258,8 +261,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const openCreateSchedule = (date: string) =>
     setScheduleModal({ isOpen: true, mode: "create", date, data: null, presetClientId });
   // 셀에 내려가는 핸들러는 참조가 안정돼야 CalendarCell memo가 유효하다.
-  const openEditSchedule = useCallback((s: Schedule) =>
-    setScheduleModal({ isOpen: true, mode: "edit", date: s.date, data: s }), [setScheduleModal]);
+  // 수정자 키·범위 선택 모드에서는 편집 대신 그 근무를 선택 목록에 넣는다.
+  const openEditSchedule = useCallback(
+    (s: Schedule, modifiers?: { shiftKey: boolean; metaKey: boolean }) => {
+      if (pickSchedule(s.id, modifiers) === "selected") return;
+      setScheduleModal({ isOpen: true, mode: "edit", date: s.date, data: s });
+    },
+    [setScheduleModal, pickSchedule],
+  );
   const openCreateTodo = (date: string) =>
     setTodoModal({ isOpen: true, mode: "create", date, data: null, presetClientId });
   const openEditTodo = useCallback((t: Todo) =>
@@ -431,9 +440,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         />
       )}
 
-      {selectedDates.length > 0 && (
+      {hasSelection && (
         <CalendarSelectionBar
           selectedDates={selectedDates}
+          selectedScheduleCount={selectedScheduleIds.length}
           editableCount={bulkEditTargets.length}
           selectionMode={selectionMode}
           onBulkCreate={openBulkCreate}
@@ -474,25 +484,14 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         onPromptClientFilter={() => setClientFilterOpenSignal((signal) => signal + 1)}
         onShowAllClients={() => setFilterClients(selectAllClientIds)}
         selectedDates={selectedDateSet}
+        selectedScheduleIds={selectedScheduleIdSet}
         onDateClick={handleDateClick}
         onScheduleClick={openEditSchedule}
         onTodoClick={scenarioActive ? blockInScenario : openEditTodo}
         onTodoToggle={scenarioActive ? NOOP : handleTodoToggle}
         onCoachShiftClick={scenarioActive ? blockInScenario : (canEditCoach ? openEditCoach : NOOP)}
       />
-      {/* 모바일 근무 추가 FAB — 하단 탭바(h-16) 위에 배치 */}
-      {canWrite && (
-        <button
-          type="button"
-          onClick={handleAddSchedule}
-          aria-label="근무 추가"
-          className="no-print md:hidden fixed right-4 bottom-20 z-40 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95 transition-transform"
-        >
-          <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-          </svg>
-        </button>
-      )}
+      {canWrite && <MobileAddScheduleFab onClick={handleAddSchedule} />}
 
       {/* 도움말·용어 안내 — 전 역할 접근 */}
       <GlossaryModal isOpen={showGlossary} onClose={() => setShowGlossary(false)} />
@@ -510,32 +509,24 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
       )}
 
       {canWriteSelectedClient && (
-        <>
-          <ScheduleModal
-            state={scheduleModal}
-            clients={clients}
-            workers={workers}
-            holidays={holidaySet}
-            allMonthSchedules={monthlySchedules}
-            editorApi={scenarioActive ? scenario.editorApi : undefined}
-            onClose={() => setScheduleModal((s) => ({ ...s, isOpen: false }))}
-            onEdited={scenarioActive ? undefined : (before) => pushUndo({ kind: "schedule", before })}
-          />
-          <TodoModal
-            state={todoModal}
-            clients={clients}
-            onClose={() => setTodoModal((s) => ({ ...s, isOpen: false }))}
-            onEdited={(before) => pushUndo({ kind: "todo", before })}
-          />
-          {canEditCoach && (
-            <HouseCoachModal
-              state={coachModal}
-              coaches={coaches}
-              config={coachConfig}
-              onClose={() => setCoachModal((s) => ({ ...s, isOpen: false }))}
-            />
-          )}
-        </>
+        <CalendarEditModals
+          scheduleModal={scheduleModal}
+          todoModal={todoModal}
+          coachModal={coachModal}
+          clients={clients}
+          workers={workers}
+          coaches={coaches}
+          coachConfig={coachConfig}
+          holidaySet={holidaySet}
+          monthlySchedules={monthlySchedules}
+          editorApi={scenarioActive ? scenario.editorApi : undefined}
+          canEditCoach={canEditCoach}
+          onCloseSchedule={() => setScheduleModal((s) => ({ ...s, isOpen: false }))}
+          onCloseTodo={() => setTodoModal((s) => ({ ...s, isOpen: false }))}
+          onCloseCoach={() => setCoachModal((s) => ({ ...s, isOpen: false }))}
+          onScheduleEdited={scenarioActive ? undefined : (before) => pushUndo({ kind: "schedule", before })}
+          onTodoEdited={(before) => pushUndo({ kind: "todo", before })}
+        />
       )}
 
       <DragOverlay dropAnimation={null}>
@@ -566,6 +557,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         year={year}
         month={month}
         historicalSchedules={historicalSchedules}
+        historicalLoadFailed={historicalLoadFailed}
         holidays={holidays}
         workers={workers}
         onClose={() => setSummaryPanelOpen(false)}
@@ -596,6 +588,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         selectedWorkerIds={filterWorkers}
         schedules={schedules}
         historicalSchedules={historicalSchedules}
+        historicalLoadFailed={historicalLoadFailed}
         patterns={activePatterns}
         onCloseImport={() => setShowImportPanel(false)}
         onCloseMonthCopy={() => setShowMonthCopyPanel(false)}

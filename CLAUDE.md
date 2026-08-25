@@ -48,7 +48,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-08-25): lint · tsc · vitest **80 files / 616 tests** · build ·
+최신 검증(2026-08-25): lint · tsc · vitest **80 files / 628 tests** · build ·
 test:rules 36 · test:integration 14 · test:e2e:emulator 9 · diff check 전부 통과.
 
 ## 기술 스택
@@ -140,6 +140,10 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
   `ServiceRow.usedHours`가 이미 가산을 **포함**하므로 `실근무 = usedHours − bonusHours`로
   파생합니다(`helpers/voucherTable.ts`). 표 아래 총합 행(`합계`)은 배정이 있는 시간(h)
   바우처만 더합니다 — 자부담·요양급여·시니어(회)는 제외.
+- **이월 이력 조회가 실패하면 이월이 0이 아니라 부풀어 오릅니다.** `historicalSchedules`가
+  비면 과거 월 사용량이 0으로 잡혀 월 배정이 그대로 잔여로 누적됩니다(8월 시작·복지부 180h면
+  10월 이월이 360h). 실패를 빈 배열로 대신하지 말고 `historicalLoadFailed`로 노출해
+  화면이 경고하게 하세요(`carryover.test.ts`가 이 방향을 고정합니다).
 - **가산 일 4h 캡**은 활동지원·자부담을 합쳐 **근무자 1명·하루** 단위로 공유합니다.
   활동지원이 우선이라, 자부담이 먼저 저장돼 있어도 활동지원을 추가하면 기존 자부담 문서의
   `bonusHours`가 줄어듭니다(형제 갱신).

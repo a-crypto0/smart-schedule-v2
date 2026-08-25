@@ -218,3 +218,95 @@ describe("useCalendarSelection — Ctrl+Enter", () => {
     expect(onBulkShortcut).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("useCalendarSelection — 근무 카드 선택", () => {
+  it("opens the editor on a plain card click", () => {
+    const { captured } = renderSelection();
+    let outcome = "";
+    act(() => { outcome = captured.current!.pickSchedule("s1", { shiftKey: false, metaKey: false }); });
+
+    expect(outcome).toBe("edit");
+    expect(captured.current!.selectedScheduleIds).toEqual([]);
+  });
+
+  it("picks one schedule out of a day on shift+click", () => {
+    // 이 기능의 목적 — 하루에 3건이 있어도 그중 1건만 고른다.
+    const { captured } = renderSelection();
+    act(() => { captured.current!.pickSchedule("s2", { shiftKey: true, metaKey: false }); });
+
+    expect(captured.current!.selectedScheduleIds).toEqual(["s2"]);
+    expect(captured.current!.selectedScheduleIdSet.has("s2")).toBe(true);
+    expect(captured.current!.selectedScheduleIdSet.has("s1")).toBe(false);
+  });
+
+  it("also picks on ctrl/⌘+click", () => {
+    const { captured } = renderSelection();
+    act(() => { captured.current!.pickSchedule("s1", { shiftKey: false, metaKey: true }); });
+
+    expect(captured.current!.selectedScheduleIds).toEqual(["s1"]);
+  });
+
+  it("toggles a picked schedule back off", () => {
+    const { captured } = renderSelection();
+    act(() => { captured.current!.pickSchedule("s1", { shiftKey: true, metaKey: false }); });
+    act(() => { captured.current!.pickSchedule("s2", { shiftKey: true, metaKey: false }); });
+    act(() => { captured.current!.pickSchedule("s1", { shiftKey: true, metaKey: false }); });
+
+    expect(captured.current!.selectedScheduleIds).toEqual(["s2"]);
+  });
+
+  it("picks with a plain click while 범위 선택 is on", () => {
+    const { captured } = renderSelection();
+    act(() => { captured.current!.toggleSelectionMode(); });
+    let outcome = "";
+    act(() => { outcome = captured.current!.pickSchedule("s1", { shiftKey: false, metaKey: false }); });
+
+    expect(outcome).toBe("selected");
+    expect(captured.current!.selectedScheduleIds).toEqual(["s1"]);
+  });
+
+  it("always opens the editor when no modifiers are passed (아젠다·표 뷰)", () => {
+    // 선택을 지원하지 않는 뷰는 modifiers 없이 호출한다 — 그쪽 클릭은 늘 편집이어야 한다.
+    const { captured } = renderSelection();
+    act(() => { captured.current!.toggleSelectionMode(); });
+    let outcome = "";
+    act(() => { outcome = captured.current!.pickSchedule("s1"); });
+
+    expect(outcome).toBe("edit");
+    expect(captured.current!.selectedScheduleIds).toEqual([]);
+  });
+
+  it("counts a picked schedule as a selection for Ctrl+Enter", () => {
+    const onBulkShortcut = vi.fn();
+    const { captured } = renderSelection({ onBulkShortcut });
+    act(() => { captured.current!.pickSchedule("s1", { shiftKey: true, metaKey: false }); });
+
+    expect(captured.current!.hasSelection).toBe(true);
+    pressCtrlEnter();
+    expect(onBulkShortcut).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears picked schedules on 선택 해제, month change, and permission loss", () => {
+    const { captured, rerender } = renderSelection();
+    act(() => { captured.current!.pickSchedule("s1", { shiftKey: true, metaKey: false }); });
+    act(() => { captured.current!.clearSelection(); });
+    expect(captured.current!.selectedScheduleIds).toEqual([]);
+
+    act(() => { captured.current!.pickSchedule("s2", { shiftKey: true, metaKey: false }); });
+    act(() => { rerender({ month: 7 }); });
+    expect(captured.current!.selectedScheduleIds).toEqual([]);
+
+    act(() => { captured.current!.pickSchedule("s3", { shiftKey: true, metaKey: false }); });
+    act(() => { rerender({ month: 7, enabled: false }); });
+    expect(captured.current!.selectedScheduleIds).toEqual([]);
+  });
+
+  it("keeps date and schedule selections independent", () => {
+    const { captured } = renderSelection();
+    act(() => { captured.current!.pickDate("2026-06-03", { shiftKey: true }); });
+    act(() => { captured.current!.pickSchedule("s1", { shiftKey: true, metaKey: false }); });
+
+    expect(captured.current!.selectedDates).toEqual(["2026-06-03"]);
+    expect(captured.current!.selectedScheduleIds).toEqual(["s1"]);
+  });
+});

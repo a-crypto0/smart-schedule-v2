@@ -17,6 +17,8 @@ export interface Props {
   year: number;
   month: number;
   historicalSchedules: Schedule[];
+  /** 이월 이력 조회가 실패했는지 — 실패면 이월·배정을 신뢰할 수 없다(부풀어 오른다). */
+  historicalLoadFailed?: boolean;
   holidays: Holiday[];
   // 지원인력 디렉터리(memo 포함) — 매니저 현황 뷰에서 이번 달 근무한 근무자의 메모 표시에 사용.
   // worker-only 뷰(WorkerSummaryPanel)는 사용하지 않아 옵셔널이다.

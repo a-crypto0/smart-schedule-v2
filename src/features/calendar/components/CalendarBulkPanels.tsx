@@ -42,6 +42,8 @@ interface CalendarBulkPanelsProps {
   selectedWorkerIds: string[];
   schedules: Schedule[];
   historicalSchedules: Schedule[];
+  /** 이월 이력 조회 실패 — 배정(월 한도 + 이월)을 신뢰할 수 없다. */
+  historicalLoadFailed: boolean;
   patterns: Pattern[];
   onCloseImport: () => void;
   onCloseMonthCopy: () => void;
@@ -79,6 +81,7 @@ export function CalendarBulkPanels({
   selectedWorkerIds,
   schedules,
   historicalSchedules,
+  historicalLoadFailed,
   patterns,
   onCloseImport,
   onCloseMonthCopy,
@@ -110,7 +113,7 @@ export function CalendarBulkPanels({
       {showPattern && canWriteSelectedClient && (
         <>
           <PanelBackdrop label="패턴 패널 닫기" onClick={onClosePattern} />
-          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} user={user} validationScope={validationScope} historicalSchedules={historicalSchedules} holidays={holidays} onClose={onClosePattern} selectedClientIds={selectedClientIds} />
+          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} user={user} validationScope={validationScope} historicalSchedules={historicalSchedules} historicalLoadFailed={historicalLoadFailed} holidays={holidays} onClose={onClosePattern} selectedClientIds={selectedClientIds} />
         </>
       )}
       {bulkMode && canWriteSelectedClient && (

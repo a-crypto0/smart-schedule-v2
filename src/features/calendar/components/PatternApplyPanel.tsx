@@ -28,6 +28,8 @@ interface Props {
   validationScope: string[] | null;
   // 배정(월 한도) 계산에 필요한 것 — 이월은 연초~전월 근무에서, 명절 추가는 공휴일 이름에서 나온다.
   historicalSchedules: Schedule[];
+  /** 이월 이력 조회 실패 — 배정이 실제보다 크게 잡히므로 "되는 날까지" 판정을 믿을 수 없다. */
+  historicalLoadFailed: boolean;
   holidays: Holiday[];
   onClose: () => void;
   selectedClientIds?: string[];
@@ -42,7 +44,7 @@ function skippedCount(plan: PatternBudgetDatePlan): number {
 
 export function PatternApplyPanel({
   patterns, holidaySet, year, month, existingSchedules, clients, userUid, user, validationScope,
-  historicalSchedules, holidays, onClose, selectedClientIds,
+  historicalSchedules, historicalLoadFailed, holidays, onClose, selectedClientIds,
 }: Props) {
   const [validationSchedules, setValidationSchedules] = useState<Schedule[]>(existingSchedules);
   const [validationLoading, setValidationLoading] = useState(true);
@@ -209,6 +211,13 @@ export function PatternApplyPanel({
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        {/* 이월을 못 읽으면 배정이 실제보다 커져 "되는 날까지"가 너무 많이 통과한다. */}
+        {historicalLoadFailed && (
+          <p className="rounded-lg bg-red-50 px-3 py-2.5 text-xs text-red-700" role="alert">
+            지난 근무를 불러오지 못해 <b>이월이 빠진 배정</b>으로 계산합니다. 배정이 실제보다
+            크게 잡혀 월말까지 다 통과할 수 있으니, 적용 전에 새로 고쳐 주세요.
+          </p>
+        )}
         {patternInfos.length === 0 && (
           <p className="text-xs text-gray-400 text-center py-8">활성 패턴이 없습니다.</p>
         )}

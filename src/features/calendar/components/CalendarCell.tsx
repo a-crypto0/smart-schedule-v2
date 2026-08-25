@@ -31,8 +31,10 @@ interface Props {
   coachReadOnly?: boolean;
   /** 일괄 작업을 위해 선택된 날짜인지 */
   isSelected?: boolean;
+  /** 일괄 수정을 위해 선택된 근무 id — 하루에 여러 건이면 고른 것만 강조한다. */
+  selectedScheduleIds?: Set<string>;
   onDateClick: (date: string, x: number, y: number, modifiers: { shiftKey: boolean }) => void;
-  onScheduleClick: (s: Schedule) => void;
+  onScheduleClick: (s: Schedule, modifiers?: { shiftKey: boolean; metaKey: boolean }) => void;
   onTodoClick: (t: Todo) => void;
   onTodoToggle: (id: string, isDone: boolean) => void;
   onCoachShiftClick: (s: HouseCoachShift) => void;
@@ -77,7 +79,7 @@ export const CalendarCell = memo(function CalendarCell({
   schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
   adjustedScheduleIds, todoColorByClient = true, todoClientColorMap, onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
-  coachReadOnly = false, isSelected = false,
+  coachReadOnly = false, isSelected = false, selectedScheduleIds,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
   const { setNodeRef, isOver } = useDroppable({ id: `cell-${date}`, data: { date }, disabled: readOnly });
@@ -146,7 +148,7 @@ export const CalendarCell = memo(function CalendarCell({
                 )
                 : (
                   <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-                    <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} />
+                    <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} isSelected={selectedScheduleIds?.has(s.id) ?? false} />
                   </DraggableCard>
                 )
             );
