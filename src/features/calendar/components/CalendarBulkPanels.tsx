@@ -123,8 +123,6 @@ export function CalendarBulkPanels({
             mode={bulkMode}
             selectedDates={selectedDates}
             editTargets={bulkEditTargets}
-            year={year}
-            month={month}
             clients={clients}
             workers={workers}
             holidaySet={holidaySet}

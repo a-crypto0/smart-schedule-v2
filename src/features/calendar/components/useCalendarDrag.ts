@@ -69,7 +69,9 @@ export function useCalendarDrag(params: {
     try {
       if (drag.type === "schedule") {
         const item = drag.item as Schedule;
-        const validationSchedules = await api.fetchSchedulesForMutationDate(targetDate);
+        const validationSchedules = await api.fetchSchedulesForMutationScope({
+          date: targetDate, clientId: item.clientId, workerIds: [item.workerId],
+        });
         const targetDateSlots = validationSchedules.map((s) => ({
           date: s.date,
           startTime: s.startTime,

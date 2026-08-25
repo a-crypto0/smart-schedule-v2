@@ -9,6 +9,7 @@ import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { hasRole, isCenterViewer } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
+import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { AppUser, Schedule, ScheduleWriteInput } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -54,6 +55,117 @@ export async function fetchSchedulesForMutationDate(
   return fetchSchedulesByDateRangeForUser(previousDate(date), nextDate(date), user, clientScope);
 }
 
+/** 근무 검증 조회가 쓰는 축 — 겹침·일일 한도가 성립하는 두 축 그대로다. */
+export interface ScheduleMutationScope {
+  date: string;
+  /** 대상자 겹침·대상자 축 일일 한도(기관 서비스)용 */
+  clientId: string;
+  /** 근무자 겹침·근무자 축 일일 한도용. 추천은 후보 인력 전원을 넘긴다. */
+  workerIds: string[];
+}
+
+async function fetchSchedulesByAxis(
+  field: "clientId" | "workerId",
+  values: string[],
+  startDate: string,
+  endDate: string,
+): Promise<Schedule[]> {
+  if (values.length === 0) return [];
+  const pages = await Promise.all(chunkForInQuery(values).map(async (ids) => {
+    const q = query(
+      collection(db, COLLECTIONS.SCHEDULES),
+      where(field, "in", ids),
+      where("date", ">=", startDate),
+      where("date", "<=", endDate),
+      orderBy("date"),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
+  }));
+  return pages.flat();
+}
+
+/**
+ * 저장·드래그·추천 전 겹침·한도 검증 조회 — **관여하는 축만** 읽는다.
+ *
+ * admin·coach는 `clientScope`가 null(무스코프)이라 예전에는 3일치 **센터 전체**를 읽었다
+ * (월 6,000건 기준 ≈600건 × 저장 1회). 겹침과 일일 한도는 전부 "같은 근무자" 또는
+ * "같은 대상자" 안에서만 성립하므로(`checkWorkerOverlap`·`checkClientOverlap`·
+ * `matchesDailyLimitScope`) 두 축만 읽으면 판정 결과가 같다. 서버 트랜잭션이 이미 같은
+ * 방식으로 좁혀 읽는다(`readScopedSchedules`) — 그 쿼리를 미러링한 것이다.
+ *
+ * ⚠️ 스코프가 있는 사용자(staff·worker)는 종전 경로를 그대로 쓴다. rules는 필터가 아니라
+ * **거부기**라, staff가 `workerId in […]`로 조회하면 담당 밖 대상자 문서가 섞여 쿼리
+ * 전체가 permission-denied가 된다(담당 대상자 밖의 근무자 축은 서버가 최종 차단한다 —
+ * CLAUDE.md 남은 과제 #2). 그쪽은 이미 담당 범위로 좁혀져 있어 읽기량도 작다.
+ */
+export async function fetchSchedulesForMutationScope(
+  scope: ScheduleMutationScope,
+  user: AppUser | null,
+  clientScope: string[] | null,
+): Promise<Schedule[]> {
+  if (!user) return [];
+  if (clientScope !== null) return fetchSchedulesForMutationDate(scope.date, user, clientScope);
+
+  const from = previousDate(scope.date);
+  const to = nextDate(scope.date);
+  // 공백(미배정) 근무는 근무자 축 겹침 대상이 아니다 — 조회에서도 뺀다.
+  const workerIds = [...new Set(scope.workerIds.filter((id) => !!id && !isVacantWorkerId(id)))];
+  const [byClient, byWorker] = await Promise.all([
+    fetchSchedulesByAxis("clientId", scope.clientId ? [scope.clientId] : [], from, to),
+    fetchSchedulesByAxis("workerId", workerIds, from, to),
+  ]);
+  // 두 축이 같은 문서를 돌려줄 수 있다(그 대상자의 그 근무자 근무).
+  const byId = new Map<string, Schedule>();
+  for (const schedule of [...byClient, ...byWorker]) byId.set(schedule.id, schedule);
+  return sortSchedules([...byId.values()]);
+}
+
+/**
+ * 일괄 작업(패턴 적용·이달 복사·CSV 가져오기)이 관여하는 축. 무스코프 사용자(admin·coach)의
+ * 조회를 좁히는 데만 쓴다 — 비워두면 종전처럼 범위 전체를 읽는다.
+ */
+export interface ScheduleAxisScope {
+  clientIds?: string[];
+  workerIds?: string[];
+}
+
+/**
+ * 날짜 범위 **충돌 검사**용 조회. 인자 범위 양옆 1일을 자동으로 넓힌다(자정 넘김 근무).
+ *
+ * admin·coach는 `clientScope`가 null이라 범위 전체를 센터 단위로 읽는다 — 월 단위면
+ * ≈6,000건이다. `axes`를 주면 그 대상자·근무자 축만 읽는다. 충돌(겹침·일일 한도)은
+ * 같은 대상자 또는 같은 근무자 안에서만 성립하므로 두 축을 모두 넣으면 판정 결과가 같다.
+ * 한쪽만 넣으면 그쪽 축만 보게 되므로 **호출부가 두 축을 모두 알 때만** 넘긴다.
+ */
+export async function fetchSchedulesForRangeValidation(
+  from: string,
+  to: string,
+  user: AppUser | null,
+  clientScope: string[] | null,
+  axes?: ScheduleAxisScope,
+): Promise<Schedule[]> {
+  const startDate = previousDate(from);
+  const endDate = nextDate(to);
+  if (!user) return [];
+  // 스코프가 있는 사용자(staff·worker)는 종전 경로 그대로 — rules 읽기 범위와 일치해야 한다.
+  if (clientScope !== null) {
+    return fetchSchedulesByDateRangeForUser(startDate, endDate, user, clientScope);
+  }
+  const clientIds = [...new Set((axes?.clientIds ?? []).filter(Boolean))];
+  const workerIds = [...new Set((axes?.workerIds ?? []).filter((id) => !!id && !isVacantWorkerId(id)))];
+  if (clientIds.length === 0 && workerIds.length === 0) {
+    return fetchSchedulesByDateRange(startDate, endDate);
+  }
+  const [byClient, byWorker] = await Promise.all([
+    fetchSchedulesByAxis("clientId", clientIds, startDate, endDate),
+    fetchSchedulesByAxis("workerId", workerIds, startDate, endDate),
+  ]);
+  const byId = new Map<string, Schedule>();
+  for (const schedule of [...byClient, ...byWorker]) byId.set(schedule.id, schedule);
+  return sortSchedules([...byId.values()]);
+}
+
 /**
  * 패턴 적용·이달 복사의 **충돌 검사**용 조회 — 대상 월 ±1일만 읽는다.
  *
@@ -65,9 +177,10 @@ export async function fetchSchedulesForMonthValidation(
   month: number,
   user: AppUser | null,
   clientScope: string[] | null,
+  axes?: ScheduleAxisScope,
 ): Promise<Schedule[]> {
   const { from, to } = getMonthRange(year, month);
-  return fetchSchedulesByDateRangeForUser(previousDate(from), nextDate(to), user, clientScope);
+  return fetchSchedulesForRangeValidation(from, to, user, clientScope, axes);
 }
 
 /**
@@ -256,7 +369,8 @@ export type ScheduleEditorSaveInput = Omit<ScheduleWriteInput, "id"> & {
 export interface ScheduleEditorApi {
   saveSchedule: (data: ScheduleEditorSaveInput, id?: string) => Promise<void>;
   deleteSchedule: (id: string) => Promise<void>;
-  fetchSchedulesForMutationDate: (date: string) => Promise<Schedule[]>;
+  /** 겹침·한도 미리보기 조회. 관여하는 대상자·근무자 축만 읽는다. */
+  fetchSchedulesForMutationScope: (scope: ScheduleMutationScope) => Promise<Schedule[]>;
   /** 돌봄코치 연간 한도 검증 — 대상자 1명 분량만 돌려준다. */
   fetchCareCoachAnnualSchedules: (year: number, clientId: string) => Promise<Schedule[]>;
 }
@@ -272,7 +386,7 @@ export function createLiveScheduleEditorApi(
   return {
     saveSchedule: (data, id) => saveSchedule(data, id),
     deleteSchedule: (id) => deleteSchedule(id),
-    fetchSchedulesForMutationDate: (date) => fetchSchedulesForMutationDate(date, user, clientScope),
+    fetchSchedulesForMutationScope: (scope) => fetchSchedulesForMutationScope(scope, user, clientScope),
     fetchCareCoachAnnualSchedules: (year, clientId) => fetchCareCoachAnnualSchedules(year, clientId),
   };
 }

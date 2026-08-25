@@ -52,11 +52,27 @@ export function PatternApplyPanel({
   // 돌봄코치 연간 한도는 월 데이터로 판정할 수 없어 관여 대상자의 그 해 근무를 따로 읽는다.
   const [annualPool, setAnnualPool] = useState<Schedule[]>([]);
 
+  // 이 패널이 만들 수 있는 근무의 대상자·근무자 전부. 무스코프 사용자(admin·coach)의
+  // 충돌 검사 조회를 이 두 축으로 좁힌다 — 겹침·일일 한도는 그 안에서만 성립하므로
+  // 판정은 같고, 월 전체(≈6,000건) 대신 관여분만 읽는다. 체크박스와 무관하게 후보
+  // 전체를 넣어 체크를 바꿔도 다시 읽지 않는다.
+  const patternAxesKey = useMemo(
+    () => [
+      [...new Set(patterns.map((pattern) => pattern.clientId))].sort().join(","),
+      [...new Set(patterns.map((pattern) => pattern.workerId))].sort().join(","),
+    ].join("|"),
+    [patterns],
+  );
+
   useEffect(() => {
     let active = true;
     setValidationLoading(true);
+    const [clientKey, workerKey] = patternAxesKey.split("|");
     // 충돌 검사는 대상 월만 필요하다 — 연간 한도는 아래에서 대상자별로 따로 읽는다.
-    fetchSchedulesForMonthValidation(year, month, user, validationScope)
+    fetchSchedulesForMonthValidation(year, month, user, validationScope, {
+      clientIds: clientKey.split(",").filter(Boolean),
+      workerIds: workerKey.split(",").filter(Boolean),
+    })
       .then((items) => {
         if (active) setValidationSchedules(items);
       })
@@ -68,7 +84,7 @@ export function PatternApplyPanel({
         if (active) setValidationLoading(false);
       });
     return () => { active = false; };
-  }, [year, month, user, validationScope]);
+  }, [year, month, user, validationScope, patternAxesKey]);
 
   // 장기요양 배정은 금액이라 단가표가 필요하다(바우처 제안 패널과 같은 조회).
   useEffect(() => {

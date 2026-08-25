@@ -229,7 +229,8 @@ export function useScenarioEditor(params: {
         setSession(next);
         schedulePersist(next);
       },
-      fetchSchedulesForMutationDate: async (date) => fetchForRange(toDate(date, -1), toDate(date, 1)),
+      // 스냅샷은 메모리에 다 있으므로 범위만 자른다(축 필터는 소비처가 한다 — 실제 경로와 동일 결과).
+      fetchSchedulesForMutationScope: async ({ date }) => fetchForRange(toDate(date, -1), toDate(date, 1)),
       // 실제 경로와 같은 범위로 좁힌다(대상자 1명 + 돌봄코치) — 시나리오는 스냅샷 안에서 필터한다.
       fetchCareCoachAnnualSchedules: async (yr, clientId) =>
         (sessionRef.current?.snapshot ?? []).filter(

@@ -36,6 +36,25 @@ const MONTHLY_USAGE_CACHE_SCHEMA_VERSION = 2;
 
 export type ReportSourceKind = "schedules" | "houseCoachShifts" | "holidays";
 
+/**
+ * 같은 키의 동시 계산을 하나로 합친다.
+ *
+ * 캐시가 식은 직후 사회복지사 20명이 동시에 달력을 열면 **같은 조직 전체 조회가 20번**
+ * 나갔다 — 무료 한도에서 이 증폭은 그대로 비용이다. 서버리스 인스턴스 안에서만 합쳐지지만
+ * (분산 lease가 아니다) 실제 동시 진입은 대개 같은 인스턴스로 몰리므로 대부분을 흡수한다.
+ * 강제 재계산(forceRefresh)은 합치지 않는다 — "지금 다시 계산하라"는 뜻이라 진행 중인
+ * 캐시 계산에 얹으면 의미가 사라진다.
+ */
+const inFlightReports = new Map<string, Promise<unknown>>();
+
+function singleFlight<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const existing = inFlightReports.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const started = run().finally(() => { inFlightReports.delete(key); });
+  inFlightReports.set(key, started);
+  return started;
+}
+
 function monthKey(year: number, month: number): string {
   return `${year}-${pad2(month)}`;
 }
@@ -138,6 +157,16 @@ export async function getOrComputePayrollSummary(
   month: number,
   forceRefresh: boolean,
 ): Promise<PayrollSummary> {
+  if (forceRefresh) return computePayrollSummary(db, year, month, true);
+  return singleFlight(`payroll-${monthKey(year, month)}`, () => computePayrollSummary(db, year, month, false));
+}
+
+async function computePayrollSummary(
+  db: Firestore,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<PayrollSummary> {
   const mk = monthKey(year, month);
   const sourceIds = [
     sourceDocId("schedules", mk),
@@ -178,6 +207,16 @@ export async function getOrComputePayrollSummary(
 }
 
 export async function getOrComputeSelfPaySummary(
+  db: Firestore,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<SelfPaySummary> {
+  if (forceRefresh) return computeSelfPaySummary(db, year, month, true);
+  return singleFlight(`selfPay-${monthKey(year, month)}`, () => computeSelfPaySummary(db, year, month, false));
+}
+
+async function computeSelfPaySummary(
   db: Firestore,
   year: number,
   month: number,
@@ -281,6 +320,19 @@ async function computeMonthlyUsageForMonth(
  * 편집 중인 당월 저장이 이월 응답에 아무 영향을 주지 않는다(항상 캐시 히트).
  */
 export async function getOrComputeMonthlyUsage(
+  db: Firestore,
+  year: number,
+  forceRefresh: boolean,
+  throughMonth?: number,
+): Promise<MonthlyUsageEntry[]> {
+  if (forceRefresh) return computeMonthlyUsage(db, year, true, throughMonth);
+  return singleFlight(
+    `monthlyUsage-${year}-${throughMonth ?? "all"}`,
+    () => computeMonthlyUsage(db, year, false, throughMonth),
+  );
+}
+
+async function computeMonthlyUsage(
   db: Firestore,
   year: number,
   forceRefresh: boolean,

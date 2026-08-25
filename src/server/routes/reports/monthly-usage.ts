@@ -2,7 +2,7 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeMonthlyUsage } from "@/server/cache/reportCache";
-import { canReadAllClients, hasAnyRole } from "@/domain/access/roles";
+import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
 
 export const runtime = "nodejs";
 
@@ -38,7 +38,9 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const year = parseYear(searchParams);
-    const forceRefresh = searchParams.get("refresh") === "1";
+    // 강제 재계산은 관리자만. staff에게 열어두면 아무나 13개월 재스캔을 반복 유발할 수 있고,
+    // 그 비용은 무료 한도(읽기 50,000/일)에서 그대로 나간다. payroll·self-pay는 이미 admin 전용이다.
+    const forceRefresh = searchParams.get("refresh") === "1" && hasRole(user, "admin");
     const throughMonth = parseThroughMonth(searchParams);
 
     const db = getAdminDb();

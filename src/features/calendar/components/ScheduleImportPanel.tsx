@@ -14,11 +14,10 @@ import type { ParseError } from "@/domain/shared/csv/core";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation";
-import { fetchSchedulesByDateRangeForUser, saveSchedulesBatch } from "@/services/schedule.service";
+import { fetchSchedulesForRangeValidation, saveSchedulesBatch } from "@/services/schedule.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Schedule, Client, Worker } from "@/types";
-import { shiftDate } from "@/domain/shared/dateHelpers";
 
 interface Props {
   clients: Client[];
@@ -90,8 +89,13 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
         return;
       }
 
-      // 겹침 사전 검사 — 기존 근무(±1일 포함) + 파일 안 앞선 행과 비교
-      const existing = await fetchSchedulesByDateRangeForUser(shiftDate(minDate, -1), shiftDate(maxDate, 1), user, validationScope);
+      // 겹침 사전 검사 — 기존 근무(±1일 포함) + 파일 안 앞선 행과 비교.
+      // 축은 파일이 만들 근무의 대상자·근무자다. 무스코프 사용자(admin·coach)가 범위 전체를
+      // 센터 단위로 읽던 것을 좁힌다 — 겹침은 두 축 안에서만 성립하므로 판정은 같다.
+      const existing = await fetchSchedulesForRangeValidation(minDate, maxDate, user, validationScope, {
+        clientIds: valid.map((row) => row.clientId),
+        workerIds: valid.map((row) => row.workerId),
+      });
       const planned: Schedule[] = [...existing];
       const clean: ParsedScheduleRow[] = [];
       const conflictErrors: ParseError[] = [];
