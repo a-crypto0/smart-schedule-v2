@@ -336,9 +336,16 @@ patterns 탭은 staff에게도 열려 있다. `firestore.rules`는 staff에게 �
 - `holidayIndex/{YYYY}` — 연 1건. 2개년 낱개(연 15~20건 × 2) → 2건.
 - `directories/workers` — 활성 worker/coach 요약 1건. users 낱개 ≈150건 → 1건.
   화면이 쓰는 필드만 담아 무관한 인력의 `loginId`·`email`이 staff에게 나가지 않는다.
-- 둘 다 원본 쓰기와 **같은 batch/transaction**에서 갱신되고, 문서가 없거나 읽기가 실패하면
-  원본 구독으로 **폴백**한다. 폴백은 "없을 때"만 동작하지 "낡았을 때"는 잡지 못하므로
-  백필 스크립트를 복구 도구로도 쓸 수 있게 만들었다(원본에서 통째로 재작성, 멱등).
+- 둘 다 원본 쓰기와 **같은 batch/transaction**에서 갱신된다(그래야 쓰기가 1건으로 끝난다).
+- ⚠️ 증분 갱신은 `set(..., { merge: true })`라 **문서가 없으면 만든다.** 그래서 "원본 전체에서
+  만들었다"는 표시(`complete`)를 두고, 그 표시는 **전체 재작성만** 찍는다. 읽는 쪽은 표시가
+  없으면(= 조각이거나 없으면) 원본 구독으로 **폴백**한다 — 실패 방향이 항상 "조금 더 읽되 정확"이다.
+  표시가 없었다면 관리자가 계정 1건만 수정해도 그 한 명만 담긴 요약이 전체로 위장돼
+  **근무 모달의 지원인력 목록이 비고 배정이 막혔을 것**이다.
+- **백필은 앱이 자동으로 한다(자가 치유).** 클라이언트가 조각/누락을 감지하면
+  `POST /api/directories/rebuild`로 재생성을 요청하고, 서버가 원본에서 통째로 다시 만든다.
+  이미 붙어 있는 `onSnapshot`이 완전한 문서로 다시 발화해 폴백이 자동으로 풀린다 —
+  새로고침도 운영자 개입도 없다.
 
 **4단계 — 지원인력 월 근무를 근무자별 버전 게이팅 캐시로**
 - `reportCaches/workerMonth-{uid}-{YYYY-MM}` + `reportSources/schedulesWorker-{uid}-{YYYY-MM}`.
@@ -391,16 +398,35 @@ patterns 탭은 staff에게도 열려 있다. `firestore.rules`는 staff에게 �
 
 ### 배포 순서
 
-1. **백필 먼저**: `npm run backfill:holiday-index` → `npm run backfill:worker-directory`
-   (둘 다 `--dry-run` 지원). 클라이언트에 폴백이 있어 순서가 어긋나도 화면은 살아 있다.
-2. `firebase deploy --only firestore:rules` — `holidayIndex`·`directories` 읽기 규칙.
-3. 코드 배포.
+1. 코드 배포(머지).
+2. `npx firebase-tools deploy --only firestore:rules --project smart-schedule-v2`
+   — `holidayIndex`·`directories` 읽기 규칙. **사람이 하는 일은 이것뿐이다.**
+3. 끝. 누군가 앱을 열면 파생 요약이 자동으로 만들어진다.
 
 **신규 복합 인덱스는 없다.** 2단계가 쓰는 `(workerId,date)`·`(clientId,date)`,
 4단계가 쓰는 `(workerId,date)`는 모두 이미 배포돼 있다 — 배포 순서 사고 위험이 없다.
+rules를 나중에 배포해도 클라이언트는 폴백으로 정상 동작한다(읽기만 늘고, 재생성 요청은
+나가지 않는다 — `permission-denied`는 재생성으로 고쳐지지 않기 때문이다).
+
+#### 자가 치유의 비용 상한
+
+인증된 사용자면 누구나 재생성을 요청할 수 있으므로 상한이 중요하다.
+
+| 상황 | 비용 |
+| --- | --- |
+| 정상(완전한 문서) | 공휴일 2건 + 디렉터리 1건. 재생성 요청 없음 |
+| 배포 직후(문서 없음) | 세션당 원본 폴백(≈180건) + 재생성 요청 **세션당 최대 1회**. 첫 사용자가 완성시키면 이후 전원 정상 |
+| 재생성 1회 | `holidays`(≈40) + `users`(≈150) ≈ 190건 |
+| 이미 완전한데 요청이 옴 | **문서 2건 읽고 즉시 반환** |
+| rules 미배포 | 폴백만. 재생성 요청은 나가지 않는다 |
+
+요약이 완전한데도 원본과 어긋났다면(누군가 Firestore를 직접 편집한 경우) 관리자가
+`POST /api/directories/rebuild?force=1`로 강제 재생성할 수 있다.
 
 ### 배포 후 확인
 
+0. Firestore에서 `directories/workers`와 `holidayIndex/{올해}`에 `complete: true`가
+   찍혔는지(자가 치유 완료). 안 찍혔으면 rules 배포와 앱 접속 여부를 확인한다.
 1. 관리자로 달력 진입(대상자 미선택) → DevTools에서 `schedules`·`todos` 읽기 **0**.
 2. 근무 1건 저장 → 클라이언트 검증 조회가 수십 건 이내.
 3. 코치 레이어 off → 주거코치 읽기 0. 켜면 그때 읽는지.

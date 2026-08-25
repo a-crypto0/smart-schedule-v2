@@ -95,6 +95,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
+| `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
 | `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화 |
 
@@ -144,7 +145,10 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 **파생 요약 문서**(원본 쓰기와 **같은 batch/transaction**에서 갱신 — 따로 두면 어긋난다):
 `holidayIndex/{YYYY}`(공휴일 연 1건), `directories/workers`(활성 지원인력·주거코치 1건).
 전 사용자가 매 세션 읽는 참조 데이터를 낱개(30여 건·150여 건)로 읽던 것을 접은 것이다.
-읽는 쪽은 문서가 없으면 원본 구독으로 **폴백**하므로 배포 순서가 어긋나도 화면은 살아 있다.
+⚠️ 증분 갱신은 `merge: true`라 **문서가 없으면 만든다** — 그래서 "원본 전체에서 만들었다"는
+표시(`complete`)는 전체 재작성만 찍고, 읽는 쪽은 표시가 없으면(조각이거나 없으면) 원본으로
+**폴백**한다. 백필은 앱이 자동으로 한다 — 조각·누락을 감지하면 `POST /api/directories/rebuild`로
+재생성하고 폴백이 스스로 풀린다(운영자가 할 일은 rules 배포뿐).
 `reportCaches/workerMonth-{uid}-{YYYY-MM}`는 지원인력 본인 월 근무 캐시로,
 `reportSources/schedulesWorker-{uid}-{YYYY-MM}` 버전으로만 무효화된다 —
 **다른 사람 근무가 저장돼도 히트를 유지한다**(이게 이 분할의 핵심이다).
@@ -199,10 +203,6 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
   세션당 읽기를 실데이터로 재고 역할별 인원 × 콜드 세션 수를 곱한다
   (`--admins=5 --staff=20 --workers=150 --sessions=2`). 경보 35,000 / 실패 50,000.
   쓰기는 없지만 세는 것 자체가 읽기라 한도가 빡빡한 날엔 돌리지 않는다.
-- `npm run backfill:holiday-index`, `npm run backfill:worker-directory` — 파생 요약 문서
-  (`holidayIndex/{YYYY}`·`directories/workers`) 생성·재구축. 멱등, `--dry-run` 지원.
-  평소 갱신은 서버 API가 원본 쓰기와 같은 커밋에서 처리하므로, 이 스크립트는 전환 1회와
-  **어긋났을 때의 복구 도구**다.
 
 ## 배포 시 주의
 

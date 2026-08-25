@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildWorkerDirectoryEntries,
+  isCompleteWorkerDirectory,
   workerDirectoryEntryOf,
   workerDirectoryToWorkers,
 } from "@/domain/access/workerDirectory";
@@ -74,5 +75,19 @@ describe("workerDirectoryToWorkers — 읽기", () => {
     expect(workerDirectoryToWorkers({})).toEqual([]);
     expect(workerDirectoryToWorkers({ entries: "손상됨" })).toEqual([]);
     expect(workerDirectoryToWorkers({ entries: { w1: { name: "가" } } })).toEqual([]);
+  });
+});
+
+describe("isCompleteWorkerDirectory — 조각 문서 방어", () => {
+  it("증분 갱신이 만든 조각(표시 없음)은 채택하지 않는다", () => {
+    // 백필 전에 관리자가 계정 하나만 수정해도 merge가 "그 한 명만 담긴" 요약을 만든다.
+    // 그걸 전체로 믿으면 근무 모달의 지원인력 목록이 비어 배정 자체가 막힌다.
+    expect(isCompleteWorkerDirectory({ entries: { w1: { name: "가", roles: ["worker"] } } })).toBe(false);
+    expect(isCompleteWorkerDirectory(undefined)).toBe(false);
+    expect(isCompleteWorkerDirectory({})).toBe(false);
+  });
+
+  it("원본 users 전체에서 만든 문서만 채택한다", () => {
+    expect(isCompleteWorkerDirectory({ entries: {}, complete: true })).toBe(true);
   });
 });

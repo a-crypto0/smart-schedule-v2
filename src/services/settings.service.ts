@@ -11,8 +11,10 @@ import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
 import {
   DIRECTORIES_COLLECTION,
   WORKER_DIRECTORY_DOC_ID,
+  isCompleteWorkerDirectory,
   workerDirectoryToWorkers,
 } from "@/domain/access/workerDirectory";
+import { requestDerivedDocRebuild } from "./directory.service";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -166,8 +168,8 @@ function subscribeWorkersFromUsers(cb: (workers: Worker[]) => void): Unsubscribe
  * 인원수만큼 곱해졌다. 요약은 `/api/admin/*` 쓰기와 같은 batch에서 갱신되는 파생본이고,
  * 화면이 쓰는 필드만 담아 무관한 인력의 loginId·email이 더 이상 나가지 않는다.
  *
- * 요약이 아직 백필되지 않았거나 읽기가 실패하면 **users 쿼리로 폴백**한다 —
- * 전환 중에 인력 목록이 비어 근무 카드의 이름이 사라지는 것보다 조금 더 읽는 편이 낫다.
+ * 요약이 아직 없거나 **조각이거나**(증분 갱신이 merge로 만들어낸 부분 문서) 읽기가 실패하면
+ * **users 쿼리로 폴백**한다. 조각인 경우에는 서버에 재생성을 요청해 다음부터 싸지게 만든다.
  */
 export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
   let fallback: Unsubscribe | null = null;
@@ -177,14 +179,19 @@ export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
   const unsubscribe = onSnapshot(
     doc(db, DIRECTORIES_COLLECTION, WORKER_DIRECTORY_DOC_ID),
     (snap) => {
-      if (!snap.exists()) {
+      // 없을 때뿐 아니라 **조각일 때**도 채택하지 않는다. 서버 증분 갱신은 merge라 문서를
+      // 만들어버리므로, 표시가 없으면 "한 명만 담긴 조각"이라는 뜻이다 — 그걸 전체로 믿으면
+      // 근무 모달의 지원인력 목록이 비어 배정 자체가 막힌다.
+      if (!isCompleteWorkerDirectory(snap.data())) {
         startFallback();
+        requestDerivedDocRebuild();
         return;
       }
       stopFallback();
       cb(workerDirectoryToWorkers(snap.data()));
     },
     (err) => {
+      // ⚠️ 여기서는 재생성을 요청하지 않는다 — rules 미배포/오프라인은 재생성으로 고쳐지지 않는다.
       notifySubscriptionError("subscribeWorkerDirectory", err);
       startFallback();
     },

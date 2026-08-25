@@ -26,6 +26,25 @@
 → 콘솔 오류, 앱 오류 텍스트, 큰 가로 overflow 검사
 → remote 계정 env가 있을 때 로그인 후 달력 월/목록 전환과 설정 탭 접근 확인 ⚠️ 운영 Production에서는 쓰기 금지
 
+## 시나리오 4: 파생 요약 문서 자가 치유
+
+읽기 4차 최적화가 도입한 파생 요약(`holidayIndex/{YYYY}`·`directories/workers`)은
+운영자가 백필을 돌리지 않아도 앱이 스스로 만든다.
+
+운영자 코드 배포(머지)
+→ 운영자 `npx firebase-tools deploy --only firestore:rules --project smart-schedule-v2`
+  ⚠️ **사람이 하는 일은 이것뿐이다.** 안 하면 파생 문서 읽기가 거부되어 원본 폴백으로 동작한다
+  (정상 동작하지만 읽기 절감을 못 받는다)
+→ 사용자가 앱 진입 → 클라이언트가 요약이 없거나 조각임을 감지
+→ `POST /api/directories/rebuild` (세션당 최대 1회, `permission-denied`에서는 요청하지 않음)
+→ 서버가 `users`·`holidays` 전체에서 요약을 다시 만들고 `complete: true`를 찍는다
+→ 이미 붙어 있는 `onSnapshot`이 완전한 문서로 다시 발화 → 폴백 자동 해제
+
+확인: Firestore에서 `directories/workers`와 `holidayIndex/{올해}`에 `complete: true`가 있는지.
+
+요약이 완전한데도 원본과 어긋났다면(Firestore를 직접 편집한 경우) 관리자 계정으로
+`POST /api/directories/rebuild?force=1`을 호출해 강제 재생성한다.
+
 ## 상시 검증 (CI)
 
 위 세 가지는 운영자가 수동 실행한다. 매 푸시마다 도는 것은 `.github/workflows/ci.yml`이다:

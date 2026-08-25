@@ -16,6 +16,17 @@ import { getUserRoles, hasAnyRole } from "@/domain/access/roles";
 export const DIRECTORIES_COLLECTION = "directories";
 export const WORKER_DIRECTORY_DOC_ID = "workers";
 
+/**
+ * 이 요약을 그대로 써도 되는가 — 원본 users 전체에서 만들어진 것인지.
+ *
+ * ⚠️ 서버의 증분 갱신은 `merge: true`라 문서가 없으면 **만든다**. 백필 전에 관리자가 계정을
+ * 한 건만 수정해도 **그 한 명만 담긴** 요약이 생기는데, 그걸 전체로 오해하면 근무 모달의
+ * 지원인력 목록이 비어 배정 자체가 막힌다. 표시가 없으면 users 구독으로 폴백한다.
+ */
+export function isCompleteWorkerDirectory(data: Record<string, unknown> | undefined): boolean {
+  return data?.complete === true;
+}
+
 /** 요약 문서의 항목. `users` 문서에서 화면이 쓰는 필드만 남긴다. */
 export interface WorkerDirectoryEntry {
   name: string;

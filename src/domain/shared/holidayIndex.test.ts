@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildHolidayIndexDates,
+  isCompleteHolidayIndex,
   holidayIndexToHolidays,
   holidayIndexYearId,
   holidayIndexYearIdOfDate,
@@ -31,5 +32,22 @@ describe("holidayIndex", () => {
     expect(holidayIndexToHolidays({ dates: "손상됨" })).toEqual([]);
     // 값이 문자열이 아닌 항목은 버린다(이름 없는 공휴일은 표시할 것이 없다).
     expect(holidayIndexToHolidays({ dates: { "2026-01-01": 1 } })).toEqual([]);
+  });
+});
+
+describe("isCompleteHolidayIndex — 조각 문서 방어", () => {
+  it("증분 갱신이 만든 조각(표시 없음)은 채택하지 않는다", () => {
+    // /api/holidays가 merge로 쓰면 문서가 없어도 만들어진다 — 공휴일 1건만 담긴 조각이다.
+    // 이걸 전체로 믿으면 나머지 공휴일이 조용히 사라지고 패턴 적용 날짜가 틀어진다.
+    expect(isCompleteHolidayIndex({ dates: { "2026-01-01": "신정" } })).toBe(false);
+    expect(isCompleteHolidayIndex(undefined)).toBe(false);
+    expect(isCompleteHolidayIndex({})).toBe(false);
+    expect(isCompleteHolidayIndex({ complete: "true" })).toBe(false);
+  });
+
+  it("원본 전체에서 만든 문서만 채택한다", () => {
+    expect(isCompleteHolidayIndex({ dates: {}, complete: true })).toBe(true);
+    // 공휴일이 하나도 없는 해도 완전할 수 있다 — 그래야 "미생성"과 구분된다.
+    expect(holidayIndexToHolidays({ dates: {} })).toEqual([]);
   });
 });
