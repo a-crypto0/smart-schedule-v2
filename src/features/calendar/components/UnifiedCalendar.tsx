@@ -110,9 +110,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules, historicalLoadFailed,
   } = useCalendarData(
     user, year, month, selectedClientIds,
-    // 이월 히스토리는 소비처(현황 패널·바우처 제안·패턴 적용)가 열렸을 때만 읽는다.
-    // 패턴 적용은 배정(월 한도 + 이월)까지 봐야 "되는 날까지"를 판정할 수 있다.
-    showSummaryPanel || showVoucherFillPanel || showPatternPanel,
+    // 이월 히스토리·주거코치 근무는 소비처(현황·바우처 제안·패턴 적용 / 코치 레이어)가 열렸을
+    // 때만 읽는다. 패턴 적용은 배정(월 한도 + 이월)까지 봐야 "되는 날까지"를 판정할 수 있다.
+    showSummaryPanel || showVoucherFillPanel || showPatternPanel, layers.coach,
   );
   const canWrite = canEditScheduling(user);
   // 저장 전 검증 조회에 쓰는 대상자 스코프 — 달력 필터가 아니라 rules 읽기 범위를 따른다.

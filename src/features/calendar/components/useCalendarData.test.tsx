@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+// src/features/calendar/components/useCalendarData.test.tsx
+// 달력 데이터 구독의 **읽기 예산** 회귀 방지.
+//
+// 이 훅이 무엇을 구독하느냐가 Firestore 무료 한도를 태우는 지점이다. 예전에는
+// 대상자를 고르기 전에도 월 전체를 구독했는데 달력은 그 상태에서 근무를 한 건도
+// 그리지 않는다(`useCalendarViewModel`의 `filteredSchedules`) — 관리자 기준 한 번에
+// ≈6,000건을 읽고 통째로 버렸다. 주거코치 근무도 레이어가 꺼져 있는데 항상 읽었다.
+// 화면에 안 그리는 것을 다시 읽기 시작하면 여기서 실패한다.
+import { render } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppUser, Client } from "@/types";
+
+const calls = vi.hoisted(() => ({
+  schedules: [] as Array<string[] | null>,
+  todos: [] as Array<string[] | null>,
+  coachShifts: 0,
+  workers: 0,
+}));
+
+vi.mock("@/services/schedule.service", () => ({
+  subscribeSchedulesByMonthForUser: (
+    _y: number, _m: number, _u: unknown, scope: string[] | null, cb: (rows: unknown[]) => void,
+  ) => { calls.schedules.push(scope); cb([]); return () => {}; },
+}));
+vi.mock("@/services/todo.service", () => ({
+  subscribeTodosByMonthForUser: (
+    _y: number, _m: number, _u: unknown, scope: string[] | null, cb: (rows: unknown[]) => void,
+  ) => { calls.todos.push(scope); cb([]); return () => {}; },
+}));
+vi.mock("@/services/house-coach.service", () => ({
+  subscribeHouseCoachShiftsByMonth: () => { calls.coachShifts += 1; return () => {}; },
+  subscribeHouseCoachConfig: () => () => {},
+}));
+vi.mock("@/services/settings.service", () => ({
+  subscribeClientsForUser: (_u: unknown, cb: (rows: Client[]) => void) => { cb(CLIENTS); return () => {}; },
+  subscribeWorkers: () => { calls.workers += 1; return () => {}; },
+}));
+vi.mock("@/services/holiday.service", () => ({
+  subscribeHolidaysForYearRange: () => () => {},
+  buildHolidaySet: () => new Set<string>(),
+}));
+vi.mock("@/services/pattern.service", () => ({ subscribeActivePatterns: () => () => {} }));
+vi.mock("@/services/monthly-usage.service", () => ({ fetchMonthlyUsage: async () => [] }));
+vi.mock("react-hot-toast", () => ({
+  default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+}));
+
+import { useCalendarData } from "@/features/calendar/components/useCalendarData";
+
+const CLIENTS = [
+  { id: "c1", name: "가", isActive: true, assignedStaffIds: ["staff-1", "worker-1"] },
+  { id: "c2", name: "나", isActive: true, assignedStaffIds: [] },
+] as Client[];
+
+const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"], isActive: true } as AppUser;
+const STAFF = { uid: "staff-1", role: "staff", roles: ["staff"], isActive: true } as AppUser;
+const WORKER = { uid: "worker-1", role: "worker", roles: ["worker"], isActive: true } as AppUser;
+
+function Harness({ user, selected, coachLayerOn }: {
+  user: AppUser; selected: string[]; coachLayerOn: boolean;
+}) {
+  useCalendarData(user, 2026, 8, selected, false, coachLayerOn);
+  return null;
+}
+
+function mount(user: AppUser, selected: string[], coachLayerOn = false) {
+  render(<Harness user={user} selected={selected} coachLayerOn={coachLayerOn} />);
+}
+
+describe("useCalendarData 읽기 예산", () => {
+  beforeEach(() => {
+    calls.schedules = [];
+    calls.todos = [];
+    calls.coachShifts = 0;
+    calls.workers = 0;
+  });
+
+  it("대상자를 고르기 전에는 근무·할일을 무스코프로 읽지 않는다", () => {
+    mount(ADMIN, []);
+    // null은 "센터 전체 조회"다 — 절대 나오면 안 된다.
+    expect(calls.schedules).not.toContain(null);
+    expect(calls.todos).not.toContain(null);
+    // 빈 스코프는 구독 헬퍼가 쿼리 없이 []를 콜백한다(읽기 0).
+    expect(calls.schedules.every((scope) => scope?.length === 0)).toBe(true);
+  });
+
+  it("사회복지사도 같다 — 담당 전체를 미리 당겨오지 않는다", () => {
+    mount(STAFF, []);
+    expect(calls.schedules.every((scope) => scope?.length === 0)).toBe(true);
+  });
+
+  it("고른 대상자만 구독한다", () => {
+    mount(ADMIN, ["c2"]);
+    expect(calls.schedules.at(-1)).toEqual(["c2"]);
+    expect(calls.todos.at(-1)).toEqual(["c2"]);
+  });
+
+  it("지원인력은 선택 UI가 없으므로 담당 대상자를 그대로 구독한다", () => {
+    mount(WORKER, []);
+    expect(calls.schedules.at(-1)).toEqual(["c1"]);
+  });
+
+  it("주거코치 근무는 레이어를 켰을 때만 읽는다", () => {
+    mount(ADMIN, ["c1"], false);
+    expect(calls.coachShifts).toBe(0);
+  });
+
+  it("레이어를 켜면 주거코치 근무를 읽는다", () => {
+    mount(ADMIN, ["c1"], true);
+    expect(calls.coachShifts).toBe(1);
+  });
+});

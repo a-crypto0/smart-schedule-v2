@@ -8,7 +8,7 @@ import {
   getDefaultClientScope,
   getValidationClientScope,
   getViewableClients,
-  getVisibleClientScope,
+  getCalendarClientScope,
   historicalCacheKey,
   isAssignedToClient,
 } from "@/domain/access/permissions";
@@ -35,8 +35,27 @@ describe("permission helpers", () => {
 
   it("keeps staff subscriptions assigned by default but allows explicit read scope", () => {
     expect(getDefaultClientScope(staff, clients)).toEqual(["assigned"]);
-    expect(getVisibleClientScope(staff, clients, ["other"])).toEqual(["other"]);
     expect(getDefaultClientScope(admin, clients)).toBeNull();
+  });
+
+  it("never returns an unscoped calendar range — no selection means no query", () => {
+    // ⚠️ 달력은 대상자를 고르기 전에 근무를 그리지 않는다. 예전에는 여기서 null(무스코프)이
+    // 나와 admin·coach가 월 전체를 읽고 통째로 버렸다 — 최대 단일 소비원이었다.
+    const coach = { uid: "coach-1", role: "coach", roles: ["coach"] } as AppUser;
+    expect(getCalendarClientScope(admin, clients, [])).toEqual([]);
+    expect(getCalendarClientScope(staff, clients, [])).toEqual([]);
+    expect(getCalendarClientScope(coach, clients, [])).toEqual([]);
+    // 고르면 그 대상자만.
+    expect(getCalendarClientScope(admin, clients, ["other"])).toEqual(["other"]);
+    expect(getCalendarClientScope(staff, clients, ["other"])).toEqual(["other"]);
+    expect(getCalendarClientScope(coach, clients, ["assigned"])).toEqual(["assigned"]);
+  });
+
+  it("keeps a pure support worker on assigned clients (no client picker in that UI)", () => {
+    expect(getCalendarClientScope(worker, clients, [])).toEqual(["assigned"]);
+    // 겸직으로 상급 뷰어 권한이 있으면 선택 UI를 쓰므로 선택을 따른다.
+    const staffWorker = { uid: "staff-1", role: "staff", roles: ["staff", "worker"] } as AppUser;
+    expect(getCalendarClientScope(staffWorker, clients, [])).toEqual([]);
   });
 
   it("treats a coach+worker as a full-scope reader (coach grant wins)", () => {
@@ -110,9 +129,9 @@ describe("getValidationClientScope", () => {
   });
 
   it("ignores the calendar filter — validation must see the whole readable range", () => {
-    // getVisibleClientScope와의 핵심 차이: 화면에서 대상자 한 명만 골라도 좁아지지 않는다.
+    // getCalendarClientScope와의 핵심 차이: 화면에서 대상자 한 명만 골라도 좁아지지 않는다.
     const staff = { uid: "staff-2", role: "staff", roles: ["staff"], teams: ["1팀"] } as AppUser;
-    expect(getVisibleClientScope(staff, teamClients, ["c"])).toEqual(["c"]);
+    expect(getCalendarClientScope(staff, teamClients, ["c"])).toEqual(["c"]);
     expect(getValidationClientScope(staff, teamClients)?.sort()).toEqual(["a", "c"]);
   });
 

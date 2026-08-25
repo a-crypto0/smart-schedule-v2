@@ -11,7 +11,7 @@ import { subscribeHouseCoachConfig, subscribeHouseCoachShiftsByMonth } from "@/s
 import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
 import { subscribeHolidaysForYearRange, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
-import { clientScopeKey, getAssignedClients, getVisibleClientScope, historicalCacheKey } from "@/domain/access/permissions";
+import { clientScopeKey, getAssignedClients, getCalendarClientScope, historicalCacheKey } from "@/domain/access/permissions";
 import { fetchMonthlyUsage } from "@/services/monthly-usage.service";
 import { describeOperationError } from "@/utils/operationError";
 import toast from "react-hot-toast";
@@ -36,6 +36,12 @@ export function useCalendarData(
    * 닫혀 있으면 false — 관리자 기준 한 번에 수만 건이 읽히므로 열 때만 가져온다.
    */
   loadHistorical: boolean,
+  /**
+   * 주거코치 레이어가 켜져 있는지. 코치 카드는 `layers.coach`가 켜졌을 때만 렌더되는데
+   * (`UnifiedCalendar`의 `showCoach`), 구독은 조건 없이 걸려 있어 기본값(꺼짐) 그대로
+   * 쓰는 사용자도 월 코치 근무를 매번 읽고 버렸다.
+   */
+  coachLayerOn: boolean,
 ) {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
@@ -58,7 +64,7 @@ export function useCalendarData(
   // 스코프 계산은 매번 새 배열을 반환한다. 그대로 deps에 넣으면 무관한 clients 스냅샷 하나에도
   // 근무·할일·주거코치 리스너가 통째로 재구독되어 결과 전량이 다시 과금된다.
   // 내용 기반 키로 identity를 고정해 실제 스코프가 바뀔 때만 재구독한다.
-  const rawVisibleClientScope = user ? getVisibleClientScope(user, clients, selectedClientIds) : [];
+  const rawVisibleClientScope = user ? getCalendarClientScope(user, clients, selectedClientIds) : [];
   const visibleClientScopeKey = clientScopeKey(rawVisibleClientScope);
   const visibleClientScope = useMemo(
     () => rawVisibleClientScope,
@@ -71,6 +77,8 @@ export function useCalendarData(
     ? getAssignedClients(user, clients).map((client) => client.id).sort().join(",")
     : "";
 
+  // 근무·할일 구독. `visibleClientScope`가 비면 구독 헬퍼가 쿼리 없이 `[]`를 콜백하므로
+  // 대상자를 고르기 전에는 읽기가 **한 건도** 나가지 않는다(달력도 그때는 아무것도 그리지 않는다).
   useEffect(() => {
     setSchedulesLoaded(false);
     const unsubs = [
@@ -80,15 +88,21 @@ export function useCalendarData(
       }),
       subscribeTodosByMonthForUser(year, month, user, visibleClientScope, setTodos),
     ];
-    if (isCenterViewer(user)) {
-      unsubs.push(subscribeHouseCoachShiftsByMonth(year, month, setCoachShifts));
-    } else {
-      setCoachShifts([]);
-    }
     return () => unsubs.forEach((u) => u());
   }, [year, month, user, visibleClientScope]);
 
-  // 근무 코드 프리셋(모달 프리셋 선택용) — rules상 admin/staff/coach만 읽을 수 있다
+  // 주거코치 근무는 **레이어를 켰을 때만** 읽는다. 카드가 `layers.coach`로만 렌더되므로
+  // 꺼져 있으면 결과를 전부 버리게 된다(기본값이 꺼짐이라 대부분의 세션이 그랬다).
+  useEffect(() => {
+    if (!isCenterViewer(user) || !coachLayerOn) {
+      setCoachShifts([]);
+      return;
+    }
+    return subscribeHouseCoachShiftsByMonth(year, month, setCoachShifts);
+  }, [year, month, user, coachLayerOn]);
+
+  // 근무 코드 프리셋(모달 프리셋 선택용) — rules상 admin/staff/coach만 읽을 수 있다.
+  // 문서 1건이라 레이어와 무관하게 유지한다(코치 근무 편집 모달이 레이어와 별개로 열린다).
   useEffect(() => {
     if (!isCenterViewer(user)) {
       setCoachConfig(null);
@@ -101,33 +115,33 @@ export function useCalendarData(
     return subscribeClientsForUser(user, setClients);
   }, [user]);
 
+  // 인력 디렉터리 — 담당 대상자와 무관하다. 패턴 구독과 한 이펙트에 묶여 있어
+  // `assignedClientIdsKey`가 바뀔 때마다 디렉터리(≈150건)까지 함께 재구독=재과금됐다.
   useEffect(() => {
-    const unsubs: Array<() => void> = [];
-    if (isCenterViewer(user)) {
-      unsubs.push(
-        subscribeWorkers((all) => {
-          setWorkers(all.filter((w) => hasRole(w, "worker")));
-          setCoaches(all.filter((w) => hasRole(w, "coach")));
-        }),
-      );
-    } else {
+    if (!isCenterViewer(user)) {
       setWorkers([]);
       setCoaches([]);
+      return;
     }
-    if (hasAnyRole(user, ["admin", "staff"])) {
-      const assignedClientIds = hasRole(user, "admin")
-        ? undefined
-        : assignedClientIdsKey.split(",").filter(Boolean);
-      unsubs.push(subscribeActivePatterns(
-        setActivePatterns,
-        assignedClientIds ? { role: "staff", assignedClients: assignedClientIds } : undefined,
-      ));
-    } else {
+    return subscribeWorkers((all) => {
+      setWorkers(all.filter((w) => hasRole(w, "worker")));
+      setCoaches(all.filter((w) => hasRole(w, "coach")));
+    });
+  }, [user]);
+
+  useEffect(() => {
+    if (!hasAnyRole(user, ["admin", "staff"])) {
       setActivePatterns([]);
+      return;
     }
-    return () => unsubs.forEach((u) => u());
-    // clients 배열 identity가 아니라 담당 대상자 목록의 "내용"이 바뀔 때만 재구독한다
-    // (users ~130건 + 패턴 전량을 매 clients 스냅샷마다 다시 읽지 않도록).
+    const assignedClientIds = hasRole(user, "admin")
+      ? undefined
+      : assignedClientIdsKey.split(",").filter(Boolean);
+    return subscribeActivePatterns(
+      setActivePatterns,
+      assignedClientIds ? { role: "staff", assignedClients: assignedClientIds } : undefined,
+    );
+    // clients 배열 identity가 아니라 담당 대상자 목록의 "내용"이 바뀔 때만 재구독한다.
   }, [user, assignedClientIdsKey]);
 
   useEffect(() => {
@@ -162,7 +176,7 @@ export function useCalendarData(
       if (!user) setHistoricalSchedules([]);
       return;
     }
-    const key = historicalCacheKey(user, year, month, visibleClientScope);
+    const key = historicalCacheKey(user, year, month);
     if (historicalLoadedFor === key) return;
 
     const cached = readHistoricalScheduleCache(sessionStorage, key);
@@ -197,7 +211,7 @@ export function useCalendarData(
         setHistoricalLoadFailed(true);
       });
     return () => { cancelled = true; };
-  }, [year, month, historicalLoadedFor, user, visibleClientScope, loadHistorical]);
+  }, [year, month, historicalLoadedFor, user, loadHistorical]);
 
   return {
     schedules,
