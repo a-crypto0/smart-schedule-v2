@@ -20,6 +20,7 @@ import {
 } from "@/domain/schedule/monthlyUsage";
 import { summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
 import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
+import { singleFlight } from "@/server/cache/singleFlight";
 import type { HouseCoachShift, Schedule } from "@/types";
 
 const REPORT_CACHES = "reportCaches";
@@ -33,8 +34,13 @@ const SELF_PAY_CACHE_SCHEMA_VERSION = 2;
 // 이월 계산용 (대상자 × 서비스 × 월) 사용량 요약.
 // v2: 연 단위 캐시 1건 → 월 단위 캐시 13건으로 분할(무효화 입도를 월로 낮춤).
 const MONTHLY_USAGE_CACHE_SCHEMA_VERSION = 2;
+// 지원인력 본인 월 근무 캐시.
+const WORKER_MONTH_CACHE_SCHEMA_VERSION = 1;
+// 대상자 1명의 월 근무 캐시(사회복지사·관리자 달력).
+const CLIENT_MONTH_CACHE_SCHEMA_VERSION = 1;
 
-export type ReportSourceKind = "schedules" | "houseCoachShifts" | "holidays";
+export type ReportSourceKind =
+  | "schedules" | "houseCoachShifts" | "holidays" | "schedulesWorker" | "schedulesClient";
 
 function monthKey(year: number, month: number): string {
   return `${year}-${pad2(month)}`;
@@ -60,6 +66,40 @@ export function monthKeysFromCurrentAndPrevious(
 /** "YYYY-MM-DD" 목록 → 중복 제거한 "YYYY" 키 목록 */
 export function yearKeysFromDates(dates: Iterable<string>): string[] {
   return [...new Set([...dates].map((date) => date.slice(0, 4)))];
+}
+
+/**
+ * (근무자, 월) 쌍 → `schedulesWorker` 소스 키.
+ *
+ * 근무자별 캐시를 **자기 근무 변경에만** 무효화하기 위한 축이다. 조직 단위 `schedules`
+ * 버전으로 게이팅하면 누가 어디서 근무 1건만 저장해도 지원인력 150명의 캐시가 전부
+ * 식는다 — 근무 입력이 몰리는 시간대에는 사실상 상시 콜드가 된다(3차에서 연 캐시를
+ * 월 단위로 쪼갠 것과 같은 이유다).
+ */
+export function workerMonthSourceKeys(
+  entries: Iterable<{ workerId?: string | null; date?: string | null }>,
+): string[] {
+  const keys = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.workerId || !entry.date) continue;
+    keys.add(`${entry.workerId}-${entry.date.slice(0, 7)}`);
+  }
+  return [...keys];
+}
+
+/**
+ * (대상자, 월) 쌍 → `schedulesClient` 소스 키. 근무자 축과 같은 원리다 —
+ * 대상자별 캐시를 **그 대상자 근무가 바뀔 때만** 무효화한다.
+ */
+export function clientMonthSourceKeys(
+  entries: Iterable<{ clientId?: string | null; date?: string | null }>,
+): string[] {
+  const keys = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.clientId || !entry.date) continue;
+    keys.add(`${entry.clientId}-${entry.date.slice(0, 7)}`);
+  }
+  return [...keys];
 }
 
 /** 원본 쓰기와 같은 transaction/batch에 소스 버전 증가를 포함한다. */
@@ -138,6 +178,16 @@ export async function getOrComputePayrollSummary(
   month: number,
   forceRefresh: boolean,
 ): Promise<PayrollSummary> {
+  if (forceRefresh) return computePayrollSummary(db, year, month, true);
+  return singleFlight(`payroll-${monthKey(year, month)}`, () => computePayrollSummary(db, year, month, false));
+}
+
+async function computePayrollSummary(
+  db: Firestore,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<PayrollSummary> {
   const mk = monthKey(year, month);
   const sourceIds = [
     sourceDocId("schedules", mk),
@@ -183,6 +233,16 @@ export async function getOrComputeSelfPaySummary(
   month: number,
   forceRefresh: boolean,
 ): Promise<SelfPaySummary> {
+  if (forceRefresh) return computeSelfPaySummary(db, year, month, true);
+  return singleFlight(`selfPay-${monthKey(year, month)}`, () => computeSelfPaySummary(db, year, month, false));
+}
+
+async function computeSelfPaySummary(
+  db: Firestore,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<SelfPaySummary> {
   const mk = monthKey(year, month);
   const { from, to } = getMonthRange(year, month);
   const contextFrom = shiftDate(from, -1);
@@ -223,6 +283,124 @@ export async function getOrComputeSelfPaySummary(
     computedAt: new Date().toISOString(),
   });
   return summary;
+}
+
+/**
+ * 지원인력 본인의 월 근무 — **서버 집계 캐시**로 돌려준다.
+ *
+ * 목표 규모(175명)에서 지원인력은 150명, 전체의 86%다. 달력 진입마다 본인 월 근무를
+ * 낱개로 읽으면(1인 ≈40건) 이 계층 하나가 하루 만 건대를 먹는다. 캐시가 맞으면
+ * 버전 3건 + 캐시 1건 = **4건**으로 끝난다.
+ *
+ * 게이트는 (본인, 전월·당월·익월) 세 개다. 달력이 자정 넘김 근무 때문에 월 앞뒤 1일을
+ * 함께 보여주므로 이웃 달 변경도 이 응답을 낡게 만든다. 반대로 **다른 사람의 근무는
+ * 아무리 저장돼도 이 캐시를 깨지 않는다** — 관리자가 종일 근무를 입력하는 중에도 히트한다.
+ *
+ * 반환 범위는 `subscribeSchedulesByMonthForUser`(worker 분기)와 같다.
+ * 대상자 스코프는 **일부러 걸지 않는다** — 담당 배정은 캐시 소스가 아니라서 여기 섞으면
+ * 배정만 바뀌었을 때 캐시가 조용히 낡는다. 호출부(라우트)가 응답 시점에 필터한다.
+ */
+export async function getOrComputeWorkerMonthSchedules(
+  db: Firestore,
+  workerId: string,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<Schedule[]> {
+  const { from, to } = getMonthRange(year, month);
+  const contextFrom = shiftDate(from, -1);
+  const contextTo = shiftDate(to, 1);
+  const sourceIds = monthKeysFromDates([contextFrom, from, contextTo])
+    .map((key) => sourceDocId("schedulesWorker", `${workerId}-${key}`));
+  const versions = await readVersions(db, sourceIds);
+  const cacheId = `workerMonth-${workerId}-${monthKey(year, month)}`;
+
+  if (!forceRefresh) {
+    const cached = (await db.collection(REPORT_CACHES).doc(cacheId).get()).data();
+    if (
+      Array.isArray(cached?.schedules) &&
+      cached.schemaVersion === WORKER_MONTH_CACHE_SCHEMA_VERSION &&
+      versionsMatch(versions, cached.sourceVersions)
+    ) {
+      return cached.schedules as Schedule[];
+    }
+  }
+
+  const snap = await db.collection("schedules")
+    .where("workerId", "==", workerId)
+    .where("date", ">=", contextFrom)
+    .where("date", "<=", contextTo)
+    .get();
+  const schedules = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Schedule));
+  await writeCache(db, cacheId, {
+    scope: "workerMonth",
+    workerId,
+    year,
+    month,
+    schedules,
+    schemaVersion: WORKER_MONTH_CACHE_SCHEMA_VERSION,
+    sourceVersions: versions,
+    computedAt: new Date().toISOString(),
+  });
+  return schedules;
+}
+
+/**
+ * 대상자 1명의 월 근무 — **서버 집계 캐시**로 돌려준다.
+ *
+ * 사회복지사·관리자가 대상자 여러 명의 한 달을 펼치는 조회가 남은 최대 비용이었다.
+ * 담당 15명이면 낱개로 ≈900건인데, 캐시가 맞으면 대상자당 **버전 3 + 캐시 1 = 4건**이다.
+ *
+ * 게이트를 **대상자별**로 두는 것이 핵심이다. 조직 단위 `schedules` 버전이면 누가 어디서
+ * 1건만 저장해도 열어 둔 대상자 캐시가 전부 식는다(3·4단계와 같은 이유).
+ * 전월·당월·익월 세 축인 것은 달력이 자정 넘김 때문에 월 앞뒤 1일을 함께 보여주기 때문이다.
+ *
+ * 반환 범위는 `subscribeSchedulesForClients`와 같다. 권한 필터는 걸지 않는다 —
+ * 담당 배정은 캐시 소스가 아니므로 호출부(라우트)가 응답 시점에 인가한다.
+ */
+export async function getOrComputeClientMonthSchedules(
+  db: Firestore,
+  clientId: string,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<Schedule[]> {
+  const { from, to } = getMonthRange(year, month);
+  const contextFrom = shiftDate(from, -1);
+  const contextTo = shiftDate(to, 1);
+  const sourceIds = monthKeysFromDates([contextFrom, from, contextTo])
+    .map((key) => sourceDocId("schedulesClient", `${clientId}-${key}`));
+  const versions = await readVersions(db, sourceIds);
+  const cacheId = `clientMonth-${clientId}-${monthKey(year, month)}`;
+
+  if (!forceRefresh) {
+    const cached = (await db.collection(REPORT_CACHES).doc(cacheId).get()).data();
+    if (
+      Array.isArray(cached?.schedules) &&
+      cached.schemaVersion === CLIENT_MONTH_CACHE_SCHEMA_VERSION &&
+      versionsMatch(versions, cached.sourceVersions)
+    ) {
+      return cached.schedules as Schedule[];
+    }
+  }
+
+  const snap = await db.collection("schedules")
+    .where("clientId", "==", clientId)
+    .where("date", ">=", contextFrom)
+    .where("date", "<=", contextTo)
+    .get();
+  const schedules = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Schedule));
+  await writeCache(db, cacheId, {
+    scope: "clientMonth",
+    clientId,
+    year,
+    month,
+    schedules,
+    schemaVersion: CLIENT_MONTH_CACHE_SCHEMA_VERSION,
+    sourceVersions: versions,
+    computedAt: new Date().toISOString(),
+  });
+  return schedules;
 }
 
 /** monthlyUsage가 다루는 창: 전년도 12월 + 당해 12개월. 전년도 12월은 연말 자정 귀속용이다. */
@@ -281,6 +459,19 @@ async function computeMonthlyUsageForMonth(
  * 편집 중인 당월 저장이 이월 응답에 아무 영향을 주지 않는다(항상 캐시 히트).
  */
 export async function getOrComputeMonthlyUsage(
+  db: Firestore,
+  year: number,
+  forceRefresh: boolean,
+  throughMonth?: number,
+): Promise<MonthlyUsageEntry[]> {
+  if (forceRefresh) return computeMonthlyUsage(db, year, true, throughMonth);
+  return singleFlight(
+    `monthlyUsage-${year}-${throughMonth ?? "all"}`,
+    () => computeMonthlyUsage(db, year, false, throughMonth),
+  );
+}
+
+async function computeMonthlyUsage(
   db: Firestore,
   year: number,
   forceRefresh: boolean,

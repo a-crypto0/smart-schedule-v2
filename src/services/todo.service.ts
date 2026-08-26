@@ -6,7 +6,8 @@ import {
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { isCenterViewer } from "@/domain/access/roles";
+// 주거코치는 할일을 보지 않는다(센터 공통 포함) — 근무표 열람 전용 역할이다.
+import { hasAnyRole, isCoachOnlyUser } from "@/domain/access/roles";
 import type { AppUser, Todo } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -43,7 +44,7 @@ export function subscribeTodosByMonthForUser(
   clientScope: string[] | null,
   cb: (todos: Todo[]) => void
 ): Unsubscribe {
-  if (!user) {
+  if (!user || isCoachOnlyUser(user)) {
     cb([]);
     return () => {};
   }
@@ -61,7 +62,7 @@ export function subscribeTodosByDateRangeForUser(
   clientScope: string[] | null,
   cb: (todos: Todo[]) => void
 ): Unsubscribe {
-  if (!user) {
+  if (!user || isCoachOnlyUser(user)) {
     cb([]);
     return () => {};
   }
@@ -72,7 +73,7 @@ export function subscribeTodosByDateRangeForUser(
 }
 
 function canReadCenterWideTodos(user: AppUser): boolean {
-  return isCenterViewer(user); // admin / staff / coach — 센터 공통(clientId=null) 할일 조회
+  return hasAnyRole(user, ["admin", "staff"]); // 센터 공통(clientId=null) 할일 조회
 }
 
 function subscribeTodosForClients(

@@ -150,9 +150,12 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     const workerName = isVacant ? VACANT_WORKER_NAME : worker!.name;
     let validationSchedules: Schedule[];
     try {
-      validationSchedules = await api.fetchSchedulesForMutationDate(form.date);
+      // 검증에 필요한 축만 — 이 대상자와 이 근무자의 그 날 근무.
+      validationSchedules = await api.fetchSchedulesForMutationScope({
+        date: form.date, clientId: form.clientId, workerIds: [form.workerId],
+      });
     } catch (error) {
-      const detail = describeOperationError("fetchSchedulesForMutationDate", error);
+      const detail = describeOperationError("fetchSchedulesForMutationScope", error);
       setErrors({ form: `중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.${detail}` });
       return;
     }
@@ -392,7 +395,12 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     }
     setSuggesting(true);
     try {
-      const daySchedules = await api.fetchSchedulesForMutationDate(form.date);
+      // 추천은 후보 인력 전원의 당일 부하를 본다 — 그 인력들과 대상자 축만 읽는다.
+      const daySchedules = await api.fetchSchedulesForMutationScope({
+        date: form.date,
+        clientId: form.clientId,
+        workerIds: availableWorkers.map((w) => w.id),
+      });
       const ranked = suggestWorkers(availableWorkers, daySchedules, {
         date: form.date,
         startTime: form.startTime,

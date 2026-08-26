@@ -2,6 +2,7 @@ import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin";
+import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { normalizeRoles, primaryRole } from "@/domain/access/roles";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
@@ -54,6 +55,7 @@ export async function POST(
         ...(roles && { roles, role: primaryRole({ roles })! }),
       };
       batch.update(userRef, update);
+      queueWorkerDirectoryUpdate(batch, adminDb, uid, { ...target, ...update }, now);
       batch.set(auditRef, buildUserAdminAuditLog({
         action: "admin.signup.approve",
         actor: { ...actor, role: "admin" },
@@ -62,6 +64,8 @@ export async function POST(
       }));
     } else {
       batch.delete(userRef);
+      // 거절은 계정을 지운다 — 디렉터리에서도 빼야 한다(항목 null → 키 삭제).
+      queueWorkerDirectoryUpdate(batch, adminDb, uid, null, now);
       batch.set(auditRef, buildUserAdminAuditLog({
         action: "admin.signup.reject",
         actor: { ...actor, role: "admin" },
@@ -75,6 +79,7 @@ export async function POST(
         await compensateAccountMutation(error, async () => {
           const compensation = adminDb.batch();
           compensation.set(userRef, target);
+          queueWorkerDirectoryUpdate(compensation, adminDb, uid, target, now);
           compensation.delete(auditRef);
           await compensation.commit();
         });

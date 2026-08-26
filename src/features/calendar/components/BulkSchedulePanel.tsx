@@ -19,7 +19,8 @@ import {
   type BulkPlan,
 } from "@/domain/schedule/bulkSchedulePlan";
 import { hasRole } from "@/domain/access/roles";
-import { fetchSchedulesForMonthValidation, saveSchedulesBatch } from "@/services/schedule.service";
+import { saveSchedulesBatch } from "@/services/schedule.service";
+import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Client, Schedule, Worker } from "@/types";
@@ -32,8 +33,6 @@ interface Props {
   selectedDates: string[];
   /** 고른 날짜 안의, 화면 필터를 통과한 근무 — 일괄 수정 대상 */
   editTargets: Schedule[];
-  year: number;
-  month: number;
   clients: Client[];
   workers: Worker[];
   holidaySet: Set<string>;
@@ -65,7 +64,7 @@ const EDIT_FIELD_LABELS: Record<EditableField, string> = {
 };
 
 export function BulkSchedulePanel({
-  mode, selectedDates, editTargets, year, month, clients, workers, holidaySet,
+  mode, selectedDates, editTargets, clients, workers, holidaySet,
   user, validationScope, presetClientId, onClose,
 }: Props) {
   const [validationSchedules, setValidationSchedules] = useState<Schedule[]>([]);
@@ -83,19 +82,33 @@ export function BulkSchedulePanel({
     note: "",
   }));
 
-  // 겹침·한도 검증은 그 달 전체가 필요하다. 권한 스코프를 걸어야 rules가 쿼리를 거부하지 않는다.
+  // 겹침·한도 검증에 필요한 날짜 = **실제로 손대는 날**뿐이다(작성은 고른 날짜, 수정은 대상
+  // 근무의 날짜 — 일괄 수정은 날짜를 바꾸지 않는다). 예전에는 그 달 전체를 읽었는데,
+  // 무스코프 사용자(admin·coach)에겐 며칠 작업에도 월 전체(≈6,000건)가 나갔다.
+  const [rangeFrom, rangeTo] = useMemo(() => {
+    const dates = (mode === "create" ? selectedDates : editTargets.map((s) => s.date))
+      .filter(Boolean)
+      .sort();
+    return [dates[0], dates.at(-1)] as [string | undefined, string | undefined];
+  }, [mode, selectedDates, editTargets]);
+
   useEffect(() => {
     let active = true;
+    if (!rangeFrom || !rangeTo) {
+      setValidationSchedules([]);
+      setValidationLoading(false);
+      return;
+    }
     setValidationLoading(true);
-    fetchSchedulesForMonthValidation(year, month, user, validationScope)
+    fetchSchedulesForRangeValidation(rangeFrom, rangeTo, user, validationScope)
       .then((items) => { if (active) setValidationSchedules(items); })
       .catch((error) => {
-        const detail = describeOperationError("fetchSchedulesForMonthValidation", error);
+        const detail = describeOperationError("fetchSchedulesForRangeValidation", error);
         if (active) toast.error(`중복 검사를 위한 근무 데이터를 불러오지 못했습니다.${detail}`);
       })
       .finally(() => { if (active) setValidationLoading(false); });
     return () => { active = false; };
-  }, [year, month, user, validationScope]);
+  }, [rangeFrom, rangeTo, user, validationScope]);
 
   const availableClients = useMemo(
     () => (hasRole(user, "staff") && !hasRole(user, "admin")

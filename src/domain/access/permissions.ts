@@ -1,5 +1,5 @@
 import type { AppUser, Client, Schedule } from "@/types";
-import { canReadAllClients, getUserRoles, hasAnyRole, hasRole } from "@/domain/access/roles";
+import { canReadAllClients, getUserRoles, hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
 
 /**
  * 사용자가 특정 클라이언트를 볼 수 있는지 확인
@@ -11,6 +11,8 @@ import { canReadAllClients, getUserRoles, hasAnyRole, hasRole } from "@/domain/a
  */
 export function getViewableClients(user: AppUser | null, clients: Client[]): Client[] {
   if (!user) return [];
+  // 주거코치의 `clients`는 **검색으로 직접 연 대상자**뿐이다(구독하지 않는다) —
+  // 그래서 로드된 목록이 곧 열람 범위다. admin은 전체.
   if (hasAnyRole(user, ["admin", "coach"])) return clients;
   const teams = user.teams ?? [];
   if (hasRole(user, "staff") && teams.length > 0) {
@@ -52,6 +54,7 @@ export function canEditSchedule(user: AppUser | null, schedule: Schedule, client
  */
 export function getAssignedClients(user: AppUser | null, clients: Client[]): Client[] {
   if (!user) return [];
+  // coach는 로드된 것이 곧 연 대상자다(getViewableClients와 같은 이유).
   if (hasAnyRole(user, ["admin", "coach"])) return clients;
   if (hasAnyRole(user, ["staff", "worker"])) {
     return clients.filter((c) => c.assignedStaffIds?.includes(user.uid!));
@@ -118,39 +121,55 @@ export function clientScopeKey(clientScope: string[] | null): string {
   return clientScope === null ? "all" : [...clientScope].sort().join(",") || "none";
 }
 
-export function historicalCacheKey(
-  user: AppUser,
-  year: number,
-  month: number,
-  clientScope: string[] | null = null,
-): string {
-  const scopeKey = clientScopeKey(clientScope);
+/**
+ * 이월 계산용 과거 사용량(`/api/reports/monthly-usage`) 세션 캐시 키.
+ *
+ * 응답 범위는 **역할이 정한다** — 서버가 admin·coach에겐 전체, staff에겐 담당 대상자만
+ * 돌려준다(달력 대상자 필터는 요청에 들어가지도 않는다). 그래서 키에 달력 선택을 넣으면
+ * 내용이 똑같은 응답을 대상자를 고를 때마다 다시 받게 된다 — 스코프를 키에서 뺀다.
+ */
+export function historicalCacheKey(user: AppUser, year: number, month: number): string {
   const roleKey = getUserRoles(user).join("+");
-  return `historical-${user.uid}-${roleKey}-${year}-${month}-${scopeKey}`;
+  return `historical-${user.uid}-${roleKey}-${year}-${month}`;
 }
 
 export function getDefaultClientScope(user: AppUser, clients: Client[]): string[] | null {
-  if (hasAnyRole(user, ["admin", "coach"])) return null;
+  // ⚠️ coach는 더 이상 무스코프가 아니다 — 연 대상자만 본다(rules에서도 전체 접근을 뺐다).
+  if (hasRole(user, "coach") && !hasRole(user, "admin")) return clients.map((client) => client.id);
+  if (hasRole(user, "admin")) return null;
   return clients
     .filter((client) => client.assignedStaffIds?.includes(user.uid) ?? false)
     .map((client) => client.id);
 }
 
-export function getVisibleClientScope(
+/**
+ * 달력이 **구독할** 대상자 범위. `null`(무스코프 = 센터 전체 조회)을 절대 돌려주지 않는다.
+ *
+ * ⚠️ 달력은 대상자를 고르기 전에는 근무를 **한 건도 그리지 않는다**
+ * (`useCalendarViewModel`의 `filteredSchedules`가 빈 선택에서 `[]`를 반환).
+ * 그런데 예전 `getVisibleClientScope`는 빈 선택을 `getDefaultClientScope`로 흘려보내
+ * admin·coach에게 `null`을 돌려줬고, 그 결과 **화면에 그리지도 않을 월 전체(≈6,000건)를
+ * 매 진입마다 읽고 통째로 버렸다** — 무료 한도를 태우던 최대 단일 소비원이다.
+ *
+ * 빈 배열은 "조회하지 않는다"는 뜻이다(구독 헬퍼가 쿼리 없이 `[]`를 콜백한다).
+ * 지원인력은 대상자 선택 UI가 없고 본인 근무를 그대로 보므로 담당 범위를 그대로 쓴다.
+ */
+export function getCalendarClientScope(
   user: AppUser,
   clients: Client[],
   explicitlySelectedIds: string[],
-): string[] | null {
-  if (hasAnyRole(user, ["admin", "staff"]) && explicitlySelectedIds.length > 0) {
-    return explicitlySelectedIds;
-  }
-  return getDefaultClientScope(user, clients);
+): string[] {
+  // 대상자 필터 UI가 있는 역할(admin·staff·coach) — 고른 대상자만 읽는다.
+  if (isCenterViewer(user)) return explicitlySelectedIds;
+  return clients
+    .filter((client) => client.assignedStaffIds?.includes(user.uid) ?? false)
+    .map((client) => client.id);
 }
 
 /**
  * 근무 저장 전 검증 조회(겹침·한도)에 쓰는 대상자 스코프.
  *
- * `getVisibleClientScope`와 달리 **달력 필터 선택을 반영하지 않는다** — 화면에서 대상자
+ * `getCalendarClientScope`와 달리 **달력 필터 선택을 반영하지 않는다** — 화면에서 대상자
  * 한 명만 보고 있어도 검증은 읽을 수 있는 범위 전체를 봐야 하기 때문이다.
  * 반환 범위는 firestore.rules의 schedules 읽기 조건(admin·coach 전체 /
  * staff는 담당 ∪ 팀 / worker는 담당)과 일치시킨다. 이보다 넓으면 쿼리 전체가
@@ -160,6 +179,8 @@ export function getVisibleClientScope(
  */
 export function getValidationClientScope(user: AppUser | null, clients: Client[]): string[] | null {
   if (!user) return [];
-  if (hasAnyRole(user, ["admin", "coach"])) return null;
+  if (hasRole(user, "admin")) return null;
+  // coach는 근무를 편집하지 않으므로 검증 조회도 필요 없다. 열려 있어도 rules가 막는다.
+  if (hasRole(user, "coach")) return [];
   return getViewableClients(user, clients).map((client) => client.id);
 }

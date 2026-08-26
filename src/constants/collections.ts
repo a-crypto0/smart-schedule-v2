@@ -14,4 +14,5 @@ export const COLLECTIONS = {
   STAFF_ATTENDANCE: "staffAttendance",
   MONTHLY_RATES: "monthlyRates",
   SCHEDULE_SCENARIOS: "scheduleScenarios",
+  SCHEDULE_VERSIONS: "scheduleVersions",
 } as const;

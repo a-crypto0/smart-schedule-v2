@@ -1,12 +1,20 @@
 // src/services/settings.service.ts
 import {
   collection,
+  doc,
   getCountFromServer,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
+import { canReadAllClients, hasRole, isCoachOnlyUser } from "@/domain/access/roles";
+import {
+  DIRECTORIES_COLLECTION,
+  WORKER_DIRECTORY_DOC_ID,
+  isCompleteWorkerDirectory,
+  workerDirectoryToWorkers,
+} from "@/domain/access/workerDirectory";
+import { requestDerivedDocRebuild } from "./directory.service";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -59,7 +67,13 @@ export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Clie
     cb([]);
     return () => {};
   }
-  // admin/coach는 전체. 사회복지사는 팀(설정 시)·담당, 지원인력은 담당만.
+  // ⚠️ 주거코치는 대상자를 **구독하지 않는다.** 전체 명단을 갖지 못하게 하려고 rules에서
+  // clients 접근을 뺐고, 화면은 `/api/clients/search`로 하나씩 열어 쓴다.
+  if (isCoachOnlyUser(user)) {
+    cb([]);
+    return () => {};
+  }
+  // admin은 전체. 사회복지사는 팀(설정 시)·담당, 지원인력은 담당만.
   if (!canReadAllClients(user)) {
     return subscribeScopedClients(user, cb, "subscribeClientsForUser");
   }
@@ -71,8 +85,13 @@ export function subscribeDashboardClientsForUser(user: AppUser | null, cb: (clie
     cb([]);
     return () => {};
   }
-  // 전체 조회 권한(admin/coach)이 없으면 스코프 제한 — 사회복지사는 팀(설정 시)·담당, 지원인력은 담당.
-  if (!hasAnyRole(user, ["admin", "coach"])) {
+  // 주거코치 대시보드는 대상자 카드를 그리지 않는다(달력에서 검색으로만 연다).
+  if (isCoachOnlyUser(user)) {
+    cb([]);
+    return () => {};
+  }
+  // 전체 조회 권한(admin)이 없으면 스코프 제한 — 사회복지사는 팀(설정 시)·담당, 지원인력은 담당.
+  if (!canReadAllClients(user)) {
     return subscribeScopedClients(user, cb, "subscribeDashboardClientsForUser");
   }
   return subscribeClients(cb);
@@ -140,8 +159,8 @@ export async function hardDeleteClient(id: string): Promise<void> {
   await assertOk(response, "Failed to delete client");
 }
 
-// 활성 지원인력 + 코치 (겸직 포함 — roles 배열 기준)
-export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
+// 활성 지원인력 + 코치 (겸직 포함 — roles 배열 기준). 요약 문서가 없을 때의 폴백 경로다.
+function subscribeWorkersFromUsers(cb: (workers: Worker[]) => void): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.USERS),
     where("roles", "array-contains-any", ["worker", "coach"]),
@@ -151,6 +170,48 @@ export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
     (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Worker))); },
     (err) => notifySubscriptionError("subscribeWorkers", err)
   );
+}
+
+/**
+ * 활성 지원인력 + 주거코치 디렉터리 — **요약 문서 1건**으로 읽는다.
+ *
+ * 예전에는 users를 낱개로 읽어 ≈150건이었다. 전 센터 뷰어에게 내용이 똑같은 목록이라
+ * 인원수만큼 곱해졌다. 요약은 `/api/admin/*` 쓰기와 같은 batch에서 갱신되는 파생본이고,
+ * 화면이 쓰는 필드만 담아 무관한 인력의 loginId·email이 더 이상 나가지 않는다.
+ *
+ * 요약이 아직 없거나 **조각이거나**(증분 갱신이 merge로 만들어낸 부분 문서) 읽기가 실패하면
+ * **users 쿼리로 폴백**한다. 조각인 경우에는 서버에 재생성을 요청해 다음부터 싸지게 만든다.
+ */
+export function subscribeWorkers(cb: (workers: Worker[]) => void): Unsubscribe {
+  let fallback: Unsubscribe | null = null;
+  const startFallback = () => { fallback ??= subscribeWorkersFromUsers(cb); };
+  const stopFallback = () => { fallback?.(); fallback = null; };
+
+  const unsubscribe = onSnapshot(
+    doc(db, DIRECTORIES_COLLECTION, WORKER_DIRECTORY_DOC_ID),
+    (snap) => {
+      // 없을 때뿐 아니라 **조각일 때**도 채택하지 않는다. 서버 증분 갱신은 merge라 문서를
+      // 만들어버리므로, 표시가 없으면 "한 명만 담긴 조각"이라는 뜻이다 — 그걸 전체로 믿으면
+      // 근무 모달의 지원인력 목록이 비어 배정 자체가 막힌다.
+      if (!isCompleteWorkerDirectory(snap.data())) {
+        startFallback();
+        requestDerivedDocRebuild();
+        return;
+      }
+      stopFallback();
+      cb(workerDirectoryToWorkers(snap.data()));
+    },
+    (err) => {
+      // ⚠️ 여기서는 재생성을 요청하지 않는다 — rules 미배포/오프라인은 재생성으로 고쳐지지 않는다.
+      notifySubscriptionError("subscribeWorkerDirectory", err);
+      startFallback();
+    },
+  );
+
+  return () => {
+    unsubscribe();
+    stopFallback();
+  };
 }
 
 // 활성 사회복지사 + 지원인력 + 관리자 (admin 전용 디렉터리, 겸직 포함)

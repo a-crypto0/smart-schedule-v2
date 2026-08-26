@@ -8,7 +8,7 @@ import {
   getDefaultClientScope,
   getValidationClientScope,
   getViewableClients,
-  getVisibleClientScope,
+  getCalendarClientScope,
   historicalCacheKey,
   isAssignedToClient,
 } from "@/domain/access/permissions";
@@ -35,16 +35,35 @@ describe("permission helpers", () => {
 
   it("keeps staff subscriptions assigned by default but allows explicit read scope", () => {
     expect(getDefaultClientScope(staff, clients)).toEqual(["assigned"]);
-    expect(getVisibleClientScope(staff, clients, ["other"])).toEqual(["other"]);
     expect(getDefaultClientScope(admin, clients)).toBeNull();
   });
 
-  it("treats a coach+worker as a full-scope reader (coach grant wins)", () => {
+  it("never returns an unscoped calendar range — no selection means no query", () => {
+    // ⚠️ 달력은 대상자를 고르기 전에 근무를 그리지 않는다. 예전에는 여기서 null(무스코프)이
+    // 나와 admin·coach가 월 전체를 읽고 통째로 버렸다 — 최대 단일 소비원이었다.
+    const coach = { uid: "coach-1", role: "coach", roles: ["coach"] } as AppUser;
+    expect(getCalendarClientScope(admin, clients, [])).toEqual([]);
+    expect(getCalendarClientScope(staff, clients, [])).toEqual([]);
+    expect(getCalendarClientScope(coach, clients, [])).toEqual([]);
+    // 고르면 그 대상자만.
+    expect(getCalendarClientScope(admin, clients, ["other"])).toEqual(["other"]);
+    expect(getCalendarClientScope(staff, clients, ["other"])).toEqual(["other"]);
+    expect(getCalendarClientScope(coach, clients, ["assigned"])).toEqual(["assigned"]);
+  });
+
+  it("keeps a pure support worker on assigned clients (no client picker in that UI)", () => {
+    expect(getCalendarClientScope(worker, clients, [])).toEqual(["assigned"]);
+    // 겸직으로 상급 뷰어 권한이 있으면 선택 UI를 쓰므로 선택을 따른다.
+    const staffWorker = { uid: "staff-1", role: "staff", roles: ["staff", "worker"] } as AppUser;
+    expect(getCalendarClientScope(staffWorker, clients, [])).toEqual([]);
+  });
+
+  it("scopes a coach+worker to the clients actually opened (무스코프 아님)", () => {
     const coachWorker = { uid: "worker-1", role: "coach", roles: ["coach", "worker"] } as AppUser;
-    // coach 권한으로 전체 조회 (담당으로 한정되지 않음)
-    expect(getDefaultClientScope(coachWorker, clients)).toBeNull();
-    expect(canViewClient(coachWorker, "other", clients)).toBe(true);
-    // 그러나 편집 권한(admin/staff)은 없음
+    // ⚠️ 예전에는 null(센터 전체)이었다. 지금은 **로드된 대상자**뿐이다 —
+    // 주거코치는 검색으로 하나씩 열고, rules에서도 clients 전체 접근을 뺐다.
+    expect(getDefaultClientScope(coachWorker, clients)).toEqual(["assigned", "other"]);
+    // 편집 권한(admin/staff)은 여전히 없음
     const schedule = { clientId: "assigned" } as Schedule;
     expect(canEditSchedule(coachWorker, schedule, clients)).toBe(false);
   });
@@ -98,10 +117,11 @@ describe("getValidationClientScope", () => {
     { id: "c", assignedStaffIds: ["staff-2"], team: "2팀" },
   ] as Client[];
 
-  it("returns null for admin and coach so the query stays unscoped", () => {
-    // rules가 전체 읽기를 허용하므로 스코프를 걸 이유가 없다(기존 동작 유지).
+  it("returns null for admin only — coach는 편집하지 않으므로 빈 스코프", () => {
+    // admin은 rules가 전체 읽기를 허용하므로 스코프를 걸 이유가 없다.
     expect(getValidationClientScope({ uid: "a1", role: "admin", roles: ["admin"] } as AppUser, teamClients)).toBeNull();
-    expect(getValidationClientScope({ uid: "c1", role: "coach", roles: ["coach"] } as AppUser, teamClients)).toBeNull();
+    // 주거코치는 근무를 편집하지 않는다 — 검증 조회 자체가 필요 없고 rules도 막는다.
+    expect(getValidationClientScope({ uid: "c1", role: "coach", roles: ["coach"] } as AppUser, teamClients)).toEqual([]);
   });
 
   it("matches the rules read scope for staff (담당 ∪ 팀)", () => {
@@ -110,9 +130,9 @@ describe("getValidationClientScope", () => {
   });
 
   it("ignores the calendar filter — validation must see the whole readable range", () => {
-    // getVisibleClientScope와의 핵심 차이: 화면에서 대상자 한 명만 골라도 좁아지지 않는다.
+    // getCalendarClientScope와의 핵심 차이: 화면에서 대상자 한 명만 골라도 좁아지지 않는다.
     const staff = { uid: "staff-2", role: "staff", roles: ["staff"], teams: ["1팀"] } as AppUser;
-    expect(getVisibleClientScope(staff, teamClients, ["c"])).toEqual(["c"]);
+    expect(getCalendarClientScope(staff, teamClients, ["c"])).toEqual(["c"]);
     expect(getValidationClientScope(staff, teamClients)?.sort()).toEqual(["a", "c"]);
   });
 

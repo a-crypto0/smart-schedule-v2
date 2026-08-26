@@ -2,7 +2,7 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeMonthlyUsage } from "@/server/cache/reportCache";
-import { canReadAllClients, hasAnyRole } from "@/domain/access/roles";
+import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
 
 export const runtime = "nodejs";
 
@@ -38,13 +38,24 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const year = parseYear(searchParams);
-    const forceRefresh = searchParams.get("refresh") === "1";
+    // 강제 재계산은 관리자만. staff에게 열어두면 아무나 13개월 재스캔을 반복 유발할 수 있고,
+    // 그 비용은 무료 한도(읽기 50,000/일)에서 그대로 나간다. payroll·self-pay는 이미 admin 전용이다.
+    const forceRefresh = searchParams.get("refresh") === "1" && hasRole(user, "admin");
     const throughMonth = parseThroughMonth(searchParams);
 
     const db = getAdminDb();
     const entries = await getOrComputeMonthlyUsage(db, year, forceRefresh, throughMonth);
 
     if (canReadAllClients(user)) return NextResponse.json({ entries });
+
+    // 주거코치는 센터 전체 집계를 받지 않는다 — **명시한 대상자만**.
+    // (대상자를 검색으로 하나씩 여는 역할이라 전체 합계를 줄 이유가 없다.)
+    if (hasRole(user, "coach") && !hasAnyRole(user, ["staff"])) {
+      const requested = new Set(
+        (searchParams.get("clientIds") ?? "").split(",").map((id) => id.trim()).filter(Boolean),
+      );
+      return NextResponse.json({ entries: entries.filter((entry) => requested.has(entry.clientId)) });
+    }
 
     // staff — 담당 대상자만. clients 조회는 담당 건수만큼이라 부담이 작다.
     const assignedSnap = await db

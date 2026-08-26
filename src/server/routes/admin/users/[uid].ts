@@ -2,6 +2,7 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
+import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { hasRole, normalizeRoles, primaryRole } from "@/domain/access/roles";
 import { sanitizeMemo, sanitizeOrganizations } from "@/domain/access/accountProfile";
@@ -84,6 +85,7 @@ export async function PATCH(
     const target = { uid, ...userSnap.data(), ...update };
     const batch = adminDb.batch();
     batch.update(userRef, update);
+    queueWorkerDirectoryUpdate(batch, adminDb, uid, target, now);
     batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
       action: "admin.account.update",
       actor,

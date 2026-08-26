@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin";
+import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
@@ -30,6 +31,8 @@ export async function PATCH(
     const now = new Date().toISOString();
     const batch = adminDb.batch();
     batch.update(userRef, { isActive });
+    // 비활성화하면 디렉터리에서 빠진다(항목이 null이 되어 키가 삭제된다).
+    queueWorkerDirectoryUpdate(batch, adminDb, uid, target, now);
     batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
       action: "admin.user.active.update",
       actor: { ...actor, role: "admin" },

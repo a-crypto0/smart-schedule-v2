@@ -25,6 +25,12 @@ export function useDashboardOverview() {
   const today = useMemo(() => new Date(), []);
   const todayStr = format(today, "yyyy-MM-dd");
   const weekEndStr = format(addDays(today, 7), "yyyy-MM-dd");
+  // 관리자 대시보드는 `todoBlock` + `scheduleBlock`만 그린다(DashboardView의 isAdmin 분기) —
+  // 둘 다 **오늘** 기준이고, 주간 데이터를 쓰는 곳(대상자 카드의 upcomingCount·
+  // 지원인력 통계·nextShift)은 관리자 화면에 없다. 그런데 조회는 스코프 없이 8일치였다
+  // (관리자는 clientScope가 null이라 센터 전체 ≈1,600건). 그리는 범위로 좁힌다.
+  const isAdminViewer = hasRole(user, "admin");
+  const scheduleRangeEnd = isAdminViewer ? todayStr : weekEndStr;
 
   useEffect(() => {
     setClientsLoaded(false);
@@ -57,7 +63,7 @@ export function useDashboardOverview() {
     setTodosLoaded(false);
     const unsubscribeSchedules = subscribeSchedulesByDateRangeForUser(
       todayStr,
-      weekEndStr,
+      scheduleRangeEnd,
       user,
       clientScope,
       (nextSchedules) => {
@@ -79,7 +85,7 @@ export function useDashboardOverview() {
       unsubscribeSchedules();
       unsubscribeTodos();
     };
-  }, [clientScope, todayStr, user, weekEndStr]);
+  }, [clientScope, todayStr, user, scheduleRangeEnd]);
 
   const assignedClients = useMemo(() => getAssignedClients(user, clients), [clients, user]);
   const todaySchedules = useMemo(
@@ -95,6 +101,8 @@ export function useDashboardOverview() {
       .filter((todo) => !todo.clientId || assignedClients.some((client) => client.id === todo.clientId)),
     [assignedClients, todos, todayStr],
   );
+  // ⚠️ 관리자는 조회 범위가 오늘까지라 이 값이 사실상 오늘분이다(관리자 화면이 주간 값을
+  // 쓰지 않기 때문). 관리자 화면에 주간 지표를 새로 넣으려면 위 `scheduleRangeEnd`부터 되돌려야 한다.
   const weekSchedules = useMemo(() => {
     const weekEnd = addDays(today, 7);
     return schedules.filter((schedule) => {
