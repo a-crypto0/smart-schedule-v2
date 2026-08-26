@@ -438,12 +438,14 @@ describe("staff read scope (담당 ∪ 팀)", () => {
     )));
   });
 
-  it("still lets admin and coach read all clients and schedules", async () => {
+  it("still lets admin read all clients and schedules, but no longer the coach", async () => {
     const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
     const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
     await assertSucceeds(getDoc(doc(adminDb, "clients", "other-client")));
-    await assertSucceeds(getDoc(doc(coachDb, "clients", "other-client")));
-    await assertSucceeds(getDoc(doc(coachDb, "schedules", "schedule-for-worker-2")));
+    await assertSucceeds(getDoc(doc(adminDb, "schedules", "schedule-for-worker-2")));
+    // 주거코치는 서버 경계(/api/clients/search · /api/schedules/by-clients)로만 본다.
+    await assertFails(getDoc(doc(coachDb, "clients", "other-client")));
+    await assertFails(getDoc(doc(coachDb, "schedules", "schedule-for-worker-2")));
   });
 });
 
@@ -559,6 +561,63 @@ describe("direct write schema validation", () => {
     }));
   });
 
+  it("keeps the housing coach out of client, schedule and todo data entirely", async () => {
+    // 주거코치는 대상자 데이터를 **직접** 읽지 않는다. 예전에는 조건 없이 전체를 읽어
+    // 바우처·장기요양 금액이 든 문서를 센터 전원분 볼 수 있었다. 지금은 열거도 단건도 막고
+    // `/api/clients/search`·`/api/schedules/by-clients` 서버 경계만 남긴다.
+    const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
+
+    await assertFails(getDoc(doc(coachDb, "clients", "assigned-client")));
+    await assertFails(getDocs(collection(coachDb, "clients")));
+    await assertFails(getDoc(doc(coachDb, "schedules", "s1")));
+    await assertFails(getDocs(collection(coachDb, "schedules")));
+    await assertFails(getDoc(doc(coachDb, "todos", "todo-assigned")));
+    await assertFails(getDocs(collection(coachDb, "todos")));
+    // 센터 공통 할일도 보지 않는다.
+    await assertFails(getDoc(doc(coachDb, "todos", "todo-center")));
+  });
+
+  it("keeps the housing coach's own roster and shared reference data readable", async () => {
+    // 좁히는 것은 대상자 데이터뿐이다 — 본인 업무 데이터와 공용 참조는 그대로 읽는다.
+    const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
+    await assertSucceeds(getDocs(collection(coachDb, "houseCoachShifts")));
+    await assertSucceeds(getDoc(doc(coachDb, "settings", "houseCoachConfig")));
+  });
+
+  it("scopes the calendar dirty signal to roles that can be scoped, and never lets it be written", async () => {
+    // 달력이 실시간으로 듣는 "이 대상자가 바뀌었다" 신호. 담당·팀 판정이 되는 역할만 듣는다 —
+    // 주거코치·지원인력에게 열면 대상자 명단을 열거하는 통로가 된다.
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "scheduleVersions", "assigned-client"), { clientId: "assigned-client", version: 3 });
+      await setDoc(doc(db, "scheduleVersions", "other-client"), { clientId: "other-client", version: 1 });
+    });
+
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    await assertSucceeds(getDoc(doc(adminDb, "scheduleVersions", "other-client")));
+
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertSucceeds(getDoc(doc(staffDb, "scheduleVersions", "assigned-client")));
+    // 담당 밖 대상자는 단건도, 그 문서가 섞인 `in` 쿼리도 거부된다(쿼리 전체가 막힌다).
+    await assertFails(getDoc(doc(staffDb, "scheduleVersions", "other-client")));
+    await assertFails(getDocs(query(
+      collection(staffDb, "scheduleVersions"),
+      where("clientId", "in", ["assigned-client", "other-client"]),
+    )));
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "scheduleVersions"),
+      where("clientId", "in", ["assigned-client"]),
+    )));
+
+    for (const uid of ["coach-1", "worker-1"]) {
+      const db = getTestEnv().authenticatedContext(uid).firestore();
+      await assertFails(getDoc(doc(db, "scheduleVersions", "assigned-client")));
+    }
+    await assertFails(
+      setDoc(doc(adminDb, "scheduleVersions", "assigned-client"), { clientId: "assigned-client", version: 9 }),
+    );
+  });
+
   it("keeps the worker directory readable by center viewers only and never writable", async () => {
     // users를 낱개로 읽던 것을 대신하는 요약 문서 — 읽기 범위가 users list 규칙보다 넓어지면 안 된다.
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
@@ -581,6 +640,22 @@ describe("direct write schema validation", () => {
         entries: {},
       }),
     );
+  });
+
+  it("keeps the client directory summary server-only — 이름 열거 통로가 되면 안 된다", async () => {
+    // 검색 API가 읽는 요약에는 센터 전 대상자의 이름·팀이 들어 있다. 직접 읽게 두면
+    // clients를 담당 ∪ 팀으로 좁힌 것과 주거코치의 "검색만" 경계가 한 번에 무너진다.
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "directories", "clients"), {
+        entries: { "assigned-client": { name: "대상자", team: "1팀" } },
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      });
+    });
+
+    for (const uid of ["admin-1", "staff-1", "coach-1", "worker-1"]) {
+      const db = getTestEnv().authenticatedContext(uid).firestore();
+      await assertFails(getDoc(doc(db, "directories", "clients")));
+    }
   });
 
   it("lets every active role read the holiday index but never write it", async () => {
@@ -659,11 +734,12 @@ describe("read-only roles and audit boundary", () => {
     await assertSucceeds(getDoc(doc(adminDb, "users", "staff-1")));
   });
 
-  it("lets a dual-role coach+worker read shifts and schedules through the coach grant", async () => {
+  it("gives a dual-role coach+worker the shift roster but not other people's schedules", async () => {
     const coachWorkerDb = getTestEnv().authenticatedContext("coach-worker-1").firestore();
-    // coach 권한으로 전체 근무/주거코치 근무 조회 가능
+    // 주거코치 근무표는 coach 권한으로 그대로 조회 가능하다.
     await assertSucceeds(getDoc(doc(coachWorkerDb, "houseCoachShifts", "shift-1")));
-    await assertSucceeds(getDoc(doc(coachWorkerDb, "schedules", "schedule-for-worker-2")));
+    // 근무는 이제 coach 권한으로 열리지 않는다 — worker 권한(본인 근무 + 담당 대상자)만 남는다.
+    await assertFails(getDoc(doc(coachWorkerDb, "schedules", "schedule-for-worker-2")));
     // 겸직자도 디렉터리에 노출됨 (coach 사용자가 조회)
     const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
     await assertSucceeds(getDocs(query(

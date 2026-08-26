@@ -1,120 +1,105 @@
+// @vitest-environment jsdom
 // src/services/schedule.service.test.ts
-// 검증 조회의 **읽기 축**과 **rules 통과 조건**을 고정한다.
+// 고른 대상자의 월 근무를 **캐시 + 신호**로 받는 경로를 고정한다.
 //
-// 두 가지가 동시에 걸려 있는 자리다.
-//  ① admin·coach는 스코프가 null이라 예전에는 3일치(월 단위 작업이면 한 달치) **센터 전체**를
-//     읽었다. 겹침·일일 한도는 같은 대상자 또는 같은 근무자 안에서만 성립하므로 두 축만 읽으면
-//     판정이 같다 — 그 축이 빠지거나 무필터로 되돌아가면 여기서 실패한다.
-//  ② staff는 `workerId` 축을 걸면 안 된다. firestore.rules는 필터가 아니라 거부기라
-//     담당 밖 대상자 문서가 하나라도 섞이면 **쿼리 전체가 permission-denied**가 된다.
+// 여기가 무너지면 두 방향으로 아프다.
+//  ① 폴백이 센터 전체로 넓어지면 — 장애와 읽기 폭증이 동시에 온다(폴백은 고른 대상자 그대로여야 한다).
+//  ② 신호를 못 읽는 역할이 신호를 구독하면 — rules가 쿼리 전체를 거부해 화면이 빈다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser } from "@/types";
-import { VACANT_WORKER_ID } from "@/domain/schedule/vacantWorker";
 
 interface Constraint { kind: string; field?: string; op?: string; value?: unknown }
 
-const issued = vi.hoisted(() => ({ queries: [] as Constraint[][] }));
+const state = vi.hoisted(() => ({
+  /** onSnapshot이 걸린 쿼리들 — 컬렉션 이름과 제약을 함께 남긴다. */
+  listeners: [] as Array<{ name: string; constraints: Constraint[]; next: (snap: unknown) => void }>,
+  fetches: [] as string[],
+  fetchOk: true,
+}));
 
 vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: null } }));
 
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, name: string) => ({ name })),
-  query: vi.fn((_ref, ...constraints: Constraint[]) => ({ constraints })),
+  query: vi.fn((ref: { name: string }, ...constraints: Constraint[]) => ({ name: ref.name, constraints })),
   where: vi.fn((field: string, op: string, value: unknown) => ({ kind: "where", field, op, value })),
   orderBy: vi.fn((field: string) => ({ kind: "orderBy", field })),
-  onSnapshot: vi.fn(),
-  getDocs: vi.fn(async (q: { constraints: Constraint[] }) => {
-    issued.queries.push(q.constraints);
-    return { docs: [] };
+  getDocs: vi.fn(async () => ({ docs: [] })),
+  onSnapshot: vi.fn((q: { name: string; constraints: Constraint[] }, next: (snap: unknown) => void) => {
+    state.listeners.push({ name: q.name, constraints: q.constraints ?? [], next });
+    return () => {};
   }),
 }));
 
-import { fetchSchedulesForMutationScope, fetchSchedulesForRangeValidation } from "./schedule.service";
+vi.mock("./api-client", () => ({ getRequiredIdToken: async () => "token" }));
+vi.mock("@/utils/subscriptionError", () => ({ notifySubscriptionError: () => {} }));
+vi.mock("@/utils/scheduleHistoryCache", () => ({ invalidateHistoricalScheduleCache: () => {} }));
 
-const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"] } as AppUser;
-const STAFF = { uid: "staff-1", role: "staff", roles: ["staff"] } as AppUser;
+import { subscribeClientMonthSchedules } from "./schedule.service";
 
-/** 각 쿼리가 건 동등/포함 필드 이름 목록 (date 범위는 제외). */
-function axesOf(): string[][] {
-  return issued.queries.map((constraints) =>
-    constraints
-      .filter((c) => c.kind === "where" && c.field !== "date")
-      .map((c) => c.field!),
-  );
-}
+const ADMIN = { uid: "a1", role: "admin", roles: ["admin"] } as AppUser;
+const STAFF = { uid: "s1", role: "staff", roles: ["staff"] } as AppUser;
+const COACH = { uid: "c1", role: "coach", roles: ["coach"] } as AppUser;
 
-describe("fetchSchedulesForMutationScope", () => {
-  beforeEach(() => { issued.queries = []; });
+const versionListeners = () => state.listeners.filter((l) => l.name === "scheduleVersions");
+const scheduleListeners = () => state.listeners.filter((l) => l.name === "schedules");
 
-  it("관리자는 무필터 대신 대상자·근무자 두 축만 읽는다", async () => {
-    await fetchSchedulesForMutationScope(
-      { date: "2026-08-10", clientId: "c1", workerIds: ["w1"] }, ADMIN, null,
-    );
-    const axes = axesOf();
-    expect(axes).toContainEqual(["clientId"]);
-    expect(axes).toContainEqual(["workerId"]);
-    // 축 없는 쿼리(= 센터 전체 날짜 범위)는 하나도 없어야 한다.
-    expect(axes.some((fields) => fields.length === 0)).toBe(false);
+/** 대기 중인 마이크로태스크(fetch 체인)를 흘려보낸다. */
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("subscribeClientMonthSchedules", () => {
+  beforeEach(() => {
+    state.listeners = [];
+    state.fetches = [];
+    state.fetchOk = true;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      state.fetches.push(String(input));
+      if (!state.fetchOk) return { ok: false, status: 500, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ schedules: [] }) };
+    }));
   });
 
-  it("자정 넘김 근무 때문에 대상일 앞뒤 1일을 함께 읽는다", async () => {
-    await fetchSchedulesForMutationScope(
-      { date: "2026-08-10", clientId: "c1", workerIds: ["w1"] }, ADMIN, null,
-    );
-    for (const constraints of issued.queries) {
-      const dates = constraints.filter((c) => c.kind === "where" && c.field === "date").map((c) => c.value);
-      expect(dates).toEqual(["2026-08-09", "2026-08-11"]);
-    }
+  it("대상자가 없으면 아무것도 구독하지 않는다", () => {
+    const rows: unknown[] = [];
+    subscribeClientMonthSchedules(2026, 8, [], ADMIN, (s) => rows.push(...s));
+    expect(state.listeners).toHaveLength(0);
+    expect(state.fetches).toHaveLength(0);
   });
 
-  it("공백(미배정) 근무자는 근무자 축 조회에서 뺀다", async () => {
-    await fetchSchedulesForMutationScope(
-      { date: "2026-08-10", clientId: "c1", workerIds: [VACANT_WORKER_ID] }, ADMIN, null,
-    );
-    expect(axesOf()).not.toContainEqual(["workerId"]);
+  it("신호는 대상자 10명씩 나눠 구독한다 (rules의 get() 예산)", () => {
+    const clientIds = Array.from({ length: 15 }, (_, i) => `c${i}`);
+    subscribeClientMonthSchedules(2026, 8, clientIds, STAFF, () => {});
+    const chunks = versionListeners().map((l) =>
+      (l.constraints.find((c) => c.field === "clientId")?.value as string[]).length);
+    expect(chunks).toEqual([10, 5]);
+    // 신호만 구독하고 근무 원본은 건드리지 않는다.
+    expect(scheduleListeners()).toHaveLength(0);
   });
 
-  it("사회복지사는 근무자 축을 걸지 않는다 (rules가 쿼리 전체를 거부한다)", async () => {
-    await fetchSchedulesForMutationScope(
-      { date: "2026-08-10", clientId: "c1", workerIds: ["w1"] }, STAFF, ["c1", "c2"],
-    );
-    const axes = axesOf();
-    expect(axes.every((fields) => fields.includes("clientId"))).toBe(true);
-    expect(axes.some((fields) => fields.includes("workerId"))).toBe(false);
+  it("신호가 오면 캐시 API를 다시 부른다", async () => {
+    subscribeClientMonthSchedules(2026, 8, ["c1"], ADMIN, () => {});
+    versionListeners()[0].next({ docs: [] });
+    await flush();
+    expect(state.fetches.some((url) => url.includes("/api/schedules/by-clients"))).toBe(true);
+    expect(state.fetches.some((url) => url.includes("clientIds=c1"))).toBe(true);
   });
 
-  it("로그인하지 않았으면 아무것도 읽지 않는다", async () => {
-    await fetchSchedulesForMutationScope(
-      { date: "2026-08-10", clientId: "c1", workerIds: ["w1"] }, null, null,
-    );
-    expect(issued.queries).toHaveLength(0);
-  });
-});
-
-describe("fetchSchedulesForRangeValidation", () => {
-  beforeEach(() => { issued.queries = []; });
-
-  it("축을 주면 그 축만 읽는다", async () => {
-    await fetchSchedulesForRangeValidation("2026-08-01", "2026-08-31", ADMIN, null, {
-      clientIds: ["c1", "c2"], workerIds: ["w1"],
-    });
-    const axes = axesOf();
-    expect(axes).toContainEqual(["clientId"]);
-    expect(axes).toContainEqual(["workerId"]);
-    expect(axes.some((fields) => fields.length === 0)).toBe(false);
+  it("주거코치는 신호를 구독하지 않고 API만 쓴다 (rules가 신호를 막는다)", async () => {
+    subscribeClientMonthSchedules(2026, 8, ["c1"], COACH, () => {});
+    await flush();
+    expect(versionListeners()).toHaveLength(0);
+    expect(state.fetches.some((url) => url.includes("/api/schedules/by-clients"))).toBe(true);
   });
 
-  it("축을 모르면 종전처럼 날짜 범위 전체를 읽는다 (판정을 좁히지 않는다)", async () => {
-    await fetchSchedulesForRangeValidation("2026-08-01", "2026-08-31", ADMIN, null);
-    expect(axesOf()).toEqual([[]]);
-  });
-
-  it("사회복지사는 축과 무관하게 rules 읽기 범위(대상자 스코프)를 유지한다", async () => {
-    await fetchSchedulesForRangeValidation("2026-08-01", "2026-08-31", STAFF, ["c1"], {
-      clientIds: ["c1"], workerIds: ["w1"],
-    });
-    const axes = axesOf();
-    expect(axes.every((fields) => fields.includes("clientId"))).toBe(true);
-    expect(axes.some((fields) => fields.includes("workerId"))).toBe(false);
+  it("API가 실패하면 **고른 대상자 범위 그대로** 폴백한다 (센터 전체 금지)", async () => {
+    state.fetchOk = false;
+    subscribeClientMonthSchedules(2026, 8, ["c1", "c2"], COACH, () => {});
+    await flush();
+    const fallback = scheduleListeners();
+    expect(fallback).toHaveLength(1);
+    const clientFilter = fallback[0].constraints.find((c) => c.field === "clientId");
+    expect(clientFilter?.value).toEqual(["c1", "c2"]);
+    // 대상자 축이 빠진 쿼리(=센터 전체)는 하나도 없어야 한다.
+    expect(fallback.every((l) => l.constraints.some((c) => c.field === "clientId"))).toBe(true);
   });
 });

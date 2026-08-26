@@ -36,8 +36,11 @@ const SELF_PAY_CACHE_SCHEMA_VERSION = 2;
 const MONTHLY_USAGE_CACHE_SCHEMA_VERSION = 2;
 // 지원인력 본인 월 근무 캐시.
 const WORKER_MONTH_CACHE_SCHEMA_VERSION = 1;
+// 대상자 1명의 월 근무 캐시(사회복지사·관리자 달력).
+const CLIENT_MONTH_CACHE_SCHEMA_VERSION = 1;
 
-export type ReportSourceKind = "schedules" | "houseCoachShifts" | "holidays" | "schedulesWorker";
+export type ReportSourceKind =
+  | "schedules" | "houseCoachShifts" | "holidays" | "schedulesWorker" | "schedulesClient";
 
 function monthKey(year: number, month: number): string {
   return `${year}-${pad2(month)}`;
@@ -80,6 +83,21 @@ export function workerMonthSourceKeys(
   for (const entry of entries) {
     if (!entry.workerId || !entry.date) continue;
     keys.add(`${entry.workerId}-${entry.date.slice(0, 7)}`);
+  }
+  return [...keys];
+}
+
+/**
+ * (대상자, 월) 쌍 → `schedulesClient` 소스 키. 근무자 축과 같은 원리다 —
+ * 대상자별 캐시를 **그 대상자 근무가 바뀔 때만** 무효화한다.
+ */
+export function clientMonthSourceKeys(
+  entries: Iterable<{ clientId?: string | null; date?: string | null }>,
+): string[] {
+  const keys = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.clientId || !entry.date) continue;
+    keys.add(`${entry.clientId}-${entry.date.slice(0, 7)}`);
   }
   return [...keys];
 }
@@ -321,6 +339,64 @@ export async function getOrComputeWorkerMonthSchedules(
     month,
     schedules,
     schemaVersion: WORKER_MONTH_CACHE_SCHEMA_VERSION,
+    sourceVersions: versions,
+    computedAt: new Date().toISOString(),
+  });
+  return schedules;
+}
+
+/**
+ * 대상자 1명의 월 근무 — **서버 집계 캐시**로 돌려준다.
+ *
+ * 사회복지사·관리자가 대상자 여러 명의 한 달을 펼치는 조회가 남은 최대 비용이었다.
+ * 담당 15명이면 낱개로 ≈900건인데, 캐시가 맞으면 대상자당 **버전 3 + 캐시 1 = 4건**이다.
+ *
+ * 게이트를 **대상자별**로 두는 것이 핵심이다. 조직 단위 `schedules` 버전이면 누가 어디서
+ * 1건만 저장해도 열어 둔 대상자 캐시가 전부 식는다(3·4단계와 같은 이유).
+ * 전월·당월·익월 세 축인 것은 달력이 자정 넘김 때문에 월 앞뒤 1일을 함께 보여주기 때문이다.
+ *
+ * 반환 범위는 `subscribeSchedulesForClients`와 같다. 권한 필터는 걸지 않는다 —
+ * 담당 배정은 캐시 소스가 아니므로 호출부(라우트)가 응답 시점에 인가한다.
+ */
+export async function getOrComputeClientMonthSchedules(
+  db: Firestore,
+  clientId: string,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<Schedule[]> {
+  const { from, to } = getMonthRange(year, month);
+  const contextFrom = shiftDate(from, -1);
+  const contextTo = shiftDate(to, 1);
+  const sourceIds = monthKeysFromDates([contextFrom, from, contextTo])
+    .map((key) => sourceDocId("schedulesClient", `${clientId}-${key}`));
+  const versions = await readVersions(db, sourceIds);
+  const cacheId = `clientMonth-${clientId}-${monthKey(year, month)}`;
+
+  if (!forceRefresh) {
+    const cached = (await db.collection(REPORT_CACHES).doc(cacheId).get()).data();
+    if (
+      Array.isArray(cached?.schedules) &&
+      cached.schemaVersion === CLIENT_MONTH_CACHE_SCHEMA_VERSION &&
+      versionsMatch(versions, cached.sourceVersions)
+    ) {
+      return cached.schedules as Schedule[];
+    }
+  }
+
+  const snap = await db.collection("schedules")
+    .where("clientId", "==", clientId)
+    .where("date", ">=", contextFrom)
+    .where("date", "<=", contextTo)
+    .get();
+  const schedules = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Schedule));
+  await writeCache(db, cacheId, {
+    scope: "clientMonth",
+    clientId,
+    year,
+    month,
+    schedules,
+    schemaVersion: CLIENT_MONTH_CACHE_SCHEMA_VERSION,
     sourceVersions: versions,
     computedAt: new Date().toISOString(),
   });

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { FieldValue, type DocumentData } from "@/server/firebase/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
+import { queueClientDirectoryUpdate } from "@/server/directory/clientDirectory";
 import { buildClientAuditLog } from "@/domain/audit/auditLog";
 import {
   applyClientMutationForAudit,
@@ -81,6 +82,7 @@ export async function POST(request: NextRequest) {
           const payload = buildCreatePayload(item.data, now);
           const client = { id: ref.id, ...payload };
           transaction.set(ref, payload);
+          queueClientDirectoryUpdate(transaction, db, ref.id, client, now);
           transaction.set(db.collection("auditLogs").doc(), buildClientAuditLog({
             action: "client.create",
             actor: editor,
@@ -99,6 +101,8 @@ export async function POST(request: NextRequest) {
         };
         transaction.update(ref, payload);
         const client = applyClientMutationForAudit(existing, ref.id, item.data, item.deleteFields);
+        // 이름·팀·활성 상태가 바뀌면 검색 결과도 함께 바뀌어야 한다.
+        queueClientDirectoryUpdate(transaction, db, ref.id, client, now);
         transaction.set(db.collection("auditLogs").doc(), buildClientAuditLog({
           action: "client.update",
           actor: editor,
@@ -155,6 +159,7 @@ export async function DELETE(request: NextRequest) {
         }
         snaps.forEach((snap, index) => {
           transaction.delete(refs[index]);
+          queueClientDirectoryUpdate(transaction, db, snap.id, null, now);
           transaction.set(db.collection("auditLogs").doc(), buildClientAuditLog({
             action: "client.delete",
             actor: editor,
@@ -169,6 +174,7 @@ export async function DELETE(request: NextRequest) {
       snaps.forEach((snap, index) => {
         const client = { ...mapClientDoc(snap), isActive: false };
         transaction.update(refs[index], { isActive: false, updatedAt: now });
+        queueClientDirectoryUpdate(transaction, db, snap.id, client, now);
         transaction.set(db.collection("auditLogs").doc(), buildClientAuditLog({
           action: "client.delete",
           actor: editor,

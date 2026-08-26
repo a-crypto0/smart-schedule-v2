@@ -9,6 +9,7 @@ import { subscribeSchedulesByMonthForUser } from "@/services/schedule.service";
 import { subscribeTodosByMonthForUser } from "@/services/todo.service";
 import { subscribeHouseCoachConfig, subscribeHouseCoachShiftsByMonth } from "@/services/house-coach.service";
 import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
+import { useCoachClientLookup } from "./useCoachClientLookup";
 import { subscribeCalendarHolidays, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
 import { clientScopeKey, getAssignedClients, getCalendarClientScope, historicalCacheKey } from "@/domain/access/permissions";
@@ -16,7 +17,7 @@ import { fetchMonthlyUsage } from "@/services/monthly-usage.service";
 import { describeOperationError } from "@/utils/operationError";
 import toast from "react-hot-toast";
 import { filterMonthlyUsageBefore, monthlyUsageToSchedules } from "@/domain/schedule/monthlyUsage";
-import { hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
+import { hasAnyRole, hasRole, isCenterViewer, isCoachOnlyUser } from "@/domain/access/roles";
 import {
   readHistoricalScheduleCache,
   SCHEDULE_HISTORY_INVALIDATED_EVENT,
@@ -47,7 +48,7 @@ export function useCalendarData(
   const [todos, setTodos] = useState<Todo[]>([]);
   const [coachShifts, setCoachShifts] = useState<HouseCoachShift[]>([]);
   const [coachConfig, setCoachConfig] = useState<HouseCoachConfig | null>(null);
-  const [clients, setClients] = useState<Client[]>([]);
+  const [subscribedClients, setSubscribedClients] = useState<Client[]>([]);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [coaches, setCoaches] = useState<Worker[]>([]);
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
@@ -60,6 +61,10 @@ export function useCalendarData(
   // (복지부 180h·8월 시작이면 10월 이월이 360h로 나온다). 숫자를 조용히 틀리게
   // 보여주는 대신 소비처가 경고할 수 있게 실패를 노출한다.
   const [historicalLoadFailed, setHistoricalLoadFailed] = useState(false);
+
+  // 주거코치는 대상자를 **구독하지 않는다**(전체 명단을 가질 수 없다) — 검색으로 연 것만 쓴다.
+  const coachLookup = useCoachClientLookup(isCoachOnlyUser(user));
+  const clients = coachLookup.clients ?? subscribedClients;
 
   // 스코프 계산은 매번 새 배열을 반환한다. 그대로 deps에 넣으면 무관한 clients 스냅샷 하나에도
   // 근무·할일·주거코치 리스너가 통째로 재구독되어 결과 전량이 다시 과금된다.
@@ -112,7 +117,7 @@ export function useCalendarData(
   }, [user]);
 
   useEffect(() => {
-    return subscribeClientsForUser(user, setClients);
+    return subscribeClientsForUser(user, setSubscribedClients);
   }, [user]);
 
   // 인력 디렉터리 — 담당 대상자와 무관하다. 패턴 구독과 한 이펙트에 묶여 있어
@@ -216,6 +221,8 @@ export function useCalendarData(
   return {
     schedules,
     todos,
+    /** 주거코치용 대상자 검색. 다른 역할은 undefined(구독한 목록을 그대로 쓴다). */
+    searchClients: coachLookup.searchClients,
     coachShifts,
     coachConfig,
     clients,

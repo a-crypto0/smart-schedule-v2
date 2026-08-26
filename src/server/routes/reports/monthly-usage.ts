@@ -48,6 +48,15 @@ export async function GET(request: NextRequest) {
 
     if (canReadAllClients(user)) return NextResponse.json({ entries });
 
+    // 주거코치는 센터 전체 집계를 받지 않는다 — **명시한 대상자만**.
+    // (대상자를 검색으로 하나씩 여는 역할이라 전체 합계를 줄 이유가 없다.)
+    if (hasRole(user, "coach") && !hasAnyRole(user, ["staff"])) {
+      const requested = new Set(
+        (searchParams.get("clientIds") ?? "").split(",").map((id) => id.trim()).filter(Boolean),
+      );
+      return NextResponse.json({ entries: entries.filter((entry) => requested.has(entry.clientId)) });
+    }
+
     // staff — 담당 대상자만. clients 조회는 담당 건수만큼이라 부담이 작다.
     const assignedSnap = await db
       .collection("clients")

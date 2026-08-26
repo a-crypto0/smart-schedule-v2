@@ -13,6 +13,7 @@ describe("data reset helpers", () => {
   it("includes operational collections but preserves users and settings", () => {
     expect(RESET_COLLECTIONS).toEqual([
       "schedules",
+      "scheduleVersions",
       "todos",
       "houseCoachShifts",
       "clients",

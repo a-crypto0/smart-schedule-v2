@@ -67,7 +67,7 @@ export function invalidateMaintenanceFlagCache(): void {
 export async function requireActiveUser(
   authorization: string | null,
   options: { allowMaintenance?: boolean } = {},
-): Promise<{ uid: string; name: string; role: UserRole; roles: UserRole[] }> {
+): Promise<{ uid: string; name: string; role: UserRole; roles: UserRole[]; teams: string[] }> {
   if (!authorization?.startsWith("Bearer ")) throw new Error("missing-token");
 
   const adminAuth = getAdminAuth();
@@ -89,7 +89,9 @@ export async function requireActiveUser(
     throw new Error("maintenance-mode");
   }
 
-  return { uid: decoded.uid, name: user.name ?? decoded.uid, role: primaryRole(user)!, roles };
+  // teams는 사회복지사 팀 단위 열람 판정에 쓴다 — 문서를 이미 읽었으므로 추가 비용이 없다.
+  const teams = Array.isArray(user.teams) ? user.teams.filter((team: unknown) => typeof team === "string") : [];
+  return { uid: decoded.uid, name: user.name ?? decoded.uid, role: primaryRole(user)!, roles, teams };
 }
 
 export async function requireAdmin(

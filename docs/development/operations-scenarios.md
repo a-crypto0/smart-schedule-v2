@@ -28,8 +28,8 @@
 
 ## 시나리오 4: 파생 요약 문서 자가 치유
 
-읽기 4차 최적화가 도입한 파생 요약(`holidayIndex/{YYYY}`·`directories/workers`)은
-운영자가 백필을 돌리지 않아도 앱이 스스로 만든다.
+읽기 4·5차 최적화가 도입한 파생 요약(`holidayIndex/{YYYY}`·`directories/workers`·
+`directories/clients`)은 운영자가 백필을 돌리지 않아도 앱이 스스로 만든다.
 
 운영자 코드 배포(머지)
 → 운영자 `npx firebase-tools deploy --only firestore:rules --project smart-schedule-v2`
@@ -37,15 +37,29 @@
   (정상 동작하지만 읽기 절감을 못 받는다)
 → 사용자가 앱 진입 → 클라이언트가 요약이 없거나 조각임을 감지
 → `POST /api/directories/rebuild` (세션당 최대 1회, `permission-denied`에서는 요청하지 않음)
-→ 서버가 `users`·`holidays` 전체에서 요약을 다시 만들고 `complete: true`를 찍는다
+→ 서버가 `users`·`holidays`·`clients` 전체에서 요약을 다시 만들고 `complete: true`를 찍는다
 → 이미 붙어 있는 `onSnapshot`이 완전한 문서로 다시 발화 → 폴백 자동 해제
 
-확인: Firestore에서 `directories/workers`와 `holidayIndex/{올해}`에 `complete: true`가 있는지.
+`directories/clients`는 클라이언트가 직접 읽지 못하므로(rules가 `workers`만 허용) 감지 지점이
+다르다 — 주거코치가 첫 검색을 하면 `/api/clients/search`가 조각·누락을 보고 **서버에서**
+재생성한 뒤 결과를 돌려준다. 운영자가 할 일은 여기서도 없다.
+
+확인: Firestore에서 `directories/workers`·`directories/clients`와 `holidayIndex/{올해}`에
+`complete: true`가 있는지.
 
 요약이 완전한데도 원본과 어긋났다면(Firestore를 직접 편집한 경우) 관리자 계정으로
 `POST /api/directories/rebuild?force=1`을 호출해 강제 재생성한다.
 
+## 시나리오 5: 일일 읽기 예산 점검
+
+운영자 `npm run measure:read-budget -- --admins=5 --staff=20 --workers=150 --sessions=2` 실행
+→ 실데이터로 세션당 읽기를 재고 역할별 인원 × 콜드 세션 수를 곱해 **일일 총합**을 낸다
+  ⚠️ Firebase Admin credential 필요
+→ 경보 35,000 / 실패 50,000
+⚠️ 쓰기는 없지만 **세는 것 자체가 읽기**다(한 번에 수만 건). 한도가 빡빡한 날엔 돌리지 말고,
+   가능하면 하루 시작 직후 1회만 실행한다.
+
 ## 상시 검증 (CI)
 
-위 세 가지는 운영자가 수동 실행한다. 매 푸시마다 도는 것은 `.github/workflows/ci.yml`이다:
+위 네 가지는 운영자가 수동 실행한다. 매 푸시마다 도는 것은 `.github/workflows/ci.yml`이다:
 `static`(lint · tsc · vitest · build · diff check) + `emulator`(rules · integration · e2e).

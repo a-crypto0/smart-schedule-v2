@@ -11,6 +11,8 @@ import { canReadAllClients, getUserRoles, hasAnyRole, hasRole, isCenterViewer } 
  */
 export function getViewableClients(user: AppUser | null, clients: Client[]): Client[] {
   if (!user) return [];
+  // 주거코치의 `clients`는 **검색으로 직접 연 대상자**뿐이다(구독하지 않는다) —
+  // 그래서 로드된 목록이 곧 열람 범위다. admin은 전체.
   if (hasAnyRole(user, ["admin", "coach"])) return clients;
   const teams = user.teams ?? [];
   if (hasRole(user, "staff") && teams.length > 0) {
@@ -52,6 +54,7 @@ export function canEditSchedule(user: AppUser | null, schedule: Schedule, client
  */
 export function getAssignedClients(user: AppUser | null, clients: Client[]): Client[] {
   if (!user) return [];
+  // coach는 로드된 것이 곧 연 대상자다(getViewableClients와 같은 이유).
   if (hasAnyRole(user, ["admin", "coach"])) return clients;
   if (hasAnyRole(user, ["staff", "worker"])) {
     return clients.filter((c) => c.assignedStaffIds?.includes(user.uid!));
@@ -131,7 +134,9 @@ export function historicalCacheKey(user: AppUser, year: number, month: number): 
 }
 
 export function getDefaultClientScope(user: AppUser, clients: Client[]): string[] | null {
-  if (hasAnyRole(user, ["admin", "coach"])) return null;
+  // ⚠️ coach는 더 이상 무스코프가 아니다 — 연 대상자만 본다(rules에서도 전체 접근을 뺐다).
+  if (hasRole(user, "coach") && !hasRole(user, "admin")) return clients.map((client) => client.id);
+  if (hasRole(user, "admin")) return null;
   return clients
     .filter((client) => client.assignedStaffIds?.includes(user.uid) ?? false)
     .map((client) => client.id);
@@ -174,6 +179,8 @@ export function getCalendarClientScope(
  */
 export function getValidationClientScope(user: AppUser | null, clients: Client[]): string[] | null {
   if (!user) return [];
-  if (hasAnyRole(user, ["admin", "coach"])) return null;
+  if (hasRole(user, "admin")) return null;
+  // coach는 근무를 편집하지 않으므로 검증 조회도 필요 없다. 열려 있어도 rules가 막는다.
+  if (hasRole(user, "coach")) return [];
   return getViewableClients(user, clients).map((client) => client.id);
 }

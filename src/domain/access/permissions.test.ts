@@ -58,12 +58,12 @@ describe("permission helpers", () => {
     expect(getCalendarClientScope(staffWorker, clients, [])).toEqual([]);
   });
 
-  it("treats a coach+worker as a full-scope reader (coach grant wins)", () => {
+  it("scopes a coach+worker to the clients actually opened (무스코프 아님)", () => {
     const coachWorker = { uid: "worker-1", role: "coach", roles: ["coach", "worker"] } as AppUser;
-    // coach 권한으로 전체 조회 (담당으로 한정되지 않음)
-    expect(getDefaultClientScope(coachWorker, clients)).toBeNull();
-    expect(canViewClient(coachWorker, "other", clients)).toBe(true);
-    // 그러나 편집 권한(admin/staff)은 없음
+    // ⚠️ 예전에는 null(센터 전체)이었다. 지금은 **로드된 대상자**뿐이다 —
+    // 주거코치는 검색으로 하나씩 열고, rules에서도 clients 전체 접근을 뺐다.
+    expect(getDefaultClientScope(coachWorker, clients)).toEqual(["assigned", "other"]);
+    // 편집 권한(admin/staff)은 여전히 없음
     const schedule = { clientId: "assigned" } as Schedule;
     expect(canEditSchedule(coachWorker, schedule, clients)).toBe(false);
   });
@@ -117,10 +117,11 @@ describe("getValidationClientScope", () => {
     { id: "c", assignedStaffIds: ["staff-2"], team: "2팀" },
   ] as Client[];
 
-  it("returns null for admin and coach so the query stays unscoped", () => {
-    // rules가 전체 읽기를 허용하므로 스코프를 걸 이유가 없다(기존 동작 유지).
+  it("returns null for admin only — coach는 편집하지 않으므로 빈 스코프", () => {
+    // admin은 rules가 전체 읽기를 허용하므로 스코프를 걸 이유가 없다.
     expect(getValidationClientScope({ uid: "a1", role: "admin", roles: ["admin"] } as AppUser, teamClients)).toBeNull();
-    expect(getValidationClientScope({ uid: "c1", role: "coach", roles: ["coach"] } as AppUser, teamClients)).toBeNull();
+    // 주거코치는 근무를 편집하지 않는다 — 검증 조회 자체가 필요 없고 rules도 막는다.
+    expect(getValidationClientScope({ uid: "c1", role: "coach", roles: ["coach"] } as AppUser, teamClients)).toEqual([]);
   });
 
   it("matches the rules read scope for staff (담당 ∪ 팀)", () => {

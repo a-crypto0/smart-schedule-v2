@@ -19,6 +19,8 @@ interface CalendarFilterBarProps {
   clientSelectAllLabel: string;
   isWorkerOnly: boolean;
   canFilterWorkers: boolean;
+  /** 주면 대상자 목록을 서버 검색으로 받는다(전체 명단을 가질 수 없는 역할). */
+  onSearchClients?: (query: string) => Promise<FilterItem[]>;
   showLegend: boolean;
   colorBy: CalendarColorBy;
   onClientChange: (ids: string[]) => void;
@@ -40,6 +42,7 @@ export function CalendarFilterBar({
   clientSelectAllLabel,
   isWorkerOnly,
   canFilterWorkers,
+  onSearchClients,
   showLegend,
   colorBy,
   onClientChange,
@@ -73,6 +76,7 @@ export function CalendarFilterBar({
             openSignal={clientFilterOpenSignal}
             selectAllIds={clientSelectAllIds}
             selectAllLabel={clientSelectAllLabel}
+            onSearch={onSearchClients}
           />
         )}
         {canFilterWorkers && (

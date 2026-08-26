@@ -23,9 +23,15 @@ import {
   buildWorkerDirectoryEntries,
   isCompleteWorkerDirectory,
 } from "@/domain/access/workerDirectory";
+import {
+  CLIENT_DIRECTORY_DOC_ID,
+  buildClientDirectoryEntries,
+  isCompleteClientDirectory,
+} from "@/domain/access/clientDirectory";
 
 export interface RebuildResult {
   workerDirectory: boolean;
+  clientDirectory: boolean;
   holidayIndex: boolean;
 }
 
@@ -51,6 +57,19 @@ async function rebuildWorkerDirectory(db: Firestore, now: string): Promise<void>
   );
   // merge 없이 통째로 덮어쓴다 — 비활성·삭제된 사람이 요약에 남지 않게 한다.
   await db.collection(DIRECTORIES_COLLECTION).doc(WORKER_DIRECTORY_DOC_ID).set({
+    entries,
+    [DERIVED_DOC_COMPLETE_FIELD]: true,
+    updatedAt: now,
+  });
+}
+
+async function rebuildClientDirectory(db: Firestore, now: string): Promise<void> {
+  const snap = await db.collection("clients").get();
+  const entries = buildClientDirectoryEntries(
+    snap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+  );
+  // merge 없이 통째로 덮어쓴다 — 비활성·삭제된 대상자가 검색에 남지 않게 한다.
+  await db.collection(DIRECTORIES_COLLECTION).doc(CLIENT_DIRECTORY_DOC_ID).set({
     entries,
     [DERIVED_DOC_COMPLETE_FIELD]: true,
     updatedAt: now,
@@ -89,18 +108,21 @@ async function rebuildHolidayIndex(db: Firestore, now: string, currentYear: numb
  */
 async function rebuildOnce(db: Firestore, force: boolean, currentYear: number): Promise<RebuildResult> {
   const now = new Date().toISOString();
-  const [directorySnap, holidaySnap] = await Promise.all([
+  const [workerSnap, clientSnap, holidaySnap] = await Promise.all([
     db.collection(DIRECTORIES_COLLECTION).doc(WORKER_DIRECTORY_DOC_ID).get(),
+    db.collection(DIRECTORIES_COLLECTION).doc(CLIENT_DIRECTORY_DOC_ID).get(),
     db.collection(HOLIDAY_INDEX_COLLECTION).doc(holidayIndexYearId(currentYear)).get(),
   ]);
 
-  const needsDirectory = force || !isCompleteWorkerDirectory(directorySnap.data());
+  const needsWorkers = force || !isCompleteWorkerDirectory(workerSnap.data());
+  const needsClients = force || !isCompleteClientDirectory(clientSnap.data());
   const needsHolidays = force || !isCompleteHolidayIndex(holidaySnap.data());
   await Promise.all([
-    needsDirectory ? rebuildWorkerDirectory(db, now) : Promise.resolve(),
+    needsWorkers ? rebuildWorkerDirectory(db, now) : Promise.resolve(),
+    needsClients ? rebuildClientDirectory(db, now) : Promise.resolve(),
     needsHolidays ? rebuildHolidayIndex(db, now, currentYear) : Promise.resolve(),
   ]);
-  return { workerDirectory: needsDirectory, holidayIndex: needsHolidays };
+  return { workerDirectory: needsWorkers, clientDirectory: needsClients, holidayIndex: needsHolidays };
 }
 
 /**

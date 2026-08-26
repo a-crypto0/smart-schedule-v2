@@ -56,8 +56,10 @@ describe("hasRole / hasAnyRole", () => {
 });
 
 describe("capability helpers", () => {
-  it("treats coach+worker as a full reader but not an editor", () => {
-    expect(canReadAllClients(coachWorker)).toBe(true);   // coach 권한
+  it("does not give coach+worker a full read (검색으로 하나씩 열 뿐)", () => {
+    // 주거코치는 대상자 전체 명단을 가질 수 없다 — rules에서 clients·schedules·todos를 뺐고
+    // 열람은 /api/clients/search · /api/schedules/by-clients 서버 경계를 거친다.
+    expect(canReadAllClients(coachWorker)).toBe(false);
     expect(canEditScheduling(coachWorker)).toBe(false);  // admin/staff 아님
     expect(canManageAccounts(coachWorker)).toBe(false);
   });
@@ -67,11 +69,11 @@ describe("capability helpers", () => {
     expect(hasRole(staffWorker, "worker")).toBe(true);
   });
 
-  it("excludes staff from full-client read (담당 대상자만 조회)", () => {
-    // canReadAllClients는 admin/coach만 — staff는 담당 대상자로 제한
+  it("limits the full-client read to admin (staff는 담당, coach는 검색)", () => {
     expect(canReadAllClients(pureStaff)).toBe(false);
     expect(canReadAllClients(staffWorker)).toBe(false);
-    expect(canReadAllClients(pureCoach)).toBe(true);
+    expect(canReadAllClients(pureCoach)).toBe(false);
+    expect(canReadAllClients({ role: "admin", roles: ["admin"] })).toBe(true);
   });
 
   it("treats admin/staff/coach as center viewers (worker-only UI가 아님)", () => {

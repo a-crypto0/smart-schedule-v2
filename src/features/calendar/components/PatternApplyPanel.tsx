@@ -5,11 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildPatternDatePlan } from "@/domain/voucher/patternApply";
 import { buildPatternBudgetPlan, type PatternBudgetDatePlan } from "@/domain/voucher/patternBudgetPlan";
-import {
-  fetchCareCoachAnnualSchedulesForClients,
-  fetchSchedulesForMonthValidation,
-  saveSchedulesBatch,
-} from "@/services/schedule.service";
+import { saveSchedulesBatch } from "@/services/schedule.service";
+import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";

@@ -7,6 +7,33 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## Firestore 읽기 5차 최적화 · 주거코치 열람 축소 (claude/firebase-read-optimization-7elqpz)
+
+4차가 "남은 항목"으로 넘긴 **대상자 여러 명 한 달 조회**를 접고, 함께 주거코치 열람을
+검색 기반으로 좁혔다(같은 엔드포인트·같은 rules 배포라 나누지 않았다).
+상세는 `docs/deployment/firestore-free-tier-optimization.md` 5차 절.
+
+- **대상자별 월 캐시 + 라이브 dirty 신호**: 무거운 payload는 `clientMonth-{clientId}-{YYYY-MM}`
+  캐시로(게이트 `schedulesClient-{clientId}-{YYYY-MM}`), 실시간으로는 `scheduleVersions/{clientId}`
+  신호 1건만 듣는다. 신호는 대상자 단위(rules가 단순해지고 `in` 하나로 15명), 게이트는 월 단위
+  (다른 달 저장이 이 달 캐시를 안 깬다). 담당 15명 기준 ≈900건 → ≈45건.
+- **`GET /api/schedules/by-clients`**: 최대 30명, 역할별 재인가(admin 전체 / staff 담당 ∪ 팀 /
+  coach 활성 대상자 / worker 거부). 인가는 **원본 `clients` 문서**로 하고 거부 대신 **필터**한다.
+- **주거코치 열람 축소**: rules의 `clients`·`schedules`·`todos`에서 `isCoach()` 제거 —
+  `get`도 `list`도 안 된다. 규칙은 "검색으로 찾았는지"를 판단할 수 없으므로 **열거를 막고
+  서버 경계를 거치게** 하는 방식으로 강제했다. `GET /api/clients/search`가 `directories/clients`
+  요약 1건에서 `{id,name,team}`만 최대 20건 돌려준다. 할일은 센터 공통까지 제외.
+- ⚠️ **`directories/{id}` 규칙을 `id == "workers"`로 못 박았다**: 새 요약(`clients`)이
+  와일드카드를 타고 같은 범위로 새어 나가 `clients`의 담당 ∪ 팀 스코프를 무너뜨릴 뻔했다.
+- **이력 캐시 선택적 무효화**: 저장 응답의 `affectedMonths`와 캐시 키 커버 범위를 교차 비교해
+  관계된 달만 지운다. 당월 저장은 이월 결과를 바꾸지 않는데도 매번 재조회하던 것을 없앴다.
+- **`PatternList` 무필터 구독 제거**: `subscribeClients` → `subscribeClientsForUser`
+  (rules상 staff에게 쿼리 전체가 거부되던 버그도 함께 풀렸다).
+
+모델 기준 담당 15명·세션 2회에서 73,200(146%) → 27,500(55%). 대상자를 몇 명 열든 근무 읽기가
+대상자당 5건으로 고정돼 **표의 기울기 자체가 사라졌다**. 이제 최대 항목은 저장 경로의 검증
+조회(≈9,000/일, 총합의 40%)다.
+
 ## Firestore 읽기 4차 최적화 (claude/firebase-read-optimization-7elqpz)
 
 관리자 4 + 사회복지사 6명인데도 한도(읽기 50,000/일)에 근접했고 목표는 175명이다.

@@ -20,6 +20,7 @@ export function isDataResetLockActive(
 // 대상이라, 지우면 원본은 그대로인 채 요약만 사라진다(폴백으로 동작은 하지만 읽기가 늘어난다).
 export const RESET_COLLECTIONS = [
   COLLECTIONS.SCHEDULES,
+  COLLECTIONS.SCHEDULE_VERSIONS,
   COLLECTIONS.TODOS,
   COLLECTIONS.HOUSE_COACH_SHIFTS,
   COLLECTIONS.CLIENTS,
@@ -37,6 +38,7 @@ export const RESET_COLLECTIONS = [
 /** 초기화로 삭제되는 컬렉션의 사용자 표시 라벨. UI 목록은 이 맵에서 파생해 실제 삭제 대상과 어긋나지 않게 한다. */
 export const RESET_COLLECTION_LABELS: Record<(typeof RESET_COLLECTIONS)[number], string> = {
   [COLLECTIONS.SCHEDULES]: "모든 근무 일정",
+  [COLLECTIONS.SCHEDULE_VERSIONS]: "달력 갱신 신호",
   [COLLECTIONS.TODOS]: "모든 일정(Todo)",
   [COLLECTIONS.HOUSE_COACH_SHIFTS]: "모든 주거코치 근무",
   [COLLECTIONS.CLIENTS]: "모든 대상자 정보",

@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-08-25 (바우처 현황 표 통일 · 달력 다중 선택 · 패턴 부분 적용)
+> 마지막 업데이트: 2026-08-26 (Firestore 읽기 4·5차 최적화 · 주거코치 열람 축소)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -48,8 +48,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-08-25): lint · tsc · vitest **81 files / 638 tests** · build ·
-test:rules 36 · test:integration 14 · test:e2e:emulator 9 · diff check 전부 통과.
+최신 검증(2026-08-26): lint · tsc · vitest **89 files / 710 tests** · build ·
+test:rules 42 · test:integration 17 · test:e2e:emulator 9 · diff check 전부 통과.
 
 ## 기술 스택
 
@@ -95,6 +95,8 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
+| `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명) |
+| `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건 (주거코치의 유일한 대상자 경로) |
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
 | `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화 |
@@ -108,7 +110,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 ## 읽기 예산 (Spark 무료 한도)
 
 읽기 50,000/일이 이 앱의 실질적 설계 제약이다. 사용자 수가 아니라 **동작 1회당 읽기**가
-비용을 정하고, 그것이 역할별 인원만큼 곱해진다. 지켜야 할 규칙 셋:
+비용을 정하고, 그것이 역할별 인원만큼 곱해진다. 지켜야 할 규칙 넷:
 
 1. **화면에 그리지 않는 것은 구독하지 않는다.** 달력은 대상자를 고르기 전에 근무를 한 건도
    그리지 않는다 — 그래서 `getCalendarClientScope`는 `null`(무스코프)을 절대 반환하지 않는다.
@@ -119,6 +121,14 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 3. **전원이 똑같이 읽는 데이터는 문서 1건으로 접는다**(공휴일·인력 디렉터리).
    그리고 **캐시 무효화 입도를 소비 단위에 맞춘다** — 조직 단위 버전으로 게이팅하면
    누가 어디서 1건만 저장해도 전원의 캐시가 식어 상시 콜드가 된다.
+4. **화면에 그리는 데이터인데도 많으면, 실시간과 payload를 분리한다.** 낱개 리스너를 쓰는 한
+   문서 1건 = 1 읽기라 스코프로는 더 못 줄인다. 무거운 payload는 서버 집계 캐시로 받고
+   실시간으로는 "바뀌었다"는 **신호만** 듣는다(`scheduleVersions`). 담당 15명 월 근무가
+   ≈900건 → ≈45건이 된 방식이다.
+
+일일 총합의 최대 항목은 이제 **저장 경로의 검증 조회**(≈40%)다. 세션 읽기를 더 깎아도
+총합은 그 아래로 내려가지 않는다 — 다만 지금 한도의 절반이라 시급하지 않고, 이 경로는
+과거 버그 4건이 전부 나온 곳이라 함부로 줄이면 안 된다.
 
 `npm run measure:read-budget`가 일일 총합을 게이트한다. 상세는
 `docs/deployment/firestore-free-tier-optimization.md`.
@@ -131,16 +141,27 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 - 대상자 CRUD·한도 수정은 `/api/clients`로만. staff는 담당 대상자의 서비스 설정 필드만 수정 가능.
 - `users` list는 활성 worker/coach 디렉터리 조회로 축소.
 - `scheduleScenarios` 읽기는 **admin이거나 `ownerId == uid`**일 때만.
+- ⚠️ **주거코치(coach)는 `clients`·`schedules`·`todos`에 접근할 수 없습니다** — `get`도
+  `list`도 안 됩니다. 규칙은 "검색으로 찾았는지"를 판단할 수 없으므로, "검색으로만 열람"은
+  **열거를 막고 서버 경계(`/api/clients/search`·`/api/schedules/by-clients`)를 거치게**
+  하는 방식으로 강제합니다. 단건 `get`까지 막는 이유는 검색이 준 id로 대상자 문서를 통째로
+  읽으면 바우처·장기요양 금액이 노출되기 때문입니다. coach가 유지하는 것은
+  `houseCoachShifts`·`directories/workers`·`holidayIndex`·`settings/houseCoachConfig` 등
+  대상자 정보가 아닌 데이터뿐입니다.
+- ⚠️ **`directories/{id}`는 `id == "workers"`로 못 박혀 있습니다.** 같은 컬렉션의
+  `directories/clients`(검색용 요약)에는 센터 전 대상자의 이름·팀이 들어 있어, 와일드카드로
+  열면 `clients`의 담당 ∪ 팀 스코프와 coach의 검색 경계가 한 번에 무너집니다.
+  파생 요약을 추가할 때는 **문서마다 읽기 범위를 명시**하세요.
 - ⚠️ Firestore는 목록 쿼리에서 **한 문서라도** 규칙에 걸리면 쿼리 전체를 거부합니다.
   staff용 조회에는 반드시 권한 스코프(`getValidationClientScope`)를 겁니다.
-- 테스트: `tests/firestore/firestore.rules.test.ts` (32 tests).
+- 테스트: `tests/firestore/firestore.rules.test.ts` (42 tests).
 
 ## 데이터 모델 요약
 
 주요 컬렉션: `users`, `clients`, `schedules`, `todos`, `houseCoachShifts`, `patterns`,
 `holidays`, `settings`, `unitPrices`, `monthlyRates`, `staffAttendance`, `auditLogs`,
-`scheduleScenarios`, `reportCache`, `reportSources`, `scheduleMutationLocks`,
-`scheduleMutationRateLimits`.
+`scheduleScenarios`, `reportCache`, `reportSources`, `scheduleVersions`,
+`scheduleMutationLocks`, `scheduleMutationRateLimits`.
 
 **파생 요약 문서**(원본 쓰기와 **같은 batch/transaction**에서 갱신 — 따로 두면 어긋난다):
 `holidayIndex/{YYYY}`(공휴일 연 1건), `directories/workers`(활성 지원인력·주거코치 1건).
@@ -149,9 +170,20 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 표시(`complete`)는 전체 재작성만 찍고, 읽는 쪽은 표시가 없으면(조각이거나 없으면) 원본으로
 **폴백**한다. 백필은 앱이 자동으로 한다 — 조각·누락을 감지하면 `POST /api/directories/rebuild`로
 재생성하고 폴백이 스스로 풀린다(운영자가 할 일은 rules 배포뿐).
+`directories/clients`(대상자 이름·팀 1건)는 **서버 전용**이다 — 검색 API만 읽는다.
 `reportCaches/workerMonth-{uid}-{YYYY-MM}`는 지원인력 본인 월 근무 캐시로,
 `reportSources/schedulesWorker-{uid}-{YYYY-MM}` 버전으로만 무효화된다 —
 **다른 사람 근무가 저장돼도 히트를 유지한다**(이게 이 분할의 핵심이다).
+`reportCaches/clientMonth-{clientId}-{YYYY-MM}`는 같은 원리의 대상자 축으로,
+`reportSources/schedulesClient-{clientId}-{YYYY-MM}` 버전으로 게이팅한다.
+
+**`scheduleVersions/{clientId}`**는 달력이 실시간으로 듣는 dirty 신호다(payload 없음).
+무거운 월 근무는 위 캐시로 받고 여기서는 "이 대상자가 바뀌었다"만 흘린다 — 담당 15명을
+펼쳐도 실시간 구독이 문서 15건이다. ⚠️ 신호는 **대상자 단위(월 무관)**, 캐시 게이트는
+**월 단위**로 일부러 다르다: 신호는 rules가 단순해야 하고(`in` 하나로 15명), 게이트는 다른
+달 저장이 이 달 캐시를 깨지 않아야 한다. 신호 증가는 반드시 원본 쓰기와 **같은
+transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱신되지 않는 상태가 생긴다.
+저장 항목뿐 아니라 **수정 전 문서와 가산 재배분으로 바뀐 형제의 대상자**도 포함해야 한다.
 
 역할 값은 `admin`·`staff`·`coach`·`worker`입니다(예전 문서의 `houseCoach` 표기는 쓰지 않습니다).
 
@@ -227,13 +259,10 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 3. 마이그레이션 스크립트의 `.js` 미러 제거(tsx 러너 도입).
 4. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.
 5. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`.
-6. `PatternList`가 admin 분기에서 `clients`·`patterns`를 무필터 구독하는데 patterns 탭은
-   staff에게도 열려 있다 → rules상 staff에게 쿼리 전체가 거부될 수 있다(확인 필요).
-   `ClientList`의 `subscribeClientsForUser` 방식이 정답이다.
-7. **사회복지사·관리자가 대상자 여러 명의 한 달을 펼치는 조회**가 남은 최대 비용이다.
-   (admin·coach의 무필터 월 구독은 4차에서 없앴다 — 달력은 대상자를 고르기 전에 근무를
-   그리지 않으므로 아예 읽지 않는다.) 남은 비용은 `여는 대상자 수 × 대상자당 월 근무`에
-   정확히 비례하고, **화면에 실제로 그리는 데이터**라 스코프로는 더 줄일 수 없다.
-   팀 단위(3~8명)면 한도 안이고 담당 15명을 전부 펼치면 넘는다.
-   다음 단계 2안(대상자별 월 캐시 / 캐시 + 라이브 dirty 신호)은
-   `docs/deployment/firestore-free-tier-optimization.md` 4차 절 §남은 항목에 있다.
+6. **저장 경로의 검증 조회가 이제 일일 읽기의 최대 항목이다**(≈40%). 세션 읽기를 더 깎아도
+   총합은 그 아래로 안 내려간다. 다만 현재 한도의 절반이라 시급하지 않고, 겹침·한도 판정의
+   정확성과 직결돼 스코프로 줄이면 사고가 난다(과거 버그 4건이 전부 이 경로다).
+   손댄다면 판정 자체를 서버 캐시로 접는 방향이어야 한다.
+7. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
+   유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.
+   대상자 수가 더 늘면 재검토한다.

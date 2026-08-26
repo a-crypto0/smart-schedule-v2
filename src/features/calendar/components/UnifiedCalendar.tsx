@@ -26,7 +26,7 @@ import { toggleTodoDone } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
 import { getCalendarSelectAllClientIds, isAssignedToClient } from "@/domain/access/permissions";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
-import { canEditScheduling, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
+import { canEditScheduling, hasAnyRole, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 import { hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
 import { ServiceLegend } from "./ServiceLegend";
 import { WorkerLegend } from "./WorkerLegend";
@@ -106,18 +106,17 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   } = useCalendarPreferences({ user, isWorkerOnly });
   // 데이터 구독 계층(월 데이터·디렉터리·공휴일·패턴·이월 히스토리)은 훅으로 분리
   const {
-    schedules, todos, coachShifts, coachConfig, clients, workers, coaches,
+    schedules, todos, coachShifts, coachConfig, clients, workers, coaches, searchClients,
     holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules, historicalLoadFailed,
   } = useCalendarData(
     user, year, month, selectedClientIds,
-    // 이월 히스토리·주거코치 근무는 소비처(현황·바우처 제안·패턴 적용 / 코치 레이어)가 열렸을
-    // 때만 읽는다. 패턴 적용은 배정(월 한도 + 이월)까지 봐야 "되는 날까지"를 판정할 수 있다.
+    // 이월 히스토리·주거코치 근무는 소비처(현황·바우처·패턴 적용 / 코치 레이어)가 열렸을 때만 읽는다.
     showSummaryPanel || showVoucherFillPanel || showPatternPanel, layers.coach,
   );
   const canWrite = canEditScheduling(user);
   // 저장 전 검증 조회에 쓰는 대상자 스코프 — 달력 필터가 아니라 rules 읽기 범위를 따른다.
   const validationScope = useValidationClientScope(user, clients);
-  const canViewCenterWideTodos = isCenterViewer(user);
+  const canViewCenterWideTodos = hasAnyRole(user, ["admin", "staff"]); // 주거코치는 할일을 보지 않는다
   // 세션 실행취소 스택(수정 되돌리기) — 로직은 useUndoStack로 분리(동작 불변).
   const { undoCount, undoing, pushUndo, handleUndo } = useUndoStack({
     user,
@@ -386,6 +385,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         clientSelectAllLabel={isStaffSelectAll ? "담당 대상자 전체 선택" : "전체 대상자 선택"}
         isWorkerOnly={isWorkerOnly}
         canFilterWorkers={isCenterViewer(user)}
+        onSearchClients={searchClients}
         showLegend={showLegend}
         colorBy={colorBy}
         onClientChange={setFilterClients}

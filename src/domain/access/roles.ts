@@ -45,10 +45,13 @@ export function primaryRole(user: RoleBearer): UserRole | undefined {
 /** 근무/할일/패턴 등 운영 데이터를 생성·수정할 수 있는가 (admin 또는 staff) */
 export const canEditScheduling = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "staff"]);
 /**
- * 센터 전체 클라이언트/근무/할일을 조회할 수 있는가 (admin/coach).
- * 사회복지사(staff)는 담당 대상자만 조회하므로 제외한다 — 담당 여부는 assignedStaffIds로 판정.
+ * 센터 전체 클라이언트/근무/할일을 조회할 수 있는가 (**admin만**).
+ *
+ * 사회복지사는 담당 ∪ 팀으로 좁혀지고, 주거코치는 대상자를 **검색으로 하나씩 열어** 볼 뿐
+ * 전체 명단을 가질 수 없다(firestore.rules에서 clients·schedules·todos 접근을 뺐다).
+ * 열람은 `/api/clients/search`·`/api/schedules/by-clients` 서버 경계를 거친다.
  */
-export const canReadAllClients = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "coach"]);
+export const canReadAllClients = (user: RoleBearer): boolean => hasRole(user, "admin");
 /**
  * worker 전용(본인 근무 중심) UI가 아닌 상급 뷰어인가 (admin/staff/coach).
  * 주거코치 근무/설정·인력 디렉터리·센터 공통 할일 등 "담당 대상자 데이터가 아닌" 조회 게이트에 쓴다.
@@ -57,6 +60,16 @@ export const canReadAllClients = (user: RoleBearer): boolean => hasAnyRole(user,
 export const isCenterViewer = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "staff", "coach"]);
 /** 계정/설정 관리 권한 (admin) */
 export const canManageAccounts = (user: RoleBearer): boolean => hasRole(user, "admin");
+/**
+ * 대상자 데이터를 **직접 읽지 못하는** 순수 주거코치인지.
+ *
+ * 주거코치는 대상자 명단을 가질 수 없다 — firestore.rules에서 `clients`·`schedules`·`todos`
+ * 접근을 뺐고, 열람은 `/api/clients/search`·`/api/schedules/by-clients` 서버 경계를 거친다.
+ * 겸직으로 admin·staff·worker를 함께 가지면 그쪽 권한으로 동작하므로 false다.
+ */
+export const isCoachOnlyUser = (user: RoleBearer): boolean =>
+  hasRole(user, "coach") && !hasAnyRole(user, ["admin", "staff", "worker"]);
+
 /** 전체 조회 권한이 없는 순수 지원인력 — 본인 근무 중심 UI(아젠다 기본, 다음 근무 강조)를 보여줄 대상 */
 export const isWorkerOnlyUser = (user: RoleBearer): boolean =>
   hasRole(user, "worker") && !isCenterViewer(user);

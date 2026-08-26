@@ -19,7 +19,8 @@ import {
   type BulkPlan,
 } from "@/domain/schedule/bulkSchedulePlan";
 import { hasRole } from "@/domain/access/roles";
-import { fetchSchedulesForRangeValidation, saveSchedulesBatch } from "@/services/schedule.service";
+import { saveSchedulesBatch } from "@/services/schedule.service";
+import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Client, Schedule, Worker } from "@/types";

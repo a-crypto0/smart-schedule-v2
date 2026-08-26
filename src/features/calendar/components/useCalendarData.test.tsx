@@ -41,6 +41,8 @@ vi.mock("@/services/holiday.service", () => ({
   buildHolidaySet: () => new Set<string>(),
 }));
 vi.mock("@/services/pattern.service", () => ({ subscribeActivePatterns: () => () => {} }));
+// 주거코치 대상자 검색은 서버 경계를 타므로 여기서는 호출 여부만 막아 둔다.
+vi.mock("@/services/client-search.service", () => ({ searchClients: async () => [] }));
 vi.mock("@/services/monthly-usage.service", () => ({ fetchMonthlyUsage: async () => [] }));
 vi.mock("react-hot-toast", () => ({
   default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),

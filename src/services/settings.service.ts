@@ -7,7 +7,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
+import { canReadAllClients, hasRole, isCoachOnlyUser } from "@/domain/access/roles";
 import {
   DIRECTORIES_COLLECTION,
   WORKER_DIRECTORY_DOC_ID,
@@ -67,7 +67,13 @@ export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Clie
     cb([]);
     return () => {};
   }
-  // admin/coach는 전체. 사회복지사는 팀(설정 시)·담당, 지원인력은 담당만.
+  // ⚠️ 주거코치는 대상자를 **구독하지 않는다.** 전체 명단을 갖지 못하게 하려고 rules에서
+  // clients 접근을 뺐고, 화면은 `/api/clients/search`로 하나씩 열어 쓴다.
+  if (isCoachOnlyUser(user)) {
+    cb([]);
+    return () => {};
+  }
+  // admin은 전체. 사회복지사는 팀(설정 시)·담당, 지원인력은 담당만.
   if (!canReadAllClients(user)) {
     return subscribeScopedClients(user, cb, "subscribeClientsForUser");
   }
@@ -79,8 +85,13 @@ export function subscribeDashboardClientsForUser(user: AppUser | null, cb: (clie
     cb([]);
     return () => {};
   }
-  // 전체 조회 권한(admin/coach)이 없으면 스코프 제한 — 사회복지사는 팀(설정 시)·담당, 지원인력은 담당.
-  if (!hasAnyRole(user, ["admin", "coach"])) {
+  // 주거코치 대시보드는 대상자 카드를 그리지 않는다(달력에서 검색으로만 연다).
+  if (isCoachOnlyUser(user)) {
+    cb([]);
+    return () => {};
+  }
+  // 전체 조회 권한(admin)이 없으면 스코프 제한 — 사회복지사는 팀(설정 시)·담당, 지원인력은 담당.
+  if (!canReadAllClients(user)) {
     return subscribeScopedClients(user, cb, "subscribeDashboardClientsForUser");
   }
   return subscribeClients(cb);

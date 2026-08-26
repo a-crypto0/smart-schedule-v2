@@ -8,7 +8,7 @@ import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
 import { CsvErrorList } from "@/components/ui/CsvErrorList";
 import { PatternModal } from "./PatternModal";
 import { subscribePatterns, togglePatternActive, savePattern } from "@/services/pattern.service";
-import { subscribeClients, subscribeWorkers } from "@/services/settings.service";
+import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/domain/access/permissions";
 import { hasRole } from "@/domain/access/roles";
@@ -37,9 +37,11 @@ export function PatternList() {
   const [showCsv, setShowCsv] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
+  // ⚠️ 무필터 `subscribeClients`를 쓰면 rules상 staff에게 **쿼리 전체가 거부된다**
+  // (Firestore는 한 문서라도 걸리면 전체를 거부한다). ClientList와 같은 스코프 구독을 쓴다.
   useEffect(() => {
-    return subscribeClients(setClients);
-  }, []);
+    return subscribeClientsForUser(user, setClients);
+  }, [user]);
 
   // clients 배열 identity가 아니라 담당 대상자 목록의 "내용"으로 재구독을 판단한다.
   // (identity를 쓰면 대상자 스냅샷마다 패턴 전량 + 인력 ~130건을 다시 읽는다.)

@@ -224,34 +224,54 @@ async function measureRoleBaselines(db, year, month) {
 }
 
 /**
- * 세션당 읽기 모델 — 4차 최적화 후의 실제 구독 구성을 실측값으로 채운다.
+ * 세션당 읽기 모델 — 5차 최적화 후의 실제 구독 구성을 실측값으로 채운다.
  *
- * 달력은 대상자를 고르기 전에 근무를 그리지 않으므로 근무·할일 읽기는 **고른 대상자 수**에
- * 비례한다(예전에는 관리자·주거코치가 월 전체를 읽고 버렸다).
+ * 달력은 대상자를 고르기 전에 근무를 그리지 않으므로 읽기는 **고른 대상자 수**에 비례한다.
+ * 다만 5차부터 그 비례상수가 "대상자당 월 근무 건수"가 아니라 **상수 몇 건**이다 —
+ * 월 근무는 `/api/schedules/by-clients`의 대상자별 캐시로 받고, 실시간은
+ * `scheduleVersions`의 신호 1건만 듣는다. 그래서 담당 15명을 펼쳐도 근무 읽기는 근무
+ * 건수와 무관해진다(예전에는 정확히 `대상자 수 × 대상자당 월 근무`였다).
  */
 function perSessionReads(baselines, clientsPerView) {
   const perClientMonth = baselines.activeClients > 0 ? baselines.monthSchedules / baselines.activeClients : 0;
   const perClientTodos = baselines.activeClients > 0 ? baselines.monthTodos / baselines.activeClients : 0;
   const viewed = Math.min(clientsPerView, baselines.activeClients);
-  const selection = Math.round((perClientMonth + perClientTodos) * viewed);
   // 공휴일 색인 2건 + 인력 디렉터리 1건 + 근무 코드 프리셋 1건.
   const REFERENCE_DOCS = 4;
   // /api/reports/monthly-usage 캐시 히트 1회(버전 14 + 캐시 13).
   const MONTHLY_USAGE_CACHE_HIT = 27;
   // /api/schedules/mine 캐시 히트(버전 3 + 캐시 1 + 담당 대상자 조회).
   const WORKER_MONTH_CACHE_HIT = 6;
+  // 대상자 월 근무 캐시 히트 — 게이트(전월·당월·익월) 3 + 캐시 payload 1.
+  const CLIENT_MONTH_CACHE_HIT = 4;
+  // 달력이 듣는 라이브 dirty 신호 — 대상자당 문서 1건(`in` 쿼리로 묶여도 과금은 문서 단위).
+  const DIRTY_SIGNAL = 1;
+  // 서버가 인가할 때 읽는 원본 clients 문서. 관리자는 전체 권한이라 조회하지 않는다.
+  const AUTHZ_PER_CLIENT = 1;
 
-  const admin = selection + baselines.activeClients + baselines.patterns.active
+  // 근무는 캐시로, 할일은 여전히 대상자별 구독이다(할일은 건수가 적어 접을 이득이 없다).
+  const selectionSchedules = (CLIENT_MONTH_CACHE_HIT + DIRTY_SIGNAL) * viewed;
+  const selectionTodos = Math.round(perClientTodos * viewed);
+
+  const admin = selectionSchedules + selectionTodos
+    + baselines.activeClients + baselines.patterns.active
     + REFERENCE_DOCS + MONTHLY_USAGE_CACHE_HIT
     // 대시보드는 오늘 하루치(관리자는 센터 전체).
     + Math.round(baselines.monthSchedules / 30);
-  const staff = selection + baselines.staffAssignedClientsP95 + REFERENCE_DOCS + MONTHLY_USAGE_CACHE_HIT
+  const staff = selectionSchedules + selectionTodos + AUTHZ_PER_CLIENT * viewed
+    + baselines.staffAssignedClientsP95 + REFERENCE_DOCS + MONTHLY_USAGE_CACHE_HIT
     + Math.round(perClientMonth * baselines.staffAssignedClientsP95 / 30);
+  // 주거코치는 대상자를 열거하지 않는다 — 본인 근무표와 참조 문서가 대부분이고,
+  // 대상자는 검색(요약 1건)으로 몇 명만 연다. 신호는 못 읽으므로 재요청은 포커스 기반이다.
+  const COACH_SEARCHES = 3;
+  const coachViewed = Math.min(viewed, 3);
+  const coach = REFERENCE_DOCS + baselines.monthCoachShifts + COACH_SEARCHES
+    + (CLIENT_MONTH_CACHE_HIT + AUTHZ_PER_CLIENT) * coachViewed;
   const worker = WORKER_MONTH_CACHE_HIT
     + Math.round(perClientTodos * Math.max(1, baselines.workerAssignedClientsP95))
     + Math.max(1, baselines.workerAssignedClientsP95) + 2;
 
-  return { admin, coach: admin, staff, worker, viewed };
+  return { admin, coach, staff, worker, viewed };
 }
 
 function measureDailyBudget(baselines, headcount, sessions, clientsPerView) {

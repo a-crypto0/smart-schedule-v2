@@ -37,8 +37,8 @@
 
 | 모듈 | 담당 | 상태 |
 | --- | --- | --- |
-| `data-*` | `services/*.service.ts` — schedule, todo, pattern, house-coach, holiday, monthly-rate, report, settings, staff-attendance, unit-price, signup, audit-log, api-client | 유지 |
-| `report-cache` | `server/cache/reportCache.ts` — 급여·자부담 캐시 버전 게이팅 | 운영 |
+| `data-*` | `services/*.service.ts` — schedule(구독·저장), schedule-queries(일회성·검증 조회), client-search, directory, todo, pattern, house-coach, holiday, monthly-rate, report, settings, staff-attendance, unit-price, signup, audit-log, api-client | 유지 |
+| `report-cache` | `server/cache/reportCache.ts` — 급여·자부담·근무자월·대상자월 캐시 버전 게이팅, `server/cache/singleFlight.ts` | 운영 |
 
 > `services`는 `@/features`·`@/components`·`@/app`·`@/server`를 import하지 않는다(경계 테스트로 강제).
 
@@ -47,7 +47,8 @@
 | 모듈 | 담당 | 상태 |
 | --- | --- | --- |
 | `api-schedules` `api-clients` `api-todos` `api-patterns` `api-house-coach-*` `api-holidays` `api-unit-prices` `api-monthly-rates` `api-staff-attendance` `api-reports-*` `api-admin-*` `api-signup` `api-setup` `api-account` `api-scenarios` `api-team-config` | `server/routes/**/*.ts`; `app/api/**/route.ts`는 재공개 어댑터 | 이주 완료 |
-| `server-schedules` | `server/schedules/scheduleTransaction.ts` — 근무 트랜잭션의 읽기·쓰기 조각(락·스코프 조회·공휴일·형제 가산 쓰기). **읽기가 쓰기보다 앞서야** 하므로 함수 이름(`read*`/`acquire*` vs `apply*`)이 호출 순서를 드러낸다 | 운영 |
+| `server-schedules` | `server/schedules/scheduleTransaction.ts` — 근무 트랜잭션의 읽기·쓰기 조각(락·스코프 조회·공휴일·형제 가산 쓰기). **읽기가 쓰기보다 앞서야** 하므로 함수 이름(`read*`/`acquire*` vs `apply*`)이 호출 순서를 드러낸다. `server/schedules/scheduleVersions.ts` — 달력 라이브 dirty 신호(원본 쓰기와 같은 transaction) | 운영 |
+| `server-directory` | `server/directory/*` — `workerDirectory`·`clientDirectory`(증분 갱신)·`rebuildDerivedDocs`(전체 재작성 = `complete` 표시). 파생 요약의 자가 치유 지점 | 운영 |
 | `server-http` | `server/http/{apiErrorResponse,jsonBody}.ts` — 표준 오류·JSON 경계 | 전체 라우트 적용 |
 | `server-firebase` | `server/firebase/{admin,firestore}.ts` — Admin SDK 단일 진입점 | 이주 완료 |
 | `server-security` | `server/security/rateLimit.ts` | 이주 완료 |
@@ -114,9 +115,9 @@
 
 | 하네스 | 위치 | 커버 |
 | --- | --- | --- |
-| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (81 files / 638 tests, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
-| 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (36, `npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한 |
-| 통합(에뮬레이터) | `tests/integration/schedules.route.test.ts` (14, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump) |
+| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (89 files / 710 tests, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
+| 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (42, `npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한(주거코치 열람 차단·`scheduleVersions`·파생 요약 포함) |
+| 통합(에뮬레이터) | `tests/integration/schedules.route.test.ts` (17, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump·대상자축 버전과 신호) |
 | e2e(에뮬레이터+인증) | `tests/e2e/calendar.emulator.spec.js` (9, `npm run test:e2e:emulator`) | 로그인·달력 렌더/뷰토글·근무 생성/삭제·staff 저장·설정 대상자탭 지연로드 |
 | CI | `.github/workflows/ci.yml` | `static`(lint·tsc·vitest·build·diff) + `emulator`(rules·integration·e2e) 2 job |
 

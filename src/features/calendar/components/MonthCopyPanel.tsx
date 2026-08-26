@@ -6,12 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
-import {
-  fetchCareCoachAnnualSchedulesForClients,
-  fetchSchedulesByDateRangeForUser,
-  fetchSchedulesForMonthValidation,
-  saveSchedulesBatch,
-} from "@/services/schedule.service";
+import { saveSchedulesBatch } from "@/services/schedule.service";
+import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesByDateRangeForUser, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Schedule, Client } from "@/types";

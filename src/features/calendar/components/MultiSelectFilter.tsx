@@ -8,6 +8,10 @@ type Item = { id: string; name: string };
  * - 버튼을 누르면 검색 입력 + 체크박스 목록이 열린다.
  * - 이름으로 좁혀서 여러 개를 체크해 필터한다(선택은 부모가 `selectedIds`로 제어).
  * 달력 툴바의 대상자/지원인력 필터에 공용으로 쓴다.
+ *
+ * `onSearch`를 주면 목록을 **서버에서** 받아온다. 주거코치처럼 전체 명단을 가질 수 없는
+ * 역할이 대상자를 하나씩 찾아 여는 경로다 — 그때는 `items`가 이미 고른 것뿐이라
+ * 결과에 선택 항목을 합쳐 보여줘야 해제할 수 있다.
  */
 export function MultiSelectFilter({
   label,
@@ -19,6 +23,7 @@ export function MultiSelectFilter({
   openSignal,
   selectAllIds,
   selectAllLabel,
+  onSearch,
 }: {
   label: string;
   items: Item[];
@@ -31,6 +36,8 @@ export function MultiSelectFilter({
   /** 전체 선택 시 적용할 범위. 생략하면 모든 항목을 선택한다. */
   selectAllIds?: string[];
   selectAllLabel?: string;
+  /** 주면 목록을 서버에서 받는다(전체 명단을 가질 수 없는 역할용). */
+  onSearch?: (query: string) => Promise<Item[]>;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -47,10 +54,33 @@ export function MultiSelectFilter({
     && selectedIds.length === selectableIds.length
     && selectableIds.every((id) => selectedSet.has(id));
 
+  const [remote, setRemote] = useState<Item[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  // 서버 검색 모드 — 입력이 멈춘 뒤에만 요청한다(타자마다 부르지 않는다).
+  useEffect(() => {
+    if (!onSearch) return;
+    const q = query.trim();
+    if (q.length === 0) { setRemote([]); setSearching(false); return; }
+    setSearching(true);
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      onSearch(q)
+        .then((found) => { if (!cancelled) setRemote(found); })
+        .catch(() => { if (!cancelled) setRemote([]); })
+        .finally(() => { if (!cancelled) setSearching(false); });
+    }, 250);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [onSearch, query]);
+
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? items.filter((i) => i.name.toLowerCase().includes(q)) : items;
-  }, [items, query]);
+    if (!onSearch) return q ? items.filter((i) => i.name.toLowerCase().includes(q)) : items;
+    // 이미 고른 항목은 검색어와 무관하게 남겨야 체크를 풀 수 있다.
+    const byId = new Map(items.map((item) => [item.id, item]));
+    for (const item of remote) byId.set(item.id, item);
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  }, [items, onSearch, query, remote]);
 
   useEffect(() => {
     if (!open) return;
@@ -116,7 +146,11 @@ export function MultiSelectFilter({
           </div>
           <ul id={listId} className="max-h-64 overflow-auto py-1 custom-scrollbar">
             {results.length === 0 ? (
-              <li className="px-3 py-2 text-xs text-muted-foreground">검색 결과가 없습니다</li>
+              <li className="px-3 py-2 text-xs text-muted-foreground">
+                {onSearch && searching ? "검색 중…"
+                  : onSearch && query.trim().length === 0 ? "이름을 입력해 대상자를 찾으세요"
+                    : "검색 결과가 없습니다"}
+              </li>
             ) : (
               results.map((i) => {
                 const checked = selectedSet.has(i.id);
@@ -136,7 +170,19 @@ export function MultiSelectFilter({
               })
             )}
           </ul>
-          {selectableIds.length > 0 && (
+          {/* 서버 검색 모드는 전체를 알 수 없어 "전체 선택"이 없다 — 해제만 남긴다. */}
+          {onSearch && selectedIds.length > 0 && (
+            <div className="border-t border-border p-2">
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="min-h-8 w-full rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                전체 해제 ({selectedIds.length})
+              </button>
+            </div>
+          )}
+          {!onSearch && selectableIds.length > 0 && (
             <div className="flex gap-2 border-t border-border p-2">
               <button
                 type="button"

@@ -62,6 +62,7 @@ function makeFakeDb(seed: Record<string, Record<string, unknown>>): { db: Firest
 }
 
 const COMPLETE_DIRECTORY = { entries: {}, complete: true };
+const COMPLETE_CLIENT_DIRECTORY = { entries: {}, complete: true };
 const COMPLETE_INDEX = { dates: {}, complete: true };
 
 describe("rebuildDerivedDocs", () => {
@@ -71,10 +72,11 @@ describe("rebuildDerivedDocs", () => {
   it("이미 완전하면 원본을 한 번도 읽지 않는다 (비용 상한)", async () => {
     const { db, state } = makeFakeDb({
       "directories/workers": COMPLETE_DIRECTORY,
+      "directories/clients": COMPLETE_CLIENT_DIRECTORY,
       "holidayIndex/2026": COMPLETE_INDEX,
     });
     const result = await rebuildDerivedDocs(db, { currentYear: 2026 });
-    expect(result).toEqual({ workerDirectory: false, holidayIndex: false });
+    expect(result).toEqual({ workerDirectory: false, clientDirectory: false, holidayIndex: false });
     expect(state.sourceReads).toEqual([]);
     expect(state.writes.size).toBe(0);
   });
@@ -83,6 +85,8 @@ describe("rebuildDerivedDocs", () => {
     const { db, state } = makeFakeDb({
       // 증분 갱신이 만든 조각 — 표시가 없다.
       "directories/workers": { entries: { w1: { name: "가", roles: ["worker"] } } },
+      "directories/clients": { entries: { c1: { name: "대상자" } } },
+      "clients/c1": { name: "대상자", isActive: true },
       "holidayIndex/2026": { dates: { "2026-01-01": "신정" } },
       "users/w1": { name: "가", roles: ["worker"], isActive: true },
       "users/w2": { name: "나", roles: ["coach"], isActive: true },
@@ -91,8 +95,13 @@ describe("rebuildDerivedDocs", () => {
       "holidays/2026-05-01": { name: "근로자의날" },
     });
     const result = await rebuildDerivedDocs(db, { currentYear: 2026 });
-    expect(result).toEqual({ workerDirectory: true, holidayIndex: true });
-    expect(state.sourceReads.sort()).toEqual(["holidays", "users"]);
+    expect(result).toEqual({ workerDirectory: true, clientDirectory: true, holidayIndex: true });
+    expect(state.sourceReads.sort()).toEqual(["clients", "holidays", "users"]);
+
+    // 대상자 요약에는 이름·팀만 담는다 — 금액·바우처는 검색 결과로 나가지 않는다.
+    const clientDirectory = state.writes.get("directories/clients")!;
+    expect(clientDirectory.complete).toBe(true);
+    expect(clientDirectory.entries).toEqual({ c1: { name: "대상자" } });
 
     const directory = state.writes.get("directories/workers")!;
     expect(directory.complete).toBe(true);
@@ -129,11 +138,12 @@ describe("rebuildDerivedDocs", () => {
   it("force는 완전한 문서도 다시 만든다 (원본을 직접 편집해 어긋났을 때의 복구)", async () => {
     const { db, state } = makeFakeDb({
       "directories/workers": COMPLETE_DIRECTORY,
+      "directories/clients": COMPLETE_CLIENT_DIRECTORY,
       "holidayIndex/2026": COMPLETE_INDEX,
       "users/w1": { name: "가", roles: ["worker"], isActive: true },
     });
     const result = await rebuildDerivedDocs(db, { force: true, currentYear: 2026 });
-    expect(result).toEqual({ workerDirectory: true, holidayIndex: true });
+    expect(result).toEqual({ workerDirectory: true, clientDirectory: true, holidayIndex: true });
     expect(Object.keys(state.writes.get("directories/workers")!.entries as object)).toEqual(["w1"]);
   });
 });

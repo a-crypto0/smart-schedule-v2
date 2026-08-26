@@ -89,7 +89,7 @@ async function countAudit(action: string) {
 const COLLECTIONS = [
   "schedules", "clients", "users", "holidays", "auditLogs",
   "scheduleMutationLocks", "scheduleMutationRateLimits", "reportSources",
-  "houseCoachShifts",
+  "houseCoachShifts", "scheduleVersions",
 ];
 
 async function seedCoachShift(id: string, fields: Record<string, unknown>) {
@@ -101,6 +101,11 @@ async function seedCoachShift(id: string, fields: Record<string, unknown>) {
 async function reportSourceIds(): Promise<string[]> {
   const snap = await db().collection("reportSources").get();
   return snap.docs.map((d) => d.id).sort();
+}
+
+async function scheduleVersionOf(clientId: string): Promise<number | undefined> {
+  const snap = await db().collection("scheduleVersions").doc(clientId).get();
+  return snap.data()?.version as number | undefined;
 }
 
 async function clearAll() {
@@ -129,7 +134,7 @@ describe("POST /api/schedules — 생성", () => {
       date: "2026-06-01", clientId: "c1", service: "활동지원",
       workerId: "w1", startTime: "09:00", endTime: "12:00", note: "메모",
     }]);
-    expect(r.body).toEqual({ success: true });
+    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"] });
 
     const rows = await listSchedules();
     expect(rows).toHaveLength(1);
@@ -158,7 +163,7 @@ describe("POST /api/schedules — 수정", () => {
 
     shared.editor = { uid: "staff-1", name: "복지사", role: "staff" }; // 담당 staff
     const r = await post([{ id: created.id, date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "13:00", endTime: "15:00", note: "v2" }]);
-    expect(r.body).toEqual({ success: true });
+    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"] });
 
     const rows = await listSchedules();
     expect(rows).toHaveLength(1);
@@ -190,7 +195,7 @@ describe("POST /api/schedules — 겹침·권한", () => {
     await seedClient("c2", { assignedStaffIds: ["w2", "staff-1"] });
     await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
     const r = await post([{ date: "2026-06-01", clientId: "c2", service: "활동지원", workerId: "w2", startTime: "09:00", endTime: "12:00", note: "" }]);
-    expect(r.body).toEqual({ success: true });
+    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"] });
     expect(await listSchedules()).toHaveLength(2);
   });
 
@@ -207,7 +212,7 @@ describe("DELETE /api/schedules", () => {
     await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
     const [created] = await listSchedules();
     const r = await del([created.id]);
-    expect(r.body).toEqual({ success: true });
+    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"] });
     expect(await listSchedules()).toHaveLength(0);
     expect(await countAudit("schedule.delete")).toBe(1);
   });
@@ -326,6 +331,48 @@ describe("자정 분할 가산 — 형제 재배분의 조회 범위", () => {
   });
 });
 
+describe("대상자 축 캐시 게이트와 라이브 신호", () => {
+  it("저장한 대상자만 버전·신호를 올린다 — 남의 저장이 내 캐시를 깨면 상시 콜드가 된다", async () => {
+    await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+
+    expect(await reportSourceIds()).toContain("schedulesClient-c1-2026-06");
+    expect(await reportSourceIds()).not.toContain("schedulesClient-c2-2026-06");
+    expect(await scheduleVersionOf("c1")).toBe(1);
+    expect(await scheduleVersionOf("c2")).toBeUndefined();
+
+    // 같은 대상자를 한 번 더 저장하면 신호가 또 올라 구독자가 재요청한다.
+    await post([{ date: "2026-06-02", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    expect(await scheduleVersionOf("c1")).toBe(2);
+    // 다른 달 저장은 그 달 게이트만 만든다 — 6월 캐시는 살아 있어야 한다.
+    expect(await reportSourceIds()).toContain("schedulesClient-c1-2026-06");
+  });
+
+  it("삭제도 그 대상자의 버전·신호를 올린다", async () => {
+    await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    const [created] = await listSchedules();
+    await db().collection("reportSources").doc("schedulesClient-c1-2026-06").delete();
+
+    await del([created.id]);
+
+    expect(await reportSourceIds()).toContain("schedulesClient-c1-2026-06");
+    expect(await scheduleVersionOf("c1")).toBe(2);
+  });
+
+  it("가산 재배분으로 바뀐 형제의 대상자도 신호를 받는다", async () => {
+    // 재배분은 저장 항목이 아닌 문서를 고친다 — 그 대상자를 빼면 화면이 옛 가산을 계속 그린다.
+    await seedClient("sib-c", { assignedStaffIds: ["w1", "staff-1"] });
+    await post([{ date: "2026-06-05", clientId: "sib-c", service: "자부담", workerId: "w1", startTime: "09:00", endTime: "17:00", note: "" }]);
+    await seedHoliday("2026-06-05");
+    const before = await scheduleVersionOf("sib-c");
+
+    // 같은 근무자·같은 날에 활동지원(c1)을 넣으면 캡을 우선 가져가 sib-c의 가산이 줄어든다.
+    await post([{ date: "2026-06-05", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "18:00", endTime: "22:00", note: "" }]);
+
+    expect(await scheduleVersionOf("c1")).toBe(1);
+    expect(await scheduleVersionOf("sib-c")).toBeGreaterThan(before!);
+  });
+});
+
 describe("겸직(주거코치+지원인력) 교차 검사", () => {
   it("주휴·연차 마커는 근무 겹침으로 보지 않는다", async () => {
     // 마커는 시간 없는 하루 기록이라 00:00~00:00으로 저장된다.
@@ -340,7 +387,7 @@ describe("겸직(주거코치+지원인력) 교차 검사", () => {
       workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true,
     }]);
 
-    expect(r.body).toEqual({ success: true });
+    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"] });
     expect(await listSchedules()).toHaveLength(1);
   });
 
