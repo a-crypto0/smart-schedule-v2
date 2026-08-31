@@ -10,7 +10,8 @@
 //     남겨두면 예전 한도가 계속 적용된다.
 //  ② 활동지원 월 한도는 직접 입력이 아니라 **복지부+서울시+지역구 합계**로 정해진다.
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
-import type { Client } from "@/types";
+import { findWeeklyWindowIssues } from "@/domain/schedule/availability";
+import type { Client, WeeklyWindows } from "@/types";
 
 export interface ClientEditorFormValues {
   /** 활동지원 바우처 재원별 시간 (문자열 입력 그대로) */
@@ -29,6 +30,10 @@ export interface ClientEditorFormValues {
   /** 그 밖의 서비스별 한도(시니어는 회차) */
   limits: Record<string, string>;
   careCoachAnnual: string;
+  /** 이용 가능 시간대. undefined = 미설정(제약 없음)이며, 저장 시 키를 지운다. */
+  availableWindows: WeeklyWindows | undefined;
+  /** 1회 이용시간(h) 문자열. 빈 칸이면 패턴·이력에서 유추한다. */
+  defaultSessionHours: string;
   team: string;
   assignedStaffIds: string[];
   /** 담당자 배정과 팀은 관리자만 바꿀 수 있다(서버도 같은 기준으로 거부한다). */
@@ -119,6 +124,15 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues): ClientEdi
   const holidayExtraN = parseHours(form.holidayExtraHours);
   if (isInvalidNumber(holidayExtraN)) errors["holidayExtra"] = "올바른 시간을 입력해주세요.";
 
+  const sessionHoursN = parseHours(form.defaultSessionHours);
+  if (sessionHoursN !== undefined && (Number.isNaN(sessionHoursN) || sessionHoursN <= 0 || sessionHoursN > 24)) {
+    errors["defaultSessionHours"] = "0보다 크고 24 이하인 시간을 입력해주세요.";
+  }
+  // 시간대 검증은 서버와 같은 함수를 쓴다 — 두 벌로 두면 화면은 통과하고 저장만 실패한다.
+  if (findWeeklyWindowIssues(form.availableWindows).length > 0) {
+    errors["availableWindows"] = "시간대를 확인해주세요.";
+  }
+
   if (Object.keys(errors).length > 0) return { errors, updates: {}, deleteFields: [] };
 
   // ① 빈 칸 = 삭제. 값이 있으면 updates, 없으면 deleteFields로 보낸다.
@@ -143,6 +157,14 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues): ClientEdi
   put("장기요양Grade", form.ltcGrade || undefined);
   put("장기요양MonthlyAmount", ltcAmountN);
   put("돌봄코치AnnualLimit", annualN);
+  // 요일이 하나도 없는 빈 객체는 "전 요일 불가"라 사용자가 의도한 값이 아니다 — 미설정으로 되돌린다.
+  put(
+    "availableWindows",
+    form.availableWindows && Object.keys(form.availableWindows).length > 0
+      ? form.availableWindows
+      : undefined,
+  );
+  put("defaultSessionHours", sessionHoursN);
 
   return { errors, updates, deleteFields };
 }

@@ -11,6 +11,7 @@ const PatternList = dynamic(() => import("@/features/settings/components/Pattern
 const HolidayPanel = dynamic(() => import("@/features/settings/components/HolidayPanel").then((module) => module.HolidayPanel), { ssr: false });
 const RateTablePanel = dynamic(() => import("@/features/settings/components/RateTablePanel").then((module) => module.RateTablePanel), { ssr: false });
 const AuditLogPanel = dynamic(() => import("@/features/settings/components/AuditLogPanel").then((module) => module.AuditLogPanel), { ssr: false });
+const WorkerAvailabilityPanel = dynamic(() => import("@/features/settings/components/WorkerAvailabilityPanel").then((module) => module.WorkerAvailabilityPanel), { ssr: false });
 const StaffAttendancePanel = dynamic(() => import("@/features/settings/components/StaffAttendancePanel").then((module) => module.StaffAttendancePanel), { ssr: false });
 const HouseCoachRosterPanel = dynamic(() => import("@/features/settings/components/HouseCoachRosterPanel").then((module) => module.HouseCoachRosterPanel), { ssr: false });
 const PayrollPanel = dynamic(() => import("@/features/settings/components/PayrollPanel").then((module) => module.PayrollPanel), { ssr: false });
@@ -25,6 +26,7 @@ export function SettingsPanel({ tab, onNavigate }: { tab: SettingsTabKey; onNavi
     case "coach-roster": return <HouseCoachRosterPanel />;
     case "rates": return <RateTablePanel />;
     case "attendance": return <StaffAttendancePanel />;
+    case "availability": return <WorkerAvailabilityPanel />;
     case "payroll": return <PayrollPanel />;
     case "selfpay": return <SelfPayPanel />;
     case "holidays": return <HolidayPanel />;

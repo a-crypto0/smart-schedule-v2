@@ -21,6 +21,8 @@ import type {
   ScenarioAuditLog,
   ScheduleAuditAction,
   SettingsAuditLog,
+  WorkerAvailabilityAuditAction,
+  WorkerAvailabilityAuditLog,
   StaffAttendanceAuditAction,
   StaffAttendanceAuditLog,
   TodoAuditAction,
@@ -336,6 +338,40 @@ export function buildHouseCoachConfigAuditLog({
       key: "houseCoachConfig",
       presetCount,
       coachParamCount,
+    },
+  };
+}
+
+/**
+ * 지원인력 가용성 변경 로그.
+ * ⚠️ 불가 사유(reason)와 날짜 목록은 담지 않는다 — 감사 로그는 2년 보관에 admin 열람이라,
+ * 건강 관련 사유가 그대로 쌓이면 안 된다. "언제 누가 몇 건으로 바꿨나"까지만 남긴다.
+ */
+export function buildWorkerAvailabilityAuditLog({
+  action,
+  actor,
+  workerId,
+  monthKey,
+  blockCount,
+  weekdayCount,
+  timestamp,
+}: {
+  action: WorkerAvailabilityAuditAction;
+  actor: AuditActor;
+  workerId: string;
+  monthKey?: string;
+  blockCount?: number;
+  weekdayCount?: number;
+  timestamp: string;
+}): WorkerAvailabilityAuditLog {
+  return {
+    ...auditEnvelope(action, actor, monthKey ?? "weekly", timestamp),
+    resource: "workerAvailability",
+    summary: {
+      workerId,
+      ...(monthKey !== undefined && { monthKey }),
+      ...(blockCount !== undefined && { blockCount }),
+      ...(weekdayCount !== undefined && { weekdayCount }),
     },
   };
 }

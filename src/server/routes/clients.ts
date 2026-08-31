@@ -41,6 +41,8 @@ function buildCreatePayload(data: Partial<Client>, now: string): Omit<Client, "i
     ...(data.시니어SessionLimit !== undefined && { 시니어SessionLimit: data.시니어SessionLimit }),
     ...(data.splitBonusAtMidnight !== undefined && { splitBonusAtMidnight: data.splitBonusAtMidnight }),
     ...(data.team !== undefined && { team: data.team }),
+    ...(data.availableWindows !== undefined && { availableWindows: data.availableWindows }),
+    ...(data.defaultSessionHours !== undefined && { defaultSessionHours: data.defaultSessionHours }),
   };
 }
 

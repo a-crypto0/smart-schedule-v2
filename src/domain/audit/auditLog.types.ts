@@ -18,6 +18,9 @@ export type StaffAttendanceAuditAction =
   | "staffAttendance.update"
   | "staffAttendance.delete";
 export type HolidayAuditAction = "holiday.upsert" | "holiday.delete";
+export type WorkerAvailabilityAuditAction =
+  | "workerAvailability.month.update"
+  | "workerAvailability.weekly.update";
 export type SettingsAuditAction =
   | "settings.holidayApiKey.update"
   | "settings.houseCoachConfig.update"
@@ -44,6 +47,7 @@ export type AuditAction =
   | MonthlyRateAuditAction
   | StaffAttendanceAuditAction
   | HolidayAuditAction
+  | WorkerAvailabilityAuditAction
   | SettingsAuditAction
   | UserAdminAuditAction
   | SystemAdminAuditAction
@@ -199,6 +203,22 @@ export interface HolidayAuditLog extends AuditLogBase {
   };
 }
 
+// 지원인력 가용성 변경. ⚠️ 불가 사유(reason)는 남기지 않는다 — 감사 로그는 admin이 읽는
+// 장기 보관 기록이라, 건강 관련 사유가 그대로 쌓이면 안 된다. 몇 건이 되었는지만 남긴다.
+export interface WorkerAvailabilityAuditLog extends AuditLogBase {
+  action: WorkerAvailabilityAuditAction;
+  resource: "workerAvailability";
+  summary: {
+    workerId: string;
+    /** 월별 갱신일 때만. "YYYY-MM" */
+    monthKey?: string;
+    /** 저장 후 남은 근무 불가 건수 (월별) */
+    blockCount?: number;
+    /** 저장 후 설정된 요일 수 (상시) */
+    weekdayCount?: number;
+  };
+}
+
 export interface SettingsAuditLog extends AuditLogBase {
   action: SettingsAuditAction;
   resource: "settings";
@@ -266,6 +286,7 @@ export type AuditLog =
   | MonthlyRateAuditLog
   | StaffAttendanceAuditLog
   | HolidayAuditLog
+  | WorkerAvailabilityAuditLog
   | SettingsAuditLog
   | UserAdminAuditLog
   | DataResetAuditLog

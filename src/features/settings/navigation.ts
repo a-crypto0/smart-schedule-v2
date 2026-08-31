@@ -6,6 +6,7 @@ export const SETTINGS_TABS = [
   { key: "coach-roster", label: "주거코치 근무표", icon: "calendar", adminOnly: true },
   { key: "rates", label: "단가표", icon: "finance", adminOnly: true },
   { key: "attendance", label: "근태", icon: "people", adminOnly: true },
+  { key: "availability", label: "가용성", icon: "people", adminOnly: false },
   { key: "payroll", label: "급여", icon: "finance", adminOnly: true },
   { key: "selfpay", label: "자부담", icon: "finance", adminOnly: true },
   { key: "holidays", label: "공휴일", icon: "calendar", adminOnly: true },
@@ -22,7 +23,7 @@ export const SETTINGS_TAB_BY_KEY = Object.fromEntries(
 
 export const SETTINGS_GROUPS: { label: string; description: string; items: SettingsTabKey[] }[] = [
   { label: "운영", description: "서비스 운영 기준", items: ["clients", "patterns", "coach-roster", "holidays"] },
-  { label: "인사", description: "계정과 근태", items: ["accounts", "attendance"] },
+  { label: "인사", description: "계정과 근태·가용성", items: ["accounts", "attendance", "availability"] },
   { label: "정산", description: "급여와 비용", items: ["payroll", "selfpay", "rates"] },
   { label: "시스템", description: "데이터와 변경 이력", items: ["data", "audit"] },
 ];

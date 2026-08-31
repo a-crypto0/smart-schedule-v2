@@ -17,6 +17,8 @@ const form = (over: Partial<ClientEditorFormValues> = {}): ClientEditorFormValue
   ltcLimits: {},
   limits: {},
   careCoachAnnual: "",
+  availableWindows: undefined,
+  defaultSessionHours: "",
   team: "",
   assignedStaffIds: [],
   isAdmin: true,
@@ -98,5 +100,39 @@ describe("buildClientEditorUpdate", () => {
   it("keeps splitBonusAtMidnight as a true-or-absent flag", () => {
     expect(buildClientEditorUpdate(form({ splitBonusAtMidnight: true })).updates.splitBonusAtMidnight).toBe(true);
     expect(buildClientEditorUpdate(form({ splitBonusAtMidnight: false })).deleteFields).toContain("splitBonusAtMidnight");
+  });
+});
+
+describe("이용 가능 시간대 · 1회 이용시간", () => {
+  const windows = { 1: [{ startTime: "09:00", endTime: "12:00" }] };
+
+  it("값이 있으면 updates로, 없으면 키를 지운다", () => {
+    const set = buildClientEditorUpdate(form({ availableWindows: windows, defaultSessionHours: "2.5" }));
+    expect(set.updates.availableWindows).toEqual(windows);
+    expect(set.updates.defaultSessionHours).toBe(2.5);
+
+    const unset = buildClientEditorUpdate(form());
+    expect(unset.deleteFields).toContain("availableWindows");
+    expect(unset.deleteFields).toContain("defaultSessionHours");
+  });
+
+  // 빈 객체를 그대로 저장하면 "제약 없음"이 아니라 "전 요일 불가"가 된다.
+  it("요일이 하나도 없는 빈 객체는 미설정으로 되돌린다", () => {
+    const result = buildClientEditorUpdate(form({ availableWindows: {} }));
+    expect(result.updates.availableWindows).toBeUndefined();
+    expect(result.deleteFields).toContain("availableWindows");
+  });
+
+  it("잘못된 시간대는 저장 전에 막는다", () => {
+    const result = buildClientEditorUpdate(form({
+      availableWindows: { 1: [{ startTime: "18:00", endTime: "09:00" }] },
+    }));
+    expect(result.errors.availableWindows).toBeDefined();
+    expect(result.updates).toEqual({});
+  });
+
+  it("1회 이용시간 범위를 검사한다", () => {
+    expect(buildClientEditorUpdate(form({ defaultSessionHours: "0" })).errors.defaultSessionHours).toBeDefined();
+    expect(buildClientEditorUpdate(form({ defaultSessionHours: "25" })).errors.defaultSessionHours).toBeDefined();
   });
 });

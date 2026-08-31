@@ -7,6 +7,41 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 근무표 자동 생성 1단계 — 가용성 데이터 (claude/schedule-ai-automation-plan-6a8muo)
+
+"버튼 하나로 근무표"를 만들려면 먼저 없는 데이터를 채워야 했다. 저장소를 조사해 보니 자동
+배치 엔진은 이미 넷 있었고(`buildPatternBudgetPlan`·`buildVoucherFillPlan`·
+`buildCoachBackfillPlan`·`suggestWorkers`), 빠진 축은 **가용성** 하나였다. 지원인력의 개인
+사정은 `users.memo`에 자유 문장으로만 있어 배정 로직이 읽지 못했고, 대상자 쪽은 아예 없어
+잔여 채우기가 과거 조정 이력에만 의존했다 — 이력이 없는 신규 대상자는 한 건도 못 채웠다.
+
+이번 단계는 **데이터만** 만든다. 배정 엔진은 3단계다. 근무 저장 경로(이 저장소에서 가장
+복잡한 경로)는 건드리지 않았다.
+
+- **`workerAvailability` 컬렉션 신설** — `{YYYY-MM}`(월 근무 불가)와 `weekly`(상시 요일)
+  **2문서뿐**이다. 인력마다 문서를 나누지 않은 것은 읽기 예산 때문이다(규칙 3: 전원이
+  똑같이 읽는 데이터는 문서 1건으로 접는다). ⚠️ 대신 한 문서를 여럿이 함께 쓰므로 쓰기는
+  `merge: true`가 아니라 **`mergeFields`로 `byWorker.{uid}` 경로만** 교체한다 — `merge: true`는
+  맵을 깊게 병합해서, 상시 가용성에서 사용자가 지운 요일이 되살아난다.
+- **대상자 `availableWindows`·`defaultSessionHours`** — 이용 가능 시간대(요일별 여러 구간,
+  서비스 구분 없음)와 1회 이용시간. 1회 이용시간은 패턴·이력에서 중앙값으로 유추하고
+  (`sessionLength.ts`), 유추가 안 되는 신규 대상자만 직접 입력한다.
+- ⚠️ **"미설정"과 "불가"를 가르는 규칙**(`domain/schedule/availability.ts`)이 이번 변경의
+  핵심이다. 필드 자체가 없으면 **제약 없음**, 필드가 있는데 그 요일 키가 없으면 **그 요일 불가**다.
+  기존 문서 전원에 이 필드가 없으므로 undefined를 "불가"로 읽으면 배포 즉시 전원이 배정
+  불가가 된다. 대상자 편집에서 요일을 전부 끄면 빈 객체가 아니라 키 삭제로 보낸다.
+- **자정 넘김은 두 날짜 모두 판정한다** — `splitAtMidnight`로 쪼갠 조각이 각자 자기 날짜의
+  구간·불가 블록에 걸린다. 시작일만 보면 익일 새벽이 상대의 불가 시간대에 겹쳐도 통과했다
+  (2026-08-09 자정 분할 가산 사고와 같은 계열).
+- **rules**: `workerAvailability` 읽기는 admin·staff만. 문서 1건에 전 인력의 불가 일정과
+  사유가 들어 있어 coach·worker에게 열면 인력 명단 열거와 개인 사정 노출이 함께 일어난다.
+  감사 로그에는 사유·날짜를 남기지 않고 건수만 남긴다.
+- 화면: 설정에 **가용성** 탭 신설(인력 선택 → 달력 클릭 + 상시 요일), 대상자 편집기에
+  이용 가능 시간대 섹션. 요일 구간 편집기(`WeeklyWindowsEditor`)는 둘이 공유한다.
+
+검증: lint · tsc · vitest 95 files / 788 tests · build · smoke:http · diff check,
+그리고 에뮬레이터 3종(rules 44 · integration 17 · e2e 9) 로컬 통과.
+
 ## 달력 바우처 필터 · 담당자 찾기 · 인쇄 요일 (claude/calendar-settings-ui-improvements-4g8ifk)
 
 인력·대상자 수가 늘면서 "목록에서 사람을 찾는" 화면 넷이 동시에 불편해졌다는 현장 피드백.

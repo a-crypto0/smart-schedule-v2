@@ -168,6 +168,15 @@ beforeEach(async () => {
       setDoc(doc(db, "clients", "team2-client"), {
         name: "Team2", assignedStaffIds: [], isActive: true, team: "2팀",
       }),
+      setDoc(doc(db, "workerAvailability", "2026-06"), {
+        id: "2026-06", year: 2026, month: 6,
+        byWorker: { "worker-1": [{ date: "2026-06-10" }] },
+        updatedBy: "admin-1", updatedAt: "2026-05-25T00:00:00.000Z",
+      }),
+      setDoc(doc(db, "workerAvailability", "weekly"), {
+        byWorker: { "worker-1": { 1: [{ startTime: "09:00", endTime: "18:00" }] } },
+        updatedBy: "admin-1", updatedAt: "2026-05-25T00:00:00.000Z",
+      }),
       setDoc(doc(db, "schedules", "schedule-for-worker-2"), scheduleFor("other-client", "worker-2")),
       setDoc(doc(db, "schedules", "s1"), scheduleFor("assigned-client")),
       setDoc(doc(db, "schedules", "s-team1"), scheduleFor("team1-client", "worker-2")),
@@ -510,6 +519,42 @@ describe("direct write schema validation", () => {
       ...unitPriceFor(),
       internalMemo: "secret",
     }));
+  });
+
+  // 가용성 문서 1건에 **전 인력의 근무 불가와 사유**가 들어 있다. 근무표를 짜는 사람은
+  // 봐야 하지만, 주거코치·지원인력에게 열면 인력 명단 열거와 남의 개인 사정 열람이
+  // 한 번에 일어난다.
+  it("lets schedule editors read worker availability but hides it from coaches and workers", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
+    const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
+
+    await assertSucceeds(getDoc(doc(adminDb, "workerAvailability", "2026-06")));
+    await assertSucceeds(getDoc(doc(staffDb, "workerAvailability", "2026-06")));
+    await assertSucceeds(getDoc(doc(staffDb, "workerAvailability", "weekly")));
+
+    await assertFails(getDoc(doc(coachDb, "workerAvailability", "2026-06")));
+    await assertFails(getDoc(doc(workerDb, "workerAvailability", "2026-06")));
+    await assertFails(getDoc(doc(workerDb, "workerAvailability", "weekly")));
+    // 본인 문서를 콕 집는 것도 막는다 — 문서가 인력별로 나뉘어 있지 않다.
+    await assertFails(getDocs(collection(workerDb, "workerAvailability")));
+  });
+
+  // 한 문서를 여럿이 나눠 쓰므로 브라우저가 직접 쓰면 남의 인력 항목을 통째로 덮는다.
+  it("denies direct worker availability writes because they are mutated through the server API", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+
+    await assertFails(setDoc(doc(adminDb, "workerAvailability", "2026-07"), {
+      id: "2026-07", year: 2026, month: 7, byWorker: {},
+      updatedBy: "admin-1", updatedAt: "2026-06-25T00:00:00.000Z",
+    }));
+    await assertFails(setDoc(doc(staffDb, "workerAvailability", "weekly"), {
+      byWorker: { "worker-1": {} },
+      updatedBy: "staff-1", updatedAt: "2026-06-25T00:00:00.000Z",
+    }));
+    await assertFails(deleteDoc(doc(adminDb, "workerAvailability", "2026-06")));
   });
 
   it("denies direct staff attendance writes because attendance is mutated through server APIs", async () => {

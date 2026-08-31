@@ -201,6 +201,18 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update, delete: if false;
     }
+    // 지원인력 가용성 — workerAvailability/{YYYY-MM}(근무 불가)와 workerAvailability/weekly(상시).
+    //
+    // ⚠️ 문서 1건에 **전 인력의 불가 일정과 사유**가 들어 있다. 근무표를 짜는 사람은 봐야 하므로
+    // 사회복지사까지 열지만, 주거코치·지원인력에게는 열지 않는다 — 열면 인력 명단 열거와
+    // 남의 개인 사정 열람이 한 번에 일어난다. 여는 근거는 users.memo와 같다
+    // ("관리자가 편집, 사회복지사가 열람").
+    // 쓰기는 /api/worker-availability(서버 Admin SDK)만 — 한 문서를 여럿이 함께 쓰므로
+    // 브라우저가 직접 쓰면 남의 인력 항목을 통째로 덮는다.
+    match /workerAvailability/{id} {
+      allow read: if isAdminOrStaff();
+      allow create, update, delete: if false;
+    }
     // 근무표 시나리오(복사본) — 실제 schedules와 분리된 계획·비교용 샌드박스.
     // 근무 편집자(admin/staff)만 읽고, 쓰기는 /api/schedule-scenarios 서버 경계만.
     match /scheduleScenarios/{id} {

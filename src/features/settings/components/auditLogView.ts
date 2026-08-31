@@ -26,6 +26,8 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "staffAttendance.delete": "직원 근태 삭제",
   "holiday.upsert": "공휴일 저장",
   "holiday.delete": "공휴일 삭제",
+  "workerAvailability.month.update": "지원인력 근무 불가 일정 저장",
+  "workerAvailability.weekly.update": "지원인력 상시 가용성 저장",
   "settings.holidayApiKey.update": "공휴일 API 키 변경",
   "settings.houseCoachConfig.update": "주거코치 근무 코드·급여 설정 변경",
   "settings.teamConfig.update": "팀 목록 변경",

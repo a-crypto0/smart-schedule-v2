@@ -15,4 +15,8 @@ export const COLLECTIONS = {
   MONTHLY_RATES: "monthlyRates",
   SCHEDULE_SCENARIOS: "scheduleScenarios",
   SCHEDULE_VERSIONS: "scheduleVersions",
+  WORKER_AVAILABILITY: "workerAvailability",
 } as const;
+
+/** workerAvailability 안의 상시 요일 문서 id (월별 문서는 "YYYY-MM"). */
+export const WEEKLY_AVAILABILITY_DOC_ID = "weekly";
