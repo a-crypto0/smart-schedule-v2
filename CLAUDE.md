@@ -49,9 +49,9 @@ git diff --check
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
 최신 검증(2026-08-31): lint · tsc · vitest **93 files / 743 tests** · build ·
-smoke:http · diff check 통과. 에뮬레이터 필요 테스트(test:rules · test:integration ·
-test:e2e:emulator)는 이 환경에서 돌리지 못했다 — 이번 변경이 rules·API·트랜잭션을
-건드리지 않아 CI의 `emulator` job에 맡긴다.
+smoke:http · diff check 로컬 통과. 에뮬레이터 필요 테스트(test:rules · test:integration ·
+test:e2e:emulator)는 로컬에서 돌리지 못해 CI의 `emulator` job으로 확인했고 함께 통과했다
+(PR #40, 두 job 모두 green).
 
 ## 기술 스택
 
