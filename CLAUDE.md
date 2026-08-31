@@ -49,7 +49,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-08-31): lint · tsc · vitest **95 files / 788 tests** · build · smoke:http ·
+최신 검증(2026-08-31): lint · tsc · vitest **96 files / 807 tests** · build · smoke:http ·
 diff check, 그리고 에뮬레이터 테스트 3종(test:rules **44** · test:integration **17** ·
 test:e2e:emulator **9**)까지 로컬 통과.
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
@@ -100,6 +100,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
 | `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명) |
+| `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명) |
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건 (주거코치의 유일한 대상자 경로) |
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
 | `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |
@@ -271,14 +272,13 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    **월 배정(활동지원 시간·장기요양 금액·돌봄코치 월 59h) 하드 가드도 서버에 없다** —
    패턴 적용·일괄 작업은 `patternBudgetPlan`/`bulkSchedulePlan`으로 사전 검사하지만
    모달 단건 저장·드래그·CSV로는 배정을 넘길 수 있다.
-2. staff의 근무자 축 겹침 미리보기 복원 — 서버 조회 엔드포인트 필요(저장은 서버가 이미 막음).
-3. 마이그레이션 스크립트의 `.js` 미러 제거(tsx 러너 도입).
-4. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.
-5. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`.
-6. **저장 경로의 검증 조회가 이제 일일 읽기의 최대 항목이다**(≈40%). 세션 읽기를 더 깎아도
+2. 마이그레이션 스크립트의 `.js` 미러 제거(tsx 러너 도입).
+3. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.
+4. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`.
+5. **저장 경로의 검증 조회가 이제 일일 읽기의 최대 항목이다**(≈40%). 세션 읽기를 더 깎아도
    총합은 그 아래로 안 내려간다. 다만 현재 한도의 절반이라 시급하지 않고, 겹침·한도 판정의
    정확성과 직결돼 스코프로 줄이면 사고가 난다(과거 버그 4건이 전부 이 경로다).
    손댄다면 판정 자체를 서버 캐시로 접는 방향이어야 한다.
-7. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
+6. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
    유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.
    대상자 수가 더 늘면 재검토한다.

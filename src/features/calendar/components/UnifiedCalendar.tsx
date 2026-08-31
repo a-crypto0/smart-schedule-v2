@@ -71,9 +71,11 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   // 드로어·모달 열림 상태 — useCalendarPanels로 분리(동작 불변).
   const {
     showPatternPanel, setShowPatternPanel,
-    showMonthCopyPanel, setShowMonthCopyPanel,
+    setShowMonthCopyPanel,
     showVoucherFillPanel, setShowVoucherFillPanel,
-    showImportPanel, setShowImportPanel,
+    showAutoRosterPanel, setShowAutoRosterPanel,
+    bulkDrawers, closeBulkDrawer,
+    setShowImportPanel,
     showScenarioPanel, setShowScenarioPanel,
     showComparePanel, setShowComparePanel,
     showGlossary, setShowGlossary,
@@ -112,7 +114,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   } = useCalendarData(
     user, year, month, selectedClientIds,
     // 이월 히스토리·주거코치 근무는 소비처(현황·바우처·패턴 적용 / 코치 레이어)가 열렸을 때만 읽는다.
-    showSummaryPanel || showVoucherFillPanel || showPatternPanel, layers.coach,
+    showSummaryPanel || showVoucherFillPanel || showAutoRosterPanel || showPatternPanel, layers.coach,
   );
   const canWrite = canEditScheduling(user);
   // 저장 전 검증 조회에 쓰는 대상자 스코프 — 달력 필터가 아니라 rules 읽기 범위를 따른다.
@@ -352,6 +354,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           setShowMonthCopyPanel(true);
         }}
         onOpenVoucherFill={() => (scenarioActive ? blockInScenario() : setShowVoucherFillPanel(true))}
+        onOpenAutoRoster={() => (scenarioActive ? blockInScenario() : setShowAutoRosterPanel(true))}
         onOpenImport={() => (scenarioActive ? blockInScenario() : setShowImportPanel(true))}
         onOpenScenario={() => setShowScenarioPanel(true)}
         onToggleCopyMode={() => setCopyToggle((enabled) => !enabled)}
@@ -561,10 +564,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         canWriteSelectedClient={canWriteSelectedClient}
         year={year}
         month={month}
-        showImport={showImportPanel}
-        showMonthCopy={showMonthCopyPanel}
-        showVoucherFill={showVoucherFillPanel}
-        showPattern={showPatternPanel}
+        drawers={bulkDrawers}
+        onCloseDrawer={closeBulkDrawer}
         bulkMode={bulkMode}
         selectedDates={selectedDates}
         bulkEditTargets={bulkEditTargets}
@@ -581,10 +582,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         historicalSchedules={historicalSchedules}
         historicalLoadFailed={historicalLoadFailed}
         patterns={activePatterns}
-        onCloseImport={() => setShowImportPanel(false)}
-        onCloseMonthCopy={() => setShowMonthCopyPanel(false)}
-        onCloseVoucherFill={() => setShowVoucherFillPanel(false)}
-        onClosePattern={() => setShowPatternPanel(false)}
         onCloseBulk={() => { setBulkMode(null); clearSelection(); }}
       />
 
