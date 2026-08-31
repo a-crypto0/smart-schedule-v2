@@ -49,7 +49,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-08-31): lint · tsc · vitest **97 files / 817 tests** · build · smoke:http ·
+최신 검증(2026-08-31): lint · tsc · vitest **100 files / 849 tests** · build · smoke:http ·
 diff check, 그리고 에뮬레이터 테스트 3종(test:rules **44** · test:integration **19** ·
 test:e2e:emulator **9**)까지 로컬 통과.
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
@@ -59,6 +59,7 @@ test:e2e:emulator **9**)까지 로컬 통과.
 - Next.js 15 App Router, React 19, TypeScript
 - TailwindCSS, `@dnd-kit/core`, `react-hot-toast`, `date-fns`, `read-excel-file`
 - Firebase Web SDK, Firebase Admin SDK, Firestore Rules
+- `@anthropic-ai/sdk` — 근무 불가 자연어 해석 **한 곳에서만** 쓴다(`server/ai`). 없어도 앱은 완전히 동작한다
 - Vitest(+jsdom·Testing Library), Firebase Rules Unit Testing, Playwright
 - 브라우저 네이티브 인쇄(과거 `html2canvas`/`jspdf` 경로 제거)
 
@@ -69,7 +70,7 @@ app        라우트 어댑터만 (page 3줄 / api route 6줄 이내)
 features   화면 슬라이스 — 오케스트레이션은 훅, 렌더는 소컴포넌트
 components ui/ · layout/ 두 폴더만 (기능별 폴더 금지)
 services   Firestore·API I/O
-domain     순수 로직 (11개 디렉터리) — React·Firebase·@/utils·@/app import 금지
+domain     순수 로직 (12개 디렉터리) — React·Firebase·@/utils·@/app import 금지
 server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/components·@/utils import 금지
 ```
 
@@ -96,6 +97,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급 |
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값 |
 | `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기) |
+| `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장). 키 미설정이면 기능 숨김 |
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
@@ -255,6 +257,9 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 ## 배포 시 주의
 
+- **`ANTHROPIC_API_KEY`는 선택**입니다. 없으면 근무 불가 자연어 해석 입력창이 숨겨질 뿐,
+  근무표 자동 생성은 그대로 동작합니다. ⚠️ `NEXT_PUBLIC_` 접두사를 붙이면 브라우저 번들로
+  새어 나갑니다 — 서버 전용으로만 두세요.
 - **인덱스 먼저**: `firestore.indexes.json`을 코드보다 먼저 배포하고 생성 완료를 확인합니다.
   순서를 어기면 해당 화면의 조회가 실패합니다(과거 `houseCoachShifts (coachId,date)`,
   `scheduleScenarios (ownerId,year,month,updatedAt)` 사례).

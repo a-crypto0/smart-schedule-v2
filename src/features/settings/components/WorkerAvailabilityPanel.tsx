@@ -11,7 +11,9 @@ import toast from "react-hot-toast";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { WeeklyWindowsEditor } from "@/features/settings/components/WeeklyWindowsEditor";
+import { AvailabilityPasteBox } from "@/features/settings/components/AvailabilityPasteBox";
 import { subscribeWorkers } from "@/services/settings.service";
+import { fetchAiConfigured } from "@/services/ai-parse.service";
 import {
   clearMonthUnavailability,
   fetchWorkerAvailability,
@@ -29,6 +31,11 @@ const ISSUE_TEXT: Record<WeeklyWindowIssue["kind"], string> = {
   overlap: "구간이 서로 겹칩니다",
   "too-many": "구간이 너무 많습니다",
 };
+
+/** 같은 자리인지 판정 — 붙여넣기 결과를 기존 목록에 합칠 때 중복을 막는다. */
+function blockKey(block: UnavailableBlock): string {
+  return `${block.date}|${block.startTime ?? ""}|${block.endTime ?? ""}`;
+}
 
 function monthKeyOf(year: number, month: number): string {
   return `${year}-${pad2(month)}`;
@@ -57,8 +64,12 @@ export function WorkerAvailabilityPanel() {
   const [weeklyDraft, setWeeklyDraft] = useState<WeeklyWindows | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // 서버에 API 키가 없으면 붙여넣기 입력을 아예 보여주지 않는다 — 눌러도 실패하는
+  // 버튼을 두면 사용자는 자기가 뭘 잘못했는지 찾게 된다.
+  const [aiConfigured, setAiConfigured] = useState(false);
 
   useEffect(() => subscribeWorkers(setWorkers), []);
+  useEffect(() => { void fetchAiConfigured().then(setAiConfigured); }, []);
 
   const monthKey = monthKeyOf(year, month);
 
@@ -130,6 +141,27 @@ export function WorkerAvailabilityPanel() {
     }
   };
 
+  /**
+   * 해석 결과를 기존 근무 불가 목록에 **합친다**. 덮어쓰면 사람이 달력에서 찍어 둔 것이
+   * 사라진다. 같은 날짜·시간이 이미 있으면 중복으로 넣지 않는다.
+   */
+  const handlePasteConfirm = useCallback(async (byWorker: Map<string, UnavailableBlock[]>) => {
+    for (const [workerId, incoming] of byWorker) {
+      const existing = blocksByWorker[workerId] ?? [];
+      const seen = new Set(existing.map(blockKey));
+      const merged = [...existing];
+      for (const block of incoming) {
+        if (seen.has(blockKey(block))) continue;
+        seen.add(blockKey(block));
+        merged.push(block);
+      }
+      merged.sort((a, b) => a.date.localeCompare(b.date));
+      await saveMonthUnavailability(workerId, monthKey, merged);
+      setBlocksByWorker((prev) => ({ ...prev, [workerId]: merged }));
+    }
+    toast.success(`${byWorker.size}명의 근무 불가 일정을 저장했습니다.`);
+  }, [blocksByWorker, monthKey]);
+
   const shiftMonth = (delta: number) => {
     const next = new Date(year, month - 1 + delta, 1);
     setYear(next.getFullYear());
@@ -149,6 +181,15 @@ export function WorkerAvailabilityPanel() {
           </div>
         }
       />
+
+      {aiConfigured && (
+        <AvailabilityPasteBox
+          year={year}
+          month={month}
+          workers={workers}
+          onConfirm={handlePasteConfirm}
+        />
+      )}
 
       <div className="grid gap-4 md:grid-cols-[220px_1fr]">
         <div className="rounded-lg border border-gray-200 overflow-hidden max-h-[28rem] overflow-y-auto">

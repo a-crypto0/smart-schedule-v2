@@ -20,6 +20,8 @@ import type {
   ScenarioAuditAction,
   ScenarioAuditLog,
   ScheduleAuditAction,
+  AiParseAuditAction,
+  AiParseAuditLog,
   SettingsAuditLog,
   WorkerAvailabilityAuditAction,
   WorkerAvailabilityAuditLog,
@@ -373,6 +375,29 @@ export function buildWorkerAvailabilityAuditLog({
       ...(blockCount !== undefined && { blockCount }),
       ...(weekdayCount !== undefined && { weekdayCount }),
     },
+  };
+}
+
+/**
+ * 자연어 해석 호출 로그.
+ * ⚠️ 붙여넣은 본문·인력 이름·사유는 담지 않는다. 남기면 감사 로그가 민감정보 저장소가 된다.
+ */
+export function buildAiParseAuditLog({
+  actor,
+  inputLength,
+  entryCount,
+  timestamp,
+}: {
+  actor: AuditActor;
+  inputLength: number;
+  entryCount: number;
+  timestamp: string;
+}): AiParseAuditLog {
+  const action: AiParseAuditAction = "ai.parseAvailability";
+  return {
+    ...auditEnvelope(action, actor, "parse-availability", timestamp),
+    resource: "ai",
+    summary: { inputLength, entryCount },
   };
 }
 

@@ -18,6 +18,7 @@ export type StaffAttendanceAuditAction =
   | "staffAttendance.update"
   | "staffAttendance.delete";
 export type HolidayAuditAction = "holiday.upsert" | "holiday.delete";
+export type AiParseAuditAction = "ai.parseAvailability";
 export type WorkerAvailabilityAuditAction =
   | "workerAvailability.month.update"
   | "workerAvailability.weekly.update";
@@ -48,6 +49,7 @@ export type AuditAction =
   | StaffAttendanceAuditAction
   | HolidayAuditAction
   | WorkerAvailabilityAuditAction
+  | AiParseAuditAction
   | SettingsAuditAction
   | UserAdminAuditAction
   | SystemAdminAuditAction
@@ -219,6 +221,19 @@ export interface WorkerAvailabilityAuditLog extends AuditLogBase {
   };
 }
 
+// 자연어 근무 불가 해석 호출. ⚠️ **본문·이름·사유를 남기지 않는다** — 감사 로그는 2년
+// 보관에 admin 열람이라, 건강 관련 사유가 그대로 쌓이면 안 된다. 규모만 남긴다.
+export interface AiParseAuditLog extends AuditLogBase {
+  action: AiParseAuditAction;
+  resource: "ai";
+  summary: {
+    /** 보낸 글자 수 (본문은 저장하지 않는다) */
+    inputLength: number;
+    /** 해석된 항목 수 */
+    entryCount: number;
+  };
+}
+
 export interface SettingsAuditLog extends AuditLogBase {
   action: SettingsAuditAction;
   resource: "settings";
@@ -287,6 +302,7 @@ export type AuditLog =
   | StaffAttendanceAuditLog
   | HolidayAuditLog
   | WorkerAvailabilityAuditLog
+  | AiParseAuditLog
   | SettingsAuditLog
   | UserAdminAuditLog
   | DataResetAuditLog
