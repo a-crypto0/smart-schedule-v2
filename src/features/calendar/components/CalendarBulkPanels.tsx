@@ -4,11 +4,13 @@
 
 import dynamic from "next/dynamic";
 import type { BulkMode } from "@/features/calendar/components/BulkSchedulePanel";
+import type { BulkDrawerKey, BulkDrawerState } from "@/features/calendar/components/useCalendarPanels";
 import type { AppUser, Client, Holiday, Pattern, Schedule, Worker } from "@/types";
 
 const PatternApplyPanel = dynamic(() => import("@/features/calendar/components/PatternApplyPanel").then((module) => module.PatternApplyPanel), { ssr: false });
 const MonthCopyPanel = dynamic(() => import("@/features/calendar/components/MonthCopyPanel").then((module) => module.MonthCopyPanel), { ssr: false });
 const VoucherAutoFillPanel = dynamic(() => import("@/features/calendar/components/VoucherAutoFillPanel").then((module) => module.VoucherAutoFillPanel), { ssr: false });
+const AutoRosterPanel = dynamic(() => import("@/features/calendar/components/AutoRosterPanel").then((module) => module.AutoRosterPanel), { ssr: false });
 const ScheduleImportPanel = dynamic(() => import("@/features/calendar/components/ScheduleImportPanel").then((module) => module.ScheduleImportPanel), { ssr: false });
 const BulkSchedulePanel = dynamic(() => import("@/features/calendar/components/BulkSchedulePanel").then((module) => module.BulkSchedulePanel), { ssr: false });
 
@@ -21,10 +23,9 @@ interface CalendarBulkPanelsProps {
   canWriteSelectedClient: boolean;
   year: number;
   month: number;
-  showImport: boolean;
-  showMonthCopy: boolean;
-  showVoucherFill: boolean;
-  showPattern: boolean;
+  /** 어느 드로어가 열려 있는가. 다섯 개가 열림 여부와 닫기 방식이 같아 한 묶음으로 받는다. */
+  drawers: BulkDrawerState;
+  onCloseDrawer: (key: BulkDrawerKey) => void;
   /** 달력에서 날짜를 여러 개 고른 뒤 열리는 일괄 작성/수정 — null이면 닫힘 */
   bulkMode: BulkMode | null;
   /** 고른 날짜(오름차순) */
@@ -47,10 +48,6 @@ interface CalendarBulkPanelsProps {
   /** 이월 이력 조회 실패 — 배정(월 한도 + 이월)을 신뢰할 수 없다. */
   historicalLoadFailed: boolean;
   patterns: Pattern[];
-  onCloseImport: () => void;
-  onCloseMonthCopy: () => void;
-  onCloseVoucherFill: () => void;
-  onClosePattern: () => void;
   onCloseBulk: () => void;
 }
 
@@ -66,10 +63,8 @@ export function CalendarBulkPanels({
   canWriteSelectedClient,
   year,
   month,
-  showImport,
-  showMonthCopy,
-  showVoucherFill,
-  showPattern,
+  drawers,
+  onCloseDrawer,
   bulkMode,
   selectedDates,
   bulkEditTargets,
@@ -86,37 +81,39 @@ export function CalendarBulkPanels({
   historicalSchedules,
   historicalLoadFailed,
   patterns,
-  onCloseImport,
-  onCloseMonthCopy,
-  onCloseVoucherFill,
-  onClosePattern,
   onCloseBulk,
 }: CalendarBulkPanelsProps) {
   if (!userUid) return null;
   return (
     <>
-      {showImport && canWrite && (
+      {drawers.import && canWrite && (
         <>
-          <PanelBackdrop label="가져오기 패널 닫기" onClick={onCloseImport} />
-          <ScheduleImportPanel clients={importClients} workers={workers} holidaySet={holidaySet} userUid={userUid} user={user} validationScope={validationScope} onClose={onCloseImport} />
+          <PanelBackdrop label="가져오기 패널 닫기" onClick={() => onCloseDrawer("import")} />
+          <ScheduleImportPanel clients={importClients} workers={workers} holidaySet={holidaySet} userUid={userUid} user={user} validationScope={validationScope} onClose={() => onCloseDrawer("import")} />
         </>
       )}
-      {showMonthCopy && canWriteSelectedClient && (
+      {drawers.monthCopy && canWriteSelectedClient && (
         <>
-          <PanelBackdrop label="지난달 복사 패널 닫기" onClick={onCloseMonthCopy} />
-          <MonthCopyPanel year={year} month={month} holidaySet={holidaySet} clients={clients} selectedClientIds={selectedClientIds} filterWorkers={selectedWorkerIds} filterServices={selectedServices} user={user} validationScope={validationScope} onClose={onCloseMonthCopy} />
+          <PanelBackdrop label="지난달 복사 패널 닫기" onClick={() => onCloseDrawer("monthCopy")} />
+          <MonthCopyPanel year={year} month={month} holidaySet={holidaySet} clients={clients} selectedClientIds={selectedClientIds} filterWorkers={selectedWorkerIds} filterServices={selectedServices} user={user} validationScope={validationScope} onClose={() => onCloseDrawer("monthCopy")} />
         </>
       )}
-      {showVoucherFill && canWriteSelectedClient && (
+      {drawers.voucherFill && canWriteSelectedClient && (
         <>
-          <PanelBackdrop label="바우처 제안 패널 닫기" onClick={onCloseVoucherFill} />
-          <VoucherAutoFillPanel year={year} month={month} holidaySet={holidaySet} holidays={holidays} clients={clients} selectedClientIds={selectedClientIds} currentSchedules={schedules} historicalSchedules={historicalSchedules} patterns={patterns} onClose={onCloseVoucherFill} />
+          <PanelBackdrop label="바우처 제안 패널 닫기" onClick={() => onCloseDrawer("voucherFill")} />
+          <VoucherAutoFillPanel year={year} month={month} holidaySet={holidaySet} holidays={holidays} clients={clients} selectedClientIds={selectedClientIds} currentSchedules={schedules} historicalSchedules={historicalSchedules} patterns={patterns} onClose={() => onCloseDrawer("voucherFill")} />
         </>
       )}
-      {showPattern && canWriteSelectedClient && (
+      {drawers.autoRoster && canWriteSelectedClient && (
         <>
-          <PanelBackdrop label="패턴 패널 닫기" onClick={onClosePattern} />
-          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} user={user} validationScope={validationScope} historicalSchedules={historicalSchedules} historicalLoadFailed={historicalLoadFailed} holidays={holidays} onClose={onClosePattern} selectedClientIds={selectedClientIds} />
+          <PanelBackdrop label="자동 생성 패널 닫기" onClick={() => onCloseDrawer("autoRoster")} />
+          <AutoRosterPanel year={year} month={month} holidaySet={holidaySet} holidays={holidays} clients={clients} workers={workers} selectedClientIds={selectedClientIds} currentSchedules={schedules} historicalSchedules={historicalSchedules} historicalLoadFailed={historicalLoadFailed} patterns={patterns} onClose={() => onCloseDrawer("autoRoster")} />
+        </>
+      )}
+      {drawers.pattern && canWriteSelectedClient && (
+        <>
+          <PanelBackdrop label="패턴 패널 닫기" onClick={() => onCloseDrawer("pattern")} />
+          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} user={user} validationScope={validationScope} historicalSchedules={historicalSchedules} historicalLoadFailed={historicalLoadFailed} holidays={holidays} onClose={() => onCloseDrawer("pattern")} selectedClientIds={selectedClientIds} />
         </>
       )}
       {bulkMode && canWriteSelectedClient && (

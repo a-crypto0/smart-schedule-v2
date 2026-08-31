@@ -15,4 +15,11 @@ export const COLLECTIONS = {
   MONTHLY_RATES: "monthlyRates",
   SCHEDULE_SCENARIOS: "scheduleScenarios",
   SCHEDULE_VERSIONS: "scheduleVersions",
+  WORKER_AVAILABILITY: "workerAvailability",
 } as const;
+
+/** workerAvailability 안의 상시 요일 문서 id (월별 문서는 "YYYY-MM"). */
+export const WEEKLY_AVAILABILITY_DOC_ID = "weekly";
+
+/** `/api/schedules/by-workers`가 한 번에 받는 인력 수. by-clients의 30명과 같은 이유(읽기 예산). */
+export const MAX_WORKERS_PER_REQUEST = 30;

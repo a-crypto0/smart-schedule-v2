@@ -207,6 +207,29 @@ describe("POST /api/schedules — 겹침·권한", () => {
   });
 });
 
+// 시나리오 반영(promote)은 바뀐 것만 쓴다. 시간이 바뀐 근무는 diff에서 "삭제 + 추가"로
+// 나오는데, 저장을 먼저 하면 옛 근무와 겹쳐 서버가 거부한다. 그래서 반영은 삭제를 먼저 한다
+// (domain/scenario/scenarioPromote.ts). 그 순서의 근거를 서버 동작으로 고정한다.
+describe("시나리오 반영의 삭제 선행 — 근무를 옮길 때", () => {
+  it("옛 근무를 두고 새 시각으로 저장하면 겹침으로 거부된다", async () => {
+    await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    const r = await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "10:00", endTime: "13:00", note: "" }]);
+    expect(r.body.error).toBe("schedule-overlap");
+    expect(await listSchedules()).toHaveLength(1);
+  });
+
+  it("옛 근무를 먼저 지우면 같은 저장이 통과한다", async () => {
+    await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    const [existing] = await listSchedules();
+    await del([existing.id]);
+    const r = await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "10:00", endTime: "13:00", note: "" }]);
+    expect(r.body.success).toBe(true);
+    const after = await listSchedules();
+    expect(after).toHaveLength(1);
+    expect(after[0].startTime).toBe("10:00");
+  });
+});
+
 describe("DELETE /api/schedules", () => {
   it("근무를 삭제하고 감사로그를 남긴다", async () => {
     await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);

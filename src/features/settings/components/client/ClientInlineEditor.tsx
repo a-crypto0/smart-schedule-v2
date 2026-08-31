@@ -13,6 +13,7 @@ import { HelpTip } from "@/components/ui/HelpTip";
 import toast from "react-hot-toast";
 import type { Client, AppUser } from "@/types";
 import { ClientLimitsEditor } from "@/features/settings/components/client/ClientLimitsEditor";
+import { ClientAvailabilityEditor } from "@/features/settings/components/client/ClientAvailabilityEditor";
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
 import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 
@@ -113,6 +114,10 @@ export function ClientInlineEditor({
     });
 
   // 팀 (admin) — 설정된 팀 목록에서 선택. 목록이 없으면 기본 팀, 기존 값이 목록 밖이면 함께 노출.
+  const [availableWindows, setAvailableWindows] = useState(client.availableWindows);
+  const [defaultSessionHours, setDefaultSessionHours] = useState<string>(
+    client.defaultSessionHours !== undefined ? String(client.defaultSessionHours) : "",
+  );
   const [team, setTeam] = useState<string>(client.team ?? "");
   const teamOptions = Array.from(
     new Set([...(teams.length ? teams : [...DEFAULT_TEAMS]), ...(team ? [team] : [])]),
@@ -144,6 +149,7 @@ export function ClientInlineEditor({
       voucher, carryoverStartMonth, initialCarryover, holidayExtraHours, splitBonusAtMidnight,
       dayActivityLimit, dayActivityExtended, dayActivityExtendedHours,
       ltcGrade, ltcAmount, ltcLimits, limits, careCoachAnnual,
+      availableWindows, defaultSessionHours,
       team, assignedStaffIds: [...assignedIds], isAdmin: isAdminUser,
     });
     setErrors(errs);
@@ -284,6 +290,15 @@ export function ClientInlineEditor({
         setCareCoachAnnual={setCareCoachAnnual}
         errors={errors}
       />
+
+      <ClientAvailabilityEditor
+        availableWindows={availableWindows}
+        setAvailableWindows={setAvailableWindows}
+        defaultSessionHours={defaultSessionHours}
+        setDefaultSessionHours={setDefaultSessionHours}
+        errors={errors}
+      />
+
       {/* 저장 / 닫기 */}
       <div className="flex items-center gap-2">
         <Button size="sm" onClick={handleSave} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>

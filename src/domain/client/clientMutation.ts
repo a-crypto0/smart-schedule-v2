@@ -2,6 +2,7 @@ import { SERVICES } from "@/constants";
 import type { Client } from "@/types";
 import { MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { normalizeWeeklyWindows } from "@/domain/schedule/availability";
 import { sanitizeTeamName } from "@/domain/team/teamConfig";
 
 export const MAX_CLIENT_BATCH_SIZE = 200;
@@ -17,6 +18,9 @@ export const CLIENT_SERVICE_SETTING_FIELDS = [
   "장기요양MonthlyAmount",
   "돌봄코치AnnualLimit",
   "splitBonusAtMidnight",
+  // 이용 가능 시간대는 담당 사회복지사가 대상자를 만나며 파악하는 값이라 서비스 설정으로 둔다.
+  "availableWindows",
+  "defaultSessionHours",
 ] as const;
 
 export const CLIENT_DELETE_FIELDS = [
@@ -29,6 +33,10 @@ export const CLIENT_DELETE_FIELDS = [
   "돌봄코치AnnualLimit",
   "splitBonusAtMidnight",
   "team",
+  // ⚠️ 빈 값은 키를 지워야 한다. 남겨두면 "제약 없음"이 아니라 "빈 제약"이 돼
+  //    그 대상자가 어느 요일에도 배정 불가가 된다(availability.ts의 판정 규칙).
+  "availableWindows",
+  "defaultSessionHours",
 ] as const;
 
 const CLIENT_ADMIN_MUTATION_FIELDS = [
@@ -131,6 +139,15 @@ function sanitizeClientData(value: unknown): Partial<Client> {
         break;
       case "활동지원Voucher":
         result.활동지원Voucher = sanitizeVoucher(fieldValue);
+        break;
+      case "availableWindows":
+        // 검증은 인력 가용성 라우트와 같은 함수를 쓴다 — 두 벌로 두면 한쪽만 느슨해진다.
+        result.availableWindows = normalizeWeeklyWindows(fieldValue, "invalid-client-input");
+        break;
+      case "defaultSessionHours":
+        assertFiniteNonNegative(fieldValue);
+        if (fieldValue <= 0 || fieldValue > 24) throw new Error("invalid-client-input");
+        result.defaultSessionHours = fieldValue;
         break;
       case "활동지원CarryoverStartMonth":
         if (typeof fieldValue !== "number" || !Number.isInteger(fieldValue) || fieldValue < 1 || fieldValue > 12) {

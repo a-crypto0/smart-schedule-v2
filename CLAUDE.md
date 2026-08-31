@@ -25,6 +25,7 @@
 | 운영 스크립트 절차 | `docs/development/operations-scenarios.md` |
 | ⛔ `vibecoding/` 폴더 | `vibecoding/_사본-안내-편집금지.md` — 전역 스킬의 **읽기 전용 백업 사본**이라 편집 금지 |
 | 남은 리팩토링 계획 | `docs/modularization-plan-2026-08-09.md` |
+| 근무표 자동 생성 계획(미구현) | `docs/schedule-auto-roster-plan-2026-08-31.md` |
 
 ## 실행과 검증
 
@@ -48,16 +49,17 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-08-31): lint · tsc · vitest **93 files / 743 tests** · build ·
-smoke:http · diff check 로컬 통과. 에뮬레이터 필요 테스트(test:rules · test:integration ·
-test:e2e:emulator)는 로컬에서 돌리지 못해 CI의 `emulator` job으로 확인했고 함께 통과했다
-(PR #40, 두 job 모두 green).
+최신 검증(2026-08-31): lint · tsc · vitest **100 files / 849 tests** · build · smoke:http ·
+diff check, 그리고 에뮬레이터 테스트 3종(test:rules **44** · test:integration **19** ·
+test:e2e:emulator **9**)까지 로컬 통과.
+`measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
 ## 기술 스택
 
 - Next.js 15 App Router, React 19, TypeScript
 - TailwindCSS, `@dnd-kit/core`, `react-hot-toast`, `date-fns`, `read-excel-file`
 - Firebase Web SDK, Firebase Admin SDK, Firestore Rules
+- `@anthropic-ai/sdk` — 근무 불가 자연어 해석 **한 곳에서만** 쓴다(`server/ai`). 없어도 앱은 완전히 동작한다
 - Vitest(+jsdom·Testing Library), Firebase Rules Unit Testing, Playwright
 - 브라우저 네이티브 인쇄(과거 `html2canvas`/`jspdf` 경로 제거)
 
@@ -68,7 +70,7 @@ app        라우트 어댑터만 (page 3줄 / api route 6줄 이내)
 features   화면 슬라이스 — 오케스트레이션은 훅, 렌더는 소컴포넌트
 components ui/ · layout/ 두 폴더만 (기능별 폴더 금지)
 services   Firestore·API I/O
-domain     순수 로직 (11개 디렉터리) — React·Firebase·@/utils·@/app import 금지
+domain     순수 로직 (12개 디렉터리) — React·Firebase·@/utils·@/app import 금지
 server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/components·@/utils import 금지
 ```
 
@@ -94,10 +96,13 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장 |
 | `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급 |
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값 |
+| `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기) |
+| `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장). 키 미설정이면 기능 숨김 |
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
 | `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명) |
+| `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명) |
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건 (주거코치의 유일한 대상자 경로) |
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
 | `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |
@@ -150,6 +155,10 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
   읽으면 바우처·장기요양 금액이 노출되기 때문입니다. coach가 유지하는 것은
   `houseCoachShifts`·`directories/workers`·`holidayIndex`·`settings/houseCoachConfig` 등
   대상자 정보가 아닌 데이터뿐입니다.
+- ⚠️ **`workerAvailability`는 admin·staff만 읽습니다.** 문서 1건에 전 인력의 근무 불가 일정과
+  사유가 들어 있어, coach·worker에게 열면 인력 명단 열거와 남의 개인 사정 열람이 한 번에
+  일어납니다. staff에게 여는 근거는 `users.memo`와 같습니다(근무표를 짜는 사람은 봐야 합니다).
+  쓰기는 서버 경계만 — 한 문서를 여럿이 나눠 쓰므로 브라우저가 직접 쓰면 남의 항목을 덮습니다.
 - ⚠️ **`directories/{id}`는 `id == "workers"`로 못 박혀 있습니다.** 같은 컬렉션의
   `directories/clients`(검색용 요약)에는 센터 전 대상자의 이름·팀이 들어 있어, 와일드카드로
   열면 `clients`의 담당 ∪ 팀 스코프와 coach의 검색 경계가 한 번에 무너집니다.
@@ -163,7 +172,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 주요 컬렉션: `users`, `clients`, `schedules`, `todos`, `houseCoachShifts`, `patterns`,
 `holidays`, `settings`, `unitPrices`, `monthlyRates`, `staffAttendance`, `auditLogs`,
 `scheduleScenarios`, `reportCache`, `reportSources`, `scheduleVersions`,
-`scheduleMutationLocks`, `scheduleMutationRateLimits`.
+`scheduleMutationLocks`, `scheduleMutationRateLimits`, `workerAvailability`.
 
 **파생 요약 문서**(원본 쓰기와 **같은 batch/transaction**에서 갱신 — 따로 두면 어긋난다):
 `holidayIndex/{YYYY}`(공휴일 연 1건), `directories/workers`(활성 지원인력·주거코치 1건).
@@ -216,6 +225,10 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   반올림합니다. 이 집합은 표시가 아니라 **저장값 산출**에 쓰입니다.
 - **월 경계**: 자정 넘김 근무의 실근무는 대상자 월 한도 계산에서만 00시 기준으로 나눕니다
   (`monthlyAttribution`). 건수·급여·근무자 실적은 시작일 달에 귀속합니다.
+- **가용성의 "미설정"과 "불가"는 다릅니다**(`domain/schedule/availability.ts`). 필드 자체가
+  없으면 **제약 없음**(언제든 가능)이고, 필드가 있는데 그 요일 키가 없으면 **그 요일 불가**입니다.
+  기존 대상자·인력 문서에는 이 필드가 없으므로, undefined를 "불가"로 읽으면 배포 즉시 전원이
+  배정 불가가 됩니다. 대상자 편집에서 요일을 전부 끄면 빈 객체가 아니라 **키 삭제**로 보냅니다.
 - **빈 칸 = 삭제**: 대상자 한도 편집에서 값을 지우면 문서의 키를 지워야 합니다
   (`clientEditorForm`의 `deleteFields`). 남겨두면 예전 한도가 계속 적용됩니다.
 - **주거코치는 일요일 가산 없음**(격일제 특성). 돌봄코치·일용근로는 있습니다.
@@ -244,6 +257,9 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 ## 배포 시 주의
 
+- **`ANTHROPIC_API_KEY`는 선택**입니다. 없으면 근무 불가 자연어 해석 입력창이 숨겨질 뿐,
+  근무표 자동 생성은 그대로 동작합니다. ⚠️ `NEXT_PUBLIC_` 접두사를 붙이면 브라우저 번들로
+  새어 나갑니다 — 서버 전용으로만 두세요.
 - **인덱스 먼저**: `firestore.indexes.json`을 코드보다 먼저 배포하고 생성 완료를 확인합니다.
   순서를 어기면 해당 화면의 조회가 실패합니다(과거 `houseCoachShifts (coachId,date)`,
   `scheduleScenarios (ownerId,year,month,updatedAt)` 사례).
@@ -261,14 +277,13 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    **월 배정(활동지원 시간·장기요양 금액·돌봄코치 월 59h) 하드 가드도 서버에 없다** —
    패턴 적용·일괄 작업은 `patternBudgetPlan`/`bulkSchedulePlan`으로 사전 검사하지만
    모달 단건 저장·드래그·CSV로는 배정을 넘길 수 있다.
-2. staff의 근무자 축 겹침 미리보기 복원 — 서버 조회 엔드포인트 필요(저장은 서버가 이미 막음).
-3. 마이그레이션 스크립트의 `.js` 미러 제거(tsx 러너 도입).
-4. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.
-5. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`.
-6. **저장 경로의 검증 조회가 이제 일일 읽기의 최대 항목이다**(≈40%). 세션 읽기를 더 깎아도
+2. 마이그레이션 스크립트의 `.js` 미러 제거(tsx 러너 도입).
+3. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.
+4. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`.
+5. **저장 경로의 검증 조회가 이제 일일 읽기의 최대 항목이다**(≈40%). 세션 읽기를 더 깎아도
    총합은 그 아래로 안 내려간다. 다만 현재 한도의 절반이라 시급하지 않고, 겹침·한도 판정의
    정확성과 직결돼 스코프로 줄이면 사고가 난다(과거 버그 4건이 전부 이 경로다).
    손댄다면 판정 자체를 서버 캐시로 접는 방향이어야 한다.
-7. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
+6. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
    유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.
    대상자 수가 더 늘면 재검토한다.

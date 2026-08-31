@@ -11,7 +11,8 @@ import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
-import type { AppUser, Schedule, ScheduleWriteInput } from "@/types";
+import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
+import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { invalidateHistoricalScheduleCache } from "@/utils/scheduleHistoryCache";
@@ -356,7 +357,17 @@ function readAffectedMonths(body: unknown): string[] {
   return Array.isArray(months) ? months.filter((month): month is string => typeof month === "string") : [];
 }
 
-export async function saveSchedulesBatch(items: ScheduleWriteInput[]): Promise<void> {
+/**
+ * 청크 하나가 끝날 때마다 알린다.
+ * ⚠️ 청크는 각각 **독립 트랜잭션**이라, 중간에 실패하면 앞선 청크는 이미 반영돼 있다.
+ * 호출부가 "몇 건까지 됐는지"를 사용자에게 말할 수 있어야 부분 실패가 미궁이 되지 않는다.
+ */
+export type BatchProgress = (done: number, total: number) => void;
+
+export async function saveSchedulesBatch(
+  items: ScheduleWriteInput[],
+  onProgress?: BatchProgress,
+): Promise<void> {
   const token = await getRequiredIdToken();
   const affectedMonths = new Set<string>();
   for (let i = 0; i < items.length; i += MAX_SCHEDULE_BATCH_SIZE) {
@@ -373,6 +384,7 @@ export async function saveSchedulesBatch(items: ScheduleWriteInput[]): Promise<v
       throw new Error((body as { error?: string } | null)?.error || "Failed to save schedules");
     }
     readAffectedMonths(body).forEach((month) => affectedMonths.add(month));
+    onProgress?.(Math.min(i + MAX_SCHEDULE_BATCH_SIZE, items.length), items.length);
   }
   // 청크마다 지우지 않고 한 번만 — 소비처가 같은 응답을 여러 번 다시 받지 않게 한다.
   invalidateHistoricalScheduleCache([...affectedMonths]);
@@ -382,7 +394,10 @@ export async function deleteSchedule(id: string): Promise<void> {
   await deleteSchedulesBatch([id]);
 }
 
-export async function deleteSchedulesBatch(ids: string[]): Promise<void> {
+export async function deleteSchedulesBatch(
+  ids: string[],
+  onProgress?: BatchProgress,
+): Promise<void> {
   if (ids.length === 0) return;
   const token = await getRequiredIdToken();
   const affectedMonths = new Set<string>();
@@ -400,6 +415,39 @@ export async function deleteSchedulesBatch(ids: string[]): Promise<void> {
       throw new Error((body as { error?: string } | null)?.error || "Failed to delete schedules");
     }
     readAffectedMonths(body).forEach((month) => affectedMonths.add(month));
+    onProgress?.(Math.min(i + MAX_SCHEDULE_BATCH_SIZE, ids.length), ids.length);
   }
   invalidateHistoricalScheduleCache([...affectedMonths]);
+}
+
+/**
+ * 고른 지원인력의 월 근무를 **인력 축**으로 받는다 — 겹침·주 52시간 판정용.
+ *
+ * 달력의 대상자 축 조회(`subscribeClientMonthSchedules`)로는 담당 밖 대상자에 배정된
+ * 같은 인력의 근무가 보이지 않아, 사회복지사 화면에서 겹침·주 52시간이 조용히 틀렸다.
+ * ⚠️ 응답에는 대상자 식별자가 **없다**(서버가 뺀다). 화면에 "누구와의 근무인지"를 그릴 수
+ * 없고, 그릴 필요도 없다 — 이 조회의 용도는 "이 시간이 비어 있는가"뿐이다.
+ */
+export async function fetchSchedulesByWorkers(
+  workerIds: string[],
+  year: number,
+  month: number,
+): Promise<WorkerAxisShift[]> {
+  if (workerIds.length === 0) return [];
+  const token = await getRequiredIdToken();
+  const shifts: WorkerAxisShift[] = [];
+  for (let i = 0; i < workerIds.length; i += MAX_WORKERS_PER_REQUEST) {
+    const params = new URLSearchParams({
+      year: String(year),
+      month: String(month),
+      workerIds: workerIds.slice(i, i + MAX_WORKERS_PER_REQUEST).join(","),
+    });
+    const response = await fetch(`/api/schedules/by-workers?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error("인력 근무 조회에 실패했습니다.");
+    const body = await response.json();
+    shifts.push(...((body.shifts ?? []) as WorkerAxisShift[]));
+  }
+  return shifts;
 }

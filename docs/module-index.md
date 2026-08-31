@@ -18,7 +18,8 @@
 
 | 모듈 | 버전 | 담당(대표 파일) | 상태 |
 | --- | --- | --- | --- |
-| [`domain-schedule`](modules/scheduling.md) | 1.3.0 | `domain/schedule/*` — timeMath, workCalculation, seniorSessions, typeABonusAllocation, overlap, monthlyAttribution, monthlyUsage, scheduleMutation, scheduleValidation, scheduleFormValidation, **bulkSchedulePlan**, scheduleExport, scheduleErrorMessage, summaryAggregation, workerMonthStats, workerSuggestion, todoFilters, nextShift, vacantWorker | 운영 |
+| [`domain-schedule`](modules/scheduling.md) | 1.3.0 | `domain/schedule/*` — timeMath, workCalculation, seniorSessions, typeABonusAllocation, overlap, monthlyAttribution, monthlyUsage, scheduleMutation, scheduleValidation, scheduleFormValidation, **bulkSchedulePlan**, scheduleExport, scheduleErrorMessage, summaryAggregation, workerMonthStats, workerSuggestion, todoFilters, nextShift, vacantWorker, **availability**, **sessionLength**, **autoRoster{Types,Candidates,Constraints,Plan}** | 운영 |
+| `domain-availability` | 1.0.0 | `domain/availability/*` — relativeDate(표현→날짜), parseSchema(모델 출력 계약·검증) | 운영 |
 | [`domain-client`](modules/client-limits.md) | 1.2.0 | `domain/client/*` — clientLimits, clientLimitFields, carryover, clientMutation, clientEditorForm, clientMonthSummary | 운영 |
 | [`domain-payroll`](modules/payroll-reporting.md) | 1.2.0 | `domain/payroll/*` — payroll, payrollCsv, coachPayroll, selfPay, rateSheet, rateTableImport, staffAttendance | 운영 |
 | [`domain-voucher`](modules/client-limits.md) | 1.2.0 | `domain/voucher/*` — voucherUsage(`costInVoucher` 포함), voucherPricing, voucherAutoFill, patternDeviation, patternApply, **patternBudgetPlan**, patternHolidayPolicy | 운영 |
@@ -26,7 +27,7 @@
 | `domain-audit` | 1.1.0 | `domain/audit/*` — auditLog(빌더), auditLog.types(액션·페이로드 타입) | 운영 |
 | [`domain-access`](modules/access-operations.md) | 1.1.0 | `domain/access/*` — roles, permissions, signup, accountProfile | 운영 |
 | `domain-admin` | 1.0.0 | `domain/admin/*` — dataReset(초기화 청크·안전장치), accountConsistency | 운영 |
-| `domain-scenario` | 1.0.0 | `domain/scenario/*` — scenarioCalc(스냅샷 재계산), scenarioDiff | 운영 |
+| `domain-scenario` | 1.0.0 | `domain/scenario/*` — scenarioCalc(스냅샷 재계산), scenarioDiff, **scenarioPromote**(반영 계획 — 바뀐 것만) | 운영 |
 | `domain-team` | 1.0.0 | `domain/team/teamConfig.ts` — 팀 목록 검증 | 운영 |
 | `domain-shared` | 1.2.0 | `domain/shared/*` — dateHelpers, apiErrorStatus, inputLimits, inQueryChunk, **nameSearch**(이름 부분일치 + 초성), holidayIndex, `csv/`(core·accounts·clients·patterns·schedules·houseCoachRoster) | 운영 |
 

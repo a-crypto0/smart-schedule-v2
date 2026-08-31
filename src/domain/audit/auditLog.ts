@@ -20,7 +20,11 @@ import type {
   ScenarioAuditAction,
   ScenarioAuditLog,
   ScheduleAuditAction,
+  AiParseAuditAction,
+  AiParseAuditLog,
   SettingsAuditLog,
+  WorkerAvailabilityAuditAction,
+  WorkerAvailabilityAuditLog,
   StaffAttendanceAuditAction,
   StaffAttendanceAuditLog,
   TodoAuditAction,
@@ -337,6 +341,63 @@ export function buildHouseCoachConfigAuditLog({
       presetCount,
       coachParamCount,
     },
+  };
+}
+
+/**
+ * 지원인력 가용성 변경 로그.
+ * ⚠️ 불가 사유(reason)와 날짜 목록은 담지 않는다 — 감사 로그는 2년 보관에 admin 열람이라,
+ * 건강 관련 사유가 그대로 쌓이면 안 된다. "언제 누가 몇 건으로 바꿨나"까지만 남긴다.
+ */
+export function buildWorkerAvailabilityAuditLog({
+  action,
+  actor,
+  workerId,
+  monthKey,
+  blockCount,
+  weekdayCount,
+  timestamp,
+}: {
+  action: WorkerAvailabilityAuditAction;
+  actor: AuditActor;
+  workerId: string;
+  monthKey?: string;
+  blockCount?: number;
+  weekdayCount?: number;
+  timestamp: string;
+}): WorkerAvailabilityAuditLog {
+  return {
+    ...auditEnvelope(action, actor, monthKey ?? "weekly", timestamp),
+    resource: "workerAvailability",
+    summary: {
+      workerId,
+      ...(monthKey !== undefined && { monthKey }),
+      ...(blockCount !== undefined && { blockCount }),
+      ...(weekdayCount !== undefined && { weekdayCount }),
+    },
+  };
+}
+
+/**
+ * 자연어 해석 호출 로그.
+ * ⚠️ 붙여넣은 본문·인력 이름·사유는 담지 않는다. 남기면 감사 로그가 민감정보 저장소가 된다.
+ */
+export function buildAiParseAuditLog({
+  actor,
+  inputLength,
+  entryCount,
+  timestamp,
+}: {
+  actor: AuditActor;
+  inputLength: number;
+  entryCount: number;
+  timestamp: string;
+}): AiParseAuditLog {
+  const action: AiParseAuditAction = "ai.parseAvailability";
+  return {
+    ...auditEnvelope(action, actor, "parse-availability", timestamp),
+    resource: "ai",
+    summary: { inputLength, entryCount },
   };
 }
 

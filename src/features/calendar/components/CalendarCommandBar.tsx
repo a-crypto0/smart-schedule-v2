@@ -27,6 +27,7 @@ interface CalendarCommandBarProps {
   onOpenPattern: () => void;
   onOpenMonthCopy: () => void;
   onOpenVoucherFill: () => void;
+  onOpenAutoRoster: () => void;
   onOpenImport: () => void;
   onOpenScenario: () => void;
   onToggleCopyMode: () => void;
@@ -66,6 +67,7 @@ export function CalendarCommandBar({
   onOpenPattern,
   onOpenMonthCopy,
   onOpenVoucherFill,
+  onOpenAutoRoster,
   onOpenImport,
   onOpenScenario,
   onToggleCopyMode,
@@ -142,6 +144,7 @@ export function CalendarCommandBar({
                   <>
                     <CalendarMenuItem label="패턴" onClick={() => runMenuAction(onOpenPattern)} icon={<CommandIcon path="M4 5h16v4H4V5zm0 8h8v7H4v-7zm12 0h4v7h-4v-7z" />} />
                     <CalendarMenuItem label="지난달 복사" onClick={() => runMenuAction(onOpenMonthCopy)} icon={<CommandIcon path="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />} />
+                    <CalendarMenuItem label="자동 생성" onClick={() => runMenuAction(onOpenAutoRoster)} icon={<CommandIcon path="M13 10V3L4 14h7v7l9-11h-7z" />} />
                     <CalendarMenuItem label="바우처 제안" onClick={() => runMenuAction(onOpenVoucherFill)} icon={<CommandIcon path="M9 7h6m-6 4h6m-6 4h4M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />} />
                     <CalendarMenuItem label="복사 모드" active={copyModeActive} onClick={onToggleCopyMode} icon={<CommandIcon path="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h7l5 5v7a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />} />
                     <CalendarMenuItem label="범위 선택" active={selectionModeActive} onClick={onToggleSelectionMode} icon={<CommandIcon path="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z" />} />

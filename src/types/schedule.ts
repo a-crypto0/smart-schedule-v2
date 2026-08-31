@@ -38,6 +38,25 @@ export type ScheduleWriteInput = Pick<Schedule,
   isOvernightEnd?: boolean;
 };
 
+/**
+ * 근무 한 건에서 **인력 축 판정에 필요한 것만** 남긴 모양
+ * (`/api/schedules/by-workers` 응답). 겹침·주 52시간·가용성 판정용이다.
+ *
+ * ⚠️ 대상자 식별자·이름이 **의도적으로 빠져 있다.** 사회복지사는 담당 밖 대상자를 볼 수
+ * 없는데 인력 축 조회는 그 경계를 가로지르므로, 서버가 대상자를 식별할 수 없는 형태로만
+ * 돌려준다. 필드를 늘릴 때는 이 근거가 유지되는지 다시 봐야 한다.
+ */
+export interface WorkerAxisShift {
+  id: string;
+  date: DateString;
+  workerId: string;
+  startTime: TimeString;
+  endTime: TimeString;
+  isOvernightEnd?: boolean;
+  service: string;
+  hours: number;
+}
+
 export interface ScheduleModalState {
   isOpen: boolean;
   mode: ModalMode;

@@ -12,8 +12,9 @@ import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.se
 import { canReadAllClients, isWorkerOnlyUser } from "@/domain/access/roles";
 import { getViewableClients } from "@/domain/access/permissions";
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
+import { buildScenarioPromotePlan, promoteWriteCount } from "@/domain/scenario/scenarioPromote";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
-import type { AppUser, Client, Schedule, ScheduleWriteInput } from "@/types";
+import type { AppUser, Client, Schedule } from "@/types";
 import type { useScenarioEditor } from "@/features/calendar/components/useScenarioEditor";
 
 type ScenarioEditor = ReturnType<typeof useScenarioEditor>;
@@ -32,15 +33,6 @@ interface Options {
   closeComparePanel: () => void;
   closeApplyModal: () => void;
   closeScenarioPanel: () => void;
-}
-
-/** 실제 근무 문서를 저장 입력(ScheduleWriteInput)으로 — 서버가 hours·가산을 다시 산출한다. */
-function toWriteInput(s: Schedule): ScheduleWriteInput {
-  return {
-    date: s.date, clientId: s.clientId, service: s.service, workerId: s.workerId,
-    startTime: s.startTime, endTime: s.endTime, note: s.note,
-    ...(s.isOvernightEnd && { isOvernightEnd: true }),
-  };
 }
 
 export function useScenarioActions({
@@ -82,35 +74,53 @@ export function useScenarioActions({
     }
   }, [scenario, scenarioSourceSchedules, closeScenarioPanel]);
 
-  // 적용(promote) 범위 — 시나리오 스냅샷의 대상자들, 이번 달. 실제 근무를 스냅샷으로 교체한다.
+  // 적용(promote) 범위 — 시나리오 스냅샷의 대상자들, 이번 달.
+  // ⚠️ 계획은 **바뀐 것만** 쓴다(전체 교체 아님). 유지되는 근무는 문서를 건드리지 않아
+  //    감사 로그·캐시 무효화·부분 실패 위험이 모두 그만큼 줄어든다.
   const promoteScope = useMemo(() => {
     const snapMonth = scenario.workingSnapshot.filter((s) => s.date.startsWith(monthPrefix));
     const clientIds = new Set(snapMonth.map((s) => s.clientId));
     const liveTargets = schedules.filter((s) => s.date.startsWith(monthPrefix) && clientIds.has(s.clientId));
     const diff = buildScenarioDiff(liveTargets, snapMonth);
-    return { snapMonth, clientIds, liveTargets, diff };
+    const plan = buildScenarioPromotePlan(liveTargets, snapMonth);
+    return { snapMonth, clientIds, liveTargets, diff, plan, writeCount: promoteWriteCount(plan) };
   }, [scenario.workingSnapshot, schedules, monthPrefix]);
 
   const handleScenarioPromote = useCallback(async () => {
     setApplyingScenario(true);
-    const { snapMonth, liveTargets } = promoteScope;
-    const restoreSnapshots: ScheduleWriteInput[] = liveTargets.map(toWriteInput);
+    const { plan } = promoteScope;
+    let savedCount = 0;
     try {
-      if (liveTargets.length > 0) await deleteSchedulesBatch(liveTargets.map((s) => s.id));
+      // ⚠️ 삭제가 먼저다. 시간이 바뀐 근무는 diff에서 삭제+추가로 나타나므로,
+      //    저장을 먼저 하면 옛 근무와 겹쳐 서버가 거부한다.
+      if (plan.deleteIds.length > 0) await deleteSchedulesBatch(plan.deleteIds);
       try {
-        if (snapMonth.length > 0) await saveSchedulesBatch(snapMonth.map(toWriteInput));
+        if (plan.writes.length > 0) {
+          await saveSchedulesBatch(plan.writes, (done) => { savedCount = done; });
+        }
       } catch (saveError) {
-        // 저장 실패 시 삭제한 실제 근무를 복구 시도(비원자적 교체의 안전장치)
-        if (restoreSnapshots.length > 0) {
-          try { await saveSchedulesBatch(restoreSnapshots); } catch { /* 복구 실패는 아래 안내로 이어짐 */ }
+        // 삭제→저장이 비원자적이라, 저장이 실패하면 지운 것을 되돌린다.
+        // 되돌릴 대상이 그 달 전체가 아니라 **실제로 지운 것**뿐이라 복구도 가볍다.
+        if (plan.restores.length > 0) {
+          try { await saveSchedulesBatch(plan.restores); } catch { /* 복구 실패는 아래 안내로 이어짐 */ }
         }
         throw saveError;
       }
-      toast.success("시나리오를 실제 근무표에 반영했습니다.");
+      toast.success(
+        `시나리오를 실제 근무표에 반영했습니다. (추가 ${plan.writes.length}건 · 삭제 ${plan.deleteIds.length}건 · 유지 ${plan.keptCount}건)`,
+      );
       closeApplyModal();
       await scenario.exitScenario();
     } catch (error) {
-      toast.error(scheduleErrorMessage(error, "반영 중 오류가 발생했습니다. 달력을 확인해주세요."));
+      // 청크는 각각 독립 트랜잭션이라 앞선 청크는 이미 반영돼 있다. 어디까지 됐는지 알려야
+      // 사용자가 "다시 누르면 되는지"를 판단할 수 있다(계획은 매번 실제 근무에서 다시 계산돼
+      // 재실행이 안전하다).
+      const progress = savedCount > 0 && savedCount < plan.writes.length
+        ? ` (${savedCount}/${plan.writes.length}건까지 반영됨 — 다시 누르면 나머지만 반영됩니다)`
+        : "";
+      toast.error(
+        scheduleErrorMessage(error, "반영 중 오류가 발생했습니다. 달력을 확인해주세요.") + progress,
+      );
     } finally {
       setApplyingScenario(false);
     }

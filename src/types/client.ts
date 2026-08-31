@@ -2,6 +2,7 @@
 // 대상자(서비스 이용자)와 서비스 한도·바우처 설정 타입.
 
 import type { ISOTimestamp } from "./common";
+import type { WeeklyWindows } from "./availability";
 
 export interface Client {
   id: string;
@@ -21,6 +22,13 @@ export interface Client {
   시니어SessionLimit?: number;     // 월-금 기준 회차 한도 (기본 20)
   splitBonusAtMidnight?: boolean;  // 활동지원·자부담 가산 일 4h 캡을 자정 기준 날짜별로 분할 정산 (00시에 근무를 끊어 계산하는 대상자 — 달력 카드는 쪼개지 않음, 미설정=종전 시작일 합산)
   team?: string;                   // 소속 팀(1팀/2팀/3팀 …). 관리자만 지정. 사회복지사는 본인 팀 대상자를 팀 단위로 열람한다.
+  // 이용 가능 시간대(요일별 구간). ⚠️ **미설정 = 제약 없음**이지 "이용 불가"가 아니다.
+  // 서비스 구분은 없다 — 대상자당 한 집합이다.
+  availableWindows?: WeeklyWindows;
+  // 1회 이용시간(h). 잔여를 채울 때 근무 한 건의 길이를 정한다.
+  // 패턴·과거 이력에서 유추되면 그쪽이 우선이고, 이 값은 유추가 안 될 때만 쓴다
+  // (= 패턴도 이력도 없는 신규 대상자).
+  defaultSessionHours?: number;
 }
 
 // settings/teamConfig — 관리자가 관리하는 팀 목록(확장 가능).

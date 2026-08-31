@@ -1,0 +1,225 @@
+// src/server/routes/worker-availability.ts
+// 지원인력 가용성 — 월별 근무 불가 일정과 상시 요일 가용 시간대.
+//
+// 문서 구조가 특이하다: 컬렉션 전체가 **두 종류의 문서**뿐이다.
+//   workerAvailability/{YYYY-MM} → { byWorker: { [uid]: UnavailableBlock[] } }
+//   workerAvailability/weekly     → { byWorker: { [uid]: WeeklyWindows } }
+// 인력마다 문서를 나누지 않는 이유는 읽기 예산이다(CLAUDE.md §읽기 예산 규칙 3) —
+// 근무표를 짜려면 어차피 전원의 가용성이 필요한데, 낱개면 인력 수만큼 읽기가 든다.
+//
+// ⚠️ 그 대신 한 문서에 여러 사람이 동시에 쓴다. 그래서 문서를 통째로 덮지 않고
+// **`byWorker.{uid}` 필드 경로만** merge 갱신한다. 통째로 쓰면 두 사회복지사가 각자
+// 다른 인력을 편집했을 때 나중 저장이 앞의 것을 지운다.
+
+import { apiErrorResponse } from "@/server/http/apiErrorResponse";
+import { NextRequest, NextResponse } from "next/server";
+import { readJsonBody } from "@/server/http/jsonBody";
+import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
+import { FieldPath } from "@/server/firebase/firestore";
+import { consumeMutationRateLimit } from "@/server/security/rateLimit";
+import { buildWorkerAvailabilityAuditLog } from "@/domain/audit/auditLog";
+import { hasAnyRole } from "@/domain/access/roles";
+import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import {
+  normalizeUnavailableBlocks,
+  normalizeWeeklyWindows,
+} from "@/domain/schedule/availability";
+import { MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
+import { COLLECTIONS, WEEKLY_AVAILABILITY_DOC_ID } from "@/constants/collections";
+import type { MonthAvailability, UnavailableBlock, WeeklyAvailabilityDoc, WeeklyWindows } from "@/types";
+
+export const runtime = "nodejs";
+
+const MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const INVALID = "invalid-worker-availability-input";
+
+interface MonthWrite {
+  kind: "month";
+  workerId: string;
+  monthKey: string;
+  blocks: UnavailableBlock[];
+}
+interface WeeklyWrite {
+  kind: "weekly";
+  workerId: string;
+  weekly: WeeklyWindows;
+}
+type AvailabilityWrite = MonthWrite | WeeklyWrite;
+
+/**
+ * 한 번에 한 인력의 한 축만 바꾼다. 두 축을 한 요청에 섞으면 감사 로그가 무엇을 바꿨는지
+ * 모호해지고, 실패 시 어느 쪽이 반영됐는지 알 수 없다.
+ */
+function validateWriteInput(body: Record<string, unknown>): AvailabilityWrite {
+  const { workerId, monthKey, blocks, weekly } = body;
+  if (typeof workerId !== "string" || !isValidFirestoreDocumentId(workerId)) throw new Error(INVALID);
+
+  const isMonth = monthKey !== undefined || blocks !== undefined;
+  const isWeekly = weekly !== undefined;
+  if (isMonth === isWeekly) throw new Error(INVALID); // 정확히 한 축만
+
+  if (isMonth) {
+    if (typeof monthKey !== "string" || !MONTH_KEY_PATTERN.test(monthKey)) throw new Error(INVALID);
+    return {
+      kind: "month",
+      workerId,
+      monthKey,
+      blocks: normalizeUnavailableBlocks(blocks ?? [], monthKey, INVALID, MAX_NOTE_LENGTH),
+    };
+  }
+  return { kind: "weekly", workerId, weekly: normalizeWeeklyWindows(weekly, INVALID) };
+}
+
+/**
+ * 쓸 필드 경로 목록.
+ *
+ * ⚠️ `merge: true`가 아니라 `mergeFields`를 쓰는 이유가 이 기능의 미묘한 지점이다.
+ * `merge: true`는 맵을 **깊게 병합**한다. 상시 가용성의 `byWorker[uid]`는 요일 맵이라,
+ * 사용자가 화요일을 지우고 저장해도 예전 화요일이 그대로 살아남는다.
+ * `mergeFields`로 경로를 지정하면 그 경로의 값이 **통째로 교체**된다.
+ * (월별 불가는 값이 배열이라 깊은 병합에서도 교체되지만, 두 축을 같은 규칙으로 둔다.)
+ *
+ * uid를 문자열 경로로 이어붙이지 않고 `FieldPath`를 쓴다 — 점·백틱 같은 문자가 섞여도
+ * 경로가 쪼개지지 않는다.
+ */
+function mergeFieldsFor(workerId: string, payload: Record<string, unknown>): Array<string | FieldPath> {
+  const scalarKeys = Object.keys(payload).filter((key) => key !== "byWorker");
+  return [new FieldPath("byWorker", workerId), ...scalarKeys];
+}
+
+/** 가용성을 기록할 대상은 활성 지원인력·주거코치뿐이다(사회복지사·관리자는 근무 배정 대상이 아니다). */
+function assertSchedulableWorker(data: Record<string, unknown> | undefined) {
+  if (!data || data.isActive !== true || !hasAnyRole(data, ["worker", "coach"])) {
+    throw new Error("invalid-worker");
+  }
+}
+
+/** GET — ?month=YYYY-MM이면 그 달 + 상시, 없으면 상시만. */
+export async function GET(request: NextRequest) {
+  try {
+    await requireScheduleEditor(request.headers.get("authorization"));
+    const monthKey = request.nextUrl.searchParams.get("month");
+    if (monthKey !== null && !MONTH_KEY_PATTERN.test(monthKey)) throw new Error(INVALID);
+
+    const db = getAdminDb();
+    const collection = db.collection(COLLECTIONS.WORKER_AVAILABILITY);
+    const refs = [collection.doc(WEEKLY_AVAILABILITY_DOC_ID)];
+    if (monthKey !== null) refs.push(collection.doc(monthKey));
+    const snaps = await db.getAll(...refs);
+
+    const weeklyData = snaps[0].data() as WeeklyAvailabilityDoc | undefined;
+    const monthData = monthKey !== null
+      ? snaps[1].data() as { byWorker?: MonthAvailability["byWorker"] } | undefined
+      : undefined;
+
+    return NextResponse.json({
+      weekly: { byWorker: weeklyData?.byWorker ?? {} },
+      ...(monthKey !== null && {
+        month: {
+          id: monthKey,
+          year: Number(monthKey.slice(0, 4)),
+          month: Number(monthKey.slice(5, 7)),
+          byWorker: monthData?.byWorker ?? {},
+        },
+      }),
+    });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}
+
+/** PUT — 한 인력의 한 축을 통째로 교체한다(부분 병합이 아니라 그 인력의 목록 전체). */
+export async function PUT(request: NextRequest) {
+  try {
+    const actor = await requireScheduleEditor(request.headers.get("authorization"));
+    const input = validateWriteInput(await readJsonBody(request));
+    const db = getAdminDb();
+    const now = new Date().toISOString();
+    await consumeMutationRateLimit(db, actor.uid, now);
+
+    const docId = input.kind === "month" ? input.monthKey : WEEKLY_AVAILABILITY_DOC_ID;
+    const ref = db.collection(COLLECTIONS.WORKER_AVAILABILITY).doc(docId);
+
+    await db.runTransaction(async (transaction) => {
+      const workerSnap = await transaction.get(db.collection(COLLECTIONS.USERS).doc(input.workerId));
+      assertSchedulableWorker(workerSnap.data());
+
+      const payload = input.kind === "month"
+        ? {
+            id: input.monthKey,
+            year: Number(input.monthKey.slice(0, 4)),
+            month: Number(input.monthKey.slice(5, 7)),
+            byWorker: { [input.workerId]: input.blocks },
+            updatedBy: actor.uid,
+            updatedAt: now,
+          }
+        : {
+            byWorker: { [input.workerId]: input.weekly },
+            updatedBy: actor.uid,
+            updatedAt: now,
+          };
+      transaction.set(ref, payload, { mergeFields: mergeFieldsFor(input.workerId, payload) });
+
+      transaction.set(db.collection("auditLogs").doc(), buildWorkerAvailabilityAuditLog({
+        action: input.kind === "month"
+          ? "workerAvailability.month.update"
+          : "workerAvailability.weekly.update",
+        actor,
+        workerId: input.workerId,
+        ...(input.kind === "month"
+          ? { monthKey: input.monthKey, blockCount: input.blocks.length }
+          : { weekdayCount: Object.keys(input.weekly).length }),
+        timestamp: now,
+      }));
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}
+
+/**
+ * DELETE — 한 인력의 한 축을 비운다.
+ * ⚠️ 필드를 지우지 않고 **빈 값으로 덮는다.** 상시 가용성에서 키를 지우면 "미설정 = 제약 없음"이
+ * 되는데, 사용자가 "모두 지움"으로 의도한 것이 "언제나 가능"으로 뒤집히면 안 된다.
+ * 월별 불가는 빈 배열이 곧 "불가 없음"이라 의미가 같다.
+ */
+export async function DELETE(request: NextRequest) {
+  try {
+    const actor = await requireScheduleEditor(request.headers.get("authorization"));
+    const body = await readJsonBody(request);
+    const { workerId, monthKey } = body;
+    if (typeof workerId !== "string" || !isValidFirestoreDocumentId(workerId)) throw new Error(INVALID);
+    const isMonth = monthKey !== undefined;
+    if (isMonth && (typeof monthKey !== "string" || !MONTH_KEY_PATTERN.test(monthKey))) {
+      throw new Error(INVALID);
+    }
+
+    const db = getAdminDb();
+    const now = new Date().toISOString();
+    await consumeMutationRateLimit(db, actor.uid, now);
+
+    const docId = isMonth ? (monthKey as string) : WEEKLY_AVAILABILITY_DOC_ID;
+    const ref = db.collection(COLLECTIONS.WORKER_AVAILABILITY).doc(docId);
+
+    await db.runTransaction(async (transaction) => {
+      transaction.set(
+        ref,
+        { byWorker: { [workerId]: isMonth ? [] : {} }, updatedBy: actor.uid, updatedAt: now },
+        { mergeFields: [new FieldPath("byWorker", workerId), "updatedBy", "updatedAt"] },
+      );
+      transaction.set(db.collection("auditLogs").doc(), buildWorkerAvailabilityAuditLog({
+        action: isMonth ? "workerAvailability.month.update" : "workerAvailability.weekly.update",
+        actor,
+        workerId,
+        ...(isMonth ? { monthKey: monthKey as string, blockCount: 0 } : { weekdayCount: 0 }),
+        timestamp: now,
+      }));
+    });
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}

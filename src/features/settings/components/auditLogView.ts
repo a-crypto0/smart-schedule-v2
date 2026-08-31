@@ -26,6 +26,9 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "staffAttendance.delete": "직원 근태 삭제",
   "holiday.upsert": "공휴일 저장",
   "holiday.delete": "공휴일 삭제",
+  "workerAvailability.month.update": "지원인력 근무 불가 일정 저장",
+  "workerAvailability.weekly.update": "지원인력 상시 가용성 저장",
+  "ai.parseAvailability": "근무 불가 자연어 해석",
   "settings.holidayApiKey.update": "공휴일 API 키 변경",
   "settings.houseCoachConfig.update": "주거코치 근무 코드·급여 설정 변경",
   "settings.teamConfig.update": "팀 목록 변경",
@@ -93,6 +96,16 @@ export function formatAuditSummary(log: AuditLog): string {
   if (log.resource === "holidays") {
     const s = log.summary;
     return `${s.date} ${s.name}${s.isManual ? " (수동)" : ""}`;
+  }
+  if (log.resource === "workerAvailability") {
+    const s = log.summary;
+    if (s.monthKey !== undefined) return `${s.monthKey} ${s.workerId} 근무 불가 ${s.blockCount ?? 0}건`;
+    return `${s.workerId} 상시 가용성 ${s.weekdayCount ?? 0}개 요일`;
+  }
+  // ⚠️ 본문·이름·사유는 로그에 없다(의도). 규모만 보여준다.
+  if (log.resource === "ai") {
+    const s = log.summary;
+    return `입력 ${s.inputLength}자 → 해석 ${s.entryCount}건`;
   }
   if (log.resource === "settings") {
     const s = log.summary;
