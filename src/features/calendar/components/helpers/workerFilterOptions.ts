@@ -12,7 +12,10 @@
 //      채로 아무 근무도 안 보이는 상태에 갇힌다).
 //
 // 주거코치는 대상자 배정과 무관하다(주거코치 근무는 coachId로만 좁힌다) — 그래서 대상자를
-// 골라도 남긴다. 코치 디렉터리는 몇 명 규모라 목록을 어지럽히지 않는다.
+// 고른 순간 ①②의 근거를 하나도 만들 수 없고, 남겨두면 "이 대상자와 관계있는 인력"이라는
+// 목록의 뜻이 깨진다. 그래서 대상자를 고르면 코치는 뺀다. 다만 ③(이미 선택된 인력)은 코치에게도
+// 그대로 적용되므로 필터에 걸린 코치는 남아 해제할 수 있고, 겸직(코치+지원인력) 계정이 그 대상자를
+// 담당하거나 근무가 있으면 ①②로 남는다. 코치 근무만 보려면 대상자 선택을 비우면 된다.
 import type { Client, Schedule, Worker } from "@/types";
 
 export interface WorkerFilterOptionsInput {
@@ -54,7 +57,6 @@ export function buildWorkerFilterOptions({
 
   const clientIds = new Set(selectedClientIds);
   const keep = new Set<string>(selectedWorkerIds);
-  for (const coach of coaches) keep.add(coach.id);
   for (const client of clients) {
     if (!clientIds.has(client.id)) continue;
     for (const staffId of client.assignedStaffIds ?? []) keep.add(staffId);

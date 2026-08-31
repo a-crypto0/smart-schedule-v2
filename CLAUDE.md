@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-08-26 (Firestore 읽기 4·5차 최적화 · 주거코치 열람 축소)
+> 마지막 업데이트: 2026-08-31 (달력 바우처 필터 · 담당자 찾기 · 인쇄 요일)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -48,8 +48,10 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-08-26): lint · tsc · vitest **89 files / 710 tests** · build ·
-test:rules 42 · test:integration 17 · test:e2e:emulator 9 · diff check 전부 통과.
+최신 검증(2026-08-31): lint · tsc · vitest **93 files / 743 tests** · build ·
+smoke:http · diff check 로컬 통과. 에뮬레이터 필요 테스트(test:rules · test:integration ·
+test:e2e:emulator)는 로컬에서 돌리지 못해 CI의 `emulator` job으로 확인했고 함께 통과했다
+(PR #40, 두 job 모두 green).
 
 ## 기술 스택
 
@@ -217,6 +219,10 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **빈 칸 = 삭제**: 대상자 한도 편집에서 값을 지우면 문서의 키를 지워야 합니다
   (`clientEditorForm`의 `deleteFields`). 남겨두면 예전 한도가 계속 적용됩니다.
 - **주거코치는 일요일 가산 없음**(격일제 특성). 돌봄코치·일용근로는 있습니다.
+- **달력 "화면 필터"는 대상자·지원인력·바우처 3축**이고, 이 셋이 정한 목록(`filteredSchedules`)을
+  인쇄·CSV·이달 삭제·시나리오 복제·지난달 복사가 **그대로** 씁니다. 필터 축을 늘릴 때 이 다섯
+  소비처를 함께 고치지 않으면 **화면에 없는 근무가 지워지거나 복사됩니다**. 할 일·주거코치
+  근무에는 바우처 축이 없어 레이어 토글이 맡습니다.
 - **기관 서비스(주간활동·데이케어)는 한 인력이 여러 대상자를 동시에 담당**합니다
   (`allowsConcurrentClients`). 그래서 ① 근무자 겹침 검사에서 "같은 기관 서비스 + 다른 대상자"는
   충돌이 아니고, ② 일일 한도 합산도 근무자가 아니라 **대상자 축**으로 셉니다

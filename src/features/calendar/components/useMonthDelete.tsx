@@ -22,30 +22,38 @@ interface Options {
   selectedClientIds: string[];
   filterClients: string[];
   filterWorkers: string[];
+  /** 바우처(서비스) 필터 — 화면에서 걸러진 근무는 지우지 않는다. */
+  filterServices: string[];
 }
 
-/** 확인 창에 보여줄 "무엇을 지우는지" 라벨 — 대상자 필터가 인력 필터보다 우선한다. */
+/** 확인 창에 보여줄 "무엇을 지우는지" 라벨 — 대상자 필터가 인력 필터보다 우선한다.
+ *  바우처는 대상자·인력과 함께 걸 수 있어 앞 라벨을 대체하지 않고 뒤에 덧붙인다. */
 function describeFilter(
   filterClients: string[],
   filterWorkers: string[],
+  filterServices: string[],
   clients: Client[],
   allWorkers: Worker[],
 ): string {
-  if (filterClients.length === 1) {
-    return `대상자 "${clients.find((c) => c.id === filterClients[0])?.name ?? filterClients[0]}"`;
-  }
-  if (filterClients.length > 1) return `대상자 ${filterClients.length}명`;
-  if (filterWorkers.length === 1) {
-    return `지원인력 "${allWorkers.find((w) => w.id === filterWorkers[0])?.name ?? filterWorkers[0]}"`;
-  }
-  if (filterWorkers.length > 1) return `지원인력 ${filterWorkers.length}명`;
-  return "전체";
+  const scope = (() => {
+    if (filterClients.length === 1) {
+      return `대상자 "${clients.find((c) => c.id === filterClients[0])?.name ?? filterClients[0]}"`;
+    }
+    if (filterClients.length > 1) return `대상자 ${filterClients.length}명`;
+    if (filterWorkers.length === 1) {
+      return `지원인력 "${allWorkers.find((w) => w.id === filterWorkers[0])?.name ?? filterWorkers[0]}"`;
+    }
+    if (filterWorkers.length > 1) return `지원인력 ${filterWorkers.length}명`;
+    return "전체";
+  })();
+  if (filterServices.length === 0) return scope;
+  return `${scope} · 바우처 ${filterServices.length === 1 ? filterServices[0] : `${filterServices.length}종`}`;
 }
 
 export function useMonthDelete({
   user, canWriteSelectedClient, year, month,
   monthlySchedules, todos, clients, allWorkers,
-  selectedClientIds, filterClients, filterWorkers,
+  selectedClientIds, filterClients, filterWorkers, filterServices,
 }: Options) {
   const handleMonthDelete = async () => {
     if (!canWriteSelectedClient) return;
@@ -55,13 +63,14 @@ export function useMonthDelete({
     }
     const targetSchedules = monthlySchedules
       .filter((s) => selectedClientIds.includes(s.clientId))
-      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId));
-    // 인력으로 좁힌 상태면 할 일은 건드리지 않는다(할 일에는 담당 인력 축이 없다).
-    const targetTodos = filterWorkers.length > 0
+      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
+      .filter((s) => filterServices.length === 0 || filterServices.includes(s.service));
+    // 인력·바우처로 좁힌 상태면 할 일은 건드리지 않는다(할 일에는 담당 인력·바우처 축이 없다).
+    const targetTodos = filterWorkers.length > 0 || filterServices.length > 0
       ? []
       : todos.filter((t) => t.clientId != null && selectedClientIds.includes(t.clientId));
 
-    const filterLabel = describeFilter(filterClients, filterWorkers, clients, allWorkers);
+    const filterLabel = describeFilter(filterClients, filterWorkers, filterServices, clients, allWorkers);
     const msg = `${year}년 ${month}월 [${filterLabel}] 데이터를 삭제합니다.\n근무 ${targetSchedules.length}건${targetTodos.length > 0 ? ` · 할 일 ${targetTodos.length}건` : ""}`;
     if (!window.confirm(msg)) return;
 

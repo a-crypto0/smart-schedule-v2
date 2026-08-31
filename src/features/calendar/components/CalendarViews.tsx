@@ -154,8 +154,10 @@ export function CalendarViews({
         workerSummary={printWorkerSummary}
       />
       <div className="calendar-header-row sticky top-0 z-10 grid min-w-0 grid-cols-7 border-b border-border bg-muted/50">
+        {/* calendar-weekday — 인쇄에서 요일 글자를 근무 카드의 이름·시간과 같은 크기·굵기·먹색으로
+            올리는 훅(globals.css @media print + 인쇄 창 스타일). 화면 표시는 그대로다. */}
         {DAYS.map((day, index) => (
-          <div key={day} className={`py-2.5 text-center text-xs font-semibold ${index === 0 ? "text-red-500" : index === 6 ? "text-blue-500" : "text-muted-foreground"}`}>
+          <div key={day} className={`calendar-weekday py-2.5 text-center text-xs font-semibold ${index === 0 ? "text-red-500" : index === 6 ? "text-blue-500" : "text-muted-foreground"}`}>
             {day}
           </div>
         ))}

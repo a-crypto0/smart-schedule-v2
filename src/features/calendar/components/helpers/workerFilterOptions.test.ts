@@ -42,20 +42,20 @@ const names = (list: Worker[]) => list.map((w) => w.name);
 
 describe("buildWorkerFilterOptions", () => {
   it("shows the whole directory when no client is selected", () => {
-    // 좁힐 근거가 없다 — 대상자를 안 골랐으면 종전처럼 전부 보여준다.
+    // 좁힐 근거가 없다 — 대상자를 안 골랐으면 주거코치까지 전부 보여준다(코치 근무만 보는 화면).
     expect(names(buildWorkerFilterOptions(base))).toEqual(["김가순", "김정우", "박한나", "코치"]);
   });
 
   it("narrows to the selected client's assigned workers", () => {
     const options = buildWorkerFilterOptions({ ...base, selectedClientIds: ["c1"] });
 
-    expect(names(options)).toEqual(["김가순", "김정우", "코치"]);
+    expect(names(options)).toEqual(["김가순", "김정우"]);
   });
 
   it("unions the assignments when several clients are selected", () => {
     const options = buildWorkerFilterOptions({ ...base, selectedClientIds: ["c1", "c2"] });
 
-    expect(names(options)).toEqual(["김가순", "김정우", "박한나", "코치"]);
+    expect(names(options)).toEqual(["김가순", "김정우", "박한나"]);
   });
 
   it("keeps a worker who has this month's shifts even after losing the assignment", () => {
@@ -91,11 +91,34 @@ describe("buildWorkerFilterOptions", () => {
     expect(names(options)).toContain("박한나");
   });
 
-  it("keeps 주거코치 regardless of the client selection", () => {
-    // 주거코치 근무는 coachId로만 좁힌다 — 대상자 배정과 무관하다.
+  it("drops 주거코치 once a client is selected", () => {
+    // 주거코치 근무는 coachId로만 좁힌다 — 대상자와 이어지는 근거가 없어 목록만 늘린다.
     const options = buildWorkerFilterOptions({ ...base, selectedClientIds: ["c2"] });
 
-    expect(names(options)).toEqual(["박한나", "코치"]);
+    expect(names(options)).toEqual(["박한나"]);
+  });
+
+  it("keeps a 주거코치 that is already in the filter so it can be cleared", () => {
+    const options = buildWorkerFilterOptions({
+      ...base,
+      selectedClientIds: ["c1"],
+      selectedWorkerIds: ["k1"],
+    });
+
+    expect(names(options)).toContain("코치");
+  });
+
+  it("keeps a 겸직 coach who is assigned to the selected client", () => {
+    // 겸직 계정은 지원인력으로서 담당에 들어 있다 — 코치라는 이유로 지우면 안 된다.
+    const both = worker("k2", "겸직코치", "coach");
+    const options = buildWorkerFilterOptions({
+      ...base,
+      coaches: [...base.coaches, both],
+      clients: [client("c1", "이영호", ["w1", "k2"]), client("c2", "김덕연", ["w3"])],
+      selectedClientIds: ["c1"],
+    });
+
+    expect(names(options)).toEqual(["겸직코치", "김가순"]);
   });
 
   it("lists a 겸직 account once, not twice", () => {

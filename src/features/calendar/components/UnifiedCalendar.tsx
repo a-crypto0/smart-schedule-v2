@@ -28,6 +28,7 @@ import { getCalendarSelectAllClientIds, isAssignedToClient } from "@/domain/acce
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { canEditScheduling, hasAnyRole, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 import { hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
+import { buildTeamGroups } from "@/features/calendar/components/helpers/teamGroups";
 import { ServiceLegend } from "./ServiceLegend";
 import { WorkerLegend } from "./WorkerLegend";
 import { DragHintBar } from "./DragHintBar";
@@ -60,10 +61,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     }
     return new Date();
   });
-  // 필터·레이어 상태(대상자/근무자 필터, 근무·할일·주거코치 레이어) — useCalendarFilters로 분리.
+  // 필터·레이어 상태(대상자/근무자/바우처 필터, 근무·할일·주거코치 레이어) — useCalendarFilters로 분리.
   const {
     layers, setLayers, filterWorkers, setFilterWorkers, filterClients, setFilterClients,
-    clientFilterOpenSignal, setClientFilterOpenSignal, toggleClientFilter,
+    filterServices, setFilterServices, clientFilterOpenSignal, setClientFilterOpenSignal, toggleClientFilter,
   } = useCalendarFilters(initialClients);
   const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
   const [copyToggle, setCopyToggle] = useState(false);  // 터치용 "복사 모드" 토글
@@ -135,18 +136,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     [clients, user],
   );
   // 팀 단위 열람 — 로드된 대상자에서 팀별로 묶는다(사회복지사는 본인 팀, 관리자는 전체 팀).
-  const teamGroups = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const c of clients) {
-      if (!c.team) continue;
-      const arr = map.get(c.team);
-      if (arr) arr.push(c.id);
-      else map.set(c.team, [c.id]);
-    }
-    return [...map.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0], "ko"))
-      .map(([name, clientIds]) => ({ name, clientIds }));
-  }, [clients]);
+  const teamGroups = useMemo(() => buildTeamGroups(clients), [clients]);
   const selectAllClientIds = useMemo(
     () => getCalendarSelectAllClientIds(user, clients),
     [clients, user],
@@ -188,7 +178,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   } = useCalendarViewModel({
     user, clients, workers, coaches, todos, coachShifts, effectiveSchedules, activePatterns,
     holidaySet, currentDate, year, month, monthPrefix, selectedClientIds, filterWorkers,
-    isWorkerOnly, canViewCenterWideTodos, colorBy,
+    filterServices, isWorkerOnly, canViewCenterWideTodos, colorBy,
   });
 
   // 드래그(근무/할일/주거코치 이동·복사) — useCalendarDrag로 분리(동작 불변).
@@ -221,6 +211,13 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     [filteredSchedules, selectedDateSet, selectedScheduleIds.length, selectedScheduleIdSet],
   );
 
+  // 대상자를 고르지 않은 채 쓰기 동작을 시도한 경우 — 아무 반응이 없으면 "고장난 줄" 오해한다.
+  // 빈 셀 클릭·"+ 근무 추가"·범위 선택 세 곳이 같은 말을 하고 같은 필터를 연다.
+  const promptClientSelection = useCallback(() => {
+    toast("먼저 위 ‘대상자’ 필터에서 담당 대상자를 선택하세요.", { icon: "ℹ️" });
+    setClientFilterOpenSignal((n) => n + 1);
+  }, [setClientFilterOpenSignal]);
+
   const handleDateClick = useCallback(
     (date: string, x: number, y: number, modifiers: { shiftKey: boolean }) => {
       if (canWriteSelectedClient) {
@@ -228,14 +225,10 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         setActionMenu({ date, x, y });
         return;
       }
-      // 쓰기 권한은 있으나(관리/복지사) 담당 대상자를 아직 고르지 않은 경우:
-      // 아무 반응이 없으면 "고장난 줄" 오해하므로 안내하고 대상자 필터를 연다.
-      if (canWrite) {
-        toast("먼저 위 ‘대상자’ 필터에서 담당 대상자를 선택하세요.", { icon: "ℹ️" });
-        setClientFilterOpenSignal((n) => n + 1);
-      }
+      // 쓰기 권한은 있으나(관리/복지사) 담당 대상자를 아직 고르지 않은 경우.
+      if (canWrite) promptClientSelection();
     },
-    [canWriteSelectedClient, canWrite, setClientFilterOpenSignal, setActionMenu, pickDate],
+    [canWriteSelectedClient, canWrite, promptClientSelection, setActionMenu, pickDate],
   );
 
   // 현재 보는 달에 오늘이 포함되면 오늘, 아니면 그 달 1일을 기본 날짜로.
@@ -246,11 +239,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
   // 툴바 "+ 근무 추가" 버튼 / 모바일 FAB 공통 핸들러
   const handleAddSchedule = () => {
-    if (!canWriteSelectedClient) {
-      toast("먼저 위 ‘대상자’ 필터에서 담당 대상자를 선택하세요.", { icon: "ℹ️" });
-      setClientFilterOpenSignal((n) => n + 1);
-      return;
-    }
+    if (!canWriteSelectedClient) { promptClientSelection(); return; }
     openCreateSchedule(defaultCreateDate());
   };
 
@@ -286,8 +275,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const blockSelection = () => {
     if (scenarioActive) { blockInScenario(); return; }
     if (view !== "month") { toast("범위 선택은 월 달력에서만 쓸 수 있어요.", { icon: "ℹ️" }); return; }
-    toast("먼저 위 ‘대상자’ 필터에서 담당 대상자를 선택하세요.", { icon: "ℹ️" });
-    setClientFilterOpenSignal((n) => n + 1);
+    promptClientSelection();
   };
 
   const handleActionSelect = (type: "schedule" | "todo" | "coach") => {
@@ -313,7 +301,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const { handleMonthDelete } = useMonthDelete({
     user, canWriteSelectedClient, year, month,
     monthlySchedules, todos, clients, allWorkers,
-    selectedClientIds, filterClients, filterWorkers,
+    selectedClientIds, filterClients, filterWorkers, filterServices,
   });
 
   // 내보내기(CSV·인쇄) — useCalendarExport로 분리(동작 불변).
@@ -327,7 +315,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     applyingScenario, promoteScope, scenarioSourceSchedules,
     handleExitScenario, handleCreateScenario, handleScenarioPromote,
   } = useScenarioActions({
-    scenario, user, clients, schedules, monthPrefix, filterWorkers, selectedClientIds,
+    scenario, user, clients, schedules, monthPrefix, filterWorkers, filterServices, selectedClientIds,
     closeComparePanel, closeApplyModal, closeScenarioPanel,
   });
 
@@ -379,6 +367,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         workers={filterableWorkers}
         selectedClientIds={filterClients}
         selectedWorkerIds={filterWorkers}
+        selectedServices={filterServices}
         layers={layers}
         clientFilterOpenSignal={clientFilterOpenSignal}
         clientSelectAllIds={selectAllClientIds}
@@ -390,6 +379,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         colorBy={colorBy}
         onClientChange={setFilterClients}
         onWorkerChange={setFilterWorkers}
+        onServiceChange={setFilterServices}
         setLayers={setLayers}
         onToggleLegend={toggleLegend}
         onToggleColorBy={toggleColorBy}
@@ -586,6 +576,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         holidays={holidays}
         selectedClientIds={selectedClientIds}
         selectedWorkerIds={filterWorkers}
+        selectedServices={filterServices}
         schedules={schedules}
         historicalSchedules={historicalSchedules}
         historicalLoadFailed={historicalLoadFailed}

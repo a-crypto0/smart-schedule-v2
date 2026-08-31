@@ -1,14 +1,15 @@
 // src/features/settings/components/client/ClientInlineEditor.tsx
-// ClientList에서 분리한 대상자 편집 폼(이름·담당자·한도·바우처·이월). 동작 불변.
+// ClientList에서 분리한 대상자 편집 폼(이름·담당자·한도·바우처·이월).
+// 저장 규칙은 domain/client/clientEditorForm이 그대로 정한다 — 담당자만 고르는 방법이
+// 바뀌어(검색·선택 칩) AssignedStaffPicker로 나가 있다.
 "use client";
 import { useState } from "react";
 import { buildClientEditorUpdate } from "@/domain/client/clientEditorForm";
 import { saveClient, deleteClient, hardDeleteClient } from "@/services/settings.service";
-import { hasRole } from "@/domain/access/roles";
 import { AssignedStaffView } from "./clientParts";
+import { AssignedStaffPicker } from "./AssignedStaffPicker";
 import { Button } from "@/components/ui/Button";
 import { HelpTip } from "@/components/ui/HelpTip";
-import { ROLE_LABELS } from "@/constants";
 import toast from "react-hot-toast";
 import type { Client, AppUser } from "@/types";
 import { ClientLimitsEditor } from "@/features/settings/components/client/ClientLimitsEditor";
@@ -224,30 +225,11 @@ export function ClientInlineEditor({
       {/* 담당자 — admin은 여기서 바로 배정 가능 (계정 탭과 양방향) */}
       {isAdminUser ? (
         <div className="text-xs">
-          <p className="font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
+          <p className="mb-1.5 flex items-center gap-1 font-medium text-muted-foreground">
             담당자
-            <HelpTip label="담당자 도움말" text="담당 지원인력을 지정해야 이 대상자의 근무를 등록할 수 있습니다. 지정하지 않으면 근무 등록 화면에서 인력 목록이 비어 보입니다." />
+            <HelpTip label="담당자 도움말" text="담당 지원인력을 지정해야 이 대상자의 근무를 등록할 수 있습니다. 지정하지 않으면 근무 등록 화면에서 인력 목록이 비어 보입니다. 이름 일부나 초성(예: ㄱㄱㅅ)으로 검색해 고를 수 있고, 한 명만 남으면 Enter로 바로 지정됩니다." />
           </p>
-          {(["staff", "worker"] as const).map((role) => {
-            const candidates = staffList.filter((u) => u.isActive !== false && hasRole(u, role));
-            if (candidates.length === 0) return null;
-            return (
-              <div key={role} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-1.5">
-                <span className="text-muted-foreground w-16 shrink-0">{ROLE_LABELS[role]}</span>
-                {candidates.map((u) => (
-                  <label key={u.uid} className="flex items-center gap-1.5 cursor-pointer select-none min-h-[28px]">
-                    <input
-                      type="checkbox"
-                      checked={assignedIds.has(u.uid!)}
-                      onChange={() => toggleAssigned(u.uid!)}
-                      className="w-4 h-4 rounded accent-primary"
-                    />
-                    <span className={assignedIds.has(u.uid!) ? "text-foreground" : "text-muted-foreground"}>{u.name}</span>
-                  </label>
-                ))}
-              </div>
-            );
-          })}
+          <AssignedStaffPicker staffList={staffList} assignedIds={assignedIds} onToggle={toggleAssigned} />
           {assignedIds.size === 0 && (
             <p className="text-amber-600 mt-1">
               담당 인력이 없으면 이 대상자의 근무를 등록할 수 없습니다. 아래에서 지정 후 저장해주세요.
