@@ -357,7 +357,17 @@ function readAffectedMonths(body: unknown): string[] {
   return Array.isArray(months) ? months.filter((month): month is string => typeof month === "string") : [];
 }
 
-export async function saveSchedulesBatch(items: ScheduleWriteInput[]): Promise<void> {
+/**
+ * 청크 하나가 끝날 때마다 알린다.
+ * ⚠️ 청크는 각각 **독립 트랜잭션**이라, 중간에 실패하면 앞선 청크는 이미 반영돼 있다.
+ * 호출부가 "몇 건까지 됐는지"를 사용자에게 말할 수 있어야 부분 실패가 미궁이 되지 않는다.
+ */
+export type BatchProgress = (done: number, total: number) => void;
+
+export async function saveSchedulesBatch(
+  items: ScheduleWriteInput[],
+  onProgress?: BatchProgress,
+): Promise<void> {
   const token = await getRequiredIdToken();
   const affectedMonths = new Set<string>();
   for (let i = 0; i < items.length; i += MAX_SCHEDULE_BATCH_SIZE) {
@@ -374,6 +384,7 @@ export async function saveSchedulesBatch(items: ScheduleWriteInput[]): Promise<v
       throw new Error((body as { error?: string } | null)?.error || "Failed to save schedules");
     }
     readAffectedMonths(body).forEach((month) => affectedMonths.add(month));
+    onProgress?.(Math.min(i + MAX_SCHEDULE_BATCH_SIZE, items.length), items.length);
   }
   // 청크마다 지우지 않고 한 번만 — 소비처가 같은 응답을 여러 번 다시 받지 않게 한다.
   invalidateHistoricalScheduleCache([...affectedMonths]);
@@ -383,7 +394,10 @@ export async function deleteSchedule(id: string): Promise<void> {
   await deleteSchedulesBatch([id]);
 }
 
-export async function deleteSchedulesBatch(ids: string[]): Promise<void> {
+export async function deleteSchedulesBatch(
+  ids: string[],
+  onProgress?: BatchProgress,
+): Promise<void> {
   if (ids.length === 0) return;
   const token = await getRequiredIdToken();
   const affectedMonths = new Set<string>();
@@ -401,6 +415,7 @@ export async function deleteSchedulesBatch(ids: string[]): Promise<void> {
       throw new Error((body as { error?: string } | null)?.error || "Failed to delete schedules");
     }
     readAffectedMonths(body).forEach((month) => affectedMonths.add(month));
+    onProgress?.(Math.min(i + MAX_SCHEDULE_BATCH_SIZE, ids.length), ids.length);
   }
   invalidateHistoricalScheduleCache([...affectedMonths]);
 }

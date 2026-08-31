@@ -7,7 +7,7 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
-## 근무표 자동 생성 1~3단계 (claude/schedule-ai-automation-plan-6a8muo)
+## 근무표 자동 생성 1~4단계 (claude/schedule-ai-automation-plan-6a8muo)
 
 "버튼 하나로 근무표"를 만들려면 먼저 없는 데이터를 채워야 했다. 저장소를 조사해 보니 자동
 배치 엔진은 이미 넷 있었고(`buildPatternBudgetPlan`·`buildVoucherFillPlan`·
@@ -78,8 +78,32 @@
 `UnifiedCalendar.tsx`가 파일 크기 래칫(625줄)에 걸려, 일괄 작업 드로어 5개의 열림 여부와
 닫기 콜백을 개별 prop 10개로 넘기던 것을 객체 하나로 접었다(621줄).
 
-검증: lint · tsc · vitest 96 files / 807 tests · build · smoke:http · diff check,
-그리고 에뮬레이터 3종(rules 44 · integration 17 · e2e 9) 로컬 통과.
+
+### 4단계 — diff 반영
+
+시나리오 반영이 "대상 대상자의 그 달 근무를 **전부 지우고 스냅샷 전체를 다시 저장**"하는
+전체 교체였다. 사람이 몇 건 손본 시나리오에서는 티가 안 났지만, 자동 생성이 만드는 수백 건
+규모에서는 셋이 한꺼번에 나빠진다 — ① 바뀌지 않은 근무까지 문서 id가 새로 생기고 감사
+로그가 2배 ② 삭제·저장이 각각 150건 청크로 쪼개져 부분 실패 ③ 영향 월의 reportSources
+버전이 전부 올라 캐시가 통째로 식음.
+
+- **`domain/scenario/scenarioPromote.ts`** 신설 — `buildScenarioPromotePlan(실제, 스냅샷)`이
+  `{deleteIds, writes, keptCount, restores}`를 낸다. `buildScenarioDiff`는 이미 있었고
+  **표시용으로만** 쓰이고 있었다. 그것을 쓰기 경로에 연결한 것이다.
+- ⚠️ **삭제가 먼저다.** 시간이 바뀐 근무는 diff에서 삭제+추가로 나오는데(자연 키 매칭),
+  저장을 먼저 하면 옛 근무와 겹쳐 서버가 거부한다. 통합 테스트 2건으로 이 순서의 근거를
+  서버 동작으로 고정했다.
+- **재실행이 안전하다.** 계획을 매번 그때의 실제 근무에서 다시 계산하므로, 청크가 중간에
+  실패해 일부만 반영된 상태에서 다시 눌러도 이미 저장된 것은 "유지"로 잡혀 중복이 안 생긴다.
+  `saveSchedulesBatch`/`deleteSchedulesBatch`에 진행률 콜백을 붙여 "몇 건까지 반영됐는지"를
+  실패 메시지에 담는다 — 부분 실패가 미궁이 되지 않아야 다시 누를 수 있다.
+- 되돌리기 목록도 그 달 전체가 아니라 **실제로 지운 것**만이라 복구가 가볍다.
+- 반영 확인 모달 문구를 실제 동작에 맞췄고("교체" → "바뀐 것만"), 삭제 건수가 있으면
+  경고를 띄운다 — 화면 필터를 걸고 만든 시나리오는 걸러져 보이지 않던 근무가 삭제 대상에
+  들어올 수 있다.
+
+검증: lint · tsc · vitest 97 files / 817 tests · build · smoke:http · diff check,
+그리고 에뮬레이터 3종(rules 44 · integration 19 · e2e 9) 로컬 통과.
 
 ## 달력 바우처 필터 · 담당자 찾기 · 인쇄 요일 (claude/calendar-settings-ui-improvements-4g8ifk)
 
