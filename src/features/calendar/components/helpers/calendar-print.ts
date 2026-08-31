@@ -128,6 +128,12 @@ export async function buildAndPrintCalendar(
     /* 근무카드 텍스트 글자 크기 축소 (한 줄 유지) */
     .text-xs { font-size: 10px !important; line-height: 1.2 !important; }
     .schedule-badge { font-size: 8.5px !important; }
+    /* 요일 머리글(일~토) — 근무 카드의 이름·시간과 같은 크기(10px)·굵기(700)·먹색.
+       .text-xs 축소 규칙과 같은 값이라 카드 글자와 나란히 읽힌다. */
+    .calendar-weekday { font-size: 10px !important; font-weight: 700 !important; color: #0f172a !important; }
+    .calendar-weekday:first-child { color: #b91c1c !important; }
+    .calendar-weekday:last-child { color: #1d4ed8 !important; }
+    .print-time-only .calendar-weekday { font-size: 13px !important; font-weight: 800 !important; }
     /* 인쇄: 시간을 이름 아래가 아닌 오른쪽에 한 줄로 배치(페이지 넘침 방지) + 이름·시간 굵게.
        좁은 셀 폭(~149px)에서 걸리는 @container 규칙(시간 줄바꿈)을 덮어쓴다. */
     .calendar-schedule-content {

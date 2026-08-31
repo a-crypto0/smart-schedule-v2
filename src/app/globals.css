@@ -468,6 +468,26 @@ html[data-font-scale="xlarge"] {
     border-top: 1px solid #94a3b8 !important;
   }
 
+  /* 인쇄: 요일 머리글(일~토)을 근무 카드의 이름·시간과 같은 크기·굵기·먹색으로 맞춘다.
+     화면에서는 보조 정보라 회색 600이지만, 종이에서는 세로줄을 짚는 기준선이라
+     카드 글자보다 흐리면 "몇 요일 칸인지"를 먼저 읽지 못한다.
+     일요일(빨강)·토요일(파랑)은 뜻이 있는 색이라 지우지 않고 인쇄용으로 더 진한 톤만 쓴다. */
+  .calendar-weekday {
+    font-weight: 700 !important;
+    color: #0f172a !important;
+  }
+  .calendar-weekday:first-child {
+    color: #b91c1c !important;
+  }
+  .calendar-weekday:last-child {
+    color: #1d4ed8 !important;
+  }
+  /* 시간만 크게 내는 모드(.print-time-only)에서는 시간이 13px/800이므로 요일도 같이 키운다. */
+  .print-time-only .calendar-weekday {
+    font-size: 13px !important;
+    font-weight: 800 !important;
+  }
+
   /* 인쇄: 근무 카드 글씨를 더 진한 먹색 + 굵게 (카드 내부 배경색은 유지한 채 가독성 확보) */
   .calendar-schedule-names,
   .calendar-schedule-primary {

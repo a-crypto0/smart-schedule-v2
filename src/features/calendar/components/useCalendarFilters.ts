@@ -1,5 +1,5 @@
 // src/features/calendar/components/useCalendarFilters.ts
-// 달력 필터·레이어 상태(대상자/근무자 필터, 근무·할일·주거코치 레이어)를
+// 달력 필터·레이어 상태(대상자/근무자/바우처 필터, 근무·할일·주거코치 레이어)를
 // UnifiedCalendar에서 분리한 훅. 순수 상태 소유 — 파생 로직은 컴포넌트에 남는다.
 "use client";
 import { useState } from "react";
@@ -12,6 +12,8 @@ export function useCalendarFilters(initialClients: string[]): {
   setFilterWorkers: React.Dispatch<React.SetStateAction<string[]>>;
   filterClients: string[];
   setFilterClients: React.Dispatch<React.SetStateAction<string[]>>;
+  filterServices: string[];
+  setFilterServices: React.Dispatch<React.SetStateAction<string[]>>;
   clientFilterOpenSignal: number;
   setClientFilterOpenSignal: React.Dispatch<React.SetStateAction<number>>;
   toggleClientFilter: (id: string) => void;
@@ -20,6 +22,9 @@ export function useCalendarFilters(initialClients: string[]): {
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: false });
   const [filterWorkers, setFilterWorkers] = useState<string[]>([]);
   const [filterClients, setFilterClients] = useState<string[]>(initialClients);
+  // 바우처(서비스) 필터 — 비어 있으면 전체. 대상자·인력과 함께 "화면에 보이는 것"을 정하므로
+  // 내보내기·이달 삭제·시나리오 복제·지난달 복사도 같은 값을 본다.
+  const [filterServices, setFilterServices] = useState<string[]>([]);
   // 빈 달력 CTA/근무 추가 버튼에서 대상자 필터 드롭다운을 열기 위한 신호(증가할 때마다 열림)
   const [clientFilterOpenSignal, setClientFilterOpenSignal] = useState(0);
 
@@ -30,6 +35,7 @@ export function useCalendarFilters(initialClients: string[]): {
 
   return {
     layers, setLayers, filterWorkers, setFilterWorkers, filterClients, setFilterClients,
+    filterServices, setFilterServices,
     clientFilterOpenSignal, setClientFilterOpenSignal, toggleClientFilter,
   };
 }

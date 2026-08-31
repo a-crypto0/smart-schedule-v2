@@ -39,6 +39,8 @@ interface Options {
   monthPrefix: string;
   selectedClientIds: string[];
   filterWorkers: string[];
+  /** 바우처(서비스) 필터. 비어 있으면 전체 */
+  filterServices: string[];
   isWorkerOnly: boolean;
   canViewCenterWideTodos: boolean;
   colorBy: "service" | "worker";
@@ -47,7 +49,7 @@ interface Options {
 export function useCalendarViewModel({
   user, clients, workers, coaches, todos, coachShifts, effectiveSchedules, activePatterns,
   holidaySet, currentDate, year, month, monthPrefix, selectedClientIds, filterWorkers,
-  isWorkerOnly, canViewCenterWideTodos, colorBy,
+  filterServices, isWorkerOnly, canViewCenterWideTodos, colorBy,
 }: Options) {
   // Build 6-week grid
   const gridDates = useMemo<Date[]>(() => {
@@ -109,12 +111,14 @@ export function useCalendarViewModel({
     () => {
       // worker는 대상자 선택 UI가 없으므로 미선택 시 본인 일정 전체 표시
       // (구독이 이미 본인 일정만 수신 — staff/admin의 빈 선택 동작은 불변)
-      if (selectedClientIds.length === 0) return isWorkerOnly ? authFilteredSchedules : [];
+      const byService = (s: Schedule) => filterServices.length === 0 || filterServices.includes(s.service);
+      if (selectedClientIds.length === 0) return isWorkerOnly ? authFilteredSchedules.filter(byService) : [];
       return authFilteredSchedules
         .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
-        .filter((s) => selectedClientIds.includes(s.clientId));
+        .filter((s) => selectedClientIds.includes(s.clientId))
+        .filter(byService);
     },
-    [authFilteredSchedules, filterWorkers, selectedClientIds, isWorkerOnly]
+    [authFilteredSchedules, filterWorkers, filterServices, selectedClientIds, isWorkerOnly]
   );
   // 달력에는 실제 근무(누가 몇시~몇시)만 표시 — 주휴/연차/교육 마커는 제외한다.
   const filteredCoachShifts = useMemo(

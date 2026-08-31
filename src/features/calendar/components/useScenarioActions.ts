@@ -26,6 +26,8 @@ interface Options {
   schedules: Schedule[];
   monthPrefix: string;
   filterWorkers: string[];
+  /** 바우처(서비스) 필터 — 시나리오도 화면에 보이는 근무만 복제한다. */
+  filterServices: string[];
   selectedClientIds: string[];
   closeComparePanel: () => void;
   closeApplyModal: () => void;
@@ -42,12 +44,12 @@ function toWriteInput(s: Schedule): ScheduleWriteInput {
 }
 
 export function useScenarioActions({
-  scenario, user, clients, schedules, monthPrefix, filterWorkers, selectedClientIds,
+  scenario, user, clients, schedules, monthPrefix, filterWorkers, filterServices, selectedClientIds,
   closeComparePanel, closeApplyModal, closeScenarioPanel,
 }: Options) {
   const [applyingScenario, setApplyingScenario] = useState(false);
 
-  // 시나리오 복제 원본 — 항상 "실제(라이브) 근무표"에서 현재 화면 필터(권한·대상자·인력)로 뽑는다.
+  // 시나리오 복제 원본 — 항상 "실제(라이브) 근무표"에서 현재 화면 필터(권한·대상자·인력·바우처)로 뽑는다.
   // (effectiveSchedules가 아니라 raw schedules 사용 — 시나리오 편집 중 다른 시나리오를 만들어도
   //  실제 근무를 복사한다.)
   const scenarioSourceSchedules = useMemo(() => {
@@ -62,8 +64,9 @@ export function useScenarioActions({
     return base
       .filter((s) => s.date.startsWith(monthPrefix))
       .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
+      .filter((s) => filterServices.length === 0 || filterServices.includes(s.service))
       .filter((s) => selectedClientIds.includes(s.clientId));
-  }, [schedules, user, clients, monthPrefix, filterWorkers, selectedClientIds]);
+  }, [schedules, user, clients, monthPrefix, filterWorkers, filterServices, selectedClientIds]);
 
   const handleExitScenario = useCallback(() => {
     closeComparePanel();

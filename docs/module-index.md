@@ -28,7 +28,7 @@
 | `domain-admin` | 1.0.0 | `domain/admin/*` — dataReset(초기화 청크·안전장치), accountConsistency | 운영 |
 | `domain-scenario` | 1.0.0 | `domain/scenario/*` — scenarioCalc(스냅샷 재계산), scenarioDiff | 운영 |
 | `domain-team` | 1.0.0 | `domain/team/teamConfig.ts` — 팀 목록 검증 | 운영 |
-| `domain-shared` | 1.1.0 | `domain/shared/*` — dateHelpers, apiErrorStatus, inputLimits, inQueryChunk, `csv/`(core·accounts·clients·patterns·schedules·houseCoachRoster) | 운영 |
+| `domain-shared` | 1.2.0 | `domain/shared/*` — dateHelpers, apiErrorStatus, inputLimits, inQueryChunk, **nameSearch**(이름 부분일치 + 초성), holidayIndex, `csv/`(core·accounts·clients·patterns·schedules·houseCoachRoster) | 운영 |
 
 > 도메인 디렉터리는 **11개**다. `domain`은 React·Firebase·`@/utils`·`@/app`을 import하지 않으며,
 > 이 규칙은 `src/architecture/architecture-boundaries.test.ts`가 강제한다.
@@ -62,10 +62,10 @@
 | `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 사이드바, 모바일 앱 바, 인증·로그아웃 경계 | 신규 운영 |
 | `feature-access` | `features/access/*` — 로그인·가입·초기 설정·비밀번호 변경·약관 | 이주 완료 |
 | `feature-coach` | `features/coach/HouseCoachModal.tsx` — 달력·설정이 공유하는 주거코치 편집 유스케이스 | 이주 완료 |
-| `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 641줄) + 훅 10개(`useCalendarData`·`useCalendarViewModel`·`useCalendarPanels`·`useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`) + 뷰·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·범례(`ServiceLegend`/`WorkerLegend`)·모달(`CalendarEditModals`) | 분해 완료 |
+| `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 624줄) + 훅 10개(`useCalendarData`·`useCalendarViewModel`·`useCalendarPanels`·`useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`) + 뷰·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·범례(`ServiceLegend`/`WorkerLegend`)·모달(`CalendarEditModals`). 화면 필터는 대상자·지원인력·**바우처** 3축이며 인쇄·CSV·이달 삭제·시나리오 복제·지난달 복사가 같은 값을 본다 | 분해 완료 |
 | `feature-dashboard` | `features/dashboard/useDashboardOverview.ts` — 구독·권한 범위·운영 집계 + 대시보드 워크스페이스 | 조회 모델 분리 완료 |
 | `feature-settings` | `features/settings/*` — 탭 계약·아이콘·지연 패널 레지스트리·권한 워크스페이스 | 라우트 분리 완료 |
-| `feature-clients` | `features/settings/components/ClientList.tsx` + `client/`(표시·편집·한도 편집) + `useClientCsvImport` | 분해 완료 |
+| `feature-clients` | `features/settings/components/ClientList.tsx` + `client/`(표시·편집·한도 편집·담당자 선택 `AssignedStaffPicker`) + `useClientCsvImport` | 분해 완료 |
 | `feature-accounts` | `features/settings/components/AccountList.tsx` + `account/useAccountManagement.ts` + 행·편집 모달 | 분해 완료 |
 | `feature-payroll` `feature-coach-roster` | `features/settings/components/*` | 운영 |
 | `ui-primitives` | `components/ui/*` (Button, Modal, Input …) | 유지 (도메인 무관) |

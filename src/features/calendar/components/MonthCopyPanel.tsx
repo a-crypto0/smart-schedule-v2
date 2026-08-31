@@ -19,13 +19,15 @@ interface Props {
   clients: Client[];
   selectedClientIds: string[];
   filterWorkers: string[];
+  /** 바우처(서비스) 필터 — 화면에서 걸러진 근무는 복사하지 않는다. */
+  filterServices: string[];
   // 지난달 조회·연간 한도 검증을 rules 읽기 범위로 좁히기 위한 사용자·대상자 스코프.
   user: AppUser | null;
   validationScope: string[] | null;
   onClose: () => void;
 }
 
-export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClientIds, filterWorkers, user, validationScope, onClose }: Props) {
+export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClientIds, filterWorkers, filterServices, user, validationScope, onClose }: Props) {
   const prevYear = month === 1 ? year - 1 : year;
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevPrefix = `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
@@ -77,13 +79,14 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
     return () => { active = false; };
   }, [prevPrefix, year, month, user, validationScope, copyScopeKey]);
 
-  // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력 필터)의 근무만 복사
+  // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력·바우처 필터)의 근무만 복사
   const filteredSource = useMemo(
     () =>
       sourceSchedules
         .filter((s) => selectedClientIds.includes(s.clientId))
-        .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId)),
-    [sourceSchedules, selectedClientIds, filterWorkers],
+        .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
+        .filter((s) => filterServices.length === 0 || filterServices.includes(s.service)),
+    [sourceSchedules, selectedClientIds, filterWorkers, filterServices],
   );
 
   const plan = useMemo(

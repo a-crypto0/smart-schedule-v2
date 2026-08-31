@@ -4,15 +4,21 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@/components/ui/Button";
 import { MultiSelectFilter } from "@/features/calendar/components/MultiSelectFilter";
 import type { CalendarColorBy } from "@/features/calendar/components/useCalendarPreferences";
+import { SERVICES } from "@/constants";
 import type { CalendarLayers } from "@/types";
 
 type FilterItem = { id: string; name: string };
+
+/** 바우처 필터 항목 — 서비스명이 곧 id다(근무 문서의 `service` 값과 같은 문자열). */
+const SERVICE_FILTER_ITEMS: FilterItem[] = SERVICES.map((service) => ({ id: service, name: service }));
 
 interface CalendarFilterBarProps {
   clients: FilterItem[];
   workers: FilterItem[];
   selectedClientIds: string[];
   selectedWorkerIds: string[];
+  /** 바우처(서비스) 필터에 고른 값. 비어 있으면 전체 */
+  selectedServices: string[];
   layers: CalendarLayers;
   clientFilterOpenSignal: number;
   clientSelectAllIds: string[];
@@ -25,6 +31,7 @@ interface CalendarFilterBarProps {
   colorBy: CalendarColorBy;
   onClientChange: (ids: string[]) => void;
   onWorkerChange: (ids: string[]) => void;
+  onServiceChange: (services: string[]) => void;
   setLayers: Dispatch<SetStateAction<CalendarLayers>>;
   onToggleLegend: () => void;
   onToggleColorBy: () => void;
@@ -36,6 +43,7 @@ export function CalendarFilterBar({
   workers,
   selectedClientIds,
   selectedWorkerIds,
+  selectedServices,
   layers,
   clientFilterOpenSignal,
   clientSelectAllIds,
@@ -47,6 +55,7 @@ export function CalendarFilterBar({
   colorBy,
   onClientChange,
   onWorkerChange,
+  onServiceChange,
   setLayers,
   onToggleLegend,
   onToggleColorBy,
@@ -82,6 +91,10 @@ export function CalendarFilterBar({
         {canFilterWorkers && (
           <MultiSelectFilter label="지원인력" items={workers} selectedIds={selectedWorkerIds} onChange={onWorkerChange} placeholder={selectedClientIds.length > 0 ? "담당 지원인력 검색" : "지원인력 검색"} className="w-40" />
         )}
+        {/* 바우처(서비스) — 대상자·인력과 달리 목록이 9종으로 고정이라 좁히지 않고 전부 낸다.
+            같은 대상자의 활동지원만/자부담만 떼어 보는 데 쓴다. 할 일·주거코치 근무에는 바우처
+            축이 없으므로 여기서 걸러지지 않는다 — 그 둘은 오른쪽 레이어 토글이 맡는다. */}
+        <MultiSelectFilter label="바우처" items={SERVICE_FILTER_ITEMS} selectedIds={selectedServices} onChange={onServiceChange} placeholder="바우처 검색" className="w-40" selectAllLabel="바우처 전체 선택" />
         <div className="flex items-center gap-2 border-border md:border-l md:pl-2">
           <LayerToggle label="근무" colorClass="bg-primary" checked={layers.schedule} onChange={(checked) => setLayers((current) => ({ ...current, schedule: checked }))} />
           <LayerToggle label="할 일" colorClass="bg-amber-500" checked={layers.todo} onChange={(checked) => setLayers((current) => ({ ...current, todo: checked }))} />

@@ -40,6 +40,8 @@ interface CalendarBulkPanelsProps {
   holidays: Holiday[];
   selectedClientIds: string[];
   selectedWorkerIds: string[];
+  /** 바우처(서비스) 필터 — 지난달 복사가 화면에 보이는 근무만 복사하도록 함께 넘긴다. */
+  selectedServices: string[];
   schedules: Schedule[];
   historicalSchedules: Schedule[];
   /** 이월 이력 조회 실패 — 배정(월 한도 + 이월)을 신뢰할 수 없다. */
@@ -79,6 +81,7 @@ export function CalendarBulkPanels({
   holidays,
   selectedClientIds,
   selectedWorkerIds,
+  selectedServices,
   schedules,
   historicalSchedules,
   historicalLoadFailed,
@@ -101,7 +104,7 @@ export function CalendarBulkPanels({
       {showMonthCopy && canWriteSelectedClient && (
         <>
           <PanelBackdrop label="지난달 복사 패널 닫기" onClick={onCloseMonthCopy} />
-          <MonthCopyPanel year={year} month={month} holidaySet={holidaySet} clients={clients} selectedClientIds={selectedClientIds} filterWorkers={selectedWorkerIds} user={user} validationScope={validationScope} onClose={onCloseMonthCopy} />
+          <MonthCopyPanel year={year} month={month} holidaySet={holidaySet} clients={clients} selectedClientIds={selectedClientIds} filterWorkers={selectedWorkerIds} filterServices={selectedServices} user={user} validationScope={validationScope} onClose={onCloseMonthCopy} />
         </>
       )}
       {showVoucherFill && canWriteSelectedClient && (
