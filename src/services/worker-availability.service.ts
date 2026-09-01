@@ -4,9 +4,14 @@
 // 실시간 구독을 쓰지 않고 **요청 시 한 번만 읽는다**. 가용성은 근무표를 짤 때만 보는 값이라
 // 달력처럼 상시 구독할 이유가 없고, 문서가 2건뿐이라 요청 1회에 읽기 2건으로 끝난다.
 
-import { COLLECTIONS } from "@/constants";
 import type { MonthAvailability, UnavailableBlock, WeeklyWindows } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+
+// ⚠️ 라우트 경로를 **문자열로 적는다.** `COLLECTIONS.WORKER_AVAILABILITY`로 만들면
+// `/api/workerAvailability`가 되는데 실제 라우트는 `/api/worker-availability`라 전부 404다.
+// 컬렉션 이름(camelCase)과 라우트 경로(kebab-case)는 서로 다른 이름 공간이고, 둘이 우연히
+// 비슷해 보인다고 한쪽에서 다른 쪽을 만들면 안 된다 — 다른 서비스도 전부 경로를 직접 적는다.
+const ENDPOINT = "/api/worker-availability";
 
 export interface AvailabilitySnapshot {
   /** 인력별 상시 요일 가용성. 키가 없는 인력 = 미설정(제약 없음). */
@@ -17,7 +22,7 @@ export interface AvailabilitySnapshot {
 
 async function request(method: string, body: unknown): Promise<void> {
   const token = await getRequiredIdToken();
-  const response = await fetch(`/api/${COLLECTIONS.WORKER_AVAILABILITY}`, {
+  const response = await fetch(ENDPOINT, {
     method,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
@@ -32,7 +37,7 @@ async function request(method: string, body: unknown): Promise<void> {
 export async function fetchWorkerAvailability(monthKey?: string): Promise<AvailabilitySnapshot> {
   const token = await getRequiredIdToken();
   const query = monthKey ? `?month=${encodeURIComponent(monthKey)}` : "";
-  const response = await fetch(`/api/${COLLECTIONS.WORKER_AVAILABILITY}${query}`, {
+  const response = await fetch(`${ENDPOINT}${query}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!response.ok) {

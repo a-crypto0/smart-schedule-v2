@@ -51,6 +51,40 @@ function lineCount(file: string) {
   return sourceOf(file).split(/\r?\n/).length;
 }
 
+/**
+ * 주석 줄을 걷어낸 소스. 설명문이 예로 든 경로(`/api/*` 같은)를 실제 호출로 세지 않기 위한 것이다.
+ * 줄 전체가 주석인 경우만 지운다 — `"https://…"` 안의 `//`를 자르지 않으려는 의도다.
+ */
+function codeLinesOf(file: string): string {
+  return sourceOf(file)
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split(/\r?\n/)
+    .filter((line) => {
+      const trimmed = line.trim();
+      return !trimmed.startsWith("//") && !trimmed.startsWith("*");
+    })
+    .join("\n");
+}
+
+/** 코드가 부르는 `/api/...` 경로를 문자열·템플릿 리터럴에서 뽑는다. 쿼리스트링은 뗀다. */
+function apiPathsIn(source: string): string[] {
+  return [...source.matchAll(/["'`](\/api\/[^"'`]*)["'`]/g)]
+    .map((match) => match[1].split("?")[0].replace(/\/$/, ""))
+    .map((route) => route.slice("/api/".length))
+    .filter((route) => route.length > 0);
+}
+
+/**
+ * 값을 끼워 넣는 자리(`${id}`)는 라우트에서도 파라미터(`[id]`)여야 한다.
+ * 그렇지 않은데 보간했다면 경로를 만들어내고 있다는 뜻이고, 그게 바로 아래 회귀의 원인이다.
+ */
+function matchesRoute(requested: string[], route: string[]): boolean {
+  if (requested.length !== route.length) return false;
+  return requested.every((segment, index) =>
+    segment.includes("${") ? route[index].startsWith("[") : segment === route[index],
+  );
+}
+
 describe("architecture boundaries", () => {
   it("keeps shared components limited to layout and generic UI", () => {
     const componentRoot = path.join(sourceRoot, "components");
@@ -99,6 +133,29 @@ describe("architecture boundaries", () => {
           || /firebase-admin/.test(source);
       })
       .map((file) => path.relative(sourceRoot, file));
+
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps every /api path the app calls pointed at a real route file", () => {
+    // 2026-08-31: worker-availability.service가 라우트 경로를 Firestore 컬렉션 이름으로 만들었다
+    // (`/api/${COLLECTIONS.WORKER_AVAILABILITY}` → `/api/workerAvailability`). 실제 라우트는
+    // `/api/worker-availability`라 가용성 화면의 조회·저장이 **전부 404**였는데, 타입·lint·빌드가
+    // 모두 통과했다 — 컬렉션 이름(camelCase)과 라우트 경로(kebab-case)는 다른 이름 공간인데
+    // 우연히 비슷해 보였을 뿐이다. 브라우저 콘솔을 보기 전에는 아무도 몰랐다.
+    const apiRoot = path.join(sourceRoot, "app", "api");
+    const routes = filesUnder(path.join("app", "api"))
+      .filter((file) => path.basename(file) === "route.ts")
+      .map((file) => path.relative(apiRoot, path.dirname(file)).split(path.sep));
+
+    const violations = filesUnder(".")
+      .filter((file) => !/\.test\.tsx?$/.test(file) && !file.startsWith(apiRoot))
+      .flatMap((file) => {
+        const relative = path.relative(sourceRoot, file);
+        return apiPathsIn(codeLinesOf(file))
+          .filter((route) => !routes.some((candidate) => matchesRoute(route.split("/"), candidate)))
+          .map((route) => `${relative}: /api/${route}`);
+      });
 
     expect(violations).toEqual([]);
   });

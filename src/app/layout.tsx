@@ -33,6 +33,9 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   icons: {
+    // 선언이 없으면 브라우저가 기본값으로 `/favicon.ico`를 찾고, 그 파일이 없어 콘솔에 404가 남았다.
+    // 새 파일을 넣는 대신 매니페스트가 이미 쓰는 아이콘을 가리킨다.
+    icon: "/icons/icon-192.png",
     apple: "/apple-touch-icon.png",
   },
 };
