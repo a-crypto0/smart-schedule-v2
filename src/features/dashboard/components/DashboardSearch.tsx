@@ -29,7 +29,7 @@ export function DashboardSearch({ clients }: { clients: Client[] }) {
             <ClientSearchBox
               clients={clients}
               onSelect={(id) => { if (id) router.push(`/calendar?clients=${id}`); }}
-              placeholder="대상자명으로 검색"
+              placeholder="이름 또는 초성 (예: ㄱㄱㅅ)"
               inputClassName="h-11 text-base"
             />
           </div>

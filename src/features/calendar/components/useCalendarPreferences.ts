@@ -30,12 +30,16 @@ export function useCalendarPreferences(params: { user: AppUser | null; isWorkerO
   const [summaryPanelInitialized, setSummaryPanelInitialized] = useState(false);
 
   // 범례 표시 상태 복원 (hydration mismatch 방지를 위해 mount 후 적용)
+  // 저장값이 없을 때의 기본값만 폭에 따라 다르다 — 데스크톱은 펼침, 모바일은 접힘.
+  // 범례는 서비스 수만큼 줄바꿈돼 좁은 화면에서 일정 두세 건만큼을 밀어낸다.
+  // 사용자가 한 번이라도 토글하면 저장값이 생기고, 그 뒤로는 폭과 무관하게 그 선택을 따른다.
   useEffect(() => {
+    const defaultOpen = window.matchMedia("(min-width: 768px)").matches;
     try {
       const saved = localStorage.getItem("calendarLegendOpen");
-      setShowLegend(saved === null ? true : saved === "1");
+      setShowLegend(saved === null ? defaultOpen : saved === "1");
     } catch {
-      setShowLegend(true);
+      setShowLegend(defaultOpen);
     }
   }, []);
 

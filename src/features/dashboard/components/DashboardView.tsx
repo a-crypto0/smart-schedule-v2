@@ -163,8 +163,10 @@ export function DashboardView() {
     </section>
   );
 
+  // 담당 지원인력 카드 그리드는 일정 읽기가 아니라 인력 관리다 — 모바일에서는 감춘다
+  // (프로필 편집 EditWorkerProfileModal도 데스크톱 경로로만 남는다).
   const workerBlock = (
-    <section className="space-y-4">
+    <section className="hidden space-y-4 md:block">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">담당 지원인력</h2>
         {connectedWorkers.length > 0 && (
@@ -189,15 +191,17 @@ export function DashboardView() {
     <div className="min-h-full bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.09),transparent_30rem)]">
       <div className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 sm:space-y-8 sm:p-8">
         <header className="overflow-hidden rounded-3xl border border-primary/10 bg-primary text-primary-foreground shadow-[0_24px_70px_-45px_hsl(var(--primary))]">
-          <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-7 lg:px-9">
-            <p className="text-lg font-bold tracking-tight text-primary-foreground sm:text-xl">
-              {format(today, "M월 d일 EEEE", { locale: ko })}
+          {/* 글씨 크기 "아주 크게"(125%)에서도 안 잘리게: 날짜는 "9월 1일(화)"로 줄이고
+              링크는 모바일에서 "달력 열기"만, 그래도 모자라면 줄바꿈되게 flex-wrap. */}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:flex-nowrap sm:gap-4 sm:px-7 lg:px-9">
+            <p className="min-w-0 text-lg font-bold tracking-tight text-primary-foreground sm:text-xl">
+              {format(today, "M월 d일(E)", { locale: ko })}
             </p>
             <Link
               href="/calendar"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-sm font-bold text-primary shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-sm font-bold text-primary shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
-              통합 달력 열기
+              <span className="hidden sm:inline">통합&nbsp;</span>달력 열기
               <svg className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>
@@ -235,12 +239,14 @@ export function DashboardView() {
 
         {/* 지원인력: 다음 근무 강조 카드 */}
         {!isLoading && isWorkerOnly && (
-          <NextShiftHero shift={nextShift} todayCount={todaySchedules.length} />
+          <NextShiftHero shift={nextShift} todayCount={todaySchedules.length} todayHours={totalTodayHours} />
         )}
 
-        {/* Stats — 숫자 카드는 지원인력/코치 등 기존 뷰어에만. 사회복지사·관리자는 제거. */}
+        {/* Stats — 숫자 카드는 지원인력/코치 등 기존 뷰어에만. 사회복지사·관리자는 제거.
+            모바일에서는 통째로 감춘다 — 오늘 근무 건수·시간은 위 NextShiftHero가 이미
+            한 줄로 보여주고, 좁은 화면에서는 이 격자가 정작 일정 목록을 밀어낸다. */}
         {!isLoading && !isStaffViewer && !isAdmin() && assignedClients.length > 0 && (
-          <div className={isWorkerOnly ? "grid grid-cols-2 gap-4 max-w-xl" : "grid grid-cols-2 md:grid-cols-4 gap-4"}>
+          <div className={isWorkerOnly ? "hidden md:grid grid-cols-2 gap-4 max-w-xl" : "hidden md:grid grid-cols-2 md:grid-cols-4 gap-4"}>
             <StatCard
               label="오늘 근무시간"
               value={`${totalTodayHours}h`}

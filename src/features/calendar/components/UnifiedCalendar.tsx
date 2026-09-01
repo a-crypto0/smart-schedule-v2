@@ -18,7 +18,6 @@ import { useScenarioActions } from "./useScenarioActions";
 import { useMonthDelete } from "./useMonthDelete";
 import { DateActionMenu } from "./DateActionMenu";
 import { CalendarEditModals } from "./CalendarEditModals";
-import { MobileAddScheduleFab } from "./MobileAddScheduleFab";
 import { ScheduleCard } from "./cards/ScheduleCard";
 import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
@@ -38,7 +37,6 @@ import type { Schedule, Todo, HouseCoachShift } from "@/types";
 import { CalendarCommandBar } from "@/features/calendar/components/CalendarCommandBar";
 import { CalendarFilterBar } from "@/features/calendar/components/CalendarFilterBar";
 import { AssignedClientFilterBar } from "@/features/calendar/components/AssignedClientFilterBar";
-import { TeamFilterBar } from "@/features/calendar/components/TeamFilterBar";
 import { CalendarViews } from "@/features/calendar/components/CalendarViews";
 import { CalendarSummaryDock } from "@/features/calendar/components/CalendarSummaryDock";
 import { CalendarBulkPanels } from "@/features/calendar/components/CalendarBulkPanels";
@@ -367,6 +365,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
       <CalendarFilterBar
         clients={clients}
+        teams={teamGroups}
         workers={filterableWorkers}
         selectedClientIds={filterClients}
         selectedWorkerIds={filterWorkers}
@@ -394,14 +393,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           clients={myClients}
           selectedIds={filterClients}
           onToggle={toggleClientFilter}
-          onClear={() => setFilterClients([])}
-        />
-      )}
-      {!isWorkerOnly && teamGroups.length > 0 && (
-        <TeamFilterBar
-          teams={teamGroups}
-          selectedIds={filterClients}
-          onSelectTeam={(ids) => setFilterClients(ids)}
           onClear={() => setFilterClients([])}
         />
       )}
@@ -484,7 +475,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         onTodoToggle={scenarioActive ? NOOP : handleTodoToggle}
         onCoachShiftClick={scenarioActive ? blockInScenario : (canEditCoach ? openEditCoach : NOOP)}
       />
-      {canWrite && <MobileAddScheduleFab onClick={handleAddSchedule} />}
 
       {/* 도움말·용어 안내 — 전 역할 접근 */}
       <GlossaryModal isOpen={showGlossary} onClose={() => setShowGlossary(false)} />

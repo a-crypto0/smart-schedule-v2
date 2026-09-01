@@ -216,3 +216,43 @@ test("근무를 추가하면 달력에 나타나고 삭제할 수 있다", async
   await expect(page.locator('button[title*="09:00-12:00"]')).toHaveCount(0);
   await expectNoAppError(page);
 });
+
+// 모바일에서 상단 크롬이 다시 부풀지 않게 막는 선. 예전에는 명령 툴바가 3줄로 접히고
+// 그 아래 필터 토글·내 담당 칩·팀 칩·범례가 각각 한 줄씩 쌓여 844px 화면의 절반 가까이를
+// 먹었다 — 정작 일정은 두세 건만 보였다. 지금은 한 줄(연월·오늘·보기 방식·더보기)이고
+// 근무 추가·현황·일괄 작업은 "더보기" 안에 있다.
+test("모바일 달력은 상단이 한 줄이고 일정 영역이 화면 대부분을 쓴다", async ({ page }) => {
+  await login(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("button", { name: "더보기" })).toBeVisible();
+
+  const layout = await page.evaluate(() => {
+    const list = document.querySelector(".calendar-root")?.lastElementChild;
+    return {
+      listTop: Math.round(list?.getBoundingClientRect().top ?? -1),
+      listHeight: Math.round(list?.getBoundingClientRect().height ?? 0),
+      pageOverflowX: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth,
+      pageOverflowY: document.documentElement.scrollHeight - window.innerHeight,
+    };
+  });
+  // 앱셸 헤더(64) + 명령 한 줄(57) + 필터 토글 줄(41) = 162. 명령 줄이 두 줄로 접히거나
+  // 칩·범례 줄이 되살아나면 한 줄당 40px 이상 늘어 이 값을 넘는다.
+  expect(layout.listTop).toBeGreaterThan(0);
+  expect(layout.listTop).toBeLessThanOrEqual(175);
+  // 일정이 화면의 3분의 2 이상을 쓴다 — 이게 이 화면의 목적이다.
+  expect(layout.listHeight).toBeGreaterThan(560);
+  // 명령 줄은 자기 안에서만 가로 스크롤한다 — 페이지가 옆으로 밀리면 안 된다.
+  expect(layout.pageOverflowX).toBeLessThanOrEqual(2);
+  // 세로로도 밀리면 안 된다. 밀리면 스크롤할 때 명령 줄이 sticky 앱셸 헤더 뒤로 숨는다
+  // (예전에 main의 min-h-screen이 헤더 높이를 안 빼서 정확히 64px씩 밀렸다).
+  expect(layout.pageOverflowY).toBeLessThanOrEqual(2);
+
+  // 근무 추가는 툴바가 아니라 더보기 안에 있고, 일괄 작업은 모바일에서 감춘다.
+  await expect(page.getByRole("button", { name: "근무 추가" })).toBeHidden();
+  await page.getByRole("button", { name: "더보기" }).click();
+  await expect(page.getByRole("menuitem", { name: "근무 추가" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "현황" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "이달 삭제" })).toBeHidden();
+  await expectNoAppError(page);
+});

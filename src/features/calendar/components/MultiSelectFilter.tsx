@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { matchesNameQuery } from "@/domain/shared/nameSearch";
 
 type Item = { id: string; name: string };
 
 /**
  * 검색형 다중선택 필터 드롭다운.
  * - 버튼을 누르면 검색 입력 + 체크박스 목록이 열린다.
- * - 이름으로 좁혀서 여러 개를 체크해 필터한다(선택은 부모가 `selectedIds`로 제어).
+ * - 이름 부분일치 또는 초성으로 좁혀서 여러 개를 체크해 필터한다(선택은 부모가 `selectedIds`로 제어).
  * 달력 툴바의 대상자/지원인력 필터에 공용으로 쓴다.
  *
  * `onSearch`를 주면 목록을 **서버에서** 받아온다. 주거코치처럼 전체 명단을 가질 수 없는
@@ -19,6 +20,7 @@ export function MultiSelectFilter({
   selectedIds,
   onChange,
   placeholder = "검색",
+  searchLabel,
   className = "",
   openSignal,
   selectAllIds,
@@ -30,6 +32,9 @@ export function MultiSelectFilter({
   selectedIds: string[];
   onChange: (ids: string[]) => void;
   placeholder?: string;
+  /** 검색 입력의 접근성 이름. 생략하면 placeholder를 쓴다 — 안내 문구를 바꿔도
+   *  스크린리더·테스트가 잡는 이름은 그대로 두려고 분리했다. */
+  searchLabel?: string;
   className?: string;
   /** 값이 바뀔 때마다 드롭다운을 연다(빈 달력 CTA 등 외부 트리거용). */
   openSignal?: number;
@@ -74,8 +79,8 @@ export function MultiSelectFilter({
   }, [onSearch, query]);
 
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!onSearch) return q ? items.filter((i) => i.name.toLowerCase().includes(q)) : items;
+    // 빈 검색어는 matchesNameQuery가 전부 통과시킨다. 초성(ㄱㄷㅇ)도 여기서 걸린다.
+    if (!onSearch) return items.filter((i) => matchesNameQuery(i.name, query));
     // 이미 고른 항목은 검색어와 무관하게 남겨야 체크를 풀 수 있다.
     const byId = new Map(items.map((item) => [item.id, item]));
     for (const item of remote) byId.set(item.id, item);
@@ -132,15 +137,16 @@ export function MultiSelectFilter({
         </svg>
       </button>
 
+      {/* 트리거가 좁아도(팀 필터 w-32) 목록과 "전체 선택/해제"가 줄바꿈되지 않게 최소 너비를 준다. */}
       {open && (
-        <div className="absolute left-0 right-0 z-50 mt-1 w-full max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg">
+        <div className="absolute left-0 z-50 mt-1 w-full min-w-48 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg">
           <div className="p-2 border-b border-border">
             <input
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={placeholder}
-              aria-label={placeholder}
+              aria-label={searchLabel ?? placeholder}
               className="w-full h-8 rounded-md border border-border bg-card px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>

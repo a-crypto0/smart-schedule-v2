@@ -2,6 +2,7 @@
 // AccountList에서 분리한 계정 수정 모달(이름·역할 편집). 동작 불변.
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { updateAccount, saveClientsBatch } from "@/services/settings.service";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -76,10 +77,8 @@ export function EditAccountModal({
       return next;
     });
 
-  const normalizedClientQuery = clientQuery.trim().toLowerCase();
-  const visibleClients = clients.filter(
-    (c) => !normalizedClientQuery || c.name.toLowerCase().includes(normalizedClientQuery),
-  );
+  // 이름 부분일치 + 초성(자음만 입력하면) — 담당자 선택기·달력 필터와 같은 규칙.
+  const visibleClients = clients.filter((c) => matchesNameQuery(c.name, clientQuery));
 
   const handleSave = async () => {
     if (!name.trim()) { toast.error("이름을 입력해주세요."); return; }
