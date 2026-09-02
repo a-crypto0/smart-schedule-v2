@@ -103,7 +103,9 @@ export function useCalendarPreferences(params: { user: AppUser | null; isWorkerO
     try { localStorage.setItem("calendarSummaryOpen", open ? "1" : "0"); } catch { /* storage 불가 환경 무시 */ }
   };
 
-  // 뷰 모드 복원: 저장값 우선, 없으면 worker 또는 모바일 폭에서 목록 뷰 기본
+  // 뷰 모드 복원: 저장값 우선, 없으면 worker는 목록 뷰 기본(본인 근무만 보는 화면이라
+  // 달력 격자보다 목록이 낫다). 그 외(모바일 포함)는 월이 기본이다 — 모바일 폭이라고
+  // 자동으로 목록으로 바꾸지 않는다.
   useEffect(() => {
     try {
       const saved = localStorage.getItem("calendarViewMode");
@@ -112,9 +114,7 @@ export function useCalendarPreferences(params: { user: AppUser | null; isWorkerO
         return;
       }
     } catch { /* storage 불가 환경 무시 */ }
-    if (isWorkerOnly || window.matchMedia("(max-width: 767px)").matches) {
-      setView("agenda");
-    }
+    if (isWorkerOnly) setView("agenda");
   }, [isWorkerOnly]);
 
   const changeView = (next: CalendarView) => {

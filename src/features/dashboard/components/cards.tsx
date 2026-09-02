@@ -3,7 +3,7 @@
 "use client";
 import Link from "next/link";
 import { SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
-import { getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
+import { getCalendarDisplayHours, roundHoursToOneDecimal } from "@/domain/schedule/workCalculation";
 import type React from "react";
 import type { Client, Schedule, Todo, Worker } from "@/types";
 
@@ -43,7 +43,7 @@ export function ClientCard({ client, todayHours, upcomingCount, compact = false 
           {todayHours > 0 && (
             <div className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-              <span>오늘 {todayHours}h</span>
+              <span>오늘 {roundHoursToOneDecimal(todayHours)}h</span>
             </div>
           )}
           {upcomingCount > 0 && (

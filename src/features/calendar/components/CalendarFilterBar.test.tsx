@@ -30,6 +30,8 @@ function renderBar(selectedClientIds: string[] = []) {
       selectedServices={[]}
       layers={{ schedule: true, todo: true, coach: false }}
       clientFilterOpenSignal={0}
+      mobileOpen
+      onMobileOpenChange={vi.fn()}
       clientSelectAllIds={["c1", "c2", "c3"]}
       clientSelectAllLabel="전체 대상자 선택"
       isWorkerOnly={false}
@@ -93,6 +95,8 @@ describe("CalendarFilterBar — 팀 선택기", () => {
         selectedServices={[]}
         layers={{ schedule: true, todo: true, coach: false }}
         clientFilterOpenSignal={0}
+        mobileOpen
+        onMobileOpenChange={vi.fn()}
         clientSelectAllIds={[]}
         clientSelectAllLabel="전체 대상자 선택"
         isWorkerOnly={false}

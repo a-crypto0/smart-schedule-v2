@@ -55,7 +55,7 @@ export function getCalendarDisplayBonusHours(bonusHours: number): number {
   return roundHoursToOneDecimal(bonusHours);
 }
 
-function roundHoursToOneDecimal(hours: number): number {
+export function roundHoursToOneDecimal(hours: number): number {
   return Math.round(hours * 10) / 10;
 }
 
