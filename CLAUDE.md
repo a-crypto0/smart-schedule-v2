@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-09-02 (모바일 달력 다듬기 · 홈 카드 반올림)
+> 마지막 업데이트: 2026-09-02 (홈 달력 링크 · 메모 삭제 · 설정 목록 페이지)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -49,7 +49,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-09-02): lint · tsc · vitest **106 files / 887 tests** · build · smoke:http ·
+최신 검증(2026-09-02): lint · tsc · vitest **108 files / 898 tests** · build · smoke:http ·
 diff check, 그리고 에뮬레이터 테스트 3종(test:rules **44** · test:integration **19** ·
 test:e2e:emulator **10**)까지 로컬 통과.
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
@@ -187,7 +187,12 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 전 사용자가 매 세션 읽는 참조 데이터를 낱개(30여 건·150여 건)로 읽던 것을 접은 것이다.
 ⚠️ 증분 갱신은 `merge: true`라 **문서가 없으면 만든다** — 그래서 "원본 전체에서 만들었다"는
 표시(`complete`)는 전체 재작성만 찍고, 읽는 쪽은 표시가 없으면(조각이거나 없으면) 원본으로
-**폴백**한다. 백필은 앱이 자동으로 한다 — 조각·누락을 감지하면 `POST /api/directories/rebuild`로
+**폴백**한다.
+⚠️ 같은 `merge: true`가 맵 필드를 **깊게 병합**하기도 한다 — 항목에서 키를 빼는 것만으로는
+요약의 옛 값이 지워지지 않는다(메모를 지워도 홈 카드에 옛 메모가 남던 버그). 그래서 선택
+필드의 "없음"은 `directoryEntryMergePayload`가 `FieldValue.delete()`로 **명시**한다. 지워야 할
+필드 목록은 항목 인터페이스 옆(`WORKER_DIRECTORY_OPTIONAL_FIELDS`·
+`CLIENT_DIRECTORY_OPTIONAL_FIELDS`)에 있으니 선택 필드를 늘릴 때 함께 넣는다. 백필은 앱이 자동으로 한다 — 조각·누락을 감지하면 `POST /api/directories/rebuild`로
 재생성하고 폴백이 스스로 풀린다(운영자가 할 일은 rules 배포뿐).
 `directories/clients`(대상자 이름·팀 1건)는 **서버 전용**이다 — 검색 API만 읽는다.
 `reportCaches/workerMonth-{uid}-{YYYY-MM}`는 지원인력 본인 월 근무 캐시로,

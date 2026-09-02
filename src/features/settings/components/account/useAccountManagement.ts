@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { getUserRoles } from "@/domain/access/roles";
 import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount } from "@/domain/shared/csv/accounts";
+import { matchesNameQuery } from "@/domain/shared/nameSearch";
+import { LIST_PAGE_SIZE, clampPage, pageCountOf, pageItems } from "@/domain/shared/pagination";
 import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
 import {
   createAccount,
@@ -17,7 +19,7 @@ import {
 import type { AppUser, Client, UserRole } from "@/types";
 import { UPDATE_ERROR_LABELS } from "@/features/settings/components/account/accountParts";
 
-export const ACCOUNT_PAGE_SIZE = 20;
+export const ACCOUNT_PAGE_SIZE = LIST_PAGE_SIZE;
 
 export function useAccountManagement() {
   const [accounts, setAccounts] = useState<AppUser[]>([]);
@@ -28,7 +30,7 @@ export function useAccountManagement() {
   const [editTarget, setEditTarget] = useState<AppUser | null>(null);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
-  const [visibleCount, setVisibleCount] = useState(ACCOUNT_PAGE_SIZE);
+  const [page, setPage] = useState(1);
   const [showCsv, setShowCsv] = useState(false);
   const { csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, setCSVImporting, handleCSVFileSelect } =
     useCsvPreview<ParsedAccount>(
@@ -176,28 +178,38 @@ export function useAccountManagement() {
   const handleClosePasswordReset = () => setResetPasswordState({ isOpen: false, selectedUid: null, selectedName: null, newPassword: null, isLoading: false });
   const setFormField = (key: "name" | "loginId" | "password", value: string) => setForm((current) => ({ ...current, [key]: value }));
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = query.trim();
   const isFiltering = normalizedQuery.length > 0 || roleFilter !== "all";
+  /**
+   * 이름은 `matchesNameQuery`로 — 부분일치에 더해 자음만 입력하면 **초성**으로 찾는다
+   * (인력 150명 중 "ㄱㅅ" 두 글자로 한두 명까지 좁혀진다). 아이디는 한글이 아니라
+   * 초성 개념이 없으므로 그대로 부분일치로 본다.
+   */
   const matchesFilter = (account: AppUser) => {
     if (roleFilter !== "all" && !getUserRoles(account).includes(roleFilter)) return false;
-    return !normalizedQuery || `${account.name} ${account.loginId}`.toLowerCase().includes(normalizedQuery);
+    if (!normalizedQuery) return true;
+    if (matchesNameQuery(account.name ?? "", normalizedQuery)) return true;
+    return (account.loginId ?? "").toLowerCase().includes(normalizedQuery.toLowerCase());
   };
   const isPending = (account: AppUser) => account.approvalStatus === "pending";
   const pendingAccounts = accounts.filter(isPending);
   const totalActiveAll = accounts.filter((account) => account.isActive && !isPending(account)).length;
   const activeAccounts = accounts.filter((account) => account.isActive && !isPending(account) && matchesFilter(account));
   const inactiveAccounts = accounts.filter((account) => !account.isActive && !isPending(account) && matchesFilter(account));
-  const visibleActive = activeAccounts.slice(0, visibleCount);
-  const hiddenActiveCount = activeAccounts.length - visibleActive.length;
+  // 20건 단위 페이지. 비활성·승인 대기는 원래 수가 적어 그대로 다 보여준다.
+  const pageCount = pageCountOf(activeAccounts.length, ACCOUNT_PAGE_SIZE);
+  const currentPage = clampPage(page, pageCount);
+  const visibleActive = pageItems(activeAccounts, currentPage, ACCOUNT_PAGE_SIZE);
 
-  useEffect(() => setVisibleCount(ACCOUNT_PAGE_SIZE), [normalizedQuery, roleFilter]);
+  useEffect(() => setPage(1), [normalizedQuery, roleFilter]);
 
   return {
     accounts, clients, form, adding, showAddForm, setShowAddForm, editTarget, setEditTarget,
-    query, setQuery, roleFilter, setRoleFilter, setVisibleCount, showCsv, setShowCsv,
+    query, setQuery, roleFilter, setRoleFilter, showCsv, setShowCsv,
     csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, resetPasswordState, resolvingUid,
     pendingAccounts, totalActiveAll, activeAccounts, inactiveAccounts, visibleActive,
-    hiddenActiveCount, isFiltering, handleCSVFileSelect, handleCSVImport, downloadTemplate,
+    page: currentPage, pageCount, setPage,
+    isFiltering, handleCSVFileSelect, handleCSVImport, downloadTemplate,
     handleAdd, toggleFormRole, handleToggle, handleSaveRoles, rolesForPending,
     togglePendingRole, handleResolveSignup, handleResetPasswordClick,
     handleConfirmResetPassword, handleCopyPassword, handleClosePasswordReset, setFormField,

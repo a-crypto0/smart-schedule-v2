@@ -17,9 +17,11 @@
 //   - setup — 부트스트랩 관리자(roles=["admin"])라 worker/coach 디렉터리와 무관하다.
 //   - account/password · admin/reset-password — mustChangePassword만 바꾼다(투영에 없는 필드).
 import { FieldValue, type Firestore, type WriteBatch } from "@/server/firebase/firestore";
+import { directoryEntryMergePayload } from "@/server/directory/entryMerge";
 import {
   DIRECTORIES_COLLECTION,
   WORKER_DIRECTORY_DOC_ID,
+  WORKER_DIRECTORY_OPTIONAL_FIELDS,
   workerDirectoryEntryOf,
 } from "@/domain/access/workerDirectory";
 
@@ -33,6 +35,9 @@ import {
  * ⚠️ **여기서 `complete` 표시를 쓰면 안 된다.** merge는 문서가 없으면 만들기 때문에,
  * 여기서 표시까지 찍으면 "한 명만 담긴 조각"이 전체로 위장되어 근무 모달의 지원인력 목록이
  * 빈다. 표시는 원본 users 전체를 읽는 `rebuildDerivedDocs`만 찍는다.
+ *
+ * ⚠️ 항목은 `directoryEntryMergePayload`를 거쳐 쓴다 — merge는 맵을 깊게 병합하므로
+ * 비운 선택 필드(메모·소속)를 명시적으로 지우지 않으면 요약에 옛 값이 남는다.
  */
 export function queueWorkerDirectoryUpdate(
   batch: WriteBatch,
@@ -44,7 +49,14 @@ export function queueWorkerDirectoryUpdate(
   const entry = workerDirectoryEntryOf(user);
   batch.set(
     db.collection(DIRECTORIES_COLLECTION).doc(WORKER_DIRECTORY_DOC_ID),
-    { entries: { [uid]: entry ?? FieldValue.delete() }, updatedAt: now },
+    {
+      entries: {
+        [uid]: entry
+          ? directoryEntryMergePayload(entry, WORKER_DIRECTORY_OPTIONAL_FIELDS)
+          : FieldValue.delete(),
+      },
+      updatedAt: now,
+    },
     { merge: true },
   );
 }

@@ -29,7 +29,7 @@
 | `domain-admin` | 1.0.0 | `domain/admin/*` — dataReset(초기화 청크·안전장치), accountConsistency | 운영 |
 | `domain-scenario` | 1.0.0 | `domain/scenario/*` — scenarioCalc(스냅샷 재계산), scenarioDiff, **scenarioPromote**(반영 계획 — 바뀐 것만) | 운영 |
 | `domain-team` | 1.0.0 | `domain/team/teamConfig.ts` — 팀 목록 검증 | 운영 |
-| `domain-shared` | 1.2.0 | `domain/shared/*` — dateHelpers, apiErrorStatus, inputLimits, inQueryChunk, **nameSearch**(이름 부분일치 + 초성), holidayIndex, `csv/`(core·accounts·clients·patterns·schedules·houseCoachRoster) | 운영 |
+| `domain-shared` | 1.3.0 | `domain/shared/*` — dateHelpers, apiErrorStatus, inputLimits, inQueryChunk, **nameSearch**(이름 부분일치 + 초성), **pagination**(목록 페이지 계산), holidayIndex, `csv/`(core·accounts·clients·patterns·schedules·houseCoachRoster) | 운영 |
 
 > 도메인 디렉터리는 **11개**다. `domain`은 React·Firebase·`@/utils`·`@/app`을 import하지 않으며,
 > 이 규칙은 `src/architecture/architecture-boundaries.test.ts`가 강제한다.
@@ -49,7 +49,7 @@
 | --- | --- | --- |
 | `api-schedules` `api-clients` `api-todos` `api-patterns` `api-house-coach-*` `api-holidays` `api-unit-prices` `api-monthly-rates` `api-staff-attendance` `api-reports-*` `api-admin-*` `api-signup` `api-setup` `api-account` `api-scenarios` `api-team-config` | `server/routes/**/*.ts`; `app/api/**/route.ts`는 재공개 어댑터 | 이주 완료 |
 | `server-schedules` | `server/schedules/scheduleTransaction.ts` — 근무 트랜잭션의 읽기·쓰기 조각(락·스코프 조회·공휴일·형제 가산 쓰기). **읽기가 쓰기보다 앞서야** 하므로 함수 이름(`read*`/`acquire*` vs `apply*`)이 호출 순서를 드러낸다. `server/schedules/scheduleVersions.ts` — 달력 라이브 dirty 신호(원본 쓰기와 같은 transaction) | 운영 |
-| `server-directory` | `server/directory/*` — `workerDirectory`·`clientDirectory`(증분 갱신)·`rebuildDerivedDocs`(전체 재작성 = `complete` 표시). 파생 요약의 자가 치유 지점 | 운영 |
+| `server-directory` | `server/directory/*` — `workerDirectory`·`clientDirectory`(증분 갱신)·`entryMerge`(비운 선택 필드를 명시적 삭제로 — merge 깊은 병합 방어)·`rebuildDerivedDocs`(전체 재작성 = `complete` 표시). 파생 요약의 자가 치유 지점 | 운영 |
 | `server-http` | `server/http/{apiErrorResponse,jsonBody}.ts` — 표준 오류·JSON 경계 | 전체 라우트 적용 |
 | `server-firebase` | `server/firebase/{admin,firestore}.ts` — Admin SDK 단일 진입점 | 이주 완료 |
 | `server-security` | `server/security/rateLimit.ts` | 이주 완료 |

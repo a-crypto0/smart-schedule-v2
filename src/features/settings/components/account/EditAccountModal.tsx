@@ -227,9 +227,21 @@ export function EditAccountModal({
               </datalist>
             </div>
             <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-1" htmlFor="account-memo">
-                메모
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="text-xs font-medium text-muted-foreground" htmlFor="account-memo">
+                  메모
+                </label>
+                {/* 지우고 저장하면 필드가 비워진다 — 지우는 길이 보이도록 버튼으로 뒀다. */}
+                {memo !== "" && (
+                  <button
+                    type="button"
+                    onClick={() => setMemo("")}
+                    className="text-xs font-medium text-destructive/80 hover:text-destructive"
+                  >
+                    🗑 메모 지우기
+                  </button>
+                )}
+              </div>
               <textarea
                 id="account-memo"
                 value={memo}
