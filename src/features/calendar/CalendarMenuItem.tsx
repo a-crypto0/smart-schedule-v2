@@ -6,21 +6,24 @@ export function CalendarMenuItem({
   icon,
   destructive = false,
   active = false,
+  className = "",
 }: {
   label: string;
   onClick: () => void;
   icon: ReactNode;
   destructive?: boolean;
   active?: boolean;
+  /** 반응형 표시 제어용(`md:hidden` / `hidden md:flex`). 래퍼 없이 걸기 위해 둔다. */
+  className?: string;
 }) {
   return (
     <button
       type="button"
       role="menuitem"
       onClick={onClick}
-      className={destructive
+      className={`${destructive
         ? "flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        : "flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"}
+        : "flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"} ${className}`.trim()}
     >
       <span className="shrink-0" aria-hidden>{icon}</span>
       <span className="flex-1">{label}</span>

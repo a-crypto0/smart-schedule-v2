@@ -8,16 +8,18 @@ import type { Schedule } from "@/types";
 interface Props {
   shift?: Schedule;
   todayCount: number;
+  /** 오늘 근무시간 합계(h). 모바일은 통계 카드를 감추므로 이 줄이 그 자리를 대신한다. */
+  todayHours: number;
 }
 
-export function NextShiftHero({ shift, todayCount }: Props) {
+export function NextShiftHero({ shift, todayCount, todayHours }: Props) {
   return (
     <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3.5">
-      <p className="text-sm font-semibold text-primary">오늘 근무 {todayCount}건</p>
+      <p className="text-sm font-semibold text-primary">오늘 근무 {todayCount}건 · {todayHours}h</p>
       {shift ? (
         <>
           <p className="text-2xl font-bold text-foreground mt-1 leading-snug">
-            {format(new Date(shift.date + "T00:00:00"), "M월 d일 EEEE", { locale: ko })}{" "}
+            {format(new Date(shift.date + "T00:00:00"), "M월 d일(E)", { locale: ko })}{" "}
             {shift.startTime}–{shift.endTime}
           </p>
           <p className="text-base text-slate-600 mt-0.5">

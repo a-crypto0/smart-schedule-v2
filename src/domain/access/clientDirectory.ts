@@ -8,6 +8,7 @@
 // ⚠️ 이 문서는 **권한 판정에 쓰지 않는다.** 배정 해제가 늦게 반영될 수 있어서다.
 // 어떤 대상자를 볼 수 있는지는 항상 원본 `clients` 문서로 판정한다.
 import { DERIVED_DOC_COMPLETE_FIELD } from "@/domain/shared/holidayIndex";
+import { matchesNameQuery } from "@/domain/shared/nameSearch";
 
 export const CLIENT_DIRECTORY_DOC_ID = "clients";
 
@@ -52,7 +53,11 @@ export function isCompleteClientDirectory(data: Record<string, unknown> | undefi
 
 /**
  * 이름으로 검색한다. 접두사가 아니라 **포함**으로 찾는다 — 한글 이름은 성을 빼고 기억하는
- * 경우가 흔해서 접두사만으로는 잘 안 걸린다. 결과는 이름순이고 `limit`까지만 돌려준다.
+ * 경우가 흔해서 접두사만으로는 잘 안 걸린다. 자음만 입력하면 초성으로 찾는다
+ * (`matchesNameQuery`). 결과는 이름순이고 `limit`까지만 돌려준다.
+ *
+ * ⚠️ 빈 질의는 여전히 빈 배열이다 — `matchesNameQuery`는 빈 검색어를 전부 통과시키므로
+ * 아래 가드를 없애면 이 API가 센터 전 대상자 명단을 뱉는다(주거코치의 유일한 대상자 경로).
  */
 export function searchClientDirectory(
   data: { entries?: unknown } | undefined,
@@ -63,7 +68,7 @@ export function searchClientDirectory(
   const needle = queryText.trim().toLowerCase();
   if (!entries || typeof entries !== "object" || needle.length === 0) return [];
   return Object.entries(entries as Record<string, ClientDirectoryEntry>)
-    .filter(([, entry]) => typeof entry?.name === "string" && entry.name.toLowerCase().includes(needle))
+    .filter(([, entry]) => typeof entry?.name === "string" && matchesNameQuery(entry.name, needle))
     .map(([id, entry]) => ({ id, name: entry.name, ...(entry.team ? { team: entry.team } : {}) }))
     .sort((a, b) => a.name.localeCompare(b.name, "ko"))
     .slice(0, limit);

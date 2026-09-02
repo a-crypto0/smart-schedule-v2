@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import {
   subscribeAssignableWorkers,
   subscribeClientsForUser,
@@ -66,14 +67,14 @@ export function ClientList() {
     [staffList],
   );
 
-  // 검색·담당 필터 적용 (이름 부분일치, 담당만 보기)
-  const normalizedQuery = query.trim().toLowerCase();
+  // 검색·담당 필터 적용 (이름 부분일치 또는 초성, 담당만 보기)
+  const normalizedQuery = query.trim();
   const filteredClients = useMemo(
     () =>
       clients.filter((c) => {
         // 검색 중에는 담당 범위를 넘어 전체에서 찾도록 허용 (다른 대상자는 검색으로 노출)
         if (assignedOnly && !normalizedQuery && !assignedClientIdSet.has(c.id)) return false;
-        if (normalizedQuery && !c.name.toLowerCase().includes(normalizedQuery)) return false;
+        if (!matchesNameQuery(c.name, normalizedQuery)) return false;
         return true;
       }),
     [clients, assignedOnly, assignedClientIdSet, normalizedQuery],

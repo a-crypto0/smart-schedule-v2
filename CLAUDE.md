@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-08-31 (달력 바우처 필터 · 담당자 찾기 · 인쇄 요일)
+> 마지막 업데이트: 2026-09-01 (초성 검색 · 모바일 간소화)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -49,9 +49,9 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-08-31): lint · tsc · vitest **100 files / 849 tests** · build · smoke:http ·
+최신 검증(2026-09-01): lint · tsc · vitest **103 files / 876 tests** · build · smoke:http ·
 diff check, 그리고 에뮬레이터 테스트 3종(test:rules **44** · test:integration **19** ·
-test:e2e:emulator **9**)까지 로컬 통과.
+test:e2e:emulator **10**)까지 로컬 통과.
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
 ## 기술 스택
@@ -73,6 +73,14 @@ services   Firestore·API I/O
 domain     순수 로직 (12개 디렉터리) — React·Firebase·@/utils·@/app import 금지
 server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/components·@/utils import 금지
 ```
+
+**모바일(md 미만)은 "근무 일정 읽기" 화면입니다.** 전용 라우트도 `isMobile` 플래그도 없고,
+분기는 Tailwind `md:` 클래스와 `useCalendarPreferences`의 `window.matchMedia` 둘뿐입니다
+(레이아웃은 클래스로, 저장값 없을 때의 기본값만 matchMedia로 — 하이드레이션 불일치를 피합니다).
+달력 상단은 접히지 않는 한 줄(연월·오늘·보기 방식·더보기)이고 근무 추가·현황·실행 취소는
+`더보기` 안에 있습니다. 일괄 작업(패턴·지난달 복사·자동 생성·바우처 제안·복사/범위 선택·
+가져오기·시나리오·이달 삭제)은 모바일에서 감춥니다 — 좁은 화면에서는 여러 건을 한 번에
+바꾸고도 결과를 확인할 수 없습니다. 데스크톱은 전 기능 그대로입니다.
 
 이 규칙은 문서가 아니라 **테스트가 강제**합니다 —
 `src/architecture/architecture-boundaries.test.ts`(13개 규칙). 순환 참조 0건,
@@ -236,6 +244,10 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   인쇄·CSV·이달 삭제·시나리오 복제·지난달 복사가 **그대로** 씁니다. 필터 축을 늘릴 때 이 다섯
   소비처를 함께 고치지 않으면 **화면에 없는 근무가 지워지거나 복사됩니다**. 할 일·주거코치
   근무에는 바우처 축이 없어 레이어 토글이 맡습니다.
+  ⚠️ 필터 줄의 **"팀"은 4번째 축이 아니라 대상자 선택기**입니다 — 고르면 그 팀의 대상자로
+  `filterClients`를 채우고, 체크 상태는 저장하지 않고 현재 대상자 선택에서 파생합니다
+  (`helpers/teamGroups.ts`의 `clientIdsForTeams`/`fullySelectedTeamNames`). 그래서 위 다섯
+  소비처가 여전히 대상자 목록 하나만 보면 됩니다. 축을 늘리고 싶어지면 이 방식을 먼저 보세요.
 - **기관 서비스(주간활동·데이케어)는 한 인력이 여러 대상자를 동시에 담당**합니다
   (`allowsConcurrentClients`). 그래서 ① 근무자 겹침 검사에서 "같은 기관 서비스 + 다른 대상자"는
   충돌이 아니고, ② 일일 한도 합산도 근무자가 아니라 **대상자 축**으로 셉니다

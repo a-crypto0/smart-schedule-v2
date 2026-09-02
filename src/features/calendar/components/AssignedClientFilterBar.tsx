@@ -10,7 +10,9 @@ export function AssignedClientFilterBar({ clients, selectedIds, onToggle, onClea
   const hasSelection = clients.some((client) => selectedIds.includes(client.id));
 
   return (
-    <div className="no-print flex items-center gap-2 overflow-x-auto border-b border-border bg-primary/5 px-4 py-2 custom-scrollbar">
+    // 모바일에서는 감춘다 — 같은 선택을 대상자 필터의 "담당 대상자 전체 선택"이 하고,
+    // 좁은 화면에서는 이 줄 하나가 일정 두 건만큼의 높이를 먹는다.
+    <div className="no-print hidden items-center gap-2 overflow-x-auto border-b border-border bg-primary/5 px-4 py-2 custom-scrollbar md:flex">
       <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
         <svg className="size-4 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4z" />

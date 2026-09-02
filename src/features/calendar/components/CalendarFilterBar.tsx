@@ -3,6 +3,7 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@/components/ui/Button";
 import { MultiSelectFilter } from "@/features/calendar/components/MultiSelectFilter";
+import { clientIdsForTeams, fullySelectedTeamNames, type TeamGroup } from "@/features/calendar/components/helpers/teamGroups";
 import type { CalendarColorBy } from "@/features/calendar/components/useCalendarPreferences";
 import { SERVICES } from "@/constants";
 import type { CalendarLayers } from "@/types";
@@ -14,6 +15,8 @@ const SERVICE_FILTER_ITEMS: FilterItem[] = SERVICES.map((service) => ({ id: serv
 
 interface CalendarFilterBarProps {
   clients: FilterItem[];
+  /** 팀 묶음. 4번째 필터 축이 아니라 대상자 선택을 대신 채워 주는 선택기다. */
+  teams: TeamGroup[];
   workers: FilterItem[];
   selectedClientIds: string[];
   selectedWorkerIds: string[];
@@ -40,6 +43,7 @@ interface CalendarFilterBarProps {
 
 export function CalendarFilterBar({
   clients,
+  teams,
   workers,
   selectedClientIds,
   selectedWorkerIds,
@@ -74,13 +78,29 @@ export function CalendarFilterBar({
         </Button>
       </div>
       <div className={`${mobileOpen ? "flex" : "hidden"} flex-wrap items-center gap-2 px-4 pb-2 pt-1 md:flex md:py-2`}>
+        {/* 팀 — 고르면 그 팀 대상자로 대상자 필터를 채운다. 체크 상태는 저장하지 않고
+            현재 대상자 선택에서 파생하므로(fullySelectedTeamNames) 상태의 정본은 여전히
+            대상자 목록 하나다. 예전 상시 노출 칩 줄을 여기로 접었다. */}
+        {!isWorkerOnly && teams.length > 0 && (
+          <MultiSelectFilter
+            label="팀"
+            items={teams.map((team) => ({ id: team.name, name: `${team.name} (${team.clientIds.length})` }))}
+            selectedIds={fullySelectedTeamNames(teams, selectedClientIds)}
+            onChange={(names) => onClientChange(clientIdsForTeams(teams, names))}
+            placeholder="팀 이름"
+            searchLabel="팀 검색"
+            className="w-32"
+            selectAllLabel="팀 전체 선택"
+          />
+        )}
         {!isWorkerOnly && (
           <MultiSelectFilter
             label="대상자"
             items={clients}
             selectedIds={selectedClientIds}
             onChange={onClientChange}
-            placeholder="대상자 검색"
+            placeholder="이름·초성 (예: ㄱㄱㅅ)"
+            searchLabel="대상자 검색"
             className="w-40"
             openSignal={clientFilterOpenSignal}
             selectAllIds={clientSelectAllIds}
@@ -89,13 +109,14 @@ export function CalendarFilterBar({
           />
         )}
         {canFilterWorkers && (
-          <MultiSelectFilter label="지원인력" items={workers} selectedIds={selectedWorkerIds} onChange={onWorkerChange} placeholder={selectedClientIds.length > 0 ? "담당 지원인력 검색" : "지원인력 검색"} className="w-40" />
+          <MultiSelectFilter label="지원인력" items={workers} selectedIds={selectedWorkerIds} onChange={onWorkerChange} placeholder="이름·초성 (예: ㄱㄱㅅ)" searchLabel={selectedClientIds.length > 0 ? "담당 지원인력 검색" : "지원인력 검색"} className="w-40" />
         )}
         {/* 바우처(서비스) — 대상자·인력과 달리 목록이 9종으로 고정이라 좁히지 않고 전부 낸다.
             같은 대상자의 활동지원만/자부담만 떼어 보는 데 쓴다. 할 일·주거코치 근무에는 바우처
             축이 없으므로 여기서 걸러지지 않는다 — 그 둘은 오른쪽 레이어 토글이 맡는다. */}
-        <MultiSelectFilter label="바우처" items={SERVICE_FILTER_ITEMS} selectedIds={selectedServices} onChange={onServiceChange} placeholder="바우처 검색" className="w-40" selectAllLabel="바우처 전체 선택" />
-        <div className="flex items-center gap-2 border-border md:border-l md:pl-2">
+        <MultiSelectFilter label="바우처" items={SERVICE_FILTER_ITEMS} selectedIds={selectedServices} onChange={onServiceChange} placeholder="바우처 검색" searchLabel="바우처 검색" className="w-40" selectAllLabel="바우처 전체 선택" />
+        {/* 글씨를 키우면 세 토글이 390px에 안 들어간다 — 잘리지 않게 줄바꿈을 허용한다. */}
+        <div className="flex flex-wrap items-center gap-2 border-border md:flex-nowrap md:border-l md:pl-2">
           <LayerToggle label="근무" colorClass="bg-primary" checked={layers.schedule} onChange={(checked) => setLayers((current) => ({ ...current, schedule: checked }))} />
           <LayerToggle label="할 일" colorClass="bg-amber-500" checked={layers.todo} onChange={(checked) => setLayers((current) => ({ ...current, todo: checked }))} />
           <LayerToggle label="주거코치" colorClass="bg-purple-500" checked={layers.coach} onChange={(checked) => setLayers((current) => ({ ...current, coach: checked }))} />

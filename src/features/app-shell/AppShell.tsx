@@ -187,7 +187,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="min-h-screen min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 print:pb-0">
+        {/* 모바일에서는 위의 sticky 헤더(h-16)가 흐름에 남아 있다 — 여기서 100dvh를 다 쓰면
+            화면이 딱 그만큼(64px) 세로로 밀려 스크롤되고, 스크롤하면 달력 상단 줄이 헤더
+            뒤로 숨는다. 헤더 높이를 빼서 페이지가 정확히 한 화면에 들어가게 한다. */}
+        <main className="min-h-[calc(100dvh-4rem)] min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] md:min-h-screen md:pb-0 print:pb-0">
           {children}
         </main>
       </div>

@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { matchesNameQuery } from "@/domain/shared/nameSearch";
 
 type ClientLike = { id: string; name: string };
 
 /**
  * 대상자 이름으로 빠르게 찾는 검색형 콤보박스.
- * - 타이핑하면 이름 부분일치로 후보를 좁히고, 클릭/Enter로 선택한다.
+ * - 타이핑하면 이름 부분일치 또는 초성으로 후보를 좁히고, 클릭/Enter로 선택한다.
  * - 선택 상태는 부모가 `selectedId`로 제어하고, 지우기(X)는 빈 문자열로 콜백한다.
  * 달력 필터와 대시보드 검색에서 함께 사용한다.
  */
@@ -13,7 +14,7 @@ export function ClientSearchBox({
   clients,
   selectedId = "",
   onSelect,
-  placeholder = "대상자명 검색",
+  placeholder = "대상자 이름 또는 초성 (예: ㄱㄱㅅ)",
   className = "",
   inputClassName = "h-8 text-xs",
   autoFocus = false,
@@ -38,11 +39,11 @@ export function ClientSearchBox({
     [clients, selectedId],
   );
 
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const base = q ? clients.filter((c) => c.name.toLowerCase().includes(q)) : clients;
-    return base.slice(0, 50);
-  }, [clients, query]);
+  // 빈 검색어는 matchesNameQuery가 전부 통과시키므로 분기 없이 그대로 거른다.
+  const results = useMemo(
+    () => clients.filter((c) => matchesNameQuery(c.name, query)).slice(0, 50),
+    [clients, query],
+  );
 
   useEffect(() => {
     if (!open) return;

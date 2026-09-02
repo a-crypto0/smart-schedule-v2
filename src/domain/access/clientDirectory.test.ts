@@ -66,6 +66,17 @@ describe("searchClientDirectory", () => {
     expect(searchClientDirectory(data, "수미").map((c) => c.id)).toEqual(["c3"]);
   });
 
+  it("자음만 입력하면 초성으로 찾는다 — 세 글자 이름은 부분일치로 잘 안 좁혀진다", () => {
+    expect(searchClientDirectory(data, "ㄱㄷㅅ").map((c) => c.id)).toEqual(["c1"]);
+    expect(searchClientDirectory(data, "ㅂㅅㅁ").map((c) => c.id)).toEqual(["c3"]);
+    // 초성 접두사도 걸린다(성만 눌러도 후보가 뜬다).
+    expect(searchClientDirectory(data, "ㅇ").map((c) => c.id)).toEqual(["c2"]);
+  });
+
+  it("초성이 안 맞으면 걸리지 않는다", () => {
+    expect(searchClientDirectory(data, "ㅋㅋㅋ")).toEqual([]);
+  });
+
   it("sorts by name in Korean order and carries the team through", () => {
     expect(searchClientDirectory(data, "대상")).toEqual([
       { id: "c1", name: "김대상", team: "1팀" },
