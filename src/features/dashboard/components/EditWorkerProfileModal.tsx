@@ -23,6 +23,7 @@ export function EditWorkerProfileModal({
   const [orgInput, setOrgInput] = useState("");
   const [memo, setMemo] = useState(worker.memo ?? "");
   const [saving, setSaving] = useState(false);
+  const [deletingMemo, setDeletingMemo] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [tempPassword, setTempPassword] = useState<string | null>(null);
 
@@ -44,6 +45,24 @@ export function EditWorkerProfileModal({
       toast.error(err instanceof Error ? err.message : "저장 실패");
     } finally {
       setSaving(false);
+    }
+  };
+
+  /**
+   * 메모만 지운다 — 소속 입력은 건드리지 않으려고 `memo`만 보낸다(서버는 부분 갱신을 받는다).
+   * 저장 버튼으로 빈 메모를 저장하는 것과 결과는 같지만, 지우는 길이 화면에 보이도록 따로 뒀다.
+   */
+  const handleDeleteMemo = async () => {
+    if (!confirm(`${worker.name}님의 메모를 삭제하시겠습니까?`)) return;
+    setDeletingMemo(true);
+    try {
+      await updateAccount(worker.id, { memo: "" });
+      setMemo("");
+      toast.success("메모를 삭제했습니다.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "메모 삭제 실패");
+    } finally {
+      setDeletingMemo(false);
     }
   };
 
@@ -102,7 +121,19 @@ export function EditWorkerProfileModal({
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-muted-foreground mb-1" htmlFor="worker-profile-memo">메모</label>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="worker-profile-memo">메모</label>
+            {(worker.memo ?? "") !== "" && (
+              <button
+                type="button"
+                onClick={handleDeleteMemo}
+                disabled={deletingMemo || saving}
+                className="text-xs font-medium text-destructive/80 hover:text-destructive disabled:opacity-50"
+              >
+                {deletingMemo ? "삭제 중..." : "🗑 메모 삭제"}
+              </button>
+            )}
+          </div>
           <textarea
             id="worker-profile-memo"
             value={memo}
@@ -111,6 +142,9 @@ export function EditWorkerProfileModal({
             placeholder="예: 수요일은 17시까지만 근무 가능 / 매월 첫째주 목요일 근무 불가"
             className="form-input w-full resize-y"
           />
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            내용을 비우고 저장해도 지워집니다.
+          </p>
         </div>
 
         {/* 비밀번호 재설정 — 담당 지원인력 한정(서버에서 재검증) */}

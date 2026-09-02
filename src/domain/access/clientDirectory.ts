@@ -18,6 +18,13 @@ export interface ClientDirectoryEntry {
   team?: string;
 }
 
+/**
+ * 항목에서 **빠질 수 있는** 필드 — 증분 갱신이 지워야 할 키 목록.
+ * `merge: true`는 맵을 깊게 병합하므로 키를 빼는 것만으로는 지워지지 않는다
+ * (`WORKER_DIRECTORY_OPTIONAL_FIELDS`와 같은 이유다).
+ */
+export const CLIENT_DIRECTORY_OPTIONAL_FIELDS: readonly (keyof ClientDirectoryEntry)[] = ["team"];
+
 export interface ClientSearchResult extends ClientDirectoryEntry {
   id: string;
 }

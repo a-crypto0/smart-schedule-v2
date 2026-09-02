@@ -37,6 +37,20 @@ export interface WorkerDirectoryEntry {
 }
 
 /**
+ * 항목에서 **빠질 수 있는** 필드. 증분 갱신이 지워야 할 키를 알기 위한 목록이다.
+ *
+ * ⚠️ Firestore의 `set(..., { merge: true })`는 맵 필드를 **깊게 병합**한다. 그래서 항목에서
+ * 키를 빼는 것만으로는 지워지지 않는다 — 메모를 지운 뒤 저장해도 요약에는 옛 메모가 남아
+ * 홈 "담당 지원인력" 카드가 계속 그것을 보여줬다(원본 `users`는 이미 비어 있었다).
+ * 선택 필드를 추가하면 여기에도 넣어야 한다.
+ */
+export const WORKER_DIRECTORY_OPTIONAL_FIELDS: readonly (keyof WorkerDirectoryEntry)[] = [
+  "organizations",
+  "memo",
+  "createdAt",
+];
+
+/**
  * 호출부는 Firestore 문서를 그대로 넘긴다(`{ ...snap.data(), ...update }`) — 필드 타입이
  * 보장되지 않으므로 전부 unknown으로 받고 여기서 판정한다. 역할 해석은
  * `getUserRoles`가 유효한 값만 남기므로 그 필터를 단일 출처로 쓴다.

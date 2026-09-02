@@ -1,12 +1,13 @@
 "use client";
 import { ROLE_LABELS, formatRoleLabels } from "@/constants";
 import { Button } from "@/components/ui/Button";
+import { Pagination } from "@/components/ui/Pagination";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { CsvErrorList } from "@/components/ui/CsvErrorList";
 import { ROLES } from "./account/accountParts";
 import { AccountRow } from "./account/AccountRow";
 import { EditAccountModal } from "./account/EditAccountModal";
-import { ACCOUNT_PAGE_SIZE, useAccountManagement } from "./account/useAccountManagement";
+import { useAccountManagement } from "./account/useAccountManagement";
 
 export function AccountList() {
   const {
@@ -22,7 +23,9 @@ export function AccountList() {
     setQuery,
     roleFilter,
     setRoleFilter,
-    setVisibleCount,
+    page,
+    pageCount,
+    setPage,
     showCsv,
     setShowCsv,
     csvPreview,
@@ -37,7 +40,6 @@ export function AccountList() {
     activeAccounts,
     inactiveAccounts,
     visibleActive,
-    hiddenActiveCount,
     isFiltering,
     handleCSVFileSelect,
     handleCSVImport,
@@ -215,8 +217,8 @@ export function AccountList() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="이름 또는 아이디 검색"
-            aria-label="계정 검색"
+            placeholder="이름 또는 아이디 검색 (초성도 가능 — 예: ㄱㅅ)"
+            aria-label="계정 검색 (이름은 초성 검색 가능)"
             className="settings-input w-full has-leading-icon has-trailing-icon"
           />
           {query && (
@@ -321,6 +323,9 @@ export function AccountList() {
       <div>
         <h4 className="settings-label mb-2">
           활성 계정 ({activeAccounts.length}{isFiltering ? ` / ${totalActiveAll}` : ""})
+          {pageCount > 1 && (
+            <span className="ml-1 font-normal text-muted-foreground">· {page}/{pageCount} 페이지</span>
+          )}
         </h4>
         <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
           {visibleActive.map((a) => (
@@ -339,14 +344,7 @@ export function AccountList() {
             </li>
           )}
         </ul>
-        {hiddenActiveCount > 0 && (
-          <button
-            onClick={() => setVisibleCount((n) => n + ACCOUNT_PAGE_SIZE)}
-            className="mt-2 w-full text-sm text-primary hover:text-primary/80 font-medium py-2 rounded-lg border border-border hover:bg-muted transition-colors"
-          >
-            더 보기 ({hiddenActiveCount}명 더)
-          </button>
-        )}
+        <Pagination page={page} pageCount={pageCount} onChange={setPage} label="활성 계정 목록 페이지" />
       </div>
 
       {/* Inactive Accounts */}

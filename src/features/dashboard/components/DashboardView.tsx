@@ -192,7 +192,7 @@ export function DashboardView() {
       <div className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 sm:space-y-8 sm:p-8">
         <header className="overflow-hidden rounded-3xl border border-primary/10 bg-primary text-primary-foreground shadow-[0_24px_70px_-45px_hsl(var(--primary))]">
           {/* 글씨 크기 "아주 크게"(125%)에서도 안 잘리게: 날짜는 "9월 1일(화)"로 줄이고
-              링크는 모바일에서 "달력 열기"만, 그래도 모자라면 줄바꿈되게 flex-wrap. */}
+              링크는 화면 폭과 무관하게 "달력 열기"만, 그래도 모자라면 줄바꿈되게 flex-wrap. */}
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:flex-nowrap sm:gap-4 sm:px-7 lg:px-9">
             <p className="min-w-0 text-lg font-bold tracking-tight text-primary-foreground sm:text-xl">
               {format(today, "M월 d일(E)", { locale: ko })}
@@ -201,7 +201,7 @@ export function DashboardView() {
               href="/calendar"
               className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-sm font-bold text-primary shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
-              <span className="hidden sm:inline">통합&nbsp;</span>달력 열기
+              달력 열기
               <svg className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>

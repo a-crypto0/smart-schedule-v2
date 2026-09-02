@@ -7,6 +7,44 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 홈 달력 링크 · 메모 삭제 · 설정 목록 페이지 (claude/home-calendar-memo-settings-4pi8qh)
+
+실사용에서 나온 세 가지. 셋 다 화면 문구·조작 이야기처럼 보이지만, 두 번째는 파생 요약
+문서의 병합 규칙 버그였다.
+
+- **홈 헤더 링크를 "달력 열기"로** — `sm` 이상에서만 붙던 `통합` 접두어를 지웠다
+  (`DashboardView.tsx`). 좁은 화면에서 이미 "달력 열기"였으니 넓은 화면에서만 이름이
+  달라지던 셈이다. 사이드바 메뉴 라벨(`통합 달력`)은 그대로 뒀다 — 거기서는 달력·할일·
+  주거코치 근무를 한 화면에 겹쳐 본다는 뜻이 여전히 유효하다.
+- **담당 지원인력 메모 삭제** — 사회복지사가 홈에서 저장한 메모를 지울 수 없었다.
+  ⚠️ 원인은 화면이 아니라 **`directories/workers` 증분 갱신**이었다. `set(..., { merge: true })`는
+  맵 필드를 **깊게 병합**하므로, 항목에서 `memo` 키를 빼는 것만으로는 요약의 옛 값이
+  지워지지 않는다. 원본 `users.memo`는 빈 문자열로 잘 저장됐는데도 홈 카드는 요약을 읽으니
+  옛 메모가 그대로 떴다(= "지워지지 않는다"). 선택 필드의 "없음"을 `FieldValue.delete()`로
+  **명시**하는 `directoryEntryMergePayload`(`server/directory/entryMerge.ts`)를 만들어
+  `queueWorkerDirectoryUpdate`가 거치게 했다. 같은 버그가 있던
+  `queueClientDirectoryUpdate`의 `team`도 함께 고쳤다 — 팀을 비워도 검색 요약에 옛 팀이
+  남던 상태였다. 지워야 할 선택 필드 목록은 항목 인터페이스 옆
+  (`WORKER_DIRECTORY_OPTIONAL_FIELDS`·`CLIENT_DIRECTORY_OPTIONAL_FIELDS`)에 둬서 필드를
+  늘릴 때 같이 보이게 했다.
+  그 위에 조작을 보이게 했다: 홈 편집 모달에 **🗑 메모 삭제**(확인 후 `memo`만 부분 갱신 —
+  소속 입력을 건드리지 않는다), 관리자 계정 편집 모달에는 입력을 비우는 **🗑 메모 지우기**
+  (그 모달은 저장이 한 번에 일어나므로 로컬 초기화만 한다).
+- **설정 대상자·계정 목록을 "더 보기"에서 페이지로** — 20건씩 누적하던 목록이라 100명
+  뒤를 보려면 다섯 번 누르고 그만큼 스크롤해야 했고, 지금 몇 번째인지도 알 수 없었다.
+  순수 계산은 `domain/shared/pagination.ts`(`pageCountOf`·`clampPage`·`pageItems`·
+  `pageTokens`), 렌더는 `components/ui/Pagination.tsx`로 나눴다. 버튼은 44px 이상이고
+  현재 위치를 "3 / 7 페이지"로 말해준다. 페이지가 1개면 아무것도 그리지 않는다.
+  ⚠️ `clampPage`가 있는 이유: 마지막 페이지에서 검색·삭제로 항목이 줄면 빈 화면이 남는다.
+- **계정 검색에 초성** — 앞 브랜치가 초성 검색을 다섯 군데에 붙였는데 설정 **계정** 목록만
+  빠져 있었다(`name + loginId` 부분일치). 이름은 `matchesNameQuery`(부분일치+초성),
+  아이디는 초성 개념이 없으니 그대로 부분일치로 본다.
+
+검증: lint · tsc · vitest **108 files / 898 tests**(신규 11건: `pagination` 7 ·
+디렉터리 병합 삭제 4) · build · smoke:http · diff check 로컬 통과.
+에뮬레이터 테스트와 `measure:read-budget`는 이 브랜치에서 돌리지 못했다(전자는 Java 21,
+후자는 실 Firebase 자격증명 필요).
+
 ## 모바일 달력 다듬기 · 홈 카드 반올림 (claude/mobile-calendar-polish-17092)
 
 앞 브랜치(초성 검색·모바일 간소화)가 병합된 뒤 실사용 중 나온 네 가지 다듬기.

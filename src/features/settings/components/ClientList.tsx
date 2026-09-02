@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
+import { LIST_PAGE_SIZE, clampPage, pageCountOf, pageItems } from "@/domain/shared/pagination";
 import {
   subscribeAssignableWorkers,
   subscribeClientsForUser,
@@ -16,6 +17,7 @@ import { useTeamConfig } from "@/features/settings/hooks/useTeamConfig";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/domain/access/permissions";
 import { Button } from "@/components/ui/Button";
+import { Pagination } from "@/components/ui/Pagination";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { CsvErrorList } from "@/components/ui/CsvErrorList";
 import toast from "react-hot-toast";
@@ -32,14 +34,13 @@ export function ClientList() {
   const [showInactive, setShowInactive] = useState(false);
   const [inactiveClients, setInactiveClients] = useState<Client[]>([]);
 
-  // 인원이 많을 때 찾기/축소 — 이름 검색, 담당만 보기(staff), 기본 표시 수 제한
+  // 인원이 많을 때 찾기 — 이름·초성 검색, 담당만 보기(staff), 20명 단위 페이지
   // staff는 기본으로 담당 대상자만 표시(전체 목록이 불편) — 다른 대상자는 검색으로 노출
   const [query, setQuery] = useState("");
   const [assignedOnly, setAssignedOnly] = useState(true);
-  const [visibleCount, setVisibleCount] = useState(20);
+  const [page, setPage] = useState(1);
   const [showCsv, setShowCsv] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
-  const PAGE_SIZE = 20;
 
   const toggleExpand = (id: string) =>
     setExpandedIds((prev) => {
@@ -79,13 +80,14 @@ export function ClientList() {
       }),
     [clients, assignedOnly, assignedClientIdSet, normalizedQuery],
   );
-  // 기본 축소: filteredClients의 앞 visibleCount명만 노출, 나머지는 "더 보기"
-  const visibleClients = filteredClients.slice(0, visibleCount);
-  const hiddenCount = filteredClients.length - visibleClients.length;
+  // 20명 단위 페이지. 목록이 줄어들어(삭제·검색) 현재 페이지가 비면 마지막 페이지로 되돌린다.
+  const pageCount = pageCountOf(filteredClients.length, LIST_PAGE_SIZE);
+  const currentPage = clampPage(page, pageCount);
+  const visibleClients = pageItems(filteredClients, currentPage, LIST_PAGE_SIZE);
 
-  // 검색/필터가 바뀌면 다시 처음부터(20명) 보여준다
+  // 검색/필터가 바뀌면 1페이지로
   useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
+    setPage(1);
   }, [normalizedQuery, assignedOnly]);
 
   useEffect(() => {
@@ -238,6 +240,7 @@ export function ClientList() {
             {normalizedQuery || assignedOnly
               ? `${filteredClients.length}명 / 총 ${clients.length}명`
               : `총 ${clients.length}명`}
+            {pageCount > 1 && ` · ${currentPage}/${pageCount} 페이지`}
           </span>
         </div>
 
@@ -253,8 +256,8 @@ export function ClientList() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="대상자 이름 검색"
-              aria-label="대상자 이름 검색"
+              placeholder="이름 검색 (초성도 가능 — 예: ㄱㅅ)"
+              aria-label="대상자 이름 검색 (초성 검색 가능)"
               className="settings-input w-full has-leading-icon has-trailing-icon"
             />
             {query && (
@@ -369,14 +372,12 @@ export function ClientList() {
           )}
         </ul>
 
-        {hiddenCount > 0 && (
-          <button
-            onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
-            className="mt-2 w-full text-sm text-primary hover:text-primary/80 font-medium py-2 rounded-lg border border-border hover:bg-muted transition-colors"
-          >
-            더 보기 ({hiddenCount}명 더)
-          </button>
-        )}
+        <Pagination
+          page={currentPage}
+          pageCount={pageCount}
+          onChange={setPage}
+          label="대상자 목록 페이지"
+        />
       </div>
 
       {/* Inactive (deleted) clients — admin recovery / permanent delete */}
