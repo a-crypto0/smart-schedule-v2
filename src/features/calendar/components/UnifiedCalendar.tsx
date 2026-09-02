@@ -63,6 +63,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   const {
     layers, setLayers, filterWorkers, setFilterWorkers, filterClients, setFilterClients,
     filterServices, setFilterServices, clientFilterOpenSignal, setClientFilterOpenSignal, toggleClientFilter,
+    mobileFilterOpen, setMobileFilterOpen,
   } = useCalendarFilters(initialClients);
   const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
   const [copyToggle, setCopyToggle] = useState(false);  // 터치용 "복사 모드" 토글
@@ -372,6 +373,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         selectedServices={filterServices}
         layers={layers}
         clientFilterOpenSignal={clientFilterOpenSignal}
+        mobileOpen={mobileFilterOpen}
+        onMobileOpenChange={setMobileFilterOpen}
         clientSelectAllIds={selectAllClientIds}
         clientSelectAllLabel={isStaffSelectAll ? "담당 대상자 전체 선택" : "전체 대상자 선택"}
         isWorkerOnly={isWorkerOnly}
@@ -394,6 +397,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
           selectedIds={filterClients}
           onToggle={toggleClientFilter}
           onClear={() => setFilterClients([])}
+          mobileOpen={mobileFilterOpen}
         />
       )}
       {showLegend && colorBy === "service" && (

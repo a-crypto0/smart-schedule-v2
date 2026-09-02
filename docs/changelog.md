@@ -7,6 +7,41 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 모바일 달력 다듬기 · 홈 카드 반올림 (claude/mobile-calendar-polish-17092)
+
+앞 브랜치(초성 검색·모바일 간소화)가 병합된 뒤 실사용 중 나온 네 가지 다듬기.
+
+- **월/목록 토글을 버튼 하나로** — 모바일에서 두 버튼(월·목록)이 따로 있던 걸 하나로 접었다.
+  라벨은 **지금 화면이 아니라 누르면 바뀔 화면**을 보여준다(월 화면이면 버튼은 "목록").
+  `CalendarViewSwitch`가 모바일 전용 단일 버튼(`md:hidden`)과 데스크톱 3버튼 그룹
+  (`hidden md:flex`)을 함께 렌더하고 CSS로 화면 폭에 따라 하나만 보인다 — `표`는
+  애초에 모바일 토글에 없다(관리 전용 + 130행×31열은 휴대폰에서 못 읽는다).
+  ⚠️ **모바일 기본 뷰를 월로 바꿨다** — `useCalendarPreferences.ts`의
+  `window.matchMedia("(max-width: 767px)")` 분기를 지웠다. `isWorkerOnly` 기본값(목록)은
+  그대로 뒀다 — 지원인력은 본인 근무만 보는 화면이라 격자보다 목록이 낫다는 이유가
+  화면 폭과 무관해서다.
+- **필터 순서를 대상자·지원인력·바우처·팀으로** — 팀을 필터 패널로 옮긴 지난 브랜치에서
+  팀이 맨 앞에 있었다. `CalendarFilterBar.tsx`에서 JSX 순서만 바꿨다(로직 불변).
+- **홈 담당 대상자 카드 시간 반올림** — `clientStats.todayHours`가 여러 근무의
+  `hours + bonusHours` 합계라 `0.1 + 0.2 = 0.30000000000000004` 같은 부동소수점 자리가
+  그대로 카드에 노출됐다. `workCalculation.ts`의 비공개 `roundHoursToOneDecimal`을
+  export해 `ClientCard`(`cards.tsx`)에서 표시 직전에만 적용했다 — 저장값·다른 계산 경로는
+  손대지 않았다(표시 전용 반올림, `getCalendarDisplayHours`류와 같은 패턴).
+- **"대상자 선택하기" 버튼이 모바일에서 죽어 있던 버그** — 버튼은 `clientFilterOpenSignal`을
+  올려 `MultiSelectFilter`의 내부 `open` 상태만 열었는데, 그 드롭다운을 담은
+  `CalendarFilterBar`의 모바일 접힘 패널(`mobileOpen`, 로컬 상태였다)은 안 열려서
+  드롭다운이 통째로 `hidden` 밑에 숨어 있었다. `mobileOpen`을 `CalendarFilterBar` 로컬
+  상태에서 `useCalendarFilters` 훅으로 끌어올리고, `clientFilterOpenSignal`이 오르면
+  같이 열리게 이펙트를 달았다. 같은 상태를 `AssignedClientFilterBar`("내 담당" 칩 줄,
+  평소엔 모바일에서 숨김)에도 넘겨 버튼을 누르면 담당 대상자가 클릭 가능한 칩으로
+  먼저 보이고, 동시에 대상자 검색 드롭다운도 열리게 했다.
+
+검증: lint · tsc · vitest **106 files / 887 tests**(신규 16건: `CalendarViewSwitch` 4 ·
+`useCalendarFilters` 4 · `ClientCard` 반올림 3 · 팀 순서 회귀 없음 확인) · build · smoke:http ·
+diff check, 에뮬레이터 rules 44 · integration 19 · e2e 10 전부 로컬 통과. Playwright로 390×844
+실렌더 확인 — 기본 월 뷰, 토글 라벨 스왑, 필터 순서, CTA 클릭 시 검색창+담당 대상자 칩 동시
+노출, 스태프 홈 카드 "오늘 0.3h" 표시까지.
+
 ## 초성 검색 · 모바일 간소화 (claude/initial-search-mobile-ui-dsqhjd)
 
 두 갈래다. **초성 검색**은 이미 있던 규칙을 안 쓰던 화면에 마저 붙인 것이고,

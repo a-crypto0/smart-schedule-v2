@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type Dispatch, type SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { Button } from "@/components/ui/Button";
 import { MultiSelectFilter } from "@/features/calendar/components/MultiSelectFilter";
 import { clientIdsForTeams, fullySelectedTeamNames, type TeamGroup } from "@/features/calendar/components/helpers/teamGroups";
@@ -24,6 +24,9 @@ interface CalendarFilterBarProps {
   selectedServices: string[];
   layers: CalendarLayers;
   clientFilterOpenSignal: number;
+  /** 모바일 접힘 패널의 열림 상태 — "필터 ▼" 토글과 빈 달력 CTA가 공유한다. */
+  mobileOpen: boolean;
+  onMobileOpenChange: Dispatch<SetStateAction<boolean>>;
   clientSelectAllIds: string[];
   clientSelectAllLabel: string;
   isWorkerOnly: boolean;
@@ -50,6 +53,8 @@ export function CalendarFilterBar({
   selectedServices,
   layers,
   clientFilterOpenSignal,
+  mobileOpen,
+  onMobileOpenChange,
   clientSelectAllIds,
   clientSelectAllLabel,
   isWorkerOnly,
@@ -65,12 +70,10 @@ export function CalendarFilterBar({
   onToggleColorBy,
   onOpenHelp,
 }: CalendarFilterBarProps) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-
   return (
     <div className="no-print border-b border-border bg-card">
       <div className="px-4 pt-2 md:hidden">
-        <Button variant="ghost" size="sm" onClick={() => setMobileOpen((open) => !open)} aria-expanded={mobileOpen} className="text-muted-foreground">
+        <Button variant="ghost" size="sm" onClick={() => onMobileOpenChange((open) => !open)} aria-expanded={mobileOpen} className="text-muted-foreground">
           <svg className="mr-1 size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4h18v2l-7 7v6l-6 3v-9L3 6V4z" />
           </svg>
@@ -78,21 +81,6 @@ export function CalendarFilterBar({
         </Button>
       </div>
       <div className={`${mobileOpen ? "flex" : "hidden"} flex-wrap items-center gap-2 px-4 pb-2 pt-1 md:flex md:py-2`}>
-        {/* 팀 — 고르면 그 팀 대상자로 대상자 필터를 채운다. 체크 상태는 저장하지 않고
-            현재 대상자 선택에서 파생하므로(fullySelectedTeamNames) 상태의 정본은 여전히
-            대상자 목록 하나다. 예전 상시 노출 칩 줄을 여기로 접었다. */}
-        {!isWorkerOnly && teams.length > 0 && (
-          <MultiSelectFilter
-            label="팀"
-            items={teams.map((team) => ({ id: team.name, name: `${team.name} (${team.clientIds.length})` }))}
-            selectedIds={fullySelectedTeamNames(teams, selectedClientIds)}
-            onChange={(names) => onClientChange(clientIdsForTeams(teams, names))}
-            placeholder="팀 이름"
-            searchLabel="팀 검색"
-            className="w-32"
-            selectAllLabel="팀 전체 선택"
-          />
-        )}
         {!isWorkerOnly && (
           <MultiSelectFilter
             label="대상자"
@@ -115,6 +103,21 @@ export function CalendarFilterBar({
             같은 대상자의 활동지원만/자부담만 떼어 보는 데 쓴다. 할 일·주거코치 근무에는 바우처
             축이 없으므로 여기서 걸러지지 않는다 — 그 둘은 오른쪽 레이어 토글이 맡는다. */}
         <MultiSelectFilter label="바우처" items={SERVICE_FILTER_ITEMS} selectedIds={selectedServices} onChange={onServiceChange} placeholder="바우처 검색" searchLabel="바우처 검색" className="w-40" selectAllLabel="바우처 전체 선택" />
+        {/* 팀 — 고르면 그 팀 대상자로 대상자 필터를 채운다. 체크 상태는 저장하지 않고
+            현재 대상자 선택에서 파생하므로(fullySelectedTeamNames) 상태의 정본은 여전히
+            대상자 목록 하나다. 예전 상시 노출 칩 줄을 여기로 접었다. */}
+        {!isWorkerOnly && teams.length > 0 && (
+          <MultiSelectFilter
+            label="팀"
+            items={teams.map((team) => ({ id: team.name, name: `${team.name} (${team.clientIds.length})` }))}
+            selectedIds={fullySelectedTeamNames(teams, selectedClientIds)}
+            onChange={(names) => onClientChange(clientIdsForTeams(teams, names))}
+            placeholder="팀 이름"
+            searchLabel="팀 검색"
+            className="w-32"
+            selectAllLabel="팀 전체 선택"
+          />
+        )}
         {/* 글씨를 키우면 세 토글이 390px에 안 들어간다 — 잘리지 않게 줄바꿈을 허용한다. */}
         <div className="flex flex-wrap items-center gap-2 border-border md:flex-nowrap md:border-l md:pl-2">
           <LayerToggle label="근무" colorClass="bg-primary" checked={layers.schedule} onChange={(checked) => setLayers((current) => ({ ...current, schedule: checked }))} />

@@ -1,0 +1,33 @@
+// @vitest-environment jsdom
+// src/features/dashboard/components/cards.test.tsx
+// 사회복지사 홈의 담당 대상자 카드 — 여러 근무 시간을 더한 합계라 부동소수점 자릿수가
+// 그대로 노출되기 쉽다(예: 0.1 + 0.2 = 0.30000000000000004). 표시는 항상 소수점 1자리다.
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { ClientCard } from "@/features/dashboard/components/cards";
+import type { Client } from "@/types";
+
+const client: Client = {
+  id: "c1",
+  name: "김대상",
+  assignedStaffIds: [],
+  isActive: true,
+  createdAt: "2026-01-01T00:00:00.000Z",
+};
+
+describe("ClientCard — 오늘 시간 표시", () => {
+  it("소수점 여러 자리로 떨어져도 1자리로 반올림해 보여준다", () => {
+    render(<ClientCard client={client} todayHours={0.1 + 0.2} upcomingCount={0} />);
+    expect(screen.getByText("오늘 0.3h")).toBeTruthy();
+  });
+
+  it("정수 시간은 소수점 없이 보여준다", () => {
+    render(<ClientCard client={client} todayHours={3} upcomingCount={0} />);
+    expect(screen.getByText("오늘 3h")).toBeTruthy();
+  });
+
+  it("0시간이면 오늘 시간 자체를 표시하지 않는다", () => {
+    render(<ClientCard client={client} todayHours={0} upcomingCount={0} />);
+    expect(screen.queryByText(/^오늘 /)).toBeNull();
+  });
+});

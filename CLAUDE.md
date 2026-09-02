@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-09-01 (초성 검색 · 모바일 간소화)
+> 마지막 업데이트: 2026-09-02 (모바일 달력 다듬기 · 홈 카드 반올림)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -49,7 +49,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-09-01): lint · tsc · vitest **103 files / 876 tests** · build · smoke:http ·
+최신 검증(2026-09-02): lint · tsc · vitest **106 files / 887 tests** · build · smoke:http ·
 diff check, 그리고 에뮬레이터 테스트 3종(test:rules **44** · test:integration **19** ·
 test:e2e:emulator **10**)까지 로컬 통과.
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
