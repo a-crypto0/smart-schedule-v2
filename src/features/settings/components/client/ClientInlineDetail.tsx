@@ -17,8 +17,11 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
   const extended = getDayActivityExtendedHours(client);
   const holidayExtra = getSeoulHolidayExtraHours(client);
   const carryStartMonth = client.활동지원CarryoverStartMonth;
+  const carryStartYear = client.활동지원CarryoverStartYear;
   const carryInitial = client.활동지원InitialCarryover;
   const hasCarryover = (carryStartMonth !== undefined && carryStartMonth !== 1) || (carryInitial !== undefined && carryInitial > 0);
+  // 시작값은 있는데 기준 연도가 없는 레거시 문서 — 시작값이 해마다 다시 시드된다.
+  const needsCarryoverYear = carryInitial !== undefined && carryInitial > 0 && carryStartYear === undefined;
 
   const activityTotal = client.serviceLimits?.["활동지원"];
   const dayActivity = client.serviceLimits?.["주간활동"];
@@ -66,9 +69,15 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 )}
                 {hasCarryover && (
                   <p className="ml-3.5 text-blue-500">
-                    복지부 이월 {carryStartMonth !== undefined ? `${MONTH_LABEL(carryStartMonth)} 시작` : ""}
+                    복지부 이월 {carryStartMonth !== undefined
+                      ? `${carryStartYear !== undefined ? `${carryStartYear}년 ` : ""}${MONTH_LABEL(carryStartMonth)} 시작`
+                      : ""}
                     {carryInitial !== undefined && carryInitial > 0 ? ` · 시작값 ${fmtH(carryInitial)}h` : ""}
                   </p>
+                )}
+                {/* 기준 연도가 없으면 시작값이 매년 다시 적용된다 — 목록에서 바로 눈에 띄게 한다. */}
+                {needsCarryoverYear && (
+                  <p className="ml-3.5 text-warning">복지부 이월 시작 연도 미설정 — 시작값이 매년 다시 적용됩니다</p>
                 )}
                 {extended > 0 && (
                   <p className="ml-3.5 text-violet-500">주간활동 확장형 {fmtH(extended)}h 차감</p>
