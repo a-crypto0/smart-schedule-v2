@@ -24,6 +24,7 @@ vi.mock("@/server/firebase/admin", async () => {
 });
 
 import { POST, DELETE } from "@/app/api/schedules/route";
+import { getOrComputeMonthlyUsage } from "@/server/cache/reportCache";
 import type { Firestore } from "@/server/firebase/firestore";
 
 function db(): Firestore {
@@ -89,7 +90,7 @@ async function countAudit(action: string) {
 const COLLECTIONS = [
   "schedules", "clients", "users", "holidays", "auditLogs",
   "scheduleMutationLocks", "scheduleMutationRateLimits", "reportSources",
-  "houseCoachShifts", "scheduleVersions",
+  "houseCoachShifts", "scheduleVersions", "reportCaches",
 ];
 
 async function seedCoachShift(id: string, fields: Record<string, unknown>) {
@@ -351,6 +352,112 @@ describe("자정 분할 가산 — 형제 재배분의 조회 범위", () => {
     expect(ids).toContain("schedules-2026-07");
     // 형제(6/30)의 달이 빠지면 전월 이월·바우처 잔여가 옛 값으로 캐시된 채 남는다.
     expect(ids).toContain("schedules-2026-06");
+  });
+});
+
+describe("삭제 경로의 형제 조회 범위 — 저장 경로와 같아야 한다", () => {
+  // 삭제는 남은 형제의 가산을 **다시 계산해 저장**한다. 그 계산이 불완전한 집합에서
+  // 나오면 형제 문서에 부풀린 가산이 그대로 기록되고, 감사 로그에는 정상적인
+  // schedule.update로 남아 아무도 눈치채지 못한다(급여·자부담 명세서에 그대로 반영된다).
+  //
+  // 저장 경로가 ±2일을 읽는 이유를 코드가 직접 적어두고 있다: 자정 분할 근무는 시작일과
+  // 익일 두 그룹에 걸치므로, D+1에서 시작한 형제가 만드는 그룹(D+2)까지 구성원이
+  // 빠짐없이 읽혀야 한다. 삭제 경로만 ±1이면 그 D+2 구성원이 빠진다.
+  it("D+1에서 시작한 자정 분할 형제의 D+2 그룹 구성원까지 읽는다", async () => {
+    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedHoliday("2026-06-12"); // D+2가 공휴일 — 활동지원이 캡을 가득 채운다
+
+    await post([
+      // D: 삭제할 근무. 자정 분할이라 그룹 W|06-10 · W|06-11에 걸친다.
+      { date: "2026-06-10", clientId: "split-c", service: "활동지원",
+        workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true },
+      // D+1: 형제. 그룹 W|06-11 · W|06-12에 걸친다 → 삭제 재배분의 대상이 된다.
+      { date: "2026-06-11", clientId: "split-c", service: "자부담",
+        workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true },
+      // D+2: 형제의 D+2 그룹을 함께 쓰는 근무. 활동지원이 우선이라 캡 4h를 다 가져간다.
+      { date: "2026-06-12", clientId: "split-c", service: "활동지원",
+        workerId: "w1", startTime: "08:00", endTime: "16:00", note: "" },
+    ]);
+
+    const seeded = await listSchedules();
+    const sibling = seeded.find((s) => s.date === "2026-06-11")!;
+    const competitor = seeded.find((s) => s.date === "2026-06-12")!;
+    const target = seeded.find((s) => s.date === "2026-06-10")!;
+    // 저장 경로는 ±2를 읽으므로 처음부터 맞게 계산된다:
+    // 형제는 06-11 구간 1h만 인정되고 06-12 구간은 활동지원에 밀려 0h다.
+    expect(sibling.bonusHours).toBe(1);
+    expect(competitor.bonusHours).toBe(4);
+
+    await del([target.id]);
+
+    const after = await listSchedules();
+    const siblingAfter = after.find((s) => s.id === sibling.id)!;
+    const competitorAfter = after.find((s) => s.id === competitor.id)!;
+    // 삭제된 근무는 06-12 그룹에 속하지 않으므로 형제의 가산은 그대로여야 한다.
+    // ±1만 읽으면 06-12의 활동지원이 안 보여 형제가 캡을 독차지한 3h를 더 받는다.
+    expect(siblingAfter.bonusHours).toBe(1);
+    expect(competitorAfter.bonusHours).toBe(4);
+  });
+});
+
+describe("저장 경로도 같은 결함이 있었다 — 계산 입력 ≠ 기록 대상", () => {
+  // 형제는 자기 그룹(1~2개)의 구성원에만 의존한다. 그래서 "기록할 대상"은 관여 그룹에
+  // 걸친 근무로 충분하지만, **계산 입력**에는 그 형제가 속한 다른 그룹의 구성원까지
+  // 들어가야 한다. 두 집합이 같으면 형제가 그 그룹의 캡을 독차지한 값으로 저장된다.
+  it("전날 시작한 형제의 이전 그룹 구성원까지 계산에 넣는다", async () => {
+    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedHoliday("2026-06-11"); // D−1이 공휴일 — 두 근무가 같은 그룹에서 캡을 다툰다
+
+    // D−2: 06-11 그룹의 구성원(자정 넘김 00:00~06:00 구간). 활동지원이라 우선 배분된다.
+    await post([{
+      date: "2026-06-10", clientId: "split-c", service: "활동지원",
+      workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true,
+    }]);
+    // D−1: 형제. 그룹 W|06-11 · W|06-12에 걸친다.
+    await post([{
+      date: "2026-06-11", clientId: "split-c", service: "자부담",
+      workerId: "w1", startTime: "18:00", endTime: "06:00", note: "", isOvernightEnd: true,
+    }]);
+
+    const sibling = (await listSchedules()).find((s) => s.date === "2026-06-11")!;
+    const bonusBefore = sibling.bonusHours as number;
+
+    // D: 새 근무 저장 → 그룹 W|06-12가 관여 그룹이 되어 형제가 재배분 대상이 된다.
+    // 형제의 **06-11 그룹**은 이 저장과 무관하므로 그 몫이 늘어나서는 안 된다.
+    await post([{
+      date: "2026-06-12", clientId: "split-c", service: "활동지원",
+      workerId: "w1", startTime: "09:00", endTime: "12:00", note: "",
+    }]);
+
+    const after = (await listSchedules()).find((s) => s.id === sibling.id)!;
+    expect(after.bonusHours).toBeLessThanOrEqual(bonusBefore + 1e-9);
+  });
+});
+
+describe("월 사용량 캐시 게이트 — 월말 야간 근무의 다음 달 몫", () => {
+  // monthlyUsage는 한 달을 계산할 때 **전월 말일부터** 읽는다(자정 넘김 근무가 이 달
+  // 몫을 만들기 때문). 그런데 게이트가 자기 달 하나뿐이면, 3/31 야간 근무를 저장해도
+  // schedules-2026-03만 올라가고 4월 캐시는 유효한 것으로 판정된다 →
+  // **그 근무의 4월 몫이 빠진 사용량**이 계속 나온다. 이월과 활동지원 잔여가 적게 잡힌다.
+  it("전월 말일 야간 근무를 저장하면 다음 달 사용량 캐시가 무효화된다", async () => {
+    const aprilHours = async () => {
+      const entries = await getOrComputeMonthlyUsage(db(), 2026, false);
+      return entries
+        .filter((entry) => entry.month === "2026-04" && entry.clientId === "c1")
+        .reduce((sum, entry) => sum + entry.hours, 0);
+    };
+
+    // ① 먼저 읽어 4월 캐시를 "비어 있음"으로 채운다.
+    expect(await aprilHours()).toBe(0);
+
+    // ② 3/31 22:00 ~ 4/1 06:00 저장 — 4월 몫 6시간이 생긴다.
+    await post([{
+      date: "2026-03-31", clientId: "c1", service: "활동지원",
+      workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true,
+    }]);
+
+    // ③ 다시 읽으면 4월 몫이 보여야 한다.
+    expect(await aprilHours()).toBeCloseTo(6, 6);
   });
 });
 
