@@ -283,8 +283,11 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **마이그레이션**: 계산 규칙을 바꾸면 기존 문서를 재계산하고 영향 월의 `reportSources`
   버전을 올려야 합니다. 소스가 안 바뀐 달은 배포해도 옛 요약이 나옵니다.
   현행 백필 스크립트는 `npm run migrate:recalc-surcharge-break`(멱등, `--dry-run` 지원)입니다.
-- `scripts/migrate-*.js`는 TS 모듈을 import할 수 없어 계산 로직의 **미러**를 들고 있습니다.
-  원본(`domain/schedule/*`)을 고치면 미러도 함께 고쳐야 합니다.
+- `scripts/migrate-*.ts`는 `tsx`로 돌며 `@/domain/*`을 **직접 import**합니다 — 계산 미러는
+  없습니다(2026-09 제거). 도메인을 고치면 스크립트에 자동 반영됩니다.
+  자격증명·`--dry-run`·`reportSources` 버전 올리기는 `scripts/lib/`에 모여 있고,
+  `FIRESTORE_EMULATOR_HOST`가 있으면 에뮬레이터에 붙으므로 **실제 프로젝트 없이
+  dry-run으로 검증할 수 있습니다.**
 
 ## 남은 과제
 
@@ -294,7 +297,10 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    **월 배정(활동지원 시간·장기요양 금액·돌봄코치 월 59h) 하드 가드도 서버에 없다** —
    패턴 적용·일괄 작업은 `patternBudgetPlan`/`bulkSchedulePlan`으로 사전 검사하지만
    모달 단건 저장·드래그·CSV로는 배정을 넘길 수 있다.
-2. 마이그레이션 스크립트의 `.js` 미러 제거(tsx 러너 도입).
+2. 나머지 Firestore 스크립트 4종(`check-roles-data`·`export-firestore-json`·
+   `measure-read-budget`·`measure-schedule-api-load`)도 `buildCredential` 복사본을 들고
+   있다. `.js`라 `scripts/lib/firebaseAdmin.ts`를 쓰지 못한다 — `.ts`로 옮기면 4벌이 사라진다.
+   (마이그레이션 스크립트의 계산 미러 제거는 2026-09 완료.)
 3. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.
 4. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`.
 5. **저장 경로의 검증 조회가 이제 일일 읽기의 최대 항목이다**(≈40%). 세션 읽기를 더 깎아도
