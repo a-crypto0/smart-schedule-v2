@@ -7,6 +7,40 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 일괄 경로의 소프트 일일 한도 경고 (claude/soft-daily-limit-warnings)
+
+활동지원 12h·방문형 8h 한도가 **일괄 경로에서는 검사조차 되지 않던** 것을 고쳤다.
+차단은 늘리지 않았다 — 시니어 3h만 여전히 막고, 나머지는 건수를 보여주기만 한다.
+
+원인은 한 줄짜리 관용구였다. 여섯 경로가 전부
+`if (limit !== undefined && isDailyLimitHard(service))`로 묶여 있어서, 소프트 한도는
+**분기 안으로 들어가지도 못했다**. `isDailyLimitHard`가 참인 서비스는 시니어뿐이라
+활동지원·방문요양·데이케어·방문목욕은 검사 자체가 없던 셈이다. 모달 단건 저장
+(`ScheduleModal`)과 드래그(`useCalendarDrag`)는 이미 토스트로 경고하고 있었으니,
+"한 번에 수십 건을 만드는 경로만" 조용했다 — 정확히 반대여야 한다.
+
+- **`domain/schedule/dailyLimitWarning.ts` 신설** — `checkSoftDailyLimit`(초과면
+  `{date, service, limitHours, totalHours}`, 아니면 `null`)과
+  `describeSoftDailyLimitHits`("활동지원 12시간 초과 2건 · 방문요양 8시간 초과 1건").
+  판정 로직은 새로 만들지 않았다. 한도는 `getDailyLimitHours`, 합산 축은
+  `matchesDailyLimitScope`(방문형=근무자 / 기관형=대상자)를 그대로 쓴다 — 저장 경로와
+  다른 판정을 들면 "제안은 됐는데 저장은 거부되는" 상태가 생긴다.
+  ⚠️ 공백(미배정) 근무는 건너뛴다. 일일 한도는 근무자별 합산인데 공백은 인력이 정해지기
+  전 임시 칸이라, 같이 세면 남의 대상자 근무까지 `vacant` 한 묶음이 된다
+  (서버 `schedules.ts`·모달과 같은 기준이다).
+- **여섯 경로에 실었다** — 자동 생성(`autoRosterConstraints`→`AutoRosterStage.softLimitHits`),
+  패턴 적용(`patternBudgetPlan`), 일괄 작성·수정(`bulkSchedulePlan`),
+  바우처 제안(`voucherAutoFill`), CSV 가져오기·지난달 복사(패널 안에서 직접 계산).
+  각 패널은 적용 버튼 옆에 노란 줄로 "⚠️ 활동지원 12시간 초과 2건 — 막지는 않습니다"를
+  띄운다. `plan.items`는 **한 건도 줄지 않는다**(`bulkSchedulePlan.test.ts`의
+  "a warning, not a wall"이 그대로 통과한다).
+- ⚠️ **자동 생성은 계획에 남은 근무만 센다.** `checkCandidate`가 경고를 돌려주지만
+  배정(바우처) 부족으로 뒤에서 걸러지는 후보가 있어, 계획 루프가 `additions.push` 직후에만
+  모은다. 판정 시점에 세면 화면의 건수가 제안보다 많아진다.
+- **CSV 가져오기의 누계 버그를 덤으로 고쳤다** — 사전 검사가 만드는 가상 문서의 `hours`가
+  `0`이라 파일 안 앞선 행이 누계에 전혀 잡히지 않았다. 겹침 검사는 시각만 보므로 드러나지
+  않던 값이다. 실제 실근무로 채웠다.
+
 ## 홈 달력 링크 · 메모 삭제 · 설정 목록 페이지 (claude/home-calendar-memo-settings-4pi8qh)
 
 실사용에서 나온 세 가지. 셋 다 화면 문구·조작 이야기처럼 보이지만, 두 번째는 파생 요약

@@ -13,6 +13,10 @@
 //   - trim: 초과분 조정 근무를 삭제.
 //   초과분 대상은 "패턴을 벗어난 조정 근무"만, 뒤쪽(말일)부터 고른다(패턴 보존).
 
+import {
+  checkSoftDailyLimit,
+  type SoftDailyLimitHit,
+} from "@/domain/schedule/dailyLimitWarning";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard, ltcVisitSurchargeFactor, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
@@ -80,6 +84,8 @@ export interface VoucherFillPlan {
   removals: Schedule[];
   byClient: ClientVoucherStatus[];
   conflicts: number;
+  /** 소프트 일일 한도(활동지원 12h·방문형 8h) 초과 — 제안은 그대로 두고 알리기만 한다. */
+  softLimitHits: SoftDailyLimitHit[];
 }
 
 
@@ -170,6 +176,7 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
   const conversions: ServiceConversion[] = [];
   const removals: Schedule[] = [];
   const byClient: ClientVoucherStatus[] = [];
+  const softLimitHits: SoftDailyLimitHit[] = [];
   let conflicts = 0;
   const now = new Date().toISOString();
   const planned: Schedule[] = [...currentSchedules];
@@ -213,6 +220,7 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
         });
         for (const item of added.items) additions.push(item);
         conflicts += added.conflicts;
+        softLimitHits.push(...added.softLimitHits);
         status.suggestedAddCount += added.items.length;
         remaining = added.budgetLeft;
       }
@@ -263,7 +271,7 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
     byClient.push(status);
   }
 
-  return { additions, conversions, removals, byClient, conflicts };
+  return { additions, conversions, removals, byClient, conflicts, softLimitHits };
 }
 
 interface FillArgs {
@@ -284,11 +292,13 @@ interface FillResult {
   items: Array<Omit<Schedule, "id">>;
   conflicts: number;
   budgetLeft: number;
+  softLimitHits: SoftDailyLimitHit[];
 }
 
 function fillFromTemplate(args: FillArgs): FillResult {
   const { template, client, year, month, holidaySet, planned, kind, unitPrices, now } = args;
   const items: Array<Omit<Schedule, "id">> = [];
+  const softLimitHits: SoftDailyLimitHit[] = [];
   let conflicts = 0;
   let remaining = args.remaining;
 
@@ -321,6 +331,9 @@ function fillFromTemplate(args: FillArgs): FillResult {
         .reduce((sum, s) => sum + (s.hours ?? 0), 0);
       if (todayHours + calc.effectiveHours > limitH) continue;
     }
+    // 소프트 한도는 제안을 막지 않는다 — 넘긴 건수만 화면에 알린다.
+    const softHit = checkSoftDailyLimit({ ...template, date }, calc.effectiveHours, planned);
+    if (softHit) softLimitHits.push(softHit);
 
     const item: Omit<Schedule, "id"> = {
       date,
@@ -345,5 +358,5 @@ function fillFromTemplate(args: FillArgs): FillResult {
     remaining -= cost;
   }
 
-  return { items, conflicts, budgetLeft: remaining };
+  return { items, conflicts, budgetLeft: remaining, softLimitHits };
 }

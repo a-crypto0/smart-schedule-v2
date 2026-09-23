@@ -6,6 +6,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { buildVoucherFillPlan, type ShortfallStrategy, type VoucherStatus } from "@/domain/voucher/voucherAutoFill";
 import { deleteSchedulesBatch, saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
@@ -203,6 +204,11 @@ export function VoucherAutoFillPanel({
           {plan.removals.length > 0 && <span>축소: <strong className="text-red-500">{plan.removals.length}건</strong></span>}
           {plan.conflicts > 0 && <span>겹침 제외: <strong className="text-gray-500">{plan.conflicts}건</strong></span>}
         </div>
+        {plan.softLimitHits.length > 0 && (
+          <p className="rounded bg-amber-50 border border-amber-200 px-2 py-1.5 text-xs text-amber-800" role="status">
+            ⚠️ {describeSoftDailyLimitHits(plan.softLimitHits)} — 막지는 않습니다. 적용 전에 확인해 주세요.
+          </p>
+        )}
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
           <Button size="sm" onClick={handleApply} disabled={loading || applying || (plan.additions.length === 0 && plan.conversions.length === 0 && plan.removals.length === 0)} className="flex-1">
