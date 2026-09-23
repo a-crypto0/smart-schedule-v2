@@ -2,6 +2,7 @@
 // 근무 계산 엔진 — 가산 수당, 휴게시간 공제, 날짜 분할
 // 시간 산수(파싱·겹침·야간대·자정 분할)는 timeMath가 담당한다.
 import { allowsConcurrentClients } from "@/domain/schedule/overlap";
+import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import {
   isSundayDate,
   nightMinutes,
@@ -337,6 +338,13 @@ export function allocateTypeADayBonusMinutes(
 
   for (const schedule of schedules) {
     if (!TYPE_A_SERVICES.has(schedule.service)) continue;
+    // ⚠️ 공백(미배정)은 그룹에서 제외한다. 캡 그룹 키가 `근무자|날짜`인데 공백은 인력이
+    // 정해지기 전 임시 칸이라, 넣으면 **대상자가 달라도** `vacant|날짜` 한 그룹으로 뭉쳐
+    // 4h 캡을 나눠 쓴다. 서버 저장 경로는 이미 제외하고 있었는데 자부담 명세서
+    // (selfPay)와 시나리오 미리보기(scenarioCalc)가 원본 배열을 그대로 넘겨,
+    // 청구서에서 가산이 사라지고 시나리오가 실제 저장 결과와 달라졌다.
+    // 제외된 근무는 호출부가 calcWork의 자체 가산으로 폴백한다(서버와 같은 기준).
+    if (isVacantWorkerId(schedule.workerId)) continue;
     const segments = calcSegmentBonuses({
       date: schedule.date,
       startTime: schedule.startTime,

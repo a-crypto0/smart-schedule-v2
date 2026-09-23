@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recomputeScenarioSnapshot } from "@/domain/scenario/scenarioCalc";
+import { VACANT_WORKER_ID } from "@/domain/schedule/vacantWorker";
 import type { ScenarioSchedule } from "@/types";
 
 function item(overrides: Partial<ScenarioSchedule> & { id: string }): ScenarioSchedule {
@@ -41,5 +42,20 @@ describe("recomputeScenarioSnapshot", () => {
     const totalBonus = result.reduce((sum, r) => sum + (r.bonusHours ?? 0), 0);
     // 합산 가산은 4h(캡)를 넘지 않는다
     expect(totalBonus).toBeLessThanOrEqual(4);
+  });
+});
+
+describe("recomputeScenarioSnapshot — 공백(미배정)", () => {
+  it("does not group 공백 shifts of different clients into one cap", () => {
+    // 시나리오 미리보기가 실제 저장 결과와 달라지면 what-if의 존재 이유가 무너진다.
+    // 서버 저장 경로는 공백을 캡 그룹에서 제외한다 — 여기도 같아야 한다.
+    const holidays = new Set(["2026-08-03"]);
+    const result = recomputeScenarioSnapshot([
+      item({ id: "v-1", clientId: "c1", workerId: VACANT_WORKER_ID, service: "자부담", startTime: "00:00", endTime: "08:00" }),
+      item({ id: "v-2", clientId: "c2", workerId: VACANT_WORKER_ID, service: "자부담", startTime: "08:00", endTime: "16:00" }),
+    ], holidays);
+
+    // 공휴일 8h → 각자 가산 4h. 한 그룹으로 묶였다면 2h씩으로 쪼개졌을 값이다.
+    expect(result.map((entry) => entry.bonusHours)).toEqual([4, 4]);
   });
 });

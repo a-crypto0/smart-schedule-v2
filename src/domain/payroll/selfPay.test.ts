@@ -6,6 +6,7 @@ import {
   groupSelfPayByWorker,
   summarizeSelfPay,
 } from "@/domain/payroll/selfPay";
+import { VACANT_WORKER_ID, VACANT_WORKER_NAME } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
 
 const base = {
@@ -211,5 +212,48 @@ describe("self-pay aggregation", () => {
 
     expect(csv).toContain("구분,일자,대상자,지원인력,기본시간,가산시간,청구시간");
     expect(csv).not.toContain("시급");
+  });
+});
+
+describe("자부담 명세서 — 공백(미배정) 근무의 가산", () => {
+  const HOLIDAY = "2026-06-06";
+  const holidays = new Set([HOLIDAY]);
+  const vacantShift = (over: Partial<Schedule>): Schedule => ({
+    ...base,
+    workerId: VACANT_WORKER_ID,
+    workerName: VACANT_WORKER_NAME,
+    date: HOLIDAY,
+    startTime: "00:00",
+    endTime: "08:00", // 공휴일 8h → 자체 가산 4h
+    ...over,
+  });
+
+  it("keeps each 공백 shift's own bonus — 대상자가 달라도 캡을 나눠 쓰지 않는다", () => {
+    // 캡 그룹 키는 `근무자|날짜`다. 공백을 그룹에 넣으면 대상자 A와 B의 미배정 근무가
+    // `vacant|2026-06-06` 한 덩어리가 되어 4h를 나눠 갖고, 청구서에서 가산이 사라진다.
+    const summary = summarizeSelfPay({
+      schedules: [
+        vacantShift({ id: "v-1", clientId: "client-1", clientName: "대상자A" }),
+        vacantShift({ id: "v-2", clientId: "client-2", clientName: "대상자B", startTime: "08:00", endTime: "16:00" }),
+      ],
+      holidaySet: holidays,
+    });
+
+    // 각자 공휴일 8h의 절반인 4h를 그대로 청구한다(둘이 2h씩 나눠 갖지 않는다).
+    expect(summary.entries.map((entry) => entry.bonusHours)).toEqual([4, 4]);
+    expect(summary.total.bonusHours).toBe(8);
+  });
+
+  it("still shares the cap between real workers", () => {
+    // 공백만 예외다 — 실제 근무자끼리는 종전대로 4h를 나눈다.
+    const summary = summarizeSelfPay({
+      schedules: [
+        { ...base, id: "r-1", date: HOLIDAY, startTime: "00:00", endTime: "08:00" },
+        { ...base, id: "r-2", date: HOLIDAY, startTime: "08:00", endTime: "16:00", clientId: "client-2", clientName: "대상자B" },
+      ],
+      holidaySet: holidays,
+    });
+
+    expect(summary.total.bonusHours).toBe(4);
   });
 });
