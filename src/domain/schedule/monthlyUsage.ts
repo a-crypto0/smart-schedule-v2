@@ -41,6 +41,26 @@ export function monthlyUsageFetchRange(
   };
 }
 
+/**
+ * 한 달 monthlyUsage가 의존하는 **근무 소스 월 키** 목록.
+ *
+ * ⚠️ 조회 범위(`monthlyUsageFetchRange`)에서 그대로 파생한다. 이 달에 귀속되는 근무는
+ * "이 달에 시작한 것" + "**전월 말일**에 시작해 자정을 넘긴 것"이므로, 게이트도 두 달을
+ * 봐야 한다. 예전에는 게이트가 자기 달 하나뿐이라 3/31 22:00~06:00을 저장해도
+ * `schedules-2026-03`만 올라가고 `monthlyUsage-2026-04`는 유효한 것으로 판정돼,
+ * **그 근무의 4월 몫이 빠진 사용량**이 계속 나왔다(이월·활동지원 잔여가 적게 잡힌다).
+ *
+ * 범위에서 파생하므로 나중에 범위를 넓혀도 게이트가 함께 넓어진다 — 둘이 어긋날 수 없다.
+ */
+export function monthlyUsageSourceMonthKeys(
+  year: number,
+  month: number,
+  windowStart?: string,
+): string[] {
+  const { from, to } = monthlyUsageFetchRange(year, month, windowStart);
+  return [...new Set([from.slice(0, 7), to.slice(0, 7)])];
+}
+
 export interface MonthlyUsageEntry {
   clientId: string;
   service: string;

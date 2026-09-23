@@ -15,6 +15,7 @@ import {
 import { getMonthRange, pad2, shiftDate } from "@/domain/shared/dateHelpers";
 import {
   monthlyUsageFetchRange,
+  monthlyUsageSourceMonthKeys,
   summarizeMonthlyUsage,
   type MonthlyUsageEntry,
 } from "@/domain/schedule/monthlyUsage";
@@ -414,13 +415,22 @@ export function monthlyUsageWindow(year: number): Array<{ key: string; year: num
 /**
  * 한 달 캐시가 의존하는 소스 문서.
  *
- * 근무는 **그 달 것만** 본다 → 다른 달 저장이 이 달 캐시를 깨지 않는다(분할의 핵심).
+ * 근무는 **읽는 범위와 같은 달들**을 본다 — 자기 달 + 전월(전월 말일에 시작한 자정 넘김
+ * 근무가 이 달 몫을 만든다). 자기 달 하나만 보면 월말 야간 근무를 저장해도 다음 달 캐시가
+ * 유효한 것으로 판정돼 그 근무의 다음 달 몫이 영원히 빠진다.
+ * `selfPay`·`workerMonth`·`clientMonth`도 같은 이유로 앞뒤 달을 게이트에 넣는다.
+ *
  * 공휴일은 가산 시간에 영향을 주고 창 전체가 같은 두 연도를 쓰므로 두 연도 모두 게이트에 넣는다
  * (공휴일 수정은 드물고, 그때는 13개월이 함께 재계산되는 게 맞다).
  */
-function monthlyUsageSourceIds(year: number, key: string): string[] {
+function monthlyUsageSourceIds(
+  year: number,
+  target: { year: number; month: number },
+  windowStart: string,
+): string[] {
   return [
-    sourceDocId("schedules", key),
+    ...monthlyUsageSourceMonthKeys(target.year, target.month, windowStart)
+      .map((key) => sourceDocId("schedules", key)),
     sourceDocId("holidays", String(year - 1)),
     sourceDocId("holidays", String(year)),
   ];
@@ -482,7 +492,7 @@ async function computeMonthlyUsage(
   const months = monthlyUsageWindow(year).filter((entry) => limit === null || entry.key < limit);
   if (months.length === 0) return [];
 
-  const sourceIds = [...new Set(months.flatMap((entry) => monthlyUsageSourceIds(year, entry.key)))];
+  const sourceIds = [...new Set(months.flatMap((entry) => monthlyUsageSourceIds(year, entry, windowStart)))];
   const versions = await readVersions(db, sourceIds);
 
   const cacheIds = months.map((entry) => `monthlyUsage-${entry.key}`);
@@ -504,7 +514,7 @@ async function computeMonthlyUsage(
   const perMonth = await Promise.all(months.map(async (target) => {
     const cacheId = `monthlyUsage-${target.key}`;
     const monthVersions = Object.fromEntries(
-      monthlyUsageSourceIds(year, target.key).map((id) => [id, versions[id] ?? 0]),
+      monthlyUsageSourceIds(year, target, windowStart).map((id) => [id, versions[id] ?? 0]),
     );
     const cached = cachedById.get(cacheId);
     if (

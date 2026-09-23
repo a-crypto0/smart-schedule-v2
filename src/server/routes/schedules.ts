@@ -18,7 +18,9 @@ import {
   collectTypeAGroupKeys,
   collectTypeAWorkerIds,
   diffTypeASiblingBonusHours,
-  typeAUnitGroupKeys,
+  typeAReallocationSet,
+  typeASiblingDates,
+  TYPE_A_SIBLING_DATE_PADDING,
 } from "@/domain/schedule/typeABonusAllocation";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
@@ -116,10 +118,10 @@ export async function POST(request: NextRequest) {
       // D±1에서 시작한 형제가 만드는 그룹(D−1 … D+2)까지 구성원이 빠짐없이 읽혀야
       // 재배분이 불완전한 집합으로 계산되지 않는다.
       const minDate = [...items, ...existingById.values()]
-        .map((item) => shiftDate(item.date, -2))
+        .map((item) => shiftDate(item.date, -TYPE_A_SIBLING_DATE_PADDING))
         .sort()[0];
       const maxDate = [...items, ...existingById.values()]
-        .map((item) => shiftDate(item.date, 2))
+        .map((item) => shiftDate(item.date, TYPE_A_SIBLING_DATE_PADDING))
         .sort()
         .at(-1)!;
       // 충돌검사·한도·가산 재배분은 모두 "같은 근무자" 또는 "같은 대상자" 안에서만 성립한다.
@@ -330,11 +332,9 @@ export async function POST(request: NextRequest) {
       // 활동지원을 추가하면 기존 자부담 문서의 bonusHours가 잔여 한도로 줄어든다(형제 갱신).
       let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
       if (typeAGroupKeys.size > 0) {
-        const members = plannedSchedules.filter((schedule) =>
-          isTypeABonusService(schedule.service) &&
-          typeAUnitGroupKeys(schedule).some((key) => typeAGroupKeys.has(key)),
-        );
-        const allocation = allocateTypeADayBonusMinutes(members, holidaySet);
+        // 삭제 경로와 같은 규칙: 계산 입력은 읽어온 풀 전체, 기록 대상은 관여 그룹의 구성원.
+        const { pool, members } = typeAReallocationSet(plannedSchedules, typeAGroupKeys);
+        const allocation = allocateTypeADayBonusMinutes(pool, holidaySet);
         const pendingIds = new Set(pendingWrites.map((pending) => pending.ref.id));
         for (const pending of pendingWrites) {
           if (!isTypeABonusService(pending.data.service)) continue;
@@ -438,12 +438,14 @@ export async function DELETE(request: NextRequest) {
       const typeAGroupKeys = collectTypeAGroupKeys(schedules);
       let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
       if (typeAGroupKeys.size > 0) {
-        // 시작일 ±1일까지 읽어 자정 분할 형제(전날 시작 야간 / 익일 시작 근무)를 포함한다.
-        const groupDates = [...new Set(
+        // 시작일 ±2일까지 읽어 자정 분할 형제와 **그 형제가 속한 다음 그룹의 구성원**까지
+        // 포함한다. 저장 경로와 같은 상수를 쓴다 — 예전에는 여기만 ±1이라, 삭제 재배분이
+        // 불완전한 집합으로 계산한 부풀린 가산을 형제 문서에 그대로 저장했다.
+        const groupDates = typeASiblingDates(
           schedules
             .filter((schedule) => isTypeABonusService(schedule.service))
-            .flatMap((schedule) => [shiftDate(schedule.date, -1), schedule.date, shiftDate(schedule.date, 1)]),
-        )].sort();
+            .map((schedule) => schedule.date),
+        );
         // 가산 캡 그룹 키가 `근무자|날짜`라 형제는 반드시 이 근무자들 안에 있다 →
         // 날짜 범위만으로 조직 전체를 읽지 않고 근무자 축으로 좁힌다(POST 경로와 같은 원칙).
         const groupWorkerIds = collectTypeAWorkerIds(schedules);
@@ -461,14 +463,15 @@ export async function DELETE(request: NextRequest) {
         const holidaySet = await readHolidaySet(
           transaction, db, groupDates.flatMap((date) => [date, shiftDate(date, 1)]),
         );
-        const members = [...groupDocs.values()].filter((schedule) =>
-          !deletedIds.has(schedule.id) &&
-          isTypeABonusService(schedule.service) &&
-          typeAUnitGroupKeys(schedule).some((key) => typeAGroupKeys.has(key)),
+        // 계산에는 읽어온 풀 전체를, 기록은 관여 그룹의 구성원만 — 둘을 같은 집합으로
+        // 두면 형제의 익일 그룹에서 다른 구성원이 빠져 캡을 독차지한 값이 저장된다.
+        const { pool, members } = typeAReallocationSet(
+          [...groupDocs.values()].filter((schedule) => !deletedIds.has(schedule.id)),
+          typeAGroupKeys,
         );
         siblingBonusUpdates = diffTypeASiblingBonusHours(
           members,
-          allocateTypeADayBonusMinutes(members, holidaySet),
+          allocateTypeADayBonusMinutes(pool, holidaySet),
           new Set(),
         );
       }
