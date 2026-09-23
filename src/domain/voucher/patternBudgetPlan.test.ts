@@ -298,3 +298,31 @@ describe("buildPatternBudgetPlan — 겹침·금액 바우처", () => {
     expect(plan.perPattern[1].okDates).toEqual([]);
   });
 });
+
+describe("buildPatternBudgetPlan — 소프트 일일 한도는 경고만", () => {
+  it("still applies the date but reports the 활동지원 12h overrun", () => {
+    // 같은 날 8h가 이미 있고 패턴이 11h를 더한다 → 19h. 막지 않고 알린다.
+    const plan = buildPatternBudgetPlan(input({
+      patterns: [pattern({ dayOfWeek: [1], startTime: "09:00", endTime: "20:00" })],
+      clients: [client({ serviceLimits: { 활동지원: 200 } })],
+      existingSchedules: [
+        schedule({ id: "night", date: day(1), startTime: "00:00", endTime: "08:00", hours: 8 }),
+      ],
+    }));
+
+    expect(plan.perPattern[0].okDates).toContain(day(1));
+    expect(plan.softLimitHits).toContainEqual({
+      date: day(1), service: "활동지원", limitHours: 12, totalHours: 19,
+    });
+  });
+
+  it("reports nothing when every day stays inside the soft limit", () => {
+    const plan = buildPatternBudgetPlan(input({
+      patterns: [pattern({ dayOfWeek: [1] })],
+      clients: [client({ serviceLimits: { 활동지원: 200 } })],
+    }));
+
+    expect(plan.perPattern[0].okDates.length).toBeGreaterThan(0);
+    expect(plan.softLimitHits).toEqual([]);
+  });
+});

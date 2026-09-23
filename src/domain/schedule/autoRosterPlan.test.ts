@@ -278,3 +278,31 @@ describe("buildAutoRosterPlan — 배정 변화 보고", () => {
     expect(budget!.expiring).toBe(false); // 복지부만 → 이월된다
   });
 });
+
+describe("buildAutoRosterPlan — 소프트 일일 한도", () => {
+  it("제안은 그대로 두고 활동지원 12시간 초과만 보고한다", () => {
+    // 9/7 00:00~08:00(8h)이 이미 있고 패턴이 09:00~17:00(8h)을 더한다 → 16h.
+    // 소프트 한도라 건너뛰지 않는다(건너뛰면 사회복지사가 왜 빠졌는지 알 수 없다).
+    const existing: Schedule = {
+      id: "s1", date: "2026-09-07", clientId: "c1", clientName: "가나다", service: "활동지원",
+      workerId: "w1", workerName: "일번", startTime: "00:00", endTime: "08:00", hours: 8,
+      note: "", createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
+    };
+    const plan = buildAutoRosterPlan(input({
+      clients: [client({ serviceLimits: { 활동지원: 400 }, 활동지원Voucher: { 복지부: 400 } })],
+      patterns: [pattern({ startTime: "09:00", endTime: "17:00" })],
+      existingSchedules: [existing],
+    }));
+
+    expect(plan.stage1.additions.map((item) => item.write.date)).toContain("2026-09-07");
+    expect(plan.stage1.softLimitHits).toContainEqual({
+      date: "2026-09-07", service: "활동지원", limitHours: 12, totalHours: 16,
+    });
+  });
+
+  it("한도 안이면 아무것도 보고하지 않는다", () => {
+    const plan = buildAutoRosterPlan(input());
+    expect(plan.stage1.additions.length).toBeGreaterThan(0);
+    expect(plan.stage1.softLimitHits).toEqual([]);
+  });
+});

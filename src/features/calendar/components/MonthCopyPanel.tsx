@@ -6,6 +6,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import {
+  checkSoftDailyLimit,
+  describeSoftDailyLimitHits,
+  type SoftDailyLimitHit,
+} from "@/domain/schedule/dailyLimitWarning";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesByDateRangeForUser, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
@@ -110,6 +115,29 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
     }
     return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], "ko"));
   }, [plan.items]);
+
+  // 소프트 일일 한도(활동지원 12h·방문형 8h) — 복사를 막지 않고 건수만 미리 알린다.
+  // 누계에는 이번 달 기존 근무와 이 배치에서 앞서 복사된 건이 함께 들어간다.
+  const softLimitHits = useMemo(() => {
+    const hits: SoftDailyLimitHit[] = [];
+    const running = [...validationSchedules];
+    for (const { source, targetDate } of plan.items) {
+      const calc = calcWork(
+        {
+          date: targetDate,
+          startTime: source.startTime,
+          endTime: source.endTime,
+          service: source.service,
+          isOvernightEnd: source.isOvernightEnd ?? false,
+        },
+        holidaySet,
+      );
+      const hit = checkSoftDailyLimit({ ...source, date: targetDate }, calc.effectiveHours, running);
+      if (hit) hits.push(hit);
+      running.push({ ...source, id: `planned-copy-${source.id}-${targetDate}`, date: targetDate, hours: calc.effectiveHours });
+    }
+    return hits;
+  }, [plan.items, validationSchedules, holidaySet]);
 
   const handleApply = async () => {
     if (plan.items.length === 0) { toast.error("복사할 수 있는 근무가 없습니다."); return; }
@@ -250,6 +278,11 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           {plan.conflicts.length > 0 && <span>겹침 건너뜀: <strong className="text-red-500">{plan.conflicts.length}건</strong></span>}
           {plan.dropped.length > 0 && <span>날짜 없음/공휴일: <strong className="text-gray-500">{plan.dropped.length}건</strong></span>}
         </div>
+        {softLimitHits.length > 0 && (
+          <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800" role="status">
+            ⚠️ {describeSoftDailyLimitHits(softLimitHits)} — 막지는 않습니다. 복사 전에 확인해 주세요.
+          </p>
+        )}
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
           <Button size="sm" onClick={handleApply} disabled={loading || applying || plan.items.length === 0} className="flex-1">

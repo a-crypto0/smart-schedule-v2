@@ -45,6 +45,7 @@ import type {
   SkippedItem,
   WeeklyWarning,
 } from "@/domain/schedule/autoRosterTypes";
+import type { SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import type { Client, Schedule, WorkerAxisShift } from "@/types";
 
 const DEFAULT_SAFETY_RATIO = 0.02;
@@ -191,6 +192,7 @@ function runStage(args: RunArgs): AutoRosterStage {
 
   const additions: PlannedItem[] = [];
   const skipped: SkippedItem[] = [];
+  const softLimitHits: SoftDailyLimitHit[] = [];
 
   // 후보를 대상자별로 만들고 전부 합쳐 **날짜 순**으로 순회한다.
   const allCandidates: CandidateWithReason[] = [];
@@ -328,6 +330,8 @@ function runStage(args: RunArgs): AutoRosterStage {
       ...(replacedWorkerId && { replacedWorkerId }),
     };
     additions.push(plannedItem);
+    // 제안에 남은 근무의 경고만 센다 — 배정에서 걸러진 후보의 경고를 세면 화면이 틀린다.
+    if (check.softLimitHit) softLimitHits.push(check.softLimitHit);
 
     // 다음 후보 판정에 반영한다 — 이걸 빠뜨리면 같은 시간에 두 건이 겹쳐 나온다.
     const shift = toSchedule(plannedItem, clientName, worker?.name ?? usedWorkerId, check.calc.effectiveHours, check.calc.bonusHours);
@@ -362,6 +366,7 @@ function runStage(args: RunArgs): AutoRosterStage {
     skipped,
     budgets: toBudgetDeltas(budgets),
     weeklyWarnings: collectWeeklyWarnings(weeklyMinutes, workersById, weeklyLimitMinutes),
+    softLimitHits,
   };
 }
 

@@ -137,6 +137,35 @@ describe("buildBulkCreatePlan", () => {
     });
 
     expect(plan.items).toHaveLength(1);
+    // 막지 않는 대신 초과를 보고한다 — 예전에는 아무 흔적도 남지 않았다.
+    expect(plan.softLimitHits).toEqual([
+      { date: "2026-06-01", service: "활동지원", limitHours: 12, totalHours: 19 },
+    ]);
+  });
+
+  it("leaves softLimitHits empty when nothing exceeds the soft limit", () => {
+    const plan = buildBulkCreatePlan({
+      dates: ["2026-06-01", "2026-06-02"],
+      template: template(),
+      existingSchedules: [],
+      holidaySet,
+    });
+
+    expect(plan.softLimitHits).toEqual([]);
+  });
+
+  it("counts schedules planned earlier in the same batch toward the soft limit", () => {
+    // 같은 날 두 건을 만들면 두 번째가 첫 번째를 누계에 넣어야 한다.
+    const plan = buildBulkCreatePlan({
+      dates: ["2026-06-01"],
+      template: template({ startTime: "09:00", endTime: "22:00" }),
+      existingSchedules: [],
+      holidaySet,
+    });
+
+    expect(plan.items).toHaveLength(1);
+    expect(plan.softLimitHits).toHaveLength(1);
+    expect(plan.softLimitHits[0].totalHours).toBe(13);
   });
 });
 
