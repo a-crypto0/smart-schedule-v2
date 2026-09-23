@@ -70,7 +70,7 @@ app        라우트 어댑터만 (page 3줄 / api route 6줄 이내)
 features   화면 슬라이스 — 오케스트레이션은 훅, 렌더는 소컴포넌트
 components ui/ · layout/ 두 폴더만 (기능별 폴더 금지)
 services   Firestore·API I/O
-domain     순수 로직 (12개 디렉터리) — React·Firebase·@/utils·@/app import 금지
+domain     순수 로직 (13개 디렉터리) — React·Firebase·@/utils·@/app import 금지
 server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/components·@/utils import 금지
 ```
 
@@ -220,6 +220,21 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 **denormalize 되는 값**(대상자 설정이지만 근무 문서에도 저장): `clientName`,
 `splitBonusAtMidnight`. 형제 재배분·명세서·삭제 복원이 대상자 문서 없이 동작해야 하기 때문입니다.
+
+## 서비스 능력표
+
+서비스별 규칙은 `src/domain/service/serviceRegistry.ts`의 **표 한 장**이 정합니다 —
+휴게 공제·가산 방식·30분 격자·일요일 배수·일일 한도·동시 담당·장기요양 여부·바우처·급여.
+서비스를 늘리거나 규칙을 바꿀 때 고칠 곳은 여기 한 줄이고, `workCalculation`·`overlap`·
+`voucherUsage`·`payroll`·`clientLimitFields`는 전부 이 표를 조회합니다. 이 파일은
+**아무것도 import하지 않습니다** — 위 다섯이 모두 의존하므로 무엇이든 들이면 순환 참조입니다.
+
+⚠️ 가산은 `bonus: "none" | "typeA" | "statutory"` 유니온이고 `sundayFactor`는
+`statutory`에만 붙습니다. 예전에 데이케어가 "가산 없음"과 "일요일 0.3배" **양쪽**에 들어가
+0.3배가 한 번도 적용되지 않는 죽은 규칙이 됐던 조합을 **컴파일 단계에서 막기 위한** 것입니다.
+장기요양 3종(방문요양·데이케어·방문목욕)도 다섯 파일에 따로 적혀 있던 것을 `ltcVisit`
+플래그 하나로 접었고, 좁은 타입이 필요한 자리(`unit-prices` 단가 검증)는
+`LtcVisitService`를 표에서 **파생**해 씁니다.
 
 ## 계산 규칙에서 자주 틀리는 곳
 

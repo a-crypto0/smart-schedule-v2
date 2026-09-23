@@ -2,7 +2,8 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { type DocumentData } from "@/server/firebase/firestore";
-import { LTC_GRADES, LTC_RATE_SERVICES } from "@/constants";
+import { LTC_GRADES } from "@/constants";
+import { LTC_VISIT_SERVICES, type LtcVisitService } from "@/domain/service/serviceRegistry";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildUnitPriceAuditLog } from "@/domain/audit/auditLog";
 import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
@@ -23,7 +24,7 @@ function validateUnitPriceInput(value: unknown): UnitPriceInput {
     item.year < 2020 ||
     item.year > 2100 ||
     typeof item.service !== "string" ||
-    !LTC_RATE_SERVICES.includes(item.service as (typeof LTC_RATE_SERVICES)[number]) ||
+    !LTC_VISIT_SERVICES.includes(item.service as LtcVisitService) ||
     typeof item.grade !== "string" ||
     !LTC_GRADES.includes(item.grade as (typeof LTC_GRADES)[number]) ||
     typeof item.minMinutes !== "number" ||

@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { readSheet } from "read-excel-file/browser";
-import { LTC_RATE_SERVICES, LTC_GRADES } from "@/constants";
+import { LTC_GRADES } from "@/constants";
+import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import {
@@ -24,7 +25,7 @@ interface FormData {
 }
 
 const EMPTY_FORM: FormData = {
-  service: LTC_RATE_SERVICES[0],
+  service: LTC_VISIT_SERVICES[0],
   grade: LTC_GRADES[0],
   minMinutes: "",
   maxMinutes: "",
@@ -153,7 +154,7 @@ export function RateTablePanel() {
     }
   }
 
-  const grouped = LTC_RATE_SERVICES.map((svc) => ({
+  const grouped = LTC_VISIT_SERVICES.map((svc) => ({
     service: svc,
     rows: prices.filter((p) => p.service === svc),
   }));
@@ -313,7 +314,7 @@ export function RateTablePanel() {
                   onChange={(e) => setForm({ ...form, service: e.target.value })}
                   className="settings-select w-full"
                 >
-                  {LTC_RATE_SERVICES.map((s) => (
+                  {LTC_VISIT_SERVICES.map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>

@@ -8,6 +8,7 @@ import {
 } from "@/domain/schedule/timeMath";
 import type { HouseCoachDayType, HouseCoachShift, Schedule } from "@/types";
 import { calcBreakMinutes } from "@/domain/schedule/workCalculation";
+import { isPayrollService } from "@/domain/service/serviceRegistry";
 import {
   calcCoachShiftHours,
   coachShiftDayType,
@@ -15,7 +16,7 @@ import {
 } from "@/domain/payroll/coachPayroll";
 import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/domain/payroll/rateSheet";
 
-const PAYROLL_SCHEDULE_SERVICES = new Set(["돌봄코치", "일용근로"]);
+
 
 // 급여 계산이 쓰는 구간 = timeMath의 자정 분할 결과. 예전에는 같은 모양을 따로 정의하고
 // 분할 로직까지 복제하고 있었다.
@@ -95,7 +96,7 @@ export function calcPayrollEntryFromSchedule(
   schedule: Schedule,
   holidaySet: Set<string>,
 ): PayrollEntry | null {
-  if (!PAYROLL_SCHEDULE_SERVICES.has(schedule.service)) return null;
+  if (!isPayrollService(schedule.service)) return null;
 
   const segments = splitAtMidnight(
     schedule.date,

@@ -2,11 +2,11 @@
 // ClientList에서 분리한 대상자 상세(읽기 전용) 뷰. 동작 불변.
 "use client";
 import { getDayActivityExtendedHours, getSeoulHolidayExtraHours } from "@/domain/client/clientLimits";
+import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { fmtH, Dot, AssignedStaffView } from "./clientParts";
 import type { Client, AppUser } from "@/types";
 
 const MONTH_LABEL = (m: number) => `${m}월`;
-const LTC_DETAIL_SERVICES = ["방문요양", "데이케어", "방문목욕"] as const;
 
 /** 펼쳤을 때 보이는 담당자(역할별) + 한도 상세 — 읽기 전용(편집 권한 없는 대상자용) */
 export function ClientInlineDetail({ client, staffList }: { client: Client; staffList: AppUser[] }) {
@@ -24,7 +24,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
   const dayActivity = client.serviceLimits?.["주간활동"];
 
   const ltcRows: { s: string; v: number }[] = [];
-  for (const s of LTC_DETAIL_SERVICES) {
+  for (const s of LTC_VISIT_SERVICES) {
     const v = client.serviceLimits?.[s];
     if (typeof v === "number") ltcRows.push({ s, v });
   }

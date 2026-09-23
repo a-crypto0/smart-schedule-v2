@@ -16,7 +16,7 @@ import {
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { isLtcRateService, lookupUnitPrice } from "@/domain/voucher/voucherPricing";
-import { LTC_RATE_SERVICES } from "@/constants";
+import { voucherKindOfService } from "@/domain/service/serviceRegistry";
 import type { Client, Schedule, UnitPrice } from "@/types";
 
 /** 돌봄코치 월 상한(시간) — 연간 한도와 별개로 월 60시간 미만만 허용.
@@ -25,14 +25,8 @@ export const CARE_COACH_MONTHLY_CAP_HOURS = 59;
 
 export type VoucherKind = "activity" | "ltc" | "careCoach";
 
-const LTC_SERVICE_SET = new Set<string>(LTC_RATE_SERVICES);
-
-export function voucherKindOfService(service: string): VoucherKind | null {
-  if (service === "활동지원") return "activity";
-  if (service === "돌봄코치") return "careCoach";
-  if (LTC_SERVICE_SET.has(service)) return "ltc";
-  return null;
-}
+/** 서비스가 소비하는 바우처 — 능력표가 정한다(`voucher` 필드). */
+export { voucherKindOfService };
 
 export const VOUCHER_LABEL: Record<VoucherKind, string> = {
   activity: "활동지원",
