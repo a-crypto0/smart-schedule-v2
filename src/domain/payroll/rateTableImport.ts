@@ -1,4 +1,5 @@
-import { LTC_GRADES, LTC_RATE_SERVICES } from "@/constants";
+import { LTC_GRADES } from "@/constants";
+import { LTC_VISIT_SERVICES, type LtcVisitService } from "@/domain/service/serviceRegistry";
 import type { UnitPrice } from "@/types";
 
 export type ImportedUnitPrice = Omit<UnitPrice, "id" | "createdAt" | "updatedAt">;
@@ -26,7 +27,7 @@ export function parseRateTableRows(
     const maxMinutes = Number(rawMaxMinutes);
     const basePrice = Number(String(rawBasePrice ?? "").replace(/,/g, ""));
 
-    if (!LTC_RATE_SERVICES.includes(service as (typeof LTC_RATE_SERVICES)[number])) {
+    if (!LTC_VISIT_SERVICES.includes(service as LtcVisitService)) {
       errors.push(`행 ${i + 1}: 서비스 "${service}"는 지원하지 않습니다.`);
       continue;
     }

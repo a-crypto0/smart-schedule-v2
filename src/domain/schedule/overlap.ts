@@ -1,5 +1,6 @@
 // src/domain/schedule/overlap.ts
 // Pure functions — no Firebase dependency
+import { allowsConcurrentClients, isLtcVisitService } from "@/domain/service/serviceRegistry";
 
 export interface TimeSlot {
   date?: string;       // "YYYY-MM-DD"; needed for overnight cross-date checks
@@ -55,21 +56,16 @@ export interface OverlapResult {
 
 // ── 서비스 분류 ────────────────────────────────────────────────────────────
 
-/** 기관 이용 서비스 — 방문형과 동시 이용 불가 */
-const FACILITY_SERVICES = new Set(["주간활동", "데이케어"]);
-
-/** 장기요양 방문 서비스 — 상호 간 중복 불가 */
-const LTC_VISIT_SERVICES = new Set(["방문요양", "방문목욕", "데이케어"]);
-
 /**
  * 같은 지원인력이 여러 대상자를 **동시에** 담당할 수 있는 서비스인지.
  *
  * 주간활동·데이케어는 센터에 모인 이용자를 한 인력이 함께 돌보는 기관 서비스라
  * "한 사람은 한 번에 한 명만"이라는 방문형 전제가 성립하지 않는다.
+ *
+ * 판정은 서비스 능력표에 있다 — 여기서 다시 쓰지 않고 그대로 내보낸다
+ * (일일 한도 합산 축도 같은 답을 봐야 하므로 정의가 둘이면 안 된다).
  */
-export function allowsConcurrentClients(service: string): boolean {
-  return FACILITY_SERVICES.has(service);
-}
+export { allowsConcurrentClients } from "@/domain/service/serviceRegistry";
 
 /**
  * 근무자 겹침 검사에서 예외로 둘 조합인지 — 같은 기관 서비스를 **서로 다른 대상자**에게
@@ -120,7 +116,7 @@ function isOverlapAllowed(serviceA: string, serviceB: string): boolean {
   if (isSeniorA || isSeniorB) {
     const other = isSeniorA ? serviceB : serviceA;
     // 시니어 ↔ 기관형: 차단
-    if (FACILITY_SERVICES.has(other)) return false;
+    if (allowsConcurrentClients(other)) return false;
     // 시니어 ↔ 방문형: 허용
     return true;
   }
@@ -145,7 +141,7 @@ export function checkClientOverlap(
     if (isOverlapAllowed(newSvc, existSvc)) return false;
 
     // 장기요양 내부: 방문요양·방문목욕·데이케어 상호 중복 차단
-    if (LTC_VISIT_SERVICES.has(newSvc) && LTC_VISIT_SERVICES.has(existSvc)) return true;
+    if (isLtcVisitService(newSvc) && isLtcVisitService(existSvc)) return true;
 
     return true;
   });
