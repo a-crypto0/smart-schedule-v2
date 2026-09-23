@@ -32,6 +32,7 @@ function buildCreatePayload(data: Partial<Client>, now: string): Omit<Client, "i
     ...(data.serviceLimits !== undefined && { serviceLimits: data.serviceLimits }),
     ...(data.활동지원Voucher !== undefined && { 활동지원Voucher: data.활동지원Voucher }),
     ...(data.활동지원CarryoverStartMonth !== undefined && { 활동지원CarryoverStartMonth: data.활동지원CarryoverStartMonth }),
+    ...(data.활동지원CarryoverStartYear !== undefined && { 활동지원CarryoverStartYear: data.활동지원CarryoverStartYear }),
     ...(data.활동지원InitialCarryover !== undefined && { 활동지원InitialCarryover: data.활동지원InitialCarryover }),
     ...(data.활동지원명절추가시간 !== undefined && { 활동지원명절추가시간: data.활동지원명절추가시간 }),
     ...(data.주간활동ExtendedHours !== undefined && { 주간활동ExtendedHours: data.주간활동ExtendedHours }),

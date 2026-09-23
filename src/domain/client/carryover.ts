@@ -7,7 +7,8 @@ import type { Schedule, Client } from "@/types";
 /**
  * 활동지원(복지부)만 이월 가능. 단 **이월은 같은 달력연도(1~12월) 안에서만** 일어난다.
  * targetMonth에 이월되는 시간을 반환.
- * - targetMonth가 시작월이면 client.활동지원InitialCarryover 사용
+ * - targetMonth가 **시작 연도의** 시작월이면 client.활동지원InitialCarryover 사용
+ *   (`활동지원CarryoverStartYear` 미설정인 레거시 문서는 종전대로 매년 시드)
  * - 이후 월부터는 전월 잔여 자동 계산
  * - 잔여 < 0.5h → 0으로 처리
  * - **연도 이월 금지**: 12월 잔여가 다음 해 1월로 넘어가지 않는다. 이월 시작월
@@ -25,10 +26,16 @@ export function calcActiveSupportCarryover(
   holidaySet: Set<string> = new Set<string>(),
 ): number {
   const startMonth = client.활동지원CarryoverStartMonth ?? 1; // 미설정 시 1월
+  const startYear = client.활동지원CarryoverStartYear;
   const initial = client.활동지원InitialCarryover ?? 0;
 
-  // 시작월이면 초기값 사용 (해당 연도 사이클 시작점)
-  if (targetMonth === startMonth) {
+  // 시작월이면 초기값 사용 (해당 연도 사이클 시작점).
+  // ⚠️ **초기값은 설정한 그 해에만** 시드다. 이월은 해마다 독립된 사이클이므로(연도 이월 금지),
+  //    다음 해부터는 그 해에 실제로 쌓인 잔여를 써야 한다. 연도를 보지 않으면 시작월마다
+  //    영원히 같은 값으로 리셋돼 실제 누적이 무시된다.
+  //    기준 연도가 없는 레거시 문서는 종전대로 매년 시드한다 — 조용히 0으로 만들면
+  //    아무도 모르게 이월이 줄어든다. 편집 화면이 "기준 연도 미설정"을 경고해 사람이 채운다.
+  if (targetMonth === startMonth && (startYear === undefined || targetYear === startYear)) {
     return initial;
   }
 

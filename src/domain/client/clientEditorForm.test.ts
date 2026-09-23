@@ -6,6 +6,7 @@ import { buildClientEditorUpdate, type ClientEditorFormValues } from "@/domain/c
 const form = (over: Partial<ClientEditorFormValues> = {}): ClientEditorFormValues => ({
   voucher: { 복지부: "", 서울시: "", 지역구: "" },
   carryoverStartMonth: "1",
+  carryoverStartYear: "",
   initialCarryover: "",
   holidayExtraHours: "",
   splitBonusAtMidnight: false,
