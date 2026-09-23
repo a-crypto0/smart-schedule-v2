@@ -13,11 +13,10 @@
     "smoke:remote:roles": "node scripts/role-smoke.js --strict-roles",
     "smoke:vercel-readiness": "node scripts/vercel-readiness.js",
     "smoke:vercel-readiness:strict": "node scripts/vercel-readiness.js --strict-env",
-    "migrate:roles": "node scripts/migrate-roles.js",
-    "migrate:day-activity-extended": "node scripts/migrate-day-activity-extended.js",
-    "migrate:type-a-bonus-cap": "node scripts/migrate-type-a-bonus-cap.js",
-    "migrate:midnight-split": "node scripts/migrate-midnight-split.js",
-    "migrate:recalc-surcharge-break": "node scripts/migrate-recalc-surcharge-break.js",
+    "migrate:roles": "tsx scripts/migrate-roles.ts",
+    "migrate:day-activity-extended": "tsx scripts/migrate-day-activity-extended.ts",
+    "migrate:midnight-split": "tsx scripts/migrate-midnight-split.ts",
+    "migrate:recalc-surcharge-break": "tsx scripts/migrate-recalc-surcharge-break.ts",
     "backup:export": "node scripts/export-firestore-json.js",
     "test:rules": "firebase emulators:exec --only firestore \"vitest run --config vitest.emulator.config.ts tests/firestore\"",
     "test:integration": "firebase emulators:exec --only firestore --project demo-schedule-integration \"vitest run --config vitest.emulator.config.ts tests/integration\"",
@@ -84,6 +83,7 @@
     "jsdom": "^30.0.1",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^4.1.7"
   }

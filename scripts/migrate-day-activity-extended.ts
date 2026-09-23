@@ -1,0 +1,95 @@
+// scripts/migrate-day-activity-extended.ts
+/*
+ * 주간활동(확장형) 폐지 마이그레이션
+ *
+ * 1. schedules / patterns: service "주간활동(확장형)" → "주간활동"
+ * 2. clients: serviceLimits["주간활동(확장형)"] → 주간활동ExtendedHours 필드로 이전
+ *    (확장형 시간은 이후 활동지원 월 한도에서 자동 차감되어 계산된다 — clientLimits.ts)
+ *
+ * 자격증명은 서버 API와 동일한 환경변수를 쓴다(scripts/lib/firebaseAdmin.ts).
+ *
+ * 사용:
+ *   npm run migrate:day-activity-extended -- --dry-run   # 변경 없이 미리보기
+ *   npm run migrate:day-activity-extended                # 실제 변환 수행
+ *
+ * 중요: "주간활동(확장형)"을 제거한 코드를 배포하기 "전에" 실행할 것.
+ * (미실행 시 해당 일정의 수정·패턴 적용이 invalid-schedule-input으로 거부된다.)
+ */
+import {
+  FieldPath,
+  FieldValue,
+  type BulkWriter,
+  type Firestore,
+} from "firebase-admin/firestore";
+import { getMigrationDb } from "./lib/firebaseAdmin";
+import { parseDryRun, runMigration } from "./lib/migrationRunner";
+
+const LEGACY_SERVICE = "주간활동(확장형)";
+const TARGET_SERVICE = "주간활동";
+
+async function migrateServiceField(
+  db: Firestore,
+  writer: BulkWriter,
+  collection: string,
+  dryRun: boolean,
+): Promise<number> {
+  const snap = await db.collection(collection).where("service", "==", LEGACY_SERVICE).get();
+  snap.forEach((docSnap) => {
+    console.log(`  [${dryRun ? "dry-run" : "update"}] ${collection}/${docSnap.id}: service → ${TARGET_SERVICE}`);
+    if (!dryRun) {
+      writer.update(docSnap.ref, { service: TARGET_SERVICE });
+    }
+  });
+  return snap.size;
+}
+
+async function migrateClientLimits(
+  db: Firestore,
+  writer: BulkWriter,
+  dryRun: boolean,
+): Promise<number> {
+  const snap = await db.collection("clients").get();
+  let updated = 0;
+  snap.forEach((docSnap) => {
+    const data = docSnap.data();
+    const serviceLimits: unknown = data.serviceLimits;
+    const legacyLimit =
+      serviceLimits && typeof serviceLimits === "object"
+        ? (serviceLimits as Record<string, unknown>)[LEGACY_SERVICE]
+        : undefined;
+    if (typeof legacyLimit !== "number") return;
+
+    updated += 1;
+    console.log(
+      `  [${dryRun ? "dry-run" : "update"}] clients/${docSnap.id}: serviceLimits["${LEGACY_SERVICE}"]=${legacyLimit} → 주간활동ExtendedHours=${legacyLimit}`,
+    );
+    if (!dryRun) {
+      writer.update(
+        docSnap.ref,
+        new FieldPath("serviceLimits", LEGACY_SERVICE),
+        FieldValue.delete(),
+        new FieldPath("주간활동ExtendedHours"),
+        legacyLimit,
+      );
+    }
+  });
+  return updated;
+}
+
+async function main(): Promise<void> {
+  const dryRun = parseDryRun();
+  const db = getMigrationDb();
+  const writer = db.bulkWriter();
+
+  const scheduleCount = await migrateServiceField(db, writer, "schedules", dryRun);
+  const patternCount = await migrateServiceField(db, writer, "patterns", dryRun);
+  const clientCount = await migrateClientLimits(db, writer, dryRun);
+
+  if (!dryRun) await writer.close();
+
+  console.log("");
+  console.log(`schedules ${scheduleCount} / patterns ${patternCount} / clients ${clientCount} 변환 대상`);
+  console.log(dryRun ? "dry-run 모드 — 변경 없음." : "완료.");
+}
+
+runMigration(main);
