@@ -9,6 +9,7 @@ import {
   isTypeABonusService,
   type TypeADayBonusSchedule,
 } from "@/domain/schedule/workCalculation";
+import { VACANT_WORKER_ID } from "@/domain/schedule/vacantWorker";
 
 describe("allocateTypeADayBonusMinutes", () => {
   // 2026-06-06(토)을 공휴일로 지정 — 일요일 중복 가산 없이 공휴일 0.5x만 적용된다.
@@ -243,5 +244,42 @@ describe("applyTypeADayBonusContext", () => {
     };
     const base = calcWork(target, holidays);
     expect(applyTypeADayBonusContext(base, target, [], holidays)).toBe(base);
+  });
+});
+
+describe("allocateTypeADayBonusMinutes — 공백(미배정)은 캡을 공유하지 않는다", () => {
+  const HOLIDAY = "2026-06-06";
+  const holidays = new Set([HOLIDAY]);
+  const vacant = (over: Partial<TypeADayBonusSchedule>): TypeADayBonusSchedule => ({
+    id: "v-1",
+    workerId: VACANT_WORKER_ID,
+    date: HOLIDAY,
+    startTime: "00:00",
+    endTime: "08:00",   // 공휴일 8h → 자체 가산 4h(캡과 같은 크기)
+    service: "자부담",
+    ...over,
+  });
+
+  it("leaves 공백 shifts out of the allocation entirely", () => {
+    // 공백은 인력이 정해지기 전 임시 칸이다. 캡 그룹 키가 `근무자|날짜`라 넣으면
+    // **대상자가 달라도** `vacant|날짜` 한 그룹으로 뭉쳐 4h를 나눠 쓴다.
+    const allocation = allocateTypeADayBonusMinutes([
+      vacant({ id: "v-1" }),
+      vacant({ id: "v-2", startTime: "08:00", endTime: "16:00" }),
+    ], holidays);
+
+    // 배분 대상이 아니므로 Map에 아예 들어가지 않는다 → 호출부가 calcWork 자체 가산으로 폴백한다.
+    expect(allocation.has("v-1")).toBe(false);
+    expect(allocation.has("v-2")).toBe(false);
+  });
+
+  it("does not let a 공백 shift eat a real worker's cap", () => {
+    const allocation = allocateTypeADayBonusMinutes([
+      vacant({ id: "v-1" }),
+      { id: "real", workerId: "worker-1", date: HOLIDAY, startTime: "09:00", endTime: "17:00", service: "활동지원" },
+    ], holidays);
+
+    // 공휴일 8h → 가산 4h. 공백이 같은 그룹에 섞였다면 줄어들었을 값이다.
+    expect(allocation.get("real")).toBe(240);
   });
 });
