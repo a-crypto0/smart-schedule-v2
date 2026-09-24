@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
+import { buildClientNameMap, resolveClientName } from "@/domain/client/clientName";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesByDateRangeForUser, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
@@ -103,13 +104,21 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   );
 
   // 대상자별 생성 예정 건수 (미리보기)
+  // ⚠️ 이름이 아니라 **id로 묶는다.** `clientName`은 근무 문서에 복사 저장돼 개명 전후가
+  // 섞이므로, 이름으로 묶으면 한 대상자가 두 행으로 쪼개져 "누구 근무를 몇 건 복사하는가"가
+  // 틀리게 보인다. 표시 이름은 대상자 문서의 현재 이름을 쓰고, 문서가 없으면(비활성·담당 밖)
+  // 저장된 복사본으로 폴백한다.
   const perClient = useMemo(() => {
-    const counts = new Map<string, number>();
+    const nameById = buildClientNameMap(clients);
+    const counts = new Map<string, { id: string; name: string; count: number }>();
     for (const { source } of plan.items) {
-      counts.set(source.clientName, (counts.get(source.clientName) ?? 0) + 1);
+      const name = resolveClientName(source.clientId, source.clientName, nameById);
+      const entry = counts.get(source.clientId);
+      if (entry) entry.count += 1;
+      else counts.set(source.clientId, { id: source.clientId, name, count: 1 });
     }
-    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], "ko"));
-  }, [plan.items]);
+    return [...counts.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  }, [plan.items, clients]);
 
   const handleApply = async () => {
     if (plan.items.length === 0) { toast.error("복사할 수 있는 근무가 없습니다."); return; }
@@ -231,8 +240,8 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           </p>
         ) : (
           <div className="rounded-lg border border-gray-200 divide-y">
-            {perClient.map(([name, count]) => (
-              <div key={name} className="flex items-center justify-between px-3 py-2 text-sm">
+            {perClient.map(({ id, name, count }) => (
+              <div key={id} className="flex items-center justify-between px-3 py-2 text-sm">
                 <span className="text-gray-800">{name}</span>
                 <span className="text-green-600 font-medium">{count}건</span>
               </div>

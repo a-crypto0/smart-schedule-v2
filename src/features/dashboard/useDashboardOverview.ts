@@ -4,6 +4,7 @@ import { addDays, format, parseISO, startOfDay } from "date-fns";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { findNextShift } from "@/domain/schedule/nextShift";
 import { clientScopeKey, getAssignedClients, getDefaultClientScope } from "@/domain/access/permissions";
+import { buildClientNameMap, withCurrentClientNames } from "@/domain/client/clientName";
 import { canEditScheduling, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { useAuth } from "@/lib/auth-context";
 import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
@@ -88,30 +89,44 @@ export function useDashboardOverview() {
   }, [clientScope, todayStr, user, scheduleRangeEnd]);
 
   const assignedClients = useMemo(() => getAssignedClients(user, clients), [clients, user]);
+
+  // 대상자 이름은 근무·할일 문서에 복사 저장되고 개명해도 갱신되지 않는다. 대상자 문서가
+  // 손에 있으면 현재 이름이 정본이다(없으면 저장된 복사본 — 달력과 같은 규칙).
+  // 개명이 없으면 원본 배열을 그대로 돌려주므로 아래 메모들이 헛돌지 않는다.
+  const clientNameById = useMemo(() => buildClientNameMap(clients), [clients]);
+  const namedSchedules = useMemo(
+    () => withCurrentClientNames(schedules, clientNameById),
+    [schedules, clientNameById],
+  );
+  const namedTodos = useMemo(
+    () => withCurrentClientNames(todos, clientNameById),
+    [todos, clientNameById],
+  );
+
   const todaySchedules = useMemo(
-    () => schedules
+    () => namedSchedules
       .filter((schedule) => schedule.date === todayStr)
       .filter((schedule) => assignedClients.some((client) => client.id === schedule.clientId))
       .sort((a, b) => a.startTime.localeCompare(b.startTime)),
-    [assignedClients, schedules, todayStr],
+    [assignedClients, namedSchedules, todayStr],
   );
   const todayTodos = useMemo(
-    () => todos
+    () => namedTodos
       .filter((todo) => todo.date === todayStr)
       .filter((todo) => !todo.clientId || assignedClients.some((client) => client.id === todo.clientId)),
-    [assignedClients, todos, todayStr],
+    [assignedClients, namedTodos, todayStr],
   );
   // ⚠️ 관리자는 조회 범위가 오늘까지라 이 값이 사실상 오늘분이다(관리자 화면이 주간 값을
   // 쓰지 않기 때문). 관리자 화면에 주간 지표를 새로 넣으려면 위 `scheduleRangeEnd`부터 되돌려야 한다.
   const weekSchedules = useMemo(() => {
     const weekEnd = addDays(today, 7);
-    return schedules.filter((schedule) => {
+    return namedSchedules.filter((schedule) => {
       const date = parseISO(schedule.date);
       return date >= startOfDay(today)
         && date <= weekEnd
         && assignedClients.some((client) => client.id === schedule.clientId);
     });
-  }, [assignedClients, schedules, today]);
+  }, [assignedClients, namedSchedules, today]);
   const clientStats = useMemo(() => {
     const stats: Record<string, { todayHours: number; upcomingCount: number }> = {};
     assignedClients.forEach((client) => {
