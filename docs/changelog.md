@@ -7,6 +7,48 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 팀이 설정된 사회복지사가 담당 대상자를 못 보던 것 (claude/staff-client-scope)
+
+같은 질문("이 사회복지사가 볼 수 있는 대상자")에 일곱 군데가 서로 다른 답을 하고 있었다.
+rules와 `permissions.ts`는 **담당 ∪ 팀**인데, 정작 목록을 만드는 구독
+(`settings.service.subscribeScopedClients`)은 **택일**이었다:
+
+```ts
+const useTeams = hasRole(user, "staff") && teams.length > 0;
+const q = useTeams ? 팀쿼리 : 담당쿼리;   // ← OR이 아니라 택일
+```
+
+`permissions.ts`는 **이 구독이 준 배열을 필터할 뿐**이라, 거기 있는 올바른 합집합은
+죽은 코드였다. 그래서 담당이지만 다른 팀인 대상자는 ① 달력에 아예 안 보이고
+② `getValidationClientScope`(저장 전 겹침·한도 조회 범위)에서도 빠졌다.
+
+⚠️ `permissions.test.ts`는 합집합을 정확히 고정하고 있었다 — **틀린 구현에만 테스트가
+없었다.** 이번에 `settings.service.clientScope.test.ts`를 만들어 구독 자체를 고정한다.
+
+- **축마다 구독을 걸고 합친다** — Firestore는 `담당 OR 팀`을 한 쿼리로 못 한다.
+  `mergeClientSources`(순수 함수)가 id로 중복을 없애고 이름순으로 정렬한다. 한 축이
+  실패해도 나머지는 보이게 부분 결과를 그대로 내보낸다.
+- **팀 축이 `chunkForInQuery`를 거친다.** `MAX_TEAMS = 30`이 Firestore `in` 한도와 **정확히
+  같아 여유가 0**이었고, 저장소에서 이 쿼리만 헬퍼를 건너뛰고 있었다. 팀을 하나만 늘리면
+  전 사회복지사의 대상자 구독이 쿼리 생성 단계에서 터지는 상태였다.
+- **술어를 하나로.** `staffCanViewClient`를 `permissions.ts`에 두고 rules·구독·서버 라우트
+  (`by-clients`·`monthly-usage`)가 같이 본다. `permissions.ts`가 서버에서 처음으로
+  import된다 — 4-3(권한 스코프 통합)의 첫 걸음이다.
+- **`/api/reports/monthly-usage`도 담당만 보고 있었다.** 달력은 팀 대상자도 그리므로 그
+  대상자의 이월이 0으로 비어 왔다(근무는 보이는데 이월만 없는 상태). `담당 ∪ 팀`으로 맞췄다
+  (`server/access/staffClientScope.ts`).
+
+⚠️ **읽기 예산**: 사회복지사 세션당 실시간 리스너가 1 → 1 + ⌈팀수/10⌉개가 되고, 담당∩팀
+대상자는 초기 로드에서 두 번 읽힌다. 담당 15 + 팀 20(겹침 10)이면 세션당 ≈25 → ≈35건이다.
+`monthly-usage`도 쿼리가 1 → 1 + ⌈팀수/10⌉회로 는다. `measure:read-budget`는 실제
+자격증명이 필요해 로컬에서 돌리지 못했다.
+
+`mine.ts`는 손대지 않았다 — worker 전용 라우트로 담당만 스코프가 의도된 것이다
+(다만 역할 검사가 없어 staff·coach가 불러도 통과한다는 별개 문제가 있다).
+
+검증: lint · tsc · vitest **109 files / 912 tests** · build · integration 19 · rules 44 ·
+diff check.
+
 ## 홈 달력 링크 · 메모 삭제 · 설정 목록 페이지 (claude/home-calendar-memo-settings-4pi8qh)
 
 실사용에서 나온 세 가지. 셋 다 화면 문구·조작 이야기처럼 보이지만, 두 번째는 파생 요약

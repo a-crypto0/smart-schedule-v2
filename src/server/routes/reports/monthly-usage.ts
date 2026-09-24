@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeMonthlyUsage } from "@/server/cache/reportCache";
 import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
+import { readStaffVisibleClientIds } from "@/server/access/staffClientScope";
 
 export const runtime = "nodejs";
 
@@ -57,12 +58,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ entries: entries.filter((entry) => requested.has(entry.clientId)) });
     }
 
-    // staff — 담당 대상자만. clients 조회는 담당 건수만큼이라 부담이 작다.
-    const assignedSnap = await db
-      .collection("clients")
-      .where("assignedStaffIds", "array-contains", user.uid)
-      .get();
-    const allowed = new Set(assignedSnap.docs.map((doc) => doc.id));
+    // staff — 담당 ∪ 팀. ⚠️ 예전에는 담당만 봤다. 달력은 팀 대상자도 그리므로,
+    // 그 대상자의 이월이 0으로 비어 오는 상태였다(화면에는 근무가 보이는데 이월만 없음).
+    const allowed = await readStaffVisibleClientIds(db, user);
     return NextResponse.json({ entries: entries.filter((entry) => allowed.has(entry.clientId)) });
   } catch (error) {
     return apiErrorResponse(error);

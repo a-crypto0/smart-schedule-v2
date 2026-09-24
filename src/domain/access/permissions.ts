@@ -14,16 +14,42 @@ export function getViewableClients(user: AppUser | null, clients: Client[]): Cli
   // 주거코치의 `clients`는 **검색으로 직접 연 대상자**뿐이다(구독하지 않는다) —
   // 그래서 로드된 목록이 곧 열람 범위다. admin은 전체.
   if (hasAnyRole(user, ["admin", "coach"])) return clients;
-  const teams = user.teams ?? [];
-  if (hasRole(user, "staff") && teams.length > 0) {
-    return clients.filter(
-      (c) => (c.team != null && teams.includes(c.team)) || (c.assignedStaffIds?.includes(user.uid) ?? false),
-    );
-  }
-  if (hasAnyRole(user, ["staff", "worker"])) {
+  if (hasRole(user, "staff")) return clients.filter((c) => staffCanViewClient(user, c));
+  if (hasRole(user, "worker")) {
     return clients.filter((c) => c.assignedStaffIds?.includes(user.uid) ?? false);
   }
   return [];
+}
+
+/**
+ * 사회복지사가 이 대상자를 **열람**할 수 있는가 — `담당 ∪ 팀`.
+ *
+ * rules(`clients` read)와 같은 술어다. 서버 라우트와 클라이언트가 이 하나를 같이 봐야
+ * "규칙은 허용하는데 화면이 안 불러오는" 어긋남이 안 생긴다.
+ * ⚠️ 쓰기는 별개다 — 항상 담당 대상자로 제한한다(`assertStaffCanMutateClient`).
+ */
+export function staffCanViewClient(
+  user: { uid: string; teams?: string[] },
+  client: { assignedStaffIds?: string[]; team?: string },
+): boolean {
+  if (client.assignedStaffIds?.includes(user.uid)) return true;
+  const teams = user.teams ?? [];
+  return client.team != null && teams.includes(client.team);
+}
+
+/**
+ * 여러 축으로 나눠 구독한 대상자 목록을 하나로 합친다(중복 제거 + 이름순).
+ *
+ * Firestore는 `담당 OR 팀`을 한 쿼리로 못 하므로 구독을 나눠 걸고 여기서 합친다.
+ * 축마다 자기 스냅샷 배열을 통째로 갈아끼우고, 합칠 때 id로 중복을 없앤다 —
+ * 두 축에 모두 걸린 대상자가 두 번 나오면 목록·선택기가 전부 어긋난다.
+ */
+export function mergeClientSources(sources: Client[][]): Client[] {
+  const byId = new Map<string, Client>();
+  for (const source of sources) {
+    for (const client of source) byId.set(client.id, client);
+  }
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
 }
 
 export function canViewClient(user: AppUser | null, clientId: string, clients: Client[]): boolean {
