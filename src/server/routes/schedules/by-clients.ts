@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeClientMonthSchedules } from "@/server/cache/reportCache";
 import { hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
+import { staffCanViewClient } from "@/domain/access/permissions";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import type { Client, UserRole } from "@/types";
 
@@ -85,11 +86,9 @@ async function authorizeClients(
     if (!client || client.isActive !== true) continue;
     // 주거코치는 열람 전용이라 활성 대상자면 볼 수 있다(대상자 명단 열거는 rules가 막는다).
     if (hasRole(user, "coach")) { allowed.push(snap.id); continue; }
-    if (hasRole(user, "staff")) {
-      const assigned = client.assignedStaffIds?.includes(user.uid) ?? false;
-      const teamVisible = client.team != null && user.teams.includes(client.team);
-      if (assigned || teamVisible) allowed.push(snap.id);
-    }
+    // 담당 ∪ 팀 — rules·화면 구독과 같은 술어를 쓴다(정의가 갈리면 "규칙은 허용하는데
+    // 화면이 안 불러오는" 어긋남이 생긴다).
+    if (hasRole(user, "staff") && staffCanViewClient(user, client)) allowed.push(snap.id);
   }
   return allowed;
 }

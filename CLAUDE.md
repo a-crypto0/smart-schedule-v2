@@ -175,6 +175,20 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
   staff용 조회에는 반드시 권한 스코프(`getValidationClientScope`)를 겁니다.
 - 테스트: `tests/firestore/firestore.rules.test.ts` (42 tests).
 
+## 대상자 열람 스코프 (사회복지사)
+
+"이 사회복지사가 볼 수 있는 대상자"는 **담당 ∪ 팀**이고, 술어는
+`domain/access/permissions.ts`의 `staffCanViewClient` 하나입니다. rules(`clients` read)·
+화면 구독(`settings.service`)·서버 라우트(`by-clients`·`monthly-usage`)가 전부 이걸 봅니다.
+⚠️ **쓰기는 별개로 담당만**입니다(`assertStaffCanMutateClient`) — 팀 대상자는 보이지만
+편집은 거부됩니다.
+
+⚠️ **Firestore는 `담당 OR 팀`을 한 쿼리로 못 합니다.** 축마다 따로 걸고 `mergeClientSources`로
+합칩니다(구독은 리스너 2개+, 서버는 쿼리 2개+). 예전에 한 쿼리로 줄이려다 "팀이 있으면
+팀만" 택일이 됐고, 담당이지만 다른 팀인 대상자가 달력에서 통째로 사라졌습니다 —
+`getValidationClientScope`(저장 전 겹침·한도 조회 범위)에서도 빠졌습니다.
+팀 축은 반드시 `chunkForInQuery`를 거칩니다(`MAX_TEAMS`가 `in` 한도와 같아 여유가 0입니다).
+
 ## 데이터 모델 요약
 
 주요 컬렉션: `users`, `clients`, `schedules`, `todos`, `houseCoachShifts`, `patterns`,

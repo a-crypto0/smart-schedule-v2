@@ -11,6 +11,8 @@ import {
   getCalendarClientScope,
   historicalCacheKey,
   isAssignedToClient,
+  staffCanViewClient,
+  mergeClientSources,
 } from "@/domain/access/permissions";
 
 const admin = { uid: "admin-1", role: "admin" } as AppUser;
@@ -140,5 +142,55 @@ describe("getValidationClientScope", () => {
     const worker = { uid: "staff-2", role: "worker", roles: ["worker"] } as AppUser;
     expect(getValidationClientScope(worker, teamClients)).toEqual(["c"]);
     expect(getValidationClientScope(null, teamClients)).toEqual([]);
+  });
+});
+
+describe("staffCanViewClient — rules·구독·서버가 함께 보는 술어", () => {
+  const user = { uid: "staff-1", teams: ["1팀"] };
+
+  it("담당이면 팀이 달라도 볼 수 있다", () => {
+    // 이 케이스가 A5의 핵심이다 — 구독이 팀만 보던 시절 이 대상자가 통째로 사라졌다.
+    expect(staffCanViewClient(user, { assignedStaffIds: ["staff-1"], team: "2팀" })).toBe(true);
+  });
+
+  it("담당이 아니어도 같은 팀이면 볼 수 있다", () => {
+    expect(staffCanViewClient(user, { assignedStaffIds: [], team: "1팀" })).toBe(true);
+  });
+
+  it("담당도 아니고 팀도 다르면 볼 수 없다", () => {
+    expect(staffCanViewClient(user, { assignedStaffIds: ["staff-9"], team: "2팀" })).toBe(false);
+  });
+
+  it("팀이 없는 대상자는 담당일 때만 볼 수 있다", () => {
+    expect(staffCanViewClient(user, { assignedStaffIds: ["staff-1"] })).toBe(true);
+    expect(staffCanViewClient(user, { assignedStaffIds: [] })).toBe(false);
+  });
+
+  it("팀 미설정 사회복지사는 담당만 본다", () => {
+    expect(staffCanViewClient({ uid: "staff-1" }, { assignedStaffIds: [], team: "1팀" })).toBe(false);
+    expect(staffCanViewClient({ uid: "staff-1" }, { assignedStaffIds: ["staff-1"] })).toBe(true);
+  });
+});
+
+describe("mergeClientSources — 축을 나눠 구독한 결과 합치기", () => {
+  const client = (id: string, name: string): Client => ({
+    id, name, assignedStaffIds: [], isActive: true, createdAt: "",
+  });
+
+  it("두 축에 모두 걸린 대상자를 한 번만 내보낸다", () => {
+    const both = client("a", "가대상");
+    expect(mergeClientSources([[both], [both]]).map((c) => c.id)).toEqual(["a"]);
+  });
+
+  it("이름순으로 정렬한다 — 축 순서가 목록 순서를 흔들지 않는다", () => {
+    const merged = mergeClientSources([
+      [client("z", "하대상")],
+      [client("a", "가대상"), client("m", "마대상")],
+    ]);
+    expect(merged.map((c) => c.name)).toEqual(["가대상", "마대상", "하대상"]);
+  });
+
+  it("빈 축을 섞어도 문제없다 — 아직 도착하지 않은 축은 빈 배열이다", () => {
+    expect(mergeClientSources([[], [client("a", "가대상")], []]).map((c) => c.id)).toEqual(["a"]);
   });
 });
