@@ -259,6 +259,19 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   (`matchesDailyLimitScope`). 서비스가 다른 겹침(데이케어 ↔ 활동지원·주거코치 근무)과
   같은 대상자의 중복은 그대로 차단합니다.
 
+## 데이터 초기화가 지우는 것
+
+`RESET_COLLECTIONS`(`domain/admin/dataReset.ts`)가 정본이고 화면 목록은 거기서 파생합니다.
+보존되는 것은 `users`·`settings`·`auditLogs`·`monthlyRates`뿐입니다.
+
+⚠️ **파생 요약(`directories`)도 지웁니다.** `directories/clients`는 삭제 대상인 `clients`에서
+파생되는데, 남기면 `complete: true` 표시까지 남아 **자가 치유가 영원히 발동하지 않습니다** —
+주거코치 검색에 초기화 전 전 대상자 명단이 계속 나옵니다. 증분 갱신이 `merge`라 새 대상자가
+옛 문서에 덧씌워져 유령 항목이 사라지지도 않습니다. 지워도 안전한 이유는 읽는 쪽이 표시가
+없으면 원본으로 폴백하기 때문입니다(첫 조회가 재생성).
+`scheduleScenarios`(근무 스냅샷에 대상자명·인력명·시각 포함)와 `workerAvailability`도
+같은 이유로 초기화 대상입니다.
+
 ## 자동화된 운영 점검
 
 - `npm run smoke:http` — Next dev server를 임시 포트에 띄워 주요 라우트 HTML 렌더를 확인.

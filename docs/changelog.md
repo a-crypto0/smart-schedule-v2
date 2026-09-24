@@ -7,6 +7,38 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 데이터 초기화가 남기던 세 컬렉션 (claude/data-reset-missing-collections)
+
+`RESET_COLLECTIONS`에 `directories`·`scheduleScenarios`·`workerAvailability`가 없었다.
+
+⚠️ **`directories`가 가장 심각하다.** `directories/clients`에는 센터 전 대상자의 이름·팀이
+들어 있는데(rules가 직접 읽기를 막는 이유), 초기화 후에도 `complete: true` 표시가 그대로
+남는다. 자가 치유는 그 표시가 **없을 때만** 발동하므로 재생성이 영원히 일어나지 않고,
+주거코치 검색에 **초기화 전 명단이 계속 나온다.** 증분 갱신이 `merge`라 새 대상자가 옛
+문서에 덧씌워져 유령 항목이 늙지도 않는다 — 시간이 갈수록 나빠진다.
+
+기존 주석은 "`directories`는 users에서 파생되는데 users는 보존이라 뺐다"고 적혀 있었다.
+그 논리는 `directories/workers`에만 맞다 — 같은 컬렉션의 `directories/clients`는 **삭제
+대상인 clients에서 파생**된다. 한 컬렉션에 읽기 범위가 다른 두 문서가 있는 구조가
+그대로 드러난 셈이다.
+
+- 지워도 안전하다: 전체 재작성만 `complete`를 찍고, 읽는 쪽은 표시가 없으면 원본으로
+  폴백한다. 초기화 직후 첫 조회가 빈 원본에서 재생성해 올바른 빈 결과를 만든다.
+- `scheduleScenarios`는 문서 안에 근무 스냅샷(대상자명·인력명·시각)이 통째로 들어 있어,
+  남기면 "데이터가 없는" 센터에서 옛 대상자 정보가 그대로 보인다.
+- `workerAvailability`는 인력 계정이 보존되므로 참조가 깨지진 않지만, 옛 근무 불가가
+  새 근무표 작성을 조용히 막는다. 같은 성격인 `staffAttendance`는 이미 대상이었다.
+- 라벨도 함께 넣었다 — 화면 목록이 `RESET_COLLECTION_LABELS`에서 파생돼 자동 반영된다.
+
+⚠️ **분석 단계 서술을 정정한다.** 계획서에는 `reportCaches`·`scheduleVersions`도 빠져 있다고
+적었는데 **틀렸다**. 넷 다(`reportCaches`·`reportSources`·`scheduleVersions`·`holidayIndex`)
+이미 목록에 있었다. 실제 누락은 위 셋뿐이다.
+
+테스트는 목록을 `toEqual`로 못 박고 있어 수정 전 코드에서 3건이 실제로 깨지는 것을
+확인했다. 세 컬렉션을 이름으로 명시하는 테스트를 따로 둬, 나중에 누가 빼면 이유가 보이게 했다.
+
+검증: lint · tsc · vitest **108 files / 900 tests** · build · smoke:http · rules 44 · diff check.
+
 ## 홈 달력 링크 · 메모 삭제 · 설정 목록 페이지 (claude/home-calendar-memo-settings-4pi8qh)
 
 실사용에서 나온 세 가지. 셋 다 화면 문구·조작 이야기처럼 보이지만, 두 번째는 파생 요약
