@@ -176,6 +176,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     legendServices, visibleTodos, todoClientColorMap,
     allWorkers, filterableWorkers, printTitleName, printWorkerSummary,
     workerColorMap, workerColorsForCards, visibleWorkerLegend, authFilteredTodos,
+    namedSchedules, namedTodos,
   } = useCalendarViewModel({
     user, clients, workers, coaches, todos, coachShifts, effectiveSchedules, activePatterns,
     holidaySet, currentDate, year, month, monthPrefix, selectedClientIds, filterWorkers,
@@ -301,7 +302,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   // 이달 삭제(+되돌리기) — useMonthDelete로 분리(동작 불변).
   const { handleMonthDelete } = useMonthDelete({
     user, canWriteSelectedClient, year, month,
-    monthlySchedules, todos, clients, allWorkers,
+    monthlySchedules, todos: namedTodos, clients, allWorkers,
     selectedClientIds, filterClients, filterWorkers, filterServices,
   });
 
@@ -539,7 +540,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     </div>
       <CalendarSummaryDock
         open={showSummaryPanel}
-        schedules={effectiveSchedules}
+        schedules={namedSchedules}
         clients={clients}
         year={year}
         month={month}

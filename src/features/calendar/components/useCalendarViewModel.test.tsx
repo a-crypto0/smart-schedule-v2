@@ -125,3 +125,46 @@ describe("useCalendarViewModel — 바우처 필터", () => {
     expect(ids(model.filteredSchedules)).toEqual(["b"]);
   });
 });
+
+// 대상자 이름은 근무·할일 문서에 **복사 저장**된다(형제 재배분·명세서가 대상자 문서 없이
+// 동작해야 해서). 그래서 개명하면 그 복사본이 옛 이름으로 남는다 — 카드·아젠다·매트릭스·
+// 인쇄·CSV가 전부 그 복사본을 읽으므로, 여기 한 곳에서 현재 이름으로 갈아끼운다.
+describe("useCalendarViewModel — 대상자 개명", () => {
+  const renamed = [client("c1", "이영호(개명)", ["w1", "w2"])];
+
+  it("저장된 옛 이름 대신 대상자 문서의 현재 이름으로 그린다", () => {
+    const vm = renderViewModel({ clients: renamed });
+    expect(vm.filteredSchedules.map((s) => s.clientName)).toEqual([
+      "이영호(개명)", "이영호(개명)", "이영호(개명)",
+    ]);
+  });
+
+  it("인쇄 제목·요약도 같은 현재 이름을 쓴다", () => {
+    const vm = renderViewModel({ clients: renamed });
+    expect(vm.printTitleName).toBe("이영호(개명)");
+  });
+
+  it("대상자 문서가 없으면(담당 밖·비활성) 저장된 이름을 그대로 둔다", () => {
+    // 여기서 id를 대신 보여주면 담당 밖 대상자의 존재가 드러난다.
+    const vm = renderViewModel({ clients: [], user: admin });
+    expect(vm.authFilteredSchedules.map((s) => s.clientName)).toEqual([
+      "이영호", "이영호", "이영호",
+    ]);
+  });
+
+  it("개명이 없으면 근무 배열의 identity를 유지한다", () => {
+    // 매번 새 배열을 만들면 평상시에도 달력 전체가 다시 그려지고 검증 조회가 다시 돈다.
+    const vm = renderViewModel();
+    expect(vm.namedSchedules).toBe(schedules);
+  });
+
+  it("할일의 대상자 이름도 현재 이름으로 바꾼다", () => {
+    const todo = {
+      id: "t1", date: "2026-06-03", clientId: "c1", clientName: "이영호",
+      content: "서류", isDone: false, createdBy: "admin", updatedBy: "admin",
+      createdAt: "", updatedAt: "",
+    };
+    const vm = renderViewModel({ clients: renamed, todos: [todo] });
+    expect(vm.visibleTodos.map((t) => t.clientName)).toEqual(["이영호(개명)"]);
+  });
+});

@@ -7,6 +7,42 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 대상자를 개명해도 과거 기록이 옛 이름이던 것 (claude/client-rename-display)
+
+`clientName`은 `schedules`·`todos`·`patterns`에 **복사 저장**된다 — 형제 재배분·명세서·
+삭제 복원이 대상자 문서 없이도 동작해야 하기 때문이다(`splitBonusAtMidnight`와 같은 이유).
+그런데 `/api/clients` 수정 경로는 대상자 문서·`directories/clients`·감사 로그 셋만 쓰고
+그 복사본을 건드리지 않는다. 트랜잭션 안에서 고칠 수도 없다 — 전체 POST가 한
+`runTransaction`이고(500쓰기 상한) `schedules`는 무제한으로 자란다.
+
+→ **화면은 현재 이름, 저장값은 백필**로 나눴다. 이 커밋은 화면 쪽이다.
+
+저장된 `clientName`을 읽는 지점이 24곳이지만, **데이터가 들어오는 뿌리는 하나**다.
+`ScheduleCard`·`AgendaView`·`MatrixView`·`CalendarCell`은 일부러 `clients` prop을 갖지
+않는데, 이들에게 근무를 내려보내는 `useCalendarViewModel`은 이미 `clients`를 받고 모든
+근무가 `effectiveSchedules` 한 곳을 지난다. 그래서 **경계에서 이름만 갈아끼우면 하위
+시그니처를 하나도 건드리지 않는다** — 카드·아젠다·매트릭스·요약·인쇄·CSV·지난달 복사가
+전부 따라온다.
+
+- `domain/client/clientName.ts` 신규 — `buildClientNameMap` ·
+  `resolveClientName`(현재 이름 우선, 없으면 저장된 복사본) ·
+  `withCurrentClientNames`(목록 치환).
+- ⚠️ **개명이 없으면 원본 배열과 원본 객체를 그대로 돌려준다.** 달력 전체가 이 목록을
+  메모이제이션 의존성으로 쓰므로, 매번 새 배열을 만들면 평상시에도 화면이 다시 그려지고
+  검증 조회 effect까지 다시 돈다(읽기 예산에 그대로 얹힌다). 테스트가 이 identity를 고정한다.
+- ⚠️ **폴백을 문서 id로 하지 않는다.** 대상자 문서가 없다는 이유로 id를 노출하면 담당 밖
+  대상자의 존재가 드러난다(`ScenarioComparePanel`이 같은 이유로 행을 아예 뺀다).
+- `MonthCopyPanel`의 미리보기가 **이름으로 그룹핑**해 개명한 대상자가 두 행으로 쪼개지던
+  것을 `clientId` 기준으로 고쳤다. React key도 이름이었다(동명이인이면 충돌).
+- `useDashboardOverview`도 같은 경계에서 적용했다 — 홈은 자체 구독이라 달력을 안 지난다.
+
+**일부러 손대지 않은 곳**: 감사 로그(`auditLogView.ts`)는 과거 기록이라 현재 이름으로
+덮으면 추적이 오염된다. 서버 집계 캐시(급여·자부담)는 근무+공휴일로만 계산되고 **근무
+버전으로 게이팅**돼 개명이 캐시를 무효화시키지도 않는다 — 백필 몫이다.
+
+저장 경로는 영향이 없다. `server/routes/schedules.ts`가 저장 때마다 대상자 문서에서
+`clientName`을 다시 denormalize하므로, 옛 이름이 남는 것은 **기존 문서뿐**이다.
+
 ## 홈 달력 링크 · 메모 삭제 · 설정 목록 페이지 (claude/home-calendar-memo-settings-4pi8qh)
 
 실사용에서 나온 세 가지. 셋 다 화면 문구·조작 이야기처럼 보이지만, 두 번째는 파생 요약
