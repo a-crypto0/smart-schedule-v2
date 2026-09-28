@@ -17,6 +17,8 @@ export interface ClientEditorFormValues {
   /** 활동지원 바우처 재원별 시간 (문자열 입력 그대로) */
   voucher: { 복지부: string; 서울시: string; 지역구: string };
   carryoverStartMonth: string;
+  /** 초기 이월값을 시드로 쓸 연도. 빈 칸이면 미설정(레거시 동작 — 매년 시드). */
+  carryoverStartYear: string;
   initialCarryover: string;
   holidayExtraHours: string;
   splitBonusAtMidnight: boolean;
@@ -64,7 +66,7 @@ function isInvalidNumber(value: number | undefined): boolean {
   return value !== undefined && (Number.isNaN(value) || value < 0);
 }
 
-export function buildClientEditorUpdate(form: ClientEditorFormValues): ClientEditorFormResult {
+export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?: Client): ClientEditorFormResult {
   const errors: Record<string, string> = {};
 
   // ② 활동지원 월 한도 = 재원 3종 합계
@@ -117,9 +119,27 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues): ClientEdi
   const annualN = parseHours(form.careCoachAnnual);
   if (isInvalidNumber(annualN)) errors["careCoachAnnual"] = "올바른 시간을 입력해주세요.";
 
-  const carryoverStartMonthN = parseInt(form.carryoverStartMonth, 10);
+  // ⚠️ 예전에는 `parseInt`를 검증 없이 그대로 대입해, 빈 칸이 `NaN`으로 저장 시도되고
+  //    서버가 어느 필드인지 알려주지 않는 `invalid-client-input`으로 거부했다.
+  //    다른 필드와 같은 경로(검증 → put)를 타게 한다.
+  const carryoverStartMonthN = parseHours(form.carryoverStartMonth);
+  if (carryoverStartMonthN !== undefined
+    && (!Number.isInteger(carryoverStartMonthN) || carryoverStartMonthN < 1 || carryoverStartMonthN > 12)) {
+    errors["carryoverStartMonth"] = "1~12 사이의 달을 선택해주세요.";
+  }
+  const carryoverStartYearN = parseHours(form.carryoverStartYear);
+  if (carryoverStartYearN !== undefined
+    && (!Number.isInteger(carryoverStartYearN) || carryoverStartYearN < 2020 || carryoverStartYearN > 2100)) {
+    errors["carryoverStartYear"] = "2020~2100 사이의 연도를 입력해주세요.";
+  }
   const initialCarryoverN = parseHours(form.initialCarryover);
   if (isInvalidNumber(initialCarryoverN)) errors["initialCarryover"] = "올바른 시간을 입력해주세요.";
+  if (initialCarryoverN !== undefined && initialCarryoverN > 0
+    && carryoverStartYearN === undefined
+    && (previous?.활동지원InitialCarryover !== initialCarryoverN
+      || previous?.활동지원CarryoverStartYear !== undefined)) {
+    errors["carryoverStartYear"] = "초기 이월값을 설정하거나 변경할 때 시작 연도를 입력해주세요.";
+  }
 
   const holidayExtraN = parseHours(form.holidayExtraHours);
   if (isInvalidNumber(holidayExtraN)) errors["holidayExtra"] = "올바른 시간을 입력해주세요.";
@@ -148,7 +168,8 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues): ClientEdi
     put("team", form.team || undefined);
   }
   put("활동지원Voucher", Object.keys(voucherParsed).length > 0 ? voucherParsed : undefined);
-  updates["활동지원CarryoverStartMonth"] = carryoverStartMonthN;
+  put("활동지원CarryoverStartMonth", carryoverStartMonthN);
+  put("활동지원CarryoverStartYear", carryoverStartYearN);
   put("활동지원InitialCarryover", initialCarryoverN);
   // 0시간은 "명절 추가 없음"과 같으므로 저장하지 않는다.
   put("활동지원명절추가시간", holidayExtraN !== undefined && holidayExtraN > 0 ? holidayExtraN : undefined);

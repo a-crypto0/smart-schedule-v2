@@ -13,6 +13,11 @@ import {
 import type { ParseError } from "@/domain/shared/csv/core";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import {
+  checkSoftDailyLimit,
+  describeSoftDailyLimitHits,
+  type SoftDailyLimitHit,
+} from "@/domain/schedule/dailyLimitWarning";
 import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
@@ -44,6 +49,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
   const [rows, setRows] = useState<ParsedScheduleRow[]>([]);
   const [parseErrors, setParseErrors] = useState<ParseError[]>([]);
   const [conflicts, setConflicts] = useState<ParseError[]>([]);
+  const [softLimitHits, setSoftLimitHits] = useState<SoftDailyLimitHit[]>([]);
   const [checking, setChecking] = useState(false);
   const [importing, setImporting] = useState(false);
 
@@ -60,6 +66,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
     setRows([]);
     setParseErrors([]);
     setConflicts([]);
+    setSoftLimitHits([]);
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -69,6 +76,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
     setChecking(true);
     setRows([]);
     setConflicts([]);
+    setSoftLimitHits([]);
     try {
       const text = await file.text();
       const { valid, errors } = parseSchedulesFromCSV(text, clients, workers);
@@ -100,6 +108,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
       const planned: Schedule[] = [...existing];
       const clean: ParsedScheduleRow[] = [];
       const conflictErrors: ParseError[] = [];
+      const limitHits: SoftDailyLimitHit[] = [];
 
       const sorted = [...valid].sort((a, b) => {
         const byDate = a.date.localeCompare(b.date);
@@ -127,6 +136,16 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
           });
           continue;
         }
+        // 소프트 한도(활동지원 12h·방문형 8h)는 막지 않는다 — 넘긴 건수만 미리보기에 띄운다.
+        // 누계에는 기존 근무와 파일 안 앞선 행이 모두 들어간다.
+        const calc = calcWork(
+          { date: row.date, startTime: row.startTime, endTime: row.endTime,
+            service: row.service, isOvernightEnd: row.isOvernightEnd },
+          holidaySet,
+        );
+        const softHit = checkSoftDailyLimit(row, calc.effectiveHours, planned);
+        if (softHit) limitHits.push(softHit);
+
         clean.push(row);
         planned.push({
           id: `planned-import-${row.lineNumber}`,
@@ -138,13 +157,14 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
           workerName: row.workerName,
           startTime: row.startTime,
           endTime: row.endTime,
-          hours: 0,
+          hours: calc.effectiveHours,
           ...(row.isOvernightEnd && { isOvernightEnd: true }),
           note: row.note,
           createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
         });
       }
       setConflicts(conflictErrors);
+      setSoftLimitHits(limitHits);
       setRows(clean);
     } catch (error) {
       // 이 try는 CSV 파싱과 기존 근무 조회를 함께 감싼다 — Firestore 코드가 있으면
@@ -269,6 +289,12 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
               {conflicts.length > 5 && <li>... 외 {conflicts.length - 5}건</li>}
             </ul>
           </div>
+        )}
+
+        {softLimitHits.length > 0 && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800" role="status">
+            ⚠️ {describeSoftDailyLimitHits(softLimitHits)} — 막지는 않습니다. 등록 전에 확인해 주세요.
+          </p>
         )}
 
         {checking && <p className="text-xs text-gray-400 text-center py-4">검사 중...</p>}

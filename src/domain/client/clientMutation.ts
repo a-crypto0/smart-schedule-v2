@@ -11,6 +11,7 @@ export const CLIENT_SERVICE_SETTING_FIELDS = [
   "serviceLimits",
   "활동지원Voucher",
   "활동지원CarryoverStartMonth",
+  "활동지원CarryoverStartYear",
   "활동지원InitialCarryover",
   "활동지원명절추가시간",
   "주간활동ExtendedHours",
@@ -25,6 +26,9 @@ export const CLIENT_SERVICE_SETTING_FIELDS = [
 
 export const CLIENT_DELETE_FIELDS = [
   "활동지원Voucher",
+  // 이월 시작월·시작연도는 예전에 이 목록에 없어 **한 번 설정하면 영원히 지울 수 없었다.**
+  "활동지원CarryoverStartMonth",
+  "활동지원CarryoverStartYear",
   "활동지원InitialCarryover",
   "활동지원명절추가시간",
   "주간활동ExtendedHours",
@@ -155,6 +159,12 @@ function sanitizeClientData(value: unknown): Partial<Client> {
         }
         result.활동지원CarryoverStartMonth = fieldValue;
         break;
+      case "활동지원CarryoverStartYear":
+        if (typeof fieldValue !== "number" || !Number.isInteger(fieldValue) || fieldValue < 2020 || fieldValue > 2100) {
+          throw new Error("invalid-client-input");
+        }
+        result.활동지원CarryoverStartYear = fieldValue;
+        break;
       case "활동지원InitialCarryover":
         assertFiniteNonNegative(fieldValue);
         result.활동지원InitialCarryover = fieldValue;
@@ -264,4 +274,22 @@ export function applyClientMutationForAudit(
     delete mutable[field];
   });
   return merged;
+}
+
+/** 기존 연도 미설정 문서는 유지하되, 새 초기값이나 변경값에는 기준 연도를 요구한다. */
+export function assertClientCarryoverYear(
+  existing: Client | undefined,
+  data: Partial<Client>,
+  deleteFields: string[],
+): void {
+  const next = applyClientMutationForAudit(existing, existing?.id ?? "new-client", data, deleteFields);
+  const initialChanged = Object.hasOwn(data, "활동지원InitialCarryover")
+    && data.활동지원InitialCarryover !== existing?.활동지원InitialCarryover;
+  const yearRemoved = deleteFields.includes("활동지원CarryoverStartYear")
+    && existing?.활동지원CarryoverStartYear !== undefined;
+  if ((initialChanged || yearRemoved)
+    && (next.활동지원InitialCarryover ?? 0) > 0
+    && next.활동지원CarryoverStartYear === undefined) {
+    throw new Error("invalid-client-input");
+  }
 }

@@ -8,6 +8,8 @@ import {
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { canReadAllClients, hasRole, isCoachOnlyUser } from "@/domain/access/roles";
+import { mergeClientSources } from "@/domain/access/permissions";
+import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import {
   DIRECTORIES_COLLECTION,
   WORKER_DIRECTORY_DOC_ID,
@@ -46,20 +48,56 @@ export function subscribeInactiveClients(cb: (clients: Client[]) => void): Unsub
   );
 }
 
-// 전체 조회 권한이 없는 사용자용 스코프 쿼리:
-// 사회복지사(팀 설정됨) → 본인 팀 대상자, 그 외(팀 없는 staff·지원인력) → 담당 대상자.
+/**
+ * 전체 조회 권한이 없는 사용자용 스코프 구독 — 사회복지사는 **담당 ∪ 팀**, 지원인력은 담당.
+ *
+ * ⚠️ 예전에는 팀이 설정돼 있으면 **팀 쿼리 하나만** 걸었다(택일). 그래서 담당이지만 다른
+ * 팀인 대상자가 달력에서 통째로 사라졌고, `getValidationClientScope`(저장 전 겹침·한도
+ * 조회 범위)에서도 빠졌다 — rules와 `permissions.ts`는 둘 다 합집합인데 여기만 달랐다.
+ *
+ * Firestore는 `담당 OR 팀`을 한 쿼리로 못 하므로 축마다 구독을 걸고 `mergeClientSources`로
+ * 합친다. 스냅샷이 올 때마다 **그 축의 배열만** 갈아끼우고 전체를 다시 합쳐 내보낸다.
+ * 한 축이 실패해도 나머지는 보이게 부분 결과를 그대로 내보낸다(아무것도 안 보이는 것보다 낫다).
+ */
 function subscribeScopedClients(user: AppUser, cb: (clients: Client[]) => void, label: string): Unsubscribe {
   const teams = user.teams ?? [];
-  const useTeams = hasRole(user, "staff") && teams.length > 0;
-  const q = useTeams
-    ? query(collection(db, COLLECTIONS.CLIENTS), where("team", "in", teams), where("isActive", "==", true))
-    : query(collection(db, COLLECTIONS.CLIENTS), where("assignedStaffIds", "array-contains", user.uid), where("isActive", "==", true));
-  return onSnapshot(q,
-    (snap) => cb(snap.docs
-      .map((d) => ({ id: d.id, ...d.data() } as Client))
-      .sort((a, b) => a.name.localeCompare(b.name, "ko"))),
-    (err) => notifySubscriptionError(label, err),
+  const mapClients = (snap: { docs: Array<{ id: string; data: () => unknown }> }): Client[] =>
+    snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) } as Client));
+
+  const assignedQuery = query(
+    collection(db, COLLECTIONS.CLIENTS),
+    where("assignedStaffIds", "array-contains", user.uid),
+    where("isActive", "==", true),
   );
+
+  // 팀이 없으면 축이 하나뿐이다 — 리스너를 괜히 늘리지 않는다.
+  if (!hasRole(user, "staff") || teams.length === 0) {
+    return onSnapshot(assignedQuery,
+      (snap) => cb(mergeClientSources([mapClients(snap)])),
+      (err) => notifySubscriptionError(label, err),
+    );
+  }
+
+  // ⚠️ `in`은 chunkForInQuery(10개씩)를 거친다. MAX_TEAMS(30)가 Firestore 한도와 정확히
+  // 같아 여유가 0이었고, 저장소에서 이 쿼리만 헬퍼를 건너뛰고 있었다.
+  const queries = [
+    assignedQuery,
+    ...chunkForInQuery(teams).map((chunk) => query(
+      collection(db, COLLECTIONS.CLIENTS),
+      where("team", "in", chunk),
+      where("isActive", "==", true),
+    )),
+  ];
+
+  const sources: Client[][] = queries.map(() => []);
+  const unsubscribes = queries.map((q, index) => onSnapshot(q,
+    (snap) => {
+      sources[index] = mapClients(snap);
+      cb(mergeClientSources(sources));
+    },
+    (err) => notifySubscriptionError(label, err),
+  ));
+  return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
 }
 
 export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Client[]) => void): Unsubscribe {

@@ -29,6 +29,7 @@
 | `domain-admin` | 1.0.0 | `domain/admin/*` — dataReset(초기화 청크·안전장치), accountConsistency | 운영 |
 | `domain-scenario` | 1.0.0 | `domain/scenario/*` — scenarioCalc(스냅샷 재계산), scenarioDiff, **scenarioPromote**(반영 계획 — 바뀐 것만) | 운영 |
 | `domain-team` | 1.0.0 | `domain/team/teamConfig.ts` — 팀 목록 검증 | 운영 |
+| `domain-service` | 1.0.0 | `domain/service/serviceRegistry.ts` — **서비스 능력표**(휴게 공제·가산 방식·30분 격자·일일 한도·동시 담당·장기요양·바우처·급여). 계산·겹침·바우처·급여가 전부 여기를 본다. import 0개 | 운영 |
 | `domain-shared` | 1.3.0 | `domain/shared/*` — dateHelpers, apiErrorStatus, inputLimits, inQueryChunk, **nameSearch**(이름 부분일치 + 초성), **pagination**(목록 페이지 계산), holidayIndex, `csv/`(core·accounts·clients·patterns·schedules·houseCoachRoster) | 운영 |
 
 > 도메인 디렉터리는 **11개**다. `domain`은 React·Firebase·`@/utils`·`@/app`을 import하지 않으며,

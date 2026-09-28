@@ -20,6 +20,10 @@ import {
   isDailyLimitHard,
   matchesDailyLimitScope,
 } from "@/domain/schedule/workCalculation";
+import {
+  checkSoftDailyLimit,
+  type SoftDailyLimitHit,
+} from "@/domain/schedule/dailyLimitWarning";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { calcCareCoachUsedHoursForYear } from "@/domain/schedule/scheduleMutation";
 import { getPatternDates, patternSlot, toPatternSchedule, toTimeSlot } from "@/domain/voucher/patternApply";
@@ -92,6 +96,8 @@ export interface PatternBudgetPlan {
   shifts: PlannedPatternShift[];
   /** 예산을 실제로 쓴 바우처만 — 패널이 "적용 후 잔여"를 보여주는 데 쓴다 */
   budgets: PatternBudgetStatus[];
+  /** 소프트 일일 한도(활동지원 12h·방문형 8h) 초과 — **막지 않고 알리기만** 한다. */
+  softLimitHits: SoftDailyLimitHit[];
 }
 
 interface Candidate {
@@ -176,6 +182,7 @@ export function buildPatternBudgetPlan(input: PatternBudgetPlanInput): PatternBu
   const planned = [...existingSchedules];
   const annualPool = [...careCoachAnnualSchedules];
   const shifts: PlannedPatternShift[] = [];
+  const softLimitHits: SoftDailyLimitHit[] = [];
 
   for (const { pattern, date } of candidates) {
     const plan = plans.get(pattern.id);
@@ -241,6 +248,14 @@ export function buildPatternBudgetPlan(input: PatternBudgetPlanInput): PatternBu
       }
     }
 
+    // 적용은 하되 초과는 알린다 — 소프트 한도는 차단 조건이 아니다.
+    const softHit = checkSoftDailyLimit(
+      { date, service: pattern.service, workerId: pattern.workerId, clientId: pattern.clientId },
+      calc.effectiveHours,
+      planned,
+    );
+    if (softHit) softLimitHits.push(softHit);
+
     plan.okDates.push(date);
     shifts.push({ pattern, date, hours: calc.effectiveHours, bonusHours: calc.bonusHours });
     const plannedShift: Schedule = {
@@ -264,5 +279,6 @@ export function buildPatternBudgetPlan(input: PatternBudgetPlanInput): PatternBu
       .map(({ clientId, clientName, kind, label, unit, remainingBefore, remaining }) => ({
         clientId, clientName, kind, label, unit, remainingBefore, remainingAfter: remaining,
       })),
+    softLimitHits,
   };
 }

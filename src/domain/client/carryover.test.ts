@@ -74,17 +74,105 @@ describe("calcActiveSupportCarryover", () => {
     expect(carryover).toBe(0);
   });
 
-  it("returns the initial carryover at the start month regardless of year", () => {
+  it("seeds the initial carryover at the start month of the configured start year", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 10, 활동지원InitialCarryover: 7 },
+      {
+        ...baseClient,
+        활동지원CarryoverStartMonth: 10,
+        활동지원CarryoverStartYear: 2025,
+        활동지원InitialCarryover: 7,
+      },
       [schedule({ date: "2025-09-10", service: "활동지원", hours: 5 })],
       2025,
       10,
     );
 
-    // 시작월이면 누적 없이 초기값만 반환
+    // 시작 연도의 시작월이면 누적 없이 초기값만 반환
+    expect(carryover).toBe(7);
+  });
+
+  it("does NOT re-seed the initial carryover in later years — it accumulates from January", () => {
+    // 시작 연도 2025. 2026년 10월(같은 시작월)을 조회하면 초기값 7이 아니라
+    // 2026년 1월 0에서 9월까지 쌓인 실제 잔여여야 한다.
+    // 월배정 40h, 1~9월에 매달 40h를 그대로 쓰면 잔여는 0으로 유지된다.
+    const used = Array.from({ length: 9 }, (_, index) =>
+      schedule({
+        id: `s-${index}`,
+        date: `2026-${String(index + 1).padStart(2, "0")}-05`,
+        service: "활동지원",
+        hours: 40,
+      }),
+    );
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      {
+        ...baseClient,
+        활동지원CarryoverStartMonth: 10,
+        활동지원CarryoverStartYear: 2025,
+        활동지원InitialCarryover: 7,
+      },
+      used,
+      2026,
+      10,
+    );
+
+    expect(carryover).toBe(0);
+  });
+
+  it("accumulates real remainder in later years instead of the initial seed", () => {
+    // 같은 설정에서 2026년 1~9월에 매달 30h만 쓰면 달마다 10h가 남아 9개월 누적 90h.
+    const used = Array.from({ length: 9 }, (_, index) =>
+      schedule({
+        id: `s-${index}`,
+        date: `2026-${String(index + 1).padStart(2, "0")}-05`,
+        service: "활동지원",
+        hours: 30,
+      }),
+    );
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      {
+        ...baseClient,
+        활동지원CarryoverStartMonth: 10,
+        활동지원CarryoverStartYear: 2025,
+        활동지원InitialCarryover: 7,
+      },
+      used,
+      2026,
+      10,
+    );
+
+    expect(carryover).toBe(90);
+  });
+
+  it("keeps January-through-start-month accumulation after the start month in later years", () => {
+    const client = {
+      ...baseClient,
+      활동지원CarryoverStartMonth: 8,
+      활동지원CarryoverStartYear: 2026,
+      활동지원InitialCarryover: 20,
+    };
+    expect(calcActiveSupportCarryover("client-1", 10, client, [], 2026, 9)).toBe(30);
+    expect(calcActiveSupportCarryover("client-1", 10, client, [], 2027, 8)).toBe(70);
+    expect(calcActiveSupportCarryover("client-1", 10, client, [], 2027, 9)).toBe(80);
+  });
+
+  it("falls back to seeding every year when the start year is not configured (legacy docs)", () => {
+    // ⚠️ 기존 대상자 문서에는 시작 연도가 없다. 조용히 0으로 만들면 아무도 모르게
+    //    이월이 줄어들므로 종전 동작(매년 시드)을 유지하고, 편집 화면이 경고로 알린다.
+    const carryover = calcActiveSupportCarryover(
+      "client-1",
+      40,
+      { ...baseClient, 활동지원CarryoverStartMonth: 10, 활동지원InitialCarryover: 7 },
+      [schedule({ date: "2026-05-10", service: "활동지원", hours: 40 })],
+      2030,
+      10,
+    );
+
     expect(carryover).toBe(7);
   });
 

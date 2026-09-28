@@ -217,3 +217,42 @@ describe("buildVoucherFillPlan — 돌봄코치 월 60h 미만(캡=59h) 제한",
     expect(cc.remaining).toBe(51);
   });
 });
+
+describe("buildVoucherFillPlan — 소프트 일일 한도", () => {
+  it("제안은 그대로 두고 활동지원 12시간 초과만 보고한다", () => {
+    const plan = buildVoucherFillPlan(
+      baseInput({
+        clients: [client({ serviceLimits: { 활동지원: 400 } })],
+        // 6/5 새벽 8h가 이미 있고, 과거 이력이 금요일 09:00~20:00(11h)을 제안한다 → 19h.
+        currentSchedules: [
+          schedule({ id: "cur1", date: "2026-06-05", startTime: "00:00", endTime: "08:00", hours: 8 }),
+        ],
+        historySchedules: [
+          schedule({ id: "h1", date: "2026-05-01", startTime: "09:00", endTime: "20:00" }),
+          schedule({ id: "h2", date: "2026-05-08", startTime: "09:00", endTime: "20:00" }),
+        ],
+      }),
+    );
+
+    expect(plan.additions.some((item) => item.date === "2026-06-05")).toBe(true);
+    expect(plan.softLimitHits).toContainEqual({
+      date: "2026-06-05", service: "활동지원", limitHours: 12, totalHours: 19,
+    });
+  });
+
+  it("한도 안이면 아무것도 보고하지 않는다", () => {
+    const plan = buildVoucherFillPlan(
+      baseInput({
+        clients: [client({ serviceLimits: { 활동지원: 40 } })],
+        currentSchedules: [schedule({ id: "cur1", date: "2026-06-01" })],
+        historySchedules: [
+          schedule({ id: "h1", date: "2026-05-01", startTime: "14:00", endTime: "16:00" }),
+          schedule({ id: "h2", date: "2026-05-08", startTime: "14:00", endTime: "16:00" }),
+        ],
+      }),
+    );
+
+    expect(plan.additions.length).toBeGreaterThan(0);
+    expect(plan.softLimitHits).toEqual([]);
+  });
+});

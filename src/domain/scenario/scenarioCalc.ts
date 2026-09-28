@@ -46,8 +46,13 @@ export function recomputeScenarioSnapshot(
       },
       holidaySet,
     );
+    // 배분에 없는 근무는 **자체 가산**으로 돌아간다(0이 아니다). 공백(미배정)이 그 경우다 —
+    // 캡 그룹은 근무자별이라 공백을 넣으면 대상자가 달라도 한 덩어리가 되므로 제외하는데,
+    // 0으로 폴백하면 미리보기에서 가산이 통째로 사라진다. 서버 저장 경로와 자부담 명세서는
+    // 둘 다 calcWork의 자체 가산을 그대로 둔다.
+    // ⚠️ 실제 근무자가 캡을 다 써서 0을 받은 경우는 Map에 0이 들어 있으므로 폴백하지 않는다.
     const bonusMinutes = isTypeABonusService(it.service)
-      ? (allocated.get(it.id) ?? 0)
+      ? (allocated.get(it.id) ?? calc.bonusMinutes)
       : calc.bonusMinutes;
     const bonusHours = bonusMinutes / 60;
     const base: ScenarioSchedule = { ...it, hours: calc.effectiveHours };

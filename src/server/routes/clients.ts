@@ -4,9 +4,11 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { FieldValue, type DocumentData } from "@/server/firebase/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { queueClientDirectoryUpdate } from "@/server/directory/clientDirectory";
+import { queueReportSourceBumps } from "@/server/cache/reportCache";
 import { buildClientAuditLog } from "@/domain/audit/auditLog";
 import {
   applyClientMutationForAudit,
+  assertClientCarryoverYear,
   assertClientBatchSize,
   assertClientMutationAllowed,
   assertStaffCanMutateClient,
@@ -32,6 +34,7 @@ function buildCreatePayload(data: Partial<Client>, now: string): Omit<Client, "i
     ...(data.serviceLimits !== undefined && { serviceLimits: data.serviceLimits }),
     ...(data.활동지원Voucher !== undefined && { 활동지원Voucher: data.활동지원Voucher }),
     ...(data.활동지원CarryoverStartMonth !== undefined && { 활동지원CarryoverStartMonth: data.활동지원CarryoverStartMonth }),
+    ...(data.활동지원CarryoverStartYear !== undefined && { 활동지원CarryoverStartYear: data.활동지원CarryoverStartYear }),
     ...(data.활동지원InitialCarryover !== undefined && { 활동지원InitialCarryover: data.활동지원InitialCarryover }),
     ...(data.활동지원명절추가시간 !== undefined && { 활동지원명절추가시간: data.활동지원명절추가시간 }),
     ...(data.주간활동ExtendedHours !== undefined && { 주간활동ExtendedHours: data.주간활동ExtendedHours }),
@@ -80,6 +83,7 @@ export async function POST(request: NextRequest) {
       for (const item of items) {
         if (!item.id) {
           if (editor.role !== "admin") throw new Error("admin-required");
+          assertClientCarryoverYear(undefined, item.data, item.deleteFields);
           const ref = db.collection("clients").doc();
           const payload = buildCreatePayload(item.data, now);
           const client = { id: ref.id, ...payload };
@@ -97,6 +101,7 @@ export async function POST(request: NextRequest) {
         const ref = db.collection("clients").doc(item.id);
         const existing = existingById.get(item.id);
         assertStaffCanMutateClient(editor, existing);
+        assertClientCarryoverYear(existing, item.data, item.deleteFields);
         const payload = {
           ...withDeleteSentinels(item.data, item.deleteFields),
           updatedAt: now,
@@ -105,6 +110,9 @@ export async function POST(request: NextRequest) {
         const client = applyClientMutationForAudit(existing, ref.id, item.data, item.deleteFields);
         // 이름·팀·활성 상태가 바뀌면 검색 결과도 함께 바뀌어야 한다.
         queueClientDirectoryUpdate(transaction, db, ref.id, client, now);
+        if (existing?.name !== client.name) {
+          queueReportSourceBumps(transaction, db, "clientNames", ["all"], now);
+        }
         transaction.set(db.collection("auditLogs").doc(), buildClientAuditLog({
           action: "client.update",
           actor: editor,

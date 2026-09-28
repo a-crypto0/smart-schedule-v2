@@ -5,7 +5,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
+import { buildClientNameMap, resolveClientName } from "@/domain/client/clientName";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import {
+  checkSoftDailyLimit,
+  describeSoftDailyLimitHits,
+  type SoftDailyLimitHit,
+} from "@/domain/schedule/dailyLimitWarning";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesByDateRangeForUser, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
@@ -103,13 +109,45 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   );
 
   // 대상자별 생성 예정 건수 (미리보기)
+  // ⚠️ 이름이 아니라 **id로 묶는다.** `clientName`은 근무 문서에 복사 저장돼 개명 전후가
+  // 섞이므로, 이름으로 묶으면 한 대상자가 두 행으로 쪼개져 "누구 근무를 몇 건 복사하는가"가
+  // 틀리게 보인다. 표시 이름은 대상자 문서의 현재 이름을 쓰고, 문서가 없으면(비활성·담당 밖)
+  // 저장된 복사본으로 폴백한다.
   const perClient = useMemo(() => {
-    const counts = new Map<string, number>();
+    const nameById = buildClientNameMap(clients);
+    const counts = new Map<string, { id: string; name: string; count: number }>();
     for (const { source } of plan.items) {
-      counts.set(source.clientName, (counts.get(source.clientName) ?? 0) + 1);
+      const name = resolveClientName(source.clientId, source.clientName, nameById);
+      const entry = counts.get(source.clientId);
+      if (entry) entry.count += 1;
+      else counts.set(source.clientId, { id: source.clientId, name, count: 1 });
     }
-    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], "ko"));
-  }, [plan.items]);
+    return [...counts.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  }, [plan.items, clients]);
+
+  // 소프트 일일 한도(활동지원 12h·방문형 8h) — 복사를 막지 않고 건수만 미리 알린다.
+  // 누계에는 이번 달 기존 근무와 이 배치에서 앞서 복사된 건이 함께 들어간다.
+  const softLimitHits = useMemo(() => {
+    const hits: SoftDailyLimitHit[] = [];
+    const running = [...validationSchedules];
+    for (const { source, targetDate } of plan.items) {
+      const calc = calcWork(
+        {
+          date: targetDate,
+          startTime: source.startTime,
+          endTime: source.endTime,
+          service: source.service,
+          isOvernightEnd: source.isOvernightEnd ?? false,
+        },
+        holidaySet,
+      );
+      const hit = checkSoftDailyLimit({ ...source, date: targetDate }, calc.effectiveHours, running);
+      if (hit) hits.push(hit);
+      running.push({ ...source, id: `planned-copy-${source.id}-${targetDate}`, date: targetDate, hours: calc.effectiveHours });
+    }
+    return hits;
+  }, [plan.items, validationSchedules, holidaySet]);
+
 
   const handleApply = async () => {
     if (plan.items.length === 0) { toast.error("복사할 수 있는 근무가 없습니다."); return; }
@@ -231,8 +269,9 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           </p>
         ) : (
           <div className="rounded-lg border border-gray-200 divide-y">
-            {perClient.map(([name, count]) => (
-              <div key={name} className="flex items-center justify-between px-3 py-2 text-sm">
+            {perClient.map(({ id, name, count }) => (
+              <div key={id} className="flex items-center justify-between px-3 py-2 text-sm">
+
                 <span className="text-gray-800">{name}</span>
                 <span className="text-green-600 font-medium">{count}건</span>
               </div>
@@ -250,6 +289,12 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           {plan.conflicts.length > 0 && <span>겹침 건너뜀: <strong className="text-red-500">{plan.conflicts.length}건</strong></span>}
           {plan.dropped.length > 0 && <span>날짜 없음/공휴일: <strong className="text-gray-500">{plan.dropped.length}건</strong></span>}
         </div>
+        {softLimitHits.length > 0 && (
+          <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800" role="status">
+            ⚠️ {describeSoftDailyLimitHits(softLimitHits)} — 막지는 않습니다. 복사 전에 확인해 주세요.
+          </p>
+        )}
+
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
           <Button size="sm" onClick={handleApply} disabled={loading || applying || plan.items.length === 0} className="flex-1">
