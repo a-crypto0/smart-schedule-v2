@@ -13,6 +13,7 @@
 // 전부 길어지는 것을 막는다.
 
 import { splitAtMidnight } from "@/domain/schedule/timeMath";
+import { isScheduleLearningSource } from "@/domain/schedule/scheduleValidation";
 import type { Client, Pattern, Schedule } from "@/types";
 
 /** 유추에 쓸 최소 표본 수 — 1건짜리 우연을 습관으로 오해하지 않기 위한 값은 아니고,
@@ -61,7 +62,7 @@ export function inferSessionMinutes(
 
   // ② 과거 이력 — 공휴일 자동 카운트(시니어)는 근무가 아니라 제외한다.
   const historyMinutes = history
-    .filter((schedule) => schedule.clientId === clientId && !schedule.isPublicHolidaySession)
+    .filter((schedule) => schedule.clientId === clientId && isScheduleLearningSource(schedule))
     .map(durationMinutes)
     .filter((minutes) => minutes > 0);
   if (historyMinutes.length >= MIN_SAMPLES) return medianMinutes(historyMinutes);

@@ -27,6 +27,7 @@ import {
 import { inferSessionMinutes } from "@/domain/schedule/sessionLength";
 import { isWorkerAvailable } from "@/domain/schedule/availability";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
+import { mergeAnnualUsageContext } from "@/domain/schedule/monthlyUsage";
 import { weekKey } from "@/domain/coach/coachAutoRoster";
 import {
   computeVouchers,
@@ -188,7 +189,8 @@ function runStage(args: RunArgs): AutoRosterStage {
   const planned: Schedule[] = [...input.existingSchedules];
   const workerAxis: WorkerAxisShift[] = [...input.workerAxisShifts];
   const weeklyMinutes = buildWorkerWeeklyMinutes(input.workerAxisShifts);
-  const careCoachAnnual: Schedule[] = [...input.historySchedules, ...input.existingSchedules];
+  const careCoachAnnual: Schedule[] = mergeAnnualUsageContext(input.historySchedules, input.existingSchedules);
+  const learningSchedules = [...input.historySchedules, ...input.existingSchedules];
 
   const additions: PlannedItem[] = [];
   const skipped: SkippedItem[] = [];
@@ -206,7 +208,7 @@ function runStage(args: RunArgs): AutoRosterStage {
     const candidates = buildClientCandidates({
       client,
       patterns: clientPatterns,
-      historySchedules: input.historySchedules,
+      historySchedules: learningSchedules,
       year: input.year,
       month: input.month,
       holidaySet: input.holidaySet,
@@ -217,7 +219,7 @@ function runStage(args: RunArgs): AutoRosterStage {
     // 신규 대상자인데 1회 이용시간을 정할 근거가 아예 없으면 그 사실을 알린다.
     if (candidates.length === 0 && clientPatterns.length === 0) {
       const sessionMinutes = inferSessionMinutes(
-        client.id, input.patterns, input.historySchedules, client,
+        client.id, input.patterns, learningSchedules, client,
       );
       const reason: SkipReason = sessionMinutes === undefined
         ? "no-session-length"

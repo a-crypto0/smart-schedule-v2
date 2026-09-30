@@ -170,7 +170,8 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
 
   const monthPrefix = buildMonthPrefix(year, month);
   const isAdjusted = buildAdjustmentChecker(patterns, year, month, holidaySet);
-  const allTemplates = extractAdjustmentTemplates(historySchedules, patterns);
+  // 과거 사용량은 합계일 수 있다. 학습 검증을 통과한 실제 근무만 쓰며 이번 달 조정도 재사용한다.
+  const allTemplates = extractAdjustmentTemplates([...historySchedules, ...currentSchedules], patterns);
 
   const additions: Array<Omit<Schedule, "id">> = [];
   const conversions: ServiceConversion[] = [];

@@ -9,8 +9,9 @@ import {
   isValidFirestoreDocumentId,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
-import type { ScheduleWriteInput } from "@/types";
+import type { Schedule, ScheduleWriteInput } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
+import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 
 export function validateScheduleInput(value: unknown): ScheduleWriteInput {
   const item = value as Partial<ScheduleWriteInput>;
@@ -48,4 +49,16 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
     note: item.note,
     ...(item.isOvernightEnd && { isOvernightEnd: true }),
   };
+}
+
+/** 월별 사용량 합계에는 인력·실제 시각이 없다. 배정 계산에만 쓰고 근무 학습에서 제외한다. */
+export function isScheduleLearningSource(schedule: Schedule): boolean {
+  if (schedule.isPublicHolidaySession || isVacantWorkerId(schedule.workerId)) return false;
+  try {
+    // 메모는 학습 근거가 아니다. 메모가 없던 옛 근무도 인력·날짜·시간이 유효하면 쓴다.
+    validateScheduleInput({ ...schedule, note: "" });
+    return true;
+  } catch {
+    return false;
+  }
 }

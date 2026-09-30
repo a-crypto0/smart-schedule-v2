@@ -7,6 +7,7 @@
 //     (extractAdjustmentTemplates) → 잔여 시간을 그 조정 방식대로 제안.
 
 import { getPatternDates } from "@/domain/voucher/patternApply";
+import { isScheduleLearningSource } from "@/domain/schedule/scheduleValidation";
 import type { Pattern, Schedule } from "@/types";
 
 export interface PatternSlot {
@@ -141,7 +142,7 @@ export function extractAdjustmentTemplates(
   const templates = new Map<string, AdjustmentTemplate>();
   for (const s of historySchedules) {
     if (!clientsWithPattern.has(s.clientId)) continue;
-    if (s.isPublicHolidaySession) continue; // 시니어 공휴일 자동 카운트는 근무 아님
+    if (!isScheduleLearningSource(s)) continue;
     const dow = dayOfWeekOf(s.date);
     const key = [
       s.clientId,

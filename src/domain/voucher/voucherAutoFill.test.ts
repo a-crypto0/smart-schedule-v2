@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildVoucherFillPlan, type VoucherFillInput } from "@/domain/voucher/voucherAutoFill";
 import type { Client, Pattern, Schedule } from "@/types";
+import { monthlyUsageToSchedules } from "@/domain/schedule/monthlyUsage";
+import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
 
 const client = (over: Partial<Client>): Client => ({
   id: "c1",
@@ -61,6 +63,25 @@ const baseInput = (over: Partial<VoucherFillInput>): VoucherFillInput => ({
 });
 
 describe("buildVoucherFillPlan — 활동지원 시간", () => {
+  it("사용량 요약을 학습해 빈 지원인력의 00시 근무를 제안하지 않는다", () => {
+    const plan = buildVoucherFillPlan(baseInput({
+      clients: [client({ serviceLimits: { 활동지원: 40 } })],
+      historySchedules: monthlyUsageToSchedules([{ clientId: "c1", service: "활동지원", month: "2026-05", hours: 18, bonusHours: 2 }]),
+    }));
+    expect(plan.additions).toEqual([]);
+    expect(plan.byClient[0].noHistory).toBe(true);
+  });
+
+  it("사용량 요약과 함께 실제 이번 달 조정을 재사용하고 API에 저장 가능한 근무만 만든다", () => {
+    const plan = buildVoucherFillPlan(baseInput({
+      clients: [client({ serviceLimits: { 활동지원: 40 } })],
+      historySchedules: monthlyUsageToSchedules([{ clientId: "c1", service: "활동지원", month: "2026-05", hours: 18, bonusHours: 2 }]),
+      currentSchedules: [schedule({ date: "2026-06-05", startTime: "14:00", endTime: "16:00", hours: 2 })],
+    }));
+    expect(plan.additions.map((item) => item.date)).toEqual(["2026-06-12", "2026-06-19", "2026-06-26"]);
+    expect(plan.additions.every((item) => validateScheduleInput(item).workerId === "w1")).toBe(true);
+  });
+
   it("월말 익일 근무의 실근무와 가산을 자정 이후 몫만 익월 사용량에 반영한다", () => {
     const plan = buildVoucherFillPlan(
       baseInput({

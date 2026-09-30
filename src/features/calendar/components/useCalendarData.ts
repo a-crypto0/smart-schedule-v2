@@ -233,6 +233,7 @@ export function useCalendarData(
     activePatterns,
     schedulesLoaded,
     historicalSchedules,
+    historicalLoading: !!user && loadHistorical && historicalLoadedFor !== historicalCacheKey(user, year, month),
     historicalLoadFailed,
     visibleClientScope,
   };

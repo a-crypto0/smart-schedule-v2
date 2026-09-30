@@ -1,0 +1,37 @@
+# AI 근무표 조정
+
+- 버전: 1.0.0
+- 상태: 구현 완료, CI 검증 중
+- 사용자 요청: “수요일 돌봄코치를 늘려줘”처럼 자연어 지시로 근무표 조정안을 작성한다.
+
+## 범위와 흐름
+
+자동 생성 화면의 요청 입력 → 인증된 `/api/ai/parse-roster` → 기존 Anthropic 연동으로 지시 구조화 → 도메인 조정 계획 → 변경 전후·제외 이유 검토 → 새 창 시나리오 → 기존 실제 반영.
+
+AI는 대상자·지원인력 후보 id, 서비스, 날짜 표현, 작업, 시간만 해석한다. 실제 날짜·겹침·근무 가능 시간·주간 시간·월/연간 바우처 검증은 코드가 처리한다. 원문과 모델 출력은 근무로 직접 저장되지 않는다.
+
+## 계약
+
+- `RosterInstruction`: `clientId`, `workerId`(없으면 null), `service`, `dates: DateSpec[]`, `action: add | extend | setTime | remove`, `startTime/endTime/extraMinutes`(없으면 null), `sourceText`.
+- `RosterInstructionResult`: `instructions`, `clarification`(불명확한 요청의 안내).
+- `AiRosterAdjustmentPlan`: 선택 대상자의 월 `snapshot`, `changes`(전후 근무·원문), `skipped`(날짜·사유), `softLimitHits`.
+- 시작·종료를 명시한 추가/시간 변경, 종료 시간을 분 단위로 연장, 요청한 근무 삭제를 지원한다. 연장량 미지정은 필요한 정보를 안내한다.
+- 결과는 현재 선택 대상자 범위로 제한한다. 동명이인·미지정 대상자(복수 선택)는 추측하지 않는다.
+
+## 담당 파일
+
+- 도메인: `domain/schedule/rosterInstruction.ts`, `aiRosterAdjustment.ts`.
+- 서버: `server/routes/ai/parse-roster.ts`; 서비스: `services/ai-roster.service.ts`.
+- 화면: `features/calendar/components/AiRosterRequestBox.tsx`, `AutoRosterPanel.tsx`.
+
+## 비용과 저장
+
+명시적으로 요청할 때만 AI 1회 호출(입력 2,000자·최대 지시 10건·사용자당 분당 5회). 기존 인증·레이트리밋을 사용하고 전체 근무 원본을 모델에 보내지 않는다. 모델에 보낼 선택 대상자·지원인력 후보 이름은 입력 화면에 안내한다. 키 미설정 시 기존 자동 생성이 계속 동작한다.
+
+월별 사용량 합계는 잔여 계산에만 쓰며 학습에서 제외한다. 실제 이번 달 근무·패턴을 사용해 과거 원본 추가 읽기를 만들지 않는다. 시나리오에는 원본 갱신 시각과 대상자 범위를 저장한다.
+
+겹침과 월 경계 주간 합계는 관련 인력의 전월·당월·다음 달 월 캐시 API를 조회한다(기관 전체 조회 없음). 패널 안의 동일 요청은 30초 재사용한다. 연간 한도는 월 귀속 요약과 경계 원본을 중복하지 않고 자정 이후의 미포함 몫만 더한다. 시나리오 가산 재계산은 선택하지 않은 대상자의 실제 근무도 공유 캡에 포함한다.
+
+## 완료 기준
+
+합계를 입력해도 미배정 근무가 생성되지 않음. 수요일 돌봄코치 연장 요청의 가능한 날짜만 변경되고 한도·겹침 위반은 제외됨. 잘못된 모델 출력·권한·키 미설정·API 오류 처리. 시나리오 원본 범위 보존. 전체 CI 통과.
