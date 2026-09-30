@@ -14,7 +14,7 @@ import { useCalendarExport } from "./useCalendarExport";
 import { useCalendarPanels } from "./useCalendarPanels";
 import { useCalendarViewModel } from "./useCalendarViewModel";
 import { useCalendarSelection } from "./useCalendarSelection";
-import { useScenarioActions } from "./useScenarioActions";
+import { useScenarioWindows } from "./useScenarioWindows";
 import { useMonthDelete } from "./useMonthDelete";
 import { DateActionMenu } from "./DateActionMenu";
 import { CalendarEditModals } from "./CalendarEditModals";
@@ -316,53 +316,13 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
     monthPrefix, year, month, printTimeOnly, printTitleName, holidaySet, holidays,
   });
 
-  // 시나리오 만들기·나가기·실제 반영 — useScenarioActions로 분리(동작 불변).
   const {
     applyingScenario, promoteScope, scenarioSourceSchedules,
-    handleExitScenario, handleCreateScenario, handleScenarioPromote,
-  } = useScenarioActions({
+    handleExitScenario, handleScenarioPromote, createScenarioWindow, openSavedScenarioWindow,
+  } = useScenarioWindows({
     scenario, user, clients, schedules, schedulesLoaded, monthPrefix, selectedClientIds,
-    closeComparePanel, closeApplyModal, closeScenarioPanel,
+    closeComparePanel, closeApplyModal, closeScenarioPanel, currentDate,
   });
-
-  const scenarioWindowUrl = useCallback((id: string, clientIds: string[]) => {
-    const url = new URL("/calendar", window.location.origin);
-    url.searchParams.set("date", format(currentDate, "yyyy-MM-dd"));
-    url.searchParams.set("scenario", id);
-    if (clientIds.length > 0) url.searchParams.set("clients", [...new Set(clientIds)].join(","));
-    return url.toString();
-  }, [currentDate]);
-
-  const openSavedScenarioWindow = useCallback((id: string) => {
-    const saved = scenario.scenarios.find((item) => item.id === id);
-    if (!saved) { toast.error("시나리오를 찾을 수 없습니다."); return; }
-    const clientIds = [
-      ...(saved.scopeClientIds ?? []),
-      ...saved.snapshot.map((item) => item.clientId),
-      ...(saved.baseline?.map((item) => item.clientId) ?? []),
-    ];
-    const popup = window.open(scenarioWindowUrl(id, clientIds), "_blank", "popup,width=1200,height=850");
-    if (!popup) { toast.error("새 창이 차단되었습니다. 브라우저에서 팝업을 허용해주세요."); return; }
-    popup.opener = null;
-    closeScenarioPanel();
-  }, [scenario.scenarios, scenarioWindowUrl, closeScenarioPanel]);
-
-  const createScenarioWindow = useCallback(async (name: string) => {
-    // 저장 API가 끝난 뒤 창을 열면 브라우저가 팝업으로 차단할 수 있다.
-    const popup = window.open("about:blank", "_blank", "popup,width=1200,height=850");
-    if (popup) {
-      popup.opener = null;
-      popup.document.title = "시나리오 준비 중";
-      popup.document.body.textContent = "시나리오를 만드는 중입니다…";
-    }
-    const id = await handleCreateScenario(name);
-    if (!id) { popup?.close(); return; }
-    if (!popup) {
-      toast.error("시나리오는 저장됐지만 새 창이 차단되었습니다. 목록에서 ‘열기’를 눌러주세요.");
-      return;
-    }
-    popup.location.href = scenarioWindowUrl(id, selectedClientIds);
-  }, [handleCreateScenario, scenarioWindowUrl, selectedClientIds]);
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
