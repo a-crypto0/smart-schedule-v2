@@ -90,7 +90,8 @@ test("달력 툴바에서 인쇄·현황 등 컨트롤이 보인다", async ({ p
   // 현황은 Tier1 상시 노출, 인쇄는 "더보기" 오버플로 메뉴로 이동 — 메뉴를 열면 보인다.
   await expect(page.getByRole("button", { name: "현황" })).toBeVisible();
   await page.getByRole("button", { name: "더보기" }).click();
-  await expect(page.getByRole("menuitem", { name: "인쇄" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "인쇄 · 현재 달력" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "인쇄 · 엑셀식 근무표" })).toBeVisible();
   await expectNoAppError(page);
 });
 
