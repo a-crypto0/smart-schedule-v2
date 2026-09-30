@@ -126,15 +126,16 @@ export function useScenarioEditor(params: {
     setStatus("idle");
   }, [flush]);
 
-  const createScenario = useCallback(async (name: string, sourceSchedules: Schedule[]) => {
+  const createScenario = useCallback(async (name: string, sourceSchedules: Schedule[], activate = true, scopeClientIds: string[] = []) => {
     const snapshot = recomputeScenarioSnapshot(
       sourceSchedules.map((s) => ({ ...s, id: crypto.randomUUID() } as ScenarioSchedule)),
       holidaySet,
     );
     setStatus("saving");
     try {
-      const id = await saveScenario({ name, year, month, snapshot });
-      setSession({ id, name, snapshot });
+      const baseline = sourceSchedules.map(({ id, clientId, updatedAt }) => ({ id, clientId, updatedAt: updatedAt ?? "" }));
+      const id = await saveScenario({ name, year, month, snapshot, baseline, scopeClientIds });
+      if (activate) setSession({ id, name, snapshot });
       setStatus("saved");
       return id;
     } catch (error) {

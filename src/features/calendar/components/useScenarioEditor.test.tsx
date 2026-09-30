@@ -112,6 +112,33 @@ afterEach(() => {
 });
 
 describe("useScenarioEditor — 디바운스 저장 유실 방지", () => {
+  it("새 창에서 열 시나리오는 원본 창을 편집 모드로 바꾸지 않고 복제 범위를 기록한다", async () => {
+    const { captured, view } = renderHook();
+    await act(async () => {
+      await captured.current!.createScenario("새 창 시나리오", [{
+        ...SNAPSHOT_ROW, id: "live-1", updatedAt: "2026-08-01T00:00:00.000Z",
+      }], false, ["c1"]);
+    });
+    expect(captured.current!.isActive).toBe(false);
+    expect(saveScenario.mock.calls[0][0]).toMatchObject({
+      baseline: [{ id: "live-1", clientId: "c1", updatedAt: "2026-08-01T00:00:00.000Z" }],
+      scopeClientIds: ["c1"],
+    });
+    view.unmount();
+  });
+
+  it("근무가 없는 대상자도 새 창에서 편집할 수 있도록 선택 범위를 저장한다", async () => {
+    const { captured, view } = renderHook();
+    await act(async () => {
+      await captured.current!.createScenario("빈 달", [], false, ["c-empty"]);
+    });
+    expect(captured.current!.isActive).toBe(false);
+    expect(saveScenario.mock.calls[0][0]).toMatchObject({
+      snapshot: [], baseline: [], scopeClientIds: ["c-empty"],
+    });
+    view.unmount();
+  });
+
   it("디바운스가 끝나기 전에 언마운트되면 대기 중인 편집을 저장한다", async () => {
     const { captured, view } = renderHook();
     await openAndEdit(captured);

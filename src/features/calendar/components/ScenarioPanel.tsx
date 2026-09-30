@@ -80,7 +80,7 @@ export function ScenarioPanel({
           />
           <p className="text-xs text-gray-500">
             {canCreate
-              ? `현재 필터의 실제 근무 ${sourceCount}건을 복사합니다.`
+              ? `선택한 대상자의 이번 달 실제 근무 ${sourceCount}건을 모두 복사합니다.`
               : "먼저 위 ‘대상자’ 필터에서 대상자를 선택하세요."}
           </p>
           <Button size="sm" onClick={handleCreate} disabled={creating || !canCreate || newName.trim().length === 0} className="w-full">

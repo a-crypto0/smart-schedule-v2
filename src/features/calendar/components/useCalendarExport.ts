@@ -6,7 +6,7 @@
 "use client";
 import { useCallback } from "react";
 import toast from "react-hot-toast";
-import type { HouseCoachShift, Schedule } from "@/types";
+import type { Holiday, HouseCoachShift, Schedule } from "@/types";
 
 interface Options {
   filteredSchedules: Schedule[];
@@ -18,10 +18,14 @@ interface Options {
   month: number;
   /** 대상자가 1명뿐이면 인쇄 시 이름을 숨기고 시간만 크게 표시한다. */
   printTimeOnly: boolean;
+  printTitleName?: string;
+  holidaySet: Set<string>;
+  holidays: Holiday[];
 }
 
 export function useCalendarExport({
   filteredSchedules, filteredCoachShifts, coachLayerOn, monthPrefix, year, month, printTimeOnly,
+  printTitleName, holidaySet, holidays,
 }: Options) {
   // 근무표 CSV 내보내기 — 화면에 보이는(현재 월+필터) 근무를 엑셀용 CSV로 다운로드
   const handleCsvExport = useCallback(async () => {
@@ -44,7 +48,11 @@ export function useCalendarExport({
     toast.success("근무표 파일을 내려받았습니다. 엑셀에서 열 수 있습니다.");
   }, [filteredSchedules, filteredCoachShifts, coachLayerOn, monthPrefix, year, month]);
 
-  const handlePrintExport = useCallback(async () => {
+  const handlePrintExport = useCallback(async (format: "calendar" | "legacy") => {
+    if (format === "legacy" && !filteredSchedules.some((schedule) => schedule.date.startsWith(monthPrefix) && !schedule.isPublicHolidaySession)) {
+      toast.error("인쇄할 지원인력 근무가 없습니다. 현재 필터를 확인해주세요.");
+      return;
+    }
     // window.open must be called synchronously (before any await) to avoid popup blockers
     const printWin = window.open("", "_blank", "width=1280,height=900");
     if (!printWin) {
@@ -53,15 +61,20 @@ export function useCalendarExport({
     }
     const toastId = toast.loading("인쇄 준비 중...");
     try {
-      const { buildAndPrintCalendar } = await import("@/features/calendar/components/helpers/calendar-print");
-      await buildAndPrintCalendar(printWin, "calendar-printable", year, month, printTimeOnly);
+      if (format === "legacy") {
+        const { buildAndPrintLegacyCalendar } = await import("@/features/calendar/components/helpers/calendar-legacy-print");
+        buildAndPrintLegacyCalendar(printWin, filteredSchedules, year, month, printTitleName, holidaySet, holidays);
+      } else {
+        const { buildAndPrintCalendar } = await import("@/features/calendar/components/helpers/calendar-print");
+        await buildAndPrintCalendar(printWin, "calendar-printable", year, month, printTimeOnly);
+      }
       toast.success("인쇄 창이 열렸습니다.", { id: toastId });
     } catch (e) {
       console.error(e);
       toast.error("오류가 발생했습니다.", { id: toastId });
       printWin.close();
     }
-  }, [year, month, printTimeOnly]);
+  }, [year, month, monthPrefix, printTimeOnly, filteredSchedules, printTitleName, holidaySet, holidays]);
 
   return { handleCsvExport, handlePrintExport };
 }

@@ -19,6 +19,10 @@ export interface ScheduleScenario {
   year: number;
   month: number; // 1-based
   snapshot: ScenarioSchedule[];
+  /** 복제 당시 선택한 대상자. 근무가 0건인 대상자도 새 창에서 편집 가능해야 한다. */
+  scopeClientIds?: string[];
+  /** 복제 당시 실제 근무 문서와 갱신 시각. 이 목록 밖의 근무는 삭제하지 않는다. */
+  baseline?: { id: string; clientId: string; updatedAt: string }[];
   ownerId: string;
   createdBy: string;
   updatedBy: string;
@@ -37,4 +41,6 @@ export interface ScenarioWriteInput {
   year: number;
   month: number;
   snapshot: ScenarioSchedule[];
+  scopeClientIds?: string[];
+  baseline?: { id: string; clientId: string; updatedAt: string }[];
 }

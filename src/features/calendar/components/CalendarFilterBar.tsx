@@ -31,6 +31,8 @@ interface CalendarFilterBarProps {
   clientSelectAllLabel: string;
   isWorkerOnly: boolean;
   canFilterWorkers: boolean;
+  /** 기존 인력 디렉터리에서 1명을 찾아 타 팀 월 근무를 읽기 전용으로 열람. */
+  onOpenWorkerSchedule?: () => void;
   /** 주면 대상자 목록을 서버 검색으로 받는다(전체 명단을 가질 수 없는 역할). */
   onSearchClients?: (query: string) => Promise<FilterItem[]>;
   showLegend: boolean;
@@ -59,6 +61,7 @@ export function CalendarFilterBar({
   clientSelectAllLabel,
   isWorkerOnly,
   canFilterWorkers,
+  onOpenWorkerSchedule,
   onSearchClients,
   showLegend,
   colorBy,
@@ -97,7 +100,10 @@ export function CalendarFilterBar({
           />
         )}
         {canFilterWorkers && (
-          <MultiSelectFilter label="지원인력" items={workers} selectedIds={selectedWorkerIds} onChange={onWorkerChange} placeholder="이름·초성 (예: ㄱㄱㅅ)" searchLabel={selectedClientIds.length > 0 ? "담당 지원인력 검색" : "지원인력 검색"} className="w-40" />
+          <>
+            <MultiSelectFilter label="지원인력" items={workers} selectedIds={selectedWorkerIds} onChange={onWorkerChange} placeholder="이름·초성 (예: ㄱㄱㅅ)" searchLabel={selectedClientIds.length > 0 ? "담당 지원인력 검색" : "지원인력 검색"} className="w-40" />
+            {onOpenWorkerSchedule && <Button type="button" variant="secondary" size="sm" onClick={onOpenWorkerSchedule}>다른 팀 근무표</Button>}
+          </>
         )}
         {/* 바우처(서비스) — 대상자·인력과 달리 목록이 9종으로 고정이라 좁히지 않고 전부 낸다.
             같은 대상자의 활동지원만/자부담만 떼어 보는 데 쓴다. 할 일·주거코치 근무에는 바우처

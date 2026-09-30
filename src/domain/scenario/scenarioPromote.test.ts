@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildScenarioPromotePlan,
+  hasUnsafeScenarioDeletion,
+  missingOriginalSchedules,
   promoteWriteCount,
   toScheduleWriteInput,
 } from "@/domain/scenario/scenarioPromote";
@@ -61,16 +63,6 @@ describe("buildScenarioPromotePlan", () => {
     expect(plan.keptCount).toBe(0);
   });
 
-  it("되돌리기 목록은 실제로 지운 것만 담는다", () => {
-    const plan = buildScenarioPromotePlan(
-      [live(), live({ id: "s2", date: "2026-09-14" })],
-      [snap()],
-    );
-    // 전체 교체였다면 2건 전부가 복구 대상이었다. 이제는 지운 1건뿐이다.
-    expect(plan.restores).toHaveLength(1);
-    expect(plan.restores[0].date).toBe("2026-09-14");
-  });
-
   it("저장 입력에 hours·이름을 넣지 않는다 — 서버가 다시 산출한다", () => {
     const plan = buildScenarioPromotePlan([], [snap()]);
     expect(Object.keys(plan.writes[0]).sort()).toEqual(
@@ -122,5 +114,33 @@ describe("buildScenarioPromotePlan — 부분 실패 후 재실행", () => {
 describe("toScheduleWriteInput", () => {
   it("자정 넘김이 아니면 그 키를 넣지 않는다 — 서버 계약에 없는 false를 보내지 않는다", () => {
     expect("isOvernightEnd" in toScheduleWriteInput(live())).toBe(false);
+  });
+});
+
+describe("시나리오 삭제 범위 안전장치", () => {
+  it("기존 시나리오처럼 원본 증명이 없으면 삭제 반영을 막는다", () => {
+    expect(hasUnsafeScenarioDeletion([live()], undefined)).toBe(true);
+  });
+
+  it("복제 당시 있던 근무만, 이후 바뀌지 않았을 때 삭제한다", () => {
+    const baseline = [{ id: "s1", updatedAt: "before" }];
+    expect(hasUnsafeScenarioDeletion([live({ updatedAt: "before" })], baseline)).toBe(false);
+    expect(hasUnsafeScenarioDeletion([live({ updatedAt: "after" })], baseline)).toBe(true);
+    expect(hasUnsafeScenarioDeletion([live({ id: "new", updatedAt: "before" })], baseline)).toBe(true);
+  });
+
+  it("삭제 대상이 없으면 기존 시나리오도 추가할 수 있다", () => {
+    expect(hasUnsafeScenarioDeletion([], undefined)).toBe(false);
+  });
+});
+
+describe("부분 실패 후 원본 복구 범위", () => {
+  it("150건 청크 성공 뒤 다음 청크 실패·응답 유실 모두 조회 시점에 없는 원본만 고른다", () => {
+    const original = Array.from({ length: 151 }, (_, index) => live({ id: `s${index}`, date: "2026-09-07" }));
+    expect(missingOriginalSchedules(original, original.slice(150))).toHaveLength(150);
+    // 실패 응답이어도 마지막 청크가 실제로 삭제됐다면 151건 모두 빠져 있다.
+    expect(missingOriginalSchedules(original, [])).toHaveLength(151);
+    // 아무 삭제도 커밋되지 않았다면 복구 쓰기를 하지 않는다.
+    expect(missingOriginalSchedules(original, original)).toEqual([]);
   });
 });
