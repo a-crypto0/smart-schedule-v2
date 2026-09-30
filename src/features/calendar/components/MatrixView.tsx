@@ -132,7 +132,7 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
                                 : {
                                     ...colors.cardStyle,
                                     ...(isAdjusted ? { borderColor: "hsl(var(--foreground))" } : {}),
-                                    borderLeft: `3px solid ${isAdjusted ? "hsl(var(--foreground))" : colors.accent}`,
+                                    borderLeft: `3px solid ${colors.accent}`,
                                   }}
                             >
                               {compactTimeRange(s.startTime, s.endTime, s.isOvernightEnd)}

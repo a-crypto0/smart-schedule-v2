@@ -174,7 +174,7 @@ export function AgendaView({
                     style={{
                       ...(isVacant ? {} : colors.cardStyle),
                       ...(isAdjusted ? { borderColor: "hsl(var(--foreground))" } : {}),
-                      borderLeftColor: isVacant ? "hsl(var(--warning))" : isAdjusted ? "hsl(var(--foreground))" : colors.accent,
+                      borderLeftColor: isVacant ? "hsl(var(--warning))" : colors.accent,
                     }}
                   >
                     <div className="flex items-center gap-2.5">
