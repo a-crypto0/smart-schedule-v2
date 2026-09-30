@@ -99,6 +99,10 @@ export function buildAiRosterAdjustmentPlan(input: AutoRosterInput, rawInstructi
       if (!workerId || !workersById.has(workerId)) { skip(instruction, date, "배정할 지원인력을 특정할 수 없습니다. 이름을 요청에 함께 적어주세요."); continue; }
       const extended = instruction.action === "extend" && before ? extendedTime(before, instruction.extraMinutes!) : undefined;
       if (extended === null) { skip(instruction, date, "연장하면 24시간 이상 근무가 됩니다."); continue; }
+      // 월별 불가 정보는 선택한 달만 조회한다. 확인하지 못한 다음 달 시간은 제안하지 않는다.
+      if (extended?.isOvernightEnd && Number(date.slice(-2)) === new Date(input.year, input.month, 0).getDate()) {
+        skip(instruction, date, "다음 달까지 이어지는 연장은 다음 달 근무 가능 여부를 확인한 뒤 직접 조정해주세요."); continue;
+      }
       let id = before?.id ?? `ai-draft-${changes.length}-${date}`;
       while (!before && snapshot.some((schedule) => schedule.id === id)) id += "-new";
       const proposed: Schedule = {

@@ -101,6 +101,14 @@ describe("AI 근무표 지시 → 검증된 시나리오 초안", () => {
     expect(original.existingSchedules).toHaveLength(2);
   });
 
+  it("조회하지 않은 다음 달 가용성에 의존하는 월말 야간 연장은 제안하지 않는다", () => {
+    const original = shift({ date: "2026-09-30", startTime: "20:00", endTime: "23:00", hours: 3 });
+    const plan = buildAiRosterAdjustmentPlan(input({ existingSchedules: [original] }), [instruction({ dates: [{ kind: "day", day: 30 }], extraMinutes: 120 })]);
+    expect(plan.changes).toEqual([]);
+    expect(plan.snapshot[0].endTime).toBe("23:00");
+    expect(plan.skipped[0].reason).toContain("다음 달");
+  });
+
   it("여러 교대와 미등록 인력은 임의로 선택하지 않는다", () => {
     const multi = buildAiRosterAdjustmentPlan(input({ existingSchedules: [shift(), shift({ id: "s2", startTime: "08:00", endTime: "10:00" })] }), [instruction()]);
     expect(multi.changes).toEqual([]);
