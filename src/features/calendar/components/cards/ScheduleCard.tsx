@@ -44,7 +44,7 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
       style={{
         ...(isVacant ? {} : colors.cardStyle),
         ...(isAdjusted ? { borderColor: "hsl(var(--foreground))" } : {}),
-        borderLeftColor: isVacant ? "hsl(var(--warning))" : isAdjusted ? "hsl(var(--foreground))" : colors.accent,
+        borderLeftColor: isVacant ? "hsl(var(--warning))" : colors.accent,
       }}
       title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName}${isVacant ? "(미배정)" : ""} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${displayBonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
     >
