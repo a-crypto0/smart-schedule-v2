@@ -135,7 +135,7 @@ export function useScenarioActions({
     } finally {
       setApplyingScenario(false);
     }
-  }, [promoteScope, scenario, closeApplyModal]);
+  }, [promoteScope, scenario, closeApplyModal, monthPrefix, user]);
 
   return {
     applyingScenario,
