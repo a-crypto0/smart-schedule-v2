@@ -88,9 +88,11 @@ function validateInput(value: unknown): {
   year: number;
   month: number;
   snapshot: ScenarioSchedule[];
+  scopeClientIds?: string[];
+  baseline?: { id: string; clientId: string; updatedAt: string }[];
 } {
   const body = value as {
-    id?: unknown; name?: unknown; year?: unknown; month?: unknown; snapshot?: unknown;
+    id?: unknown; name?: unknown; year?: unknown; month?: unknown; snapshot?: unknown; baseline?: unknown; scopeClientIds?: unknown;
   };
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (name.length === 0 || name.length > MAX_NAME_LENGTH) throw new Error("invalid-scenario");
@@ -104,15 +106,34 @@ function validateInput(value: unknown): {
     throw new Error("invalid-scenario");
   }
   const snapshot = body.snapshot.map(validateSnapshotItem);
+  let scopeClientIds: string[] | undefined;
+  if (body.scopeClientIds !== undefined) {
+    if (!Array.isArray(body.scopeClientIds) || body.scopeClientIds.length > MAX_SNAPSHOT_ITEMS
+      || body.scopeClientIds.some((id: unknown) => typeof id !== "string" || !isValidFirestoreDocumentId(id))) {
+      throw new Error("invalid-scenario");
+    }
+    scopeClientIds = [...new Set(body.scopeClientIds as string[])];
+  }
+  let baseline: { id: string; clientId: string; updatedAt: string }[] | undefined;
+  if (body.baseline !== undefined) {
+    if (!Array.isArray(body.baseline) || body.baseline.length > MAX_SNAPSHOT_ITEMS) throw new Error("invalid-scenario");
+    baseline = body.baseline.map((value: unknown) => {
+      const item = value as { id?: unknown; clientId?: unknown; updatedAt?: unknown };
+      if (!item || typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id)
+        || typeof item.clientId !== "string" || !isValidFirestoreDocumentId(item.clientId)
+        || typeof item.updatedAt !== "string" || item.updatedAt.length > 80) throw new Error("invalid-scenario");
+      return { id: item.id, clientId: item.clientId, updatedAt: item.updatedAt };
+    });
+  }
   // .length는 UTF-16 문자 수라 한글(UTF-8 3바이트)에서 실제 크기를 3배까지 과소평가한다.
   // 통과시킨 뒤 Firestore 1MiB 한도에서 불투명한 500이 나던 것을 실제 바이트로 막는다.
-  assertApiRequestBodySize(JSON.stringify(snapshot), MAX_SERIALIZED_BYTES);
+  assertApiRequestBodySize(JSON.stringify({ snapshot, baseline, scopeClientIds }), MAX_SERIALIZED_BYTES);
   let id: string | undefined;
   if (body.id !== undefined) {
     if (typeof body.id !== "string" || !isValidFirestoreDocumentId(body.id)) throw new Error("invalid-scenario");
     id = body.id;
   }
-  return { ...(id !== undefined && { id }), name, year: body.year, month: body.month, snapshot };
+  return { ...(id !== undefined && { id }), name, year: body.year, month: body.month, snapshot, ...(baseline && { baseline }), ...(scopeClientIds && { scopeClientIds }) };
 }
 
 /**
@@ -136,18 +157,25 @@ export async function POST(request: NextRequest) {
       ? db.collection("scheduleScenarios").doc(input.id!)
       : db.collection("scheduleScenarios").doc();
 
+    let baseline = input.baseline;
+    let scopeClientIds = input.scopeClientIds;
     let createdBy = editor.uid;
     let createdAt = now;
     let ownerId = editor.uid;
     if (isUpdate) {
       const existing = await ref.get();
       if (!existing.exists) throw new Error("scenario-not-found");
-      const data = existing.data() as { createdBy?: string; createdAt?: string; ownerId?: string };
+      const data = existing.data() as { createdBy?: string; createdAt?: string; ownerId?: string; baseline?: { id: string; clientId: string; updatedAt: string }[]; scopeClientIds?: string[] };
       createdBy = data.createdBy ?? editor.uid;
       createdAt = data.createdAt ?? now;
       ownerId = data.ownerId ?? editor.uid;
       assertScenarioOwner(ownerId, editor);
+      baseline = data.baseline; // 편집 요청으로 원본 범위 증명을 늘릴 수 없다.
+      scopeClientIds = data.scopeClientIds;
     }
+
+    // 수정 요청에는 baseline이 실리지 않는다. 저장 직전 원본 범위까지 합친 실제 크기를 검사한다.
+    assertApiRequestBodySize(JSON.stringify({ snapshot: input.snapshot, baseline, scopeClientIds }), MAX_SERIALIZED_BYTES);
 
     const batch = db.batch();
     batch.set(ref, {
@@ -155,6 +183,8 @@ export async function POST(request: NextRequest) {
       year: input.year,
       month: input.month,
       snapshot: input.snapshot,
+      ...(baseline && { baseline }),
+      ...(scopeClientIds && { scopeClientIds }),
       ownerId,
       createdBy,
       updatedBy: editor.uid,

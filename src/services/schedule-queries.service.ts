@@ -6,7 +6,7 @@
 // 읽기 예산에서도 갈린다 — 여기는 **관여하는 축만** 좁혀 읽는 것이 핵심이고,
 // 구독 쪽은 **고른 대상자만** 캐시로 받는 것이 핵심이다.
 import {
-  collection, getDocs, query, where, orderBy,
+  collection, getDocs, getDocsFromServer, query, where, orderBy,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
@@ -245,8 +245,10 @@ export async function fetchSchedulesByDateRangeForUser(
   endDate: string,
   user: AppUser | null,
   clientScope: string[] | null,
+  serverOnly = false,
 ): Promise<Schedule[]> {
   if (!user) return [];
+  const read = serverOnly ? getDocsFromServer : getDocs;
   if (isWorkerScoped(user)) {
     if (!clientScope || clientScope.length === 0) return [];
     const pages = await Promise.all(chunkForInQuery(clientScope).map(async (ids) => {
@@ -258,7 +260,7 @@ export async function fetchSchedulesByDateRangeForUser(
         where("date", "<=", endDate),
         orderBy("date"),
       );
-      const snap = await getDocs(q);
+      const snap = await read(q);
       return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
     }));
     return sortSchedules(pages.flat());
@@ -273,11 +275,14 @@ export async function fetchSchedulesByDateRangeForUser(
         where("date", "<=", endDate),
         orderBy("date"),
       );
-      const snap = await getDocs(q);
+      const snap = await read(q);
       return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
     }));
     return sortSchedules(pages.flat());
   }
-  return fetchSchedulesByDateRange(startDate, endDate);
+  if (!serverOnly) return fetchSchedulesByDateRange(startDate, endDate);
+  const q = query(collection(db, COLLECTIONS.SCHEDULES), where("date", ">=", startDate), where("date", "<=", endDate), orderBy("date"));
+  const snap = await getDocsFromServer(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
 }
 

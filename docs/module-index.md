@@ -76,6 +76,12 @@
 > **번들 최적화(Phase 4):** `/calendar`(무거운 패널 5종)·`/settings`(탭 패널 11종)를 `next/dynamic`로 지연 로드 → 첫 로드 JS `/settings` 328→253kB, `/calendar` 320→309kB. 활성 화면만 로드.
 > **god 컴포넌트 분해 원칙:** 오케스트레이션은 훅, 렌더는 소컴포넌트. 인라인 서브컴포넌트가 이미 있으면 파일 이동(저위험). 툴바처럼 30+ prop pass-through가 되는 추출은 YAGNI로 배제.
 
+### 달력 추가 흐름 (2026-09-30)
+
+- 시나리오: `feature-calendar`가 별도 `/calendar?scenario=…` 창을 열고, `api-scenarios`가 복제 당시 대상자 범위와 원본 근무 목록을 함께 보존한다. 실제 반영 전에는 원본 월 근무 로드와 삭제 대상의 원본 일치 여부를 확인한다.
+- 다른 팀 인력 조회: 사회복지사 화면은 기존 `server-directory`의 활성 인력 목록에서 검색하고, 선택한 1명·1개월만 `api-schedules/by-workers`로 읽는다. 기존 `workerMonth` 캐시를 재사용하며 응답에는 대상자 식별자가 없다.
+- 인쇄: `feature-calendar`의 기존 달력형 인쇄에 엑셀식 주간 표를 추가한다. 현재 필터 결과만 사용하며 대상자별 페이지, 인력·서비스별 행으로 분리한다. 인쇄를 위한 추가 데이터 조회는 없다.
+
 ## 레이어 간 연결점 (격리 경계)
 
 - frontend → service: `features/*`가 `services/*.service.ts`를 통해서만 Firestore/API에 접근한다.

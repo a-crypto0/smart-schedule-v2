@@ -32,7 +32,7 @@ interface CalendarCommandBarProps {
   onOpenScenario: () => void;
   onToggleCopyMode: () => void;
   onToggleSelectionMode: () => void;
-  onPrint: () => void;
+  onPrint: (format: "calendar" | "legacy") => void;
   onExportCsv: () => void;
   onDeleteMonth: () => void;
   onToggleSummary: () => void;
@@ -186,7 +186,10 @@ export function CalendarCommandBar({
                 )}
                 <p className="px-3 pb-0.5 pt-1.5 text-xs font-medium text-muted-foreground">내보내기</p>
                 {view === "month" && (
-                  <CalendarMenuItem label="인쇄" onClick={() => runMenuAction(onPrint)} icon={<CommandIcon path="M7 17H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2M7 13h10v8H7v-8zm2-9h6v5H9V4z" />} />
+                  <>
+                    <CalendarMenuItem label="인쇄 · 현재 달력" onClick={() => runMenuAction(() => onPrint("calendar"))} icon={<CommandIcon path="M7 17H5a2 2 0 01-2-2v-4a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2h-2M7 13h10v8H7v-8zm2-9h6v5H9V4z" />} />
+                    <CalendarMenuItem label="인쇄 · 엑셀식 근무표" onClick={() => runMenuAction(() => onPrint("legacy"))} icon={<CommandIcon path="M3 4h18v16H3V4zm0 5h18M8 4v16m5-11v11m4-11v11" />} />
+                  </>
                 )}
                 <CalendarMenuItem label="엑셀 저장" onClick={() => runMenuAction(onExportCsv)} icon={<CommandIcon path="M12 4v12m0 0l-4-4m4 4l4-4M4 20h16" />} />
                 {view === "month" && canWriteSelectedClient && (

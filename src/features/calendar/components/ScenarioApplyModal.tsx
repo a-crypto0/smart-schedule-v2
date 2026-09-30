@@ -1,5 +1,5 @@
 // src/features/calendar/components/ScenarioApplyModal.tsx
-// 시나리오를 실제 근무표로 반영(적용)하기 전 확인 모달. 현재 필터 범위의 실제 근무를 시나리오 내용으로
+// 시나리오를 실제 근무표로 반영(적용)하기 전 확인 모달. 복제 당시 대상자의 실제 근무를 시나리오 내용으로
 // 교체함을 명시하고 추가/삭제/유지 건수를 미리 보여준다. 실제 교체는 부모가 서버 경로로 수행(재검증).
 "use client";
 import { Modal } from "@/components/ui/Modal";
@@ -15,6 +15,7 @@ export function ScenarioApplyModal({
   keptCount,
   scopeLabel,
   applying,
+  promoteBlockedReason,
   onConfirm,
   onClose,
 }: {
@@ -27,6 +28,7 @@ export function ScenarioApplyModal({
   keptCount: number;
   scopeLabel: string;
   applying: boolean;
+  promoteBlockedReason: string | null;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -43,18 +45,13 @@ export function ScenarioApplyModal({
           <span>삭제 <strong className="text-red-600">{removedCount}건</strong></span>
           <span>유지 <strong className="text-gray-700">{keptCount}건</strong> (건드리지 않음)</span>
         </div>
-        {removedCount > 0 && (
-          <p className="text-xs text-red-600">
-            삭제 {removedCount}건은 시나리오에 없는 실제 근무입니다. 화면 필터를 걸고 시나리오를
-            만들었다면, 걸러져 보이지 않던 근무가 여기 포함될 수 있으니 건수를 확인하세요.
-          </p>
-        )}
+        {promoteBlockedReason && <p role="alert" className="text-xs text-red-600">{promoteBlockedReason}</p>}
         <p className="text-xs text-gray-500">
           되돌리려면 반영 전 상태를 다른 시나리오로 먼저 저장해 두는 것을 권장합니다.
         </p>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} disabled={applying}>취소</Button>
-          <Button variant="primary" size="sm" onClick={onConfirm} disabled={applying}>
+          <Button variant="primary" size="sm" onClick={onConfirm} disabled={applying || !!promoteBlockedReason}>
             {applying ? "반영 중…" : "실제로 반영"}
           </Button>
         </div>

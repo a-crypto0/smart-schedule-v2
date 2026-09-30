@@ -29,6 +29,7 @@ interface Props {
   keptCount: number;
   scopeLabel: string;
   applying: boolean;
+  promoteBlockedReason: string | null;
   onCreate: (name: string) => void;
   onOpen: (id: string) => void;
   onExit: () => void;
@@ -49,7 +50,7 @@ export function CalendarScenarioPanels({
   showScenarioPanel, showComparePanel, showApplyModal,
   scenarios, activeId, activeName, sourceCount, canCreate,
   clients, original, snapshot,
-  addedCount, removedCount, keptCount, scopeLabel, applying,
+  addedCount, removedCount, keptCount, scopeLabel, applying, promoteBlockedReason,
   onCreate, onOpen, onExit, onRename, onRemove,
   onCloseScenarioPanel, onCloseComparePanel, onCloseApplyModal, onPromote,
 }: Props) {
@@ -104,6 +105,7 @@ export function CalendarScenarioPanels({
           keptCount={keptCount}
           scopeLabel={scopeLabel}
           applying={applying}
+          promoteBlockedReason={promoteBlockedReason}
           onConfirm={onPromote}
           onClose={onCloseApplyModal}
         />

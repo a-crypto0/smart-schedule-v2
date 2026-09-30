@@ -43,14 +43,16 @@ import { CalendarBulkPanels } from "@/features/calendar/components/CalendarBulkP
 import { CalendarSelectionBar } from "@/features/calendar/components/CalendarSelectionBar";
 import type { BulkMode } from "@/features/calendar/components/BulkSchedulePanel";
 import { useScenarioEditor } from "@/features/calendar/components/useScenarioEditor";
+import { useInitialScenario } from "@/features/calendar/components/useInitialScenario";
 import { ScenarioBanner } from "@/features/calendar/components/ScenarioBanner";
 import { CalendarScenarioPanels } from "@/features/calendar/components/CalendarScenarioPanels";
+import { WorkerScheduleViewer } from "@/features/calendar/components/WorkerScheduleViewer";
 
 // 권한이 없거나 시나리오 모드일 때 넘기는 no-op. 인라인 `() => {}`를 쓰면 매 렌더 새 함수가 되어
 // CalendarCell의 React.memo 얕은 비교가 항상 실패한다(42개 셀 전체 리렌더).
 const NOOP = () => {};
 
-export function UnifiedCalendar({ initialClients = [], initialDate }: { initialClients?: string[]; initialDate?: string }) {
+export function UnifiedCalendar({ initialClients = [], initialDate, initialScenarioId }: { initialClients?: string[]; initialDate?: string; initialScenarioId?: string }) {
   const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(() => {
     if (initialDate) {
@@ -67,6 +69,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   } = useCalendarFilters(initialClients);
   const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
   const [copyToggle, setCopyToggle] = useState(false);  // 터치용 "복사 모드" 토글
+  const [showWorkerSchedule, setShowWorkerSchedule] = useState(false);
   // 드로어·모달 열림 상태 — useCalendarPanels로 분리(동작 불변).
   const {
     showPatternPanel, setShowPatternPanel,
@@ -154,6 +157,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     year, month, canWrite: !!canWrite, clients, workers, holidaySet,
   });
   const scenarioActive = scenario.isActive;
+  useInitialScenario(initialScenarioId, scenario.scenarios, scenario.openScenario);
   // 시나리오 모드면 달력·현황·편집이 스냅샷을 바라본다(원본 schedules는 비교용으로 유지).
   const effectiveSchedules = scenarioActive ? (scenario.workingSnapshot as Schedule[]) : schedules;
 
@@ -309,7 +313,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
   // 내보내기(CSV·인쇄) — useCalendarExport로 분리(동작 불변).
   const { handleCsvExport, handlePrintExport } = useCalendarExport({
     filteredSchedules, filteredCoachShifts, coachLayerOn: layers.coach,
-    monthPrefix, year, month, printTimeOnly,
+    monthPrefix, year, month, printTimeOnly, printTitleName, holidaySet, holidays,
   });
 
   // 시나리오 만들기·나가기·실제 반영 — useScenarioActions로 분리(동작 불변).
@@ -317,9 +321,48 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
     applyingScenario, promoteScope, scenarioSourceSchedules,
     handleExitScenario, handleCreateScenario, handleScenarioPromote,
   } = useScenarioActions({
-    scenario, user, clients, schedules, monthPrefix, filterWorkers, filterServices, selectedClientIds,
+    scenario, user, clients, schedules, schedulesLoaded, monthPrefix, selectedClientIds,
     closeComparePanel, closeApplyModal, closeScenarioPanel,
   });
+
+  const scenarioWindowUrl = useCallback((id: string, clientIds: string[]) => {
+    const url = new URL("/calendar", window.location.origin);
+    url.searchParams.set("date", format(currentDate, "yyyy-MM-dd"));
+    url.searchParams.set("scenario", id);
+    if (clientIds.length > 0) url.searchParams.set("clients", [...new Set(clientIds)].join(","));
+    return url.toString();
+  }, [currentDate]);
+
+  const openSavedScenarioWindow = useCallback((id: string) => {
+    const saved = scenario.scenarios.find((item) => item.id === id);
+    if (!saved) { toast.error("시나리오를 찾을 수 없습니다."); return; }
+    const clientIds = [
+      ...(saved.scopeClientIds ?? []),
+      ...saved.snapshot.map((item) => item.clientId),
+      ...(saved.baseline?.map((item) => item.clientId) ?? []),
+    ];
+    const popup = window.open(scenarioWindowUrl(id, clientIds), "_blank", "popup,width=1200,height=850");
+    if (!popup) { toast.error("새 창이 차단되었습니다. 브라우저에서 팝업을 허용해주세요."); return; }
+    popup.opener = null;
+    closeScenarioPanel();
+  }, [scenario.scenarios, scenarioWindowUrl, closeScenarioPanel]);
+
+  const createScenarioWindow = useCallback(async (name: string) => {
+    // 저장 API가 끝난 뒤 창을 열면 브라우저가 팝업으로 차단할 수 있다.
+    const popup = window.open("about:blank", "_blank", "popup,width=1200,height=850");
+    if (popup) {
+      popup.opener = null;
+      popup.document.title = "시나리오 준비 중";
+      popup.document.body.textContent = "시나리오를 만드는 중입니다…";
+    }
+    const id = await handleCreateScenario(name);
+    if (!id) { popup?.close(); return; }
+    if (!popup) {
+      toast.error("시나리오는 저장됐지만 새 창이 차단되었습니다. 목록에서 ‘열기’를 눌러주세요.");
+      return;
+    }
+    popup.location.href = scenarioWindowUrl(id, selectedClientIds);
+  }, [handleCreateScenario, scenarioWindowUrl, selectedClientIds]);
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
@@ -380,6 +423,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         clientSelectAllLabel={isStaffSelectAll ? "담당 대상자 전체 선택" : "전체 대상자 선택"}
         isWorkerOnly={isWorkerOnly}
         canFilterWorkers={isCenterViewer(user)}
+        onOpenWorkerSchedule={hasRole(user, "staff") ? () => setShowWorkerSchedule(true) : undefined}
         onSearchClients={searchClients}
         showLegend={showLegend}
         colorBy={colorBy}
@@ -483,6 +527,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
 
       {/* 도움말·용어 안내 — 전 역할 접근 */}
       <GlossaryModal isOpen={showGlossary} onClose={() => setShowGlossary(false)} />
+      {showWorkerSchedule && hasRole(user, "staff") && (
+        <WorkerScheduleViewer workers={workers} year={year} month={month} onClose={() => setShowWorkerSchedule(false)} />
+      )}
 
       {/* Date action menu */}
       {actionMenu && canWriteSelectedClient && (
@@ -592,7 +639,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         activeId={scenario.activeId}
         activeName={scenario.activeName}
         sourceCount={scenarioSourceSchedules.length}
-        canCreate={selectedClientIds.length > 0}
+        canCreate={selectedClientIds.length > 0 && schedulesLoaded}
         clients={clients}
         original={schedules}
         snapshot={scenario.workingSnapshot}
@@ -601,8 +648,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate }: { initialC
         keptCount={promoteScope.diff.keptCount}
         scopeLabel={`대상자 ${promoteScope.clientIds.size}명`}
         applying={applyingScenario}
-        onCreate={handleCreateScenario}
-        onOpen={(id) => { setShowComparePanel(false); setShowApplyModal(false); scenario.openScenario(id); setShowScenarioPanel(false); }}
+        promoteBlockedReason={promoteScope.promoteBlockedReason}
+        onCreate={createScenarioWindow}
+        onOpen={openSavedScenarioWindow}
         onExit={handleExitScenario}
         onRename={scenario.renameScenario}
         onRemove={scenario.removeScenario}

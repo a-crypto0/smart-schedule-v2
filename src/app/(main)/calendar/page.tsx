@@ -3,7 +3,7 @@ import { CalendarWorkspace } from "@/features/calendar/CalendarWorkspace";
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ clients?: string; date?: string }>;
+  searchParams: Promise<{ clients?: string; date?: string; scenario?: string }>;
 }) {
   const params = await searchParams;
   const initialClients = params.clients
@@ -13,5 +13,5 @@ export default async function CalendarPage({
   const initialDate = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)
     ? params.date
     : undefined;
-  return <CalendarWorkspace initialClients={initialClients} initialDate={initialDate} />;
+  return <CalendarWorkspace initialClients={initialClients} initialDate={initialDate} initialScenarioId={params.scenario} />;
 }

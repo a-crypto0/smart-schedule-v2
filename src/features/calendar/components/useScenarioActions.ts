@@ -6,13 +6,16 @@
 // (useScenarioEditor에 넣으면 그 훅이 UI 패널 상태를 알아야 한다). UnifiedCalendar에서
 // 옮긴 것으로 동작은 그대로다.
 "use client";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
+import { fetchSchedulesByDateRangeForUser } from "@/services/schedule-queries.service";
+import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { canReadAllClients, isWorkerOnlyUser } from "@/domain/access/roles";
 import { getViewableClients } from "@/domain/access/permissions";
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
-import { buildScenarioPromotePlan, promoteWriteCount } from "@/domain/scenario/scenarioPromote";
+import { buildScenarioPromotePlan, hasUnsafeScenarioDeletion, promoteWriteCount } from "@/domain/scenario/scenarioPromote";
+import { restoreMissingOriginals } from "@/features/calendar/components/scenarioPromotionRecovery";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { AppUser, Client, Schedule } from "@/types";
 import type { useScenarioEditor } from "@/features/calendar/components/useScenarioEditor";
@@ -25,10 +28,8 @@ interface Options {
   clients: Client[];
   /** 실제(라이브) 근무 — 시나리오 스냅샷이 아니다. */
   schedules: Schedule[];
+  schedulesLoaded: boolean;
   monthPrefix: string;
-  filterWorkers: string[];
-  /** 바우처(서비스) 필터 — 시나리오도 화면에 보이는 근무만 복제한다. */
-  filterServices: string[];
   selectedClientIds: string[];
   closeComparePanel: () => void;
   closeApplyModal: () => void;
@@ -36,12 +37,14 @@ interface Options {
 }
 
 export function useScenarioActions({
-  scenario, user, clients, schedules, monthPrefix, filterWorkers, filterServices, selectedClientIds,
+  scenario, user, clients, schedules, schedulesLoaded, monthPrefix, selectedClientIds,
   closeComparePanel, closeApplyModal, closeScenarioPanel,
 }: Options) {
   const [applyingScenario, setApplyingScenario] = useState(false);
+  const [promotionInterrupted, setPromotionInterrupted] = useState(false);
+  useEffect(() => { setPromotionInterrupted(false); }, [scenario.activeId]);
 
-  // 시나리오 복제 원본 — 항상 "실제(라이브) 근무표"에서 현재 화면 필터(권한·대상자·인력·바우처)로 뽑는다.
+  // 실제 반영은 선택 대상자의 월 전체를 대체할 수 있으므로 복제 역시 그 전체를 담는다.
   // (effectiveSchedules가 아니라 raw schedules 사용 — 시나리오 편집 중 다른 시나리오를 만들어도
   //  실제 근무를 복사한다.)
   const scenarioSourceSchedules = useMemo(() => {
@@ -55,10 +58,8 @@ export function useScenarioActions({
     }
     return base
       .filter((s) => s.date.startsWith(monthPrefix))
-      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
-      .filter((s) => filterServices.length === 0 || filterServices.includes(s.service))
       .filter((s) => selectedClientIds.includes(s.clientId));
-  }, [schedules, user, clients, monthPrefix, filterWorkers, filterServices, selectedClientIds]);
+  }, [schedules, user, clients, monthPrefix, selectedClientIds]);
 
   const handleExitScenario = useCallback(() => {
     closeComparePanel();
@@ -67,60 +68,70 @@ export function useScenarioActions({
   }, [scenario, closeComparePanel, closeApplyModal]);
 
   const handleCreateScenario = useCallback(async (name: string) => {
-    const id = await scenario.createScenario(name, scenarioSourceSchedules);
+    const id = await scenario.createScenario(name, scenarioSourceSchedules, false, selectedClientIds);
     if (id) {
       closeScenarioPanel();
-      toast.success(`시나리오 "${name}"을(를) 만들었습니다. 자유롭게 편집해 보세요.`);
+      toast.success(`시나리오 "${name}"을(를) 만들었습니다. 새 창에서 편집해 보세요.`);
     }
-  }, [scenario, scenarioSourceSchedules, closeScenarioPanel]);
+    return id;
+  }, [scenario, scenarioSourceSchedules, selectedClientIds, closeScenarioPanel]);
 
   // 적용(promote) 범위 — 시나리오 스냅샷의 대상자들, 이번 달.
   // ⚠️ 계획은 **바뀐 것만** 쓴다(전체 교체 아님). 유지되는 근무는 문서를 건드리지 않아
   //    감사 로그·캐시 무효화·부분 실패 위험이 모두 그만큼 줄어든다.
   const promoteScope = useMemo(() => {
     const snapMonth = scenario.workingSnapshot.filter((s) => s.date.startsWith(monthPrefix));
-    const clientIds = new Set(snapMonth.map((s) => s.clientId));
+    const baseline = scenario.scenarios.find((item) => item.id === scenario.activeId)?.baseline;
+    const scopeClientIds = scenario.scenarios.find((item) => item.id === scenario.activeId)?.scopeClientIds ?? [];
+    const clientIds = new Set([...scopeClientIds, ...snapMonth.map((s) => s.clientId), ...(baseline?.map((item) => item.clientId) ?? [])]);
     const liveTargets = schedules.filter((s) => s.date.startsWith(monthPrefix) && clientIds.has(s.clientId));
     const diff = buildScenarioDiff(liveTargets, snapMonth);
     const plan = buildScenarioPromotePlan(liveTargets, snapMonth);
-    return { snapMonth, clientIds, liveTargets, diff, plan, writeCount: promoteWriteCount(plan) };
-  }, [scenario.workingSnapshot, schedules, monthPrefix]);
+    const unsafeDeletion = hasUnsafeScenarioDeletion(diff.removed, baseline);
+    const missingClients = [...clientIds].some((id) => !selectedClientIds.includes(id));
+    const promoteBlockedReason = promotionInterrupted
+      ? "이 시나리오의 반영이 중단되었습니다. 실제 근무표를 확인하고 새 시나리오를 만들어주세요."
+      : !schedulesLoaded
+      ? "실제 근무표를 불러오는 중입니다. 잠시 후 다시 시도해주세요."
+      : missingClients
+        ? "시나리오 대상자가 현재 대상자 필터에서 빠져 있습니다. 대상자를 모두 선택한 뒤 다시 시도해주세요."
+      : unsafeDeletion
+        ? "이 시나리오에서 삭제하려는 근무의 원본 범위를 확인할 수 없거나, 만든 뒤 실제 근무가 변경되었습니다. 새 시나리오를 만들어 다시 편집해주세요."
+        : null;
+    return { snapMonth, clientIds, liveTargets, diff, plan, writeCount: promoteWriteCount(plan), promoteBlockedReason };
+  }, [scenario.workingSnapshot, scenario.scenarios, scenario.activeId, schedules, schedulesLoaded, monthPrefix, selectedClientIds, promotionInterrupted]);
 
   const handleScenarioPromote = useCallback(async () => {
+    if (promoteScope.promoteBlockedReason) { toast.error(promoteScope.promoteBlockedReason); return; }
     setApplyingScenario(true);
     const { plan } = promoteScope;
-    let savedCount = 0;
     try {
       // ⚠️ 삭제가 먼저다. 시간이 바뀐 근무는 diff에서 삭제+추가로 나타나므로,
       //    저장을 먼저 하면 옛 근무와 겹쳐 서버가 거부한다.
       if (plan.deleteIds.length > 0) await deleteSchedulesBatch(plan.deleteIds);
-      try {
-        if (plan.writes.length > 0) {
-          await saveSchedulesBatch(plan.writes, (done) => { savedCount = done; });
-        }
-      } catch (saveError) {
-        // 삭제→저장이 비원자적이라, 저장이 실패하면 지운 것을 되돌린다.
-        // 되돌릴 대상이 그 달 전체가 아니라 **실제로 지운 것**뿐이라 복구도 가볍다.
-        if (plan.restores.length > 0) {
-          try { await saveSchedulesBatch(plan.restores); } catch { /* 복구 실패는 아래 안내로 이어짐 */ }
-        }
-        throw saveError;
-      }
+      if (plan.writes.length > 0) await saveSchedulesBatch(plan.writes);
       toast.success(
         `시나리오를 실제 근무표에 반영했습니다. (추가 ${plan.writes.length}건 · 삭제 ${plan.deleteIds.length}건 · 유지 ${plan.keptCount}건)`,
       );
       closeApplyModal();
       await scenario.exitScenario();
     } catch (error) {
-      // 청크는 각각 독립 트랜잭션이라 앞선 청크는 이미 반영돼 있다. 어디까지 됐는지 알려야
-      // 사용자가 "다시 누르면 되는지"를 판단할 수 있다(계획은 매번 실제 근무에서 다시 계산돼
-      // 재실행이 안전하다).
-      const progress = savedCount > 0 && savedCount < plan.writes.length
-        ? ` (${savedCount}/${plan.writes.length}건까지 반영됨 — 다시 누르면 나머지만 반영됩니다)`
-        : "";
-      toast.error(
-        scheduleErrorMessage(error, "반영 중 오류가 발생했습니다. 달력을 확인해주세요.") + progress,
-      );
+      setPromotionInterrupted(true);
+      // 실패 응답만으로는 마지막 청크의 커밋 여부를 알 수 없어 서버에서 한 번 재조회한다.
+      // 응답 유실 뒤 커밋이 조회보다 늦거나 일부 새 근무가 이미 저장된 경우가 있으므로,
+      // 이 복구 시도만으로 원상복구를 보장하지 않는다.
+      try {
+        const [year, month] = monthPrefix.split("-").map(Number);
+        const { from, to } = getMonthRange(year, month);
+        const restoredCount = await restoreMissingOriginals(
+          promoteScope.diff.removed,
+          () => fetchSchedulesByDateRangeForUser(from, to, user, [...promoteScope.clientIds], true),
+          (items) => saveSchedulesBatch(items),
+        );
+        toast.error(`${scheduleErrorMessage(error, "반영이 중단되었습니다.")} 조회 시점에 누락된 원본 ${restoredCount}건의 복구를 시도했습니다. 반영·복구 결과는 실제 근무표에서 반드시 확인하고 새 시나리오를 만들어주세요.`, { duration: 10000 });
+      } catch {
+        toast.error("시나리오 반영이 중단되었고 원본 근무 복구도 확인할 수 없습니다. 실제 근무표를 반드시 확인하고 관리자에게 문의해주세요. 이 시나리오를 다시 반영하지 마세요.", { duration: 10000 });
+      }
     } finally {
       setApplyingScenario(false);
     }

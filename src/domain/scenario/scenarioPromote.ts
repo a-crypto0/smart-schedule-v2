@@ -7,7 +7,7 @@
 //   ① 바뀌지 않은 근무까지 문서 id가 새로 생기고 감사 로그가 2배로 쌓인다
 //   ② 삭제·저장이 각각 150건 청크로 쪼개져 **부분 실패**가 생긴다
 //   ③ 영향 월의 reportSources 버전이 전부 올라 캐시가 통째로 식는다
-// 바뀐 것만 쓰면 셋 다 사라진다. 유지되는 근무는 문서를 건드리지 않는다.
+// 바뀐 것만 쓰면 쓰기량은 줄지만, 청크 간 부분 실패는 여전히 가능하다.
 //
 // ⚠️ **삭제를 먼저 한다.** 시간이 바뀐 근무는 diff에서 삭제+추가로 나타나는데(자연 키 매칭),
 // 저장을 먼저 하면 옛 근무와 시간이 겹쳐 서버가 거부한다.
@@ -22,12 +22,6 @@ export interface ScenarioPromotePlan {
   writes: ScheduleWriteInput[];
   /** 손대지 않는 근무 수 — 전체 교체 대비 아낀 쓰기다 */
   keptCount: number;
-  /**
-   * 저장이 실패했을 때 삭제분을 되돌리기 위한 입력.
-   * 삭제→저장이 **비원자적**이라 이 안전장치가 필요하다. 전체 교체 때는 이 목록이
-   * 그 달 전체였지만, 이제는 실제로 지운 것만이라 복구도 그만큼 가볍다.
-   */
-  restores: ScheduleWriteInput[];
 }
 
 /** 실제 근무 문서를 저장 입력으로. hours·가산은 서버가 다시 산출하므로 보내지 않는다. */
@@ -49,9 +43,8 @@ export function toScheduleWriteInput(
 /**
  * 원본과 스냅샷을 대조해 **바뀐 것만** 쓰는 계획을 만든다.
  *
- * 재실행이 안전하다: 계획을 항상 **그때의 실제 근무**에서 다시 계산하므로, 앞선 시도가
- * 일부만 반영된 상태에서 다시 눌러도 이미 저장된 것은 "유지"로 잡혀 중복이 생기지 않는다.
- * 부분 실패 후 사용자가 할 일이 "다시 누르기"뿐이려면 이 성질이 있어야 한다.
+ * 계획은 현재 실제 근무에서 다시 계산한다. 다만 반영 중 실패하면 복구 과정에서 원본 문서 ID와
+ * 갱신 시각이 달라질 수 있으므로 기존 시나리오를 다시 반영하지 않고 새 시나리오를 만든다.
  */
 export function buildScenarioPromotePlan(
   original: Schedule[],
@@ -62,11 +55,26 @@ export function buildScenarioPromotePlan(
     deleteIds: diff.removed.map((schedule) => schedule.id),
     writes: diff.added.map(toScheduleWriteInput),
     keptCount: diff.keptCount,
-    restores: diff.removed.map(toScheduleWriteInput),
   };
 }
 
 /** 반영이 실제로 쓸 문서 수 — 화면이 "얼마나 큰 작업인지"를 미리 보여주는 데 쓴다. */
 export function promoteWriteCount(plan: ScenarioPromotePlan): number {
   return plan.deleteIds.length + plan.writes.length;
+}
+
+/** 복제 당시 없었거나 이후 바뀐 실제 근무는 시나리오에서 삭제할 수 없다. */
+export function hasUnsafeScenarioDeletion(
+  removed: Schedule[],
+  baseline?: { id: string; updatedAt: string }[],
+): boolean {
+  const originalById = new Map(baseline?.map((item) => [item.id, item.updatedAt]));
+  return removed.some((item) => !originalById.has(item.id)
+    || originalById.get(item.id) !== item.updatedAt);
+}
+
+/** 실패 응답은 커밋 여부를 뜻하지 않는다. 재조회 시점에 보이지 않는 원본만 찾는다. */
+export function missingOriginalSchedules(original: Schedule[], current: Schedule[]): Schedule[] {
+  const currentIds = new Set(current.map((schedule) => schedule.id));
+  return original.filter((schedule) => !currentIds.has(schedule.id));
 }
