@@ -146,6 +146,18 @@ export function monthlyUsageToSchedules(entries: MonthlyUsageEntry[]): Schedule[
   } as Schedule));
 }
 
+/** 연간 판정에서 요약에 이미 포함된 전월 경계 근무를 두 번 더하지 않는다. */
+export function mergeAnnualUsageContext(history: Schedule[], planned: Schedule[]): Schedule[] {
+  const covered = new Set(history
+    .filter((schedule) => schedule.id.startsWith("monthly-usage-") && schedule.workerId === "")
+    .map((schedule) => entryKey(schedule.clientId, schedule.service, schedule.date.slice(0, 7))));
+  const rawIds = new Set(history.filter((schedule) => schedule.workerId !== "").map((schedule) => schedule.id));
+  // 월 귀속분으로 나눠야 전월 야간의 이번 달 몫과 12/31→1/1의 연도 몫은 남는다.
+  const uncovered = summarizeMonthlyUsage(planned.filter((schedule) => !rawIds.has(schedule.id)))
+    .filter((entry) => !covered.has(entryKey(entry.clientId, entry.service, entry.month)));
+  return [...history, ...monthlyUsageToSchedules(uncovered)];
+}
+
 /** 요약에서 해당 월 이후(포함) 항목을 잘라낸다 — 이월은 "전월까지"만 필요하다. */
 export function filterMonthlyUsageBefore(
   entries: MonthlyUsageEntry[],

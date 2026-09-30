@@ -10,6 +10,8 @@ import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning"
 import { buildVoucherFillPlan, type ShortfallStrategy, type VoucherStatus } from "@/domain/voucher/voucherAutoFill";
 import { deleteSchedulesBatch, saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
+import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
+import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import toast from "react-hot-toast";
 import type { Client, Holiday, Pattern, Schedule, UnitPrice } from "@/types";
 
@@ -22,7 +24,10 @@ interface Props {
   selectedClientIds: string[];
   currentSchedules: Schedule[];
   historicalSchedules: Schedule[];
+  historicalLoading: boolean;
+  historicalLoadFailed: boolean;
   patterns: Pattern[];
+  onOpenAutoRoster: () => void;
   onClose: () => void;
 }
 
@@ -44,19 +49,21 @@ function fmtRemaining(v: VoucherStatus): string {
 
 export function VoucherAutoFillPanel({
   year, month, holidaySet, holidays, clients, selectedClientIds,
-  currentSchedules, historicalSchedules, patterns, onClose,
+  currentSchedules, historicalSchedules, historicalLoading, historicalLoadFailed, patterns, onOpenAutoRoster, onClose,
 }: Props) {
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
   const [loading, setLoading] = useState(true);
+  const [priceLoadFailed, setPriceLoadFailed] = useState(false);
   const [applying, setApplying] = useState(false);
   const [strategyByClient, setStrategyByClient] = useState<Record<string, ShortfallStrategy>>({});
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setPriceLoadFailed(false);
     fetchUnitPricesByYear(year)
       .then((prices) => { if (active) setUnitPrices(prices); })
-      .catch(() => { if (active) toast.error("단가표를 불러오지 못했습니다."); })
+      .catch(() => { if (active) { setPriceLoadFailed(true); toast.error("단가표를 불러오지 못했습니다."); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [year]);
@@ -94,6 +101,7 @@ export function VoucherAutoFillPanel({
   );
 
   const handleApply = async () => {
+    if (historicalLoading || historicalLoadFailed || loading || priceLoadFailed) return;
     if (plan.additions.length === 0 && plan.conversions.length === 0 && plan.removals.length === 0) {
       toast.error("적용할 제안이 없습니다.");
       return;
@@ -109,10 +117,11 @@ export function VoucherAutoFillPanel({
         workerId: c.schedule.workerId,
         startTime: c.schedule.startTime,
         endTime: c.schedule.endTime,
-        note: c.schedule.note,
+        note: c.schedule.note ?? "",
         ...(c.schedule.isOvernightEnd && { isOvernightEnd: true }),
       }));
-      const writes = [...plan.additions, ...conversionWrites];
+      // 전량 입력 검증을 삭제보다 먼저 한다. 무효한 제안 때문에 축소만 반영되면 안 된다.
+      const writes = [...plan.additions, ...conversionWrites].map(validateScheduleInput);
       // 삭제를 먼저 한다. 추가가 성공한 뒤 삭제가 실패하면 롤백이 없어, 사용자가
       // "아무것도 안 됐다"고 보고 다시 누르면 추가분만 중복으로 쌓였다.
       // 순서를 뒤집으면 중간 실패의 결과가 "일부 축소만 반영"이라 재실행이 안전하다.
@@ -130,8 +139,7 @@ export function VoucherAutoFillPanel({
       );
       onClose();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "알 수 없는 오류";
-      toast.error(`적용 중 오류: ${message}`);
+      toast.error(scheduleErrorMessage(error, "제안 적용 중 오류가 발생했습니다. 실제 근무표를 확인해주세요."));
     } finally {
       setApplying(false);
     }
@@ -147,11 +155,14 @@ export function VoucherAutoFillPanel({
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         <p className="text-xs text-gray-500 leading-relaxed">
           현재 로드된 근무를 <strong>활동지원·장기요양·돌봄코치</strong> 바우처와 대조해 부족·잔여를 계산합니다.
-          잔여는 과거 조정 이력대로 채우고, <strong>초과분은 대상자마다</strong> 자부담 전환·여유 바우처 재배치·축소 중 선택하세요.
+          잔여는 실제 근무의 조정 방식으로 채우고, <strong>초과분은 대상자마다</strong> 자부담 전환·여유 바우처 재배치·축소 중 선택하세요.
           먼저 <strong>패턴 적용/지난달 복사</strong>로 근무를 채운 뒤 사용하세요.
         </p>
+        <Button variant="secondary" size="sm" onClick={onOpenAutoRoster}>AI로 조정안 만들기</Button>
+        {historicalLoadFailed && <p role="alert" className="text-xs text-destructive">지난 사용량을 불러오지 못해 잔여 배정을 확인할 수 없습니다. 패널을 닫고 다시 열어주세요.</p>}
+        {priceLoadFailed && <p role="alert" className="text-xs text-destructive">단가표를 불러오지 못해 제안을 적용할 수 없습니다. 패널을 닫고 다시 열어주세요.</p>}
 
-        {loading ? (
+        {loading || historicalLoading ? (
           <p className="text-xs text-gray-400 text-center py-8">단가표를 불러오는 중...</p>
         ) : rows.length === 0 ? (
           <p className="text-xs text-gray-400 text-center py-8">부족·잔여가 있는 대상자가 없습니다.</p>
@@ -211,7 +222,7 @@ export function VoucherAutoFillPanel({
         )}
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
-          <Button size="sm" onClick={handleApply} disabled={loading || applying || (plan.additions.length === 0 && plan.conversions.length === 0 && plan.removals.length === 0)} className="flex-1">
+          <Button size="sm" onClick={handleApply} disabled={loading || historicalLoading || historicalLoadFailed || priceLoadFailed || applying || (plan.additions.length === 0 && plan.conversions.length === 0 && plan.removals.length === 0)} className="flex-1">
             {applying ? "적용 중..." : "제안 적용"}
           </Button>
         </div>

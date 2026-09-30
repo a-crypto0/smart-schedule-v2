@@ -47,6 +47,8 @@ interface CalendarBulkPanelsProps {
   historicalSchedules: Schedule[];
   /** 이월 이력 조회 실패 — 배정(월 한도 + 이월)을 신뢰할 수 없다. */
   historicalLoadFailed: boolean;
+  historicalLoading: boolean;
+  onOpenAutoRoster: () => void;
   patterns: Pattern[];
   onCloseBulk: () => void;
 }
@@ -80,6 +82,8 @@ export function CalendarBulkPanels({
   schedules,
   historicalSchedules,
   historicalLoadFailed,
+  historicalLoading,
+  onOpenAutoRoster,
   patterns,
   onCloseBulk,
 }: CalendarBulkPanelsProps) {
@@ -101,13 +105,13 @@ export function CalendarBulkPanels({
       {drawers.voucherFill && canWriteSelectedClient && (
         <>
           <PanelBackdrop label="바우처 제안 패널 닫기" onClick={() => onCloseDrawer("voucherFill")} />
-          <VoucherAutoFillPanel year={year} month={month} holidaySet={holidaySet} holidays={holidays} clients={clients} selectedClientIds={selectedClientIds} currentSchedules={schedules} historicalSchedules={historicalSchedules} patterns={patterns} onClose={() => onCloseDrawer("voucherFill")} />
+          <VoucherAutoFillPanel year={year} month={month} holidaySet={holidaySet} holidays={holidays} clients={clients} selectedClientIds={selectedClientIds} currentSchedules={schedules} historicalSchedules={historicalSchedules} historicalLoading={historicalLoading} historicalLoadFailed={historicalLoadFailed} patterns={patterns} onOpenAutoRoster={onOpenAutoRoster} onClose={() => onCloseDrawer("voucherFill")} />
         </>
       )}
       {drawers.autoRoster && canWriteSelectedClient && (
         <>
           <PanelBackdrop label="자동 생성 패널 닫기" onClick={() => onCloseDrawer("autoRoster")} />
-          <AutoRosterPanel year={year} month={month} holidaySet={holidaySet} holidays={holidays} clients={clients} workers={workers} selectedClientIds={selectedClientIds} currentSchedules={schedules} historicalSchedules={historicalSchedules} historicalLoadFailed={historicalLoadFailed} patterns={patterns} onClose={() => onCloseDrawer("autoRoster")} />
+          <AutoRosterPanel year={year} month={month} holidaySet={holidaySet} holidays={holidays} clients={clients} workers={workers} selectedClientIds={selectedClientIds} currentSchedules={schedules} historicalSchedules={historicalSchedules} historicalLoading={historicalLoading} historicalLoadFailed={historicalLoadFailed} patterns={patterns} onClose={() => onCloseDrawer("autoRoster")} />
         </>
       )}
       {drawers.pattern && canWriteSelectedClient && (

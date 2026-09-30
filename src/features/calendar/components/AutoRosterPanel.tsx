@@ -8,19 +8,21 @@
 // 화면이 "만든 것"보다 **"못 만든 이유"**를 크게 보여주는 것도 의도다. 사회복지사가
 // "왜 이 날은 비었지?"를 물을 수 없으면 결과를 못 믿고, 못 믿으면 결국 손으로 다시 짠다.
 "use client";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/Button";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { buildAutoRosterPlan } from "@/domain/schedule/autoRosterPlan";
-import type { AutoRosterStage, SkipReason } from "@/domain/schedule/autoRosterTypes";
+import type { AutoRosterInput, AutoRosterStage, SkipReason } from "@/domain/schedule/autoRosterTypes";
 import { fetchSchedulesByWorkers } from "@/services/schedule.service";
 import { fetchWorkerAvailability } from "@/services/worker-availability.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
-import { saveScenario } from "@/services/scenario.service";
 import { pad2 } from "@/domain/shared/dateHelpers";
 import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
-import type { Client, Holiday, Pattern, Schedule, ScenarioSchedule, Worker } from "@/types";
+import { hasRole } from "@/domain/access/roles";
+import type { Client, Holiday, Pattern, Schedule, Worker, WorkerAxisShift } from "@/types";
+import { AiRosterRequestBox } from "./AiRosterRequestBox";
+import { useAutoRosterScenario } from "./useAutoRosterScenario";
 
 interface Props {
   year: number;
@@ -34,6 +36,7 @@ interface Props {
   historicalSchedules: Schedule[];
   /** 이월 이력 조회 실패 — 배정을 신뢰할 수 없으므로 실행을 막는다. */
   historicalLoadFailed: boolean;
+  historicalLoading: boolean;
   patterns: Pattern[];
   onClose: () => void;
 }
@@ -75,16 +78,15 @@ function groupSkipped(stage: AutoRosterStage): Array<{ reason: SkipReason; count
 export function AutoRosterPanel(props: Props) {
   const {
     year, month, holidaySet, holidays, clients, workers, selectedClientIds,
-    currentSchedules, historicalSchedules, historicalLoadFailed, patterns, onClose,
+    currentSchedules, historicalSchedules, historicalLoadFailed, historicalLoading, patterns, onClose,
   } = props;
 
   const [running, setRunning] = useState(false);
-  const [applying, setApplying] = useState(false);
   const [plan, setPlan] = useState<ReturnType<typeof buildAutoRosterPlan> | null>(null);
   const [chosen, setChosen] = useState<"stage1" | "stage2">("stage1");
 
   const targetClients = useMemo(
-    () => (selectedClientIds.length > 0 ? clients.filter((c) => selectedClientIds.includes(c.id)) : clients),
+    () => clients.filter((c) => selectedClientIds.includes(c.id)),
     [clients, selectedClientIds],
   );
 
@@ -93,94 +95,120 @@ export function AutoRosterPanel(props: Props) {
     return holidays.filter((h) => h.date.startsWith(prefix)).map((h) => h.name);
   }, [holidays, year, month]);
 
-  // 판정에 필요한 인력 — 대상자의 담당 ∪ 패턴에 등장하는 인력.
+  // 판정에 필요한 인력 — 대상자의 담당 ∪ 패턴 ∪ 실제 근무 인력.
   const relevantWorkerIds = useMemo(() => {
     const ids = new Set<string>();
     for (const client of targetClients) client.assignedStaffIds?.forEach((id) => ids.add(id));
     for (const pattern of patterns) {
       if (targetClients.some((c) => c.id === pattern.clientId)) ids.add(pattern.workerId);
     }
+    for (const schedule of currentSchedules) {
+      if (targetClients.some((c) => c.id === schedule.clientId) && schedule.workerId) ids.add(schedule.workerId);
+    }
     return [...ids].filter((id) => workers.some((worker) => worker.id === id));
-  }, [targetClients, patterns, workers]);
+  }, [targetClients, patterns, workers, currentSchedules]);
+
+  const contextKey = JSON.stringify([year, month, targetClients, workers, currentSchedules, historicalSchedules, patterns, [...holidaySet].sort(), monthHolidayNames, historicalLoading, historicalLoadFailed]);
+  const generation = useRef(0);
+  const axisCache = useRef(new Map<string, { expiresAt: number; value: Promise<WorkerAxisShift[]> }>());
+  useEffect(() => {
+    generation.current += 1;
+    axisCache.current.clear();
+    setPlan(null);
+    setRunning(false);
+    return () => { generation.current += 1; };
+  }, [contextKey]);
+  const { applying, createScenario } = useAutoRosterScenario({
+    year, month, scopeClientIds: targetClients.map((client) => client.id), originalSchedules: currentSchedules, holidaySet, onClose,
+  });
+  const aiWorkers = useMemo(() => workers.filter((worker) => worker.isActive && hasRole(worker, "worker")), [workers]);
+
+  const loadInput = useCallback(async (extraWorkerIds: string[] = []): Promise<AutoRosterInput> => {
+    if (historicalLoading || historicalLoadFailed) throw new Error("월 배정 이력을 불러온 뒤 다시 시도해주세요.");
+    if (targetClients.length === 0) throw new Error("먼저 대상자를 선택해주세요.");
+    const ids = [...new Set([...relevantWorkerIds, ...extraWorkerIds])].sort();
+    if (ids.length > MAX_WORKERS_PER_REQUEST) throw new Error(`지원인력이 ${MAX_WORKERS_PER_REQUEST}명을 초과합니다. 대상자를 나누어 선택해주세요.`);
+    const monthStart = new Date(year, month - 1, 1);
+    const monthEnd = new Date(year, month, 0);
+    const from = new Date(year, month - 1, 1 - (monthStart.getDay() + 6) % 7 - 1);
+    const to = new Date(year, month - 1, monthEnd.getDate() + (7 - monthEnd.getDay()) % 7 + 1);
+    const dateKey = (date: Date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+    const axisQueries = [-1, 0, 1].map((offset) => {
+      const date = new Date(year, month - 1 + offset, 1);
+      const queryYear = date.getFullYear();
+      const queryMonth = date.getMonth() + 1;
+      const key = `${queryYear}-${queryMonth}:${ids.join(",")}`;
+      let cached = axisCache.current.get(key);
+      if (!cached || cached.expiresAt < Date.now()) {
+        const value = ids.length > 0 ? fetchSchedulesByWorkers(ids, queryYear, queryMonth) : Promise.resolve([]);
+        cached = { expiresAt: Date.now() + 30_000, value };
+        axisCache.current.set(key, cached);
+        void value.catch(() => { axisCache.current.delete(key); });
+      }
+      return cached.value;
+    });
+    const [availability, unitPrices, axisMonths] = await Promise.all([
+      fetchWorkerAvailability(`${year}-${pad2(month)}`), fetchUnitPricesByYear(year), Promise.all(axisQueries),
+    ]);
+    return {
+      year, month, clients: targetClients, workers,
+      patterns: patterns.filter((p) => targetClients.some((c) => c.id === p.clientId)),
+      existingSchedules: currentSchedules,
+      workerAxisShifts: axisMonths.flat().filter((s) => s.date >= dateKey(from) && s.date <= dateKey(to)),
+      historySchedules: historicalSchedules, holidaySet, monthHolidayNames, unitPrices,
+      monthAvailability: availability.month, weeklyByWorker: availability.weeklyByWorker,
+    };
+  }, [historicalLoading, historicalLoadFailed, targetClients, relevantWorkerIds, year, month, workers, patterns, currentSchedules, historicalSchedules, holidaySet, monthHolidayNames]);
 
   const handleRun = useCallback(async () => {
+    const requestGeneration = ++generation.current;
     setRunning(true);
     try {
-      const [availability, unitPrices, workerAxisShifts] = await Promise.all([
-        fetchWorkerAvailability(`${year}-${pad2(month)}`),
-        fetchUnitPricesByYear(year),
-        fetchSchedulesByWorkers(relevantWorkerIds, year, month),
-      ]);
-
-      setPlan(buildAutoRosterPlan({
-        year, month,
-        clients: targetClients,
-        workers,
-        patterns: patterns.filter((p) => targetClients.some((c) => c.id === p.clientId)),
-        existingSchedules: currentSchedules,
-        workerAxisShifts,
-        historySchedules: historicalSchedules,
-        holidaySet,
-        monthHolidayNames,
-        unitPrices,
-        monthAvailability: availability.month,
-        weeklyByWorker: availability.weeklyByWorker,
-      }));
+      const input = await loadInput();
+      if (requestGeneration !== generation.current) return;
+      setPlan(buildAutoRosterPlan(input));
       setChosen("stage1");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "자동 생성에 실패했습니다.");
+      if (requestGeneration === generation.current) toast.error(error instanceof Error ? error.message : "자동 생성에 실패했습니다.");
     } finally {
-      setRunning(false);
+      if (requestGeneration === generation.current) setRunning(false);
     }
   }, [
-    year, month, targetClients, workers, patterns, currentSchedules, historicalSchedules,
-    holidaySet, monthHolidayNames, relevantWorkerIds,
+    loadInput,
   ]);
 
   const stage = plan ? (chosen === "stage2" ? plan.stage2 : plan.stage1) : null;
 
   const handleCreateScenario = async () => {
     if (!stage || stage.additions.length === 0) return;
-    setApplying(true);
-    try {
-      // 시나리오 스냅샷 = 기존 근무 + 새로 만든 것. 실제 데이터는 건드리지 않는다.
-      const monthPrefix = `${year}-${pad2(month)}-`;
-      const existing: ScenarioSchedule[] = currentSchedules
-        .filter((s) => s.date.startsWith(monthPrefix))
-        .map((s) => ({ ...s, id: s.id }));
-      const created: ScenarioSchedule[] = stage.additions.map((item, index) => {
-        const client = clients.find((c) => c.id === item.write.clientId);
-        const worker = workers.find((w) => w.id === item.write.workerId);
-        return {
-          id: `auto-${index}`,
-          date: item.write.date,
-          clientId: item.write.clientId,
-          clientName: client?.name ?? "",
-          service: item.write.service,
-          workerId: item.write.workerId,
-          workerName: worker?.name ?? "",
-          startTime: item.write.startTime,
-          endTime: item.write.endTime,
-          hours: 0, // 시나리오 편집기가 도메인 규칙으로 다시 계산한다
-          ...(item.write.isOvernightEnd && { isOvernightEnd: true }),
-          note: item.reason,
-          createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
-        };
-      });
-
-      const id = await saveScenario({
-        name: `자동 생성 ${month}월 (${chosen === "stage2" ? "2안" : "1안"})`,
-        year, month,
-        snapshot: [...existing, ...created],
-      });
-      toast.success(`시나리오를 만들었습니다. 달력에서 열어 검토한 뒤 반영하세요. (${created.length}건 추가)`);
-      onClose();
-      return id;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "시나리오를 만들지 못했습니다.");
-    } finally {
-      setApplying(false);
-    }
+    // 시나리오 스냅샷 = 기존 근무 + 새로 만든 것. 실제 데이터는 건드리지 않는다.
+    const monthPrefix = `${year}-${pad2(month)}-`;
+    const existing = currentSchedules.filter((s) => s.date.startsWith(monthPrefix) && targetClients.some((client) => client.id === s.clientId) && !s.isPublicHolidaySession);
+    const ids = new Set(existing.map((s) => s.id));
+    const created: Schedule[] = stage.additions.map((item, index) => {
+      let id = `auto-${index}`;
+      while (ids.has(id)) id = `${id}-new`;
+      ids.add(id);
+      const client = clients.find((c) => c.id === item.write.clientId);
+      const worker = workers.find((w) => w.id === item.write.workerId);
+      return {
+        id,
+        date: item.write.date,
+        clientId: item.write.clientId,
+        clientName: client?.name ?? "",
+        service: item.write.service,
+        workerId: item.write.workerId,
+        workerName: worker?.name ?? "",
+        startTime: item.write.startTime,
+        endTime: item.write.endTime,
+        hours: 0, // 저장 전 도메인 규칙으로 다시 계산한다
+        ...(client?.splitBonusAtMidnight && { splitBonusAtMidnight: true }),
+        ...(item.write.isOvernightEnd && { isOvernightEnd: true }),
+        note: item.reason,
+        createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
+      };
+    });
+    return createScenario(`자동 생성 ${month}월 (${chosen === "stage2" ? "2안" : "1안"})`, [...existing, ...created]);
   };
 
   return (
@@ -202,12 +230,20 @@ export function AutoRosterPanel(props: Props) {
             이월 이력을 불러오지 못했습니다. 월 배정을 신뢰할 수 없어 자동 생성을 실행할 수 없습니다.
           </p>
         )}
+        {historicalLoading && <p className="text-xs text-muted-foreground" role="status">월 배정 이력을 불러오는 중입니다…</p>}
+        {targetClients.length === 0 && <p className="text-xs text-muted-foreground">먼저 달력에서 대상자를 선택해주세요.</p>}
+
+        <AiRosterRequestBox
+          year={year} month={month} clients={targetClients} workers={aiWorkers} relevantWorkerIds={relevantWorkerIds} contextKey={contextKey}
+          blocked={historicalLoading || historicalLoadFailed || targetClients.length === 0 || running}
+          applying={applying} loadInput={loadInput} onCreateScenario={createScenario}
+        />
 
         <div className="text-xs text-gray-600">
           대상자 <strong>{targetClients.length}명</strong> · 지원인력 <strong>{relevantWorkerIds.length}명</strong>
           {relevantWorkerIds.length > MAX_WORKERS_PER_REQUEST && (
             <span className="block text-amber-600 mt-1">
-              인력이 {MAX_WORKERS_PER_REQUEST}명을 넘어 나눠 조회합니다.
+              인력이 {MAX_WORKERS_PER_REQUEST}명을 초과합니다. 대상자를 나누어 선택해주세요.
             </span>
           )}
         </div>
@@ -215,7 +251,7 @@ export function AutoRosterPanel(props: Props) {
         <Button
           size="sm"
           className="w-full"
-          disabled={running || historicalLoadFailed || targetClients.length === 0}
+          disabled={running || applying || historicalLoading || historicalLoadFailed || targetClients.length === 0 || relevantWorkerIds.length > MAX_WORKERS_PER_REQUEST}
           onClick={handleRun}
         >
           {running ? "만드는 중..." : plan ? "다시 만들기" : "자동 생성 실행"}
@@ -330,10 +366,10 @@ export function AutoRosterPanel(props: Props) {
         <Button
           size="sm"
           className="flex-1"
-          disabled={applying || !stage || stage.additions.length === 0}
+          disabled={applying || historicalLoading || historicalLoadFailed || !stage || stage.additions.length === 0}
           onClick={handleCreateScenario}
         >
-          {applying ? "만드는 중..." : "시나리오로 만들기"}
+          {applying ? "만드는 중..." : "시나리오 새 창에서 검토"}
         </Button>
       </div>
     </div>

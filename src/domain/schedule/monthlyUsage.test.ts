@@ -4,6 +4,7 @@ import {
   monthlyUsageFetchRange,
   monthlyUsageSourceMonthKeys,
   monthlyUsageToSchedules,
+  mergeAnnualUsageContext,
   summarizeMonthlyUsage,
 } from "./monthlyUsage";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
@@ -36,6 +37,21 @@ const client = (over: Partial<Client> = {}): Client => ({
 } as Client);
 
 describe("summarizeMonthlyUsage", () => {
+  it("연간 판정은 요약에 포함된 전월 근무를 제외하고 전월 야간의 당월 몫은 남긴다", () => {
+    const history = monthlyUsageToSchedules([{ clientId: "c1", service: "돌봄코치", month: "2026-08", hours: 235, bonusHours: 0 }]);
+    const context = mergeAnnualUsageContext(history, [
+      schedule({ id: "day", service: "돌봄코치", date: "2026-08-31", hours: 3.5 }),
+      schedule({ id: "night", service: "돌봄코치", date: "2026-08-31", startTime: "22:00", endTime: "02:00", isOvernightEnd: true, hours: 3.5 }),
+      schedule({ id: "current", service: "돌봄코치", date: "2026-09-02", hours: 3.5 }),
+    ]);
+    expect(calcCareCoachAnnualStats("c1", 240, context, [], 2026).usedSoFar).toBe(240.25);
+  });
+
+  it("연간 판정은 과거 원본과 같은 id인 경계 근무도 중복하지 않는다", () => {
+    const raw = schedule({ id: "same", service: "돌봄코치", date: "2026-08-31", hours: 3 });
+    const context = mergeAnnualUsageContext([raw], [raw, schedule({ id: "current", service: "돌봄코치", date: "2026-09-02", hours: 3 })]);
+    expect(calcCareCoachAnnualStats("c1", 240, context, [], 2026).usedSoFar).toBe(6);
+  });
   it("대상자·서비스·월 단위로 실근무와 가산을 합산한다", () => {
     const entries = summarizeMonthlyUsage([
       schedule({ id: "a", date: "2026-01-05", hours: 3, bonusHours: 1 }),

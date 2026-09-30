@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { inferSessionMinutes, medianMinutes } from "@/domain/schedule/sessionLength";
 import type { Pattern, Schedule } from "@/types";
+import { monthlyUsageToSchedules } from "@/domain/schedule/monthlyUsage";
 
 function pattern(over: Partial<Pattern>): Pattern {
   return {
@@ -40,6 +41,11 @@ describe("medianMinutes", () => {
 });
 
 describe("inferSessionMinutes", () => {
+  it("사용량 합계의 임의 1시간을 이용시간으로 오인하지 않는다", () => {
+    const history = monthlyUsageToSchedules([{ clientId: "c1", service: "활동지원", month: "2026-08", hours: 100, bonusHours: 20 }]);
+    expect(inferSessionMinutes("c1", [], history, { defaultSessionHours: 3 })).toBe(180);
+    expect(inferSessionMinutes("c1", [], history, undefined)).toBeUndefined();
+  });
   it("활성 패턴이 있으면 패턴의 중앙값을 쓴다", () => {
     const patterns = [
       pattern({ id: "p1", startTime: "09:00", endTime: "12:00" }), // 180
