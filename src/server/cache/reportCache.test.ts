@@ -8,6 +8,7 @@ import {
   monthlyUsageWindow,
   yearKeysFromDates,
 } from "@/server/cache/reportCache";
+import { monthlyUsageSourceMonthKeys } from "@/domain/schedule/monthlyUsage";
 import type { Firestore } from "@/server/firebase/firestore";
 
 describe("report cache source keys", () => {
@@ -99,14 +100,22 @@ function makeFakeDb(seed: {
   return { db: db as unknown as Firestore, state };
 }
 
-/** 소스 버전이 전부 0인 상태에서 유효한(히트하는) 월 캐시 문서. */
-function freshMonthCache(year: number, key: string) {
+/**
+ * 소스 버전이 전부 0인 상태에서 유효한(히트하는) 월 캐시 문서.
+ * 게이트 키를 손으로 적지 않고 `monthlyUsageSourceMonthKeys`에서 파생한다 — 손으로 적으면
+ * 게이트가 바뀔 때 픽스처만 옛 키를 들고 남아 "전부 미스"가 되고, 그게 무슨 뜻인지
+ * 테스트 이름만 봐서는 알 수 없다.
+ */
+function freshMonthCache(year: number, target: { year: number; month: number }) {
   return {
     scope: "monthlyUsage",
     entries: [],
     schemaVersion: 2,
     sourceVersions: {
-      [`schedules-${key}`]: 0,
+      ...Object.fromEntries(
+        monthlyUsageSourceMonthKeys(target.year, target.month, `${year - 1}-12-01`)
+          .map((key) => [`schedules-${key}`, 0]),
+      ),
       [`holidays-${year - 1}`]: 0,
       [`holidays-${year}`]: 0,
     },
@@ -115,7 +124,7 @@ function freshMonthCache(year: number, key: string) {
 
 function allFreshCaches(year: number): Record<string, Record<string, unknown>> {
   return Object.fromEntries(
-    monthlyUsageWindow(year).map(({ key }) => [`monthlyUsage-${key}`, freshMonthCache(year, key)]),
+    monthlyUsageWindow(year).map((entry) => [`monthlyUsage-${entry.key}`, freshMonthCache(year, entry)]),
   );
 }
 
@@ -136,7 +145,12 @@ describe("getOrComputeMonthlyUsage — 월 단위 무효화", () => {
     expect(state.cacheWrites).toEqual([]);
   });
 
-  it("한 달 소스만 바뀌면 그 달만 다시 읽는다 (나머지 12개월은 캐시 유지)", async () => {
+  it("한 달 소스가 바뀌면 그 달과 **다음 달**만 다시 읽는다 (나머지 11개월은 캐시 유지)", async () => {
+    // ⚠️ 다음 달까지 무효화되는 것이 맞다. 4월 사용량은 3/31에 시작해 자정을 넘긴 근무의
+    // 4월 몫을 포함하므로 3월 근무에 의존한다. 예전에는 자기 달만 게이트라, 월말 야간
+    // 근무를 저장해도 4월 캐시가 유효한 것으로 판정돼 그 근무의 4월 몫이 영원히 빠졌다
+    // (이월·활동지원 잔여가 조용히 적게 잡힌다).
+    // 읽기 예산 관점에서 중요한 성질은 그대로다 — 근무 1건이 13개월을 깨지 않는다.
     const { db, state } = makeFakeDb({
       reportCaches: allFreshCaches(2026),
       reportSources: { "schedules-2026-03": { version: 1 } },
@@ -144,9 +158,11 @@ describe("getOrComputeMonthlyUsage — 월 단위 무효화", () => {
 
     await getOrComputeMonthlyUsage(db, 2026, false);
 
-    // 3월분 한 번만 — 전월 말일 컨텍스트 1일을 포함한 범위.
-    expect(state.scheduleQueries).toEqual([{ from: "2026-02-28", to: "2026-03-31" }]);
-    expect(state.cacheWrites).toEqual(["monthlyUsage-2026-03"]);
+    expect([...state.scheduleQueries].sort((a, b) => a.from.localeCompare(b.from))).toEqual([
+      { from: "2026-02-28", to: "2026-03-31" },
+      { from: "2026-03-31", to: "2026-04-30" },
+    ]);
+    expect([...state.cacheWrites].sort()).toEqual(["monthlyUsage-2026-03", "monthlyUsage-2026-04"]);
   });
 
   it("공휴일이 바뀌면 창 전체가 다시 계산된다", async () => {
@@ -181,7 +197,12 @@ describe("getOrComputeMonthlyUsage — 월 단위 무효화", () => {
 
     await getOrComputeMonthlyUsage(db, 2026, false);
 
-    expect(state.scheduleQueries).toEqual([{ from: "2025-12-01", to: "2025-12-31" }]);
+    // 창의 첫 달은 창 시작(2025-12-01) 이전을 읽지 않는다 — 전월 컨텍스트가 잘린다.
+    // 다음 달(2026-01)은 12월 근무에 의존하므로 함께 무효화된다.
+    expect([...state.scheduleQueries].sort((a, b) => a.from.localeCompare(b.from))).toEqual([
+      { from: "2025-12-01", to: "2025-12-31" },
+      { from: "2025-12-31", to: "2026-01-31" },
+    ]);
   });
 
   it("forceRefresh는 캐시를 무시하고 전부 다시 계산한다", async () => {

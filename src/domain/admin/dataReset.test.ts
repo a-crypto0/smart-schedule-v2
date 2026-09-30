@@ -26,9 +26,32 @@ describe("data reset helpers", () => {
       "scheduleMutationRateLimits",
       "reportCaches",
       "reportSources",
+      "directories",
+      "scheduleScenarios",
+      "workerAvailability",
     ]);
     expect(RESET_COLLECTIONS).not.toContain("users");
     expect(RESET_COLLECTIONS).not.toContain("settings");
+  });
+
+  it("clears the derived client directory — otherwise coach search keeps the old roster forever", () => {
+    // `directories/clients`에는 센터 전 대상자의 이름·팀이 들어 있다. 초기화가 이걸 남기면
+    // `complete: true` 표시도 함께 남고, 자가 치유는 그 표시가 **없을 때만** 발동하므로
+    // 재생성이 영원히 일어나지 않는다 → 주거코치 검색에 초기화 전 명단이 계속 나온다.
+    // 게다가 증분 갱신이 merge라 새 대상자가 옛 문서에 덧씌워져 유령 항목이 늙지도 않는다.
+    //
+    // 지워도 안전하다: 읽는 쪽은 표시가 없으면 원본(clients)으로 폴백하고, 첫 검색이
+    // 빈 clients에서 재생성해 올바른 빈 결과를 만든다.
+    expect(RESET_COLLECTIONS).toContain("directories");
+  });
+
+  it("clears 시나리오 스냅샷과 근무 불가 — 지워진 대상자를 가리키는 운영 데이터다", () => {
+    // scheduleScenarios: 문서 안에 근무 스냅샷(대상자명·인력명·시각)이 통째로 들어 있어,
+    // 남으면 데이터가 없다는 센터에서 옛 대상자 정보가 그대로 보인다.
+    // workerAvailability: 인력 계정은 보존되므로 참조가 깨지진 않지만, 옛 근무 불가가
+    // 새 근무표 작성을 조용히 막는다. 같은 성격인 staffAttendance는 이미 초기화 대상이다.
+    expect(RESET_COLLECTIONS).toContain("scheduleScenarios");
+    expect(RESET_COLLECTIONS).toContain("workerAvailability");
   });
 
   it("labels every reset collection so the UI list cannot drift from reality", () => {

@@ -1,5 +1,6 @@
 import { COLLECTIONS } from "@/constants";
 import { HOLIDAY_INDEX_COLLECTION } from "@/domain/shared/holidayIndex";
+import { DIRECTORIES_COLLECTION } from "@/domain/access/workerDirectory";
 
 /** 초기화 실행 전 사용자가 정확히 입력해야 하는 확인 문구. 서버도 동일 값을 검증한다. */
 export const DATA_RESET_CONFIRM_TEXT = "초기화";
@@ -16,8 +17,19 @@ export function isDataResetLockActive(
   return Number.isFinite(updatedAtMs) && nowMs - updatedAtMs < DATA_RESET_STALE_AFTER_MS;
 }
 
-// ⚠️ `directories`(인력 디렉터리 요약)는 여기 없다 — users에서 파생되는데 users는 보존
-// 대상이라, 지우면 원본은 그대로인 채 요약만 사라진다(폴백으로 동작은 하지만 읽기가 늘어난다).
+// ⚠️ `directories`(파생 요약)를 **반드시 지워야 한다.** 예전에는 "users에서 파생되는데
+// users는 보존이라 지우면 읽기만 는다"는 이유로 빠져 있었는데, 그 논리는
+// `directories/workers`에만 맞다 — 같은 컬렉션의 `directories/clients`는 **삭제 대상인
+// clients에서 파생**되고 센터 전 대상자의 이름·팀을 담고 있다.
+//
+// 남겨두면 `complete: true` 표시까지 함께 남는다. 자가 치유는 그 표시가 **없을 때만**
+// 발동하므로(`clients/search.ts`) 재생성이 영원히 일어나지 않고, 주거코치 검색에 초기화 전
+// 명단이 계속 나온다. 증분 갱신이 merge라 새 대상자가 옛 문서에 덧씌워져 유령 항목이
+// 늙지도 않는다.
+//
+// 지워도 안전하다: 전체 재작성만 `complete`를 찍고(`rebuildDerivedDocs`), 읽는 쪽은
+// 표시가 없으면 원본으로 폴백한다. 초기화 직후 첫 조회가 빈 원본에서 재생성해
+// 올바른 빈 결과를 만든다(읽기 몇 건이 전부다).
 export const RESET_COLLECTIONS = [
   COLLECTIONS.SCHEDULES,
   COLLECTIONS.SCHEDULE_VERSIONS,
@@ -33,6 +45,13 @@ export const RESET_COLLECTIONS = [
   "scheduleMutationRateLimits",
   "reportCaches",
   "reportSources",
+  DIRECTORIES_COLLECTION,
+  // 근무 스냅샷(대상자명·인력명·시각)이 문서 안에 통째로 들어 있어, 남기면 "데이터가 없는"
+  // 센터에서 옛 대상자 정보가 그대로 보인다. 참조하는 근무는 이미 지워져 깨진 상태다.
+  COLLECTIONS.SCHEDULE_SCENARIOS,
+  // 인력 계정은 보존되므로 참조가 깨지진 않지만, 옛 근무 불가가 새 근무표 작성을 조용히
+  // 막는다. 같은 성격의 운영 데이터인 staffAttendance는 이미 위에 있다.
+  COLLECTIONS.WORKER_AVAILABILITY,
 ] as const;
 
 /** 초기화로 삭제되는 컬렉션의 사용자 표시 라벨. UI 목록은 이 맵에서 파생해 실제 삭제 대상과 어긋나지 않게 한다. */
@@ -51,6 +70,9 @@ export const RESET_COLLECTION_LABELS: Record<(typeof RESET_COLLECTIONS)[number],
   scheduleMutationRateLimits: "근무 저장 횟수 제한 기록",
   reportCaches: "급여·자부담·사용량 집계 캐시",
   reportSources: "집계 캐시 버전 정보",
+  [DIRECTORIES_COLLECTION]: "대상자·인력 검색 요약",
+  [COLLECTIONS.SCHEDULE_SCENARIOS]: "what-if 시나리오",
+  [COLLECTIONS.WORKER_AVAILABILITY]: "지원인력 근무 불가·상시 가용성",
 };
 
 // Firestore 배치 상한은 500 writes다. 호출부가 청크마다 진행상황 카운터 update를

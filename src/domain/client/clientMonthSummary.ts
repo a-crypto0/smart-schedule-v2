@@ -8,7 +8,7 @@
 //   ① 확장형 차감 → ② 시니어 회차·평일 공휴일 자동 차감 → ③ 복지부 이월 →
 //   ④ 서울시 명절 추가 → ⑤ 유효 한도 → ⑥ 다음달 이월 예상 → ⑦ 돌봄코치 연간
 import type { Client, Schedule } from "@/types";
-import { LTC_RATE_SERVICES } from "@/constants";
+import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { ltcVisitSurchargeFactor } from "@/domain/schedule/workCalculation";
 import { getSeniorHolidayAutoCount, getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
@@ -62,7 +62,7 @@ export interface ClientMonthSummaryInput {
   isHolidaySeasonMonth: boolean;
 }
 
-const LTC_KEYS = LTC_RATE_SERVICES as readonly string[];
+const LTC_KEYS = LTC_VISIT_SERVICES as readonly string[];
 
 interface ServiceBucket {
   used: number;

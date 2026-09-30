@@ -6,6 +6,7 @@ import { buildClientEditorUpdate, type ClientEditorFormValues } from "@/domain/c
 const form = (over: Partial<ClientEditorFormValues> = {}): ClientEditorFormValues => ({
   voucher: { 복지부: "", 서울시: "", 지역구: "" },
   carryoverStartMonth: "1",
+  carryoverStartYear: "",
   initialCarryover: "",
   holidayExtraHours: "",
   splitBonusAtMidnight: false,
@@ -62,6 +63,15 @@ describe("buildClientEditorUpdate", () => {
   it("requires hours when 확장형 is checked", () => {
     const { errors } = buildClientEditorUpdate(form({ dayActivityExtended: true, dayActivityExtendedHours: "" }));
     expect(errors["dayActivityExtended"]).toBeDefined();
+  });
+
+  it("requires a year for a new initial carryover but preserves unchanged legacy values", () => {
+    const input = form({ initialCarryover: "20", carryoverStartYear: "" });
+    expect(buildClientEditorUpdate(input).errors.carryoverStartYear).toBeDefined();
+    const legacy = { id: "legacy", name: "대상자", assignedStaffIds: [], isActive: true,
+      createdAt: "2026-01-01", 활동지원InitialCarryover: 20 };
+    expect(buildClientEditorUpdate(input, legacy).errors.carryoverStartYear).toBeUndefined();
+    expect(buildClientEditorUpdate(form({ initialCarryover: "25" }), legacy).errors.carryoverStartYear).toBeDefined();
   });
 
   it("rejects a fractional 시니어 session limit (회차는 정수)", () => {

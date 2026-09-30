@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertClientCarryoverYear,
   assertClientMutationAllowed,
   assertStaffCanMutateClient,
   normalizeClientMutationInput,
@@ -15,6 +16,14 @@ const assignedClient: Client = {
 };
 
 describe("client mutation validation", () => {
+  it("requires a year for new or changed initial carryover without rejecting legacy edits", () => {
+    const legacy = { ...assignedClient, 활동지원InitialCarryover: 20 };
+    expect(() => assertClientCarryoverYear(undefined, { 활동지원InitialCarryover: 20 }, [])).toThrow("invalid-client-input");
+    expect(() => assertClientCarryoverYear(legacy, { name: "Changed" }, [])).not.toThrow();
+    expect(() => assertClientCarryoverYear(legacy, { 활동지원InitialCarryover: 25 }, [])).toThrow("invalid-client-input");
+    expect(() => assertClientCarryoverYear(legacy, { 활동지원InitialCarryover: 25,
+      활동지원CarryoverStartYear: 2026 }, [])).not.toThrow();
+  });
   it("normalizes service setting updates and explicit delete fields", () => {
     expect(normalizeClientMutationInput({
       id: "client-1",

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   filterMonthlyUsageBefore,
   monthlyUsageFetchRange,
+  monthlyUsageSourceMonthKeys,
   monthlyUsageToSchedules,
   summarizeMonthlyUsage,
 } from "./monthlyUsage";
@@ -167,5 +168,32 @@ describe("filterMonthlyUsageBefore", () => {
     ]);
 
     expect(filterMonthlyUsageBefore(entries, 2026, 3).map((e) => e.month)).toEqual(["2026-01"]);
+  });
+});
+
+describe("monthlyUsageSourceMonthKeys — 캐시 게이트는 조회 범위와 같아야 한다", () => {
+  it("includes the previous month because month-end overnight shifts spill into this month", () => {
+    // 3/31 22:00~06:00을 저장하면 schedules-2026-03만 올라간다. 4월 게이트가 자기 달만
+    // 보면 그 근무의 4월 몫이 빠진 사용량이 계속 캐시된다(이월·잔여가 적게 잡힌다).
+    expect(monthlyUsageSourceMonthKeys(2026, 4)).toEqual(["2026-03", "2026-04"]);
+  });
+
+  it("crosses the year boundary for January", () => {
+    expect(monthlyUsageSourceMonthKeys(2026, 1)).toEqual(["2025-12", "2026-01"]);
+  });
+
+  it("is derived from the fetch range, so the two can never drift apart", () => {
+    for (let month = 1; month <= 12; month += 1) {
+      const { from, to } = monthlyUsageFetchRange(2026, month);
+      const keys = monthlyUsageSourceMonthKeys(2026, month);
+      expect(keys).toContain(from.slice(0, 7));
+      expect(keys).toContain(to.slice(0, 7));
+    }
+  });
+
+  it("collapses to one month when windowStart clips the lookback", () => {
+    // 창의 첫 달은 windowStart 이전으로 넘어가지 않는다 — 그 달은 전월을 읽지 않으므로
+    // 게이트에도 전월이 들어가면 안 된다(없는 소스 때문에 상시 미스가 된다).
+    expect(monthlyUsageSourceMonthKeys(2025, 12, "2025-12-01")).toEqual(["2025-12"]);
   });
 });

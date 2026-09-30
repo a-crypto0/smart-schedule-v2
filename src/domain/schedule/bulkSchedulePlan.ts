@@ -10,6 +10,10 @@
 // 여기서 걸러내는 것은 "보내기 전에 확실히 거부될 것"뿐이다.
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import {
+  checkSoftDailyLimit,
+  type SoftDailyLimitHit,
+} from "@/domain/schedule/dailyLimitWarning";
+import {
   calcWork,
   getDailyLimitHours,
   isDailyLimitHard,
@@ -42,6 +46,8 @@ export interface BulkPlan {
   /** 그대로 saveSchedulesBatch에 보낼 수 있는 항목(날짜 순) */
   items: ScheduleWriteInput[];
   skipped: BulkSkip[];
+  /** 소프트 일일 한도(활동지원 12h·방문형 8h) 초과 — **막지 않고 알리기만** 한다. */
+  softLimitHits: SoftDailyLimitHit[];
 }
 
 export interface BulkCreatePlanInput {
@@ -152,6 +158,7 @@ export function buildBulkCreatePlan({
   const planned = [...existingSchedules];
   const items: ScheduleWriteInput[] = [];
   const skipped: BulkSkip[] = [];
+  const softLimitHits: SoftDailyLimitHit[] = [];
 
   for (const date of [...new Set(dates)].sort()) {
     const calc = calcWork(
@@ -171,6 +178,10 @@ export function buildBulkCreatePlan({
       continue;
     }
 
+    // 만들기는 하되 초과는 알린다 — 소프트 한도는 차단 조건이 아니다.
+    const softHit = checkSoftDailyLimit(candidate, calc.effectiveHours, planned);
+    if (softHit) softLimitHits.push(softHit);
+
     items.push({
       date,
       clientId: template.clientId,
@@ -184,7 +195,7 @@ export function buildBulkCreatePlan({
     planned.push(plannedSchedule(`planned-bulk-${date}`, date, template, calc.effectiveHours));
   }
 
-  return { items, skipped };
+  return { items, skipped, softLimitHits };
 }
 
 /** 바꿀 항목만 문서에 덮는다 — 지정하지 않은 필드는 문서값이 남는다. */
@@ -222,6 +233,7 @@ export function buildBulkEditPlan({
   const planned = [...existingSchedules];
   const items: ScheduleWriteInput[] = [];
   const skipped: BulkSkip[] = [];
+  const softLimitHits: SoftDailyLimitHit[] = [];
 
   const ordered = [...targets].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
   for (const target of ordered) {
@@ -251,6 +263,10 @@ export function buildBulkEditPlan({
       continue;
     }
 
+    // 수정도 한도를 넘길 수 있다(시간을 늘리거나 같은 날로 옮길 때).
+    const softHit = checkSoftDailyLimit(next, calc.effectiveHours, planned, target.id);
+    if (softHit) softLimitHits.push(softHit);
+
     items.push({
       id: target.id,
       date: next.date,
@@ -269,5 +285,5 @@ export function buildBulkEditPlan({
     else planned.push(updated);
   }
 
-  return { items, skipped };
+  return { items, skipped, softLimitHits };
 }

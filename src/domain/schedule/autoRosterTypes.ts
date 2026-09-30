@@ -5,6 +5,7 @@
 // 사회복지사가 "왜 이 날은 안 채워졌지?"를 물을 수 없으면 결과를 믿지 못하고, 믿지 못하면
 // 결국 손으로 다시 짠다. 채운 것보다 못 채운 이유가 더 자주 읽히는 화면이다.
 
+import type { SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import type {
   Client,
   MonthAvailability,
@@ -73,6 +74,8 @@ export interface AutoRosterStage {
   skipped: SkippedItem[];
   budgets: BudgetDelta[];
   weeklyWarnings: WeeklyWarning[];
+  /** 소프트 일일 한도(활동지원 12h·방문형 8h) 초과 — 제안에 **남아 있는** 근무의 것만. */
+  softLimitHits: SoftDailyLimitHit[];
 }
 
 export interface AutoRosterPlan {

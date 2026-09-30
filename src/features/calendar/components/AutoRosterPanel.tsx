@@ -11,6 +11,7 @@
 import { useCallback, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/Button";
+import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { buildAutoRosterPlan } from "@/domain/schedule/autoRosterPlan";
 import type { AutoRosterStage, SkipReason } from "@/domain/schedule/autoRosterTypes";
 import { fetchSchedulesByWorkers } from "@/services/schedule.service";
@@ -293,6 +294,12 @@ export function AutoRosterPanel(props: Props) {
                 {stage.weeklyWarnings.length > 0 && (
                   <p className="text-xs bg-red-50 border border-red-200 text-red-700 rounded px-2 py-1.5">
                     주 52시간 초과: {stage.weeklyWarnings.map((w) => `${w.workerName} ${Math.round(w.minutes / 60)}h`).join(", ")}
+                  </p>
+                )}
+
+                {stage.softLimitHits.length > 0 && (
+                  <p className="text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded px-2 py-1.5" role="status">
+                    ⚠️ {describeSoftDailyLimitHits(stage.softLimitHits)} — 막지는 않습니다. 적용 전에 확인해 주세요.
                   </p>
                 )}
 

@@ -171,7 +171,11 @@ export function AgendaView({
                     onClick={readOnly ? undefined : () => onScheduleClick(s)}
                     disabled={readOnly}
                     className={`w-full text-left rounded-lg ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-3 py-3 min-h-[56px] ${isVacant ? "border-dashed border-warning bg-warning/10" : colors.cardClassName} transition-all duration-150 ${readOnly ? "" : "hover:brightness-[0.97]"}`}
-                    style={{ ...(isVacant ? {} : colors.cardStyle), borderLeftColor: isVacant ? "hsl(var(--warning))" : colors.accent }}
+                    style={{
+                      ...(isVacant ? {} : colors.cardStyle),
+                      ...(isAdjusted ? { borderColor: "hsl(var(--foreground))" } : {}),
+                      borderLeftColor: isVacant ? "hsl(var(--warning))" : isAdjusted ? "hsl(var(--foreground))" : colors.accent,
+                    }}
                   >
                     <div className="flex items-center gap-2.5">
                       <span className="text-lg font-bold text-foreground whitespace-nowrap leading-none">

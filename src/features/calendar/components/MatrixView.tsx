@@ -127,7 +127,13 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
                               onClick={readOnly ? undefined : () => onScheduleClick(s)}
                               title={`${s.clientName} · ${s.service} · ${s.workerName}${isVacant ? "(미배정)" : ""} · ${s.startTime}-${s.endTime}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}`}
                               className={`block w-full rounded px-1 py-0.5 mb-0.5 last:mb-0 whitespace-nowrap ${isAdjusted ? "border-2 border-slate-800" : ""} ${isVacant ? "border border-dashed border-warning bg-warning/10" : colors.cardClassName} ${readOnly ? "" : "hover:brightness-95"}`}
-                              style={isVacant ? { borderLeft: "3px solid hsl(var(--warning))" } : { ...colors.cardStyle, borderLeft: `3px solid ${colors.accent}` }}
+                              style={isVacant
+                                ? { borderLeft: "3px solid hsl(var(--warning))" }
+                                : {
+                                    ...colors.cardStyle,
+                                    ...(isAdjusted ? { borderColor: "hsl(var(--foreground))" } : {}),
+                                    borderLeft: `3px solid ${isAdjusted ? "hsl(var(--foreground))" : colors.accent}`,
+                                  }}
                             >
                               {compactTimeRange(s.startTime, s.endTime, s.isOvernightEnd)}
                             </button>

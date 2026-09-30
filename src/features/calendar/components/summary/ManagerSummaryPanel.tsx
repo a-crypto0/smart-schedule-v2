@@ -2,7 +2,8 @@
 // 관리(사회복지사/관리자) 현황 뷰 — 대상자별 한도·바우처 현황. SummaryPanel에서 분리(동작 불변).
 "use client";
 import { useMemo, useEffect, useState } from "react";
-import { SERVICE_COLORS, LTC_RATE_SERVICES } from "@/constants";
+import { SERVICE_COLORS } from "@/constants";
+import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { buildClientMonthSummaries, type ServiceRow } from "@/domain/client/clientMonthSummary";
 import { buildWorkerMonthStats } from "@/domain/schedule/workerMonthStats";
@@ -99,7 +100,7 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
   const totalCount = summaries.reduce((sum, s) => sum + s.totalCount, 0);
   const grandTotalCost = summaries.reduce((sum, s) => sum + s.totalCost, 0);
 
-  const LTC_KEYS = LTC_RATE_SERVICES as readonly string[];
+  const LTC_KEYS = LTC_VISIT_SERVICES as readonly string[];
 
   return (
     <div className={PANEL_CLASSES}>

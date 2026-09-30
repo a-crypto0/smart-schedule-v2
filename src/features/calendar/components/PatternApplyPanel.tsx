@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildPatternDatePlan } from "@/domain/voucher/patternApply";
 import { buildPatternBudgetPlan, type PatternBudgetDatePlan } from "@/domain/voucher/patternBudgetPlan";
+import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
@@ -172,6 +173,8 @@ export function PatternApplyPanel({
   const totalOk = budgetPlan.shifts.length;
   const totalConflict = budgetPlan.perPattern.reduce((sum, plan) => sum + plan.conflictDates.length, 0);
   const totalSkipped = budgetPlan.perPattern.reduce((sum, plan) => sum + skippedCount(plan), 0);
+  // 소프트 한도(활동지원 12h·방문형 8h)는 건너뛰지 않고 적용된다 — 몇 건인지만 알린다.
+  const softLimitText = describeSoftDailyLimitHits(budgetPlan.softLimitHits);
 
   const [applying, setApplying] = useState(false);
 
@@ -229,6 +232,11 @@ export function PatternApplyPanel({
           <p className="rounded-lg bg-red-50 px-3 py-2.5 text-xs text-red-700" role="alert">
             지난 근무를 불러오지 못해 <b>이월이 빠진 배정</b>으로 계산합니다. 배정이 실제보다
             크게 잡혀 월말까지 다 통과할 수 있으니, 적용 전에 새로 고쳐 주세요.
+          </p>
+        )}
+        {softLimitText && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-xs text-amber-800" role="status">
+            ⚠️ {softLimitText}. 막지는 않지만 적용 전에 확인해 주세요.
           </p>
         )}
         {patternInfos.length === 0 && (

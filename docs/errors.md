@@ -4,6 +4,14 @@
 
 형식: `날짜 | 증상 | 원인 | 조치 | 재발 방지`
 
+## 2026-09-30 — 조정된 돌봄코치 카드의 테두리 색이 서비스 색과 섞임
+
+- 증상: 패턴과 다른 28일 돌봄코치 근무가 노란색 테두리로 표시되어 기본 패턴과 구분하기 어려움.
+- 원인: 조정 카드에 검정 테두리 클래스를 붙였지만 인력색 모드의 inline `borderColor`가 우선 적용되어 서비스 팔레트의 노란색 테두리가 남았다.
+- 조치: 월간 달력·아젠다·매트릭스 카드에서 조정 상태의 전체 테두리와 왼쪽 강조선을 `foreground` 색으로 고정했다 (`ScheduleCard.tsx`, `AgendaView.tsx`, `MatrixView.tsx`).
+- 상태: 완치
+- 재발 방지: 카드 색상은 Tailwind 클래스와 inline 색상이 함께 있으므로, 강조 상태를 추가할 때 두 경로의 우선순위를 함께 확인한다.
+
 ## 2026-08-12 — 사회복지사의 근무 수정이 다시 차단 (담당 대상자 10명 이상)
 
 - 증상: staff 계정이 근무를 수정하면 "중복 검사를 위한 근무 데이터를 불러오지 못했습니다". 콘솔에는 `FirebaseError: Missing or insufficient permissions.`. 아래 2026-08-09 항목과 **증상이 같지만 원인이 다르다** — 그때의 스코프 수정이 이번 원인을 만들었다.
@@ -52,3 +60,4 @@
 - 원인: `firebase-tools → superstatic → re2 → node-gyp → undici ≤6.26.0` (dev 체인, 런타임 번들 무영향).
 - 조치: `npm audit fix`(비파괴)로 해소(P0 커밋). moderate 5건(next 내부 postcss, firebase-tools 내부 otel)은 upstream 대기.
 - 재발 방지: advisory는 시간이 지나면 새로 생긴다 — 게이트 실패를 코드 회귀로 오인하지 말고 `npm audit fix` 비파괴 여부부터 확인.
+

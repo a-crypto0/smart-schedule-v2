@@ -41,7 +41,11 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
       disabled={readOnly}
       aria-pressed={isSelected || undefined}
       className={`calendar-schedule-card w-full min-w-0 max-w-full overflow-hidden text-left rounded ${isAdjusted ? "border-2 border-slate-800" : "border"} border-l-4 px-2 py-1.5 ${isVacant ? "border-dashed border-warning bg-warning/10" : colors.cardClassName} ${isSelected ? "ring-2 ring-primary ring-offset-1" : ""} transition-all duration-150 hover:brightness-[0.97]`}
-      style={{ ...(isVacant ? {} : colors.cardStyle), borderLeftColor: isVacant ? "hsl(var(--warning))" : colors.accent }}
+      style={{
+        ...(isVacant ? {} : colors.cardStyle),
+        ...(isAdjusted ? { borderColor: "hsl(var(--foreground))" } : {}),
+        borderLeftColor: isVacant ? "hsl(var(--warning))" : isAdjusted ? "hsl(var(--foreground))" : colors.accent,
+      }}
       title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName}${isVacant ? "(미배정)" : ""} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${displayBonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
     >
       <div className="calendar-schedule-content text-xs leading-none">

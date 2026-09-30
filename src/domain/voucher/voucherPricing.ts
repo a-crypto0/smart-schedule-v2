@@ -3,14 +3,12 @@
 //
 // 예전에는 같은 규칙이 두 벌이었다(voucherAutoFill의 주석이 "SummaryPanel.lookupUnitPrice와
 // 동일 규칙"이라고 스스로 밝히고 있었다). 금액 규칙이 두 곳에 있으면 한쪽만 고쳐져 갈라진다.
-import { LTC_RATE_SERVICES } from "@/constants";
+import { isLtcVisitService } from "@/domain/service/serviceRegistry";
 import type { UnitPrice } from "@/types";
-
-const LTC_RATE_SERVICE_SET = new Set<string>(LTC_RATE_SERVICES);
 
 /** 요양급여 단가가 적용되는 서비스(방문요양·데이케어·방문목욕)인지 */
 export function isLtcRateService(service: string): boolean {
-  return LTC_RATE_SERVICE_SET.has(service);
+  return isLtcVisitService(service);
 }
 
 /**

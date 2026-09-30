@@ -17,6 +17,10 @@ import {
   matchesDailyLimitScope,
   type WorkCalcResult,
 } from "@/domain/schedule/workCalculation";
+import {
+  checkSoftDailyLimit,
+  type SoftDailyLimitHit,
+} from "@/domain/schedule/dailyLimitWarning";
 import { isClientAvailable, isWorkerAvailable } from "@/domain/schedule/availability";
 import { calcCareCoachUsedHoursForYear } from "@/domain/schedule/scheduleMutation";
 import { weekKey } from "@/domain/coach/coachAutoRoster";
@@ -113,6 +117,12 @@ export interface CheckResult {
   reason?: SkipReason;
   /** 통과했을 때의 계산 결과 — 호출부가 다시 계산하지 않도록 함께 돌려준다. */
   calc?: WorkCalcResult;
+  /**
+   * 소프트 일일 한도(활동지원 12h·방문형 8h) 초과 — **막지 않는다.**
+   * 통과한 후보에만 실린다. 계획이 확정된 뒤에만 세야 뒤에서 걸러진 후보의 경고가
+   * 화면에 남지 않는다.
+   */
+  softLimitHit?: SoftDailyLimitHit;
 }
 
 /**
@@ -176,13 +186,13 @@ export function checkCandidate(
   //    방문형은 근무자, 기관형은 대상자다. 기관형을 근무자로 세면 동시 담당한
   //    남의 이용시간까지 더해진다.
   const dailyLimit = getDailyLimitHours(candidate.service);
+  const scope = {
+    date: candidate.date,
+    service: candidate.service,
+    workerId: candidate.workerId,
+    clientId: candidate.clientId,
+  };
   if (dailyLimit !== undefined && isDailyLimitHard(candidate.service)) {
-    const scope = {
-      date: candidate.date,
-      service: candidate.service,
-      workerId: candidate.workerId,
-      clientId: candidate.clientId,
-    };
     const sameDayHours = context.planned
       .filter((schedule) => matchesDailyLimitScope(scope, schedule))
       .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
@@ -190,6 +200,8 @@ export function checkCandidate(
       return { ok: false, reason: "daily-limit" };
     }
   }
+  // 소프트 한도는 여기서 막지 않고 기록만 한다 — 사회복지사가 보고 판단할 값이다.
+  const softLimitHit = checkSoftDailyLimit(scope, calc.effectiveHours, context.planned);
 
   // ⑥ 돌봄코치 연간 — 한도 미설정 대상자도 서버가 240h로 막으므로 배정과 별개로 검사한다.
   if (candidate.service === "돌봄코치") {
@@ -208,7 +220,7 @@ export function checkCandidate(
     return { ok: false, reason: "weekly-52h" };
   }
 
-  return { ok: true, calc };
+  return { ok: true, calc, ...(softLimitHit && { softLimitHit }) };
 }
 
 /** 인력 축 응답과 화면이 든 근무가 겹칠 수 있다 — 같은 문서를 두 번 세면 주간 합계가 부푼다. */

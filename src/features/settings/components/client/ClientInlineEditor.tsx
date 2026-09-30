@@ -50,6 +50,9 @@ export function ClientInlineEditor({
   const [carryoverStartMonth, setCarryoverStartMonth] = useState<string>(
     client.활동지원CarryoverStartMonth !== undefined ? String(client.활동지원CarryoverStartMonth) : "1",
   );
+  const [carryoverStartYear, setCarryoverStartYear] = useState<string>(
+    client.활동지원CarryoverStartYear !== undefined ? String(client.활동지원CarryoverStartYear) : "",
+  );
   const [initialCarryover, setInitialCarryover] = useState<string>(
     client.활동지원InitialCarryover !== undefined ? String(client.활동지원InitialCarryover) : "",
   );
@@ -146,12 +149,12 @@ export function ClientInlineEditor({
   const handleSave = async () => {
     // 폼 → 저장 요청(변경/삭제) 규칙은 domain/client/clientEditorForm이 결정한다(테스트 있음).
     const { errors: errs, updates, deleteFields } = buildClientEditorUpdate({
-      voucher, carryoverStartMonth, initialCarryover, holidayExtraHours, splitBonusAtMidnight,
+      voucher, carryoverStartMonth, carryoverStartYear, initialCarryover, holidayExtraHours, splitBonusAtMidnight,
       dayActivityLimit, dayActivityExtended, dayActivityExtendedHours,
       ltcGrade, ltcAmount, ltcLimits, limits, careCoachAnnual,
       availableWindows, defaultSessionHours,
       team, assignedStaffIds: [...assignedIds], isAdmin: isAdminUser,
-    });
+    }, client);
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       toast.error("입력값을 확인해주세요.");
@@ -266,6 +269,8 @@ export function ClientInlineEditor({
         setVoucher={setVoucher}
         carryoverStartMonth={carryoverStartMonth}
         setCarryoverStartMonth={setCarryoverStartMonth}
+        carryoverStartYear={carryoverStartYear}
+        setCarryoverStartYear={setCarryoverStartYear}
         initialCarryover={initialCarryover}
         setInitialCarryover={setInitialCarryover}
         holidayExtraHours={holidayExtraHours}

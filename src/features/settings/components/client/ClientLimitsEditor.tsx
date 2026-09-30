@@ -12,6 +12,8 @@ interface ClientLimitsEditorProps {
   setVoucher: Dispatch<SetStateAction<VoucherState>>;
   carryoverStartMonth: string;
   setCarryoverStartMonth: (value: string) => void;
+  carryoverStartYear: string;
+  setCarryoverStartYear: (value: string) => void;
   initialCarryover: string;
   setInitialCarryover: (value: string) => void;
   holidayExtraHours: string;
@@ -42,6 +44,8 @@ export function ClientLimitsEditor({
   setVoucher,
   carryoverStartMonth,
   setCarryoverStartMonth,
+  carryoverStartYear,
+  setCarryoverStartYear,
   initialCarryover,
   setInitialCarryover,
   holidayExtraHours,
@@ -95,14 +99,35 @@ export function ClientLimitsEditor({
         </div>
 
         <div className="ml-4 mt-2 space-y-1 border-t border-gray-200 pt-2">
-          <div className="mb-1 flex items-center gap-1 text-xs font-medium text-gray-600">복지부 이월 설정 <HelpTip label="이월 설정 도움말" text="이월: 지난달에 쓰지 않고 남은 복지부 시간을 다음 달 한도에 더하는 것입니다. 시스템 사용을 시작하는 달과 그 시점에 이미 남아 있던 시간을 입력하면 이후는 자동 계산됩니다." /></div>
+          <div className="mb-1 flex items-center gap-1 text-xs font-medium text-gray-600">복지부 이월 설정 <HelpTip label="이월 설정 도움말" text="이월: 지난달에 쓰지 않고 남은 복지부 시간을 다음 달 한도에 더하는 것입니다. 시스템 사용을 시작하는 연·월과 그 시점에 이미 남아 있던 시간을 입력하면 이후는 자동 계산됩니다. 시작값은 그 해에만 쓰이고, 다음 해부터는 실제로 쌓인 잔여를 씁니다." /></div>
           <div className="flex items-center gap-2">
-            <span className="w-14 text-xs text-gray-500">시작월</span>
-            <select value={carryoverStartMonth} onChange={(event) => setCarryoverStartMonth(event.target.value)} className="flex-1 rounded border px-2 py-1 text-xs">
+            <span className="w-14 shrink-0 text-xs text-gray-500">시작 연·월</span>
+            <input
+              type="number"
+              min="2020"
+              max="2100"
+              step="1"
+              value={carryoverStartYear}
+              onChange={(event) => setCarryoverStartYear(event.target.value)}
+              placeholder="연도"
+              aria-label="이월 시작 연도"
+              aria-invalid={errors.carryoverStartYear ? "true" : undefined}
+              className={`w-20 rounded border px-2 py-1 text-right text-xs ${errors.carryoverStartYear ? "border-destructive" : ""}`}
+            />
+            <select value={carryoverStartMonth} onChange={(event) => setCarryoverStartMonth(event.target.value)} aria-label="이월 시작월" className="flex-1 rounded border px-2 py-1 text-xs">
               {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => <option key={month} value={month}>{month}월</option>)}
             </select>
           </div>
+          {errors.carryoverStartYear && <p className="form-error ml-16">{errors.carryoverStartYear}</p>}
+          {errors.carryoverStartMonth && <p className="form-error ml-16">{errors.carryoverStartMonth}</p>}
           <NumberField label="시작값" value={initialCarryover} onChange={setInitialCarryover} error={errors.initialCarryover} step="0.5" />
+          {/* 기준 연도가 없으면 시작값이 **매년** 시작월마다 다시 적용된다(예전 동작).
+              조용히 바꾸면 이월이 달라지므로, 사람이 연도를 채워 확정하게 한다. */}
+          {Number(initialCarryover) > 0 && carryoverStartYear.trim() === "" && (
+            <p className="ml-16 text-xs text-warning">
+              시작 연도를 입력해주세요. 비워두면 시작값이 <strong>매년</strong> {carryoverStartMonth || 1}월마다 다시 적용됩니다.
+            </p>
+          )}
         </div>
 
         <div className="ml-4 mt-2 space-y-1 border-t border-gray-200 pt-2">

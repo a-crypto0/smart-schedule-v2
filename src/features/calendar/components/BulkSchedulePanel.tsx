@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { SERVICES } from "@/constants";
 import { VACANT_WORKER_ID, VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
 import {
@@ -157,7 +158,7 @@ export function BulkSchedulePanel({
   const plan = useMemo<BulkPlan>(() => {
     if (mode === "create") {
       const client = clients.find((c) => c.id === form.clientId);
-      if (!client || !form.workerId) return { items: [], skipped: [] };
+      if (!client || !form.workerId) return { items: [], skipped: [], softLimitHits: [] };
       return buildBulkCreatePlan({
         dates: selectedDates,
         template: {
@@ -177,7 +178,7 @@ export function BulkSchedulePanel({
         holidaySet,
       });
     }
-    if (!hasBulkEditChanges(editChanges)) return { items: [], skipped: [] };
+    if (!hasBulkEditChanges(editChanges)) return { items: [], skipped: [], softLimitHits: [] };
     return buildBulkEditPlan({
       targets: editTargets,
       changes: editChanges,
@@ -188,6 +189,8 @@ export function BulkSchedulePanel({
 
   const conflictCount = plan.skipped.filter((skip) => skip.reason === "conflict").length;
   const limitCount = plan.skipped.filter((skip) => skip.reason === "dailyLimit").length;
+  // 소프트 한도는 건너뛰지 않고 저장된다 — 몇 건이 넘는지만 알린다.
+  const softLimitText = describeSoftDailyLimitHits(plan.softLimitHits);
   const overBatch = plan.items.length > MAX_SCHEDULE_BATCH_SIZE;
 
   const handleSave = async () => {
@@ -348,6 +351,7 @@ export function BulkSchedulePanel({
           </p>
           {conflictCount > 0 && <p className="mt-0.5 text-destructive">기존 근무와 겹쳐 {conflictCount}건 건너뜀</p>}
           {limitCount > 0 && <p className="mt-0.5 text-amber-600">일일 한도를 넘어 {limitCount}건 건너뜀</p>}
+          {softLimitText && <p className="mt-0.5 text-warning">⚠️ {softLimitText} — 저장은 됩니다</p>}
           {overBatch && (
             <p className="mt-0.5 text-destructive">한 번에 {MAX_SCHEDULE_BATCH_SIZE}건까지만 저장할 수 있습니다.</p>
           )}
