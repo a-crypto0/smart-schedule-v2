@@ -43,9 +43,7 @@ describe("AI 근무표 지시 → 검증된 시나리오 초안", () => {
     const base = input();
     const otherClient = { ...base.clients[0], id: "c2", name: "다른 대상자" };
     const plan = buildAiRosterAdjustmentPlan(input({ clients: [...base.clients, otherClient], existingSchedules: [shift(),
-      shift({ id: "other1", clientId: "c2", workerId: "w2", date: "2026-09-03", startTime: "00:00", endTime: "20:00", hours: 20 }),
-      shift({ id: "other2", clientId: "c2", workerId: "w2", date: "2026-09-04", startTime: "00:00", endTime: "20:00", hours: 20 }),
-      shift({ id: "other3", clientId: "c2", workerId: "w2", date: "2026-09-05", startTime: "00:00", endTime: "17:00", hours: 17 }),
+      ...Array.from({ length: 19 }, (_, n) => shift({ id: `other${n}`, clientId: "c2", workerId: "w2", date: `2026-09-${String(n + 3).padStart(2, "0")}`, startTime: "09:00", endTime: "12:00", hours: 3 })),
     ] }), [instruction()]);
     expect(plan.changes).toHaveLength(1);
     expect(plan.snapshot.find((s) => s.id === "s1")?.endTime).toBe("20:00");

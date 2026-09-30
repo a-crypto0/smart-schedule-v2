@@ -15,7 +15,7 @@ const before = { date: "2026-09-02", clientName: "김지원", workerName: "지�
 const after = { ...before, endTime: "13:00" };
 const input = {} as AutoRosterInput;
 const baseProps = {
-  year: 2026, month: 9, clients: [{ id: "c1", name: "김지원" }] as Client[], workers: [{ id: "w1", name: "지원인력" }] as Worker[],
+  year: 2026, month: 9, clients: [{ id: "c1", name: "김지원" }] as Client[], workers: [{ id: "w1", name: "지원인력", role: "worker", isActive: true }] as Worker[],
   contextKey: "initial", blocked: false, applying: false, loadInput: vi.fn(async () => input), onCreateScenario: vi.fn(async () => "saved"),
 };
 
