@@ -9,6 +9,7 @@ type Options = Parameters<typeof useScenarioActions>[0] & { currentDate: Date };
 
 export function useScenarioWindows({ currentDate, ...options }: Options) {
   const actions = useScenarioActions(options);
+  const { handleCreateScenario } = actions;
   const { scenario, selectedClientIds, closeScenarioPanel } = options;
 
   const scenarioWindowUrl = useCallback((id: string, clientIds: string[]) => {
@@ -41,14 +42,14 @@ export function useScenarioWindows({ currentDate, ...options }: Options) {
       popup.document.title = "시나리오 준비 중";
       popup.document.body.textContent = "시나리오를 만드는 중입니다…";
     }
-    const id = await actions.handleCreateScenario(name);
+    const id = await handleCreateScenario(name);
     if (!id) { popup?.close(); return; }
     if (!popup) {
       toast.error("시나리오는 저장됐지만 새 창이 차단되었습니다. 목록에서 ‘열기’를 눌러주세요.");
       return;
     }
     popup.location.href = scenarioWindowUrl(id, selectedClientIds);
-  }, [actions.handleCreateScenario, scenarioWindowUrl, selectedClientIds]);
+  }, [handleCreateScenario, scenarioWindowUrl, selectedClientIds]);
 
   return { ...actions, createScenarioWindow, openSavedScenarioWindow };
 }
