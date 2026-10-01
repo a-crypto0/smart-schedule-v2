@@ -73,12 +73,29 @@ describe("Gemini 서버 클라이언트", () => {
   });
 
   it.each([
-    [429, "ai-provider-quota-exceeded"], [400, "ai-provider-key-invalid"], [401, "ai-provider-key-invalid"],
-    [403, "ai-provider-key-invalid"], [500, "ai-provider-unavailable"], [503, "ai-provider-unavailable"],
+    [429, "ai-provider-quota-exceeded"], [400, "ai-provider-request-invalid"], [401, "ai-provider-key-invalid"],
+    [403, "ai-provider-permission-denied"], [404, "ai-provider-model-unavailable"], [500, "ai-provider-unavailable"], [503, "ai-provider-unavailable"],
   ])("제공자 HTTP %s 오류 원문을 숨기고 재시도하지 않는다", async (status, code) => {
     fetchMock.mockResolvedValue(new Response("test-secret-key private-provider-body", { status }));
     await expect(generateStructuredJson(input)).rejects.toThrow(new RegExp(`^${code}$`));
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [400, { status: "INVALID_ARGUMENT" }, "ai-provider-request-invalid"],
+    [400, { status: "FAILED_PRECONDITION" }, "ai-provider-precondition-failed"],
+    [400, { status: "INVALID_ARGUMENT", details: [{ reason: "API_KEY_INVALID" }] }, "ai-provider-key-invalid"],
+    [400, { details: [{ reason: "API_KEY_EXPIRED" }] }, "ai-provider-key-invalid"],
+    [403, { details: [{ reason: "API_KEY_HTTP_REFERRER_BLOCKED" }] }, "ai-provider-permission-denied"],
+  ])("키가 등록돼 있어도 다른 원인을 키 오류로 단정하지 않는다: %s %j", async (status, error, code) => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      fetchMock.mockResolvedValue(Response.json({ error: { ...error, message: "test-secret-key private-prompt", metadata: { secret: "test-secret-key" } } }, { status }));
+      await expect(generateStructuredJson(input)).rejects.toThrow(new RegExp(`^${code}$`));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(warning).toHaveBeenCalledWith("Gemini request failed", { model: PARSE_MODEL, httpStatus: status, code });
+      expect(JSON.stringify(warning.mock.calls)).not.toMatch(/test-secret-key|private-prompt/);
+    } finally { warning.mockRestore(); }
   });
 
   it("네트워크 오류의 키와 URL을 노출하지 않는다", async () => {
@@ -126,10 +143,10 @@ describe("Gemini 서버 클라이언트", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("본문을 읽는 동안에도 시간 제한을 유지한다", async () => {
+  it.each([200, 400, 403])("HTTP %s 본문을 읽는 동안에도 시간 제한을 유지한다", async (status) => {
     vi.useFakeTimers();
     fetchMock.mockImplementation(async (_url, options) => ({
-      ok: true, status: 200,
+      ok: status === 200, status,
       json: () => new Promise((_resolve, reject) => {
         options?.signal?.addEventListener("abort", () => reject(new Error("private-provider-body")), { once: true });
       }),

@@ -30,8 +30,10 @@ describe("AI availability service", () => {
     ["ai-parse-refused", "해석할 수 없습니다"], ["ai-parse-invalid-output", "해석 결과"],
     ["ai-provider-quota-exceeded", "Gemini API 사용 한도"], ["ai-provider-key-invalid", "키 설정"],
     ["ai-provider-unavailable", "Gemini 연결"], ["ai-provider-timeout", "응답 시간이 초과"],
+    ["ai-provider-request-invalid", "요청 형식을 거부"], ["ai-provider-permission-denied", "사용 권한이 거부"],
+    ["ai-provider-precondition-failed", "사용 조건"], ["ai-provider-model-unavailable", "모델을 사용할 수 없습니다"],
   ])("%s는 한국어 오류와 직접 입력 대안을 안내한다", async (code, message) => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: code }), { status: 400 }));
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: code }), { status: 400 }));
     await expect(parseAvailabilityText(input)).rejects.toThrow(message);
     await expect(parseAvailabilityText(input)).rejects.toThrow("달력에서 직접 입력");
   });

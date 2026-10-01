@@ -61,6 +61,14 @@ function aiParseErrorMessage(code: unknown): string {
       return "Gemini API 사용 한도에 도달했습니다. 잠시 후 다시 시도해 주세요." + suffix;
     case "ai-provider-key-invalid":
       return "Gemini API 키 설정을 확인해야 합니다. 관리자에게 문의해 주세요." + suffix;
+    case "ai-provider-request-invalid":
+      return "Gemini가 요청 형식을 거부했습니다. API 키 오류로 확정된 것은 아닙니다. 관리자에게 문의해 주세요." + suffix;
+    case "ai-provider-permission-denied":
+      return "Gemini API 사용 권한이 거부되었습니다. 키의 API·웹사이트·IP 제한과 프로젝트 권한을 확인해 주세요." + suffix;
+    case "ai-provider-precondition-failed":
+      return "Google 프로젝트에서 Gemini 사용 조건을 충족하지 못했습니다. 무료 등급 지원 지역과 프로젝트 상태를 확인해 주세요." + suffix;
+    case "ai-provider-model-unavailable":
+      return "설정된 Gemini 모델을 사용할 수 없습니다. 관리자에게 모델 접근 상태 확인을 요청해 주세요." + suffix;
     case "ai-provider-unavailable":
       return "Gemini 연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요." + suffix;
     case "ai-provider-timeout":
