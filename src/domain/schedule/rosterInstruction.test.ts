@@ -23,6 +23,11 @@ describe("roster instruction validation", () => {
   it("지시가 10건을 넘으면 잘라내지 않고 거부한다", () => {
     expect(() => validate({ instructions: Array(11).fill(instruction), clarification: "" })).toThrow("ai-roster-invalid-output");
   });
+  it("제공자 스키마와 별개로 날짜 표현은 31건까지만 허용한다", () => {
+    const dates = Array.from({ length: 31 }, (_, index) => ({ kind: "day", day: index + 1 }));
+    expect(validate({ instructions: [{ ...instruction, dates }], clarification: "" }).instructions[0].dates).toHaveLength(31);
+    expect(() => validate({ instructions: [{ ...instruction, dates: [...dates, { kind: "day", day: 1 }] }], clarification: "" })).toThrow("ai-roster-invalid-output");
+  });
   it("확인 질문과 일부 지시가 섞이면 적용 가능한 결과로 보지 않는다", () => {
     expect(() => validate({ instructions: [instruction], clarification: "대상자를 확인하세요" })).toThrow("ai-roster-invalid-output");
   });

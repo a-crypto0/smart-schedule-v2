@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertAiConfigured, generateStructuredJson, isAiConfigured, PARSE_MODEL } from "./geminiClient";
+import { ROSTER_TOOL_SCHEMA } from "@/domain/schedule/rosterInstruction";
 
 const input = {
   system: "구조화된 결과만 반환한다", text: "수요일 근무를 늘려줘",
@@ -63,6 +64,19 @@ describe("Gemini 서버 클라이언트", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).generationConfig.maxOutputTokens).toBe(8192);
     await generateStructuredJson({ ...input, maxOutputTokens: 16384 });
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).generationConfig.maxOutputTokens).toBe(8192);
+  });
+
+  it("실제 근무표 스키마의 중첩 maxItems를 제공자에 보내지 않고 원본 제한은 보존한다", async () => {
+    const original = JSON.stringify(ROSTER_TOOL_SCHEMA.input_schema);
+    await generateStructuredJson({ ...input, schema: ROSTER_TOOL_SCHEMA.input_schema });
+    const sent = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).generationConfig.responseJsonSchema;
+    expect(sent.properties.instructions.maxItems).toBeUndefined();
+    expect(sent.properties.instructions.items.properties.dates.maxItems).toBeUndefined();
+    expect(sent.properties.instructions.items.properties.dates.minItems).toBe(1);
+    expect(sent.properties.instructions.items.properties.dates.items.anyOf).toHaveLength(4);
+    expect(JSON.stringify(ROSTER_TOOL_SCHEMA.input_schema)).toBe(original);
+    expect(ROSTER_TOOL_SCHEMA.input_schema.properties.instructions.maxItems).toBe(10);
+    expect(ROSTER_TOOL_SCHEMA.input_schema.properties.instructions.items.properties.dates.maxItems).toBe(31);
   });
 
   it("생각 부분을 제외하고 이어진 텍스트 JSON만 읽는다", async () => {
