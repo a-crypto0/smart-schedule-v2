@@ -24,11 +24,11 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** 날짜 판별자의 const를 지원되는 단일 값 enum으로 옮긴다. 원본은 변경하지 않는다. */
+/** const를 enum으로 옮기고, 400을 유발한 중첩 배열 maxItems는 서버 검증에 맡긴다. */
 function responseSchema(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(responseSchema);
   if (!object(value)) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => (
+  return Object.fromEntries(Object.entries(value).filter(([key]) => value.type !== "array" || key !== "maxItems").map(([key, child]) => (
     key === "const" ? ["enum", [child]] : [key, responseSchema(child)]
   )));
 }

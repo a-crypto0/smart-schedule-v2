@@ -16,7 +16,7 @@
 
 ## domain 레이어 (순수 로직 — 프레임워크·Firebase 무관, 단위테스트 동반)
 
-이번 작업: [AI 근무표 조정](modules/ai-roster-adjustment.md) v1.1.1 — Gemini 조정안과 제공자 오류 원인 분류.
+이번 작업: [AI 근무표 조정](modules/ai-roster-adjustment.md) v1.1.2 — Gemini 중첩 배열 스키마 400 수정 및 서버 제한 보존.
 
 | 모듈 | 버전 | 담당(대표 파일) | 상태 |
 | --- | --- | --- | --- |
