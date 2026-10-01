@@ -27,6 +27,13 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("data-reset-in-progress")).toBe(409);
   });
 
+  it("maps Gemini provider failures without treating quota as a server error", () => {
+    expect(apiErrorStatus("ai-provider-quota-exceeded")).toBe(429);
+    expect(apiErrorStatus("ai-provider-unavailable")).toBe(503);
+    expect(apiErrorStatus("ai-provider-timeout")).toBe(504);
+    expect(apiErrorStatus("ai-provider-key-invalid")).toBe(502);
+  });
+
   it("maps validation errors to 400", () => {
     expect(apiErrorStatus("invalid-schedule-input")).toBe(400);
     expect(apiErrorStatus("invalid-confirmation")).toBe(400);

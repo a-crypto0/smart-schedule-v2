@@ -3,10 +3,10 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
-import { getAnthropicClient, isAiConfigured, PARSE_MODEL } from "@/server/ai/anthropicClient";
+import { assertAiConfigured, generateStructuredJson, isAiConfigured } from "@/server/ai/geminiClient";
 import { auditLogExpireAt } from "@/domain/audit/auditLog.types";
 import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
-import { MAX_ROSTER_INPUT_LENGTH, ROSTER_TOOL_NAME, ROSTER_TOOL_SCHEMA, validateRosterInstructionResult, type RosterInstructionInput } from "@/domain/schedule/rosterInstruction";
+import { MAX_ROSTER_INPUT_LENGTH, ROSTER_TOOL_SCHEMA, validateRosterInstructionResult, type RosterInstructionInput } from "@/domain/schedule/rosterInstruction";
 
 export const runtime = "nodejs";
 const INVALID = "invalid-ai-roster-input";
@@ -67,24 +67,15 @@ export async function POST(request: NextRequest) {
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const input = validateInput(await readJsonBody(request, 64 * 1024));
-    const client = getAnthropicClient();
+    assertAiConfigured();
     const db = getAdminDb();
     const now = new Date().toISOString();
     await consumeScopedRateLimit(db, "ai-roster-parse", actor.uid, now, RATE_LIMIT);
-    const response = await client.messages.create({
-      model: PARSE_MODEL, max_tokens: 4096, system: systemPrompt(input),
-      tools: [{ ...ROSTER_TOOL_SCHEMA, strict: true }],
-      tool_choice: { type: "tool", name: ROSTER_TOOL_NAME },
-      messages: [{ role: "user", content: input.text }],
-    }, { timeout: 30_000, maxRetries: 0 });
-    if (response.stop_reason === "refusal") throw new Error("ai-roster-refused");
-    if (response.stop_reason === "max_tokens") throw new Error("ai-roster-invalid-output");
-    const tools = response.content.filter(
-      (block): block is Extract<typeof block, { type: "tool_use" }> => block.type === "tool_use",
-    );
-    if (tools.length !== 1 || tools[0].name !== ROSTER_TOOL_NAME) throw new Error("ai-roster-invalid-output");
-    const tool = tools[0];
-    const result = validateRosterInstructionResult(tool.input, new Set(input.clients.map(({ id }) => id)), new Set(input.workers.map(({ id }) => id)));
+    const output = await generateStructuredJson({
+      system: systemPrompt(input), text: input.text, schema: ROSTER_TOOL_SCHEMA.input_schema,
+      maxOutputTokens: 4096, invalidOutputCode: "ai-roster-invalid-output", refusedCode: "ai-roster-refused",
+    });
+    const result = validateRosterInstructionResult(output, new Set(input.clients.map(({ id }) => id)), new Set(input.workers.map(({ id }) => id)));
     await db.collection("auditLogs").doc().set({
       action: "ai-roster-parse", actorUid: actor.uid, actorName: actor.name, actorRole: actor.role,
       resource: "ai", resourceId: "parse-roster", timestamp: now, expireAt: auditLogExpireAt(now),

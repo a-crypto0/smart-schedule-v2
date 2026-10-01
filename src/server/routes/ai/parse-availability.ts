@@ -8,20 +8,19 @@
 // ⚠️ **모델은 날짜를 계산하지 않는다.** "셋째 주 화요일"이라는 표현만 뽑고, 실제 날짜는
 // 화면이 `resolveEntries`로 만든다(domain/availability/relativeDate.ts).
 //
-// 프라이버시: 붙여넣은 텍스트가 Anthropic API로 나간다. 지원인력 실명과 "병원" 같은
-// 건강 관련 사유가 섞일 수 있으므로 ① 기능 전체 off(키 미설정) ② 이름을 후보 id로 치환해
-// 보내는 옵션 ③ 감사 로그에 본문을 남기지 않고 글자 수만 기록 — 셋을 모두 둔다.
+// 프라이버시: 붙여넣은 텍스트와 후보 명단이 Google Gemini API로 나간다.
+// 무료 등급의 데이터 이용 안내를 화면에 표시하고, 키 미설정 시 기능을 끈다.
+// 감사 로그에는 본문·지원인력 이름·사유 대신 글자 수와 해석 건수만 기록한다.
 
 import { NextRequest, NextResponse } from "next/server";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
-import { getAnthropicClient, isAiConfigured, PARSE_MODEL } from "@/server/ai/anthropicClient";
+import { assertAiConfigured, generateStructuredJson, isAiConfigured } from "@/server/ai/geminiClient";
 import { buildAiParseAuditLog } from "@/domain/audit/auditLog";
 import {
   MAX_PARSE_INPUT_LENGTH,
-  PARSE_TOOL_NAME,
   PARSE_TOOL_SCHEMA,
   validateParseResult,
 } from "@/domain/availability/parseSchema";
@@ -44,7 +43,9 @@ interface ParseInput {
   candidates: Candidate[];
 }
 
-function validateInput(body: Record<string, unknown>): ParseInput {
+function validateInput(value: unknown): ParseInput {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(INVALID);
+  const body = value as Record<string, unknown>;
   const { text, year, month, candidates } = body;
   if (typeof text !== "string" || text.trim().length === 0 || text.length > MAX_PARSE_INPUT_LENGTH) {
     throw new Error(INVALID);
@@ -55,6 +56,7 @@ function validateInput(body: Record<string, unknown>): ParseInput {
     throw new Error(INVALID);
   }
   const list = candidates.map((raw) => {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error(INVALID);
     const item = raw as Partial<Candidate>;
     if (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id)
       || typeof item.name !== "string" || item.name.length === 0 || item.name.length > 100) {
@@ -101,34 +103,20 @@ export async function POST(request: NextRequest) {
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const input = validateInput(await readJsonBody(request));
+    assertAiConfigured();
 
     const db = getAdminDb();
     const now = new Date().toISOString();
     await consumeScopedRateLimit(db, "ai-parse", actor.uid, now, RATE_LIMIT);
 
-    const client = getAnthropicClient();
-    const response = await client.messages.create({
-      model: PARSE_MODEL,
-      max_tokens: 16000,
+    const output = await generateStructuredJson({
       system: buildSystemPrompt(input.year, input.month, input.candidates),
-      // strict tool use — 스키마에 맞는 입력만 오게 한다(추가 필드·누락 필드 없음).
-      tools: [{ ...PARSE_TOOL_SCHEMA, strict: true }],
-      tool_choice: { type: "tool", name: PARSE_TOOL_NAME },
-      messages: [{ role: "user", content: input.text }],
+      text: input.text, schema: PARSE_TOOL_SCHEMA.input_schema, maxOutputTokens: 8192,
+      invalidOutputCode: "ai-parse-invalid-output", refusedCode: "ai-parse-refused",
     });
-
-    // 안전 분류기가 거절하면 content를 읽기 전에 걸러야 한다.
-    if (response.stop_reason === "refusal") throw new Error("ai-parse-refused");
-
-    const toolUse = response.content.find(
-      (block): block is Extract<typeof block, { type: "tool_use" }> =>
-        block.type === "tool_use" && block.name === PARSE_TOOL_NAME,
-    );
-    if (!toolUse) throw new Error("ai-parse-invalid-output");
-
-    // strict가 모양은 보장하지만 **의미**는 보장하지 않는다 — 없는 인력 id, 시각 역전 등.
+    // JSON 스키마 외에도 없는 인력 id, 시각 역전 등의 의미를 검증한다.
     const knownIds = new Set(input.candidates.map((c) => c.id));
-    const result = validateParseResult(toolUse.input, knownIds);
+    const result = validateParseResult(output, knownIds);
 
     // ⚠️ 감사 로그에 본문·이름·사유를 남기지 않는다. "누가 언제 몇 자를 보냈나"까지만.
     await db.collection("auditLogs").doc().set(buildAiParseAuditLog({

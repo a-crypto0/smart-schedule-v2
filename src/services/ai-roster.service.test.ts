@@ -33,6 +33,8 @@ describe("AI roster service", () => {
     ["ai-not-configured", "설정돼 있지 않습니다"], ["rate-limit-exceeded", "1분 뒤"],
     ["invalid-ai-roster-input", "2,000자"], ["ai-roster-invalid-output", "검증하지 못했습니다"],
     ["missing-token", "다시 로그인"], ["editor-required", "권한이 없습니다"],
+    ["ai-provider-quota-exceeded", "Gemini API 사용 한도"], ["ai-provider-key-invalid", "키 설정"],
+    ["ai-provider-unavailable", "Gemini 연결"], ["ai-provider-timeout", "응답 시간이 초과"],
   ])("API 오류 %s를 한국어로 안내한다", async (code, message) => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: code }), { status: 400 }));
     await expect(parseRosterInstruction(input)).rejects.toThrow(message);
