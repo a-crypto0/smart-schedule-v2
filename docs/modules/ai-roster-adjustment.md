@@ -1,7 +1,7 @@
 # AI 근무표 조정
 
 - 버전: 1.1.0
-- 상태: 구현 완료 (검증 결과: [PR #59](https://github.com/a-crypto0/smart-schedule-v2/pull/59))
+- 상태: 구현 완료 (기존 검증: [PR #59](https://github.com/a-crypto0/smart-schedule-v2/pull/59); Gemini 전환: [PR #60](https://github.com/a-crypto0/smart-schedule-v2/pull/60))
 - 사용자 요청: “수요일 돌봄코치를 늘려줘”처럼 자연어 지시로 근무표 조정안을 작성한다.
 
 ## 범위와 흐름
