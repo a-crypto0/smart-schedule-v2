@@ -16,7 +16,7 @@
 
 ## domain 레이어 (순수 로직 — 프레임워크·Firebase 무관, 단위테스트 동반)
 
-이번 작업: [AI 근무표 조정](modules/ai-roster-adjustment.md) v1.0.0 — 자연어 지시를 검증된 시나리오 초안으로 연결(구현 완료).
+이번 작업: [AI 근무표 조정](modules/ai-roster-adjustment.md) v1.1.0 — Gemini 자연어 지시를 검증된 시나리오 초안으로 연결.
 
 | 모듈 | 버전 | 담당(대표 파일) | 상태 |
 | --- | --- | --- | --- |

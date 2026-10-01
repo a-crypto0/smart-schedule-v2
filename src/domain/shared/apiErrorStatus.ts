@@ -24,8 +24,11 @@ export function apiErrorStatus(message: string): number {
   if (message === "missing-token" || message === "invalid-token") return 401;
   if (message === "request-too-large") return 413;
   if (message === "maintenance-mode") return 503;
+  if (message === "ai-provider-unavailable") return 503;
+  if (message === "ai-provider-timeout") return 504;
+  if (message === "ai-provider-key-invalid") return 502;
   if (FORBIDDEN_CODES.has(message)) return 403;
-  if (message === "rate-limit-exceeded" || message === "schedule-rate-limit-exceeded") return 429;
+  if (message === "rate-limit-exceeded" || message === "schedule-rate-limit-exceeded" || message === "ai-provider-quota-exceeded") return 429;
   if (message.endsWith("-not-found")) return 404;
   if (message.endsWith("-overlap") || CONFLICT_CODES.has(message)) return 409;
   if (message === "data-reset-in-progress") return 409;

@@ -35,6 +35,10 @@ export async function parseRosterInstruction(input: RosterInstructionInput): Pro
 function errorMessage(code: unknown): string {
   switch (code) {
     case "ai-not-configured": return "AI 근무표 조정이 설정돼 있지 않습니다. 기존 자동 생성을 사용할 수 있습니다.";
+    case "ai-provider-quota-exceeded": return "Gemini API 사용 한도에 도달했습니다. 잠시 후 다시 시도하거나 기존 자동 생성을 사용해 주세요.";
+    case "ai-provider-key-invalid": return "Gemini API 키 설정을 확인해야 합니다. 관리자에게 문의하거나 기존 자동 생성을 사용해 주세요.";
+    case "ai-provider-unavailable": return "Gemini 연결이 원활하지 않습니다. 잠시 후 다시 시도하거나 기존 자동 생성을 사용해 주세요.";
+    case "ai-provider-timeout": return "Gemini 응답 시간이 초과되었습니다. 요청을 나눠 다시 시도하거나 기존 자동 생성을 사용해 주세요.";
     case "invalid-ai-roster-input": return "요청을 2,000자 이내로 입력하고 대상자와 지원인력 선택을 확인해 주세요.";
     case "ai-roster-invalid-output": return "AI 해석 결과를 검증하지 못했습니다. 날짜와 시간 또는 연장량을 명확히 적어 다시 요청해 주세요.";
     case "ai-roster-refused": return "이 요청은 AI가 해석할 수 없습니다. 근무표 조정 내용을 다시 적어 주세요.";

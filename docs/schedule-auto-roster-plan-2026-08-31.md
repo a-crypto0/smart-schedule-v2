@@ -328,7 +328,7 @@ promoteByDiff(diff):
 | --- | --- | --- |
 | `src/domain/availability/parseSchema.ts` | 출력 스키마 + 검증 (순수) | 없음 |
 | `src/domain/availability/relativeDate.ts` | "셋째 주 화요일" → 절대 날짜 (**코드가 계산**) | 없음 |
-| `src/server/ai/anthropicClient.ts` | SDK 클라이언트, 키 로드 | — |
+| `src/server/ai/geminiClient.ts` | Gemini REST 클라이언트, 서버 키 로드 | — |
 | `src/server/routes/ai/parse-availability.ts` | 인가·레이트리밋·호출·검증·감사 | — |
 | `src/app/api/ai/parse-availability/route.ts` | 6줄 어댑터 | — |
 
@@ -343,19 +343,19 @@ promoteByDiff(diff):
 4. **확인 없이는 한 건도 저장하지 않는다.** 파싱 결과는 전부 검토 화면을 거친다
 
 기술 사항 (확인된 값):
-- SDK `@anthropic-ai/sdk`(신규 의존성 1개), 모델 `claude-opus-5`
-- **구조화 출력** — `output_config.format`으로 스키마를 강제한다(`messages.parse()`가 검증까지
-  해 준다). 도구 방식을 쓸 경우 `strict: true` + `additionalProperties: false` + `required`이고,
-  `tool_use.input`은 반드시 `JSON.parse()`로 읽는다(문자열 매칭 금지).
-  구현 시 `claude-api` 스킬의 TypeScript 문서를 열어 현재 시그니처를 확인할 것 —
-  이 API 표면은 최근에 바뀐 부분이 있다
-- env `ANTHROPIC_API_KEY` — **서버 전용**. `NEXT_PUBLIC_` 접두사 절대 금지.
+- 2026-10-01 변경: SDK 추가 없이 Gemini REST, 모델 `gemini-3.5-flash-lite`
+- **구조화 출력** — `generateContent`의 `responseMimeType: application/json`과
+  `responseJsonSchema`로 출력 모양을 지정한다. 단일 STOP 응답의 JSON만 읽고 기존
+  도메인 검증을 거친다. 원문 오류·키는 노출하지 않고 30초 타임아웃을 둔다.
+- env `GEMINI_API_KEY` — **서버 전용**. `NEXT_PUBLIC_` 접두사 절대 금지.
   미설정이면 기능을 숨긴다(크래시 아님). `.env.example`에 추가
 - 레이트리밋: 기존 `consumeScopedRateLimit` 재사용. 입력 길이 상한(예: 4,000자)
-- **비용**: 호출당 입력 ≈2K·출력 ≈500 토큰 → $5/1M·$25/1M 기준 **호출당 약 $0.022(30원대)**.
-  월 20~30회면 **월 1,000원 미만**. 사실상 무시할 수준이다
-- **프라이버시 — 계획서에 명시하고 운영자가 판단해야 한다.** 붙여넣은 텍스트가 Anthropic
-  API로 나간다. 여기엔 지원인력 실명과 건강 관련 사유("병원")가 들어갈 수 있다. 대응 셋:
+- **비용**: 무료 등급 지원 모델을 고정한다. 무료 프로젝트의 실제 할당량은 Google 설정을
+  확인한다. 한도 초과 시 안내만 하고 재시도·다른 모델 전환은 하지 않는다. 유료 프로젝트
+  키의 과금 여부는 서버에서 판별할 수 없다.
+- **프라이버시 — 계획서에 명시하고 운영자가 판단해야 한다.** 붙여넣은 텍스트가 Google Gemini
+  API로 나가고 무료 등급 입력은 제품 개선에 사용될 수 있다. 화면에 전송 안내를 표시하고
+  불필요한 실명·건강 정보를 피하도록 안내한다. 대응 셋:
   ① 설정에서 기능 전체 off ② 전송 전 이름을 후보 id로 치환하는 옵션
   ③ 감사 로그에 "누가·언제·몇 자를 보냈는지"만 기록(본문 저장 안 함)
 
@@ -505,3 +505,4 @@ A안의 확장으로 나중에 유효하다.
 
 `CLAUDE.md`(컬렉션·API 표·읽기 예산), `docs/module-index.md`, `docs/구동흐름도.md`(새 흐름
 §7), `docs/changelog.md`. 남은 과제 #2를 해소했으면 그 항목을 지운다.
+

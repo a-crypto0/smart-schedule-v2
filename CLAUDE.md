@@ -59,7 +59,7 @@ test:e2e:emulator **10**)까지 로컬 통과.
 - Next.js 15 App Router, React 19, TypeScript
 - TailwindCSS, `@dnd-kit/core`, `react-hot-toast`, `date-fns`, `read-excel-file`
 - Firebase Web SDK, Firebase Admin SDK, Firestore Rules
-- `@anthropic-ai/sdk` — 근무 불가 자연어 해석 **한 곳에서만** 쓴다(`server/ai`). 없어도 앱은 완전히 동작한다
+- Gemini REST — `server/ai`에서 근무표 조정과 근무 불가 해석에 사용한다. 서버 전용 `GEMINI_API_KEY`가 없어도 일반 자동 생성은 동작한다
 - Vitest(+jsdom·Testing Library), Firebase Rules Unit Testing, Playwright
 - 브라우저 네이티브 인쇄(과거 `html2canvas`/`jspdf` 경로 제거)
 
@@ -274,7 +274,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 ## 배포 시 주의
 
-- **`ANTHROPIC_API_KEY`는 선택**입니다. 없으면 근무 불가 자연어 해석 입력창이 숨겨질 뿐,
+- **`GEMINI_API_KEY`는 선택**입니다. 없으면 AI 근무표 조정·근무 불가 해석 입력창이 숨겨질 뿐,
   근무표 자동 생성은 그대로 동작합니다. ⚠️ `NEXT_PUBLIC_` 접두사를 붙이면 브라우저 번들로
   새어 나갑니다 — 서버 전용으로만 두세요.
 - **인덱스 먼저**: `firestore.indexes.json`을 코드보다 먼저 배포하고 생성 완료를 확인합니다.
@@ -304,3 +304,4 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 6. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
    유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.
    대상자 수가 더 늘면 재검토한다.
+

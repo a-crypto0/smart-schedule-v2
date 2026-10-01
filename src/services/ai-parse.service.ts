@@ -57,6 +57,14 @@ function aiParseErrorMessage(code: unknown): string {
   switch (code) {
     case "ai-not-configured":
       return "자연어 해석이 설정돼 있지 않습니다." + suffix;
+    case "ai-provider-quota-exceeded":
+      return "Gemini API 사용 한도에 도달했습니다. 잠시 후 다시 시도해 주세요." + suffix;
+    case "ai-provider-key-invalid":
+      return "Gemini API 키 설정을 확인해야 합니다. 관리자에게 문의해 주세요." + suffix;
+    case "ai-provider-unavailable":
+      return "Gemini 연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요." + suffix;
+    case "ai-provider-timeout":
+      return "Gemini 응답 시간이 초과되었습니다. 문장을 나눠 다시 시도해 주세요." + suffix;
     case "ai-parse-refused":
       return "이 내용은 해석할 수 없습니다." + suffix;
     case "ai-parse-invalid-output":

@@ -79,7 +79,7 @@ export function AiRosterRequestBox({ year, month, clients, workers, relevantWork
   return (
     <section className="rounded-lg border border-border bg-card p-3 space-y-3" aria-label="AI 근무표 조정">
       <h4 className="text-sm font-semibold text-foreground">말로 요청하는 근무표 조정</h4>
-      <p className="text-xs text-muted-foreground">예: “김지원 대상자의 수요일 돌봄코치를 1시간 늘려줘.” 선택 대상자·지원인력 후보의 이름과 요청 원문을 AI에 전송합니다. 실제 근무는 검토 후 반영합니다.</p>
+      <p className="text-xs text-muted-foreground">예: “김지원 대상자의 수요일 돌봄코치를 1시간 늘려줘.” 선택 대상자·지원인력 후보의 이름과 요청 원문을 Google Gemini에 전송합니다. 실제 근무는 검토 후 반영합니다. 무료 등급에서는 입력이 Google 제품 개선에 사용될 수 있으니 불필요한 실명·병명은 입력하지 마세요.</p>
       {configured === false && <p className="text-xs text-muted-foreground">AI 요청 기능이 설정되지 않았습니다. 기본 자동 생성은 사용할 수 있습니다.</p>}
       {tooManyCandidates && <p className="text-xs text-muted-foreground">지원인력 후보가 200명을 넘습니다. 대상자와 요청 인력 범위를 줄여주세요.</p>}
       <label className="block text-xs text-foreground" htmlFor="ai-roster-request">조정 요청</label>
