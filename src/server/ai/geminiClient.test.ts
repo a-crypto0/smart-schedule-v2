@@ -14,7 +14,7 @@ beforeEach(() => {
   vi.stubEnv("GEMINI_API_KEY", " test-secret-key ");
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
-  fetchMock.mockResolvedValue(Response.json(success()));
+  fetchMock.mockImplementation(async () => Response.json(success()));
 });
 afterEach(() => {
   vi.unstubAllEnvs();
