@@ -27,6 +27,7 @@ export function apiErrorStatus(message: string): number {
   if (message === "ai-provider-unavailable") return 503;
   if (message === "ai-provider-timeout") return 504;
   if (message === "ai-provider-key-invalid") return 502;
+  if (["ai-provider-request-invalid", "ai-provider-permission-denied", "ai-provider-precondition-failed", "ai-provider-model-unavailable"].includes(message)) return 502;
   if (FORBIDDEN_CODES.has(message)) return 403;
   if (message === "rate-limit-exceeded" || message === "schedule-rate-limit-exceeded" || message === "ai-provider-quota-exceeded") return 429;
   if (message.endsWith("-not-found")) return 404;

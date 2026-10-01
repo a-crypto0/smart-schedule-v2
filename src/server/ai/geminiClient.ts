@@ -33,6 +33,32 @@ function responseSchema(value: unknown): unknown {
   )));
 }
 
+/** 제공자 본문은 노출하지 않고 확정 가능한 오류 종류만 구분한다. */
+async function providerError(response: Response, signal: AbortSignal): Promise<string> {
+  let raw: unknown;
+  try { raw = await response.json(); } catch {
+    if (signal.aborted) return "ai-provider-timeout";
+  }
+  const error = object(raw) && object(raw.error) ? raw.error : {};
+  const reasons = Array.isArray(error.details)
+    ? error.details.filter(object).map((detail) => detail.reason) : [];
+  let code: string;
+  if (response.status === 401 || reasons.includes("API_KEY_INVALID") || reasons.includes("API_KEY_EXPIRED")) {
+    code = "ai-provider-key-invalid";
+  } else if (response.status === 403) {
+    code = "ai-provider-permission-denied";
+  } else if (response.status === 400 && error.status === "FAILED_PRECONDITION") {
+    code = "ai-provider-precondition-failed";
+  } else if (response.status === 400) {
+    code = "ai-provider-request-invalid";
+  } else {
+    code = "ai-provider-model-unavailable";
+  }
+  // 키·원문·후보·사유·제공자 메타데이터를 로그에 남기지 않는다.
+  console.warn("Gemini request failed", { model: PARSE_MODEL, httpStatus: response.status, code });
+  return code;
+}
+
 function readGeneratedJson(raw: unknown, input: StructuredJsonInput): unknown {
   const invalid = () => { throw new Error(input.invalidOutputCode); };
   if (!object(raw)) return invalid();
@@ -89,7 +115,7 @@ export async function generateStructuredJson(input: StructuredJsonInput): Promis
       throw new Error(controller.signal.aborted ? "ai-provider-timeout" : "ai-provider-unavailable");
     }
     if (response.status === 429) throw new Error("ai-provider-quota-exceeded");
-    if ([400, 401, 403].includes(response.status)) throw new Error("ai-provider-key-invalid");
+    if ([400, 401, 403, 404].includes(response.status)) throw new Error(await providerError(response, controller.signal));
     if (!response.ok) throw new Error("ai-provider-unavailable");
     let raw: unknown;
     try {

@@ -32,6 +32,9 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("ai-provider-unavailable")).toBe(503);
     expect(apiErrorStatus("ai-provider-timeout")).toBe(504);
     expect(apiErrorStatus("ai-provider-key-invalid")).toBe(502);
+    for (const code of ["ai-provider-request-invalid", "ai-provider-permission-denied", "ai-provider-precondition-failed", "ai-provider-model-unavailable"]) {
+      expect(apiErrorStatus(code)).toBe(502);
+    }
   });
 
   it("maps validation errors to 400", () => {
