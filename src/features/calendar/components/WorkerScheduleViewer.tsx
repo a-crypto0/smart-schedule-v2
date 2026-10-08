@@ -75,11 +75,11 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
           </div>
           <button type="button" onClick={onClose} aria-label="근무표 열람 닫기" className="rounded px-3 py-1.5 text-sm hover:bg-muted">닫기</button>
         </header>
-        <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)]">
-          <aside className="flex max-h-48 flex-col border-b border-border md:max-h-none md:border-b-0 md:border-r">
+        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[220px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+          <aside className="flex max-h-48 min-h-0 flex-col border-b border-border md:max-h-none md:border-b-0 md:border-r">
             <label htmlFor="worker-schedule-search" className="px-3 pt-3 text-sm font-medium">지원인력 검색</label>
             <input id="worker-schedule-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름·초성 검색" className="m-3 rounded border border-border bg-background px-2 py-1.5 text-sm" />
-            <div className="overflow-y-auto px-2 pb-2">
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
               {matches.map((worker) => (
                 <button key={worker.id} type="button" onClick={() => setWorkerId(worker.id)} aria-pressed={workerId === worker.id} className={`block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted ${workerId === worker.id ? "bg-primary/10 font-medium text-primary" : ""}`}>{worker.name}</button>
               ))}
