@@ -11,6 +11,7 @@
 import { useId } from "react";
 import { Button } from "@/components/ui/Button";
 import type { TimeWindow, WeeklyWindows } from "@/types";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 const DEFAULT_WINDOW: TimeWindow = { startTime: "09:00", endTime: "18:00" };
@@ -95,24 +96,24 @@ export function WeeklyWindowsEditor({ value, onChange, disabled, unsetLabel }: P
                   <div className="mt-2 space-y-1.5">
                     {windows.map((window, index) => (
                       <div key={index} className="flex items-center gap-1.5 text-sm">
-                        <input
-                          type="time"
+                        <TimeInput
+                          allowEndOfDay
                           className="form-input h-9 w-28"
                           value={window.startTime}
                           disabled={disabled}
                           aria-label={`${label}요일 ${index + 1}번째 구간 시작`}
-                          onChange={(event) => setDay(dow, windows.map((w, i) =>
-                            i === index ? { ...w, startTime: event.target.value } : w))}
+                          onChange={(value) => setDay(dow, windows.map((w, i) =>
+                            i === index ? { ...w, startTime: value } : w))}
                         />
                         <span className="text-muted-foreground">~</span>
-                        <input
-                          type="time"
+                        <TimeInput
+                          allowEndOfDay
                           className="form-input h-9 w-28"
                           value={window.endTime}
                           disabled={disabled}
                           aria-label={`${label}요일 ${index + 1}번째 구간 종료`}
-                          onChange={(event) => setDay(dow, windows.map((w, i) =>
-                            i === index ? { ...w, endTime: event.target.value } : w))}
+                          onChange={(value) => setDay(dow, windows.map((w, i) =>
+                            i === index ? { ...w, endTime: value } : w))}
                         />
                         {windows.length > 1 && (
                           <button

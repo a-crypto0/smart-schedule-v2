@@ -5,6 +5,7 @@ import { VACANT_WORKER_ID, isVacantWorkerId } from "@/domain/schedule/vacantWork
 import type { WorkCalcResult } from "@/domain/schedule/workCalculation";
 import type { WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import type { Client, ScheduleModalState, Worker } from "@/types";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 export interface ScheduleFormState {
   date: string;
@@ -145,5 +146,5 @@ export function ScheduleForm({
 }
 
 function TimeField({ id, label, value, invalid, onChange }: { id: string; label: string; value: string; invalid: boolean; onChange: (value: string) => void }) {
-  return <div className="flex-1"><label htmlFor={id} className="form-label">{label}</label><input id={id} type="time" value={value} onChange={(event) => onChange(event.target.value)} className="form-input" aria-invalid={invalid ? "true" : undefined} /></div>;
+  return <div className="flex-1"><label htmlFor={id} className="form-label">{label}</label><TimeInput id={id} value={value} onChange={onChange} className="form-input" aria-invalid={invalid ? "true" : undefined} /></div>;
 }
