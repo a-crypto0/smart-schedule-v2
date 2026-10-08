@@ -8,6 +8,7 @@ import { isAssignedToClient } from "@/domain/access/permissions";
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import toast from "react-hot-toast";
 import type { TodoModalState, Client, Todo } from "@/types";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 interface Props {
   state: TodoModalState;
@@ -176,11 +177,11 @@ export function TodoModal({ state, clients, onClose, onEdited }: Props) {
               <div className="flex gap-2 mt-2">
                 <div className="flex-1">
                   <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
-                  <input id={`${fieldId}-start`} type="time" value={startTime} onChange={(e) => { setStartTime(e.target.value); setErrors({}); }} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+                  <TimeInput id={`${fieldId}-start`} value={startTime} onChange={(value) => { setStartTime(value); setErrors({}); }} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
                 </div>
                 <div className="flex-1">
                   <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
-                  <input id={`${fieldId}-end`} type="time" value={endTime} onChange={(e) => { setEndTime(e.target.value); setErrors({}); }} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+                  <TimeInput id={`${fieldId}-end`} value={endTime} onChange={(value) => { setEndTime(value); setErrors({}); }} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
                 </div>
               </div>
               {errors.time && <p className="form-error">{errors.time}</p>}

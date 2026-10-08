@@ -10,6 +10,7 @@ import toast from "react-hot-toast";
 import { SERVICES } from "@/constants";
 import { resolvePatternHolidayPolicy, type PatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import type { Pattern, Client, Worker, AppUser } from "@/types";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -189,11 +190,11 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
         <div className="flex gap-2">
           <div className="flex-1">
             <label className="block text-xs font-medium text-gray-600 mb-1">시작</label>
-            <input type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+            <TimeInput value={form.startTime} onChange={(value) => set("startTime", value)} className="w-full border rounded px-2 py-1.5 text-sm" />
           </div>
           <div className="flex-1">
             <label className="block text-xs font-medium text-gray-600 mb-1">종료</label>
-            <input type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm" />
+            <TimeInput value={form.endTime} onChange={(value) => set("endTime", value)} className="w-full border rounded px-2 py-1.5 text-sm" />
           </div>
         </div>
         <div>

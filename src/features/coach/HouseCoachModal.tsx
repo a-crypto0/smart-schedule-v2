@@ -10,6 +10,7 @@ import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import toast from "react-hot-toast";
 import type { CoachModalState, HouseCoachConfig, HouseCoachDayType, Worker } from "@/types";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 interface Props {
   state: CoachModalState;
@@ -247,11 +248,11 @@ export function HouseCoachModal({ state, coaches, config, onClose }: Props) {
               <div className="flex gap-2">
                 <div className="flex-1">
                   <label htmlFor={`${fieldId}-start`} className="form-label">시작</label>
-                  <input id={`${fieldId}-start`} type="time" value={form.startTime} onChange={(e) => setTimeField("startTime", e.target.value)} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+                  <TimeInput id={`${fieldId}-start`} value={form.startTime} onChange={(value) => setTimeField("startTime", value)} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
                 </div>
                 <div className="flex-1">
                   <label htmlFor={`${fieldId}-end`} className="form-label">종료</label>
-                  <input id={`${fieldId}-end`} type="time" value={form.endTime} onChange={(e) => setTimeField("endTime", e.target.value)} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
+                  <TimeInput id={`${fieldId}-end`} value={form.endTime} onChange={(value) => setTimeField("endTime", value)} className="form-input" aria-invalid={errors.time ? "true" : undefined} />
                 </div>
               </div>
               {errors.time && <p className="form-error">{errors.time}</p>}

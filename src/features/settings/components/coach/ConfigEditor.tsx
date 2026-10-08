@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import toast from "react-hot-toast";
 import type { Worker, HouseCoachConfig, HouseCoachShiftPreset, HouseCoachPayParams } from "@/types";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 const NEW_PRESET: HouseCoachShiftPreset = {
   code: "", startTime: "20:00", endTime: "09:00", isOvernightEnd: true,
@@ -132,10 +133,10 @@ export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: H
                   />
                 </td>
                 <td className="px-3 py-1.5">
-                  <input type="time" value={preset.startTime} onChange={(e) => setPreset(index, { startTime: e.target.value })} className="settings-input w-28" aria-label="시작 시각" />
+                  <TimeInput value={preset.startTime} onChange={(value) => setPreset(index, { startTime: value })} className="settings-input w-28" aria-label="시작 시각" />
                 </td>
                 <td className="px-3 py-1.5">
-                  <input type="time" value={preset.endTime} onChange={(e) => setPreset(index, { endTime: e.target.value })} className="settings-input w-28" aria-label="종료 시각" />
+                  <TimeInput value={preset.endTime} onChange={(value) => setPreset(index, { endTime: value })} className="settings-input w-28" aria-label="종료 시각" />
                 </td>
                 <td className="px-3 py-1.5 text-center">
                   <input type="checkbox" checked={preset.isOvernightEnd} onChange={(e) => setPreset(index, { isOvernightEnd: e.target.checked })} className="w-4 h-4 accent-purple-600" aria-label="익일 종료" />

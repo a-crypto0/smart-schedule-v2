@@ -25,6 +25,7 @@ import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.se
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Client, Schedule, Worker } from "@/types";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 export type BulkMode = "create" | "edit";
 
@@ -319,11 +320,11 @@ export function BulkSchedulePanel({
             <div className="flex gap-2">
               <div className="flex-1">
                 <label htmlFor="bulk-start" className="form-label">시작</label>
-                <input id="bulk-start" type="time" value={form.startTime} onChange={(e) => update("startTime", e.target.value)} className="form-input" />
+                <TimeInput id="bulk-start" value={form.startTime} onChange={(value) => update("startTime", value)} className="form-input" />
               </div>
               <div className="flex-1">
                 <label htmlFor="bulk-end" className="form-label">종료</label>
-                <input id="bulk-end" type="time" value={form.endTime} onChange={(e) => update("endTime", e.target.value)} className="form-input" />
+                <TimeInput id="bulk-end" value={form.endTime} onChange={(value) => update("endTime", value)} className="form-input" />
               </div>
             </div>
             <label className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-base">
