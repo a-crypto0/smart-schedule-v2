@@ -59,4 +59,21 @@ describe("TimeInput", () => {
     rerender(<TimeInput aria-label="시작" value="21:00" onChange={() => {}} />);
     expect((screen.getByLabelText("시작") as HTMLInputElement).value).toBe("21:00");
   });
+
+  it("시계 선택기에서 고른 값을 24시간제 칸에 옮긴다", () => {
+    const onChange = vi.fn();
+    render(<TimeInput aria-label="시작" value="09:00" onChange={onChange} />);
+    const picker = screen.getByLabelText("시계에서 시각 고르기") as HTMLInputElement;
+    expect(picker.type).toBe("time");
+    expect(picker.value).toBe("09:00");
+
+    fireEvent.change(picker, { target: { value: "21:30" } });
+    expect(onChange).toHaveBeenLastCalledWith("21:30");
+    expect((screen.getByLabelText("시작") as HTMLInputElement).value).toBe("21:30");
+  });
+
+  it("비활성이면 시계 선택기도 막는다", () => {
+    render(<TimeInput aria-label="시작" value="09:00" onChange={() => {}} disabled />);
+    expect((screen.getByLabelText("시계에서 시각 고르기") as HTMLInputElement).disabled).toBe(true);
+  });
 });
