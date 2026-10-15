@@ -79,6 +79,12 @@ Firestore는 **반환된 문서 1건마다 읽기 1회**를 과금한다. 문서
 
 ### 2.2 읽기 계측기 (코드, 작은 PR)
 
+> **일부 구현(2026-10-15):** 관리자 홈의 **"오늘 Firestore 읽기" 카드**가 콘솔 사용량 탭과 같은
+> 출처(Cloud Monitoring)에서 오늘 총량·시간대별 막대·쓰기 수를 보여준다(`GET /api/admin/read-usage`).
+> **총량과 몰린 시간**은 이것으로 보인다. 아래의 **경로별** 계측기는 아직이다 — 무엇이 읽었는지까지
+> 가르려면 여전히 필요하다. 카드가 동작하려면 Firebase Admin 서비스 계정에 **Monitoring 뷰어**
+> (`roles/monitoring.viewer`) 역할을 한 번 부여해야 한다.
+
 **서버.** 라우트별로 Admin SDK 읽기 수를 센다.
 - 쿼리는 `max(1, snap.size)`, `getAll`은 인자 수, 단건 `get`은 1로 센다.
 - 요청마다 `[read-meter] route=… role=… reads=…` 한 줄을 로그로 남긴다.

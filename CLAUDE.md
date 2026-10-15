@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-09-02 (홈 달력 링크 · 메모 삭제 · 설정 목록 페이지)
+> 마지막 업데이트: 2026-10-15 (관리자 홈 오늘 읽기량 카드 · 읽기 한도 대응 계획)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -50,9 +50,10 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-09-02): lint · tsc · vitest **108 files / 898 tests** · build · smoke:http ·
-diff check, 그리고 에뮬레이터 테스트 3종(test:rules **44** · test:integration **19** ·
-test:e2e:emulator **10**)까지 로컬 통과.
+최신 검증(2026-10-15): lint · tsc · vitest **131 files / 1234 tests** · build · diff check 로컬 통과.
+에뮬레이터 테스트 3종은 이번에 로컬에서 돌리지 않았다(CI `emulator` job이 돈다).
+직전 전체 로컬 검증(2026-09-02): 에뮬레이터 test:rules **44** · test:integration **19** ·
+test:e2e:emulator **10**.
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
 ## 기술 스택
@@ -116,6 +117,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
 | `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화 |
+| `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리자 홈 카드용, 인스턴스 1분 캐시 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.
 
@@ -278,6 +280,9 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 ## 배포 시 주의
 
+- **관리자 홈 "오늘 Firestore 읽기" 카드**는 Firebase Admin 서비스 계정(`FIREBASE_SERVICE_ACCOUNT_KEY`의
+  `client_email`)에 **Monitoring 뷰어**(`roles/monitoring.viewer`) 역할이 있어야 숫자를 띄웁니다.
+  없으면 카드가 역할 추가 안내만 보여주고 다른 화면에는 영향이 없습니다. 에뮬레이터에서는 카드를 숨깁니다.
 - **`GEMINI_API_KEY`는 선택**입니다. 없으면 AI 근무표 조정·근무 불가 해석 입력창이 숨겨질 뿐,
   근무표 자동 생성은 그대로 동작합니다. ⚠️ `NEXT_PUBLIC_` 접두사를 붙이면 브라우저 번들로
   새어 나갑니다 — 서버 전용으로만 두세요.

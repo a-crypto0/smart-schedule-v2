@@ -41,7 +41,7 @@
 
 | 모듈 | 담당 | 상태 |
 | --- | --- | --- |
-| `data-*` | `services/*.service.ts` — schedule(구독·저장), schedule-queries(일회성·검증 조회), client-search, directory, todo, pattern, house-coach, holiday, monthly-rate, report, settings, staff-attendance, unit-price, signup, audit-log, api-client | 유지 |
+| `data-*` | `services/*.service.ts` — schedule(구독·저장), schedule-queries(일회성·검증 조회), client-search, directory, todo, pattern, house-coach, holiday, monthly-rate, report, settings, staff-attendance, unit-price, signup, audit-log, firestore-usage, api-client | 유지 |
 | `report-cache` | `server/cache/reportCache.ts` — 급여·자부담·근무자월·대상자월 캐시 버전 게이팅, `server/cache/singleFlight.ts` | 운영 |
 
 > `services`는 `@/features`·`@/components`·`@/app`·`@/server`를 import하지 않는다(경계 테스트로 강제).
@@ -56,6 +56,7 @@
 | `server-http` | `server/http/{apiErrorResponse,jsonBody}.ts` — 표준 오류·JSON 경계 | 전체 라우트 적용 |
 | `server-firebase` | `server/firebase/{admin,firestore}.ts` — Admin SDK 단일 진입점 | 이주 완료 |
 | `server-security` | `server/security/rateLimit.ts` | 이주 완료 |
+| `server-monitoring` | `server/monitoring/firestoreUsage.ts` — 관리자 홈 "오늘 읽기량" 카드의 Cloud Monitoring 조회(Firestore를 읽지 않는다). 한도 하루 경계·시간대 묶음은 `domain/shared/firestoreQuota.ts` | 신규 운영 |
 
 > `server`는 `@/features`·`@/components`·`@/utils`를 import하지 않는다(`@/utils`에는 localStorage를 쓰는 브라우저 전용 모듈이 있다).
 
@@ -67,7 +68,7 @@
 | `feature-access` | `features/access/*` — 로그인·가입·초기 설정·비밀번호 변경·약관 | 이주 완료 |
 | `feature-coach` | `features/coach/HouseCoachModal.tsx` — 달력·설정이 공유하는 주거코치 편집 유스케이스 | 이주 완료 |
 | `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 615줄) + 훅 10개(`useCalendarData`·`useCalendarViewModel`·`useCalendarPanels`·`useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`) + 뷰·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·범례(`ServiceLegend`/`WorkerLegend`)·모달(`CalendarEditModals`). 화면 필터는 대상자·지원인력·**바우처** 3축이며 인쇄·CSV·이달 삭제·시나리오 복제·지난달 복사가 같은 값을 본다. **팀**은 축이 아니라 대상자 선택을 채우는 선택기다. 모바일은 상단을 한 줄로 접고 근무 추가·현황·일괄 작업을 `더보기`로 내린다 | 분해 완료 |
-| `feature-dashboard` | `features/dashboard/useDashboardOverview.ts` — 구독·권한 범위·운영 집계 + 대시보드 워크스페이스 | 조회 모델 분리 완료 |
+| `feature-dashboard` | `features/dashboard/useDashboardOverview.ts` — 구독·권한 범위·운영 집계 + 대시보드 워크스페이스. 관리자 "오늘 읽기량" 카드는 `useFirestoreUsage` + `components/FirestoreUsageCard.tsx`(진입 1회·새로고침 버튼만 — 포커스 재요청 없음) | 조회 모델 분리 완료 |
 | `feature-settings` | `features/settings/*` — 탭 계약·아이콘·지연 패널 레지스트리·권한 워크스페이스 | 라우트 분리 완료 |
 | `feature-clients` | `features/settings/components/ClientList.tsx` + `client/`(표시·편집·한도 편집·담당자 선택 `AssignedStaffPicker`) + `useClientCsvImport` | 분해 완료 |
 | `feature-accounts` | `features/settings/components/AccountList.tsx` + `account/useAccountManagement.ts` + 행·편집 모달 | 분해 완료 |
