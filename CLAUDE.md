@@ -26,6 +26,7 @@
 | ⛔ `vibecoding/` 폴더 | `vibecoding/_사본-안내-편집금지.md` — 전역 스킬의 **읽기 전용 백업 사본**이라 편집 금지 |
 | 남은 리팩토링 계획 | `docs/modularization-plan-2026-08-09.md` |
 | 근무표 자동 생성 계획(미구현) | `docs/schedule-auto-roster-plan-2026-08-31.md` |
+| 읽기 한도 초과 대응 계획(미구현) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
 
 ## 실행과 검증
 
@@ -147,6 +148,9 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 
 `npm run measure:read-budget`가 일일 총합을 게이트한다. 상세는
 `docs/deployment/firestore-free-tier-optimization.md`.
+⚠️ **2026-10-15에 한도를 다시 넘었다.** 위 모델은 재요청 증폭(포커스·신호마다 선택 대상자
+전원 재요청)과 1회 6,000~12,000건짜리 조회(30명 초과 폴백·패턴 적용·조직 단위 리포트 미스)를
+세지 않는다. 원인 후보와 대책은 `docs/firestore-read-reduction-plan-2026-10-15.md`.
 
 ## Firestore Rules
 
