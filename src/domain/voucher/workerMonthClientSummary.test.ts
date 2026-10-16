@@ -62,7 +62,7 @@ describe("summarizeWorkerMonthByClient", () => {
       schedule({ id: "x3", isPublicHolidaySession: true }),
     ]);
     expect(result.clients).toHaveLength(1);
-    expect(result.clients[0]).toMatchObject({ hours: 6, bonus: 1, count: 3 });
+    expect(result.clients[0]).toMatchObject({ hours: 6, bonus: 1, count: 3, shiftIds: ["s1", "s2", "s3"] });
     expect(result.clients[0].services).toEqual([
       { service: "활동지원", hours: 5, bonus: 1, count: 2 },
       { service: "자부담", hours: 1, bonus: 0, count: 1 },

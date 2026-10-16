@@ -42,6 +42,7 @@ export function summarizeWorkerMonthByClient({
 
   let missingUnitPrice = false;
   const byClient = new Map<string, Map<string, { hours: number; bonus: number; count: number; amount?: number }>>();
+  const shiftIdsByClient = new Map<string, string[]>();
   for (const schedule of own) {
     const services = byClient.get(schedule.clientId) ?? new Map();
     const row = services.get(schedule.service) ?? { hours: 0, bonus: 0, count: 0 };
@@ -55,6 +56,7 @@ export function summarizeWorkerMonthByClient({
     }
     services.set(schedule.service, row);
     byClient.set(schedule.clientId, services);
+    shiftIdsByClient.set(schedule.clientId, [...(shiftIdsByClient.get(schedule.clientId) ?? []), schedule.id]);
   }
 
   const rows = [...byClient.entries()].map(([clientId, services]) => {
@@ -72,6 +74,7 @@ export function summarizeWorkerMonthByClient({
       count: serviceRows.reduce((sum, row) => sum + row.count, 0),
       ...(amounts.length > 0 && { amount: amounts.reduce((sum, row) => sum + (row.amount ?? 0), 0) }),
       services: serviceRows,
+      shiftIds: shiftIdsByClient.get(clientId) ?? [],
     };
   }).sort((a, b) => (b.hours + b.bonus) - (a.hours + a.bonus));
 
