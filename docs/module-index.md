@@ -41,7 +41,7 @@
 
 | 모듈 | 담당 | 상태 |
 | --- | --- | --- |
-| `data-*` | `services/*.service.ts` — schedule(구독·저장), schedule-queries(일회성·검증 조회), client-search, directory, todo, pattern, house-coach, holiday, monthly-rate, report, settings, staff-attendance, unit-price, signup, audit-log, firestore-usage, api-client | 유지 |
+| `data-*` | `services/*.service.ts` — schedule(구독·저장), client-month-schedules(고른 대상자 월 근무 — 신호 도장 비교로 바뀐 대상자만 요청) + client-month-cache(대상자-월 브라우저 캐시: 메모리·IndexedDB, 24시간·300건), schedule-queries(일회성·검증 조회), client-search, directory, todo, pattern, house-coach, holiday, monthly-rate, report, settings, staff-attendance, unit-price, signup, audit-log, firestore-usage, api-client | 유지 |
 | `report-cache` | `server/cache/reportCache.ts` — 급여·자부담·근무자월·대상자월 캐시 버전 게이팅, `server/cache/singleFlight.ts` | 운영 |
 
 > `services`는 `@/features`·`@/components`·`@/app`·`@/server`를 import하지 않는다(경계 테스트로 강제).

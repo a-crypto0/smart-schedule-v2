@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-10-15 (관리자 홈 오늘 읽기량 카드 · 읽기 한도 대응 계획)
+> 마지막 업데이트: 2026-10-16 (달력 브라우저 캐시 · 신호 월별 카운터 · 마이그레이션 무효화)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -50,10 +50,9 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-10-15): lint · tsc · vitest **131 files / 1234 tests** · build · diff check 로컬 통과.
-에뮬레이터 테스트 3종은 이번에 로컬에서 돌리지 않았다(CI `emulator` job이 돈다).
-직전 전체 로컬 검증(2026-09-02): 에뮬레이터 test:rules **44** · test:integration **19** ·
-test:e2e:emulator **10**.
+최신 검증(2026-10-16): lint · tsc · vitest **1255 tests** · build · diff check, 그리고 에뮬레이터
+테스트 3종(test:rules **44** · test:integration **23** · test:e2e:emulator **10**)까지 로컬 통과.
+(이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
 ## 기술 스택
@@ -111,7 +110,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
-| `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명) |
+| `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명 — 브라우저가 30명씩 나눠 보낸다) |
 | `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명) |
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건 (주거코치의 유일한 대상자 경로) |
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
@@ -142,7 +141,10 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 4. **화면에 그리는 데이터인데도 많으면, 실시간과 payload를 분리한다.** 낱개 리스너를 쓰는 한
    문서 1건 = 1 읽기라 스코프로는 더 못 줄인다. 무거운 payload는 서버 집계 캐시로 받고
    실시간으로는 "바뀌었다"는 **신호만** 듣는다(`scheduleVersions`). 담당 15명 월 근무가
-   ≈900건 → ≈45건이 된 방식이다.
+   ≈900건 → ≈45건이 된 방식이다. 받은 결과는 **브라우저에 대상자-월 단위로 남기고**
+   (`services/client-month-cache.ts`), 신호의 월별 카운터로 만든 도장이 달라진 대상자만 다시 받는다
+   (`services/client-month-schedules.service.ts`). 창 전환·탭 복귀·새로고침·다른 달 저장은 요청 0이다.
+   ⚠️ **창 포커스·탭 복귀로 다시 받지 않는다** — 그 재요청이 2026-10-15 한도 초과의 큰 몫이었다.
 
 일일 총합의 최대 항목은 이제 **저장 경로의 검증 조회**(≈40%)다. 세션 읽기를 더 깎아도
 총합은 그 아래로 내려가지 않는다 — 다만 지금 한도의 절반이라 시급하지 않고, 이 경로는
@@ -209,9 +211,11 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 
 **`scheduleVersions/{clientId}`**는 달력이 실시간으로 듣는 dirty 신호다(payload 없음).
 무거운 월 근무는 위 캐시로 받고 여기서는 "이 대상자가 바뀌었다"만 흘린다 — 담당 15명을
-펼쳐도 실시간 구독이 문서 15건이다. ⚠️ 신호는 **대상자 단위(월 무관)**, 캐시 게이트는
-**월 단위**로 일부러 다르다: 신호는 rules가 단순해야 하고(`in` 하나로 15명), 게이트는 다른
-달 저장이 이 달 캐시를 깨지 않아야 한다. 신호 증가는 반드시 원본 쓰기와 **같은
+펼쳐도 실시간 구독이 문서 15건이다. 문서는 **대상자 단위**(rules가 단순하고 `in` 하나로 15명)지만
+안에 **월별 카운터** `months.{YYYY-MM}`(근무 시작일의 월 — 서버 게이트와 같은 키)와
+`trackedVersion`(월과 함께 올린 횟수)을 싣는다. 브라우저는 보고 있는 달의 전월·당월·익월 카운터와
+`version − trackedVersion`(월을 모르는 변경)을 묶은 도장으로 판정한다(`domain/schedule/clientMonthSignal.ts`).
+월 없이 `version`만 올리는 쓰기가 생기면 이 차이가 늘어 무조건 다시 받으므로 낡은 화면이 되지 않는다. 신호 증가는 반드시 원본 쓰기와 **같은
 transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱신되지 않는 상태가 생긴다.
 저장 항목뿐 아니라 **수정 전 문서와 가산 재배분으로 바뀐 형제의 대상자**도 포함해야 한다.
 

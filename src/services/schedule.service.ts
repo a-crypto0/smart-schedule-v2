@@ -8,7 +8,7 @@ import {
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
+import { hasRole, isCenterViewer } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
 import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
@@ -16,6 +16,7 @@ import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift } from "@/t
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { invalidateHistoricalScheduleCache } from "@/utils/scheduleHistoryCache";
+import { subscribeClientMonthSchedules, subscribeSchedulesForClients } from "./client-month-schedules.service";
 import {
   fetchCareCoachAnnualSchedules,
   fetchSchedulesForMutationScope,
@@ -25,13 +26,8 @@ import {
   type ScheduleMutationScope,
 } from "./schedule-queries.service";
 
-/**
- * 라이브 dirty 신호(`scheduleVersions`)를 읽을 수 있는 역할인지.
- * rules와 같은 범위여야 한다 — 주거코치·지원인력은 대상자 명단 열거를 막기 위해 제외한다.
- */
-function canReadScheduleVersions(user: AppUser): boolean {
-  return hasAnyRole(user, ["admin", "staff"]);
-}
+// 고른 대상자 월 근무(신호 + 브라우저 캐시)는 별도 모듈이다. 기존 호출부·테스트를 위해 다시 내보낸다.
+export { subscribeClientMonthSchedules };
 
 /** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 상급 뷰어 권한이 있으면 false) */
 function isWorkerScoped(user: AppUser): boolean {
@@ -40,35 +36,6 @@ function isWorkerScoped(user: AppUser): boolean {
 
 
 
-
-function subscribeSchedulesForClients(
-  startDate: string,
-  endDate: string,
-  clientIds: string[],
-  cb: (schedules: Schedule[]) => void,
-): Unsubscribe {
-  if (clientIds.length === 0) {
-    cb([]);
-    return () => {};
-  }
-
-  const state = new Map<number, Schedule[]>();
-  const unsubs = chunkForInQuery(clientIds).map((ids, index) => {
-    const q = query(
-      collection(db, COLLECTIONS.SCHEDULES),
-      where("clientId", "in", ids),
-      where("date", ">=", startDate),
-      where("date", "<=", endDate),
-      orderBy("date"),
-      orderBy("startTime"),
-    );
-    return onSnapshot(q, (snap) => {
-      state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-      cb(sortSchedules([...state.values()].flat()));
-    }, (err) => notifySubscriptionError("subscribeSchedules", err));
-  });
-  return () => unsubs.forEach((unsub) => unsub());
-}
 
 function subscribeSchedulesForWorker(
   startDate: string,
@@ -149,97 +116,6 @@ export function subscribeMyMonthSchedules(
 
   return () => {
     cancelled = true;
-    REFETCH_EVENTS.forEach((event) => window.removeEventListener(event, onWake));
-  };
-}
-
-/**
- * 고른 대상자의 월 근무 — **서버 집계 캐시 + 라이브 dirty 신호**.
- *
- * 담당 15명을 펼치면 낱개 구독으로 ≈900건이었다. 무거운 payload는 캐시로 받고 가벼운
- * "바뀌었다" 신호만 실시간으로 들으면 ≈45건이 된다(신호 15 + 인가 15 + 대상자당 캐시 2).
- * 실시간성은 그대로다 — 누가 저장하면 신호가 즉시 오고 그 대상자 몫만 다시 받는다.
- *
- * 주거코치는 `scheduleVersions`를 읽을 수 없으므로(대상자 명단 열거 차단) 신호 없이
- * 최초 1회 + 화면 복귀 시 재요청으로 동작한다.
- */
-export function subscribeClientMonthSchedules(
-  year: number,
-  month: number,
-  clientIds: string[],
-  user: AppUser,
-  cb: (schedules: Schedule[]) => void,
-): Unsubscribe {
-  if (clientIds.length === 0) {
-    cb([]);
-    return () => {};
-  }
-
-  const { from, to } = getMonthRange(year, month);
-  let cancelled = false;
-  let inFlight = false;
-  let pending = false;
-  let fallback: Unsubscribe | null = null;
-  const stopFallback = () => { fallback?.(); fallback = null; };
-  const startFallback = () => {
-    // ⚠️ 폴백은 **고른 대상자 범위 그대로**다. 센터 전체로 넓히면 장애와 읽기 폭증이 겹친다.
-    fallback ??= subscribeSchedulesForClients(previousDate(from), nextDate(to), clientIds, cb);
-  };
-
-  const load = async () => {
-    if (cancelled) return;
-    // 신호가 몰아쳐도 요청은 한 번에 하나 — 끝나면 밀린 요청 하나만 이어서 처리한다.
-    if (inFlight) { pending = true; return; }
-    inFlight = true;
-    try {
-      const token = await getRequiredIdToken();
-      const params = new URLSearchParams({
-        year: String(year), month: String(month), clientIds: clientIds.join(","),
-      });
-      const response = await fetch(`/api/schedules/by-clients?${params}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!response.ok) throw new Error(`by-clients-${response.status}`);
-      const body = await response.json();
-      if (!cancelled) {
-        stopFallback();
-        cb(sortSchedules(body.schedules ?? []));
-      }
-    } catch (error) {
-      // 조용히 비우면 "근무가 없는 것"처럼 보인다 — 같은 범위의 원본 구독으로 되돌린다.
-      notifySubscriptionError("subscribeClientMonthSchedules", error);
-      if (!cancelled) startFallback();
-    } finally {
-      inFlight = false;
-      if (pending && !cancelled) { pending = false; void load(); }
-    }
-  };
-
-  const unsubs: Unsubscribe[] = [];
-  if (canReadScheduleVersions(user)) {
-    // 신호는 대상자 단위(월 무관) 문서 1건씩이다. rules의 get() 예산 때문에 10개씩 나눈다.
-    for (const chunk of chunkForInQuery(clientIds)) {
-      const q = query(
-        collection(db, COLLECTIONS.SCHEDULE_VERSIONS),
-        where("clientId", "in", chunk),
-      );
-      unsubs.push(onSnapshot(q, () => { void load(); }, (err) => {
-        notifySubscriptionError("subscribeScheduleVersions", err);
-        void load();
-      }));
-    }
-  } else {
-    void load();
-  }
-
-  // 신호를 못 듣는 역할과 아직 신호 문서가 없는 대상자를 위한 안전망.
-  const onWake = () => { if (document.visibilityState === "visible") void load(); };
-  REFETCH_EVENTS.forEach((event) => window.addEventListener(event, onWake));
-
-  return () => {
-    cancelled = true;
-    unsubs.forEach((unsub) => unsub());
-    stopFallback();
     REFETCH_EVENTS.forEach((event) => window.removeEventListener(event, onWake));
   };
 }

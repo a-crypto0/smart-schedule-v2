@@ -356,7 +356,7 @@ export async function POST(request: NextRequest) {
       ];
       const workerSourceKeys = workerMonthSourceKeys(bumpSources);
       const clientSourceKeys = clientMonthSourceKeys(bumpSources);
-      // 달력이 실시간으로 받을 "바뀌었다" 신호 — 대상자 단위(월 무관)라 문서 1건이다.
+      // 달력이 실시간으로 받을 "바뀌었다" 신호 — 대상자당 문서 1건(안에 월별 카운터).
       const signalClientIds = [...new Set(bumpSources.map((item) => item.clientId).filter(Boolean))];
 
       // 문서 쓰기 + 감사로그(각 2) + 형제 갱신·감사로그(각 2) + 락 삭제 + 캐시 버전 증가
@@ -386,7 +386,7 @@ export async function POST(request: NextRequest) {
       queueReportSourceBumps(transaction, db, "schedules", monthKeysFromDates(affectedMonthDates), now);
       queueReportSourceBumps(transaction, db, "schedulesWorker", workerSourceKeys, now);
       queueReportSourceBumps(transaction, db, "schedulesClient", clientSourceKeys, now);
-      queueScheduleVersionBumps(transaction, db, signalClientIds, now);
+      queueScheduleVersionBumps(transaction, db, bumpSources, now);
     });
 
     // 클라이언트의 이월 세션 캐시를 **걸리는 달만** 지우게 한다. 이월은 전월까지만 쓰므로
@@ -517,7 +517,7 @@ export async function DELETE(request: NextRequest) {
       queueReportSourceBumps(transaction, db, "schedules", monthKeysFromDates(deletedDates), now);
       queueReportSourceBumps(transaction, db, "schedulesWorker", workerSourceKeys, now);
       queueReportSourceBumps(transaction, db, "schedulesClient", clientSourceKeys, now);
-      queueScheduleVersionBumps(transaction, db, signalClientIds, now);
+      queueScheduleVersionBumps(transaction, db, bumpSources, now);
     });
 
     return NextResponse.json({ success: true, affectedMonths: monthKeysFromDates(deletedDates) });

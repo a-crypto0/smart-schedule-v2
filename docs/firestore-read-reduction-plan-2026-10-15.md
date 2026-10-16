@@ -202,6 +202,13 @@ A2가 관찰자 수만큼 붙으면 2만 건대다. 범위가 넓은 추정이�
 
 ### 1-1. 달력: 대상자·월 신호 + 브라우저 캐시 + 바뀐 대상자만 요청 (A1~A4)
 
+> ✅ **구현(2026-10-16).** `services/client-month-schedules.service.ts`(구독) ·
+> `services/client-month-cache.ts`(메모리 + IndexedDB) · `domain/schedule/clientMonthSignal.ts`(도장) ·
+> `server/schedules/scheduleVersions.ts`(`months`·`trackedVersion`). 설계와 달라진 점: 월 정보 누락에 대비해
+> **`trackedVersion`**을 더했다 — `version − trackedVersion`이 늘면(배포 전환 중 옛 서버의 저장 등) 월을 모르는
+> 변경으로 보고 무조건 다시 받는다. IndexedDB 동작(재방문·사용자 분리·만료·상한·로그아웃 삭제)은 실제
+> Chromium에서 확인했고, 에뮬레이터 e2e 10건이 새 경로로 통과했다.
+
 `subscribeClientMonthSchedules`(`schedule.service.ts:166-245`)와 신호 쓰기(`scheduleVersions.ts`)를 고친다.
 
 **① 신호에 월을 싣는다.** `scheduleVersions/{clientId}`에 `months: { "2026-10": 17, … }` 맵을 더한다.
@@ -256,6 +263,8 @@ A2가 관찰자 수만큼 붙으면 2만 건대다. 범위가 넓은 추정이�
 - 기존 `schedule.service` 테스트의 폴백 경로 유지
 
 ### 1-2. 30명 초과는 쪼개서 요청하고 원본 폴백은 좁게 (B1)
+
+> ✅ **구현(2026-10-16)** — 1-1과 같은 모듈. 상한은 `BY_CLIENTS_MAX_PER_REQUEST`(domain) 한 곳에 두고 서버도 그 값을 쓴다.
 
 - 클라이언트에서 `MAX_CLIENTS_PER_REQUEST`(30)씩 나눠 병렬로 요청하고 병합한다.
   관리자 전체 선택(100명)은 ≈6,500 → ≈420(히트 기준)이 된다.

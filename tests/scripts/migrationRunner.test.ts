@@ -44,9 +44,12 @@ describe("bumpScheduleCacheSources", () => {
       "scheduleVersions/c2",
     ]);
     expect(result).toEqual({ sourceWrites: 8, signalWrites: 2 });
-    // 신호 문서는 rules가 담당·팀을 판정하는 clientId 필드를 함께 쓴다.
+    // 신호 문서는 rules가 담당·팀을 판정하는 clientId 필드와, 저장 경로와 같은 월별 카운터를 쓴다.
     const signal = commits.flat().find((write) => write.path === "scheduleVersions/c2");
     expect(signal?.data.clientId).toBe("c2");
+    const c1 = commits.flat().find((write) => write.path === "scheduleVersions/c1");
+    expect(Object.keys(c1?.data.months as object).sort()).toEqual(["2026-09", "2026-10"]);
+    expect(c1?.data.trackedVersion).toBeDefined();
   });
 
   it("추가 소스(개명 캐시)를 함께 올리고, 날짜·축이 비어 있는 행은 그 축만 건너뛴다", async () => {

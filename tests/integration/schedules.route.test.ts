@@ -109,6 +109,10 @@ async function scheduleVersionOf(clientId: string): Promise<number | undefined> 
   return snap.data()?.version as number | undefined;
 }
 
+async function signalOf(clientId: string): Promise<Record<string, unknown> | undefined> {
+  return (await db().collection("scheduleVersions").doc(clientId).get()).data();
+}
+
 async function clearAll() {
   for (const name of COLLECTIONS) {
     await db().recursiveDelete(db().collection(name));
@@ -475,6 +479,25 @@ describe("대상자 축 캐시 게이트와 라이브 신호", () => {
     expect(await scheduleVersionOf("c1")).toBe(2);
     // 다른 달 저장은 그 달 게이트만 만든다 — 6월 캐시는 살아 있어야 한다.
     expect(await reportSourceIds()).toContain("schedulesClient-c1-2026-06");
+  });
+
+  it("신호에 근무 시작일의 월별 카운터를 싣는다 — 브라우저가 보고 있는 달만 다시 받게", async () => {
+    await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    expect(await signalOf("c1")).toMatchObject({ version: 1, trackedVersion: 1, months: { "2026-06": 1 } });
+
+    // 다른 달 저장은 그 달 카운터만 올린다 — 6월을 보는 화면은 요청하지 않는다.
+    await post([{ date: "2026-07-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    expect(await signalOf("c1")).toMatchObject({ version: 2, trackedVersion: 2, months: { "2026-06": 1, "2026-07": 1 } });
+
+    // 6월 근무를 7월로 옮기면 두 달 모두 바뀐 것이다(수정 전 문서의 달 포함).
+    const june = (await listSchedules()).find((schedule) => schedule.date === "2026-06-01")!;
+    await post([{ id: june.id, date: "2026-07-02", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    expect(await signalOf("c1")).toMatchObject({ version: 3, trackedVersion: 3, months: { "2026-06": 2, "2026-07": 2 } });
+
+    // 삭제도 그 달을 올린다.
+    const [july] = (await listSchedules()).filter((schedule) => schedule.date === "2026-07-01");
+    await del([july.id]);
+    expect(await signalOf("c1")).toMatchObject({ version: 4, trackedVersion: 4, months: { "2026-06": 2, "2026-07": 3 } });
   });
 
   it("삭제도 그 대상자의 버전·신호를 올린다", async () => {

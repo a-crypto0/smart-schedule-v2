@@ -27,6 +27,16 @@ export interface ScheduleCacheSourceRow {
   date?: string | null;
 }
 
+/** 대상자별 고친 근무 날짜 — 신호 문서의 월별 카운터(`months`)를 저장 경로와 같은 키로 올린다. */
+function groupDatesByClient(rows: ScheduleCacheSourceRow[]): Map<string, string[]> {
+  const byClient = new Map<string, string[]>();
+  for (const row of rows) {
+    if (!row.clientId || typeof row.date !== "string") continue;
+    byClient.set(row.clientId, [...(byClient.get(row.clientId) ?? []), row.date]);
+  }
+  return byClient;
+}
+
 /** 한 배치에 담을 쓰기 수 — Firestore 상한(500)보다 여유를 둔다. */
 const BUMP_BATCH_SIZE = 400;
 
@@ -52,15 +62,14 @@ export async function bumpScheduleCacheSources(
   const list = [...rows].filter((row) => typeof row.date === "string" && row.date.length >= 7);
   const operations: Array<
     | { type: "source"; kind: ReportSourceKind; key: string }
-    | { type: "signal"; clientId: string }
+    | { type: "signal"; clientId: string; dates: string[] }
   > = [
     ...monthKeysFromDates(list.map((row) => row.date as string))
       .map((key) => ({ type: "source" as const, kind: "schedules" as const, key })),
     ...clientMonthSourceKeys(list).map((key) => ({ type: "source" as const, kind: "schedulesClient" as const, key })),
     ...workerMonthSourceKeys(list).map((key) => ({ type: "source" as const, kind: "schedulesWorker" as const, key })),
     ...(options.extraSourceIds ?? []).map((source) => ({ type: "source" as const, ...source })),
-    ...[...new Set(list.map((row) => row.clientId).filter((id): id is string => !!id))]
-      .map((clientId) => ({ type: "signal" as const, clientId })),
+    ...[...groupDatesByClient(list)].map(([clientId, dates]) => ({ type: "signal" as const, clientId, dates })),
   ];
 
   for (let offset = 0; offset < operations.length; offset += BUMP_BATCH_SIZE) {
@@ -75,7 +84,9 @@ export async function bumpScheduleCacheSources(
     queueScheduleVersionBumps(
       batch,
       db,
-      chunk.flatMap((operation) => (operation.type === "signal" ? [operation.clientId] : [])),
+      chunk.flatMap((operation) => (operation.type === "signal"
+        ? operation.dates.map((date) => ({ clientId: operation.clientId, date }))
+        : [])),
       now,
     );
     await batch.commit();
