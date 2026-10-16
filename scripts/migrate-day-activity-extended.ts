@@ -24,6 +24,7 @@ import {
 import { getMigrationDb } from "./lib/firebaseAdmin";
 import {
   bumpScheduleCacheSources,
+  confirmEstimatedReads,
   parseDryRun,
   runMigration,
   type ScheduleCacheSourceRow,
@@ -84,6 +85,11 @@ async function migrateClientLimits(
 async function main(): Promise<void> {
   const dryRun = parseDryRun();
   const db = getMigrationDb();
+  await confirmEstimatedReads([
+    { label: `schedules (${LEGACY_SERVICE})`, query: db.collection("schedules").where("service", "==", LEGACY_SERVICE) },
+    { label: `patterns (${LEGACY_SERVICE})`, query: db.collection("patterns").where("service", "==", LEGACY_SERVICE) },
+    { label: "clients", query: db.collection("clients") },
+  ]);
   const writer = db.bulkWriter();
 
   const scheduleRows = await migrateServiceField(db, writer, "schedules", dryRun);

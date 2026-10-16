@@ -77,6 +77,11 @@ async function seedHoliday(date: string) {
   await db().collection("holidays").doc(date).set({ date, name: "공휴일" });
 }
 
+/** 원본 전체로 만든 연 색인(`complete: true`) — 운영에서는 공휴일 저장·재구축이 만든다. */
+async function seedHolidayIndex(year: string, dates: Record<string, string>) {
+  await db().collection("holidayIndex").doc(year).set({ year, dates, complete: true });
+}
+
 async function listSchedules() {
   const snap = await db().collection("schedules").get();
   return snap.docs.map((d) => ({ id: d.id, ...d.data() })) as Array<Record<string, unknown> & { id: string }>;
@@ -88,7 +93,7 @@ async function countAudit(action: string) {
 }
 
 const COLLECTIONS = [
-  "schedules", "clients", "users", "holidays", "auditLogs",
+  "schedules", "clients", "users", "holidays", "holidayIndex", "auditLogs",
   "scheduleMutationLocks", "scheduleMutationRateLimits", "reportSources",
   "houseCoachShifts", "scheduleVersions", "reportCaches",
 ];
@@ -305,6 +310,22 @@ describe("자정 분할 가산 — 형제 재배분의 조회 범위", () => {
   // splitBonusAtMidnight 대상자는 자정 넘김 근무의 가산을 날짜별로 따로 인정한다.
   // 형제 재배분이 이 근무를 다시 계산할 때 시작일(D−1)의 공휴일 여부를 모르면
   // 저장돼 있던 가산을 깎아 쓴다 — 실제 돈이 줄어드는 회귀다.
+  it("공휴일은 연 색인(complete)에서 읽는다 — 날짜별 원본을 읽지 않아도 가산이 같다", async () => {
+    // 원본 문서 없이 색인에만 있는 공휴일 → 색인을 읽었다면 공휴일 가산이 붙는다.
+    await seedHolidayIndex("2026", { "2026-06-03": "공휴일" });
+    await post([{ date: "2026-06-03", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    const [onIndexedHoliday] = await listSchedules();
+    expect(onIndexedHoliday.bonusHours).toBeGreaterThan(0);
+  });
+
+  it("색인이 조각(complete 없음)이면 날짜별 원본으로 폴백한다", async () => {
+    await db().collection("holidayIndex").doc("2026").set({ year: "2026", dates: {} });
+    await seedHoliday("2026-06-04");
+    await post([{ date: "2026-06-04", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    const [onRawHoliday] = await listSchedules();
+    expect(onRawHoliday.bonusHours).toBeGreaterThan(0);
+  });
+
   it("전날 시작한 자정 분할 근무를 재배분할 때 시작일 공휴일을 반영한다", async () => {
     await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
     await seedHoliday("2026-06-10"); // D−1이 공휴일

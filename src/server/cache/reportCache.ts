@@ -22,6 +22,13 @@ import {
 import { summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
 import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
 import { withCurrentClientNames } from "@/domain/client/clientName";
+import { PAYROLL_SERVICES } from "@/domain/service/serviceRegistry";
+import {
+  fetchSchedules,
+  fetchSchedulesOfServices,
+  fetchSelfPaySchedules,
+  SELF_PAY_SERVICE,
+} from "@/server/cache/reportSourceQueries";
 import { singleFlight } from "@/server/cache/singleFlight";
 import type { HouseCoachShift, Schedule } from "@/types";
 
@@ -142,11 +149,6 @@ function versionsMatch(current: Record<string, number>, cached: unknown): boolea
   return keys.every((key) => current[key] === cachedMap[key]);
 }
 
-async function fetchSchedules(db: Firestore, from: string, to: string): Promise<Schedule[]> {
-  const snap = await db.collection("schedules").where("date", ">=", from).where("date", "<=", to).get();
-  return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Schedule));
-}
-
 async function fetchCoachShifts(db: Firestore, from: string, to: string): Promise<HouseCoachShift[]> {
   const snap = await db.collection("houseCoachShifts").where("date", ">=", from).where("date", "<=", to).get();
   return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() } as HouseCoachShift));
@@ -212,7 +214,8 @@ async function computePayrollSummary(
 
   const { from, to } = getMonthRange(year, month);
   const [schedules, houseCoachShifts, holidaySet] = await Promise.all([
-    fetchSchedules(db, from, to),
+    // 급여 대상(돌봄코치·일용근로)만 — 나머지 서비스는 summarizePayroll이 어차피 버린다.
+    fetchSchedulesOfServices(db, PAYROLL_SERVICES, from, to),
     fetchCoachShifts(db, from, to),
     fetchHolidaySet(db, year),
   ]);
@@ -271,15 +274,22 @@ async function computeSelfPaySummary(
   }
 
   const [schedules, holidaySets] = await Promise.all([
-    fetchSchedules(db, contextFrom, contextTo),
+    fetchSelfPaySchedules(db, contextFrom, contextTo),
     Promise.all(holidaySourceKeys.map((key) => fetchHolidaySet(db, Number(key)))),
   ]);
   const holidaySet = new Set(holidaySets.flatMap((set) => [...set]));
   // 개명 전 근무의 저장 이름이 남아 있어도 명세서에는 현재 대상자 이름을 표시한다.
-  const clientSnap = schedules.length > 0 ? await db.collection("clients").get() : null;
+  // 명세서에 나오는 대상자(자부담 근무의 대상자)만 읽는다 — 예전엔 clients 전체(비활성 포함)를 읽었다.
+  const clientIds = [...new Set(schedules
+    .filter((schedule) => schedule.service === SELF_PAY_SERVICE)
+    .map((schedule) => schedule.clientId)
+    .filter(Boolean))];
+  const clientSnaps = clientIds.length > 0
+    ? await db.getAll(...clientIds.map((id) => db.collection("clients").doc(id)))
+    : [];
   const names = new Map<string, string>();
-  clientSnap?.docs.forEach((doc) => {
-    const name = doc.data().name;
+  clientSnaps.forEach((doc) => {
+    const name = doc.data()?.name;
     if (typeof name === "string") names.set(doc.id, name);
   });
   const summary = summarizeSelfPay({

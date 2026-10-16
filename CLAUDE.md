@@ -50,8 +50,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-10-16): lint · tsc · vitest **1260 tests** · build · diff check, 그리고 에뮬레이터
-테스트 3종(test:rules **44** · test:integration **23** · test:e2e:emulator **10**)까지 로컬 통과.
+최신 검증(2026-10-16): lint · tsc · vitest **1262 tests** · build · diff check, 그리고 에뮬레이터
+테스트 3종(test:rules **44** · test:integration **27** · test:e2e:emulator **10**)까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
@@ -278,7 +278,9 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - `npm run smoke:remote` — `SMOKE_BASE_URL`/`VERCEL_PREVIEW_URL`이 있으면 원격 라우트 확인.
 - `npm run smoke:remote:roles` — 역할별 API 권한 smoke. Firebase API key와 역할별 테스트 계정 env 필요.
 - `npm run smoke:vercel-readiness[:strict]` — 배포 직전 env·파일 점검(strict는 누락을 실패 처리).
-- `npm run backup:export` — 전 컬렉션 JSONL 덤프(Spark 요금제에서도 동작).
+- `npm run backup:export -- --yes` — 전 컬렉션 JSONL 덤프(Spark 요금제에서도 동작). 읽기 수 = 전체 문서 수라
+  `--yes` 없이는 예상치만 보여주고 멈춘다. 마이그레이션·백필도 같은 가드(`confirmEstimatedReads`)가 있고
+  `--dry-run`도 같은 양을 읽는다. `measure:schedule-api`는 count() 집계만 쓴다.
 - `npm run measure:read-budget` — 무료 한도(50,000 읽기/일) 대비 **일일 총합**을 모델링한다.
   세션당 읽기를 실데이터로 재고 역할별 인원 × 콜드 세션 수를 곱한다
   (`--admins=5 --staff=20 --workers=150 --sessions=2`). 경보 35,000 / 실패 50,000.
@@ -293,11 +295,12 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   근무표 자동 생성은 그대로 동작합니다. ⚠️ `NEXT_PUBLIC_` 접두사를 붙이면 브라우저 번들로
   새어 나갑니다 — 서버 전용으로만 두세요.
 - **인덱스 먼저**: `firestore.indexes.json`을 코드보다 먼저 배포하고 생성 완료를 확인합니다.
+  (`schedules (service, date)`는 급여·자부담 캐시 미스용이며, 없으면 종전 조회로 폴백해 결과는 같고 읽기만 많다.)
   순서를 어기면 해당 화면의 조회가 실패합니다(과거 `houseCoachShifts (coachId,date)`,
   `scheduleScenarios (ownerId,year,month,updatedAt)` 사례).
 - **마이그레이션**: 계산 규칙을 바꾸면 기존 문서를 재계산하고 영향 월의 `reportSources`
   버전을 올려야 합니다. 소스가 안 바뀐 달은 배포해도 옛 요약이 나옵니다.
-  현행 백필 스크립트는 `npm run migrate:recalc-surcharge-break`(멱등, `--dry-run` 지원)입니다.
+  현행 백필 스크립트는 `npm run migrate:recalc-surcharge-break`(멱등, `--dry-run` 지원, 실행에 `--yes` 필요)입니다.
   근무 문서를 고치는 스크립트는 **`bumpScheduleCacheSources`**(`scripts/lib/migrationRunner.ts`)로
   고친 근무 목록을 넘긴다 — 저장 경로와 같은 함수로 조직(`schedules-{월}`)·대상자(`schedulesClient-*`)·
   근무자(`schedulesWorker-*`) 게이트와 달력 신호(`scheduleVersions`)를 함께 올린다. ⚠️ 조직 축만 올리면

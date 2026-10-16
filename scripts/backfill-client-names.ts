@@ -4,7 +4,7 @@
 // 중단되면 그대로 다시 실행할 수 있다. 이미 같은 이름인 문서는 건너뛴다.
 import type { DocumentReference } from "firebase-admin/firestore";
 import { getMigrationDb } from "./lib/firebaseAdmin";
-import { bumpScheduleCacheSources, parseDryRun, runMigration } from "./lib/migrationRunner";
+import { bumpScheduleCacheSources, confirmEstimatedReads, parseDryRun, runMigration } from "./lib/migrationRunner";
 
 type Row = { ref: DocumentReference; clientName?: string; date?: string; workerId?: string };
 const COLLECTIONS = ["schedules", "todos", "patterns"] as const;
@@ -19,6 +19,16 @@ async function main(): Promise<void> {
   const onlyClientId = option("client-id");
   const afterClientId = option("after-client-id");
   if (onlyClientId && afterClientId) throw new Error("--client-id와 --after-client-id는 함께 사용할 수 없습니다.");
+  // 대상자마다 근무·할일·패턴을 통째로 읽으므로 전체 실행은 사실상 세 컬렉션 전체다.
+  await confirmEstimatedReads(onlyClientId
+    ? COLLECTIONS.map((collection) => ({
+        label: `${collection} (clientId=${onlyClientId})`,
+        query: db.collection(collection).where("clientId", "==", onlyClientId),
+      }))
+    : [
+        { label: "clients", query: db.collection("clients") },
+        ...COLLECTIONS.map((collection) => ({ label: collection, query: db.collection(collection) })),
+      ]);
   const clientDocs = onlyClientId
     ? [await db.collection("clients").doc(onlyClientId).get()]
     : (await db.collection("clients").get()).docs.sort((a, b) => a.id.localeCompare(b.id));

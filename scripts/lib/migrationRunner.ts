@@ -1,6 +1,6 @@
 // scripts/lib/migrationRunner.ts
 // 마이그레이션 스크립트가 공통으로 쓰는 것 — 인자 파싱, 캐시 무효화, 종료 처리.
-import type { Firestore } from "firebase-admin/firestore";
+import type { Firestore, Query } from "firebase-admin/firestore";
 import {
   clientMonthSourceKeys,
   monthKeysFromDates,
@@ -94,6 +94,35 @@ export async function bumpScheduleCacheSources(
 
   const signalWrites = operations.filter((operation) => operation.type === "signal").length;
   return { sourceWrites: operations.length - signalWrites, signalWrites };
+}
+
+/**
+ * 큰 읽기 전에 **예상 읽기 수를 세어 보여주고** `--yes`가 없으면 멈춘다.
+ *
+ * 마이그레이션·백필은 대상 컬렉션을 통째로 읽는다(`--dry-run`도 같은 양). 무료 한도(읽기 50,000/일)를
+ * 함께 쓰므로 한 번 실행이 그날 업무를 멈출 수 있다 — 2026-10-15 한도 초과 조사에서 확인했다.
+ * 세는 것은 count() 집계라 1,000건당 1회 읽기다.
+ *
+ * 한도의 하루는 태평양 자정에 바뀐다(한국 16:00, 서머타임 해제 기간 17:00). 저녁에 돌리면 다음 날
+ * 오전 업무 몫을 쓰고, 그날 여유가 확인된 날 초기화 직전에 돌리면 남는 몫을 쓴다.
+ */
+export async function confirmEstimatedReads(
+  estimates: Array<{ label: string; query: Query }>,
+  argv: string[] = process.argv,
+): Promise<number> {
+  const counted = await Promise.all(estimates.map(async ({ label, query }) => ({
+    label,
+    count: (await query.count().get()).data().count,
+  })));
+  const total = counted.reduce((sum, item) => sum + item.count, 0);
+  console.log("예상 읽기(문서 수):");
+  for (const item of counted) console.log(`  ${item.label}: ${item.count}`);
+  console.log(`  합계: ${total} / 무료 한도 50,000/일 (${Math.round((total / 50_000) * 100)}%)`);
+  if (!argv.includes("--yes")) {
+    throw new Error("읽기 한도를 함께 쓰는 작업입니다. 위 수치를 확인한 뒤 --yes를 붙여 다시 실행하세요"
+      + " (--dry-run도 같은 양을 읽습니다).");
+  }
+  return total;
 }
 
 /** 마이그레이션 본체를 감싸 종료 코드를 일관되게 맞춘다. */

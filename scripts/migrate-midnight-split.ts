@@ -29,6 +29,7 @@ import { allocateTypeADayBonusMinutes, allocatedOrUncappedTypeABonusMinutes } fr
 import { getMigrationDb } from "./lib/firebaseAdmin";
 import {
   bumpScheduleCacheSources,
+  confirmEstimatedReads,
   monthOf,
   parseDryRun,
   runMigration,
@@ -60,6 +61,11 @@ const asNumber = (value: unknown): number => (typeof value === "number" ? value 
 async function main(): Promise<void> {
   const dryRun = parseDryRun();
   const db = getMigrationDb();
+  await confirmEstimatedReads([
+    { label: "clients (splitBonusAtMidnight)", query: db.collection("clients").where("splitBonusAtMidnight", "==", true) },
+    { label: `schedules (${TYPE_A_SERVICES.join("·")})`, query: db.collection("schedules").where("service", "in", TYPE_A_SERVICES) },
+    { label: "holidays", query: db.collection("holidays") },
+  ]);
   const writer = db.bulkWriter();
 
   const [clientSnap, scheduleSnap, holidaySnap] = await Promise.all([

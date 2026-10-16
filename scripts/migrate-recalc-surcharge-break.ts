@@ -33,6 +33,7 @@ import {
 import { getMigrationDb } from "./lib/firebaseAdmin";
 import {
   bumpScheduleCacheSources,
+  confirmEstimatedReads,
   monthOf,
   parseDryRun,
   runMigration,
@@ -63,6 +64,10 @@ const asNumber = (value: unknown): number => (typeof value === "number" ? value 
 async function main(): Promise<void> {
   const dryRun = parseDryRun();
   const db = getMigrationDb();
+  await confirmEstimatedReads([
+    { label: `schedules (${TARGET_SERVICES.join("·")})`, query: db.collection("schedules").where("service", "in", TARGET_SERVICES) },
+    { label: "holidays", query: db.collection("holidays") },
+  ]);
   const writer = db.bulkWriter();
 
   const [scheduleSnap, holidaySnap] = await Promise.all([

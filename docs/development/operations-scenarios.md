@@ -15,8 +15,9 @@
 ## 시나리오 2: 일정 저장 성능 측정
 
 운영자 `npm run measure:schedule-api -- --year=YYYY --month=M` 실행
-→ 대표 월±1일 일정/주거코치 후보 조회
-→ 돌봄코치 연간 후보를 clientId+service+date 범위로 측정 ⚠️ Firestore index 필요
+→ 대표 월±1일 일정/주거코치 후보를 **count()로 센다**(문서를 받지 않는다 — 예전엔 올해 근무 전체를 받아 1회로 한도를 넘겼다)
+→ 돌봄코치 연간 후보를 service+date 범위로 측정(clientId만 받음) ⚠️ 인덱스 `schedules (service, date)` 필요(없으면 돌봄코치 전체로 폴백)
+→ 마이그레이션·백필·백업은 예상 읽기 수를 보여주고 `--yes`가 있어야 진행한다(`--dry-run`도 같은 양을 읽는다)
 → 읽기 후보가 기준을 넘으면 실패 exit code
 
 ## 시나리오 3: 핵심 화면 UI 검증

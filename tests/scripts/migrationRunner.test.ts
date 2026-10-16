@@ -1,8 +1,8 @@
 // tests/scripts/migrationRunner.test.ts
 // 마이그레이션이 근무를 고친 뒤 올리는 캐시 소스 — 저장 경로(POST/DELETE)와 같은 키여야 한다.
 // 예전 헬퍼는 조직 단위 `schedules-{월}`만 올려서 달력·지원인력 달력 캐시가 옛 값을 줬다.
-import { describe, expect, it } from "vitest";
-import { bumpScheduleCacheSources } from "../../scripts/lib/migrationRunner";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { bumpScheduleCacheSources, confirmEstimatedReads } from "../../scripts/lib/migrationRunner";
 
 interface Write { path: string; data: Record<string, unknown> }
 
@@ -20,6 +20,8 @@ function fakeDb() {
   };
   return { db: db as unknown as Parameters<typeof bumpScheduleCacheSources>[0], commits };
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("bumpScheduleCacheSources", () => {
   it("조직·대상자·근무자 축과 달력 신호를 저장 경로와 같은 키로 올린다", async () => {
@@ -81,5 +83,23 @@ describe("bumpScheduleCacheSources", () => {
     const { db, commits } = fakeDb();
     expect(await bumpScheduleCacheSources(db, [], "now")).toEqual({ sourceWrites: 0, signalWrites: 0 });
     expect(commits).toEqual([]);
+  });
+});
+
+describe("confirmEstimatedReads", () => {
+  const counted = (count: number) => ({ count: () => ({ get: async () => ({ data: () => ({ count }) }) }) }) as never;
+
+  it("예상 읽기를 세어 보여주고 --yes가 없으면 멈춘다(--dry-run도 같은 양을 읽는다)", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await expect(confirmEstimatedReads(
+      [{ label: "schedules", query: counted(40_000) }, { label: "holidays", query: counted(30) }],
+      ["node", "script", "--dry-run"],
+    )).rejects.toThrow(/--yes/);
+    expect(log.mock.calls.flat().join("\n")).toContain("합계: 40030");
+  });
+
+  it("--yes가 있으면 합계를 돌려주고 진행한다", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    expect(await confirmEstimatedReads([{ label: "x", query: counted(7) }], ["--yes"])).toBe(7);
   });
 });
