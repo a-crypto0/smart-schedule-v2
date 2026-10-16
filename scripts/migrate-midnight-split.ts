@@ -28,7 +28,8 @@ import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
 import { allocateTypeADayBonusMinutes, allocatedOrUncappedTypeABonusMinutes } from "@/domain/schedule/workCalculation";
 import { getMigrationDb } from "./lib/firebaseAdmin";
 import {
-  bumpScheduleMonthVersions,
+  bumpScheduleCacheSources,
+  confirmEstimatedReads,
   monthOf,
   parseDryRun,
   runMigration,
@@ -40,6 +41,7 @@ const TYPE_A_SERVICES = ["활동지원", "자부담"];
 interface ScheduleRow {
   id: string;
   ref: DocumentReference;
+  clientId: string;
   workerId: string;
   date: string;
   startTime: string;
@@ -59,6 +61,11 @@ const asNumber = (value: unknown): number => (typeof value === "number" ? value 
 async function main(): Promise<void> {
   const dryRun = parseDryRun();
   const db = getMigrationDb();
+  await confirmEstimatedReads([
+    { label: "clients (splitBonusAtMidnight)", query: db.collection("clients").where("splitBonusAtMidnight", "==", true) },
+    { label: `schedules (${TYPE_A_SERVICES.join("·")})`, query: db.collection("schedules").where("service", "in", TYPE_A_SERVICES) },
+    { label: "holidays", query: db.collection("holidays") },
+  ]);
   const writer = db.bulkWriter();
 
   const [clientSnap, scheduleSnap, holidaySnap] = await Promise.all([
@@ -79,6 +86,7 @@ async function main(): Promise<void> {
     return {
       id: docSnap.id,
       ref: docSnap.ref,
+      clientId: asString(data.clientId),
       workerId: asString(data.workerId),
       date: asString(data.date),
       startTime: asString(data.startTime),
@@ -95,6 +103,7 @@ async function main(): Promise<void> {
 
   const now = new Date().toISOString();
   const affectedMonths = new Set<string>();
+  const changed: ScheduleRow[] = [];
   let updated = 0;
   for (const schedule of schedules) {
     const bonusHours = allocatedOrUncappedTypeABonusMinutes(schedule, allocation, holidaySet) / 60;
@@ -103,6 +112,7 @@ async function main(): Promise<void> {
     if (!bonusChanged && !flagChanged) continue;
     updated += 1;
     affectedMonths.add(monthOf(schedule.date));
+    changed.push(schedule);
     console.log(
       `  [${dryRun ? "dry-run" : "update"}] schedules/${schedule.id} (${schedule.date} ${schedule.service}): ` +
       `bonusHours ${schedule.bonusHours} → ${bonusHours > 0 ? bonusHours : "(삭제)"}` +
@@ -120,9 +130,9 @@ async function main(): Promise<void> {
 
   if (!dryRun) await writer.close();
 
-  // 자부담 명세서(/api/reports/self-pay) 캐시는 reportSources 버전 게이팅을 쓴다.
-  // bonusHours가 바뀐 월의 schedules 버전을 올려 강제 재계산되게 한다.
-  if (!dryRun) await bumpScheduleMonthVersions(db, affectedMonths, now);
+  // 자부담 명세서·현황(조직 단위)과 달력(대상자)·지원인력 달력(근무자) 캐시를 함께 무효화하고
+  // 열려 있는 달력에 신호를 보낸다 — bonusHours가 바뀐 근무만.
+  if (!dryRun) await bumpScheduleCacheSources(db, changed, now);
 
   console.log("");
   console.log(`splitBonusAtMidnight 대상자 ${splitClientIds.size}명 / 활동지원·자부담 ${scheduleSnap.size}건 검사 / ${updated}건 조정 대상`);

@@ -5,7 +5,7 @@
 // 여기가 무너지면 두 방향으로 아프다.
 //  ① 폴백이 센터 전체로 넓어지면 — 장애와 읽기 폭증이 동시에 온다(폴백은 고른 대상자 그대로여야 한다).
 //  ② 신호를 못 읽는 역할이 신호를 구독하면 — rules가 쿼리 전체를 거부해 화면이 빈다.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser } from "@/types";
 
 interface Constraint { kind: string; field?: string; op?: string; value?: unknown }
@@ -35,7 +35,7 @@ vi.mock("./api-client", () => ({ getRequiredIdToken: async () => "token" }));
 vi.mock("@/utils/subscriptionError", () => ({ notifySubscriptionError: () => {} }));
 vi.mock("@/utils/scheduleHistoryCache", () => ({ invalidateHistoricalScheduleCache: () => {} }));
 
-import { subscribeClientMonthSchedules } from "./schedule.service";
+import { MY_MONTH_REFRESH_MS, resetMyMonthCacheForTest, subscribeClientMonthSchedules, subscribeMyMonthSchedules } from "./schedule.service";
 
 const ADMIN = { uid: "a1", role: "admin", roles: ["admin"] } as AppUser;
 const STAFF = { uid: "s1", role: "staff", roles: ["staff"] } as AppUser;
@@ -101,5 +101,55 @@ describe("subscribeClientMonthSchedules", () => {
     expect(clientFilter?.value).toEqual(["c1", "c2"]);
     // 대상자 축이 빠진 쿼리(=센터 전체)는 하나도 없어야 한다.
     expect(fallback.every((l) => l.constraints.some((c) => c.field === "clientId"))).toBe(true);
+  });
+});
+
+describe("subscribeMyMonthSchedules — 지원인력 본인 달력", () => {
+  const mineFetches = () => state.fetches.filter((url) => url.includes("/api/schedules/mine"));
+  const stops: Array<() => void> = [];
+
+  beforeEach(() => {
+    state.fetches = [];
+    resetMyMonthCacheForTest();
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      state.fetches.push(String(input));
+      return { ok: true, status: 200, json: async () => ({ schedules: [] }) };
+    }));
+  });
+  afterEach(() => {
+    stops.splice(0).forEach((stop) => stop());
+    vi.restoreAllMocks();
+  });
+
+  it("창 포커스로는 다시 받지 않고, 화면 복귀도 10분 안이면 받지 않는다", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    stops.push(subscribeMyMonthSchedules("w1", 2026, 8, () => {}));
+    await flush();
+    expect(mineFetches()).toHaveLength(1);
+
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    expect(mineFetches()).toHaveLength(1);
+
+    now.mockReturnValue(1_000_000 + MY_MONTH_REFRESH_MS);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    expect(mineFetches()).toHaveLength(2);
+  });
+
+  it("같은 달을 곧바로 다시 구독해도(달력 진입 때 스코프 키 변경) 다시 받지 않는다", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(5_000_000);
+    const rows: unknown[] = [];
+    stops.push(subscribeMyMonthSchedules("w1", 2026, 8, () => {}));
+    await flush();
+    stops.push(subscribeMyMonthSchedules("w1", 2026, 8, (s) => rows.push(s)));
+    await flush();
+    expect(mineFetches()).toHaveLength(1);
+    expect(rows).toHaveLength(1);
+    // 다른 사람(같은 기기의 다른 계정)은 따로 받는다.
+    stops.push(subscribeMyMonthSchedules("w2", 2026, 8, () => {}));
+    await flush();
+    expect(mineFetches()).toHaveLength(2);
   });
 });

@@ -126,6 +126,26 @@ export async function fetchSchedulesForMutationScope(
 export interface ScheduleAxisScope {
   clientIds?: string[];
   workerIds?: string[];
+  /**
+   * 이 사용자가 볼 수 있는 활성 대상자 수. 주면 축이 넓을 때 날짜 범위 1회 조회로 바꾼다
+   * (`prefersWholeRange`). 모르면 생략한다 — 축 조회 그대로다.
+   */
+  totalClients?: number;
+}
+
+/**
+ * 대상자 축이 활성 대상자의 이 비율 이상이면 축 조회보다 범위 1회 조회가 싸다.
+ *
+ * 축 조회는 대상자 축 + 근무자 축을 따로 읽어 **같은 근무가 두 번 과금**된다. 대상자 절반을 덮으면
+ * 그들의 근무자 축이 나머지 대상자 근무까지 끌어와 합계가 월 전체를 넘는다(관리자 패턴 적용이
+ * 월 ≈6,200건을 두 번 — ≈12,000건 — 읽던 경로). 범위 전체는 두 축의 상위 집합이라 판정은 같다.
+ */
+export const WIDE_AXIS_CLIENT_RATIO = 0.4;
+
+export function prefersWholeRange(axes: ScheduleAxisScope | undefined): boolean {
+  const total = axes?.totalClients ?? 0;
+  const clients = new Set((axes?.clientIds ?? []).filter(Boolean)).size;
+  return total > 0 && clients >= total * WIDE_AXIS_CLIENT_RATIO;
 }
 
 /**
@@ -152,7 +172,7 @@ export async function fetchSchedulesForRangeValidation(
   }
   const clientIds = [...new Set((axes?.clientIds ?? []).filter(Boolean))];
   const workerIds = [...new Set((axes?.workerIds ?? []).filter((id) => !!id && !isVacantWorkerId(id)))];
-  if (clientIds.length === 0 && workerIds.length === 0) {
+  if ((clientIds.length === 0 && workerIds.length === 0) || prefersWholeRange(axes)) {
     return fetchSchedulesByDateRange(startDate, endDate);
   }
   const [byClient, byWorker] = await Promise.all([

@@ -11,8 +11,13 @@
  *   FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY
  *
  * 사용:
- *   npm run backup:export                       # ./backups/firestore-export-<시각>/ 에 저장
- *   node scripts/export-firestore-json.js --out=./my-backup-dir
+ *   npm run backup:export                       # 예상 읽기 수만 보여주고 멈춘다
+ *   npm run backup:export -- --yes              # ./backups/firestore-export-<시각>/ 에 저장
+ *   node scripts/export-firestore-json.js --out=./my-backup-dir --yes
+ *
+ * ⚠️ 모든 문서를 1건씩 읽으므로 **읽기 수 = 전체 문서 수**다(무료 한도 50,000/일을 함께 쓴다).
+ * 그래서 먼저 count()로 세어 보여주고 `--yes`가 있을 때만 받는다. 한도의 하루는 한국 16:00
+ * (서머타임 해제 기간 17:00)에 바뀌므로, 여유가 확인된 날 초기화 직전에 돌리는 것이 안전하다.
  *
  * 출력:
  *   <outDir>/<collection>.jsonl   컬렉션별 문서 1건 = 1줄 {"id": "...", "data": {...}}
@@ -66,8 +71,19 @@ async function main() {
   admin.initializeApp({ credential: buildCredential(), projectId });
   const db = admin.firestore();
 
-  fs.mkdirSync(outDir, { recursive: true });
   const collections = await db.listCollections();
+  const counts = await Promise.all(collections.map(async (col) => [col.id, (await col.count().get()).data().count]));
+  const total = counts.reduce((sum, [, count]) => sum + count, 0);
+  console.log("예상 읽기(문서 수):");
+  for (const [id, count] of counts) console.log(`  ${id}: ${count}`);
+  console.log(`  합계: ${total} / 무료 한도 50,000/일 (${Math.round((total / 50000) * 100)}%)`);
+  if (!process.argv.includes("--yes")) {
+    console.error("읽기 한도를 함께 쓰는 작업입니다. 위 수치를 확인한 뒤 --yes를 붙여 다시 실행하세요.");
+    process.exitCode = 2;
+    return;
+  }
+
+  fs.mkdirSync(outDir, { recursive: true });
   const summary = { projectId, exportedAt: new Date().toISOString(), counts: {} };
 
   for (const col of collections) {

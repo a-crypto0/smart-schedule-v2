@@ -24,8 +24,8 @@ vi.mock("@/server/firebase/admin", async () => {
 });
 
 import { POST, DELETE } from "@/app/api/schedules/route";
-import { getOrComputeMonthlyUsage } from "@/server/cache/reportCache";
-import type { Firestore } from "@/server/firebase/firestore";
+import { getOrComputeMonthlyUsage } from "@/server/cache/monthlyUsageCache";
+import { FieldValue, type Firestore } from "@/server/firebase/firestore";
 
 function db(): Firestore {
   return shared.db as Firestore;
@@ -77,6 +77,11 @@ async function seedHoliday(date: string) {
   await db().collection("holidays").doc(date).set({ date, name: "공휴일" });
 }
 
+/** 원본 전체로 만든 연 색인(`complete: true`) — 운영에서는 공휴일 저장·재구축이 만든다. */
+async function seedHolidayIndex(year: string, dates: Record<string, string>) {
+  await db().collection("holidayIndex").doc(year).set({ year, dates, complete: true });
+}
+
 async function listSchedules() {
   const snap = await db().collection("schedules").get();
   return snap.docs.map((d) => ({ id: d.id, ...d.data() })) as Array<Record<string, unknown> & { id: string }>;
@@ -88,7 +93,7 @@ async function countAudit(action: string) {
 }
 
 const COLLECTIONS = [
-  "schedules", "clients", "users", "holidays", "auditLogs",
+  "schedules", "clients", "users", "holidays", "holidayIndex", "auditLogs",
   "scheduleMutationLocks", "scheduleMutationRateLimits", "reportSources",
   "houseCoachShifts", "scheduleVersions", "reportCaches",
 ];
@@ -107,6 +112,10 @@ async function reportSourceIds(): Promise<string[]> {
 async function scheduleVersionOf(clientId: string): Promise<number | undefined> {
   const snap = await db().collection("scheduleVersions").doc(clientId).get();
   return snap.data()?.version as number | undefined;
+}
+
+async function signalOf(clientId: string): Promise<Record<string, unknown> | undefined> {
+  return (await db().collection("scheduleVersions").doc(clientId).get()).data();
 }
 
 async function clearAll() {
@@ -301,6 +310,22 @@ describe("자정 분할 가산 — 형제 재배분의 조회 범위", () => {
   // splitBonusAtMidnight 대상자는 자정 넘김 근무의 가산을 날짜별로 따로 인정한다.
   // 형제 재배분이 이 근무를 다시 계산할 때 시작일(D−1)의 공휴일 여부를 모르면
   // 저장돼 있던 가산을 깎아 쓴다 — 실제 돈이 줄어드는 회귀다.
+  it("공휴일은 연 색인(complete)에서 읽는다 — 날짜별 원본을 읽지 않아도 가산이 같다", async () => {
+    // 원본 문서 없이 색인에만 있는 공휴일 → 색인을 읽었다면 공휴일 가산이 붙는다.
+    await seedHolidayIndex("2026", { "2026-06-03": "공휴일" });
+    await post([{ date: "2026-06-03", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    const [onIndexedHoliday] = await listSchedules();
+    expect(onIndexedHoliday.bonusHours).toBeGreaterThan(0);
+  });
+
+  it("색인이 조각(complete 없음)이면 날짜별 원본으로 폴백한다", async () => {
+    await db().collection("holidayIndex").doc("2026").set({ year: "2026", dates: {} });
+    await seedHoliday("2026-06-04");
+    await post([{ date: "2026-06-04", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    const [onRawHoliday] = await listSchedules();
+    expect(onRawHoliday.bonusHours).toBeGreaterThan(0);
+  });
+
   it("전날 시작한 자정 분할 근무를 재배분할 때 시작일 공휴일을 반영한다", async () => {
     await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
     await seedHoliday("2026-06-10"); // D−1이 공휴일
@@ -461,6 +486,73 @@ describe("월 사용량 캐시 게이트 — 월말 야간 근무의 다음 달 
   });
 });
 
+describe("현황 이월 캐시 — 바뀐 대상자만 다시 계산 (증분 = 전체)", () => {
+  // 조직 월 게이트는 근무 1건만 저장돼도 올라간다. 예전에는 그때마다 그 달 근무 전체(≈6,000건)를
+  // 다시 읽었다. 지금은 게이트의 대상자 맵을 비교해 바뀐 대상자만 다시 읽는다 — 그 결과가
+  // 전체 재계산과 **같아야** 한다. 대상자 이동(수정 전 문서의 대상자), 형제 가산 재배분,
+  // 전월 말일 야간 근무의 이 달 몫, 삭제를 차례로 넣어 매번 비교한다.
+  async function usageCacheOf(month: string): Promise<Record<string, unknown> | undefined> {
+    return (await db().collection("reportCaches").doc(`monthlyUsage-${month}`).get()).data();
+  }
+
+  async function expectIncrementalEqualsFull(month: string, changedClients: number) {
+    const incremental = await getOrComputeMonthlyUsage(db(), 2026, false);
+    expect((await usageCacheOf(month))?.recompute).toEqual({ mode: "clients", clients: changedClients });
+    const full = await getOrComputeMonthlyUsage(db(), 2026, true);
+    expect(incremental).toEqual(full);
+  }
+
+  it("대상자 이동·형제 재배분·월말 야간·삭제 뒤에도 전체 재계산과 같다", async () => {
+    await seedClient("sib-c");
+    await seedHoliday("2026-06-05");
+    await post([
+      { date: "2026-06-03", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" },
+      { date: "2026-06-04", clientId: "c2", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "13:30", note: "" },
+      { date: "2026-06-05", clientId: "sib-c", service: "자부담", workerId: "w1", startTime: "09:00", endTime: "17:00", note: "" },
+    ]);
+
+    // ① 처음 읽기는 전체 계산이고, 게이트 상태를 함께 저장한다.
+    await getOrComputeMonthlyUsage(db(), 2026, false);
+    const primed = await usageCacheOf("2026-06");
+    expect(primed?.recompute).toEqual({ mode: "full" });
+    expect(primed?.gates).toMatchObject({ "schedules-2026-06": { untracked: 0, clients: { c1: 1, c2: 1, "sib-c": 1 } } });
+
+    // ② c1 근무를 c2로 옮긴다 — 수정 전 문서의 대상자(c1)도 바뀐 것이다.
+    const c1Shift = (await listSchedules()).find((schedule) => schedule.clientId === "c1")!;
+    await post([{ id: c1Shift.id, date: "2026-06-03", clientId: "c2", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    await expectIncrementalEqualsFull("2026-06", 2);
+
+    // ③ 같은 근무자·공휴일에 활동지원(c1)을 넣으면 sib-c 자부담의 가산이 줄어든다(형제 재배분).
+    await post([{ date: "2026-06-05", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "18:00", endTime: "22:00", note: "" }]);
+    await expectIncrementalEqualsFull("2026-06", 2);
+
+    // ④ 5/31 22:00 ~ 6/1 06:00 — 5월 게이트만 오르지만 6월 몫이 생긴다(6월 캐시는 5월 게이트도 본다).
+    const juneHoursOfC2 = async () => (await getOrComputeMonthlyUsage(db(), 2026, false))
+      .filter((entry) => entry.month === "2026-06" && entry.clientId === "c2")
+      .reduce((sum, entry) => sum + entry.hours, 0);
+    const beforeOvernight = await juneHoursOfC2();
+    await post([{ date: "2026-05-31", clientId: "c2", service: "활동지원", workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true }]);
+    await expectIncrementalEqualsFull("2026-06", 1);
+    expect(await juneHoursOfC2()).toBeCloseTo(beforeOvernight + 6, 6);
+
+    // ⑤ 삭제 — 남은 형제의 가산이 복원되므로 sib-c도 함께 바뀐다.
+    const c1Holiday = (await listSchedules()).find((schedule) => schedule.clientId === "c1")!;
+    await del([c1Holiday.id]);
+    await expectIncrementalEqualsFull("2026-06", 2);
+  });
+
+  it("대상자를 모르는 변경(옛 코드의 저장·스크립트)이 끼면 전체를 다시 계산한다", async () => {
+    await post([{ date: "2026-06-03", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    await getOrComputeMonthlyUsage(db(), 2026, false);
+
+    // 대상자 맵 없이 version만 올라간 상태(배포 전환 중 옛 인스턴스의 저장과 같다).
+    await db().collection("reportSources").doc("schedules-2026-06").set({ version: FieldValue.increment(1) }, { merge: true });
+
+    await getOrComputeMonthlyUsage(db(), 2026, false);
+    expect((await usageCacheOf("2026-06"))?.recompute).toEqual({ mode: "full" });
+  });
+});
+
 describe("대상자 축 캐시 게이트와 라이브 신호", () => {
   it("저장한 대상자만 버전·신호를 올린다 — 남의 저장이 내 캐시를 깨면 상시 콜드가 된다", async () => {
     await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
@@ -475,6 +567,25 @@ describe("대상자 축 캐시 게이트와 라이브 신호", () => {
     expect(await scheduleVersionOf("c1")).toBe(2);
     // 다른 달 저장은 그 달 게이트만 만든다 — 6월 캐시는 살아 있어야 한다.
     expect(await reportSourceIds()).toContain("schedulesClient-c1-2026-06");
+  });
+
+  it("신호에 근무 시작일의 월별 카운터를 싣는다 — 브라우저가 보고 있는 달만 다시 받게", async () => {
+    await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    expect(await signalOf("c1")).toMatchObject({ version: 1, trackedVersion: 1, months: { "2026-06": 1 } });
+
+    // 다른 달 저장은 그 달 카운터만 올린다 — 6월을 보는 화면은 요청하지 않는다.
+    await post([{ date: "2026-07-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    expect(await signalOf("c1")).toMatchObject({ version: 2, trackedVersion: 2, months: { "2026-06": 1, "2026-07": 1 } });
+
+    // 6월 근무를 7월로 옮기면 두 달 모두 바뀐 것이다(수정 전 문서의 달 포함).
+    const june = (await listSchedules()).find((schedule) => schedule.date === "2026-06-01")!;
+    await post([{ id: june.id, date: "2026-07-02", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    expect(await signalOf("c1")).toMatchObject({ version: 3, trackedVersion: 3, months: { "2026-06": 2, "2026-07": 2 } });
+
+    // 삭제도 그 달을 올린다.
+    const [july] = (await listSchedules()).filter((schedule) => schedule.date === "2026-07-01");
+    await del([july.id]);
+    expect(await signalOf("c1")).toMatchObject({ version: 4, trackedVersion: 4, months: { "2026-06": 2, "2026-07": 3 } });
   });
 
   it("삭제도 그 대상자의 버전·신호를 올린다", async () => {

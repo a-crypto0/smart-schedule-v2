@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { InstallPrompt } from "@/features/dashboard/pwa/InstallPrompt";
 import { FirstRunGuide } from "@/features/dashboard/onboarding/FirstRunGuide";
 import { PendingApprovalsCard } from "@/features/dashboard/components/PendingApprovalsCard";
+import { FirestoreUsageCard } from "@/features/dashboard/components/FirestoreUsageCard";
 import { useDashboardOverview } from "@/features/dashboard/useDashboardOverview";
 
 import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayTodoCard, StatCard } from "./cards";
@@ -213,6 +214,9 @@ export function DashboardView() {
 
         {/* 관리자: 가입 승인 대기 알림 (0명이면 미표시) */}
         <PendingApprovalsCard />
+
+        {/* 관리자: 오늘 Firestore 읽기량 (무료 한도 대비) */}
+        <FirestoreUsageCard />
 
         <InstallPrompt />
 

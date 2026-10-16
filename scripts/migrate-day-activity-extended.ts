@@ -22,7 +22,13 @@ import {
   type Firestore,
 } from "firebase-admin/firestore";
 import { getMigrationDb } from "./lib/firebaseAdmin";
-import { parseDryRun, runMigration } from "./lib/migrationRunner";
+import {
+  bumpScheduleCacheSources,
+  confirmEstimatedReads,
+  parseDryRun,
+  runMigration,
+  type ScheduleCacheSourceRow,
+} from "./lib/migrationRunner";
 
 const LEGACY_SERVICE = "주간활동(확장형)";
 const TARGET_SERVICE = "주간활동";
@@ -32,7 +38,7 @@ async function migrateServiceField(
   writer: BulkWriter,
   collection: string,
   dryRun: boolean,
-): Promise<number> {
+): Promise<ScheduleCacheSourceRow[]> {
   const snap = await db.collection(collection).where("service", "==", LEGACY_SERVICE).get();
   snap.forEach((docSnap) => {
     console.log(`  [${dryRun ? "dry-run" : "update"}] ${collection}/${docSnap.id}: service → ${TARGET_SERVICE}`);
@@ -40,7 +46,7 @@ async function migrateServiceField(
       writer.update(docSnap.ref, { service: TARGET_SERVICE });
     }
   });
-  return snap.size;
+  return snap.docs.map((docSnap) => docSnap.data() as ScheduleCacheSourceRow);
 }
 
 async function migrateClientLimits(
@@ -79,13 +85,21 @@ async function migrateClientLimits(
 async function main(): Promise<void> {
   const dryRun = parseDryRun();
   const db = getMigrationDb();
+  await confirmEstimatedReads([
+    { label: `schedules (${LEGACY_SERVICE})`, query: db.collection("schedules").where("service", "==", LEGACY_SERVICE) },
+    { label: `patterns (${LEGACY_SERVICE})`, query: db.collection("patterns").where("service", "==", LEGACY_SERVICE) },
+    { label: "clients", query: db.collection("clients") },
+  ]);
   const writer = db.bulkWriter();
 
-  const scheduleCount = await migrateServiceField(db, writer, "schedules", dryRun);
-  const patternCount = await migrateServiceField(db, writer, "patterns", dryRun);
+  const scheduleRows = await migrateServiceField(db, writer, "schedules", dryRun);
+  const patternCount = (await migrateServiceField(db, writer, "patterns", dryRun)).length;
   const clientCount = await migrateClientLimits(db, writer, dryRun);
+  const scheduleCount = scheduleRows.length;
 
   if (!dryRun) await writer.close();
+  // 서비스명이 바뀌면 급여·현황·달력 캐시가 모두 달라진다 — 저장 경로와 같은 키로 무효화한다.
+  if (!dryRun) await bumpScheduleCacheSources(db, scheduleRows, new Date().toISOString());
 
   console.log("");
   console.log(`schedules ${scheduleCount} / patterns ${patternCount} / clients ${clientCount} 변환 대상`);

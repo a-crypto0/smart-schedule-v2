@@ -9,6 +9,11 @@ import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
 import type { TimeSlot } from "@/domain/schedule/overlap";
 import { dayTypeOf } from "@/domain/coach/houseCoachValidation";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import {
+  HOLIDAY_INDEX_COLLECTION,
+  holidayIndexYearIdOfDate,
+  isCompleteHolidayIndex,
+} from "@/domain/shared/holidayIndex";
 import type { AuditActor } from "@/domain/audit/auditLog";
 import type { HouseCoachDayType, Schedule } from "@/types";
 
@@ -101,7 +106,15 @@ export async function readCoachShiftSlots(
     }));
 }
 
-/** 공휴일 문서 조회 — 존재하는 날짜만 담긴 Set. */
+/**
+ * 공휴일 조회 — 주어진 날짜 중 공휴일인 것만 담긴 Set.
+ *
+ * 연 단위 색인(`holidayIndex/{YYYY}`) 1~2건으로 읽는다. 예전에는 날짜마다 `holidays/{date}`를
+ * 읽어(없는 문서도 1회씩 과금) 단건 저장이 6건, 150건 일괄 저장 청크가 ≈35건이었다.
+ * 색인은 원본과 같은 batch에서 갱신되므로 transaction 안에서 읽으면 공휴일이 동시에 바뀔 때
+ * 종전처럼 충돌·재시도된다. 원본 전체로 만든 표시(`complete`)가 없는 해는 날짜별 원본 조회로
+ * 폴백한다(조각 문서를 전체로 오해하면 공휴일 가산이 조용히 빠진다).
+ */
 export async function readHolidaySet(
   transaction: Transaction,
   db: Firestore,
@@ -109,8 +122,27 @@ export async function readHolidaySet(
 ): Promise<Set<string>> {
   const list = [...new Set(dates)];
   if (list.length === 0) return new Set();
-  const snaps = await transaction.getAll(...list.map((date) => db.collection("holidays").doc(date)));
-  return new Set(snaps.filter((snap) => snap.exists).map((snap) => snap.id));
+  const years = [...new Set(list.map(holidayIndexYearIdOfDate))];
+  const indexSnaps = await transaction.getAll(
+    ...years.map((year) => db.collection(HOLIDAY_INDEX_COLLECTION).doc(year)),
+  );
+  const holidays = new Set<string>();
+  const fallbackDates: string[] = [];
+  indexSnaps.forEach((snap, index) => {
+    const data = snap.data();
+    const yearDates = list.filter((date) => holidayIndexYearIdOfDate(date) === years[index]);
+    if (!isCompleteHolidayIndex(data)) {
+      fallbackDates.push(...yearDates);
+      return;
+    }
+    const indexed = (data?.dates ?? {}) as Record<string, unknown>;
+    for (const date of yearDates) if (typeof indexed[date] === "string") holidays.add(date);
+  });
+  if (fallbackDates.length > 0) {
+    const snaps = await transaction.getAll(...fallbackDates.map((date) => db.collection("holidays").doc(date)));
+    snaps.filter((snap) => snap.exists).forEach((snap) => holidays.add(snap.id));
+  }
+  return holidays;
 }
 
 /**

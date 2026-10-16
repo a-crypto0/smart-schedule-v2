@@ -53,9 +53,14 @@ PITR은 "초기화 버튼을 잘못 눌렀다" 같은 사고에서 **사고 직�
 
 ```bash
 # 서버와 동일한 FIREBASE_* env 필요 (마이그레이션 스크립트와 동일)
-npm run backup:export                                 # ./backups/firestore-export-<시각>/
-node scripts/export-firestore-json.js --out=./백업폴더  # 경로 지정
+npm run backup:export                                 # 예상 읽기 수(=전체 문서 수)만 보여주고 멈춘다
+npm run backup:export -- --yes                        # ./backups/firestore-export-<시각>/
+node scripts/export-firestore-json.js --out=./백업폴더 --yes  # 경로 지정
 ```
+
+- ⚠️ **읽기 수 = 전체 문서 수**다. 무료 한도(읽기 50,000/일)를 앱과 함께 쓰므로, 먼저 count()로 센
+  예상치를 보여주고 `--yes`가 있을 때만 받는다. 한도의 하루는 한국 16:00(서머타임 해제 기간 17:00)에
+  바뀐다 — 그날 여유가 확인된 날 초기화 직전에 돌리면 다음 날 업무 몫을 쓰지 않는다.
 
 - 루트 컬렉션 전체를 `컬렉션명.jsonl`(문서 1건=1줄) + `summary.json`(건수 검증용)으로 저장한다.
 - `backups/`는 `.gitignore`에 포함 — 저장소에 커밋되지 않으므로 **덤프 파일을 별도 저장소(클라우드 드라이브 등)에 옮겨 보관**할 것.

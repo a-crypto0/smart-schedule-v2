@@ -551,3 +551,10 @@ rules를 늦게 배포해도 화면은 동작한다 — 신호 구독이 거부�
 5. 당월 근무를 저장 → 현황 패널이 `/api/reports/monthly-usage`를 **다시 부르지 않는다**
    (과거 달 저장에서는 부른다).
 6. `npm run measure:read-budget -- --admins=5 --staff=20 --workers=150 --sessions=2`
+
+---
+
+## 6차 (계획) — 2026-10-15 한도 재초과
+
+5차 모델(세션 2회 기준 ≈27,500)에도 불구하고 한도를 넘었다. 모델 밖 경로의 전수 조사와
+단계별 대책은 `docs/firestore-read-reduction-plan-2026-10-15.md`에 있다.

@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-09-02 (홈 달력 링크 · 메모 삭제 · 설정 목록 페이지)
+> 마지막 업데이트: 2026-10-16 (현황 이월 증분 재계산 · 달력 브라우저 캐시 · 마이그레이션 무효화)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -26,6 +26,7 @@
 | ⛔ `vibecoding/` 폴더 | `vibecoding/_사본-안내-편집금지.md` — 전역 스킬의 **읽기 전용 백업 사본**이라 편집 금지 |
 | 남은 리팩토링 계획 | `docs/modularization-plan-2026-08-09.md` |
 | 근무표 자동 생성 계획(미구현) | `docs/schedule-auto-roster-plan-2026-08-31.md` |
+| 읽기 한도 초과 대응 계획(미구현) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
 
 ## 실행과 검증
 
@@ -49,9 +50,9 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-09-02): lint · tsc · vitest **108 files / 898 tests** · build · smoke:http ·
-diff check, 그리고 에뮬레이터 테스트 3종(test:rules **44** · test:integration **19** ·
-test:e2e:emulator **10**)까지 로컬 통과.
+최신 검증(2026-10-16): lint · tsc · vitest **138 files / 1303 tests** · build · diff check, 그리고 에뮬레이터
+테스트 3종(test:rules **44** · test:integration **29** · test:e2e:emulator **10**)까지 로컬 통과.
+(이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
 ## 기술 스택
@@ -109,13 +110,14 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
-| `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명) |
+| `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명 — 브라우저가 30명씩 나눠 보낸다) |
 | `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명) |
 | `/api/schedules/worker-summary` | 지원인력 1명·1달의 대상자 → 서비스별 실근무·가산·장기요양 금액. **담당·팀 밖 대상자는 이름·id·등급 없이** "다른 팀 대상자 A"로 (admin·staff) |
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건 (주거코치의 유일한 대상자 경로) |
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
 | `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화 |
+| `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리자 홈 카드용, 인스턴스 1분 캐시 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.
 
@@ -137,10 +139,17 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 3. **전원이 똑같이 읽는 데이터는 문서 1건으로 접는다**(공휴일·인력 디렉터리).
    그리고 **캐시 무효화 입도를 소비 단위에 맞춘다** — 조직 단위 버전으로 게이팅하면
    누가 어디서 1건만 저장해도 전원의 캐시가 식어 상시 콜드가 된다.
+   조직 전체를 집계해야 하는 캐시(현황 이월)는 게이트에 **대상자 맵**을 두고 미스 때 바뀐 대상자만
+   다시 읽는다(아래 데이터 모델의 `reportSources/schedules-{YYYY-MM}`).
 4. **화면에 그리는 데이터인데도 많으면, 실시간과 payload를 분리한다.** 낱개 리스너를 쓰는 한
    문서 1건 = 1 읽기라 스코프로는 더 못 줄인다. 무거운 payload는 서버 집계 캐시로 받고
    실시간으로는 "바뀌었다"는 **신호만** 듣는다(`scheduleVersions`). 담당 15명 월 근무가
-   ≈900건 → ≈45건이 된 방식이다.
+   ≈900건 → ≈45건이 된 방식이다. 받은 결과는 **브라우저에 대상자-월 단위로 남기고**
+   (`services/client-month-cache.ts`), 신호의 월별 카운터로 만든 도장이 달라진 대상자만 다시 받는다
+   (`services/client-month-schedules.service.ts`). 창 전환·탭 복귀·새로고침·다른 달 저장은 요청 0이다.
+   사회복지사 홈(오늘~7일)도 같은 캐시를 쓴다(`subscribeClientRangeSchedules`). 지원인력 달력(`/mine`)은
+   신호가 없어 화면 복귀 때 10분이 지났을 때만 다시 받는다.
+   ⚠️ **창 포커스·탭 복귀로 다시 받지 않는다** — 그 재요청이 2026-10-15 한도 초과의 큰 몫이었다.
 
 일일 총합의 최대 항목은 이제 **저장 경로의 검증 조회**(≈40%)다. 세션 읽기를 더 깎아도
 총합은 그 아래로 내려가지 않는다 — 다만 지금 한도의 절반이라 시급하지 않고, 이 경로는
@@ -148,6 +157,9 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 
 `npm run measure:read-budget`가 일일 총합을 게이트한다. 상세는
 `docs/deployment/firestore-free-tier-optimization.md`.
+⚠️ **2026-10-15에 한도를 다시 넘었다.** 위 모델은 재요청 증폭(포커스·신호마다 선택 대상자
+전원 재요청)과 1회 6,000~12,000건짜리 조회(30명 초과 폴백·패턴 적용·조직 단위 리포트 미스)를
+세지 않는다. 원인 후보와 대책은 `docs/firestore-read-reduction-plan-2026-10-15.md`.
 
 ## Firestore Rules
 
@@ -201,12 +213,23 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 **다른 사람 근무가 저장돼도 히트를 유지한다**(이게 이 분할의 핵심이다).
 `reportCaches/clientMonth-{clientId}-{YYYY-MM}`는 같은 원리의 대상자 축으로,
 `reportSources/schedulesClient-{clientId}-{YYYY-MM}` 버전으로 게이팅한다.
+**`reportSources/schedules-{YYYY-MM}`**(조직 월 게이트 — 급여·자부담·현황 이월)는 `version`과 함께
+**대상자 맵** `clients.{clientId}`와 `trackedVersion`(맵과 함께 올린 횟수)을 싣는다
+(`server/cache/scheduleMonthGate.ts`의 `queueScheduleMonthGateBumps` — 저장·삭제·마이그레이션이 모두 이것을 쓴다).
+현황 이월 캐시(`monthlyUsage-{YYYY-MM}`, `server/cache/monthlyUsageCache.ts`)는 계산 때의 맵을 `gates`로
+저장해 두고, 미스가 나면 **값이 달라진 대상자만** 다시 읽는다(그 달 전체 ≈6,000건 → 대상자당 ≈62건).
+`version − trackedVersion`이 달라졌으면(대상자를 모르는 변경) 전체를 다시 계산한다 — `scheduleVersions`의
+`trackedVersion`과 같은 안전장치다. ⚠️ 이 게이트를 `queueReportSourceBumps("schedules", …)`로 올리는
+쓰기를 새로 만들면 맵이 빠져 매번 전체 재계산이 된다(틀리지는 않지만 비싸다). 대상자가 없는 항목이
+섞인 달은 일부러 맵을 올리지 않는다.
 
 **`scheduleVersions/{clientId}`**는 달력이 실시간으로 듣는 dirty 신호다(payload 없음).
 무거운 월 근무는 위 캐시로 받고 여기서는 "이 대상자가 바뀌었다"만 흘린다 — 담당 15명을
-펼쳐도 실시간 구독이 문서 15건이다. ⚠️ 신호는 **대상자 단위(월 무관)**, 캐시 게이트는
-**월 단위**로 일부러 다르다: 신호는 rules가 단순해야 하고(`in` 하나로 15명), 게이트는 다른
-달 저장이 이 달 캐시를 깨지 않아야 한다. 신호 증가는 반드시 원본 쓰기와 **같은
+펼쳐도 실시간 구독이 문서 15건이다. 문서는 **대상자 단위**(rules가 단순하고 `in` 하나로 15명)지만
+안에 **월별 카운터** `months.{YYYY-MM}`(근무 시작일의 월 — 서버 게이트와 같은 키)와
+`trackedVersion`(월과 함께 올린 횟수)을 싣는다. 브라우저는 보고 있는 달의 전월·당월·익월 카운터와
+`version − trackedVersion`(월을 모르는 변경)을 묶은 도장으로 판정한다(`domain/schedule/clientMonthSignal.ts`).
+월 없이 `version`만 올리는 쓰기가 생기면 이 차이가 늘어 무조건 다시 받으므로 낡은 화면이 되지 않는다. 신호 증가는 반드시 원본 쓰기와 **같은
 transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱신되지 않는 상태가 생긴다.
 저장 항목뿐 아니라 **수정 전 문서와 가산 재배분으로 바뀐 형제의 대상자**도 포함해야 한다.
 
@@ -267,7 +290,9 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - `npm run smoke:remote` — `SMOKE_BASE_URL`/`VERCEL_PREVIEW_URL`이 있으면 원격 라우트 확인.
 - `npm run smoke:remote:roles` — 역할별 API 권한 smoke. Firebase API key와 역할별 테스트 계정 env 필요.
 - `npm run smoke:vercel-readiness[:strict]` — 배포 직전 env·파일 점검(strict는 누락을 실패 처리).
-- `npm run backup:export` — 전 컬렉션 JSONL 덤프(Spark 요금제에서도 동작).
+- `npm run backup:export -- --yes` — 전 컬렉션 JSONL 덤프(Spark 요금제에서도 동작). 읽기 수 = 전체 문서 수라
+  `--yes` 없이는 예상치만 보여주고 멈춘다. 마이그레이션·백필도 같은 가드(`confirmEstimatedReads`)가 있고
+  `--dry-run`도 같은 양을 읽는다. `measure:schedule-api`는 count() 집계만 쓴다.
 - `npm run measure:read-budget` — 무료 한도(50,000 읽기/일) 대비 **일일 총합**을 모델링한다.
   세션당 읽기를 실데이터로 재고 역할별 인원 × 콜드 세션 수를 곱한다
   (`--admins=5 --staff=20 --workers=150 --sessions=2`). 경보 35,000 / 실패 50,000.
@@ -275,15 +300,23 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 ## 배포 시 주의
 
+- **관리자 홈 "오늘 Firestore 읽기" 카드**는 Firebase Admin 서비스 계정(`FIREBASE_SERVICE_ACCOUNT_KEY`의
+  `client_email`)에 **Monitoring 뷰어**(`roles/monitoring.viewer`) 역할이 있어야 숫자를 띄웁니다.
+  없으면 카드가 역할 추가 안내만 보여주고 다른 화면에는 영향이 없습니다. 에뮬레이터에서는 카드를 숨깁니다.
 - **`GEMINI_API_KEY`는 선택**입니다. 없으면 AI 근무표 조정·근무 불가 해석 입력창이 숨겨질 뿐,
   근무표 자동 생성은 그대로 동작합니다. ⚠️ `NEXT_PUBLIC_` 접두사를 붙이면 브라우저 번들로
   새어 나갑니다 — 서버 전용으로만 두세요.
 - **인덱스 먼저**: `firestore.indexes.json`을 코드보다 먼저 배포하고 생성 완료를 확인합니다.
+  (`schedules (service, date)`는 급여·자부담 캐시 미스용이며, 없으면 종전 조회로 폴백해 결과는 같고 읽기만 많다.)
   순서를 어기면 해당 화면의 조회가 실패합니다(과거 `houseCoachShifts (coachId,date)`,
   `scheduleScenarios (ownerId,year,month,updatedAt)` 사례).
 - **마이그레이션**: 계산 규칙을 바꾸면 기존 문서를 재계산하고 영향 월의 `reportSources`
   버전을 올려야 합니다. 소스가 안 바뀐 달은 배포해도 옛 요약이 나옵니다.
-  현행 백필 스크립트는 `npm run migrate:recalc-surcharge-break`(멱등, `--dry-run` 지원)입니다.
+  현행 백필 스크립트는 `npm run migrate:recalc-surcharge-break`(멱등, `--dry-run` 지원, 실행에 `--yes` 필요)입니다.
+  근무 문서를 고치는 스크립트는 **`bumpScheduleCacheSources`**(`scripts/lib/migrationRunner.ts`)로
+  고친 근무 목록을 넘긴다 — 저장 경로와 같은 함수로 조직(`schedules-{월}`)·대상자(`schedulesClient-*`)·
+  근무자(`schedulesWorker-*`) 게이트와 달력 신호(`scheduleVersions`)를 함께 올린다. ⚠️ 조직 축만 올리면
+  달력·지원인력 달력 캐시가 다음 저장 때까지 옛 값을 준다(2026-10-16 이전 헬퍼가 그랬다).
 - `scripts/migrate-*.js`는 TS 모듈을 import할 수 없어 계산 로직의 **미러**를 들고 있습니다.
   원본(`domain/schedule/*`)을 고치면 미러도 함께 고쳐야 합니다.
 

@@ -11,13 +11,15 @@ import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeClientMonthSchedules } from "@/server/cache/reportCache";
 import { hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { staffCanViewClient } from "@/domain/access/permissions";
+import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/schedule/clientMonthSignal";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import type { Client, UserRole } from "@/types";
 
 export const runtime = "nodejs";
 
-/** 한 번에 받을 수 있는 대상자 수. 읽기 예산과 인가 조회를 함께 묶는 상한이다. */
-export const MAX_CLIENTS_PER_REQUEST = 30;
+/** 한 번에 받을 수 있는 대상자 수. 읽기 예산과 인가 조회를 함께 묶는 상한이다.
+ *  브라우저가 이 단위로 나눠 보내므로 값은 domain 한 곳에 둔다. */
+export const MAX_CLIENTS_PER_REQUEST = BY_CLIENTS_MAX_PER_REQUEST;
 
 function parsePeriod(searchParams: URLSearchParams): { year: number; month: number } {
   const year = Number(searchParams.get("year"));

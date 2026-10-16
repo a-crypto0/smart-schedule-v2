@@ -9,6 +9,7 @@ import {
 import { doc, getDoc } from "firebase/firestore";
 import { auth, clearFirestoreCache, db } from "./firebase";
 import { hasRole } from "@/domain/access/roles";
+import { clearClientMonthCache } from "@/services/client-month-cache";
 import type { AppUser } from "@/types";
 
 interface AuthContextValue {
@@ -67,7 +68,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // 기본은 캐시를 유지해 재로그인 시 전량 재읽기(=재과금)를 피한다.
     // terminate된 Firestore 인스턴스는 재사용할 수 없고, 로그아웃 후에도 리스너가 남으면
     // 권한 오류가 나므로 어느 쪽이든 하드 내비게이션으로 앱을 새로 띄운다.
-    await clearFirestoreCache();
+    // 달력 대상자-월 브라우저 캐시도 같은 정책을 따른다(메모리는 늘 비운다).
+    await Promise.all([clearFirestoreCache(), clearClientMonthCache()]);
     if (typeof window !== "undefined") window.location.replace("/login");
   };
 

@@ -94,15 +94,41 @@ export function BulkSchedulePanel({
     return [dates[0], dates.at(-1)] as [string | undefined, string | undefined];
   }, [mode, selectedDates, editTargets]);
 
+  // 겹침·한도는 같은 대상자 또는 같은 근무자 안에서만 성립한다 — 손대는 근무의 두 축만 읽는다.
+  // 예전에는 축 없이 불러 관리자에게 그 날짜들의 센터 전체(1~31일이면 ≈6,400건)가 나갔다.
+  // 작성은 고른 대상자·지원인력, 수정은 대상 근무의 대상자·근무자(+바꾸려는 지원인력)다.
+  const axesKey = useMemo(() => {
+    const clientIds = mode === "create"
+      ? (form.clientId ? [form.clientId] : [])
+      : editTargets.map((schedule) => schedule.clientId);
+    const workerIds = mode === "create"
+      ? (form.workerId ? [form.workerId] : [])
+      : [
+          ...editTargets.map((schedule) => schedule.workerId),
+          ...(changed.has("worker") && form.workerId ? [form.workerId] : []),
+        ];
+    return [
+      [...new Set(clientIds.filter(Boolean))].sort().join(","),
+      [...new Set(workerIds.filter((id) => !!id && !isVacantWorkerId(id)))].sort().join(","),
+    ].join("|");
+  }, [mode, form.clientId, form.workerId, editTargets, changed]);
+  // 스코프가 있는 사용자(사회복지사)는 rules 범위 그대로 읽어 축과 무관하다 — 지원인력을 바꿀
+  // 때마다 같은 범위를 다시 읽지 않도록 "대상자를 골랐는지"만 키로 쓴다.
+  const fetchKey = validationScope === null ? axesKey : (axesKey.startsWith("|") ? "|" : "scoped|");
+
   useEffect(() => {
     let active = true;
-    if (!rangeFrom || !rangeTo) {
+    const [clientKey, workerKey] = fetchKey.split("|");
+    // 대상자를 고르기 전(작성)에는 검사할 근무가 없다 — 아무것도 읽지 않는다.
+    if (!rangeFrom || !rangeTo || !clientKey) {
       setValidationSchedules([]);
       setValidationLoading(false);
       return;
     }
     setValidationLoading(true);
-    fetchSchedulesForRangeValidation(rangeFrom, rangeTo, user, validationScope)
+    fetchSchedulesForRangeValidation(rangeFrom, rangeTo, user, validationScope, validationScope === null
+      ? { clientIds: clientKey.split(","), workerIds: workerKey.split(",").filter(Boolean) }
+      : undefined)
       .then((items) => { if (active) setValidationSchedules(items); })
       .catch((error) => {
         const detail = describeOperationError("fetchSchedulesForRangeValidation", error);
@@ -110,7 +136,7 @@ export function BulkSchedulePanel({
       })
       .finally(() => { if (active) setValidationLoading(false); });
     return () => { active = false; };
-  }, [rangeFrom, rangeTo, user, validationScope]);
+  }, [rangeFrom, rangeTo, user, validationScope, fetchKey]);
 
   const availableClients = useMemo(
     () => (hasRole(user, "staff") && !hasRole(user, "admin")

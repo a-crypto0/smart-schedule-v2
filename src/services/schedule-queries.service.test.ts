@@ -109,6 +109,21 @@ describe("fetchSchedulesForRangeValidation", () => {
     expect(axesOf()).toEqual([[]]);
   });
 
+  it("대상자 축이 활성 대상자의 40% 이상이면 두 축 대신 범위 1회로 읽는다 (같은 근무 이중 과금 방지)", async () => {
+    await fetchSchedulesForRangeValidation("2026-08-01", "2026-08-31", ADMIN, null, {
+      clientIds: ["c1", "c2", "c3", "c4"], workerIds: ["w1", "w2"], totalClients: 10,
+    });
+    expect(axesOf()).toEqual([[]]);
+  });
+
+  it("40% 미만이면 축 조회 그대로다", async () => {
+    await fetchSchedulesForRangeValidation("2026-08-01", "2026-08-31", ADMIN, null, {
+      clientIds: ["c1", "c2", "c3"], workerIds: ["w1"], totalClients: 10,
+    });
+    expect(axesOf()).toContainEqual(["clientId"]);
+    expect(axesOf()).toContainEqual(["workerId"]);
+  });
+
   it("사회복지사는 축과 무관하게 rules 읽기 범위(대상자 스코프)를 유지한다", async () => {
     await fetchSchedulesForRangeValidation("2026-08-01", "2026-08-31", STAFF, ["c1"], {
       clientIds: ["c1"], workerIds: ["w1"],

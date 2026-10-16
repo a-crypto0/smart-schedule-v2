@@ -36,6 +36,23 @@ export function getAdminDb() {
 }
 
 /**
+ * Google Cloud REST API(Cloud Monitoring 등)를 부를 OAuth 토큰. Admin SDK 서비스 계정의
+ * `cloud-platform` 범위 토큰이다. 에뮬레이터 모드에는 자격증명이 없어 null이다.
+ */
+export async function getAdminAccessToken(): Promise<string | null> {
+  const credential = getAdminApp().options.credential;
+  if (!credential) return null;
+  return (await credential.getAccessToken()).access_token;
+}
+
+/** Admin SDK가 붙은 프로젝트 id — 환경 변수가 없으면 서비스 계정 키의 `project_id`. */
+export function getAdminProjectId(): string | null {
+  const options = getAdminApp().options;
+  const fromCredential = (options.credential as { projectId?: unknown } | undefined)?.projectId;
+  return options.projectId ?? (typeof fromCredential === "string" ? fromCredential : null);
+}
+
+/**
  * 점검 모드 플래그의 프로세스 내 캐시.
  *
  * `systemOperations/data-reset`은 1년에 몇 번 바뀌는 문서인데 **모든 `/api/*` 호출마다**
