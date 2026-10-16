@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// src/features/dashboard/components/FirestoreUsageCard.test.tsx
+// src/features/dashboard/FirestoreUsageCard.test.tsx
 // 관리자 홈 "오늘 읽기량" 카드 — 한도 대비 표시, 설정 안내, 역할·환경별 숨김.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

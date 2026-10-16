@@ -7,6 +7,13 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-10-16 운영 관리 › 시스템 › 데이터에 오늘 읽기량 카드
+
+관리자 홈에만 있던 "오늘 Firestore 읽기" 카드(Cloud Monitoring 기준, 무료 한도 50,000 대비)를
+운영 관리 › 시스템 › 데이터 화면 맨 위에도 둔다. 다른 기능 폴더에서 가져다 쓸 수 있게 카드를
+`features/dashboard/components/`에서 `features/dashboard/FirestoreUsageCard.tsx`(공개 경로)로
+옮겼다. 홈 카드는 그대로다. 조회는 Monitoring API라 Firestore 읽기를 쓰지 않는다.
+
 ## 2026-10-16 지원인력 근무표 열람 — 달력의 대상자별 색 구분
 
 열람 달력은 근무를 모두 같은 색으로 그려서 어느 대상자의 근무인지 구분할 수 없었다.

@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { InstallPrompt } from "@/features/dashboard/pwa/InstallPrompt";
 import { FirstRunGuide } from "@/features/dashboard/onboarding/FirstRunGuide";
 import { PendingApprovalsCard } from "@/features/dashboard/components/PendingApprovalsCard";
-import { FirestoreUsageCard } from "@/features/dashboard/components/FirestoreUsageCard";
+import { FirestoreUsageCard } from "@/features/dashboard/FirestoreUsageCard";
 import { useDashboardOverview } from "@/features/dashboard/useDashboardOverview";
 
 import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayTodoCard, StatCard } from "./cards";
