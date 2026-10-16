@@ -82,7 +82,7 @@
 ### 달력 추가 흐름 (2026-09-30)
 
 - 시나리오: `feature-calendar`가 별도 `/calendar?scenario=…` 창을 열고, `api-scenarios`가 복제 당시 대상자 범위와 원본 근무 목록을 함께 보존한다. 실제 반영 전에는 원본 월 근무 로드와 삭제 대상의 원본 일치 여부를 확인한다.
-- 다른 팀 인력 조회: 사회복지사 화면은 기존 `server-directory`의 활성 인력 목록에서 검색하고, 선택한 1명·1개월만 `api-schedules/by-workers`로 읽는다. 기존 `workerMonth` 캐시를 재사용하며 응답에는 대상자 식별자가 없다.
+- 다른 팀 인력 조회: 사회복지사 화면은 기존 `server-directory`의 활성 인력 목록에서 검색하고, 선택한 1명·1개월만 `api-schedules/by-workers`로 읽는다. 기존 `workerMonth` 캐시를 재사용하며 응답에는 대상자 식별자가 없다. 같은 창의 "대상자별 현황" 탭은 `api-schedules/worker-summary`가 `domain/voucher/workerMonthClientSummary`로 집계하며, 담당·팀 밖 대상자는 익명 라벨로만 내보낸다.
 - 인쇄: `feature-calendar`의 기존 달력형 인쇄에 엑셀식 주간 표를 추가한다. 현재 필터 결과만 사용하며 대상자별 페이지, 인력·서비스별 행으로 분리한다. 인쇄를 위한 추가 데이터 조회는 없다.
 
 ## 레이어 간 연결점 (격리 경계)

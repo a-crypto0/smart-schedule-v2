@@ -13,7 +13,7 @@
 // 저장을 먼저 하면 옛 근무와 시간이 겹쳐 서버가 거부한다.
 
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
-import type { Schedule, ScenarioSchedule, ScheduleWriteInput } from "@/types";
+import type { Schedule, ScenarioBaselineItem, ScenarioSchedule, ScheduleWriteInput } from "@/types";
 
 export interface ScenarioPromotePlan {
   /** 지울 실제 문서 id */
@@ -63,14 +63,90 @@ export function promoteWriteCount(plan: ScenarioPromotePlan): number {
   return plan.deleteIds.length + plan.writes.length;
 }
 
-/** 복제 당시 없었거나 이후 바뀐 실제 근무는 시나리오에서 삭제할 수 없다. */
-export function hasUnsafeScenarioDeletion(
+type FingerprintSource = Pick<Schedule, "clientId" | "workerId" | "date" | "startTime" | "endTime" | "service" | "note" | "isOvernightEnd">;
+
+/** FNV-1a 32비트. 암호 용도가 아니라 "내용이 같은가"만 본다. */
+function fnv1a(text: string, seed: number): string {
+  let hash = seed;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * 근무 한 건의 **사람이 바꾸는 내용**만의 지문.
+ * ⚠️ bonusHours·hours·updatedAt·이름은 넣지 않는다. 같은 인력의 다른 근무를 저장하면 서버가
+ *    가산을 재배분하며 이 근무의 bonusHours·updatedAt을 고치는데, 그걸 "수정"으로 보면
+ *    아무도 손대지 않은 근무 때문에 반영이 막힌다.
+ */
+export function scheduleContentFingerprint(schedule: FingerprintSource): string {
+  const text = JSON.stringify([
+    schedule.clientId, schedule.workerId, schedule.date, schedule.startTime, schedule.endTime,
+    schedule.service, schedule.note ?? "", schedule.isOvernightEnd === true,
+  ]);
+  return fnv1a(text, 0x811c9dc5) + fnv1a(text, 0x050c5d1f);
+}
+
+/** 시나리오를 만들 때 원본 근무 한 건을 baseline 항목으로 기록한다. */
+export function toScenarioBaselineItem(
+  schedule: FingerprintSource & Pick<Schedule, "id"> & { updatedAt?: string },
+): ScenarioBaselineItem {
+  return {
+    id: schedule.id,
+    clientId: schedule.clientId,
+    updatedAt: schedule.updatedAt ?? "",
+    fingerprint: scheduleContentFingerprint(schedule),
+  };
+}
+
+/** 확인 없이 지울 수 없는 근무가 왜 그런지. */
+export type UnconfirmedDeletionReason =
+  | "added"         // 시나리오를 만든 뒤 생긴 근무
+  | "modified"      // 만든 뒤 내용이 바뀐 근무
+  | "unverifiable"; // 시나리오에 원본 기록(baseline)이 없다
+
+export interface UnconfirmedDeletion {
+  schedule: Schedule;
+  reason: UnconfirmedDeletionReason;
+}
+
+/**
+ * 반영이 지울 근무 중 **사용자 확인이 필요한 것**을 고른다.
+ * 복제 당시 그대로인 근무는 시나리오에서 지운 것이 분명하므로 확인 없이 지운다.
+ * 그 밖의 근무(이후 추가·수정, 또는 원본 기록 없음)는 지우면 남의 변경을 덮을 수 있어
+ * 화면이 목록을 보여주고 명시적 확인을 받는다.
+ */
+export function findUnconfirmedDeletions(
   removed: Schedule[],
-  baseline?: { id: string; updatedAt: string }[],
-): boolean {
-  const originalById = new Map(baseline?.map((item) => [item.id, item.updatedAt]));
-  return removed.some((item) => !originalById.has(item.id)
-    || originalById.get(item.id) !== item.updatedAt);
+  baseline?: Pick<ScenarioBaselineItem, "id" | "updatedAt" | "fingerprint">[],
+): UnconfirmedDeletion[] {
+  if (!baseline) return removed.map((schedule) => ({ schedule, reason: "unverifiable" }));
+  const originalById = new Map(baseline.map((item) => [item.id, item]));
+  const result: UnconfirmedDeletion[] = [];
+  for (const schedule of removed) {
+    const original = originalById.get(schedule.id);
+    if (!original) {
+      result.push({ schedule, reason: "added" });
+      continue;
+    }
+    // fingerprint가 없는 예전 시나리오는 갱신 시각으로 판정한다.
+    // 복제 당시 updatedAt이 없던 문서는 ""로 기록됐으므로 같은 기준으로 맞춰 비교한다.
+    const changed = original.fingerprint
+      ? original.fingerprint !== scheduleContentFingerprint(schedule)
+      : original.updatedAt !== (schedule.updatedAt ?? "");
+    if (changed) result.push({ schedule, reason: "modified" });
+  }
+  return result;
+}
+
+/** 확인 대상 목록이 바뀌면 이전 확인을 무효로 하기 위한 서명. */
+export function unconfirmedDeletionSignature(items: UnconfirmedDeletion[]): string {
+  return items
+    .map(({ schedule, reason }) => `${schedule.id}:${reason}:${scheduleContentFingerprint(schedule)}`)
+    .sort()
+    .join(",");
 }
 
 /** 실패 응답은 커밋 여부를 뜻하지 않는다. 재조회 시점에 보이지 않는 원본만 찾는다. */

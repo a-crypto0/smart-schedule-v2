@@ -50,7 +50,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-10-16): lint · tsc · vitest **1262 tests** · build · diff check, 그리고 에뮬레이터
+최신 검증(2026-10-16): lint · tsc · vitest **1287 tests** · build · diff check, 그리고 에뮬레이터
 테스트 3종(test:rules **44** · test:integration **27** · test:e2e:emulator **10**)까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
@@ -112,6 +112,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
 | `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명 — 브라우저가 30명씩 나눠 보낸다) |
 | `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명) |
+| `/api/schedules/worker-summary` | 지원인력 1명·1달의 대상자 → 서비스별 실근무·가산·장기요양 금액. **담당·팀 밖 대상자는 이름·id·등급 없이** "다른 팀 대상자 A"로 (admin·staff) |
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건 (주거코치의 유일한 대상자 경로) |
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
 | `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |

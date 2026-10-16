@@ -57,6 +57,40 @@ export interface WorkerAxisShift {
   hours: number;
 }
 
+/** 지원인력 근무표 열람의 대상자별 현황 — 서비스 한 줄. amount는 요양급여 단가 서비스만. */
+export interface WorkerMonthServiceRow {
+  service: string;
+  hours: number;   // 실근무
+  bonus: number;   // 가산
+  count: number;
+  amount?: number; // 장기요양 금액(원)
+}
+
+/**
+ * 대상자 한 명의 집계. 열람자가 볼 수 없는 대상자(담당·팀 밖)는 visible=false이고
+ * name은 "다른 팀 대상자 A" 같은 익명 라벨이다 — 대상자 id도 싣지 않는다.
+ */
+export interface WorkerMonthClientRow {
+  key: string;
+  name: string;
+  visible: boolean;
+  hours: number;
+  bonus: number;
+  count: number;
+  amount?: number;
+  services: WorkerMonthServiceRow[];
+}
+
+export interface WorkerMonthSummary {
+  clients: WorkerMonthClientRow[];
+  totalHours: number;
+  totalBonus: number;
+  totalCount: number;
+  totalAmount?: number;
+  /** 요양급여 근무가 있는데 단가가 매칭되지 않아 0원으로 잡힌 건이 있다. */
+  missingUnitPrice: boolean;
+}
+
 export interface ScheduleModalState {
   isOpen: boolean;
   mode: ModalMode;

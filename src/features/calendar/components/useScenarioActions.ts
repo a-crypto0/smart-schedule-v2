@@ -14,7 +14,9 @@ import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { canReadAllClients, isWorkerOnlyUser } from "@/domain/access/roles";
 import { getViewableClients } from "@/domain/access/permissions";
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
-import { buildScenarioPromotePlan, hasUnsafeScenarioDeletion, promoteWriteCount } from "@/domain/scenario/scenarioPromote";
+import {
+  buildScenarioPromotePlan, findUnconfirmedDeletions, promoteWriteCount, unconfirmedDeletionSignature,
+} from "@/domain/scenario/scenarioPromote";
 import { restoreMissingOriginals } from "@/features/calendar/components/scenarioPromotionRecovery";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { AppUser, Client, Schedule } from "@/types";
@@ -42,7 +44,13 @@ export function useScenarioActions({
 }: Options) {
   const [applyingScenario, setApplyingScenario] = useState(false);
   const [promotionInterrupted, setPromotionInterrupted] = useState(false);
-  useEffect(() => { setPromotionInterrupted(false); }, [scenario.activeId]);
+  // 확인한 "확인 필요 삭제" 목록의 서명. 목록이 바뀌면(실시간으로 근무가 또 바뀌면) 서명이
+  // 달라져 확인이 자동으로 풀린다 — 본 적 없는 근무를 지우는 확인이 되지 않게.
+  const [confirmedDeletionSignature, setConfirmedDeletionSignature] = useState<string | null>(null);
+  useEffect(() => {
+    setPromotionInterrupted(false);
+    setConfirmedDeletionSignature(null);
+  }, [scenario.activeId]);
 
   // 실제 반영은 선택 대상자의 월 전체를 대체할 수 있으므로 복제 역시 그 전체를 담는다.
   // (effectiveSchedules가 아니라 raw schedules 사용 — 시나리오 편집 중 다른 시나리오를 만들어도
@@ -87,7 +95,9 @@ export function useScenarioActions({
     const liveTargets = schedules.filter((s) => s.date.startsWith(monthPrefix) && clientIds.has(s.clientId));
     const diff = buildScenarioDiff(liveTargets, snapMonth);
     const plan = buildScenarioPromotePlan(liveTargets, snapMonth);
-    const unsafeDeletion = hasUnsafeScenarioDeletion(diff.removed, baseline);
+    const unconfirmedDeletions = findUnconfirmedDeletions(diff.removed, baseline);
+    const deletionSignature = unconfirmedDeletionSignature(unconfirmedDeletions);
+    const deletionsConfirmed = unconfirmedDeletions.length === 0 || confirmedDeletionSignature === deletionSignature;
     const missingClients = [...clientIds].some((id) => !selectedClientIds.includes(id));
     const promoteBlockedReason = promotionInterrupted
       ? "이 시나리오의 반영이 중단되었습니다. 실제 근무표를 확인하고 새 시나리오를 만들어주세요."
@@ -95,11 +105,16 @@ export function useScenarioActions({
       ? "실제 근무표를 불러오는 중입니다. 잠시 후 다시 시도해주세요."
       : missingClients
         ? "시나리오 대상자가 현재 대상자 필터에서 빠져 있습니다. 대상자를 모두 선택한 뒤 다시 시도해주세요."
-      : unsafeDeletion
-        ? "이 시나리오에서 삭제하려는 근무의 원본 범위를 확인할 수 없거나, 만든 뒤 실제 근무가 변경되었습니다. 새 시나리오를 만들어 다시 편집해주세요."
+      : !deletionsConfirmed
+        ? `시나리오를 만든 뒤 추가·수정된 실제 근무 ${unconfirmedDeletions.length}건이 삭제 대상입니다. 목록을 확인하고 체크하면 시나리오대로 반영합니다.`
         : null;
-    return { snapMonth, clientIds, liveTargets, diff, plan, writeCount: promoteWriteCount(plan), promoteBlockedReason };
-  }, [scenario.workingSnapshot, scenario.scenarios, scenario.activeId, schedules, schedulesLoaded, monthPrefix, selectedClientIds, promotionInterrupted]);
+    const deletionReview = {
+      items: unconfirmedDeletions,
+      confirmed: deletionsConfirmed,
+      setConfirmed: (checked: boolean) => setConfirmedDeletionSignature(checked ? deletionSignature : null),
+    };
+    return { snapMonth, clientIds, liveTargets, diff, plan, writeCount: promoteWriteCount(plan), promoteBlockedReason, deletionReview };
+  }, [scenario.workingSnapshot, scenario.scenarios, scenario.activeId, schedules, schedulesLoaded, monthPrefix, selectedClientIds, promotionInterrupted, confirmedDeletionSignature]);
 
   const handleScenarioPromote = useCallback(async () => {
     if (promoteScope.promoteBlockedReason) { toast.error(promoteScope.promoteBlockedReason); return; }

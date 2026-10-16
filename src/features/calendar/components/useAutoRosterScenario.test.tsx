@@ -27,7 +27,10 @@ describe("자동 생성 시나리오 새 창", () => {
     expect(open).toHaveBeenCalledWith("about:blank", "_blank", expect.any(String));
     expect(save).toHaveBeenCalledWith(expect.objectContaining({
       scopeClientIds: ["c1", "c-zero"],
-      baseline: [{ id: "kept", clientId: "c1", updatedAt: "original-version" }, { id: "removed", clientId: "c1", updatedAt: "original-version" }],
+      baseline: [
+        { id: "kept", clientId: "c1", updatedAt: "original-version", fingerprint: expect.stringMatching(/^[0-9a-f]{16}$/) },
+        { id: "removed", clientId: "c1", updatedAt: "original-version", fingerprint: expect.stringMatching(/^[0-9a-f]{16}$/) },
+      ],
       snapshot: [expect.objectContaining({ id: "kept", hours: 3 }), expect.objectContaining({ id: "added", hours: 3 })],
     }));
     expect(popup.opener).toBeNull();

@@ -86,6 +86,20 @@ function computeActivityUsed(
     }, 0);
 }
 
+/** 저장된 근무 한 건의 장기요양 금액(원). 요양급여 단가 서비스가 아니면 0. */
+export function ltcScheduleAmount(
+  schedule: Pick<Schedule, "service" | "date" | "hours">,
+  grade: string | undefined,
+  unitPrices: UnitPrice[],
+  holidaySet: Set<string>,
+): number {
+  const durationMin = Math.round((schedule.hours ?? 0) * 60);
+  return Math.round(
+    lookupUnitPrice(schedule.service, grade, durationMin, unitPrices) *
+      ltcVisitSurchargeFactor(schedule.service, schedule.date, holidaySet),
+  );
+}
+
 function computeLtcUsed(
   clientSchedules: Schedule[],
   client: Client,
@@ -95,13 +109,7 @@ function computeLtcUsed(
 ): number {
   return clientSchedules
     .filter((s) => isLtcRateService(s.service) && s.date.startsWith(monthPrefix) && !s.isPublicHolidaySession)
-    .reduce((sum, s) => {
-      const durationMin = Math.round((s.hours ?? 0) * 60);
-      return sum + Math.round(
-        lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices) *
-          ltcVisitSurchargeFactor(s.service, s.date, holidaySet),
-      );
-    }, 0);
+    .reduce((sum, s) => sum + ltcScheduleAmount(s, client.장기요양Grade, unitPrices, holidaySet), 0);
 }
 
 /** 돌봄코치 이번 달 사용 시간(실근무) */
