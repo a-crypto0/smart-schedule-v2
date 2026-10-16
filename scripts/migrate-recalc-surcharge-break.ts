@@ -32,7 +32,7 @@ import {
 } from "@/domain/schedule/workCalculation";
 import { getMigrationDb } from "./lib/firebaseAdmin";
 import {
-  bumpScheduleMonthVersions,
+  bumpScheduleCacheSources,
   monthOf,
   parseDryRun,
   runMigration,
@@ -45,6 +45,7 @@ const TARGET_SERVICES = ["활동지원", "자부담", "돌봄코치", "일용근
 interface ScheduleRow {
   id: string;
   ref: DocumentReference;
+  clientId: string;
   workerId: string;
   date: string;
   startTime: string;
@@ -77,6 +78,7 @@ async function main(): Promise<void> {
     const schedule: ScheduleRow = {
       id: docSnap.id,
       ref: docSnap.ref,
+      clientId: asString(data.clientId),
       workerId: asString(data.workerId),
       date: asString(data.date),
       startTime: asString(data.startTime),
@@ -93,6 +95,7 @@ async function main(): Promise<void> {
 
   const now = new Date().toISOString();
   const affectedMonths = new Set<string>();
+  const changed: ScheduleRow[] = [];
   let updated = 0;
 
   const markUpdate = (
@@ -102,6 +105,7 @@ async function main(): Promise<void> {
   ) => {
     updated += 1;
     affectedMonths.add(monthOf(schedule.date));
+    changed.push(schedule);
     console.log(`  [${dryRun ? "dry-run" : "update"}] schedules/${schedule.id} (${schedule.date} ${schedule.service}): ${logMsg}`);
     if (!dryRun) {
       writer.update(schedule.ref, { ...updateFields, updatedAt: now, updatedBy: "migrate:recalc-surcharge-break" });
@@ -140,8 +144,8 @@ async function main(): Promise<void> {
 
   if (!dryRun) await writer.close();
 
-  // 급여·자부담 명세서 캐시(reportSources 버전 게이팅) 무효화 — 값이 바뀐 월만.
-  if (!dryRun) await bumpScheduleMonthVersions(db, affectedMonths, now);
+  // 캐시 무효화 — 값이 바뀐 근무의 월·대상자·근무자 축과 달력 신호까지(저장 경로와 같은 키).
+  if (!dryRun) await bumpScheduleCacheSources(db, changed, now);
 
   console.log("");
   console.log(`활동지원·자부담 ${typeA.length}건 / 돌봄코치·일용근로 ${breakSvc.length}건 검사 / ${updated}건 조정 대상`);

@@ -192,7 +192,7 @@ A2가 관찰자 수만큼 붙으면 2만 건대다. 범위가 넓은 추정이�
 다만 대상자-월이 바뀌면 서버가 그 대상자의 한 달(≈62건)을 원본에서 다시 읽는데, 이것이 **저장 1건마다
 1회** 생긴다(저장한 사람의 달력이 신호로 곧장 다시 받기 때문). 이 비용은 2단계 5.5에서 다룬다.
 
-⚠️ **검토 중 발견한 정합성 문제(읽기와 별개).** 마이그레이션 스크립트(`migrate:recalc-surcharge-break`,
+⚠️ **검토 중 발견한 정합성 문제(읽기와 별개) — 2026-10-16 수정됨(1-7).** 마이그레이션 스크립트(`migrate:recalc-surcharge-break`,
 `migrate:midnight-split`)는 근무 문서의 값을 고치면서 조직 단위 `reportSources/schedules-{월}`만 올린다
 (`scripts/lib/migrationRunner.ts:22-37`). 5차에 생긴 대상자·근무자 축 게이트(`schedulesClient-*`·
 `schedulesWorker-*`)와 신호(`scheduleVersions`)는 올리지 않는다. 그래서 **마이그레이션 뒤에도 달력(`by-clients`)과
@@ -310,10 +310,14 @@ A2가 관찰자 수만큼 붙으면 2만 건대다. 범위가 넓은 추정이�
 
 ### 1-7. 운영 스크립트 (E1~E3) — 마이그레이션 무효화 누락 먼저
 
-- **(1-1보다 먼저) 마이그레이션의 캐시 무효화를 세 축으로.** `bumpScheduleMonthVersions`가 조직 단위
+- ✅ **(구현 2026-10-16) 마이그레이션의 캐시 무효화를 세 축으로.** `bumpScheduleMonthVersions`가 조직 단위
   `schedules-{월}`만 올려서, 마이그레이션 뒤에도 달력·지원인력 달력의 서버 캐시가 옛 값을 준다(1-0의 ⚠️).
   바뀐 근무의 대상자·근무자로 `schedulesClient-*`·`schedulesWorker-*`와 `scheduleVersions`(1-1 뒤에는
   `months` 맵 포함)를 함께 올리는 헬퍼로 바꾸고, `backfill:client-names`도 신호를 올리게 한다.
+  → `bumpScheduleCacheSources`. 저장 경로의 키 함수(`clientMonthSourceKeys`·`workerMonthSourceKeys`·
+  `queueScheduleVersionBumps`)를 그대로 불러 키가 갈라질 수 없다. 서비스명을 바꾸던
+  `migrate:day-activity-extended`는 아무 캐시도 올리지 않았는데 이것도 함께 고쳤다.
+  에뮬레이터 종단 확인: 가산이 틀린 근무 1건 → 마이그레이션 → 세 게이트와 신호가 각각 +1.
 
 - `measure:schedule-api`는 문서 전량 대신 `count()` 집계로 센다. 날짜별·대상자별 분포가
   필요하면 `--emulator`나 백업 JSONL을 입력으로 받는다.

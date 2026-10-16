@@ -7,6 +7,20 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-10-16 마이그레이션 캐시 무효화를 세 축 + 신호로
+
+5차(대상자·근무자 축 캐시, 달력 신호)가 생긴 뒤에도 마이그레이션 헬퍼 `bumpScheduleMonthVersions`는
+조직 단위 `reportSources/schedules-{월}`만 올렸다. 그래서 `migrate:recalc-surcharge-break`·
+`migrate:midnight-split`가 근무의 가산을 고쳐도 **달력(`by-clients`)과 지원인력 달력(`/mine`)은
+그 대상자·근무자가 다시 저장될 때까지 옛 값을 보여줬다.** `migrate:day-activity-extended`는 서비스명을
+바꾸면서 아무 캐시도 올리지 않았고, `backfill:client-names`는 게이트는 올렸지만 신호를 올리지 않았다.
+
+- `bumpScheduleCacheSources(db, 고친 근무, now)`로 교체 — 저장 경로의 키 함수를 그대로 불러
+  조직·대상자·근무자 게이트와 `scheduleVersions` 신호를 함께 올린다(배치 400건씩).
+- 네 스크립트 모두 이 헬퍼를 쓴다. 개명 백필은 `clientNames-all`을 추가 소스로 넘긴다.
+- `tests/scripts/migrationRunner.test.ts`가 키 모양·배치 상한을 고정한다. 에뮬레이터에서
+  실제 마이그레이션을 돌려 세 게이트와 신호가 오르는 것도 확인했다.
+
 ## 2026-10-15 읽기 한도 재초과 — 대응 계획 · 관리자 홈 "오늘 읽기량" 카드
 
 한도(읽기 50,000/일)를 다시 넘어 원인 후보를 전수 조사했다(`docs/firestore-read-reduction-plan-2026-10-15.md`).
