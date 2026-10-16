@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getDay, getDaysInMonth } from "date-fns";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
-import { fetchSchedulesByWorkers } from "@/services/schedule.service";
-import type { Worker, WorkerAxisShift } from "@/types";
+import { fetchSchedulesByWorkers, fetchWorkerMonthSummary } from "@/services/schedule.service";
+import { WorkerMonthSummaryView } from "@/features/calendar/components/WorkerMonthSummaryView";
+import type { Worker, WorkerAxisShift, WorkerMonthSummary } from "@/types";
 
 interface Props {
   workers: Worker[];
@@ -13,7 +14,33 @@ interface Props {
   onClose: () => void;
 }
 
-/** 다른 팀 지원인력의 월 근무를 보는 읽기 전용 창. 대상자 정보는 서버에서 제외한다. */
+/** 대상자별 현황은 탭을 열 때만, 한 사람·한 달씩 서버에서 받아 창이 열린 동안 재사용한다. */
+function useWorkerMonthSummary(workerId: string, year: number, month: number, enabled: boolean) {
+  // 결과를 요청 키와 함께 둔다 — 인력을 바꾼 직후 한 프레임이라도 앞 사람의 현황이 보이지 않게.
+  const [summary, setSummary] = useState<{ key: string; value: WorkerMonthSummary } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const viewed = useRef(new Map<string, WorkerMonthSummary>());
+  const cacheKey = `${workerId}:${year}-${month}`;
+  useEffect(() => {
+    if (!enabled || !workerId) return;
+    const cached = viewed.current.get(cacheKey);
+    if (cached) { setSummary({ key: cacheKey, value: cached }); setError(false); setLoading(false); return; }
+    let cancelled = false;
+    setSummary(null);
+    setError(false);
+    setLoading(true);
+    fetchWorkerMonthSummary(workerId, year, month)
+      .then((result) => { if (!cancelled) { viewed.current.set(cacheKey, result); setSummary({ key: cacheKey, value: result }); } })
+      .catch(() => { if (!cancelled) setError(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [cacheKey, workerId, year, month, enabled, retry]);
+  return { summary: summary?.key === cacheKey ? summary.value : null, loading, error, retry: () => setRetry((n) => n + 1) };
+}
+
+/** 다른 팀 지원인력의 월 근무를 보는 읽기 전용 창. 담당·팀 밖 대상자는 서버가 이름을 빼고 보낸다. */
 export function WorkerScheduleViewer({ workers, year: initialYear, month: initialMonth, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [workerId, setWorkerId] = useState("");
@@ -23,6 +50,8 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const viewedMonths = useRef(new Map<string, WorkerAxisShift[]>());
+  const [view, setView] = useState<"calendar" | "summary">("calendar");
+  const clientSummary = useWorkerMonthSummary(workerId, period.year, period.month, view === "summary");
   const matches = useMemo(
     () => workers.filter((worker) => matchesNameQuery(worker.name, query)).sort((a, b) => a.name.localeCompare(b.name, "ko")),
     [workers, query],
@@ -71,7 +100,7 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
         <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div>
             <h2 className="font-semibold">지원인력 근무표 열람</h2>
-            <p className="text-xs text-muted-foreground">다른 팀의 근무도 볼 수 있습니다. 대상자 정보는 표시하지 않습니다.</p>
+            <p className="text-xs text-muted-foreground">다른 팀의 근무도 볼 수 있습니다. 담당·팀 밖 대상자는 이름 없이 표시합니다.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="근무표 열람 닫기" className="rounded px-3 py-1.5 text-sm hover:bg-muted">닫기</button>
         </header>
@@ -93,6 +122,16 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
                 <h3 className="min-w-40 text-center font-semibold">{selectedWorker.name} · {period.year}년 {period.month}월</h3>
                 <button type="button" onClick={() => changeMonth(1)} aria-label="다음 달" className="rounded px-2 py-1 hover:bg-muted">›</button>
               </div>
+              <div role="tablist" aria-label="보기" className="mb-3 flex justify-center gap-1 text-sm">
+                {([["calendar", "달력"], ["summary", "대상자별 현황"]] as const).map(([key, label]) => (
+                  <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)} className={`rounded px-3 py-1 ${view === key ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{label}</button>
+                ))}
+              </div>
+              {view === "summary" ? <>
+                {clientSummary.loading && <p role="status" className="pb-2 text-center text-sm text-muted-foreground">현황을 불러오는 중입니다.</p>}
+                {clientSummary.error && <p role="alert" className="pb-2 text-center text-sm text-destructive">현황을 불러오지 못했습니다. <button type="button" onClick={clientSummary.retry} className="underline">다시 시도</button></p>}
+                {clientSummary.summary && <WorkerMonthSummaryView summary={clientSummary.summary} />}
+              </> : <>
               {loading && <p role="status" className="pb-2 text-center text-sm text-muted-foreground">근무표를 불러오는 중입니다.</p>}
               {error && <p role="alert" className="pb-2 text-center text-sm text-destructive">근무표를 불러오지 못했습니다. <button type="button" onClick={() => setRetry((n) => n + 1)} className="underline">다시 시도</button></p>}
               {!loading && !error && shifts.length === 0 && <p className="pb-2 text-center text-sm text-muted-foreground">이번 달 근무가 없습니다.</p>}
@@ -110,6 +149,7 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
                   </div>;
                 })}
               </div>
+              </>}
             </>}
           </div>
         </div>

@@ -12,7 +12,7 @@ import { hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
 import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
-import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift } from "@/types";
+import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift, WorkerMonthSummary } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { invalidateHistoricalScheduleCache } from "@/utils/scheduleHistoryCache";
@@ -450,4 +450,22 @@ export async function fetchSchedulesByWorkers(
     shifts.push(...((body.shifts ?? []) as WorkerAxisShift[]));
   }
   return shifts;
+}
+
+/**
+ * 지원인력 1명·1달의 대상자별 현황(실근무·가산·장기요양 금액).
+ * ⚠️ 담당·팀 밖 대상자는 서버가 이름·id를 빼고 "다른 팀 대상자 A"로 보낸다.
+ */
+export async function fetchWorkerMonthSummary(
+  workerId: string,
+  year: number,
+  month: number,
+): Promise<WorkerMonthSummary> {
+  const token = await getRequiredIdToken();
+  const params = new URLSearchParams({ workerId, year: String(year), month: String(month) });
+  const response = await fetch(`/api/schedules/worker-summary?${params}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new Error("대상자별 현황 조회에 실패했습니다.");
+  return (await response.json()) as WorkerMonthSummary;
 }
