@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import toast from "react-hot-toast";
 import { recomputeScenarioSnapshot } from "@/domain/scenario/scenarioCalc";
+import { toScenarioBaselineItem } from "@/domain/scenario/scenarioPromote";
 import { pad2 } from "@/domain/shared/dateHelpers";
 import { saveScenario } from "@/services/scenario.service";
 import type { Schedule } from "@/types";
@@ -33,7 +34,7 @@ export function useAutoRosterScenario({ year, month, scopeClientIds, originalSch
           ...snapshot.filter(inScope),
         ], holidaySet).filter(inScope),
         scopeClientIds: [...new Set(scopeClientIds)],
-        baseline: originalSchedules.filter(inScope).map((s) => ({ id: s.id, clientId: s.clientId, updatedAt: s.updatedAt ?? "" })),
+        baseline: originalSchedules.filter(inScope).map(toScenarioBaselineItem),
       });
       if (popup) {
         popup.location.href = scenarioWindowUrl(id, `${prefix}01`, scopeClientIds);

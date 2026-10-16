@@ -13,6 +13,19 @@ import type { Schedule } from "./schedule";
  */
 export type ScenarioSchedule = Omit<Schedule, "id"> & { id: string };
 
+/**
+ * 복제 당시 실제 근무 한 건의 증명. 반영 때 "지워도 되는 근무인가"를 판정하는 데 쓴다.
+ * fingerprint는 사람이 바꾸는 내용(대상자·인력·날짜·시간·서비스·메모)만의 해시다 —
+ * 가산 재배분처럼 서버가 고친 bonusHours·updatedAt은 "수정"으로 보지 않기 위해서다.
+ * fingerprint가 없는 예전 시나리오는 updatedAt으로 판정한다.
+ */
+export interface ScenarioBaselineItem {
+  id: string;
+  clientId: string;
+  updatedAt: string;
+  fingerprint?: string;
+}
+
 export interface ScheduleScenario {
   id: string;
   name: string;
@@ -21,8 +34,8 @@ export interface ScheduleScenario {
   snapshot: ScenarioSchedule[];
   /** 복제 당시 선택한 대상자. 근무가 0건인 대상자도 새 창에서 편집 가능해야 한다. */
   scopeClientIds?: string[];
-  /** 복제 당시 실제 근무 문서와 갱신 시각. 이 목록 밖의 근무는 삭제하지 않는다. */
-  baseline?: { id: string; clientId: string; updatedAt: string }[];
+  /** 복제 당시 실제 근무 문서와 내용 지문. 이 목록 밖·이후 수정된 근무는 확인 없이 삭제하지 않는다. */
+  baseline?: ScenarioBaselineItem[];
   ownerId: string;
   createdBy: string;
   updatedBy: string;
@@ -42,5 +55,5 @@ export interface ScenarioWriteInput {
   month: number;
   snapshot: ScenarioSchedule[];
   scopeClientIds?: string[];
-  baseline?: { id: string; clientId: string; updatedAt: string }[];
+  baseline?: ScenarioBaselineItem[];
 }

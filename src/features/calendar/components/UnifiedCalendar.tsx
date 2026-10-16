@@ -608,7 +608,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
         keptCount={promoteScope.diff.keptCount}
         scopeLabel={`대상자 ${promoteScope.clientIds.size}명`}
         applying={applyingScenario}
-        promoteBlockedReason={promoteScope.promoteBlockedReason}
+        promoteBlockedReason={promoteScope.promoteBlockedReason} deletionReview={promoteScope.deletionReview}
         onCreate={createScenarioWindow}
         onOpen={openSavedScenarioWindow}
         onExit={handleExitScenario}
