@@ -117,7 +117,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
 | `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화 |
-| `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리자 홈 카드용, 인스턴스 1분 캐시 |
+| `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 운영 관리 › 시스템 › 데이터 카드용, 인스턴스 1분 캐시 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.
 
@@ -300,7 +300,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 ## 배포 시 주의
 
-- **관리자 홈 "오늘 Firestore 읽기" 카드**는 Firebase Admin 서비스 계정(`FIREBASE_SERVICE_ACCOUNT_KEY`의
+- **"오늘 Firestore 읽기" 카드**(운영 관리 › 시스템 › 데이터)는 Firebase Admin 서비스 계정(`FIREBASE_SERVICE_ACCOUNT_KEY`의
   `client_email`)에 **Monitoring 뷰어**(`roles/monitoring.viewer`) 역할이 있어야 숫자를 띄웁니다.
   없으면 카드가 역할 추가 안내만 보여주고 다른 화면에는 영향이 없습니다. 에뮬레이터에서는 카드를 숨깁니다.
 - **`GEMINI_API_KEY`는 선택**입니다. 없으면 AI 근무표 조정·근무 불가 해석 입력창이 숨겨질 뿐,

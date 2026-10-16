@@ -37,7 +37,7 @@ export function DataResetPanel() {
         description="오늘 Firebase 읽기량을 확인하고 시스템 데이터를 초기화합니다"
       />
 
-      {/* 오늘 읽기량 — 관리자 홈과 같은 카드(무료 한도 50,000 대비) */}
+      {/* 오늘 읽기량 — 무료 한도 50,000 대비, Cloud Monitoring 기준 */}
       <FirestoreUsageCard />
 
       {/* Warning Card */}
