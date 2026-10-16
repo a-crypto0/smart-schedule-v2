@@ -50,7 +50,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-10-16): lint · tsc · vitest **1255 tests** · build · diff check, 그리고 에뮬레이터
+최신 검증(2026-10-16): lint · tsc · vitest **1260 tests** · build · diff check, 그리고 에뮬레이터
 테스트 3종(test:rules **44** · test:integration **23** · test:e2e:emulator **10**)까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
@@ -144,6 +144,8 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
    ≈900건 → ≈45건이 된 방식이다. 받은 결과는 **브라우저에 대상자-월 단위로 남기고**
    (`services/client-month-cache.ts`), 신호의 월별 카운터로 만든 도장이 달라진 대상자만 다시 받는다
    (`services/client-month-schedules.service.ts`). 창 전환·탭 복귀·새로고침·다른 달 저장은 요청 0이다.
+   사회복지사 홈(오늘~7일)도 같은 캐시를 쓴다(`subscribeClientRangeSchedules`). 지원인력 달력(`/mine`)은
+   신호가 없어 화면 복귀 때 10분이 지났을 때만 다시 받는다.
    ⚠️ **창 포커스·탭 복귀로 다시 받지 않는다** — 그 재요청이 2026-10-15 한도 초과의 큰 몫이었다.
 
 일일 총합의 최대 항목은 이제 **저장 경로의 검증 조회**(≈40%)다. 세션 읽기를 더 깎아도

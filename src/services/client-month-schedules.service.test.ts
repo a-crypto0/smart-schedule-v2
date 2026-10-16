@@ -29,7 +29,7 @@ vi.mock("firebase/firestore", () => ({
 vi.mock("./api-client", () => ({ getRequiredIdToken: async () => "token" }));
 vi.mock("@/utils/subscriptionError", () => ({ notifySubscriptionError: () => {} }));
 
-import { NO_SIGNAL_REFRESH_MS, subscribeClientMonthSchedules } from "./client-month-schedules.service";
+import { NO_SIGNAL_REFRESH_MS, subscribeClientMonthSchedules, subscribeClientRangeSchedules } from "./client-month-schedules.service";
 import { clearClientMonthCache } from "./client-month-cache";
 
 const ADMIN = { uid: "a1", role: "admin", roles: ["admin"] } as AppUser;
@@ -233,5 +233,27 @@ describe("subscribeClientMonthSchedules — 바뀐 것만 받는다", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await flush();
     expect(state.requests).toHaveLength(2);
+  });
+});
+
+describe("subscribeClientRangeSchedules — 사회복지사 홈(오늘~7일)", () => {
+  it("월을 걸치면 두 달 캐시를 쓰고 범위로 잘라 id로 합친다", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const params = new URL(String(input), "http://x").searchParams;
+      state.requests.push((params.get("clientIds") ?? "").split(","));
+      const month = params.get("month");
+      // 8월 결과에도 9/1(자정 넘김 문맥)이 들어 있다 — 9월 결과와 겹친다.
+      const schedules = month === "8"
+        ? [{ id: "a", clientId: "c1", date: "2026-08-25", startTime: "09:00" }, { id: "b", clientId: "c1", date: "2026-08-31", startTime: "09:00" }, { id: "c", clientId: "c1", date: "2026-09-01", startTime: "09:00" }]
+        : [{ id: "c", clientId: "c1", date: "2026-09-01", startTime: "09:00" }, { id: "d", clientId: "c1", date: "2026-09-07", startTime: "09:00" }];
+      return { ok: true, status: 200, json: async () => ({ clientIds: ["c1"], schedules }) };
+    }));
+    const seen: Array<Array<{ id: string }>> = [];
+    const stop = subscribeClientRangeSchedules("2026-08-29", "2026-09-05", ["c1"], ADMIN, (rows) => seen.push(rows as Array<{ id: string }>));
+    stops.push(stop);
+    sendSignals([]);
+    await flush();
+    expect(state.requests).toHaveLength(2);
+    expect(seen.at(-1)?.map((row) => row.id)).toEqual(["b", "c"]);
   });
 });

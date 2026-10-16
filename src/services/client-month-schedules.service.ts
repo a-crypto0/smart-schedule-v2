@@ -240,3 +240,48 @@ export function subscribeClientMonthSchedules(
     document.removeEventListener("visibilitychange", onVisible);
   };
 }
+
+/** 시작~끝 날짜가 걸치는 (연, 월) 목록. */
+function monthsBetween(startDate: string, endDate: string): Array<{ year: number; month: number }> {
+  const months: Array<{ year: number; month: number }> = [];
+  let year = Number(startDate.slice(0, 4));
+  let month = Number(startDate.slice(5, 7));
+  const endKey = endDate.slice(0, 7);
+  for (;;) {
+    months.push({ year, month });
+    if (`${year}-${String(month).padStart(2, "0")}` >= endKey || months.length > 24) break;
+    month += 1;
+    if (month > 12) { month = 1; year += 1; }
+  }
+  return months;
+}
+
+/**
+ * 고른 대상자의 **날짜 범위** 근무 — 대상자-월 캐시를 걸치는 달마다 쓰고 범위로 자른다.
+ * 사회복지사 홈(오늘~7일)이 쓴다. 달력과 같은 캐시 항목이라 홈 ↔ 달력 이동은 요청 0이다.
+ */
+export function subscribeClientRangeSchedules(
+  startDate: string,
+  endDate: string,
+  clientIds: string[],
+  user: AppUser,
+  cb: (schedules: Schedule[]) => void,
+): Unsubscribe {
+  if (clientIds.length === 0) {
+    cb([]);
+    return () => {};
+  }
+  const months = monthsBetween(startDate, endDate);
+  const parts = new Map<string, Schedule[]>();
+  const unsubs = months.map(({ year, month }) => subscribeClientMonthSchedules(year, month, clientIds, user, (rows) => {
+    parts.set(`${year}-${month}`, rows);
+    if (parts.size < months.length) return;
+    // 월 결과에는 앞뒤 1일(자정 넘김 문맥)이 들어 있어 두 달이 겹칠 수 있다 — id로 합친다.
+    const byId = new Map<string, Schedule>();
+    for (const schedule of [...parts.values()].flat()) {
+      if (schedule.date >= startDate && schedule.date <= endDate) byId.set(schedule.id, schedule);
+    }
+    cb(sortSchedules([...byId.values()]));
+  }));
+  return () => unsubs.forEach((unsub) => unsub());
+}

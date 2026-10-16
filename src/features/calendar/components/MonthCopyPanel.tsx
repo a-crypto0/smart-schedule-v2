@@ -34,6 +34,7 @@ interface Props {
 }
 
 export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClientIds, filterWorkers, filterServices, user, validationScope, onClose }: Props) {
+  const clientCount = clients.length;
   const prevYear = month === 1 ? year - 1 : year;
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevPrefix = `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
@@ -72,6 +73,8 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         const validation = await fetchSchedulesForMonthValidation(year, month, user, validationScope, {
           clientIds: copyClientIds,
           workerIds: [...new Set(source.map((schedule) => schedule.workerId))],
+          // 대상자 대부분을 복사하면 축 두 개(중복 과금)보다 월 1회 조회가 싸다.
+          totalClients: clientCount,
         });
         if (active) setValidationSchedules(validation);
       })
@@ -83,7 +86,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [prevPrefix, year, month, user, validationScope, copyScopeKey]);
+  }, [prevPrefix, year, month, user, validationScope, copyScopeKey, clientCount]);
 
   // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력·바우처 필터)의 근무만 복사
   const filteredSource = useMemo(

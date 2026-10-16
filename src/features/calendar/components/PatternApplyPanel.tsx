@@ -50,16 +50,26 @@ export function PatternApplyPanel({
   // 돌봄코치 연간 한도는 월 데이터로 판정할 수 없어 관여 대상자의 그 해 근무를 따로 읽는다.
   const [annualPool, setAnnualPool] = useState<Schedule[]>([]);
 
+  const clientCount = clients.length;
+
+  // 이 패널이 적용할 수 있는 패턴 — 달력에서 고른 대상자의 것만(고르지 않았으면 전부).
+  const filteredPatterns = useMemo(() => {
+    if (!selectedClientIds || selectedClientIds.length === 0) return patterns;
+    return patterns.filter((p) => selectedClientIds.includes(p.clientId));
+  }, [patterns, selectedClientIds]);
+
   // 이 패널이 만들 수 있는 근무의 대상자·근무자 전부. 무스코프 사용자(admin·coach)의
   // 충돌 검사 조회를 이 두 축으로 좁힌다 — 겹침·일일 한도는 그 안에서만 성립하므로
   // 판정은 같고, 월 전체(≈6,000건) 대신 관여분만 읽는다. 체크박스와 무관하게 후보
   // 전체를 넣어 체크를 바꿔도 다시 읽지 않는다.
+  // ⚠️ 축은 **적용할 수 있는 패턴**(`filteredPatterns`)에서 만든다. 예전에는 센터 전체 활성 패턴에서
+  // 만들어 대상자 몇 명만 골라도 두 축이 센터를 덮었다(월을 두 번 — ≈12,000건).
   const patternAxesKey = useMemo(
     () => [
-      [...new Set(patterns.map((pattern) => pattern.clientId))].sort().join(","),
-      [...new Set(patterns.map((pattern) => pattern.workerId))].sort().join(","),
+      [...new Set(filteredPatterns.map((pattern) => pattern.clientId))].sort().join(","),
+      [...new Set(filteredPatterns.map((pattern) => pattern.workerId))].sort().join(","),
     ].join("|"),
-    [patterns],
+    [filteredPatterns],
   );
 
   useEffect(() => {
@@ -70,6 +80,8 @@ export function PatternApplyPanel({
     fetchSchedulesForMonthValidation(year, month, user, validationScope, {
       clientIds: clientKey.split(",").filter(Boolean),
       workerIds: workerKey.split(",").filter(Boolean),
+      // 축이 센터 대부분을 덮으면 월 1회 조회로 바꾼다(두 축 중복 과금 방지).
+      totalClients: clientCount,
     })
       .then((items) => {
         if (active) setValidationSchedules(items);
@@ -82,7 +94,7 @@ export function PatternApplyPanel({
         if (active) setValidationLoading(false);
       });
     return () => { active = false; };
-  }, [year, month, user, validationScope, patternAxesKey]);
+  }, [year, month, user, validationScope, patternAxesKey, clientCount]);
 
   // 장기요양 배정은 금액이라 단가표가 필요하다(바우처 제안 패널과 같은 조회).
   useEffect(() => {
@@ -95,11 +107,6 @@ export function PatternApplyPanel({
       });
     return () => { active = false; };
   }, [year]);
-
-  const filteredPatterns = useMemo(() => {
-    if (!selectedClientIds || selectedClientIds.length === 0) return patterns;
-    return patterns.filter((p) => selectedClientIds.includes(p.clientId));
-  }, [patterns, selectedClientIds]);
 
   const [checked, setChecked] = useState<Set<string>>(() => new Set(patterns.map((p) => p.id)));
 
