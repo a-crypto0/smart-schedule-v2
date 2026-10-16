@@ -16,13 +16,14 @@ import {
   isValidFirestoreDocumentId,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
-import type { ScenarioSchedule } from "@/types";
+import type { ScenarioBaselineItem, ScenarioSchedule } from "@/types";
 
 export const runtime = "nodejs";
 
 const MAX_SNAPSHOT_ITEMS = 1000;
 const MAX_NAME_LENGTH = 60;
 const MAX_SERIALIZED_BYTES = 800_000; // Firestore 문서 1MB 한도 대비 여유
+const FINGERPRINT_PATTERN = /^[0-9a-f]{16}$/; // scheduleContentFingerprint 출력 형식
 
 const SERVICE_SET = new Set<string>(SERVICES);
 
@@ -89,7 +90,7 @@ function validateInput(value: unknown): {
   month: number;
   snapshot: ScenarioSchedule[];
   scopeClientIds?: string[];
-  baseline?: { id: string; clientId: string; updatedAt: string }[];
+  baseline?: ScenarioBaselineItem[];
 } {
   const body = value as {
     id?: unknown; name?: unknown; year?: unknown; month?: unknown; snapshot?: unknown; baseline?: unknown; scopeClientIds?: unknown;
@@ -114,15 +115,21 @@ function validateInput(value: unknown): {
     }
     scopeClientIds = [...new Set(body.scopeClientIds as string[])];
   }
-  let baseline: { id: string; clientId: string; updatedAt: string }[] | undefined;
+  let baseline: ScenarioBaselineItem[] | undefined;
   if (body.baseline !== undefined) {
     if (!Array.isArray(body.baseline) || body.baseline.length > MAX_SNAPSHOT_ITEMS) throw new Error("invalid-scenario");
     baseline = body.baseline.map((value: unknown) => {
-      const item = value as { id?: unknown; clientId?: unknown; updatedAt?: unknown };
+      const item = value as { id?: unknown; clientId?: unknown; updatedAt?: unknown; fingerprint?: unknown };
       if (!item || typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id)
         || typeof item.clientId !== "string" || !isValidFirestoreDocumentId(item.clientId)
-        || typeof item.updatedAt !== "string" || item.updatedAt.length > 80) throw new Error("invalid-scenario");
-      return { id: item.id, clientId: item.clientId, updatedAt: item.updatedAt };
+        || typeof item.updatedAt !== "string" || item.updatedAt.length > 80
+        || (item.fingerprint !== undefined && (typeof item.fingerprint !== "string" || !FINGERPRINT_PATTERN.test(item.fingerprint)))) {
+        throw new Error("invalid-scenario");
+      }
+      return {
+        id: item.id, clientId: item.clientId, updatedAt: item.updatedAt,
+        ...(typeof item.fingerprint === "string" && { fingerprint: item.fingerprint }),
+      };
     });
   }
   // .length는 UTF-16 문자 수라 한글(UTF-8 3바이트)에서 실제 크기를 3배까지 과소평가한다.
@@ -165,7 +172,7 @@ export async function POST(request: NextRequest) {
     if (isUpdate) {
       const existing = await ref.get();
       if (!existing.exists) throw new Error("scenario-not-found");
-      const data = existing.data() as { createdBy?: string; createdAt?: string; ownerId?: string; baseline?: { id: string; clientId: string; updatedAt: string }[]; scopeClientIds?: string[] };
+      const data = existing.data() as { createdBy?: string; createdAt?: string; ownerId?: string; baseline?: ScenarioBaselineItem[]; scopeClientIds?: string[] };
       createdBy = data.createdBy ?? editor.uid;
       createdAt = data.createdAt ?? now;
       ownerId = data.ownerId ?? editor.uid;

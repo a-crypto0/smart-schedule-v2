@@ -10,6 +10,7 @@ import {
   subscribeScenariosByMonth, saveScenario, deleteScenario,
 } from "@/services/scenario.service";
 import { recomputeScenarioSnapshot } from "@/domain/scenario/scenarioCalc";
+import { toScenarioBaselineItem } from "@/domain/scenario/scenarioPromote";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type {
   AppUser, ScheduleScenario, ScenarioSchedule, Client, Worker, Schedule,
@@ -133,7 +134,7 @@ export function useScenarioEditor(params: {
     );
     setStatus("saving");
     try {
-      const baseline = sourceSchedules.map(({ id, clientId, updatedAt }) => ({ id, clientId, updatedAt: updatedAt ?? "" }));
+      const baseline = sourceSchedules.map(toScenarioBaselineItem);
       const id = await saveScenario({ name, year, month, snapshot, baseline, scopeClientIds });
       if (activate) setSession({ id, name, snapshot });
       setStatus("saved");

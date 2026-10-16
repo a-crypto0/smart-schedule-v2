@@ -1,9 +1,58 @@
 // src/features/calendar/components/ScenarioApplyModal.tsx
 // 시나리오를 실제 근무표로 반영(적용)하기 전 확인 모달. 복제 당시 대상자의 실제 근무를 시나리오 내용으로
 // 교체함을 명시하고 추가/삭제/유지 건수를 미리 보여준다. 실제 교체는 부모가 서버 경로로 수행(재검증).
+// 시나리오를 만든 뒤 추가·수정된 근무가 삭제 대상이면 목록을 보여주고 명시적 확인을 받는다.
 "use client";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import type { UnconfirmedDeletion, UnconfirmedDeletionReason } from "@/domain/scenario/scenarioPromote";
+
+export interface ScenarioDeletionReview {
+  items: UnconfirmedDeletion[];
+  confirmed: boolean;
+  setConfirmed: (checked: boolean) => void;
+}
+
+const REASON_LABEL: Record<UnconfirmedDeletionReason, string> = {
+  added: "작성 후 추가",
+  modified: "작성 후 수정",
+  unverifiable: "원본 기록 없음",
+};
+
+function DeletionReviewBox({ review, disabled }: { review: ScenarioDeletionReview; disabled: boolean }) {
+  const items = [...review.items].sort((a, b) =>
+    `${a.schedule.date} ${a.schedule.startTime}`.localeCompare(`${b.schedule.date} ${b.schedule.startTime}`));
+  return (
+    <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs">
+      <p className="font-medium text-amber-900">확인이 필요한 삭제 {items.length}건</p>
+      <p className="text-amber-800">
+        시나리오를 만든 뒤 실제 근무표에서 생기거나 바뀐 근무입니다. 반영하면 지워지고,
+        수정된 내용은 시나리오 내용으로 되돌아갑니다.
+      </p>
+      <ul className="max-h-40 space-y-1 overflow-y-auto">
+        {items.map(({ schedule, reason }) => (
+          <li key={schedule.id} className="flex flex-wrap items-center gap-x-2 text-gray-800">
+            <span className="tabular-nums">{schedule.date.slice(5).replace("-", "/")} {schedule.startTime}–{schedule.endTime}</span>
+            <span>{schedule.clientName}</span>
+            <span>{schedule.workerName}</span>
+            <span className="text-gray-500">{schedule.service}</span>
+            <span className="rounded bg-amber-200 px-1 text-amber-900">{REASON_LABEL[reason]}</span>
+          </li>
+        ))}
+      </ul>
+      <label className="flex items-start gap-2 font-medium text-amber-900">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={review.confirmed}
+          disabled={disabled}
+          onChange={(event) => review.setConfirmed(event.target.checked)}
+        />
+        위 근무도 지우고 시나리오대로 맞춥니다.
+      </label>
+    </div>
+  );
+}
 
 export function ScenarioApplyModal({
   isOpen,
@@ -16,6 +65,7 @@ export function ScenarioApplyModal({
   scopeLabel,
   applying,
   promoteBlockedReason,
+  deletionReview,
   onConfirm,
   onClose,
 }: {
@@ -29,6 +79,7 @@ export function ScenarioApplyModal({
   scopeLabel: string;
   applying: boolean;
   promoteBlockedReason: string | null;
+  deletionReview: ScenarioDeletionReview;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -45,6 +96,7 @@ export function ScenarioApplyModal({
           <span>삭제 <strong className="text-red-600">{removedCount}건</strong></span>
           <span>유지 <strong className="text-gray-700">{keptCount}건</strong> (건드리지 않음)</span>
         </div>
+        {deletionReview.items.length > 0 && <DeletionReviewBox review={deletionReview} disabled={applying} />}
         {promoteBlockedReason && <p role="alert" className="text-xs text-red-600">{promoteBlockedReason}</p>}
         <p className="text-xs text-gray-500">
           되돌리려면 반영 전 상태를 다른 시나리오로 먼저 저장해 두는 것을 권장합니다.

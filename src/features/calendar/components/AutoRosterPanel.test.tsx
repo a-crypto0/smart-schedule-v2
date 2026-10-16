@@ -52,7 +52,7 @@ describe("기본 자동 생성 보존", () => {
     await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
     const saved = mocks.save.mock.calls[0][0];
     expect(saved.scopeClientIds).toEqual(["c1"]);
-    expect(saved.baseline).toEqual([{ id: "auto-0", clientId: "c1", updatedAt: "original-time" }]);
+    expect(saved.baseline).toEqual([{ id: "auto-0", clientId: "c1", updatedAt: "original-time", fingerprint: expect.stringMatching(/^[0-9a-f]{16}$/) }]);
     expect(saved.snapshot).toHaveLength(2);
     expect(new Set(saved.snapshot.map((s) => s.id)).size).toBe(2);
     expect(saved.snapshot.every((s) => s.clientId === "c1" && s.hours === 3)).toBe(true);

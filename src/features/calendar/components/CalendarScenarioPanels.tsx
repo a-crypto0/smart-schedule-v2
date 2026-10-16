@@ -4,7 +4,7 @@
 "use client";
 import { ScenarioPanel } from "@/features/calendar/components/ScenarioPanel";
 import { ScenarioComparePanel } from "@/features/calendar/components/ScenarioComparePanel";
-import { ScenarioApplyModal } from "@/features/calendar/components/ScenarioApplyModal";
+import { ScenarioApplyModal, type ScenarioDeletionReview } from "@/features/calendar/components/ScenarioApplyModal";
 import type { Client, ScenarioSchedule, Schedule, ScheduleScenario } from "@/types";
 
 interface Props {
@@ -30,6 +30,7 @@ interface Props {
   scopeLabel: string;
   applying: boolean;
   promoteBlockedReason: string | null;
+  deletionReview: ScenarioDeletionReview;
   onCreate: (name: string) => void;
   onOpen: (id: string) => void;
   onExit: () => void;
@@ -50,7 +51,7 @@ export function CalendarScenarioPanels({
   showScenarioPanel, showComparePanel, showApplyModal,
   scenarios, activeId, activeName, sourceCount, canCreate,
   clients, original, snapshot,
-  addedCount, removedCount, keptCount, scopeLabel, applying, promoteBlockedReason,
+  addedCount, removedCount, keptCount, scopeLabel, applying, promoteBlockedReason, deletionReview,
   onCreate, onOpen, onExit, onRename, onRemove,
   onCloseScenarioPanel, onCloseComparePanel, onCloseApplyModal, onPromote,
 }: Props) {
@@ -106,6 +107,7 @@ export function CalendarScenarioPanels({
           scopeLabel={scopeLabel}
           applying={applying}
           promoteBlockedReason={promoteBlockedReason}
+          deletionReview={deletionReview}
           onConfirm={onPromote}
           onClose={onCloseApplyModal}
         />
