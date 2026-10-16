@@ -292,6 +292,10 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **마이그레이션**: 계산 규칙을 바꾸면 기존 문서를 재계산하고 영향 월의 `reportSources`
   버전을 올려야 합니다. 소스가 안 바뀐 달은 배포해도 옛 요약이 나옵니다.
   현행 백필 스크립트는 `npm run migrate:recalc-surcharge-break`(멱등, `--dry-run` 지원)입니다.
+  ⚠️ 지금 헬퍼(`scripts/lib/migrationRunner.ts`의 `bumpScheduleMonthVersions`)는 조직 단위
+  `schedules-{월}`만 올린다 — 대상자·근무자 축 게이트와 `scheduleVersions` 신호를 안 올려서
+  **달력(`by-clients`)·지원인력 달력(`/mine`) 캐시가 마이그레이션 뒤에도 옛 값을 준다**(다음 저장 때까지).
+  고치기 전에는 마이그레이션 뒤 해당 대상자 캐시를 수동 무효화해야 한다. 계획 문서 1-7.
 - `scripts/migrate-*.js`는 TS 모듈을 import할 수 없어 계산 로직의 **미러**를 들고 있습니다.
   원본(`domain/schedule/*`)을 고치면 미러도 함께 고쳐야 합니다.
 
