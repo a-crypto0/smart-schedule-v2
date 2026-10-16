@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getDay, getDaysInMonth } from "date-fns";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { fetchSchedulesByWorkers, fetchWorkerMonthSummary } from "@/services/schedule.service";
-import { WorkerMonthSummaryView } from "@/features/calendar/components/WorkerMonthSummaryView";
+import { WorkerMonthSummaryView, workerSummaryClientColor } from "@/features/calendar/components/WorkerMonthSummaryView";
 import type { Worker, WorkerAxisShift, WorkerMonthSummary } from "@/types";
 
 interface Props {
@@ -14,8 +14,11 @@ interface Props {
   onClose: () => void;
 }
 
-/** 대상자별 현황은 탭을 열 때만, 한 사람·한 달씩 서버에서 받아 창이 열린 동안 재사용한다. */
-function useWorkerMonthSummary(workerId: string, year: number, month: number, enabled: boolean) {
+/**
+ * 대상자별 현황 — 달력의 대상자별 색과 현황 탭이 함께 쓴다. 인력을 고른 뒤에만,
+ * 한 사람·한 달씩 서버에서 받아 창이 열린 동안 재사용한다.
+ */
+function useWorkerMonthSummary(workerId: string, year: number, month: number) {
   // 결과를 요청 키와 함께 둔다 — 인력을 바꾼 직후 한 프레임이라도 앞 사람의 현황이 보이지 않게.
   const [summary, setSummary] = useState<{ key: string; value: WorkerMonthSummary } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -24,7 +27,7 @@ function useWorkerMonthSummary(workerId: string, year: number, month: number, en
   const viewed = useRef(new Map<string, WorkerMonthSummary>());
   const cacheKey = `${workerId}:${year}-${month}`;
   useEffect(() => {
-    if (!enabled || !workerId) return;
+    if (!workerId) return;
     const cached = viewed.current.get(cacheKey);
     if (cached) { setSummary({ key: cacheKey, value: cached }); setError(false); setLoading(false); return; }
     let cancelled = false;
@@ -36,7 +39,7 @@ function useWorkerMonthSummary(workerId: string, year: number, month: number, en
       .catch(() => { if (!cancelled) setError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [cacheKey, workerId, year, month, enabled, retry]);
+  }, [cacheKey, workerId, year, month, retry]);
   return { summary: summary?.key === cacheKey ? summary.value : null, loading, error, retry: () => setRetry((n) => n + 1) };
 }
 
@@ -51,7 +54,15 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
   const [retry, setRetry] = useState(0);
   const viewedMonths = useRef(new Map<string, WorkerAxisShift[]>());
   const [view, setView] = useState<"calendar" | "summary">("calendar");
-  const clientSummary = useWorkerMonthSummary(workerId, period.year, period.month, view === "summary");
+  const clientSummary = useWorkerMonthSummary(workerId, period.year, period.month);
+  // 근무 id → 대상자(색 번호·표시 이름). 현황을 아직 못 받았으면 비어 있어 기본 색으로 그린다.
+  const clientByShift = useMemo(() => {
+    const map = new Map<string, { index: number; name: string }>();
+    clientSummary.summary?.clients.forEach((client, index) => {
+      for (const id of client.shiftIds) map.set(id, { index, name: client.name });
+    });
+    return map;
+  }, [clientSummary.summary]);
   const matches = useMemo(
     () => workers.filter((worker) => matchesNameQuery(worker.name, query)).sort((a, b) => a.name.localeCompare(b.name, "ko")),
     [workers, query],
@@ -135,6 +146,16 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
               {loading && <p role="status" className="pb-2 text-center text-sm text-muted-foreground">근무표를 불러오는 중입니다.</p>}
               {error && <p role="alert" className="pb-2 text-center text-sm text-destructive">근무표를 불러오지 못했습니다. <button type="button" onClick={() => setRetry((n) => n + 1)} className="underline">다시 시도</button></p>}
               {!loading && !error && shifts.length === 0 && <p className="pb-2 text-center text-sm text-muted-foreground">이번 달 근무가 없습니다.</p>}
+              {clientSummary.summary && clientSummary.summary.clients.length > 0 && (
+                <ul aria-label="대상자 색 구분" className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                  {clientSummary.summary.clients.map((client, index) => (
+                    <li key={client.key} className="flex items-center gap-1">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: workerSummaryClientColor(index).accent }} />
+                      <span className={client.visible ? "text-foreground" : "text-muted-foreground"}>{client.name}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <div className="grid grid-cols-7 border-l border-t border-border text-center text-xs sm:text-sm">
                 {["일", "월", "화", "수", "목", "금", "토"].map((day) => <div key={day} className="border-b border-r border-border bg-muted/50 py-2 font-medium">{day}</div>)}
                 {Array.from({ length: firstWeekday }, (_, index) => <div key={`blank-${index}`} className="min-h-20 border-b border-r border-border bg-muted/20" />)}
@@ -142,10 +163,14 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
                   const day = index + 1;
                   return <div key={day} className="min-h-20 border-b border-r border-border p-1 text-left sm:min-h-28">
                     <span className="font-medium">{day}</span>
-                    {(byDay.get(day) ?? []).map((shift) => <div key={shift.id} className="mt-1 rounded border border-primary/30 bg-primary/5 px-1 py-0.5 text-[10px] leading-tight sm:text-xs" title={`${shift.service} ${shift.startTime}~${shift.endTime}`}>
+                    {(byDay.get(day) ?? []).map((shift) => {
+                      const client = clientByShift.get(shift.id);
+                      const color = client ? workerSummaryClientColor(client.index) : null;
+                      return <div key={shift.id} className={`mt-1 rounded border border-l-4 px-1 py-0.5 text-[10px] leading-tight sm:text-xs ${color ? `${color.bg} ${color.border}` : "border-primary/30 bg-primary/5"}`} style={color ? { borderLeftColor: color.accent } : undefined} title={`${client ? `${client.name} · ` : ""}${shift.service} ${shift.startTime}~${shift.endTime}`}>
                       <span className="block truncate">{shift.service}</span>
                       <span className="block">{shift.startTime}~{shift.endTime}</span>
-                    </div>)}
+                    </div>;
+                    })}
                   </div>;
                 })}
               </div>

@@ -4,7 +4,13 @@
 "use client";
 import { SERVICE_COLORS } from "@/constants";
 import { fmt } from "@/features/calendar/components/summary/summaryShared";
+import { CLIENT_COLORS } from "@/features/calendar/components/cards/TodoCard";
 import type { WorkerMonthSummary } from "@/types";
+
+/** 현황의 n번째 대상자 색 — 열람 달력의 근무 색과 같은 번호를 쓴다. */
+export function workerSummaryClientColor(index: number) {
+  return CLIENT_COLORS[index % CLIENT_COLORS.length];
+}
 
 function won(amount: number): string {
   return `${amount.toLocaleString("ko-KR")}원`;
@@ -46,10 +52,13 @@ export function WorkerMonthSummaryView({ summary }: { summary: WorkerMonthSummar
         </p>
       )}
       <div className="grid gap-2 sm:grid-cols-2">
-        {summary.clients.map((client) => (
+        {summary.clients.map((client, index) => (
           <section key={client.key} className="overflow-hidden rounded-lg border border-border bg-card" aria-label={client.name}>
             <header className="flex items-center justify-between gap-2 border-b border-border bg-muted/50 px-3 py-2 text-xs">
-              <span className={`font-semibold ${client.visible ? "text-foreground" : "text-muted-foreground"}`}>{client.name}</span>
+              <span className={`flex items-center gap-1.5 font-semibold ${client.visible ? "text-foreground" : "text-muted-foreground"}`}>
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: workerSummaryClientColor(index).accent }} />
+                {client.name}
+              </span>
               <span className="text-muted-foreground"><HoursText hours={client.hours} bonus={client.bonus} /> · {client.count}건</span>
             </header>
             <ul className="space-y-1 px-3 py-2 text-xs">

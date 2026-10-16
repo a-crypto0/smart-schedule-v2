@@ -20,8 +20,10 @@ afterEach(() => { vi.clearAllMocks(); });
 describe("다른 팀 지원인력 근무표", () => {
   it("사람을 선택하기 전에는 근무를 읽지 않고, 선택한 한 사람의 월 근무만 요청한다", async () => {
     fetchSchedulesByWorkers.mockResolvedValue([{ id: "s1", date: "2026-09-03", workerId: "w3", service: "활동지원", startTime: "08:00", endTime: "12:00", hours: 4 }]);
+    fetchWorkerMonthSummary.mockResolvedValue({ clients: [], totalHours: 0, totalBonus: 0, totalCount: 0, missingUnitPrice: false });
     render(<WorkerScheduleViewer workers={workers} year={2026} month={9} onClose={vi.fn()} />);
     expect(fetchSchedulesByWorkers).not.toHaveBeenCalled();
+    expect(fetchWorkerMonthSummary).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("지원인력 검색"), { target: { value: "박" } });
     expect(screen.queryByRole("button", { name: "김가순" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "박지원" }));
@@ -31,23 +33,31 @@ describe("다른 팀 지원인력 근무표", () => {
     await waitFor(() => expect(fetchSchedulesByWorkers).toHaveBeenCalledWith(["w3"], 2026, 10));
   });
 
-  it("대상자별 현황은 탭을 열 때만 요청하고, 서비스별 시간·장기요양 금액과 익명 대상자를 그린다", async () => {
-    fetchSchedulesByWorkers.mockResolvedValue([]);
+  it("인력을 고르면 현황을 한 번 받아 달력 근무를 대상자별 색으로 칠하고, 현황 탭은 그 결과를 재사용한다", async () => {
+    fetchSchedulesByWorkers.mockResolvedValue([
+      { id: "s1", date: "2026-09-03", workerId: "w3", service: "활동지원", startTime: "08:00", endTime: "12:00", hours: 4 },
+      { id: "s2", date: "2026-09-04", workerId: "w3", service: "방문요양", startTime: "13:00", endTime: "15:00", hours: 2 },
+    ]);
     fetchWorkerMonthSummary.mockResolvedValue({
       clients: [
-        { key: "c0", name: "홍길동", visible: true, hours: 40, bonus: 2, count: 10, services: [{ service: "활동지원", hours: 40, bonus: 2, count: 10 }] },
-        { key: "c1", name: "다른 팀 대상자 A", visible: false, hours: 12, bonus: 0, count: 4, amount: 812300, services: [{ service: "방문요양", hours: 12, bonus: 0, count: 4, amount: 812300 }] },
+        { key: "c0", name: "홍길동", visible: true, hours: 40, bonus: 2, count: 10, services: [{ service: "활동지원", hours: 40, bonus: 2, count: 10 }], shiftIds: ["s1"] },
+        { key: "c1", name: "다른 팀 대상자 A", visible: false, hours: 12, bonus: 0, count: 4, amount: 812300, services: [{ service: "방문요양", hours: 12, bonus: 0, count: 4, amount: 812300 }], shiftIds: ["s2"] },
       ],
       totalHours: 52, totalBonus: 2, totalCount: 14, totalAmount: 812300, missingUnitPrice: false,
     });
     render(<WorkerScheduleViewer workers={workers} year={2026} month={9} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "박지원" }));
-    await waitFor(() => expect(fetchSchedulesByWorkers).toHaveBeenCalled());
-    expect(fetchWorkerMonthSummary).not.toHaveBeenCalled();
+    await waitFor(() => expect(fetchWorkerMonthSummary).toHaveBeenCalledWith("w3", 2026, 9));
+    const legend = await screen.findByRole("list", { name: "대상자 색 구분" });
+    expect(legend.textContent).toContain("홍길동");
+    expect(legend.textContent).toContain("다른 팀 대상자 A");
+    const first = screen.getByTitle("홍길동 · 활동지원 08:00~12:00");
+    const second = screen.getByTitle("다른 팀 대상자 A · 방문요양 13:00~15:00");
+    expect(first.style.borderLeftColor).not.toBe("");
+    expect(first.style.borderLeftColor).not.toBe(second.style.borderLeftColor);
 
     fireEvent.click(screen.getByRole("tab", { name: "대상자별 현황" }));
-    await waitFor(() => expect(fetchWorkerMonthSummary).toHaveBeenCalledWith("w3", 2026, 9));
-    expect(await screen.findByText("홍길동")).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "홍길동" })).toBeTruthy();
     expect(screen.getByText("다른 팀 대상자 A")).toBeTruthy();
     expect(screen.getAllByText("812,300원").length).toBeGreaterThan(0);
 

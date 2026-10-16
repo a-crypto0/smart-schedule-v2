@@ -79,6 +79,9 @@ export interface WorkerMonthClientRow {
   count: number;
   amount?: number;
   services: WorkerMonthServiceRow[];
+  /** 이 대상자 근무의 문서 id — 열람 달력이 근무를 대상자별 색으로 칠하는 데 쓴다.
+   *  by-workers가 이미 돌려주는 id라 새로 드러나는 정보가 아니다. */
+  shiftIds: string[];
 }
 
 export interface WorkerMonthSummary {
