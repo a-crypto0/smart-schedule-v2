@@ -1,9 +1,10 @@
 // src/server/cache/reportSourceQueries.ts
-// 보고서 캐시가 미스 때 원본 근무를 읽는 조회 — **필요한 서비스·근무자만** 읽는다.
+// 보고서 캐시가 미스 때 원본 근무를 읽는 조회 — **필요한 서비스·근무자·대상자만** 읽는다.
 //
 // 급여·자부담 미스는 예전에 그 달 근무 전체(≈6,000건)를 읽고 대부분을 버렸다(2026-10-15 한도 초과 조사).
 // 좁힌 조회가 전체 조회와 같은 요약을 만든다는 것은 `tests/integration/reportCache.route.test.ts`가 고정한다.
 import type { Firestore } from "@/server/firebase/firestore";
+import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { isTypeABonusService } from "@/domain/schedule/workCalculation";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
@@ -47,21 +48,33 @@ export async function fetchSchedulesOfServices(
   }
 }
 
-/** 근무자 축(인덱스 `schedules (workerId, date)` — 이미 배포됨) 범위 조회. */
-async function fetchSchedulesOfWorkers(
+/** `field in ids` + 날짜 범위. 인덱스 `schedules (workerId, date)`·`(clientId, date)`는 이미 배포돼 있다. */
+async function fetchSchedulesIn(
   db: Firestore,
-  workerIds: string[],
+  field: "workerId" | "clientId",
+  ids: string[],
   from: string,
   to: string,
 ): Promise<Schedule[]> {
-  const chunks: string[][] = [];
-  for (let offset = 0; offset < workerIds.length; offset += 10) chunks.push(workerIds.slice(offset, offset + 10));
-  const snaps = await Promise.all(chunks.map((chunk) => db.collection("schedules")
-    .where("workerId", "in", chunk)
+  const snaps = await Promise.all(chunkForInQuery(ids).map((chunk) => db.collection("schedules")
+    .where(field, "in", chunk)
     .where("date", ">=", from)
     .where("date", "<=", to)
     .get()));
   return snaps.flatMap((snap) => snap.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Schedule)));
+}
+
+/**
+ * 범위 안에서 **이 대상자들의** 근무만 — 현황 이월 캐시의 증분 재계산이 바뀐 대상자만 다시 읽는다.
+ * 대상자 한 명의 근무는 한 조회에만 들어가므로 순서(날짜·문서 id)가 전체 조회와 같다.
+ */
+export function fetchSchedulesOfClients(
+  db: Firestore,
+  clientIds: string[],
+  from: string,
+  to: string,
+): Promise<Schedule[]> {
+  return fetchSchedulesIn(db, "clientId", clientIds, from, to);
 }
 
 /**
@@ -73,7 +86,7 @@ async function fetchSchedulesOfWorkers(
 export async function fetchSelfPaySchedules(db: Firestore, from: string, to: string): Promise<Schedule[]> {
   const selfPay = await fetchSchedulesOfServices(db, [SELF_PAY_SERVICE], from, to);
   const workerIds = [...new Set(selfPay.map((schedule) => schedule.workerId).filter((id) => !!id && !isVacantWorkerId(id)))];
-  const sameWorkers = workerIds.length > 0 ? await fetchSchedulesOfWorkers(db, workerIds, from, to) : [];
+  const sameWorkers = workerIds.length > 0 ? await fetchSchedulesIn(db, "workerId", workerIds, from, to) : [];
   const byId = new Map<string, Schedule>();
   for (const schedule of [...selfPay, ...sameWorkers]) {
     if (isTypeABonusService(schedule.service)) byId.set(schedule.id, schedule);

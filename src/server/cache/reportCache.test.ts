@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  getOrComputeMonthlyUsage,
   getOrComputeWorkerMonthSchedules,
   workerMonthSourceKeys,
   monthKeysFromCurrentAndPrevious,
   monthKeysFromDates,
-  monthlyUsageWindow,
   yearKeysFromDates,
 } from "@/server/cache/reportCache";
+import { getOrComputeMonthlyUsage, monthlyUsageWindow } from "@/server/cache/monthlyUsageCache";
 import { monthlyUsageSourceMonthKeys } from "@/domain/schedule/monthlyUsage";
 import type { Firestore } from "@/server/firebase/firestore";
 
@@ -34,7 +33,7 @@ type StoredDoc = Record<string, unknown> | undefined;
 
 interface FakeState {
   /** `schedules` 컬렉션에 나간 날짜 범위 조회 기록 — 읽기량 검증의 핵심. */
-  scheduleQueries: Array<{ from: string; to: string; workerId?: string }>;
+  scheduleQueries: Array<{ from: string; to: string; workerId?: string; clientIds?: string[] }>;
   /** `holidays` 조회 횟수 — 달마다 중복으로 나가지 않아야 한다. */
   holidayQueries: number;
   /** 캐시에 기록된 문서 id 목록. */
@@ -42,16 +41,21 @@ interface FakeState {
 }
 
 function makeFakeDb(seed: {
-  reportSources?: Record<string, { version: number }>;
+  reportSources?: Record<string, Record<string, unknown>>;
   reportCaches?: Record<string, Record<string, unknown>>;
-}): { db: Firestore; state: FakeState } {
+  holidayIndex?: Record<string, Record<string, unknown>>;
+  /** 모든 `schedules` 조회가 돌려줄 근무 — 공휴일은 읽은 근무가 있을 때만 읽으므로 그 검증에 쓴다. */
+  scheduleDocs?: Array<Record<string, unknown> & { id: string }>;
+}): { db: Firestore; state: FakeState; caches: Record<string, Record<string, unknown>> } {
   const reportSources = seed.reportSources ?? {};
+  const holidayIndex = seed.holidayIndex ?? {};
   const reportCaches: Record<string, Record<string, unknown>> = { ...(seed.reportCaches ?? {}) };
   const state: FakeState = { scheduleQueries: [], holidayQueries: 0, cacheWrites: [] };
 
+  const stores: Record<string, Record<string, Record<string, unknown>>> = { reportSources, holidayIndex };
   const snapshotOf = (collection: string, id: string) => ({
     id,
-    data: (): StoredDoc => (collection === "reportSources" ? reportSources[id] : reportCaches[id]),
+    data: (): StoredDoc => (stores[collection] ?? reportCaches)[id],
   });
 
   const docRef = (collection: string, id: string) => ({
@@ -67,12 +71,14 @@ function makeFakeDb(seed: {
   // where(...)를 몇 번 이어 붙여도 되는 최소 쿼리 빌더. 범위만 기록하고 빈 결과를 준다
   // (여기서 검증하는 것은 "무엇을 읽었는가"이지 집계 결과가 아니다 —
   //  집계 동일성은 domain/schedule/monthlyUsage.test.ts가 담당한다).
-  const queryBuilder = (collection: string, bounds: { from?: string; to?: string; workerId?: string }) => ({
-    where(field: unknown, op: string, value: string) {
+  type Bounds = { from?: string; to?: string; workerId?: string; clientIds?: string[] };
+  const queryBuilder = (collection: string, bounds: Bounds) => ({
+    where(field: unknown, op: string, value: unknown) {
       const next = { ...bounds };
-      if (op === ">=") next.from = value;
-      if (op === "<=") next.to = value;
-      if (op === "==" && field === "workerId") next.workerId = value;
+      if (op === ">=") next.from = value as string;
+      if (op === "<=") next.to = value as string;
+      if (op === "==" && field === "workerId") next.workerId = value as string;
+      if (op === "in" && field === "clientId") next.clientIds = value as string[];
       return queryBuilder(collection, next);
     },
     get: async () => {
@@ -81,10 +87,12 @@ function makeFakeDb(seed: {
           from: bounds.from ?? "",
           to: bounds.to ?? "",
           ...(bounds.workerId ? { workerId: bounds.workerId } : {}),
+          ...(bounds.clientIds ? { clientIds: bounds.clientIds } : {}),
         });
       }
       if (collection === "holidays") state.holidayQueries += 1;
-      return { docs: [] as Array<{ id: string; data(): StoredDoc }> };
+      const docs = collection === "schedules" ? seed.scheduleDocs ?? [] : [];
+      return { docs: docs.map(({ id, ...data }) => ({ id, data: (): StoredDoc => data })) };
     },
   });
 
@@ -97,8 +105,14 @@ function makeFakeDb(seed: {
       refs.map((ref) => snapshotOf(ref.__collection, ref.id)),
   };
 
-  return { db: db as unknown as Firestore, state };
+  return { db: db as unknown as Firestore, state, caches: reportCaches };
 }
+
+/** 조회마다 돌려줄 근무 1건(내용은 상관없다 — "읽은 근무가 있다"는 사실만 쓴다). */
+const ANY_SHIFT = {
+  id: "s1", clientId: "c1", service: "활동지원", workerId: "w1",
+  date: "2026-03-02", startTime: "09:00", endTime: "12:00", hours: 3,
+};
 
 /**
  * 소스 버전이 전부 0인 상태에서 유효한(히트하는) 월 캐시 문서.
@@ -216,11 +230,135 @@ describe("getOrComputeMonthlyUsage — 월 단위 무효화", () => {
 
   it("13개월을 함께 재계산해도 공휴일은 연도당 한 번만 읽는다", async () => {
     // 달 처리는 병렬이라 프로미스를 메모하지 않으면 달마다 공휴일 조회가 중복된다.
-    const { db, state } = makeFakeDb({});
+    const { db, state } = makeFakeDb({ scheduleDocs: [ANY_SHIFT] });
 
     await getOrComputeMonthlyUsage(db, 2026, true);
 
     // 전년도 + 당해, 딱 2건.
+    expect(state.holidayQueries).toBe(2);
+  });
+
+  it("읽은 근무가 없는 달(창의 미래 달 등)만 다시 계산하면 공휴일을 읽지 않는다", async () => {
+    const { db, state } = makeFakeDb({});
+
+    await getOrComputeMonthlyUsage(db, 2026, true);
+
+    expect(state.holidayQueries).toBe(0);
+  });
+});
+
+describe("getOrComputeMonthlyUsage — 바뀐 대상자만 다시 계산", () => {
+  /** 게이트 상태(대상자 맵이 비어 있던 시점)를 함께 저장한 캐시. */
+  function gatedMonthCache(year: number, target: { year: number; month: number }) {
+    const base = freshMonthCache(year, target);
+    const gates = Object.fromEntries(Object.keys(base.sourceVersions)
+      .filter((id) => id.startsWith("schedules-"))
+      .map((id) => [id, { untracked: 0, clients: {} }]));
+    return { ...base, gates };
+  }
+
+  function allGatedCaches(year: number): Record<string, Record<string, unknown>> {
+    return Object.fromEntries(
+      monthlyUsageWindow(year).map((entry) => [`monthlyUsage-${entry.key}`, gatedMonthCache(year, entry)]),
+    );
+  }
+
+  it("게이트 맵으로 바뀐 대상자를 알면 그 대상자만 읽는다 (그 달 + 다음 달)", async () => {
+    const { db, state, caches } = makeFakeDb({
+      reportCaches: allGatedCaches(2026),
+      reportSources: { "schedules-2026-03": { version: 1, trackedVersion: 1, clients: { c1: 1 } } },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, false);
+
+    expect([...state.scheduleQueries].sort((a, b) => a.from.localeCompare(b.from))).toEqual([
+      { from: "2026-02-28", to: "2026-03-31", clientIds: ["c1"] },
+      { from: "2026-03-31", to: "2026-04-30", clientIds: ["c1"] },
+    ]);
+    expect(caches["monthlyUsage-2026-03"].recompute).toEqual({ mode: "clients", clients: 1 });
+    expect(caches["monthlyUsage-2026-03"].gates).toEqual({
+      "schedules-2026-02": { untracked: 0, clients: {} },
+      "schedules-2026-03": { untracked: 0, clients: { c1: 1 } },
+    });
+  });
+
+  it("대상자를 모르는 변경(맵 없이 오른 version)이 끼면 그 달은 전체를 읽는다", async () => {
+    const { db, state, caches } = makeFakeDb({
+      reportCaches: allGatedCaches(2026),
+      reportSources: { "schedules-2026-03": { version: 2, trackedVersion: 1, clients: { c1: 1 } } },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, false);
+
+    expect(state.scheduleQueries.every((query) => query.clientIds === undefined)).toBe(true);
+    expect(state.scheduleQueries).toHaveLength(2);
+    expect(caches["monthlyUsage-2026-04"].recompute).toEqual({ mode: "full" });
+  });
+
+  it("게이트 상태가 없는 옛 캐시는 한 번 전체 계산하고 상태를 남긴다", async () => {
+    const { db, state, caches } = makeFakeDb({
+      reportCaches: allFreshCaches(2026),
+      reportSources: { "schedules-2026-03": { version: 1, trackedVersion: 1, clients: { c1: 1 } } },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, false);
+
+    expect(state.scheduleQueries.every((query) => query.clientIds === undefined)).toBe(true);
+    expect(caches["monthlyUsage-2026-03"].gates).toBeDefined();
+  });
+
+  it("공휴일이 바뀌면 대상자 맵이 있어도 전체를 다시 계산한다 (가산은 모든 대상자에 걸린다)", async () => {
+    const { db, state } = makeFakeDb({
+      reportCaches: allGatedCaches(2026),
+      reportSources: {
+        "holidays-2026": { version: 1 },
+        "schedules-2026-03": { version: 1, trackedVersion: 1, clients: { c1: 1 } },
+      },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, false);
+
+    expect(state.scheduleQueries).toHaveLength(13);
+    expect(state.scheduleQueries.every((query) => query.clientIds === undefined)).toBe(true);
+  });
+
+  it("바뀐 대상자가 너무 많으면 대상자별로 나눠 읽지 않고 전체를 읽는다", async () => {
+    const clients = Object.fromEntries(Array.from({ length: 41 }, (_, index) => [`c${index}`, 1]));
+    const { db, state } = makeFakeDb({
+      reportCaches: allGatedCaches(2026),
+      reportSources: { "schedules-2026-03": { version: 41, trackedVersion: 41, clients } },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, false);
+
+    expect(state.scheduleQueries).toHaveLength(2);
+    expect(state.scheduleQueries.every((query) => query.clientIds === undefined)).toBe(true);
+  });
+});
+
+describe("공휴일 연 색인", () => {
+  it("완전한 색인(`complete`)이 있으면 holidays를 범위로 읽지 않는다", async () => {
+    const { db, state } = makeFakeDb({
+      scheduleDocs: [ANY_SHIFT],
+      holidayIndex: {
+        "2025": { complete: true, dates: { "2025-12-25": "성탄절" } },
+        "2026": { complete: true, dates: {} },
+      },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, true);
+
+    expect(state.holidayQueries).toBe(0);
+  });
+
+  it("조각 색인(증분 갱신만 된 문서)은 믿지 않고 원본을 읽는다", async () => {
+    const { db, state } = makeFakeDb({
+      scheduleDocs: [ANY_SHIFT],
+      holidayIndex: { "2026": { dates: { "2026-03-01": "삼일절" } } },
+    });
+
+    await getOrComputeMonthlyUsage(db, 2026, true);
+
     expect(state.holidayQueries).toBe(2);
   });
 });

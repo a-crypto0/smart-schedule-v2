@@ -24,8 +24,8 @@ vi.mock("@/server/firebase/admin", async () => {
 });
 
 import { POST, DELETE } from "@/app/api/schedules/route";
-import { getOrComputeMonthlyUsage } from "@/server/cache/reportCache";
-import type { Firestore } from "@/server/firebase/firestore";
+import { getOrComputeMonthlyUsage } from "@/server/cache/monthlyUsageCache";
+import { FieldValue, type Firestore } from "@/server/firebase/firestore";
 
 function db(): Firestore {
   return shared.db as Firestore;
@@ -483,6 +483,73 @@ describe("월 사용량 캐시 게이트 — 월말 야간 근무의 다음 달 
 
     // ③ 다시 읽으면 4월 몫이 보여야 한다.
     expect(await aprilHours()).toBeCloseTo(6, 6);
+  });
+});
+
+describe("현황 이월 캐시 — 바뀐 대상자만 다시 계산 (증분 = 전체)", () => {
+  // 조직 월 게이트는 근무 1건만 저장돼도 올라간다. 예전에는 그때마다 그 달 근무 전체(≈6,000건)를
+  // 다시 읽었다. 지금은 게이트의 대상자 맵을 비교해 바뀐 대상자만 다시 읽는다 — 그 결과가
+  // 전체 재계산과 **같아야** 한다. 대상자 이동(수정 전 문서의 대상자), 형제 가산 재배분,
+  // 전월 말일 야간 근무의 이 달 몫, 삭제를 차례로 넣어 매번 비교한다.
+  async function usageCacheOf(month: string): Promise<Record<string, unknown> | undefined> {
+    return (await db().collection("reportCaches").doc(`monthlyUsage-${month}`).get()).data();
+  }
+
+  async function expectIncrementalEqualsFull(month: string, changedClients: number) {
+    const incremental = await getOrComputeMonthlyUsage(db(), 2026, false);
+    expect((await usageCacheOf(month))?.recompute).toEqual({ mode: "clients", clients: changedClients });
+    const full = await getOrComputeMonthlyUsage(db(), 2026, true);
+    expect(incremental).toEqual(full);
+  }
+
+  it("대상자 이동·형제 재배분·월말 야간·삭제 뒤에도 전체 재계산과 같다", async () => {
+    await seedClient("sib-c");
+    await seedHoliday("2026-06-05");
+    await post([
+      { date: "2026-06-03", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" },
+      { date: "2026-06-04", clientId: "c2", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "13:30", note: "" },
+      { date: "2026-06-05", clientId: "sib-c", service: "자부담", workerId: "w1", startTime: "09:00", endTime: "17:00", note: "" },
+    ]);
+
+    // ① 처음 읽기는 전체 계산이고, 게이트 상태를 함께 저장한다.
+    await getOrComputeMonthlyUsage(db(), 2026, false);
+    const primed = await usageCacheOf("2026-06");
+    expect(primed?.recompute).toEqual({ mode: "full" });
+    expect(primed?.gates).toMatchObject({ "schedules-2026-06": { untracked: 0, clients: { c1: 1, c2: 1, "sib-c": 1 } } });
+
+    // ② c1 근무를 c2로 옮긴다 — 수정 전 문서의 대상자(c1)도 바뀐 것이다.
+    const c1Shift = (await listSchedules()).find((schedule) => schedule.clientId === "c1")!;
+    await post([{ id: c1Shift.id, date: "2026-06-03", clientId: "c2", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    await expectIncrementalEqualsFull("2026-06", 2);
+
+    // ③ 같은 근무자·공휴일에 활동지원(c1)을 넣으면 sib-c 자부담의 가산이 줄어든다(형제 재배분).
+    await post([{ date: "2026-06-05", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "18:00", endTime: "22:00", note: "" }]);
+    await expectIncrementalEqualsFull("2026-06", 2);
+
+    // ④ 5/31 22:00 ~ 6/1 06:00 — 5월 게이트만 오르지만 6월 몫이 생긴다(6월 캐시는 5월 게이트도 본다).
+    const juneHoursOfC2 = async () => (await getOrComputeMonthlyUsage(db(), 2026, false))
+      .filter((entry) => entry.month === "2026-06" && entry.clientId === "c2")
+      .reduce((sum, entry) => sum + entry.hours, 0);
+    const beforeOvernight = await juneHoursOfC2();
+    await post([{ date: "2026-05-31", clientId: "c2", service: "활동지원", workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true }]);
+    await expectIncrementalEqualsFull("2026-06", 1);
+    expect(await juneHoursOfC2()).toBeCloseTo(beforeOvernight + 6, 6);
+
+    // ⑤ 삭제 — 남은 형제의 가산이 복원되므로 sib-c도 함께 바뀐다.
+    const c1Holiday = (await listSchedules()).find((schedule) => schedule.clientId === "c1")!;
+    await del([c1Holiday.id]);
+    await expectIncrementalEqualsFull("2026-06", 2);
+  });
+
+  it("대상자를 모르는 변경(옛 코드의 저장·스크립트)이 끼면 전체를 다시 계산한다", async () => {
+    await post([{ date: "2026-06-03", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
+    await getOrComputeMonthlyUsage(db(), 2026, false);
+
+    // 대상자 맵 없이 version만 올라간 상태(배포 전환 중 옛 인스턴스의 저장과 같다).
+    await db().collection("reportSources").doc("schedules-2026-06").set({ version: FieldValue.increment(1) }, { merge: true });
+
+    await getOrComputeMonthlyUsage(db(), 2026, false);
+    expect((await usageCacheOf("2026-06"))?.recompute).toEqual({ mode: "full" });
   });
 });
 

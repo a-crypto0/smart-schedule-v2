@@ -117,10 +117,32 @@ export function summarizeMonthlyUsage(
     }
   }
 
-  return [...byKey.values()].sort((a, b) =>
-    a.month.localeCompare(b.month)
+  return [...byKey.values()].sort(compareMonthlyUsageEntries);
+}
+
+function compareMonthlyUsageEntries(a: MonthlyUsageEntry, b: MonthlyUsageEntry): number {
+  return a.month.localeCompare(b.month)
     || a.clientId.localeCompare(b.clientId)
-    || a.service.localeCompare(b.service));
+    || a.service.localeCompare(b.service);
+}
+
+/**
+ * 요약에서 `clientIds`의 항목만 새로 계산한 것(`fresh`)으로 바꾼다 — 서버 캐시의 증분 재계산용.
+ *
+ * 요약 키에 대상자가 들어 있고 근무 1건의 기여는 그 근무 하나로 정해지므로(형제 가산 재배분은
+ * 저장 시점에 각 문서의 `bonusHours`로 이미 반영돼 있다), 바뀐 대상자의 근무만 다시 읽어 합쳐도
+ * 전체를 다시 계산한 것과 같다. `fresh`는 그 대상자들의 근무를 **전체 계산과 같은 범위로** 읽어
+ * 만든 것이어야 한다. 정렬도 `summarizeMonthlyUsage`와 같게 맞춘다.
+ */
+export function replaceClientsInMonthlyUsage(
+  entries: MonthlyUsageEntry[],
+  fresh: MonthlyUsageEntry[],
+  clientIds: ReadonlySet<string>,
+): MonthlyUsageEntry[] {
+  return [
+    ...entries.filter((entry) => !clientIds.has(entry.clientId)),
+    ...fresh.filter((entry) => clientIds.has(entry.clientId)),
+  ].sort(compareMonthlyUsageEntries);
 }
 
 /**

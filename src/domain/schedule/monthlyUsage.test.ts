@@ -5,6 +5,7 @@ import {
   monthlyUsageSourceMonthKeys,
   monthlyUsageToSchedules,
   mergeAnnualUsageContext,
+  replaceClientsInMonthlyUsage,
   summarizeMonthlyUsage,
 } from "./monthlyUsage";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
@@ -172,6 +173,42 @@ describe("월별 분할 조립 = 창 전체 한 번 계산 (reportCache 월 단�
     expect(monthlyUsageFetchRange(2025, 12, WINDOW_START).from).toBe("2025-12-01");
     // 창 중간 달은 전월 말일까지 읽는다.
     expect(monthlyUsageFetchRange(2026, 2, WINDOW_START)).toEqual({ from: "2026-01-31", to: "2026-02-28" });
+  });
+});
+
+describe("replaceClientsInMonthlyUsage — 바뀐 대상자만 다시 계산 = 전체 계산 (서버 증분 재계산의 안전망)", () => {
+  const before = [
+    schedule({ id: "a1", clientId: "a", date: "2026-03-02", hours: 3, bonusHours: 1 }),
+    schedule({ id: "a2", clientId: "a", date: "2026-03-31", startTime: "22:00", endTime: "06:00", isOvernightEnd: true, hours: 8 }),
+    schedule({ id: "b1", clientId: "b", date: "2026-03-05", service: "자부담", hours: 2, bonusHours: 0.5 }),
+    schedule({ id: "c1", clientId: "c", date: "2026-02-28", startTime: "22:00", endTime: "04:00", isOvernightEnd: true, hours: 6 }),
+  ];
+
+  it("대상자 이동·추가·삭제·형제 가산 변경 뒤의 결과가 전체 재계산과 같다", () => {
+    const after = [
+      // a1을 b로 옮겼다(수정 전 대상자 a와 새 대상자 b가 모두 바뀐 대상자다).
+      { ...before[0], clientId: "b" },
+      before[1],
+      // b1의 가산이 형제 재배분으로 줄었다.
+      { ...before[2], bonusHours: 0 },
+      before[3],
+      // d가 새로 생겼다.
+      schedule({ id: "d1", clientId: "d", date: "2026-03-09", hours: 4 }),
+    ];
+    const changed = new Set(["a", "b", "d"]);
+    const cached = summarizeMonthlyUsage(before).filter((entry) => entry.month === "2026-03");
+    const fresh = summarizeMonthlyUsage(after.filter((item) => changed.has(item.clientId)))
+      .filter((entry) => entry.month === "2026-03");
+
+    expect(replaceClientsInMonthlyUsage(cached, fresh, changed))
+      .toEqual(summarizeMonthlyUsage(after).filter((entry) => entry.month === "2026-03"));
+  });
+
+  it("근무가 모두 사라진 대상자는 항목이 빠진다", () => {
+    const cached = summarizeMonthlyUsage(before);
+    const result = replaceClientsInMonthlyUsage(cached, [], new Set(["c"]));
+    expect(result.some((entry) => entry.clientId === "c")).toBe(false);
+    expect(result).toEqual(summarizeMonthlyUsage(before.filter((item) => item.clientId !== "c")));
   });
 });
 

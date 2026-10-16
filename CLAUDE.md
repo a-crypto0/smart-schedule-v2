@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-10-16 (달력 브라우저 캐시 · 신호 월별 카운터 · 마이그레이션 무효화)
+> 마지막 업데이트: 2026-10-16 (현황 이월 증분 재계산 · 달력 브라우저 캐시 · 마이그레이션 무효화)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -50,8 +50,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-10-16): lint · tsc · vitest **1287 tests** · build · diff check, 그리고 에뮬레이터
-테스트 3종(test:rules **44** · test:integration **27** · test:e2e:emulator **10**)까지 로컬 통과.
+최신 검증(2026-10-16): lint · tsc · vitest **138 files / 1303 tests** · build · diff check, 그리고 에뮬레이터
+테스트 3종(test:rules **44** · test:integration **29** · test:e2e:emulator **10**)까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
@@ -139,6 +139,8 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 3. **전원이 똑같이 읽는 데이터는 문서 1건으로 접는다**(공휴일·인력 디렉터리).
    그리고 **캐시 무효화 입도를 소비 단위에 맞춘다** — 조직 단위 버전으로 게이팅하면
    누가 어디서 1건만 저장해도 전원의 캐시가 식어 상시 콜드가 된다.
+   조직 전체를 집계해야 하는 캐시(현황 이월)는 게이트에 **대상자 맵**을 두고 미스 때 바뀐 대상자만
+   다시 읽는다(아래 데이터 모델의 `reportSources/schedules-{YYYY-MM}`).
 4. **화면에 그리는 데이터인데도 많으면, 실시간과 payload를 분리한다.** 낱개 리스너를 쓰는 한
    문서 1건 = 1 읽기라 스코프로는 더 못 줄인다. 무거운 payload는 서버 집계 캐시로 받고
    실시간으로는 "바뀌었다"는 **신호만** 듣는다(`scheduleVersions`). 담당 15명 월 근무가
@@ -211,6 +213,15 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 **다른 사람 근무가 저장돼도 히트를 유지한다**(이게 이 분할의 핵심이다).
 `reportCaches/clientMonth-{clientId}-{YYYY-MM}`는 같은 원리의 대상자 축으로,
 `reportSources/schedulesClient-{clientId}-{YYYY-MM}` 버전으로 게이팅한다.
+**`reportSources/schedules-{YYYY-MM}`**(조직 월 게이트 — 급여·자부담·현황 이월)는 `version`과 함께
+**대상자 맵** `clients.{clientId}`와 `trackedVersion`(맵과 함께 올린 횟수)을 싣는다
+(`server/cache/scheduleMonthGate.ts`의 `queueScheduleMonthGateBumps` — 저장·삭제·마이그레이션이 모두 이것을 쓴다).
+현황 이월 캐시(`monthlyUsage-{YYYY-MM}`, `server/cache/monthlyUsageCache.ts`)는 계산 때의 맵을 `gates`로
+저장해 두고, 미스가 나면 **값이 달라진 대상자만** 다시 읽는다(그 달 전체 ≈6,000건 → 대상자당 ≈62건).
+`version − trackedVersion`이 달라졌으면(대상자를 모르는 변경) 전체를 다시 계산한다 — `scheduleVersions`의
+`trackedVersion`과 같은 안전장치다. ⚠️ 이 게이트를 `queueReportSourceBumps("schedules", …)`로 올리는
+쓰기를 새로 만들면 맵이 빠져 매번 전체 재계산이 된다(틀리지는 않지만 비싸다). 대상자가 없는 항목이
+섞인 달은 일부러 맵을 올리지 않는다.
 
 **`scheduleVersions/{clientId}`**는 달력이 실시간으로 듣는 dirty 신호다(payload 없음).
 무거운 월 근무는 위 캐시로 받고 여기서는 "이 대상자가 바뀌었다"만 흘린다 — 담당 15명을

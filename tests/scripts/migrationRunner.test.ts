@@ -52,6 +52,10 @@ describe("bumpScheduleCacheSources", () => {
     const c1 = commits.flat().find((write) => write.path === "scheduleVersions/c1");
     expect(Object.keys(c1?.data.months as object).sort()).toEqual(["2026-09", "2026-10"]);
     expect(c1?.data.trackedVersion).toBeDefined();
+    // 조직 월 게이트는 대상자 맵을 함께 올린다 — 현황 이월 캐시가 바뀐 대상자만 다시 계산한다.
+    const october = commits.flat().find((write) => write.path === "reportSources/schedules-2026-10");
+    expect(Object.keys(october?.data.clients as object).sort()).toEqual(["c1", "c2"]);
+    expect(october?.data.trackedVersion).toBeDefined();
   });
 
   it("추가 소스(개명 캐시)를 함께 올리고, 날짜·축이 비어 있는 행은 그 축만 건너뛴다", async () => {

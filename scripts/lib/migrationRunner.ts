@@ -3,11 +3,11 @@
 import type { Firestore, Query } from "firebase-admin/firestore";
 import {
   clientMonthSourceKeys,
-  monthKeysFromDates,
   queueReportSourceBumps,
   workerMonthSourceKeys,
   type ReportSourceKind,
 } from "@/server/cache/reportCache";
+import { queueScheduleMonthGateBumps } from "@/server/cache/scheduleMonthGate";
 import { queueScheduleVersionBumps } from "@/server/schedules/scheduleVersions";
 
 /** `--dry-run`이 붙었는지. 모든 마이그레이션이 같은 플래그를 쓴다. */
@@ -27,6 +27,16 @@ export interface ScheduleCacheSourceRow {
   date?: string | null;
 }
 
+/** 월별 고친 근무 — 조직 월 게이트의 대상자 맵(`clients`)을 저장 경로와 같은 키로 올린다. */
+function groupRowsByMonth(rows: ScheduleCacheSourceRow[]): Map<string, ScheduleCacheSourceRow[]> {
+  const byMonth = new Map<string, ScheduleCacheSourceRow[]>();
+  for (const row of rows) {
+    const month = monthOf(row.date as string);
+    byMonth.set(month, [...(byMonth.get(month) ?? []), row]);
+  }
+  return byMonth;
+}
+
 /** 대상자별 고친 근무 날짜 — 신호 문서의 월별 카운터(`months`)를 저장 경로와 같은 키로 올린다. */
 function groupDatesByClient(rows: ScheduleCacheSourceRow[]): Map<string, string[]> {
   const byClient = new Map<string, string[]>();
@@ -44,7 +54,7 @@ const BUMP_BATCH_SIZE = 400;
  * 근무 문서를 고친 스크립트가 **저장 경로와 같은 키로** 캐시 소스를 올린다.
  *
  * 올리는 것(전부 `src/server`의 저장 경로가 쓰는 함수 그대로):
- * - `reportSources/schedules-{YYYY-MM}` — 급여·자부담·현황(조직 단위)
+ * - `reportSources/schedules-{YYYY-MM}` — 급여·자부담·현황(조직 단위 + 대상자 맵)
  * - `reportSources/schedulesClient-{clientId}-{YYYY-MM}` — 달력 `by-clients` 캐시
  * - `reportSources/schedulesWorker-{workerId}-{YYYY-MM}` — 지원인력 달력 `/mine` 캐시
  * - `scheduleVersions/{clientId}` — 열려 있는 달력이 실시간으로 듣는 신호
@@ -61,11 +71,11 @@ export async function bumpScheduleCacheSources(
 ): Promise<{ sourceWrites: number; signalWrites: number }> {
   const list = [...rows].filter((row) => typeof row.date === "string" && row.date.length >= 7);
   const operations: Array<
+    | { type: "gate"; rows: ScheduleCacheSourceRow[] }
     | { type: "source"; kind: ReportSourceKind; key: string }
     | { type: "signal"; clientId: string; dates: string[] }
   > = [
-    ...monthKeysFromDates(list.map((row) => row.date as string))
-      .map((key) => ({ type: "source" as const, kind: "schedules" as const, key })),
+    ...[...groupRowsByMonth(list).values()].map((monthRows) => ({ type: "gate" as const, rows: monthRows })),
     ...clientMonthSourceKeys(list).map((key) => ({ type: "source" as const, kind: "schedulesClient" as const, key })),
     ...workerMonthSourceKeys(list).map((key) => ({ type: "source" as const, kind: "schedulesWorker" as const, key })),
     ...(options.extraSourceIds ?? []).map((source) => ({ type: "source" as const, ...source })),
@@ -81,6 +91,10 @@ export async function bumpScheduleCacheSources(
       byKind.set(operation.kind, [...(byKind.get(operation.kind) ?? []), operation.key]);
     }
     for (const [kind, keys] of byKind) queueReportSourceBumps(batch, db, kind, keys, now);
+    // 한 달의 행은 한 연산에 모여 있어 월당 쓰기 1건이다.
+    for (const operation of chunk) {
+      if (operation.type === "gate") queueScheduleMonthGateBumps(batch, db, operation.rows, now);
+    }
     queueScheduleVersionBumps(
       batch,
       db,

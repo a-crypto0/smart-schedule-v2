@@ -1,7 +1,7 @@
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
-import { getOrComputeMonthlyUsage } from "@/server/cache/reportCache";
+import { getOrComputeMonthlyUsage } from "@/server/cache/monthlyUsageCache";
 import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
 import { readStaffVisibleClientIds } from "@/server/access/staffClientScope";
 

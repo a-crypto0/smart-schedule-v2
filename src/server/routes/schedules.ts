@@ -9,6 +9,7 @@ import {
   queueReportSourceBumps,
   workerMonthSourceKeys,
 } from "@/server/cache/reportCache";
+import { queueScheduleMonthGateBumps } from "@/server/cache/scheduleMonthGate";
 import { queueScheduleVersionBumps } from "@/server/schedules/scheduleVersions";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
@@ -383,7 +384,9 @@ export async function POST(request: NextRequest) {
       // 형제 문서의 bonusHours가 바뀌면 그 문서가 속한 달의 보고서도 낡는다.
       // (예: 12/31 형제가 1/1 저장으로 재배분되면 전년도 이월·바우처 잔여가 그대로 캐시된다.)
       siblingBonusUpdates.forEach(({ schedule }) => affectedMonthDates.add(schedule.date));
-      queueReportSourceBumps(transaction, db, "schedules", monthKeysFromDates(affectedMonthDates), now);
+      // 조직 월 게이트는 대상자 맵과 함께 올린다 — 현황 이월 캐시가 바뀐 대상자만 다시 계산한다.
+      // 월 집합은 affectedMonthDates와 같다(둘 다 저장 항목·수정 전 문서·형제의 날짜).
+      queueScheduleMonthGateBumps(transaction, db, bumpSources, now);
       queueReportSourceBumps(transaction, db, "schedulesWorker", workerSourceKeys, now);
       queueReportSourceBumps(transaction, db, "schedulesClient", clientSourceKeys, now);
       queueScheduleVersionBumps(transaction, db, bumpSources, now);
@@ -514,7 +517,7 @@ export async function DELETE(request: NextRequest) {
       releaseMutationLocks(transaction, lockRefs);
       // 삭제로 한도가 풀려 형제의 bonusHours가 복원되면 그 형제의 달도 무효화해야 한다.
       siblingBonusUpdates.forEach(({ schedule }) => deletedDates.push(schedule.date));
-      queueReportSourceBumps(transaction, db, "schedules", monthKeysFromDates(deletedDates), now);
+      queueScheduleMonthGateBumps(transaction, db, bumpSources, now);
       queueReportSourceBumps(transaction, db, "schedulesWorker", workerSourceKeys, now);
       queueReportSourceBumps(transaction, db, "schedulesClient", clientSourceKeys, now);
       queueScheduleVersionBumps(transaction, db, bumpSources, now);
