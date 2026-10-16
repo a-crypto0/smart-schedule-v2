@@ -1,5 +1,5 @@
-// src/features/dashboard/components/FirestoreUsageCard.tsx
-// 관리자 홈 — 오늘(한도 하루 기준) Firestore 읽기량. 무료 한도 50,000 대비 얼마나 썼는지,
+// src/features/dashboard/FirestoreUsageCard.tsx
+// 운영 관리 › 시스템 › 데이터 — 오늘(한도 하루 기준) Firestore 읽기량. 무료 한도 50,000 대비 얼마나 썼는지,
 // 언제 풀리는지, 어느 시간에 몰렸는지를 보여준다. 시간대 막대는 원인 추적용이다
 // (몇 분 사이에 튀었으면 단발 대형 조회, 업무 시간 내내 올랐으면 반복 요청).
 "use client";

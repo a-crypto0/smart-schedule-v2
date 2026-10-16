@@ -232,7 +232,7 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
       </GroupSection>
 
       <GroupSection label="시스템">
-        <OverviewCard label="데이터" hint="초기화·백업" onClick={() => onNavigate("data")} />
+        <OverviewCard label="데이터" hint="읽기량·초기화·백업" onClick={() => onNavigate("data")} />
         <OverviewCard label="감사 로그" hint="서버 작업 기록" onClick={() => onNavigate("audit")} />
       </GroupSection>
     </div>

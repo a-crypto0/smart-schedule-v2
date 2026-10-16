@@ -1,5 +1,5 @@
 // src/services/firestore-usage.service.ts
-// 관리자 홈 "오늘 읽기량" 카드 — 서버가 Cloud Monitoring에서 받은 오늘의 Firestore 사용량.
+// "오늘 읽기량" 카드(운영 관리 › 시스템 › 데이터) — 서버가 Cloud Monitoring에서 받은 오늘의 Firestore 사용량.
 import type { FirestoreUsageResponse } from "@/domain/shared/firestoreQuota";
 import { getRequiredIdToken } from "./api-client";
 

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
+import { FirestoreUsageCard } from "@/features/dashboard/FirestoreUsageCard";
 import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, RESET_COLLECTION_LABELS } from "@/domain/admin/dataReset";
 import { resetApplicationData } from "@/services/settings.service";
 import toast from "react-hot-toast";
@@ -33,8 +34,11 @@ export function DataResetPanel() {
       {/* Header */}
       <SettingsPanelHeader
         title="데이터 관리"
-        description="시스템 데이터를 초기화합니다"
+        description="오늘 Firebase 읽기량을 확인하고 시스템 데이터를 초기화합니다"
       />
+
+      {/* 오늘 읽기량 — 무료 한도 50,000 대비, Cloud Monitoring 기준 */}
+      <FirestoreUsageCard />
 
       {/* Warning Card */}
       <div className="bg-destructive/5 border border-destructive/20 rounded-xl p-5">
