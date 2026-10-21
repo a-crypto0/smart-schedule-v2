@@ -1,9 +1,10 @@
 // src/features/dashboard/components/PendingApprovalsCard.tsx
 // 관리자 대시보드 알림 — 가입 승인 대기자가 있으면 카드로 노출한다.
-// 설정→계정 탭을 열어야만 발견되던 사각지대를 해소한다. 대기 0명이면 아무것도 렌더하지 않는다.
+// 지원인력·계정 화면을 열어야만 발견되던 사각지대를 해소한다. 대기 0명이면 아무것도 렌더하지 않는다.
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { settingsHref } from "@/features/settings/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { subscribePendingApprovalUsers } from "@/services/settings.service";
 import type { AppUser } from "@/types";
@@ -26,10 +27,7 @@ export function PendingApprovalsCard() {
 
   return (
     <Link
-      href="/settings"
-      onClick={() => {
-        try { localStorage.setItem("settingsTab", "accounts"); } catch { /* storage 불가 환경 무시 */ }
-      }}
+      href={settingsHref("accounts")}
       className="flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3.5 hover:border-amber-400 transition-colors"
     >
       <div className="flex items-center gap-3 min-w-0">

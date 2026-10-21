@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-10-16 (현황 이월 증분 재계산 · 달력 브라우저 캐시 · 마이그레이션 무효화)
+> 마지막 업데이트: 2026-10-21 (화면 배치 개편 — 한 겹 메뉴·근무표 상단 목적별 정리·홈 바로 가기)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -50,8 +50,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-10-16): lint · tsc · vitest **138 files / 1303 tests** · build · diff check, 그리고 에뮬레이터
-테스트 3종(test:rules **44** · test:integration **29** · test:e2e:emulator **10**)까지 로컬 통과.
+최신 검증(2026-10-21): lint · tsc · vitest **144 files / 1338 tests** · build · diff check, 그리고 에뮬레이터
+테스트 3종(test:rules **44** · test:integration **29** · test:e2e:emulator **11**)까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
@@ -78,10 +78,21 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 **모바일(md 미만)은 "근무 일정 읽기" 화면입니다.** 전용 라우트도 `isMobile` 플래그도 없고,
 분기는 Tailwind `md:` 클래스와 `useCalendarPreferences`의 `window.matchMedia` 둘뿐입니다
 (레이아웃은 클래스로, 저장값 없을 때의 기본값만 matchMedia로 — 하이드레이션 불일치를 피합니다).
-달력 상단은 접히지 않는 한 줄(연월·오늘·보기 방식·더보기)이고 근무 추가·현황·실행 취소는
-`더보기` 안에 있습니다. 일괄 작업(패턴·지난달 복사·자동 생성·바우처 제안·복사/범위 선택·
-가져오기·시나리오·이달 삭제)은 모바일에서 감춥니다 — 좁은 화면에서는 여러 건을 한 번에
-바꾸고도 결과를 확인할 수 없습니다. 데스크톱은 전 기능 그대로입니다.
+근무표 상단은 접히지 않는 한 줄(연월·보기 방식·더보기)이고 오늘로·근무 추가·현황·실행 취소·
+인쇄·엑셀 저장은 `더보기` 안에 있습니다. 일괄 작업(이달 채우기·끌기 복사/범위 선택·시나리오·
+이달 삭제)·빈 달 안내·날짜 칸 `+`·홈 바로 가기는 모바일에서 감춥니다 — 좁은 화면에서는 여러 건을
+한 번에 바꾸고도 결과를 확인할 수 없습니다. 데스크톱은 전 기능 그대로입니다.
+
+**화면 배치(데스크톱)** — 기능을 "어디 있는지 이름으로 알 수 있고 한두 번에" 닿게 둔다.
+- 왼쪽 메뉴는 **한 겹**이다: 홈·근무표 아래에 관리 화면을 사람 / 근무 기준 / 정산 / 시스템 묶음으로
+  바로 늘어놓는다(`features/app-shell/navigation.ts`, 목록의 정본은 `features/settings/navigation.ts`).
+  관리 화면은 **화면마다 주소**(`/settings/{화면}`)이고 두 번째 메뉴가 없다. 다른 곳에서 관리 화면으로
+  보낼 때는 `settingsHref(key)`를 쓴다(localStorage로 탭을 미리 심던 우회는 없앴다).
+- 이름은 한 곳에 하나: 근무표(통합 달력·달력 아님), 관리(모바일 탭), 근무 불가(가용성 아님), 변경 이력(감사 아님).
+- 근무표 상단은 목적별이다: `이달 채우기 ▾`(여러 건을 만드는 5종) · 끌기 `옮기기|복사`·`범위 선택`
+  토글(상태가 늘 보이게 메뉴 밖에) · 인쇄(마지막 형식으로 바로, ▾에서 형식) · `⋯`(시나리오·이달 삭제만) · 현황.
+- 근무표는 주소 `?open=add|summary|worker-schedule`로 해당 창을 연 채 시작한다(홈 바로 가기·대상자 카드).
+  만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 
 이 규칙은 문서가 아니라 **테스트가 강제**합니다 —
 `src/architecture/architecture-boundaries.test.ts`(13개 규칙). 순환 참조 0건,
@@ -117,7 +128,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
 | `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화 |
-| `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 운영 관리 › 시스템 › 데이터 카드용, 인스턴스 1분 캐시 |
+| `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.
 
@@ -272,9 +283,10 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **달력 "화면 필터"는 대상자·지원인력·바우처 3축**이고, 이 셋이 정한 목록(`filteredSchedules`)을
   인쇄·CSV·이달 삭제·시나리오 복제·지난달 복사가 **그대로** 씁니다. 필터 축을 늘릴 때 이 다섯
   소비처를 함께 고치지 않으면 **화면에 없는 근무가 지워지거나 복사됩니다**. 할 일·주거코치
-  근무에는 바우처 축이 없어 레이어 토글이 맡습니다.
-  ⚠️ 필터 줄의 **"팀"은 4번째 축이 아니라 대상자 선택기**입니다 — 고르면 그 팀의 대상자로
-  `filterClients`를 채우고, 체크 상태는 저장하지 않고 현재 대상자 선택에서 파생합니다
+  근무에는 바우처 축이 없어 레이어 토글이 맡습니다. 빈 달 안내(`EmptyMonthBanner`)가 일부 대상자만
+  비었을 때 먼저 대상자 선택을 좁히는 것도 같은 이유다 — 지난달 복사·패턴 적용은 선택한 대상자 전부를 대상으로 한다.
+  ⚠️ **"팀"은 4번째 축이 아니라 대상자 선택기**입니다 — 대상자 드롭다운 위의 "팀으로 한 번에"
+  단추이고, 고르면 그 팀의 대상자로 `filterClients`를 채우며, 눌림 상태는 저장하지 않고 현재 대상자 선택에서 파생합니다
   (`helpers/teamGroups.ts`의 `clientIdsForTeams`/`fullySelectedTeamNames`). 그래서 위 다섯
   소비처가 여전히 대상자 목록 하나만 보면 됩니다. 축을 늘리고 싶어지면 이 방식을 먼저 보세요.
 - **기관 서비스(주간활동·데이케어)는 한 인력이 여러 대상자를 동시에 담당**합니다
@@ -300,7 +312,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 ## 배포 시 주의
 
-- **"오늘 Firestore 읽기" 카드**(운영 관리 › 시스템 › 데이터)는 Firebase Admin 서비스 계정(`FIREBASE_SERVICE_ACCOUNT_KEY`의
+- **"오늘 Firestore 읽기" 카드**(관리 › 시스템 › 데이터 `/settings/data`)는 Firebase Admin 서비스 계정(`FIREBASE_SERVICE_ACCOUNT_KEY`의
   `client_email`)에 **Monitoring 뷰어**(`roles/monitoring.viewer`) 역할이 있어야 숫자를 띄웁니다.
   없으면 카드가 역할 추가 안내만 보여주고 다른 화면에는 영향이 없습니다. 에뮬레이터에서는 카드를 숨깁니다.
 - **`GEMINI_API_KEY`는 선택**입니다. 없으면 AI 근무표 조정·근무 불가 해석 입력창이 숨겨질 뿐,

@@ -215,7 +215,7 @@ export function WorkerAvailabilityPanel() {
   return (
     <div className="space-y-4">
       <SettingsPanelHeader
-        title="지원인력 가용성"
+        title="근무 불가·가능 시간"
         description="근무표를 짤 때 피해야 할 날과, 매달 반복되는 근무 가능 시간대를 기록합니다."
         actions={
           <div className="flex items-center gap-1">

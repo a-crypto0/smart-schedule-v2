@@ -38,6 +38,8 @@ interface Props {
   onTodoClick: (t: Todo) => void;
   onTodoToggle: (id: string, isDone: boolean) => void;
   onCoachShiftClick: (s: HouseCoachShift) => void;
+  /** 주면 날짜 머리글에 "+" 버튼을 둔다 — 메뉴를 거치지 않고 바로 그 날 근무 추가 창을 연다(데스크톱). */
+  onQuickAdd?: (date: string) => void;
 }
 
 function DraggableCard({
@@ -79,7 +81,7 @@ export const CalendarCell = memo(function CalendarCell({
   schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
   adjustedScheduleIds, todoColorByClient = true, todoClientColorMap, onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
-  coachReadOnly = false, isSelected = false, selectedScheduleIds,
+  coachReadOnly = false, isSelected = false, selectedScheduleIds, onQuickAdd,
 }: Props) {
   const dayOfWeek = new Date(date + "T00:00:00").getDay();
   const { setNodeRef, isOver } = useDroppable({ id: `cell-${date}`, data: { date }, disabled: readOnly });
@@ -97,7 +99,7 @@ export const CalendarCell = memo(function CalendarCell({
       onClick={isCurrentMonth ? (e) => onDateClick(date, e.clientX, e.clientY, { shiftKey: e.shiftKey }) : undefined}
       aria-selected={isCurrentMonth ? isSelected : undefined}
       className={`
-        calendar-cell p-1 flex flex-col cursor-pointer
+        calendar-cell group p-1 flex flex-col cursor-pointer
         ${isOver ? "!bg-primary/15 ring-2 ring-inset ring-primary/40" : ""}
         ${isSelected ? "!bg-accent ring-2 ring-inset ring-primary" : ""}
         ${!isCurrentMonth ? "is-other-month" : ""}
@@ -123,6 +125,20 @@ export const CalendarCell = memo(function CalendarCell({
         >
           {dayNumber}
         </span>
+        {/* 마우스를 올리면(또는 키보드로 오면) 보인다. 칸을 누르면 지금처럼 근무·할 일·주거코치
+            메뉴가 뜨고, 이 버튼은 그중 가장 많이 쓰는 근무 추가로 곧장 간다. 접근성 이름에
+            "근무 추가"를 그대로 쓰지 않는 것은 툴바의 같은 이름 버튼과 구분하기 위해서다. */}
+        {onQuickAdd && isCurrentMonth && !readOnly && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onQuickAdd(date); }}
+            aria-label={`${Number(date.slice(5, 7))}월 ${dayNumber}일에 근무 넣기`}
+            title="이 날 근무 추가"
+            className="no-print hidden h-6 items-center rounded-md border border-primary/40 bg-card px-1.5 text-xs font-bold text-primary opacity-0 transition-opacity hover:bg-primary hover:text-primary-foreground focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100 md:inline-flex"
+          >
+            +
+          </button>
+        )}
       </div>
 
       {/* Content - auto height. 지난/다음 달 셀은 날짜만 흐리게 표시하고

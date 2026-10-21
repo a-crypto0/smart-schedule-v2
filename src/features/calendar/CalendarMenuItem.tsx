@@ -6,6 +6,7 @@ export function CalendarMenuItem({
   icon,
   destructive = false,
   active = false,
+  activeLabel = "켜짐",
   className = "",
 }: {
   label: string;
@@ -13,6 +14,8 @@ export function CalendarMenuItem({
   icon: ReactNode;
   destructive?: boolean;
   active?: boolean;
+  /** 켜진 항목 옆 표시 — 스위치는 "켜짐", 기본 형식 같은 선택지는 "기본". */
+  activeLabel?: string;
   /** 반응형 표시 제어용(`md:hidden` / `hidden md:flex`). 래퍼 없이 걸기 위해 둔다. */
   className?: string;
 }) {
@@ -27,7 +30,7 @@ export function CalendarMenuItem({
     >
       <span className="shrink-0" aria-hidden>{icon}</span>
       <span className="flex-1">{label}</span>
-      {active && <span className="text-xs font-semibold text-primary">켜짐</span>}
+      {active && <span className="text-xs font-semibold text-primary">{activeLabel}</span>}
     </button>
   );
 }

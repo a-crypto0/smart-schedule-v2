@@ -21,7 +21,7 @@ describe("getBottomTabs", () => {
     expect(getBottomTabs(user(["coach"])).map((t) => t.href)).toEqual(["/dashboard", "/calendar"]);
   });
 
-  it("adds 설정 for staff and admin", () => {
+  it("adds 관리 for staff and admin", () => {
     expect(getBottomTabs(user(["staff"])).map((t) => t.href)).toEqual(["/dashboard", "/calendar", "/settings"]);
     expect(getBottomTabs(user(["admin"])).map((t) => t.href)).toEqual(["/dashboard", "/calendar", "/settings"]);
   });
@@ -29,6 +29,10 @@ describe("getBottomTabs", () => {
   it("uses role union for multi-role users", () => {
     expect(getBottomTabs(user(["worker", "staff"])).map((t) => t.href)).toContain("/settings");
     expect(getBottomTabs(user(["coach", "worker"])).map((t) => t.href)).not.toContain("/settings");
+  });
+
+  it("uses the same names as the desktop menu", () => {
+    expect(getBottomTabs(user(["staff"])).map((t) => t.label)).toEqual(["홈", "근무표", "관리"]);
   });
 
   it("returns base tabs for null user", () => {

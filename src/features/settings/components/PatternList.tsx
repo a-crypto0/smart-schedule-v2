@@ -173,7 +173,7 @@ export function PatternList() {
     <div className="space-y-6">
       {/* Header */}
       <SettingsPanelHeader
-        title="근무 패턴"
+        title="반복 패턴"
         description={`총 ${totalPatterns}개 패턴 (활성 ${activePatterns}개)`}
         actions={
           <Button size="sm" onClick={() => setEditTarget("new")}>

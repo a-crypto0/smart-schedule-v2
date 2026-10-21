@@ -10,7 +10,11 @@ import type { Client } from "@/types";
  * - 대상자명으로 검색하면 해당 대상자로 필터된 달력으로 이동한다.
  * - 날짜를 고르면 그 달/날짜의 달력으로 이동한다.
  */
-export function DashboardSearch({ clients }: { clients: Client[] }) {
+export function DashboardSearch({ clients, embedded = false }: {
+  clients: Client[];
+  /** 홈 머리줄(파란 띠) 안에 넣는다 — 카드 테두리를 빼고 글자를 밝은 색으로. */
+  embedded?: boolean;
+}) {
   const router = useRouter();
   const [date, setDate] = useState(() => format(new Date(), "yyyy-MM-dd"));
 
@@ -21,11 +25,11 @@ export function DashboardSearch({ clients }: { clients: Client[] }) {
   };
 
   return (
-    <div className="bg-card rounded-xl border border-border/60 p-4 shadow-sm">
+    <div className={embedded ? "" : "bg-card rounded-xl border border-border/60 p-4 shadow-sm"}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         {clients.length > 0 && (
           <div className="flex-1">
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5">대상자 검색</label>
+            <label className={`block text-xs font-medium mb-1.5 ${embedded ? "text-primary-foreground/85" : "text-muted-foreground"}`}>대상자 검색</label>
             <ClientSearchBox
               clients={clients}
               onSelect={(id) => { if (id) router.push(`/calendar?clients=${id}`); }}
@@ -35,7 +39,7 @@ export function DashboardSearch({ clients }: { clients: Client[] }) {
           </div>
         )}
         <form onSubmit={goDate} className="sm:w-auto">
-          <label htmlFor="dashboard-date-search" className="block text-xs font-medium text-muted-foreground mb-1.5">날짜로 이동</label>
+          <label htmlFor="dashboard-date-search" className={`block text-xs font-medium mb-1.5 ${embedded ? "text-primary-foreground/85" : "text-muted-foreground"}`}>날짜로 이동</label>
           <div className="flex gap-2">
             <input
               id="dashboard-date-search"
@@ -46,7 +50,7 @@ export function DashboardSearch({ clients }: { clients: Client[] }) {
             />
             <button
               type="submit"
-              className="h-11 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors whitespace-nowrap"
+              className={`h-11 px-4 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${embedded ? "bg-white text-primary hover:bg-white/90" : "bg-primary text-primary-foreground hover:bg-primary/90"}`}
             >
               이동
             </button>

@@ -17,8 +17,11 @@ const SAMPLE_SIZE: Record<FontScaleKey, string> = {
   xlarge: "text-xl",
 };
 
-/** vertical: 폭이 좁은 곳(접힌 사이드바 등)에서 3단계를 세로로 쌓는다. */
-export function FontSizeControl({ vertical = false }: { vertical?: boolean } = {}) {
+/**
+ * vertical: 폭이 좁은 곳(접힌 사이드바 등)에서 3단계를 세로로 쌓는다.
+ * compact: 이름 없이 크기가 다른 "가"만 보인다(이름은 접근성 이름·툴팁으로) — 메뉴가 긴 사이드바에서 높이를 아낀다.
+ */
+export function FontSizeControl({ vertical = false, compact = false }: { vertical?: boolean; compact?: boolean } = {}) {
   const [scale, setScale] = useState<FontScaleKey>("normal");
 
   // 부트스트랩 스크립트가 이미 적용한 dataset에서 동기화 (hydration-safe)
@@ -45,14 +48,16 @@ export function FontSizeControl({ vertical = false }: { vertical?: boolean } = {
           type="button"
           onClick={() => apply(key)}
           aria-pressed={scale === key}
-          className={`flex-1 min-h-[44px] rounded-lg border px-2 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors ${
+          aria-label={compact ? `글자 ${label}` : undefined}
+          title={compact ? label : undefined}
+          className={`flex-1 ${compact ? "min-h-9" : "min-h-[44px] py-1.5"} rounded-lg border px-2 flex flex-col items-center justify-center gap-0.5 transition-colors ${
             scale === key
               ? "border-primary bg-primary/10 text-primary"
               : "border-border bg-card text-muted-foreground hover:text-foreground hover:border-primary/40"
           }`}
         >
-          <span className={`${SAMPLE_SIZE[key]} font-bold leading-none`}>가</span>
-          <span className="text-xs font-medium">{label}</span>
+          <span className={`${SAMPLE_SIZE[key]} font-bold leading-none`} aria-hidden={compact || undefined}>가</span>
+          {!compact && <span className="text-xs font-medium">{label}</span>}
         </button>
       ))}
     </div>

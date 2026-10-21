@@ -45,8 +45,10 @@ test("관리자로 로그인하면 대시보드로 이동한다", async ({ page 
   const navigation = page.getByRole("navigation", { name: "주 메뉴" });
   await expect(page.getByText("스마트 근무표", { exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: /홈/ })).toHaveAttribute("aria-current", "page");
-  await expect(navigation.getByRole("link", { name: /통합 달력/ })).toBeVisible();
-  await expect(navigation.getByRole("link", { name: /운영 관리/ })).toBeVisible();
+  // 메뉴는 한 겹이다 — 관리 화면이 "운영 관리" 안이 아니라 여기 바로 나온다.
+  await expect(navigation.getByRole("link", { name: "근무표", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "대상자", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "급여", exact: true })).toHaveAttribute("href", "/settings/payroll");
   // 2026-07-16 재구조화로 인사말 헤딩(/님의 오늘/)이 "오늘의 운영 상태" 구성으로 대체됐다.
   await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
   await expectNoAppError(page);
@@ -84,14 +86,43 @@ test("달력이 렌더되고 월/목록/표 뷰를 전환할 수 있다", async 
   await expectNoAppError(page);
 });
 
-test("달력 툴바에서 인쇄·현황 등 컨트롤이 보인다", async ({ page }) => {
+test("근무표 상단에서 이달 채우기·인쇄·현황이 목적별로 보인다", async ({ page }) => {
   await login(page);
   await page.goto("/calendar", { waitUntil: "domcontentloaded" });
-  // 현황은 Tier1 상시 노출, 인쇄는 "더보기" 오버플로 메뉴로 이동 — 메뉴를 열면 보인다.
   await expect(page.getByRole("button", { name: "현황" })).toBeVisible();
-  await page.getByRole("button", { name: "더보기" }).click();
-  await expect(page.getByRole("menuitem", { name: "인쇄 · 현재 달력" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "인쇄 · 엑셀식 근무표" })).toBeVisible();
+
+  // 인쇄는 누르면 마지막 형식으로 바로, ▾에서 형식을 고른다.
+  await expect(page.getByRole("button", { name: "인쇄 · 현재 달력 인쇄" })).toBeVisible();
+  await page.getByRole("button", { name: "인쇄 형식 고르기" }).click();
+  await expect(page.getByRole("menuitem", { name: /현재 달력 인쇄/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /엑셀식 근무표 인쇄/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // 여러 건을 만드는 다섯 가지는 "이달 채우기" 한 곳에.
+  await page.getByRole("button", { name: "이달 채우기" }).click();
+  await expect(page.getByRole("menuitem", { name: /지난달 복사/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /자동 생성/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // 고른 대상자 중 이달 근무가 없는 대상자가 있으면 달력 위에 채우기 버튼을 낸다.
+  await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+  await expect(page.getByText(/근무가 아직 없습니다/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "지난달에서 복사" })).toBeVisible();
+
+  // 끌기 모드는 메뉴 속 스위치가 아니라 늘 보이는 토글이다.
+  await expect(page.getByRole("button", { name: "옮기기" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "복사", exact: true }).click();
+  await expect(page.getByRole("button", { name: "복사", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expectNoAppError(page);
+});
+
+test("홈 바로 가기 ‘근무 추가’는 입력 창이 열린 근무표로 간다", async ({ page }) => {
+  await login(page, "staff");
+  await page.getByRole("navigation", { name: "바로 가기" }).getByRole("link", { name: /근무 추가/ }).click();
+  await expect(page).toHaveURL(/\/calendar/);
+  await expect(page.getByLabel("지원인력", { exact: true })).toBeVisible();
+  // 연 뒤에는 주소에서 open을 지운다 — 새로고침해도 다시 열리지 않는다.
+  await expect(page).not.toHaveURL(/open=add/);
   await expectNoAppError(page);
 });
 
@@ -178,11 +209,14 @@ test("사회복지사도 담당 대상자의 근무를 저장할 수 있다", as
   await expectNoAppError(page);
 });
 
-test("설정 대상자 탭을 열면 대상자 목록(지연 로드)이 렌더된다", async ({ page }) => {
+test("관리 › 대상자를 열면 대상자 목록(지연 로드)이 렌더된다", async ({ page }) => {
   await login(page);
+  // 주소 없는 /settings는 역할의 첫 화면(관리자: 관리 개요) 주소로 바뀐다.
   await page.goto("/settings", { waitUntil: "domcontentloaded" });
-  // 대상자 탭 클릭 → 지연 로드된 ClientList가 헤더·시드 대상자를 렌더한다.
-  await page.getByRole("button", { name: "대상자", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/overview/);
+  // 왼쪽 메뉴의 대상자 → 화면마다 주소가 있다 → 지연 로드된 ClientList가 헤더·시드 대상자를 렌더한다.
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "대상자", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/clients/);
   // 지연 로드된 ClientList의 헤더가 뜨면 로드 성공.
   await expect(page.getByText("대상자 관리")).toBeVisible();
   await expect(page.getByPlaceholder("대상자 이름을 입력하세요")).toBeVisible();

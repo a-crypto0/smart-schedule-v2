@@ -5,12 +5,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BottomTabBar } from "@/components/layout/BottomTabBar";
-import { LogoutIcon } from "@/components/layout/NavIcons";
+import { CalendarIcon, HomeIcon, LogoutIcon } from "@/components/layout/NavIcons";
 import { Button } from "@/components/ui/Button";
 import { FontSizeControl } from "@/components/ui/FontSizeControl";
 import { FontSizeMenu } from "@/components/ui/FontSizeMenu";
 import { Modal } from "@/components/ui/Modal";
-import { APP_NAVIGATION, isNavigationActive } from "@/features/app-shell/navigation";
+import { buildNavigation, describeCurrentPage, isNavigationActive, type AppNavigationIcon } from "@/features/app-shell/navigation";
+import { SettingsIcon } from "@/features/settings/SettingsIcon";
 import { useAuth } from "@/lib/auth-context";
 
 function BrandMark() {
@@ -21,6 +22,12 @@ function BrandMark() {
       </svg>
     </div>
   );
+}
+
+function NavItemIcon({ icon, className }: { icon: AppNavigationIcon; className: string }) {
+  if (icon === "home") return <HomeIcon className={className} />;
+  if (icon === "calendar") return <CalendarIcon className={className} />;
+  return <SettingsIcon name={icon} className={className} />;
 }
 
 function AppShellLoading() {
@@ -65,8 +72,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (loading || !user || user.mustChangePassword) return <AppShellLoading />;
 
-  const navigation = APP_NAVIGATION.filter((item) => !item.requiresManagement || canManage);
-  const current = navigation.find((item) => isNavigationActive(pathname, item.href)) ?? navigation[0];
+  const navigation = buildNavigation({ canManage, admin: isAdmin() });
+  const current = describeCurrentPage(navigation, pathname);
 
   return (
     <div
@@ -91,7 +98,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </svg>
         </button>
 
-        <div className={clsx("flex h-24 items-center gap-3 overflow-hidden", sidebarCollapsed ? "justify-center px-3" : "px-6")}>
+        <div className={clsx("flex h-16 shrink-0 items-center gap-3 overflow-hidden", sidebarCollapsed ? "justify-center px-3" : "px-6")}>
           <BrandMark />
           <div className={clsx("min-w-0 whitespace-nowrap transition-opacity", sidebarCollapsed && "pointer-events-none w-0 opacity-0")}>
             <p className="font-bold tracking-[-0.02em] text-foreground">스마트 근무표</p>
@@ -99,47 +106,48 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <nav className={clsx("flex-1 space-y-2", sidebarCollapsed ? "px-2" : "px-3")} aria-label="주 메뉴">
-          {navigation.map(({ href, label, description, icon: Icon }) => {
-            const active = isNavigationActive(pathname, href);
-            return (
-              <Link
-                key={href}
-                href={href}
-                aria-current={active ? "page" : undefined}
-                aria-label={sidebarCollapsed ? `${label}: ${description}` : undefined}
-                title={sidebarCollapsed ? label : undefined}
-                className={clsx(
-                  "group flex items-center rounded-2xl border transition-colors",
-                  sidebarCollapsed ? "min-h-14 justify-center px-0" : "min-h-[4.25rem] gap-3 px-3.5",
-                  active
-                    ? "border-primary/15 bg-primary text-primary-foreground shadow-sm"
-                    : "border-transparent text-muted-foreground hover:border-border hover:bg-card hover:text-foreground",
-                )}
-              >
-                <span className={clsx("grid size-9 place-items-center rounded-xl", active ? "bg-white/15" : "bg-muted group-hover:bg-background")}>
-                  <Icon className="size-5" />
-                </span>
-                <span className={clsx("min-w-0 whitespace-nowrap transition-opacity", sidebarCollapsed && "pointer-events-none w-0 overflow-hidden opacity-0")}>
-                  <span className="block text-sm font-semibold">{label}</span>
-                  <span className={clsx("block truncate text-xs", active ? "text-primary-foreground/75" : "text-muted-foreground")}>{description}</span>
-                </span>
-              </Link>
-            );
-          })}
+        {/* 한 겹 메뉴 — 관리 화면까지 여기서 바로 간다. 관리자는 항목이 많아 낮은 화면에서는
+            이 영역만 세로로 스크롤되고, 아래 이름 카드는 그대로 보인다. */}
+        {/* scroll-shadow-y — 낮은 화면에서 아래에 메뉴가 더 있다는 것을 그림자로 알린다. */}
+        <nav className={clsx("scroll-shadow-y min-h-0 flex-1 overflow-y-auto pb-2 custom-scrollbar", sidebarCollapsed ? "px-2" : "px-3")} aria-label="주 메뉴">
+          {navigation.map((section, sectionIndex) => (
+            <div key={section.label ?? "primary"} className={clsx(sectionIndex > 0 && (sidebarCollapsed ? "mt-2 border-t border-border/80 pt-2" : "mt-2.5"))}>
+              {section.label && !sidebarCollapsed && (
+                <p className="px-3 pb-0.5 text-xs font-bold tracking-[0.08em] text-muted-foreground">{section.label}</p>
+              )}
+              <div className="space-y-0.5">
+                {section.items.map(({ href, label, icon }) => {
+                  const active = isNavigationActive(pathname, href);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      aria-current={active ? "page" : undefined}
+                      aria-label={sidebarCollapsed ? label : undefined}
+                      title={sidebarCollapsed ? label : undefined}
+                      className={clsx(
+                        "flex items-center rounded-xl text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        section.label === null ? "min-h-11" : "min-h-9",
+                        sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3",
+                        active
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:bg-card hover:text-foreground",
+                      )}
+                    >
+                      <NavItemIcon icon={icon} className={section.label === null ? "size-5 shrink-0" : "size-[1.125rem] shrink-0"} />
+                      <span className={clsx("min-w-0 truncate", sidebarCollapsed && "sr-only")}>{label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        {/* 글자 크기 — 이름/로그아웃 카드와 같은 크기의 형제 카드로 그 위에 둔다.
-            팝오버(FontSizeMenu)는 사이드바 최하단에서 아래로 열려 화면 밖으로 잘렸으므로
-            여기서는 인라인 컨트롤을 그대로 노출한다. */}
-        <div className={clsx("rounded-2xl border border-border/80 bg-card shadow-sm", sidebarCollapsed ? "m-2 p-2" : "m-3 p-3")}>
-          {!sidebarCollapsed && (
-            <p className="mb-2 text-xs font-semibold text-muted-foreground">화면 글자 크기</p>
-          )}
-          <FontSizeControl vertical={sidebarCollapsed} />
-        </div>
-
-        <div className={clsx("rounded-2xl border border-border/80 bg-card shadow-sm", sidebarCollapsed ? "mx-2 mb-2 p-2" : "mx-3 mb-3 p-3")}>
+        {/* 이름·글자 크기·로그아웃을 카드 하나로 — 메뉴가 길어진 만큼 아래 공간을 아낀다.
+            글자 크기는 팝오버(FontSizeMenu)로 두면 사이드바 최하단에서 화면 밖으로 잘려
+            인라인 컨트롤을 그대로 노출한다. */}
+        <div className={clsx("shrink-0 rounded-2xl border border-border/80 bg-card shadow-sm", sidebarCollapsed ? "m-2 p-2" : "mx-3 mb-3 mt-1 p-3")}>
           <div className={clsx("flex items-center", sidebarCollapsed ? "flex-col gap-2" : "gap-3")}>
             <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent font-bold text-accent-foreground">
               {user.name.charAt(0)}
@@ -148,20 +156,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
               <p className="truncate text-xs text-muted-foreground">{current.label} 이용 중</p>
             </div>
+            <button
+              type="button"
+              onClick={() => setConfirmLogout(true)}
+              aria-label="로그아웃"
+              title="로그아웃"
+              className="grid size-10 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <LogoutIcon className="size-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setConfirmLogout(true)}
-            aria-label={sidebarCollapsed ? "로그아웃" : undefined}
-            title={sidebarCollapsed ? "로그아웃" : undefined}
-            className={clsx(
-              "flex min-h-10 w-full items-center justify-center rounded-xl text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              sidebarCollapsed ? "mt-2" : "mt-3 gap-2",
-            )}
-          >
-            <LogoutIcon className="size-4" />
-            {!sidebarCollapsed && "로그아웃"}
-          </button>
+          <div className={clsx("mt-2.5", !sidebarCollapsed && "flex items-center gap-2")}>
+            {!sidebarCollapsed && <p className="shrink-0 text-xs font-semibold text-muted-foreground">글자 크기</p>}
+            <div className="min-w-0 flex-1"><FontSizeControl vertical={sidebarCollapsed} compact /></div>
+          </div>
         </div>
       </aside>
 

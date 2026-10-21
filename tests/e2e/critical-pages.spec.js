@@ -23,7 +23,8 @@ test("calendar view controls and settings tabs are reachable after optional logi
   await page.getByRole("button", { name: "월" }).click();
   await expectNoAppShellBreakage(page, errors);
 
+  // 관리 화면은 왼쪽 메뉴의 링크다(화면마다 `/settings/{화면}` 주소).
   await page.goto("/settings", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: /계정|대상자|패턴/ }).first().click();
+  await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: /지원인력·계정|대상자|반복 패턴/ }).first().click();
   await expectNoAppShellBreakage(page, errors);
 });

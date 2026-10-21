@@ -104,7 +104,7 @@ export function CalendarBulkPanels({
       )}
       {drawers.voucherFill && canWriteSelectedClient && (
         <>
-          <PanelBackdrop label="바우처 제안 패널 닫기" onClick={() => onCloseDrawer("voucherFill")} />
+          <PanelBackdrop label="바우처 조정 제안 패널 닫기" onClick={() => onCloseDrawer("voucherFill")} />
           <VoucherAutoFillPanel year={year} month={month} holidaySet={holidaySet} holidays={holidays} clients={clients} selectedClientIds={selectedClientIds} currentSchedules={schedules} historicalSchedules={historicalSchedules} historicalLoading={historicalLoading} historicalLoadFailed={historicalLoadFailed} patterns={patterns} onOpenAutoRoster={onOpenAutoRoster} onClose={() => onCloseDrawer("voucherFill")} />
         </>
       )}

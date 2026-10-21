@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // src/features/settings/components/DataResetPanel.test.tsx
-// 운영 관리 › 시스템 › 데이터 — 오늘 읽기량 카드를 초기화 영역 위에 함께 보여준다.
+// 관리 › 시스템 › 데이터 `/settings/data` — 오늘 읽기량 카드를 초기화 영역 위에 함께 보여준다.
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 

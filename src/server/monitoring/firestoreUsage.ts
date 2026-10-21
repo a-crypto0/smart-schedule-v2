@@ -1,5 +1,5 @@
 // src/server/monitoring/firestoreUsage.ts
-// "오늘 읽기량" 카드(운영 관리 › 시스템 › 데이터)의 데이터 — Cloud Monitoring에서 Firestore 읽기·쓰기 수를 받는다.
+// "오늘 읽기량" 카드(관리 › 시스템 › 데이터 `/settings/data`)의 데이터 — Cloud Monitoring에서 Firestore 읽기·쓰기 수를 받는다.
 //
 // Firestore를 읽어서 세지 않는다(세는 것 자체가 읽기다). Firebase 콘솔 사용량 탭과 같은 출처인
 // Cloud Monitoring 지표를 Admin SDK 서비스 계정 토큰으로 조회하므로 Firestore 한도를 쓰지 않는다.
