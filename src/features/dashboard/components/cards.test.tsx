@@ -31,3 +31,16 @@ describe("ClientCard — 오늘 시간 표시", () => {
     expect(screen.queryByText(/^오늘 /)).toBeNull();
   });
 });
+
+describe("ClientCard — 근무표·현황 버튼", () => {
+  it("사회복지사·관리자 홈에서는 현황이 현황 패널을 연 채로 근무표에 간다", () => {
+    render(<ClientCard client={client} todayHours={0} upcomingCount={0} showActions />);
+    expect(screen.getByRole("link", { name: "김대상 근무표" }).getAttribute("href")).toBe("/calendar?clients=c1");
+    expect(screen.getByRole("link", { name: "김대상 현황" }).getAttribute("href")).toBe("/calendar?clients=c1&open=summary");
+  });
+
+  it("지원인력 홈에서는 카드 전체가 근무표 링크 하나다", () => {
+    render(<ClientCard client={client} todayHours={0} upcomingCount={0} />);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+});

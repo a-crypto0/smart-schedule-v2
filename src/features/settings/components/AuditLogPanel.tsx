@@ -40,7 +40,7 @@ export function AuditLogPanel() {
   return (
     <div className="space-y-5">
       <SettingsPanelHeader
-        title="감사 로그"
+        title="변경 이력"
         description="최근 서버 작업 기록을 확인합니다 (최근 100건)"
       />
 
@@ -51,7 +51,7 @@ export function AuditLogPanel() {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="이름·내용으로 검색"
           className="settings-input sm:flex-1"
-          aria-label="감사 로그 검색"
+          aria-label="변경 이력 검색"
         />
         <select
           value={actionFilter}
@@ -73,7 +73,7 @@ export function AuditLogPanel() {
       <div className="border border-border rounded-xl overflow-hidden">
         {filtered.length === 0 ? (
           <div className="p-8 text-center text-sm text-muted-foreground">
-            {logs.length === 0 ? "표시할 감사 로그가 없습니다." : "조건에 맞는 기록이 없습니다."}
+            {logs.length === 0 ? "표시할 변경 이력이 없습니다." : "조건에 맞는 기록이 없습니다."}
           </div>
         ) : (
           <div className="divide-y divide-border">

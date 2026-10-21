@@ -64,12 +64,12 @@
 
 | 모듈 | 담당(현 위치) | 상태 |
 | --- | --- | --- |
-| `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 사이드바, 모바일 앱 바, 인증·로그아웃 경계 | 신규 운영 |
+| `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 **한 겹** 사이드바(홈·근무표 + 관리 화면 묶음: 사람·근무 기준·정산·시스템, `buildNavigation`), 모바일 앱 바, 인증·로그아웃 경계 | 신규 운영 |
 | `feature-access` | `features/access/*` — 로그인·가입·초기 설정·비밀번호 변경·약관 | 이주 완료 |
 | `feature-coach` | `features/coach/HouseCoachModal.tsx` — 달력·설정이 공유하는 주거코치 편집 유스케이스 | 이주 완료 |
-| `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 615줄) + 훅 10개(`useCalendarData`·`useCalendarViewModel`·`useCalendarPanels`·`useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`) + 뷰·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·범례(`ServiceLegend`/`WorkerLegend`)·모달(`CalendarEditModals`). 화면 필터는 대상자·지원인력·**바우처** 3축이며 인쇄·CSV·이달 삭제·시나리오 복제·지난달 복사가 같은 값을 본다. **팀**은 축이 아니라 대상자 선택을 채우는 선택기다. 모바일은 상단을 한 줄로 접고 근무 추가·현황·일괄 작업을 `더보기`로 내린다 | 분해 완료 |
-| `feature-dashboard` | `features/dashboard/useDashboardOverview.ts` — 구독·권한 범위·운영 집계 + 대시보드 워크스페이스. 관리자 "오늘 읽기량" 카드는 `useFirestoreUsage` + `FirestoreUsageCard.tsx`(진입 1회·새로고침 버튼만 — 포커스 재요청 없음) — 홈이 아니라 운영 관리 › 시스템 › 데이터(`DataResetPanel`)에 둔다 | 조회 모델 분리 완료 |
-| `feature-settings` | `features/settings/*` — 탭 계약·아이콘·지연 패널 레지스트리·권한 워크스페이스 | 라우트 분리 완료 |
+| `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 615줄) + 훅 10개(`useCalendarData`·`useCalendarViewModel`·`useCalendarPanels`·`useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`) + 뷰·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·범례(`ServiceLegend`/`WorkerLegend`)·모달(`CalendarEditModals`). 화면 필터는 대상자·지원인력·**바우처** 3축이며 인쇄·CSV·이달 삭제·시나리오 복제·지난달 복사가 같은 값을 본다. **팀**은 축이 아니라 대상자 선택을 채우는 선택기다. 데스크톱 상단은 `이달 채우기 ▾`(일괄 생성 5종)·끌기/범위 선택 토글·인쇄(마지막 형식)·`⋯`(시나리오·이달 삭제)로 나뉜다(`CalendarCommandBar` + `CalendarCommandMenus`). 팀은 대상자 드롭다운 위의 단추. 빈 달 안내(`EmptyMonthBanner`)·날짜 칸 `+`. 홈에서 `?open=add|summary|worker-schedule`로 창을 연 채 시작한다(공개 모듈 `calendarLaunch.ts`). 모바일은 상단을 한 줄로 접고 근무 추가·현황을 `더보기`로 내리며 일괄 작업은 두지 않는다 | 분해 완료 |
+| `feature-dashboard` | `features/dashboard/useDashboardOverview.ts` — 구독·권한 범위·운영 집계 + 대시보드 워크스페이스. 관리자 "오늘 읽기량" 카드는 `useFirestoreUsage` + `FirestoreUsageCard.tsx`(진입 1회·새로고침 버튼만 — 포커스 재요청 없음) — 홈이 아니라 관리 › 시스템 › 데이터 `/settings/data`(`DataResetPanel`)에 둔다 | 조회 모델 분리 완료 |
+| `feature-settings` | `features/settings/*` — 관리 화면 목록·묶음의 정본(`navigation.ts`)·아이콘·지연 패널 레지스트리·권한 워크스페이스. 화면마다 주소 `/settings/{화면}`(`app/(main)/settings/[tab]`), 두 번째 메뉴 없음 | 라우트 분리 완료 |
 | `feature-clients` | `features/settings/components/ClientList.tsx` + `client/`(표시·편집·한도 편집·담당자 선택 `AssignedStaffPicker`) + `useClientCsvImport` | 분해 완료 |
 | `feature-accounts` | `features/settings/components/AccountList.tsx` + `account/useAccountManagement.ts` + 행·편집 모달 | 분해 완료 |
 | `feature-payroll` `feature-coach-roster` | `features/settings/components/*` | 운영 |

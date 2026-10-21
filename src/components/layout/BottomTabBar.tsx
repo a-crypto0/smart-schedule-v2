@@ -27,7 +27,8 @@ export function BottomTabBar() {
       <div className="flex h-16">
         {tabs.map(({ href, label }) => {
           const Icon = TAB_ICONS[href] ?? HomeIcon;
-          const isActive = pathname === href;
+          // 관리 화면은 `/settings/{화면}`이라 앞부분 일치로 판정한다.
+          const isActive = pathname === href || pathname.startsWith(`${href}/`);
           return (
             <Link
               key={href}

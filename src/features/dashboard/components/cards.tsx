@@ -2,61 +2,81 @@
 // DashboardView에서 분리한 카드 소품(대상자/근무/할일/스탯). 순수 표시. 동작 불변.
 "use client";
 import Link from "next/link";
+import { calendarHref } from "@/features/calendar/calendarLaunch";
 import { SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
 import { getCalendarDisplayHours, roundHoursToOneDecimal } from "@/domain/schedule/workCalculation";
 import type React from "react";
 import type { Client, Schedule, Todo, Worker } from "@/types";
 
-export function ClientCard({ client, todayHours, upcomingCount, compact = false }: { client: Client; todayHours: number; upcomingCount: number; compact?: boolean }) {
+export function ClientCard({ client, todayHours, upcomingCount, compact = false, showActions = false }: {
+  client: Client;
+  todayHours: number;
+  upcomingCount: number;
+  compact?: boolean;
+  /** 사회복지사·관리자 홈 — 카드 아래에 [근무표] [현황]을 둔다. 현황은 근무표에 현황 패널이 열린 채로 간다. */
+  showActions?: boolean;
+}) {
   const services = Object.keys(client.serviceLimits ?? {});
-  return (
-    <Link
-      href={`/calendar?clients=${client.id}`}
-      className={`group block bg-card rounded-xl border border-border shadow-sm hover:shadow-md hover:border-primary/30 transition-shadow duration-200 ${compact ? "p-3" : "p-5"}`}
-    >
-      <div>
-        <div className={`flex items-start justify-between ${compact ? "mb-2" : "mb-3"}`}>
-          <h3 className={`font-bold text-foreground truncate flex-1 ${compact ? "text-sm" : "text-lg"}`}>{client.name}</h3>
-          <div className="flex items-center gap-1 ml-2">
-            <svg className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </div>
-        </div>
-
-        {services.length > 0 ? (
-          <div className={`flex flex-wrap gap-1 ${compact ? "mb-2" : "mb-4"}`}>
-            {services.map((s) => (
-              <span
-                key={s}
-                className={`font-medium shadow-sm ${compact ? "text-[11px] px-1.5 py-0.5 rounded" : "text-xs px-2.5 py-1 rounded-full"} ${(SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE).badge}`}
-              >
-                {s}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <span className={`text-xs text-muted-foreground block ${compact ? "mb-2" : "mb-4"}`}>서비스 미등록</span>
-        )}
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {todayHours > 0 && (
-            <div className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-              <span>오늘 {roundHoursToOneDecimal(todayHours)}h</span>
-            </div>
-          )}
-          {upcomingCount > 0 && (
-            <div className="flex items-center gap-1">
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-              <span>이번 주 {upcomingCount}건</span>
-            </div>
-          )}
+  const calendarLink = calendarHref({ clients: [client.id] });
+  const cardClass = `group block bg-card rounded-xl border border-border shadow-sm hover:shadow-md hover:border-primary/30 transition-shadow duration-200 ${compact ? "p-3" : "p-5"}`;
+  const body = (
+    <div>
+      <div className={`flex items-start justify-between ${compact ? "mb-2" : "mb-3"}`}>
+        <h3 className={`font-bold text-foreground truncate flex-1 ${compact ? "text-sm" : "text-lg"}`}>{client.name}</h3>
+        <div className="flex items-center gap-1 ml-2">
+          <svg className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
         </div>
       </div>
-    </Link>
+
+      {services.length > 0 ? (
+        <div className={`flex flex-wrap gap-1 ${compact ? "mb-2" : "mb-4"}`}>
+          {services.map((s) => (
+            <span
+              key={s}
+              className={`font-medium shadow-sm ${compact ? "text-[11px] px-1.5 py-0.5 rounded" : "text-xs px-2.5 py-1 rounded-full"} ${(SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE).badge}`}
+            >
+              {s}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <span className={`text-xs text-muted-foreground block ${compact ? "mb-2" : "mb-4"}`}>서비스 미등록</span>
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        {todayHours > 0 && (
+          <div className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+            <span>오늘 {roundHoursToOneDecimal(todayHours)}h</span>
+          </div>
+        )}
+        {upcomingCount > 0 && (
+          <div className="flex items-center gap-1">
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span>이번 주 {upcomingCount}건</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  if (!showActions) return <Link href={calendarLink} className={cardClass}>{body}</Link>;
+  return (
+    <div className={cardClass}>
+      <Link href={calendarLink} className="block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">{body}</Link>
+      <div className="mt-2 grid grid-cols-2 gap-1.5">
+        <Link href={calendarLink} aria-label={`${client.name} 근무표`} className="flex min-h-9 items-center justify-center rounded-lg border border-border text-xs font-semibold text-foreground transition-colors hover:bg-muted">
+          근무표
+        </Link>
+        <Link href={calendarHref({ clients: [client.id], action: "summary" })} aria-label={`${client.name} 현황`} className="flex min-h-9 items-center justify-center rounded-lg bg-secondary text-xs font-semibold text-foreground transition-colors hover:bg-secondary/70">
+          현황
+        </Link>
+      </div>
+    </div>
   );
 }
 

@@ -231,7 +231,7 @@ export function AutoRosterPanel(props: Props) {
           </p>
         )}
         {historicalLoading && <p className="text-xs text-muted-foreground" role="status">월 배정 이력을 불러오는 중입니다…</p>}
-        {targetClients.length === 0 && <p className="text-xs text-muted-foreground">먼저 달력에서 대상자를 선택해주세요.</p>}
+        {targetClients.length === 0 && <p className="text-xs text-muted-foreground">먼저 근무표에서 대상자를 선택해주세요.</p>}
 
         <AiRosterRequestBox
           year={year} month={month} clients={targetClients} workers={aiWorkers} relevantWorkerIds={relevantWorkerIds} contextKey={contextKey}

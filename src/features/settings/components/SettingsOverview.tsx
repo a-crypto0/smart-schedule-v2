@@ -167,7 +167,7 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="text-lg font-semibold text-foreground">개요</h3>
+        <h3 className="text-lg font-semibold text-foreground">한눈에 보기</h3>
         <p className="text-sm text-muted-foreground mt-0.5">
           영역별 현황을 한눈에 확인하고 바로 이동합니다
         </p>
@@ -189,13 +189,23 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
         </div>
       )}
 
-      <GroupSection label="운영">
+      <GroupSection label="사람">
         <OverviewCard
           label="대상자"
           value={clients.length}
           sub="명"
           onClick={() => onNavigate("clients")}
         />
+        <OverviewCard
+          label="활성 계정"
+          value={userCounts?.active ?? "-"}
+          sub={userCounts ? `/ ${userCounts.total}` : ""}
+          onClick={() => onNavigate("accounts")}
+        />
+        <OverviewCard label="근태" hint="연차·병가 관리" onClick={() => onNavigate("attendance")} />
+      </GroupSection>
+
+      <GroupSection label="근무 기준">
         <OverviewCard
           label="활성 패턴"
           value={patternCounts?.active ?? "-"}
@@ -208,16 +218,6 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
           sub={`${year}년`}
           onClick={() => onNavigate("holidays")}
         />
-      </GroupSection>
-
-      <GroupSection label="인사">
-        <OverviewCard
-          label="활성 계정"
-          value={userCounts?.active ?? "-"}
-          sub={userCounts ? `/ ${userCounts.total}` : ""}
-          onClick={() => onNavigate("accounts")}
-        />
-        <OverviewCard label="근태" hint="연차·병가 관리" onClick={() => onNavigate("attendance")} />
       </GroupSection>
 
       <GroupSection label="정산">
@@ -233,7 +233,7 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
 
       <GroupSection label="시스템">
         <OverviewCard label="데이터" hint="읽기량·초기화·백업" onClick={() => onNavigate("data")} />
-        <OverviewCard label="감사 로그" hint="서버 작업 기록" onClick={() => onNavigate("audit")} />
+        <OverviewCard label="변경 이력" hint="서버 작업 기록" onClick={() => onNavigate("audit")} />
       </GroupSection>
     </div>
   );

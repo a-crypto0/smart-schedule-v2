@@ -58,6 +58,8 @@ interface CalendarViewsProps {
   onTodoClick: (todo: Todo) => void;
   onTodoToggle: (id: string, isDone: boolean) => void;
   onCoachShiftClick: (shift: HouseCoachShift) => void;
+  /** 월 보기 날짜 칸의 "+" — 쓰기 권한이 없으면 넘기지 않는다. */
+  onQuickAdd?: (date: string) => void;
 }
 
 export function CalendarViews({
@@ -98,6 +100,7 @@ export function CalendarViews({
   onTodoClick,
   onTodoToggle,
   onCoachShiftClick,
+  onQuickAdd,
 }: CalendarViewsProps) {
   if (view === "agenda") {
     return (
@@ -206,6 +209,7 @@ export function CalendarViews({
                   onTodoClick={onTodoClick}
                   onTodoToggle={onTodoToggle}
                   onCoachShiftClick={onCoachShiftClick}
+                  onQuickAdd={onQuickAdd}
                 />
               );
             })}

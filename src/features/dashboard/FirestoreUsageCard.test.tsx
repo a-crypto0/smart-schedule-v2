@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // src/features/dashboard/FirestoreUsageCard.test.tsx
-// "오늘 읽기량" 카드(운영 관리 › 시스템 › 데이터) — 한도 대비 표시, 설정 안내, 역할·환경별 숨김.
+// "오늘 읽기량" 카드(관리 › 시스템 › 데이터 `/settings/data`) — 한도 대비 표시, 설정 안내, 역할·환경별 숨김.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FirestoreUsageResponse } from "@/domain/shared/firestoreQuota";

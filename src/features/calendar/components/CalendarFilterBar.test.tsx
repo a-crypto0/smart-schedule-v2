@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // src/features/calendar/components/CalendarFilterBar.test.tsx
-// 팀은 상시 노출 칩 줄에서 이 필터 패널로 들어왔다. 옮기면서 지켜야 할 것은 하나다 —
+// 팀은 상시 노출 칩 줄 → 별도 "팀" 필터 → 대상자 필터 안의 "팀으로 한 번에" 단추로 옮겨 왔다.
+// 옮기면서 지켜야 할 것은 하나다 —
 // 팀이 **4번째 필터 축이 되지 않는 것**. 팀 체크는 저장되지 않고 대상자 선택에서 파생되며,
 // 팀을 고르면 대상자 선택 자체가 바뀐다. 그래야 인쇄·CSV·이달 삭제·시나리오 복제·
 // 지난달 복사가 지금처럼 대상자 목록 하나만 보고도 화면과 같은 결과를 낸다.
@@ -50,40 +51,46 @@ function renderBar(selectedClientIds: string[] = []) {
   return { onClientChange };
 }
 
-// 트리거 버튼의 이름은 선택 상태에 따라 "팀 전체" · "1팀 (2)" · "팀 2"로 바뀐다
-// (MultiSelectFilter의 buttonLabel). 셋 다 "팀"을 담고 있고, 이 테스트의 대상자·지원인력·
-// 바우처 트리거는 담지 않는다.
-const openTeamDropdown = () => fireEvent.click(screen.getByRole("button", { name: /팀/ }));
+// 대상자 필터를 열면 목록 위에 팀 단추가 있다. 트리거 이름은 선택 상태에 따라 "대상자 전체"·
+// "김덕연"·"대상자 2"로 바뀐다(MultiSelectFilter의 buttonLabel).
+const openClientDropdown = (name: RegExp | string = /^대상자/) => fireEvent.click(screen.getByRole("button", { name }));
+const teamButton = (name: string) => screen.getByRole("button", { name });
 
 describe("CalendarFilterBar — 팀 선택기", () => {
   it("팀을 고르면 그 팀 대상자로 대상자 선택을 채운다", () => {
     const { onClientChange } = renderBar();
-    openTeamDropdown();
-    fireEvent.click(screen.getByRole("checkbox", { name: "1팀 (2)" }));
+    openClientDropdown();
+    fireEvent.click(teamButton("1팀 (2)"));
     expect(onClientChange).toHaveBeenCalledWith(["c1", "c3"]);
   });
 
   it("이미 고른 팀을 풀면 그 팀 대상자가 빠진다", () => {
     const { onClientChange } = renderBar(["c1", "c2", "c3"]);
-    openTeamDropdown();
-    fireEvent.click(screen.getByRole("checkbox", { name: "1팀 (2)" }));
+    openClientDropdown();
+    fireEvent.click(teamButton("1팀 (2)"));
     expect(onClientChange).toHaveBeenCalledWith(["c2"]);
   });
 
-  it("팀 대상자가 전부 선택돼 있을 때만 체크로 보인다", () => {
+  it("팀 대상자가 전부 선택돼 있을 때만 눌린 것으로 보인다", () => {
     renderBar(["c1", "c3"]);
-    openTeamDropdown();
-    expect(screen.getByRole("checkbox", { name: "1팀 (2)" })).toHaveProperty("checked", true);
-    expect(screen.getByRole("checkbox", { name: "2팀 (1)" })).toHaveProperty("checked", false);
+    openClientDropdown();
+    expect(teamButton("1팀 (2)").getAttribute("aria-pressed")).toBe("true");
+    expect(teamButton("2팀 (1)").getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("대상자를 개별로 고르면(팀의 일부) 팀 체크가 풀린다", () => {
+  it("대상자를 개별로 고르면(팀의 일부) 팀 단추가 풀린다", () => {
     renderBar(["c1"]);
-    openTeamDropdown();
-    expect(screen.getByRole("checkbox", { name: "1팀 (2)" })).toHaveProperty("checked", false);
+    openClientDropdown("김덕연");
+    expect(teamButton("1팀 (2)").getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("팀이 없으면 팀 필터를 아예 그리지 않는다", () => {
+  it("팀 단추는 체크박스가 아니다 — 대상자 체크 개수에 섞이지 않는다", () => {
+    renderBar(["c1", "c3"]);
+    openClientDropdown();
+    expect(screen.getAllByRole("checkbox").filter((box) => (box as HTMLInputElement).checked)).toHaveLength(2);
+  });
+
+  it("팀이 없으면 팀 단추를 아예 그리지 않는다", () => {
     const onClientChange = vi.fn();
     render(
       <CalendarFilterBar
@@ -112,6 +119,7 @@ describe("CalendarFilterBar — 팀 선택기", () => {
         onOpenHelp={vi.fn()}
       />,
     );
-    expect(screen.queryByRole("button", { name: /팀/ })).toBeNull();
+    openClientDropdown();
+    expect(screen.queryByText("팀으로 한 번에")).toBeNull();
   });
 });

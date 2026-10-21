@@ -26,6 +26,9 @@ export function MultiSelectFilter({
   selectAllIds,
   selectAllLabel,
   onSearch,
+  quickGroups,
+  onQuickGroup,
+  quickGroupsLabel = "묶음으로 한 번에",
 }: {
   label: string;
   items: Item[];
@@ -43,6 +46,13 @@ export function MultiSelectFilter({
   selectAllLabel?: string;
   /** 주면 목록을 서버에서 받는다(전체 명단을 가질 수 없는 역할용). */
   onSearch?: (query: string) => Promise<Item[]>;
+  /**
+   * 목록 위에 두는 "한 번에 고르기" 단추(대상자 필터의 팀). 별도 축이 아니라 이 목록의
+   * 선택을 바꾸는 지름길이라 `active`는 부모가 현재 선택에서 파생해 넘긴다.
+   */
+  quickGroups?: { id: string; label: string; active: boolean }[];
+  onQuickGroup?: (id: string) => void;
+  quickGroupsLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -137,9 +147,29 @@ export function MultiSelectFilter({
         </svg>
       </button>
 
-      {/* 트리거가 좁아도(팀 필터 w-32) 목록과 "전체 선택/해제"가 줄바꿈되지 않게 최소 너비를 준다. */}
+      {/* 트리거가 좁아도 목록·팀 단추·"전체 선택/해제"가 줄바꿈되지 않게 최소 너비를 준다. */}
       {open && (
-        <div className="absolute left-0 z-50 mt-1 w-full min-w-48 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg">
+        <div className="absolute left-0 z-50 mt-1 w-full min-w-60 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg">
+          {quickGroups && quickGroups.length > 0 && onQuickGroup && (
+            <div className="border-b border-border p-2">
+              <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{quickGroupsLabel}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {quickGroups.map((group) => (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() => onQuickGroup(group.id)}
+                    aria-pressed={group.active}
+                    className={group.active
+                      ? "min-h-8 rounded-full border border-primary bg-primary px-3 text-xs font-medium text-primary-foreground"
+                      : "min-h-8 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted"}
+                  >
+                    {group.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="p-2 border-b border-border">
             <input
               ref={inputRef}

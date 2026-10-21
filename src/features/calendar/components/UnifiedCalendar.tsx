@@ -1,6 +1,6 @@
 // src/features/calendar/components/UnifiedCalendar.tsx
 "use client";
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { format, startOfMonth, parseISO, isValid } from "date-fns";
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors,
@@ -47,12 +47,17 @@ import { useInitialScenario } from "@/features/calendar/components/useInitialSce
 import { ScenarioBanner } from "@/features/calendar/components/ScenarioBanner";
 import { CalendarScenarioPanels } from "@/features/calendar/components/CalendarScenarioPanels";
 import { WorkerScheduleViewer } from "@/features/calendar/components/WorkerScheduleViewer";
+import { EmptyMonthBanner } from "@/features/calendar/components/EmptyMonthBanner";
+import { useCalendarBulkActions } from "@/features/calendar/components/useCalendarBulkActions";
+import { useCalendarLaunchAction } from "@/features/calendar/components/useCalendarLaunchAction";
+import { useCopyModifierKey } from "@/features/calendar/components/useCopyModifierKey";
+import type { CalendarLaunchAction } from "@/features/calendar/calendarLaunch";
 
 // 권한이 없거나 시나리오 모드일 때 넘기는 no-op. 인라인 `() => {}`를 쓰면 매 렌더 새 함수가 되어
 // CalendarCell의 React.memo 얕은 비교가 항상 실패한다(42개 셀 전체 리렌더).
 const NOOP = () => {};
 
-export function UnifiedCalendar({ initialClients = [], initialDate, initialScenarioId }: { initialClients?: string[]; initialDate?: string; initialScenarioId?: string }) {
+export function UnifiedCalendar({ initialClients = [], initialDate, initialScenarioId, launchAction }: { initialClients?: string[]; initialDate?: string; initialScenarioId?: string; launchAction?: CalendarLaunchAction }) {
   const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(() => {
     if (initialDate) {
@@ -67,7 +72,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
     filterServices, setFilterServices, clientFilterOpenSignal, setClientFilterOpenSignal, toggleClientFilter,
     mobileFilterOpen, setMobileFilterOpen,
   } = useCalendarFilters(initialClients);
-  const [isCopyMode, setIsCopyMode] = useState(false); // 데스크톱 Ctrl/Meta 누름
+  const isCopyMode = useCopyModifierKey(); // 데스크톱 Ctrl/Meta 누름
   const [copyToggle, setCopyToggle] = useState(false);  // 터치용 "복사 모드" 토글
   const [showWorkerSchedule, setShowWorkerSchedule] = useState(false);
   // 드로어·모달 열림 상태 — useCalendarPanels로 분리(동작 불변).
@@ -161,15 +166,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
   // 시나리오 모드면 달력·현황·편집이 스냅샷을 바라본다(원본 schedules는 비교용으로 유지).
   const effectiveSchedules = scenarioActive ? (scenario.workingSnapshot as Schedule[]) : schedules;
 
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => { if (e.key === "Control" || e.key === "Meta") setIsCopyMode(true); };
-    const up = (e: KeyboardEvent) => { if (e.key === "Control" || e.key === "Meta") setIsCopyMode(false); };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
-  }, []);
-
-
   // 달력이 그리는 값 전부(그리드·권한 필터·화면 필터·버킷·범례·인쇄 머리글·색) —
   // useCalendarViewModel로 분리(동작 불변).
   const {
@@ -252,8 +248,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
   // 대상자를 정확히 1명만 선택한 상태면 추가 모달에 그 대상자를 미리 채운다
   // (여러 명 선택 시엔 어느 대상자인지 모호하므로 비운다)
   const presetClientId = selectedClientIds.length === 1 ? selectedClientIds[0] : undefined;
-  const openCreateSchedule = (date: string) =>
-    setScheduleModal({ isOpen: true, mode: "create", date, data: null, presetClientId });
+  const openCreateSchedule = useCallback((date: string) =>
+    setScheduleModal({ isOpen: true, mode: "create", date, data: null, presetClientId }), [setScheduleModal, presetClientId]);
   // 셀에 내려가는 핸들러는 참조가 안정돼야 CalendarCell memo가 유효하다.
   // 수정자 키·범위 선택 모드에서는 편집 대신 그 근무를 선택 목록에 넣는다.
   const openEditSchedule = useCallback(
@@ -277,6 +273,18 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
     toast("시나리오에서는 근무만 편집할 수 있어요. (할일·주거코치는 실제 데이터)", { icon: "ℹ️" });
   }, []);
 
+  // "이달 채우기" 메뉴와 빈 달 안내가 같은 여는 동작을 쓴다.
+  const fillActions = useCalendarBulkActions({
+    scenarioActive, blockInScenario, selectedClientCount: selectedClientIds.length,
+    setShowMonthCopyPanel, setShowPatternPanel, setShowImportPanel, setShowVoucherFillPanel, setShowAutoRosterPanel,
+  });
+  // 홈 바로 가기(`?open=`)가 가리키는 창을 준비되는 대로 한 번 연다.
+  useCalendarLaunchAction(launchAction, {
+    userReady: !!user, hasSelectedClients: selectedClientIds.length > 0, canWrite: !!canWrite, canWriteSelectedClient,
+    canOpenWorkerSchedule: hasRole(user, "staff"), onAdd: handleAddSchedule, onPromptClientSelection: promptClientSelection,
+    onOpenSummary: () => setSummaryPanelOpen(true), onOpenWorkerSchedule: () => setShowWorkerSchedule(true),
+  });
+
   // 범위 선택을 못 쓰는 이유는 셋뿐이다 — 무반응 대신 무엇을 먼저 해야 하는지 말해준다.
   const blockSelection = () => {
     if (scenarioActive) { blockInScenario(); return; }
@@ -297,7 +305,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
     try { await toggleTodoDone(id, isDone); }
     catch { toast.error("변경 중 오류가 발생했습니다."); }
   }, [canWriteSelectedClient, scenarioActive]);
-
 
   const prevMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1));
   const nextMonth = () => setCurrentDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1));
@@ -347,18 +354,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
         onViewChange={changeView}
         onAddSchedule={handleAddSchedule}
         onUndo={handleUndo}
-        onOpenPattern={() => (scenarioActive ? blockInScenario() : setShowPatternPanel(true))}
-        onOpenMonthCopy={() => {
-          if (scenarioActive) { blockInScenario(); return; }
-          if (selectedClientIds.length === 0) {
-      toast.error("대상자를 선택해주세요.");
-            return;
-          }
-          setShowMonthCopyPanel(true);
-        }}
-        onOpenVoucherFill={() => (scenarioActive ? blockInScenario() : setShowVoucherFillPanel(true))}
-        onOpenAutoRoster={() => (scenarioActive ? blockInScenario() : setShowAutoRosterPanel(true))}
-        onOpenImport={() => (scenarioActive ? blockInScenario() : setShowImportPanel(true))}
+        fillActions={fillActions}
         onOpenScenario={() => setShowScenarioPanel(true)}
         onToggleCopyMode={() => setCopyToggle((enabled) => !enabled)}
         onToggleSelectionMode={() => (canSelectDates ? toggleSelectionMode() : blockSelection())}
@@ -445,6 +441,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
         />
       )}
 
+      <EmptyMonthBanner enabled={view === "month" && canWriteSelectedClient && schedulesLoaded && !scenarioActive}
+        clients={clients} selectedClientIds={selectedClientIds} schedules={schedules}
+        monthPrefix={monthPrefix} month={month} actions={fillActions} onNarrowClients={setFilterClients} />
       <CalendarViews
         view={view}
         year={year}
@@ -483,6 +482,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
         onTodoClick={scenarioActive ? blockInScenario : openEditTodo}
         onTodoToggle={scenarioActive ? NOOP : handleTodoToggle}
         onCoachShiftClick={scenarioActive ? blockInScenario : (canEditCoach ? openEditCoach : NOOP)}
+        onQuickAdd={canWriteSelectedClient ? openCreateSchedule : undefined}
       />
 
       {/* 도움말·용어 안내 — 전 역할 접근 */}

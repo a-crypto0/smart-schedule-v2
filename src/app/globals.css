@@ -290,6 +290,17 @@ html[data-font-scale="xlarge"] {
   }
 }
 
+/* 스크롤 그림자 — 넘치는 쪽 가장자리에만 옅은 그림자가 생긴다(CSS만, 측정 없음).
+   앞 두 겹은 내용과 함께 움직이는 덮개(local)라 끝까지 스크롤하면 그림자를 가린다.
+   바탕색이 사이드바(--sidebar)인 곳에 쓴다. */
+.scroll-shadow-y {
+  background:
+    linear-gradient(hsl(var(--sidebar)) 30%, hsl(var(--sidebar) / 0)) top / 100% 1.5rem no-repeat local,
+    linear-gradient(hsl(var(--sidebar) / 0), hsl(var(--sidebar)) 70%) bottom / 100% 1.5rem no-repeat local,
+    radial-gradient(farthest-side at 50% 0, hsl(var(--foreground) / 0.14), transparent) top / 100% 0.5rem no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, hsl(var(--foreground) / 0.14), transparent) bottom / 100% 0.5rem no-repeat scroll;
+}
+
 /* Scrollbar styling */
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;

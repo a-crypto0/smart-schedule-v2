@@ -5,11 +5,13 @@ import { format } from "date-fns";
 import { ko } from "date-fns/locale";
 import { NextShiftHero } from "./NextShiftHero";
 import { DashboardSearch } from "./DashboardSearch";
+import { QuickActions } from "./QuickActions";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { InstallPrompt } from "@/features/dashboard/pwa/InstallPrompt";
 import { FirstRunGuide } from "@/features/dashboard/onboarding/FirstRunGuide";
 import { PendingApprovalsCard } from "@/features/dashboard/components/PendingApprovalsCard";
 import { useDashboardOverview } from "@/features/dashboard/useDashboardOverview";
+import { settingsHref } from "@/features/settings/navigation";
 
 import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayTodoCard, StatCard } from "./cards";
 import { EditWorkerProfileModal } from "./EditWorkerProfileModal";
@@ -79,7 +81,7 @@ export function DashboardView() {
               href="/calendar"
               className="mt-3 inline-flex items-center min-h-[44px] px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
             >
-              달력에서 일정 추가
+              근무표에서 일정 추가
             </Link>
           )}
         </div>
@@ -128,10 +130,10 @@ export function DashboardView() {
           <p className="text-sm text-muted-foreground mb-3">담당 대상자가 없습니다</p>
           {isAdmin() ? (
             <Link
-              href="/settings"
+              href={settingsHref("clients")}
               className="inline-flex items-center min-h-[44px] px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
             >
-              설정에서 대상자 배정
+              대상자 화면에서 배정
             </Link>
           ) : (
             <p className="text-sm text-muted-foreground">관리자에게 대상자 배정을 요청해 주세요</p>
@@ -147,6 +149,7 @@ export function DashboardView() {
                 todayHours={clientStats[client.id]?.todayHours ?? 0}
                 upcomingCount={clientStats[client.id]?.upcomingCount ?? 0}
                 compact={compact}
+                showActions={canWrite}
               />
             ))}
           </div>
@@ -190,10 +193,12 @@ export function DashboardView() {
   return (
     <div className="min-h-full bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.09),transparent_30rem)]">
       <div className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 sm:space-y-8 sm:p-8">
-        <header className="overflow-hidden rounded-3xl border border-primary/10 bg-primary text-primary-foreground shadow-[0_24px_70px_-45px_hsl(var(--primary))]">
+        {/* 머리줄에 날짜·검색·근무표 열기를 함께 둔다 — 검색이 첫 화면 맨 위에서 바로 보인다.
+            검색 후보 목록이 띠 밖으로 펼쳐져야 해서 overflow-hidden을 걸지 않는다. */}
+        <header className="rounded-3xl border border-primary/10 bg-primary text-primary-foreground shadow-[0_24px_70px_-45px_hsl(var(--primary))]">
           {/* 글씨 크기 "아주 크게"(125%)에서도 안 잘리게: 날짜는 "9월 1일(화)"로 줄이고
-              링크는 화면 폭과 무관하게 "달력 열기"만, 그래도 모자라면 줄바꿈되게 flex-wrap. */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:flex-nowrap sm:gap-4 sm:px-7 lg:px-9">
+              링크는 화면 폭과 무관하게 "근무표 열기"만, 그래도 모자라면 줄바꿈되게 flex-wrap. */}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 sm:flex-nowrap sm:gap-4 sm:px-7 lg:px-9">
             <p className="min-w-0 text-lg font-bold tracking-tight text-primary-foreground sm:text-xl">
               {format(today, "M월 d일(E)", { locale: ko })}
             </p>
@@ -201,13 +206,20 @@ export function DashboardView() {
               href="/calendar"
               className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-white px-5 text-sm font-bold text-primary shadow-sm transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
-              달력 열기
+              근무표 열기
               <svg className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>
             </Link>
           </div>
+          <div className="px-5 pb-4 pt-3 sm:px-7 lg:px-9">
+            {/* 대상자명 / 날짜 검색 — 근무표로 바로 이동 */}
+            <DashboardSearch clients={clients} embedded />
+          </div>
         </header>
+
+        {/* 역할별 바로 가기 — 링크만이라 새로 읽는 데이터가 없다. */}
+        <QuickActions isAdmin={isAdmin()} isStaffViewer={isStaffViewer} assignedClientIds={assignedClients.map((client) => client.id)} />
 
         <FirstRunGuide isWorkerOnly={isWorkerOnly} canWrite={canWrite} />
 
@@ -215,9 +227,6 @@ export function DashboardView() {
         <PendingApprovalsCard />
 
         <InstallPrompt />
-
-        {/* 대상자명 / 날짜 검색 — 달력으로 바로 이동 */}
-        <DashboardSearch clients={clients} />
 
         {/* 로딩 스켈레톤 — 첫 스냅샷 전 빈 화면 방지 */}
         {isLoading && (
