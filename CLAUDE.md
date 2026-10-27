@@ -27,6 +27,7 @@
 | 남은 리팩토링 계획 | `docs/modularization-plan-2026-08-09.md` |
 | 근무표 자동 생성 계획(미구현) | `docs/schedule-auto-roster-plan-2026-08-31.md` |
 | 읽기 한도 초과 대응 계획(미구현) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
+| 2인 동시 지원 예외 설계(미구현) | `docs/pair-support-plan-2026-10-27.md` |
 
 ## 실행과 검증
 
