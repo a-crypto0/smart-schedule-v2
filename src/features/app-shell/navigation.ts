@@ -56,5 +56,6 @@ export function describeCurrentPage(sections: AppNavigationSection[], pathname: 
     if (item) return { label: item.label, description: section.label ?? PRIMARY_DESCRIPTIONS[item.href] ?? "" };
   }
   if (isNavigationActive(pathname, "/settings")) return { label: "관리", description: "대상자·정산·시스템" };
+  if (isNavigationActive(pathname, "/help")) return { label: "사용 설명서", description: "보면서 따라 해 보기" };
   return { label: "홈", description: PRIMARY_DESCRIPTIONS["/dashboard"] };
 }

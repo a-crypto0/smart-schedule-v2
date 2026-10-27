@@ -9,7 +9,7 @@ const DEFAULT_PUBLIC_FIREBASE_ENV = {
   NEXT_PUBLIC_FIREBASE_APP_ID: "1:1234567890:web:dummy",
 };
 
-const SMOKE_PATHS = ["/login", "/signup", "/dashboard", "/calendar", "/settings"];
+const SMOKE_PATHS = ["/login", "/signup", "/dashboard", "/calendar", "/settings", "/help"];
 const MANIFEST_PATH = "/manifest.webmanifest";
 const HOST = "127.0.0.1";
 const START_PORT = Number(process.env.SMOKE_PORT ?? process.env.PORT ?? 3101);

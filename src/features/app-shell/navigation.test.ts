@@ -42,6 +42,10 @@ describe("describeCurrentPage", () => {
     expect(describeCurrentPage(sections, "/calendar")).toEqual({ label: "근무표", description: "근무·일정·사건 기록" });
   });
 
+  it("사용 설명서는 메뉴 밖이어도 이름을 보여준다", () => {
+    expect(describeCurrentPage(buildNavigation({ canManage: false, admin: false }), "/help").label).toBe("사용 설명서");
+  });
+
   it("주소를 고르기 전의 /settings는 관리로", () => {
     expect(describeCurrentPage(sections, "/settings").label).toBe("관리");
   });

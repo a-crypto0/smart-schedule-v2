@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { FontSizeControl } from "@/components/ui/FontSizeControl";
 import { FontSizeMenu } from "@/components/ui/FontSizeMenu";
 import { Modal } from "@/components/ui/Modal";
+import { HELP_HREF, PracticeCoach } from "@/features/help/PracticeCoach";
 import { buildNavigation, describeCurrentPage, isNavigationActive, type AppNavigationIcon } from "@/features/app-shell/navigation";
 import { SettingsIcon } from "@/features/settings/SettingsIcon";
 import { useAuth } from "@/lib/auth-context";
@@ -21,6 +22,14 @@ function BrandMark() {
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
       </svg>
     </div>
+  );
+}
+
+function HelpBookIcon({ className }: { className: string }) {
+  return (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.25C10.5 5 8.5 4.5 6 4.5c-1 0-2 .1-3 .4v13.5c1-.3 2-.4 3-.4 2.5 0 4.5.5 6 1.75m0-13.5c1.5-1.25 3.5-1.75 6-1.75 1 0 2 .1 3 .4v13.5c-1-.3-2-.4-3-.4-2.5 0-4.5.5-6 1.75m0-13.5v13.5" />
+    </svg>
   );
 }
 
@@ -144,6 +153,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
 
+        {/* 사용 설명서 — 메뉴 묶음과 달리 모든 역할이 쓰므로 이름 카드 바로 위에 따로 둔다. */}
+        <div className={clsx("shrink-0", sidebarCollapsed ? "px-2" : "px-3")}>
+          <Link
+            href={HELP_HREF}
+            aria-current={isNavigationActive(pathname, HELP_HREF) ? "page" : undefined}
+            aria-label={sidebarCollapsed ? "사용 설명서" : undefined}
+            title={sidebarCollapsed ? "사용 설명서" : undefined}
+            className={clsx(
+              "flex min-h-10 items-center rounded-xl border border-dashed text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3",
+              isNavigationActive(pathname, HELP_HREF)
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border text-muted-foreground hover:bg-card hover:text-foreground",
+            )}
+          >
+            <HelpBookIcon className="size-[1.125rem] shrink-0" />
+            <span className={clsx("min-w-0 truncate", sidebarCollapsed && "sr-only")}>사용 설명서 · 연습</span>
+          </Link>
+        </div>
+
         {/* 이름·글자 크기·로그아웃을 카드 하나로 — 메뉴가 길어진 만큼 아래 공간을 아낀다.
             글자 크기는 팝오버(FontSizeMenu)로 두면 사이드바 최하단에서 화면 밖으로 잘려
             인라인 컨트롤을 그대로 노출한다. */}
@@ -183,6 +212,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </Link>
           <div className="flex items-center gap-1">
+            <Link
+              href={HELP_HREF}
+              aria-label="사용 설명서"
+              className="grid size-11 place-items-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <HelpBookIcon className="size-5" />
+            </Link>
             <FontSizeMenu />
             <button
               type="button"
@@ -204,6 +240,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <BottomTabBar />
+
+      {/* 설명서에서 시작한 연습 — 어느 화면으로 가도 단계 목록이 떠 있다. */}
+      <PracticeCoach />
 
       <Modal isOpen={confirmLogout} onClose={() => setConfirmLogout(false)} title="로그아웃">
         <p className="mb-5 text-base text-foreground">현재 기기에서 로그아웃하시겠습니까?</p>
