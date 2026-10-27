@@ -291,3 +291,26 @@ test("모바일 달력은 상단이 한 줄이고 일정 영역이 화면 대부
   await expect(page.getByRole("menuitem", { name: "이달 삭제" })).toBeHidden();
   await expectNoAppError(page);
 });
+
+test("사용 설명서에서 따라 하기를 시작하면 단계 창이 근무표까지 따라온다", async ({ page }) => {
+  await login(page, "staff");
+  await page.getByRole("link", { name: "사용 설명서 · 연습" }).click();
+  await expect(page).toHaveURL(/\/help$/);
+  await expect(page.getByRole("heading", { name: "사용 설명서" })).toBeVisible();
+  // 사회복지사는 연습장(시나리오) 연습까지 본다.
+  await expect(page.getByRole("heading", { name: "근무 넣기 연습 (복사본에서)" })).toBeVisible();
+
+  await page.locator("#lesson-practice-add").getByRole("button", { name: "따라 하기 시작" }).click();
+  await page.waitForURL(/\/calendar/);
+  const coach = page.getByRole("region", { name: "따라 하기: 근무 넣기 연습 (복사본에서)" });
+  await expect(coach).toBeVisible();
+  await coach.getByRole("checkbox", { name: "1단계 했어요" }).check();
+  await expect(coach.getByText("따라 하기 · 1/7단계")).toBeVisible();
+
+  // 다른 화면으로 가도, 새로 고쳐도 이어진다.
+  await page.reload({ waitUntil: "load" });
+  await expect(coach.getByText("따라 하기 · 1/7단계")).toBeVisible();
+  await coach.getByRole("button", { name: "그만하기" }).click();
+  await expect(coach).toBeHidden();
+  await expectNoAppError(page);
+});
