@@ -26,6 +26,11 @@ describe("buildLegacyPrintHtml", () => {
     expect(html).not.toContain("다른달");
   });
 
+  it("marks 2인 동시 지원 next to the time so the printed sheet shows the exception", () => {
+    const html = buildLegacyPrintHtml([shift({ pairSupport: true })], 2026, 9, "대상자", new Set());
+    expect(html).toContain("08:00–12:00(2인)");
+  });
+
   it("escapes names and labels before inserting them in the print window", () => {
     const html = buildLegacyPrintHtml([shift({ workerName: '<script>alert(1)</script>' })], 2026, 9, '<b>이름</b>', new Set());
     expect(html).toContain("&lt;b&gt;이름&lt;/b&gt;");

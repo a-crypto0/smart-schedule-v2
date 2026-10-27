@@ -5,6 +5,7 @@ import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calend
 import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import { PairSupportBadge, pairSupportTitle } from "@/features/calendar/components/cards/PairSupportBadge";
 import type { Schedule } from "@/types";
 
 interface Props {
@@ -22,9 +23,11 @@ interface Props {
   isOvernightContinuation?: boolean;
   // 일괄 수정을 위해 선택된 근무 — 하루에 여러 건이 있어도 고른 것만 눈에 띄어야 한다.
   isSelected?: boolean;
+  // 2인 동시 지원 표시가 있는데 짝 근무가 없다(짝을 지우거나 옮긴 뒤) — 점선 `2인?`.
+  pairAlone?: boolean;
 }
 
-export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker", workerColors, isAdjusted = false, isOvernightContinuation = false, isSelected = false }: Props) {
+export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker", workerColors, isAdjusted = false, isOvernightContinuation = false, isSelected = false, pairAlone = false }: Props) {
   const isVacant = isVacantWorkerId(schedule.workerId);
   const colors = resolveScheduleCardColors(schedule.service, schedule.workerId, workerColors);
   const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
@@ -46,7 +49,7 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
         ...(isAdjusted ? { borderColor: "hsl(var(--foreground))" } : {}),
         borderLeftColor: isVacant ? "hsl(var(--warning))" : colors.accent,
       }}
-      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName}${isVacant ? "(미배정)" : ""} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${displayBonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
+      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName}${isVacant ? "(미배정)" : ""} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${displayBonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${pairSupportTitle(schedule.pairSupport, pairAlone)}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
     >
       <div className="calendar-schedule-content text-xs leading-none">
         <span className={`${colors.badgeClassName} schedule-badge px-1 py-0.5 rounded font-bold shrink-0`} style={colors.badgeStyle}>{abbr}</span>
@@ -59,6 +62,7 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
         </span>
         <span className="calendar-schedule-time text-slate-600">{schedule.startTime}-{schedule.endTime}</span>
         <span className="schedule-hours text-slate-500 shrink-0">({hoursDisplay})</span>
+        {schedule.pairSupport && <PairSupportBadge alone={pairAlone} />}
         {(schedule.hasWarning || isVacant) && (
           <span className={`schedule-warning shrink-0 ${isVacant ? "bg-warning" : "bg-orange-600"} text-white font-bold w-4 h-4 rounded-full flex items-center justify-center`}>!</span>
         )}

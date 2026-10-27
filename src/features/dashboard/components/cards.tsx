@@ -98,6 +98,9 @@ export function QuickScheduleCard({ schedule }: { schedule: Schedule }) {
           <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${st.badge}`}>
             {abbr}
           </span>
+          {schedule.pairSupport && (
+            <span className="text-xs px-1.5 py-0.5 rounded font-bold bg-warning text-white" title="2인 동시 지원(예외)">2인</span>
+          )}
         </div>
         <div className="text-xs text-muted-foreground">
           {schedule.workerName} · {schedule.startTime}~{schedule.endTime} ({getCalendarDisplayHours(schedule.service, schedule.hours)}h)

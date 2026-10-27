@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateScheduleInput } from "./scheduleValidation";
+import { isScheduleLearningSource, validateScheduleInput } from "./scheduleValidation";
 
 const valid = {
   date: "2026-07-11",
@@ -20,6 +20,18 @@ describe("validateScheduleInput", () => {
     expect(validateScheduleInput({ ...valid, id: "s1", startTime: "22:00", endTime: "07:00", isOvernightEnd: true }))
       .toEqual({ ...valid, id: "s1", startTime: "22:00", endTime: "07:00", isOvernightEnd: true });
     expect(validateScheduleInput({ ...valid, isOvernightEnd: false })).toEqual(valid);
+  });
+
+  it("keeps pairSupport only when set, and only for 허용 서비스", () => {
+    expect(validateScheduleInput({ ...valid, pairSupport: true })).toEqual({ ...valid, pairSupport: true });
+    expect(validateScheduleInput({ ...valid, pairSupport: false })).toEqual(valid);
+    for (const service of ["자부담", "돌봄코치", "일용근로"]) {
+      expect(validateScheduleInput({ ...valid, service, pairSupport: true })).toEqual({ ...valid, service, pairSupport: true });
+    }
+    for (const service of ["방문요양", "방문목욕", "데이케어", "주간활동", "시니어"]) {
+      expect(() => validateScheduleInput({ ...valid, service, pairSupport: true })).toThrow("invalid-pair-support");
+    }
+    expect(() => validateScheduleInput({ ...valid, pairSupport: "yes" })).toThrow("invalid-schedule-input");
   });
 
   it("rejects an unknown service", () => {
@@ -53,5 +65,18 @@ describe("validateScheduleInput", () => {
       .toThrow("invalid-time-range");
     expect(() => validateScheduleInput({ ...valid, startTime: "00:00", endTime: "00:00", isOvernightEnd: true }))
       .toThrow("invalid-time-range");
+  });
+});
+
+describe("isScheduleLearningSource", () => {
+  const learned = {
+    id: "s1", ...valid, clientName: "대상자", workerName: "인력", hours: 3,
+    createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
+  };
+
+  it("learns an ordinary shift but not a one-off 2인 동시 지원", () => {
+    expect(isScheduleLearningSource(learned)).toBe(true);
+    // 그때그때 사람이 정한 예외라 평소 근무 모양(세션 길이·패턴 편차)으로 배우지 않는다
+    expect(isScheduleLearningSource({ ...learned, pairSupport: true })).toBe(false);
   });
 });

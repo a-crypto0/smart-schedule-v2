@@ -232,6 +232,11 @@ export type ScheduleEditorSaveInput = Omit<ScheduleWriteInput, "id"> & {
 };
 export interface ScheduleEditorApi {
   saveSchedule: (data: ScheduleEditorSaveInput, id?: string) => Promise<void>;
+  /**
+   * 여러 건을 **한 번에**(실제 경로는 한 트랜잭션) 저장한다 — 2인 동시 지원의 짝 표시처럼
+   * 따로 저장하면 앞 건이 뒤 건 없이 거부되는 묶음용. 서버는 순서대로 검사하므로 순서가 의미 있다.
+   */
+  saveSchedules: (items: Array<{ data: ScheduleEditorSaveInput; id?: string }>) => Promise<void>;
   deleteSchedule: (id: string) => Promise<void>;
   /** 겹침·한도 미리보기 조회. 관여하는 대상자·근무자 축만 읽는다. */
   fetchSchedulesForMutationScope: (scope: ScheduleMutationScope) => Promise<Schedule[]>;
@@ -249,6 +254,7 @@ export function createLiveScheduleEditorApi(
 ): ScheduleEditorApi {
   return {
     saveSchedule: (data, id) => saveSchedule(data, id),
+    saveSchedules: (items) => saveSchedulesBatch(items.map(({ data, id }) => ({ ...data, ...(id && { id }) }))),
     deleteSchedule: (id) => deleteSchedule(id),
     fetchSchedulesForMutationScope: (scope) => fetchSchedulesForMutationScope(scope, user, clientScope),
     fetchCareCoachAnnualSchedules: (year, clientId) => fetchCareCoachAnnualSchedules(year, clientId),

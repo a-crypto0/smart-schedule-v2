@@ -10,6 +10,7 @@ import {
   SERVICE_NAMES,
   SERVICE_RULES,
   allowsConcurrentClients,
+  allowsPairSupport,
   getDailyLimitHours,
   hasBreakDeduction,
   hasLtcAmountSurcharge,
@@ -117,6 +118,12 @@ describe("serviceRegistry — 옮기기 전 상수 집합과 같은 답", () => 
     });
   });
 
+  it("opens 2인 동시 지원 only to the 시간제 방문 서비스 — 장기요양·기관·시니어는 닫는다", () => {
+    // 2026-10-27 사용자 결정: 활동지원·자부담·돌봄코치·일용근로(서로 섞어 짝 가능).
+    // 장기요양은 금액이 회당이라 2건이면 금액이 두 배가 되고, 기관 서비스는 이미 여럿을 함께 돌본다.
+    expect(matching(allowsPairSupport)).toEqual(sorted(["활동지원", "자부담", "돌봄코치", "일용근로"]));
+  });
+
   it("keeps 방문요양 as the only 요양급여 금액 가산 서비스", () => {
     // ltcVisitSurchargeFactor의 `if (service !== "방문요양") return 1`과 같은 답이어야 한다.
     expect(matching(hasLtcAmountSurcharge)).toEqual(["방문요양"]);
@@ -162,6 +169,7 @@ describe("serviceRegistry — 표에 없는 서비스", () => {
     expect(isTypeABonusService(unknown)).toBe(false);
     expect(usesHalfHourRounding(unknown)).toBe(false);
     expect(allowsConcurrentClients(unknown)).toBe(false);
+    expect(allowsPairSupport(unknown)).toBe(false);
     expect(isLtcVisitService(unknown)).toBe(false);
     expect(hasLtcAmountSurcharge(unknown)).toBe(false);
     expect(isPayrollService(unknown)).toBe(false);

@@ -15,7 +15,7 @@ import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWo
 import type {
   AppUser, ScheduleScenario, ScenarioSchedule, Client, Worker, Schedule,
 } from "@/types";
-import type { ScheduleEditorApi } from "@/services/schedule.service";
+import type { ScheduleEditorApi, ScheduleEditorSaveInput } from "@/services/schedule.service";
 
 export type ScenarioSaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -180,46 +180,55 @@ export function useScenarioEditor(params: {
     const fetchForRange = (start: string, end: string): Schedule[] =>
       (sessionRef.current?.snapshot ?? []).filter((s) => s.date >= start && s.date <= end) as Schedule[];
 
+    // 스냅샷에 한 건을 반영한 다음 목록 — 여러 건 저장은 이것을 차례로 겹친 뒤 한 번만 재계산한다.
+    const applyItem = (snapshot: ScenarioSchedule[], data: ScheduleEditorSaveInput, id?: string): ScenarioSchedule[] => {
+      const client = clients.find((c) => c.id === data.clientId);
+      const isVacant = isVacantWorkerId(data.workerId);
+      const worker = workers.find((w) => w.id === data.workerId);
+      const clientName = client?.name ?? data.clientName ?? "";
+      const workerName = isVacant ? VACANT_WORKER_NAME : (worker?.name ?? data.workerName ?? "");
+      const splitBonusAtMidnight = client?.splitBonusAtMidnight ?? data.splitBonusAtMidnight ?? false;
+      const now = new Date().toISOString();
+      const existing = id ? snapshot.find((s) => s.id === id) : undefined;
+      const item: ScenarioSchedule = {
+        id: id ?? crypto.randomUUID(),
+        date: data.date,
+        clientId: data.clientId,
+        clientName,
+        service: data.service,
+        workerId: data.workerId,
+        workerName,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        hours: 0, // recompute가 확정
+        ...(data.isOvernightEnd && { isOvernightEnd: true }),
+        ...(splitBonusAtMidnight && { splitBonusAtMidnight: true }),
+        ...(data.hasWarning && { hasWarning: true }),
+        ...(data.pairSupport && { pairSupport: true }),
+        note: data.note ?? "",
+        createdBy: existing?.createdBy ?? user?.uid ?? "",
+        updatedBy: user?.uid ?? "",
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      return existing
+        ? snapshot.map((s) => (s.id === id ? item : s))
+        : [...snapshot, item];
+    };
+
+    const saveSchedules: ScheduleEditorApi["saveSchedules"] = async (items) => {
+      const current = sessionRef.current;
+      if (!current) throw new Error("scenario-not-found");
+      const nextItems = items.reduce((snapshot, { data, id }) => applyItem(snapshot, data, id), current.snapshot);
+      const recomputed = recomputeScenarioSnapshot(nextItems, holidaySet);
+      const next = { ...current, snapshot: recomputed };
+      setSession(next);
+      schedulePersist(next);
+    };
+
     return {
-      saveSchedule: async (data, id) => {
-        const current = sessionRef.current;
-        if (!current) throw new Error("scenario-not-found");
-        const client = clients.find((c) => c.id === data.clientId);
-        const isVacant = isVacantWorkerId(data.workerId);
-        const worker = workers.find((w) => w.id === data.workerId);
-        const clientName = client?.name ?? data.clientName ?? "";
-        const workerName = isVacant ? VACANT_WORKER_NAME : (worker?.name ?? data.workerName ?? "");
-        const splitBonusAtMidnight = client?.splitBonusAtMidnight ?? data.splitBonusAtMidnight ?? false;
-        const now = new Date().toISOString();
-        const existing = id ? current.snapshot.find((s) => s.id === id) : undefined;
-        const item: ScenarioSchedule = {
-          id: id ?? crypto.randomUUID(),
-          date: data.date,
-          clientId: data.clientId,
-          clientName,
-          service: data.service,
-          workerId: data.workerId,
-          workerName,
-          startTime: data.startTime,
-          endTime: data.endTime,
-          hours: 0, // recompute가 확정
-          ...(data.isOvernightEnd && { isOvernightEnd: true }),
-          ...(splitBonusAtMidnight && { splitBonusAtMidnight: true }),
-          ...(data.hasWarning && { hasWarning: true }),
-          note: data.note ?? "",
-          createdBy: existing?.createdBy ?? user?.uid ?? "",
-          updatedBy: user?.uid ?? "",
-          createdAt: existing?.createdAt ?? now,
-          updatedAt: now,
-        };
-        const nextItems = existing
-          ? current.snapshot.map((s) => (s.id === id ? item : s))
-          : [...current.snapshot, item];
-        const recomputed = recomputeScenarioSnapshot(nextItems, holidaySet);
-        const next = { ...current, snapshot: recomputed };
-        setSession(next);
-        schedulePersist(next);
-      },
+      saveSchedule: (data, id) => saveSchedules([{ data, id }]),
+      saveSchedules,
       deleteSchedule: async (id) => {
         const current = sessionRef.current;
         if (!current) throw new Error("scenario-not-found");

@@ -12,6 +12,7 @@ import { startOfMonth, startOfWeek, addDays } from "date-fns";
 import { getViewableClients, isTimeOverlap } from "@/domain/access/permissions";
 import { canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
+import { findLonePairSupportIds } from "@/domain/schedule/pairSupport";
 import { buildClientNameMap, withCurrentClientNames } from "@/domain/client/clientName";
 import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
 import { filterTodosForClientSelection } from "@/domain/schedule/todoFilters";
@@ -160,6 +161,13 @@ export function useCalendarViewModel({
     return new Set(filteredSchedules.filter(isAdjusted).map((s) => s.id));
   }, [filteredSchedules, activePatterns, year, month, holidaySet]);
 
+  // 2인 동시 지원 표시가 있는데 짝이 없는 근무 — 화면 필터(인력·서비스)로 짝이 가려져도 오판하지 않게
+  // 필터 전 목록으로 판정한다. 지원인력 본인 화면은 남의 근무가 없어 판정할 수 없으므로 건너뛴다.
+  const lonePairScheduleIds = useMemo(
+    () => (isWorkerOnly || isWorkerOnlyUser(user) ? new Set<string>() : findLonePairSupportIds(authFilteredSchedules)),
+    [authFilteredSchedules, isWorkerOnly, user],
+  );
+
   // 카드 이름 표시 모드: worker 본인 화면 → 대상자명, 대상자 1명 → 인력명, 복수/전체 → 둘 다
   const scheduleNameMode = useMemo(
     () => getScheduleNameMode(isWorkerOnly, selectedClientIds.length),
@@ -291,7 +299,7 @@ export function useCalendarViewModel({
     authFilteredSchedules, authFilteredTodos,
     filteredSchedules, filteredCoachShifts,
     schedulesByDate, todosByDate, coachShiftsByDate,
-    adjustedScheduleIds, scheduleNameMode, printTimeOnly, todoColorByClient,
+    adjustedScheduleIds, lonePairScheduleIds, scheduleNameMode, printTimeOnly, todoColorByClient,
     legendServices, visibleTodos, todoClientColorMap,
     allWorkers, filterableWorkers, printTitleName, printWorkerSummary,
     workerColorMap, workerColorsForCards, visibleWorkerLegend,

@@ -45,6 +45,7 @@ export function useUndoStack(params: {
           date: b.date, clientId: b.clientId, service: b.service, workerId: b.workerId,
           startTime: b.startTime, endTime: b.endTime, note: b.note,
           ...(b.isOvernightEnd && { isOvernightEnd: true }),
+          ...(b.pairSupport && { pairSupport: true }),
         }, b.id);
         toast.success(`${b.clientName} · ${b.date} 근무를 이전 상태로 되돌렸습니다.`);
       } else {

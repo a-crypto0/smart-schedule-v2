@@ -16,6 +16,7 @@ import {
   isValidFirestoreDocumentId,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
+import { allowsPairSupport } from "@/domain/service/serviceRegistry";
 import type { ScenarioBaselineItem, ScenarioSchedule } from "@/types";
 
 export const runtime = "nodejs";
@@ -75,6 +76,8 @@ function validateSnapshotItem(value: unknown): ScenarioSchedule {
     ...(toBool(item.isOvernightEnd) && { isOvernightEnd: true }),
     ...(toBool(item.splitBonusAtMidnight) && { splitBonusAtMidnight: true }),
     ...(toBool(item.hasWarning) && { hasWarning: true }),
+    // 2인 동시 지원 — 실제 저장 경로와 같은 허용 서비스에서만 남긴다(빠지면 반영이 짝과 겹쳐 거부된다).
+    ...(toBool(item.pairSupport) && allowsPairSupport(item.service) && { pairSupport: true }),
     note: typeof item.note === "string" ? item.note.slice(0, 500) : "",
     createdBy: typeof item.createdBy === "string" ? item.createdBy : "",
     updatedBy: typeof item.updatedBy === "string" ? item.updatedBy : "",

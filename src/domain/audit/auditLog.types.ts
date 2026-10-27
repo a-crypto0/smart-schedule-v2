@@ -97,6 +97,8 @@ export interface ScheduleAuditLog extends AuditLogBase {
     startTime: string;
     endTime: string;
     hours: number;
+    /** 2인 동시 지원(예외)으로 저장됐는가 — 누가 예외를 켰는지 변경 이력에 남긴다. */
+    pairSupport?: true;
   };
 }
 

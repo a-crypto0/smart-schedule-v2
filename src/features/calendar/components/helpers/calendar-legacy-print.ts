@@ -76,7 +76,7 @@ export function buildLegacyPrintHtml(
           const entries = date ? (shifts.get(`${rowKey}|${date}`) ?? []) : [];
           const times = entries
             .sort((a, b) => a.startTime.localeCompare(b.startTime))
-            .map((shift) => `${escapeHtml(shift.startTime)}–${escapeHtml(shift.endTime)}${shift.isOvernightEnd ? "(+1)" : ""}`)
+            .map((shift) => `${escapeHtml(shift.startTime)}–${escapeHtml(shift.endTime)}${shift.isOvernightEnd ? "(+1)" : ""}${shift.pairSupport ? "(2인)" : ""}`)
             .join("<br>");
           const hours = entries.reduce((sum, shift) => sum + (shift.hours || 0), 0);
           const bonus = entries.reduce((sum, shift) => sum + (shift.bonusHours || 0), 0);

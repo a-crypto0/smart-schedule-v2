@@ -11,6 +11,7 @@ import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calend
 import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR } from "@/constants";
 import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
+import { PairSupportBadge } from "@/features/calendar/components/cards/PairSupportBadge";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
@@ -29,6 +30,7 @@ interface Props {
   nameMode: ScheduleNameMode;
   workerColors?: Map<string, WorkerColor>;
   adjustedScheduleIds?: Set<string>;
+  lonePairScheduleIds?: Set<string>;
   readOnly?: boolean;
   /** 주거코치 근무는 관리자만 편집 — true면 코치 항목 클릭을 막는다. */
   coachReadOnly?: boolean;
@@ -51,7 +53,7 @@ function formatDayHeader(date: string): string {
 
 export function AgendaView({
   year, month, monthPrefix, isLoading = false, schedules, todos, coachShifts, holidaySet,
-  layers, isWorkerOnly, nameMode, workerColors, adjustedScheduleIds, readOnly = false,
+  layers, isWorkerOnly, nameMode, workerColors, adjustedScheduleIds, lonePairScheduleIds, readOnly = false,
   coachReadOnly = false,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick,
 }: Props) {
@@ -189,6 +191,7 @@ export function AgendaView({
                           ? `${getCalendarDisplayHours(s.service, s.hours)}+${getCalendarDisplayBonusHours(s.bonusHours)}h`
                           : `${getCalendarDisplayHours(s.service, s.hours)}h`}
                       </span>
+                      {s.pairSupport && <PairSupportBadge alone={lonePairScheduleIds?.has(s.id) ?? false} className="text-xs" />}
                       {(s.hasWarning || isVacant) && (
                         <span className={`shrink-0 ${isVacant ? "bg-warning" : "bg-orange-600"} text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center`}>!</span>
                       )}

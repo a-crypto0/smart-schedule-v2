@@ -59,6 +59,14 @@ async function main() {
   await db.collection("clients").doc("client-other-e2e").set({
     name: "미담당 대상자", assignedStaffIds: [], isActive: true, createdAt: now,
   });
+  // 2인 동시 지원 시나리오 — 다른 테스트의 근무와 섞이지 않게 대상자를 따로 둔다.
+  await db.collection("users").doc("worker2-e2e").set({
+    loginId: "worker2", name: "둘째인력", role: "worker", roles: ["worker"],
+    email: "worker2@center.local", isActive: true, createdAt: now,
+  });
+  await db.collection("clients").doc("client-pair-e2e").set({
+    name: "두명지원대상자", assignedStaffIds: [uid, "worker-e2e", "worker2-e2e"], isActive: true, createdAt: now,
+  });
   await db.collection("clients").doc("client-layout-e2e").set({
     name: "반응형화면검증대상자", assignedStaffIds: [uid], isActive: true, createdAt: now,
   });

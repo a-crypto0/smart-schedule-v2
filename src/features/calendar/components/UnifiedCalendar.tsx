@@ -172,7 +172,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
     gridDates, monthlySchedules,
     filteredSchedules, filteredCoachShifts,
     schedulesByDate, todosByDate, coachShiftsByDate,
-    adjustedScheduleIds, scheduleNameMode, printTimeOnly, todoColorByClient,
+    adjustedScheduleIds, lonePairScheduleIds, scheduleNameMode, printTimeOnly, todoColorByClient,
     legendServices, visibleTodos, todoClientColorMap,
     allWorkers, filterableWorkers, printTitleName, printWorkerSummary,
     workerColorMap, workerColorsForCards, visibleWorkerLegend, authFilteredTodos,
@@ -463,7 +463,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
         isWorkerOnly={isWorkerOnly}
         scheduleNameMode={scheduleNameMode}
         workerColors={workerColorsForCards}
-        adjustedScheduleIds={adjustedScheduleIds}
+        adjustedScheduleIds={adjustedScheduleIds} lonePairScheduleIds={lonePairScheduleIds}
         todoColorByClient={todoColorByClient}
         todoClientColorMap={todoClientColorMap}
         canWriteSelectedClient={canWriteSelectedClient}

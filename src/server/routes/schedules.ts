@@ -227,6 +227,7 @@ export async function POST(request: NextRequest) {
           clientId: item.clientId,
           service: item.service,
           id: item.id,
+          pairSupport: item.pairSupport === true,
         };
         const slots = plannedSchedules.map((schedule) => ({
           date: schedule.date,
@@ -237,14 +238,18 @@ export async function POST(request: NextRequest) {
           clientId: schedule.clientId,
           service: schedule.service,
           id: schedule.id,
+          pairSupport: schedule.pairSupport === true,
         }));
         // 지원인력 시간 겹침은 다른 근무 + 본인의 주거코치 근무까지 함께 검사한다.
         // 공백(미배정)은 실제 근무자가 없어 근무자 겹침 대상이 아니다(공백끼리 겹쳐도 무방).
-        if (
-          (!isVacant && checkWorkerOverlap(slot, [...slots, ...coachShiftSlots]).hasOverlap) ||
-          checkClientOverlap(slot, slots).hasOverlap
-        ) {
+        if (!isVacant && checkWorkerOverlap(slot, [...slots, ...coachShiftSlots]).hasOverlap) {
           throw new Error("schedule-overlap");
+        }
+        // 대상자 축 — 2인 동시 지원은 짝 **둘 다** 표시돼 있어야 열린다. 항목은 순서대로 처리되므로
+        // 근무 창은 짝 근무의 표시 추가를 먼저, 새 근무를 나중에 보낸다.
+        const clientOverlap = checkClientOverlap(slot, slots);
+        if (clientOverlap.hasOverlap) {
+          throw new Error(clientOverlap.reason === "pair-support-full" ? "pair-support-capacity-exceeded" : "schedule-overlap");
         }
 
         const splitBonusAtMidnight = client.splitBonusAtMidnight === true;
@@ -312,6 +317,7 @@ export async function POST(request: NextRequest) {
           // 문서 없이도 자정 분할 여부를 알 수 있게 한다(clientName/bonusHours와 동일 패턴).
           ...(splitBonusAtMidnight && { splitBonusAtMidnight: true }),
           ...(hasWarning && { hasWarning: true }),
+          ...(item.pairSupport && { pairSupport: true }),
           note: item.note,
           createdBy: existing?.createdBy ?? editor.uid,
           updatedBy: editor.uid,

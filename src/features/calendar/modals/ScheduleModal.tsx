@@ -24,9 +24,16 @@ import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { describeOperationError } from "@/utils/operationError";
 import { hasScheduleFieldErrors, validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import { findPairSupportPartners, planPairSupportSave } from "@/domain/schedule/pairSupport";
+import { allowsPairSupport } from "@/domain/service/serviceRegistry";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, ScheduleWriteInput, Client, Worker } from "@/types";
-import { ScheduleForm, type ScheduleFormErrors, type ScheduleFormState } from "@/features/calendar/modals/ScheduleForm";
+import {
+  ScheduleForm,
+  type PairSupportPartnerView,
+  type ScheduleFormErrors,
+  type ScheduleFormState,
+} from "@/features/calendar/modals/ScheduleForm";
 
 interface Props {
   state: ScheduleModalState;
@@ -55,7 +62,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   const [errors, setErrors] = useState<ScheduleFormErrors>({});
   const [form, setForm] = useState<ScheduleFormState>({
     date: "", clientId: "", service: SERVICES[0], workerId: "",
-    startTime: "09:00", endTime: "12:00", isOvernightEnd: false, note: "",
+    startTime: "09:00", endTime: "12:00", isOvernightEnd: false, pairSupport: false, note: "",
   });
 
   useEffect(() => {
@@ -69,6 +76,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         startTime: state.data.startTime,
         endTime: state.data.endTime,
         isOvernightEnd: state.data.isOvernightEnd ?? false,
+        pairSupport: state.data.pairSupport ?? false,
         note: state.data.note,
       });
     } else {
@@ -76,7 +84,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       // (추가 모달은 canWriteSelectedClient일 때만 열리므로 프리셋은 항상 담당/선택 가능한 대상자다)
       setForm({
         date: state.date ?? "", clientId: state.presetClientId ?? "", service: SERVICES[0], workerId: "",
-        startTime: "09:00", endTime: "12:00", isOvernightEnd: false, note: "",
+        startTime: "09:00", endTime: "12:00", isOvernightEnd: false, pairSupport: false, note: "",
       });
     }
   }, [state]);
@@ -120,6 +128,27 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   }, [form.date, form.startTime, form.endTime, form.service, form.isOvernightEnd, form.workerId,
       form.clientId, clients, state.data?.id, allMonthSchedules, holidays]);
   const calcResult = calcPreview?.result ?? null;
+
+  // 2인 동시 지원 — 허용 서비스가 아니면 체크가 남아 있어도 없는 것으로 본다(체크박스도 감춘다).
+  const pairSupportAvailable = allowsPairSupport(form.service);
+  const pairSupport = form.pairSupport && pairSupportAvailable;
+  // 짝 미리보기는 이미 받아 둔 이번 달 근무로 한다(읽기 없음). 저장 때는 검증 조회로 다시 판정한다.
+  const pairPartners = useMemo<PairSupportPartnerView[]>(() => {
+    if (!pairSupport || !form.date || !form.clientId) return [];
+    const target = {
+      id: state.data?.id, date: form.date, startTime: form.startTime, endTime: form.endTime,
+      isOvernightEnd: form.isOvernightEnd, workerId: form.workerId, clientId: form.clientId, service: form.service,
+    };
+    return findPairSupportPartners(target, allMonthSchedules).map((partner) => ({
+      id: partner.id,
+      workerName: partner.workerName,
+      startTime: partner.startTime,
+      endTime: partner.endTime,
+      service: partner.service,
+      marked: partner.pairSupport === true,
+    }));
+  }, [pairSupport, form.date, form.clientId, form.startTime, form.endTime, form.isOvernightEnd,
+      form.workerId, form.service, state.data?.id, allMonthSchedules]);
 
   if (!state.isOpen || !state.date) return null;
 
@@ -226,6 +255,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       isOvernightEnd: s.isOvernightEnd,
       workerId: s.workerId, clientId: s.clientId,
       service: s.service, id: s.id,
+      pairSupport: s.pairSupport === true,
     }));
     const newSlot = {
       date: form.date,
@@ -233,14 +263,33 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       isOvernightEnd: form.isOvernightEnd,
       workerId: form.workerId, clientId: form.clientId,
       service: form.service, id: state.data?.id,
+      pairSupport,
     };
     // 근무자 시간 겹침은 실제 근무자 기준 — 공백(미배정)끼리는 겹쳐도 무방하므로 건너뛴다.
+    // 2인 동시 지원이어도 그대로다: 짝의 두 사람은 그 시간에 다른 대상자를 지원할 수 없다.
     if (!isVacant) {
       const workerConflict = checkWorkerOverlap(newSlot, slots);
       if (workerConflict.hasOverlap) { setErrors({ form: workerConflict.message }); return; }
     }
-    const clientConflict = checkClientOverlap(newSlot, slots);
-    if (clientConflict.hasOverlap) { setErrors({ form: clientConflict.message }); return; }
+    // 2인 동시 지원이면 겹치는 짝 근무 중 표시가 없는 것에 표시를 함께 붙여 한 번에 저장한다.
+    // 붙인 뒤의 모양으로 대상자 겹침(정원 2명·다른 서비스)을 판정한다.
+    const pairPlan = planPairSupportSave(newSlot, validationSchedules);
+    if (!pairPlan.ok) { setErrors({ form: pairPlan.message }); return; }
+    const partnersToFlag = pairPlan.partnersToFlag;
+    if (!pairSupport) {
+      const clientConflict = checkClientOverlap(newSlot, slots);
+      if (clientConflict.hasOverlap) {
+        // 표시를 풀려는데 짝과 여전히 겹치면, 무엇을 먼저 해야 하는지 알려 준다.
+        const unpairing = state.data?.pairSupport === true
+          && findPairSupportPartners(newSlot, validationSchedules).some((partner) => partner.pairSupport);
+        setErrors({
+          form: unpairing
+            ? "2인 동시 지원을 풀려면 함께 지원하는 근무의 시간을 먼저 바꾸거나 삭제하세요."
+            : clientConflict.message,
+        });
+        return;
+      }
+    }
 
     setErrors({});
     try {
@@ -257,15 +306,38 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         ...(calcResult.bonusHours > 0 && { bonusHours: calcResult.bonusHours }),
         ...(form.isOvernightEnd && { isOvernightEnd: true }),
         ...(hasWarning && { hasWarning: true }),
+        ...(pairSupport && { pairSupport: true }),
         note: form.note,
         createdBy: user.uid,
         updatedBy: user.uid,
       };
-      await api.saveSchedule(scheduleData, state.data?.id);
+      if (partnersToFlag.length > 0) {
+        // 짝의 표시 추가를 **먼저** 보낸다 — 서버는 항목을 순서대로 검사한다.
+        await api.saveSchedules([
+          ...partnersToFlag.map((partner) => ({
+            id: partner.id,
+            data: {
+              date: partner.date, clientId: partner.clientId, service: partner.service,
+              workerId: partner.workerId, startTime: partner.startTime, endTime: partner.endTime,
+              note: partner.note ?? "",
+              ...(partner.isOvernightEnd && { isOvernightEnd: true }),
+              pairSupport: true,
+            },
+          })),
+          { data: scheduleData, id: state.data?.id },
+        ]);
+      } else {
+        await api.saveSchedule(scheduleData, state.data?.id);
+      }
 
       // 수정이면 편집 직전 스냅샷을 부모에 넘겨 실행취소 스택에 쌓는다(추가·삭제는 제외)
       if (state.mode === "edit" && state.data) onEdited?.(state.data);
-      toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
+      if (pairSupport) {
+        const together = partnersToFlag.map((partner) => partner.workerName).join(", ");
+        toast(`2인 동시 지원으로 저장됐습니다.${together ? ` (${together} 근무도 함께 표시)` : ""}`, { icon: "⚠️" });
+      } else {
+        toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
+      }
       onClose();
     } catch (error) {
       // 모달 안에 고정 표시 — 토스트가 사라져도 실패 사유를 다시 읽을 수 있다
@@ -314,6 +386,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       endTime: state.data.endTime,
       note: state.data.note,
       ...(state.data.isOvernightEnd && { isOvernightEnd: true }),
+      ...(state.data.pairSupport && { pairSupport: true }),
     };
     try {
       await api.deleteSchedule(state.data.id);
@@ -438,6 +511,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         suggesting={suggesting}
         calculation={calcResult}
         dayCapApplied={calcPreview?.dayCapApplied ?? false}
+        pairSupportAvailable={pairSupportAvailable}
+        pairPartners={pairPartners}
         isSaving={isSaving}
         onChange={set}
         onSuggest={handleSuggest}

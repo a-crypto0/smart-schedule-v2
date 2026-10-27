@@ -24,6 +24,8 @@ interface Props {
   workerColors?: Map<string, WorkerColor>;
   // 패턴을 벗어난 "조정된" 근무 id 집합 — 굵은 테두리 강조용.
   adjustedScheduleIds?: Set<string>;
+  // 2인 동시 지원 표시가 있는데 짝이 없는 근무 id — 점선 `2인?`.
+  lonePairScheduleIds?: Set<string>;
   todoColorByClient?: boolean;
   todoClientColorMap?: Map<string, number>;
   readOnly?: boolean;
@@ -79,7 +81,7 @@ function DraggableCard({
 export const CalendarCell = memo(function CalendarCell({
   date, dayNumber, isCurrentMonth, isToday, isHoliday,
   schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
-  adjustedScheduleIds, todoColorByClient = true, todoClientColorMap, onDateClick,
+  adjustedScheduleIds, lonePairScheduleIds, todoColorByClient = true, todoClientColorMap, onDateClick,
   onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
   coachReadOnly = false, isSelected = false, selectedScheduleIds, onQuickAdd,
 }: Props) {
@@ -158,13 +160,14 @@ export const CalendarCell = memo(function CalendarCell({
                     nameMode={scheduleNameMode}
                     workerColors={workerColors}
                     isAdjusted={!isOvernightContinuation && adjustedScheduleIds?.has(s.id)}
+                    pairAlone={lonePairScheduleIds?.has(s.id) ?? false}
                     isOvernightContinuation={isOvernightContinuation}
                     readOnly
                   />
                 )
                 : (
                   <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-                    <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} isSelected={selectedScheduleIds?.has(s.id) ?? false} />
+                    <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} pairAlone={lonePairScheduleIds?.has(s.id) ?? false} isSelected={selectedScheduleIds?.has(s.id) ?? false} />
                   </DraggableCard>
                 )
             );
