@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { buildScheduleMatrix, compactTimeRange, type MatrixAxis } from "@/features/calendar/components/helpers/matrix";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
+import { PairSupportBadge, pairSupportTitle } from "@/features/calendar/components/cards/PairSupportBadge";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
 
@@ -17,13 +18,14 @@ interface Props {
   isLoading: boolean;
   workerColors?: Map<string, WorkerColor>;
   adjustedScheduleIds?: Set<string>;
+  lonePairScheduleIds?: Set<string>;
   onScheduleClick: (s: Schedule) => void;
 }
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 const AXIS_STORAGE_KEY = "calendarMatrixAxis";
 
-export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoading, workerColors, adjustedScheduleIds, onScheduleClick }: Props) {
+export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoading, workerColors, adjustedScheduleIds, lonePairScheduleIds, onScheduleClick }: Props) {
   const [axis, setAxis] = useState<MatrixAxis>("worker");
 
   useEffect(() => {
@@ -119,13 +121,14 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
                           const isVacant = isVacantWorkerId(s.workerId);
                           const colors = resolveScheduleCardColors(s.service, s.workerId, workerColors);
                           const isAdjusted = adjustedScheduleIds?.has(s.id) ?? false;
+                          const pairAlone = lonePairScheduleIds?.has(s.id) ?? false;
                           return (
                             <button
                               key={s.id}
                               type="button"
                               disabled={readOnly}
                               onClick={readOnly ? undefined : () => onScheduleClick(s)}
-                              title={`${s.clientName} · ${s.service} · ${s.workerName}${isVacant ? "(미배정)" : ""} · ${s.startTime}-${s.endTime}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}`}
+                              title={`${s.clientName} · ${s.service} · ${s.workerName}${isVacant ? "(미배정)" : ""} · ${s.startTime}-${s.endTime}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${pairSupportTitle(s.pairSupport, pairAlone)}`}
                               className={`block w-full rounded px-1 py-0.5 mb-0.5 last:mb-0 whitespace-nowrap ${isAdjusted ? "border-2 border-slate-800" : ""} ${isVacant ? "border border-dashed border-warning bg-warning/10" : colors.cardClassName} ${readOnly ? "" : "hover:brightness-95"}`}
                               style={isVacant
                                 ? { borderLeft: "3px solid hsl(var(--warning))" }
@@ -136,6 +139,7 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
                                   }}
                             >
                               {compactTimeRange(s.startTime, s.endTime, s.isOvernightEnd)}
+                              {s.pairSupport && <PairSupportBadge alone={pairAlone} className="ml-0.5 text-[10px]" />}
                             </button>
                           );
                         })}

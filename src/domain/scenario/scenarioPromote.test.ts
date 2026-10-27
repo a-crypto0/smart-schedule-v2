@@ -77,6 +77,18 @@ describe("buildScenarioPromotePlan", () => {
     const plan = buildScenarioPromotePlan([], [snap({ isOvernightEnd: true })]);
     expect(plan.writes[0].isOvernightEnd).toBe(true);
   });
+
+  it("2인 동시 지원 표시만 켠 기존 근무도 다시 쓴다 — 유지로 잡히면 새 짝이 겹침으로 거부된다", () => {
+    // 시나리오에서 짝을 넣으면 근무 창이 기존 근무(김)에도 표시를 붙인다.
+    const kim = live({ id: "kim" });
+    const plan = buildScenarioPromotePlan([kim], [
+      snap({ id: "snap-kim", pairSupport: true }),
+      snap({ id: "snap-lee", workerId: "w2", pairSupport: true }),
+    ]);
+    expect(plan.deleteIds).toEqual(["kim"]);
+    expect(plan.writes).toHaveLength(2);
+    expect(plan.writes.every((write) => write.pairSupport === true)).toBe(true);
+  });
 });
 
 describe("buildScenarioPromotePlan — 부분 실패 후 재실행", () => {
@@ -111,6 +123,13 @@ describe("buildScenarioPromotePlan — 부분 실패 후 재실행", () => {
     const applied = [live({ id: "new-1" })];
     const plan = buildScenarioPromotePlan(applied, snapshot);
     expect(promoteWriteCount(plan)).toBe(0);
+  });
+});
+
+describe("scheduleContentFingerprint — 2인 동시 지원", () => {
+  it("표시 없는 근무의 지문은 그대로다 — 이미 저장된 baseline이 '수정'으로 바뀌지 않게", () => {
+    expect(scheduleContentFingerprint(live())).toBe(scheduleContentFingerprint(live({ pairSupport: undefined })));
+    expect(scheduleContentFingerprint(live({ pairSupport: true }))).not.toBe(scheduleContentFingerprint(live()));
   });
 });
 

@@ -27,6 +27,9 @@ describe("audit log view helpers", () => {
 
     expect(formatAuditAction(log.action)).toBe("근무 생성");
     expect(formatAuditSummary(log)).toBe("2026-06-05 Client 활동지원 Worker 09:00-12:00 3h");
+    // 2인 동시 지원은 예외라 변경 이력에서 눈에 띄어야 한다
+    expect(formatAuditSummary({ ...log, summary: { ...log.summary, pairSupport: true } }))
+      .toBe("2026-06-05 Client 활동지원 Worker 09:00-12:00 3h (2인 동시 지원)");
   });
 
   it("formats admin and data reset audit summaries", () => {

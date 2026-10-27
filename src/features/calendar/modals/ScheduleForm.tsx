@@ -15,7 +15,20 @@ export interface ScheduleFormState {
   startTime: string;
   endTime: string;
   isOvernightEnd: boolean;
+  /** 2인 동시 지원(예외) 체크 — 허용 서비스가 아니면 저장 때 무시된다. */
+  pairSupport: boolean;
   note: string;
+}
+
+/** 근무 창이 보여 주는 2인 동시 지원 짝(같은 대상자·같은 시간). */
+export interface PairSupportPartnerView {
+  id: string;
+  workerName: string;
+  startTime: string;
+  endTime: string;
+  service: string;
+  /** 이미 2인 지원으로 표시돼 있는가 — 아니면 저장할 때 함께 표시된다. */
+  marked: boolean;
 }
 
 export interface ScheduleFormErrors {
@@ -36,6 +49,9 @@ interface ScheduleFormProps {
   suggesting: boolean;
   calculation: WorkCalcResult | null;
   dayCapApplied: boolean;
+  /** 지금 서비스가 2인 동시 지원을 체크할 수 있는가 — 아니면 체크박스를 감춘다. */
+  pairSupportAvailable: boolean;
+  pairPartners: PairSupportPartnerView[];
   isSaving: boolean;
   onChange: (key: keyof ScheduleFormState, value: string | boolean) => void;
   onSuggest: () => void;
@@ -55,6 +71,8 @@ export function ScheduleForm({
   suggesting,
   calculation,
   dayCapApplied,
+  pairSupportAvailable,
+  pairPartners,
   isSaving,
   onChange,
   onSuggest,
@@ -123,6 +141,13 @@ export function ScheduleForm({
         <input type="checkbox" checked={form.isOvernightEnd} onChange={(event) => onChange("isOvernightEnd", event.target.checked)} className="size-5 accent-primary" />
         익일 종료 (야간 근무)
       </label>
+      {pairSupportAvailable && (
+        <PairSupportField
+          checked={form.pairSupport}
+          partners={pairPartners}
+          onChange={(checked) => onChange("pairSupport", checked)}
+        />
+      )}
       {calculation && calculation.rawMinutes > 0 && (
         <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
           {calculation.label}
@@ -141,6 +166,41 @@ export function ScheduleForm({
           <Button size="sm" onClick={onSave} disabled={isSaving}>{isSaving ? "저장 중..." : "저장"}</Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function PairSupportField({ checked, partners, onChange }: {
+  checked: boolean;
+  partners: PairSupportPartnerView[];
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div>
+      <div className="flex items-center gap-1">
+        <label className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-base">
+          <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-5 accent-primary" />
+          2인 동시 지원 (예외)
+        </label>
+        <InfoTip termKey="두명지원" />
+      </div>
+      {checked && (
+        <div className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning" role="status">
+          <p className="font-semibold">⚠ 예외 근무: 같은 시간에 이 대상자에게 지원인력 2명이 함께 배정됩니다.</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            <li>두 근무 모두 시간이 차감됩니다 (예: 2시간 × 2명 = 4시간).</li>
+            <li>두 지원인력은 이 시간에 다른 대상자를 지원할 수 없습니다.</li>
+            {partners.length === 0 ? (
+              <li>아직 함께 지원할 근무가 없습니다. 두 번째 지원인력 근무를 넣을 때도 이 칸을 체크하세요.</li>
+            ) : partners.map((partner) => (
+              <li key={partner.id}>
+                함께 지원: {partner.workerName} {partner.startTime}~{partner.endTime} ({partner.service})
+                {!partner.marked && " — 이 근무도 2인 동시 지원으로 함께 표시됩니다."}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

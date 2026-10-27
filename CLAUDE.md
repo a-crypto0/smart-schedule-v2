@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-10-21 (화면 배치 개편 — 한 겹 메뉴·근무표 상단 목적별 정리·홈 바로 가기)
+> 마지막 업데이트: 2026-10-27 (2인 동시 지원 예외 — 같은 대상자·같은 시간 지원인력 2명)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -27,7 +27,7 @@
 | 남은 리팩토링 계획 | `docs/modularization-plan-2026-08-09.md` |
 | 근무표 자동 생성 계획(미구현) | `docs/schedule-auto-roster-plan-2026-08-31.md` |
 | 읽기 한도 초과 대응 계획(미구현) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
-| 2인 동시 지원 예외 설계(미구현) | `docs/pair-support-plan-2026-10-27.md` |
+| 2인 동시 지원 예외(설계·결정) | `docs/pair-support-plan-2026-10-27.md` |
 
 ## 실행과 검증
 
@@ -51,8 +51,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-10-21): lint · tsc · vitest **144 files / 1338 tests** · build · diff check, 그리고 에뮬레이터
-테스트 3종(test:rules **44** · test:integration **29** · test:e2e:emulator **11**)까지 로컬 통과.
+최신 검증(2026-10-27): lint · tsc · vitest **148 files / 1386 tests** · build · diff check, 그리고 에뮬레이터
+테스트 3종(test:rules **44** · test:integration **35** · test:e2e:emulator **13**)까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
@@ -298,6 +298,16 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   충돌이 아니고, ② 일일 한도 합산도 근무자가 아니라 **대상자 축**으로 셉니다
   (`matchesDailyLimitScope`). 서비스가 다른 겹침(데이케어 ↔ 활동지원·주거코치 근무)과
   같은 대상자의 중복은 그대로 차단합니다.
+- **2인 동시 지원(`Schedule.pairSupport`)은 대상자 축에만 있는 예외**입니다(`checkClientOverlap`).
+  같은 대상자·같은 시간의 두 근무가 **둘 다** 표시돼 있고 둘 다 허용 서비스(`allowsPairSupport` —
+  활동지원·자부담·돌봄코치·일용근로, 서로 섞어도 됨)일 때만 허용하고, 같은 순간 3명째는
+  `pair-support-capacity-exceeded`로 막습니다. 인력 축(`checkWorkerOverlap`)은 이 표시를 보지 않아
+  **짝의 두 사람은 그 시간에 다른 대상자를 지원할 수 없습니다.** 바우처는 각 근무 시간만큼(2시간 2인 = 4시간)
+  차감되며 계산식은 그대로입니다. 근무 창이 표시 없는 짝에 표시를 **함께** 붙여 한 요청으로 보내는데,
+  서버가 항목을 순서대로 검사하므로 짝을 **먼저** 보냅니다(`ScheduleEditorApi.saveSchedules`).
+  ⚠️ 쓰기 계약에 들어 있어 **근무를 다시 저장하는 경로는 표시를 실어야** 합니다(이동·실행 취소·이달 삭제
+  되돌리기·시나리오 반영/복구·시나리오 스냅샷 정규화). 빠지면 저장이 짝과 겹쳐 거부됩니다. 반대로 새 근무를
+  만드는 경로(지난달 복사·패턴·이달 채우기·CSV·끌기 복사)는 1회성 예외라 **표시를 만들지 않습니다**.
 
 ## 자동화된 운영 점검
 

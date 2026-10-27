@@ -35,6 +35,8 @@ interface CalendarViewsProps {
   scheduleNameMode: ScheduleNameMode;
   workerColors?: Map<string, WorkerColor>;
   adjustedScheduleIds: Set<string>;
+  /** 2인 동시 지원 표시가 있는데 짝이 없는 근무 id — 점선 `2인?`으로 그린다. */
+  lonePairScheduleIds: Set<string>;
   todoColorByClient: boolean;
   todoClientColorMap: Map<string, number>;
   canWriteSelectedClient: boolean;
@@ -82,6 +84,7 @@ export function CalendarViews({
   scheduleNameMode,
   workerColors,
   adjustedScheduleIds,
+  lonePairScheduleIds,
   todoColorByClient,
   todoClientColorMap,
   canWriteSelectedClient,
@@ -119,6 +122,7 @@ export function CalendarViews({
           nameMode={scheduleNameMode}
           workerColors={workerColors}
           adjustedScheduleIds={adjustedScheduleIds}
+          lonePairScheduleIds={lonePairScheduleIds}
           readOnly={!canWriteSelectedClient}
           coachReadOnly={coachReadOnly}
           onScheduleClick={onScheduleClick}
@@ -142,6 +146,7 @@ export function CalendarViews({
           isLoading={isLoading}
           workerColors={workerColors}
           adjustedScheduleIds={adjustedScheduleIds}
+          lonePairScheduleIds={lonePairScheduleIds}
           onScheduleClick={onScheduleClick}
         />
       </div>
@@ -198,6 +203,7 @@ export function CalendarViews({
                   scheduleNameMode={scheduleNameMode}
                   workerColors={workerColors}
                   adjustedScheduleIds={adjustedScheduleIds}
+                  lonePairScheduleIds={lonePairScheduleIds}
                   todoColorByClient={todoColorByClient}
                   todoClientColorMap={todoClientColorMap}
                   readOnly={!canWriteSelectedClient || !isSameMonth(date, currentDate)}

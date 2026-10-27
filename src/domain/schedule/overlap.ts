@@ -1,6 +1,6 @@
 // src/domain/schedule/overlap.ts
 // Pure functions — no Firebase dependency
-import { allowsConcurrentClients, isLtcVisitService } from "@/domain/service/serviceRegistry";
+import { allowsConcurrentClients, allowsPairSupport, isLtcVisitService } from "@/domain/service/serviceRegistry";
 
 export interface TimeSlot {
   date?: string;       // "YYYY-MM-DD"; needed for overnight cross-date checks
@@ -11,6 +11,7 @@ export interface TimeSlot {
   clientId: string;
   service?: string;
   id?: string;        // existing record id (to exclude self on edit)
+  pairSupport?: boolean; // 2인 동시 지원(예외) 표시 — 대상자 축 검사에서만 쓴다
 }
 
 function toMinutes(t: string): number {
@@ -23,7 +24,9 @@ function toDateMinutes(date: string): number {
   return Date.UTC(year, month - 1, day) / (60 * 1000);
 }
 
-function toAbsoluteRange(slot: TimeSlot): { start: number; end: number } | undefined {
+type TimeRangeSlot = Pick<TimeSlot, "date" | "startTime" | "endTime" | "isOvernightEnd">;
+
+function toAbsoluteRange(slot: TimeRangeSlot): { start: number; end: number } | undefined {
   if (!slot.date) return undefined;
 
   const dayStart = toDateMinutes(slot.date);
@@ -33,25 +36,29 @@ function toAbsoluteRange(slot: TimeSlot): { start: number; end: number } | undef
   };
 }
 
-function timesOverlap(
-  a: TimeSlot,
-  b: TimeSlot,
-): boolean {
-  const absoluteA = toAbsoluteRange(a);
-  const absoluteB = toAbsoluteRange(b);
-  if (absoluteA && absoluteB) {
-    return absoluteA.start < absoluteB.end && absoluteA.end > absoluteB.start;
-  }
+/**
+ * 여러 근무가 **동시에** 겹치는 순간이 있는가(모든 구간의 교집합이 비어 있지 않은가).
+ * 날짜가 모두 있으면 절대 시각으로, 하나라도 없으면 같은 날 시각으로 비교한다(종전 규칙).
+ */
+function rangesShareInstant(slots: TimeRangeSlot[]): boolean {
+  const absolute = slots.map(toAbsoluteRange);
+  const ranges = absolute.every((range) => range !== undefined)
+    ? (absolute as Array<{ start: number; end: number }>)
+    // Date-scoped legacy callers can still compare ordinary same-day intervals.
+    : slots.map((slot) => ({ start: toMinutes(slot.startTime), end: toMinutes(slot.endTime) }));
+  return Math.max(...ranges.map((range) => range.start)) < Math.min(...ranges.map((range) => range.end));
+}
 
-  // Date-scoped legacy callers can still compare ordinary same-day intervals.
-  const as = toMinutes(a.startTime), ae = toMinutes(a.endTime);
-  const bs = toMinutes(b.startTime), be = toMinutes(b.endTime);
-  return as < be && ae > bs;
+/** 두 근무의 시간이 겹치는가(자정 넘김 포함). */
+export function slotsOverlap(a: TimeRangeSlot, b: TimeRangeSlot): boolean {
+  return rangesShareInstant([a, b]);
 }
 
 export interface OverlapResult {
   hasOverlap: boolean;
   message: string;
+  /** 2인 동시 지원 정원(2명)을 넘어 막혔을 때만 — 서버가 일반 겹침과 다른 오류 코드로 돌려준다. */
+  reason?: "pair-support-full";
 }
 
 // ── 서비스 분류 ────────────────────────────────────────────────────────────
@@ -90,7 +97,7 @@ export function checkWorkerOverlap(
     (s) =>
       s.id !== newSlot.id &&
       s.workerId === newSlot.workerId &&
-      timesOverlap(newSlot, s) &&
+      slotsOverlap(newSlot, s) &&
       !isConcurrentFacilityPair(newSlot, s)
   );
   if (conflicts.length === 0) return { hasOverlap: false, message: "" };
@@ -124,21 +131,70 @@ function isOverlapAllowed(serviceA: string, serviceB: string): boolean {
   return false;
 }
 
+// ── 2인 동시 지원(예외) ────────────────────────────────────────────────────
+
+/** 2인 동시 지원은 같은 순간 최대 2명이다(3명째부터 막는다). */
+export const PAIR_SUPPORT_CAPACITY = 2;
+
+/**
+ * 같은 대상자의 겹침을 2인 동시 지원으로 허용할 짝인가.
+ *
+ * **둘 다** 사람이 체크했고(`pairSupport`) **둘 다** 허용 서비스여야 한다. 한쪽 표시만으로
+ * 열면 표시된 근무 하나 옆에 표시 없는 근무가 몇 건이든 붙을 수 있다. 서비스는 서로 달라도
+ * 된다(활동지원 + 돌봄코치처럼). 인력 축(`checkWorkerOverlap`)은 이 표시를 보지 않으므로
+ * 짝의 두 사람은 그 시간에 다른 대상자를 지원할 수 없다.
+ */
+export function isPairSupportPair(a: TimeSlot, b: TimeSlot): boolean {
+  return a.pairSupport === true
+    && b.pairSupport === true
+    && allowsPairSupport(a.service ?? "")
+    && allowsPairSupport(b.service ?? "");
+}
+
+/**
+ * 짝으로 허용된 근무끼리라도 어느 한 순간 정원(2명)을 넘는가.
+ * 새 근무와 겹치는 짝 둘이 새 근무와 **동시에** 겹치면 3명이다 — 교대(10–11 · 11–12)는 2명이라 통과.
+ */
+function exceedsPairSupportCapacity(newSlot: TimeSlot, partners: TimeSlot[]): TimeSlot | undefined {
+  for (let i = 0; i < partners.length; i += 1) {
+    for (let j = i + 1; j < partners.length; j += 1) {
+      if (rangesShareInstant([newSlot, partners[i], partners[j]])) return partners[j];
+    }
+  }
+  return undefined;
+}
+
+function clientConflictMessage(newSlot: TimeSlot, conflict: TimeSlot): string {
+  const base = `대상자가 ${conflict.startTime}~${conflict.endTime}에 이미 다른 근무가 있습니다. (${conflict.service ?? ""})`;
+  if (!allowsPairSupport(newSlot.service ?? "") || !allowsPairSupport(conflict.service ?? "")) return base;
+  // 둘 다 2인 지원이 되는 서비스면 예외가 있다는 것을 알려 준다(어떻게 여는지까지).
+  return newSlot.pairSupport
+    ? `${base} 2인 동시 지원은 겹치는 근무에도 함께 표시돼 있어야 합니다.`
+    : `${base} 두 명이 함께 지원해야 하는 경우에만 근무 창에서 '2인 동시 지원'을 체크하세요.`;
+}
+
 export function checkClientOverlap(
   newSlot: TimeSlot,
   existingSlots: TimeSlot[]
 ): OverlapResult {
   const newSvc = newSlot.service ?? "";
+  const pairPartners: TimeSlot[] = [];
 
   const conflicts = existingSlots.filter((s) => {
     if (s.id === newSlot.id) return false;
     if (s.clientId !== newSlot.clientId) return false;
-    if (!timesOverlap(newSlot, s)) return false;
+    if (!slotsOverlap(newSlot, s)) return false;
 
     const existSvc = s.service ?? "";
 
     // 중복 허용 조합이면 충돌 아님
     if (isOverlapAllowed(newSvc, existSvc)) return false;
+
+    // 사람이 체크한 2인 동시 지원 짝 — 정원은 아래에서 따로 센다
+    if (isPairSupportPair(newSlot, s)) {
+      pairPartners.push(s);
+      return false;
+    }
 
     // 장기요양 내부: 방문요양·방문목욕·데이케어 상호 중복 차단
     if (isLtcVisitService(newSvc) && isLtcVisitService(existSvc)) return true;
@@ -146,9 +202,16 @@ export function checkClientOverlap(
     return true;
   });
 
-  if (conflicts.length === 0) return { hasOverlap: false, message: "" };
-  return {
-    hasOverlap: true,
-    message: `대상자가 ${conflicts[0].startTime}~${conflicts[0].endTime}에 이미 다른 근무가 있습니다. (${conflicts[0].service ?? ""})`,
-  };
+  if (conflicts.length > 0) {
+    return { hasOverlap: true, message: clientConflictMessage(newSlot, conflicts[0]) };
+  }
+  const third = exceedsPairSupportCapacity(newSlot, pairPartners);
+  if (third) {
+    return {
+      hasOverlap: true,
+      message: `대상자가 ${third.startTime}~${third.endTime}에 이미 2명이 함께 지원하고 있습니다. 2인 동시 지원은 ${PAIR_SUPPORT_CAPACITY}명까지입니다.`,
+      reason: "pair-support-full",
+    };
+  }
+  return { hasOverlap: false, message: "" };
 }

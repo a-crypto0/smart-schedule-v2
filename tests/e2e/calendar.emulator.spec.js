@@ -252,6 +252,55 @@ test("근무를 추가하면 달력에 나타나고 삭제할 수 있다", async
   await expectNoAppError(page);
 });
 
+// 2인 동시 지원(예외): 체크 없이는 같은 대상자·같은 시간 두 번째 근무가 막히고, 체크하면 먼저 있던
+// 근무에도 표시를 함께 붙여 한 번에 저장한다. 짝 하나를 지우면 남은 쪽이 "짝 없음"(2인?)이 된다.
+test("2인 동시 지원은 체크해야 겹쳐 저장되고 두 근무 모두 표시된다", async ({ page }) => {
+  await login(page);
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "월", exact: true }).click();
+  await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+
+  // 같은 날 다른 테스트가 `인력`에게 넣는 근무(09–12·13–15)와 겹치지 않는 시간이어야 한다 —
+  // 겹치면 인력 축 검사(2인 지원이어도 그대로)에 걸린다.
+  const addShift = async (workerId) => {
+    await page.getByRole("button", { name: "근무 추가" }).first().click();
+    await page.getByLabel("대상자", { exact: true }).selectOption("client-pair-e2e");
+    await page.getByLabel("지원인력", { exact: true }).selectOption(workerId);
+    await page.getByLabel("시작", { exact: true }).fill("19:00");
+    await page.getByLabel("종료", { exact: true }).fill("21:00");
+  };
+
+  await addShift("worker-e2e");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  // 저장 중에는 단추 이름이 "저장 중..."이라 "저장" 단추 0개로는 끝났는지 알 수 없다 — 카드로 확인한다.
+  await expect(page.locator('button[title*="두명지원대상자"][title*="19:00-21:00"]')).toHaveCount(1);
+
+  // 체크 없이 같은 시간에 두 번째 인력 → 막히고, 예외가 있다는 것을 알려 준다.
+  await addShift("worker2-e2e");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "2인 동시 지원" })).toBeVisible();
+
+  // 체크하면 경고와 짝이 보이고, 저장하면 두 근무 모두 2인으로 표시된다.
+  await page.getByRole("checkbox", { name: "2인 동시 지원 (예외)" }).check();
+  const warning = page.getByRole("status").filter({ hasText: "지원인력 2명이 함께 배정됩니다" });
+  await expect(warning).toContainText("함께 지원: 인력 19:00~21:00");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  const paired = page.locator('button[title*="두명지원대상자"][title*="2인 동시 지원(예외)"]');
+  await expect(paired).toHaveCount(2);
+  await expectNoAppError(page);
+
+  // 짝 하나를 지우면 남은 근무가 "짝 없음"으로 바뀐다. 남은 것도 지워 정리한다.
+  page.on("dialog", (d) => d.accept());
+  await paired.first().click();
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  const alone = page.locator('button[title*="두명지원대상자"][title*="함께 지원하는 근무 없음"]');
+  await expect(alone).toHaveCount(1);
+  await expect(alone.getByText("2인?")).toBeVisible();
+  await alone.click();
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(page.locator('button[title*="두명지원대상자"]')).toHaveCount(0);
+});
+
 // 모바일에서 상단 크롬이 다시 부풀지 않게 막는 선. 예전에는 명령 툴바가 3줄로 접히고
 // 그 아래 필터 토글·내 담당 칩·팀 칩·범례가 각각 한 줄씩 쌓여 844px 화면의 절반 가까이를
 // 먹었다 — 정작 일정은 두세 건만 보였다. 지금은 한 줄(연월·오늘·보기 방식·더보기)이고
@@ -305,11 +354,11 @@ test("사용 설명서에서 따라 하기를 시작하면 단계 창이 근무�
   const coach = page.getByRole("region", { name: "따라 하기: 근무 넣기 연습 (복사본에서)" });
   await expect(coach).toBeVisible();
   await coach.getByRole("checkbox", { name: "1단계 했어요" }).check();
-  await expect(coach.getByText("따라 하기 · 1/7단계")).toBeVisible();
+  await expect(coach.getByText("따라 하기 · 1/8단계")).toBeVisible();
 
   // 다른 화면으로 가도, 새로 고쳐도 이어진다.
   await page.reload({ waitUntil: "load" });
-  await expect(coach.getByText("따라 하기 · 1/7단계")).toBeVisible();
+  await expect(coach.getByText("따라 하기 · 1/8단계")).toBeVisible();
   await coach.getByRole("button", { name: "그만하기" }).click();
   await expect(coach).toBeHidden();
   await expectNoAppError(page);

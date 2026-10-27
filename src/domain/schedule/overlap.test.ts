@@ -138,3 +138,138 @@ describe("client overlap service matrix", () => {
     expect(checkClientOverlap(slotWith("활동지원", "same-id"), [slotWith("활동지원", "same-id")]).hasOverlap).toBe(false);
   });
 });
+
+// ── 2인 동시 지원(예외) ──────────────────────────────────────────────────────
+// 같은 대상자·같은 시간에 지원인력 2명. 두 근무 **모두** 체크 + 허용 서비스일 때만 열리고,
+// 정원은 2명, 인력 축(그 두 사람은 같은 시간에 다른 대상자 불가)은 그대로다.
+// 설계: docs/pair-support-plan-2026-10-27.md §2.3 진리표
+
+describe("pair support (client axis exception)", () => {
+  function pair(
+    service: string,
+    id: string,
+    workerId: string,
+    options: { pairSupport?: boolean; startTime?: string; endTime?: string; clientId?: string } = {},
+  ): TimeSlot {
+    return {
+      ...slotWith(service, id, workerId),
+      ...(options.startTime && { startTime: options.startTime }),
+      ...(options.endTime && { endTime: options.endTime }),
+      ...(options.clientId && { clientId: options.clientId }),
+      ...(options.pairSupport && { pairSupport: true }),
+    };
+  }
+
+  it("keeps blocking two unmarked 활동지원 shifts — the exception needs a person's check", () => {
+    const result = checkClientOverlap(pair("활동지원", "b", "lee"), [pair("활동지원", "a", "kim")]);
+    expect(result.hasOverlap).toBe(true);
+    // 예외가 있다는 것과 여는 방법을 문구로 알려 준다
+    expect(result.message).toContain("2인 동시 지원");
+  });
+
+  it("blocks when only one side is marked", () => {
+    expect(checkClientOverlap(
+      pair("활동지원", "b", "lee", { pairSupport: true }),
+      [pair("활동지원", "a", "kim")],
+    ).hasOverlap).toBe(true);
+    expect(checkClientOverlap(
+      pair("활동지원", "b", "lee"),
+      [pair("활동지원", "a", "kim", { pairSupport: true })],
+    ).hasOverlap).toBe(true);
+  });
+
+  it("allows two marked shifts on the same client at the same time", () => {
+    expect(checkClientOverlap(
+      pair("활동지원", "b", "lee", { pairSupport: true }),
+      [pair("활동지원", "a", "kim", { pairSupport: true })],
+    )).toEqual({ hasOverlap: false, message: "" });
+  });
+
+  it.each([
+    ["활동지원", "자부담"],
+    ["활동지원", "돌봄코치"],
+    ["자부담", "일용근로"],
+    ["돌봄코치", "일용근로"],
+  ])("lets the 허용 서비스 mix: %s + %s", (a, b) => {
+    expect(checkClientOverlap(
+      pair(a, "new", "lee", { pairSupport: true }),
+      [pair(b, "exist", "kim", { pairSupport: true })],
+    ).hasOverlap).toBe(false);
+  });
+
+  it.each(["방문요양", "방문목욕", "데이케어", "주간활동"])(
+    "never opens for %s, even when both are marked",
+    (service) => {
+      expect(checkClientOverlap(
+        pair("활동지원", "new", "lee", { pairSupport: true }),
+        [pair(service, "exist", "kim", { pairSupport: true })],
+      ).hasOverlap).toBe(true);
+      expect(checkClientOverlap(
+        pair(service, "new", "lee", { pairSupport: true }),
+        [pair(service, "exist", "kim", { pairSupport: true })],
+      ).hasOverlap).toBe(true);
+    },
+  );
+
+  it("blocks a third marked person at the same instant (capacity 2)", () => {
+    const result = checkClientOverlap(
+      pair("활동지원", "c", "park", { pairSupport: true }),
+      [
+        pair("활동지원", "a", "kim", { pairSupport: true }),
+        pair("활동지원", "b", "lee", { pairSupport: true }),
+      ],
+    );
+    expect(result.hasOverlap).toBe(true);
+    expect(result.reason).toBe("pair-support-full");
+  });
+
+  it("allows a hand-over where no instant has more than two people", () => {
+    // 김 10–12 · 이 10–11 · 박 11–12 → 10–11은 김·이, 11–12는 김·박
+    expect(checkClientOverlap(
+      pair("활동지원", "c", "park", { pairSupport: true, startTime: "11:00", endTime: "12:00" }),
+      [
+        pair("활동지원", "a", "kim", { pairSupport: true }),
+        pair("활동지원", "b", "lee", { pairSupport: true, startTime: "10:00", endTime: "11:00" }),
+      ],
+    ).hasOverlap).toBe(false);
+    // 같은 배치를 김의 근무를 다시 저장하는 쪽에서 봐도 통과해야 한다(수정 순서와 무관)
+    expect(checkClientOverlap(
+      pair("활동지원", "a", "kim", { pairSupport: true }),
+      [
+        pair("활동지원", "b", "lee", { pairSupport: true, startTime: "10:00", endTime: "11:00" }),
+        pair("활동지원", "c", "park", { pairSupport: true, startTime: "11:00", endTime: "12:00" }),
+      ],
+    ).hasOverlap).toBe(false);
+  });
+
+  it("does not count a 시니어 shift toward the two-person capacity", () => {
+    expect(checkClientOverlap(
+      pair("시니어", "c", "park"),
+      [
+        pair("활동지원", "a", "kim", { pairSupport: true }),
+        pair("활동지원", "b", "lee", { pairSupport: true }),
+      ],
+    ).hasOverlap).toBe(false);
+  });
+
+  it("counts overnight pairs by absolute time", () => {
+    const night = (id: string, workerId: string, date: string, startTime: string, endTime: string): TimeSlot => ({
+      id, date, startTime, endTime, isOvernightEnd: date === "2026-06-09", workerId,
+      clientId: "client-1", service: "활동지원", pairSupport: true,
+    });
+    // 전날 22–06(자정 넘김) 둘 + 다음날 05–07 셋째 → 05–06에 3명
+    const result = checkClientOverlap(
+      night("c", "park", "2026-06-10", "05:00", "07:00"),
+      [night("a", "kim", "2026-06-09", "22:00", "06:00"), night("b", "lee", "2026-06-09", "22:00", "06:00")],
+    );
+    expect(result.reason).toBe("pair-support-full");
+  });
+
+  it("⚠️ keeps the worker axis untouched — a paired worker still cannot serve another client then", () => {
+    const kimPaired = pair("활동지원", "a", "kim", { pairSupport: true });
+    const kimElsewhere = pair("활동지원", "y", "kim", { pairSupport: true, clientId: "client-2", startTime: "11:00" });
+    expect(checkWorkerOverlap(kimElsewhere, [kimPaired]).hasOverlap).toBe(true);
+    // 같은 사람이 짝의 양쪽이 될 수도 없다
+    expect(checkWorkerOverlap(pair("활동지원", "a2", "kim", { pairSupport: true }), [kimPaired]).hasOverlap).toBe(true);
+  });
+});

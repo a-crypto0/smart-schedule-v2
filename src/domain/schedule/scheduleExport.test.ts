@@ -34,7 +34,12 @@ describe("buildScheduleCsv", () => {
     ]);
     const line = csv.split("\n")[1];
     // 2026-07-06은 월요일
-    expect(line).toBe("2026-07-06,월,근무,김영희,활동지원,박철수,09:00,12:00,예,3,1.5,야간");
+    expect(line).toBe("2026-07-06,월,근무,김영희,활동지원,박철수,09:00,12:00,예,,3,1.5,야간");
+  });
+
+  it("marks 2인 동시 지원 in its own column", () => {
+    const line = buildScheduleCsv([schedule({ pairSupport: true })]).split("\n")[1];
+    expect(line).toBe("2026-07-06,월,근무,김영희,활동지원,박철수,09:00,12:00,,예,3,,");
   });
 
   it("quotes fields containing commas or quotes", () => {

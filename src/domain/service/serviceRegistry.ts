@@ -51,6 +51,12 @@ export type ServiceRule = BonusRule & {
    * 겹침 예외와 일일 한도 합산 축(대상자 기준)이 여기서 갈린다.
    */
   allowsConcurrentClients: boolean;
+  /**
+   * 같은 대상자에게 같은 시간 지원인력 2명을 **예외로** 함께 배정할 수 있는가(2인 동시 지원).
+   * 근무마다 사람이 체크해야 열린다(`Schedule.pairSupport`). 이 능력이 있는 서비스끼리는
+   * 서로 섞어 짝을 지을 수 있다(예: 활동지원 + 돌봄코치).
+   */
+  pairSupport: boolean;
   /** 장기요양 방문 3종인가 — 단가표·등급 축이 따로 있고 서로 중복 이용이 불가하다. */
   ltcVisit: boolean;
   /** 요양급여 **금액** 가산(공휴일 1.5 / 일요일 1.3) 대상인가. 시간 가산과 별개다. */
@@ -73,6 +79,7 @@ export const SERVICE_RULES = {
     halfHourRounding: true,
     dailyLimit: { hours: 12, hard: false },
     allowsConcurrentClients: false,
+    pairSupport: true,
     ltcVisit: false,
     ltcAmountSurcharge: false,
     voucher: "activity",
@@ -85,6 +92,7 @@ export const SERVICE_RULES = {
     halfHourRounding: false,
     dailyLimit: { hours: 8, hard: false },
     allowsConcurrentClients: false,
+    pairSupport: false,
     ltcVisit: true,
     // 장기요양 3종 중 **방문요양만** 금액 가산을 받는다.
     ltcAmountSurcharge: true,
@@ -96,6 +104,7 @@ export const SERVICE_RULES = {
     breakDeduction: false,
     halfHourRounding: false,
     allowsConcurrentClients: true,
+    pairSupport: false,
     ltcVisit: false,
     ltcAmountSurcharge: false,
     voucher: null,
@@ -110,6 +119,7 @@ export const SERVICE_RULES = {
     halfHourRounding: false,
     dailyLimit: { hours: 8, hard: false },
     allowsConcurrentClients: true,
+    pairSupport: false,
     ltcVisit: true,
     ltcAmountSurcharge: false,
     voucher: "ltc",
@@ -122,6 +132,7 @@ export const SERVICE_RULES = {
     halfHourRounding: false,
     dailyLimit: { hours: 8, hard: false },
     allowsConcurrentClients: false,
+    pairSupport: false,
     ltcVisit: true,
     ltcAmountSurcharge: false,
     voucher: "ltc",
@@ -134,6 +145,7 @@ export const SERVICE_RULES = {
     // 유일한 하드 한도 — 넘기면 저장이 거부된다.
     dailyLimit: { hours: 3, hard: true },
     allowsConcurrentClients: false,
+    pairSupport: false,
     ltcVisit: false,
     ltcAmountSurcharge: false,
     voucher: null,
@@ -145,6 +157,7 @@ export const SERVICE_RULES = {
     breakDeduction: true,
     halfHourRounding: false,
     allowsConcurrentClients: false,
+    pairSupport: true,
     ltcVisit: false,
     ltcAmountSurcharge: false,
     voucher: "careCoach",
@@ -156,6 +169,7 @@ export const SERVICE_RULES = {
     breakDeduction: true,
     halfHourRounding: false,
     allowsConcurrentClients: false,
+    pairSupport: true,
     ltcVisit: false,
     ltcAmountSurcharge: false,
     voucher: null,
@@ -168,6 +182,7 @@ export const SERVICE_RULES = {
     breakDeduction: false,
     halfHourRounding: true,
     allowsConcurrentClients: false,
+    pairSupport: true,
     ltcVisit: false,
     ltcAmountSurcharge: false,
     voucher: null,
@@ -275,6 +290,11 @@ export function isDailyLimitHard(service: string): boolean {
 /** 한 인력이 여러 대상자를 동시에 담당하는 기관 서비스인가(주간활동·데이케어). */
 export function allowsConcurrentClients(service: string): boolean {
   return serviceRule(service)?.allowsConcurrentClients ?? false;
+}
+
+/** 2인 동시 지원(예외)을 체크할 수 있는 서비스인가(활동지원·자부담·돌봄코치·일용근로). */
+export function allowsPairSupport(service: string): boolean {
+  return serviceRule(service)?.pairSupport ?? false;
 }
 
 /** 장기요양 방문 3종인가(방문요양·데이케어·방문목욕). */

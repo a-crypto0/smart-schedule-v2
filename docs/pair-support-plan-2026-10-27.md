@@ -1,6 +1,7 @@
 # 2인 동시 지원(예외) 설계 (2026-10-27)
 
-> 상태: **설계만 — 미구현.** 아래 "결정이 필요한 것" 4가지를 확인한 뒤 구현한다.
+> 상태: **구현 완료(2026-10-27).** §6의 결정 4가지를 사용자가 확정했다 — 허용 서비스는 기본안보다 넓어져
+> **활동지원·자부담·돌봄코치·일용근로**(서로 섞어 짝 가능)다. 아래 본문은 확정값으로 고쳐 두었다.
 > 기준: `b8dae2f`
 
 ## 0. 결론 — 가능하다
@@ -38,7 +39,7 @@
 같은 대상자에서 시간이 겹치는 두 근무 a, b는 아래를 **모두** 만족하면 충돌이 아니다.
 
 1. **둘 다** "2인 동시 지원" 표시가 있다 (`pairSupport: true`).
-2. 두 근무의 서비스가 **모두** 2인 지원을 허용하는 서비스다(기본안: 활동지원·자부담 — §6 결정 2).
+2. 두 근무의 서비스가 **모두** 2인 지원을 허용하는 서비스다(활동지원·자부담·돌봄코치·일용근로 — 서로 섞어도 된다).
 
 그리고 **정원 2명**: 표시된 근무끼리라도 어느 한 순간에 3건 이상이 겹치면 막는다.
 판정은 "새 근무와 겹치는 표시된 근무 둘이 새 근무와 **동시에** 겹치는 순간이 있는가"(세 구간의 교집합)로 한다.
@@ -62,7 +63,7 @@
 | 김·이 10–12 (둘 다 표시) | 활동지원 박 10–12 (표시) | **차단** — 정원 2명 초과 |
 | 김 10–12 · 이 10–11 (표시) | 박 11–12 (표시) | **허용** — 어느 순간에도 2명 |
 | 김·이 10–12 (둘 다 표시) | 시니어 박 10–12 | **허용** — 기존 시니어 예외 |
-| 활동지원 김 10–12 (표시) | 자부담 이 10–12 (표시) | **허용** (기본안 — §6 결정 2) |
+| 활동지원 김 10–12 (표시) | 자부담·돌봄코치·일용근로 이 10–12 (표시) | **허용** — 허용 서비스끼리는 섞어도 된다 |
 | 김 10–12 (표시, 대상자 X) | 김 11–12, **다른 대상자 Y** | **차단** — 인력 겹침 유지 |
 | — | 방문요양 (표시) | **입력 거부** — 허용 서비스가 아님 |
 
@@ -83,7 +84,7 @@
 | --- | --- |
 | `types/schedule.ts` `Schedule` | `pairSupport?: boolean` — 없으면 아님. `hasWarning`(일일 한도 경고)과는 다른 뜻이라 별도 필드 |
 | `ScheduleWriteInput` | 같은 필드를 쓰기 계약에 추가. ⚠️ 서버는 수정 때도 문서를 통째로 새로 쓰므로(`schedules.ts`의 `data` 조립) 계약에 없으면 **수정할 때마다 표시가 사라진다** |
-| `domain/service/serviceRegistry.ts` | 서비스 능력표에 `pairSupport: boolean` 한 칸(활동지원·자부담 true). 허용 서비스를 늘릴 때 고칠 곳은 이 한 줄 |
+| `domain/service/serviceRegistry.ts` | 서비스 능력표에 `pairSupport: boolean` 한 칸(활동지원·자부담·돌봄코치·일용근로 true). 허용 서비스를 바꿀 때 고칠 곳은 이 한 줄 |
 | `domain/audit/auditLog.ts` | 근무 감사 로그 스냅샷에 `pairSupport` 추가 — 누가 예외를 켰는지 변경 이력에 남는다 |
 
 서버 캐시(`by-clients`·`mine`·리포트)는 근무 문서를 `{ id, ...doc.data() }` 그대로 담으므로 필드가 자동으로 실린다.
@@ -93,8 +94,8 @@
 
 1. `validateScheduleInput`: `pairSupport`가 boolean이 아니면 거부, `true`인데 허용 서비스가 아니면 `invalid-pair-support`.
 2. 겹침 검사용 슬롯(새 근무·기존 근무 모두)에 `pairSupport`를 싣는다.
-3. 정원 초과는 일반 `schedule-overlap`과 구분해 `pair-support-full`로 던진다(안내 문구가 달라야 한다).
-   `getScheduleMutationErrorStatus`(409)와 `scheduleErrorMessage`에 매핑.
+3. 정원 초과는 일반 `schedule-overlap`과 구분해 `pair-support-capacity-exceeded`(409 — `-exceeded` 규칙)로 던진다
+   (안내 문구가 달라야 한다). `scheduleErrorMessage`에 매핑.
 4. 문서에 `...(item.pairSupport && { pairSupport: true })`.
 5. **배치 순서**: 서버는 항목을 순서대로 처리하며, 앞 항목은 새 모양으로·뒤 항목은 옛 모양으로 비교한다(지금도 그렇다).
    그래서 근무 창은 **짝 근무의 표시 추가를 먼저**, 새 근무를 나중에 보낸다.
@@ -102,15 +103,15 @@
 손대지 않는 것: 일일 한도(활동지원 12h)는 **근무자별** 합산이라 영향 없음. 활동지원·자부담 가산 일 4h 캡도
 **근무자·하루** 단위라 두 사람이 각자 받는다. 주 52시간도 근무자별.
 
-### 3.3 도메인 함수 (`src/domain/schedule/pairSupport.ts` 신설, 순수)
+### 3.3 도메인 함수 (순수)
 
-- `canUsePairSupport(service)` — 능력표 조회.
-- `isPairSupportPair(a, b)` — §2.1의 1·2.
-- `exceedsPairSupportCapacity(slot, slots)` — §2.1 정원(세 구간 교집합).
-- `findPairSupportPartners(target, schedules)` — 같은 대상자·겹침·허용 서비스인 근무를 표시 여부와 함께 돌려준다
-  (근무 창의 짝 미리보기, 달력의 "짝 없음" 판정이 같이 쓴다).
-
-`overlap.ts`의 `checkClientOverlap`가 위를 써서 예외를 하나 더한다. `TimeSlot`에 `pairSupport?: boolean` 추가.
+| 위치 | 함수 | 하는 일 |
+| --- | --- | --- |
+| `domain/service/serviceRegistry.ts` | `allowsPairSupport(service)` | 능력표 조회 |
+| `domain/schedule/overlap.ts` | `isPairSupportPair(a, b)` · 정원 판정 · `slotsOverlap` | §2.1 판정의 정본(`checkClientOverlap` 안). `TimeSlot.pairSupport` 추가 |
+| `domain/schedule/pairSupport.ts`(신규) | `findPairSupportPartners` | 같은 대상자·겹침·허용 서비스 근무(근무 창 짝 미리보기) |
+| | `planPairSupportSave` | 표시 없는 짝에 표시를 붙인 뒤의 모양으로 `checkClientOverlap` → 함께 저장할 짝 목록 |
+| | `hasPairSupportPartner` · `findLonePairSupportIds` | 달력의 "짝 없음"(`2인?`) 판정 |
 
 ---
 
@@ -118,7 +119,7 @@
 
 ### 4.1 근무 추가·수정 창 (`ScheduleForm` / `ScheduleModal`)
 
-**단추**: "익일 종료" 아래에 체크박스 **`2인 동시 지원 (예외)`** — 서비스가 활동지원·자부담일 때만 보인다
+**단추**: "익일 종료" 아래에 체크박스 **`2인 동시 지원 (예외)`** — 서비스가 활동지원·자부담·돌봄코치·일용근로일 때만 보인다
 (용어 설명 `InfoTip`은 `constants/glossary.ts`에 "2인 지원" 항목 추가).
 
 **체크하면 경고 상자**(주황, `role="status"` — 기존 공백 근무 경고와 같은 모양):
@@ -155,9 +156,12 @@
 | --- | --- |
 | 근무 카드(`cards/ScheduleCard.tsx`) | 주황 **`2인`** 배지 — 기존 `!`(일일 한도·공백)와 다른 모양. 툴팁 "2인 동시 지원 — 함께: 이OO" |
 | 짝이 없는 표시(짝을 지우거나 옮긴 뒤) | 점선 **`2인?`** 배지, 툴팁 "함께 지원하는 근무가 없습니다" — 보이는 데이터로 판정(읽기 0) |
-| 표 보기·일정 목록·인쇄·CSV | 시간 뒤에 `(2인)` |
+| 표 보기·일정 목록 | 카드와 같은 `2인`/`2인?` 배지 |
+| 인쇄 | 달력 인쇄는 화면 카드 그대로, 엑셀식 근무표 인쇄는 시간 뒤에 `(2인)` |
+| 엑셀(CSV) 저장 | `2인지원` 열(`예`) |
+| 홈 오늘 근무 카드 | `2인` 배지 |
 | 지원인력 본인 달력(`/mine`) | `2인 지원` 배지 — 다른 사람이 함께 온다는 것만 알린다. 상대 이름은 본인이 읽을 수 없는 남의 근무라 싣지 않는다 |
-| 현황(선택) | 표 아래 한 줄 "2인 지원 n건 포함 — 사용 시간에 2명분이 들어가 있습니다" |
+| 현황 | (이번에는 넣지 않았다 — 사용 시간에 2명분이 그대로 들어간다) |
 
 ### 4.3 다른 저장 경로
 
@@ -166,7 +170,7 @@
 | 끌기 **이동** | 표시 유지. 짝과 떨어지면 "함께 지원하던 이OO 근무도 확인하세요" 토스트 | 이동은 같은 근무다 |
 | 끌기 **복사**·범위 복사 | 표시 빼고 복사 → 짝 시간에 놓으면 지금처럼 겹침으로 막힘 | 예외는 건마다 사람이 판단 |
 | 실행 취소·이달 삭제 되돌리기·시나리오 실제 적용/복구 | 표시 유지 | 빠지면 복원이 겹침으로 실패한다 |
-| 지난달 복사·반복 패턴·이달 채우기 5종·CSV 가져오기·AI 조정 | 표시를 만들지 않는다. 2인 근무와 겹치는 후보는 지금처럼 "겹침"으로 건너뛴다 | "정말 간혹"인 예외가 자동으로 불어나지 않게(§6 결정 4) |
+| 지난달 복사·반복 패턴·이달 채우기 5종·CSV 가져오기·AI 조정 | 표시를 만들지 않는다. 2인 근무와 겹치는 후보는 지금처럼 "겹침"으로 건너뛴다(지난달 복사도 짝의 다른 한 건은 "겹침") | "정말 간혹"인 1회성 예외가 자동으로 불어나지 않게(§6 결정 4) |
 | 자동 생성 학습(`isScheduleLearningSource`) | 2인 근무는 학습에서 뺀다 | 예외가 평소 근무 모양으로 학습되지 않게 |
 
 일괄 경로(패턴·바우처 제안·자동 생성 등)는 후보가 늘 표시 없음이라, 기존 근무 쪽 슬롯에 표시를 싣지 않아도
@@ -187,14 +191,14 @@
 
 ---
 
-## 6. 결정이 필요한 것
+## 6. 결정 (2026-10-27 사용자 확정)
 
-| # | 질문 | 기본안 |
+| # | 질문 | 확정 |
 | --- | --- | --- |
-| 1 | 2인 지원 시 바우처 차감 | **2명분**(각자 시간 그대로) — 코드 변경 없음 |
-| 2 | 표시를 허용할 서비스 | **활동지원·자부담**. 장기요양(방문요양·목욕·데이케어)은 금액이 회당·건당이라 2건으로 잡으면 금액이 두 배가 되어 제외. 돌봄코치·일용근로는 요청이 오면 능력표 한 줄로 추가 |
-| 3 | 누가 체크할 수 있나 | 지금 근무를 편집할 수 있는 사람 그대로(관리자·담당 사회복지사). 변경 이력에 남는다 |
-| 4 | 지난달 복사·반복 패턴이 표시를 옮기나 | **옮기지 않는다** — 매번 사람이 체크 |
+| 1 | 2인 지원 시 바우처 차감 | **2명분** — 원래 계산식 그대로(2시간 2인 = 4시간). 코드 변경 없음 |
+| 2 | 표시를 허용할 서비스 | **활동지원·자부담·돌봄코치·일용근로**, 서로 섞어 짝 가능. 장기요양(방문요양·목욕·데이케어)·기관 서비스·시니어는 제외 |
+| 3 | 누가 체크할 수 있나 | 근무를 편집할 수 있는 관리자와 담당 사회복지사(지금 권한 그대로). 변경 이력에 `(2인 동시 지원)`으로 남는다 |
+| 4 | 지난달 복사가 표시를 옮기나 | **옮기지 않는다** — 1회성 예외라 매번 사람이 체크. 복사에서 짝의 다른 한 건은 겹침으로 건너뛴다 |
 
 ---
 
@@ -204,22 +208,22 @@
 - `serviceRegistry.test.ts`: 능력표의 `pairSupport` 칸.
 - `scheduleValidation.test.ts`: 허용 서비스가 아니면 거부, 수정 왕복에서 표시 유지.
 - 통합(에뮬레이터, `test:integration`):
-  짝+새 근무 한 배치 허용 / 표시 없는 근무 옆 단독 표시 저장 차단 / 3번째 `pair-support-full` /
+  짝+새 근무 한 배치 허용 / 표시 없는 근무 옆 단독 표시 저장 차단 / 3번째 `pair-support-capacity-exceeded` /
   짝의 인력이 다른 대상자 같은 시간 차단 / 표시 없이 수정해 겹침이 남으면 차단.
 - `monthCopy`·`patternApply`·`bulkSchedulePlan`·`autoRosterPlan`: 결과에 표시가 없다.
 - `ScheduleForm`: 서비스별 체크박스 노출, 체크 시 경고 상자, 짝 문구.
 
-## 8. 손댈 파일 (예상)
+## 8. 손댄 파일
 
 | 레이어 | 파일 |
 | --- | --- |
-| types | `types/schedule.ts` |
-| domain | `service/serviceRegistry.ts`, `schedule/overlap.ts`, `schedule/pairSupport.ts`(신규), `schedule/scheduleValidation.ts`, `schedule/scheduleMutation.ts`, `schedule/scheduleErrorMessage.ts`, `audit/auditLog.ts`, `scenario/scenarioPromote.ts` |
-| server | `routes/schedules.ts` |
+| types | `types/schedule.ts`(`Schedule`·`ScheduleWriteInput`에 `pairSupport`) |
+| domain | `service/serviceRegistry.ts`, `schedule/overlap.ts`, `schedule/pairSupport.ts`(신규), `schedule/scheduleValidation.ts`(입력 검증·학습 제외), `schedule/scheduleErrorMessage.ts`, `schedule/scheduleExport.ts`(CSV 열), `audit/auditLog(.types).ts`, `scenario/scenarioPromote.ts`·`scenarioDiff.ts`(쓰기 입력·지문·자연 키) |
+| server | `routes/schedules.ts`, `routes/schedule-scenarios.ts`(스냅샷 정규화에서 표시 유지) |
 | services | `schedule.service.ts`(`ScheduleEditorApi.saveSchedules`) |
-| features | `modals/ScheduleModal.tsx`·`ScheduleForm.tsx`, `cards/ScheduleCard.tsx`, 표 보기·일정 목록·인쇄 헬퍼, `useCalendarDrag.ts`, `useUndoStack.ts`, `useMonthDelete.tsx`, `useScenarioEditor.ts`, `MonthCopyPanel.tsx`, 지원인력 달력 카드, `help/manualLessons.ts` |
-| constants | `glossary.ts` |
-| docs | `CLAUDE.md` 계산 규칙, `docs/구동흐름도.md` §1 |
+| features | `modals/ScheduleModal.tsx`·`ScheduleForm.tsx`, `cards/ScheduleCard.tsx`·`PairSupportBadge.tsx`(신규), `AgendaView`·`MatrixView`·`CalendarCell`·`CalendarViews`·`UnifiedCalendar`·`useCalendarViewModel`(`2인?` 판정), `helpers/calendar-legacy-print.ts`, `helpers/monthCopy.ts`, `useCalendarDrag.ts`, `useUndoStack.ts`, `useMonthDelete.tsx`, `useScenarioEditor.ts`, `dashboard/components/cards.tsx`, `settings/components/auditLogView.ts`, `help/manualLessons.ts` |
+| constants | `glossary.ts`(`두명지원`) |
+| docs | `CLAUDE.md` 계산 규칙, `docs/구동흐름도.md` §1·시나리오 |
 
 근무 저장 트랜잭션은 과거 버그 4건이 나온 경로다. 이번 변경은 **판정 함수 하나에 예외 하나**와 **필드 하나 통과**로
 제한하고, 읽기 범위·재배분·캐시 무효화는 건드리지 않는다.

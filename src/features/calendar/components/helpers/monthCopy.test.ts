@@ -130,3 +130,21 @@ describe("buildMonthCopyPlan", () => {
     expect(plan.conflicts).toHaveLength(0);
   });
 });
+
+describe("buildMonthCopyPlan — 2인 동시 지원", () => {
+  it("does not carry the one-off 2인 동시 지원: the pair's second shift becomes a conflict", () => {
+    const plan = buildMonthCopyPlan({
+      sourceSchedules: [
+        schedule({ id: "kim", workerId: "w1", pairSupport: true }),
+        schedule({ id: "lee", workerId: "w2", workerName: "이영수", pairSupport: true }),
+      ],
+      targetYear: 2026,
+      targetMonth: 7,
+      existingSchedules: [],
+      holidaySet: new Set(),
+      skipHolidays: false,
+    });
+    expect(plan.items).toHaveLength(1);
+    expect(plan.conflicts).toHaveLength(1);
+  });
+});

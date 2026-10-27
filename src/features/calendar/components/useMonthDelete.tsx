@@ -84,6 +84,8 @@ export function useMonthDelete({
       endTime: s.endTime,
       note: s.note,
       ...(s.isOvernightEnd && { isOvernightEnd: true }),
+      // 짝 둘 다 되살려야 하므로 표시도 함께 — 빠지면 되돌리기가 겹침으로 거부된다.
+      ...(s.pairSupport && { pairSupport: true }),
     }));
     const todoSnapshots = targetTodos.map((t) => {
       const { id, createdAt, updatedAt, ...rest } = t;

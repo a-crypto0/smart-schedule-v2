@@ -7,7 +7,7 @@ const DAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 export const SCHEDULE_CSV_HEADER = [
   "날짜", "요일", "구분", "대상자", "서비스", "지원인력",
-  "시작", "종료", "익일종료", "시간", "가산", "메모",
+  "시작", "종료", "익일종료", "2인지원", "시간", "가산", "메모",
 ] as const;
 
 function dayName(date: string): string {
@@ -43,6 +43,7 @@ export function buildScheduleCsv(
         s.startTime,
         s.endTime,
         s.isOvernightEnd ? "예" : "",
+        s.pairSupport ? "예" : "",
         String(s.hours ?? ""),
         s.bonusHours ? String(s.bonusHours) : "",
         s.note ?? "",
@@ -61,6 +62,7 @@ export function buildScheduleCsv(
         c.startTime,
         c.endTime,
         c.isOvernightEnd ? "예" : "",
+        "",
         "",
         "",
         c.note ?? "",

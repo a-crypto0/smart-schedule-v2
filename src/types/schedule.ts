@@ -19,6 +19,7 @@ export interface Schedule {
   splitBonusAtMidnight?: boolean; // 대상자 설정(Client.splitBonusAtMidnight)을 저장 시 denormalize — 가산 캡을 자정 기준 날짜별로 분할 적용
   hasWarning?: boolean;    // 일일 한도 초과 경고 (소프트 리밋)
   isPublicHolidaySession?: boolean; // true = 공휴일 자동 카운트 (시니어 전용, 근무 기록 없음)
+  pairSupport?: boolean;   // 2인 동시 지원(예외) — 같은 대상자·같은 시간에 표시된 근무와 겹쳐도 된다(domain/schedule/pairSupport)
   note: string;
   createdBy: string;
   updatedBy: string;
@@ -36,6 +37,7 @@ export type ScheduleWriteInput = Pick<Schedule,
 > & {
   id?: string;
   isOvernightEnd?: boolean;
+  pairSupport?: boolean;
 };
 
 /**

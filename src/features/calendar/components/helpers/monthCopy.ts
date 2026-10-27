@@ -59,6 +59,8 @@ function toPlannedSchedule(source: Schedule, targetDate: string): Schedule {
     ...source,
     id: `planned-copy-${source.id}-${targetDate}`,
     date: targetDate,
+    // 2인 동시 지원은 1회성 예외라 복사하지 않는다 — 짝의 다른 한 건은 겹침으로 건너뛴다.
+    pairSupport: undefined,
   };
 }
 

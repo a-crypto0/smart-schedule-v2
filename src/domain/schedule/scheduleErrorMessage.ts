@@ -9,6 +9,8 @@ const MESSAGES: Record<string, string> = {
   "house-coach-day-conflict": "해당 날짜의 기록과 충돌합니다(주휴·연차 날에는 근무를 배정할 수 없고, 하루에 마커는 1개만 가능합니다).",
   "schedule-rate-limit-exceeded": "저장 요청이 너무 잦습니다. 잠시(1분 이내) 후 다시 시도해 주세요.",
   "schedule-batch-writes-exceeded": "한 번에 저장할 근무가 너무 많습니다. 기간을 나눠 다시 시도해 주세요.",
+  "pair-support-capacity-exceeded": "같은 시간에 이미 2명이 함께 지원하고 있어 저장이 거부됐습니다. 2인 동시 지원은 2명까지입니다.",
+  "invalid-pair-support": "2인 동시 지원은 활동지원·자부담·돌봄코치·일용근로에만 체크할 수 있습니다.",
   "daily-limit-exceeded": "해당 날짜의 서비스 일일 한도를 초과해 저장이 거부됐습니다.",
   "annual-limit-exceeded": "돌봄코치 연간 한도를 초과해 저장이 거부됐습니다.",
   "inactive-client": "비활성화된 대상자입니다. 대상자 목록을 새로고침해 주세요.",

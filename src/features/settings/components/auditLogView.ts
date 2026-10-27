@@ -55,7 +55,7 @@ export function formatAuditAction(action: string): string {
 export function formatAuditSummary(log: AuditLog): string {
   if (log.resource === "schedules") {
     const s = log.summary;
-    return `${s.date} ${s.clientName} ${s.service} ${s.workerName} ${s.startTime}-${s.endTime} ${s.hours}h`;
+    return `${s.date} ${s.clientName} ${s.service} ${s.workerName} ${s.startTime}-${s.endTime} ${s.hours}h${s.pairSupport ? " (2인 동시 지원)" : ""}`;
   }
   if (log.resource === "clients") {
     const s = log.summary;

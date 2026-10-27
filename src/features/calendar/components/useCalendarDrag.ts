@@ -81,8 +81,12 @@ export function useCalendarDrag(params: {
           clientId: s.clientId,
           service: s.service,
           id: s.id,
+          pairSupport: s.pairSupport === true,
         }));
 
+        // 2인 동시 지원 표시는 **이동**에서만 따라간다(같은 근무다). 복사는 새 근무라 표시를 빼고 만든다 —
+        // 예외는 건마다 사람이 근무 창에서 체크한다.
+        const keepPairSupport = !copy && item.pairSupport === true;
         const newSlot = {
           date: targetDate,
           startTime: item.startTime,
@@ -92,6 +96,7 @@ export function useCalendarDrag(params: {
           clientId: item.clientId,
           service: item.service,
           id: copy ? undefined : id, // 이동 시 자기 자신 제외 (같은 날짜 복사본 방지)
+          pairSupport: keepPairSupport,
         };
 
         const workerResult = checkWorkerOverlap(newSlot, targetDateSlots);
@@ -155,7 +160,17 @@ export function useCalendarDrag(params: {
           endTime: scheduleData.endTime,
           note: scheduleData.note,
           ...(scheduleData.isOvernightEnd && { isOvernightEnd: true }),
+          ...(keepPairSupport && { pairSupport: true }),
         }, copy ? undefined : id);
+        if (item.pairSupport) {
+          // 날짜를 옮기면 짝과 떨어진다 — 짝 근무는 그대로 있으니 사람이 확인해야 한다.
+          toast(
+            copy
+              ? "2인 동시 지원 표시는 복사하지 않았습니다. 필요하면 근무 창에서 다시 체크하세요."
+              : "2인 동시 지원 근무 1건만 옮겼습니다. 함께 지원하던 근무도 확인하세요.",
+            { icon: "⚠️" },
+          );
+        }
       } else if (drag.type === "todo") {
         // 시나리오 모드에선 근무 스냅샷만 편집 — 할일은 실제 데이터라 이동을 막는다.
         if (scenarioActive) { toast("시나리오에서는 근무만 이동할 수 있어요.", { icon: "ℹ️" }); return; }

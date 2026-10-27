@@ -217,6 +217,88 @@ describe("POST /api/schedules — 겹침·권한", () => {
   });
 });
 
+// 2인 동시 지원(예외) — 같은 대상자·같은 시간 2명. 짝 **둘 다** 표시 + 허용 서비스 + 정원 2명.
+// 인력 축은 그대로다. 설계: docs/pair-support-plan-2026-10-27.md
+describe("2인 동시 지원 — 대상자 축 예외", () => {
+  const base = { date: "2026-06-01", clientId: "c1", startTime: "09:00", endTime: "12:00", note: "" };
+
+  beforeEach(async () => {
+    await seedWorker("w2");
+    await seedWorker("w3");
+    await seedClient("c1", { assignedStaffIds: ["w1", "w2", "w3", "staff-1"] });
+    await seedClient("c2", { assignedStaffIds: ["w1", "w2", "w3", "staff-1"] });
+  });
+
+  it("짝 근무의 표시 추가와 새 근무를 한 요청으로 보내면 허용하고 두 문서 모두 표시를 남긴다", async () => {
+    await post([{ ...base, service: "활동지원", workerId: "w1" }]);
+    const [kim] = await listSchedules();
+
+    const r = await post([
+      { ...base, id: kim.id, service: "활동지원", workerId: "w1", pairSupport: true },
+      { ...base, service: "돌봄코치", workerId: "w2", pairSupport: true },
+    ]);
+    expect(r.body.success).toBe(true);
+    const rows = await listSchedules();
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.pairSupport === true)).toBe(true);
+    // 바우처는 각자 시간만큼 — 계산은 그대로다
+    expect(rows.map((row) => row.hours).sort()).toEqual([3, 3]);
+    const audit = await db().collection("auditLogs").where("action", "==", "schedule.create").get();
+    expect(audit.docs.some((doc) => doc.data().summary?.pairSupport === true)).toBe(true);
+  });
+
+  it("한쪽만 표시하면 지금처럼 겹침으로 거부한다", async () => {
+    await post([{ ...base, service: "활동지원", workerId: "w1" }]);
+    const r = await post([{ ...base, service: "활동지원", workerId: "w2", pairSupport: true }]);
+    expect(r.body.error).toBe("schedule-overlap");
+    expect(await listSchedules()).toHaveLength(1);
+  });
+
+  it("같은 순간 세 번째 사람은 정원 초과로 거부한다", async () => {
+    await post([
+      { ...base, service: "활동지원", workerId: "w1", pairSupport: true },
+      { ...base, service: "활동지원", workerId: "w2", pairSupport: true },
+    ]);
+    const r = await post([{ ...base, service: "자부담", workerId: "w3", pairSupport: true }]);
+    expect(r.status).toBe(409);
+    expect(r.body.error).toBe("pair-support-capacity-exceeded");
+    expect(await listSchedules()).toHaveLength(2);
+  });
+
+  it("짝에 들어간 지원인력은 같은 시간에 다른 대상자를 지원할 수 없다", async () => {
+    await post([
+      { ...base, service: "활동지원", workerId: "w1", pairSupport: true },
+      { ...base, service: "활동지원", workerId: "w2", pairSupport: true },
+    ]);
+    const r = await post([{ ...base, clientId: "c2", service: "활동지원", workerId: "w1", startTime: "11:00", endTime: "13:00" }]);
+    expect(r.body.error).toBe("schedule-overlap");
+  });
+
+  it("허용 서비스가 아니면 표시 자체를 받지 않는다", async () => {
+    const r = await post([{ ...base, service: "방문요양", workerId: "w1", pairSupport: true }]);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe("invalid-pair-support");
+  });
+
+  it("표시를 빼고 다시 저장하면 문서에서 사라지고, 짝과 겹친 채면 거부한다", async () => {
+    await post([
+      { ...base, service: "활동지원", workerId: "w1", pairSupport: true },
+      { ...base, service: "활동지원", workerId: "w2", pairSupport: true },
+    ]);
+    const rows = await listSchedules();
+    const lee = rows.find((row) => row.workerId === "w2")!;
+
+    // 겹친 채 표시만 빼면 거부
+    const blocked = await post([{ ...base, id: lee.id, service: "활동지원", workerId: "w2" }]);
+    expect(blocked.body.error).toBe("schedule-overlap");
+
+    // 시간을 옮기면서 빼면 통과하고 문서에 표시가 남지 않는다
+    const moved = await post([{ ...base, id: lee.id, service: "활동지원", workerId: "w2", startTime: "13:00", endTime: "15:00" }]);
+    expect(moved.body.success).toBe(true);
+    expect((await listSchedules()).find((row) => row.id === lee.id)?.pairSupport).toBeUndefined();
+  });
+});
+
 // 시나리오 반영(promote)은 바뀐 것만 쓴다. 시간이 바뀐 근무는 diff에서 "삭제 + 추가"로
 // 나오는데, 저장을 먼저 하면 옛 근무와 겹쳐 서버가 거부한다. 그래서 반영은 삭제를 먼저 한다
 // (domain/scenario/scenarioPromote.ts). 그 순서의 근거를 서버 동작으로 고정한다.
