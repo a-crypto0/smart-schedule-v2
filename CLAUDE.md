@@ -28,6 +28,7 @@
 | 근무표 자동 생성 계획(미구현) | `docs/schedule-auto-roster-plan-2026-08-31.md` |
 | 읽기 한도 초과 대응 계획(미구현) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
 | 2인 동시 지원 예외(설계·결정) | `docs/pair-support-plan-2026-10-27.md` |
+| 단계별 종합 분석·평가(2026-10-28, 진행 중) | `docs/analysis-2026-10-28/00-분석평가-계획.md` — 단계 목록과 진행 상태 |
 
 ## 실행과 검증
 
