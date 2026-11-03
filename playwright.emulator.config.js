@@ -42,7 +42,9 @@ module.exports = defineConfig({
   testDir: "./tests/e2e",
   testMatch: /calendar\.emulator\.spec\.js/,
   timeout: 45_000,
-  expect: { timeout: 8_000 },
+  // next dev는 처음 여는 라우트·지연 로드 화면을 그 자리에서 컴파일한다. CPU 2개인 CI 러너에서는
+  // 그 첫 진입이 8초를 넘겨 테스트가 번갈아 실패했다(2026-10-28) — login()의 20초 대기와 맞춘다.
+  expect: { timeout: 20_000 },
   use: { baseURL, trace: "on-first-retry" },
   reporter: [["list"]],
   webServer: {
