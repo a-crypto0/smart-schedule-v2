@@ -96,6 +96,22 @@ describe("calcCoachShiftHours", () => {
     expect(hours.nightMinutes).toBe(480);
   });
 
+  // 휴게 0분이 기본값 60분으로 바뀌던 사고(A6-001) — 저장된 0은 0, 키가 없을 때만 60이다.
+  it("휴게 경계: 0분이면 공제 없음, 30분이면 30분, 키가 없으면 60분", () => {
+    const base = { startTime: "09:00", endTime: "13:00", isOvernightEnd: false, nightBreakMinutes: 0 };
+    const zero = calcCoachShiftHours(shift({ ...base, breakMinutes: 0 }), new Set());
+    expect(zero).toMatchObject({ rawMinutes: 240, breakMinutes: 0, workMinutes: 240 });
+    const thirty = calcCoachShiftHours(shift({ ...base, breakMinutes: 30 }), new Set());
+    expect(thirty).toMatchObject({ breakMinutes: 30, workMinutes: 210 });
+    const legacy = calcCoachShiftHours(shift({ ...base, breakMinutes: undefined }), new Set());
+    expect(legacy).toMatchObject({ breakMinutes: 60, workMinutes: 180 });
+  });
+
+  it("휴게 0분 야간 근무는 야간대 겹침 전부가 야간근로다", () => {
+    const hours = calcCoachShiftHours(shift({ breakMinutes: 0, nightBreakMinutes: 0 }), new Set());
+    expect(hours).toMatchObject({ breakMinutes: 0, workMinutes: 780, overtimeMinutes: 300, nightMinutes: 480 });
+  });
+
   it("마커(주휴/연차/교육)는 근로시간이 없다", () => {
     for (const dayType of ["weeklyRest", "annualLeave", "education"] as const) {
       const hours = calcCoachShiftHours(shift({ dayType }), new Set(["2026-07-02"]));

@@ -11,6 +11,7 @@ import { HouseCoachRosterImportPanel } from "@/features/settings/components/Hous
 import { CoachAutoRosterPanel } from "@/features/settings/components/CoachAutoRosterPanel";
 import { ConfigEditor } from "./coach/ConfigEditor";
 import { generateHouseCoachRosterTemplate } from "@/domain/shared/csv/houseCoachRoster";
+import { shiftFieldsFromPreset } from "@/domain/coach/houseCoachValidation";
 import {
   deleteHouseCoachShift,
   saveHouseCoachShiftsBatch,
@@ -115,12 +116,8 @@ export function HouseCoachRosterPanel() {
         coachId: coach.id,
         coachName: coach.name,
         date,
-        startTime: preset.startTime,
-        endTime: preset.endTime,
-        isOvernightEnd: preset.isOvernightEnd,
-        shiftCode: preset.code,
-        ...(preset.breakMinutes > 0 && { breakMinutes: preset.breakMinutes }),
-        ...(preset.nightBreakMinutes > 0 && { nightBreakMinutes: preset.nightBreakMinutes }),
+        // 휴게 0분 코드도 0을 그대로 싣는다 — 빠지면 급여가 60분을 공제한다(A6-001)
+        ...shiftFieldsFromPreset(preset),
         note: "",
         createdBy: user.uid,
         updatedBy: user.uid,

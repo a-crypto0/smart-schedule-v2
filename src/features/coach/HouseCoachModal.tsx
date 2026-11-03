@@ -146,8 +146,10 @@ export function HouseCoachModal({ state, coaches, config, onClose }: Props) {
             endTime: form.endTime,
             isOvernightEnd: form.isOvernightEnd,
             shiftCode: form.shiftCode || undefined,
-            breakMinutes: form.breakMinutes > 0 ? form.breakMinutes : undefined,
-            nightBreakMinutes: form.nightBreakMinutes > 0 ? form.nightBreakMinutes : undefined,
+            // 0분도 그대로 보낸다. 서버가 문서를 통째로 바꾸므로 키가 빠지면 급여가
+            // 레거시 기본값(휴게 60분)을 공제하고, 다시 열면 60으로 보인다(A6-001).
+            breakMinutes: form.breakMinutes,
+            nightBreakMinutes: form.nightBreakMinutes,
           }
           : {
             dayType: form.dayType,

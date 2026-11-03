@@ -11,6 +11,7 @@ import {
   type ParsedCoachShiftCell,
 } from "@/domain/shared/csv/houseCoachRoster";
 import type { ParseError } from "@/domain/shared/csv/core";
+import { shiftFieldsFromPreset } from "@/domain/coach/houseCoachValidation";
 import { saveHouseCoachShiftsBatch } from "@/services/house-coach.service";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift, HouseCoachShiftPreset, Worker } from "@/types";
@@ -111,16 +112,8 @@ export function HouseCoachRosterImportPanel({
           updatedBy: userUid,
         };
         if (cell.kind === "work") {
-          const p = cell.preset!;
-          return {
-            ...base,
-            startTime: p.startTime,
-            endTime: p.endTime,
-            isOvernightEnd: p.isOvernightEnd,
-            shiftCode: p.code,
-            ...(p.breakMinutes > 0 && { breakMinutes: p.breakMinutes }),
-            ...(p.nightBreakMinutes > 0 && { nightBreakMinutes: p.nightBreakMinutes }),
-          };
+          // 휴게 0분 코드도 0을 그대로 싣는다 — 빠지면 급여가 60분을 공제한다(A6-001)
+          return { ...base, ...shiftFieldsFromPreset(cell.preset!) };
         }
         return {
           ...base,
