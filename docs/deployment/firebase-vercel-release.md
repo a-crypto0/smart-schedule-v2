@@ -39,6 +39,26 @@ SETUP_BOOTSTRAP_SECRET_ROTATED=
 Never place a service account JSON value, private key, or setup secret in Git.
 `SETUP_BOOTSTRAP_SECRET` is a one-time operator secret entered on `/setup`; keep it server-side in Vercel and rotate or remove it after initial provisioning. If the secret has been rotated or removed after the first admin account is provisioned, set `SETUP_BOOTSTRAP_SECRET_ROTATED=true` so strict readiness can distinguish the secure post-setup state from a missing pre-setup secret.
 
+Decide the browser cache policy per deployment. The default keeps the Firestore data a user has viewed (such as client names, shift times and notes) in IndexedDB after logout, chosen on purpose to stay under the 50,000 reads/day Spark limit. Deployments used on shared PCs set both values below. Both are `NEXT_PUBLIC_` values, so Next.js inlines them at build time: rebuild and redeploy after changing them.
+
+```dotenv
+# Unset = default (persistent IndexedDB, kept after logout).
+# Shared-PC deployments:
+NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0
+NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1
+```
+
+| Variable | Unset (default) | Shared-PC value and effect |
+| --- | --- | --- |
+| `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE` | Persistent. The Firestore SDK cache (`persistentLocalCache`, multi-tab, `CACHE_SIZE_UNLIMITED`) and the calendar client-month cache (IndexedDB `smart-schedule-data`; entries older than 24 h are ignored on read but not deleted, 300 entries max) live in IndexedDB. Any value other than `0` keeps this. | `0`: both caches stay in memory only, so nothing is written to disk. Every reload re-reads its listeners and the client-month results, so daily reads rise. |
+| `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT` | Logout keeps both IndexedDB caches; only the in-memory client-month cache is cleared. | `1` (only exactly `1`): when the persistent cache is on, the in-app logout terminates Firestore, calls `clearIndexedDbPersistence`, and clears the client-month IndexedDB store. With `PERSISTENT_CACHE=0` there is nothing on disk to clear. |
+
+Limits to know before relying on these (`src/lib/firebase.ts`, `src/services/client-month-cache.ts`, `src/lib/auth-context.tsx`):
+
+- `PERSISTENT_CACHE=0` is the setting that keeps data off disk. `CLEAR_CACHE_ON_LOGOUT=1` with the persistent cache on clears only on an explicit in-app logout: closing the browser, a deactivated account being signed out, or another open tab (the Firestore clear then fails and is skipped silently) leaves the data. The Firebase reference for `clearIndexedDbPersistence` likewise recommends not enabling persistence at all when cached data must not leak between user sessions.
+- Switching an existing deployment to `PERSISTENT_CACHE=0` does not remove IndexedDB data left by earlier default sessions, because with `0` the app never opens IndexedDB. Clear the site data once in the browser on those PCs.
+- The emulator build (`NEXT_PUBLIC_USE_FIREBASE_EMULATOR=1`) never uses the persistent cache.
+
 Schedule create/update operations now execute through `/api/schedules`. The server recalculates payable hours and validates active target clients, assignments, overlaps, hard limits, and stored care-coach annual-limit types in a Firestore transaction. It writes private `scheduleMutationLocks` documents to serialize overlapping date or annual-limit mutations; do not grant browser access to that collection.
 The API also rejects empty, slash-containing, and Firestore-reserved (`__...__`) document IDs before opening document references.
 Worker schedule reads are constrained by both `workerId` and assigned `clientId` scope; deploy the accompanying composite indexes before enabling the remediated client in staging.
@@ -124,7 +144,7 @@ The application deployment can use the sensitive Vercel runtime variable, but lo
 
 ## Staging Deployment
 
-1. Configure Preview environment variables in Vercel using the contract above.
+1. Configure Preview environment variables in Vercel using the contract above, including the browser cache policy.
 2. Select the Firebase target explicitly: `smart-schedule-v2`.
 3. Deploy the remediated Vercel Preview application and verify that `/api/schedules` has working Firebase Admin credentials.
 4. Only after the API-backed application is available against this Firebase target, deploy Firestore rules and indexes:
@@ -194,10 +214,11 @@ Production promotion sequence:
 
 1. Confirm all local and staging gates above have recorded passing evidence.
 2. Configure the same server-only Firebase Admin credential contract for Vercel Production.
-3. Promote the verified API-backed Vercel artifact or deploy the production branch.
-4. Verify `/api/schedules` is live with valid Admin credentials before changing rules.
-5. Deploy `firestore:rules,firestore:indexes` to the explicitly selected Firebase project and wait for index readiness.
-6. Repeat the role smoke tests and inspect Firestore Usage and Vercel Function logs.
+3. Confirm whether this deployment is used on shared PCs, such as center PCs that several staff log in to (공유 PC가 있는 배포인지 확인하고 두 변수를 설정). If yes, set `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0` and `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1` for Production before the build, clear the site data once on PCs that already ran the default build, and record the decision with the release evidence. If no, record that the default persistent cache was kept on purpose.
+4. Promote the verified API-backed Vercel artifact or deploy the production branch.
+5. Verify `/api/schedules` is live with valid Admin credentials before changing rules.
+6. Deploy `firestore:rules,firestore:indexes` to the explicitly selected Firebase project and wait for index readiness.
+7. Repeat the role smoke tests and inspect Firestore Usage and Vercel Function logs.
 
 ### Production Evidence (2026-05-26)
 

@@ -333,6 +333,11 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **`GEMINI_API_KEY`는 선택**입니다. 없으면 AI 근무표 조정·근무 불가 해석 입력창이 숨겨질 뿐,
   근무표 자동 생성은 그대로 동작합니다. ⚠️ `NEXT_PUBLIC_` 접두사를 붙이면 브라우저 번들로
   새어 나갑니다 — 서버 전용으로만 두세요.
+- **브라우저 캐시는 기본 영속(IndexedDB)이고 로그아웃해도 지우지 않는다** — 읽기 예산 때문에 고른 기본값이다
+  (Firestore 캐시와 달력 대상자-월 캐시 둘 다). **공유 PC가 있는 배포**는 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0`
+  (`0`일 때만 메모리 — 디스크에 남지 않는 쪽은 이 값)과 `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`(`1`일 때만, 영속 캐시가
+  켜져 있으면 로그아웃 때 두 IndexedDB를 비움)을 설정하고 다시 빌드한다. `=0`으로 바꿔도 그 전에 PC에 남은
+  IndexedDB는 앱이 지우지 않는다. 운영자 확인 항목·한계는 `docs/deployment/firebase-vercel-release.md` Environment Contract.
 - **인덱스 먼저**: `firestore.indexes.json`을 코드보다 먼저 배포하고 생성 완료를 확인합니다.
   (`schedules (service, date)`는 급여·자부담 캐시 미스용이며, 없으면 종전 조회로 폴백해 결과는 같고 읽기만 많다.)
   순서를 어기면 해당 화면의 조회가 실패합니다(과거 `houseCoachShifts (coachId,date)`,

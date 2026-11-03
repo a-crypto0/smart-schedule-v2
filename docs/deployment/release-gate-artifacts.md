@@ -7,5 +7,8 @@
 이 폴더에는 운영 문서 ID가 포함될 수 있어 Git에는 커밋하지 않는다. CI에서는 해당 폴더를
 보호된 빌드 산출물로 업로드하고, 운영 배포 승인 기록에 실행 폴더 또는 CI artifact 링크를 남긴다.
 
-공유 PC에서는 Firestore 캐시가 기본적으로 메모리에만 유지된다. 개인 전용 기기에서 영속 캐시가
-필요한 배포만 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=1`을 설정한다.
+Firestore 브라우저 캐시는 **기본이 IndexedDB 영속**이고 로그아웃해도 지우지 않는다 — 읽기 예산
+(50,000/일) 때문에 일부러 고른 기본값이다. 달력 대상자-월 캐시(IndexedDB)도 같은 규칙을 따른다.
+공유 PC가 있는 배포는 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0`과 `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`을
+설정하고 다시 빌드·배포한다. 값의 의미와 한계는 `docs/deployment/firebase-vercel-release.md`의
+"Environment Contract"를 본다.

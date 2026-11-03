@@ -133,6 +133,8 @@ Spark 무료 한도(자격 DB 1개 기준): **읽기 50,000/일, 쓰기 20,000/�
 - `clearFirestoreCache()` 신설 + `auth-context` 로그아웃에서 호출 → `terminate` 후
   `clearIndexedDbPersistence`로 IndexedDB를 비우고 `/login`으로 하드 이동한다.
   (공유 PC 잔존 우려를 캐시를 끄지 않고 해소한다.)
+  > ⚠️ 대체됨(3차 D): 로그아웃 삭제는 `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`일 때만이다. 지금 기본은
+  > 영속이고 로그아웃해도 남는다 — 공유 PC 배포 설정은 `firebase-vercel-release.md`의 Environment Contract.
 
 **B. 이월 이력 로드 지연 + 서버 집계 캐시로 대체 — 최대 소비원**
 - 달력 진입 시 무조건 연초~전월 근무를 읽던 경로(admin은 센터 전체 = 추정 5만 건)를,
@@ -354,6 +356,8 @@ patterns 탭은 staff에게도 열려 있다. `firestore.rules`는 staff에게 �
   1건만 저장해도 지원인력 150명 캐시가 전부 식어 입력 시간대엔 상시 콜드가 된다.
 - 지원인력은 근무 편집 권한이 없어 실시간이 필요 없다 — 화면 복귀(visibilitychange·focus)에
   재요청한다.
+  > ⚠️ 대체됨(2026-10-16, 10-15 한도 초과 대응): `focus`는 뺐다. `visibilitychange`에서 마지막으로 받은 지 10분
+  > (`MY_MONTH_REFRESH_MS`)이 지났을 때만 다시 받는다. 창 포커스·탭 복귀 재요청이 한도 초과의 큰 몫이었다.
 - DELETE 트랜잭션에 쓰기 상한 검사 추가(POST에만 있었다). 근무자별 버전이 늘면서 150건
   배치가 Firestore 상한(500)에 닿을 수 있게 됐다.
 
