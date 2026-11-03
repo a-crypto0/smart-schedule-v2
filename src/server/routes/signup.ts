@@ -56,12 +56,15 @@ export async function POST(request: NextRequest) {
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
     const now = new Date().toISOString();
-    // 거부가 싼 것부터 — 대기 상한은 읽기만 하고, 버킷은 통과할 때만 쓴다.
-    // 일일 버킷을 IP 버킷보다 앞에 둔다: 뒤에 두면 일일 상한에 걸린 뒤에도 IP 버킷 쓰기가
-    // IP마다 분당 5건씩 이어져, IP 몇 개로 다시 쓰기 한도를 넘길 수 있다.
-    await assertSignupNotPaused(adminDb);
+    // 거부가 싼 것부터 — 버킷은 거부 때 읽기 1건만 쓰고, 통과할 때만 쓴다.
+    // 일일 버킷을 맨 앞에 둔다: 뒤에 두면 일일 상한에 걸린 뒤에도 IP 버킷 쓰기가 IP마다 분당 5건씩
+    // 이어져 IP 몇 개로 다시 쓰기 한도를 넘기고, 대기 count를 앞에 두면 일일 상한에 걸린 요청도
+    // 읽기를 2건씩 써 읽기 한도가 두 배 빨리 닳는다. 대기 상한 거부도 일일 시도 1건을 쓰므로
+    // 멈춘 동안의 거부는 하루 100건까지만 읽기 2건·쓰기 1건이고 그 뒤로는 읽기 1건이다.
     await consumeSignupDailyLimit(adminDb, now);
-    await consumeScopedRateLimit(adminDb, "signup", requestIpKey(request.headers), now, {
+    await assertSignupNotPaused(adminDb);
+    // IP 버킷은 일일·전역(`signup-daily-all`·`signup-global-all`)과 문서 ID가 겹칠 수 없는 스코프로 둔다.
+    await consumeScopedRateLimit(adminDb, "signup-ip", requestIpKey(request.headers), now, {
       maxAttempts: SIGNUP_IP_MAX_ATTEMPTS,
       expireAfterMs: SIGNUP_BUCKET_TTL_MS,
     });

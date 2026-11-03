@@ -1,6 +1,6 @@
 // src/server/routes/signup.test.ts
-// 무인증 가입의 비용 상한(B5-002) — 위조 XFF로 IP 버킷을 못 늘리고, 대기·일일 상한에 걸린 요청은
-// 계정·문서는 물론 버킷 쓰기도 남기지 않는다. 레이트리밋은 실제 헬퍼를 메모리 Firestore에 돌린다.
+// 무인증 가입의 비용 상한(B5-002) — 위조 XFF로 IP 버킷을 못 늘리고, 일일 상한에 걸린 요청은 읽기 1건만,
+// 대기 상한에 걸린 요청은 일일 시도 1건만 남긴다. 레이트리밋은 실제 헬퍼를 메모리 Firestore에 돌린다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -97,7 +97,7 @@ describe("POST /api/signup", () => {
     expect(mocks.countQueries).toEqual([{ collection: "users", field: "approvalStatus", op: "==", value: "pending" }]);
 
     const bucketIds = docsIn(BUCKETS).map(([path]) => path.slice(BUCKETS.length + 1)).sort();
-    expect(bucketIds).toEqual(["signup-203.0.113.7", "signup-daily-all", "signup-global-all"]);
+    expect(bucketIds).toEqual(["signup-daily-all", "signup-global-all", "signup-ip-203.0.113.7"]);
     for (const [, bucket] of docsIn(BUCKETS)) {
       // 가장 긴 창(일일 24시간)보다 늦게 지워져야 진행 중인 창이 사라지지 않는다.
       expect(bucket.expireAt).toBeInstanceOf(Date);
@@ -121,7 +121,7 @@ describe("POST /api/signup", () => {
     expect(blocked.status).toBe(429);
     expect(await blocked.json()).toEqual({ error: "rate-limit-exceeded" });
     expect(mocks.createUser).toHaveBeenCalledTimes(5);
-    expect(mocks.store.get(`${BUCKETS}/signup-${PLATFORM_IP}`)).toMatchObject({ attempts: 5 });
+    expect(mocks.store.get(`${BUCKETS}/signup-ip-${PLATFORM_IP}`)).toMatchObject({ attempts: 5 });
     expect(docsIn(BUCKETS).some(([path]) => path.includes("198.51.100"))).toBe(false);
   });
 
@@ -129,10 +129,23 @@ describe("POST /api/signup", () => {
     const response = await POST(request("localdev1", { "x-forwarded-for": "198.51.100.9" }));
 
     expect(response.status).toBe(200);
-    expect(mocks.store.has(`${BUCKETS}/signup-unknown`)).toBe(true);
+    expect(mocks.store.has(`${BUCKETS}/signup-ip-unknown`)).toBe(true);
   });
 
-  it("승인 대기가 상한(30건)이면 429이고 계정·문서·버킷 쓰기를 남기지 않는다", async () => {
+  it("플랫폼 IP 헤더가 IP가 아니면 invalid 버킷이고, 일일·전역 버킷 문서를 건드리지 못한다", async () => {
+    // 원문을 키로 쓰면 `daily-all`이 일일 버킷 문서를 가리켜, 60초 창의 IP 소비가 24시간 창을 되돌렸다.
+    const dailyStart = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+    mocks.store.set(`${BUCKETS}/signup-daily-all`, { windowStartAt: dailyStart, attempts: 10 });
+
+    expect((await POST(request("alias1", { "x-real-ip": "daily-all" }))).status).toBe(200);
+    expect((await POST(request("alias2", { "x-real-ip": "global-all" }))).status).toBe(200);
+
+    expect(mocks.store.get(`${BUCKETS}/signup-daily-all`)).toMatchObject({ windowStartAt: dailyStart, attempts: 12 });
+    expect(mocks.store.get(`${BUCKETS}/signup-global-all`)).toMatchObject({ attempts: 2 });
+    expect(mocks.store.get(`${BUCKETS}/signup-ip-invalid`)).toMatchObject({ attempts: 2 });
+  });
+
+  it("승인 대기가 상한(30건)이면 429이고 일일 시도 1건 말고는 계정·문서·버킷 쓰기를 남기지 않는다", async () => {
     seedPendingUsers(30);
 
     const response = await POST(request("paused1"));
@@ -142,7 +155,8 @@ describe("POST /api/signup", () => {
     expect(mocks.createUser).not.toHaveBeenCalled();
     expect(docsIn("users")).toHaveLength(30);
     expect(docsIn("auditLogs")).toHaveLength(0);
-    expect(docsIn(BUCKETS)).toHaveLength(0);
+    expect(docsIn(BUCKETS).map(([path]) => path)).toEqual([`${BUCKETS}/signup-daily-all`]);
+    expect(mocks.store.get(`${BUCKETS}/signup-daily-all`)).toMatchObject({ attempts: 1 });
   });
 
   it("승인된 계정은 대기 상한에 세지 않는다", async () => {
@@ -154,7 +168,7 @@ describe("POST /api/signup", () => {
     expect(mocks.createUser).toHaveBeenCalledTimes(1);
   });
 
-  it("하루(24시간 창) 시도가 상한(100건)이면 429이고 IP·전역 버킷도 쓰지 않는다", async () => {
+  it("하루(24시간 창) 시도가 상한(100건)이면 429이고 대기 count도 읽지 않으며 IP·전역 버킷도 쓰지 않는다", async () => {
     mocks.store.set(`${BUCKETS}/signup-daily-all`, {
       windowStartAt: new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString(),
       attempts: 100,
@@ -164,10 +178,12 @@ describe("POST /api/signup", () => {
 
     expect(response.status).toBe(429);
     expect(await response.json()).toEqual({ error: "signup-daily-limit" });
+    // 일일 상한에 걸린 요청은 버킷 읽기 1건으로 끝난다 — count까지 읽으면 거부 1건이 읽기 2건이 된다.
+    expect(mocks.countQueries).toHaveLength(0);
     expect(mocks.createUser).not.toHaveBeenCalled();
     expect(docsIn("users")).toHaveLength(0);
     expect(mocks.store.get(`${BUCKETS}/signup-daily-all`)).toMatchObject({ attempts: 100 });
-    expect(mocks.store.has(`${BUCKETS}/signup-${PLATFORM_IP}`)).toBe(false);
+    expect(mocks.store.has(`${BUCKETS}/signup-ip-${PLATFORM_IP}`)).toBe(false);
     expect(mocks.store.has(`${BUCKETS}/signup-global-all`)).toBe(false);
   });
 

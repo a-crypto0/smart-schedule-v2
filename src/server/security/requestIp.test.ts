@@ -25,9 +25,13 @@ describe("rateLimitIpBucket", () => {
     expect(rateLimitIpBucket("::ffff:203.0.113.7")).toBe("203.0.113.7");
   });
 
-  it("해석할 수 없는 값은 원문을 쓴다", () => {
-    expect(rateLimitIpBucket("1:2:3:4:5:6:7:8:9")).toBe("1:2:3:4:5:6:7:8:9");
-    expect(rateLimitIpBucket("zz::1")).toBe("zz::1");
+  it("IP 표기가 아니면 null이다(원문을 키로 쓰지 않는다)", () => {
+    expect(rateLimitIpBucket("1:2:3:4:5:6:7:8:9")).toBeNull();
+    expect(rateLimitIpBucket("zz::1")).toBeNull();
+    expect(rateLimitIpBucket("daily-all")).toBeNull();
+    expect(rateLimitIpBucket("999.0.113.7")).toBeNull();
+    expect(rateLimitIpBucket("::ffff:203.0.113.256")).toBeNull();
+    expect(rateLimitIpBucket("")).toBeNull();
   });
 });
 
@@ -45,6 +49,13 @@ describe("requestIpKey", () => {
     expect(requestIpKey(new Headers({ "x-real-ip": "203.0.113.9" }))).toBe("203.0.113.9");
     expect(requestIpKey(new Headers({ "x-vercel-forwarded-for": "", "x-real-ip": "203.0.113.9" }))).toBe("203.0.113.9");
     expect(requestIpKey(new Headers())).toBe("unknown");
+  });
+
+  it("플랫폼 헤더 값이 IP가 아니면 원문 대신 invalid 한 버킷이다", () => {
+    // 원문을 쓰면 `daily-all`·`global-all`이 같은 컬렉션의 일일·전역 버킷 문서 ID와 겹쳤다.
+    expect(requestIpKey(new Headers({ "x-real-ip": "daily-all" }))).toBe("invalid");
+    expect(requestIpKey(new Headers({ "x-vercel-forwarded-for": "global-all" }))).toBe("invalid");
+    expect(requestIpKey(new Headers({ "x-vercel-forwarded-for": "../users/x" }))).toBe("invalid");
   });
 
   it("IPv6 /64를 Firestore 문서 ID로 안전한 키로 만든다", () => {
