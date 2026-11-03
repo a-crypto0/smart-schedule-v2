@@ -105,4 +105,20 @@ describe("audit log view helpers", () => {
       },
     } as AuditLog)).toBe("Client / 담당 2명 / 한도 2개 / 비활성");
   });
+
+  it("상시 가용성 해제를 '0개 요일'(모든 요일 불가)과 구분해 보여준다", () => {
+    const base = {
+      action: "workerAvailability.weekly.update",
+      actorUid: "admin-1",
+      actorName: "Admin",
+      actorRole: "admin",
+      resource: "workerAvailability",
+      resourceId: "weekly",
+      timestamp: "2026-11-03T01:00:00.000Z",
+    } as const;
+    expect(formatAuditSummary({ ...base, summary: { workerId: "w1", weeklyUnset: true } }))
+      .toBe("w1 상시 가용성 미설정(언제든 근무 가능)");
+    expect(formatAuditSummary({ ...base, summary: { workerId: "w1", weekdayCount: 0 } }))
+      .toBe("w1 상시 가용성 0개 요일");
+  });
 });

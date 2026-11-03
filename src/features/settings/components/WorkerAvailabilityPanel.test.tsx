@@ -13,7 +13,8 @@ const services = vi.hoisted(() => ({
   saveMonthUnavailability: vi.fn(
     async (_workerId: string, _monthKey: string, _blocks: { date: string }[]) => {},
   ),
-  saveWeeklyAvailability: vi.fn(async () => {}),
+  saveWeeklyAvailability: vi.fn(async (_workerId: string, _weekly: WeeklyWindows) => {}),
+  unsetWeeklyAvailability: vi.fn(async (_workerId: string) => {}),
   clearMonthUnavailability: vi.fn(async () => {}),
   subscribeWorkers: vi.fn(),
   fetchAiConfigured: vi.fn(async () => false),
@@ -23,6 +24,7 @@ vi.mock("@/services/worker-availability.service", () => ({
   fetchWorkerAvailability: services.fetchWorkerAvailability,
   saveMonthUnavailability: services.saveMonthUnavailability,
   saveWeeklyAvailability: services.saveWeeklyAvailability,
+  unsetWeeklyAvailability: services.unsetWeeklyAvailability,
   clearMonthUnavailability: services.clearMonthUnavailability,
 }));
 vi.mock("@/services/settings.service", () => ({ subscribeWorkers: services.subscribeWorkers }));
@@ -136,5 +138,81 @@ describe("WorkerAvailabilityPanel — 목록 구성", () => {
     render(<WorkerAvailabilityPanel />);
     expect(screen.getByText("김가순")).toBeTruthy();
     expect(screen.queryByText("관리자")).toBeNull();
+  });
+});
+
+describe("WorkerAvailabilityPanel — 상시 근무 가능 시간대 저장", () => {
+  // ⚠️ "미설정(키 없음) = 제약 없음"이고 `{}` = "모든 요일 불가"다. 예전에는 해제한 채 저장하거나
+  // 아무것도 바꾸지 않고 저장해도 `{}`가 저장돼, 화면의 "언제든 근무 가능"과 정반대가 됐다(A6-003).
+  const MONDAY_ONLY: WeeklyWindows = { 1: [{ startTime: "09:00", endTime: "18:00" }] };
+
+  function openWorker(weeklyByWorker: Record<string, WeeklyWindows>) {
+    services.fetchWorkerAvailability.mockResolvedValue({ month: { byWorker: {} }, weeklyByWorker });
+    render(<WorkerAvailabilityPanel />);
+    fireEvent.click(screen.getByText("김가순"));
+  }
+  const saveButton = () => screen.getByRole("button", { name: "상시 가용성 저장" }) as HTMLButtonElement;
+  const rangeToggle = () => screen.getByRole("checkbox", { name: /시간대 지정/ }) as HTMLInputElement;
+
+  it("시간대 지정을 끄고 저장하면 미설정으로 되돌린다 — `{}`를 보내지 않는다", async () => {
+    openWorker({ w1: MONDAY_ONLY });
+    await waitFor(() => expect(rangeToggle().checked).toBe(true));
+
+    fireEvent.click(rangeToggle());
+    expect(screen.getByText(/언제든 근무 가능한 것으로 봅니다/)).toBeTruthy();
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(services.unsetWeeklyAvailability).toHaveBeenCalledWith("w1"));
+    expect(services.saveWeeklyAvailability).not.toHaveBeenCalled();
+    // 저장 뒤 화면도 미설정이고, 더 바꿀 것이 없으니 다시 누를 수 없다.
+    await waitFor(() => expect(saveButton().disabled).toBe(true));
+    expect(rangeToggle().checked).toBe(false);
+  });
+
+  it("아무것도 바꾸지 않으면 저장할 수 없다 — 미설정이 그대로 남는다", async () => {
+    openWorker({});
+    await waitFor(() => expect(services.fetchWorkerAvailability).toHaveBeenCalled());
+    expect(rangeToggle().checked).toBe(false);
+    expect(saveButton().disabled).toBe(true);
+    fireEvent.click(saveButton());
+    expect(services.saveWeeklyAvailability).not.toHaveBeenCalled();
+    expect(services.unsetWeeklyAvailability).not.toHaveBeenCalled();
+
+    // 켜서 바꾸면 그 값으로 저장한다(평일 기본값).
+    fireEvent.click(rangeToggle());
+    expect(saveButton().disabled).toBe(false);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(services.saveWeeklyAvailability).toHaveBeenCalled());
+    const [workerId, weekly] = services.saveWeeklyAvailability.mock.calls[0];
+    expect(workerId).toBe("w1");
+    expect(Object.keys(weekly).map(Number)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("저장된 시간대를 그대로 두면 저장할 수 없다", async () => {
+    openWorker({ w1: MONDAY_ONLY });
+    await waitFor(() => expect(rangeToggle().checked).toBe(true));
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("요일을 전부 끄고 저장하면 '모든 요일 근무 불가'인지 먼저 묻는다", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      openWorker({ w1: MONDAY_ONLY });
+      await waitFor(() => expect(rangeToggle().checked).toBe(true));
+      fireEvent.click(screen.getByRole("checkbox", { name: "월요일 가능" }));
+
+      fireEvent.click(saveButton());
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      expect(confirmSpy.mock.calls[0][0]).toContain("김가순님을 모든 요일 근무 불가로 저장할까요?");
+      expect(services.saveWeeklyAvailability).not.toHaveBeenCalled();
+
+      // 확인하면 그대로 `{}`(모든 요일 불가)를 저장한다 — 의도한 경우의 길은 남긴다.
+      confirmSpy.mockReturnValue(true);
+      fireEvent.click(saveButton());
+      await waitFor(() => expect(services.saveWeeklyAvailability).toHaveBeenCalledWith("w1", {}));
+      expect(services.unsetWeeklyAvailability).not.toHaveBeenCalled();
+    } finally {
+      confirmSpy.mockRestore();
+    }
   });
 });

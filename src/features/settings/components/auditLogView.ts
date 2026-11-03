@@ -100,6 +100,7 @@ export function formatAuditSummary(log: AuditLog): string {
   if (log.resource === "workerAvailability") {
     const s = log.summary;
     if (s.monthKey !== undefined) return `${s.monthKey} ${s.workerId} 근무 불가 ${s.blockCount ?? 0}건`;
+    if (s.weeklyUnset) return `${s.workerId} 상시 가용성 미설정(언제든 근무 가능)`;
     return `${s.workerId} 상시 가용성 ${s.weekdayCount ?? 0}개 요일`;
   }
   // ⚠️ 본문·이름·사유는 로그에 없다(의도). 규모만 보여준다.

@@ -15,7 +15,7 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
-import { FieldPath } from "@/server/firebase/firestore";
+import { FieldPath, FieldValue } from "@/server/firebase/firestore";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { buildWorkerAvailabilityAuditLog } from "@/domain/audit/auditLog";
 import { hasAnyRole } from "@/domain/access/roles";
@@ -42,7 +42,11 @@ interface MonthWrite {
 interface WeeklyWrite {
   kind: "weekly";
   workerId: string;
-  weekly: WeeklyWindows;
+  /**
+   * `null` = 미설정(제약 없음)으로 되돌린다 — 그 인력의 키를 지운다.
+   * ⚠️ `{}`는 정반대인 '모든 요일 불가'다. 화면이 미설정을 `{}`로 보내 의미가 뒤집혔다(A6-003).
+   */
+  weekly: WeeklyWindows | null;
 }
 type AvailabilityWrite = MonthWrite | WeeklyWrite;
 
@@ -64,10 +68,15 @@ function validateWriteInput(body: Record<string, unknown>): AvailabilityWrite {
       kind: "month",
       workerId,
       monthKey,
-      blocks: normalizeUnavailableBlocks(blocks ?? [], monthKey, INVALID, MAX_NOTE_LENGTH),
+      // null은 상시 축의 '미설정'에만 쓴다 — 월별 불가에서 받아 주면 뜻이 모호해진다.
+      blocks: normalizeUnavailableBlocks(blocks === undefined ? [] : blocks, monthKey, INVALID, MAX_NOTE_LENGTH),
     };
   }
-  return { kind: "weekly", workerId, weekly: normalizeWeeklyWindows(weekly, INVALID) };
+  return {
+    kind: "weekly",
+    workerId,
+    weekly: weekly === null ? null : normalizeWeeklyWindows(weekly, INVALID),
+  };
 }
 
 /**
@@ -128,7 +137,10 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** PUT — 한 인력의 한 축을 통째로 교체한다(부분 병합이 아니라 그 인력의 목록 전체). */
+/**
+ * PUT — 한 인력의 한 축을 통째로 교체한다(부분 병합이 아니라 그 인력의 목록 전체).
+ * 상시 축의 `weekly: null`은 미설정(제약 없음)으로 되돌린다 — `{}`(모든 요일 불가)와 다르다.
+ */
 export async function PUT(request: NextRequest) {
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
@@ -154,7 +166,9 @@ export async function PUT(request: NextRequest) {
             updatedAt: now,
           }
         : {
-            byWorker: { [input.workerId]: input.weekly },
+            // 미설정은 키 삭제다. mergeFields 경로에 delete를 두면 그 인력 키만 지워지고
+            // 같은 문서의 다른 인력은 그대로 남는다.
+            byWorker: { [input.workerId]: input.weekly ?? FieldValue.delete() },
             updatedBy: actor.uid,
             updatedAt: now,
           };
@@ -168,7 +182,9 @@ export async function PUT(request: NextRequest) {
         workerId: input.workerId,
         ...(input.kind === "month"
           ? { monthKey: input.monthKey, blockCount: input.blocks.length }
-          : { weekdayCount: Object.keys(input.weekly).length }),
+          : input.weekly === null
+            ? { weeklyUnset: true as const }
+            : { weekdayCount: Object.keys(input.weekly).length }),
         timestamp: now,
       }));
     });
@@ -183,6 +199,7 @@ export async function PUT(request: NextRequest) {
  * DELETE — 한 인력의 한 축을 비운다.
  * ⚠️ 필드를 지우지 않고 **빈 값으로 덮는다.** 상시 가용성에서 키를 지우면 "미설정 = 제약 없음"이
  * 되는데, 사용자가 "모두 지움"으로 의도한 것이 "언제나 가능"으로 뒤집히면 안 된다.
+ * 미설정으로 되돌리는 것은 PUT `{ weekly: null }`이다.
  * 월별 불가는 빈 배열이 곧 "불가 없음"이라 의미가 같다.
  */
 export async function DELETE(request: NextRequest) {

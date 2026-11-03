@@ -60,7 +60,10 @@ export async function saveMonthUnavailability(
   await request("PUT", { workerId, monthKey, blocks });
 }
 
-/** 한 인력의 상시 요일 가용성을 통째로 교체한다. */
+/**
+ * 한 인력의 상시 요일 가용성을 통째로 교체한다.
+ * ⚠️ `{}`는 "모든 요일 불가"다. 미설정으로 되돌리려면 `unsetWeeklyAvailability`를 쓴다.
+ */
 export async function saveWeeklyAvailability(
   workerId: string,
   weekly: WeeklyWindows,
@@ -69,11 +72,11 @@ export async function saveWeeklyAvailability(
 }
 
 /**
- * 한 인력의 상시 요일 가용성을 **비운다**(= 모든 요일 불가).
- * ⚠️ "미설정(제약 없음)"으로 되돌리는 것이 아니다. 되돌리려면 화면에서 그렇게 안내해야 한다.
+ * 한 인력의 상시 요일 가용성을 **미설정(제약 없음)**으로 되돌린다 — 저장된 키를 지운다.
+ * 화면이 미설정을 `{}`로 저장해 "언제든 가능"이 "모든 요일 불가"로 뒤집혔다(A6-003).
  */
-export async function clearWeeklyAvailability(workerId: string): Promise<void> {
-  await request("DELETE", { workerId });
+export async function unsetWeeklyAvailability(workerId: string): Promise<void> {
+  await request("PUT", { workerId, weekly: null });
 }
 
 /** 한 인력의 그 달 근무 불가를 모두 지운다(= 불가 없음). */

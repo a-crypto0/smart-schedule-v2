@@ -19,6 +19,7 @@ import {
   fetchWorkerAvailability,
   saveMonthUnavailability,
   saveWeeklyAvailability,
+  unsetWeeklyAvailability,
 } from "@/services/worker-availability.service";
 import { findWeeklyWindowIssues, type WeeklyWindowIssue } from "@/domain/schedule/availability";
 import { hasRole } from "@/domain/access/roles";
@@ -36,6 +37,21 @@ const ISSUE_TEXT: Record<WeeklyWindowIssue["kind"], string> = {
 /** 같은 자리인지 판정 — 붙여넣기 결과를 기존 목록에 합칠 때 중복을 막는다. */
 function blockKey(block: UnavailableBlock): string {
   return `${block.date}|${block.startTime ?? ""}|${block.endTime ?? ""}`;
+}
+
+/**
+ * 저장값과 초안이 같은가 — 바뀐 것이 없으면 저장하지 않는다. 예전에는 아무것도 바꾸지 않고
+ * 눌러도 미설정이 `{}`(모든 요일 불가)로 저장됐다(A6-003). 미설정과 `{}`는 다른 값이다.
+ */
+function sameWeeklyWindows(a: WeeklyWindows | undefined, b: WeeklyWindows | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return WEEKDAY_LABELS.every((_, dow) => {
+    const left = a[dow];
+    const right = b[dow];
+    if (left === undefined || right === undefined) return left === right;
+    return left.length === right.length && left.every((w, i) =>
+      w.startTime === right[i].startTime && w.endTime === right[i].endTime);
+  });
 }
 
 function monthKeyOf(year: number, month: number): string {
@@ -133,6 +149,7 @@ export function WorkerAvailabilityPanel() {
     [blocks],
   );
   const issues = findWeeklyWindowIssues(weeklyDraft);
+  const weeklyChanged = !sameWeeklyWindows(weeklyDraft, selectedId ? weeklyByWorker[selectedId] : undefined);
 
   /** 저장 후 그 달 묶음만 갱신한다 — 그 사이 달이 바뀌었으면 아무것도 건드리지 않는다. */
   const mergeLoadedBlocks = (targetMonthKey: string, workerId: string, next: UnavailableBlock[]) => {
@@ -169,13 +186,30 @@ export function WorkerAvailabilityPanel() {
   };
 
   const handleSaveWeekly = async () => {
-    if (!selectedId || issues.length > 0) return;
+    if (!selectedId || issues.length > 0 || !weeklyChanged) return;
+    const workerId = selectedId;
+    const draft = weeklyDraft;
+    // 시간대 지정을 켠 채 요일을 전부 끄면 '언제든 가능'(해제)과 정반대인 '모든 요일 불가'다.
+    // 자동 생성이 그 사람을 배정에서 통째로 빼므로 한 번 묻는다.
+    if (draft !== undefined && Object.keys(draft).length === 0 && !confirm(
+      `${selectedWorker?.name ?? "이 지원인력"}님을 모든 요일 근무 불가로 저장할까요?\n`
+      + "언제든 근무 가능으로 두려면 '시간대 지정'을 끄고 저장하세요.",
+    )) return;
     setSaving(true);
     try {
-      await saveWeeklyAvailability(selectedId, weeklyDraft ?? {});
+      // 해제 = 미설정(제약 없음)이라 키를 지운다. `{}`를 보내면 '모든 요일 불가'로 뒤집힌다(A6-003).
+      if (draft === undefined) await unsetWeeklyAvailability(workerId);
+      else await saveWeeklyAvailability(workerId, draft);
       weeklyDirty.current = false;
-      setWeeklyByWorker((prev) => ({ ...prev, [selectedId]: weeklyDraft ?? {} }));
-      toast.success("상시 가용성을 저장했습니다.");
+      setWeeklyByWorker((prev) => {
+        const next = { ...prev };
+        if (draft === undefined) delete next[workerId];
+        else next[workerId] = draft;
+        return next;
+      });
+      toast.success(draft === undefined
+        ? "시간대 지정을 해제했습니다. 언제든 근무 가능한 것으로 봅니다."
+        : "상시 가용성을 저장했습니다.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "저장하지 못했습니다.");
     } finally {
@@ -346,7 +380,7 @@ export function WorkerAvailabilityPanel() {
                 <Button
                   size="sm"
                   className="mt-2"
-                  disabled={saving || issues.length > 0}
+                  disabled={saving || issues.length > 0 || !weeklyChanged}
                   onClick={handleSaveWeekly}
                 >
                   {saving ? "저장 중..." : "상시 가용성 저장"}

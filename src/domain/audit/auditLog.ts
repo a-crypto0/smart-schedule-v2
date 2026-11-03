@@ -357,6 +357,7 @@ export function buildWorkerAvailabilityAuditLog({
   monthKey,
   blockCount,
   weekdayCount,
+  weeklyUnset,
   timestamp,
 }: {
   action: WorkerAvailabilityAuditAction;
@@ -365,6 +366,7 @@ export function buildWorkerAvailabilityAuditLog({
   monthKey?: string;
   blockCount?: number;
   weekdayCount?: number;
+  weeklyUnset?: true;
   timestamp: string;
 }): WorkerAvailabilityAuditLog {
   return {
@@ -375,6 +377,7 @@ export function buildWorkerAvailabilityAuditLog({
       ...(monthKey !== undefined && { monthKey }),
       ...(blockCount !== undefined && { blockCount }),
       ...(weekdayCount !== undefined && { weekdayCount }),
+      ...(weeklyUnset && { weeklyUnset }),
     },
   };
 }

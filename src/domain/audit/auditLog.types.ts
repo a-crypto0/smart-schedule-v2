@@ -220,6 +220,8 @@ export interface WorkerAvailabilityAuditLog extends AuditLogBase {
     blockCount?: number;
     /** 저장 후 설정된 요일 수 (상시) */
     weekdayCount?: number;
+    /** 상시를 미설정(제약 없음)으로 되돌렸을 때만. 0개 요일(= 모든 요일 불가)과 구분한다. */
+    weeklyUnset?: true;
   };
 }
 
