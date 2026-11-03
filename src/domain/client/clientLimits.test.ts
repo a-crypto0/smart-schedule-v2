@@ -3,6 +3,7 @@ import {
   getActivitySupportEffectiveLimit,
   getActivitySupportHolidayBonus,
   getDayActivityExtendedHours,
+  getSeniorSessionLimit,
   getSeoulHolidayExtraHours,
   isMyeongjeolMonth,
 } from "@/domain/client/clientLimits";
@@ -52,6 +53,29 @@ describe("getActivitySupportEffectiveLimit", () => {
   it("clamps at 0 when deduction exceeds the limit", () => {
     const c = client({ serviceLimits: { 활동지원: 5 }, 주간활동ExtendedHours: 10 });
     expect(getActivitySupportEffectiveLimit(c)).toBe(0);
+  });
+});
+
+describe("getSeniorSessionLimit", () => {
+  // 정본은 편집 화면이 쓰는 serviceLimits.시니어다. 옛 필드만 읽던 시절에는 편집값이 무시됐다(A2-004).
+  it("reads the edited serviceLimits.시니어", () => {
+    expect(getSeniorSessionLimit(client({ serviceLimits: { 시니어: 15 } }))).toBe(15);
+  });
+
+  it("prefers serviceLimits.시니어 over the legacy 시니어SessionLimit", () => {
+    expect(getSeniorSessionLimit(client({ serviceLimits: { 시니어: 12 }, 시니어SessionLimit: 20 }))).toBe(12);
+  });
+
+  it("keeps an explicit 0 instead of falling back", () => {
+    expect(getSeniorSessionLimit(client({ serviceLimits: { 시니어: 0 }, 시니어SessionLimit: 20 }))).toBe(0);
+  });
+
+  it("falls back to the legacy 시니어SessionLimit when serviceLimits has no 시니어", () => {
+    expect(getSeniorSessionLimit(client({ serviceLimits: { 활동지원: 40 }, 시니어SessionLimit: 18 }))).toBe(18);
+  });
+
+  it("defaults to 20 when neither is set", () => {
+    expect(getSeniorSessionLimit(client({}))).toBe(20);
   });
 });
 

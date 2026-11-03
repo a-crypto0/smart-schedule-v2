@@ -20,6 +20,18 @@ export function getActivitySupportEffectiveLimit(client: Client): number | undef
   return Math.max(0, base - getDayActivityExtendedHours(client));
 }
 
+/** 시니어 월 회차 한도 기본값 — 편집 화면에서 비워 둔 대상자에게 적용한다. */
+const DEFAULT_SENIOR_SESSION_LIMIT = 20;
+
+/**
+ * 시니어 월 회차 한도. 정본은 편집 화면이 쓰는 `serviceLimits["시니어"]`(정수 회차)다.
+ * ⚠️ 예전에는 현황 표·근무 창이 아무 화면도 쓰지 않는 `시니어SessionLimit`만 읽어 편집값이
+ *    반영되지 않고 늘 20회였다(A2-004). 옛 필드는 마이그레이션 전까지 폴백으로만 읽는다.
+ */
+export function getSeniorSessionLimit(client: Client): number {
+  return client.serviceLimits?.["시니어"] ?? client.시니어SessionLimit ?? DEFAULT_SENIOR_SESSION_LIMIT;
+}
+
 /** 명절 달 판정에 쓰는 공휴일 명칭 키워드 (설날·추석 및 대체공휴일 명칭 포함) */
 const MYEONGJEOL_KEYWORDS = ["설날", "추석"] as const;
 

@@ -12,7 +12,11 @@ import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { ltcVisitSurchargeFactor } from "@/domain/schedule/workCalculation";
 import { getSeniorHolidayAutoCount, getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
-import { getDayActivityExtendedHours, getSeoulHolidayExtraHours } from "@/domain/client/clientLimits";
+import {
+  getDayActivityExtendedHours,
+  getSeniorSessionLimit,
+  getSeoulHolidayExtraHours,
+} from "@/domain/client/clientLimits";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { getSchedulesForClient } from "@/domain/schedule/summaryAggregation";
 import { lookupUnitPrice } from "@/domain/voucher/voucherPricing";
@@ -153,7 +157,7 @@ function buildServiceRow(
   if (service === "시니어") {
     seniorSessionCount = getSeniorSessionCount(client.id, year, month, clientSchedules);
     const holidayAutoCount = getSeniorHolidayAutoCount(client.id, year, month, clientSchedules, holidaySet);
-    limitHours = Math.max(0, (client.시니어SessionLimit ?? 20) - holidayAutoCount);
+    limitHours = Math.max(0, getSeniorSessionLimit(client) - holidayAutoCount);
   }
 
   // ③ 복지부 바우처 이월

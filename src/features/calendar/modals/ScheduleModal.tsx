@@ -15,6 +15,7 @@ import {
 } from "@/domain/schedule/workCalculation";
 import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
+import { getSeniorSessionLimit } from "@/domain/client/clientLimits";
 import { suggestWorkers, type WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
 import { isAssignedToClient } from "@/domain/access/permissions";
@@ -221,7 +222,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       const year = new Date(form.date).getFullYear();
       const month = new Date(form.date).getMonth() + 1;
       const currentSessions = getSeniorSessionCount(form.clientId, year, month, allMonthSchedules.filter((s) => s.id !== state.data?.id));
-      const seniorLimit = client.시니어SessionLimit ?? 20;
+      const seniorLimit = getSeniorSessionLimit(client);
       if (currentSessions >= seniorLimit) {
         toast(
           `시니어 월-금 회차 한도(${seniorLimit}회) 도달했습니다. 필요시 조정 가능합니다.`,

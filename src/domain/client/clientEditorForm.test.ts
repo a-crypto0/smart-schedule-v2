@@ -2,6 +2,10 @@
 // 대상자 한도 저장 규칙. 여기서 정하는 값이 바우처 계산 전체의 입력이라 회귀가 비싸다.
 import { describe, expect, it } from "vitest";
 import { buildClientEditorUpdate, type ClientEditorFormValues } from "@/domain/client/clientEditorForm";
+import { applyClientMutationForAudit, normalizeClientMutationInput } from "@/domain/client/clientMutation";
+import { buildClientMonthSummaries } from "@/domain/client/clientMonthSummary";
+import { groupSchedulesByClient } from "@/domain/schedule/summaryAggregation";
+import type { Client, Schedule } from "@/types";
 
 const form = (over: Partial<ClientEditorFormValues> = {}): ClientEditorFormValues => ({
   voucher: { 복지부: "", 서울시: "", 지역구: "" },
@@ -144,5 +148,64 @@ describe("이용 가능 시간대 · 1회 이용시간", () => {
   it("1회 이용시간 범위를 검사한다", () => {
     expect(buildClientEditorUpdate(form({ defaultSessionHours: "0" })).errors.defaultSessionHours).toBeDefined();
     expect(buildClientEditorUpdate(form({ defaultSessionHours: "25" })).errors.defaultSessionHours).toBeDefined();
+  });
+});
+
+// 편집 화면 → 서버 검증 → 저장 문서 → 현황 표. 예전에는 편집이 serviceLimits.시니어에 쓰고
+// 현황은 아무도 쓰지 않는 시니어SessionLimit만 읽어, 고친 값이 반영되지 않고 늘 20회였다(A2-004).
+describe("시니어 회차 한도 — 편집 → 저장 문서 → 현황 (A2-004)", () => {
+  const base: Client = {
+    id: "client-1", name: "대상자 1", assignedStaffIds: [], isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
+  };
+
+  /** 라우트와 같은 순서: 폼 → normalizeClientMutationInput(서버 검증) → update(맵은 통째로 교체). */
+  function saveFromEditor(existing: Client, values: Partial<ClientEditorFormValues>): Client {
+    const { errors, updates, deleteFields } = buildClientEditorUpdate(form(values), existing);
+    expect(errors).toEqual({});
+    const item = normalizeClientMutationInput({ id: existing.id, data: updates, deleteFields });
+    return applyClientMutationForAudit(existing, existing.id, item.data, item.deleteFields);
+  }
+
+  /** 2026-08 — 평일 공휴일(8/17 월) 1일은 근무가 없어도 회차를 소진한 것으로 차감된다. */
+  function seniorRow(saved: Client) {
+    const schedules: Schedule[] = ["2026-08-10", "2026-08-11"].map((date, index) => ({
+      id: `sn-${index}`, date, clientId: saved.id, clientName: saved.name, service: "시니어",
+      workerId: "worker-1", workerName: "인력 1", startTime: "09:00", endTime: "11:00", hours: 2, note: "",
+      createdBy: "admin-1", updatedBy: "admin-1", createdAt: `${date}T00:00:00.000Z`, updatedAt: `${date}T00:00:00.000Z`,
+    }));
+    const [summary] = buildClientMonthSummaries({
+      clients: [saved],
+      schedulesByClient: groupSchedulesByClient(schedules),
+      monthStartSchedules: schedules,
+      historicalSchedules: [],
+      year: 2026,
+      month: 8,
+      monthPrefix: "2026-08-",
+      holidaySet: new Set(["2026-08-17"]),
+      unitPrices: [],
+      isHolidaySeasonMonth: false,
+    });
+    return summary.services.find((row) => row.service === "시니어");
+  }
+
+  it("편집에서 입력한 회차가 현황 배정에 반영된다", () => {
+    const saved = saveFromEditor(base, { limits: { 시니어: "15" } });
+
+    expect(saved.serviceLimits?.["시니어"]).toBe(15);
+    expect(seniorRow(saved)?.limitHours).toBe(14); // 15 − 평일 공휴일 1 (예전에는 20 − 1 = 19)
+    expect(seniorRow(saved)?.usedHours).toBe(2);
+  });
+
+  it("옛 필드(시니어SessionLimit)가 남은 문서도 편집값이 이긴다", () => {
+    const saved = saveFromEditor({ ...base, 시니어SessionLimit: 20 }, { limits: { 시니어: "12" } });
+
+    expect(seniorRow(saved)?.limitHours).toBe(11); // 12 − 1
+  });
+
+  it("빈 칸이면 기본 20회로 계산한다", () => {
+    const saved = saveFromEditor({ ...base, serviceLimits: { 시니어: 15 } }, { limits: { 시니어: "" } });
+
+    expect(saved.serviceLimits?.["시니어"]).toBeUndefined(); // 맵을 통째로 바꾸므로 키가 사라진다
+    expect(seniorRow(saved)?.limitHours).toBe(19); // 20 − 1
   });
 });

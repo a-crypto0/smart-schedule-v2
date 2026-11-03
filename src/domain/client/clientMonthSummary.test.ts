@@ -115,6 +115,17 @@ describe("buildClientMonthSummaries", () => {
     expect(시니어?.limitHours).toBe(19); // 20 − 평일 공휴일 1
   });
 
+  it("uses the edited serviceLimits.시니어 as the session limit (A2-004)", () => {
+    // 편집 화면은 serviceLimits.시니어에 쓴다. 옛 필드만 읽던 시절에는 늘 20회였다.
+    const summaries = buildClientMonthSummaries(input({
+      clients: [client({ serviceLimits: { 시니어: 15 }, 시니어SessionLimit: 20 })],
+      monthStartSchedules: [schedule({ id: "sn-1", service: "시니어", date: "2026-08-10" })],
+      holidaySet: new Set(["2026-08-17"]),
+    }));
+
+    expect(row(summaries, "시니어")?.limitHours).toBe(14); // 15 − 평일 공휴일 1
+  });
+
   it("excludes the 시니어 holiday auto-count row from actual usage", () => {
     const summaries = buildClientMonthSummaries(input({
       clients: [client({ 시니어SessionLimit: 20 })],
