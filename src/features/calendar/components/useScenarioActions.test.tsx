@@ -95,6 +95,22 @@ describe("useScenarioActions — 시나리오의 달과 보는 달", () => {
     expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining("2026년 8월"));
   });
 
+  it("이미 다른 달로 옮겨진 시나리오(달은 9월·스냅샷은 8월)는 삭제 확인을 체크해도 반영하지 않는다", async () => {
+    // 수정 전 버그로 옮겨진 문서: year·month는 9월이라 9월 목록에서 열리지만 스냅샷·baseline은 8월 것이다.
+    // 9월 실제 근무는 baseline에 없어 전부 "추가된 근무"로 삭제 후보가 된다.
+    const september = [row("live-sep-1", "2026-09-01"), row("live-sep-2", "2026-09-02")];
+    const captured = renderActions(editor(2026, 9), "2026-09-", september);
+
+    await act(async () => { captured.current!.promoteScope.deletionReview.setConfirmed(true); });
+    expect(captured.current!.promoteScope.promoteBlockedReason).toContain("다른 달로 옮겨진");
+
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+
+    expect(mocks.deleteSchedulesBatch).not.toHaveBeenCalled();
+    expect(mocks.saveSchedulesBatch).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining("다른 달로 옮겨진"));
+  });
+
   it("같은 달의 시나리오는 그대로 반영한다(삭제 먼저)", async () => {
     const august = [row("live-aug", "2026-08-03")];
     const captured = renderActions(editor(2026, 8), "2026-08-", august);

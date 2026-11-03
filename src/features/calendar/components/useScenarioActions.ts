@@ -104,10 +104,17 @@ export function useScenarioActions({
     const activeYear = scenario.activeYear;
     const activeMonth = scenario.activeMonth;
     const otherMonth = activeYear !== null && activeMonth !== null && `${activeYear}-${pad2(activeMonth)}-` !== monthPrefix;
+    // 위 비교는 문서의 year·month만 본다. 수정 전 버그로 이미 다른 달로 옮겨진 문서는 year·month가
+    // 보는 달과 같고 스냅샷만 원래 달 근무라, 이 달 근무 전부가 삭제 후보가 된다(확인 체크 한 번).
+    // 그래서 내용으로도 막는다 — 정상 흐름의 스냅샷은 그 달 근무만 담는다(만들기가 달로 거르고
+    // 달력의 이웃 달 칸은 읽기 전용).
+    const snapshotOutsideMonth = scenario.workingSnapshot.length > 0 && snapMonth.length === 0;
     const promoteBlockedReason = promotionInterrupted
       ? "이 시나리오의 반영이 중단되었습니다. 실제 근무표를 확인하고 새 시나리오를 만들어주세요."
       : otherMonth
       ? `이 시나리오는 ${activeYear}년 ${activeMonth}월 근무표입니다. 그 달로 이동해 시나리오를 다시 열어주세요.`
+      : snapshotOutsideMonth
+      ? "이 시나리오의 근무가 이 달에 없습니다 — 다른 달로 옮겨진 시나리오일 수 있어 반영하지 않습니다. 새 시나리오를 만들어주세요."
       : !schedulesLoaded
       ? "실제 근무표를 불러오는 중입니다. 잠시 후 다시 시도해주세요."
       : missingClients
