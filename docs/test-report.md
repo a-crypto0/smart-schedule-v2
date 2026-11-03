@@ -44,4 +44,5 @@
 - 계정 보상·데이터 초기화의 실제 장애 주입 훈련
 - 공유 PC 데이터 잔존 점검 — 기본은 IndexedDB 영속 캐시(로그아웃해도 남음)이므로, 공유 PC 배포 설정
   (`NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0` + `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`)에서 로그아웃 후
-  IndexedDB에 근무 데이터가 남지 않는지 확인
+  IndexedDB에 근무 데이터가 남지 않는지 확인. sessionStorage의 이월 요약(`historical-…`)은 두 변수가 다루지 않아
+  로그아웃 뒤에도 그 탭에 남으므로, 남은 항목과 브라우저를 닫으면 사라지는지도 함께 확인
