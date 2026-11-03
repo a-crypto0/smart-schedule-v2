@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // src/features/dashboard/components/DashboardView.test.tsx
-// 사회복지사 홈 "담당 지원인력" — admin·staff를 겸한 계정은 서버가 소속·메모 편집과 비밀번호
+// 사회복지사 홈 "담당 지원인력" — admin·staff·coach를 겸한 계정은 서버가 소속·메모 편집과 비밀번호
 // 재설정을 403으로 막는다(A3-001·A3-055). 화면도 같은 술어로 편집 창을 열지 않아야 한다.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -47,18 +47,19 @@ function worker(id: string, name: string, roles: UserRole[]): Worker {
 }
 
 describe("DashboardView — 담당 지원인력 카드(사회복지사)", () => {
-  it("순수 지원인력 카드는 눌러서 소속·메모 편집 창을 연다", () => {
+  it("순수 지원인력 카드만 눌러서 소속·메모 편집 창을 연다(카드마다 판정)", () => {
     connectedWorkers.splice(0, connectedWorkers.length, worker("w1", "김지원", ["worker"]), worker("w2", "최코치", ["coach", "worker"]));
     render(<DashboardView />);
 
     fireEvent.click(screen.getByRole("button", { name: /김지원/ }));
     expect(screen.getByRole("dialog", { name: "김지원 편집 창" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /최코치/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /최코치/ })).toBeNull();
   });
 
   it.each<[string, UserRole[]]>([
     ["admin+worker", ["admin", "worker"]],
     ["staff+worker", ["staff", "worker"]],
+    ["coach+worker", ["coach", "worker"]],
   ])("%s 겸직 계정은 읽기 전용 카드라 편집 창을 열 수 없다", (_label, roles) => {
     connectedWorkers.splice(0, connectedWorkers.length, worker("w9", "박센터", roles));
     render(<DashboardView />);

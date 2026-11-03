@@ -72,7 +72,7 @@ export async function PATCH(
     const userSnap = await userRef.get();
     if (!userSnap.exists) throw new Error("user-not-found");
 
-    // 사회복지사는 지원인력(worker) 계정의 소속·메모만 편집 가능. admin·staff를 겸한 계정은
+    // 사회복지사는 지원인력(worker) 계정의 소속·메모만 편집 가능. 다른 역할을 겸한 계정은
     // 비밀번호 재설정과 같은 기준으로 제외한다 — 메모는 디렉터리로 퍼진다(A3-055).
     if (!isAdminActor && !canStaffManageWorkerAccount(userSnap.data() as { role?: UserRole; roles?: UserRole[] })) {
       throw new Error("worker-target-required");

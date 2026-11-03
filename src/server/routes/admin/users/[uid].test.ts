@@ -1,5 +1,5 @@
 // src/server/routes/admin/users/[uid].test.ts
-// 계정 수정 경로의 소속·메모 — 사회복지사는 순수 지원인력만 고친다. worker를 겸한 admin·staff
+// 계정 수정 경로의 소속·메모 — 사회복지사는 순수 지원인력만 고친다. worker를 겸한 admin·staff·coach
 // 계정은 비밀번호 재설정(A3-001)과 같은 기준으로 관리자만 다룬다(A3-055).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -56,6 +56,7 @@ describe("PATCH /api/admin/users/[uid] — 소속·메모", () => {
   it.each<[string, UserRole[]]>([
     ["admin+worker", ["admin", "worker"]],
     ["staff+worker", ["staff", "worker"]],
+    ["coach+worker", ["coach", "worker"]],
   ])("사회복지사는 %s 겸직 계정의 소속·메모를 고칠 수 없다", async (_label, roles) => {
     mocks.userGet.mockResolvedValue(targetDoc(roles));
 

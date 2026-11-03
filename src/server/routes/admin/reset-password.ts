@@ -41,7 +41,8 @@ export async function POST(request: NextRequest) {
     }
 
     // 사회복지사는 지원인력(worker) 계정 중 본인 담당 대상자를 공유하는 인력만 재설정 가능.
-    // admin·staff를 겸한 worker는 제외 — 응답의 임시 비밀번호로 관리자 계정을 탈취할 수 있었다(A3-001).
+    // 다른 역할(admin·staff·coach)을 겸한 worker는 제외 — 응답의 임시 비밀번호로 로그인하면 겸한
+    // 역할의 권한을 얻는다(관리자 탈취 A3-001, 주거코치의 전 대상자 검색·근무 열람).
     if (actor.role !== "admin") {
       const target = userSnap.data() as { role?: UserRole; roles?: UserRole[] };
       if (!canStaffManageWorkerAccount(target)) return apiError("worker-target-required", 403);

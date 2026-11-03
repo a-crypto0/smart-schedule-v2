@@ -1,6 +1,7 @@
 // src/server/routes/admin/reset-password.test.ts
 // 비밀번호 재설정 경로 — 행위자 역할 × 대상 겸직 × 담당 공유. 사회복지사가 worker를 겸한
-// admin·staff 계정을 재설정해 응답의 임시 비밀번호로 관리자 권한을 얻던 사고(A3-001)를 막는다.
+// 계정을 재설정해 응답의 임시 비밀번호로 겸한 역할의 권한을 얻던 사고(A3-001)를 막는다
+// (admin·staff 겸직은 관리자 탈취, coach 겸직은 staff에게 막아 둔 전 대상자 검색·근무 열람).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { UserRole } from "@/types";
@@ -74,6 +75,7 @@ describe("POST /api/admin/reset-password", () => {
   it.each<[string, UserRole[]]>([
     ["admin+worker", ["admin", "worker"]],
     ["staff+worker", ["staff", "worker"]],
+    ["coach+worker", ["coach", "worker"]],
   ])("사회복지사는 담당을 공유해도 %s 겸직 계정을 재설정할 수 없다", async (_label, roles) => {
     mocks.userGet.mockResolvedValue(targetDoc(roles));
 
@@ -104,12 +106,6 @@ describe("POST /api/admin/reset-password", () => {
     expect(mocks.updateUser.mock.invocationCallOrder[0]).toBeLessThan(mocks.revokeRefreshTokens.mock.invocationCallOrder[0]);
   });
 
-  it("주거코치를 겸한 지원인력은 상위 권한이 아니므로 그대로 재설정할 수 있다", async () => {
-    mocks.userGet.mockResolvedValue(targetDoc(["coach", "worker"]));
-    expect((await POST(request())).status).toBe(200);
-    expect(mocks.updateUser).toHaveBeenCalledTimes(1);
-  });
-
   it("사회복지사는 담당을 공유하지 않는 지원인력을 재설정할 수 없다", async () => {
     mocks.userGet.mockResolvedValue(targetDoc(["worker"]));
     mocks.clientsGet.mockResolvedValue(myClients(false));
@@ -125,6 +121,7 @@ describe("POST /api/admin/reset-password", () => {
   it.each<[string, UserRole[]]>([
     ["admin+worker", ["admin", "worker"]],
     ["staff+worker", ["staff", "worker"]],
+    ["coach+worker", ["coach", "worker"]],
   ])("관리자는 담당과 무관하게 %s 겸직 계정을 재설정한다", async (_label, roles) => {
     mocks.editor.mockResolvedValue(ADMIN);
     mocks.userGet.mockResolvedValue(targetDoc(roles));

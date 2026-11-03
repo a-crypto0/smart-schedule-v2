@@ -62,14 +62,22 @@ export const isCenterViewer = (user: RoleBearer): boolean => hasAnyRole(user, ["
 export const canManageAccounts = (user: RoleBearer): boolean => hasRole(user, "admin");
 /**
  * 사회복지사가 이 계정의 비밀번호 재설정·소속·메모 편집을 할 수 있는가(대상 쪽 술어).
+ * **worker 하나만 가진 계정**일 때만 참이다.
  *
- * 역할은 합집합이라 `hasRole(target, "worker")`만 보면 worker를 겸한 admin·staff도 통과한다 —
- * staff가 겸직 관리자의 비밀번호를 재설정하고 응답의 임시 비밀번호로 로그인해 관리자 권한을
- * 얻는 것이 에뮬레이터에서 재현됐다(A3-001). 상위 권한을 하나라도 겸하면 관리자만 다룬다.
+ * 역할은 합집합이라 `hasRole(target, "worker")`만 보면 다른 역할을 겸한 계정도 통과하고,
+ * 재설정 응답의 임시 비밀번호로 로그인하면 겸한 역할의 권한까지 얻는다.
+ * - admin·staff 겸직: staff가 겸직 관리자 계정을 탈취하는 것이 에뮬레이터에서 재현됐다(A3-001).
+ * - coach 겸직: 주거코치는 `/api/clients/search`(전 활성 대상자 이름)와 `/api/schedules/by-clients`
+ *   (활성 대상자 누구의 월 근무든)를 쓴다. staff에게는 담당 ∪ 팀 밖이라 일부러 막아 둔 열람이다.
+ * 그래서 겸직 계정은 관리자만 다룬다. 금지 역할을 나열하지 않고 "worker 하나뿐"으로 판정해,
+ * 역할이 새로 생겨도 그 역할을 겸한 계정은 기본으로 막힌다. (지금은 `isWorkerOnlyUser`와 결과가
+ * 같지만 그쪽은 화면 모드 술어라 권한 판정과 묶지 않는다.)
  * 서버 라우트(reset-password·users/[uid])와 홈 "담당 지원인력" 카드가 이 하나를 쓴다.
  */
-export const canStaffManageWorkerAccount = (target: RoleBearer): boolean =>
-  hasRole(target, "worker") && !hasAnyRole(target, ["admin", "staff"]);
+export const canStaffManageWorkerAccount = (target: RoleBearer): boolean => {
+  const owned = getUserRoles(target);
+  return owned.length === 1 && owned[0] === "worker";
+};
 /**
  * 대상자 데이터를 **직접 읽지 못하는** 순수 주거코치인지.
  *
