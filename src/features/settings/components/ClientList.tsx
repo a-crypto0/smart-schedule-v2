@@ -3,34 +3,46 @@ import { useEffect, useMemo, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { LIST_PAGE_SIZE, clampPage, pageCountOf, pageItems } from "@/domain/shared/pagination";
 import {
-  subscribeAssignableWorkers,
   subscribeClientsForUser,
   subscribeInactiveClients,
   saveClient,
   hardDeleteClient,
   subscribeStaffAndWorkers,
+  subscribeWorkers,
 } from "@/services/settings.service";
 import { useClientCsvImport } from "./useClientCsvImport";
-import { LimitChips } from "./client/clientParts";
+import { LimitChips, type StaffListEntry } from "./client/clientParts";
 import { TeamConfigEditor } from "./client/TeamConfigEditor";
 import { useTeamConfig } from "@/features/settings/hooks/useTeamConfig";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/domain/access/permissions";
+import { hasRole } from "@/domain/access/roles";
 import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { CsvErrorList } from "@/components/ui/CsvErrorList";
 import toast from "react-hot-toast";
-import type { Client, AppUser } from "@/types";
+import type { Client, Worker } from "@/types";
 
 import { ClientInlineEditor } from "./client/ClientInlineEditor";
 import { ClientInlineDetail } from "./client/ClientInlineDetail";
+
+/**
+ * staff의 담당자 표시용 목록 — 인력 디렉터리에서 지원인력만 남긴다.
+ * 예전 users 쿼리(`roles array-contains worker` + 활성, 이름 순)와 같은 범위·순서다.
+ */
+function assignableWorkersOf(workers: Worker[]): StaffListEntry[] {
+  return workers
+    .filter((w) => hasRole(w, "worker"))
+    .map((w) => ({ uid: w.id, name: w.name, role: w.role, roles: w.roles, isActive: w.isActive }))
+    .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "", "ko"));
+}
 
 export function ClientList() {
   const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
   const [newName, setNewName] = useState("");
-  const [staffList, setStaffList] = useState<AppUser[]>([]);
+  const [staffList, setStaffList] = useState<StaffListEntry[]>([]);
   const [showInactive, setShowInactive] = useState(false);
   const [inactiveClients, setInactiveClients] = useState<Client[]>([]);
 
@@ -94,8 +106,11 @@ export function ClientList() {
     return subscribeClientsForUser(user, setClients);
   }, [user]);
 
+  // admin은 담당자 배정 후보에 사회복지사가 있어 users를 직접 읽는다(디렉터리는 worker/coach만 담는다).
+  // staff는 담당 지원인력 이름만 보면 된다 — users 쿼리는 열 때마다 활성 인력 수(≈150)만큼 읽었다.
   useEffect(() => {
-    return isAdminUser ? subscribeStaffAndWorkers(setStaffList) : subscribeAssignableWorkers(setStaffList);
+    if (isAdminUser) return subscribeStaffAndWorkers(setStaffList);
+    return subscribeWorkers((workers) => setStaffList(assignableWorkersOf(workers)));
   }, [isAdminUser]);
 
   useEffect(() => {

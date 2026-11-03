@@ -145,7 +145,8 @@ Critical 0 · Important 2 · Minor 22 · Info 4 (합 28). 검증에서 하향된
 | `subscribeScopedClients` | staff: 담당 ∪ 팀, worker: 담당 | `assignedStaffIds array-contains` + `isActive`, `team in [≤10]` 청크 | staff·worker | 팀이 없으면 리스너 1개. 첫 축에서 부분 emit(A4-009) |
 | `subscribeClientsForUser` / `subscribeDashboardClientsForUser` | 대상자 | 코치 단독 = 구독 없음, admin = 전체, 그 외 scoped | 달력·홈 | 규칙 1 준수(코치) |
 | `subscribeWorkers` | 활성 지원인력·코치 | `directories/workers` 1건, 조각·오류면 `users roles array-contains-any` + `isActive` 폴백 | 달력·홈·설정 | 조각이면 재생성 요청(세션 1회) |
-| 계정 목록 5종(`subscribeStaffAndWorkers`·`subscribeAssignableWorkers`·`subscribeAdminAndStaffUsers`·`subscribeAllUsers`·`subscribePendingApprovalUsers`) | 계정 목록 | users 쿼리 | admin 화면 | admin 전용(rules) |
+| 계정 목록 4종(`subscribeStaffAndWorkers`·`subscribeAdminAndStaffUsers`·`subscribeAllUsers`·`subscribePendingApprovalUsers`) | 계정 목록 | users 쿼리 | admin 화면 | admin 전용(rules) |
+| `subscribeAssignableWorkers` | 배정 가능한 활성 지원인력 | `users roles array-contains worker` + `isActive`(≈150건) | **staff 대상자 화면**(`ClientList` 비관리자 분기) — 처음에 위 '계정 목록 · admin 화면'으로 묶었던 분류를 정정한다(A6-008) | rules상 staff도 읽는다(활성 worker/coach). 2026-11-03 staff가 `subscribeWorkers`(디렉터리 1건)를 worker로 걸러 쓰게 바꾸며 호출처가 없어져 삭제했다 |
 | `subscribeCalendarHolidays` | 공휴일 2개년 | `holidayIndex` 문서 ID 범위(2건), 조각·오류면 `holidays` 범위 폴백 | 달력 | 완전 색인만 채택(테스트 3건) |
 | `subscribeHolidaysByYear` / `subscribeHolidaysForYearRange` | 연 단위 원본 공휴일 | `holidays` documentId 범위(≈20건) | 설정·코치 로스터·폴백 | 관리 화면 한정 |
 | `subscribeHolidays` | 공휴일 전체 컬렉션 | 전체 | **호출처 0** | 삭제 권고(A4-020) |

@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import { hasRole } from "@/domain/access/roles";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { ROLE_LABELS } from "@/constants";
-import type { AppUser } from "@/types";
+import type { StaffListEntry } from "./clientParts";
 
 /** 후보 목록에 담는 역할 — 겸직(staff+worker)은 예전처럼 두 줄 모두에 나온다. */
 const CANDIDATE_ROLES = ["staff", "worker"] as const;
@@ -23,7 +23,7 @@ export function AssignedStaffPicker({
   assignedIds,
   onToggle,
 }: {
-  staffList: AppUser[];
+  staffList: StaffListEntry[];
   assignedIds: Set<string>;
   onToggle: (uid: string) => void;
 }) {

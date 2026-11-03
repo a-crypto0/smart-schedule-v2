@@ -6,12 +6,12 @@
 import { useState } from "react";
 import { buildClientEditorUpdate } from "@/domain/client/clientEditorForm";
 import { saveClient, deleteClient, hardDeleteClient } from "@/services/settings.service";
-import { AssignedStaffView } from "./clientParts";
+import { AssignedStaffView, type StaffListEntry } from "./clientParts";
 import { AssignedStaffPicker } from "./AssignedStaffPicker";
 import { Button } from "@/components/ui/Button";
 import { HelpTip } from "@/components/ui/HelpTip";
 import toast from "react-hot-toast";
-import type { Client, AppUser } from "@/types";
+import type { Client } from "@/types";
 import { ClientLimitsEditor } from "@/features/settings/components/client/ClientLimitsEditor";
 import { ClientAvailabilityEditor } from "@/features/settings/components/client/ClientAvailabilityEditor";
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
@@ -28,7 +28,7 @@ export function ClientInlineEditor({
 }: {
   client: Client;
   isAdminUser: boolean;
-  staffList: AppUser[];
+  staffList: StaffListEntry[];
   teams: string[];
   onClose: () => void;
 }) {

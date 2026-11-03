@@ -3,13 +3,13 @@
 "use client";
 import { getDayActivityExtendedHours, getSeoulHolidayExtraHours } from "@/domain/client/clientLimits";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
-import { fmtH, Dot, AssignedStaffView } from "./clientParts";
-import type { Client, AppUser } from "@/types";
+import { fmtH, Dot, AssignedStaffView, type StaffListEntry } from "./clientParts";
+import type { Client } from "@/types";
 
 const MONTH_LABEL = (m: number) => `${m}월`;
 
 /** 펼쳤을 때 보이는 담당자(역할별) + 한도 상세 — 읽기 전용(편집 권한 없는 대상자용) */
-export function ClientInlineDetail({ client, staffList }: { client: Client; staffList: AppUser[] }) {
+export function ClientInlineDetail({ client, staffList }: { client: Client; staffList: StaffListEntry[] }) {
   const voucher = client.활동지원Voucher;
   const voucherEntries = voucher
     ? (["복지부", "서울시", "지역구"] as const).filter((k) => typeof voucher[k] === "number" && (voucher[k] as number) > 0)

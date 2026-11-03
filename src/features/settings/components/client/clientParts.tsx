@@ -13,6 +13,12 @@ export function activityTotalDisplay(v: { 복지부: string; 서울시: string; 
   return (Number(v.복지부) || 0) + (Number(v.서울시) || 0) + (Number(v.지역구) || 0);
 }
 
+/**
+ * 담당자 표시·배정이 읽는 사용자 필드만. staff 화면은 인력 디렉터리(문서 1건)로 채우는데
+ * 디렉터리에는 loginId·email이 없다 — 그런 필드를 읽으면 staff에게만 빈 값이 되므로 타입으로 막는다.
+ */
+export type StaffListEntry = Pick<AppUser, "uid" | "name" | "role" | "roles" | "isActive">;
+
 // 담당자(역할별) 읽기 전용 표시 — 편집기·읽기뷰 공용. 변경은 계정 탭에서 한다.
 export function AssignedStaffView({
   client,
@@ -20,14 +26,14 @@ export function AssignedStaffView({
   hint,
 }: {
   client: Client;
-  staffList: AppUser[];
+  staffList: StaffListEntry[];
   hint?: string;
 }) {
   const userByUid = new Map(staffList.map((u) => [u.uid, u]));
   const assigned = (client.assignedStaffIds ?? [])
     .map((uid) => userByUid.get(uid))
-    .filter((u): u is AppUser => !!u);
-  const groupRole = (u: AppUser) =>
+    .filter((u): u is StaffListEntry => !!u);
+  const groupRole = (u: StaffListEntry) =>
     hasRole(u, "worker") ? "worker" : hasRole(u, "staff") ? "staff" : hasRole(u, "coach") ? "coach" : "admin";
   const roleOrder = ["staff", "worker", "coach", "admin"] as const;
   const groupedStaff = roleOrder

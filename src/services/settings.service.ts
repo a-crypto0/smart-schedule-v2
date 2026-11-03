@@ -270,23 +270,6 @@ export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubs
   );
 }
 
-// 대상자에 배정 가능한 활성 지원인력 (겸직 포함 — worker 역할 보유자)
-export function subscribeAssignableWorkers(cb: (users: AppUser[]) => void): Unsubscribe {
-  const q = query(
-    collection(db, COLLECTIONS.USERS),
-    where("roles", "array-contains", "worker"),
-    where("isActive", "==", true),
-  );
-  return onSnapshot(q,
-    (snap) => {
-      cb(snap.docs
-        .map((d) => ({ ...d.data(), uid: d.id } as AppUser))
-        .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "", "ko")));
-    },
-    (err) => notifySubscriptionError("subscribeAssignableWorkers", err),
-  );
-}
-
 /**
  * 관리자 + 사회복지사 (비활성 포함) — 근태 화면의 담당자 선택 목록용.
  *
