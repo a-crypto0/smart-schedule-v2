@@ -6,10 +6,12 @@ interface RateControlBarProps {
   onDefaultRateChange: (value: string) => void;
   defaultRateLabel: string;       // 예: "기본 시급" / "기본 단가(시급)"
   totalLabel: string;             // 예: "총 월 지급액" / "총 월 비용"
-  totalAmount: number;
+  /** 화면 달 요약을 아직 못 받았으면 null — 옛 달 합계를 새 달 머리글 아래 두지 않는다. */
+  totalAmount: number | null;
   dirty: boolean;
   saving: boolean;
-  hasRecords: boolean;
+  /** 화면 달 요약을 다 받았고 기록이 있을 때만 true — 불러오는 중·실패 뒤에 옛 달 명세서가 나가던 사고(A6-002). */
+  canDownloadCsv: boolean;
   onSave: () => void;
   onDownloadCsv: () => void;
   /** 이번 달 시급이 비어 있을 때 전월 저장분을 폼에 채우는 버튼 (선택) */
@@ -26,7 +28,7 @@ export function RateControlBar({
   totalAmount,
   dirty,
   saving,
-  hasRecords,
+  canDownloadCsv,
   onSave,
   onDownloadCsv,
   showLoadPreviousMonth,
@@ -57,7 +59,9 @@ export function RateControlBar({
           </div>
           <div>
             <p className="settings-label">{totalLabel}</p>
-            <p className="mt-1 text-2xl font-bold text-primary">{totalAmount.toLocaleString()}원</p>
+            <p className="mt-1 text-2xl font-bold text-primary">
+              {totalAmount === null ? "—" : `${totalAmount.toLocaleString()}원`}
+            </p>
           </div>
         </div>
 
@@ -77,7 +81,7 @@ export function RateControlBar({
               {loadingPreviousMonth ? "불러오는 중…" : "전월 값 불러오기"}
             </Button>
           )}
-          <Button type="button" variant="outline" size="sm" onClick={onDownloadCsv} disabled={!hasRecords}>
+          <Button type="button" variant="outline" size="sm" onClick={onDownloadCsv} disabled={!canDownloadCsv}>
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v12m0 0l4-4m-4 4l-4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
             </svg>

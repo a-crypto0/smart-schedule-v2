@@ -1,12 +1,12 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Button } from "@/components/ui/Button";
 import { RateControlBar } from "@/features/settings/components/RateControlBar";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { useMonthlyRateSheet } from "@/features/settings/components/useMonthlyRateSheet";
+import { useMonthlyReport } from "@/features/settings/hooks/useMonthlyReport";
 import { fetchSelfPaySummary } from "@/services/report.service";
 import { applySelfPayRates, buildSelfPayCsv, groupSelfPayByWorker, summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
-import { reportErrorMessage } from "@/utils/reportError";
 import toast from "react-hot-toast";
 
 const EMPTY_SELF_PAY_SUMMARY: SelfPaySummary = summarizeSelfPay({
@@ -15,31 +15,12 @@ const EMPTY_SELF_PAY_SUMMARY: SelfPaySummary = summarizeSelfPay({
 });
 
 export function SelfPayPanel() {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
   // 월 요약은 서버 캐시(/api/reports/self-pay)에서 가져온다 — 월 전체 schedules 직접 구독 제거.
-  const [summary, setSummary] = useState<SelfPaySummary>(EMPTY_SELF_PAY_SUMMARY);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadReport = useCallback((opts?: { refresh?: boolean }) => {
-    let cancelled = false;
-    setLoading(true);
-    fetchSelfPaySummary(year, month, opts)
-      .then((data) => { if (!cancelled) { setSummary(data); setError(null); } })
-      .catch((e) => {
-        if (cancelled) return;
-        console.error("self-pay report load failed:", e);
-        const reason = reportErrorMessage(e instanceof Error ? e.message : "");
-        setError(reason);
-        toast.error(`자부담 데이터를 불러오지 못했습니다: ${reason}`);
-      })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [year, month]);
-
-  useEffect(() => loadReport(), [loadReport]);
+  const report = useMonthlyReport(fetchSelfPaySummary, "자부담");
+  const { year, month, moveMonth, loading, error } = report;
+  // 화면 달 요약이 없으면(달 이동 중·실패) 빈 요약으로 계산만 하고 숫자는 "—"로 둔다(A6-002).
+  const shown = report.summary !== null;
+  const summary = report.summary ?? EMPTY_SELF_PAY_SUMMARY;
 
   const rateSheet = useMonthlyRateSheet("selfPay", year, month);
 
@@ -50,13 +31,9 @@ export function SelfPayPanel() {
   );
   const workerSummary = useMemo(() => groupSelfPayByWorker(summary, rateSheet.values), [summary, rateSheet.values]);
 
-  function moveMonth(delta: number) {
-    const value = new Date(year, month - 1 + delta, 1);
-    setYear(value.getFullYear());
-    setMonth(value.getMonth() + 1);
-  }
-
   function downloadCsv() {
+    // 단추가 막혀 있어도 한 번 더 막는다 — 새 달 제목에 옛 달 시간이 든 명세서가 나가면 안 된다.
+    if (!report.ready) return;
     if (summary.entries.length === 0) {
       toast.error("내보낼 자부담 데이터가 없습니다.");
       return;
@@ -71,6 +48,8 @@ export function SelfPayPanel() {
     URL.revokeObjectURL(url);
     toast.success("자부담 명세서 CSV를 다운로드했습니다.");
   }
+
+  const hoursText = (value: number) => (shown ? `${value}h` : "—");
 
   const ratePlaceholder = rateSheet.values.defaultRate > 0
     ? `기본 ${rateSheet.values.defaultRate.toLocaleString()}`
@@ -87,7 +66,7 @@ export function SelfPayPanel() {
               type="button"
               variant="ghost"
               size="icon"
-              onClick={() => loadReport({ refresh: true })}
+              onClick={report.refresh}
               disabled={loading}
               aria-label="새로고침"
               title="최신 데이터로 다시 계산"
@@ -123,7 +102,7 @@ export function SelfPayPanel() {
               <p className="text-sm font-medium text-destructive">자부담 데이터를 불러오지 못했습니다</p>
               <p className="text-sm text-destructive/80 mt-0.5 break-words">{error}</p>
             </div>
-            <Button type="button" size="sm" variant="outline" onClick={() => loadReport({ refresh: true })} disabled={loading}>
+            <Button type="button" size="sm" variant="outline" onClick={report.refresh} disabled={loading}>
               다시 시도
             </Button>
           </div>
@@ -135,10 +114,10 @@ export function SelfPayPanel() {
         onDefaultRateChange={rateSheet.setDefaultRate}
         defaultRateLabel="기본 단가(시급)"
         totalLabel="총 월 비용"
-        totalAmount={costSummary.totalCost}
+        totalAmount={shown ? costSummary.totalCost : null}
         dirty={rateSheet.dirty}
         saving={rateSheet.saving}
-        hasRecords={summary.entries.length > 0}
+        canDownloadCsv={report.ready && summary.entries.length > 0}
         onSave={rateSheet.save}
         onDownloadCsv={downloadCsv}
         showLoadPreviousMonth={rateSheet.isEmpty}
@@ -149,26 +128,30 @@ export function SelfPayPanel() {
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg border border-border p-3">
           <p className="settings-label">기본시간</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.basicHours}h</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{hoursText(summary.total.basicHours)}</p>
         </div>
         <div className="rounded-lg border border-border p-3">
           <p className="settings-label">가산시간</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.bonusHours}h</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{hoursText(summary.total.bonusHours)}</p>
         </div>
         <div className="rounded-lg border border-border p-3">
           <p className="settings-label">청구시간</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.totalHours}h</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{hoursText(summary.total.totalHours)}</p>
         </div>
       </div>
 
-      <p className="text-sm text-muted-foreground">
-        {loading ? "불러오는 중…" : `대상 기록 ${summary.entries.length}건 · 대상자 ${summary.rows.length}명`}
-      </p>
+      {shown && (
+        <p className="text-sm text-muted-foreground">
+          {loading ? "불러오는 중…" : `대상 기록 ${summary.entries.length}건 · 대상자 ${summary.rows.length}명`}
+        </p>
+      )}
 
       <div className="border border-border rounded-xl overflow-hidden">
         {summary.rows.length === 0 ? (
           <div className="p-8 text-center text-sm text-muted-foreground">
-            이번 달 자부담 근무가 없습니다.
+            {shown
+              ? "이번 달 자부담 근무가 없습니다."
+              : loading ? "불러오는 중…" : "이 달 자부담 데이터를 불러오지 못했습니다. 위의 '다시 시도'를 눌러 주세요."}
           </div>
         ) : (
           <table className="w-full text-sm">

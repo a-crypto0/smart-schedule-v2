@@ -1,9 +1,10 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { RateControlBar } from "@/features/settings/components/RateControlBar";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { useMonthlyRateSheet } from "@/features/settings/components/useMonthlyRateSheet";
+import { useMonthlyReport } from "@/features/settings/hooks/useMonthlyReport";
 import { fetchPayrollSummary } from "@/services/report.service";
 import { subscribeHouseCoachConfig } from "@/services/house-coach.service";
 import {
@@ -12,7 +13,6 @@ import {
 import { buildPayrollCsv } from "@/domain/payroll/payrollCsv";
 import { summarizeCoachPayroll } from "@/domain/payroll/coachPayroll";
 import { resolveRate } from "@/domain/payroll/rateSheet";
-import { reportErrorMessage } from "@/utils/reportError";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachConfig } from "@/types";
 import toast from "react-hot-toast";
@@ -24,32 +24,14 @@ const EMPTY_PAYROLL_SUMMARY: PayrollSummary = summarizePayroll({
 });
 
 export function PayrollPanel() {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
   // 월 요약은 서버 캐시(/api/reports/payroll)에서 가져온다 — 월 전체 schedules 직접 구독 제거.
-  const [summary, setSummary] = useState<PayrollSummary>(EMPTY_PAYROLL_SUMMARY);
+  const report = useMonthlyReport(fetchPayrollSummary, "급여");
+  const { year, month, moveMonth, loading, error } = report;
+  // 화면 달 요약이 없으면(달 이동 중·실패) 빈 요약으로 계산만 하고 숫자는 "—"로 둔다(A6-002).
+  const shown = report.summary !== null;
+  const summary = report.summary ?? EMPTY_PAYROLL_SUMMARY;
   const [coachConfig, setCoachConfig] = useState<HouseCoachConfig | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const loadReport = useCallback((opts?: { refresh?: boolean }) => {
-    let cancelled = false;
-    setLoading(true);
-    fetchPayrollSummary(year, month, opts)
-      .then((data) => { if (!cancelled) { setSummary(data); setError(null); } })
-      .catch((e) => {
-        if (cancelled) return;
-        console.error("payroll report load failed:", e);
-        const reason = reportErrorMessage(e instanceof Error ? e.message : "");
-        setError(reason);
-        toast.error(`급여 데이터를 불러오지 못했습니다: ${reason}`);
-      })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [year, month]);
-
-  useEffect(() => loadReport(), [loadReport]);
   useEffect(() => subscribeHouseCoachConfig(setCoachConfig), []);
 
   const rateSheet = useMonthlyRateSheet("payroll", year, month);
@@ -67,13 +49,9 @@ export function PayrollPanel() {
     rateSheet: rateSheet.values,
   }), [summary, coachConfig, rateSheet.values]);
 
-  function moveMonth(delta: number) {
-    const value = new Date(year, month - 1 + delta, 1);
-    setYear(value.getFullYear());
-    setMonth(value.getMonth() + 1);
-  }
-
   function downloadCsv() {
+    // 단추가 막혀 있어도 한 번 더 막는다 — 새 달 제목에 옛 달 시간이 든 명세서가 나가면 안 된다.
+    if (!report.ready) return;
     if (summary.entries.length === 0) {
       toast.error("내보낼 급여명세서 데이터가 없습니다.");
       return;
@@ -88,6 +66,8 @@ export function PayrollPanel() {
     URL.revokeObjectURL(url);
     toast.success("급여명세서 CSV를 다운로드했습니다.");
   }
+
+  const hoursText = (value: number | undefined) => (shown ? `${value ?? 0}h` : "—");
 
   const wagePlaceholder = rateSheet.values.defaultRate > 0
     ? `기본 ${rateSheet.values.defaultRate.toLocaleString()}`
@@ -104,7 +84,7 @@ export function PayrollPanel() {
               type="button"
               variant="ghost"
               size="icon"
-              onClick={() => loadReport({ refresh: true })}
+              onClick={report.refresh}
               disabled={loading}
               aria-label="새로고침"
               title="최신 데이터로 다시 계산"
@@ -140,7 +120,7 @@ export function PayrollPanel() {
               <p className="text-sm font-medium text-destructive">급여 데이터를 불러오지 못했습니다</p>
               <p className="text-sm text-destructive/80 mt-0.5 break-words">{error}</p>
             </div>
-            <Button type="button" size="sm" variant="outline" onClick={() => loadReport({ refresh: true })} disabled={loading}>
+            <Button type="button" size="sm" variant="outline" onClick={report.refresh} disabled={loading}>
               다시 시도
             </Button>
           </div>
@@ -152,10 +132,10 @@ export function PayrollPanel() {
         onDefaultRateChange={rateSheet.setDefaultRate}
         defaultRateLabel="기본 시급"
         totalLabel="총 월 지급액"
-        totalAmount={paySummary.totalPay}
+        totalAmount={shown ? paySummary.totalPay : null}
         dirty={rateSheet.dirty}
         saving={rateSheet.saving}
-        hasRecords={summary.entries.length > 0}
+        canDownloadCsv={report.ready && summary.entries.length > 0}
         onSave={rateSheet.save}
         onDownloadCsv={downloadCsv}
         showLoadPreviousMonth={rateSheet.isEmpty}
@@ -166,34 +146,38 @@ export function PayrollPanel() {
       <div className="grid gap-3 sm:grid-cols-5">
         <div className="rounded-lg border border-border p-3">
           <p className="settings-label">기본시간</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.basicHours}h</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{hoursText(summary.total.basicHours)}</p>
         </div>
         <div className="rounded-lg border border-border p-3">
           <p className="settings-label">연장가산</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.overtimeBonusHours ?? 0}h</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{hoursText(summary.total.overtimeBonusHours)}</p>
         </div>
         <div className="rounded-lg border border-border p-3">
           <p className="settings-label">야간가산</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.nightBonusHours}h</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{hoursText(summary.total.nightBonusHours)}</p>
         </div>
         <div className="rounded-lg border border-border p-3">
           <p className="settings-label">휴일가산</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.holidayBonusHours}h</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{hoursText(summary.total.holidayBonusHours)}</p>
         </div>
         <div className="rounded-lg border border-border p-3">
           <p className="settings-label">지급환산</p>
-          <p className="mt-1 text-xl font-semibold text-foreground">{summary.total.totalPayableHours}h</p>
+          <p className="mt-1 text-xl font-semibold text-foreground">{hoursText(summary.total.totalPayableHours)}</p>
         </div>
       </div>
 
-      <p className="text-sm text-muted-foreground">
-        {loading ? "불러오는 중…" : `대상 기록 ${summary.entries.length}건 · 직원 ${summary.rows.length}명`}
-      </p>
+      {shown && (
+        <p className="text-sm text-muted-foreground">
+          {loading ? "불러오는 중…" : `대상 기록 ${summary.entries.length}건 · 직원 ${summary.rows.length}명`}
+        </p>
+      )}
 
       <div className="border border-border rounded-xl overflow-hidden">
         {summary.rows.length === 0 ? (
           <div className="p-8 text-center text-sm text-muted-foreground">
-            이번 달 급여명세서 대상 근무가 없습니다.
+            {shown
+              ? "이번 달 급여명세서 대상 근무가 없습니다."
+              : loading ? "불러오는 중…" : "이 달 급여 데이터를 불러오지 못했습니다. 위의 '다시 시도'를 눌러 주세요."}
           </div>
         ) : (
           /* 좁은 화면: 가로 스크롤 + 직원 열 고정 */
