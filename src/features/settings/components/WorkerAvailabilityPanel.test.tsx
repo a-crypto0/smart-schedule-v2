@@ -56,11 +56,15 @@ function deferredFetches() {
     (monthKey: string) => new Promise<Snapshot>((resolve) => pending.set(monthKey, resolve)),
   );
   return {
-    resolve(monthKey: string, byWorker: Record<string, UnavailableBlock[]>) {
+    resolve(
+      monthKey: string,
+      byWorker: Record<string, UnavailableBlock[]>,
+      weeklyByWorker: Record<string, WeeklyWindows> = {},
+    ) {
       const settle = pending.get(monthKey);
       if (!settle) throw new Error(`${monthKey} 조회가 아직 나가지 않았습니다`);
       pending.delete(monthKey);
-      settle({ month: { byWorker }, weeklyByWorker: {} });
+      settle({ month: { byWorker }, weeklyByWorker });
     },
     has: (monthKey: string) => pending.has(monthKey),
   };
@@ -171,7 +175,8 @@ describe("WorkerAvailabilityPanel — 상시 근무 가능 시간대 저장", ()
 
   it("아무것도 바꾸지 않으면 저장할 수 없다 — 미설정이 그대로 남는다", async () => {
     openWorker({});
-    await waitFor(() => expect(services.fetchWorkerAvailability).toHaveBeenCalled());
+    // 저장값을 받은 뒤에야 편집기가 나타난다(받기 전엔 미설정인지 알 수 없다).
+    await screen.findByRole("checkbox", { name: /시간대 지정/ });
     expect(rangeToggle().checked).toBe(false);
     expect(saveButton().disabled).toBe(true);
     fireEvent.click(saveButton());
@@ -214,5 +219,70 @@ describe("WorkerAvailabilityPanel — 상시 근무 가능 시간대 저장", ()
     } finally {
       confirmSpy.mockRestore();
     }
+  });
+
+  it("저장값을 받기 전에는 편집기를 그리지 않는다 — 미설정으로 보이거나 모르는 값을 덮지 않게", async () => {
+    // 받기 전의 빈 맵을 편집기가 "해제 상태 — 언제든 근무 가능"으로 그렸고, 그 위에서 켜고 저장하면
+    // 본 적 없는 저장값(월요일만)을 평일 기본값으로 덮었다.
+    const fetches = deferredFetches();
+    render(<WorkerAvailabilityPanel />);
+    fireEvent.click(screen.getByText("김가순"));
+
+    expect(screen.queryByRole("checkbox", { name: /시간대 지정/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "상시 가용성 저장" })).toBeNull();
+    expect(screen.queryByText(/언제든 근무 가능한 것으로 봅니다/)).toBeNull();
+    expect(screen.getByText(/저장된 시간대를 불러오는 중입니다/)).toBeTruthy();
+
+    fetches.resolve("2026-03", {}, { w1: MONDAY_ONLY });
+    await waitFor(() => expect(rangeToggle().checked).toBe(true));
+    expect((screen.getByRole("checkbox", { name: "월요일 가능" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: "화요일 가능" }) as HTMLInputElement).checked).toBe(false);
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("`{}`로 저장된 인력은 목록에 '전 요일 불가'로 표시한다 — 예전 버그로 저장된 사람을 찾게", async () => {
+    services.subscribeWorkers.mockImplementation((cb: (workers: Worker[]) => void) => {
+      cb([worker("w1", "김가순"), worker("w2", "이나래"), worker("w3", "박다온")]);
+      return () => {};
+    });
+    services.fetchWorkerAvailability.mockResolvedValue({
+      month: { byWorker: {} },
+      weeklyByWorker: { w1: {}, w2: MONDAY_ONLY },
+    });
+    render(<WorkerAvailabilityPanel />);
+
+    const tag = await screen.findByText("전 요일 불가");
+    expect(tag.closest("button")?.textContent).toContain("김가순");
+    // 시간대가 있는 사람(w2)과 미설정인 사람(w3)에게는 붙지 않는다.
+    expect(screen.getAllByText("전 요일 불가")).toHaveLength(1);
+  });
+
+  it("편집 중에 다시 불러와도 저장값 기준은 서버 값으로 갱신된다 — 초안은 그대로 둔다", async () => {
+    // 예전에는 편집 중이면 재조회 결과를 통째로 버려, 그 사이 `{}`(모든 요일 불가)로 저장된
+    // 다른 인력이 화면에서 "언제든 근무 가능"으로 보였고 저장 단추도 잠겨 고칠 수 없었다.
+    services.subscribeWorkers.mockImplementation((cb: (workers: Worker[]) => void) => {
+      cb([worker("w1", "김가순"), worker("w2", "이나래")]);
+      return () => {};
+    });
+    const fetches = deferredFetches();
+    render(<WorkerAvailabilityPanel />);
+    fetches.resolve("2026-03", {}, {});
+    fireEvent.click(screen.getByText("김가순"));
+    await screen.findByRole("checkbox", { name: /시간대 지정/ });
+    fireEvent.click(rangeToggle()); // w1 편집 시작(평일 기본값)
+
+    fireEvent.click(screen.getByText("다음"));
+    await waitFor(() => expect(fetches.has("2026-04")).toBe(true));
+    fetches.resolve("2026-04", {}, { w2: {} });
+
+    await screen.findByText("전 요일 불가");
+    // 편집 중이던 w1의 초안은 재조회가 덮지 않는다.
+    expect(rangeToggle().checked).toBe(true);
+    expect(saveButton().disabled).toBe(false);
+
+    fireEvent.click(screen.getByText("이나래"));
+    await waitFor(() => expect(rangeToggle().checked).toBe(true));
+    expect((screen.getByRole("checkbox", { name: "월요일 가능" }) as HTMLInputElement).checked).toBe(false);
+    expect(saveButton().disabled).toBe(true);
   });
 });
