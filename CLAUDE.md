@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-10-27 (2인 동시 지원 예외 — 같은 대상자·같은 시간 지원인력 2명)
+> 마지막 업데이트: 2026-11-03 (수정 로드맵 1순위 — 계정 경계·돈·되돌리기 어려운 데이터·가입 상한·의존성)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -29,6 +29,7 @@
 | 읽기 한도 초과 대응 계획(미구현) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
 | 2인 동시 지원 예외(설계·결정) | `docs/pair-support-plan-2026-10-27.md` |
 | 종합 분석·평가(2026-10-28~11-03, 완료) | `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §9 최종 요약 → 구조도 `C1-구조도.md`·설계도 `C2-설계도.md` |
+| 분석 뒤 수정 진행(1순위 완료 2026-11-03) | 같은 문서 §10(운영자 확인 항목 포함) → 남은 2·3순위는 `C2-설계도.md` §4 |
 
 ## 실행과 검증
 
@@ -117,11 +118,11 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**) |
 | `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin) |
 | `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active |
-| `/api/schedule-scenarios` | what-if 시나리오 create/update/delete (**만든 사람 + admin만**) |
+| `/api/schedule-scenarios` | what-if 시나리오 create/update/delete (**만든 사람 + admin만**). 갱신은 저장된 year·month와 다르면 409 `scenario-month-mismatch` — 시나리오의 달은 바꿀 수 없다 |
 | `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장 |
 | `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급 |
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값 |
-| `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기) |
+| `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null` = 미설정(키 삭제), `{}` = 모든 요일 불가 |
 | `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장). 키 미설정이면 기능 숨김 |
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시) |
@@ -131,11 +132,17 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/schedules/worker-summary` | 지원인력 1명·1달의 대상자 → 서비스별 실근무·가산·장기요양 금액. **담당·팀 밖 대상자는 이름·id·등급 없이** "다른 팀 대상자 A"로 (admin·staff) |
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건 (주거코치의 유일한 대상자 경로) |
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
-| `/api/signup` | 자가 회원가입 (무인증 + 이중 레이트리밋) |
-| `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화 |
+| `/api/signup` | 자가 회원가입 (무인증). 하루(24시간 창) 100건 → 승인 대기 30건 → IP 분당 5건 → 전역 분당 30건 순으로 막는다. IP는 플랫폼 헤더(`x-vercel-forwarded-for`→`x-real-ip`, IPv6 /64)만 쓰고 클라이언트 `X-Forwarded-For`는 읽지 않는다 |
+| `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount`로만 판정(아래) |
 | `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.
+
+⚠️ **staff가 다룰 수 있는 계정은 `canStaffManageWorkerAccount`(`domain/access/roles.ts` — 역할이 worker 하나뿐)로 판정한다.**
+`hasRole(target, "worker")`만 보면 역할 합집합 때문에 worker를 겸한 admin·staff·coach도 통과해, 사회복지사가 겸직 관리자의
+비밀번호를 재설정해 관리자 권한을 얻을 수 있었다(A3-001). `/api/admin/reset-password`·`PATCH /api/admin/users/[uid]`(소속·메모)·
+홈 '담당 지원인력' 카드가 이 하나를 쓴다. 재설정은 성공 뒤 `revokeRefreshTokens`로 세션 갱신을 끊는다(실패는 기록만 —
+이미 발급된 ID 토큰은 `checkRevoked`를 쓰지 않아 최대 1시간 유효하다).
 
 **근무 저장 트랜잭션**은 이 저장소에서 가장 복잡한 경로입니다 — 읽기 순서·조회 범위·
 재배분·캐시 무효화가 얽혀 있고 과거 버그 4건이 전부 여기서 나왔습니다.
@@ -282,9 +289,17 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   없으면 **제약 없음**(언제든 가능)이고, 필드가 있는데 그 요일 키가 없으면 **그 요일 불가**입니다.
   기존 대상자·인력 문서에는 이 필드가 없으므로, undefined를 "불가"로 읽으면 배포 즉시 전원이
   배정 불가가 됩니다. 대상자 편집에서 요일을 전부 끄면 빈 객체가 아니라 **키 삭제**로 보냅니다.
+  지원인력 상시 가용성도 같다 — '시간대 지정'을 끄고 저장하면 PUT `{ workerId, weekly: null }`로 키를 지우고
+  (`unsetWeeklyAvailability`), `{}`(모든 요일 불가)로 저장할 때는 화면이 확인을 묻는다(A6-003).
 - **빈 칸 = 삭제**: 대상자 한도 편집에서 값을 지우면 문서의 키를 지워야 합니다
   (`clientEditorForm`의 `deleteFields`). 남겨두면 예전 한도가 계속 적용됩니다.
+- **시니어 회차 한도의 정본은 `serviceLimits.시니어`(정수 회차)**다. 읽을 때는 `getSeniorSessionLimit`
+  (`domain/client/clientLimits.ts` — `serviceLimits.시니어` → 옛 `시니어SessionLimit` → 20)만 쓴다. 현황 표·근무 창이
+  아무 화면도 쓰지 않는 옛 필드만 읽어 편집값이 늘 무시됐다(A2-004). 옛 필드는 마이그레이션 뒤 폐기한다.
 - **주거코치는 일요일 가산 없음**(격일제 특성). 돌봄코치·일용근로는 있습니다.
+- **주거코치 휴게 0분은 키째 0으로 보낸다.** 서버가 근무 문서를 통째로 바꾸고 급여는 `breakMinutes`가 없으면
+  레거시 기본값 60분을 공제한다 — `> 0`으로 0을 빼면 '휴게 없음'이 60분 공제가 된다(A6-001). 근무 코드 프리셋에서
+  옮길 때는 `shiftFieldsFromPreset`(`domain/coach/houseCoachValidation.ts`)을 쓴다.
 - **달력 "화면 필터"는 대상자·지원인력·바우처 3축**이고, 이 셋이 정한 목록(`filteredSchedules`)을
   인쇄·CSV·이달 삭제·시나리오 복제·지난달 복사가 **그대로** 씁니다. 필터 축을 늘릴 때 이 다섯
   소비처를 함께 고치지 않으면 **화면에 없는 근무가 지워지거나 복사됩니다**. 할 일·주거코치
@@ -339,6 +354,9 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   켜져 있으면 로그아웃 때 두 IndexedDB를 비움)을 설정하고 다시 빌드한다. `=0`으로 바꿔도 그 전에 PC에 남은
   IndexedDB는 앱이 지우지 않고, 이월 요약 sessionStorage(`historical-…`)는 두 변수와 무관하게 로그아웃 뒤에도
   탭에 남는다(탭·브라우저를 닫아야 지워진다). 운영자 확인 항목·한계는 `docs/deployment/firebase-vercel-release.md` Environment Contract.
+- **가입 레이트리밋 버킷 TTL**: `/api/signup`은 `scheduleMutationRateLimits`의 `signup-*` 버킷에 `expireAt`을 쓴다.
+  운영자가 TTL 정책을 한 번 켜야 IP별 버킷이 지워진다(`gcloud firestore fields ttls update expireAt
+  --collection-group=scheduleMutationRateLimits --enable-ttl` 또는 콘솔 › Firestore › TTL). 켜지 않아도 동작은 같고 문서만 쌓인다.
 - **인덱스 먼저**: `firestore.indexes.json`을 코드보다 먼저 배포하고 생성 완료를 확인합니다.
   (`schedules (service, date)`는 급여·자부담 캐시 미스용이며, 없으면 종전 조회로 폴백해 결과는 같고 읽기만 많다.)
   순서를 어기면 해당 화면의 조회가 실패합니다(과거 `houseCoachShifts (coachId,date)`,
@@ -372,3 +390,5 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.
    대상자 수가 더 늘면 재검토한다.
 
+7. **종합 분석 수정 로드맵 2·3순위** — `docs/종합분석-2026-10-28/C2-설계도.md` §4. 1순위는 2026-11-03에 끝났고
+   운영자가 해야 할 확인(공유 PC 배포 env, 가입 버킷 TTL, 이미 잘못 저장된 데이터 점검)은 `00-계획-및-진행현황.md` §10에 있다.

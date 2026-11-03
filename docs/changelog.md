@@ -7,6 +7,31 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-11-03 종합 분석 수정 로드맵 1순위
+
+`docs/종합분석-2026-10-28/C2-설계도.md` §4의 1순위 7묶음을 고쳤다. 묶음마다 커밋을 나눴고, 코드 수정은 전부
+수정 없이 실패하는 회귀 테스트를 함께 넣었다. 새 구독·인덱스·rules 변경 없음. 운영자 확인 항목은
+`docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §10.
+
+- **1-1·1-7 문서**(A1-001·A1-002·A1-003): `구동흐름도.md` §2 ④ 삭제 경로 가산 재조회를 실제 코드([D−2, D+2]·workerId 축)로,
+  §6을 월별 카운터 도장·포커스 재요청 없음·무신호 5분·30명 초과 폴백 없음으로 고쳤다. 공유 PC 캐시 기본값을 문서 4곳에서
+  "기본 영속(IndexedDB)"으로 바로잡고 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE`·`NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT`을
+  `.env.example`·runbook Environment Contract·CLAUDE.md에 넣었다(이월 sessionStorage 한계 포함).
+- **1-2 계정 경계**(A3-001 Critical·A3-055·A3-005 일부): `canStaffManageWorkerAccount`(역할이 worker 하나뿐)를 두고
+  비밀번호 재설정·소속·메모 편집·홈 '담당 지원인력' 카드가 함께 쓴다. worker를 겸한 admin·staff·coach는 staff가 다루지 못한다.
+  재설정 뒤 `revokeRefreshTokens`. 두 라우트의 첫 단위 테스트.
+- **1-3 돈**: 주거코치 휴게 0분이 급여에서 60분 공제되던 것(A6-001 — 근무 창·근무표 칸 지정·CSV 가져오기, `shiftFieldsFromPreset`),
+  급여·자부담 화면이 옛 달 표·CSV를 새 달 이름으로 내놓던 것(A6-002 — `features/settings/hooks/useMonthlyReport.ts`로 묶고
+  요청 번호로 마지막 응답만, 새 달 시급이 오기 전 CSV·총액 차단), 시니어 회차 편집값이 무시되던 것(A2-004 — `getSeniorSessionLimit`).
+- **1-4 되돌리기 어려운 데이터**: 시나리오가 달 전환 때 다른 달로 저장되던 것(A5-001 — 편집 세션이 열 때의 연월을 들고,
+  서버는 연월이 바뀐 갱신을 409 `scenario-month-mismatch`로 거부, 이미 옮겨진 시나리오는 내용이 이 달에 없으면 반영 차단),
+  상시 가용성 해제가 '모든 요일 불가'로 저장되던 것(A6-003 — PUT `weekly: null` = 미설정, 바뀌었을 때만 저장, 전 요일 끔은 확인,
+  목록에 '전 요일 불가' 표시, `clearWeeklyAvailability` → `unsetWeeklyAvailability`).
+- **1-5 읽기·쓰기 비용**: 사회복지사 대상자 화면이 활성 지원인력 users ≈150건 대신 인력 디렉터리 1건을 구독(A6-008 —
+  호출처가 없어진 `subscribeAssignableWorkers` 삭제). 무인증 가입에 하루 100건·승인 대기 30건 상한, 플랫폼 IP 헤더와
+  IPv6 /64(`server/security/requestIp.ts`), 버킷 `expireAt`(A3-002 — 가입 경로 쓰기 ≈28,800 → ≈500/일).
+- **1-6 의존성**(A0-001·A0-002): `next` 15.5.28, 운영 의존성 audit 15건(critical 2) → 6건(critical 0).
+
 ## 2026-10-28 에뮬레이터 e2e 대기 한도 8초 → 20초
 
 CI 러너(CPU 2개)에서 `next dev` 첫 컴파일 때문에 e2e가 코드 변경 없이 번갈아 실패하던 것을 막았다.
