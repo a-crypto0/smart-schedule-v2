@@ -31,6 +31,7 @@ export function apiErrorStatus(message: string): number {
   if (["ai-provider-request-invalid", "ai-provider-permission-denied", "ai-provider-precondition-failed", "ai-provider-model-unavailable"].includes(message)) return 502;
   if (FORBIDDEN_CODES.has(message)) return 403;
   if (message === "rate-limit-exceeded" || message === "schedule-rate-limit-exceeded" || message === "ai-provider-quota-exceeded") return 429;
+  if (message === "signup-paused" || message === "signup-daily-limit") return 429;
   if (message.endsWith("-not-found")) return 404;
   if (message.endsWith("-overlap") || CONFLICT_CODES.has(message)) return 409;
   if (message === "data-reset-in-progress") return 409;

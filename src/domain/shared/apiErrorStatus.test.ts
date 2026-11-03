@@ -15,6 +15,9 @@ describe("apiErrorStatus", () => {
   it("maps rate limits to 429", () => {
     expect(apiErrorStatus("rate-limit-exceeded")).toBe(429);
     expect(apiErrorStatus("schedule-rate-limit-exceeded")).toBe(429);
+    // 가입 대기·일일 상한은 서버 오류가 아니라 한도다(500으로 떨어지면 오류 모니터링이 오염된다).
+    expect(apiErrorStatus("signup-paused")).toBe(429);
+    expect(apiErrorStatus("signup-daily-limit")).toBe(429);
   });
 
   it("maps domain codes by suffix conventions", () => {
