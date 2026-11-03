@@ -12,6 +12,7 @@ import { FirstRunGuide } from "@/features/dashboard/onboarding/FirstRunGuide";
 import { PendingApprovalsCard } from "@/features/dashboard/components/PendingApprovalsCard";
 import { useDashboardOverview } from "@/features/dashboard/useDashboardOverview";
 import { settingsHref } from "@/features/settings/navigation";
+import { canStaffManageWorkerAccount } from "@/domain/access/roles";
 
 import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayTodoCard, StatCard } from "./cards";
 import { EditWorkerProfileModal } from "./EditWorkerProfileModal";
@@ -179,7 +180,13 @@ export function DashboardView() {
       {connectedWorkers.length > 0 ? (
         <div className="grid grid-cols-2 gap-2">
           {connectedWorkers.map((w) => (
-            <AssignedWorkerCard key={w.id} worker={w} onClick={() => setEditWorker(w)} />
+            <AssignedWorkerCard
+              key={w.id}
+              worker={w}
+              // admin·staff를 겸한 계정은 서버가 403으로 막는다(A3-001) — 편집 창(소속·메모·비밀번호
+              // 재설정)을 열지 않고 읽기 전용 카드로 둔다. 기준은 서버와 같은 술어 하나다.
+              onClick={canStaffManageWorkerAccount(w) ? () => setEditWorker(w) : undefined}
+            />
           ))}
         </div>
       ) : (

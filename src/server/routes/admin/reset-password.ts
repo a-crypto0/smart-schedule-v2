@@ -5,7 +5,7 @@ import { randomInt } from "node:crypto";
 import { getAdminAuth, getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
-import { hasRole } from "@/domain/access/roles";
+import { canStaffManageWorkerAccount } from "@/domain/access/roles";
 import { FieldValue } from "@/server/firebase/firestore";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import type { UserRole } from "@/types";
@@ -41,9 +41,10 @@ export async function POST(request: NextRequest) {
     }
 
     // 사회복지사는 지원인력(worker) 계정 중 본인 담당 대상자를 공유하는 인력만 재설정 가능.
+    // admin·staff를 겸한 worker는 제외 — 응답의 임시 비밀번호로 관리자 계정을 탈취할 수 있었다(A3-001).
     if (actor.role !== "admin") {
       const target = userSnap.data() as { role?: UserRole; roles?: UserRole[] };
-      if (!hasRole(target, "worker")) return apiError("worker-target-required", 403);
+      if (!canStaffManageWorkerAccount(target)) return apiError("worker-target-required", 403);
       const myClients = await adminDb.collection("clients")
         .where("assignedStaffIds", "array-contains", actor.uid).get();
       const connected = myClients.docs.some((d) => ((d.data().assignedStaffIds as string[] | undefined) ?? []).includes(uid));
@@ -76,6 +77,15 @@ export async function POST(request: NextRequest) {
         compensation.delete(auditRef);
         await compensation.commit();
       });
+    }
+
+    // 다른 기기에 남은 기존 세션을 끊는다(재설정이 탈취 의심 때문일 수 있다).
+    // 비밀번호는 이미 바뀌었고 옛 값으로 되돌릴 수 없으므로, 실패해도 임시 비밀번호는 돌려준다 —
+    // 여기서 실패로 끝내면 아무도 새 비밀번호를 모르는 계정이 남는다. 대신 기록은 남긴다.
+    try {
+      await adminAuth.revokeRefreshTokens(uid);
+    } catch (error) {
+      console.error("Password reset succeeded but revoking sessions failed", { uid, error });
     }
 
     return NextResponse.json({ success: true, newPassword });

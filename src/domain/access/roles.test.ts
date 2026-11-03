@@ -4,6 +4,7 @@ import {
   canEditScheduling,
   canManageAccounts,
   canReadAllClients,
+  canStaffManageWorkerAccount,
   getUserRoles,
   hasAnyRole,
   hasRole,
@@ -90,6 +91,23 @@ describe("capability helpers", () => {
     expect(isWorkerOnlyUser(staffWorker)).toBe(false);
     expect(isWorkerOnlyUser(null)).toBe(false);
     expect(isWorkerOnlyUser({})).toBe(false);
+  });
+
+  it("lets staff manage only accounts that are worker without admin/staff (겸직 탈취 방지)", () => {
+    // worker를 겸한 admin·staff는 hasRole(worker)가 참이지만 사회복지사가 건드리면 안 된다(A3-001).
+    expect(canStaffManageWorkerAccount({ role: "admin", roles: ["admin", "worker"] })).toBe(false);
+    expect(canStaffManageWorkerAccount(staffWorker)).toBe(false);
+    expect(canStaffManageWorkerAccount({ role: "admin", roles: ["admin", "staff", "worker"] })).toBe(false);
+    expect(canStaffManageWorkerAccount({ role: "admin", roles: ["admin"] })).toBe(false);
+    expect(canStaffManageWorkerAccount(pureStaff)).toBe(false);
+    expect(canStaffManageWorkerAccount(pureCoach)).toBe(false);
+    expect(canStaffManageWorkerAccount(null)).toBe(false);
+    // 주거코치 겸직은 상위 권한이 아니므로 그대로 지원인력으로 다룬다.
+    expect(canStaffManageWorkerAccount(coachWorker)).toBe(true);
+    expect(canStaffManageWorkerAccount({ role: "worker", roles: ["worker"] })).toBe(true);
+    expect(canStaffManageWorkerAccount(legacyWorker)).toBe(true);
+    // roles가 우선이다 — 레거시 role이 worker여도 roles에 admin이 있으면 막는다.
+    expect(canStaffManageWorkerAccount({ role: "worker", roles: ["worker", "admin"] })).toBe(false);
   });
 });
 

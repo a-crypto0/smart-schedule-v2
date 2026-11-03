@@ -4,7 +4,7 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
-import { hasRole, normalizeRoles, primaryRole } from "@/domain/access/roles";
+import { canStaffManageWorkerAccount, normalizeRoles, primaryRole } from "@/domain/access/roles";
 import { sanitizeMemo, sanitizeOrganizations } from "@/domain/access/accountProfile";
 import { sanitizeTeamList } from "@/domain/team/teamConfig";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
@@ -72,8 +72,9 @@ export async function PATCH(
     const userSnap = await userRef.get();
     if (!userSnap.exists) throw new Error("user-not-found");
 
-    // 사회복지사는 지원인력(worker) 계정의 소속·메모만 편집 가능.
-    if (!isAdminActor && !hasRole(userSnap.data() as { role?: UserRole; roles?: UserRole[] }, "worker")) {
+    // 사회복지사는 지원인력(worker) 계정의 소속·메모만 편집 가능. admin·staff를 겸한 계정은
+    // 비밀번호 재설정과 같은 기준으로 제외한다 — 메모는 디렉터리로 퍼진다(A3-055).
+    if (!isAdminActor && !canStaffManageWorkerAccount(userSnap.data() as { role?: UserRole; roles?: UserRole[] })) {
       throw new Error("worker-target-required");
     }
 

@@ -61,6 +61,16 @@ export const isCenterViewer = (user: RoleBearer): boolean => hasAnyRole(user, ["
 /** 계정/설정 관리 권한 (admin) */
 export const canManageAccounts = (user: RoleBearer): boolean => hasRole(user, "admin");
 /**
+ * 사회복지사가 이 계정의 비밀번호 재설정·소속·메모 편집을 할 수 있는가(대상 쪽 술어).
+ *
+ * 역할은 합집합이라 `hasRole(target, "worker")`만 보면 worker를 겸한 admin·staff도 통과한다 —
+ * staff가 겸직 관리자의 비밀번호를 재설정하고 응답의 임시 비밀번호로 로그인해 관리자 권한을
+ * 얻는 것이 에뮬레이터에서 재현됐다(A3-001). 상위 권한을 하나라도 겸하면 관리자만 다룬다.
+ * 서버 라우트(reset-password·users/[uid])와 홈 "담당 지원인력" 카드가 이 하나를 쓴다.
+ */
+export const canStaffManageWorkerAccount = (target: RoleBearer): boolean =>
+  hasRole(target, "worker") && !hasAnyRole(target, ["admin", "staff"]);
+/**
  * 대상자 데이터를 **직접 읽지 못하는** 순수 주거코치인지.
  *
  * 주거코치는 대상자 명단을 가질 수 없다 — firestore.rules에서 `clients`·`schedules`·`todos`
