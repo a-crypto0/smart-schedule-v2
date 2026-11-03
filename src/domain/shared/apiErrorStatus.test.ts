@@ -25,6 +25,7 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("login-id-taken")).toBe(409);
     expect(apiErrorStatus("signup-not-pending")).toBe(409);
     expect(apiErrorStatus("data-reset-in-progress")).toBe(409);
+    expect(apiErrorStatus("scenario-month-mismatch")).toBe(409);
   });
 
   it("maps Gemini provider failures without treating quota as a server error", () => {

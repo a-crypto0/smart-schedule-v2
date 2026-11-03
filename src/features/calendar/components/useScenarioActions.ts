@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
 import { fetchSchedulesByDateRangeForUser } from "@/services/schedule-queries.service";
-import { getMonthRange } from "@/domain/shared/dateHelpers";
+import { getMonthRange, pad2 } from "@/domain/shared/dateHelpers";
 import { canReadAllClients, isWorkerOnlyUser } from "@/domain/access/roles";
 import { getViewableClients } from "@/domain/access/permissions";
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
@@ -99,8 +99,15 @@ export function useScenarioActions({
     const deletionSignature = unconfirmedDeletionSignature(unconfirmedDeletions);
     const deletionsConfirmed = unconfirmedDeletions.length === 0 || confirmedDeletionSignature === deletionSignature;
     const missingClients = [...clientIds].some((id) => !selectedClientIds.includes(id));
+    // 반영은 지금 보는 달의 실제 근무와 비교한다. 시나리오가 다른 달 것이면 그 달 근무 전부가
+    // 삭제 후보가 되므로 막는다 — 달을 넘기면 세션이 닫히지만 그 순서에만 기대지 않는다.
+    const activeYear = scenario.activeYear;
+    const activeMonth = scenario.activeMonth;
+    const otherMonth = activeYear !== null && activeMonth !== null && `${activeYear}-${pad2(activeMonth)}-` !== monthPrefix;
     const promoteBlockedReason = promotionInterrupted
       ? "이 시나리오의 반영이 중단되었습니다. 실제 근무표를 확인하고 새 시나리오를 만들어주세요."
+      : otherMonth
+      ? `이 시나리오는 ${activeYear}년 ${activeMonth}월 근무표입니다. 그 달로 이동해 시나리오를 다시 열어주세요.`
       : !schedulesLoaded
       ? "실제 근무표를 불러오는 중입니다. 잠시 후 다시 시도해주세요."
       : missingClients
@@ -114,7 +121,7 @@ export function useScenarioActions({
       setConfirmed: (checked: boolean) => setConfirmedDeletionSignature(checked ? deletionSignature : null),
     };
     return { snapMonth, clientIds, liveTargets, diff, plan, writeCount: promoteWriteCount(plan), promoteBlockedReason, deletionReview };
-  }, [scenario.workingSnapshot, scenario.scenarios, scenario.activeId, schedules, schedulesLoaded, monthPrefix, selectedClientIds, promotionInterrupted, confirmedDeletionSignature]);
+  }, [scenario.workingSnapshot, scenario.scenarios, scenario.activeId, scenario.activeYear, scenario.activeMonth, schedules, schedulesLoaded, monthPrefix, selectedClientIds, promotionInterrupted, confirmedDeletionSignature]);
 
   const handleScenarioPromote = useCallback(async () => {
     if (promoteScope.promoteBlockedReason) { toast.error(promoteScope.promoteBlockedReason); return; }

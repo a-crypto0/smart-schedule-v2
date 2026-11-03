@@ -22,6 +22,10 @@ export type ScenarioSaveStatus = "idle" | "saving" | "saved" | "error";
 interface Session {
   id: string;
   name: string;
+  // 시나리오가 속한 달 — 열기·만들기 때 고정한다. 저장은 화면의 달이 아니라 이 값으로 한다:
+  // 달을 넘긴 직후의 대기 저장이 새 달로 쓰여 시나리오가 다른 달로 옮겨졌다.
+  year: number;
+  month: number;
   snapshot: ScenarioSchedule[];
 }
 
@@ -29,6 +33,7 @@ function scenarioErrorMessage(error: unknown): string {
   const msg = error instanceof Error ? error.message : "";
   if (msg === "request-too-large") return "시나리오가 너무 큽니다(근무 수 초과). 일부를 줄여주세요.";
   if (msg === "scenario-not-found") return "시나리오를 찾을 수 없습니다. 목록을 새로고침해주세요.";
+  if (msg === "scenario-month-mismatch") return "시나리오의 달이 맞지 않아 저장하지 않았습니다. 시나리오를 다시 열어주세요.";
   if (msg.startsWith("invalid-")) return "시나리오 저장에 실패했습니다(입력 형식 오류).";
   if (msg === "editor-required" || msg === "active-user-required") return "권한이 없습니다.";
   return "시나리오 저장 중 오류가 발생했습니다.";
@@ -68,14 +73,14 @@ export function useScenarioEditor(params: {
     pendingRef.current = null;
     setStatus("saving");
     try {
-      await saveScenario({ id: s.id, name: s.name, year, month, snapshot: s.snapshot });
+      await saveScenario({ id: s.id, name: s.name, year: s.year, month: s.month, snapshot: s.snapshot });
       setStatus("saved");
     } catch (error) {
       setStatus("error");
       pendingRef.current = s; // 재시도 대비 보존
       toast.error(scenarioErrorMessage(error));
     }
-  }, [year, month]);
+  }, []);
 
   const schedulePersist = useCallback((next: Session) => {
     pendingRef.current = next;
@@ -90,13 +95,12 @@ export function useScenarioEditor(params: {
     return () => unsub();
   }, [canWrite, year, month, user]);
 
-  // 월이 바뀌면 활성 세션 종료(시나리오는 특정 월 소속). 대기 저장은 flush.
+  // 월이 바뀌면 활성 세션 종료(시나리오는 특정 월 소속). 대기 저장은 flush — 세션의 달로 저장된다.
   useEffect(() => {
     if (sessionRef.current) { void flush(); }
     setSession(null);
     setStatus("idle");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year, month]);
+  }, [year, month, flush]);
 
   // 언마운트 시 대기 중인 편집을 저장한다. 700ms 디바운스가 끝나기 전에 다른 탭으로
   // 이동하면 타이머와 함께 마지막 편집이 조용히 사라졌다.
@@ -107,12 +111,17 @@ export function useScenarioEditor(params: {
   const isActive = session !== null;
   const activeId = session?.id ?? null;
   const activeName = session?.name ?? "";
+  const activeYear = session?.year ?? null;
+  const activeMonth = session?.month ?? null;
   const workingSnapshot = useMemo(() => session?.snapshot ?? [], [session]);
 
   const openScenario = useCallback((id: string) => {
     const found = scenarios.find((s) => s.id === id);
     if (!found) { toast.error("시나리오를 찾을 수 없습니다."); return; }
-    setSession({ id: found.id, name: found.name, snapshot: found.snapshot.map((it) => ({ ...it })) });
+    setSession({
+      id: found.id, name: found.name, year: found.year, month: found.month,
+      snapshot: found.snapshot.map((it) => ({ ...it })),
+    });
     setStatus("idle");
   }, [scenarios]);
 
@@ -136,7 +145,7 @@ export function useScenarioEditor(params: {
     try {
       const baseline = sourceSchedules.map(toScenarioBaselineItem);
       const id = await saveScenario({ name, year, month, snapshot, baseline, scopeClientIds });
-      if (activate) setSession({ id, name, snapshot });
+      if (activate) setSession({ id, name, year, month, snapshot });
       setStatus("saved");
       return id;
     } catch (error) {
@@ -154,12 +163,13 @@ export function useScenarioEditor(params: {
       schedulePersist(next);
       return;
     }
-    // 비활성 시나리오 이름 변경 — 목록에서 스냅샷을 찾아 그대로 재저장
+    // 비활성 시나리오 이름 변경 — 목록에서 스냅샷을 찾아 그대로 재저장. 달 전환 직후엔 목록이
+    // 아직 이전 달 것이라, 화면의 달이 아니라 시나리오 문서의 달로 저장한다.
     const found = scenarios.find((s) => s.id === id);
     if (!found) return;
-    void saveScenario({ id, name, year, month, snapshot: found.snapshot })
+    void saveScenario({ id, name, year: found.year, month: found.month, snapshot: found.snapshot })
       .catch((error) => toast.error(scenarioErrorMessage(error)));
-  }, [scenarios, schedulePersist, year, month]);
+  }, [scenarios, schedulePersist]);
 
   const removeScenario = useCallback(async (id: string) => {
     if (sessionRef.current?.id === id) {
@@ -255,6 +265,8 @@ export function useScenarioEditor(params: {
     isActive,
     activeId,
     activeName,
+    activeYear,
+    activeMonth,
     workingSnapshot,
     status,
     editorApi,

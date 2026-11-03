@@ -175,11 +175,17 @@ export async function POST(request: NextRequest) {
     if (isUpdate) {
       const existing = await ref.get();
       if (!existing.exists) throw new Error("scenario-not-found");
-      const data = existing.data() as { createdBy?: string; createdAt?: string; ownerId?: string; baseline?: ScenarioBaselineItem[]; scopeClientIds?: string[] };
+      const data = existing.data() as {
+        createdBy?: string; createdAt?: string; ownerId?: string; year?: number; month?: number;
+        baseline?: ScenarioBaselineItem[]; scopeClientIds?: string[];
+      };
       createdBy = data.createdBy ?? editor.uid;
       createdAt = data.createdAt ?? now;
       ownerId = data.ownerId ?? editor.uid;
       assertScenarioOwner(ownerId, editor);
+      // 시나리오는 만든 달 소속이다. 갱신으로 달을 바꾸면 이전 달 스냅샷이 다른 달에 놓여, 그 달에서
+      // 반영할 때 실제 근무 전부가 삭제 후보가 된다(달 전환 직후 대기 저장이 새 달로 쓰이던 사고).
+      if (data.year !== input.year || data.month !== input.month) throw new Error("scenario-month-mismatch");
       baseline = data.baseline; // 편집 요청으로 원본 범위 증명을 늘릴 수 없다.
       scopeClientIds = data.scopeClientIds;
     }
