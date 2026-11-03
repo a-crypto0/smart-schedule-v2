@@ -16,6 +16,10 @@ export function useMonthlyRateSheet(scope: MonthlyRateScope, year: number, month
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const dirtyRef = useRef(false);
+  // 지금 값이 어느 달 스냅샷에서 왔는가. 달을 옮겨도 새 달 첫 스냅샷이 오기 전(구독 오류면 끝내)
+  // 이전 달 시급이 그대로 남는다 — 그 값으로 새 달 명세서를 만들면 달 이름과 금액이 어긋난다(A6-002).
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const sheetKey = `${scope}-${year}-${month}`;
 
   function markDirty() {
     dirtyRef.current = true;
@@ -28,12 +32,17 @@ export function useMonthlyRateSheet(scope: MonthlyRateScope, year: number, month
 
   useEffect(() => {
     clearDirty();
+    // 같은 달로 되돌아와도 그 달 스냅샷을 다시 받기 전에는 믿지 않는다 — 사이에 고친 값이 남아 있을 수 있다.
+    setLoadedKey(null);
+    const key = `${scope}-${year}-${month}`;
     return subscribeMonthlyRate(scope, year, month, (sheet) => {
-      if (dirtyRef.current) return; // 저장하지 않은 편집 보존
+      // 저장하지 않은 편집 보존. 이때는 이 달 스냅샷을 반영하지 않았으니 loaded도 올리지 않는다.
+      if (dirtyRef.current) return;
       setDefaultRateState(sheet?.defaultRate ? String(sheet.defaultRate) : "");
       const inputs: Record<string, string> = {};
       if (sheet) for (const [id, value] of Object.entries(sheet.rates)) inputs[id] = String(value);
       setRateInputs(inputs);
+      setLoadedKey(key);
     });
   }, [scope, year, month]);
 
@@ -102,5 +111,7 @@ export function useMonthlyRateSheet(scope: MonthlyRateScope, year: number, month
   return {
     defaultRate, setDefaultRate, rateInputs, setRate, values, dirty, saving, save,
     isEmpty, loadingPrev, loadPreviousMonth,
+    /** values가 화면 달 스냅샷의 값이다 — 명세서 CSV·총액은 이때만 만든다. 달을 옮긴 직후 렌더에서도 false. */
+    loaded: loadedKey === sheetKey,
   };
 }

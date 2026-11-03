@@ -5,16 +5,26 @@
 // 여기서는 이 화면이 그 상태를 표·합계·CSV 단추에 제대로 잇는지만 본다.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
+import { applySelfPayRates, summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
 import type { Schedule } from "@/types";
 
 const services = vi.hoisted(() => ({ fetchSelfPaySummary: vi.fn() }));
+// 시급은 Firestore 구독이라 리포트 응답보다 늦게 올 수 있다. deferred면 테스트가 스냅샷 시점을 직접 잡는다.
+const rateFeed = vi.hoisted(() => ({
+  deferred: false,
+  listeners: new Map<string, (sheet: unknown) => void>(),
+}));
 
 vi.mock("@/services/report.service", () => ({ fetchSelfPaySummary: services.fetchSelfPaySummary }));
 vi.mock("@/services/monthly-rate.service", () => ({
-  subscribeMonthlyRate: (_scope: string, _year: number, _month: number, cb: (sheet: unknown) => void) => {
-    cb({ defaultRate: 10000, rates: {} });
-    return () => {};
+  subscribeMonthlyRate: (_scope: string, year: number, month: number, cb: (sheet: unknown) => void) => {
+    if (!rateFeed.deferred) {
+      cb({ defaultRate: 10000, rates: {} });
+      return () => {};
+    }
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    rateFeed.listeners.set(key, cb);
+    return () => { rateFeed.listeners.delete(key); };
   },
   fetchMonthlyRate: vi.fn(async () => null),
   saveMonthlyRate: vi.fn(async () => {}),
@@ -44,6 +54,18 @@ const OCTOBER_WORK = {
 } satisfies Schedule;
 
 const OCTOBER = summarizeSelfPay({ schedules: [OCTOBER_WORK], holidaySet: new Set() });
+const NOVEMBER = summarizeSelfPay({
+  schedules: [{
+    ...OCTOBER_WORK,
+    id: "sp-nov",
+    date: "2026-11-03",
+    clientId: "client-nov",
+    clientName: "십일월대상자",
+    createdAt: "2026-11-03T00:00:00.000Z",
+    updatedAt: "2026-11-03T00:00:00.000Z",
+  }],
+  holidaySet: new Set(),
+});
 
 function deferredReports() {
   const pending = new Map<string, { resolve: (s: SelfPaySummary) => void; reject: (e: Error) => void }>();
@@ -70,11 +92,19 @@ function deferredReports() {
   };
 }
 
+async function emitRate(key: string, defaultRate: number) {
+  const listener = rateFeed.listeners.get(key);
+  if (!listener) throw new Error(`${key} 시급 구독이 걸려 있지 않습니다`);
+  await act(async () => { listener({ defaultRate, rates: {} }); });
+}
+
 const csvButton = () => screen.getByRole("button", { name: "CSV" }) as HTMLButtonElement;
 const shows = (text: string) => screen.queryAllByText(new RegExp(text)).length > 0;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  rateFeed.deferred = false;
+  rateFeed.listeners.clear();
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 9, 15));
@@ -115,5 +145,26 @@ describe("SelfPayPanel — 화면 달과 다른 달의 표·CSV를 막는다", (
     expect(screen.getByText("자부담 데이터를 불러오지 못했습니다")).toBeTruthy();
     expect(shows("시월대상자")).toBe(false);
     expect(csvButton().disabled).toBe(true);
+  });
+
+  it("11월 단가가 리포트보다 늦게 오면 그 사이 10월 단가로 매긴 CSV·총액을 내놓지 않는다", async () => {
+    rateFeed.deferred = true;
+    const won = (rate: number) => `${applySelfPayRates(NOVEMBER, { defaultRate: rate, rates: {} }).totalCost.toLocaleString()}원`;
+    const reports = deferredReports();
+    render(<SelfPayPanel />);
+    await emitRate("2026-10", 10000);
+    await reports.resolve("2026-10", OCTOBER);
+    expect(csvButton().disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "다음 달" }));
+    await reports.resolve("2026-11", NOVEMBER);
+
+    expect(shows("십일월대상자")).toBe(true);
+    expect(csvButton().disabled).toBe(true);
+    expect(screen.queryByText(won(10000), { selector: "p" })).toBeNull();
+
+    await emitRate("2026-11", 12000);
+    expect(csvButton().disabled).toBe(false);
+    expect(screen.getByText(won(12000), { selector: "p" })).toBeTruthy();
   });
 });

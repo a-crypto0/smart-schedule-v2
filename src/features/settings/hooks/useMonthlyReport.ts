@@ -67,16 +67,17 @@ export function useMonthlyReport<T>(fetchSummary: FetchMonthlySummary<T>, label:
         setState({ monthKey, summary: null, loading: false, error: reason });
         toast.error(`${label} 데이터를 불러오지 못했습니다: ${reason}`);
       });
-    // 달 이동·화면 이탈 때 아직 마지막인 이 요청을 무효로 만든다.
-    return () => {
-      if (latestRequest.current === requestId) latestRequest.current += 1;
-    };
   }, [fetchSummary, label, monthKey, year, month]);
 
-  useEffect(() => load(), [load]);
+  useEffect(() => {
+    load();
+    // 달 이동·화면 이탈 때 진행 중인 요청을 전부 무효로 만든다. 첫 요청 번호만 지우면 그 뒤에 누른
+    // 새로고침이 살아남아, 다른 화면에서 늦은 실패 안내가 떴다.
+    return () => { latestRequest.current += 1; };
+  }, [load]);
 
-  // 새로고침은 취소 함수를 따로 들 필요가 없다 — 다음 요청이 번호를 올려 이 응답을 버린다.
-  const refresh = useCallback(() => { load({ refresh: true }); }, [load]);
+  // 같은 달 안에서는 다음 요청이 번호를 올려 이 응답을 버리고, 달 이동·이탈은 위 cleanup이 맡는다.
+  const refresh = useCallback(() => load({ refresh: true }), [load]);
 
   const moveMonth = useCallback((delta: number) => {
     setYearMonth((prev) => {

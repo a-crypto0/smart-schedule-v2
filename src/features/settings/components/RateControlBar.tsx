@@ -6,11 +6,11 @@ interface RateControlBarProps {
   onDefaultRateChange: (value: string) => void;
   defaultRateLabel: string;       // 예: "기본 시급" / "기본 단가(시급)"
   totalLabel: string;             // 예: "총 월 지급액" / "총 월 비용"
-  /** 화면 달 요약을 아직 못 받았으면 null — 옛 달 합계를 새 달 머리글 아래 두지 않는다. */
+  /** 화면 달 요약이나 그 달 시급을 아직 못 받았으면 null — 옛 달 합계를 새 달 머리글 아래 두지 않는다. */
   totalAmount: number | null;
   dirty: boolean;
   saving: boolean;
-  /** 화면 달 요약을 다 받았고 기록이 있을 때만 true — 불러오는 중·실패 뒤에 옛 달 명세서가 나가던 사고(A6-002). */
+  /** 화면 달 요약과 그 달 시급을 다 받았고 기록이 있을 때만 true — 불러오는 중·실패 뒤에 옛 달 명세서가 나가던 사고(A6-002). */
   canDownloadCsv: boolean;
   onSave: () => void;
   onDownloadCsv: () => void;

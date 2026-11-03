@@ -50,8 +50,8 @@ export function PayrollPanel() {
   }), [summary, coachConfig, rateSheet.values]);
 
   function downloadCsv() {
-    // 단추가 막혀 있어도 한 번 더 막는다 — 새 달 제목에 옛 달 시간이 든 명세서가 나가면 안 된다.
-    if (!report.ready) return;
+    // 단추가 막혀 있어도 한 번 더 막는다 — 새 달 제목에 옛 달 시간이나 옛 달 시급이 든 명세서가 나가면 안 된다.
+    if (!report.ready || !rateSheet.loaded) return;
     if (summary.entries.length === 0) {
       toast.error("내보낼 급여명세서 데이터가 없습니다.");
       return;
@@ -132,10 +132,10 @@ export function PayrollPanel() {
         onDefaultRateChange={rateSheet.setDefaultRate}
         defaultRateLabel="기본 시급"
         totalLabel="총 월 지급액"
-        totalAmount={shown ? paySummary.totalPay : null}
+        totalAmount={shown && rateSheet.loaded ? paySummary.totalPay : null}
         dirty={rateSheet.dirty}
         saving={rateSheet.saving}
-        canDownloadCsv={report.ready && summary.entries.length > 0}
+        canDownloadCsv={report.ready && rateSheet.loaded && summary.entries.length > 0}
         onSave={rateSheet.save}
         onDownloadCsv={downloadCsv}
         showLoadPreviousMonth={rateSheet.isEmpty}

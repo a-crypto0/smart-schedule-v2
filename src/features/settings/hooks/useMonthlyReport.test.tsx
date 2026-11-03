@@ -221,4 +221,18 @@ describe("useMonthlyReport — 불러오기 실패", () => {
 
     expect(toastError).not.toHaveBeenCalled();
   });
+
+  it("새로고침한 채 화면을 떠나면 늦게 실패한 새로고침도 안내하지 않는다", async () => {
+    // 예전에는 이탈 cleanup이 첫 요청 번호만 지웠다 — 마지막 요청이 새로고침이면 그대로 살아남아
+    // 자부담 화면으로 옮긴 뒤에 "급여 데이터를 불러오지 못했습니다"가 떴다.
+    const fetches = deferredFetches();
+    const { result, unmount } = renderReport(fetches);
+    await fetches.resolve("2026-10");
+
+    act(() => result.current.refresh());
+    unmount();
+    await fetches.reject("2026-10", "boom", { refresh: true });
+
+    expect(toastError).not.toHaveBeenCalled();
+  });
 });
