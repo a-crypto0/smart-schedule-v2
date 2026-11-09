@@ -55,21 +55,23 @@ export function subscribeTodosByMonthForUser(
   return subscribeTodosByMonth(year, month, cb);
 }
 
+/** 홈(오늘) 할일 구독. `onError`는 구독이 거부·실패했을 때 — 화면이 로딩을 풀고 안내하게 한다. */
 export function subscribeTodosByDateRangeForUser(
   startDate: string,
   endDate: string,
   user: AppUser | null,
   clientScope: string[] | null,
-  cb: (todos: Todo[]) => void
+  cb: (todos: Todo[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   if (!user || isCoachOnlyUser(user)) {
     cb([]);
     return () => {};
   }
   if (clientScope !== null) {
-    return subscribeTodosForClients(startDate, endDate, clientScope, cb, canReadCenterWideTodos(user));
+    return subscribeTodosForClients(startDate, endDate, clientScope, cb, canReadCenterWideTodos(user), onError);
   }
-  return subscribeTodosByDateRange(startDate, endDate, cb);
+  return subscribeTodosByDateRange(startDate, endDate, cb, onError);
 }
 
 function canReadCenterWideTodos(user: AppUser): boolean {
@@ -82,6 +84,7 @@ function subscribeTodosForClients(
   clientIds: string[],
   cb: (todos: Todo[]) => void,
   includeCenterWideTodos = false,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   if (clientIds.length === 0 && !includeCenterWideTodos) {
     cb([]);
@@ -100,7 +103,10 @@ function subscribeTodosForClients(
     return onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
       cb(sortTodos([...state.values()].flat()));
-    }, (err) => notifySubscriptionError("subscribeTodos", err));
+    }, (err) => {
+      notifySubscriptionError("subscribeTodos", err);
+      onError?.(err);
+    });
   });
 
   if (includeCenterWideTodos) {
@@ -114,7 +120,10 @@ function subscribeTodosForClients(
     unsubs.push(onSnapshot(q, (snap) => {
       state.set(-1, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
       cb(sortTodos([...state.values()].flat()));
-    }, (err) => notifySubscriptionError("subscribeTodos", err)));
+    }, (err) => {
+      notifySubscriptionError("subscribeTodos", err);
+      onError?.(err);
+    }));
   }
 
   return () => unsubs.forEach((unsub) => unsub());
@@ -123,7 +132,8 @@ function subscribeTodosForClients(
 export function subscribeTodosByDateRange(
   startDate: string,
   endDate: string,
-  cb: (todos: Todo[]) => void
+  cb: (todos: Todo[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.TODOS),
@@ -133,7 +143,10 @@ export function subscribeTodosByDateRange(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
-  }, (err) => notifySubscriptionError("subscribeTodosByDateRange", err));
+  }, (err) => {
+    notifySubscriptionError("subscribeTodosByDateRange", err);
+    onError?.(err);
+  });
 }
 
 export async function saveTodo(

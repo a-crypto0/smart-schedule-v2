@@ -93,6 +93,18 @@ export const isWorkerOnlyUser = (user: RoleBearer): boolean =>
   hasRole(user, "worker") && !isCenterViewer(user);
 
 /**
+ * `schedules`를 **본인 workerId 축으로만** 직접 읽을 수 있는 사용자 — worker 역할이 있고 admin·staff가 아니다.
+ *
+ * firestore.rules의 schedules 읽기에서 admin·staff 분기가 없으면 남는 것은 worker 분기
+ * (`workerId == uid` + 담당 대상자)뿐이다. 주거코치에게는 schedules 읽기가 아예 없으므로 coach를 겸해도
+ * 같다. 화면 모드 술어 `isWorkerOnlyUser`(코치 겸직이면 false)로 가르면 주거코치+지원인력 겸직이
+ * workerId 조건 없는 `clientId in …` 구독으로 떨어져 **쿼리 전체가 거부됐다**(A6-004, 홈이 로딩에서 멈춤).
+ * 직접 구독의 축을 고를 때는 이 술어를 쓴다.
+ */
+export const readsOwnSchedulesOnly = (user: RoleBearer): boolean =>
+  hasRole(user, "worker") && !hasAnyRole(user, ["admin", "staff"]);
+
+/**
  * 임의의 입력을 유효한 역할 배열로 정규화.
  * 중복 제거 + 유효 역할만 + 우선순위 순서 고정. 비어 있으면 빈 배열.
  */

@@ -2,7 +2,7 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeMonthlyUsage } from "@/server/cache/monthlyUsageCache";
-import { canReadAllClients, hasAnyRole, hasRole } from "@/domain/access/roles";
+import { canEditScheduling, canReadAllClients, hasRole } from "@/domain/access/roles";
 import { readStaffVisibleClientIds } from "@/server/access/staffClientScope";
 
 export const runtime = "nodejs";
@@ -29,13 +29,15 @@ function parseThroughMonth(searchParams: URLSearchParams): number | undefined {
  * 이월 계산용 월별 사용량 요약.
  *
  * 캐시는 조직 전체 기준으로 월별 1건씩 계산하고, 응답은 호출자가 볼 수 있는 대상자로 좁힌다.
- * (admin·coach는 전체, staff는 담당 대상자만 — 달력 가시성 규칙과 동일.)
+ * (admin은 전체, staff는 담당 ∪ 팀 — 달력 가시성 규칙과 동일. 주거코치·지원인력은 받지 않는다.)
  */
 export async function GET(request: NextRequest) {
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));
-    // 이월·연간 한도 요약은 대상자 운영 지표라 편집자/전체 조회 권한자만 받는다.
-    if (!canReadAllClients(user) && !hasAnyRole(user, ["staff"])) throw new Error("editor-required");
+    // 이월·연간 한도 요약은 근무를 짜는 사람(admin·staff)의 운영 지표다. 달력(`useCalendarData`)도
+    // **같은 술어**로 이 요청을 보낼지 정한다 — 어긋나면 주거코치·지원인력이 현황을 열 때마다 403과
+    // '지난 근무를 불러오지 못해…' 토스트를 봤다(A3-003).
+    if (!canEditScheduling(user)) throw new Error("editor-required");
 
     const { searchParams } = new URL(request.url);
     const year = parseYear(searchParams);
@@ -48,15 +50,6 @@ export async function GET(request: NextRequest) {
     const entries = await getOrComputeMonthlyUsage(db, year, forceRefresh, throughMonth);
 
     if (canReadAllClients(user)) return NextResponse.json({ entries });
-
-    // 주거코치는 센터 전체 집계를 받지 않는다 — **명시한 대상자만**.
-    // (대상자를 검색으로 하나씩 여는 역할이라 전체 합계를 줄 이유가 없다.)
-    if (hasRole(user, "coach") && !hasAnyRole(user, ["staff"])) {
-      const requested = new Set(
-        (searchParams.get("clientIds") ?? "").split(",").map((id) => id.trim()).filter(Boolean),
-      );
-      return NextResponse.json({ entries: entries.filter((entry) => requested.has(entry.clientId)) });
-    }
 
     // staff — 담당 ∪ 팀. ⚠️ 예전에는 담당만 봤다. 달력은 팀 대상자도 그리므로,
     // 그 대상자의 이월이 0으로 비어 오는 상태였다(화면에는 근무가 보이는데 이월만 없음).

@@ -3,10 +3,10 @@
 "use client";
 import Link from "next/link";
 import { calendarHref } from "@/features/calendar/calendarLaunch";
-import { SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
+import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
 import { getCalendarDisplayHours, roundHoursToOneDecimal } from "@/domain/schedule/workCalculation";
 import type React from "react";
-import type { Client, Schedule, Todo, Worker } from "@/types";
+import type { Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";
 
 export function ClientCard({ client, todayHours, upcomingCount, compact = false, showActions = false }: {
   client: Client;
@@ -105,6 +105,34 @@ export function QuickScheduleCard({ schedule }: { schedule: Schedule }) {
         <div className="text-xs text-muted-foreground">
           {schedule.workerName} · {schedule.startTime}~{schedule.endTime} ({getCalendarDisplayHours(schedule.service, schedule.hours)}h)
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** 주거코치 홈의 오늘 내 근무 한 줄. 주휴·연차·교육은 시간 없는 표시라 유형 이름만 보인다. */
+export function TodayCoachShiftCard({ shift, todayStr }: { shift: HouseCoachShift; todayStr: string }) {
+  const dayType = shift.dayType ?? "work";
+  const isWork = dayType === "work";
+  const fromYesterday = shift.date < todayStr;
+  const endPrefix = shift.isOvernightEnd ? (fromYesterday ? "오늘 " : "내일 ") : "";
+  return (
+    <div className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border/60">
+      <div className="w-1 h-10 rounded-full shrink-0 bg-primary" />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 mb-0.5">
+          <span className="font-semibold text-sm text-foreground">
+            {isWork ? "주거코치 근무" : HOUSE_COACH_DAY_TYPE_LABELS[dayType] ?? dayType}
+          </span>
+          {shift.shiftCode && (
+            <span className="text-xs px-1.5 py-0.5 rounded font-medium bg-secondary text-foreground">{shift.shiftCode}</span>
+          )}
+        </div>
+        {isWork && (
+          <div className="text-xs text-muted-foreground">
+            {fromYesterday ? "어제 " : ""}{shift.startTime} ~ {endPrefix}{shift.endTime}
+          </div>
+        )}
       </div>
     </div>
   );

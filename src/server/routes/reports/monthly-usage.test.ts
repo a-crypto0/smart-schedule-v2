@@ -1,0 +1,84 @@
+// src/server/routes/reports/monthly-usage.test.ts
+// 현황 이월(월별 사용량) 경로의 역할 행렬 — 근무를 짜는 사람(admin·staff)만 받는다(A3-003).
+//
+// 달력(`useCalendarData`)이 같은 술어(`canEditScheduling`)로 이 요청을 보낼지 정한다. 여기서 역할을
+// 넓히거나 좁히면 화면과 어긋나 403 토스트(또는 이월 없는 현황)가 다시 생기므로 행렬로 고정한다.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { canEditScheduling } from "@/domain/access/roles";
+import type { UserRole } from "@/types";
+
+const mocks = vi.hoisted(() => ({
+  user: vi.fn(),
+  compute: vi.fn(),
+  staffVisible: vi.fn(),
+}));
+
+vi.mock("@/server/firebase/admin", () => ({
+  requireActiveUser: mocks.user,
+  getAdminDb: () => ({}),
+}));
+vi.mock("@/server/cache/monthlyUsageCache", () => ({ getOrComputeMonthlyUsage: mocks.compute }));
+vi.mock("@/server/access/staffClientScope", () => ({ readStaffVisibleClientIds: mocks.staffVisible }));
+
+import { GET } from "./monthly-usage";
+
+const ENTRIES = [
+  { month: "2026-09", clientId: "c-mine", service: "활동지원", hours: 10 },
+  { month: "2026-09", clientId: "c-other", service: "활동지원", hours: 7 },
+];
+
+function request(query = "year=2026&through=11"): NextRequest {
+  return new NextRequest(`https://example.test/api/reports/monthly-usage?${query}`, {
+    headers: { Authorization: "Bearer token" },
+  });
+}
+
+function actor(roles: UserRole[]) {
+  return { uid: "u1", name: "사용자", role: roles[0], roles, teams: [] };
+}
+
+describe("GET /api/reports/monthly-usage — 역할 행렬", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.compute.mockResolvedValue(ENTRIES);
+    mocks.staffVisible.mockResolvedValue(new Set(["c-mine"]));
+  });
+
+  it.each<[string, UserRole[]]>([
+    ["주거코치", ["coach"]],
+    ["주거코치+지원인력", ["coach", "worker"]],
+    ["지원인력", ["worker"]],
+  ])("%s는 받지 않는다(403) — 조직 집계를 계산하지도 않는다", async (_label, roles) => {
+    mocks.user.mockResolvedValue(actor(roles));
+    const response = await GET(request("year=2026&through=11&clientIds=c-mine,c-other"));
+    expect(response.status).toBe(403);
+    expect(mocks.compute).not.toHaveBeenCalled();
+    expect(canEditScheduling({ roles })).toBe(false); // 달력도 같은 술어로 요청하지 않는다
+  });
+
+  it("관리자는 전체를 받는다", async () => {
+    mocks.user.mockResolvedValue(actor(["admin"]));
+    const response = await GET(request());
+    expect(response.status).toBe(200);
+    expect((await response.json()).entries).toEqual(ENTRIES);
+    expect(mocks.compute).toHaveBeenCalledWith({}, 2026, false, 11);
+  });
+
+  it.each<[string, UserRole[]]>([
+    ["사회복지사", ["staff"]],
+    ["주거코치+사회복지사", ["staff", "coach"]],
+  ])("%s는 담당 ∪ 팀 대상자만 받는다(clientIds로 넓힐 수 없다)", async (_label, roles) => {
+    mocks.user.mockResolvedValue(actor(roles));
+    const response = await GET(request("year=2026&clientIds=c-other"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).entries.map((entry: { clientId: string }) => entry.clientId)).toEqual(["c-mine"]);
+    expect(canEditScheduling({ roles })).toBe(true);
+  });
+
+  it("강제 재계산은 관리자만 — 사회복지사의 refresh=1은 무시한다", async () => {
+    mocks.user.mockResolvedValue(actor(["staff"]));
+    await GET(request("year=2026&refresh=1"));
+    expect(mocks.compute).toHaveBeenCalledWith({}, 2026, false, undefined);
+  });
+});

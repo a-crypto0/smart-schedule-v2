@@ -14,7 +14,7 @@ import { useDashboardOverview } from "@/features/dashboard/useDashboardOverview"
 import { settingsHref } from "@/features/settings/navigation";
 import { canStaffManageWorkerAccount } from "@/domain/access/roles";
 
-import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayTodoCard, StatCard } from "./cards";
+import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayCoachShiftCard, TodayTodoCard, StatCard } from "./cards";
 import { EditWorkerProfileModal } from "./EditWorkerProfileModal";
 import type { Worker } from "@/types";
 export function DashboardView() {
@@ -33,10 +33,14 @@ export function DashboardView() {
     canWrite,
     isWorkerOnly,
     isStaffViewer,
+    isCoachOnly,
+    todayCoachShifts,
     nextShift,
     handleTodoToggle,
+    loadFailed,
     isLoading,
   } = useDashboardOverview();
+  const todayStr = format(today, "yyyy-MM-dd");
   const [showAllClients, setShowAllClients] = useState(false);
   const [showAllSchedules, setShowAllSchedules] = useState(false);
   const [editWorker, setEditWorker] = useState<Worker | null>(null);
@@ -167,6 +171,35 @@ export function DashboardView() {
     </section>
   );
 
+  // 주거코치 전용 — 대상자·근무·할일을 읽을 수 없는 역할이라(rules) 대상자 블록·'배정 요청' 대신
+  // 오늘 내 주거코치 근무를 보인다. 예전에는 늘 '일정 없음·관리자에게 대상자 배정 요청'이었다(A6-005).
+  const coachShiftBlock = (
+    <section className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+          오늘 내 주거코치 근무
+        </h2>
+        <span className="text-sm text-muted-foreground">{todayCoachShifts.length}건</span>
+      </div>
+      {todayCoachShifts.length > 0 ? (
+        <div className="grid gap-2">
+          {todayCoachShifts.map((shift) => <TodayCoachShiftCard key={shift.id} shift={shift} todayStr={todayStr} />)}
+        </div>
+      ) : (
+        <div className="text-center py-10 bg-card rounded-xl border border-border/60">
+          <p className="text-sm text-muted-foreground">오늘 예정된 주거코치 근무가 없습니다</p>
+        </div>
+      )}
+      <Link
+        href="/calendar"
+        className="inline-flex items-center min-h-[44px] px-4 rounded-lg border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+      >
+        근무표에서 이번 달 근무 보기
+      </Link>
+    </section>
+  );
+
   // 담당 지원인력 카드 그리드는 일정 읽기가 아니라 인력 관리다 — 모바일에서는 감춘다
   // (프로필 편집 EditWorkerProfileModal도 데스크톱 경로로만 남는다).
   const workerBlock = (
@@ -253,6 +286,20 @@ export function DashboardView() {
           </>
         )}
 
+        {/* 구독이 거부·실패해도 로딩은 끝낸다 — 아래 목록이 비어 보이는 이유를 먼저 알린다. */}
+        {!isLoading && loadFailed && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <span>일부 정보를 불러오지 못했습니다. 아래 목록이 비어 있거나 모자랄 수 있습니다.</span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="min-h-[44px] rounded-lg border border-destructive/40 bg-card px-4 font-semibold hover:bg-muted"
+            >
+              새로고침
+            </button>
+          </div>
+        )}
+
         {/* 지원인력: 다음 근무 강조 카드 */}
         {!isLoading && isWorkerOnly && (
           <NextShiftHero shift={nextShift} todayCount={todaySchedules.length} todayHours={totalTodayHours} />
@@ -313,7 +360,12 @@ export function DashboardView() {
 
         {/* 본문 — 역할별 구성 */}
         {!isLoading && (
-          isStaffViewer ? (
+          isCoachOnly ? (
+            /* 주거코치 전용: 오늘 내 근무만(대상자·할일은 볼 수 없는 역할) */
+            <div className="grid gap-6 lg:grid-cols-2">
+              {coachShiftBlock}
+            </div>
+          ) : isStaffViewer ? (
             /* 사회복지사: 오늘의 할 일(좌) · 담당 대상자(중, 2열) · 담당 지원인력(우, 2열) */
             <div className="grid gap-6 lg:grid-cols-3">
               {todoBlock}

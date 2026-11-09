@@ -9,6 +9,7 @@ export function CalendarSummaryDock({
   month,
   historicalSchedules,
   historicalLoadFailed,
+  historicalUnavailable,
   holidays,
   workers,
   onClose,
@@ -20,6 +21,7 @@ export function CalendarSummaryDock({
   month: number;
   historicalSchedules: Schedule[];
   historicalLoadFailed: boolean;
+  historicalUnavailable: boolean;
   holidays: Holiday[];
   workers: Worker[];
   onClose: () => void;
@@ -35,6 +37,7 @@ export function CalendarSummaryDock({
         month={month}
         historicalSchedules={historicalSchedules}
         historicalLoadFailed={historicalLoadFailed}
+        historicalUnavailable={historicalUnavailable}
         holidays={holidays}
         workers={workers}
         onClose={onClose}

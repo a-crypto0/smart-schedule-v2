@@ -12,7 +12,12 @@ interface Constraint { kind: string; field?: string; op?: string; value?: unknow
 
 const state = vi.hoisted(() => ({
   /** onSnapshot이 걸린 쿼리들 — 컬렉션 이름과 제약을 함께 남긴다. */
-  listeners: [] as Array<{ name: string; constraints: Constraint[]; next: (snap: unknown) => void }>,
+  listeners: [] as Array<{
+    name: string;
+    constraints: Constraint[];
+    next: (snap: unknown) => void;
+    error?: (err: unknown) => void;
+  }>,
   fetches: [] as string[],
   fetchOk: true,
 }));
@@ -25,8 +30,12 @@ vi.mock("firebase/firestore", () => ({
   where: vi.fn((field: string, op: string, value: unknown) => ({ kind: "where", field, op, value })),
   orderBy: vi.fn((field: string) => ({ kind: "orderBy", field })),
   getDocs: vi.fn(async () => ({ docs: [] })),
-  onSnapshot: vi.fn((q: { name: string; constraints: Constraint[] }, next: (snap: unknown) => void) => {
-    state.listeners.push({ name: q.name, constraints: q.constraints ?? [], next });
+  onSnapshot: vi.fn((
+    q: { name: string; constraints: Constraint[] },
+    next: (snap: unknown) => void,
+    error?: (err: unknown) => void,
+  ) => {
+    state.listeners.push({ name: q.name, constraints: q.constraints ?? [], next, error });
     return () => {};
   }),
 }));
@@ -35,11 +44,20 @@ vi.mock("./api-client", () => ({ getRequiredIdToken: async () => "token" }));
 vi.mock("@/utils/subscriptionError", () => ({ notifySubscriptionError: () => {} }));
 vi.mock("@/utils/scheduleHistoryCache", () => ({ invalidateHistoricalScheduleCache: () => {} }));
 
-import { MY_MONTH_REFRESH_MS, resetMyMonthCacheForTest, subscribeClientMonthSchedules, subscribeMyMonthSchedules } from "./schedule.service";
+import {
+  MY_MONTH_REFRESH_MS,
+  resetMyMonthCacheForTest,
+  subscribeClientMonthSchedules,
+  subscribeMyMonthSchedules,
+  subscribeSchedulesByDateRangeForUser,
+} from "./schedule.service";
 
 const ADMIN = { uid: "a1", role: "admin", roles: ["admin"] } as AppUser;
 const STAFF = { uid: "s1", role: "staff", roles: ["staff"] } as AppUser;
 const COACH = { uid: "c1", role: "coach", roles: ["coach"] } as AppUser;
+const COACH_WORKER = { uid: "cw1", role: "coach", roles: ["coach", "worker"] } as AppUser;
+const STAFF_WORKER = { uid: "sw1", role: "staff", roles: ["staff", "worker"] } as AppUser;
+const WORKER = { uid: "w1", role: "worker", roles: ["worker"] } as AppUser;
 
 const versionListeners = () => state.listeners.filter((l) => l.name === "scheduleVersions");
 const scheduleListeners = () => state.listeners.filter((l) => l.name === "schedules");
@@ -151,5 +169,47 @@ describe("subscribeMyMonthSchedules — 지원인력 본인 달력", () => {
     stops.push(subscribeMyMonthSchedules("w2", 2026, 8, () => {}));
     await flush();
     expect(mineFetches()).toHaveLength(2);
+  });
+});
+
+describe("subscribeSchedulesByDateRangeForUser — 홈(오늘~7일) 근무 구독의 축", () => {
+  const workerFilter = (l: { constraints: Constraint[] }) => l.constraints.find((c) => c.field === "workerId");
+
+  beforeEach(() => {
+    state.listeners = [];
+    state.fetches = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      state.fetches.push(String(input));
+      return { ok: true, status: 200, json: async () => ({ schedules: [] }) };
+    }));
+  });
+
+  it("주거코치+지원인력 겸직은 본인 workerId 축으로 구독한다 — clientId만 걸면 rules가 쿼리 전체를 거부한다(A6-004)", () => {
+    subscribeSchedulesByDateRangeForUser("2026-11-09", "2026-11-16", COACH_WORKER, ["c1", "c2"], () => {});
+    const listeners = scheduleListeners();
+    expect(listeners).toHaveLength(1);
+    expect(workerFilter(listeners[0])).toEqual({ kind: "where", field: "workerId", op: "==", value: "cw1" });
+    expect(listeners[0].constraints.find((c) => c.field === "clientId")?.value).toEqual(["c1", "c2"]);
+    // 주거코치에게 막힌 신호(scheduleVersions)도 걸지 않는다.
+    expect(versionListeners()).toHaveLength(0);
+  });
+
+  it("순수 지원인력도 같은 축이다", () => {
+    subscribeSchedulesByDateRangeForUser("2026-11-09", "2026-11-16", WORKER, ["c1"], () => {});
+    expect(scheduleListeners().map((l) => workerFilter(l)?.value)).toEqual(["w1"]);
+  });
+
+  it("사회복지사를 겸하면 담당 대상자 전체를 신호 + 캐시로 받는다(본인 근무로 좁히지 않는다)", () => {
+    subscribeSchedulesByDateRangeForUser("2026-11-09", "2026-11-16", STAFF_WORKER, ["c1"], () => {});
+    expect(versionListeners()).toHaveLength(1);
+    expect(scheduleListeners()).toHaveLength(0);
+  });
+
+  it("구독이 거부되면 onError로 알린다 — 화면이 로딩을 풀 수 있게", () => {
+    const onError = vi.fn();
+    subscribeSchedulesByDateRangeForUser("2026-11-09", "2026-11-16", WORKER, ["c1"], () => {}, onError);
+    const denied = new Error("permission-denied");
+    scheduleListeners()[0].error?.(denied);
+    expect(onError).toHaveBeenCalledWith(denied);
   });
 });

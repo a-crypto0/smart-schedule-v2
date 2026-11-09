@@ -8,7 +8,7 @@ import {
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { hasRole, isCenterViewer } from "@/domain/access/roles";
+import { hasRole, isCenterViewer, readsOwnSchedulesOnly } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
 import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
@@ -48,6 +48,7 @@ function subscribeSchedulesForWorker(
   workerId: string,
   clientIds: string[],
   cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   if (clientIds.length === 0) {
     cb([]);
@@ -68,7 +69,10 @@ function subscribeSchedulesForWorker(
     return onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
       cb(sortSchedules([...state.values()].flat()));
-    }, (err) => notifySubscriptionError("subscribeSchedules", err));
+    }, (err) => {
+      notifySubscriptionError("subscribeSchedules", err);
+      onError?.(err);
+    });
   });
   return () => unsubs.forEach((unsub) => unsub());
 }
@@ -167,33 +171,42 @@ export function subscribeSchedulesByMonthForUser(
   return subscribeSchedulesByDateRange(fromWithOvernight, toWithOvernight, cb);
 }
 
+/**
+ * 홈(오늘~7일) 근무 구독. `onError`는 구독이 거부·실패했을 때 — 화면이 로딩을 풀고 안내하게 한다
+ * (오류 콜백이 토스트만 띄우면 홈이 스켈레톤에서 끝나지 않는다, A6-004).
+ */
 export function subscribeSchedulesByDateRangeForUser(
   startDate: string,
   endDate: string,
   user: AppUser | null,
   clientScope: string[] | null,
-  cb: (schedules: Schedule[]) => void
+  cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   if (!user) {
     cb([]);
     return () => {};
   }
-  if (isWorkerScoped(user)) {
-    return subscribeSchedulesForWorker(startDate, endDate, user.uid, clientScope ?? [], cb);
+  // ⚠️ 축은 화면 모드(`isWorkerOnlyUser`)가 아니라 rules가 허락하는 읽기로 고른다. 주거코치+지원인력
+  // 겸직은 화면상 '상급 뷰어'지만 schedules는 worker 분기(`workerId == uid`)로만 읽을 수 있다 —
+  // 아래 `clientId in …` 구독으로 떨어지면 담당 대상자에 남의 근무가 한 건만 있어도 쿼리 전체가 거부됐다.
+  if (readsOwnSchedulesOnly(user)) {
+    return subscribeSchedulesForWorker(startDate, endDate, user.uid, clientScope ?? [], cb, onError);
   }
   // 사회복지사 홈(오늘~7일)은 달력과 같은 대상자-월 캐시로 받는다 — 원본 8일치(≈240건)를 매 진입마다
   // 읽던 것을, 신호가 같으면 0건으로. 홈과 달력이 같은 캐시 항목을 본다.
   if (clientScope !== null && canReadScheduleVersions(user)) {
-    return subscribeClientRangeSchedules(startDate, endDate, clientScope, user, cb);
+    return subscribeClientRangeSchedules(startDate, endDate, clientScope, user, cb, onError);
   }
-  if (clientScope !== null) return subscribeSchedulesForClients(startDate, endDate, clientScope, cb);
-  return subscribeSchedulesByDateRange(startDate, endDate, cb);
+  if (clientScope !== null) return subscribeSchedulesForClients(startDate, endDate, clientScope, cb, onError);
+  return subscribeSchedulesByDateRange(startDate, endDate, cb, onError);
 }
 
 export function subscribeSchedulesByDateRange(
   startDate: string,
   endDate: string,
-  cb: (schedules: Schedule[]) => void
+  cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.SCHEDULES),
@@ -204,7 +217,10 @@ export function subscribeSchedulesByDateRange(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-  }, (err) => notifySubscriptionError("subscribeSchedulesByDateRange", err));
+  }, (err) => {
+    notifySubscriptionError("subscribeSchedulesByDateRange", err);
+    onError?.(err);
+  });
 }
 
 export async function saveSchedule(

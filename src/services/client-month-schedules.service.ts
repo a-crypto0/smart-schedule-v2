@@ -49,6 +49,7 @@ export function subscribeSchedulesForClients(
   endDate: string,
   clientIds: string[],
   cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   if (clientIds.length === 0) {
     cb([]);
@@ -67,7 +68,10 @@ export function subscribeSchedulesForClients(
     return onSnapshot(q, (snap) => {
       state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
       cb(sortSchedules([...state.values()].flat()));
-    }, (err) => notifySubscriptionError("subscribeSchedules", err));
+    }, (err) => {
+      notifySubscriptionError("subscribeSchedules", err);
+      onError?.(err);
+    });
   });
   return () => unsubs.forEach((unsub) => unsub());
 }
@@ -91,12 +95,16 @@ async function fetchClientMonths(year: number, month: number, clientIds: string[
   }));
 }
 
+/**
+ * `onError`는 서버 요청과 그 폴백(원본 구독)이 **모두** 실패했을 때만 부른다 — 화면이 로딩을 풀게.
+ */
 export function subscribeClientMonthSchedules(
   year: number,
   month: number,
   clientIds: string[],
   user: AppUser,
   cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   if (clientIds.length === 0) {
     cb([]);
@@ -136,7 +144,7 @@ export function subscribeClientMonthSchedules(
       cb(sortSchedules([...held.values()].flatMap((entry) => entry.schedules)));
       return;
     }
-    fallback ??= subscribeSchedulesForClients(previousDate(from), nextDate(to), clientIds, cb);
+    fallback ??= subscribeSchedulesForClients(previousDate(from), nextDate(to), clientIds, cb, onError);
   };
 
   const emit = () => {
@@ -266,6 +274,7 @@ export function subscribeClientRangeSchedules(
   clientIds: string[],
   user: AppUser,
   cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   if (clientIds.length === 0) {
     cb([]);
@@ -282,6 +291,6 @@ export function subscribeClientRangeSchedules(
       if (schedule.date >= startDate && schedule.date <= endDate) byId.set(schedule.id, schedule);
     }
     cb(sortSchedules([...byId.values()]));
-  }));
+  }, onError));
   return () => unsubs.forEach((unsub) => unsub());
 }

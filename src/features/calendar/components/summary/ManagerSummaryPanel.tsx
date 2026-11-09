@@ -24,8 +24,14 @@ function hasVoucherNotes(row: ServiceRow): boolean {
   return row.extendedDeduction > 0 || row.holidayBonusHours > 0 || row.carryoverHours > 0 || row.복지부Base > 0;
 }
 
-export function ManagerSummaryPanel({ schedules, clients, year, month, historicalSchedules, historicalLoadFailed = false, holidays, workers, onClose }: Props) {
+export function ManagerSummaryPanel({
+  schedules, clients, year, month, historicalSchedules, historicalLoadFailed = false, historicalUnavailable = false,
+  holidays, workers, onClose,
+}: Props) {
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
+  // 지난 달 사용량이 없다 — 불러오지 못했거나(오류) 이 역할이 받지 않는다(주거코치). 어느 쪽이든
+  // 이력으로 계산하는 이월·연간 누적은 부풀거나 모자라므로 숨긴다.
+  const historyMissing = historicalLoadFailed || historicalUnavailable;
 
   // 지원인력 memo(홈 "담당 지원인력" 카드와 동일한 자유 메모) — workerId로 조회.
   const workerMemoById = useMemo(() => {
@@ -130,6 +136,13 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
             알려주세요.
           </p>
         )}
+        {/* 주거코치는 이월 이력을 받지 않는다(서버가 admin·staff에게만 준다, A3-003) — 오류가 아니라 안내다. */}
+        {!historicalLoadFailed && historicalUnavailable && (
+          <p className="rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
+            이월·연간 누적은 관리자·사회복지사 화면에서 계산합니다. 아래 배정·잔여에는 지난 달 사용량이
+            반영되지 않아 실제와 다를 수 있습니다.
+          </p>
+        )}
 
         {summaries.length === 0 && (
           <p className="text-xs text-muted-foreground text-center py-8">이번 달 근무 기록이 없습니다.</p>
@@ -194,25 +207,25 @@ export function ManagerSummaryPanel({ schedules, clients, year, month, historica
                     )}
 
                     {/* 활동지원 이월 — 이력 조회가 실패하면 값이 부풀어 오르므로 숨긴다. */}
-                    {service === "활동지원" && !historicalLoadFailed && carryoverHours > 0 && (
+                    {service === "활동지원" && !historyMissing && carryoverHours > 0 && (
                       <p className="text-xs text-blue-500 mt-0.5">
                         복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h 포함
                         <InfoTip termKey="이월" className="ml-1" />
                       </p>
                     )}
-                    {service === "활동지원" && !historicalLoadFailed && 복지부Base > 0 && nextCarryover > 0 && (
+                    {service === "활동지원" && !historyMissing && 복지부Base > 0 && nextCarryover > 0 && (
                       <p className="text-xs text-indigo-400 mt-0.5">
                         다음달 이월 예상: {fmt(nextCarryover)}h
                       </p>
                     )}
-                    {service === "활동지원" && !historicalLoadFailed && 복지부Base > 0 && nextCarryover === 0 && (
+                    {service === "활동지원" && !historyMissing && 복지부Base > 0 && nextCarryover === 0 && (
                       <p className="text-xs text-muted-foreground mt-0.5">
                         다음달 이월 예상: 없음
                       </p>
                     )}
 
-                    {/* 돌봄코치 연간 */}
-                    {annualStats !== undefined && (
+                    {/* 돌봄코치 연간 — 지난 달 사용량이 없으면 이번 달만 더한 값이라 숨긴다. */}
+                    {annualStats !== undefined && !historyMissing && (
                       <p className="text-xs text-muted-foreground mt-0.5">
                         연간 사용: {fmt(annualStats.usedSoFar)}h / {fmt(annualStats.annualLimit)}h
                         {annualStats.remainingAnnual < 0 && (

@@ -794,6 +794,33 @@ describe("read-only roles and audit boundary", () => {
     )));
   });
 
+  // 홈(오늘~7일) 근무 구독의 축(A6-004). 주거코치+지원인력 겸직은 schedules를 worker 분기로만 읽는다 —
+  // workerId 조건 없는 `clientId in …`은 담당 대상자에 남의 근무가 한 건만 있어도 쿼리 전체가 거부되고,
+  // `subscribeSchedulesByDateRangeForUser`가 고르는 본인 workerId 축은 통과해야 한다.
+  it("lets a coach+worker read home schedules only on the own-worker axis", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "clients", "cw-client"), {
+        name: "CW", assignedStaffIds: ["coach-worker-1", "worker-2"], isActive: true,
+      });
+      await setDoc(doc(db, "schedules", "cw-own"), scheduleFor("cw-client", "coach-worker-1"));
+      await setDoc(doc(db, "schedules", "cw-other"), scheduleFor("cw-client", "worker-2"));
+    });
+    const coachWorkerDb = getTestEnv().authenticatedContext("coach-worker-1").firestore();
+    const homeRange = [where("date", ">=", "2026-06-01"), where("date", "<=", "2026-06-08"), orderBy("date"), orderBy("startTime")];
+    await assertFails(getDocs(query(
+      collection(coachWorkerDb, "schedules"),
+      where("clientId", "in", ["cw-client"]),
+      ...homeRange,
+    )));
+    await assertSucceeds(getDocs(query(
+      collection(coachWorkerDb, "schedules"),
+      where("workerId", "==", "coach-worker-1"),
+      where("clientId", "in", ["cw-client"]),
+      ...homeRange,
+    )));
+  });
+
   it("denies coach writing a house coach shift", async () => {
     const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
     await assertFails(addDoc(collection(coachDb, "houseCoachShifts"), shiftFor()));

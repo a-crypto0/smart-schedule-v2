@@ -21,7 +21,7 @@ import type { Client, Worker, AppUser, UserRole } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
-export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
+export function subscribeClients(cb: (clients: Client[]) => void, onError?: (error: unknown) => void): Unsubscribe {
   const q = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", true));
   return onSnapshot(q,
     (snap) => {
@@ -30,7 +30,10 @@ export function subscribeClients(cb: (clients: Client[]) => void): Unsubscribe {
         .sort((a, b) => a.name.localeCompare(b.name, "ko"));
       cb(clients);
     },
-    (err) => notifySubscriptionError("subscribeClients", err)
+    (err) => {
+      notifySubscriptionError("subscribeClients", err);
+      onError?.(err);
+    },
   );
 }
 
@@ -59,7 +62,16 @@ export function subscribeInactiveClients(cb: (clients: Client[]) => void): Unsub
  * 합친다. 스냅샷이 올 때마다 **그 축의 배열만** 갈아끼우고 전체를 다시 합쳐 내보낸다.
  * 한 축이 실패해도 나머지는 보이게 부분 결과를 그대로 내보낸다(아무것도 안 보이는 것보다 낫다).
  */
-function subscribeScopedClients(user: AppUser, cb: (clients: Client[]) => void, label: string): Unsubscribe {
+function subscribeScopedClients(
+  user: AppUser,
+  cb: (clients: Client[]) => void,
+  label: string,
+  onError?: (error: unknown) => void,
+): Unsubscribe {
+  const fail = (err: unknown) => {
+    notifySubscriptionError(label, err);
+    onError?.(err);
+  };
   const teams = user.teams ?? [];
   const mapClients = (snap: { docs: Array<{ id: string; data: () => unknown }> }): Client[] =>
     snap.docs.map((d) => ({ id: d.id, ...(d.data() as object) } as Client));
@@ -74,7 +86,7 @@ function subscribeScopedClients(user: AppUser, cb: (clients: Client[]) => void, 
   if (!hasRole(user, "staff") || teams.length === 0) {
     return onSnapshot(assignedQuery,
       (snap) => cb(mergeClientSources([mapClients(snap)])),
-      (err) => notifySubscriptionError(label, err),
+      fail,
     );
   }
 
@@ -95,7 +107,7 @@ function subscribeScopedClients(user: AppUser, cb: (clients: Client[]) => void, 
       sources[index] = mapClients(snap);
       cb(mergeClientSources(sources));
     },
-    (err) => notifySubscriptionError(label, err),
+    fail,
   ));
   return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
 }
@@ -118,7 +130,12 @@ export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Clie
   return subscribeClients(cb);
 }
 
-export function subscribeDashboardClientsForUser(user: AppUser | null, cb: (clients: Client[]) => void): Unsubscribe {
+/** 홈 대상자 구독. `onError`는 구독이 거부·실패했을 때 — 화면이 로딩을 풀고 안내하게 한다. */
+export function subscribeDashboardClientsForUser(
+  user: AppUser | null,
+  cb: (clients: Client[]) => void,
+  onError?: (error: unknown) => void,
+): Unsubscribe {
   if (!user) {
     cb([]);
     return () => {};
@@ -130,9 +147,9 @@ export function subscribeDashboardClientsForUser(user: AppUser | null, cb: (clie
   }
   // 전체 조회 권한(admin)이 없으면 스코프 제한 — 사회복지사는 팀(설정 시)·담당, 지원인력은 담당.
   if (!canReadAllClients(user)) {
-    return subscribeScopedClients(user, cb, "subscribeDashboardClientsForUser");
+    return subscribeScopedClients(user, cb, "subscribeDashboardClientsForUser", onError);
   }
-  return subscribeClients(cb);
+  return subscribeClients(cb, onError);
 }
 
 async function requestJson(path: string, init: RequestInit): Promise<Response> {

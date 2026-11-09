@@ -17,7 +17,7 @@ import { fetchMonthlyUsage } from "@/services/monthly-usage.service";
 import { describeOperationError } from "@/utils/operationError";
 import toast from "react-hot-toast";
 import { filterMonthlyUsageBefore, monthlyUsageToSchedules } from "@/domain/schedule/monthlyUsage";
-import { hasAnyRole, hasRole, isCenterViewer, isCoachOnlyUser } from "@/domain/access/roles";
+import { canEditScheduling, hasAnyRole, hasRole, isCenterViewer, isCoachOnlyUser } from "@/domain/access/roles";
 import {
   readHistoricalScheduleCache,
   SCHEDULE_HISTORY_INVALIDATED_EVENT,
@@ -56,6 +56,10 @@ export function useCalendarData(
   const [activePatterns, setActivePatterns] = useState<Pattern[]>([]);
   const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
   const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
+  // 이월 이력(`/api/reports/monthly-usage`)은 근무를 짜는 사람(admin·staff)만 받는다 — 서버 라우트와
+  // **같은 술어**다. 주거코치·지원인력은 요청하지 않는다: 예전에는 현황을 열 때마다 403과
+  // '지난 근무를 불러오지 못해…' 토스트를 봤다(A3-003). 이 값이 false면 소비처가 이월을 숨긴다.
+  const historicalAvailable = canEditScheduling(user);
   // 이월 이력 조회가 실패했는지. ⚠️ 실패를 빈 배열로 두면 이월이 **부풀어 오른다** —
   // 과거 월 사용량이 0으로 잡혀 월 배정이 그대로 잔여로 누적되기 때문이다
   // (복지부 180h·8월 시작이면 10월 이월이 360h로 나온다). 숫자를 조용히 틀리게
@@ -176,8 +180,8 @@ export function useCalendarData(
   //  요약은 (대상자 × 서비스 × 월) 합계라 carryover 계산 결과는 동일하다 —
   //  monthlyUsage.test.ts가 원본 대비 동일성을 고정한다.)
   useEffect(() => {
-    if (!user || !loadHistorical) {
-      // 소비처(현황·바우처 제안)가 닫혀 있으면 아예 읽지 않는다.
+    if (!user || !loadHistorical || !historicalAvailable) {
+      // 소비처(현황·바우처 제안)가 닫혀 있거나 이 역할이 받지 않으면 아예 읽지 않는다.
       if (!user) setHistoricalSchedules([]);
       return;
     }
@@ -216,7 +220,7 @@ export function useCalendarData(
         setHistoricalLoadFailed(true);
       });
     return () => { cancelled = true; };
-  }, [year, month, historicalLoadedFor, user, loadHistorical]);
+  }, [year, month, historicalLoadedFor, user, loadHistorical, historicalAvailable]);
 
   return {
     schedules,
@@ -233,8 +237,10 @@ export function useCalendarData(
     activePatterns,
     schedulesLoaded,
     historicalSchedules,
-    historicalLoading: !!user && loadHistorical && historicalLoadedFor !== historicalCacheKey(user, year, month),
+    historicalLoading: !!user && loadHistorical && historicalAvailable && historicalLoadedFor !== historicalCacheKey(user, year, month),
     historicalLoadFailed,
+    /** 이 역할은 이월 이력을 받지 않는다(주거코치·지원인력) — 실패가 아니므로 오류로 알리지 않는다. */
+    historicalUnavailable: !historicalAvailable,
     visibleClientScope,
   };
 }

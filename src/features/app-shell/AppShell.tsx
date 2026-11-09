@@ -13,7 +13,7 @@ import { Modal } from "@/components/ui/Modal";
 import { HELP_HREF, PracticeCoach } from "@/features/help/PracticeCoach";
 import { buildNavigation, describeCurrentPage, isNavigationActive, type AppNavigationIcon } from "@/features/app-shell/navigation";
 import { SettingsIcon } from "@/features/settings/SettingsIcon";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, type AuthProfileError } from "@/lib/auth-context";
 
 function BrandMark() {
   return (
@@ -50,8 +50,52 @@ function AppShellLoading() {
   );
 }
 
+/**
+ * 세션은 있는데 사용자 문서를 못 읽은 상태(A4-001). 로그인 화면으로 보내면 같은 uid의 재로그인에
+ * 리스너가 다시 불리지 않아 /login ↔ /dashboard를 오가거나 이유 없이 폼만 보인다 — 그래서 여기서
+ * 이유를 말하고 '다시 시도'(같은 세션에서 다시 읽기)와 '로그아웃'(→ 로그인 화면) 두 길을 준다.
+ */
+function AppShellAuthError({ reason, onRetry, onLogout }: {
+  reason: AuthProfileError;
+  onRetry: () => Promise<void>;
+  onLogout: () => Promise<void>;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const missing = reason === "profile-missing";
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await onRetry();
+    } finally {
+      setRetrying(false);
+    }
+  };
+  return (
+    <div className="grid min-h-screen place-items-center bg-background px-4">
+      <div role="alert" className="w-full max-w-sm rounded-3xl border border-border/70 bg-card px-6 py-7 text-center shadow-sm">
+        <h1 className="text-lg font-bold text-foreground">
+          {missing ? "계정 정보를 찾을 수 없습니다" : "계정 정보를 불러오지 못했습니다"}
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          {missing
+            ? "로그인은 됐지만 이 계정의 사용자 정보가 없습니다. 센터 관리자에게 문의해 주세요."
+            : "인터넷 연결을 확인한 뒤 다시 시도해 주세요. 계속 안 되면 로그아웃했다가 다시 로그인해 주세요."}
+        </p>
+        <div className="mt-5 flex flex-col gap-2">
+          <Button className="h-11" onClick={() => void retry()} disabled={retrying}>
+            {retrying ? "다시 불러오는 중…" : "다시 시도"}
+          </Button>
+          <Button variant="secondary" className="h-11" onClick={() => void onLogout()}>
+            로그아웃하고 다시 로그인
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, loading, logout, isAdmin, isStaff } = useAuth();
+  const { user, loading, authError, logout, retryProfile, isAdmin, isStaff } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -61,11 +105,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (loading) return;
     if (!user) {
-      router.replace("/login");
+      // 사용자 문서를 못 읽은 세션은 로그인 화면으로 보내지 않는다 — 아래 오류 화면이 길을 준다(A4-001).
+      if (!authError) router.replace("/login");
       return;
     }
     if (user.mustChangePassword) router.replace("/change-password");
-  }, [loading, router, user]);
+  }, [authError, loading, router, user]);
 
   useEffect(() => {
     setSidebarCollapsed(window.localStorage.getItem("smart-schedule:sidebar-collapsed") === "true");
@@ -79,6 +124,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   };
 
+  if (!loading && !user && authError) {
+    return <AppShellAuthError reason={authError} onRetry={retryProfile} onLogout={logout} />;
+  }
   if (loading || !user || user.mustChangePassword) return <AppShellLoading />;
 
   const navigation = buildNavigation({ canManage, admin: isAdmin() });

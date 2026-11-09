@@ -2,13 +2,28 @@
 "use client";
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth-context";
+import { AuthProfileLoadError, useAuth } from "@/lib/auth-context";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 
 interface FieldErrors {
   loginId?: string;
   password?: string;
   form?: string;
+}
+
+const DISABLED_MESSAGE = "아직 관리자 승인이 완료되지 않았거나 사용이 중지된 계정입니다. 승인이 완료되면 같은 아이디로 바로 로그인할 수 있습니다. 궁금하시면 센터 관리자에게 문의해주세요.";
+
+function loginErrorMessage(err: unknown): string {
+  // 비밀번호는 맞았는데 사용자 문서로 로그인 상태를 확정하지 못했다(A4-001) — 이동하지 않고 이유를 보인다.
+  if (err instanceof AuthProfileLoadError) {
+    if (err.reason === "inactive") return DISABLED_MESSAGE;
+    if (err.reason === "profile-missing") return "계정 정보를 찾을 수 없습니다. 센터 관리자에게 문의해주세요.";
+    return "계정 정보를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 로그인해주세요.";
+  }
+  // 회원가입 승인 전(또는 관리자가 비활성화한) 계정은 Auth가 disabled 상태다.
+  const code = (err as { code?: string } | null)?.code;
+  if (code === "auth/user-disabled") return DISABLED_MESSAGE;
+  return "아이디 또는 비밀번호가 올바르지 않습니다. 아이디는 영문과 숫자로만 되어 있습니다.";
 }
 
 export function LoginPage() {
@@ -38,13 +53,7 @@ export function LoginPage() {
       await login(loginId, password);
       router.replace("/dashboard");
     } catch (err) {
-      // 회원가입 승인 전(또는 관리자가 비활성화한) 계정은 Auth가 disabled 상태다.
-      const code = (err as { code?: string } | null)?.code;
-      setErrors({
-        form: code === "auth/user-disabled"
-          ? "아직 관리자 승인이 완료되지 않았거나 사용이 중지된 계정입니다. 승인이 완료되면 같은 아이디로 바로 로그인할 수 있습니다. 궁금하시면 센터 관리자에게 문의해주세요."
-          : "아이디 또는 비밀번호가 올바르지 않습니다. 아이디는 영문과 숫자로만 되어 있습니다.",
-      });
+      setErrors({ form: loginErrorMessage(err) });
     } finally {
       setLoading(false);
     }

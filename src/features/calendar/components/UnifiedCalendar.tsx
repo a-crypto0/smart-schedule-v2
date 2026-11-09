@@ -117,7 +117,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
   // 데이터 구독 계층(월 데이터·디렉터리·공휴일·패턴·이월 히스토리)은 훅으로 분리
   const {
     schedules, todos, coachShifts, coachConfig, clients, workers, coaches, searchClients,
-    holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules, historicalLoading, historicalLoadFailed,
+    holidays, holidaySet, activePatterns, schedulesLoaded, historicalSchedules, historicalLoading, historicalLoadFailed, historicalUnavailable,
   } = useCalendarData(
     user, year, month, selectedClientIds,
     // 이월 히스토리·주거코치 근무는 소비처(현황·바우처·패턴 적용 / 코치 레이어)가 열렸을 때만 읽는다.
@@ -552,7 +552,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
         year={year}
         month={month}
         historicalSchedules={historicalSchedules}
-        historicalLoadFailed={historicalLoadFailed}
+        historicalLoadFailed={historicalLoadFailed} historicalUnavailable={historicalUnavailable}
         holidays={holidays}
         workers={workers}
         onClose={() => setSummaryPanelOpen(false)}

@@ -5,6 +5,16 @@
 // UnifiedCalendar 분해(Phase 3) 중 렌더·뷰 전환·툴바 배선이 깨지지 않는지 지킨다.
 // 실행: npm run test:e2e:emulator (auth+firestore 에뮬레이터 + 시드 후 구동).
 const { test, expect } = require("@playwright/test");
+const { getApps, initializeApp } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
+const { getFirestore } = require("firebase-admin/firestore");
+
+// 테스트 중에 사용자 문서를 지우고 만드는 시나리오용 — emulators:exec가 넘겨준
+// FIRESTORE_EMULATOR_HOST·FIREBASE_AUTH_EMULATOR_HOST로 같은 에뮬레이터에 붙는다.
+function emulatorAdmin() {
+  if (!getApps().length) initializeApp({ projectId: process.env.GCLOUD_PROJECT || "demo-e2e" });
+  return { auth: getAuth(), db: getFirestore() };
+}
 
 // 값이 붙을 때까지 채운다 — Next 하이드레이션 전에 채우면 controlled input이 초기화되므로 재시도.
 async function fillStable(locator, value) {
@@ -359,6 +369,125 @@ test("사용 설명서에서 따라 하기를 시작하면 단계 창이 근무�
   // 다른 화면으로 가도, 새로 고쳐도 이어진다.
   await page.reload({ waitUntil: "load" });
   await expect(coach.getByText("따라 하기 · 1/8단계")).toBeVisible();
+  await coach.getByRole("button", { name: "그만하기" }).click();
+  await expect(coach).toBeHidden();
+  await expectNoAppError(page);
+});
+
+// ── 막다른 화면(2-4): 역할 조합마다 쓸 수 있는 화면이나 분명한 안내에 닿는다 ─────────────
+// 계정은 scripts/seed-e2e.js가 만든다 — coach(주거코치 전용), coachworker(주거코치+지원인력),
+// relogin(사용자 문서 없음).
+
+/** 현황을 열 때 이월 요청이 나가는지 — 나가면 주거코치·지원인력은 403과 오류 토스트를 본다(A3-003). */
+async function openSummaryCatchingUsageRequest(page) {
+  const usage = page.waitForRequest((request) => request.url().includes("/api/reports/monthly-usage"), { timeout: 5_000 })
+    .then(() => "requested", () => "none");
+  await page.getByRole("button", { name: "현황", exact: true }).click();
+  return usage;
+}
+
+test("주거코치+지원인력 겸직의 홈은 로딩에서 끝나고 본인 근무만 보인다", async ({ page }) => {
+  // 담당 대상자에 다른 지원인력의 근무가 있다 — 근무 구독에 workerId 조건이 없으면 rules가 쿼리 전체를
+  // 거부해 홈이 스켈레톤에서 끝나지 않았다(A6-004).
+  await login(page, "coachworker");
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+  await expect(page.getByText("겸직코치 · 06:00~07:00")).toBeVisible();
+  await expect(page.getByText("인력 · 07:30~08:30")).toHaveCount(0);
+  await expect(page.getByText("일부 정보를 불러오지 못했습니다", { exact: false })).toHaveCount(0);
+  await expectNoAppError(page);
+});
+
+test("주거코치 홈은 대상자 배정 요청 대신 오늘 내 주거코치 근무를 보인다", async ({ page }) => {
+  await login(page, "coach");
+  await expect(page.getByRole("heading", { name: "오늘 내 주거코치 근무" })).toBeVisible();
+  await expect(page.getByText("09:00 ~ 18:00")).toBeVisible();
+  await expect(page.getByText(/대상자 배정을 요청/)).toHaveCount(0);
+  await expect(page.getByText("오늘 예정된 일정이 없습니다")).toHaveCount(0);
+  await expectNoAppError(page);
+});
+
+for (const loginId of ["coach", "coachworker"]) {
+  test(`${loginId} — 근무표 현황을 열어도 이월 요청(403)이 나가지 않는다`, async ({ page }) => {
+    await login(page, loginId);
+    await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+    expect(await openSummaryCatchingUsageRequest(page)).toBe("none");
+    await expect(page.getByText(/이월·연간 누적은 관리자·사회복지사 화면에서 계산합니다/)).toBeVisible();
+    await expect(page.getByText(/지난 근무를 불러오지 못해/)).toHaveCount(0);
+    await expectNoAppError(page);
+  });
+}
+
+test("사용자 문서를 못 읽어도 막다른 화면이 없다 — 이유 안내, 같은 계정 재로그인, 다시 시도, 로그아웃", async ({ page }) => {
+  const { auth, db } = emulatorAdmin();
+  const profile = db.collection("users").doc((await auth.getUserByEmail("relogin@center.local")).uid);
+  const profileData = {
+    loginId: "relogin", name: "재로그인", role: "worker", roles: ["worker"],
+    email: "relogin@center.local", isActive: true, createdAt: new Date().toISOString(),
+  };
+  await profile.delete();
+
+  // ① 비밀번호는 맞지만 사용자 문서가 없다 — 로그인 화면에 머물며 이유를 보인다(왕복 없음).
+  await page.goto("/login", { waitUntil: "load" });
+  await page.reload({ waitUntil: "load" });
+  await fillStable(page.getByLabel("아이디", { exact: true }), "relogin");
+  await fillStable(page.getByLabel("비밀번호", { exact: true }), "test1234");
+  await page.getByRole("button", { name: "로그인" }).click();
+  // (Next의 경로 안내 영역도 role=alert라 문구로 고른다.)
+  await expect(page.getByRole("alert").filter({ hasText: "계정 정보를 찾을 수 없습니다" })).toBeVisible();
+  await expect(page).toHaveURL(/\/login/);
+
+  // ② 문서가 생긴 뒤 **같은 계정**으로 다시 로그인한다. 세션이 살아 있는 같은 uid라 Firebase가
+  //    onAuthStateChanged를 다시 부르지 않는다 — 예전에는 여기서 /login ↔ /dashboard를 오갔다(A4-001).
+  await profile.set(profileData);
+  await page.getByRole("button", { name: "로그인" }).click();
+  await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+
+  // ③ 세션이 살아 있는 채 문서를 못 읽으면 로그인 화면으로 보내지 않고 이유와 '다시 시도'를 준다.
+  await profile.delete();
+  await page.reload({ waitUntil: "load" });
+  await expect(page.getByRole("alert").filter({ hasText: "계정 정보를 찾을 수 없습니다" })).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await profile.set(profileData);
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+
+  // ④ '로그아웃하고 다시 로그인'은 로그인 화면으로 간다.
+  await profile.delete();
+  await page.reload({ waitUntil: "load" });
+  await page.getByRole("button", { name: "로그아웃하고 다시 로그인" }).click();
+  await page.waitForURL(/\/login/);
+  await expect(page.getByRole("button", { name: "로그인" })).toBeVisible();
+});
+
+test("휴대폰에서 따라 하기 창이 근무표 ‘더보기’와 머리줄 ‘가+’를 가리지 않는다", async ({ page }) => {
+  // 휴대폰 연습(근무표 읽기)이 바로 이 두 단추를 누르라고 한다. 창이 머리줄 바로 밑에 뜨면 접은 알약까지
+  // 그 자리를 덮어 클릭이 창에 가로채였다(A6-009). Playwright의 click은 덮인 단추를 누르지 못한다.
+  await login(page, "staff");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/help", { waitUntil: "domcontentloaded" });
+  await page.locator("#lesson-read-schedule").getByRole("button", { name: "따라 하기 시작" }).click();
+  await page.waitForURL(/\/calendar/);
+  const coach = page.getByRole("region", { name: "따라 하기: 근무표 읽기" });
+  await expect(coach).toBeVisible();
+
+  const moreMenu = async () => {
+    await page.getByRole("button", { name: "더보기" }).click({ timeout: 5_000 });
+    await expect(page.getByRole("menuitem", { name: "오늘로" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem", { name: "오늘로" })).toHaveCount(0);
+  };
+  await moreMenu(); // 창을 펼친 채로
+  await coach.getByRole("button", { name: "따라 하기 작게 접기" }).click();
+  await moreMenu(); // 접은 알약으로
+
+  await page.getByRole("button", { name: "화면 글자 크기 설정" }).click({ timeout: 5_000 });
+  const larger = page.getByRole("dialog", { name: "화면 글자 크기" }).getByRole("button", { name: "가 크게", exact: true });
+  await larger.click({ timeout: 5_000 });
+  await expect(larger).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("dialog", { name: "화면 글자 크기" }).getByRole("button", { name: "가 보통", exact: true }).click();
+
+  await page.getByRole("button", { name: /따라 하기 펼치기/ }).click();
   await coach.getByRole("button", { name: "그만하기" }).click();
   await expect(coach).toBeHidden();
   await expectNoAppError(page);

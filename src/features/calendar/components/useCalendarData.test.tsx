@@ -7,7 +7,7 @@
 // 그리지 않는다(`useCalendarViewModel`의 `filteredSchedules`) — 관리자 기준 한 번에
 // ≈6,000건을 읽고 통째로 버렸다. 주거코치 근무도 레이어가 꺼져 있는데 항상 읽었다.
 // 화면에 안 그리는 것을 다시 읽기 시작하면 여기서 실패한다.
-import { render } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser, Client } from "@/types";
 
@@ -16,6 +16,7 @@ const calls = vi.hoisted(() => ({
   todos: [] as Array<string[] | null>,
   coachShifts: 0,
   workers: 0,
+  monthlyUsage: 0,
 }));
 
 vi.mock("@/services/schedule.service", () => ({
@@ -43,9 +44,12 @@ vi.mock("@/services/holiday.service", () => ({
 vi.mock("@/services/pattern.service", () => ({ subscribeActivePatterns: () => () => {} }));
 // 주거코치 대상자 검색은 서버 경계를 타므로 여기서는 호출 여부만 막아 둔다.
 vi.mock("@/services/client-search.service", () => ({ searchClients: async () => [] }));
-vi.mock("@/services/monthly-usage.service", () => ({ fetchMonthlyUsage: async () => [] }));
+vi.mock("@/services/monthly-usage.service", () => ({
+  fetchMonthlyUsage: async () => { calls.monthlyUsage += 1; return []; },
+}));
+const toastError = vi.hoisted(() => vi.fn());
 vi.mock("react-hot-toast", () => ({
-  default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+  default: Object.assign(vi.fn(), { success: vi.fn(), error: toastError }),
 }));
 
 import { useCalendarData } from "@/features/calendar/components/useCalendarData";
@@ -58,6 +62,8 @@ const CLIENTS = [
 const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"], isActive: true } as AppUser;
 const STAFF = { uid: "staff-1", role: "staff", roles: ["staff"], isActive: true } as AppUser;
 const WORKER = { uid: "worker-1", role: "worker", roles: ["worker"], isActive: true } as AppUser;
+const COACH = { uid: "coach-1", role: "coach", roles: ["coach"], isActive: true } as AppUser;
+const COACH_WORKER = { uid: "cw-1", role: "coach", roles: ["coach", "worker"], isActive: true } as AppUser;
 
 function Harness({ user, selected, coachLayerOn }: {
   user: AppUser; selected: string[]; coachLayerOn: boolean;
@@ -76,6 +82,7 @@ describe("useCalendarData 읽기 예산", () => {
     calls.todos = [];
     calls.coachShifts = 0;
     calls.workers = 0;
+    calls.monthlyUsage = 0;
   });
 
   it("대상자를 고르기 전에는 근무·할일을 무스코프로 읽지 않는다", () => {
@@ -114,5 +121,38 @@ describe("useCalendarData 읽기 예산", () => {
   it("레이어를 켜면 주거코치 근무를 읽는다", () => {
     mount(ADMIN, ["c1"], true);
     expect(calls.coachShifts).toBe(1);
+  });
+});
+
+describe("useCalendarData 이월 이력 — 서버와 같은 술어로만 요청한다(A3-003)", () => {
+  beforeEach(() => {
+    calls.monthlyUsage = 0;
+    toastError.mockReset();
+    sessionStorage.clear();
+  });
+
+  // 현황 패널을 연 상태(loadHistorical = true).
+  const open = (user: AppUser) => renderHook(() => useCalendarData(user, 2026, 11, [], true, false));
+
+  it.each<[string, AppUser]>([
+    ["지원인력", WORKER],
+    ["주거코치", COACH],
+    ["주거코치+지원인력", COACH_WORKER],
+  ])("%s는 현황을 열어도 요청하지 않는다 — 403 토스트 없이, 이력 없음으로 표시", async (_label, user) => {
+    const { result } = open(user);
+    await act(async () => {});
+    expect(calls.monthlyUsage).toBe(0);
+    expect(toastError).not.toHaveBeenCalled();
+    expect(result.current.historicalUnavailable).toBe(true);
+    expect(result.current.historicalLoading).toBe(false);
+    expect(result.current.historicalLoadFailed).toBe(false);
+  });
+
+  it("사회복지사는 현황을 열면 요청한다", async () => {
+    const { result } = open(STAFF);
+    await act(async () => {});
+    expect(calls.monthlyUsage).toBe(1);
+    expect(result.current.historicalUnavailable).toBe(false);
+    expect(result.current.historicalLoading).toBe(false);
   });
 });

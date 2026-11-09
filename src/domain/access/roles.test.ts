@@ -12,6 +12,7 @@ import {
   isWorkerOnlyUser,
   normalizeRoles,
   primaryRole,
+  readsOwnSchedulesOnly,
 } from "@/domain/access/roles";
 
 type Bearer = { role?: UserRole; roles?: UserRole[] };
@@ -91,6 +92,18 @@ describe("capability helpers", () => {
     expect(isWorkerOnlyUser(staffWorker)).toBe(false);
     expect(isWorkerOnlyUser(null)).toBe(false);
     expect(isWorkerOnlyUser({})).toBe(false);
+  });
+
+  it("reads schedules on the own-worker axis unless admin/staff (rules의 worker 분기만 남는 사용자)", () => {
+    // 주거코치는 schedules를 읽지 못하므로 코치를 겸해도 본인 근무 축이다 — isWorkerOnlyUser와 다르다(A6-004).
+    expect(readsOwnSchedulesOnly(coachWorker)).toBe(true);
+    expect(readsOwnSchedulesOnly(legacyWorker)).toBe(true);
+    expect(readsOwnSchedulesOnly(staffWorker)).toBe(false);
+    expect(readsOwnSchedulesOnly({ role: "admin", roles: ["admin", "worker"] })).toBe(false);
+    // worker가 없으면 직접 읽을 근무가 없다(주거코치 전용은 서버 경계로만 본다).
+    expect(readsOwnSchedulesOnly(pureCoach)).toBe(false);
+    expect(readsOwnSchedulesOnly(pureStaff)).toBe(false);
+    expect(readsOwnSchedulesOnly(null)).toBe(false);
   });
 
   it("lets staff manage only worker-only accounts (겸직 탈취 방지)", () => {

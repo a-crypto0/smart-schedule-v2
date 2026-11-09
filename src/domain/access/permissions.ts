@@ -150,8 +150,8 @@ export function clientScopeKey(clientScope: string[] | null): string {
 /**
  * 이월 계산용 과거 사용량(`/api/reports/monthly-usage`) 세션 캐시 키.
  *
- * 응답 범위는 **역할이 정한다** — 서버가 admin·coach에겐 전체, staff에겐 담당 대상자만
- * 돌려준다(달력 대상자 필터는 요청에 들어가지도 않는다). 그래서 키에 달력 선택을 넣으면
+ * 응답 범위는 **역할이 정한다** — 서버가 admin에겐 전체, staff에겐 담당 ∪ 팀 대상자만
+ * 돌려준다(주거코치·지원인력은 받지 않는다. 달력 대상자 필터는 요청에 들어가지도 않는다). 그래서 키에 달력 선택을 넣으면
  * 내용이 똑같은 응답을 대상자를 고를 때마다 다시 받게 된다 — 스코프를 키에서 뺀다.
  */
 export function historicalCacheKey(user: AppUser, year: number, month: number): string {

@@ -92,6 +92,52 @@ async function main() {
     updatedAt: now,
   });
 
+  // ── 역할 조합별 홈·현황(막다른 화면 2-4: A6-004·A6-005·A3-003·A4-001) ──
+  const ensureAuthUser = async (email) => {
+    try {
+      const existing = await auth.getUserByEmail(email);
+      await auth.updateUser(existing.uid, { password: "test1234", disabled: false });
+      return existing.uid;
+    } catch {
+      return (await auth.createUser({ email, password: "test1234", emailVerified: true })).uid;
+    }
+  };
+
+  // 주거코치 전용 — 대상자·근무·할일을 읽지 못한다. 홈은 오늘 내 주거코치 근무를 보여야 한다.
+  const coachUid = await ensureAuthUser("coach@center.local");
+  await db.collection("users").doc(coachUid).set({
+    loginId: "coach", name: "주거코치", role: "coach", roles: ["coach"],
+    email: "coach@center.local", isActive: true, createdAt: now,
+  });
+  await db.collection("houseCoachShifts").doc("coach-shift-e2e").set({
+    coachId: coachUid, coachName: "주거코치", date, dayType: "work", shiftCode: "D9",
+    startTime: "09:00", endTime: "18:00", isOvernightEnd: false, breakMinutes: 60, note: "",
+    createdBy: uid, updatedBy: uid, createdAt: now, updatedAt: now,
+  });
+
+  // 주거코치 + 지원인력 겸직 — 담당 대상자에 **다른 지원인력의 근무**가 있어야 한다. 홈 근무 구독이
+  // workerId 조건 없이 걸리면 rules가 그 한 건 때문에 쿼리 전체를 거부한다(A6-004).
+  const coachWorkerUid = await ensureAuthUser("coachworker@center.local");
+  await db.collection("users").doc(coachWorkerUid).set({
+    loginId: "coachworker", name: "겸직코치", role: "coach", roles: ["coach", "worker"],
+    email: "coachworker@center.local", isActive: true, createdAt: now,
+  });
+  await db.collection("clients").doc("client-coachworker-e2e").set({
+    name: "겸직담당대상자", assignedStaffIds: [coachWorkerUid, "worker-e2e"], isActive: true, createdAt: now,
+  });
+  // 시간은 다른 테스트의 근무 카드 선택자(09:00-12:00·10:00-18:00·13:00-15:00·19:00-21:00)와 겹치지 않게.
+  const coachWorkerShift = (id, workerId, workerName, startTime, endTime) => db.collection("schedules").doc(id).set({
+    date, clientId: "client-coachworker-e2e", clientName: "겸직담당대상자", service: "활동지원",
+    workerId, workerName, startTime, endTime, hours: 1, bonusHours: 0, note: "",
+    createdBy: uid, updatedBy: uid, createdAt: now, updatedAt: now,
+  });
+  await coachWorkerShift("schedule-coachworker-own-e2e", coachWorkerUid, "겸직코치", "06:00", "07:00");
+  await coachWorkerShift("schedule-coachworker-other-e2e", "worker-e2e", "인력", "07:30", "08:30");
+
+  // 사용자 문서가 **없는** 로그인 계정 — 로드 실패 뒤 재로그인 시나리오에서 테스트가 문서를 만들고 지운다.
+  const reloginUid = await ensureAuthUser("relogin@center.local");
+  await db.collection("users").doc(reloginUid).delete();
+
   console.log("[seed-e2e] admin uid =", uid, "staff uid =", staffUid);
 }
 

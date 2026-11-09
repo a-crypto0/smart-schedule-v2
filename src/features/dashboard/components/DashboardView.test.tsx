@@ -2,11 +2,13 @@
 // src/features/dashboard/components/DashboardView.test.tsx
 // 사회복지사 홈 "담당 지원인력" — admin·staff·coach를 겸한 계정은 서버가 소속·메모 편집과 비밀번호
 // 재설정을 403으로 막는다(A3-001·A3-055). 화면도 같은 술어로 편집 창을 열지 않아야 한다.
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import type { UserRole, Worker } from "@/types";
+// 주거코치 전용 홈 — 대상자 배정 요청 대신 오늘 내 주거코치 근무(A6-005).
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { HouseCoachShift, UserRole, Worker } from "@/types";
 
 const connectedWorkers = vi.hoisted(() => [] as Worker[]);
+const overrides = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 
 vi.mock("@/features/dashboard/useDashboardOverview", () => ({
   useDashboardOverview: () => ({
@@ -24,9 +26,13 @@ vi.mock("@/features/dashboard/useDashboardOverview", () => ({
     canWrite: true,
     isWorkerOnly: false,
     isStaffViewer: true,
+    isCoachOnly: false,
+    todayCoachShifts: [],
     nextShift: undefined,
     handleTodoToggle: vi.fn(),
+    loadFailed: false,
     isLoading: false,
+    ...overrides.value,
   }),
 }));
 // 이 테스트와 무관한 머리줄·안내 카드(인증·구독을 쓰는 것 포함)는 비운다.
@@ -45,6 +51,11 @@ import { DashboardView } from "./DashboardView";
 function worker(id: string, name: string, roles: UserRole[]): Worker {
   return { id, name, role: roles[0], roles, isActive: true, memo: `${name} 메모`, createdAt: "2026-01-01T00:00:00.000Z" };
 }
+
+afterEach(() => {
+  cleanup();
+  overrides.value = {};
+});
 
 describe("DashboardView — 담당 지원인력 카드(사회복지사)", () => {
   it("순수 지원인력 카드만 눌러서 소속·메모 편집 창을 연다(카드마다 판정)", () => {
@@ -70,5 +81,57 @@ describe("DashboardView — 담당 지원인력 카드(사회복지사)", () => 
     expect(screen.queryByRole("button", { name: /박센터/ })).toBeNull();
     fireEvent.click(screen.getByText("박센터"));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+function coachShift(over: Partial<HouseCoachShift>): HouseCoachShift {
+  return {
+    id: "h1", coachId: "coach-1", coachName: "코치", date: "2026-11-03", dayType: "work",
+    startTime: "20:00", endTime: "09:00", isOvernightEnd: true, shiftCode: "N10", note: "",
+    createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
+    ...over,
+  };
+}
+
+describe("DashboardView — 주거코치 전용 홈(A6-005)", () => {
+  const coachHome = { isStaffViewer: false, canWrite: false, isCoachOnly: true };
+
+  it("대상자 배정 요청 대신 오늘 내 주거코치 근무를 보인다", () => {
+    overrides.value = {
+      ...coachHome,
+      todayCoachShifts: [
+        coachShift({ id: "last-night", date: "2026-11-02", startTime: "20:00", endTime: "09:00" }),
+        coachShift({ id: "tonight" }),
+      ],
+    };
+    render(<DashboardView />);
+
+    expect(screen.getByRole("heading", { name: /오늘 내 주거코치 근무/ })).toBeTruthy();
+    expect(screen.getByText("어제 20:00 ~ 오늘 09:00")).toBeTruthy();
+    expect(screen.getByText("20:00 ~ 내일 09:00")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "근무표에서 이번 달 근무 보기" }).getAttribute("href")).toBe("/calendar");
+    // 주거코치에게 없는 절차·볼 수 없는 데이터는 꺼내지 않는다.
+    expect(screen.queryByText(/대상자 배정을 요청/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "담당 대상자" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /오늘의 일정/ })).toBeNull();
+  });
+
+  it("오늘 근무가 없으면 그렇게 말한다(일정·대상자 빈 상태가 아니라)", () => {
+    overrides.value = { ...coachHome, todayCoachShifts: [] };
+    render(<DashboardView />);
+
+    expect(screen.getByText("오늘 예정된 주거코치 근무가 없습니다")).toBeTruthy();
+    expect(screen.queryByText("오늘 예정된 일정이 없습니다")).toBeNull();
+    expect(screen.queryByText("담당 대상자가 없습니다")).toBeNull();
+  });
+});
+
+describe("DashboardView — 구독 실패(A6-004)", () => {
+  it("불러오지 못한 것이 있으면 로딩 대신 안내와 새로고침 단추를 보인다", () => {
+    overrides.value = { isStaffViewer: false, canWrite: false, loadFailed: true };
+    render(<DashboardView />);
+
+    expect(screen.getByRole("alert").textContent).toContain("일부 정보를 불러오지 못했습니다");
+    expect(screen.getByRole("button", { name: "새로고침" })).toBeTruthy();
   });
 });
