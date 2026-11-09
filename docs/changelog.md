@@ -7,6 +7,20 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-11-09 수정 로드맵 2순위 — 2-1 배포·운영 절차
+
+A1-004·A1-005·A1-006·A1-007·A7-001. 다음 배포 전에 필요한 묶음이다.
+
+- `release:verify`가 package.json에 없는 `migrate:type-a-bonus-cap`을 불러 늘 실패하던 단계와, `--yes`로 읽기 가드를 건너뛰던
+  레거시 마이그레이션 dry-run 3종을 뺐다(12단계). 단계 목록은 `scripts/release-verify-core.js`로 분리하고
+  `tests/scripts/releaseVerify.test.ts`가 npm 스크립트 존재·`--yes`·`migrate:*` 금지를 확인한다. 문서 4곳을 실제 단계로 맞췄다.
+- runbook 배포 순서를 인덱스(Ready 확인) → 앱 → rules로 나누고 두 제약이 반대인 이유를 적었다. Preview와 Production이
+  Firebase 프로젝트를 공유하는 동안 rules는 운영 승격 뒤에만 배포한다(리뷰에서 발견 — 스테이징 단계가 운영 rules를 먼저 바꾸고 있었다).
+  단계별 예상 읽기와 "태평양 자정 직후 실행"을 넣었다.
+- `measure:schedule-api`를 저장 경로(`readScopedSchedules`)와 같은 축·D±2일 창 count() 표본으로 다시 썼다. 저장 1건 단위로
+  P95 ≤ 60, 최악(돌봄코치 연간 포함) ≤ 500, 고정 읽기 10(인증 users·점검 플래그 포함). 늘 통과하던 "대표 일 읽기" 판정은 없앴다.
+- 데이터 초기화 화면에 Spark용 `npm run backup:export -- --yes` 안내(문서 `firestore-backup.md`의 설명이 사실이 됐다).
+
 ## 2026-11-03 종합 분석 수정 로드맵 1순위
 
 `docs/종합분석-2026-10-28/C2-설계도.md` §4의 1순위 7묶음을 고쳤다. 묶음마다 커밋을 나눴고, 코드 수정은 전부
