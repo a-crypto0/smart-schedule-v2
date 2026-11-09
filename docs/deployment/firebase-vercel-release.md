@@ -108,12 +108,14 @@ The official Cloud Firestore free quota for one eligible database is 50,000 docu
 | Writes/day | <= 14,000 |
 | Deletes/day | <= 14,000 |
 
-Schedule API mutation approval uses a stricter per-action threshold:
+Schedule API mutation approval uses a per-save threshold from `measure:schedule-api`. It counts (with `count()` only) the same axes the save path reads in `readScopedSchedules`: the same worker and the same client in the `[D-2, D+2]` window, one query per `in` chunk, the dual-role worker's house-coach shifts, and for 돌봄코치 the client's annual 돌봄코치 shifts. It samples the busiest workers and clients of the month (`--sample`, default 20 each) at dates five days apart. Constants and their reasons live in `scripts/schedule-api-load-core.js`.
 
 | Metric | Approval Threshold |
 | --- | ---: |
-| Single care-coach schedule mutation read candidates | <= 1,000 |
-| Representative daily read candidates from `measure:schedule-api` | <= 35,000 |
+| P95 reads of one non-돌봄코치 save (busiest sample) | <= 60 (2 x the 30 reads per save that `measure:read-budget` assumes) |
+| Worst single save, 돌봄코치 annual query included | <= 500 (1% of the 50,000 reads/day free quota) |
+
+The daily total is judged by `measure:read-budget`, not by this script. The earlier model added the whole organization's month of schedules to every save (≈6,000 at current size), so its single-mutation check (<= 1,000) always failed and its "representative daily" check (<= 35,000) always passed (종합분석 A7-001).
 
 Measure in a staging Firebase project with representative data:
 
@@ -147,16 +149,28 @@ The application deployment can use the sensitive Vercel runtime variable, but lo
 
 1. Configure Preview environment variables in Vercel using the contract above, including the browser cache policy.
 2. Select the Firebase target explicitly: `smart-schedule-v2`.
-3. Deploy the remediated Vercel Preview application and verify that `/api/schedules` has working Firebase Admin credentials.
-4. Only after the API-backed application is available against this Firebase target, deploy Firestore rules and indexes:
+3. Deploy in this order — **indexes → app → rules**:
+   1. Deploy the indexes and wait until every composite index shows `Ready` (Firebase Console › Firestore › Indexes, or `npx firebase-tools firestore:indexes --project smart-schedule-v2` plus the console state). Building can take minutes.
 
-```powershell
-npx firebase-tools deploy --only firestore:rules,firestore:indexes --project smart-schedule-v2
-```
+      ```powershell
+      npx firebase-tools deploy --only firestore:indexes --project smart-schedule-v2
+      ```
 
-5. Confirm all new composite indexes reach `Ready` before smoke testing.
+   2. Deploy the Vercel Preview application and verify that `/api/schedules` has working Firebase Admin credentials.
+   3. Deploy the rules:
 
-Do not deploy the remediated rules in front of an older application deployment: the rules intentionally reject direct browser schedule creates/updates, while the remediated app writes through `/api/schedules`.
+      ```powershell
+      npx firebase-tools deploy --only firestore:rules --project smart-schedule-v2
+      ```
+
+4. Smoke test only after all three steps.
+
+### Why indexes and rules sit on opposite sides of the app
+
+The two have opposite ordering constraints, so never deploy `firestore:rules,firestore:indexes` together.
+
+- **Indexes go before the app.** A composite index is additive: the old app never queries it, so creating it early is harmless. The new app fails every query that needs an index still in `Building` (past incidents: `houseCoachShifts (coachId, date)`, `scheduleScenarios (ownerId, year, month, updatedAt)`). The CLI asks before deleting indexes that are missing from `firestore.indexes.json`; answer **No** while the live app may still use them, and remove them in a later release.
+- **Rules go after the app.** In this repo rules releases mostly *tighten* access: direct browser schedule writes were blocked once the app wrote through `/api/schedules` (2026-05), and the house coach lost direct `clients`/`schedules` reads once search went through `/api/clients/search` (2026-08). Tightened rules in front of an older app break every open tab of that app. Rules that *open* access for new code (`directories/workers`, `scheduleVersions`) ship in the same file, and the new code is written to tolerate `permission-denied` until step 3 — derived documents fall back to their source collections (`docs/development/operations-scenarios.md` scenario 4) and the calendar treats a denied `scheduleVersions` listener as "no signal". If a release ever adds a read that has no such fallback, deploy that opening-only rules change on its own before the app, and only when it tightens nothing the live app uses.
 
 | Deployment Evidence | Value | Status |
 | --- | --- | --- |
@@ -216,10 +230,11 @@ Production promotion sequence:
 1. Confirm all local and staging gates above have recorded passing evidence.
 2. Configure the same server-only Firebase Admin credential contract for Vercel Production.
 3. Confirm whether this deployment is used on shared PCs, such as center PCs that several staff log in to (공유 PC가 있는 배포인지 확인하고 두 변수를 설정). If yes, set `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0` and `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1` for Production before the build, clear the site data once on PCs that already ran the default build, and record the decision with the release evidence. Tell staff on those PCs to close the browser after logging out, because the sessionStorage carryover summary is not covered by either variable (see the limits above). If no, record that the default persistent cache was kept on purpose.
-4. Promote the verified API-backed Vercel artifact or deploy the production branch.
-5. Verify `/api/schedules` is live with valid Admin credentials before changing rules.
-6. Deploy `firestore:rules,firestore:indexes` to the explicitly selected Firebase project and wait for index readiness.
-7. Repeat the role smoke tests and inspect Firestore Usage and Vercel Function logs.
+4. Deploy `firestore:indexes` to the explicitly selected Firebase project and wait until every composite index is `Ready` (see "Why indexes and rules sit on opposite sides of the app" above).
+5. Promote the verified API-backed Vercel artifact or deploy the production branch.
+6. Verify `/api/schedules` is live with valid Admin credentials before changing rules.
+7. Deploy `firestore:rules` to the same project.
+8. Repeat the role smoke tests and inspect Firestore Usage and Vercel Function logs.
 
 ### Production Evidence (2026-05-26)
 
@@ -254,7 +269,7 @@ Current evidence supports a production read-only UI release check, but not the f
 Rollback sequence:
 
 1. Promote or redeploy the previous known-good Vercel deployment.
-2. Re-deploy the previous Git revision's `firestore.rules` and `firestore.indexes.json`.
+2. Re-deploy the previous Git revision's `firestore.rules`. Leave the indexes in place: an extra composite index does not break older code, and deleting one the restored app still queries does. Answer **No** if the CLI offers to delete indexes.
 3. Repeat admin/staff/coach/worker read and write smoke checks.
 4. Record the rollback reason and Firestore usage after restoration.
 
@@ -274,7 +289,27 @@ npm.cmd run release:verify:preview -- --year=2026 --month=6
 npm.cmd run release:verify:production -- --year=2026 --month=6
 ```
 
-The release verification scripts run the local gate, strict Vercel/Firebase readiness, roles dry-run, roles data quality, schedule API read measurement, remote role smoke, remote Playwright smoke, and remote accessibility checks. Production verification must remain read-only; do not set `SMOKE_WRITE_MODE` for Production unless it is explicitly `read-only`.
+### Release verification gate
+
+`scripts/release-verify.js` runs these 12 steps in order and stops at the first failure (the list itself is `scripts/release-verify-core.js`; `tests/scripts/releaseVerify.test.ts` fails if a step calls an npm script missing from `package.json` or passes `--yes`). Production verification must remain read-only; do not set `SMOKE_WRITE_MODE` for Production unless it is explicitly `read-only`.
+
+| # | Step | Firestore reads (production data) |
+| ---: | --- | --- |
+| 1-6 | `lint`, `npm test`, `build`, `test:rules` (emulator), `npm audit --audit-level=high`, `git diff --check` | 0 |
+| 7 | `smoke:vercel-readiness:strict` | 0 (env and files only) |
+| 8 | `check:roles` | one per `users` document (hundreds) |
+| 9 | `measure:schedule-api -- --year --month` | `count()` only, printed before it starts: 2 + workers + 2 x clients + sample windows. About 700 for 150 workers, 130 clients, `--sample=20` |
+| 10 | `smoke:remote:<target>` | tens: 4 role sign-ins x 3 no-write API probes that stop at the server gate |
+| 11 | `test:e2e:remote` | 0 without `SMOKE_ADMIN_*`; with it, 3 cold admin sessions (mobile, tablet, desktop), each the admin per-session value of `measure:read-budget` |
+| 12 | `test:a11y` | 0 (signed-out pages) |
+
+The whole gate costs roughly 1,000-2,000 reads (2-4% of the 50,000 reads/day Spark quota), and it shares that quota with the people using the app. **Run it right after Pacific midnight (태평양 자정 직후 실행 권장)** — 16:00 KST during US daylight time, 17:00 KST otherwise — so it uses the start of a fresh day instead of the end of a day that may already be close to the limit.
+
+Legacy migration dry-runs are **not** part of the gate (종합분석 A1-004 · A1-005). The old list called `migrate:type-a-bonus-cap`, which was deleted in 2026-09, so the gate always stopped at step 10. The remaining dry-runs passed `--yes`, skipping the read guard: `migrate:midnight-split` alone reads every 활동지원·자부담 schedule and every holiday (tens of thousands of reads). Without `--yes` the guard prints the estimate and exits 1, so it cannot be a passing gate step either. Roles backfill gaps are already caught by step 8. When a release does need a migration:
+
+1. Run it without `--yes` first: `npm run migrate:<name> -- --dry-run`. It prints the estimated reads (`count()`, one read per 1,000 documents) and stops. `migrate:roles` has no guard and simply reads every `users` document.
+2. If the total fits the day, run it right after Pacific midnight with `-- --dry-run --yes`, then the real run with `-- --yes`. Remember that `--dry-run` reads the same amount as the real run.
+3. Take `npm run backup:export -- --yes` before the real run (`docs/deployment/firestore-backup.md`).
 
 Individual checks remain available for targeted reruns:
 
@@ -289,7 +324,7 @@ npm.cmd run test:a11y
 ```
 
 - `check:roles` fails if any `users` document is missing a valid `role`, a non-empty valid `roles` array, a boolean `isActive`, or a name.
-- `measure:schedule-api` reads representative schedule and house-coach-shift ranges without writing data and reports both human-readable metrics and a `JSON_SUMMARY` object.
+- `measure:schedule-api` counts the save path's read axes (see "Firestore Free-Tier Gate") without writing data and reports both human-readable metrics and a `JSON_SUMMARY` object, which the gate keeps as `schedule-api-measurement.txt`.
 - Remote smoke output includes the target label and URL so Preview and Production evidence can be copied into this runbook without ambiguity.
 - `test:e2e:remote` checks `/login`, `/dashboard`, `/calendar`, and `/settings` across mobile, tablet, and desktop viewports for console errors and horizontal overflow.
 - `test:a11y` runs axe-core against the same critical routes and fails on critical WCAG 2A/2AA violations.

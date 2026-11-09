@@ -1,18 +1,25 @@
 /* eslint-env node */
+/* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트 */
 /*
- * 일정 API 대량 데이터 성능/비용 사전 측정 도구.
- * 실제 쓰기를 하지 않고 Firestore 데이터를 **세어**(count 집계) /api/schedules 변경 시 읽기 범위를 추정한다.
- * 이 스크립트 자신의 읽기: count() 수십 회 + 올해 돌봄코치 문서 수(clientId만) — 수백~수천 건.
+ * 근무 저장(/api/schedules) 1건의 읽기 사전 측정 — 쓰기 없이 **count() 집계로만** 센다.
+ *
+ * 저장 경로가 실제로 읽는 축(같은 근무자·같은 대상자의 [D−2, D+2] 창, `in` 청크, 겸직 코치 근무,
+ * 돌봄코치 연간)을 그대로 재고 P95·최대를 낸다. 모델과 기준값은 scripts/schedule-api-load-core.js에 있다.
+ * 하루 전체 읽기는 이 스크립트가 아니라 `measure:read-budget`이 본다.
+ *
+ * 순서:
+ *  1. directories/workers·directories/clients(2읽기)에서 활성 지원인력·대상자 id를 얻는다.
+ *  2. id마다 그 달 저장 창 범위의 근무 수를 센다(id당 1읽기) — 분포와 표본 선택용.
+ *  3. 대상자마다 연간 돌봄코치 수를 센다(대상자당 1읽기) — 저장 경로와 같은 인덱스를 쓴다.
+ *  4. 근무가 가장 많은 `--sample`명(기본 20)씩, 5일 간격 날짜마다 실제 저장 창을 센다.
+ * 측정 자체의 읽기는 시작할 때 예상치를 출력한다(인력 150·대상자 130·표본 20이면 ≈700).
  *
  * 사용:
- *   node scripts/measure-schedule-api-load.js --year=2026 --month=6
+ *   node scripts/measure-schedule-api-load.js --year=2026 --month=6 [--sample=20]
  */
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트
 const admin = require("firebase-admin");
-
-const SINGLE_MUTATION_READ_LIMIT = 1000;
-const REPRESENTATIVE_DAILY_READ_LIMIT = 35000;
+const core = require("./schedule-api-load-core.js");
 
 function buildCredential() {
   const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
@@ -36,29 +43,42 @@ function getArg(name, fallback) {
   return arg ? arg.slice(prefix.length) : fallback;
 }
 
-function pad2(value) {
-  return String(value).padStart(2, "0");
+/** 동시에 수백 건의 count()를 띄우지 않도록 묶어서 돈다. */
+async function mapLimit(items, limit, task) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await task(items[index]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
 }
 
-function shiftDate(date, days) {
-  const parsed = new Date(`${date}T00:00:00.000Z`);
-  parsed.setUTCDate(parsed.getUTCDate() + days);
-  return parsed.toISOString().slice(0, 10);
-}
-
-function percentile(values, ratio) {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const index = Math.min(sorted.length - 1, Math.ceil(sorted.length * ratio) - 1);
-  return sorted[index];
+/** 파생 요약 문서의 항목 — 없으면 앱이 자가 치유하기 전이므로 멈춘다(원본 전체를 읽지 않는다). */
+async function readDirectoryEntries(db, id) {
+  const snap = await db.collection("directories").doc(id).get();
+  const data = snap.data();
+  if (!data || !data.entries || typeof data.entries !== "object") {
+    throw new Error(`directories/${id} 문서가 없습니다. 앱에 한 번 접속해 요약이 만들어진 뒤 다시 실행하세요.`);
+  }
+  if (data.complete !== true) {
+    console.warn(`WARN directories/${id}가 원본 전체에서 만들어진 표시(complete)가 없습니다 — 일부 id가 빠졌을 수 있습니다.`);
+  }
+  return data.entries;
 }
 
 async function main() {
   const now = new Date();
   const year = Number(getArg("year", String(now.getUTCFullYear())));
   const month = Number(getArg("month", String(now.getUTCMonth() + 1)));
-  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
-    throw new Error("Usage: node scripts/measure-schedule-api-load.js --year=2026 --month=6");
+  const sampleSize = Number(getArg("sample", String(core.DEFAULT_SAMPLE_SIZE)));
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12
+    || !Number.isInteger(sampleSize) || sampleSize < 1 || sampleSize > 200) {
+    throw new Error("Usage: node scripts/measure-schedule-api-load.js --year=2026 --month=6 [--sample=20]");
   }
 
   admin.initializeApp({
@@ -66,88 +86,80 @@ async function main() {
     projectId: process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
   });
   const db = admin.firestore();
-  const monthStart = `${year}-${pad2(month)}-01`;
-  const nextMonth = month === 12 ? `${year + 1}-01-01` : `${year}-${pad2(month + 1)}-01`;
-  const monthEnd = shiftDate(nextMonth, -1);
-  const queryStart = shiftDate(monthStart, -1);
-  const queryEnd = shiftDate(monthEnd, 1);
-
-  // ⚠️ 문서를 받지 않고 **세기만** 한다. 예전에는 올해 근무 전체를 받아(10월이면 ≈57,000건)
-  // 이 스크립트 1회만으로 무료 한도(50,000/일)를 넘겼다. count()는 인덱스 항목 1,000개당 1회다.
   const count = async (query) => (await query.count().get()).data().count;
-  const [monthSchedules, monthCoachShifts, annualSchedules] = await Promise.all([
-    count(db.collection("schedules").where("date", ">=", queryStart).where("date", "<=", queryEnd)),
-    count(db.collection("houseCoachShifts").where("date", ">=", queryStart).where("date", "<=", queryEnd)),
-    count(db.collection("schedules").where("date", ">=", `${year}-01-01`).where("date", "<=", `${year}-12-31`)),
-  ]);
+  const schedules = db.collection("schedules");
+  const coachShifts = db.collection("houseCoachShifts");
 
-  // 일별 분포 — 대상 월의 날짜마다 count() 1회(≈31회 읽기).
-  const days = [];
-  for (let date = monthStart; date <= monthEnd; date = shiftDate(date, 1)) days.push(date);
-  const dailyCounts = await Promise.all(days.map((date) => count(db.collection("schedules").where("date", "==", date))));
+  const workerEntries = await readDirectoryEntries(db, "workers");
+  const clientEntries = await readDirectoryEntries(db, "clients");
+  const rolesOf = (entry) => (Array.isArray(entry && entry.roles) ? entry.roles : []);
+  const workerIds = Object.keys(workerEntries).filter((id) => rolesOf(workerEntries[id]).includes("worker"));
+  const dualRoleIds = new Set(workerIds.filter((id) => rolesOf(workerEntries[id]).includes("coach")));
+  const clientIds = Object.keys(clientEntries);
 
-  // 대상자별 연간 돌봄코치 — 돌봄코치 문서만, clientId 필드만 받는다(올해 근무 전체가 아니다).
-  const careCoachYear = await db.collection("schedules")
-    .where("service", "==", "돌봄코치")
-    .where("date", ">=", `${year}-01-01`)
-    .where("date", "<=", `${year}-12-31`)
-    .select("clientId")
-    .get()
-    .catch(async () => {
-      // 인덱스 schedules (service, date)가 아직 없으면 돌봄코치 전체(연도 무관)를 받아 걸러낸다.
-      const all = await db.collection("schedules").where("service", "==", "돌봄코치").select("clientId", "date").get();
-      return { docs: all.docs.filter((doc) => String(doc.get("date") || "").startsWith(`${year}-`)), size: 0 };
-    });
-  const schedulesByClientYear = new Map();
-  careCoachYear.docs.forEach((docSnap) => {
-    const clientId = typeof docSnap.get("clientId") === "string" ? docSnap.get("clientId") : "unknown";
-    schedulesByClientYear.set(clientId, (schedulesByClientYear.get(clientId) || 0) + 1);
-  });
-  const annualCareCoachCounts = [...schedulesByClientYear.values()];
-  const scopedAnnualP95 = percentile(annualCareCoachCounts, 0.95);
-  const scopedAnnualMax = annualCareCoachCounts.length ? Math.max(...annualCareCoachCounts) : 0;
-  const scheduleSnap = { size: monthSchedules };
-  const coachSnap = { size: monthCoachShifts };
-  const annualSnap = { size: annualSchedules };
-  const estimatedWorstCaseReads = scheduleSnap.size + coachSnap.size + scopedAnnualMax;
-  const estimatedRepresentativeDailyReads = scheduleSnap.size + coachSnap.size + scopedAnnualP95;
-  const summary = {
+  const scope = core.saveScopeRange(year, month);
+  const sampleDates = core.sampleSaveDates(year, month);
+  const annualRange = core.careCoachAnnualRange(year);
+  console.log(`측정: ${year}-${month} 근무 저장 1건 (창 ±${core.SAVE_PATH_DATE_PADDING}일, 표본 날짜 ${sampleDates.join(", ")})`);
+  console.log(`대상: 지원인력 ${workerIds.length}명(겸직 코치 ${dualRoleIds.size}) · 대상자 ${clientIds.length}명 · 표본 축마다 ${sampleSize}`);
+  console.log(`이 측정의 예상 읽기: ≈${core.estimateMeasurementReads({
+    workerCount: workerIds.length,
+    clientCount: clientIds.length,
+    dualRoleCount: dualRoleIds.size,
+    sampleSize,
+    sampleDateCount: sampleDates.length,
+  })} (count() 1회 = 1읽기)`);
+
+  // 2·3단계 — 모집단 분포와 표본 선택. 인덱스는 저장 경로와 같은 (workerId|clientId, date)·(clientId, service, date)다.
+  const inScope = (query) => query.where("date", ">=", scope.start).where("date", "<=", scope.end);
+  const workerMonthList = await mapLimit(workerIds, 20, (id) => count(inScope(schedules.where("workerId", "==", id))));
+  const clientMonthList = await mapLimit(clientIds, 20, (id) => count(inScope(schedules.where("clientId", "==", id))));
+  const careCoachAnnualCounts = await mapLimit(clientIds, 20, (id) => count(schedules
+    .where("clientId", "==", id)
+    .where("service", "==", core.CARE_COACH_SERVICE)
+    .where("date", ">=", annualRange.start)
+    .where("date", "<=", annualRange.end)));
+  const workerMonthCounts = Object.fromEntries(workerIds.map((id, index) => [id, workerMonthList[index]]));
+  const clientMonthCounts = Object.fromEntries(clientIds.map((id, index) => [id, clientMonthList[index]]));
+
+  // 4단계 — 가장 바쁜 표본의 실제 저장 창.
+  const inWindow = (query, date) => {
+    const range = core.saveWindow(date);
+    return query.where("date", ">=", range.start).where("date", "<=", range.end);
+  };
+  const workerPairs = core.pickBusiest(workerMonthCounts, sampleSize).flatMap((id) => sampleDates.map((date) => ({ id, date })));
+  const clientPairs = core.pickBusiest(clientMonthCounts, sampleSize).flatMap((id) => sampleDates.map((date) => ({ id, date })));
+  const workerWindows = await mapLimit(workerPairs, 20, async ({ id, date }) => ({
+    schedules: await count(inWindow(schedules.where("workerId", "==", id), date)),
+    coachShifts: dualRoleIds.has(id) ? await count(inWindow(coachShifts.where("coachId", "==", id), date)) : 0,
+  }));
+  const clientWindows = await mapLimit(clientPairs, 20, ({ id, date }) => count(inWindow(schedules.where("clientId", "==", id), date)));
+
+  const summary = core.buildScheduleApiLoadSummary({
     year,
     month,
-    range: { monthStart, monthEnd, queryStart, queryEnd },
-    thresholds: {
-      singleMutationReads: SINGLE_MUTATION_READ_LIMIT,
-      representativeDailyReads: REPRESENTATIVE_DAILY_READ_LIMIT,
-    },
-    candidates: {
-      monthSchedules: scheduleSnap.size,
-      monthHouseCoachShifts: coachSnap.size,
-      legacyAnnualSchedules: annualSnap.size,
-      scopedAnnualCareCoachP95: scopedAnnualP95,
-      scopedAnnualCareCoachMax: scopedAnnualMax,
-    },
-    estimates: {
-      singleCareCoachMutationReads: estimatedWorstCaseReads,
-      representativeDailyReads: estimatedRepresentativeDailyReads,
-    },
-    pass: {
-      singleMutation: estimatedWorstCaseReads <= SINGLE_MUTATION_READ_LIMIT,
-      representativeDaily: estimatedRepresentativeDailyReads <= REPRESENTATIVE_DAILY_READ_LIMIT,
-    },
-  };
+    sampleSize,
+    sampleDates,
+    population: { workerMonthCounts, clientMonthCounts },
+    workerWindows,
+    clientWindows,
+    careCoachAnnualCounts,
+  });
 
-  console.log(`측정 범위: ${monthStart}..${monthEnd} (/api/schedules 충돌조회 ${queryStart}..${queryEnd})`);
-  console.log(`월±1일 schedules 읽기 후보: ${scheduleSnap.size}`);
-  console.log(`월±1일 houseCoachShifts 읽기 후보: ${coachSnap.size}`);
-  console.log(`기존 연간 schedules 읽기 후보(비교용): ${annualSnap.size}`);
-  console.log(`대상 월 일별 schedules p95/max: ${percentile(dailyCounts, 0.95)} / ${dailyCounts.length ? Math.max(...dailyCounts) : 0}`);
-  console.log(`대상자별 연간 돌봄코치 일정 p95/max: ${scopedAnnualP95} / ${scopedAnnualMax}`);
-  console.log(`추정 최악 읽기 수(단일 돌봄코치 변경): ${estimatedWorstCaseReads} / 기준 ${SINGLE_MUTATION_READ_LIMIT}`);
-  console.log(`대표 일 읽기 환산 후보: ${estimatedRepresentativeDailyReads} / 기준 ${REPRESENTATIVE_DAILY_READ_LIMIT}`);
+  const { population, windows, estimates, thresholds } = summary;
+  console.log(`그 달 저장 창 범위 ${scope.start}..${scope.end}의 근무 수 p95/최대 — 지원인력 ${population.workers.p95}/${population.workers.max}, 대상자 ${population.clients.p95}/${population.clients.max}`);
+  console.log(`근무자 축 읽기(근무+겸직 코치) p95/최대: ${windows.workerSide.p95} / ${windows.workerSide.max} (표본 ${windows.workerSide.samples})`);
+  console.log(`대상자 축 읽기 p95/최대: ${windows.clientSide.p95} / ${windows.clientSide.max} (표본 ${windows.clientSide.samples})`);
+  console.log(`대상자별 연간 돌봄코치 p95/최대: ${windows.careCoachAnnual.p95} / ${windows.careCoachAnnual.max} (돌봄코치 대상자 ${windows.careCoachAnnual.samples})`);
+  console.log(`단건 저장 추정 p95/최대(돌봄코치 제외): ${estimates.general.p95} / ${estimates.general.max} — p95 기준 ${thresholds.singleSaveP95}`);
+  if (estimates.careCoach) {
+    console.log(`단건 저장 추정 p95/최대(돌봄코치): ${estimates.careCoach.p95} / ${estimates.careCoach.max}`);
+  }
+  console.log(`단건 저장 최악: ${estimates.worstSingleSave} — 기준 ${thresholds.singleSaveMax}(일일 무료 한도의 1%)`);
   console.log(`JSON_SUMMARY ${JSON.stringify(summary)}`);
 
-  if (!summary.pass.singleMutation || !summary.pass.representativeDaily) {
-    console.warn("WARN 일정 API 읽기 후보가 운영 승인 기준을 초과합니다. 집계 문서나 더 좁은 쿼리 설계를 검토하세요.");
+  if (!summary.pass.singleSaveP95 || !summary.pass.singleSaveMax) {
+    console.warn("WARN 근무 저장 1건의 읽기 추정이 기준을 넘습니다. 저장 경로의 조회 범위나 measure:read-budget의 저장 항목을 다시 보세요.");
     process.exitCode = 1;
   }
 }

@@ -74,7 +74,12 @@ export function DataResetPanel() {
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
-                자동 백업 기능은 없습니다. 실행 전 Firebase 백업(예약 내보내기/PITR) 상태를 확인하세요.
+                {/* Spark(무료)에서는 예약 내보내기·PITR을 쓸 수 없어 이 스크립트가 유일한 백업이다
+                    (docs/deployment/firestore-backup.md ③ — 종합분석 A1-007). */}
+                <span>
+                  자동 백업 기능은 없습니다. 실행 전에 백업을 받아 두세요 — 무료 요금제는 운영자가{" "}
+                  <code className="font-mono">npm run backup:export -- --yes</code> 실행, Blaze는 예약 내보내기·PITR 확인.
+                </span>
               </div>
             </div>
           </div>
