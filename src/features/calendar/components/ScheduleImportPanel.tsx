@@ -10,7 +10,7 @@ import {
   generateScheduleTemplate,
   type ParsedScheduleRow,
 } from "@/domain/shared/csv/schedules";
-import type { ParseError } from "@/domain/shared/csv/core";
+import { CSV_HOMONYM_HELP, type ParseError } from "@/domain/shared/csv/core";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import {
@@ -20,6 +20,7 @@ import {
 } from "@/domain/schedule/dailyLimitWarning";
 import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation";
 import { saveSchedulesBatch } from "@/services/schedule.service";
+import { chunkedSaveNotice, partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
 import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
@@ -182,6 +183,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
   const handleImport = async () => {
     if (rows.length === 0 || importing) return;
     setImporting(true);
+    let saved = 0;
     try {
       const now = new Date().toISOString();
       const items = rows.map((row) => {
@@ -225,7 +227,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
           updatedAt: now,
         };
       });
-      await saveSchedulesBatch(items);
+      await saveSchedulesBatch(items, (done) => { saved = done; });
       toast.success(
         `${rows.length}건의 근무를 등록했습니다.` +
         (conflicts.length > 0 ? ` (겹침 ${conflicts.length}건 제외)` : ""),
@@ -233,11 +235,22 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
       onClose();
     } catch (error) {
       const message = error instanceof Error ? error.message : "알 수 없는 오류";
-      toast.error(`등록 중 오류가 발생했습니다: ${message}`);
+      if (saved > 0) {
+        // 150건 넘는 파일이 중간 청크에서 실패했다 — 앞 청크(행 순서 그대로)는 이미 저장됐다(A5-002).
+        // 저장된 행을 목록에서 빼 두면 다시 눌러도 그 행을 또 보내지 않는다(겹침 거부 방지).
+        // 남은 행은 기존 근무·앞선 행 기준으로 이미 검사를 통과한 행이라 다시 읽을 필요가 없다(읽기 0).
+        toast.error(partialSaveMessage(saved, rows.length, message), { duration: 10_000 });
+        const sent = rows;
+        setRows((current) => (current === sent ? sent.slice(saved) : current));
+      } else {
+        toast.error(`등록 중 오류가 발생했습니다: ${message}`);
+      }
     } finally {
       setImporting(false);
     }
   };
+
+  const chunkNotice = chunkedSaveNotice(rows.length);
 
   // 미리보기: 날짜 범위 + 대상자별 건수
   const preview = useMemo(() => {
@@ -263,6 +276,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
         <p className="text-xs text-gray-500 leading-relaxed">
           엑셀에서 만든 근무표를 CSV로 저장해 한 번에 등록합니다.
           열 순서는 상관없고, 대상자·지원인력은 시스템에 등록된 이름과 같아야 합니다.
+          {" "}{CSV_HOMONYM_HELP}
         </p>
         <div className="flex items-center justify-between">
           <Button variant="outline" size="sm" onClick={downloadTemplate}>템플릿 다운로드</Button>
@@ -320,6 +334,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
         <div className="text-xs text-gray-600">
           등록 예정: <strong className="text-green-600">{rows.length}건</strong>
         </div>
+        {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
           <Button size="sm" onClick={handleImport} disabled={checking || importing || rows.length === 0} className="flex-1">

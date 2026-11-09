@@ -1,7 +1,7 @@
 // src/domain/shared/csv/houseCoachRoster.ts
 // 주거코치 근무표 그리드 CSV — 행=코치, 열=날짜. 화면 근무표와 같은 모양을 그대로 받는다.
 import type { HouseCoachDayType, HouseCoachShiftPreset, Worker } from "@/types";
-import { parseCSV, type ParseError } from "@/domain/shared/csv/core";
+import { buildNameMatcher, homonymError, parseCSV, type ParseError } from "@/domain/shared/csv/core";
 import { pad2 } from "@/domain/shared/dateHelpers";
 
 // 주휴/연차 마커, 또는 교육 시간(교육3 = 3시간)을 적는다. 빈 칸은 건너뛴다.
@@ -58,6 +58,7 @@ function interpretRosterCell(
  * 주거코치 근무표 그리드 CSV 파싱 및 검증.
  * 첫 행: "코치" + 날짜(1~말일, "1" 또는 "1(수)" 형태 허용). 이후 각 행: 코치명 + 셀 값.
  * 코치명은 활성 주거코치와, 근무 코드는 등록된 프리셋과 일치해야 한다.
+ * 같은 이름의 코치가 둘 이상이면(동명이인) 그 행 전체가 오류다(A2-001).
  */
 export function parseHouseCoachRosterCSV(
   csvText: string,
@@ -95,7 +96,7 @@ export function parseHouseCoachRosterCSV(
     };
   }
 
-  const coachByName = new Map(coaches.map((w) => [w.name, w]));
+  const matchCoach = buildNameMatcher(coaches);
   const presetByCode = new Map(presets.map((p) => [p.code.trim().toLowerCase(), p]));
 
   for (let i = 1; i < lines.length; i++) {
@@ -104,11 +105,16 @@ export function parseHouseCoachRosterCSV(
     const coachName = (line[0] ?? "").trim();
     if (!coachName) continue; // 빈 줄 무시
 
-    const coach = coachByName.get(coachName);
-    if (!coach) {
+    const coachMatch = matchCoach(coachName);
+    if (coachMatch.kind === "missing") {
       errors.push({ lineNumber, content: coachName, errors: [`주거코치 '${coachName}'을(를) 찾을 수 없습니다.`] });
       continue;
     }
+    if (coachMatch.kind === "ambiguous") {
+      errors.push({ lineNumber, content: coachName, errors: [homonymError("주거코치", coachName, coachMatch.count)] });
+      continue;
+    }
+    const coach = coachMatch.item;
 
     const cellErrors: string[] = [];
     for (const [col, day] of colToDay) {

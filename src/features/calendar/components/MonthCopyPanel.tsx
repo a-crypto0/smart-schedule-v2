@@ -13,6 +13,7 @@ import {
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import { saveSchedulesBatch } from "@/services/schedule.service";
+import { chunkedSaveNotice, partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesByDateRangeForUser, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
@@ -44,6 +45,10 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   const [loading, setLoading] = useState(true);
   const [skipHolidays, setSkipHolidays] = useState(false);
   const [applying, setApplying] = useState(false);
+  // 150건 넘는 복사가 중간 청크에서 실패하면 앞 청크는 이미 저장돼 있다(A5-002). 그때 이 값을 올려
+  // 검증 조회를 다시 돌린다 — 저장된 근무가 기존 근무로 잡혀 다음 계획에서 겹침으로 빠지므로
+  // 다시 눌러도 첫 청크를 또 보내지 않는다. 읽기: 패널을 다시 연 것과 같은 1회(부분 실패 때만).
+  const [reloadKey, setReloadKey] = useState(0);
 
   // 복사 범위는 화면 필터(선택 대상자)다 — `filteredSource`가 그 밖을 버린다. 그러니 지난달도
   // 그 대상자만 읽는다. 예전에는 무스코프 사용자(admin·coach)가 지난달+이번달을 센터 전체로
@@ -86,7 +91,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [prevPrefix, year, month, user, validationScope, copyScopeKey, clientCount]);
+  }, [prevPrefix, year, month, user, validationScope, copyScopeKey, clientCount, reloadKey]);
 
   // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력·바우처 필터)의 근무만 복사
   const filteredSource = useMemo(
@@ -152,9 +157,12 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   }, [plan.items, validationSchedules, holidaySet]);
 
 
+  const chunkNotice = chunkedSaveNotice(plan.items.length);
+
   const handleApply = async () => {
     if (plan.items.length === 0) { toast.error("복사할 수 있는 근무가 없습니다."); return; }
     setApplying(true);
+    let saved = 0;
     try {
       const now = new Date().toISOString();
       const plannedSchedules = [...validationSchedules];
@@ -178,7 +186,8 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           },
           holidaySet,
         );
-        // 하드 한도는 배치 전체가 거부되기 전에 사전 검사 (패턴 적용과 동일 규칙)
+        // 하드 한도는 저장 전에 사전 검사 (패턴 적용과 동일 규칙) — 150건을 넘으면 청크마다 따로 거부되므로
+        // 여기서 막아야 일부만 들어가는 일이 줄어든다.
         const limitH = getDailyLimitHours(source.service);
         if (limitH !== undefined && isDailyLimitHard(source.service)) {
           const todayHours = plannedSchedules
@@ -224,7 +233,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         if (source.service === "돌봄코치") annualPool.push(planned);
       }
 
-      await saveSchedulesBatch(scheduleItems);
+      await saveSchedulesBatch(scheduleItems, (done) => { saved = done; });
       toast.success(
         `${plan.items.length}건을 복사했습니다.` +
         (plan.conflicts.length > 0 ? ` (겹침 ${plan.conflicts.length}건 건너뜀)` : ""),
@@ -232,7 +241,12 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
       onClose();
     } catch (error) {
       const message = error instanceof Error ? error.message : "알 수 없는 오류";
-      toast.error(`복사 중 오류가 발생했습니다: ${message}`);
+      if (saved > 0) {
+        toast.error(partialSaveMessage(saved, plan.items.length, message), { duration: 10_000 });
+        setReloadKey((key) => key + 1);
+      } else {
+        toast.error(`복사 중 오류가 발생했습니다: ${message}`);
+      }
     } finally {
       setApplying(false);
     }
@@ -297,6 +311,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
             ⚠️ {describeSoftDailyLimitHits(softLimitHits)} — 막지는 않습니다. 복사 전에 확인해 주세요.
           </p>
         )}
+        {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
 
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>

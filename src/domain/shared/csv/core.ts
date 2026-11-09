@@ -25,6 +25,46 @@ export function buildHeaderIndex(
   return { index, missing };
 }
 
+/** 이름으로 찾은 결과 — 없음·하나·여럿(동명이인)을 구분한다. */
+export type NameMatch<T> =
+  | { kind: "found"; item: T }
+  | { kind: "missing" }
+  | { kind: "ambiguous"; count: number };
+
+/**
+ * 이름 → 항목 찾기. **동명이인을 조용히 찍지 않는다**(A2-001).
+ * 예전에는 `new Map(items.map((x) => [x.name, x]))`로 찾아 같은 이름이면 뒤 항목이 앞 항목을
+ * 덮었다 — 다른 사람의 근무가 오류 없이 만들어지고, 그 사람 기준으로 겹침이 없으면 서버도 통과시킨다.
+ * CSV에는 id 열이 없어 이름만으로는 고를 수 없으므로, 후보가 둘 이상이면 그 행을 오류로 낸다.
+ */
+export function buildNameMatcher<T extends { name: string }>(items: T[]): (name: string) => NameMatch<T> {
+  const byName = new Map<string, T[]>();
+  for (const item of items) {
+    const list = byName.get(item.name);
+    if (list) list.push(item);
+    else byName.set(item.name, [item]);
+  }
+  return (name) => {
+    const list = byName.get(name);
+    if (!list) return { kind: "missing" };
+    if (list.length > 1) return { kind: "ambiguous", count: list.length };
+    return { kind: "found", item: list[0] };
+  };
+}
+
+/**
+ * 동명이인 행의 오류 문구. CSV 형식에 id 열이 없으므로 고치는 방법은 등록된 이름을 서로 다르게
+ * 만드는 것(이름 뒤 구분자)이다 — 가져오기 화면의 안내 문구(`CSV_HOMONYM_HELP`)와 같은 규칙이다.
+ */
+export function homonymError(label: string, name: string, count: number): string {
+  return `동명이인 — ${label} '${name}'이(가) ${count}명이라 누구인지 정할 수 없습니다. ` +
+    `이름 뒤에 구분자를 붙여(예: ${name}A) 서로 다르게 등록한 뒤 그 이름으로 적어 주세요.`;
+}
+
+/** 가져오기 화면 안내 — 동명이인 규칙(위 `homonymError`와 같은 해결 방법). */
+export const CSV_HOMONYM_HELP =
+  "같은 이름이 둘 이상 등록돼 있으면 그 줄은 오류가 됩니다(동명이인). 이름 뒤에 구분자를 붙여(예: 김영희A) 서로 다르게 등록한 뒤 그 이름으로 적어 주세요.";
+
 /**
  * CSV 한 칸을 쓴다 — 구분자·따옴표·줄바꿈이 들어 있을 때만 감싸고 `"`를 이스케이프한다.
  * 급여·자부담 명세서가 같은 함수를 각자 들고 있었다(둘은 문자까지 동일했다).

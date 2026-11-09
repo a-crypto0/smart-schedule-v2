@@ -10,7 +10,7 @@ import {
   generateHouseCoachRosterTemplate,
   type ParsedCoachShiftCell,
 } from "@/domain/shared/csv/houseCoachRoster";
-import type { ParseError } from "@/domain/shared/csv/core";
+import { CSV_HOMONYM_HELP, type ParseError } from "@/domain/shared/csv/core";
 import { shiftFieldsFromPreset } from "@/domain/coach/houseCoachValidation";
 import { saveHouseCoachShiftsBatch } from "@/services/house-coach.service";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
@@ -160,6 +160,8 @@ export function HouseCoachRosterImportPanel({
           칸에는 근무 코드(예: N10)·주휴·연차·교육3(=3시간)을 적고, 빈 칸은 건너뜁니다.
           <br />
           <span className="text-amber-700">이미 배정된 날짜의 칸은 덮어쓰지 않고 건너뜁니다.</span>
+          <br />
+          {CSV_HOMONYM_HELP}
         </p>
         <div className="flex items-center justify-between">
           <Button variant="outline" size="sm" onClick={downloadTemplate}>템플릿 다운로드</Button>

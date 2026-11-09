@@ -201,3 +201,39 @@ describe("parseSchedulesFromCSV", () => {
     expect(errors[0].errors[0]).toContain("지원인력");
   });
 });
+
+// A2-001 — 이름 키 Map은 같은 이름이면 뒤 항목이 앞 항목을 덮어, 동명이인의 근무·패턴이
+// 오류 없이 엉뚱한 사람에게 들어갔다. CSV에는 id 열이 없으니 그 행을 오류로 내야 한다.
+describe("CSV 동명이인 (A2-001)", () => {
+  const clients = [{ id: "c1", name: "김영희" }, { id: "c2", name: "김영희" }, { id: "c3", name: "이철수" }] as Client[];
+  const workers = [{ id: "w1", name: "박철수" }, { id: "w2", name: "박철수" }, { id: "w3", name: "최민수" }] as Worker[];
+
+  it("근무 CSV: 대상자·지원인력 이름이 둘 이상이면 그 행을 동명이인 오류로 낸다", () => {
+    const csv = [
+      "날짜,대상자,서비스,지원인력,시작,종료",
+      "2026-07-06,김영희,활동지원,최민수,09:00,12:00",
+      "2026-07-07,이철수,활동지원,박철수,09:00,12:00",
+      "2026-07-08,이철수,활동지원,최민수,09:00,12:00",
+    ].join("\n");
+    const { valid, errors } = parseSchedulesFromCSV(csv, clients, workers);
+    expect(valid.map((row) => [row.lineNumber, row.clientId, row.workerId])).toEqual([[4, "c3", "w3"]]);
+    expect(errors.map((error) => error.lineNumber)).toEqual([2, 3]);
+    expect(errors[0].errors).toEqual([expect.stringMatching(/^동명이인 — 대상자 '김영희'이\(가\) 2명/)]);
+    expect(errors[1].errors).toEqual([expect.stringMatching(/^동명이인 — 지원인력 '박철수'이\(가\) 2명/)]);
+    expect(errors[0].errors[0]).toContain("구분자");
+  });
+
+  it("패턴 CSV: 동명이인 행은 통과시키지 않는다 (저장 단계가 이름으로 첫 사람을 고르므로)", () => {
+    const csv = [
+      "대상자,요일,서비스,지원인력,시작,종료,공휴일제외,야간근무",
+      "김영희,월,활동지원,최민수,09:00,12:00,아니오,아니오",
+      "이철수,화,활동지원,박철수,09:00,12:00,아니오,아니오",
+      "이철수,수,활동지원,최민수,09:00,12:00,아니오,아니오",
+    ].join("\n");
+    const { valid, errors } = parsePatternsFromCSV(csv, clients, workers);
+    expect(valid.map((row) => row.lineNumber)).toEqual([4]);
+    expect(errors.map((error) => error.lineNumber)).toEqual([2, 3]);
+    expect(errors[0].errors[0]).toMatch(/^동명이인 — 대상자 '김영희'/);
+    expect(errors[1].errors[0]).toMatch(/^동명이인 — 지원인력 '박철수'/);
+  });
+});

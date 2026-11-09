@@ -11,7 +11,12 @@ import { hasRole } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
 import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
-import { validateShiftInput, dayTypeOf, type HouseCoachShiftInput } from "@/domain/coach/houseCoachValidation";
+import {
+  validateShiftInput,
+  dayTypeOf,
+  MAX_HOUSE_COACH_SHIFT_BATCH,
+  type HouseCoachShiftInput,
+} from "@/domain/coach/houseCoachValidation";
 import { assertCoachWeeklyHourLimit, weekKey } from "@/domain/coach/coachAutoRoster";
 import type { HouseCoachShift } from "@/types";
 
@@ -21,14 +26,33 @@ function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): Hou
   return { id: doc.id, ...doc.data() } as HouseCoachShift;
 }
 
+/** POST의 선택 필드 `deleteIds` — 없으면 빈 목록, 형식이 틀리면 배치 전체를 거부한다. */
+function readDeleteIds(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("invalid-house-coach-shift-batch");
+  const ids = value.filter((id): id is string => typeof id === "string" && isValidFirestoreDocumentId(id));
+  if (ids.length !== value.length || new Set(ids).size !== ids.length) {
+    throw new Error("invalid-house-coach-shift-batch");
+  }
+  return ids;
+}
+
 export async function POST(request: NextRequest) {
   try {
     // 주거코치 근무표는 관리자 전용이다(사회복지사·지원인력은 조회만).
     const editor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const rawItems = Array.isArray(body.items) ? body.items : [];
-    if (rawItems.length === 0 || rawItems.length > 200) throw new Error("invalid-house-coach-shift-batch");
+    // 연차 자동배치는 "연차 낸 코치의 원래 근무 삭제 + 연차 표시·대체 저장"을 이 한 요청(한 트랜잭션)으로
+    // 보낸다(A2-003). 삭제를 따로 보내면 뒤의 저장이 주 52시간 등으로 거부됐을 때 삭제만 남아 근무표에
+    // 빈칸이 생긴다. 지울 근무는 같은 날 연차 표시와 충돌하므로 저장 검사 전에 계획에서 뺀다.
+    const deleteIds = readDeleteIds(body.deleteIds);
+    if (rawItems.length === 0 || rawItems.length + deleteIds.length > MAX_HOUSE_COACH_SHIFT_BATCH) {
+      throw new Error("invalid-house-coach-shift-batch");
+    }
     const items: HouseCoachShiftInput[] = rawItems.map(validateShiftInput);
+    // 같은 문서를 고치면서 지우는 요청은 뜻이 모호하다.
+    if (items.some((item) => item.id && deleteIds.includes(item.id))) throw new Error("invalid-house-coach-shift-batch");
     const db = getAdminDb();
     const now = new Date().toISOString();
     await consumeMutationRateLimit(db, editor.uid, now);
@@ -43,6 +67,12 @@ export async function POST(request: NextRequest) {
       const existingById = new Map(updateSnaps.map((snap) => [snap.id, mapShiftDoc(snap)]));
       const previousDates = [...existingById.values()].map((shift) => shift.date);
 
+      // 지울 근무 — DELETE와 같이 없으면 전체 거부(다른 화면이 먼저 지웠으면 계획이 낡은 것이다).
+      const deleteRefs = deleteIds.map((id) => db.collection("houseCoachShifts").doc(id));
+      const deleteSnaps = deleteRefs.length ? await transaction.getAll(...deleteRefs) : [];
+      if (deleteSnaps.some((snap) => !snap.exists)) throw new Error("house-coach-shift-not-found");
+      const deletedShifts = deleteSnaps.map(mapShiftDoc);
+
       const coachRefs = [...new Set(items.map((item) => item.coachId))]
         .map((id) => db.collection("users").doc(id));
       const coachSnaps = coachRefs.length ? await transaction.getAll(...coachRefs) : [];
@@ -54,7 +84,7 @@ export async function POST(request: NextRequest) {
       // (겸직 이중배정 검사는 상대 컬렉션 쿼리에 의존하므로, 공유 락 없이는 동시
       // 커밋되는 신규 문서를 서로 볼 수 없는 레이스 창이 생긴다.)
       const lockIds = new Set<string>();
-      [...items, ...existingById.values()].forEach((item) => {
+      [...items, ...existingById.values(), ...deletedShifts].forEach((item) => {
         occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`));
       });
       const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
@@ -117,6 +147,20 @@ export async function POST(request: NextRequest) {
           clientId: data.clientId,
           id: `schedule:${docId}`,
         };
+      });
+
+      // 읽기가 모두 끝난 뒤(트랜잭션 규칙) 지운다. 지운 근무는 이후 하루 유형·겹침·주 52시간 판정에서 빠진다.
+      const deletedIds = new Set(deleteIds);
+      plannedShifts = plannedShifts.filter((shift) => !deletedIds.has(shift.id));
+      weeklyPlannedShifts = weeklyPlannedShifts.filter((shift) => !deletedIds.has(shift.id));
+      deletedShifts.forEach((shift, index) => {
+        transaction.delete(deleteRefs[index]);
+        transaction.set(db.collection("auditLogs").doc(), buildHouseCoachShiftAuditLog({
+          action: "houseCoachShift.delete",
+          actor: { ...editor, role: "admin" },
+          shift,
+          timestamp: now,
+        }));
       });
 
       for (const item of items) {
@@ -212,7 +256,7 @@ export async function POST(request: NextRequest) {
         transaction,
         db,
         "houseCoachShifts",
-        monthKeysFromCurrentAndPrevious(currentDates, previousDates),
+        monthKeysFromCurrentAndPrevious(currentDates, [...previousDates, ...deletedShifts.map((shift) => shift.date)]),
         now,
       );
     });

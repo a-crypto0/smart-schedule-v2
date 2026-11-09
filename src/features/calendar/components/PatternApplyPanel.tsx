@@ -7,6 +7,7 @@ import { buildPatternDatePlan } from "@/domain/voucher/patternApply";
 import { buildPatternBudgetPlan, type PatternBudgetDatePlan } from "@/domain/voucher/patternBudgetPlan";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { saveSchedulesBatch } from "@/services/schedule.service";
+import { chunkedSaveNotice, partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import toast from "react-hot-toast";
@@ -49,6 +50,10 @@ export function PatternApplyPanel({
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
   // 돌봄코치 연간 한도는 월 데이터로 판정할 수 없어 관여 대상자의 그 해 근무를 따로 읽는다.
   const [annualPool, setAnnualPool] = useState<Schedule[]>([]);
+  // 150건 넘는 적용이 중간 청크에서 실패하면 앞 청크는 이미 저장돼 있다(A5-002). 그때 이 값을 올려
+  // 검증 조회(와 돌봄코치 연간 누계)를 다시 돌린다 — 저장된 근무가 기존 근무로 잡혀 다음 계획에서 겹침으로
+  // 빠지고 배정 잔여도 줄어든다. 읽기: 패널을 다시 연 것과 같은 1회(부분 실패 때만).
+  const [reloadKey, setReloadKey] = useState(0);
 
   const clientCount = clients.length;
 
@@ -94,7 +99,7 @@ export function PatternApplyPanel({
         if (active) setValidationLoading(false);
       });
     return () => { active = false; };
-  }, [year, month, user, validationScope, patternAxesKey, clientCount]);
+  }, [year, month, user, validationScope, patternAxesKey, clientCount, reloadKey]);
 
   // 장기요양 배정은 금액이라 단가표가 필요하다(바우처 제안 패널과 같은 조회).
   useEffect(() => {
@@ -130,7 +135,7 @@ export function PatternApplyPanel({
         if (active) toast.error(`돌봄코치 연간 한도 검사용 근무를 불러오지 못했습니다.${detail}`);
       });
     return () => { active = false; };
-  }, [year, careCoachKey]);
+  }, [year, careCoachKey, reloadKey]);
 
   const monthHolidayNames = useMemo(() => {
     const prefix = `${year}-${String(month).padStart(2, "0")}`;
@@ -184,10 +189,12 @@ export function PatternApplyPanel({
   const softLimitText = describeSoftDailyLimitHits(budgetPlan.softLimitHits);
 
   const [applying, setApplying] = useState(false);
+  const chunkNotice = chunkedSaveNotice(totalOk);
 
   const handleApply = async () => {
     if (totalOk === 0) { toast.error("생성할 수 있는 근무가 없습니다."); return; }
     setApplying(true);
+    let saved = 0;
     try {
       const now = new Date().toISOString();
       // 계획은 이미 날짜 순이다 — 저장 메타만 채워 그대로 보낸다.
@@ -210,7 +217,7 @@ export function PatternApplyPanel({
         updatedAt: now,
       }));
 
-      await saveSchedulesBatch(scheduleItems);
+      await saveSchedulesBatch(scheduleItems, (done) => { saved = done; });
       const skipped = [
         totalConflict > 0 ? `충돌 ${totalConflict}건` : "",
         totalSkipped > 0 ? `배정·한도 부족 ${totalSkipped}건` : "",
@@ -219,7 +226,12 @@ export function PatternApplyPanel({
       onClose();
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : '알 수 없는 오류';
-      toast.error(`적용 중 오류가 발생했습니다: ${errorMessage}`);
+      if (saved > 0) {
+        toast.error(partialSaveMessage(saved, totalOk, errorMessage), { duration: 10_000 });
+        setReloadKey((key) => key + 1);
+      } else {
+        toast.error(`적용 중 오류가 발생했습니다: ${errorMessage}`);
+      }
       console.error('패턴 적용 오류:', error);
     } finally {
       setApplying(false);
@@ -330,6 +342,7 @@ export function PatternApplyPanel({
           {totalConflict > 0 && <span>충돌: <strong className="text-red-500">{totalConflict}건</strong></span>}
           {totalSkipped > 0 && <span>배정 부족: <strong className="text-amber-600">{totalSkipped}건</strong></span>}
         </div>
+        {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
           <Button size="sm" onClick={handleApply} disabled={validationLoading || applying || totalOk === 0} className="flex-1">

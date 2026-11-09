@@ -14,6 +14,7 @@ import { getAssignedClients } from "@/domain/access/permissions";
 import { hasRole } from "@/domain/access/roles";
 import { SERVICE_COLORS } from "@/constants";
 import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern } from "@/domain/shared/csv/patterns";
+import { CSV_HOMONYM_HELP } from "@/domain/shared/csv/core";
 import { resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
@@ -209,6 +210,7 @@ export function PatternList() {
         </button>
       {showCsv && (
       <div className="mt-2 bg-primary/5 rounded-xl p-4 space-y-3 border border-primary/20">
+        <p className="text-xs text-muted-foreground leading-relaxed">{CSV_HOMONYM_HELP}</p>
         <div className="flex items-center justify-end">
           <button
             onClick={downloadTemplate}

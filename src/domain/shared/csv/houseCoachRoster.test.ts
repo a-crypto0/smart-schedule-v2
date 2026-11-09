@@ -57,6 +57,16 @@ describe("parseHouseCoachRosterCSV", () => {
     expect(errors[0].errors[0]).toContain("ZZZ");
   });
 
+  it("동명이인 코치 행은 마지막 사람으로 찍지 않고 오류로 낸다 (A2-001)", () => {
+    const withHomonym = [...coaches, { id: "c3", name: "김코치" }] as unknown as Worker[];
+    const csv = "코치,1,2\n김코치,N10,\n이코치,,M10";
+    const { valid, errors } = parseHouseCoachRosterCSV(csv, withHomonym, presets, 2026, 7);
+    expect(valid.map((cell) => [cell.coachId, cell.date])).toEqual([["c2", "2026-07-02"]]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0].lineNumber).toBe(2);
+    expect(errors[0].errors[0]).toMatch(/^동명이인 — 주거코치 '김코치'이\(가\) 2명/);
+  });
+
   it("reports unknown coach names", () => {
     const csv = "코치,1\n박없음,N10";
     const { valid, errors } = parseHouseCoachRosterCSV(csv, coaches, presets, 2026, 7);
