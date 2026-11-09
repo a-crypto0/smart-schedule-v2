@@ -53,8 +53,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-09): lint · tsc · vitest **177 files / 1581 tests** · build · diff check. 에뮬레이터
-테스트 3종(test:rules **44** · test:integration **35** · test:e2e:emulator **13**)은 2026-11-03 로컬 통과 뒤 CI에서 확인.
+최신 검증(2026-11-09): lint · tsc · vitest **182 files / 1627 tests** · build · diff check, 에뮬레이터
+test:rules **45** · test:e2e:emulator **20**(로컬) · test:integration **35**(2026-11-03 로컬, 이후 CI).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
@@ -125,7 +125,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null` = 미설정(키 삭제), `{}` = 모든 요일 불가 |
 | `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장). 키 미설정이면 기능 숨김 |
 | `/api/team-config` | 팀 목록 (admin) |
-| `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시) |
+| `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시). monthly-usage(현황 이월)는 admin·staff만 — 서버와 달력(`useCalendarData`)이 같은 술어 `canEditScheduling`을 쓴다. 이력을 받지 않는 계정의 현황은 이월 없이 이번 달 배정만 보인다(A3-003) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
 | `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명 — 브라우저가 30명씩 나눠 보낸다) |
 | `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명) |
@@ -209,7 +209,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
   파생 요약을 추가할 때는 **문서마다 읽기 범위를 명시**하세요.
 - ⚠️ Firestore는 목록 쿼리에서 **한 문서라도** 규칙에 걸리면 쿼리 전체를 거부합니다.
   staff용 조회에는 반드시 권한 스코프(`getValidationClientScope`)를 겁니다.
-- 테스트: `tests/firestore/firestore.rules.test.ts` (42 tests).
+- 테스트: `tests/firestore/firestore.rules.test.ts` (45 tests).
 
 ## 데이터 모델 요약
 
@@ -264,6 +264,12 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 역할 판정은 `src/domain/access/roles.ts`(`getUserRoles`/`hasRole`/`hasAnyRole`/
 `canEditScheduling`/`canReadAllClients`)와 rules의 `rolesOf()`/`hasRole()`로 일관 처리하며,
 `roles`가 없는 레거시 문서는 `[role]`로 폴백합니다.
+⚠️ **근무를 직접 구독할 축은 화면 모드(`isWorkerOnlyUser`)가 아니라 rules 읽기로 고른다** — `readsOwnSchedulesOnly`
+(worker이고 admin·staff가 아님). 주거코치+지원인력 겸직은 schedules를 `workerId == uid`로만 읽는다. `clientId in …`만 걸면
+쿼리 전체가 거부돼 홈이 로딩에서 멈췄다(A6-004).
+**사용자 문서(`users/{uid}`) 로드 실패·문서 없음**은 `useAuth().authError`로 드러나고, 앱 틀은 로그인 화면으로 보내지 않고
+'다시 시도'·'로그아웃하고 다시 로그인'을 보인다. `login()`은 문서를 직접 읽는다 — 같은 uid로 다시 로그인하면 Firebase가
+`onAuthStateChanged`를 다시 부르지 않아 /login ↔ /dashboard를 오가던 것(A4-001). 일시 오류는 2회 재시도한다.
 
 **denormalize 되는 값**(대상자 설정이지만 근무 문서에도 저장): `clientName`,
 `splitBonusAtMidnight`. 형제 재배분·명세서·삭제 복원이 대상자 문서 없이 동작해야 하기 때문입니다.
