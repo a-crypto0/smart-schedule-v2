@@ -53,7 +53,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-09): lint · tsc · vitest **169 files / 1532 tests** · build · diff check. 에뮬레이터
+최신 검증(2026-11-09): lint · tsc · vitest **177 files / 1581 tests** · build · diff check. 에뮬레이터
 테스트 3종(test:rules **44** · test:integration **35** · test:e2e:emulator **13**)은 2026-11-03 로컬 통과 뒤 CI에서 확인.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
@@ -115,11 +115,11 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/clients` | 대상자 create/update/soft-delete, staff 담당 대상자 서비스 설정 수정 |
 | `/api/schedules` | 근무 create/update/delete, 계산·중복·한도·가산 재배분·캐시 무효화 |
 | `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done |
-| `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**) |
+| `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003) |
 | `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin) |
 | `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active |
 | `/api/schedule-scenarios` | what-if 시나리오 create/update/delete (**만든 사람 + admin만**). 갱신은 저장된 year·month와 다르면 409 `scenario-month-mismatch` — 시나리오의 달은 바꿀 수 없다 |
-| `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장 |
+| `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장. 저장은 받은 날짜의 원본을 transaction에서 읽어 이름·수동 여부가 같은 날짜를 건너뛴다 — 바뀐 것이 없으면 쓰기·감사·`holidays` 게이트 bump 0(응답 `changedDates`). 월별 조회는 외부 API `resultCode` 오류를 502로 돌려준다 |
 | `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급 |
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값 |
 | `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null` = 미설정(키 삭제), `{}` = 모든 요일 불가 |
@@ -296,7 +296,12 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **시니어 회차 한도의 정본은 `serviceLimits.시니어`(정수 회차)**다. 읽을 때는 `getSeniorSessionLimit`
   (`domain/client/clientLimits.ts` — `serviceLimits.시니어` → 옛 `시니어SessionLimit` → 20)만 쓴다. 현황 표·근무 창이
   아무 화면도 쓰지 않는 옛 필드만 읽어 편집값이 늘 무시됐다(A2-004). 옛 필드는 마이그레이션 뒤 폐기한다.
+- **공휴일을 바꿔도 이미 저장된 근무의 가산(`bonusHours`)은 다시 계산되지 않는다.** 가산은 저장 시점의 공휴일로 계산해
+  문서에 저장하기 때문이다. 정산(급여·자부담·주거코치·장기요양 금액)만 게이트 bump로 바로 반영된다. 바로잡는 절차는
+  `docs/development/operations-scenarios.md` 시나리오 6(그 날짜 근무를 근무 창에서 다시 저장 — 날짜를 고르는 재계산 도구는 아직 없다).
 - **주거코치는 일요일 가산 없음**(격일제 특성). 돌봄코치·일용근로는 있습니다.
+- **주거코치 연차 자동배치의 계획 입력은 이번 달 근무 + 달 경계 주의 앞뒤 날**(`coachBackfillAdjacentRanges` — 서버와 같은
+  `weekKey`)이다. 이번 달만 넣으면 계획은 통과하고 저장은 주 52시간으로 거부된다(A2-003).
 - **주거코치 휴게 0분은 키째 0으로 보낸다.** 서버가 근무 문서를 통째로 바꾸고 급여는 `breakMinutes`가 없으면
   레거시 기본값 60분을 공제한다 — `> 0`으로 0을 빼면 '휴게 없음'이 60분 공제가 된다(A6-001). 근무 코드 프리셋에서
   옮길 때는 `shiftFieldsFromPreset`(`domain/coach/houseCoachValidation.ts`)을 쓴다.
@@ -324,6 +329,11 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   ⚠️ 쓰기 계약에 들어 있어 **근무를 다시 저장하는 경로는 표시를 실어야** 합니다(이동·실행 취소·이달 삭제
   되돌리기·시나리오 반영/복구·시나리오 스냅샷 정규화). 빠지면 저장이 짝과 겹쳐 거부됩니다. 반대로 새 근무를
   만드는 경로(지난달 복사·패턴·이달 채우기·CSV·끌기 복사)는 1회성 예외라 **표시를 만들지 않습니다**.
+- **150건 넘는 일괄 저장은 150건씩 독립 요청이다.** 지난달 복사·패턴 적용·CSV 가져오기는 미리 나눠 저장한다고 알리고,
+  중간에 실패하면 저장된 건수를 알린 뒤 재시도가 저장된 근무를 다시 보내지 않는다(`helpers/chunkedSave.ts` — 복사·패턴은
+  검증 조회 재실행, CSV는 저장된 행 제외). 일괄 작성은 150건 초과를 막는다(A5-002).
+- **CSV 일괄 등록(근무·패턴·주거코치 근무표)은 같은 이름이 둘 이상이면 그 행을 '동명이인 —' 오류로 낸다**
+  (`domain/shared/csv/core.ts`의 `buildNameMatcher`). CSV에는 id 열이 없어 등록 이름에 구분자를 붙여 푼다(A2-001).
 
 ## 자동화된 운영 점검
 
