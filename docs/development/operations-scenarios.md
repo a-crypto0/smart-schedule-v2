@@ -8,10 +8,10 @@
 운영자 `npm run release:verify:preview` 실행
 → `scripts/release-verify.js`: target=preview, 대표 year/month 결정
 → [로컬 검증] lint/test/build/rules/audit/diff 실행 (Firestore 읽기 0)
-→ [환경 검증] strict readiness → `check:roles`(users 문서 수만큼 읽기) → `measure:schedule-api`(count()만 — 시작할 때 예상 읽기 출력, 인력 150·대상자 130이면 ≈700) ⚠️ Firebase Admin credential 필요
+→ [환경 검증] strict readiness → `check:roles`(users 문서 수만큼 읽기) → `measure:schedule-api`(count()와 표본 저장마다 1건 조회 — 시작할 때 예상 상한 출력, 인력 150·대상자 130·표본 20이면 ≈1,400) ⚠️ Firebase Admin credential 필요
 → [원격 검증] Preview URL 기준 role smoke, Playwright remote, accessibility 실행 ⚠️ URL과 역할 계정 env 필요
 → 결과 exit code로 배포 가능 여부 결정 (단계 목록 `scripts/release-verify-core.js` — 없는 npm 스크립트를 부르면 `npm test`가 실패한다)
-⚠️ 전체 ≈1,000~2,000읽기. 일일 한도를 사용자와 나눠 쓰므로 **태평양 자정 직후**(한국 16:00, 서머타임 해제 기간 17:00)에 돌린다.
+⚠️ 전체 ≈1,500~3,500읽기(원격 E2E에 관리자 계정을 주면 위쪽). 일일 한도를 사용자와 나눠 쓰므로 **태평양 자정 직후**(한국 16:00, 서머타임 해제 기간 17:00)에 돌린다.
 ⚠️ 레거시 마이그레이션 dry-run은 게이트에 넣지 않는다 — `--yes`를 붙이면 읽기 가드를 건너뛰어 수만 건을 조용히 읽고,
    빼면 가드가 예상치를 보이고 exit 1로 멈춘다. 마이그레이션이 필요한 배포는 runbook "Release verification gate"의 절차로 따로 돌린다.
 
@@ -20,9 +20,13 @@
 운영자 `npm run measure:schedule-api -- --year=YYYY --month=M [--sample=20]` 실행
 → `directories/workers`·`directories/clients`(2읽기)에서 활성 지원인력·대상자 id를 얻는다(문서가 없으면 멈춘다 — 앱 접속으로 자가 치유 뒤 재실행)
 → id마다 그 달 저장 창 범위(월 ±2일)의 근무를, 대상자마다 연간 돌봄코치를 **count()로 센다**(문서를 받지 않는다)
-→ 근무가 가장 많은 표본(축마다 `--sample`명)을 5일 간격 날짜마다 저장 경로와 같은 창(`readScopedSchedules`: 같은 근무자·같은 대상자의 D±2일, 겸직 코치 근무)으로 센다
+→ 근무가 가장 많은 표본(축마다 `--sample`명)의 5일 구간마다 첫 근무 1건(근무자·대상자·날짜만)을 읽고, 그 근무를 저장할 때의
+  두 축을 저장 경로와 같은 창(`readScopedSchedules`: 같은 근무자·같은 대상자의 D±2일, 겸직 코치 근무)으로 **함께** 센다
+  ⚠️ 축별 P95를 따로 더하지 않는다 — 기관 서비스 근무자(근무자 축이 두껍다)와 24시간 대상자(대상자 축이 두껍다)는 한 저장에 함께 오지 않는다
   ⚠️ 인덱스는 저장 경로와 같은 (workerId|clientId, date)·(clientId, service, date)·(coachId, date)만 쓴다
-→ 단건 저장 P95(돌봄코치 제외)가 60(일일 모델 가정 30의 2배)을, 최악(돌봄코치 연간 포함)이 500(일일 한도의 1%)을 넘으면 실패 exit code
+→ 단건 저장 P95(돌봄코치 연간 제외, 고정 읽기 10 포함)가 100(서버 저장 경로의 회귀 천장 — 정상 최대인 기관 서비스 저장 ≈66과
+  창이 한 달·조직 전체로 넓어지는 회귀 사이)을, 최악(돌봄코치 연간 포함 상한)이 500(일일 한도의 1%)을 넘으면 실패 exit code
+  ⚠️ `measure:read-budget`의 "저장 1건 ≈30읽기"(서버 + 브라우저)를 검증하는 값이 아니다
 → 하루 총합은 이 스크립트가 아니라 `measure:read-budget`이 본다
 → 마이그레이션·백필·백업은 예상 읽기 수를 보여주고 `--yes`가 있어야 진행한다(`--dry-run`도 같은 양을 읽는다)
 

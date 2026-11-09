@@ -108,14 +108,14 @@ The official Cloud Firestore free quota for one eligible database is 50,000 docu
 | Writes/day | <= 14,000 |
 | Deletes/day | <= 14,000 |
 
-Schedule API mutation approval uses a per-save threshold from `measure:schedule-api`. It counts (with `count()` only) the same axes the save path reads in `readScopedSchedules`: the same worker and the same client in the `[D-2, D+2]` window, one query per `in` chunk, the dual-role worker's house-coach shifts, and for 돌봄코치 the client's annual 돌봄코치 shifts. It samples the busiest workers and clients of the month (`--sample`, default 20 each) at dates five days apart. Constants and their reasons live in `scripts/schedule-api-load-core.js`.
+Schedule API mutation approval uses a per-save threshold from `measure:schedule-api`. It counts (with `count()`, plus one `limit(1)` lookup per sampled save) the same axes the save path reads in `readScopedSchedules`: the same worker and the same client in the `[D-2, D+2]` window, one query per `in` chunk, the dual-role worker's house-coach shifts, and for 돌봄코치 the client's annual 돌봄코치 shifts. It also counts the fixed reads every save makes, such as the editor's `users` document, the maintenance flag, the rate-limit bucket, locks and the holiday index (10 at worst). It picks the busiest workers and clients of the month (`--sample`, default 20 each). In each five-day block of the month it reads the first real schedule of that worker or client (worker, client and date only). It then counts both windows **for that one save**. The P95 is taken over these per-save totals, not by adding a worker-axis P95 to a client-axis P95 from different people. Those two tails rarely meet in one save: 기관 서비스 (주간활동·데이케어) workers hold many clients at once and have a thick worker axis, while 24-hour clients have a thick client axis. Constants and their reasons live in `scripts/schedule-api-load-core.js`.
 
 | Metric | Approval Threshold |
 | --- | ---: |
-| P95 reads of one non-돌봄코치 save (busiest sample) | <= 60 (2 x the 30 reads per save that `measure:read-budget` assumes) |
-| Worst single save, 돌봄코치 annual query included | <= 500 (1% of the 50,000 reads/day free quota) |
+| P95 reads of one save, 돌봄코치 annual query excluded (busiest sample) | <= 100. A server-side regression ceiling: the thickest healthy save, a 기관 서비스 worker with about 10 concurrent clients, is about 66. A window that widens to a month or to the whole organization goes far past 100. 100 is also 0.2% of the 50,000 reads/day quota. |
+| Worst single save, 돌봄코치 annual query included | <= 500 (1% of the 50,000 reads/day free quota). Upper bound: the thickest sampled save plus the largest annual 돌봄코치 count |
 
-The daily total is judged by `measure:read-budget`, not by this script. The earlier model added the whole organization's month of schedules to every save (≈6,000 at current size), so its single-mutation check (<= 1,000) always failed and its "representative daily" check (<= 35,000) always passed (종합분석 A7-001).
+This gate does not check the "about 30 reads per save" figure in `measure:read-budget`. That figure covers server plus browser checks and is already judged too low (종합분석 B4-003), while this script measures the server only. The daily total is judged by `measure:read-budget`, not by this script. The earlier model added the whole organization's month of schedules to every save (≈6,000 at current size), so its single-mutation check (<= 1,000) always failed and its "representative daily" check (<= 35,000) always passed (종합분석 A7-001).
 
 Measure in a staging Firebase project with representative data:
 
@@ -157,20 +157,20 @@ The application deployment can use the sensitive Vercel runtime variable, but lo
       ```
 
    2. Deploy the Vercel Preview application and verify that `/api/schedules` has working Firebase Admin credentials.
-   3. Deploy the rules:
+   3. Deploy the rules **only when Preview uses its own Firebase project.** Today Preview and Production share `smart-schedule-v2` (step 2 above, the single Admin credential in "Environment Contract", and the targets in "Production Evidence"). Rules deployed here would go live in front of the **older production app**, which is still serving users, and that is the hazard described in the section below. With the shared project, skip this step and deploy rules in "Production Promotion And Rollback" step 7, after the production app is promoted and `/api/schedules` is verified. With a separate staging project:
 
       ```powershell
-      npx firebase-tools deploy --only firestore:rules --project smart-schedule-v2
+      npx firebase-tools deploy --only firestore:rules --project <staging-project>
       ```
 
-4. Smoke test only after all three steps.
+4. Smoke test after these steps. With the shared project the Preview app runs against the **current production rules**, not the new ones. New reads that those rules deny fall back as described below, so a `permission-denied` listener message in the Preview console is not a failure here. Apply the "no `permission-denied`" check in "Role Smoke Test" after Production step 7.
 
 ### Why indexes and rules sit on opposite sides of the app
 
-The two have opposite ordering constraints, so never deploy `firestore:rules,firestore:indexes` together.
+The two have opposite ordering constraints, so never deploy `firestore:rules,firestore:indexes` together. "The app" below is whichever app runs against the Firebase project you deploy to. While Preview shares `smart-schedule-v2` with Production, that is the live production app, even during staging. So rules for the shared project go out only in Production step 7, after promotion. Indexes are additive, so deploying them during staging is safe.
 
 - **Indexes go before the app.** A composite index is additive: the old app never queries it, so creating it early is harmless. The new app fails every query that needs an index still in `Building` (past incidents: `houseCoachShifts (coachId, date)`, `scheduleScenarios (ownerId, year, month, updatedAt)`). The CLI asks before deleting indexes that are missing from `firestore.indexes.json`; answer **No** while the live app may still use them, and remove them in a later release.
-- **Rules go after the app.** In this repo rules releases mostly *tighten* access: direct browser schedule writes were blocked once the app wrote through `/api/schedules` (2026-05), and the house coach lost direct `clients`/`schedules` reads once search went through `/api/clients/search` (2026-08). Tightened rules in front of an older app break every open tab of that app. Rules that *open* access for new code (`directories/workers`, `scheduleVersions`) ship in the same file, and the new code is written to tolerate `permission-denied` until step 3 — derived documents fall back to their source collections (`docs/development/operations-scenarios.md` scenario 4) and the calendar treats a denied `scheduleVersions` listener as "no signal". If a release ever adds a read that has no such fallback, deploy that opening-only rules change on its own before the app, and only when it tightens nothing the live app uses.
+- **Rules go after the app.** In this repo rules releases mostly *tighten* access: direct browser schedule writes were blocked once the app wrote through `/api/schedules` (2026-05), and the house coach lost direct `clients`/`schedules` reads once search went through `/api/clients/search` (2026-08). Tightened rules in front of an older app break every open tab of that app. Rules that *open* access for new code (`directories/workers`, `scheduleVersions`) ship in the same file, and the new code is written to tolerate `permission-denied` until the rules are deployed — derived documents fall back to their source collections (`docs/development/operations-scenarios.md` scenario 4) and the calendar treats a denied `scheduleVersions` listener as "no signal". If a release ever adds a read that has no such fallback, deploy that opening-only rules change on its own before the app, and only when it tightens nothing the live app uses.
 
 | Deployment Evidence | Value | Status |
 | --- | --- | --- |
@@ -219,7 +219,7 @@ The automated smoke signs in through Firebase Auth REST and sends intentionally 
 
 Also verify:
 
-- Browser console contains no `permission-denied` listener errors.
+- Browser console contains no `permission-denied` listener errors. With the shared Firebase project, check this only after Production step 7 has deployed the new rules (see "Staging Deployment" step 4).
 - Vercel Function logs contain no Firebase Admin credential failures for `/api/setup` or `/api/admin/*`.
 - Firebase Console shows no index `Building` or `Error` state after the test.
 
@@ -298,12 +298,12 @@ npm.cmd run release:verify:production -- --year=2026 --month=6
 | 1-6 | `lint`, `npm test`, `build`, `test:rules` (emulator), `npm audit --audit-level=high`, `git diff --check` | 0 |
 | 7 | `smoke:vercel-readiness:strict` | 0 (env and files only) |
 | 8 | `check:roles` | one per `users` document (hundreds) |
-| 9 | `measure:schedule-api -- --year --month` | `count()` only, printed before it starts: 2 + workers + 2 x clients + sample windows. About 700 for 150 workers, 130 clients, `--sample=20` |
+| 9 | `measure:schedule-api -- --year --month` | `count()` plus one `limit(1)` lookup per sampled save; an upper bound is printed before it starts: 2 + workers + 2 x clients + 3 per sampled save + dual-role coach windows. About 1,400 for 150 workers, 130 clients, 4 dual-role coaches, `--sample=20` (280 saves) |
 | 10 | `smoke:remote:<target>` | tens: 4 role sign-ins x 3 no-write API probes that stop at the server gate |
 | 11 | `test:e2e:remote` | 0 without `SMOKE_ADMIN_*`; with it, 3 cold admin sessions (mobile, tablet, desktop), each the admin per-session value of `measure:read-budget` |
 | 12 | `test:a11y` | 0 (signed-out pages) |
 
-The whole gate costs roughly 1,000-2,000 reads (2-4% of the 50,000 reads/day Spark quota), and it shares that quota with the people using the app. **Run it right after Pacific midnight (태평양 자정 직후 실행 권장)** — 16:00 KST during US daylight time, 17:00 KST otherwise — so it uses the start of a fresh day instead of the end of a day that may already be close to the limit.
+The whole gate costs roughly 1,500-3,500 reads (3-7% of the 50,000 reads/day Spark quota; the upper end is with `SMOKE_ADMIN_*` set), and it shares that quota with the people using the app. **Run it right after Pacific midnight (태평양 자정 직후 실행 권장)** — 16:00 KST during US daylight time, 17:00 KST otherwise — so it uses the start of a fresh day instead of the end of a day that may already be close to the limit.
 
 Legacy migration dry-runs are **not** part of the gate (종합분석 A1-004 · A1-005). The old list called `migrate:type-a-bonus-cap`, which was deleted in 2026-09, so the gate always stopped at step 10. The remaining dry-runs passed `--yes`, skipping the read guard: `migrate:midnight-split` alone reads every 활동지원·자부담 schedule and every holiday (tens of thousands of reads). Without `--yes` the guard prints the estimate and exits 1, so it cannot be a passing gate step either. Roles backfill gaps are already caught by step 8. When a release does need a migration:
 

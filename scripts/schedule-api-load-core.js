@@ -12,9 +12,14 @@
  *    각각 + 날짜 [D−2, D+2]. 청크마다 쿼리 1건이고, 쿼리는 돌려준 문서 수만큼(0건이어도 1) 과금된다.
  *  - readCoachShiftSlots: 같은 근무자 id로 houseCoachShifts를 같은 창에서(겸직이 아니면 0건 → 1읽기).
  *  - 돌봄코치면 대상자의 연간 돌봄코치(전년 12/31 ~ 그해 12/31) 전부.
- *  - 그 밖의 고정 문서(레이트리밋·대상자·근무자·락·공휴일 색인) — SINGLE_SAVE_FIXED_READS.
+ *  - 그 밖의 고정 문서(인증·점검 플래그·레이트리밋·대상자·근무자·락·공휴일 색인) — SINGLE_SAVE_FIXED_READS.
  *
- * ⚠️ 정본은 TS다. .js 운영 스크립트는 TS 모듈을 import할 수 없어 아래 두 상수를 **미러**한다.
+ * 표본은 **실제 근무 1건**(근무자·대상자·날짜)을 저장한다고 보고 두 축을 함께 센다. 두 축의 P95를 따로 구해
+ * 더하면 실제로는 없는 저장이 된다 — 기관 서비스(주간활동·데이케어) 근무자는 여러 대상자를 동시에 맡아
+ * 근무자 축이 두껍고(대상자 7~10명 × 5일 ≈ 35~50건), 24시간 대상자는 대상자 축이 두껍지만(≈15건)
+ * 보통 한 저장에 함께 오지 않는다.
+ *
+ * ⚠️ 정본은 TS다. .js 운영 스크립트는 TS 모듈을 import할 수 없어 아래 상수를 **미러**한다.
  * tests/scripts/scheduleApiLoadModel.test.ts가 TS 상수를 import해 대조하므로 어긋나면 테스트가 깨진다.
  */
 
@@ -22,31 +27,51 @@
 const SAVE_PATH_DATE_PADDING = 2;
 /** `in` 쿼리 한 건에 넣는 id 수 ← src/domain/shared/inQueryChunk.ts `IN_QUERY_CHUNK_SIZE`. */
 const IN_QUERY_CHUNK_SIZE = 10;
+/** 공석 근무자 id ← src/domain/schedule/vacantWorker.ts `VACANT_WORKER_ID`. 저장 경로는 이 id로 근무자 축을 읽지 않는다. */
+const VACANT_WORKER_ID = "vacant";
 const CARE_COACH_SERVICE = "돌봄코치";
 
 /**
- * 창 쿼리 밖의 고정 읽기(최악 경우) — 레이트리밋 1 + 수정 시 기존 근무 1 + 대상자 1 + 근무자 1
- * + 날짜 락 2(자정 넘김) + 공휴일 색인 2(창이 해를 넘길 때). 새 근무 1건은 보통 5다.
+ * 창 쿼리 밖의 고정 읽기(최악 경우) — 항목마다 저장 경로의 어디서 읽는지.
+ * 새 근무 1건은 보통 7이다(기존 근무 없음 · 락 1 · 공휴일 색인 1).
  */
-const SINGLE_SAVE_FIXED_READS = 8;
+const SINGLE_SAVE_FIXED_READ_ITEMS = Object.freeze({
+  /** requireScheduleEditor → requireActiveUser가 편집자 `users/{uid}`를 읽는다. */
+  editorUser: 1,
+  /** isMaintenanceRunning의 `systemOperations/data-reset` — 인스턴스 캐시가 10초뿐이라 Vercel에서는 거의 매번 읽는다. */
+  maintenanceFlag: 1,
+  /** consumeMutationRateLimit의 레이트리밋 버킷. */
+  rateLimit: 1,
+  /** 수정이면 기존 근무 문서. */
+  existingSchedule: 1,
+  /** readReferencedDocs의 대상자·근무자 문서. */
+  client: 1,
+  worker: 1,
+  /** acquireMutationLocks의 날짜 락 — 자정을 넘기면 2. */
+  dateLocks: 2,
+  /** readHolidaySet의 holidayIndex/{YYYY} — 창이 해를 넘기면 2. */
+  holidayIndex: 2,
+});
+const SINGLE_SAVE_FIXED_READS = Object.values(SINGLE_SAVE_FIXED_READ_ITEMS).reduce((sum, reads) => sum + reads, 0);
 /** 돌봄코치만 더하는 고정 읽기 — 연간 락 2(해를 넘기는 야간) + 이듬해 연간 쿼리의 최소 1. */
 const CARE_COACH_EXTRA_FIXED_READS = 3;
 
-/** measure-read-budget.js의 저장 항목 가정 — "근무 1건당 약 30읽기"(서버 + 브라우저 검증). */
-const BUDGET_MODEL_READS_PER_SAVE = 30;
 /**
- * 일반 저장(돌봄코치 제외)의 P95 상한. 가장 바쁜 표본의 P95가 일일 모델 가정의 2배를 넘으면
- * measure:read-budget의 저장 항목이 실제보다 크게 낮다는 뜻이다 — 게이트를 풀지 말고 모델부터 고친다.
- * (정상 데이터 — 근무자·대상자 하루 1~4건 — 는 고정 8 + 창 2축 10~20씩 ≈ 30~50이다.)
+ * 일반 저장(돌봄코치 연간 조회 제외) 1건의 P95 상한 — **서버 저장 경로의 회귀 천장**이다.
+ * measure:read-budget의 "근무 1건당 약 30읽기"를 검증하는 값이 아니다 — 그 30은 서버 + 브라우저 검증이고
+ * 종합분석 B4-003이 이미 과소라고 본다. 이 스크립트는 서버 쪽만 잰다.
+ * 정상 데이터의 가장 두꺼운 저장은 기관 서비스 근무자다: 고정 10 + 근무자 축(대상자 10명 × 5일) 50
+ * + 빈 코치 쿼리 1 + 대상자 축 5 ≈ 66. 창이 월 단위나 조직 전체로 넓어지는 회귀는 ≈200 이상이라 그 사이에 둔다.
+ * 100은 일일 무료 한도 50,000의 0.2%다.
  */
-const SINGLE_SAVE_READ_P95_LIMIT = BUDGET_MODEL_READS_PER_SAVE * 2;
+const SINGLE_SAVE_READ_P95_LIMIT = 100;
 /**
  * 단건 저장 1회의 최악(돌봄코치 연간 조회 포함) 상한 — 무료 한도 50,000/일의 1%.
  * 클릭 한 번이 하루 몫의 1%를 넘으면 실패한다. 가장 큰 항은 돌봄코치 연간 조회라 연말로 갈수록 커진다
  * (대상자당 월 15~30건 × 12). 넘으면 연간 사용량을 집계 문서로 접는 방향을 검토한다.
  */
 const SINGLE_SAVE_READ_MAX_LIMIT = 500;
-/** 축마다 창을 재는 표본 수(그 달 근무가 가장 많은 순). 측정 자체의 읽기 = 표본 × 표본 날짜 수. */
+/** 축마다 고르는 표본 수(그 달 근무가 가장 많은 순). 표본마다 표본 구간 수만큼 저장 1건을 잰다. */
 const DEFAULT_SAMPLE_SIZE = 20;
 
 function pad2(value) {
@@ -91,6 +116,22 @@ function sampleSaveDates(year, month) {
   return dates;
 }
 
+/**
+ * 표본 구간 — 표본 날짜부터 창 길이만큼(말일을 넘지 않는다). 그 안의 첫 근무를 "저장할 근무"로 삼는다.
+ * 구간들이 그 달을 빈틈없이 덮으므로 어느 주에 근무가 몰려 있어도 표본에 든다.
+ */
+function sampleSaveBlocks(year, month) {
+  const { monthEnd } = monthRange(year, month);
+  return sampleSaveDates(year, month).map((start) => {
+    const end = shiftDate(start, SAVE_PATH_DATE_PADDING * 2);
+    return { start, end: end < monthEnd ? end : monthEnd };
+  });
+}
+
+function isVacantWorkerId(id) {
+  return id === VACANT_WORKER_ID;
+}
+
 /** 돌봄코치 연간 조회 범위 — 전년 12/31 야간 근무의 1/1 이후 구간도 그해 한도에 들어간다. */
 function careCoachAnnualRange(year) {
   return { start: `${year - 1}-12-31`, end: `${year}-12-31` };
@@ -124,6 +165,14 @@ function clientSideReads(schedules) {
   return scopedQueryReads([schedules]);
 }
 
+/**
+ * 근무 1건 저장의 읽기(돌봄코치 연간 조회 제외) — 고정 + 그 근무자의 축 + 그 대상자의 축.
+ * `worker`가 null이면 공석 근무자라 routes/schedules.ts가 근무자·코치 쿼리를 내지 않는다.
+ */
+function singleSaveReads({ worker, clientSchedules }) {
+  return SINGLE_SAVE_FIXED_READS + (worker ? workerSideReads(worker) : 0) + clientSideReads(clientSchedules);
+}
+
 /** 돌봄코치 저장이 더 읽는 양 — 그 대상자의 연간 돌봄코치 근무 전부. */
 function careCoachSideReads(annualCount) {
   return CARE_COACH_EXTRA_FIXED_READS + queryReads(annualCount);
@@ -154,47 +203,48 @@ function pickBusiest(monthCounts, size) {
 }
 
 /**
- * 측정 자체의 예상 읽기(count() 1회 = 1읽기 — 한 id·한 달 창은 인덱스 항목 1,000개를 넘지 않는다).
- * 디렉터리 2 + 월 건수(근무자·대상자) + 대상자별 연간 돌봄코치 + 표본 창(겸직 표본은 코치 창 추가).
+ * 측정 자체의 예상 읽기 **상한**(count() 1회 = 1읽기 — 한 id·한 달 창은 인덱스 항목 1,000개를 넘지 않는다).
+ * 디렉터리 2 + 월 건수(근무자·대상자) + 대상자별 연간 돌봄코치
+ * + 표본 구간마다 저장할 근무 찾기 1(limit 1) + 두 축 count() 2 + 짝 근무자가 겸직이면 코치 count() 1.
+ * 근무자 표본은 겸직 수만큼, 대상자 표본은 짝 근무자를 미리 모르므로 겸직이 하나라도 있으면 전부를 코치 창에 센다.
  */
 function estimateMeasurementReads({ workerCount, clientCount, dualRoleCount, sampleSize, sampleDateCount }) {
   const sampledWorkers = Math.min(sampleSize, workerCount);
   const sampledClients = Math.min(sampleSize, clientCount);
+  const saves = (sampledWorkers + sampledClients) * sampleDateCount;
+  const coachWindows = (Math.min(dualRoleCount, sampledWorkers) + (dualRoleCount > 0 ? sampledClients : 0)) * sampleDateCount;
   return 2
     + workerCount + clientCount
     + clientCount
-    + (sampledWorkers + sampledClients + Math.min(dualRoleCount, sampledWorkers)) * sampleDateCount;
+    + saves * 3
+    + coachWindows;
 }
 
 /**
- * 표본에서 단건 저장 읽기를 추정하고 기준과 대조한다.
- * 두 축은 따로 표본을 뽑으므로 P95·최대를 축마다 구해 더한다(같은 사람·대상자가 아니어도 더하므로 보수적).
+ * 표본 저장들의 읽기를 기준과 대조한다.
+ * P95는 **저장 1건씩**의 합에서 구한다(축별 P95를 더하지 않는다 — 머리말 참고). 축별 분포는 진단용으로만 낸다.
+ * 최악 기준은 연간 조회가 가장 큰 대상자와 가장 두꺼운 표본 저장을 한 건으로 친 **상한**이다 —
+ * 실제 저장 1건은 이보다 작거나 같으므로 보수적이다.
  *
  * @param {{
  *   year: number, month: number, sampleSize: number, sampleDates: string[],
  *   population: { workerMonthCounts: Record<string, number>, clientMonthCounts: Record<string, number> },
- *   workerWindows: Array<{ schedules: number, coachShifts: number }>,
- *   clientWindows: number[],
+ *   saves: Array<{ worker: { schedules: number, coachShifts: number } | null, clientSchedules: number }>,
  *   careCoachAnnualCounts: number[],
  * }} input
  */
 function buildScheduleApiLoadSummary(input) {
-  const workerSide = input.workerWindows.map(workerSideReads);
-  const clientSide = input.clientWindows.map(clientSideReads);
+  const perSave = input.saves.map(singleSaveReads);
+  const workerSide = input.saves.filter((save) => save.worker).map((save) => workerSideReads(save.worker));
+  const clientSide = input.saves.map((save) => clientSideReads(save.clientSchedules));
   // 표본이 비면(근무 0건) 저장은 빈 쿼리만 낸다 — 근무자 축 2(근무·코치), 대상자 축 1.
-  const workerDist = workerSide.length ? distribution(workerSide) : { samples: 0, p95: 2, max: 2 };
-  const clientDist = clientSide.length ? distribution(clientSide) : { samples: 0, p95: 1, max: 1 };
+  const emptySave = singleSaveReads({ worker: { schedules: 0, coachShifts: 0 }, clientSchedules: 0 });
+  const general = perSave.length ? distribution(perSave) : { samples: 0, p95: emptySave, max: emptySave };
   const annual = input.careCoachAnnualCounts.filter((count) => count > 0);
   const annualDist = distribution(annual);
 
-  const general = {
-    p95: SINGLE_SAVE_FIXED_READS + workerDist.p95 + clientDist.p95,
-    max: SINGLE_SAVE_FIXED_READS + workerDist.max + clientDist.max,
-  };
-  const careCoach = annual.length
-    ? { p95: general.p95 + careCoachSideReads(annualDist.p95), max: general.max + careCoachSideReads(annualDist.max) }
-    : null;
-  const worstSingleSave = careCoach ? careCoach.max : general.max;
+  const careCoachMax = annual.length ? general.max + careCoachSideReads(annualDist.max) : null;
+  const worstSingleSave = careCoachMax ?? general.max;
 
   return {
     year: input.year,
@@ -216,11 +266,11 @@ function buildScheduleApiLoadSummary(input) {
       clients: distribution(Object.values(input.population.clientMonthCounts)),
     },
     windows: {
-      workerSide: workerDist,
-      clientSide: clientDist,
+      workerSide: distribution(workerSide),
+      clientSide: distribution(clientSide),
       careCoachAnnual: annualDist,
     },
-    estimates: { general, careCoach, worstSingleSave },
+    estimates: { general, careCoachMax, worstSingleSave },
     pass: {
       singleSaveP95: general.p95 <= SINGLE_SAVE_READ_P95_LIMIT,
       singleSaveMax: worstSingleSave <= SINGLE_SAVE_READ_MAX_LIMIT,
@@ -231,10 +281,11 @@ function buildScheduleApiLoadSummary(input) {
 module.exports = {
   SAVE_PATH_DATE_PADDING,
   IN_QUERY_CHUNK_SIZE,
+  VACANT_WORKER_ID,
   CARE_COACH_SERVICE,
+  SINGLE_SAVE_FIXED_READ_ITEMS,
   SINGLE_SAVE_FIXED_READS,
   CARE_COACH_EXTRA_FIXED_READS,
-  BUDGET_MODEL_READS_PER_SAVE,
   SINGLE_SAVE_READ_P95_LIMIT,
   SINGLE_SAVE_READ_MAX_LIMIT,
   DEFAULT_SAMPLE_SIZE,
@@ -243,11 +294,14 @@ module.exports = {
   saveWindow,
   saveScopeRange,
   sampleSaveDates,
+  sampleSaveBlocks,
+  isVacantWorkerId,
   careCoachAnnualRange,
   queryReads,
   scopedQueryReads,
   workerSideReads,
   clientSideReads,
+  singleSaveReads,
   careCoachSideReads,
   percentile,
   distribution,
