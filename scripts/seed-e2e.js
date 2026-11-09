@@ -122,8 +122,10 @@ async function main() {
     loginId: "coachworker", name: "겸직코치", role: "coach", roles: ["coach", "worker"],
     email: "coachworker@center.local", isActive: true, createdAt: now,
   });
+  // 한도·복지부 바우처는 현황 배정 검사용이다 — 겸직은 지난 달 사용량을 받지 않으므로 배정에 이월이 끼면 안 된다.
   await db.collection("clients").doc("client-coachworker-e2e").set({
     name: "겸직담당대상자", assignedStaffIds: [coachWorkerUid, "worker-e2e"], isActive: true, createdAt: now,
+    serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 },
   });
   // 시간은 다른 테스트의 근무 카드 선택자(09:00-12:00·10:00-18:00·13:00-15:00·19:00-21:00)와 겹치지 않게.
   const coachWorkerShift = (id, workerId, workerName, startTime, endTime) => db.collection("schedules").doc(id).set({

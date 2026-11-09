@@ -58,7 +58,8 @@ export function useCalendarData(
   const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
   // 이월 이력(`/api/reports/monthly-usage`)은 근무를 짜는 사람(admin·staff)만 받는다 — 서버 라우트와
   // **같은 술어**다. 주거코치·지원인력은 요청하지 않는다: 예전에는 현황을 열 때마다 403과
-  // '지난 근무를 불러오지 못해…' 토스트를 봤다(A3-003). 이 값이 false면 소비처가 이월을 숨긴다.
+  // '지난 근무를 불러오지 못해…' 토스트를 봤다(A3-003). 이 값이 false면 소비처가 이월 없이 계산한다
+  // (빈 이력으로 계산하면 이월이 부풀어 오른다 — `ClientMonthSummaryInput.historicalUnavailable`).
   const historicalAvailable = canEditScheduling(user);
   // 이월 이력 조회가 실패했는지. ⚠️ 실패를 빈 배열로 두면 이월이 **부풀어 오른다** —
   // 과거 월 사용량이 0으로 잡혀 월 배정이 그대로 잔여로 누적되기 때문이다

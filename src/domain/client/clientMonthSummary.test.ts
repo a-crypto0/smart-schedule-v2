@@ -192,6 +192,31 @@ describe("buildClientMonthSummaries", () => {
     expect(row(withoutLimit, "돌봄코치")?.annualStats).toBeUndefined();
   });
 
+  it("leaves carryover and annual stats out when the role never receives past usage (A3-003)", () => {
+    // 주거코치 겸직은 지난 달 사용량을 받지 않아 historicalSchedules가 늘 비어 있다. 빈 이력으로 계산하면
+    // 1·2월 사용량이 0으로 잡혀 3월 이월이 200h로 부풀고 배정·잔여가 그만큼 커진다(아래 대조군).
+    const 대상자 = client({
+      serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 }, 돌봄코치AnnualLimit: 240,
+    });
+    const 근무 = [
+      schedule({ date: "2026-03-10" }),
+      schedule({ id: "s-2", date: "2026-03-11", service: "돌봄코치", hours: 4, startTime: "09:00", endTime: "13:00" }),
+    ];
+    const 삼월 = { clients: [대상자], monthStartSchedules: 근무, month: 3, monthPrefix: "2026-03-" };
+
+    const 부푼값 = buildClientMonthSummaries(input(삼월));
+    const 이력없음 = buildClientMonthSummaries(input({ ...삼월, historicalUnavailable: true }));
+
+    expect(row(부푼값, "활동지원")).toMatchObject({ carryoverHours: 200, effectiveLimitHours: 300 }); // 대조군
+    expect(row(이력없음, "활동지원")).toMatchObject({
+      carryoverHours: 0,
+      effectiveLimitHours: 100, // 이번 달 기본 배정만 — 실제 배정(이월 포함)보다 크지 않다
+      nextCarryover: 0,         // 이번 달 이월을 모르면 다음 달 예상도 없다
+      복지부Base: 100,
+    });
+    expect(row(이력없음, "돌봄코치")?.annualStats).toBeUndefined(); // 이번 달만 더한 연간 값을 내지 않는다
+  });
+
   it("attributes an overnight month-boundary shift by midnight, but counts it in the start month", () => {
     // 7/31 22:00 ~ 8/1 06:00 — 실근무 8h 중 2h는 7월, 6h는 8월. 건수는 시작일(7월) 기준.
     const overnight = schedule({

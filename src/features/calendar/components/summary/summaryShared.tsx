@@ -21,7 +21,8 @@ export interface Props {
   historicalLoadFailed?: boolean;
   /**
    * 이 역할은 이월 이력을 받지 않는다(주거코치 — 서버가 admin·staff에게만 준다, A3-003).
-   * 실패가 아니라 오류로 알리지 않지만, 이력이 없으면 이월이 부풀어 오르는 것은 같아 이월 줄을 숨긴다.
+   * 실패가 아니라 오류로 알리지 않지만, 빈 이력으로 계산하면 이월이 부풀어 오르는 것은 같다 — 그래서
+   * 이월 줄을 숨기는 데 그치지 않고 배정에서도 이월을 뺀다(이번 달 기본 배정만, 잔여가 부풀지 않는다).
    */
   historicalUnavailable?: boolean;
   holidays: Holiday[];

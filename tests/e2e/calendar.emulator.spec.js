@@ -411,11 +411,26 @@ for (const loginId of ["coach", "coachworker"]) {
     await login(page, loginId);
     await page.goto("/calendar", { waitUntil: "domcontentloaded" });
     expect(await openSummaryCatchingUsageRequest(page)).toBe("none");
-    await expect(page.getByText(/이월·연간 누적은 관리자·사회복지사 화면에서 계산합니다/)).toBeVisible();
+    await expect(page.getByText(/실제 잔여는 이보다 클 수 있습니다/)).toBeVisible();
     await expect(page.getByText(/지난 근무를 불러오지 못해/)).toHaveCount(0);
     await expectNoAppError(page);
   });
 }
+
+test("주거코치+지원인력 겸직의 현황 배정은 지어낸 이월 없이 이번 달 기본 배정만 보인다", async ({ page }) => {
+  // 겸직은 담당 대상자 문서(한도·바우처)를 읽지만 지난 달 사용량은 받지 않는다. 빈 이력으로 이월을 계산하면
+  // 1월부터 지난달까지의 월 배정이 그대로 쌓여 배정·잔여가 부풀었다(A3-003 리뷰). 시드 대상자는
+  // 활동지원 한도·복지부 100h다 — 1월에는 이월이 원래 0이라 이 테스트가 차이를 가르지 못한다.
+  await login(page, "coachworker");
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+  await page.getByRole("button", { name: "현황", exact: true }).click();
+  const voucherTable = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "잔여" }) });
+  const 활동지원 = voucherTable.getByRole("row").filter({ has: page.getByText("활동지원", { exact: true }) });
+  await expect(활동지원.getByRole("cell").nth(1)).toHaveText("100h"); // 배정
+  await expect(page.getByText(/이월 \d+(\.\d+)?h 포함/)).toHaveCount(0);
+  await expectNoAppError(page);
+});
 
 test("사용자 문서를 못 읽어도 막다른 화면이 없다 — 이유 안내, 같은 계정 재로그인, 다시 시도, 로그아웃", async ({ page }) => {
   const { auth, db } = emulatorAdmin();

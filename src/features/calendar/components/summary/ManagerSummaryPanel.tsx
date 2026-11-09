@@ -17,11 +17,15 @@ import { VoucherTable, fmt, fmtWon, PANEL_CLASSES, type Props } from "./summaryS
 import type { UnitPrice } from "@/types";
 
 
-/** 바우처 표 아래 각주가 필요한 행인지 — 설명할 것이 없으면 제목만 남아 소음이 된다. */
-function hasVoucherNotes(row: ServiceRow): boolean {
-  if (row.annualStats !== undefined) return true;
+/**
+ * 바우처 표 아래 각주가 필요한 행인지 — 설명할 것이 없으면 제목만 남아 소음이 된다.
+ * 지난 달 사용량이 없으면(`historyMissing`) 이월·연간 줄을 그리지 않으므로 그것만으로는 각주를 만들지 않는다.
+ */
+function hasVoucherNotes(row: ServiceRow, historyMissing: boolean): boolean {
+  if (row.annualStats !== undefined && !historyMissing) return true;
   if (row.service !== "활동지원") return false;
-  return row.extendedDeduction > 0 || row.holidayBonusHours > 0 || row.carryoverHours > 0 || row.복지부Base > 0;
+  if (row.extendedDeduction > 0 || row.holidayBonusHours > 0) return true;
+  return !historyMissing && (row.carryoverHours > 0 || row.복지부Base > 0);
 }
 
 export function ManagerSummaryPanel({
@@ -29,8 +33,9 @@ export function ManagerSummaryPanel({
   holidays, workers, onClose,
 }: Props) {
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
-  // 지난 달 사용량이 없다 — 불러오지 못했거나(오류) 이 역할이 받지 않는다(주거코치). 어느 쪽이든
-  // 이력으로 계산하는 이월·연간 누적은 부풀거나 모자라므로 숨긴다.
+  // 지난 달 사용량이 없다 — 불러오지 못했거나(오류) 이 역할이 받지 않는다(주거코치 겸직). 어느 쪽이든
+  // 이력으로 계산하는 이월·연간 누적은 부풀거나 모자라므로 숨긴다. 받지 않는 역할은 배정에서도 이월을
+  // 빼고 계산한다(아래 buildClientMonthSummaries) — 늘 그런 화면이라 경고만으로는 부푼 잔여를 막을 수 없다.
   const historyMissing = historicalLoadFailed || historicalUnavailable;
 
   // 지원인력 memo(홈 "담당 지원인력" 카드와 동일한 자유 메모) — workerId로 조회.
@@ -84,6 +89,7 @@ export function ManagerSummaryPanel({
       schedulesByClient,
       monthStartSchedules,
       historicalSchedules,
+      historicalUnavailable,
       year,
       month,
       monthPrefix,
@@ -91,7 +97,7 @@ export function ManagerSummaryPanel({
       unitPrices,
       isHolidaySeasonMonth,
     }),
-    [clients, schedulesByClient, monthStartSchedules, historicalSchedules, year, month, monthPrefix, holidaySet, unitPrices, isHolidaySeasonMonth],
+    [clients, schedulesByClient, monthStartSchedules, historicalSchedules, historicalUnavailable, year, month, monthPrefix, holidaySet, unitPrices, isHolidaySeasonMonth],
   );
 
   // ── 근무자별 실적 집계 ────────────────────────────────────
@@ -136,11 +142,13 @@ export function ManagerSummaryPanel({
             알려주세요.
           </p>
         )}
-        {/* 주거코치는 이월 이력을 받지 않는다(서버가 admin·staff에게만 준다, A3-003) — 오류가 아니라 안내다. */}
+        {/* 주거코치(겸직)는 이월 이력을 받지 않는다(서버가 admin·staff에게만 준다, A3-003). 배정은 이월을 뺀
+            이번 달 기본 배정이라 잔여가 실제보다 **작게** 나온다(부풀지 않는다) — 오류가 아니라 그 차이를 알린다. */}
         {!historicalLoadFailed && historicalUnavailable && (
           <p className="rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
-            이월·연간 누적은 관리자·사회복지사 화면에서 계산합니다. 아래 배정·잔여에는 지난 달 사용량이
-            반영되지 않아 실제와 다를 수 있습니다.
+            이 화면은 지난 달 사용량을 받지 않아 <b>이월을 빼고</b> 계산합니다. 아래 배정은 이번 달 기본
+            배정만이라 실제 잔여는 이보다 클 수 있습니다. 이월·연간 누적을 포함한 잔여는 관리자·사회복지사에게
+            확인하세요.
           </p>
         )}
 
@@ -152,7 +160,7 @@ export function ManagerSummaryPanel({
         {summaries.map(({ client, totalUsed, totalCount: clientCount, totalCost: clientCost, services }) => {
           const nonLtc = services.filter((r) => !LTC_KEYS.includes(r.service));
           const ltc    = services.filter((r) =>  LTC_KEYS.includes(r.service));
-          const noteRows = nonLtc.filter(hasVoucherNotes);
+          const noteRows = nonLtc.filter((row) => hasVoucherNotes(row, historyMissing));
 
           return (
             <div key={client.id} className="rounded-lg border border-border bg-card overflow-hidden">

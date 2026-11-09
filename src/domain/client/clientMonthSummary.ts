@@ -57,6 +57,15 @@ export interface ClientMonthSummaryInput {
   monthStartSchedules: Schedule[];
   /** 연초~전월 근무 — 이월·연간 통계용 */
   historicalSchedules: Schedule[];
+  /**
+   * 이 역할은 지난 달 사용량을 받지 않는다(주거코치 겸직 — 서버가 admin·staff에게만 준다, A3-003).
+   * 그때 `historicalSchedules`는 늘 비어 있는데, 빈 이력으로 이월을 계산하면 지난 달 사용량이 0으로 잡혀
+   * 월 배정이 그대로 쌓인다(3월이면 복지부 100h에 이월 200h). 실패가 아니라 이 역할의 정상 화면이라
+   * 경고로 막을 수도 없으므로, 이월·다음달 이월 예상·돌봄코치 연간을 **계산하지 않는다** — 배정은
+   * 이번 달 기본 배정(한도 + 명절 추가)만 남는다. 이월은 0 이상이라 이 값은 실제 배정보다 작거나 같아
+   * 잔여를 부풀리지 않는다(이월 시작월의 설정 시드도 빼 단순하게 "이월 없음"으로 통일한다).
+   */
+  historicalUnavailable?: boolean;
   year: number;
   month: number;
   monthPrefix: string;
@@ -137,7 +146,9 @@ function buildServiceRow(
   clientSchedules: Schedule[],
   input: ClientMonthSummaryInput,
 ): ServiceRow {
-  const { year, month, holidaySet, historicalSchedules, monthStartSchedules, isHolidaySeasonMonth } = input;
+  const {
+    year, month, holidaySet, historicalSchedules, historicalUnavailable = false, monthStartSchedules, isHolidaySeasonMonth,
+  } = input;
   const { used, bonus, cost, workerBreakdown, workerBonusBreakdown, visitCount } = bucket;
 
   let limitHours = client.serviceLimits?.[service];
@@ -160,10 +171,10 @@ function buildServiceRow(
     limitHours = Math.max(0, getSeniorSessionLimit(client) - holidayAutoCount);
   }
 
-  // ③ 복지부 바우처 이월
+  // ③ 복지부 바우처 이월 — 지난 달 사용량이 없는 역할은 계산하지 않는다(부풀어 오른다, 입력 주석).
   let carryoverHours = 0;
   const 복지부Base = service === "활동지원" ? (client.활동지원Voucher?.복지부 ?? 0) : 0;
-  if (service === "활동지원" && 복지부Base > 0) {
+  if (service === "활동지원" && 복지부Base > 0 && !historicalUnavailable) {
     carryoverHours = calcActiveSupportCarryover(
       client.id, 복지부Base, client, historicalSchedules, year, month, holidaySet,
     );
@@ -182,15 +193,16 @@ function buildServiceRow(
   // ⑥ 다음달 이월 예상 — 잔여와 동일 기준(used = 실근무 + 가산 포함)으로 소진한다.
   // calcActiveSupportCarryover도 가산을 소진하므로, 이 예상값이 다음달 실제 이월과 일치한다.
   // 단 12월 잔여는 다음 해 1월로 이월되지 않으므로(연도 이월 금지) 예상치를 내지 않는다.
+  // 이번 달 이월을 모르면(지난 달 사용량 없음) 다음 달 예상도 낼 수 없다.
   let nextCarryover = 0;
-  if (service === "활동지원" && 복지부Base > 0 && month < 12) {
+  if (service === "활동지원" && 복지부Base > 0 && month < 12 && !historicalUnavailable) {
     const nextBalance = (복지부Base + carryoverHours) - used;
     nextCarryover = nextBalance >= 0.5 ? nextBalance : 0;
   }
 
-  // ⑦ 돌봄코치 연간 한도
+  // ⑦ 돌봄코치 연간 한도 — 지난 달 사용량이 없으면 이번 달만 더한 값이라 내지 않는다.
   let annualStats: ServiceRow["annualStats"] = undefined;
-  if (service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined) {
+  if (service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined && !historicalUnavailable) {
     // historicalSchedules(연초~전월)와 중복되지 않도록 시작일이 이번 달인 근무만 전달
     const stats = calcCareCoachAnnualStats(
       client.id, client.돌봄코치AnnualLimit, historicalSchedules, monthStartSchedules, year,
