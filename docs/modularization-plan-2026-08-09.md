@@ -544,8 +544,10 @@ LLM 4원칙 ③에 따라 **요청 범위 밖의 죽은 코드는 삭제하지 �
 
 - `MatrixView` 가상화 (130행 × 31열 = 4,030셀)
 - 마이그레이션 스크립트를 `tsx` 러너로 전환해 `domain` 직접 import (§3.1 미러 해소)
-- 공휴일 추가/삭제 시 기존 `bonusHours` 재계산 경로 부재 —
-  현재는 `scripts/migrate-recalc-surcharge-break.js` 수동 실행이 유일한 수단인데 라우트가 안내하지 않음
+- 공휴일 추가/삭제 시 기존 `bonusHours` 재계산 경로 부재 — 날짜 단위로 자동 재계산하는 경로는 여전히 없다.
+  수단은 둘이다: 그 날짜 근무를 근무 창에서 다시 저장(서버가 지금 공휴일로 다시 계산)하거나,
+  `npm run migrate:recalc-surcharge-break`(`.ts`, 전 기간 전체 재계산, 방문요양·방문목욕 제외)를 돌린다.
+  공휴일 화면과 토스트가 이 사실을 안내하고, 절차는 `docs/development/operations-scenarios.md` 시나리오 6(2026-11, A6-006)
 - `HelpTip` / `InfoTip` 2계열 통합 (기존 문서가 후속 과제로 남긴 항목)
 - 데스크톱·모바일 내비게이션 정책 2중 정의 (`utils/navigation.ts` vs `features/app-shell/navigation.ts`)
 - `Modal` 포커스 트랩·초기 포커스·스크롤 잠금 (접근성)
