@@ -53,7 +53,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-10): lint · tsc · vitest **195 files / 1721 tests** · build · diff check, 에뮬레이터
+최신 검증(2026-11-10): lint · tsc · vitest **200 files / 1757 tests** · build · diff check, 에뮬레이터
 test:rules **56** · test:integration **35** · test:e2e:emulator **20**까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
@@ -125,9 +125,9 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null` = 미설정(키 삭제), `{}` = 모든 요일 불가 |
 | `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장). 키 미설정이면 기능 숨김 |
 | `/api/team-config` | 팀 목록 (admin) |
-| `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시). monthly-usage(현황 이월)는 admin·staff만 — 서버와 달력(`useCalendarData`)이 같은 술어 `canEditScheduling`을 쓴다. 이력을 받지 않는 계정의 현황은 이월 없이 이번 달 배정만 보인다(A3-003) |
+| `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시). monthly-usage(현황 이월)는 admin·staff만 — 서버와 달력(`useCalendarData`)이 같은 술어 `canEditScheduling`을 쓴다. 이력을 받지 않는 계정의 현황은 이월 없이 이번 달 배정만 보인다(A3-003). 요청당 전체 재계산은 `MAX_FULL_RECOMPUTES_PER_REQUEST`(2)달·순차이고 남은 달은 `pendingMonths`로 알린다 — 달력은 부분 결과를 쓰지 않고 이어 받는다(A3-004) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
-| `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명 — 브라우저가 30명씩 나눠 보낸다). 주거코치에게는 메모·대상자 이름·작성 기록을 뺀 축소본(`toCoachViewSchedule`) |
+| `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명 — 브라우저가 30명씩 나눠 보낸다). 주거코치에게는 메모·대상자 이름·작성 기록을 뺀 축소본(`toCoachViewSchedule`). 관리자 경로도 활성 대상자만 캐시로 넘긴다(`knownClientIds`) |
 | `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명). id는 문서 id 규칙·128자(`isValidEntityId`)가 아니면 400, 인력 디렉터리 밖 id는 빼서 캐시 문서를 만들지 않는다(`knownWorkerIds` — worker-summary도 같다) |
 | `/api/schedules/worker-summary` | 지원인력 1명·1달의 대상자 → 서비스별 실근무·가산·장기요양 금액. **담당·팀 밖 대상자는 이름·id·등급 없이** "다른 팀 대상자 A"로 (admin·staff) |
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건, **2글자 이상**·사용자별 10분 60회 (주거코치의 유일한 대상자 경로) |
@@ -216,7 +216,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
   사유가 들어 있어, coach·worker에게 열면 인력 명단 열거와 남의 개인 사정 열람이 한 번에
   일어납니다. staff에게 여는 근거는 `users.memo`와 같습니다(근무표를 짜는 사람은 봐야 합니다).
   쓰기는 서버 경계만 — 한 문서를 여럿이 나눠 쓰므로 브라우저가 직접 쓰면 남의 항목을 덮습니다.
-- ⚠️ **`directories/{id}`는 `id == "workers"`로 못 박혀 있습니다.** 같은 컬렉션의
+- ⚠️ **`directories/{id}`는 문서마다 읽는 역할이 다릅니다** — `workers`는 admin·staff·coach, `clients`는 admin만. 같은 컬렉션의
   `directories/clients`(검색용 요약)에는 센터 전 대상자의 이름·팀이 들어 있어, 와일드카드로
   열면 `clients`의 담당 ∪ 팀 스코프와 coach의 검색 경계가 한 번에 무너집니다.
   파생 요약을 추가할 때는 **문서마다 읽기 범위를 명시**하세요.
@@ -243,7 +243,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 필드 목록은 항목 인터페이스 옆(`WORKER_DIRECTORY_OPTIONAL_FIELDS`·
 `CLIENT_DIRECTORY_OPTIONAL_FIELDS`)에 있으니 선택 필드를 늘릴 때 함께 넣는다. 백필은 앱이 자동으로 한다 — 조각·누락을 감지하면 `POST /api/directories/rebuild`로
 재생성하고 폴백이 스스로 풀린다(운영자가 할 일은 rules 배포뿐).
-`directories/clients`(대상자 이름·팀 1건)는 **서버 전용**이다 — 검색 API만 읽는다.
+`directories/clients`(대상자 이름·팀 1건)는 **관리자만** 직접 읽는다(관리자 홈 — 원본 ≈150건 대신 1건, A6-084). 다른 역할은 검색 API로만 닿는다.
 `reportCaches/workerMonth-{uid}-{YYYY-MM}`는 지원인력 본인 월 근무 캐시로,
 `reportSources/schedulesWorker-{uid}-{YYYY-MM}` 버전으로만 무효화된다 —
 **다른 사람 근무가 저장돼도 히트를 유지한다**(이게 이 분할의 핵심이다).
@@ -293,6 +293,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   `ServiceRow.usedHours`가 이미 가산을 **포함**하므로 `실근무 = usedHours − bonusHours`로
   파생합니다(`helpers/voucherTable.ts`). 표 아래 총합 행(`합계`)은 배정이 있는 시간(h)
   바우처만 더합니다 — 자부담·요양급여·시니어(회)는 제외.
+- **이월 이력을 받는 중(서버가 나눠 계산하는 중 포함)에는** 현황이 이월을 뺀 기본 배정과 '불러오는 중'을 보이고, 패턴 적용·바우처
+  채우기·자동 생성은 적용을 막는다 — 빈 이력으로 계산하면 이월이 부푼다(A3-004).
 - **이월 이력 조회가 실패하면 이월이 0이 아니라 부풀어 오릅니다.** `historicalSchedules`가
   비면 과거 월 사용량이 0으로 잡혀 월 배정이 그대로 잔여로 누적됩니다(8월 시작·복지부 180h면
   10월 이월이 360h). 실패를 빈 배열로 대신하지 말고 `historicalLoadFailed`로 노출해
