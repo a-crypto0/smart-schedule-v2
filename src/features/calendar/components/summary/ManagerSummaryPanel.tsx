@@ -33,7 +33,7 @@ export function ManagerSummaryPanel({
   historicalLoading = false, holidays, workers, onClose,
 }: Props) {
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
-  // 지난 달 사용량이 없다 — 불러오지 못했거나(오류) 이 역할이 받지 않는다(주거코치 겸직). 어느 쪽이든
+  // 지난 달 사용량이 없다 — 불러오지 못했거나(오류) 이 역할이 받지 않는다(주거코치 전용 — 겸직은 본인 요약을 본다). 어느 쪽이든
   // 이력으로 계산하는 이월·연간 누적은 부풀거나 모자라므로 숨긴다. 받지 않는 역할은 배정에서도 이월을
   // 빼고 계산한다(아래 buildClientMonthSummaries) — 늘 그런 화면이라 경고만으로는 부푼 잔여를 막을 수 없다.
   // 아직 받는 중(서버가 이월 요약을 다시 집계하는 중이면 수십 초 — A3-004)인 것도 같다 — 그동안 빈 이력으로
@@ -146,7 +146,7 @@ export function ManagerSummaryPanel({
             알려주세요.
           </p>
         )}
-        {/* 주거코치(겸직)는 이월 이력을 받지 않는다(서버가 admin·staff에게만 준다, A3-003). 배정은 이월을 뺀
+        {/* 주거코치는 이월 이력을 받지 않는다(서버가 admin·staff에게만 준다, A3-003). 배정은 이월을 뺀
             이번 달 기본 배정이라 잔여가 실제보다 **작게** 나온다(부풀지 않는다) — 오류가 아니라 그 차이를 알린다. */}
         {historyPending && (
           <p className="rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground" role="status">

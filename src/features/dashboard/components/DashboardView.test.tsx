@@ -9,6 +9,7 @@ import type { HouseCoachShift, UserRole, Worker } from "@/types";
 
 const connectedWorkers = vi.hoisted(() => [] as Worker[]);
 const overrides = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
+const quickActionsProps = vi.hoisted(() => ({ value: null as null | { assignedClientIds: string[] | null } }));
 
 vi.mock("@/features/dashboard/useDashboardOverview", () => ({
   useDashboardOverview: () => ({
@@ -31,13 +32,19 @@ vi.mock("@/features/dashboard/useDashboardOverview", () => ({
     nextShift: undefined,
     handleTodoToggle: vi.fn(),
     loadFailed: false,
+    clientsLoaded: true,
     isLoading: false,
     ...overrides.value,
   }),
 }));
 // 이 테스트와 무관한 머리줄·안내 카드(인증·구독을 쓰는 것 포함)는 비운다.
 vi.mock("@/features/dashboard/components/DashboardSearch", () => ({ DashboardSearch: () => null }));
-vi.mock("@/features/dashboard/components/QuickActions", () => ({ QuickActions: () => null }));
+vi.mock("@/features/dashboard/components/QuickActions", () => ({
+  QuickActions: (props: { assignedClientIds: string[] | null }) => {
+    quickActionsProps.value = props;
+    return null;
+  },
+}));
 vi.mock("@/features/dashboard/components/NextShiftHero", () => ({ NextShiftHero: () => null }));
 vi.mock("@/features/dashboard/components/PendingApprovalsCard", () => ({ PendingApprovalsCard: () => null }));
 vi.mock("@/features/dashboard/pwa/InstallPrompt", () => ({ InstallPrompt: () => null }));
@@ -133,5 +140,23 @@ describe("DashboardView — 구독 실패(A6-004)", () => {
 
     expect(screen.getByRole("alert").textContent).toContain("일부 정보를 불러오지 못했습니다");
     expect(screen.getByRole("button", { name: "새로고침" })).toBeTruthy();
+  });
+});
+
+describe("DashboardView — 홈 바로 가기 주소", () => {
+  // 담당 대상자를 받기 전에 바로 가기를 만들면 '근무 추가'가 대상자 없는 주소(`/calendar?open=add`)가 되고,
+  // 근무표는 입력 창 대신 '대상자를 고르세요'만 띄운다 — 홈이 뜨자마자 누르면(느린 CI) 그렇게 됐다.
+  const client = { id: "c1", name: "김대상", isActive: true, assignedStaffIds: ["staff-1"], createdAt: "" };
+
+  it("대상자 목록을 받기 전에는 '받는 중'(null)으로 넘긴다 — 빈 담당과 구별한다", () => {
+    overrides.value = { clientsLoaded: false, assignedClients: [client] };
+    render(<DashboardView />);
+    expect(quickActionsProps.value?.assignedClientIds).toBeNull();
+  });
+
+  it("받은 뒤에는 담당 대상자 id를 넘긴다", () => {
+    overrides.value = { clientsLoaded: true, assignedClients: [client] };
+    render(<DashboardView />);
+    expect(quickActionsProps.value?.assignedClientIds).toEqual(["c1"]);
   });
 });

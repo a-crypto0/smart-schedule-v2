@@ -242,6 +242,8 @@ export function useDashboardOverview() {
     nextShift,
     handleTodoToggle,
     loadFailed,
+    /** 대상자 목록을 받았는지(실패도 받은 것으로 친다) — 담당 대상자로 만드는 바로 가기 주소가 이것을 기다린다. */
+    clientsLoaded,
     isLoading: !(clientsLoaded && schedulesLoaded && todosLoaded && coachShiftsLoaded),
   };
 }

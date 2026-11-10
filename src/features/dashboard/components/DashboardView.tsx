@@ -38,6 +38,7 @@ export function DashboardView() {
     nextShift,
     handleTodoToggle,
     loadFailed,
+    clientsLoaded,
     isLoading,
   } = useDashboardOverview();
   const todayStr = format(today, "yyyy-MM-dd");
@@ -258,8 +259,13 @@ export function DashboardView() {
           </div>
         </header>
 
-        {/* 역할별 바로 가기 — 링크만이라 새로 읽는 데이터가 없다. */}
-        <QuickActions isAdmin={isAdmin()} isStaffViewer={isStaffViewer} assignedClientIds={assignedClients.map((client) => client.id)} />
+        {/* 역할별 바로 가기 — 링크만이라 새로 읽는 데이터가 없다. 담당 대상자를 받기 전에는 대상자가 빠진 주소가
+            만들어지므로 null(받는 중)로 넘겨 그 링크를 잠근다. */}
+        <QuickActions
+          isAdmin={isAdmin()}
+          isStaffViewer={isStaffViewer}
+          assignedClientIds={clientsLoaded ? assignedClients.map((client) => client.id) : null}
+        />
 
         <FirstRunGuide isWorkerOnly={isWorkerOnly} canWrite={canWrite} />
 

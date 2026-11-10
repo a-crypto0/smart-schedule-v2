@@ -103,6 +103,8 @@ export const isWorkerOnlyUser = (user: RoleBearer): boolean =>
  *
  * 화면 모드 술어 `isWorkerOnlyUser`(코치 겸직이면 false)로 가르면 주거코치+지원인력 겸직이 거부되는
  * 구독으로 떨어진다(A6-004, 홈이 로딩에서 멈춤). 직접 읽기의 모양을 고를 때는 이 술어를 쓴다.
+ * 근무표 현황도 이 술어로 본인 요약을 고른다 — 대상자 한도·바우처를 읽지 못하는 계정이라 대상자 배정 표가
+ * 비기 때문이다(겸직은 본인 요약만, 업무 결정 2026-11-10).
  */
 export const readsAsWorkerOnly = (user: RoleBearer): boolean =>
   hasRole(user, "worker") && !hasAnyRole(user, ["admin", "staff"]);

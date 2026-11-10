@@ -406,29 +406,37 @@ test("주거코치 홈은 대상자 배정 요청 대신 오늘 내 주거코치
   await expectNoAppError(page);
 });
 
-for (const loginId of ["coach", "coachworker"]) {
+// 주거코치 전용은 대상자 배정 현황(이월을 뺀 안내), 겸직은 지원인력 본인 요약을 본다 — 어느 쪽도 이월을 묻지 않는다.
+for (const [loginId, summaryText] of [["coach", /실제 잔여는 이보다 클 수 있습니다/], ["coachworker", /내 근무 현황/]]) {
   test(`${loginId} — 근무표 현황을 열어도 이월 요청(403)이 나가지 않는다`, async ({ page }) => {
     await login(page, loginId);
     await page.goto("/calendar", { waitUntil: "domcontentloaded" });
     expect(await openSummaryCatchingUsageRequest(page)).toBe("none");
-    await expect(page.getByText(/실제 잔여는 이보다 클 수 있습니다/)).toBeVisible();
+    await expect(page.getByText(summaryText)).toBeVisible();
     await expect(page.getByText(/지난 근무를 불러오지 못해/)).toHaveCount(0);
     await expectNoAppError(page);
   });
 }
 
-test("주거코치+지원인력 겸직의 현황은 대상자 배정을 보이지 않고 이월도 지어내지 않는다", async ({ page }) => {
-  // 예전 겸직은 담당 대상자 문서(한도·바우처)를 직접 읽어 배정 100h를 보였다 — 지난 달 사용량 없이 이월을
-  // 계산하면 부풀어서(A3-003 리뷰) 이번 달 기본 배정만 보이게 했었다. 이제 지원인력은 대상자 문서를 읽지 못하고
-  // 이름·서비스 이름만 받는다(B5-011). 주거코치도 대상자 숫자를 받지 않으므로 겸직의 현황은 사용만 보인다.
+test("주거코치+지원인력 겸직의 현황은 지원인력 본인 요약만 보인다 — 대상자 배정·이월·남의 근무 없이", async ({ page }) => {
+  // 겸직은 대상자 한도·바우처를 읽지 못해(B5-011, 주거코치는 대상자 숫자를 받지 않는다) 대상자 배정 표가 '—'뿐이었다.
+  // 업무 결정(2026-11-10): 겸직은 지원인력 전용과 같은 본인 요약만 본다. 근무표는 고른 대상자 축이지만 요약은
+  // 본인 월 근무를 따로 받으므로, 대상자를 고르기 전에도 본인 근무가 집계되고 담당 대상자의 남의 근무는 세지 않는다.
   await login(page, "coachworker");
   await page.goto("/calendar", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "전체 대상자 표시" }).click();
   await page.getByRole("button", { name: "현황", exact: true }).click();
-  const voucherTable = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "잔여" }) });
-  const 활동지원 = voucherTable.getByRole("row").filter({ has: page.getByText("활동지원", { exact: true }) });
-  await expect(활동지원.getByRole("cell").nth(1)).toHaveText("—"); // 배정 — 대상자 한도는 오지 않는다
-  await expect(voucherTable.getByText("100h")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /내 근무 현황/ })).toBeVisible();
+  // 본인 06:00~07:00 1건만 — 같은 대상자의 다른 지원인력 근무(07:30~08:30)가 섞이면 2건이 된다.
+  await expect(page.getByText("총 1건", { exact: true })).toBeVisible();
+
+  // 대상자를 골라 근무표에 남의 근무가 올라와도 요약은 그대로다.
+  await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+  await expect(page.locator('button[title*="07:30-08:30"]')).toBeVisible();
+  await expect(page.getByText("총 1건", { exact: true })).toBeVisible();
+  await expect(page.getByText("총 2건", { exact: true })).toHaveCount(0);
+
+  // 대상자 배정 표·이월은 없다.
+  await expect(page.getByRole("columnheader", { name: "잔여" })).toHaveCount(0);
   await expect(page.getByText(/이월 \d+(\.\d+)?h 포함/)).toHaveCount(0);
   await expect(page.getByText("일부 정보를 불러오지 못했습니다", { exact: false })).toHaveCount(0);
   await expectNoAppError(page);

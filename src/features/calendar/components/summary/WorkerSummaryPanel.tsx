@@ -1,5 +1,5 @@
 // src/features/calendar/components/summary/WorkerSummaryPanel.tsx
-// 지원인력(worker) 현황 뷰 — 본인 이번 달 근무/급여. SummaryPanel에서 분리(동작 불변).
+// 지원인력(worker) 현황 뷰 — 본인 이번 달 근무/급여. 지원인력 전용과 주거코치+지원인력 겸직이 쓴다(SummaryPanel).
 "use client";
 import { useMemo } from "react";
 import { SERVICE_COLORS } from "@/constants";
@@ -9,7 +9,16 @@ import { HelpTip } from "@/components/ui/HelpTip";
 import { fmt, PANEL_CLASSES, type Props } from "./summaryShared";
 
 
-export function WorkerSummaryPanel({ schedules, year, month, workerId, onClose }: Props & { workerId: string }) {
+export function WorkerSummaryPanel({
+  schedules, year, month, workerId, onClose, loading = false,
+}: Props & {
+  workerId: string;
+  /**
+   * 본인 근무를 아직 받는 중 — 겸직(주거코치+지원인력)은 패널이 본인 월 근무를 따로 받는다(SummaryPanel).
+   * 빈 목록으로 그리면 '근무 기록이 없습니다'·0h가 사실처럼 보이므로 합계 대신 '불러오는 중'을 보인다.
+   */
+  loading?: boolean;
+}) {
   // 지원인력 뷰는 급여 월 귀속과 동일하게 시작일(문서 date) 기준으로 이번 달 근무만 집계한다.
   const summary = useMemo(() => {
     const monthPrefix = buildMonthPrefix(year, month);
@@ -34,23 +43,27 @@ export function WorkerSummaryPanel({ schedules, year, month, workerId, onClose }
       <div className="px-4 py-3 border-b border-border bg-muted/40">
         <div className="flex items-baseline justify-between">
           <span className="text-xs text-muted-foreground">이번 달 총 근무</span>
-          <span className="text-xl font-bold text-foreground">{fmt(summary.total)}h</span>
+          <span className="text-xl font-bold text-foreground">{loading ? "—" : `${fmt(summary.total)}h`}</span>
         </div>
-        <div className="mt-0.5 text-xs text-muted-foreground">
-          실근무 <b className="text-foreground">{fmt(summary.totalHours)}h</b>
-          {summary.totalBonus > 0 && (
-            <>
-              {" · "}가산 <b className="text-amber-600">{fmt(summary.totalBonus)}h</b>{" "}
-              <HelpTip label="가산 도움말" text="가산: 야간·일요일·공휴일 근무에 추가로 인정되는 시간입니다. 같은 날 활동지원·자부담을 합해 하루 최대 4시간까지 인정됩니다." />
-            </>
-          )}
-          {" · "}{summary.totalCount}건
-        </div>
+        {!loading && (
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            실근무 <b className="text-foreground">{fmt(summary.totalHours)}h</b>
+            {summary.totalBonus > 0 && (
+              <>
+                {" · "}가산 <b className="text-amber-600">{fmt(summary.totalBonus)}h</b>{" "}
+                <HelpTip label="가산 도움말" text="가산: 야간·일요일·공휴일 근무에 추가로 인정되는 시간입니다. 같은 날 활동지원·자부담을 합해 하루 최대 4시간까지 인정됩니다." />
+              </>
+            )}
+            {" · "}{summary.totalCount}건
+          </div>
+        )}
       </div>
 
       {/* 대상자별 근무 */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {summary.clients.length === 0 ? (
+        {loading ? (
+          <p className="text-xs text-muted-foreground text-center py-8" role="status">내 근무를 불러오는 중입니다…</p>
+        ) : summary.clients.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-8">이번 달 근무 기록이 없습니다.</p>
         ) : (
           summary.clients.map((c) => (
@@ -86,10 +99,12 @@ export function WorkerSummaryPanel({ schedules, year, month, workerId, onClose }
       </div>
 
       {/* Footer */}
-      <div className="border-t px-4 py-2.5 text-xs text-muted-foreground flex justify-between items-center">
-        <span>총 {summary.totalCount}건</span>
-        <span className="font-medium text-foreground">{fmt(summary.total)}h</span>
-      </div>
+      {!loading && (
+        <div className="border-t px-4 py-2.5 text-xs text-muted-foreground flex justify-between items-center">
+          <span>총 {summary.totalCount}건</span>
+          <span className="font-medium text-foreground">{fmt(summary.total)}h</span>
+        </div>
+      )}
     </div>
   );
 }
