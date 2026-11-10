@@ -7,15 +7,18 @@
 // 여기서 결정하는 것(순서가 곧 규칙이다):
 //   ① 확장형 차감 → ② 시니어 회차·평일 공휴일 자동 차감 → ③ 복지부 이월 →
 //   ④ 서울시 명절 추가 → ⑤ 유효 한도 → ⑥ 다음달 이월 예상 → ⑦ 돌봄코치 연간
+// ①의 확장형 차감은 복지부에서 빼므로 ③·⑥의 월 배정도 `복지부 − 확장형`이다(A2-002) — 한도만 줄이고
+// 이월을 빼기 전 복지부로 계산하면 "잔여가 그대로 이월된다"가 깨져 이월이 매달 차감 시간만큼 부푼다.
 import type { Client, Schedule } from "@/types";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { ltcVisitSurchargeFactor } from "@/domain/schedule/workCalculation";
 import { getSeniorHolidayAutoCount, getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import {
-  getDayActivityExtendedHours,
+  getDayActivityExtendedDeduction,
   getSeniorSessionLimit,
   getSeoulHolidayExtraHours,
+  getWelfareAllocationAfterExtended,
 } from "@/domain/client/clientLimits";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { getSchedulesForClient } from "@/domain/schedule/summaryAggregation";
@@ -28,8 +31,8 @@ export interface ServiceRow {
   bonusHours: number;
   limitHours: number | undefined;
   carryoverHours: number;
-  복지부Base: number;
-  extendedDeduction: number;               // 주간활동 확장형 — 활동지원 한도에서 차감된 시간
+  복지부Base: number;                      // 복지부 월 배정 입력값(확장형 차감 전)
+  extendedDeduction: number;               // 주간활동 확장형 — 그 해의 차감 시간 중 복지부에서 실제로 뺀 시간
   holidayBonusHours: number;               // 서울시 명절 추가 — 명절 달 활동지원 한도에 더한 시간
   effectiveLimitHours: number | undefined;
   annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
@@ -153,10 +156,10 @@ function buildServiceRow(
 
   let limitHours = client.serviceLimits?.[service];
 
-  // ① 주간활동 확장형: 설정 시간만큼 활동지원 월 한도에서 자동 차감
+  // ① 주간활동 확장형: 그 해의 차감 시간을 활동지원 복지부 몫에서 뺀다(복지부보다 크면 복지부까지만).
   let extendedDeduction = 0;
   if (service === "활동지원" && limitHours !== undefined) {
-    extendedDeduction = getDayActivityExtendedHours(client);
+    extendedDeduction = getDayActivityExtendedDeduction(client, year);
     if (extendedDeduction > 0) {
       limitHours = Math.max(0, limitHours - extendedDeduction);
     }
@@ -172,6 +175,7 @@ function buildServiceRow(
   }
 
   // ③ 복지부 바우처 이월 — 지난 달 사용량이 없는 역할은 계산하지 않는다(부풀어 오른다, 입력 주석).
+  //    매달의 배정에서 확장형을 빼는 것은 calcActiveSupportCarryover가 한다(복지부Base는 차감 전 입력값).
   let carryoverHours = 0;
   const 복지부Base = service === "활동지원" ? (client.활동지원Voucher?.복지부 ?? 0) : 0;
   if (service === "활동지원" && 복지부Base > 0 && !historicalUnavailable) {
@@ -194,9 +198,10 @@ function buildServiceRow(
   // calcActiveSupportCarryover도 가산을 소진하므로, 이 예상값이 다음달 실제 이월과 일치한다.
   // 단 12월 잔여는 다음 해 1월로 이월되지 않으므로(연도 이월 금지) 예상치를 내지 않는다.
   // 이번 달 이월을 모르면(지난 달 사용량 없음) 다음 달 예상도 낼 수 없다.
+  // 이번 달 배정도 ③과 같이 확장형을 뺀 복지부다 — 그래야 이 예상이 다음 달 ③과 같은 값이 된다.
   let nextCarryover = 0;
   if (service === "활동지원" && 복지부Base > 0 && month < 12 && !historicalUnavailable) {
-    const nextBalance = (복지부Base + carryoverHours) - used;
+    const nextBalance = (getWelfareAllocationAfterExtended(client, 복지부Base, year) + carryoverHours) - used;
     nextCarryover = nextBalance >= 0.5 ? nextBalance : 0;
   }
 

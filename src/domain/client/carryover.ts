@@ -1,12 +1,16 @@
 // src/domain/client/carryover.ts
 // 바우처 이월 및 연간 통계 계산
 
+import { getWelfareAllocationAfterExtended } from "@/domain/client/clientLimits";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix, getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
 import type { Schedule, Client } from "@/types";
 
 /**
  * 활동지원(복지부)만 이월 가능. 단 **이월은 같은 달력연도(1~12월) 안에서만** 일어난다.
  * targetMonth에 이월되는 시간을 반환.
+ * - `monthlyBase`는 복지부 월 배정(확장형 차감 **전**)이다. 주간활동 확장형 대상자는 여기서 그 해의
+ *   차감 시간을 빼고 누적한다(`getWelfareAllocationAfterExtended`, A2-002) — 호출부가 빼먹어도
+ *   이월이 부풀지 않게 이 함수가 직접 뺀다.
  * - targetMonth가 **시작 연도의** 시작월이면 client.활동지원InitialCarryover 사용
  *   (`활동지원CarryoverStartYear` 미설정인 레거시 문서는 종전대로 매년 시드)
  * - 이후 월부터는 전월 잔여 자동 계산
@@ -43,6 +47,9 @@ export function calcActiveSupportCarryover(
   // 다른 해에는 1월 잔여 0에서 시작해 대상월 직전까지 전부 누적해야 한다.
   const seedThisYear = startYear === undefined || targetYear === startYear;
   const useInitial = seedThisYear && targetMonth > startMonth;
+  // 매달의 배정 = 복지부 − 그 달 해의 확장형 차감. 연도 이월 금지라 아래에서 누적하는 달은 모두
+  // targetYear에 속하므로 targetYear 값 하나로 충분하다(해가 바뀌면 1월 잔여 0에서 그 해 값으로 다시 쌓인다).
+  const monthlyAllocation = getWelfareAllocationAfterExtended(client, monthlyBase, targetYear);
   let balance = useInitial ? initial : 0;
   for (let m = useInitial ? startMonth : 1; m < targetMonth; m += 1) {
     const prefix = `${targetYear}-${String(m).padStart(2, "0")}-`;
@@ -59,7 +66,7 @@ export function calcActiveSupportCarryover(
         0,
       );
 
-    const remainder = balance + monthlyBase - used;
+    const remainder = balance + monthlyAllocation - used;
     balance = remainder >= 0.5 ? remainder : 0;
 
   }

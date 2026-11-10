@@ -2,6 +2,7 @@
 // 대상자의 바우처 3종 상태 — "얼마가 배정됐고 얼마를 썼고 얼마가 남았나".
 //
 //   활동지원   : 시간. 월 한도 + 복지부 이월 + 서울시 명절 추가
+//                (주간활동 확장형은 그 해의 차감 시간을 복지부에서 뺀다 — 한도와 이월 모두, A2-002)
 //   장기요양   : 금액(원). 단가표 × 방문요양 가산 배수
 //   돌봄코치   : 시간. 연간 한도와 월 상한(60h 미만) 중 **더 작은 쪽**이 유효 잔여
 //
@@ -62,8 +63,9 @@ function computeActivityLimit(
   monthHolidayNames: string[],
   holidaySet: Set<string>,
 ): number | undefined {
-  const base = getActivitySupportEffectiveLimit(client);
+  const base = getActivitySupportEffectiveLimit(client, year);
   if (base === undefined) return undefined;
+  // 차감 전 복지부를 넘긴다 — 확장형 차감은 calcActiveSupportCarryover가 매달 그 해 값으로 뺀다(현황 ③과 같다).
   const 복지부Base = client.활동지원Voucher?.복지부 ?? 0;
   const carryover =
     복지부Base > 0

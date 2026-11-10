@@ -291,6 +291,30 @@ describe("calcActiveSupportCarryover", () => {
   });
 });
 
+describe("calcActiveSupportCarryover — 주간활동 확장형 (A2-002)", () => {
+  // 업무 결정(2026-11-10): 확장형은 복지부 배정에서 그 해의 시간(2026년 20h)을 빼고,
+  // 이월은 뺀 뒤의 복지부에서 활동지원을 쓰고 남은 만큼만 가능하다. 입력한 이용 시간(6)은 무관하다.
+  const 확장형 = { ...baseClient, 주간활동ExtendedHours: 6, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 };
+  const sixtyEachMonth = (months: number[]) =>
+    months.map((m) => schedule({ id: `s-${m}`, date: `2026-${String(m).padStart(2, "0")}-05`, service: "활동지원", hours: 60 }));
+
+  it("accumulates only what is left of (복지부 − 확장형) — no monthly inflation", () => {
+    // 복지부 100 − 20 = 80, 매달 60 사용 → 1월 20, 2월 40. 예전에는 100 기준이라 3월 80으로 매달 20씩 부풀었다.
+    expect(calcActiveSupportCarryover("client-1", 100, 확장형, sixtyEachMonth([1]), 2026, 2)).toBe(20);
+    expect(calcActiveSupportCarryover("client-1", 100, 확장형, sixtyEachMonth([1, 2]), 2026, 3)).toBe(40);
+  });
+
+  it("carries nothing when 복지부 is not more than the deduction (clamped at 0)", () => {
+    // 복지부 15 < 20 → 월 배정 0. 음수 배정으로 이월을 깎거나 서울시 몫으로 넘기지 않는다.
+    expect(calcActiveSupportCarryover("client-1", 15, 확장형, [], 2026, 4)).toBe(0);
+  });
+
+  it("does not deduct for clients without 확장형", () => {
+    const 일반 = { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 };
+    expect(calcActiveSupportCarryover("client-1", 100, 일반, sixtyEachMonth([1, 2]), 2026, 3)).toBe(80);
+  });
+});
+
 describe("calcCareCoachAnnualStats", () => {
   it("counts annual usage by effective hours only", () => {
     const stats = calcCareCoachAnnualStats(

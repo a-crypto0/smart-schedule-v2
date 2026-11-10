@@ -82,7 +82,8 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?:
   const dayN = parseHours(form.dayActivityLimit);
   if (isInvalidNumber(dayN)) errors["dayActivity"] = "올바른 시간을 입력해주세요.";
 
-  // 확장형은 체크했으면 시간이 반드시 있어야 한다(활동지원 한도에서 차감되는 값이라).
+  // 확장형은 체크했으면 시간이 반드시 있어야 한다 — 체크 상태를 이 필드가 있느냐로 저장하기 때문이다
+  // (체크 해제 = 키 삭제). 활동지원에서 빼는 시간은 이 값이 아니라 연도별 값이다(clientLimits, A2-002).
   const dayExtN = form.dayActivityExtended ? parseHours(form.dayActivityExtendedHours) : undefined;
   if (form.dayActivityExtended && (dayExtN === undefined || isInvalidNumber(dayExtN))) {
     errors["dayActivityExtended"] = "확장형 시간을 입력해주세요.";
