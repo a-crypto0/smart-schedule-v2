@@ -1,9 +1,10 @@
 // src/features/calendar/components/SummaryPanel.tsx
 // 현황 패널 — 역할에 따라 워커/매니저 뷰로 분기하는 얇은 디스패처.
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { isWorkerOnlyUser, readsAsWorkerOnly } from "@/domain/access/roles";
+import { buildClientNameMap, withCurrentClientNames } from "@/domain/client/clientName";
 import { subscribeMyMonthSchedules } from "@/services/schedule.service";
 import { WorkerSummaryPanel } from "./summary/WorkerSummaryPanel";
 import { ManagerSummaryPanel } from "./summary/ManagerSummaryPanel";
@@ -32,6 +33,9 @@ export function SummaryPanel(props: Props) {
   return <ManagerSummaryPanel {...props} />;
 }
 
+/** 겸직 본인 월 근무 — 받은 결과 또는 실패를 어느 달 것인지(`key`)와 함께 둔다. */
+type OwnMonthResult = { key: string; schedules: Schedule[] } | { key: string; failed: true };
+
 /**
  * 주거코치+지원인력 겸직의 본인 요약.
  *
@@ -39,16 +43,39 @@ export function SummaryPanel(props: Props) {
  * 근무'가 고른 대상자에 따라 달라지고, 아무도 고르지 않았으면 근무가 있어도 '기록이 없습니다'가 된다.
  * 지원인력 전용과 같은 본인 월 근무(`/api/schedules/mine` — 탭 메모리 10분)를 **패널이 열려 있는 동안만** 받는다.
  * 주거코치 근무(`houseCoachShifts`)는 다른 컬렉션이라 여기 들어오지 않는다 — 지원인력 근무만 센다.
+ *
+ * 받기가 실패하면 '불러오는 중'에 머물지 않고 못 받았다고 알린다(A6-004와 같은 부류). 이미 받은 달을
+ * 화면 복귀 때 다시 받다 실패하면 받아 둔 숫자를 그대로 둔다(토스트가 실패를 알린다).
+ * 대상자 이름은 근무 문서에 복사 저장돼 개명을 따라가지 않는다 — 근무표는 `namedSchedules` 한 곳에서
+ * 현재 이름으로 바꾸지만 이 패널은 그 경로를 지나지 않으므로 여기서 같은 변환을 한다.
  */
 function OwnMonthWorkerSummaryPanel(props: Props & { workerId: string }) {
-  const { workerId, year, month } = props;
+  const { workerId, year, month, clients } = props;
   const key = `${workerId}:${year}-${month}`;
   // 받은 결과에 어느 달 것인지를 함께 둔다 — 달을 넘기면 새 결과가 올 때까지 지난달 숫자를 보이지 않는다.
-  const [loaded, setLoaded] = useState<{ key: string; schedules: Schedule[] } | null>(null);
+  const [loaded, setLoaded] = useState<OwnMonthResult | null>(null);
   useEffect(
-    () => subscribeMyMonthSchedules(workerId, year, month, (schedules) => setLoaded({ key, schedules })),
+    () => subscribeMyMonthSchedules(
+      workerId, year, month,
+      (schedules) => setLoaded({ key, schedules }),
+      () => setLoaded((prev) => (prev?.key === key && "schedules" in prev ? prev : { key, failed: true })),
+    ),
     [workerId, year, month, key],
   );
-  const schedules = loaded?.key === key ? loaded.schedules : null;
-  return <WorkerSummaryPanel {...props} schedules={schedules ?? []} loading={schedules === null} />;
+  const current = loaded?.key === key ? loaded : null;
+  const rawSchedules = current && "schedules" in current ? current.schedules : null;
+  const clientNameById = useMemo(() => buildClientNameMap(clients), [clients]);
+  const schedules = useMemo(
+    () => (rawSchedules ? withCurrentClientNames(rawSchedules, clientNameById) : null),
+    [rawSchedules, clientNameById],
+  );
+  const failed = current !== null && "failed" in current;
+  return (
+    <WorkerSummaryPanel
+      {...props}
+      schedules={schedules ?? []}
+      loading={current === null}
+      loadFailed={failed}
+    />
+  );
 }

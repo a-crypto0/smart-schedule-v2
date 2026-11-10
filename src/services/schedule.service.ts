@@ -95,12 +95,16 @@ const myMonthCache = new Map<string, { at: number; schedules: Schedule[] }>();
  *
  * 실시간 대신 **화면이 다시 보일 때 10분이 지났으면** 다시 받는다. 예전에는 모바일 앱 전환마다
  * (`visibilitychange` + `focus`로 2번) 그리고 달력 진입 때 스코프 키가 바뀌며 한 번 더 받았다.
+ *
+ * `onError`는 받기가 실패했을 때 — 실패하면 `cb`가 불리지 않으므로, 받을 때까지 '불러오는 중'을 보이는 화면은
+ * 이것으로 로딩을 풀고 안내한다(오류 콜백이 토스트만 띄우면 화면이 로딩에서 끝나지 않는다, A6-004).
  */
 export function subscribeMyMonthSchedules(
   uid: string,
   year: number,
   month: number,
   cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   const key = `${uid}:${year}-${String(month).padStart(2, "0")}`;
   let cancelled = false;
@@ -127,6 +131,7 @@ export function subscribeMyMonthSchedules(
     } catch (error) {
       // 조용히 비우면 "근무가 없는 것"처럼 보인다 — 기존 구독 실패와 같은 방식으로 알린다.
       notifySubscriptionError("subscribeMyMonthSchedules", error);
+      if (!cancelled) onError?.(error);
     } finally {
       inFlight = false;
     }

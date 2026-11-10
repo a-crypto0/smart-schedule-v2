@@ -10,7 +10,7 @@ import { fmt, PANEL_CLASSES, type Props } from "./summaryShared";
 
 
 export function WorkerSummaryPanel({
-  schedules, year, month, workerId, onClose, loading = false,
+  schedules, year, month, workerId, onClose, loading = false, loadFailed = false,
 }: Props & {
   workerId: string;
   /**
@@ -18,12 +18,16 @@ export function WorkerSummaryPanel({
    * 빈 목록으로 그리면 '근무 기록이 없습니다'·0h가 사실처럼 보이므로 합계 대신 '불러오는 중'을 보인다.
    */
   loading?: boolean;
+  /** 본인 근무를 받지 못했다 — '불러오는 중'에 머물지 않고 못 받았다고 알린다(0h를 사실처럼 보이지도 않는다). */
+  loadFailed?: boolean;
 }) {
   // 지원인력 뷰는 급여 월 귀속과 동일하게 시작일(문서 date) 기준으로 이번 달 근무만 집계한다.
   const summary = useMemo(() => {
     const monthPrefix = buildMonthPrefix(year, month);
     return aggregateWorkerSchedules(schedules.filter((s) => s.date.startsWith(monthPrefix)), workerId);
   }, [schedules, year, month, workerId]);
+  // 받는 중이거나 못 받았으면 합계는 모른다 — 빈 목록의 0h·'기록 없음'을 보이지 않는다.
+  const unknown = loading || loadFailed;
 
   return (
     <div className={PANEL_CLASSES}>
@@ -43,9 +47,9 @@ export function WorkerSummaryPanel({
       <div className="px-4 py-3 border-b border-border bg-muted/40">
         <div className="flex items-baseline justify-between">
           <span className="text-xs text-muted-foreground">이번 달 총 근무</span>
-          <span className="text-xl font-bold text-foreground">{loading ? "—" : `${fmt(summary.total)}h`}</span>
+          <span className="text-xl font-bold text-foreground">{unknown ? "—" : `${fmt(summary.total)}h`}</span>
         </div>
-        {!loading && (
+        {!unknown && (
           <div className="mt-0.5 text-xs text-muted-foreground">
             실근무 <b className="text-foreground">{fmt(summary.totalHours)}h</b>
             {summary.totalBonus > 0 && (
@@ -61,7 +65,11 @@ export function WorkerSummaryPanel({
 
       {/* 대상자별 근무 */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {loading ? (
+        {loadFailed ? (
+          <p className="text-xs text-destructive text-center py-8" role="alert">
+            내 근무를 불러오지 못했습니다. 현황을 닫았다가 다시 열거나 새로고침해 주세요.
+          </p>
+        ) : loading ? (
           <p className="text-xs text-muted-foreground text-center py-8" role="status">내 근무를 불러오는 중입니다…</p>
         ) : summary.clients.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-8">이번 달 근무 기록이 없습니다.</p>
@@ -99,7 +107,7 @@ export function WorkerSummaryPanel({
       </div>
 
       {/* Footer */}
-      {!loading && (
+      {!unknown && (
         <div className="border-t px-4 py-2.5 text-xs text-muted-foreground flex justify-between items-center">
           <span>총 {summary.totalCount}건</span>
           <span className="font-medium text-foreground">{fmt(summary.total)}h</span>

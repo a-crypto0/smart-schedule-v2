@@ -170,6 +170,32 @@ describe("subscribeMyMonthSchedules — 지원인력 본인 달력", () => {
     await flush();
     expect(mineFetches()).toHaveLength(2);
   });
+
+  it("받기가 실패하면 `cb` 대신 `onError`를 부른다 — '불러오는 중'인 화면이 로딩을 풀 수 있다(A6-004)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      state.fetches.push(String(input));
+      return { ok: false, status: 503, json: async () => ({}) };
+    }));
+    const rows: unknown[] = [];
+    const errors: unknown[] = [];
+    stops.push(subscribeMyMonthSchedules("w1", 2026, 8, (s) => rows.push(s), (e) => errors.push(e)));
+    await flush();
+    expect(rows).toHaveLength(0);
+    expect(errors).toHaveLength(1);
+    expect(String(errors[0])).toContain("my-schedules-503");
+  });
+
+  it("구독을 끝낸 뒤 도착한 실패는 알리지 않는다", async () => {
+    let fail: (() => void) | undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((_resolve, reject) => { fail = () => reject(new Error("offline")); })));
+    const errors: unknown[] = [];
+    const stop = subscribeMyMonthSchedules("w1", 2026, 8, () => {}, (e) => errors.push(e));
+    await flush();
+    stop();
+    fail?.();
+    await flush();
+    expect(errors).toHaveLength(0);
+  });
 });
 
 describe("subscribeSchedulesByDateRangeForUser — 홈(오늘~7일) 근무 구독의 축", () => {
