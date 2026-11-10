@@ -5,22 +5,30 @@
 // 첫 사용자가 앱을 여는 순간 요약이 완성되고, 이미 붙어 있는 onSnapshot이 다시 발화해
 // 폴백이 자동으로 풀린다.
 //
-// 비용 상한: 이미 완전하면 `rebuildDerivedDocs`가 문서 2건만 읽고 끝낸다. 인증된 사용자면
-// 누구나 보낼 수 있는 엔드포인트라 완성 후에는 항상 싸야 한다.
+// 비용 상한: 이미 완전하면 `rebuildDerivedDocs`가 문서 3건만 읽고 끝낸다. 인증된 사용자면
+// 누구나 보낼 수 있는 엔드포인트라 완성 후에는 항상 싸야 한다. 그래도 요약이 조각인 동안(또는
+// 관리자의 force=1)은 요청마다 users·clients·holidays 전체를 다시 읽으므로 **사용자별 한도**를 둔다(B5-016).
+// 화면은 페이지를 열 때 한 번만 부른다(`services/directory.service.ts`) — 한 시간에 5번이면 새로 고침을
+// 거듭해도 닿지 않는다. 한도 확인은 읽기 1·쓰기 1이고, 넘은 요청은 읽기 1로 끝난다.
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { rebuildDerivedDocs } from "@/server/directory/rebuildDerivedDocs";
+import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { hasRole } from "@/domain/access/roles";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 
 export const runtime = "nodejs";
+
+export const REBUILD_RATE_LIMIT = { maxAttempts: 5, windowMs: 60 * 60 * 1000 } as const;
 
 export async function POST(request: NextRequest) {
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));
     // 강제 재생성은 관리자만 — 완전한 문서까지 다시 만든다(원본을 직접 편집해 어긋났을 때의 복구).
     const force = new URL(request.url).searchParams.get("force") === "1" && hasRole(user, "admin");
-    const result = await rebuildDerivedDocs(getAdminDb(), {
+    const db = getAdminDb();
+    await consumeScopedRateLimit(db, "directory-rebuild", user.uid, new Date().toISOString(), REBUILD_RATE_LIMIT);
+    const result = await rebuildDerivedDocs(db, {
       force,
       currentYear: new Date().getFullYear(),
     });

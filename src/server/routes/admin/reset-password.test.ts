@@ -102,6 +102,8 @@ describe("POST /api/admin/reset-password", () => {
     expect(mocks.batchUpdate).toHaveBeenCalledWith(expect.objectContaining({ path: "users/target1" }), { mustChangePassword: true });
     expect(mocks.updateUser).toHaveBeenCalledWith("target1", { password: body.newPassword });
     expect(mocks.revokeRefreshTokens).toHaveBeenCalledWith("target1");
+    // 행위자 토큰도 폐기 여부를 확인한다 — 재설정을 당한 사회복지사의 옛 토큰으로 남을 재설정하지 못하게(B5-005).
+    expect(mocks.editor).toHaveBeenCalledWith("Bearer token", { checkRevoked: true });
     // 비밀번호를 바꾼 뒤에 세션을 끊어야 옛 비밀번호로 다시 받은 토큰이 남지 않는다.
     expect(mocks.updateUser.mock.invocationCallOrder[0]).toBeLessThan(mocks.revokeRefreshTokens.mock.invocationCallOrder[0]);
   });

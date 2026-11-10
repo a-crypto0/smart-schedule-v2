@@ -23,7 +23,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true });
+    await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true, checkRevoked: true });
     const state = await getAdminDb()
       .collection(DATA_RESET_OPERATION_COLLECTION)
       .doc(DATA_RESET_OPERATION_ID)
@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
   let currentCollection: string | undefined;
   let actor: { uid: string; name: string } | undefined;
   try {
-    actor = await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true });
+    actor = await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true, checkRevoked: true });
     const body = await readJsonBody(request);
     const confirmText = body && typeof body === "object" ? (body as Record<string, unknown>).confirmText : undefined;
     if (confirmText !== DATA_RESET_CONFIRM_TEXT) throw new Error("invalid-confirmation");
@@ -129,7 +129,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, operationId, resumed, deletedCounts });
   } catch (error) {
-    const originalMessage = error instanceof Error ? error.message : "Internal server error";
     if (operationId && actor) {
       const failedAt = new Date().toISOString();
       try {
@@ -160,6 +159,6 @@ export async function POST(request: NextRequest) {
       }
       return apiError("data-reset-failed", 500, { operationId });
     }
-    return apiError(originalMessage);
+    return apiErrorResponse(error);
   }
 }

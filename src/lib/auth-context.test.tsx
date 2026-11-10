@@ -207,6 +207,25 @@ describe("AuthProvider — 사용자 문서 로드", () => {
     await act(async () => { await api!.logout(); });
     expect(order[0]).toBe("signOut");
     expect(order.slice(1).sort()).toEqual(["clearClientMonth", "clearFirestore"]);
+    // 로그아웃한 사람의 대상자-월 캐시는 공유 PC 정책과 무관하게 지운다(A4-006) — uid를 넘겨야 지운다.
+    expect(mocks.clearClientMonthCache).toHaveBeenCalledWith({ uid: "u1" });
+    expect(state()).toBe("none:-");
+  });
+
+  it("비활성 계정을 끊을 때도 그 사람의 대상자-월 캐시를 지운다", async () => {
+    mocks.getDoc.mockResolvedValue(profileSnap({ ...ACTIVE, isActive: false }));
+    await fireAuthState({ uid: "u9" });
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(mocks.clearClientMonthCache).toHaveBeenCalledWith({ uid: "u9" });
+  });
+
+  it("세션 중 비활성화가 확인되면(refreshUser) 끊으면서 캐시를 지운다", async () => {
+    mocks.getDoc.mockResolvedValue(profileSnap(ACTIVE));
+    await fireAuthState({ uid: "u1" });
+    mocks.getDoc.mockResolvedValue(profileSnap({ ...ACTIVE, isActive: false }));
+    await act(async () => { await api!.refreshUser(); });
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(mocks.clearClientMonthCache).toHaveBeenCalledWith({ uid: "u1" });
     expect(state()).toBe("none:-");
   });
 });

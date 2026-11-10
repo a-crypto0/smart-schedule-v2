@@ -18,7 +18,7 @@ export async function PATCH(
   { params }: { params: Promise<{ uid: string }> },
 ) {
   try {
-    const actor = await requireScheduleEditor(request.headers.get("authorization"));
+    const actor = await requireScheduleEditor(request.headers.get("authorization"), { checkRevoked: true });
     const isAdminActor = actor.role === "admin";
     const { uid } = await params;
     const body = await readJsonBody(request);

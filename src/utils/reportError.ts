@@ -15,8 +15,9 @@ export function reportErrorMessage(raw: string | undefined | null): string {
   if (msg.startsWith("invalid-")) {
     return "조회 조건(연/월)이 올바르지 않습니다.";
   }
-  // 서버 환경변수(Firebase Admin 시크릿) 누락 — buildCredential()이 던지는 메시지
-  if (/firebase admin credentials/i.test(msg)) {
+  // 서버 환경변수(Firebase Admin 시크릿) 누락 — buildCredential()이 던지는 코드.
+  // 예전에는 원문 문장이 응답에 실렸다(지금은 서버 로그에만 남는다). 옛 배포의 응답도 계속 알아본다.
+  if (msg === "server-credentials-missing" || /firebase admin credentials/i.test(msg)) {
     return "서버 설정이 누락됐습니다(Firebase 관리자 시크릿). 배포 환경변수 설정이 필요합니다.";
   }
   // 그 외(예상치 못한 서버 오류)는 원문을 그대로 노출해 진단을 돕는다.

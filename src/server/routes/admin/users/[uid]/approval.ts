@@ -18,7 +18,7 @@ export async function POST(
   { params }: { params: Promise<{ uid: string }> },
 ) {
   try {
-    const actor = await requireAdmin(request.headers.get("authorization"));
+    const actor = await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });
     const { uid } = await params;
     const { action, roles: rawRoles } = await readJsonBody(request);
     if (action !== "approve" && action !== "reject") {

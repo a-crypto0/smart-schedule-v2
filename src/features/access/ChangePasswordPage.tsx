@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { changeOwnPassword } from "@/services/settings.service";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { RECENT_LOGIN_REQUIRED_MESSAGE } from "@/domain/access/recentLogin";
 import toast from "react-hot-toast";
 
 interface FieldErrors {
@@ -12,14 +13,29 @@ interface FieldErrors {
   confirm?: string;
 }
 
+/** 다시 로그인해야만 풀리는 거부 — 화면에 '다시 로그인' 단추를 함께 보인다. */
+const RELOGIN_CODES = new Set(["recent-login-required", "invalid-token", "missing-token"]);
+
+/** 서버 오류 코드 → 고령 사용자도 따라 할 수 있는 안내. 모르는 코드는 일반 문구(코드를 그대로 보이지 않는다). */
+function passwordChangeErrorMessage(code: string): string {
+  if (code === "recent-login-required") return RECENT_LOGIN_REQUIRED_MESSAGE;
+  if (code === "invalid-token" || code === "missing-token") return "로그인 정보가 만료됐습니다. 로그아웃한 뒤 다시 로그인해 주세요.";
+  if (code === "invalid-password") return "비밀번호는 6자 이상 128자 이하로 입력해 주세요.";
+  if (code === "rate-limit-exceeded") return "변경 시도가 너무 잦습니다. 잠시 후 다시 시도해 주세요.";
+  if (code === "maintenance-mode") return "지금은 점검 중입니다. 잠시 후 다시 시도해 주세요.";
+  return "비밀번호를 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.";
+}
+
 export function ChangePasswordPage() {
-  const { user, loading, logout, refreshUser } = useAuth();
+  const { user, loading, login, logout, refreshUser } = useAuth();
   const router = useRouter();
   const id = useId();
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
+  // 서버가 "다시 로그인해야 바꿀 수 있다"고 답한 상태 — 안내와 단추를 폼 위에 띄운다.
+  const [reloginMessage, setReloginMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -47,11 +63,21 @@ export function ChangePasswordPage() {
     setSaving(true);
     try {
       await changeOwnPassword(newPassword);
-      await refreshUser();
+      // 서버(Admin SDK)가 비밀번호를 바꾸면 Firebase가 이 세션의 토큰을 폐기한 것으로 본다 — 그대로 두면
+      // 관리 화면(토큰 폐기 확인)이 거부되고 1시간 안에 갑자기 로그아웃된다. 새 비밀번호로 바로 다시
+      // 로그인해 새 토큰을 받는다(사용자 문서 1건 읽기 — 종전 refreshUser와 같다).
+      try {
+        await login(user.loginId, newPassword);
+      } catch {
+        await refreshUser();
+      }
       toast.success("비밀번호가 변경됐습니다.");
       router.replace("/dashboard");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "변경에 실패했습니다.");
+      const code = err instanceof Error ? err.message : "";
+      const message = passwordChangeErrorMessage(code);
+      if (RELOGIN_CODES.has(code)) setReloginMessage(message);
+      toast.error(message);
     } finally {
       setSaving(false);
     }
@@ -69,6 +95,18 @@ export function ChangePasswordPage() {
         </div>
 
         <div className="bg-card rounded-2xl shadow-lg border border-border p-8">
+          {reloginMessage && (
+            <div role="alert" className="mb-5 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
+              <p>{reloginMessage}</p>
+              <button
+                type="button"
+                onClick={() => { void logout(); }}
+                className="mt-3 w-full h-10 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90"
+              >
+                로그아웃하고 다시 로그인
+              </button>
+            </div>
+          )}
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             <div>
               <label htmlFor={`${id}-new`} className="form-label">새 비밀번호</label>

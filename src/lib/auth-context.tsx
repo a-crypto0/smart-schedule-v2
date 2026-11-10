@@ -84,7 +84,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const promise = readProfile(uid)
       .then(async (result) => {
         // 비활성 계정은 세션을 끊는다(종전 동작). 공유 결과 안에서 한 번만.
-        if (result.kind === "inactive") await signOut(auth);
+        // 그 사람의 대상자-월 캐시도 지운다 — 사용 중지된 계정의 근무 문서가 디스크에 남지 않게(A4-006).
+        if (result.kind === "inactive") await Promise.all([signOut(auth), clearClientMonthCache({ uid })]);
         if (result.kind === "failed") console.error("auth-context: 사용자 문서 로드 실패", result.error);
         return result;
       })
@@ -138,15 +139,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    // signOut 뒤에는 currentUser가 비므로 누구의 캐시를 지울지 먼저 잡아 둔다.
+    const uid = auth.currentUser?.uid ?? user?.uid ?? null;
     await signOut(auth);
     setUser(null);
     setAuthError(null);
-    // 캐시 비우기는 공유 PC 배포(NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1)에서만 동작한다 —
+    // Firestore 영속 캐시 비우기는 공유 PC 배포(NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1)에서만 동작한다 —
     // 기본은 캐시를 유지해 재로그인 시 전량 재읽기(=재과금)를 피한다.
     // terminate된 Firestore 인스턴스는 재사용할 수 없고, 로그아웃 후에도 리스너가 남으면
     // 권한 오류가 나므로 어느 쪽이든 하드 내비게이션으로 앱을 새로 띄운다.
-    // 달력 대상자-월 브라우저 캐시도 같은 정책을 따른다(메모리는 늘 비운다).
-    await Promise.all([clearFirestoreCache(), clearClientMonthCache()]);
+    // 달력 대상자-월 브라우저 캐시는 **로그아웃한 사람의 항목을 늘 지운다**(A4-006 — 근무 문서·메모가
+    // 들어 있다). 그 사람이 다시 로그인하면 보던 달을 서버에서 한 번 더 받는다(대상자당 ≈4 읽기).
+    // 공유 PC 정책이면 다른 사람 항목까지 전부 비운다.
+    await Promise.all([clearFirestoreCache(), clearClientMonthCache({ uid })]);
     if (typeof window !== "undefined") window.location.replace("/login");
   };
 
@@ -172,7 +177,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (data.isActive) {
       setUser({ ...data, uid: firebaseUser.uid });
     } else {
-      await signOut(auth);
+      await Promise.all([signOut(auth), clearClientMonthCache({ uid: firebaseUser.uid })]);
       setUser(null);
     }
   }, []);

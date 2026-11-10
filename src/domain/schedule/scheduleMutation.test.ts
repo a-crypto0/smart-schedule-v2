@@ -10,7 +10,9 @@ import {
   getScheduleMutationErrorStatus,
   isSchedulableClient,
   isValidDateString,
+  isValidEntityId,
   isValidFirestoreDocumentId,
+  MAX_ENTITY_ID_LENGTH,
   isValidTimeString,
   resolveCareCoachAnnualLimit,
   scheduleAttributedYears,
@@ -43,6 +45,14 @@ describe("schedule mutation validation", () => {
     expect(isValidFirestoreDocumentId("__reserved__")).toBe(false);
     expect(isValidFirestoreDocumentId("client/child")).toBe(false);
     expect(isValidFirestoreDocumentId("")).toBe(false);
+  });
+
+  it("조회 id는 문서 id 규칙에 길이 상한과 `.`/`..`를 더해 거른다(B5-006)", () => {
+    expect(isValidEntityId("Xy12abCD34efGH56ijKL")).toBe(true); // 자동 id(20자)
+    expect(isValidEntityId("u".repeat(MAX_ENTITY_ID_LENGTH))).toBe(true); // Auth uid 상한
+    expect(isValidEntityId("u".repeat(MAX_ENTITY_ID_LENGTH + 1))).toBe(false);
+    expect(isValidEntityId("x".repeat(2000))).toBe(false);
+    for (const bad of ["a/b", "a/b/c", ".", "..", "__name__", ""]) expect(isValidEntityId(bad)).toBe(false);
   });
 
   it("checks annual usage from the full post-mutation schedule state", () => {
@@ -121,6 +131,8 @@ describe("schedule mutation validation", () => {
     expect(getScheduleMutationErrorStatus("invalid-token")).toBe(401);
     expect(getScheduleMutationErrorStatus("invalid-schedule-input")).toBe(400);
     expect(getScheduleMutationErrorStatus("schedule-overlap")).toBe(409);
+    // 근무 저장도 임시 비밀번호 계정은 403이다(공용 매핑과 같은 계약, B5-005) — 500이면 서버 오류로 보인다.
+    expect(getScheduleMutationErrorStatus("must-change-password")).toBe(403);
   });
 });
 

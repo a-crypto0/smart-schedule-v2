@@ -17,7 +17,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireAdmin(request.headers.get("authorization"));
+    await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });
     const adminAuth = getAdminAuth();
     const authAccounts = [];
     let pageToken: string | undefined;
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const actor = await requireAdmin(request.headers.get("authorization"));
+    const actor = await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });
     const body = await readJsonBody(request);
     const { loginId, password, name } = validateSignupInput(body);
     const { role, roles: rawRoles } = body;

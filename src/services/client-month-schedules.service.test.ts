@@ -234,6 +234,13 @@ describe("subscribeClientMonthSchedules — 바뀐 것만 받는다", () => {
     await flush();
     expect(state.requests).toHaveLength(2);
   });
+
+  it("주거코치 응답에 없는 메모·대상자 이름은 빈 문자열로 채운다 — 화면이 undefined를 그리지 않게(B5-004)", async () => {
+    const seen: Array<Array<{ clientName?: unknown; note?: unknown }>> = [];
+    subscribe(2026, 8, ["c1"], COACH, (rows) => seen.push(rows));
+    await flush();
+    expect(seen.at(-1)).toEqual([expect.objectContaining({ clientId: "c1", clientName: "", note: "" })]);
+  });
 });
 
 describe("subscribeClientRangeSchedules — 사회복지사 홈(오늘~7일)", () => {

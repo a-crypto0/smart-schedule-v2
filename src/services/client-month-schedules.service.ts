@@ -91,8 +91,18 @@ async function fetchClientMonths(year: number, month: number, clientIds: string[
     });
     if (!response.ok) throw new Error(`by-clients-${response.status}`);
     const body = (await response.json()) as ByClientsBody;
-    return { schedules: body.schedules ?? [], clientIds: body.clientIds ?? chunk };
+    return { schedules: (body.schedules ?? []).map(withTextFields), clientIds: body.clientIds ?? chunk };
   }));
+}
+
+/**
+ * 주거코치 응답에는 메모·대상자 이름이 없다(서버가 뺀다 — `by-clients.ts`). 화면 코드는 둘을 늘 문자열로
+ * 다루므로 빈 문자열로 채운다. 이름은 달력이 검색으로 연 대상자의 이름으로 다시 덮는다
+ * (`withCurrentClientNames` — 빈 이름은 "바뀐 이름"으로 보고 바꾼다).
+ */
+function withTextFields(schedule: Schedule): Schedule {
+  if (typeof schedule.clientName === "string" && typeof schedule.note === "string") return schedule;
+  return { ...schedule, clientName: schedule.clientName ?? "", note: schedule.note ?? "" };
 }
 
 /**

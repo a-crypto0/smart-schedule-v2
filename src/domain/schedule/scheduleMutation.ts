@@ -65,6 +65,18 @@ export function isValidFirestoreDocumentId(value: string): boolean {
   return value.length > 0 && !value.includes("/") && !/^__.*__$/.test(value);
 }
 
+/** 사람·대상자 id의 길이 상한 — Firebase Auth uid 상한(128자)이고, 자동 id(20자)도 그 안이다. */
+export const MAX_ENTITY_ID_LENGTH = 128;
+
+/**
+ * 조회 쿼리로 받은 사람·대상자 id가 쓸 만한가. 문서 id 규칙(`/` 없음·`__x__` 아님·`.`/`..` 아님)에
+ * 길이 상한을 더한다. 이 id는 캐시·버전 문서 id에 그대로 들어가므로(`workerMonth-{id}-…`),
+ * 거르지 않으면 `a/b/c`가 하위 경로 문서를 만들고 `a/b`·2000자는 SDK 원문 500이 됐다(B5-006).
+ */
+export function isValidEntityId(value: string): boolean {
+  return value.length <= MAX_ENTITY_ID_LENGTH && value !== "." && value !== ".." && isValidFirestoreDocumentId(value);
+}
+
 function diffDaysInclusive(from: string, to: string): number {
   const [fromYear, fromMonth, fromDay] = from.split("-").map(Number);
   const [toYear, toMonth, toDay] = to.split("-").map(Number);
@@ -119,6 +131,7 @@ export function getScheduleMutationErrorStatus(message: string): number {
   if (
     message === "editor-required" ||
     message === "active-user-required" ||
+    message === "must-change-password" ||
     message === "unassigned-client"
   ) return 403;
   if (message === "schedule-rate-limit-exceeded") return 429;

@@ -1,15 +1,28 @@
-import { apiErrorResponse } from "@/server/http/apiErrorResponse";
+// src/server/routes/account/password.ts
+// 본인 비밀번호 변경 — 관리자가 정한 임시 비밀번호를 처음 바꾸는 경로(강제 변경 화면).
+//
+// 이 경로만 `mustChangePassword` 계정을 통과시킨다(그 화면이 부르는 서버 API가 이것뿐이다).
+// 현재 비밀번호를 묻지 않으므로 대신 **최근 로그인**(`auth_time` 10분 이내)을 요구하고, 토큰 폐기도
+// Auth 백엔드에 확인한다 — 열어 둔 탭이나 재설정 전에 받은 토큰으로 남이 비밀번호를 바꾸지 못하게(B5-005).
+import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
+import { isRecentLogin, RECENT_LOGIN_REQUIRED_MESSAGE } from "@/domain/access/recentLogin";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const user = await requireActiveUser(request.headers.get("authorization"));
+    const user = await requireActiveUser(request.headers.get("authorization"), {
+      allowMustChangePassword: true,
+      checkRevoked: true,
+    });
+    if (!isRecentLogin(user.authTime, Date.now())) {
+      return apiError("recent-login-required", 403, { message: RECENT_LOGIN_REQUIRED_MESSAGE });
+    }
     const { newPassword } = await readJsonBody(request);
 
     if (typeof newPassword !== "string" || newPassword.length < 6 || newPassword.length > 128) {

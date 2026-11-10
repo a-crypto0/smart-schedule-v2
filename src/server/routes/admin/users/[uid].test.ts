@@ -81,6 +81,8 @@ describe("PATCH /api/admin/users/[uid] — 소속·메모", () => {
     );
     expect(mocks.directoryUpdate).toHaveBeenCalledTimes(1);
     expect(mocks.batchCommit).toHaveBeenCalledTimes(1);
+    // 계정 관리(/api/admin/*)는 민감 경로 — 재설정·비활성으로 폐기된 토큰을 Auth 백엔드에 확인한다(B5-005).
+    expect(mocks.editor).toHaveBeenCalledWith("Bearer token", { checkRevoked: true });
   });
 
   it("관리자는 겸직 계정의 소속·메모도 고친다", async () => {

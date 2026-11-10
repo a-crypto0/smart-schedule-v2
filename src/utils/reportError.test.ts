@@ -12,6 +12,8 @@ describe("reportErrorMessage", () => {
   it("flags missing Firebase Admin credentials as a server config issue", () => {
     const raw = "Firebase Admin credentials are missing. Configure FIREBASE_SERVICE_ACCOUNT_KEY...";
     expect(reportErrorMessage(raw)).toContain("서버 설정이 누락");
+    // 서버는 이제 원문 대신 코드만 보낸다(B5-017).
+    expect(reportErrorMessage("server-credentials-missing")).toContain("서버 설정이 누락");
   });
 
   it("passes through unknown messages and handles empty input", () => {

@@ -13,9 +13,11 @@ function buildCredential() {
   const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
   if (projectId && clientEmail && privateKey) return cert({ projectId, clientEmail, privateKey });
 
-  throw new Error(
+  // 운영자용 상세는 서버 로그에만 남기고, 응답에는 코드만 나간다(B5-017 — 무인증 경로에도 실린다).
+  console.error(
     "Firebase Admin credentials are missing. Configure FIREBASE_SERVICE_ACCOUNT_KEY or FIREBASE_PROJECT_ID/FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY.",
   );
+  throw new Error("server-credentials-missing");
 }
 
 function getAdminApp() {
@@ -81,19 +83,46 @@ export function invalidateMaintenanceFlagCache(): void {
   maintenanceFlagCache = null;
 }
 
+export interface ActiveUserOptions {
+  /** 데이터 초기화(점검) 중에도 통과 — 초기화 경로 자신과 진행 상태 조회만 쓴다. */
+  allowMaintenance?: boolean;
+  /**
+   * 관리자가 정한 임시 비밀번호를 아직 바꾸지 않은 계정(`mustChangePassword`)도 통과.
+   * **비밀번호 변경 경로만** 쓴다 — 강제 변경 화면이 부르는 서버 API는 그것 하나뿐이다.
+   */
+  allowMustChangePassword?: boolean;
+  /**
+   * 토큰 폐기(재설정 뒤 `revokeRefreshTokens`·비밀번호 변경·Auth 비활성화)를 Auth 백엔드에 확인한다.
+   * 요청마다 Auth 호출이 1번 늘어(Firestore 읽기는 아니다) 지연이 붙으므로 **민감 경로만**
+   * (`/api/account/password`·`/api/admin/*`) 켠다. 나머지 경로는 ID 토큰 만료(최대 1시간)까지 통하지만
+   * 비활성화는 아래 `isActive` 검사로 바로 막힌다.
+   */
+  checkRevoked?: boolean;
+}
+
+export interface ActiveUser {
+  uid: string;
+  name: string;
+  role: UserRole;
+  roles: UserRole[];
+  teams: string[];
+  /** ID 토큰의 `auth_time`(초) — 실제로 비밀번호를 친 시각. 토큰을 갱신해도 바뀌지 않는다. */
+  authTime: number;
+}
+
 export async function requireActiveUser(
   authorization: string | null,
-  options: { allowMaintenance?: boolean } = {},
-): Promise<{ uid: string; name: string; role: UserRole; roles: UserRole[]; teams: string[] }> {
+  options: ActiveUserOptions = {},
+): Promise<ActiveUser> {
   if (!authorization?.startsWith("Bearer ")) throw new Error("missing-token");
 
   const adminAuth = getAdminAuth();
   const adminDb = getAdminDb();
   let decoded;
   try {
-    decoded = await adminAuth.verifyIdToken(authorization.slice("Bearer ".length));
+    decoded = await adminAuth.verifyIdToken(authorization.slice("Bearer ".length), options.checkRevoked === true);
   } catch {
-    // Firebase SDK 세부 오류를 외부에 노출하지 않고 인증 실패로 정규화한다.
+    // Firebase SDK 세부 오류(폐기·비활성 포함)를 외부에 노출하지 않고 인증 실패로 정규화한다.
     throw new Error("invalid-token");
   }
   const userDoc = await adminDb.collection("users").doc(decoded.uid).get();
@@ -102,26 +131,41 @@ export async function requireActiveUser(
 
   const roles = getUserRoles(user);
   if (roles.length === 0) throw new Error("active-user-required");
+  // 임시 비밀번호 상태는 화면 리다이렉트만으로는 강제되지 않는다 — API를 직접 부르면 그대로 일할 수
+  // 있었다(B5-005). 이미 읽은 사용자 문서의 필드라 추가 읽기가 없다.
+  if (user.mustChangePassword === true && !options.allowMustChangePassword) {
+    throw new Error("must-change-password");
+  }
   if (!options.allowMaintenance && await isMaintenanceRunning(adminDb)) {
     throw new Error("maintenance-mode");
   }
 
   // teams는 사회복지사 팀 단위 열람 판정에 쓴다 — 문서를 이미 읽었으므로 추가 비용이 없다.
   const teams = Array.isArray(user.teams) ? user.teams.filter((team: unknown) => typeof team === "string") : [];
-  return { uid: decoded.uid, name: user.name ?? decoded.uid, role: primaryRole(user)!, roles, teams };
+  return {
+    uid: decoded.uid,
+    name: user.name ?? decoded.uid,
+    role: primaryRole(user)!,
+    roles,
+    teams,
+    authTime: decoded.auth_time,
+  };
 }
 
 export async function requireAdmin(
   authorization: string | null,
-  options: { allowMaintenance?: boolean } = {},
+  options: ActiveUserOptions = {},
 ): Promise<{ uid: string; name: string }> {
   const user = await requireActiveUser(authorization, options);
   if (!hasRole(user, "admin")) throw new Error("admin-required");
   return { uid: user.uid, name: user.name };
 }
 
-export async function requireScheduleEditor(authorization: string | null): Promise<{ uid: string; name: string; role: "admin" | "staff" }> {
-  const user = await requireActiveUser(authorization);
+export async function requireScheduleEditor(
+  authorization: string | null,
+  options: ActiveUserOptions = {},
+): Promise<{ uid: string; name: string; role: "admin" | "staff" }> {
+  const user = await requireActiveUser(authorization, options);
   if (!hasAnyRole(user, ["admin", "staff"])) throw new Error("editor-required");
   // admin 권한이 staff보다 우선(담당 제약 없음). 정규화된 단일 편집자 역할을 반환.
   return { uid: user.uid, name: user.name, role: hasRole(user, "admin") ? "admin" : "staff" };

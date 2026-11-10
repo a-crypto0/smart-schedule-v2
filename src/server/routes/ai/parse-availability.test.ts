@@ -38,8 +38,15 @@ describe("parse-availability route", () => {
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(mocks.rate).not.toHaveBeenCalled();
   });
+  it.each([null, []])("본문이 객체가 아니면(%j) 공용 본문 검사가 먼저 400 invalid-json으로 거부한다", async (body) => {
+    const response = await POST(request(body));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid-json" });
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.rate).not.toHaveBeenCalled();
+  });
   it.each([
-    null, [], { ...input, text: " " }, { ...input, text: "a".repeat(4001) },
+    { ...input, text: " " }, { ...input, text: "a".repeat(4001) },
     { ...input, month: 13 }, { ...input, year: 2019 }, { ...input, candidates: [] },
     { ...input, candidates: [null] }, { ...input, candidates: [{ id: "bad/id", name: "인력" }] },
     { ...input, candidates: Array.from({ length: 201 }, (_, n) => ({ id: `w${n}`, name: "인력" })) },

@@ -29,6 +29,14 @@ export interface ClientSearchResult extends ClientDirectoryEntry {
   id: string;
 }
 
+/**
+ * 검색 API(`/api/clients/search`)가 받는 최소 질의 길이 — 서버와 검색창이 같은 값을 쓴다.
+ * 1글자(성 하나·초성 하나)는 한 번에 대상자 상당수가 걸려, 주거코치가 몇 번의 질의로 전 명단을
+ * 모을 수 있었다(A3-011·B5-004). 부분일치 검색이라 이것만으로 열거를 막지는 못하고, 사용자별
+ * 호출 한도와 함께 **대량 열거를 어렵게** 한다. 아래 `searchClientDirectory`는 순수 매처라 길이를 보지 않는다.
+ */
+export const CLIENT_SEARCH_MIN_QUERY_LENGTH = 2;
+
 type DirectorySource = { name?: unknown; team?: unknown; isActive?: unknown };
 
 /** 요약에 들어갈 항목. `null`이면 빠져야 한다(비활성·삭제). */

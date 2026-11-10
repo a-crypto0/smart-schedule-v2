@@ -26,6 +26,7 @@ export function MultiSelectFilter({
   selectAllIds,
   selectAllLabel,
   onSearch,
+  searchMinLength = 1,
   quickGroups,
   onQuickGroup,
   quickGroupsLabel = "묶음으로 한 번에",
@@ -46,6 +47,8 @@ export function MultiSelectFilter({
   selectAllLabel?: string;
   /** 주면 목록을 서버에서 받는다(전체 명단을 가질 수 없는 역할용). */
   onSearch?: (query: string) => Promise<Item[]>;
+  /** 서버 검색의 최소 글자 수 — 이보다 짧으면 묻지 않고 몇 글자가 필요한지 안내한다. */
+  searchMinLength?: number;
   /**
    * 목록 위에 두는 "한 번에 고르기" 단추(대상자 필터의 팀). 별도 축이 아니라 이 목록의
    * 선택을 바꾸는 지름길이라 `active`는 부모가 현재 선택에서 파생해 넘긴다.
@@ -71,22 +74,25 @@ export function MultiSelectFilter({
 
   const [remote, setRemote] = useState<Item[]>([]);
   const [searching, setSearching] = useState(false);
+  // 서버 검색 실패(호출 한도·네트워크)를 "결과 없음"과 구분한다 — 없는 줄 알고 포기하지 않게.
+  const [searchFailed, setSearchFailed] = useState(false);
 
   // 서버 검색 모드 — 입력이 멈춘 뒤에만 요청한다(타자마다 부르지 않는다).
   useEffect(() => {
     if (!onSearch) return;
     const q = query.trim();
-    if (q.length === 0) { setRemote([]); setSearching(false); return; }
+    setSearchFailed(false);
+    if (q.length < searchMinLength) { setRemote([]); setSearching(false); return; }
     setSearching(true);
     let cancelled = false;
     const timer = setTimeout(() => {
       onSearch(q)
         .then((found) => { if (!cancelled) setRemote(found); })
-        .catch(() => { if (!cancelled) setRemote([]); })
+        .catch(() => { if (!cancelled) { setRemote([]); setSearchFailed(true); } })
         .finally(() => { if (!cancelled) setSearching(false); });
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [onSearch, query]);
+  }, [onSearch, query, searchMinLength]);
 
   const results = useMemo(() => {
     // 빈 검색어는 matchesNameQuery가 전부 통과시킨다. 초성(ㄱㄷㅇ)도 여기서 걸린다.
@@ -185,7 +191,9 @@ export function MultiSelectFilter({
               <li className="px-3 py-2 text-xs text-muted-foreground">
                 {onSearch && searching ? "검색 중…"
                   : onSearch && query.trim().length === 0 ? "이름을 입력해 대상자를 찾으세요"
-                    : "검색 결과가 없습니다"}
+                    : onSearch && query.trim().length < searchMinLength ? `이름을 ${searchMinLength}글자 이상 입력해 주세요`
+                      : onSearch && searchFailed ? "검색하지 못했습니다. 잠시 후 다시 시도해 주세요."
+                        : "검색 결과가 없습니다"}
               </li>
             ) : (
               results.map((i) => {

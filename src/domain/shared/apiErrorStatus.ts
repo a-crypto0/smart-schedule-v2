@@ -11,6 +11,10 @@ const FORBIDDEN_CODES = new Set([
   "unassigned-client",
   "worker-target-required",
   "scenario-forbidden",
+  // 임시 비밀번호를 아직 안 바꾼 계정 — 비밀번호 변경 경로 말고는 막는다(B5-005).
+  "must-change-password",
+  // 비밀번호 변경은 최근(10분) 로그인한 세션만 — `domain/access/recentLogin.ts`.
+  "recent-login-required",
 ]);
 
 const CONFLICT_CODES = new Set([

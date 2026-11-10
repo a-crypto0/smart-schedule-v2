@@ -10,6 +10,10 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("active-user-required")).toBe(403);
     expect(apiErrorStatus("unassigned-client")).toBe(403);
     expect(apiErrorStatus("maintenance-mode")).toBe(503);
+    // 임시 비밀번호 미변경·오래된 로그인은 인증 실패(401)가 아니라 거부(403)다 — 다시 로그인해도
+    // 비밀번호를 바꾸기 전에는 같은 답이어야 화면이 로그인 반복에 빠지지 않는다(B5-005).
+    expect(apiErrorStatus("must-change-password")).toBe(403);
+    expect(apiErrorStatus("recent-login-required")).toBe(403);
   });
 
   it("maps rate limits to 429", () => {

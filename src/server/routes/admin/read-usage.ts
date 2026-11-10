@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {
-    await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true });
+    await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true, checkRevoked: true });
     // 에뮬레이터(e2e·통합 테스트)에는 Cloud Monitoring이 없다 — 카드를 숨기게 한다.
     const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
     const usage = await getFirestoreUsageToday({

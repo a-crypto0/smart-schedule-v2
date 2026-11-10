@@ -13,7 +13,7 @@ export async function PATCH(
   { params }: { params: Promise<{ uid: string }> },
 ) {
   try {
-    const actor = await requireAdmin(request.headers.get("authorization"));
+    const actor = await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });
     const { uid } = await params;
     const { isActive } = await readJsonBody(request);
     if (typeof isActive !== "boolean") {

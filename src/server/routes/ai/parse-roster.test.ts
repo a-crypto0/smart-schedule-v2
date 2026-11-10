@@ -38,8 +38,14 @@ describe("parse-roster route", () => {
     expect((await POST(request(input))).status).toBe(403);
     expect(mocks.generate).not.toHaveBeenCalled();
   });
+  it("본문이 객체가 아니면 공용 본문 검사가 먼저 400 invalid-json으로 거부한다", async () => {
+    const response = await POST(request(null));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid-json" });
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
   it.each([
-    null, { ...input, text: " " }, { ...input, text: "a".repeat(2001) }, { ...input, month: 13 },
+    { ...input, text: " " }, { ...input, text: "a".repeat(2001) }, { ...input, month: 13 },
     { ...input, clients: [] }, { ...input, clients: [null] }, { ...input, clients: [input.clients[0], input.clients[0]] },
     { ...input, clients: Array.from({ length: 31 }, (_, n) => ({ id: `c${n}`, name: "대상자" })) },
     { ...input, workers: Array.from({ length: 201 }, (_, n) => ({ id: `w${n}`, name: "인력" })) },
