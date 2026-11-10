@@ -7,6 +7,8 @@
 //   - id·담당 여부: 홈·달력의 조회 범위(`getDefaultClientScope`·`getCalendarClientScope`)와 할 일 거르기.
 //     요약은 본인 담당 대상자만 담으므로 담당 목록은 본인 uid 하나로 채운다(다른 담당자 uid는 쓰지 않는다).
 //   - 서비스 이름: 홈 카드의 서비스 배지(예전에는 `serviceLimits`의 키). 시간·금액 값은 싣지 않는다.
+// 근무 창(ScheduleModal) 가산 미리보기의 자정 분할(`splitBonusAtMidnight`)은 싣지 않는다 — 편집 권한이 없는
+// 사람은 근무 문서에 저장된 값으로 계산한다(서버가 저장 때 복사한 값이라 카드·저장된 가산과 같다).
 // 지원인력 '현황'(WorkerSummaryPanel)은 본인 근무만 집계해 대상자 숫자를 쓰지 않는다. 그래서 등급·금액·
 // 한도·바우처·팀은 응답에 없다 — 화면이 새로 필요로 하면 이유와 함께 필드를 하나씩 더한다.
 import type { Client } from "@/types";

@@ -95,12 +95,20 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     setSuggestions(null);
   }, [form.date, form.clientId, form.service, form.startTime, form.endTime, form.isOvernightEnd]);
 
+  // 자정 분할 설정의 출처 — 편집하는 사람(admin·staff)은 저장하면 서버가 대상자 문서의 **현재** 설정으로
+  // 다시 계산하므로 대상자 값을 쓴다. 편집 권한이 없는 사람(지원인력·주거코치)은 저장된 근무를 읽기만 하는데,
+  // 그들이 받는 대상자(요약 `/api/clients/mine`·검색 결과)에는 이 설정이 없어(B5-011) 늘 '분할 안 함'으로
+  // 계산돼 카드·저장된 가산과 어긋났다. 그래서 서버가 저장 때 근무 문서에 복사해 둔 값을 쓴다.
+  const canEdit = canEditScheduling(user);
+  const storedSplitBonusAtMidnight = state.data?.splitBonusAtMidnight === true;
+
   // 실시간 계산 미리보기 — hooks는 항상 early return 전에 호출해야 함
   // 활동지원·자부담은 같은 근무자·같은 날짜의 가산 일 4h 캡 공유(활동지원 우선)까지 반영
   const calcPreview = useMemo(() => {
     if (!form.date) return null;
-    const splitBonusAtMidnight =
-      clients.find((c) => c.id === form.clientId)?.splitBonusAtMidnight ?? false;
+    const splitBonusAtMidnight = canEdit
+      ? clients.find((c) => c.id === form.clientId)?.splitBonusAtMidnight ?? false
+      : storedSplitBonusAtMidnight;
     const base = calcWork(
       { date: form.date, startTime: form.startTime, endTime: form.endTime,
         service: form.service, isOvernightEnd: form.isOvernightEnd, splitBonusAtMidnight },
@@ -127,7 +135,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     );
     return { result, dayCapApplied: result.bonusMinutes < base.bonusMinutes };
   }, [form.date, form.startTime, form.endTime, form.service, form.isOvernightEnd, form.workerId,
-      form.clientId, clients, state.data?.id, allMonthSchedules, holidays]);
+      form.clientId, clients, canEdit, storedSplitBonusAtMidnight, state.data?.id, allMonthSchedules, holidays]);
   const calcResult = calcPreview?.result ?? null;
 
   // 2인 동시 지원 — 허용 서비스가 아니면 체크가 남아 있어도 없는 것으로 본다(체크박스도 감춘다).

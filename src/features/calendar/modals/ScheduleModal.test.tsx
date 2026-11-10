@@ -2,28 +2,29 @@
 // src/features/calendar/modals/ScheduleModal.test.tsx
 // 근무 창의 시니어 회차 경고 — 대상자 편집에서 고친 회차 한도로 판정해야 한다.
 // 예전에는 아무 화면도 쓰지 않는 시니어SessionLimit만 읽어 편집값과 무관하게 늘 20회에서 경고했다(A2-004).
+// 읽기만 하는 지원인력의 가산 미리보기 — 요약 대상자에는 자정 분할 설정이 없어 근무 문서의 값을 써야 한다(B5-011).
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildClientEditorUpdate, type ClientEditorFormValues } from "@/domain/client/clientEditorForm";
 import { applyClientMutationForAudit } from "@/domain/client/clientMutation";
+import { assignedClientSummaryToClient } from "@/domain/client/assignedClientSummary";
+import { calcWork } from "@/domain/schedule/workCalculation";
 import type { ScheduleEditorApi } from "@/services/schedule.service";
 import type { AppUser, Client, Schedule, ScheduleModalState, Worker } from "@/types";
 import { ScheduleModal } from "./ScheduleModal";
 
+const ADMIN: AppUser = {
+  uid: "admin-1", loginId: "admin", name: "관리자", role: "admin", roles: ["admin"],
+  email: "admin@center.local", isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
+};
+
 const mocks = vi.hoisted(() => {
   const notify = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() });
-  return { notify };
+  return { notify, user: null as AppUser | null };
 });
 
 vi.mock("react-hot-toast", () => ({ default: mocks.notify }));
-vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({
-    user: {
-      uid: "admin-1", loginId: "admin", name: "관리자", role: "admin", roles: ["admin"],
-      email: "admin@center.local", isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
-    } satisfies AppUser,
-  }),
-}));
+vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: mocks.user }) }));
 // 실제 서버 경로는 쓰지 않는다(editorApi 주입) — Firebase 초기화를 끌어오지 않게 막아 둔다.
 vi.mock("@/services/schedule.service", () => ({ createLiveScheduleEditorApi: () => ({}) }));
 
@@ -105,6 +106,7 @@ function seniorWarnings(): string[] {
 
 describe("ScheduleModal — 시니어 회차 한도 (A2-004)", () => {
   beforeEach(() => {
+    mocks.user = ADMIN;
     mocks.notify.mockClear();
     mocks.notify.success.mockClear();
   });
@@ -132,5 +134,69 @@ describe("ScheduleModal — 시니어 회차 한도 (A2-004)", () => {
     await save(api);
 
     expect(seniorWarnings()).toEqual(["시니어 월-금 회차 한도(20회) 도달했습니다. 필요시 조정 가능합니다."]);
+  });
+});
+
+describe("ScheduleModal — 읽기만 하는 지원인력의 가산 미리보기 (B5-011)", () => {
+  const WORKER_USER: AppUser = {
+    uid: "w1", loginId: "w1", name: "인력 1", role: "worker", roles: ["worker"],
+    email: "w1@center.local", isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  // 자정 분할 대상자의 토 10:00 → 일 07:00 활동지원 — 서버가 저장 때 대상자 설정을 근무 문서에 복사했다.
+  const overnight: Schedule = {
+    id: "night", date: "2026-08-01", clientId: "c1", clientName: "대상자 1", service: "활동지원",
+    workerId: "w1", workerName: "인력 1", startTime: "10:00", endTime: "07:00", isOvernightEnd: true,
+    splitBonusAtMidnight: true, hours: 21, note: "",
+    createdBy: "admin-1", updatedBy: "admin-1", createdAt: "2026-07-20T00:00:00.000Z", updatedAt: "2026-07-20T00:00:00.000Z",
+  };
+  const calcInput = {
+    date: overnight.date, startTime: overnight.startTime, endTime: overnight.endTime,
+    service: overnight.service, isOvernightEnd: true,
+  };
+
+  afterEach(cleanup);
+
+  it("요약 대상자에 설정이 없어도 근무 문서에 저장된 자정 분할로 계산해 카드·저장된 가산과 같다", () => {
+    mocks.user = WORKER_USER;
+    const stored = calcWork({ ...calcInput, splitBonusAtMidnight: true }, new Set());
+    const unsplit = calcWork({ ...calcInput, splitBonusAtMidnight: false }, new Set());
+    // 이 근무는 분할 여부로 가산이 달라진다(아니면 테스트가 아무것도 가리지 못한다).
+    expect(stored.label).not.toBe(unsplit.label);
+
+    // 지원인력의 대상자는 `/api/clients/mine` 요약에서 만든다 — 등급·한도와 함께 자정 분할 설정도 없다.
+    const summaryClient = assignedClientSummaryToClient({ id: "c1", name: "대상자 1", services: ["활동지원"] }, "w1");
+    render(
+      <ScheduleModal
+        state={{ isOpen: true, mode: "edit", date: overnight.date, data: overnight }}
+        clients={[summaryClient]}
+        workers={[worker]}
+        holidays={new Set()}
+        allMonthSchedules={[overnight]}
+        onClose={vi.fn()}
+        editorApi={{} as ScheduleEditorApi}
+      />,
+    );
+
+    expect(screen.getByText(stored.label)).toBeTruthy();
+    expect(screen.queryByText(unsplit.label)).toBeNull();
+  });
+
+  it("편집하는 관리자는 저장 때 서버가 쓰는 대상자의 현재 설정으로 계산한다", () => {
+    mocks.user = ADMIN;
+    // 근무를 저장한 뒤 대상자에서 자정 분할을 껐다 — 다시 저장하면 분할 없이 계산된다.
+    const unsplit = calcWork({ ...calcInput, splitBonusAtMidnight: false }, new Set());
+    render(
+      <ScheduleModal
+        state={{ isOpen: true, mode: "edit", date: overnight.date, data: overnight }}
+        clients={[{ ...baseClient, splitBonusAtMidnight: false }]}
+        workers={[worker]}
+        holidays={new Set()}
+        allMonthSchedules={[overnight]}
+        onClose={vi.fn()}
+        editorApi={{} as ScheduleEditorApi}
+      />,
+    );
+
+    expect(screen.getByText(unsplit.label)).toBeTruthy();
   });
 });
