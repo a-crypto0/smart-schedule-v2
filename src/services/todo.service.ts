@@ -7,7 +7,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
 // 주거코치는 할일을 보지 않는다(센터 공통 포함) — 근무표 열람 전용 역할이다.
-import { hasAnyRole, isCoachOnlyUser } from "@/domain/access/roles";
+import { hasAnyRole, isCoachOnlyUser, readsAsWorkerOnly } from "@/domain/access/roles";
 import type { AppUser, Todo } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -50,7 +50,7 @@ export function subscribeTodosByMonthForUser(
   }
   const { from, to } = getMonthRange(year, month);
   if (clientScope !== null) {
-    return subscribeTodosForClients(from, to, clientScope, cb, canReadCenterWideTodos(user));
+    return subscribeTodosForClients(from, to, clientScope, cb, canReadCenterWideTodos(user), undefined, readsAsWorkerOnly(user));
   }
   return subscribeTodosByMonth(year, month, cb);
 }
@@ -69,7 +69,7 @@ export function subscribeTodosByDateRangeForUser(
     return () => {};
   }
   if (clientScope !== null) {
-    return subscribeTodosForClients(startDate, endDate, clientScope, cb, canReadCenterWideTodos(user), onError);
+    return subscribeTodosForClients(startDate, endDate, clientScope, cb, canReadCenterWideTodos(user), onError, readsAsWorkerOnly(user));
   }
   return subscribeTodosByDateRange(startDate, endDate, cb, onError);
 }
@@ -78,6 +78,12 @@ function canReadCenterWideTodos(user: AppUser): boolean {
   return hasAnyRole(user, ["admin", "staff"]); // 센터 공통(clientId=null) 할일 조회
 }
 
+/**
+ * @param workerVisibleOnly 지원인력(관리자·사회복지사를 겸하지 않은)이면 참 — `visibleToWorkers == true`인 할 일만
+ *   묻는다(B5-013). rules의 worker 분기가 그 값을 보므로 조건 없이 물으면 담당 대상자에 사회복지사 전용 할 일이
+ *   한 건만 있어도 **쿼리 전체가 거부된다**(rules는 필터가 아니라 거부기다). 복합 인덱스
+ *   `todos (clientId, visibleToWorkers, date)`가 필요하다.
+ */
 function subscribeTodosForClients(
   startDate: string,
   endDate: string,
@@ -85,6 +91,7 @@ function subscribeTodosForClients(
   cb: (todos: Todo[]) => void,
   includeCenterWideTodos = false,
   onError?: (error: unknown) => void,
+  workerVisibleOnly = false,
 ): Unsubscribe {
   if (clientIds.length === 0 && !includeCenterWideTodos) {
     cb([]);
@@ -96,6 +103,7 @@ function subscribeTodosForClients(
     const q = query(
       collection(db, COLLECTIONS.TODOS),
       where("clientId", "in", ids),
+      ...(workerVisibleOnly ? [where("visibleToWorkers", "==", true)] : []),
       where("date", ">=", startDate),
       where("date", "<=", endDate),
       orderBy("date")

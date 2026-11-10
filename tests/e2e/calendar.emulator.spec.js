@@ -417,18 +417,51 @@ for (const loginId of ["coach", "coachworker"]) {
   });
 }
 
-test("주거코치+지원인력 겸직의 현황 배정은 지어낸 이월 없이 이번 달 기본 배정만 보인다", async ({ page }) => {
-  // 겸직은 담당 대상자 문서(한도·바우처)를 읽지만 지난 달 사용량은 받지 않는다. 빈 이력으로 이월을 계산하면
-  // 1월부터 지난달까지의 월 배정이 그대로 쌓여 배정·잔여가 부풀었다(A3-003 리뷰). 시드 대상자는
-  // 활동지원 한도·복지부 100h다 — 1월에는 이월이 원래 0이라 이 테스트가 차이를 가르지 못한다.
+test("주거코치+지원인력 겸직의 현황은 대상자 배정을 보이지 않고 이월도 지어내지 않는다", async ({ page }) => {
+  // 예전 겸직은 담당 대상자 문서(한도·바우처)를 직접 읽어 배정 100h를 보였다 — 지난 달 사용량 없이 이월을
+  // 계산하면 부풀어서(A3-003 리뷰) 이번 달 기본 배정만 보이게 했었다. 이제 지원인력은 대상자 문서를 읽지 못하고
+  // 이름·서비스 이름만 받는다(B5-011). 주거코치도 대상자 숫자를 받지 않으므로 겸직의 현황은 사용만 보인다.
   await login(page, "coachworker");
   await page.goto("/calendar", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "전체 대상자 표시" }).click();
   await page.getByRole("button", { name: "현황", exact: true }).click();
   const voucherTable = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "잔여" }) });
   const 활동지원 = voucherTable.getByRole("row").filter({ has: page.getByText("활동지원", { exact: true }) });
-  await expect(활동지원.getByRole("cell").nth(1)).toHaveText("100h"); // 배정
+  await expect(활동지원.getByRole("cell").nth(1)).toHaveText("—"); // 배정 — 대상자 한도는 오지 않는다
+  await expect(voucherTable.getByText("100h")).toHaveCount(0);
   await expect(page.getByText(/이월 \d+(\.\d+)?h 포함/)).toHaveCount(0);
+  await expect(page.getByText("일부 정보를 불러오지 못했습니다", { exact: false })).toHaveCount(0);
+  await expectNoAppError(page);
+});
+
+// B5-011·B5-013 — 지원인력은 대상자 문서를 직접 읽지 않고(요약 `/api/clients/mine`), 할 일은 '담당 지원인력에게도
+// 보이기'를 체크한 것만 본다. 담당 대상자 조회가 rules에 거부되면 홈이 '일부 정보를 불러오지 못했습니다'를 띄운다.
+test("지원인력 홈·근무표 — 대상자는 요약으로, 할 일은 공개한 것만 보인다", async ({ page }) => {
+  const summary = page.waitForResponse((response) => response.url().includes("/api/clients/mine"));
+  await login(page, "workerview");
+  const body = await (await summary).text();
+  expect(body).toContain("열람담당대상자");
+  // 등급·월 금액·한도 값은 응답에 없다(서비스 이름만).
+  expect(body).not.toContain("2등급");
+  expect(body).not.toContain("1234567");
+  expect(body).not.toContain("80");
+
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "담당 대상자" })).toBeVisible();
+  await expect(page.getByText("열람담당대상자", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("서비스 미등록")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "오늘의 할 일" })).toBeVisible();
+  await expect(page.getByText("지원인력 공개 할 일")).toBeVisible();
+  await expect(page.getByText("사회복지사 전용 메모")).toHaveCount(0);
+  await expect(page.getByText("공개 범위 없는 예전 할 일")).toHaveCount(0);
+  await expect(page.getByText("일부 정보를 불러오지 못했습니다", { exact: false })).toHaveCount(0);
+
+  // 근무표(지원인력은 목록 보기로 연다) — 본인 근무와 공개한 할 일만, 구독 오류 안내 없이.
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("지원인력 공개 할 일")).toBeVisible();
+  await expect(page.getByText("사회복지사 전용 메모")).toHaveCount(0);
+  await expect(page.getByText("공개 범위 없는 예전 할 일")).toHaveCount(0);
+  await expect(page.getByText(/데이터를 실시간으로 불러오지 못했습니다/)).toHaveCount(0);
   await expectNoAppError(page);
 });
 

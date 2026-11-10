@@ -115,7 +115,12 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
     match /clients/{id} {
-      // 사회복지사(staff)는 담당 대상자 또는 본인 팀의 대상자를 조회. admin은 전체, worker는 담당만.
+      // 사회복지사(staff)는 담당 대상자 또는 본인 팀의 대상자를 조회. admin은 전체.
+      //
+      // ⚠️ 지원인력(worker)도 **여기 없다**(B5-011). rules는 필드를 거르지 못해, 담당 대상자 문서를 읽게 두면
+      // 장기요양 등급·월 금액·바우처·한도까지 함께 갔다. 지원인력 화면은 이름·서비스 이름만 쓰므로
+      // `/api/clients/mine`이 그것만 골라 준다. 겸직은 합집합이라 사회복지사·관리자를 겸하면 그 권한으로 읽는다.
+      // 근무·할 일의 담당 판정(`assignedToClient`)은 rules 안의 get()이라 이 읽기 규칙과 무관하게 동작한다.
       //
       // ⚠️ 주거코치(coach)는 **여기 없다.** 예전에는 전체를 조건 없이 읽어 바우처·장기요양
       // 금액이 든 대상자 문서를 센터 전원분 볼 수 있었다. 지금은 목록 조회도 단건 조회도
@@ -124,13 +129,10 @@ service cloud.firestore {
       //
       // 지운(비활성) 대상자는 admin만 본다(복구·완전 삭제 화면) — 이전 담당자가 계속 읽던 것을 막는다
       // (B5-012). 목록 조회는 `isActive == true` 조건을 함께 걸어야 한다(`subscribeScopedClients`).
-      // ⚠️ worker는 담당 대상자 문서를 **필드 제한 없이** 읽는다(등급·월 금액·바우처 포함, B5-011).
-      // rules는 필드를 거르지 못하고 지원인력 '현황'이 그 값을 쓴다 — 줄이려면 지원인력용 요약이 따로 필요하다.
       allow read: if isAdmin()
-        || (resource.data.isActive == true && (
-          (isWorker() && request.auth.uid in resource.data.assignedStaffIds)
-          || (isStaff() && ((request.auth.uid in resource.data.assignedStaffIds)
-            || ('team' in resource.data && resource.data.team in myTeams())))));
+        || (resource.data.isActive == true
+          && isStaff() && ((request.auth.uid in resource.data.assignedStaffIds)
+            || ('team' in resource.data && resource.data.team in myTeams())));
       allow create, update, delete: if false;
     }
     match /schedules/{id} {
@@ -154,15 +156,19 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
     match /todos/{id} {
-      // staff는 담당/팀 대상자 할일 + 센터 공통(clientId 없음) 할일. worker는 담당 대상자 할일만.
+      // staff는 담당/팀 대상자 할일 + 센터 공통(clientId 없음) 할일.
+      // worker는 담당 대상자 할일 중 **'담당 지원인력에게도 보이기'를 체크한 것만**(`visibleToWorkers == true`, B5-013).
+      // 할 일 내용에는 상담·내부 메모가 적힌다 — 기본(필드 없음·false)은 사회복지사만 본다. 지원인력의 목록
+      // 조회는 `visibleToWorkers == true`를 함께 걸어야 한다(조건이 없으면 쿼리 전체가 거부된다, `todo.service`).
       // 주거코치는 할일을 보지 않는다(센터 공통 포함) — 근무표 열람 전용 역할이다.
-      // ⚠️ worker는 담당 대상자의 할일을 content째 전부 읽는다(홈 '오늘의 할 일'·달력 할일 레이어).
-      // 할일에 공개 범위 필드가 없어 사회복지사의 내부 메모도 함께 간다(B5-013 — 공개 범위는 제품 결정).
       allow read: if isAdmin()
         || (isStaff() && (resource.data.clientId == null
           || assignedToClient(resource.data.clientId)
           || clientTeamVisible(resource.data.clientId)))
-        || (isWorker() && resource.data.clientId != null && assignedToClient(resource.data.clientId));
+        || (isWorker() && resource.data.clientId != null
+          // 필드가 없는 기존 할 일은 이 비교가 오류가 되어 거부된다(= 사회복지사만) — 쿼리 증명이 되는 단순 비교를 쓴다.
+          && resource.data.visibleToWorkers == true
+          && assignedToClient(resource.data.clientId));
       allow create, update, delete: if false;
     }
     match /houseCoachShifts/{id} {

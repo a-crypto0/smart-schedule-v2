@@ -122,6 +122,8 @@ export interface TodoAuditLog extends AuditLogBase {
     clientName: string;
     content: string;
     isDone: boolean;
+    /** 담당 지원인력에게도 보이는가(B5-013). 필드가 없던 할 일은 false로 남는다. */
+    visibleToWorkers: boolean;
   };
 }
 

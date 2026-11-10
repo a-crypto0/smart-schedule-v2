@@ -136,6 +136,32 @@ async function main() {
   await coachWorkerShift("schedule-coachworker-own-e2e", coachWorkerUid, "겸직코치", "06:00", "07:00");
   await coachWorkerShift("schedule-coachworker-other-e2e", "worker-e2e", "인력", "07:30", "08:30");
 
+  // 지원인력 전용 — 대상자 문서를 직접 읽지 못한다(B5-011: 요약 `/api/clients/mine`만), 할 일은 '담당 지원인력에게도
+  // 보이기'를 체크한 것만 본다(B5-013). 대상자에는 화면에 나오면 안 되는 등급·월 금액을 일부러 넣는다.
+  const workerViewUid = await ensureAuthUser("workerview@center.local");
+  await db.collection("users").doc(workerViewUid).set({
+    loginId: "workerview", name: "열람인력", role: "worker", roles: ["worker"],
+    email: "workerview@center.local", isActive: true, createdAt: now,
+  });
+  // 사회복지사 담당으로 두지 않는다 — '담당 대상자 전체 선택' 테스트가 사회복지사 담당 수(1명)를 센다.
+  await db.collection("clients").doc("client-workerview-e2e").set({
+    name: "열람담당대상자", assignedStaffIds: [uid, workerViewUid], isActive: true, createdAt: now,
+    serviceLimits: { 활동지원: 80 }, 장기요양Grade: "2등급", 장기요양MonthlyAmount: 1234567,
+  });
+  // 시간은 다른 테스트의 근무 카드 선택자와 겹치지 않게(22:00~23:00).
+  await db.collection("schedules").doc("schedule-workerview-e2e").set({
+    date, clientId: "client-workerview-e2e", clientName: "열람담당대상자", service: "활동지원",
+    workerId: workerViewUid, workerName: "열람인력", startTime: "22:00", endTime: "23:00", hours: 1, bonusHours: 0, note: "",
+    createdBy: uid, updatedBy: uid, createdAt: now, updatedAt: now,
+  });
+  const workerViewTodo = (id, content, extra) => db.collection("todos").doc(id).set({
+    date, clientId: "client-workerview-e2e", clientName: "열람담당대상자", content, isDone: false,
+    createdBy: uid, updatedBy: uid, createdAt: now, updatedAt: now, ...extra,
+  });
+  await workerViewTodo("todo-workerview-visible-e2e", "지원인력 공개 할 일", { visibleToWorkers: true });
+  await workerViewTodo("todo-workerview-hidden-e2e", "사회복지사 전용 메모", { visibleToWorkers: false });
+  await workerViewTodo("todo-workerview-legacy-e2e", "공개 범위 없는 예전 할 일", {});
+
   // 사용자 문서가 **없는** 로그인 계정 — 로드 실패 뒤 재로그인 시나리오에서 테스트가 문서를 만들고 지운다.
   const reloginUid = await ensureAuthUser("relogin@center.local");
   await db.collection("users").doc(reloginUid).delete();

@@ -8,7 +8,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { canReadAllClients, hasRole, isCoachOnlyUser } from "@/domain/access/roles";
+import { canReadAllClients, hasRole, isCoachOnlyUser, readsAsWorkerOnly } from "@/domain/access/roles";
 import { mergeClientSources } from "@/domain/access/permissions";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import {
@@ -23,6 +23,7 @@ import {
   isCompleteClientDirectory,
 } from "@/domain/access/clientDirectory";
 import { requestDerivedDocRebuild } from "./directory.service";
+import { subscribeAssignedClients } from "./assigned-clients.service";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -58,7 +59,7 @@ export function subscribeInactiveClients(cb: (clients: Client[]) => void): Unsub
 }
 
 /**
- * 전체 조회 권한이 없는 사용자용 스코프 구독 — 사회복지사는 **담당 ∪ 팀**, 지원인력은 담당.
+ * 전체 조회 권한이 없는 사용자용 스코프 구독 — 사회복지사는 **담당 ∪ 팀**, 지원인력은 담당(서버 요약 — B5-011).
  *
  * ⚠️ 예전에는 팀이 설정돼 있으면 **팀 쿼리 하나만** 걸었다(택일). 그래서 담당이지만 다른
  * 팀인 대상자가 달력에서 통째로 사라졌고, `getValidationClientScope`(저장 전 겹침·한도
@@ -74,6 +75,10 @@ function subscribeScopedClients(
   label: string,
   onError?: (error: unknown) => void,
 ): Unsubscribe {
+  // 지원인력(관리자·사회복지사를 겸하지 않은 — 주거코치 겸직 포함)은 대상자 문서를 직접 읽지 못한다(B5-011).
+  // rules가 등급·금액·바우처째 열던 읽기를 닫았으므로 아래 담당 쿼리는 거부된다 — 서버 요약(이름·서비스 이름)을 받는다.
+  if (readsAsWorkerOnly(user)) return subscribeAssignedClients(user.uid, cb, onError);
+
   const fail = (err: unknown) => {
     notifySubscriptionError(label, err);
     onError?.(err);

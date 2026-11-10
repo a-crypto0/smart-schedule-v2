@@ -217,8 +217,22 @@ describe("audit log builders", () => {
         clientName: "",
         content: "센터 회의",
         isDone: false,
+        visibleToWorkers: false,
       },
     });
+  });
+
+  it("records whether a todo is opened to assigned workers (B5-013)", () => {
+    const base = {
+      id: "todo-2", date: "2026-06-05", clientId: "c1", clientName: "김대상", content: "약 챙기기", isDone: false,
+      createdBy: "staff-1", updatedBy: "staff-1", createdAt: "", updatedAt: "",
+    };
+    const actor = { uid: "staff-1", name: "Staff", role: "staff" as const };
+    const timestamp = "2026-06-05T03:20:00.000Z";
+    expect(buildTodoAuditLog({ action: "todo.update", actor, timestamp, todo: { ...base, visibleToWorkers: true } })
+      .summary.visibleToWorkers).toBe(true);
+    // 필드가 없던 기존 할 일은 '사회복지사만'이다.
+    expect(buildTodoAuditLog({ action: "todo.update", actor, timestamp, todo: base }).summary.visibleToWorkers).toBe(false);
   });
 
   it("builds house coach shift mutation audit logs with shift timing", () => {

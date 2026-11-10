@@ -10,6 +10,8 @@ const FORBIDDEN_CODES = new Set([
   "active-user-required",
   "unassigned-client",
   "worker-target-required",
+  // 지원인력 전용 요약(`/api/clients/mine`)을 다른 역할이 부를 때.
+  "worker-required",
   "scenario-forbidden",
   // 임시 비밀번호를 아직 안 바꾼 계정 — 비밀번호 변경 경로 말고는 막는다(B5-005).
   "must-change-password",

@@ -983,18 +983,19 @@ describe("A3-021 — inactive users, self role edits and the legacy role fallbac
     });
     const legacyDb = getTestEnv().authenticatedContext("legacy-worker").firestore();
 
-    // 지원인력 권한: 본인 문서·활성 전원 참조·담당 대상자·본인 근무(지원인력 축 쿼리)
+    // 지원인력 권한: 본인 문서·활성 전원 참조·본인 근무(지원인력 축 쿼리 — 담당 판정은 rules 안의 대상자 get)
     await assertSucceeds(getDoc(doc(legacyDb, "users", "legacy-worker")));
     await assertSucceeds(getDoc(doc(legacyDb, "settings", "teamConfig")));
-    await assertSucceeds(getDoc(doc(legacyDb, "clients", "legacy-client")));
     await assertSucceeds(getDoc(doc(legacyDb, "schedules", "legacy-own")));
     await assertSucceeds(getDocs(query(
       collection(legacyDb, "schedules"),
       where("workerId", "==", "legacy-worker"),
       where("clientId", "in", ["legacy-client"]),
     )));
-    // 그 이상은 아니다: 남의 근무, 인력 디렉터리, 근무 불가, 다른 사용자 문서
+    // 그 이상은 아니다: 남의 근무, 담당 대상자 문서(요약은 /api/clients/mine — B5-011), 인력 디렉터리, 근무 불가,
+    // 다른 사용자 문서
     await assertFails(getDoc(doc(legacyDb, "schedules", "legacy-other")));
+    await assertFails(getDoc(doc(legacyDb, "clients", "legacy-client")));
     await assertFails(getDoc(doc(legacyDb, "directories", "workers")));
     await assertFails(getDoc(doc(legacyDb, "workerAvailability", "2026-06")));
     await assertFails(getDoc(doc(legacyDb, "users", "worker-1")));
@@ -1151,11 +1152,11 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
     )));
   });
 
-  // B5-011(고치지 않음 — 화면과 데이터 모델 결정이 필요): rules는 필드를 거르지 못한다. 지원인력은 홈의
-  // 담당 대상자 카드(이름·서비스)와 달력 '현황'(대상자별 배정·사용·잔여 — 한도·바우처·장기요양 금액으로 계산)에
-  // 대상자 문서를 쓴다. 그래서 문서를 읽을 수 있으면 등급·월 금액까지 함께 온다. 줄이려면 지원인력용 요약
-  // (서버 응답이나 파생 문서)을 따로 둬야 한다. 그때까지 이 노출이 '알고 남긴 것'이 되도록 지금 동작을 고정한다.
-  it("B5-011 (pinned): a worker reads every field of an assigned client document, and no other client", async () => {
+  // B5-011(업무 결정 2026-11-10 — 지원인력에게는 필요한 것만 요약해 준다): rules는 필드를 거르지 못해, 지원인력이
+  // 담당 대상자 문서를 읽으면 장기요양 등급·월 금액·바우처·한도까지 함께 갔다. 지원인력의 `clients` 읽기를 닫고
+  // 화면이 쓰는 이름·서비스 이름은 `/api/clients/mine`이 준다. 근무·할 일의 담당 판정은 rules 안의 get()이라
+  // 그대로 동작해야 한다 — rules get()은 읽기 규칙을 타지 않는다.
+  async function seedSensitiveAssignedClient() {
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), "clients", "assigned-client"), {
         장기요양Grade: "3등급",
@@ -1164,21 +1165,64 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
         serviceLimits: { 활동지원: 140, 방문요양: 1_500_000 },
       }, { merge: true });
     });
+  }
+
+  it("B5-011: a worker can no longer get or list client documents — assigned ones included", async () => {
+    await seedSensitiveAssignedClient();
+    for (const uid of ["worker-1", "coach-worker-1", "legacy-worker"]) {
+      const db = getTestEnv().authenticatedContext(uid).firestore();
+      await assertFails(getDoc(doc(db, "clients", "assigned-client")));
+      await assertFails(getDoc(doc(db, "clients", "other-client")));
+      // 예전 지원인력 화면의 조회 모양(`subscribeScopedClients`) — 담당 + 활성. 이제는 거부된다.
+      await assertFails(getDocs(query(
+        collection(db, "clients"),
+        where("assignedStaffIds", "array-contains", uid),
+        where("isActive", "==", true),
+      )));
+      await assertFails(getDocs(query(collection(db, "clients"), where("isActive", "==", true))));
+    }
+  });
+
+  it("B5-011: the worker's own schedules still pass — assignment is judged by a rules-internal get()", async () => {
+    await seedSensitiveAssignedClient();
     const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
-    const snap = await getDoc(doc(workerDb, "clients", "assigned-client"));
-    expect(snap.data()).toMatchObject({
-      장기요양Grade: "3등급",
-      장기요양MonthlyAmount: 1_500_000,
-      serviceLimits: { 활동지원: 140, 방문요양: 1_500_000 },
-    });
-    // 지원인력 화면의 실제 조회 모양(`subscribeScopedClients`) — 담당 + 활성.
+    await assertSucceeds(getDoc(doc(workerDb, "schedules", "s1")));
     await assertSucceeds(getDocs(query(
-      collection(workerDb, "clients"),
-      where("assignedStaffIds", "array-contains", "worker-1"),
+      collection(workerDb, "schedules"),
+      where("workerId", "==", "worker-1"),
+      where("clientId", "in", ["assigned-client"]),
+      where("date", ">=", "2026-06-01"),
+      where("date", "<=", "2026-06-30"),
+    )));
+    await assertFails(getDoc(doc(workerDb, "schedules", "schedule-for-worker-2")));
+  });
+
+  it("B5-011: staff and admin read clients as before, and dual staff/admin+worker keep that access (union)", async () => {
+    await seedSensitiveAssignedClient();
+    await seedDualRoleAccounts();
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "clients", "lead-client"), {
+        name: "Lead", assignedStaffIds: ["staff-worker-1"], isActive: true,
+      });
+    });
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    const snap = await getDoc(doc(staffDb, "clients", "assigned-client"));
+    expect(snap.data()).toMatchObject({ 장기요양MonthlyAmount: 1_500_000 });
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "clients"),
+      where("assignedStaffIds", "array-contains", "staff-1"),
       where("isActive", "==", true),
     )));
-    await assertFails(getDoc(doc(workerDb, "clients", "other-client")));
-    await assertFails(getDocs(query(collection(workerDb, "clients"), where("isActive", "==", true))));
+    await assertSucceeds(getDoc(doc(getTestEnv().authenticatedContext("admin-1").firestore(), "clients", "other-client")));
+
+    const staffWorkerDb = getTestEnv().authenticatedContext("staff-worker-1").firestore();
+    await assertSucceeds(getDoc(doc(staffWorkerDb, "clients", "lead-client")));
+    await assertSucceeds(getDocs(query(
+      collection(staffWorkerDb, "clients"),
+      where("assignedStaffIds", "array-contains", "staff-worker-1"),
+      where("isActive", "==", true),
+    )));
+    await assertSucceeds(getDoc(doc(getTestEnv().authenticatedContext("admin-worker-1").firestore(), "clients", "other-client")));
   });
 
   // B5-012: 대상자를 지워도(soft-delete) `assignedStaffIds`가 남아, 이전 담당 지원인력·사회복지사가 그 대상자
@@ -1250,27 +1294,80 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
     await assertSucceeds(getDoc(doc(adminDb, "schedules", "deleted-s1")));
   });
 
-  // B5-013(고치지 않음 — 제품 결정이 필요): 할 일에는 공개 범위 필드가 없다. 지원인력 홈('오늘의 할 일')과
-  // 달력 할 일 레이어가 담당 대상자의 할 일을 보여주는 것이 현재 기능이라, 사회복지사가 content에 적은
-  // 내부 메모도 그대로 지원인력에게 간다. 공개 범위를 두는 것은 화면·쓰기 경로가 함께 바뀌는 제품 변경이다.
-  it("B5-013 (pinned): a worker reads every todo of an assigned client, never center-wide or other todos", async () => {
+  // B5-013(업무 결정 2026-11-10 — 할 일 공개 범위, 기본은 사회복지사만): 사회복지사가 content에 적은 상담·내부
+  // 메모가 담당 지원인력에게 그대로 갔다. 이제 지원인력은 '담당 지원인력에게도 보이기'를 체크한 할 일
+  // (`visibleToWorkers == true`)만 읽는다. 필드가 없는 기존 할 일은 사회복지사만이다. rules는 필터가 아니라
+  // 거부기라 지원인력의 목록 조회는 같은 조건을 걸어야 한다(`todo.service`).
+  async function seedVisibilityTodos() {
+    await seedDualRoleAccounts();
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
-      await setDoc(doc(context.firestore(), "todos", "todo-staff-note"), {
-        ...todoFor("assigned-client"),
-        content: "보호자 상담 — 사회복지사 내부 메모",
+      const db = context.firestore();
+      await setDoc(doc(db, "clients", "dual-client"), {
+        name: "Dual", assignedStaffIds: ["coach-worker-1", "staff-worker-1"], isActive: true,
       });
+      for (const clientId of ["assigned-client", "dual-client"]) {
+        await setDoc(doc(db, "todos", `${clientId}-visible`), { ...todoFor(clientId), content: "약 챙기기", visibleToWorkers: true });
+        await setDoc(doc(db, "todos", `${clientId}-hidden`), {
+          ...todoFor(clientId), content: "보호자 상담 — 사회복지사 내부 메모", visibleToWorkers: false,
+        });
+        // 필드가 없는 기존 할 일(시드의 todo-assigned와 같은 모양)
+        await setDoc(doc(db, "todos", `${clientId}-legacy`), { ...todoFor(clientId), content: "예전 메모" });
+      }
     });
+  }
+
+  type TestDb = ReturnType<ReturnType<RulesTestEnvironment["authenticatedContext"]>["firestore"]>;
+  // 홈·근무표가 지원인력에게 거는 모양(`todo.service`의 subscribeTodosForClients) 그대로.
+  const visibleTodoQuery = (db: TestDb, clientId: string) => query(
+    collection(db, "todos"),
+    where("clientId", "in", [clientId]),
+    where("visibleToWorkers", "==", true),
+    where("date", ">=", "2026-06-01"),
+    where("date", "<=", "2026-06-30"),
+    orderBy("date"),
+  );
+
+  it("B5-013: a worker reads only todos opened to workers — hidden and legacy todos stay with staff", async () => {
+    await seedVisibilityTodos();
+    for (const [uid, clientId] of [["worker-1", "assigned-client"], ["coach-worker-1", "dual-client"]]) {
+      const db = getTestEnv().authenticatedContext(uid).firestore();
+      const snap = await getDoc(doc(db, "todos", `${clientId}-visible`));
+      expect(snap.data()?.content).toBe("약 챙기기");
+      await assertFails(getDoc(doc(db, "todos", `${clientId}-hidden`)));
+      await assertFails(getDoc(doc(db, "todos", `${clientId}-legacy`)));
+      // 화면의 조회 모양 — 같은 대상자에 숨긴 할 일이 있어도 공개 조건을 걸면 통과하고 공개분만 온다.
+      const rows = await assertSucceeds(getDocs(visibleTodoQuery(db, clientId)));
+      expect(rows.docs.map((row) => row.id)).toEqual([`${clientId}-visible`]);
+      // 조건 없이 물으면 숨긴 할 일 때문에 쿼리 전체가 거부된다.
+      await assertFails(getDocs(query(
+        collection(db, "todos"),
+        where("clientId", "in", [clientId]),
+        where("date", ">=", "2026-06-01"),
+        where("date", "<=", "2026-06-30"),
+      )));
+    }
     const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
-    const snap = await getDoc(doc(workerDb, "todos", "todo-staff-note"));
-    expect(snap.data()?.content).toBe("보호자 상담 — 사회복지사 내부 메모");
-    await assertSucceeds(getDocs(query(
-      collection(workerDb, "todos"),
-      where("clientId", "in", ["assigned-client"]),
-      where("date", ">=", "2026-06-01"),
-      where("date", "<=", "2026-06-01"),
-    )));
     await assertFails(getDoc(doc(workerDb, "todos", "todo-center")));
     await assertFails(getDoc(doc(workerDb, "todos", "todo-other")));
+    // 남의 담당 대상자 할 일은 공개여도 안 된다.
+    await assertFails(getDoc(doc(workerDb, "todos", "dual-client-visible")));
+  });
+
+  it("B5-013: staff, admin and staff+worker keep reading every todo of their clients", async () => {
+    await seedVisibilityTodos();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertSucceeds(getDoc(doc(staffDb, "todos", "assigned-client-hidden")));
+    await assertSucceeds(getDoc(doc(staffDb, "todos", "assigned-client-legacy")));
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "todos"),
+      where("clientId", "in", ["assigned-client"]),
+      where("date", ">=", "2026-06-01"),
+      where("date", "<=", "2026-06-30"),
+    )));
+    const staffWorkerDb = getTestEnv().authenticatedContext("staff-worker-1").firestore();
+    await assertSucceeds(getDoc(doc(staffWorkerDb, "todos", "dual-client-hidden")));
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    await assertSucceeds(getDoc(doc(adminDb, "todos", "dual-client-legacy")));
   });
 
   // §3.1 ④: ownerId가 없는 레거시 시나리오는 소유자를 판정할 수 없어 관리자만 읽는다(쓰기 쪽은 B5-026).

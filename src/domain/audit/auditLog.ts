@@ -132,6 +132,8 @@ export function buildTodoAuditLog({
       clientName: todo.clientName,
       content: todo.content,
       isDone: todo.isDone,
+      // 공개 범위를 넓히면 사회복지사의 메모가 지원인력에게 열린다 — 누가 열었는지 남긴다(B5-013).
+      visibleToWorkers: todo.visibleToWorkers === true,
     },
   };
 }

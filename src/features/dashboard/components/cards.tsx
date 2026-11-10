@@ -5,18 +5,20 @@ import Link from "next/link";
 import { calendarHref } from "@/features/calendar/calendarLaunch";
 import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
 import { getCalendarDisplayHours, roundHoursToOneDecimal } from "@/domain/schedule/workCalculation";
+import { clientServiceNames } from "@/domain/client/assignedClientSummary";
 import type React from "react";
 import type { Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";
 
 export function ClientCard({ client, todayHours, upcomingCount, compact = false, showActions = false }: {
-  client: Client;
+  /** 지원인력 홈은 서버 요약에서 만든 대상자다 — 한도 대신 서비스 이름(`serviceNames`)만 있다(B5-011). */
+  client: Client & { serviceNames?: readonly string[] };
   todayHours: number;
   upcomingCount: number;
   compact?: boolean;
   /** 사회복지사·관리자 홈 — 카드 아래에 [근무표] [현황]을 둔다. 현황은 근무표에 현황 패널이 열린 채로 간다. */
   showActions?: boolean;
 }) {
-  const services = Object.keys(client.serviceLimits ?? {});
+  const services = clientServiceNames(client);
   const calendarLink = calendarHref({ clients: [client.id] });
   const cardClass = `group block bg-card rounded-xl border border-border shadow-sm hover:shadow-md hover:border-primary/30 transition-shadow duration-200 ${compact ? "p-3" : "p-5"}`;
   const body = (

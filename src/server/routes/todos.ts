@@ -15,6 +15,8 @@ type TodoInput = Pick<Todo, "date" | "clientId" | "content"> & {
   isDone?: boolean;
   startTime?: string;
   endTime?: string;
+  /** 담당 지원인력에게도 보이기(B5-013). 빠지면 수정은 기존 값, 새 할 일은 false(사회복지사만). */
+  visibleToWorkers?: boolean;
 };
 
 function validateTodoInput(value: unknown): TodoInput {
@@ -30,7 +32,8 @@ function validateTodoInput(value: unknown): TodoInput {
     (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
     (item.isDone !== undefined && typeof item.isDone !== "boolean") ||
     (item.startTime !== undefined && (typeof item.startTime !== "string" || !isValidTimeString(item.startTime))) ||
-    (item.endTime !== undefined && (typeof item.endTime !== "string" || !isValidTimeString(item.endTime)))
+    (item.endTime !== undefined && (typeof item.endTime !== "string" || !isValidTimeString(item.endTime))) ||
+    (item.visibleToWorkers !== undefined && typeof item.visibleToWorkers !== "boolean")
   ) {
     throw new Error("invalid-todo-input");
   }
@@ -44,7 +47,19 @@ function validateTodoInput(value: unknown): TodoInput {
     content: item.content.trim(),
     ...(typeof item.isDone === "boolean" && { isDone: item.isDone }),
     ...(item.startTime && item.endTime && { startTime: item.startTime, endTime: item.endTime }),
+    ...(typeof item.visibleToWorkers === "boolean" && { visibleToWorkers: item.visibleToWorkers }),
   };
+}
+
+/**
+ * 저장할 공개 범위(B5-013). 문서를 통째로 바꾸므로(`transaction.set`) 값을 늘 적는다.
+ * - 요청에 없으면 수정은 기존 값을 지킨다 — 끌어 옮기기처럼 필드를 모르는 경로가 공개를 조용히 닫거나 열지 않게.
+ * - 기본은 false(사회복지사만). 필드가 없던 기존 할 일도 false다.
+ * - 센터 공통(대상자 없음) 할 일은 지원인력이 볼 길이 없으므로(rules) 늘 false로 둔다.
+ */
+function resolveVisibleToWorkers(item: TodoInput, existing: Todo | undefined): boolean {
+  if (!item.clientId) return false;
+  return item.visibleToWorkers ?? (existing?.visibleToWorkers === true);
 }
 
 function mapTodoDoc(doc: { id: string; data(): DocumentData | undefined }): Todo {
@@ -112,6 +127,7 @@ export async function POST(request: NextRequest) {
           content: item.content,
           isDone: item.isDone ?? existing?.isDone ?? false,
           ...(item.startTime && item.endTime && { startTime: item.startTime, endTime: item.endTime }),
+          visibleToWorkers: resolveVisibleToWorkers(item, existing),
           createdBy: existing?.createdBy ?? editor.uid,
           updatedBy: editor.uid,
           createdAt: existing?.createdAt ?? now,

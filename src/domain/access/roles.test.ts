@@ -12,6 +12,7 @@ import {
   isWorkerOnlyUser,
   normalizeRoles,
   primaryRole,
+  readsAsWorkerOnly,
   readsOwnSchedulesOnly,
 } from "@/domain/access/roles";
 
@@ -104,6 +105,15 @@ describe("capability helpers", () => {
     expect(readsOwnSchedulesOnly(pureCoach)).toBe(false);
     expect(readsOwnSchedulesOnly(pureStaff)).toBe(false);
     expect(readsOwnSchedulesOnly(null)).toBe(false);
+  });
+
+  it("names the worker-branch-only reader for clients and todos too (B5-011·B5-013)", () => {
+    // 대상자 요약(/api/clients/mine)과 공개 할 일 조건을 고르는 술어 — 근무 축과 같은 사람들이다.
+    for (const user of [coachWorker, legacyWorker, staffWorker, pureCoach, pureStaff, null]) {
+      expect(readsAsWorkerOnly(user)).toBe(readsOwnSchedulesOnly(user));
+    }
+    expect(readsAsWorkerOnly(coachWorker)).toBe(true);
+    expect(readsAsWorkerOnly({ role: "admin", roles: ["admin", "worker"] })).toBe(false);
   });
 
   it("lets staff manage only worker-only accounts (겸직 탈취 방지)", () => {

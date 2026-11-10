@@ -93,16 +93,22 @@ export const isWorkerOnlyUser = (user: RoleBearer): boolean =>
   hasRole(user, "worker") && !isCenterViewer(user);
 
 /**
- * `schedules`를 **본인 workerId 축으로만** 직접 읽을 수 있는 사용자 — worker 역할이 있고 admin·staff가 아니다.
+ * firestore.rules에서 **worker 분기만** 남는 사용자 — worker 역할이 있고 admin·staff가 아니다.
+ * 주거코치에게는 clients·schedules·todos 읽기가 아예 없으므로 coach를 겸해도 같다.
  *
- * firestore.rules의 schedules 읽기에서 admin·staff 분기가 없으면 남는 것은 worker 분기
- * (`workerId == uid` + 담당 대상자)뿐이다. 주거코치에게는 schedules 읽기가 아예 없으므로 coach를 겸해도
- * 같다. 화면 모드 술어 `isWorkerOnlyUser`(코치 겸직이면 false)로 가르면 주거코치+지원인력 겸직이
- * workerId 조건 없는 `clientId in …` 구독으로 떨어져 **쿼리 전체가 거부됐다**(A6-004, 홈이 로딩에서 멈춤).
- * 직접 구독의 축을 고를 때는 이 술어를 쓴다.
+ * 이 사용자의 직접 읽기는 셋 다 좁다. 목록 쿼리에 조건이 빠지면 **쿼리 전체가 거부된다**:
+ * - `schedules`: 본인 workerId 축(`workerId == uid` + 담당 대상자)만 — 아래 `readsOwnSchedulesOnly`.
+ * - `todos`: 담당 대상자이면서 `visibleToWorkers == true`인 것만(B5-013).
+ * - `clients`: 직접 읽지 못한다 — 담당 대상자 요약을 `/api/clients/mine`으로 받는다(B5-011).
+ *
+ * 화면 모드 술어 `isWorkerOnlyUser`(코치 겸직이면 false)로 가르면 주거코치+지원인력 겸직이 거부되는
+ * 구독으로 떨어진다(A6-004, 홈이 로딩에서 멈춤). 직접 읽기의 모양을 고를 때는 이 술어를 쓴다.
  */
-export const readsOwnSchedulesOnly = (user: RoleBearer): boolean =>
+export const readsAsWorkerOnly = (user: RoleBearer): boolean =>
   hasRole(user, "worker") && !hasAnyRole(user, ["admin", "staff"]);
+
+/** `schedules`를 **본인 workerId 축으로만** 직접 읽을 수 있는 사용자 — `readsAsWorkerOnly`와 같다(근무 축 이름). */
+export const readsOwnSchedulesOnly = readsAsWorkerOnly;
 
 /**
  * 임의의 입력을 유효한 역할 배열로 정규화.

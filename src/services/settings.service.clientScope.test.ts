@@ -41,7 +41,10 @@ vi.mock("firebase/firestore", () => ({
 
 vi.mock("./directory.service", () => ({ requestDerivedDocRebuild: () => {} }));
 
-import { subscribeClientsForUser } from "./settings.service";
+const assigned = vi.hoisted(() => ({ subscribe: vi.fn() }));
+vi.mock("./assigned-clients.service", () => ({ subscribeAssignedClients: assigned.subscribe }));
+
+import { subscribeClientsForUser, subscribeDashboardClientsForUser } from "./settings.service";
 
 const staff = (teams: string[]): AppUser => ({
   uid: "staff-1",
@@ -134,5 +137,36 @@ describe("subscribeClientsForUser — 사회복지사 스코프", () => {
       const teamConstraint = sub.constraints.find((c) => c.field === "team")!;
       expect((teamConstraint.value as string[]).length).toBeLessThanOrEqual(10);
     }
+  });
+});
+
+// B5-011: 지원인력은 대상자 문서를 직접 읽지 못한다(rules가 닫았다). 담당 쿼리를 걸면 거부되므로
+// 서버 요약(`/api/clients/mine`)으로 받아야 한다 — 주거코치를 겸해도 같다(주거코치는 대상자를 못 읽는다).
+describe("subscribeClientsForUser·subscribeDashboardClientsForUser — 지원인력", () => {
+  const worker = (roles: AppUser["roles"]): AppUser => ({ ...staff([]), uid: "w1", role: roles![0], roles });
+
+  beforeEach(() => {
+    assigned.subscribe.mockReset();
+    assigned.subscribe.mockImplementation((_uid: string, cb: (clients: Client[]) => void) => {
+      cb([{ id: "c1", name: "가대상", isActive: true, assignedStaffIds: ["w1"], createdAt: "" }]);
+      return () => {};
+    });
+  });
+
+  it.each([[["worker"]], [["coach", "worker"]]] as AppUser["roles"][][])("%j는 대상자 문서 구독 없이 요약을 받는다", (roles) => {
+    const received: Client[][] = [];
+    subscribeClientsForUser(worker(roles), (clients) => received.push(clients));
+    subscribeDashboardClientsForUser(worker(roles), (clients) => received.push(clients));
+
+    expect(state.subscriptions).toHaveLength(0);
+    expect(assigned.subscribe).toHaveBeenCalledTimes(2);
+    expect(assigned.subscribe.mock.calls[0][0]).toBe("w1");
+    expect(received.map((clients) => clients.map((client) => client.id))).toEqual([["c1"], ["c1"]]);
+  });
+
+  it("사회복지사를 겸하면 사회복지사 권한으로 문서를 직접 읽는다(겸직은 합집합)", () => {
+    subscribeClientsForUser(worker(["staff", "worker"]), () => {});
+    expect(assigned.subscribe).not.toHaveBeenCalled();
+    expect(subscriptionFor("assignedStaffIds")).toBeTruthy();
   });
 });

@@ -44,3 +44,20 @@ describe("ClientCard — 근무표·현황 버튼", () => {
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 });
+
+// B5-011: 지원인력 홈의 대상자는 서버 요약에서 만든다 — 한도(`serviceLimits`) 없이 서비스 이름만 온다.
+// 한도 키로만 배지를 그리면 지원인력 화면이 모든 대상자를 '서비스 미등록'으로 보였다.
+describe("ClientCard — 서비스 배지", () => {
+  it("요약에서 만든 대상자는 받은 서비스 이름으로 배지를 그린다", () => {
+    render(<ClientCard client={{ ...client, serviceNames: ["활동지원", "자부담"] }} todayHours={0} upcomingCount={0} />);
+    expect(screen.getByText("활동지원")).toBeTruthy();
+    expect(screen.getByText("자부담")).toBeTruthy();
+    expect(screen.queryByText("서비스 미등록")).toBeNull();
+  });
+
+  it("대상자 문서는 종전대로 한도의 키를 쓴다", () => {
+    render(<ClientCard client={{ ...client, serviceLimits: { 방문요양: 1_500_000 } }} todayHours={0} upcomingCount={0} />);
+    expect(screen.getByText("방문요양")).toBeTruthy();
+    expect(screen.queryByText("1500000")).toBeNull();
+  });
+});
