@@ -250,6 +250,33 @@ async function computeSelfPaySummary(
   return summary;
 }
 
+/** 인력·대상자 월 캐시의 게이트 — (그 사람, 전월·당월·익월). 달력이 월 앞뒤 1일을 함께 보여주기 때문이다. */
+function monthContextSourceIds(
+  kind: "schedulesWorker" | "schedulesClient",
+  id: string,
+  year: number,
+  month: number,
+): string[] {
+  const { from, to } = getMonthRange(year, month);
+  return monthKeysFromDates([shiftDate(from, -1), from, shiftDate(to, 1)])
+    .map((key) => sourceDocId(kind, `${id}-${key}`));
+}
+
+/**
+ * 같은 캐시 문서의 동시 계산을 합치는 키 — 캐시 id에 **요청이 읽은 소스 버전**을 붙인다.
+ *
+ * 캐시 id만으로 합치면, 저장 직후 신호를 받고 보낸 요청이 그 저장 **전에** 버전을 읽고 조회를 띄운 계산에 얹혀
+ * 저장 전 근무를 받는다. 브라우저는 요청 직전의 신호 도장으로 결과를 남기므로(`client-month-schedules.service.ts`
+ * — "서버 결과는 도장보다 새로울 수는 있어도 낡지는 않다"를 전제한다) 새로 저장한 근무가 다음 변경이나 24시간
+ * 만료까지 안 보인다. 버전을 키에 넣으면 같은 버전을 읽은 요청끼리만 합쳐지고, 그 계산의 조회는 그 버전을 읽은
+ * **뒤에** 나갔으므로 얹힌 요청이 아는 저장을 놓치지 않는다. 대가는 얹히는 요청도 버전 3건을 스스로 읽는 것이다
+ * (근무 조회·캐시 읽기·캐시 쓰기는 여전히 1회).
+ */
+function versionedFlightKey(cacheId: string, versions: Record<string, number>): string {
+  const stamp = Object.keys(versions).sort().map((id) => `${id}=${versions[id]}`).join(",");
+  return `${cacheId}@${stamp}`;
+}
+
 /**
  * 지원인력 본인의 월 근무 — **서버 집계 캐시**로 돌려준다.
  *
@@ -265,10 +292,11 @@ async function computeSelfPaySummary(
  * 대상자 스코프는 **일부러 걸지 않는다** — 담당 배정은 캐시 소스가 아니라서 여기 섞으면
  * 배정만 바뀌었을 때 캐시가 조용히 낡는다. 호출부(라우트)가 응답 시점에 필터한다.
  *
- * 같은 캐시 문서(인력·월)를 동시에 찾는 요청은 인스턴스 안에서 하나로 합친다(`singleFlight`) — by-workers·
- * worker-summary·mine이 같은 문서를 쓰고, 저장 직후에는 여러 화면이 같은 인력을 함께 다시 받는다. 합치지 않으면
- * 미스마다 버전 3 + 캐시 1 + 근무 조회 + 캐시 쓰기가 요청 수만큼 나갔다(B4 P10). 돌려준 배열은 호출부끼리
- * 공유되므로 고치지 말고 새 배열로 거른다(지금 호출부는 모두 `filter`·`map`이다).
+ * 같은 캐시 문서(인력·월)를 **같은 소스 버전으로** 동시에 찾는 요청은 인스턴스 안에서 하나로 합친다(`singleFlight`)
+ * — by-workers·worker-summary·mine이 같은 문서를 쓰고, 저장 직후에는 여러 화면이 같은 인력을 함께 다시 받는다.
+ * 합치지 않으면 미스마다 캐시 1 + 근무 조회 + 캐시 쓰기가 요청 수만큼 나갔다(B4 P10). 버전을 키에 넣는 이유는
+ * `versionedFlightKey`. 돌려준 배열은 호출부끼리 공유되므로 고치지 말고 새 배열로 거른다(지금 호출부는 모두
+ * `filter`·`map`이다).
  */
 export async function getOrComputeWorkerMonthSchedules(
   db: Firestore,
@@ -278,8 +306,13 @@ export async function getOrComputeWorkerMonthSchedules(
   forceRefresh: boolean,
 ): Promise<Schedule[]> {
   const cacheId = `workerMonth-${workerId}-${monthKey(year, month)}`;
-  if (forceRefresh) return computeWorkerMonthSchedules(db, workerId, year, month, true);
-  return singleFlight(cacheId, () => computeWorkerMonthSchedules(db, workerId, year, month, false));
+  // 버전은 합치기 **전에** 요청마다 읽는다 — 키에 넣어 같은 버전을 본 요청끼리만 합친다(`versionedFlightKey`).
+  const versions = await readVersions(db, monthContextSourceIds("schedulesWorker", workerId, year, month));
+  if (forceRefresh) return computeWorkerMonthSchedules(db, workerId, year, month, versions, true);
+  return singleFlight(
+    versionedFlightKey(cacheId, versions),
+    () => computeWorkerMonthSchedules(db, workerId, year, month, versions, false),
+  );
 }
 
 async function computeWorkerMonthSchedules(
@@ -287,14 +320,12 @@ async function computeWorkerMonthSchedules(
   workerId: string,
   year: number,
   month: number,
+  versions: Record<string, number>,
   forceRefresh: boolean,
 ): Promise<Schedule[]> {
   const { from, to } = getMonthRange(year, month);
   const contextFrom = shiftDate(from, -1);
   const contextTo = shiftDate(to, 1);
-  const sourceIds = monthKeysFromDates([contextFrom, from, contextTo])
-    .map((key) => sourceDocId("schedulesWorker", `${workerId}-${key}`));
-  const versions = await readVersions(db, sourceIds);
   const cacheId = `workerMonth-${workerId}-${monthKey(year, month)}`;
 
   if (!forceRefresh) {
@@ -340,8 +371,9 @@ async function computeWorkerMonthSchedules(
  * 반환 범위는 `subscribeSchedulesForClients`와 같다. 권한 필터는 걸지 않는다 —
  * 담당 배정은 캐시 소스가 아니므로 호출부(라우트)가 응답 시점에 인가한다.
  *
- * 같은 캐시 문서(대상자·월)를 동시에 찾는 요청은 하나로 합친다 — 저장 직후 신호를 받은 화면들(같은 대상자를
- * 펼친 사회복지사·관리자)이 함께 미스하면 같은 조회가 인원수만큼 나갔다(B4 P10). 인력 축과 같은 이유다.
+ * 같은 캐시 문서(대상자·월)를 같은 소스 버전으로 동시에 찾는 요청은 하나로 합친다 — 저장 직후 신호를 받은
+ * 화면들(같은 대상자를 펼친 사회복지사·관리자)이 함께 미스하면 같은 조회가 인원수만큼 나갔다(B4 P10).
+ * 인력 축과 같은 이유이고, 버전을 키에 넣어 저장 전 계산에 얹히지 않게 하는 것도 같다(`versionedFlightKey`).
  */
 export async function getOrComputeClientMonthSchedules(
   db: Firestore,
@@ -351,8 +383,13 @@ export async function getOrComputeClientMonthSchedules(
   forceRefresh: boolean,
 ): Promise<Schedule[]> {
   const cacheId = `clientMonth-${clientId}-${monthKey(year, month)}`;
-  if (forceRefresh) return computeClientMonthSchedules(db, clientId, year, month, true);
-  return singleFlight(cacheId, () => computeClientMonthSchedules(db, clientId, year, month, false));
+  // 인력 축과 같다 — 버전을 먼저 읽고 키에 넣는다(`versionedFlightKey`).
+  const versions = await readVersions(db, monthContextSourceIds("schedulesClient", clientId, year, month));
+  if (forceRefresh) return computeClientMonthSchedules(db, clientId, year, month, versions, true);
+  return singleFlight(
+    versionedFlightKey(cacheId, versions),
+    () => computeClientMonthSchedules(db, clientId, year, month, versions, false),
+  );
 }
 
 async function computeClientMonthSchedules(
@@ -360,14 +397,12 @@ async function computeClientMonthSchedules(
   clientId: string,
   year: number,
   month: number,
+  versions: Record<string, number>,
   forceRefresh: boolean,
 ): Promise<Schedule[]> {
   const { from, to } = getMonthRange(year, month);
   const contextFrom = shiftDate(from, -1);
   const contextTo = shiftDate(to, 1);
-  const sourceIds = monthKeysFromDates([contextFrom, from, contextTo])
-    .map((key) => sourceDocId("schedulesClient", `${clientId}-${key}`));
-  const versions = await readVersions(db, sourceIds);
   const cacheId = `clientMonth-${clientId}-${monthKey(year, month)}`;
 
   if (!forceRefresh) {

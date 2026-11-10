@@ -26,7 +26,7 @@ export interface Props {
    */
   historicalUnavailable?: boolean;
   /**
-   * 이월 이력을 아직 다 받지 못했다 — 첫 요청 중이거나 서버가 계산 중이다(전체 재계산 상한, A3-004).
+   * 이월 이력을 아직 다 받지 못했다 — 첫 요청 중이거나 서버가 계산 중이다(요청당 재계산 예산, A3-004).
    * 빈 이력으로 계산하면 이월이 부풀므로 받을 때까지는 `historicalUnavailable`처럼 이월을 빼고 계산한다.
    */
   historicalLoading?: boolean;

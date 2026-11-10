@@ -42,17 +42,31 @@ const MAX_INCREMENTAL_CLIENTS = 40;
  *
  * 예전에는 미스 난 달을 `Promise.all`로 한꺼번에 다시 읽었다. 공휴일을 고치면 창의 모든 달이 함께
  * 식으므로 연말 한 요청이 ≈12개월 × 6,200 ≈ 6~8만 읽기 — 일일 한도(50,000)를 혼자 넘겼고, 시간 제한에
- * 걸리면 읽기는 소비된 채 일부 달만 남았다. 이제 달을 **하나씩 순서대로** 계산하고 전체 재계산은 이 수만큼만
- * 한다(요청당 ≈12,400 읽기). 나머지 달은 `pendingMonths`로 알리고 화면이 다시 요청해 이어 계산한다 —
- * 계산한 달은 캐시에 남으므로 이어 받는 총 읽기는 한 번에 하던 것과 같고, 다른 사람의 요청이 먼저 계산한
- * 달은 다시 읽지 않는다. 바뀐 대상자만 읽는 증분 재계산(대상자당 ≈62건, 최대 40명)은 세지 않는다.
+ * 걸리면 읽기는 소비된 채 일부 달만 남았다. 이제 달을 **하나씩 순서대로** 계산하고, 한 요청의 재계산은
+ * 아래 예산(`RECOMPUTE_BUDGET_PER_REQUEST` — 전체 재계산 이 수만큼의 몫)까지만 한다. 나머지 달은 `pendingMonths`로
+ * 알리고 화면이 다시 요청해 이어 계산한다 — 계산한 달은 캐시에 남으므로 이어 받는 총 읽기는 한 번에 하던 것과
+ * 같고, 다른 사람의 요청이 먼저 계산한 달은 다시 읽지 않는다.
  */
 export const MAX_FULL_RECOMPUTES_PER_REQUEST = 2;
+
+/**
+ * 한 요청의 재계산 예산 — "대상자-달" 단위다. 전체 재계산 한 달은 `MAX_INCREMENTAL_CLIENTS`(40)로, 바뀐 대상자만
+ * 읽는 달은 바뀐 대상자 수로 센다. 40명을 넘으면 전체로 바꾸는 경계와 같은 값이라 비용이 그 경계에서 끊기지 않고,
+ * 40명 증분(≈2,500건)을 전체(≈6,200건)와 같게 치므로 보수적이다.
+ *
+ * ⚠️ 처음에는 전체 재계산 달만 셌다. 그러면 마이그레이션·여러 달에 걸친 일괄 작업이 달마다 대상자 40명 이하를
+ * 건드렸을 때 증분 달 11개(11 × 40 × 62 ≈ 27,000건)가 전체 2달(≈12,400건)과 함께 한 요청에 들어가 ≈4만 건이었고,
+ * 대상자가 40명 이하인 센터에서는 모든 변경이 증분이라 상한이 아무것도 막지 못했다.
+ * 이제 한 요청은 전체 2달, 또는 대상자-달 80개(≈5,000건), 또는 그 사이 조합이다 — 목표 규모(한 달 ≈6,200건)에서
+ * 요청당 ≈12,400건 이하. 어느 달이든 비용이 예산의 절반 이하라 요청마다 적어도 두 달은 계산되고(창 13개월이면
+ * 최대 7번), 화면의 "남은 달이 줄지 않으면 실패"에 걸리지 않는다.
+ */
+export const RECOMPUTE_BUDGET_PER_REQUEST = MAX_FULL_RECOMPUTES_PER_REQUEST * MAX_INCREMENTAL_CLIENTS;
 
 export interface MonthlyUsageResult {
   entries: MonthlyUsageEntry[];
   /**
-   * 상한 때문에 이번 요청에서 계산하지 못한 달("YYYY-MM", 창 순서). 비어 있지 않으면 `entries`는 그 달이 빠진
+   * 요청 예산 때문에 이번 요청에서 계산하지 못한 달("YYYY-MM", 창 순서). 비어 있지 않으면 `entries`는 그 달이 빠진
    * **부분 결과**다 — 빠진 달을 사용 0으로 읽으면 이월이 부풀므로, 받는 쪽은 이것으로 이월을 계산하면 안 된다.
    */
   pendingMonths: string[];
@@ -75,7 +89,7 @@ export function monthlyUsageWindow(year: number): Array<{ key: string; year: num
  * `selfPay`·`workerMonth`·`clientMonth`도 같은 이유로 앞뒤 달을 게이트에 넣는다.
  *
  * 공휴일은 가산 시간에 영향을 주고 창 전체가 같은 두 연도를 쓰므로 두 연도 모두 게이트에 넣는다
- * (공휴일 수정은 드물고, 그때는 창 전체를 다시 계산하는 게 맞다 — 요청당 상한만큼씩 차례로, A3-004).
+ * (공휴일 수정은 드물고, 그때는 창 전체를 다시 계산하는 게 맞다 — 요청 예산만큼씩 차례로, A3-004).
  */
 function monthlyUsageSourceIds(
   year: number,
@@ -101,8 +115,8 @@ function monthlyUsageSourceIds(
  * `throughMonth`를 주면 그 달 **이전**까지만 조립한다. 이월은 전월까지만 쓰므로
  * 편집 중인 당월 저장이 이월 응답에 아무 영향을 주지 않는다(항상 캐시 히트).
  *
- * ⚠️ 전체 재계산은 요청당 `MAX_FULL_RECOMPUTES_PER_REQUEST`달까지다 — `pendingMonths`가 비어 있지 않으면
- * 결과가 부분이다(위 상수 설명).
+ * ⚠️ 재계산은 요청당 `RECOMPUTE_BUDGET_PER_REQUEST`까지다(전체 재계산이면 2달) — `pendingMonths`가 비어 있지
+ * 않으면 결과가 부분이다(위 상수 설명).
  */
 export async function getOrComputeMonthlyUsage(
   db: Firestore,
@@ -125,10 +139,20 @@ interface MonthPlan {
   gates: Record<string, ScheduleMonthGateSnapshot>;
   cached: Record<string, unknown> | undefined;
   cachedEntries: MonthlyUsageEntry[] | null;
-  /** 캐시가 지금 소스와 맞는다(강제 재계산이어도 판정한다 — 상한에 걸린 달을 내줄 수 있는지). */
+  /** 캐시가 지금 소스와 맞는다(강제 재계산이어도 판정한다 — 예산에 걸린 달을 내줄 수 있는지). */
   valid: boolean;
   changed: Set<string> | null;
   mode: "hit" | "clients" | "full";
+}
+
+/**
+ * 이 달을 다시 계산하는 비용(대상자-달, `RECOMPUTE_BUDGET_PER_REQUEST` 단위). 바뀐 대상자가 없는 증분은 근무를
+ * 읽지 않으므로 0이다.
+ */
+function recomputeCost(plan: MonthPlan): number {
+  if (plan.mode === "hit") return 0;
+  if (plan.mode === "clients") return plan.changed?.size ?? 0;
+  return MAX_INCREMENTAL_CLIENTS;
 }
 
 /** 캐시가 계산된 시각 — 없으면 빈 문자열이라 가장 먼저 다시 계산된다. */
@@ -189,12 +213,19 @@ async function computeMonthlyUsage(
     return { target, cacheId, monthVersions, gates, cached, cachedEntries, valid, changed, mode };
   });
 
-  // ② 전체 재계산은 상한까지만 — 평소에는 창 순서(앞 달부터), 강제 재계산은 가장 오래전에 계산한 달부터.
+  // ② 재계산은 요청 예산까지만 — 평소에는 창 순서(앞 달부터), 강제 재계산은 가장 오래전에 계산한 달부터 예산을 준다.
   // 강제 재계산을 거듭 부르면 창 전체가 차례로 다시 계산된다(앞 달만 되풀이하지 않는다). sort는 안정 정렬이라
-  // 같은 시각이면 창 순서를 지킨다.
-  const fullPlans = plans.filter((plan) => plan.mode === "full");
-  if (forceRefresh) fullPlans.sort((a, b) => computedAtOf(a.cached).localeCompare(computedAtOf(b.cached)));
-  const allowedFull = new Set(fullPlans.slice(0, MAX_FULL_RECOMPUTES_PER_REQUEST).map((plan) => plan.cacheId));
+  // 같은 시각이면 창 순서를 지킨다. 예산을 넘는 달은 건너뛰되 뒤의 더 싼 달(대상자 몇 명의 증분)은 받는다.
+  const candidates = plans.filter((plan) => plan.mode !== "hit");
+  if (forceRefresh) candidates.sort((a, b) => computedAtOf(a.cached).localeCompare(computedAtOf(b.cached)));
+  const allowed = new Set<string>();
+  let budget = RECOMPUTE_BUDGET_PER_REQUEST;
+  for (const plan of candidates) {
+    const cost = recomputeCost(plan);
+    if (cost > budget) continue;
+    allowed.add(plan.cacheId);
+    budget -= cost;
+  }
 
   // ③ 한 달씩 순서대로 계산한다 — 여러 달의 전체 조회를 동시에 띄우지 않는다.
   const entries: MonthlyUsageEntry[] = [];
@@ -202,8 +233,8 @@ async function computeMonthlyUsage(
   for (const plan of plans) {
     if (plan.mode === "hit") {
       entries.push(...plan.cachedEntries!);
-    } else if (plan.mode === "full" && !allowedFull.has(plan.cacheId)) {
-      // 상한에 걸린 달. 강제 재계산 중이라도 캐시가 아직 유효하면 내준다(다음 강제 재계산이 이 달을 고친다).
+    } else if (!allowed.has(plan.cacheId)) {
+      // 예산에 걸린 달. 강제 재계산 중이라도 캐시가 아직 유효하면 내준다(다음 강제 재계산이 이 달을 고친다).
       if (plan.valid) entries.push(...plan.cachedEntries!);
       else pendingMonths.push(plan.target.key);
     } else {

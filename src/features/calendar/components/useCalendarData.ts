@@ -28,7 +28,7 @@ import type {
 } from "@/types";
 
 /**
- * 이월 요약이 아직 계산 중(`pendingMonths`)일 때 다시 묻는 간격. 서버는 요청마다 전체 재계산을 상한만큼만
+ * 이월 요약이 아직 계산 중(`pendingMonths`)일 때 다시 묻는 간격. 서버는 요청마다 재계산을 예산만큼만
  * 하고(A3-004) 계산한 달을 캐시에 남기므로, 다시 물을 때마다 남은 달이 줄어든다.
  */
 export const MONTHLY_USAGE_RETRY_MS = 1500;
@@ -216,7 +216,7 @@ export function useCalendarData(
         .then(({ entries, pendingMonths }) => {
           if (cancelled) return;
           if (pendingMonths.length > 0) {
-            // 서버가 상한만큼만 계산하고 나머지 달을 미뤘다(A3-004). ⚠️ 부분 결과를 쓰면 빠진 달이 사용 0으로
+            // 서버가 요청 예산만큼만 계산하고 나머지 달을 미뤘다(A3-004). ⚠️ 부분 결과를 쓰면 빠진 달이 사용 0으로
             // 잡혀 이월이 **부푼다** — 버리고(세션 캐시에도 남기지 않는다) 잠시 뒤 다시 물어 이어 받는다.
             // 남은 달이 줄지 않으면(캐시 쓰기 실패 등) 같은 달을 되풀이해 읽으므로 실패로 끝낸다.
             if (pendingMonths.length >= previousPending) throw new Error("monthly-usage-stalled");

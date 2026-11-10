@@ -7,7 +7,7 @@ import { getRequiredIdToken } from "./api-client";
 export interface MonthlyUsageResponse {
   entries: MonthlyUsageEntry[];
   /**
-   * 서버가 전체 재계산 상한(A3-004) 때문에 아직 계산하지 못한 달. 비어 있지 않으면 `entries`는 그 달이 빠진
+   * 서버가 요청당 재계산 예산(A3-004) 때문에 아직 계산하지 못한 달. 비어 있지 않으면 `entries`는 그 달이 빠진
    * **부분 결과**라 이월 계산에 쓰면 안 된다(빠진 달이 사용 0으로 잡혀 이월이 부푼다) — 다시 요청해 이어 받는다.
    */
   pendingMonths: string[];

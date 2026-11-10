@@ -76,13 +76,19 @@ describe("GET /api/reports/monthly-usage — 역할 행렬", () => {
     expect(canEditScheduling({ roles })).toBe(true);
   });
 
-  it("전체 재계산 상한에 걸린 달(pendingMonths)을 그대로 싣는다 — 달력이 부분 결과로 이월을 계산하지 않게(A3-004)", async () => {
+  it("재계산 예산에 걸린 달(pendingMonths)을 그대로 싣는다 — 달력이 부분 결과로 이월을 계산하지 않게(A3-004)", async () => {
     mocks.compute.mockResolvedValue({ entries: ENTRIES, pendingMonths: ["2026-03", "2026-04"] });
     for (const roles of [["admin"], ["staff"]] as UserRole[][]) {
       mocks.user.mockResolvedValue(actor(roles));
       const body = await (await GET(request())).json();
       expect(body.pendingMonths).toEqual(["2026-03", "2026-04"]);
     }
+  });
+
+  it("라우트가 시간 제한을 명시한다 — 재계산을 한 달씩 순서대로 하므로 플랫폼 기본값(짧을 수 있다)에 맡기지 않는다(A3-004)", async () => {
+    // 끊기면 읽기는 소비된 채 일부 달만 캐시에 남고, 화면은 실패 토스트로 끝난다.
+    const route: { maxDuration?: number } = await import("@/app/api/reports/monthly-usage/route");
+    expect(route.maxDuration).toBe(60);
   });
 
   it("강제 재계산은 관리자만 — 사회복지사의 refresh=1은 무시한다", async () => {

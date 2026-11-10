@@ -42,7 +42,7 @@
 | 모듈 | 담당 | 상태 |
 | --- | --- | --- |
 | `data-*` | `services/*.service.ts` — schedule(구독·저장), client-month-schedules(고른 대상자 월 근무 — 신호 도장 비교로 바뀐 대상자만 요청) + client-month-cache(대상자-월 브라우저 캐시: 메모리·IndexedDB, 24시간·300건), schedule-queries(일회성·검증 조회), client-search, directory, todo, pattern, house-coach, holiday, monthly-rate, report, settings, staff-attendance, unit-price, signup, audit-log, firestore-usage, api-client | 유지 |
-| `report-cache` | `server/cache/reportCache.ts` — 급여·자부담·근무자월·대상자월 캐시 버전 게이팅, `server/cache/monthlyUsageCache.ts`(현황 이월 월 13건 — 미스 때 바뀐 대상자만 재계산, 전체 재계산은 요청당 2달·순차이고 나머지는 `pendingMonths`), `server/cache/scheduleMonthGate.ts`(조직 월 게이트의 대상자 맵 쓰기·비교), `server/cache/reportCacheStore.ts`(버전 읽기·캐시 쓰기·공휴일 연 색인 조회), `server/cache/singleFlight.ts`, `server/cache/reportSourceQueries.ts`(미스 때 필요한 서비스·근무자·대상자만 읽는 원본 조회 — 인덱스 없으면 폴백) | 운영 |
+| `report-cache` | `server/cache/reportCache.ts` — 급여·자부담·근무자월·대상자월 캐시 버전 게이팅, `server/cache/monthlyUsageCache.ts`(현황 이월 월 13건 — 미스 때 바뀐 대상자만 재계산, 재계산은 요청당 예산(대상자-달 80 = 전체 2달분)·순차이고 나머지는 `pendingMonths`), `server/cache/scheduleMonthGate.ts`(조직 월 게이트의 대상자 맵 쓰기·비교), `server/cache/reportCacheStore.ts`(버전 읽기·캐시 쓰기·공휴일 연 색인 조회), `server/cache/singleFlight.ts`(인력·대상자 월 캐시는 키에 읽은 소스 버전을 붙인다), `server/cache/reportSourceQueries.ts`(미스 때 필요한 서비스·근무자·대상자만 읽는 원본 조회 — 인덱스 없으면 폴백), `server/cache/reportCacheFakeDb.ts`(테스트 전용 가짜 Firestore — 두 캐시 테스트가 함께 쓴다) | 운영 |
 
 > `services`는 `@/features`·`@/components`·`@/app`·`@/server`를 import하지 않는다(경계 테스트로 강제).
 

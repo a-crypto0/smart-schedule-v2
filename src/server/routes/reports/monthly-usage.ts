@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
     const throughMonth = parseThroughMonth(searchParams);
 
     const db = getAdminDb();
-    // `pendingMonths`가 비어 있지 않으면 전체 재계산 상한(A3-004)에 걸려 그 달이 빠진 **부분 결과**다.
+    // `pendingMonths`가 비어 있지 않으면 요청당 재계산 예산(A3-004)에 걸려 그 달이 빠진 **부분 결과**다.
     // 그대로 실어 보낸다 — 달력은 이것으로 이월을 계산하지 않고 다시 요청해 이어 받는다.
     const { entries, pendingMonths } = await getOrComputeMonthlyUsage(db, year, forceRefresh, throughMonth);
 

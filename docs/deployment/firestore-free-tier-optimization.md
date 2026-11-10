@@ -476,7 +476,7 @@ drift가 구조적으로 불가능하다.
 
 | # | 무엇을 | 어떻게 |
 | --- | --- | --- |
-| 1 | 대상자별 월 근무 캐시 | `getOrComputeClientMonthSchedules` — 전월·당월·익월 3축 게이트, 월 ±1일 범위, `singleFlight` |
+| 1 | 대상자별 월 근무 캐시 | `getOrComputeClientMonthSchedules` — 전월·당월·익월 3축 게이트, 월 ±1일 범위, `singleFlight`(같은 소스 버전을 읽은 요청끼리만 — 저장 전에 시작한 계산에 얹히면 저장 전 근무를 받는다) |
 | 2 | 라이브 dirty 신호 | `scheduleVersions/{clientId}` — 저장·삭제 **트랜잭션 안에서** 증가(따로 두면 저장은 됐는데 화면이 안 바뀐다) |
 | 3 | 조회 경로 | `GET /api/schedules/by-clients` — 최대 30명, 역할별 재인가(admin 전체 / staff 담당 ∪ 팀 / coach 활성 대상자 / worker 거부) |
 | 4 | 구독 교체 | `subscribeClientMonthSchedules` — 신호 구독 + 재요청, 실패 시 폴백은 **선택 대상자로 스코프된** 기존 경로뿐(센터 전체 폴백 없음) |
