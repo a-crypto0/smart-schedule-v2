@@ -53,8 +53,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-10): lint · tsc · vitest **200 files / 1757 tests** · build · diff check, 에뮬레이터
-test:rules **56** · test:integration **35** · test:e2e:emulator **20**까지 로컬 통과.
+최신 검증(2026-11-10): lint · tsc · vitest **210 files / 1829 tests** · build · diff check, 에뮬레이터
+test:rules **59** · test:integration **35** · test:e2e:emulator **21**까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
@@ -114,7 +114,8 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | --- | --- |
 | `/api/clients` | 대상자 create/update/soft-delete, staff 담당 대상자 서비스 설정 수정 |
 | `/api/schedules` | 근무 create/update/delete, 계산·중복·한도·가산 재배분·캐시 무효화 |
-| `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done |
+| `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done. 공개 범위 `visibleToWorkers`(기본 false = 사회복지사만, 수정에서 빠지면 기존 값 유지, 대상자 없는 할 일은 늘 false) |
+| `/api/clients/mine` | 지원인력 본인 담당 활성 대상자 요약 `{id, name, services}`만 (**worker 전용**) — 등급·금액·한도·바우처는 보내지 않는다. 브라우저는 화면을 열 때 1회, 탭 메모리 10분(B5-011) |
 | `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003) |
 | `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin) |
 | `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active |
@@ -202,8 +203,11 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 - ⚠️ **지운(비활성) 대상자는 admin만 읽는다** — `clients` 읽기와 `assignedToClient`·`clientTeamVisible`이 대상자 `isActive == true`를
   본다(근무·할 일·패턴·신호도 함께 닫힌다, get() 수는 그대로). staff·worker의 clients 목록 조회는 `isActive == true`를 함께 건다.
   대상자 문서를 직접 읽는 서버 경로(by-clients·worker-summary·현황 이월 범위)도 `isActive`를 본다(B5-012).
-- 알고 남긴 노출(업무 결정 대기): worker는 담당 대상자 문서를 전 필드(등급·월 금액·바우처)째, 담당 대상자의 할 일을
-  내용째 읽는다(B5-011·B5-013). rules 테스트가 현재 동작을 고정한다.
+- ⚠️ **worker는 `clients`를 읽지 못한다**(get·list 모두 — 업무 결정 2026-11-10, B5-011). 담당 대상자는 `/api/clients/mine` 요약만 받는다
+  (`subscribeScopedClients`가 `readsAsWorkerOnly`이면 `subscribeAssignedClients`로 보낸다). schedules·todos의 담당 판정은 rules 안의
+  `get()`이라 그대로 동작한다. 겸직(staff·admin+worker)은 합집합이라 기존 접근을 유지한다.
+- ⚠️ **worker는 `visibleToWorkers == true`인 할 일만 읽는다**(B5-013). worker 할 일 쿼리는 이 조건을 반드시 건다 — 빠지면 쿼리 전체가
+  거부된다. 필드가 없는 기존 할 일은 사회복지사만 본다. 할 일을 다시 저장하는 경로는 공개 범위를 실어야 한다(실행 취소 포함).
 - `scheduleScenarios` 읽기는 **admin이거나 `ownerId == uid`**일 때만.
 - ⚠️ **주거코치(coach)는 `clients`·`schedules`·`todos`에 접근할 수 없습니다** — `get`도
   `list`도 안 됩니다. 규칙은 "검색으로 찾았는지"를 판단할 수 없으므로, "검색으로만 열람"은
@@ -222,7 +226,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
   파생 요약을 추가할 때는 **문서마다 읽기 범위를 명시**하세요.
 - ⚠️ Firestore는 목록 쿼리에서 **한 문서라도** 규칙에 걸리면 쿼리 전체를 거부합니다.
   staff용 조회에는 반드시 권한 스코프(`getValidationClientScope`)를 겁니다.
-- 테스트: `tests/firestore/firestore.rules.test.ts` (56 tests).
+- 테스트: `tests/firestore/firestore.rules.test.ts` (59 tests).
 
 ## 데이터 모델 요약
 
@@ -321,6 +325,11 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   문서에 저장하기 때문이다. 정산(급여·자부담·주거코치·장기요양 금액)만 게이트 bump로 바로 반영된다. 바로잡는 절차는
   `docs/development/operations-scenarios.md` 시나리오 6(그 날짜 근무를 근무 창에서 다시 저장 — 날짜를 고르는 재계산 도구는 아직 없다).
 - **주거코치는 일요일 가산 없음**(격일제 특성). 돌봄코치·일용근로는 있습니다.
+- **주간활동 확장형은 활동지원 복지부 배정에서 그 해의 고정 시간을 뺀다**(업무 결정 2026-11-10, A2-002). 차감 시간은 연도별 표
+  `DAY_ACTIVITY_EXTENDED_DEDUCTION_HOURS_BY_YEAR`(`domain/client/dayActivityExtendedDeduction.ts`, 2026년 20h)이고, 대상자에 입력한
+  확장형 이용 시간은 체크 여부 판정(`isDayActivityExtended`)에만 쓴다. 한도(①)와 이월(③·⑥·`computeActivityLimit`)이 같은 월 배정
+  `복지부 − 확장형`(`getWelfareAllocationAfterExtended`)을 쓴다 — 한도만 줄이면 이월이 매달 차감 시간만큼 부푼다. 서울시·지역구가 섞여도
+  복지부에서만 빼고 0에서 멈춘다. 표에 없는 해는 앞선 가장 최근 값을 쓰므로 **매년 1월에 그 해 값을 표에 넣는다**.
 - **주거코치 연차 자동배치의 계획 입력은 이번 달 근무 + 달 경계 주의 앞뒤 날**(`coachBackfillAdjacentRanges` — 서버와 같은
   `weekKey`)이다. 이번 달만 넣으면 계획은 통과하고 저장은 주 52시간으로 거부된다(A2-003).
 - **주거코치 휴게 0분은 키째 0으로 보낸다.** 서버가 근무 문서를 통째로 바꾸고 급여는 `breakMinutes`가 없으면
@@ -393,7 +402,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **가입 레이트리밋 버킷 TTL**: `/api/signup`은 `scheduleMutationRateLimits`의 `signup-*` 버킷에 `expireAt`을 쓴다.
   운영자가 TTL 정책을 한 번 켜야 IP별 버킷이 지워진다(`gcloud firestore fields ttls update expireAt
   --collection-group=scheduleMutationRateLimits --enable-ttl` 또는 콘솔 › Firestore › TTL). 켜지 않아도 동작은 같고 문서만 쌓인다.
-- **인덱스 먼저**: `firestore.indexes.json`을 코드보다 먼저 배포하고 생성 완료를 확인합니다.
+- **인덱스 먼저**: `firestore.indexes.json`을 코드보다 먼저 배포하고 생성 완료를 확인합니다(최근 추가: `todos (clientId, visibleToWorkers, date)` — 지원인력 할 일 조회).
   (`schedules (service, date)`는 급여·자부담 캐시 미스용이며, 없으면 종전 조회로 폴백해 결과는 같고 읽기만 많다.)
   순서를 어기면 해당 화면의 조회가 실패합니다(과거 `houseCoachShifts (coachId,date)`,
   `scheduleScenarios (ownerId,year,month,updatedAt)` 사례).
