@@ -57,9 +57,10 @@ const SINGLE_SAVE_FIXED_READS = Object.values(SINGLE_SAVE_FIXED_READ_ITEMS).redu
 const CARE_COACH_EXTRA_FIXED_READS = 3;
 
 /**
- * 일반 저장(돌봄코치 연간 조회 제외) 1건의 P95 상한 — **서버 저장 경로의 회귀 천장**이다.
- * measure:read-budget의 "근무 1건당 약 30읽기"를 검증하는 값이 아니다 — 그 30은 서버 + 브라우저 검증이고
- * 종합분석 B4-003이 이미 과소라고 본다. 이 스크립트는 서버 쪽만 잰다.
+ * 일반 저장(돌봄코치 연간 조회 제외) 1건의 P95 상한 — **서버 저장 경로의 회귀 천장**이다. 이 스크립트는 서버 쪽만 잰다.
+ * measure:read-budget은 저장 1건의 서버 몫을 이 파일의 `singleSaveReads`(전형 창)에서 가져가고(실측은 `--save-server-reads`),
+ * 그 값이 이 천장 안인지 tests/scripts/readBudgetModel.test.ts가 대조한다(drift). 브라우저 검증·저장자 달력 재요청·
+ * 근무자 /api/schedules/mine 미스는 그쪽 `readBudgetModel.singleSaveCost`가 더한다.
  * 정상 데이터의 가장 두꺼운 저장은 기관 서비스 근무자다: 고정 10 + 근무자 축(대상자 10명 × 5일) 50
  * + 빈 코치 쿼리 1 + 대상자 축 5 ≈ 66. 창이 월 단위나 조직 전체로 넓어지는 회귀는 ≈200 이상이라 그 사이에 둔다.
  * 100은 일일 무료 한도 50,000의 0.2%다.

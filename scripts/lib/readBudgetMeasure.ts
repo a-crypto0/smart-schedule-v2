@@ -5,7 +5,7 @@
 // 이제 1단계(count() ≈15건 + 디렉터리 2건)로 규모를 안 뒤 2단계의 예상 읽기를 **먼저 보여주고**, 문서를 받는 단계
 // (`--detail` — 사회복지사 담당 분포)가 있거나 합이 상한(2,500)을 넘으면 `--yes` 없이는 멈춘다(`measurement-guard.js`).
 // db는 Firestore Admin 핸들이지만 테스트가 가짜를 넣을 수 있게 쓰는 메서드만 쓴다.
-import type { Firestore, Query } from "firebase-admin/firestore";
+import { FieldPath, type Firestore, type Query } from "firebase-admin/firestore";
 import { CLIENT_DIRECTORY_DOC_ID } from "@/domain/access/clientDirectory";
 import { DIRECTORIES_COLLECTION, WORKER_DIRECTORY_DOC_ID } from "@/domain/access/workerDirectory";
 import { monthlyUsageWindow } from "@/server/cache/monthlyUsageCache";
@@ -18,6 +18,7 @@ import {
   buildBudgetSummary,
   formatBudgetReport,
   gateBudget,
+  gateSpikes,
   planDetailMeasurement,
   spikeEstimates,
   type BudgetAssumptions,
@@ -135,7 +136,7 @@ export async function runReadBudgetMeasurement(
 
   // ── 1단계: count() 집계와 디렉터리 2건 — 고정 ≈15읽기(+ 큰 범위는 1,000건당 1).
   const activeUser = (role: string) => users.where("roles", "array-contains", role).where("isActive", "==", true);
-  const [admins, staff, coaches, workers, monthSchedules, monthTodos, monthCoachShifts, activeClients, activePatterns, unitPriceDocs] =
+  const [admins, staff, coaches, workers, monthSchedules, monthTodos, monthCoachShifts, activeClients, activePatterns, unitPriceDocs, holidayDocs] =
     await Promise.all([
       countOf(activeUser("admin")),
       countOf(activeUser("staff")),
@@ -147,13 +148,17 @@ export async function runReadBudgetMeasurement(
       countOf(db.collection("clients").where("isActive", "==", true)),
       countOf(db.collection("patterns").where("isActive", "==", true)),
       countOf(db.collection("unitPrices").where("year", "==", year)),
+      // 관리 개요의 subscribeHolidaysByYear와 같은 범위(문서 id = 날짜).
+      countOf(db.collection("holidays")
+        .where(FieldPath.documentId(), ">=", `${year}-01-01`)
+        .where(FieldPath.documentId(), "<=", `${year}-12-31`)),
     ]);
   const workerEntries = await readDirectoryEntries(db, WORKER_DIRECTORY_DOC_ID);
   const clientEntries = await readDirectoryEntries(db, CLIENT_DIRECTORY_DOC_ID);
   const workerIds = Object.keys(workerEntries).filter((id) => (workerEntries[id].roles ?? []).includes("worker"));
   const clientIds = Object.keys(clientEntries);
   // 이미 쓴 읽기 — count()는 1,000건당 1(0건이어도 1), 디렉터리 2건.
-  const stageOneReads = [admins, staff, coaches, workers, monthSchedules, monthTodos, monthCoachShifts, activeClients, activePatterns, unitPriceDocs]
+  const stageOneReads = [admins, staff, coaches, workers, monthSchedules, monthTodos, monthCoachShifts, activeClients, activePatterns, unitPriceDocs, holidayDocs]
     .reduce((total, count) => total + guard.countQueryReads(count), 0) + 2;
 
   // ── 가드: 2단계를 시작하기 전에 예상 읽기를 보여준다.
@@ -221,6 +226,7 @@ export async function runReadBudgetMeasurement(
     monthCoachShifts,
     activePatterns,
     unitPriceDocs,
+    holidayDocs,
     staffVisibleClients,
     staffVisibleMeasured,
     workerAssignedClients,
@@ -255,9 +261,11 @@ export async function runReadBudgetMeasurement(
   log(`  S3 지원인력 1명 월 ±1일 근무(최대): ${spikes.workerMonth}`);
 
   const gate = gateBudget(summary);
+  const spikeGate = gateSpikes(spikes);
   log("");
-  log(`JSON_SUMMARY ${JSON.stringify({ ...summary, spikes, gate, measurementReads: checked.total })}`);
+  log(`JSON_SUMMARY ${JSON.stringify({ ...summary, spikes, gate, spikeGate, measurementReads: checked.total })}`);
 
+  // 종료 코드 = 평균일(경보 70% · 실패 100%) + 동작 1회 S2·S3(하루 10%). 월초 피크일과 S1은 안내만 한다.
   let exitCode = 0;
   if (gate.fail.length > 0) {
     log(`FAIL 평균일이 무료 한도를 넘습니다: ${gate.fail.join(", ")}`);
@@ -266,12 +274,13 @@ export async function runReadBudgetMeasurement(
     log(`WARN 평균일이 경보선(한도의 70%)을 넘습니다 — 여유가 없습니다: ${gate.warn.join(", ")}`);
     exitCode = 1;
   }
-  if (gate.peakOver.length > 0) {
-    log(`NOTE 월초 피크일이 한도를 넘습니다(${gate.peakOver.join(", ")}) — 일괄 입력을 이틀에 나누거나 묶음을 줄이세요. 게이트는 평균일만 봅니다.`);
-  }
-  if (spikes.worst > FREE_TIER_DAILY.reads * SPIKE_WARN_RATIO) {
-    log(`WARN 동작 1회가 하루 읽기의 ${SPIKE_WARN_RATIO * 100}%(${FREE_TIER_DAILY.reads * SPIKE_WARN_RATIO})를 넘습니다 — 스코프 축소나 집계 문서를 검토하세요.`);
+  if (spikeGate.warn.length > 0) {
+    log(`WARN 동작 1회가 하루 읽기의 ${SPIKE_WARN_RATIO * 100}%(${FREE_TIER_DAILY.reads * SPIKE_WARN_RATIO})를 넘습니다(${spikeGate.warn.join(", ")}) — 조회 창이 넓어진 회귀인지 보세요.`);
     exitCode = 1;
   }
+  if (gate.peakOver.length > 0) {
+    log(`NOTE 월초 피크일이 한도를 넘습니다(${gate.peakOver.join(", ")}) — 일괄 입력을 여러 날에 나누거나 묶음을 줄이세요. 종료 코드에는 들지 않습니다.`);
+  }
+  spikeGate.notes.forEach((note) => log(`NOTE ${note} — 공휴일 수정 뒤 등 드문 요청이라 종료 코드에는 들지 않습니다.`));
   return { exitCode, plannedReads: checked.total };
 }

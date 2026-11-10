@@ -2,9 +2,9 @@
 // measure:read-budget 모델(종합분석 B4-002 쓰기 축 · B4-003 상수·피크일)을 고정한다.
 //  - 저장 1건의 서버 읽기는 measure:schedule-api 모델(schedule-api-load-core.js)과 같은 식이어야 한다 — 따로 적으면 낡는다.
 //  - 세션 항목은 2순위 단계 1~6의 구독 변경을 반영해야 한다(관리자 홈 요약 1건, 지원인력 요약 API, 관리 개요 집계).
-//  - 쓰기·삭제를 읽기와 나란히 세고, 평균일만 게이트하며 월초 피크일을 따로 낸다.
+//  - 쓰기·삭제를 읽기와 나란히 세고, 평균일(과 동작 1회 S2·S3)만 게이트하며 월초 피크일·S1은 따로 안내한다.
 import { describe, expect, it } from "vitest";
-import { BULK_CHUNK_FIXED_READS, WRITES_PER_SAVED_SCHEDULE } from "@/domain/schedule/bulkOperationCost";
+import { BULK_CHUNK_FIXED_READS, WRITES_PER_SAVED_SCHEDULE, queryReads } from "@/domain/schedule/bulkOperationCost";
 import { monthlyUsageWindow } from "@/server/cache/monthlyUsageCache";
 import loadCoreModule from "../../scripts/schedule-api-load-core.js";
 import {
@@ -18,6 +18,7 @@ import {
   bulkOperationCost,
   formatBudgetReport,
   gateBudget,
+  gateSpikes,
   monthlyUsageHitReads,
   peakDay,
   planDetailMeasurement,
@@ -26,6 +27,7 @@ import {
   singleSaveCost,
   spikeEstimates,
   typicalSaveWindow,
+  workerMonthMissExtraReads,
   type BudgetBaselines,
   type Headcount,
 } from "../../scripts/lib/readBudgetModel";
@@ -48,6 +50,7 @@ const baselines: BudgetBaselines = {
   monthCoachShifts: 250,
   activePatterns: 120,
   unitPriceDocs: 45,
+  holidayDocs: 18,
   staffVisibleClients: 15,
   staffVisibleMeasured: false,
   workerAssignedClients: 2,
@@ -96,11 +99,34 @@ describe("저장 1건 — measure:schedule-api 모델과의 연결(drift)", () =
     expect(staff.readItems[0].count).toBeGreaterThan(admin.readItems[0].count);
   });
 
-  it("단건 저장 쓰기 8 = 근무 1 · 감사 1 · 게이트 3 · 신호 1 · 레이트리밋 1 · 재요청 캐시 1, 삭제 = 날짜 락 1", () => {
+  it("단건 저장 쓰기 9 = 근무 1 · 감사 1 · 게이트 3 · 신호 1 · 레이트리밋 1 · 재요청 캐시 1 · 근무자 월 캐시 1, 삭제 = 날짜 락 1", () => {
     const save = singleSaveCost("staff", baselines, DEFAULT_ASSUMPTIONS);
-    expect(save.writes).toBe(8);
+    expect(save.writes).toBe(9);
     expect(save.deletes).toBe(1);
     expect(save.writeItems.slice(0, 2).reduce((total, item) => total + item.count, 0)).toBe(WRITES_PER_SAVED_SCHEDULE);
+  });
+});
+
+describe("저장 뒤 근무자 /api/schedules/mine 미스", () => {
+  // 저장은 그 근무자의 schedulesWorker 게이트를 올린다 — 근무자가 다음에 달력을 열면 히트(세션에 있음) 대신 미스다.
+  const missExtra = queryReads((baselines.monthSchedules / baselines.activeWorkers) * 32 / 30);
+
+  it("미스가 히트보다 더 읽는 몫은 그 근무자의 월 ±1일 근무다(reportCache computeWorkerMonthSchedules)", () => {
+    expect(workerMonthMissExtraReads(baselines)).toBe(missExtra);
+    expect(missExtra).toBe(44);
+  });
+
+  it("단건 저장은 근무자 미스 1회(읽기) + 근무자 월 캐시 쓰기 1을 센다", () => {
+    const save = singleSaveCost("staff", baselines, DEFAULT_ASSUMPTIONS);
+    expect(save.readItems.find((item) => /\/api\/schedules\/mine 미스/.test(item.label))?.count).toBe(missExtra);
+    expect(save.writeItems.find((item) => /근무자 월 캐시/.test(item.label))?.count).toBe(1);
+  });
+
+  it("일괄은 근무가 들어간 지원인력마다 미스 1회 + 캐시 쓰기 1", () => {
+    const op = bulkOperationCost("monthCopy", true, 15, baselines);
+    // 대상자 15명 × (인력 150 / 대상자 150) = 15명.
+    expect(op.readItems.find((item) => /\/api\/schedules\/mine 미스/.test(item.label))?.count).toBe(15 * missExtra);
+    expect(op.writeItems.find((item) => /근무자 월 캐시/.test(item.label))?.count).toBe(15);
   });
 });
 
@@ -123,6 +149,22 @@ describe("세션 항목 — 2순위 단계 1~6 반영", () => {
     const items = sessionReadItems("worker", baselines, DEFAULT_ASSUMPTIONS);
     expect(itemCount("worker", /\/api\/clients\/mine/)).toBe(1 + baselines.workerAssignedClients);
     expect(items.some((item) => /subscribeScopedClients|subscribeClients/.test(item.source))).toBe(false);
+  });
+
+  it("지원인력 /api/schedules/mine 히트는 users 1 · 버전 3 · 캐시 1에 담당 대상자 조회를 더한다(routes/schedules/mine.ts)", () => {
+    expect(itemCount("worker", /\/api\/schedules\/mine 히트/)).toBe(5 + baselines.workerAssignedClients);
+  });
+
+  it("현황 패널이 여는 그 해 단가표를 관리자·사회복지사 세션에 센다(ManagerSummaryPanel — B4-003 ②)", () => {
+    expect(itemCount("admin", /현황 패널 단가표/)).toBe(baselines.unitPriceDocs);
+    expect(itemCount("staff", /현황 패널 단가표/)).toBe(baselines.unitPriceDocs);
+    // 현황 패널을 쓰지 않는 역할에는 없다.
+    expect(itemCount("worker", /단가표/)).toBeUndefined();
+    expect(itemCount("coach", /단가표/)).toBeUndefined();
+  });
+
+  it("관리 개요는 집계 외에 올해 공휴일 · 단가표 · 이달 시급 1을 구독한다(SettingsOverview)", () => {
+    expect(itemCount("admin", /관리 개요 올해 공휴일/)).toBe(baselines.holidayDocs + baselines.unitPriceDocs + 1);
   });
 
   it("현황 이월 히트는 창(전년 12월 ~ 전월)의 달마다 게이트 1 + 캐시 1, 공휴일 게이트 2, users 1", () => {
@@ -165,12 +207,13 @@ describe("일일 모델", () => {
     expect(report).toContain("트랜잭션 쓰기 상한(480)");
   });
 
-  it("일괄 1회의 읽기는 패널 검증 + 청크 + 적용 뒤 재요청이다(화면 안내와 같은 식)", () => {
+  it("일괄 1회의 읽기는 패널 검증 + 청크 + 적용 뒤 재요청 + 근무자 미스다(앞 둘은 화면 안내와 같은 식)", () => {
     const op = bulkOperationCost("monthCopy", true, 15, baselines);
     expect(op.readItems.map((item) => item.label)).toEqual([
       "패널 검증 조회(원본·대상 월·단가표)",
       expect.stringMatching(/^청크 \d+개 서버 읽기$/),
       "적용 뒤 달력 재요청(대상자-월 미스)",
+      expect.stringMatching(/^근무자 \d+명 \/api\/schedules\/mine 미스$/),
     ]);
     expect(op.writes).toBeGreaterThan(op.items * WRITES_PER_SAVED_SCHEDULE);
   });
@@ -207,6 +250,17 @@ describe("측정 계획과 스파이크", () => {
     const spikes = spikeEstimates({ perMonthCounts: [6000, 6200, 5800, 100], careCoachAnnualMax: 300, workerMonthMax: 60 });
     expect(spikes.usageRequest).toBe(12_200);
     expect(spikes.usageWindowBefore).toBe(18_100);
-    expect(spikes.worst).toBe(12_200);
+  });
+
+  it("S1은 하루 10%를 넘어도 안내만 하고, 종료 코드에 드는 것은 S2·S3(하루 10% 초과)뿐이다", () => {
+    // 목표 규모의 S1(두 달 ≈12,400)은 A3-004가 받아들인 요청당 상한 그 자체라 늘 10%를 넘는다.
+    const normal = gateSpikes(spikeEstimates({ perMonthCounts: [6200, 6200, 6000], careCoachAnnualMax: 300, workerMonthMax: 60 }));
+    expect(normal.warn).toEqual([]);
+    expect(normal.notes.join("\n")).toContain("S1 12400");
+    // 저장 1건(S2)이나 인력 1명 조회(S3)가 5,000을 넘으면 조회 창이 넓어진 회귀다.
+    const wideSave = gateSpikes(spikeEstimates({ perMonthCounts: [6200], careCoachAnnualMax: 5001, workerMonthMax: 60 }));
+    expect(wideSave.warn).toEqual(["S2 5001 > 5000"]);
+    const wideWorker = gateSpikes(spikeEstimates({ perMonthCounts: [6200], careCoachAnnualMax: 300, workerMonthMax: 6200 }));
+    expect(wideWorker.warn).toEqual(["S3 6200 > 5000"]);
   });
 });

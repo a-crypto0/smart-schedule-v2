@@ -11,10 +11,12 @@ type Filter = [field: string, op: string, value: unknown];
 interface FakeOptions {
   workers: number;
   clients: number;
+  /** 대상자 1명의 연간 돌봄코치 근무(S2). */
+  careCoachAnnual?: number;
 }
 
 /** Firestore 과금 규칙대로 센다 — count()는 1,000건당 1(0건이어도 1), 문서는 1건당 1. */
-function fakeDb({ workers, clients }: FakeOptions) {
+function fakeDb({ workers, clients, careCoachAnnual = 12 }: FakeOptions) {
   const billed = { reads: 0, documentScans: 0, countQueries: 0 };
   const workerIds = Array.from({ length: workers }, (_, index) => `w${index}`);
   const clientIds = Array.from({ length: clients }, (_, index) => `c${index}`);
@@ -25,7 +27,7 @@ function fakeDb({ workers, clients }: FakeOptions) {
       return role === "worker" ? workers : role === "staff" ? 20 : role === "admin" ? 5 : 3;
     }
     if (collection === "schedules") {
-      if (has(filters, "service")) return 12;
+      if (has(filters, "service")) return careCoachAnnual;
       if (has(filters, "workerId")) return 45;
       return 6200;
     }
@@ -33,6 +35,7 @@ function fakeDb({ workers, clients }: FakeOptions) {
     if (collection === "todos") return 600;
     if (collection === "houseCoachShifts") return 250;
     if (collection === "patterns") return 120;
+    if (collection === "holidays") return 18;
     return 45;
   };
   const query = (collection: string, filters: Filter[]): Record<string, unknown> => ({
@@ -104,8 +107,8 @@ describe("measure:read-budget 읽기 가드", () => {
     const { error, billed } = await run(["--detail"]);
     expect(error?.message).toMatch(/--yes/);
     expect(billed.documentScans).toBe(0);
-    // 1단계만 — count() 10건(근무 6,200건은 7) + 디렉터리 2건.
-    expect(billed.reads).toBe(9 + 7 + 2);
+    // 1단계만 — count() 11건(근무 6,200건은 7) + 디렉터리 2건.
+    expect(billed.reads).toBe(10 + 7 + 2);
   });
 
   it("--detail --yes면 담당 분포를 문서로 재고 실측 표시를 붙인다", async () => {
@@ -119,7 +122,7 @@ describe("measure:read-budget 읽기 가드", () => {
     const { error, billed } = await run([], { workers: 1500, clients: 1500 });
     expect(error?.message).toMatch(/--yes/);
     // 대상자·인력별 count()를 하나도 내지 않았다.
-    expect(billed.countQueries).toBe(10);
+    expect(billed.countQueries).toBe(11);
   });
 
   it("인원·가정 인자를 받아 모델에 넣는다(예전 인자 --sessions 그대로)", async () => {
@@ -127,5 +130,47 @@ describe("measure:read-budget 읽기 가드", () => {
     expect(result).not.toBeNull();
     expect(output).toContain("--sessions=1");
     expect(output).toContain("--saves-per-day=10");
+  });
+});
+
+describe("measure:read-budget 종료 코드 — 평균일과 동작 1회 S2·S3만", () => {
+  const summaryOf = (output: string) => JSON.parse(output.split("JSON_SUMMARY ")[1].split("\n")[0]) as {
+    average: { reads: number };
+    gate: { fail: string[]; warn: string[] };
+    spikes: { usageRequest: number };
+    spikeGate: { warn: string[] };
+  };
+
+  it("평균일이 경보선 아래면 0이다 — 현황 이월 1요청(S1, 요청당 2달 ≈12,400)이 하루 10%를 넘어도 안내만", async () => {
+    const { result, output } = await run(["--sessions=1"]);
+    const summary = summaryOf(output);
+    expect(summary.average.reads).toBeLessThan(35_000);
+    expect(summary.spikes.usageRequest).toBeGreaterThan(5_000);
+    expect(result?.exitCode).toBe(0);
+    expect(output).toMatch(/NOTE S1 12400/);
+    expect(output).not.toContain("WARN");
+  });
+
+  it("평균일이 한도를 넘으면(--staff=80) 1이다", async () => {
+    const { result, output } = await run(["--staff=80"]);
+    expect(summaryOf(output).gate.fail.some((text) => text.startsWith("reads"))).toBe(true);
+    expect(result?.exitCode).toBe(1);
+    expect(output).toContain("FAIL 평균일");
+  });
+
+  it("목표 규모(기본 인자)의 종료 코드는 평균일 판정 그대로다 — 스파이크 S1이 끼어들지 않는다", async () => {
+    const { result, output } = await run([]);
+    const summary = summaryOf(output);
+    const dayFlagged = summary.gate.fail.length + summary.gate.warn.length > 0;
+    expect(summary.spikeGate.warn).toEqual([]);
+    expect(result?.exitCode).toBe(dayFlagged ? 1 : 0);
+    expect(output).not.toContain("WARN 동작 1회");
+  });
+
+  it("저장 1건이 하루 10%를 넘게 읽으면(S2 — 돌봄코치 연간 6,000건) 평균일이 여유로워도 1이다", async () => {
+    const { result, output } = await run(["--sessions=1"], { workers: 150, clients: 150, careCoachAnnual: 6000 });
+    expect(summaryOf(output).gate.warn).toEqual([]);
+    expect(result?.exitCode).toBe(1);
+    expect(output).toContain("WARN 동작 1회");
   });
 });

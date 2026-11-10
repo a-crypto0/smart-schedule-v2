@@ -64,8 +64,10 @@ export interface BudgetBaselines {
   monthTodos: number;
   monthCoachShifts: number;
   activePatterns: number;
-  /** 그 해 단가표 문서(`fetchUnitPricesByYear`). */
+  /** 그 해 단가표 문서(`subscribeUnitPricesByYear` — 현황 패널·관리 개요·일괄 패널). */
   unitPriceDocs: number;
+  /** 그 해 공휴일 원본 문서(`subscribeHolidaysByYear` — 관리 개요). */
+  holidayDocs: number;
   /** 사회복지사 1명이 보는 대상자(담당 ∪ 팀). 기본은 추정 15, `--detail --yes`면 담당 p95를 잰다. */
   staffVisibleClients: number;
   staffVisibleMeasured: boolean;
@@ -175,6 +177,15 @@ function daysWithPadding(b: BudgetBaselines): number {
   return b.daysInMonth + 2;
 }
 
+/**
+ * 지원인력 월 캐시(`/api/schedules/mine`) 미스가 히트보다 더 읽는 몫 — 그 근무자의 월 ±1일 근무
+ * (`reportCache.computeWorkerMonthSchedules`). 저장은 그 근무자의 `schedulesWorker-{uid}-{YYYY-MM}` 게이트를 올리므로
+ * 근무자가 다음에 달력을 열면 미스다(히트 몫은 세션에 이미 있다). 대상자-월 미스의 근무 몫과 같은 식이다.
+ */
+export function workerMonthMissExtraReads(b: BudgetBaselines): number {
+  return clientMonthCacheMissReads(perWorkerMonth(b), b.daysInMonth) - CLIENT_MONTH_CACHE_HIT_READS;
+}
+
 const sum = (items: ModelItem[]) => items.reduce((total, item) => total + item.count, 0);
 
 /**
@@ -192,6 +203,13 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
     source: "features/calendar/components/useCalendarData.ts",
   };
   const usageHit = monthlyUsageHitReads(b.month);
+  // 현황 패널(ManagerSummaryPanel)은 열릴 때 그 해 단가표를 구독한다 — 이월 히트와 같은 조건(패널이 열려 있음)이고,
+  // 사회복지사는 데스크톱에서 기본으로 열린다(useCalendarPreferences).
+  const summaryUnitPrices: ModelItem = {
+    label: "현황 패널 단가표",
+    count: b.unitPriceDocs,
+    source: "ManagerSummaryPanel subscribeUnitPricesByYear",
+  };
   switch (role) {
     case "admin":
       return [
@@ -204,6 +222,7 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         reference,
         { label: "근무표 활성 패턴 전체", count: b.activePatterns, source: "subscribeActivePatterns" },
         { label: "현황 이월 캐시 히트", count: usageHit, source: "server/cache/monthlyUsageCache.ts" },
+        summaryUnitPrices,
         {
           label: `근무표 대상자 ${viewed}명(신호 1 + 대상자-월 캐시 히트 ${CLIENT_MONTH_CACHE_HIT_READS})`,
           count: viewed * (1 + CLIENT_MONTH_CACHE_HIT_READS) + Math.ceil(viewed / 30),
@@ -211,6 +230,11 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         },
         { label: `근무표 할 일(${viewed}명)`, count: Math.round(perClientTodos(b) * viewed), source: "subscribeTodosByMonthForUser" },
         { label: "관리 개요 집계(계정 2 · 대상자 2 · 패턴 2) + 대기 4", count: 10, source: "countUsers·countClients·패턴 집계 (A6-052)" },
+        {
+          label: "관리 개요 올해 공휴일 · 단가표 · 이달 시급 1",
+          count: b.holidayDocs + b.unitPriceDocs + 1,
+          source: "SettingsOverview subscribeHolidaysByYear·subscribeUnitPricesByYear·subscribeMonthlyRate",
+        },
       ];
     case "staff":
       return [
@@ -227,6 +251,7 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         { label: "근무표 담당 패턴", count: Math.round(b.activePatterns * staffClients / Math.max(1, b.activeClients)), source: "subscribeActivePatterns(staff)" },
         { label: `근무표 할 일(${viewed}명)`, count: Math.round(perClientTodos(b) * viewed), source: "subscribeTodosByMonthForUser" },
         { label: "현황 이월 캐시 히트 + 가시 대상자", count: usageHit + staffClients, source: "routes/reports/monthly-usage.ts readStaffVisibleClientIds" },
+        summaryUnitPrices,
         { label: "rules get() — 신호 구독의 대상자 판정", count: staffClients, source: "firestore.rules scheduleVersions (B4-005)", estimate: true },
       ];
     case "worker": {
@@ -236,7 +261,11 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         { label: "담당 대상자 요약 /api/clients/mine", count: 1 + assigned, source: "routes/clients/mine.ts (B5-011, 탭 메모리 10분)" },
         { label: "홈 본인 근무 오늘~7일", count: queryReads(perWorkerMonth(b) * 8 / b.daysInMonth), source: "subscribeSchedulesByDateRangeForUser(workerId)" },
         { label: "홈·근무표 할 일(공개 체크된 것)", count: 2, source: "todo.service visibleToWorkers (B5-013)", estimate: true },
-        { label: "근무표 /api/schedules/mine 히트(users 1 · 버전 3 · 캐시 1)", count: 5, source: "routes/schedules/mine · reportCache workerMonth" },
+        {
+          label: `근무표 /api/schedules/mine 히트(users 1 · 버전 3 · 캐시 1 · 담당 대상자 ${assigned})`,
+          count: 5 + queryReads(assigned),
+          source: "routes/schedules/mine.ts(담당 대상자 조회) · reportCache workerMonth",
+        },
         { label: "rules get() — 담당 판정", count: 3, source: "firestore.rules (B4-005)", estimate: true },
       ];
     }
@@ -282,7 +311,8 @@ export interface OperationCost {
 
 /**
  * 근무 단건 저장 1회 — 브라우저 검증(`fetchSchedulesForMutationScope`) + 서버 트랜잭션 + 저장자 달력의 재요청(미스) +
- * 같은 대상자를 보던 사람의 재요청(히트).
+ * 같은 대상자를 보던 사람의 재요청(히트) + 그 근무자가 다음에 연 `/api/schedules/mine`의 미스(히트보다 더 읽는 몫).
+ * 근무자 미스는 저장마다 근무자가 그날 달력을 연다고 본 상한이다(같은 근무자의 저장 여러 건은 미스 1번으로 합쳐진다).
  */
 export function singleSaveCost(role: "admin" | "staff", b: BudgetBaselines, a: BudgetAssumptions): OperationCost {
   const clientDay = perClientMonth(b) / b.daysInMonth;
@@ -313,6 +343,12 @@ export function singleSaveCost(role: "admin" | "staff", b: BudgetBaselines, a: B
       source: "scheduleVersions 신호 → by-clients",
       estimate: true,
     },
+    {
+      label: "근무자 /api/schedules/mine 미스(다음 진입 — 히트보다 더 읽는 몫)",
+      count: workerMonthMissExtraReads(b),
+      source: "reportCache.getOrComputeWorkerMonthSchedules — schedulesWorker 게이트",
+      estimate: true,
+    },
   ];
   const writeItems: ModelItem[] = [
     { label: "근무 문서", count: 1, source: "routes/schedules.ts POST" },
@@ -321,13 +357,15 @@ export function singleSaveCost(role: "admin" | "staff", b: BudgetBaselines, a: B
     { label: "달력 신호", count: 1, source: "queueScheduleVersionBumps" },
     { label: "레이트리밋 버킷", count: 1, source: "consumeMutationRateLimit" },
     { label: "저장자 재요청의 캐시 다시 쓰기", count: 1, source: "reportCache writeCache" },
+    { label: "근무자 월 캐시 다시 쓰기(/mine 미스)", count: 1, source: "reportCache writeCache workerMonth", estimate: true },
   ];
   return { reads: sum(readItems), writes: sum(writeItems), deletes: 1, readItems, writeItems };
 }
 
 /**
- * 일괄 작업 1회 — 패널 검증 조회 + 150건 청크 저장 + 적용 뒤 달력 재요청(대상자마다 미스 1 + 캐시 쓰기 1).
- * 화면 안내와 같은 식(`bulkOperationCost.ts`)이다.
+ * 일괄 작업 1회 — 패널 검증 조회 + 150건 청크 저장 + 적용 뒤 달력 재요청(대상자마다 미스 1 + 캐시 쓰기 1) +
+ * 근무가 들어간 지원인력의 `/api/schedules/mine` 미스(근무자마다 1 + 캐시 쓰기 1).
+ * 패널 검증과 청크 저장은 화면 안내와 같은 식(`bulkOperationCost.ts`)이다.
  */
 export function bulkOperationCost(
   kind: BulkOperationKind,
@@ -356,10 +394,17 @@ export function bulkOperationCost(
     { label: "패널 검증 조회(원본·대상 월·단가표)", count: validation.total, source: "bulkOperationCost.estimateBulkValidationReads" },
     { label: `청크 ${save.chunks}개 서버 읽기`, count: save.reads, source: "bulkOperationCost.estimateBulkSaveCost", estimate: true },
     { label: "적용 뒤 달력 재요청(대상자-월 미스)", count: refetch, source: "reportCache.getOrComputeClientMonthSchedules" },
+    {
+      label: `근무자 ${workers}명 /api/schedules/mine 미스`,
+      count: workers * workerMonthMissExtraReads(b),
+      source: "reportCache.getOrComputeWorkerMonthSchedules — schedulesWorker 게이트",
+      estimate: true,
+    },
   ];
   const writeItems: ModelItem[] = [
     { label: `근무 ${items} × 2(문서 + 감사) + 게이트·신호·레이트리밋`, count: save.writes, source: "routes/schedules.ts POST" },
     { label: "재요청 캐시 쓰기", count: clients, source: "reportCache writeCache" },
+    { label: "근무자 월 캐시 다시 쓰기(/mine 미스)", count: workers, source: "reportCache writeCache workerMonth", estimate: true },
   ];
   return {
     reads: sum(readItems),
@@ -503,12 +548,31 @@ export function spikeEstimates(input: { perMonthCounts: number[]; careCoachAnnua
     usageWindowBefore,
     careCoachSave: input.careCoachAnnualMax,
     workerMonth: input.workerMonthMax,
-    worst: Math.max(usageRequest, input.careCoachAnnualMax, input.workerMonthMax),
   };
 }
 
-/** 동작 1회가 하루 몫의 이 비율을 넘으면 경고한다(종전 기준). */
+export type SpikeEstimates = ReturnType<typeof spikeEstimates>;
+
+/** 동작 1회가 하루 몫의 이 비율을 넘으면 경고한다(종전 기준) — S2·S3에만 건다(`gateSpikes`). */
 export const SPIKE_WARN_RATIO = 0.1;
+
+/**
+ * 스파이크 판정 — 종료 코드에 드는 것은 **S2·S3**뿐이다. 클릭 한 번(저장 1건·인력 1명 조회)이 하루 읽기의 10%를 넘으면
+ * 조회 창이 넓어진 회귀라 경고한다(`warn`, 종료 코드 1).
+ * S1(현황 이월 재계산 1요청)은 A3-004가 받아들인 요청당 상한 그 자체다 — 가장 큰 두 달의 합으로 계산하므로 늘 그 상한과
+ * 같아 비교할 천장이 따로 없고, 목표 규모(월 ≈6,200)에서는 늘 10%를 넘는다. 그래서 하루 대비 비율만 안내한다(`notes`).
+ * 공휴일 수정처럼 드문 변경 뒤에만 나가고, 남은 달은 다음 요청이 이어 받는다(`pendingMonths`).
+ */
+export function gateSpikes(spikes: SpikeEstimates): { warn: string[]; notes: string[] } {
+  const ceiling = FREE_TIER_DAILY.reads * SPIKE_WARN_RATIO;
+  const warn: string[] = [];
+  if (spikes.careCoachSave > ceiling) warn.push(`S2 ${spikes.careCoachSave} > ${ceiling}`);
+  if (spikes.workerMonth > ceiling) warn.push(`S3 ${spikes.workerMonth} > ${ceiling}`);
+  const notes = [
+    `S1 ${spikes.usageRequest} = 하루 읽기의 ${percent(spikes.usageRequest, FREE_TIER_DAILY.reads)} — 요청당 ${MAX_FULL_RECOMPUTES_PER_REQUEST}달 상한(A3-004)`,
+  ];
+  return { warn, notes };
+}
 
 export interface MeasurementStep {
   label: string;
@@ -568,7 +632,10 @@ export function buildBudgetSummary(b: BudgetBaselines, h: Headcount, a: BudgetAs
   };
 }
 
-/** 게이트 — **평균일**만 실패로 다룬다(피크일은 출력만: 월초 일괄을 이틀에 나누라고 안내한다). */
+/**
+ * 일일 게이트 — **평균일**만 실패로 다룬다(피크일은 출력만: 월초 일괄을 여러 날에 나누라고 안내한다).
+ * 종료 코드는 이것과 동작 1회 판정(`gateSpikes`의 S2·S3)으로 정한다.
+ */
 export function gateBudget(summary: BudgetSummary): { fail: string[]; warn: string[]; peakOver: string[] } {
   const fail: string[] = [];
   const warn: string[] = [];
@@ -607,7 +674,7 @@ export function formatBudgetReport(summary: BudgetSummary): string[] {
   const lines: string[] = [
     `읽기·쓰기 예산 모델 (모델 갱신 ${summary.modelUpdatedAt}) — ${b.year}년 ${b.month}월 데이터`,
     `무료 한도: 읽기 ${FREE_TIER_DAILY.reads.toLocaleString()} · 쓰기 ${FREE_TIER_DAILY.writes.toLocaleString()} · 삭제 ${FREE_TIER_DAILY.deletes.toLocaleString()} /일`,
-    `규모(count()): 활성 대상자 ${b.activeClients} · 지원인력 ${b.activeWorkers} · 그 달 ±1일 근무 ${b.monthSchedules} · 할 일 ${b.monthTodos} · 주거코치 근무 ${b.monthCoachShifts} · 활성 패턴 ${b.activePatterns} · 단가표 ${b.unitPriceDocs}`,
+    `규모(count()): 활성 대상자 ${b.activeClients} · 지원인력 ${b.activeWorkers} · 그 달 ±1일 근무 ${b.monthSchedules} · 할 일 ${b.monthTodos} · 주거코치 근무 ${b.monthCoachShifts} · 활성 패턴 ${b.activePatterns} · 단가표 ${b.unitPriceDocs} · 올해 공휴일 ${b.holidayDocs}`,
     `사회복지사 가시 대상자 ${b.staffVisibleClients}${b.staffVisibleMeasured ? " (담당 p95 실측)" : " (추정 — --detail --yes로 담당 분포를 잰다)"} · 지원인력 담당 ${b.workerAssignedClients} (추정)`,
     "",
     "── 가정 (운영 데이터가 없어 고른 값 — 인자로 바꾼다) ──",
