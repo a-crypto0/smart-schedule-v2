@@ -9,7 +9,8 @@
 // 통째로 받았다. 이 요약에는 화면이 실제로 쓰는 필드만 담는다(이름·역할·소속·메모).
 //
 // 원본 `users`는 그대로 정본이다. 이 문서는 users 쓰기와 **같은 batch**에서 갱신되는
-// 파생본이라 따로 어긋나지 않으며, 없거나 읽기가 실패하면 서비스가 원본 쿼리로 폴백한다.
+// 파생본이라 따로 어긋나지 않는다. 없거나 읽기가 실패하면 관리자 화면만 원본 쿼리로 폴백하고
+// (rules가 users 목록을 admin에게만 연다 — B5-003), 다른 역할은 재생성(`/api/directories/rebuild`)을 기다린다.
 import type { ISOTimestamp, UserRole, Worker } from "@/types";
 import { getUserRoles, hasAnyRole } from "@/domain/access/roles";
 
@@ -21,7 +22,8 @@ export const WORKER_DIRECTORY_DOC_ID = "workers";
  *
  * ⚠️ 서버의 증분 갱신은 `merge: true`라 문서가 없으면 **만든다**. 백필 전에 관리자가 계정을
  * 한 건만 수정해도 **그 한 명만 담긴** 요약이 생기는데, 그걸 전체로 오해하면 근무 모달의
- * 지원인력 목록이 비어 배정 자체가 막힌다. 표시가 없으면 users 구독으로 폴백한다.
+ * 지원인력 목록이 비어 배정 자체가 막힌다. 표시가 없으면 채택하지 않고 재생성을 요청한다
+ * (관리자 화면은 그동안 users 구독으로 폴백한다).
  */
 export function isCompleteWorkerDirectory(data: Record<string, unknown> | undefined): boolean {
   return data?.complete === true;

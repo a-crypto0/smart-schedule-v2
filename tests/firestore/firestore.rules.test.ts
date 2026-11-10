@@ -6,7 +6,7 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
-import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const PROJECT_ID = "schedule-manager-rules-test";
 
@@ -330,19 +330,28 @@ describe("staff read scope (담당 ∪ 팀)", () => {
 
   it("constrains staff client listeners to assigned or own-team queries", async () => {
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    // `subscribeScopedClients`의 모양 — 담당·팀 축마다 활성 조건을 함께 건다.
     await assertSucceeds(getDocs(query(
       collection(staffDb, "clients"),
       where("assignedStaffIds", "array-contains", "staff-1"),
+      where("isActive", "==", true),
     )));
     // 본인 팀 쿼리 허용
     await assertSucceeds(getDocs(query(
       collection(staffDb, "clients"),
       where("team", "in", ["1팀"]),
+      where("isActive", "==", true),
+    )));
+    // 활성 조건이 없으면 지운 대상자가 섞일 수 있어 거부된다(B5-012).
+    await assertFails(getDocs(query(
+      collection(staffDb, "clients"),
+      where("assignedStaffIds", "array-contains", "staff-1"),
     )));
     // 타 팀 쿼리는 거부(읽을 수 없는 문서 포함)
     await assertFails(getDocs(query(
       collection(staffDb, "clients"),
       where("team", "in", ["2팀"]),
+      where("isActive", "==", true),
     )));
     // 담당·팀 필터 없는 전체 목록 조회는 거부
     await assertFails(getDocs(collection(staffDb, "clients")));
@@ -664,7 +673,8 @@ describe("direct write schema validation", () => {
   });
 
   it("keeps the worker directory readable by center viewers only and never writable", async () => {
-    // users를 낱개로 읽던 것을 대신하는 요약 문서 — 읽기 범위가 users list 규칙보다 넓어지면 안 된다.
+    // users를 낱개로 읽던 것을 대신하는 요약 문서 — staff·coach가 인력 목록을 보는 유일한 경로다
+    // (users 읽기는 본인·admin만, B5-003). 지원인력에게까지 넓어지면 안 된다.
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), "directories", "workers"), {
         entries: { "worker-1": { name: "인력", roles: ["worker"] } },
@@ -676,7 +686,7 @@ describe("direct write schema validation", () => {
       const db = getTestEnv().authenticatedContext(uid).firestore();
       await assertSucceeds(getDoc(doc(db, "directories", "workers")));
     }
-    // 지원인력은 인력 디렉터리를 볼 화면이 없다 — 원본 users list 규칙과 같게 막는다.
+    // 지원인력은 인력 디렉터리를 볼 화면이 없다 — 막는다.
     await assertFails(
       getDoc(doc(getTestEnv().authenticatedContext("worker-1").firestore(), "directories", "workers")),
     );
@@ -746,33 +756,30 @@ describe("direct write schema validation", () => {
 });
 
 describe("read-only roles and audit boundary", () => {
-  it("limits non-admin user list queries to active worker and coach directory records", async () => {
-    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+  // 인력 목록은 `directories/workers` 1건으로 본다 — users 목록 조회는 admin만(B5-003, 아래 재현 승격 참고).
+  it("keeps non-admin user list queries closed — the worker directory is the only list path", async () => {
+    for (const uid of ["staff-1", "coach-1", "worker-1"]) {
+      const db = getTestEnv().authenticatedContext(uid).firestore();
+      await assertFails(getDocs(query(
+        collection(db, "users"),
+        where("roles", "array-contains-any", ["worker", "coach"]),
+        where("isActive", "==", true),
+      )));
+      await assertFails(getDocs(collection(db, "users")));
+    }
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
     await assertSucceeds(getDocs(query(
-      collection(staffDb, "users"),
-      where("roles", "array-contains-any", ["worker", "coach"]),
-      where("isActive", "==", true),
-    )));
-    await assertSucceeds(getDocs(query(
-      collection(staffDb, "users"),
-      where("roles", "array-contains", "worker"),
-      where("isActive", "==", true),
-    )));
-    await assertFails(getDocs(collection(staffDb, "users")));
-    await assertFails(getDocs(query(
-      collection(staffDb, "users"),
+      collection(adminDb, "users"),
       where("roles", "array-contains-any", ["admin", "staff"]),
-      where("isActive", "==", true),
     )));
   });
 
-  it("limits non-admin single user get to self or active worker/coach directory records", async () => {
+  it("limits non-admin single user get to the user's own document", async () => {
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
-    // 본인 문서와 활성 worker/coach 문서는 조회 가능
     await assertSucceeds(getDoc(doc(staffDb, "users", "staff-1")));
-    await assertSucceeds(getDoc(doc(staffDb, "users", "worker-1")));
-    await assertSucceeds(getDoc(doc(staffDb, "users", "coach-1")));
-    // admin·다른 staff 문서 단건 조회는 차단 (uid 기반 PII 노출 봉쇄)
+    // 다른 사용자 문서는 역할과 무관하게 차단 (uid 기반 loginId·email 노출 봉쇄)
+    await assertFails(getDoc(doc(staffDb, "users", "worker-1")));
+    await assertFails(getDoc(doc(staffDb, "users", "coach-1")));
     await assertFails(getDoc(doc(staffDb, "users", "admin-1")));
     // admin은 전체 단건 조회 가능
     const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
@@ -785,13 +792,15 @@ describe("read-only roles and audit boundary", () => {
     await assertSucceeds(getDoc(doc(coachWorkerDb, "houseCoachShifts", "shift-1")));
     // 근무는 이제 coach 권한으로 열리지 않는다 — worker 권한(본인 근무 + 담당 대상자)만 남는다.
     await assertFails(getDoc(doc(coachWorkerDb, "schedules", "schedule-for-worker-2")));
-    // 겸직자도 디렉터리에 노출됨 (coach 사용자가 조회)
+    // 겸직자도 인력 목록에 보인다 — coach는 users가 아니라 디렉터리 요약으로 본다.
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "directories", "workers"), {
+        entries: { "coach-worker-1": { name: "Coach Worker", roles: ["coach", "worker"] } },
+        complete: true,
+      });
+    });
     const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
-    await assertSucceeds(getDocs(query(
-      collection(coachDb, "users"),
-      where("roles", "array-contains-any", ["worker", "coach"]),
-      where("isActive", "==", true),
-    )));
+    await assertSucceeds(getDoc(doc(coachDb, "directories", "workers")));
   });
 
   // 홈(오늘~7일) 근무 구독의 축(A6-004). 주거코치+지원인력 겸직은 schedules를 worker 분기로만 읽는다 —
@@ -947,5 +956,328 @@ describe("client assignment permissions", () => {
       updatedAt: "2026-05-25T00:00:00.000Z",
     }));
     await assertFails(deleteDoc(doc(adminDb, "clients", "assigned-client")));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// A3-021 — 기본 거부가 실제로 거부하는지. 분석(B5 §3.1)이 에뮬레이터로 확인했지만 테스트가 고정하지
+// 않던 세 가지다: 비활성 사용자, 자기 역할 승격, roles 배열이 없는 레거시 문서의 role 폴백.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("A3-021 — inactive users, self role edits and the legacy role fallback", () => {
+  // `rolesOf()`는 `roles`가 없으면 `[role]`로 폴백한다. 시드의 `legacy-worker`가 그 문서다 —
+  // 다른 단언보다 먼저, 이 계정이 **지원인력으로** 동작한다는 것을 고정한다.
+  it("treats a role-only legacy document as that role through the rolesOf() fallback", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "clients", "legacy-client"), {
+        name: "Legacy", assignedStaffIds: ["legacy-worker"], isActive: true,
+      });
+      await setDoc(doc(db, "schedules", "legacy-own"), scheduleFor("legacy-client", "legacy-worker"));
+      await setDoc(doc(db, "schedules", "legacy-other"), scheduleFor("legacy-client", "worker-2"));
+    });
+    const legacyDb = getTestEnv().authenticatedContext("legacy-worker").firestore();
+
+    // 지원인력 권한: 본인 문서·활성 전원 참조·담당 대상자·본인 근무(지원인력 축 쿼리)
+    await assertSucceeds(getDoc(doc(legacyDb, "users", "legacy-worker")));
+    await assertSucceeds(getDoc(doc(legacyDb, "settings", "teamConfig")));
+    await assertSucceeds(getDoc(doc(legacyDb, "clients", "legacy-client")));
+    await assertSucceeds(getDoc(doc(legacyDb, "schedules", "legacy-own")));
+    await assertSucceeds(getDocs(query(
+      collection(legacyDb, "schedules"),
+      where("workerId", "==", "legacy-worker"),
+      where("clientId", "in", ["legacy-client"]),
+    )));
+    // 그 이상은 아니다: 남의 근무, 인력 디렉터리, 근무 불가, 다른 사용자 문서
+    await assertFails(getDoc(doc(legacyDb, "schedules", "legacy-other")));
+    await assertFails(getDoc(doc(legacyDb, "directories", "workers")));
+    await assertFails(getDoc(doc(legacyDb, "workerAvailability", "2026-06")));
+    await assertFails(getDoc(doc(legacyDb, "users", "worker-1")));
+  });
+
+  // 폴백은 `roles` 키가 **없을 때만**이다. 키가 있으면 그 값만 본다 — 빈 배열이면 어떤 역할도 아니다.
+  // domain의 `getUserRoles`는 이 문서를 admin으로 읽는다(A2-059). 규칙이 더 엄격한 쪽이라 상승은 없다.
+  it("falls back to role only when the roles key is absent — an empty roles array grants nothing", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "users", "legacy-admin"), {
+        uid: "legacy-admin", role: "admin", isActive: true, name: "Legacy Admin",
+      });
+      await setDoc(doc(db, "users", "empty-roles-admin"), {
+        uid: "empty-roles-admin", role: "admin", roles: [], isActive: true, name: "Empty Roles",
+      });
+    });
+    const legacyAdminDb = getTestEnv().authenticatedContext("legacy-admin").firestore();
+    await assertSucceeds(getDoc(doc(legacyAdminDb, "clients", "other-client")));
+    await assertSucceeds(getDoc(doc(legacyAdminDb, "settings", "apiConfig")));
+
+    const emptyRolesDb = getTestEnv().authenticatedContext("empty-roles-admin").firestore();
+    await assertFails(getDoc(doc(emptyRolesDb, "clients", "other-client")));
+    await assertFails(getDoc(doc(emptyRolesDb, "settings", "apiConfig")));
+    await assertFails(getDoc(doc(emptyRolesDb, "directories", "workers")));
+  });
+
+  // 승인 대기·비활성화된 계정. 앱 틀이 '다시 시도'·'로그아웃' 안내를 띄우려면 **본인 문서**는 읽혀야 하고
+  // (auth-context), 그 밖의 모든 것은 역할과 무관하게 막혀야 한다.
+  it("denies an inactive user everything but their own user document, whatever their roles", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "users", "inactive-admin"), {
+        uid: "inactive-admin", role: "admin", roles: ["admin"], isActive: false, name: "Gone Admin",
+      });
+      await setDoc(doc(db, "users", "inactive-staff"), {
+        uid: "inactive-staff", role: "staff", roles: ["staff", "worker"], isActive: false, name: "Gone Staff",
+        teams: ["1팀"],
+      });
+      await setDoc(doc(db, "clients", "inactive-staff-client"), {
+        name: "Was Mine", assignedStaffIds: ["inactive-staff"], isActive: true, team: "1팀",
+      });
+      await setDoc(doc(db, "schedules", "inactive-staff-own"), scheduleFor("inactive-staff-client", "inactive-staff"));
+      await setDoc(doc(db, "directories", "workers"), { entries: {}, complete: true });
+    });
+
+    for (const uid of ["inactive-admin", "inactive-staff"]) {
+      const db = getTestEnv().authenticatedContext(uid).firestore();
+      await assertSucceeds(getDoc(doc(db, "users", uid)));
+      await assertFails(getDoc(doc(db, "clients", "inactive-staff-client")));
+      await assertFails(getDoc(doc(db, "schedules", "inactive-staff-own")));
+      await assertFails(getDoc(doc(db, "todos", "todo-center")));
+      await assertFails(getDoc(doc(db, "settings", "teamConfig")));
+      await assertFails(getDoc(doc(db, "unitPrices", "any")));
+      await assertFails(getDoc(doc(db, "directories", "workers")));
+      await assertFails(getDoc(doc(db, "users", "worker-1")));
+      await assertFails(getDocs(collection(db, "users")));
+    }
+    // 사용자 문서가 아예 없는 인증 계정·무인증도 같다.
+    for (const db of [
+      getTestEnv().authenticatedContext("no-user-doc").firestore(),
+      getTestEnv().unauthenticatedContext().firestore(),
+    ]) {
+      await assertFails(getDoc(doc(db, "settings", "teamConfig")));
+      await assertFails(getDoc(doc(db, "clients", "assigned-client")));
+      await assertFails(getDoc(doc(db, "users", "worker-1")));
+    }
+  });
+
+  // 권한의 정본이 users 문서라 자기 문서를 고칠 수 있으면 끝이다. 역할·활성 상태·소속은 `/api/admin/*`만 바꾼다.
+  it("denies every direct users write — including promoting or reactivating yourself", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "users", "inactive-worker"), {
+        uid: "inactive-worker", role: "worker", roles: ["worker"], isActive: false, name: "Paused",
+      });
+    });
+    const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
+    await assertFails(updateDoc(doc(workerDb, "users", "worker-1"), { roles: ["worker", "admin"] }));
+    await assertFails(updateDoc(doc(workerDb, "users", "worker-1"), { role: "admin" }));
+    await assertFails(setDoc(doc(workerDb, "users", "worker-1"), {
+      uid: "worker-1", role: "admin", roles: ["admin"], isActive: true, name: "Worker 1",
+    }));
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertFails(updateDoc(doc(staffDb, "users", "staff-1"), { roles: ["staff", "admin"] }));
+    await assertFails(updateDoc(doc(staffDb, "users", "staff-1"), { teams: ["1팀", "2팀"] }));
+    await assertFails(updateDoc(doc(staffDb, "users", "worker-1"), { memo: "x" }));
+    const inactiveDb = getTestEnv().authenticatedContext("inactive-worker").firestore();
+    await assertFails(updateDoc(doc(inactiveDb, "users", "inactive-worker"), { isActive: true }));
+    // 관리자도 직접 쓰지 않는다 — 감사 로그와 인력 디렉터리 갱신이 서버 batch에 묶여 있다.
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    await assertFails(updateDoc(doc(adminDb, "users", "worker-1"), { roles: ["worker", "staff"] }));
+    await assertFails(addDoc(collection(adminDb, "users"), { role: "admin", roles: ["admin"], isActive: true }));
+    await assertFails(deleteDoc(doc(adminDb, "users", "worker-2")));
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 2-A rules 최소권한 — B5 보안 분석의 에뮬레이터 재현을 단언으로 승격한다(B5-003·011·012·013, §3.1 ④).
+// 분석 때의 재현 코드는 저장소 밖에 있어 남지 않았다 — 같은 시나리오를 여기서 다시 세운다.
+// 고친 것(003·012)은 '막힌다'를, 알고 남긴 것(011·013)은 지금 동작과 남긴 이유를 고정한다.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("B5 reproductions — rules least privilege (2-A)", () => {
+  async function seedDualRoleAccounts() {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "users", "admin-worker-1"), {
+        uid: "admin-worker-1", role: "admin", roles: ["admin", "worker"], isActive: true, name: "센터장",
+        loginId: "boss", email: "boss@center.local", mustChangePassword: true,
+      });
+      await setDoc(doc(db, "users", "staff-worker-1"), {
+        uid: "staff-worker-1", role: "staff", roles: ["staff", "worker"], isActive: true, name: "팀장",
+        loginId: "lead", email: "lead@center.local",
+      });
+    });
+  }
+
+  // B5-003: users get·list가 `roles.hasAny([worker, coach])`만 봐서, worker를 겸한 admin·staff 계정 문서가
+  // staff·coach에게 통째로(loginId·email·mustChangePassword) 열렸다. 분석이 제안한 부정 조건
+  // `!roles.hasAny(["admin","staff"])`로는 목록을 막지 못한다 — 목록 조회는 실제 문서가 아니라 쿼리 조건으로
+  // 판정되는데, `array-contains-any [worker, coach]`만으로는 admin·staff가 없다는 것을 증명할 수 없어
+  // 에뮬레이터가 겸직 문서까지 그대로 돌려줬다(2026-11-10 확인). 그래서 admin이 아닌 역할의 users 읽기는
+  // 본인 문서만 남기고, 인력 목록은 화면이 쓰는 필드만 담은 `directories/workers` 1건으로만 본다.
+  it("B5-003: staff and coach read only their own user document — dual admin/staff accounts included", async () => {
+    await seedDualRoleAccounts();
+    for (const uid of ["staff-1", "coach-1"]) {
+      const db = getTestEnv().authenticatedContext(uid).firestore();
+      await assertSucceeds(getDoc(doc(db, "users", uid)));
+      for (const target of ["admin-worker-1", "staff-worker-1", "worker-1", "coach-worker-1", "legacy-worker"]) {
+        await assertFails(getDoc(doc(db, "users", target)));
+      }
+      await assertFails(getDocs(query(
+        collection(db, "users"),
+        where("roles", "array-contains-any", ["worker", "coach"]),
+        where("isActive", "==", true),
+      )));
+      await assertFails(getDocs(query(
+        collection(db, "users"),
+        where("roles", "array-contains", "worker"),
+        where("isActive", "==", true),
+      )));
+    }
+  });
+
+  it("B5-003: admin keeps every user read — account screens and the admin-only directory fallback", async () => {
+    await seedDualRoleAccounts();
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    await assertSucceeds(getDoc(doc(adminDb, "users", "admin-worker-1")));
+    await assertSucceeds(getDoc(doc(adminDb, "users", "legacy-worker")));
+    await assertSucceeds(getDocs(collection(adminDb, "users")));
+    await assertSucceeds(getDocs(query(
+      collection(adminDb, "users"),
+      where("roles", "array-contains-any", ["worker", "coach"]),
+      where("isActive", "==", true),
+    )));
+  });
+
+  // B5-011(고치지 않음 — 화면과 데이터 모델 결정이 필요): rules는 필드를 거르지 못한다. 지원인력은 홈의
+  // 담당 대상자 카드(이름·서비스)와 달력 '현황'(대상자별 배정·사용·잔여 — 한도·바우처·장기요양 금액으로 계산)에
+  // 대상자 문서를 쓴다. 그래서 문서를 읽을 수 있으면 등급·월 금액까지 함께 온다. 줄이려면 지원인력용 요약
+  // (서버 응답이나 파생 문서)을 따로 둬야 한다. 그때까지 이 노출이 '알고 남긴 것'이 되도록 지금 동작을 고정한다.
+  it("B5-011 (pinned): a worker reads every field of an assigned client document, and no other client", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "clients", "assigned-client"), {
+        장기요양Grade: "3등급",
+        장기요양MonthlyAmount: 1_500_000,
+        활동지원Voucher: { 복지부: 120, 서울시: 20 },
+        serviceLimits: { 활동지원: 140, 방문요양: 1_500_000 },
+      }, { merge: true });
+    });
+    const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
+    const snap = await getDoc(doc(workerDb, "clients", "assigned-client"));
+    expect(snap.data()).toMatchObject({
+      장기요양Grade: "3등급",
+      장기요양MonthlyAmount: 1_500_000,
+      serviceLimits: { 활동지원: 140, 방문요양: 1_500_000 },
+    });
+    // 지원인력 화면의 실제 조회 모양(`subscribeScopedClients`) — 담당 + 활성.
+    await assertSucceeds(getDocs(query(
+      collection(workerDb, "clients"),
+      where("assignedStaffIds", "array-contains", "worker-1"),
+      where("isActive", "==", true),
+    )));
+    await assertFails(getDoc(doc(workerDb, "clients", "other-client")));
+    await assertFails(getDocs(query(collection(workerDb, "clients"), where("isActive", "==", true))));
+  });
+
+  // B5-012: 대상자를 지워도(soft-delete) `assignedStaffIds`가 남아, 이전 담당 지원인력·사회복지사가 그 대상자
+  // 문서와 근무를 기간 제한 없이 계속 읽었다. 대상자 `isActive`를 함께 본다 — 근무·할 일·패턴·신호는
+  // `assignedToClient`·`clientTeamVisible`이 이미 get한 대상자 문서를 쓰므로 get() 호출은 늘지 않는다.
+  async function softDeleteAssignedClient() {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "clients", "deleted-client"), {
+        name: "Deleted", assignedStaffIds: ["staff-1", "worker-1"], isActive: false, team: "1팀",
+      });
+      await setDoc(doc(db, "schedules", "deleted-s1"), scheduleFor("deleted-client"));
+      await setDoc(doc(db, "todos", "deleted-t1"), todoFor("deleted-client"));
+      await setDoc(doc(db, "patterns", "deleted-p1"), { clientId: "deleted-client", isActive: true });
+      await setDoc(doc(db, "scheduleVersions", "deleted-client"), { clientId: "deleted-client", version: 2 });
+    });
+  }
+
+  it("B5-012: former assignees lose a soft-deleted client and everything hanging off it", async () => {
+    await softDeleteAssignedClient();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertFails(getDoc(doc(staffDb, "clients", "deleted-client")));
+    await assertFails(getDoc(doc(staffDb, "schedules", "deleted-s1")));
+    await assertFails(getDoc(doc(staffDb, "todos", "deleted-t1")));
+    await assertFails(getDoc(doc(staffDb, "patterns", "deleted-p1")));
+    await assertFails(getDoc(doc(staffDb, "scheduleVersions", "deleted-client")));
+    await assertFails(getDocs(query(
+      collection(staffDb, "schedules"),
+      where("clientId", "in", ["assigned-client", "deleted-client"]),
+    )));
+
+    const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
+    await assertFails(getDoc(doc(workerDb, "clients", "deleted-client")));
+    await assertFails(getDoc(doc(workerDb, "schedules", "deleted-s1")));
+    await assertFails(getDoc(doc(workerDb, "todos", "deleted-t1")));
+    await assertFails(getDocs(query(
+      collection(workerDb, "schedules"),
+      where("workerId", "==", "worker-1"),
+      where("clientId", "in", ["deleted-client"]),
+    )));
+  });
+
+  it("B5-012: active clients, the real staff/worker query shapes and admin restore reads are unchanged", async () => {
+    await softDeleteAssignedClient();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertSucceeds(getDoc(doc(staffDb, "clients", "assigned-client")));
+    await assertSucceeds(getDoc(doc(staffDb, "schedules", "s1")));
+    await assertSucceeds(getDoc(doc(staffDb, "todos", "todo-team1")));
+    // `subscribeScopedClients`의 두 축(담당·팀)은 활성 조건을 함께 건다 — 지운 대상자가 섞여도 통과한다.
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "clients"),
+      where("assignedStaffIds", "array-contains", "staff-1"),
+      where("isActive", "==", true),
+    )));
+    await assertSucceeds(getDocs(query(
+      collection(staffDb, "clients"),
+      where("team", "in", ["1팀"]),
+      where("isActive", "==", true),
+    )));
+    const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
+    await assertSucceeds(getDocs(query(
+      collection(workerDb, "schedules"),
+      where("workerId", "==", "worker-1"),
+      where("clientId", "in", ["assigned-client"]),
+    )));
+    // 관리자의 '지운 대상자' 목록·복구는 그대로다.
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    await assertSucceeds(getDocs(query(collection(adminDb, "clients"), where("isActive", "==", false))));
+    await assertSucceeds(getDoc(doc(adminDb, "schedules", "deleted-s1")));
+  });
+
+  // B5-013(고치지 않음 — 제품 결정이 필요): 할 일에는 공개 범위 필드가 없다. 지원인력 홈('오늘의 할 일')과
+  // 달력 할 일 레이어가 담당 대상자의 할 일을 보여주는 것이 현재 기능이라, 사회복지사가 content에 적은
+  // 내부 메모도 그대로 지원인력에게 간다. 공개 범위를 두는 것은 화면·쓰기 경로가 함께 바뀌는 제품 변경이다.
+  it("B5-013 (pinned): a worker reads every todo of an assigned client, never center-wide or other todos", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "todos", "todo-staff-note"), {
+        ...todoFor("assigned-client"),
+        content: "보호자 상담 — 사회복지사 내부 메모",
+      });
+    });
+    const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
+    const snap = await getDoc(doc(workerDb, "todos", "todo-staff-note"));
+    expect(snap.data()?.content).toBe("보호자 상담 — 사회복지사 내부 메모");
+    await assertSucceeds(getDocs(query(
+      collection(workerDb, "todos"),
+      where("clientId", "in", ["assigned-client"]),
+      where("date", ">=", "2026-06-01"),
+      where("date", "<=", "2026-06-01"),
+    )));
+    await assertFails(getDoc(doc(workerDb, "todos", "todo-center")));
+    await assertFails(getDoc(doc(workerDb, "todos", "todo-other")));
+  });
+
+  // §3.1 ④: ownerId가 없는 레거시 시나리오는 소유자를 판정할 수 없어 관리자만 읽는다(쓰기 쪽은 B5-026).
+  it("keeps a legacy scenario without ownerId admin-only", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "scheduleScenarios", "scenario-legacy"), {
+        name: "옛 초안", year: 2026, month: 8, snapshot: [], createdBy: "staff-1",
+        createdAt: "2026-07-20T00:00:00.000Z", updatedAt: "2026-07-20T00:00:00.000Z",
+      });
+    });
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    await assertSucceeds(getDoc(doc(adminDb, "scheduleScenarios", "scenario-legacy")));
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+    await assertFails(getDoc(doc(staffDb, "scheduleScenarios", "scenario-legacy")));
   });
 });

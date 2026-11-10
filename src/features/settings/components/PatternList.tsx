@@ -56,7 +56,7 @@ export function PatternList() {
     const unsubs = [
       // 패턴은 admin(전체) 또는 staff(담당)만 조회 가능
       subscribePatterns(setPatterns, admin ? undefined : { role: "staff", assignedClients }),
-      subscribeWorkers((all) => setWorkers(all.filter((w) => hasRole(w, "worker")))),
+      subscribeWorkers((all) => setWorkers(all.filter((w) => hasRole(w, "worker"))), { usersFallback: admin }),
     ];
     return () => unsubs.forEach((u) => u());
   }, [admin, assignedClientIdsKey]);

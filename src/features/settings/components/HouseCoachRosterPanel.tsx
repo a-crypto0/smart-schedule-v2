@@ -60,7 +60,10 @@ export function HouseCoachRosterPanel() {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => subscribeHouseCoachShiftsByMonth(year, month, setShifts), [year, month]);
-  useEffect(() => subscribeWorkers((all) => setCoaches(all.filter((w) => hasRole(w, "coach")))), []);
+  useEffect(
+    () => subscribeWorkers((all) => setCoaches(all.filter((w) => hasRole(w, "coach"))), { usersFallback: isAdmin }),
+    [isAdmin],
+  );
   useEffect(() => subscribeHouseCoachConfig(setConfig), []);
   useEffect(() => subscribeHolidaysByYear(year, setHolidays), [year]);
 

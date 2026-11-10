@@ -133,10 +133,11 @@ export function useCalendarData(
       setCoaches([]);
       return;
     }
+    // users 원본 폴백은 admin만 — rules가 users 목록을 admin에게만 연다(B5-003).
     return subscribeWorkers((all) => {
       setWorkers(all.filter((w) => hasRole(w, "worker")));
       setCoaches(all.filter((w) => hasRole(w, "coach")));
-    });
+    }, { usersFallback: hasRole(user, "admin") });
   }, [user]);
 
   useEffect(() => {

@@ -60,9 +60,13 @@ service cloud.firestore {
       return get(clientPath(clientId));
     }
 
+    // 담당·팀 판정은 **활성 대상자**에게만 성립한다. 대상자를 지워도(soft-delete) assignedStaffIds가
+    // 남아, 예전에는 이전 담당자가 그 대상자의 근무·할 일·패턴을 계속 읽었다(B5-012). 같은 get을
+    // 다시 쓰므로(경로별 캐시) 호출 수는 그대로다. 판정은 서버(`by-clients`의 `isActive !== true`)와 같다.
     function assignedToClient(clientId) {
       return signedIn()
         && clientDataIfReadable(clientId) != null
+        && clientDataIfReadable(clientId).data.isActive == true
         && request.auth.uid in clientDataIfReadable(clientId).data.assignedStaffIds;
     }
 
@@ -74,32 +78,30 @@ service cloud.firestore {
     // 해당 대상자의 팀이 내 팀 목록에 있는지 — 사회복지사 팀 단위 열람용.
     function clientTeamVisible(clientId) {
       return clientDataIfReadable(clientId) != null
+        && clientDataIfReadable(clientId).data.isActive == true
         && ('team' in clientDataIfReadable(clientId).data)
         && (clientDataIfReadable(clientId).data.team in myTeams());
     }
 
     match /users/{uid} {
-      // get도 list와 같은 의미로 제한: 본인·admin 외에는 활성 worker/coach 디렉터리 항목만.
-      // (기존엔 staff가 uid만 알면 admin 포함 임의 사용자 문서를 단건 조회할 수 있었다.)
-      allow get: if signedIn() && (
-        request.auth.uid == uid
-        || isAdmin()
-        || ((isStaff() || isCoach())
-          && resource.data.isActive == true
-          && resource.data.roles.hasAny(["worker", "coach"]))
-      );
-      // 디렉터리 조회: admin은 전체, staff/coach는 활성 worker/coach만.
-      // roles 배열 기준(겸직 포함). 마이그레이션으로 모든 user 문서에 roles가 존재해야 한다.
-      allow list: if isAdmin()
-        || ((isStaff() || isCoach())
-          && resource.data.isActive == true
-          && resource.data.roles.hasAny(["worker", "coach"]));
+      // 본인과 admin만 읽는다. 다른 역할이 보는 인력 목록은 화면이 쓰는 필드만 담은
+      // `directories/workers` 1건이다(`subscribeWorkers` — users 폴백은 admin만 한다).
+      //
+      // ⚠️ 예전에는 staff·coach가 활성 worker/coach 문서를 get·list했다. 그러면 worker를 겸한
+      // admin·staff 계정까지 loginId·email·mustChangePassword째 열렸다(B5-003·A3-012).
+      // `!roles.hasAny(["admin","staff"])`를 덧붙이는 것으로는 **목록이 막히지 않는다** — 목록 조회는
+      // 실제 문서가 아니라 쿼리 조건으로 판정되는데, 어떤 쿼리 조건도 "이 역할이 없다"를 증명하지
+      // 못해 에뮬레이터가 겸직 문서까지 돌려줬다. 그래서 non-admin의 users 읽기 자체를 닫았다.
+      // 본인 get은 비활성이어도 연다 — 앱 틀이 승인 대기·비활성 안내를 띄우려면 읽어야 한다.
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
       allow create, update, delete: if false;
     }
     // 파생 요약 문서. **문서마다 읽기 범위가 다르므로 id를 명시해 좁힌다** —
     // 와일드카드로 열면 새 요약을 추가할 때마다 조용히 같은 범위로 새어 나간다.
     //  - `workers`: 활성 worker/coach의 이름·역할·소속·메모. 달력·대시보드·설정이 users를
-    //    낱개(≈150건)로 읽던 것을 1건으로 접는다. 읽기 범위는 users list 규칙과 같다.
+    //    낱개(≈150건)로 읽던 것을 1건으로 접는다. staff·coach가 인력 목록을 보는 **유일한** 경로다
+    //    (users는 admin만 읽는다) — 없거나 조각이면 `/api/directories/rebuild`가 다시 만든다.
     //  - `clients`: ⚠️ **여기서 읽을 수 없다.** 센터 전 대상자의 이름·팀이 들어 있어
     //    직접 열면 clients를 담당 ∪ 팀으로 좁힌 것이 그대로 무너진다(주거코치는 검색만
     //    가능해야 하고, 사회복지사도 담당 밖 명단을 열거하면 안 된다).
@@ -116,10 +118,16 @@ service cloud.firestore {
       // 금액이 든 대상자 문서를 센터 전원분 볼 수 있었다. 지금은 목록 조회도 단건 조회도
       // 막고, 이름 검색(`/api/clients/search`)이 최소 필드만 돌려준다 — 규칙은 "검색으로
       // 찾았는지"를 판단할 수 없으므로 열거를 막고 서버 경계를 거치게 하는 방식으로 강제한다.
+      //
+      // 지운(비활성) 대상자는 admin만 본다(복구·완전 삭제 화면) — 이전 담당자가 계속 읽던 것을 막는다
+      // (B5-012). 목록 조회는 `isActive == true` 조건을 함께 걸어야 한다(`subscribeScopedClients`).
+      // ⚠️ worker는 담당 대상자 문서를 **필드 제한 없이** 읽는다(등급·월 금액·바우처 포함, B5-011).
+      // rules는 필드를 거르지 못하고 지원인력 '현황'이 그 값을 쓴다 — 줄이려면 지원인력용 요약이 따로 필요하다.
       allow read: if isAdmin()
-        || (isWorker() && request.auth.uid in resource.data.assignedStaffIds)
-        || (isStaff() && ((request.auth.uid in resource.data.assignedStaffIds)
-          || ('team' in resource.data && resource.data.team in myTeams())));
+        || (resource.data.isActive == true && (
+          (isWorker() && request.auth.uid in resource.data.assignedStaffIds)
+          || (isStaff() && ((request.auth.uid in resource.data.assignedStaffIds)
+            || ('team' in resource.data && resource.data.team in myTeams())))));
       allow create, update, delete: if false;
     }
     match /schedules/{id} {
@@ -145,6 +153,8 @@ service cloud.firestore {
     match /todos/{id} {
       // staff는 담당/팀 대상자 할일 + 센터 공통(clientId 없음) 할일. worker는 담당 대상자 할일만.
       // 주거코치는 할일을 보지 않는다(센터 공통 포함) — 근무표 열람 전용 역할이다.
+      // ⚠️ worker는 담당 대상자의 할일을 content째 전부 읽는다(홈 '오늘의 할 일'·달력 할일 레이어).
+      // 할일에 공개 범위 필드가 없어 사회복지사의 내부 메모도 함께 간다(B5-013 — 공개 범위는 제품 결정).
       allow read: if isAdmin()
         || (isStaff() && (resource.data.clientId == null
           || assignedToClient(resource.data.clientId)
