@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { countUsers, subscribeClients, subscribePendingApprovalUsers } from "@/services/settings.service";
+import { countClients, countUsers, subscribePendingApprovalSummary } from "@/services/settings.service";
 import { countPatterns } from "@/services/pattern.service";
 import { subscribeHolidaysByYear } from "@/services/holiday.service";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { subscribeMonthlyRate } from "@/services/monthly-rate.service";
-import type { AppUser, Client, Holiday, MonthlyRateSheet, UnitPrice } from "@/types";
+import type { Holiday, MonthlyRateSheet, UnitPrice } from "@/types";
 
 /**
  * 설정 개요(관리자 진입 랜딩).
@@ -74,12 +74,12 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
-  const [clients, setClients] = useState<Client[]>([]);
-  // 개요는 계정·패턴의 **숫자만** 쓴다. 예전에는 users·patterns 컬렉션을 통째로 구독해
-  // 정수 몇 개를 위해 260건 가까이 읽었다 → 집계 쿼리(문서당 과금 없음)로 바꿨다.
+  // 개요는 대상자·계정·패턴의 **숫자만** 쓴다. 예전에는 users·patterns·clients를 통째로 구독해
+  // 정수 몇 개를 위해 400건 가까이 읽었다 → 집계 쿼리(1,000건당 읽기 1)로 바꿨다(대상자는 A6-052).
+  const [clientCounts, setClientCounts] = useState<{ active: number; unassigned: number } | null>(null);
   const [userCounts, setUserCounts] = useState<{ total: number; active: number } | null>(null);
   const [patternCounts, setPatternCounts] = useState<{ total: number; active: number } | null>(null);
-  const [pendingUsers, setPendingUsers] = useState<AppUser[]>([]);
+  const [pendingCount, setPendingCount] = useState(0);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [prices, setPrices] = useState<UnitPrice[]>([]);
   const [payrollSheet, setPayrollSheet] = useState<MonthlyRateSheet | null>(null);
@@ -87,9 +87,12 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
     clients: false, counts: false, pending: false, holidays: false, prices: false, payroll: false,
   });
 
-  useEffect(() => subscribeClients((v) => { setClients(v); setLoaded((l) => ({ ...l, clients: true })); }), []);
   useEffect(() => {
     let active = true;
+    void countClients()
+      .then((counts) => { if (active) setClientCounts(counts); })
+      .catch(() => { /* 카드 숫자는 없으면 "-"로, 담당 없음 경고는 띄우지 않는다 */ })
+      .finally(() => { if (active) setLoaded((l) => ({ ...l, clients: true })); });
     void Promise.all([countUsers(), countPatterns()])
       .then(([users, patterns]) => {
         if (!active) return;
@@ -100,9 +103,9 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
       .finally(() => { if (active) setLoaded((l) => ({ ...l, counts: true })); });
     return () => { active = false; };
   }, []);
-  // 승인 대기는 "지금 처리할 일"이라 실시간으로 본다 — 보통 0건이라 구독 비용이 사실상 없다.
-  useEffect(() => subscribePendingApprovalUsers((v) => {
-    setPendingUsers(v);
+  // 승인 대기는 "지금 처리할 일"이라 실시간으로 본다 — 앞 몇 명 + 인원 수만 듣는다(A6-022).
+  useEffect(() => subscribePendingApprovalSummary(({ count }) => {
+    setPendingCount(count);
     setLoaded((l) => ({ ...l, pending: true }));
   }), []);
   // 개요 카드는 올해 공휴일 건수만 쓰므로 전체 컬렉션 대신 해당 연도만 구독한다.
@@ -118,16 +121,16 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
   // "지금 처리할 일" — 첫 스냅샷 전에는 오탐을 피하기 위해 숨긴다
   const actionItems = useMemo(() => {
     const items: { key: string; text: string; actionLabel: string; tab: string }[] = [];
-    if (loaded.pending && pendingUsers.length > 0) {
+    if (loaded.pending && pendingCount > 0) {
       items.push({
         key: "pending",
-        text: `가입 승인 대기 ${pendingUsers.length}명이 있습니다.`,
+        text: `가입 승인 대기 ${pendingCount}명이 있습니다.`,
         actionLabel: "승인하기",
         tab: "accounts",
       });
     }
-    if (loaded.clients) {
-      const unassigned = clients.filter((c) => c.isActive !== false && (c.assignedStaffIds?.length ?? 0) === 0).length;
+    if (loaded.clients && clientCounts) {
+      const { unassigned } = clientCounts;
       if (unassigned > 0) {
         items.push({
           key: "unassigned",
@@ -162,7 +165,7 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
       });
     }
     return items;
-  }, [loaded, pendingUsers.length, clients, thisYearHolidays, payrollSheet, prices.length, year, month]);
+  }, [loaded, pendingCount, clientCounts, thisYearHolidays, payrollSheet, prices.length, year, month]);
 
   return (
     <div className="space-y-6">
@@ -192,8 +195,8 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
       <GroupSection label="사람">
         <OverviewCard
           label="대상자"
-          value={clients.length}
-          sub="명"
+          value={clientCounts?.active ?? "-"}
+          sub={clientCounts ? "명" : ""}
           onClick={() => onNavigate("clients")}
         />
         <OverviewCard

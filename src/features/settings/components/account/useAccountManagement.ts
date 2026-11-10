@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { getUserRoles } from "@/domain/access/roles";
+import { getUserRoles, hasAnyRole } from "@/domain/access/roles";
 import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount } from "@/domain/shared/csv/accounts";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { LIST_PAGE_SIZE, clampPage, pageCountOf, pageItems } from "@/domain/shared/pagination";
@@ -23,7 +23,8 @@ export const ACCOUNT_PAGE_SIZE = LIST_PAGE_SIZE;
 
 export function useAccountManagement() {
   const [accounts, setAccounts] = useState<AppUser[]>([]);
-  const [clients, setClients] = useState<Client[]>([]);
+  // 활성 대상자 — '계정 수정' 창의 담당 대상자 체크 목록에만 쓴다. null은 "아직 받지 않음"(창이 닫혀 있거나 첫 스냅샷 전).
+  const [clients, setClients] = useState<Client[] | null>(null);
   const [form, setForm] = useState({ name: "", loginId: "", password: "", roles: ["worker"] as UserRole[] });
   const [adding, setAdding] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -48,7 +49,17 @@ export function useAccountManagement() {
   });
 
   useEffect(() => subscribeAllUsers(setAccounts), []);
-  useEffect(() => subscribeClients(setClients), []);
+  // 대상자(≈150건)는 담당 대상자를 고를 수 있는 계정(사회복지사·지원인력)의 수정 창이 **열려 있을 때만** 구독한다
+  // (A6-056). 예전에는 계정 화면에 들어오기만 해도 구독해 창을 열지 않아도 진입마다 그만큼 읽었다.
+  // 닫으면 목록을 비운다 — 다음에 열 때 낡은 배정으로 체크를 초기화하면 저장이 남의 변경을 되돌린다.
+  const editingAssignments = editTarget !== null && hasAnyRole(editTarget, ["staff", "worker"]);
+  useEffect(() => {
+    if (!editingAssignments) {
+      setClients(null);
+      return;
+    }
+    return subscribeClients(setClients);
+  }, [editingAssignments]);
 
   const handleCSVImport = async () => {
     if (csvPreview.length === 0) {

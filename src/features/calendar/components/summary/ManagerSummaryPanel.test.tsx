@@ -23,7 +23,7 @@ const SCHEDULE = {
   note: "", createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
 } as Schedule;
 
-function renderPanel(props: { historicalLoadFailed?: boolean; historicalUnavailable?: boolean }) {
+function renderPanel(props: { historicalLoadFailed?: boolean; historicalUnavailable?: boolean; historicalLoading?: boolean }) {
   render(
     <ManagerSummaryPanel
       schedules={[SCHEDULE]}
@@ -65,6 +65,16 @@ describe("ManagerSummaryPanel — 이월 이력이 없을 때", () => {
     // 이월 줄을 숨겼으면 각주 제목('활동지원')만 덩그러니 남지 않는다 — 표의 행 이름 하나뿐이다.
     expect(screen.getAllByText("활동지원")).toHaveLength(1);
     expect(screen.getByText(/이월을 빼고/).closest("p")?.textContent).toContain("실제 잔여는 이보다 클 수 있습니다");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("아직 받는 중(서버가 이월 요약을 다시 집계하는 중, A3-004)이면 이월을 빼고 계산하고 '불러오는 중'을 알린다", () => {
+    // 이력이 비어 있는 동안 그대로 계산하면 1·2월 사용량이 0으로 잡혀 배정이 300h로 부푼다(대조군).
+    // 서버가 상한만큼씩 이어 계산하는 수십 초 동안 그 숫자를 근거로 근무를 넣으면 안 된다.
+    renderPanel({ historicalLoading: true });
+    expect(voucherCells("활동지원")).toEqual(["100h", "3h", "0", "3h", "97h"]);
+    expect(screen.queryByText(/이월 200h 포함/)).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("불러오는 중");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

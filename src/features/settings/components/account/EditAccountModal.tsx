@@ -22,7 +22,8 @@ export function EditAccountModal({
   onResetPassword,
 }: {
   account: AppUser;
-  clients: Client[];
+  /** 활성 대상자 — null이면 아직 받는 중(창이 열릴 때 구독을 시작한다, A6-056). */
+  clients: Client[] | null;
   orgSuggestions?: string[];
   onClose: () => void;
   onResetPassword: () => void;
@@ -61,7 +62,7 @@ export function EditAccountModal({
 
   // 대상자 목록이 준비되면 현재 배정으로 1회 초기화 (구독 지연 대비)
   useEffect(() => {
-    if (initedRef.current || clients.length === 0) return;
+    if (initedRef.current || !clients || clients.length === 0) return;
     setAssignedClientIds(new Set(clients.filter((c) => c.assignedStaffIds?.includes(account.uid)).map((c) => c.id)));
     initedRef.current = true;
   }, [clients, account.uid]);
@@ -78,7 +79,7 @@ export function EditAccountModal({
     });
 
   // 이름 부분일치 + 초성(자음만 입력하면) — 담당자 선택기·달력 필터와 같은 규칙.
-  const visibleClients = clients.filter((c) => matchesNameQuery(c.name, clientQuery));
+  const visibleClients = (clients ?? []).filter((c) => matchesNameQuery(c.name, clientQuery));
 
   const handleSave = async () => {
     if (!name.trim()) { toast.error("이름을 입력해주세요."); return; }
@@ -92,8 +93,9 @@ export function EditAccountModal({
         ...(isWorkerAccount && { organizations, memo: memo.trim() }),
       });
 
-      // 담당 대상자 배정 반영 — 변경된 대상자만, 이 uid만 토글(다른 담당자는 보존)
-      if (canAssignClients) {
+      // 담당 대상자 배정 반영 — 변경된 대상자만, 이 uid만 토글(다른 담당자는 보존).
+      // 목록을 아직 받지 못했으면(clients === null) 배정은 건드리지 않는다.
+      if (canAssignClients && clients) {
         const batch: { id: string; data: Partial<Client> }[] = [];
         for (const c of clients) {
           const has = c.assignedStaffIds?.includes(account.uid) ?? false;
@@ -263,7 +265,9 @@ export function EditAccountModal({
             <p className="text-xs font-medium text-muted-foreground mb-1.5">
               담당 대상자 ({assignedClientIds.size}명)
             </p>
-            {clients.length === 0 ? (
+            {clients === null ? (
+              <p className="text-xs text-muted-foreground" role="status">대상자 목록을 불러오는 중입니다…</p>
+            ) : clients.length === 0 ? (
               <p className="text-xs text-muted-foreground">등록된 대상자가 없습니다.</p>
             ) : (
               <>

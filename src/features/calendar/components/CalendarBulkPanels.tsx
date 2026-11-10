@@ -117,7 +117,7 @@ export function CalendarBulkPanels({
       {drawers.pattern && canWriteSelectedClient && (
         <>
           <PanelBackdrop label="패턴 패널 닫기" onClick={() => onCloseDrawer("pattern")} />
-          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} user={user} validationScope={validationScope} historicalSchedules={historicalSchedules} historicalLoadFailed={historicalLoadFailed} holidays={holidays} onClose={() => onCloseDrawer("pattern")} selectedClientIds={selectedClientIds} />
+          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} user={user} validationScope={validationScope} historicalSchedules={historicalSchedules} historicalLoadFailed={historicalLoadFailed} historicalLoading={historicalLoading} holidays={holidays} onClose={() => onCloseDrawer("pattern")} selectedClientIds={selectedClientIds} />
         </>
       )}
       {bulkMode && canWriteSelectedClient && (

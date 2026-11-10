@@ -42,7 +42,7 @@
 | 모듈 | 담당 | 상태 |
 | --- | --- | --- |
 | `data-*` | `services/*.service.ts` — schedule(구독·저장), client-month-schedules(고른 대상자 월 근무 — 신호 도장 비교로 바뀐 대상자만 요청) + client-month-cache(대상자-월 브라우저 캐시: 메모리·IndexedDB, 24시간·300건), schedule-queries(일회성·검증 조회), client-search, directory, todo, pattern, house-coach, holiday, monthly-rate, report, settings, staff-attendance, unit-price, signup, audit-log, firestore-usage, api-client | 유지 |
-| `report-cache` | `server/cache/reportCache.ts` — 급여·자부담·근무자월·대상자월 캐시 버전 게이팅, `server/cache/monthlyUsageCache.ts`(현황 이월 월 13건 — 미스 때 바뀐 대상자만 재계산), `server/cache/scheduleMonthGate.ts`(조직 월 게이트의 대상자 맵 쓰기·비교), `server/cache/reportCacheStore.ts`(버전 읽기·캐시 쓰기·공휴일 연 색인 조회), `server/cache/singleFlight.ts`, `server/cache/reportSourceQueries.ts`(미스 때 필요한 서비스·근무자·대상자만 읽는 원본 조회 — 인덱스 없으면 폴백) | 운영 |
+| `report-cache` | `server/cache/reportCache.ts` — 급여·자부담·근무자월·대상자월 캐시 버전 게이팅, `server/cache/monthlyUsageCache.ts`(현황 이월 월 13건 — 미스 때 바뀐 대상자만 재계산, 전체 재계산은 요청당 2달·순차이고 나머지는 `pendingMonths`), `server/cache/scheduleMonthGate.ts`(조직 월 게이트의 대상자 맵 쓰기·비교), `server/cache/reportCacheStore.ts`(버전 읽기·캐시 쓰기·공휴일 연 색인 조회), `server/cache/singleFlight.ts`, `server/cache/reportSourceQueries.ts`(미스 때 필요한 서비스·근무자·대상자만 읽는 원본 조회 — 인덱스 없으면 폴백) | 운영 |
 
 > `services`는 `@/features`·`@/components`·`@/app`·`@/server`를 import하지 않는다(경계 테스트로 강제).
 
@@ -52,7 +52,7 @@
 | --- | --- | --- |
 | `api-schedules` `api-clients` `api-todos` `api-patterns` `api-house-coach-*` `api-holidays` `api-unit-prices` `api-monthly-rates` `api-staff-attendance` `api-reports-*` `api-admin-*` `api-signup` `api-setup` `api-account` `api-scenarios` `api-team-config` | `server/routes/**/*.ts`; `app/api/**/route.ts`는 재공개 어댑터 | 이주 완료 |
 | `server-schedules` | `server/schedules/scheduleTransaction.ts` — 근무 트랜잭션의 읽기·쓰기 조각(락·스코프 조회·공휴일·형제 가산 쓰기). **읽기가 쓰기보다 앞서야** 하므로 함수 이름(`read*`/`acquire*` vs `apply*`)이 호출 순서를 드러낸다. `server/schedules/scheduleVersions.ts` — 달력 라이브 dirty 신호(원본 쓰기와 같은 transaction) | 운영 |
-| `server-directory` | `server/directory/*` — `workerDirectory`·`clientDirectory`(증분 갱신)·`entryMerge`(비운 선택 필드를 명시적 삭제로 — merge 깊은 병합 방어)·`rebuildDerivedDocs`(전체 재작성 = `complete` 표시). 파생 요약의 자가 치유 지점 | 운영 |
+| `server-directory` | `server/directory/*` — `workerDirectory`·`clientDirectory`(증분 갱신)·`entryMerge`(비운 선택 필드를 명시적 삭제로 — merge 깊은 병합 방어)·`rebuildDerivedDocs`(전체 재작성 = `complete` 표시)·`knownWorkerIds`·`knownClientIds`(조회 id 중 디렉터리에 있는 인력·활성 대상자만 — 없는 id로 캐시 문서를 만들지 않게). 파생 요약의 자가 치유 지점 | 운영 |
 | `server-http` | `server/http/{apiErrorResponse,jsonBody}.ts` — 표준 오류·JSON 경계 | 전체 라우트 적용 |
 | `server-firebase` | `server/firebase/{admin,firestore}.ts` — Admin SDK 단일 진입점 | 이주 완료 |
 | `server-security` | `server/security/rateLimit.ts` | 이주 완료 |

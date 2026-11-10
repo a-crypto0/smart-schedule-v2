@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  getOrComputeClientMonthSchedules,
   getOrComputeWorkerMonthSchedules,
   workerMonthSourceKeys,
   monthKeysFromCurrentAndPrevious,
   monthKeysFromDates,
   yearKeysFromDates,
 } from "@/server/cache/reportCache";
-import { getOrComputeMonthlyUsage, monthlyUsageWindow } from "@/server/cache/monthlyUsageCache";
+import {
+  MAX_FULL_RECOMPUTES_PER_REQUEST,
+  getOrComputeMonthlyUsage,
+  monthlyUsageWindow,
+} from "@/server/cache/monthlyUsageCache";
 import { monthlyUsageSourceMonthKeys } from "@/domain/schedule/monthlyUsage";
 import type { Firestore } from "@/server/firebase/firestore";
 
@@ -38,6 +43,8 @@ interface FakeState {
   holidayQueries: number;
   /** 캐시에 기록된 문서 id 목록. */
   cacheWrites: string[];
+  /** 동시에 진행 중인 `schedules` 조회 수의 최댓값 — 전체 재계산을 한꺼번에 띄우지 않는지(A3-004). */
+  maxConcurrentScheduleQueries: number;
 }
 
 function makeFakeDb(seed: {
@@ -50,7 +57,8 @@ function makeFakeDb(seed: {
   const reportSources = seed.reportSources ?? {};
   const holidayIndex = seed.holidayIndex ?? {};
   const reportCaches: Record<string, Record<string, unknown>> = { ...(seed.reportCaches ?? {}) };
-  const state: FakeState = { scheduleQueries: [], holidayQueries: 0, cacheWrites: [] };
+  const state: FakeState = { scheduleQueries: [], holidayQueries: 0, cacheWrites: [], maxConcurrentScheduleQueries: 0 };
+  let scheduleQueriesInFlight = 0;
 
   const stores: Record<string, Record<string, Record<string, unknown>>> = { reportSources, holidayIndex };
   const snapshotOf = (collection: string, id: string) => ({
@@ -89,6 +97,11 @@ function makeFakeDb(seed: {
           ...(bounds.workerId ? { workerId: bounds.workerId } : {}),
           ...(bounds.clientIds ? { clientIds: bounds.clientIds } : {}),
         });
+        // 한 틱 양보해 동시에 띄운 조회가 겹치게 한다 — 겹친 수의 최댓값이 "한꺼번에 읽었는가"다.
+        scheduleQueriesInFlight += 1;
+        state.maxConcurrentScheduleQueries = Math.max(state.maxConcurrentScheduleQueries, scheduleQueriesInFlight);
+        await Promise.resolve();
+        scheduleQueriesInFlight -= 1;
       }
       if (collection === "holidays") state.holidayQueries += 1;
       const docs = collection === "schedules" ? seed.scheduleDocs ?? [] : [];
@@ -179,15 +192,16 @@ describe("getOrComputeMonthlyUsage — 월 단위 무효화", () => {
     expect([...state.cacheWrites].sort()).toEqual(["monthlyUsage-2026-03", "monthlyUsage-2026-04"]);
   });
 
-  it("공휴일이 바뀌면 창 전체가 다시 계산된다", async () => {
+  it("공휴일이 바뀌면 창 전체가 무효다 — 한 요청은 상한만큼만 다시 계산하고 나머지는 미룬다", async () => {
     const { db, state } = makeFakeDb({
       reportCaches: allFreshCaches(2026),
       reportSources: { "holidays-2026": { version: 1 } },
     });
 
-    await getOrComputeMonthlyUsage(db, 2026, false);
+    const { pendingMonths } = await getOrComputeMonthlyUsage(db, 2026, false);
 
-    expect(state.scheduleQueries).toHaveLength(13);
+    expect(state.scheduleQueries).toHaveLength(MAX_FULL_RECOMPUTES_PER_REQUEST);
+    expect(pendingMonths).toHaveLength(13 - MAX_FULL_RECOMPUTES_PER_REQUEST);
   });
 
   it("through를 주면 그 달 이후는 캐시도 계산도 건드리지 않는다", async () => {
@@ -219,17 +233,18 @@ describe("getOrComputeMonthlyUsage — 월 단위 무효화", () => {
     ]);
   });
 
-  it("forceRefresh는 캐시를 무시하고 전부 다시 계산한다", async () => {
+  it("forceRefresh는 유효한 캐시도 다시 계산한다 — 상한만큼, 나머지 유효한 달은 캐시로 내준다", async () => {
     const { db, state } = makeFakeDb({ reportCaches: allFreshCaches(2026) });
 
-    await getOrComputeMonthlyUsage(db, 2026, true);
+    const { pendingMonths } = await getOrComputeMonthlyUsage(db, 2026, true);
 
-    expect(state.scheduleQueries).toHaveLength(13);
-    expect(state.cacheWrites).toHaveLength(13);
+    expect(state.scheduleQueries).toHaveLength(MAX_FULL_RECOMPUTES_PER_REQUEST);
+    expect(state.cacheWrites).toHaveLength(MAX_FULL_RECOMPUTES_PER_REQUEST);
+    expect(pendingMonths).toEqual([]);
   });
 
-  it("13개월을 함께 재계산해도 공휴일은 연도당 한 번만 읽는다", async () => {
-    // 달 처리는 병렬이라 프로미스를 메모하지 않으면 달마다 공휴일 조회가 중복된다.
+  it("여러 달을 다시 계산해도 공휴일은 연도당 한 번만 읽는다", async () => {
+    // 프로미스를 메모하지 않으면 다시 계산하는 달마다 공휴일 조회가 중복된다.
     const { db, state } = makeFakeDb({ scheduleDocs: [ANY_SHIFT] });
 
     await getOrComputeMonthlyUsage(db, 2026, true);
@@ -316,10 +331,11 @@ describe("getOrComputeMonthlyUsage — 바뀐 대상자만 다시 계산", () =>
       },
     });
 
-    await getOrComputeMonthlyUsage(db, 2026, false);
+    const { pendingMonths } = await getOrComputeMonthlyUsage(db, 2026, false);
 
-    expect(state.scheduleQueries).toHaveLength(13);
+    expect(state.scheduleQueries).toHaveLength(MAX_FULL_RECOMPUTES_PER_REQUEST);
     expect(state.scheduleQueries.every((query) => query.clientIds === undefined)).toBe(true);
+    expect(pendingMonths).toHaveLength(13 - MAX_FULL_RECOMPUTES_PER_REQUEST);
   });
 
   it("바뀐 대상자가 너무 많으면 대상자별로 나눠 읽지 않고 전체를 읽는다", async () => {
@@ -333,6 +349,111 @@ describe("getOrComputeMonthlyUsage — 바뀐 대상자만 다시 계산", () =>
 
     expect(state.scheduleQueries).toHaveLength(2);
     expect(state.scheduleQueries.every((query) => query.clientIds === undefined)).toBe(true);
+  });
+});
+
+describe("getOrComputeMonthlyUsage — 전체 재계산 상한 (A3-004)", () => {
+  /** 창의 각 달을 읽는 범위(전월 말일부터). 첫 달은 창 시작에서 잘린다. */
+  const rangeOf = (key: string) => {
+    const [y, m] = key.split("-").map(Number);
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const from = key === "2025-12" ? "2025-12-01" : new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);
+    return { from, to: `${key}-${String(last).padStart(2, "0")}` };
+  };
+  const WINDOW = monthlyUsageWindow(2026).map(({ key }) => key);
+
+  it("콜드면 앞 달부터 상한만큼 **하나씩** 읽고, 다시 부를 때마다 이어 계산한다 — 달마다 한 번만", async () => {
+    // 예전에는 13개월을 Promise.all로 한꺼번에 읽었다(연말 한 요청 ≈6~8만 읽기).
+    const { db, state } = makeFakeDb({});
+
+    const first = await getOrComputeMonthlyUsage(db, 2026, false);
+    expect(state.scheduleQueries).toEqual(WINDOW.slice(0, MAX_FULL_RECOMPUTES_PER_REQUEST).map(rangeOf));
+    expect(first.pendingMonths).toEqual(WINDOW.slice(MAX_FULL_RECOMPUTES_PER_REQUEST));
+    expect(state.maxConcurrentScheduleQueries).toBe(1);
+
+    // 화면이 하듯 끝날 때까지 다시 부른다.
+    let result = first;
+    let calls = 1;
+    while (result.pendingMonths.length > 0) {
+      result = await getOrComputeMonthlyUsage(db, 2026, false);
+      calls += 1;
+      expect(calls).toBeLessThanOrEqual(13);
+    }
+    expect(calls).toBe(Math.ceil(13 / MAX_FULL_RECOMPUTES_PER_REQUEST));
+    // 이어 받아도 총 읽기는 한 번에 하던 것과 같다 — 같은 달을 두 번 읽지 않는다.
+    expect(state.scheduleQueries).toEqual(WINDOW.map(rangeOf));
+    expect(state.maxConcurrentScheduleQueries).toBe(1);
+  });
+
+  it("바뀐 대상자만 읽는 달은 상한에 세지 않는다 — 전체 재계산 달만 미룬다", async () => {
+    const gated = Object.fromEntries(monthlyUsageWindow(2026).map((entry) => {
+      const base = freshMonthCache(2026, entry);
+      const gates = Object.fromEntries(Object.keys(base.sourceVersions)
+        .filter((id) => id.startsWith("schedules-"))
+        .map((id) => [id, { untracked: 0, clients: {} }]));
+      return [`monthlyUsage-${entry.key}`, { ...base, gates }];
+    }));
+    const { db, state } = makeFakeDb({
+      reportCaches: gated,
+      reportSources: {
+        // 3월: 대상자를 아는 변경 → 3·4월은 c1만 다시 읽는다.
+        "schedules-2026-03": { version: 1, trackedVersion: 1, clients: { c1: 1 } },
+        // 7월·10월: 대상자를 모르는 변경 → 7·8월, 10·11월은 전체 재계산.
+        "schedules-2026-07": { version: 1, trackedVersion: 0, clients: {} },
+        "schedules-2026-10": { version: 1, trackedVersion: 0, clients: {} },
+      },
+    });
+
+    const { pendingMonths } = await getOrComputeMonthlyUsage(db, 2026, false);
+
+    expect(state.scheduleQueries).toEqual([
+      { ...rangeOf("2026-03"), clientIds: ["c1"] },
+      { ...rangeOf("2026-04"), clientIds: ["c1"] },
+      rangeOf("2026-07"),
+      rangeOf("2026-08"),
+    ]);
+    expect(pendingMonths).toEqual(["2026-10", "2026-11"]);
+  });
+
+  it("상한에 걸린 달은 결과에서 빠진다 — 빈 사용량(0)으로 채우지 않는다", async () => {
+    const { db } = makeFakeDb({ scheduleDocs: [ANY_SHIFT] });
+
+    const { entries, pendingMonths } = await getOrComputeMonthlyUsage(db, 2026, false);
+
+    const months = new Set(entries.map((entry) => entry.month));
+    for (const key of pendingMonths) expect(months.has(key)).toBe(false);
+  });
+
+  it("forceRefresh는 가장 오래전에 계산한 달부터 다시 계산한다 — 거듭 부르면 창 전체가 차례로 새로 계산된다", async () => {
+    const caches = allFreshCaches(2026);
+    WINDOW.forEach((key, index) => {
+      // 2026-05와 2026-09가 가장 오래됐다.
+      const minute = key === "2026-05" ? "00" : key === "2026-09" ? "01" : String(10 + index);
+      caches[`monthlyUsage-${key}`] = { ...caches[`monthlyUsage-${key}`], computedAt: `2020-01-01T00:${minute}:00.000Z` };
+    });
+    const { db, state } = makeFakeDb({ reportCaches: caches });
+
+    const { pendingMonths } = await getOrComputeMonthlyUsage(db, 2026, true);
+
+    // 계산은 창 순서로 한다(5월 → 9월).
+    expect(state.scheduleQueries).toEqual([rangeOf("2026-05"), rangeOf("2026-09")]);
+    expect(pendingMonths).toEqual([]);
+
+    for (let call = 1; call < Math.ceil(13 / MAX_FULL_RECOMPUTES_PER_REQUEST); call += 1) {
+      await getOrComputeMonthlyUsage(db, 2026, true);
+    }
+    expect(new Set(state.scheduleQueries.map((query) => query.to.slice(0, 7)))).toEqual(new Set(WINDOW));
+  });
+
+  it("forceRefresh에서 상한에 걸린 달의 캐시가 이미 낡았으면 내주지 않고 미룬다", async () => {
+    const { db } = makeFakeDb({
+      reportCaches: allFreshCaches(2026),
+      reportSources: { "holidays-2026": { version: 1 } },
+    });
+
+    const { pendingMonths } = await getOrComputeMonthlyUsage(db, 2026, true);
+
+    expect(pendingMonths).toHaveLength(13 - MAX_FULL_RECOMPUTES_PER_REQUEST);
   });
 });
 
@@ -418,6 +539,47 @@ describe("getOrComputeWorkerMonthSchedules — 근무자별 무효화", () => {
     });
     await getOrComputeWorkerMonthSchedules(db, "w1", 2026, 8, false);
     expect(state.scheduleQueries).toHaveLength(1);
+  });
+});
+
+describe("인력·대상자 월 캐시 — 같은 캐시 문서 동시 요청은 한 번만 계산 (B4 P10)", () => {
+  // 저장 직후 신호를 받은 화면들이 같은 대상자·인력을 함께 다시 받는다. 합치지 않으면 미스마다
+  // 버전 3 + 캐시 1 + 근무 조회 + 캐시 쓰기가 요청 수만큼 나간다.
+  it("같은 대상자·월 동시 2요청 → 근무 조회 1회·캐시 쓰기 1회, 두 요청 모두 같은 결과", async () => {
+    const { db, state } = makeFakeDb({ scheduleDocs: [ANY_SHIFT] });
+
+    const [a, b] = await Promise.all([
+      getOrComputeClientMonthSchedules(db, "c1", 2026, 3, false),
+      getOrComputeClientMonthSchedules(db, "c1", 2026, 3, false),
+    ]);
+
+    expect(state.scheduleQueries).toHaveLength(1);
+    expect(state.cacheWrites).toEqual(["clientMonth-c1-2026-03"]);
+    expect(a).toEqual(b);
+    expect(a).toHaveLength(1);
+  });
+
+  it("같은 인력·월 동시 2요청 → 근무 조회 1회", async () => {
+    const { db, state } = makeFakeDb({});
+
+    await Promise.all([
+      getOrComputeWorkerMonthSchedules(db, "w1", 2026, 8, false),
+      getOrComputeWorkerMonthSchedules(db, "w1", 2026, 8, false),
+    ]);
+
+    expect(state.scheduleQueries).toEqual([{ from: "2026-07-31", to: "2026-09-01", workerId: "w1" }]);
+    expect(state.cacheWrites).toEqual(["workerMonth-w1-2026-08"]);
+  });
+
+  it("다른 대상자·다른 달은 합치지 않는다", async () => {
+    const { db, state } = makeFakeDb({});
+
+    await Promise.all([
+      getOrComputeClientMonthSchedules(db, "c1", 2026, 3, false),
+      getOrComputeClientMonthSchedules(db, "c2", 2026, 3, false),
+      getOrComputeClientMonthSchedules(db, "c1", 2026, 4, false),
+    ]);
+    expect(state.scheduleQueries).toHaveLength(3);
   });
 });
 

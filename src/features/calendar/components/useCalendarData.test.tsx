@@ -17,6 +17,8 @@ const calls = vi.hoisted(() => ({
   coachShifts: 0,
   workers: 0,
   monthlyUsage: 0,
+  /** 이월 요약 응답 차례 — 비면 완결된 빈 응답. */
+  monthlyUsageResponses: [] as Array<{ entries: unknown[]; pendingMonths: string[] }>,
 }));
 
 vi.mock("@/services/schedule.service", () => ({
@@ -45,14 +47,17 @@ vi.mock("@/services/pattern.service", () => ({ subscribeActivePatterns: () => ()
 // 주거코치 대상자 검색은 서버 경계를 타므로 여기서는 호출 여부만 막아 둔다.
 vi.mock("@/services/client-search.service", () => ({ searchClients: async () => [] }));
 vi.mock("@/services/monthly-usage.service", () => ({
-  fetchMonthlyUsage: async () => { calls.monthlyUsage += 1; return []; },
+  fetchMonthlyUsage: async () => {
+    calls.monthlyUsage += 1;
+    return calls.monthlyUsageResponses.shift() ?? { entries: [], pendingMonths: [] };
+  },
 }));
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock("react-hot-toast", () => ({
   default: Object.assign(vi.fn(), { success: vi.fn(), error: toastError }),
 }));
 
-import { useCalendarData } from "@/features/calendar/components/useCalendarData";
+import { MONTHLY_USAGE_RETRY_MS, useCalendarData } from "@/features/calendar/components/useCalendarData";
 
 const CLIENTS = [
   { id: "c1", name: "가", isActive: true, assignedStaffIds: ["staff-1", "worker-1"] },
@@ -154,5 +159,64 @@ describe("useCalendarData 이월 이력 — 서버와 같은 술어로만 요청
     expect(calls.monthlyUsage).toBe(1);
     expect(result.current.historicalUnavailable).toBe(false);
     expect(result.current.historicalLoading).toBe(false);
+  });
+});
+
+describe("useCalendarData 이월 이력 — 서버가 아직 계산 중이면(A3-004) 부분 결과를 쓰지 않는다", () => {
+  const MARCH_USAGE = { month: "2026-03", clientId: "c1", service: "활동지원", hours: 10, bonusHours: 0, count: 2 };
+
+  beforeEach(() => {
+    calls.monthlyUsage = 0;
+    calls.monthlyUsageResponses = [];
+    toastError.mockReset();
+    sessionStorage.clear();
+    vi.useFakeTimers();
+    return () => vi.useRealTimers();
+  });
+
+  const open = () => renderHook(() => useCalendarData(STAFF, 2026, 11, [], true, false));
+
+  it("pendingMonths가 있으면 이력을 비운 채 '계산 중'으로 두고, 잠시 뒤 다시 물어 다 받으면 그때 쓴다", async () => {
+    calls.monthlyUsageResponses = [
+      { entries: [MARCH_USAGE], pendingMonths: ["2026-05", "2026-06", "2026-07"] },
+      { entries: [MARCH_USAGE], pendingMonths: ["2026-07"] },
+      { entries: [MARCH_USAGE], pendingMonths: [] },
+    ];
+    const { result } = open();
+    await act(async () => {});
+
+    // 부분 결과(3월만)를 이력으로 쓰면 5~7월 사용이 0으로 잡혀 이월이 부푼다 — 쓰지 않는다.
+    expect(result.current.historicalSchedules).toEqual([]);
+    expect(result.current.historicalLoading).toBe(true);
+    expect(result.current.historicalPending).toBe(true);
+    expect(result.current.historicalLoadFailed).toBe(false);
+    expect(Object.keys(sessionStorage)).toEqual([]);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(MONTHLY_USAGE_RETRY_MS); });
+    expect(calls.monthlyUsage).toBe(2);
+    expect(result.current.historicalSchedules).toEqual([]);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(MONTHLY_USAGE_RETRY_MS); });
+    expect(calls.monthlyUsage).toBe(3);
+    expect(result.current.historicalLoading).toBe(false);
+    expect(result.current.historicalPending).toBe(false);
+    expect(result.current.historicalSchedules.length).toBeGreaterThan(0);
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("남은 달이 줄지 않으면(캐시 쓰기 실패 등) 같은 달을 되풀이해 읽지 않고 실패로 끝낸다", async () => {
+    calls.monthlyUsageResponses = [
+      { entries: [], pendingMonths: ["2026-05", "2026-06"] },
+      { entries: [], pendingMonths: ["2026-05", "2026-06"] },
+      { entries: [], pendingMonths: ["2026-05", "2026-06"] },
+    ];
+    const { result } = open();
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(MONTHLY_USAGE_RETRY_MS * 5); });
+
+    expect(calls.monthlyUsage).toBe(2);
+    expect(result.current.historicalLoadFailed).toBe(true);
+    expect(result.current.historicalLoading).toBe(false);
+    expect(toastError).toHaveBeenCalledTimes(1);
   });
 });

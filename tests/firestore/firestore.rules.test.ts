@@ -697,9 +697,10 @@ describe("direct write schema validation", () => {
     );
   });
 
-  it("keeps the client directory summary server-only — 이름 열거 통로가 되면 안 된다", async () => {
-    // 검색 API가 읽는 요약에는 센터 전 대상자의 이름·팀이 들어 있다. 직접 읽게 두면
+  it("keeps the client directory summary admin-only — 이름 열거 통로가 되면 안 된다", async () => {
+    // 검색 API가 읽는 요약에는 센터 전 대상자의 이름·팀이 들어 있다. 관리자 아닌 역할이 직접 읽게 두면
     // clients를 담당 ∪ 팀으로 좁힌 것과 주거코치의 "검색만" 경계가 한 번에 무너진다.
+    // 관리자는 clients 원본을 전부 읽으므로 이 요약으로 새로 드러나는 것이 없다 — 관리자 홈이 쓴다(A6-084).
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), "directories", "clients"), {
         entries: { "assigned-client": { name: "대상자", team: "1팀" } },
@@ -707,10 +708,15 @@ describe("direct write schema validation", () => {
       });
     });
 
-    for (const uid of ["admin-1", "staff-1", "coach-1", "worker-1"]) {
+    await assertSucceeds(getDoc(doc(getTestEnv().authenticatedContext("admin-1").firestore(), "directories", "clients")));
+    for (const uid of ["staff-1", "coach-1", "worker-1"]) {
       const db = getTestEnv().authenticatedContext(uid).firestore();
       await assertFails(getDoc(doc(db, "directories", "clients")));
     }
+    // 쓰기는 관리자도 막는다 — 원본과 같은 transaction에서 서버만 갱신한다.
+    await assertFails(
+      setDoc(doc(getTestEnv().authenticatedContext("admin-1").firestore(), "directories", "clients"), { entries: {} }),
+    );
   });
 
   it("lets every active role read the holiday index but never write it", async () => {

@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getCountFromServer,
+  limit,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -16,6 +17,11 @@ import {
   isCompleteWorkerDirectory,
   workerDirectoryToWorkers,
 } from "@/domain/access/workerDirectory";
+import {
+  CLIENT_DIRECTORY_DOC_ID,
+  clientDirectoryToNamedClients,
+  isCompleteClientDirectory,
+} from "@/domain/access/clientDirectory";
 import { requestDerivedDocRebuild } from "./directory.service";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
 import { getRequiredIdToken } from "./api-client";
@@ -130,6 +136,50 @@ export function subscribeClientsForUser(user: AppUser | null, cb: (clients: Clie
   return subscribeClients(cb);
 }
 
+/**
+ * 관리자 홈의 활성 대상자 — **이름·팀 요약 1건**(`directories/clients`)으로 읽는다(A6-084).
+ *
+ * 관리자 홈은 대상자를 검색 상자·이름 보정·오늘 근무를 활성 대상자로 거르는 데에만 쓴다(카드·금액을 그리지
+ * 않는다). 그런데 대상자 문서 전체(≈150건)를 구독해 진입마다 그만큼 읽었다. 요약은 `/api/clients`가 원본과
+ * 같은 transaction에서 갱신하고 rules가 관리자에게만 연다(관리자는 원본을 어차피 다 읽는다). 받은 항목에는
+ * **이름·팀만** 있다 — 담당·한도가 필요한 화면은 이 함수를 쓰지 말 것.
+ *
+ * 요약이 없거나 조각이면 재생성을 요청하고 그동안 원본 구독으로 대신한다(`subscribeWorkers`와 같은 방식).
+ * 읽기가 거부되면(rules가 아직 배포되지 않은 동안) 알리지 않고 원본 구독으로 대신한다 — 예상된 실패이고
+ * 화면은 같다. 원본 구독마저 실패하면 그쪽이 알리고 `onError`를 부른다.
+ */
+function subscribeClientDirectoryForAdmin(
+  cb: (clients: Client[]) => void,
+  onError?: (error: unknown) => void,
+): Unsubscribe {
+  let fallback: Unsubscribe | null = null;
+  const startFallback = () => { fallback ??= subscribeClients(cb, onError); };
+  const stopFallback = () => { fallback?.(); fallback = null; };
+
+  const unsubscribe = onSnapshot(
+    doc(db, DIRECTORIES_COLLECTION, CLIENT_DIRECTORY_DOC_ID),
+    (snap) => {
+      // 조각(증분 갱신이 merge로 만든 부분 문서)을 전체로 믿으면 검색에서 대상자가 빠지고 오늘 근무가 사라진다.
+      if (!isCompleteClientDirectory(snap.data())) {
+        startFallback();
+        requestDerivedDocRebuild();
+        return;
+      }
+      stopFallback();
+      cb(clientDirectoryToNamedClients(snap.data()) as Client[]);
+    },
+    (err) => {
+      console.warn("관리자 대상자 요약을 읽지 못해 원본 구독으로 대신합니다:", err);
+      startFallback();
+    },
+  );
+
+  return () => {
+    unsubscribe();
+    stopFallback();
+  };
+}
+
 /** 홈 대상자 구독. `onError`는 구독이 거부·실패했을 때 — 화면이 로딩을 풀고 안내하게 한다. */
 export function subscribeDashboardClientsForUser(
   user: AppUser | null,
@@ -149,7 +199,8 @@ export function subscribeDashboardClientsForUser(
   if (!canReadAllClients(user)) {
     return subscribeScopedClients(user, cb, "subscribeDashboardClientsForUser", onError);
   }
-  return subscribeClients(cb, onError);
+  // 관리자 홈은 이름만 쓴다 — 원본 ≈150건 대신 요약 1건(위 함수 설명).
+  return subscribeClientDirectoryForAdmin(cb, onError);
 }
 
 async function requestJson(path: string, init: RequestInit): Promise<Response> {
@@ -337,15 +388,73 @@ export async function countUsers(): Promise<{ total: number; active: number }> {
 }
 
 /**
- * 가입 승인 대기 계정만 구독한다.
- * 대시보드 알림 카드가 users 전체(비활성 포함 130+건)를 읽던 것을 쿼리로 좁힌 것.
+ * 대상자 수(활성·담당 없는 활성)만 센다 — **문서를 읽지 않는다**(관리 개요 카드, A6-052).
+ *
+ * 개요는 대상자 수와 "담당 인력이 없는 대상자" 수만 쓰는데 활성 대상자 전체(≈150건)를 구독했다.
+ * 집계 쿼리는 결과 1,000건당 1회 읽기라 둘을 합쳐 읽기 2건이다. 두 쿼리 모두 등호 조건뿐이라 복합 인덱스가
+ * 필요 없다. ⚠️ `assignedStaffIds == []`는 필드가 아예 없는 문서를 세지 못한다 — `/api/clients`가 만들 때 늘 `[]`를
+ * 넣고 지우는 길이 없어(`CLIENT_DELETE_FIELDS`에 없음) 서버 경계로 만든 문서에는 늘 있다.
+ * admin 전용 — 집계도 목록 조회와 같은 rules를 탄다.
  */
-export function subscribePendingApprovalUsers(cb: (users: AppUser[]) => void): Unsubscribe {
-  const q = query(collection(db, COLLECTIONS.USERS), where("approvalStatus", "==", "pending"));
-  return onSnapshot(q,
-    (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
-    (err) => notifySubscriptionError("subscribePendingApprovalUsers", err),
+export async function countClients(): Promise<{ active: number; unassigned: number }> {
+  const active = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", true));
+  const [all, unassigned] = await Promise.all([
+    getCountFromServer(active),
+    getCountFromServer(query(active, where("assignedStaffIds", "==", []))),
+  ]);
+  return { active: all.data().count, unassigned: unassigned.data().count };
+}
+
+/** 가입 승인 대기 카드가 이름을 보여 주는 인원. */
+export const PENDING_APPROVAL_PREVIEW_SIZE = 3;
+
+export interface PendingApprovalSummary {
+  /** 대기 인원 수 */
+  count: number;
+  /** 앞 몇 명(`PENDING_APPROVAL_PREVIEW_SIZE`) — 이름을 보여 주는 데 쓴다. */
+  preview: AppUser[];
+}
+
+/**
+ * 가입 승인 대기 — **앞 몇 명 + 인원 수**만 듣는다(A6-022).
+ *
+ * 홈 카드와 관리 개요는 대기 인원 수와 앞 3명 이름만 쓰는데, 대기 문서 전부를 limit 없이 구독했다 — 가입이
+ * 몰리면 관리자 화면 진입마다 대기 인원만큼 읽혔다(서버 대기 상한 30이 지금 그 위를 막는다). 이제 문서는
+ * `limit(4)`(앞 3명 + "더 있는가")만 듣고, 4명 이상일 때만 집계 쿼리로 인원을 센다(1,000건당 읽기 1).
+ * 읽기: 진입 ≤4(+1), 대기가 바뀌어 앞 4명이 달라질 때마다 그 변경분(+1).
+ * ⚠️ 4명 이상일 때 앞 4명 밖에서만 생긴 변경(그 뒤 순서의 신청·승인)은 화면을 다시 열 때 반영된다 — 승인은
+ * 계정 화면에서 하므로 홈으로 돌아오면 새로 센다.
+ */
+export function subscribePendingApprovalSummary(cb: (summary: PendingApprovalSummary) => void): Unsubscribe {
+  const pending = query(collection(db, COLLECTIONS.USERS), where("approvalStatus", "==", "pending"));
+  let latest = 0;
+  let closed = false;
+  const unsubscribe = onSnapshot(query(pending, limit(PENDING_APPROVAL_PREVIEW_SIZE + 1)),
+    (snap) => {
+      const users = snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser));
+      const preview = users.slice(0, PENDING_APPROVAL_PREVIEW_SIZE);
+      const ticket = ++latest;
+      if (users.length <= PENDING_APPROVAL_PREVIEW_SIZE) {
+        cb({ count: users.length, preview });
+        return;
+      }
+      getCountFromServer(pending)
+        .then((result) => {
+          // 늦게 온 옛 집계가 새 스냅샷의 값을 덮지 않게 한다.
+          if (!closed && ticket === latest) cb({ count: Math.max(result.data().count, users.length), preview });
+        })
+        .catch((err) => {
+          console.error("가입 승인 대기 인원을 세지 못했습니다:", err);
+          // 세지 못해도 "4명 이상"은 안다 — 카드를 감추지 않는다.
+          if (!closed && ticket === latest) cb({ count: users.length, preview });
+        });
+    },
+    (err) => notifySubscriptionError("subscribePendingApprovalSummary", err),
   );
+  return () => {
+    closed = true;
+    unsubscribe();
+  };
 }
 
 export async function createAccount(

@@ -54,13 +54,14 @@ beforeEach(() => {
   mocks.save.mockResolvedValue(undefined);
 });
 
-function panel() {
+function panel({ historicalLoading = false }: { historicalLoading?: boolean } = {}) {
   const onClose = vi.fn();
   render(
     <PatternApplyPanel
       patterns={patterns} holidaySet={new Set()} year={2026} month={10} existingSchedules={[]}
       clients={clients} userUid="admin-1" user={ADMIN} validationScope={null}
-      historicalSchedules={[]} historicalLoadFailed={false} holidays={[]} onClose={onClose}
+      historicalSchedules={[]} historicalLoadFailed={false} historicalLoading={historicalLoading}
+      holidays={[]} onClose={onClose}
     />,
   );
   return { onClose };
@@ -91,5 +92,16 @@ describe("패턴 적용 — 150건 초과 부분 반영 (A5-002)", () => {
     expect(retried).toHaveLength(26);
     expect(retried.filter((item) => firstChunk.has(key(item)))).toEqual([]);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("패턴 적용 — 이월 이력을 받는 중 (A3-004)", () => {
+  it("서버가 이월 요약을 다시 집계하는 동안은 적용을 막는다 — 빈 이력의 부푼 배정으로 판정하지 않게", async () => {
+    panel({ historicalLoading: true });
+    await waitFor(() => expect(mocks.fetchValidation).toHaveBeenCalled());
+    const button = await screen.findByRole("button", { name: /지난 사용량 불러오는 중/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 });

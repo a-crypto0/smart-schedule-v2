@@ -10,6 +10,7 @@ export function CalendarSummaryDock({
   historicalSchedules,
   historicalLoadFailed,
   historicalUnavailable,
+  historicalLoading,
   holidays,
   workers,
   onClose,
@@ -22,6 +23,8 @@ export function CalendarSummaryDock({
   historicalSchedules: Schedule[];
   historicalLoadFailed: boolean;
   historicalUnavailable: boolean;
+  /** 이월 이력을 아직 받는 중 — 현황은 그동안 이월을 빼고 계산한다(A3-004). */
+  historicalLoading: boolean;
   holidays: Holiday[];
   workers: Worker[];
   onClose: () => void;
@@ -38,6 +41,7 @@ export function CalendarSummaryDock({
         historicalSchedules={historicalSchedules}
         historicalLoadFailed={historicalLoadFailed}
         historicalUnavailable={historicalUnavailable}
+        historicalLoading={historicalLoading}
         holidays={holidays}
         workers={workers}
         onClose={onClose}

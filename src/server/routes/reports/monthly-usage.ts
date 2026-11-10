@@ -47,14 +47,16 @@ export async function GET(request: NextRequest) {
     const throughMonth = parseThroughMonth(searchParams);
 
     const db = getAdminDb();
-    const entries = await getOrComputeMonthlyUsage(db, year, forceRefresh, throughMonth);
+    // `pendingMonths`가 비어 있지 않으면 전체 재계산 상한(A3-004)에 걸려 그 달이 빠진 **부분 결과**다.
+    // 그대로 실어 보낸다 — 달력은 이것으로 이월을 계산하지 않고 다시 요청해 이어 받는다.
+    const { entries, pendingMonths } = await getOrComputeMonthlyUsage(db, year, forceRefresh, throughMonth);
 
-    if (canReadAllClients(user)) return NextResponse.json({ entries });
+    if (canReadAllClients(user)) return NextResponse.json({ entries, pendingMonths });
 
     // staff — 담당 ∪ 팀. ⚠️ 예전에는 담당만 봤다. 달력은 팀 대상자도 그리므로,
     // 그 대상자의 이월이 0으로 비어 오는 상태였다(화면에는 근무가 보이는데 이월만 없음).
     const allowed = await readStaffVisibleClientIds(db, user);
-    return NextResponse.json({ entries: entries.filter((entry) => allowed.has(entry.clientId)) });
+    return NextResponse.json({ entries: entries.filter((entry) => allowed.has(entry.clientId)), pendingMonths });
   } catch (error) {
     return apiErrorResponse(error);
   }

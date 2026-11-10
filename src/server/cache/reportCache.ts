@@ -264,8 +264,25 @@ async function computeSelfPaySummary(
  * 반환 범위는 `subscribeSchedulesByMonthForUser`(worker 분기)와 같다.
  * 대상자 스코프는 **일부러 걸지 않는다** — 담당 배정은 캐시 소스가 아니라서 여기 섞으면
  * 배정만 바뀌었을 때 캐시가 조용히 낡는다. 호출부(라우트)가 응답 시점에 필터한다.
+ *
+ * 같은 캐시 문서(인력·월)를 동시에 찾는 요청은 인스턴스 안에서 하나로 합친다(`singleFlight`) — by-workers·
+ * worker-summary·mine이 같은 문서를 쓰고, 저장 직후에는 여러 화면이 같은 인력을 함께 다시 받는다. 합치지 않으면
+ * 미스마다 버전 3 + 캐시 1 + 근무 조회 + 캐시 쓰기가 요청 수만큼 나갔다(B4 P10). 돌려준 배열은 호출부끼리
+ * 공유되므로 고치지 말고 새 배열로 거른다(지금 호출부는 모두 `filter`·`map`이다).
  */
 export async function getOrComputeWorkerMonthSchedules(
+  db: Firestore,
+  workerId: string,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<Schedule[]> {
+  const cacheId = `workerMonth-${workerId}-${monthKey(year, month)}`;
+  if (forceRefresh) return computeWorkerMonthSchedules(db, workerId, year, month, true);
+  return singleFlight(cacheId, () => computeWorkerMonthSchedules(db, workerId, year, month, false));
+}
+
+async function computeWorkerMonthSchedules(
   db: Firestore,
   workerId: string,
   year: number,
@@ -322,8 +339,23 @@ export async function getOrComputeWorkerMonthSchedules(
  *
  * 반환 범위는 `subscribeSchedulesForClients`와 같다. 권한 필터는 걸지 않는다 —
  * 담당 배정은 캐시 소스가 아니므로 호출부(라우트)가 응답 시점에 인가한다.
+ *
+ * 같은 캐시 문서(대상자·월)를 동시에 찾는 요청은 하나로 합친다 — 저장 직후 신호를 받은 화면들(같은 대상자를
+ * 펼친 사회복지사·관리자)이 함께 미스하면 같은 조회가 인원수만큼 나갔다(B4 P10). 인력 축과 같은 이유다.
  */
 export async function getOrComputeClientMonthSchedules(
+  db: Firestore,
+  clientId: string,
+  year: number,
+  month: number,
+  forceRefresh: boolean,
+): Promise<Schedule[]> {
+  const cacheId = `clientMonth-${clientId}-${monthKey(year, month)}`;
+  if (forceRefresh) return computeClientMonthSchedules(db, clientId, year, month, true);
+  return singleFlight(cacheId, () => computeClientMonthSchedules(db, clientId, year, month, false));
+}
+
+async function computeClientMonthSchedules(
   db: Firestore,
   clientId: string,
   year: number,

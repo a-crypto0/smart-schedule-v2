@@ -552,7 +552,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
         year={year}
         month={month}
         historicalSchedules={historicalSchedules}
-        historicalLoadFailed={historicalLoadFailed} historicalUnavailable={historicalUnavailable}
+        historicalLoadFailed={historicalLoadFailed} historicalUnavailable={historicalUnavailable} historicalLoading={historicalLoading}
         holidays={holidays}
         workers={workers}
         onClose={() => setSummaryPanelOpen(false)}

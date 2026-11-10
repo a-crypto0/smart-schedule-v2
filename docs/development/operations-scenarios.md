@@ -51,9 +51,11 @@
 → 서버가 `users`·`holidays`·`clients` 전체에서 요약을 다시 만들고 `complete: true`를 찍는다
 → 이미 붙어 있는 `onSnapshot`이 완전한 문서로 다시 발화 → 폴백 자동 해제
 
-`directories/clients`는 클라이언트가 직접 읽지 못하므로(rules가 `workers`만 허용) 감지 지점이
-다르다 — 주거코치가 첫 검색을 하면 `/api/clients/search`가 조각·누락을 보고 **서버에서**
-재생성한 뒤 결과를 돌려준다. 운영자가 할 일은 여기서도 없다.
+`directories/clients`는 관리자만 직접 읽는다(관리자 홈 — 조각·누락이면 위와 같이 재생성을 요청하고
+그동안 `clients` 원본으로 폴백). 다른 역할은 감지 지점이 다르다 — 주거코치가 첫 검색을 하면
+`/api/clients/search`가 조각·누락을 보고 **서버에서** 재생성한 뒤 결과를 돌려준다. 관리자 경로의
+`/api/schedules/by-clients`도 이 요약으로 "있는 대상자인가"를 보고, 조각이면 원본으로 판정한다.
+운영자가 할 일은 여기서도 없다.
 
 확인: Firestore에서 `directories/workers`·`directories/clients`와 `holidayIndex/{올해}`에
 `complete: true`가 있는지.

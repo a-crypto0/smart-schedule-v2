@@ -5,7 +5,8 @@
 // 대상자별 버전 게이팅 캐시로 받으면 인가 15 + 대상자당 4 = ≈45건이다.
 //
 // 인가는 **원본 `clients` 문서로** 한다. 파생 요약으로 판정하면 배정 해제가 늦게 반영될 수
-// 있어 권한 판정에는 쓰지 않는다(관리자는 전체 권한이라 조회 자체가 필요 없다).
+// 있어 권한 판정에는 쓰지 않는다. 관리자는 전체 권한이라 인가 조회가 없지만, 캐시 미스가 `reportCaches`에
+// 문서를 쓰므로 **있는(활성) 대상자인지**만 요약 1건으로 확인한다(`knownClientIds`, A3-009).
 //
 // ⚠️ 주거코치에게는 **열람에 필요한 필드만** 보낸다(B5-004·A3-011). 주거코치는 검색으로 얻은 id면 활성
 // 대상자 누구의 근무든 받을 수 있는데(설계 범위), 사회복지사의 메모(`note`)·작성자 같은 운영 기록까지
@@ -13,6 +14,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeClientMonthSchedules } from "@/server/cache/reportCache";
+import { knownClientIds } from "@/server/directory/knownClientIds";
 import { hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { staffCanViewClient } from "@/domain/access/permissions";
 import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/schedule/clientMonthSignal";
@@ -112,8 +114,9 @@ async function authorizeClients(
   user: { uid: string; roles: UserRole[]; teams: string[] },
   requested: string[],
 ): Promise<ClientView[]> {
-  // 관리자는 전체 권한이라 대상자 문서를 읽을 이유가 없다.
-  if (hasRole(user, "admin")) return requested.map((id) => ({ id, view: "full" }));
+  // 관리자는 전체 권한이라 대상자 문서로 인가할 필요는 없다. 다만 받은 id를 그대로 캐시로 넘기면 지어낸 id마다
+  // `clientMonth-*` 캐시 문서가 생긴다(A3-009) — 활성 대상자만 남긴다(요약 1건, 다른 역할 경로와 같은 범위).
+  if (hasRole(user, "admin")) return (await knownClientIds(db, requested)).map((id) => ({ id, view: "full" }));
 
   const snaps = await db.getAll(...requested.map((id) => db.collection("clients").doc(id)));
   const allowed: ClientView[] = [];

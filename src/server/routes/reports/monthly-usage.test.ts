@@ -41,7 +41,7 @@ function actor(roles: UserRole[]) {
 describe("GET /api/reports/monthly-usage — 역할 행렬", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.compute.mockResolvedValue(ENTRIES);
+    mocks.compute.mockResolvedValue({ entries: ENTRIES, pendingMonths: [] });
     mocks.staffVisible.mockResolvedValue(new Set(["c-mine"]));
   });
 
@@ -74,6 +74,15 @@ describe("GET /api/reports/monthly-usage — 역할 행렬", () => {
     expect(response.status).toBe(200);
     expect((await response.json()).entries.map((entry: { clientId: string }) => entry.clientId)).toEqual(["c-mine"]);
     expect(canEditScheduling({ roles })).toBe(true);
+  });
+
+  it("전체 재계산 상한에 걸린 달(pendingMonths)을 그대로 싣는다 — 달력이 부분 결과로 이월을 계산하지 않게(A3-004)", async () => {
+    mocks.compute.mockResolvedValue({ entries: ENTRIES, pendingMonths: ["2026-03", "2026-04"] });
+    for (const roles of [["admin"], ["staff"]] as UserRole[][]) {
+      mocks.user.mockResolvedValue(actor(roles));
+      const body = await (await GET(request())).json();
+      expect(body.pendingMonths).toEqual(["2026-03", "2026-04"]);
+    }
   });
 
   it("강제 재계산은 관리자만 — 사회복지사의 refresh=1은 무시한다", async () => {

@@ -29,6 +29,11 @@ interface Props {
   historicalSchedules: Schedule[];
   /** 이월 이력 조회 실패 — 배정이 실제보다 크게 잡히므로 "되는 날까지" 판정을 믿을 수 없다. */
   historicalLoadFailed: boolean;
+  /**
+   * 이월 이력을 아직 받는 중 — 서버가 다시 집계하는 동안(A3-004)은 수십 초일 수 있다. 그동안은 이력이 비어
+   * 배정이 부풀어 있으므로 적용을 막는다(바우처 채우기·자동 생성 패널과 같다).
+   */
+  historicalLoading?: boolean;
   holidays: Holiday[];
   onClose: () => void;
   selectedClientIds?: string[];
@@ -43,7 +48,7 @@ function skippedCount(plan: PatternBudgetDatePlan): number {
 
 export function PatternApplyPanel({
   patterns, holidaySet, year, month, existingSchedules, clients, userUid, user, validationScope,
-  historicalSchedules, historicalLoadFailed, holidays, onClose, selectedClientIds,
+  historicalSchedules, historicalLoadFailed, historicalLoading = false, holidays, onClose, selectedClientIds,
 }: Props) {
   const [validationSchedules, setValidationSchedules] = useState<Schedule[]>(existingSchedules);
   const [validationLoading, setValidationLoading] = useState(true);
@@ -345,8 +350,8 @@ export function PatternApplyPanel({
         {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
-          <Button size="sm" onClick={handleApply} disabled={validationLoading || applying || totalOk === 0} className="flex-1">
-            {validationLoading ? "검증 중..." : applying ? "적용 중..." : "적용"}
+          <Button size="sm" onClick={handleApply} disabled={validationLoading || historicalLoading || applying || totalOk === 0} className="flex-1">
+            {validationLoading ? "검증 중..." : historicalLoading ? "지난 사용량 불러오는 중..." : applying ? "적용 중..." : "적용"}
           </Button>
         </div>
       </div>

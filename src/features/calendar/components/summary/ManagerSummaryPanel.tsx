@@ -30,13 +30,17 @@ function hasVoucherNotes(row: ServiceRow, historyMissing: boolean): boolean {
 
 export function ManagerSummaryPanel({
   schedules, clients, year, month, historicalSchedules, historicalLoadFailed = false, historicalUnavailable = false,
-  holidays, workers, onClose,
+  historicalLoading = false, holidays, workers, onClose,
 }: Props) {
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
   // 지난 달 사용량이 없다 — 불러오지 못했거나(오류) 이 역할이 받지 않는다(주거코치 겸직). 어느 쪽이든
   // 이력으로 계산하는 이월·연간 누적은 부풀거나 모자라므로 숨긴다. 받지 않는 역할은 배정에서도 이월을
   // 빼고 계산한다(아래 buildClientMonthSummaries) — 늘 그런 화면이라 경고만으로는 부푼 잔여를 막을 수 없다.
-  const historyMissing = historicalLoadFailed || historicalUnavailable;
+  // 아직 받는 중(서버가 이월 요약을 다시 집계하는 중이면 수십 초 — A3-004)인 것도 같다 — 그동안 빈 이력으로
+  // 계산하면 이월이 부풀어 그 숫자로 근무를 넣게 되므로, 받지 않는 역할처럼 이월을 빼고 계산한다.
+  const historyPending = historicalLoading && !historicalLoadFailed && !historicalUnavailable;
+  const historyMissing = historicalLoadFailed || historicalUnavailable || historyPending;
+  const excludeCarryover = historicalUnavailable || historyPending;
 
   // 지원인력 memo(홈 "담당 지원인력" 카드와 동일한 자유 메모) — workerId로 조회.
   const workerMemoById = useMemo(() => {
@@ -89,7 +93,7 @@ export function ManagerSummaryPanel({
       schedulesByClient,
       monthStartSchedules,
       historicalSchedules,
-      historicalUnavailable,
+      historicalUnavailable: excludeCarryover,
       year,
       month,
       monthPrefix,
@@ -97,7 +101,7 @@ export function ManagerSummaryPanel({
       unitPrices,
       isHolidaySeasonMonth,
     }),
-    [clients, schedulesByClient, monthStartSchedules, historicalSchedules, historicalUnavailable, year, month, monthPrefix, holidaySet, unitPrices, isHolidaySeasonMonth],
+    [clients, schedulesByClient, monthStartSchedules, historicalSchedules, excludeCarryover, year, month, monthPrefix, holidaySet, unitPrices, isHolidaySeasonMonth],
   );
 
   // ── 근무자별 실적 집계 ────────────────────────────────────
@@ -144,6 +148,12 @@ export function ManagerSummaryPanel({
         )}
         {/* 주거코치(겸직)는 이월 이력을 받지 않는다(서버가 admin·staff에게만 준다, A3-003). 배정은 이월을 뺀
             이번 달 기본 배정이라 잔여가 실제보다 **작게** 나온다(부풀지 않는다) — 오류가 아니라 그 차이를 알린다. */}
+        {historyPending && (
+          <p className="rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground" role="status">
+            지난 달 사용량을 불러오는 중입니다. 그동안 아래 배정은 <b>이월을 뺀</b> 이번 달 기본 배정이고, 다 불러오면
+            이월·연간 누적이 자동으로 반영됩니다(공휴일을 고친 직후에는 다시 집계하느라 조금 걸립니다).
+          </p>
+        )}
         {!historicalLoadFailed && historicalUnavailable && (
           <p className="rounded-lg bg-muted px-3 py-2.5 text-xs text-muted-foreground">
             이 화면은 지난 달 사용량을 받지 않아 <b>이월을 빼고</b> 계산합니다. 아래 배정은 이번 달 기본

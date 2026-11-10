@@ -61,6 +61,22 @@ export function buildClientDirectoryEntries(
   return entries;
 }
 
+/**
+ * 요약 → 이름·팀만 있는 활성 대상자 목록(이름순). 관리자 홈처럼 **이름만 쓰는** 화면용이다 —
+ * 담당(`assignedStaffIds`)·한도·바우처 필드가 없으므로 그것을 쓰는 화면에 넘기면 안 된다.
+ * 읽는 쪽(rules)은 관리자뿐이다(`firestore.rules`의 `directories`).
+ */
+export function clientDirectoryToNamedClients(
+  data: { entries?: unknown } | undefined,
+): Array<ClientSearchResult & { isActive: true }> {
+  const entries = data?.entries;
+  if (!entries || typeof entries !== "object") return [];
+  return Object.entries(entries as Record<string, ClientDirectoryEntry>)
+    .filter(([, entry]) => typeof entry?.name === "string")
+    .map(([id, entry]) => ({ id, name: entry.name, isActive: true as const, ...(entry.team ? { team: entry.team } : {}) }))
+    .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+}
+
 /** 원본 전체에서 만들어진 요약인지 — 증분 갱신으로만 생긴 조각은 채택하지 않는다. */
 export function isCompleteClientDirectory(data: Record<string, unknown> | undefined): boolean {
   return data?.[DERIVED_DOC_COMPLETE_FIELD] === true;

@@ -1,5 +1,6 @@
 // src/server/routes/schedules/by-clients.test.ts
-// 고른 대상자의 월 근무 — 역할별 범위와 주거코치 응답 축소(B5-004·A3-011), id 형식(B5-006).
+// 고른 대상자의 월 근무 — 역할별 범위와 주거코치 응답 축소(B5-004·A3-011), id 형식(B5-006),
+// 관리자 경로의 없는 id 캐시 쓰기 차단(A3-009).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { Schedule, UserRole } from "@/types";
@@ -8,13 +9,21 @@ const mocks = vi.hoisted(() => ({
   user: vi.fn(),
   getAll: vi.fn(),
   clientMonth: vi.fn(),
+  /** `directories/clients` 요약 — 기본은 없음(원본 폴백). */
+  directory: vi.fn(),
 }));
 
 vi.mock("@/server/firebase/admin", () => ({
   requireActiveUser: mocks.user,
   getAdminDb: () => ({
     getAll: mocks.getAll,
-    collection: (name: string) => ({ doc: (id: string) => ({ id, path: `${name}/${id}` }) }),
+    collection: (name: string) => ({
+      doc: (id: string) => ({
+        id,
+        path: `${name}/${id}`,
+        get: async () => ({ id, data: () => (name === "directories" && id === "clients" ? mocks.directory() : undefined) }),
+      }),
+    }),
   }),
 }));
 vi.mock("@/server/cache/reportCache", () => ({ getOrComputeClientMonthSchedules: mocks.clientMonth }));
@@ -115,6 +124,39 @@ describe("GET /api/schedules/by-clients", () => {
     const response = await GET(request(`c1,${bad}`));
     expect(response.status).toBe(400);
     expect(mocks.clientMonth).not.toHaveBeenCalled();
+  });
+
+  describe("관리자 — 없는 대상자 id로 캐시 문서를 만들지 않는다(A3-009)", () => {
+    // 관리자는 인가 조회가 없어 받은 id를 그대로 캐시로 넘겼다 — 캐시 미스는 결과가 비어도
+    // `reportCaches/clientMonth-{id}-{월}`을 쓴다. 지어낸 id 30개면 문서 30개다.
+    it("요약이 완전하면 요약 1건으로 거른다 — 원본을 읽지 않는다", async () => {
+      mocks.user.mockResolvedValue(caller(["admin"]));
+      mocks.directory.mockReturnValue({ complete: true, entries: { c1: { name: "이름-c1" } } });
+      const body = await (await GET(request("c1,ghost"))).json();
+      expect(body.clientIds).toEqual(["c1"]);
+      expect(mocks.clientMonth.mock.calls.map((call) => call[1])).toEqual(["c1"]);
+      expect(mocks.getAll).not.toHaveBeenCalled();
+    });
+
+    it("요약이 조각이면 원본으로 — 없는 대상자·지운 대상자는 뺀다(다른 역할 경로와 같은 활성 범위)", async () => {
+      mocks.user.mockResolvedValue(caller(["admin"]));
+      mocks.directory.mockReturnValue({ entries: { c1: { name: "이름-c1" } } });
+      mocks.getAll.mockImplementation(async (...refs: Array<{ id: string }>) =>
+        refs.map((ref) => clientSnap(ref.id, ref.id === "c1" ? { name: "이름-c1", isActive: true } : ref.id === "gone"
+          ? { name: "퇴소", isActive: false }
+          : undefined)));
+      const body = await (await GET(request("ghost,c1,gone"))).json();
+      expect(body.clientIds).toEqual(["c1"]);
+      expect(mocks.clientMonth.mock.calls.map((call) => call[1])).toEqual(["c1"]);
+    });
+
+    it("남는 대상자가 없으면 캐시를 부르지 않는다", async () => {
+      mocks.user.mockResolvedValue(caller(["admin"]));
+      mocks.directory.mockReturnValue({ complete: true, entries: {} });
+      const body = await (await GET(request("ghost-1,ghost-2"))).json();
+      expect(body).toEqual({ schedules: [], clientIds: [] });
+      expect(mocks.clientMonth).not.toHaveBeenCalled();
+    });
   });
 
   it("지원인력 전용 계정은 쓸 수 없다", async () => {

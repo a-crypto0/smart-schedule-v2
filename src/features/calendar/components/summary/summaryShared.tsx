@@ -25,6 +25,11 @@ export interface Props {
    * 이월 줄을 숨기는 데 그치지 않고 배정에서도 이월을 뺀다(이번 달 기본 배정만, 잔여가 부풀지 않는다).
    */
   historicalUnavailable?: boolean;
+  /**
+   * 이월 이력을 아직 다 받지 못했다 — 첫 요청 중이거나 서버가 계산 중이다(전체 재계산 상한, A3-004).
+   * 빈 이력으로 계산하면 이월이 부풀므로 받을 때까지는 `historicalUnavailable`처럼 이월을 빼고 계산한다.
+   */
+  historicalLoading?: boolean;
   holidays: Holiday[];
   // 지원인력 디렉터리(memo 포함) — 매니저 현황 뷰에서 이번 달 근무한 근무자의 메모 표시에 사용.
   // worker-only 뷰(WorkerSummaryPanel)는 사용하지 않아 옵셔널이다.
