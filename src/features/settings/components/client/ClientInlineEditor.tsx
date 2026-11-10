@@ -73,7 +73,7 @@ export function ClientInlineEditor({
     client.serviceLimits?.["주간활동"] !== undefined ? String(client.serviceLimits["주간활동"]) : ""
   );
 
-  // 주간활동 확장형: 설정한 시간만큼 활동지원 월 한도에서 자동 차감
+  // 주간활동 확장형: 체크하면 그 해 정해진 시간을 활동지원 복지부에서 뺀다 — 입력한 이용 시간과 무관(A2-002)
   const [dayActivityExtended, setDayActivityExtended] = useState(
     client.주간활동ExtendedHours !== undefined
   );

@@ -4,7 +4,8 @@
  *
  * 1. schedules / patterns: service "주간활동(확장형)" → "주간활동"
  * 2. clients: serviceLimits["주간활동(확장형)"] → 주간활동ExtendedHours 필드로 이전
- *    (확장형 시간은 이후 활동지원 월 한도에서 자동 차감되어 계산된다 — clientLimits.ts)
+ *    (이 값은 이제 이용 시간 표시와 체크 판정에만 쓴다. 활동지원에서 빼는 시간은 그 해 정해진 값을
+ *    복지부에서 뺀다 — clientLimits.ts · dayActivityExtendedDeduction.ts, A2-002)
  *
  * 자격증명은 서버 API와 동일한 환경변수를 쓴다(scripts/lib/firebaseAdmin.ts).
  *

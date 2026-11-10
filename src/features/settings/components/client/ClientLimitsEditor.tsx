@@ -150,7 +150,7 @@ export function ClientLimitsEditor({
         <div className="ml-4 mt-1.5 flex items-center gap-2">
           <label className="flex cursor-pointer items-center gap-1.5 text-xs text-gray-600"><input type="checkbox" checked={dayActivityExtended} onChange={(event) => setDayActivityExtended(event.target.checked)} className="size-3.5 rounded" />확장형</label>
           <InfoTip termKey="확장형" />
-          {dayActivityExtended && <><InlineNumber value={dayActivityExtendedHours} onChange={setDayActivityExtendedHours} error={errors.dayActivityExtended} step="0.5" /><span className="text-xs text-muted-foreground">활동지원 한도에서 차감</span></>}
+          {dayActivityExtended && <><InlineNumber value={dayActivityExtendedHours} onChange={setDayActivityExtendedHours} error={errors.dayActivityExtended} step="0.5" /><span className="text-xs text-muted-foreground">이용 시간(차감과 무관)</span></>}
         </div>
         {errors.dayActivityExtended && <p className="form-error ml-4">{errors.dayActivityExtended}</p>}
       </section>

@@ -1,7 +1,12 @@
 // src/features/settings/components/client/ClientInlineDetail.tsx
 // ClientList에서 분리한 대상자 상세(읽기 전용) 뷰. 동작 불변.
 "use client";
-import { getDayActivityExtendedHours, getSeoulHolidayExtraHours } from "@/domain/client/clientLimits";
+import {
+  getDayActivityExtendedDeduction,
+  getDayActivityExtendedHours,
+  getSeoulHolidayExtraHours,
+  isDayActivityExtended,
+} from "@/domain/client/clientLimits";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { fmtH, Dot, AssignedStaffView, type StaffListEntry } from "./clientParts";
 import type { Client } from "@/types";
@@ -14,7 +19,13 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
   const voucherEntries = voucher
     ? (["복지부", "서울시", "지역구"] as const).filter((k) => typeof voucher[k] === "number" && (voucher[k] as number) > 0)
     : [];
-  const extended = getDayActivityExtendedHours(client);
+  // 확장형 차감은 입력한 이용 시간이 아니라 그 해 정해진 시간을 복지부에서 뺀 값이다(A2-002) — 현황 표 ①과
+  // 같은 함수로 올해 값을 보인다. 이용 시간을 '차감'으로 보이면 현황(20h)과 숫자가 어긋나고, 0h를 입력한
+  // 체크 대상자는 줄이 사라진다.
+  const extendedYear = new Date().getFullYear();
+  const extended = isDayActivityExtended(client);
+  const extendedDeduction = getDayActivityExtendedDeduction(client, extendedYear);
+  const extendedUsage = getDayActivityExtendedHours(client);
   const holidayExtra = getSeoulHolidayExtraHours(client);
   const carryStartMonth = client.활동지원CarryoverStartMonth;
   const carryStartYear = client.활동지원CarryoverStartYear;
@@ -79,8 +90,12 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 {needsCarryoverYear && (
                   <p className="ml-3.5 text-warning">복지부 이월 시작 연도 미설정 — 시작값이 매년 다시 적용됩니다</p>
                 )}
-                {extended > 0 && (
-                  <p className="ml-3.5 text-violet-500">주간활동 확장형 {fmtH(extended)}h 차감</p>
+                {extended && (
+                  <p className="ml-3.5 text-violet-500">
+                    {/* 재원 구분이 없는 레거시 문서는 활동지원 한도 전체에서 뺀다(getDayActivityExtendedDeduction). */}
+                    주간활동 확장형 — {voucher ? "복지부" : "활동지원"}에서 {fmtH(extendedDeduction)}h 차감({extendedYear}년 기준)
+                    {extendedUsage > 0 ? ` · 이용 시간 ${fmtH(extendedUsage)}h는 차감과 별개` : ""}
+                  </p>
                 )}
                 {holidayExtra > 0 && (
                   <p className="ml-3.5 text-rose-500">서울시 명절 추가 +{fmtH(holidayExtra)}h (명절 달, 이월 없음)</p>

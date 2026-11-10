@@ -12,7 +12,9 @@ export interface Client {
   createdAt: ISOTimestamp;
   serviceLimits?: Record<string, number>;  // { "활동지원": 40, "방문요양": 20 }
   활동지원Voucher?: { 복지부?: number; 서울시?: number; 지역구?: number }; // 복지부만 이월, 합계 = serviceLimits["활동지원"]
-  주간활동ExtendedHours?: number;  // 주간활동 확장형 이용 시간 — 활동지원 월 한도에서 자동 차감 (미설정 = 확장형 미사용)
+  // 주간활동 확장형 이용 시간(표시용). 키가 있으면 확장형 체크(미설정 = 확장형 미사용).
+  // ⚠️ 차감 시간이 아니다 — 차감은 그 해 정해진 시간을 복지부에서 뺀다(clientLimits, A2-002).
+  주간활동ExtendedHours?: number;
   활동지원CarryoverStartMonth?: number;    // 1~12 (복지부 이월 시작월, 미설정 시 1월)
   // 초기 이월값을 시드로 적용할 **연도**. 이월은 해마다 독립된 사이클이라(연도 이월 금지),
   // 초기값은 설정한 그 해에만 써야 한다. 이 필드가 없으면 매년 시드되던 종전 동작을

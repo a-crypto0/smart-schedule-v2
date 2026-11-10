@@ -12,6 +12,14 @@
 - **빈 칸은 0이 아니라 삭제**다(`clientEditorForm`의 `deleteFields`). 남겨두면 예전 한도가
   계속 적용된다.
 - 활동지원 월 한도는 직접 입력이 아니라 **복지부+서울시+지역구 합계**다. 복지부만 이월된다.
+- **주간활동 확장형**(업무 결정 2026-11-10, A2-002)은 그 해 정해진 시간(연도별 표
+  `client/dayActivityExtendedDeduction.ts`, 2026년 20h)을 활동지원 **복지부**에서 뺀다. 입력한 이용 시간
+  (`주간활동ExtendedHours`)은 차감과 무관하고, 키가 있으면 체크다(`isDayActivityExtended`).
+  한도(①)뿐 아니라 이월(③·⑥·`computeActivityLimit`)의 월 배정도 `복지부 − 확장형`
+  (`getWelfareAllocationAfterExtended`)이고 달마다 **그 달의 해** 값을 쓴다. 혼합 재원도 복지부에서만 빼고,
+  복지부보다 크면 0에서 멈춘다(서울시·지역구로 넘기지 않는다). 재원 구분이 없는 레거시 문서는 활동지원 한도
+  전체에서 뺀다. ⚠️ 표는 **해마다 1월에 개발자가** 그 해 값을 넣는다 — 없는 해는 직전 해 값을 쓴다
+  (`docs/운영-연말전환-체크리스트.md` 8번).
 - 현황 표의 배정은 순서대로 결정된다(`clientMonthSummary`):
   ①확장형 차감 → ②시니어 회차·평일 공휴일 자동 차감 → ③복지부 이월 → ④서울시 명절 추가 →
   ⑤유효 한도 → ⑥다음달 이월 예상(12월은 없음) → ⑦돌봄코치 연간.
@@ -24,11 +32,13 @@
 | --- | --- |
 | `client/clientEditorForm.ts` | 편집 폼 → 저장 요청(변경/삭제) |
 | `client/clientMonthSummary.ts` | 대상자별 월 현황(배정·사용·잔여·비용) |
-| `client/clientLimits.ts` · `clientLimitFields.ts` | 유효 한도 헬퍼 · 서비스 묶음 |
+| `client/clientLimits.ts` · `clientLimitFields.ts` | 유효 한도 헬퍼(확장형 체크·복지부 차감 포함) · 서비스 묶음 |
+| `client/dayActivityExtendedDeduction.ts` | 확장형 연도별 차감 시간 표(해마다 1월 갱신) |
 | `client/carryover.ts` | 복지부 이월 · 돌봄코치 연간 통계 |
 | `voucher/voucherUsage.ts` | 바우처 3종의 배정·사용·잔여(현재 상태) |
 | `voucher/voucherPricing.ts` | 장기요양 단가 조회(금액 규칙 단일 출처) |
 | `voucher/voucherAutoFill.ts` | 조정 제안(추가·전환·축소) — 상태가 아니라 "무엇을 할까" |
 
 주요 회귀 테스트: `clientEditorForm.test.ts`, `clientMonthSummary.test.ts`, `clientLimits.test.ts`,
-`carryover.test.ts`, `voucherAutoFill.test.ts`.
+`carryover.test.ts`, `voucherAutoFill.test.ts`, `dayActivityExtendedDeduction.test.ts`,
+`dayActivityExtendedYearBoundary.test.ts`(확장형 이월·연도 경계).

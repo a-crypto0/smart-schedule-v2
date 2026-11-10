@@ -32,6 +32,17 @@ describe("glossary", () => {
     }
   });
 
+  it("확장형 설명은 입력한 시간이 아니라 그 해 정해진 시간을 복지부에서 뺀다고 안내한다(A2-002)", () => {
+    // 예전 문구('입력한 확장형 시간만큼 활동지원 한도에서 차감')대로 이용 시간을 넣은 운영자는
+    // 현황 표의 20h 차감을 오류로 읽는다. 업무 결정(2026-11-10)과 같은 규칙을 안내해야 한다.
+    for (const text of [GLOSSARY["확장형"].def, SERVICE_DESCRIPTIONS["주간활동"]]) {
+      expect(text).toContain("복지부");
+      expect(text).toContain("그 해 정해진 시간");
+      expect(text).not.toMatch(/확장형 시간만큼|활동지원 한도에서 차감/);
+    }
+    expect(GLOSSARY["확장형"].def).toContain("이용 시간과는 무관");
+  });
+
   it("InfoTip이 참조하는 용어 키가 모두 정의돼 있다", () => {
     for (const k of REFERENCED_TERM_KEYS) {
       expect(GLOSSARY[k], `${k} 참조되나 미정의`).toBeTruthy();
