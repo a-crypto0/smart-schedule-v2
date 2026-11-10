@@ -63,8 +63,10 @@ export async function GET(request: NextRequest) {
       clients.set(snap.id, {
         name: client.name,
         ltcGrade: client.장기요양Grade,
-        // 담당 ∪ 팀 — rules·by-clients와 같은 술어. 정의가 갈리면 이름이 새거나 내 대상자가 가려진다.
-        visible: isAdmin || staffCanViewClient(user, client),
+        // 활성 대상자의 담당 ∪ 팀 — rules(`clients` read)·by-clients와 같은 판정. 정의가 갈리면 이름이 새거나
+        // 내 대상자가 가려진다. 지운 대상자는 assignedStaffIds·team이 남아 담당 술어만 보면 이전 담당·팀
+        // 사회복지사에게 실명과 금액이 나갔다(B5-012) — rules처럼 isActive를 먼저 본다.
+        visible: isAdmin || (client.isActive === true && staffCanViewClient(user, client)),
       });
     }
 

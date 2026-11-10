@@ -62,7 +62,8 @@ service cloud.firestore {
 
     // 담당·팀 판정은 **활성 대상자**에게만 성립한다. 대상자를 지워도(soft-delete) assignedStaffIds가
     // 남아, 예전에는 이전 담당자가 그 대상자의 근무·할 일·패턴을 계속 읽었다(B5-012). 같은 get을
-    // 다시 쓰므로(경로별 캐시) 호출 수는 그대로다. 판정은 서버(`by-clients`의 `isActive !== true`)와 같다.
+    // 다시 쓰므로(경로별 캐시) 호출 수는 그대로다. 서버도 같은 판정을 한다 — `by-clients`·`worker-summary`는
+    // 대상자 문서의 `isActive === true`를, 현황 이월(`readStaffVisibleClientIds`)은 쿼리의 `isActive == true`를 본다.
     function assignedToClient(clientId) {
       return signedIn()
         && clientDataIfReadable(clientId) != null

@@ -26,6 +26,9 @@ export function getViewableClients(user: AppUser | null, clients: Client[]): Cli
  *
  * rules(`clients` read)와 같은 술어다. 서버 라우트와 클라이언트가 이 하나를 같이 봐야
  * "규칙은 허용하는데 화면이 안 불러오는" 어긋남이 안 생긴다.
+ * ⚠️ rules는 이 술어 **앞에** `isActive == true`를 본다(지운 대상자는 admin만, B5-012). 이 함수는 활성
+ * 여부를 보지 않으므로, 대상자 문서를 직접 읽는 서버 경로는 `isActive === true`를 먼저 확인한다
+ * (`by-clients`·`worker-summary`). 화면은 활성 대상자만 구독하므로 따로 볼 필요가 없다.
  * ⚠️ 쓰기는 별개다 — 항상 담당 대상자로 제한한다(`assertStaffCanMutateClient`).
  */
 export function staffCanViewClient(

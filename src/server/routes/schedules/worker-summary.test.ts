@@ -58,8 +58,8 @@ describe("worker-summary route", () => {
       schedule({ id: "ctx", date: "2026-08-31" }), // 캐시의 앞뒤 하루 문맥은 집계하지 않는다
     ]);
     mocks.getAll.mockResolvedValue([
-      clientSnap("c-team", { name: "팀대상자", team: "1팀" }),
-      clientSnap("c-other", { name: "남의대상자", team: "2팀" }),
+      clientSnap("c-team", { name: "팀대상자", team: "1팀", isActive: true }),
+      clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true }),
     ]);
   });
 
@@ -82,9 +82,27 @@ describe("worker-summary route", () => {
     expect(body.clients.map((row: { name: string }) => row.name)).toEqual(["팀대상자", "남의대상자"]);
   });
 
+  it("지운 대상자는 담당·팀이 남아 있어도 이전 담당 사회복지사에게 익명으로 돌려준다(B5-012)", async () => {
+    // soft-delete는 assignedStaffIds·team을 지우지 않는다. rules는 비활성 대상자를 admin에게만 보여 주므로
+    // 여기서도 실명이 나가면 안 된다 — 담당 술어만 보던 때는 "팀대상자"가 그대로 나갔다.
+    mocks.getAll.mockResolvedValue([
+      clientSnap("c-team", { name: "팀대상자", team: "1팀", assignedStaffIds: ["staff1"], isActive: false }),
+      clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true }),
+    ]);
+    const body = await (await GET(request())).json();
+    expect(body.clients.map((row: { name: string }) => row.name)).toEqual(["다른 팀 대상자 A", "다른 팀 대상자 B"]);
+    expect(JSON.stringify(body)).not.toContain("팀대상자");
+    expect(JSON.stringify(body)).not.toContain("c-team");
+
+    // 관리자는 rules에서도 지운 대상자를 읽는다(복구 화면) — 이름을 그대로 본다.
+    mocks.user.mockResolvedValue({ uid: "admin1", name: "관리자", role: "admin", roles: ["admin"], teams: [] });
+    const adminBody = await (await GET(request())).json();
+    expect(adminBody.clients.map((row: { name: string }) => row.name)).toEqual(["팀대상자", "남의대상자"]);
+  });
+
   it("요양급여 근무가 있으면 그 해 단가와 그 달 공휴일로 금액을 계산한다", async () => {
     mocks.workerMonth.mockResolvedValue([schedule({ clientId: "c-other", service: "방문요양", hours: 2 })]);
-    mocks.getAll.mockResolvedValue([clientSnap("c-other", { name: "남의대상자", team: "2팀", 장기요양Grade: "3등급" })]);
+    mocks.getAll.mockResolvedValue([clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true, 장기요양Grade: "3등급" })]);
     mocks.unitPrices.mockResolvedValue({ docs: [{ id: "p1", data: () => ({ year: 2026, service: "방문요양", grade: "3등급", minMinutes: 120, maxMinutes: 150, basePrice: 40000 }) }] });
     mocks.holidays.mockResolvedValue({ docs: [] });
     const body = await (await GET(request())).json();
