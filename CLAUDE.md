@@ -53,8 +53,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-09): lint · tsc · vitest **182 files / 1627 tests** · build · diff check, 에뮬레이터
-test:rules **45** · test:e2e:emulator **20**(로컬) · test:integration **35**(2026-11-03 로컬, 이후 CI).
+최신 검증(2026-11-10): lint · tsc · vitest **195 files / 1721 tests** · build · diff check, 에뮬레이터
+test:rules **56** · test:integration **35** · test:e2e:emulator **20**까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
@@ -127,11 +127,11 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시). monthly-usage(현황 이월)는 admin·staff만 — 서버와 달력(`useCalendarData`)이 같은 술어 `canEditScheduling`을 쓴다. 이력을 받지 않는 계정의 현황은 이월 없이 이번 달 배정만 보인다(A3-003) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
-| `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명 — 브라우저가 30명씩 나눠 보낸다) |
-| `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명) |
+| `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명 — 브라우저가 30명씩 나눠 보낸다). 주거코치에게는 메모·대상자 이름·작성 기록을 뺀 축소본(`toCoachViewSchedule`) |
+| `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명). id는 문서 id 규칙·128자(`isValidEntityId`)가 아니면 400, 인력 디렉터리 밖 id는 빼서 캐시 문서를 만들지 않는다(`knownWorkerIds` — worker-summary도 같다) |
 | `/api/schedules/worker-summary` | 지원인력 1명·1달의 대상자 → 서비스별 실근무·가산·장기요양 금액. **담당·팀 밖 대상자는 이름·id·등급 없이** "다른 팀 대상자 A"로 (admin·staff) |
-| `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건 (주거코치의 유일한 대상자 경로) |
-| `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성) |
+| `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건, **2글자 이상**·사용자별 10분 60회 (주거코치의 유일한 대상자 경로) |
+| `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성, 사용자별 1시간 5회). admin이 아닌 화면의 인력 목록은 users 폴백 없이 이것에 기댄다 |
 | `/api/signup` | 자가 회원가입 (무인증). 하루(24시간 창) 100건 → 승인 대기 30건 → IP 분당 5건 → 전역 분당 30건 순으로 막는다. IP는 플랫폼 헤더(`x-vercel-forwarded-for`→`x-real-ip`, IPv6 /64)만 쓰고 클라이언트 `X-Forwarded-For`는 읽지 않는다 |
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount`로만 판정(아래) |
 | `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
@@ -143,6 +143,12 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 비밀번호를 재설정해 관리자 권한을 얻을 수 있었다(A3-001). `/api/admin/reset-password`·`PATCH /api/admin/users/[uid]`(소속·메모)·
 홈 '담당 지원인력' 카드가 이 하나를 쓴다. 재설정은 성공 뒤 `revokeRefreshTokens`로 세션 갱신을 끊는다(실패는 기록만 —
 이미 발급된 ID 토큰은 `checkRevoked`를 쓰지 않아 최대 1시간 유효하다).
+
+⚠️ **임시 비밀번호(`mustChangePassword`) 계정은 서버가 403 `must-change-password`로 막는다** — 예외는 `/api/account/password`뿐.
+비밀번호 변경은 로그인 10분 이내만(`domain/access/recentLogin.ts`, 아니면 403 `recent-login-required`). 토큰 폐기 확인(`checkRevoked`)은
+`/api/account/password`·`/api/admin/*`만 — 요청마다 Auth 호출 1회. 변경 화면은 바꾼 뒤 새 비밀번호로 다시 로그인한다.
+**오류 응답은 코드만 싣는다** — `apiErrorResponse`는 kebab-case 코드가 아닌 메시지를 `Internal server error`로 바꾸고 상세는 서버 로그에
+남긴다. 새 오류는 코드로 던진다. 본문은 JSON 객체만 받는다(`readJsonBody` → `invalid-json` 400).
 
 **근무 저장 트랜잭션**은 이 저장소에서 가장 복잡한 경로입니다 — 읽기 순서·조회 범위·
 재배분·캐시 무효화가 얽혀 있고 과거 버그 4건이 전부 여기서 나왔습니다.
@@ -190,11 +196,18 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
   `unitPrices`·`staffAttendance`·`auditLogs`·`scheduleScenarios`의 직접 쓰기는 차단하거나
   서버 경계로 제한합니다.
 - 대상자 CRUD·한도 수정은 `/api/clients`로만. staff는 담당 대상자의 서비스 설정 필드만 수정 가능.
-- `users` list는 활성 worker/coach 디렉터리 조회로 축소.
+- `users`는 **본인·admin만** 읽는다(get·list — 본인 get은 비활성이어도 열린다). staff·coach의 인력 목록은 `directories/workers` 1건뿐이고
+  `subscribeWorkers`의 users 폴백은 admin 화면만 켠다(`{ usersFallback }`). ⚠️ `!roles.hasAny([...])` 같은 부정 조건으로는 목록을
+  좁힐 수 없다 — 목록은 쿼리 조건으로 판정돼 겸직 관리자 문서가 그대로 나왔다(B5-003).
+- ⚠️ **지운(비활성) 대상자는 admin만 읽는다** — `clients` 읽기와 `assignedToClient`·`clientTeamVisible`이 대상자 `isActive == true`를
+  본다(근무·할 일·패턴·신호도 함께 닫힌다, get() 수는 그대로). staff·worker의 clients 목록 조회는 `isActive == true`를 함께 건다.
+  대상자 문서를 직접 읽는 서버 경로(by-clients·worker-summary·현황 이월 범위)도 `isActive`를 본다(B5-012).
+- 알고 남긴 노출(업무 결정 대기): worker는 담당 대상자 문서를 전 필드(등급·월 금액·바우처)째, 담당 대상자의 할 일을
+  내용째 읽는다(B5-011·B5-013). rules 테스트가 현재 동작을 고정한다.
 - `scheduleScenarios` 읽기는 **admin이거나 `ownerId == uid`**일 때만.
 - ⚠️ **주거코치(coach)는 `clients`·`schedules`·`todos`에 접근할 수 없습니다** — `get`도
   `list`도 안 됩니다. 규칙은 "검색으로 찾았는지"를 판단할 수 없으므로, "검색으로만 열람"은
-  **열거를 막고 서버 경계(`/api/clients/search`·`/api/schedules/by-clients`)를 거치게**
+  **대량 열거를 어렵게 하고(2글자·호출 한도 — 부분일치라 완전히 막지는 못한다) 서버 경계(`/api/clients/search`·`/api/schedules/by-clients`)를 거치게**
   하는 방식으로 강제합니다. 단건 `get`까지 막는 이유는 검색이 준 id로 대상자 문서를 통째로
   읽으면 바우처·장기요양 금액이 노출되기 때문입니다. coach가 유지하는 것은
   `houseCoachShifts`·`directories/workers`·`holidayIndex`·`settings/houseCoachConfig` 등
@@ -209,7 +222,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
   파생 요약을 추가할 때는 **문서마다 읽기 범위를 명시**하세요.
 - ⚠️ Firestore는 목록 쿼리에서 **한 문서라도** 규칙에 걸리면 쿼리 전체를 거부합니다.
   staff용 조회에는 반드시 권한 스코프(`getValidationClientScope`)를 겁니다.
-- 테스트: `tests/firestore/firestore.rules.test.ts` (45 tests).
+- 테스트: `tests/firestore/firestore.rules.test.ts` (56 tests).
 
 ## 데이터 모델 요약
 
@@ -346,7 +359,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - `npm run smoke:http` — Next dev server를 임시 포트에 띄워 주요 라우트 HTML 렌더를 확인.
   더미 public Firebase env를 쓰므로 인증·저장 검증은 아닙니다.
 - `npm run smoke:remote` — `SMOKE_BASE_URL`/`VERCEL_PREVIEW_URL`이 있으면 원격 라우트 확인.
-- `npm run smoke:remote:roles` — 역할별 API 권한 smoke. Firebase API key와 역할별 테스트 계정 env 필요.
+- `npm run smoke:remote:roles` — 역할별 API 권한 smoke. Firebase API key와 역할별 테스트 계정 env 필요(계정은 임시 비밀번호를 바꾼 상태여야 한다 — 아니면 403 `must-change-password`).
 - `npm run smoke:vercel-readiness[:strict]` — 배포 직전 env·파일 점검(strict는 누락을 실패 처리).
 - `npm run backup:export -- --yes` — 전 컬렉션 JSONL 덤프(Spark 요금제에서도 동작). 읽기 수 = 전체 문서 수라
   `--yes` 없이는 예상치만 보여주고 멈춘다. 마이그레이션·백필도 같은 가드(`confirmEstimatedReads`)가 있고
@@ -369,8 +382,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **`GEMINI_API_KEY`는 선택**입니다. 없으면 AI 근무표 조정·근무 불가 해석 입력창이 숨겨질 뿐,
   근무표 자동 생성은 그대로 동작합니다. ⚠️ `NEXT_PUBLIC_` 접두사를 붙이면 브라우저 번들로
   새어 나갑니다 — 서버 전용으로만 두세요.
-- **브라우저 캐시는 기본 영속(IndexedDB)이고 로그아웃해도 지우지 않는다** — 읽기 예산 때문에 고른 기본값이다
-  (Firestore 캐시와 달력 대상자-월 캐시 둘 다). **공유 PC가 있는 배포**는 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0`
+- **브라우저 캐시는 기본 영속(IndexedDB)이다** — 읽기 예산 때문에 고른 기본값이다. Firestore 캐시는 로그아웃해도 지우지 않는다.
+  달력 대상자-월 캐시는 로그아웃·비활성 로그아웃 때 그 사람(uid) 항목을 늘 지우고, 24시간 지난 항목은 읽기·쓰기 때 지운다(A4-006). **공유 PC가 있는 배포**는 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0`
   (`0`일 때만 메모리 — 두 캐시를 IndexedDB에 쓰지 않는 쪽은 이 값)과 `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`(`1`일 때만, 영속 캐시가
   켜져 있으면 로그아웃 때 두 IndexedDB를 비움)을 설정하고 다시 빌드한다. `=0`으로 바꿔도 그 전에 PC에 남은
   IndexedDB는 앱이 지우지 않고, 이월 요약 sessionStorage(`historical-…`)는 두 변수와 무관하게 로그아웃 뒤에도
