@@ -1,0 +1,115 @@
+// src/domain/schedule/bulkOperationCost.test.ts
+// 일괄 작업 예상 건수의 식을 고정한다 — 청크 수·쓰기 항목은 routes/schedules.ts POST 그대로여야 한다(B4-002).
+import { describe, expect, it } from "vitest";
+import { MAX_SCHEDULE_BATCH_SIZE, MAX_SCHEDULE_TRANSACTION_WRITES } from "@/domain/schedule/scheduleMutation";
+import {
+  WIDE_AXIS_CLIENT_RATIO,
+  axisQueryReads,
+  clientMonthCacheMissReads,
+  estimateBulkSaveCost,
+  estimateBulkValidationReads,
+  prefersWholeRange,
+  queryReads,
+} from "./bulkOperationCost";
+
+const base = {
+  kind: "monthCopy" as const,
+  scoped: false,
+  workers: 10,
+  visibleClients: 100,
+  perClientMonth: 30,
+  daysInMonth: 30,
+};
+
+describe("쿼리 과금", () => {
+  it("0건 쿼리도 1읽기, `in` 청크 10개마다 쿼리 1건", () => {
+    expect(queryReads(0)).toBe(1);
+    expect(queryReads(12.4)).toBe(12);
+    expect(axisQueryReads(0, 0)).toBe(0);
+    expect(axisQueryReads(25, 0)).toBe(3);
+    expect(axisQueryReads(25, 400)).toBe(400);
+  });
+});
+
+describe("estimateBulkValidationReads", () => {
+  it("관리자는 대상자가 활성의 40% 미만이면 두 축을, 이상이면 월 범위 1회를 읽는다(prefersWholeRange와 같은 경계)", () => {
+    const below = Math.ceil(100 * WIDE_AXIS_CLIENT_RATIO) - 1;
+    const atBoundary = Math.ceil(100 * WIDE_AXIS_CLIENT_RATIO);
+    expect(prefersWholeRange({ clientIds: Array.from({ length: below }, (_, i) => `c${i}`), totalClients: 100 })).toBe(false);
+    expect(prefersWholeRange({ clientIds: Array.from({ length: atBoundary }, (_, i) => `c${i}`), totalClients: 100 })).toBe(true);
+
+    const axes = estimateBulkValidationReads({ ...base, clients: below });
+    const whole = estimateBulkValidationReads({ ...base, clients: atBoundary });
+    // 축: 대상자 39명 × 30 × 32/30 + 근무자 10명 × 30 × 32/30 = 1,248 + 320
+    expect(axes.validation).toBe(1248 + 320);
+    // 범위: 활성 100명 × 30 × 32/30 — 고른 대상자 수와 무관하다.
+    expect(whole.validation).toBe(3200);
+    // 원본(지난달)은 고른 대상자만, 앞뒤 여유 없이.
+    expect(whole.source).toBe(atBoundary * 30);
+  });
+
+  it("사회복지사는 고른 대상자와 무관하게 검증 스코프 전체의 월 범위를 읽는다(근무자 축 없음)", () => {
+    const one = estimateBulkValidationReads({ ...base, scoped: true, clients: 1, visibleClients: 20 });
+    const many = estimateBulkValidationReads({ ...base, scoped: true, clients: 15, visibleClients: 20 });
+    expect(one.validation).toBe(many.validation);
+    expect(one.validation).toBe(640);
+  });
+
+  it("패턴 적용은 원본을 읽지 않고, 이달 채우기는 검증 조회가 없다 — 둘 다 단가표를 읽는다", () => {
+    const pattern = estimateBulkValidationReads({ ...base, kind: "patternApply", clients: 5, unitPriceDocs: 40 });
+    expect(pattern.source).toBe(0);
+    expect(pattern.reference).toBe(40);
+    const fill = estimateBulkValidationReads({ ...base, kind: "voucherFill", clients: 5, unitPriceDocs: 40 });
+    expect(fill).toMatchObject({ source: 0, validation: 0, total: 40 });
+    // 돌봄코치 연간 — 대상자마다 쿼리 1건.
+    const care = estimateBulkValidationReads({ ...base, clients: 5, careCoachClients: 3, careCoachAnnualPerClient: 0 });
+    expect(care.reference).toBe(3);
+  });
+});
+
+describe("estimateBulkSaveCost", () => {
+  it("근무가 없으면 요청도 없다", () => {
+    expect(estimateBulkSaveCost({ items: 0, clients: 0, workers: 0, daysInMonth: 30 }))
+      .toEqual({ chunks: 0, reads: 0, writes: 0, deletes: 0, overWriteCapChunks: 0 });
+  });
+
+  it("150건마다 독립 요청 — 151건이면 청크 2", () => {
+    expect(estimateBulkSaveCost({ items: MAX_SCHEDULE_BATCH_SIZE, clients: 5, workers: 5, daysInMonth: 30 }).chunks).toBe(1);
+    expect(estimateBulkSaveCost({ items: MAX_SCHEDULE_BATCH_SIZE + 1, clients: 5, workers: 5, daysInMonth: 30 }).chunks).toBe(2);
+  });
+
+  it("대상자 1명 한 달(30건) — 쓰기는 근무 2/건 + 게이트·신호·레이트리밋, 락은 일수 + 자정 넘김 1", () => {
+    const cost = estimateBulkSaveCost({ items: 30, clients: 1, workers: 1, daysInMonth: 30 });
+    // 근무 30 × 2 + 조직 월 1 + 근무자 월 1 + 대상자 월 1 + 신호 1 + 레이트리밋 1
+    expect(cost.writes).toBe(60 + 5);
+    expect(cost.deletes).toBe(31);
+    // 고정 4 + 대상자·근무자 문서 2 + 락 31 + 빈 두 축 2 + 빈 코치 쿼리 1
+    expect(cost.reads).toBe(4 + 2 + 31 + 2 + 1);
+  });
+
+  it("앞 청크가 막 저장한 근무가 다음 청크의 창(앞 2일)에 들어 두 축에서 읽힌다", () => {
+    // 300건 = 하루 10건, 청크마다 15일 구간. 청크 1: 고정 4 + 대상자·근무자 10·10 + 락 16 + 빈 두 축 2 + 코치 1 = 43.
+    // 청크 2는 앞 청크의 마지막 2일(20건)을 대상자 축·근무자 축에서 한 번씩 더 읽는다: 43 − 2 + 40 = 81.
+    const two = estimateBulkSaveCost({ items: 300, clients: 10, workers: 10, daysInMonth: 30 });
+    expect(two.reads).toBe(43 + 81);
+  });
+
+  it("날짜순 청크에 대상자가 많으면 트랜잭션 쓰기 상한(480)을 넘는 청크로 센다 — 대상자를 나눠야 한다", () => {
+    // 센터 전체 한 달(6,000건 · 대상자 130 · 인력 120)은 청크마다 대상자 ≈89명이라 근무 300 + 게이트·신호 ≈264.
+    const whole = estimateBulkSaveCost({ items: 6000, clients: 130, workers: 120, daysInMonth: 30 });
+    expect(whole.chunks).toBe(40);
+    expect(whole.overWriteCapChunks).toBe(40);
+    expect(whole.writes).toBeGreaterThan(20_000);
+    // 30명 묶음(≈1,380건)은 청크마다 대상자 ≈30명이라 상한 안이다.
+    const group = estimateBulkSaveCost({ items: 1380, clients: 30, workers: 30, daysInMonth: 30 });
+    expect(group.overWriteCapChunks).toBe(0);
+    expect(MAX_SCHEDULE_TRANSACTION_WRITES).toBe(480);
+  });
+});
+
+describe("clientMonthCacheMissReads", () => {
+  it("게이트 3 + 캐시 1 + 그 대상자의 월 ±1일 근무", () => {
+    expect(clientMonthCacheMissReads(30, 30)).toBe(4 + 32);
+    expect(clientMonthCacheMissReads(0, 30)).toBe(5);
+  });
+});

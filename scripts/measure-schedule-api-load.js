@@ -15,13 +15,15 @@
  *  4. 근무가 가장 많은 `--sample`명(기본 20)씩, 5일 표본 구간마다 그 구간의 첫 근무 1건을 읽어(근무자·대상자·날짜만)
  *     그 근무를 저장할 때의 근무자 축·대상자 축 창을 함께 센다.
  * 측정 자체의 읽기는 시작할 때 예상 상한을 출력한다(인력 150·대상자 130·겸직 4·표본 20이면 ≈1,400).
+ * 그 합이 `measurement-guard.js`의 상한(2,500 — 무료 한도의 5%)을 넘으면 `--yes` 없이는 표본을 세지 않고 멈춘다(A7-014).
  *
  * 사용:
- *   node scripts/measure-schedule-api-load.js --year=2026 --month=6 [--sample=20]
+ *   node scripts/measure-schedule-api-load.js --year=2026 --month=6 [--sample=20] [--yes]
  */
 
 const admin = require("firebase-admin");
 const core = require("./schedule-api-load-core.js");
+const { evaluateMeasurementReads, formatMeasurementPlan, measurementConfirmationError } = require("./measurement-guard.js");
 
 function buildCredential() {
   const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
@@ -80,7 +82,7 @@ async function main() {
   const sampleSize = Number(getArg("sample", String(core.DEFAULT_SAMPLE_SIZE)));
   if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12
     || !Number.isInteger(sampleSize) || sampleSize < 1 || sampleSize > 200) {
-    throw new Error("Usage: node scripts/measure-schedule-api-load.js --year=2026 --month=6 [--sample=20]");
+    throw new Error("Usage: node scripts/measure-schedule-api-load.js --year=2026 --month=6 [--sample=20] [--yes]");
   }
 
   admin.initializeApp({
@@ -105,13 +107,24 @@ async function main() {
   const annualRange = core.careCoachAnnualRange(year);
   console.log(`측정: ${year}-${month} 근무 저장 1건 (창 ±${core.SAVE_PATH_DATE_PADDING}일, 표본 구간 시작 ${sampleDates.join(", ")})`);
   console.log(`대상: 지원인력 ${workerIds.length}명(겸직 코치 ${dualRoleIds.size}) · 대상자 ${clientIds.length}명 · 표본 축마다 ${sampleSize}`);
-  console.log(`이 측정의 예상 읽기(상한): ≈${core.estimateMeasurementReads({
-    workerCount: workerIds.length,
-    clientCount: clientIds.length,
-    dualRoleCount: dualRoleIds.size,
-    sampleSize,
-    sampleDateCount: sampleDates.length,
-  })} (count() 1회 = 1읽기)`);
+  // 읽기 가드(A7-014) — 표본 조회를 시작하기 **전에** 이 측정의 읽기를 보여주고, 상한을 넘으면 `--yes`를 요구한다.
+  // count()와 표본마다 근무 1건(필드 3개)뿐이라 평소 규모(≈1,400)는 확인 없이 돈다 — release:verify가 `--yes` 없이 부른다.
+  const guardSteps = [
+    { label: "디렉터리 요약 2건(이미 읽음)", reads: 2 },
+    {
+      label: "count() 집계 + 표본 저장마다 근무 1건",
+      reads: core.estimateMeasurementReads({
+        workerCount: workerIds.length,
+        clientCount: clientIds.length,
+        dualRoleCount: dualRoleIds.size,
+        sampleSize,
+        sampleDateCount: sampleDates.length,
+      }) - 2,
+    },
+  ];
+  const guard = evaluateMeasurementReads({ steps: guardSteps });
+  formatMeasurementPlan(guardSteps, guard).forEach((text) => console.log(text));
+  if (!guard.proceed) throw measurementConfirmationError(guard);
 
   // 2·3단계 — 모집단 분포와 표본 선택. 인덱스는 저장 경로와 같은 (workerId|clientId, date)·(clientId, service, date)다.
   const inScope = (query) => query.where("date", ">=", scope.start).where("date", "<=", scope.end);

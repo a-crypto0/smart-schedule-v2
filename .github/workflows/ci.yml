@@ -34,6 +34,10 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      # 라우트별 First Load JS 예산(scripts/bundle-budget.json) — 정적 import 하나가 전 라우트를 키워도 알 수 있게.
+      # 방금 빌드한 .next 매니페스트만 읽는다(수 초).
+      - name: Bundle budget
+        run: npm run check:bundle-budget
       - name: Whitespace check
         run: git diff --check
 

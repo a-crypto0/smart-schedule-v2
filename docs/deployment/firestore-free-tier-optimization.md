@@ -15,11 +15,14 @@ Spark 무료 한도(자격 DB 1개 기준): **읽기 50,000/일, 쓰기 20,000/�
 ### 근거가 확인된 부분 (코드/문서 직접 확인)
 - 로컬 게이트가 실제 존재·통과 가능: `lint`, `npm test`(31 files/144 tests), `test:rules`(23 tests), `build`, `audit --audit-level=high`, `git diff --check`, `smoke:http`. 증거는 `docs/deployment/firebase-vercel-release.md`(2026-06-19)에 기록됨.
 - 릴리스 게이트 오케스트레이터 `scripts/release-verify.js`가 13개 체크를 순차 실행(로컬 + strict readiness + roles dry-run + check:roles + measure:schedule-api + remote role/e2e/a11y).
+  (2026-11-09 이후 **12단계** — 레거시 마이그레이션 dry-run을 뺐다. 지금 목록은 `scripts/release-verify-core.js`.)
 - "blocked" 항목의 사유가 정확함: 역할 테스트 계정 env 부재, `vercel env pull`의 sensitive 값 마스킹, `SETUP_BOOTSTRAP_SECRET_ROTATED` 미설정.
 
 ### 바로잡을 점 / 누락
 1. **"blocked = 검증 불가"는 과한 표현.** 보안상 로컬에서 막히도록 설계됐을 뿐, 방법이 있으면 검증 가능하다(2장). 직전 세션은 `vercel env pull`만 시도해 마스킹에 막혔다.
 2. **기존 무료한도 게이트(`measure:schedule-api`)는 필요하지만 불충분.** 이 스크립트는 `/api/schedules` *변경 시 중복검사 읽기 범위*(월±1일 schedules + houseCoachShifts + 대상자 연간 돌봄코치)만 측정하고 단일 수치를 35k로 게이트한다. **여러 사용자가 무거운 패널을 여는 곱셈(viewer × 월 이동)** 은 모델링하지 않는다 → 게이트는 통과하면서도 실제 일일 읽기는 한도에 근접/초과할 수 있다.
+   (지금은 다르다 — `measure:schedule-api`는 저장 1건 단위 P95·최악을 count() 표본으로 재고(2026-11-09), 일일 총합은
+   `measure:read-budget`이 읽기·쓰기·삭제 세 축으로 모델링한다. 아래 "7차" 절.)
 3. 이 클론에서는 라이브 Vercel deployment 상태·원격 smoke 결과·실측 Firestore Usage를 **재확인할 수 없다**. 1·2장은 코드·문서 기반 검토 + 검증 절차 제공이다.
 
 ---
@@ -563,3 +566,61 @@ rules를 늦게 배포해도 화면은 동작한다 — 신호 구독이 거부�
 
 5차 모델(세션 2회 기준 ≈27,500)에도 불구하고 한도를 넘었다. 모델 밖 경로의 전수 조사와
 단계별 대책은 `docs/firestore-read-reduction-plan-2026-10-15.md`에 있다.
+
+---
+
+## 7차 — 측정 모델·쓰기 예산·번들 예산 (2026-11-10, 수정 로드맵 2-9)
+
+> 종합분석 B4-002 · B4-003 · A7-014 · B4 §8 2-f. 모델을 코드와 맞춘 날은 출력 첫 줄과
+> `scripts/lib/readBudgetModel.ts`의 `MODEL_UPDATED_AT`에 있다. 세션 구성·저장 경로를 바꾸면 함께 고친다.
+
+### 바뀐 것
+
+- `measure:read-budget`(이제 `tsx scripts/measure-read-budget.ts`)이 **읽기·쓰기·삭제**를 함께 센다. Spark는 삭제를
+  쓰기와 따로 센다(20,000/일) — 날짜 락 delete가 여기에 든다. 게이트는 **평균일**만(경보 70% · 실패 100%), 월초 피크일은 출력만 한다.
+- 세션 항목을 2순위 단계 1~6에 맞췄다 — 관리자 홈 대상자 요약 1건(A6-084), 가입 대기 앞 4명(A6-022), 관리 개요 집계(A6-052),
+  사회복지사의 users 구독 없음(A6-008), 지원인력은 `/api/clients/mine` 요약(B5-011), 현황 이월 히트 = 2 × 월 + 3.
+  운영 데이터 없이 고른 값은 출력에 "(추정)"이 붙고 전부 인자로 바꿀 수 있다(출력의 "가정" 절).
+- 저장 1건 = 브라우저 검증 + 서버 트랜잭션 + 저장자 달력 재요청(대상자-월 미스) + 같은 대상자를 보던 사람의 재요청(히트).
+  서버 몫은 `measure:schedule-api` 모델(`singleSaveReads`)로 계산하고 실측 p95를 `--save-server-reads`로 넣을 수 있다.
+  예전 "근무 1건당 30 × 월 근무/20"을 대체한다.
+- 일괄 작업(지난달 복사·패턴 적용·이달 채우기)은 화면 안내용 `src/domain/schedule/bulkOperationCost.ts`와 같은 식이다.
+  패널 검증 조회의 추정은 서비스가 실제로 내는 조회 대비 ±20% 안임을 단위 테스트가 고정한다(`bulkOperationCost.reads.test.ts`).
+  화면에 "예상 읽기 N · 쓰기 M건"을 띄우는 것은 아직 하지 않았다(후속).
+- **측정 자체의 읽기 가드**(A7-014): 1단계 count() ≈15건 + 디렉터리 2건으로 규모를 안 뒤 2단계 예상을 먼저 출력하고, 문서를 받는
+  `--detail`(담당 분포)이 있거나 합이 2,500(한도의 5%)을 넘으면 `--yes` 없이는 멈춘다(`scripts/measurement-guard.js`).
+  예전 1회 ≈7,000~9,000건 → 목표 규모 ≈400건. `measure:schedule-api`도 같은 상한을 쓴다 — 평소 ≈1,400이라 release:verify는 그대로 돈다.
+- **번들 예산**: CI static job이 빌드 직후 `npm run check:bundle-budget`을 돌린다. 라우트별 First Load JS(Next 빌드 표와 같은 값)를
+  `scripts/bundle-budget.json`(2026-11-10 빌드 + 10%)과 대조한다. 일부러 키웠으면 `node scripts/check-bundle-budget.js --suggest`로 다시 잡는다.
+
+### 모델 결과 (목표 규모 — 실측 아님)
+
+admin 5 · staff 20 · worker 150 · coach 3, 활성 대상자 150 · 그 달 ±1일 근무 6,200 · 세션 2회/일 · 단건 저장 60건/일:
+
+| | 읽기 | 쓰기 | 삭제 |
+| --- | ---: | ---: | ---: |
+| 평균일(게이트) | ≈33,900 (68%) | ≈1,000 (5%) | ≈70 |
+| 월초 피크일(전 대상자를 30명 묶음 5개로 + 가입 일일 상한) | ≈66,900 (134%) | ≈17,000 (85%) | ≈270 |
+
+- 세션 1회: admin ≈660 · staff ≈240 · worker ≈25 · coach ≈280. 단건 저장: staff 읽기 ≈140 · admin ≈90, 쓰기 8, 삭제 1.
+- 평균일이 경보선(35,000) 바로 아래다. 예전 "지금 한도의 절반"은 보수 추정·평균일 기준이었다(B4-003).
+- 피크일은 읽기 한도를 넘는다 — 월초 한 달치 일괄 입력은 이틀에 나눈다.
+
+### 새로 드러난 것 — 일괄 청크의 쓰기 상한
+
+날짜순 계획(지난달 복사·패턴 적용)은 150건 청크 하나에 여러 대상자가 섞인다. 청크의 트랜잭션 쓰기는 근무 300(문서 + 감사)에
+게이트·신호가 대상자·근무자마다 붙어, 한 청크에 대상자·근무자가 각 ≈60명을 넘으면(300 + 근무자 + 대상자 × 2 > 480) `MAX_SCHEDULE_TRANSACTION_WRITES`(480)를 넘어
+409 `schedule-batch-writes-exceeded`가 된다(코드 산술 추정 — 에뮬레이터로 확인하지 않았다). 전 대상자(≈130명)를 한 번에 복사하면
+첫 청크부터 거부될 수 있다. 피크일 모델의 묶음을 30명으로 둔 이유이고, `estimateBulkSaveCost().overWriteCapChunks`가 이를 센다.
+
+### 운영자 1회 확인(추정 대조)
+
+1. 태평양 자정 직후 `npm run measure:schedule-api -- --year=2026 --month=11` → JSON_SUMMARY의 `estimates.general.p95`.
+2. `npm run measure:read-budget -- --save-server-reads=<그 p95>`(담당 분포까지 재려면 `--detail --yes`).
+3. 다음 날 관리 › 시스템 › 데이터의 "오늘 Firestore 읽기" 카드(Cloud Monitoring)와 평균일 모델을 비교한다. 차이가 크면 가정 인자
+   (`--saves-per-day`·`--bulk-per-day`·`--sessions` 등)를 운영 값으로 고치고 이 표를 다시 쓴다.
+
+### 모델 밖
+
+리스너 증폭(변경 이력 패널·관리자 홈 오늘 근무), 30분 넘은 재접속의 리스너 재과금, 트랜잭션 경합 재시도, 공휴일 수정 뒤 현황 이월
+재계산(요청당 2달 — 출력의 S1), 가입 상한 뒤 거부 요청의 읽기 1건씩. 경로별 계측기(B4 §8 2-a)가 들어오면 실측으로 바꾼다.
