@@ -14,21 +14,15 @@
 //
 // ⚠️ **캐시 미스는 `reportCaches`에 문서를 쓴다** — 그래서 받은 id를 그대로 쓰면 안 된다(B5-006).
 // 형식이 이상한 id(`a/b`·`a/b/c`·2000자)는 400으로 끊고, 인력 디렉터리에 없는 id(없는 사람·비활성·
-// 지원인력/주거코치가 아닌 계정·`vacant`)는 조용히 뺀다 — 화면이 고르는 인력은 늘 디렉터리 안이다.
+// 지원인력/주거코치가 아닌 계정·`vacant`)는 조용히 뺀다(`knownWorkerIds` — worker-summary와 같은 판정).
 // 비용: 디렉터리 1건(완전하지 않으면 users를 고른 인원만큼). 인력당 캐시 4건에 비하면 작다.
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
-import type { Firestore } from "@/server/firebase/firestore";
 import { getOrComputeWorkerMonthSchedules } from "@/server/cache/reportCache";
+import { knownWorkerIds } from "@/server/directory/knownWorkerIds";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
 import { isValidEntityId } from "@/domain/schedule/scheduleMutation";
-import {
-  DIRECTORIES_COLLECTION,
-  WORKER_DIRECTORY_DOC_ID,
-  isCompleteWorkerDirectory,
-  workerDirectoryEntryOf,
-} from "@/domain/access/workerDirectory";
 import type { Schedule, WorkerAxisShift } from "@/types";
 
 export const runtime = "nodejs";
@@ -64,22 +58,6 @@ function parseWorkerIds(searchParams: URLSearchParams): string[] {
   )];
   if (ids.length > MAX_WORKERS_PER_REQUEST || !ids.every(isValidEntityId)) throw new Error("invalid-report-params");
   return ids;
-}
-
-/**
- * 요청한 id 중 **인력 디렉터리에 있는 사람**(활성 지원인력·주거코치)만 남긴다. 화면이 고르는 목록
- * (`subscribeWorkers`)과 같은 정의다. 디렉터리가 완전하면 문서 1건으로 끝나고, 조각이거나 없으면
- * users 원본으로 같은 술어(`workerDirectoryEntryOf`)를 다시 판정한다.
- */
-async function knownWorkerIds(db: Firestore, requested: string[]): Promise<string[]> {
-  const directory = (await db.collection(DIRECTORIES_COLLECTION).doc(WORKER_DIRECTORY_DOC_ID).get()).data();
-  if (isCompleteWorkerDirectory(directory)) {
-    const entries = (directory?.entries ?? {}) as Record<string, unknown>;
-    return requested.filter((id) => Object.hasOwn(entries, id));
-  }
-  const snaps = await db.getAll(...requested.map((id) => db.collection("users").doc(id)));
-  const known = new Set(snaps.filter((snap) => workerDirectoryEntryOf(snap.data()) !== null).map((snap) => snap.id));
-  return requested.filter((id) => known.has(id));
 }
 
 export async function GET(request: NextRequest) {

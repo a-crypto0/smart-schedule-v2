@@ -1,6 +1,7 @@
 // src/features/settings/components/account/accountParts.tsx
 // AccountList에서 분리한 공용 상수 + 활성 토글 스위치(행·모달·목록이 공유).
 "use client";
+import { PASSWORD_MIN_LENGTH } from "@/domain/access/signup";
 import type { UserRole } from "@/types";
 
 export const ROLES: UserRole[] = ["admin", "staff", "coach", "worker"];
@@ -17,6 +18,24 @@ export const UPDATE_ERROR_LABELS: Record<string, string> = {
   "invalid-name": "이름이 올바르지 않습니다.",
   "invalid-roles": "역할을 1개 이상 선택해주세요.",
 };
+
+const CREATE_ERROR_LABELS: Record<string, string> = {
+  "login-id-taken": "이미 사용 중인 아이디입니다.",
+  "invalid-login-id": "아이디는 영문+숫자 3~20자여야 합니다.",
+  "invalid-password": `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다.`,
+  "invalid-name": "이름이 올바르지 않습니다.",
+  "invalid-roles": "역할을 1개 이상 선택해주세요.",
+  "rate-limit-exceeded": "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.",
+};
+
+/**
+ * 계정 추가 실패 → 토스트 문구. 서버는 오류 코드(또는 원문을 지운 "Internal server error")만 보내므로
+ * 그대로 띄우면 영문 코드가 보인다 — 아는 코드는 우리말로, 나머지는 일반 문구로 바꾼다.
+ */
+export function accountCreateErrorMessage(error: unknown): string {
+  const code = error instanceof Error ? error.message : "";
+  return CREATE_ERROR_LABELS[code] ?? "계정을 만들지 못했습니다. 잠시 후 다시 시도해주세요.";
+}
 
 /** 활성/비활성 토글 스위치 — 켜짐(초록)=활성. */
 export function ActiveSwitch({ checked, onToggle }: { checked: boolean; onToggle: () => void }) {

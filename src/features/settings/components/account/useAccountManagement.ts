@@ -17,7 +17,7 @@ import {
   updateAccount,
 } from "@/services/settings.service";
 import type { AppUser, Client, UserRole } from "@/types";
-import { UPDATE_ERROR_LABELS } from "@/features/settings/components/account/accountParts";
+import { UPDATE_ERROR_LABELS, accountCreateErrorMessage } from "@/features/settings/components/account/accountParts";
 
 export const ACCOUNT_PAGE_SIZE = LIST_PAGE_SIZE;
 
@@ -100,7 +100,7 @@ export function useAccountManagement() {
       setShowAddForm(false);
       toast.success("계정이 생성됐습니다.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "오류 발생");
+      toast.error(accountCreateErrorMessage(error));
     } finally {
       setAdding(false);
     }

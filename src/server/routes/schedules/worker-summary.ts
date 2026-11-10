@@ -7,16 +7,21 @@
 // 담당·팀 밖 대상자는 **이름·id 없이** 익명 라벨로만 내보낸다. 장기요양 금액은 대상자 등급이
 // 있어야 계산되는데 등급을 내보내지 않으려고 금액까지 서버에서 계산한다.
 //
-// 읽기: 인력 월 캐시(by-workers와 공유) + 대상자 문서(그 달 대상자 수만큼) + 요양급여 근무가
-// 있을 때만 그 해 단가·그 달 공휴일. 버튼을 눌렀을 때만 부르는 경로다.
+// 읽기: 인력 디렉터리 1건 + 인력 월 캐시(by-workers와 공유) + 대상자 문서(그 달 대상자 수만큼) +
+// 요양급여 근무가 있을 때만 그 해 단가·그 달 공휴일. 버튼을 눌렀을 때만 부르는 경로다.
+//
+// ⚠️ 인력 월 캐시는 미스 때 `reportCaches`에 문서를 쓴다 — by-workers와 같이 id 형식(`isValidEntityId`,
+// 아니면 400)과 디렉터리 소속(`knownWorkerIds`)을 먼저 본다. by-workers만 거르면 이 경로로 지어낸 id마다
+// 캐시 문서를 만들 수 있었다(B5-006). 디렉터리 밖 id는 빈 현황을 돌려준다(캐시를 부르지 않는다).
 import { NextRequest, NextResponse } from "next/server";
 import { FieldPath } from "firebase-admin/firestore";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeWorkerMonthSchedules } from "@/server/cache/reportCache";
+import { knownWorkerIds } from "@/server/directory/knownWorkerIds";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { hasAnyRole, hasRole } from "@/domain/access/roles";
 import { staffCanViewClient } from "@/domain/access/permissions";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { isValidEntityId } from "@/domain/schedule/scheduleMutation";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { isLtcRateService } from "@/domain/voucher/voucherPricing";
@@ -30,7 +35,7 @@ function parseParams(searchParams: URLSearchParams): { workerId: string; year: n
   const year = Number(searchParams.get("year"));
   const month = Number(searchParams.get("month"));
   if (
-    !isValidFirestoreDocumentId(workerId) ||
+    !isValidEntityId(workerId) ||
     !Number.isInteger(year) || year < 2020 || year > 2100 ||
     !Number.isInteger(month) || month < 1 || month > 12
   ) {
@@ -48,8 +53,11 @@ export async function GET(request: NextRequest) {
     const { workerId, year, month } = parseParams(new URL(request.url).searchParams);
     const monthPrefix = buildMonthPrefix(year, month);
     const db = getAdminDb();
-    const schedules = (await getOrComputeWorkerMonthSchedules(db, workerId, year, month, false))
-      .filter((s) => s.workerId === workerId && s.date.startsWith(monthPrefix));
+    const isKnownWorker = (await knownWorkerIds(db, [workerId])).length > 0;
+    const schedules = isKnownWorker
+      ? (await getOrComputeWorkerMonthSchedules(db, workerId, year, month, false))
+        .filter((s) => s.workerId === workerId && s.date.startsWith(monthPrefix))
+      : [];
 
     const clientIds = [...new Set(schedules.map((s) => s.clientId))];
     const clientSnaps = clientIds.length > 0

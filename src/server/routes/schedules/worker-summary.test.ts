@@ -1,11 +1,13 @@
 // src/server/routes/schedules/worker-summary.test.ts
-// 지원인력 대상자별 현황 경로 — 역할 제한, 담당·팀 밖 대상자 익명화, 필요할 때만 단가를 읽는지.
+// 지원인력 대상자별 현황 경로 — 역할 제한, 담당·팀 밖 대상자 익명화, 필요할 때만 단가를 읽는지,
+// 받은 workerId의 형식·디렉터리 소속(B5-006 — 인력 월 캐시는 미스 때 `reportCaches`에 문서를 쓴다).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { Schedule } from "@/types";
 
 const mocks = vi.hoisted(() => ({
   user: vi.fn(),
+  directoryGet: vi.fn(),
   workerMonth: vi.fn(),
   getAll: vi.fn(),
   unitPrices: vi.fn(),
@@ -17,7 +19,7 @@ vi.mock("@/server/firebase/admin", () => ({
   getAdminDb: () => ({
     getAll: mocks.getAll,
     collection: (name: string) => ({
-      doc: (id: string) => ({ id, path: `${name}/${id}` }),
+      doc: (id: string) => ({ id, path: `${name}/${id}`, get: mocks.directoryGet }),
       where: () => {
         const query = { where: () => query, get: name === "unitPrices" ? mocks.unitPrices : mocks.holidays };
         return query;
@@ -52,6 +54,7 @@ describe("worker-summary route", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.user.mockResolvedValue({ uid: "staff1", name: "직원", role: "staff", roles: ["staff"], teams: ["1팀"] });
+    mocks.directoryGet.mockResolvedValue({ data: () => ({ complete: true, entries: { w1: { name: "인력", roles: ["worker"] } } }) });
     mocks.workerMonth.mockResolvedValue([
       schedule({}),
       schedule({ id: "s2", clientId: "c-other", clientName: "남의대상자", hours: 2 }),
@@ -116,11 +119,36 @@ describe("worker-summary route", () => {
     expect(mocks.workerMonth).not.toHaveBeenCalled();
   });
 
-  it.each(["workerId=&year=2026&month=9", "workerId=a/b&year=2026&month=9", "workerId=w1&year=2026&month=13"])(
-    "잘못된 요청 %s는 조회 전에 거부한다",
-    async (query) => {
-      expect((await GET(request(query))).status).toBe(400);
+  it.each([
+    ["빈 id", "workerId=&year=2026&month=9"],
+    ["슬래시", "workerId=a/b&year=2026&month=9"],
+    ["상위 경로", "workerId=..&year=2026&month=9"],
+    ["2000자 id", `workerId=${"x".repeat(2000)}&year=2026&month=9`],
+    ["13월", "workerId=w1&year=2026&month=13"],
+  ])(
+    "잘못된 요청(%s)은 조회 전에 400으로 거부한다",
+    async (_label, query) => {
+      const response = await GET(request(query));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "invalid-report-params" });
+      expect(mocks.directoryGet).not.toHaveBeenCalled();
       expect(mocks.workerMonth).not.toHaveBeenCalled();
     },
   );
+
+  it("인력 디렉터리에 없는 id는 인력 월 캐시를 부르지 않고 빈 현황을 돌려준다 — 캐시 문서 0건", async () => {
+    const response = await GET(request("workerId=ghost&year=2026&month=9"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ clients: [], totalCount: 0 });
+    expect(mocks.workerMonth).not.toHaveBeenCalled();
+    expect(mocks.getAll).not.toHaveBeenCalled();
+  });
+
+  it("디렉터리가 조각이면 users 원본으로 판정한다 — 비활성 인력은 캐시를 부르지 않는다", async () => {
+    mocks.directoryGet.mockResolvedValue({ data: () => ({ entries: {} }) });
+    mocks.getAll.mockResolvedValueOnce([{ id: "w1", data: () => ({ name: "인력", roles: ["worker"], isActive: false }) }]);
+    const body = await (await GET(request())).json();
+    expect(body).toMatchObject({ clients: [], totalCount: 0 });
+    expect(mocks.workerMonth).not.toHaveBeenCalled();
+  });
 });

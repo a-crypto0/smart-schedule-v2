@@ -2,6 +2,7 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb } from "@/server/firebase/admin";
+import { isEmailAlreadyExists } from "@/server/firebase/authErrors";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { requestIpKey } from "@/server/security/requestIp";
 import type { Firestore } from "@/server/firebase/firestore";
@@ -42,11 +43,6 @@ async function consumeSignupDailyLimit(db: Firestore, now: string): Promise<void
     if (error instanceof Error && error.message === "rate-limit-exceeded") throw new Error("signup-daily-limit");
     throw error;
   }
-}
-
-function isEmailAlreadyExists(error: unknown): boolean {
-  return typeof error === "object" && error !== null
-    && (error as { code?: unknown }).code === "auth/email-already-exists";
 }
 
 export async function POST(request: NextRequest) {
