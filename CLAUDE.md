@@ -39,6 +39,7 @@ npm run lint                  # 경고 0 (--max-warnings=0)
 npx tsc --noEmit
 npm test                      # vitest — 에뮬레이터 없이 도는 것만
 npm run build
+npm run check:bundle-budget    # build 뒤 라우트별 First Load JS 예산(scripts/bundle-budget.json, 현재 + 10%)
 npm run test:rules            # Firestore rules (에뮬레이터 필요)
 npm run test:integration      # schedules 라우트 트랜잭션 (에뮬레이터 필요)
 npm run test:e2e:emulator     # Playwright + 인증 (에뮬레이터 필요)
@@ -50,10 +51,10 @@ git diff --check
 `npm test`에 넣으면 "돌지 않는데 도는 것처럼 보이는" 상태가 되기 때문입니다.
 
 **CI**(`.github/workflows/ci.yml`)가 매 푸시마다 두 job을 돌립니다:
-`static`(lint · tsc · vitest · build · diff check)와 `emulator`(rules · integration · e2e).
+`static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-10): lint · tsc · vitest **210 files / 1829 tests** · build · diff check, 에뮬레이터
+최신 검증(2026-11-10): lint · tsc · vitest **217 files / 1916 tests** · build · 번들 예산 · diff check, 에뮬레이터
 test:rules **59** · test:integration **35** · test:e2e:emulator **21**까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
@@ -182,11 +183,13 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
    ⚠️ **창 포커스·탭 복귀로 다시 받지 않는다** — 그 재요청이 2026-10-15 한도 초과의 큰 몫이었다.
 
 일일 총합의 최대 항목은 이제 **저장 경로의 검증 조회**(≈40%)다. 세션 읽기를 더 깎아도
-총합은 그 아래로 내려가지 않는다 — 다만 지금 한도의 절반이라 시급하지 않고, 이 경로는
+총합은 그 아래로 내려가지 않는다 — 다만 이 경로는
 과거 버그 4건이 전부 나온 곳이라 함부로 줄이면 안 된다.
 
-`npm run measure:read-budget`가 일일 총합을 게이트한다. 상세는
-`docs/deployment/firestore-free-tier-optimization.md`.
+`npm run measure:read-budget`(tsx)이 **평균일의 읽기·쓰기·삭제**를 게이트한다(경보 70% · 실패 100%). 2026-11-10 모델(목표 규모,
+추정)은 평균일 읽기 ≈40,300(81% — **경보선 위**)·쓰기 ≈1,000이고, 월초 피크일(전 대상자 한 달치 일괄 + 가입 상한)은 한도를 넘는다 —
+월초 일괄은 여러 날에 나눈다(평균일 여유 ≈9,700읽기 ≈ 30명 묶음 1회/일). 모델·가정·갱신일은 `scripts/lib/readBudgetModel.ts`
+(`MODEL_UPDATED_AT`), 일괄 작업 식은 `src/domain/schedule/bulkOperationCost.ts`. 상세는 `docs/deployment/firestore-free-tier-optimization.md`.
 ⚠️ **2026-10-15에 한도를 다시 넘었다.** 위 모델은 재요청 증폭(포커스·신호마다 선택 대상자
 전원 재요청)과 1회 6,000~12,000건짜리 조회(30명 초과 폴백·패턴 적용·조직 단위 리포트 미스)를
 세지 않는다. 원인 후보와 대책은 `docs/firestore-read-reduction-plan-2026-10-15.md`.
@@ -284,6 +287,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 ⚠️ **근무를 직접 구독할 축은 화면 모드(`isWorkerOnlyUser`)가 아니라 rules 읽기로 고른다** — `readsOwnSchedulesOnly`
 (worker이고 admin·staff가 아님). 주거코치+지원인력 겸직은 schedules를 `workerId == uid`로만 읽는다. `clientId in …`만 걸면
 쿼리 전체가 거부돼 홈이 로딩에서 멈췄다(A6-004).
+**근무표 현황은 `readsAsWorkerOnly` 하나로 고른다** — 지원인력 전용·주거코치+지원인력 겸직은 본인 요약(`WorkerSummaryPanel`, 겸직은
+패널이 열린 동안 `/api/schedules/mine`을 따로 받는다), 나머지(주거코치 전용 포함)는 대상자 현황(업무 결정 2026-11-10).
 **사용자 문서(`users/{uid}`) 로드 실패·문서 없음**은 `useAuth().authError`로 드러나고, 앱 틀은 로그인 화면으로 보내지 않고
 '다시 시도'·'로그아웃하고 다시 로그인'을 보인다. `login()`은 문서를 직접 읽는다 — 같은 uid로 다시 로그인하면 Firebase가
 `onAuthStateChanged`를 다시 부르지 않아 /login ↔ /dashboard를 오가던 것(A4-001). 일시 오류는 2회 재시도한다.
@@ -362,6 +367,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **150건 넘는 일괄 저장은 150건씩 독립 요청이다.** 지난달 복사·패턴 적용·CSV 가져오기는 미리 나눠 저장한다고 알리고,
   중간에 실패하면 저장된 건수를 알린 뒤 재시도가 저장된 근무를 다시 보내지 않는다(`helpers/chunkedSave.ts` — 복사·패턴은
   검증 조회 재실행, CSV는 저장된 행 제외). 일괄 작성은 150건 초과를 막는다(A5-002).
+  ⚠️ 날짜순 150건 청크 하나에 대상자·근무자가 각 ≈60명을 넘으면 트랜잭션 쓰기 상한(480)에 걸려 409 `schedule-batch-writes-exceeded`가
+  된다(코드 산술 — 에뮬레이터 미확인). 전 대상자 한 번에 지난달 복사·패턴 적용하지 말고 30명 묶음으로 넣는다(`estimateBulkSaveCost`).
 - **CSV 일괄 등록(근무·패턴·주거코치 근무표)은 같은 이름이 둘 이상이면 그 행을 '동명이인 —' 오류로 낸다**
   (`domain/shared/csv/core.ts`의 `buildNameMatcher`). CSV에는 id 열이 없어 등록 이름에 구분자를 붙여 푼다(A2-001).
 
@@ -375,14 +382,14 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - `npm run backup:export -- --yes` — 전 컬렉션 JSONL 덤프(Spark 요금제에서도 동작). 읽기 수 = 전체 문서 수라
   `--yes` 없이는 예상치만 보여주고 멈춘다. 마이그레이션·백필도 같은 가드(`confirmEstimatedReads`)가 있고
   `--dry-run`도 같은 양을 읽는다. `measure:schedule-api`는 count() 집계만 쓴다.
-- `npm run measure:read-budget` — 무료 한도(50,000 읽기/일) 대비 **일일 총합**을 모델링한다.
-  세션당 읽기를 실데이터로 재고 역할별 인원 × 콜드 세션 수를 곱한다
-  (`--admins=5 --staff=20 --workers=150 --sessions=2`). 경보 35,000 / 실패 50,000.
-  쓰기는 없지만 세는 것 자체가 읽기라 한도가 빡빡한 날엔 돌리지 않는다.
+- `npm run measure:read-budget` — 무료 한도(읽기 50,000·쓰기 20,000·삭제 20,000/일) 대비 **평균일**을 게이트하고 월초 피크일·동작 1회
+  스파이크를 함께 낸다(종료 코드 = 평균일 + 저장 1회 스파이크, 피크일은 안내만). 1단계 count() ≈15건 + 디렉터리 2건으로 규모를 잰 뒤
+  2단계 예상 읽기를 먼저 보이고, 문서를 받는 `--detail`이나 2,500(`scripts/measurement-guard.js`)을 넘으면 `--yes`가 있어야 진행한다.
+  가정은 인자로 바꾼다(`--admins=5 --staff=20 --workers=150 --sessions=2`·`--saves-per-day` 등).
 - `npm run release:verify:{preview|production}` — 12단계 배포 게이트(단계 목록 `scripts/release-verify-core.js`, 없는
   npm 스크립트·`--yes`·`migrate:*` 단계는 `tests/scripts/releaseVerify.test.ts`가 막는다). 레거시 마이그레이션 dry-run은
   넣지 않는다. 운영 읽기 ≈1,000~2,000이라 태평양 자정 직후에 돌린다. 그중 `measure:schedule-api`는 저장 경로
-  (`readScopedSchedules`)와 같은 축·D±2일 창을 count()로 표본해 저장 1건 단위 P95 ≤ 60, 최악(돌봄코치 연간 포함) ≤ 500을
+  (`readScopedSchedules`)와 같은 축·D±2일 창을 count()로 표본해 저장 1건 단위 P95 ≤ 100(`SINGLE_SAVE_READ_P95_LIMIT`), 최악(돌봄코치 연간 포함) ≤ 500을
   판정한다. 미러 상수는 `scripts/schedule-api-load-core.js`이고 테스트가 TS 정본과 대조한다. 기준값은 코드 추정이라 첫 실측을 사람이 확인한다.
 
 ## 배포 시 주의
@@ -432,7 +439,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 3. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.
 4. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`.
 5. **저장 경로의 검증 조회가 이제 일일 읽기의 최대 항목이다**(≈40%). 세션 읽기를 더 깎아도
-   총합은 그 아래로 안 내려간다. 다만 현재 한도의 절반이라 시급하지 않고, 겹침·한도 판정의
+   총합은 그 아래로 안 내려간다. 평균일 모델이 이미 경보선(70%) 위라(추정) 다음 절감 대상이지만, 겹침·한도 판정의
    정확성과 직결돼 스코프로 줄이면 사고가 난다(과거 버그 4건이 전부 이 경로다).
    손댄다면 판정 자체를 서버 캐시로 접는 방향이어야 한다.
 6. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
