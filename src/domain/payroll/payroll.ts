@@ -1,13 +1,8 @@
 // src/domain/payroll/payroll.ts
 // 급여 계산 — 시간 산수는 domain/schedule/timeMath를 공유한다(예전에는 같은 함수를 따로 구현).
-import {
-  isSundayDate,
-  nightMinutes,
-  splitAtMidnight,
-  type TimeSegment,
-} from "@/domain/schedule/timeMath";
+import { isSundayDate } from "@/domain/schedule/timeMath";
 import type { HouseCoachDayType, HouseCoachShift, Schedule } from "@/types";
-import { calcBreakMinutes } from "@/domain/schedule/workCalculation";
+import { calcShiftBreakMinutes, splitShiftWork, type SegmentWork } from "@/domain/schedule/workCalculation";
 import { isPayrollService } from "@/domain/service/serviceRegistry";
 import {
   calcCoachShiftHours,
@@ -16,11 +11,6 @@ import {
 } from "@/domain/payroll/coachPayroll";
 import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/domain/payroll/rateSheet";
 
-
-
-// 급여 계산이 쓰는 구간 = timeMath의 자정 분할 결과. 예전에는 같은 모양을 따로 정의하고
-// 분할 로직까지 복제하고 있었다.
-type PayrollSegment = TimeSegment;
 
 /** 주거코치 work 근무의 원시 시간(분) — 코치 월급여(coachPayroll)가 근무 단위로 재계산할 때 쓴다 */
 export interface CoachWorkMinutes {
@@ -37,6 +27,9 @@ export interface PayrollEntry {
   workerId: string;
   workerName: string;
   service: string;
+  /** 근무 시각 — 돌봄 근무표 양식의 코드 설명(D6.5(12:00~19:00))에 쓴다. 캐시 v3부터 있다. */
+  startTime?: string;
+  endTime?: string;
   rawHours: number;
   breakHours: number;
   basicHours: number;
@@ -78,15 +71,14 @@ function hours(minutes: number): number {
   return roundHours(minutes / 60);
 }
 
-function premiumMinutes(segments: PayrollSegment[], holidaySet: Set<string>, breakMinutes: number) {
-  const totalRawMinutes = segments.reduce((sum, segment) => sum + segment.rawMinutes, 0);
+// 야간·휴일 가산 분. 구간별 실근로·야간 분은 근무 계산과 같은 함수(splitShiftWork)가 낸다 —
+// "휴게시간 추가"로 적은 휴게는 그 시각대로 야간·휴일에서 빠지고, 시각 없는 법정 휴게는
+// 종전처럼 휴일 가산에서만 비율로 빠진다.
+function premiumMinutes(segments: SegmentWork[], holidaySet: Set<string>) {
   return segments.reduce((acc, segment) => {
-    acc.night += nightMinutes(segment.startMin, segment.endMin) * 0.5;
+    acc.night += segment.nightMinutes * 0.5;
     if (holidaySet.has(segment.date) || isSundayDate(segment.date)) {
-      const allocatedBreak = totalRawMinutes > 0
-        ? breakMinutes * (segment.rawMinutes / totalRawMinutes)
-        : 0;
-      acc.holiday += Math.max(0, segment.rawMinutes - allocatedBreak) * 0.5;
+      acc.holiday += Math.max(0, segment.effectiveMinutes) * 0.5;
     }
     return acc;
   }, { night: 0, holiday: 0 });
@@ -98,15 +90,10 @@ export function calcPayrollEntryFromSchedule(
 ): PayrollEntry | null {
   if (!isPayrollService(schedule.service)) return null;
 
-  const segments = splitAtMidnight(
-    schedule.date,
-    schedule.startTime,
-    schedule.endTime,
-    schedule.isOvernightEnd ?? false,
-  );
+  const segments = splitShiftWork(schedule);
   const rawMinutes = segments.reduce((sum, segment) => sum + segment.rawMinutes, 0);
-  const breakMinutes = calcBreakMinutes(rawMinutes, schedule.service);
-  const premiums = premiumMinutes(segments, holidaySet, breakMinutes);
+  const breakMinutes = calcShiftBreakMinutes(rawMinutes, schedule);
+  const premiums = premiumMinutes(segments, holidaySet);
   const basicHours = roundHours(schedule.hours);
   const nightBonusHours = hours(premiums.night);
   const holidayBonusHours = hours(premiums.holiday);
@@ -118,6 +105,8 @@ export function calcPayrollEntryFromSchedule(
     workerId: schedule.workerId,
     workerName: schedule.workerName,
     service: schedule.service,
+    startTime: schedule.startTime,
+    endTime: schedule.endTime,
     rawHours: hours(rawMinutes),
     breakHours: hours(breakMinutes),
     basicHours,

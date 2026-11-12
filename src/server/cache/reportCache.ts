@@ -35,7 +35,8 @@ export type { ReportSourceKind } from "@/server/cache/reportCacheStore";
 
 // summary 구조가 바뀌면 올린다 — 소스 버전이 그대로여도 구 스키마 캐시를 무효화한다.
 // v2: 주거코치 격일제 개편(연장가산·dayType 마커·coachWork·monthHolidayDates 추가).
-const PAYROLL_CACHE_SCHEMA_VERSION = 2;
+// v3: 근무 기록에 시작·종료 시각(돌봄 근무표 양식의 코드 설명용).
+const PAYROLL_CACHE_SCHEMA_VERSION = 3;
 // v2: 월경계 자정 분할 가산 캡 계산에 전월 말일·익월 첫날 형제 근무를 포함한다.
 const SELF_PAY_CACHE_SCHEMA_VERSION = 3;
 // 지원인력 본인 월 근무 캐시.

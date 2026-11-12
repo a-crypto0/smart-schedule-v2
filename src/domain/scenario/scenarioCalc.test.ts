@@ -59,3 +59,17 @@ describe("recomputeScenarioSnapshot — 공백(미배정)", () => {
     expect(result.map((entry) => entry.bonusHours)).toEqual([4, 4]);
   });
 });
+
+describe("recomputeScenarioSnapshot — 휴게시간 추가", () => {
+  it("적은 휴게를 실근무·야간 가산에 반영한다(저장 경로와 같은 값)", () => {
+    const night = { service: "돌봄코치", startTime: "21:00", endTime: "06:00", isOvernightEnd: true };
+    const [withBreak, statutory] = recomputeScenarioSnapshot([
+      item({ id: "a", ...night, breakStart: "01:00", breakEnd: "03:00" }),
+      item({ id: "b", ...night, clientId: "c2", workerId: "w2" }),
+    ], new Set());
+    expect(withBreak.hours).toBe(7);
+    expect(withBreak.bonusHours).toBe(3);
+    expect(withBreak.breakStart).toBe("01:00");
+    expect(statutory.hours).toBe(8);
+  });
+});

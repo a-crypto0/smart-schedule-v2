@@ -102,6 +102,36 @@ describe("audit log builders", () => {
     expect(JSON.stringify(log)).not.toContain("private note");
   });
 
+  it("records the designated break window only when the schedule has one", () => {
+    const schedule = {
+      id: "schedule-2",
+      date: "2026-06-05",
+      clientId: "client-1",
+      clientName: "Client",
+      service: "돌봄코치",
+      workerId: "worker-1",
+      workerName: "Worker",
+      startTime: "21:00",
+      endTime: "06:00",
+      isOvernightEnd: true,
+      hours: 7,
+      note: "",
+      createdBy: "staff-1",
+      updatedBy: "staff-1",
+      createdAt: "2026-06-05T03:00:00.000Z",
+      updatedAt: "2026-06-05T03:00:00.000Z",
+    };
+    const actor = { uid: "staff-1", name: "Staff", role: "staff" as const };
+    const withBreak = buildScheduleAuditLog({
+      action: "schedule.create", actor, timestamp: "2026-06-05T03:00:00.000Z",
+      schedule: { ...schedule, breakStart: "01:00", breakEnd: "03:00" },
+    });
+    expect(withBreak.summary).toMatchObject({ breakStart: "01:00", breakEnd: "03:00" });
+    const without = buildScheduleAuditLog({ action: "schedule.create", actor, timestamp: "2026-06-05T03:00:00.000Z", schedule });
+    expect(without.summary).not.toHaveProperty("breakStart");
+    expect(without.summary).not.toHaveProperty("breakEnd");
+  });
+
   it("builds user admin audit logs without passwords", () => {
     const log = buildUserAdminAuditLog({
       action: "admin.password.reset",

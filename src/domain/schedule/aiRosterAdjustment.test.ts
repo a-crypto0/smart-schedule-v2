@@ -21,6 +21,23 @@ function instruction(over: Partial<RosterInstruction> = {}): RosterInstruction {
 }
 
 describe("AI 근무표 지시 → 검증된 시나리오 초안", () => {
+  it("지정 휴게는 바뀐 시간 안에 남으면 유지하고, 밖으로 밀려나면 뺀다", () => {
+    const withBreak = shift({ breakStart: "16:00", breakEnd: "17:00" });
+    const extended = buildAiRosterAdjustmentPlan(input({ existingSchedules: [withBreak] }), [instruction({ dates: [{ kind: "day", day: 2 }] })]);
+    expect(extended.changes).toHaveLength(1);
+    expect(extended.changes[0].after).toMatchObject({ endTime: "20:00", breakStart: "16:00", breakEnd: "17:00" });
+
+    const moved = buildAiRosterAdjustmentPlan(input({ existingSchedules: [withBreak] }), [instruction({
+      dates: [{ kind: "day", day: 2 }], action: "setTime", startTime: "09:00", endTime: "12:00", extraMinutes: null,
+    })]);
+    expect(moved.changes).toHaveLength(1);
+    expect(moved.changes[0].after?.startTime).toBe("09:00");
+    expect(moved.changes[0].after?.breakStart).toBeUndefined();
+    expect(moved.changes[0].after?.breakEnd).toBeUndefined();
+    // 저장 경로가 그대로 받아들여야 한다(휴게가 근무 밖이면 invalid-break-time으로 거부된다).
+    expect(() => validateScheduleInput(moved.changes[0].after)).not.toThrow();
+  });
+
   it("수요일 실제 근무를 연장하고 인력·메모·원본 id를 보존하며 원본 입력은 바꾸지 않는다", () => {
     const original = input({ existingSchedules: [shift(), shift({ id: "s2", date: "2026-09-09" }), shift({ id: "other", clientId: "c2", workerId: "w2" })] });
     const plan = buildAiRosterAdjustmentPlan(original, [instruction()]);

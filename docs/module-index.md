@@ -23,7 +23,7 @@
 | [`domain-schedule`](modules/scheduling.md) | 1.3.0 | `domain/schedule/*` — timeMath, workCalculation, seniorSessions, typeABonusAllocation, overlap, **pairSupport**(2인 동시 지원), monthlyAttribution, monthlyUsage, scheduleMutation, scheduleValidation, scheduleFormValidation, **bulkSchedulePlan**, scheduleExport, scheduleErrorMessage, summaryAggregation, workerMonthStats, workerSuggestion, todoFilters, nextShift, vacantWorker, **availability**, **sessionLength**, **autoRoster{Types,Candidates,Constraints,Plan}** | 운영 |
 | `domain-availability` | 1.0.0 | `domain/availability/*` — relativeDate(표현→날짜), parseSchema(모델 출력 계약·검증) | 운영 |
 | [`domain-client`](modules/client-limits.md) | 1.2.0 | `domain/client/*` — clientLimits, clientLimitFields, carryover, clientMutation, clientEditorForm, clientMonthSummary | 운영 |
-| [`domain-payroll`](modules/payroll-reporting.md) | 1.2.0 | `domain/payroll/*` — payroll, payrollCsv, coachPayroll, selfPay, rateSheet, rateTableImport, staffAttendance | 운영 |
+| [`domain-payroll`](modules/payroll-reporting.md) | 1.2.0 | `domain/payroll/*` — payroll, payrollCsv, **careRosterForm·careRosterXlsx**(돌봄 근무표 엑셀 양식), coachPayroll, selfPay, rateSheet, rateTableImport, staffAttendance | 운영 |
 | [`domain-voucher`](modules/client-limits.md) | 1.2.0 | `domain/voucher/*` — voucherUsage(`costInVoucher` 포함), voucherPricing, voucherAutoFill, patternDeviation, patternApply, **patternBudgetPlan**, patternHolidayPolicy | 운영 |
 | [`domain-coach`](modules/coach-and-data.md) | 1.1.0 | `domain/coach/*` — coachAutoRoster, houseCoachValidation | 운영 |
 | `domain-audit` | 1.1.0 | `domain/audit/*` — auditLog(빌더), auditLog.types(액션·페이로드 타입) | 운영 |
@@ -32,7 +32,7 @@
 | `domain-scenario` | 1.0.0 | `domain/scenario/*` — scenarioCalc(스냅샷 재계산), scenarioDiff, **scenarioPromote**(반영 계획 — 바뀐 것만) | 운영 |
 | `domain-team` | 1.0.0 | `domain/team/teamConfig.ts` — 팀 목록 검증 | 운영 |
 | `domain-service` | 1.0.0 | `domain/service/serviceRegistry.ts` — **서비스 능력표**(휴게 공제·가산 방식·30분 격자·일일 한도·동시 담당·장기요양·바우처·급여). 계산·겹침·바우처·급여가 전부 여기를 본다. import 0개 | 운영 |
-| `domain-shared` | 1.3.0 | `domain/shared/*` — dateHelpers, apiErrorStatus, inputLimits, inQueryChunk, **nameSearch**(이름 부분일치 + 초성), **pagination**(목록 페이지 계산), holidayIndex, `csv/`(core·accounts·clients·patterns·schedules·houseCoachRoster) | 운영 |
+| `domain-shared` | 1.3.0 | `domain/shared/*` — dateHelpers, apiErrorStatus, inputLimits, inQueryChunk, **nameSearch**(이름 부분일치 + 초성), **pagination**(목록 페이지 계산), holidayIndex, `xlsx/`(의존성 없는 xlsx 쓰기 — zip·workbook), `csv/`(core·accounts·clients·patterns·schedules·houseCoachRoster) | 운영 |
 
 > 도메인 디렉터리는 **11개**다. `domain`은 React·Firebase·`@/utils`·`@/app`을 import하지 않으며,
 > 이 규칙은 `src/architecture/architecture-boundaries.test.ts`가 강제한다.
@@ -83,7 +83,7 @@
 ### 달력 추가 흐름 (2026-09-30)
 
 - 시나리오: `feature-calendar`가 별도 `/calendar?scenario=…` 창을 열고, `api-scenarios`가 복제 당시 대상자 범위와 원본 근무 목록을 함께 보존한다. 실제 반영 전에는 원본 월 근무 로드와 삭제 대상의 원본 일치 여부를 확인한다.
-- 다른 팀 인력 조회: 사회복지사 화면은 기존 `server-directory`의 활성 인력 목록에서 검색하고, 선택한 1명·1개월만 `api-schedules/by-workers`로 읽는다. 기존 `workerMonth` 캐시를 재사용하며 응답에는 대상자 식별자가 없다. 같은 창의 "대상자별 현황" 탭은 `api-schedules/worker-summary`가 `domain/voucher/workerMonthClientSummary`로 집계하며, 담당·팀 밖 대상자는 익명 라벨로만 내보낸다. 같은 응답의 `shiftIds`로 열람 달력이 근무를 대상자별 색(`CLIENT_COLORS`)으로 칠한다.
+- 다른 팀 인력 조회: 사회복지사 화면은 기존 `server-directory`의 활성 인력 목록에서 검색하고, 선택한 1명·1개월만 `api-schedules/by-workers`로 읽는다. 기존 `workerMonth` 캐시를 재사용하며 응답에는 대상자 식별자가 없다. 같은 창의 달력 아래 "대상자별 현황"은 `api-schedules/worker-summary`가 `domain/voucher/workerMonthClientSummary`로 집계하며, 담당·팀 밖 대상자는 익명 라벨로만 내보낸다. 같은 응답의 `shiftIds`로 열람 달력이 근무를 대상자별 색(`CLIENT_COLORS`)으로 칠한다. `인쇄`는 `helpers/worker-schedule-print.ts`가 데이터로 자체 포함 HTML(A4 가로 달력 + 다음 쪽 현황 표)을 만들어 새 창에서 연다 — 페이지 CSS를 가져오지 않는다(globals.css 인쇄 규칙이 grid를 무너뜨린다).
 - 인쇄: `feature-calendar`의 기존 달력형 인쇄에 엑셀식 주간 표를 추가한다. 현재 필터 결과만 사용하며 대상자별 페이지, 인력·서비스별 행으로 분리한다. 인쇄를 위한 추가 데이터 조회는 없다.
 
 ## 레이어 간 연결점 (격리 경계)

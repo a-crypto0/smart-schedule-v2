@@ -87,3 +87,12 @@ describe("findLonePairSupportIds", () => {
     expect(findLonePairSupportIds([shift("x", "kim")]).size).toBe(0);
   });
 });
+
+describe("carryPairSupport", () => {
+  it("re-sends the flag only when the next service allows pair support", async () => {
+    const { carryPairSupport } = await import("@/domain/schedule/pairSupport");
+    expect(carryPairSupport({ pairSupport: true }, "자부담")).toEqual({ pairSupport: true });
+    expect(carryPairSupport({ pairSupport: true }, "방문요양")).toEqual({});
+    expect(carryPairSupport({}, "활동지원")).toEqual({});
+  });
+});

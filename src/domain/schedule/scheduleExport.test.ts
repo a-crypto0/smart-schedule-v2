@@ -34,12 +34,21 @@ describe("buildScheduleCsv", () => {
     ]);
     const line = csv.split("\n")[1];
     // 2026-07-06은 월요일
-    expect(line).toBe("2026-07-06,월,근무,김영희,활동지원,박철수,09:00,12:00,예,,3,1.5,야간");
+    expect(line).toBe("2026-07-06,월,근무,김영희,활동지원,박철수,09:00,12:00,예,,,3,1.5,야간");
   });
 
   it("marks 2인 동시 지원 in its own column", () => {
     const line = buildScheduleCsv([schedule({ pairSupport: true })]).split("\n")[1];
-    expect(line).toBe("2026-07-06,월,근무,김영희,활동지원,박철수,09:00,12:00,,예,3,,");
+    expect(line).toBe("2026-07-06,월,근무,김영희,활동지원,박철수,09:00,12:00,,예,,3,,");
+  });
+
+  it("writes the designated break window in the 휴게 column", () => {
+    const line = buildScheduleCsv([schedule({
+      service: "돌봄코치", startTime: "21:00", endTime: "06:00", isOvernightEnd: true,
+      breakStart: "01:00", breakEnd: "03:00", hours: 7, bonusHours: 3,
+    })]).split("\n")[1];
+    expect(line).toBe("2026-07-06,월,근무,김영희,돌봄코치,박철수,21:00,06:00,예,,01:00~03:00,7,3,");
+    expect(SCHEDULE_CSV_HEADER.indexOf("휴게")).toBe(SCHEDULE_CSV_HEADER.indexOf("2인지원") + 1);
   });
 
   it("quotes fields containing commas or quotes", () => {
@@ -61,6 +70,8 @@ describe("buildScheduleCsv", () => {
     const lines = csv.split("\n").slice(1);
     expect(lines[0]).toContain("2026-07-05,일,근무");
     expect(lines[1]).toContain("2026-07-05,일,주거코치");
+    // 주거코치 줄도 머리줄과 칸 수가 같다(휴게 칸은 비어 있다)
+    expect(lines[1].split(",")).toHaveLength(SCHEDULE_CSV_HEADER.length);
     expect(lines[2]).toContain("2026-07-06,월,근무");
   });
 });

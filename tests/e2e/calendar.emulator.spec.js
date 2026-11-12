@@ -354,11 +354,11 @@ test("사용 설명서에서 따라 하기를 시작하면 단계 창이 근무�
   const coach = page.getByRole("region", { name: "따라 하기: 근무 넣기 연습 (복사본에서)" });
   await expect(coach).toBeVisible();
   await coach.getByRole("checkbox", { name: "1단계 했어요" }).check();
-  await expect(coach.getByText("따라 하기 · 1/8단계")).toBeVisible();
+  await expect(coach.getByText("따라 하기 · 1/9단계")).toBeVisible();
 
   // 다른 화면으로 가도, 새로 고쳐도 이어진다.
   await page.reload({ waitUntil: "load" });
-  await expect(coach.getByText("따라 하기 · 1/8단계")).toBeVisible();
+  await expect(coach.getByText("따라 하기 · 1/9단계")).toBeVisible();
   await coach.getByRole("button", { name: "그만하기" }).click();
   await expect(coach).toBeHidden();
   await expectNoAppError(page);

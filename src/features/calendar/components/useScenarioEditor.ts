@@ -12,6 +12,7 @@ import {
 import { recomputeScenarioSnapshot } from "@/domain/scenario/scenarioCalc";
 import { toScenarioBaselineItem } from "@/domain/scenario/scenarioPromote";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import { carryBreak } from "@/domain/schedule/workCalculation";
 import type {
   AppUser, ScheduleScenario, ScenarioSchedule, Client, Worker, Schedule,
 } from "@/types";
@@ -205,6 +206,8 @@ export function useScenarioEditor(params: {
         ...(splitBonusAtMidnight && { splitBonusAtMidnight: true }),
         ...(data.hasWarning && { hasWarning: true }),
         ...(data.pairSupport && { pairSupport: true }),
+        // 휴게시간 추가 — 근무 안에 들어가는 휴게만 남긴다(실제 저장 경로와 같은 판정).
+        ...carryBreak(data, { ...data, isOvernightEnd: data.isOvernightEnd ?? false }),
         note: data.note ?? "",
         createdBy: existing?.createdBy ?? user?.uid ?? "",
         updatedBy: user?.uid ?? "",

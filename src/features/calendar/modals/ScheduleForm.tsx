@@ -1,8 +1,11 @@
+// src/features/calendar/modals/ScheduleForm.tsx
 import { Button } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SERVICES } from "@/constants";
 import { VACANT_WORKER_ID, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
-import type { WorkCalcResult } from "@/domain/schedule/workCalculation";
+import { calcBreakMinutes, fmtH, type WorkCalcResult } from "@/domain/schedule/workCalculation";
+import { activeBreakFields, breakFieldError } from "@/domain/schedule/scheduleFormValidation";
+import { hasBreakDeduction } from "@/domain/service/serviceRegistry";
 import type { WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import type { Client, ScheduleModalState, Worker } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
@@ -17,6 +20,11 @@ export interface ScheduleFormState {
   isOvernightEnd: boolean;
   /** 2인 동시 지원(예외) 체크 — 허용 서비스가 아니면 저장 때 무시된다. */
   pairSupport: boolean;
+  /** 휴게시간 추가 체크 — 휴게 공제 서비스(돌봄코치·일용근로)가 아니면 저장 때 무시된다. */
+  extraBreak: boolean;
+  /** 그날 휴게 전체 시간대(법정 휴게 포함). 자정 넘김 근무는 다음 날 시각을 그대로 적는다. */
+  breakStart: string;
+  breakEnd: string;
   note: string;
 }
 
@@ -35,6 +43,7 @@ export interface ScheduleFormErrors {
   client?: string;
   worker?: string;
   time?: string;
+  break?: string;
   form?: string;
 }
 
@@ -80,6 +89,11 @@ export function ScheduleForm({
   onSave,
   onClose,
 }: ScheduleFormProps) {
+  const breakAvailable = hasBreakDeduction(form.service);
+  const designatedBreak = activeBreakFields(form);
+  // 두 시각을 다 적었는데 근무 밖이면 바로 알린다 — 미리보기가 법정 휴게로 조용히 바뀌는 것을 막는다.
+  const liveBreakError = designatedBreak.breakStart ? breakFieldError(form) : undefined;
+  const breakError = errors.break ?? liveBreakError;
   return (
     <div className="space-y-3">
       {errors.form && <p className="rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive" role="alert">{errors.form}</p>}
@@ -141,6 +155,16 @@ export function ScheduleForm({
         <input type="checkbox" checked={form.isOvernightEnd} onChange={(event) => onChange("isOvernightEnd", event.target.checked)} className="size-5 accent-primary" />
         익일 종료 (야간 근무)
       </label>
+      {breakAvailable && (
+        <ExtraBreakField
+          fieldId={fieldId}
+          checked={form.extraBreak}
+          breakStart={form.breakStart}
+          breakEnd={form.breakEnd}
+          error={breakError}
+          onChange={onChange}
+        />
+      )}
       {pairSupportAvailable && (
         <PairSupportField
           checked={form.pairSupport}
@@ -152,6 +176,13 @@ export function ScheduleForm({
         <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
           {calculation.label}
           {calculation.bonusHours > 0 && <InfoTip termKey="가산" className="ml-1" />}
+          {calculation.breakMinutes > 0 && (
+            <p className="mt-1 text-xs">
+              근무 {fmtH(calculation.rawMinutes)} − 휴게 {fmtH(calculation.breakMinutes)}
+              {designatedBreak.breakStart && !breakError &&
+                ` (휴게 ${designatedBreak.breakStart}~${designatedBreak.breakEnd}, 법정 최소 ${fmtH(calcBreakMinutes(calculation.rawMinutes, form.service))})`}
+            </p>
+          )}
           {dayCapApplied && <p className="mt-1 text-xs text-amber-700">같은 근무자의 같은 날 활동지원·자부담 가산은 합산 일 4시간까지만 인정되어 가산이 조정됐습니다.</p>}
         </div>
       )}
@@ -199,6 +230,37 @@ function PairSupportField({ checked, partners, onChange }: {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ExtraBreakField({ fieldId, checked, breakStart, breakEnd, error, onChange }: {
+  fieldId: string;
+  checked: boolean;
+  breakStart: string;
+  breakEnd: string;
+  error?: string;
+  onChange: (key: keyof ScheduleFormState, value: string | boolean) => void;
+}) {
+  return (
+    <div>
+      <div className="flex items-center gap-1">
+        <label className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-base">
+          <input type="checkbox" checked={checked} onChange={(event) => onChange("extraBreak", event.target.checked)} className="size-5 accent-primary" />
+          휴게시간 추가
+        </label>
+        <InfoTip termKey="휴게추가" />
+      </div>
+      {checked && (
+        <div className="space-y-1">
+          <div className="flex gap-2">
+            <TimeField id={`${fieldId}-break-start`} label="휴게 시작" value={breakStart} invalid={Boolean(error)} onChange={(value) => onChange("breakStart", value)} />
+            <TimeField id={`${fieldId}-break-end`} label="휴게 종료" value={breakEnd} invalid={Boolean(error)} onChange={(value) => onChange("breakEnd", value)} />
+          </div>
+          <p className="text-sm text-muted-foreground">그날 휴게 전체 시간을 적어 주세요(법정 휴게 포함). 자정을 넘는 근무는 다음 날 시각을 그대로 적습니다.</p>
+          {error && <p className="form-error" role="alert">{error}</p>}
         </div>
       )}
     </div>

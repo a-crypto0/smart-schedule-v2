@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { saveSchedule } from "@/services/schedule.service";
 import { saveTodo } from "@/services/todo.service";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import { carryBreak } from "@/domain/schedule/workCalculation";
 import type { Schedule, Todo } from "@/types";
 
 // 세션 실행취소 스택 항목 — 편집 "직전" 문서 전체를 보관한다(무손실 복원용).
@@ -46,6 +47,8 @@ export function useUndoStack(params: {
           startTime: b.startTime, endTime: b.endTime, note: b.note,
           ...(b.isOvernightEnd && { isOvernightEnd: true }),
           ...(b.pairSupport && { pairSupport: true }),
+          // 지정 휴게도 함께 — 빠지면 서버가 문서를 통째로 다시 써 휴게가 사라지고 실근무가 늘어난다.
+          ...carryBreak(b, b),
         }, b.id);
         toast.success(`${b.clientName} · ${b.date} 근무를 이전 상태로 되돌렸습니다.`);
       } else {

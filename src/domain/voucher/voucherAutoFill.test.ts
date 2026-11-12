@@ -177,6 +177,12 @@ describe("buildVoucherFillPlan — 초과분 전략", () => {
     expect(plan.conversions[0].toService).toBe("방문요양");
     expect(plan.conversions[0].reason).toContain("장기요양");
   });
+  it("reallocate: 2인 동시 지원 근무는 짝을 허용하지 않는 장기요양으로 옮기지 않는다", () => {
+    const input = overInput({ c1: "reallocate" });
+    input.currentSchedules = input.currentSchedules.map((s) => (s.id === "fri2" ? { ...s, pairSupport: true } : s));
+    const plan = buildVoucherFillPlan(input);
+    expect(plan.conversions.map((c) => c.schedule.id)).not.toContain("fri2");
+  });
 });
 
 describe("buildVoucherFillPlan — 장기요양 요양급여 금액 가산", () => {
@@ -236,6 +242,27 @@ describe("buildVoucherFillPlan — 돌봄코치 월 60h 미만(캡=59h) 제한",
     expect(cc.limit).toBe(59);
     expect(cc.used).toBe(8);
     expect(cc.remaining).toBe(51);
+  });
+});
+
+describe("buildVoucherFillPlan — 지정 휴게(휴게시간 추가)를 학습한 조정", () => {
+  it("과거 조정의 휴게를 그대로 실어 실근무를 휴게만큼 줄여 제안한다", () => {
+    const plan = buildVoucherFillPlan(
+      baseInput({
+        clients: [client({ 돌봄코치AnnualLimit: 240 })],
+        patterns: [pattern({ service: "돌봄코치" })],
+        // 2026-05-05(화) 09~17 돌봄코치 + 휴게 12~14 → 법정 1h 대신 2h 휴게 → 실근무 6h
+        historySchedules: [schedule({
+          id: "h1", service: "돌봄코치", date: "2026-05-05", startTime: "09:00", endTime: "17:00",
+          breakStart: "12:00", breakEnd: "14:00", hours: 6,
+        })],
+      }),
+    );
+    expect(plan.additions.length).toBeGreaterThan(0);
+    for (const item of plan.additions) {
+      expect(item).toMatchObject({ service: "돌봄코치", hours: 6, breakStart: "12:00", breakEnd: "14:00" });
+      expect(validateScheduleInput(item)).toMatchObject({ breakStart: "12:00", breakEnd: "14:00" });
+    }
   });
 });
 

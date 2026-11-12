@@ -56,6 +56,9 @@ interface ScheduleRow {
   service: string;
   hours: number;
   bonusHours: number;
+  /** 휴게시간 추가로 적은 휴게 구간 — 빠뜨리면 재계산이 법정 휴게만 빼 실근무가 늘어난다. */
+  breakStart?: string;
+  breakEnd?: string;
 }
 
 const asString = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -93,6 +96,8 @@ async function main(): Promise<void> {
       service: asString(data.service),
       hours: asNumber(data.hours),
       bonusHours: asNumber(data.bonusHours),
+      ...(typeof data.breakStart === "string" && { breakStart: data.breakStart }),
+      ...(typeof data.breakEnd === "string" && { breakEnd: data.breakEnd }),
     };
     if (isTypeABonusService(schedule.service)) typeA.push(schedule);
     else breakSvc.push(schedule);

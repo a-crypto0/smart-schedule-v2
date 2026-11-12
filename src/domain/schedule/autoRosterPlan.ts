@@ -159,6 +159,7 @@ function toSchedule(item: PlannedItem, clientName: string, workerName: string, h
     hours,
     ...(bonusHours > 0 && { bonusHours }),
     ...(write.isOvernightEnd && { isOvernightEnd: true }),
+    ...(write.breakStart && write.breakEnd && { breakStart: write.breakStart, breakEnd: write.breakEnd }),
     note: "",
     createdBy: "",
     updatedBy: "",
@@ -325,6 +326,8 @@ function runStage(args: RunArgs): AutoRosterStage {
         endTime: candidate.endTime,
         note: "",
         ...(candidate.isOvernightEnd && { isOvernightEnd: true }),
+        // 과거 이력 후보의 지정 휴게 — 판정(check.calc)과 저장이 같은 휴게를 쓴다.
+        ...(candidate.breakStart && candidate.breakEnd && { breakStart: candidate.breakStart, breakEnd: candidate.breakEnd }),
       },
       reason: replacedWorkerId
         ? `${item.reason} · 대체 배정`

@@ -16,8 +16,11 @@ import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import {
   isSundayDate,
   nightMinutes,
+  resolveBreakWindow,
   splitAtMidnight,
   toMinutes,
+  MINUTES_PER_DAY,
+  type BreakWindow,
   type TimeSegment,
 } from "@/domain/schedule/timeMath";
 
@@ -107,17 +110,110 @@ export function calcBreakMinutes(rawMin: number, service: string): number {
   return 30 * Math.floor((rawMin + 30) / 270);
 }
 
+/** 휴게 시각을 받는 최소 필드 — 근무 문서·쓰기 입력·계산 입력이 모두 이 모양을 가진다. */
+export interface BreakTimeFields {
+  date: string;
+  startTime: string;
+  endTime: string;
+  service: string;
+  isOvernightEnd?: boolean;
+  breakStart?: string;
+  breakEnd?: string;
+}
+
+/**
+ * "휴게시간 추가"로 적은 휴게 구간. 휴게 공제 서비스(돌봄코치·일용근로)에서 두 시각이 모두 있고
+ * 근무 안에 있을 때만 구간을 돌려준다. 그 밖에는 null — 종전처럼 법정 휴게만 시간으로 뺀다.
+ */
+export function designatedBreakWindow(input: BreakTimeFields): BreakWindow | null {
+  if (!hasBreakDeduction(input.service) || !input.breakStart || !input.breakEnd) return null;
+  return resolveBreakWindow(input.startTime, input.endTime, input.isOvernightEnd ?? false, input.breakStart, input.breakEnd);
+}
+
+/**
+ * 기존 근무의 지정 휴게를 새 근무 입력에 옮겨 싣는다 — 다시 저장·복사하는 모든 경로가 쓴다.
+ *
+ * ⚠️ 서버는 근무 문서를 통째로 다시 쓰므로, 휴게 시각을 빠뜨리고 저장하면 **휴게가 조용히
+ * 사라지고 실근무가 늘어난다**(2인 동시 지원과 달리 거부되지도 않는다). 그래서 이동·실행 취소·
+ * 복사처럼 시각을 그대로 두는 경로는 늘 싣고, 시각이나 서비스를 바꾸는 경로(일괄 수정·바우처
+ * 전환·AI 조정)는 휴게가 새 근무 안에 여전히 들어갈 때만 싣는다(아니면 빈 객체 → 법정 휴게만).
+ */
+export function carryBreak(
+  source: { breakStart?: string; breakEnd?: string },
+  next: Omit<BreakTimeFields, "breakStart" | "breakEnd">,
+): { breakStart?: string; breakEnd?: string } {
+  if (!source.breakStart || !source.breakEnd) return {};
+  const fields = { breakStart: source.breakStart, breakEnd: source.breakEnd };
+  return designatedBreakWindow({ ...next, ...fields }) ? fields : {};
+}
+
+/**
+ * 근무 1건의 휴게 분.
+ * - 지정 휴게가 없으면 법정 휴게(4시간마다 30분).
+ * - 지정 휴게가 있으면 그 길이 — 단 법정보다 짧게 적으면 법정 휴게로 맞춘다(법정 미만 휴게는 없다).
+ */
+export function calcShiftBreakMinutes(rawMin: number, input: BreakTimeFields): number {
+  const statutory = calcBreakMinutes(rawMin, input.service);
+  const window = designatedBreakWindow(input);
+  return window ? Math.max(statutory, window.endMin - window.startMin) : statutory;
+}
+
+/** 자정 분할 구간 하나의 근무 분 — 가산·급여가 같은 값을 쓴다. */
+export interface SegmentWork extends TimeSegment {
+  /** 휴게를 뺀 실근로 분 */
+  effectiveMinutes: number;
+  /** 야간대(22~06)의 분 — 지정 휴게가 야간대에 있으면 그만큼 빠진다 */
+  nightMinutes: number;
+}
+
+/**
+ * 근무를 자정으로 나누고 구간마다 실근로·야간 분을 낸다.
+ *
+ * 휴게 배치:
+ * - 지정 휴게는 **적은 시각 그대로** 해당 구간에서 뺀다(야간대에 있으면 야간에서도 뺀다).
+ *   엑셀 양식의 K7(21:00~익06:00, 휴게 2시간 → 실근무 7·야간 6)이 이 규칙이다.
+ * - 시각이 없는 휴게(법정 휴게, 또는 지정 휴게가 법정보다 짧을 때의 모자란 몫)는 종전처럼
+ *   구간 원시 분 비율로 안분하고 야간에서는 빼지 않는다.
+ */
+export function splitShiftWork(input: BreakTimeFields): SegmentWork[] {
+  const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd ?? false);
+  const totalRaw = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
+  const window = designatedBreakWindow(input);
+  const breakMin = calcShiftBreakMinutes(totalRaw, input);
+  const placedTotal = window ? window.endMin - window.startMin : 0;
+  const unplaced = Math.max(0, breakMin - placedTotal);
+  const placedBySeg = segs.map((seg) => {
+    // 구간의 절대 분 오프셋 — 익일 구간은 1440부터 시작한다.
+    const offset = seg.date === input.date ? 0 : MINUTES_PER_DAY;
+    const start = window ? Math.max(seg.startMin, window.startMin - offset) : 0;
+    const end = window ? Math.min(seg.endMin, window.endMin - offset) : 0;
+    return { start, end, minutes: end > start ? end - start : 0 };
+  });
+  // 시각 없는 몫은 **휴게가 아닌** 분 비율로 나눈다 — 이미 전부 휴게인 구간에 얹으면 그 구간이
+  // 음수가 되고 다른 날 실근로가 부풀어 휴일 가산이 과다해진다(지정 휴게가 없으면 종전 raw 비율과 같다).
+  const workTotal = totalRaw - placedTotal;
+  return segs.map((seg, i) => {
+    const placed = placedBySeg[i];
+    const share = workTotal > 0 ? (seg.rawMinutes - placed.minutes) / workTotal : (totalRaw > 0 ? seg.rawMinutes / totalRaw : 0);
+    return {
+      ...seg,
+      effectiveMinutes: seg.rawMinutes - placed.minutes - unplaced * share,
+      nightMinutes: nightMinutes(seg.startMin, seg.endMin) - (placed.minutes > 0 ? nightMinutes(placed.start, placed.end) : 0),
+    };
+  });
+}
+
 // ── 세그먼트별 가산 분 계산 ─────────────────────────────────────────────────
 
 function calcSegmentBonusMinutes(
-  seg: TimeSegment,
+  seg: SegmentWork,
   service: string,
   holidaySet: Set<string>,
   effectiveSegMin: number,
 ): number {
   if (hasNoBonus(service)) return 0;
 
-  const nightMin = nightMinutes(seg.startMin, seg.endMin);
+  const nightMin = seg.nightMinutes;
   const isHol = holidaySet.has(seg.date);
   const isSun = isSundayDate(seg.date);
 
@@ -162,16 +258,13 @@ interface SegmentBonus {
 
 /** 세그먼트별 가산 분 (자정 넘김이면 시작일·익일 두 세그먼트로 분리) */
 function calcSegmentBonuses(input: WorkCalcInput, holidaySet: Set<string>): SegmentBonus[] {
-  const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
-  const totalRaw = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
   // 휴게 공제는 근무 전체(raw 합계) 기준으로 산정된 뒤, 휴일 가산 계산을 위해
-  // 세그먼트별 raw 비율로 안분한다(단일 세그먼트면 그대로 raw - 휴게).
-  const breakMin = calcBreakMinutes(totalRaw, input.service);
+  // 세그먼트별로 나눈다 — 지정 휴게는 적은 시각대로, 나머지는 raw 비율로(splitShiftWork).
+  const segs = splitShiftWork(input);
+  const totalRaw = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
   const roundBonusBase = usesHalfHourRounding(input.service);
   return segs.map((seg) => {
-    const rawEffectiveSegMin = totalRaw > 0
-      ? seg.rawMinutes - breakMin * (seg.rawMinutes / totalRaw)
-      : 0;
+    const rawEffectiveSegMin = totalRaw > 0 ? seg.effectiveMinutes : 0;
     // 활동지원은 기본시간을 0.5h 단위로 반올림하므로(calcWork), 휴일/일요일 가산도
     // 같은 반올림된 실근무 기준으로 계산해 가산이 기본시간과 정합되게 한다.
     // (예: 16:50~17:10 = 20분 → 반올림 30분 → 공휴일 가산 30분*0.5 = 0.25h)
@@ -249,6 +342,9 @@ export interface WorkCalcInput {
   // 이 대상자(Client.splitBonusAtMidnight)만 켜며, 달력 카드는 쪼개지 않고
   // 계산만 시작일/익일로 나눠 각 날짜 4h 캡을 따로 적용한다. (기본 false = 종전 동작)
   splitBonusAtMidnight?: boolean;
+  /** "휴게시간 추가"로 적은 휴게 시각(돌봄코치·일용근로만 쓰인다). 둘 다 있어야 적용된다. */
+  breakStart?: string;
+  breakEnd?: string;
 }
 
 export interface WorkCalcResult {
@@ -269,7 +365,7 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
   );
 
   const rawMinutes = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
-  const breakMinutes = calcBreakMinutes(rawMinutes, input.service);
+  const breakMinutes = calcShiftBreakMinutes(rawMinutes, input);
   const unroundedEffectiveMinutes = rawMinutes - breakMinutes;
   const effectiveMinutes = usesHalfHourRounding(input.service)
     ? roundMinutesToHalfHour(unroundedEffectiveMinutes)

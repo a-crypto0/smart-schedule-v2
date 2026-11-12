@@ -20,6 +20,13 @@ export interface Schedule {
   hasWarning?: boolean;    // 일일 한도 초과 경고 (소프트 리밋)
   isPublicHolidaySession?: boolean; // true = 공휴일 자동 카운트 (시니어 전용, 근무 기록 없음)
   pairSupport?: boolean;   // 2인 동시 지원(예외) — 같은 대상자·같은 시간에 표시된 근무와 겹쳐도 된다(domain/schedule/pairSupport)
+  /**
+   * "휴게시간 추가" — 그날 휴게 **전체**의 시각("HH:MM", 법정 휴게 포함). 돌봄코치·일용근로만.
+   * 있으면 실근무 = 원시간 − max(법정 휴게, 이 길이)이고, 이 시각대만큼 야간·휴일 가산에서도 빠진다
+   * (workCalculation.splitShiftWork). 둘 다 있거나 둘 다 없다.
+   */
+  breakStart?: TimeString;
+  breakEnd?: TimeString;
   note: string;
   createdBy: string;
   updatedBy: string;
@@ -38,6 +45,9 @@ export type ScheduleWriteInput = Pick<Schedule,
   id?: string;
   isOvernightEnd?: boolean;
   pairSupport?: boolean;
+  /** "휴게시간 추가" — 둘 다 있거나 둘 다 없다. 휴게 공제 서비스(돌봄코치·일용근로)만. */
+  breakStart?: string;
+  breakEnd?: string;
 };
 
 /**

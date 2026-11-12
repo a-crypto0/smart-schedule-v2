@@ -30,6 +30,11 @@ describe("audit log view helpers", () => {
     // 2인 동시 지원은 예외라 변경 이력에서 눈에 띄어야 한다
     expect(formatAuditSummary({ ...log, summary: { ...log.summary, pairSupport: true } }))
       .toBe("2026-06-05 Client 활동지원 Worker 09:00-12:00 3h (2인 동시 지원)");
+    // 휴게시간 추가는 실근무가 법정 휴게보다 줄어든 이유라 구간을 함께 보여준다
+    expect(formatAuditSummary({
+      ...log,
+      summary: { ...log.summary, service: "돌봄코치", startTime: "21:00", endTime: "06:00", hours: 7, breakStart: "01:00", breakEnd: "03:00" },
+    })).toBe("2026-06-05 Client 돌봄코치 Worker 21:00-06:00 7h (휴게 01:00~03:00)");
   });
 
   it("formats admin and data reset audit summaries", () => {

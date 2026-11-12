@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMonthCopyPlan, mapDateByWeekAndDow } from "@/features/calendar/components/helpers/monthCopy";
+import { buildMonthCopyPlan, copyWorkInput, mapDateByWeekAndDow } from "@/features/calendar/components/helpers/monthCopy";
 import type { Schedule } from "@/types";
 
 const schedule = (over: Partial<Schedule>): Schedule => ({
@@ -146,5 +146,36 @@ describe("buildMonthCopyPlan — 2인 동시 지원", () => {
     });
     expect(plan.items).toHaveLength(1);
     expect(plan.conflicts).toHaveLength(1);
+  });
+});
+
+describe("copyWorkInput — 지정 휴게(휴게시간 추가)", () => {
+  it("날짜만 바꾸고 지정 휴게를 그대로 싣는다", () => {
+    const source = schedule({
+      service: "돌봄코치", startTime: "21:00", endTime: "06:00", isOvernightEnd: true,
+      breakStart: "01:00", breakEnd: "03:00",
+    });
+    expect(copyWorkInput(source, "2026-07-06")).toEqual({
+      date: "2026-07-06", startTime: "21:00", endTime: "06:00", service: "돌봄코치", isOvernightEnd: true,
+      breakStart: "01:00", breakEnd: "03:00",
+    });
+  });
+
+  it("휴게 공제 서비스가 아니면 휴게를 싣지 않는다", () => {
+    const source = schedule({ breakStart: "10:00", breakEnd: "11:00" });
+    expect(copyWorkInput(source, "2026-07-06")).not.toHaveProperty("breakStart");
+  });
+
+  it("계획의 복사본도 원본 휴게를 들고 간다(2인 동시 지원 표시만 뺀다)", () => {
+    const source = schedule({
+      id: "src", service: "돌봄코치", startTime: "09:00", endTime: "17:00",
+      breakStart: "12:00", breakEnd: "14:00", pairSupport: true,
+    });
+    const plan = buildMonthCopyPlan({
+      sourceSchedules: [source], targetYear: 2026, targetMonth: 7,
+      existingSchedules: [], holidaySet: new Set(), skipHolidays: false,
+    });
+    expect(plan.items).toHaveLength(1);
+    expect(plan.items[0].source).toMatchObject({ breakStart: "12:00", breakEnd: "14:00" });
   });
 });

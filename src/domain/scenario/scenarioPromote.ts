@@ -13,6 +13,7 @@
 // 저장을 먼저 하면 옛 근무와 시간이 겹쳐 서버가 거부한다.
 
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
+import { carryBreak } from "@/domain/schedule/workCalculation";
 import type { Schedule, ScenarioBaselineItem, ScenarioSchedule, ScheduleWriteInput } from "@/types";
 
 export interface ScenarioPromotePlan {
@@ -26,7 +27,7 @@ export interface ScenarioPromotePlan {
 
 /** 실제 근무 문서를 저장 입력으로. hours·가산은 서버가 다시 산출하므로 보내지 않는다. */
 export function toScheduleWriteInput(
-  schedule: Pick<Schedule, "date" | "clientId" | "service" | "workerId" | "startTime" | "endTime" | "note" | "isOvernightEnd" | "pairSupport">,
+  schedule: Pick<Schedule, "date" | "clientId" | "service" | "workerId" | "startTime" | "endTime" | "note" | "isOvernightEnd" | "pairSupport" | "breakStart" | "breakEnd">,
 ): ScheduleWriteInput {
   return {
     date: schedule.date,
@@ -39,6 +40,8 @@ export function toScheduleWriteInput(
     ...(schedule.isOvernightEnd && { isOvernightEnd: true }),
     // 2인 동시 지원 표시가 빠지면 반영·복구가 짝과 겹쳐 서버에서 거부된다.
     ...(schedule.pairSupport && { pairSupport: true }),
+    // 휴게시간 추가 — 서버가 문서를 통째로 다시 쓰므로 빠지면 휴게가 사라지고 실근무가 늘어난다.
+    ...carryBreak(schedule, schedule),
   };
 }
 
@@ -65,7 +68,7 @@ export function promoteWriteCount(plan: ScenarioPromotePlan): number {
   return plan.deleteIds.length + plan.writes.length;
 }
 
-type FingerprintSource = Pick<Schedule, "clientId" | "workerId" | "date" | "startTime" | "endTime" | "service" | "note" | "isOvernightEnd" | "pairSupport">;
+type FingerprintSource = Pick<Schedule, "clientId" | "workerId" | "date" | "startTime" | "endTime" | "service" | "note" | "isOvernightEnd" | "pairSupport" | "breakStart" | "breakEnd">;
 
 /** FNV-1a 32비트. 암호 용도가 아니라 "내용이 같은가"만 본다. */
 function fnv1a(text: string, seed: number): string {
@@ -89,6 +92,8 @@ export function scheduleContentFingerprint(schedule: FingerprintSource): string 
     schedule.service, schedule.note ?? "", schedule.isOvernightEnd === true,
     // 2인 동시 지원은 켜진 근무에만 붙인다 — 표시 없는 근무의 지문(이미 저장된 baseline)이 그대로 맞게.
     ...(schedule.pairSupport ? ["pair"] : []),
+    // 휴게시간 추가도 있는 근무에만 붙인다 — 같은 이유로 휴게 없는 근무의 지문은 예전 그대로다.
+    ...(schedule.breakStart && schedule.breakEnd ? ["break", schedule.breakStart, schedule.breakEnd] : []),
   ]);
   return fnv1a(text, 0x811c9dc5) + fnv1a(text, 0x050c5d1f);
 }

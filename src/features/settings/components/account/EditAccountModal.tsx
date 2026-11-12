@@ -13,6 +13,7 @@ import { useTeamConfig } from "@/features/settings/hooks/useTeamConfig";
 import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 import toast from "react-hot-toast";
 import type { AppUser, Client, UserRole } from "@/types";
+import { typeAsHangul } from "@/domain/shared/hangulTyping";
 
 export function EditAccountModal({
   account,
@@ -276,7 +277,8 @@ export function EditAccountModal({
                   </svg>
                   <input
                     value={clientQuery}
-                    onChange={(e) => setClientQuery(e.target.value)}
+                    onChange={(e) => setClientQuery(typeAsHangul(e.target.value))}
+                    lang="ko"
                     placeholder="대상자 검색"
                     aria-label="대상자 검색"
                     className="settings-input w-full has-leading-icon"

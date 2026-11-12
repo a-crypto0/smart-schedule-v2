@@ -43,6 +43,9 @@ export function recomputeScenarioSnapshot(
         service: it.service,
         isOvernightEnd: it.isOvernightEnd ?? false,
         splitBonusAtMidnight: it.splitBonusAtMidnight ?? false,
+        // 휴게시간 추가 — 저장 경로와 같은 실근무·야간·가산이 나오도록 그대로 넘긴다.
+        breakStart: it.breakStart,
+        breakEnd: it.breakEnd,
       },
       holidaySet,
     );

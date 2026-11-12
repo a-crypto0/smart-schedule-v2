@@ -97,6 +97,8 @@ export function historyCandidates(
           startTime: template.startTime,
           endTime: template.endTime,
           isOvernightEnd: template.isOvernightEnd,
+          // 학습한 조정에 지정 휴게가 있었으면 그대로 재현한다(패턴·가용 시간대 후보는 만들지 않는다).
+          ...(template.breakStart && template.breakEnd && { breakStart: template.breakStart, breakEnd: template.breakEnd }),
         },
         reason: "과거 조정 이력",
         fromPattern: false,

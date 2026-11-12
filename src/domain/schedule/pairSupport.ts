@@ -8,6 +8,20 @@ import { allowsPairSupport } from "@/domain/service/serviceRegistry";
 import { checkClientOverlap, slotsOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 
 /**
+ * 기존 근무를 **다시 저장**할 때 2인 동시 지원 표시를 옮겨 싣는다(일괄 수정·바우처 전환 등).
+ * 서버는 문서를 통째로 다시 쓰고 짝 **둘 다** 표시돼 있어야 겹침을 허용하므로, 빠뜨리면
+ * 짝이 있는 근무는 겹침으로 거부되고 짝이 지워진 근무는 표시가 조용히 사라진다.
+ * 바꾼 서비스가 2인 지원을 허용하지 않으면(예: 장기요양으로 전환) 싣지 않는다.
+ * ⚠️ 새 근무를 만드는 복사 경로는 쓰지 않는다 — 2인 지원은 1회성 예외다.
+ */
+export function carryPairSupport(
+  source: { pairSupport?: boolean },
+  nextService: string,
+): { pairSupport?: true } {
+  return source.pairSupport === true && allowsPairSupport(nextService) ? { pairSupport: true } : {};
+}
+
+/**
  * 같은 대상자·같은 시간에 겹치는 허용 서비스 근무 — 이미 짝이거나 짝이 될 후보.
  * 표시 여부는 보지 않는다(호출부가 `pairSupport`로 나눈다).
  */

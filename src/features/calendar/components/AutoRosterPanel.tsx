@@ -204,6 +204,7 @@ export function AutoRosterPanel(props: Props) {
         hours: 0, // 저장 전 도메인 규칙으로 다시 계산한다
         ...(client?.splitBonusAtMidnight && { splitBonusAtMidnight: true }),
         ...(item.write.isOvernightEnd && { isOvernightEnd: true }),
+        ...(item.write.breakStart && item.write.breakEnd && { breakStart: item.write.breakStart, breakEnd: item.write.breakEnd }),
         note: item.reason,
         createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
       };

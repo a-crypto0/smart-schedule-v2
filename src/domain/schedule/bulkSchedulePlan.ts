@@ -9,12 +9,14 @@
 // 서버는 여전히 마지막 방어선이다(/api/schedules가 겹침·한도를 다시 검증한다).
 // 여기서 걸러내는 것은 "보내기 전에 확실히 거부될 것"뿐이다.
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
+import { carryPairSupport } from "@/domain/schedule/pairSupport";
 import {
   checkSoftDailyLimit,
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import {
   calcWork,
+  carryBreak,
   getDailyLimitHours,
   isDailyLimitHard,
   matchesDailyLimitScope,
@@ -78,8 +80,10 @@ export interface BulkEditPlanInput {
   holidaySet: Set<string>;
 }
 
-function toSlot(s: { date: string; startTime: string; endTime: string; isOvernightEnd?: boolean; workerId: string; clientId: string; service: string; id?: string }): TimeSlot {
+function toSlot(s: { date: string; startTime: string; endTime: string; isOvernightEnd?: boolean; workerId: string; clientId: string; service: string; id?: string; pairSupport?: boolean }): TimeSlot {
   return {
+    // 2인 동시 지원 표시 — 빠지면 짝이 있는 근무가 늘 "겹침"으로 판정된다(서버와 같은 판정).
+    pairSupport: s.pairSupport === true,
     date: s.date,
     startTime: s.startTime,
     endTime: s.endTime,
@@ -123,7 +127,7 @@ function plannedSchedule(
  * `excludeId`는 수정 대상 자신이다(자기 자신과 겹친다고 판정하면 아무 수정도 못 한다).
  */
 function findSkipReason(
-  candidate: { date: string; startTime: string; endTime: string; isOvernightEnd: boolean; workerId: string; clientId: string; service: string },
+  candidate: { date: string; startTime: string; endTime: string; isOvernightEnd: boolean; workerId: string; clientId: string; service: string; pairSupport?: boolean },
   effectiveHours: number,
   planned: Schedule[],
   excludeId?: string,
@@ -247,6 +251,11 @@ export function buildBulkEditPlan({
       next.note === target.note;
     if (unchanged) continue;
 
+    // 지정 휴게는 바뀐 시간·서비스 안에 여전히 들어갈 때만 남긴다(아니면 법정 휴게만).
+    // 빠뜨리면 서버가 문서를 통째로 다시 써 휴게가 사라지고 실근무가 늘어난다.
+    const breakFields = carryBreak(target, next);
+    // 2인 동시 지원도 다시 저장하는 경로라 싣는다(바꾼 서비스가 허용할 때만).
+    const pairFields = carryPairSupport(target, next.service);
     const calc = calcWork(
       {
         date: next.date,
@@ -254,10 +263,11 @@ export function buildBulkEditPlan({
         endTime: next.endTime,
         service: next.service,
         isOvernightEnd: next.isOvernightEnd,
+        ...breakFields,
       },
       holidaySet,
     );
-    const reason = findSkipReason(next, calc.effectiveHours, planned, target.id);
+    const reason = findSkipReason({ ...next, ...pairFields }, calc.effectiveHours, planned, target.id);
     if (reason) {
       skipped.push({ date: target.date, reason });
       continue;
@@ -277,10 +287,16 @@ export function buildBulkEditPlan({
       endTime: next.endTime,
       note: next.note,
       ...(next.isOvernightEnd && { isOvernightEnd: true }),
+      ...pairFields,
+      ...breakFields,
     });
     // 갱신된 값으로 누계를 교체한다 — 옛 값이 남으면 뒤 건이 자기 형제와 겹친다고 오판한다.
     const index = planned.findIndex((s) => s.id === target.id);
-    const updated: Schedule = { ...target, ...next, hours: calc.effectiveHours };
+    const updated: Schedule = {
+      ...target, ...next, hours: calc.effectiveHours,
+      breakStart: breakFields.breakStart, breakEnd: breakFields.breakEnd,
+      pairSupport: pairFields.pairSupport,
+    };
     if (index >= 0) planned[index] = updated;
     else planned.push(updated);
   }

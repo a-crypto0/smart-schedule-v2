@@ -5,7 +5,10 @@ import { getDay, getDaysInMonth } from "date-fns";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { fetchSchedulesByWorkers, fetchWorkerMonthSummary } from "@/services/schedule.service";
 import { WorkerMonthSummaryView, workerSummaryClientColor } from "@/features/calendar/components/WorkerMonthSummaryView";
+import { printWorkerSchedule } from "@/features/calendar/components/helpers/worker-schedule-print";
+import toast from "react-hot-toast";
 import type { Worker, WorkerAxisShift, WorkerMonthSummary } from "@/types";
+import { typeAsHangul } from "@/domain/shared/hangulTyping";
 
 interface Props {
   workers: Worker[];
@@ -53,7 +56,6 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const viewedMonths = useRef(new Map<string, WorkerAxisShift[]>());
-  const [view, setView] = useState<"calendar" | "summary">("calendar");
   const clientSummary = useWorkerMonthSummary(workerId, period.year, period.month);
   // 근무 id → 대상자(색 번호·표시 이름). 현황을 아직 못 받았으면 비어 있어 기본 색으로 그린다.
   const clientByShift = useMemo(() => {
@@ -92,6 +94,26 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
     return () => { cancelled = true; };
   }, [workerId, period.year, period.month, retry]);
 
+  const print = () => {
+    if (!selectedWorker) return;
+    // 팝업 차단을 피하려면 창은 클릭 처리 안에서 동기적으로 연다.
+    const printWin = window.open("", "_blank");
+    if (!printWin) { toast.error("팝업이 차단되어 인쇄 창을 열 수 없습니다. 팝업을 허용해주세요."); return; }
+    try {
+      printWorkerSchedule(printWin, {
+        workerName: selectedWorker.name,
+        year: period.year,
+        month: period.month,
+        shifts,
+        summary: clientSummary.summary,
+        clientColor: (index) => workerSummaryClientColor(index).accent,
+      });
+    } catch {
+      printWin.close();
+      toast.error("인쇄를 준비하지 못했습니다.");
+    }
+  };
+
   const changeMonth = (offset: number) => {
     const next = new Date(period.year, period.month - 1 + offset, 1);
     setPeriod({ year: next.getFullYear(), month: next.getMonth() + 1 });
@@ -118,7 +140,7 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
         <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[220px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
           <aside className="flex max-h-48 min-h-0 flex-col border-b border-border md:max-h-none md:border-b-0 md:border-r">
             <label htmlFor="worker-schedule-search" className="px-3 pt-3 text-sm font-medium">지원인력 검색</label>
-            <input id="worker-schedule-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="이름·초성 검색" className="m-3 rounded border border-border bg-background px-2 py-1.5 text-sm" />
+            <input id="worker-schedule-search" value={query} onChange={(event) => setQuery(typeAsHangul(event.target.value))} lang="ko" placeholder="이름·초성 검색" className="m-3 rounded border border-border bg-background px-2 py-1.5 text-sm" />
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
               {matches.map((worker) => (
                 <button key={worker.id} type="button" onClick={() => setWorkerId(worker.id)} aria-pressed={workerId === worker.id} className={`block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-muted ${workerId === worker.id ? "bg-primary/10 font-medium text-primary" : ""}`}>{worker.name}</button>
@@ -132,17 +154,8 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
                 <button type="button" onClick={() => changeMonth(-1)} aria-label="이전 달" className="rounded px-2 py-1 hover:bg-muted">‹</button>
                 <h3 className="min-w-40 text-center font-semibold">{selectedWorker.name} · {period.year}년 {period.month}월</h3>
                 <button type="button" onClick={() => changeMonth(1)} aria-label="다음 달" className="rounded px-2 py-1 hover:bg-muted">›</button>
+                <button type="button" onClick={print} disabled={loading || clientSummary.loading} className="ml-2 rounded border border-border px-3 py-1 text-sm hover:bg-muted disabled:opacity-50">인쇄</button>
               </div>
-              <div role="tablist" aria-label="보기" className="mb-3 flex justify-center gap-1 text-sm">
-                {([["calendar", "달력"], ["summary", "대상자별 현황"]] as const).map(([key, label]) => (
-                  <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)} className={`rounded px-3 py-1 ${view === key ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{label}</button>
-                ))}
-              </div>
-              {view === "summary" ? <>
-                {clientSummary.loading && <p role="status" className="pb-2 text-center text-sm text-muted-foreground">현황을 불러오는 중입니다.</p>}
-                {clientSummary.error && <p role="alert" className="pb-2 text-center text-sm text-destructive">현황을 불러오지 못했습니다. <button type="button" onClick={clientSummary.retry} className="underline">다시 시도</button></p>}
-                {clientSummary.summary && <WorkerMonthSummaryView summary={clientSummary.summary} />}
-              </> : <>
               {loading && <p role="status" className="pb-2 text-center text-sm text-muted-foreground">근무표를 불러오는 중입니다.</p>}
               {error && <p role="alert" className="pb-2 text-center text-sm text-destructive">근무표를 불러오지 못했습니다. <button type="button" onClick={() => setRetry((n) => n + 1)} className="underline">다시 시도</button></p>}
               {!loading && !error && shifts.length === 0 && <p className="pb-2 text-center text-sm text-muted-foreground">이번 달 근무가 없습니다.</p>}
@@ -174,7 +187,15 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
                   </div>;
                 })}
               </div>
-              </>}
+              {/* 대상자별 현황 — 달력 아래에 이어 둔다(달력의 색 번호와 같은 순서). */}
+              {(!clientSummary.summary || clientSummary.summary.clients.length > 0) && (
+              <section aria-label="대상자별 현황" className="mt-5">
+                <h4 className="mb-2 text-sm font-semibold">대상자별 현황</h4>
+                {clientSummary.loading && <p role="status" className="pb-2 text-center text-sm text-muted-foreground">현황을 불러오는 중입니다.</p>}
+                {clientSummary.error && <p role="alert" className="pb-2 text-center text-sm text-destructive">현황을 불러오지 못했습니다. <button type="button" onClick={clientSummary.retry} className="underline">다시 시도</button></p>}
+                {clientSummary.summary && <WorkerMonthSummaryView summary={clientSummary.summary} />}
+              </section>
+              )}
             </>}
           </div>
         </div>

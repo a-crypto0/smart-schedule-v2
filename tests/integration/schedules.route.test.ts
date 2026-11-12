@@ -299,6 +299,49 @@ describe("2인 동시 지원 — 대상자 축 예외", () => {
   });
 });
 
+// 휴게시간 추가 — 돌봄코치·일용근로에서 그날 휴게 구간 전체(법정 포함)를 적는다.
+// 휴게는 적은 시각 그대로 실근무·야간에서 빠진다(엑셀 양식 K7: 21:00~익06:00, 휴게 2시간 → 실근무 7·야간 6).
+// 서버는 문서를 통째로 다시 쓰므로 필드를 빼고 저장하면 휴게가 사라진다.
+describe("휴게시간 추가", () => {
+  const night = {
+    date: "2026-06-01", clientId: "c1", service: "돌봄코치", workerId: "w1",
+    startTime: "21:00", endTime: "06:00", isOvernightEnd: true, note: "",
+  };
+
+  it("자정 넘김 근무의 휴게를 실근무·야간 가산에서 빼고 필드와 감사 요약을 남긴다", async () => {
+    const r = await post([{ ...night, breakStart: "01:00", breakEnd: "03:00" }]);
+    expect(r.body.success).toBe(true);
+
+    const [row] = await listSchedules();
+    expect(row).toMatchObject({ hours: 7, bonusHours: 3, breakStart: "01:00", breakEnd: "03:00" });
+    const audit = await db().collection("auditLogs").where("action", "==", "schedule.create").get();
+    expect(audit.docs[0].data().summary).toMatchObject({ breakStart: "01:00", breakEnd: "03:00" });
+  });
+
+  it("필드를 빼고 다시 저장하면 휴게가 사라지고 법정 휴게만 뺀다", async () => {
+    await post([{ ...night, breakStart: "01:00", breakEnd: "03:00" }]);
+    const [created] = await listSchedules();
+
+    const r = await post([{ ...night, id: created.id }]);
+    expect(r.body.success).toBe(true);
+    const [row] = await listSchedules();
+    expect(row.hours).toBe(8);
+    expect(row.breakStart).toBeUndefined();
+    expect(row.breakEnd).toBeUndefined();
+  });
+
+  it("휴게 공제가 없는 서비스(활동지원)의 휴게는 거부하고 아무것도 쓰지 않는다", async () => {
+    const r = await post([{
+      date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1",
+      startTime: "09:00", endTime: "18:00", note: "", breakStart: "12:00", breakEnd: "13:00",
+    }]);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toBe("invalid-break-time");
+    expect(await listSchedules()).toHaveLength(0);
+    expect(await countAudit("schedule.create")).toBe(0);
+  });
+});
+
 // 시나리오 반영(promote)은 바뀐 것만 쓴다. 시간이 바뀐 근무는 diff에서 "삭제 + 추가"로
 // 나오는데, 저장을 먼저 하면 옛 근무와 겹쳐 서버가 거부한다. 그래서 반영은 삭제를 먼저 한다
 // (domain/scenario/scenarioPromote.ts). 그 순서의 근거를 서버 동작으로 고정한다.

@@ -9,7 +9,7 @@ import { createLiveScheduleEditorApi, type ScheduleEditorApi } from "@/services/
 import { saveTodo } from "@/services/todo.service";
 import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
+import { calcWork, carryBreak, getDailyLimitHours, isDailyLimitHard, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
 import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
@@ -105,13 +105,17 @@ export function useCalendarDrag(params: {
         const clientResult = checkClientOverlap(newSlot, targetDateSlots);
         if (clientResult.hasOverlap) { toast.error(clientResult.message); return; }
 
-        const calc = calcWork({
+        // 지정 휴게는 이동·복사 모두 따라간다(시각이 그대로라 날짜만 바뀐다) — 미리보기 계산과
+        // 저장이 같은 값을 써야 한도 판정이 서버와 어긋나지 않는다.
+        const targetWork = {
           date: targetDate,
           startTime: item.startTime,
           endTime: item.endTime,
           service: item.service,
           isOvernightEnd: item.isOvernightEnd ?? false,
-        }, holidaySet);
+        };
+        const keptBreak = carryBreak(item, targetWork);
+        const calc = calcWork({ ...targetWork, ...keptBreak }, holidaySet);
         const limitH = getDailyLimitHours(item.service);
         if (limitH !== undefined) {
           const todayHours = validationSchedules
@@ -161,6 +165,7 @@ export function useCalendarDrag(params: {
           note: scheduleData.note,
           ...(scheduleData.isOvernightEnd && { isOvernightEnd: true }),
           ...(keepPairSupport && { pairSupport: true }),
+          ...keptBreak,
         }, copy ? undefined : id);
         if (item.pairSupport) {
           // 날짜를 옮기면 짝과 떨어진다 — 짝 근무는 그대로 있으니 사람이 확인해야 한다.

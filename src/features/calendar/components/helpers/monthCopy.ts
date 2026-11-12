@@ -3,6 +3,7 @@
 // 날짜는 주차+요일 정렬로 대응시킨다: 지난달 2번째 월요일 → 이번 달 2번째 월요일.
 // 대응 날짜가 없는 주차(예: 5번째 금요일)는 건너뛰고, 겹침은 기존 패턴 적용과 같은 규칙으로 건너뛴다.
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
+import { carryBreak, type WorkCalcInput } from "@/domain/schedule/workCalculation";
 import type { Schedule } from "@/types";
 
 export interface MonthCopyPlanInput {
@@ -54,12 +55,28 @@ export function mapDateByWeekAndDow(
   return `${targetYear}-${pad(targetMonth)}-${pad(day)}`;
 }
 
+/**
+ * 복사할 근무 1건의 계산 입력 — 날짜만 바꾸고 지정 휴게는 그대로 싣는다.
+ * 미리보기(소프트 한도)·하드 한도·저장값이 모두 이것을 써야 휴게가 빠진 채 시간이 늘지 않는다.
+ */
+export function copyWorkInput(source: Schedule, targetDate: string): WorkCalcInput {
+  const work = {
+    date: targetDate,
+    startTime: source.startTime,
+    endTime: source.endTime,
+    service: source.service,
+    isOvernightEnd: source.isOvernightEnd ?? false,
+  };
+  return { ...work, ...carryBreak(source, work) };
+}
+
 function toPlannedSchedule(source: Schedule, targetDate: string): Schedule {
   return {
     ...source,
     id: `planned-copy-${source.id}-${targetDate}`,
     date: targetDate,
     // 2인 동시 지원은 1회성 예외라 복사하지 않는다 — 짝의 다른 한 건은 겹침으로 건너뛴다.
+    // 지정 휴게(breakStart·breakEnd)는 근무의 일부라 펼친 그대로 따라간다.
     pairSupport: undefined,
   };
 }

@@ -260,6 +260,8 @@ export async function POST(request: NextRequest) {
           service: item.service,
           isOvernightEnd: item.isOvernightEnd ?? false,
           splitBonusAtMidnight,
+          breakStart: item.breakStart,
+          breakEnd: item.breakEnd,
         }, holidaySet);
         let hasWarning = false;
         const limitHours = getDailyLimitHours(item.service);
@@ -285,6 +287,8 @@ export async function POST(request: NextRequest) {
             endTime: item.endTime,
             isOvernightEnd: item.isOvernightEnd ?? false,
             hours: result.effectiveHours,
+            breakStart: item.breakStart,
+            breakEnd: item.breakEnd,
           };
           for (const year of scheduleAttributedYears(candidate)) {
             const annualKey = `${year}:${item.clientId}`;
@@ -318,6 +322,7 @@ export async function POST(request: NextRequest) {
           ...(splitBonusAtMidnight && { splitBonusAtMidnight: true }),
           ...(hasWarning && { hasWarning: true }),
           ...(item.pairSupport && { pairSupport: true }),
+          ...(item.breakStart && item.breakEnd && { breakStart: item.breakStart, breakEnd: item.breakEnd }),
           note: item.note,
           createdBy: existing?.createdBy ?? editor.uid,
           updatedBy: editor.uid,
