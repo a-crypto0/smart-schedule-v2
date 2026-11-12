@@ -37,6 +37,9 @@ export interface PayrollEntry {
   workerId: string;
   workerName: string;
   service: string;
+  /** 근무 시각 — 돌봄 근무표 양식의 코드 설명(D6.5(12:00~19:00))에 쓴다. 캐시 v3부터 있다. */
+  startTime?: string;
+  endTime?: string;
   rawHours: number;
   breakHours: number;
   basicHours: number;
@@ -118,6 +121,8 @@ export function calcPayrollEntryFromSchedule(
     workerId: schedule.workerId,
     workerName: schedule.workerName,
     service: schedule.service,
+    startTime: schedule.startTime,
+    endTime: schedule.endTime,
     rawHours: hours(rawMinutes),
     breakHours: hours(breakMinutes),
     basicHours,

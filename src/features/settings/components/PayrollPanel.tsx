@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { RateControlBar } from "@/features/settings/components/RateControlBar";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
+import { CareRosterFormSection } from "@/features/settings/components/CareRosterFormSection";
 import { useMonthlyRateSheet } from "@/features/settings/components/useMonthlyRateSheet";
 import { fetchPayrollSummary } from "@/services/report.service";
 import { subscribeHouseCoachConfig } from "@/services/house-coach.service";
@@ -261,6 +262,8 @@ export function PayrollPanel() {
           </div>
         )}
       </div>
+
+      <CareRosterFormSection summary={summary} year={year} month={month} rateSheet={rateSheet.values} />
 
       {coachPaySummary.rows.length > 0 && (
         <div className="space-y-3">

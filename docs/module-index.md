@@ -23,7 +23,7 @@
 | [`domain-schedule`](modules/scheduling.md) | 1.3.0 | `domain/schedule/*` — timeMath, workCalculation, seniorSessions, typeABonusAllocation, overlap, **pairSupport**(2인 동시 지원), monthlyAttribution, monthlyUsage, scheduleMutation, scheduleValidation, scheduleFormValidation, **bulkSchedulePlan**, scheduleExport, scheduleErrorMessage, summaryAggregation, workerMonthStats, workerSuggestion, todoFilters, nextShift, vacantWorker, **availability**, **sessionLength**, **autoRoster{Types,Candidates,Constraints,Plan}** | 운영 |
 | `domain-availability` | 1.0.0 | `domain/availability/*` — relativeDate(표현→날짜), parseSchema(모델 출력 계약·검증) | 운영 |
 | [`domain-client`](modules/client-limits.md) | 1.2.0 | `domain/client/*` — clientLimits, clientLimitFields, carryover, clientMutation, clientEditorForm, clientMonthSummary | 운영 |
-| [`domain-payroll`](modules/payroll-reporting.md) | 1.2.0 | `domain/payroll/*` — payroll, payrollCsv, coachPayroll, selfPay, rateSheet, rateTableImport, staffAttendance | 운영 |
+| [`domain-payroll`](modules/payroll-reporting.md) | 1.2.0 | `domain/payroll/*` — payroll, payrollCsv, **careRosterForm·careRosterXlsx**(돌봄 근무표 엑셀 양식), coachPayroll, selfPay, rateSheet, rateTableImport, staffAttendance | 운영 |
 | [`domain-voucher`](modules/client-limits.md) | 1.2.0 | `domain/voucher/*` — voucherUsage(`costInVoucher` 포함), voucherPricing, voucherAutoFill, patternDeviation, patternApply, **patternBudgetPlan**, patternHolidayPolicy | 운영 |
 | [`domain-coach`](modules/coach-and-data.md) | 1.1.0 | `domain/coach/*` — coachAutoRoster, houseCoachValidation | 운영 |
 | `domain-audit` | 1.1.0 | `domain/audit/*` — auditLog(빌더), auditLog.types(액션·페이로드 타입) | 운영 |
@@ -32,7 +32,7 @@
 | `domain-scenario` | 1.0.0 | `domain/scenario/*` — scenarioCalc(스냅샷 재계산), scenarioDiff, **scenarioPromote**(반영 계획 — 바뀐 것만) | 운영 |
 | `domain-team` | 1.0.0 | `domain/team/teamConfig.ts` — 팀 목록 검증 | 운영 |
 | `domain-service` | 1.0.0 | `domain/service/serviceRegistry.ts` — **서비스 능력표**(휴게 공제·가산 방식·30분 격자·일일 한도·동시 담당·장기요양·바우처·급여). 계산·겹침·바우처·급여가 전부 여기를 본다. import 0개 | 운영 |
-| `domain-shared` | 1.3.0 | `domain/shared/*` — dateHelpers, apiErrorStatus, inputLimits, inQueryChunk, **nameSearch**(이름 부분일치 + 초성), **pagination**(목록 페이지 계산), holidayIndex, `csv/`(core·accounts·clients·patterns·schedules·houseCoachRoster) | 운영 |
+| `domain-shared` | 1.3.0 | `domain/shared/*` — dateHelpers, apiErrorStatus, inputLimits, inQueryChunk, **nameSearch**(이름 부분일치 + 초성), **pagination**(목록 페이지 계산), holidayIndex, `xlsx/`(의존성 없는 xlsx 쓰기 — zip·workbook), `csv/`(core·accounts·clients·patterns·schedules·houseCoachRoster) | 운영 |
 
 > 도메인 디렉터리는 **11개**다. `domain`은 React·Firebase·`@/utils`·`@/app`을 import하지 않으며,
 > 이 규칙은 `src/architecture/architecture-boundaries.test.ts`가 강제한다.
