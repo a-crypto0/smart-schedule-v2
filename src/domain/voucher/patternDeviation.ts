@@ -8,6 +8,7 @@
 
 import { getPatternDates } from "@/domain/voucher/patternApply";
 import { isScheduleLearningSource } from "@/domain/schedule/scheduleValidation";
+import { carryBreak } from "@/domain/schedule/workCalculation";
 import type { Pattern, Schedule } from "@/types";
 
 export interface PatternSlot {
@@ -107,6 +108,9 @@ export interface AdjustmentTemplate {
   startTime: string;
   endTime: string;
   isOvernightEnd: boolean;
+  /** 과거 근무의 지정 휴게("휴게시간 추가") — 휴게가 다르면 다른 조정으로 센다. */
+  breakStart?: string;
+  breakEnd?: string;
   count: number; // 과거에 이 조정이 나타난 횟수(빈도)
 }
 
@@ -153,13 +157,18 @@ export function extractAdjustmentTemplates(
       s.endTime,
       s.isOvernightEnd ? 1 : 0,
     ].join("|");
-    if (patternKeys.has(key)) continue; // 패턴대로 = 조정 아님
+    if (patternKeys.has(key)) continue; // 패턴대로 = 조정 아님(패턴에는 지정 휴게가 없다)
 
-    const existing = templates.get(key);
+    // 지정 휴게는 그 근무 안에 실제로 들어가는 것만 학습한다(서비스가 휴게 공제 대상이 아니면 버린다).
+    const breakFields = carryBreak(s, s);
+    const templateKey = breakFields.breakStart
+      ? `${key}|${breakFields.breakStart}-${breakFields.breakEnd}`
+      : key;
+    const existing = templates.get(templateKey);
     if (existing) {
       existing.count += 1;
     } else {
-      templates.set(key, {
+      templates.set(templateKey, {
         clientId: s.clientId,
         service: s.service,
         workerId: s.workerId,
@@ -168,6 +177,7 @@ export function extractAdjustmentTemplates(
         startTime: s.startTime,
         endTime: s.endTime,
         isOvernightEnd: s.isOvernightEnd ?? false,
+        ...breakFields,
         count: 1,
       });
     }

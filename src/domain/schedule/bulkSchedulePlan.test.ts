@@ -283,3 +283,71 @@ describe("buildBulkEditPlan", () => {
     expect(plan.items.map((item) => item.id)).toEqual(["b", "a"]);
   });
 });
+
+describe("buildBulkEditPlan — 지정 휴게(휴게시간 추가)", () => {
+  const night = (over: Partial<Schedule> = {}) => schedule({
+    id: "n1", service: "일용근로", startTime: "21:00", endTime: "06:00", isOvernightEnd: true,
+    breakStart: "01:00", breakEnd: "03:00", hours: 7, ...over,
+  });
+
+  it("keeps a break that still fits the edited shift — omitting it would silently raise the hours", () => {
+    const target = night();
+    const plan = buildBulkEditPlan({
+      targets: [target], changes: { workerId: "worker-2", workerName: "다른 인력" },
+      existingSchedules: [target], holidaySet,
+    });
+
+    expect(plan.items).toHaveLength(1);
+    expect(plan.items[0]).toMatchObject({ id: "n1", breakStart: "01:00", breakEnd: "03:00" });
+  });
+
+  it("drops a break that no longer fits the new time", () => {
+    const target = night();
+    const plan = buildBulkEditPlan({
+      targets: [target], changes: { endTime: "02:00" },
+      existingSchedules: [target], holidaySet,
+    });
+
+    expect(plan.items).toHaveLength(1);
+    expect(plan.items[0]).not.toHaveProperty("breakStart");
+    expect(plan.items[0]).not.toHaveProperty("breakEnd");
+  });
+
+  it("drops the break when the service changes to one without break deduction", () => {
+    const target = night();
+    const plan = buildBulkEditPlan({
+      targets: [target], changes: { service: "자부담" },
+      existingSchedules: [target], holidaySet,
+    });
+
+    expect(plan.items[0]).not.toHaveProperty("breakStart");
+  });
+});
+
+describe("buildBulkEditPlan — 2인 동시 지원", () => {
+  const first = schedule({ id: "p1", workerId: "worker-1", pairSupport: true });
+  const second = schedule({ id: "p2", workerId: "worker-2", workerName: "짝", pairSupport: true });
+
+  it("keeps the pair flag so the partner does not count as an overlap", () => {
+    const plan = buildBulkEditPlan({
+      targets: [first],
+      changes: { note: "메모 수정" },
+      existingSchedules: [first, second],
+      holidaySet,
+    });
+    expect(plan.skipped).toEqual([]);
+    expect(plan.items).toHaveLength(1);
+    expect(plan.items[0]).toMatchObject({ id: "p1", note: "메모 수정", pairSupport: true });
+  });
+
+  it("drops the flag when the new service does not allow pair support", () => {
+    const lone = schedule({ id: "p1", pairSupport: true });
+    const plan = buildBulkEditPlan({
+      targets: [lone],
+      changes: { service: "방문요양" },
+      existingSchedules: [lone],
+      holidaySet,
+    });
+    expect(plan.items[0]).not.toHaveProperty("pairSupport");
+  });
+});

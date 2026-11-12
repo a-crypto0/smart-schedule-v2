@@ -7,6 +7,7 @@
 import toast from "react-hot-toast";
 import { deleteSchedulesBatch, saveSchedulesBatch } from "@/services/schedule.service";
 import { deleteTodosBatch, saveTodosBatch } from "@/services/todo.service";
+import { carryBreak } from "@/domain/schedule/workCalculation";
 import type { AppUser, Client, Schedule, ScheduleWriteInput, Todo, Worker } from "@/types";
 
 interface Options {
@@ -86,6 +87,8 @@ export function useMonthDelete({
       ...(s.isOvernightEnd && { isOvernightEnd: true }),
       // 짝 둘 다 되살려야 하므로 표시도 함께 — 빠지면 되돌리기가 겹침으로 거부된다.
       ...(s.pairSupport && { pairSupport: true }),
+      // 지정 휴게도 되살린다 — 빠지면 실근무가 늘어난 채로 재등록된다.
+      ...carryBreak(s, s),
     }));
     const todoSnapshots = targetTodos.map((t) => {
       const { id, createdAt, updatedAt, ...rest } = t;

@@ -61,6 +61,19 @@ describe("useUndoStack", () => {
     expect(hook.current!.undoCount).toBe(0);
   });
 
+  it("지정 휴게(휴게시간 추가)를 함께 되살린다 — 빠지면 실근무가 늘어난 채 저장된다", async () => {
+    const hook = renderHook();
+    const before = {
+      ...BEFORE, service: "일용근로", startTime: "21:00", endTime: "06:00", isOvernightEnd: true,
+      breakStart: "01:00", breakEnd: "03:00",
+    } as Schedule;
+    await act(async () => { hook.current!.pushUndo({ kind: "schedule", before }); });
+
+    await act(async () => { await hook.current!.handleUndo(); });
+
+    expect(saveSchedule.mock.calls[0][0]).toMatchObject({ breakStart: "01:00", breakEnd: "03:00", isOvernightEnd: true });
+  });
+
   it("되돌리기가 서버에서 거부되면 스택을 복구해 다시 시도할 수 있게 한다", async () => {
     saveSchedule.mockRejectedValueOnce(new Error("schedule-overlap"));
     const hook = renderHook();

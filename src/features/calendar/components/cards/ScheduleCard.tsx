@@ -49,7 +49,7 @@ export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, read
         ...(isAdjusted ? { borderColor: "hsl(var(--foreground))" } : {}),
         borderLeftColor: isVacant ? "hsl(var(--warning))" : colors.accent,
       }}
-      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName}${isVacant ? "(미배정)" : ""} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${displayBonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${pairSupportTitle(schedule.pairSupport, pairAlone)}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
+      title={`${schedule.clientName} · ${schedule.service} · ${schedule.workerName}${isVacant ? "(미배정)" : ""} · ${schedule.startTime}-${schedule.endTime}${schedule.bonusHours ? ` · 공휴일 가산: ${displayBonusHours}h` : ""}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${pairSupportTitle(schedule.pairSupport, pairAlone)}${schedule.breakStart && schedule.breakEnd ? ` · 휴게 ${schedule.breakStart}~${schedule.breakEnd}` : ""}${isOvernightContinuation ? " · 전월 말일 근무의 익일 연속" : ""}`}
     >
       <div className="calendar-schedule-content text-xs leading-none">
         <span className={`${colors.badgeClassName} schedule-badge px-1 py-0.5 rounded font-bold shrink-0`} style={colors.badgeStyle}>{abbr}</span>

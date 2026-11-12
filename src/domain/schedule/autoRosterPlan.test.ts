@@ -224,6 +224,31 @@ describe("buildAutoRosterPlan — 2안", () => {
   });
 });
 
+describe("buildAutoRosterPlan — 과거 조정의 지정 휴게(휴게시간 추가)", () => {
+  it("이력 후보는 학습한 휴게를 그대로 싣고, 패턴 후보는 휴게를 만들지 않는다", () => {
+    const history: Schedule = {
+      id: "h1", date: "2026-08-04", clientId: "c1", clientName: "가나다", service: "돌봄코치",
+      workerId: "w1", workerName: "일번", startTime: "13:00", endTime: "21:00", hours: 6,
+      breakStart: "16:00", breakEnd: "18:00",
+      note: "", createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
+    };
+    const plan = buildAutoRosterPlan(input({
+      clients: [client({
+        serviceLimits: { 활동지원: 40 },
+        활동지원Voucher: { 복지부: 20, 서울시: 20 },
+        돌봄코치AnnualLimit: 240,
+      })],
+      historySchedules: [history],
+    }));
+    const care = plan.stage2?.additions.filter((item) => item.write.service === "돌봄코치") ?? [];
+    expect(care.length).toBeGreaterThan(0);
+    for (const item of care) expect(item.write).toMatchObject({ breakStart: "16:00", breakEnd: "18:00" });
+    const fromPattern = plan.stage1.additions.filter((item) => item.write.service === "활동지원");
+    expect(fromPattern.length).toBeGreaterThan(0);
+    for (const item of fromPattern) expect(item.write).not.toHaveProperty("breakStart");
+  });
+});
+
 describe("buildAutoRosterPlan — 신규 대상자(패턴·이력 없음)", () => {
   const newClient = client({
     id: "c-new",

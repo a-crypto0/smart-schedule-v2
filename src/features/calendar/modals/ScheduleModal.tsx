@@ -8,6 +8,7 @@ import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overla
 import {
   applyTypeADayBonusContext,
   calcWork,
+  carryBreak,
   getDailyLimitHours,
   isDailyLimitHard,
   isTypeABonusService,
@@ -22,7 +23,7 @@ import { useValidationClientScope } from "@/features/calendar/components/useVali
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { describeOperationError } from "@/utils/operationError";
-import { hasScheduleFieldErrors, validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
+import { activeBreakFields, hasScheduleFieldErrors, validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { findPairSupportPartners, planPairSupportSave } from "@/domain/schedule/pairSupport";
 import { allowsPairSupport } from "@/domain/service/serviceRegistry";
@@ -62,7 +63,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   const [errors, setErrors] = useState<ScheduleFormErrors>({});
   const [form, setForm] = useState<ScheduleFormState>({
     date: "", clientId: "", service: SERVICES[0], workerId: "",
-    startTime: "09:00", endTime: "12:00", isOvernightEnd: false, pairSupport: false, note: "",
+    startTime: "09:00", endTime: "12:00", isOvernightEnd: false, pairSupport: false,
+    extraBreak: false, breakStart: "", breakEnd: "", note: "",
   });
 
   useEffect(() => {
@@ -77,6 +79,9 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         endTime: state.data.endTime,
         isOvernightEnd: state.data.isOvernightEnd ?? false,
         pairSupport: state.data.pairSupport ?? false,
+        extraBreak: Boolean(state.data.breakStart && state.data.breakEnd),
+        breakStart: state.data.breakStart ?? "",
+        breakEnd: state.data.breakEnd ?? "",
         note: state.data.note,
       });
     } else {
@@ -84,7 +89,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       // (추가 모달은 canWriteSelectedClient일 때만 열리므로 프리셋은 항상 담당/선택 가능한 대상자다)
       setForm({
         date: state.date ?? "", clientId: state.presetClientId ?? "", service: SERVICES[0], workerId: "",
-        startTime: "09:00", endTime: "12:00", isOvernightEnd: false, pairSupport: false, note: "",
+        startTime: "09:00", endTime: "12:00", isOvernightEnd: false, pairSupport: false,
+        extraBreak: false, breakStart: "", breakEnd: "", note: "",
       });
     }
   }, [state]);
@@ -94,6 +100,9 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     setSuggestions(null);
   }, [form.date, form.clientId, form.service, form.startTime, form.endTime, form.isOvernightEnd]);
 
+  // 휴게시간 추가 — 체크·휴게 공제 서비스·두 시각이 모두 있을 때만 계산·저장에 싣는다.
+  const { breakStart, breakEnd } = activeBreakFields(form);
+
   // 실시간 계산 미리보기 — hooks는 항상 early return 전에 호출해야 함
   // 활동지원·자부담은 같은 근무자·같은 날짜의 가산 일 4h 캡 공유(활동지원 우선)까지 반영
   const calcPreview = useMemo(() => {
@@ -102,7 +111,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       clients.find((c) => c.id === form.clientId)?.splitBonusAtMidnight ?? false;
     const base = calcWork(
       { date: form.date, startTime: form.startTime, endTime: form.endTime,
-        service: form.service, isOvernightEnd: form.isOvernightEnd, splitBonusAtMidnight },
+        service: form.service, isOvernightEnd: form.isOvernightEnd, splitBonusAtMidnight, breakStart, breakEnd },
       holidays,
     );
     // 공백(미배정)은 근무자 기준 가산 4h 캡 공유 대상이 아니므로 단건 계산만 표시한다.
@@ -126,7 +135,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     );
     return { result, dayCapApplied: result.bonusMinutes < base.bonusMinutes };
   }, [form.date, form.startTime, form.endTime, form.service, form.isOvernightEnd, form.workerId,
-      form.clientId, clients, state.data?.id, allMonthSchedules, holidays]);
+      form.clientId, breakStart, breakEnd, clients, state.data?.id, allMonthSchedules, holidays]);
   const calcResult = calcPreview?.result ?? null;
 
   // 2인 동시 지원 — 허용 서비스가 아니면 체크가 남아 있어도 없는 것으로 본다(체크박스도 감춘다).
@@ -307,6 +316,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         ...(form.isOvernightEnd && { isOvernightEnd: true }),
         ...(hasWarning && { hasWarning: true }),
         ...(pairSupport && { pairSupport: true }),
+        ...(breakStart && breakEnd && { breakStart, breakEnd }),
         note: form.note,
         createdBy: user.uid,
         updatedBy: user.uid,
@@ -321,6 +331,8 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
               workerId: partner.workerId, startTime: partner.startTime, endTime: partner.endTime,
               note: partner.note ?? "",
               ...(partner.isOvernightEnd && { isOvernightEnd: true }),
+              // 짝 문서를 통째로 다시 쓰므로 짝의 지정 휴게도 그대로 실어야 한다.
+              ...carryBreak(partner, partner),
               pairSupport: true,
             },
           })),
@@ -387,6 +399,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       note: state.data.note,
       ...(state.data.isOvernightEnd && { isOvernightEnd: true }),
       ...(state.data.pairSupport && { pairSupport: true }),
+      ...carryBreak(state.data, state.data),
     };
     try {
       await api.deleteSchedule(state.data.id);
@@ -423,17 +436,19 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   };
 
   // 필드를 고치기 시작하면 해당 필드 오류와 폼 오류를 지운다
-  const ERROR_KEY_BY_FIELD: Record<string, "client" | "worker" | "time" | undefined> = {
-    clientId: "client", workerId: "worker",
-    startTime: "time", endTime: "time", isOvernightEnd: "time",
+  // 휴게 구간은 근무 시각·서비스에 따라 맞고 틀림이 바뀌므로 그 필드를 고쳐도 휴게 오류를 지운다.
+  const ERROR_KEYS_BY_FIELD: Partial<Record<keyof ScheduleFormState, (keyof ScheduleFormErrors)[]>> = {
+    clientId: ["client"], workerId: ["worker"], service: ["break"],
+    startTime: ["time", "break"], endTime: ["time", "break"], isOvernightEnd: ["time", "break"],
+    extraBreak: ["break"], breakStart: ["break"], breakEnd: ["break"],
   };
   const set = (k: keyof ScheduleFormState, v: string | boolean) => {
     setForm((f) => ({ ...f, [k]: v }));
     setErrors((e) => {
-      if (!e.form && !e[ERROR_KEY_BY_FIELD[k] ?? "form"]) return e;
+      const fieldKeys = ERROR_KEYS_BY_FIELD[k] ?? [];
+      if (!e.form && !fieldKeys.some((key) => e[key])) return e;
       const next = { ...e, form: undefined };
-      const fieldKey = ERROR_KEY_BY_FIELD[k];
-      if (fieldKey) next[fieldKey] = undefined;
+      for (const key of fieldKeys) next[key] = undefined;
       return next;
     });
   };

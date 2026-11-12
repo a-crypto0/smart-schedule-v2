@@ -12,6 +12,8 @@ import { deleteSchedulesBatch, saveSchedulesBatch } from "@/services/schedule.se
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import { carryBreak } from "@/domain/schedule/workCalculation";
+import { carryPairSupport } from "@/domain/schedule/pairSupport";
 import toast from "react-hot-toast";
 import type { Client, Holiday, Pattern, Schedule, UnitPrice } from "@/types";
 
@@ -119,6 +121,10 @@ export function VoucherAutoFillPanel({
         endTime: c.schedule.endTime,
         note: c.schedule.note ?? "",
         ...(c.schedule.isOvernightEnd && { isOvernightEnd: true }),
+        // 2인 동시 지원 짝이면 표시를 싣는다 — 빠지면 짝과 겹쳐 저장이 거부된다.
+        ...carryPairSupport(c.schedule, c.toService),
+        // 지정 휴게는 바뀐 서비스에서도 쓰일 때만(돌봄코치 → 자부담이면 빠진다).
+        ...carryBreak(c.schedule, { ...c.schedule, service: c.toService }),
       }));
       // 전량 입력 검증을 삭제보다 먼저 한다. 무효한 제안 때문에 축소만 반영되면 안 된다.
       const writes = [...plan.additions, ...conversionWrites].map(validateScheduleInput);

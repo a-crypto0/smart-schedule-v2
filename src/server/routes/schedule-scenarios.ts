@@ -17,6 +17,7 @@ import {
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
 import { allowsPairSupport } from "@/domain/service/serviceRegistry";
+import { carryBreak } from "@/domain/schedule/workCalculation";
 import type { ScenarioBaselineItem, ScenarioSchedule } from "@/types";
 
 export const runtime = "nodejs";
@@ -30,6 +31,20 @@ const SERVICE_SET = new Set<string>(SERVICES);
 
 function toBool(value: unknown): boolean {
   return value === true;
+}
+
+/** 스냅샷의 휴게 시각 — 형식이 맞고 휴게 공제 서비스의 근무 안에 있을 때만 싣는다. */
+function snapshotBreak(item: Partial<ScenarioSchedule>): { breakStart?: string; breakEnd?: string } {
+  const { breakStart, breakEnd } = item;
+  if (typeof breakStart !== "string" || !isValidTimeString(breakStart)) return {};
+  if (typeof breakEnd !== "string" || !isValidTimeString(breakEnd)) return {};
+  return carryBreak({ breakStart, breakEnd }, {
+    date: item.date as string,
+    startTime: item.startTime as string,
+    endTime: item.endTime as string,
+    service: item.service as string,
+    isOvernightEnd: toBool(item.isOvernightEnd),
+  });
 }
 
 /** 스냅샷 근무 한 건을 저장 가능한 안전한 형태로 정규화·검증한다(임의 필드 제거). */
@@ -78,6 +93,9 @@ function validateSnapshotItem(value: unknown): ScenarioSchedule {
     ...(toBool(item.hasWarning) && { hasWarning: true }),
     // 2인 동시 지원 — 실제 저장 경로와 같은 허용 서비스에서만 남긴다(빠지면 반영이 짝과 겹쳐 거부된다).
     ...(toBool(item.pairSupport) && allowsPairSupport(item.service) && { pairSupport: true }),
+    // 휴게시간 추가 — 두 시각이 모두 올바르고 그 근무 안에 들어갈 때만 남긴다(아니면 버린다 → 법정 휴게만).
+    // 빠지면 반영할 때 실근무가 조용히 늘어난다.
+    ...snapshotBreak(item),
     note: typeof item.note === "string" ? item.note.slice(0, 500) : "",
     createdBy: typeof item.createdBy === "string" ? item.createdBy : "",
     updatedBy: typeof item.updatedBy === "string" ? item.updatedBy : "",

@@ -239,6 +239,27 @@ describe("buildVoucherFillPlan — 돌봄코치 월 60h 미만(캡=59h) 제한",
   });
 });
 
+describe("buildVoucherFillPlan — 지정 휴게(휴게시간 추가)를 학습한 조정", () => {
+  it("과거 조정의 휴게를 그대로 실어 실근무를 휴게만큼 줄여 제안한다", () => {
+    const plan = buildVoucherFillPlan(
+      baseInput({
+        clients: [client({ 돌봄코치AnnualLimit: 240 })],
+        patterns: [pattern({ service: "돌봄코치" })],
+        // 2026-05-05(화) 09~17 돌봄코치 + 휴게 12~14 → 법정 1h 대신 2h 휴게 → 실근무 6h
+        historySchedules: [schedule({
+          id: "h1", service: "돌봄코치", date: "2026-05-05", startTime: "09:00", endTime: "17:00",
+          breakStart: "12:00", breakEnd: "14:00", hours: 6,
+        })],
+      }),
+    );
+    expect(plan.additions.length).toBeGreaterThan(0);
+    for (const item of plan.additions) {
+      expect(item).toMatchObject({ service: "돌봄코치", hours: 6, breakStart: "12:00", breakEnd: "14:00" });
+      expect(validateScheduleInput(item)).toMatchObject({ breakStart: "12:00", breakEnd: "14:00" });
+    }
+  });
+});
+
 describe("buildVoucherFillPlan — 소프트 일일 한도", () => {
   it("제안은 그대로 두고 활동지원 12시간 초과만 보고한다", () => {
     const plan = buildVoucherFillPlan(

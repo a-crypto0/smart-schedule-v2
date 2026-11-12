@@ -5,6 +5,7 @@ import type { AutoRosterInput } from "@/domain/schedule/autoRosterTypes";
 import type { SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import { isScheduleLearningSource, validateScheduleInput } from "@/domain/schedule/scheduleValidation";
 import { toMinutes } from "@/domain/schedule/timeMath";
+import { carryBreak } from "@/domain/schedule/workCalculation";
 import { mergeAnnualUsageContext } from "@/domain/schedule/monthlyUsage";
 import { hasRole } from "@/domain/access/roles";
 import { computeVouchers, costInVoucher, voucherKindOfService } from "@/domain/voucher/voucherUsage";
@@ -115,6 +116,10 @@ export function buildAiRosterAdjustmentPlan(input: AutoRosterInput, rawInstructi
         splitBonusAtMidnight: client.splitBonusAtMidnight ?? false,
         hours: 0, note: before?.note ?? "",
       };
+      // 기존 근무의 지정 휴게는 바뀐 시간 안에 여전히 들어갈 때만 남긴다 — before를 펼쳐 실린 옛 값을 덮는다.
+      const keptBreak = before ? carryBreak(before, { ...proposed, isOvernightEnd: proposed.isOvernightEnd === true }) : {};
+      proposed.breakStart = keptBreak.breakStart;
+      proposed.breakEnd = keptBreak.breakEnd;
       const calcInput = { ...proposed, isOvernightEnd: proposed.isOvernightEnd === true };
       try { validateScheduleInput(proposed); }
       catch { skip(instruction, date, "근무 날짜·시간이 올바르지 않습니다."); continue; }

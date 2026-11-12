@@ -34,6 +34,52 @@ describe("validateScheduleInput", () => {
     expect(() => validateScheduleInput({ ...valid, pairSupport: "yes" })).toThrow("invalid-schedule-input");
   });
 
+  describe("휴게시간 추가", () => {
+    const coach = { ...valid, service: "돌봄코치", startTime: "09:00", endTime: "18:00" };
+
+    it("accepts a break inside a 돌봄코치·일용근로 shift, overnight too", () => {
+      expect(validateScheduleInput({ ...coach, breakStart: "12:00", breakEnd: "13:30" }))
+        .toEqual({ ...coach, breakStart: "12:00", breakEnd: "13:30" });
+      const overnight = { ...coach, startTime: "21:00", endTime: "06:00", isOvernightEnd: true };
+      expect(validateScheduleInput({ ...overnight, breakStart: "01:00", breakEnd: "03:00" }))
+        .toEqual({ ...overnight, breakStart: "01:00", breakEnd: "03:00" });
+      // 휴게 자체가 자정을 넘어도 근무 안이면 받는다
+      expect(validateScheduleInput({ ...overnight, breakStart: "23:30", breakEnd: "00:30" }))
+        .toEqual({ ...overnight, breakStart: "23:30", breakEnd: "00:30" });
+      expect(validateScheduleInput({ ...coach, service: "일용근로", breakStart: "12:00", breakEnd: "13:00" }))
+        .toEqual({ ...coach, service: "일용근로", breakStart: "12:00", breakEnd: "13:00" });
+    });
+
+    it("leaves the fields out when no break is sent", () => {
+      expect(validateScheduleInput(coach)).toEqual(coach);
+      expect(validateScheduleInput(coach)).not.toHaveProperty("breakStart");
+    });
+
+    it("rejects only one of the two times", () => {
+      expect(() => validateScheduleInput({ ...coach, breakStart: "12:00" })).toThrow("invalid-break-time");
+      expect(() => validateScheduleInput({ ...coach, breakEnd: "13:00" })).toThrow("invalid-break-time");
+    });
+
+    it("rejects a break outside the shift or reversed", () => {
+      expect(() => validateScheduleInput({ ...coach, breakStart: "08:00", breakEnd: "10:00" })).toThrow("invalid-break-time");
+      expect(() => validateScheduleInput({ ...coach, breakStart: "17:00", breakEnd: "19:00" })).toThrow("invalid-break-time");
+      expect(() => validateScheduleInput({ ...coach, breakStart: "13:00", breakEnd: "12:00" })).toThrow("invalid-break-time");
+      expect(() => validateScheduleInput({
+        ...coach, startTime: "21:00", endTime: "06:00", isOvernightEnd: true, breakStart: "05:00", breakEnd: "07:00",
+      })).toThrow("invalid-break-time");
+    });
+
+    it("rejects a break on a service without 휴게 공제 (활동지원 등)", () => {
+      expect(() => validateScheduleInput({ ...valid, breakStart: "10:00", breakEnd: "11:00" })).toThrow("invalid-break-time");
+      expect(() => validateScheduleInput({ ...valid, service: "자부담", breakStart: "10:00", breakEnd: "11:00" }))
+        .toThrow("invalid-break-time");
+    });
+
+    it("rejects a malformed time as a bad input", () => {
+      expect(() => validateScheduleInput({ ...coach, breakStart: "25:00", breakEnd: "13:00" })).toThrow("invalid-schedule-input");
+    });
+  });
+
   it("rejects an unknown service", () => {
     expect(() => validateScheduleInput({ ...valid, service: "존재안함" })).toThrow("invalid-schedule-input");
   });

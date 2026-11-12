@@ -36,6 +36,9 @@ export interface Candidate {
   startTime: string;
   endTime: string;
   isOvernightEnd: boolean;
+  /** 과거 근무에서 옮겨 온 지정 휴게("휴게시간 추가") — 있으면 실근무 계산에 쓴다. */
+  breakStart?: string;
+  breakEnd?: string;
 }
 
 /** 판정에 필요한, 후보마다 바뀌지 않는 것들. */
@@ -178,6 +181,8 @@ export function checkCandidate(
       endTime: candidate.endTime,
       service: candidate.service,
       isOvernightEnd: candidate.isOvernightEnd,
+      breakStart: candidate.breakStart,
+      breakEnd: candidate.breakEnd,
     },
     context.holidaySet,
   );

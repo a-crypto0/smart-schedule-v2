@@ -7,7 +7,7 @@ const DAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 export const SCHEDULE_CSV_HEADER = [
   "날짜", "요일", "구분", "대상자", "서비스", "지원인력",
-  "시작", "종료", "익일종료", "2인지원", "시간", "가산", "메모",
+  "시작", "종료", "익일종료", "2인지원", "휴게", "시간", "가산", "메모",
 ] as const;
 
 function dayName(date: string): string {
@@ -44,6 +44,8 @@ export function buildScheduleCsv(
         s.endTime,
         s.isOvernightEnd ? "예" : "",
         s.pairSupport ? "예" : "",
+        // 휴게시간 추가로 적은 구간 — 실근무가 법정 휴게보다 줄어든 이유를 엑셀에서도 보이게.
+        s.breakStart && s.breakEnd ? `${s.breakStart}~${s.breakEnd}` : "",
         String(s.hours ?? ""),
         s.bonusHours ? String(s.bonusHours) : "",
         s.note ?? "",
@@ -62,6 +64,7 @@ export function buildScheduleCsv(
         c.startTime,
         c.endTime,
         c.isOvernightEnd ? "예" : "",
+        "",
         "",
         "",
         "",

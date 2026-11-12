@@ -133,9 +133,51 @@ describe("scheduleContentFingerprint — 2인 동시 지원", () => {
   });
 });
 
+describe("scheduleContentFingerprint — 휴게시간 추가", () => {
+  const night = (over: Partial<Schedule> = {}) =>
+    live({ service: "돌봄코치", startTime: "21:00", endTime: "06:00", isOvernightEnd: true, ...over });
+
+  it("휴게 없는 근무의 지문은 예전 값 그대로다 — 저장된 baseline이 계속 맞는다", () => {
+    // 휴게 필드가 생기기 전 공식으로 구한 값이다.
+    expect(scheduleContentFingerprint(live())).toBe("2ab0904decb4d61f");
+  });
+
+  it("휴게가 있거나 바뀌면 지문이 달라진다", () => {
+    const base = scheduleContentFingerprint(night());
+    const withBreak = scheduleContentFingerprint(night({ breakStart: "01:00", breakEnd: "03:00" }));
+    expect(withBreak).not.toBe(base);
+    expect(scheduleContentFingerprint(night({ breakStart: "01:00", breakEnd: "02:00" }))).not.toBe(withBreak);
+  });
+});
+
 describe("toScheduleWriteInput", () => {
   it("자정 넘김이 아니면 그 키를 넣지 않는다 — 서버 계약에 없는 false를 보내지 않는다", () => {
     expect("isOvernightEnd" in toScheduleWriteInput(live())).toBe(false);
+  });
+
+  it("휴게시간 추가를 싣는다 — 빠지면 서버가 문서를 통째로 다시 써 휴게가 사라진다", () => {
+    const write = toScheduleWriteInput(live({
+      service: "돌봄코치", startTime: "21:00", endTime: "06:00", isOvernightEnd: true, breakStart: "01:00", breakEnd: "03:00",
+    }));
+    expect(write).toMatchObject({ breakStart: "01:00", breakEnd: "03:00" });
+  });
+
+  it("휴게가 없거나 근무 밖이면 휴게 키를 넣지 않는다", () => {
+    expect("breakStart" in toScheduleWriteInput(live())).toBe(false);
+    // 휴게 공제가 없는 서비스의 휴게는 서버가 거부하므로 싣지 않는다
+    const typeA = toScheduleWriteInput(live({ breakStart: "10:00", breakEnd: "11:00" }));
+    expect("breakStart" in typeA).toBe(false);
+    expect("breakEnd" in typeA).toBe(false);
+  });
+
+  it("휴게만 바꾼 근무는 삭제+추가로 다시 쓴다", () => {
+    const original = live({ service: "돌봄코치", startTime: "21:00", endTime: "06:00", isOvernightEnd: true });
+    const plan = buildScenarioPromotePlan([original], [
+      snap({ ...original, id: "snap-1", breakStart: "01:00", breakEnd: "03:00" }),
+    ]);
+    expect(plan.deleteIds).toEqual(["s1"]);
+    expect(plan.writes).toHaveLength(1);
+    expect(plan.writes[0]).toMatchObject({ breakStart: "01:00", breakEnd: "03:00" });
   });
 });
 

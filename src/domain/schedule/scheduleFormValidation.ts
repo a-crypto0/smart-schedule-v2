@@ -6,14 +6,24 @@
 // 막기 위해서다. 그래서 축이 다른 두 검증이 따로 있다(서버는 여전히 마지막 방어선).
 //
 // ScheduleModal 안에 있던 것을 옮겼다. 순수 함수라 테스트로 고정할 수 있다.
+import { hasBreakDeduction } from "@/domain/service/serviceRegistry";
+import { resolveBreakWindow } from "@/domain/schedule/timeMath";
 
-export interface ScheduleFormFields {
-  date: string;
-  clientId: string;
-  workerId: string;
+/** "휴게시간 추가" 입력 — 휴게 공제 서비스(돌봄코치·일용근로)에서만 의미가 있다. */
+export interface ScheduleBreakFormFields {
+  service?: string;
   startTime: string;
   endTime: string;
   isOvernightEnd: boolean;
+  extraBreak?: boolean;
+  breakStart?: string;
+  breakEnd?: string;
+}
+
+export interface ScheduleFormFields extends ScheduleBreakFormFields {
+  date: string;
+  clientId: string;
+  workerId: string;
 }
 
 export interface ScheduleFieldErrors {
@@ -21,6 +31,33 @@ export interface ScheduleFieldErrors {
   client?: string;
   worker?: string;
   time?: string;
+  break?: string;
+}
+
+export const BREAK_TIME_MISSING_MESSAGE = "휴게 시작·종료 시간을 입력해주세요.";
+export const BREAK_TIME_OUTSIDE_MESSAGE =
+  "휴게시간은 근무 시간 안에 있어야 합니다. 자정을 넘는 근무는 익일 종료를 확인해주세요.";
+
+/** 휴게시간 추가를 체크했고 이 서비스가 휴게 공제 대상인가 — 아니면 휴게 입력은 무시한다. */
+function wantsExtraBreak(form: ScheduleBreakFormFields): boolean {
+  return Boolean(form.extraBreak && form.service && hasBreakDeduction(form.service));
+}
+
+/** 휴게 입력의 오류 문구. 체크하지 않았거나 휴게 공제 서비스가 아니면 undefined. */
+export function breakFieldError(form: ScheduleBreakFormFields): string | undefined {
+  if (!wantsExtraBreak(form)) return undefined;
+  if (!form.breakStart || !form.breakEnd) return BREAK_TIME_MISSING_MESSAGE;
+  const window = resolveBreakWindow(form.startTime, form.endTime, form.isOvernightEnd, form.breakStart, form.breakEnd);
+  return window ? undefined : BREAK_TIME_OUTSIDE_MESSAGE;
+}
+
+/**
+ * 저장·미리보기에 실을 휴게 시각. 체크했고 휴게 공제 서비스이고 두 시각이 모두 있을 때만 싣는다.
+ * ⚠️ 서버는 문서를 통째로 다시 쓰므로, 체크를 풀면 필드를 빼서 보내는 것이 곧 휴게 삭제다.
+ */
+export function activeBreakFields(form: ScheduleBreakFormFields): { breakStart?: string; breakEnd?: string } {
+  if (!wantsExtraBreak(form) || !form.breakStart || !form.breakEnd) return {};
+  return { breakStart: form.breakStart, breakEnd: form.breakEnd };
 }
 
 /** 비어 있거나 앞뒤가 뒤집힌 필드를 모두 모아 돌려준다. 문제가 없으면 빈 객체. */
@@ -33,6 +70,8 @@ export function validateScheduleForm(form: ScheduleFormFields): ScheduleFieldErr
   if (!form.isOvernightEnd && form.startTime >= form.endTime) {
     errors.time = "종료 시간은 시작 시간보다 이후여야 합니다. 자정을 넘기면 '익일 종료'를 체크해주세요.";
   }
+  const breakError = breakFieldError(form);
+  if (breakError) errors.break = breakError;
   return errors;
 }
 

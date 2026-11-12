@@ -62,3 +62,24 @@ describe("buildScenarioDiff", () => {
     expect(diff.keptCount).toBe(0);
   });
 });
+
+describe("buildScenarioDiff — 휴게시간 추가", () => {
+  const night = { service: "돌봄코치", startTime: "21:00", endTime: "06:00", isOvernightEnd: true };
+
+  it("휴게가 같으면 유지, 휴게만 바뀌어도 삭제+추가로 잡는다", () => {
+    const original = [sched({ id: "a", ...night, breakStart: "01:00", breakEnd: "03:00" })];
+    expect(buildScenarioDiff(original, [snap({ id: "x", ...night, breakStart: "01:00", breakEnd: "03:00" })]).keptCount).toBe(1);
+
+    const changed = buildScenarioDiff(original, [snap({ id: "x", ...night, breakStart: "01:00", breakEnd: "02:00" })]);
+    expect(changed.keptCount).toBe(0);
+    expect(changed.removed.map((s) => s.id)).toEqual(["a"]);
+    expect(changed.added.map((s) => s.id)).toEqual(["x"]);
+
+    const removedBreak = buildScenarioDiff(original, [snap({ id: "x", ...night })]);
+    expect(removedBreak.keptCount).toBe(0);
+  });
+
+  it("휴게 없는 근무끼리는 예전처럼 맞는다", () => {
+    expect(buildScenarioDiff([sched({ id: "a", ...night })], [snap({ id: "x", ...night })]).keptCount).toBe(1);
+  });
+});

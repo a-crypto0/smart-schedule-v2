@@ -4,7 +4,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
+import { buildMonthCopyPlan, copyWorkInput } from "@/features/calendar/components/helpers/monthCopy";
 import { buildClientNameMap, resolveClientName } from "@/domain/client/clientName";
 import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
 import {
@@ -134,16 +134,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
     const hits: SoftDailyLimitHit[] = [];
     const running = [...validationSchedules];
     for (const { source, targetDate } of plan.items) {
-      const calc = calcWork(
-        {
-          date: targetDate,
-          startTime: source.startTime,
-          endTime: source.endTime,
-          service: source.service,
-          isOvernightEnd: source.isOvernightEnd ?? false,
-        },
-        holidaySet,
-      );
+      const calc = calcWork(copyWorkInput(source, targetDate), holidaySet);
       const hit = checkSoftDailyLimit({ ...source, date: targetDate }, calc.effectiveHours, running);
       if (hit) hits.push(hit);
       running.push({ ...source, id: `planned-copy-${source.id}-${targetDate}`, date: targetDate, hours: calc.effectiveHours });
@@ -168,16 +159,8 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
       );
 
       for (const { source, targetDate } of plan.items) {
-        const calc = calcWork(
-          {
-            date: targetDate,
-            startTime: source.startTime,
-            endTime: source.endTime,
-            service: source.service,
-            isOvernightEnd: source.isOvernightEnd ?? false,
-          },
-          holidaySet,
-        );
+        const work = copyWorkInput(source, targetDate);
+        const calc = calcWork(work, holidaySet);
         // 하드 한도는 배치 전체가 거부되기 전에 사전 검사 (패턴 적용과 동일 규칙)
         const limitH = getDailyLimitHours(source.service);
         if (limitH !== undefined && isDailyLimitHard(source.service)) {
@@ -211,6 +194,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           hours: calc.effectiveHours,
           ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
           ...(source.isOvernightEnd && { isOvernightEnd: true }),
+          ...(work.breakStart && work.breakEnd && { breakStart: work.breakStart, breakEnd: work.breakEnd }),
           note: source.note,
           createdBy: source.createdBy,
           updatedBy: source.updatedBy,

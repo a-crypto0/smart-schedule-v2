@@ -85,6 +85,7 @@ export function buildScheduleAuditLog({
       endTime: schedule.endTime,
       hours: schedule.hours,
       ...(schedule.pairSupport && { pairSupport: true as const }),
+      ...(schedule.breakStart && schedule.breakEnd && { breakStart: schedule.breakStart, breakEnd: schedule.breakEnd }),
     },
   };
 }

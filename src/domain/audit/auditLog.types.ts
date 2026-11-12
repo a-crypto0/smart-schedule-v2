@@ -99,6 +99,9 @@ export interface ScheduleAuditLog extends AuditLogBase {
     hours: number;
     /** 2인 동시 지원(예외)으로 저장됐는가 — 누가 예외를 켰는지 변경 이력에 남긴다. */
     pairSupport?: true;
+    /** 휴게시간 추가로 적은 휴게 구간 — 실근무가 왜 법정 휴게보다 줄었는지 변경 이력에 남긴다. */
+    breakStart?: string;
+    breakEnd?: string;
   };
 }
 

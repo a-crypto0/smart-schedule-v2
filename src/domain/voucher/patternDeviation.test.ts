@@ -102,6 +102,20 @@ describe("extractAdjustmentTemplates", () => {
     expect(templates[1]).toMatchObject({ dayOfWeek: 3, count: 1 });
   });
 
+  it("counts shifts with a different designated break as a separate template and keeps the break", () => {
+    const care = { service: "돌봄코치", startTime: "09:00", endTime: "17:00", hours: 7 };
+    const history = [
+      schedule({ id: "b1", date: "2026-05-05", ...care, breakStart: "12:00", breakEnd: "14:00" }),
+      schedule({ id: "b2", date: "2026-05-12", ...care, breakStart: "12:00", breakEnd: "14:00" }),
+      schedule({ id: "b3", date: "2026-05-19", ...care }),
+    ];
+    const templates = extractAdjustmentTemplates(history, [pattern({})]);
+    expect(templates).toHaveLength(2);
+    expect(templates[0]).toMatchObject({ count: 2, breakStart: "12:00", breakEnd: "14:00" });
+    expect(templates[1].count).toBe(1);
+    expect(templates[1]).not.toHaveProperty("breakStart");
+  });
+
   it("ignores clients without patterns and holiday auto-sessions", () => {
     const history = [
       schedule({ id: "x1", clientId: "noPattern", date: "2026-05-05", startTime: "13:00", endTime: "15:00" }),

@@ -18,7 +18,7 @@ import {
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard, ltcVisitSurchargeFactor, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
+import { calcWork, carryBreak, getDailyLimitHours, isDailyLimitHard, ltcVisitSurchargeFactor, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import {
   buildAdjustmentChecker,
@@ -145,10 +145,9 @@ function pickReallocationTarget(
     .filter((v) => v.kind !== fromKind && v.limit > 0)
     .map((v) => {
       const service = VOUCHER_PRIMARY_SERVICE[v.kind];
-      const calc = calcWork(
-        { date: s.date, startTime: s.startTime, endTime: s.endTime, service, isOvernightEnd: s.isOvernightEnd ?? false },
-        holidaySet,
-      );
+      const work = { date: s.date, startTime: s.startTime, endTime: s.endTime, service, isOvernightEnd: s.isOvernightEnd ?? false };
+      // 지정 휴게는 옮겨 갈 서비스에서도 쓰일 때만 비용에 반영한다(저장 쪽 carryBreak와 같은 판정).
+      const calc = calcWork({ ...work, ...carryBreak(s, work) }, holidaySet);
       const cost = costInVoucher(v.kind, calc, service, client, unitPrices, s.date, holidaySet);
       const remaining = remainingByKind.get(v.kind) ?? 0;
       const fraction = v.limit > 0 ? remaining / v.limit : 0;
@@ -306,10 +305,10 @@ function fillFromTemplate(args: FillArgs): FillResult {
   for (const date of datesForDayOfWeek(year, month, template.dayOfWeek)) {
     if (remaining < args.threshold) break;
 
-    const calc = calcWork(
-      { date, startTime: template.startTime, endTime: template.endTime, service: template.service, isOvernightEnd: template.isOvernightEnd },
-      holidaySet,
-    );
+    const work = { date, startTime: template.startTime, endTime: template.endTime, service: template.service, isOvernightEnd: template.isOvernightEnd };
+    // 학습한 조정에 지정 휴게가 있었으면 그대로 싣는다 — 계산·저장이 같은 휴게를 쓴다.
+    const breakFields = carryBreak(template, work);
+    const calc = calcWork({ ...work, ...breakFields }, holidaySet);
     const cost = costInVoucher(kind, calc, template.service, client, unitPrices, date, holidaySet);
     if (cost <= 0) continue;
     if (cost > remaining + ROUNDING_EPSILON) continue;
@@ -348,6 +347,7 @@ function fillFromTemplate(args: FillArgs): FillResult {
       hours: calc.effectiveHours,
       ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
       ...(template.isOvernightEnd && { isOvernightEnd: true }),
+      ...breakFields,
       note: "",
       createdBy: "",
       updatedBy: "",
