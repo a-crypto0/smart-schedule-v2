@@ -35,6 +35,40 @@ export function isSundayDate(date: string): boolean {
   return new Date(year, month - 1, day).getDay() === 0;
 }
 
+/**
+ * 지정 휴게 구간 — 근무 시작일 00:00부터 센 절대 분(자정 넘김이면 1440 이상).
+ * 근무 창의 "휴게시간 추가"로 적은 시간대다.
+ */
+export interface BreakWindow {
+  startMin: number;
+  endMin: number;
+}
+
+/**
+ * 근무 시각과 휴게 시각("HH:MM")을 절대 분 구간으로 바꾼다. 휴게가 근무 안에 있지 않으면 null.
+ * 자정 넘김 근무에서는 근무 시작보다 이른 휴게 시각을 익일로 본다
+ * (예: 21:00~익06:00 근무의 01:00~03:00 휴게 → 1500~1620).
+ */
+export function resolveBreakWindow(
+  startTime: string,
+  endTime: string,
+  isOvernightEnd: boolean,
+  breakStart: string,
+  breakEnd: string,
+): BreakWindow | null {
+  const shiftStart = toMinutes(startTime);
+  const shiftEnd = toMinutes(endTime) + (isOvernightEnd ? MINUTES_PER_DAY : 0);
+  const rawStart = toMinutes(breakStart);
+  const rawEnd = toMinutes(breakEnd);
+  if (![shiftStart, shiftEnd, rawStart, rawEnd].every(Number.isFinite)) return null;
+  const startMin = rawStart + (isOvernightEnd && rawStart < shiftStart ? MINUTES_PER_DAY : 0);
+  let endMin = rawEnd + (isOvernightEnd && rawEnd < shiftStart ? MINUTES_PER_DAY : 0);
+  // 휴게 자체가 자정을 넘는 경우(23:30~00:30)
+  if (isOvernightEnd && endMin <= startMin && rawEnd + MINUTES_PER_DAY > startMin) endMin = rawEnd + MINUTES_PER_DAY;
+  if (startMin < shiftStart || endMin > shiftEnd || endMin <= startMin) return null;
+  return { startMin, endMin };
+}
+
 /** 자정으로 나뉜 근무 구간. 자정 넘김이 아니면 항상 1개. */
 export interface TimeSegment {
   date: string;

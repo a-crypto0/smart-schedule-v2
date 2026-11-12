@@ -9,7 +9,7 @@
 // 가산(bonusHours)도 현황·바우처 한도 계산에서는 실제 발생 비중으로 자정 분할한다.
 // 건수·급여(월급여/명세서)는 시작일(문서 date) 기준을 유지한다.
 
-import { getBonusMinutesByDate } from "@/domain/schedule/workCalculation";
+import { getBonusMinutesByDate, splitShiftWork } from "@/domain/schedule/workCalculation";
 
 export interface MonthAttributableSchedule {
   date: string;             // yyyy-MM-dd (근무 시작일)
@@ -19,6 +19,9 @@ export interface MonthAttributableSchedule {
   hours?: number;           // 저장된 실근무 시간 (휴게 공제 후)
   service?: string;
   bonusHours?: number;
+  /** "휴게시간 추가" 시각 — 있으면 자정 앞뒤로 휴게가 실제로 빠진 만큼 귀속을 나눈다 */
+  breakStart?: string;
+  breakEnd?: string;
 }
 
 /** "yyyy-MM-dd" → "yyyy-MM-" (월 prefix) */
@@ -67,8 +70,16 @@ export function splitHoursByMonth(
   if (!crossesMonthBoundary(s)) {
     return [{ monthPrefix: monthPrefixOf(s.date), hours }];
   }
-  const seg1Raw = 1440 - toMin(s.startTime); // 시작 ~ 자정
-  const seg2Raw = toMin(s.endTime);          // 자정 ~ 종료(익일)
+  let seg1Raw = 1440 - toMin(s.startTime); // 시작 ~ 자정
+  let seg2Raw = toMin(s.endTime);          // 자정 ~ 종료(익일)
+  // 지정 휴게가 있으면 그 시각이 속한 쪽에서 빼고 나눈다(23:00~07:00에 01~03시 휴게 → 1h : 5h).
+  if (s.service && s.breakStart && s.breakEnd) {
+    const segs = splitShiftWork({ ...s, service: s.service });
+    if (segs.length === 2) {
+      seg1Raw = Math.max(0, segs[0].effectiveMinutes);
+      seg2Raw = Math.max(0, segs[1].effectiveMinutes);
+    }
+  }
   const totalRaw = seg1Raw + seg2Raw;
   if (totalRaw <= 0) {
     return [{ monthPrefix: monthPrefixOf(s.date), hours }];
@@ -109,6 +120,8 @@ export function splitBonusHoursByMonth(
       endTime: s.endTime,
       service: s.service,
       isOvernightEnd: s.isOvernightEnd ?? false,
+      breakStart: s.breakStart,
+      breakEnd: s.breakEnd,
     }, holidaySet)) {
       if (portion.date === s.date) firstWeight += portion.bonusMinutes;
       if (portion.date === nextDate) secondWeight += portion.bonusMinutes;

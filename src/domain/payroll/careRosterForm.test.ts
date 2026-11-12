@@ -1,6 +1,8 @@
 // src/domain/payroll/careRosterForm.test.ts
 import { describe, expect, it } from "vitest";
-import type { PayrollEntry } from "@/domain/payroll/payroll";
+import { calcPayrollEntryFromSchedule, type PayrollEntry } from "@/domain/payroll/payroll";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import type { Schedule } from "@/types";
 import {
   buildCareRoster,
   calcCareRowPay,
@@ -107,6 +109,27 @@ describe("buildCareRoster", () => {
     expect(row.days[7]?.code).toBe("K7");
     expect(row.pay.nightHours).toBe(7);
     expect(row.pay.nightPay).toBe(35000);
+  });
+
+  it("reproduces the spreadsheet's K7 from a schedule with a designated break (21:00~06:00, 휴게 01:00~03:00)", () => {
+    const schedule: Schedule = {
+      id: "n1", date: "2026-01-08", clientId: "c1", clientName: "대상자", service: "돌봄코치",
+      workerId: "n", workerName: "N", startTime: "21:00", endTime: "06:00", isOvernightEnd: true,
+      breakStart: "01:00", breakEnd: "03:00",
+      hours: calcWork({ date: "2026-01-08", startTime: "21:00", endTime: "06:00", service: "돌봄코치", isOvernightEnd: true, breakStart: "01:00", breakEnd: "03:00" }, new Set()).effectiveHours,
+      note: "", createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
+    };
+    const payrollEntry = calcPayrollEntryFromSchedule(schedule, new Set());
+    const roster = buildCareRoster({
+      entries: payrollEntry ? [payrollEntry] : [], year: 2026, month: 1, holidayDates: [], rateFor: () => 12121,
+    });
+    const row = roster.rows[0];
+    expect(row.days[7]?.code).toBe("K7");
+    // 양식 1월 N줄 K7: 기본급 84,847 · 야간 6h × 6,061 = 36,366
+    expect(row.pay.nightHours).toBe(6);
+    expect(row.pay.basePay).toBe(84847);
+    expect(row.pay.nightPay).toBe(36366);
+    expect(roster.legend[0]).toContain("K7(21:00~06:00, 7h+휴게2h)");
   });
 
   it("writes a zip-based xlsx with the month sheet name", () => {

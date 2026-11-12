@@ -12,7 +12,8 @@ import {
 import type { Schedule, ScheduleWriteInput } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
-import { allowsPairSupport } from "@/domain/service/serviceRegistry";
+import { allowsPairSupport, hasBreakDeduction } from "@/domain/service/serviceRegistry";
+import { resolveBreakWindow } from "@/domain/schedule/timeMath";
 
 export function validateScheduleInput(value: unknown): ScheduleWriteInput {
   const item = value as Partial<ScheduleWriteInput>;
@@ -33,7 +34,9 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
     !isValidFirestoreDocumentId(item.workerId) ||
     (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
     (item.isOvernightEnd !== undefined && typeof item.isOvernightEnd !== "boolean") ||
-    (item.pairSupport !== undefined && typeof item.pairSupport !== "boolean")
+    (item.pairSupport !== undefined && typeof item.pairSupport !== "boolean") ||
+    (item.breakStart !== undefined && (typeof item.breakStart !== "string" || !isValidTimeString(item.breakStart))) ||
+    (item.breakEnd !== undefined && (typeof item.breakEnd !== "string" || !isValidTimeString(item.breakEnd)))
   ) {
     throw new Error("invalid-schedule-input");
   }
@@ -43,6 +46,16 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
   // 2인 동시 지원은 허용 서비스에만 — 장기요양·기관·시니어에는 표시 자체를 받지 않는다.
   if (item.pairSupport === true && !allowsPairSupport(item.service)) {
     throw new Error("invalid-pair-support");
+  }
+  // 휴게시간 추가 — 두 시각이 함께 오고, 휴게 공제 서비스이며, 근무 시간 안이어야 한다.
+  // 조용히 버리면 사용자가 적은 휴게가 계산에서 빠진 채 저장되므로 거부한다.
+  const hasBreak = item.breakStart !== undefined || item.breakEnd !== undefined;
+  if (hasBreak && (
+    !item.breakStart || !item.breakEnd ||
+    !hasBreakDeduction(item.service) ||
+    !resolveBreakWindow(item.startTime, item.endTime, item.isOvernightEnd === true, item.breakStart, item.breakEnd)
+  )) {
+    throw new Error("invalid-break-time");
   }
   return {
     ...(typeof item.id === "string" && { id: item.id }),
@@ -55,6 +68,7 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
     note: item.note,
     ...(item.isOvernightEnd && { isOvernightEnd: true }),
     ...(item.pairSupport && { pairSupport: true }),
+    ...(hasBreak && { breakStart: item.breakStart, breakEnd: item.breakEnd }),
   };
 }
 

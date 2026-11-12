@@ -162,7 +162,7 @@ export function collectScheduleLockIds(
 
 type CareCoachAnnualSchedule = Pick<
   Schedule,
-  "clientId" | "service" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "hours"
+  "clientId" | "service" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "hours" | "breakStart" | "breakEnd"
 >;
 
 export function scheduleAttributedYears(
