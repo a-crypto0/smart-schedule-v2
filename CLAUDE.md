@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-10-27 (2인 동시 지원 예외 — 같은 대상자·같은 시간 지원인력 2명)
+> 마지막 업데이트: 2026-11-12 (할 일 기본 끄기·검색 한글 기본·다른 팀 근무표 인쇄)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -96,6 +96,9 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 - **사용 설명서 `/help`**(왼쪽 메뉴 이름 카드 위·모바일 머리줄 책 단추)는 "따라 하기"를 누르면 화면 구석에 단계 창
   (`features/help/PracticeCoach`)을 띄운 채 실제 화면으로 보낸다. 근무를 바꾸는 연습은 **시나리오 안에서만** 하도록 썼다.
   화면·단추 이름을 바꾸면 `features/help/manualLessons.ts` 문구도 함께 고친다.
+- 근무표 레이어 기본값은 **근무만**(할 일·주거코치는 끔 — 꺼진 레이어는 구독하지 않는다).
+- **이름 검색창은 한글이 기본**이다 — 영문 자판으로 친 글자를 두벌식 한글로 바꿔 보인다(`domain/shared/hangulTyping.ts`의
+  `typeAsHangul`을 입력 onChange에). 이름 검색창을 새로 만들면 함께 건다. 아이디처럼 영문을 찾는 창에는 걸지 않는다.
 - 근무표는 주소 `?open=add|summary|worker-schedule`로 해당 창을 연 채 시작한다(홈 바로 가기·대상자 카드).
   만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 

@@ -20,8 +20,9 @@ export function useCalendarFilters(initialClients: string[]): {
   mobileFilterOpen: boolean;
   setMobileFilterOpen: React.Dispatch<React.SetStateAction<boolean>>;
 } {
-  // 기본은 근무·할일만. 주거코치는 필요할 때 툴바에서 켜서 본다.
-  const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: false });
+  // 기본은 근무만. 할일·주거코치는 필요할 때 툴바에서 켜서 본다
+  // (꺼진 레이어는 구독도 걸지 않으므로 기본값이 곧 첫 화면의 읽기 수다).
+  const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: false, coach: false });
   const [filterWorkers, setFilterWorkers] = useState<string[]>([]);
   const [filterClients, setFilterClients] = useState<string[]>(initialClients);
   // 바우처(서비스) 필터 — 비어 있으면 전체. 대상자·인력과 함께 "화면에 보이는 것"을 정하므로

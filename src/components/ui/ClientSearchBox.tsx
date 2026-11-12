@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
+import { typeAsHangul } from "@/domain/shared/hangulTyping";
 
 type ClientLike = { id: string; name: string };
 
@@ -109,7 +110,8 @@ export function ClientSearchBox({
           autoFocus={autoFocus}
           value={displayValue}
           placeholder={placeholder}
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+          onChange={(e) => { setQuery(typeAsHangul(e.target.value)); setOpen(true); }}
+          lang="ko"
           onFocus={() => setOpen(true)}
           onKeyDown={handleKeyDown}
           className={`w-full rounded-lg border border-border bg-card pl-8 ${selected || query ? "pr-8" : "pr-2.5"} text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 ${inputClassName}`}

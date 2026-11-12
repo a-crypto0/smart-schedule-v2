@@ -25,6 +25,7 @@ import type { Client, AppUser } from "@/types";
 
 import { ClientInlineEditor } from "./client/ClientInlineEditor";
 import { ClientInlineDetail } from "./client/ClientInlineDetail";
+import { typeAsHangul } from "@/domain/shared/hangulTyping";
 
 export function ClientList() {
   const { user, isAdmin } = useAuth();
@@ -255,7 +256,8 @@ export function ClientList() {
             </svg>
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => setQuery(typeAsHangul(e.target.value))}
+              lang="ko"
               placeholder="이름 검색 (초성도 가능 — 예: ㄱㅅ)"
               aria-label="대상자 이름 검색 (초성 검색 가능)"
               className="settings-input w-full has-leading-icon has-trailing-icon"

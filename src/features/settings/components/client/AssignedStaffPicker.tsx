@@ -14,6 +14,7 @@ import { hasRole } from "@/domain/access/roles";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { ROLE_LABELS } from "@/constants";
 import type { AppUser } from "@/types";
+import { typeAsHangul } from "@/domain/shared/hangulTyping";
 
 /** 후보 목록에 담는 역할 — 겸직(staff+worker)은 예전처럼 두 줄 모두에 나온다. */
 const CANDIDATE_ROLES = ["staff", "worker"] as const;
@@ -70,7 +71,8 @@ export function AssignedStaffPicker({
           </svg>
           <input
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => setQuery(typeAsHangul(event.target.value))}
+            lang="ko"
             onKeyDown={(event) => {
               // 딱 한 명만 남았으면 Enter로 바로 체크한다 — "ㄱㄱㅅ" + Enter가 가장 빠른 길이다.
               if (event.key === "Enter" && onlyMatchId) {

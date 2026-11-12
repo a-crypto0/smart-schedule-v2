@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
+import { typeAsHangul } from "@/domain/shared/hangulTyping";
 
 type Item = { id: string; name: string };
 
@@ -174,7 +175,8 @@ export function MultiSelectFilter({
             <input
               ref={inputRef}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => setQuery(typeAsHangul(e.target.value))}
+              lang="ko"
               placeholder={placeholder}
               aria-label={searchLabel ?? placeholder}
               className="w-full h-8 rounded-md border border-border bg-card px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
