@@ -177,6 +177,12 @@ describe("buildVoucherFillPlan — 초과분 전략", () => {
     expect(plan.conversions[0].toService).toBe("방문요양");
     expect(plan.conversions[0].reason).toContain("장기요양");
   });
+  it("reallocate: 2인 동시 지원 근무는 짝을 허용하지 않는 장기요양으로 옮기지 않는다", () => {
+    const input = overInput({ c1: "reallocate" });
+    input.currentSchedules = input.currentSchedules.map((s) => (s.id === "fri2" ? { ...s, pairSupport: true } : s));
+    const plan = buildVoucherFillPlan(input);
+    expect(plan.conversions.map((c) => c.schedule.id)).not.toContain("fri2");
+  });
 });
 
 describe("buildVoucherFillPlan — 장기요양 요양급여 금액 가산", () => {

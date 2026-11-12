@@ -20,6 +20,7 @@ import {
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import { calcWork, carryBreak, getDailyLimitHours, isDailyLimitHard, ltcVisitSurchargeFactor, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
+import { allowsPairSupport } from "@/domain/service/serviceRegistry";
 import {
   buildAdjustmentChecker,
   extractAdjustmentTemplates,
@@ -143,6 +144,9 @@ function pickReallocationTarget(
 ): { kind: VoucherKind; service: string; cost: number } | null {
   const candidates = vouchers
     .filter((v) => v.kind !== fromKind && v.limit > 0)
+    // 2인 동시 지원 짝은 짝을 허용하지 않는 서비스(장기요양 등)로 옮기지 않는다 — 옮기면 표시가 빠져
+    // 짝과 겹침으로 저장이 거부되고, 그때는 축소분이 이미 지워진 뒤라 적용이 반쯤만 남는다.
+    .filter((v) => !s.pairSupport || allowsPairSupport(VOUCHER_PRIMARY_SERVICE[v.kind]))
     .map((v) => {
       const service = VOUCHER_PRIMARY_SERVICE[v.kind];
       const work = { date: s.date, startTime: s.startTime, endTime: s.endTime, service, isOvernightEnd: s.isOvernightEnd ?? false };

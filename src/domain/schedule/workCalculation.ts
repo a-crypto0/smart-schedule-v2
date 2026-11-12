@@ -182,17 +182,23 @@ export function splitShiftWork(input: BreakTimeFields): SegmentWork[] {
   const breakMin = calcShiftBreakMinutes(totalRaw, input);
   const placedTotal = window ? window.endMin - window.startMin : 0;
   const unplaced = Math.max(0, breakMin - placedTotal);
-  return segs.map((seg) => {
+  const placedBySeg = segs.map((seg) => {
     // 구간의 절대 분 오프셋 — 익일 구간은 1440부터 시작한다.
     const offset = seg.date === input.date ? 0 : MINUTES_PER_DAY;
-    const placedStart = window ? Math.max(seg.startMin, window.startMin - offset) : 0;
-    const placedEnd = window ? Math.min(seg.endMin, window.endMin - offset) : 0;
-    const placed = placedEnd > placedStart ? placedEnd - placedStart : 0;
-    const share = totalRaw > 0 ? seg.rawMinutes / totalRaw : 0;
+    const start = window ? Math.max(seg.startMin, window.startMin - offset) : 0;
+    const end = window ? Math.min(seg.endMin, window.endMin - offset) : 0;
+    return { start, end, minutes: end > start ? end - start : 0 };
+  });
+  // 시각 없는 몫은 **휴게가 아닌** 분 비율로 나눈다 — 이미 전부 휴게인 구간에 얹으면 그 구간이
+  // 음수가 되고 다른 날 실근로가 부풀어 휴일 가산이 과다해진다(지정 휴게가 없으면 종전 raw 비율과 같다).
+  const workTotal = totalRaw - placedTotal;
+  return segs.map((seg, i) => {
+    const placed = placedBySeg[i];
+    const share = workTotal > 0 ? (seg.rawMinutes - placed.minutes) / workTotal : (totalRaw > 0 ? seg.rawMinutes / totalRaw : 0);
     return {
       ...seg,
-      effectiveMinutes: seg.rawMinutes - placed - unplaced * share,
-      nightMinutes: nightMinutes(seg.startMin, seg.endMin) - (placed > 0 ? nightMinutes(placedStart, placedEnd) : 0),
+      effectiveMinutes: seg.rawMinutes - placed.minutes - unplaced * share,
+      nightMinutes: nightMinutes(seg.startMin, seg.endMin) - (placed.minutes > 0 ? nightMinutes(placed.start, placed.end) : 0),
     };
   });
 }

@@ -94,3 +94,20 @@ describe("designated break across a month boundary", () => {
     ]);
   });
 });
+
+describe("designated break — review fixes", () => {
+  it("never charges the statutory shortfall to a segment that is already all break", () => {
+    // 23:30~익08:00(법정 60분), 23:30~00:00만 적음 → 모자란 30분은 둘째 날에만. 1/9 공휴일.
+    const input = { date: "2026-01-08", startTime: "23:30", endTime: "08:00", service: "돌봄코치", isOvernightEnd: true, breakStart: "23:30", breakEnd: "00:00" };
+    const segs = splitShiftWork(input);
+    expect(segs.map((s) => s.effectiveMinutes)).toEqual([0, 450]);
+    // 야간 360×0.5 + 공휴일 450×0.5 = 405분
+    expect(calcWork(input, new Set(["2026-01-09"])).bonusMinutes).toBe(405);
+  });
+
+  it("rejects a break that covers the whole shift (it would save a 0-hour shift)", () => {
+    expect(resolveBreakWindow("09:00", "10:00", false, "09:00", "10:00")).toBeNull();
+    expect(resolveBreakWindow("21:00", "06:00", true, "21:00", "06:00")).toBeNull();
+    expect(resolveBreakWindow("09:00", "10:00", false, "09:00", "09:30")).not.toBeNull();
+  });
+});

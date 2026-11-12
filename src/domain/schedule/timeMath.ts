@@ -65,7 +65,9 @@ export function resolveBreakWindow(
   let endMin = rawEnd + (isOvernightEnd && rawEnd < shiftStart ? MINUTES_PER_DAY : 0);
   // 휴게 자체가 자정을 넘는 경우(23:30~00:30)
   if (isOvernightEnd && endMin <= startMin && rawEnd + MINUTES_PER_DAY > startMin) endMin = rawEnd + MINUTES_PER_DAY;
+  // 근무 전체가 휴게면 실근무 0시간 근무가 저장된다 — 휴게는 근무보다 짧아야 한다.
   if (startMin < shiftStart || endMin > shiftEnd || endMin <= startMin) return null;
+  if (endMin - startMin >= shiftEnd - shiftStart) return null;
   return { startMin, endMin };
 }
 
