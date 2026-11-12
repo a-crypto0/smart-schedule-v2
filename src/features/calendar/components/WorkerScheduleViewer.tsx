@@ -46,8 +46,6 @@ function useWorkerMonthSummary(workerId: string, year: number, month: number) {
   return { summary: summary?.key === cacheKey ? summary.value : null, loading, error, retry: () => setRetry((n) => n + 1) };
 }
 
-const PRINT_AREA_ID = "worker-schedule-print-area";
-
 /** 다른 팀 지원인력의 월 근무를 보는 읽기 전용 창. 담당·팀 밖 대상자는 서버가 이름을 빼고 보낸다. */
 export function WorkerScheduleViewer({ workers, year: initialYear, month: initialMonth, onClose }: Props) {
   const [query, setQuery] = useState("");
@@ -102,7 +100,14 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
     const printWin = window.open("", "_blank");
     if (!printWin) { toast.error("팝업이 차단되어 인쇄 창을 열 수 없습니다. 팝업을 허용해주세요."); return; }
     try {
-      printWorkerSchedule(printWin, PRINT_AREA_ID, `${selectedWorker.name} ${period.year}년 ${period.month}월 근무표`);
+      printWorkerSchedule(printWin, {
+        workerName: selectedWorker.name,
+        year: period.year,
+        month: period.month,
+        shifts,
+        summary: clientSummary.summary,
+        clientColor: (index) => workerSummaryClientColor(index).accent,
+      });
     } catch {
       printWin.close();
       toast.error("인쇄를 준비하지 못했습니다.");
@@ -149,14 +154,11 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
                 <button type="button" onClick={() => changeMonth(-1)} aria-label="이전 달" className="rounded px-2 py-1 hover:bg-muted">‹</button>
                 <h3 className="min-w-40 text-center font-semibold">{selectedWorker.name} · {period.year}년 {period.month}월</h3>
                 <button type="button" onClick={() => changeMonth(1)} aria-label="다음 달" className="rounded px-2 py-1 hover:bg-muted">›</button>
-                <button type="button" onClick={print} disabled={loading} className="ml-2 rounded border border-border px-3 py-1 text-sm hover:bg-muted disabled:opacity-50">인쇄</button>
+                <button type="button" onClick={print} disabled={loading || clientSummary.loading} className="ml-2 rounded border border-border px-3 py-1 text-sm hover:bg-muted disabled:opacity-50">인쇄</button>
               </div>
               {loading && <p role="status" className="pb-2 text-center text-sm text-muted-foreground">근무표를 불러오는 중입니다.</p>}
               {error && <p role="alert" className="pb-2 text-center text-sm text-destructive">근무표를 불러오지 못했습니다. <button type="button" onClick={() => setRetry((n) => n + 1)} className="underline">다시 시도</button></p>}
               {!loading && !error && shifts.length === 0 && <p className="pb-2 text-center text-sm text-muted-foreground">이번 달 근무가 없습니다.</p>}
-              {/* 인쇄는 이 영역을 그대로 옮긴다 — 제목·색 구분·달력·대상자별 현황 순서. */}
-              <div id={PRINT_AREA_ID}>
-              <h3 data-print-only className="hidden pb-2 text-center text-base font-semibold">{selectedWorker.name} · {period.year}년 {period.month}월 근무표</h3>
               {clientSummary.summary && clientSummary.summary.clients.length > 0 && (
                 <ul aria-label="대상자 색 구분" className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
                   {clientSummary.summary.clients.map((client, index) => (
@@ -167,7 +169,7 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
                   ))}
                 </ul>
               )}
-              <div className="worker-print-calendar grid grid-cols-7 border-l border-t border-border text-center text-xs sm:text-sm">
+              <div className="grid grid-cols-7 border-l border-t border-border text-center text-xs sm:text-sm">
                 {["일", "월", "화", "수", "목", "금", "토"].map((day) => <div key={day} className="border-b border-r border-border bg-muted/50 py-2 font-medium">{day}</div>)}
                 {Array.from({ length: firstWeekday }, (_, index) => <div key={`blank-${index}`} className="min-h-20 border-b border-r border-border bg-muted/20" />)}
                 {Array.from({ length: daysInMonth }, (_, index) => {
@@ -187,14 +189,13 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
               </div>
               {/* 대상자별 현황 — 달력 아래에 이어 둔다(달력의 색 번호와 같은 순서). */}
               {(!clientSummary.summary || clientSummary.summary.clients.length > 0) && (
-              <section aria-label="대상자별 현황" className="worker-print-summary mt-5">
+              <section aria-label="대상자별 현황" className="mt-5">
                 <h4 className="mb-2 text-sm font-semibold">대상자별 현황</h4>
                 {clientSummary.loading && <p role="status" className="pb-2 text-center text-sm text-muted-foreground">현황을 불러오는 중입니다.</p>}
-                {clientSummary.error && <p role="alert" className="pb-2 text-center text-sm text-destructive">현황을 불러오지 못했습니다. <button type="button" onClick={clientSummary.retry} className="no-print underline">다시 시도</button></p>}
+                {clientSummary.error && <p role="alert" className="pb-2 text-center text-sm text-destructive">현황을 불러오지 못했습니다. <button type="button" onClick={clientSummary.retry} className="underline">다시 시도</button></p>}
                 {clientSummary.summary && <WorkerMonthSummaryView summary={clientSummary.summary} />}
               </section>
               )}
-              </div>
             </>}
           </div>
         </div>
