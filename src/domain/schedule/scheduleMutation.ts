@@ -24,20 +24,20 @@ export function assertScheduleTransactionWrites(writeCount: number): void {
   }
 }
 export const MAX_SCHEDULE_BATCH_SPAN_DAYS = 45;
-export const SCHEDULE_MUTATION_RATE_LIMIT_WINDOW_MS = 60_000;
-export const SCHEDULE_MUTATION_RATE_LIMIT_MAX_ATTEMPTS = 30;
+const SCHEDULE_MUTATION_RATE_LIMIT_WINDOW_MS = 60_000;
+const SCHEDULE_MUTATION_RATE_LIMIT_MAX_ATTEMPTS = 30;
 
-export interface ScheduleBatchDateItem {
+interface ScheduleBatchDateItem {
   date: string;
   isOvernightEnd?: boolean;
 }
 
-export interface ScheduleMutationRateLimitState {
+interface ScheduleMutationRateLimitState {
   windowStartAt?: unknown;
   attempts?: unknown;
 }
 
-export interface ScheduleMutationRateLimitNextState {
+interface ScheduleMutationRateLimitNextState {
   windowStartAt: string;
   attempts: number;
 }

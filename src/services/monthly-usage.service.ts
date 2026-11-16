@@ -4,7 +4,7 @@
 import type { MonthlyUsageEntry } from "@/domain/schedule/monthlyUsage";
 import { getRequiredIdToken } from "./api-client";
 
-export interface MonthlyUsageResponse {
+interface MonthlyUsageResponse {
   entries: MonthlyUsageEntry[];
   /**
    * 서버가 요청당 재계산 예산(A3-004) 때문에 아직 계산하지 못한 달. 비어 있지 않으면 `entries`는 그 달이 빠진

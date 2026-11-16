@@ -11,7 +11,7 @@
 
 import { getBonusMinutesByDate } from "@/domain/schedule/workCalculation";
 
-export interface MonthAttributableSchedule {
+interface MonthAttributableSchedule {
   date: string;             // yyyy-MM-dd (근무 시작일)
   startTime: string;        // HH:mm
   endTime: string;          // HH:mm

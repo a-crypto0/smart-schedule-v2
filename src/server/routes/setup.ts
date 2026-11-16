@@ -6,7 +6,6 @@ import { getAdminAuth, getAdminDb } from "@/server/firebase/admin";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { validateSignupInput } from "@/domain/access/signup";
 
-export const runtime = "nodejs";
 const BOOTSTRAP_LOCK_TTL_MS = 10 * 60 * 1000;
 
 function hasValidBootstrapSecret(request: NextRequest): boolean {

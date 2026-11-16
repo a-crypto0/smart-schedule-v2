@@ -58,8 +58,6 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 
-export const runtime = "nodejs";
-
 // 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
 type ScheduleInput = ScheduleWriteInput;
 

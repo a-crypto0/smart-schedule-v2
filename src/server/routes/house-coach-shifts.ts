@@ -21,8 +21,6 @@ import type { HouseCoachShift } from "@/types";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 
-export const runtime = "nodejs";
-
 function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): HouseCoachShift {
   return { id: doc.id, ...doc.data() } as HouseCoachShift;
 }

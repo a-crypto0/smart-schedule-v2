@@ -68,7 +68,7 @@ export async function saveUnitPricesBatch(
   }
 }
 
-export async function deleteUnitPricesBatch(ids: string[]): Promise<void> {
+async function deleteUnitPricesBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const token = await getRequiredIdToken();
   for (let i = 0; i < ids.length; i += MAX_WRITE_BATCH_ITEMS) {

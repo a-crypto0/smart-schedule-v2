@@ -173,7 +173,7 @@ export interface ManualViewer {
   coach: boolean;
 }
 
-export function canSeeLesson(lesson: ManualLesson, viewer: ManualViewer): boolean {
+function canSeeLesson(lesson: ManualLesson, viewer: ManualViewer): boolean {
   return lesson.audience.some((audience) => audience === "everyone" || viewer[audience]);
 }
 

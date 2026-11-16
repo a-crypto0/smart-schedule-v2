@@ -13,7 +13,7 @@ export const DEFAULT_API_ERROR = "Internal server error";
 /** 화면이 알아보는 오류 코드 모양 — 소문자로 시작하는 kebab-case(`invalid-json`, `ai-provider-timeout`). */
 const API_ERROR_CODE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
-export function isApiErrorCode(message: string): boolean {
+function isApiErrorCode(message: string): boolean {
   return API_ERROR_CODE.test(message);
 }
 

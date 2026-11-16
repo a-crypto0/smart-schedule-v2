@@ -29,7 +29,7 @@ import {
   isCompleteClientDirectory,
 } from "@/domain/access/clientDirectory";
 
-export interface RebuildResult {
+interface RebuildResult {
   workerDirectory: boolean;
   clientDirectory: boolean;
   holidayIndex: boolean;

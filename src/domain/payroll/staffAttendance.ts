@@ -4,7 +4,7 @@ export const STAFF_ATTENDANCE_TYPES = ["annual", "halfAnnual", "sick", "official
 
 export type StaffAttendanceRecord = StaffAttendance;
 
-export interface StaffAttendanceStats {
+interface StaffAttendanceStats {
   annualEntitlement: number;
   usedAnnualLeave: number;
   remainingAnnualLeave: number;

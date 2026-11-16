@@ -11,8 +11,6 @@ import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import type { UserRole } from "@/types";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 
-export const runtime = "nodejs";
-
 function generateTempPassword(): string {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
   let password = "";

@@ -6,7 +6,7 @@ import { normalizeWeeklyWindows } from "@/domain/availability/availability";
 import { sanitizeTeamName } from "@/domain/team/teamConfig";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
-export const CLIENT_SERVICE_SETTING_FIELDS = [
+const CLIENT_SERVICE_SETTING_FIELDS = [
   "serviceLimits",
   "활동지원Voucher",
   "활동지원CarryoverStartMonth",
@@ -23,7 +23,7 @@ export const CLIENT_SERVICE_SETTING_FIELDS = [
   "defaultSessionHours",
 ] as const;
 
-export const CLIENT_DELETE_FIELDS = [
+const CLIENT_DELETE_FIELDS = [
   "활동지원Voucher",
   // 이월 시작월·시작연도는 예전에 이 목록에 없어 **한 번 설정하면 영원히 지울 수 없었다.**
   "활동지원CarryoverStartMonth",

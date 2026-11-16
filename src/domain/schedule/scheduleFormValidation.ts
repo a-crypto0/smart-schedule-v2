@@ -16,7 +16,7 @@ export interface ScheduleFormFields {
   isOvernightEnd: boolean;
 }
 
-export interface ScheduleFieldErrors {
+interface ScheduleFieldErrors {
   form?: string;
   client?: string;
   worker?: string;

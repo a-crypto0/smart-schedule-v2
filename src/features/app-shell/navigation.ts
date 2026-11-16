@@ -11,19 +11,19 @@ import {
 
 export type AppNavigationIcon = "home" | "calendar" | SettingsTabKey;
 
-export interface AppNavigationItem {
+interface AppNavigationItem {
   href: string;
   label: string;
   icon: AppNavigationIcon;
 }
 
-export interface AppNavigationSection {
+interface AppNavigationSection {
   /** 묶음 이름. 맨 위(홈·근무표)는 이름이 없다. */
   label: string | null;
   items: AppNavigationItem[];
 }
 
-export const PRIMARY_NAVIGATION: AppNavigationItem[] = [
+const PRIMARY_NAVIGATION: AppNavigationItem[] = [
   { href: "/dashboard", label: "홈", icon: "home" },
   { href: "/calendar", label: "근무표", icon: "calendar" },
 ];

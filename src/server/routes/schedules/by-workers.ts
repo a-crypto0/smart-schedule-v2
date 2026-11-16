@@ -26,8 +26,6 @@ import { isValidEntityId } from "@/domain/shared/documentId";
 import type { Schedule, WorkerAxisShift } from "@/types";
 import { parsePeriod } from "@/server/http/requestParams";
 
-export const runtime = "nodejs";
-
 function toWorkerAxisShift(schedule: Schedule): WorkerAxisShift {
   return {
     id: schedule.id,

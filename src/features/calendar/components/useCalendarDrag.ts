@@ -16,7 +16,7 @@ import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { AppUser, Schedule, Todo, HouseCoachShift, Client } from "@/types";
 import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
 
-export type ActiveDrag =
+type ActiveDrag =
   | { type: "schedule"; item: Schedule }
   | { type: "todo"; item: Todo }
   | { type: "coach"; item: HouseCoachShift };

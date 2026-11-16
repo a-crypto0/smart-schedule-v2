@@ -30,7 +30,7 @@ export function hasPairSupportPartner(target: TimeSlot, schedules: TimeSlot[]): 
   return findPairSupportPartners(target, schedules).some((partner) => partner.pairSupport === true);
 }
 
-export type PairSupportSavePlan<T extends TimeSlot> =
+type PairSupportSavePlan<T extends TimeSlot> =
   | { ok: true; partnersToFlag: T[] }
   | { ok: false; message: string };
 

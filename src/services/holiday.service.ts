@@ -38,12 +38,6 @@ export async function saveApiKey(key: string): Promise<void> {
   }
 }
 
-export function subscribeHolidays(cb: (holidays: Holiday[]) => void): Unsubscribe {
-  return onSnapshot(collection(db, COLLECTIONS.HOLIDAYS), (snap) => {
-    cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
-  }, (err) => notifySubscriptionError("subscribeHolidays", err));
-}
-
 export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) => void): Unsubscribe {
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
@@ -61,7 +55,7 @@ export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) 
  * 연 경계(전년도 12/31 야간, 이월 계산)를 위해 필요한 범위만 구독한다.
  * 공휴일 전체 컬렉션 구독은 운영 연차가 쌓일수록 선형으로 늘어나므로 범위 쿼리로 좁혔다.
  */
-export function subscribeHolidaysForYearRange(
+function subscribeHolidaysForYearRange(
   fromYear: number,
   toYear: number,
   cb: (holidays: Holiday[]) => void,
@@ -139,7 +133,7 @@ export class HolidayImportError extends Error {
   }
 }
 
-export interface HolidayImportResult {
+interface HolidayImportResult {
   /** API에서 받은 공휴일 수(자동으로 채운 근로자의날 포함). 0이면 아무것도 저장하지 않았다. */
   count: number;
   /** 실제로 새로 쓰거나 값이 바뀐 날짜 — 저장된 것과 같아 건너뛴 날짜는 빠진다. */

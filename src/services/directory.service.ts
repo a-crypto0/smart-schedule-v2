@@ -11,11 +11,6 @@ import { getRequiredIdToken } from "./api-client";
 // rules 미배포처럼 완성돼도 못 읽는 상황에서 매 구독마다 요청이 나가는 것을 막는다.
 let requested = false;
 
-/** 테스트 전용 — 모듈 수준 1회 플래그를 되돌린다. */
-export function resetDerivedDocRebuildRequest(): void {
-  requested = false;
-}
-
 /**
  * 서버에 요약 재생성을 요청한다. 이미 완전하면 서버가 문서 2건만 읽고 즉시 끝낸다.
  *

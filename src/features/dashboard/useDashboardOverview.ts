@@ -10,7 +10,7 @@ import { useAuth } from "@/lib/auth-context";
 import { fetchHouseCoachShiftsForCoaches } from "@/services/house-coach.service";
 import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
 import { subscribeDashboardClientsForUser, subscribeWorkers } from "@/services/settings.service";
-import { subscribeTodosByDateRangeForUser } from "@/services/todo.service";
+import { subscribeTodosByDateRangeForUser, toggleTodoDone } from "@/services/todo.service";
 import type { Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";
 
 /**
@@ -214,12 +214,10 @@ export function useDashboardOverview() {
   );
   const todayCoachShifts = useMemo(() => pickTodayCoachShifts(coachShifts, todayStr), [coachShifts, todayStr]);
   const handleTodoToggle = useCallback(async (id: string, isDone: boolean) => {
-    const { toggleTodoDone } = await import("@/services/todo.service");
     await toggleTodoDone(id, isDone);
   }, []);
 
   return {
-    user,
     isAdmin,
     today,
     clients,

@@ -91,4 +91,4 @@ function formatBudgetTable(result) {
   return lines;
 }
 
-module.exports = { appRouteOf, measureFirstLoad, compareBundleBudget, suggestBudget, formatBudgetTable, toKb };
+module.exports = { appRouteOf, measureFirstLoad, compareBundleBudget, suggestBudget, formatBudgetTable };

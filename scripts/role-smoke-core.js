@@ -56,7 +56,6 @@ function getExpectedApiChecks() {
 }
 
 module.exports = {
-  ROLES,
   collectRoleCredentials,
   getExpectedApiChecks,
   normalizeBaseUrl,

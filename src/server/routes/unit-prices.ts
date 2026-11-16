@@ -11,8 +11,6 @@ import type { UnitPrice } from "@/types";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
-export const runtime = "nodejs";
-
 type UnitPriceInput = Omit<UnitPrice, "id" | "createdAt" | "updatedAt"> & {
   id?: string;
 };

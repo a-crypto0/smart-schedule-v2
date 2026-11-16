@@ -19,8 +19,6 @@ import {
 } from "@/domain/admin/dataReset";
 import { apiError } from "@/server/http/apiErrorResponse";
 
-export const runtime = "nodejs";
-
 export async function GET(request: NextRequest) {
   try {
     await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true, checkRevoked: true });

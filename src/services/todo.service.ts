@@ -131,7 +131,7 @@ function subscribeTodosForClients(
   return () => unsubs.forEach((unsub) => unsub());
 }
 
-export function subscribeTodosByDateRange(
+function subscribeTodosByDateRange(
   startDate: string,
   endDate: string,
   cb: (todos: Todo[]) => void,

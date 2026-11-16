@@ -100,7 +100,7 @@ export function buildWorkerWeeklyMinutes(shifts: WorkerAxisShift[]): Map<string,
   return load;
 }
 
-export interface CheckResult {
+interface CheckResult {
   ok: boolean;
   reason?: SkipReason;
   /** 통과했을 때의 계산 결과 — 호출부가 다시 계산하지 않도록 함께 돌려준다. */

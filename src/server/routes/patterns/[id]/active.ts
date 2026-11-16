@@ -6,8 +6,6 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Pattern } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 
-export const runtime = "nodejs";
-
 function assertEditorClient(editor: { uid: string; role: "admin" | "staff" }, client: Client | undefined) {
   if (!client || client.isActive === false) throw new Error("invalid-client");
   if (editor.role === "staff" && !client.assignedStaffIds?.includes(editor.uid)) {

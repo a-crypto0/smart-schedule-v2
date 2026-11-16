@@ -4,10 +4,6 @@
 import { Fragment } from "react";
 import type { Schedule, Client, Holiday, Worker } from "@/types";
 import type { VoucherTableRow } from "@/features/calendar/components/helpers/voucherTable";
-// 현황 표의 행 타입은 그 값을 만드는 업무 규칙과 같은 곳(domain)에 산다.
-export type { ServiceRow, ClientSummary } from "@/domain/client/clientMonthSummary";
-// 표 행 타입은 그 행을 만드는 순수 변환(helpers/voucherTable)과 같은 곳에 산다.
-export type { VoucherTableRow, VoucherTableSubRow } from "@/features/calendar/components/helpers/voucherTable";
 
 export interface Props {
   // 구독 중인 월 범위(±1일 포함) 근무 전체 — 월말 익일 근무의 자정 분할 귀속을 위해

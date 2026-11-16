@@ -21,7 +21,7 @@ import type { UnavailableBlock } from "@/types";
 /** 한 번에 해석할 수 있는 입력 길이. 붙여넣기 한 건이 이보다 길 이유가 없다. */
 export const MAX_PARSE_INPUT_LENGTH = 4000;
 /** 한 번에 돌려받을 항목 수 상한. */
-export const MAX_PARSED_ENTRIES = 40;
+const MAX_PARSED_ENTRIES = 40;
 
 /**
  * 시간대의 의미.
@@ -77,7 +77,7 @@ const DATE_SPEC_SCHEMA = {
   additionalProperties: false,
 };
 
-export const PARSE_TOOL_NAME = "record_unavailability";
+const PARSE_TOOL_NAME = "record_unavailability";
 
 /** 모델에 넘길 도구 정의. 이 모양이 곧 출력 계약이다. */
 export const PARSE_TOOL_SCHEMA = {

@@ -101,8 +101,6 @@ export interface AutoRosterOptions {
   weeklyLimitMinutes?: number;
   /** 2안을 만들 소멸 잔여 임계치(시간). 기본 4h. */
   stage2ThresholdHours?: number;
-  /** 저장 메타용 시각(테스트 고정용). */
-  now?: string;
 }
 
 export interface AutoRosterInput {

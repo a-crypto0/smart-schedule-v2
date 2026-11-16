@@ -4,7 +4,7 @@
 import { bucketItemsByDate, getDateBucket } from "@/features/calendar/components/helpers/calendarBuckets";
 import type { Schedule, Todo, HouseCoachShift } from "@/types";
 
-export interface AgendaDay {
+interface AgendaDay {
   date: string;
   schedules: Schedule[];
   todos: Todo[];

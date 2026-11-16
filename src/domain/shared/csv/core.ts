@@ -26,7 +26,7 @@ export function buildHeaderIndex(
 }
 
 /** 이름으로 찾은 결과 — 없음·하나·여럿(동명이인)을 구분한다. */
-export type NameMatch<T> =
+type NameMatch<T> =
   | { kind: "found"; item: T }
   | { kind: "missing" }
   | { kind: "ambiguous"; count: number };
@@ -71,7 +71,7 @@ export const CSV_HOMONYM_HELP =
  * 판정 문자에 `\r`를 넣은 것은 CR만 든 값이 감싸이지 않은 채 나가면 일부 리더가
  * 행이 끝난 것으로 읽기 때문이다(scheduleExport가 이미 그렇게 하고 있었다).
  */
-export function csvCell(value: string | number): string {
+function csvCell(value: string | number): string {
   const text = String(value);
   if (!/[",\n\r]/.test(text)) return text;
   return `"${text.replace(/"/g, '""')}"`;

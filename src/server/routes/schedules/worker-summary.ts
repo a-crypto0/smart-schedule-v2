@@ -28,8 +28,6 @@ import { isLtcRateService } from "@/domain/service/voucherPricing";
 import { summarizeWorkerMonthByClient, type SummaryClientInfo } from "@/domain/voucher/workerMonthClientSummary";
 import type { Client, UnitPrice } from "@/types";
 
-export const runtime = "nodejs";
-
 function parseParams(searchParams: URLSearchParams): { workerId: string; year: number; month: number } {
   const workerId = searchParams.get("workerId") ?? "";
   const year = Number(searchParams.get("year"));

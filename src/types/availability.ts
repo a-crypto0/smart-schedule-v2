@@ -53,13 +53,3 @@ export interface WeeklyAvailabilityDoc {
   updatedBy: string;
   updatedAt: ISOTimestamp;
 }
-
-/** 가용성 저장 요청 — 한 인력의 한 축(월별 불가 또는 상시 요일)만 바꾼다. */
-export interface WorkerAvailabilityWriteInput {
-  workerId: string;
-  /** 월별 불가를 바꿀 때. "YYYY-MM" */
-  monthKey?: string;
-  blocks?: UnavailableBlock[];
-  /** 상시 요일을 바꿀 때. */
-  weekly?: WeeklyWindows;
-}

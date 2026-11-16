@@ -8,7 +8,6 @@ import { auditLogExpireAt } from "@/domain/audit/auditLog.types";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { MAX_ROSTER_INPUT_LENGTH, ROSTER_TOOL_SCHEMA, validateRosterInstructionResult, type RosterInstructionInput } from "@/domain/roster/rosterInstruction";
 
-export const runtime = "nodejs";
 const INVALID = "invalid-ai-roster-input";
 const RATE_LIMIT = { maxAttempts: 5, windowMs: 60_000 };
 

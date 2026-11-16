@@ -17,8 +17,6 @@ import { isPatternHolidayPolicy, resolvePatternHolidayPolicy } from "@/domain/vo
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
-export const runtime = "nodejs";
-
 type PatternInput = Pick<Pattern,
   "clientId" | "dayOfWeek" | "service" | "workerId" | "startTime" | "endTime" | "skipHolidays" | "note" | "isActive"
 > & {

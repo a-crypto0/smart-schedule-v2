@@ -35,7 +35,7 @@ export interface BulkScheduleTemplate {
 }
 
 /** 건너뛴 이유 — 화면이 그대로 문구로 쓴다. */
-export type BulkSkipReason = "conflict" | "dailyLimit";
+type BulkSkipReason = "conflict" | "dailyLimit";
 
 export interface BulkSkip {
   date: string;
@@ -50,7 +50,7 @@ export interface BulkPlan {
   softLimitHits: SoftDailyLimitHit[];
 }
 
-export interface BulkCreatePlanInput {
+interface BulkCreatePlanInput {
   /** 선택한 날짜(중복 없이) */
   dates: string[];
   template: BulkScheduleTemplate;
@@ -70,7 +70,7 @@ export interface BulkEditChanges {
   note?: string;
 }
 
-export interface BulkEditPlanInput {
+interface BulkEditPlanInput {
   /** 고칠 근무(선택한 날짜 안에서 화면 필터로 좁힌 것) */
   targets: Schedule[];
   changes: BulkEditChanges;

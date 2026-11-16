@@ -54,7 +54,6 @@ function measurementConfirmationError(result) {
 
 module.exports = {
   MEASUREMENT_READ_CEILING,
-  FREE_TIER_DAILY_READS,
   countQueryReads,
   evaluateMeasurementReads,
   formatMeasurementPlan,

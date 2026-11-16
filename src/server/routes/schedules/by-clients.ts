@@ -23,11 +23,9 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import type { Client, Schedule, UserRole } from "@/types";
 import { parsePeriod } from "@/server/http/requestParams";
 
-export const runtime = "nodejs";
-
 /** 한 번에 받을 수 있는 대상자 수. 읽기 예산과 인가 조회를 함께 묶는 상한이다.
  *  브라우저가 이 단위로 나눠 보내므로 값은 domain 한 곳에 둔다. */
-export const MAX_CLIENTS_PER_REQUEST = BY_CLIENTS_MAX_PER_REQUEST;
+const MAX_CLIENTS_PER_REQUEST = BY_CLIENTS_MAX_PER_REQUEST;
 
 function parseClientIds(searchParams: URLSearchParams): string[] {
   const ids = [...new Set((searchParams.get("clientIds") ?? "").split(",").map((id) => id.trim()).filter(Boolean))];
@@ -42,10 +40,10 @@ const COACH_VIEW_FIELDS = [
   "hours", "bonusHours", "isOvernightEnd", "isPublicHolidaySession", "pairSupport", "hasWarning",
 ] as const satisfies readonly (keyof Schedule)[];
 
-export type CoachViewSchedule = Pick<Schedule, (typeof COACH_VIEW_FIELDS)[number]>;
+type CoachViewSchedule = Pick<Schedule, (typeof COACH_VIEW_FIELDS)[number]>;
 
 /** 메모·대상자 이름·작성/수정자·시각을 뺀 근무. 없는 선택 필드는 키째 싣지 않는다. */
-export function toCoachViewSchedule(schedule: Schedule): CoachViewSchedule {
+function toCoachViewSchedule(schedule: Schedule): CoachViewSchedule {
   const view: Partial<Record<keyof Schedule, unknown>> = {};
   for (const field of COACH_VIEW_FIELDS) {
     if (schedule[field] !== undefined) view[field] = schedule[field];

@@ -69,7 +69,7 @@ export interface BulkValidationReadInput {
   careCoachAnnualPerClient?: number;
 }
 
-export interface BulkValidationReads {
+interface BulkValidationReads {
   /** 지난달 원본(지난달 복사만). */
   source: number;
   /** 대상 월 ±1일 충돌 검사. */
@@ -133,9 +133,9 @@ export const BULK_CHUNK_FIXED_READS = 4;
 export const WRITES_PER_SAVED_SCHEDULE = 2;
 
 /** 청크 1건의 트랜잭션 밖 쓰기 — 레이트리밋 버킷 1(`consumeMutationRateLimit`). */
-export const BULK_CHUNK_FIXED_WRITES = 1;
+const BULK_CHUNK_FIXED_WRITES = 1;
 
-export interface BulkSaveCostInput {
+interface BulkSaveCostInput {
   /** 저장할 근무 수. */
   items: number;
   /** 저장할 근무의 대상자 수·지원인력 수(공석 제외). */
@@ -147,7 +147,7 @@ export interface BulkSaveCostInput {
   existingPerWorkerMonth?: number;
 }
 
-export interface BulkSaveCost {
+interface BulkSaveCost {
   chunks: number;
   reads: number;
   writes: number;

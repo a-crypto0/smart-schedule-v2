@@ -42,7 +42,7 @@ export interface ClientEditorFormValues {
   isAdmin: boolean;
 }
 
-export interface ClientEditorFormResult {
+interface ClientEditorFormResult {
   /** 필드 키 → 오류 문구. 비어 있으면 저장 가능. */
   errors: Record<string, string>;
   updates: Partial<Client>;

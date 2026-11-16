@@ -2,7 +2,7 @@
 // API 요청 본문 읽기 — 크기 상한과 "JSON 객체" 확인.
 import type { NextRequest } from "next/server";
 
-export const MAX_API_REQUEST_BODY_BYTES = 512 * 1024;
+const MAX_API_REQUEST_BODY_BYTES = 512 * 1024;
 
 export function assertApiRequestBodySize(raw: string, maxBytes = MAX_API_REQUEST_BODY_BYTES): void {
   if (new TextEncoder().encode(raw).byteLength > maxBytes) throw new Error("request-too-large");

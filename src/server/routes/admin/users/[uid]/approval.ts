@@ -7,8 +7,6 @@ import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { normalizeRoles, primaryRole } from "@/domain/access/roles";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 
-export const runtime = "nodejs";
-
 // 회원가입 신청(approvalStatus: "pending") 계정의 승인/거절 — admin 전용.
 // 승인: Auth 계정 활성화 + isActive/approvalStatus 갱신. 가입은 항상 worker로
 //       신청되므로, 관리자가 승인하면서 roles를 함께 보내 역할을 조정할 수 있다.

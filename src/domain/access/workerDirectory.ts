@@ -30,7 +30,7 @@ export function isCompleteWorkerDirectory(data: Record<string, unknown> | undefi
 }
 
 /** 요약 문서의 항목. `users` 문서에서 화면이 쓰는 필드만 남긴다. */
-export interface WorkerDirectoryEntry {
+interface WorkerDirectoryEntry {
   name: string;
   roles: UserRole[];
   organizations?: string[];

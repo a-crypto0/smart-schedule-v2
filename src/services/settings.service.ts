@@ -411,7 +411,7 @@ export async function countClients(): Promise<{ active: number; unassigned: numb
 }
 
 /** 가입 승인 대기 카드가 이름을 보여 주는 인원. */
-export const PENDING_APPROVAL_PREVIEW_SIZE = 3;
+const PENDING_APPROVAL_PREVIEW_SIZE = 3;
 
 export interface PendingApprovalSummary {
   /** 대기 인원 수 */

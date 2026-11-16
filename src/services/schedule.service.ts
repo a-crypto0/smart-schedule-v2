@@ -207,7 +207,7 @@ export function subscribeSchedulesByDateRangeForUser(
   return subscribeSchedulesByDateRange(startDate, endDate, cb, onError);
 }
 
-export function subscribeSchedulesByDateRange(
+function subscribeSchedulesByDateRange(
   startDate: string,
   endDate: string,
   cb: (schedules: Schedule[]) => void,
@@ -295,7 +295,7 @@ function readAffectedMonths(body: unknown): string[] {
  * ⚠️ 청크는 각각 **독립 트랜잭션**이라, 중간에 실패하면 앞선 청크는 이미 반영돼 있다.
  * 호출부가 "몇 건까지 됐는지"를 사용자에게 말할 수 있어야 부분 실패가 미궁이 되지 않는다.
  */
-export type BatchProgress = (done: number, total: number) => void;
+type BatchProgress = (done: number, total: number) => void;
 
 export async function saveSchedulesBatch(
   items: ScheduleWriteInput[],
@@ -323,7 +323,7 @@ export async function saveSchedulesBatch(
   invalidateHistoricalScheduleCache([...affectedMonths]);
 }
 
-export async function deleteSchedule(id: string): Promise<void> {
+async function deleteSchedule(id: string): Promise<void> {
   await deleteSchedulesBatch([id]);
 }
 

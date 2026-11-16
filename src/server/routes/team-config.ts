@@ -8,8 +8,6 @@ import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildTeamConfigAuditLog } from "@/domain/audit/auditLog";
 import { sanitizeTeamList } from "@/domain/team/teamConfig";
 
-export const runtime = "nodejs";
-
 export async function PUT(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));

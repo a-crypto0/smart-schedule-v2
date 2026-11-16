@@ -13,8 +13,6 @@ import {
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { HouseCoachConfig, HouseCoachPayParams, HouseCoachShiftPreset } from "@/types";
 
-export const runtime = "nodejs";
-
 const MAX_PRESETS = 50;
 const MAX_COACH_PARAMS = 200;
 

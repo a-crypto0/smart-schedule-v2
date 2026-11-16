@@ -29,11 +29,11 @@ import {
 // 활동지원·자부담: 휴게 공제 없음 + 가산 일 4h 캡 (바우처 시간/수당 계산 동일)
 // 캡은 "같은 **근무자**·같은 날짜(근무 시작일)"의 두 서비스 합산 기준이며,
 // 활동지원이 우선 인정되고 자부담은 잔여 한도만 인정된다.
-export const TYPE_A_DAILY_BONUS_CAP_MINUTES = 4 * 60;
+const TYPE_A_DAILY_BONUS_CAP_MINUTES = 4 * 60;
 
 export { isTypeABonusService };
 
-export function roundMinutesToHalfHour(minutes: number): number {
+function roundMinutesToHalfHour(minutes: number): number {
   return Math.round(minutes / 30) * 30;
 }
 
@@ -67,7 +67,7 @@ export function roundHoursToOneDecimal(hours: number): number {
 // ── 내부 헬퍼 ──────────────────────────────────────────────────────────────
 
 /** 분 → "Xh" 또는 "X.Yh" (소수점 1자리) */
-export function fmtH(min: number): string {
+function fmtH(min: number): string {
   const h = Math.round(min * 10 / 60) / 10;
   return h % 1 === 0 ? `${h}h` : `${h.toFixed(1)}h`;
 }
@@ -239,7 +239,7 @@ function buildWorkLabel(effectiveMinutes: number, bonusMinutes: number, service:
 
 // ── 공개 인터페이스 ────────────────────────────────────────────────────────
 
-export interface WorkCalcInput {
+interface WorkCalcInput {
   date: string;
   startTime: string;
   endTime: string;

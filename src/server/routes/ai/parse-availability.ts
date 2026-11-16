@@ -26,8 +26,6 @@ import {
 } from "@/domain/availability/parseSchema";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 
-export const runtime = "nodejs";
-
 const INVALID = "invalid-ai-parse-input";
 /** 남용·비용 사고 방지 — 한 사람이 1분에 10회면 붙여넣기 용도로 충분하다. */
 const RATE_LIMIT = { maxAttempts: 10, windowMs: 60_000 };

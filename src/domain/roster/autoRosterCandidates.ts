@@ -25,8 +25,6 @@ export interface CandidateWithReason {
   fromPattern: boolean;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 function datesOfMonth(year: number, month: number): string[] {
   const dates: string[] = [];
   const dayCount = daysInMonth(year, month);
@@ -46,7 +44,7 @@ function minutesToTime(minutes: number): string {
 }
 
 /** 패턴을 그 달의 날짜로 펼친다 — 기존 패턴 적용과 같은 함수를 쓴다. */
-export function patternCandidates(
+function patternCandidates(
   patterns: Pattern[],
   year: number,
   month: number,
@@ -75,7 +73,7 @@ export function patternCandidates(
  * 과거 조정 이력을 그 달의 같은 요일에 재현한다.
  * 빈도가 높은 조정부터 — 자주 하던 방식이 그 대상자의 실제 습관에 가깝다.
  */
-export function historyCandidates(
+function historyCandidates(
   clientId: string,
   historySchedules: Schedule[],
   patterns: Pattern[],
@@ -111,7 +109,7 @@ export function historyCandidates(
  * 사람이 근무표를 짤 때의 습관(이른 시간부터 채운다)에 가깝고 결과가 예측 가능하다.
  * 자정 넘김은 만들지 않는다 — 야간 근무는 사람이 판단할 일이지 자동으로 만들 것이 아니다.
  */
-export function availabilityCandidates(
+function availabilityCandidates(
   client: Client,
   workerId: string,
   service: string,
@@ -206,9 +204,4 @@ export function dedupeCandidates(items: CandidateWithReason[]): CandidateWithRea
 /** 그 날짜가 이 달에 속하는지 — 자정 넘김 후보가 월 경계를 넘지 않게 한다. */
 export function isWithinMonth(date: string, year: number, month: number): boolean {
   return date.startsWith(`${year}-${pad2(month)}-`);
-}
-
-/** 두 날짜 사이의 일 수(정렬·근접도 계산용). */
-export function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
 }

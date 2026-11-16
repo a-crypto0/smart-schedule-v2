@@ -23,7 +23,7 @@ import { WEEKLY_WORK_LIMIT_MINUTES } from "@/domain/schedule/weeklyLimit";
 
 type NewShift = Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">;
 
-export interface CoachBackfillInput {
+interface CoachBackfillInput {
   /**
    * 기준 근무표 — work 근무 + 주휴/연차/교육 마커. 이번 달 근무에 더해
    * `coachBackfillAdjacentRanges`의 앞뒤 날 근무까지 넣어야 달 경계 주의 52시간·전날 야간 겹침이
@@ -43,7 +43,7 @@ export interface CoachBackfillInput {
   now?: string;
 }
 
-export interface UncoveredSlot {
+interface UncoveredSlot {
   date: string;
   coachId: string; // 원래 근무자(연차)
   coachName: string;
@@ -52,7 +52,7 @@ export interface UncoveredSlot {
   reason: string;
 }
 
-export interface CoachBackfillPlan {
+interface CoachBackfillPlan {
   /** 대체 배정 (신규 work 근무) */
   assignments: NewShift[];
   /** 연차 마커 (연차 낸 코치) */
@@ -91,7 +91,7 @@ function workMinutesOf(shift: HouseCoachShift, holidaySet: Set<string>): number 
 }
 
 /** 코치별·주별 실근로시간(분) 합계 — key: `${coachId}|${weekKey}` */
-export function buildWeeklyLoad(
+function buildWeeklyLoad(
   shifts: Array<Pick<HouseCoachShift, "coachId" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "breakMinutes" | "nightBreakMinutes" | "dayType">>,
   holidaySet: Set<string>,
 ): Map<string, number> {

@@ -13,7 +13,7 @@ import { getRequiredIdToken } from "./api-client";
 // 비슷해 보인다고 한쪽에서 다른 쪽을 만들면 안 된다 — 다른 서비스도 전부 경로를 직접 적는다.
 const ENDPOINT = "/api/worker-availability";
 
-export interface AvailabilitySnapshot {
+interface AvailabilitySnapshot {
   /** 인력별 상시 요일 가용성. 키가 없는 인력 = 미설정(제약 없음). */
   weeklyByWorker: Record<string, WeeklyWindows>;
   /** 요청한 달의 근무 불가. month를 주지 않으면 undefined. */

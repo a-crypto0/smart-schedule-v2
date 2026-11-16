@@ -10,8 +10,6 @@ import { sanitizeTeamList } from "@/domain/team/teamConfig";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import type { UserRole } from "@/types";
 
-export const runtime = "nodejs";
-
 // 이름·역할·팀 = 관리자 전용. 소속·메모 = 관리자 또는 사회복지사(지원인력 대상)도 편집 가능.
 export async function PATCH(
   request: NextRequest,

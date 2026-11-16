@@ -5,8 +5,6 @@ import { getOrComputeMonthlyUsage } from "@/server/cache/monthlyUsageCache";
 import { canEditScheduling, canReadAllClients, hasRole } from "@/domain/access/roles";
 import { readStaffVisibleClientIds } from "@/server/access/staffClientScope";
 
-export const runtime = "nodejs";
-
 function parseYear(searchParams: URLSearchParams): number {
   const year = Number(searchParams.get("year"));
   if (!Number.isInteger(year) || year < 2020 || year > 2100) throw new Error("invalid-report-params");

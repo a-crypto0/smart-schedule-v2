@@ -19,11 +19,11 @@ import { roundHours as roundHoursFromHours } from "@/domain/payroll/rateSheet";
 import { toMinutes } from "@/domain/schedule/timeMath";
 
 /** 주휴수당 인정 시간 상한 (월 소정근로 174h = 주 40h 환산) */
-export const COACH_WEEKLY_REST_CAP_HOURS = 174;
+const COACH_WEEKLY_REST_CAP_HOURS = 174;
 /** 연장·야간·휴일 가산 배율 (통상임금의 50%) */
-export const COACH_BONUS_RATE_RATIO = 0.5;
+const COACH_BONUS_RATE_RATIO = 0.5;
 /** 주휴수당 시급 비율 (시간비례 간이식 — 시급의 20%) */
-export const COACH_WEEKLY_REST_RATE_RATIO = 0.2;
+const COACH_WEEKLY_REST_RATE_RATIO = 0.2;
 const OVERTIME_THRESHOLD_MINUTES = 8 * 60;
 const NIGHT_START_MIN = 22 * 60; // 22:00
 const NIGHT_END_MIN = 6 * 60;    // 06:00
@@ -88,12 +88,12 @@ export function calcCoachShiftHours(
 
 // ── 월별 급여 (엑셀 8개 항목) ────────────────────────────────────────────────
 
-export const DEFAULT_COACH_PAY_PARAMS: HouseCoachPayParams = {
+const DEFAULT_COACH_PAY_PARAMS: HouseCoachPayParams = {
   dailyContractHours: 8,
   weeklyRestEligible: true,
 };
 
-export function resolveCoachPayParams(
+function resolveCoachPayParams(
   coachId: string,
   config: Pick<HouseCoachConfig, "coachParams"> | null | undefined,
 ): HouseCoachPayParams {

@@ -14,7 +14,7 @@ import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { hasRole, isCenterViewer } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
-import { WIDE_AXIS_CLIENT_RATIO, prefersWholeRange } from "@/domain/schedule/bulkOperationCost";
+import { prefersWholeRange } from "@/domain/schedule/bulkOperationCost";
 import type { AppUser, Schedule } from "@/types";
 
 /** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 상급 뷰어 권한이 있으면 false) */
@@ -46,7 +46,7 @@ export function nextDate(date: string): string {
  * 스코프 없이 날짜 범위만 걸면 firestore.rules가 담당 밖 문서 때문에 **쿼리 전체를 거부**해
  * 사회복지사·지원인력은 근무 저장 자체가 막힌다(admin·coach는 scope=null이라 종전과 동일).
  */
-export async function fetchSchedulesForMutationDate(
+async function fetchSchedulesForMutationDate(
   date: string,
   user: AppUser | null,
   clientScope: string[] | null,
@@ -124,7 +124,7 @@ export async function fetchSchedulesForMutationScope(
  * 일괄 작업(패턴 적용·이달 복사·CSV 가져오기)이 관여하는 축. 무스코프 사용자(admin·coach)의
  * 조회를 좁히는 데만 쓴다 — 비워두면 종전처럼 범위 전체를 읽는다.
  */
-export interface ScheduleAxisScope {
+interface ScheduleAxisScope {
   clientIds?: string[];
   workerIds?: string[];
   /**
@@ -136,7 +136,7 @@ export interface ScheduleAxisScope {
 
 // 축 대신 범위 1회로 읽는 판정(`WIDE_AXIS_CLIENT_RATIO`)은 일괄 작업 예상 건수(`bulkOperationCost`)와 같은 함수를 쓴다 —
 // 따로 두면 안내하는 읽기와 실제 조회가 갈린다(B4-002).
-export { WIDE_AXIS_CLIENT_RATIO, prefersWholeRange };
+export { prefersWholeRange };
 
 /**
  * 날짜 범위 **충돌 검사**용 조회. 인자 범위 양옆 1일을 자동으로 넓힌다(자정 넘김 근무).
@@ -236,7 +236,7 @@ export async function fetchCareCoachAnnualSchedulesForClients(
 }
 
 /** 날짜 범위 일회성 조회 — 이월 계산용 */
-export async function fetchSchedulesByDateRange(
+async function fetchSchedulesByDateRange(
   startDate: string,
   endDate: string,
 ): Promise<Schedule[]> {

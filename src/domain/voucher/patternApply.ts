@@ -5,7 +5,7 @@ import { checkClientOverlap, checkWorkerOverlap, toTimeSlot, type TimeSlot } fro
 import { resolvePatternHolidayPolicy, type PatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import type { Pattern, Schedule } from "@/types";
 
-export interface PatternDatePlanInput {
+interface PatternDatePlanInput {
   pattern: Pattern;
   year: number;
   month: number;
@@ -13,12 +13,12 @@ export interface PatternDatePlanInput {
   existingSchedules: Schedule[];
 }
 
-export interface PatternDatePlan {
+interface PatternDatePlan {
   okDates: string[];
   conflictDates: string[];
 }
 
-export interface PatternBatchPlanInput {
+interface PatternBatchPlanInput {
   patterns: Pattern[];
   year: number;
   month: number;
@@ -26,7 +26,7 @@ export interface PatternBatchPlanInput {
   existingSchedules: Schedule[];
 }
 
-export interface PatternBatchDatePlan extends PatternDatePlan {
+interface PatternBatchDatePlan extends PatternDatePlan {
   pattern: Pattern;
 }
 

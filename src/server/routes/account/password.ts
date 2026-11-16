@@ -12,8 +12,6 @@ import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { isRecentLogin, RECENT_LOGIN_REQUIRED_MESSAGE } from "@/domain/access/recentLogin";
 
-export const runtime = "nodejs";
-
 export async function POST(request: NextRequest) {
   try {
     const user = await requireActiveUser(request.headers.get("authorization"), {

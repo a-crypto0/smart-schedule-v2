@@ -13,7 +13,7 @@ import type { StaffAttendance } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
-export type StaffAttendanceInput = Pick<
+type StaffAttendanceInput = Pick<
   StaffAttendance,
   "staffId" | "staffName" | "date" | "type" | "note"
 >;
@@ -55,7 +55,7 @@ export async function deleteStaffAttendance(id: string): Promise<void> {
   await deleteStaffAttendanceBatch([id]);
 }
 
-export async function saveStaffAttendanceBatch(
+async function saveStaffAttendanceBatch(
   items: Array<StaffAttendanceInput & { id?: string }>,
 ): Promise<void> {
   const token = await getRequiredIdToken();
@@ -106,7 +106,7 @@ export async function saveStaffLeaveEntitlement(staffId: string, days: number): 
   }
 }
 
-export async function deleteStaffAttendanceBatch(ids: string[]): Promise<void> {
+async function deleteStaffAttendanceBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const token = await getRequiredIdToken();
   for (let i = 0; i < ids.length; i += MAX_WRITE_BATCH_ITEMS) {

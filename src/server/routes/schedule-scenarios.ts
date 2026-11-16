@@ -19,8 +19,6 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { allowsPairSupport } from "@/domain/service/serviceRegistry";
 import type { ScenarioBaselineItem, ScenarioSchedule } from "@/types";
 
-export const runtime = "nodejs";
-
 const MAX_SNAPSHOT_ITEMS = 1000;
 const MAX_NAME_LENGTH = 60;
 const MAX_SERIALIZED_BYTES = 800_000; // Firestore 문서 1MB 한도 대비 여유

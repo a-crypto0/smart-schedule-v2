@@ -83,7 +83,7 @@ export function invalidateMaintenanceFlagCache(): void {
   maintenanceFlagCache = null;
 }
 
-export interface ActiveUserOptions {
+interface ActiveUserOptions {
   /** 데이터 초기화(점검) 중에도 통과 — 초기화 경로 자신과 진행 상태 조회만 쓴다. */
   allowMaintenance?: boolean;
   /**
@@ -100,7 +100,7 @@ export interface ActiveUserOptions {
   checkRevoked?: boolean;
 }
 
-export interface ActiveUser {
+interface ActiveUser {
   uid: string;
   name: string;
   role: UserRole;

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchFirestoreUsageToday } from "@/services/firestore-usage.service";
 import type { FirestoreUsageResponse } from "@/domain/shared/firestoreQuota";
 
-export interface FirestoreUsageState {
+interface FirestoreUsageState {
   usage: FirestoreUsageResponse | null;
   loading: boolean;
   failed: boolean;

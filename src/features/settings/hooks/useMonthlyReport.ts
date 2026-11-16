@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { reportErrorMessage } from "@/utils/reportError";
 
-export type FetchMonthlySummary<T> = (
+type FetchMonthlySummary<T> = (
   year: number,
   month: number,
   opts?: { refresh?: boolean },

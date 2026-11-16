@@ -15,7 +15,7 @@
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
 import type { Schedule, ScenarioBaselineItem, ScenarioSchedule, ScheduleWriteInput } from "@/types";
 
-export interface ScenarioPromotePlan {
+interface ScenarioPromotePlan {
   /** 지울 실제 문서 id */
   deleteIds: string[];
   /** 새로 만들 근무 */

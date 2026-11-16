@@ -15,7 +15,7 @@
 // 무엇이든 들이면 순환 참조가 된다.
 
 /** 근무 1건의 가산 계산 방식. 서비스마다 셋 중 하나다. */
-export type BonusRule =
+type BonusRule =
   /** 가산 없음 — 야간·공휴일·일요일 어느 것도 붙지 않는다. */
   | { bonus: "none" }
   /**
@@ -30,16 +30,16 @@ export type BonusRule =
   | { bonus: "statutory"; sundayFactor: 0.3 | 0.5 };
 
 /** 하루 한도. `hard`면 저장이 막히고, 아니면 경고만 띄운다. */
-export interface DailyLimitRule {
+interface DailyLimitRule {
   hours: number;
   /** true = 저장 차단(시니어), false = 경고만(활동지원·장기요양 방문) */
   hard: boolean;
 }
 
-export type VoucherKindName = "activity" | "ltc" | "careCoach";
+type VoucherKindName = "activity" | "ltc" | "careCoach";
 
 /** 서비스 하나가 가진 능력 전부. */
-export type ServiceRule = BonusRule & {
+type ServiceRule = BonusRule & {
   /** 근로기준법 4시간마다 30분 휴게를 실근무에서 공제하는가. */
   breakDeduction: boolean;
   /** 실근무·가산 기준시간을 30분 격자로 반올림하는가(저장값 산출에 쓰인다). */
@@ -190,7 +190,7 @@ export const SERVICE_RULES = {
   },
 } as const satisfies Record<string, ServiceRule>;
 
-export type ServiceName = keyof typeof SERVICE_RULES;
+type ServiceName = keyof typeof SERVICE_RULES;
 
 /** 표에 실린 서비스 이름 전부(표 선언 순서 = 화면 표시 순서). */
 export const SERVICE_NAMES = Object.keys(SERVICE_RULES) as ServiceName[];
@@ -214,7 +214,7 @@ export function isKnownService(service: string): service is ServiceName {
  * 능력이 참인 서비스 이름 목록 — 상수 집합이 필요한 곳(화면 묶음·검증)이 쓴다.
  * 표 선언 순서를 지키므로 옮기기 전 상수 배열과 순서까지 같다(화면 정렬이 안 바뀐다).
  */
-export function servicesWhere(predicate: (rule: ServiceRule) => boolean): ServiceName[] {
+function servicesWhere(predicate: (rule: ServiceRule) => boolean): ServiceName[] {
   return SERVICE_NAMES.filter((name) => predicate(SERVICE_RULES[name]));
 }
 
@@ -236,7 +236,7 @@ export type ServiceNameWhere<Flag extends keyof ServiceRule> = {
 export type LtcVisitService = ServiceNameWhere<"ltcVisit">;
 
 /** 급여 계산 대상 서비스 타입(돌봄코치·일용근로). */
-export type PayrollService = ServiceNameWhere<"payroll">;
+type PayrollService = ServiceNameWhere<"payroll">;
 
 // ── 능력별 조회 (종전 Set.has() 자리를 그대로 대체한다) ────────────────────
 

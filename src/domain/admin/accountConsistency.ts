@@ -1,16 +1,16 @@
-export interface AuthAccountState {
+interface AuthAccountState {
   uid: string;
   disabled: boolean;
   displayName?: string;
 }
 
-export interface FirestoreAccountState {
+interface FirestoreAccountState {
   uid: string;
   isActive?: boolean;
   name?: string;
 }
 
-export type AccountConsistencyIssue =
+type AccountConsistencyIssue =
   | { kind: "missing-firestore"; uid: string }
   | { kind: "missing-auth"; uid: string }
   | { kind: "active-mismatch"; uid: string }

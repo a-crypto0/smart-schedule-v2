@@ -1,7 +1,7 @@
 import type { Schedule } from "@/types";
 
-export const HISTORICAL_SCHEDULE_CACHE_PREFIX = "historical-";
-export const HISTORICAL_SCHEDULE_CACHE_VERSION = 1;
+const HISTORICAL_SCHEDULE_CACHE_PREFIX = "historical-";
+const HISTORICAL_SCHEDULE_CACHE_VERSION = 1;
 export const HISTORICAL_SCHEDULE_CACHE_TTL_MS = 15 * 60 * 1000;
 export const SCHEDULE_HISTORY_INVALIDATED_EVENT = "schedule-history-invalidated";
 

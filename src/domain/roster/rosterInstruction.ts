@@ -4,8 +4,8 @@ import { toMinutes } from "@/domain/schedule/timeMath";
 import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 
 export const MAX_ROSTER_INPUT_LENGTH = 2000;
-export const MAX_ROSTER_INSTRUCTIONS = 10;
-export const ROSTER_TOOL_NAME = "record_roster_instructions";
+const MAX_ROSTER_INSTRUCTIONS = 10;
+const ROSTER_TOOL_NAME = "record_roster_instructions";
 
 export interface RosterInstruction {
   clientId: string;

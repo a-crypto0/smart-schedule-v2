@@ -22,7 +22,7 @@ import type { Client, Schedule, UnitPrice } from "@/types";
 
 /** 돌봄코치 월 상한(시간) — 연간 한도와 별개로 월 60시간 미만만 허용.
  *  "미만"을 하드 경계로 강제하기 위해 실무상 상한을 59h로 둔다(60h 자체는 허용 안 함). */
-export const CARE_COACH_MONTHLY_CAP_HOURS = 59;
+const CARE_COACH_MONTHLY_CAP_HOURS = 59;
 
 export type VoucherKind = "activity" | "ltc" | "careCoach";
 

@@ -5,7 +5,7 @@
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import type { Schedule } from "@/types";
 
-export interface MonthCopyPlanInput {
+interface MonthCopyPlanInput {
   /** 지난달(원본) 근무 — 호출부에서 원본 월로 이미 필터한 목록 */
   sourceSchedules: Schedule[];
   targetYear: number;
@@ -17,12 +17,12 @@ export interface MonthCopyPlanInput {
   skipHolidays: boolean;
 }
 
-export interface MonthCopyEntry {
+interface MonthCopyEntry {
   source: Schedule;
   targetDate: string;
 }
 
-export interface MonthCopyPlan {
+interface MonthCopyPlan {
   /** 생성 예정 */
   items: MonthCopyEntry[];
   /** 대상 날짜의 기존/계획 근무와 겹쳐 건너뜀 */

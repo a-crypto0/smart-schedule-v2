@@ -43,7 +43,7 @@ export interface ServiceRow {
   visitCount: number;                      // LTC 방문 횟수
 }
 
-export interface ClientSummary {
+interface ClientSummary {
   client: Client;
   totalUsed: number;
   totalBonus: number;

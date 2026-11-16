@@ -13,8 +13,6 @@ import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
-export const runtime = "nodejs";
-
 type HolidayInput = Holiday;
 
 function validateHolidayInput(value: unknown): HolidayInput {

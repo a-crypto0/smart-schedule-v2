@@ -13,8 +13,6 @@ import { getOrComputeWorkerMonthSchedules } from "@/server/cache/reportCache";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { parsePeriod } from "@/server/http/requestParams";
 
-export const runtime = "nodejs";
-
 export async function GET(request: NextRequest) {
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));

@@ -1,6 +1,6 @@
 // src/domain/schedule/overlap.ts
 // Pure functions — no Firebase dependency
-import { allowsConcurrentClients, allowsPairSupport, isLtcVisitService } from "@/domain/service/serviceRegistry";
+import { allowsConcurrentClients, allowsPairSupport } from "@/domain/service/serviceRegistry";
 import { toMinutes } from "@/domain/schedule/timeMath";
 import type { Schedule } from "@/types";
 
@@ -65,7 +65,7 @@ export function slotsOverlap(a: TimeRangeSlot, b: TimeRangeSlot): boolean {
   return rangesShareInstant([a, b]);
 }
 
-export interface OverlapResult {
+interface OverlapResult {
   hasOverlap: boolean;
   message: string;
   /** 2인 동시 지원 정원(2명)을 넘어 막혔을 때만 — 서버가 일반 겹침과 다른 오류 코드로 돌려준다. */
@@ -73,17 +73,6 @@ export interface OverlapResult {
 }
 
 // ── 서비스 분류 ────────────────────────────────────────────────────────────
-
-/**
- * 같은 지원인력이 여러 대상자를 **동시에** 담당할 수 있는 서비스인지.
- *
- * 주간활동·데이케어는 센터에 모인 이용자를 한 인력이 함께 돌보는 기관 서비스라
- * "한 사람은 한 번에 한 명만"이라는 방문형 전제가 성립하지 않는다.
- *
- * 판정은 서비스 능력표에 있다 — 여기서 다시 쓰지 않고 그대로 내보낸다
- * (일일 한도 합산 축도 같은 답을 봐야 하므로 정의가 둘이면 안 된다).
- */
-export { allowsConcurrentClients } from "@/domain/service/serviceRegistry";
 
 /**
  * 근무자 겹침 검사에서 예외로 둘 조합인지 — 같은 기관 서비스를 **서로 다른 대상자**에게
@@ -145,7 +134,7 @@ function isOverlapAllowed(serviceA: string, serviceB: string): boolean {
 // ── 2인 동시 지원(예외) ────────────────────────────────────────────────────
 
 /** 2인 동시 지원은 같은 순간 최대 2명이다(3명째부터 막는다). */
-export const PAIR_SUPPORT_CAPACITY = 2;
+const PAIR_SUPPORT_CAPACITY = 2;
 
 /**
  * 같은 대상자의 겹침을 2인 동시 지원으로 허용할 짝인가.
@@ -155,7 +144,7 @@ export const PAIR_SUPPORT_CAPACITY = 2;
  * 된다(활동지원 + 돌봄코치처럼). 인력 축(`checkWorkerOverlap`)은 이 표시를 보지 않으므로
  * 짝의 두 사람은 그 시간에 다른 대상자를 지원할 수 없다.
  */
-export function isPairSupportPair(a: TimeSlot, b: TimeSlot): boolean {
+function isPairSupportPair(a: TimeSlot, b: TimeSlot): boolean {
   return a.pairSupport === true
     && b.pairSupport === true
     && allowsPairSupport(a.service ?? "")
@@ -207,9 +196,7 @@ export function checkClientOverlap(
       return false;
     }
 
-    // 장기요양 내부: 방문요양·방문목욕·데이케어 상호 중복 차단
-    if (isLtcVisitService(newSvc) && isLtcVisitService(existSvc)) return true;
-
+    // 그 밖의 조합은 모두 충돌이다 — 장기요양 방문 3종(방문요양·방문목욕·데이케어)끼리의 겹침도 여기서 막힌다.
     return true;
   });
 

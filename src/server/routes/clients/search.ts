@@ -23,10 +23,8 @@ import { DIRECTORIES_COLLECTION } from "@/domain/access/workerDirectory";
 import { hasAnyRole } from "@/domain/access/roles";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 
-export const runtime = "nodejs";
-
 /** 한 번에 돌려줄 결과 수. 목록을 통째로 훑는 통로가 되지 않게 제한한다. */
-export const MAX_SEARCH_RESULTS = 20;
+const MAX_SEARCH_RESULTS = 20;
 /** 너무 짧은 질의는 사실상 전체 열거라 빈 결과로 돌려준다(읽기·한도 소모 없음). */
 export const MIN_QUERY_LENGTH = CLIENT_SEARCH_MIN_QUERY_LENGTH;
 /**

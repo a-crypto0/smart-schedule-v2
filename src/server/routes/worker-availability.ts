@@ -28,8 +28,6 @@ import { MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
 import { COLLECTIONS, WEEKLY_AVAILABILITY_DOC_ID } from "@/constants/collections";
 import type { MonthAvailability, UnavailableBlock, WeeklyAvailabilityDoc, WeeklyWindows } from "@/types";
 
-export const runtime = "nodejs";
-
 const MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const INVALID = "invalid-worker-availability-input";
 

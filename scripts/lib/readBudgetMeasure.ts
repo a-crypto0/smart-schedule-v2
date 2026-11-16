@@ -106,7 +106,7 @@ async function readDirectoryEntries(db: Firestore, id: string): Promise<Record<s
   return data.entries as Record<string, { roles?: string[] }>;
 }
 
-export interface ReadBudgetRun {
+interface ReadBudgetRun {
   exitCode: number;
   /** 측정이 실제로 낸 읽기 추정(1단계 + 2단계) — 가드가 보여준 값과 같은 식. */
   plannedReads: number;

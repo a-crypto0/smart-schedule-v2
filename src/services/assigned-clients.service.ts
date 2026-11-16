@@ -20,7 +20,7 @@ export const ASSIGNED_CLIENTS_REFRESH_MS = 10 * 60 * 1000;
 
 const cache = new Map<string, { at: number; request: Promise<AssignedClientSummary[]> }>();
 
-export async function fetchAssignedClientSummaries(): Promise<AssignedClientSummary[]> {
+async function fetchAssignedClientSummaries(): Promise<AssignedClientSummary[]> {
   const token = await getRequiredIdToken();
   const response = await fetch("/api/clients/mine", { headers: { Authorization: `Bearer ${token}` } });
   if (!response.ok) throw new Error(`assigned-clients-${response.status}`);

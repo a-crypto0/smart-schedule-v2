@@ -5,8 +5,6 @@ import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildMonthlyRateAuditLog } from "@/domain/audit/auditLog";
 import type { MonthlyRateScope } from "@/types";
 
-export const runtime = "nodejs";
-
 const SCOPES: MonthlyRateScope[] = ["payroll", "selfPay"];
 const MAX_RATE = 100_000_000;
 const MAX_ENTRIES = 1000;

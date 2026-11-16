@@ -28,7 +28,7 @@ export const SERVICE_COLORS: Record<string, string> = {
  * badge/card는 전체 리터럴 Tailwind 클래스(JIT 안전), accent는 SERVICE_COLORS와 동일 hex.
  * 배지 전경/배경 대비는 전 서비스 WCAG AA(≥4.5:1) 충족 — amber/cyan은 흰 글자 금지 조합 회피.
  */
-export interface ServiceColorStyle {
+interface ServiceColorStyle {
   badge: string;
   card: string;
   accent: string;

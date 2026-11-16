@@ -19,7 +19,7 @@ import {
 import type { AppUser, Client, UserRole } from "@/types";
 import { UPDATE_ERROR_LABELS, accountCreateErrorMessage } from "@/features/settings/components/account/accountParts";
 
-export const ACCOUNT_PAGE_SIZE = LIST_PAGE_SIZE;
+const ACCOUNT_PAGE_SIZE = LIST_PAGE_SIZE;
 
 export function useAccountManagement() {
   const [accounts, setAccounts] = useState<AppUser[]>([]);

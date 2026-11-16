@@ -19,7 +19,7 @@ export const MAX_WINDOWS_PER_DAY = 6;
 /** 한 인력의 한 달 근무 불가 건수 상한. */
 export const MAX_UNAVAILABLE_BLOCKS_PER_MONTH = 62;
 
-export type WorkerUnavailableReason = "unavailable-day" | "unavailable-window" | "outside-weekly";
+type WorkerUnavailableReason = "unavailable-day" | "unavailable-window" | "outside-weekly";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-4]):[0-5]\d$/;
@@ -31,7 +31,7 @@ export function isValidTimeString(value: unknown): value is string {
   return minutes >= 0 && minutes <= MINUTES_PER_DAY;
 }
 
-export function isValidDateString(value: unknown): value is string {
+function isValidDateString(value: unknown): value is string {
   return typeof value === "string" && DATE_PATTERN.test(value);
 }
 
@@ -95,7 +95,7 @@ function blockHitsSegment(
   return overlaps ? "unavailable-window" : null;
 }
 
-export interface AvailabilityCheck {
+interface AvailabilityCheck {
   ok: boolean;
   reason?: WorkerUnavailableReason;
 }

@@ -15,8 +15,6 @@ import { hasRole } from "@/domain/access/roles";
 import { toAssignedClientSummary } from "@/domain/client/assignedClientSummary";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 
-export const runtime = "nodejs";
-
 export async function GET(request: NextRequest) {
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));

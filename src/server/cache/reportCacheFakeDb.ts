@@ -6,7 +6,7 @@ import type { Firestore } from "@/server/firebase/firestore";
 
 type StoredDoc = Record<string, unknown> | undefined;
 
-export interface FakeState {
+interface FakeState {
   /** `schedules` 컬렉션에 나간 날짜 범위 조회 기록 — 읽기량 검증의 핵심. */
   scheduleQueries: Array<{ from: string; to: string; workerId?: string; clientIds?: string[] }>;
   /** `holidays` 조회 횟수 — 달마다 중복으로 나가지 않아야 한다. */

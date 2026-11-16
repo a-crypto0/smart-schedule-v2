@@ -6,8 +6,6 @@ import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 
-export const runtime = "nodejs";
-
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ uid: string }> },

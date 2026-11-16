@@ -30,7 +30,6 @@ const core = loadCore as {
   SINGLE_SAVE_FIXED_READS: number;
   CARE_COACH_EXTRA_FIXED_READS: number;
   SINGLE_SAVE_READ_P95_LIMIT: number;
-  SINGLE_SAVE_READ_MAX_LIMIT: number;
   saveWindow: (date: string) => Window;
   saveScopeRange: (year: number, month: number) => Window;
   sampleSaveDates: (year: number, month: number) => string[];

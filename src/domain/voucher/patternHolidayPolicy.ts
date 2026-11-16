@@ -2,7 +2,7 @@ import type { Pattern } from "@/types";
 
 export type PatternHolidayPolicy = NonNullable<Pattern["holidayPolicy"]>;
 
-export const PATTERN_HOLIDAY_POLICIES: readonly PatternHolidayPolicy[] = [
+const PATTERN_HOLIDAY_POLICIES: readonly PatternHolidayPolicy[] = [
   "include",
   "exclude",
   "only",

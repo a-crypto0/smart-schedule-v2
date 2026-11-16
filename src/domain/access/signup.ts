@@ -7,10 +7,10 @@
 
 export const LOGIN_ID_PATTERN = /^[a-zA-Z0-9]{3,20}$/;
 export const PASSWORD_MIN_LENGTH = 6;
-export const PASSWORD_MAX_LENGTH = 128;
-export const NAME_MAX_LENGTH = 30;
+const PASSWORD_MAX_LENGTH = 128;
+const NAME_MAX_LENGTH = 30;
 
-export interface SignupInput {
+interface SignupInput {
   loginId: string;
   password: string;
   name: string;

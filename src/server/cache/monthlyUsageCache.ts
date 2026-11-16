@@ -63,7 +63,7 @@ export const MAX_FULL_RECOMPUTES_PER_REQUEST = 2;
  */
 export const RECOMPUTE_BUDGET_PER_REQUEST = MAX_FULL_RECOMPUTES_PER_REQUEST * MAX_INCREMENTAL_CLIENTS;
 
-export interface MonthlyUsageResult {
+interface MonthlyUsageResult {
   entries: MonthlyUsageEntry[];
   /**
    * 요청 예산 때문에 이번 요청에서 계산하지 못한 달("YYYY-MM", 창 순서). 비어 있지 않으면 `entries`는 그 달이 빠진

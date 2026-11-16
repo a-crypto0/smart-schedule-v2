@@ -39,12 +39,12 @@ export const MODEL_UPDATED_AT = "2026-11-10";
 /** Spark 무료 한도(하루, 태평양 자정 기준). 삭제는 쓰기와 따로 센다. */
 export const FREE_TIER_DAILY = { reads: 50_000, writes: 20_000, deletes: 20_000 } as const;
 /** 경보선 — 한도를 안 넘어도 여유가 없으면 실패로 다룬다(하루 편차·재연결 여지). 읽기 35,000은 종전 값. */
-export const DAILY_WARN_RATIO = 0.7;
+const DAILY_WARN_RATIO = 0.7;
 
-export type Role = "admin" | "staff" | "worker" | "coach";
+type Role = "admin" | "staff" | "worker" | "coach";
 
 /** 모델의 한 줄 — 무엇을, 몇 건, 어디서 읽는지. `estimate`면 운영 데이터 없이 고른 값이다. */
-export interface ModelItem {
+interface ModelItem {
   label: string;
   count: number;
   source: string;
@@ -141,7 +141,7 @@ export const ASSUMPTION_FLAGS: Record<keyof BudgetAssumptions, string> = {
 };
 
 /** `DEFAULT_ASSUMPTIONS`의 근거 — 출력과 문서에 같이 낸다. */
-export const ASSUMPTION_NOTES: Record<keyof BudgetAssumptions, string> = {
+const ASSUMPTION_NOTES: Record<keyof BudgetAssumptions, string> = {
   sessionsPerDay: "B4 §2 전제(측정 기본 인자)",
   clientsPerView: "사회복지사 담당 규모(B4 §2: 담당 15, 가시 15~40)",
   singleSavesPerDay: "B4 §1.1 중간 추정 — 운영 데이터 없음(±40%)",
@@ -282,7 +282,7 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
 }
 
 /** 세션이 쓰는 것 — 주거코치 검색의 레이트리밋 버킷(검색 1회 = 쓰기 1). 나머지 역할은 히트면 쓰기 0. */
-export function sessionWriteItems(role: Role): ModelItem[] {
+function sessionWriteItems(role: Role): ModelItem[] {
   if (role !== "coach") return [];
   return [{ label: "대상자 검색 레이트리밋 버킷 3회", count: 3, source: "routes/clients/search.ts consumeScopedRateLimit", estimate: true }];
 }
@@ -301,7 +301,7 @@ export function saveServerReads(b: BudgetBaselines, a: BudgetAssumptions): numbe
   return a.saveServerReads ?? loadCore.singleSaveReads(typicalSaveWindow(b));
 }
 
-export interface OperationCost {
+interface OperationCost {
   reads: number;
   writes: number;
   deletes: number;
@@ -422,7 +422,7 @@ export const SIGNUP_PASS = { reads: 4, writes: 5 } as const;
 /** 가입 일일 상한(24시간 창) — 피크일에는 가득 찬다고 본다. 상한 뒤 거부는 읽기 1·쓰기 0이라 쓰기는 여기서 멈춘다. */
 export const SIGNUP_DAILY_MAX = 100;
 
-export interface DayLine {
+interface DayLine {
   label: string;
   reads: number;
   writes: number;
@@ -430,7 +430,7 @@ export interface DayLine {
   estimate?: boolean;
 }
 
-export interface DayModel {
+interface DayModel {
   lines: DayLine[];
   reads: number;
   writes: number;
@@ -494,7 +494,7 @@ export function averageDay(b: BudgetBaselines, h: Headcount, a: BudgetAssumption
   return totalOf(lines);
 }
 
-export interface PeakDayModel extends DayModel {
+interface PeakDayModel extends DayModel {
   average: DayModel;
   groups: number;
   overWriteCapChunks: number;
@@ -551,7 +551,7 @@ export function spikeEstimates(input: { perMonthCounts: number[]; careCoachAnnua
   };
 }
 
-export type SpikeEstimates = ReturnType<typeof spikeEstimates>;
+type SpikeEstimates = ReturnType<typeof spikeEstimates>;
 
 /** 동작 1회가 하루 몫의 이 비율을 넘으면 경고한다(종전 기준) — S2·S3에만 건다(`gateSpikes`). */
 export const SPIKE_WARN_RATIO = 0.1;
@@ -604,7 +604,7 @@ export function planDetailMeasurement(input: {
   return steps;
 }
 
-export interface BudgetSummary {
+interface BudgetSummary {
   modelUpdatedAt: string;
   baselines: BudgetBaselines;
   headcount: Headcount;

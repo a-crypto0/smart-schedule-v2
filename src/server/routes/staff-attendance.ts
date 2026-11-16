@@ -12,8 +12,6 @@ import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
-export const runtime = "nodejs";
-
 const STAFF_ATTENDANCE_TYPES: StaffAttendanceType[] = ["annual", "halfAnnual", "sick", "official"];
 
 type StaffAttendanceInput = Pick<StaffAttendance, "staffId" | "staffName" | "date" | "type" | "note"> & {

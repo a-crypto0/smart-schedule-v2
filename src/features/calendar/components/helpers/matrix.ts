@@ -6,7 +6,7 @@ import { daysInMonth } from "@/domain/shared/dateHelpers";
 
 export type MatrixAxis = "worker" | "client";
 
-export interface MatrixRow {
+interface MatrixRow {
   key: string;
   name: string;
   /** date(YYYY-MM-DD) → 그 날 근무 (시작 시각 순) */
@@ -16,7 +16,7 @@ export interface MatrixRow {
   count: number;
 }
 
-export interface ScheduleMatrix {
+interface ScheduleMatrix {
   dates: string[]; // 해당 월 1일~말일
   rows: MatrixRow[];
 }

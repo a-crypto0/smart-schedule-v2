@@ -121,7 +121,7 @@ export async function deletePattern(id: string): Promise<void> {
   await deletePatternsBatch([id]);
 }
 
-export async function savePatternsBatch(
+async function savePatternsBatch(
   items: Array<Omit<Pattern, "id" | "createdAt"> & { id?: string }>,
 ): Promise<void> {
   const token = await getRequiredIdToken();
@@ -141,7 +141,7 @@ export async function savePatternsBatch(
   }
 }
 
-export async function deletePatternsBatch(ids: string[]): Promise<void> {
+async function deletePatternsBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const token = await getRequiredIdToken();
   for (let i = 0; i < ids.length; i += MAX_WRITE_BATCH_ITEMS) {

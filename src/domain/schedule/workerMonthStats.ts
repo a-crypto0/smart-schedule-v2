@@ -5,7 +5,7 @@
 // 자정 분할은 대상자 월 한도 정합을 위한 것이고, 근무자 실적은 급여 월 귀속 관행을 따른다.
 import type { Schedule } from "@/types";
 
-export interface WorkerMonthStat {
+interface WorkerMonthStat {
   id: string;
   name: string;
   total: number;

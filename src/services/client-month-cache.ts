@@ -19,7 +19,7 @@
 //   캐시는 선택 사항이라 어떤 실패도 화면 동작을 막지 않는다.
 import type { Schedule } from "@/types";
 
-export interface CachedClientMonth {
+interface CachedClientMonth {
   /** 받을 때의 신호 도장 */
   stamp: string;
   schedules: Schedule[];
@@ -37,7 +37,7 @@ const DB_NAME = "smart-schedule-data";
 const STORE = "clientMonth";
 const SAVED_AT_INDEX = "savedAt";
 export const CLIENT_MONTH_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-export const CLIENT_MONTH_CACHE_MAX_ENTRIES = 300;
+const CLIENT_MONTH_CACHE_MAX_ENTRIES = 300;
 /** IndexedDB가 응답하지 않을 때 화면을 붙잡지 않는 상한. */
 const IDB_TIMEOUT_MS = 1500;
 

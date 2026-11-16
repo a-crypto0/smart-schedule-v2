@@ -19,8 +19,6 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client } from "@/types";
 import { parseIdBatch } from "@/server/http/requestParams";
 
-export const runtime = "nodejs";
-
 function mapClientDoc(doc: { id: string; data(): DocumentData | undefined }): Client {
   return { id: doc.id, ...doc.data() } as Client;
 }

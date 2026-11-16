@@ -9,7 +9,7 @@ import { useCallback, useState, type ChangeEvent } from "react";
 import toast from "react-hot-toast";
 import type { ParseError } from "@/domain/shared/csv/core";
 
-export interface CsvParseResult<T> {
+interface CsvParseResult<T> {
   valid: T[];
   errors: ParseError[];
 }

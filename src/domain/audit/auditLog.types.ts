@@ -62,7 +62,7 @@ export interface AuditActor {
 }
 
 /** 감사 로그 보존 기간(일). Firestore TTL 정책의 `expireAt` 필드 계산에 사용. */
-export const AUDIT_LOG_RETENTION_DAYS = 730;
+const AUDIT_LOG_RETENTION_DAYS = 730;
 
 /**
  * 감사 로그 만료 시각(timestamp + 보존기간). Admin SDK가 Firestore Timestamp로 저장하며,

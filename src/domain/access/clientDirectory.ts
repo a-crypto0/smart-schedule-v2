@@ -13,7 +13,7 @@ import { matchesNameQuery } from "@/domain/shared/nameSearch";
 export const CLIENT_DIRECTORY_DOC_ID = "clients";
 
 /** 검색 결과에 나가는 최소 정보. 금액·바우처·한도는 절대 담지 않는다. */
-export interface ClientDirectoryEntry {
+interface ClientDirectoryEntry {
   name: string;
   team?: string;
 }
@@ -25,7 +25,7 @@ export interface ClientDirectoryEntry {
  */
 export const CLIENT_DIRECTORY_OPTIONAL_FIELDS: readonly (keyof ClientDirectoryEntry)[] = ["team"];
 
-export interface ClientSearchResult extends ClientDirectoryEntry {
+interface ClientSearchResult extends ClientDirectoryEntry {
   id: string;
 }
 

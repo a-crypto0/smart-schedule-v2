@@ -90,7 +90,7 @@ export function collectTypeAWorkerIds(
 }
 
 /** 재배분 계산에 넣을 전체 풀과, 그중 값이 바뀔 수 있어 **기록 대상**이 되는 근무. */
-export interface TypeAReallocationSet<T> {
+interface TypeAReallocationSet<T> {
   /**
    * `allocateTypeADayBonusMinutes`에 넘길 전체 풀.
    * ⚠️ 여기서 구성원이 빠지면 남은 쪽이 4h 캡을 독차지한 값으로 계산된다.

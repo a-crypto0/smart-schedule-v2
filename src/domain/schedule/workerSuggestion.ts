@@ -12,7 +12,7 @@
 import type { Schedule, Worker } from "@/types";
 import { checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 
-export interface SuggestionTarget {
+interface SuggestionTarget {
   date: string;
   startTime: string;
   endTime: string;

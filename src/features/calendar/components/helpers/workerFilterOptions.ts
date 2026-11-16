@@ -18,7 +18,7 @@
 // 담당하거나 근무가 있으면 ①②로 남는다. 코치 근무만 보려면 대상자 선택을 비우면 된다.
 import type { Client, Schedule, Worker } from "@/types";
 
-export interface WorkerFilterOptionsInput {
+interface WorkerFilterOptionsInput {
   /** 지원인력 디렉터리 */
   workers: Worker[];
   /** 주거코치 디렉터리 — 겸직이면 workers와 겹칠 수 있다 */

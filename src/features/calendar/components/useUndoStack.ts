@@ -11,7 +11,7 @@ import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { Schedule, Todo } from "@/types";
 
 // 세션 실행취소 스택 항목 — 편집 "직전" 문서 전체를 보관한다(무손실 복원용).
-export type UndoEntry =
+type UndoEntry =
   | { kind: "schedule"; before: Schedule }
   | { kind: "todo"; before: Todo };
 

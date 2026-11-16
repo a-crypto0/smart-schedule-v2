@@ -6,8 +6,6 @@ import { getAdminAccessToken, getAdminProjectId, requireAdmin } from "@/server/f
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { getFirestoreUsageToday } from "@/server/monitoring/firestoreUsage";
 
-export const runtime = "nodejs";
-
 export async function GET(request: NextRequest) {
   try {
     await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true, checkRevoked: true });

@@ -103,7 +103,7 @@ export function getWorkerColor(workerId: string, map?: Map<string, WorkerColor>)
   return WORKER_COLOR_PALETTE[hashString(workerId) % WORKER_COLOR_PALETTE.length];
 }
 
-export interface ScheduleCardColors {
+interface ScheduleCardColors {
   cardClassName: string;   // 서비스 모드: st.card(Tailwind), 인력 모드: ""(색은 style로)
   badgeClassName: string;  // 서비스 약어 배지 — 양쪽 모드 모두 서비스 색(st.badge) 유지
   cardStyle: CSSProperties;

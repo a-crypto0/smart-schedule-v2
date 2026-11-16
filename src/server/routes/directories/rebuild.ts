@@ -17,8 +17,6 @@ import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { hasRole } from "@/domain/access/roles";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 
-export const runtime = "nodejs";
-
 export const REBUILD_RATE_LIMIT = { maxAttempts: 5, windowMs: 60 * 60 * 1000 } as const;
 
 export async function POST(request: NextRequest) {

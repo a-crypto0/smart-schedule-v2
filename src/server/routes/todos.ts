@@ -11,8 +11,6 @@ import { isValidFreeText } from "@/domain/shared/inputLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
-export const runtime = "nodejs";
-
 type TodoInput = Pick<Todo, "date" | "clientId" | "content"> & {
   id?: string;
   isDone?: boolean;

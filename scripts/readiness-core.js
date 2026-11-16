@@ -194,10 +194,6 @@ function summarizeReadiness(checks, options = {}) {
 }
 
 module.exports = {
-  PUBLIC_FIREBASE_ENV,
-  SPLIT_ADMIN_ENV,
-  REQUIRED_FILES,
-  OPTIONAL_FILES,
   evaluateReadiness,
   summarizeReadiness,
 };

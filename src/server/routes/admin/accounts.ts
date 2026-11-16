@@ -14,8 +14,6 @@ import {
 } from "@/domain/admin/accountConsistency";
 import { validateSignupInput } from "@/domain/access/signup";
 
-export const runtime = "nodejs";
-
 export async function GET(request: NextRequest) {
   try {
     await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });

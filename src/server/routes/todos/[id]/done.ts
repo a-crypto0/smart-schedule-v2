@@ -6,8 +6,6 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Todo } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 
-export const runtime = "nodejs";
-
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },

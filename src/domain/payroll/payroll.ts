@@ -23,7 +23,7 @@ import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/dom
 type PayrollSegment = TimeSegment;
 
 /** 주거코치 work 근무의 원시 시간(분) — 코치 월급여(coachPayroll)가 근무 단위로 재계산할 때 쓴다 */
-export interface CoachWorkMinutes {
+interface CoachWorkMinutes {
   workMinutes: number;
   overtimeMinutes: number;
   nightMinutes: number;
@@ -293,12 +293,12 @@ export function buildCoachMonthlyInputs(summary: PayrollSummary): CoachMonthlyIn
 
 // ── 시급 적용 (월급 계산) ────────────────────────────────────────────────────
 
-export interface PayrollPayRow extends PayrollSummaryRow {
+interface PayrollPayRow extends PayrollSummaryRow {
   hourlyWage: number;   // 적용된 시급
   monthlyPay: number;   // 지급환산시간 × 시급 (원)
 }
 
-export interface PayrollPaySummary {
+interface PayrollPaySummary {
   rows: PayrollPayRow[];
   totalPay: number;     // 전체 월급 합계 (원)
 }

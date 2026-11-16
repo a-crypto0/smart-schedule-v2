@@ -6,7 +6,7 @@ export const FONT_SCALE_STORAGE_KEY = "fontScale";
 
 export type FontScaleKey = "normal" | "large" | "xlarge";
 
-export interface FontScaleOption {
+interface FontScaleOption {
   key: FontScaleKey;
   label: string;
   pct: number;

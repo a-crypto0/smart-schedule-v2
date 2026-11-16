@@ -75,14 +75,14 @@ export interface PatternBudgetDatePlan {
 }
 
 /** 생성할 근무 1건 — 날짜 순. 저장 메타(작성자·시각)는 호출부가 채운다. */
-export interface PlannedPatternShift {
+interface PlannedPatternShift {
   pattern: Pattern;
   date: string;
   hours: number;
   bonusHours: number;
 }
 
-export interface PatternBudgetStatus {
+interface PatternBudgetStatus {
   clientId: string;
   clientName: string;
   kind: VoucherKind;
@@ -92,7 +92,7 @@ export interface PatternBudgetStatus {
   remainingAfter: number;
 }
 
-export interface PatternBudgetPlan {
+interface PatternBudgetPlan {
   perPattern: PatternBudgetDatePlan[];
   shifts: PlannedPatternShift[];
   /** 예산을 실제로 쓴 바우처만 — 패널이 "적용 후 잔여"를 보여주는 데 쓴다 */
