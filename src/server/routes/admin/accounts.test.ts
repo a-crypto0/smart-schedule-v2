@@ -64,6 +64,14 @@ describe("POST /api/admin/accounts", () => {
     expect(JSON.stringify(await response.json())).not.toContain("project-x");
   });
 
+  it("역할은 roles로만 받는다 — 옛 단일 role만 보내면 400 invalid-roles이고 계정을 만들지 않는다", async () => {
+    const { roles: _roles, ...withoutRoles } = VALID;
+    const response = await POST(request({ ...withoutRoles, role: "worker" }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid-roles" });
+    expect(mocks.createUser).not.toHaveBeenCalled();
+  });
+
   it("성공하면 uid를 돌려준다", async () => {
     mocks.createUser.mockResolvedValue({ uid: "new-uid" });
     const response = await POST(request(VALID));
