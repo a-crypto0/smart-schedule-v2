@@ -13,7 +13,7 @@
 // ⚠️ 이것은 **미리보기 추정치**다. 활동지원은 가산까지 배정을 소비하는데 가산은 서버가
 //    근무자·하루 4시간 공유 캡으로 재배분하므로(allocateTypeADayBonusMinutes) 최종 저장값과
 //    조금 어긋날 수 있다. 서버에는 여전히 월 배정 하드 가드가 없다.
-import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
+import { checkClientOverlap, checkWorkerOverlap, toTimeSlot } from "@/domain/schedule/overlap";
 import {
   calcWork,
   getDailyLimitHours,
@@ -26,7 +26,7 @@ import {
 } from "@/domain/schedule/dailyLimitWarning";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { calcCareCoachUsedHoursForYear } from "@/domain/schedule/scheduleMutation";
-import { getPatternDates, patternSlot, toPatternSchedule, toTimeSlot } from "@/domain/voucher/patternApply";
+import { getPatternDates, patternSlot, toPatternSchedule } from "@/domain/voucher/patternApply";
 import {
   computeVouchers,
   costInVoucher,
@@ -34,6 +34,7 @@ import {
   type VoucherKind,
 } from "@/domain/voucher/voucherUsage";
 import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
+import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
 
 /** 잔여 비교의 반올림 여유 — 0.1시간 단위 계산에서 부동소수 오차로 하루가 잘리는 것을 막는다. */
 const ROUNDING_EPSILON = 0.01;
@@ -224,7 +225,7 @@ export function buildPatternBudgetPlan(input: PatternBudgetPlanInput): PatternBu
     //    누계는 서버와 같은 함수로 센다(연말 야간 근무의 연 경계 분할 포함).
     if (pattern.service === "돌봄코치") {
       const client = clients.find((entry) => entry.id === pattern.clientId);
-      const annualLimit = client?.돌봄코치AnnualLimit ?? 240;
+      const annualLimit = client?.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
       const usedHours = calcCareCoachUsedHoursForYear(pattern.clientId, String(year), annualPool);
       if (usedHours + calc.effectiveHours > annualLimit) {
         plan.limitSkippedDates.push(date);

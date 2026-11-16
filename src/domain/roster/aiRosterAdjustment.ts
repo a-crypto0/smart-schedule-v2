@@ -1,16 +1,17 @@
 import { resolveDateSpecs } from "@/domain/availability/relativeDate";
 import { recomputeScenarioSnapshot } from "@/domain/scenario/scenarioCalc";
-import { buildWorkerWeeklyMinutes, checkCandidate } from "@/domain/schedule/autoRosterConstraints";
-import type { AutoRosterInput } from "@/domain/schedule/autoRosterTypes";
+import { buildWorkerWeeklyMinutes, checkCandidate } from "@/domain/roster/autoRosterConstraints";
+import type { AutoRosterInput } from "@/domain/roster/autoRosterTypes";
 import type { SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import { isScheduleLearningSource, validateScheduleInput } from "@/domain/schedule/scheduleValidation";
 import { toMinutes } from "@/domain/schedule/timeMath";
 import { mergeAnnualUsageContext } from "@/domain/schedule/monthlyUsage";
 import { hasRole } from "@/domain/access/roles";
 import { computeVouchers, costInVoucher, voucherKindOfService } from "@/domain/voucher/voucherUsage";
-import { pad2 } from "@/domain/shared/dateHelpers";
+import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 import { validateRosterInstructionResult, type RosterInstruction } from "./rosterInstruction";
 import type { Schedule, WorkerAxisShift } from "@/types";
+import { WEEKLY_WORK_LIMIT_MINUTES } from "@/domain/schedule/weeklyLimit";
 
 export interface AiRosterChange {
   kind: "add" | "change" | "remove";
@@ -100,7 +101,7 @@ export function buildAiRosterAdjustmentPlan(input: AutoRosterInput, rawInstructi
       const extended = instruction.action === "extend" && before ? extendedTime(before, instruction.extraMinutes!) : undefined;
       if (extended === null) { skip(instruction, date, "연장하면 24시간 이상 근무가 됩니다."); continue; }
       // 월별 불가 정보는 선택한 달만 조회한다. 확인하지 못한 다음 달 시간은 제안하지 않는다.
-      if (extended?.isOvernightEnd && Number(date.slice(-2)) === new Date(input.year, input.month, 0).getDate()) {
+      if (extended?.isOvernightEnd && Number(date.slice(-2)) === daysInMonth(input.year, input.month)) {
         skip(instruction, date, "다음 달까지 이어지는 연장은 다음 달 근무 가능 여부를 확인한 뒤 직접 조정해주세요."); continue;
       }
       let id = before?.id ?? `ai-draft-${changes.length}-${date}`;
@@ -124,7 +125,7 @@ export function buildAiRosterAdjustmentPlan(input: AutoRosterInput, rawInstructi
         planned, workerAxis: axis, clientsById, holidaySet: input.holidaySet,
         monthAvailability: input.monthAvailability, weeklyByWorker: input.weeklyByWorker,
         careCoachAnnual: mergeAnnualUsageContext(input.historySchedules, planned),
-        weeklyLimitMinutes: input.options?.weeklyLimitMinutes ?? 52 * 60,
+        weeklyLimitMinutes: input.options?.weeklyLimitMinutes ?? WEEKLY_WORK_LIMIT_MINUTES,
       }, buildWorkerWeeklyMinutes(axis));
       if (!checked.ok || !checked.calc) { skip(instruction, date, REASONS[checked.reason ?? ""] ?? "근무 조건을 충족하지 못했습니다."); continue; }
       const allProposed = recomputeScenarioSnapshot([...planned, proposed], input.holidaySet);

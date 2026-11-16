@@ -2,7 +2,7 @@
 // 주거코치 근무표 그리드 CSV — 행=코치, 열=날짜. 화면 근무표와 같은 모양을 그대로 받는다.
 import type { HouseCoachDayType, HouseCoachShiftPreset, Worker } from "@/types";
 import { buildNameMatcher, homonymError, parseCSV, type ParseError } from "@/domain/shared/csv/core";
-import { pad2 } from "@/domain/shared/dateHelpers";
+import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 
 // 주휴/연차 마커, 또는 교육 시간(교육3 = 3시간)을 적는다. 빈 칸은 건너뛴다.
 
@@ -75,7 +75,7 @@ export function parseHouseCoachRosterCSV(
     return { valid: [], errors: [{ lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] }] };
   }
 
-  const daysInMonth = new Date(year, month, 0).getDate();
+  const dayCount = daysInMonth(year, month);
   const header = lines[0];
   // 열 위치 → 날짜(일). 첫 열은 코치명이라 건너뛰고, 나머지는 앞의 정수를 날짜로 읽는다.
   const colToDay = new Map<number, number>();
@@ -83,7 +83,7 @@ export function parseHouseCoachRosterCSV(
     const m = header[c].trim().match(/^(\d{1,2})/);
     if (!m) continue;
     const day = Number(m[1]);
-    if (day >= 1 && day <= daysInMonth) colToDay.set(c, day);
+    if (day >= 1 && day <= dayCount) colToDay.set(c, day);
   }
   if (colToDay.size === 0) {
     return {
@@ -154,14 +154,14 @@ export function generateHouseCoachRosterTemplate(
   month: number,
 ): string {
   const bom = "﻿";
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const dayHeaders = Array.from({ length: daysInMonth }, (_, i) => {
+  const dayCount = daysInMonth(year, month);
+  const dayHeaders = Array.from({ length: dayCount }, (_, i) => {
     const day = i + 1;
     const weekday = new Date(year, month - 1, day).getDay();
     return `${day}(${WEEKDAY_CHARS[weekday]})`;
   });
   const headerRow = ["코치", ...dayHeaders].join(",");
-  const rows = coaches.map((c) => [c.name, ...Array.from({ length: daysInMonth }, () => "")].join(","));
+  const rows = coaches.map((c) => [c.name, ...Array.from({ length: dayCount }, () => "")].join(","));
   const body = rows.length > 0 ? rows : ["코치이름을_여기에"];
   return bom + [headerRow, ...body].join("\n");
 }

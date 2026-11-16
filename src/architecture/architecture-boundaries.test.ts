@@ -19,13 +19,17 @@ function filesUnder(relativeDirectory: string, extensionPattern = /\.(ts|tsx)$/)
   });
 }
 
-/** `@/...` 별칭 import·동적 import·require를 모두 잡는다(정적 `from`만 보면 우회된다). */
-function aliasImportsOf(source: string): string[] {
+/**
+ * 소스가 가져오는 모듈 지정자 전부 — 정적 `from`(export … from 포함)·부수효과 import·동적 `import()`·`require`.
+ * 정적 `from`만 보면 동적 import와 부수효과 import로 규칙이 우회된다(A7-023).
+ */
+function moduleSpecifiersOf(source: string): string[] {
   const found: string[] = [];
   const patterns = [
-    /from\s+["'](@\/[^"']+)["']/g,
-    /import\s*\(\s*["'](@\/[^"']+)["']\s*\)/g,
-    /require\s*\(\s*["'](@\/[^"']+)["']\s*\)/g,
+    /\bfrom\s+["']([^"']+)["']/g,
+    /^\s*import\s+["']([^"']+)["']/gm,
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
+    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
   ];
   for (const pattern of patterns) {
     for (const match of source.matchAll(pattern)) found.push(match[1]);
@@ -33,18 +37,53 @@ function aliasImportsOf(source: string): string[] {
   return found;
 }
 
-/** 레이어 밖으로 나가는 import를 금지한다. */
-function outboundViolations(layer: string, forbiddenPrefixes: string[]): string[] {
-  return filesUnder(layer).flatMap((file) => {
-    const relative = path.relative(sourceRoot, file);
-    return aliasImportsOf(sourceOf(file))
-      .filter((specifier) => forbiddenPrefixes.some((prefix) => specifier.startsWith(prefix)))
-      .map((specifier) => `${relative}: ${specifier}`);
+/** 패키지 import의 패키지 이름(`firebase/firestore` → `firebase`, `@dnd-kit/core` → 그대로). 경로 import면 null. */
+function packageNameOf(specifier: string): string | null {
+  if (specifier.startsWith("@/") || specifier.startsWith(".")) return null;
+  const parts = specifier.split("/");
+  return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+}
+
+/** 별칭·상대 경로를 실제 파일로 푼다. 패키지이거나 src 밖이면 null. */
+function resolveImport(fromFile: string, specifier: string): string | null {
+  let base: string;
+  if (specifier.startsWith("@/")) base = path.join(sourceRoot, specifier.slice("@/".length));
+  else if (specifier.startsWith(".")) base = path.resolve(path.dirname(fromFile), specifier);
+  else return null;
+  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, "index.ts"), path.join(base, "index.tsx")]) {
+    if (existsSync(candidate) && statSync(candidate).isFile()) {
+      const relative = path.relative(sourceRoot, candidate);
+      return relative.startsWith("..") ? null : candidate;
+    }
+  }
+  return null;
+}
+
+/** src 기준 상대 경로(구분자 `/`). */
+function srcPath(file: string): string {
+  return path.relative(sourceRoot, file).split(path.sep).join("/");
+}
+
+/** 레이어 안의 파일이 가져오는 src 파일들(별칭·상대 경로 모두 풀어서). */
+function resolvedImportsOf(file: string): string[] {
+  return moduleSpecifiersOf(sourceOf(file)).flatMap((specifier) => {
+    const resolved = resolveImport(file, specifier);
+    return resolved ? [resolved] : [];
   });
 }
 
+function isTestFile(file: string): boolean {
+  return /\.test\.tsx?$/.test(file);
+}
+
+const sourceCache = new Map<string, string>();
 function sourceOf(file: string) {
-  return readFileSync(file, "utf8");
+  let source = sourceCache.get(file);
+  if (source === undefined) {
+    source = readFileSync(file, "utf8");
+    sourceCache.set(file, source);
+  }
+  return source;
 }
 
 function lineCount(file: string) {
@@ -85,6 +124,130 @@ function matchesRoute(requested: string[], route: string[]): boolean {
   );
 }
 
+/** 방향 그래프의 순환을 `a → b → a` 꼴 문자열로 모은다. */
+function findCycles(graph: Map<string, string[]>): string[] {
+  const state = new Map<string, "visiting" | "done">();
+  const cycles: string[] = [];
+  const walk = (node: string, trail: string[]) => {
+    if (state.get(node) === "done") return;
+    if (state.get(node) === "visiting") {
+      cycles.push([...trail.slice(trail.indexOf(node)), node].join(" → "));
+      return;
+    }
+    state.set(node, "visiting");
+    for (const next of graph.get(node) ?? []) walk(next, [...trail, node]);
+    state.set(node, "done");
+  };
+  for (const node of graph.keys()) walk(node, []);
+  return cycles;
+}
+
+/**
+ * 래칫: 지금 있는 위반만 허용하고, 새 위반과 이미 사라진 예외를 모두 실패로 낸다.
+ * 예외를 고쳤으면 목록에서도 지워야 한다 — 남겨 두면 같은 위반이 다시 들어와도 통과한다.
+ */
+function ratchet(violations: string[], allowed: readonly string[]) {
+  return {
+    unexpected: violations.filter((violation) => !allowed.includes(violation)),
+    resolved: allowed.filter((entry) => !violations.includes(entry)),
+  };
+}
+
+// ── 레이어 허용표(양성 규칙) ───────────────────────────────────────────────
+// "이 레이어는 이 레이어들만 import할 수 있다". 같은 레이어 안은 자유(순환은 아래 규칙이 막는다).
+// 금지 목록은 새 방향을 놓친다 — 규칙이 아예 없던 방향 9종이 그 결과였다(B1-005).
+// 새 방향이 정말 필요하면 여기에 적고 이유를 남긴다. 역방향이 필요하면 콜백 등록으로 뒤집는다.
+const LAYER_IMPORTS: Record<string, readonly string[]> = {
+  // lib: 루트 레이아웃이 AuthProvider를 감싼다.
+  app: ["features", "server", "lib"],
+  features: ["components", "services", "domain", "lib", "utils", "types", "constants"],
+  // components는 화면 슬라이스·I/O·서버를 모른다 — 필요한 값은 props로 받는다.
+  components: ["domain", "utils", "types", "constants"],
+  services: ["domain", "lib", "utils", "types", "constants"],
+  lib: ["domain", "types", "constants"],
+  utils: ["domain", "types", "constants"],
+  server: ["domain", "types", "constants"],
+  domain: ["types", "constants"],
+  constants: ["types"],
+  types: [],
+};
+
+/** 테스트 파일만 더 가져갈 수 있는 레이어 — 서버 라우트 테스트가 `app/api` 어댑터를 그대로 부른다. */
+const TEST_LAYER_IMPORTS: Record<string, readonly string[]> = {
+  server: ["app"],
+};
+
+/** 지금 남아 있는 레이어 역방향. 해소하면 여기서 지운다. */
+const LAYER_EXCEPTIONS: readonly string[] = [
+  // A4-024 — 로그아웃 때 대상자-월 캐시를 지운다. 등록형(`registerLogoutCleanup`)으로 뒤집는 것은 B1 2-A.
+  "lib/auth-context.tsx → services/client-month-cache.ts",
+];
+
+// ── 레이어별 패키지 정책 ──────────────────────────────────────────────────
+// allow: 이 패키지만(양성). deny: 이 패키지는 안 됨. 테스트 파일은 TEST_PACKAGES를 더 쓸 수 있다.
+// 이름 끝이 `:`이면 접두어(`node:`)로 본다.
+const PACKAGE_POLICY: Record<string, { allow?: readonly string[]; deny?: readonly string[] }> = {
+  // 순수 규칙 — 프레임워크·SDK·UI 라이브러리 무관.
+  domain: { allow: [] },
+  types: { allow: [] },
+  constants: { allow: [] },
+  // UI 의존 없는 브라우저 유틸.
+  utils: { allow: [] },
+  // firebase-admin은 server/firebase만(아래 규칙). 브라우저 SDK(firebase)·React는 들어오지 않는다.
+  server: { allow: ["next", "node:", "firebase-admin"] },
+  // 브라우저 I/O — UI 라이브러리(react·토스트)는 화면 쪽이다.
+  services: { allow: ["firebase"] },
+  lib: { allow: ["firebase", "react"] },
+  components: { allow: ["react", "react-dom", "next", "clsx"] },
+  features: { deny: ["firebase", "firebase-admin", "@firebase", "@google-cloud"] },
+  app: { deny: ["firebase", "firebase-admin", "@firebase", "@google-cloud"] },
+};
+const TEST_PACKAGES: readonly string[] = ["vitest", "@testing-library/react", "node:"];
+
+/** 지금 남아 있는 패키지 정책 위반. 해소하면 여기서 지운다. */
+const PACKAGE_EXCEPTIONS: readonly string[] = [
+  // A4-024 — 구독 오류 토스트. 서비스가 오류를 콜백으로 올리고 화면이 토스트를 띄우게 뒤집는 것은 B1 2-A.
+  "utils/subscriptionError.ts: react-hot-toast",
+];
+
+function packageMatches(name: string, entries: readonly string[]): boolean {
+  return entries.some((entry) => (entry.endsWith(":") ? name.startsWith(entry) : name === entry));
+}
+
+// ── domain 디렉터리 층(DAG) ───────────────────────────────────────────────
+// 낮은 층은 높은 층을 import하지 않는다. 같은 층 안은 순환만 없으면 된다(예: coach → payroll).
+// 새 공용 함수는 모든 소비처보다 아래 층에 둔다(B1 §7). 새 디렉터리는 여기서 층을 정해야 테스트가 통과한다.
+// 테스트 파일은 뺀다 — 여러 층을 함께 돌려 보는 테스트(예: 확장형 이월을 바우처 계산까지)는 실행 의존을 만들지 않는다.
+const DOMAIN_LAYERS: Record<string, number> = {
+  // 바닥 — 다른 domain 디렉터리를 보지 않는다.
+  shared: 0, service: 0, team: 0, audit: 0,
+  // 핵심 규칙.
+  schedule: 1, client: 1, availability: 1, access: 1, admin: 1,
+  // 응용(바우처·급여·코치·시나리오).
+  voucher: 2, payroll: 2, coach: 2, scenario: 2,
+  // 자동 생성·AI 조정 — 맨 위.
+  roster: 3,
+};
+
+// ── features 슬라이스 방향(DAG) ────────────────────────────────────────────
+// 슬라이스끼리는 여기 적은 방향으로만, 그리고 상대 슬라이스의 **루트 파일**(공개 진입점)만 가져간다.
+// 표는 실제와 같아야 한다 — 새 방향을 만들거나 마지막 import를 지우면 표도 고친다.
+// 관리 화면 목록(settings/navigation)·근무표 주소(calendar/calendarLaunch)·주거코치 편집 창(coach)이 공유 지점이다.
+const SLICE_DEPENDENCIES: Record<string, readonly string[]> = {
+  access: [],
+  "app-shell": ["help", "settings"],
+  calendar: ["coach", "settings"],
+  coach: [],
+  dashboard: ["calendar", "settings"],
+  help: ["calendar", "settings"],
+  settings: ["coach"],
+};
+
+/** 레이어 규칙 대상 파일 — `src/architecture`(이 테스트)는 제외한다. */
+function layeredFiles(): string[] {
+  return filesUnder(".").filter((file) => !srcPath(file).startsWith("architecture/"));
+}
+
 describe("architecture boundaries", () => {
   it("keeps shared components limited to layout and generic UI", () => {
     const componentRoot = path.join(sourceRoot, "components");
@@ -95,13 +258,80 @@ describe("architecture boundaries", () => {
     expect(directories).toEqual(["layout", "ui"]);
   });
 
-  it("keeps the domain layer framework and I/O independent", () => {
-    const forbiddenImport = /from\s+["'](?:react|next(?:\/|["'])|firebase(?:\/|["'])|@\/(?:components|features|lib|server|services)(?:\/|["']))/;
-    const violations = filesUnder("domain")
-      .filter((file) => forbiddenImport.test(sourceOf(file)))
-      .map((file) => path.relative(sourceRoot, file));
+  it("keeps every layer importing only the layers its allow table names", () => {
+    const layers = readdirSync(sourceRoot).filter((entry) => statSync(path.join(sourceRoot, entry)).isDirectory() && entry !== "architecture");
+    // 새 최상위 디렉터리는 허용표에 자리를 정해야 한다(표 밖이면 아무 규칙도 받지 않는다).
+    expect(layers.filter((layer) => !(layer in LAYER_IMPORTS))).toEqual([]);
+
+    const violations = layeredFiles().flatMap((file) => {
+      const from = srcPath(file);
+      const fromLayer = from.split("/")[0];
+      const allowed = [...LAYER_IMPORTS[fromLayer], ...(isTestFile(file) ? TEST_LAYER_IMPORTS[fromLayer] ?? [] : [])];
+      return resolvedImportsOf(file)
+        .map(srcPath)
+        .filter((to) => {
+          const toLayer = to.split("/")[0];
+          return toLayer !== fromLayer && !allowed.includes(toLayer);
+        })
+        .map((to) => `${from} → ${to}`);
+    });
+
+    const { unexpected, resolved } = ratchet([...new Set(violations)], LAYER_EXCEPTIONS);
+    expect(unexpected, "허용표에 없는 레이어 방향").toEqual([]);
+    expect(resolved, "해소된 예외 — LAYER_EXCEPTIONS에서 지우세요").toEqual([]);
+  });
+
+  it("keeps each layer within its package policy (domain is framework- and SDK-free)", () => {
+    const violations = layeredFiles().flatMap((file) => {
+      const from = srcPath(file);
+      const policy = PACKAGE_POLICY[from.split("/")[0]];
+      if (!policy) return [];
+      return moduleSpecifiersOf(sourceOf(file))
+        .map(packageNameOf)
+        .filter((name): name is string => name !== null)
+        .filter((name) => !(isTestFile(file) && packageMatches(name, TEST_PACKAGES)))
+        .filter((name) => (policy.allow ? !packageMatches(name, policy.allow) : packageMatches(name, policy.deny ?? [])))
+        .map((name) => `${from}: ${name}`);
+    });
+
+    const { unexpected, resolved } = ratchet([...new Set(violations)], PACKAGE_EXCEPTIONS);
+    expect(unexpected, "레이어 패키지 정책 위반").toEqual([]);
+    expect(resolved, "해소된 예외 — PACKAGE_EXCEPTIONS에서 지우세요").toEqual([]);
+  });
+
+  it("keeps the Admin SDK behind server/firebase", () => {
+    // 라우트가 firebase-admin을 직접 부르면 SDK 교체·에뮬레이터 분기가 여러 곳으로 흩어진다(A3-041).
+    // `@/server/firebase/firestore`가 FieldPath·FieldValue를 다시 내보낸다.
+    const violations = layeredFiles()
+      .filter((file) => !srcPath(file).startsWith("server/firebase/"))
+      .filter((file) => moduleSpecifiersOf(sourceOf(file)).some((specifier) => packageNameOf(specifier) === "firebase-admin"))
+      .map(srcPath);
 
     expect(violations).toEqual([]);
+  });
+
+  it("keeps domain directories layered without directory cycles", () => {
+    const directories = readdirSync(path.join(sourceRoot, "domain"))
+      .filter((entry) => statSync(path.join(sourceRoot, "domain", entry)).isDirectory());
+    expect(directories.filter((directory) => !(directory in DOMAIN_LAYERS)), "DOMAIN_LAYERS에 층을 정하세요").toEqual([]);
+
+    const edges = new Map<string, Set<string>>();
+    const upward: string[] = [];
+    for (const file of filesUnder("domain").filter((candidate) => !isTestFile(candidate))) {
+      const from = srcPath(file);
+      const fromDirectory = from.split("/")[1];
+      for (const to of resolvedImportsOf(file).map(srcPath)) {
+        const [toLayer, toDirectory] = to.split("/");
+        if (toLayer !== "domain" || toDirectory === fromDirectory) continue;
+        if (!edges.has(fromDirectory)) edges.set(fromDirectory, new Set());
+        edges.get(fromDirectory)!.add(toDirectory);
+        if (DOMAIN_LAYERS[toDirectory] > DOMAIN_LAYERS[fromDirectory]) upward.push(`${from} → ${to}`);
+      }
+    }
+    const graph = new Map([...edges].map(([from, targets]) => [from, [...targets]]));
+
+    expect(upward, "아래 층이 위 층을 import한다").toEqual([]);
+    expect(findCycles(graph), "domain 디렉터리 순환").toEqual([]);
   });
 
   it("keeps main app entries as route and layout adapters", () => {
@@ -169,78 +399,53 @@ describe("architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps browser I/O behind services and cross-feature imports public", () => {
-    const violations = filesUnder("features").flatMap((file) => {
-      const source = sourceOf(file);
-      const ownFeature = path.relative(path.join(sourceRoot, "features"), file).split(path.sep)[0];
-      const reasons: string[] = [];
-
-      if (/from\s+["']firebase(?:\/|["'])|@\/lib\/firebase/.test(source)) {
-        reasons.push("direct Firebase import");
-      }
-
-      for (const match of source.matchAll(/@\/features\/([^/"']+)(\/[^"']+)?/g)) {
-        const [, importedFeature, internalPath] = match;
-        const importsPrivatePath = internalPath?.slice(1).includes("/") ?? false;
-        if (importedFeature !== ownFeature && importsPrivatePath) {
-          reasons.push(`private ${importedFeature} import`);
-        }
-      }
-
-      return reasons.map((reason) => `${path.relative(sourceRoot, file)}: ${reason}`);
-    });
+  it("keeps browser Firebase access behind services", () => {
+    // features가 Firestore를 직접 열면 읽기 예산·권한 스코프 규칙이 화면마다 흩어진다.
+    // 패키지(firebase)는 위 패키지 정책이 막고, 여기서는 SDK 초기화 모듈(`lib/firebase`)을 막는다.
+    const violations = filesUnder("features")
+      .filter((file) => resolvedImportsOf(file).some((to) => srcPath(to) === "lib/firebase.ts"))
+      .map(srcPath);
 
     expect(violations).toEqual([]);
   });
 
-  // ── 아래는 2단계에서 추가한 규칙 ──────────────────────────────────────────
-  // 기존 규칙은 domain·app만 지켰다. services·server가 바깥으로 나가는 방향과
-  // 파일이 다시 비대해지는 것은 아무도 막지 않았다.
+  it("keeps feature slices in their declared directions and imports public", () => {
+    const slices = readdirSync(path.join(sourceRoot, "features"))
+      .filter((entry) => statSync(path.join(sourceRoot, "features", entry)).isDirectory());
+    expect(slices.filter((slice) => !(slice in SLICE_DEPENDENCIES)), "SLICE_DEPENDENCIES에 방향을 정하세요").toEqual([]);
 
-  it("keeps services from reaching up into UI or server layers", () => {
-    expect(outboundViolations("services", ["@/features", "@/components", "@/app", "@/server"])).toEqual([]);
-  });
+    const actual = new Map<string, Set<string>>();
+    const violations: string[] = [];
+    for (const file of filesUnder("features")) {
+      const from = srcPath(file);
+      const fromSlice = from.split("/")[1];
+      for (const to of resolvedImportsOf(file).map(srcPath)) {
+        const [toLayer, toSlice, ...rest] = to.split("/");
+        if (toLayer !== "features" || toSlice === fromSlice) continue;
+        if (!actual.has(fromSlice)) actual.set(fromSlice, new Set());
+        actual.get(fromSlice)!.add(toSlice);
+        // 슬라이스 루트 파일만 공개다 — 그 아래(components/·hooks/…)는 슬라이스 내부.
+        if (rest.length > 1) violations.push(`${from}: private ${to}`);
+        if (!SLICE_DEPENDENCIES[fromSlice]?.includes(toSlice)) violations.push(`${from}: undeclared ${fromSlice} → ${toSlice}`);
+      }
+    }
+    const unused = Object.entries(SLICE_DEPENDENCIES).flatMap(([from, targets]) =>
+      targets.filter((to) => !actual.get(from)?.has(to)).map((to) => `${from} → ${to}`));
+    const declared = new Map(Object.entries(SLICE_DEPENDENCIES).map(([from, targets]) => [from, [...targets]]));
 
-  it("keeps the server layer independent of UI and browser utilities", () => {
-    // `@/utils`에는 localStorage를 쓰는 브라우저 전용 모듈이 있다. 서버가 그쪽을 참조하면
-    // 순수 로직이 브라우저 API에 묶인다(dataReset을 domain/admin으로 옮겨 이 규칙을 켰다).
-    expect(outboundViolations("server", ["@/features", "@/components", "@/utils"])).toEqual([]);
-  });
-
-  it("keeps the domain layer free of app and browser-utility imports", () => {
-    // 기존 규칙 2의 금지 목록에서 빠져 있던 경로들. `@/utils`에는 localStorage를 쓰는
-    // 모듈(scheduleHistoryCache·fontScale)이 있어 domain 순수성을 깬다.
-    expect(outboundViolations("domain", ["@/utils", "@/app"])).toEqual([]);
+    expect(violations).toEqual([]);
+    expect(unused, "쓰지 않는 방향 — SLICE_DEPENDENCIES에서 지우세요").toEqual([]);
+    expect(findCycles(declared), "슬라이스 방향 순환").toEqual([]);
   });
 
   it("has no circular imports between modules", () => {
+    // 별칭(`@/`)과 상대 경로(`./`·`../`)를 모두 풀어 잇는다 — 상대 import만 이어진 순환도 잡는다(A7-023).
     const graph = new Map<string, string[]>();
     for (const file of filesUnder(".")) {
-      const relative = path.relative(sourceRoot, file);
-      graph.set(relative, aliasImportsOf(sourceOf(file)).flatMap((specifier) => {
-        const base = path.join(sourceRoot, specifier.slice("@/".length));
-        for (const candidate of [`${base}.ts`, `${base}.tsx`, path.join(base, "index.ts"), path.join(base, "index.tsx")]) {
-          if (existsSync(candidate)) return [path.relative(sourceRoot, candidate)];
-        }
-        return [];
-      }));
+      graph.set(srcPath(file), resolvedImportsOf(file).map(srcPath));
     }
 
-    const state = new Map<string, "visiting" | "done">();
-    const cycles: string[] = [];
-    const walk = (node: string, trail: string[]) => {
-      if (state.get(node) === "done") return;
-      if (state.get(node) === "visiting") {
-        cycles.push([...trail.slice(trail.indexOf(node)), node].join(" → "));
-        return;
-      }
-      state.set(node, "visiting");
-      for (const next of graph.get(node) ?? []) walk(next, [...trail, node]);
-      state.set(node, "done");
-    };
-    for (const node of graph.keys()) walk(node, []);
-
-    expect(cycles).toEqual([]);
+    expect(findCycles(graph)).toEqual([]);
   });
 
   it("keeps the first-line path comment in sync with the real path", () => {

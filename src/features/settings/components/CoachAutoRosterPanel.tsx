@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/Button";
 import {
   buildCoachBackfillPlan,
   coachBackfillAdjacentRanges,
-  COACH_WEEKLY_HOUR_LIMIT_MINUTES,
 } from "@/domain/coach/coachAutoRoster";
-import { MAX_HOUSE_COACH_SHIFT_BATCH } from "@/domain/coach/houseCoachValidation";
+import { WEEKLY_WORK_LIMIT_MINUTES } from "@/domain/schedule/weeklyLimit";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import {
   fetchHouseCoachShiftsForCoaches,
@@ -18,7 +18,7 @@ import {
 } from "@/services/house-coach.service";
 import toast from "react-hot-toast";
 import type { HouseCoachConfig, HouseCoachShift, Worker } from "@/types";
-import { pad2 } from "@/domain/shared/dateHelpers";
+import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 
 interface Props {
   coaches: Worker[];
@@ -111,8 +111,8 @@ export function CoachAutoRosterPanel({ coaches, config, shifts, holidaySet, year
     const toSave = [...plan.leaveMarkers, ...plan.assignments].map(stamp);
     const deleteIds = plan.removals.map((s) => s.id);
     // 한 요청 상한을 넘기면 서버가 통째로 거부한다 — 나눠 보내면 다시 "삭제만 남는" 틈이 생기므로 미리 막는다.
-    if (toSave.length + deleteIds.length > MAX_HOUSE_COACH_SHIFT_BATCH) {
-      toast.error(`한 번에 ${MAX_HOUSE_COACH_SHIFT_BATCH}건까지 적용할 수 있습니다. 연차 날짜를 나눠 적용하세요.`);
+    if (toSave.length + deleteIds.length > MAX_WRITE_BATCH_ITEMS) {
+      toast.error(`한 번에 ${MAX_WRITE_BATCH_ITEMS}건까지 적용할 수 있습니다. 연차 날짜를 나눠 적용하세요.`);
       return;
     }
     setApplying(true);
@@ -147,7 +147,7 @@ export function CoachAutoRosterPanel({ coaches, config, shifts, holidaySet, year
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         <p className="text-xs text-gray-500 leading-relaxed">
-          연차 낸 코치의 근무를 <strong>같은 조 안에서</strong> 주 {COACH_WEEKLY_HOUR_LIMIT_MINUTES / 60}시간을
+          연차 낸 코치의 근무를 <strong>같은 조 안에서</strong> 주 {WEEKLY_WORK_LIMIT_MINUTES / 60}시간을
           넘기지 않는 코치에게 자동 배정합니다(그 주 근무가 가장 적은 코치 우선).
         </p>
 
@@ -156,7 +156,7 @@ export function CoachAutoRosterPanel({ coaches, config, shifts, holidaySet, year
         )}
         {adjacentState === "failed" && (
           <p className="rounded-lg border border-red-300 bg-red-50 p-2.5 text-xs text-red-700" role="alert">
-            앞뒤 달 근무를 불러오지 못해 달 경계 주의 주 {COACH_WEEKLY_HOUR_LIMIT_MINUTES / 60}시간을 저장과 같게
+            앞뒤 달 근무를 불러오지 못해 달 경계 주의 주 {WEEKLY_WORK_LIMIT_MINUTES / 60}시간을 저장과 같게
             판정할 수 없습니다. 창을 닫았다가 다시 열어 주세요.
           </p>
         )}
@@ -184,7 +184,7 @@ export function CoachAutoRosterPanel({ coaches, config, shifts, holidaySet, year
               type="date"
               value={pickDate}
               min={`${year}-${pad2(month)}-01`}
-              max={`${year}-${pad2(month)}-${pad2(new Date(year, month, 0).getDate())}`}
+              max={`${year}-${pad2(month)}-${pad2(daysInMonth(year, month))}`}
               onChange={(e) => setPickDate(e.target.value)}
               className="form-input flex-1 text-sm"
               aria-label="연차 날짜"

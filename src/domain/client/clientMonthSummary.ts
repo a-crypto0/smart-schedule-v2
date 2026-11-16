@@ -22,7 +22,7 @@ import {
 } from "@/domain/client/clientLimits";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { getSchedulesForClient } from "@/domain/schedule/summaryAggregation";
-import { lookupUnitPrice } from "@/domain/voucher/voucherPricing";
+import { lookupUnitPrice } from "@/domain/service/voucherPricing";
 import type { UnitPrice } from "@/types";
 
 export interface ServiceRow {

@@ -1,7 +1,7 @@
 // src/domain/voucher/patternApply.ts
 // 반복 패턴을 그 달의 실제 날짜로 펼치고, 겹치는 날짜를 걸러낸다.
 // 예산(배정) 기준으로 뒤쪽을 자르는 규칙은 patternBudgetPlan이 이 조각들을 재사용한다.
-import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
+import { checkClientOverlap, checkWorkerOverlap, toTimeSlot, type TimeSlot } from "@/domain/schedule/overlap";
 import { resolvePatternHolidayPolicy, type PatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import type { Pattern, Schedule } from "@/types";
 
@@ -91,19 +91,6 @@ export function toPatternSchedule(pattern: Pattern, date: string): Schedule {
   };
 }
 
-/** 저장된(또는 예정된) 근무를 겹침 검사용 슬롯으로. */
-export function toTimeSlot(s: Schedule): TimeSlot {
-  return {
-    date: s.date,
-    startTime: s.startTime,
-    endTime: s.endTime,
-    isOvernightEnd: s.isOvernightEnd,
-    workerId: s.workerId,
-    clientId: s.clientId,
-    service: s.service,
-    id: s.id,
-  };
-}
 
 /** 패턴 1건을 그 날짜의 겹침 검사용 슬롯으로(문서 id가 아직 없다). */
 export function patternSlot(pattern: Pattern, date: string): TimeSlot {

@@ -21,7 +21,7 @@ AI는 대상자·지원인력 후보 id, 서비스, 날짜 표현, 작업, 시�
 
 ## 담당 파일
 
-- 도메인: `domain/schedule/rosterInstruction.ts`, `aiRosterAdjustment.ts`.
+- 도메인: `domain/roster/rosterInstruction.ts`, `aiRosterAdjustment.ts`.
 - 서버: `server/routes/ai/parse-roster.ts`; 서비스: `services/ai-roster.service.ts`.
 - 공급자: `server/ai/geminiClient.ts`; 근무 불가 해석도 같은 서버 어댑터를 사용한다.
 - 화면: `features/calendar/components/AiRosterRequestBox.tsx`, `AutoRosterPanel.tsx`.

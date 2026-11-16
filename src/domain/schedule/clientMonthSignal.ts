@@ -6,8 +6,7 @@
 // **서버 캐시 게이트와 똑같이** 전월·당월·익월이다(월 경계 ±1일 근무가 결과에 들어온다).
 // 그래서 이 세 값과 "월을 모르는 변경" 수를 묶은 도장(stamp)이 같으면 다시 받을 필요가 없다.
 
-/** `/api/schedules/by-clients` 한 번에 보낼 수 있는 대상자 수(서버 상한과 같은 값). */
-export const BY_CLIENTS_MAX_PER_REQUEST = 30;
+import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
 
 /** 신호 문서에서 판정에 쓰는 필드. 없는 문서(한 번도 저장되지 않은 대상자)는 전부 0으로 본다. */
 export interface ScheduleSignal {

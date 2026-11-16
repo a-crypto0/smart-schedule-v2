@@ -3,9 +3,8 @@ import {
   assertCoachWeeklyHourLimit,
   buildCoachBackfillPlan,
   coachBackfillAdjacentRanges,
-  weekKey,
 } from "@/domain/coach/coachAutoRoster";
-import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
+import { getMonthRange, shiftDate, weekKey } from "@/domain/shared/dateHelpers";
 import type { HouseCoachPayParams, HouseCoachShift } from "@/types";
 
 // N10 프리셋: 20:00~익09:00, 휴게 180(야간대 180) → 실근로 10h
@@ -48,15 +47,6 @@ const coachParams = {
   D: params("T1"),
   C: params("T2"),
 };
-
-describe("weekKey", () => {
-  it("월~일 주 기준으로 같은 주는 같은 월요일 키를 반환한다", () => {
-    // 2026-06-01(월) ~ 06-07(일) 은 모두 06-01
-    expect(weekKey("2026-06-01")).toBe("2026-06-01");
-    expect(weekKey("2026-06-07")).toBe("2026-06-01");
-    expect(weekKey("2026-06-08")).toBe("2026-06-08");
-  });
-});
 
 describe("assertCoachWeeklyHourLimit", () => {
   it("같은 월~일 주의 실근로가 52시간을 넘으면 거부한다", () => {

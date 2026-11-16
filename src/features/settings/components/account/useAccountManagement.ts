@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { getUserRoles, hasAnyRole } from "@/domain/access/roles";
-import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount } from "@/domain/shared/csv/accounts";
+import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount } from "@/domain/access/accountCsv";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { LIST_PAGE_SIZE, clampPage, pageCountOf, pageItems } from "@/domain/shared/pagination";
 import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";

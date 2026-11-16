@@ -15,6 +15,7 @@ import {
 import { requestDerivedDocRebuild } from "./directory.service";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 export async function getApiKey(): Promise<string> {
   const snap = await getDoc(doc(db, COLLECTIONS.SETTINGS, "apiConfig"));
@@ -224,8 +225,8 @@ async function saveHolidaysBatch(
 ): Promise<string[]> {
   const idToken = token ?? await getRequiredIdToken();
   const changedDates: string[] = [];
-  for (let i = 0; i < items.length; i += 200) {
-    const chunk = items.slice(i, i + 200);
+  for (let i = 0; i < items.length; i += MAX_WRITE_BATCH_ITEMS) {
+    const chunk = items.slice(i, i + MAX_WRITE_BATCH_ITEMS);
     const response = await fetch("/api/holidays", {
       method: "POST",
       headers: {

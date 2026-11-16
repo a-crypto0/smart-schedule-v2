@@ -1,5 +1,6 @@
 import type { Holiday, Schedule } from "@/types";
 import { SERVICE_ABBR } from "@/constants/services";
+import { daysInMonth } from "@/domain/shared/dateHelpers";
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -32,7 +33,7 @@ export function buildLegacyPrintHtml(
   }
   if (clientGroups.size === 0) clientGroups.set("", { name: titleName || "대상자", schedules: [] });
   const firstDay = new Date(year, month - 1, 1).getDay();
-  const lastDay = new Date(year, month, 0).getDate();
+  const lastDay = daysInMonth(year, month);
   const weekCount = Math.ceil((firstDay + lastDay) / 7);
   const holidayNames = new Map(holidays.map((holiday) => [holiday.date, holiday.name]));
   const baseTitle = `${year}년 ${month}월 근무표`;

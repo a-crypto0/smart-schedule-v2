@@ -17,28 +17,17 @@ import { getOrComputeClientMonthSchedules } from "@/server/cache/reportCache";
 import { knownClientIds } from "@/server/directory/knownClientIds";
 import { hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { staffCanViewClient } from "@/domain/access/permissions";
-import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/schedule/clientMonthSignal";
-import { isValidEntityId } from "@/domain/schedule/scheduleMutation";
+import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
+import { isValidEntityId } from "@/domain/shared/documentId";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import type { Client, Schedule, UserRole } from "@/types";
+import { parsePeriod } from "@/server/http/requestParams";
 
 export const runtime = "nodejs";
 
 /** 한 번에 받을 수 있는 대상자 수. 읽기 예산과 인가 조회를 함께 묶는 상한이다.
  *  브라우저가 이 단위로 나눠 보내므로 값은 domain 한 곳에 둔다. */
 export const MAX_CLIENTS_PER_REQUEST = BY_CLIENTS_MAX_PER_REQUEST;
-
-function parsePeriod(searchParams: URLSearchParams): { year: number; month: number } {
-  const year = Number(searchParams.get("year"));
-  const month = Number(searchParams.get("month"));
-  if (
-    !Number.isInteger(year) || year < 2020 || year > 2100 ||
-    !Number.isInteger(month) || month < 1 || month > 12
-  ) {
-    throw new Error("invalid-report-params");
-  }
-  return { year, month };
-}
 
 function parseClientIds(searchParams: URLSearchParams): string[] {
   const ids = [...new Set((searchParams.get("clientIds") ?? "").split(",").map((id) => id.trim()).filter(Boolean))];

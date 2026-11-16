@@ -10,7 +10,7 @@ vi.mock("@/server/security/rateLimit", () => ({ consumeScopedRateLimit: mocks.ra
 vi.mock("@/server/ai/geminiClient", () => ({ generateStructuredJson: mocks.generate, isAiConfigured: mocks.configured, assertAiConfigured: mocks.assertConfigured }));
 
 import { GET, POST } from "./parse-roster";
-import { ROSTER_TOOL_SCHEMA } from "@/domain/schedule/rosterInstruction";
+import { ROSTER_TOOL_SCHEMA } from "@/domain/roster/rosterInstruction";
 
 const input = { text: "수요일 돌봄코치를 1시간 늘려줘", year: 2026, month: 9, clients: [{ id: "c1", name: "대상자" }], workers: [{ id: "w1", name: "지원인력" }] };
 const result = { instructions: [{ clientId: "c1", workerId: null, service: "돌봄코치", dates: [{ kind: "everyWeekday", weekday: 3 }], action: "extend", startTime: null, endTime: null, extraMinutes: 60, sourceText: input.text }], clarification: "" };

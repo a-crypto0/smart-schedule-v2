@@ -15,8 +15,9 @@ import {
   normalizeClientMutationInput,
   type ClientMutationInput,
 } from "@/domain/client/clientMutation";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client } from "@/types";
+import { parseIdBatch } from "@/server/http/requestParams";
 
 export const runtime = "nodejs";
 
@@ -134,17 +135,8 @@ export async function DELETE(request: NextRequest) {
     if (editor.role !== "admin") throw new Error("admin-required");
     const body = await readJsonBody(request);
     const hard = body?.mode === "hard";
-    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
-    const ids = rawIds.filter((id): id is string => typeof id === "string");
-    if (
-      ids.length !== rawIds.length ||
-      ids.length === 0 ||
-      ids.length > 200 ||
-      ids.some((id) => !isValidFirestoreDocumentId(id)) ||
-      new Set(ids).size !== ids.length
-    ) {
-      throw new Error("invalid-client-batch");
-    }
+    const ids = parseIdBatch(body, "invalid-client-batch", isValidFirestoreDocumentId);
+    if (new Set(ids).size !== ids.length) throw new Error("invalid-client-batch");
 
     const db = getAdminDb();
     const now = new Date().toISOString();

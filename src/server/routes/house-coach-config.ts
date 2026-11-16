@@ -8,9 +8,9 @@ import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildHouseCoachConfigAuditLog } from "@/domain/audit/auditLog";
 import {
   isConsistentTimeRange,
-  isValidFirestoreDocumentId,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { HouseCoachConfig, HouseCoachPayParams, HouseCoachShiftPreset } from "@/types";
 
 export const runtime = "nodejs";

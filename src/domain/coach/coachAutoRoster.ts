@@ -18,10 +18,8 @@
 import { calcCoachShiftHours, coachShiftDayType } from "@/domain/payroll/coachPayroll";
 import { checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import type { HouseCoachPayParams, HouseCoachShift } from "@/types";
-import { getMonthRange, pad2, shiftDate } from "@/domain/shared/dateHelpers";
-
-/** 주 52시간(실근로) 한도 — 분 단위 */
-export const COACH_WEEKLY_HOUR_LIMIT_MINUTES = 52 * 60;
+import { getMonthRange, pad2, shiftDate, weekKey } from "@/domain/shared/dateHelpers";
+import { WEEKLY_WORK_LIMIT_MINUTES } from "@/domain/schedule/weeklyLimit";
 
 type NewShift = Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">;
 
@@ -68,15 +66,6 @@ export interface CoachBackfillPlan {
 }
 
 
-/** 날짜가 속한 주(월~일)의 월요일 날짜 키 "yyyy-MM-dd" */
-export function weekKey(date: string): string {
-  const d = new Date(`${date}T00:00:00`);
-  const day = d.getDay(); // 0=일 ... 6=토
-  const diff = day === 0 ? -6 : 1 - day; // 월요일로 이동
-  d.setDate(d.getDate() + diff);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
-
 /**
  * 연차 자동배치 계획이 이번 달 근무 **밖에서** 더 읽어야 하는 날짜 범위(앞·뒤).
  * 서버 저장 경로와 같은 범위다 — 주 52시간은 저장 날짜가 속한 월~일 주 전체(weekKey ~ +6일),
@@ -122,7 +111,7 @@ export function assertCoachWeeklyHourLimit(
   shifts: Array<Pick<HouseCoachShift, "coachId" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "breakMinutes" | "nightBreakMinutes" | "dayType">>,
   coachId: string,
   date: string,
-  weeklyLimitMinutes = COACH_WEEKLY_HOUR_LIMIT_MINUTES,
+  weeklyLimitMinutes = WEEKLY_WORK_LIMIT_MINUTES,
 ): void {
   const minutes = buildWeeklyLoad(shifts, new Set()).get(`${coachId}|${weekKey(date)}`) ?? 0;
   if (minutes > weeklyLimitMinutes) throw new Error("coach-weekly-hour-limit-exceeded");
@@ -142,7 +131,7 @@ function toSlot(shift: HouseCoachShift, coachId: string): TimeSlot {
 
 export function buildCoachBackfillPlan(input: CoachBackfillInput): CoachBackfillPlan {
   const { shifts, coachParams, coaches, holidaySet } = input;
-  const limit = input.weeklyLimitMinutes ?? COACH_WEEKLY_HOUR_LIMIT_MINUTES;
+  const limit = input.weeklyLimitMinutes ?? WEEKLY_WORK_LIMIT_MINUTES;
   const now = input.now ?? new Date().toISOString();
   const nameOf = new Map(coaches.map((c) => [c.id, c.name]));
 

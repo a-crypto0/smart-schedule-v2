@@ -19,11 +19,11 @@ import { FieldPath, FieldValue } from "@/server/firebase/firestore";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { buildWorkerAvailabilityAuditLog } from "@/domain/audit/auditLog";
 import { hasAnyRole } from "@/domain/access/roles";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import {
   normalizeUnavailableBlocks,
   normalizeWeeklyWindows,
-} from "@/domain/schedule/availability";
+} from "@/domain/availability/availability";
 import { MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
 import { COLLECTIONS, WEEKLY_AVAILABILITY_DOC_ID } from "@/constants/collections";
 import type { MonthAvailability, UnavailableBlock, WeeklyAvailabilityDoc, WeeklyWindows } from "@/types";

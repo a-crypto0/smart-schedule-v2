@@ -25,7 +25,7 @@ import {
   extractAdjustmentTemplates,
   type AdjustmentTemplate,
 } from "@/domain/voucher/patternDeviation";
-import { isLtcRateService, lookupUnitPrice } from "@/domain/voucher/voucherPricing";
+import { isLtcRateService, lookupUnitPrice } from "@/domain/service/voucherPricing";
 import {
   VOUCHER_LABEL,
   VOUCHER_PRIMARY_SERVICE,

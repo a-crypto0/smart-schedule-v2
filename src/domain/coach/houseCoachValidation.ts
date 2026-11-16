@@ -6,9 +6,9 @@
 import {
   isConsistentTimeRange,
   isValidDateString,
-  isValidFirestoreDocumentId,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { HouseCoachDayType, HouseCoachShift, HouseCoachShiftPreset } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
 
@@ -24,12 +24,6 @@ export type HouseCoachShiftInput = Pick<HouseCoachShift,
 };
 
 const DAY_TYPES = new Set<HouseCoachDayType>(["work", "weeklyRest", "annualLeave", "education"]);
-
-/**
- * POST /api/house-coach-shifts 한 요청의 상한 — 저장 항목 + 같은 트랜잭션에서 지울 항목(`deleteIds`)의 합.
- * 연차 자동배치가 적용 전에 같은 값으로 미리 막는다(넘기면 통째로 거부되므로).
- */
-export const MAX_HOUSE_COACH_SHIFT_BATCH = 200;
 
 export function dayTypeOf(item: { dayType?: HouseCoachDayType }): HouseCoachDayType {
   return item.dayType ?? "work";

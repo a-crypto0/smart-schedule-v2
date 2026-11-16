@@ -13,9 +13,9 @@ import { SERVICES } from "@/constants";
 import {
   isConsistentTimeRange,
   isValidDateString,
-  isValidFirestoreDocumentId,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { allowsPairSupport } from "@/domain/service/serviceRegistry";
 import type { ScenarioBaselineItem, ScenarioSchedule } from "@/types";
 

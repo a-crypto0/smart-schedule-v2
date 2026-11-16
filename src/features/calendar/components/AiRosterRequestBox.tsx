@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { buildAiRosterAdjustmentPlan, type AiRosterAdjustmentPlan } from "@/domain/schedule/aiRosterAdjustment";
-import type { AutoRosterInput } from "@/domain/schedule/autoRosterTypes";
+import { buildAiRosterAdjustmentPlan, type AiRosterAdjustmentPlan } from "@/domain/roster/aiRosterAdjustment";
+import type { AutoRosterInput } from "@/domain/roster/autoRosterTypes";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { fetchRosterAiConfigured, parseRosterInstruction } from "@/services/ai-roster.service";
 import type { Client, Schedule, Worker } from "@/types";

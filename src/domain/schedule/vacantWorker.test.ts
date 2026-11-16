@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VACANT_WORKER_ID, VACANT_WORKER_NAME, isVacantWorkerId } from "./vacantWorker";
-import { isValidFirestoreDocumentId } from "./scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { validateScheduleInput } from "./scheduleValidation";
 
 describe("vacantWorker", () => {

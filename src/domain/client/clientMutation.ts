@@ -1,11 +1,10 @@
 import { SERVICES } from "@/constants";
 import type { Client } from "@/types";
 import { MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
-import { normalizeWeeklyWindows } from "@/domain/schedule/availability";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { normalizeWeeklyWindows } from "@/domain/availability/availability";
 import { sanitizeTeamName } from "@/domain/team/teamConfig";
-
-export const MAX_CLIENT_BATCH_SIZE = 200;
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 export const CLIENT_SERVICE_SETTING_FIELDS = [
   "serviceLimits",
@@ -65,7 +64,7 @@ export interface ClientMutationInput {
 }
 
 export function assertClientBatchSize(size: number): void {
-  if (size < 1 || size > MAX_CLIENT_BATCH_SIZE) {
+  if (size < 1 || size > MAX_WRITE_BATCH_ITEMS) {
     throw new Error("invalid-client-batch");
   }
 }

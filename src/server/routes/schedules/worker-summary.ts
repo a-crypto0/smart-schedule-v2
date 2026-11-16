@@ -14,17 +14,17 @@
 // 아니면 400)과 디렉터리 소속(`knownWorkerIds`)을 먼저 본다. by-workers만 거르면 이 경로로 지어낸 id마다
 // 캐시 문서를 만들 수 있었다(B5-006). 디렉터리 밖 id는 빈 현황을 돌려준다(캐시를 부르지 않는다).
 import { NextRequest, NextResponse } from "next/server";
-import { FieldPath } from "firebase-admin/firestore";
+import { FieldPath } from "@/server/firebase/firestore";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeWorkerMonthSchedules } from "@/server/cache/reportCache";
 import { knownWorkerIds } from "@/server/directory/knownWorkerIds";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { hasAnyRole, hasRole } from "@/domain/access/roles";
 import { staffCanViewClient } from "@/domain/access/permissions";
-import { isValidEntityId } from "@/domain/schedule/scheduleMutation";
+import { isValidEntityId } from "@/domain/shared/documentId";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { isLtcRateService } from "@/domain/voucher/voucherPricing";
+import { isLtcRateService } from "@/domain/service/voucherPricing";
 import { summarizeWorkerMonthByClient, type SummaryClientInfo } from "@/domain/voucher/workerMonthClientSummary";
 import type { Client, UnitPrice } from "@/types";
 

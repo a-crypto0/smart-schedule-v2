@@ -1,4 +1,4 @@
-// src/domain/schedule/autoRosterCandidates.ts
+// src/domain/roster/autoRosterCandidates.ts
 // "어디에 근무를 놓아 볼까" — 후보 자리를 만든다. 놓을 수 있는지는 autoRosterConstraints가 본다.
 //
 // 근거는 셋이고, 이 순서가 곧 신뢰도 순서다.
@@ -13,8 +13,8 @@ import { getPatternDates } from "@/domain/voucher/patternApply";
 import { extractAdjustmentTemplates } from "@/domain/voucher/patternDeviation";
 import { inferSessionMinutes } from "@/domain/schedule/sessionLength";
 import { toMinutes } from "@/domain/schedule/timeMath";
-import { pad2 } from "@/domain/shared/dateHelpers";
-import type { Candidate } from "@/domain/schedule/autoRosterConstraints";
+import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
+import type { Candidate } from "@/domain/roster/autoRosterConstraints";
 import type { Client, Pattern, Schedule, TimeWindow } from "@/types";
 
 /** 후보 하나 + 어떤 근거에서 나왔는지. 화면의 "이유" 문구가 여기서 나온다. */
@@ -29,7 +29,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 function datesOfMonth(year: number, month: number): string[] {
   const dates: string[] = [];
-  const dayCount = new Date(year, month, 0).getDate();
+  const dayCount = daysInMonth(year, month);
   for (let day = 1; day <= dayCount; day += 1) {
     dates.push(`${year}-${pad2(month)}-${pad2(day)}`);
   }

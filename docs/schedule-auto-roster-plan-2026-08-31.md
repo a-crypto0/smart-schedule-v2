@@ -182,6 +182,8 @@ export function isWorkerAvailable(
 
 **새 순수 도메인 모듈** — 600줄 상한을 지키려 4파일로 나눈다.
 
+> 2026-11(종합 분석 2-8): 아래 4파일과 AI 조정 2파일은 `src/domain/roster/`로 옮겼다(바우처·코치 위 층). `weekKey`는 `domain/shared/dateHelpers`에 있다.
+
 | 파일 | 책임 |
 | --- | --- |
 | `src/domain/schedule/autoRosterTypes.ts` | 입출력 타입, 이유 코드 enum |

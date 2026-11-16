@@ -1,4 +1,4 @@
-// src/domain/schedule/availability.test.ts
+// src/domain/availability/availability.test.ts
 import { describe, expect, it } from "vitest";
 import {
   findWeeklyWindowIssues,
@@ -7,7 +7,7 @@ import {
   isWorkerAvailable,
   normalizeUnavailableBlocks,
   normalizeWeeklyWindows,
-} from "@/domain/schedule/availability";
+} from "@/domain/availability/availability";
 import type { MonthAvailability, WeeklyWindows } from "@/types";
 
 // 2026-09-07은 월요일(dow 1), 09-08 화요일(2), 09-12 토요일(6), 09-13 일요일(0).

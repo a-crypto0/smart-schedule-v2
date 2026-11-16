@@ -3,12 +3,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { ClientSearchBox } from "@/components/ui/ClientSearchBox";
+import { calendarHref } from "@/features/calendar/calendarLaunch";
 import type { Client } from "@/types";
 
 /**
  * 대시보드 검색 바.
  * - 대상자명으로 검색하면 해당 대상자로 필터된 달력으로 이동한다.
  * - 날짜를 고르면 그 달/날짜의 달력으로 이동한다.
+ * 근무표 주소는 `calendarHref` 하나로 만든다(만드는 쪽·읽는 쪽이 같은 파일을 쓴다).
  */
 export function DashboardSearch({ clients, embedded = false }: {
   clients: Client[];
@@ -21,7 +23,7 @@ export function DashboardSearch({ clients, embedded = false }: {
   const goDate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!date) return;
-    router.push(`/calendar?date=${date}`);
+    router.push(calendarHref({ date }));
   };
 
   return (
@@ -32,7 +34,7 @@ export function DashboardSearch({ clients, embedded = false }: {
             <label className={`block text-xs font-medium mb-1.5 ${embedded ? "text-primary-foreground/85" : "text-muted-foreground"}`}>대상자 검색</label>
             <ClientSearchBox
               clients={clients}
-              onSelect={(id) => { if (id) router.push(`/calendar?clients=${id}`); }}
+              onSelect={(id) => { if (id) router.push(calendarHref({ clients: [id] })); }}
               placeholder="이름 또는 초성 (예: ㄱㄱㅅ)"
               inputClassName="h-11 text-base"
             />

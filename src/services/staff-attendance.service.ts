@@ -11,6 +11,7 @@ import { COLLECTIONS } from "@/constants";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import type { StaffAttendance } from "@/types";
 import { getRequiredIdToken } from "./api-client";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 export type StaffAttendanceInput = Pick<
   StaffAttendance,
@@ -58,14 +59,14 @@ export async function saveStaffAttendanceBatch(
   items: Array<StaffAttendanceInput & { id?: string }>,
 ): Promise<void> {
   const token = await getRequiredIdToken();
-  for (let i = 0; i < items.length; i += 200) {
+  for (let i = 0; i < items.length; i += MAX_WRITE_BATCH_ITEMS) {
     const response = await fetch("/api/staff-attendance", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ items: items.slice(i, i + 200) }),
+      body: JSON.stringify({ items: items.slice(i, i + MAX_WRITE_BATCH_ITEMS) }),
     });
     if (!response.ok) {
       const error = await response.json();
@@ -108,14 +109,14 @@ export async function saveStaffLeaveEntitlement(staffId: string, days: number): 
 export async function deleteStaffAttendanceBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += 200) {
+  for (let i = 0; i < ids.length; i += MAX_WRITE_BATCH_ITEMS) {
     const response = await fetch("/api/staff-attendance", {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
+      body: JSON.stringify({ ids: ids.slice(i, i + MAX_WRITE_BATCH_ITEMS) }),
     });
     if (!response.ok) {
       const error = await response.json();

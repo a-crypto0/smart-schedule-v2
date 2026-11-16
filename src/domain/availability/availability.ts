@@ -1,4 +1,4 @@
-// src/domain/schedule/availability.ts
+// src/domain/availability/availability.ts
 // 가용성 판정 — "이 인력이 이 시각에 근무 가능한가", "이 대상자가 이 시각에 이용 가능한가".
 //
 // ⚠️ 이 파일의 존재 이유이자 가장 틀리기 쉬운 규칙: **"미설정"과 "불가"는 다르다.**

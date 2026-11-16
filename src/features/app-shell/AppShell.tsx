@@ -11,7 +11,7 @@ import { FontSizeControl } from "@/components/ui/FontSizeControl";
 import { FontSizeMenu } from "@/components/ui/FontSizeMenu";
 import { Modal } from "@/components/ui/Modal";
 import { HELP_HREF, PracticeCoach } from "@/features/help/PracticeCoach";
-import { buildNavigation, describeCurrentPage, isNavigationActive, type AppNavigationIcon } from "@/features/app-shell/navigation";
+import { buildBottomTabs, buildNavigation, describeCurrentPage, isNavigationActive, type AppNavigationIcon } from "@/features/app-shell/navigation";
 import { SettingsIcon } from "@/features/settings/SettingsIcon";
 import { useAuth, type AuthProfileError } from "@/lib/auth-context";
 
@@ -287,7 +287,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      <BottomTabBar />
+      <BottomTabBar tabs={buildBottomTabs({ canManage })} />
 
       {/* 설명서에서 시작한 연습 — 어느 화면으로 가도 단계 목록이 떠 있다. */}
       <PracticeCoach />

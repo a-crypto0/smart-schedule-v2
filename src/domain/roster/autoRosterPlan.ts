@@ -1,4 +1,4 @@
-// src/domain/schedule/autoRosterPlan.ts
+// src/domain/roster/autoRosterPlan.ts
 // 월 근무표 자동 생성 — 후보를 날짜 순으로 하나씩 놓아 보며 되는 것만 남긴다.
 //
 // 탐욕(greedy)이다. 최적해를 찾지 않는다. 목표가 "가장 좋은 근무표"가 아니라 "사람이 손볼
@@ -18,17 +18,18 @@ import {
   dedupeCandidates,
   isWithinMonth,
   type CandidateWithReason,
-} from "@/domain/schedule/autoRosterCandidates";
+} from "@/domain/roster/autoRosterCandidates";
 import {
   buildWorkerWeeklyMinutes,
   checkCandidate,
   type ConstraintContext,
-} from "@/domain/schedule/autoRosterConstraints";
+} from "@/domain/roster/autoRosterConstraints";
 import { inferSessionMinutes } from "@/domain/schedule/sessionLength";
-import { isWorkerAvailable } from "@/domain/schedule/availability";
+import { isWorkerAvailable } from "@/domain/availability/availability";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { mergeAnnualUsageContext } from "@/domain/schedule/monthlyUsage";
-import { weekKey } from "@/domain/coach/coachAutoRoster";
+import { weekKey } from "@/domain/shared/dateHelpers";
+import { WEEKLY_WORK_LIMIT_MINUTES } from "@/domain/schedule/weeklyLimit";
 import {
   computeVouchers,
   costInVoucher,
@@ -45,12 +46,11 @@ import type {
   SkipReason,
   SkippedItem,
   WeeklyWarning,
-} from "@/domain/schedule/autoRosterTypes";
+} from "@/domain/roster/autoRosterTypes";
 import type { SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import type { Client, Schedule, WorkerAxisShift } from "@/types";
 
 const DEFAULT_SAFETY_RATIO = 0.02;
-const DEFAULT_WEEKLY_LIMIT_MINUTES = 52 * 60;
 const DEFAULT_STAGE2_THRESHOLD_HOURS = 4;
 const ROUNDING_EPSILON = 0.01;
 
@@ -179,7 +179,7 @@ function runStage(args: RunArgs): AutoRosterStage {
   const { input, patternOnly, allowSubstitute } = args;
   const options = input.options ?? {};
   const safetyRatio = options.budgetSafetyRatio ?? DEFAULT_SAFETY_RATIO;
-  const weeklyLimitMinutes = options.weeklyLimitMinutes ?? DEFAULT_WEEKLY_LIMIT_MINUTES;
+  const weeklyLimitMinutes = options.weeklyLimitMinutes ?? WEEKLY_WORK_LIMIT_MINUTES;
 
   const clientsById = new Map(input.clients.map((client) => [client.id, client]));
   const workersById = new Map(input.workers.map((worker) => [worker.id, worker]));

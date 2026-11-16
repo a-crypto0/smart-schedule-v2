@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AutoRosterInput } from "@/domain/schedule/autoRosterTypes";
-import type { RosterInstruction, RosterInstructionResult } from "@/domain/schedule/rosterInstruction";
+import type { AutoRosterInput } from "@/domain/roster/autoRosterTypes";
+import type { RosterInstruction, RosterInstructionResult } from "@/domain/roster/rosterInstruction";
 import type { Client, Schedule, Worker } from "@/types";
 
 const mocks = vi.hoisted(() => ({ configured: vi.fn(), parse: vi.fn(), build: vi.fn() }));
 vi.mock("@/services/ai-roster.service", () => ({ fetchRosterAiConfigured: mocks.configured, parseRosterInstruction: mocks.parse }));
-vi.mock("@/domain/schedule/aiRosterAdjustment", () => ({ buildAiRosterAdjustmentPlan: mocks.build }));
+vi.mock("@/domain/roster/aiRosterAdjustment", () => ({ buildAiRosterAdjustmentPlan: mocks.build }));
 import { AiRosterRequestBox } from "./AiRosterRequestBox";
 
 const instruction: RosterInstruction = { clientId: "c1", workerId: "w1", service: "돌봄코치", dates: [{ kind: "everyWeekday", weekday: 3 }], action: "extend", startTime: null, endTime: null, extraMinutes: 60, sourceText: "수요일 1시간 늘려줘" };

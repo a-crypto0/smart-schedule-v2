@@ -5,8 +5,8 @@ import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { assertAiConfigured, generateStructuredJson, isAiConfigured } from "@/server/ai/geminiClient";
 import { auditLogExpireAt } from "@/domain/audit/auditLog.types";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
-import { MAX_ROSTER_INPUT_LENGTH, ROSTER_TOOL_SCHEMA, validateRosterInstructionResult, type RosterInstructionInput } from "@/domain/schedule/rosterInstruction";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { MAX_ROSTER_INPUT_LENGTH, ROSTER_TOOL_SCHEMA, validateRosterInstructionResult, type RosterInstructionInput } from "@/domain/roster/rosterInstruction";
 
 export const runtime = "nodejs";
 const INVALID = "invalid-ai-roster-input";

@@ -11,7 +11,7 @@ import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { hasRole, isCenterViewer, readsOwnSchedulesOnly } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
-import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
+import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
 import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift, WorkerMonthSummary } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";

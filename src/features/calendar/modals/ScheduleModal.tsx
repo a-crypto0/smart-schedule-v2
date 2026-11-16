@@ -35,6 +35,7 @@ import {
   type ScheduleFormErrors,
   type ScheduleFormState,
 } from "@/features/calendar/modals/ScheduleForm";
+import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
 
 interface Props {
   state: ScheduleModalState;
@@ -207,7 +208,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
 
     // 돌봄코치 연간 한도 체크 (하드 리밋)
     if (form.service === "돌봄코치") {
-      const annualLimit = client.돌봄코치AnnualLimit ?? 240;
+      const annualLimit = client.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
       const annualSchedules = await api.fetchCareCoachAnnualSchedules(
         new Date(form.date).getFullYear(),
         form.clientId,

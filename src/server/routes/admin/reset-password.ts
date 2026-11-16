@@ -9,7 +9,7 @@ import { canStaffManageWorkerAccount } from "@/domain/access/roles";
 import { FieldValue } from "@/server/firebase/firestore";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import type { UserRole } from "@/types";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 
 export const runtime = "nodejs";
 

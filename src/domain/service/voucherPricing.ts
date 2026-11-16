@@ -1,4 +1,4 @@
-// src/domain/voucher/voucherPricing.ts
+// src/domain/service/voucherPricing.ts
 // 장기요양 단가 조회 — 바우처 계산(voucherAutoFill)과 현황 패널이 공유한다.
 //
 // 예전에는 같은 규칙이 두 벌이었다(voucherAutoFill의 주석이 "SummaryPanel.lookupUnitPrice와

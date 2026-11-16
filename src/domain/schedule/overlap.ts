@@ -1,6 +1,8 @@
 // src/domain/schedule/overlap.ts
 // Pure functions — no Firebase dependency
 import { allowsConcurrentClients, allowsPairSupport, isLtcVisitService } from "@/domain/service/serviceRegistry";
+import { toMinutes } from "@/domain/schedule/timeMath";
+import type { Schedule } from "@/types";
 
 export interface TimeSlot {
   date?: string;       // "YYYY-MM-DD"; needed for overnight cross-date checks
@@ -14,9 +16,18 @@ export interface TimeSlot {
   pairSupport?: boolean; // 2인 동시 지원(예외) 표시 — 대상자 축 검사에서만 쓴다
 }
 
-function toMinutes(t: string): number {
-  const [h, m] = t.split(":").map(Number);
-  return h * 60 + m;
+/** 저장된(또는 예정된) 근무를 겹침 검사용 슬롯으로. 패턴 적용·자동 배치가 같은 변환을 쓴다. */
+export function toTimeSlot(schedule: Schedule): TimeSlot {
+  return {
+    date: schedule.date,
+    startTime: schedule.startTime,
+    endTime: schedule.endTime,
+    isOvernightEnd: schedule.isOvernightEnd,
+    workerId: schedule.workerId,
+    clientId: schedule.clientId,
+    service: schedule.service,
+    id: schedule.id,
+  };
 }
 
 function toDateMinutes(date: string): number {

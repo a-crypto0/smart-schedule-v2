@@ -19,8 +19,8 @@ import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { hasAnyRole } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
 import {
-  BY_CLIENTS_MAX_PER_REQUEST,
   chunkClientRequest,
   signalStamp,
   staleClientIds,

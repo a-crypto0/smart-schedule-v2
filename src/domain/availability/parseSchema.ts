@@ -13,7 +13,7 @@
 //
 // 네트워크를 모른다. fixture로 전부 테스트할 수 있다.
 
-import { isValidTimeString, MAX_UNAVAILABLE_BLOCKS_PER_MONTH } from "@/domain/schedule/availability";
+import { isValidTimeString, MAX_UNAVAILABLE_BLOCKS_PER_MONTH } from "@/domain/availability/availability";
 import { toMinutes, MINUTES_PER_DAY } from "@/domain/schedule/timeMath";
 import { isValidDateSpec, resolveDateSpecs, type DateSpec } from "@/domain/availability/relativeDate";
 import type { UnavailableBlock } from "@/types";

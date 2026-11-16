@@ -1,4 +1,4 @@
-// src/domain/schedule/autoRosterConstraints.ts
+// src/domain/roster/autoRosterConstraints.ts
 // 후보 근무 1건이 놓일 수 있는지 판정하는 검사들.
 //
 // ⚠️ 여기서 쓰는 함수는 **근무 저장 경로가 쓰는 것과 같아야 한다**. 자동 배치가 자기만의
@@ -9,7 +9,7 @@
 // 검사를 배열로 두는 이유: 나중에 매칭 제약(성별·자격)·이동 시간 같은 축을 얹을 때
 // 이 파일에 함수 하나만 추가하면 되게 하려는 것이다.
 
-import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
+import { checkClientOverlap, checkWorkerOverlap, toTimeSlot, type TimeSlot } from "@/domain/schedule/overlap";
 import {
   calcWork,
   getDailyLimitHours,
@@ -21,11 +21,12 @@ import {
   checkSoftDailyLimit,
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
-import { isClientAvailable, isWorkerAvailable } from "@/domain/schedule/availability";
+import { isClientAvailable, isWorkerAvailable } from "@/domain/availability/availability";
 import { calcCareCoachUsedHoursForYear } from "@/domain/schedule/scheduleMutation";
-import { weekKey } from "@/domain/coach/coachAutoRoster";
-import type { SkipReason } from "@/domain/schedule/autoRosterTypes";
+import { weekKey } from "@/domain/shared/dateHelpers";
+import type { SkipReason } from "@/domain/roster/autoRosterTypes";
 import type { Client, MonthAvailability, Schedule, WeeklyWindows, WorkerAxisShift } from "@/types";
+import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
 
 /** 판정 대상 후보 — 아직 문서가 아닌 "놓아 볼 자리". */
 export interface Candidate {
@@ -51,19 +52,6 @@ export interface ConstraintContext {
   /** 돌봄코치 연간 한도 검증용 그 해 근무. */
   careCoachAnnual: Schedule[];
   weeklyLimitMinutes: number;
-}
-
-export function toTimeSlot(schedule: Schedule): TimeSlot {
-  return {
-    date: schedule.date,
-    startTime: schedule.startTime,
-    endTime: schedule.endTime,
-    isOvernightEnd: schedule.isOvernightEnd ?? false,
-    workerId: schedule.workerId,
-    clientId: schedule.clientId,
-    service: schedule.service,
-    id: schedule.id,
-  };
 }
 
 /**
@@ -205,7 +193,7 @@ export function checkCandidate(
 
   // ⑥ 돌봄코치 연간 — 한도 미설정 대상자도 서버가 240h로 막으므로 배정과 별개로 검사한다.
   if (candidate.service === "돌봄코치") {
-    const annualLimit = client?.돌봄코치AnnualLimit ?? 240;
+    const annualLimit = client?.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
     const year = candidate.date.slice(0, 4);
     const used = calcCareCoachUsedHoursForYear(candidate.clientId, year, context.careCoachAnnual);
     if (used + calc.effectiveHours > annualLimit) {

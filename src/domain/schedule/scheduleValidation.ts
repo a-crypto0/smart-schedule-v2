@@ -6,9 +6,9 @@ import { SERVICES } from "@/constants";
 import {
   isConsistentTimeRange,
   isValidDateString,
-  isValidFirestoreDocumentId,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Schedule, ScheduleWriteInput } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";

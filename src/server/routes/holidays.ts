@@ -10,6 +10,8 @@ import { isValidDateString } from "@/domain/schedule/scheduleMutation";
 import type { Holiday } from "@/types";
 import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
+import { parseIdBatch } from "@/server/http/requestParams";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 export const runtime = "nodejs";
 
@@ -176,7 +178,7 @@ export async function POST(request: NextRequest) {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const rawItems = Array.isArray(body.items) ? body.items : [];
-    if (rawItems.length === 0 || rawItems.length > 200) throw new Error("invalid-holiday-batch");
+    if (rawItems.length === 0 || rawItems.length > MAX_WRITE_BATCH_ITEMS) throw new Error("invalid-holiday-batch");
     // 같은 날짜가 두 번 오면 뒤의 것이 이긴다 — 종전 batch.set을 차례로 쓴 결과와 같다.
     const byDate = new Map<string, HolidayInput>();
     for (const raw of rawItems) {
@@ -225,11 +227,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
-    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
-    const ids = rawIds.filter((id): id is string => typeof id === "string");
-    if (ids.length !== rawIds.length || ids.length === 0 || ids.length > 200 || ids.some((id) => !isValidDateString(id))) {
-      throw new Error("invalid-holiday-batch");
-    }
+    const ids = parseIdBatch(body, "invalid-holiday-batch", isValidDateString);
 
     const db = getAdminDb();
     const now = new Date().toISOString();

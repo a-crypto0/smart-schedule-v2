@@ -2,6 +2,7 @@
 // 매트릭스(표) 뷰 데이터 빌더 — 행=사람(지원인력 또는 대상자), 열=날짜.
 // 엑셀 근무표의 "한 사람의 한 달을 한 줄로" 보기를 재현한다.
 import type { Schedule } from "@/types";
+import { daysInMonth } from "@/domain/shared/dateHelpers";
 
 export type MatrixAxis = "worker" | "client";
 
@@ -23,7 +24,7 @@ export interface ScheduleMatrix {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function getMonthDates(year: number, month: number): string[] {
-  const last = new Date(year, month, 0).getDate();
+  const last = daysInMonth(year, month);
   const prefix = `${year}-${pad(month)}-`;
   return Array.from({ length: last }, (_, i) => `${prefix}${pad(i + 1)}`);
 }

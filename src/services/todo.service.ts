@@ -11,14 +11,8 @@ import { hasAnyRole, isCoachOnlyUser, readsAsWorkerOnly } from "@/domain/access/
 import type { AppUser, Todo } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
-
-const IN_QUERY_CHUNK_SIZE = 10;
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-  return chunks;
-}
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 
 function sortTodos(todos: Todo[]): Todo[] {
   return [...todos].sort((a, b) => {
@@ -99,7 +93,7 @@ function subscribeTodosForClients(
   }
 
   const state = new Map<number, Todo[]>();
-  const unsubs = chunk(clientIds, IN_QUERY_CHUNK_SIZE).map((ids, index) => {
+  const unsubs = chunkForInQuery(clientIds).map((ids, index) => {
     const q = query(
       collection(db, COLLECTIONS.TODOS),
       where("clientId", "in", ids),
@@ -189,14 +183,14 @@ export async function deleteTodo(id: string): Promise<void> {
 export async function deleteTodosBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += 200) {
+  for (let i = 0; i < ids.length; i += MAX_WRITE_BATCH_ITEMS) {
     const response = await fetch("/api/todos", {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
+      body: JSON.stringify({ ids: ids.slice(i, i + MAX_WRITE_BATCH_ITEMS) }),
     });
     if (!response.ok) {
       const error = await response.json();

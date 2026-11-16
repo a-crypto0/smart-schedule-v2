@@ -1,4 +1,4 @@
-// src/domain/shared/csv/accounts.ts
+// src/domain/access/accountCsv.ts
 // 계정 CSV — 이름·아이디·비밀번호·역할.
 import { ALL_ROLES, normalizeRoles } from "@/domain/access/roles";
 import type { UserRole } from "@/types";

@@ -1,5 +1,5 @@
 import { isValidDateSpec, type DateSpec } from "@/domain/availability/relativeDate";
-import { isValidTimeString } from "@/domain/schedule/availability";
+import { isValidTimeString } from "@/domain/availability/availability";
 import { toMinutes } from "@/domain/schedule/timeMath";
 import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 

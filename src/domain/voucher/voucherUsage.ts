@@ -16,7 +16,7 @@ import {
 } from "@/domain/client/clientLimits";
 import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
-import { isLtcRateService, lookupUnitPrice } from "@/domain/voucher/voucherPricing";
+import { isLtcRateService, lookupUnitPrice } from "@/domain/service/voucherPricing";
 import { voucherKindOfService } from "@/domain/service/serviceRegistry";
 import type { Client, Schedule, UnitPrice } from "@/types";
 

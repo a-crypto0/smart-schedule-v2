@@ -24,7 +24,7 @@ import {
   PARSE_TOOL_SCHEMA,
   validateParseResult,
 } from "@/domain/availability/parseSchema";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 
 export const runtime = "nodejs";
 

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildAiRosterAdjustmentPlan } from "./aiRosterAdjustment";
 import type { RosterInstruction } from "./rosterInstruction";
 import type { AutoRosterInput } from "./autoRosterTypes";
-import { validateScheduleInput } from "./scheduleValidation";
-import { monthlyUsageToSchedules } from "./monthlyUsage";
+import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
+import { monthlyUsageToSchedules } from "@/domain/schedule/monthlyUsage";
 import type { Schedule } from "@/types";
 
 function shift(over: Partial<Schedule> = {}): Schedule {

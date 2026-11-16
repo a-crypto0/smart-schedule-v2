@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { buildTodoAuditLog } from "@/domain/audit/auditLog";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Todo } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 

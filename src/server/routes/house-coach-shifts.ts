@@ -9,16 +9,17 @@ import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import { hasRole } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
-import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { shiftDate, occupiedDates, weekKey } from "@/domain/shared/dateHelpers";
 import {
   validateShiftInput,
   dayTypeOf,
-  MAX_HOUSE_COACH_SHIFT_BATCH,
   type HouseCoachShiftInput,
 } from "@/domain/coach/houseCoachValidation";
-import { assertCoachWeeklyHourLimit, weekKey } from "@/domain/coach/coachAutoRoster";
+import { assertCoachWeeklyHourLimit } from "@/domain/coach/coachAutoRoster";
 import type { HouseCoachShift } from "@/types";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { parseIdBatch } from "@/server/http/requestParams";
 
 export const runtime = "nodejs";
 
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
     // 보낸다(A2-003). 삭제를 따로 보내면 뒤의 저장이 주 52시간 등으로 거부됐을 때 삭제만 남아 근무표에
     // 빈칸이 생긴다. 지울 근무는 같은 날 연차 표시와 충돌하므로 저장 검사 전에 계획에서 뺀다.
     const deleteIds = readDeleteIds(body.deleteIds);
-    if (rawItems.length === 0 || rawItems.length + deleteIds.length > MAX_HOUSE_COACH_SHIFT_BATCH) {
+    if (rawItems.length === 0 || rawItems.length + deleteIds.length > MAX_WRITE_BATCH_ITEMS) {
       throw new Error("invalid-house-coach-shift-batch");
     }
     const items: HouseCoachShiftInput[] = rawItems.map(validateShiftInput);
@@ -272,11 +273,7 @@ export async function DELETE(request: NextRequest) {
     // 주거코치 근무표는 관리자 전용이다(사회복지사·지원인력은 조회만).
     const editor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
-    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
-    const ids = rawIds.filter((id): id is string => typeof id === "string");
-    if (ids.length !== rawIds.length || ids.length === 0 || ids.length > 200 || ids.some((id) => !isValidFirestoreDocumentId(id))) {
-      throw new Error("invalid-house-coach-shift-batch");
-    }
+    const ids = parseIdBatch(body, "invalid-house-coach-shift-batch", isValidFirestoreDocumentId);
     const db = getAdminDb();
     const now = new Date().toISOString();
     await consumeMutationRateLimit(db, editor.uid, now);

@@ -14,6 +14,7 @@ import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { AppUser, Schedule, Todo, HouseCoachShift, Client } from "@/types";
+import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
 
 export type ActiveDrag =
   | { type: "schedule"; item: Schedule }
@@ -133,7 +134,7 @@ export function useCalendarDrag(params: {
         if (copy && item.service === "돌봄코치") {
           const client = clients.find((entry) => entry.id === item.clientId);
           if (client) {
-            const annualLimit = client.돌봄코치AnnualLimit ?? 240;
+            const annualLimit = client.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
             const annualSchedules = await api.fetchCareCoachAnnualSchedules(year, item.clientId);
             const { remainingAnnual } = calcCareCoachAnnualStats(
               item.clientId,

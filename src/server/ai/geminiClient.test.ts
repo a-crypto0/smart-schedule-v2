@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertAiConfigured, generateStructuredJson, isAiConfigured, PARSE_MODEL } from "./geminiClient";
-import { ROSTER_TOOL_SCHEMA } from "@/domain/schedule/rosterInstruction";
+import { ROSTER_TOOL_SCHEMA } from "@/domain/roster/rosterInstruction";
 
 const input = {
   system: "구조화된 결과만 반환한다", text: "수요일 근무를 늘려줘",

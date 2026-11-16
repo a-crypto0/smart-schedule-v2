@@ -10,7 +10,7 @@
 //     남겨두면 예전 한도가 계속 적용된다.
 //  ② 활동지원 월 한도는 직접 입력이 아니라 **복지부+서울시+지역구 합계**로 정해진다.
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
-import { findWeeklyWindowIssues } from "@/domain/schedule/availability";
+import { findWeeklyWindowIssues } from "@/domain/availability/availability";
 import type { Client, WeeklyWindows } from "@/types";
 
 export interface ClientEditorFormValues {

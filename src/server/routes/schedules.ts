@@ -51,10 +51,10 @@ import {
   assertScheduleTransactionWrites,
   getScheduleMutationErrorStatus,
   isSchedulableClient,
-  isValidFirestoreDocumentId,
   resolveCareCoachAnnualLimit,
   scheduleAttributedYears,
 } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 

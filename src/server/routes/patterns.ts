@@ -8,12 +8,14 @@ import { buildPatternAuditLog } from "@/domain/audit/auditLog";
 import { hasRole } from "@/domain/access/roles";
 import {
   isConsistentTimeRange,
-  isValidFirestoreDocumentId,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Pattern } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
 import { isPatternHolidayPolicy, resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
+import { parseIdBatch } from "@/server/http/requestParams";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 export const runtime = "nodejs";
 
@@ -108,7 +110,7 @@ export async function POST(request: NextRequest) {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const rawItems = Array.isArray(body.items) ? body.items : [];
-    if (rawItems.length === 0 || rawItems.length > 200) throw new Error("invalid-pattern-batch");
+    if (rawItems.length === 0 || rawItems.length > MAX_WRITE_BATCH_ITEMS) throw new Error("invalid-pattern-batch");
     const items: PatternInput[] = rawItems.map(validatePatternInput);
     const db = getAdminDb();
     const now = new Date().toISOString();
@@ -176,11 +178,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
-    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
-    const ids = rawIds.filter((id): id is string => typeof id === "string");
-    if (ids.length !== rawIds.length || ids.length === 0 || ids.length > 200 || ids.some((id) => !isValidFirestoreDocumentId(id))) {
-      throw new Error("invalid-pattern-batch");
-    }
+    const ids = parseIdBatch(body, "invalid-pattern-batch", isValidFirestoreDocumentId);
     const db = getAdminDb();
     const now = new Date().toISOString();
 

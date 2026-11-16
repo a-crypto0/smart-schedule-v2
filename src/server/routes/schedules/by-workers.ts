@@ -21,9 +21,10 @@ import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { getOrComputeWorkerMonthSchedules } from "@/server/cache/reportCache";
 import { knownWorkerIds } from "@/server/directory/knownWorkerIds";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
-import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
-import { isValidEntityId } from "@/domain/schedule/scheduleMutation";
+import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
+import { isValidEntityId } from "@/domain/shared/documentId";
 import type { Schedule, WorkerAxisShift } from "@/types";
+import { parsePeriod } from "@/server/http/requestParams";
 
 export const runtime = "nodejs";
 
@@ -38,18 +39,6 @@ function toWorkerAxisShift(schedule: Schedule): WorkerAxisShift {
     service: schedule.service,
     hours: schedule.hours ?? 0,
   };
-}
-
-function parsePeriod(searchParams: URLSearchParams): { year: number; month: number } {
-  const year = Number(searchParams.get("year"));
-  const month = Number(searchParams.get("month"));
-  if (
-    !Number.isInteger(year) || year < 2020 || year > 2100 ||
-    !Number.isInteger(month) || month < 1 || month > 12
-  ) {
-    throw new Error("invalid-report-params");
-  }
-  return { year, month };
 }
 
 function parseWorkerIds(searchParams: URLSearchParams): string[] {

@@ -10,6 +10,7 @@ import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import type { HouseCoachConfig, HouseCoachShift } from "@/types";
 import { getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 const HOUSE_COACH_CONFIG_DOC = "houseCoachConfig";
 
@@ -119,14 +120,14 @@ export async function saveHouseCoachShiftsBatch(
 export async function deleteHouseCoachShiftsBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += 200) {
+  for (let i = 0; i < ids.length; i += MAX_WRITE_BATCH_ITEMS) {
     const response = await fetch("/api/house-coach-shifts", {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
+      body: JSON.stringify({ ids: ids.slice(i, i + MAX_WRITE_BATCH_ITEMS) }),
     });
     if (!response.ok) {
       const error = await response.json();

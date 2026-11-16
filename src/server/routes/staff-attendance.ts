@@ -5,9 +5,12 @@ import { type DocumentData, type Transaction } from "@/server/firebase/firestore
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildStaffAttendanceAuditLog, buildStaffLeaveEntitlementAuditLog } from "@/domain/audit/auditLog";
 import { hasAnyRole } from "@/domain/access/roles";
-import { isValidDateString, isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { isValidDateString } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { StaffAttendance, StaffAttendanceType } from "@/types";
 import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
+import { parseIdBatch } from "@/server/http/requestParams";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 export const runtime = "nodejs";
 
@@ -67,7 +70,7 @@ export async function POST(request: NextRequest) {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const rawItems = Array.isArray(body.items) ? body.items : [];
-    if (rawItems.length === 0 || rawItems.length > 200) throw new Error("invalid-staff-attendance-batch");
+    if (rawItems.length === 0 || rawItems.length > MAX_WRITE_BATCH_ITEMS) throw new Error("invalid-staff-attendance-batch");
     const items: StaffAttendanceInput[] = rawItems.map(validateStaffAttendanceInput);
     const db = getAdminDb();
     const now = new Date().toISOString();
@@ -164,11 +167,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
-    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
-    const ids = rawIds.filter((id): id is string => typeof id === "string");
-    if (ids.length !== rawIds.length || ids.length === 0 || ids.length > 200 || ids.some((id) => !isValidFirestoreDocumentId(id))) {
-      throw new Error("invalid-staff-attendance-batch");
-    }
+    const ids = parseIdBatch(body, "invalid-staff-attendance-batch", isValidFirestoreDocumentId);
     const db = getAdminDb();
     const now = new Date().toISOString();
 

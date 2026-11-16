@@ -1,4 +1,4 @@
-// src/features/dashboard/useFirestoreUsage.ts
+// src/features/settings/hooks/useFirestoreUsage.ts
 // "오늘 읽기량" 카드(관리 › 시스템 › 데이터 `/settings/data`)의 조회 상태.
 //
 // ⚠️ 창 포커스·탭 복귀마다 다시 부르지 않는다 — 이번 한도 초과 조사에서 그런 재요청이

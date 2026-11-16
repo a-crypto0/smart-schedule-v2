@@ -1,9 +1,9 @@
-// src/domain/schedule/autoRosterPlan.test.ts
+// src/domain/roster/autoRosterPlan.test.ts
 // 자동 배치의 계약을 고정한다. 이 엔진이 사람 대신 근무를 만들므로, "규칙을 어기지 않는다"를
 // 테스트로 못 박지 않으면 잘못된 근무표가 대량으로 생긴다.
 import { describe, expect, it } from "vitest";
-import { buildAutoRosterPlan } from "@/domain/schedule/autoRosterPlan";
-import type { AutoRosterInput } from "@/domain/schedule/autoRosterTypes";
+import { buildAutoRosterPlan } from "@/domain/roster/autoRosterPlan";
+import type { AutoRosterInput } from "@/domain/roster/autoRosterTypes";
 import type { Client, Pattern, Schedule, Worker } from "@/types";
 
 // 2026년 9월: 1일 화요일. 월요일은 7·14·21·28일.

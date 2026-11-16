@@ -1,4 +1,4 @@
-// src/domain/schedule/autoRosterTypes.ts
+// src/domain/roster/autoRosterTypes.ts
 // 자동 배치의 입출력 계약. 계산은 autoRosterPlan, 제약은 autoRosterConstraints에 있다.
 //
 // 설계에서 가장 중요한 결정: 만들지 **못한** 것도 이유와 함께 돌려준다(`skipped`).

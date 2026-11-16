@@ -16,6 +16,7 @@ import type {
 } from "@/types";
 import { resolveRate, type RateSheetValues } from "@/domain/payroll/rateSheet";
 import { roundHours as roundHoursFromHours } from "@/domain/payroll/rateSheet";
+import { toMinutes } from "@/domain/schedule/timeMath";
 
 /** 주휴수당 인정 시간 상한 (월 소정근로 174h = 주 40h 환산) */
 export const COACH_WEEKLY_REST_CAP_HOURS = 174;
@@ -43,11 +44,6 @@ export interface CoachShiftHours {
 const ZERO_HOURS: CoachShiftHours = {
   rawMinutes: 0, breakMinutes: 0, workMinutes: 0, overtimeMinutes: 0, nightMinutes: 0, holidayMinutes: 0,
 };
-
-function toMinutes(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
 
 function overlap(aStart: number, aEnd: number, bStart: number, bEnd: number): number {
   return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));

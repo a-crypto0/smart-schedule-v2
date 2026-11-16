@@ -8,10 +8,22 @@
 | 단계 | 상태 | 비고 |
 | --- | --- | --- |
 | 1단계 — P0 버그 수정 | ✅ 완료 | 커밋 6건. staff 저장 차단·가산 계산 3건·배치 상한 2건·시나리오 권한·화면 5건 |
-| 2단계 — 안전망 | ✅ 완료 | CI 신설, 테스트 설정 분리, 훅 테스트 환경, 경계 규칙 6종 |
-| 3단계 — 저위험 모듈 분해 | ✅ 완료 | 커밋 4건. timeMath 추출, csv-parser 743줄 → 6모듈, auditLog 775줄 분리·봉투 공통화, 잔여 중복 정리 |
-| 4단계 — 핵심 계산·화면 분해 | ✅ 완료 | 커밋 5건. 현황 규칙·대상자 한도 규칙 domain화(+테스트 29), schedules 트랜잭션 조각화, UnifiedCalendar 997→641 |
-| 5단계 — 문서 단일 원천 | ✅ 완료 | CLAUDE.md 441→현재기준만(+changelog 분리), module-index 실측 갱신, 구동흐름도 재작성, 모듈 명세 3건 |
+| 2단계 — 안전망 | ✅ 완료 | CI 신설, 테스트 설정 분리, 훅 테스트 환경, 경계 규칙 6종 → 2026-11 2-8에서 레이어 허용표·domain 층·슬라이스 방향·패키지 정책으로 넓힘(구조 테스트 `it` 15개 + 문서 경로 2개) |
+| 3단계 — 저위험 모듈 분해 | 🔶 부분 이행 | 커밋 4건. timeMath 추출, csv-parser 743줄 → 6모듈, auditLog 775줄 분리·봉투 공통화, 잔여 중복 정리. 남은 것은 아래 "3·4단계 남은 항목" |
+| 4단계 — 핵심 계산·화면 분해 | 🔶 부분 이행(완료 조건 미충족) | 커밋 5건. 현황 규칙·대상자 한도 규칙 domain화(+테스트 29), schedules 트랜잭션 조각화, UnifiedCalendar 997→641(이후 624). 완료 조건 `UnifiedCalendar` ≤ 450줄·POST ≤ 200줄은 아직이다 |
+| 5단계 — 문서 단일 원천 | ✅ 완료 | CLAUDE.md 441→현재기준만(+changelog 분리), module-index 실측 갱신, 구동흐름도 재작성, 모듈 명세 3건. 완료 조건의 문서 경로 자동 검사는 2026-11 2-8에서 `src/architecture/document-paths.test.ts`로 생겼다 |
+
+**3·4단계 남은 항목**(종합 분석 B1 §6.1, 2026-11 재측정). 이어서 할 순서는 `docs/종합분석-2026-10-28/B1-모듈화.md` §8 2·3단계다.
+
+| 항목 | 상태 | 이어받는 곳 |
+| --- | --- | --- |
+| `useCsvImport<T>`(CSV 접힘 블록 3곳) | 미이행 | B1 2-E(A6-074) |
+| services의 날짜 헬퍼(`previousDate`·`nextDate`) 복제 | 미이행 | B1 2-A(A4-019) |
+| `@types/react` ^18 vs react ^19 | 미이행 | — |
+| `UnifiedCalendar.tsx` ≤ 450줄(현재 624, 래칫 625) | 미이행 | B1 3-D(A5-051) |
+| `schedules.ts` POST ≤ 200줄(현재 약 323) | 미이행 | B1 3-A·3-B |
+| `useScheduleEditor`(ScheduleModal 분해)·`useClientEditorForm`·`buildClientUpdate` | 미이행 | B1 3-C·2-E |
+| `useHouseCoachRoster`·`RosterGrid`(HouseCoachRosterPanel 분해)·`auditActions` | 미이행 | B1 3-E |
 
 > 아래 본문은 최초 계획 그대로다(변경 이력은 커밋과 `docs/errors.md`에 있다).
 > 2단계에서 계획과 다르게 처리한 것: `npm test`를 `vitest run`으로 바꾸되
@@ -541,6 +553,20 @@ LLM 4원칙 ③에 따라 **요청 범위 밖의 죽은 코드는 삭제하지 �
 - 미사용 의존성 `clsx`
 
 ## 부록 C — 후속 과제 (이번 범위 밖)
+
+진행(2026-11 재측정): 완료 2(2·5번) · 미착수 5.
+
+| # | 항목 | 상태 |
+| ---: | --- | --- |
+| 1 | `MatrixView` 가상화 | 미착수 |
+| 2 | 마이그레이션 `tsx` 러너 | ✅ 완료 — `tsx scripts/migrate-*.ts`가 `domain`을 직접 import한다 |
+| 3 | 공휴일 변경 시 `bonusHours` 재계산 경로 | 미착수(절차는 문서화) |
+| 4 | `HelpTip`·`InfoTip` 통합 | 미착수 |
+| 5 | 내비게이션 이중 정의 | ✅ 해소(2026-11 2-8) — 모바일 하단 탭도 `features/app-shell/navigation.ts`의 `buildBottomTabs`가 왼쪽 메뉴 정의에서 만든다 |
+| 6 | `Modal` 포커스 트랩·스크롤 잠금 | 미착수 |
+| 7 | 실행 취소 스택 동시 편집 덮어쓰기 | 미착수(설계상 한계로 문서화) |
+
+아래는 처음 적은 그대로다.
 
 - `MatrixView` 가상화 (130행 × 31열 = 4,030셀)
 - 마이그레이션 스크립트를 `tsx` 러너로 전환해 `domain` 직접 import (§3.1 미러 해소)

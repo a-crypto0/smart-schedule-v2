@@ -18,6 +18,7 @@ import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesByDateRangeForUs
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Schedule, Client } from "@/types";
+import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
 
 interface Props {
   year: number;   // 대상(이번) 달
@@ -199,7 +200,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         }
         if (source.service === "돌봄코치") {
           const client = clients.find((c) => c.id === source.clientId);
-          const annualLimit = client?.돌봄코치AnnualLimit ?? 240;
+          const annualLimit = client?.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
           const usedHours = annualPool
             .filter((s) => s.clientId === source.clientId && s.date.startsWith(`${year}-`))
             .reduce((sum, s) => sum + (s.hours ?? 0), 0);

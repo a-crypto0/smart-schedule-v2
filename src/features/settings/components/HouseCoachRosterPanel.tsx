@@ -29,7 +29,7 @@ import type {
   HouseCoachShift, HouseCoachShiftPreset, Worker,
 } from "@/types";
 import toast from "react-hot-toast";
-import { pad2 } from "@/domain/shared/dateHelpers";
+import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -78,11 +78,11 @@ export function HouseCoachRosterPanel() {
 
   const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
   const presets = useMemo(() => config?.presets ?? [], [config]);
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const days = useMemo(() => Array.from({ length: daysInMonth }, (_, i) => {
+  const dayCount = daysInMonth(year, month);
+  const days = useMemo(() => Array.from({ length: dayCount }, (_, i) => {
     const date = `${year}-${pad2(month)}-${pad2(i + 1)}`;
     return { day: i + 1, date, weekday: new Date(year, month - 1, i + 1).getDay() };
-  }), [year, month, daysInMonth]);
+  }), [year, month, dayCount]);
 
   const shiftsByCell = useMemo(() => {
     const map = new Map<string, HouseCoachShift[]>();
@@ -273,7 +273,7 @@ export function HouseCoachRosterPanel() {
           <tbody>
             {coaches.length === 0 ? (
               <tr>
-                <td colSpan={daysInMonth + 2} className="p-6 text-center text-sm text-muted-foreground">
+                <td colSpan={dayCount + 2} className="p-6 text-center text-sm text-muted-foreground">
                   활성 주거코치 계정이 없습니다.
                 </td>
               </tr>

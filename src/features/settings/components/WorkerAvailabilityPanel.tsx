@@ -21,9 +21,9 @@ import {
   saveWeeklyAvailability,
   unsetWeeklyAvailability,
 } from "@/services/worker-availability.service";
-import { findWeeklyWindowIssues, type WeeklyWindowIssue } from "@/domain/schedule/availability";
+import { findWeeklyWindowIssues, type WeeklyWindowIssue } from "@/domain/availability/availability";
 import { hasRole } from "@/domain/access/roles";
-import { pad2 } from "@/domain/shared/dateHelpers";
+import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 import type { UnavailableBlock, WeeklyWindows, Worker } from "@/types";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
@@ -61,7 +61,7 @@ function monthKeyOf(year: number, month: number): string {
 /** 그 달 1일이 무슨 요일인지에 맞춰 앞을 빈칸으로 채운 날짜 격자. */
 function buildMonthGrid(year: number, month: number): Array<string | null> {
   const firstDow = new Date(year, month - 1, 1).getDay();
-  const dayCount = new Date(year, month, 0).getDate();
+  const dayCount = daysInMonth(year, month);
   const cells: Array<string | null> = Array.from({ length: firstDow }, () => null);
   for (let day = 1; day <= dayCount; day += 1) {
     cells.push(`${year}-${pad2(month)}-${pad2(day)}`);

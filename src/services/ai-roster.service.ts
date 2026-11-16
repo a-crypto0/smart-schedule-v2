@@ -1,4 +1,4 @@
-import { validateRosterInstructionResult, type RosterInstructionInput, type RosterInstructionResult } from "@/domain/schedule/rosterInstruction";
+import { validateRosterInstructionResult, type RosterInstructionInput, type RosterInstructionResult } from "@/domain/roster/rosterInstruction";
 import { getRequiredIdToken } from "./api-client";
 
 const ENDPOINT = "/api/ai/parse-roster";
