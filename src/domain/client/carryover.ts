@@ -1,8 +1,8 @@
 // src/domain/client/carryover.ts
-// 바우처 이월 및 연간 통계 계산
+// 활동지원(복지부) 바우처 이월 계산. 돌봄코치 연간 통계는 `domain/schedule/careCoachLimit.ts`가 맡는다.
 
 import { getWelfareAllocationAfterExtended } from "@/domain/client/clientLimits";
-import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix, getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
+import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import type { Schedule, Client } from "@/types";
 
 /**
@@ -71,35 +71,4 @@ export function calcActiveSupportCarryover(
 
   }
   return balance;
-}
-
-/**
- * 돌봄코치 연간 통계
- * annualLimit: 연간 한도 — 이 함수에는 기본값이 없다. 미설정 대상자는 저장 검사(근무 창·끌기)만
- *   `DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS`(240h)를 넘기고, 현황·바우처 채우기는 이 함수를 부르지 않는다.
- * 월 한도 초과 가능, 연간 한도는 하드 리밋
- */
-export function calcCareCoachAnnualStats(
-  clientId: string,
-  annualLimit: number,
-  historicalSchedules: Schedule[],
-  currentMonthSchedules: Schedule[],
-  currentYear: number,
-): { usedSoFar: number; remainingAnnual: number } {
-  // 전달받은 기록에는 전년도 12/31 야간 근무가 포함될 수 있다. 시작일로 먼저
-  // 잘라내면 1/1 이후 구간이 사라지므로, 각 근무의 연도 귀속 시간을 직접 계산한다.
-  const prefix = `${currentYear}-`;
-  const allYearSchedules = [
-    ...historicalSchedules,
-    ...currentMonthSchedules,
-  ];
-
-  // 연말 익일 근무(12/31→1/1)는 자정 기준으로 나눠 당해 연도 귀속분만 합산한다.
-  const usedSoFar = allYearSchedules
-    .filter((s) => s.clientId === clientId && s.service === "돌봄코치")
-    .reduce((sum, s) => sum + getHoursForYearPrefix(s, prefix), 0);
-
-  const remainingAnnual = Math.max(0, annualLimit - usedSoFar);
-
-  return { usedSoFar, remainingAnnual };
 }

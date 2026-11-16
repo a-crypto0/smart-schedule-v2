@@ -14,7 +14,8 @@ import {
   getSeoulHolidayExtraHours,
   isMyeongjeolMonth,
 } from "@/domain/client/clientLimits";
-import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
+import { calcActiveSupportCarryover } from "@/domain/client/carryover";
+import { calcCareCoachAnnualStats } from "@/domain/schedule/careCoachLimit";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { isLtcRateService, lookupUnitPrice } from "@/domain/service/voucherPricing";
 import { voucherKindOfService } from "@/domain/service/serviceRegistry";

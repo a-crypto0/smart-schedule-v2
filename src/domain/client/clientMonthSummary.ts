@@ -13,7 +13,8 @@ import type { Client, Schedule } from "@/types";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { ltcVisitSurchargeFactor } from "@/domain/schedule/workCalculation";
 import { getSeniorHolidayAutoCount, getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
-import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
+import { calcActiveSupportCarryover } from "@/domain/client/carryover";
+import { calcCareCoachAnnualStats } from "@/domain/schedule/careCoachLimit";
 import {
   getDayActivityExtendedDeduction,
   getSeniorSessionLimit,

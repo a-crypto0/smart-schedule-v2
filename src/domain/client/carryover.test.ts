@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
+import { calcActiveSupportCarryover } from "@/domain/client/carryover";
+import { calcCareCoachAnnualStats } from "@/domain/schedule/careCoachLimit";
 import type { Client, Schedule } from "@/types";
 
 const baseClient: Client = {

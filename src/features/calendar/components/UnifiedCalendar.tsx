@@ -185,7 +185,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
 
   // 드래그(근무/할일/주거코치 이동·복사) — useCalendarDrag로 분리(동작 불변).
   const { activeDrag, handleDragStart, handleDragEnd } = useCalendarDrag({
-    user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, year,
+    user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients,
     editorApi: scenarioActive ? scenario.editorApi : undefined,
     scenarioActive,
   });

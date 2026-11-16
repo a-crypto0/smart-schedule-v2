@@ -10,11 +10,10 @@ import { saveTodo } from "@/services/todo.service";
 import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
 import { calcWork, getDailyLimitHours, isDailyLimitHard, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
-import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { AppUser, Schedule, Todo, HouseCoachShift, Client } from "@/types";
-import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
+import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
 
 type ActiveDrag =
   | { type: "schedule"; item: Schedule }
@@ -30,7 +29,6 @@ export function useCalendarDrag(params: {
   copyMode: boolean;
   holidaySet: Set<string>;
   clients: Client[];
-  year: number;
   // 시나리오 편집 시 스냅샷 기반 쓰기로 주입 교체(기본은 실제 서버 경로)
   editorApi?: ScheduleEditorApi;
   // 시나리오 모드에선 근무만 스냅샷으로 이동 — 할일/주거코치 드래그는 실제 데이터라 막는다
@@ -40,7 +38,7 @@ export function useCalendarDrag(params: {
   handleDragStart: (event: DragStartEvent) => void;
   handleDragEnd: (event: DragEndEvent) => Promise<void>;
 } {
-  const { user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, year, editorApi, scenarioActive } = params;
+  const { user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, editorApi, scenarioActive } = params;
   // 검증 조회는 rules 읽기 범위와 같은 스코프를 걸어야 한다. api는 useCallback deps에 들어가므로
   // 반드시 memo로 참조를 고정한다(매 렌더 새 객체면 드래그 핸들러가 통째로 재생성된다).
   const validationScope = useValidationClientScope(user, clients);
@@ -131,19 +129,19 @@ export function useCalendarDrag(params: {
             toast(msg, { icon: "⚠️" });
           }
         }
+        // 돌봄코치 연간 한도는 **복사만** 검사한다 — 복사는 새 근무라 누계가 늘고, 이동은 같은 근무를 옮길 뿐이라
+        // 같은 해 안에서는 누계가 그대로다(해를 넘기는 이동은 서버가 판정한다). 판정은 근무 창·서버와 같은 정본이다.
         if (copy && item.service === "돌봄코치") {
           const client = clients.find((entry) => entry.id === item.clientId);
           if (client) {
-            const annualLimit = client.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
-            const annualSchedules = await api.fetchCareCoachAnnualSchedules(year, item.clientId);
-            const { remainingAnnual } = calcCareCoachAnnualStats(
-              item.clientId,
-              annualLimit,
-              [],
+            const annualLimit = careCoachAnnualLimitOf(client);
+            const annualSchedules = await api.fetchCareCoachAnnualSchedules(Number(targetDate.slice(0, 4)), item.clientId);
+            const overflow = findCareCoachAnnualOverflow(
+              { ...item, date: targetDate, hours: calc.effectiveHours },
               annualSchedules,
-              year,
+              annualLimit,
             );
-            if (remainingAnnual - calc.effectiveHours < 0) {
+            if (overflow) {
               toast.error(`연간 한도 ${annualLimit}h를 초과합니다.`);
               return;
             }
@@ -187,7 +185,7 @@ export function useCalendarDrag(params: {
       // 모달·실행취소 경로가 이미 쓰는 매핑을 공유한다.
       toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다."));
     }
-  }, [user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, year, api, scenarioActive]);
+  }, [user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, api, scenarioActive]);
 
   return { activeDrag, handleDragStart, handleDragEnd };
 }

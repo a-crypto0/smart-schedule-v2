@@ -14,7 +14,6 @@ import {
   matchesDailyLimitScope,
 } from "@/domain/schedule/workCalculation";
 import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
-import { calcCareCoachAnnualStats } from "@/domain/client/carryover";
 import { getSeniorSessionLimit } from "@/domain/client/clientLimits";
 import { suggestWorkers, type WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
@@ -35,7 +34,7 @@ import {
   type ScheduleFormErrors,
   type ScheduleFormState,
 } from "@/features/calendar/modals/ScheduleForm";
-import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
+import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
 
 interface Props {
   state: ScheduleModalState;
@@ -206,22 +205,21 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
       return;
     }
 
-    // 돌봄코치 연간 한도 체크 (하드 리밋)
+    // 돌봄코치 연간 한도 체크 (하드 리밋) — 서버와 같은 판정(연말 야간 근무는 해마다 귀속분만 더한다).
+    // 연간 조회는 시작일의 해 기준(전년 12/31부터)이라 이듬해 몫은 서버가 최종 판정한다.
     if (form.service === "돌봄코치") {
-      const annualLimit = client.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
-      const annualSchedules = await api.fetchCareCoachAnnualSchedules(
-        new Date(form.date).getFullYear(),
-        form.clientId,
-      );
-      const { remainingAnnual } = calcCareCoachAnnualStats(
-        form.clientId,
-        annualLimit,
-        [],
+      const annualLimit = careCoachAnnualLimitOf(client);
+      const annualSchedules = await api.fetchCareCoachAnnualSchedules(Number(form.date.slice(0, 4)), form.clientId);
+      const overflow = findCareCoachAnnualOverflow(
+        {
+          clientId: form.clientId, service: form.service, date: form.date, startTime: form.startTime,
+          endTime: form.endTime, isOvernightEnd: form.isOvernightEnd, hours: calcResult.effectiveHours,
+        },
         annualSchedules.filter((s) => s.id !== state.data?.id),
-        new Date(form.date).getFullYear(),
+        annualLimit,
       );
-      if (remainingAnnual - calcResult.effectiveHours < 0) {
-        setErrors({ form: `연간 한도 ${annualLimit}시간을 초과합니다. (남은 시간 ${remainingAnnual.toFixed(1)}시간)` });
+      if (overflow) {
+        setErrors({ form: `연간 한도 ${annualLimit}시간을 초과합니다. (남은 시간 ${overflow.remainingHours.toFixed(1)}시간)` });
         return;
       }
     }

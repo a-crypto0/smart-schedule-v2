@@ -1,7 +1,6 @@
 import type { Client, Schedule } from "@/types";
-import { getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
+import { scheduleAttributedYears } from "@/domain/schedule/careCoachLimit";
 import { occupiedDates, shiftDate } from "@/domain/shared/dateHelpers";
-import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
 
 // Firestore 트랜잭션 커밋 상한(500 writes)에서 역산한 값.
 // 항목 1건당 schedules.set + auditLogs.set = 2 writes가 기본이고, 여기에 형제 가산
@@ -131,15 +130,6 @@ export function isSchedulableClient(client: Client | undefined): client is Clien
   return client?.isActive === true;
 }
 
-export function resolveCareCoachAnnualLimit(client: { 돌봄코치AnnualLimit?: unknown }): number {
-  const limit = client.돌봄코치AnnualLimit;
-  if (limit === undefined) return DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
-  if (typeof limit !== "number" || !Number.isFinite(limit) || limit < 0) {
-    throw new Error("invalid-client-limit");
-  }
-  return limit;
-}
-
 /**
  * 근무 변경이 직렬화돼야 하는 락 문서 id.
  *
@@ -158,28 +148,4 @@ export function collectScheduleLockIds(
     }
   }
   return [...lockIds];
-}
-
-type CareCoachAnnualSchedule = Pick<
-  Schedule,
-  "clientId" | "service" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "hours"
->;
-
-export function scheduleAttributedYears(
-  schedule: Pick<Schedule, "date" | "isOvernightEnd">,
-): string[] {
-  const years = new Set([schedule.date.slice(0, 4)]);
-  if (schedule.isOvernightEnd) years.add(shiftDate(schedule.date, 1).slice(0, 4));
-  return [...years];
-}
-
-export function calcCareCoachUsedHoursForYear(
-  clientId: string,
-  year: string,
-  schedules: CareCoachAnnualSchedule[],
-): number {
-  const yearPrefix = `${year}-`;
-  return schedules
-    .filter((schedule) => schedule.clientId === clientId && schedule.service === "돌봄코치")
-    .reduce((sum, schedule) => sum + getHoursForYearPrefix(schedule, yearPrefix), 0);
 }

@@ -21,7 +21,7 @@
 | 모듈 | 버전 | 담당(대표 파일) | 상태 |
 | --- | --- | --- | --- |
 | [`domain-roster`](modules/ai-roster-adjustment.md) | 1.0.0 | `domain/roster/*` — **autoRoster{Types,Candidates,Constraints,Plan}**(근무표 자동 생성), **aiRosterAdjustment**·**rosterInstruction**(AI 조정 지시 검증·적용). 바우처·코치·시나리오·가용성 위에 서는 맨 위 층 | 운영 |
-| [`domain-schedule`](modules/scheduling.md) | 1.3.0 | `domain/schedule/*` — timeMath, workCalculation, seniorSessions, typeABonusAllocation, overlap(`toTimeSlot` 포함), **pairSupport**(2인 동시 지원), monthlyAttribution, monthlyUsage, scheduleMutation, scheduleValidation, scheduleFormValidation, **bulkSchedulePlan**, bulkOperationCost, scheduleExport, scheduleErrorMessage, summaryAggregation, workerMonthStats, workerSuggestion, todoFilters, nextShift, vacantWorker, clientMonthSignal, dailyLimitWarning, **sessionLength**, **weeklyLimit**(주 52시간 상수) | 운영 |
+| [`domain-schedule`](modules/scheduling.md) | 1.3.0 | `domain/schedule/*` — timeMath, workCalculation, seniorSessions, typeABonusAllocation, overlap(`toTimeSlot` 포함), **pairSupport**(2인 동시 지원), monthlyAttribution, monthlyUsage, scheduleMutation, scheduleValidation, scheduleFormValidation, **bulkSchedulePlan**, bulkOperationCost, scheduleExport, scheduleErrorMessage, summaryAggregation, workerMonthStats, workerSuggestion, todoFilters, nextShift, vacantWorker, clientMonthSignal, dailyLimitWarning, **sessionLength**, **weeklyLimit**(주 52시간 상수), **careCoachLimit**(돌봄코치 연간 한도 정본 — 기본 240h·귀속 연도·누계·저장 판정) | 운영 |
 | `domain-availability` | 1.1.0 | `domain/availability/*` — **availability**(가용성 판정 — "미설정 ≠ 불가"), relativeDate(표현→날짜), parseSchema(모델 출력 계약·검증) | 운영 |
 | [`domain-client`](modules/client-limits.md) | 1.2.0 | `domain/client/*` — clientLimits, clientLimitFields, dayActivityExtendedDeduction, carryover, clientMutation, clientEditorForm, clientMonthSummary | 운영 |
 | [`domain-payroll`](modules/payroll-reporting.md) | 1.2.0 | `domain/payroll/*` — payroll, payrollCsv, coachPayroll, selfPay, rateSheet, rateTableImport, staffAttendance | 운영 |
@@ -32,7 +32,7 @@
 | `domain-admin` | 1.0.0 | `domain/admin/*` — dataReset(초기화 청크·안전장치), accountConsistency | 운영 |
 | `domain-scenario` | 1.0.0 | `domain/scenario/*` — scenarioCalc(스냅샷 재계산), scenarioDiff, **scenarioPromote**(반영 계획 — 바뀐 것만) | 운영 |
 | `domain-team` | 1.0.0 | `domain/team/teamConfig.ts` — 팀 목록 검증 | 운영 |
-| `domain-service` | 1.1.0 | `domain/service/serviceRegistry.ts` — **서비스 능력표**(휴게 공제·가산 방식·30분 격자·일일 한도·동시 담당·장기요양·바우처·급여). 계산·겹침·바우처·급여가 전부 여기를 본다. `voucherPricing.ts`(장기요양 단가 조회 — client·voucher가 함께 쓴다), `careCoachLimit.ts`(돌봄코치 연간 한도 기본 240h). 다른 domain 디렉터리를 import하지 않는다 | 운영 |
+| `domain-service` | 1.1.0 | `domain/service/serviceRegistry.ts` — **서비스 능력표**(휴게 공제·가산 방식·30분 격자·일일 한도·동시 담당·장기요양·바우처·급여). 계산·겹침·바우처·급여가 전부 여기를 본다. `voucherPricing.ts`(장기요양 단가 조회 — client·voucher가 함께 쓴다). 다른 domain 디렉터리를 import하지 않는다 | 운영 |
 | `domain-shared` | 1.4.0 | `domain/shared/*` — dateHelpers(`weekKey`·`daysInMonth` 포함), apiErrorStatus, inputLimits, inQueryChunk, **batchLimits**(일괄 쓰기 200건·by-clients/by-workers 30명), **documentId**(문서 id 검증), **nameSearch**(이름 부분일치 + 초성), **pagination**(목록 페이지 계산), holidayIndex, firestoreQuota, `csv/`(core·clients·patterns·schedules·houseCoachRoster) | 운영 |
 
 > 도메인 디렉터리는 **14개**이고 층이 있다(아래 층은 위 층을 import하지 않고, 디렉터리끼리 순환하지 않는다).

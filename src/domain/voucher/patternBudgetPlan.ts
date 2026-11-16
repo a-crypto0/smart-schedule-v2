@@ -25,7 +25,6 @@ import {
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
-import { calcCareCoachUsedHoursForYear } from "@/domain/schedule/scheduleMutation";
 import { getPatternDates, patternSlot, toPatternSchedule } from "@/domain/voucher/patternApply";
 import {
   computeVouchers,
@@ -34,7 +33,7 @@ import {
   type VoucherKind,
 } from "@/domain/voucher/voucherUsage";
 import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
-import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
+import { calcCareCoachUsedHoursForYear, careCoachAnnualLimitOf } from "@/domain/schedule/careCoachLimit";
 
 /** 잔여 비교의 반올림 여유 — 0.1시간 단위 계산에서 부동소수 오차로 하루가 잘리는 것을 막는다. */
 const ROUNDING_EPSILON = 0.01;
@@ -224,8 +223,7 @@ export function buildPatternBudgetPlan(input: PatternBudgetPlanInput): PatternBu
     // ③ 돌봄코치 연간 — 한도 미설정 대상자도 서버가 240h로 막으므로 배정과 별개로 검사한다.
     //    누계는 서버와 같은 함수로 센다(연말 야간 근무의 연 경계 분할 포함).
     if (pattern.service === "돌봄코치") {
-      const client = clients.find((entry) => entry.id === pattern.clientId);
-      const annualLimit = client?.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
+      const annualLimit = careCoachAnnualLimitOf(clients.find((entry) => entry.id === pattern.clientId));
       const usedHours = calcCareCoachUsedHoursForYear(pattern.clientId, String(year), annualPool);
       if (usedHours + calc.effectiveHours > annualLimit) {
         plan.limitSkippedDates.push(date);

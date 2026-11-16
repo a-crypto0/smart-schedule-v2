@@ -34,7 +34,7 @@
 | `client/clientMonthSummary.ts` | 대상자별 월 현황(배정·사용·잔여·비용) |
 | `client/clientLimits.ts` · `clientLimitFields.ts` | 유효 한도 헬퍼(확장형 체크·복지부 차감 포함) · 서비스 묶음 |
 | `client/dayActivityExtendedDeduction.ts` | 확장형 연도별 차감 시간 표(해마다 1월 갱신) |
-| `client/carryover.ts` | 복지부 이월 · 돌봄코치 연간 통계 |
+| `client/carryover.ts` | 복지부 이월(돌봄코치 연간 통계는 `schedule/careCoachLimit.ts`) |
 | `voucher/voucherUsage.ts` | 바우처 3종의 배정·사용·잔여(현재 상태) |
 | `service/voucherPricing.ts` | 장기요양 단가 조회(금액 규칙 단일 출처 — 능력표 옆, client·voucher가 함께 쓴다) |
 | `voucher/voucherAutoFill.ts` | 조정 제안(추가·전환·축소) — 상태가 아니라 "무엇을 할까" |

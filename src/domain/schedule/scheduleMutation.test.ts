@@ -5,14 +5,11 @@ import {
   assertScheduleTransactionWrites,
   MAX_SCHEDULE_BATCH_SIZE,
   MAX_SCHEDULE_TRANSACTION_WRITES,
-  calcCareCoachUsedHoursForYear,
   consumeScheduleMutationRateLimit,
   getScheduleMutationErrorStatus,
   isSchedulableClient,
   isValidDateString,
   isValidTimeString,
-  resolveCareCoachAnnualLimit,
-  scheduleAttributedYears,
 } from "@/domain/schedule/scheduleMutation";
 
 describe("schedule mutation validation", () => {
@@ -35,32 +32,6 @@ describe("schedule mutation validation", () => {
     expect(isSchedulableClient(client)).toBe(true);
     expect(isSchedulableClient({ ...client, isActive: false })).toBe(false);
     expect(isSchedulableClient(undefined)).toBe(false);
-  });
-
-  it("checks annual usage from the full post-mutation schedule state", () => {
-    const base = { date: "2026-06-01", startTime: "09:00", endTime: "18:00", isOvernightEnd: false };
-    expect(calcCareCoachUsedHoursForYear("c1", "2026", [
-      { ...base, clientId: "c1", service: "돌봄코치", hours: 150 },
-      { ...base, clientId: "c1", service: "돌봄코치", hours: 150 },
-      { ...base, clientId: "c2", service: "돌봄코치", hours: 10 },
-    ])).toBe(300);
-  });
-
-  it("splits a year-end overnight shift across both annual limits", () => {
-    const shift = {
-      clientId: "c1", service: "돌봄코치", date: "2026-12-31",
-      startTime: "22:00", endTime: "06:00", isOvernightEnd: true, hours: 7.5,
-    };
-    expect(scheduleAttributedYears(shift)).toEqual(["2026", "2027"]);
-    expect(calcCareCoachUsedHoursForYear("c1", "2026", [shift])).toBeCloseTo(1.88, 2);
-    expect(calcCareCoachUsedHoursForYear("c1", "2027", [shift])).toBeCloseTo(5.62, 2);
-  });
-
-  it("rejects malformed care coach annual limits instead of bypassing the cap", () => {
-    expect(resolveCareCoachAnnualLimit({})).toBe(240);
-    expect(resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: 300 })).toBe(300);
-    expect(() => resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: "unlimited" })).toThrow("invalid-client-limit");
-    expect(() => resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: -1 })).toThrow("invalid-client-limit");
   });
 
   it("rejects empty, oversized, or overly wide schedule batches", () => {

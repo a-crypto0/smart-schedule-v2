@@ -21,6 +21,7 @@
 | `typeABonusAllocation.ts` | 가산 일 4h 캡의 (근무자\|날짜) 그룹 키·형제 재배분 차이 |
 | `seniorSessions.ts` | 시니어 회차 집계(시간이 아니라 회차 축) |
 | `scheduleMutation.ts` | 배치 크기·기간·쓰기 상한·락 id·레이트리밋 |
+| `careCoachLimit.ts` | 돌봄코치 연간 한도 정본 — 기본 240h·귀속 연도·누계·저장 판정(서버·근무 창·끌기 복사·지난달 복사가 같은 `findCareCoachAnnualOverflow`/`careCoachAnnualOverflowInYear`) |
 | `scheduleValidation.ts` / `scheduleFormValidation.ts` | 서버 입력 거부 / 화면 필드 오류 전체 표시 |
 | `workerMonthStats.ts` | 근무자 월 실적(시작일 귀속 — 대상자 한도와 축이 다르다) |
 | `monthlyAttribution.ts` / `monthlyUsage.ts` | 자정·월 경계 귀속 |
@@ -29,5 +30,5 @@
 모든 쓰기보다 앞서야** 하므로 함수 이름이 호출 순서를 드러낸다(`read*`/`acquire*` vs `apply*`).
 
 주요 회귀 테스트: `timeMath.test.ts`, `workCalculation.test.ts`, `typeADayBonusCap.test.ts`,
-`scheduleValidation.test.ts`, `scheduleFormValidation.test.ts`, `scheduleMutation.test.ts`,
+`scheduleValidation.test.ts`, `scheduleFormValidation.test.ts`, `scheduleMutation.test.ts`, `careCoachLimit.test.ts`,
 `monthlyAttribution.test.ts`, `workerMonthStats.test.ts`, `tests/integration/schedules.route.test.ts`.

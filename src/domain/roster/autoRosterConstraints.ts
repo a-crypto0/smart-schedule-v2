@@ -22,11 +22,10 @@ import {
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import { isClientAvailable, isWorkerAvailable } from "@/domain/availability/availability";
-import { calcCareCoachUsedHoursForYear } from "@/domain/schedule/scheduleMutation";
 import { weekKey } from "@/domain/shared/dateHelpers";
 import type { SkipReason } from "@/domain/roster/autoRosterTypes";
 import type { Client, MonthAvailability, Schedule, WeeklyWindows, WorkerAxisShift } from "@/types";
-import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
+import { calcCareCoachUsedHoursForYear, careCoachAnnualLimitOf } from "@/domain/schedule/careCoachLimit";
 
 /** 판정 대상 후보 — 아직 문서가 아닌 "놓아 볼 자리". */
 export interface Candidate {
@@ -193,7 +192,7 @@ export function checkCandidate(
 
   // ⑥ 돌봄코치 연간 — 한도 미설정 대상자도 서버가 240h로 막으므로 배정과 별개로 검사한다.
   if (candidate.service === "돌봄코치") {
-    const annualLimit = client?.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
+    const annualLimit = careCoachAnnualLimitOf(client);
     const year = candidate.date.slice(0, 4);
     const used = calcCareCoachUsedHoursForYear(candidate.clientId, year, context.careCoachAnnual);
     if (used + calc.effectiveHours > annualLimit) {

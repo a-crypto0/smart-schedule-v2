@@ -18,7 +18,7 @@ import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesByDateRangeForUs
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Schedule, Client } from "@/types";
-import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoachLimit";
+import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
 
 interface Props {
   year: number;   // 대상(이번) 달
@@ -198,13 +198,11 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
             throw new Error(`${targetDate} ${source.service} 일일 ${limitH}시간 한도를 초과합니다.`);
           }
         }
+        // 돌봄코치 연간 — 서버와 같은 판정(전년 12/31 야간의 1/1 이후 구간·연말 야간의 해별 귀속 포함).
         if (source.service === "돌봄코치") {
-          const client = clients.find((c) => c.id === source.clientId);
-          const annualLimit = client?.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
-          const usedHours = annualPool
-            .filter((s) => s.clientId === source.clientId && s.date.startsWith(`${year}-`))
-            .reduce((sum, s) => sum + (s.hours ?? 0), 0);
-          if (usedHours + calc.effectiveHours > annualLimit) {
+          const annualLimit = careCoachAnnualLimitOf(clients.find((c) => c.id === source.clientId));
+          const candidate = { ...source, date: targetDate, hours: calc.effectiveHours };
+          if (findCareCoachAnnualOverflow(candidate, annualPool, annualLimit)) {
             throw new Error(`${source.clientName} 돌봄코치 연간 ${annualLimit}시간 한도를 초과합니다.`);
           }
         }

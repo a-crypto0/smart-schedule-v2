@@ -44,16 +44,18 @@ import {
   matchesDailyLimitScope,
 } from "@/domain/schedule/workCalculation";
 import {
-  calcCareCoachUsedHoursForYear,
   assertScheduleBatchDateSpan,
   collectScheduleLockIds,
   assertScheduleBatchSize,
   assertScheduleTransactionWrites,
   getScheduleMutationErrorStatus,
   isSchedulableClient,
+} from "@/domain/schedule/scheduleMutation";
+import {
+  careCoachAnnualOverflowInYear,
   resolveCareCoachAnnualLimit,
   scheduleAttributedYears,
-} from "@/domain/schedule/scheduleMutation";
+} from "@/domain/schedule/careCoachLimit";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
@@ -285,15 +287,12 @@ export async function POST(request: NextRequest) {
             isOvernightEnd: item.isOvernightEnd ?? false,
             hours: result.effectiveHours,
           };
+          // 해마다 그 해에 읽어 둔 풀로 판정한다(근무 창·끌기 복사·지난달 복사도 같은 식 — careCoachLimit).
           for (const year of scheduleAttributedYears(candidate)) {
-            const annualKey = `${year}:${item.clientId}`;
-            const annual = calcCareCoachUsedHoursForYear(
-              item.clientId,
-              year,
-              annualPlannedSchedules.get(annualKey) ?? [],
-            );
-            const added = calcCareCoachUsedHoursForYear(item.clientId, year, [candidate]);
-            if (annual + added > annualLimit) throw new Error("annual-limit-exceeded");
+            const pool = annualPlannedSchedules.get(`${year}:${item.clientId}`) ?? [];
+            if (careCoachAnnualOverflowInYear(candidate, year, pool, annualLimit)) {
+              throw new Error("annual-limit-exceeded");
+            }
           }
         }
 

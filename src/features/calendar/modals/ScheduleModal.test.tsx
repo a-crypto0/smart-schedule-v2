@@ -200,3 +200,81 @@ describe("ScheduleModal — 읽기만 하는 지원인력의 가산 미리보기
     expect(screen.getByText(unsplit.label)).toBeTruthy();
   });
 });
+
+describe("ScheduleModal — 돌봄코치 연간 한도 (B1-006)", () => {
+  // 시작일이 2026-08-31인 돌봄코치 09:00~13:00(raw 4h → 휴게 30분 → 3.5h)를 수정 저장한다.
+  function careCoach(id: string, date: string, extra: Partial<Schedule> = {}): Schedule {
+    return {
+      ...seniorSchedule(id, date), service: "돌봄코치", startTime: "09:00", endTime: "13:00", hours: 3.5, ...extra,
+    };
+  }
+
+  function renderCareCoach(client: Client, editing: Schedule, annual: Schedule[]) {
+    const api: ScheduleEditorApi = {
+      saveSchedule: vi.fn().mockResolvedValue(undefined),
+      saveSchedules: vi.fn().mockResolvedValue(undefined),
+      deleteSchedule: vi.fn().mockResolvedValue(undefined),
+      fetchSchedulesForMutationScope: vi.fn().mockResolvedValue([]),
+      fetchCareCoachAnnualSchedules: vi.fn().mockResolvedValue(annual),
+    };
+    render(
+      <ScheduleModal
+        state={{ isOpen: true, mode: "edit", date: editing.date, data: editing }}
+        clients={[client]}
+        workers={[worker]}
+        holidays={new Set()}
+        allMonthSchedules={[editing]}
+        onClose={vi.fn()}
+        editorApi={api}
+      />,
+    );
+    return api;
+  }
+
+  async function clickSave() {
+    fireEvent.click(await screen.findByRole("button", { name: "저장" }));
+  }
+
+  beforeEach(() => {
+    mocks.user = ADMIN;
+    mocks.notify.mockClear();
+  });
+  afterEach(cleanup);
+
+  it("한도를 넘으면 남은 시간과 함께 막는다 — 미설정 대상자는 240시간", async () => {
+    const editing = careCoach("editing", "2026-08-31");
+    const api = renderCareCoach(baseClient, editing, [careCoach("old", "2026-03-02", { hours: 238 })]);
+
+    await clickSave();
+
+    expect(await screen.findByText("연간 한도 240시간을 초과합니다. (남은 시간 2.0시간)")).toBeTruthy();
+    expect(api.fetchCareCoachAnnualSchedules).toHaveBeenCalledWith(2026, "c1");
+    expect(api.saveSchedule).not.toHaveBeenCalled();
+  });
+
+  it("수정하는 근무 자신은 누계에서 뺀다 — 설정한 한도로 판정해 들어가면 저장한다", async () => {
+    const editing = careCoach("editing", "2026-08-31");
+    const api = renderCareCoach(
+      { ...baseClient, 돌봄코치AnnualLimit: 10 },
+      editing,
+      [careCoach("old", "2026-03-02", { hours: 6.5 }), editing],
+    );
+
+    await clickSave();
+
+    await waitFor(() => expect(api.saveSchedule).toHaveBeenCalledTimes(1));
+  });
+
+  it("연말 야간 근무는 그 해 귀속분만 그 해 한도에 더한다(서버 판정과 같다)", async () => {
+    // 12/31 22:00~06:00(7.5h) — 그 해 귀속 1.88h, 이듬해 5.62h. 그 해 잔여 3h면 서버는 받는다.
+    // 예전 근무 창은 7.5h 전체를 그 해에 더해 "연간 한도 초과"로 막았다.
+    const editing = careCoach("editing", "2026-12-31", {
+      startTime: "22:00", endTime: "06:00", isOvernightEnd: true, hours: 7.5,
+    });
+    const api = renderCareCoach(baseClient, editing, [careCoach("old", "2026-03-02", { hours: 237 })]);
+
+    await clickSave();
+
+    await waitFor(() => expect(api.saveSchedule).toHaveBeenCalledTimes(1));
+  });
+});

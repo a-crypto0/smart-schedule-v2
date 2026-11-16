@@ -98,3 +98,61 @@ describe("지난달 복사 — 150건 초과 부분 반영 (A5-002)", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("지난달 복사 — 돌봄코치 연간 한도 (B1-006)", () => {
+  // 2025-12 → 2026-01 복사. 둘째 주 월요일(2025-12-08) 09:00~13:00(3.5h)이 2026-01-12로 간다.
+  const careClient = { id: "cc", name: "돌봄 대상자", assignedStaffIds: ["cw"], isActive: true, createdAt: "" } as Client;
+  const careSource: Schedule = {
+    id: "care-src", date: "2025-12-08", clientId: "cc", clientName: "돌봄 대상자", service: "돌봄코치",
+    workerId: "cw", workerName: "돌봄 인력", startTime: "09:00", endTime: "13:00", hours: 3.5, note: "",
+    createdBy: "u", updatedBy: "u", createdAt: "", updatedAt: "",
+  };
+  // 전년 12/31 22:00~06:00(7.5h) — 2026년 귀속은 자정 뒤 5.62h. 연간 조회가 전년 12/31부터 읽는 이유다.
+  const yearEndNight: Schedule = {
+    ...careSource, id: "night", date: "2025-12-31", startTime: "22:00", endTime: "06:00", isOvernightEnd: true, hours: 7.5,
+  };
+
+  function carePanel(limit: number) {
+    vi.resetAllMocks();
+    mocks.fetchSource.mockResolvedValue([careSource]);
+    mocks.fetchValidation.mockResolvedValue([]);
+    mocks.save.mockResolvedValue(undefined);
+    render(
+      <MonthCopyPanel
+        year={2026} month={1} holidaySet={new Set()} clients={[{ ...careClient, 돌봄코치AnnualLimit: limit }]}
+        selectedClientIds={["cc"]} filterWorkers={[]} filterServices={[]}
+        user={ADMIN} validationScope={null} onClose={vi.fn()}
+      />,
+    );
+  }
+
+  it("한도 안이면 복사한다 — 연간 조회는 대상 연도로 관여 대상자만", async () => {
+    carePanel(7);
+    mocks.fetchAnnual.mockResolvedValue([{ ...careSource, id: "used", date: "2026-01-05", hours: 3 }]);
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    fireEvent.click(copyButton());
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    expect(mocks.fetchAnnual).toHaveBeenCalledWith(2026, ["cc"]);
+  });
+
+  it("넘으면 저장하지 않는다", async () => {
+    carePanel(6);
+    mocks.fetchAnnual.mockResolvedValue([{ ...careSource, id: "used", date: "2026-01-05", hours: 3 }]);
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    fireEvent.click(copyButton());
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
+    expect(mocks.error.mock.calls[0][0]).toBe("복사 중 오류가 발생했습니다: 돌봄 대상자 돌봄코치 연간 6시간 한도를 초과합니다.");
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("전년 12/31 야간 근무의 1/1 이후 구간도 그 해 누계에 넣는다(서버 판정과 같다)", async () => {
+    // 5.62h + 3.5h = 9.12h > 8h — 서버는 거부한다. 예전에는 시작일 연도로만 세어(0h) 복사를 보냈다.
+    carePanel(8);
+    mocks.fetchAnnual.mockResolvedValue([yearEndNight]);
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    fireEvent.click(copyButton());
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
+    expect(mocks.error.mock.calls[0][0]).toBe("복사 중 오류가 발생했습니다: 돌봄 대상자 돌봄코치 연간 8시간 한도를 초과합니다.");
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+});
