@@ -48,8 +48,9 @@ export async function POST(request: NextRequest) {
     const actor = await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });
     const body = await readJsonBody(request);
     const { loginId, password, name } = validateSignupInput(body);
-    // 역할은 `roles`로만 받는다 — 예전의 단일 `role` 입력 호환은 저장소 안 호출처(계정 추가 화면·CSV·smoke)가
-    // 모두 `roles`를 보내 지웠다(B2-012). `role`만 보내면 아래에서 400 `invalid-roles`.
+    // 역할은 `roles`로만 받는다 — 예전의 단일 `role` 입력 호환은 저장소 안 호출처(계정 추가 화면·CSV)가
+    // 모두 `roles`를 보내 지웠다(B2-012; role smoke는 빈 본문이라 전후 모두 400). `role`만 보내면 아래에서
+    // 400 `invalid-roles`.
     const roles = normalizeRoles(body.roles);
 
     if (roles.length === 0) throw new Error("invalid-roles");

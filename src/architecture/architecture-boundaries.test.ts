@@ -406,10 +406,17 @@ describe("architecture boundaries", () => {
     // Next는 page·layout·route 파일 **자신의** export만 세그먼트 설정으로 읽는다. route.ts가 핸들러만
     // 재export하면 server/routes의 `runtime`은 값을 바꿔도 효과가 없는 사본이었다(37곳, B2-001).
     // features의 클라이언트 컴포넌트에 둔 `dynamic`도 page.tsx가 default만 재export해 효력이 없었다(A6-068).
-    const segmentConfig = /^export\s+const\s+(?:runtime|dynamic|dynamicParams|revalidate|fetchCache|preferredRegion|maxDuration)\b/m;
+    const names = "(?:runtime|dynamic|dynamicParams|revalidate|fetchCache|preferredRegion|maxDuration)";
+    const segmentConfig = [
+      new RegExp(`^export\\s+(?:const|let|var)\\s+${names}\\b`, "m"),
+      new RegExp(`^export\\s*\\{[^}]*\\b${names}\\b`, "m"),
+    ];
     const violations = filesUnder(".")
       .filter((file) => !srcPath(file).startsWith("app/") && !/\.test\.tsx?$/.test(file))
-      .filter((file) => segmentConfig.test(codeLinesOf(file)))
+      .filter((file) => {
+        const code = codeLinesOf(file);
+        return segmentConfig.some((pattern) => pattern.test(code));
+      })
       .map(srcPath);
 
     expect(violations).toEqual([]);

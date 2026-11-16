@@ -75,8 +75,8 @@ export function calcActiveSupportCarryover(
 
 /**
  * 돌봄코치 연간 통계
- * annualLimit: 연간 한도 — 이 함수에는 기본값이 없다. 미설정 대상자는 호출부가
- *   `DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS`(240h)를 넘긴다.
+ * annualLimit: 연간 한도 — 이 함수에는 기본값이 없다. 미설정 대상자는 저장 검사(근무 창·끌기)만
+ *   `DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS`(240h)를 넘기고, 현황·바우처 채우기는 이 함수를 부르지 않는다.
  * 월 한도 초과 가능, 연간 한도는 하드 리밋
  */
 export function calcCareCoachAnnualStats(

@@ -7,6 +7,38 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-11-16 수정 로드맵 2순위 — 2-8 구조 1단계·기계적 정리·주석 정리 (B1 1-A~1-E · B2 묶음 1-A·1-B · B3 묶음 1)
+
+동작 변화 없음(계정 생성 API의 단일 `role` 입력 호환 삭제 하나만 계약 변경). 분석(35a8ee4) 뒤 1·2순위 수정이 많아 모든 항목을 현재 트리에서 다시 쟀다.
+
+### 구조 1단계 (1b48b8a · 0ed7cc8)
+- 구조 테스트(`architecture-boundaries.test.ts`) 13 → 17개 규칙: 레이어 허용표 `LAYER_IMPORTS`(양성 — components는 lib·features·services·server 금지),
+  레이어별 패키지 정책(domain·types·constants·utils는 패키지 0, firebase-admin은 server/firebase만), domain 디렉터리 층 `DOMAIN_LAYERS`(DAG ·
+  domain 바로 아래 코드 파일 금지), features 슬라이스 방향표 `SLICE_DEPENDENCIES`(실제와 정확히 같아야 함), 상대·부수효과·동적 import까지 푼
+  순환 검사, 경로 import는 src 안 실제 파일로만. 남은 역방향 2건(A4-024)은 래칫 예외. 규칙마다 일부러 만든 위반 19가지로 실패를 확인했다.
+- domain 이동 4건: `domain/roster/`(자동 생성·AI 조정 6파일), `domain/availability/availability.ts`, `domain/service/voucherPricing.ts`,
+  `domain/access/accountCsv.ts`. domain 양방향 6쌍 → 0.
+- 상수·헬퍼 한 곳: `careCoachLimit`(240h)·`weeklyLimit`(52h)·`batchLimits`(200·30)·`documentId`·`server/http/requestParams`(parsePeriod 5벌·
+  parseIdBatch 7벌), dateHelpers `weekKey`·`daysInMonth`(말일 계산 9곳), overlap `toTimeSlot`, timeMath `toMinutes`.
+- FirestoreUsageCard → `features/settings`(settings → dashboard 해소). 모바일 하단 탭은 app-shell `buildBottomTabs`가 만들어 props로(utils/navigation 삭제).
+- `document-paths.test.ts`: CLAUDE.md·module-index의 백틱 경로를 실제 파일과 대조.
+
+### 기계적 정리 (d8495ec · ffc85bd · 3e24a1a · 9103c56 · 9e74717)
+- 안 쓰는 재export 8이름, server/routes `runtime` 사본 37줄(선언 없던 team-config route.ts에만 추가) + '세그먼트 설정은 app/에만' 규칙.
+- 호출 0 코드: daysBetween·isScheduleAdjusted·resetDerivedDocRebuildRequest·subscribeHolidays·WorkerAvailabilityWriteInput·SetupPage dynamic·
+  AutoRosterOptions.now, overlap LTC 중복 분기. 파일 안에서만 쓰는 export 172개와 CJS module.exports 16이름 축소. `@testing-library/user-event` 제거.
+- 달력 월 구독의 null(센터 전체) 분기 삭제 — 스코프는 `string[]`만(A4-013). 계정 생성은 `roles`만(B2-012). 테스트만 쓰던 함수 5개 삭제.
+  시나리오의 닿지 않는 첫 800KB 검사·SMOKE_WRITE_MODE 가드 삭제(A3-045·A7-040).
+- knip: 임시 설정 276 → 35(남은 것은 CJS `core.X` 오탐 32, MAX_WINDOWS_PER_DAY(묶음 2), sharp(A7-046), 의도된 별칭 1). 설정은 아직 커밋하지
+  않았다(B2-010). 재현용 임시 `knip.json`:
+  `{"entry":["scripts/*.{js,ts}","!scripts/*-core.js","!scripts/measurement-guard.js","tests/**/*.{ts,tsx,js}","vitest.emulator.config.ts","playwright*.config.js"],"project":["src/**/*.{ts,tsx}","scripts/**/*.{js,ts}","tests/**/*.{ts,tsx,js}","*.{js,ts}"]}`
+
+### 주석 정리 (28ecb69 + 리뷰 지적 반영)
+- 낡거나 틀린 주석 47파일: 근무 트랜잭션 쓰기 수 산식, 시나리오 읽기(staff는 본인 것), 무스코프는 admin만(coach는 빈 배열), 사라진 이름
+  (BREAK_SERVICES·statusFor·utils/scheduleMutation·strict tool use·남은 과제 번호·헤더 내비·FAB·계정 탭). 위치를 잃은 주석은 옮기거나 지웠다.
+  TS 프린터(removeComments) 출력이 47파일 모두 같다. 라우트 3개의 1행 경로 주석을 실제 경로로 고쳐 구조 테스트가 검사한다.
+- CLAUDE.md: 레이어 표·구조 규칙·가용성 경로 갱신, 이미 해소된 `.js` 미러 문단과 남은 과제 삭제(A1-010).
+
 ## 2026-11-10 수정 로드맵 2순위 — 2-9 측정과 상한 (B4-002 · B4-003 · A7-014) + 겸직 현황
 
 - `measure:read-budget`을 tsx(`scripts/measure-read-budget.ts` + `scripts/lib/readBudgetModel.ts`·`readBudgetMeasure.ts`)로 옮겼다. 읽기·쓰기·삭제

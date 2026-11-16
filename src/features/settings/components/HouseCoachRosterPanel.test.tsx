@@ -22,7 +22,6 @@ const services = vi.hoisted(() => ({
   saveHouseCoachShiftsBatch: vi.fn(async (_items: unknown[]) => {}),
   saveHouseCoachShift: vi.fn(async () => {}),
   deleteHouseCoachShift: vi.fn(async () => {}),
-  deleteHouseCoachShiftsBatch: vi.fn(async () => {}),
   saveHouseCoachConfig: vi.fn(async () => {}),
   subscribeHouseCoachConfig: vi.fn(),
   subscribeHouseCoachShiftsByMonth: vi.fn(),

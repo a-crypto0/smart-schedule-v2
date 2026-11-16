@@ -18,10 +18,7 @@ const DOCUMENTS: Record<string, readonly string[]> = {
  * 지금 낡은 것으로 알려진 경로 — 래칫이다. 문서를 고쳐 경로가 사라지면 여기서도 지운다.
  * (CLAUDE.md는 정리 단계의 문서 커밋에서만 고친다.)
  */
-const KNOWN_STALE: Record<string, readonly string[]> = {
-  // 2-8 구조 1단계에서 가용성 판정이 domain/availability로 옮겨졌다 → `domain/availability/availability.ts`.
-  "CLAUDE.md": ["domain/schedule/availability.ts"],
-};
+const KNOWN_STALE: Record<string, readonly string[]> = {};
 
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", ".next", "test-results", "playwright-report", "coverage", ".firebase"]);
 const PATH_EXTENSION = /\.(ts|tsx|js|mjs|cjs|json|md|yml|yaml|rules|css)$/;

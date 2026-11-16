@@ -367,6 +367,8 @@ export async function POST(request: NextRequest) {
 
       // 쓰기 수 = 문서 쓰기·감사로그(건당 2) + 형제 갱신·감사로그(건당 2) + 락 삭제
       // + 조직 월 게이트(`affectedMonthDates` — 날짜 수로 센다) + 근무자·대상자 월 게이트 + 달력 신호(대상자당 1).
+      // ⚠️ 형제 날짜는 이 검사 뒤에 더해진다 — 다른 달의 형제(1/1 저장의 12/31 형제)는 조직 게이트 1건이 덜 세진다.
+      // 480/500 여유가 덮지만 DELETE는 형제 월을 미리 센다(코드 정렬은 B3 1′ 후속).
       // 상한을 넘으면 Firestore가 커밋 자체를 거부하므로 그 전에 사용자 오류로 돌려준다.
       assertScheduleTransactionWrites(
         pendingWrites.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length

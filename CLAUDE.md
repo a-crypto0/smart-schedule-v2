@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-11-03 (수정 로드맵 1순위 — 계정 경계·돈·되돌리기 어려운 데이터·가입 상한·의존성)
+> 마지막 업데이트: 2026-11-16 (수정 로드맵 2순위 완료 — 2-8 구조 1단계·기계적 정리·주석 정리)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -29,7 +29,7 @@
 | 읽기 한도 초과 대응 계획(미구현) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
 | 2인 동시 지원 예외(설계·결정) | `docs/pair-support-plan-2026-10-27.md` |
 | 종합 분석·평가(2026-10-28~11-03, 완료) | `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §9 최종 요약 → 구조도 `C1-구조도.md`·설계도 `C2-설계도.md` |
-| 분석 뒤 수정 진행(1순위 완료 2026-11-03) | 같은 문서 §10(운영자 확인 항목 포함) → 남은 2·3순위는 `C2-설계도.md` §4 |
+| 분석 뒤 수정 진행(1순위 2026-11-03·2순위 2026-11-16 완료) | 같은 문서 §10·§11(운영자 확인 항목 포함) → 남은 3순위는 `C2-설계도.md` §4 |
 
 ## 실행과 검증
 
@@ -54,7 +54,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-10): lint · tsc · vitest **217 files / 1916 tests** · build · 번들 예산 · diff check, 에뮬레이터
+최신 검증(2026-11-16): lint · tsc · vitest **221 files / 1923 tests** · build · 번들 예산 · diff check · `madge --circular` 0, 에뮬레이터
 test:rules **59** · test:integration **35** · test:e2e:emulator **21**까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
@@ -75,8 +75,10 @@ app        라우트 어댑터만 (page 3줄 / api route 6줄 이내)
 features   화면 슬라이스 — 오케스트레이션은 훅, 렌더는 소컴포넌트
 components ui/ · layout/ 두 폴더만 (기능별 폴더 금지)
 services   Firestore·API I/O
-domain     순수 로직 (12개 디렉터리) — React·Firebase·@/utils·@/app import 금지
-server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/components·@/utils import 금지
+domain     순수 로직 (14개 디렉터리) — npm 패키지·React·Firebase·@/utils·@/app import 금지
+           층: shared·service·team·audit → schedule·client·availability·access·admin → voucher·payroll·coach·scenario → roster
+server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·constants만 import, 패키지는 next·node:·firebase-admin
+           (firebase-admin은 server/firebase 안에서만)
 ```
 
 **모바일(md 미만)은 "근무 일정 읽기" 화면입니다.** 전용 라우트도 `isMobile` 플래그도 없고,
@@ -102,8 +104,17 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
   만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 
 이 규칙은 문서가 아니라 **테스트가 강제**합니다 —
-`src/architecture/architecture-boundaries.test.ts`(13개 규칙). 순환 참조 0건,
-1행 경로 주석과 실제 경로 일치, 신규 파일 600줄 상한도 여기서 막습니다.
+`src/architecture/architecture-boundaries.test.ts`(17개 규칙 — 레이어 허용표·레이어별 패키지 정책·domain 층·
+features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대·동적 import 포함), 1행 경로 주석과 실제 경로 일치,
+신규 파일 600줄 상한도 여기서 막습니다. 남은 역방향 2건(`lib/auth-context` → services, `utils/subscriptionError`의
+react-hot-toast — A4-024)은 래칫 예외라 해소되면 테스트가 '지우세요'로 알린다.
+- components는 lib·features·services·server를 import하지 않는다 — 값은 props로 받는다(모바일 하단 탭도 app-shell이 만들어 넘긴다).
+- features 슬라이스끼리는 방향표에 적은 쪽으로만, 상대 슬라이스의 **루트 파일**만 가져간다. import를 더하거나 마지막 import를
+  지우면 표도 고친다(표와 실제가 정확히 같아야 한다).
+- Next 세그먼트 설정(`runtime`·`dynamic`·`maxDuration` 등)은 `app/` 아래 page·layout·route 파일에만 둔다 —
+  `server/routes`·`features`에 두면 Next가 읽지 않는 사본이다(B2-001).
+- `src/architecture/document-paths.test.ts`가 이 문서와 `docs/module-index.md`의 백틱 경로를 실제 파일과 대조한다 —
+  파일을 옮기면 두 문서를 함께 고친다.
 
 디렉터리별 담당 파일은 `docs/module-index.md`를 봅니다.
 
@@ -135,7 +146,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건, **2글자 이상**·사용자별 10분 60회 (주거코치의 유일한 대상자 경로) |
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성, 사용자별 1시간 5회). admin이 아닌 화면의 인력 목록은 users 폴백 없이 이것에 기댄다 |
 | `/api/signup` | 자가 회원가입 (무인증). 하루(24시간 창) 100건 → 승인 대기 30건 → IP 분당 5건 → 전역 분당 30건 순으로 막는다. IP는 플랫폼 헤더(`x-vercel-forwarded-for`→`x-real-ip`, IPv6 /64)만 쓰고 클라이언트 `X-Forwarded-For`는 읽지 않는다 |
-| `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount`로만 판정(아래) |
+| `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount`로만 판정(아래). 계정 생성은 `roles` 배열만 받는다(단일 `role`은 400 `invalid-roles`, B2-012) |
 | `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.
@@ -163,7 +174,8 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — @/features·@/com
 
 1. **화면에 그리지 않는 것은 구독하지 않는다.** 달력은 대상자를 고르기 전에 근무를 한 건도
    그리지 않는다 — 그래서 `getCalendarClientScope`는 `null`(무스코프)을 절대 반환하지 않는다.
-   레이어가 꺼져 있으면(주거코치) 구독도 걸지 않는다.
+   달력 월 구독(`subscribeSchedulesByMonthForUser`·`subscribeTodosByMonthForUser`)은 대상자 스코프를 `string[]`로만 받는다
+   (센터 전체 분기는 지웠다 — null은 tsc 오류, A4-013). 레이어가 꺼져 있으면(주거코치) 구독도 걸지 않는다.
 2. **검증 조회는 관여하는 축만 읽는다.** 겹침·일일 한도는 같은 근무자 또는 같은 대상자
    안에서만 성립한다(`fetchSchedulesForMutationScope`). ⚠️ 단 staff·worker에게 `workerId`
    축을 걸면 안 된다 — rules는 필터가 아니라 거부기라 담당 밖 문서가 섞이면 쿼리 전체가 거부된다.
@@ -315,7 +327,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   반올림합니다. 이 집합은 표시가 아니라 **저장값 산출**에 쓰입니다.
 - **월 경계**: 자정 넘김 근무의 실근무는 대상자 월 한도 계산에서만 00시 기준으로 나눕니다
   (`monthlyAttribution`). 건수·급여·근무자 실적은 시작일 달에 귀속합니다.
-- **가용성의 "미설정"과 "불가"는 다릅니다**(`domain/schedule/availability.ts`). 필드 자체가
+- **가용성의 "미설정"과 "불가"는 다릅니다**(`domain/availability/availability.ts`). 필드 자체가
   없으면 **제약 없음**(언제든 가능)이고, 필드가 있는데 그 요일 키가 없으면 **그 요일 불가**입니다.
   기존 대상자·인력 문서에는 이 필드가 없으므로, undefined를 "불가"로 읽으면 배포 즉시 전원이
   배정 불가가 됩니다. 대상자 편집에서 요일을 전부 끄면 빈 객체가 아니라 **키 삭제**로 보냅니다.
@@ -424,8 +436,6 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   고친 근무 목록을 넘긴다 — 저장 경로와 같은 함수로 조직(`schedules-{월}`)·대상자(`schedulesClient-*`)·
   근무자(`schedulesWorker-*`) 게이트와 달력 신호(`scheduleVersions`)를 함께 올린다. ⚠️ 조직 축만 올리면
   달력·지원인력 달력 캐시가 다음 저장 때까지 옛 값을 준다(2026-10-16 이전 헬퍼가 그랬다).
-- `scripts/migrate-*.js`는 TS 모듈을 import할 수 없어 계산 로직의 **미러**를 들고 있습니다.
-  원본(`domain/schedule/*`)을 고치면 미러도 함께 고쳐야 합니다.
 
 ## 남은 과제
 
@@ -435,16 +445,16 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    **월 배정(활동지원 시간·장기요양 금액·돌봄코치 월 59h) 하드 가드도 서버에 없다** —
    패턴 적용·일괄 작업은 `patternBudgetPlan`/`bulkSchedulePlan`으로 사전 검사하지만
    모달 단건 저장·드래그·CSV로는 배정을 넘길 수 있다.
-2. 마이그레이션 스크립트의 `.js` 미러 제거(tsx 러너 도입).
-3. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.
-4. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`.
-5. **저장 경로의 검증 조회가 이제 일일 읽기의 최대 항목이다**(≈40%). 세션 읽기를 더 깎아도
+2. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더.
+3. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`.
+4. **저장 경로의 검증 조회가 이제 일일 읽기의 최대 항목이다**(≈40%). 세션 읽기를 더 깎아도
    총합은 그 아래로 안 내려간다. 평균일 모델이 이미 경보선(70%) 위라(추정) 다음 절감 대상이지만, 겹침·한도 판정의
    정확성과 직결돼 스코프로 줄이면 사고가 난다(과거 버그 4건이 전부 이 경로다).
    손댄다면 판정 자체를 서버 캐시로 접는 방향이어야 한다.
-6. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
+5. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
    유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.
    대상자 수가 더 늘면 재검토한다.
 
-7. **종합 분석 수정 로드맵 2·3순위** — `docs/종합분석-2026-10-28/C2-설계도.md` §4. 1순위는 2026-11-03에 끝났고
-   운영자가 해야 할 확인(공유 PC 배포 env, 가입 버킷 TTL, 이미 잘못 저장된 데이터 점검)은 `00-계획-및-진행현황.md` §10에 있다.
+6. **종합 분석 수정 로드맵 3순위** — `docs/종합분석-2026-10-28/C2-설계도.md` §4. 1순위(2026-11-03)·2순위(2026-11-16)는 끝났고
+   운영자가 해야 할 확인(공유 PC 배포 env, 가입 버킷 TTL, 인덱스·rules 배포 순서, 이미 잘못 저장된 데이터 점검)은
+   `00-계획-및-진행현황.md` §10·§11에 있다.

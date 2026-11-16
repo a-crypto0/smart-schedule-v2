@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/services/house-coach.service", () => ({
   fetchHouseCoachShiftsForCoaches: mocks.fetchAdjacent,
   saveHouseCoachShiftsBatch: mocks.save,
-  deleteHouseCoachShiftsBatch: mocks.remove,
+  deleteHouseCoachShift: mocks.remove,
 }));
 vi.mock("react-hot-toast", () => ({ default: { success: mocks.success, error: mocks.error } }));
 
