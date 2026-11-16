@@ -206,10 +206,6 @@ export function serviceRule(service: string): ServiceRule | undefined {
   return (SERVICE_RULES as Record<string, ServiceRule>)[service];
 }
 
-export function isKnownService(service: string): service is ServiceName {
-  return serviceRule(service) !== undefined;
-}
-
 /**
  * 능력이 참인 서비스 이름 목록 — 상수 집합이 필요한 곳(화면 묶음·검증)이 쓴다.
  * 표 선언 순서를 지키므로 옮기기 전 상수 배열과 순서까지 같다(화면 정렬이 안 바뀐다).

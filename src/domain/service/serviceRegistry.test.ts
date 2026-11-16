@@ -16,7 +16,6 @@ import {
   hasLtcAmountSurcharge,
   hasNoBonus,
   isDailyLimitHard,
-  isKnownService,
   isLtcVisitService,
   isPayrollService,
   isTypeABonusService,
@@ -160,7 +159,6 @@ describe("serviceRegistry — 표에 없는 서비스", () => {
   const unknown = "없는서비스";
 
   it("is not a known service", () => {
-    expect(isKnownService(unknown)).toBe(false);
     expect(serviceRule(unknown)).toBeUndefined();
   });
 

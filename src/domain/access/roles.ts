@@ -58,8 +58,6 @@ export const canReadAllClients = (user: RoleBearer): boolean => hasRole(user, "a
  * (전체 대상자 데이터 조회는 canReadAllClients, 담당 대상자만 보는 staff는 여기 포함되지만 canReadAllClients엔 미포함.)
  */
 export const isCenterViewer = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "staff", "coach"]);
-/** 계정/설정 관리 권한 (admin) */
-export const canManageAccounts = (user: RoleBearer): boolean => hasRole(user, "admin");
 /**
  * 사회복지사가 이 계정의 비밀번호 재설정·소속·메모 편집을 할 수 있는가(대상 쪽 술어).
  * **worker 하나만 가진 계정**일 때만 참이다.

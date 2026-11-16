@@ -1,5 +1,5 @@
 import type { AppUser, Client, Schedule } from "@/types";
-import { canReadAllClients, getUserRoles, hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
+import { getUserRoles, hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
 
 /**
  * 사용자가 특정 클라이언트를 볼 수 있는지 확인
@@ -53,29 +53,6 @@ export function mergeClientSources(sources: Client[][]): Client[] {
     for (const client of source) byId.set(client.id, client);
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
-}
-
-export function canViewClient(user: AppUser | null, clientId: string, clients: Client[]): boolean {
-  if (!user) return false;
-  // admin/coach: 모든 클라이언트 조회 가능
-  if (canReadAllClients(user)) return true;
-  // 사회복지사(팀 ∪ 담당)·지원인력(담당)
-  return getViewableClients(user, clients).some((c) => c.id === clientId);
-}
-
-/**
- * 사용자가 특정 클라이언트의 스케줄을 수정할 수 있는지 확인
- */
-export function canEditSchedule(user: AppUser | null, schedule: Schedule, clients: Client[]): boolean {
-  if (!user) return false;
-  if (hasRole(user, "admin")) return true;
-  if (!hasRole(user, "staff")) return false;
-
-  const client = clients.find((c) => c.id === schedule.clientId);
-  if (!client) return false;
-
-  // staff: 담당 클라이언트의 스케줄만 수정 가능
-  return client.assignedStaffIds?.includes(user.uid!) ?? false;
 }
 
 /**

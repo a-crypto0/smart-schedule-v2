@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { UserRole } from "@/types";
 import {
   canEditScheduling,
-  canManageAccounts,
   canReadAllClients,
   canStaffManageWorkerAccount,
   getUserRoles,
@@ -64,7 +63,6 @@ describe("capability helpers", () => {
     // 열람은 /api/clients/search · /api/schedules/by-clients 서버 경계를 거친다.
     expect(canReadAllClients(coachWorker)).toBe(false);
     expect(canEditScheduling(coachWorker)).toBe(false);  // admin/staff 아님
-    expect(canManageAccounts(coachWorker)).toBe(false);
   });
 
   it("treats staff+worker as an editor", () => {

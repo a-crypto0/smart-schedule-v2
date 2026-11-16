@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AppUser, Client, Schedule } from "@/types";
+import type { AppUser, Client } from "@/types";
 import {
-  canEditSchedule,
-  canViewClient,
   getAssignedClients,
   getCalendarSelectAllClientIds,
   getDefaultClientScope,
@@ -25,9 +23,7 @@ const clients = [
 
 describe("permission helpers", () => {
   it("allows administrators to edit clients without assignment", () => {
-    const schedule = { clientId: "other" } as Schedule;
     expect(isAssignedToClient(admin, "other", clients)).toBe(true);
-    expect(canEditSchedule(admin, schedule, clients)).toBe(true);
     expect(getAssignedClients(admin, clients)).toEqual(clients);
   });
 
@@ -65,15 +61,6 @@ describe("permission helpers", () => {
     // ⚠️ 예전에는 null(센터 전체)이었다. 지금은 **로드된 대상자**뿐이다 —
     // 주거코치는 검색으로 하나씩 열고, rules에서도 clients 전체 접근을 뺐다.
     expect(getDefaultClientScope(coachWorker, clients)).toEqual(["assigned", "other"]);
-    // 편집 권한(admin/staff)은 여전히 없음
-    const schedule = { clientId: "assigned" } as Schedule;
-    expect(canEditSchedule(coachWorker, schedule, clients)).toBe(false);
-  });
-
-  it("treats a staff+worker as an editor scoped to assigned clients", () => {
-    const staffWorker = { uid: "staff-1", role: "staff", roles: ["staff", "worker"] } as AppUser;
-    expect(canEditSchedule(staffWorker, { clientId: "assigned" } as Schedule, clients)).toBe(true);
-    expect(canEditSchedule(staffWorker, { clientId: "other" } as Schedule, clients)).toBe(false);
   });
 
   it("limits calendar select-all to a social worker's assigned clients", () => {
@@ -87,7 +74,7 @@ describe("permission helpers", () => {
   });
 });
 
-describe("team-scoped viewing (getViewableClients / canViewClient)", () => {
+describe("team-scoped viewing (getViewableClients)", () => {
   const staffWithTeam = { uid: "staff-2", role: "staff", roles: ["staff"], teams: ["1팀"] } as AppUser;
   const teamClients = [
     { id: "a", assignedStaffIds: ["staff-3"], team: "1팀" },      // 팀만
@@ -97,9 +84,6 @@ describe("team-scoped viewing (getViewableClients / canViewClient)", () => {
 
   it("lets a social worker view their team's clients plus assigned off-team clients", () => {
     expect(getViewableClients(staffWithTeam, teamClients).map((c) => c.id).sort()).toEqual(["a", "c"]);
-    expect(canViewClient(staffWithTeam, "a", teamClients)).toBe(true);  // 팀
-    expect(canViewClient(staffWithTeam, "b", teamClients)).toBe(false); // 타 팀·비담당
-    expect(canViewClient(staffWithTeam, "c", teamClients)).toBe(true);  // 담당
   });
 
   it("falls back to assigned-only when a social worker has no teams", () => {
