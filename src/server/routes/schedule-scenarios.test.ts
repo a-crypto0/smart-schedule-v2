@@ -87,6 +87,18 @@ describe("schedule-scenarios route — 갱신의 달 고정", () => {
     });
   });
 
+  it("저장된 원본 범위까지 합쳐 문서 상한(800KB)을 넘으면 413으로 거부하고 쓰지 않는다", async () => {
+    // 요청 본문(512KB 상한)만으로는 닿지 않는 검사다 — 갱신이 저장된 baseline을 이어받을 때만 넘는다.
+    mocks.get.mockResolvedValue(stored({
+      baseline: [{ id: "live-1", clientId: "c1", updatedAt: "x".repeat(800_000) }],
+    }));
+    const response = await POST(request({ id: "scenario-1", name: "8월안", year: 2026, month: 8, snapshot: [SNAPSHOT_ROW] }));
+
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "request-too-large" });
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
   it("만들기는 기존 문서를 읽지 않고 요청한 달로 저장한다", async () => {
     const response = await POST(request({ name: "9월안", year: 2026, month: 9, snapshot: [], scopeClientIds: ["c1"] }));
 

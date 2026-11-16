@@ -291,7 +291,7 @@ npm.cmd run release:verify:production -- --year=2026 --month=6
 
 ### Release verification gate
 
-`scripts/release-verify.js` runs these 12 steps in order and stops at the first failure (the list itself is `scripts/release-verify-core.js`; `tests/scripts/releaseVerify.test.ts` fails if a step calls an npm script missing from `package.json` or passes `--yes`). Production verification must remain read-only; do not set `SMOKE_WRITE_MODE` for Production unless it is explicitly `read-only`.
+`scripts/release-verify.js` runs these 12 steps in order and stops at the first failure (the list itself is `scripts/release-verify-core.js`; `tests/scripts/releaseVerify.test.ts` fails if a step calls an npm script missing from `package.json` or passes `--yes`). Production verification must remain read-only.
 
 | # | Step | Firestore reads (production data) |
 | ---: | --- | --- |

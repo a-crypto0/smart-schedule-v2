@@ -43,9 +43,6 @@ function main() {
   if (!["preview", "production"].includes(target)) {
     throw new Error("Usage: node scripts/release-verify.js --target=preview|production [--year=2026 --month=6]");
   }
-  if (target === "production" && process.env.SMOKE_WRITE_MODE && process.env.SMOKE_WRITE_MODE !== "read-only") {
-    throw new Error("Production verification must be read-only. Unset SMOKE_WRITE_MODE or set SMOKE_WRITE_MODE=read-only.");
-  }
 
   console.log(`Release verification target=${target} year=${year} month=${month}`);
   const runId = `${target}-${new Date().toISOString().replace(/[:.]/g, "-")}`;

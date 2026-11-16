@@ -133,9 +133,6 @@ function validateInput(value: unknown): {
       };
     });
   }
-  // .length는 UTF-16 문자 수라 한글(UTF-8 3바이트)에서 실제 크기를 3배까지 과소평가한다.
-  // 통과시킨 뒤 Firestore 1MiB 한도에서 불투명한 500이 나던 것을 실제 바이트로 막는다.
-  assertApiRequestBodySize(JSON.stringify({ snapshot, baseline, scopeClientIds }), MAX_SERIALIZED_BYTES);
   let id: string | undefined;
   if (body.id !== undefined) {
     if (typeof body.id !== "string" || !isValidFirestoreDocumentId(body.id)) throw new Error("invalid-scenario");
@@ -188,7 +185,10 @@ export async function POST(request: NextRequest) {
       scopeClientIds = data.scopeClientIds;
     }
 
-    // 수정 요청에는 baseline이 실리지 않는다. 저장 직전 원본 범위까지 합친 실제 크기를 검사한다.
+    // 저장 직전 실제 크기를 UTF-8 바이트로 검사한다(`.length`는 한글을 3배까지 과소평가해 Firestore 1MiB 한도에서
+    // 불투명한 500이 났다). 수정 요청에는 baseline이 실리지 않으므로 저장된 원본 범위까지 합쳐 잰다. 요청 본문만으로는
+    // 여기 닿지 않는다 — readJsonBody 상한(512KB)이 이 상한(800KB)보다 작고 검증이 붙이는 기본값은 항목당 수십
+    // 바이트라, 검증 직후의 같은 검사는 지웠다(A3-045).
     assertApiRequestBodySize(JSON.stringify({ snapshot: input.snapshot, baseline, scopeClientIds }), MAX_SERIALIZED_BYTES);
 
     const batch = db.batch();
