@@ -39,24 +39,39 @@ function moduleSpecifiersOf(source: string): string[] {
 
 /** 패키지 import의 패키지 이름(`firebase/firestore` → `firebase`, `@dnd-kit/core` → 그대로). 경로 import면 null. */
 function packageNameOf(specifier: string): string | null {
-  if (specifier.startsWith("@/") || specifier.startsWith(".")) return null;
+  if (isPathSpecifier(specifier)) return null;
   const parts = specifier.split("/");
   return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
 }
 
-/** 별칭·상대 경로를 실제 파일로 푼다. 패키지이거나 src 밖이면 null. */
-function resolveImport(fromFile: string, specifier: string): string | null {
+/** 경로 import(별칭 `@/`·상대 `.`)인가. 나머지는 패키지다. */
+function isPathSpecifier(specifier: string): boolean {
+  return specifier.startsWith("@/") || specifier.startsWith(".");
+}
+
+/** 경로 import를 실제 파일로 푼다(src 밖이어도). 패키지이거나 파일이 없으면 null. */
+function resolvePathFile(fromFile: string, specifier: string): string | null {
   let base: string;
   if (specifier.startsWith("@/")) base = path.join(sourceRoot, specifier.slice("@/".length));
   else if (specifier.startsWith(".")) base = path.resolve(path.dirname(fromFile), specifier);
   else return null;
   for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, "index.ts"), path.join(base, "index.tsx")]) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) {
-      const relative = path.relative(sourceRoot, candidate);
-      return relative.startsWith("..") ? null : candidate;
-    }
+    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
   }
   return null;
+}
+
+function isInsideSource(file: string): boolean {
+  return !path.relative(sourceRoot, file).startsWith("..");
+}
+
+/**
+ * 별칭·상대 경로를 src 안의 실제 파일로 푼다. 패키지·src 밖·풀리지 않는 경로면 null —
+ * 그런 경로는 아래 레이어·순환 규칙이 보지 못하므로 "경로 import는 src 안 파일로 풀린다" 규칙이 따로 막는다.
+ */
+function resolveImport(fromFile: string, specifier: string): string | null {
+  const resolved = resolvePathFile(fromFile, specifier);
+  return resolved && isInsideSource(resolved) ? resolved : null;
 }
 
 /** src 기준 상대 경로(구분자 `/`). */
@@ -281,6 +296,19 @@ describe("architecture boundaries", () => {
     expect(resolved, "해소된 예외 — LAYER_EXCEPTIONS에서 지우세요").toEqual([]);
   });
 
+  it("keeps every path import resolving to a file inside src", () => {
+    // 레이어·패키지·순환 규칙은 src 안으로 풀린 경로만 본다. src 밖으로 나가는 상대 경로
+    // (예: domain이 `../../../scripts/lib/firebaseAdmin`)나 풀리지 않는 경로(예: `./x.js` → x.ts)는
+    // 어느 규칙에도 걸리지 않아, domain에 firebase-admin이 들어와도 통과했다. 예외는 두지 않는다.
+    const violations = layeredFiles().flatMap((file) =>
+      moduleSpecifiersOf(sourceOf(file))
+        .filter(isPathSpecifier)
+        .filter((specifier) => resolveImport(file, specifier) === null)
+        .map((specifier) => `${srcPath(file)} → ${specifier} (${resolvePathFile(file, specifier) ? "outside src" : "unresolved"})`));
+
+    expect([...new Set(violations)]).toEqual([]);
+  });
+
   it("keeps each layer within its package policy (domain is framework- and SDK-free)", () => {
     const violations = layeredFiles().flatMap((file) => {
       const from = srcPath(file);
@@ -311,8 +339,15 @@ describe("architecture boundaries", () => {
   });
 
   it("keeps domain directories layered without directory cycles", () => {
-    const directories = readdirSync(path.join(sourceRoot, "domain"))
-      .filter((entry) => statSync(path.join(sourceRoot, "domain", entry)).isDirectory());
+    const entries = readdirSync(path.join(sourceRoot, "domain"), { withFileTypes: true });
+    // domain 바로 아래 파일은 층이 없어(`domain/foo.ts` → 디렉터리 이름 `foo.ts`) 위·아래 비교가 늘 거짓이다 —
+    // 바닥 층이 그 파일을 거쳐 맨 위 층을 가져와도 통과하고, `domain/index.ts` 배럴 하나로 층이 통째로 사라진다.
+    // 코드는 반드시 층이 정해진 디렉터리 안에 둔다.
+    const rootCodeFiles = entries
+      .filter((entry) => !entry.isDirectory() && /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name))
+      .map((entry) => `domain/${entry.name}`);
+    expect(rootCodeFiles, "domain 바로 아래 코드 파일 — 층이 정해진 디렉터리로 옮기세요").toEqual([]);
+    const directories = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
     expect(directories.filter((directory) => !(directory in DOMAIN_LAYERS)), "DOMAIN_LAYERS에 층을 정하세요").toEqual([]);
 
     const edges = new Map<string, Set<string>>();

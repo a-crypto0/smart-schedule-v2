@@ -38,7 +38,8 @@
 > 도메인 디렉터리는 **14개**이고 층이 있다(아래 층은 위 층을 import하지 않고, 디렉터리끼리 순환하지 않는다).
 > 바닥 shared·service·team·audit → 핵심 schedule·client·availability·access·admin → 응용 voucher·payroll·coach·scenario → 맨 위 roster.
 > `domain`은 npm 패키지(React·Next·Firebase·firebase-admin 등)와 `types`·`constants` 밖의 레이어를 import하지 않는다.
-> 둘 다 `src/architecture/architecture-boundaries.test.ts`가 강제한다(`DOMAIN_LAYERS`).
+> 코드 파일은 층이 정해진 디렉터리 안에만 둔다(`domain/` 바로 아래 파일·배럴 금지 — 층이 없어 규칙을 비껴간다).
+> 모두 `src/architecture/architecture-boundaries.test.ts`가 강제한다(`DOMAIN_LAYERS`).
 
 ## service 레이어 (Firestore/Auth 접근)
 
@@ -154,6 +155,7 @@
 > 에뮬레이터 없이 도는 것만 포함한다(설정이 사실을 말하도록).
 
 > 구조 역행은 `src/architecture/architecture-boundaries.test.ts`가 막는다 — 레이어 허용표(양성 규칙, 남은 예외는 래칫),
-> 레이어별 패키지 정책(domain은 패키지 0), `firebase-admin`은 `server/firebase`만, domain 디렉터리 층·순환, features 슬라이스 방향·공개 파일,
+> 별칭·상대 경로 import는 src 안 실제 파일로만 풀린다(src 밖·풀리지 않는 경로 금지), 레이어별 패키지 정책(domain은 패키지 0),
+> `firebase-admin`은 `server/firebase`만, domain 디렉터리 층·순환(domain 바로 아래 파일 금지), features 슬라이스 방향·공개 파일,
 > 별칭·상대 경로를 모두 푼 파일 순환, app/API 어댑터 크기, `/api` 경로 대응, 1행 경로 주석, 600줄 상한.
 > 이 문서와 `CLAUDE.md`의 백틱 경로는 `src/architecture/document-paths.test.ts`가 실제 파일과 대조한다(이주 대응표 절은 제외).
