@@ -22,20 +22,15 @@ function sortTodos(todos: Todo[]): Todo[] {
   });
 }
 
-export function subscribeTodosByMonth(
-  year: number,
-  month: number,
-  cb: (todos: Todo[]) => void
-): Unsubscribe {
-  const { from, to } = getMonthRange(year, month);
-  return subscribeTodosByDateRange(from, to, cb);
-}
-
+/**
+ * 달력 월 할 일 구독. 대상자 스코프는 `getCalendarClientScope`가 만든 **배열만** 받는다 — 예전의 `null`(무스코프)
+ * 분기는 센터 전체 월 할 일을 구독했다. 근무 월 구독과 같은 이유로 null을 타입에서 뺐다(A4-013).
+ */
 export function subscribeTodosByMonthForUser(
   year: number,
   month: number,
   user: AppUser | null,
-  clientScope: string[] | null,
+  clientScope: string[],
   cb: (todos: Todo[]) => void
 ): Unsubscribe {
   if (!user || isCoachOnlyUser(user)) {
@@ -43,10 +38,7 @@ export function subscribeTodosByMonthForUser(
     return () => {};
   }
   const { from, to } = getMonthRange(year, month);
-  if (clientScope !== null) {
-    return subscribeTodosForClients(from, to, clientScope, cb, canReadCenterWideTodos(user), undefined, readsAsWorkerOnly(user));
-  }
-  return subscribeTodosByMonth(year, month, cb);
+  return subscribeTodosForClients(from, to, clientScope, cb, canReadCenterWideTodos(user), undefined, readsAsWorkerOnly(user));
 }
 
 /** 홈(오늘) 할일 구독. `onError`는 구독이 거부·실패했을 때 — 화면이 로딩을 풀고 안내하게 한다. */

@@ -7,7 +7,6 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { hasRole, isCenterViewer, readsOwnSchedulesOnly } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
@@ -25,8 +24,6 @@ import {
 import {
   fetchCareCoachAnnualSchedules,
   fetchSchedulesForMutationScope,
-  nextDate,
-  previousDate,
   sortSchedules,
   type ScheduleMutationScope,
 } from "./schedule-queries.service";
@@ -154,26 +151,27 @@ export function resetMyMonthCacheForTest(): void {
   myMonthCache.clear();
 }
 
+/**
+ * 달력 월 근무 구독. 대상자 스코프는 `getCalendarClientScope`가 만든 **배열만** 받는다 — 예전의 `null`(무스코프)
+ * 분기는 센터 전체 월 근무(≈6,000건)를 구독했고, 호출부가 null을 넘기지 않는다는 약속 하나에 읽기 예산 규칙 1이
+ * 걸려 있었다. 이제 null을 넘기면 컴파일 오류다(A4-013).
+ */
 export function subscribeSchedulesByMonthForUser(
   year: number,
   month: number,
   user: AppUser | null,
-  clientScope: string[] | null,
+  clientScope: string[],
   cb: (schedules: Schedule[]) => void
 ): Unsubscribe {
   if (!user) {
     cb([]);
     return () => {};
   }
-  const { from, to } = getMonthRange(year, month);
-  const fromWithOvernight = previousDate(from);
-  const toWithOvernight = nextDate(to);
   // 지원인력 본인 달력은 서버 집계 캐시로 받는다(≈40건 → ≈6건). 편집 권한이 없어
   // 실시간이 필요 없고, 화면 복귀 때 10분이 지났으면 다시 받는다.
   if (isWorkerScoped(user)) return subscribeMyMonthSchedules(user.uid, year, month, cb);
-  // 고른 대상자는 캐시 + 신호로 받는다(≈900건 → ≈45건). 무스코프는 이제 나오지 않는다.
-  if (clientScope !== null) return subscribeClientMonthSchedules(year, month, clientScope, user, cb);
-  return subscribeSchedulesByDateRange(fromWithOvernight, toWithOvernight, cb);
+  // 고른 대상자는 캐시 + 신호로 받는다(≈900건 → ≈45건).
+  return subscribeClientMonthSchedules(year, month, clientScope, user, cb);
 }
 
 /**

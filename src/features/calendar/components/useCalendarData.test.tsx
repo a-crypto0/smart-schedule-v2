@@ -23,12 +23,12 @@ const calls = vi.hoisted(() => ({
 
 vi.mock("@/services/schedule.service", () => ({
   subscribeSchedulesByMonthForUser: (
-    _y: number, _m: number, _u: unknown, scope: string[] | null, cb: (rows: unknown[]) => void,
+    _y: number, _m: number, _u: unknown, scope: string[], cb: (rows: unknown[]) => void,
   ) => { calls.schedules.push(scope); cb([]); return () => {}; },
 }));
 vi.mock("@/services/todo.service", () => ({
   subscribeTodosByMonthForUser: (
-    _y: number, _m: number, _u: unknown, scope: string[] | null, cb: (rows: unknown[]) => void,
+    _y: number, _m: number, _u: unknown, scope: string[], cb: (rows: unknown[]) => void,
   ) => { calls.todos.push(scope); cb([]); return () => {}; },
 }));
 vi.mock("@/services/house-coach.service", () => ({
