@@ -1,6 +1,6 @@
 // src/components/layout/BottomTabBar.tsx
 // 모바일 하단 탭 바 — 아이콘+라벨 상시 표시, PWA standalone 하단 safe-area 보정.
-// 데스크톱(md 이상)에서는 헤더 내비가 대신 표시된다.
+// 데스크톱(md 이상)에서는 앱 틀(AppShell)의 왼쪽 메뉴가 대신 표시된다.
 // 어떤 탭을 보일지는 앱 틀(features/app-shell/navigation의 `buildBottomTabs`)이 정해 넘긴다.
 "use client";
 import Link from "next/link";

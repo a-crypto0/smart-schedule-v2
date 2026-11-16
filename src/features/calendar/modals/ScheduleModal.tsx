@@ -42,7 +42,7 @@ interface Props {
   clients: Client[];
   workers: Worker[];
   holidays: Set<string>;
-  allMonthSchedules: Schedule[];    // 이번달 전체 (돌봄코치 연간 합산용)
+  allMonthSchedules: Schedule[];    // 달력이 받아 둔 이번 달 근무 — 가산 4h 캡·2인 짝·시니어 회차 미리보기용(선택한 대상자 것뿐)
   onClose: () => void;
   // 수정 성공 시 편집 직전 문서를 부모에 전달 — 세션 실행취소 스택에 쌓기 위함
   onEdited?: (before: Schedule) => void;

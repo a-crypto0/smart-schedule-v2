@@ -201,7 +201,10 @@ export function dedupeCandidates(items: CandidateWithReason[]): CandidateWithRea
   return result;
 }
 
-/** 그 날짜가 이 달에 속하는지 — 자정 넘김 후보가 월 경계를 넘지 않게 한다. */
+/**
+ * 그 날짜(후보의 시작일)가 이 달에 속하는지. 시작일만 본다 — 말일에 시작해 익월 1일로 넘어가는
+ * 자정 넘김 후보는 남는다(건수·급여와 같은 시작일 귀속).
+ */
 export function isWithinMonth(date: string, year: number, month: number): boolean {
   return date.startsWith(`${year}-${pad2(month)}-`);
 }

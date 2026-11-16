@@ -5,7 +5,9 @@ import { DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS } from "@/domain/service/careCoac
 
 // Firestore 트랜잭션 커밋 상한(500 writes)에서 역산한 값.
 // 항목 1건당 schedules.set + auditLogs.set = 2 writes가 기본이고, 여기에 형제 가산
-// 재배분(건당 2) · 날짜 락 삭제(최대 46) · 캐시 버전 증가(최대 3)가 더해진다.
+// 재배분(건당 2) · 날짜 락 삭제(최대 46) · 캐시 게이트(조직 월 + 근무자·대상자 월마다 1) ·
+// 달력 신호(대상자마다 1)가 더해진다. 게이트·신호는 관여한 근무자·대상자 수만큼 늘어 상한이 없으므로
+// 커밋 직전에 `assertScheduleTransactionWrites`로 센다.
 // 200이면 기본만으로 400이라 형제가 25건만 넘어도 상한을 넘겨 트랜잭션 전체가
 // INVALID_ARGUMENT로 실패하고, 매핑되지 않은 500으로 나갔다.
 export const MAX_SCHEDULE_BATCH_SIZE = 150;

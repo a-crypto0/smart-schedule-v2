@@ -1,6 +1,7 @@
 // src/utils/reportError.ts
 // 급여/자부담 리포트 API 오류 코드를 사용자에게 보여줄 한국어 안내로 변환한다.
-// 서버는 statusFor/route에서 짧은 코드("admin-required" 등) 또는 원문 메시지를 내려준다.
+// 서버(`apiErrorResponse` — 상태는 `apiErrorStatus`)는 짧은 코드("admin-required" 등)만 싣고,
+// 코드가 아닌 예외는 "Internal server error"로 바꾼다.
 
 export function reportErrorMessage(raw: string | undefined | null): string {
   const msg = (raw ?? "").trim();
@@ -20,6 +21,6 @@ export function reportErrorMessage(raw: string | undefined | null): string {
   if (msg === "server-credentials-missing" || /firebase admin credentials/i.test(msg)) {
     return "서버 설정이 누락됐습니다(Firebase 관리자 시크릿). 배포 환경변수 설정이 필요합니다.";
   }
-  // 그 외(예상치 못한 서버 오류)는 원문을 그대로 노출해 진단을 돕는다.
+  // 그 외(모르는 코드·"Internal server error")는 받은 문자열을 그대로 보여 진단을 돕는다.
   return msg;
 }

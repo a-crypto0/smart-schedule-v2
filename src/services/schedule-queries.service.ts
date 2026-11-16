@@ -42,9 +42,10 @@ export function nextDate(date: string): string {
 }
 
 /**
+ * 스코프가 있는 사용자(staff·worker)의 검증 조회 — 그 날짜의 앞뒤 하루(D−1~D+1)를 읽을 수 있는 대상자로 좁혀 읽는다.
  *
  * 스코프 없이 날짜 범위만 걸면 firestore.rules가 담당 밖 문서 때문에 **쿼리 전체를 거부**해
- * 사회복지사·지원인력은 근무 저장 자체가 막힌다(admin·coach는 scope=null이라 종전과 동일).
+ * 사회복지사·지원인력은 근무 저장 자체가 막힌다(admin은 scope=null이라 이 함수가 아니라 축 조회를 쓴다).
  */
 async function fetchSchedulesForMutationDate(
   date: string,
@@ -87,7 +88,7 @@ async function fetchSchedulesByAxis(
 /**
  * 저장·드래그·추천 전 겹침·한도 검증 조회 — **관여하는 축만** 읽는다.
  *
- * admin·coach는 `clientScope`가 null(무스코프)이라 예전에는 3일치 **센터 전체**를 읽었다
+ * admin은 `clientScope`가 null(무스코프)이라 예전에는 3일치 **센터 전체**를 읽었다
  * (월 6,000건 기준 ≈600건 × 저장 1회). 겹침과 일일 한도는 전부 "같은 근무자" 또는
  * "같은 대상자" 안에서만 성립하므로(`checkWorkerOverlap`·`checkClientOverlap`·
  * `matchesDailyLimitScope`) 두 축만 읽으면 판정 결과가 같다. 서버 트랜잭션이 이미 같은
@@ -95,8 +96,8 @@ async function fetchSchedulesByAxis(
  *
  * ⚠️ 스코프가 있는 사용자(staff·worker)는 종전 경로를 그대로 쓴다. rules는 필터가 아니라
  * **거부기**라, staff가 `workerId in […]`로 조회하면 담당 밖 대상자 문서가 섞여 쿼리
- * 전체가 permission-denied가 된다(담당 대상자 밖의 근무자 축은 서버가 최종 차단한다 —
- * CLAUDE.md 남은 과제 #2). 그쪽은 이미 담당 범위로 좁혀져 있어 읽기량도 작다.
+ * 전체가 permission-denied가 된다(담당 밖 대상자에 잡힌 같은 근무자의 근무는 저장 트랜잭션이 Admin SDK로
+ * 근무자 축까지 읽어 최종 차단한다 — `readScopedSchedules`). 그쪽은 이미 담당 범위로 좁혀져 있어 읽기량도 작다.
  */
 export async function fetchSchedulesForMutationScope(
   scope: ScheduleMutationScope,
@@ -121,7 +122,7 @@ export async function fetchSchedulesForMutationScope(
 }
 
 /**
- * 일괄 작업(패턴 적용·이달 복사·CSV 가져오기)이 관여하는 축. 무스코프 사용자(admin·coach)의
+ * 일괄 작업(패턴 적용·이달 복사·CSV 가져오기)이 관여하는 축. 무스코프 사용자(admin)의
  * 조회를 좁히는 데만 쓴다 — 비워두면 종전처럼 범위 전체를 읽는다.
  */
 interface ScheduleAxisScope {
@@ -141,7 +142,7 @@ export { prefersWholeRange };
 /**
  * 날짜 범위 **충돌 검사**용 조회. 인자 범위 양옆 1일을 자동으로 넓힌다(자정 넘김 근무).
  *
- * admin·coach는 `clientScope`가 null이라 범위 전체를 센터 단위로 읽는다 — 월 단위면
+ * admin은 `clientScope`가 null이라 범위 전체를 센터 단위로 읽는다 — 월 단위면
  * ≈6,000건이다. `axes`를 주면 그 대상자·근무자 축만 읽는다. 충돌(겹침·일일 한도)은
  * 같은 대상자 또는 같은 근무자 안에서만 성립하므로 두 축을 모두 넣으면 판정 결과가 같다.
  * 한쪽만 넣으면 그쪽 축만 보게 되므로 **호출부가 두 축을 모두 알 때만** 넘긴다.

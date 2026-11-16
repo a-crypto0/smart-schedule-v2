@@ -1,8 +1,9 @@
-// src/app/api/schedule-scenarios/route.ts (실제 구현)
+// src/server/routes/schedule-scenarios.ts
 // 근무표 시나리오(복사본) 저장 경계. 실제 schedules 컬렉션·트랜잭션을 건드리지 않고
 // 별도 scheduleScenarios 컬렉션에 "그 달 근무의 편집 가능한 스냅샷 배열"을 blob으로 저장한다.
 // 시간·가산·겹침·한도 계산은 클라이언트(useScenarioEditor)가 순수 로직으로 처리하므로
-// 이 라우트는 스냅샷을 재계산하지 않고 구조·크기만 검증한다. 읽기는 rules(admin/staff).
+// 이 라우트는 스냅샷을 재계산하지 않고 구조·크기만 검증한다. 읽기는 rules(admin은 전체, staff는
+// 본인 것 — ownerId == uid).
 import { NextRequest, NextResponse } from "next/server";
 import { assertApiRequestBodySize, readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb } from "@/server/firebase/admin";

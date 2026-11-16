@@ -19,7 +19,8 @@ type StaffAttendanceInput = Pick<
 >;
 
 /**
- * 선택한 직원 한 명의 근태 기록만 구독한다(staffId 동등 필터 → 단일 필드 자동 인덱스).
+ * 선택한 직원 한 명의 근태 기록만 구독한다(staffId 동등 + date 범위 → 복합 인덱스
+ * `staffAttendance (staffId, date)`, firestore.indexes.json).
  * 직원과 연도 범위를 서버 쿼리에 함께 적용해 불필요한 문서 읽기를 피한다.
  * 근태 패널은 항상 한 명만 표시하므로 전체 직원 구독 대신 이 범위 구독을 사용한다.
  */

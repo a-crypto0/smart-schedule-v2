@@ -6,8 +6,8 @@
 // 무엇이 맞는지 알 수 없다. 그래서 겹침은 overlap.ts, 시간·한도는 workCalculation.ts,
 // 배정은 voucherUsage.ts를 그대로 쓴다.
 //
-// 검사를 배열로 두는 이유: 나중에 매칭 제약(성별·자격)·이동 시간 같은 축을 얹을 때
-// 이 파일에 함수 하나만 추가하면 되게 하려는 것이다.
+// 검사를 더할 때(매칭 제약 — 성별·자격, 이동 시간 같은 축)는 `checkCandidate`에 ①~⑦처럼 차례로 넣는다.
+// 처음 걸린 검사가 건너뛴 이유(`SkipReason`)가 되므로 순서가 곧 보고 우선순위다.
 
 import { checkClientOverlap, checkWorkerOverlap, toTimeSlot, type TimeSlot } from "@/domain/schedule/overlap";
 import {

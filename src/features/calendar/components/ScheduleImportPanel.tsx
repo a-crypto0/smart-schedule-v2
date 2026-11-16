@@ -100,7 +100,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
       }
 
       // 겹침 사전 검사 — 기존 근무(±1일 포함) + 파일 안 앞선 행과 비교.
-      // 축은 파일이 만들 근무의 대상자·근무자다. 무스코프 사용자(admin·coach)가 범위 전체를
+      // 축은 파일이 만들 근무의 대상자·근무자다. 무스코프 사용자(admin)가 범위 전체를
       // 센터 단위로 읽던 것을 좁힌다 — 겹침은 두 축 안에서만 성립하므로 판정은 같다.
       const existing = await fetchSchedulesForRangeValidation(minDate, maxDate, user, validationScope, {
         clientIds: valid.map((row) => row.clientId),

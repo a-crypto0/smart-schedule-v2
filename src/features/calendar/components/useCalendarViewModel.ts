@@ -97,7 +97,7 @@ export function useCalendarViewModel({
   const authFilteredSchedules = useMemo(() => {
     if (!user) return [];
     if (canReadAllClients(user)) {
-      return effectiveSchedules; // admin/coach: 모든 일정 조회 가능
+      return effectiveSchedules; // admin: 모든 일정 조회 가능
     }
     if (isWorkerOnlyUser(user)) {
       return effectiveSchedules.filter((s) => s.workerId === user.uid); // 순수 지원인력: 자신의 근무만
@@ -111,7 +111,7 @@ export function useCalendarViewModel({
   const authFilteredTodos = useMemo(() => {
     if (!user) return [];
     if (canReadAllClients(user)) {
-      return todos; // admin/coach: 모든 할일 조회 가능
+      return todos; // admin: 모든 할일 조회 가능
     }
     if (isWorkerOnlyUser(user)) {
       // 순수 지원인력: 담당 대상자의 할일 중 근무시간과 겹치는 것만

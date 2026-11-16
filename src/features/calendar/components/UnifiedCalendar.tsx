@@ -239,7 +239,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
       ? format(new Date(), "yyyy-MM-dd")
       : format(startOfMonth(currentDate), "yyyy-MM-dd");
 
-  // 툴바 "+ 근무 추가" 버튼 / 모바일 FAB 공통 핸들러
+  // "근무 추가"(데스크톱 툴바·모바일 더보기 메뉴)와 홈 바로 가기(`?open=add`)의 공통 핸들러
   const handleAddSchedule = () => {
     if (!canWriteSelectedClient) { promptClientSelection(); return; }
     openCreateSchedule(defaultCreateDate());

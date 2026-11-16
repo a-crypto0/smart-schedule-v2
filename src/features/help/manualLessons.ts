@@ -2,7 +2,8 @@
 // 사용 설명서의 내용 — 설명서 화면(ManualWorkspace)과 따라 하기 창(PracticeCoach)이 함께 쓰는 정본.
 //
 // 연습은 실제 화면에서 한다. 그래서 "실제 근무를 바꾸는" 단계는 전부 시나리오(복사본) 안에서만
-// 하도록 썼다 — 시나리오를 고쳐도 실제 근무표·급여·변경 이력은 그대로다(ScenarioPanel 안내와 같다).
+// 하도록 썼다 — 시나리오를 고쳐도 실제 근무표·급여는 그대로다(ScenarioPanel 안내와 같다). 다만 시나리오를
+// 만들고·고치고·지운 기록은 변경 이력에 남는다(`scenario.*`, /api/schedule-scenarios).
 // 화면 이름·단추 이름을 바꾸면 여기 문구도 함께 고친다(테스트가 주소만은 지킨다).
 import { calendarHref } from "@/features/calendar/calendarLaunch";
 import { settingsHref } from "@/features/settings/navigation";

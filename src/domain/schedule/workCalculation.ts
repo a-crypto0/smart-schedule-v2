@@ -98,7 +98,7 @@ export function ltcVisitSurchargeFactor(
  * 상한 없이 비례하므로 13h 이상 장시간 근무도 4h마다 30분씩 계속 공제된다
  *   (예: 4h→30, 8.5h→60, 13h→90, 17.5h→120, 22h→150, 24h→150분).
  *
- * BREAK_SERVICES(돌봄코치, 일용근로)에만 적용
+ * 서비스 능력표의 breakDeduction이 켜진 서비스(`hasBreakDeduction` — 돌봄코치, 일용근로)에만 적용
  * (자부담은 활동지원과 동일하게 휴게 공제 없음 — 바우처 시간 계산)
  */
 export function calcBreakMinutes(rawMin: number, service: string): number {

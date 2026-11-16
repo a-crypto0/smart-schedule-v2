@@ -8,7 +8,7 @@ type ClientLike = { id: string; name: string };
  * 대상자 이름으로 빠르게 찾는 검색형 콤보박스.
  * - 타이핑하면 이름 부분일치 또는 초성으로 후보를 좁히고, 클릭/Enter로 선택한다.
  * - 선택 상태는 부모가 `selectedId`로 제어하고, 지우기(X)는 빈 문자열로 콜백한다.
- * 달력 필터와 대시보드 검색에서 함께 사용한다.
+ * 대시보드 검색(DashboardSearch)이 쓴다.
  */
 export function ClientSearchBox({
   clients,

@@ -1,5 +1,5 @@
 // src/components/layout/NavIcons.tsx
-// 헤더 내비와 하단 탭 바가 공유하는 내비게이션 아이콘 모음
+// 왼쪽 메뉴(AppShell)와 모바일 하단 탭 바(BottomTabBar)가 공유하는 내비게이션 아이콘 모음
 
 export function HomeIcon({ className }: { className?: string }) {
   return (

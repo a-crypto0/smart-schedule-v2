@@ -33,8 +33,6 @@ import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
-// 신규 프리셋 행의 기본값 (엑셀 N10과 동일한 야간 격일 패턴)
-
 interface CellMenuState {
   coach: Worker;
   date: string;

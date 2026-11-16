@@ -16,7 +16,7 @@ interface Options {
   monthPrefix: string;
   year: number;
   month: number;
-  /** 대상자가 1명뿐이면 인쇄 시 이름을 숨기고 시간만 크게 표시한다. */
+  /** 지원인력 1명만 고른 상태(그 사람의 근무표)면 인쇄 시 이름을 숨기고 시간만 크게 표시한다. */
   printTimeOnly: boolean;
   printTitleName?: string;
   holidaySet: Set<string>;

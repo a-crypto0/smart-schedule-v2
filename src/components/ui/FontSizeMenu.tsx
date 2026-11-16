@@ -1,6 +1,6 @@
 // src/components/ui/FontSizeMenu.tsx
-// 헤더용 글자 크기 메뉴 — "가" 버튼을 누르면 FontSizeControl 팝오버가 열린다.
-// 대시보드 하단까지 스크롤하지 않아도 어느 화면에서든 글자 크기를 바꿀 수 있게 한다.
+// 모바일 머리줄(AppShell, md 미만)의 글자 크기 메뉴 — "가" 버튼을 누르면 FontSizeControl 팝오버가 열린다.
+// 데스크톱은 왼쪽 메뉴 아래 카드에 FontSizeControl을 그대로 둔다(사이드바 맨 아래에서는 팝오버가 잘린다).
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { FontSizeControl } from "@/components/ui/FontSizeControl";

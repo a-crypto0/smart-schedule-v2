@@ -1,7 +1,7 @@
-import { apiErrorResponse } from "@/server/http/apiErrorResponse";
-// src/app/api/house-coach-config/route.ts
+// src/server/routes/house-coach-config.ts
 // 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터(settings/houseCoachConfig) 저장.
 // 읽기는 클라이언트 SDK(rules에서 admin/staff/coach read 허용), 쓰기는 이 라우트만.
+import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";

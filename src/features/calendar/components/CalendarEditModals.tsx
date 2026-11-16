@@ -20,7 +20,7 @@ interface Props {
   coaches: Worker[];
   coachConfig: HouseCoachConfig | null;
   holidaySet: Set<string>;
-  /** 가산 4h 캡 미리보기에 쓰는 이번 달 근무 전체 */
+  /** 달력이 받아 둔 이번 달 근무 — 근무 창의 가산 4h 캡·2인 짝·시니어 회차 미리보기용(선택한 대상자 것뿐) */
   monthlySchedules: Schedule[];
   /** 시나리오 모드면 스냅샷 편집기를 주입한다(실제 문서를 건드리지 않는다). */
   editorApi?: ScheduleEditorApi;

@@ -86,8 +86,10 @@ function validateWriteInput(body: Record<string, unknown>): AvailabilityWrite {
  * `mergeFields`로 경로를 지정하면 그 경로의 값이 **통째로 교체**된다.
  * (월별 불가는 값이 배열이라 깊은 병합에서도 교체되지만, 두 축을 같은 규칙으로 둔다.)
  *
- * uid를 문자열 경로로 이어붙이지 않고 `FieldPath`를 쓴다 — 점·백틱 같은 문자가 섞여도
- * 경로가 쪼개지지 않는다.
+ * uid를 문자열 경로로 이어붙이지 않고 `FieldPath`를 쓴다 — 백틱·공백 같은 문자도 한 키로 다룬다.
+ * ⚠️ 다만 `.`이 든 id는 `FieldPath`로도 SDK가 거부한다("Input data is missing for field", A3-027).
+ * 실제 uid에는 `.`이 없어 PUT은 인력 확인(`assertSchedulableWorker`)에서 먼저 막히지만, DELETE는
+ * 인력을 확인하지 않아 그런 id면 SDK 오류(500)로 끝난다.
  */
 function mergeFieldsFor(workerId: string, payload: Record<string, unknown>): Array<string | FieldPath> {
   const scalarKeys = Object.keys(payload).filter((key) => key !== "byWorker");

@@ -112,9 +112,9 @@ export function HolidayPanel() {
     }
   };
 
+  // 선택 연도만 구독하므로 목록은 그 연도 것뿐이다 — 올해·다른 해로 다시 나누지 않는다.
   const sorted = [...holidays].sort((a, b) => a.date.localeCompare(b.date));
   const currentYear = new Date().getFullYear();
-  // 선택 연도를 구독하므로 목록은 그 연도 것뿐이다.
   const viewYearOptions = Array.from({ length: 7 }, (_, index) => currentYear + 1 - index);
 
   return (

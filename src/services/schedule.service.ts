@@ -36,9 +36,6 @@ function isWorkerScoped(user: AppUser): boolean {
   return hasRole(user, "worker") && !isCenterViewer(user);
 }
 
-
-
-
 function subscribeSchedulesForWorker(
   startDate: string,
   endDate: string,
@@ -233,10 +230,6 @@ export async function saveSchedule(
   await saveSchedulesBatch([{ ...data, ...(id && { id }) }]);
 }
 
-/**
- * 근무 편집기가 소비하는 쓰기/검증 조회 인터페이스. 기본은 실제 서버 경로(createLiveScheduleEditorApi)이며,
- * 시나리오 모드에서는 스냅샷 기반 구현으로 주입 교체한다(ScheduleModal·useCalendarDrag 공용).
- */
 // 최소 쓰기 계약(ScheduleWriteInput) + 시나리오 편집기가 활용할 수 있는 선택적 비정규화 필드.
 // 모달은 전부 채워 보내고 드래그는 최소 필드만 보낸다(서버 경로는 비정규화 필드를 무시하고 재산출).
 export type ScheduleEditorSaveInput = Omit<ScheduleWriteInput, "id"> & {
@@ -249,6 +242,10 @@ export type ScheduleEditorSaveInput = Omit<ScheduleWriteInput, "id"> & {
   createdBy?: string;
   updatedBy?: string;
 };
+/**
+ * 근무 편집기가 소비하는 쓰기/검증 조회 인터페이스. 기본은 실제 서버 경로(createLiveScheduleEditorApi)이며,
+ * 시나리오 모드에서는 스냅샷 기반 구현으로 주입 교체한다(ScheduleModal·useCalendarDrag 공용).
+ */
 export interface ScheduleEditorApi {
   saveSchedule: (data: ScheduleEditorSaveInput, id?: string) => Promise<void>;
   /**
@@ -280,8 +277,6 @@ export function createLiveScheduleEditorApi(
   };
 }
 
-// 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다.
-// 초과 필드(clientName·hours 등)는 서버가 무시하고 재산출한다.
 /** 응답의 영향 월 목록. 필드가 없는 예전 응답은 빈 배열 → 호출부가 전량 무효화로 폴백한다. */
 function readAffectedMonths(body: unknown): string[] {
   const months = (body as { affectedMonths?: unknown } | null)?.affectedMonths;
@@ -295,6 +290,8 @@ function readAffectedMonths(body: unknown): string[] {
  */
 type BatchProgress = (done: number, total: number) => void;
 
+// 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다.
+// 초과 필드(clientName·hours 등)는 서버가 무시하고 재산출한다.
 export async function saveSchedulesBatch(
   items: ScheduleWriteInput[],
   onProgress?: BatchProgress,

@@ -68,7 +68,7 @@ export function PatternApplyPanel({
     return patterns.filter((p) => selectedClientIds.includes(p.clientId));
   }, [patterns, selectedClientIds]);
 
-  // 이 패널이 만들 수 있는 근무의 대상자·근무자 전부. 무스코프 사용자(admin·coach)의
+  // 이 패널이 만들 수 있는 근무의 대상자·근무자 전부. 무스코프 사용자(admin)의
   // 충돌 검사 조회를 이 두 축으로 좁힌다 — 겹침·일일 한도는 그 안에서만 성립하므로
   // 판정은 같고, 월 전체(≈6,000건) 대신 관여분만 읽는다. 체크박스와 무관하게 후보
   // 전체를 넣어 체크를 바꿔도 다시 읽지 않는다.

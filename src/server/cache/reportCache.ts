@@ -37,6 +37,7 @@ export type { ReportSourceKind } from "@/server/cache/reportCacheStore";
 // v2: 주거코치 격일제 개편(연장가산·dayType 마커·coachWork·monthHolidayDates 추가).
 const PAYROLL_CACHE_SCHEMA_VERSION = 2;
 // v2: 월경계 자정 분할 가산 캡 계산에 전월 말일·익월 첫날 형제 근무를 포함한다.
+// v3: 명세서를 현재 대상자 이름으로 계산한다(개명 반영 — `clientNames` 게이트 추가, 2026-09).
 const SELF_PAY_CACHE_SCHEMA_VERSION = 3;
 // 지원인력 본인 월 근무 캐시.
 const WORKER_MONTH_CACHE_SCHEMA_VERSION = 1;

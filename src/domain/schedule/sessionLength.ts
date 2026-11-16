@@ -16,8 +16,8 @@ import { splitAtMidnight } from "@/domain/schedule/timeMath";
 import { isScheduleLearningSource } from "@/domain/schedule/scheduleValidation";
 import type { Client, Pattern, Schedule } from "@/types";
 
-/** 유추에 쓸 최소 표본 수 — 1건짜리 우연을 습관으로 오해하지 않기 위한 값은 아니고,
- *  0건일 때 다음 단계로 넘어가기 위한 경계다. */
+/** 유추에 쓸 최소 표본 수. 1이라 한 건만 있어도 그 값을 쓴다 — 1건짜리 우연을 걸러 내는 값이 아니라,
+ *  0건일 때 다음 단계(패턴 → 이력 → 직접 입력값)로 넘어가는 경계다. */
 const MIN_SAMPLES = 1;
 
 function durationMinutes(

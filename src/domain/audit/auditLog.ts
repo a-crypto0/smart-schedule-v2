@@ -40,7 +40,7 @@ export * from "@/domain/audit/auditLog.types";
 
 /**
  * 모든 감사 로그가 공유하는 봉투(누가·언제·무엇을·보존만료).
- * 빌더 17개가 이 6개 필드를 각자 복붙하고 있었다 — 한 곳에서 만든다.
+ * 빌더마다 이 공통 필드를 각자 복붙하고 있었다 — 한 곳에서 만든다.
  * action의 구체 유니온 타입을 잃지 않도록 제네릭으로 받는다.
  */
 function auditEnvelope<A extends AuditAction, R extends string>(

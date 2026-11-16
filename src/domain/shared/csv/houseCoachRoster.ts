@@ -4,8 +4,6 @@ import type { HouseCoachDayType, HouseCoachShiftPreset, Worker } from "@/types";
 import { buildNameMatcher, homonymError, parseCSV, type ParseError } from "@/domain/shared/csv/core";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 
-// 주휴/연차 마커, 또는 교육 시간(교육3 = 3시간)을 적는다. 빈 칸은 건너뛴다.
-
 const WEEKDAY_CHARS = ["일", "월", "화", "수", "목", "금", "토"];
 
 export interface ParsedCoachShiftCell {
@@ -19,7 +17,10 @@ export interface ParsedCoachShiftCell {
   educationMinutes?: number;      // kind === "education"
 }
 
-/** 셀 하나를 해석. 빈 칸은 null, 알 수 없는 값은 error 문자열을 돌려준다. */
+/**
+ * 셀 하나를 해석. 셀에는 근무 코드, 주휴/연차 마커, 또는 교육 시간(교육3 = 3시간)을 적는다.
+ * 빈 칸은 null(건너뜀), 알 수 없는 값은 error 문자열을 돌려준다.
+ */
 function interpretRosterCell(
   raw: string,
   presetByCode: Map<string, HouseCoachShiftPreset>,

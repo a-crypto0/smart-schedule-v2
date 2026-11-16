@@ -1,7 +1,7 @@
-import { apiErrorResponse } from "@/server/http/apiErrorResponse";
-// src/app/api/team-config/route.ts
+// src/server/routes/team-config.ts
 // 대상자 팀 목록(settings/teamConfig) 저장. 읽기는 클라이언트 SDK(rules에서 활성 사용자 read 허용),
 // 쓰기는 이 라우트(admin)만.
+import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";

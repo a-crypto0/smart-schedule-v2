@@ -19,7 +19,8 @@ export function activityTotalDisplay(v: { 복지부: string; 서울시: string; 
  */
 export type StaffListEntry = Pick<AppUser, "uid" | "name" | "role" | "roles" | "isActive">;
 
-// 담당자(역할별) 읽기 전용 표시 — 편집기·읽기뷰 공용. 변경은 계정 탭에서 한다.
+// 담당자(역할별) 읽기 전용 표시 — 편집기·읽기뷰 공용. 변경은 관리자가 한다(대상자 편집기의 담당자 선택,
+// 지원인력·계정 화면의 계정 수정 창).
 export function AssignedStaffView({
   client,
   staffList,

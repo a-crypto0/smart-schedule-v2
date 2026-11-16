@@ -117,5 +117,3 @@ export function WorkerSummaryPanel({
   );
 }
 
-// ── 관리(사회복지사/관리자) 뷰 — 대상자별 한도·바우처 현황 ──────
-

@@ -2,11 +2,8 @@ import type { AppUser, Client, Schedule } from "@/types";
 import { getUserRoles, hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
 
 /**
- * 사용자가 특정 클라이언트를 볼 수 있는지 확인
- */
-/**
  * 사용자가 조회(열람)할 수 있는 대상자 목록.
- * admin/coach → 전체. 사회복지사 → 담당 대상자 ∪ 본인 팀(teams)의 대상자(팀 미설정 시 담당만). worker → 담당.
+ * admin/coach → 받은 목록 전체(coach는 검색으로 연 대상자만 받는다). 사회복지사 → 담당 대상자 ∪ 본인 팀(teams)의 대상자(팀 미설정 시 담당만). worker → 담당.
  * 편집(쓰기) 권한과는 별개 — 쓰기는 항상 담당 대상자로 제한(서버 경계).
  */
 export function getViewableClients(user: AppUser | null, clients: Client[]): Client[] {
@@ -177,11 +174,11 @@ export function getCalendarClientScope(
  *
  * `getCalendarClientScope`와 달리 **달력 필터 선택을 반영하지 않는다** — 화면에서 대상자
  * 한 명만 보고 있어도 검증은 읽을 수 있는 범위 전체를 봐야 하기 때문이다.
- * 반환 범위는 firestore.rules의 schedules 읽기 조건(admin·coach 전체 /
- * staff는 담당 ∪ 팀 / worker는 담당)과 일치시킨다. 이보다 넓으면 쿼리 전체가
+ * 반환 범위는 firestore.rules의 schedules 읽기 조건(admin 전체 / staff는 담당 ∪ 팀 /
+ * worker는 담당 대상자의 본인 근무 / coach는 읽기 없음)과 일치시킨다. 이보다 넓으면 쿼리 전체가
  * permission-denied로 거부되고, 좁히면 검증 근거가 불필요하게 줄어든다.
  *
- * null은 "스코프 없이 조회해도 되는 사용자"(admin·coach)를 뜻한다.
+ * null은 "스코프 없이 조회해도 되는 사용자"(admin)를 뜻한다. coach는 빈 배열이다.
  */
 export function getValidationClientScope(user: AppUser | null, clients: Client[]): string[] | null {
   if (!user) return [];

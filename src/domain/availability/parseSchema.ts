@@ -60,8 +60,8 @@ export interface ResolvedEntry extends ParsedEntry {
   blocks: UnavailableBlock[];
 }
 
-// ── 모델에 줄 도구 스키마 (strict tool use) ──────────────────────────────────
-// additionalProperties:false + required 조합이 있어야 strict가 성립한다.
+// ── 모델 출력 스키마 (Gemini responseJsonSchema) ─────────────────────────────
+// additionalProperties:false + required로 출력 모양을 좁힌다. 지켜졌다고 믿지 않고 아래 검증이 다시 본다.
 
 const DATE_SPEC_SCHEMA = {
   type: "object",
@@ -79,7 +79,10 @@ const DATE_SPEC_SCHEMA = {
 
 const PARSE_TOOL_NAME = "record_unavailability";
 
-/** 모델에 넘길 도구 정의. 이 모양이 곧 출력 계약이다. */
+/**
+ * 모델 출력 계약. `input_schema`만 Gemini `responseJsonSchema`로 보낸다
+ * (`server/routes/ai/parse-availability.ts` → `server/ai/geminiClient.ts`). name·description은 보내지 않는다.
+ */
 export const PARSE_TOOL_SCHEMA = {
   name: PARSE_TOOL_NAME,
   description:
@@ -87,7 +90,7 @@ export const PARSE_TOOL_SCHEMA = {
     "날짜는 계산하지 말고 원문의 표현을 그대로 kind로 옮긴다. " +
     "이름이 후보 명단의 누구인지 확신할 수 없으면 workerId를 null로 둔다.",
   input_schema: {
-    // 최상위 type만 리터럴이어야 SDK의 Tool.InputSchema에 맞는다.
+    // `as const`는 도구 호출 SDK 시절의 타입 맞춤이다 — REST 요청은 JSON 그대로라 동작과 무관하다.
     type: "object" as const,
     properties: {
       entries: {
@@ -115,7 +118,7 @@ export const PARSE_TOOL_SCHEMA = {
 };
 
 // ── 검증 ────────────────────────────────────────────────────────────────────
-// strict tool use가 있어도 다시 본다. 스키마는 모양을 보장하지만 **의미**는 보장하지 않는다
+// 응답 스키마를 걸어도 다시 본다. 스키마는 모양을 보장하지만 **의미**는 보장하지 않는다
 // (없는 인력 id, 시작>종료, 명단에 없는 이름 등).
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

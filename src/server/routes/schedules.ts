@@ -93,7 +93,8 @@ export async function POST(request: NextRequest) {
     const now = new Date().toISOString();
     await consumeMutationRateLimit(db, editor.uid, now);
 
-    // 캐시 무효화 대상 월 — 수정으로 날짜가 바뀌면 기존 날짜의 월도 포함해야 한다.
+    // 캐시 무효화 대상 월을 정할 **날짜** 집합 — 수정으로 날짜가 바뀌면 기존 날짜도 넣어야 한다.
+    // 월로 접는 것은 응답 때다(`monthKeysFromDates`).
     const affectedMonthDates = new Set(items.map((item) => item.date));
 
     await db.runTransaction(async (transaction) => {
@@ -364,9 +365,9 @@ export async function POST(request: NextRequest) {
       // 달력이 실시간으로 받을 "바뀌었다" 신호 — 대상자당 문서 1건(안에 월별 카운터).
       const signalClientIds = [...new Set(bumpSources.map((item) => item.clientId).filter(Boolean))];
 
-      // 문서 쓰기 + 감사로그(각 2) + 형제 갱신·감사로그(각 2) + 락 삭제 + 캐시 버전 증가
-      // (조직 월 단위 + 근무자별). 상한을 넘으면 Firestore가 커밋 자체를 거부하므로
-      // 그 전에 사용자 오류로 돌려준다.
+      // 쓰기 수 = 문서 쓰기·감사로그(건당 2) + 형제 갱신·감사로그(건당 2) + 락 삭제
+      // + 조직 월 게이트(`affectedMonthDates` — 날짜 수로 센다) + 근무자·대상자 월 게이트 + 달력 신호(대상자당 1).
+      // 상한을 넘으면 Firestore가 커밋 자체를 거부하므로 그 전에 사용자 오류로 돌려준다.
       assertScheduleTransactionWrites(
         pendingWrites.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length
         + affectedMonthDates.size + workerSourceKeys.length
@@ -389,7 +390,7 @@ export async function POST(request: NextRequest) {
       // (예: 12/31 형제가 1/1 저장으로 재배분되면 전년도 이월·바우처 잔여가 그대로 캐시된다.)
       siblingBonusUpdates.forEach(({ schedule }) => affectedMonthDates.add(schedule.date));
       // 조직 월 게이트는 대상자 맵과 함께 올린다 — 현황 이월 캐시가 바뀐 대상자만 다시 계산한다.
-      // 월 집합은 affectedMonthDates와 같다(둘 다 저장 항목·수정 전 문서·형제의 날짜).
+      // 그 월 집합은 affectedMonthDates의 월과 같다(둘 다 저장 항목·수정 전 문서·형제의 날짜).
       queueScheduleMonthGateBumps(transaction, db, bumpSources, now);
       queueReportSourceBumps(transaction, db, "schedulesWorker", workerSourceKeys, now);
       queueReportSourceBumps(transaction, db, "schedulesClient", clientSourceKeys, now);
@@ -490,9 +491,10 @@ export async function DELETE(request: NextRequest) {
       const workerSourceKeys = workerMonthSourceKeys(bumpSources);
       const clientSourceKeys = clientMonthSourceKeys(bumpSources);
       const signalClientIds = [...new Set(bumpSources.map((item) => item.clientId).filter(Boolean))];
-      // 삭제 + 감사로그(각 2) + 형제 갱신·감사로그(각 2) + 락 삭제 + 캐시 버전 증가
-      // (조직 월 단위 + 근무자별). POST에만 있던 상한 검사를 DELETE에도 맞춘다 —
-      // 근무자별 버전이 추가되면서 150건 배치가 상한(500)에 닿을 수 있게 됐다.
+      // 쓰기 수 = 삭제·감사로그(건당 2) + 형제 갱신·감사로그(건당 2) + 락 삭제
+      // + 조직 월 게이트(삭제·형제의 월) + 근무자·대상자 월 게이트 + 달력 신호(대상자당 1).
+      // POST에만 있던 상한 검사를 DELETE에도 맞춘다 — 게이트·신호가 관여한 근무자·대상자 수만큼
+      // 늘어 150건 배치가 상한(MAX_SCHEDULE_TRANSACTION_WRITES)에 닿을 수 있다.
       assertScheduleTransactionWrites(
         schedules.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length
         // 형제의 달도 커밋 직전에 deletedDates로 합쳐지므로 여기서 함께 센다(과소 계산 금지).

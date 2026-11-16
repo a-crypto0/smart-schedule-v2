@@ -17,8 +17,8 @@ import { ClientAvailabilityEditor } from "@/features/settings/components/client/
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
 import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 
-// 펼친 행에서 바로 편집 — 이름·담당자·한도(+삭제)를 한 폼에서 처리하고 한 번에 저장한다.
-// 기존 ServiceLimitModal/AssignedStaffModal/ClientEditModal의 폼·검증·저장 로직을 통합했다.
+// 펼친 행에서 바로 편집 — 담당자·팀·한도·바우처·이월·가용성은 아래 '저장' 한 번에 보내고,
+// 이름(admin)은 따로 저장한다. 비활성화·완전 삭제도 여기서 한다.
 export function ClientInlineEditor({
   client,
   isAdminUser,
@@ -107,7 +107,7 @@ export function ClientInlineEditor({
     client.돌봄코치AnnualLimit !== undefined ? String(client.돌봄코치AnnualLimit) : "",
   );
 
-  // 담당 인력 배정 (admin) — 계정 탭과 양방향. 배정이 없으면 이 대상자의 근무 등록이 불가하다.
+  // 담당 인력 배정 (admin) — 지원인력·계정 화면의 계정 수정 창과 양방향. 배정이 없으면 이 대상자의 근무 등록이 불가하다.
   const [assignedIds, setAssignedIds] = useState<Set<string>>(() => new Set(client.assignedStaffIds ?? []));
   const toggleAssigned = (uid: string) =>
     setAssignedIds((prev) => {
@@ -116,11 +116,11 @@ export function ClientInlineEditor({
       return next;
     });
 
-  // 팀 (admin) — 설정된 팀 목록에서 선택. 목록이 없으면 기본 팀, 기존 값이 목록 밖이면 함께 노출.
   const [availableWindows, setAvailableWindows] = useState(client.availableWindows);
   const [defaultSessionHours, setDefaultSessionHours] = useState<string>(
     client.defaultSessionHours !== undefined ? String(client.defaultSessionHours) : "",
   );
+  // 팀 (admin) — 설정된 팀 목록에서 선택. 목록이 없으면 기본 팀, 기존 값이 목록 밖이면 함께 노출.
   const [team, setTeam] = useState<string>(client.team ?? "");
   const teamOptions = Array.from(
     new Set([...(teams.length ? teams : [...DEFAULT_TEAMS]), ...(team ? [team] : [])]),
@@ -231,7 +231,7 @@ export function ClientInlineEditor({
         </div>
       )}
 
-      {/* 담당자 — admin은 여기서 바로 배정 가능 (계정 탭과 양방향) */}
+      {/* 담당자 — admin은 여기서 바로 배정 가능 (지원인력·계정 화면과 양방향) */}
       {isAdminUser ? (
         <div className="text-xs">
           <p className="mb-1.5 flex items-center gap-1 font-medium text-muted-foreground">
