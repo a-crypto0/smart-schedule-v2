@@ -54,8 +54,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-16): lint · tsc · vitest **221 files / 1923 tests** · build · 번들 예산 · diff check · `madge --circular` 0, 에뮬레이터
-test:rules **59** · test:integration **35** · test:e2e:emulator **21**까지 로컬 통과.
+최신 검증(2026-11-17): lint · tsc · vitest **262 files / 2472 tests** · build · 번들 예산 · diff check · `madge --circular` 0, 에뮬레이터
+test:rules **59** · test:integration **43** · test:e2e:emulator **21**까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
