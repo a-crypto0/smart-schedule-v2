@@ -8,6 +8,7 @@ import { updateAccount } from "@/services/account.service";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { ChipListInput } from "@/components/ui/ChipListInput";
+import { SearchField } from "@/features/settings/components/SearchField";
 import { getUserRoles, hasAnyRole, hasRole } from "@/domain/access/roles";
 import { ROLE_LABELS } from "@/constants";
 import { ROLES, UPDATE_ERROR_LABELS } from "./accountParts";
@@ -226,21 +227,14 @@ export function EditAccountModal({
               <p className="text-xs text-muted-foreground">등록된 대상자가 없습니다.</p>
             ) : (
               <>
-                <div className="relative mb-2">
-                  <svg
-                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
-                    fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
-                  </svg>
-                  <input
-                    value={clientQuery}
-                    onChange={(e) => setClientQuery(e.target.value)}
-                    placeholder="대상자 검색"
-                    aria-label="대상자 검색"
-                    className="settings-input w-full has-leading-icon"
-                  />
-                </div>
+                <SearchField
+                  className="relative mb-2"
+                  value={clientQuery}
+                  onChange={setClientQuery}
+                  placeholder="대상자 검색"
+                  label="대상자 검색"
+                  clearable={false}
+                />
                 <div className="max-h-48 overflow-y-auto rounded-lg border border-border divide-y divide-border">
                   {visibleClients.map((c) => (
                     <label key={c.id} className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-muted/50">

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { CsvImportSection } from "@/features/settings/components/CsvImportSection";
+import { SearchField } from "@/features/settings/components/SearchField";
 import { ROLES } from "./account/accountParts";
 import { AccountRow } from "./account/AccountRow";
 import { EditAccountModal } from "./account/EditAccountModal";
@@ -160,33 +161,12 @@ export function AccountList() {
 
       {/* 찾기: 이름·아이디 검색 + 역할 필터 */}
       <div className="space-y-2">
-        <div className="relative">
-          <svg
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
-            fill="none" stroke="currentColor" viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
-          </svg>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="이름 또는 아이디 검색 (초성도 가능 — 예: ㄱㅅ)"
-            aria-label="계정 검색 (이름은 초성 검색 가능)"
-            className="settings-input w-full has-leading-icon has-trailing-icon"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              aria-label="검색어 지우기"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          )}
-        </div>
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          placeholder="이름 또는 아이디 검색 (초성도 가능 — 예: ㄱㅅ)"
+          label="계정 검색 (이름은 초성 검색 가능)"
+        />
         <div className="flex flex-wrap gap-1.5">
           {(["all", ...ROLES] as const).map((r) => {
             const selected = roleFilter === r;

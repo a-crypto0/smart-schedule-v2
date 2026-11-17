@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { CsvImportSection } from "@/features/settings/components/CsvImportSection";
+import { SearchField } from "@/features/settings/components/SearchField";
 import toast from "react-hot-toast";
 import type { Client, Worker } from "@/types";
 
@@ -212,33 +213,13 @@ export function ClientList() {
 
         {/* 찾기: 이름 검색 + 담당만 보기(staff) */}
         <div className="flex items-center gap-2 mb-3 flex-wrap">
-          <div className="relative flex-1 min-w-[180px]">
-            <svg
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
-              fill="none" stroke="currentColor" viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
-            </svg>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="이름 검색 (초성도 가능 — 예: ㄱㅅ)"
-              aria-label="대상자 이름 검색 (초성 검색 가능)"
-              className="settings-input w-full has-leading-icon has-trailing-icon"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="검색어 지우기"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            )}
-          </div>
+          <SearchField
+            className="relative flex-1 min-w-[180px]"
+            value={query}
+            onChange={setQuery}
+            placeholder="이름 검색 (초성도 가능 — 예: ㄱㅅ)"
+            label="대상자 이름 검색 (초성 검색 가능)"
+          />
           {!isAdminUser && (
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer whitespace-nowrap">
               <input
