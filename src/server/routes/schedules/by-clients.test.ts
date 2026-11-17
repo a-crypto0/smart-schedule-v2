@@ -159,6 +159,38 @@ describe("GET /api/schedules/by-clients", () => {
     });
   });
 
+  describe("쿼리 파싱(공용 파서로 옮기기 전 고정 — A3-042)", () => {
+    it.each([
+      ["슬래시", "c1,a/b"],
+      ["상위 경로", "c1,.."],
+      ["예약 id", "__x__"],
+      ["31명", Array.from({ length: 31 }, (_, index) => `c${index}`).join(",")],
+    ])("%s는 400 invalid-report-params이고 캐시를 건드리지 않는다", async (_label, ids) => {
+      mocks.user.mockResolvedValue(caller(["admin"]));
+      const response = await GET(request(ids));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "invalid-report-params" });
+      expect(mocks.clientMonth).not.toHaveBeenCalled();
+    });
+
+    it("공백을 다듬고 빈 칸·중복을 버린다 — 30명까지", async () => {
+      mocks.user.mockResolvedValue(caller(["admin"]));
+      const response = await GET(request(" c1 ,c1,,c2"));
+      expect(response.status).toBe(200);
+      expect((await response.json()).clientIds).toEqual(["c1", "c2"]);
+      const full = await GET(request(Array.from({ length: 30 }, (_, index) => `c${index}`).join(",")));
+      expect(full.status).toBe(200);
+    });
+
+    it("기간이 틀리면 400", async () => {
+      mocks.user.mockResolvedValue(caller(["admin"]));
+      const response = await GET(new NextRequest("https://example.test/api/schedules/by-clients?year=2019&month=1&clientIds=c1", {
+        headers: { Authorization: "Bearer token" },
+      }));
+      expect(response.status).toBe(400);
+    });
+  });
+
   it("지원인력 전용 계정은 쓸 수 없다", async () => {
     mocks.user.mockResolvedValue(caller(["worker"]));
     expect((await GET(request("c1"))).status).toBe(403);

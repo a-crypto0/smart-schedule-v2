@@ -125,6 +125,9 @@ describe("worker-summary route", () => {
     ["상위 경로", "workerId=..&year=2026&month=9"],
     ["2000자 id", `workerId=${"x".repeat(2000)}&year=2026&month=9`],
     ["13월", "workerId=w1&year=2026&month=13"],
+    ["2019년", "workerId=w1&year=2019&month=9"],
+    ["소수 월", "workerId=w1&year=2026&month=9.5"],
+    ["연도 없음", "workerId=w1&month=9"],
   ])(
     "잘못된 요청(%s)은 조회 전에 400으로 거부한다",
     async (_label, query) => {

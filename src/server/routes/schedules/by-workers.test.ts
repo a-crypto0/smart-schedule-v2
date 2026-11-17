@@ -67,6 +67,15 @@ describe("GET /api/schedules/by-workers", () => {
     expect(mocks.workerMonth).not.toHaveBeenCalled();
   });
 
+  it("31명은 400, 공백·중복·빈 칸은 다듬어 30명까지 받는다(공용 파서로 옮기기 전 고정 — A3-042)", async () => {
+    const tooMany = await GET(request(Array.from({ length: 31 }, (_, index) => `w${index}`).join(",")));
+    expect(tooMany.status).toBe(400);
+    expect(await tooMany.json()).toEqual({ error: "invalid-report-params" });
+    const trimmed = await GET(request(" w1 ,w1,,w2"));
+    expect(trimmed.status).toBe(200);
+    expect((await trimmed.json()).workerIds).toEqual(["w1", "w2"]);
+  });
+
   it("디렉터리에 없는 id(없는 사람·비활성·공백 근무)는 캐시 조회 없이 뺀다 — 캐시 문서 0건", async () => {
     const response = await GET(request("w1,ghost,vacant,w2"));
     expect(response.status).toBe(200);

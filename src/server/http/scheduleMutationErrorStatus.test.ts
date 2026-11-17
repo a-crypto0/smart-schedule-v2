@@ -16,3 +16,37 @@ describe("getScheduleMutationErrorStatus", () => {
     expect(getScheduleMutationErrorStatus("schedule-batch-writes-exceeded")).toBe(409);
   });
 });
+
+describe("getScheduleMutationErrorStatus — /api/schedules가 던지는 코드 전부(공용 매핑과 대조)", () => {
+  // 저장·삭제 경로가 실제로 던지는 코드와 그 상태. 공용 매핑과 갈라지는 곳은 일부러 둔 계약이다(A3-024).
+  const ROUTE_CODES: Array<[string, number]> = [
+    ["missing-token", 401],
+    ["invalid-token", 401],
+    ["editor-required", 403],
+    ["active-user-required", 403],
+    ["must-change-password", 403],
+    ["unassigned-client", 403],
+    ["schedule-rate-limit-exceeded", 429],
+    ["invalid-json", 400],
+    ["invalid-schedule-input", 400],
+    ["invalid-time-range", 400],
+    ["invalid-pair-support", 400],
+    ["invalid-assignment", 400],
+    ["invalid-schedule-batch-size", 400],
+    ["invalid-schedule-batch-span", 400],
+    ["schedule-not-found", 400],
+    ["schedule-overlap", 409],
+    ["inactive-client", 409],
+    ["pair-support-capacity-exceeded", 409],
+    ["daily-limit-exceeded", 409],
+    ["annual-limit-exceeded", 409],
+    ["schedule-batch-writes-exceeded", 409],
+    ["maintenance-mode", 500],
+    ["request-too-large", 500],
+    ["Internal server error", 500],
+  ];
+
+  it.each(ROUTE_CODES)("%s → %i", (code, status) => {
+    expect(getScheduleMutationErrorStatus(code)).toBe(status);
+  });
+});

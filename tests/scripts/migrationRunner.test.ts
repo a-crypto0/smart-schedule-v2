@@ -83,6 +83,40 @@ describe("bumpScheduleCacheSources", () => {
     expect(commits.map((writes) => writes.length)).toEqual([400, 400, 102]);
   });
 
+  it("지문 — 저장 경로와 같은 계획으로 모으기 전후 같은 문서·값·배치 크기(B1 2-B)", async () => {
+    // 시드 고정 무작위 행(축이 빈 행·날짜 없는 행 포함). 배치 안 순서는 결과에 영향이 없어 경로순으로 비교한다.
+    let state = 101;
+    const random = () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const pick = <T,>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+    const rows = Array.from({ length: 700 }, () => ({
+      clientId: random() < 0.1 ? "" : `c${Math.floor(random() * 300)}`,
+      workerId: random() < 0.1 ? "" : pick(["w1", "w2", "vacant"]),
+      date: random() < 0.05 ? null : pick(["2025-12-31", "2026-01-01", "2026-06-30", "2026-07-01"]),
+    }));
+    const { db, commits } = fakeDb();
+    const result = await bumpScheduleCacheSources(db, rows, "now", { extraSourceIds: [{ kind: "clientNames", key: "all" }] });
+    const writes = commits.flat()
+      .map((write) => [write.path, JSON.stringify(write.data, (_key, item) => (
+        item && typeof item === "object" && /Transform$/.test(item.constructor?.name ?? "")
+          ? `${item.constructor.name}(${(item as { operand?: number }).operand ?? ""})`
+          : item
+      ))])
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    const text = JSON.stringify({ result, sizes: commits.map((batch) => batch.length), writes });
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    expect(`${text.length}:${hash.toString(16).padStart(8, "0")}`).toBe("122272:99d72736");
+  });
+
   it("고친 근무가 없으면 아무것도 쓰지 않는다", async () => {
     const { db, commits } = fakeDb();
     expect(await bumpScheduleCacheSources(db, [], "now")).toEqual({ sourceWrites: 0, signalWrites: 0 });

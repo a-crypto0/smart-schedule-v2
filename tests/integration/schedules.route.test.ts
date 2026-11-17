@@ -10,6 +10,8 @@ import type { NextRequest } from "next/server";
 const shared = vi.hoisted(() => ({
   editor: { uid: "admin-1", name: "관리자", role: "admin" as "admin" | "staff" },
   db: undefined as unknown,
+  /** 커밋 전 쓰기 수 검사(`assertScheduleTransactionWrites`)에 넘어간 값 — 실제 쓰기 수와 대조한다. */
+  writeCounts: [] as number[],
 }));
 
 vi.mock("@/server/firebase/admin", async () => {
@@ -20,6 +22,18 @@ vi.mock("@/server/firebase/admin", async () => {
   return {
     getAdminDb: () => shared.db,
     requireScheduleEditor: async () => shared.editor,
+  };
+});
+
+// 쓰기 수 검사는 그대로 하되 넘어간 값을 기록한다(실제 쓰기 수와 같아야 한다 — A3-022).
+vi.mock("@/server/schedules/scheduleRequestGuards", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/schedules/scheduleRequestGuards")>();
+  return {
+    ...actual,
+    assertScheduleTransactionWrites: (count: number) => {
+      shared.writeCounts.push(count);
+      actual.assertScheduleTransactionWrites(count);
+    },
   };
 });
 
@@ -136,6 +150,7 @@ beforeAll(() => {
 
 beforeEach(async () => {
   shared.editor = { uid: "admin-1", name: "관리자", role: "admin" };
+  shared.writeCounts = [];
   await clearAll();
   await seedClient("c1");
   await seedClient("c2");
@@ -463,6 +478,25 @@ describe("자정 분할 가산 — 형제 재배분의 조회 범위", () => {
     expect(ids).toContain("schedules-2026-07");
     // 형제(6/30)의 달이 빠지면 전월 이월·바우처 잔여가 옛 값으로 캐시된 채 남는다.
     expect(ids).toContain("schedules-2026-06");
+  });
+});
+
+describe("DELETE 입구 — 오류 코드 고정", () => {
+  // 공용 파서로 옮기기 전에 지금 코드를 고정한다(A3-042).
+  it("빈 목록·상한 초과·문자열 아님·잘못된 id", async () => {
+    const tooMany = Array.from({ length: 151 }, (_, index) => `id${index}`);
+    for (const ids of [[], tooMany, ["a", 1], ["a/b"], ["__x__"]]) {
+      const r = await del(ids as string[]);
+      expect({ ids: ids.length, status: r.status, body: r.body }).toEqual({
+        ids: ids.length, status: 400, body: { error: "invalid-schedule-batch-size" },
+      });
+    }
+    const missing = await DELETE(req({}));
+    expect(missing.status).toBe(400);
+  });
+
+  it("없는 근무는 schedule-not-found(400)", async () => {
+    expect(await del(["nope"])).toEqual({ status: 400, body: { error: "schedule-not-found" } });
   });
 });
 

@@ -57,6 +57,29 @@ describe("GET /api/reports/monthly-usage — 역할 행렬", () => {
     expect(canEditScheduling({ roles })).toBe(false); // 달력도 같은 술어로 요청하지 않는다
   });
 
+  it.each([
+    ["2019년", "year=2019"],
+    ["연도 없음", ""],
+    ["through=0", "year=2026&through=0"],
+    ["through=13", "year=2026&through=13"],
+    ["through=1.5", "year=2026&through=1.5"],
+    ["through=빈 값", "year=2026&through="],
+  ])("쿼리가 틀리면(%s) 400 invalid-report-params — 계산하지 않는다(공용 파서로 옮기기 전 고정)", async (_label, query) => {
+    mocks.user.mockResolvedValue(actor(["admin"]));
+    const response = await GET(request(query));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid-report-params" });
+    expect(mocks.compute).not.toHaveBeenCalled();
+  });
+
+  it("through가 없으면 당월까지 묻지 않는다(undefined), 있으면 그 달 이전까지", async () => {
+    mocks.user.mockResolvedValue(actor(["admin"]));
+    await GET(request("year=2026"));
+    expect(mocks.compute).toHaveBeenLastCalledWith(expect.anything(), 2026, false, undefined);
+    await GET(request("year=2026&through=11"));
+    expect(mocks.compute).toHaveBeenLastCalledWith(expect.anything(), 2026, false, 11);
+  });
+
   it("관리자는 전체를 받는다", async () => {
     mocks.user.mockResolvedValue(actor(["admin"]));
     const response = await GET(request());
