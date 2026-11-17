@@ -6,6 +6,7 @@ import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { fetchSchedulesByWorkers, fetchWorkerMonthSummary } from "@/services/schedule.service";
 import { WorkerMonthSummaryView, workerSummaryClientColor } from "@/features/calendar/components/WorkerMonthSummaryView";
 import type { Worker, WorkerAxisShift, WorkerMonthSummary } from "@/types";
+import { WEEKDAY_LABELS } from "@/constants";
 
 interface Props {
   workers: Worker[];
@@ -157,7 +158,7 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
                 </ul>
               )}
               <div className="grid grid-cols-7 border-l border-t border-border text-center text-xs sm:text-sm">
-                {["일", "월", "화", "수", "목", "금", "토"].map((day) => <div key={day} className="border-b border-r border-border bg-muted/50 py-2 font-medium">{day}</div>)}
+                {WEEKDAY_LABELS.map((day) => <div key={day} className="border-b border-r border-border bg-muted/50 py-2 font-medium">{day}</div>)}
                 {Array.from({ length: firstWeekday }, (_, index) => <div key={`blank-${index}`} className="min-h-20 border-b border-r border-border bg-muted/20" />)}
                 {Array.from({ length: daysInMonth }, (_, index) => {
                   const day = index + 1;

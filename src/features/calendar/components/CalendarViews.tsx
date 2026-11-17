@@ -11,8 +11,8 @@ import type { ScheduleNameMode } from "@/features/calendar/components/helpers/sc
 import type { WorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import type { CalendarView } from "@/features/calendar/components/useCalendarPreferences";
 import type { CalendarLayers, HouseCoachShift, Schedule, Todo } from "@/types";
+import { WEEKDAY_LABELS } from "@/constants";
 
-const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const MatrixView = dynamic(() => import("@/features/calendar/components/MatrixView").then((module) => module.MatrixView), { ssr: false });
 
 interface CalendarViewsProps {
@@ -164,7 +164,7 @@ export function CalendarViews({
       <div className="calendar-header-row sticky top-0 z-10 grid min-w-0 grid-cols-7 border-b border-border bg-muted/50">
         {/* calendar-weekday — 인쇄에서 요일 글자를 근무 카드의 이름·시간과 같은 크기·굵기·먹색으로
             올리는 훅(globals.css @media print + 인쇄 창 스타일). 화면 표시는 그대로다. */}
-        {DAYS.map((day, index) => (
+        {WEEKDAY_LABELS.map((day, index) => (
           <div key={day} className={`calendar-weekday py-2.5 text-center text-xs font-semibold ${index === 0 ? "text-red-500" : index === 6 ? "text-blue-500" : "text-muted-foreground"}`}>
             {day}
           </div>

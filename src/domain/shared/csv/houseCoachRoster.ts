@@ -3,8 +3,8 @@
 import type { HouseCoachDayType, HouseCoachShiftPreset, Worker } from "@/types";
 import { buildNameMatcher, homonymError, parseCSV, type ParseError } from "@/domain/shared/csv/core";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
+import { WEEKDAY_LABELS } from "@/constants";
 
-const WEEKDAY_CHARS = ["일", "월", "화", "수", "목", "금", "토"];
 
 export interface ParsedCoachShiftCell {
   lineNumber: number;
@@ -159,7 +159,7 @@ export function generateHouseCoachRosterTemplate(
   const dayHeaders = Array.from({ length: dayCount }, (_, i) => {
     const day = i + 1;
     const weekday = new Date(year, month - 1, day).getDay();
-    return `${day}(${WEEKDAY_CHARS[weekday]})`;
+    return `${day}(${WEEKDAY_LABELS[weekday]})`;
   });
   const headerRow = ["코치", ...dayHeaders].join(",");
   const rows = coaches.map((c) => [c.name, ...Array.from({ length: dayCount }, () => "")].join(","));

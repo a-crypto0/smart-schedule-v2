@@ -2,8 +2,8 @@
 // 근무표 CSV 내보내기 — 화면(현재 월 + 필터)의 근무 데이터를 엑셀에서 열 수 있는
 // BOM CSV로 만든다. 엑셀 근무표로 일하던 사회복지사가 데이터를 직접 검증·가공할 수 있게 하는 안전망.
 import type { Schedule, HouseCoachShift } from "@/types";
+import { WEEKDAY_LABELS } from "@/constants";
 
-const DAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 export const SCHEDULE_CSV_HEADER = [
   "날짜", "요일", "구분", "대상자", "서비스", "지원인력",
@@ -12,7 +12,7 @@ export const SCHEDULE_CSV_HEADER = [
 
 function dayName(date: string): string {
   const d = new Date(`${date}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? "" : DAY_NAMES[d.getDay()];
+  return Number.isNaN(d.getTime()) ? "" : WEEKDAY_LABELS[d.getDay()];
 }
 
 function quote(value: string): string {

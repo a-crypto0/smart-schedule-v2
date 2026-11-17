@@ -25,8 +25,8 @@ import { findWeeklyWindowIssues, type WeeklyWindowIssue } from "@/domain/availab
 import { hasRole } from "@/domain/access/roles";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 import type { UnavailableBlock, WeeklyWindows, Worker } from "@/types";
+import { WEEKDAY_LABELS } from "@/constants";
 
-const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 const ISSUE_TEXT: Record<WeeklyWindowIssue["kind"], string> = {
   reversed: "시작이 종료보다 늦습니다",

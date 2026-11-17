@@ -13,7 +13,7 @@ import { subscribeWorkers } from "@/services/worker-directory.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/domain/access/permissions";
 import { hasRole } from "@/domain/access/roles";
-import { SERVICE_COLORS } from "@/constants";
+import { SERVICE_COLORS, WEEKDAY_LABELS } from "@/constants";
 import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern } from "@/domain/shared/csv/patterns";
 import { CSV_HOMONYM_HELP } from "@/domain/shared/csv/core";
 import { resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
@@ -21,7 +21,6 @@ import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
 import { downloadTextFile } from "@/utils/downloadTextFile";
 
-const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 const SERVICE_ORDER: Record<string, number> = {
   "활동지원": 1,
   "주간활동": 2,
@@ -222,7 +221,7 @@ export function PatternList() {
               <tr key={i} className="border-b border-border/50">
                 <td className="px-2 py-1.5">{p.clientName}</td>
                 <td className="px-2 py-1.5 text-muted-foreground">
-                  {p.dayOfWeek.map((d) => DAY_LABELS[d]).join("")}
+                  {p.dayOfWeek.map((d) => WEEKDAY_LABELS[d]).join("")}
                 </td>
                 <td className="px-2 py-1.5">{p.service}</td>
                 <td className="px-2 py-1.5 text-muted-foreground">{p.workerName}</td>
@@ -315,7 +314,7 @@ export function PatternList() {
                                       : "bg-primary/10 text-primary"
                                 }`}
                               >
-                                {DAY_LABELS[d]}
+                                {WEEKDAY_LABELS[d]}
                               </span>
                             ))}
                           </div>

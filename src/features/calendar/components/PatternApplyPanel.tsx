@@ -13,6 +13,7 @@ import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Holiday, Pattern, Schedule, Client, UnitPrice } from "@/types";
+import { WEEKDAY_LABELS } from "@/constants";
 
 interface Props {
   patterns: Pattern[];
@@ -39,7 +40,6 @@ interface Props {
   selectedClientIds?: string[];
 }
 
-const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 배정 부족·한도 초과를 합쳐 "건너뜀"으로 보여준다 — 사용자에게는 둘 다 "안 들어간 날"이다. */
 function skippedCount(plan: PatternBudgetDatePlan): number {
@@ -287,7 +287,7 @@ export function PatternApplyPanel({
                   <div className="flex gap-0.5 shrink-0">
                     {(Array.isArray(pattern.dayOfWeek) ? pattern.dayOfWeek : [pattern.dayOfWeek]).map((d) => (
                       <span key={d} className="w-5 h-5 flex items-center justify-center text-xs font-bold rounded-full bg-blue-100 text-blue-700">
-                        {DAY_LABELS[d]}
+                        {WEEKDAY_LABELS[d]}
                       </span>
                     ))}
                   </div>

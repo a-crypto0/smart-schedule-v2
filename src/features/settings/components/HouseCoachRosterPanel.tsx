@@ -26,7 +26,7 @@ import { buildHolidaySet, subscribeHolidaysByYear } from "@/services/holiday.ser
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
-import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
+import { HOUSE_COACH_DAY_TYPE_LABELS, WEEKDAY_LABELS } from "@/constants";
 import type {
   CoachModalState, Holiday, HouseCoachConfig,
   HouseCoachShift, HouseCoachShiftPreset, Worker,
@@ -36,7 +36,6 @@ import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 import { round1 } from "@/domain/shared/rounding";
 import { downloadTextFile } from "@/utils/downloadTextFile";
 
-const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
 interface CellMenuState {
   coach: Worker;

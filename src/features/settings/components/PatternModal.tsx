@@ -7,12 +7,11 @@ import { savePattern, deletePattern } from "@/services/pattern.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignableWorkers, getAssignedClients } from "@/domain/access/permissions";
 import toast from "react-hot-toast";
-import { SERVICES } from "@/constants";
+import { SERVICES, WEEKDAY_LABELS } from "@/constants";
 import { resolvePatternHolidayPolicy, type PatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import type { Pattern, Client, Worker, AppUser } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
 
-const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
 interface Props {
   pattern: Pattern | null;
@@ -147,7 +146,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">반복 요일 (복수 선택 가능)</label>
           <div className="flex gap-1">
-            {DAY_LABELS.map((label, i) => (
+            {WEEKDAY_LABELS.map((label, i) => (
               <button
                 key={i}
                 onClick={() => toggleDay(i)}

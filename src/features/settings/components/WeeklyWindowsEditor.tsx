@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/Button";
 import type { TimeWindow, WeeklyWindows } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
 import { MAX_WINDOWS_PER_DAY } from "@/domain/availability/availability";
+import { WEEKDAY_LABELS } from "@/constants";
 
-const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 const DEFAULT_WINDOW: TimeWindow = { startTime: "09:00", endTime: "18:00" };
 
 interface Props {

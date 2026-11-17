@@ -8,6 +8,7 @@ import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar
 import { PairSupportBadge, pairSupportTitle } from "@/features/calendar/components/cards/PairSupportBadge";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
+import { WEEKDAY_LABELS } from "@/constants";
 
 interface Props {
   year: number;
@@ -22,7 +23,6 @@ interface Props {
   onScheduleClick: (s: Schedule) => void;
 }
 
-const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 const AXIS_STORAGE_KEY = "calendarMatrixAxis";
 
 export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoading, workerColors, adjustedScheduleIds, lonePairScheduleIds, onScheduleClick }: Props) {
@@ -53,7 +53,7 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
         return {
           date,
           dayNumber: Number(date.slice(-2)),
-          label: DAY_LABELS[dow],
+          label: WEEKDAY_LABELS[dow],
           colorClass: isHoliday || dow === 0 ? "text-red-500" : dow === 6 ? "text-blue-500" : "text-muted-foreground",
         };
       }),
