@@ -3,7 +3,7 @@ import { ROLE_LABELS, formatRoleLabels } from "@/constants";
 import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
-import { CsvErrorList } from "@/components/ui/CsvErrorList";
+import { CsvImportSection } from "@/features/settings/components/CsvImportSection";
 import { ROLES } from "./account/accountParts";
 import { AccountRow } from "./account/AccountRow";
 import { EditAccountModal } from "./account/EditAccountModal";
@@ -26,8 +26,6 @@ export function AccountList() {
     page,
     pageCount,
     setPage,
-    showCsv,
-    setShowCsv,
     csvPreview,
     setCSVPreview,
     csvErrors,
@@ -126,84 +124,39 @@ export function AccountList() {
         </div>
       )}
 
-      {/* CSV Upload (기본 접힘 — 목록을 먼저 보이게) */}
-      <div>
-        <button
-          onClick={() => setShowCsv((v) => !v)}
-          className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-          aria-expanded={showCsv}
-        >
-          <svg className={`w-4 h-4 transition-transform ${showCsv ? "" : "-rotate-90"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-          </svg>
-          CSV 일괄 등록
-        </button>
-      {showCsv && (
-      <div className="mt-2 bg-primary/5 rounded-xl p-4 space-y-3 border border-primary/20">
-        <div className="flex items-center justify-end">
-          <button
-            onClick={downloadTemplate}
-            className="text-xs text-primary hover:underline font-medium"
-          >
-            템플릿 다운로드
-          </button>
-        </div>
-        <input
-          type="file"
-          accept=".csv"
-          onChange={handleCSVFileSelect}
-          className="settings-input text-sm file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-primary file:text-primary-foreground file:text-xs file:font-medium file:cursor-pointer"
-        />
-
-        {/* Errors */}
-        <CsvErrorList errors={csvErrors} fileLabel="계정" />
-
-        {/* Preview */}
-        {csvPreview.length > 0 && (
-          <div className="bg-card border border-border rounded-lg p-3 max-h-40 overflow-y-auto">
-            <p className="text-xs font-medium text-foreground mb-2">{csvPreview.length}개 계정 준비됨:</p>
-            <table className="text-xs w-full">
-              <thead className="border-b">
-                <tr className="text-muted-foreground">
-                  <th className="px-2 py-1 text-left">이름</th>
-                  <th className="px-2 py-1 text-left">아이디</th>
-                  <th className="px-2 py-1 text-left">역할</th>
-                </tr>
-              </thead>
-              <tbody>
-                {csvPreview.map((a, i) => (
-                  <tr key={i} className="border-b border-border/50">
-                    <td className="px-2 py-1.5">{a.name}</td>
-                    <td className="px-2 py-1.5 text-muted-foreground">{a.loginId}</td>
-                    <td className="px-2 py-1.5">{formatRoleLabels(a.roles)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {csvPreview.length > 0 && (
-          <div className="flex gap-2">
-            <Button size="sm" onClick={handleCSVImport} disabled={csvImporting}>
-              {csvImporting ? "등록 중..." : "일괄 등록"}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setCSVPreview([]);
-                setCSVErrors([]);
-                (document.querySelector('input[type="file"]') as HTMLInputElement).value = "";
-              }}
-            >
-              취소
-            </Button>
-          </div>
-        )}
-      </div>
-      )}
-      </div>
+      {/* CSV 일괄 등록 (기본 접힘 — 목록을 먼저 보이게) */}
+      <CsvImportSection
+        itemLabel="계정"
+        errors={csvErrors}
+        previewCount={csvPreview.length}
+        importing={csvImporting}
+        onDownloadTemplate={downloadTemplate}
+        onFileSelect={handleCSVFileSelect}
+        onImport={handleCSVImport}
+        onCancel={() => {
+          setCSVPreview([]);
+          setCSVErrors([]);
+        }}
+      >
+        <table className="text-xs w-full">
+          <thead className="border-b">
+            <tr className="text-muted-foreground">
+              <th className="px-2 py-1 text-left">이름</th>
+              <th className="px-2 py-1 text-left">아이디</th>
+              <th className="px-2 py-1 text-left">역할</th>
+            </tr>
+          </thead>
+          <tbody>
+            {csvPreview.map((a, i) => (
+              <tr key={i} className="border-b border-border/50">
+                <td className="px-2 py-1.5">{a.name}</td>
+                <td className="px-2 py-1.5 text-muted-foreground">{a.loginId}</td>
+                <td className="px-2 py-1.5">{formatRoleLabels(a.roles)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </CsvImportSection>
 
       {/* 찾기: 이름·아이디 검색 + 역할 필터 */}
       <div className="space-y-2">

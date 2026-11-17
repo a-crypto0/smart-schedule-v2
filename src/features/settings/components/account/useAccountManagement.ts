@@ -27,7 +27,6 @@ export function useAccountManagement() {
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
   const [page, setPage] = useState(1);
-  const [showCsv, setShowCsv] = useState(false);
   const { csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, setCSVImporting, handleCSVFileSelect } =
     useCsvPreview<ParsedAccount>(
       (text) => parseAccountsFromCSV(text, accounts.map((account) => account.loginId)),
@@ -206,7 +205,7 @@ export function useAccountManagement() {
 
   return {
     accounts, clients, form, adding, showAddForm, setShowAddForm, editTarget, setEditTarget,
-    query, setQuery, roleFilter, setRoleFilter, showCsv, setShowCsv,
+    query, setQuery, roleFilter, setRoleFilter,
     csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, resetPasswordState, resolvingUid,
     pendingAccounts, totalActiveAll, activeAccounts, inactiveAccounts, visibleActive,
     page: currentPage, pageCount, setPage,

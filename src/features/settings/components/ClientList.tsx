@@ -15,7 +15,7 @@ import { hasRole } from "@/domain/access/roles";
 import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
-import { CsvErrorList } from "@/components/ui/CsvErrorList";
+import { CsvImportSection } from "@/features/settings/components/CsvImportSection";
 import toast from "react-hot-toast";
 import type { Client, Worker } from "@/types";
 
@@ -46,7 +46,6 @@ export function ClientList() {
   const [query, setQuery] = useState("");
   const [assignedOnly, setAssignedOnly] = useState(true);
   const [page, setPage] = useState(1);
-  const [showCsv, setShowCsv] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   const toggleExpand = (id: string) =>
@@ -59,7 +58,7 @@ export function ClientList() {
 
   // CSV 대량 등록 (파싱/배치 등록/템플릿) — useClientCsvImport 훅으로 분리
   const {
-    csvPreview, csvErrors, csvImporting, clearCsv,
+    csvPreview, csvErrors, csvImporting, clearCsv, csvInputRef,
     handleCSVFileSelect, handleCSVImport, downloadTemplate,
   } = useClientCsvImport(clients);
 
@@ -176,69 +175,26 @@ export function ClientList() {
             <Button size="sm" onClick={handleAdd}>추가</Button>
           </div>
 
-          {/* CSV Upload (기본 접힘 — 목록을 먼저 보이게) */}
-          <div>
-          <button
-            onClick={() => setShowCsv((v) => !v)}
-            className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            aria-expanded={showCsv}
+          {/* CSV 일괄 등록 (기본 접힘 — 목록을 먼저 보이게) */}
+          <CsvImportSection
+            itemLabel="대상자"
+            tone="emerald"
+            errors={csvErrors}
+            previewCount={csvPreview.length}
+            previewMaxHeight="max-h-32"
+            importing={csvImporting}
+            onDownloadTemplate={downloadTemplate}
+            onFileSelect={handleCSVFileSelect}
+            onImport={handleCSVImport}
+            onCancel={clearCsv}
+            inputRef={csvInputRef}
           >
-            <svg className={`w-4 h-4 transition-transform ${showCsv ? "" : "-rotate-90"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-            </svg>
-            CSV 일괄 등록
-          </button>
-          {showCsv && (
-          <div className="mt-2 bg-emerald-50/50 rounded-xl p-4 space-y-3 border border-emerald-200/50">
-        <div className="flex items-center justify-end">
-          <button
-            onClick={downloadTemplate}
-            className="text-xs text-emerald-600 hover:underline font-medium"
-          >
-            템플릿 다운로드
-          </button>
-        </div>
-        <input
-          type="file"
-          accept=".csv"
-          data-csv-client="true"
-          onChange={handleCSVFileSelect}
-          className="settings-input text-sm file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-600 file:text-white file:text-xs file:font-medium file:cursor-pointer"
-        />
-
-        <CsvErrorList errors={csvErrors} fileLabel="대상자" />
-
-        {csvPreview.length > 0 && (
-          <div className="bg-card border border-border rounded-lg p-3 max-h-32 overflow-y-auto">
-            <p className="text-xs font-medium text-foreground mb-2">{csvPreview.length}개 대상자 준비됨:</p>
             <div className="flex flex-wrap gap-1">
               {csvPreview.map((c, i) => (
                 <span key={i} className="text-xs px-2 py-1 bg-muted rounded-full">{c.name}</span>
               ))}
             </div>
-          </div>
-        )}
-
-        {csvPreview.length > 0 && (
-          <div className="flex gap-2">
-            <Button size="sm" onClick={handleCSVImport} disabled={csvImporting}>
-              {csvImporting ? "등록 중..." : "일괄 등록"}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                clearCsv();
-                (document.querySelector('input[type="file"][data-csv-client]') as HTMLInputElement).value = "";
-              }}
-            >
-              취소
-            </Button>
-          </div>
-        )}
-          </div>
-          )}
-          </div>
+          </CsvImportSection>
         </>
       )}
 
