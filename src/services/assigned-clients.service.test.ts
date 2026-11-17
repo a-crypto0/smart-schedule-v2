@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ notify: vi.fn() }));
 
-vi.mock("./api-client", () => ({ getRequiredIdToken: async () => "token" }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: async () => "token" } }, db: {} }));
 vi.mock("@/utils/subscriptionError", () => ({ notifySubscriptionError: mocks.notify }));
 
 import {

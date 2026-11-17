@@ -2,7 +2,7 @@
 // 이월 계산용 월별 사용량 요약을 서버 캐시 엔드포인트에서 가져온다.
 // (달력이 연초~전월 근무를 직접 읽던 것을 대체 — 관리자 기준 수만 건 → 요약 1건)
 import type { MonthlyUsageEntry } from "@/domain/schedule/monthlyUsage";
-import { getRequiredIdToken } from "./api-client";
+import { apiJson } from "./api-client";
 
 interface MonthlyUsageResponse {
   entries: MonthlyUsageEntry[];
@@ -21,18 +21,12 @@ export async function fetchMonthlyUsage(
   year: number,
   opts?: { refresh?: boolean; throughMonth?: number },
 ): Promise<MonthlyUsageResponse> {
-  const token = await getRequiredIdToken();
   const params = new URLSearchParams({ year: String(year) });
   if (opts?.refresh) params.set("refresh", "1");
   if (opts?.throughMonth !== undefined) params.set("through", String(opts.throughMonth));
-  const response = await fetch(`/api/reports/monthly-usage?${params.toString()}`, {
-    headers: { Authorization: `Bearer ${token}` },
+  const data = await apiJson<{ entries?: unknown; pendingMonths?: unknown }>(`/api/reports/monthly-usage?${params.toString()}`, {
+    fallback: "Failed to load monthly usage",
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || "Failed to load monthly usage");
-  }
-  const data = await response.json();
   return {
     entries: (data.entries ?? []) as MonthlyUsageEntry[],
     pendingMonths: Array.isArray(data.pendingMonths) ? data.pendingMonths as string[] : [],

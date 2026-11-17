@@ -10,8 +10,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import type { StaffAttendance } from "@/types";
-import { getRequiredIdToken } from "./api-client";
-import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { apiSend, sendBatched } from "./api-client";
 
 type StaffAttendanceInput = Pick<
   StaffAttendance,
@@ -59,21 +58,7 @@ export async function deleteStaffAttendance(id: string): Promise<void> {
 async function saveStaffAttendanceBatch(
   items: Array<StaffAttendanceInput & { id?: string }>,
 ): Promise<void> {
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < items.length; i += MAX_WRITE_BATCH_ITEMS) {
-    const response = await fetch("/api/staff-attendance", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ items: items.slice(i, i + MAX_WRITE_BATCH_ITEMS) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to save staff attendance");
-    }
-  }
+  await sendBatched("/api/staff-attendance", items, { method: "POST", key: "items", fallback: "Failed to save staff attendance" });
 }
 
 /** 직원별 연차 부여일수 구독 — settings/staffLeaveEntitlements (admin 전용 읽기) */
@@ -92,36 +77,10 @@ export function subscribeStaffLeaveEntitlements(
 
 /** 직원별 연차 부여일수 저장 — 화면 임시값이 아니라 서버에 영구 기록 */
 export async function saveStaffLeaveEntitlement(staffId: string, days: number): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/staff-attendance", {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ staffId, days }),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to save leave entitlement");
-  }
+  await apiSend("/api/staff-attendance", { method: "PUT", json: { staffId, days }, fallback: "Failed to save leave entitlement" });
 }
 
 async function deleteStaffAttendanceBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += MAX_WRITE_BATCH_ITEMS) {
-    const response = await fetch("/api/staff-attendance", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ids: ids.slice(i, i + MAX_WRITE_BATCH_ITEMS) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to delete staff attendance");
-    }
-  }
+  await sendBatched("/api/staff-attendance", ids, { method: "DELETE", key: "ids", fallback: "Failed to delete staff attendance" });
 }

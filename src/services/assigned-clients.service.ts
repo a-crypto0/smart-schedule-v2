@@ -13,7 +13,7 @@ import {
   type AssignedClientSummary,
   type ClientWithServiceNames,
 } from "@/domain/client/assignedClientSummary";
-import { getRequiredIdToken } from "./api-client";
+import { apiJson } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export const ASSIGNED_CLIENTS_REFRESH_MS = 10 * 60 * 1000;
@@ -21,10 +21,9 @@ export const ASSIGNED_CLIENTS_REFRESH_MS = 10 * 60 * 1000;
 const cache = new Map<string, { at: number; request: Promise<AssignedClientSummary[]> }>();
 
 async function fetchAssignedClientSummaries(): Promise<AssignedClientSummary[]> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/clients/mine", { headers: { Authorization: `Bearer ${token}` } });
-  if (!response.ok) throw new Error(`assigned-clients-${response.status}`);
-  const body = await response.json();
+  const body = await apiJson<{ clients?: unknown }>("/api/clients/mine", {
+    statusError: (status) => `assigned-clients-${status}`,
+  });
   return Array.isArray(body.clients) ? body.clients : [];
 }
 

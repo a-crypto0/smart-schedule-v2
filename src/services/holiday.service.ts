@@ -13,9 +13,8 @@ import {
   isCompleteHolidayIndex,
 } from "@/domain/shared/holidayIndex";
 import { requestDerivedDocRebuild } from "./directory.service";
-import { getRequiredIdToken } from "./api-client";
+import { apiSend, authedFetch, getRequiredIdToken, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
-import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 export async function getApiKey(): Promise<string> {
   const snap = await getDoc(doc(db, COLLECTIONS.SETTINGS, "apiConfig"));
@@ -23,19 +22,7 @@ export async function getApiKey(): Promise<string> {
 }
 
 export async function saveApiKey(key: string): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/holidays", {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ holidayApiKey: key }),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to save holiday API key");
-  }
+  await apiSend("/api/holidays", { method: "PUT", json: { holidayApiKey: key }, fallback: "Failed to save holiday API key" });
 }
 
 export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) => void): Unsubscribe {
@@ -158,9 +145,7 @@ export async function fetchAndSaveHolidays(year: number): Promise<HolidayImportR
 
   for (let month = 1; month <= 12; month++) {
     try {
-      const res = await fetch(`/api/holidays?year=${year}&month=${month}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await authedFetch(`/api/holidays?year=${year}&month=${month}`, { token });
       if (!res.ok) {
         failedMonths.push(month);
         continue;
@@ -194,19 +179,7 @@ export async function addHoliday(date: string, name: string): Promise<string[]> 
 }
 
 export async function deleteHoliday(date: string): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/holidays", {
-    method: "DELETE",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ ids: [date] }),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to delete holiday");
-  }
+  await apiSend("/api/holidays", { method: "DELETE", json: { ids: [date] }, fallback: "Failed to delete holiday" });
 }
 
 export function buildHolidaySet(holidays: Holiday[]): Set<string> {
@@ -217,27 +190,19 @@ async function saveHolidaysBatch(
   items: Array<{ date: string; name: string; isManual?: boolean }>,
   token?: string,
 ): Promise<string[]> {
-  const idToken = token ?? await getRequiredIdToken();
   const changedDates: string[] = [];
-  for (let i = 0; i < items.length; i += MAX_WRITE_BATCH_ITEMS) {
-    const chunk = items.slice(i, i + MAX_WRITE_BATCH_ITEMS);
-    const response = await fetch("/api/holidays", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ items: chunk }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to save holidays");
-    }
-    const result = await response.json().catch(() => ({})) as { changedDates?: unknown };
-    // 목록이 없으면(배포 중 옛 서버) 종전처럼 전부 썼다고 본다 — "바뀐 것 없음"으로 잘못 안내하지 않는다.
-    changedDates.push(...(Array.isArray(result.changedDates)
-      ? result.changedDates.filter((date): date is string => typeof date === "string")
-      : chunk.map((item) => item.date)));
-  }
+  await sendBatched("/api/holidays", items, {
+    method: "POST",
+    key: "items",
+    token,
+    fallback: "Failed to save holidays",
+    onChunk: async (response, chunk) => {
+      const result = await response.json().catch(() => ({})) as { changedDates?: unknown };
+      // 목록이 없으면(배포 중 옛 서버) 종전처럼 전부 썼다고 본다 — "바뀐 것 없음"으로 잘못 안내하지 않는다.
+      changedDates.push(...(Array.isArray(result.changedDates)
+        ? result.changedDates.filter((date): date is string => typeof date === "string")
+        : chunk.map((item) => item.date)));
+    },
+  });
   return changedDates;
 }

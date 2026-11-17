@@ -464,6 +464,18 @@ describe("architecture boundaries", () => {
     expect(violations).toEqual([]);
   });
 
+  it("keeps services' fetch behind api-client", () => {
+    // 인증 헤더·오류 본문 해석·청크 상한을 서비스마다 손으로 쓰면 이미 갈라진다 — 오류 본문을 보호 없이 읽는
+    // 20곳이 JSON 아닌 응답(413·502·504)에서 SyntaxError 문구를 보였다(A4-011·A4-012). 서비스는
+    // `api-client`의 `authedFetch`·`apiSend`·`apiJson`·`sendBatched`로만 서버를 부른다.
+    const violations = filesUnder("services")
+      .filter((file) => !isTestFile(file) && srcPath(file) !== "services/api-client.ts")
+      .filter((file) => /\bfetch\b/.test(codeLinesOf(file)))
+      .map(srcPath);
+
+    expect(violations).toEqual([]);
+  });
+
   it("keeps feature slices in their declared directions and imports public", () => {
     const slices = readdirSync(path.join(sourceRoot, "features"))
       .filter((entry) => statSync(path.join(sourceRoot, "features", entry)).isDirectory());

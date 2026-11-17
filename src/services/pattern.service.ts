@@ -7,9 +7,8 @@ import {
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { Pattern, UserRole } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiSend, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
-import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 
 function subscribePatternChunks(
@@ -102,19 +101,7 @@ export async function savePattern(
 }
 
 export async function togglePatternActive(id: string, isActive: boolean): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch(`/api/patterns/${id}/active`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ isActive }),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to update pattern");
-  }
+  await apiSend(`/api/patterns/${id}/active`, { method: "PATCH", json: { isActive }, fallback: "Failed to update pattern" });
 }
 
 export async function deletePattern(id: string): Promise<void> {
@@ -124,38 +111,10 @@ export async function deletePattern(id: string): Promise<void> {
 async function savePatternsBatch(
   items: Array<Omit<Pattern, "id" | "createdAt"> & { id?: string }>,
 ): Promise<void> {
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < items.length; i += MAX_WRITE_BATCH_ITEMS) {
-    const response = await fetch("/api/patterns", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ items: items.slice(i, i + MAX_WRITE_BATCH_ITEMS) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to save patterns");
-    }
-  }
+  await sendBatched("/api/patterns", items, { method: "POST", key: "items", fallback: "Failed to save patterns" });
 }
 
 async function deletePatternsBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += MAX_WRITE_BATCH_ITEMS) {
-    const response = await fetch("/api/patterns", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ids: ids.slice(i, i + MAX_WRITE_BATCH_ITEMS) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to delete patterns");
-    }
-  }
+  await sendBatched("/api/patterns", ids, { method: "DELETE", key: "ids", fallback: "Failed to delete patterns" });
 }

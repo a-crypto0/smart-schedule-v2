@@ -1,12 +1,11 @@
 import { validateRosterInstructionResult, type RosterInstructionInput, type RosterInstructionResult } from "@/domain/roster/rosterInstruction";
-import { getRequiredIdToken } from "./api-client";
+import { authedFetch, readErrorCode } from "./api-client";
 
 const ENDPOINT = "/api/ai/parse-roster";
 
 export async function fetchRosterAiConfigured(): Promise<boolean> {
   try {
-    const token = await getRequiredIdToken();
-    const response = await fetch(ENDPOINT, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await authedFetch(ENDPOINT);
     return response.ok && (await response.json()).configured === true;
   } catch {
     return false;
@@ -14,17 +13,12 @@ export async function fetchRosterAiConfigured(): Promise<boolean> {
 }
 
 export async function parseRosterInstruction(input: RosterInstructionInput): Promise<RosterInstructionResult> {
-  const token = await getRequiredIdToken();
-  const response = await fetch(ENDPOINT, {
+  const response = await authedFetch(ENDPOINT, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     // 호출자가 다른 필드를 붙여도 전체 근무 원본은 모델에 보내지 않는다.
-    body: JSON.stringify({ text: input.text, year: input.year, month: input.month, clients: input.clients.map(({ id, name }) => ({ id, name })), workers: input.workers.map(({ id, name }) => ({ id, name })) }),
+    json: { text: input.text, year: input.year, month: input.month, clients: input.clients.map(({ id, name }) => ({ id, name })), workers: input.workers.map(({ id, name }) => ({ id, name })) },
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(errorMessage(error.error));
-  }
+  if (!response.ok) throw new Error(errorMessage(await readErrorCode(response)));
   try {
     return validateRosterInstructionResult(await response.json(), new Set(input.clients.map(({ id }) => id)), new Set(input.workers.map(({ id }) => id)));
   } catch {

@@ -8,9 +8,8 @@ import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import type { HouseCoachConfig, HouseCoachShift } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiSend, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
-import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 const HOUSE_COACH_CONFIG_DOC = "houseCoachConfig";
 
@@ -29,19 +28,7 @@ export function subscribeHouseCoachConfig(
 export async function saveHouseCoachConfig(
   config: Omit<HouseCoachConfig, "updatedAt">,
 ): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/house-coach-config", {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(config),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to save house coach config");
-  }
+  await apiSend("/api/house-coach-config", { method: "PUT", json: config, fallback: "Failed to save house coach config" });
 }
 
 export function subscribeHouseCoachShiftsByMonth(
@@ -101,37 +88,16 @@ export async function saveHouseCoachShiftsBatch(
   items: Array<Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
   options: { deleteIds?: string[] } = {},
 ): Promise<void> {
-  const token = await getRequiredIdToken();
   const deleteIds = options.deleteIds ?? [];
-  const response = await fetch("/api/house-coach-shifts", {
+  // 나누지 않는다 — 저장과 삭제가 한 트랜잭션이어야 한다(서버가 합계 상한을 검사한다).
+  await apiSend("/api/house-coach-shifts", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(deleteIds.length > 0 ? { items, deleteIds } : { items }),
+    json: deleteIds.length > 0 ? { items, deleteIds } : { items },
+    fallback: "Failed to save house coach shifts",
   });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to save house coach shifts");
-  }
 }
 
 async function deleteHouseCoachShiftsBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += MAX_WRITE_BATCH_ITEMS) {
-    const response = await fetch("/api/house-coach-shifts", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ids: ids.slice(i, i + MAX_WRITE_BATCH_ITEMS) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to delete house coach shifts");
-    }
-  }
+  await sendBatched("/api/house-coach-shifts", ids, { method: "DELETE", key: "ids", fallback: "Failed to delete house coach shifts" });
 }

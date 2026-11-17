@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
   denied: new Set<string>(),
 }));
 
-vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: { getIdToken: async () => "token" } } }));
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, name: string) => ({ name })),
   query: vi.fn((ref: { name: string }, ...constraints: Constraint[]) => ({ name: ref.name, constraints })),
@@ -26,7 +26,6 @@ vi.mock("firebase/firestore", () => ({
     return () => {};
   }),
 }));
-vi.mock("./api-client", () => ({ getRequiredIdToken: async () => "token" }));
 vi.mock("@/utils/subscriptionError", () => ({ notifySubscriptionError: () => {} }));
 
 import { NO_SIGNAL_REFRESH_MS, subscribeClientMonthSchedules, subscribeClientRangeSchedules } from "./client-month-schedules.service";

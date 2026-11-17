@@ -25,7 +25,7 @@ import {
 import { requestDerivedDocRebuild } from "./directory.service";
 import { subscribeAssignedClients } from "./assigned-clients.service";
 import type { Client, Worker, AppUser, UserRole } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiJson, apiSend } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export function subscribeClients(cb: (clients: Client[]) => void, onError?: (error: unknown) => void): Unsubscribe {
@@ -208,66 +208,35 @@ export function subscribeDashboardClientsForUser(
   return subscribeClientDirectoryForAdmin(cb, onError);
 }
 
-async function requestJson(path: string, init: RequestInit): Promise<Response> {
-  const idToken = await getRequiredIdToken();
-  return fetch(path, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-      ...init.headers,
-    },
-  });
-}
-
-async function assertOk(response: Response, fallback: string): Promise<void> {
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || fallback);
-  }
-}
-
 export async function saveClient(
   data: Partial<Client>,
   id?: string,
   options?: { deleteFields?: string[] },
 ): Promise<void> {
-  const response = await requestJson("/api/clients", {
+  await apiSend("/api/clients", {
     method: "POST",
-    body: JSON.stringify({
+    json: {
       items: [{
         ...(id && { id }),
         data,
         ...(options?.deleteFields?.length && { deleteFields: options.deleteFields }),
       }],
-    }),
+    },
+    fallback: "Failed to save client",
   });
-  await assertOk(response, "Failed to save client");
 }
 
 export async function saveClientsBatch(items: Array<{ data: Partial<Client>; id?: string }>): Promise<void> {
-  const response = await requestJson("/api/clients", {
-    method: "POST",
-    body: JSON.stringify({ items }),
-  });
-  await assertOk(response, "Failed to save clients");
+  await apiSend("/api/clients", { method: "POST", json: { items }, fallback: "Failed to save clients" });
 }
 
 export async function deleteClient(id: string): Promise<void> {
-  const response = await requestJson("/api/clients", {
-    method: "DELETE",
-    body: JSON.stringify({ ids: [id] }),
-  });
-  await assertOk(response, "Failed to delete client");
+  await apiSend("/api/clients", { method: "DELETE", json: { ids: [id] }, fallback: "Failed to delete client" });
 }
 
 // 완전 삭제 — 서버에서 근무/할일/패턴 이력이 없을 때만 허용(없으면 client-has-records)
 export async function hardDeleteClient(id: string): Promise<void> {
-  const response = await requestJson("/api/clients", {
-    method: "DELETE",
-    body: JSON.stringify({ ids: [id], mode: "hard" }),
-  });
-  await assertOk(response, "Failed to delete client");
+  await apiSend("/api/clients", { method: "DELETE", json: { ids: [id], mode: "hard" }, fallback: "Failed to delete client" });
 }
 
 // 활성 지원인력 + 코치 (겸직 포함 — roles 배열 기준). 요약 문서가 없을 때의 폴백 경로다 — **admin 전용**.
@@ -469,54 +438,22 @@ export async function createAccount(
   roles: UserRole[],
   profile?: { organizations?: string[]; memo?: string },
 ): Promise<void> {
-  const idToken = await getRequiredIdToken();
-  const response = await fetch("/api/admin/accounts", {
+  await apiSend("/api/admin/accounts", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({ loginId, password, name, roles, ...profile }),
+    json: { loginId, password, name, roles, ...profile },
+    fallback: "Failed to create account",
   });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to create account");
-  }
 }
 
 export async function updateAccount(
   uid: string,
   data: { name?: string; roles?: UserRole[]; teams?: string[]; organizations?: string[]; memo?: string },
 ): Promise<void> {
-  const idToken = await getRequiredIdToken();
-  const response = await fetch(`/api/admin/users/${uid}`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify(data),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || "Failed to update account");
-  }
+  await apiSend(`/api/admin/users/${uid}`, { method: "PATCH", json: data, fallback: "Failed to update account" });
 }
 
 export async function changeOwnPassword(newPassword: string): Promise<void> {
-  const idToken = await getRequiredIdToken();
-  const response = await fetch("/api/account/password", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({ newPassword }),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || "Failed to change password");
-  }
+  await apiSend("/api/account/password", { method: "POST", json: { newPassword }, fallback: "Failed to change password" });
 }
 
 // 회원가입 신청 승인/거절 — admin 전용. reject는 Auth 계정과 문서를 삭제한다.
@@ -526,53 +463,26 @@ export async function resolveSignupRequest(
   action: "approve" | "reject",
   roles?: UserRole[],
 ): Promise<void> {
-  const response = await requestJson(`/api/admin/users/${uid}/approval`, {
+  await apiSend(`/api/admin/users/${uid}/approval`, {
     method: "POST",
-    body: JSON.stringify({ action, ...(roles && { roles }) }),
+    json: { action, ...(roles && { roles }) },
+    fallback: "Failed to resolve signup request",
   });
-  await assertOk(response, "Failed to resolve signup request");
 }
 
 export async function toggleUserActive(uid: string, isActive: boolean): Promise<void> {
-  const idToken = await getRequiredIdToken();
-  const response = await fetch(`/api/admin/users/${uid}/active`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({ isActive }),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to update account");
-  }
+  await apiSend(`/api/admin/users/${uid}/active`, { method: "PATCH", json: { isActive }, fallback: "Failed to update account" });
 }
 
 export async function resetAccountPassword(uid: string): Promise<string> {
-  const idToken = await getRequiredIdToken();
-  const response = await fetch("/api/admin/reset-password", {
+  const data = await apiJson<{ newPassword: string }>("/api/admin/reset-password", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({ uid }),
+    json: { uid },
+    fallback: "Failed to reset password",
   });
-
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to reset password");
-  }
-
-  const data = await response.json();
   return data.newPassword;
 }
 
 export async function resetApplicationData(confirmText: string): Promise<void> {
-  const response = await requestJson("/api/admin/data-reset", {
-    method: "POST",
-    body: JSON.stringify({ confirmText }),
-  });
-  await assertOk(response, "data-reset-failed");
+  await apiSend("/api/admin/data-reset", { method: "POST", json: { confirmText }, fallback: "data-reset-failed" });
 }

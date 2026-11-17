@@ -12,7 +12,7 @@ import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
 import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
 import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift, WorkerMonthSummary } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiJson, getRequiredIdToken, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { invalidateHistoricalScheduleCache } from "@/utils/scheduleHistoryCache";
 import {
@@ -113,12 +113,9 @@ export function subscribeMyMonthSchedules(
     }
     inFlight = true;
     try {
-      const token = await getRequiredIdToken();
-      const response = await fetch(`/api/schedules/mine?year=${year}&month=${month}`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const body = await apiJson<{ schedules?: Schedule[] }>(`/api/schedules/mine?year=${year}&month=${month}`, {
+        statusError: (status) => `my-schedules-${status}`,
       });
-      if (!response.ok) throw new Error(`my-schedules-${response.status}`);
-      const body = await response.json();
       const schedules = sortSchedules(body.schedules ?? []);
       myMonthCache.set(key, { at: Date.now(), schedules });
       if (!cancelled) cb(schedules);
@@ -296,24 +293,17 @@ export async function saveSchedulesBatch(
   items: ScheduleWriteInput[],
   onProgress?: BatchProgress,
 ): Promise<void> {
-  const token = await getRequiredIdToken();
   const affectedMonths = new Set<string>();
-  for (let i = 0; i < items.length; i += MAX_SCHEDULE_BATCH_SIZE) {
-    const response = await fetch("/api/schedules", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ items: items.slice(i, i + MAX_SCHEDULE_BATCH_SIZE) }),
-    });
-    const body = await response.json().catch(() => null);
-    if (!response.ok) {
-      throw new Error((body as { error?: string } | null)?.error || "Failed to save schedules");
-    }
-    readAffectedMonths(body).forEach((month) => affectedMonths.add(month));
-    onProgress?.(Math.min(i + MAX_SCHEDULE_BATCH_SIZE, items.length), items.length);
-  }
+  await sendBatched("/api/schedules", items, {
+    method: "POST",
+    key: "items",
+    size: MAX_SCHEDULE_BATCH_SIZE,
+    fallback: "Failed to save schedules",
+    onChunk: async (response, _chunk, sent) => {
+      readAffectedMonths(await response.json().catch(() => null)).forEach((month) => affectedMonths.add(month));
+      onProgress?.(sent, items.length);
+    },
+  });
   // 청크마다 지우지 않고 한 번만 — 소비처가 같은 응답을 여러 번 다시 받지 않게 한다.
   invalidateHistoricalScheduleCache([...affectedMonths]);
 }
@@ -327,24 +317,17 @@ export async function deleteSchedulesBatch(
   onProgress?: BatchProgress,
 ): Promise<void> {
   if (ids.length === 0) return;
-  const token = await getRequiredIdToken();
   const affectedMonths = new Set<string>();
-  for (let i = 0; i < ids.length; i += MAX_SCHEDULE_BATCH_SIZE) {
-    const response = await fetch("/api/schedules", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ids: ids.slice(i, i + MAX_SCHEDULE_BATCH_SIZE) }),
-    });
-    const body = await response.json().catch(() => null);
-    if (!response.ok) {
-      throw new Error((body as { error?: string } | null)?.error || "Failed to delete schedules");
-    }
-    readAffectedMonths(body).forEach((month) => affectedMonths.add(month));
-    onProgress?.(Math.min(i + MAX_SCHEDULE_BATCH_SIZE, ids.length), ids.length);
-  }
+  await sendBatched("/api/schedules", ids, {
+    method: "DELETE",
+    key: "ids",
+    size: MAX_SCHEDULE_BATCH_SIZE,
+    fallback: "Failed to delete schedules",
+    onChunk: async (response, _chunk, sent) => {
+      readAffectedMonths(await response.json().catch(() => null)).forEach((month) => affectedMonths.add(month));
+      onProgress?.(sent, ids.length);
+    },
+  });
   invalidateHistoricalScheduleCache([...affectedMonths]);
 }
 
@@ -370,11 +353,10 @@ export async function fetchSchedulesByWorkers(
       month: String(month),
       workerIds: workerIds.slice(i, i + MAX_WORKERS_PER_REQUEST).join(","),
     });
-    const response = await fetch(`/api/schedules/by-workers?${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const body = await apiJson<{ shifts?: WorkerAxisShift[] }>(`/api/schedules/by-workers?${params}`, {
+      token,
+      statusError: () => "인력 근무 조회에 실패했습니다.",
     });
-    if (!response.ok) throw new Error("인력 근무 조회에 실패했습니다.");
-    const body = await response.json();
     shifts.push(...((body.shifts ?? []) as WorkerAxisShift[]));
   }
   return shifts;
@@ -389,11 +371,8 @@ export async function fetchWorkerMonthSummary(
   year: number,
   month: number,
 ): Promise<WorkerMonthSummary> {
-  const token = await getRequiredIdToken();
   const params = new URLSearchParams({ workerId, year: String(year), month: String(month) });
-  const response = await fetch(`/api/schedules/worker-summary?${params}`, {
-    headers: { Authorization: `Bearer ${token}` },
+  return apiJson<WorkerMonthSummary>(`/api/schedules/worker-summary?${params}`, {
+    statusError: () => "대상자별 현황 조회에 실패했습니다.",
   });
-  if (!response.ok) throw new Error("대상자별 현황 조회에 실패했습니다.");
-  return (await response.json()) as WorkerMonthSummary;
 }

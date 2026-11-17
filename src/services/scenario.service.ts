@@ -8,7 +8,7 @@ import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { AppUser, ScheduleScenario, ScenarioWriteInput } from "@/types";
 import { hasRole } from "@/domain/access/roles";
-import { getRequiredIdToken } from "./api-client";
+import { apiJson, apiSend } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 /**
@@ -43,29 +43,14 @@ export function subscribeScenariosByMonth(
 
 /** create(id 없음) 또는 update(id 있음). 서버가 부여한 문서 id를 반환한다. */
 export async function saveScenario(input: ScenarioWriteInput): Promise<string> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/schedule-scenarios", {
+  const data = await apiJson<{ id: string }>("/api/schedule-scenarios", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify(input),
+    json: input,
+    fallback: "Failed to save scenario",
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || "Failed to save scenario");
-  }
-  const data = await response.json();
-  return data.id as string;
+  return data.id;
 }
 
 export async function deleteScenario(id: string): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/schedule-scenarios", {
-    method: "DELETE",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ id }),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || "Failed to delete scenario");
-  }
+  await apiSend("/api/schedule-scenarios", { method: "DELETE", json: { id }, fallback: "Failed to delete scenario" });
 }

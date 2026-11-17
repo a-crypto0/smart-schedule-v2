@@ -5,7 +5,7 @@
 // 달력처럼 상시 구독할 이유가 없고, 문서가 2건뿐이라 요청 1회에 읽기 2건으로 끝난다.
 
 import type { MonthAvailability, UnavailableBlock, WeeklyWindows } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiJson, apiSend } from "./api-client";
 
 // ⚠️ 라우트 경로를 **문자열로 적는다.** `COLLECTIONS.WORKER_AVAILABILITY`로 만들면
 // `/api/workerAvailability`가 되는데 실제 라우트는 `/api/worker-availability`라 전부 404다.
@@ -20,31 +20,17 @@ interface AvailabilitySnapshot {
   month?: MonthAvailability;
 }
 
-async function request(method: string, body: unknown): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch(ENDPOINT, {
-    method,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || "가용성을 저장하지 못했습니다.");
-  }
+async function request(method: "PUT" | "DELETE", body: unknown): Promise<void> {
+  await apiSend(ENDPOINT, { method, json: body, fallback: "가용성을 저장하지 못했습니다." });
 }
 
 /** 상시 가용성(+선택한 달의 근무 불가)을 읽는다. */
 export async function fetchWorkerAvailability(monthKey?: string): Promise<AvailabilitySnapshot> {
-  const token = await getRequiredIdToken();
   const query = monthKey ? `?month=${encodeURIComponent(monthKey)}` : "";
-  const response = await fetch(`${ENDPOINT}${query}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || "가용성을 불러오지 못했습니다.");
-  }
-  const data = await response.json();
+  const data = await apiJson<{ weekly?: { byWorker?: Record<string, WeeklyWindows> }; month?: MonthAvailability }>(
+    `${ENDPOINT}${query}`,
+    { fallback: "가용성을 불러오지 못했습니다." },
+  );
   return {
     weeklyByWorker: data.weekly?.byWorker ?? {},
     ...(data.month && { month: data.month as MonthAvailability }),

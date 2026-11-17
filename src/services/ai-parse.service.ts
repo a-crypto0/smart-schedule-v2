@@ -6,7 +6,7 @@
 // 근무표를 다 짠 뒤에야 발견한다.
 
 import type { ParseResult } from "@/domain/availability/parseSchema";
-import { getRequiredIdToken } from "./api-client";
+import { authedFetch, readErrorCode } from "./api-client";
 
 const ENDPOINT = "/api/ai/parse-availability";
 
@@ -17,8 +17,7 @@ const ENDPOINT = "/api/ai/parse-availability";
  */
 export async function fetchAiConfigured(): Promise<boolean> {
   try {
-    const token = await getRequiredIdToken();
-    const response = await fetch(ENDPOINT, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await authedFetch(ENDPOINT);
     if (!response.ok) return false;
     const body = await response.json();
     return body.configured === true;
@@ -34,16 +33,8 @@ export async function parseAvailabilityText(args: {
   month: number;
   candidates: Array<{ id: string; name: string }>;
 }): Promise<ParseResult> {
-  const token = await getRequiredIdToken();
-  const response = await fetch(ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify(args),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(aiParseErrorMessage(error.error));
-  }
+  const response = await authedFetch(ENDPOINT, { method: "POST", json: args });
+  if (!response.ok) throw new Error(aiParseErrorMessage(await readErrorCode(response)));
   return (await response.json()) as ParseResult;
 }
 

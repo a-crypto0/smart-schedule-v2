@@ -27,7 +27,7 @@ import {
   type ScheduleSignal,
 } from "@/domain/schedule/clientMonthSignal";
 import type { AppUser, Schedule } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiJson, getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { nextDate, previousDate, sortSchedules } from "./schedule-queries.service";
 import { forgetCachedClient, readCachedClientMonths, writeCachedClientMonth } from "./client-month-cache";
@@ -86,11 +86,10 @@ async function fetchClientMonths(year: number, month: number, clientIds: string[
   const token = await getRequiredIdToken();
   return Promise.all(chunkClientRequest(clientIds).map(async (chunk) => {
     const params = new URLSearchParams({ year: String(year), month: String(month), clientIds: chunk.join(",") });
-    const response = await fetch(`/api/schedules/by-clients?${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const body = await apiJson<ByClientsBody>(`/api/schedules/by-clients?${params}`, {
+      token,
+      statusError: (status) => `by-clients-${status}`,
     });
-    if (!response.ok) throw new Error(`by-clients-${response.status}`);
-    const body = (await response.json()) as ByClientsBody;
     return { schedules: (body.schedules ?? []).map(withTextFields), clientIds: body.clientIds ?? chunk };
   }));
 }

@@ -3,7 +3,7 @@ import { doc, getDoc, onSnapshot, Unsubscribe } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import type { MonthlyRateScope, MonthlyRateSheet } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiSend } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 function rateDocId(scope: MonthlyRateScope, year: number, month: number): string {
@@ -43,17 +43,5 @@ export async function saveMonthlyRate(input: {
   defaultRate: number;
   rates: Record<string, number>;
 }): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/monthly-rates", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(input),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || "Failed to save monthly rates");
-  }
+  await apiSend("/api/monthly-rates", { method: "POST", json: input, fallback: "Failed to save monthly rates" });
 }

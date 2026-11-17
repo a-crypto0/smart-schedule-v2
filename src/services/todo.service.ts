@@ -9,9 +9,8 @@ import { getMonthRange } from "@/domain/shared/dateHelpers";
 // 주거코치는 할일을 보지 않는다(센터 공통 포함) — 근무표 열람 전용 역할이다.
 import { hasAnyRole, isCoachOnlyUser, readsAsWorkerOnly } from "@/domain/access/roles";
 import type { AppUser, Todo } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiSend, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
-import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 
 function sortTodos(todos: Todo[]): Todo[] {
@@ -153,19 +152,7 @@ export async function saveTodo(
 export async function saveTodosBatch(
   items: Array<Omit<Todo, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
 ): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/todos", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ items }),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to save todos");
-  }
+  await apiSend("/api/todos", { method: "POST", json: { items }, fallback: "Failed to save todos" });
 }
 
 export async function deleteTodo(id: string): Promise<void> {
@@ -174,35 +161,9 @@ export async function deleteTodo(id: string): Promise<void> {
 
 export async function deleteTodosBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += MAX_WRITE_BATCH_ITEMS) {
-    const response = await fetch("/api/todos", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ids: ids.slice(i, i + MAX_WRITE_BATCH_ITEMS) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to delete todos");
-    }
-  }
+  await sendBatched("/api/todos", ids, { method: "DELETE", key: "ids", fallback: "Failed to delete todos" });
 }
 
 export async function toggleTodoDone(id: string, isDone: boolean): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch(`/api/todos/${id}/done`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ isDone }),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to update todo");
-  }
+  await apiSend(`/api/todos/${id}/done`, { method: "PATCH", json: { isDone }, fallback: "Failed to update todo" });
 }
