@@ -173,8 +173,9 @@ function ratchet(violations: string[], allowed: readonly string[]) {
 // 금지 목록은 새 방향을 놓친다 — 규칙이 아예 없던 방향 9종이 그 결과였다(B1-005).
 // 새 방향이 정말 필요하면 여기에 적고 이유를 남긴다. 역방향이 필요하면 콜백 등록으로 뒤집는다.
 const LAYER_IMPORTS: Record<string, readonly string[]> = {
-  // lib: 루트 레이아웃이 AuthProvider를 감싼다.
-  app: ["features", "server", "lib"],
+  // app은 lib을 직접 읽지 않는다 — 루트 레이아웃은 `features/app-shell/AppProviders`로 로그인 상태를 감싼다
+  // (AuthProvider를 바로 감싸면 로그아웃 정리·구독 토스트 등록이 빠진다 — 아래 AppProviders 규칙).
+  app: ["features", "server"],
   features: ["components", "services", "domain", "lib", "utils", "types", "constants"],
   // components는 화면 슬라이스·I/O·서버를 모른다 — 필요한 값은 props로 받는다.
   components: ["domain", "utils", "types", "constants"],
@@ -474,6 +475,33 @@ describe("architecture boundaries", () => {
       .map(srcPath);
 
     expect(violations).toEqual([]);
+  });
+
+  it("wraps every page in AppProviders so logout cleanup and subscription toasts stay registered", () => {
+    // 로그아웃·비활성 계정 끊기 때 달력 대상자-월 캐시 지우기(A4-006)와 구독 실패 토스트(A4-024)는
+    // `features/app-shell/AppProviders`를 읽을 때 등록된다. 루트 레이아웃이 `AuthProvider`를 바로 감싸게 되돌려도
+    // tsc·단위 테스트는 모두 통과하고 등록만 조용히 빠진다 — 로그아웃 뒤에도 근무 문서·메모가 IndexedDB에 남는다.
+    const layout = codeLinesOf(path.join(sourceRoot, "app", "layout.tsx"));
+    expect(layout, "루트 레이아웃이 AppProviders를 별칭 없이 import한다")
+      .toMatch(/^import\s*\{\s*AppProviders\s*\}\s*from\s*["']@\/features\/app-shell\/AppProviders["'];?\s*$/m);
+    expect(layout, "루트 레이아웃이 AppProviders로 children을 감싼다")
+      .toMatch(/<AppProviders>[\s\S]*\{children\}[\s\S]*<\/AppProviders>/);
+
+    // 정의(lib)와 등록하는 틀(AppProviders) 밖에서 AuthProvider를 쓰면 등록이 빠진 두 번째 틀이 생긴다.
+    const providerOwners = new Set(["lib/auth-context.tsx", "features/app-shell/AppProviders.tsx"]);
+    const otherAuthProviders = layeredFiles()
+      .filter((file) => !isTestFile(file) && !providerOwners.has(srcPath(file)))
+      .filter((file) => /\bAuthProvider\b/.test(codeLinesOf(file)))
+      .map(srcPath);
+    expect(otherAuthProviders, "AuthProvider는 AppProviders만 쓴다").toEqual([]);
+
+    // 루트 레이아웃이 하나여야 위 둘이 '모든 화면'이 된다. global-error는 루트 레이아웃이 던졌을 때만
+    // 대신 그려지는 오류 화면이라 로그인 상태를 쓰지 않는다.
+    const rootLayouts = filesUnder("app")
+      .filter((file) => !isTestFile(file) && path.basename(file) !== "global-error.tsx")
+      .filter((file) => /<html\b/.test(codeLinesOf(file)))
+      .map(srcPath);
+    expect(rootLayouts, "<html>을 그리는 루트 레이아웃은 app/layout.tsx 하나").toEqual(["app/layout.tsx"]);
   });
 
   it("keeps feature slices in their declared directions and imports public", () => {

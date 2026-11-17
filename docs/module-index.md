@@ -104,8 +104,10 @@
 - `src/lib`(2개) — `firebase.ts`(웹 SDK 초기화)·`auth-context.tsx`. `features`는 `auth-context`(`useAuth`)만 쓰고
   `lib/firebase`는 `services`를 거친다(경계 테스트로 강제). 로그아웃 때 지울 브라우저 데이터는 `auth-context`의
   `registerLogoutCleanup`으로 등록한다 — 대상자-월 캐시 정리는 루트 레이아웃이 늘 읽는 `features/app-shell/AppProviders.tsx`가
-  등록한다(로그인 화면 포함 모든 화면, A4-006·A4-024). 레이어 역방향 예외는 0건이다.
-- 레이어 허용표(정본은 구조 테스트의 `LAYER_IMPORTS`): app → features·server·lib, features → components·services·domain·lib·utils,
+  등록한다(로그인 화면 포함 모든 화면, A4-006·A4-024). 루트 레이아웃이 `AppProviders`로 children을 감싸고, `AuthProvider`는
+  `AppProviders`만 쓰며, `<html>`을 그리는 루트 레이아웃이 `app/layout.tsx` 하나임을 구조 테스트가 고정한다(app은 lib을 직접
+  import하지 않는다). 레이어 역방향 예외는 0건이다.
+- 레이어 허용표(정본은 구조 테스트의 `LAYER_IMPORTS`): app → features·server, features → components·services·domain·lib·utils,
   components → domain·utils, services → domain·lib·utils, lib·utils·server → domain, domain → types·constants(모두 types·constants 포함).
 - features 슬라이스 방향(`SLICE_DEPENDENCIES`): app-shell → help·settings, calendar → coach·settings, dashboard → calendar·settings,
   help → calendar·settings, settings → coach. 상대 슬라이스의 루트 파일만 가져간다.
@@ -171,5 +173,6 @@
 > 구조 역행은 `src/architecture/architecture-boundaries.test.ts`가 막는다 — 레이어 허용표(양성 규칙, 남은 예외는 래칫),
 > 별칭·상대 경로 import는 src 안 실제 파일로만 풀린다(src 밖·풀리지 않는 경로 금지), 레이어별 패키지 정책(domain은 패키지 0),
 > `firebase-admin`은 `server/firebase`만, domain 디렉터리 층·순환(domain 바로 아래 파일 금지), features 슬라이스 방향·공개 파일,
-> 별칭·상대 경로를 모두 푼 파일 순환, app/API 어댑터 크기, `/api` 경로 대응, 1행 경로 주석, 600줄 상한.
+> 별칭·상대 경로를 모두 푼 파일 순환, app/API 어댑터 크기, `/api` 경로 대응, services의 `fetch`는 `api-client`만,
+> 루트 레이아웃은 `AppProviders` 하나로 모든 화면을 감싼다, 1행 경로 주석, 600줄 상한.
 > 이 문서와 `CLAUDE.md`의 백틱 경로는 `src/architecture/document-paths.test.ts`가 실제 파일과 대조한다(이주 대응표 절은 제외).
