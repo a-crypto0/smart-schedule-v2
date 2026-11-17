@@ -6,40 +6,21 @@
 // 읽기 예산에서도 갈린다 — 여기는 **관여하는 축만** 좁혀 읽는 것이 핵심이고,
 // 구독 쪽은 **고른 대상자만** 캐시로 받는 것이 핵심이다.
 import {
-  collection, getDocs, getDocsFromServer, query, where, orderBy,
+  collection, getDocs, getDocsFromServer, query, where, orderBy, type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { hasRole, isCenterViewer } from "@/domain/access/roles";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
+import { isWorkerOnlyUser } from "@/domain/access/roles";
+import { sortSchedules } from "@/domain/schedule/scheduleOrder";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { prefersWholeRange } from "@/domain/schedule/bulkOperationCost";
 import type { AppUser, Schedule } from "@/types";
+import { getDocsInChunks } from "./firestore-chunks";
 
-/** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 상급 뷰어 권한이 있으면 false) */
-function isWorkerScoped(user: AppUser): boolean {
-  return hasRole(user, "worker") && !isCenterViewer(user);
-}
-
-export function sortSchedules(schedules: Schedule[]): Schedule[] {
-  return [...schedules].sort((a, b) => {
-    const byDate = a.date.localeCompare(b.date);
-    return byDate !== 0 ? byDate : a.startTime.localeCompare(b.startTime);
-  });
-}
-
-export function previousDate(date: string): string {
-  const [year, month, day] = date.split("-").map(Number);
-  const value = new Date(Date.UTC(year, month - 1, day - 1));
-  return value.toISOString().slice(0, 10);
-}
-
-export function nextDate(date: string): string {
-  const [year, month, day] = date.split("-").map(Number);
-  const value = new Date(Date.UTC(year, month - 1, day + 1));
-  return value.toISOString().slice(0, 10);
-}
+const toSchedule = (d: QueryDocumentSnapshot) => ({ id: d.id, ...d.data() } as Schedule);
+const previousDate = (date: string) => shiftDate(date, -1);
+const nextDate = (date: string) => shiftDate(date, 1);
 
 /**
  * 스코프가 있는 사용자(staff·worker)의 검증 조회 — 그 날짜의 앞뒤 하루(D−1~D+1)를 읽을 수 있는 대상자로 좁혀 읽는다.
@@ -70,19 +51,13 @@ async function fetchSchedulesByAxis(
   startDate: string,
   endDate: string,
 ): Promise<Schedule[]> {
-  if (values.length === 0) return [];
-  const pages = await Promise.all(chunkForInQuery(values).map(async (ids) => {
-    const q = query(
-      collection(db, COLLECTIONS.SCHEDULES),
-      where(field, "in", ids),
-      where("date", ">=", startDate),
-      where("date", "<=", endDate),
-      orderBy("date"),
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
-  }));
-  return pages.flat();
+  return getDocsInChunks(values, (ids) => query(
+    collection(db, COLLECTIONS.SCHEDULES),
+    where(field, "in", ids),
+    where("date", ">=", startDate),
+    where("date", "<=", endDate),
+    orderBy("date"),
+  ), toSchedule);
 }
 
 /**
@@ -260,36 +235,18 @@ export async function fetchSchedulesByDateRangeForUser(
 ): Promise<Schedule[]> {
   if (!user) return [];
   const read = serverOnly ? getDocsFromServer : getDocs;
-  if (isWorkerScoped(user)) {
-    if (!clientScope || clientScope.length === 0) return [];
-    const pages = await Promise.all(chunkForInQuery(clientScope).map(async (ids) => {
-      const q = query(
-        collection(db, COLLECTIONS.SCHEDULES),
-        where("workerId", "==", user.uid),
-        where("clientId", "in", ids),
-        where("date", ">=", startDate),
-        where("date", "<=", endDate),
-        orderBy("date"),
-      );
-      const snap = await read(q);
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
-    }));
-    return sortSchedules(pages.flat());
-  }
-  if (clientScope !== null) {
-    const pages = await Promise.all(chunkForInQuery(clientScope).map(async (ids) => {
-      if (ids.length === 0) return [];
-      const q = query(
-        collection(db, COLLECTIONS.SCHEDULES),
-        where("clientId", "in", ids),
-        where("date", ">=", startDate),
-        where("date", "<=", endDate),
-        orderBy("date"),
-      );
-      const snap = await read(q);
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
-    }));
-    return sortSchedules(pages.flat());
+  // 지원인력은 rules의 worker 분기(`workerId == uid`)로만 읽는다 — 그 축을 앞에 붙이고, 나머지는 대상자 축만(읽기 예산 규칙 2).
+  const ownAxis = isWorkerOnlyUser(user) ? [where("workerId", "==", user.uid)] : null;
+  if (ownAxis || clientScope !== null) {
+    const pages = await getDocsInChunks(clientScope ?? [], (ids) => query(
+      collection(db, COLLECTIONS.SCHEDULES),
+      ...(ownAxis ?? []),
+      where("clientId", "in", ids),
+      where("date", ">=", startDate),
+      where("date", "<=", endDate),
+      orderBy("date"),
+    ), toSchedule, read);
+    return sortSchedules(pages);
   }
   if (!serverOnly) return fetchSchedulesByDateRange(startDate, endDate);
   const q = query(collection(db, COLLECTIONS.SCHEDULES), where("date", ">=", startDate), where("date", "<=", endDate), orderBy("date"));

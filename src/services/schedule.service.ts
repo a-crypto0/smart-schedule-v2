@@ -7,8 +7,8 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { hasRole, isCenterViewer, readsOwnSchedulesOnly } from "@/domain/access/roles";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { isWorkerOnlyUser, readsOwnSchedulesOnly } from "@/domain/access/roles";
+import { sortSchedules } from "@/domain/schedule/scheduleOrder";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
 import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
 import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift, WorkerMonthSummary } from "@/types";
@@ -24,17 +24,12 @@ import {
 import {
   fetchCareCoachAnnualSchedules,
   fetchSchedulesForMutationScope,
-  sortSchedules,
   type ScheduleMutationScope,
 } from "./schedule-queries.service";
+import { subscribeInChunks } from "./firestore-chunks";
 
 // 고른 대상자 월 근무(신호 + 브라우저 캐시)는 별도 모듈이다. 기존 호출부·테스트를 위해 다시 내보낸다.
 export { subscribeClientMonthSchedules };
-
-/** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 상급 뷰어 권한이 있으면 false) */
-function isWorkerScoped(user: AppUser): boolean {
-  return hasRole(user, "worker") && !isCenterViewer(user);
-}
 
 function subscribeSchedulesForWorker(
   startDate: string,
@@ -44,14 +39,10 @@ function subscribeSchedulesForWorker(
   cb: (schedules: Schedule[]) => void,
   onError?: (error: unknown) => void,
 ): Unsubscribe {
-  if (clientIds.length === 0) {
-    cb([]);
-    return () => {};
-  }
-
-  const state = new Map<number, Schedule[]>();
-  const unsubs = chunkForInQuery(clientIds).map((ids, index) => {
-    const q = query(
+  return subscribeInChunks({
+    values: clientIds,
+    // rules의 worker 분기는 `workerId == uid`일 때만 연다 — 이 축이 빠지면 쿼리 전체가 거부된다(A6-004).
+    chunkQuery: (ids) => query(
       collection(db, COLLECTIONS.SCHEDULES),
       where("workerId", "==", workerId),
       where("clientId", "in", ids),
@@ -59,16 +50,15 @@ function subscribeSchedulesForWorker(
       where("date", "<=", endDate),
       orderBy("date"),
       orderBy("startTime"),
-    );
-    return onSnapshot(q, (snap) => {
-      state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-      cb(sortSchedules([...state.values()].flat()));
-    }, (err) => {
+    ),
+    toRow: (d) => ({ id: d.id, ...d.data() } as Schedule),
+    arrange: sortSchedules,
+    onRows: cb,
+    onError: (err) => {
       notifySubscriptionError("subscribeSchedules", err);
       onError?.(err);
-    });
+    },
   });
-  return () => unsubs.forEach((unsub) => unsub());
 }
 
 /**
@@ -163,7 +153,7 @@ export function subscribeSchedulesByMonthForUser(
   }
   // 지원인력 본인 달력은 서버 집계 캐시로 받는다(≈40건 → ≈6건). 편집 권한이 없어
   // 실시간이 필요 없고, 화면 복귀 때 10분이 지났으면 다시 받는다.
-  if (isWorkerScoped(user)) return subscribeMyMonthSchedules(user.uid, year, month, cb);
+  if (isWorkerOnlyUser(user)) return subscribeMyMonthSchedules(user.uid, year, month, cb);
   // 고른 대상자는 캐시 + 신호로 받는다(≈900건 → ≈45건).
   return subscribeClientMonthSchedules(year, month, clientScope, user, cb);
 }

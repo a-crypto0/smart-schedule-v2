@@ -11,7 +11,7 @@ import { hasAnyRole, isCoachOnlyUser, readsAsWorkerOnly } from "@/domain/access/
 import type { AppUser, Todo } from "@/types";
 import { apiSend, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { subscribeInChunks } from "./firestore-chunks";
 
 function sortTodos(todos: Todo[]): Todo[] {
   return [...todos].sort((a, b) => {
@@ -78,48 +78,34 @@ function subscribeTodosForClients(
   onError?: (error: unknown) => void,
   workerVisibleOnly = false,
 ): Unsubscribe {
-  if (clientIds.length === 0 && !includeCenterWideTodos) {
-    cb([]);
-    return () => {};
-  }
-
-  const state = new Map<number, Todo[]>();
-  const unsubs = chunkForInQuery(clientIds).map((ids, index) => {
-    const q = query(
+  // 대상자가 없고 센터 공통도 못 읽으면 걸 쿼리가 없다 — 리스너 없이 빈 목록(subscribeInChunks).
+  return subscribeInChunks({
+    values: clientIds,
+    chunkQuery: (ids) => query(
       collection(db, COLLECTIONS.TODOS),
       where("clientId", "in", ids),
       ...(workerVisibleOnly ? [where("visibleToWorkers", "==", true)] : []),
       where("date", ">=", startDate),
       where("date", "<=", endDate),
       orderBy("date")
-    );
-    return onSnapshot(q, (snap) => {
-      state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
-      cb(sortTodos([...state.values()].flat()));
-    }, (err) => {
+    ),
+    extraQueries: includeCenterWideTodos
+      ? [query(
+          collection(db, COLLECTIONS.TODOS),
+          where("clientId", "==", null),
+          where("date", ">=", startDate),
+          where("date", "<=", endDate),
+          orderBy("date")
+        )]
+      : [],
+    toRow: (d) => ({ id: d.id, ...d.data() } as Todo),
+    arrange: sortTodos,
+    onRows: cb,
+    onError: (err) => {
       notifySubscriptionError("subscribeTodos", err);
       onError?.(err);
-    });
+    },
   });
-
-  if (includeCenterWideTodos) {
-    const q = query(
-      collection(db, COLLECTIONS.TODOS),
-      where("clientId", "==", null),
-      where("date", ">=", startDate),
-      where("date", "<=", endDate),
-      orderBy("date")
-    );
-    unsubs.push(onSnapshot(q, (snap) => {
-      state.set(-1, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
-      cb(sortTodos([...state.values()].flat()));
-    }, (err) => {
-      notifySubscriptionError("subscribeTodos", err);
-      onError?.(err);
-    }));
-  }
-
-  return () => unsubs.forEach((unsub) => unsub());
 }
 
 function subscribeTodosByDateRange(

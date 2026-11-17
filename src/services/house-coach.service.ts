@@ -1,12 +1,12 @@
 // src/services/house-coach.service.ts
 import {
-  collection, doc, getDocs,
+  collection, doc,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { getDocsInChunks } from "./firestore-chunks";
 import type { HouseCoachConfig, HouseCoachShift } from "@/types";
 import { apiSend, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -59,14 +59,17 @@ export async function fetchHouseCoachShiftsForCoaches(
   from: string,
   to: string,
 ): Promise<HouseCoachShift[]> {
-  // 빈 목록이면 조건 없는 전체 조회로 흐르지 않게 청크를 순회하는 형태로만 쓴다.
-  const snaps = await Promise.all(chunkForInQuery([...new Set(coachIds)]).map((chunk) => getDocs(query(
-    collection(db, COLLECTIONS.HOUSE_COACH_SHIFTS),
-    where("coachId", "in", chunk),
-    where("date", ">=", from),
-    where("date", "<=", to),
-  ))));
-  return snaps.flatMap((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() } as HouseCoachShift)));
+  // 빈 목록이면 조회하지 않는다 — 조건 없는 전체 조회로 흐르지 않는다(getDocsInChunks).
+  return getDocsInChunks(
+    [...new Set(coachIds)],
+    (chunk) => query(
+      collection(db, COLLECTIONS.HOUSE_COACH_SHIFTS),
+      where("coachId", "in", chunk),
+      where("date", ">=", from),
+      where("date", "<=", to),
+    ),
+    (d) => ({ id: d.id, ...d.data() } as HouseCoachShift),
+  );
 }
 
 export async function saveHouseCoachShift(

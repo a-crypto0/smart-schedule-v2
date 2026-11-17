@@ -9,37 +9,26 @@ import { COLLECTIONS } from "@/constants";
 import type { Pattern, UserRole } from "@/types";
 import { apiSend, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { subscribeInChunks } from "./firestore-chunks";
 
 function subscribePatternChunks(
   clientIds: string[],
   activeOnly: boolean,
   cb: (patterns: Pattern[]) => void,
 ): Unsubscribe {
-  if (clientIds.length === 0) {
-    cb([]);
-    return () => {};
-  }
-
-  const state = new Map<number, Pattern[]>();
-  const unsubs = chunkForInQuery(clientIds).map((ids, index) => {
-    const q = activeOnly
+  return subscribeInChunks({
+    values: clientIds,
+    chunkQuery: (ids) => (activeOnly
       ? query(
           collection(db, COLLECTIONS.PATTERNS),
           where("clientId", "in", ids),
           where("isActive", "==", true),
         )
-      : query(collection(db, COLLECTIONS.PATTERNS), where("clientId", "in", ids));
-    return onSnapshot(
-      q,
-      (snap) => {
-        state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern)));
-        cb([...state.values()].flat());
-      },
-      (err) => notifySubscriptionError("subscribePatterns", err),
-    );
+      : query(collection(db, COLLECTIONS.PATTERNS), where("clientId", "in", ids))),
+    toRow: (d) => ({ id: d.id, ...d.data() } as Pattern),
+    onRows: cb,
+    onError: (err) => notifySubscriptionError("subscribePatterns", err),
   });
-  return () => unsubs.forEach((unsub) => unsub());
 }
 
 export function subscribePatterns(

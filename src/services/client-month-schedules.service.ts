@@ -16,7 +16,7 @@
 import { collection, onSnapshot, orderBy, query, where, type Unsubscribe } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COLLECTIONS } from "@/constants";
-import { getMonthRange } from "@/domain/shared/dateHelpers";
+import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
 import { hasAnyRole } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
@@ -29,7 +29,8 @@ import {
 import type { AppUser, Schedule } from "@/types";
 import { apiJson, getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
-import { nextDate, previousDate, sortSchedules } from "./schedule-queries.service";
+import { sortSchedules } from "@/domain/schedule/scheduleOrder";
+import { subscribeInChunks } from "./firestore-chunks";
 import { forgetCachedClient, readCachedClientMonths, writeCachedClientMonth } from "./client-month-cache";
 
 /** 신호를 못 듣는 경우(주거코치·신호 구독 실패)의 재확인 간격. */
@@ -51,29 +52,24 @@ export function subscribeSchedulesForClients(
   cb: (schedules: Schedule[]) => void,
   onError?: (error: unknown) => void,
 ): Unsubscribe {
-  if (clientIds.length === 0) {
-    cb([]);
-    return () => {};
-  }
-  const state = new Map<number, Schedule[]>();
-  const unsubs = chunkForInQuery(clientIds).map((ids, index) => {
-    const q = query(
+  return subscribeInChunks({
+    values: clientIds,
+    chunkQuery: (ids) => query(
       collection(db, COLLECTIONS.SCHEDULES),
       where("clientId", "in", ids),
       where("date", ">=", startDate),
       where("date", "<=", endDate),
       orderBy("date"),
       orderBy("startTime"),
-    );
-    return onSnapshot(q, (snap) => {
-      state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-      cb(sortSchedules([...state.values()].flat()));
-    }, (err) => {
+    ),
+    toRow: (d) => ({ id: d.id, ...d.data() } as Schedule),
+    arrange: sortSchedules,
+    onRows: cb,
+    onError: (err) => {
       notifySubscriptionError("subscribeSchedules", err);
       onError?.(err);
-    });
+    },
   });
-  return () => unsubs.forEach((unsub) => unsub());
 }
 
 interface ByClientsBody {
@@ -153,7 +149,7 @@ export function subscribeClientMonthSchedules(
       cb(sortSchedules([...held.values()].flatMap((entry) => entry.schedules)));
       return;
     }
-    fallback ??= subscribeSchedulesForClients(previousDate(from), nextDate(to), clientIds, cb, onError);
+    fallback ??= subscribeSchedulesForClients(shiftDate(from, -1), shiftDate(to, 1), clientIds, cb, onError);
   };
 
   const emit = () => {
