@@ -19,7 +19,7 @@ import {
   type BulkEditChanges,
   type BulkPlan,
 } from "@/domain/schedule/bulkSchedulePlan";
-import { hasRole } from "@/domain/access/roles";
+import { getAssignableClients, getAssignableWorkers } from "@/domain/access/permissions";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
@@ -138,20 +138,12 @@ export function BulkSchedulePanel({
     return () => { active = false; };
   }, [rangeFrom, rangeTo, user, validationScope, fetchKey]);
 
-  const availableClients = useMemo(
-    () => (hasRole(user, "staff") && !hasRole(user, "admin")
-      ? clients.filter((c) => c.assignedStaffIds?.includes(user!.uid!))
-      : clients),
-    [clients, user],
-  );
+  const availableClients = useMemo(() => getAssignableClients(user, clients), [clients, user]);
 
   // 선택한 대상자에게 배정된 지원인력만(모달과 같은 규칙). 수정 모드는 대상자가 섞일 수 있어 전체.
   const availableWorkers = useMemo(() => {
     const client = mode === "create" ? clients.find((c) => c.id === form.clientId) : undefined;
-    const base = client?.assignedStaffIds
-      ? workers.filter((w) => client.assignedStaffIds?.includes(w.id))
-      : workers;
-    return [...base].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    return [...getAssignableWorkers(client, workers)].sort((a, b) => a.name.localeCompare(b.name, "ko"));
   }, [mode, clients, workers, form.clientId]);
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {

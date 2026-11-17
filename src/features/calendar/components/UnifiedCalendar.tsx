@@ -23,7 +23,7 @@ import { TodoCard } from "./cards/TodoCard";
 import { HouseCoachCard } from "./cards/HouseCoachCard";
 import { toggleTodoDone } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
-import { getCalendarSelectAllClientIds, isAssignedToClient } from "@/domain/access/permissions";
+import { getAssignableClients, getCalendarSelectAllClientIds, getClientsAssignedTo, isAssignedToClient } from "@/domain/access/permissions";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { canEditScheduling, hasAnyRole, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 import { hasCenterWideTodosInMonth } from "@/domain/schedule/todoFilters";
@@ -139,11 +139,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
   );
   // 주거코치 근무표는 관리자 전용이다. 사회복지사·지원인력은 달력에서 조회만 가능하다.
   const canEditCoach = canWriteSelectedClient && hasRole(user, "admin");
-  // 본인이 담당(assignedStaffIds)하는 대상자 — 사회복지사가 검색 없이 이름 버튼으로 바로 고르기 위한 목록
-  const myClients = useMemo(
-    () => (user ? clients.filter((c) => c.assignedStaffIds?.includes(user.uid)) : []),
-    [clients, user],
-  );
+  // 본인이 담당하는 대상자(역할 무관 — 새로 넣을 대상자 getAssignableClients와 다르다) — 이름 버튼으로 바로 고르기 위한 목록
+  const myClients = useMemo(() => getClientsAssignedTo(user, clients), [clients, user]);
   // 팀 단위 열람 — 로드된 대상자에서 팀별로 묶는다(사회복지사는 본인 팀, 관리자는 전체 팀).
   const teamGroups = useMemo(() => buildTeamGroups(clients), [clients]);
   const selectAllClientIds = useMemo(
@@ -572,7 +569,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
         selectedDates={selectedDates}
         bulkEditTargets={bulkEditTargets}
         presetClientId={presetClientId}
-        importClients={hasRole(user, "admin") ? clients : clients.filter((client) => client.assignedStaffIds?.includes(user?.uid ?? ""))}
+        importClients={getAssignableClients(user, clients)}
         clients={clients}
         workers={workers}
         holidaySet={holidaySet}

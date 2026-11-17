@@ -11,8 +11,7 @@ import toast from "react-hot-toast";
 import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
 import { fetchSchedulesByDateRangeForUser } from "@/services/schedule-queries.service";
 import { getMonthRange, pad2 } from "@/domain/shared/dateHelpers";
-import { canReadAllClients, isWorkerOnlyUser } from "@/domain/access/roles";
-import { getViewableClients } from "@/domain/access/permissions";
+import { filterSchedulesForUser } from "@/domain/access/permissions";
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
 import {
   buildScenarioPromotePlan, findUnconfirmedDeletions, promoteWriteCount, unconfirmedDeletionSignature,
@@ -55,19 +54,14 @@ export function useScenarioActions({
   // 실제 반영은 선택 대상자의 월 전체를 대체할 수 있으므로 복제 역시 그 전체를 담는다.
   // (effectiveSchedules가 아니라 raw schedules 사용 — 시나리오 편집 중 다른 시나리오를 만들어도
   //  실제 근무를 복사한다.)
-  const scenarioSourceSchedules = useMemo(() => {
-    if (!user) return [] as Schedule[];
-    let base: Schedule[];
-    if (canReadAllClients(user)) base = schedules;
-    else if (isWorkerOnlyUser(user)) base = schedules.filter((s) => s.workerId === user.uid);
-    else {
-      const ids = new Set(getViewableClients(user, clients).map((c) => c.id));
-      base = schedules.filter((s) => ids.has(s.clientId));
-    }
-    return base
+  // 볼 수 있는 근무는 달력 화면과 같은 함수로 거른다(filterSchedulesForUser, A5-054) — 그 위에 이번 달·선택 대상자.
+  // 화면 필터의 인력·바우처 축은 일부러 보지 않는다(위 주석 — 반영이 대상자-월 전체를 대체한다).
+  const scenarioSourceSchedules = useMemo(
+    () => filterSchedulesForUser(user, schedules, clients)
       .filter((s) => s.date.startsWith(monthPrefix))
-      .filter((s) => selectedClientIds.includes(s.clientId));
-  }, [schedules, user, clients, monthPrefix, selectedClientIds]);
+      .filter((s) => selectedClientIds.includes(s.clientId)),
+    [schedules, user, clients, monthPrefix, selectedClientIds],
+  );
 
   const handleExitScenario = useCallback(() => {
     closeComparePanel();

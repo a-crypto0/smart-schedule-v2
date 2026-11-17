@@ -17,9 +17,9 @@ import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { getSeniorSessionLimit } from "@/domain/client/clientLimits";
 import { suggestWorkers, type WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
-import { isAssignedToClient } from "@/domain/access/permissions";
+import { getAssignableClients, getAssignableWorkers, isAssignedToClient } from "@/domain/access/permissions";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
-import { canEditScheduling, hasRole } from "@/domain/access/roles";
+import { canEditScheduling } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { describeOperationError } from "@/utils/operationError";
 import { hasScheduleFieldErrors, validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
@@ -447,23 +447,12 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   };
 
   // 사회복지사(관리자 권한 없음)는 담당 대상자만 선택 가능
-  const availableClients =
-    hasRole(user, "staff") && !hasRole(user, "admin")
-      ? clients.filter((c) => c.assignedStaffIds?.includes(user!.uid!))
-      : clients;
+  const availableClients = getAssignableClients(user, clients);
 
   // 선택한 대상자와 연결된 지원인력만 표시 (이름순 정렬)
-  const availableWorkers = (() => {
-    const base = form.clientId
-      ? (() => {
-          const client = clients.find((c) => c.id === form.clientId);
-          return client?.assignedStaffIds
-            ? workers.filter((w) => client.assignedStaffIds?.includes(w.id))
-            : workers;
-        })()
-      : workers;
-    return [...base].sort((a, b) => a.name.localeCompare(b.name, "ko"));
-  })();
+  const availableWorkers = [
+    ...getAssignableWorkers(form.clientId ? clients.find((c) => c.id === form.clientId) : undefined, workers),
+  ].sort((a, b) => a.name.localeCompare(b.name, "ko"));
 
   // 자동 배치 추천 — 가능 여부 + 당일 부하 기준으로 지원인력 추천
   const handleSuggest = async () => {

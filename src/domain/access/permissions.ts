@@ -1,5 +1,5 @@
 import type { AppUser, Client, Schedule } from "@/types";
-import { getUserRoles, hasAnyRole, hasRole, isCenterViewer } from "@/domain/access/roles";
+import { canReadAllClients, getUserRoles, hasAnyRole, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 
 /**
  * 사용자가 조회(열람)할 수 있는 대상자 목록.
@@ -12,9 +12,7 @@ export function getViewableClients(user: AppUser | null, clients: Client[]): Cli
   // 그래서 로드된 목록이 곧 열람 범위다. admin은 전체.
   if (hasAnyRole(user, ["admin", "coach"])) return clients;
   if (hasRole(user, "staff")) return clients.filter((c) => staffCanViewClient(user, c));
-  if (hasRole(user, "worker")) {
-    return clients.filter((c) => c.assignedStaffIds?.includes(user.uid) ?? false);
-  }
+  if (hasRole(user, "worker")) return getClientsAssignedTo(user, clients);
   return [];
 }
 
@@ -32,7 +30,7 @@ export function staffCanViewClient(
   user: { uid: string; teams?: string[] },
   client: { assignedStaffIds?: string[]; team?: string },
 ): boolean {
-  if (client.assignedStaffIds?.includes(user.uid)) return true;
+  if (isClientAssignedTo(client, user.uid)) return true;
   const teams = user.teams ?? [];
   return client.team != null && teams.includes(client.team);
 }
@@ -52,17 +50,66 @@ export function mergeClientSources(sources: Client[][]): Client[] {
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
 }
 
+/** 대상자의 담당(`assignedStaffIds` — 사회복지사·지원인력 uid)에 이 사람이 들어 있는가 — 담당 판정의 바닥 식. */
+export function isClientAssignedTo(client: { assignedStaffIds?: string[] }, uid: string): boolean {
+  return client.assignedStaffIds?.includes(uid) ?? false;
+}
+
 /**
- * 사용자의 담당 클라이언트 목록 반환
+ * 이 사람이 담당으로 들어 있는 대상자 — **역할을 보지 않는다**(관리자도 자기 담당만).
+ * 달력의 '내 담당' 이름 단추처럼 "내가 맡은 사람"을 보일 때 쓴다. 로그아웃이면 빈 목록.
+ */
+export function getClientsAssignedTo(user: Pick<AppUser, "uid"> | null, clients: Client[]): Client[] {
+  if (!user) return [];
+  return clients.filter((client) => isClientAssignedTo(client, user.uid));
+}
+
+/**
+ * 사용자의 담당 클라이언트 목록(조회 범위 축) — admin·coach는 받은 목록 전체, staff·worker는 담당.
+ * ⚠️ 근무·할 일을 **새로 넣을 대상자**는 `getAssignableClients`다 — 주거코치 겸직(coach+staff)과 지원인력에서 값이 다르다
+ *    (assignmentFilters.test.ts가 두 함수의 차이를 고정한다).
  */
 export function getAssignedClients(user: AppUser | null, clients: Client[]): Client[] {
   if (!user) return [];
   // coach는 로드된 것이 곧 연 대상자다(getViewableClients와 같은 이유).
   if (hasAnyRole(user, ["admin", "coach"])) return clients;
-  if (hasAnyRole(user, ["staff", "worker"])) {
-    return clients.filter((c) => c.assignedStaffIds?.includes(user.uid!));
-  }
+  if (hasAnyRole(user, ["staff", "worker"])) return getClientsAssignedTo(user, clients);
   return [];
+}
+
+/**
+ * 근무·할 일을 새로 넣을 때 고를 수 있는 대상자 — 서버 쓰기 판정과 같은 규칙이다(`requireScheduleEditor`가
+ * admin을 staff보다 앞세운다): admin이 있으면 전체, staff(관리자 아님)면 담당만. 편집 권한이 없는 역할은 창이
+ * 읽기 전용이라 거르지 않는다. 일괄 작성·근무 창·할 일 창·CSV 가져오기가 같은 값을 쓴다(B1-003).
+ */
+export function getAssignableClients(user: AppUser | null, clients: Client[]): Client[] {
+  if (user && hasRole(user, "staff") && !hasRole(user, "admin")) return getClientsAssignedTo(user, clients);
+  return clients;
+}
+
+/**
+ * 대상자에 배정할 수 있는 지원인력 — 대상자를 고르기 전(`undefined`)이면 전체, 고르면 담당 목록에 든 인력만.
+ * 서버(`invalid-assignment`)와 같은 규칙이라 담당 목록이 아예 없는 옛 대상자 문서는 아무도 없다(A5-020 — 예전 화면은
+ * 이때 전체 인력을 보여 줘 고른 인력이 저장에서 이유 없이 거부됐다). 일괄 작성·근무 창·패턴 창이 같은 값을 쓴다.
+ */
+export function getAssignableWorkers<T extends { id: string }>(
+  client: { assignedStaffIds?: string[] } | undefined,
+  workers: T[],
+): T[] {
+  if (!client) return workers;
+  return workers.filter((worker) => isClientAssignedTo(client, worker.id));
+}
+
+/**
+ * 사용자가 볼 수 있는 근무 — admin 전체 / 순수 지원인력은 본인 근무 / 그 밖(사회복지사·주거코치 겸직)은 열람 가능한
+ * 대상자(`getViewableClients`)의 근무. 달력 화면과 시나리오 복제 원본이 같은 값을 써야 화면에 없는 근무가 복제되지 않는다(A5-054).
+ */
+export function filterSchedulesForUser(user: AppUser | null, schedules: Schedule[], clients: Client[]): Schedule[] {
+  if (!user) return [];
+  if (canReadAllClients(user)) return schedules;
+  if (isWorkerOnlyUser(user)) return schedules.filter((schedule) => schedule.workerId === user.uid);
+  const viewableIds = new Set(getViewableClients(user, clients).map((client) => client.id));
+  return schedules.filter((schedule) => viewableIds.has(schedule.clientId));
 }
 
 /**
@@ -73,11 +120,7 @@ export function getAssignedClients(user: AppUser | null, clients: Client[]): Cli
 export function getCalendarSelectAllClientIds(user: AppUser | null, clients: Client[]): string[] {
   if (!user) return [];
   if (hasRole(user, "admin")) return clients.map((client) => client.id);
-  if (hasRole(user, "staff")) {
-    return clients
-      .filter((client) => client.assignedStaffIds?.includes(user.uid) ?? false)
-      .map((client) => client.id);
-  }
+  if (hasRole(user, "staff")) return getClientsAssignedTo(user, clients).map((client) => client.id);
   return clients.map((client) => client.id);
 }
 
@@ -89,9 +132,7 @@ export function isAssignedToClient(user: AppUser | null, clientId: string, clien
   if (hasRole(user, "admin")) return true;
 
   const client = clients.find((c) => c.id === clientId);
-  if (!client) return false;
-
-  return client.assignedStaffIds?.includes(user.uid!) ?? false;
+  return client ? isClientAssignedTo(client, user.uid) : false;
 }
 
 /**
@@ -140,9 +181,7 @@ export function getDefaultClientScope(user: AppUser, clients: Client[]): string[
   // ⚠️ coach는 더 이상 무스코프가 아니다 — 연 대상자만 본다(rules에서도 전체 접근을 뺐다).
   if (hasRole(user, "coach") && !hasRole(user, "admin")) return clients.map((client) => client.id);
   if (hasRole(user, "admin")) return null;
-  return clients
-    .filter((client) => client.assignedStaffIds?.includes(user.uid) ?? false)
-    .map((client) => client.id);
+  return getClientsAssignedTo(user, clients).map((client) => client.id);
 }
 
 /**
@@ -164,9 +203,7 @@ export function getCalendarClientScope(
 ): string[] {
   // 대상자 필터 UI가 있는 역할(admin·staff·coach) — 고른 대상자만 읽는다.
   if (isCenterViewer(user)) return explicitlySelectedIds;
-  return clients
-    .filter((client) => client.assignedStaffIds?.includes(user.uid) ?? false)
-    .map((client) => client.id);
+  return getClientsAssignedTo(user, clients).map((client) => client.id);
 }
 
 /**

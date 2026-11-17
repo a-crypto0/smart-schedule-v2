@@ -5,7 +5,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { savePattern, deletePattern } from "@/services/pattern.service";
 import { useAuth } from "@/lib/auth-context";
-import { getAssignedClients } from "@/domain/access/permissions";
+import { getAssignableWorkers, getAssignedClients } from "@/domain/access/permissions";
 import toast from "react-hot-toast";
 import { SERVICES } from "@/constants";
 import { resolvePatternHolidayPolicy, type PatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
@@ -62,14 +62,10 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
   const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
   // 선택한 대상자와 연결된 지원인력만 표시
-  const availableWorkers = form.clientId
-    ? (() => {
-        const client = clients.find((c) => c.id === form.clientId);
-        return client?.assignedStaffIds
-          ? workers.filter((w) => client.assignedStaffIds?.includes(w.id))
-          : workers;
-      })()
-    : workers;
+  const availableWorkers = getAssignableWorkers(
+    form.clientId ? clients.find((c) => c.id === form.clientId) : undefined,
+    workers,
+  );
 
   const toggleDay = (i: number) =>
     setForm((f) => ({

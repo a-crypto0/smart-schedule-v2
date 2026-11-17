@@ -12,5 +12,11 @@ ID 토큰 검증 실패는 `invalid-token` 401로 정규화하며 SDK 상세 오
 데이터 초기화는 유지보수 잠금, 컬렉션 단계, 삭제 건수, 실패 감사 로그를 저장한다. 중단되면 마지막
 컬렉션부터 다시 실행하며 10분 이상 갱신되지 않은 실행 잠금은 재개할 수 있다.
 
-주요 회귀 테스트: `signup.test.ts`, `roles.test.ts`, `accountConsistency.test.ts`, `dataReset.test.ts`,
+화면의 담당 판정은 `domain/access/permissions.ts` 한 곳이다 — 근무·할 일을 새로 넣을 대상자 `getAssignableClients`
+(admin 전체 · staff는 담당 — 서버 `requireScheduleEditor`와 같다), 대상자에 배정할 인력 `getAssignableWorkers`(담당 목록이
+없는 옛 문서는 아무도 없음 — 서버 `invalid-assignment`와 같다), 볼 수 있는 근무 `filterSchedulesForUser`(달력·시나리오 복제),
+역할을 보지 않는 '내 담당' `getClientsAssignedTo`. 조회 범위 축 `getAssignedClients`는 주거코치 겸직·지원인력에서 값이 달라
+따로 둔다(`assignmentFilters.test.ts`가 역할 × 겸직 기대값을 고정한다).
+
+주요 회귀 테스트: `signup.test.ts`, `roles.test.ts`, `assignmentFilters.test.ts`, `accountConsistency.test.ts`, `dataReset.test.ts`,
 `auditLog.test.ts`, Firestore Rules emulator suite.

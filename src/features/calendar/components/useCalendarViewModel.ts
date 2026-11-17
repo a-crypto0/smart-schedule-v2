@@ -9,7 +9,7 @@
 "use client";
 import { useMemo } from "react";
 import { startOfMonth, startOfWeek, addDays } from "date-fns";
-import { getViewableClients, isTimeOverlap } from "@/domain/access/permissions";
+import { filterSchedulesForUser, getViewableClients, isClientAssignedTo, isTimeOverlap } from "@/domain/access/permissions";
 import { canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { findLonePairSupportIds } from "@/domain/schedule/pairSupport";
@@ -94,18 +94,11 @@ export function useCalendarViewModel({
   );
 
   // 권한 기반 필터링된 일정 (시나리오 모드면 스냅샷 기준)
-  const authFilteredSchedules = useMemo(() => {
-    if (!user) return [];
-    if (canReadAllClients(user)) {
-      return effectiveSchedules; // admin: 모든 일정 조회 가능
-    }
-    if (isWorkerOnlyUser(user)) {
-      return effectiveSchedules.filter((s) => s.workerId === user.uid); // 순수 지원인력: 자신의 근무만
-    }
-    // 사회복지사(및 staff 겸직): 담당 ∪ 팀 대상자의 근무만
-    const viewableIds = new Set(getViewableClients(user, clients).map((c) => c.id));
-    return effectiveSchedules.filter((s) => viewableIds.has(s.clientId));
-  }, [effectiveSchedules, user, clients]);
+  // admin 전체 / 순수 지원인력은 본인 근무 / 그 밖은 열람 가능한(담당 ∪ 팀) 대상자 — 시나리오 복제 원본과 같은 함수.
+  const authFilteredSchedules = useMemo(
+    () => filterSchedulesForUser(user, effectiveSchedules, clients),
+    [effectiveSchedules, user, clients],
+  );
 
   // 권한 기반 필터링된 할일
   const authFilteredTodos = useMemo(() => {
@@ -117,7 +110,7 @@ export function useCalendarViewModel({
       // 순수 지원인력: 담당 대상자의 할일 중 근무시간과 겹치는 것만
       return todos.filter((t) => {
         const isAssigned = t.clientId && clients.some(
-          (c) => c.id === t.clientId && c.assignedStaffIds?.includes(user.uid!)
+          (c) => c.id === t.clientId && isClientAssignedTo(c, user.uid)
         );
         if (!isAssigned) return false;
         return isTimeOverlap(workerSchedules, t.startTime, t.endTime);

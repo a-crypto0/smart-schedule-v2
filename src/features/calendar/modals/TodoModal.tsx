@@ -4,7 +4,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveTodo, deleteTodo } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
-import { isAssignedToClient } from "@/domain/access/permissions";
+import { getAssignableClients, isAssignedToClient } from "@/domain/access/permissions";
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import toast from "react-hot-toast";
 import type { TodoModalState, Client, Todo } from "@/types";
@@ -45,10 +45,7 @@ export function TodoModal({ state, clients, onClose, onEdited }: Props) {
   }, [state]);
 
   // 사회복지사(관리자 권한 없음)는 담당 대상자만 선택 가능 — 근무 모달과 동일 규칙
-  const availableClients =
-    hasRole(user, "staff") && !hasRole(user, "admin")
-      ? clients.filter((c) => c.assignedStaffIds?.includes(user!.uid!))
-      : clients;
+  const availableClients = getAssignableClients(user, clients);
 
   if (!state.isOpen || !state.date) return null;
 
