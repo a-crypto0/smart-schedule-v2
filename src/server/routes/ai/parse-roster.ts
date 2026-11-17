@@ -4,7 +4,7 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { assertAiConfigured, generateStructuredJson, isAiConfigured } from "@/server/ai/geminiClient";
-import { auditLogExpireAt } from "@/domain/audit/auditLog.types";
+import { buildAiRosterParseAuditLog } from "@/domain/audit/auditLog";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 import { MAX_ROSTER_INPUT_LENGTH, ROSTER_TOOL_SCHEMA, validateRosterInstructionResult, type RosterInstructionInput } from "@/domain/roster/rosterInstruction";
@@ -76,11 +76,10 @@ export async function POST(request: NextRequest) {
       maxOutputTokens: 4096, invalidOutputCode: "ai-roster-invalid-output", refusedCode: "ai-roster-refused",
     });
     const result = validateRosterInstructionResult(output, new Set(input.clients.map(({ id }) => id)), new Set(input.workers.map(({ id }) => id)));
-    await db.collection("auditLogs").doc().set({
-      action: "ai-roster-parse", actorUid: actor.uid, actorName: actor.name, actorRole: actor.role,
-      resource: "ai", resourceId: "parse-roster", timestamp: now, expireAt: auditLogExpireAt(now),
-      summary: { inputLength: input.text.length, instructionCount: result.instructions.length },
-    });
+    // 다른 감사 로그와 같은 빌더 — 변경 이력 화면이 라벨·요약을 그린다(A3-020). 문장·이름은 담지 않는다.
+    await db.collection("auditLogs").doc().set(buildAiRosterParseAuditLog({
+      actor, inputLength: input.text.length, instructionCount: result.instructions.length, timestamp: now,
+    }));
     return NextResponse.json(result);
   } catch (error) {
     return apiErrorResponse(error);

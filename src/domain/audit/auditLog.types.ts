@@ -18,7 +18,7 @@ export type StaffAttendanceAuditAction =
   | "staffAttendance.update"
   | "staffAttendance.delete";
 export type HolidayAuditAction = "holiday.upsert" | "holiday.delete";
-export type AiParseAuditAction = "ai.parseAvailability";
+export type AiParseAuditAction = "ai.parseAvailability" | "ai.parseRoster";
 export type WorkerAvailabilityAuditAction =
   | "workerAvailability.month.update"
   | "workerAvailability.weekly.update";
@@ -230,13 +230,26 @@ export interface WorkerAvailabilityAuditLog extends AuditLogBase {
 // 자연어 근무 불가 해석 호출. ⚠️ **본문·이름·사유를 남기지 않는다** — 감사 로그는 2년
 // 보관에 admin 열람이라, 건강 관련 사유가 그대로 쌓이면 안 된다. 규모만 남긴다.
 export interface AiParseAuditLog extends AuditLogBase {
-  action: AiParseAuditAction;
+  action: "ai.parseAvailability";
   resource: "ai";
   summary: {
     /** 보낸 글자 수 (본문은 저장하지 않는다) */
     inputLength: number;
     /** 해석된 항목 수 */
     entryCount: number;
+  };
+}
+
+// 근무표 조정 요청 해석(`/api/ai/parse-roster`). 같은 이유로 요청 문장·대상자·인력 이름을 남기지 않는다.
+// 예전에는 라우트가 빌더 없이 `ai-roster-parse`로 직접 써서 변경 이력에 "해석 undefined건"이 나왔다(A3-020).
+export interface AiRosterParseAuditLog extends AuditLogBase {
+  action: "ai.parseRoster";
+  resource: "ai";
+  summary: {
+    /** 보낸 글자 수 (본문은 저장하지 않는다) */
+    inputLength: number;
+    /** 해석된 조정 지시 수 */
+    instructionCount: number;
   };
 }
 
@@ -309,6 +322,7 @@ export type AuditLog =
   | HolidayAuditLog
   | WorkerAvailabilityAuditLog
   | AiParseAuditLog
+  | AiRosterParseAuditLog
   | SettingsAuditLog
   | UserAdminAuditLog
   | DataResetAuditLog

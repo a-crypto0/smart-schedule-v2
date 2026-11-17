@@ -30,6 +30,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "workerAvailability.month.update": "지원인력 근무 불가 일정 저장",
   "workerAvailability.weekly.update": "지원인력 상시 가용성 저장",
   "ai.parseAvailability": "근무 불가 자연어 해석",
+  "ai.parseRoster": "근무표 조정 자연어 해석",
   "settings.holidayApiKey.update": "공휴일 API 키 변경",
   "settings.houseCoachConfig.update": "주거코치 근무 코드·급여 설정 변경",
   "settings.teamConfig.update": "팀 목록 변경",
@@ -49,8 +50,16 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "scenario.delete": "시나리오 삭제",
 };
 
+/**
+ * 빌더를 쓰기 전에 라우트가 직접 쓴 액션 이름 — 감사 로그는 2년 남으므로 옛 기록도 같은 라벨로 보인다.
+ * `ai-roster-parse`(→ `ai.parseRoster`, A3-020).
+ */
+const LEGACY_ACTION_ALIASES: Record<string, AuditAction> = {
+  "ai-roster-parse": "ai.parseRoster",
+};
+
 export function formatAuditAction(action: string): string {
-  return ACTION_LABELS[action as AuditAction] ?? action;
+  return ACTION_LABELS[(LEGACY_ACTION_ALIASES[action] ?? action) as AuditAction] ?? action;
 }
 
 export function formatAuditSummary(log: AuditLog): string {
@@ -106,7 +115,12 @@ export function formatAuditSummary(log: AuditLog): string {
   }
   // ⚠️ 본문·이름·사유는 로그에 없다(의도). 규모만 보여준다.
   if (log.resource === "ai") {
-    const s = log.summary;
+    // 근무표 조정은 지시 수를 싣는다 — 옛 기록(`ai-roster-parse`)도 요약 모양이 같다.
+    if (log.action === "ai.parseRoster" || LEGACY_ACTION_ALIASES[log.action] === "ai.parseRoster") {
+      const s = log.summary as { inputLength: number; instructionCount: number };
+      return `입력 ${s.inputLength}자 → 조정 지시 ${s.instructionCount}건`;
+    }
+    const s = log.summary as { inputLength: number; entryCount: number };
     return `입력 ${s.inputLength}자 → 해석 ${s.entryCount}건`;
   }
   if (log.resource === "settings") {

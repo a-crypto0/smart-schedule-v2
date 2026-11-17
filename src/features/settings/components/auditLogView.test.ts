@@ -121,4 +121,21 @@ describe("audit log view helpers", () => {
     expect(formatAuditSummary({ ...base, summary: { workerId: "w1", weekdayCount: 0 } }))
       .toBe("w1 상시 가용성 0개 요일");
   });
+
+  it("AI 해석 로그는 종류마다 제 건수를 보여준다 — 근무표 조정이 'undefined건'으로 나오던 것(A3-020)", () => {
+    const base = {
+      actorUid: "staff-1", actorName: "Staff", actorRole: "staff", resource: "ai", timestamp: "2026-11-17T01:00:00.000Z",
+    } as const;
+    expect(formatAuditAction("ai.parseRoster")).toBe("근무표 조정 자연어 해석");
+    expect(formatAuditSummary({
+      ...base, action: "ai.parseRoster", resourceId: "parse-roster", summary: { inputLength: 18, instructionCount: 2 },
+    } as AuditLog)).toBe("입력 18자 → 조정 지시 2건");
+    expect(formatAuditSummary({
+      ...base, action: "ai.parseAvailability", resourceId: "parse-availability", summary: { inputLength: 40, entryCount: 3 },
+    } as AuditLog)).toBe("입력 40자 → 해석 3건");
+    // 빌더를 쓰기 전 기록(액션 `ai-roster-parse`)도 같은 문구로 — 감사 로그는 2년 남는다.
+    const legacy = { ...base, action: "ai-roster-parse", resourceId: "parse-roster", summary: { inputLength: 18, instructionCount: 2 } };
+    expect(formatAuditAction(legacy.action)).toBe("근무표 조정 자연어 해석");
+    expect(formatAuditSummary(legacy as unknown as AuditLog)).toBe("입력 18자 → 조정 지시 2건");
+  });
 });

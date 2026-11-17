@@ -79,6 +79,9 @@ describe("parse-roster route", () => {
     });
     const audit = mocks.audit.mock.calls[0][0];
     expect(audit.summary).toEqual({ inputLength: input.text.length, instructionCount: 1 });
+    // 다른 감사 로그와 같은 빌더·액션 이름 — 변경 이력 화면이 라벨과 요약을 그린다(A3-020).
+    expect(audit).toMatchObject({ action: "ai.parseRoster", resource: "ai", resourceId: "parse-roster", actorUid: "staff1", actorRole: "staff" });
+    expect(typeof audit.expireAt).toBe("object");
     expect(JSON.stringify(audit)).not.toContain(input.text);
     expect(JSON.stringify(audit)).not.toContain(input.clients[0].name);
   });

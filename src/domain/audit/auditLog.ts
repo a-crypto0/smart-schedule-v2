@@ -20,8 +20,8 @@ import type {
   ScenarioAuditAction,
   ScenarioAuditLog,
   ScheduleAuditAction,
-  AiParseAuditAction,
   AiParseAuditLog,
+  AiRosterParseAuditLog,
   SettingsAuditLog,
   WorkerAvailabilityAuditAction,
   WorkerAvailabilityAuditLog,
@@ -399,11 +399,32 @@ export function buildAiParseAuditLog({
   entryCount: number;
   timestamp: string;
 }): AiParseAuditLog {
-  const action: AiParseAuditAction = "ai.parseAvailability";
   return {
-    ...auditEnvelope(action, actor, "parse-availability", timestamp),
+    ...auditEnvelope("ai.parseAvailability", actor, "parse-availability", timestamp),
     resource: "ai",
     summary: { inputLength, entryCount },
+  };
+}
+
+/**
+ * 근무표 조정 요청 해석 호출 로그(`/api/ai/parse-roster`).
+ * ⚠️ 요청 문장·대상자·인력 이름은 담지 않는다 — 규모(글자 수·지시 수)만.
+ */
+export function buildAiRosterParseAuditLog({
+  actor,
+  inputLength,
+  instructionCount,
+  timestamp,
+}: {
+  actor: AuditActor;
+  inputLength: number;
+  instructionCount: number;
+  timestamp: string;
+}): AiRosterParseAuditLog {
+  return {
+    ...auditEnvelope("ai.parseRoster", actor, "parse-roster", timestamp),
+    resource: "ai",
+    summary: { inputLength, instructionCount },
   };
 }
 
