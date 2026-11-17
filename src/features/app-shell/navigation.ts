@@ -30,7 +30,7 @@ const PRIMARY_NAVIGATION: AppNavigationItem[] = [
 
 const PRIMARY_DESCRIPTIONS: Record<string, string> = {
   "/dashboard": "오늘의 운영 현황",
-  "/calendar": "근무·일정·사건 기록",
+  "/calendar": "근무·할 일",
 };
 
 /** 관리 화면은 사회복지사·관리자에게만 — 지원인력·주거코치는 홈·근무표 둘뿐이다. */

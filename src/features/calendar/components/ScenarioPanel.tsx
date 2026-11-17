@@ -74,7 +74,7 @@ export function ScenarioPanel({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void handleCreate(); }}
-            placeholder="예: 직원A 휴가案"
+            placeholder="예: 직원A 휴가안"
             maxLength={60}
             className="form-input"
           />

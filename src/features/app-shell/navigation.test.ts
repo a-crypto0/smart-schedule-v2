@@ -38,8 +38,9 @@ describe("describeCurrentPage", () => {
     expect(describeCurrentPage(sections, "/settings/payroll")).toEqual({ label: "급여", description: "정산" });
   });
 
+  // 부제는 근무표에 실제로 있는 것의 이름이다 — 예전 '사건 기록'은 어느 기능에도 없었다(A6-080).
   it("근무표는 하위 주소에서도 근무표다", () => {
-    expect(describeCurrentPage(sections, "/calendar")).toEqual({ label: "근무표", description: "근무·일정·사건 기록" });
+    expect(describeCurrentPage(sections, "/calendar")).toEqual({ label: "근무표", description: "근무·할 일" });
   });
 
   it("사용 설명서는 메뉴 밖이어도 이름을 보여준다", () => {
