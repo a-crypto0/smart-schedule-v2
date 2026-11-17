@@ -12,10 +12,10 @@ import { useId } from "react";
 import { Button } from "@/components/ui/Button";
 import type { TimeWindow, WeeklyWindows } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
+import { MAX_WINDOWS_PER_DAY } from "@/domain/availability/availability";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 const DEFAULT_WINDOW: TimeWindow = { startTime: "09:00", endTime: "18:00" };
-const MAX_WINDOWS_PER_DAY = 6;
 
 interface Props {
   value: WeeklyWindows | undefined;

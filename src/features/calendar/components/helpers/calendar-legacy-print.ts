@@ -1,6 +1,7 @@
 import type { Holiday, Schedule } from "@/types";
 import { SERVICE_ABBR } from "@/constants/services";
 import { daysInMonth } from "@/domain/shared/dateHelpers";
+import { round1 } from "@/domain/shared/rounding";
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -11,7 +12,7 @@ function escapeHtml(value: string): string {
 }
 
 function displayHours(value: number): string {
-  return String(Math.round(value * 10) / 10);
+  return String(round1(value));
 }
 
 /** The old paper roster repeats workers beneath each seven-day week. No extra data is fetched. */

@@ -6,8 +6,11 @@ import { getClientLimitChips } from "@/features/settings/components/client/clien
 import { ROLE_LABELS, SERVICE_COLORS } from "@/constants";
 import type { Client, AppUser } from "@/types";
 
-/** 시간 표시 포맷 — 정수는 그대로, 소수는 소수점 1자리 */
-export const fmtH = (n: number) => (n % 1 === 0 ? String(n) : n.toFixed(1));
+/**
+ * 시간 수 → "8"·"7.5"(정수는 그대로, 소수는 1자리 — 단위 없음, 부르는 쪽이 h·회를 붙인다).
+ * 분을 "Nh"로 바꾸는 계산 라벨(workCalculation의 fmtMinutesAsHours)과 다르다 — 예전에는 둘 다 이름이 fmtH였다(B2-004).
+ */
+export const fmtHoursNumber = (n: number) => (n % 1 === 0 ? String(n) : n.toFixed(1));
 
 export function activityTotalDisplay(v: { 복지부: string; 서울시: string; 지역구: string }): number {
   return (Number(v.복지부) || 0) + (Number(v.서울시) || 0) + (Number(v.지역구) || 0);
@@ -91,7 +94,7 @@ export function LimitChips({ client }: { client: Client }) {
           className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs text-foreground"
         >
           <Dot service={c.service} />
-          {c.service} {fmtH(c.value)}{c.unit}
+          {c.service} {fmtHoursNumber(c.value)}{c.unit}
         </span>
       ))}
     </div>

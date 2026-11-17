@@ -19,6 +19,7 @@ import {
 import toast from "react-hot-toast";
 import type { HouseCoachConfig, HouseCoachShift, Worker } from "@/types";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
+import { round1 } from "@/domain/shared/rounding";
 
 interface Props {
   coaches: Worker[];
@@ -33,7 +34,7 @@ interface Props {
 
 
 function fmtMinutes(min: number): string {
-  const h = Math.round((min / 60) * 10) / 10;
+  const h = round1(min / 60);
   return h % 1 === 0 ? `${h}h` : `${h.toFixed(1)}h`;
 }
 

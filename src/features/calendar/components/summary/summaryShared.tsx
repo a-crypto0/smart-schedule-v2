@@ -4,6 +4,7 @@
 import { Fragment } from "react";
 import type { Schedule, Client, Holiday, Worker } from "@/types";
 import type { VoucherTableRow } from "@/features/calendar/components/helpers/voucherTable";
+import { round2 } from "@/domain/shared/rounding";
 
 export interface Props {
   // 구독 중인 월 범위(±1일 포함) 근무 전체 — 월말 익일 근무의 자정 분할 귀속을 위해
@@ -69,7 +70,7 @@ export function VoucherTable({ rows, totalLabel = "합계" }: { rows: VoucherTab
   // 방문목욕)·자부담은 사용시간만 보여주고 합계에는 넣지 않는다(단위가 다른 시니어(회)도 제외).
   const summable = rows.filter((r) => (r.unit ?? "h") === "h" && r.assigned !== undefined);
   const total = (pick: (row: VoucherTableRow) => number) =>
-    Math.round(summable.reduce((acc, row) => acc + pick(row), 0) * 100) / 100;
+    round2(summable.reduce((acc, row) => acc + pick(row), 0));
 
   const remClass = (v: number | undefined) =>
     v === undefined ? "text-muted-foreground" : v > 0 ? "text-green-600" : v === 0 ? "text-muted-foreground" : "text-red-600";

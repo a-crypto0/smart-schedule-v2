@@ -7,6 +7,8 @@ import { saveHouseCoachShift, deleteHouseCoachShift } from "@/services/house-coa
 import { useAuth } from "@/lib/auth-context";
 import { canEditScheduling } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import { COACH_DEFAULT_EDUCATION_MINUTES } from "@/domain/coach/houseCoachValidation";
+import { COACH_DEFAULT_BREAK_MINUTES } from "@/domain/payroll/coachPayroll";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import toast from "react-hot-toast";
 import type { CoachModalState, HouseCoachConfig, HouseCoachDayType, Worker } from "@/types";
@@ -36,7 +38,8 @@ interface FormState {
 
 const DEFAULT_FORM: FormState = {
   coachId: "", dayType: "work", shiftCode: "", startTime: "20:00", endTime: "08:00",
-  isOvernightEnd: true, breakMinutes: 60, nightBreakMinutes: 0, educationMinutes: 60, note: "",
+  isOvernightEnd: true, breakMinutes: COACH_DEFAULT_BREAK_MINUTES, nightBreakMinutes: 0,
+  educationMinutes: COACH_DEFAULT_EDUCATION_MINUTES, note: "",
 };
 
 interface FormErrors {
@@ -64,9 +67,9 @@ export function HouseCoachModal({ state, coaches, config, onClose }: Props) {
         startTime: state.data.startTime,
         endTime: state.data.endTime,
         isOvernightEnd: state.data.isOvernightEnd,
-        breakMinutes: state.data.breakMinutes ?? 60,
+        breakMinutes: state.data.breakMinutes ?? COACH_DEFAULT_BREAK_MINUTES,
         nightBreakMinutes: state.data.nightBreakMinutes ?? 0,
-        educationMinutes: state.data.educationMinutes ?? 60,
+        educationMinutes: state.data.educationMinutes ?? COACH_DEFAULT_EDUCATION_MINUTES,
         note: state.data.note,
       });
     } else {

@@ -1,6 +1,6 @@
 import { SERVICES } from "@/constants";
 import type { Client } from "@/types";
-import { MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
+import { isValidPeriodYear, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { normalizeWeeklyWindows } from "@/domain/availability/availability";
 import { sanitizeTeamName } from "@/domain/team/teamConfig";
@@ -159,7 +159,7 @@ function sanitizeClientData(value: unknown): Partial<Client> {
         result.활동지원CarryoverStartMonth = fieldValue;
         break;
       case "활동지원CarryoverStartYear":
-        if (typeof fieldValue !== "number" || !Number.isInteger(fieldValue) || fieldValue < 2020 || fieldValue > 2100) {
+        if (!isValidPeriodYear(fieldValue)) {
           throw new Error("invalid-client-input");
         }
         result.활동지원CarryoverStartYear = fieldValue;

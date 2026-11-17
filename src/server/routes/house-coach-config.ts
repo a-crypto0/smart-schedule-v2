@@ -11,6 +11,7 @@ import {
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { MINUTES_PER_DAY } from "@/domain/schedule/timeMath";
 import type { HouseCoachConfig, HouseCoachPayParams, HouseCoachShiftPreset } from "@/types";
 
 const MAX_PRESETS = 50;
@@ -30,7 +31,7 @@ function validatePreset(value: unknown): HouseCoachShiftPreset {
     typeof item.isOvernightEnd !== "boolean" ||
     typeof item.breakMinutes !== "number" ||
     item.breakMinutes < 0 ||
-    item.breakMinutes > 24 * 60 ||
+    item.breakMinutes > MINUTES_PER_DAY ||
     typeof item.nightBreakMinutes !== "number" ||
     item.nightBreakMinutes < 0 ||
     item.nightBreakMinutes > item.breakMinutes

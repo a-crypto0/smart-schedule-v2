@@ -51,6 +51,7 @@ import type {
 } from "@/domain/roster/autoRosterTypes";
 import type { SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import type { Client, Schedule, WorkerAxisShift } from "@/types";
+import { round2 } from "@/domain/shared/rounding";
 
 const DEFAULT_SAFETY_RATIO = 0.02;
 const DEFAULT_STAGE2_THRESHOLD_HOURS = 4;
@@ -359,8 +360,8 @@ function runStage(args: RunArgs): AutoRosterStage {
     );
 
     if (budget && cost > 0) {
-      budget.remaining = Math.round((budget.remaining - cost) * 100) / 100;
-      budget.usable = Math.round((budget.usable - cost) * 100) / 100;
+      budget.remaining = round2(budget.remaining - cost);
+      budget.usable = round2(budget.usable - cost);
       budget.touched = true;
     }
   }

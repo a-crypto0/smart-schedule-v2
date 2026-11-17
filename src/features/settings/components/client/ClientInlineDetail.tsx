@@ -8,7 +8,7 @@ import {
   isDayActivityExtended,
 } from "@/domain/client/clientLimits";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
-import { fmtH, Dot, AssignedStaffView, type StaffListEntry } from "./clientParts";
+import { fmtHoursNumber, Dot, AssignedStaffView, type StaffListEntry } from "./clientParts";
 import type { Client } from "@/types";
 
 const MONTH_LABEL = (m: number) => `${m}월`;
@@ -71,11 +71,11 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 <div className="flex items-center gap-1.5">
                   <Dot service="활동지원" />
                   <span className="text-foreground">활동지원</span>
-                  <span className="ml-auto font-medium text-foreground">{fmtH(activityTotal)}h</span>
+                  <span className="ml-auto font-medium text-foreground">{fmtHoursNumber(activityTotal)}h</span>
                 </div>
                 {voucherEntries.length > 0 && (
                   <p className="ml-3.5 text-muted-foreground">
-                    {voucherEntries.map((k) => `${k} ${fmtH(voucher![k] as number)}h${k === "복지부" ? " ↺" : ""}`).join(" · ")}
+                    {voucherEntries.map((k) => `${k} ${fmtHoursNumber(voucher![k] as number)}h${k === "복지부" ? " ↺" : ""}`).join(" · ")}
                   </p>
                 )}
                 {hasCarryover && (
@@ -83,7 +83,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                     복지부 이월 {carryStartMonth !== undefined
                       ? `${carryStartYear !== undefined ? `${carryStartYear}년 ` : ""}${MONTH_LABEL(carryStartMonth)} 시작`
                       : ""}
-                    {carryInitial !== undefined && carryInitial > 0 ? ` · 시작값 ${fmtH(carryInitial)}h` : ""}
+                    {carryInitial !== undefined && carryInitial > 0 ? ` · 시작값 ${fmtHoursNumber(carryInitial)}h` : ""}
                   </p>
                 )}
                 {/* 기준 연도가 없으면 시작값이 매년 다시 적용된다 — 목록에서 바로 눈에 띄게 한다. */}
@@ -93,12 +93,12 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 {extended && (
                   <p className="ml-3.5 text-violet-500">
                     {/* 재원 구분이 없는 레거시 문서는 활동지원 한도 전체에서 뺀다(getDayActivityExtendedDeduction). */}
-                    주간활동 확장형 — {voucher ? "복지부" : "활동지원"}에서 {fmtH(extendedDeduction)}h 차감({extendedYear}년 기준)
-                    {extendedUsage > 0 ? ` · 이용 시간 ${fmtH(extendedUsage)}h는 차감과 별개` : ""}
+                    주간활동 확장형 — {voucher ? "복지부" : "활동지원"}에서 {fmtHoursNumber(extendedDeduction)}h 차감({extendedYear}년 기준)
+                    {extendedUsage > 0 ? ` · 이용 시간 ${fmtHoursNumber(extendedUsage)}h는 차감과 별개` : ""}
                   </p>
                 )}
                 {holidayExtra > 0 && (
-                  <p className="ml-3.5 text-rose-500">서울시 명절 추가 +{fmtH(holidayExtra)}h (명절 달, 이월 없음)</p>
+                  <p className="ml-3.5 text-rose-500">서울시 명절 추가 +{fmtHoursNumber(holidayExtra)}h (명절 달, 이월 없음)</p>
                 )}
               </div>
             )}
@@ -108,7 +108,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
               <div className="flex items-center gap-1.5">
                 <Dot service="주간활동" />
                 <span className="text-foreground">주간활동</span>
-                <span className="ml-auto font-medium text-foreground">{fmtH(dayActivity)}h</span>
+                <span className="ml-auto font-medium text-foreground">{fmtHoursNumber(dayActivity)}h</span>
               </div>
             )}
 
@@ -130,7 +130,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 {ltcRows.map((r) => (
                   <p key={r.s} className="ml-3.5 flex items-center gap-1.5 text-muted-foreground">
                     <Dot service={r.s} />
-                    {r.s} {fmtH(r.v)}h
+                    {r.s} {fmtHoursNumber(r.v)}h
                   </p>
                 ))}
               </div>
@@ -142,10 +142,10 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 <Dot service={r.s} />
                 <span className="text-foreground">{r.s}</span>
                 <span className="ml-auto font-medium text-foreground">
-                  {fmtH(r.v)}{r.s === "시니어" ? "회" : "h"}
+                  {fmtHoursNumber(r.v)}{r.s === "시니어" ? "회" : "h"}
                 </span>
                 {r.s === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined && (
-                  <span className="text-muted-foreground">(연간 {fmtH(client.돌봄코치AnnualLimit)}h)</span>
+                  <span className="text-muted-foreground">(연간 {fmtHoursNumber(client.돌봄코치AnnualLimit)}h)</span>
                 )}
               </div>
             ))}

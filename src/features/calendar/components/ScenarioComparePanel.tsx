@@ -5,6 +5,7 @@
 import { useMemo } from "react";
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
 import type { Client, Schedule, ScenarioSchedule } from "@/types";
+import { round2 } from "@/domain/shared/rounding";
 
 interface Totals { hours: number; bonus: number; count: number; }
 
@@ -21,10 +22,10 @@ function aggregate(schedules: Array<Schedule | ScenarioSchedule>, monthPrefix: s
   return map;
 }
 
-const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
+const fmt = (n: number) => round2(n).toString();
 
 function Delta({ before, after }: { before: number; after: number }) {
-  const diff = Math.round((after - before) * 100) / 100;
+  const diff = round2(after - before);
   if (diff === 0) return <span className="text-gray-400">—</span>;
   const positive = diff > 0;
   return (

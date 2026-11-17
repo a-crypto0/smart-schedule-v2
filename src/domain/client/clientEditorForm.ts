@@ -11,6 +11,7 @@
 //  ② 활동지원 월 한도는 직접 입력이 아니라 **복지부+서울시+지역구 합계**로 정해진다.
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
 import { findWeeklyWindowIssues } from "@/domain/availability/availability";
+import { isValidPeriodYear, PERIOD_YEAR_MAX, PERIOD_YEAR_MIN } from "@/domain/shared/inputLimits";
 import type { Client, WeeklyWindows } from "@/types";
 
 export interface ClientEditorFormValues {
@@ -130,8 +131,8 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?:
   }
   const carryoverStartYearN = parseHours(form.carryoverStartYear);
   if (carryoverStartYearN !== undefined
-    && (!Number.isInteger(carryoverStartYearN) || carryoverStartYearN < 2020 || carryoverStartYearN > 2100)) {
-    errors["carryoverStartYear"] = "2020~2100 사이의 연도를 입력해주세요.";
+    && !isValidPeriodYear(carryoverStartYearN)) {
+    errors["carryoverStartYear"] = `${PERIOD_YEAR_MIN}~${PERIOD_YEAR_MAX} 사이의 연도를 입력해주세요.`;
   }
   const initialCarryoverN = parseHours(form.initialCarryover);
   if (isInvalidNumber(initialCarryoverN)) errors["initialCarryover"] = "올바른 시간을 입력해주세요.";

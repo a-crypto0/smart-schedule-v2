@@ -34,6 +34,7 @@ import {
 } from "@/domain/voucher/voucherUsage";
 import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
 import { calcCareCoachUsedHoursForYear, careCoachAnnualLimitOf } from "@/domain/schedule/careCoachLimit";
+import { round2 } from "@/domain/shared/rounding";
 
 /** 잔여 비교의 반올림 여유 — 0.1시간 단위 계산에서 부동소수 오차로 하루가 잘리는 것을 막는다. */
 const ROUNDING_EPSILON = 0.01;
@@ -265,7 +266,7 @@ export function buildPatternBudgetPlan(input: PatternBudgetPlanInput): PatternBu
     planned.push(plannedShift);
     if (pattern.service === "돌봄코치") annualPool.push(plannedShift);
     if (budget && cost > 0) {
-      budget.remaining = Math.round((budget.remaining - cost) * 100) / 100;
+      budget.remaining = round2(budget.remaining - cost);
       budget.touched = true;
     }
   }

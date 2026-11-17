@@ -24,6 +24,7 @@ import { staffCanViewClient } from "@/domain/access/permissions";
 import { isValidEntityId } from "@/domain/shared/documentId";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
+import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 import { isLtcRateService } from "@/domain/service/voucherPricing";
 import { summarizeWorkerMonthByClient, type SummaryClientInfo } from "@/domain/voucher/workerMonthClientSummary";
 import type { Client, UnitPrice } from "@/types";
@@ -34,7 +35,7 @@ function parseParams(searchParams: URLSearchParams): { workerId: string; year: n
   const month = Number(searchParams.get("month"));
   if (
     !isValidEntityId(workerId) ||
-    !Number.isInteger(year) || year < 2020 || year > 2100 ||
+    !isValidPeriodYear(year) ||
     !Number.isInteger(month) || month < 1 || month > 12
   ) {
     throw new Error("invalid-report-params");

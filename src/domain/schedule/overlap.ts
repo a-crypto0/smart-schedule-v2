@@ -1,7 +1,7 @@
 // src/domain/schedule/overlap.ts
 // Pure functions — no Firebase dependency
 import { allowsConcurrentClients, allowsPairSupport } from "@/domain/service/serviceRegistry";
-import { toMinutes } from "@/domain/schedule/timeMath";
+import { MINUTES_PER_DAY, toMinutes } from "@/domain/schedule/timeMath";
 import type { Schedule } from "@/types";
 
 export interface TimeSlot {
@@ -43,7 +43,7 @@ function toAbsoluteRange(slot: TimeRangeSlot): { start: number; end: number } | 
   const dayStart = toDateMinutes(slot.date);
   return {
     start: dayStart + toMinutes(slot.startTime),
-    end: dayStart + toMinutes(slot.endTime) + (slot.isOvernightEnd ? 24 * 60 : 0),
+    end: dayStart + toMinutes(slot.endTime) + (slot.isOvernightEnd ? MINUTES_PER_DAY : 0),
   };
 }
 

@@ -115,3 +115,20 @@ describe("schedule-scenarios route — 갱신의 달 고정", () => {
     expect(mocks.commit).not.toHaveBeenCalled();
   });
 });
+
+describe("schedule-scenarios route — 연도 범위 (B2-005)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.editor.mockResolvedValue({ uid: "staff1", name: "직원", role: "staff" });
+    mocks.commit.mockResolvedValue(undefined);
+  });
+
+  it("다른 라우트와 같은 2020~2100년만 받는다 — 예전에는 시나리오만 2000년부터 받았다", async () => {
+    const before = await POST(request({ name: "옛 달", year: 2019, month: 8, snapshot: [] }));
+    expect(before.status).toBe(400);
+    expect(await before.json()).toEqual({ error: "invalid-scenario" });
+
+    const first = await POST(request({ name: "첫 해", year: 2020, month: 1, snapshot: [] }));
+    expect(first.status).toBe(200);
+  });
+});

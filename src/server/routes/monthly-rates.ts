@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildMonthlyRateAuditLog } from "@/domain/audit/auditLog";
+import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 import type { MonthlyRateScope } from "@/types";
 
 const SCOPES: MonthlyRateScope[] = ["payroll", "selfPay"];
@@ -28,7 +29,7 @@ function validateInput(body: unknown): MonthlyRateInput {
     !b ||
     typeof b.scope !== "string" ||
     !SCOPES.includes(b.scope as MonthlyRateScope) ||
-    typeof b.year !== "number" || !Number.isInteger(b.year) || b.year < 2020 || b.year > 2100 ||
+    !isValidPeriodYear(b.year) ||
     typeof b.month !== "number" || !Number.isInteger(b.month) || b.month < 1 || b.month > 12 ||
     !isValidRate(b.defaultRate) ||
     typeof b.rates !== "object" || b.rates === null || Array.isArray(b.rates)

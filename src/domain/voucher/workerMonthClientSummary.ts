@@ -8,6 +8,7 @@
 // 월 귀속은 급여·근무자 실적과 같은 **시작일 기준**이다(CLAUDE.md "월 경계").
 import { isLtcRateService, ltcAmountOf } from "@/domain/service/voucherPricing";
 import type { Schedule, UnitPrice, WorkerMonthClientRow, WorkerMonthSummary } from "@/types";
+import { round2 } from "@/domain/shared/rounding";
 
 export interface SummaryClientInfo {
   name: string;
@@ -23,10 +24,6 @@ interface Input {
   clients: Map<string, SummaryClientInfo>;
   unitPrices: UnitPrice[];
   holidaySet: Set<string>;
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
 }
 
 function anonymousLabel(index: number): string {

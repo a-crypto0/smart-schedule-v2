@@ -4,7 +4,7 @@ import { buildWorkerWeeklyMinutes, checkCandidate } from "@/domain/roster/autoRo
 import type { AutoRosterInput } from "@/domain/roster/autoRosterTypes";
 import type { SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import { isScheduleLearningSource, validateScheduleInput } from "@/domain/schedule/scheduleValidation";
-import { toMinutes } from "@/domain/schedule/timeMath";
+import { MINUTES_PER_DAY, toMinutes } from "@/domain/schedule/timeMath";
 import { mergeAnnualUsageContext } from "@/domain/schedule/monthlyUsage";
 import { hasRole } from "@/domain/access/roles";
 import { computeVouchers, costInVoucher, voucherKindOfService } from "@/domain/voucher/voucherUsage";
@@ -47,9 +47,12 @@ function toAxis(schedule: Schedule): WorkerAxisShift {
 
 function extendedTime(schedule: Schedule, extraMinutes: number): { endTime: string; isOvernightEnd: boolean } | null {
   const start = toMinutes(schedule.startTime);
-  const end = toMinutes(schedule.endTime) + (schedule.isOvernightEnd ? 1440 : 0) + extraMinutes;
-  if (end - start >= 1440) return null;
-  return { endTime: `${pad2(Math.floor((end % 1440) / 60))}:${pad2(end % 60)}`, isOvernightEnd: end >= 1440 };
+  const end = toMinutes(schedule.endTime) + (schedule.isOvernightEnd ? MINUTES_PER_DAY : 0) + extraMinutes;
+  if (end - start >= MINUTES_PER_DAY) return null;
+  return {
+    endTime: `${pad2(Math.floor((end % MINUTES_PER_DAY) / 60))}:${pad2(end % 60)}`,
+    isOvernightEnd: end >= MINUTES_PER_DAY,
+  };
 }
 
 /** AI는 지시만 해석한다. 근무 변경은 실제 배정·시간·겹침 검사를 통과한 경우에만 초안에 담는다. */

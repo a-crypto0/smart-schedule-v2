@@ -30,6 +30,7 @@ import type {
 } from "@/types";
 import toast from "react-hot-toast";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
+import { round1 } from "@/domain/shared/rounding";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -173,7 +174,7 @@ export function HouseCoachRosterPanel() {
     if (dayType === "weeklyRest") return { text: "주휴", className: "bg-sky-100 text-sky-700" };
     if (dayType === "annualLeave") return { text: "연차", className: "bg-emerald-100 text-emerald-700" };
     if (dayType === "education") {
-      const hours = typeof shift.educationMinutes === "number" ? Math.round((shift.educationMinutes / 60) * 10) / 10 : 0;
+      const hours = typeof shift.educationMinutes === "number" ? round1(shift.educationMinutes / 60) : 0;
       return { text: `교육 ${hours}h`, className: "bg-amber-100 text-amber-800" };
     }
     const holidayPrefix = holidaySet.has(shift.date) ? "공" : "";

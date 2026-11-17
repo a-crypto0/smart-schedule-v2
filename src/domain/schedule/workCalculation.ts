@@ -19,6 +19,7 @@ import {
   toMinutes,
   type TimeSegment,
 } from "@/domain/schedule/timeMath";
+import { round1 } from "@/domain/shared/rounding";
 
 // 서비스별 능력(휴게 공제·가산 방식·30분 격자·일요일 배수·일일 한도)은
 // `domain/service/serviceRegistry`의 표 하나가 정한다. 예전에는 이 파일 머리에
@@ -44,7 +45,7 @@ function roundMinutesToHalfHour(minutes: number): number {
  *
  * 반올림 규칙이 없는 서비스가 원값을 그대로 돌려주던 탓에 카드에
  * `0.9166666666666666h`가 노출됐다. 기본값을 1자리로 둬서 다른 표시 경로
- * (fmtH·summaryShared.fmt)와 자릿수를 맞춘다.
+ * (fmtMinutesAsHours·summaryShared.fmt)와 자릿수를 맞춘다.
  */
 export function getCalendarDisplayHours(service: string, hours: number): number {
   if (!usesHalfHourRounding(service)) return roundHoursToOneDecimal(hours);
@@ -60,13 +61,13 @@ export function getCalendarDisplayBonusHours(bonusHours: number): number {
 }
 
 export function roundHoursToOneDecimal(hours: number): number {
-  return Math.round(hours * 10) / 10;
+  return round1(hours);
 }
 
 // ── 내부 헬퍼 ──────────────────────────────────────────────────────────────
 
 /** 분 → "Xh" 또는 "X.Yh" (소수점 1자리) */
-function fmtH(min: number): string {
+function fmtMinutesAsHours(min: number): string {
   const h = Math.round(min * 10 / 60) / 10;
   return h % 1 === 0 ? `${h}h` : `${h.toFixed(1)}h`;
 }
@@ -247,8 +248,8 @@ function capTypeABonusMinutes(input: WorkCalcInput, holidaySet: Set<string>): nu
 function buildWorkLabel(effectiveMinutes: number, bonusMinutes: number, service: string): string {
   const hasBonus = bonusMinutes > 0 && !hasNoBonus(service);
   return hasBonus
-    ? `기본 ${fmtH(effectiveMinutes)} + 가산 ${fmtH(bonusMinutes)} = 총 ${fmtH(effectiveMinutes + bonusMinutes)}`
-    : fmtH(effectiveMinutes);
+    ? `기본 ${fmtMinutesAsHours(effectiveMinutes)} + 가산 ${fmtMinutesAsHours(bonusMinutes)} = 총 ${fmtMinutesAsHours(effectiveMinutes + bonusMinutes)}`
+    : fmtMinutesAsHours(effectiveMinutes);
 }
 
 // ── 공개 인터페이스 ────────────────────────────────────────────────────────

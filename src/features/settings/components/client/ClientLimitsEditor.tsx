@@ -4,6 +4,7 @@ import { HelpTip } from "@/components/ui/HelpTip";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { activityTotalDisplay } from "@/features/settings/components/client/clientParts";
 import { LTC_GRADES, LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
+import { PERIOD_YEAR_MAX, PERIOD_YEAR_MIN } from "@/domain/shared/inputLimits";
 
 type VoucherState = Record<"복지부" | "서울시" | "지역구", string>;
 
@@ -104,8 +105,8 @@ export function ClientLimitsEditor({
             <span className="w-14 shrink-0 text-xs text-gray-500">시작 연·월</span>
             <input
               type="number"
-              min="2020"
-              max="2100"
+              min={PERIOD_YEAR_MIN}
+              max={PERIOD_YEAR_MAX}
               step="1"
               value={carryoverStartYear}
               onChange={(event) => setCarryoverStartYear(event.target.value)}

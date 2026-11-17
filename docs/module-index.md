@@ -33,7 +33,7 @@
 | `domain-scenario` | 1.0.0 | `domain/scenario/*` — scenarioCalc(스냅샷 재계산), scenarioDiff, **scenarioPromote**(반영 계획 — 바뀐 것만) | 운영 |
 | `domain-team` | 1.0.0 | `domain/team/teamConfig.ts` — 팀 목록 검증 | 운영 |
 | `domain-service` | 1.1.0 | `domain/service/serviceRegistry.ts` — **서비스 능력표**(휴게 공제·가산 방식·30분 격자·일일 한도·동시 담당·장기요양·바우처·급여). 계산·겹침·바우처·급여가 전부 여기를 본다. `voucherPricing.ts`(장기요양 금액 정본 — 단가 조회·금액 가산 배수·`ltcAmountOf`, client·voucher가 함께 쓴다). 다른 domain 디렉터리는 shared(날짜 헬퍼)만 import한다 | 운영 |
-| `domain-shared` | 1.4.0 | `domain/shared/*` — dateHelpers(`weekKey`·`daysInMonth`·`isSundayDate` 포함), apiErrorStatus, inputLimits, inQueryChunk, **batchLimits**(일괄 쓰기 200건·by-clients/by-workers 30명), **documentId**(문서 id 검증), **nameSearch**(이름 부분일치 + 초성), **pagination**(목록 페이지 계산), holidayIndex, firestoreQuota, `csv/`(core·clients·patterns·schedules·houseCoachRoster) | 운영 |
+| `domain-shared` | 1.4.0 | `domain/shared/*` — dateHelpers(`weekKey`·`daysInMonth`·`isSundayDate` 포함), apiErrorStatus, inputLimits(메모·이름 길이, 기간 연도 `PERIOD_YEAR_MIN`~`MAX` 2020~2100), **rounding**(`round2`·`round1` — 소수 반올림 한 벌), inQueryChunk, **batchLimits**(일괄 쓰기 200건·by-clients/by-workers 30명), **documentId**(문서 id 검증), **nameSearch**(이름 부분일치 + 초성), **pagination**(목록 페이지 계산), holidayIndex, firestoreQuota, `csv/`(core·clients·patterns·schedules·houseCoachRoster) | 운영 |
 
 > 도메인 디렉터리는 **14개**이고 층이 있다(아래 층은 위 층을 import하지 않고, 디렉터리끼리 순환하지 않는다).
 > 바닥 shared·service·team·audit → 핵심 schedule·client·availability·access·admin → 응용 voucher·payroll·coach·scenario → 맨 위 roster.

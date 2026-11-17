@@ -6,6 +6,7 @@ import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { assertAiConfigured, generateStructuredJson, isAiConfigured } from "@/server/ai/geminiClient";
 import { auditLogExpireAt } from "@/domain/audit/auditLog.types";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 import { MAX_ROSTER_INPUT_LENGTH, ROSTER_TOOL_SCHEMA, validateRosterInstructionResult, type RosterInstructionInput } from "@/domain/roster/rosterInstruction";
 
 const INVALID = "invalid-ai-roster-input";
@@ -30,7 +31,7 @@ function validateInput(value: unknown): RosterInstructionInput {
   if (Object.keys(body).some((key) => !["text", "year", "month", "clients", "workers"].includes(key))) throw new Error(INVALID);
   const { text, year, month } = body;
   if (typeof text !== "string" || text.trim() === "" || text.length > MAX_ROSTER_INPUT_LENGTH
-    || !Number.isInteger(year) || (year as number) < 2020 || (year as number) > 2100
+    || !isValidPeriodYear(year)
     || !Number.isInteger(month) || (month as number) < 1 || (month as number) > 12) throw new Error(INVALID);
   return { text: text.trim(), year: year as number, month: month as number, clients: candidates(body.clients, 30, false), workers: candidates(body.workers, 200, true) };
 }

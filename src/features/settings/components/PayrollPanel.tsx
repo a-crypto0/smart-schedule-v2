@@ -16,6 +16,7 @@ import { resolveRate } from "@/domain/payroll/rateSheet";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachConfig } from "@/types";
 import toast from "react-hot-toast";
+import { round2 } from "@/domain/shared/rounding";
 
 const EMPTY_PAYROLL_SUMMARY: PayrollSummary = summarizePayroll({
   schedules: [],
@@ -328,7 +329,7 @@ export function PayrollPanel() {
                     <div className="text-xs text-muted-foreground mt-0.5">
                       {isMarker
                         ? (entry.dayType === "education"
-                          ? `교육·회의 ${Math.round(((entry.educationMinutes ?? 0) / 60) * 100) / 100}h — 추가급여로 지급`
+                          ? `교육·회의 ${round2((entry.educationMinutes ?? 0) / 60)}h — 추가급여로 지급`
                           : "시간 집계 없음 — 주거코치 월급여에 반영")
                         : `원시간 ${entry.rawHours}h · 휴게 ${entry.breakHours}h`}
                     </div>

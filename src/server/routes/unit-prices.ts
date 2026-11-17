@@ -7,6 +7,7 @@ import { LTC_VISIT_SERVICES, type LtcVisitService } from "@/domain/service/servi
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildUnitPriceAuditLog } from "@/domain/audit/auditLog";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 import type { UnitPrice } from "@/types";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
@@ -19,10 +20,7 @@ function validateUnitPriceInput(value: unknown): UnitPriceInput {
   const item = value as Partial<UnitPriceInput>;
   if (
     !item ||
-    typeof item.year !== "number" ||
-    !Number.isInteger(item.year) ||
-    item.year < 2020 ||
-    item.year > 2100 ||
+    !isValidPeriodYear(item.year) ||
     typeof item.service !== "string" ||
     !LTC_VISIT_SERVICES.includes(item.service as LtcVisitService) ||
     typeof item.grade !== "string" ||

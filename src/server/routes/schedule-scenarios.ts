@@ -17,6 +17,7 @@ import {
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { isValidPeriodYear, MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
 import { allowsPairSupport } from "@/domain/service/serviceRegistry";
 import type { ScenarioBaselineItem, ScenarioSchedule } from "@/types";
 
@@ -77,7 +78,7 @@ function validateSnapshotItem(value: unknown): ScenarioSchedule {
     ...(toBool(item.hasWarning) && { hasWarning: true }),
     // 2인 동시 지원 — 실제 저장 경로와 같은 허용 서비스에서만 남긴다(빠지면 반영이 짝과 겹쳐 거부된다).
     ...(toBool(item.pairSupport) && allowsPairSupport(item.service) && { pairSupport: true }),
-    note: typeof item.note === "string" ? item.note.slice(0, 500) : "",
+    note: typeof item.note === "string" ? item.note.slice(0, MAX_NOTE_LENGTH) : "",
     createdBy: typeof item.createdBy === "string" ? item.createdBy : "",
     updatedBy: typeof item.updatedBy === "string" ? item.updatedBy : "",
     createdAt: typeof item.createdAt === "string" ? item.createdAt : "",
@@ -99,7 +100,8 @@ function validateInput(value: unknown): {
   };
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (name.length === 0 || name.length > MAX_NAME_LENGTH) throw new Error("invalid-scenario");
-  if (typeof body.year !== "number" || !Number.isInteger(body.year) || body.year < 2000 || body.year > 2100) {
+  // 연도는 다른 기간 입력과 같은 범위다(예전에는 시나리오만 2000년부터 받았다 — B2-005).
+  if (!isValidPeriodYear(body.year)) {
     throw new Error("invalid-scenario");
   }
   if (typeof body.month !== "number" || !Number.isInteger(body.month) || body.month < 1 || body.month > 12) {

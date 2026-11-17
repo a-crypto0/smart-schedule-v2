@@ -1,5 +1,6 @@
 import type { AuditAction, AuditLog } from "@/domain/audit/auditLog";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
+import { round2 } from "@/domain/shared/rounding";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
   "schedule.create": "근무 생성",
@@ -70,7 +71,7 @@ export function formatAuditSummary(log: AuditLog): string {
     const s = log.summary;
     if (s.dayType && s.dayType !== "work") {
       const label = HOUSE_COACH_DAY_TYPE_LABELS[s.dayType] ?? s.dayType;
-      const education = typeof s.educationMinutes === "number" ? ` ${Math.round((s.educationMinutes / 60) * 100) / 100}h` : "";
+      const education = typeof s.educationMinutes === "number" ? ` ${round2(s.educationMinutes / 60)}h` : "";
       return `${s.date} ${s.coachName} ${label}${education}`;
     }
     const code = s.shiftCode ? ` ${s.shiftCode}` : "";

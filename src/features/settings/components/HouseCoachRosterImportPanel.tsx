@@ -16,6 +16,7 @@ import { saveHouseCoachShiftsBatch } from "@/services/house-coach.service";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift, HouseCoachShiftPreset, Worker } from "@/types";
 import toast from "react-hot-toast";
+import { round1 } from "@/domain/shared/rounding";
 
 interface Props {
   coaches: Worker[];
@@ -32,7 +33,7 @@ const SAVE_CHUNK = 200; // 서버 배치 한도
 function cellSummaryLabel(cell: ParsedCoachShiftCell): string {
   if (cell.kind === "work") return cell.preset?.code ?? "근무";
   if (cell.kind === "education") {
-    const hours = Math.round(((cell.educationMinutes ?? 0) / 60) * 10) / 10;
+    const hours = round1((cell.educationMinutes ?? 0) / 60);
     return `교육 ${hours}h`;
   }
   return HOUSE_COACH_DAY_TYPE_LABELS[cell.kind] ?? cell.kind;

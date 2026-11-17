@@ -23,6 +23,7 @@ import { hasRole } from "@/domain/access/roles";
 import type { Client, Holiday, Pattern, Schedule, Worker, WorkerAxisShift } from "@/types";
 import { AiRosterRequestBox } from "./AiRosterRequestBox";
 import { useAutoRosterScenario } from "./useAutoRosterScenario";
+import { round1 } from "@/domain/shared/rounding";
 
 interface Props {
   year: number;
@@ -57,7 +58,7 @@ const SKIP_TEXT: Record<SkipReason, string> = {
 
 function fmtAmount(value: number, unit: "hours" | "won"): string {
   if (unit === "won") return `${Math.round(value).toLocaleString()}원`;
-  const rounded = Math.round(value * 10) / 10;
+  const rounded = round1(value);
   return `${rounded % 1 === 0 ? rounded : rounded.toFixed(1)}h`;
 }
 

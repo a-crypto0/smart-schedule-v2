@@ -25,6 +25,7 @@ import {
   validateParseResult,
 } from "@/domain/availability/parseSchema";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 
 const INVALID = "invalid-ai-parse-input";
 /** 남용·비용 사고 방지 — 한 사람이 1분에 10회면 붙여넣기 용도로 충분하다. */
@@ -48,7 +49,7 @@ function validateInput(value: unknown): ParseInput {
   if (typeof text !== "string" || text.trim().length === 0 || text.length > MAX_PARSE_INPUT_LENGTH) {
     throw new Error(INVALID);
   }
-  if (!Number.isInteger(year) || (year as number) < 2020 || (year as number) > 2100) throw new Error(INVALID);
+  if (!isValidPeriodYear(year)) throw new Error(INVALID);
   if (!Number.isInteger(month) || (month as number) < 1 || (month as number) > 12) throw new Error(INVALID);
   if (!Array.isArray(candidates) || candidates.length === 0 || candidates.length > MAX_CANDIDATES) {
     throw new Error(INVALID);

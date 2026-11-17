@@ -15,6 +15,7 @@ import { PairSupportBadge } from "@/features/calendar/components/cards/PairSuppo
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
+import { round1 } from "@/domain/shared/rounding";
 
 interface Props {
   year: number;
@@ -235,7 +236,7 @@ export function AgendaView({
                 const isMarker = dayType !== "work";
                 const markerLabel = HOUSE_COACH_DAY_TYPE_LABELS[dayType] ?? dayType;
                 const educationHours = typeof shift.educationMinutes === "number"
-                  ? ` ${Math.round((shift.educationMinutes / 60) * 10) / 10}h`
+                  ? ` ${round1(shift.educationMinutes / 60)}h`
                   : "";
                 return (
                   <button

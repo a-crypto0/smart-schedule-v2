@@ -4,10 +4,11 @@ import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeMonthlyUsage } from "@/server/cache/monthlyUsageCache";
 import { canEditScheduling, canReadAllClients, hasRole } from "@/domain/access/roles";
 import { readStaffVisibleClientIds } from "@/server/access/staffClientScope";
+import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 
 function parseYear(searchParams: URLSearchParams): number {
   const year = Number(searchParams.get("year"));
-  if (!Number.isInteger(year) || year < 2020 || year > 2100) throw new Error("invalid-report-params");
+  if (!isValidPeriodYear(year)) throw new Error("invalid-report-params");
   return year;
 }
 

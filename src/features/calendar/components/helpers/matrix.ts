@@ -3,6 +3,7 @@
 // 엑셀 근무표의 "한 사람의 한 달을 한 줄로" 보기를 재현한다.
 import type { Schedule } from "@/types";
 import { daysInMonth } from "@/domain/shared/dateHelpers";
+import { round2 } from "@/domain/shared/rounding";
 
 export type MatrixAxis = "worker" | "client";
 
@@ -58,7 +59,7 @@ export function buildScheduleMatrix(
   const rows = [...rowsByKey.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
   for (const row of rows) {
     row.cells.forEach((bucket) => bucket.sort((a, b) => a.startTime.localeCompare(b.startTime)));
-    row.totalHours = Math.round(row.totalHours * 100) / 100;
+    row.totalHours = round2(row.totalHours);
   }
   return { dates, rows };
 }
