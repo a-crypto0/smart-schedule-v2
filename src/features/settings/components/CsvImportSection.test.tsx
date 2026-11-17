@@ -80,8 +80,7 @@ afterEach(() => vi.restoreAllMocks());
 
 const toggle = () => screen.getByRole("button", { name: "CSV 일괄 등록" });
 
-async function chooseFile(text: string) {
-  const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+async function chooseFile(text: string, input = document.querySelector('input[type="file"]') as HTMLInputElement) {
   const file = new File([text], "upload.csv", { type: "text/csv" });
   Object.defineProperty(file, "text", { value: async () => text });
   await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
@@ -165,4 +164,38 @@ describe.each(SCREENS)("$name 화면 'CSV 일괄 등록' 블록", (screenCase) =
     await waitFor(() => expect(screenCase.imported()).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText(screenCase.ready)).toBeNull());
   });
+
+  // 등록을 마치면 이 블록의 파일 입력만 비운다. 계정 화면은 `document.querySelector('input[type="file"]')`로 찾아
+  // 문서의 **첫** 파일 입력을 비웠다 — 앞에 다른 파일 입력이 있으면 엉뚱한 칸이 비고 CSV 칸은 파일이 남았다(3-1 리뷰).
+  it("일괄 등록 뒤 이 블록의 파일 입력을 비우고, 화면의 다른 파일 입력은 건드리지 않는다", async () => {
+    const other = document.createElement("input");
+    other.type = "file";
+    document.body.prepend(other);
+    try {
+      screenCase.render();
+      fireEvent.click(toggle());
+      const csvInput = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="file"]')).find((input) => input !== other)!;
+      await chooseFile(screenCase.csv, csvInput);
+      const csvWrites = recordValueWrites(csvInput);
+      const otherWrites = recordValueWrites(other);
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "일괄 등록" })); });
+      await waitFor(() => expect(screen.queryByText(screenCase.ready)).toBeNull());
+      expect(csvWrites).toEqual([""]);
+      expect(otherWrites).toEqual([]);
+    } finally {
+      other.remove();
+    }
+  });
 });
+
+/** 파일 입력의 value 대입을 기록한다 — jsdom에서는 fireEvent로 고른 파일이 value에 비치지 않아 대입 자체를 본다. */
+function recordValueWrites(input: HTMLInputElement): string[] {
+  const writes: string[] = [];
+  const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+  Object.defineProperty(input, "value", {
+    configurable: true,
+    get() { return native.get!.call(this); },
+    set(value: string) { writes.push(value); native.set!.call(this, value); },
+  });
+  return writes;
+}

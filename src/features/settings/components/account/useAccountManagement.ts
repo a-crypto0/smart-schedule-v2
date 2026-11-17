@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { getUserRoles, hasAnyRole } from "@/domain/access/roles";
 import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount } from "@/domain/access/accountCsv";
@@ -32,6 +32,8 @@ export function useAccountManagement() {
       (text) => parseAccountsFromCSV(text, accounts.map((account) => account.loginId)),
       "계정",
     );
+  // 'CSV 일괄 등록' 블록의 파일 입력 — 등록을 마치면 이것만 비운다(대상자·패턴 화면과 같다).
+  const csvInputRef = useRef<HTMLInputElement>(null);
   const [resolvingUid, setResolvingUid] = useState<string | null>(null);
   const [pendingRoles, setPendingRoles] = useState<Record<string, UserRole[]>>({});
   const [resetPasswordState, setResetPasswordState] = useState({
@@ -74,8 +76,7 @@ export function useAccountManagement() {
     setCSVImporting(false);
     setCSVPreview([]);
     setCSVErrors([]);
-    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
-    if (fileInput) fileInput.value = "";
+    if (csvInputRef.current) csvInputRef.current.value = "";
     toast.success(`${successCount}개의 계정이 생성되었습니다.`);
     if (failedItems.length > 0) toast.error(`${failedItems.length}개의 계정 생성에 실패했습니다.`);
   };
@@ -206,7 +207,7 @@ export function useAccountManagement() {
   return {
     accounts, clients, form, adding, showAddForm, setShowAddForm, editTarget, setEditTarget,
     query, setQuery, roleFilter, setRoleFilter,
-    csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, resetPasswordState, resolvingUid,
+    csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, csvInputRef, resetPasswordState, resolvingUid,
     pendingAccounts, totalActiveAll, activeAccounts, inactiveAccounts, visibleActive,
     page: currentPage, pageCount, setPage,
     isFiltering, handleCSVFileSelect, handleCSVImport, downloadTemplate,

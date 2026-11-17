@@ -32,6 +32,7 @@ export function AccountList() {
     csvErrors,
     setCSVErrors,
     csvImporting,
+    csvInputRef,
     resetPasswordState,
     resolvingUid,
     pendingAccounts,
@@ -138,6 +139,7 @@ export function AccountList() {
           setCSVPreview([]);
           setCSVErrors([]);
         }}
+        inputRef={csvInputRef}
       >
         <table className="text-xs w-full">
           <thead className="border-b">
