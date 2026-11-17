@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-11-16 (수정 로드맵 2순위 완료 — 2-8 구조 1단계·기계적 정리·주석 정리)
+> 마지막 업데이트: 2026-11-17 (수정 로드맵 3순위 3-1 — 규칙 단일화·헬퍼)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -104,10 +104,14 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
   만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 
 이 규칙은 문서가 아니라 **테스트가 강제**합니다 —
-`src/architecture/architecture-boundaries.test.ts`(17개 규칙 — 레이어 허용표·레이어별 패키지 정책·domain 층·
+`src/architecture/architecture-boundaries.test.ts`(19개 규칙 — 레이어 허용표·레이어별 패키지 정책·domain 층·
 features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대·동적 import 포함), 1행 경로 주석과 실제 경로 일치,
-신규 파일 600줄 상한도 여기서 막습니다. 남은 역방향 2건(`lib/auth-context` → services, `utils/subscriptionError`의
-react-hot-toast — A4-024)은 래칫 예외라 해소되면 테스트가 '지우세요'로 알린다.
+신규 파일 600줄 상한도 여기서 막습니다. 레이어 역방향·패키지 정책 예외는 **0건**이다(A4-024 해소).
+- 로그아웃 때 지울 브라우저 데이터는 `registerLogoutCleanup`(lib/auth-context)으로, 구독 실패 안내는 `onSubscriptionError`(utils)로
+  등록한다. 등록은 루트 레이아웃이 모든 화면을 감싸는 `features/app-shell/AppProviders.tsx` 한 곳이 한다 — 서비스 모듈이 스스로
+  등록하면 그 모듈을 안 읽은 화면에서 로그아웃 캐시 삭제(A4-006)가 빠진다. 구조 테스트가 이 틀을 고정한다.
+- services는 서버 API를 `services/api-client.ts`(`authedFetch`·`apiSend`·`apiJson`·`sendBatched`)로만 부른다 — 직접 `fetch`는
+  구조 테스트가 막는다. 오류 본문은 `readErrorCode` 하나로 읽는다(JSON 아닌 413·502·504에서도 서비스 문구, A4-011).
 - components는 lib·features·services·server를 import하지 않는다 — 값은 props로 받는다(모바일 하단 탭도 app-shell이 만들어 넘긴다).
 - features 슬라이스끼리는 방향표에 적은 쪽으로만, 상대 슬라이스의 **루트 파일**만 가져간다. import를 더하거나 마지막 import를
   지우면 표도 고친다(표와 실제가 정확히 같아야 한다).
@@ -125,7 +129,7 @@ react-hot-toast — A4-024)은 래칫 예외라 해소되면 테스트가 '지�
 | API | 역할 |
 | --- | --- |
 | `/api/clients` | 대상자 create/update/soft-delete, staff 담당 대상자 서비스 설정 수정 |
-| `/api/schedules` | 근무 create/update/delete, 계산·중복·한도·가산 재배분·캐시 무효화 |
+| `/api/schedules` | 근무 create/update/delete, 계산·중복·한도·가산 재배분·캐시 무효화. 오류 상태는 공용 매핑 + 이 경로 계약만 덮어쓴다 — 락 경합(재시도 초과)은 409 `schedule-busy`, 점검 중 503·본문 초과 413. 같은 id가 두 번 오거나 DELETE id가 잘못되면 400 `invalid-schedule-ids` |
 | `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done. 공개 범위 `visibleToWorkers`(기본 false = 사회복지사만, 수정에서 빠지면 기존 값 유지, 대상자 없는 할 일은 늘 false) |
 | `/api/clients/mine` | 지원인력 본인 담당 활성 대상자 요약 `{id, name, services}`만 (**worker 전용**) — 등급·금액·한도·바우처는 보내지 않는다. 브라우저는 화면을 열 때 1회, 탭 메모리 10분(B5-011) |
 | `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003) |
@@ -166,6 +170,8 @@ react-hot-toast — A4-024)은 래칫 예외라 해소되면 테스트가 '지�
 **근무 저장 트랜잭션**은 이 저장소에서 가장 복잡한 경로입니다 — 읽기 순서·조회 범위·
 재배분·캐시 무효화가 얽혀 있고 과거 버그 4건이 전부 여기서 나왔습니다.
 손대기 전에 `docs/구동흐름도.md` §1을 읽으세요.
+커밋 전 쓰기 수(`assertScheduleTransactionWrites`)는 저장·형제·락 + 캐시 무효화 계획의 항목 수이고(다른 달 형제 포함),
+POST·DELETE 식은 각 라우트에 따로 둔다(A3-022). 일괄 비용 미러(`bulkOperationCost.ts`)는 테스트가 라우트 계획과 대조한다.
 
 ## 읽기 예산 (Spark 무료 한도)
 
@@ -179,6 +185,7 @@ react-hot-toast — A4-024)은 래칫 예외라 해소되면 테스트가 '지�
 2. **검증 조회는 관여하는 축만 읽는다.** 겹침·일일 한도는 같은 근무자 또는 같은 대상자
    안에서만 성립한다(`fetchSchedulesForMutationScope`). ⚠️ 단 staff·worker에게 `workerId`
    축을 걸면 안 된다 — rules는 필터가 아니라 거부기라 담당 밖 문서가 섞이면 쿼리 전체가 거부된다.
+   `in` 청크 구독·조회는 `services/firestore-chunks.ts`(`subscribeInChunks`·`getDocsInChunks`) 한 벌이고 축 조건은 호출부가 정한다.
 3. **전원이 똑같이 읽는 데이터는 문서 1건으로 접는다**(공휴일·인력 디렉터리).
    그리고 **캐시 무효화 입도를 소비 단위에 맞춘다** — 조직 단위 버전으로 게이팅하면
    누가 어디서 1건만 저장해도 전원의 캐시가 식어 상시 콜드가 된다.
@@ -270,7 +277,8 @@ react-hot-toast — A4-024)은 래칫 예외라 해소되면 테스트가 '지�
 `reportSources/schedulesClient-{clientId}-{YYYY-MM}` 버전으로 게이팅한다.
 **`reportSources/schedules-{YYYY-MM}`**(조직 월 게이트 — 급여·자부담·현황 이월)는 `version`과 함께
 **대상자 맵** `clients.{clientId}`와 `trackedVersion`(맵과 함께 올린 횟수)을 싣는다
-(`server/cache/scheduleMonthGate.ts`의 `queueScheduleMonthGateBumps` — 저장·삭제·마이그레이션이 모두 이것을 쓴다).
+(`server/schedules/scheduleCacheBumps.ts`의 `planScheduleCacheBumps`·`queueScheduleCacheBumps` 한 벌 — 저장·삭제·마이그레이션이
+같은 계획으로 조직 월 게이트(`queueScheduleMonthGateBumps`)·근무자/대상자 월 게이트·신호를 올린다).
 현황 이월 캐시(`monthlyUsage-{YYYY-MM}`, `server/cache/monthlyUsageCache.ts`)는 계산 때의 맵을 `gates`로
 저장해 두고, 미스가 나면 **값이 달라진 대상자만** 다시 읽는다(그 달 전체 ≈6,000건 → 대상자당 ≈62건).
 `version − trackedVersion`이 달라졌으면(대상자를 모르는 변경) 전체를 다시 계산한다 — `scheduleVersions`의
@@ -323,8 +331,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **가산 일 4h 캡**은 활동지원·자부담을 합쳐 **근무자 1명·하루** 단위로 공유합니다.
   활동지원이 우선이라, 자부담이 먼저 저장돼 있어도 활동지원을 추가하면 기존 자부담 문서의
   `bonusHours`가 줄어듭니다(형제 갱신).
-- **활동지원·자부담은 30분 격자**(`HALF_HOUR_ROUNDING_SERVICES`)로 실근무·가산 기준시간을
-  반올림합니다. 이 집합은 표시가 아니라 **저장값 산출**에 쓰입니다.
+- **활동지원·자부담은 30분 격자**(능력표 `usesHalfHourRounding`, 반올림은 `domain/shared/rounding.ts`의 `roundMinutesToHalfHour`)로
+  실근무·가산 기준시간을 반올림합니다. 이 집합은 표시가 아니라 **저장값 산출**에 쓰입니다.
 - **월 경계**: 자정 넘김 근무의 실근무는 대상자 월 한도 계산에서만 00시 기준으로 나눕니다
   (`monthlyAttribution`). 건수·급여·근무자 실적은 시작일 달에 귀속합니다.
 - **가용성의 "미설정"과 "불가"는 다릅니다**(`domain/availability/availability.ts`). 필드 자체가
@@ -341,10 +349,15 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **공휴일을 바꿔도 이미 저장된 근무의 가산(`bonusHours`)은 다시 계산되지 않는다.** 가산은 저장 시점의 공휴일로 계산해
   문서에 저장하기 때문이다. 정산(급여·자부담·주거코치·장기요양 금액)만 게이트 bump로 바로 반영된다. 바로잡는 절차는
   `docs/development/operations-scenarios.md` 시나리오 6(그 날짜 근무를 근무 창에서 다시 저장 — 날짜를 고르는 재계산 도구는 아직 없다).
-- **주거코치는 일요일 가산 없음**(격일제 특성). 돌봄코치·일용근로는 있습니다.
+- **주거코치는 일요일 가산 없음**(격일제 특성). 돌봄코치·일용근로는 있습니다. 급여 가산은 근무 계산의 근로기준법 가산
+  (`getStatutoryPremiumSegments`) 하나에서 나오고 속성 테스트(`domain/payroll/surchargeProperty.test.ts`)가 상시 대조한다.
+- **돌봄코치 연간 한도의 정본은 `domain/schedule/careCoachLimit.ts`**다(기본 240h·귀속 연도·누계·저장 판정). 서버·근무 창·끌기 복사·
+  지난달 복사가 같은 판정(`careCoachAnnualOverflowInYear`·`findCareCoachAnnualOverflow`)을 쓰고, 연말 야간 근무는 해마다 귀속분만 더한다.
+  담당 대상자·배정 인력·볼 수 있는 근무는 `domain/access/permissions.ts`(`getAssignableClients`·`getAssignableWorkers`·
+  `filterSchedulesForUser`)가 정본이다 — 보기 범위 `getAssignedClients`와는 의미가 달라 따로 둔다.
 - **주간활동 확장형은 활동지원 복지부 배정에서 그 해의 고정 시간을 뺀다**(업무 결정 2026-11-10, A2-002). 차감 시간은 연도별 표
   `DAY_ACTIVITY_EXTENDED_DEDUCTION_HOURS_BY_YEAR`(`domain/client/dayActivityExtendedDeduction.ts`, 2026년 20h)이고, 대상자에 입력한
-  확장형 이용 시간은 체크 여부 판정(`isDayActivityExtended`)에만 쓴다. 한도(①)와 이월(③·⑥·`computeActivityLimit`)이 같은 월 배정
+  확장형 이용 시간은 체크 여부 판정(`isDayActivityExtended`)에만 쓴다. 한도(①)와 이월(③·⑥·`computeActivityLimitParts` — `domain/client/activityLimit.ts`, 현황 표·바우처 상태 공용)이 같은 월 배정
   `복지부 − 확장형`(`getWelfareAllocationAfterExtended`)을 쓴다 — 한도만 줄이면 이월이 매달 차감 시간만큼 부푼다. 서울시·지역구가 섞여도
   복지부에서만 빼고 0에서 멈춘다. 표에 없는 해는 앞선 가장 최근 값을 쓰므로 **매년 1월에 그 해 값을 표에 넣는다**.
 - **주거코치 연차 자동배치의 계획 입력은 이번 달 근무 + 달 경계 주의 앞뒤 날**(`coachBackfillAdjacentRanges` — 서버와 같은
@@ -352,9 +365,10 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **주거코치 휴게 0분은 키째 0으로 보낸다.** 서버가 근무 문서를 통째로 바꾸고 급여는 `breakMinutes`가 없으면
   레거시 기본값 60분을 공제한다 — `> 0`으로 0을 빼면 '휴게 없음'이 60분 공제가 된다(A6-001). 근무 코드 프리셋에서
   옮길 때는 `shiftFieldsFromPreset`(`domain/coach/houseCoachValidation.ts`)을 쓴다.
-- **달력 "화면 필터"는 대상자·지원인력·바우처 3축**이고, 이 셋이 정한 목록(`filteredSchedules`)을
-  인쇄·CSV·이달 삭제·시나리오 복제·지난달 복사가 **그대로** 씁니다. 필터 축을 늘릴 때 이 다섯
-  소비처를 함께 고치지 않으면 **화면에 없는 근무가 지워지거나 복사됩니다**. 할 일·주거코치
+- **달력 "화면 필터"는 대상자·지원인력·바우처 3축**이고, 화면 목록(`filteredSchedules` → 인쇄·CSV)·이달 삭제·지난달 복사가
+  같은 술어 `matchesCalendarFilter`(`domain/schedule/calendarFilter.ts`)를 씁니다 — 축을 늘리면 이 술어만 고친다. 서로 다른 식을 쓰면
+  **화면에 없는 근무가 지워지거나 복사됩니다**. 시나리오 복제만 일부러 대상자 축만 본다(반영이 대상자-월 전체를 대체하므로 —
+  `useScenarioActions.test.tsx`가 고정). 할 일·주거코치
   근무에는 바우처 축이 없어 레이어 토글이 맡습니다. 빈 달 안내(`EmptyMonthBanner`)가 일부 대상자만
   비었을 때 먼저 대상자 선택을 좁히는 것도 같은 이유다 — 지난달 복사·패턴 적용은 선택한 대상자 전부를 대상으로 한다.
   ⚠️ **"팀"은 4번째 축이 아니라 대상자 선택기**입니다 — 대상자 드롭다운 위의 "팀으로 한 번에"

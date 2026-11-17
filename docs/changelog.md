@@ -7,6 +7,48 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-11-17 수정 로드맵 3순위 — 3-1 규칙 단일화·헬퍼 (B1 2-A~2-E · B2 묶음 2)
+
+다섯 부분을 차례로(domain → grab-bag → 서버 → 서비스 → UI) 고쳤다. 부분마다 **옛 코드에서 먼저 통과시킨 고정·동치·속성 테스트**를 쓰고
+바꿨다(리뷰어가 새 테스트를 옛 소스에 붙여 다시 확인). 동작이 바뀌는 항목은 옛 코드에서 실패하는 회귀 테스트를 함께 넣었다.
+⚠️ 중간 커밋 229cf1f·4b97549·6cb24cc는 구조 테스트 1건이 빨갛다(733c42e에서 해소) — `git bisect skip` 대상.
+
+### domain 규칙 단일화 (599eae7 … 9bb0a3a · 6e1bda2)
+- 돌봄코치 연간 한도 정본 `domain/schedule/careCoachLimit.ts`(기본값·귀속 연도·누계·저장 판정). 서버·근무 창·끌기 복사·지난달 복사가 같은 판정.
+  **동작 변화(B1-006)**: 근무 창·끌기 복사는 연말 야간 근무를 해마다 귀속분만, 지난달 복사는 전년 12/31 야간의 1/1 이후 구간까지 센다.
+- `ltcAmountOf`(장기요양 금액)·`computeActivityLimitParts`(`domain/client/activityLimit.ts`), 담당 필터 `getAssignableClients`·
+  `getAssignableWorkers`·`filterSchedulesForUser`·`getClientsAssignedTo`, 화면 필터 술어 `matchesCalendarFilter`(A2-010·B1-003·A5-054·A5-007).
+  **동작 변화(A5-020)**: 담당 목록이 없는 옛 대상자 문서는 배정할 인력이 없다(서버와 같다).
+- 급여 가산은 근무 계산의 `getStatutoryPremiumSegments` 하나, 주거코치는 timeMath `nightMinutesOnSpan`. 가산 속성 테스트 상시(A2-039).
+- 상수·헬퍼: `PERIOD_YEAR_MIN/MAX`(**동작 변화 B2-005**: 시나리오도 2020년부터), `MAX_NOTE_LENGTH`, `MINUTES_PER_DAY`, `MAX_WINDOWS_PER_DAY`,
+  `COACH_DEFAULT_*`, `shared/rounding`, `fmtH` → `fmtMinutesAsHours`·`fmtHoursNumber`, 테스트 대리 함수 정리(B2-004·B2-008·B2-009).
+
+### grab-bag 분리 (b6a5066 · b089f37 · d095a02)
+- `scheduleMutation.ts`의 서버 전용 판정 → `server/schedules/scheduleRequestGuards.ts`·`scheduleTransaction.ts`, `server/security/rateLimit.ts`,
+  `server/http/scheduleMutationErrorStatus.ts`. `workCalculation.ts`(498줄) → 계산 핵심 + `typeABonusAllocation.ts` + `dailyLimit.ts` +
+  `workHoursDisplay.ts`(B1-004). 지문 테스트(`workCalculationGolden`·`scheduleMutationGolden`) 해시가 전후 같다.
+
+### 서버 헬퍼 (f68007d … 74c9c9b · d212a2f · a7dac18)
+- 캐시 무효화 계획 한 벌 `server/schedules/scheduleCacheBumps.ts`(저장·삭제·마이그레이션), 형제 재배분 `reallocateTypeASiblings`,
+  주거코치 락 `collectDateLockIds`, 병합 쓰기 타입 `MergeSetWriter`, `ai.parseRoster` 감사 빌더, 비밀번호 길이 규칙 한 곳,
+  요청 파서 `parseIdList`·`parsePeriodYear`·`parseOptionalMonth`·`parseIdArray`·`assertUniqueIds`(A3-040·A3-020·A3-056·A3-043).
+- **POST 커밋 전 쓰기 수가 다른 달 형제를 센다**(A3-022) — 통합 테스트가 실제 쓰기 수와 대조. 일괄 비용 미러도 맞췄다.
+- **API 계약 변화**(A3-024·A3-042): `/api/schedules` 락 경합 500 → 409 `schedule-busy`, 점검 중 503·본문 초과 413(예전 500),
+  같은 id 두 번 → 400 `invalid-schedule-ids`(예전 200·감사 2건), DELETE 잘못된 id → `invalid-schedule-ids`(예전 `invalid-schedule-batch-size`).
+
+### 서비스 계층 (ddfece2 … 534bc2a · 9ee6837)
+- `services/api-client.ts` 한 길(`authedFetch`·`apiSend`·`apiJson`·`sendBatched`·`readErrorCode`)로 fetch 47곳. 구조 규칙 "services의 fetch는
+  api-client에서만"(A4-012). **동작 변화(A4-011)**: JSON 아닌 오류 응답에서 24개 호출이 SyntaxError 대신 서비스 문구를 낸다.
+- settings.service → client·worker-directory·user·account 4개(B1-002), Gemini 오류 문구 공용(A4-021), `in` 청크 `services/firestore-chunks.ts`(A4-019).
+- 역방향 2건 해소: `registerLogoutCleanup`·`onSubscriptionError`를 루트 틀 `AppProviders`가 등록(A4-024·A4-006), 구조 테스트로 고정. 래칫 예외 0.
+
+### UI 공용 (1a132b9 … 5b26591 · a5be10f · dbde950)
+- `useDismissable`(이벤트 차이는 옵션)·`InfoTip`(HelpTip 통합)·`PanelBackdrop`·`ChipListInput`·`downloadTextFile`·`CsvImportSection`(파일 입력 ref)·
+  `MonthNav`·`MonthlyReportHeader`·`SearchField`·`AuthShell`·`resolveHeaderIndexOrError`·`useClientEditorForm`·`WEEKDAY_LABELS`(A6-072·A6-074·
+  A6-075·A6-076·A5-051·A5-060·B2-011). jscpd 13쌍 → 2쌍(남은 2쌍은 서버·서비스 — 읽기 예산 규칙 2로 일부러 둠).
+- 문구: 대상자 담당자 안내 '위에서'(A6-079), 근무표 부제 '근무·할 일'(A6-080), 끌기 안내 휴대폰 문구 삭제·시나리오 예시 한글(A5-055).
+  자정 분할 도움말 말풍선을 눌러도 체크가 바뀌지 않는다(리뷰). 작은 시각 통일(배경 커서·인증 화면 여백·CSV MIME).
+
 ## 2026-11-16 수정 로드맵 2순위 — 2-8 구조 1단계·기계적 정리·주석 정리 (B1 1-A~1-E · B2 묶음 1-A·1-B · B3 묶음 1)
 
 동작 변화 없음(계정 생성 API의 단일 `role` 입력 호환 삭제 하나만 계약 변경). 분석(35a8ee4) 뒤 1·2순위 수정이 많아 모든 항목을 현재 트리에서 다시 쟀다.
