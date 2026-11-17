@@ -482,18 +482,25 @@ describe("자정 분할 가산 — 형제 재배분의 조회 범위", () => {
   });
 });
 
-describe("DELETE 입구 — 오류 코드 고정", () => {
-  // 공용 파서로 옮기기 전에 지금 코드를 고정한다(A3-042).
-  it("빈 목록·상한 초과·문자열 아님·잘못된 id", async () => {
+describe("DELETE 입구 — 오류 코드", () => {
+  // 공용 파서로 옮기기 전에 코드를 고정했다. 잘못된 id도 `invalid-schedule-batch-size`로 나가던 것은
+  // 대장이 부정확하다고 짚어(A3-042) 옮기면서 `invalid-schedule-ids`로 바꿨다 — 둘 다 400이고 화면 문구는 같다.
+  it("빈 목록·상한 초과는 배치 크기, 문자열 아님·잘못된 id는 id 오류", async () => {
     const tooMany = Array.from({ length: 151 }, (_, index) => `id${index}`);
-    for (const ids of [[], tooMany, ["a", 1], ["a/b"], ["__x__"]]) {
+    const cases: Array<[unknown[], string]> = [
+      [[], "invalid-schedule-batch-size"],
+      [tooMany, "invalid-schedule-batch-size"],
+      [["a", 1], "invalid-schedule-ids"],
+      [["a/b"], "invalid-schedule-ids"],
+      [["__x__"], "invalid-schedule-ids"],
+    ];
+    for (const [ids, error] of cases) {
       const r = await del(ids as string[]);
-      expect({ ids: ids.length, status: r.status, body: r.body }).toEqual({
-        ids: ids.length, status: 400, body: { error: "invalid-schedule-batch-size" },
-      });
+      expect({ ids: ids.length, status: r.status, body: r.body }).toEqual({ ids: ids.length, status: 400, body: { error } });
     }
     const missing = await DELETE(req({}));
     expect(missing.status).toBe(400);
+    expect(await missing.json()).toEqual({ error: "invalid-schedule-batch-size" });
   });
 
   it("없는 근무는 schedule-not-found(400)", async () => {

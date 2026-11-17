@@ -50,6 +50,7 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { getScheduleMutationErrorStatus, normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
+import { parseIdArray } from "@/server/http/requestParams";
 
 // 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
 type ScheduleInput = ScheduleWriteInput;
@@ -389,11 +390,8 @@ export async function DELETE(request: NextRequest) {
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
-    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
-    const ids = rawIds.filter((id): id is string => typeof id === "string");
-    if (ids.length !== rawIds.length || ids.some((id) => !isValidFirestoreDocumentId(id))) {
-      throw new Error("invalid-schedule-batch-size");
-    }
+    // id 모양은 공용 파서, 크기(1~150건)는 근무 배치 상한 — 잘못된 id를 배치 크기 오류로 알리던 것을 나눴다(A3-042).
+    const ids = parseIdArray(body.ids, "invalid-schedule-ids", isValidFirestoreDocumentId);
     assertScheduleBatchSize(ids.length);
 
     const db = getAdminDb();

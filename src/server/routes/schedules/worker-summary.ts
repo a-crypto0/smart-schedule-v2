@@ -24,22 +24,15 @@ import { staffCanViewClient } from "@/domain/access/permissions";
 import { isValidEntityId } from "@/domain/shared/documentId";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 import { isLtcRateService } from "@/domain/service/voucherPricing";
 import { summarizeWorkerMonthByClient, type SummaryClientInfo } from "@/domain/voucher/workerMonthClientSummary";
 import type { Client, UnitPrice } from "@/types";
+import { parsePeriod } from "@/server/http/requestParams";
 
 function parseParams(searchParams: URLSearchParams): { workerId: string; year: number; month: number } {
+  const { year, month } = parsePeriod(searchParams);
   const workerId = searchParams.get("workerId") ?? "";
-  const year = Number(searchParams.get("year"));
-  const month = Number(searchParams.get("month"));
-  if (
-    !isValidEntityId(workerId) ||
-    !isValidPeriodYear(year) ||
-    !Number.isInteger(month) || month < 1 || month > 12
-  ) {
-    throw new Error("invalid-report-params");
-  }
+  if (!isValidEntityId(workerId)) throw new Error("invalid-report-params");
   return { workerId, year, month };
 }
 

@@ -19,21 +19,19 @@ import {
 import { assertCoachWeeklyHourLimit } from "@/domain/coach/coachAutoRoster";
 import type { HouseCoachShift } from "@/types";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
-import { parseIdBatch } from "@/server/http/requestParams";
+import { parseIdArray, parseIdBatch } from "@/server/http/requestParams";
 import { acquireMutationLocks, collectDateLockIds, releaseMutationLocks } from "@/server/schedules/scheduleTransaction";
 
 function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): HouseCoachShift {
   return { id: doc.id, ...doc.data() } as HouseCoachShift;
 }
 
-/** POST의 선택 필드 `deleteIds` — 없으면 빈 목록, 형식이 틀리면 배치 전체를 거부한다. */
+/** POST의 선택 필드 `deleteIds` — 없으면 빈 목록, 배열이 아니거나 형식이 틀리거나 중복이면 배치 전체를 거부한다. */
 function readDeleteIds(value: unknown): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("invalid-house-coach-shift-batch");
-  const ids = value.filter((id): id is string => typeof id === "string" && isValidFirestoreDocumentId(id));
-  if (ids.length !== value.length || new Set(ids).size !== ids.length) {
-    throw new Error("invalid-house-coach-shift-batch");
-  }
+  const ids = parseIdArray(value, "invalid-house-coach-shift-batch", isValidFirestoreDocumentId);
+  if (new Set(ids).size !== ids.length) throw new Error("invalid-house-coach-shift-batch");
   return ids;
 }
 

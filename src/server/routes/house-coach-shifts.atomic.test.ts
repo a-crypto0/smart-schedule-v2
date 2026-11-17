@@ -148,6 +148,8 @@ describe("house-coach-shifts POST deleteIds — 삭제와 저장을 한 트랜�
   it.each([
     ["배열이 아님", { deleteIds: "a-oct2" }],
     ["중복 id", { deleteIds: ["a-oct2", "a-oct2"] }],
+    ["문자열 아님", { deleteIds: [1] }],
+    ["문서 경로가 깨지는 id", { deleteIds: ["a/b"] }],
     ["고치는 문서를 지움", { items: [{ ...backfill, id: "a-oct2" }], deleteIds: ["a-oct2"] }],
     ["상한 초과", { deleteIds: Array.from({ length: 200 }, (_, index) => `x${index}`) }],
   ])("deleteIds 형식이 틀리면 배치 전체를 400으로 거부한다: %s", async (_label, patch) => {

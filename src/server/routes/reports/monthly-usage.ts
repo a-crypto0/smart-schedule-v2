@@ -4,25 +4,7 @@ import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeMonthlyUsage } from "@/server/cache/monthlyUsageCache";
 import { canEditScheduling, canReadAllClients, hasRole } from "@/domain/access/roles";
 import { readStaffVisibleClientIds } from "@/server/access/staffClientScope";
-import { isValidPeriodYear } from "@/domain/shared/inputLimits";
-
-function parseYear(searchParams: URLSearchParams): number {
-  const year = Number(searchParams.get("year"));
-  if (!isValidPeriodYear(year)) throw new Error("invalid-report-params");
-  return year;
-}
-
-/**
- * `through`(1~12)는 "이 달 **이전**까지만 필요하다"는 뜻이다. 이월은 전월까지만 쓰므로
- * 이 값을 주면 편집 중인 당월이 조립 대상에서 빠져 저장이 응답 캐시를 깨지 않는다.
- */
-function parseThroughMonth(searchParams: URLSearchParams): number | undefined {
-  const raw = searchParams.get("through");
-  if (raw === null) return undefined;
-  const month = Number(raw);
-  if (!Number.isInteger(month) || month < 1 || month > 12) throw new Error("invalid-report-params");
-  return month;
-}
+import { parseOptionalMonth, parsePeriodYear } from "@/server/http/requestParams";
 
 /**
  * 이월 계산용 월별 사용량 요약.
@@ -39,11 +21,13 @@ export async function GET(request: NextRequest) {
     if (!canEditScheduling(user)) throw new Error("editor-required");
 
     const { searchParams } = new URL(request.url);
-    const year = parseYear(searchParams);
+    const year = parsePeriodYear(searchParams);
     // 강제 재계산은 관리자만. staff에게 열어두면 아무나 13개월 재스캔을 반복 유발할 수 있고,
     // 그 비용은 무료 한도(읽기 50,000/일)에서 그대로 나간다. payroll·self-pay는 이미 admin 전용이다.
     const forceRefresh = searchParams.get("refresh") === "1" && hasRole(user, "admin");
-    const throughMonth = parseThroughMonth(searchParams);
+    // `through`(1~12)는 "이 달 **이전**까지만 필요하다"는 뜻이다. 이월은 전월까지만 쓰므로
+    // 이 값을 주면 편집 중인 당월이 조립 대상에서 빠져 저장이 응답 캐시를 깨지 않는다.
+    const throughMonth = parseOptionalMonth(searchParams, "through");
 
     const db = getAdminDb();
     // `pendingMonths`가 비어 있지 않으면 요청당 재계산 예산(A3-004)에 걸려 그 달이 빠진 **부분 결과**다.

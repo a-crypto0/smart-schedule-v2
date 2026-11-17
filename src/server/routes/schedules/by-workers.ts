@@ -22,9 +22,8 @@ import { getOrComputeWorkerMonthSchedules } from "@/server/cache/reportCache";
 import { knownWorkerIds } from "@/server/directory/knownWorkerIds";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
-import { isValidEntityId } from "@/domain/shared/documentId";
 import type { Schedule, WorkerAxisShift } from "@/types";
-import { parsePeriod } from "@/server/http/requestParams";
+import { parseIdList, parsePeriod } from "@/server/http/requestParams";
 
 function toWorkerAxisShift(schedule: Schedule): WorkerAxisShift {
   return {
@@ -39,14 +38,6 @@ function toWorkerAxisShift(schedule: Schedule): WorkerAxisShift {
   };
 }
 
-function parseWorkerIds(searchParams: URLSearchParams): string[] {
-  const ids = [...new Set(
-    (searchParams.get("workerIds") ?? "").split(",").map((id) => id.trim()).filter(Boolean),
-  )];
-  if (ids.length > MAX_WORKERS_PER_REQUEST || !ids.every(isValidEntityId)) throw new Error("invalid-report-params");
-  return ids;
-}
-
 export async function GET(request: NextRequest) {
   try {
     // 근무를 편집하는 역할(admin·staff)만. 지원인력 본인 조회는 /api/schedules/mine이다.
@@ -54,7 +45,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const { year, month } = parsePeriod(searchParams);
-    const workerIds = parseWorkerIds(searchParams);
+    const workerIds = parseIdList(searchParams, "workerIds", MAX_WORKERS_PER_REQUEST);
     if (workerIds.length === 0) return NextResponse.json({ shifts: [], workerIds: [] });
 
     // 대상자별 인가가 없다 — 대상자를 식별할 수 있는 필드를 돌려주지 않기 때문이다.

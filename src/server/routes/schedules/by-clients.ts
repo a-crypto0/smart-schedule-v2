@@ -18,21 +18,13 @@ import { knownClientIds } from "@/server/directory/knownClientIds";
 import { hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { staffCanViewClient } from "@/domain/access/permissions";
 import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
-import { isValidEntityId } from "@/domain/shared/documentId";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import type { Client, Schedule, UserRole } from "@/types";
-import { parsePeriod } from "@/server/http/requestParams";
+import { parseIdList, parsePeriod } from "@/server/http/requestParams";
 
 /** 한 번에 받을 수 있는 대상자 수. 읽기 예산과 인가 조회를 함께 묶는 상한이다.
  *  브라우저가 이 단위로 나눠 보내므로 값은 domain 한 곳에 둔다. */
 const MAX_CLIENTS_PER_REQUEST = BY_CLIENTS_MAX_PER_REQUEST;
-
-function parseClientIds(searchParams: URLSearchParams): string[] {
-  const ids = [...new Set((searchParams.get("clientIds") ?? "").split(",").map((id) => id.trim()).filter(Boolean))];
-  // 형식이 이상한 id는 캐시·버전 문서 경로로 들어가기 전에 끊는다(관리자 경로는 원본을 읽지 않는다).
-  if (ids.length > MAX_CLIENTS_PER_REQUEST || !ids.every(isValidEntityId)) throw new Error("invalid-report-params");
-  return ids;
-}
 
 /** 주거코치에게 보내는 근무 필드 — 달력 카드·목록·인쇄가 그리는 것과 겹침 판정에 쓰는 것뿐이다. */
 const COACH_VIEW_FIELDS = [
@@ -59,7 +51,8 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const { year, month } = parsePeriod(searchParams);
-    const requested = parseClientIds(searchParams);
+    // 형식이 이상한 id는 캐시·버전 문서 경로로 들어가기 전에 끊는다(관리자 경로는 원본을 읽지 않는다).
+    const requested = parseIdList(searchParams, "clientIds", MAX_CLIENTS_PER_REQUEST);
     if (requested.length === 0) return NextResponse.json({ schedules: [], clientIds: [] });
 
     const db = getAdminDb();
