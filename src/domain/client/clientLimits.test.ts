@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   getActivitySupportEffectiveLimit,
-  getActivitySupportHolidayBonus,
   getDayActivityExtendedDeduction,
   getDayActivityExtendedHours,
   getSeniorSessionLimit,
@@ -156,22 +155,5 @@ describe("getSeoulHolidayExtraHours", () => {
   it("treats invalid values as 0", () => {
     expect(getSeoulHolidayExtraHours(client({ 활동지원명절추가시간: -5 }))).toBe(0);
     expect(getSeoulHolidayExtraHours(client({ 활동지원명절추가시간: Number.NaN }))).toBe(0);
-  });
-});
-
-describe("getActivitySupportHolidayBonus", () => {
-  const seoulClient = client({ 활동지원명절추가시간: 20 });
-
-  it("adds the extra hours only in 명절 months", () => {
-    expect(getActivitySupportHolidayBonus(seoulClient, ["추석"])).toBe(20);
-  });
-
-  it("returns 0 in non-명절 months even when configured", () => {
-    expect(getActivitySupportHolidayBonus(seoulClient, ["어린이날"])).toBe(0);
-    expect(getActivitySupportHolidayBonus(seoulClient, [])).toBe(0);
-  });
-
-  it("returns 0 when the client has no extra hours configured", () => {
-    expect(getActivitySupportHolidayBonus(client({}), ["설날"])).toBe(0);
   });
 });

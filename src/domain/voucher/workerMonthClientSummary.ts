@@ -6,8 +6,7 @@
 // 대상자 식별자가 실리지 않게 하는 것이 이 함수의 몫이다.
 //
 // 월 귀속은 급여·근무자 실적과 같은 **시작일 기준**이다(CLAUDE.md "월 경계").
-import { isLtcRateService } from "@/domain/service/voucherPricing";
-import { ltcScheduleAmount } from "@/domain/voucher/voucherUsage";
+import { isLtcRateService, ltcAmountOf } from "@/domain/service/voucherPricing";
 import type { Schedule, UnitPrice, WorkerMonthClientRow, WorkerMonthSummary } from "@/types";
 
 export interface SummaryClientInfo {
@@ -50,7 +49,9 @@ export function summarizeWorkerMonthByClient({
     row.bonus += schedule.bonusHours ?? 0;
     row.count += 1;
     if (isLtcRateService(schedule.service)) {
-      const amount = ltcScheduleAmount(schedule, clients.get(schedule.clientId)?.ltcGrade, unitPrices, holidaySet);
+      const amount = ltcAmountOf(
+        schedule.service, clients.get(schedule.clientId)?.ltcGrade, schedule.hours ?? 0, schedule.date, unitPrices, holidaySet,
+      );
       if (amount === 0 && (schedule.hours ?? 0) > 0) missingUnitPrice = true;
       row.amount = (row.amount ?? 0) + amount;
     }

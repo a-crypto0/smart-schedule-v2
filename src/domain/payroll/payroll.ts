@@ -1,7 +1,7 @@
 // src/domain/payroll/payroll.ts
 // 급여 계산 — 시간 산수는 domain/schedule/timeMath를 공유한다(예전에는 같은 함수를 따로 구현).
+import { isSundayDate } from "@/domain/shared/dateHelpers";
 import {
-  isSundayDate,
   nightMinutes,
   splitAtMidnight,
   type TimeSegment,

@@ -18,14 +18,14 @@ import {
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard, ltcVisitSurchargeFactor, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
+import { calcWork, getDailyLimitHours, isDailyLimitHard, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import {
   buildAdjustmentChecker,
   extractAdjustmentTemplates,
   type AdjustmentTemplate,
 } from "@/domain/voucher/patternDeviation";
-import { isLtcRateService, lookupUnitPrice } from "@/domain/service/voucherPricing";
+import { isLtcRateService, ltcAmountOf } from "@/domain/service/voucherPricing";
 import {
   VOUCHER_LABEL,
   VOUCHER_PRIMARY_SERVICE,
@@ -125,10 +125,7 @@ function shiftAmountInVoucher(
 ): number {
   if (kind === "activity") return (s.hours ?? 0) + (s.bonusHours ?? 0);
   if (kind === "careCoach") return s.hours ?? 0;
-  return Math.round(
-    lookupUnitPrice(s.service, client.장기요양Grade, Math.round((s.hours ?? 0) * 60), unitPrices) *
-      ltcVisitSurchargeFactor(s.service, s.date, holidaySet),
-  );
+  return ltcAmountOf(s.service, client.장기요양Grade, s.hours ?? 0, s.date, unitPrices, holidaySet);
 }
 
 /** 재배치 대상 바우처 선택 — 잔여가 가장 많은(한도 대비 비율) 바우처 중 이 근무를 흡수 가능한 곳 */

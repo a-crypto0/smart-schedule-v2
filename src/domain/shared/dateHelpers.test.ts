@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { daysInMonth, getMonthRange, shiftDate, occupiedDates, weekKey } from "./dateHelpers";
+import { daysInMonth, getMonthRange, isSundayDate, shiftDate, occupiedDates, weekKey } from "./dateHelpers";
+
+describe("isSundayDate", () => {
+  it("detects Sunday", () => {
+    expect(isSundayDate("2026-06-07")).toBe(true);  // 일
+    expect(isSundayDate("2026-06-08")).toBe(false); // 월
+  });
+});
 
 describe("getMonthRange", () => {
   it("returns first and last day of the month", () => {

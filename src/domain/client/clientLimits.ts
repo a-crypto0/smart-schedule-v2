@@ -24,7 +24,7 @@ export function isDayActivityExtended(client: Client): boolean {
 }
 
 /**
- * 확장형을 뺀 **복지부 월 배정** — 이월 계산의 월 배정이다(현황 ③·⑥, `computeActivityLimit`).
+ * 확장형을 뺀 **복지부 월 배정** — 이월 계산의 월 배정이다(현황 ③·⑥ — `computeActivityLimitParts`).
  *
  * 업무 결정(2026-11-10, A2-002): 확장형은 활동지원 **복지부** 배정에서 그 해의 차감 시간을 뺀다.
  * 이월은 이렇게 뺀 복지부 시간에서 활동지원을 쓰고 남은 만큼만 가능하다. 예전에는 한도(①)만 줄이고
@@ -100,15 +100,4 @@ export function isMyeongjeolMonth(monthHolidayNames: string[]): boolean {
 export function getSeoulHolidayExtraHours(client: Client): number {
   const v = client.활동지원명절추가시간;
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
-}
-
-/**
- * 명절 달이면 서울시 명절 추가 시간을, 아니면 0을 반환한다.
- * 활동지원 유효 월 한도에 더하는 용도이며 이월 계산에는 포함하지 않는다.
- */
-export function getActivitySupportHolidayBonus(
-  client: Client,
-  monthHolidayNames: string[],
-): number {
-  return isMyeongjeolMonth(monthHolidayNames) ? getSeoulHolidayExtraHours(client) : 0;
 }

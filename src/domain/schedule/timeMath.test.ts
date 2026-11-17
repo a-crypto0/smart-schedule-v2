@@ -1,7 +1,6 @@
 // src/domain/schedule/timeMath.test.ts
 import { describe, expect, it } from "vitest";
 import {
-  isSundayDate,
   minuteOverlap,
   nightMinutes,
   splitAtMidnight,
@@ -31,13 +30,6 @@ describe("nightMinutes", () => {
     expect(nightMinutes(0, toMinutes("08:00"))).toBe(360);
     // 하루를 통째로 근무하면 야간대는 2h + 6h = 8h
     expect(nightMinutes(0, 1440)).toBe(480);
-  });
-});
-
-describe("isSundayDate", () => {
-  it("detects Sunday", () => {
-    expect(isSundayDate("2026-06-07")).toBe(true);  // 일
-    expect(isSundayDate("2026-06-08")).toBe(false); // 월
   });
 });
 

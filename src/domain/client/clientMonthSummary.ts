@@ -11,19 +11,13 @@
 // 이월을 빼기 전 복지부로 계산하면 "잔여가 그대로 이월된다"가 깨져 이월이 매달 차감 시간만큼 부푼다.
 import type { Client, Schedule } from "@/types";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
-import { ltcVisitSurchargeFactor } from "@/domain/schedule/workCalculation";
 import { getSeniorHolidayAutoCount, getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
-import { calcActiveSupportCarryover } from "@/domain/client/carryover";
+import { computeActivityLimitParts } from "@/domain/client/activityLimit";
 import { calcCareCoachAnnualStats } from "@/domain/schedule/careCoachLimit";
-import {
-  getDayActivityExtendedDeduction,
-  getSeniorSessionLimit,
-  getSeoulHolidayExtraHours,
-  getWelfareAllocationAfterExtended,
-} from "@/domain/client/clientLimits";
+import { getSeniorSessionLimit, getWelfareAllocationAfterExtended } from "@/domain/client/clientLimits";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { getSchedulesForClient } from "@/domain/schedule/summaryAggregation";
-import { lookupUnitPrice } from "@/domain/service/voucherPricing";
+import { ltcAmountOf } from "@/domain/service/voucherPricing";
 import type { UnitPrice } from "@/types";
 
 export interface ServiceRow {
@@ -115,12 +109,8 @@ function bucketByService(
     const startsThisMonth = s.date.startsWith(monthPrefix);
     const hoursInMonth = getHoursForMonthPrefix(s, monthPrefix);
     const bonus = getBonusHoursForMonthPrefix(s, monthPrefix, holidaySet);
-    const durationMin = Math.round((s.hours ?? 0) * 60);
     const visitCost = startsThisMonth
-      ? Math.round(
-          lookupUnitPrice(s.service, client.장기요양Grade, durationMin, unitPrices) *
-            ltcVisitSurchargeFactor(s.service, s.date, holidaySet),
-        )
+      ? ltcAmountOf(s.service, client.장기요양Grade, s.hours ?? 0, s.date, unitPrices, holidaySet)
       : 0;
     const isLTC = LTC_KEYS.includes(s.service);
 
@@ -155,16 +145,14 @@ function buildServiceRow(
   } = input;
   const { used, bonus, cost, workerBreakdown, workerBonusBreakdown, visitCount } = bucket;
 
-  let limitHours = client.serviceLimits?.[service];
-
-  // ① 주간활동 확장형: 그 해의 차감 시간을 활동지원 복지부 몫에서 뺀다(복지부보다 크면 복지부까지만).
-  let extendedDeduction = 0;
-  if (service === "활동지원" && limitHours !== undefined) {
-    extendedDeduction = getDayActivityExtendedDeduction(client, year);
-    if (extendedDeduction > 0) {
-      limitHours = Math.max(0, limitHours - extendedDeduction);
-    }
-  }
+  // ①③④⑤ 활동지원은 바우처 상태(voucherUsage)와 같은 정본으로 배정을 만든다(`computeActivityLimitParts`):
+  //   ① 그 해 확장형 차감(복지부 몫에서만) → ③ 복지부 이월(지난 달 사용량이 없는 역할은 0, 입력 주석) →
+  //   ④ 서울시 명절 추가(명절 달에만, 이월 없음) → ⑤ 유효 한도 = ① + ③ + ④.
+  const activity = service === "활동지원"
+    ? computeActivityLimitParts(client, { year, month, historicalSchedules, holidaySet, isHolidaySeasonMonth, historicalUnavailable })
+    : undefined;
+  let limitHours = activity ? activity.limitHours : client.serviceLimits?.[service];
+  const extendedDeduction = activity?.extendedDeduction ?? 0;
 
   // ② 시니어는 시간이 아니라 회차로 관리한다.
   //    평일 공휴일은 근무를 넣지 않아도 회차를 소진한 것으로 보고 배정(한도)에서 차감한다.
@@ -175,25 +163,10 @@ function buildServiceRow(
     limitHours = Math.max(0, getSeniorSessionLimit(client) - holidayAutoCount);
   }
 
-  // ③ 복지부 바우처 이월 — 지난 달 사용량이 없는 역할은 계산하지 않는다(부풀어 오른다, 입력 주석).
-  //    매달의 배정에서 확장형을 빼는 것은 calcActiveSupportCarryover가 한다(복지부Base는 차감 전 입력값).
-  let carryoverHours = 0;
-  const 복지부Base = service === "활동지원" ? (client.활동지원Voucher?.복지부 ?? 0) : 0;
-  if (service === "활동지원" && 복지부Base > 0 && !historicalUnavailable) {
-    carryoverHours = calcActiveSupportCarryover(
-      client.id, 복지부Base, client, historicalSchedules, year, month, holidaySet,
-    );
-  }
-
-  // ④ 서울시 명절 추가 시간: 명절 달에만 활동지원 유효 한도에 더한다(이월 없음).
-  const holidayBonusHours = service === "활동지원" && isHolidaySeasonMonth
-    ? getSeoulHolidayExtraHours(client)
-    : 0;
-
-  // ⑤ 유효 한도
-  const effectiveLimitHours = limitHours !== undefined
-    ? limitHours + carryoverHours + holidayBonusHours
-    : undefined;
+  const carryoverHours = activity?.carryoverHours ?? 0;
+  const 복지부Base = activity?.welfareBase ?? 0;
+  const holidayBonusHours = activity?.holidayBonusHours ?? 0;
+  const effectiveLimitHours = activity ? activity.effectiveLimitHours : limitHours;
 
   // ⑥ 다음달 이월 예상 — 잔여와 동일 기준(used = 실근무 + 가산 포함)으로 소진한다.
   // calcActiveSupportCarryover도 가산을 소진하므로, 이 예상값이 다음달 실제 이월과 일치한다.

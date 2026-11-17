@@ -1,5 +1,5 @@
 // src/domain/schedule/timeMath.ts
-// 근무 시간 계산의 바닥 연산 — "HH:MM" 파싱, 구간 겹침, 야간대, 자정 분할, 일요일 판정.
+// 근무 시간 계산의 바닥 연산 — "HH:MM" 파싱, 구간 겹침, 야간대, 자정 분할(일요일 판정은 shared/dateHelpers).
 //
 // 이 조각들은 workCalculation(바우처·가산)과 payroll(급여)이 각각 따로 구현하고 있었다.
 // 자정 분할처럼 미묘한 규칙이 두 벌로 존재하면 한쪽만 고쳐져 조용히 어긋난다
@@ -28,11 +28,6 @@ export function minuteOverlap(aStart: number, aEnd: number, bStart: number, bEnd
 export function nightMinutes(startMin: number, endMin: number): number {
   return minuteOverlap(startMin, endMin, NIGHT_EVENING_START_MIN, MINUTES_PER_DAY)
     + minuteOverlap(startMin, endMin, 0, NIGHT_MORNING_END_MIN);
-}
-
-export function isSundayDate(date: string): boolean {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(year, month - 1, day).getDay() === 0;
 }
 
 /** 자정으로 나뉜 근무 구간. 자정 넘김이 아니면 항상 1개. */

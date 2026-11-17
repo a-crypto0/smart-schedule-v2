@@ -5,7 +5,6 @@ import {
   allowsConcurrentClients,
   getDailyLimitHours,
   hasBreakDeduction,
-  hasLtcAmountSurcharge,
   hasNoBonus,
   isDailyLimitHard,
   isTypeABonusService,
@@ -13,8 +12,8 @@ import {
   usesHalfHourRounding,
 } from "@/domain/service/serviceRegistry";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import { isSundayDate } from "@/domain/shared/dateHelpers";
 import {
-  isSundayDate,
   nightMinutes,
   splitAtMidnight,
   toMinutes,
@@ -70,22 +69,6 @@ export function roundHoursToOneDecimal(hours: number): number {
 function fmtH(min: number): string {
   const h = Math.round(min * 10 / 60) / 10;
   return h % 1 === 0 ? `${h}h` : `${h.toFixed(1)}h`;
-}
-
-/**
- * 방문요양 요양급여 금액 가산 배수 (일요일 1.3, 공휴일 1.5, 그 외 1).
- * 데이케어·방문목욕·야간은 금액 가산 대상이 아니다. 공휴일이 우선한다.
- * 시작일(date) 기준으로 판정한다(금액·건수의 시작일 귀속 관행과 동일).
- */
-export function ltcVisitSurchargeFactor(
-  service: string,
-  date: string,
-  holidaySet: Set<string>,
-): number {
-  if (!hasLtcAmountSurcharge(service)) return 1;
-  if (holidaySet.has(date)) return 1.5; // 공휴일 우선
-  if (isSundayDate(date)) return 1.3;
-  return 1;
 }
 
 // ── 휴게시간 공제 ──────────────────────────────────────────────────────────

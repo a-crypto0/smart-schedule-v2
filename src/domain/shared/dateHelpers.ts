@@ -27,6 +27,12 @@ export function shiftDate(date: string, amount: number): string {
   return new Date(Date.UTC(year, month - 1, day + amount)).toISOString().slice(0, 10);
 }
 
+/** 일요일인가("YYYY-MM-DD", 현지 달력 기준). 가산·급여·장기요양 금액 가산이 함께 쓴다. */
+export function isSundayDate(date: string): boolean {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(year, month - 1, day).getDay() === 0;
+}
+
 /** 근무가 실제로 점유하는 달력일. 자정 넘김(isOvernightEnd)이면 시작일 + 익일 두 날. */
 export function occupiedDates(item: { date: string; isOvernightEnd?: boolean }): string[] {
   return item.isOvernightEnd ? [item.date, shiftDate(item.date, 1)] : [item.date];
