@@ -30,6 +30,16 @@ export function nightMinutes(startMin: number, endMin: number): number {
     + minuteOverlap(startMin, endMin, 0, NIGHT_MORNING_END_MIN);
 }
 
+/**
+ * 시작일 0시부터 잇는 분 축의 구간 [startMin, endMin)이 야간대(22~06)에 걸치는 분. 자정을 넘기면 endMin이
+ * 1440을 넘는다(익일 06시까지만 본다). 근무를 자정으로 나누지 않고 한 덩어리로 보는 주거코치 급여가 쓴다.
+ */
+export function nightMinutesOnSpan(startMin: number, endMin: number): number {
+  return minuteOverlap(startMin, endMin, NIGHT_EVENING_START_MIN, MINUTES_PER_DAY)
+    + minuteOverlap(startMin, endMin, MINUTES_PER_DAY, MINUTES_PER_DAY + NIGHT_MORNING_END_MIN)
+    + minuteOverlap(startMin, endMin, 0, NIGHT_MORNING_END_MIN);
+}
+
 /** 자정으로 나뉜 근무 구간. 자정 넘김이 아니면 항상 1개. */
 export interface TimeSegment {
   date: string;

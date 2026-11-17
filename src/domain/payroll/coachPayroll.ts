@@ -16,7 +16,7 @@ import type {
 } from "@/types";
 import { resolveRate, type RateSheetValues } from "@/domain/payroll/rateSheet";
 import { roundHours as roundHoursFromHours } from "@/domain/payroll/rateSheet";
-import { toMinutes } from "@/domain/schedule/timeMath";
+import { MINUTES_PER_DAY, nightMinutesOnSpan, toMinutes } from "@/domain/schedule/timeMath";
 
 /** 주휴수당 인정 시간 상한 (월 소정근로 174h = 주 40h 환산) */
 const COACH_WEEKLY_REST_CAP_HOURS = 174;
@@ -25,8 +25,6 @@ const COACH_BONUS_RATE_RATIO = 0.5;
 /** 주휴수당 시급 비율 (시간비례 간이식 — 시급의 20%) */
 const COACH_WEEKLY_REST_RATE_RATIO = 0.2;
 const OVERTIME_THRESHOLD_MINUTES = 8 * 60;
-const NIGHT_START_MIN = 22 * 60; // 22:00
-const NIGHT_END_MIN = 6 * 60;    // 06:00
 
 export function coachShiftDayType(shift: Pick<HouseCoachShift, "dayType">): HouseCoachDayType {
   return shift.dayType ?? "work";
@@ -45,20 +43,6 @@ const ZERO_HOURS: CoachShiftHours = {
   rawMinutes: 0, breakMinutes: 0, workMinutes: 0, overtimeMinutes: 0, nightMinutes: 0, holidayMinutes: 0,
 };
 
-function overlap(aStart: number, aEnd: number, bStart: number, bEnd: number): number {
-  return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
-}
-
-/** 0시 기준 연속 분(minute) 축에서 야간대(22~06)와의 겹침. 익일 종료는 endMin이 1440을 넘는다. */
-function nightOverlapMinutes(startMin: number, endMin: number): number {
-  // 야간대 창을 [1320,1440), [1440+0,1440+360), [0,360) 세 구간으로 놓고 합산
-  return (
-    overlap(startMin, endMin, NIGHT_START_MIN, 1440)
-    + overlap(startMin, endMin, 1440, 1440 + NIGHT_END_MIN)
-    + overlap(startMin, endMin, 0, NIGHT_END_MIN)
-  );
-}
-
 /**
  * 근무 1건의 근로/연장/야간/휴일 시간(분)을 계산한다.
  * 마커(주휴/연차/교육·회의)는 근로시간이 없으므로 전부 0.
@@ -73,12 +57,13 @@ export function calcCoachShiftHours(
   if (coachShiftDayType(shift) !== "work") return { ...ZERO_HOURS };
 
   const startMin = toMinutes(shift.startTime);
-  const endMin = toMinutes(shift.endTime) + (shift.isOvernightEnd ? 1440 : 0);
+  const endMin = toMinutes(shift.endTime) + (shift.isOvernightEnd ? MINUTES_PER_DAY : 0);
   const rawMinutes = Math.max(0, endMin - startMin);
   const breakMinutes = Math.min(shift.breakMinutes ?? 60, rawMinutes);
   const workMinutes = rawMinutes - breakMinutes;
   const overtimeMinutes = Math.max(0, workMinutes - OVERTIME_THRESHOLD_MINUTES);
-  const nightRaw = nightOverlapMinutes(startMin, endMin);
+  // 야간대는 timeMath가 정한다(시작일 0시부터 잇는 분 축 — 익일 06시까지).
+  const nightRaw = nightMinutesOnSpan(startMin, endMin);
   const nightBreak = Math.min(shift.nightBreakMinutes ?? 0, breakMinutes, nightRaw);
   const nightMinutes = nightRaw - nightBreak;
   const holidayMinutes = holidaySet.has(shift.date) ? workMinutes : 0;

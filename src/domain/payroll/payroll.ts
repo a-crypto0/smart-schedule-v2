@@ -1,13 +1,9 @@
 // src/domain/payroll/payroll.ts
-// 급여 계산 — 시간 산수는 domain/schedule/timeMath를 공유한다(예전에는 같은 함수를 따로 구현).
-import { isSundayDate } from "@/domain/shared/dateHelpers";
-import {
-  nightMinutes,
-  splitAtMidnight,
-  type TimeSegment,
-} from "@/domain/schedule/timeMath";
+// 급여 계산 — 시간 산수는 domain/schedule/timeMath, 야간·휴일 가산은 workCalculation의 근로기준법 가산
+// (`getStatutoryPremiumSegments` — 능력표를 본다)을 공유한다. 예전에는 둘 다 따로 구현했다(A2-039).
+import { splitAtMidnight } from "@/domain/schedule/timeMath";
 import type { HouseCoachDayType, HouseCoachShift, Schedule } from "@/types";
-import { calcBreakMinutes } from "@/domain/schedule/workCalculation";
+import { calcBreakMinutes, getStatutoryPremiumSegments } from "@/domain/schedule/workCalculation";
 import { isPayrollService } from "@/domain/service/serviceRegistry";
 import {
   calcCoachShiftHours,
@@ -16,11 +12,6 @@ import {
 } from "@/domain/payroll/coachPayroll";
 import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/domain/payroll/rateSheet";
 
-
-
-// 급여 계산이 쓰는 구간 = timeMath의 자정 분할 결과. 예전에는 같은 모양을 따로 정의하고
-// 분할 로직까지 복제하고 있었다.
-type PayrollSegment = TimeSegment;
 
 /** 주거코치 work 근무의 원시 시간(분) — 코치 월급여(coachPayroll)가 근무 단위로 재계산할 때 쓴다 */
 interface CoachWorkMinutes {
@@ -78,16 +69,20 @@ function hours(minutes: number): number {
   return roundHours(minutes / 60);
 }
 
-function premiumMinutes(segments: PayrollSegment[], holidaySet: Set<string>, breakMinutes: number) {
-  const totalRawMinutes = segments.reduce((sum, segment) => sum + segment.rawMinutes, 0);
-  return segments.reduce((acc, segment) => {
-    acc.night += nightMinutes(segment.startMin, segment.endMin) * 0.5;
-    if (holidaySet.has(segment.date) || isSundayDate(segment.date)) {
-      const allocatedBreak = totalRawMinutes > 0
-        ? breakMinutes * (segment.rawMinutes / totalRawMinutes)
-        : 0;
-      acc.holiday += Math.max(0, segment.rawMinutes - allocatedBreak) * 0.5;
-    }
+/**
+ * 근무 1건의 야간·휴일 가산 분 — 근무 계산(calcWork)의 근로기준법 가산과 같은 식을 항목별로 나눠 합한다.
+ * 휴일 가산은 휴게를 세그먼트 raw 비율로 안분한 실근로 기준이고, 일요일 배수는 능력표가 정한다.
+ */
+function premiumMinutes(schedule: Schedule, holidaySet: Set<string>): { night: number; holiday: number } {
+  return getStatutoryPremiumSegments({
+    date: schedule.date,
+    startTime: schedule.startTime,
+    endTime: schedule.endTime,
+    service: schedule.service,
+    isOvernightEnd: schedule.isOvernightEnd ?? false,
+  }, holidaySet).reduce((acc, segment) => {
+    acc.night += segment.nightBonusMinutes;
+    acc.holiday += segment.holidayBonusMinutes;
     return acc;
   }, { night: 0, holiday: 0 });
 }
@@ -106,7 +101,7 @@ export function calcPayrollEntryFromSchedule(
   );
   const rawMinutes = segments.reduce((sum, segment) => sum + segment.rawMinutes, 0);
   const breakMinutes = calcBreakMinutes(rawMinutes, schedule.service);
-  const premiums = premiumMinutes(segments, holidaySet, breakMinutes);
+  const premiums = premiumMinutes(schedule, holidaySet);
   const basicHours = roundHours(schedule.hours);
   const nightBonusHours = hours(premiums.night);
   const holidayBonusHours = hours(premiums.holiday);

@@ -92,6 +92,26 @@ export function calcBreakMinutes(rawMin: number, service: string): number {
 
 // ── 세그먼트별 가산 분 계산 ─────────────────────────────────────────────────
 
+/**
+ * 근로기준법 임금 가산(statutory) 한 세그먼트 — 야간 가산과 휴일 가산을 **합산**하는 서비스의 두 항목.
+ * - 야간: 야간대(22~06) 분 × 0.5
+ * - 휴일: 휴게를 뺀 실근로(effectiveSegMin) × 0.5(공휴일) 또는 × 능력표 일요일 배수(장기요양 방문 0.3 / 그 외 0.5).
+ *   휴게는 무급이라 가산 대상이 아니다(예: 돌봄코치 공휴일 10:00~22:00 → raw 12h − 휴게 1h = 11h → 가산 5.5h).
+ * 급여(payroll)는 두 항목을 나눠 보이고, calcWork는 합을 쓴다 — 같은 식이라 둘이 갈라지지 않는다.
+ */
+function statutorySegmentPremium(
+  seg: TimeSegment,
+  service: string,
+  holidaySet: Set<string>,
+  effectiveSegMin: number,
+): { night: number; holiday: number } {
+  const night = nightMinutes(seg.startMin, seg.endMin) * 0.5;
+  if (holidaySet.has(seg.date)) return { night, holiday: effectiveSegMin * 0.5 };
+  // 표에 없는 서비스는 종전대로 0.5다 — statutorySundayFactor가 undefined를 준다.
+  if (isSundayDate(seg.date)) return { night, holiday: effectiveSegMin * (statutorySundayFactor(service) ?? 0.5) };
+  return { night, holiday: 0 };
+}
+
 function calcSegmentBonusMinutes(
   seg: TimeSegment,
   service: string,
@@ -100,18 +120,15 @@ function calcSegmentBonusMinutes(
 ): number {
   if (hasNoBonus(service)) return 0;
 
-  const nightMin = nightMinutes(seg.startMin, seg.endMin);
-  const isHol = holidaySet.has(seg.date);
-  const isSun = isSundayDate(seg.date);
-
   // 활동지원·자부담(바우처): 야간 가산과 휴일(공휴일·일요일) 가산을 겹쳐서 인정하지 않는다.
   // 휴일이면 근무 전체가 0.5x 가산이고 그 안의 야간분에 야간 가산을 추가로 더하지 않는다.
   // (예: 일요일 00:00~07:00 → 7h*0.5 = 3.5h. 야간 3h를 합산하지 않음)
   // 평일 야간은 종전대로 야간 가산 0.5x를 그대로 인정한다.
   if (isTypeABonusService(service)) {
-    if (isHol || isSun) return effectiveSegMin * 0.5;
+    if (holidaySet.has(seg.date) || isSundayDate(seg.date)) return effectiveSegMin * 0.5;
     // 활동지원(반올림 대상)은 평일 야간 가산도 야간 분을 0.5h 단위로 반올림해
     // 기본시간과 동일하게 깔끔한 0.25h 배수로 인정한다.
+    const nightMin = nightMinutes(seg.startMin, seg.endMin);
     const nightBase = usesHalfHourRounding(service)
       ? roundMinutesToHalfHour(nightMin)
       : nightMin;
@@ -119,22 +136,27 @@ function calcSegmentBonusMinutes(
   }
 
   // 그 외 서비스(근로기준법 임금 가산): 야간 가산 + 휴일/일요일 가산을 합산한다.
-  // 야간 가산: 0.5x
-  let bonusMin = nightMin * 0.5;
+  const premium = statutorySegmentPremium(seg, service, holidaySet, effectiveSegMin);
+  return premium.night + premium.holiday;
+}
 
-  // 공휴일·일요일 가산은 휴게시간을 뺀 실근로 시간(effectiveSegMin) 기준으로 계산한다.
-  // 휴게는 무급이라 가산 대상이 아니다. (예: 돌봄코치 공휴일 10:00~22:00 →
-  // raw 12h - 휴게 1h = 실근로 11h → 가산 11h*0.5 = 5.5h)
-  if (isHol) {
-    // 공휴일 가산: 전체 시간 0.5x
-    bonusMin += effectiveSegMin * 0.5;
-  } else if (isSun) {
-    // 일요일 가산: 장기요양 3종은 0.3x, 나머지는 0.5x
-    // 표에 없는 서비스는 종전대로 0.5다 — statutorySundayFactor가 undefined를 준다.
-    bonusMin += effectiveSegMin * (statutorySundayFactor(service) ?? 0.5);
-  }
-
-  return bonusMin;
+/**
+ * 근무를 자정으로 나눈 세그먼트와 각 세그먼트의 실근로(분).
+ * 휴게 공제는 근무 전체(raw 합계) 기준으로 산정된 뒤 세그먼트별 raw 비율로 안분한다(단일 세그먼트면 그대로 raw − 휴게).
+ * 활동지원은 기본시간을 0.5h 단위로 반올림하므로(calcWork), 휴일/일요일 가산도 같은 반올림된 실근무 기준으로
+ * 계산해 가산이 기본시간과 정합되게 한다(예: 16:50~17:10 = 20분 → 반올림 30분 → 공휴일 가산 30분*0.5 = 0.25h).
+ */
+function segmentsWithEffectiveMinutes(input: WorkCalcInput): Array<{ seg: TimeSegment; effectiveSegMin: number }> {
+  const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
+  const totalRaw = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
+  const breakMin = calcBreakMinutes(totalRaw, input.service);
+  const roundBonusBase = usesHalfHourRounding(input.service);
+  return segs.map((seg) => {
+    const rawEffectiveSegMin = totalRaw > 0
+      ? seg.rawMinutes - breakMin * (seg.rawMinutes / totalRaw)
+      : 0;
+    return { seg, effectiveSegMin: roundBonusBase ? roundMinutesToHalfHour(rawEffectiveSegMin) : rawEffectiveSegMin };
+  });
 }
 
 interface SegmentBonus {
@@ -145,27 +167,36 @@ interface SegmentBonus {
 
 /** 세그먼트별 가산 분 (자정 넘김이면 시작일·익일 두 세그먼트로 분리) */
 function calcSegmentBonuses(input: WorkCalcInput, holidaySet: Set<string>): SegmentBonus[] {
-  const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
-  const totalRaw = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
-  // 휴게 공제는 근무 전체(raw 합계) 기준으로 산정된 뒤, 휴일 가산 계산을 위해
-  // 세그먼트별 raw 비율로 안분한다(단일 세그먼트면 그대로 raw - 휴게).
-  const breakMin = calcBreakMinutes(totalRaw, input.service);
-  const roundBonusBase = usesHalfHourRounding(input.service);
-  return segs.map((seg) => {
-    const rawEffectiveSegMin = totalRaw > 0
-      ? seg.rawMinutes - breakMin * (seg.rawMinutes / totalRaw)
-      : 0;
-    // 활동지원은 기본시간을 0.5h 단위로 반올림하므로(calcWork), 휴일/일요일 가산도
-    // 같은 반올림된 실근무 기준으로 계산해 가산이 기본시간과 정합되게 한다.
-    // (예: 16:50~17:10 = 20분 → 반올림 30분 → 공휴일 가산 30분*0.5 = 0.25h)
-    const effectiveSegMin = roundBonusBase
-      ? roundMinutesToHalfHour(rawEffectiveSegMin)
-      : rawEffectiveSegMin;
-    return {
-      date: seg.date,
-      startMin: seg.startMin,
-      bonusMin: calcSegmentBonusMinutes(seg, input.service, holidaySet, effectiveSegMin),
-    };
+  return segmentsWithEffectiveMinutes(input).map(({ seg, effectiveSegMin }) => ({
+    date: seg.date,
+    startMin: seg.startMin,
+    bonusMin: calcSegmentBonusMinutes(seg, input.service, holidaySet, effectiveSegMin),
+  }));
+}
+
+/** 급여 명세가 항목별로 보이는 근로기준법 가산 — 세그먼트(자정 분할)마다 야간·휴일 가산 분. */
+export interface StatutoryPremiumSegment {
+  date: string;
+  nightBonusMinutes: number;
+  holidayBonusMinutes: number;
+}
+
+/**
+ * 근로기준법 가산 서비스(능력표 `bonus: "statutory"` — 급여 대상 돌봄코치·일용근로 포함)의 세그먼트별 야간·휴일 가산 분.
+ * 두 값의 합이 calcWork의 가산과 같다(같은 `statutorySegmentPremium`). 급여(payroll)가 이것으로 명세를 만든다 —
+ * 예전에는 급여가 같은 식을 따로 구현하고 능력표(가산 없음·일요일 배수)를 보지 않았다(A2-039).
+ * 가산 없는 서비스와 바우처형(활동지원·자부담 — 야간·휴일을 겹쳐 인정하지 않는다)은 0이다.
+ */
+export function getStatutoryPremiumSegments(
+  input: WorkCalcInput,
+  holidaySet: Set<string>,
+): StatutoryPremiumSegment[] {
+  const statutory = !hasNoBonus(input.service) && !isTypeABonusService(input.service);
+  return segmentsWithEffectiveMinutes(input).map(({ seg, effectiveSegMin }) => {
+    const premium = statutory
+      ? statutorySegmentPremium(seg, input.service, holidaySet, effectiveSegMin)
+      : { night: 0, holiday: 0 };
+    return { date: seg.date, nightBonusMinutes: premium.night, holidayBonusMinutes: premium.holiday };
   });
 }
 

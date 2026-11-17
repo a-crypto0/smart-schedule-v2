@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   minuteOverlap,
   nightMinutes,
+  nightMinutesOnSpan,
   splitAtMidnight,
   toMinutes,
 } from "@/domain/schedule/timeMath";
@@ -30,6 +31,16 @@ describe("nightMinutes", () => {
     expect(nightMinutes(0, toMinutes("08:00"))).toBe(360);
     // 하루를 통째로 근무하면 야간대는 2h + 6h = 8h
     expect(nightMinutes(0, 1440)).toBe(480);
+  });
+});
+
+describe("nightMinutesOnSpan", () => {
+  it("counts the night band on a continuous axis that runs past midnight", () => {
+    // 20:00 ~ 익일 08:00 → 22~24시 2h + 0~6시 6h
+    expect(nightMinutesOnSpan(toMinutes("20:00"), 1440 + toMinutes("08:00"))).toBe(480);
+    // 같은 날 03:00 ~ 07:00 → 3h, 익일 06시 이후는 세지 않는다
+    expect(nightMinutesOnSpan(toMinutes("03:00"), toMinutes("07:00"))).toBe(180);
+    expect(nightMinutesOnSpan(toMinutes("23:30"), 1440 + toMinutes("23:00"))).toBe(30 + 360);
   });
 });
 
