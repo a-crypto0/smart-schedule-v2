@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { Button } from "@/components/ui/Button";
+import { PanelBackdrop } from "@/components/ui/PanelBackdrop";
 import { useDismissable } from "@/components/ui/useDismissable";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
@@ -418,12 +419,7 @@ export function HouseCoachRosterPanel() {
 
       {showImport && user && (
         <>
-          <button
-            type="button"
-            aria-label="근무표 가져오기 닫기"
-            className="fixed inset-0 bg-black/20 z-30 cursor-default"
-            onClick={() => setShowImport(false)}
-          />
+          <PanelBackdrop label="근무표 가져오기 닫기" onClick={() => setShowImport(false)} />
           <HouseCoachRosterImportPanel
             coaches={coaches}
             presets={presets}
@@ -438,12 +434,7 @@ export function HouseCoachRosterPanel() {
 
       {showAutoRoster && user && (
         <>
-          <button
-            type="button"
-            aria-label="자동 배치 닫기"
-            className="fixed inset-0 bg-black/20 z-30 cursor-default"
-            onClick={() => setShowAutoRoster(false)}
-          />
+          <PanelBackdrop label="자동 배치 닫기" onClick={() => setShowAutoRoster(false)} />
           <CoachAutoRosterPanel
             coaches={coaches}
             config={config}

@@ -2,6 +2,7 @@
 // 시나리오(what-if) 드로어·모달 묶음 — 관리 드로어, 원본↔시나리오 비교, 실제 반영 확인.
 // UnifiedCalendar에서 마운트 JSX만 분리(동작 불변). CalendarBulkPanels와 같은 자리·같은 역할이다.
 "use client";
+import { PanelBackdrop } from "@/components/ui/PanelBackdrop";
 import { ScenarioPanel } from "@/features/calendar/components/ScenarioPanel";
 import { ScenarioComparePanel } from "@/features/calendar/components/ScenarioComparePanel";
 import { ScenarioApplyModal, type ScenarioDeletionReview } from "@/features/calendar/components/ScenarioApplyModal";
@@ -40,10 +41,6 @@ interface Props {
   onCloseComparePanel: () => void;
   onCloseApplyModal: () => void;
   onPromote: () => void;
-}
-
-function PanelBackdrop({ onClick, label }: { onClick: () => void; label: string }) {
-  return <button type="button" className="no-print fixed inset-0 z-30 bg-black/20" aria-label={label} onClick={onClick} />;
 }
 
 export function CalendarScenarioPanels({

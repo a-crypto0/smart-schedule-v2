@@ -25,6 +25,7 @@ const services = vi.hoisted(() => ({
   saveHouseCoachConfig: vi.fn(async () => {}),
   subscribeHouseCoachConfig: vi.fn(),
   subscribeHouseCoachShiftsByMonth: vi.fn(),
+  fetchHouseCoachShiftsForCoaches: vi.fn(async () => []),
 }));
 
 vi.mock("@/services/house-coach.service", () => services);
@@ -93,5 +94,24 @@ describe("HouseCoachRosterPanel 칸 메뉴 닫기", () => {
     fireEvent.touchStart(document.body);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(menuOpen()).toBe(true);
+  });
+});
+
+// 가져오기·연차 자동배치 창은 뒤쪽 어둡게 깐 단추(PanelBackdrop)를 눌러 닫는다.
+describe("HouseCoachRosterPanel 창 뒤 배경", () => {
+  it("가져오기 창은 '근무표 가져오기 닫기' 배경을 누르면 닫힌다", () => {
+    render(<HouseCoachRosterPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "가져오기" }));
+    const backdrop = screen.getByRole("button", { name: "근무표 가져오기 닫기" });
+    expect(backdrop.className).toContain("fixed inset-0");
+    fireEvent.click(backdrop);
+    expect(screen.queryByRole("button", { name: "근무표 가져오기 닫기" })).toBeNull();
+  });
+
+  it("연차 자동배치 창은 '자동 배치 닫기' 배경을 누르면 닫힌다", () => {
+    render(<HouseCoachRosterPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "연차 자동배치" }));
+    fireEvent.click(screen.getByRole("button", { name: "자동 배치 닫기" }));
+    expect(screen.queryByRole("button", { name: "자동 배치 닫기" })).toBeNull();
   });
 });

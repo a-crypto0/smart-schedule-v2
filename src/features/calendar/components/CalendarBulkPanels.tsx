@@ -3,6 +3,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { PanelBackdrop } from "@/components/ui/PanelBackdrop";
 import type { BulkMode } from "@/features/calendar/components/BulkSchedulePanel";
 import type { BulkDrawerKey, BulkDrawerState } from "@/features/calendar/components/useCalendarPanels";
 import type { AppUser, Client, Holiday, Pattern, Schedule, Worker } from "@/types";
@@ -51,10 +52,6 @@ interface CalendarBulkPanelsProps {
   onOpenAutoRoster: () => void;
   patterns: Pattern[];
   onCloseBulk: () => void;
-}
-
-function PanelBackdrop({ onClick, label }: { onClick: () => void; label: string }) {
-  return <button type="button" className="no-print fixed inset-0 z-30 cursor-default bg-black/20" aria-label={label} onClick={onClick} />;
 }
 
 export function CalendarBulkPanels({
