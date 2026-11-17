@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { AUTH_ICONS, AuthFormError, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
 import { requestSignup } from "@/services/signup.service";
 import { LOGIN_ID_PATTERN, PASSWORD_MIN_LENGTH } from "@/domain/access/signup";
 
@@ -67,145 +68,107 @@ export function SignupPage() {
 
   if (submitted) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4">
-        <div className="w-full max-w-sm">
-          <div className="bg-card rounded-2xl shadow-lg border border-border p-8 text-center">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-emerald-100 mb-4">
-              <svg className="w-7 h-7 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <h1 className="text-xl font-bold text-foreground mb-2">가입 신청 완료</h1>
-            <p className="text-sm text-muted-foreground mb-6">
-              관리자가 승인하면 로그인할 수 있습니다.
-              <br />
-              승인 여부는 센터 관리자에게 문의해주세요.
-            </p>
-            <Link
-              href="/login"
-              className="inline-flex w-full items-center justify-center h-11 rounded-lg bg-primary text-primary-foreground text-base font-semibold hover:bg-primary/90 transition-colors"
-            >
-              로그인 화면으로
-            </Link>
-          </div>
+      <AuthShell cardClassName="text-center">
+        <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-emerald-100 mb-4">
+          <svg className="w-7 h-7 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+          </svg>
         </div>
-      </div>
+        <h1 className="text-xl font-bold text-foreground mb-2">가입 신청 완료</h1>
+        <p className="text-sm text-muted-foreground mb-6">
+          관리자가 승인하면 로그인할 수 있습니다.
+          <br />
+          승인 여부는 센터 관리자에게 문의해주세요.
+        </p>
+        <Link
+          href="/login"
+          className="inline-flex w-full items-center justify-center h-11 rounded-lg bg-primary text-primary-foreground text-base font-semibold hover:bg-primary/90 transition-colors"
+        >
+          로그인 화면으로
+        </Link>
+      </AuthShell>
     );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4 py-8">
-      <div className="w-full max-w-sm">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary shadow-lg mb-4">
-            <svg className="w-8 h-8 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-            </svg>
-          </div>
-          <h1 className="text-2xl font-bold text-foreground">회원가입</h1>
-          <p className="text-muted-foreground text-sm mt-1">가입 신청 후 관리자 승인이 필요합니다</p>
+    <AuthShell
+      icon={AUTH_ICONS.userAdd}
+      title="회원가입"
+      subtitle="가입 신청 후 관리자 승인이 필요합니다"
+      footer={
+        <p>
+          이미 계정이 있으신가요?{" "}
+          <Link href="/login" className="text-primary font-medium hover:underline">
+            로그인
+          </Link>
+        </p>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        <AuthFormError message={errors.form} />
+        <div>
+          <label htmlFor={`${id}-name`} className="form-label">이름</label>
+          <input
+            id={`${id}-name`}
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="form-input"
+            placeholder="실명을 입력하세요"
+            aria-invalid={errors.name ? "true" : undefined}
+            autoFocus
+          />
+          {errors.name && <p className="form-error">{errors.name}</p>}
         </div>
-
-        {/* Signup Card */}
-        <div className="bg-card rounded-2xl shadow-lg border border-border p-8">
-          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-            {errors.form && (
-              <p className="rounded-lg bg-destructive/10 text-destructive text-sm px-3 py-2.5" role="alert">
-                {errors.form}
-              </p>
-            )}
-            <div>
-              <label htmlFor={`${id}-name`} className="form-label">이름</label>
-              <input
-                id={`${id}-name`}
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="form-input"
-                placeholder="실명을 입력하세요"
-                aria-invalid={errors.name ? "true" : undefined}
-                autoFocus
-              />
-              {errors.name && <p className="form-error">{errors.name}</p>}
-            </div>
-            <div>
-              <label htmlFor={`${id}-loginId`} className="form-label">아이디</label>
-              <input
-                id={`${id}-loginId`}
-                type="text"
-                value={loginId}
-                onChange={(e) => setLoginId(e.target.value)}
-                className="form-input"
-                placeholder="영문+숫자 3~20자"
-                autoCapitalize="none"
-                autoComplete="username"
-                aria-invalid={errors.loginId ? "true" : undefined}
-              />
-              {errors.loginId && <p className="form-error">{errors.loginId}</p>}
-            </div>
-            <div>
-              <label htmlFor={`${id}-password`} className="form-label">비밀번호</label>
-              <PasswordInput
-                id={`${id}-password`}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={`${PASSWORD_MIN_LENGTH}자 이상`}
-                aria-invalid={errors.password ? "true" : undefined}
-              />
-              {errors.password && <p className="form-error">{errors.password}</p>}
-            </div>
-            <div>
-              <label htmlFor={`${id}-passwordConfirm`} className="form-label">비밀번호 확인</label>
-              <PasswordInput
-                id={`${id}-passwordConfirm`}
-                value={passwordConfirm}
-                onChange={(e) => setPasswordConfirm(e.target.value)}
-                placeholder="비밀번호를 다시 입력하세요"
-                aria-invalid={errors.passwordConfirm ? "true" : undefined}
-              />
-              {errors.passwordConfirm && <p className="form-error">{errors.passwordConfirm}</p>}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              역할은 관리자가 가입을 승인하면서 지정합니다.
-            </p>
-            <p className="text-xs text-muted-foreground">
-              가입 신청 시{" "}
-              <Link href="/terms" className="text-primary hover:underline">
-                이용약관 및 개인정보 처리방침
-              </Link>
-              에 동의하는 것으로 간주됩니다.
-            </p>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-primary text-primary-foreground h-11 rounded-lg text-base font-semibold
-                         hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed
-                         shadow-sm hover:shadow-md
-                         transition-all duration-150 flex items-center justify-center gap-2"
-            >
-              {loading ? (
-                <>
-                  <div className="w-5 h-5 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
-                  신청 중...
-                </>
-              ) : (
-                "가입 신청"
-              )}
-            </button>
-          </form>
+        <div>
+          <label htmlFor={`${id}-loginId`} className="form-label">아이디</label>
+          <input
+            id={`${id}-loginId`}
+            type="text"
+            value={loginId}
+            onChange={(e) => setLoginId(e.target.value)}
+            className="form-input"
+            placeholder="영문+숫자 3~20자"
+            autoCapitalize="none"
+            autoComplete="username"
+            aria-invalid={errors.loginId ? "true" : undefined}
+          />
+          {errors.loginId && <p className="form-error">{errors.loginId}</p>}
         </div>
-
-        {/* Footer */}
-        <div className="mt-6 text-center text-sm text-muted-foreground">
-          <p>
-            이미 계정이 있으신가요?{" "}
-            <Link href="/login" className="text-primary font-medium hover:underline">
-              로그인
-            </Link>
-          </p>
+        <div>
+          <label htmlFor={`${id}-password`} className="form-label">비밀번호</label>
+          <PasswordInput
+            id={`${id}-password`}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder={`${PASSWORD_MIN_LENGTH}자 이상`}
+            aria-invalid={errors.password ? "true" : undefined}
+          />
+          {errors.password && <p className="form-error">{errors.password}</p>}
         </div>
-      </div>
-    </div>
+        <div>
+          <label htmlFor={`${id}-passwordConfirm`} className="form-label">비밀번호 확인</label>
+          <PasswordInput
+            id={`${id}-passwordConfirm`}
+            value={passwordConfirm}
+            onChange={(e) => setPasswordConfirm(e.target.value)}
+            placeholder="비밀번호를 다시 입력하세요"
+            aria-invalid={errors.passwordConfirm ? "true" : undefined}
+          />
+          {errors.passwordConfirm && <p className="form-error">{errors.passwordConfirm}</p>}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          역할은 관리자가 가입을 승인하면서 지정합니다.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          가입 신청 시{" "}
+          <Link href="/terms" className="text-primary hover:underline">
+            이용약관 및 개인정보 처리방침
+          </Link>
+          에 동의하는 것으로 간주됩니다.
+        </p>
+        <AuthSubmitButton busy={loading} label="가입 신청" busyLabel="신청 중..." />
+      </form>
+    </AuthShell>
   );
 }

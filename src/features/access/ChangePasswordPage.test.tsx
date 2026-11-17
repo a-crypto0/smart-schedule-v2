@@ -83,3 +83,44 @@ describe("ChangePasswordPage", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+// 비밀번호 변경 화면의 틀(제목·바닥 로그아웃)·검증·저장 중 표시 — AuthShell로 묶기 전 동작 고정(A6-076).
+describe("ChangePasswordPage 틀과 검증", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.logout.mockResolvedValue(undefined);
+  });
+  afterEach(() => { cleanup(); });
+
+  it("제목·안내와 바닥의 로그아웃 단추를 보인다", async () => {
+    render(<ChangePasswordPage />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("비밀번호 변경");
+    expect(screen.getByText(/처음 로그인하셨습니다/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+    await vi.waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/login"));
+    expect(mocks.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("6자 미만·불일치를 칸마다 안내하고 바꾸지 않는다", () => {
+    render(<ChangePasswordPage />);
+    expect((screen.getByLabelText("새 비밀번호") as HTMLInputElement).placeholder).toBe("6자 이상");
+    fireEvent.change(screen.getByLabelText("새 비밀번호"), { target: { value: "12345" } });
+    fireEvent.change(screen.getByLabelText("새 비밀번호 확인"), { target: { value: "12346" } });
+    fireEvent.click(screen.getByRole("button", { name: "비밀번호 변경하고 시작하기" }));
+    expect(screen.getByText("비밀번호는 6자 이상이어야 합니다.")).toBeTruthy();
+    expect(screen.getByText("비밀번호가 일치하지 않습니다.")).toBeTruthy();
+    expect(mocks.changeOwnPassword).not.toHaveBeenCalled();
+  });
+
+  it("서버가 길이를 거부하면 6~128자 안내를 띄운다", async () => {
+    mocks.changeOwnPassword.mockRejectedValue(new Error("invalid-password"));
+    submit();
+    await vi.waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("비밀번호는 6자 이상 128자 이하로 입력해 주세요."));
+  });
+
+  it("바꾸는 동안 '변경 중...'으로 막힌다", () => {
+    mocks.changeOwnPassword.mockImplementation(() => new Promise(() => {}));
+    submit();
+    expect((screen.getByRole("button", { name: /변경 중/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

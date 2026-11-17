@@ -7,7 +7,7 @@
 
 export const LOGIN_ID_PATTERN = /^[a-zA-Z0-9]{3,20}$/;
 export const PASSWORD_MIN_LENGTH = 6;
-const PASSWORD_MAX_LENGTH = 128;
+export const PASSWORD_MAX_LENGTH = 128;
 const NAME_MAX_LENGTH = 30;
 
 /**
