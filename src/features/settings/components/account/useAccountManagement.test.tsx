@@ -11,9 +11,9 @@ const mocks = vi.hoisted(() => ({
   unsubscribeClients: vi.fn(),
 }));
 
-vi.mock("@/services/settings.service", () => ({
-  subscribeAllUsers: () => () => {},
-  subscribeClients: mocks.subscribeClients,
+vi.mock("@/services/user.service", () => ({ subscribeAllUsers: () => () => {} }));
+vi.mock("@/services/client.service", () => ({ subscribeClients: mocks.subscribeClients }));
+vi.mock("@/services/account.service", () => ({
   createAccount: vi.fn(),
   resetAccountPassword: vi.fn(),
   resolveSignupRequest: vi.fn(),

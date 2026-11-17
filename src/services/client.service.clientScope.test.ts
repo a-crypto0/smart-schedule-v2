@@ -1,4 +1,4 @@
-// src/services/settings.service.clientScope.test.ts
+// src/services/client.service.clientScope.test.ts
 // "이 사회복지사가 볼 수 있는 대상자"를 실제로 정하는 곳은 이 구독이다.
 //
 // `domain/access/permissions.ts`는 **이 구독이 준 배열을 필터할 뿐**이라, 구독이 좁으면
@@ -44,7 +44,7 @@ vi.mock("./directory.service", () => ({ requestDerivedDocRebuild: () => {} }));
 const assigned = vi.hoisted(() => ({ subscribe: vi.fn() }));
 vi.mock("./assigned-clients.service", () => ({ subscribeAssignedClients: assigned.subscribe }));
 
-import { subscribeClientsForUser, subscribeDashboardClientsForUser } from "./settings.service";
+import { subscribeClientsForUser, subscribeDashboardClientsForUser } from "./client.service";
 
 const staff = (teams: string[]): AppUser => ({
   uid: "staff-1",

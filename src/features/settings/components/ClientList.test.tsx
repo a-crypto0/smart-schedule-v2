@@ -24,16 +24,16 @@ const auth = vi.hoisted(() => ({ user: null as AppUser | null, admin: false }));
 
 // ⚠️ users 쿼리 구독은 admin용(subscribeStaffAndWorkers)만 둔다 — staff 경로가 다른 users
 // 구독을 다시 부르면 "mock에 없는 export" 오류로 이 파일이 깨진다.
-vi.mock("@/services/settings.service", () => ({
+vi.mock("@/services/client.service", () => ({
   subscribeClientsForUser: services.subscribeClientsForUser,
   subscribeInactiveClients: services.subscribeInactiveClients,
-  subscribeStaffAndWorkers: services.subscribeStaffAndWorkers,
-  subscribeWorkers: services.subscribeWorkers,
   saveClient: services.saveClient,
   hardDeleteClient: services.hardDeleteClient,
   deleteClient: services.deleteClient,
   saveClientsBatch: services.saveClientsBatch,
 }));
+vi.mock("@/services/user.service", () => ({ subscribeStaffAndWorkers: services.subscribeStaffAndWorkers }));
+vi.mock("@/services/worker-directory.service", () => ({ subscribeWorkers: services.subscribeWorkers }));
 vi.mock("@/services/team-config.service", () => ({
   subscribeTeamConfig: services.subscribeTeamConfig,
   saveTeamConfig: services.saveTeamConfig,

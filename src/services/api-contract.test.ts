@@ -41,10 +41,11 @@ import { addHoliday, deleteHoliday, saveApiKey } from "./holiday.service";
 import { deletePattern, savePattern, togglePatternActive } from "./pattern.service";
 import { fetchAiConfigured, parseAvailabilityText } from "./ai-parse.service";
 import { fetchRosterAiConfigured } from "./ai-roster.service";
+import { deleteClient, hardDeleteClient, saveClient, saveClientsBatch } from "./client.service";
 import {
-  changeOwnPassword, createAccount, deleteClient, hardDeleteClient, resetAccountPassword, resetApplicationData,
-  resolveSignupRequest, saveClient, saveClientsBatch, toggleUserActive, updateAccount,
-} from "./settings.service";
+  changeOwnPassword, createAccount, resetAccountPassword, resetApplicationData, resolveSignupRequest, toggleUserActive,
+  updateAccount,
+} from "./account.service";
 import { deleteUnitPrice, saveUnitPrice, saveUnitPricesBatch } from "./unit-price.service";
 import {
   deleteSchedulesBatch, fetchSchedulesByWorkers, fetchWorkerMonthSummary, saveSchedule, saveSchedulesBatch,

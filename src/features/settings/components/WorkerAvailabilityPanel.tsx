@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { WeeklyWindowsEditor } from "@/features/settings/components/WeeklyWindowsEditor";
 import { AvailabilityPasteBox } from "@/features/settings/components/AvailabilityPasteBox";
-import { subscribeWorkers } from "@/services/settings.service";
+import { subscribeWorkers } from "@/services/worker-directory.service";
 import { fetchAiConfigured } from "@/services/ai-parse.service";
 import {
   clearMonthUnavailability,

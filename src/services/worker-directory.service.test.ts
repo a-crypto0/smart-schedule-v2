@@ -1,4 +1,4 @@
-// src/services/settings.service.test.ts
+// src/services/worker-directory.service.test.ts
 // 인력 디렉터리 요약의 **조각 문서 방어**와 **자가 치유 요청 조건**을 고정한다.
 //
 // 여기가 틀리면 두 방향 모두로 아프다.
@@ -42,7 +42,7 @@ vi.mock("./directory.service", () => ({
   requestDerivedDocRebuild: () => { state.rebuildRequests += 1; },
 }));
 
-import { subscribeWorkers } from "./settings.service";
+import { subscribeWorkers } from "./worker-directory.service";
 
 /** 문서 스냅샷을 흉내낸다. `data()`가 undefined면 문서가 없는 상태다. */
 function emitDoc(data: Record<string, unknown> | undefined) {

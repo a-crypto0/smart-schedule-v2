@@ -28,7 +28,7 @@ const services = vi.hoisted(() => ({
 }));
 
 vi.mock("@/services/house-coach.service", () => services);
-vi.mock("@/services/settings.service", () => ({
+vi.mock("@/services/worker-directory.service", () => ({
   subscribeWorkers: (cb: (workers: Worker[]) => void) => { cb([coach]); return () => {}; },
 }));
 vi.mock("@/services/holiday.service", () => ({

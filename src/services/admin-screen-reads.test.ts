@@ -1,4 +1,4 @@
-// src/services/settings.service.adminReads.test.ts
+// src/services/admin-screen-reads.test.ts
 // 관리 화면이 **그리는 만큼만** 읽는지 — 읽기 예산 규칙 1(B4 1차 1-a).
 //
 //  - 가입 승인 대기(A6-022): 홈 카드·관리 개요는 인원 수와 앞 3명 이름만 쓴다 → `limit(4)` + 집계.
@@ -54,12 +54,8 @@ vi.mock("@/utils/subscriptionError", () => ({
   notifySubscriptionError: () => { state.toasts += 1; },
 }));
 
-import {
-  countClients,
-  subscribeDashboardClientsForUser,
-  subscribePendingApprovalSummary,
-  type PendingApprovalSummary,
-} from "./settings.service";
+import { countClients, subscribeDashboardClientsForUser } from "./client.service";
+import { subscribePendingApprovalSummary, type PendingApprovalSummary } from "./user.service";
 
 const userDoc = (id: string): DocLike => ({ id, data: () => ({ name: `신청-${id}`, approvalStatus: "pending" }) });
 const where = (field: string, op: string, value: unknown) => ({ kind: "where", field, op, value });

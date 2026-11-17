@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ user: { uid: "admin-1" }, isAdmin: () => true }),
 }));
-vi.mock("@/services/settings.service", () => ({
+vi.mock("@/services/user.service", () => ({
   subscribePendingApprovalSummary: (cb: (summary: typeof mocks.summary) => void) => {
     mocks.subscribe();
     cb(mocks.summary);

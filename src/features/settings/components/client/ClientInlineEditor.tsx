@@ -5,7 +5,7 @@
 "use client";
 import { useState } from "react";
 import { buildClientEditorUpdate } from "@/domain/client/clientEditorForm";
-import { saveClient, deleteClient, hardDeleteClient } from "@/services/settings.service";
+import { saveClient, deleteClient, hardDeleteClient } from "@/services/client.service";
 import { AssignedStaffView, type StaffListEntry } from "./clientParts";
 import { AssignedStaffPicker } from "./AssignedStaffPicker";
 import { Button } from "@/components/ui/Button";

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { countClients, countUsers, subscribePendingApprovalSummary } from "@/services/settings.service";
+import { countClients } from "@/services/client.service";
+import { countUsers, subscribePendingApprovalSummary } from "@/services/user.service";
 import { countPatterns } from "@/services/pattern.service";
 import { subscribeHolidaysByYear } from "@/services/holiday.service";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";

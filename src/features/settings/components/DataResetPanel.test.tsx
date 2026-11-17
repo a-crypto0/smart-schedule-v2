@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/features/settings/components/FirestoreUsageCard", () => ({
   FirestoreUsageCard: () => <section aria-label="오늘 Firestore 읽기" />,
 }));
-vi.mock("@/services/settings.service", () => ({ resetApplicationData: vi.fn() }));
+vi.mock("@/services/account.service", () => ({ resetApplicationData: vi.fn() }));
 
 const { DataResetPanel } = await import("./DataResetPanel");
 

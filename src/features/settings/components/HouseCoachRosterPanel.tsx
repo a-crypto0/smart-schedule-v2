@@ -18,7 +18,7 @@ import {
   subscribeHouseCoachConfig,
   subscribeHouseCoachShiftsByMonth,
 } from "@/services/house-coach.service";
-import { subscribeWorkers } from "@/services/settings.service";
+import { subscribeWorkers } from "@/services/worker-directory.service";
 import { buildHolidaySet, subscribeHolidaysByYear } from "@/services/holiday.service";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/domain/access/roles";

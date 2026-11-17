@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { FirestoreUsageCard } from "@/features/settings/components/FirestoreUsageCard";
 import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, RESET_COLLECTION_LABELS } from "@/domain/admin/dataReset";
-import { resetApplicationData } from "@/services/settings.service";
+import { resetApplicationData } from "@/services/account.service";
 import toast from "react-hot-toast";
 
 export function DataResetPanel() {

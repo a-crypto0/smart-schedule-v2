@@ -2,14 +2,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { LIST_PAGE_SIZE, clampPage, pageCountOf, pageItems } from "@/domain/shared/pagination";
-import {
-  subscribeClientsForUser,
-  subscribeInactiveClients,
-  saveClient,
-  hardDeleteClient,
-  subscribeStaffAndWorkers,
-  subscribeWorkers,
-} from "@/services/settings.service";
+import { subscribeClientsForUser, subscribeInactiveClients, saveClient, hardDeleteClient } from "@/services/client.service";
+import { subscribeWorkers } from "@/services/worker-directory.service";
+import { subscribeStaffAndWorkers } from "@/services/user.service";
 import { useClientCsvImport } from "./useClientCsvImport";
 import { LimitChips, type StaffListEntry } from "./client/clientParts";
 import { TeamConfigEditor } from "./client/TeamConfigEditor";

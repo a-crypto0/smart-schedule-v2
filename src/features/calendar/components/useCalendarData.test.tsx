@@ -35,8 +35,10 @@ vi.mock("@/services/house-coach.service", () => ({
   subscribeHouseCoachShiftsByMonth: () => { calls.coachShifts += 1; return () => {}; },
   subscribeHouseCoachConfig: () => () => {},
 }));
-vi.mock("@/services/settings.service", () => ({
+vi.mock("@/services/client.service", () => ({
   subscribeClientsForUser: (_u: unknown, cb: (rows: Client[]) => void) => { cb(CLIENTS); return () => {}; },
+}));
+vi.mock("@/services/worker-directory.service", () => ({
   subscribeWorkers: () => { calls.workers += 1; return () => {}; },
 }));
 vi.mock("@/services/holiday.service", () => ({

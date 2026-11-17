@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
-import { changeOwnPassword } from "@/services/settings.service";
+import { changeOwnPassword } from "@/services/account.service";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { RECENT_LOGIN_REQUIRED_MESSAGE } from "@/domain/access/recentLogin";
 import toast from "react-hot-toast";

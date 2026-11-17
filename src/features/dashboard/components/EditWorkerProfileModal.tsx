@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { updateAccount, resetAccountPassword } from "@/services/settings.service";
+import { updateAccount, resetAccountPassword } from "@/services/account.service";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import toast from "react-hot-toast";

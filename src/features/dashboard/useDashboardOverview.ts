@@ -9,7 +9,8 @@ import { canEditScheduling, hasRole, isCoachOnlyUser, isWorkerOnlyUser } from "@
 import { useAuth } from "@/lib/auth-context";
 import { fetchHouseCoachShiftsForCoaches } from "@/services/house-coach.service";
 import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
-import { subscribeDashboardClientsForUser, subscribeWorkers } from "@/services/settings.service";
+import { subscribeDashboardClientsForUser } from "@/services/client.service";
+import { subscribeWorkers } from "@/services/worker-directory.service";
 import { subscribeTodosByDateRangeForUser, toggleTodoDone } from "@/services/todo.service";
 import type { Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";
 

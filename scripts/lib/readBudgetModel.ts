@@ -214,7 +214,7 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
     case "admin":
       return [
         login,
-        { label: "홈 대상자 요약 directories/clients", count: 1, source: "settings.service subscribeDashboardClientsForUser (A6-084)" },
+        { label: "홈 대상자 요약 directories/clients", count: 1, source: "client.service subscribeDashboardClientsForUser (A6-084)" },
         { label: "홈 오늘 근무(센터 전체)", count: Math.round(b.monthSchedules * dayShare), source: "useDashboardOverview — 관리자는 오늘만" },
         { label: "홈 오늘 할 일", count: Math.round(b.monthTodos * dayShare), source: "useDashboardOverview" },
         { label: "홈 가입 승인 대기(앞 4명)", count: 4, source: "subscribePendingApprovalSummary limit(4) (A6-022)", estimate: true },

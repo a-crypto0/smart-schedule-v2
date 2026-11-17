@@ -3,7 +3,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
-import { updateAccount, saveClientsBatch } from "@/services/settings.service";
+import { saveClientsBatch } from "@/services/client.service";
+import { updateAccount } from "@/services/account.service";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { getUserRoles, hasAnyRole, hasRole } from "@/domain/access/roles";

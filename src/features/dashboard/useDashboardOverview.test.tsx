@@ -23,8 +23,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ user: mocks.user, isAdmin: () => false }),
 }));
-vi.mock("@/services/settings.service", () => ({
+vi.mock("@/services/client.service", () => ({
   subscribeDashboardClientsForUser: (...args: unknown[]) => mocks.clients(...args),
+}));
+vi.mock("@/services/worker-directory.service", () => ({
   subscribeWorkers: (...args: unknown[]) => mocks.workers(...args),
 }));
 vi.mock("@/services/schedule.service", () => ({

@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { settingsHref } from "@/features/settings/navigation";
 import { useAuth } from "@/lib/auth-context";
-import { subscribePendingApprovalSummary, type PendingApprovalSummary } from "@/services/settings.service";
+import { subscribePendingApprovalSummary, type PendingApprovalSummary } from "@/services/user.service";
 
 export function PendingApprovalsCard() {
   const { user, isAdmin } = useAuth();

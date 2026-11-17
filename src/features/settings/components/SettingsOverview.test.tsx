@@ -14,9 +14,11 @@ const mocks = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock("@/services/settings.service", () => ({
+vi.mock("@/services/client.service", () => ({
   subscribeClients: mocks.subscribeClients,
   countClients: mocks.countClients,
+}));
+vi.mock("@/services/user.service", () => ({
   countUsers: async () => ({ total: 130, active: 120 }),
   subscribePendingApprovalSummary: mocks.pendingSummary,
 }));

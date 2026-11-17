@@ -7,15 +7,9 @@ import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount } fro
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { LIST_PAGE_SIZE, clampPage, pageCountOf, pageItems } from "@/domain/shared/pagination";
 import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
-import {
-  createAccount,
-  resetAccountPassword,
-  resolveSignupRequest,
-  subscribeAllUsers,
-  subscribeClients,
-  toggleUserActive,
-  updateAccount,
-} from "@/services/settings.service";
+import { subscribeClients } from "@/services/client.service";
+import { subscribeAllUsers } from "@/services/user.service";
+import { createAccount, resetAccountPassword, resolveSignupRequest, toggleUserActive, updateAccount } from "@/services/account.service";
 import type { AppUser, Client, UserRole } from "@/types";
 import { UPDATE_ERROR_LABELS, accountCreateErrorMessage } from "@/features/settings/components/account/accountParts";
 

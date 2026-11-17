@@ -26,7 +26,7 @@ vi.mock("@/lib/auth-context", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
-vi.mock("@/services/settings.service", () => ({ changeOwnPassword: mocks.changeOwnPassword }));
+vi.mock("@/services/account.service", () => ({ changeOwnPassword: mocks.changeOwnPassword }));
 vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError, success: mocks.toastSuccess } }));
 
 const { ChangePasswordPage } = await import("./ChangePasswordPage");

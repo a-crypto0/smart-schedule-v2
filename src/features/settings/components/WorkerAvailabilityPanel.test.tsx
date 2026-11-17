@@ -27,7 +27,7 @@ vi.mock("@/services/worker-availability.service", () => ({
   unsetWeeklyAvailability: services.unsetWeeklyAvailability,
   clearMonthUnavailability: services.clearMonthUnavailability,
 }));
-vi.mock("@/services/settings.service", () => ({ subscribeWorkers: services.subscribeWorkers }));
+vi.mock("@/services/worker-directory.service", () => ({ subscribeWorkers: services.subscribeWorkers }));
 vi.mock("@/services/ai-parse.service", () => ({ fetchAiConfigured: services.fetchAiConfigured }));
 vi.mock("react-hot-toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
