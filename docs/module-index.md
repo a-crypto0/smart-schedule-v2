@@ -135,6 +135,12 @@
 | `domain/schedule/scheduleMutation.ts`의 문서 id 검증 | `domain/shared/documentId.ts` (2026-11 2-8) |
 | `domain/coach/coachAutoRoster.ts`의 `weekKey` | `domain/shared/dateHelpers.ts` (2026-11 2-8) |
 | `features/dashboard/{FirestoreUsageCard,useFirestoreUsage}` | `features/settings/{components,hooks}/` (2026-11 2-8) |
+| `domain/service/careCoachLimit.ts` + `scheduleMutation`의 연간 한도·귀속 연도·누계 + `client/carryover`의 `calcCareCoachAnnualStats` | `domain/schedule/careCoachLimit.ts` (2026-11 3-1) |
+| `domain/schedule/workCalculation.ts`의 `ltcVisitSurchargeFactor` + 인라인 장기요양 금액식 4곳 | `domain/service/voucherPricing.ts`(`ltcAmountOf`) (2026-11 3-1) |
+| `domain/schedule/timeMath.ts`의 `isSundayDate` | `domain/shared/dateHelpers.ts` (2026-11 3-1) |
+| `voucherUsage`·`clientMonthSummary`의 활동지원 유효 한도식 | `domain/client/activityLimit.ts`(`computeActivityLimitParts`) (2026-11 3-1) |
+| 화면 인라인 담당 필터 8곳·가시 근무 필터 2곳 | `domain/access/permissions.ts`(`getAssignableClients`·`getAssignableWorkers`·`filterSchedulesForUser`) (2026-11 3-1) |
+| 뷰모델·이달 삭제·지난달 복사의 화면 필터 식 | `domain/schedule/calendarFilter.ts`(`matchesCalendarFilter`) (2026-11 3-1) |
 | `utils/navigation.ts`(모바일 하단 탭) | `features/app-shell/navigation.ts`의 `buildBottomTabs` (2026-11 2-8) |
 | `(main)/settings/page.tsx`(250) 탭·SVG·동적 패널 | `features/settings/*` 4개 경계 + 5줄 라우트 page |
 | `DashboardView.tsx` 구독·집계 로직 | `features/dashboard/useDashboardOverview.ts` 조회 모델 |

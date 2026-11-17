@@ -212,7 +212,7 @@ lint · `tsc --noEmit` · vitest 64 files / 455 tests · build · `test:rules` 3
 ### 적용 내용
 
 **A. S2 — 돌봄코치 연간 조회를 대상자·서비스로 스코프화 [최대 단일 절감]**
-- 소비처(`domain/client/carryover.ts`)는 `clientId` + `service === "돌봄코치"`만 합산했는데
+- 소비처(당시 `domain/client/carryover.ts` — 지금은 `domain/schedule/careCoachLimit.ts`)는 `clientId` + `service === "돌봄코치"`만 합산했는데
   클라이언트는 센터 전체 1년치를 읽고 있었다. **서버는 이미 정확히 좁혀 읽고 있었다**
   (`server/routes/schedules.ts`의 연간 한도 검사) — 그 쿼리를 그대로 미러링했다.
 - `fetchSchedulesForYearValidation` → `fetchCareCoachAnnualSchedules(year, clientId)` /
