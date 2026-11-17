@@ -4,7 +4,7 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildHolidayApiKeyAuditLog, buildHolidayAuditLog } from "@/domain/audit/auditLog";
 import { queueReportSourceBumps, yearKeysFromDates } from "@/server/cache/reportCache";
-import { FieldValue, type Firestore, type Transaction, type WriteBatch } from "@/server/firebase/firestore";
+import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 import { HOLIDAY_INDEX_COLLECTION, holidayIndexYearIdOfDate } from "@/domain/shared/holidayIndex";
 import { isValidDateString } from "@/domain/schedule/scheduleMutation";
 import type { Holiday } from "@/types";
@@ -128,7 +128,7 @@ export async function PUT(request: NextRequest) {
  * 읽는 `rebuildDerivedDocs`만 찍고, 읽는 쪽은 표시가 없으면 원본으로 폴백한다.
  */
 function queueHolidayIndexUpdates(
-  writer: Transaction | WriteBatch,
+  writer: MergeSetWriter,
   db: Firestore,
   entries: Array<{ date: string; name: string | null }>,
   now: string,
@@ -141,7 +141,7 @@ function queueHolidayIndexUpdates(
     byYear.set(year, dates);
   }
   for (const [year, dates] of byYear) {
-    (writer as WriteBatch).set(
+    writer.set(
       db.collection(HOLIDAY_INDEX_COLLECTION).doc(year),
       { dates, updatedAt: now },
       { merge: true },

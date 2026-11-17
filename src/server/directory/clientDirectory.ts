@@ -7,7 +7,7 @@
 //
 // ⚠️ 여기서 `complete` 표시를 쓰면 안 된다 — merge는 문서가 없으면 만들기 때문에,
 // 표시까지 찍으면 "한 명만 담긴 조각"이 전체로 위장된다. 표시는 전체 재작성만 찍는다.
-import { FieldValue, type Firestore, type Transaction, type WriteBatch } from "@/server/firebase/firestore";
+import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 import { directoryEntryMergePayload } from "@/server/directory/entryMerge";
 import {
   CLIENT_DIRECTORY_DOC_ID,
@@ -24,14 +24,14 @@ import { DIRECTORIES_COLLECTION } from "@/domain/access/workerDirectory";
  * 비운 선택 필드(팀)를 명시적으로 지우지 않으면 요약에 옛 값이 남는다.
  */
 export function queueClientDirectoryUpdate(
-  writer: Transaction | WriteBatch,
+  writer: MergeSetWriter,
   db: Firestore,
   clientId: string,
   client: Parameters<typeof clientDirectoryEntryOf>[0],
   now: string,
 ): void {
   const entry = clientDirectoryEntryOf(client);
-  (writer as WriteBatch).set(
+  writer.set(
     db.collection(DIRECTORIES_COLLECTION).doc(CLIENT_DIRECTORY_DOC_ID),
     {
       entries: {

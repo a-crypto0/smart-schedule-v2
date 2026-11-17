@@ -6,7 +6,7 @@
 // 버전이 그대로면(=해당 월/연 소스가 안 바뀜) 재계산 없이 캐시를 돌려준다 → 연말 다개월
 // 조회·다수 admin 동시 조회의 읽기를 대폭 줄인다. 시급 적용/CSV는 그대로 클라이언트에서 한다.
 // 현황 이월용 월별 사용량 캐시는 `monthlyUsageCache.ts`에 있다(바뀐 대상자만 다시 계산한다).
-import { FieldValue, type Firestore, type Transaction, type WriteBatch } from "@/server/firebase/firestore";
+import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
 import { summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
 import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
@@ -98,7 +98,7 @@ export function clientMonthSourceKeys(
 
 /** 원본 쓰기와 같은 transaction/batch에 소스 버전 증가를 포함한다. */
 export function queueReportSourceBumps(
-  writer: Transaction | WriteBatch,
+  writer: MergeSetWriter,
   db: Firestore,
   kind: ReportSourceKind,
   keys: Iterable<string>,
@@ -107,7 +107,7 @@ export function queueReportSourceBumps(
   const unique = [...new Set(keys)].filter((key) => key.length > 0);
   if (unique.length === 0) return;
   for (const key of unique) {
-    (writer as WriteBatch).set(
+    writer.set(
       db.collection(REPORT_SOURCES).doc(sourceDocId(kind, key)),
       { version: FieldValue.increment(1), updatedAt: now },
       { merge: true },
