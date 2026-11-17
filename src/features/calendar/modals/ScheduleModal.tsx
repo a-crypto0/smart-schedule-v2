@@ -5,14 +5,9 @@ import { Modal } from "@/components/ui/Modal";
 import { SERVICES } from "@/constants";
 import { createLiveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
-import {
-  applyTypeADayBonusContext,
-  calcWork,
-  getDailyLimitHours,
-  isDailyLimitHard,
-  isTypeABonusService,
-  matchesDailyLimitScope,
-} from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { applyTypeADayBonusContext } from "@/domain/schedule/typeABonusAllocation";
+import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
 import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { getSeniorSessionLimit } from "@/domain/client/clientLimits";
 import { suggestWorkers, type WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
@@ -25,7 +20,7 @@ import { describeOperationError } from "@/utils/operationError";
 import { hasScheduleFieldErrors, validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { findPairSupportPartners, planPairSupportSave } from "@/domain/schedule/pairSupport";
-import { allowsPairSupport } from "@/domain/service/serviceRegistry";
+import { allowsPairSupport, getDailyLimitHours, isDailyLimitHard, isTypeABonusService } from "@/domain/service/serviceRegistry";
 import toast from "react-hot-toast";
 import type { Schedule, ScheduleModalState, ScheduleWriteInput, Client, Worker } from "@/types";
 import {

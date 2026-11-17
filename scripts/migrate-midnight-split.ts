@@ -5,7 +5,7 @@
  * 대상자 문서의 `splitBonusAtMidnight` 설정을 근무 문서로 내려쓰고(denormalize),
  * 그 설정이 바뀐 만큼 가산 일 4h 캡을 다시 배분해 `bonusHours`를 맞춘다.
  *
- * 계산은 **전부 `@/domain/schedule/workCalculation`을 그대로 쓴다.** 예전에는 이 파일이
+ * 계산은 **전부 도메인 함수를 그대로 쓴다**(`@/domain/schedule/typeABonusAllocation`의 가산 캡 배분). 예전에는 이 파일이
  * `.js`라 TS를 import할 수 없어 계산식 미러(98줄)를 들고 있었다. 그 미러는 한때 30분
  * 반올림이 빠져 원본과 어긋나 있었고, 2026-08-09에 손으로 맞춰야 했다 — tsx 러너를
  * 도입하면서 미러 자체를 지웠다.
@@ -25,7 +25,7 @@
  *   npm run migrate:midnight-split                # 실제 변환 수행
  */
 import { FieldValue, type DocumentReference } from "firebase-admin/firestore";
-import { allocateTypeADayBonusMinutes, allocatedOrUncappedTypeABonusMinutes } from "@/domain/schedule/workCalculation";
+import { allocateTypeADayBonusMinutes, allocatedOrUncappedTypeABonusMinutes } from "@/domain/schedule/typeABonusAllocation";
 import { getMigrationDb } from "./lib/firebaseAdmin";
 import {
   bumpScheduleCacheSources,

@@ -17,8 +17,10 @@
 | 파일 | 담당 |
 | --- | --- |
 | `timeMath.ts` | 시간 산수 단일 출처 — 파싱·겹침·야간대·자정 분할. 급여(`domain/payroll`)와 공유한다 |
-| `workCalculation.ts` | 실근무·가산 계산. `HALF_HOUR_ROUNDING_SERVICES`(활동지원·자부담)는 **저장값 산출**에 쓰인다 |
-| `typeABonusAllocation.ts` | 가산 일 4h 캡의 (근무자\|날짜) 그룹 키·형제 재배분 차이 |
+| `workCalculation.ts` | 계산 핵심 — 휴게 공제·세그먼트 가산(바우처형·근로기준법)·근무 1건 `calcWork`. 30분 격자(능력표 `usesHalfHourRounding` — 활동지원·자부담)는 **저장값 산출**에 쓰인다 |
+| `typeABonusAllocation.ts` | 가산 일 4h 캡 공유 배분(`allocateTypeADayBonusMinutes`·근무 창 미리보기 `applyTypeADayBonusContext`)과 저장·삭제 트랜잭션의 (근무자\|날짜) 그룹 키·형제 조회 범위·재배분 차이 — 같은 그룹 키 하나를 쓴다 |
+| `dailyLimit.ts` / `dailyLimitWarning.ts` | 일일 한도 합산 축(`matchesDailyLimitScope` — 방문형은 근무자, 기관형은 대상자) / 일괄 경로의 소프트 한도 경고. 한도 시간·하드 여부는 서비스 능력표 |
+| `workHoursDisplay.ts` | 달력 카드 표시 자릿수(`getCalendarDisplayHours` — 30분 격자 서비스는 격자, 그 외 1자리)·계산 라벨 |
 | `seniorSessions.ts` | 시니어 회차 집계(시간이 아니라 회차 축) |
 | `scheduleMutation.ts` | 브라우저·서버 공용 상한 값(배치 150건·기간 45일·트랜잭션 쓰기 480)과 날짜·시각 형식·시간 방향 검사. 상한 **검사**·락 id·레이트리밋·오류 상태는 서버 전용이라 `server/`에 있다(아래) |
 | `careCoachLimit.ts` | 돌봄코치 연간 한도 정본 — 기본 240h·귀속 연도·누계·저장 판정(서버·근무 창·끌기 복사·지난달 복사가 같은 `findCareCoachAnnualOverflow`/`careCoachAnnualOverflowInYear`) |
@@ -33,7 +35,8 @@
 `server/schedules/scheduleRequestGuards.ts`, 레이트리밋 창은 `server/security/rateLimit.ts`, 오류 코드 → HTTP 상태는
 `server/http/scheduleMutationErrorStatus.ts`다(B1-004 — 서버만 쓰는 판정을 domain에서 옮겼다).
 
-주요 회귀 테스트: `timeMath.test.ts`, `workCalculation.test.ts`, `typeADayBonusCap.test.ts`,
+주요 회귀 테스트: `timeMath.test.ts`, `workCalculation.test.ts`, `workCalculationGolden.test.ts`(분리 전후 같은 결과 지문), `typeADayBonusCap.test.ts`,
+`typeABonusAllocation.test.ts`, `dailyLimit.test.ts`, `workHoursDisplay.test.ts`,
 `scheduleValidation.test.ts`, `scheduleFormValidation.test.ts`, `scheduleMutation.test.ts`, `careCoachLimit.test.ts`,
 `server/schedules/{scheduleRequestGuards,scheduleTransaction,scheduleMutationGolden}.test.ts`,
 `monthlyAttribution.test.ts`, `workerMonthStats.test.ts`, `tests/integration/schedules.route.test.ts`.

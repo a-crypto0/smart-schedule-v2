@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { calendarHref } from "@/features/calendar/calendarLaunch";
 import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
-import { getCalendarDisplayHours, roundHoursToOneDecimal } from "@/domain/schedule/workCalculation";
+import { getCalendarDisplayHours, roundHoursToOneDecimal } from "@/domain/schedule/workHoursDisplay";
 import { clientServiceNames } from "@/domain/client/assignedClientSummary";
 import type React from "react";
 import type { Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";

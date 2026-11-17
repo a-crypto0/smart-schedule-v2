@@ -18,7 +18,9 @@ import {
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
+import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import {
   buildAdjustmentChecker,

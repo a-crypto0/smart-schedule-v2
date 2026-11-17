@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
 import { buildClientNameMap, resolveClientName } from "@/domain/client/clientName";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
 import {
   checkSoftDailyLimit,
   describeSoftDailyLimitHits,

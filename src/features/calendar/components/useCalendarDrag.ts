@@ -9,7 +9,9 @@ import { createLiveScheduleEditorApi, type ScheduleEditorApi } from "@/services/
 import { saveTodo } from "@/services/todo.service";
 import { saveHouseCoachShift } from "@/services/house-coach.service";
 import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
+import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { AppUser, Schedule, Todo, HouseCoachShift, Client } from "@/types";

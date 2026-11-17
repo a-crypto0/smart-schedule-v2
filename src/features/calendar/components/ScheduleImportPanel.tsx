@@ -12,7 +12,8 @@ import {
 } from "@/domain/shared/csv/schedules";
 import { CSV_HOMONYM_HELP, type ParseError } from "@/domain/shared/csv/core";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
 import {
   checkSoftDailyLimit,
   describeSoftDailyLimitHits,

@@ -3,11 +3,9 @@
 // 서버 트랜잭션을 타지 않는 시나리오 편집이 실제 근무표와 같은 계산 결과를 갖도록,
 // calcWork(실근무)와 allocateTypeADayBonusMinutes(활동지원·자부담 가산 일 4h 캡 형제 배분)를
 // 그대로 재사용한다(달력 미리보기·현황·비교가 저장값과 일치).
-import {
-  allocateTypeADayBonusMinutes,
-  calcWork,
-  isTypeABonusService,
-} from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { allocateTypeADayBonusMinutes } from "@/domain/schedule/typeABonusAllocation";
+import { isTypeABonusService } from "@/domain/service/serviceRegistry";
 import type { ScenarioSchedule } from "@/types";
 
 /**

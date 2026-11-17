@@ -22,6 +22,7 @@ import {
   typeAReallocationSet,
   typeASiblingDates,
   TYPE_A_SIBLING_DATE_PADDING,
+  allocateTypeADayBonusMinutes,
 } from "@/domain/schedule/typeABonusAllocation";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
@@ -36,14 +37,9 @@ import {
   readScopedSchedules,
   releaseMutationLocks,
 } from "@/server/schedules/scheduleTransaction";
-import {
-  allocateTypeADayBonusMinutes,
-  calcWork,
-  getDailyLimitHours,
-  isDailyLimitHard,
-  isTypeABonusService,
-  matchesDailyLimitScope,
-} from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
+import { getDailyLimitHours, isDailyLimitHard, isTypeABonusService } from "@/domain/service/serviceRegistry";
 import {
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,

@@ -15,19 +15,23 @@ import {
   isTypeABonusService,
 } from "@/domain/service/serviceRegistry";
 import {
-  allocateTypeADayBonusMinutes,
-  allocatedOrUncappedTypeABonusMinutes,
-  applyTypeADayBonusContext,
   calcBreakMinutes,
   calcWork,
   getBonusMinutesByDate,
+  getStatutoryPremiumSegments,
+} from "@/domain/schedule/workCalculation";
+import {
+  allocateTypeADayBonusMinutes,
+  allocatedOrUncappedTypeABonusMinutes,
+  applyTypeADayBonusContext,
+  type TypeADayBonusSchedule,
+} from "@/domain/schedule/typeABonusAllocation";
+import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
+import {
   getCalendarDisplayBonusHours,
   getCalendarDisplayHours,
-  getStatutoryPremiumSegments,
-  matchesDailyLimitScope,
   roundHoursToOneDecimal,
-  type TypeADayBonusSchedule,
-} from "@/domain/schedule/workCalculation";
+} from "@/domain/schedule/workHoursDisplay";
 
 /** 시드 고정 난수(mulberry32) — 같은 시드면 같은 근무 목록이 나온다. */
 function seeded(seed: number): () => number {

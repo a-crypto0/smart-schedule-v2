@@ -2,7 +2,7 @@
 import { memo } from "react";
 import { SERVICE_ABBR } from "@/constants";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
-import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
+import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workHoursDisplay";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { PairSupportBadge, pairSupportTitle } from "@/features/calendar/components/cards/PairSupportBadge";

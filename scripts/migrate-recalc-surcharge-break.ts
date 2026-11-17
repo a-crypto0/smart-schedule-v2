@@ -2,7 +2,7 @@
 /*
  * 실근무·가산 시간 백필 마이그레이션 (30분 격자 · 공휴일 가산 반올림 · 휴게 공제 비례)
  *
- * 계산은 **전부 `@/domain/schedule/workCalculation`을 그대로 쓴다.** 예전에는 이 파일이
+ * 계산은 **전부 도메인 함수를 그대로 쓴다**(`@/domain/schedule/workCalculation`의 calcWork, `typeABonusAllocation`의 가산 캡 배분). 예전에는 이 파일이
  * `.js`라 TS를 import할 수 없어 계산식 미러(147줄)를 들고 있었고, 도메인이 바뀔 때마다
  * 손으로 맞춰야 했다. tsx 러너를 도입하면서 미러를 지웠다.
  *
@@ -24,12 +24,12 @@
  *   npm run migrate:recalc-surcharge-break                # 실제 변환 수행
  */
 import { FieldValue, type DocumentReference, type UpdateData } from "firebase-admin/firestore";
+import { calcWork } from "@/domain/schedule/workCalculation";
 import {
   allocateTypeADayBonusMinutes,
   allocatedOrUncappedTypeABonusMinutes,
-  calcWork,
-  isTypeABonusService,
-} from "@/domain/schedule/workCalculation";
+} from "@/domain/schedule/typeABonusAllocation";
+import { isTypeABonusService } from "@/domain/service/serviceRegistry";
 import { getMigrationDb } from "./lib/firebaseAdmin";
 import {
   bumpScheduleCacheSources,

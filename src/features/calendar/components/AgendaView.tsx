@@ -9,7 +9,7 @@ import { buildAgendaDays } from "@/features/calendar/components/helpers/agenda";
 import { findNextShift } from "@/domain/schedule/nextShift";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR } from "@/constants";
-import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
+import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workHoursDisplay";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { PairSupportBadge } from "@/features/calendar/components/cards/PairSupportBadge";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";

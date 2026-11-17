@@ -13,12 +13,9 @@ import {
   checkSoftDailyLimit,
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
-import {
-  calcWork,
-  getDailyLimitHours,
-  isDailyLimitHard,
-  matchesDailyLimitScope,
-} from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
+import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
 import type { Schedule, ScheduleWriteInput } from "@/types";
 
 /** 일괄 작성·수정이 채우는 근무 내용(대상자·서비스·인력·시간·메모) */

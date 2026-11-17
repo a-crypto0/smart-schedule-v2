@@ -3,20 +3,16 @@
 //
 // ⚠️ 여기서 쓰는 함수는 **근무 저장 경로가 쓰는 것과 같아야 한다**. 자동 배치가 자기만의
 // 판정을 들고 있으면 "제안은 됐는데 저장은 거부되는" 상태가 생기고, 그때 사회복지사는
-// 무엇이 맞는지 알 수 없다. 그래서 겹침은 overlap.ts, 시간·한도는 workCalculation.ts,
-// 배정은 voucherUsage.ts를 그대로 쓴다.
+// 무엇이 맞는지 알 수 없다. 그래서 겹침은 overlap.ts, 시간은 workCalculation.ts, 일일 한도 합산 축은
+// dailyLimit.ts, 배정은 voucherUsage.ts를 그대로 쓴다.
 //
 // 검사를 더할 때(매칭 제약 — 성별·자격, 이동 시간 같은 축)는 `checkCandidate`에 ①~⑦처럼 차례로 넣는다.
 // 처음 걸린 검사가 건너뛴 이유(`SkipReason`)가 되므로 순서가 곧 보고 우선순위다.
 
 import { checkClientOverlap, checkWorkerOverlap, toTimeSlot, type TimeSlot } from "@/domain/schedule/overlap";
-import {
-  calcWork,
-  getDailyLimitHours,
-  isDailyLimitHard,
-  matchesDailyLimitScope,
-  type WorkCalcResult,
-} from "@/domain/schedule/workCalculation";
+import { calcWork, type WorkCalcResult } from "@/domain/schedule/workCalculation";
+import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
+import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
 import {
   checkSoftDailyLimit,
   type SoftDailyLimitHit,

@@ -9,12 +9,8 @@
 //
 // 막지는 않는다. `bulkSchedulePlan.test.ts`가 "a warning, not a wall"로 고정하듯
 // 소프트 한도는 사회복지사가 보고 판단할 값이지 차단 조건이 아니다.
-import {
-  getDailyLimitHours,
-  isDailyLimitHard,
-  matchesDailyLimitScope,
-  type DailyLimitScopeInput,
-} from "@/domain/schedule/workCalculation";
+import { matchesDailyLimitScope, type DailyLimitScopeInput } from "@/domain/schedule/dailyLimit";
+import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 
 export interface SoftDailyLimitHit {

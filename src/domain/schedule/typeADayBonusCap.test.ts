@@ -1,15 +1,15 @@
 // src/domain/schedule/typeADayBonusCap.test.ts
-// 활동지원·자부담 가산 일 4h 캡의 그룹 배분 — workCalculation.test.ts에서 분리했다.
+// 활동지원·자부담 가산 일 4h 캡의 그룹 배분 — workCalculation.test.ts에서 분리했다(배분 코드는 typeABonusAllocation.ts).
 // calcWork(근무 1건 계산)와 달리 여러 근무를 (근무자|날짜) 그룹으로 묶어 한도를 나눈다.
 import { describe, expect, it } from "vitest";
+import { calcWork } from "@/domain/schedule/workCalculation";
 import {
   allocateTypeADayBonusMinutes,
   allocatedOrUncappedTypeABonusMinutes,
   applyTypeADayBonusContext,
-  calcWork,
-  isTypeABonusService,
   type TypeADayBonusSchedule,
-} from "@/domain/schedule/workCalculation";
+} from "@/domain/schedule/typeABonusAllocation";
+import { isTypeABonusService } from "@/domain/service/serviceRegistry";
 import { VACANT_WORKER_ID } from "@/domain/schedule/vacantWorker";
 
 describe("allocateTypeADayBonusMinutes", () => {

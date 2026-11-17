@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  calcBreakMinutes,
-  calcWork,
-  getCalendarDisplayBonusHours,
-  getCalendarDisplayHours,
-  matchesDailyLimitScope,
-} from "@/domain/schedule/workCalculation";
+import { calcBreakMinutes, calcWork } from "@/domain/schedule/workCalculation";
+import { getCalendarDisplayHours } from "@/domain/schedule/workHoursDisplay";
 
 describe("calcWork", () => {
   it("does not add bonus hours for day activity", () => {
@@ -294,37 +289,6 @@ describe("calcWork", () => {
     expect(getCalendarDisplayHours("데이케어", result.effectiveHours)).toBe(0.9);
   });
 
-  it("keeps daycare display at one decimal for other durations", () => {
-    expect(getCalendarDisplayHours("데이케어", 100 / 60)).toBe(1.7);
-    expect(getCalendarDisplayHours("데이케어", 8)).toBe(8);
-    // 활동지원의 30분 단위 반올림은 그대로 유지된다.
-    expect(getCalendarDisplayHours("활동지원", 55 / 60)).toBe(1);
-  });
-
-  it("rounds 자부담 on the same 30-minute grid as 활동지원", () => {
-    // 자부담은 calcWork 기준이 활동지원과 동일하므로 표시 규칙도 같아야 한다.
-    for (const hours of [55 / 60, 100 / 60, 3, 7.4]) {
-      expect(getCalendarDisplayHours("자부담", hours)).toBe(getCalendarDisplayHours("활동지원", hours));
-    }
-    expect(getCalendarDisplayHours("자부담", 55 / 60)).toBe(1);
-  });
-
-  it("never renders a raw float for services without a rounding rule", () => {
-    // 규칙이 없던 서비스가 원값을 그대로 흘려 0.9166666666666666h가 카드에 찍히던 회귀.
-    for (const service of ["시니어", "방문요양", "방문목욕", "주간활동", "돌봄코치", "일용근로"]) {
-      expect(getCalendarDisplayHours(service, 55 / 60)).toBe(0.9);
-      expect(getCalendarDisplayHours(service, 100 / 60)).toBe(1.7);
-      expect(getCalendarDisplayHours(service, 8)).toBe(8);
-    }
-  });
-
-  it("rounds bonus hours to one decimal regardless of service", () => {
-    // 가산은 파생 수치라 30분 격자를 따르지 않고 항상 1자리로 표시한다.
-    expect(getCalendarDisplayBonusHours(27.5 / 60)).toBe(0.5);
-    expect(getCalendarDisplayBonusHours(55 / 60)).toBe(0.9);
-    expect(getCalendarDisplayBonusHours(4)).toBe(4);
-  });
-
   it("rounds 자부담 stored time to the same 30-minute grid as 활동지원", () => {
     // 자부담은 활동지원과 계산식이 같으므로(휴게 공제 없음 + 가산 일 4h 캡 공유)
     // 청구 시간 격자도 같다. 예전에는 자부담만 55분처럼 격자를 벗어난 값이 저장됐다.
@@ -382,31 +346,5 @@ describe("calcBreakMinutes (돌봄코치·일용근로 휴게 공제 비례 확�
   it("does not deduct break time for non-break services", () => {
     expect(calcBreakMinutes(24 * 60, "활동지원")).toBe(0);
     expect(calcBreakMinutes(24 * 60, "자부담")).toBe(0);
-  });
-});
-
-
-describe("matchesDailyLimitScope", () => {
-  const base = { date: "2026-06-10", service: "활동지원", workerId: "worker-1", clientId: "client-1" };
-
-  it("방문형은 근무자 축으로 합산한다", () => {
-    expect(matchesDailyLimitScope(base, { ...base, clientId: "client-2" })).toBe(true);
-    expect(matchesDailyLimitScope(base, { ...base, workerId: "worker-2" })).toBe(false);
-  });
-
-  it("기관형(데이케어·주간활동)은 대상자 축으로 합산한다", () => {
-    // 같은 인력이 동시에 담당하는 다른 이용자의 시간은 더하지 않는다
-    const dayCare = { ...base, service: "데이케어" };
-    expect(matchesDailyLimitScope(dayCare, { ...dayCare, clientId: "client-2" })).toBe(false);
-    expect(matchesDailyLimitScope(dayCare, { ...dayCare, workerId: "worker-2" })).toBe(true);
-
-    const dayActivity = { ...base, service: "주간활동" };
-    expect(matchesDailyLimitScope(dayActivity, { ...dayActivity, clientId: "client-2" })).toBe(false);
-    expect(matchesDailyLimitScope(dayActivity, { ...dayActivity, workerId: "worker-2" })).toBe(true);
-  });
-
-  it("날짜·서비스가 다르면 어느 축이든 합산 대상이 아니다", () => {
-    expect(matchesDailyLimitScope(base, { ...base, date: "2026-06-11" })).toBe(false);
-    expect(matchesDailyLimitScope(base, { ...base, service: "자부담" })).toBe(false);
   });
 });

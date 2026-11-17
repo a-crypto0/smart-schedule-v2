@@ -3,7 +3,8 @@
 // 자부담은 활동지원과 동일 계산식(휴게 공제 없음 + 가산 일 4h 캡)을 따르며,
 // 가산 일 4h 캡은 같은 근무자·같은 날짜의 활동지원과 합산해 적용한다(활동지원 우선).
 import type { Schedule } from "@/types";
-import { allocateTypeADayBonusMinutes, calcWork } from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { allocateTypeADayBonusMinutes } from "@/domain/schedule/typeABonusAllocation";
 import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/domain/payroll/rateSheet";
 import { csvRow } from "@/domain/shared/csv/core";
 

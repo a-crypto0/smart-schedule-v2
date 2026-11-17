@@ -14,12 +14,9 @@
 //    근무자·하루 4시간 공유 캡으로 재배분하므로(allocateTypeADayBonusMinutes) 최종 저장값과
 //    조금 어긋날 수 있다. 서버에는 여전히 월 배정 하드 가드가 없다.
 import { checkClientOverlap, checkWorkerOverlap, toTimeSlot } from "@/domain/schedule/overlap";
-import {
-  calcWork,
-  getDailyLimitHours,
-  isDailyLimitHard,
-  matchesDailyLimitScope,
-} from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
+import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
 import {
   checkSoftDailyLimit,
   type SoftDailyLimitHit,

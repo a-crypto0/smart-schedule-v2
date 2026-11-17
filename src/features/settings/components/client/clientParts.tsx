@@ -8,7 +8,7 @@ import type { Client, AppUser } from "@/types";
 
 /**
  * 시간 수 → "8"·"7.5"(정수는 그대로, 소수는 1자리 — 단위 없음, 부르는 쪽이 h·회를 붙인다).
- * 분을 "Nh"로 바꾸는 계산 라벨(workCalculation의 fmtMinutesAsHours)과 다르다 — 예전에는 둘 다 이름이 fmtH였다(B2-004).
+ * 분을 "Nh"로 바꾸는 계산 라벨(`domain/schedule/workHoursDisplay`의 fmtMinutesAsHours)과 다르다 — 예전에는 둘 다 이름이 fmtH였다(B2-004).
  */
 export const fmtHoursNumber = (n: number) => (n % 1 === 0 ? String(n) : n.toFixed(1));
 
