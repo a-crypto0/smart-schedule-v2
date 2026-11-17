@@ -50,7 +50,7 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { getScheduleMutationErrorStatus, normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
-import { parseIdArray } from "@/server/http/requestParams";
+import { assertUniqueIds, parseIdArray } from "@/server/http/requestParams";
 
 // 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
 type ScheduleInput = ScheduleWriteInput;
@@ -82,7 +82,10 @@ export async function POST(request: NextRequest) {
     assertScheduleBatchSize(values.length);
     const items: ScheduleInput[] = values.map((value: unknown) => validateScheduleInput(value));
     assertScheduleBatchDateSpan(items);
-    const mutatingIds = new Set(items.flatMap((item) => item.id ? [item.id] : []));
+    // 같은 근무를 한 요청에서 두 번 고치면 마지막 항목이 말없이 이기고 수정 감사가 2건 남는다 — 삭제와 같은 코드로 거부한다(A3-042).
+    const updateIds = items.flatMap((item) => item.id ? [item.id] : []);
+    assertUniqueIds(updateIds, "invalid-schedule-ids");
+    const mutatingIds = new Set(updateIds);
     const db = getAdminDb();
     const now = new Date().toISOString();
     await consumeMutationRateLimit(db, editor.uid, now);
@@ -390,8 +393,10 @@ export async function DELETE(request: NextRequest) {
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
-    // id 모양은 공용 파서, 크기(1~150건)는 근무 배치 상한 — 잘못된 id를 배치 크기 오류로 알리던 것을 나눴다(A3-042).
+    // id 모양·중복은 공용 파서, 크기(1~150건)는 근무 배치 상한 — 잘못된 id를 배치 크기 오류로 알리던 것을 나눴다(A3-042).
+    // 같은 id가 두 번이면 한 문서에 삭제 감사가 2건 남고 쓰기 수를 두 번 센다 — 거부한다.
     const ids = parseIdArray(body.ids, "invalid-schedule-ids", isValidFirestoreDocumentId);
+    assertUniqueIds(ids, "invalid-schedule-ids");
     assertScheduleBatchSize(ids.length);
 
     const db = getAdminDb();

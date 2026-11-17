@@ -508,6 +508,34 @@ describe("DELETE 입구 — 오류 코드", () => {
   });
 });
 
+describe("같은 id 두 번 — 400 invalid-schedule-ids (A3-042)", () => {
+  // 예전에는 둘 다 200이었다: 삭제는 한 문서에 schedule.delete 감사가 2건 남고 쓰기 수를 두 번 셌으며,
+  // 저장은 schedule.update 감사 2건에 마지막 항목이 말없이 이겼다. 화면은 같은 id를 두 번 보내지 않는다.
+  const base = { date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", note: "" };
+
+  it("삭제 — 아무것도 지우지 않고 감사도 남기지 않는다", async () => {
+    await post([{ ...base, startTime: "09:00", endTime: "10:00" }]);
+    const [row] = await listSchedules();
+
+    expect(await del([row.id, row.id])).toEqual({ status: 400, body: { error: "invalid-schedule-ids" } });
+    expect(await listSchedules()).toHaveLength(1);
+    expect(await countAudit("schedule.delete")).toBe(0);
+  });
+
+  it("저장 — 같은 근무를 두 번 고치는 요청은 아무것도 바꾸지 않는다", async () => {
+    await post([{ ...base, startTime: "09:00", endTime: "10:00" }]);
+    const [row] = await listSchedules();
+
+    const r = await post([
+      { ...base, id: row.id, startTime: "11:00", endTime: "12:00" },
+      { ...base, id: row.id, startTime: "13:00", endTime: "14:00" },
+    ]);
+    expect(r).toEqual({ status: 400, body: { error: "invalid-schedule-ids" } });
+    expect((await listSchedules())[0]).toMatchObject({ startTime: "09:00", endTime: "10:00" });
+    expect(await countAudit("schedule.update")).toBe(0);
+  });
+});
+
 /**
  * 요청 하나가 근무 트랜잭션에서 실제로 낸 쓰기(set·update·delete·create) 수.
  * 레이트리밋 버킷은 앞선 별도 트랜잭션이라 뺀다. 테스트는 한 번에 한 요청이라 재시도가 없다.

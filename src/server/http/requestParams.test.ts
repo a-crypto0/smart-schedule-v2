@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import {
+  assertUniqueIds,
   parseIdArray,
   parseIdBatch,
   parseIdList,
@@ -82,5 +83,13 @@ describe("parseIdArray — 크기는 경로마다 따로 본다", () => {
     for (const value of [["a", 1], ["a/b"], [null]]) {
       expect(() => parseIdArray(value, "invalid-x-ids", valid)).toThrow("invalid-x-ids");
     }
+  });
+});
+
+describe("assertUniqueIds — 같은 id 두 번은 그 경로의 코드(A3-042)", () => {
+  it("중복이 없으면 통과(빈 목록 포함), 하나라도 겹치면 거부", () => {
+    expect(() => assertUniqueIds([], "invalid-x-ids")).not.toThrow();
+    expect(() => assertUniqueIds(["a", "b"], "invalid-x-ids")).not.toThrow();
+    expect(() => assertUniqueIds(["a", "b", "a"], "invalid-x-ids")).toThrow("invalid-x-ids");
   });
 });

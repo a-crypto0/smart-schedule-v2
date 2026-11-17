@@ -19,7 +19,7 @@ import {
 import { assertCoachWeeklyHourLimit } from "@/domain/coach/coachAutoRoster";
 import type { HouseCoachShift } from "@/types";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
-import { parseIdArray, parseIdBatch } from "@/server/http/requestParams";
+import { assertUniqueIds, parseIdArray, parseIdBatch } from "@/server/http/requestParams";
 import { acquireMutationLocks, collectDateLockIds, releaseMutationLocks } from "@/server/schedules/scheduleTransaction";
 
 function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): HouseCoachShift {
@@ -31,7 +31,7 @@ function readDeleteIds(value: unknown): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("invalid-house-coach-shift-batch");
   const ids = parseIdArray(value, "invalid-house-coach-shift-batch", isValidFirestoreDocumentId);
-  if (new Set(ids).size !== ids.length) throw new Error("invalid-house-coach-shift-batch");
+  assertUniqueIds(ids, "invalid-house-coach-shift-batch");
   return ids;
 }
 
