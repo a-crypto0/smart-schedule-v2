@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { AUTH_ICONS, AuthFormError, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
+import { AUTH_ICONS, AuthField, AuthFormError, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
 import { requestSignup } from "@/services/signup.service";
 import { LOGIN_ID_PATTERN, PASSWORD_MIN_LENGTH } from "@/domain/access/signup";
 
@@ -106,8 +106,7 @@ export function SignupPage() {
     >
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
         <AuthFormError message={errors.form} />
-        <div>
-          <label htmlFor={`${id}-name`} className="form-label">이름</label>
+        <AuthField inputId={`${id}-name`} label="이름" error={errors.name}>
           <input
             id={`${id}-name`}
             type="text"
@@ -118,10 +117,8 @@ export function SignupPage() {
             aria-invalid={errors.name ? "true" : undefined}
             autoFocus
           />
-          {errors.name && <p className="form-error">{errors.name}</p>}
-        </div>
-        <div>
-          <label htmlFor={`${id}-loginId`} className="form-label">아이디</label>
+        </AuthField>
+        <AuthField inputId={`${id}-loginId`} label="아이디" error={errors.loginId}>
           <input
             id={`${id}-loginId`}
             type="text"
@@ -133,10 +130,8 @@ export function SignupPage() {
             autoComplete="username"
             aria-invalid={errors.loginId ? "true" : undefined}
           />
-          {errors.loginId && <p className="form-error">{errors.loginId}</p>}
-        </div>
-        <div>
-          <label htmlFor={`${id}-password`} className="form-label">비밀번호</label>
+        </AuthField>
+        <AuthField inputId={`${id}-password`} label="비밀번호" error={errors.password}>
           <PasswordInput
             id={`${id}-password`}
             value={password}
@@ -144,10 +139,8 @@ export function SignupPage() {
             placeholder={`${PASSWORD_MIN_LENGTH}자 이상`}
             aria-invalid={errors.password ? "true" : undefined}
           />
-          {errors.password && <p className="form-error">{errors.password}</p>}
-        </div>
-        <div>
-          <label htmlFor={`${id}-passwordConfirm`} className="form-label">비밀번호 확인</label>
+        </AuthField>
+        <AuthField inputId={`${id}-passwordConfirm`} label="비밀번호 확인" error={errors.passwordConfirm}>
           <PasswordInput
             id={`${id}-passwordConfirm`}
             value={passwordConfirm}
@@ -155,8 +148,7 @@ export function SignupPage() {
             placeholder="비밀번호를 다시 입력하세요"
             aria-invalid={errors.passwordConfirm ? "true" : undefined}
           />
-          {errors.passwordConfirm && <p className="form-error">{errors.passwordConfirm}</p>}
-        </div>
+        </AuthField>
         <p className="text-xs text-muted-foreground">
           역할은 관리자가 가입을 승인하면서 지정합니다.
         </p>

@@ -56,6 +56,17 @@ export function AuthShell({
   );
 }
 
+/** 라벨 + 입력 + 칸 아래 오류 한 칸. 입력은 children으로 받는다(텍스트·비밀번호). */
+export function AuthField({ inputId, label, error, children }: { inputId: string; label: string; error?: string; children: ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={inputId} className="form-label">{label}</label>
+      {children}
+      {error && <p className="form-error">{error}</p>}
+    </div>
+  );
+}
+
 /** 폼 맨 위의 오류 띠(서버 거부·로그인 실패). */
 export function AuthFormError({ message }: { message?: string }) {
   if (!message) return null;

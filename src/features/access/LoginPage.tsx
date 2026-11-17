@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthProfileLoadError, useAuth } from "@/lib/auth-context";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { AUTH_ICONS, AuthFormError, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
+import { AUTH_ICONS, AuthField, AuthFormError, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
 
 interface FieldErrors {
   loginId?: string;
@@ -78,8 +78,7 @@ export function LoginPage() {
     >
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
         <AuthFormError message={errors.form} />
-        <div>
-          <label htmlFor={`${id}-loginId`} className="form-label">아이디</label>
+        <AuthField inputId={`${id}-loginId`} label="아이디" error={errors.loginId}>
           <input
             id={`${id}-loginId`}
             type="text"
@@ -90,10 +89,8 @@ export function LoginPage() {
             aria-invalid={errors.loginId ? "true" : undefined}
             autoFocus
           />
-          {errors.loginId && <p className="form-error">{errors.loginId}</p>}
-        </div>
-        <div>
-          <label htmlFor={`${id}-password`} className="form-label">비밀번호</label>
+        </AuthField>
+        <AuthField inputId={`${id}-password`} label="비밀번호" error={errors.password}>
           <PasswordInput
             id={`${id}-password`}
             value={password}
@@ -101,8 +98,7 @@ export function LoginPage() {
             placeholder="비밀번호를 입력하세요"
             aria-invalid={errors.password ? "true" : undefined}
           />
-          {errors.password && <p className="form-error">{errors.password}</p>}
-        </div>
+        </AuthField>
         <AuthSubmitButton busy={loading} label="로그인" busyLabel="로그인 중..." />
       </form>
     </AuthShell>

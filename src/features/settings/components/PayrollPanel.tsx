@@ -1,9 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { RateControlBar } from "@/features/settings/components/RateControlBar";
-import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
-import { MonthNav } from "@/features/settings/components/MonthNav";
-import { ReportLoadError, ReportRefreshButton } from "@/features/settings/components/ReportStatus";
+import { MonthlyReportHeader } from "@/features/settings/components/ReportStatus";
 import { useMonthlyRateSheet } from "@/features/settings/components/useMonthlyRateSheet";
 import { useMonthlyReport } from "@/features/settings/hooks/useMonthlyReport";
 import { fetchPayrollSummary } from "@/services/report.service";
@@ -29,7 +27,7 @@ const EMPTY_PAYROLL_SUMMARY: PayrollSummary = summarizePayroll({
 export function PayrollPanel() {
   // 월 요약은 서버 캐시(/api/reports/payroll)에서 가져온다 — 월 전체 schedules 직접 구독 제거.
   const report = useMonthlyReport(fetchPayrollSummary, "급여");
-  const { year, month, moveMonth, loading, error } = report;
+  const { year, month, loading } = report;
   // 화면 달 요약이 없으면(달 이동 중·실패) 빈 요약으로 계산만 하고 숫자는 "—"로 둔다(A6-002).
   const shown = report.summary !== null;
   const summary = report.summary ?? EMPTY_PAYROLL_SUMMARY;
@@ -72,18 +70,12 @@ export function PayrollPanel() {
 
   return (
     <div className="space-y-6">
-      <SettingsPanelHeader
+      <MonthlyReportHeader
         title="급여명세서"
         description="돌봄코치, 일용근로, 주거코치 근무의 환산 시간을 집계하고 시급으로 월급을 계산합니다"
-        actions={
-          <>
-            <ReportRefreshButton loading={loading} onRefresh={report.refresh} />
-            <MonthNav year={year} month={month} onMove={moveMonth} />
-          </>
-        }
+        subject="급여"
+        report={report}
       />
-
-      {error && <ReportLoadError subject="급여" error={error} loading={loading} onRetry={report.refresh} />}
 
       <RateControlBar
         defaultRate={rateSheet.defaultRate}

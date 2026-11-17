@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { changeOwnPassword } from "@/services/account.service";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
+import { AuthField, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/domain/access/signup";
 import { RECENT_LOGIN_REQUIRED_MESSAGE } from "@/domain/access/recentLogin";
 import toast from "react-hot-toast";
@@ -116,8 +116,7 @@ export function ChangePasswordPage() {
         </div>
       )}
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-        <div>
-          <label htmlFor={`${id}-new`} className="form-label">새 비밀번호</label>
+        <AuthField inputId={`${id}-new`} label="새 비밀번호" error={errors.newPassword}>
           <PasswordInput
             id={`${id}-new`}
             value={newPassword}
@@ -126,10 +125,8 @@ export function ChangePasswordPage() {
             aria-invalid={errors.newPassword ? "true" : undefined}
             autoFocus
           />
-          {errors.newPassword && <p className="form-error">{errors.newPassword}</p>}
-        </div>
-        <div>
-          <label htmlFor={`${id}-confirm`} className="form-label">새 비밀번호 확인</label>
+        </AuthField>
+        <AuthField inputId={`${id}-confirm`} label="새 비밀번호 확인" error={errors.confirm}>
           <PasswordInput
             id={`${id}-confirm`}
             value={confirm}
@@ -137,8 +134,7 @@ export function ChangePasswordPage() {
             placeholder="새 비밀번호 다시 입력"
             aria-invalid={errors.confirm ? "true" : undefined}
           />
-          {errors.confirm && <p className="form-error">{errors.confirm}</p>}
-        </div>
+        </AuthField>
         <AuthSubmitButton busy={saving} label="비밀번호 변경하고 시작하기" busyLabel="변경 중..." />
       </form>
     </AuthShell>

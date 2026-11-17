@@ -1,11 +1,53 @@
 // src/features/settings/components/ReportStatus.tsx
-// 월 집계 화면(급여·자부담 명세서)의 새로고침 단추와 불러오기 실패 띠 — 두 화면이 같은 틀을 복사해 두던 것(A6-074).
-// 상태(불러오는 중·오류·다시 묻기)는 useMonthlyReport가 정하고, 여기는 그리기만 한다.
+// 월 집계 화면(급여·자부담 명세서)의 머리줄(제목·새로고침·달 이동)과 불러오기 실패 띠 — 두 화면이 같은 틀을 복사해 두던 것(A6-074).
+// 상태(불러오는 중·오류·다시 묻기·달 이동)는 useMonthlyReport가 정하고, 여기는 그리기만 한다.
 "use client";
 import { Button } from "@/components/ui/Button";
+import { MonthNav } from "@/features/settings/components/MonthNav";
+import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
+
+/** useMonthlyReport 결과 중 머리줄·실패 띠가 쓰는 부분. */
+interface ReportHeaderState {
+  year: number;
+  month: number;
+  moveMonth: (delta: number) => void;
+  loading: boolean;
+  error: string | null;
+  refresh: () => void;
+}
+
+/** 제목·설명 + 새로고침·달 이동, 그 아래 불러오기 실패 띠. */
+export function MonthlyReportHeader({
+  title,
+  description,
+  subject,
+  report,
+}: {
+  title: string;
+  description: string;
+  /** 실패 띠의 "{subject} 데이터" — "급여" · "자부담" */
+  subject: string;
+  report: ReportHeaderState;
+}) {
+  return (
+    <>
+      <SettingsPanelHeader
+        title={title}
+        description={description}
+        actions={
+          <>
+            <ReportRefreshButton loading={report.loading} onRefresh={report.refresh} />
+            <MonthNav year={report.year} month={report.month} onMove={report.moveMonth} />
+          </>
+        }
+      />
+      {report.error && <ReportLoadError subject={subject} error={report.error} loading={report.loading} onRetry={report.refresh} />}
+    </>
+  );
+}
 
 /** 머리줄 새로고침 — 불러오는 동안 막히고 아이콘이 돈다. */
-export function ReportRefreshButton({ loading, onRefresh }: { loading: boolean; onRefresh: () => void }) {
+function ReportRefreshButton({ loading, onRefresh }: { loading: boolean; onRefresh: () => void }) {
   return (
     <Button
       type="button"
@@ -24,7 +66,7 @@ export function ReportRefreshButton({ loading, onRefresh }: { loading: boolean; 
 }
 
 /** 불러오기 실패 띠 — "{subject} 데이터를 불러오지 못했습니다" + 오류 문구 + 다시 시도. */
-export function ReportLoadError({
+function ReportLoadError({
   subject,
   error,
   loading,

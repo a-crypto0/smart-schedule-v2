@@ -1,9 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { RateControlBar } from "@/features/settings/components/RateControlBar";
-import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
-import { MonthNav } from "@/features/settings/components/MonthNav";
-import { ReportLoadError, ReportRefreshButton } from "@/features/settings/components/ReportStatus";
+import { MonthlyReportHeader } from "@/features/settings/components/ReportStatus";
 import { useMonthlyRateSheet } from "@/features/settings/components/useMonthlyRateSheet";
 import { useMonthlyReport } from "@/features/settings/hooks/useMonthlyReport";
 import { fetchSelfPaySummary } from "@/services/report.service";
@@ -19,7 +17,7 @@ const EMPTY_SELF_PAY_SUMMARY: SelfPaySummary = summarizeSelfPay({
 export function SelfPayPanel() {
   // 월 요약은 서버 캐시(/api/reports/self-pay)에서 가져온다 — 월 전체 schedules 직접 구독 제거.
   const report = useMonthlyReport(fetchSelfPaySummary, "자부담");
-  const { year, month, moveMonth, loading, error } = report;
+  const { year, month, loading } = report;
   // 화면 달 요약이 없으면(달 이동 중·실패) 빈 요약으로 계산만 하고 숫자는 "—"로 둔다(A6-002).
   const shown = report.summary !== null;
   const summary = report.summary ?? EMPTY_SELF_PAY_SUMMARY;
@@ -53,18 +51,12 @@ export function SelfPayPanel() {
 
   return (
     <div className="space-y-6">
-      <SettingsPanelHeader
+      <MonthlyReportHeader
         title="자부담 명세서"
         description="대상자별 자부담 근무 시간을 집계하고 시급(단가)으로 월 비용을 계산합니다"
-        actions={
-          <>
-            <ReportRefreshButton loading={loading} onRefresh={report.refresh} />
-            <MonthNav year={year} month={month} onMove={moveMonth} />
-          </>
-        }
+        subject="자부담"
+        report={report}
       />
-
-      {error && <ReportLoadError subject="자부담" error={error} loading={loading} onRetry={report.refresh} />}
 
       <RateControlBar
         defaultRate={rateSheet.defaultRate}
