@@ -2,6 +2,7 @@
 // src/features/calendar/components/useScenarioActions.test.tsx
 // 시나리오 반영은 지금 보는 달의 실제 근무와 비교한다. 열린 시나리오가 다른 달 것이면
 // 그 달 근무 전부가 삭제 후보가 되므로(확인 체크 한 번이면 통과) 반영 자체를 막는다.
+// 복제 원본은 화면 필터의 대상자 축만 본다(인력·바우처 축을 걸면 반영이 숨긴 근무를 지운다).
 import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser, Schedule, ScenarioSchedule, ScheduleScenario } from "@/types";
@@ -77,6 +78,24 @@ beforeEach(() => {
   mocks.saveSchedulesBatch.mockClear();
   mocks.deleteSchedulesBatch.mockClear();
   mocks.toastError.mockClear();
+});
+
+describe("useScenarioActions — 시나리오 복제 원본", () => {
+  // 반영(promote)은 선택 대상자의 월 전체를 대체하므로, 복제도 그 전체를 담아야 한다. 화면 필터의
+  // 지원인력·바우처 축(matchesCalendarFilter)을 여기에 걸면 화면에서 숨긴 근무가 스냅샷에서 빠지고,
+  // 반영 때 "시나리오에 없는 근무"로 지워진다 — 이 훅이 그 두 축을 받지 않는 것은 의도된 예외다.
+  it("선택 대상자의 이번 달 근무를 지원인력·바우처와 무관하게 전부 담는다", () => {
+    const schedules: Schedule[] = [
+      row("aug-w1", "2026-08-03"),
+      { ...row("aug-w2", "2026-08-04"), workerId: "w2", workerName: "다른 인력" },
+      { ...row("aug-self", "2026-08-05"), service: "자부담" },
+      { ...row("aug-other-client", "2026-08-06"), clientId: "c2" },
+      row("sep-w1", "2026-09-01"),
+    ];
+    const captured = renderActions(editor(2026, 8), "2026-08-", schedules);
+
+    expect(captured.current!.scenarioSourceSchedules.map((s) => s.id)).toEqual(["aug-w1", "aug-w2", "aug-self"]);
+  });
 });
 
 describe("useScenarioActions — 시나리오의 달과 보는 달", () => {
