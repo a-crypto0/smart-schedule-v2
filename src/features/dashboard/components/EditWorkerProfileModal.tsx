@@ -3,6 +3,7 @@ import { useState } from "react";
 import { updateAccount, resetAccountPassword } from "@/services/account.service";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { ChipListInput } from "@/components/ui/ChipListInput";
 import toast from "react-hot-toast";
 import type { Worker } from "@/types";
 
@@ -20,20 +21,11 @@ export function EditWorkerProfileModal({
   onClose: () => void;
 }) {
   const [organizations, setOrganizations] = useState<string[]>(worker.organizations ?? []);
-  const [orgInput, setOrgInput] = useState("");
   const [memo, setMemo] = useState(worker.memo ?? "");
   const [saving, setSaving] = useState(false);
   const [deletingMemo, setDeletingMemo] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [tempPassword, setTempPassword] = useState<string | null>(null);
-
-  const addOrg = (raw: string) => {
-    const value = raw.trim();
-    if (!value) return;
-    setOrganizations((prev) => (prev.includes(value) ? prev : [...prev, value]));
-    setOrgInput("");
-  };
-  const removeOrg = (value: string) => setOrganizations((prev) => prev.filter((o) => o !== value));
 
   const handleSave = async () => {
     setSaving(true);
@@ -91,34 +83,15 @@ export function EditWorkerProfileModal({
       <div className="space-y-4">
         <p className="text-xs text-muted-foreground">이름·역할·담당 대상자는 관리자만 변경할 수 있습니다.</p>
 
-        <div>
-          <p className="text-xs font-medium text-muted-foreground mb-1.5">소속(제공기관)</p>
-          {organizations.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {organizations.map((org) => (
-                <span key={org} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-secondary text-foreground border border-border">
-                  {org}
-                  <button type="button" onClick={() => removeOrg(org)} aria-label={`${org} 삭제`} className="text-muted-foreground hover:text-red-600 leading-none">×</button>
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="flex gap-2">
-            <input
-              value={orgInput}
-              onChange={(e) => setOrgInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOrg(orgInput); } }}
-              list="worker-profile-org-suggestions"
-              placeholder="기관명 입력 후 Enter (여러 개 가능)"
-              aria-label="소속 기관 추가"
-              className="form-input w-full"
-            />
-            <Button type="button" size="sm" variant="secondary" onClick={() => addOrg(orgInput)}>추가</Button>
-          </div>
-          <datalist id="worker-profile-org-suggestions">
-            {orgSuggestions.map((o) => <option key={o} value={o} />)}
-          </datalist>
-        </div>
+        <ChipListInput
+          label="소속(제공기관)"
+          values={organizations}
+          onChange={setOrganizations}
+          suggestions={orgSuggestions}
+          placeholder="기관명 입력 후 Enter (여러 개 가능)"
+          inputLabel="소속 기관 추가"
+          inputClassName="form-input"
+        />
 
         <div>
           <div className="mb-1 flex items-center justify-between gap-2">
