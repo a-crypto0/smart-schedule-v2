@@ -142,6 +142,22 @@ describe("ClientInlineEditor 저장 요청", () => {
   });
 });
 
+// 자정 분할 도움말 말풍선은 예전에 체크박스 <label> 안에 있어, 열린 말풍선을 누르면 라벨이 눌린 것으로 처리돼
+// 체크가 뒤집혔다 — 모르는 사이 저장하면 가산 분할 설정이 바뀐다. 도움말을 라벨 밖으로 뺐다(3-1 리뷰).
+describe("ClientInlineEditor 자정 분할 도움말", () => {
+  it("도움말 단추·말풍선을 눌러도 자정 분할 체크는 그대로다", async () => {
+    renderEditor(FULL);
+    const checkbox = screen.getByRole("checkbox", { name: /자정 기준 가산 분할/ }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "자정 분할 도움말" }));
+    fireEvent.click(screen.getByRole("tooltip"));
+    expect(checkbox.checked).toBe(true);
+    const { updates, deleteFields } = await save();
+    expect(updates.splitBonusAtMidnight).toBe(true);
+    expect(deleteFields).not.toContain("splitBonusAtMidnight");
+  });
+});
+
 // 담당자 선택기는 안내 문구 위에 있다 — 예전 문구는 '아래에서'라고 했다(A6-079).
 describe("ClientInlineEditor 담당자 안내", () => {
   it("담당 인력이 없으면 위의 선택기에서 지정하라고 안내한다", () => {

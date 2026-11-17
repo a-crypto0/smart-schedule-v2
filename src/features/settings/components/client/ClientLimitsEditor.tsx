@@ -100,10 +100,14 @@ export function ClientLimitsEditor({ form, setField, errors }: ClientLimitsEdito
           <div className="mb-1 flex items-center gap-1 text-xs font-medium text-gray-600">서울시 명절 추가 시간 <InfoTip label="명절 추가 도움말" text="서울시 바우처 이용자에게만 입력합니다. 명절이 있는 달의 활동지원 한도에 이 시간을 더하며 다음 달로 이월되지 않습니다." /></div>
           <NumberField label="추가 시간" value={holidayExtraHours} onChange={(value) => setField("holidayExtraHours", value)} error={errors.holidayExtra} step="0.5" />
         </div>
-        <label className="ml-4 mt-1.5 flex cursor-pointer items-start gap-1.5 text-xs text-gray-600">
-          <input type="checkbox" checked={splitBonusAtMidnight} onChange={(event) => setField("splitBonusAtMidnight", event.target.checked)} className="mt-0.5 size-3.5 shrink-0 rounded" />
-          <span>자정 기준 가산 분할 <InfoTip label="자정 분할 도움말" text="활동지원·자부담 야간가산 일 4시간 한도를 자정 기준으로 날짜별로 나눠 계산합니다. 달력 카드는 나누지 않고 계산만 분리합니다." /></span>
-        </label>
+        {/* 도움말은 <label> 밖에 둔다 — 안에 두면 열린 말풍선을 누를 때 라벨이 눌려 체크가 뒤집힌다(확장형 줄과 같은 배치). */}
+        <div className="ml-4 mt-1.5 flex items-center gap-1 text-xs text-gray-600">
+          <label className="flex cursor-pointer items-start gap-1.5">
+            <input type="checkbox" checked={splitBonusAtMidnight} onChange={(event) => setField("splitBonusAtMidnight", event.target.checked)} className="mt-0.5 size-3.5 shrink-0 rounded" />
+            <span>자정 기준 가산 분할</span>
+          </label>
+          <InfoTip label="자정 분할 도움말" text="활동지원·자부담 야간가산 일 4시간 한도를 자정 기준으로 날짜별로 나눠 계산합니다. 달력 카드는 나누지 않고 계산만 분리합니다." />
+        </div>
       </section>
 
       <section>
