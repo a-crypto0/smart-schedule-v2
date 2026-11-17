@@ -176,7 +176,7 @@ function calcSegmentBonuses(input: WorkCalcInput, holidaySet: Set<string>): Segm
 }
 
 /** 급여 명세가 항목별로 보이는 근로기준법 가산 — 세그먼트(자정 분할)마다 야간·휴일 가산 분. */
-export interface StatutoryPremiumSegment {
+interface StatutoryPremiumSegment {
   date: string;
   nightBonusMinutes: number;
   holidayBonusMinutes: number;

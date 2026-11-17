@@ -8,7 +8,7 @@
 // "팀"은 축이 아니라 대상자 선택기다(팀을 고르면 대상자 목록이 채워진다 — helpers/teamGroups).
 import type { Schedule } from "@/types";
 
-export interface CalendarFilter {
+interface CalendarFilter {
   /** 고른 대상자 — 비어 있으면 아무것도 고르지 않은 것이다(전체가 아니다). */
   clientIds: readonly string[];
   /** 지원인력 필터 — 비어 있으면 전체 */

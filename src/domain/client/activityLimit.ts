@@ -13,7 +13,7 @@ import {
 } from "@/domain/client/clientLimits";
 import type { Client, Schedule } from "@/types";
 
-export interface ActivityLimitParts {
+interface ActivityLimitParts {
   /** ① 활동지원 월 한도 − 그 해 확장형 차감(0 미만이면 0). 한도 미설정이면 undefined */
   limitHours: number | undefined;
   /** ① 복지부에서 실제로 뺀 확장형 시간 */
@@ -28,7 +28,7 @@ export interface ActivityLimitParts {
   effectiveLimitHours: number | undefined;
 }
 
-export interface ActivityLimitInput {
+interface ActivityLimitInput {
   year: number;
   month: number;
   /** 연초~전월 근무 — 이월 계산용 */

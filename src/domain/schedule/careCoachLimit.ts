@@ -83,7 +83,7 @@ export function calcCareCoachAnnualStats(
   return { usedSoFar, remainingAnnual: Math.max(0, annualLimit - usedSoFar) };
 }
 
-export interface CareCoachAnnualOverflow {
+interface CareCoachAnnualOverflow {
   /** 넘는 해("YYYY") */
   year: string;
   /** 그 해의 기존 누계(후보 제외) */
