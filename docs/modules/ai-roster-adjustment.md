@@ -22,7 +22,8 @@ AI는 대상자·지원인력 후보 id, 서비스, 날짜 표현, 작업, 시�
 ## 담당 파일
 
 - 도메인: `domain/roster/rosterInstruction.ts`, `aiRosterAdjustment.ts`.
-- 서버: `server/routes/ai/parse-roster.ts`; 서비스: `services/ai-roster.service.ts`.
+- 서버: `server/routes/ai/parse-roster.ts`; 서비스: `services/ai-roster.service.ts`. Gemini 제공자 오류(`ai-provider-*`) 문구는 근무 불가 해석과
+  같은 `services/ai-provider-error.ts`가 만들고, 대안("기존 자동 생성")만 이 기능 것이다(A4-021).
 - 공급자: `server/ai/geminiClient.ts`; 근무 불가 해석도 같은 서버 어댑터를 사용한다.
 - 화면: `features/calendar/components/AiRosterRequestBox.tsx`, `AutoRosterPanel.tsx`.
 
