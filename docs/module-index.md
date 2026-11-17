@@ -69,16 +69,16 @@
 | 모듈 | 담당(현 위치) | 상태 |
 | --- | --- | --- |
 | `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 **한 겹** 사이드바(홈·근무표 + 관리 화면 묶음: 사람·근무 기준·정산·시스템, `buildNavigation`), 모바일 하단 탭(`buildBottomTabs` — 같은 정의에서 만들어 `components/layout/BottomTabBar`에 넘긴다)·앱 바, 인증·로그아웃 경계. 루트 틀 `AppProviders`(루트 레이아웃이 모든 화면을 감싼다 — 로그인 상태 + 로그아웃 정리·구독 실패 토스트 등록) | 신규 운영 |
-| `feature-access` | `features/access/*` — 로그인·가입·초기 설정·비밀번호 변경·약관 | 이주 완료 |
+| `feature-access` | `features/access/*` — 로그인·가입·초기 설정·비밀번호 변경·약관. 로그인·가입·비밀번호 변경은 같은 틀 `features/access/AuthShell.tsx`(카드·로고·바닥 링크 + `AuthField`·`AuthFormError`·`AuthSubmitButton`)을 쓴다 | 이주 완료 |
 | `feature-coach` | `features/coach/HouseCoachModal.tsx` — 달력·설정이 공유하는 주거코치 편집 유스케이스 | 이주 완료 |
 | `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 615줄) + 훅 10개(`useCalendarData`·`useCalendarViewModel`·`useCalendarPanels`·`useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`) + 뷰·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·범례(`ServiceLegend`/`WorkerLegend`)·모달(`CalendarEditModals`). 화면 필터는 대상자·지원인력·**바우처** 3축이며 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같은 술어(`domain/schedule/calendarFilter.ts`의 `matchesCalendarFilter`)를 쓴다 — 시나리오 복제는 대상자 축만(반영이 대상자-월 전체를 대체한다). **팀**은 축이 아니라 대상자 선택을 채우는 선택기다. 데스크톱 상단은 `이달 채우기 ▾`(일괄 생성 5종)·끌기/범위 선택 토글·인쇄(마지막 형식)·`⋯`(시나리오·이달 삭제)로 나뉜다(`CalendarCommandBar` + `CalendarCommandMenus`). 팀은 대상자 드롭다운 위의 단추. 빈 달 안내(`EmptyMonthBanner`)·날짜 칸 `+`. 홈에서 `?open=add|summary|worker-schedule`로 창을 연 채 시작한다(공개 모듈 `calendarLaunch.ts`). 모바일은 상단을 한 줄로 접고 근무 추가·현황을 `더보기`로 내리며 일괄 작업은 두지 않는다 | 분해 완료 |
 | `feature-dashboard` | `features/dashboard/useDashboardOverview.ts` — 구독·권한 범위·운영 집계 + 대시보드 워크스페이스. 홈 검색은 근무표 주소를 `calendarHref`로 만든다 | 조회 모델 분리 완료 |
 | `feature-help` | `features/help/*` — 사용 설명서 `/help`(`ManualWorkspace`)와 화면 구석의 따라 하기 창(`PracticeCoach`, AppShell 상주). 연습 내용 정본은 `manualLessons.ts`, 진행은 `practiceStore.ts`(localStorage). 근무를 바꾸는 연습은 시나리오 안에서만 | 신규 |
 | `feature-settings` | `features/settings/*` — 관리 화면 목록·묶음의 정본(`navigation.ts`)·아이콘·지연 패널 레지스트리·권한 워크스페이스. 화면마다 주소 `/settings/{화면}`(`app/(main)/settings/[tab]`), 두 번째 메뉴 없음. 관리자 "오늘 읽기량" 카드는 `components/FirestoreUsageCard.tsx` + `hooks/useFirestoreUsage.ts`(진입 1회·새로고침 버튼만 — 포커스 재요청 없음)로 관리 › 시스템 › 데이터 `/settings/data`(`DataResetPanel`)에 둔다 | 라우트 분리 완료 |
-| `feature-clients` | `features/settings/components/ClientList.tsx` + `client/`(표시·편집·한도 편집·담당자 선택 `AssignedStaffPicker`) + `useClientCsvImport` | 분해 완료 |
+| `feature-clients` | `features/settings/components/ClientList.tsx` + `client/`(표시·편집·한도 편집·담당자 선택 `AssignedStaffPicker`) + `useClientCsvImport`. 편집 폼 상태는 `client/useClientEditorForm.ts` 하나이고, 문서 → 입력 초기값·저장 규칙(빈 칸 = 삭제)은 `domain/client/clientEditorForm.ts`(`clientEditorFieldsFromClient`·`buildClientEditorUpdate`) | 분해 완료 |
 | `feature-accounts` | `features/settings/components/AccountList.tsx` + `account/useAccountManagement.ts` + 행·편집 모달 | 분해 완료 |
-| `feature-payroll` `feature-coach-roster` | `features/settings/components/*` | 운영 |
-| `ui-primitives` | `components/ui/*` (Button, Modal, Input …) | 유지 (도메인 무관) |
+| `feature-payroll` `feature-coach-roster` | `features/settings/components/*` — 관리 화면 공용 조각은 이 슬라이스 안에 둔다: 'CSV 일괄 등록' 블록 `CsvImportSection.tsx`(계정·대상자·패턴), 달 이동 `MonthNav.tsx`(급여·자부담·주거코치 근무표), 명세서 머리줄·실패 띠 `ReportStatus.tsx`(`MonthlyReportHeader`) | 운영 |
+| `ui-primitives` | `components/ui/*` (Button, Modal, Input …) — 두 슬라이스 이상이 쓰는 UI 한 벌: "?" 도움말 `InfoTip`(용어집 항목·자유 문구 — 예전 HelpTip), 바깥 누름·Esc 닫기 `useDismissable.ts`(복사본마다 듣던 이벤트는 옵션), 드로어 배경 `PanelBackdrop`, 칩 입력 `ChipListInput`. 값은 props로만 받는다. 문자열 내려받기는 `utils/downloadTextFile.ts`, 요일 라벨은 `constants`의 `WEEKDAY_LABELS` | 유지 (도메인 무관) |
 | `view-helpers` | `features/calendar/components/helpers/*`, `features/settings/components/*View.ts` | 이주 완료 |
 
 > **번들 최적화(Phase 4):** `/calendar`(무거운 패널 5종)·`/settings`(탭 패널 11종)를 `next/dynamic`로 지연 로드 → 첫 로드 JS `/settings` 328→253kB, `/calendar` 320→309kB. 활성 화면만 로드.
@@ -87,7 +87,7 @@
 ### 달력 추가 흐름 (2026-09-30)
 
 - 시나리오: `feature-calendar`가 별도 `/calendar?scenario=…` 창을 열고, `api-scenarios`가 복제 당시 대상자 범위와 원본 근무 목록을 함께 보존한다. 실제 반영 전에는 원본 월 근무 로드와 삭제 대상의 원본 일치 여부를 확인한다.
-- 다른 팀 인력 조회: 사회복지사 화면은 기존 `server-directory`의 활성 인력 목록에서 검색하고, 선택한 1명·1개월만 `api-schedules/by-workers`로 읽는다. 기존 `workerMonth` 캐시를 재사용하며 응답에는 대상자 식별자가 없다. 같은 창의 "대상자별 현황" 탭은 `api-schedules/worker-summary`가 `domain/voucher/workerMonthClientSummary`로 집계하며, 담당·팀 밖 대상자는 익명 라벨로만 내보낸다. 같은 응답의 `shiftIds`로 열람 달력이 근무를 대상자별 색(`CLIENT_COLORS`)으로 칠한다.
+- 다른 팀 인력 조회: 사회복지사 화면은 기존 `server-directory`의 활성 인력 목록에서 검색하고, 선택한 1명·1개월만 `api-schedules/by-workers`로 읽는다. 기존 `workerMonth` 캐시를 재사용하며 응답에는 대상자 식별자가 없다. 같은 창의 "대상자별 현황" 탭은 `api-schedules/worker-summary`가 `domain/voucher/workerMonthClientSummary`로 집계하며, 담당·팀 밖 대상자는 익명 라벨로만 내보낸다. 같은 응답의 `shiftIds`로 열람 달력이 근무를 대상자별 색(`CLIENT_COLORS` — `helpers/clientColors.ts`, 할 일 카드와 같은 팔레트)으로 칠한다.
 - 인쇄: `feature-calendar`의 기존 달력형 인쇄에 엑셀식 주간 표를 추가한다. 현재 필터 결과만 사용하며 대상자별 페이지, 인력·서비스별 행으로 분리한다. 인쇄를 위한 추가 데이터 조회는 없다.
 
 ## 레이어 간 연결점 (격리 경계)
@@ -151,6 +151,9 @@
 | `services/settings.service.ts` | `services/{client,worker-directory,user,account}.service.ts` (2026-11 3-1) |
 | `services/schedule-queries.service.ts`의 `sortSchedules`·`previousDate`·`nextDate`, 서비스 2곳의 `isWorkerScoped` | `domain/schedule/scheduleOrder.ts` · `domain/shared/dateHelpers.ts`의 `shiftDate` · `domain/access/roles.ts`의 `isWorkerOnlyUser` (2026-11 3-1) |
 | 근무·할 일·패턴·주거코치 근무 서비스의 `in` 청크 루프 6벌 | `services/firestore-chunks.ts`(`subscribeInChunks`·`getDocsInChunks`) (2026-11 3-1) |
+| `components/ui/HelpTip.tsx` | `components/ui/InfoTip.tsx`의 `text`·`label` (2026-11 3-1) |
+| `cards/TodoCard.tsx`의 `CLIENT_COLORS`·`buildTodoClientColorMap`, 할 일·인력색 해시 2벌 | `features/calendar/components/helpers/clientColors.ts` · `helpers/stringHash.ts` (2026-11 3-1) |
+| `ClientInlineEditor`의 useState 약 20개(값·세터 29개 props) | `client/useClientEditorForm.ts` + `domain/client/clientEditorForm.ts`의 `clientEditorFieldsFromClient` (2026-11 3-1) |
 | `utils/navigation.ts`(모바일 하단 탭) | `features/app-shell/navigation.ts`의 `buildBottomTabs` (2026-11 2-8) |
 | `(main)/settings/page.tsx`(250) 탭·SVG·동적 패널 | `features/settings/*` 4개 경계 + 5줄 라우트 page |
 | `DashboardView.tsx` 구독·집계 로직 | `features/dashboard/useDashboardOverview.ts` 조회 모델 |
@@ -161,7 +164,7 @@
 
 | 하네스 | 위치 | 커버 |
 | --- | --- | --- |
-| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (221 files / 1922 tests — 2026-11-16, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
+| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (261 files / 2466 tests — 2026-11-17, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
 | 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (59, `npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한(주거코치 열람 차단·`scheduleVersions`·파생 요약 포함) |
 | 통합(에뮬레이터) | `tests/integration/{schedules,reportCache}.route.test.ts` (35, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump·대상자축 버전과 신호) |
 | e2e(에뮬레이터+인증) | `tests/e2e/calendar.emulator.spec.js` (21, `npm run test:e2e:emulator`) | 로그인·달력 렌더/뷰토글·근무 생성/삭제·staff 저장·설정 대상자탭 지연로드 |

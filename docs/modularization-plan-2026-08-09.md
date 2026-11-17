@@ -409,7 +409,7 @@ Firestore 트랜잭션은 **모든 읽기가 모든 쓰기보다 앞서야** 하
 | 파일 | 줄 | 계획 |
 | --- | --- | --- |
 | `ScheduleModal.tsx` | 432 | JSX는 22줄뿐이고 `handleSave`가 157줄. `useScheduleEditor` 훅으로 약 290줄 이동 → 90줄 어댑터. 검증부(`:132-190`)는 `domain/schedule/scheduleValidation.ts`를 호출하도록 교체 |
-| `client/ClientInlineEditor.tsx` | 459 | `useState` 20개가 `Client` 필드를 미러링하고 `handleSave`가 147줄. `useClientEditorForm` + `domain/client`의 `buildClientUpdate`로 분리 |
+| `client/ClientInlineEditor.tsx` | 459 | `useState` 20개가 `Client` 필드를 미러링하고 `handleSave`가 147줄. `useClientEditorForm` + `domain/client`의 `buildClientUpdate`로 분리 — ✅ 완료(2026-11 3-1, 219줄): 폼 상태 `useClientEditorForm`, 초기값 `clientEditorFieldsFromClient`·저장 규칙 `buildClientEditorUpdate` |
 | `HouseCoachRosterPanel.tsx` | 470 | `useHouseCoachRoster` 훅(약 160줄) + `RosterGrid.tsx`(약 259줄) |
 | `voucherAutoFill.ts` | 524 | `voucherPricing.ts`·`voucherUsage.ts` 분리(약 190줄) |
 | `MatrixView.tsx` | — | 130행 × 31열 = 4,030 셀을 가상화 없이 렌더. **분해가 아니라 성능 과제**로 별도 기록 |

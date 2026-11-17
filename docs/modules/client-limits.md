@@ -30,7 +30,7 @@
 
 | 파일 | 담당 |
 | --- | --- |
-| `client/clientEditorForm.ts` | 편집 폼 → 저장 요청(변경/삭제) |
+| `client/clientEditorForm.ts` | 문서 → 편집 폼 초기값(`clientEditorFieldsFromClient`) · 편집 폼 → 저장 요청(변경/삭제). 화면 쪽 폼 상태는 `features/settings/components/client/useClientEditorForm.ts` 하나 |
 | `client/clientMonthSummary.ts` | 대상자별 월 현황(배정·사용·잔여·비용) |
 | `client/clientLimits.ts` · `clientLimitFields.ts` | 유효 한도 헬퍼(확장형 체크·복지부 차감 포함) · 서비스 묶음 |
 | `client/activityLimit.ts` | 활동지원 유효 월 한도 정본 `computeActivityLimitParts`(①확장형 차감 + ③복지부 이월 + ④명절 추가 — 현황 표·바우처 상태가 함께) |
@@ -40,6 +40,6 @@
 | `service/voucherPricing.ts` | 장기요양 금액 규칙 단일 출처 — 단가 조회·금액 가산 배수(`ltcVisitSurchargeFactor`)·근무 한 건 금액 `ltcAmountOf`(현황·바우처 상태·조정·패턴 예산·지원인력 요약이 함께 쓴다) |
 | `voucher/voucherAutoFill.ts` | 조정 제안(추가·전환·축소) — 상태가 아니라 "무엇을 할까" |
 
-주요 회귀 테스트: `clientEditorForm.test.ts`, `clientMonthSummary.test.ts`, `clientLimits.test.ts`,
+주요 회귀 테스트: `clientEditorForm.test.ts`, `ClientInlineEditor.test.tsx`(화면이 보내는 저장 요청), `clientMonthSummary.test.ts`, `clientLimits.test.ts`,
 `carryover.test.ts`, `activityLimit.test.ts`, `voucherRuleEquivalence.test.ts`(금액식·한도식 소비처 동치), `voucherAutoFill.test.ts`, `dayActivityExtendedDeduction.test.ts`,
 `dayActivityExtendedYearBoundary.test.ts`(확장형 이월·연도 경계).
