@@ -3,7 +3,8 @@
 //
 // ⚠️ Firestore 트랜잭션은 **모든 읽기가 모든 쓰기보다 앞서야** 한다. 여기 있는 함수는
 // 이름으로 그 순서를 드러낸다 — `read*`/`acquire*`는 쓰기 전에만, `apply*`는 읽기가 끝난
-// 뒤에만 호출한다. POST와 DELETE가 같은 조각을 쓰던 것을 한 곳으로 모았다.
+// 뒤에만 호출한다. POST와 DELETE가 같은 조각을 쓰던 것을 한 곳으로 모았다. 날짜 락(`collectDateLockIds`·
+// `acquireMutationLocks`·`releaseMutationLocks`)은 주거코치 근무 라우트도 같은 것을 쓴다.
 import { FieldValue, type DocumentData, type DocumentReference, type Firestore, type Transaction } from "@/server/firebase/firestore";
 import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
 import type { TimeSlot } from "@/domain/schedule/overlap";
@@ -24,9 +25,20 @@ export function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefin
 }
 
 /**
+ * 날짜 락 id(`date-YYYY-MM-DD`, 자정 넘김이면 익일까지) — 근무(`/api/schedules`)와 주거코치 근무(`/api/house-coach-shifts`)가
+ * **같은 락**을 잡는다. 겸직 이중배정 검사는 상대 컬렉션 쿼리에 기대므로, 공유 락이 없으면 두 컬렉션에 동시에
+ * 커밋되는 새 문서를 서로 보지 못하는 틈이 생긴다. 주거코치 라우트가 이 식을 인라인으로 복제하던 것을 모았다(A3-040).
+ */
+export function collectDateLockIds(items: Array<{ date: string; isOvernightEnd?: boolean }>): string[] {
+  const lockIds = new Set<string>();
+  for (const item of items) occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`));
+  return [...lockIds];
+}
+
+/**
  * 근무 변경이 직렬화돼야 하는 락 문서 id.
  *
- * 같은 날짜(자정 넘김이면 익일까지)를 만지는 변경끼리, 그리고 돌봄코치는 연간 한도를 공유하는
+ * 같은 날짜(자정 넘김이면 익일까지)를 만지는 변경끼리(`collectDateLockIds`), 그리고 돌봄코치는 연간 한도를 공유하는
  * (연도·대상자)끼리 직렬화한다. 저장(POST)은 저장할 항목과 기존 문서를 모두 넣어 호출하고
  * (수정으로 날짜가 바뀌면 양쪽 날짜를 잠가야 한다), 삭제(DELETE)는 삭제 대상만 넣는다.
  * 서버만 쓰는 규칙이라 `domain/schedule/scheduleMutation.ts`에서 락을 잡는 함수 옆으로 옮겼다(B1-004).
@@ -36,7 +48,7 @@ export function collectScheduleLockIds(
 ): string[] {
   const lockIds = new Set<string>();
   for (const schedule of schedules) {
-    occupiedDates(schedule).forEach((date) => lockIds.add(`date-${date}`));
+    collectDateLockIds([schedule]).forEach((id) => lockIds.add(id));
     if (schedule.service === "돌봄코치") {
       scheduleAttributedYears(schedule).forEach((year) => lockIds.add(`annual-${year}-${schedule.clientId}`));
     }

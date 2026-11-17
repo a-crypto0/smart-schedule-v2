@@ -10,7 +10,7 @@ import { checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import { hasRole } from "@/domain/access/roles";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
-import { shiftDate, occupiedDates, weekKey } from "@/domain/shared/dateHelpers";
+import { shiftDate, weekKey } from "@/domain/shared/dateHelpers";
 import {
   validateShiftInput,
   dayTypeOf,
@@ -20,6 +20,7 @@ import { assertCoachWeeklyHourLimit } from "@/domain/coach/coachAutoRoster";
 import type { HouseCoachShift } from "@/types";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
+import { acquireMutationLocks, collectDateLockIds, releaseMutationLocks } from "@/server/schedules/scheduleTransaction";
 
 function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): HouseCoachShift {
   return { id: doc.id, ...doc.data() } as HouseCoachShift;
@@ -82,12 +83,9 @@ export async function POST(request: NextRequest) {
       // schedules 라우트와 같은 date-* 락을 읽어 두 컬렉션의 동시 쓰기를 직렬화한다.
       // (겸직 이중배정 검사는 상대 컬렉션 쿼리에 의존하므로, 공유 락 없이는 동시
       // 커밋되는 신규 문서를 서로 볼 수 없는 레이스 창이 생긴다.)
-      const lockIds = new Set<string>();
-      [...items, ...existingById.values(), ...deletedShifts].forEach((item) => {
-        occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`));
-      });
-      const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
-      if (lockRefs.length) await transaction.getAll(...lockRefs);
+      const lockRefs = await acquireMutationLocks(
+        transaction, db, collectDateLockIds([...items, ...existingById.values(), ...deletedShifts]),
+      );
 
       // 전날 시작한 야간 근무가 오늘로 이어질 수 있으므로 조회 범위는 항상 ±1일로 넓힌다.
       const allDates = [...items, ...existingById.values()].map((item) => item.date).sort();
@@ -250,7 +248,7 @@ export async function POST(request: NextRequest) {
       }
 
       // 락 문서는 읽기+삭제로만 쓰여 경쟁 트랜잭션을 재시도시키고, 누적을 방지한다.
-      lockRefs.forEach((ref) => transaction.delete(ref));
+      releaseMutationLocks(transaction, lockRefs);
       queueReportSourceBumps(
         transaction,
         db,
@@ -281,19 +279,14 @@ export async function DELETE(request: NextRequest) {
       const refs = ids.map((id) => db.collection("houseCoachShifts").doc(id));
       const snaps = await transaction.getAll(...refs);
       if (snaps.some((snap) => !snap.exists)) throw new Error("house-coach-shift-not-found");
-      deletedDates.splice(0, deletedDates.length, ...snaps.map((snap) => mapShiftDoc(snap).date));
+      const shifts = snaps.map(mapShiftDoc);
+      deletedDates.splice(0, deletedDates.length, ...shifts.map((shift) => shift.date));
 
       // POST와 같은 date-* 락을 잡는다. DELETE만 락이 없으면 삭제 중인 근무를
       // /api/schedules POST가 그대로 읽어 정상 저장을 겹침으로 거부할 수 있다.
-      const lockIds = new Set<string>();
-      snaps.forEach((snap) => {
-        occupiedDates(mapShiftDoc(snap)).forEach((date) => lockIds.add(`date-${date}`));
-      });
-      const lockRefs = [...lockIds].map((id) => db.collection("scheduleMutationLocks").doc(id));
-      if (lockRefs.length) await transaction.getAll(...lockRefs);
+      const lockRefs = await acquireMutationLocks(transaction, db, collectDateLockIds(shifts));
 
-      snaps.forEach((snap, index) => {
-        const shift = mapShiftDoc(snap);
+      shifts.forEach((shift, index) => {
         transaction.delete(refs[index]);
         transaction.set(db.collection("auditLogs").doc(), buildHouseCoachShiftAuditLog({
           action: "houseCoachShift.delete",
@@ -302,7 +295,7 @@ export async function DELETE(request: NextRequest) {
           timestamp: now,
         }));
       });
-      lockRefs.forEach((ref) => transaction.delete(ref));
+      releaseMutationLocks(transaction, lockRefs);
       queueReportSourceBumps(transaction, db, "houseCoachShifts", monthKeysFromDates(deletedDates), now);
     });
 
