@@ -210,8 +210,9 @@ export function estimateBulkSaveCost(input: BulkSaveCostInput): BulkSaveCost {
       + 1 + Math.round(workers) + Math.round(clients) + Math.round(clients)
       + BULK_CHUNK_FIXED_WRITES;
     deletes += locks;
-    // 라우트의 `assertScheduleTransactionWrites` 합과 같은 항목 — 날짜 수(`affectedMonthDates`)는 구간 일수로 센다.
-    const transactionWrites = chunkItems * WRITES_PER_SAVED_SCHEDULE + locks + spanDays
+    // 라우트의 `assertScheduleTransactionWrites` 합과 같은 항목 — 근무 2/건 + 락 + 캐시 무효화 계획(조직 월 1 + 근무자 월 +
+    // 대상자 월 + 신호). 라우트가 조직 월 게이트를 날짜 수로 세던 때(A3-022)는 여기도 구간 일수를 더했다.
+    const transactionWrites = chunkItems * WRITES_PER_SAVED_SCHEDULE + locks + 1
       + Math.round(workers) + Math.round(clients) * 2;
     if (transactionWrites > MAX_SCHEDULE_TRANSACTION_WRITES) overWriteCapChunks += 1;
   }
