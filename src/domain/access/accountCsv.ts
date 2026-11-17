@@ -2,7 +2,7 @@
 // 계정 CSV — 이름·아이디·비밀번호·역할.
 import { ALL_ROLES, normalizeRoles } from "@/domain/access/roles";
 import type { UserRole } from "@/types";
-import { buildHeaderIndex, parseCSV, type ParseError } from "@/domain/shared/csv/core";
+import { parseCSV, resolveHeaderIndexOrError, type ParseError } from "@/domain/shared/csv/core";
 
 export interface ParsedAccount {
   lineNumber: number;
@@ -32,23 +32,9 @@ export function parseAccountsFromCSV(
   const errors: ParseError[] = [];
 
   // 헤더 확인 — 열 순서는 무관, 필수 열 이름만 있으면 됨
-  if (lines.length === 0) {
-    return { valid: [], errors: [{ lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] }] };
-  }
-
-  const expectedHeaders = ["이름", "아이디", "비밀번호", "역할"];
-  const { index: headerIndex, missing } = buildHeaderIndex(lines[0], expectedHeaders);
-  if (missing.length > 0) {
-    return {
-      valid: [],
-      errors: [{
-        lineNumber: 1,
-        content: lines[0].join(","),
-        errors: [`필수 열이 없습니다: ${missing.join(", ")} (열 순서는 상관없습니다)`],
-      }],
-    };
-  }
-  const col = (line: string[], name: string) => line[headerIndex.get(name)!]?.trim() ?? "";
+  const header = resolveHeaderIndexOrError(lines, ["이름", "아이디", "비밀번호", "역할"]);
+  if (header.error) return { valid: [], errors: [header.error] };
+  const { col } = header;
 
   // 데이터 행 처리
   for (let i = 1; i < lines.length; i++) {

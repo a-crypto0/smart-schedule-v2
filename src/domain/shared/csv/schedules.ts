@@ -2,7 +2,7 @@
 // 단발 근무 일괄 등록 CSV. 엑셀 관용 표기(2026.7.3, 9:00)를 정규화해 받는다.
 import { SERVICES } from "@/constants";
 import type { Client, Worker } from "@/types";
-import { buildHeaderIndex, buildNameMatcher, homonymError, parseCSV, type ParseError } from "@/domain/shared/csv/core";
+import { buildNameMatcher, homonymError, parseCSV, resolveHeaderIndexOrError, type ParseError } from "@/domain/shared/csv/core";
 
 export interface ParsedScheduleRow {
   lineNumber: number;
@@ -56,26 +56,9 @@ export function parseSchedulesFromCSV(
   const valid: ParsedScheduleRow[] = [];
   const errors: ParseError[] = [];
 
-  if (lines.length === 0) {
-    return { valid: [], errors: [{ lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] }] };
-  }
-
-  const requiredHeaders = ["날짜", "대상자", "서비스", "지원인력", "시작", "종료"];
-  const { index: headerIndex, missing } = buildHeaderIndex(lines[0], requiredHeaders);
-  if (missing.length > 0) {
-    return {
-      valid: [],
-      errors: [{
-        lineNumber: 1,
-        content: lines[0].join(","),
-        errors: [`필수 열이 없습니다: ${missing.join(", ")} (열 순서는 상관없습니다)`],
-      }],
-    };
-  }
-  const col = (line: string[], name: string) => {
-    const idx = headerIndex.get(name);
-    return idx === undefined ? "" : line[idx]?.trim() ?? "";
-  };
+  const header = resolveHeaderIndexOrError(lines, ["날짜", "대상자", "서비스", "지원인력", "시작", "종료"]);
+  if (header.error) return { valid: [], errors: [header.error] };
+  const { col } = header;
 
   const matchClient = buildNameMatcher(clients);
   const matchWorker = buildNameMatcher(workers);

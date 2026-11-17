@@ -25,6 +25,39 @@ export function buildHeaderIndex(
   return { index, missing };
 }
 
+/** 열 이름 → 그 칸의 값(앞뒤 공백 제거). 머리줄에 없는 열(선택 열)은 빈 문자열이다. */
+type ColumnReader = (line: string[], name: string) => string;
+
+/**
+ * 열 이름으로 읽는 CSV의 머리줄 확인 — 빈 파일·필수 열 누락이면 그 오류 한 줄을, 아니면 열 읽기 함수를 준다.
+ * 계정·패턴·근무 파서가 같은 오류 블록과 안내 문구("열 순서는 상관없습니다")를 복사해 두던 것(B2-011).
+ * 대상자 CSV는 '이름' 한 열만 보며 안내 문구가 달라 따로 둔다.
+ */
+export function resolveHeaderIndexOrError(
+  lines: string[][],
+  required: string[],
+): { col: ColumnReader; error?: undefined } | { col?: undefined; error: ParseError } {
+  if (lines.length === 0) {
+    return { error: { lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] } };
+  }
+  const { index, missing } = buildHeaderIndex(lines[0], required);
+  if (missing.length > 0) {
+    return {
+      error: {
+        lineNumber: 1,
+        content: lines[0].join(","),
+        errors: [`필수 열이 없습니다: ${missing.join(", ")} (열 순서는 상관없습니다)`],
+      },
+    };
+  }
+  return {
+    col: (line, name) => {
+      const idx = index.get(name);
+      return idx === undefined ? "" : line[idx]?.trim() ?? "";
+    },
+  };
+}
+
 /** 이름으로 찾은 결과 — 없음·하나·여럿(동명이인)을 구분한다. */
 type NameMatch<T> =
   | { kind: "found"; item: T }
