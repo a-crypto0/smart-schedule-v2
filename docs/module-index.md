@@ -68,7 +68,7 @@
 
 | 모듈 | 담당(현 위치) | 상태 |
 | --- | --- | --- |
-| `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 **한 겹** 사이드바(홈·근무표 + 관리 화면 묶음: 사람·근무 기준·정산·시스템, `buildNavigation`), 모바일 하단 탭(`buildBottomTabs` — 같은 정의에서 만들어 `components/layout/BottomTabBar`에 넘긴다)·앱 바, 인증·로그아웃 경계 | 신규 운영 |
+| `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 **한 겹** 사이드바(홈·근무표 + 관리 화면 묶음: 사람·근무 기준·정산·시스템, `buildNavigation`), 모바일 하단 탭(`buildBottomTabs` — 같은 정의에서 만들어 `components/layout/BottomTabBar`에 넘긴다)·앱 바, 인증·로그아웃 경계. 루트 틀 `AppProviders`(루트 레이아웃이 모든 화면을 감싼다 — 로그인 상태 + 로그아웃 정리·구독 실패 토스트 등록) | 신규 운영 |
 | `feature-access` | `features/access/*` — 로그인·가입·초기 설정·비밀번호 변경·약관 | 이주 완료 |
 | `feature-coach` | `features/coach/HouseCoachModal.tsx` — 달력·설정이 공유하는 주거코치 편집 유스케이스 | 이주 완료 |
 | `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 615줄) + 훅 10개(`useCalendarData`·`useCalendarViewModel`·`useCalendarPanels`·`useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`) + 뷰·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·범례(`ServiceLegend`/`WorkerLegend`)·모달(`CalendarEditModals`). 화면 필터는 대상자·지원인력·**바우처** 3축이며 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같은 술어(`domain/schedule/calendarFilter.ts`의 `matchesCalendarFilter`)를 쓴다 — 시나리오 복제는 대상자 축만(반영이 대상자-월 전체를 대체한다). **팀**은 축이 아니라 대상자 선택을 채우는 선택기다. 데스크톱 상단은 `이달 채우기 ▾`(일괄 생성 5종)·끌기/범위 선택 토글·인쇄(마지막 형식)·`⋯`(시나리오·이달 삭제)로 나뉜다(`CalendarCommandBar` + `CalendarCommandMenus`). 팀은 대상자 드롭다운 위의 단추. 빈 달 안내(`EmptyMonthBanner`)·날짜 칸 `+`. 홈에서 `?open=add|summary|worker-schedule`로 창을 연 채 시작한다(공개 모듈 `calendarLaunch.ts`). 모바일은 상단을 한 줄로 접고 근무 추가·현황을 `더보기`로 내리며 일괄 작업은 두지 않는다 | 분해 완료 |
@@ -99,10 +99,12 @@
   변환 지점 전체는 `docs/구동흐름도.md` 참조.
 - `src/utils`(5개) — `fontScale`·`operationError`·`reportError`·`scheduleHistoryCache`·`subscriptionError`.
   브라우저 전용(localStorage 등)이라 `domain`·`server`에서 import가 금지된다. npm 패키지를 쓰지 않는다 —
-  `subscriptionError`의 토스트(`react-hot-toast`)만 예외로 남아 있다(A4-024, 서비스가 오류를 콜백으로 올리게 뒤집는 것은 B1 2-A).
+  `subscriptionError`는 구독 실패를 올리기만 하고, 토스트는 화면이 `onSubscriptionError`로 등록한다
+  (`features/app-shell/subscriptionErrorToast.ts`, A4-024).
 - `src/lib`(2개) — `firebase.ts`(웹 SDK 초기화)·`auth-context.tsx`. `features`는 `auth-context`(`useAuth`)만 쓰고
-  `lib/firebase`는 `services`를 거친다(경계 테스트로 강제). `lib/auth-context` → `services/client-month-cache`(로그아웃 때
-  대상자-월 캐시 정리) 1건이 남은 레이어 역방향이다(A4-024 — 허용표의 예외 목록).
+  `lib/firebase`는 `services`를 거친다(경계 테스트로 강제). 로그아웃 때 지울 브라우저 데이터는 `auth-context`의
+  `registerLogoutCleanup`으로 등록한다 — 대상자-월 캐시 정리는 루트 레이아웃이 늘 읽는 `features/app-shell/AppProviders.tsx`가
+  등록한다(로그인 화면 포함 모든 화면, A4-006·A4-024). 레이어 역방향 예외는 0건이다.
 - 레이어 허용표(정본은 구조 테스트의 `LAYER_IMPORTS`): app → features·server·lib, features → components·services·domain·lib·utils,
   components → domain·utils, services → domain·lib·utils, lib·utils·server → domain, domain → types·constants(모두 types·constants 포함).
 - features 슬라이스 방향(`SLICE_DEPENDENCIES`): app-shell → help·settings, calendar → coach·settings, dashboard → calendar·settings,

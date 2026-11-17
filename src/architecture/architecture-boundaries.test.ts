@@ -192,11 +192,11 @@ const TEST_LAYER_IMPORTS: Record<string, readonly string[]> = {
   server: ["app"],
 };
 
-/** 지금 남아 있는 레이어 역방향. 해소하면 여기서 지운다. */
-const LAYER_EXCEPTIONS: readonly string[] = [
-  // A4-024 — 로그아웃 때 대상자-월 캐시를 지운다. 등록형(`registerLogoutCleanup`)으로 뒤집는 것은 B1 2-A.
-  "lib/auth-context.tsx → services/client-month-cache.ts",
-];
+/**
+ * 지금 남아 있는 레이어 역방향. 해소하면 여기서 지운다. 새로 넣기 전에 콜백 등록으로 뒤집을 수 없는지 먼저 본다 —
+ * lib → services(로그아웃 때 대상자-월 캐시 정리)는 `registerLogoutCleanup`으로 뒤집었다(A4-024).
+ */
+const LAYER_EXCEPTIONS: readonly string[] = [];
 
 // ── 레이어별 패키지 정책 ──────────────────────────────────────────────────
 // allow: 이 패키지만(양성). deny: 이 패키지는 안 됨. 테스트 파일은 TEST_PACKAGES를 더 쓸 수 있다.
@@ -219,11 +219,11 @@ const PACKAGE_POLICY: Record<string, { allow?: readonly string[]; deny?: readonl
 };
 const TEST_PACKAGES: readonly string[] = ["vitest", "@testing-library/react", "node:"];
 
-/** 지금 남아 있는 패키지 정책 위반. 해소하면 여기서 지운다. */
-const PACKAGE_EXCEPTIONS: readonly string[] = [
-  // A4-024 — 구독 오류 토스트. 서비스가 오류를 콜백으로 올리고 화면이 토스트를 띄우게 뒤집는 것은 B1 2-A.
-  "utils/subscriptionError.ts: react-hot-toast",
-];
+/**
+ * 지금 남아 있는 패키지 정책 위반. 해소하면 여기서 지운다.
+ * utils의 구독 오류 토스트(react-hot-toast)는 화면이 `onSubscriptionError`로 등록하게 뒤집었다(A4-024).
+ */
+const PACKAGE_EXCEPTIONS: readonly string[] = [];
 
 function packageMatches(name: string, entries: readonly string[]): boolean {
   return entries.some((entry) => (entry.endsWith(":") ? name.startsWith(entry) : name === entry));

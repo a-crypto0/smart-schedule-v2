@@ -38,9 +38,11 @@ vi.mock("@/lib/firebase", () => ({
   db: {},
   clearFirestoreCache: mocks.clearFirestoreCache,
 }));
-vi.mock("@/services/client-month-cache", () => ({ clearClientMonthCache: mocks.clearClientMonthCache }));
 
-import { AuthProfileLoadError, AuthProvider, PROFILE_RETRY_DELAYS_MS, useAuth } from "./auth-context";
+import { AuthProfileLoadError, AuthProvider, PROFILE_RETRY_DELAYS_MS, registerLogoutCleanup, useAuth } from "./auth-context";
+
+// 앱은 루트 틀(`features/app-shell/AppProviders`)이 대상자-월 캐시 정리를 등록한다 — 여기서는 같은 모양으로 흉내 낸다.
+registerLogoutCleanup(({ uid }) => mocks.clearClientMonthCache({ uid }));
 
 const RETRY_WINDOW_MS = PROFILE_RETRY_DELAYS_MS.reduce((sum, delay) => sum + delay, 0) + 10;
 
@@ -217,6 +219,20 @@ describe("AuthProvider — 사용자 문서 로드", () => {
     await fireAuthState({ uid: "u9" });
     expect(mocks.signOut).toHaveBeenCalledTimes(1);
     expect(mocks.clearClientMonthCache).toHaveBeenCalledWith({ uid: "u9" });
+  });
+
+  it("등록한 정리는 모두 돌고, 해지한 정리는 돌지 않는다", async () => {
+    mocks.getDoc.mockResolvedValue(profileSnap(ACTIVE));
+    await fireAuthState({ uid: "u1" });
+    const kept = vi.fn();
+    const removed = vi.fn();
+    const stopKept = registerLogoutCleanup(kept);
+    registerLogoutCleanup(removed)();
+    await act(async () => { await api!.logout(); });
+    stopKept();
+    expect(kept).toHaveBeenCalledWith({ uid: "u1" });
+    expect(removed).not.toHaveBeenCalled();
+    expect(mocks.clearClientMonthCache).toHaveBeenCalledWith({ uid: "u1" });
   });
 
   it("세션 중 비활성화가 확인되면(refreshUser) 끊으면서 캐시를 지운다", async () => {

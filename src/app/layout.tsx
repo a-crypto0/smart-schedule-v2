@@ -1,7 +1,7 @@
 // src/app/layout.tsx
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { AuthProvider } from "@/lib/auth-context";
+import { AppProviders } from "@/features/app-shell/AppProviders";
 import { Toaster } from "react-hot-toast";
 import "./globals.css";
 
@@ -59,7 +59,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               `try{var s=localStorage.getItem("fontScale");if(s==="large"||s==="xlarge")document.documentElement.dataset.fontScale=s;}catch(e){}`,
           }}
         />
-        <AuthProvider>
+        <AppProviders>
           {children}
           {/* 고령 사용자 배려: 화면 중앙 상단 + 넉넉한 표시 시간(오류는 더 길게) + 큰 글자 */}
           <Toaster
@@ -70,7 +70,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               error: { duration: 8000 },
             }}
           />
-        </AuthProvider>
+        </AppProviders>
       </body>
     </html>
   );
