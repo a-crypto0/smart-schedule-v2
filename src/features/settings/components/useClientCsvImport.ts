@@ -7,6 +7,7 @@ import { parseClientsFromCSV, generateClientTemplate, type ParsedClient } from "
 import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
 import toast from "react-hot-toast";
 import type { Client } from "@/types";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 export function useClientCsvImport(clients: Client[]) {
   const { csvPreview, csvErrors, csvImporting, setCSVImporting, clearCsv, handleCSVFileSelect } =
@@ -51,12 +52,7 @@ export function useClientCsvImport(clients: Client[]) {
   };
 
   const downloadTemplate = () => {
-    const template = generateClientTemplate();
-    const blob = new Blob([template], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "client_template.csv";
-    link.click();
+    downloadTextFile(generateClientTemplate(), "client_template.csv");
   };
 
   return { csvPreview, csvErrors, csvImporting, clearCsv, handleCSVFileSelect, handleCSVImport, downloadTemplate };

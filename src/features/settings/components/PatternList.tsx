@@ -19,6 +19,7 @@ import { CSV_HOMONYM_HELP } from "@/domain/shared/csv/core";
 import { resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 const SERVICE_ORDER: Record<string, number> = {
@@ -127,12 +128,7 @@ export function PatternList() {
   };
 
   const downloadTemplate = () => {
-    const template = generatePatternTemplate();
-    const blob = new Blob([template], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "pattern_template.csv";
-    link.click();
+    downloadTextFile(generatePatternTemplate(), "pattern_template.csv");
   };
 
   const handleToggle = async (p: Pattern) => {

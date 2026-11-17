@@ -17,6 +17,7 @@ import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift, HouseCoachShiftPreset, Worker } from "@/types";
 import toast from "react-hot-toast";
 import { round1 } from "@/domain/shared/rounding";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 interface Props {
   coaches: Worker[];
@@ -55,12 +56,7 @@ export function HouseCoachRosterImportPanel({
   }, [existingShifts]);
 
   const downloadTemplate = () => {
-    const blob = new Blob([generateHouseCoachRosterTemplate(coaches, year, month)], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `house_coach_roster_${year}-${String(month).padStart(2, "0")}.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadTextFile(generateHouseCoachRosterTemplate(coaches, year, month), `house_coach_roster_${year}-${String(month).padStart(2, "0")}.csv`);
   };
 
   const reset = () => {

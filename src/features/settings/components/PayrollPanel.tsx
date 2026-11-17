@@ -17,6 +17,7 @@ import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachConfig } from "@/types";
 import toast from "react-hot-toast";
 import { round2 } from "@/domain/shared/rounding";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 const EMPTY_PAYROLL_SUMMARY: PayrollSummary = summarizePayroll({
   schedules: [],
@@ -58,13 +59,7 @@ export function PayrollPanel() {
       return;
     }
     const csv = buildPayrollCsv(summary, { year, month }, rateSheet.values, coachPaySummary);
-    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `payroll-${year}-${String(month).padStart(2, "0")}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadTextFile(`\uFEFF${csv}`, `payroll-${year}-${String(month).padStart(2, "0")}.csv`);
     toast.success("급여명세서 CSV를 다운로드했습니다.");
   }
 

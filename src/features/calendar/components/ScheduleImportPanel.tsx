@@ -25,6 +25,7 @@ import { chunkedSaveNotice, partialSaveMessage } from "@/features/calendar/compo
 import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 import type { AppUser, Schedule, Client, Worker } from "@/types";
 
 interface Props {
@@ -56,12 +57,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
   const [importing, setImporting] = useState(false);
 
   const downloadTemplate = () => {
-    const blob = new Blob([generateScheduleTemplate()], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "schedule_template.csv";
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadTextFile(generateScheduleTemplate(), "schedule_template.csv");
   };
 
   const reset = () => {

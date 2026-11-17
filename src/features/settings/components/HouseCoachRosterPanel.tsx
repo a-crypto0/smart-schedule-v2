@@ -33,6 +33,7 @@ import type {
 import toast from "react-hot-toast";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 import { round1 } from "@/domain/shared/rounding";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -98,12 +99,7 @@ export function HouseCoachRosterPanel() {
   }
 
   function downloadTemplate() {
-    const blob = new Blob([generateHouseCoachRosterTemplate(coaches, year, month)], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `house_coach_roster_${year}-${pad2(month)}.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadTextFile(generateHouseCoachRosterTemplate(coaches, year, month), `house_coach_roster_${year}-${pad2(month)}.csv`);
   }
 
   async function quickAssign(coach: Worker, date: string, preset: HouseCoachShiftPreset) {

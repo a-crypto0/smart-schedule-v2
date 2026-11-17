@@ -8,6 +8,7 @@ import { useMonthlyReport } from "@/features/settings/hooks/useMonthlyReport";
 import { fetchSelfPaySummary } from "@/services/report.service";
 import { applySelfPayRates, buildSelfPayCsv, groupSelfPayByWorker, summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
 import toast from "react-hot-toast";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 const EMPTY_SELF_PAY_SUMMARY: SelfPaySummary = summarizeSelfPay({
   schedules: [],
@@ -39,13 +40,7 @@ export function SelfPayPanel() {
       return;
     }
     const csv = buildSelfPayCsv(summary, { year, month }, rateSheet.values);
-    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `self-pay-${year}-${String(month).padStart(2, "0")}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadTextFile(`\uFEFF${csv}`, `self-pay-${year}-${String(month).padStart(2, "0")}.csv`);
     toast.success("자부담 명세서 CSV를 다운로드했습니다.");
   }
 

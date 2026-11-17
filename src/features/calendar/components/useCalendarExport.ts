@@ -7,6 +7,7 @@
 import { useCallback } from "react";
 import toast from "react-hot-toast";
 import type { Holiday, HouseCoachShift, Schedule } from "@/types";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 interface Options {
   filteredSchedules: Schedule[];
@@ -39,12 +40,7 @@ export function useCalendarExport({
     }
     const { buildScheduleCsv, getScheduleCsvFileName } = await import("@/domain/schedule/scheduleExport");
     const csv = buildScheduleCsv(monthSchedules, monthCoachShifts);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = getScheduleCsvFileName(year, month);
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadTextFile(csv, getScheduleCsvFileName(year, month));
     toast.success("근무표 파일을 내려받았습니다. 엑셀에서 열 수 있습니다.");
   }, [filteredSchedules, filteredCoachShifts, coachLayerOn, monthPrefix, year, month]);
 

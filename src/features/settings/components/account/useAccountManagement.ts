@@ -12,6 +12,7 @@ import { subscribeAllUsers } from "@/services/user.service";
 import { createAccount, resetAccountPassword, resolveSignupRequest, toggleUserActive, updateAccount } from "@/services/account.service";
 import type { AppUser, Client, UserRole } from "@/types";
 import { UPDATE_ERROR_LABELS, accountCreateErrorMessage } from "@/features/settings/components/account/accountParts";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 const ACCOUNT_PAGE_SIZE = LIST_PAGE_SIZE;
 
@@ -81,12 +82,7 @@ export function useAccountManagement() {
   };
 
   const downloadTemplate = () => {
-    const blob = new Blob([generateAccountTemplate()], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "account_template.csv";
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadTextFile(generateAccountTemplate(), "account_template.csv");
   };
 
   const handleAdd = async () => {
