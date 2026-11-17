@@ -353,8 +353,8 @@ export function singleSaveCost(role: "admin" | "staff", b: BudgetBaselines, a: B
   const writeItems: ModelItem[] = [
     { label: "근무 문서", count: 1, source: "routes/schedules.ts POST" },
     { label: "감사 로그", count: 1, source: "routes/schedules.ts POST auditLogs" },
-    { label: "캐시 게이트(조직 월 · 근무자 월 · 대상자 월)", count: 3, source: "queueScheduleMonthGateBumps · queueReportSourceBumps" },
-    { label: "달력 신호", count: 1, source: "queueScheduleVersionBumps" },
+    { label: "캐시 게이트(조직 월 · 근무자 월 · 대상자 월)", count: 3, source: "queueScheduleCacheBumps — 조직 월 게이트 · schedulesWorker · schedulesClient" },
+    { label: "달력 신호", count: 1, source: "queueScheduleCacheBumps — scheduleVersions" },
     { label: "레이트리밋 버킷", count: 1, source: "consumeMutationRateLimit" },
     { label: "저장자 재요청의 캐시 다시 쓰기", count: 1, source: "reportCache writeCache" },
     { label: "근무자 월 캐시 다시 쓰기(/mine 미스)", count: 1, source: "reportCache writeCache workerMonth", estimate: true },

@@ -1,7 +1,7 @@
 # 일정 도메인 명세
 
 - 버전: 1.2.0
-- 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/{scheduleTransaction,scheduleRequestGuards}.ts`, `src/services/schedule.service.ts`
+- 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/{scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps}.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
 서버가 입력 시간·overnight 불변식, 대상자/지원인력 배정, 동일 인력·대상자 겹침, 서비스별 일일 한도,
@@ -34,9 +34,12 @@
 락 id(`collectScheduleLockIds`)도 락을 잡는 함수 옆에 있다. 입구 검사(배치 크기·기간·쓰기 상한·대상자 활성)는
 `server/schedules/scheduleRequestGuards.ts`, 레이트리밋 창은 `server/security/rateLimit.ts`, 오류 코드 → HTTP 상태는
 `server/http/scheduleMutationErrorStatus.ts`다(B1-004 — 서버만 쓰는 판정을 domain에서 옮겼다).
+근무를 바꾼 쓰기가 같은 커밋에 올리는 캐시 무효화(조직 월 게이트·근무자/대상자 월 게이트·달력 신호)는
+`server/schedules/scheduleCacheBumps.ts`의 계획(`planScheduleCacheBumps`)과 실행(`queueScheduleCacheBumps`) 한 벌이다 —
+저장·삭제·마이그레이션(`bumpScheduleCacheSources`)이 같은 함수를 쓰고, 계획의 항목 수가 곧 쓰기 수라 커밋 전 쓰기 상한 검사에 그대로 더한다(A3-040·A3-022).
 
 주요 회귀 테스트: `timeMath.test.ts`, `workCalculation.test.ts`, `workCalculationGolden.test.ts`(분리 전후 같은 결과 지문), `typeADayBonusCap.test.ts`,
 `typeABonusAllocation.test.ts`, `dailyLimit.test.ts`, `workHoursDisplay.test.ts`,
 `scheduleValidation.test.ts`, `scheduleFormValidation.test.ts`, `scheduleMutation.test.ts`, `careCoachLimit.test.ts`,
-`server/schedules/{scheduleRequestGuards,scheduleTransaction,scheduleMutationGolden}.test.ts`,
+`server/schedules/{scheduleRequestGuards,scheduleTransaction,scheduleMutationGolden,scheduleCacheBumps}.test.ts`,
 `monthlyAttribution.test.ts`, `workerMonthStats.test.ts`, `tests/integration/schedules.route.test.ts`.

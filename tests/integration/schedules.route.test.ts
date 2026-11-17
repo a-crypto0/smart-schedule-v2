@@ -44,6 +44,7 @@ import {
   monthlyUsageWindow,
 } from "@/server/cache/monthlyUsageCache";
 import { FieldValue, type Firestore } from "@/server/firebase/firestore";
+import { Transaction } from "firebase-admin/firestore";
 
 function db(): Firestore {
   return shared.db as Firestore;
@@ -497,6 +498,83 @@ describe("DELETE 입구 — 오류 코드 고정", () => {
 
   it("없는 근무는 schedule-not-found(400)", async () => {
     expect(await del(["nope"])).toEqual({ status: 400, body: { error: "schedule-not-found" } });
+  });
+});
+
+/**
+ * 요청 하나가 근무 트랜잭션에서 실제로 낸 쓰기(set·update·delete·create) 수.
+ * 레이트리밋 버킷은 앞선 별도 트랜잭션이라 뺀다. 테스트는 한 번에 한 요청이라 재시도가 없다.
+ */
+async function countTransactionWrites(run: () => Promise<unknown>): Promise<number> {
+  let writes = 0;
+  const methods = ["set", "update", "delete", "create"] as const;
+  const spies = methods.map((method) => {
+    const original = Transaction.prototype[method] as (...args: unknown[]) => unknown;
+    return vi.spyOn(Transaction.prototype, method).mockImplementation(function (this: Transaction, ...args: unknown[]) {
+      const ref = args[0] as { path?: string } | undefined;
+      if (!ref?.path?.startsWith("scheduleMutationRateLimits/")) writes += 1;
+      return original.apply(this, args);
+    } as never);
+  });
+  try {
+    await run();
+  } finally {
+    spies.forEach((spy) => spy.mockRestore());
+  }
+  return writes;
+}
+
+describe("커밋 전 쓰기 수 = 실제 쓰기 수 (A3-022)", () => {
+  // 넘기 전에 409로 돌려주려고 미리 센다. 덜 세면 Firestore가 커밋 자체를 거부해 500이 되고,
+  // 더 세면 실제로는 들어가는 배치를 409로 거부한다(한 달 31일 150건 → 실제 452인데 482로 세던 것).
+  it("저장 — 다른 달의 형제(7/1 저장의 6/30 형제)까지 조직 월 게이트를 센다", async () => {
+    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await post([{
+      date: "2026-06-30", clientId: "split-c", service: "자부담",
+      workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true,
+    }]);
+    await seedHoliday("2026-07-01");
+    shared.writeCounts = [];
+
+    const writes = await countTransactionWrites(() => post([{
+      date: "2026-07-01", clientId: "split-c", service: "활동지원",
+      workerId: "w1", startTime: "09:00", endTime: "17:00", note: "",
+    }]));
+
+    // 형제(6/30)가 실제로 갱신됐는지 — 이 조건이 깨지면 테스트가 아무것도 보지 않는다.
+    expect(await countAudit("schedule.update")).toBe(1);
+    expect(shared.writeCounts).toEqual([writes]);
+  });
+
+  it("저장 — 같은 달 여러 날짜는 조직 월 게이트 1건이다", async () => {
+    const writes = await countTransactionWrites(() => post([
+      { date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "10:00", note: "" },
+      { date: "2026-06-02", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "10:00", note: "" },
+      { date: "2026-06-03", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "10:00", note: "" },
+    ]));
+    expect(shared.writeCounts).toEqual([writes]);
+  });
+
+  it("삭제 — 형제의 달까지 센다(종전 그대로)", async () => {
+    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedHoliday("2026-07-01");
+    await post([
+      { date: "2026-06-30", clientId: "split-c", service: "자부담",
+        workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true },
+      { date: "2026-07-01", clientId: "split-c", service: "활동지원",
+        workerId: "w1", startTime: "09:00", endTime: "17:00", note: "" },
+      { date: "2026-07-02", clientId: "c1", service: "활동지원",
+        workerId: "w1", startTime: "09:00", endTime: "10:00", note: "" },
+    ]);
+    const rows = await listSchedules();
+    shared.writeCounts = [];
+
+    const writes = await countTransactionWrites(() => del(
+      rows.filter((row) => row.date !== "2026-06-30").map((row) => row.id),
+    ));
+
+    expect(await countAudit("schedule.update")).toBe(1);
+    expect(shared.writeCounts).toEqual([writes]);
   });
 });
 

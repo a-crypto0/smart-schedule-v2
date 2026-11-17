@@ -4,13 +4,10 @@ import { type DocumentReference, type Transaction } from "@/server/firebase/fire
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
 import {
-  clientMonthSourceKeys,
-  monthKeysFromDates,
-  queueReportSourceBumps,
-  workerMonthSourceKeys,
-} from "@/server/cache/reportCache";
-import { queueScheduleMonthGateBumps } from "@/server/cache/scheduleMonthGate";
-import { queueScheduleVersionBumps } from "@/server/schedules/scheduleVersions";
+  planScheduleCacheBumps,
+  queueScheduleCacheBumps,
+  scheduleCacheBumpWrites,
+} from "@/server/schedules/scheduleCacheBumps";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import { hasRole } from "@/domain/access/roles";
@@ -91,18 +88,15 @@ export async function POST(request: NextRequest) {
     const now = new Date().toISOString();
     await consumeMutationRateLimit(db, editor.uid, now);
 
-    // 캐시 무효화 대상 월을 정할 **날짜** 집합 — 수정으로 날짜가 바뀌면 기존 날짜도 넣어야 한다.
-    // 월로 접는 것은 응답 때다(`monthKeysFromDates`).
-    const affectedMonthDates = new Set(items.map((item) => item.date));
-
-    await db.runTransaction(async (transaction) => {
+    // 응답의 `affectedMonths` — 커밋된 시도가 올린 조직 월 게이트의 달. 콜백 밖 변수를 고치면 재시도한
+    // 앞선 시도의 날짜가 남으므로 트랜잭션의 반환값으로 받는다(A3-022).
+    const affectedMonths = await db.runTransaction(async (transaction) => {
       const updateRefs = items
         .filter((item): item is ScheduleInput & { id: string } => Boolean(item.id))
         .map((item) => db.collection("schedules").doc(item.id));
       const updateSnaps = updateRefs.length ? await transaction.getAll(...updateRefs) : [];
       const existingById = new Map(updateSnaps.map((snap) => [snap.id, mapScheduleDoc(snap)]));
       if (updateSnaps.some((snap) => !snap.exists)) throw new Error("schedule-not-found");
-      existingById.forEach((schedule) => affectedMonthDates.add(schedule.date));
       assertScheduleBatchDateSpan([...items, ...existingById.values()]);
 
       const { clients, workers } = await readReferencedDocs(transaction, items, existingById);
@@ -350,25 +344,20 @@ export async function POST(request: NextRequest) {
 
       // 캐시 무효화 축 — 저장할 근무, 수정 전 문서(근무자·대상자·날짜가 바뀌었을 수 있다),
       // 가산 재배분으로 bonusHours가 바뀐 형제까지 전부 포함해야 그 사람 달력이 낡지 않는다.
-      const bumpSources = [
+      // 형제 문서의 달도 들어간다(12/31 형제가 1/1 저장으로 재배분되면 전년도 이월·바우처 잔여가 그대로 캐시된다).
+      const cacheBumps = planScheduleCacheBumps([
         ...items,
         ...existingById.values(),
         ...siblingBonusUpdates.map(({ schedule }) => schedule),
-      ];
-      const workerSourceKeys = workerMonthSourceKeys(bumpSources);
-      const clientSourceKeys = clientMonthSourceKeys(bumpSources);
-      // 달력이 실시간으로 받을 "바뀌었다" 신호 — 대상자당 문서 1건(안에 월별 카운터).
-      const signalClientIds = [...new Set(bumpSources.map((item) => item.clientId).filter(Boolean))];
+      ]);
 
       // 쓰기 수 = 문서 쓰기·감사로그(건당 2) + 형제 갱신·감사로그(건당 2) + 락 삭제
-      // + 조직 월 게이트(`affectedMonthDates` — 날짜 수로 센다) + 근무자·대상자 월 게이트 + 달력 신호(대상자당 1).
-      // ⚠️ 형제 날짜는 이 검사 뒤에 더해진다 — 다른 달의 형제(1/1 저장의 12/31 형제)는 조직 게이트 1건이 덜 세진다.
-      // 480/500 여유가 덮지만 DELETE는 형제 월을 미리 센다(코드 정렬은 B3 1′ 후속).
+      // + 캐시 무효화(조직 월 게이트 — 저장·수정 전·형제의 **달** 수, 근무자·대상자 월 게이트, 달력 신호 — 계획의 항목 수).
       // 상한을 넘으면 Firestore가 커밋 자체를 거부하므로 그 전에 사용자 오류로 돌려준다.
+      // ⚠️ DELETE의 식과 합치지 않는다(A3-022) — 앞의 항(저장·형제·락)이 경로마다 다르다.
       assertScheduleTransactionWrites(
         pendingWrites.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length
-        + affectedMonthDates.size + workerSourceKeys.length
-        + clientSourceKeys.length + signalClientIds.length,
+        + scheduleCacheBumpWrites(cacheBumps.bumps),
       );
 
       for (const pending of pendingWrites) {
@@ -383,20 +372,14 @@ export async function POST(request: NextRequest) {
       applySiblingBonusUpdates(transaction, db, siblingBonusUpdates, editor, now);
 
       releaseMutationLocks(transaction, lockRefs);
-      // 형제 문서의 bonusHours가 바뀌면 그 문서가 속한 달의 보고서도 낡는다.
-      // (예: 12/31 형제가 1/1 저장으로 재배분되면 전년도 이월·바우처 잔여가 그대로 캐시된다.)
-      siblingBonusUpdates.forEach(({ schedule }) => affectedMonthDates.add(schedule.date));
       // 조직 월 게이트는 대상자 맵과 함께 올린다 — 현황 이월 캐시가 바뀐 대상자만 다시 계산한다.
-      // 그 월 집합은 affectedMonthDates의 월과 같다(둘 다 저장 항목·수정 전 문서·형제의 날짜).
-      queueScheduleMonthGateBumps(transaction, db, bumpSources, now);
-      queueReportSourceBumps(transaction, db, "schedulesWorker", workerSourceKeys, now);
-      queueReportSourceBumps(transaction, db, "schedulesClient", clientSourceKeys, now);
-      queueScheduleVersionBumps(transaction, db, bumpSources, now);
+      queueScheduleCacheBumps(transaction, db, cacheBumps.bumps, now);
+      return cacheBumps.months;
     });
 
     // 클라이언트의 이월 세션 캐시를 **걸리는 달만** 지우게 한다. 이월은 전월까지만 쓰므로
     // 당월 저장은 응답을 바꾸지 않는데도 예전에는 매번 재요청이 나갔다.
-    return NextResponse.json({ success: true, affectedMonths: monthKeysFromDates(affectedMonthDates) });
+    return NextResponse.json({ success: true, affectedMonths });
   } catch (error) {
     return apiErrorResponse(error, getScheduleMutationErrorStatus);
   }
@@ -417,14 +400,12 @@ export async function DELETE(request: NextRequest) {
     const now = new Date().toISOString();
     await consumeMutationRateLimit(db, editor.uid, now);
 
-    const deletedDates: string[] = [];
-    await db.runTransaction(async (transaction) => {
+    const affectedMonths = await db.runTransaction(async (transaction) => {
       const refs = ids.map((id) => db.collection("schedules").doc(id));
       const snaps = await transaction.getAll(...refs);
       if (snaps.some((snap) => !snap.exists)) throw new Error("schedule-not-found");
       const schedules = snaps.map(mapScheduleDoc);
       assertScheduleBatchDateSpan(schedules);
-      deletedDates.splice(0, deletedDates.length, ...schedules.map((schedule) => schedule.date));
 
       const clientIds = new Set(schedules.map((schedule) => schedule.clientId));
       const clientSnaps = clientIds.size
@@ -481,25 +462,18 @@ export async function DELETE(request: NextRequest) {
         );
       }
 
-      const bumpSources = [
+      // 삭제로 한도가 풀려 형제의 bonusHours가 복원되면 그 형제의 달·대상자도 무효화해야 한다.
+      const cacheBumps = planScheduleCacheBumps([
         ...schedules,
         ...siblingBonusUpdates.map(({ schedule }) => schedule),
-      ];
-      const workerSourceKeys = workerMonthSourceKeys(bumpSources);
-      const clientSourceKeys = clientMonthSourceKeys(bumpSources);
-      const signalClientIds = [...new Set(bumpSources.map((item) => item.clientId).filter(Boolean))];
+      ]);
       // 쓰기 수 = 삭제·감사로그(건당 2) + 형제 갱신·감사로그(건당 2) + 락 삭제
-      // + 조직 월 게이트(삭제·형제의 월) + 근무자·대상자 월 게이트 + 달력 신호(대상자당 1).
+      // + 캐시 무효화(조직 월 게이트 — 삭제·형제의 달 수, 근무자·대상자 월 게이트, 달력 신호 — 계획의 항목 수).
       // POST에만 있던 상한 검사를 DELETE에도 맞춘다 — 게이트·신호가 관여한 근무자·대상자 수만큼
-      // 늘어 150건 배치가 상한(MAX_SCHEDULE_TRANSACTION_WRITES)에 닿을 수 있다.
+      // 늘어 150건 배치가 상한(MAX_SCHEDULE_TRANSACTION_WRITES)에 닿을 수 있다. POST의 식과 합치지 않는다(A3-022).
       assertScheduleTransactionWrites(
         schedules.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length
-        // 형제의 달도 커밋 직전에 deletedDates로 합쳐지므로 여기서 함께 센다(과소 계산 금지).
-        + monthKeysFromDates([
-          ...deletedDates,
-          ...siblingBonusUpdates.map(({ schedule }) => schedule.date),
-        ]).length
-        + workerSourceKeys.length + clientSourceKeys.length + signalClientIds.length,
+        + scheduleCacheBumpWrites(cacheBumps.bumps),
       );
 
       schedules.forEach((schedule, index) => {
@@ -518,15 +492,11 @@ export async function DELETE(request: NextRequest) {
       // 삭제로 풀린 한도가 남은 형제에 복원되며 bonusHours가 바뀌면 감사 로그로 남긴다.
       applySiblingBonusUpdates(transaction, db, siblingBonusUpdates, editor, now);
       releaseMutationLocks(transaction, lockRefs);
-      // 삭제로 한도가 풀려 형제의 bonusHours가 복원되면 그 형제의 달도 무효화해야 한다.
-      siblingBonusUpdates.forEach(({ schedule }) => deletedDates.push(schedule.date));
-      queueScheduleMonthGateBumps(transaction, db, bumpSources, now);
-      queueReportSourceBumps(transaction, db, "schedulesWorker", workerSourceKeys, now);
-      queueReportSourceBumps(transaction, db, "schedulesClient", clientSourceKeys, now);
-      queueScheduleVersionBumps(transaction, db, bumpSources, now);
+      queueScheduleCacheBumps(transaction, db, cacheBumps.bumps, now);
+      return cacheBumps.months;
     });
 
-    return NextResponse.json({ success: true, affectedMonths: monthKeysFromDates(deletedDates) });
+    return NextResponse.json({ success: true, affectedMonths });
   } catch (error) {
     return apiErrorResponse(error, getScheduleMutationErrorStatus);
   }
