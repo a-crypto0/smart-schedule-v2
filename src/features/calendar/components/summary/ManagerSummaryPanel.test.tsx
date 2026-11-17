@@ -7,7 +7,15 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Client, Schedule } from "@/types";
 
-vi.mock("@/services/unit-price.service", () => ({ subscribeUnitPricesByYear: () => () => {} }));
+// 단가는 연도별 구독이다 — 요양급여 합산 테스트만 단가를 흘려보낸다.
+const unitPriceFeed = vi.hoisted(() => ({ prices: [] as unknown[], years: [] as number[] }));
+vi.mock("@/services/unit-price.service", () => ({
+  subscribeUnitPricesByYear: (year: number, cb: (prices: unknown[]) => void) => {
+    unitPriceFeed.years.push(year);
+    cb(unitPriceFeed.prices);
+    return () => {};
+  },
+}));
 
 import { ManagerSummaryPanel } from "./ManagerSummaryPanel";
 
@@ -82,5 +90,50 @@ describe("ManagerSummaryPanel — 이월 이력이 없을 때", () => {
     renderPanel({ historicalLoadFailed: true });
     expect(screen.queryByText(/이월 200h 포함/)).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain("이월을 계산할 수 없습니다");
+  });
+});
+
+// 요양급여는 금액 한도로 본다 — 한도·사용·잔여(초과면 'N원 초과')와 한도 없을 때는 사용만. 단가는 그 해 단가표 구독에서 온다.
+describe("ManagerSummaryPanel — 요양급여 합산", () => {
+  afterEach(() => {
+    cleanup();
+    unitPriceFeed.prices = [];
+    unitPriceFeed.years = [];
+  });
+
+  const LTC_CLIENT = {
+    id: "c2", name: "박요양", isActive: true, assignedStaffIds: [], 장기요양Grade: "3등급",
+  } as unknown as Client;
+  // 화요일 2시간 방문요양 — 일요일·공휴일 가산 없음.
+  const VISIT = { ...SCHEDULE, id: "v1", clientId: "c2", clientName: "박요양", service: "방문요양", date: "2026-03-10", startTime: "09:00", endTime: "11:00", hours: 2 } as Schedule;
+  const PRICE = { id: "p1", year: 2026, service: "방문요양", grade: "3등급", minMinutes: 120, maxMinutes: 150, basePrice: 50000, createdAt: "" };
+
+  function renderLtc(client: Client) {
+    unitPriceFeed.prices = [PRICE];
+    render(
+      <ManagerSummaryPanel schedules={[VISIT]} clients={[client]} year={2026} month={3} historicalSchedules={[]} holidays={[]} onClose={() => {}} />,
+    );
+    const title = screen.getByText("요양급여 합산");
+    return title.closest("div")!.parentElement!.textContent;
+  }
+
+  it("한도가 있으면 한도·사용·잔여를 보이고, 그 해 단가표를 구독한다", () => {
+    const text = renderLtc({ ...LTC_CLIENT, 장기요양MonthlyAmount: 80000 } as Client);
+    expect(unitPriceFeed.years).toContain(2026);
+    expect(text).toContain("한도 80,000원");
+    expect(text).toContain("사용 50,000원");
+    expect(text).toContain("잔여 30,000원");
+  });
+
+  it("한도를 넘으면 잔여 자리에 'N원 초과'를 보인다", () => {
+    const text = renderLtc({ ...LTC_CLIENT, 장기요양MonthlyAmount: 40000 } as Client);
+    expect(text).toContain("잔여 10,000원 초과");
+  });
+
+  it("한도가 없으면 사용만 보인다", () => {
+    const text = renderLtc(LTC_CLIENT);
+    expect(text).toContain("사용 50,000원");
+    expect(text).not.toContain("한도");
+    expect(text).not.toContain("잔여");
   });
 });

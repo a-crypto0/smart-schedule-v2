@@ -1,7 +1,7 @@
 // src/features/calendar/components/summary/ManagerSummaryPanel.tsx
 // 관리(사회복지사/관리자) 현황 뷰 — 대상자별 한도·바우처 현황. SummaryPanel에서 분리(동작 불변).
 "use client";
-import { useMemo, useEffect, useState } from "react";
+import { useMemo } from "react";
 import { SERVICE_COLORS } from "@/constants";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { isMyeongjeolMonth } from "@/domain/client/clientLimits";
@@ -10,10 +10,10 @@ import { buildWorkerMonthStats } from "@/domain/schedule/workerMonthStats";
 import { buildMonthPrefix, getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { groupSchedulesByClient } from "@/domain/schedule/summaryAggregation";
 import { buildVoucherTableRows } from "@/features/calendar/components/helpers/voucherTable";
-import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { VoucherTable, fmt, fmtWon, PANEL_CLASSES, type Props } from "./summaryShared";
-import type { UnitPrice } from "@/types";
+import { LtcAmountSummary } from "./LtcAmountSummary";
+import { useUnitPricesByYear } from "./useUnitPricesByYear";
 
 
 /**
@@ -31,7 +31,7 @@ export function ManagerSummaryPanel({
   schedules, clients, year, month, historicalSchedules, historicalLoadFailed = false, historicalUnavailable = false,
   historicalLoading = false, holidays, workers, onClose,
 }: Props) {
-  const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
+  const unitPrices = useUnitPricesByYear(year);
   // 지난 달 사용량이 없다 — 불러오지 못했거나(오류) 이 역할이 받지 않는다(주거코치 전용 — 겸직은 본인 요약을 본다). 어느 쪽이든
   // 이력으로 계산하는 이월·연간 누적은 부풀거나 모자라므로 숨긴다. 받지 않는 역할은 배정에서도 이월을
   // 빼고 계산한다(아래 buildClientMonthSummaries) — 늘 그런 화면이라 경고만으로는 부푼 잔여를 막을 수 없다.
@@ -50,11 +50,6 @@ export function ManagerSummaryPanel({
     });
     return map;
   }, [workers]);
-
-  useEffect(() => {
-    const unsub = subscribeUnitPricesByYear(year, setUnitPrices);
-    return unsub;
-  }, [year]);
 
   const monthPrefix = buildMonthPrefix(year, month);
   const holidaySet = useMemo(() => new Set(holidays.map((holiday) => holiday.date)), [holidays]);
@@ -254,54 +249,12 @@ export function ManagerSummaryPanel({
                 ))}
 
                 {/* 요양급여는 금액 한도로 관리한다 — 시간·방문 횟수·지원인력은 위 표에 있다. */}
-                {ltc.length > 0 && (() => {
-                  const ltcTotalCost = ltc.reduce((s, r) => s + r.totalCost, 0);
-                  const monthlyLimit = client.장기요양MonthlyAmount;
-                  const ltcRemaining = monthlyLimit !== undefined ? monthlyLimit - ltcTotalCost : undefined;
-                  const remColor =
-                    ltcRemaining === undefined ? "text-muted-foreground"
-                    : ltcRemaining > 0 ? "text-green-600"
-                    : ltcRemaining === 0 ? "text-muted-foreground"
-                    : "text-red-600";
-
-                  return (
-                    <div>
-                      <div className="flex items-center gap-1 text-xs text-foreground font-semibold">
-                        <span>🏥</span>
-                        <span>요양급여 합산</span>
-                      </div>
-
-                      <div className="mt-0.5 space-y-0.5 text-xs">
-                        {monthlyLimit !== undefined ? (
-                          <>
-                            <div className="text-muted-foreground">
-                              한도 <b className="text-foreground">{fmtWon(monthlyLimit)}</b>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-2">
-                              <span className="text-muted-foreground">
-                                사용 <b className="text-foreground">{fmtWon(ltcTotalCost)}</b>
-                              </span>
-                              <span className="text-muted-foreground">
-                                잔여{" "}
-                                <b className={remColor}>
-                                  {ltcRemaining !== undefined
-                                    ? ltcRemaining < 0
-                                      ? `${fmtWon(-ltcRemaining)} 초과`
-                                      : fmtWon(ltcRemaining)
-                                    : "—"}
-                                </b>
-                              </span>
-                            </div>
-                          </>
-                        ) : (
-                          <div className="text-muted-foreground">
-                            사용 <b className="text-foreground">{fmtWon(ltcTotalCost)}</b>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })()}
+                {ltc.length > 0 && (
+                  <LtcAmountSummary
+                    totalCost={ltc.reduce((sum, row) => sum + row.totalCost, 0)}
+                    monthlyLimit={client.장기요양MonthlyAmount}
+                  />
+                )}
               </div>
             </div>
           );
