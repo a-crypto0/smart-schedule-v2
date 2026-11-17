@@ -347,7 +347,7 @@ export async function fetchSchedulesByWorkers(
       token,
       statusError: () => "인력 근무 조회에 실패했습니다.",
     });
-    shifts.push(...((body.shifts ?? []) as WorkerAxisShift[]));
+    shifts.push(...(body.shifts ?? []));
   }
   return shifts;
 }
