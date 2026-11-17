@@ -244,6 +244,22 @@ describe("buildPatternBudgetPlan — 하드 한도는 전체 취소가 아니라
 });
 
 describe("buildPatternBudgetPlan — 겹침·금액 바우처", () => {
+  it("rejects later selected patterns that collide with schedules accepted in the same batch", () => {
+    // patternApply.test.ts의 테스트 전용 buildPatternBatchPlan이 지키던 단언을 운영 함수로 옮겼다(B2-008):
+    // 같은 지원인력의 두 패턴 — 앞 패턴이 이번 배치에서 받은 날짜와 뒤 패턴이 겹치면 뒤 패턴 날짜를 건너뛴다.
+    const plan = buildPatternBudgetPlan(input({
+      patterns: [
+        pattern({ id: "pattern-1", clientId: "client-1", workerId: "worker-1" }),
+        pattern({ id: "pattern-2", clientId: "client-2", workerId: "worker-1" }),
+      ],
+      clients: [client({ id: "client-1" }), client({ id: "client-2" })],
+    }));
+
+    expect(plan.perPattern[0].okDates).toContain(day(1));
+    expect(plan.perPattern[1].okDates).toEqual([]);
+    expect(plan.perPattern[1].conflictDates).toEqual([day(1), day(8), day(15), day(22), day(29)]);
+  });
+
   it("keeps skipping conflicts as before instead of failing the batch", () => {
     const plan = buildPatternBudgetPlan(input({
       patterns: [pattern({})],

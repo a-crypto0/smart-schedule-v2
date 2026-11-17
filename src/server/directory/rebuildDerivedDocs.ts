@@ -12,6 +12,7 @@
 import { type Firestore } from "@/server/firebase/firestore";
 import { singleFlight } from "@/server/cache/singleFlight";
 import {
+  buildHolidayIndexDates,
   DERIVED_DOC_COMPLETE_FIELD,
   HOLIDAY_INDEX_COLLECTION,
   holidayIndexYearId,
@@ -78,21 +79,22 @@ async function rebuildClientDirectory(db: Firestore, now: string): Promise<void>
 
 async function rebuildHolidayIndex(db: Firestore, now: string, currentYear: number): Promise<void> {
   const snap = await db.collection("holidays").get();
-  const byYear = new Map<string, Record<string, string>>();
+  const byYear = new Map<string, Array<{ date: string; name: string }>>();
   for (const doc of snap.docs) {
     const name = doc.data()?.name;
     if (typeof name !== "string") continue;
     // 문서 id가 "YYYY-MM-DD"라 앞 4자리가 연도다.
     const year = doc.id.slice(0, 4);
-    const dates = byYear.get(year) ?? {};
-    dates[doc.id] = name;
-    byYear.set(year, dates);
+    const holidays = byYear.get(year) ?? [];
+    holidays.push({ date: doc.id, name });
+    byYear.set(year, holidays);
   }
 
   const batch = db.batch();
   for (const year of holidayYearWindow(currentYear, byYear.keys())) {
     batch.set(db.collection(HOLIDAY_INDEX_COLLECTION).doc(year), {
-      dates: byYear.get(year) ?? {},
+      // 색인 모양은 정본 하나(buildHolidayIndexDates)가 정한다 — 테스트가 이 함수를 지킨다(B2-008).
+      dates: buildHolidayIndexDates(byYear.get(year) ?? []),
       [DERIVED_DOC_COMPLETE_FIELD]: true,
       updatedAt: now,
     });

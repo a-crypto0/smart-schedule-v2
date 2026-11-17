@@ -18,18 +18,6 @@ interface PatternDatePlan {
   conflictDates: string[];
 }
 
-interface PatternBatchPlanInput {
-  patterns: Pattern[];
-  year: number;
-  month: number;
-  holidaySet: Set<string>;
-  existingSchedules: Schedule[];
-}
-
-interface PatternBatchDatePlan extends PatternDatePlan {
-  pattern: Pattern;
-}
-
 function getDatesForDayOfWeek(
   year: number,
   month: number,
@@ -130,29 +118,4 @@ export function buildPatternDatePlan({
   }
 
   return { okDates, conflictDates };
-}
-
-export function buildPatternBatchPlan({
-  patterns,
-  year,
-  month,
-  holidaySet,
-  existingSchedules,
-}: PatternBatchPlanInput): PatternBatchDatePlan[] {
-  let plannedSchedules = [...existingSchedules];
-
-  return patterns.map((pattern) => {
-    const plan = buildPatternDatePlan({
-      pattern,
-      year,
-      month,
-      holidaySet,
-      existingSchedules: plannedSchedules,
-    });
-    plannedSchedules = [
-      ...plannedSchedules,
-      ...plan.okDates.map((date) => toPatternSchedule(pattern, date)),
-    ];
-    return { pattern, ...plan };
-  });
 }

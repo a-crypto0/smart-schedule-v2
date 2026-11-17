@@ -48,7 +48,7 @@ export function holidayIndexToHolidays(data: { dates?: unknown } | undefined): H
     .map(([date, name]) => ({ date, name: name as string }));
 }
 
-/** 원본 문서 목록 → 색인 문서의 `dates` 맵. 백필·재구축이 쓴다. */
+/** 원본 문서 목록 → 색인 문서의 `dates` 맵. 재구축(`server/directory/rebuildDerivedDocs`)이 쓴다. */
 export function buildHolidayIndexDates(
   holidays: Array<{ date: string; name: string }>,
 ): Record<string, string> {
