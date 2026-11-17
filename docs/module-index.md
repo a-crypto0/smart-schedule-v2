@@ -77,7 +77,7 @@
 | `feature-settings` | `features/settings/*` — 관리 화면 목록·묶음의 정본(`navigation.ts`)·아이콘·지연 패널 레지스트리·권한 워크스페이스. 화면마다 주소 `/settings/{화면}`(`app/(main)/settings/[tab]`), 두 번째 메뉴 없음. 관리자 "오늘 읽기량" 카드는 `components/FirestoreUsageCard.tsx` + `hooks/useFirestoreUsage.ts`(진입 1회·새로고침 버튼만 — 포커스 재요청 없음)로 관리 › 시스템 › 데이터 `/settings/data`(`DataResetPanel`)에 둔다 | 라우트 분리 완료 |
 | `feature-clients` | `features/settings/components/ClientList.tsx` + `client/`(표시·편집·한도 편집·담당자 선택 `AssignedStaffPicker`) + `useClientCsvImport`. 편집 폼 상태는 `client/useClientEditorForm.ts` 하나이고, 문서 → 입력 초기값·저장 규칙(빈 칸 = 삭제)은 `domain/client/clientEditorForm.ts`(`clientEditorFieldsFromClient`·`buildClientEditorUpdate`) | 분해 완료 |
 | `feature-accounts` | `features/settings/components/AccountList.tsx` + `account/useAccountManagement.ts` + 행·편집 모달 | 분해 완료 |
-| `feature-payroll` `feature-coach-roster` | `features/settings/components/*` — 관리 화면 공용 조각은 이 슬라이스 안에 둔다: 'CSV 일괄 등록' 블록 `CsvImportSection.tsx`(계정·대상자·패턴), 달 이동 `MonthNav.tsx`(급여·자부담·주거코치 근무표), 명세서 머리줄·실패 띠 `ReportStatus.tsx`(`MonthlyReportHeader`) | 운영 |
+| `feature-payroll` `feature-coach-roster` | `features/settings/components/*` — 관리 화면 공용 조각은 이 슬라이스 안에 둔다: 'CSV 일괄 등록' 블록 `CsvImportSection.tsx`(계정·대상자·패턴), 달 이동 `MonthNav.tsx`(급여·자부담·주거코치 근무표), 명세서 머리줄·실패 띠 `ReportStatus.tsx`(`MonthlyReportHeader`), 이름 검색 칸 `SearchField.tsx`(계정·대상자 목록·담당자 선택기·계정 수정 창) | 운영 |
 | `ui-primitives` | `components/ui/*` (Button, Modal, Input …) — 두 슬라이스 이상이 쓰는 UI 한 벌: "?" 도움말 `InfoTip`(용어집 항목·자유 문구 — 예전 HelpTip), 바깥 누름·Esc 닫기 `useDismissable.ts`(복사본마다 듣던 이벤트는 옵션), 드로어 배경 `PanelBackdrop`, 칩 입력 `ChipListInput`. 값은 props로만 받는다. 문자열 내려받기는 `utils/downloadTextFile.ts`, 요일 라벨은 `constants`의 `WEEKDAY_LABELS` | 유지 (도메인 무관) |
 | `view-helpers` | `features/calendar/components/helpers/*`, `features/settings/components/*View.ts` | 이주 완료 |
 
@@ -164,7 +164,7 @@
 
 | 하네스 | 위치 | 커버 |
 | --- | --- | --- |
-| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (261 files / 2466 tests — 2026-11-17, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
+| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (262 files / 2468 tests — 2026-11-17, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
 | 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (59, `npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한(주거코치 열람 차단·`scheduleVersions`·파생 요약 포함) |
 | 통합(에뮬레이터) | `tests/integration/{schedules,reportCache}.route.test.ts` (35, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump·대상자축 버전과 신호) |
 | e2e(에뮬레이터+인증) | `tests/e2e/calendar.emulator.spec.js` (21, `npm run test:e2e:emulator`) | 로그인·달력 렌더/뷰토글·근무 생성/삭제·staff 저장·설정 대상자탭 지연로드 |
