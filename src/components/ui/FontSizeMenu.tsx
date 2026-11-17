@@ -2,30 +2,16 @@
 // 모바일 머리줄(AppShell, md 미만)의 글자 크기 메뉴 — "가" 버튼을 누르면 FontSizeControl 팝오버가 열린다.
 // 데스크톱은 왼쪽 메뉴 아래 카드에 FontSizeControl을 그대로 둔다(사이드바 맨 아래에서는 팝오버가 잘린다).
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { FontSizeControl } from "@/components/ui/FontSizeControl";
+import { useDismissable } from "@/components/ui/useDismissable";
 
 export function FontSizeMenu() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent | TouchEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("touchstart", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("touchstart", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismissable(rootRef, open, close, { touch: true, escape: true });
 
   return (
     <div ref={rootRef} className="relative">

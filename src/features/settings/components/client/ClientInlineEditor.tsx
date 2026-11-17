@@ -9,7 +9,7 @@ import { saveClient, deleteClient, hardDeleteClient } from "@/services/client.se
 import { AssignedStaffView, type StaffListEntry } from "./clientParts";
 import { AssignedStaffPicker } from "./AssignedStaffPicker";
 import { Button } from "@/components/ui/Button";
-import { HelpTip } from "@/components/ui/HelpTip";
+import { InfoTip } from "@/components/ui/InfoTip";
 import toast from "react-hot-toast";
 import type { Client } from "@/types";
 import { ClientLimitsEditor } from "@/features/settings/components/client/ClientLimitsEditor";
@@ -236,7 +236,7 @@ export function ClientInlineEditor({
         <div className="text-xs">
           <p className="mb-1.5 flex items-center gap-1 font-medium text-muted-foreground">
             담당자
-            <HelpTip label="담당자 도움말" text="담당 지원인력을 지정해야 이 대상자의 근무를 등록할 수 있습니다. 지정하지 않으면 근무 등록 화면에서 인력 목록이 비어 보입니다. 이름 일부나 초성(예: ㄱㄱㅅ)으로 검색해 고를 수 있고, 한 명만 남으면 Enter로 바로 지정됩니다." />
+            <InfoTip label="담당자 도움말" text="담당 지원인력을 지정해야 이 대상자의 근무를 등록할 수 있습니다. 지정하지 않으면 근무 등록 화면에서 인력 목록이 비어 보입니다. 이름 일부나 초성(예: ㄱㄱㅅ)으로 검색해 고를 수 있고, 한 명만 남으면 Enter로 바로 지정됩니다." />
           </p>
           <AssignedStaffPicker staffList={staffList} assignedIds={assignedIds} onToggle={toggleAssigned} />
           {assignedIds.size === 0 && (

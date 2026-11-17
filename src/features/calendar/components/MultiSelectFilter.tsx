@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
+import { useDismissable } from "@/components/ui/useDismissable";
 
 type Item = { id: string; name: string };
 
@@ -103,14 +104,8 @@ export function MultiSelectFilter({
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
   }, [items, onSearch, query, remote]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismissable(rootRef, open, close);
 
   useEffect(() => {
     if (open) inputRef.current?.focus();

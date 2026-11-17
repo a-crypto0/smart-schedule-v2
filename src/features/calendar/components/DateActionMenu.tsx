@@ -1,8 +1,9 @@
 // src/features/calendar/components/DateActionMenu.tsx
 "use client";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { format, parseISO } from "date-fns";
 import { ko } from "date-fns/locale";
+import { useDismissable } from "@/components/ui/useDismissable";
 
 interface Props {
   date: string;
@@ -54,13 +55,8 @@ export function DateActionMenu({ date, x, y, allowCoach = true, onSelect, onClos
   const menuItems = allowCoach ? MENU_ITEMS : MENU_ITEMS.filter((item) => item.type !== "coach");
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [onClose]);
+  // 띄워져 있는 동안이 곧 열린 상태다.
+  useDismissable(ref, true, onClose);
 
   const formattedDate = format(parseISO(date), "M월 d일 (EEEE)", { locale: ko });
 

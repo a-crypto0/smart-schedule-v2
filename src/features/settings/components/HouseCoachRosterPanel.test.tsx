@@ -69,3 +69,29 @@ describe("HouseCoachRosterPanel 칸 지정 휴게 0분", () => {
     ]);
   });
 });
+
+// 칸 메뉴는 바깥 mousedown으로 닫힌다. 바깥 터치·Esc는 듣지 않는다(A6-072 묶기 전 동작 고정).
+describe("HouseCoachRosterPanel 칸 메뉴 닫기", () => {
+  function openCellMenu() {
+    render(<HouseCoachRosterPanel />);
+    const now = new Date();
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+    fireEvent.click(screen.getByRole("button", { name: `김코치 ${date}` }));
+  }
+  const menuOpen = () => screen.queryByRole("button", { name: /^D0/ }) !== null;
+
+  it("바깥 mousedown이면 닫히고, 메뉴 안 mousedown이면 그대로다", () => {
+    openCellMenu();
+    fireEvent.mouseDown(screen.getByRole("button", { name: /^D0/ }));
+    expect(menuOpen()).toBe(true);
+    fireEvent.mouseDown(document.body);
+    expect(menuOpen()).toBe(false);
+  });
+
+  it("바깥 touchstart·Esc로는 닫히지 않는다", () => {
+    openCellMenu();
+    fireEvent.touchStart(document.body);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(menuOpen()).toBe(true);
+  });
+});

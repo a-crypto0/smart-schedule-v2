@@ -2,9 +2,10 @@
 // 주거코치 월간 근무표 — 엑셀 근무표와 같은 "행=코치, 열=날짜" 그리드.
 // 셀 클릭 → 근무 코드/주휴/연차를 즉시 지정하고, 교육·회의·상세 편집은 모달로 연다.
 // 근무 코드 프리셋과 코치별 급여 파라미터(1일 소정근로·주휴 대상)도 여기서 관리한다(admin).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { Button } from "@/components/ui/Button";
+import { useDismissable } from "@/components/ui/useDismissable";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
 import { HouseCoachRosterImportPanel } from "@/features/settings/components/HouseCoachRosterImportPanel";
@@ -66,14 +67,8 @@ export function HouseCoachRosterPanel() {
   useEffect(() => subscribeHouseCoachConfig(setConfig), []);
   useEffect(() => subscribeHolidaysByYear(year, setHolidays), [year]);
 
-  useEffect(() => {
-    if (!cellMenu) return;
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setCellMenu(null);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [cellMenu]);
+  const closeCellMenu = useCallback(() => setCellMenu(null), []);
+  useDismissable(menuRef, cellMenu !== null, closeCellMenu);
 
   const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
   const presets = useMemo(() => config?.presets ?? [], [config]);

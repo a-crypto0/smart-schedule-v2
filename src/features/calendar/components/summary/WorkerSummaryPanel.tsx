@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { SERVICE_COLORS } from "@/constants";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { aggregateWorkerSchedules } from "@/domain/schedule/summaryAggregation";
-import { HelpTip } from "@/components/ui/HelpTip";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { fmt, PANEL_CLASSES, type Props } from "./summaryShared";
 
 
@@ -55,7 +55,7 @@ export function WorkerSummaryPanel({
             {summary.totalBonus > 0 && (
               <>
                 {" · "}가산 <b className="text-amber-600">{fmt(summary.totalBonus)}h</b>{" "}
-                <HelpTip label="가산 도움말" text="가산: 야간·일요일·공휴일 근무에 추가로 인정되는 시간입니다. 같은 날 활동지원·자부담을 합해 하루 최대 4시간까지 인정됩니다." />
+                <InfoTip label="가산 도움말" text="가산: 야간·일요일·공휴일 근무에 추가로 인정되는 시간입니다. 같은 날 활동지원·자부담을 합해 하루 최대 4시간까지 인정됩니다." />
               </>
             )}
             {" · "}{summary.totalCount}건

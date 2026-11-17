@@ -554,14 +554,14 @@ LLM 4원칙 ③에 따라 **요청 범위 밖의 죽은 코드는 삭제하지 �
 
 ## 부록 C — 후속 과제 (이번 범위 밖)
 
-진행(2026-11 재측정): 완료 2(2·5번) · 미착수 5.
+진행(2026-11 재측정): 완료 3(2·4·5번) · 미착수 4.
 
 | # | 항목 | 상태 |
 | ---: | --- | --- |
 | 1 | `MatrixView` 가상화 | 미착수 |
 | 2 | 마이그레이션 `tsx` 러너 | ✅ 완료 — `tsx scripts/migrate-*.ts`가 `domain`을 직접 import한다 |
 | 3 | 공휴일 변경 시 `bonusHours` 재계산 경로 | 미착수(절차는 문서화) |
-| 4 | `HelpTip`·`InfoTip` 통합 | 미착수 |
+| 4 | `HelpTip`·`InfoTip` 통합 | ✅ 완료(2026-11 3-1) — `components/ui/InfoTip` 하나가 용어집 항목과 자유 문구(`text`)를 모두 받는다. 바깥 닫기는 `components/ui/useDismissable` |
 | 5 | 내비게이션 이중 정의 | ✅ 해소(2026-11 2-8) — 모바일 하단 탭도 `features/app-shell/navigation.ts`의 `buildBottomTabs`가 왼쪽 메뉴 정의에서 만든다 |
 | 6 | `Modal` 포커스 트랩·스크롤 잠금 | 미착수 |
 | 7 | 실행 취소 스택 동시 편집 덮어쓰기 | 미착수(설계상 한계로 문서화) |

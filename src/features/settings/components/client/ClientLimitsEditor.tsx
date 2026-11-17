@@ -1,6 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
 import { SERVICE_COLORS } from "@/constants";
-import { HelpTip } from "@/components/ui/HelpTip";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { activityTotalDisplay } from "@/features/settings/components/client/clientParts";
 import { LTC_GRADES, LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
@@ -89,7 +88,7 @@ export function ClientLimitsEditor({
               <div className="flex items-center gap-2">
                 <span className="inline-flex w-14 items-center gap-1 text-xs text-gray-500">
                   {type}
-                  {type === "복지부" && <HelpTip label="복지부 바우처 도움말" text="복지부 바우처만 남은 시간이 다음 달로 이월됩니다. 서울시·지역구 바우처는 이월되지 않습니다." />}
+                  {type === "복지부" && <InfoTip label="복지부 바우처 도움말" text="복지부 바우처만 남은 시간이 다음 달로 이월됩니다. 서울시·지역구 바우처는 이월되지 않습니다." />}
                 </span>
                 <input type="number" min="0" value={voucher[type]} onChange={(event) => setVoucher((current) => ({ ...current, [type]: event.target.value }))} placeholder="—" aria-invalid={errors[`voucher-${type}`] ? "true" : undefined} className={`w-20 rounded border px-2 py-1 text-right text-xs ${errors[`voucher-${type}`] ? "border-destructive" : ""}`} />
                 <span className="text-xs text-gray-400">h</span>
@@ -100,7 +99,7 @@ export function ClientLimitsEditor({
         </div>
 
         <div className="ml-4 mt-2 space-y-1 border-t border-gray-200 pt-2">
-          <div className="mb-1 flex items-center gap-1 text-xs font-medium text-gray-600">복지부 이월 설정 <HelpTip label="이월 설정 도움말" text="이월: 지난달에 쓰지 않고 남은 복지부 시간을 다음 달 한도에 더하는 것입니다. 시스템 사용을 시작하는 연·월과 그 시점에 이미 남아 있던 시간을 입력하면 이후는 자동 계산됩니다. 시작값은 그 해에만 쓰이고, 다음 해부터는 실제로 쌓인 잔여를 씁니다." /></div>
+          <div className="mb-1 flex items-center gap-1 text-xs font-medium text-gray-600">복지부 이월 설정 <InfoTip label="이월 설정 도움말" text="이월: 지난달에 쓰지 않고 남은 복지부 시간을 다음 달 한도에 더하는 것입니다. 시스템 사용을 시작하는 연·월과 그 시점에 이미 남아 있던 시간을 입력하면 이후는 자동 계산됩니다. 시작값은 그 해에만 쓰이고, 다음 해부터는 실제로 쌓인 잔여를 씁니다." /></div>
           <div className="flex items-center gap-2">
             <span className="w-14 shrink-0 text-xs text-gray-500">시작 연·월</span>
             <input
@@ -132,12 +131,12 @@ export function ClientLimitsEditor({
         </div>
 
         <div className="ml-4 mt-2 space-y-1 border-t border-gray-200 pt-2">
-          <div className="mb-1 flex items-center gap-1 text-xs font-medium text-gray-600">서울시 명절 추가 시간 <HelpTip label="명절 추가 도움말" text="서울시 바우처 이용자에게만 입력합니다. 명절이 있는 달의 활동지원 한도에 이 시간을 더하며 다음 달로 이월되지 않습니다." /></div>
+          <div className="mb-1 flex items-center gap-1 text-xs font-medium text-gray-600">서울시 명절 추가 시간 <InfoTip label="명절 추가 도움말" text="서울시 바우처 이용자에게만 입력합니다. 명절이 있는 달의 활동지원 한도에 이 시간을 더하며 다음 달로 이월되지 않습니다." /></div>
           <NumberField label="추가 시간" value={holidayExtraHours} onChange={setHolidayExtraHours} error={errors.holidayExtra} step="0.5" />
         </div>
         <label className="ml-4 mt-1.5 flex cursor-pointer items-start gap-1.5 text-xs text-gray-600">
           <input type="checkbox" checked={splitBonusAtMidnight} onChange={(event) => setSplitBonusAtMidnight(event.target.checked)} className="mt-0.5 size-3.5 shrink-0 rounded" />
-          <span>자정 기준 가산 분할 <HelpTip label="자정 분할 도움말" text="활동지원·자부담 야간가산 일 4시간 한도를 자정 기준으로 날짜별로 나눠 계산합니다. 달력 카드는 나누지 않고 계산만 분리합니다." /></span>
+          <span>자정 기준 가산 분할 <InfoTip label="자정 분할 도움말" text="활동지원·자부담 야간가산 일 4시간 한도를 자정 기준으로 날짜별로 나눠 계산합니다. 달력 카드는 나누지 않고 계산만 분리합니다." /></span>
         </label>
       </section>
 

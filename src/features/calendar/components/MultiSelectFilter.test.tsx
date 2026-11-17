@@ -65,6 +65,36 @@ describe("MultiSelectFilter", () => {
   });
 });
 
+// 바깥 닫기는 mousedown만 본다 — 바깥 터치·문서 Esc는 듣지 않는다(A6-072 묶기 전 동작 고정).
+describe("MultiSelectFilter 닫기", () => {
+  function renderWithOutside() {
+    render(
+      <div>
+        <span data-testid="outside">바깥</span>
+        <MultiSelectFilter label="지원인력" items={items} selectedIds={[]} onChange={vi.fn()} searchLabel="지원인력 검색" />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /지원인력 전체/ }));
+    return screen.getByTestId("outside");
+  }
+  const listOpen = () => screen.queryByLabelText("지원인력 검색") !== null;
+
+  it("바깥 mousedown으로 닫히고 안쪽 mousedown으로는 닫히지 않는다", () => {
+    const outside = renderWithOutside();
+    fireEvent.mouseDown(screen.getByLabelText("지원인력 검색"));
+    expect(listOpen()).toBe(true);
+    fireEvent.mouseDown(outside);
+    expect(listOpen()).toBe(false);
+  });
+
+  it("바깥 touchstart와 문서 Esc로는 닫히지 않는다", () => {
+    const outside = renderWithOutside();
+    fireEvent.touchStart(outside);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(listOpen()).toBe(true);
+  });
+});
+
 // 주거코치의 대상자 검색(서버 모드). 서버가 2글자 미만을 빈 결과로 돌려주고 사용자별 한도를 두므로
 // (A3-011·B5-004) 화면은 짧은 질의를 묻지 않고, 실패를 "결과 없음"과 구분해 알린다.
 describe("MultiSelectFilter — 서버 검색", () => {

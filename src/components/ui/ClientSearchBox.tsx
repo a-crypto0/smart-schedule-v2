@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
+import { useDismissable } from "@/components/ui/useDismissable";
 
 type ClientLike = { id: string; name: string };
 
@@ -45,14 +46,9 @@ export function ClientSearchBox({
     [clients, query],
   );
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
+  // Esc는 입력의 키 처리(handleKeyDown)가 맡는다 — 바깥 누름만 듣는다.
+  const close = useCallback(() => setOpen(false), []);
+  useDismissable(rootRef, open, close);
 
   useEffect(() => setActiveIdx(0), [query, open]);
 

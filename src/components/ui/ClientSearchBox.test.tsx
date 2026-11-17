@@ -59,3 +59,36 @@ describe("ClientSearchBox", () => {
     expect(screen.getByText("검색 결과가 없습니다")).toBeTruthy();
   });
 });
+
+// 바깥 닫기는 mousedown만 본다 — Esc는 입력의 키 처리가 맡고(문서 전체 Esc는 듣지 않는다),
+// 바깥 터치(touchstart)도 듣지 않는다(A6-072 묶기 전 동작 고정).
+describe("ClientSearchBox 닫기", () => {
+  function renderWithOutside() {
+    render(
+      <div>
+        <span data-testid="outside">바깥</span>
+        <ClientSearchBox clients={clients} onSelect={vi.fn()} />
+      </div>,
+    );
+    fireEvent.focus(input());
+    return screen.getByTestId("outside");
+  }
+  const listOpen = () => screen.queryByRole("listbox") !== null;
+
+  it("바깥 mousedown으로 닫히고 안쪽 mousedown으로는 닫히지 않는다", () => {
+    const outside = renderWithOutside();
+    fireEvent.mouseDown(input());
+    expect(listOpen()).toBe(true);
+    fireEvent.mouseDown(outside);
+    expect(listOpen()).toBe(false);
+  });
+
+  it("바깥 touchstart와 문서 Esc로는 닫히지 않고, 입력에서 Esc를 누르면 닫힌다", () => {
+    const outside = renderWithOutside();
+    fireEvent.touchStart(outside);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(listOpen()).toBe(true);
+    fireEvent.keyDown(input(), { key: "Escape" });
+    expect(listOpen()).toBe(false);
+  });
+});

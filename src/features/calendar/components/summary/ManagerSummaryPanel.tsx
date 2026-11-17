@@ -11,7 +11,6 @@ import { buildMonthPrefix, getBonusHoursForMonthPrefix, getHoursForMonthPrefix }
 import { groupSchedulesByClient } from "@/domain/schedule/summaryAggregation";
 import { buildVoucherTableRows } from "@/features/calendar/components/helpers/voucherTable";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
-import { HelpTip } from "@/components/ui/HelpTip";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { VoucherTable, fmt, fmtWon, PANEL_CLASSES, type Props } from "./summaryShared";
 import type { UnitPrice } from "@/types";
@@ -212,7 +211,7 @@ export function ManagerSummaryPanel({
                     {service === "활동지원" && extendedDeduction > 0 && (
                       <p className="text-xs text-violet-500 mt-0.5">
                         주간활동 확장형 {fmt(extendedDeduction)}h 차감 반영{" "}
-                        <HelpTip label="확장형 도움말" text="주간활동 확장형: 그 해 정해진 시간을 활동지원 복지부 배정에서 미리 빼고 계산합니다(복지부보다 많으면 복지부까지만). 대상자 설정에 입력한 이용 시간과는 무관하고, 복지부 이월도 뺀 뒤의 복지부로 계산합니다." />
+                        <InfoTip label="확장형 도움말" text="주간활동 확장형: 그 해 정해진 시간을 활동지원 복지부 배정에서 미리 빼고 계산합니다(복지부보다 많으면 복지부까지만). 대상자 설정에 입력한 이용 시간과는 무관하고, 복지부 이월도 뺀 뒤의 복지부로 계산합니다." />
                       </p>
                     )}
 
@@ -220,7 +219,7 @@ export function ManagerSummaryPanel({
                     {service === "활동지원" && holidayBonusHours > 0 && (
                       <p className="text-xs text-rose-500 mt-0.5">
                         서울시 명절 추가 +{fmt(holidayBonusHours)}h 포함 (이월 안 됨)
-                        <HelpTip label="명절 추가 도움말" text="서울시 바우처 이용자는 명절(설날·추석)이 있는 달에 서울시가 추가로 주는 활동지원 시간을 이 달 한도에 더합니다. 다음 달로 이월되지 않고 이 달 안에 사용해야 합니다." />
+                        <InfoTip label="명절 추가 도움말" text="서울시 바우처 이용자는 명절(설날·추석)이 있는 달에 서울시가 추가로 주는 활동지원 시간을 이 달 한도에 더합니다. 다음 달로 이월되지 않고 이 달 안에 사용해야 합니다." />
                       </p>
                     )}
 
