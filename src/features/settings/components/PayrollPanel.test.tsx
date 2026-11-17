@@ -224,3 +224,36 @@ describe("PayrollPanel — 화면 달과 다른 달의 표·CSV를 막는다", (
     expect(screen.getByText(won(12000), { selector: "p" })).toBeTruthy();
   });
 });
+
+// 머리줄의 새로고침·달 이동과 불러오기 실패 띠 — 자부담 화면과 같은 틀이다(MonthNav·ReportLoadError로 묶기 전 동작 고정).
+describe("PayrollPanel — 머리줄 단추와 실패 띠", () => {
+  it("달 이동 단추는 'YYYY.MM'을 앞뒤로 옮긴다", async () => {
+    const reports = deferredReports();
+    render(<PayrollPanel />);
+    await reports.resolve("2026-10", OCTOBER);
+    expect(screen.getByText("2026.10")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "이전 달" }));
+    expect(screen.getByText("2026.09")).toBeTruthy();
+  });
+
+  it("새로고침 단추는 불러오는 동안 막히고 돈다", async () => {
+    const reports = deferredReports();
+    render(<PayrollPanel />);
+    const refresh = screen.getByRole("button", { name: "새로고침" }) as HTMLButtonElement;
+    expect(refresh.title).toBe("최신 데이터로 다시 계산");
+    expect(refresh.disabled).toBe(true);
+    await reports.resolve("2026-10", OCTOBER);
+    expect(refresh.disabled).toBe(false);
+  });
+
+  it("실패 띠는 제목·오류 문구를 보이고 '다시 시도'가 같은 달을 새로 묻는다", async () => {
+    const reports = deferredReports();
+    render(<PayrollPanel />);
+    await reports.reject("2026-10", "급여 서버 오류");
+    expect(screen.getByText("급여 데이터를 불러오지 못했습니다")).toBeTruthy();
+    expect(screen.getByText("급여 서버 오류")).toBeTruthy();
+    const callsBefore = services.fetchPayrollSummary.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(services.fetchPayrollSummary.mock.calls.length).toBe(callsBefore + 1);
+  });
+});

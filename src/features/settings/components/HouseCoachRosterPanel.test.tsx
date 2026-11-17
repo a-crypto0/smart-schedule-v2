@@ -115,3 +115,17 @@ describe("HouseCoachRosterPanel 창 뒤 배경", () => {
     expect(screen.queryByRole("button", { name: "자동 배치 닫기" })).toBeNull();
   });
 });
+
+describe("HouseCoachRosterPanel 달 이동", () => {
+  it("달 이동 단추는 'YYYY.MM'을 앞뒤로 옮긴다", () => {
+    render(<HouseCoachRosterPanel />);
+    const now = new Date();
+    const label = (d: Date) => `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}`;
+    expect(screen.getByText(label(now))).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "다음 달" }));
+    expect(screen.getByText(label(new Date(now.getFullYear(), now.getMonth() + 1, 1)))).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "이전 달" }));
+    fireEvent.click(screen.getByRole("button", { name: "이전 달" }));
+    expect(screen.getByText(label(new Date(now.getFullYear(), now.getMonth() - 1, 1)))).toBeTruthy();
+  });
+});

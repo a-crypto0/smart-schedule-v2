@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { PanelBackdrop } from "@/components/ui/PanelBackdrop";
 import { useDismissable } from "@/components/ui/useDismissable";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
+import { MonthNav } from "@/features/settings/components/MonthNav";
 import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
 import { HouseCoachRosterImportPanel } from "@/features/settings/components/HouseCoachRosterImportPanel";
 import { CoachAutoRosterPanel } from "@/features/settings/components/CoachAutoRosterPanel";
@@ -218,19 +219,7 @@ export function HouseCoachRosterPanel() {
                 </Button>
               </>
             )}
-            <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(-1)} aria-label="이전 달">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </Button>
-            <span className="w-24 text-center text-sm font-semibold text-foreground">
-              {year}.{pad2(month)}
-            </span>
-            <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(1)} aria-label="다음 달">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </Button>
+            <MonthNav year={year} month={month} onMove={moveMonth} />
           </>
         }
       />

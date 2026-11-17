@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Button } from "@/components/ui/Button";
 import { RateControlBar } from "@/features/settings/components/RateControlBar";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
+import { MonthNav } from "@/features/settings/components/MonthNav";
+import { ReportLoadError, ReportRefreshButton } from "@/features/settings/components/ReportStatus";
 import { useMonthlyRateSheet } from "@/features/settings/components/useMonthlyRateSheet";
 import { useMonthlyReport } from "@/features/settings/hooks/useMonthlyReport";
 import { fetchPayrollSummary } from "@/services/report.service";
@@ -76,52 +77,13 @@ export function PayrollPanel() {
         description="돌봄코치, 일용근로, 주거코치 근무의 환산 시간을 집계하고 시급으로 월급을 계산합니다"
         actions={
           <>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={report.refresh}
-              disabled={loading}
-              aria-label="새로고침"
-              title="최신 데이터로 다시 계산"
-            >
-              <svg className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </Button>
-            <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(-1)} aria-label="이전 달">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </Button>
-            <span className="w-24 text-center text-sm font-semibold text-foreground">
-              {year}.{String(month).padStart(2, "0")}
-            </span>
-            <Button type="button" variant="ghost" size="icon" onClick={() => moveMonth(1)} aria-label="다음 달">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </Button>
+            <ReportRefreshButton loading={loading} onRefresh={report.refresh} />
+            <MonthNav year={year} month={month} onMove={moveMonth} />
           </>
         }
       />
 
-      {error && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-          <div className="flex items-start gap-2">
-            <svg className="w-5 h-5 text-destructive shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-destructive">급여 데이터를 불러오지 못했습니다</p>
-              <p className="text-sm text-destructive/80 mt-0.5 break-words">{error}</p>
-            </div>
-            <Button type="button" size="sm" variant="outline" onClick={report.refresh} disabled={loading}>
-              다시 시도
-            </Button>
-          </div>
-        </div>
-      )}
+      {error && <ReportLoadError subject="급여" error={error} loading={loading} onRetry={report.refresh} />}
 
       <RateControlBar
         defaultRate={rateSheet.defaultRate}

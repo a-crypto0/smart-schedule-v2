@@ -168,3 +168,42 @@ describe("SelfPayPanel — 화면 달과 다른 달의 표·CSV를 막는다", (
     expect(screen.getByText(won(12000), { selector: "p" })).toBeTruthy();
   });
 });
+
+// 머리줄의 새로고침·달 이동과 불러오기 실패 띠 — 급여 화면과 같은 틀이다(MonthNav·ReportLoadError로 묶기 전 동작 고정).
+describe("SelfPayPanel — 머리줄 단추와 실패 띠", () => {
+  it("달 이동 단추는 'YYYY.MM'을 앞뒤로 옮긴다", async () => {
+    const reports = deferredReports();
+    render(<SelfPayPanel />);
+    await reports.resolve("2026-10", OCTOBER);
+    expect(screen.getByText("2026.10")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "이전 달" }));
+    expect(screen.getByText("2026.09")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "다음 달" }));
+    fireEvent.click(screen.getByRole("button", { name: "다음 달" }));
+    expect(screen.getByText("2026.11")).toBeTruthy();
+  });
+
+  it("새로고침 단추는 불러오는 동안 막히고 돈다", async () => {
+    const reports = deferredReports();
+    render(<SelfPayPanel />);
+    const refresh = screen.getByRole("button", { name: "새로고침" }) as HTMLButtonElement;
+    expect(refresh.title).toBe("최신 데이터로 다시 계산");
+    expect(refresh.disabled).toBe(true);
+    expect(refresh.querySelector("svg")!.getAttribute("class")).toContain("animate-spin");
+    await reports.resolve("2026-10", OCTOBER);
+    expect(refresh.disabled).toBe(false);
+    expect(refresh.querySelector("svg")!.getAttribute("class")).not.toContain("animate-spin");
+  });
+
+  it("실패 띠는 제목·오류 문구를 보이고 '다시 시도'가 같은 달을 새로 묻는다", async () => {
+    const reports = deferredReports();
+    render(<SelfPayPanel />);
+    await reports.reject("2026-10", "자부담 서버 오류");
+    expect(screen.getByText("자부담 데이터를 불러오지 못했습니다")).toBeTruthy();
+    expect(screen.getByText("자부담 서버 오류")).toBeTruthy();
+    const callsBefore = services.fetchSelfPaySummary.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(services.fetchSelfPaySummary.mock.calls.length).toBe(callsBefore + 1);
+    expect(services.fetchSelfPaySummary.mock.calls.at(-1)!.slice(0, 2)).toEqual([2026, 10]);
+  });
+});
