@@ -1,7 +1,7 @@
 // src/domain/client/clientEditorForm.test.ts
 // 대상자 한도 저장 규칙. 여기서 정하는 값이 바우처 계산 전체의 입력이라 회귀가 비싸다.
 import { describe, expect, it } from "vitest";
-import { buildClientEditorUpdate, type ClientEditorFormValues } from "@/domain/client/clientEditorForm";
+import { buildClientEditorUpdate, clientEditorFieldsFromClient, type ClientEditorFormValues } from "@/domain/client/clientEditorForm";
 import { applyClientMutationForAudit, normalizeClientMutationInput } from "@/domain/client/clientMutation";
 import { buildClientMonthSummaries } from "@/domain/client/clientMonthSummary";
 import { groupSchedulesByClient } from "@/domain/schedule/summaryAggregation";
@@ -207,5 +207,40 @@ describe("시니어 회차 한도 — 편집 → 저장 문서 → 현황 (A2-00
 
     expect(saved.serviceLimits?.["시니어"]).toBeUndefined(); // 맵을 통째로 바꾸므로 키가 사라진다
     expect(seniorRow(saved)?.limitHours).toBe(19); // 20 − 1
+  });
+});
+
+describe("clientEditorFieldsFromClient — 문서 → 폼 초기값", () => {
+  const full = {
+    id: "c1", name: "홍길동", isActive: true, createdAt: "", assignedStaffIds: ["w1", "w2"], team: "1팀",
+    활동지원Voucher: { 복지부: 120, 지역구: 4.5 }, 활동지원CarryoverStartMonth: 3, 활동지원CarryoverStartYear: 2026,
+    활동지원InitialCarryover: 5, 활동지원명절추가시간: 8, splitBonusAtMidnight: true,
+    serviceLimits: { 활동지원: 124.5, 주간활동: 100, 방문요양: 30, 시니어: 12 }, 주간활동ExtendedHours: 20,
+    장기요양Grade: "3등급", 장기요양MonthlyAmount: 1500000, 돌봄코치AnnualLimit: 240,
+    availableWindows: { 1: [{ startTime: "09:00", endTime: "18:00" }] }, defaultSessionHours: 3,
+  } as Client;
+
+  it("숫자는 문자열로, 없는 값은 빈 칸으로 — 시작월만 비면 1", () => {
+    const fields = clientEditorFieldsFromClient(full);
+    expect(fields.voucher).toEqual({ 복지부: "120", 서울시: "", 지역구: "4.5" });
+    expect(fields.dayActivityLimit).toBe("100");
+    expect(fields.ltcLimits.방문요양).toBe("30");
+    expect(fields.limits.시니어).toBe("12");
+    expect(fields.dayActivityExtended).toBe(true);
+    expect(fields.assignedStaffIds).toEqual(["w1", "w2"]);
+    expect(fields.assignedStaffIds).not.toBe(full.assignedStaffIds);
+    expect(clientEditorFieldsFromClient({ id: "c2", name: "빈", isActive: true, createdAt: "" } as Client)).toMatchObject({
+      carryoverStartMonth: "1", carryoverStartYear: "", dayActivityExtended: false, team: "", assignedStaffIds: [], availableWindows: undefined,
+    });
+  });
+
+  it("초기값을 그대로 저장하면 지울 키가 없고 값이 문서와 같다", () => {
+    const { errors, updates, deleteFields } = buildClientEditorUpdate({ ...clientEditorFieldsFromClient(full), isAdmin: true }, full);
+    expect(errors).toEqual({});
+    expect(deleteFields).toEqual([]);
+    expect(updates).toMatchObject({
+      활동지원Voucher: { 복지부: 120, 지역구: 4.5 }, serviceLimits: { 활동지원: 124.5, 주간활동: 100, 방문요양: 30, 시니어: 12 },
+      주간활동ExtendedHours: 20, 장기요양MonthlyAmount: 1500000, 돌봄코치AnnualLimit: 240, team: "1팀", assignedStaffIds: ["w1", "w2"],
+    });
   });
 });

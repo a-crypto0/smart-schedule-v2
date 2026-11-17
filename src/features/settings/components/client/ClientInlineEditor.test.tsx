@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+// src/features/settings/components/client/ClientInlineEditor.test.tsx
+// 대상자 편집 폼이 저장 요청으로 무엇을 보내는지 — 화면의 값 초기화(문서 → 입력 문자열)와 "빈 칸 = 삭제"(deleteFields).
+// 폼 상태를 훅(useClientEditorForm) 하나로 옮기기 전 동작을 고정한다(A6-075). 저장 규칙 자체는 clientEditorForm.test가 본다.
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Client } from "@/types";
+
+const mocks = vi.hoisted(() => ({
+  saveClient: vi.fn(async (_data: Record<string, unknown>, _id?: string, _opts?: { deleteFields?: string[] }) => {}),
+  deleteClient: vi.fn(async () => {}),
+  hardDeleteClient: vi.fn(async () => {}),
+  toastError: vi.fn(),
+}));
+
+vi.mock("@/services/client.service", () => ({
+  saveClient: mocks.saveClient,
+  deleteClient: mocks.deleteClient,
+  hardDeleteClient: mocks.hardDeleteClient,
+}));
+vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: mocks.toastError } }));
+
+import { ClientInlineEditor } from "@/features/settings/components/client/ClientInlineEditor";
+
+const STAFF = [
+  { uid: "w1", name: "김가순", roles: ["worker"] },
+  { uid: "w2", name: "박한나", roles: ["worker"] },
+] as never;
+
+/** 편집기가 다루는 필드를 거의 다 채운 대상자. */
+const FULL: Client = {
+  id: "c1",
+  name: "홍길동",
+  isActive: true,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  assignedStaffIds: ["w1"],
+  team: "1팀",
+  활동지원Voucher: { 복지부: 120, 서울시: 20 },
+  활동지원CarryoverStartMonth: 3,
+  활동지원CarryoverStartYear: 2026,
+  활동지원InitialCarryover: 5,
+  활동지원명절추가시간: 8,
+  splitBonusAtMidnight: true,
+  serviceLimits: { 활동지원: 140, 주간활동: 100, 방문요양: 30, 돌봄코치: 59, 시니어: 12 },
+  주간활동ExtendedHours: 20,
+  장기요양Grade: "3등급",
+  장기요양MonthlyAmount: 1500000,
+  돌봄코치AnnualLimit: 240,
+  availableWindows: { 1: [{ startTime: "09:00", endTime: "18:00" }] },
+  defaultSessionHours: 3,
+} as Client;
+
+function renderEditor(client: Client, isAdminUser = true) {
+  render(<ClientInlineEditor client={client} isAdminUser={isAdminUser} staffList={STAFF} teams={["1팀", "2팀"]} onClose={vi.fn()} />);
+}
+
+async function save() {
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  await waitFor(() => expect(mocks.saveClient).toHaveBeenCalledTimes(1));
+  const [updates, id, opts] = mocks.saveClient.mock.calls[0];
+  return { updates, id, deleteFields: opts?.deleteFields ?? [] };
+}
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("ClientInlineEditor 저장 요청", () => {
+  it("아무것도 고치지 않고 저장하면 문서 값을 그대로 다시 보낸다(관리자)", async () => {
+    renderEditor(FULL);
+    const { updates, id, deleteFields } = await save();
+    expect(id).toBe("c1");
+    expect(updates).toEqual({
+      serviceLimits: { 활동지원: 140, 주간활동: 100, 방문요양: 30, 돌봄코치: 59, 시니어: 12 },
+      assignedStaffIds: ["w1"],
+      team: "1팀",
+      활동지원Voucher: { 복지부: 120, 서울시: 20 },
+      활동지원CarryoverStartMonth: 3,
+      활동지원CarryoverStartYear: 2026,
+      활동지원InitialCarryover: 5,
+      활동지원명절추가시간: 8,
+      splitBonusAtMidnight: true,
+      주간활동ExtendedHours: 20,
+      장기요양Grade: "3등급",
+      장기요양MonthlyAmount: 1500000,
+      돌봄코치AnnualLimit: 240,
+      availableWindows: { 1: [{ startTime: "09:00", endTime: "18:00" }] },
+      defaultSessionHours: 3,
+    });
+    expect(deleteFields).toEqual([]);
+  });
+
+  it("빈 대상자는 시작월 1만 싣고 나머지 키는 지우라고 보낸다", async () => {
+    renderEditor({ id: "c2", name: "빈칸", isActive: true, createdAt: "", assignedStaffIds: [] } as Client);
+    const { updates, deleteFields } = await save();
+    expect(updates).toEqual({ serviceLimits: {}, assignedStaffIds: [], 활동지원CarryoverStartMonth: 1 });
+    expect(deleteFields).toEqual([
+      "team", "활동지원Voucher", "활동지원CarryoverStartYear", "활동지원InitialCarryover", "활동지원명절추가시간",
+      "splitBonusAtMidnight", "주간활동ExtendedHours", "장기요양Grade", "장기요양MonthlyAmount", "돌봄코치AnnualLimit",
+      "availableWindows", "defaultSessionHours",
+    ]);
+  });
+
+  it("값을 지우면 그 키를 지우라고 보낸다(빈 칸 = 삭제)", async () => {
+    renderEditor(FULL);
+    const numberInputs = () => screen.getAllByPlaceholderText("—") as HTMLInputElement[];
+    // 바우처 서울시(두 번째 칸)를 지우고, 장기요양 월 한도·1회 이용시간도 지운다.
+    fireEvent.change(numberInputs()[1], { target: { value: "" } });
+    const amount = numberInputs().find((input) => input.value === "1500000")!;
+    fireEvent.change(amount, { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("1회 이용시간 (시간)"), { target: { value: "" } });
+    // 자정 분할을 끄고, 시간대 지정을 끈다(미설정 = 키 삭제).
+    fireEvent.click(screen.getByRole("checkbox", { name: /자정 기준 가산 분할/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /시간대 지정/ }));
+    const { updates, deleteFields } = await save();
+    expect(updates.활동지원Voucher).toEqual({ 복지부: 120 });
+    expect(updates.serviceLimits).toEqual({ 활동지원: 120, 주간활동: 100, 방문요양: 30, 돌봄코치: 59, 시니어: 12 });
+    expect(deleteFields).toEqual(["splitBonusAtMidnight", "장기요양MonthlyAmount", "availableWindows", "defaultSessionHours"]);
+  });
+
+  it("확장형 체크를 풀면 확장형 키를 지우고, 팀·담당자를 바꾸면 그 값으로 보낸다", async () => {
+    renderEditor(FULL);
+    fireEvent.click(screen.getByRole("checkbox", { name: "확장형" }));
+    fireEvent.change(screen.getByDisplayValue("1팀"), { target: { value: "2팀" } });
+    const { updates, deleteFields } = await save();
+    expect(deleteFields).toEqual(["주간활동ExtendedHours"]);
+    expect(updates.team).toBe("2팀");
+  });
+
+  it("사회복지사(관리자 아님)는 팀·담당자를 보내지 않는다", async () => {
+    renderEditor(FULL, false);
+    const { updates } = await save();
+    expect(updates).not.toHaveProperty("team");
+    expect(updates).not.toHaveProperty("assignedStaffIds");
+  });
+
+  it("숫자가 아닌 값이 있으면 저장하지 않고 칸 아래에 안내한다", async () => {
+    renderEditor(FULL);
+    fireEvent.change(screen.getByLabelText("1회 이용시간 (시간)"), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(mocks.saveClient).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith("입력값을 확인해주세요.");
+    expect(screen.getByText("0보다 크고 24 이하인 시간을 입력해주세요.")).toBeTruthy();
+  });
+});
+
+// 담당자 선택기는 안내 문구 위에 있다 — 예전 문구는 '아래에서'라고 했다(A6-079).
+describe("ClientInlineEditor 담당자 안내", () => {
+  it("담당 인력이 없으면 위의 선택기에서 지정하라고 안내한다", () => {
+    renderEditor({ ...FULL, assignedStaffIds: [] });
+    expect(screen.getByText("담당 인력이 없으면 이 대상자의 근무를 등록할 수 없습니다. 위에서 지정 후 저장해주세요.")).toBeTruthy();
+  });
+});

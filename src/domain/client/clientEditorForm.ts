@@ -43,6 +43,47 @@ export interface ClientEditorFormValues {
   isAdmin: boolean;
 }
 
+/** 화면이 들고 있는 입력 — 저장 때 관리자 여부만 더해 `buildClientEditorUpdate`에 넘긴다. */
+export type ClientEditorFields = Omit<ClientEditorFormValues, "isAdmin">;
+
+/** 숫자 필드 → 입력 문자열. 없으면 빈 칸(= 미설정). */
+function inputOf(value: number | undefined): string {
+  return value !== undefined ? String(value) : "";
+}
+
+/**
+ * 대상자 문서 → 편집 폼 초기값. 빈 칸은 "미설정"이고 그대로 저장하면 그 키를 지운다(빈 칸 = 삭제).
+ * 예외 둘: 이월 시작월은 비어 있으면 1월로 보이고(저장도 1), 확장형 체크는 키가 있느냐로 정한다.
+ */
+export function clientEditorFieldsFromClient(client: Client): ClientEditorFields {
+  const limitInputs = (services: readonly string[]) =>
+    Object.fromEntries(services.map((service) => [service, inputOf(client.serviceLimits?.[service])]));
+  return {
+    voucher: {
+      복지부: inputOf(client.활동지원Voucher?.복지부),
+      서울시: inputOf(client.활동지원Voucher?.서울시),
+      지역구: inputOf(client.활동지원Voucher?.지역구),
+    },
+    carryoverStartMonth: client.활동지원CarryoverStartMonth !== undefined ? String(client.활동지원CarryoverStartMonth) : "1",
+    carryoverStartYear: inputOf(client.활동지원CarryoverStartYear),
+    initialCarryover: inputOf(client.활동지원InitialCarryover),
+    holidayExtraHours: inputOf(client.활동지원명절추가시간),
+    splitBonusAtMidnight: client.splitBonusAtMidnight === true,
+    dayActivityLimit: inputOf(client.serviceLimits?.["주간활동"]),
+    dayActivityExtended: client.주간활동ExtendedHours !== undefined,
+    dayActivityExtendedHours: inputOf(client.주간활동ExtendedHours),
+    ltcGrade: client.장기요양Grade ?? "",
+    ltcAmount: inputOf(client.장기요양MonthlyAmount),
+    ltcLimits: limitInputs(LTC_SERVICES),
+    limits: limitInputs(OTHER_SERVICES),
+    careCoachAnnual: inputOf(client.돌봄코치AnnualLimit),
+    availableWindows: client.availableWindows,
+    defaultSessionHours: inputOf(client.defaultSessionHours),
+    team: client.team ?? "",
+    assignedStaffIds: [...(client.assignedStaffIds ?? [])],
+  };
+}
+
 interface ClientEditorFormResult {
   /** 필드 키 → 오류 문구. 비어 있으면 저장 가능. */
   errors: Record<string, string>;
