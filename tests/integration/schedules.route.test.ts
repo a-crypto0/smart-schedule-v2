@@ -524,6 +524,26 @@ async function countTransactionWrites(run: () => Promise<unknown>): Promise<numb
   return writes;
 }
 
+describe("락 경합 — SDK 재시도를 넘긴 ABORTED (A3-024)", () => {
+  it("원문 500이 아니라 schedule-busy(409)로 돌려준다", async () => {
+    const database = db();
+    const original = database.runTransaction.bind(database);
+    const aborted = Object.assign(new Error("10 ABORTED: Too much contention on these documents. Please try again."), { code: 10 });
+    // 첫 트랜잭션은 레이트리밋 버킷, 두 번째가 근무 저장이다.
+    const spy = vi.spyOn(database, "runTransaction")
+      .mockImplementationOnce(original as never)
+      .mockImplementationOnce(async () => { throw aborted; });
+    try {
+      const r = await post([{
+        date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "10:00", note: "",
+      }]);
+      expect(r).toEqual({ status: 409, body: { error: "schedule-busy" } });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
 describe("커밋 전 쓰기 수 = 실제 쓰기 수 (A3-022)", () => {
   // 넘기 전에 409로 돌려주려고 미리 센다. 덜 세면 Firestore가 커밋 자체를 거부해 500이 되고,
   // 더 세면 실제로는 들어가는 배치를 409로 거부한다(한 달 31일 150건 → 실제 452인데 482로 세던 것).

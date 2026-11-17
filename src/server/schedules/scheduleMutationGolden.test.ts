@@ -66,7 +66,9 @@ describe("근무 저장 입구 검사 지문 — 서버로 옮기기 전후 같�
       "daily-limit-exceeded", "schedule-overlap", "inactive-client", "pair-support-capacity-exceeded",
       "maintenance", "request-too-large", "admin-required", "Internal server error", "",
     ];
-    expect(fingerprint(codes.map((code) => [code, getScheduleMutationErrorStatus(code)]))).toBe("584:2e481ba0");
+    // 3-1 A3-024에서 의도해 바꿨다(공용 매핑 위임): request-too-large 500 → 413, admin-required 500 → 403,
+    // rate-limit-exceeded 409 → 429 — 읽을 수 있는 표는 `server/http/scheduleMutationErrorStatus.test.ts`. 이전 지문 584:2e481ba0.
+    expect(fingerprint(codes.map((code) => [code, getScheduleMutationErrorStatus(code)]))).toBe("584:9cd5161b");
   });
 
   it("배치 크기·기간·쓰기 상한·대상자 활성", () => {

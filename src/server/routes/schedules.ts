@@ -49,7 +49,7 @@ import {
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
-import { getScheduleMutationErrorStatus } from "@/server/http/scheduleMutationErrorStatus";
+import { getScheduleMutationErrorStatus, normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
 
 // 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
 type ScheduleInput = ScheduleWriteInput;
@@ -381,7 +381,7 @@ export async function POST(request: NextRequest) {
     // 당월 저장은 응답을 바꾸지 않는데도 예전에는 매번 재요청이 나갔다.
     return NextResponse.json({ success: true, affectedMonths });
   } catch (error) {
-    return apiErrorResponse(error, getScheduleMutationErrorStatus);
+    return apiErrorResponse(normalizeScheduleMutationError(error), getScheduleMutationErrorStatus);
   }
 }
 
@@ -494,6 +494,6 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true, affectedMonths });
   } catch (error) {
-    return apiErrorResponse(error, getScheduleMutationErrorStatus);
+    return apiErrorResponse(normalizeScheduleMutationError(error), getScheduleMutationErrorStatus);
   }
 }

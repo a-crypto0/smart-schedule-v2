@@ -10,6 +10,8 @@ describe("scheduleErrorMessage", () => {
     expect(scheduleErrorMessage(new Error("missing-token"), "저장 실패")).toContain("로그인");
     // 서버가 임시 비밀번호 계정을 막는다(B5-005) — 코드 대신 할 일을 알린다.
     expect(scheduleErrorMessage(new Error("must-change-password"), "저장 실패")).toContain("다시 로그인");
+    // 락 경합(A3-024) — 서버 오류가 아니라 다시 시도하면 되는 상황이다.
+    expect(scheduleErrorMessage(new Error("schedule-busy"), "저장 실패")).toContain("잠시 후 다시 시도");
   });
 
   it("groups invalid-* codes into an input guidance message", () => {
