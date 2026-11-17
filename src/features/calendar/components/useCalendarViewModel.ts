@@ -13,6 +13,7 @@ import { filterSchedulesForUser, getViewableClients, isClientAssignedTo, isTimeO
 import { canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { findLonePairSupportIds } from "@/domain/schedule/pairSupport";
+import { matchesCalendarFilter, matchesWorkerAndServiceFilter } from "@/domain/schedule/calendarFilter";
 import { buildClientNameMap, withCurrentClientNames } from "@/domain/client/clientName";
 import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
 import { filterTodosForClientSelection } from "@/domain/schedule/todoFilters";
@@ -126,12 +127,14 @@ export function useCalendarViewModel({
     () => {
       // worker는 대상자 선택 UI가 없으므로 미선택 시 본인 일정 전체 표시
       // (구독이 이미 본인 일정만 수신 — staff/admin의 빈 선택 동작은 불변)
-      const byService = (s: Schedule) => filterServices.length === 0 || filterServices.includes(s.service);
-      if (selectedClientIds.length === 0) return isWorkerOnly ? authFilteredSchedules.filter(byService) : [];
-      return authFilteredSchedules
-        .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
-        .filter((s) => selectedClientIds.includes(s.clientId))
-        .filter(byService);
+      // 화면 필터 3축은 이달 삭제·지난달 복사와 같은 술어다(calendarFilter).
+      if (selectedClientIds.length === 0) {
+        if (!isWorkerOnly) return [];
+        // 지원인력 본인 화면은 바우처 축만 본다 — 인력 필터 UI가 없다(예전 식 그대로).
+        return authFilteredSchedules.filter((s) => matchesWorkerAndServiceFilter(s, { workerIds: [], services: filterServices }));
+      }
+      const filter = { clientIds: selectedClientIds, workerIds: filterWorkers, services: filterServices };
+      return authFilteredSchedules.filter((s) => matchesCalendarFilter(s, filter));
     },
     [authFilteredSchedules, filterWorkers, filterServices, selectedClientIds, isWorkerOnly]
   );

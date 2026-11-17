@@ -25,6 +25,7 @@
 | `scheduleValidation.ts` / `scheduleFormValidation.ts` | 서버 입력 거부 / 화면 필드 오류 전체 표시 |
 | `workerMonthStats.ts` | 근무자 월 실적(시작일 귀속 — 대상자 한도와 축이 다르다) |
 | `monthlyAttribution.ts` / `monthlyUsage.ts` | 자정·월 경계 귀속 |
+| `calendarFilter.ts` | 달력 화면 필터 3축 술어 — 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같이 쓴다(시나리오 복제는 대상자 축만) |
 
 `server/schedules/scheduleTransaction.ts`는 트랜잭션 조각을 담는다. Firestore는 **모든 읽기가
 모든 쓰기보다 앞서야** 하므로 함수 이름이 호출 순서를 드러낸다(`read*`/`acquire*` vs `apply*`).

@@ -25,7 +25,8 @@ export function useCalendarFilters(initialClients: string[]): {
   const [filterWorkers, setFilterWorkers] = useState<string[]>([]);
   const [filterClients, setFilterClients] = useState<string[]>(initialClients);
   // 바우처(서비스) 필터 — 비어 있으면 전체. 대상자·인력과 함께 "화면에 보이는 것"을 정하므로
-  // 내보내기·이달 삭제·시나리오 복제·지난달 복사도 같은 값을 본다.
+  // 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같은 술어(domain/schedule/calendarFilter)로 본다.
+  // 시나리오 복제는 대상자 축만 본다(반영이 대상자-월 전체를 대체한다).
   const [filterServices, setFilterServices] = useState<string[]>([]);
   // 빈 달력 CTA/근무 추가 버튼에서 대상자 필터 드롭다운을 열기 위한 신호(증가할 때마다 열림)
   const [clientFilterOpenSignal, setClientFilterOpenSignal] = useState(0);

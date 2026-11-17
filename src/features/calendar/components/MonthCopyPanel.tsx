@@ -19,6 +19,7 @@ import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Schedule, Client } from "@/types";
 import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
+import { matchesCalendarFilter } from "@/domain/schedule/calendarFilter";
 
 interface Props {
   year: number;   // 대상(이번) 달
@@ -95,14 +96,10 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   }, [prevPrefix, year, month, user, validationScope, copyScopeKey, clientCount, reloadKey]);
 
   // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력·바우처 필터)의 근무만 복사
-  const filteredSource = useMemo(
-    () =>
-      sourceSchedules
-        .filter((s) => selectedClientIds.includes(s.clientId))
-        .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
-        .filter((s) => filterServices.length === 0 || filterServices.includes(s.service)),
-    [sourceSchedules, selectedClientIds, filterWorkers, filterServices],
-  );
+  const filteredSource = useMemo(() => {
+    const filter = { clientIds: selectedClientIds, workerIds: filterWorkers, services: filterServices };
+    return sourceSchedules.filter((s) => matchesCalendarFilter(s, filter));
+  }, [sourceSchedules, selectedClientIds, filterWorkers, filterServices]);
 
   const plan = useMemo(
     () =>
