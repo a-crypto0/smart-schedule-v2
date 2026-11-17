@@ -29,6 +29,7 @@ import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWo
 import {
   acquireMutationLocks,
   applySiblingBonusUpdates,
+  collectScheduleLockIds,
   mapScheduleDoc,
   readCoachShiftSlots,
   readHolidaySet,
@@ -45,12 +46,10 @@ import {
 } from "@/domain/schedule/workCalculation";
 import {
   assertScheduleBatchDateSpan,
-  collectScheduleLockIds,
   assertScheduleBatchSize,
   assertScheduleTransactionWrites,
-  getScheduleMutationErrorStatus,
   isSchedulableClient,
-} from "@/domain/schedule/scheduleMutation";
+} from "@/server/schedules/scheduleRequestGuards";
 import {
   careCoachAnnualOverflowInYear,
   resolveCareCoachAnnualLimit,
@@ -59,6 +58,7 @@ import {
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
+import { getScheduleMutationErrorStatus } from "@/server/http/scheduleMutationErrorStatus";
 
 // 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
 type ScheduleInput = ScheduleWriteInput;

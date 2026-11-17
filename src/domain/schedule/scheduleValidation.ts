@@ -1,6 +1,6 @@
 // src/domain/schedule/scheduleValidation.ts
 // 근무 쓰기 입력(ScheduleWriteInput) 검증 — 순수 로직 (api/schedules POST가 사용).
-// 검증 실패 시 던지는 Error 메시지는 getScheduleMutationErrorStatus가 HTTP 상태로 매핑한다.
+// 검증 실패 시 던지는 Error 메시지는 서버의 getScheduleMutationErrorStatus(`server/http/scheduleMutationErrorStatus.ts`)가 HTTP 상태로 매핑한다.
 
 import { SERVICES } from "@/constants";
 import {

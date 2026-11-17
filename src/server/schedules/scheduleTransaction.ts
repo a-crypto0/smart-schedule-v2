@@ -9,6 +9,8 @@ import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
 import type { TimeSlot } from "@/domain/schedule/overlap";
 import { dayTypeOf } from "@/domain/coach/houseCoachValidation";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { occupiedDates } from "@/domain/shared/dateHelpers";
+import { scheduleAttributedYears } from "@/domain/schedule/careCoachLimit";
 import {
   HOLIDAY_INDEX_COLLECTION,
   holidayIndexYearIdOfDate,
@@ -19,6 +21,27 @@ import type { HouseCoachDayType, Schedule } from "@/types";
 
 export function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefined }): Schedule {
   return { id: doc.id, ...doc.data() } as Schedule;
+}
+
+/**
+ * 근무 변경이 직렬화돼야 하는 락 문서 id.
+ *
+ * 같은 날짜(자정 넘김이면 익일까지)를 만지는 변경끼리, 그리고 돌봄코치는 연간 한도를 공유하는
+ * (연도·대상자)끼리 직렬화한다. 저장(POST)은 저장할 항목과 기존 문서를 모두 넣어 호출하고
+ * (수정으로 날짜가 바뀌면 양쪽 날짜를 잠가야 한다), 삭제(DELETE)는 삭제 대상만 넣는다.
+ * 서버만 쓰는 규칙이라 `domain/schedule/scheduleMutation.ts`에서 락을 잡는 함수 옆으로 옮겼다(B1-004).
+ */
+export function collectScheduleLockIds(
+  schedules: Array<Pick<Schedule, "date" | "isOvernightEnd" | "service" | "clientId">>,
+): string[] {
+  const lockIds = new Set<string>();
+  for (const schedule of schedules) {
+    occupiedDates(schedule).forEach((date) => lockIds.add(`date-${date}`));
+    if (schedule.service === "돌봄코치") {
+      scheduleAttributedYears(schedule).forEach((year) => lockIds.add(`annual-${year}-${schedule.clientId}`));
+    }
+  }
+  return [...lockIds];
 }
 
 /**

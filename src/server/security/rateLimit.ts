@@ -1,5 +1,47 @@
+// src/server/security/rateLimit.ts
+// 사용자·스코프별 레이트리밋 — 고정 창(window) 카운터를 `scheduleMutationRateLimits` 문서에 둔다.
 import type { Firestore } from "@/server/firebase/firestore";
-import { consumeScheduleMutationRateLimit } from "@/domain/schedule/scheduleMutation";
+
+const SCHEDULE_MUTATION_RATE_LIMIT_WINDOW_MS = 60_000;
+const SCHEDULE_MUTATION_RATE_LIMIT_MAX_ATTEMPTS = 30;
+
+interface ScheduleMutationRateLimitState {
+  windowStartAt?: unknown;
+  attempts?: unknown;
+}
+
+interface ScheduleMutationRateLimitNextState {
+  windowStartAt: string;
+  attempts: number;
+}
+
+/**
+ * 창 카운터 한 번 소비 — 저장된 상태와 지금 시각으로 다음 상태를 만든다(순수 함수, 문서 쓰기는 호출 측).
+ * 창이 지났거나 상태가 깨져 있으면 새 창을 연다. 한도에 닿으면 `schedule-rate-limit-exceeded`를 던진다.
+ * 서버만 쓰는 판정이라 `domain/schedule/scheduleMutation.ts`에서 옮겼다(B1-004).
+ */
+export function consumeScheduleMutationRateLimit(
+  state: ScheduleMutationRateLimitState | undefined,
+  nowIso: string,
+  options?: { maxAttempts?: number; windowMs?: number },
+): ScheduleMutationRateLimitNextState {
+  const maxAttempts = options?.maxAttempts ?? SCHEDULE_MUTATION_RATE_LIMIT_MAX_ATTEMPTS;
+  const windowMs = options?.windowMs ?? SCHEDULE_MUTATION_RATE_LIMIT_WINDOW_MS;
+  const nowMs = Date.parse(nowIso);
+  const windowStartAt = typeof state?.windowStartAt === "string" ? state.windowStartAt : undefined;
+  const windowStartMs = windowStartAt ? Date.parse(windowStartAt) : Number.NaN;
+  const attempts = typeof state?.attempts === "number" && Number.isFinite(state.attempts)
+    ? state.attempts
+    : 0;
+
+  if (!Number.isFinite(nowMs) || !windowStartAt || !Number.isFinite(windowStartMs) || nowMs - windowStartMs >= windowMs) {
+    return { windowStartAt: nowIso, attempts: 1 };
+  }
+  if (attempts >= maxAttempts) {
+    throw new Error("schedule-rate-limit-exceeded");
+  }
+  return { windowStartAt, attempts: attempts + 1 };
+}
 
 /**
  * 사용자별 뮤테이션 레이트리밋(60초/30회)을 소비한다.

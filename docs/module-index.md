@@ -55,11 +55,11 @@
 | 모듈 | 담당 | 상태 |
 | --- | --- | --- |
 | `api-schedules` `api-clients` `api-todos` `api-patterns` `api-house-coach-*` `api-holidays` `api-unit-prices` `api-monthly-rates` `api-staff-attendance` `api-reports-*` `api-admin-*` `api-signup` `api-setup` `api-account` `api-scenarios` `api-team-config` | `server/routes/**/*.ts`; `app/api/**/route.ts`는 재공개 어댑터 | 이주 완료 |
-| `server-schedules` | `server/schedules/scheduleTransaction.ts` — 근무 트랜잭션의 읽기·쓰기 조각(락·스코프 조회·공휴일·형제 가산 쓰기). **읽기가 쓰기보다 앞서야** 하므로 함수 이름(`read*`/`acquire*` vs `apply*`)이 호출 순서를 드러낸다. `server/schedules/scheduleVersions.ts` — 달력 라이브 dirty 신호(원본 쓰기와 같은 transaction) | 운영 |
+| `server-schedules` | `server/schedules/scheduleTransaction.ts` — 근무 트랜잭션의 읽기·쓰기 조각(락 id `collectScheduleLockIds`·락·스코프 조회·공휴일·형제 가산 쓰기). **읽기가 쓰기보다 앞서야** 하므로 함수 이름(`read*`/`acquire*` vs `apply*`)이 호출 순서를 드러낸다. `server/schedules/scheduleRequestGuards.ts` — 입구 검사(배치 크기·기간·트랜잭션 쓰기 상한·저장할 수 있는 대상자, 상한 값은 `domain/schedule/scheduleMutation.ts`). `server/schedules/scheduleVersions.ts` — 달력 라이브 dirty 신호(원본 쓰기와 같은 transaction) | 운영 |
 | `server-directory` | `server/directory/*` — `workerDirectory`·`clientDirectory`(증분 갱신)·`entryMerge`(비운 선택 필드를 명시적 삭제로 — merge 깊은 병합 방어)·`rebuildDerivedDocs`(전체 재작성 = `complete` 표시)·`knownWorkerIds`·`knownClientIds`(조회 id 중 디렉터리에 있는 인력·활성 대상자만 — 없는 id로 캐시 문서를 만들지 않게). 파생 요약의 자가 치유 지점 | 운영 |
-| `server-http` | `server/http/{apiErrorResponse,jsonBody,requestParams}.ts` — 표준 오류·JSON 경계·조회 기간(`parsePeriod`)·일괄 삭제 id(`parseIdBatch`) | 전체 라우트 적용 |
+| `server-http` | `server/http/{apiErrorResponse,jsonBody,requestParams,scheduleMutationErrorStatus}.ts` — 표준 오류·JSON 경계·조회 기간(`parsePeriod`)·일괄 삭제 id(`parseIdBatch`)·`/api/schedules` 전용 오류 상태 | 전체 라우트 적용 |
 | `server-firebase` | `server/firebase/{admin,firestore}.ts` — Admin SDK 단일 진입점(`firebase-admin`은 이 폴더만 import한다 — 경계 테스트) | 이주 완료 |
-| `server-security` | `server/security/rateLimit.ts` | 이주 완료 |
+| `server-security` | `server/security/rateLimit.ts` — 사용자·스코프별 레이트리밋과 창 계산(`consumeScheduleMutationRateLimit`, 순수) | 이주 완료 |
 | `server-monitoring` | `server/monitoring/firestoreUsage.ts` — 관리자 홈 "오늘 읽기량" 카드의 Cloud Monitoring 조회(Firestore를 읽지 않는다). 한도 하루 경계·시간대 묶음은 `domain/shared/firestoreQuota.ts` | 신규 운영 |
 
 > `server`는 `domain`·`types`·`constants`만 import하고 npm 패키지는 `next`·`node:*`·`firebase-admin`만 쓴다 — 브라우저 SDK(`firebase`)·React·`@/lib`·`@/services`·`@/utils`(localStorage를 쓰는 브라우저 전용 모듈)는 들어오지 않는다.
@@ -133,6 +133,7 @@
 | `domain/voucher/voucherPricing.ts` | `domain/service/voucherPricing.ts` (2026-11 2-8) |
 | `domain/shared/csv/accounts.ts` | `domain/access/accountCsv.ts` (2026-11 2-8) |
 | `domain/schedule/scheduleMutation.ts`의 문서 id 검증 | `domain/shared/documentId.ts` (2026-11 2-8) |
+| `domain/schedule/scheduleMutation.ts`의 서버 전용 판정(배치·기간·쓰기 상한 검사, 대상자 활성, 락 id, 레이트리밋 창, 오류 → HTTP 상태) | `server/schedules/{scheduleRequestGuards,scheduleTransaction}.ts`·`server/security/rateLimit.ts`·`server/http/scheduleMutationErrorStatus.ts` (2026-11 3-1) |
 | `domain/coach/coachAutoRoster.ts`의 `weekKey` | `domain/shared/dateHelpers.ts` (2026-11 2-8) |
 | `features/dashboard/{FirestoreUsageCard,useFirestoreUsage}` | `features/settings/{components,hooks}/` (2026-11 2-8) |
 | `domain/service/careCoachLimit.ts` + `scheduleMutation`의 연간 한도·귀속 연도·누계 + `client/carryover`의 `calcCareCoachAnnualStats` | `domain/schedule/careCoachLimit.ts` (2026-11 3-1) |

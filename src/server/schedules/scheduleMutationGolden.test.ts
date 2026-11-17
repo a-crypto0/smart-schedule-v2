@@ -6,17 +6,19 @@
 // 규칙을 의도해서 바꾸면 읽을 수 있는 단위 테스트로 먼저 고정하고, 실패 메시지에 나온 새 지문으로 바꾼다.
 import { describe, expect, it } from "vitest";
 import {
-  assertScheduleBatchDateSpan,
-  assertScheduleBatchSize,
-  assertScheduleTransactionWrites,
-  collectScheduleLockIds,
-  consumeScheduleMutationRateLimit,
-  getScheduleMutationErrorStatus,
   isConsistentTimeRange,
-  isSchedulableClient,
   isValidDateString,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
+import { getScheduleMutationErrorStatus } from "@/server/http/scheduleMutationErrorStatus";
+import {
+  assertScheduleBatchDateSpan,
+  assertScheduleBatchSize,
+  assertScheduleTransactionWrites,
+  isSchedulableClient,
+} from "@/server/schedules/scheduleRequestGuards";
+import { collectScheduleLockIds } from "@/server/schedules/scheduleTransaction";
+import { consumeScheduleMutationRateLimit } from "@/server/security/rateLimit";
 import type { Client } from "@/types";
 
 /** 시드 고정 난수(mulberry32). */

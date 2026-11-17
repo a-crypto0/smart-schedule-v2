@@ -1,7 +1,7 @@
 # 일정 도메인 명세
 
 - 버전: 1.2.0
-- 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/scheduleTransaction.ts`, `src/services/schedule.service.ts`
+- 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/{scheduleTransaction,scheduleRequestGuards}.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
 서버가 입력 시간·overnight 불변식, 대상자/지원인력 배정, 동일 인력·대상자 겹침, 서비스별 일일 한도,
@@ -20,7 +20,7 @@
 | `workCalculation.ts` | 실근무·가산 계산. `HALF_HOUR_ROUNDING_SERVICES`(활동지원·자부담)는 **저장값 산출**에 쓰인다 |
 | `typeABonusAllocation.ts` | 가산 일 4h 캡의 (근무자\|날짜) 그룹 키·형제 재배분 차이 |
 | `seniorSessions.ts` | 시니어 회차 집계(시간이 아니라 회차 축) |
-| `scheduleMutation.ts` | 배치 크기·기간·쓰기 상한·락 id·레이트리밋 |
+| `scheduleMutation.ts` | 브라우저·서버 공용 상한 값(배치 150건·기간 45일·트랜잭션 쓰기 480)과 날짜·시각 형식·시간 방향 검사. 상한 **검사**·락 id·레이트리밋·오류 상태는 서버 전용이라 `server/`에 있다(아래) |
 | `careCoachLimit.ts` | 돌봄코치 연간 한도 정본 — 기본 240h·귀속 연도·누계·저장 판정(서버·근무 창·끌기 복사·지난달 복사가 같은 `findCareCoachAnnualOverflow`/`careCoachAnnualOverflowInYear`) |
 | `scheduleValidation.ts` / `scheduleFormValidation.ts` | 서버 입력 거부 / 화면 필드 오류 전체 표시 |
 | `workerMonthStats.ts` | 근무자 월 실적(시작일 귀속 — 대상자 한도와 축이 다르다) |
@@ -29,7 +29,11 @@
 
 `server/schedules/scheduleTransaction.ts`는 트랜잭션 조각을 담는다. Firestore는 **모든 읽기가
 모든 쓰기보다 앞서야** 하므로 함수 이름이 호출 순서를 드러낸다(`read*`/`acquire*` vs `apply*`).
+락 id(`collectScheduleLockIds`)도 락을 잡는 함수 옆에 있다. 입구 검사(배치 크기·기간·쓰기 상한·대상자 활성)는
+`server/schedules/scheduleRequestGuards.ts`, 레이트리밋 창은 `server/security/rateLimit.ts`, 오류 코드 → HTTP 상태는
+`server/http/scheduleMutationErrorStatus.ts`다(B1-004 — 서버만 쓰는 판정을 domain에서 옮겼다).
 
 주요 회귀 테스트: `timeMath.test.ts`, `workCalculation.test.ts`, `typeADayBonusCap.test.ts`,
 `scheduleValidation.test.ts`, `scheduleFormValidation.test.ts`, `scheduleMutation.test.ts`, `careCoachLimit.test.ts`,
+`server/schedules/{scheduleRequestGuards,scheduleTransaction,scheduleMutationGolden}.test.ts`,
 `monthlyAttribution.test.ts`, `workerMonthStats.test.ts`, `tests/integration/schedules.route.test.ts`.

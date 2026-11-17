@@ -2,7 +2,7 @@
 // API 라우트 공용 오류 코드 → HTTP status 매핑.
 // 각 라우트가 복붙하던 statusFor를 통합한 것으로, 기존 라우트별 매핑의 상위집합이다.
 // 예외: /api/schedules는 별도 계약(예: schedule-not-found → 400)을 가진
-// getScheduleMutationErrorStatus(domain/schedule/scheduleMutation)를 유지한다.
+// getScheduleMutationErrorStatus(server/http/scheduleMutationErrorStatus)를 유지한다.
 
 const FORBIDDEN_CODES = new Set([
   "admin-required",
