@@ -15,11 +15,9 @@ import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
 import {
   collectTypeAGroupKeys,
   collectTypeAWorkerIds,
-  diffTypeASiblingBonusHours,
-  typeAReallocationSet,
+  reallocateTypeASiblings,
   typeASiblingDates,
   TYPE_A_SIBLING_DATE_PADDING,
-  allocateTypeADayBonusMinutes,
 } from "@/domain/schedule/typeABonusAllocation";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
@@ -327,10 +325,12 @@ export async function POST(request: NextRequest) {
       // 활동지원을 추가하면 기존 자부담 문서의 bonusHours가 잔여 한도로 줄어든다(형제 갱신).
       let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
       if (typeAGroupKeys.size > 0) {
-        // 삭제 경로와 같은 규칙: 계산 입력은 읽어온 풀 전체, 기록 대상은 관여 그룹의 구성원.
-        const { pool, members } = typeAReallocationSet(plannedSchedules, typeAGroupKeys);
-        const allocation = allocateTypeADayBonusMinutes(pool, holidaySet);
+        // 삭제 경로와 같은 함수: 계산 입력은 읽어온 풀 전체, 기록 대상은 관여 그룹의 구성원.
+        // 저장 항목은 형제 갱신에서 빼고 배분값을 아래에서 직접 문서에 싣는다.
         const pendingIds = new Set(pendingWrites.map((pending) => pending.ref.id));
+        const { allocation, siblingUpdates } = reallocateTypeASiblings(
+          plannedSchedules, typeAGroupKeys, holidaySet, pendingIds,
+        );
         for (const pending of pendingWrites) {
           if (!isTypeABonusService(pending.data.service)) continue;
           // 공백은 그룹 배분에서 제외되므로 calcWork가 산출한 자체 가산을 그대로 둔다.
@@ -339,7 +339,7 @@ export async function POST(request: NextRequest) {
           if (bonusHours > 0) pending.data.bonusHours = bonusHours;
           else delete pending.data.bonusHours;
         }
-        siblingBonusUpdates = diffTypeASiblingBonusHours(members, allocation, pendingIds);
+        siblingBonusUpdates = siblingUpdates;
       }
 
       // 캐시 무효화 축 — 저장할 근무, 수정 전 문서(근무자·대상자·날짜가 바뀌었을 수 있다),
@@ -449,17 +449,13 @@ export async function DELETE(request: NextRequest) {
         const holidaySet = await readHolidaySet(
           transaction, db, groupDates.flatMap((date) => [date, shiftDate(date, 1)]),
         );
-        // 계산에는 읽어온 풀 전체를, 기록은 관여 그룹의 구성원만 — 둘을 같은 집합으로
+        // 저장 경로와 같은 함수 — 계산에는 읽어온 풀 전체를, 기록은 관여 그룹의 구성원만. 둘을 같은 집합으로
         // 두면 형제의 익일 그룹에서 다른 구성원이 빠져 캡을 독차지한 값이 저장된다.
-        const { pool, members } = typeAReallocationSet(
+        siblingBonusUpdates = reallocateTypeASiblings(
           [...groupDocs.values()].filter((schedule) => !deletedIds.has(schedule.id)),
           typeAGroupKeys,
-        );
-        siblingBonusUpdates = diffTypeASiblingBonusHours(
-          members,
-          allocateTypeADayBonusMinutes(pool, holidaySet),
-          new Set(),
-        );
+          holidaySet,
+        ).siblingUpdates;
       }
 
       // 삭제로 한도가 풀려 형제의 bonusHours가 복원되면 그 형제의 달·대상자도 무효화해야 한다.

@@ -282,7 +282,7 @@ interface TypeAReallocationSet<T> {
  * 전이적으로 더 넓힐 필요는 없다 — 그룹별 배분이 서로 독립적이라 기록 대상의 그룹만
  * 완전하면 값이 맞는다.
  */
-export function typeAReallocationSet<
+function typeAReallocationSet<
   T extends Pick<Schedule, "workerId" | "date" | "service" | "isOvernightEnd" | "splitBonusAtMidnight">,
 >(readSchedules: T[], groupKeys: Set<string>): TypeAReallocationSet<T> {
   const pool = readSchedules.filter((schedule) =>
@@ -307,4 +307,26 @@ export function diffTypeASiblingBonusHours(
     }
   }
   return updates;
+}
+
+/**
+ * 가산 캡 그룹 재배분 — 저장(POST)·삭제(DELETE) 두 경로가 이 함수 하나를 부른다(A3-040).
+ *
+ * 계산 입력은 읽어 온 근무 전체(`typeAReallocationSet`의 pool), 기록 대상은 관여 그룹 구성원 중 값이 달라진 것만이다.
+ * - 저장: `schedules` = 계획한 근무 전체(저장 항목 포함), `pendingIds` = 저장 항목. 저장 항목의 값은 `allocation`에서
+ *   직접 꺼내 문서에 쓰므로 형제 갱신에서는 뺀다(같은 문서를 두 번 쓰지 않는다).
+ * - 삭제: `schedules` = 지운 근무를 뺀 나머지, `pendingIds` 없음. 풀린 한도가 남은 형제에게 되살아난다.
+ *
+ * ⚠️ 두 경로가 따로 조립하던 시절 삭제 경로만 조회 범위가 ±1이었다 — 조회 범위(`TYPE_A_SIBLING_DATE_PADDING`)와
+ * 이 계산을 함께 맞춰야 형제 값이 맞는다.
+ */
+export function reallocateTypeASiblings(
+  schedules: Schedule[],
+  groupKeys: Set<string>,
+  holidaySet: Set<string>,
+  pendingIds: Set<string> = new Set(),
+): { allocation: Map<string, number>; siblingUpdates: Array<{ schedule: Schedule; bonusHours: number }> } {
+  const { pool, members } = typeAReallocationSet(schedules, groupKeys);
+  const allocation = allocateTypeADayBonusMinutes(pool, holidaySet);
+  return { allocation, siblingUpdates: diffTypeASiblingBonusHours(members, allocation, pendingIds) };
 }

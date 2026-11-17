@@ -18,7 +18,7 @@
 | --- | --- |
 | `timeMath.ts` | 시간 산수 단일 출처 — 파싱·겹침·야간대·자정 분할. 급여(`domain/payroll`)와 공유한다 |
 | `workCalculation.ts` | 계산 핵심 — 휴게 공제·세그먼트 가산(바우처형·근로기준법)·근무 1건 `calcWork`. 30분 격자(능력표 `usesHalfHourRounding` — 활동지원·자부담)는 **저장값 산출**에 쓰인다 |
-| `typeABonusAllocation.ts` | 가산 일 4h 캡 공유 배분(`allocateTypeADayBonusMinutes`·근무 창 미리보기 `applyTypeADayBonusContext`)과 저장·삭제 트랜잭션의 (근무자\|날짜) 그룹 키·형제 조회 범위·재배분 차이 — 같은 그룹 키 하나를 쓴다 |
+| `typeABonusAllocation.ts` | 가산 일 4h 캡 공유 배분(`allocateTypeADayBonusMinutes`·근무 창 미리보기 `applyTypeADayBonusContext`)과 저장·삭제 트랜잭션의 (근무자\|날짜) 그룹 키·형제 조회 범위·형제 재배분(`reallocateTypeASiblings` — 두 경로가 같은 함수) — 같은 그룹 키 하나를 쓴다 |
 | `dailyLimit.ts` / `dailyLimitWarning.ts` | 일일 한도 합산 축(`matchesDailyLimitScope` — 방문형은 근무자, 기관형은 대상자) / 일괄 경로의 소프트 한도 경고. 한도 시간·하드 여부는 서비스 능력표 |
 | `workHoursDisplay.ts` | 달력 카드 표시 자릿수(`getCalendarDisplayHours` — 30분 격자 서비스는 격자, 그 외 1자리)·계산 라벨 |
 | `seniorSessions.ts` | 시니어 회차 집계(시간이 아니라 회차 축) |

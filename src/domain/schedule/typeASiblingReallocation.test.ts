@@ -1,16 +1,12 @@
 // src/domain/schedule/typeASiblingReallocation.test.ts
 // 형제 가산 재배분의 지문(golden) — 저장(POST)·삭제(DELETE) 두 경로가 하는 재배분을 시드 고정 무작위 근무로 고정한다.
 //
-// B1 2-B(A3-040)에서 두 라우트에 따로 있던 "풀·구성원 나누기 → 배분 → 달라진 형제 고르기"를 한 함수로 모으기 **전에**
-// 라우트의 인라인 조립으로 이 해시를 쟀다. 모은 뒤에도 같은 값이어야 "두 경로의 동작이 그대로"가 사실이다.
+// B1 2-B(A3-040)에서 두 라우트에 따로 있던 "풀·구성원 나누기 → 배분 → 달라진 형제 고르기"를 `reallocateTypeASiblings`
+// 하나로 모으기 **전에** 라우트의 인라인 조립(`typeAReallocationSet` → `allocateTypeADayBonusMinutes` → `diffTypeASiblingBonusHours`)으로
+// 이 해시를 쟀다. 모은 뒤에도 같은 값이어야 "두 경로의 동작이 그대로"가 사실이다.
 // 재배분 규칙을 의도해서 바꾸면 읽을 수 있는 단위 테스트로 먼저 고정하고 새 지문으로 바꾼다.
 import { describe, expect, it } from "vitest";
-import {
-  allocateTypeADayBonusMinutes,
-  collectTypeAGroupKeys,
-  diffTypeASiblingBonusHours,
-  typeAReallocationSet,
-} from "@/domain/schedule/typeABonusAllocation";
+import { collectTypeAGroupKeys, reallocateTypeASiblings } from "@/domain/schedule/typeABonusAllocation";
 import { VACANT_WORKER_ID } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
 
@@ -74,17 +70,14 @@ function randomCase(random: () => number) {
   return { schedules, holidays, touched };
 }
 
-/** 저장 경로(POST)의 조립 — 계획한 근무 전체가 풀, 저장 항목은 형제 갱신에서 뺀다(그 값은 배분에서 직접 꺼낸다). */
+/** 저장 경로(POST)의 호출 — 계획한 근무 전체가 풀, 저장 항목은 형제 갱신에서 뺀다(그 값은 배분에서 직접 꺼낸다). */
 function postReallocation(planned: Schedule[], groupKeys: Set<string>, holidays: Set<string>, pendingIds: Set<string>) {
-  const { pool, members } = typeAReallocationSet(planned, groupKeys);
-  const allocation = allocateTypeADayBonusMinutes(pool, holidays);
-  return { allocation, siblingUpdates: diffTypeASiblingBonusHours(members, allocation, pendingIds) };
+  return reallocateTypeASiblings(planned, groupKeys, holidays, pendingIds);
 }
 
-/** 삭제 경로(DELETE)의 조립 — 지운 근무를 뺀 풀, 빼는 id 없음. */
+/** 삭제 경로(DELETE)의 호출 — 지운 근무를 뺀 풀, 빼는 id 없음. */
 function deleteReallocation(remaining: Schedule[], groupKeys: Set<string>, holidays: Set<string>) {
-  const { pool, members } = typeAReallocationSet(remaining, groupKeys);
-  return { siblingUpdates: diffTypeASiblingBonusHours(members, allocateTypeADayBonusMinutes(pool, holidays), new Set()) };
+  return reallocateTypeASiblings(remaining, groupKeys, holidays);
 }
 
 const summarize = (updates: Array<{ schedule: Schedule; bonusHours: number }>) =>
