@@ -21,7 +21,7 @@ import { aggregateWorkerSchedules } from "@/domain/schedule/summaryAggregation";
 import { getScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { buildWorkerColorMap } from "@/features/calendar/components/helpers/workerColors";
 import { buildWorkerFilterOptions } from "@/features/calendar/components/helpers/workerFilterOptions";
-import { buildTodoClientColorMap } from "./cards/TodoCard";
+import { buildTodoClientColorMap } from "./helpers/clientColors";
 import { SERVICES } from "@/constants";
 import type { AppUser, Client, HouseCoachShift, Pattern, Schedule, Todo, Worker } from "@/types";
 

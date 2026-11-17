@@ -4,12 +4,12 @@
 "use client";
 import { SERVICE_COLORS } from "@/constants";
 import { fmt } from "@/features/calendar/components/summary/summaryShared";
-import { CLIENT_COLORS } from "@/features/calendar/components/cards/TodoCard";
+import { clientColorAt } from "@/features/calendar/components/helpers/clientColors";
 import type { WorkerMonthSummary } from "@/types";
 
 /** 현황의 n번째 대상자 색 — 열람 달력의 근무 색과 같은 번호를 쓴다. */
 export function workerSummaryClientColor(index: number) {
-  return CLIENT_COLORS[index % CLIENT_COLORS.length];
+  return clientColorAt(index);
 }
 
 function won(amount: number): string {

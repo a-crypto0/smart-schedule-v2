@@ -3,6 +3,7 @@
 // 서비스 색은 Tailwind 리터럴 클래스(JIT 안전)지만 인력 색은 런타임 배정이라 inline hex를 쓴다.
 import type { CSSProperties } from "react";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_COLOR_STYLES } from "@/constants";
+import { stringHash31 } from "@/features/calendar/components/helpers/stringHash";
 
 export interface WorkerColor {
   solid: string;   // 배지 배경 + 왼쪽 강조선 (흰 글자 대비 확보)
@@ -36,12 +37,9 @@ export const WORKER_COLOR_PALETTE: WorkerColor[] = [
   { solid: "#B23A68", tint: "#FDF2F8", border: "#FBCFE8" }, // pink-dark
 ];
 
+/** 부호 있는 32비트로 본 해시의 절댓값 — 예전 `| 0` 누적과 같은 값이다(색이 바뀌지 않게). */
 function hashString(value: string): number {
-  let hash = 0;
-  for (let i = 0; i < value.length; i += 1) {
-    hash = (hash * 31 + value.charCodeAt(i)) | 0;
-  }
-  return Math.abs(hash);
+  return Math.abs(stringHash31(value) | 0);
 }
 
 /**
