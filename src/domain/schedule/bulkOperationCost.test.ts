@@ -10,6 +10,7 @@ import {
   estimateBulkValidationReads,
   prefersWholeRange,
   queryReads,
+  singleMonthChunkTransactionWrites,
 } from "./bulkOperationCost";
 
 const base = {
@@ -104,6 +105,19 @@ describe("estimateBulkSaveCost", () => {
     const group = estimateBulkSaveCost({ items: 1380, clients: 30, workers: 30, daysInMonth: 30 });
     expect(group.overWriteCapChunks).toBe(0);
     expect(MAX_SCHEDULE_TRANSACTION_WRITES).toBe(480);
+  });
+
+  it("조직 월 게이트는 청크마다 1건이다 — 구간 일수로 세면 상한 근처 묶음을 거부될 것으로 잘못 안내한다(A3-022)", () => {
+    // 라우트가 조직 월 게이트를 날짜 수로 세던 때의 미러는 이 두 묶음에서 청크 3개·4개가 넘는다고 했다.
+    // 464건·58명: 꽉 찬 청크(150건·구간 10일)가 근무 300 + 락 11 + 조직 월 1 + 근무자 ≈54 + 대상자 ≈54×2 = 474로 상한 안이다
+    // (구간 일수 10을 더하면 483). 732건·61명: 300 + 락 8 + 1 + 56 + 56×2 = 477(구간 7일을 더하면 483).
+    expect(estimateBulkSaveCost({ items: 464, clients: 58, workers: 58, daysInMonth: 30 }).overWriteCapChunks).toBe(0);
+    expect(estimateBulkSaveCost({ items: 61 * 12, clients: 61, workers: 61, daysInMonth: 30 }).overWriteCapChunks).toBe(0);
+  });
+
+  it("청크 1개의 트랜잭션 쓰기 = 근무 2/건 + 락 + 조직 월 1 + 근무자 월 + 대상자 월·신호", () => {
+    expect(singleMonthChunkTransactionWrites({ items: 150, locks: 16, clients: 46, workers: 46 }))
+      .toBe(300 + 16 + 1 + 46 + 46 * 2);
   });
 });
 

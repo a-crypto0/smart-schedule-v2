@@ -161,6 +161,22 @@ interface BulkSaveCost {
   overWriteCapChunks: number;
 }
 
+/**
+ * 한 달 안의 저장 청크 하나가 트랜잭션에서 내는 쓰기 — 라우트 POST의 `assertScheduleTransactionWrites` 합에서 형제 갱신을
+ * 0으로 본 것: 근무 2/건 + 락 + 캐시 무효화 계획(`planScheduleCacheBumps` — 조직 월 1 + 근무자 월 + 대상자 월 + 신호).
+ * 라우트가 조직 월 게이트를 날짜 수로 세던 때(A3-022)는 여기도 구간 일수를 더했다 — 계획 함수로 다시 세어 대조하는
+ * 테스트(`server/schedules/scheduleCacheBumps.test.ts`)가 둘이 다시 갈라지지 않게 막는다.
+ */
+export function singleMonthChunkTransactionWrites(chunk: {
+  items: number;
+  locks: number;
+  /** 청크에 나오는 서로 다른 대상자·근무자 수. */
+  clients: number;
+  workers: number;
+}): number {
+  return chunk.items * WRITES_PER_SAVED_SCHEDULE + chunk.locks + 1 + chunk.workers + chunk.clients * 2;
+}
+
 /** 청크에 등장하는 서로 다른 id 수의 기댓값 — 근무가 id마다 고르게 퍼져 있으면 `n·(1 − e^(−q/n))`. */
 function distinctInChunk(population: number, chunkItems: number): number {
   if (population <= 0 || chunkItems <= 0) return 0;
@@ -210,10 +226,10 @@ export function estimateBulkSaveCost(input: BulkSaveCostInput): BulkSaveCost {
       + 1 + Math.round(workers) + Math.round(clients) + Math.round(clients)
       + BULK_CHUNK_FIXED_WRITES;
     deletes += locks;
-    // 라우트의 `assertScheduleTransactionWrites` 합과 같은 항목 — 근무 2/건 + 락 + 캐시 무효화 계획(조직 월 1 + 근무자 월 +
-    // 대상자 월 + 신호). 라우트가 조직 월 게이트를 날짜 수로 세던 때(A3-022)는 여기도 구간 일수를 더했다.
-    const transactionWrites = chunkItems * WRITES_PER_SAVED_SCHEDULE + locks + 1
-      + Math.round(workers) + Math.round(clients) * 2;
+    // 라우트의 `assertScheduleTransactionWrites` 합과 같은 항목(날짜순 청크는 한 달 안이다).
+    const transactionWrites = singleMonthChunkTransactionWrites({
+      items: chunkItems, locks, clients: Math.round(clients), workers: Math.round(workers),
+    });
     if (transactionWrites > MAX_SCHEDULE_TRANSACTION_WRITES) overWriteCapChunks += 1;
   }
   return { chunks, reads: Math.round(reads), writes: Math.round(writes), deletes, overWriteCapChunks };

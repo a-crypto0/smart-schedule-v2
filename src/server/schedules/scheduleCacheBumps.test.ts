@@ -11,6 +11,8 @@ import {
   queueScheduleCacheBumps,
   scheduleCacheBumpWrites,
 } from "@/server/schedules/scheduleCacheBumps";
+import { collectScheduleLockIds } from "@/server/schedules/scheduleTransaction";
+import { singleMonthChunkTransactionWrites } from "@/domain/schedule/bulkOperationCost";
 
 /** 시드 고정 난수(mulberry32). */
 function seeded(seed: number): () => number {
@@ -101,5 +103,34 @@ describe("근무 캐시 무효화 지문 — 한 계획으로 모으기 전후 �
     ]);
     expect(plan.months).toEqual(["2026-01", "2025-12"]);
     expect(plan.bumps.filter((bump) => bump.kind === "orgMonth")).toHaveLength(2);
+  });
+});
+
+describe("일괄 비용 미러 = 계획으로 센 청크 쓰기 수(A3-022)", () => {
+  // `estimateBulkSaveCost`(measure:read-budget의 피크일 안내)는 청크마다 라우트 POST의 커밋 전 쓰기 수를 흉내 낸다.
+  // 라우트가 조직 월 게이트를 날짜 수로 세다가 계획의 항목 수로 바뀌었을 때 미러만 옛 식으로 남았다 — 같은 청크를
+  // 라우트가 쓰는 함수(락 id·무효화 계획)로 다시 세어 둘이 갈라지면 여기서 걸리게 한다. 형제 갱신은 빈 날에 채우는 일괄에서 드물어 0으로 본다.
+  it("한 달 안의 무작위 청크 — 근무 2/건 + 락 + 무효화 계획", () => {
+    const random = seeded(211);
+    for (let index = 0; index < 200; index += 1) {
+      const clientPool = 1 + Math.floor(random() * 80);
+      const workerPool = 1 + Math.floor(random() * 80);
+      const items = Array.from({ length: 1 + Math.floor(random() * 150) }, () => ({
+        clientId: `c${Math.floor(random() * clientPool)}`,
+        workerId: `w${Math.floor(random() * workerPool)}`,
+        date: `2026-06-${String(1 + Math.floor(random() * 30)).padStart(2, "0")}`,
+        // 말일 자정 넘김은 다음 달 날짜 락을 잡지만 게이트·신호는 시작일의 달이다.
+        isOvernightEnd: random() < 0.2,
+        service: "활동지원",
+      }));
+      const locks = collectScheduleLockIds(items).length;
+      const route = items.length * 2 + locks + scheduleCacheBumpWrites(planScheduleCacheBumps(items).bumps);
+      expect(singleMonthChunkTransactionWrites({
+        items: items.length,
+        locks,
+        clients: new Set(items.map((item) => item.clientId)).size,
+        workers: new Set(items.map((item) => item.workerId)).size,
+      })).toBe(route);
+    }
   });
 });
