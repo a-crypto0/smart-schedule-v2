@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-// src/features/settings/components/account/OrganizationChips.test.tsx
-// 소속(제공기관) 칩 입력 — 관리자 '계정 수정' 창과 홈 '담당 지원인력' 편집 창이 같은 입력을 복사해 두던 것(B2-011).
+// src/features/dashboard/components/EditWorkerProfileModal.test.tsx
+// 홈 '담당 지원인력' 편집 창의 소속(제공기관) 칩 입력 — 관리자 '계정 수정' 창(settings)과 같은 입력을 복사해 두던 것(B2-011).
+// 같은 동작을 settings 쪽 EditAccountModal.test가 그 창에서 고정한다(슬라이스끼리는 테스트도 import하지 않는다).
 // 앞뒤 공백을 떼고, 빈 값·이미 있는 값은 더하지 않으며, Enter나 '추가'로 더하고 칩의 ×로 뺀다. 저장은 칩 목록 그대로다.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppUser, Worker } from "@/types";
+import type { Worker } from "@/types";
 
 const mocks = vi.hoisted(() => ({ updateAccount: vi.fn(async (_uid: string, _data: Record<string, unknown>) => {}) }));
 
@@ -12,28 +13,15 @@ vi.mock("@/services/account.service", () => ({
   updateAccount: mocks.updateAccount,
   resetAccountPassword: vi.fn(),
 }));
-vi.mock("@/services/client.service", () => ({ saveClientsBatch: vi.fn(async () => {}) }));
-vi.mock("@/features/settings/hooks/useTeamConfig", () => ({ useTeamConfig: () => [] }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
-import { EditAccountModal } from "@/features/settings/components/account/EditAccountModal";
 import { EditWorkerProfileModal } from "@/features/dashboard/components/EditWorkerProfileModal";
 
-const ACCOUNT: AppUser = {
-  uid: "w1", loginId: "worker1", name: "김가순", role: "worker", roles: ["worker"],
-  email: "worker1@center.local", isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
-  organizations: ["가나센터"],
-};
 const WORKER: Worker = {
   id: "w1", name: "김가순", role: "worker", roles: ["worker"], isActive: true, createdAt: "", organizations: ["가나센터"],
 };
 
 const CASES = [
-  {
-    name: "계정 수정 창",
-    render: () => render(<EditAccountModal account={ACCOUNT} clients={[]} orgSuggestions={["다라센터"]} onClose={vi.fn()} onResetPassword={vi.fn()} />),
-    inputClass: "settings-input",
-  },
   {
     name: "담당 지원인력 편집 창",
     render: () => render(<EditWorkerProfileModal worker={WORKER} orgSuggestions={["다라센터"]} onClose={vi.fn()} />),
