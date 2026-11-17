@@ -11,6 +11,7 @@ import { getAdminAuth, getAdminDb, requireActiveUser } from "@/server/firebase/a
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { isRecentLogin, RECENT_LOGIN_REQUIRED_MESSAGE } from "@/domain/access/recentLogin";
+import { isValidPasswordLength } from "@/domain/access/signup";
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
     }
     const { newPassword } = await readJsonBody(request);
 
-    if (typeof newPassword !== "string" || newPassword.length < 6 || newPassword.length > 128) {
+    if (typeof newPassword !== "string" || !isValidPasswordLength(newPassword)) {
       throw new Error("invalid-password");
     }
 

@@ -73,6 +73,21 @@ describe("POST /api/account/password", () => {
     expect((await POST(request())).status).toBe(200);
   });
 
+  it.each([
+    [5, 400], [6, 200], [128, 200], [129, 400],
+  ])("새 비밀번호 %i자는 %i — 가입과 같은 길이 규칙(6~128자)", async (length, status) => {
+    const response = await POST(request(JSON.stringify({ newPassword: "a".repeat(length) })));
+    expect(response.status).toBe(status);
+    if (status === 400) expect(await response.json()).toEqual({ error: "invalid-password" });
+  });
+
+  it("새 비밀번호가 문자열이 아니면 400 invalid-password", async () => {
+    const response = await POST(request(JSON.stringify({ newPassword: 123456 })));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid-password" });
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+
   it("본문이 null이면 TypeError 500이 아니라 400", async () => {
     const response = await POST(request("null"));
     expect(response.status).toBe(400);

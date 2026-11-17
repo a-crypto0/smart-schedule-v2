@@ -10,6 +10,14 @@ export const PASSWORD_MIN_LENGTH = 6;
 const PASSWORD_MAX_LENGTH = 128;
 const NAME_MAX_LENGTH = 30;
 
+/**
+ * 비밀번호 길이 규칙(6~128자) — 가입·본인 변경(`/api/account/password`)이 같은 규칙을 쓴다.
+ * 변경 경로가 리터럴 6·128을 따로 들고 있었다(A3-056).
+ */
+export function isValidPasswordLength(password: string): boolean {
+  return password.length >= PASSWORD_MIN_LENGTH && password.length <= PASSWORD_MAX_LENGTH;
+}
+
 interface SignupInput {
   loginId: string;
   password: string;
@@ -29,9 +37,7 @@ export function validateSignupInput(body: unknown): SignupInput {
   if (!LOGIN_ID_PATTERN.test(loginId)) throw new Error("invalid-login-id");
 
   const password = typeof raw.password === "string" ? raw.password : "";
-  if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
-    throw new Error("invalid-password");
-  }
+  if (!isValidPasswordLength(password)) throw new Error("invalid-password");
 
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
   if (name.length === 0 || name.length > NAME_MAX_LENGTH) throw new Error("invalid-name");
