@@ -1,11 +1,11 @@
 # 일정 도메인 명세
 
-- 버전: 1.2.0
+- 버전: 1.3.0
 - 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/{scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps}.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
 서버가 입력 시간·overnight 불변식, 대상자/지원인력 배정, 동일 인력·대상자 겹침, 서비스별 일일 한도,
-돌봄코치 연간 한도와 활동지원·자부담 가산 배분을 최종 판정한다. 야간 근무는 자정 기준으로 월·연도에
+돌봄코치 연간 한도와 활동지원·자부담 가산 배분을 최종 판정한다. 항목마다 하는 판정은 `scheduleWriteCheck.ts` 하나다(1.3.0). 야간 근무는 자정 기준으로 월·연도에
 분할 귀속하며, 보고서 소스 버전은 원본 쓰기와 같은 트랜잭션에서 증가한다.
 
 클라이언트 계산은 빠른 피드백용이며 권한·한도의 신뢰 경계가 아니다. 저장 전 검증 조회는 달력 필터가
@@ -23,6 +23,7 @@
 | `workHoursDisplay.ts` | 달력 카드 표시 자릿수(`getCalendarDisplayHours` — 30분 격자 서비스는 격자, 그 외 1자리)·계산 라벨 |
 | `seniorSessions.ts` | 시니어 회차 집계(시간이 아니라 회차 축) |
 | `scheduleMutation.ts` | 브라우저·서버 공용 상한 값(배치 150건·기간 45일·트랜잭션 쓰기 480)과 날짜·시각 형식·시간 방향 검사. 상한 **검사**·락 id·레이트리밋·오류 상태는 서버 전용이라 `server/`에 있다(아래) |
+| `scheduleWriteCheck.ts` | 근무 저장 판정 정본(1.3.0, 3-2) — `checkScheduleWrite`(한 건: 대상자 활성 → 인력 → staff 담당 → 인력 축 겹침(겸직 주거코치 근무 포함) → 대상자 축 겹침(2인 지원·정원) → 일일 한도 → 돌봄코치 연간 한도, 오류 **코드**와 세부를 돌려준다)와 `checkScheduleWriteBatch`(같은 요청을 순서대로 — 통과한 근무를 다음 항목의 풀에 넣고, 고치는 근무는 그 차례에 뺀다). 서버 저장 루프가 첫 소비처이고, 화면(근무 창·끌기·지난달 복사·일괄 계획)이 같은 함수로 옮기는 것은 다음 단계다 |
 | `careCoachLimit.ts` | 돌봄코치 연간 한도 정본 — 기본 240h·귀속 연도·누계·저장 판정(서버·근무 창·끌기 복사·지난달 복사가 같은 `findCareCoachAnnualOverflow`/`careCoachAnnualOverflowInYear`) |
 | `scheduleValidation.ts` / `scheduleFormValidation.ts` | 서버 입력 거부 / 화면 필드 오류 전체 표시 |
 | `workerMonthStats.ts` | 근무자 월 실적(시작일 귀속 — 대상자 한도와 축이 다르다) |
@@ -31,8 +32,8 @@
 
 `server/schedules/scheduleTransaction.ts`는 트랜잭션 조각을 담는다. Firestore는 **모든 읽기가
 모든 쓰기보다 앞서야** 하므로 함수 이름이 호출 순서를 드러낸다(`read*`/`acquire*` vs `apply*`).
-락 id(`collectScheduleLockIds`)도 락을 잡는 함수 옆에 있다. 입구 검사(배치 크기·기간·쓰기 상한·대상자 활성)는
-`server/schedules/scheduleRequestGuards.ts`, 레이트리밋 창은 `server/security/rateLimit.ts`, 오류 코드 → HTTP 상태는
+락 id(`collectScheduleLockIds`)도 락을 잡는 함수 옆에 있다. 입구 검사(배치 크기·기간·쓰기 상한)는
+`server/schedules/scheduleRequestGuards.ts`(대상자 활성은 항목 판정이라 `scheduleWriteCheck.ts`), 레이트리밋 창은 `server/security/rateLimit.ts`, 오류 코드 → HTTP 상태는
 `server/http/scheduleMutationErrorStatus.ts`다(B1-004 — 서버만 쓰는 판정을 domain에서 옮겼다).
 근무를 바꾼 쓰기가 같은 커밋에 올리는 캐시 무효화(조직 월 게이트·근무자/대상자 월 게이트·달력 신호)는
 `server/schedules/scheduleCacheBumps.ts`의 계획(`planScheduleCacheBumps`)과 실행(`queueScheduleCacheBumps`) 한 벌이다 —
@@ -41,5 +42,7 @@
 주요 회귀 테스트: `timeMath.test.ts`, `workCalculation.test.ts`, `workCalculationGolden.test.ts`(분리 전후 같은 결과 지문), `typeADayBonusCap.test.ts`,
 `typeABonusAllocation.test.ts`, `dailyLimit.test.ts`, `workHoursDisplay.test.ts`,
 `scheduleValidation.test.ts`, `scheduleFormValidation.test.ts`, `scheduleMutation.test.ts`, `careCoachLimit.test.ts`,
+`scheduleWriteCheck.test.ts`·`scheduleWriteCheck.equivalence.test.ts`(옮기기 전 라우트 루프 사본과 무작위 4,000회 대조),
+`server/routes/schedules.saveRules.test.ts`(실제 라우트 — 판정 표·무작위 요청 지문),
 `server/schedules/{scheduleRequestGuards,scheduleTransaction,scheduleMutationGolden,scheduleCacheBumps}.test.ts`,
 `monthlyAttribution.test.ts`, `workerMonthStats.test.ts`, `tests/integration/schedules.route.test.ts`.

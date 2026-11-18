@@ -1,5 +1,6 @@
 // src/server/schedules/scheduleRequestGuards.ts
-// /api/schedules 입구 검사 — 배치 크기·기간, 트랜잭션 쓰기 상한, 저장할 수 있는 대상자.
+// /api/schedules 입구 검사 — 배치 크기·기간, 트랜잭션 쓰기 상한.
+// 항목마다 하는 판정(저장할 수 있는 대상자 `isSchedulableClient`부터 연간 한도까지)은 `domain/schedule/scheduleWriteCheck.ts`다.
 //
 // 서버만 쓰는 판정이라 `domain/schedule/scheduleMutation.ts`에서 옮겼다(B1-004). 상한 **값**
 // (`MAX_SCHEDULE_BATCH_SIZE`·`MAX_SCHEDULE_BATCH_SPAN_DAYS`·`MAX_SCHEDULE_TRANSACTION_WRITES`)은 브라우저가 같은 단위로
@@ -10,7 +11,6 @@ import {
   MAX_SCHEDULE_TRANSACTION_WRITES,
 } from "@/domain/schedule/scheduleMutation";
 import { shiftDate } from "@/domain/shared/dateHelpers";
-import type { Client } from "@/types";
 
 interface ScheduleBatchDateItem {
   date: string;
@@ -52,8 +52,4 @@ export function assertScheduleBatchDateSpan(items: ScheduleBatchDateItem[]): voi
   if (spanDays > MAX_SCHEDULE_BATCH_SPAN_DAYS) {
     throw new Error("invalid-schedule-batch-span");
   }
-}
-
-export function isSchedulableClient(client: Client | undefined): client is Client {
-  return client?.isActive === true;
 }

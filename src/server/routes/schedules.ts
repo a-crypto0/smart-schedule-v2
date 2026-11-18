@@ -9,8 +9,6 @@ import {
   scheduleCacheBumpWrites,
 } from "@/server/schedules/scheduleCacheBumps";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
-import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
-import { hasRole } from "@/domain/access/roles";
 import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
 import {
   collectTypeAGroupKeys,
@@ -32,20 +30,14 @@ import {
   readScopedSchedules,
   releaseMutationLocks,
 } from "@/server/schedules/scheduleTransaction";
-import { calcWork } from "@/domain/schedule/workCalculation";
-import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
-import { getDailyLimitHours, isDailyLimitHard, isTypeABonusService } from "@/domain/service/serviceRegistry";
+import { isTypeABonusService } from "@/domain/service/serviceRegistry";
 import {
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
   assertScheduleTransactionWrites,
-  isSchedulableClient,
 } from "@/server/schedules/scheduleRequestGuards";
-import {
-  careCoachAnnualOverflowInYear,
-  resolveCareCoachAnnualLimit,
-  scheduleAttributedYears,
-} from "@/domain/schedule/careCoachLimit";
+import { scheduleAttributedYears } from "@/domain/schedule/careCoachLimit";
+import { checkScheduleWriteBatch } from "@/domain/schedule/scheduleWriteCheck";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
@@ -130,7 +122,6 @@ export async function POST(request: NextRequest) {
       const scopedSchedules = await readScopedSchedules(transaction, db, {
         workerIds: scopeWorkerIds, clientIds: scopeClientIds, minDate, maxDate,
       });
-      let plannedSchedules = [...scopedSchedules.values()];
 
       // 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(workerId == coachId)의
       // 주거코치 근무와 시간이 겹치는지 교차 검사한다.
@@ -177,6 +168,8 @@ export async function POST(request: NextRequest) {
         );
         annualSchedules.set(key, snap.docs.map(mapScheduleDoc));
       }
+      // 이 요청이 고치는 근무는 요청 순서와 상관없이 처음부터 뺀다. 같은 요청에서 앞서 통과한 돌봄코치 근무는
+      // 판정 함수(checkScheduleWriteBatch)가 그 해 풀에 더한다.
       const annualPlannedSchedules = new Map(
         [...annualSchedules].map(([key, schedules]) => [
           key,
@@ -192,102 +185,21 @@ export async function POST(request: NextRequest) {
         action: "schedule.create" | "schedule.update";
       }> = [];
 
-      for (const item of items) {
+      // 항목 판정(대상자·인력·담당·겹침·2인 지원·일일 한도·돌봄코치 연간 한도)은 domain 정본 하나 — 항목을 **순서대로**
+      // 판정하고 통과한 항목을 다음 항목의 풀에 넣는다. 첫 실패의 오류 코드를 그대로 던진다(scheduleWriteCheck).
+      const checked = checkScheduleWriteBatch(items, {
+        editor,
+        clients,
+        workers,
+        existingById,
+        schedules: [...scopedSchedules.values()],
+        coachShiftSlots,
+        holidaySet,
+        careCoachAnnualPool: (year, clientId) => annualPlannedSchedules.get(`${year}:${clientId}`) ?? [],
+      }, (item, { client, work: result, hasWarning }) => {
         const existing = item.id ? existingById.get(item.id) : undefined;
-        const client = clients.get(item.clientId);
-        const worker = workers.get(item.workerId);
         const isVacant = isVacantWorkerId(item.workerId);
-        if (!isSchedulableClient(client)) throw new Error("inactive-client");
-        // 공백(미배정) 근무는 실제 근무자가 없으므로 근무자 존재/역할/배정 검증을 건너뛴다.
-        if (!isVacant) {
-          if (!worker || !hasRole(worker, "worker") || !worker.isActive) throw new Error("invalid-assignment");
-          if (!client.assignedStaffIds?.includes(item.workerId)) throw new Error("invalid-assignment");
-        }
-        if (editor.role === "staff") {
-          if (!client.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
-          if (existing && !clients.get(existing.clientId)?.assignedStaffIds?.includes(editor.uid)) {
-            throw new Error("unassigned-client");
-          }
-        }
-
-        plannedSchedules = plannedSchedules.filter((schedule) => schedule.id !== item.id);
-        const slot = {
-          date: item.date,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          isOvernightEnd: item.isOvernightEnd ?? false,
-          workerId: item.workerId,
-          clientId: item.clientId,
-          service: item.service,
-          id: item.id,
-          pairSupport: item.pairSupport === true,
-        };
-        const slots = plannedSchedules.map((schedule) => ({
-          date: schedule.date,
-          startTime: schedule.startTime,
-          endTime: schedule.endTime,
-          isOvernightEnd: schedule.isOvernightEnd ?? false,
-          workerId: schedule.workerId,
-          clientId: schedule.clientId,
-          service: schedule.service,
-          id: schedule.id,
-          pairSupport: schedule.pairSupport === true,
-        }));
-        // 지원인력 시간 겹침은 다른 근무 + 본인의 주거코치 근무까지 함께 검사한다.
-        // 공백(미배정)은 실제 근무자가 없어 근무자 겹침 대상이 아니다(공백끼리 겹쳐도 무방).
-        if (!isVacant && checkWorkerOverlap(slot, [...slots, ...coachShiftSlots]).hasOverlap) {
-          throw new Error("schedule-overlap");
-        }
-        // 대상자 축 — 2인 동시 지원은 짝 **둘 다** 표시돼 있어야 열린다. 항목은 순서대로 처리되므로
-        // 근무 창은 짝 근무의 표시 추가를 먼저, 새 근무를 나중에 보낸다.
-        const clientOverlap = checkClientOverlap(slot, slots);
-        if (clientOverlap.hasOverlap) {
-          throw new Error(clientOverlap.reason === "pair-support-full" ? "pair-support-capacity-exceeded" : "schedule-overlap");
-        }
-
         const splitBonusAtMidnight = client.splitBonusAtMidnight === true;
-        const result = calcWork({
-          date: item.date,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          service: item.service,
-          isOvernightEnd: item.isOvernightEnd ?? false,
-          splitBonusAtMidnight,
-        }, holidaySet);
-        let hasWarning = false;
-        const limitHours = getDailyLimitHours(item.service);
-        // 일일 한도는 근무자별 합산이므로 공백(미배정)은 건너뛴다.
-        // (기관 서비스는 대상자별 합산이라 공백이어도 의미가 있지만, 공백 근무는 인력이
-        //  정해지기 전 임시 칸이므로 기존대로 한도 검사를 건너뛴다.)
-        if (limitHours !== undefined && !isVacant) {
-          const sameServiceHours = plannedSchedules
-            .filter((schedule) => matchesDailyLimitScope(item, schedule))
-            .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-          if (sameServiceHours + result.effectiveHours > limitHours) {
-            if (isDailyLimitHard(item.service)) throw new Error("daily-limit-exceeded");
-            hasWarning = true;
-          }
-        }
-        if (item.service === "돌봄코치") {
-          const annualLimit = resolveCareCoachAnnualLimit(client);
-          const candidate = {
-            clientId: item.clientId,
-            service: item.service,
-            date: item.date,
-            startTime: item.startTime,
-            endTime: item.endTime,
-            isOvernightEnd: item.isOvernightEnd ?? false,
-            hours: result.effectiveHours,
-          };
-          // 해마다 그 해에 읽어 둔 풀로 판정한다(근무 창·끌기 복사·지난달 복사도 같은 식 — careCoachLimit).
-          for (const year of scheduleAttributedYears(candidate)) {
-            const pool = annualPlannedSchedules.get(`${year}:${item.clientId}`) ?? [];
-            if (careCoachAnnualOverflowInYear(candidate, year, pool, annualLimit)) {
-              throw new Error("annual-limit-exceeded");
-            }
-          }
-        }
-
         const ref: DocumentReference = item.id
           ? db.collection("schedules").doc(item.id)
           : db.collection("schedules").doc();
@@ -297,7 +209,7 @@ export async function POST(request: NextRequest) {
           clientName: client.name,
           service: item.service,
           workerId: item.workerId,
-          workerName: isVacant ? VACANT_WORKER_NAME : worker!.name,
+          workerName: isVacant ? VACANT_WORKER_NAME : workers.get(item.workerId)!.name,
           startTime: item.startTime,
           endTime: item.endTime,
           hours: result.effectiveHours,
@@ -315,14 +227,10 @@ export async function POST(request: NextRequest) {
           updatedAt: now,
         };
         pendingWrites.push({ ref, data, action: existing ? "schedule.update" : "schedule.create" });
-        const plannedSchedule = { id: ref.id, ...data };
-        plannedSchedules.push(plannedSchedule);
-        if (item.service === "돌봄코치") {
-          for (const year of scheduleAttributedYears(plannedSchedule)) {
-            annualPlannedSchedules.get(`${year}:${item.clientId}`)?.push(plannedSchedule);
-          }
-        }
-      }
+        return { id: ref.id, ...data };
+      });
+      if (!checked.ok) throw new Error(checked.code);
+      const plannedSchedules = checked.planned;
 
       // 활동지원·자부담 가산 일 4h 캡을 같은 근무자·같은 날짜 단위로 공유 재배분한다.
       // 활동지원이 우선 인정되므로, 예를 들어 자부담이 먼저 저장돼 있어도 같은 근무자의

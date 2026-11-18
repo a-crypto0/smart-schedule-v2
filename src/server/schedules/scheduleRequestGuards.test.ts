@@ -8,23 +8,9 @@ import {
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
   assertScheduleTransactionWrites,
-  isSchedulableClient,
 } from "@/server/schedules/scheduleRequestGuards";
 
 describe("schedule request guards", () => {
-  it("allows schedule mutation targets only while the client remains active", () => {
-    const client = {
-      id: "c1",
-      name: "Client",
-      assignedStaffIds: [],
-      isActive: true,
-      createdAt: "2026-05-25T00:00:00.000Z",
-    };
-    expect(isSchedulableClient(client)).toBe(true);
-    expect(isSchedulableClient({ ...client, isActive: false })).toBe(false);
-    expect(isSchedulableClient(undefined)).toBe(false);
-  });
-
   it("rejects empty, oversized, or overly wide schedule batches", () => {
     expect(() => assertScheduleBatchSize(1)).not.toThrow();
     expect(() => assertScheduleBatchSize(MAX_SCHEDULE_BATCH_SIZE)).not.toThrow();

@@ -1,7 +1,7 @@
 // src/domain/schedule/careCoachLimit.ts
 // 돌봄코치 연간 한도의 정본 — 기본값·귀속 연도·연간 누계·저장 판정을 한 곳에 둔다(B1-006).
 //
-// 서버 저장 판정·근무 창·끌기 복사·지난달 복사가 같은 판정(`findCareCoachAnnualOverflow`)을,
+// 서버 저장 판정(`scheduleWriteCheck`)·근무 창·끌기 복사·지난달 복사가 같은 판정(`careCoachAnnualOverflowInYear`·`findCareCoachAnnualOverflow`)을,
 // 패턴 적용·자동 배치·현황 ⑦·바우처 상태가 같은 누계(`calcCareCoachUsedHoursForYear`)를 쓴다.
 // 예전에는 240이 리터럴로 여섯 곳에 흩어져 있었고(A2-024) 판정이 네 가지 변형이었다 — 근무 창·끌기는
 // 연말 야간 근무를 통째로 시작 연도에, 지난달 복사는 시작일 연도로만 세어 사전 검사와 서버 판정이 갈라졌다.
@@ -28,13 +28,14 @@ export function careCoachAnnualLimitOf(client: { 돌봄코치AnnualLimit?: numbe
   return client?.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
 }
 
-/** 서버 저장 판정의 연간 한도 — 숫자가 아니거나 음수면 한도를 건너뛰지 않고 거부한다. */
-export function resolveCareCoachAnnualLimit(client: { 돌봄코치AnnualLimit?: unknown }): number {
+/**
+ * 서버 저장 판정의 연간 한도 — 미설정이면 기본값. 숫자가 아니거나 음수면 null이다 — 저장 판정(`scheduleWriteCheck`)이
+ * 한도를 건너뛰지 않고 `invalid-client-limit`으로 거부한다.
+ */
+export function resolveCareCoachAnnualLimit(client: { 돌봄코치AnnualLimit?: unknown }): number | null {
   const limit = client.돌봄코치AnnualLimit;
   if (limit === undefined) return DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
-  if (typeof limit !== "number" || !Number.isFinite(limit) || limit < 0) {
-    throw new Error("invalid-client-limit");
-  }
+  if (typeof limit !== "number" || !Number.isFinite(limit) || limit < 0) return null;
   return limit;
 }
 
@@ -54,7 +55,7 @@ export function scheduleAttributedYears(
 export function calcCareCoachUsedHoursForYear(
   clientId: string,
   year: string,
-  schedules: CareCoachAnnualSchedule[],
+  schedules: readonly CareCoachAnnualSchedule[],
 ): number {
   const yearPrefix = `${year}-`;
   return schedules
@@ -83,7 +84,7 @@ export function calcCareCoachAnnualStats(
   return { usedSoFar, remainingAnnual: Math.max(0, annualLimit - usedSoFar) };
 }
 
-interface CareCoachAnnualOverflow {
+export interface CareCoachAnnualOverflow {
   /** 넘는 해("YYYY") */
   year: string;
   /** 그 해의 기존 누계(후보 제외) */
@@ -101,7 +102,7 @@ interface CareCoachAnnualOverflow {
 export function careCoachAnnualOverflowInYear(
   candidate: CareCoachAnnualSchedule,
   year: string,
-  pool: CareCoachAnnualSchedule[],
+  pool: readonly CareCoachAnnualSchedule[],
   annualLimit: number,
 ): CareCoachAnnualOverflow | null {
   const usedHours = calcCareCoachUsedHoursForYear(candidate.clientId, year, pool);

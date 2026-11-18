@@ -15,8 +15,9 @@ import {
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
   assertScheduleTransactionWrites,
-  isSchedulableClient,
 } from "@/server/schedules/scheduleRequestGuards";
+// 대상자 활성 판정은 3-2에서 항목 판정의 정본(scheduleWriteCheck)으로 옮겼다 — 같은 함수라 지문이 그대로다.
+import { isSchedulableClient } from "@/domain/schedule/scheduleWriteCheck";
 import { collectScheduleLockIds } from "@/server/schedules/scheduleTransaction";
 import { consumeScheduleMutationRateLimit } from "@/server/security/rateLimit";
 import type { Client } from "@/types";

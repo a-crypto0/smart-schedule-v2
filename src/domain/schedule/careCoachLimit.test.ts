@@ -84,7 +84,7 @@ describe("돌봄코치 연간 한도 정본 (B1-006)", () => {
     expect(careCoachAnnualLimitOf({ 돌봄코치AnnualLimit: 0 })).toBe(0);
     expect(careCoachAnnualLimitOf({ 돌봄코치AnnualLimit: 300 })).toBe(300);
     expect(resolveCareCoachAnnualLimit({})).toBe(240);
-    expect(() => resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: -1 })).toThrow("invalid-client-limit");
+    expect(resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: -1 })).toBeNull();
   });
 
   it("연간 통계(현황 ⑦·바우처 상태)의 누계가 서버 누계와 같다 — 무작위 2,000회", () => {
@@ -165,7 +165,10 @@ describe("돌봄코치 연간 한도 정본 (B1-006)", () => {
   it("rejects malformed care coach annual limits instead of bypassing the cap", () => {
     expect(resolveCareCoachAnnualLimit({})).toBe(240);
     expect(resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: 300 })).toBe(300);
-    expect(() => resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: "unlimited" })).toThrow("invalid-client-limit");
-    expect(() => resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: -1 })).toThrow("invalid-client-limit");
+    // 형식이 틀리면 null — 저장 판정이 invalid-client-limit으로 거부한다(scheduleWriteCheck).
+    expect(resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: "unlimited" })).toBeNull();
+    expect(resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: -1 })).toBeNull();
+    expect(resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: Number.POSITIVE_INFINITY })).toBeNull();
+    expect(resolveCareCoachAnnualLimit({ 돌봄코치AnnualLimit: 0 })).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 # 모듈 인덱스
 
-프로젝트: smart-schedule-v2 / 최종 업데이트: 2026-11-16 (종합 분석 2-8 구조 1단계 — domain 이동 4건·레이어 허용표 반영)
+프로젝트: smart-schedule-v2 / 최종 업데이트: 2026-11-18 (종합 분석 3-2 판정 공유 — 근무 저장 판정을 domain `scheduleWriteCheck`로)
 
 > vibecoding s09 **이주 모드**로 재편. 이전 운영 워크스트림 지도(release-operations·data-schedule-performance·frontend-quality)는 `docs/modules/_archive/`에 보존한다(역사 승계 — §이주 대응표).
 > 이 지도는 **레이어 기반 코드 아키텍처**를 그린다. 전면 개편(재작성 수준) 로드맵은 계획서 참조.
@@ -21,7 +21,7 @@
 | 모듈 | 버전 | 담당(대표 파일) | 상태 |
 | --- | --- | --- | --- |
 | [`domain-roster`](modules/ai-roster-adjustment.md) | 1.0.0 | `domain/roster/*` — **autoRoster{Types,Candidates,Constraints,Plan}**(근무표 자동 생성), **aiRosterAdjustment**·**rosterInstruction**(AI 조정 지시 검증·적용). 바우처·코치·시나리오·가용성 위에 서는 맨 위 층 | 운영 |
-| [`domain-schedule`](modules/scheduling.md) | 1.3.0 | `domain/schedule/*` — timeMath, workCalculation(계산 핵심 — 휴게·가산·`calcWork`), **workHoursDisplay**(표시 자릿수·계산 라벨), **dailyLimit**(일일 한도 합산 축), seniorSessions, typeABonusAllocation(가산 일 4h 캡 배분·형제 재배분), overlap(`toTimeSlot` 포함), **pairSupport**(2인 동시 지원), monthlyAttribution, monthlyUsage, scheduleMutation, scheduleValidation, scheduleFormValidation, **bulkSchedulePlan**, bulkOperationCost, scheduleExport, scheduleErrorMessage, summaryAggregation, workerMonthStats, workerSuggestion, todoFilters, nextShift, vacantWorker, clientMonthSignal, **scheduleOrder**(근무 기본 순서 — 날짜·시작 시각, 안정 정렬), dailyLimitWarning, **sessionLength**, **weeklyLimit**(주 52시간 상수), **calendarFilter**(화면 필터 3축 술어), **careCoachLimit**(돌봄코치 연간 한도 정본 — 기본 240h·귀속 연도·누계·저장 판정) | 운영 |
+| [`domain-schedule`](modules/scheduling.md) | 1.4.0 | `domain/schedule/*` — **scheduleWriteCheck**(근무 저장 판정 정본 — 대상자·인력·담당·겹침·2인 지원·일일 한도·연간 한도, 같은 요청을 순서대로. 서버 저장이 첫 소비처), timeMath, workCalculation(계산 핵심 — 휴게·가산·`calcWork`), **workHoursDisplay**(표시 자릿수·계산 라벨), **dailyLimit**(일일 한도 합산 축), seniorSessions, typeABonusAllocation(가산 일 4h 캡 배분·형제 재배분), overlap(`toTimeSlot` 포함), **pairSupport**(2인 동시 지원), monthlyAttribution, monthlyUsage, scheduleMutation, scheduleValidation, scheduleFormValidation, **bulkSchedulePlan**, bulkOperationCost, scheduleExport, scheduleErrorMessage, summaryAggregation, workerMonthStats, workerSuggestion, todoFilters, nextShift, vacantWorker, clientMonthSignal, **scheduleOrder**(근무 기본 순서 — 날짜·시작 시각, 안정 정렬), dailyLimitWarning, **sessionLength**, **weeklyLimit**(주 52시간 상수), **calendarFilter**(화면 필터 3축 술어), **careCoachLimit**(돌봄코치 연간 한도 정본 — 기본 240h·귀속 연도·누계·저장 판정) | 운영 |
 | `domain-availability` | 1.1.0 | `domain/availability/*` — **availability**(가용성 판정 — "미설정 ≠ 불가"), relativeDate(표현→날짜), parseSchema(모델 출력 계약·검증) | 운영 |
 | [`domain-client`](modules/client-limits.md) | 1.2.0 | `domain/client/*` — clientLimits, clientLimitFields, dayActivityExtendedDeduction, carryover, **activityLimit**(활동지원 유효 월 한도 정본), clientMutation, clientEditorForm, clientMonthSummary | 운영 |
 | [`domain-payroll`](modules/payroll-reporting.md) | 1.2.0 | `domain/payroll/*` — payroll, payrollCsv, coachPayroll, selfPay, rateSheet, rateTableImport, staffAttendance | 운영 |
@@ -55,7 +55,7 @@
 | 모듈 | 담당 | 상태 |
 | --- | --- | --- |
 | `api-schedules` `api-clients` `api-todos` `api-patterns` `api-house-coach-*` `api-holidays` `api-unit-prices` `api-monthly-rates` `api-staff-attendance` `api-reports-*` `api-admin-*` `api-signup` `api-setup` `api-account` `api-scenarios` `api-team-config` | `server/routes/**/*.ts`; `app/api/**/route.ts`는 재공개 어댑터 | 이주 완료 |
-| `server-schedules` | `server/schedules/scheduleTransaction.ts` — 근무 트랜잭션의 읽기·쓰기 조각(락 id `collectScheduleLockIds`·날짜 락 `collectDateLockIds`·락 잡기/풀기 — 주거코치 근무 라우트도 같은 날짜 락 — ·스코프 조회·공휴일·형제 가산 쓰기). **읽기가 쓰기보다 앞서야** 하므로 함수 이름(`read*`/`acquire*` vs `apply*`)이 호출 순서를 드러낸다. `server/schedules/scheduleRequestGuards.ts` — 입구 검사(배치 크기·기간·트랜잭션 쓰기 상한·저장할 수 있는 대상자, 상한 값은 `domain/schedule/scheduleMutation.ts`). `server/schedules/scheduleVersions.ts` — 달력 라이브 dirty 신호(원본 쓰기와 같은 transaction). `server/schedules/scheduleCacheBumps.ts` — 근무를 바꾼 쓰기의 캐시 무효화 계획·실행 한 벌(조직 월 게이트·근무자/대상자 월 게이트·신호, 항목 1개 = 쓰기 1건 — 저장·삭제·마이그레이션이 같은 함수) | 운영 |
+| `server-schedules` | `server/schedules/scheduleTransaction.ts` — 근무 트랜잭션의 읽기·쓰기 조각(락 id `collectScheduleLockIds`·날짜 락 `collectDateLockIds`·락 잡기/풀기 — 주거코치 근무 라우트도 같은 날짜 락 — ·스코프 조회·공휴일·형제 가산 쓰기). **읽기가 쓰기보다 앞서야** 하므로 함수 이름(`read*`/`acquire*` vs `apply*`)이 호출 순서를 드러낸다. `server/schedules/scheduleRequestGuards.ts` — 입구 검사(배치 크기·기간·트랜잭션 쓰기 상한, 상한 값은 `domain/schedule/scheduleMutation.ts`). 항목마다 하는 판정은 `domain/schedule/scheduleWriteCheck.ts`(`checkScheduleWriteBatch`). `server/schedules/scheduleVersions.ts` — 달력 라이브 dirty 신호(원본 쓰기와 같은 transaction). `server/schedules/scheduleCacheBumps.ts` — 근무를 바꾼 쓰기의 캐시 무효화 계획·실행 한 벌(조직 월 게이트·근무자/대상자 월 게이트·신호, 항목 1개 = 쓰기 1건 — 저장·삭제·마이그레이션이 같은 함수) | 운영 |
 | `server-directory` | `server/directory/*` — `workerDirectory`·`clientDirectory`(증분 갱신)·`entryMerge`(비운 선택 필드를 명시적 삭제로 — merge 깊은 병합 방어)·`rebuildDerivedDocs`(전체 재작성 = `complete` 표시)·`knownWorkerIds`·`knownClientIds`(조회 id 중 디렉터리에 있는 인력·활성 대상자만 — 없는 id로 캐시 문서를 만들지 않게). 파생 요약의 자가 치유 지점 | 운영 |
 | `server-http` | `server/http/{apiErrorResponse,jsonBody,requestParams,scheduleMutationErrorStatus}.ts` — 표준 오류·JSON 경계·조회 쿼리(`parsePeriod`·`parsePeriodYear`·`parseOptionalMonth`·id 목록 `parseIdList`)·일괄 삭제 id(`parseIdBatch`, 모양만 `parseIdArray`, 중복 거부 `assertUniqueIds` — `/api/schedules` 저장·삭제·주거코치 `deleteIds`)·`/api/schedules` 오류 상태(공용 매핑 + 그 경로 계약만 덮어씀, 락 경합 `schedule-busy`) | 전체 라우트 적용 |
 | `server-firebase` | `server/firebase/{admin,firestore}.ts` — Admin SDK 단일 진입점(`firebase-admin`은 이 폴더만 import한다 — 경계 테스트) | 이주 완료 |
@@ -139,6 +139,7 @@
 | `domain/shared/csv/accounts.ts` | `domain/access/accountCsv.ts` (2026-11 2-8) |
 | `domain/schedule/scheduleMutation.ts`의 문서 id 검증 | `domain/shared/documentId.ts` (2026-11 2-8) |
 | `domain/schedule/scheduleMutation.ts`의 서버 전용 판정(배치·기간·쓰기 상한 검사, 대상자 활성, 락 id, 레이트리밋 창, 오류 → HTTP 상태) | `server/schedules/{scheduleRequestGuards,scheduleTransaction}.ts`·`server/security/rateLimit.ts`·`server/http/scheduleMutationErrorStatus.ts` (2026-11 3-1) |
+| `server/routes/schedules.ts` POST의 항목 판정 루프(대상자·인력·담당·겹침·2인 지원·일일 한도·연간 한도, 풀 갱신) + `server/schedules/scheduleRequestGuards.ts`의 `isSchedulableClient` | `domain/schedule/scheduleWriteCheck.ts`(`checkScheduleWrite`·`checkScheduleWriteBatch`·`isSchedulableClient`) (2026-11 3-2) |
 | `domain/coach/coachAutoRoster.ts`의 `weekKey` | `domain/shared/dateHelpers.ts` (2026-11 2-8) |
 | `features/dashboard/{FirestoreUsageCard,useFirestoreUsage}` | `features/settings/{components,hooks}/` (2026-11 2-8) |
 | `domain/service/careCoachLimit.ts` + `scheduleMutation`의 연간 한도·귀속 연도·누계 + `client/carryover`의 `calcCareCoachAnnualStats` | `domain/schedule/careCoachLimit.ts` (2026-11 3-1) |
