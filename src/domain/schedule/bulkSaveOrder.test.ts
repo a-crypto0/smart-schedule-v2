@@ -1,14 +1,18 @@
 // src/domain/schedule/bulkSaveOrder.test.ts
-// 일괄 저장 순서(`orderForChunkedSave`)가 저장 판정을 바꾸지 않는다는 증명(3-4 3-a · B4-001) — 무작위.
+// 일괄 저장 순서가 저장 판정을 바꾸지 않는다는 증명(3-4 3-a · B4-001) — 무작위. `planChunkedSave`는 받은 순서와 대상자 묶음순 후보
+// (`groupedChunkOrder`) 중 하나를 고르므로 후보의 판정이 같으면 충분하다(받은 순서는 바뀌지 않는다).
 //
 // 서버는 같은 일괄의 항목을 보내는 순서대로 판정하고, 통과한 근무를 다음 항목의 풀에 넣는다(청크가 나뉘어도 앞 청크는 저장돼 있다).
 // 그 의미를 그대로 옮긴 `judgeInOrder`(실패한 항목은 풀에 넣지 않고 다음 항목을 계속 본다)로
 //  ① 영향 술어(`mayAffectWriteCheck`)가 거짓인 근무는 풀에 있든 없든 판정 결과가 똑같다 — 술어가 실제 판정을 덮는다,
 //  ② 원래 순서와 바꾼 순서에서 항목마다 판정(오류 코드·계산값·경고)이 같고 통과한 집합이 같다 — 겹침·2인 지원·일일 한도·
 //     돌봄코치 연간·공백·배정 불가·비활성·staff 담당 밖이 섞인 무작위 묶음,
-//  ③ 영향을 주는 두 근무의 앞뒤가 원래와 같다, ④ 한 번 더 돌려도 같다(멱등), ⑤ 150건 이하·수정이 섞이면 그대로.
+//  ③ 영향을 주는 두 근무의 앞뒤가 원래와 같다, ④ 한 번 더 돌려도 같다(멱등), ⑤ 150건 이하·수정이 섞이면 그대로,
+//  ⑥ `planChunkedSave`가 고른 순서는 받은 순서 아니면 후보이고, 후보를 고르면 청크 셈의 서버 읽기가 받은 순서보다 많지 않다(쓰기 상한에
+//     걸리는 순서는 고르지 않는다).
 import { describe, expect, it } from "vitest";
-import { mayAffectWriteCheck, orderForChunkedSave } from "@/domain/schedule/bulkSaveOrder";
+import { groupedChunkOrder, mayAffectWriteCheck, orderForChunkedSave, planChunkedSave } from "@/domain/schedule/bulkSaveOrder";
+import { overWriteCapChunkNumbers, simulateChunkedSave, totalChunkReads } from "@/domain/schedule/chunkedSaveCost";
 import { checkScheduleWrite } from "@/domain/schedule/scheduleWriteCheck";
 import type { Client, Schedule, ScheduleWriteInput, UserRole } from "@/types";
 
@@ -147,10 +151,11 @@ describe("mayAffectWriteCheck — 거짓이면 그 근무는 판정에 아무 �
   });
 });
 
-describe("orderForChunkedSave — 판정이 원래 순서와 같다", () => {
+describe("groupedChunkOrder · planChunkedSave — 판정이 원래 순서와 같다", () => {
   it("무작위 200묶음(151~260건): 항목마다 판정·통과한 집합이 같고, 영향 주는 두 근무의 앞뒤가 그대로이며, 멱등이다", () => {
     const random = seeded(20261119);
     let reordered = 0;
+    let chosenGrouped = 0;
     let failingItems = 0;
     const codes = new Set<string>();
     for (let round = 0; round < 200; round += 1) {
@@ -167,7 +172,7 @@ describe("orderForChunkedSave — 판정이 원래 순서와 같다", () => {
       const original = round % 2 === 0
         ? [...items].sort((x, y) => x.date.localeCompare(y.date) || x.startTime.localeCompare(y.startTime))
         : items;
-      const ordered = orderForChunkedSave(original);
+      const ordered = groupedChunkOrder(original);
 
       expect(new Set(ordered)).toEqual(new Set(original));
       expect(ordered).toHaveLength(original.length);
@@ -187,10 +192,25 @@ describe("orderForChunkedSave — 판정이 원래 순서와 같다", () => {
           if (mayAffectWriteCheck(earlier, later)) expect(position.get(earlier)!).toBeLessThan(position.get(later)!);
         }
       });
-      expect(orderForChunkedSave(ordered)).toEqual(ordered);
+      expect(groupedChunkOrder(ordered)).toEqual(ordered);
+
+      // 고른 순서 — 받은 순서이거나 후보, 후보면 청크 셈의 읽기가 늘지 않고 쓰기 상한에 걸리지 않는다(받은 순서가 걸리지 않는 한).
+      const plan = planChunkedSave(original, world.stored);
+      const asIs = simulateChunkedSave(original, world.stored);
+      if (plan.grouped) {
+        chosenGrouped += 1;
+        expect(plan.items).toEqual(ordered);
+        const asIsOver = asIs.some((chunk) => chunk.transactionWrites > 480);
+        expect(plan.overWriteCapChunks.length === 0 || asIsOver).toBe(true);
+        if (!asIsOver) expect(totalChunkReads(plan.chunks)).toBeLessThanOrEqual(totalChunkReads(asIs));
+      } else {
+        expect(plan.items).toEqual(original);
+        expect(plan.items).not.toBe(original);
+      }
     }
     // 실제로 순서를 바꾼 묶음과 실패가 섞인 묶음이 충분해야 증명이 의미가 있다.
     expect(reordered).toBeGreaterThan(150);
+    expect(chosenGrouped).toBeGreaterThan(50);
     expect(failingItems).toBeGreaterThan(5000);
     expect([...codes].sort()).toEqual([
       "annual-limit-exceeded", "daily-limit-exceeded", "inactive-client", "invalid-assignment", "invalid-client-limit",
@@ -199,7 +219,7 @@ describe("orderForChunkedSave — 판정이 원래 순서와 같다", () => {
   }, 60_000);
 });
 
-describe("orderForChunkedSave — 묶는 방식", () => {
+describe("groupedChunkOrder — 묶는 방식", () => {
   const shift = (clientId: string, workerId: string, date: string, startTime = "09:00"): ScheduleWriteInput => ({
     clientId, workerId, date, startTime, endTime: "10:00", service: "활동지원", note: "",
   });
@@ -208,23 +228,23 @@ describe("orderForChunkedSave — 묶는 방식", () => {
 
   it("대상자 사이 영향이 없으면 대상자마다 모은다(처음 나온 차례, 대상자 안은 원래 순서)", () => {
     const items = days.flatMap((date) => ["a", "b", "c", "d", "e"].map((client) => shift(client, `w-${client}`, date)));
-    const ordered = orderForChunkedSave(items);
+    const ordered = groupedChunkOrder(items);
     expect(ordered.map((item) => item.clientId).join("")).toBe(["a", "b", "c", "d", "e"].map((client) => client.repeat(31)).join(""));
     expect(ordered.filter((item) => item.clientId === "c").map((item) => item.date)).toEqual(days);
   });
 
   it("같은 인력이 같은 날 두 대상자를 늘 같은 순서로 맡으면 앞선 대상자부터 통째로, 날마다 엇갈리면 두 대상자를 원래 순서대로 섞는다", () => {
-    // c가 b보다 늘 늦게(11시) 같은 인력에게 — 날짜·시각순 계획에서 c는 처음 나온 차례(날마다 맨 끝)대로 b 전체 뒤에 나간다.
+    // c가 b보다 늘 늦게(11시) 같은 인력에게 — 날짜·시각순 계획에서 c는 b 전체 뒤에 나가고, 인력이 겹쳐 b 바로 다음이다(같은 청크에).
     const sameWay = days.flatMap((date) => [
       shift("c", "shared", date, "11:00"), shift("a", "w-a", date), shift("b", "shared", date, "09:00"),
       shift("d", "w-d", date), shift("e", "w-e", date),
     ]).sort((x, y) => x.date.localeCompare(y.date) || x.startTime.localeCompare(y.startTime));
-    expect(orderForChunkedSave(sameWay).map((item) => item.clientId).join(""))
-      .toBe(["a", "b", "d", "e", "c"].map((client) => client.repeat(31)).join(""));
+    expect(groupedChunkOrder(sameWay).map((item) => item.clientId).join(""))
+      .toBe(["a", "b", "c", "d", "e"].map((client) => client.repeat(31)).join(""));
     // 목록에서 c가 날마다 b보다 앞이면(시각과 무관하게 보내는 순서가 기준) c 전체가 b보다 먼저다.
     const listed = days.flatMap((date) => [shift("c", "shared", date, "11:00"), shift("b", "shared", date, "09:00"),
       shift("a", "w-a", date), shift("d", "w-d", date), shift("e", "w-e", date)]);
-    expect(orderForChunkedSave(listed).map((item) => item.clientId).join(""))
+    expect(groupedChunkOrder(listed).map((item) => item.clientId).join(""))
       .toBe(["c", "b", "a", "d", "e"].map((client) => client.repeat(31)).join(""));
 
     const crossing = days.flatMap((date, day) => [
@@ -232,7 +252,7 @@ describe("orderForChunkedSave — 묶는 방식", () => {
       shift(day % 2 ? "c" : "b", "shared", date, "09:00"), shift(day % 2 ? "b" : "c", "shared", date, "11:00"),
       shift("d", "w-d", date), shift("e", "w-e", date),
     ]);
-    const ordered = orderForChunkedSave(crossing);
+    const ordered = groupedChunkOrder(crossing);
     expect(ordered.slice(0, 31).every((item) => item.clientId === "a")).toBe(true);
     expect(ordered.slice(31, 93)).toEqual(crossing.filter((item) => item.clientId === "b" || item.clientId === "c"));
     expect(ordered.slice(93).map((item) => item.clientId).join("")).toBe("d".repeat(31) + "e".repeat(31));
@@ -240,9 +260,25 @@ describe("orderForChunkedSave — 묶는 방식", () => {
 
   it("공백(미배정)은 인력으로 묶지 않는다 — 공백끼리 같은 날이어도 대상자마다 모은다", () => {
     const items = days.flatMap((date) => ["a", "b", "c", "d", "e"].map((client) => shift(client, "vacant", date)));
-    expect(orderForChunkedSave(items).map((item) => item.clientId).join(""))
+    expect(groupedChunkOrder(items).map((item) => item.clientId).join(""))
       .toBe(["a", "b", "c", "d", "e"].map((client) => client.repeat(31)).join(""));
   });
+
+  it("영향 관계가 없는 묶음 중에서는 지금 채우는 청크의 인력과 많이 겹치는 대상자부터 — 같은 인력의 대상자가 한 청크에 모인다", () => {
+    // 인력 x가 a·c를, y가 b·d를 다른 요일에 맡는다(같은 날이 아니라 앞뒤 관계는 없다). 받은 순서대로면 a·b·c·d.
+    const items = days.flatMap((date, day) => ["a", "b", "c", "d", "e"].map((client) => shift(
+      client, client === "e" ? "w-e" : ({ a: "x", c: "x", b: "y", d: "y" } as Record<string, string>)[client] + (day % 2), date,
+    )));
+    expect(groupedChunkOrder(items).map((item) => item.clientId).join(""))
+      .toBe(["a", "c", "b", "d", "e"].map((client) => client.repeat(31)).join(""));
+  });
+});
+
+describe("planChunkedSave — 받은 순서와 묶음순 중 고르기", () => {
+  const shift = (clientId: string, workerId: string, date: string): ScheduleWriteInput => ({
+    clientId, workerId, date, startTime: "09:00", endTime: "10:00", service: "활동지원", note: "",
+  });
+  const days = Array.from({ length: 31 }, (_, index) => `2027-03-${String(index + 1).padStart(2, "0")}`);
 
   it("150건 이하이거나 수정(id)이 섞이면 원래 순서 그대로(복사본)", () => {
     const small = days.flatMap((date) => ["a", "b", "c", "d"].map((client) => shift(client, `w-${client}`, date))).slice(0, 150);
@@ -251,5 +287,45 @@ describe("orderForChunkedSave — 묶는 방식", () => {
     const withUpdate = days.flatMap((date) => ["a", "b", "c", "d", "e"].map((client) => shift(client, `w-${client}`, date)));
     withUpdate[3] = { ...withUpdate[3], id: "s1" };
     expect(orderForChunkedSave(withUpdate)).toEqual(withUpdate);
+  });
+
+  it("인력이 날마다 바뀌면 묶음순 청크가 인력마다 한 달을 거듭 읽어 더 비싸다 — 받은 순서(날짜순) 그대로", () => {
+    // 대상자 10명 × 31일, 대상자 i의 d일은 인력 (i + d) mod 10 — 같은 날 한 인력이 한 대상자뿐이라 묶음은 대상자마다다.
+    const items = days.flatMap((date, day) => Array.from({ length: 10 }, (_, client) => shift(`c${client}`, `w${(client + day) % 10}`, date)));
+    const grouped = simulateChunkedSave(groupedChunkOrder(items));
+    const asIs = simulateChunkedSave(items);
+    expect(totalChunkReads(grouped)).toBeGreaterThan(totalChunkReads(asIs));
+    const plan = planChunkedSave(items);
+    expect(plan.grouped).toBe(false);
+    expect(plan.items).toEqual(items);
+    expect(plan.chunks).toEqual(asIs);
+  });
+
+  it("받은 순서가 쓰기 상한(480)에 걸리면 걸리지 않는 묶음순 — 읽기가 더 많아도", () => {
+    // 하루에 대상자 60명(각자 인력) × 5일: 날짜순 첫 청크가 대상자 60 · 인력 60 → 300 + 락 + 1 + 60 + 60 + 60 > 480.
+    const items = days.slice(0, 5).flatMap((date) => Array.from({ length: 60 }, (_, client) => shift(`c${client}`, `w${client}`, date)));
+    const plan = planChunkedSave(items);
+    expect(overWriteCapChunkNumbers(simulateChunkedSave(items))).toEqual([1, 2]);
+    expect(plan.grouped).toBe(true);
+    expect(plan.overWriteCapChunks).toEqual([]);
+    expect(plan.chunks.every((chunk) => chunk.clients <= 31)).toBe(true);
+  });
+
+  it("넘겨받은 기존 근무도 센다 — 묶음순 청크만 다시 읽는 날에 같은 인력의 다른 근무가 많으면 받은 순서", () => {
+    // 전담 인력 5명 × 31일(155건)은 묶음순이 싸다: 날짜순 청크 2 = 31일 5건(창 29일~), 묶음순 청크 2 = e의 27~31일(창 25일~).
+    const items = days.flatMap((date) => ["a", "b", "c", "d", "e"].map((client) => shift(client, `w-${client}`, date)));
+    expect(planChunkedSave(items).grouped).toBe(true);
+    // e의 인력이 25~28일에 일괄 밖 대상자 근무 32건 — 묶음순은 두 청크가 다 읽고(e가 두 청크에 걸친다) 날짜순은 첫 청크만 읽는다.
+    const existing = days.slice(24, 28).flatMap((date, day) => Array.from({ length: 8 }, (_, n) => ({
+      ...shift("other", "w-e", date), id: `s-${day}-${n}`,
+    })));
+    const grouped = totalChunkReads(simulateChunkedSave(groupedChunkOrder(items), existing));
+    const asIs = totalChunkReads(simulateChunkedSave(items, existing));
+    expect(grouped).toBeGreaterThan(asIs);
+    const plan = planChunkedSave(items, existing);
+    expect(plan.grouped).toBe(false);
+    expect(totalChunkReads(plan.chunks)).toBe(asIs);
+    // 같은 id는 한 번만 센다(검증 조회와 원본이 겹쳐 넘어와도).
+    expect(simulateChunkedSave(items, [...existing, ...existing])).toEqual(simulateChunkedSave(items, existing));
   });
 });

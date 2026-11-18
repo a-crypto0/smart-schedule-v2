@@ -100,13 +100,31 @@ describe("estimateBulkSaveCost", () => {
     expect(two.writes).toBe(600 + 40);
   });
 
-  it("센터 전체 한 달(6,000건 · 대상자 130 · 인력 120)도 청크마다 대상자 ≈5명이라 쓰기 상한 안 — 30명씩 나눌 까닭이 없다", () => {
+  it("센터 전체 한 달(6,000건 · 대상자 130 · 인력 120) — 묶음순이면 청크마다 대상자 ≈5명이라 쓰기 상한 안, 날짜순(서로 얽힌 센터)이면 모든 청크가 넘는다", () => {
     const whole = estimateBulkSaveCost({ items: 6000, clients: 130, workers: 120, daysInMonth: 30 });
     expect(whole.chunks).toBe(40);
     expect(whole.overWriteCapChunks).toBe(0);
-    // 근무 12,000 + 청크마다 게이트·신호·레이트리밋 ≈18 — 날짜순(청크마다 대상자 ≈89명)이던 때는 ≈22,000이었다.
+    // 근무 12,000 + 청크마다 게이트·신호·레이트리밋 ≈18 — 날짜순(청크마다 대상자 ≈89명)은 ≈22,000이다.
     expect(whole.writes).toBeLessThan(12_800);
+    // 대상자가 서로 얽혀 묶음을 나눌 수 없으면 날짜순으로 나간다 — 근무 300 + 게이트·신호 ≈264로 40청크가 다 넘는다(그래서 30명 묶음).
+    const tangled = estimateBulkSaveCost({ items: 6000, clients: 130, workers: 120, daysInMonth: 30, order: "date" });
+    expect(tangled.overWriteCapChunks).toBe(40);
+    expect(tangled.writes).toBeGreaterThan(20_000);
+    // 30명 묶음(≈1,380건)은 날짜순으로 나가도 청크마다 대상자 ≈30명이라 상한 안이다.
+    expect(estimateBulkSaveCost({ items: 1380, clients: 30, workers: 30, daysInMonth: 30, order: "date" }).overWriteCapChunks).toBe(0);
     expect(MAX_SCHEDULE_TRANSACTION_WRITES).toBe(480);
+  });
+
+  it("날짜순 청크(order: date) — 구간 일수만큼 락, 앞 청크가 막 저장한 근무가 다음 청크의 창(앞 2일)에 들어 두 축에서 읽힌다", () => {
+    // 300건 = 하루 10건, 청크마다 15일 구간. 청크 1: 고정 4 + 대상자·근무자 10·10 + 락 16 + 빈 두 축 2 + 코치 1 = 43.
+    // 청크 2는 앞 청크의 마지막 2일(20건)을 대상자 축·근무자 축에서 한 번씩 더 읽는다: 43 − 2 + 40 = 81.
+    const two = estimateBulkSaveCost({ items: 300, clients: 10, workers: 10, daysInMonth: 30, order: "date" });
+    expect(two.reads).toBe(43 + 81);
+    expect(two.deletes).toBe(16 + 16);
+    // 조직 월 게이트는 청크마다 1건이다 — 구간 일수로 세면 상한 근처 묶음을 거부될 것으로 잘못 안내한다(A3-022).
+    // 464건·58명: 꽉 찬 청크(150건·구간 10일)가 근무 300 + 락 11 + 조직 월 1 + 근무자 ≈54 + 대상자 ≈54×2 = 474로 상한 안이다.
+    expect(estimateBulkSaveCost({ items: 464, clients: 58, workers: 58, daysInMonth: 30, order: "date" }).overWriteCapChunks).toBe(0);
+    expect(estimateBulkSaveCost({ items: 61 * 12, clients: 61, workers: 61, daysInMonth: 30, order: "date" }).overWriteCapChunks).toBe(0);
   });
 
   it("150건 이하 한 요청은 대상자 전원이 한 청크 — 대상자가 많으면 쓰기 상한을 넘는 청크로 센다(조직 월 게이트는 1건, A3-022)", () => {

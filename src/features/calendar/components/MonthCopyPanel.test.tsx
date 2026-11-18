@@ -73,6 +73,10 @@ describe("지난달 복사 — 150건 초과 부분 반영 (A5-002)", () => {
     panel();
     await waitFor(() => expect(copyButton().disabled).toBe(false));
     expect(screen.getByText(/200건을 150건씩 2번에 나눠 저장합니다/)).toBeTruthy();
+    // 서비스와 같은 계획으로 실제 청크 구성을 셈한다(B4-001 리뷰 반영) — 같은 날 대상자 200명은 대상자별로 모아도 청크가 같아 날짜순 그대로이고,
+    // 첫 청크(대상자·인력 150명)는 쓰기 상한(480)을 넘는다 — 서버가 거부하기 전에 대상자를 나누라고 알린다.
+    expect(screen.getByText(/\(날짜순으로\)/)).toBeTruthy();
+    expect(screen.getByText(/1번째 묶음에 대상자·지원인력이 많아 한 번에 저장할 수 있는 양을 넘어 거부될 수 있습니다/)).toBeTruthy();
   });
 
   it("둘째 청크가 실패하면 저장된 건수를 알리고, 다시 누르면 첫 청크를 또 보내지 않는다", async () => {
@@ -91,6 +95,9 @@ describe("지난달 복사 — 150건 초과 부분 반영 (A5-002)", () => {
     fireEvent.click(copyButton());
 
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+    // 보내는 순서를 고르는 셈에 화면이 든 기존 근무(지난달 원본 + 대상 월 검증 조회)를 넘긴다.
+    expect(mocks.save.mock.calls[0][2]).toEqual(source);
+    expect(mocks.save.mock.calls[1][2]).toEqual([...source, ...stored]);
     const firstChunkClients = new Set(mocks.save.mock.calls[0][0].slice(0, 150).map((item: ScheduleWriteInput) => item.clientId));
     const retried: ScheduleWriteInput[] = mocks.save.mock.calls[1][0];
     expect(retried).toHaveLength(50);

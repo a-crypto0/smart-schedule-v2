@@ -54,6 +54,9 @@ type Progress = (done: number, total: number, saved: readonly ScheduleWriteInput
 
 describe("근무 CSV 가져오기 — 150건 초과 부분 반영 (A5-002)", () => {
   it("둘째 청크가 실패하면 저장된 건수를 알리고, 다시 누르면 저장된 줄을 또 보내지 않는다", async () => {
+    // 겹치지 않는 기존 근무 1건 — 보내는 순서를 고르는 셈에 그대로 넘어간다(B4-001).
+    const existing = { id: "old", date: "2026-10-04", clientId: "c0", workerId: "w0", service: "활동지원", startTime: "09:00", endTime: "12:00" };
+    mocks.fetchValidation.mockResolvedValue([existing]);
     const onClose = vi.fn();
     const { container } = render(
       <ScheduleImportPanel clients={clients} workers={workers} holidaySet={new Set()}
@@ -75,6 +78,8 @@ describe("근무 CSV 가져오기 — 150건 초과 부분 반영 (A5-002)", () 
     fireEvent.click(importButton());
 
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+    expect(mocks.save.mock.calls[0][2]).toEqual([existing]);
+    expect(mocks.save.mock.calls[1][2]).toEqual([existing]);
     const firstChunk = new Set(mocks.save.mock.calls[0][0].slice(0, 150).map((item: ScheduleWriteInput) => item.clientId));
     const retried: ScheduleWriteInput[] = mocks.save.mock.calls[1][0];
     expect(retried).toHaveLength(50);

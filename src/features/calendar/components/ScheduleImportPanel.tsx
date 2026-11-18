@@ -22,7 +22,8 @@ import {
 } from "@/domain/schedule/dailyLimitWarning";
 import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation";
 import { saveSchedulesBatch } from "@/services/schedule.service";
-import { chunkedSaveNotice, partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
 import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
@@ -55,6 +56,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
   const [softLimitHits, setSoftLimitHits] = useState<SoftDailyLimitHit[]>([]);
   // 하드 일일 한도(시니어 3시간)를 넘는 첫 줄 — 등록을 누르면 이 이유로 막는다(파일을 고쳐 다시 올린다).
   const [hardLimitError, setHardLimitError] = useState<string | null>(null);
+  const [existingPool, setExistingPool] = useState<Schedule[]>([]);
   const [checking, setChecking] = useState(false);
   const [importing, setImporting] = useState(false);
 
@@ -100,9 +102,8 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
         return;
       }
 
-      // 겹침 사전 검사 — 기존 근무(±1일 포함) + 파일 안 앞선 행과 비교.
-      // 축은 파일이 만들 근무의 대상자·근무자다. 무스코프 사용자(admin)가 범위 전체를
-      // 센터 단위로 읽던 것을 좁힌다 — 겹침은 두 축 안에서만 성립하므로 판정은 같다.
+      // 겹침 사전 검사 — 기존 근무(±1일 포함) + 파일 안 앞선 행과 비교. 축은 파일이 만들 근무의 대상자·근무자다(겹침은 두 축 안에서만
+      // 성립해 범위 전체를 읽지 않는다). 받은 기존 근무는 보낼 순서를 고르는 셈에도 넘긴다(`existingPool`, B4-001).
       const existing = await fetchSchedulesForRangeValidation(minDate, maxDate, user, validationScope, {
         clientIds: valid.map((row) => row.clientId),
         workerIds: valid.map((row) => row.workerId),
@@ -174,6 +175,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
       setConflicts(conflictErrors);
       setSoftLimitHits(limitHits);
       setHardLimitError(hardLimit);
+      setExistingPool(existing);
       setRows(clean);
     } catch (error) {
       // 이 try는 CSV 파싱과 기존 근무 조회를 함께 감싼다 — Firestore 코드가 있으면
@@ -188,16 +190,17 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
     }
   };
 
+  // 쓰기 계약 필드만 보낸다(A5-053). 보낼 순서·쓰기 상한 안내는 서비스와 같은 항목·같은 기존 근무로 셈한다(B4-001).
+  const importItems = useMemo(() => rows.map((row) => newScheduleWriteInput(row, row.date)), [rows]);
+  const { notice: chunkNotice } = useChunkedSavePlan(importItems, existingPool);
   const handleImport = async () => {
     if (rows.length === 0 || importing) return;
     setImporting(true);
     let saved = 0;
     let savedItems = new Set<ScheduleWriteInput>();
-    // 쓰기 계약 필드만 보낸다 — 시간·가산·작성자는 서버가 다시 정한다(A5-053).
-    const items = rows.map((row) => newScheduleWriteInput(row, row.date));
     try {
       if (hardLimitError) throw new Error(hardLimitError);
-      await saveSchedulesBatch(items, (done, _total, sentItems) => { saved = done; savedItems = new Set(sentItems); });
+      await saveSchedulesBatch(importItems, (done, _total, sentItems) => { saved = done; savedItems = new Set(sentItems); }, existingPool);
       toast.success(
         `${rows.length}건의 근무를 등록했습니다.` +
         (conflicts.length > 0 ? ` (겹침 ${conflicts.length}건 제외)` : ""),
@@ -210,7 +213,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
         // 아니다)을 빼 두면 다시 눌러도 또 보내지 않는다(겹침 거부 방지). 남은 행은 이미 검사를 통과해 다시 읽지 않는다(읽기 0).
         toast.error(partialSaveMessage(saved, rows.length, message), { duration: 10_000 });
         const sent = rows;
-        setRows((current) => (current === sent ? sent.filter((_row, index) => !savedItems.has(items[index])) : current));
+        setRows((current) => (current === sent ? sent.filter((_row, index) => !savedItems.has(importItems[index])) : current));
       } else {
         toast.error(`등록 중 오류가 발생했습니다: ${message}`);
       }
@@ -218,8 +221,6 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
       setImporting(false);
     }
   };
-
-  const chunkNotice = chunkedSaveNotice(rows.length);
 
   // 미리보기: 날짜 범위 + 대상자별 건수
   const preview = useMemo(() => {

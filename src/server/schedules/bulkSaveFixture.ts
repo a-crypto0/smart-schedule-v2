@@ -8,10 +8,18 @@
 //  - chained: shared + 둘째 대상자의 저녁을 다음 짝의 인력이 맡는다 — 같은 날 앞뒤가 대상자를 따라 한 방향으로 이어진다.
 //  - tangled(최악): 주간활동 없이, 인력 t_j가 대상자 j·j+1을 같은 날 오후에 이어 맡고 순서가 날마다 바뀐다 — 모든 대상자가 서로
 //    앞뒤가 엇갈려 하나로 얽힌다(묶음을 나눌 수 없다).
+//  - spread1·spread2·spread3·spread6·rotate(여러 대상자를 다른 날 맡는 인력 — 리뷰 반영): 대상자마다 월~토 오전 활동지원 1건(10명에 1명은
+//    화요일 저녁 돌봄코치)이고, 인력 w_j가 대상자 1·2·3·6명을 요일을 나눠 맡는다 — 맡는 대상자는 대상자 순서로 10명씩 떨어져 있어
+//    (spread3 = 월·목 j, 화·금 j−10, 수·토 j−20) 받은 순서대로 모으면 한 청크에 함께 들지 않는다. rotate는 날마다 인력이 바뀐다
+//    (대상자 i의 d일 = w_{i+d}). 같은 날 한 인력이 한 대상자뿐이라 묶음 사이 앞뒤 관계가 없다 — 대신 대상자 묶음 청크가 그 인력의
+//    다른 대상자 한 달을 거듭 읽을 수 있다.
 import { calcWork } from "@/domain/schedule/workCalculation";
 import { routeFake } from "@/server/schedules/scheduleRouteFakeDb";
 
-export type BulkWorldKind = "sparse" | "shared" | "chained" | "tangled";
+export type BulkWorldKind = "sparse" | "shared" | "chained" | "tangled" | "spread1" | "spread2" | "spread3" | "spread6" | "rotate";
+
+/** 여러 대상자를 다른 날 맡는 인력의 세계 — 인력 1명이 맡는 대상자 수(rotate는 날마다 바뀐다). */
+const SPREAD: Partial<Record<BulkWorldKind, number>> = { spread1: 1, spread2: 2, spread3: 3, spread6: 6, rotate: 0 };
 
 export interface BulkShift {
   clientId: string;
@@ -40,8 +48,25 @@ const pad = (value: number, size = 3) => String(value).padStart(size, "0");
 export const bulkClientId = (index: number) => `c${pad(index)}`;
 const primary = (index: number, total: number) => `p${pad(index % total)}`;
 
+/** spread·rotate 세계에서 한 인력이 맡는 대상자 사이의 간격(대상자 순서). */
+const SPREAD_STRIDE = 10;
+
+/** spread·rotate 세계의 주간 틀 — 월~토 오전 활동지원 1건, 인력은 요일(또는 날짜)로 고른다. 10명에 1명은 화요일 저녁 돌봄코치. */
+function spreadSlots(span: number, index: number, total: number): WeeklySlot[] {
+  const slots: WeeklySlot[] = Array.from({ length: 6 }, (_, offset) => ({
+    weekday: offset + 1, service: "활동지원", startTime: "09:00", endTime: "13:00",
+    worker: (date: string) => `w${pad((index + (span === 0 ? Number(date.slice(8)) : (offset % span) * SPREAD_STRIDE)) % total)}`,
+  }));
+  if (index % 10 === 0) {
+    slots.push({ weekday: 2, service: "돌봄코치", startTime: "18:00", endTime: "20:00", worker: () => `k${pad(Math.floor(index / 10), 2)}` });
+  }
+  return slots;
+}
+
 /** 대상자 index의 주간 틀. */
 function weeklySlots(kind: BulkWorldKind, index: number, total: number): WeeklySlot[] {
+  const span = SPREAD[kind];
+  if (span !== undefined) return spreadSlots(span, index, total);
   const own = primary(index, total);
   const dayProgram = kind !== "tangled" && index % 7 === 3;
   const slots: WeeklySlot[] = [];

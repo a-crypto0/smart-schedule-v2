@@ -15,11 +15,12 @@ import {
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import { saveSchedulesBatch } from "@/services/schedule.service";
-import { chunkedSaveNotice, partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
 import { fetchCareCoachAnnualSchedulesForClients, fetchClientMonthSchedulesOnce, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
-import type { AppUser, Schedule, ScheduleWriteInput, Client } from "@/types";
+import type { AppUser, Schedule, Client } from "@/types";
 import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
 import { matchesCalendarFilter } from "@/domain/schedule/calendarFilter";
 
@@ -157,7 +158,10 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   }, [plan.items, validationSchedules, holidaySet]);
 
 
-  const chunkNotice = chunkedSaveNotice(plan.items.length);
+  // 쓰기 계약 필드만 보낸다 — 시간·가산·이름·작성자는 서버가 다시 정한다(A5-053). 2인 표시는 새 근무라 싣지 않는다.
+  const copyItems = useMemo(() => plan.items.map(({ source, targetDate }) => newScheduleWriteInput(source, targetDate)), [plan.items]);
+  // 보낼 순서·쓰기 상한 안내는 서비스와 같은 항목·같은 기존 근무(지난달 원본 + 대상 월 검증 조회)로 셈한다(B4-001).
+  const { pool: savePool, notice: chunkNotice } = useChunkedSavePlan(copyItems, sourceSchedules, validationSchedules);
 
   const handleApply = async () => {
     if (plan.items.length === 0) { toast.error("복사할 수 있는 근무가 없습니다."); return; }
@@ -165,8 +169,6 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
     let saved = 0;
     try {
       const plannedSchedules = [...validationSchedules];
-      // 쓰기 계약 필드만 보낸다 — 시간·가산·이름·작성자는 서버가 다시 정한다(A5-053). 2인 표시는 새 근무라 싣지 않는다.
-      const scheduleItems: ScheduleWriteInput[] = [];
 
       // 돌봄코치 연간 한도는 월 데이터로는 판정할 수 없어 관여 대상자만 따로 읽는다.
       // (복사할 돌봄코치 근무가 없으면 조회가 아예 나가지 않는다.)
@@ -201,7 +203,6 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           }
         }
 
-        scheduleItems.push(newScheduleWriteInput(source, targetDate));
         // 같은 배치의 앞선 근무도 다음 근무의 일일·연간 누계에 들어간다(계산한 시간으로).
         const planned: Schedule = {
           ...source, id: `planned-copy-${source.id}-${targetDate}`, date: targetDate, hours: calc.effectiveHours, pairSupport: undefined,
@@ -211,7 +212,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         if (source.service === "돌봄코치") annualPool.push(planned);
       }
 
-      await saveSchedulesBatch(scheduleItems, (done) => { saved = done; });
+      await saveSchedulesBatch(copyItems, (done) => { saved = done; }, savePool);
       toast.success(
         `${plan.items.length}건을 복사했습니다.` +
         (plan.conflicts.length > 0 ? ` (겹침 ${plan.conflicts.length}건 건너뜀)` : ""),

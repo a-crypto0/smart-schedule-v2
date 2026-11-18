@@ -4,7 +4,7 @@
 //  - 세션 항목은 2순위 단계 1~6의 구독 변경을 반영해야 한다(관리자 홈 요약 1건, 지원인력 요약 API, 관리 개요 집계).
 //  - 쓰기·삭제를 읽기와 나란히 세고, 평균일(과 동작 1회 S2·S3)만 게이트하며 월초 피크일·S1은 따로 안내한다.
 import { describe, expect, it } from "vitest";
-import { BULK_CHUNK_FIXED_READS, WRITES_PER_SAVED_SCHEDULE, queryReads } from "@/domain/schedule/bulkOperationCost";
+import { BULK_CHUNK_FIXED_READS, WRITES_PER_SAVED_SCHEDULE, estimateBulkSaveCost, queryReads } from "@/domain/schedule/bulkOperationCost";
 import { monthlyUsageWindow } from "@/server/cache/monthlyUsageCache";
 import loadCoreModule from "../../scripts/schedule-api-load-core.js";
 import {
@@ -196,17 +196,33 @@ describe("일일 모델", () => {
     // 가입은 일일 상한(100건)까지 — 쓰기 500건에서 멈춘다(B5-002).
     const signupWrites = peak.lines.filter((line) => line.label.startsWith("가입")).reduce((total, line) => total + line.writes, 0);
     expect(signupWrites).toBe(SIGNUP_DAILY_MAX * SIGNUP_PASS.writes);
-    // 30명 묶음은 청크 쓰기 상한 안이다.
+    // 30명 묶음은 청크 쓰기 상한 안이다 — 대상자가 서로 얽혀 날짜순으로 나가는 센터에서도.
     expect(peak.overWriteCapChunks).toBe(0);
+    expect(peak.overWriteCapChunksIfEntangled).toBe(0);
+    expect(formatBudgetReport({ ...summary, peak }).join("\n")).not.toContain("트랜잭션 쓰기 상한(480)");
   });
 
-  it("묶음을 키워도(전 대상자 한 번에) 청크는 대상자 묶음별이라 쓰기 상한(480)을 넘지 않는다 — 넘는 청크가 있으면 알린다", () => {
-    // 예전(날짜순 청크)에는 전 대상자 한 번이면 청크마다 대상자 ≈89명이라 모든 청크가 상한을 넘었다(3-4 3-a에서 바뀜).
+  it("묶음을 키우면(전 대상자 한 번에) 대상자 묶음별 청크는 쓰기 상한 안이지만, 서로 얽힌 센터(날짜순 청크)는 넘는다고 알린다 — 30명 묶음을 지킨다", () => {
+    // 대상자 묶음별 청크는 청크마다 대상자가 몇 명뿐이다(3-4 3-a). 대상자가 서로 얽혀 묶음을 나눌 수 없으면 날짜순으로 나가
+    // 청크마다 대상자 ≈89명이라 모든 청크가 상한을 넘는다(리뷰 반영 — 가짜 DB 계측: tangled 150명 한 번은 첫 청크 409).
     const peak = peakDay(baselines, headcount, { ...DEFAULT_ASSUMPTIONS, peakGroupSize: 150 });
     expect(peak.overWriteCapChunks).toBe(0);
-    expect(formatBudgetReport({ ...summary, peak }).join("\n")).not.toContain("트랜잭션 쓰기 상한(480)");
-    const report = formatBudgetReport({ ...summary, peak: { ...peak, overWriteCapChunks: 2 } }).join("\n");
-    expect(report).toContain("트랜잭션 쓰기 상한(480)");
+    expect(peak.overWriteCapChunksIfEntangled).toBeGreaterThan(0);
+    const report = formatBudgetReport({ ...summary, peak }).join("\n");
+    expect(report).toContain(`날짜순으로 나가 청크 ${peak.overWriteCapChunksIfEntangled}개가 트랜잭션 쓰기 상한(480)을 넘습니다 — 묶음을 30명 이하로 유지하세요`);
+    const capped = formatBudgetReport({ ...summary, peak: { ...peak, overWriteCapChunks: 2 } }).join("\n");
+    expect(capped).toContain("청크 2개가 트랜잭션 쓰기 상한(480)을 넘어 거부될 것으로 보입니다");
+  });
+
+  it("일괄 저장은 `planChunkedSave`처럼 고른다 — 모델(전담 인력)에서는 묶음순이 날짜순보다 적게 읽는다", () => {
+    const op = bulkOperationCost("monthCopy", false, 30, baselines);
+    const save = op.readItems.find((item) => item.label.startsWith("청크"))!;
+    const items = op.items;
+    const workers = Math.round(30 * Math.max(1, baselines.activeWorkers / baselines.activeClients));
+    const grouped = estimateBulkSaveCost({ items, clients: 30, workers, daysInMonth: baselines.daysInMonth });
+    const dateOrder = estimateBulkSaveCost({ items, clients: 30, workers, daysInMonth: baselines.daysInMonth, order: "date" });
+    expect(grouped.reads).toBeLessThan(dateOrder.reads);
+    expect(save.count).toBe(grouped.reads);
   });
 
   it("일괄 1회의 읽기는 패널 검증 + 청크 + 적용 뒤 재요청 + 근무자 미스다(앞 둘은 화면 안내와 같은 식)", () => {

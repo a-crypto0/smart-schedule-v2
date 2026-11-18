@@ -11,6 +11,7 @@
 // ⚠️ 모든 값은 **추정**이다. 문서가 고르게 퍼져 있다고 보고(대상자·근무자당 평균), 근무 0건인 쿼리도 1읽기로 센다.
 // 서버 저장 쪽(`estimateBulkSaveCost`)은 실제 라우트를 가짜 DB로 잰 계측(`server/schedules/bulkSaveReads.test.ts`)과 대조한다 —
 // 쓰기 ±5% · 삭제 ±15%, 읽기는 공유 인력 몫을 넣지 않아 20~30% 적게 나온다(운영 실측은 계측기 뒤, B4 §8 2-a).
+// 실제 항목이 있으면(일괄 패널) 평균 대신 청크를 그대로 셈한다 — `chunkedSaveCost.ts`의 `simulateChunkedSave`(보낼 순서 고르기·쓰기 상한 안내).
 import { IN_QUERY_CHUNK_SIZE } from "@/domain/shared/inQueryChunk";
 import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
 import { MAX_SCHEDULE_BATCH_SIZE, MAX_SCHEDULE_TRANSACTION_WRITES } from "@/domain/schedule/scheduleMutation";
@@ -150,6 +151,11 @@ const BULK_CHUNK_FIXED_WRITES = 1;
 interface BulkSaveCostInput {
   /** 저장할 근무 수. */
   items: number;
+  /**
+   * 청크 구성 — grouped(대상자 묶음별, 기본) · date(날짜순). `planChunkedSave`는 묶음순이 서버 읽기를 늘리면, 그리고 대상자가 서로 얽혀
+   * 묶음을 나눌 수 없으면 날짜순으로 보낸다 — 그때 청크는 날짜가 이어진 구간이라 대상자·근무자가 많다(≈60명이면 쓰기 상한).
+   */
+  order?: "grouped" | "date";
   /** 저장할 근무의 대상자 수·지원인력 수(공석 제외). */
   clients: number;
   workers: number;
@@ -168,8 +174,8 @@ interface BulkSaveCost {
   /**
    * 트랜잭션 쓰기 상한(`MAX_SCHEDULE_TRANSACTION_WRITES` 480)을 넘을 것으로 보이는 청크 수 — 서버가 409
    * `schedule-batch-writes-exceeded`로 거부한다. 청크 하나에 대상자·근무자가 많으면(각 ≈50명 — 근무 300 + 락 + 근무자 게이트 + 대상자
-   * 게이트·신호 > 480) 넘는다. 150건 넘는 새 근무는 대상자 묶음별로 보내 청크마다 대상자가 몇 명뿐이라 대개 0이다 — 150건 이하
-   * 한 요청에 대상자가 많을 때(일괄 작성 등)와 서로 얽혀 날짜순으로 나가는 묶음이 남는다.
+   * 게이트·신호 > 480) 넘는다. 묶음순(grouped)은 청크마다 대상자가 몇 명뿐이라 대개 0이고, 날짜순(date — 대상자가 서로 얽혀 묶음을
+   * 나눌 수 없는 센터)은 대상자 ≈50명부터 넘는다 — 그래서 월초 일괄은 30명 묶음으로 넣는다. 150건 이하 한 요청은 대상자 전원이 한 청크다.
    */
   overWriteCapChunks: number;
 }
@@ -190,32 +196,81 @@ export function singleMonthChunkTransactionWrites(chunk: {
   return chunk.items * WRITES_PER_SAVED_SCHEDULE + chunk.locks + 1 + chunk.workers + chunk.clients * 2;
 }
 
+/** 청크 1건의 구성(평균) — 대상자·근무자 수, 날짜 락, 두 축이 다시 읽는 문서. */
+interface ChunkShape {
+  clients: number;
+  workers: number;
+  locks: number;
+  clientAxisDocs: number;
+  workerAxisDocs: number;
+}
+
+/** 청크에 등장하는 서로 다른 id 수의 기댓값 — 근무가 id마다 고르게 퍼져 있으면 `n·(1 − e^(−q/n))`. */
+function distinctInChunk(population: number, chunkItems: number): number {
+  if (population <= 0 || chunkItems <= 0) return 0;
+  return population * (1 - Math.exp(-chunkItems / population));
+}
+
 /**
- * 일괄 저장(`saveSchedulesBatch` — 150건씩 독립 요청)의 서버 읽기·쓰기. 150건 넘는 새 근무는 대상자 묶음별로 보낸다
- * (`orderForChunkedSave`, 3-4 3-a) — 그래서 청크는 **대상자 몇 명의 한 달**이다(대상자마다 근무가 이어지고, 경계의 대상자 하나는 두 청크에
- * 걸친다). 150건 이하는 한 요청에 그대로 나가 대상자 전원이 한 청크다. 청크마다:
- *  - 읽기: 고정 4 + 대상자·근무자 문서 + 날짜 락(그 달 일수 + 자정 넘김 1) + 두 축의 [첫 날 − 2일, 끝 날 + 2일] 근무
- *    (지난달 끝 2일 — 대개 차 있다 · 대상 월에 이미 있던 근무 · 경계 대상자가 앞 청크에서 저장한 몫) + 코치 근무 쿼리(근무자 10명마다 최소 1).
+ * 대상자 묶음순 청크 — 대상자 몇 명의 한 달(대상자마다 근무가 이어지고, 경계의 대상자 하나는 두 청크에 걸친다). 150건 이하는 한 요청이라
+ * 대상자 전원이 한 청크다. 두 축은 그 대상자·근무자의 [첫 날 − 2일, 끝 날 + 2일](한 달 + 4일)을 읽는다 — 지난달 끝 2일(지난달 복사의
+ * 원본 — 대개 차 있다) · 대상 월에 이미 있던 근무 · 경계 대상자가 앞 청크에서 저장한 몫(평균 절반).
+ */
+function groupedChunkShape(input: BulkSaveCostInput, items: number, chunks: number, index: number, chunkItems: number): ChunkShape {
+  const clientCount = Math.max(1, input.clients);
+  const perClient = items / clientCount;
+  const perClientDay = perClient / input.daysInMonth;
+  const windowDays = input.daysInMonth + TYPE_A_SIBLING_DATE_PADDING * 2;
+  const clients = Math.min(input.clients, chunkItems / perClient + (chunks > 1 ? 1 : 0));
+  const workers = Math.min(input.workers, clients * (input.workers / clientCount));
+  const previousMonthTail = clients * perClientDay * TYPE_A_SIBLING_DATE_PADDING;
+  const splitClientSaved = index === 0 ? 0 : perClient / 2;
+  return {
+    clients,
+    workers,
+    // 대상자의 근무는 그 달에 퍼져 있어 청크가 한 달을 잡는다 — 날짜 락은 그 달 일수 + 자정 넘김 1.
+    locks: input.daysInMonth + 1,
+    clientAxisDocs: clients * ((input.existingPerClientMonth ?? 0) / input.daysInMonth) * windowDays + previousMonthTail + splitClientSaved,
+    workerAxisDocs: workers * ((input.existingPerWorkerMonth ?? 0) / input.daysInMonth) * windowDays + previousMonthTail + splitClientSaved,
+  };
+}
+
+/**
+ * 날짜순 청크 — 날짜가 이어진 구간(계획이 날짜로 정렬돼 있다). 대상자·근무자는 구간에 든 만큼(대개 거의 전원), 두 축은 구간 ± 2일을
+ * 읽는다 — 기존 근무 + 앞 청크가 막 저장한 근무 중 창 앞쪽 여유(2일)에 드는 것.
+ */
+function dateChunkShape(input: BulkSaveCostInput, items: number, index: number, chunkItems: number): ChunkShape {
+  const perDay = items / input.daysInMonth;
+  const spanDays = Math.min(input.daysInMonth, Math.max(1, Math.ceil(chunkItems / perDay)));
+  const windowDays = spanDays + TYPE_A_SIBLING_DATE_PADDING * 2;
+  const clients = distinctInChunk(input.clients, chunkItems);
+  const workers = distinctInChunk(input.workers, chunkItems);
+  const savedInWindow = index === 0 ? 0 : Math.min(index * MAX_SCHEDULE_BATCH_SIZE, perDay * TYPE_A_SIBLING_DATE_PADDING);
+  return {
+    clients,
+    workers,
+    locks: spanDays + 1,
+    clientAxisDocs: clients * ((input.existingPerClientMonth ?? 0) / input.daysInMonth) * windowDays + savedInWindow,
+    workerAxisDocs: workers * ((input.existingPerWorkerMonth ?? 0) / input.daysInMonth) * windowDays + savedInWindow,
+  };
+}
+
+/**
+ * 일괄 저장(`saveSchedulesBatch` — 150건씩 독립 요청)의 서버 읽기·쓰기. 청크 구성은 `order`(기본 grouped — 대상자 묶음별, 3-4 3-a)이고
+ * 청크마다:
+ *  - 읽기: 고정 4 + 대상자·근무자 문서 + 날짜 락 + 두 축의 [첫 날 − 2일, 끝 날 + 2일] 근무 + 코치 근무 쿼리(근무자 10명마다 최소 1).
  *  - 쓰기: 근무 2/건 + 게이트(조직 월 1 + 근무자·대상자 월마다 1) + 신호(대상자마다 1) + 레이트리밋 1.
  *  - 삭제: 날짜 락.
  * 넣지 않은 것: 형제 가산 재배분(건당 쓰기 2 — 빈 날에 채우는 일괄에서는 드물다), 돌봄코치 연간 조회, 여러 대상자를 맡는 인력(주간활동·
  * 토요일 대체 등)이 앞 청크에 저장한 다른 대상자 몫(근무자 축). 그래서 공유 인력이 많으면 실제보다 적게 나온다 — 가짜 DB 계측
- * (`server/schedules/bulkSaveReads.test.ts`)과 대조한 차이는 그 테스트에 있다. 서로 얽혀 날짜순으로 나가는 묶음(같은 인력이 두 대상자를
- * 날마다 엇갈린 순서로 맡는 식)은 이 식보다 훨씬 많이 읽는다.
+ * (`server/schedules/bulkSaveReads.test.ts`)과 대조한 차이는 그 테스트에 있다. ⚠️ 이 식은 인력 1명이 대상자 ≈1명(근무자 ÷ 대상자)을 맡는다고
+ * 본다 — 여러 대상자를 다른 날 맡는 인력이 많으면 묶음순 청크가 그 인력의 한 달을 거듭 읽어 날짜순보다 많아질 수 있고, 그때 실제 저장은
+ * 날짜순으로 나간다(`planChunkedSave`가 항목으로 셈해 고른다 — 서버 읽기는 둘 중 적은 쪽).
  */
 export function estimateBulkSaveCost(input: BulkSaveCostInput): BulkSaveCost {
   const items = Math.max(0, Math.round(input.items));
   if (items === 0) return { chunks: 0, reads: 0, writes: 0, deletes: 0, overWriteCapChunks: 0 };
   const chunks = Math.ceil(items / MAX_SCHEDULE_BATCH_SIZE);
-  const clientCount = Math.max(1, input.clients);
-  const perClient = items / clientCount;
-  const workersPerClient = input.workers / clientCount;
-  const perClientDay = perClient / input.daysInMonth;
-  const windowDays = input.daysInMonth + TYPE_A_SIBLING_DATE_PADDING * 2;
-  const existingClientDay = (input.existingPerClientMonth ?? 0) / input.daysInMonth;
-  const existingWorkerDay = (input.existingPerWorkerMonth ?? 0) / input.daysInMonth;
-  // 대상자의 근무는 그 달에 퍼져 있어 청크가 한 달을 잡는다 — 날짜 락은 그 달 일수 + 자정 넘김 1.
-  const locks = input.daysInMonth + 1;
 
   let reads = 0;
   let writes = 0;
@@ -223,28 +278,21 @@ export function estimateBulkSaveCost(input: BulkSaveCostInput): BulkSaveCost {
   let overWriteCapChunks = 0;
   for (let index = 0; index < chunks; index += 1) {
     const chunkItems = Math.min(MAX_SCHEDULE_BATCH_SIZE, items - index * MAX_SCHEDULE_BATCH_SIZE);
-    // 대상자가 이어진 묶음이라 청크의 대상자는 근무 수 ÷ 대상자당 근무 + 경계에 걸친 1명(전원보다 많을 수 없다).
-    const clients = Math.min(input.clients, chunkItems / perClient + (chunks > 1 ? 1 : 0));
-    const workers = Math.min(input.workers, clients * workersPerClient);
-    // 창 앞 2일은 지난달 끝(지난달 복사의 원본 — 대개 차 있다), 경계 대상자는 앞 청크에서 저장한 몫(평균 절반)을 다시 읽는다.
-    const previousMonthTail = clients * perClientDay * TYPE_A_SIBLING_DATE_PADDING;
-    const splitClientSaved = index === 0 ? 0 : perClient / 2;
-    const clientAxisDocs = clients * existingClientDay * windowDays + previousMonthTail + splitClientSaved;
-    const workerAxisDocs = workers * existingWorkerDay * windowDays + previousMonthTail + splitClientSaved;
+    const shape = input.order === "date"
+      ? dateChunkShape(input, items, index, chunkItems)
+      : groupedChunkShape(input, items, chunks, index, chunkItems);
+    const clients = Math.round(shape.clients);
+    const workers = Math.round(shape.workers);
     reads += BULK_CHUNK_FIXED_READS
-      + Math.round(clients) + Math.round(workers)
-      + locks
-      + axisQueryReads(Math.round(clients), clientAxisDocs)
-      + axisQueryReads(Math.round(workers), workerAxisDocs)
-      + Math.ceil(Math.round(workers) / IN_QUERY_CHUNK_SIZE);
-    writes += chunkItems * WRITES_PER_SAVED_SCHEDULE
-      + 1 + Math.round(workers) + Math.round(clients) + Math.round(clients)
-      + BULK_CHUNK_FIXED_WRITES;
-    deletes += locks;
+      + clients + workers
+      + shape.locks
+      + axisQueryReads(clients, shape.clientAxisDocs)
+      + axisQueryReads(workers, shape.workerAxisDocs)
+      + Math.ceil(workers / IN_QUERY_CHUNK_SIZE);
+    writes += chunkItems * WRITES_PER_SAVED_SCHEDULE + 1 + workers + clients + clients + BULK_CHUNK_FIXED_WRITES;
+    deletes += shape.locks;
     // 라우트의 `assertScheduleTransactionWrites` 합과 같은 항목(청크는 한 달 안이다).
-    const transactionWrites = singleMonthChunkTransactionWrites({
-      items: chunkItems, locks, clients: Math.round(clients), workers: Math.round(workers),
-    });
+    const transactionWrites = singleMonthChunkTransactionWrites({ items: chunkItems, locks: shape.locks, clients, workers });
     if (transactionWrites > MAX_SCHEDULE_TRANSACTION_WRITES) overWriteCapChunks += 1;
   }
   return { chunks, reads: Math.round(reads), writes: Math.round(writes), deletes, overWriteCapChunks };

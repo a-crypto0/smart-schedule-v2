@@ -87,6 +87,9 @@ describe("패턴 적용 — 150건 초과 부분 반영 (A5-002)", () => {
     fireEvent.click(applyButton());
 
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+    // 보내는 순서를 고르는 셈에 대상 월 검증 조회(다시 받은 것 — 저장된 150건 포함)를 넘긴다(B4-001).
+    expect(mocks.save.mock.calls[0][2]).toEqual([]);
+    expect(mocks.save.mock.calls[1][2]).toHaveLength(150);
     const firstChunk = new Set(mocks.save.mock.calls[0][0].slice(0, 150).map(key));
     const retried: ScheduleWriteInput[] = mocks.save.mock.calls[1][0];
     expect(retried).toHaveLength(26);

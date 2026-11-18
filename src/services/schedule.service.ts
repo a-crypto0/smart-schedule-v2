@@ -11,6 +11,7 @@ import { isWorkerOnlyUser, readsOwnSchedulesOnly } from "@/domain/access/roles";
 import { sortSchedules } from "@/domain/schedule/scheduleOrder";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
 import { orderForChunkedSave } from "@/domain/schedule/bulkSaveOrder";
+import type { ChunkCostItem } from "@/domain/schedule/chunkedSaveCost";
 import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
 import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift, WorkerMonthSummary } from "@/types";
 import { apiJson, getRequiredIdToken, sendBatched } from "./api-client";
@@ -287,13 +288,16 @@ type BatchProgress = (done: number, total: number, saved: readonly ScheduleWrite
 // 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다. 일괄 패널(지난달 복사·패턴·CSV)·끌기는
 // 계약 필드만 만든다(`domain/schedule/scheduleWriteInput`, A5-053). 근무 창이 시나리오용으로 더 싣는 비정규화 필드
 // (clientName·hours 등 — ScheduleEditorSaveInput)는 서버가 무시하고 재산출한다.
-// 150건 넘는 새 근무 묶음은 대상자 묶음별로 모아 보낸다(`orderForChunkedSave` — 판정에 영향을 주는 두 근무의 앞뒤는 그대로라 서버 판정이
-// 같다). 청크마다 대상자가 몇 명뿐이라 트랜잭션이 같은 축·날짜를 다시 읽지 않고 게이트·신호·달력 재요청도 대상자마다 한 번이다(B4-001).
+// 150건 넘는 새 근무 묶음은 대상자 묶음별로 모아 보낼 수 있다(`orderForChunkedSave` — 판정에 영향을 주는 두 근무의 앞뒤는 그대로라 서버 판정이
+// 같다). 청크마다 대상자가 몇 명뿐이라 게이트·신호·달력 재요청이 대상자마다 한 번이지만, 청크가 한 달을 잡아 근무자 축은 인력의 한 달을 읽는다 —
+// 두 순서의 청크별 서버 읽기를 셈해 늘지 않을 때만 묶음순이다(쓰기 상한에 걸리는 순서는 고르지 않는다, B4-001). `existing`은 화면이 검증 조회로
+// 든 기존 근무 — 셈에 넣는다(없으면 일괄 안의 근무끼리만 센다).
 export async function saveSchedulesBatch(
   items: ScheduleWriteInput[],
   onProgress?: BatchProgress,
+  existing: readonly ChunkCostItem[] = [],
 ): Promise<void> {
-  const ordered = orderForChunkedSave(items);
+  const ordered = orderForChunkedSave(items, existing);
   const affectedMonths = new Set<string>();
   await sendBatched("/api/schedules", ordered, {
     method: "POST",

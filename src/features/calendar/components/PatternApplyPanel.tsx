@@ -8,7 +8,8 @@ import { buildPatternBudgetPlan, type PatternBudgetDatePlan } from "@/domain/vou
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { newScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import { saveSchedulesBatch } from "@/services/schedule.service";
-import { chunkedSaveNotice, partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import toast from "react-hot-toast";
@@ -194,17 +195,16 @@ export function PatternApplyPanel({
   const softLimitText = describeSoftDailyLimitHits(budgetPlan.softLimitHits);
 
   const [applying, setApplying] = useState(false);
-  const chunkNotice = chunkedSaveNotice(totalOk);
+  // 계획은 날짜 순이고 쓰기 계약 필드만 보낸다(A5-053). 보낼 순서·쓰기 상한 안내는 서비스와 같은 항목·검증 조회로 셈한다(B4-001).
+  const scheduleItems = useMemo(() => budgetPlan.shifts.map(({ pattern, date }) => newScheduleWriteInput(pattern, date)), [budgetPlan.shifts]);
+  const { notice: chunkNotice } = useChunkedSavePlan(scheduleItems, validationSchedules);
 
   const handleApply = async () => {
     if (totalOk === 0) { toast.error("생성할 수 있는 근무가 없습니다."); return; }
     setApplying(true);
     let saved = 0;
     try {
-      // 계획은 날짜 순이다(보내는 순서는 서비스가 대상자 묶음별로 다시 모은다 — B4-001). 쓰기 계약 필드만 보낸다(시간·가산·작성자는 서버가 다시 정한다, A5-053).
-      const scheduleItems = budgetPlan.shifts.map(({ pattern, date }) => newScheduleWriteInput(pattern, date));
-
-      await saveSchedulesBatch(scheduleItems, (done) => { saved = done; });
+      await saveSchedulesBatch(scheduleItems, (done) => { saved = done; }, validationSchedules);
       const skipped = [
         totalConflict > 0 ? `충돌 ${totalConflict}건` : "",
         totalSkipped > 0 ? `배정·한도 부족 ${totalSkipped}건` : "",

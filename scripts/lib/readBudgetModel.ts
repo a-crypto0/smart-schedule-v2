@@ -102,7 +102,10 @@ export interface BudgetAssumptions {
   otherMutationsPerDay: number;
   /** 정상 가입 — 피크일에는 일일 상한(100건)까지 찬다고 본다. */
   signupsPerDay: number;
-  /** 월초 일괄 입력의 묶음 크기 — 달력이 by-clients를 30명씩 받는다(청크는 대상자 묶음별이라 쓰기 상한과는 무관 — 3-4 3-a). */
+  /**
+   * 월초 일괄 입력의 묶음 크기 — 달력이 by-clients를 30명씩 받는다. 청크가 대상자 묶음별로 나가면 쓰기 상한과는 무관하지만(3-4 3-a), 대상자가
+   * 서로 얽혀 묶음을 나눌 수 없는 센터는 날짜순으로 나가 ≈50명부터 청크가 쓰기 상한(480)에 걸린다 — 그래서 30명.
+   */
   peakGroupSize: number;
   /** 월초 한 달치 중 지난달 복사 몫(나머지는 패턴 적용). */
   peakCopyShare: number;
@@ -151,7 +154,7 @@ const ASSUMPTION_NOTES: Record<keyof BudgetAssumptions, string> = {
   bulkClientsPerOp: "사회복지사 담당 15명",
   otherMutationsPerDay: "할 일·대상자·패턴 저장 — 운영 데이터 없음",
   signupsPerDay: "정상 가입 — 운영 데이터 없음",
-  peakGroupSize: "달력이 by-clients로 받는 30명 단위 — 청크는 대상자 묶음별이라 크게 넣어도 쓰기 상한(480)과는 무관",
+  peakGroupSize: "달력이 by-clients로 받는 30명 단위 — 대상자가 서로 얽힌 센터는 날짜순 청크라 ≈50명부터 쓰기 상한(480)",
   peakCopyShare: "월초 한 달치 중 지난달 복사 몫 — 운영 데이터 없음",
   saveServerReads: "measure:schedule-api 실측 p95(주지 않으면 모델값)",
 };
@@ -363,6 +366,19 @@ export function singleSaveCost(role: "admin" | "staff", b: BudgetBaselines, a: B
 }
 
 /**
+ * 일괄 저장의 청크 구성 — `planChunkedSave`와 같은 고르기: 한쪽만 쓰기 상한에 걸리면 걸리지 않는 쪽, 아니면 서버 읽기가 적은 쪽(같으면 묶음순).
+ * 모델은 인력 1명이 대상자 ≈1명(활성 인력 ÷ 활성 대상자)을 맡는다고 보므로 대개 묶음순이다. `overWriteCapChunksIfEntangled`는 대상자가 서로
+ * 얽혀 묶음을 나눌 수 없는 센터(같은 인력이 두 대상자를 날마다 엇갈린 순서로 맡는 식이 이어지는 곳)라 날짜순으로 나갈 때의 값이다.
+ */
+function chunkedSaveCost(items: number, clients: number, workers: number, daysInMonth: number) {
+  const grouped = estimateBulkSaveCost({ items, clients, workers, daysInMonth });
+  const dateOrder = estimateBulkSaveCost({ items, clients, workers, daysInMonth, order: "date" });
+  const groupedOver = grouped.overWriteCapChunks > 0;
+  const useGrouped = groupedOver !== (dateOrder.overWriteCapChunks > 0) ? !groupedOver : grouped.reads <= dateOrder.reads;
+  return { ...(useGrouped ? grouped : dateOrder), overWriteCapChunksIfEntangled: dateOrder.overWriteCapChunks };
+}
+
+/**
  * 일괄 작업 1회 — 패널 검증 조회 + 150건 청크 저장 + 적용 뒤 달력 재요청(대상자마다 미스 1 + 캐시 쓰기 1) +
  * 근무가 들어간 지원인력의 `/api/schedules/mine` 미스(근무자마다 1 + 캐시 쓰기 1).
  * 패널 검증과 청크 저장은 화면 안내와 같은 식(`bulkOperationCost.ts`)이다.
@@ -372,7 +388,7 @@ export function bulkOperationCost(
   scoped: boolean,
   clients: number,
   b: BudgetBaselines,
-): OperationCost & { overWriteCapChunks: number; items: number } {
+): OperationCost & { overWriteCapChunks: number; overWriteCapChunksIfEntangled: number; items: number } {
   const workersPerClient = Math.max(1, b.activeWorkers / Math.max(1, b.activeClients));
   const workers = Math.round(clients * workersPerClient);
   const items = Math.round(clients * perClientMonth(b) * b.daysInMonth / daysWithPadding(b));
@@ -387,7 +403,7 @@ export function bulkOperationCost(
     daysInMonth: b.daysInMonth,
     unitPriceDocs: b.unitPriceDocs,
   });
-  const save = estimateBulkSaveCost({ items, clients, workers, daysInMonth: b.daysInMonth });
+  const save = chunkedSaveCost(items, clients, workers, b.daysInMonth);
   const refetch = clients * clientMonthCacheMissReads(perClientMonth(b), b.daysInMonth)
     + Math.ceil(clients / 30) + (scoped ? clients : 0);
   const readItems: ModelItem[] = [
@@ -413,6 +429,7 @@ export function bulkOperationCost(
     readItems,
     writeItems,
     overWriteCapChunks: save.overWriteCapChunks,
+    overWriteCapChunksIfEntangled: save.overWriteCapChunksIfEntangled,
     items,
   };
 }
@@ -498,12 +515,15 @@ interface PeakDayModel extends DayModel {
   average: DayModel;
   groups: number;
   overWriteCapChunks: number;
+  /** 대상자가 서로 얽힌 센터라 날짜순 청크로 나갈 때 쓰기 상한을 넘을 청크 수(`chunkedSaveCost`). */
+  overWriteCapChunksIfEntangled: number;
 }
 
 /**
  * 월초 피크일 — 평균일 + 관리자가 전 대상자 한 달치를 `peakGroupSize`명씩 일괄 입력(지난달 복사 `peakCopyShare`, 나머지
- * 패턴 적용) + 가입이 일일 상한까지. 150건 넘는 일괄은 대상자 묶음별로 나가(`orderForChunkedSave`) 묶음을 키워도 청크가 쓰기 상한(480)에
- * 걸리지 않는다 — 걸릴 것으로 보이는 청크(`overWriteCapChunks`)는 150건 이하 한 요청에 대상자가 많을 때만 생긴다. 하루 합은 묶음 크기와
+ * 패턴 적용) + 가입이 일일 상한까지. 150건 넘는 일괄은 대개 대상자 묶음별로 나가(`planChunkedSave`) 묶음을 키워도 청크가 쓰기 상한(480)에
+ * 걸리지 않는다 — 걸릴 것으로 보이는 청크(`overWriteCapChunks`)는 150건 이하 한 요청에 대상자가 많을 때 생긴다. 다만 대상자가 서로 얽혀
+ * 묶음을 나눌 수 없는 센터는 날짜순으로 나가 ≈50명부터 걸린다(`overWriteCapChunksIfEntangled` — 그래서 30명 묶음). 하루 합은 묶음 크기와
  * 거의 무관하다(대상자마다 한 번씩 읽는다).
  */
 export function peakDay(b: BudgetBaselines, h: Headcount, a: BudgetAssumptions): PeakDayModel {
@@ -512,11 +532,13 @@ export function peakDay(b: BudgetBaselines, h: Headcount, a: BudgetAssumptions):
   const copyGroups = Math.round(groups * a.peakCopyShare);
   const lines: DayLine[] = [...average.lines];
   let overWriteCapChunks = 0;
+  let overWriteCapChunksIfEntangled = 0;
   for (const [kind, count] of [["monthCopy", copyGroups], ["patternApply", groups - copyGroups]] as const) {
     if (count <= 0) continue;
     const clients = Math.min(a.peakGroupSize, b.activeClients);
     const op = bulkOperationCost(kind, false, clients, b);
     overWriteCapChunks += op.overWriteCapChunks * count;
+    overWriteCapChunksIfEntangled += op.overWriteCapChunksIfEntangled * count;
     lines.push({
       label: `월초 ${kind === "monthCopy" ? "지난달 복사" : "패턴 적용"} ${count}묶음 × ${clients}명`,
       reads: op.reads * count,
@@ -531,7 +553,7 @@ export function peakDay(b: BudgetBaselines, h: Headcount, a: BudgetAssumptions):
     writes: (SIGNUP_DAILY_MAX - a.signupsPerDay) * SIGNUP_PASS.writes,
     deletes: 0,
   });
-  return { ...totalOf(lines), average, groups, overWriteCapChunks };
+  return { ...totalOf(lines), average, groups, overWriteCapChunks, overWriteCapChunksIfEntangled };
 }
 
 /**
@@ -702,6 +724,11 @@ export function formatBudgetReport(summary: BudgetSummary): string[] {
   lines.push("", ...formatDay(`월초 피크일 (게이트 밖 — 대상자 ${a.peakGroupSize}명 묶음 ${summary.peak.groups}개)`, summary.peak));
   if (summary.peak.overWriteCapChunks > 0) {
     lines.push(`  ⚠️ 청크 ${summary.peak.overWriteCapChunks}개가 트랜잭션 쓰기 상한(480)을 넘어 거부될 것으로 보입니다 — 묶음을 줄이세요.`);
+  } else if (summary.peak.overWriteCapChunksIfEntangled > 0) {
+    lines.push(
+      `  ⚠️ 대상자가 서로 얽혀 묶음을 나눌 수 없는 센터(같은 인력이 두 대상자를 날마다 엇갈린 순서로 맡는 식)라면 날짜순으로 나가 청크 ${summary.peak.overWriteCapChunksIfEntangled}개가`
+      + " 트랜잭션 쓰기 상한(480)을 넘습니다 — 묶음을 30명 이하로 유지하세요(일괄 패널이 그 청크를 미리 알린다).",
+    );
   }
   lines.push(
     "",

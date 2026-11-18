@@ -1,6 +1,6 @@
 # 일정 도메인 명세
 
-- 버전: 1.8.0
+- 버전: 1.8.1
 - 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly,scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps}.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
@@ -32,8 +32,9 @@
 | `workerMonthStats.ts` | 근무자 월 실적(시작일 귀속 — 대상자 한도와 축이 다르다) |
 | `monthlyAttribution.ts` / `monthlyUsage.ts` | 자정·월 경계 귀속 |
 | `calendarFilter.ts` | 달력 화면 필터 3축 술어 — 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같이 쓴다(시나리오 복제는 대상자 축만) |
-| `bulkSaveOrder.ts` | 일괄 저장의 보내는 순서(1.8.0, 3-4 3-a · B4-001) — `orderForChunkedSave`가 150건 넘는 새 근무를 **대상자 묶음별**로 모은다(대상자 사이 "먼저 보내야 하는" 관계로 묶고 — 서로 엇갈리면 한 묶음 — 묶음 사이 위상 순서, 묶음 안은 원래 순서). 서로의 판정에 영향을 줄 수 있는 두 근무(`mayAffectWriteCheck` — 같은 대상자, 같은 실제 인력의 같은 날·자정 넘김 이웃 날)의 앞뒤는 그대로라 항목마다 서버 판정이 같다. `saveSchedulesBatch`가 부른다. 150건 이하·수정이 섞인 묶음은 그대로 |
-| `bulkOperationCost.ts` | 일괄 작업 예상 읽기·쓰기(화면 안내·`measure:read-budget` 공용) — 저장 청크는 대상자 몇 명의 한 달로 센다(1.8.0). 가짜 DB 계측과 대조(쓰기 ±5%·삭제 ±15%·읽기는 공유 인력 몫을 빼 20~30% 적다) |
+| `bulkSaveOrder.ts` | 일괄 저장의 보내는 순서(1.8.0, 3-4 3-a · B4-001) — `groupedChunkOrder`가 150건 넘는 새 근무를 **대상자 묶음별**로 모은 후보를 만든다(대상자 사이 "먼저 보내야 하는" 관계로 묶고 — 서로 엇갈리면 한 묶음 — 묶음 사이 위상 순서, 묶음 안은 원래 순서, 1.8.1부터 고를 수 있는 묶음 중 지금 채우는 청크의 인력과 많이 겹치는 것부터). 서로의 판정에 영향을 줄 수 있는 두 근무(`mayAffectWriteCheck` — 같은 대상자, 같은 실제 인력의 같은 날·자정 넘김 이웃 날)의 앞뒤는 그대로라 항목마다 서버 판정이 같다. `planChunkedSave`(1.8.1, 리뷰 반영)가 받은 순서와 후보의 청크별 서버 읽기·쓰기를 셈해 **읽기가 늘지 않을 때만** 후보를 고르고(받은 순서만 쓰기 상한에 걸리면 후보), 쓰기 상한에 걸릴 청크(`overWriteCapChunks`)를 함께 돌려준다 — 묶음순 청크는 근무자 축도 인력의 한 달을 읽어, 여러 대상자를 다른 날 맡는 인력이 여러 청크에 걸치면 더 비싸다. `saveSchedulesBatch`가 `orderForChunkedSave`로, 일괄 패널이 안내(`useChunkedSavePlan`)로 같은 계획을 쓴다. 150건 이하·수정이 섞인 묶음은 그대로 |
+| `chunkedSaveCost.ts` | 정해진 순서로 150건씩 보낼 때 청크마다의 서버 읽기·락·커밋 전 쓰기(1.8.1) — `simulateChunkedSave`가 저장 트랜잭션의 읽기(고정 4·대상자·인력 문서·락·두 축 `in` 쿼리마다 max(1, 문서)·코치 근무 쿼리·돌봄코치 연간)를 그대로 센다. 기존 근무를 다 넘기면 가짜 DB로 잰 실제 라우트 읽기와 같고(`server/schedules/bulkSaveReads.test.ts`), 락·쓰기 수는 라우트 함수와 같다(`server/schedules/scheduleCacheBumps.test.ts`) |
+| `bulkOperationCost.ts` | 일괄 작업 예상 읽기·쓰기(화면 안내·`measure:read-budget` 공용, 평균으로) — 저장 청크는 `order`로 대상자 묶음별(기본)·날짜순(서로 얽힌 센터)을 센다(1.8.1). 가짜 DB 계측과 대조(묶음순 쓰기 ±5%·삭제 ±15%·읽기는 공유 인력 몫을 빼 20~30% 적다, 날짜순 쓰기 ±5%·읽기 60~100%) |
 
 라우트(`server/routes/schedules.ts`)는 단계를 **조립만** 한다(1.6.0, 3-3 / B1 3-B) — 입구 → 읽기(저장 `scheduleSaveReads.ts`의
 `readScheduleSaveContext`, 삭제 `scheduleDeleteReads.ts`의 `readScheduleDeleteContext` — 종전 읽기 순서 그대로) → 판정(`checkScheduleWriteBatch`, 저장만)

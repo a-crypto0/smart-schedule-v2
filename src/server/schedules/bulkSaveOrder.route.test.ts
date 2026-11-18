@@ -1,6 +1,6 @@
 // src/server/schedules/bulkSaveOrder.route.test.ts
-// 일괄 저장을 대상자 묶음별 순서(`orderForChunkedSave`)로 보내도 **실제 라우트의 결과가 같다**(3-4 3-a · B4-001 — C2 수락 조건
-// "청크 분할 전후 판정 동일성(오류 코드)").
+// 일괄 저장을 대상자 묶음별 순서(`groupedChunkOrder` — `planChunkedSave`가 읽기를 견줘 받은 순서와 이것 중 하나를 고른다)로 보내도
+// **실제 라우트의 결과가 같다**(3-4 3-a · B4-001 — C2 수락 조건 "청크 분할 전후 판정 동일성(오류 코드)").
 //
 // 운영 모양 센터(`bulkSaveFixture.ts`)의 한 달치 계획을 흔들어(빼기 · 같은 대상자·같은 인력 겹침 추가 · 공백 · 시니어 하드 일일 한도 ·
 // 작은 돌봄코치 연간 한도 · 배정 안 된 인력) 날짜순 그대로와 묶음순으로 각각 150건씩 실제 POST /api/schedules에 잇따라 보낸다.
@@ -16,7 +16,7 @@ vi.mock("@/server/security/rateLimit", () => ({ consumeMutationRateLimit: async 
 import { POST } from "@/server/routes/schedules";
 import { pick, routeFake, seeded } from "@/server/schedules/scheduleRouteFakeDb";
 import { bulkClientId, monthShifts, seedBulkWorld, seedShifts, type BulkShift, type BulkWorldKind } from "@/server/schedules/bulkSaveFixture";
-import { orderForChunkedSave } from "@/domain/schedule/bulkSaveOrder";
+import { groupedChunkOrder } from "@/domain/schedule/bulkSaveOrder";
 import { checkScheduleWrite } from "@/domain/schedule/scheduleWriteCheck";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
 import type { Client, Schedule } from "@/types";
@@ -141,6 +141,8 @@ const SCENARIOS: Scenario[] = [
   { kind: "shared", batch: 10, othersFilled: false, annualLimitClient: bulkClientId(0) },
   { kind: "chained", batch: 10, othersFilled: true, annualLimitClient: bulkClientId(0) },
   { kind: "tangled", batch: 10, othersFilled: true, annualLimitClient: bulkClientId(0) },
+  // 여러 대상자를 다른 날 맡는 인력 — 묶음 사이 앞뒤는 없고, 인력이 겹치는 대상자를 먼저 고르는 순서가 원래 순서와 많이 다르다.
+  { kind: "spread3", batch: 10, othersFilled: true, annualLimitClient: bulkClientId(0) },
 ];
 
 describe("일괄 저장 — 날짜순과 대상자 묶음순이 같은 결과", () => {
@@ -152,7 +154,7 @@ describe("일괄 저장 — 날짜순과 대상자 묶음순이 같은 결과", 
     for (let round = 0; round < 4; round += 1) {
       seedScenario(scenario);
       const raw = perturbedPlan(random, scenario);
-      const grouped = orderForChunkedSave(raw);
+      const grouped = groupedChunkOrder(raw);
       if (grouped.some((item, index) => item !== raw[index])) reorderedRounds += 1;
 
       // 실패가 섞인 묶음 — 항목마다 판정이 같고, 멈춘 코드는 그 순서에서 처음 실패하는 항목의 판정.
@@ -167,12 +169,12 @@ describe("일괄 저장 — 날짜순과 대상자 묶음순이 같은 결과", 
 
       // 다 통과하는 묶음 — 둘 다 끝까지 저장되고 근무 문서(형제 가산 재배분 포함)가 같다.
       const clean = raw.filter((item) => before.get(item) === "ok");
-      if (orderForChunkedSave(clean).some((item, index) => item !== clean[index])) reorderedCleanRounds += 1;
+      if (groupedChunkOrder(clean).some((item, index) => item !== clean[index])) reorderedCleanRounds += 1;
       seedScenario(scenario);
       expect(await sendInChunks(clean)).toBeNull();
       const dateOrderDocs = scheduleDocs();
       seedScenario(scenario);
-      expect(await sendInChunks(orderForChunkedSave(clean))).toBeNull();
+      expect(await sendInChunks(groupedChunkOrder(clean))).toBeNull();
       expect(scheduleDocs()).toEqual(dateOrderDocs);
       expect(dateOrderDocs.created).toHaveLength(clean.length);
     }

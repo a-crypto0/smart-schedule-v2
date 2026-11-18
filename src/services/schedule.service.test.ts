@@ -265,9 +265,10 @@ describe("저장이 몰렸을 때(schedule-busy) — 수동 재시도", () => {
   });
 });
 
-// 150건 넘는 새 근무는 대상자 묶음별로 모아 보낸다(B4-001) — 청크마다 대상자가 몇 명뿐이라 서버가 같은 축을 다시 읽지 않는다.
+// 150건 넘는 새 근무는 대상자 묶음별로 모아 보낼 수 있다(B4-001) — 청크마다 대상자가 몇 명뿐이라 대상자 축·게이트·신호가 대상자마다 한 번이다.
+// 두 순서의 서버 읽기를 셈해(넘긴 기존 근무 포함) 늘지 않을 때만 묶음순이다(리뷰 반영 — 고르는 식은 `domain/schedule/bulkSaveOrder.test.ts`).
 // 판정이 같다는 증명은 `domain/schedule/bulkSaveOrder.test.ts`(무작위)·`server/schedules/bulkSaveOrder.route.test.ts`(실제 라우트).
-describe("saveSchedulesBatch — 150건 넘는 새 근무는 대상자 묶음별로 보낸다", () => {
+describe("saveSchedulesBatch — 150건 넘는 새 근무는 읽기가 늘지 않으면 대상자 묶음별로 보낸다", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   const days = Array.from({ length: 31 }, (_, index) => `2027-03-${String(index + 1).padStart(2, "0")}`);
@@ -317,6 +318,17 @@ describe("saveSchedulesBatch — 150건 넘는 새 근무는 대상자 묶음별
 
     expect(bodies).toHaveLength(2);
     expect(saved).toEqual([bodies[0]]);
+  });
+
+  it("넘긴 기존 근무로 셈해 묶음순이 서버 읽기를 늘리면 넘긴 순서(날짜순) 그대로 보낸다", async () => {
+    // e의 인력이 25~28일에 일괄 밖 대상자 근무 32건 — 묶음순은 e가 두 청크에 걸쳐 두 번 읽고 날짜순은 한 번 읽는다.
+    const existing = days.slice(24, 28).flatMap((date, day) => Array.from({ length: 8 }, (_, n) => ({
+      id: `s-${day}-${n}`, clientId: "other", workerId: "w-e", date, service: "활동지원",
+    })));
+    const bodies = stubSaves();
+    const items = dateOrdered();
+    await saveSchedulesBatch(items, undefined, existing);
+    expect(bodies).toEqual([items.slice(0, 150), items.slice(150)]);
   });
 
   it("150건 이하이거나 수정이 섞이면 넘긴 순서 그대로 보낸다", async () => {

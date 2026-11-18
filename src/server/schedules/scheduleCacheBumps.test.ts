@@ -13,6 +13,7 @@ import {
 } from "@/server/schedules/scheduleCacheBumps";
 import { collectScheduleLockIds } from "@/server/schedules/scheduleTransaction";
 import { singleMonthChunkTransactionWrites } from "@/domain/schedule/bulkOperationCost";
+import { simulateChunkedSave } from "@/domain/schedule/chunkedSaveCost";
 
 /** 시드 고정 난수(mulberry32). */
 function seeded(seed: number): () => number {
@@ -131,6 +132,24 @@ describe("일괄 비용 미러 = 계획으로 센 청크 쓰기 수(A3-022)", ()
         clients: new Set(items.map((item) => item.clientId)).size,
         workers: new Set(items.map((item) => item.workerId)).size,
       })).toBe(route);
+    }
+  });
+
+  it("청크 셈(`simulateChunkedSave` — 보낼 순서를 고르고 쓰기 상한을 미리 짚는다)의 락·쓰기 수 = 라우트 함수 — 달을 넘는 청크·돌봄코치 연간 락·공백 포함", () => {
+    const random = seeded(212);
+    const dates = Array.from({ length: 24 }, (_, day) => (day < 12 ? `2026-12-${20 + day}` : `2027-01-${String(day - 11).padStart(2, "0")}`));
+    for (let index = 0; index < 200; index += 1) {
+      const items = Array.from({ length: 1 + Math.floor(random() * 150) }, () => ({
+        clientId: `c${Math.floor(random() * 40)}`,
+        workerId: random() < 0.1 ? "vacant" : `w${Math.floor(random() * 40)}`,
+        date: dates[Math.floor(random() * dates.length)],
+        isOvernightEnd: random() < 0.2,
+        service: random() < 0.2 ? "돌봄코치" : "활동지원",
+      }));
+      const [chunk] = simulateChunkedSave(items);
+      const locks = collectScheduleLockIds(items).length;
+      expect(chunk.locks).toBe(locks);
+      expect(chunk.transactionWrites).toBe(items.length * 2 + locks + scheduleCacheBumpWrites(planScheduleCacheBumps(items).bumps));
     }
   });
 });
