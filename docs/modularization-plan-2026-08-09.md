@@ -10,7 +10,7 @@
 | 1단계 — P0 버그 수정 | ✅ 완료 | 커밋 6건. staff 저장 차단·가산 계산 3건·배치 상한 2건·시나리오 권한·화면 5건 |
 | 2단계 — 안전망 | ✅ 완료 | CI 신설, 테스트 설정 분리, 훅 테스트 환경, 경계 규칙 6종 → 2026-11 2-8에서 레이어 허용표·domain 층·슬라이스 방향·패키지 정책으로 넓힘(구조 테스트 `it` 15개 + 문서 경로 2개) |
 | 3단계 — 저위험 모듈 분해 | 🔶 부분 이행 | 커밋 4건. timeMath 추출, csv-parser 743줄 → 6모듈, auditLog 775줄 분리·봉투 공통화, 잔여 중복 정리. 남은 것은 아래 "3·4단계 남은 항목" |
-| 4단계 — 핵심 계산·화면 분해 | 🔶 부분 이행(완료 조건 미충족) | 커밋 5건. 현황 규칙·대상자 한도 규칙 domain화(+테스트 29), schedules 트랜잭션 조각화, UnifiedCalendar 997→641(이후 624). 완료 조건 중 POST ≤ 200줄은 2026-11 3-3에서 채웠고(82줄) `UnifiedCalendar` ≤ 450줄은 아직이다 |
+| 4단계 — 핵심 계산·화면 분해 | ✅ 완료 | 커밋 5건. 현황 규칙·대상자 한도 규칙 domain화(+테스트 29), schedules 트랜잭션 조각화, UnifiedCalendar 997→641(이후 624). 완료 조건 둘은 2026-11 3-3에서 채웠다 — POST ≤ 200줄(82줄), `UnifiedCalendar` ≤ 450줄(357줄, 600줄 래칫 예외 목록이 비었다) |
 | 5단계 — 문서 단일 원천 | ✅ 완료 | CLAUDE.md 441→현재기준만(+changelog 분리), module-index 실측 갱신, 구동흐름도 재작성, 모듈 명세 3건. 완료 조건의 문서 경로 자동 검사는 2026-11 2-8에서 `src/architecture/document-paths.test.ts`로 생겼다 |
 
 **3·4단계 남은 항목**(종합 분석 B1 §6.1, 2026-11 재측정). 이어서 할 순서는 `docs/종합분석-2026-10-28/B1-모듈화.md` §8 2·3단계다.
@@ -20,7 +20,7 @@
 | `useCsvImport<T>`(CSV 접힘 블록 3곳) | 미이행 | B1 2-E(A6-074) |
 | services의 날짜 헬퍼(`previousDate`·`nextDate`) 복제 | 미이행 | B1 2-A(A4-019) |
 | `@types/react` ^18 vs react ^19 | 미이행 | — |
-| `UnifiedCalendar.tsx` ≤ 450줄(현재 624, 래칫 625) | 미이행 | B1 3-D(A5-051) |
+| `UnifiedCalendar.tsx` ≤ 450줄 | ✅ 완료(2026-11 3-3 — 621 → 357줄. 역할 판정 `useCalendarPermissions`, 누르면 일어나는 일 `useCalendarActions`, 보는 달 `useCalendarMonth`, 떠 있는 창 `CalendarOverlays`, 패널 props는 묶음 객체로. 래칫 예외 목록이 비었다 — 아래 §4.3) | B1 3-D(A5-051 · A7-039) |
 | `schedules.ts` POST ≤ 200줄 | ✅ 완료(2026-11 3-3 — 파일 410 → 176줄, POST 82줄. 읽기·조립·쓰기는 `server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly}.ts`) | B1 3-A·3-B |
 | `useScheduleEditor`(ScheduleModal 분해)·`useClientEditorForm`·`buildClientUpdate` | ✅ 완료 — ScheduleModal은 2026-11 3-3(304 → 114줄, 아래 §4.4), 대상자 편집은 §4.4 표 | B1 3-C·2-E |
 | `useHouseCoachRoster`·`RosterGrid`(HouseCoachRosterPanel 분해)·`auditActions` | 미이행 | B1 3-E |
@@ -403,6 +403,13 @@ Firestore 트랜잭션은 **모든 읽기가 모든 쓰기보다 앞서야** 하
 
 ①부터 시작합니다 — 받을 훅이 이미 존재해 위험이 가장 낮습니다. ⑤가 가장 큰 이득이지만
 의존 배열이 얽혀 있어 마지막에 둡니다. **987 → 약 450줄** 예상.
+
+> ✅ 2026-11 3-3에서 끝났다(621 → 357줄). ③은 이름을 `useCalendarActions`로 바꿔 창 열기·안내·시나리오 차단·범위 선택·
+> 이달 채우기·주소 바로 가기만 담고, 이달 삭제·내보내기·실행 취소·시나리오 창은 각자 훅에 남겼다. 계획에 없던 것 —
+> 역할 판정 `useCalendarPermissions`, 보는 달 `useCalendarMonth`, 떠 있는 창 `CalendarOverlays`(도움말·다른 팀 근무표·날짜 칸 메뉴·
+> 편집 창·끌기 미리보기), 다른 팀 근무표·일괄 작성/수정 열림과 시나리오 창 닫기를 `useCalendarPanels`로. `CalendarViews`·
+> `CalendarBulkPanels`·`CalendarScenarioPanels`는 낱개 props 30~40개 대신 묶음(그릴 값·핸들러·데이터·필터·시나리오 세션)을 받는다.
+> 나누기 전에 옛 코드에서 통과시킨 특성 테스트 42건(`UnifiedCalendar.behaviour.test.tsx`·`UnifiedCalendar.panels.test.tsx`)이 그대로 통과한다.
 
 ### 4.4 나머지 대형 파일
 

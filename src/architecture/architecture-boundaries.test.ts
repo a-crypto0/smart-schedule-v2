@@ -559,15 +559,12 @@ describe("architecture boundaries", () => {
   });
 
   it("does not let large files grow further (ratchet)", () => {
-    // 새 파일은 600줄을 넘을 수 없다. 아래 목록은 분해 예정인 기존 파일로,
-    // 현재 줄 수를 상한으로 고정한다 — 줄어드는 건 자유고 늘어나면 실패한다.
-    // 분해가 끝나면 목록에서 지운다(3·4단계).
+    // 모든 파일은 600줄을 넘을 수 없다(테스트 파일 포함).
     const DEFAULT_LIMIT = 600;
-    // 분해 예정 파일의 예외 목록. 3·4단계에서 전부 비워냈다 — 새로 넣기 전에
-    // 정말 분해가 불가능한지 먼저 확인할 것.
-    const PENDING_SPLIT: Record<string, number> = {
-      "features/calendar/components/UnifiedCalendar.tsx": 622,
-    };
+    // 600줄을 넘는 기존 파일의 예외 목록 — 그 파일의 현재 줄 수를 상한으로 고정한다(줄어드는 건 자유,
+    // 늘어나면 실패). 마지막 예외였던 UnifiedCalendar를 3-3에서 나눠(622 → 약 360줄) **지금은 비어 있다**(A7-039).
+    // 새로 넣기 전에 정말 분해가 불가능한지 먼저 확인하고, 넣으면 이 주석의 "비어 있다"도 함께 고친다.
+    const PENDING_SPLIT: Record<string, number> = {};
 
     const violations = filesUnder(".")
       .map((file) => {

@@ -282,3 +282,5 @@ export function useCalendarData(
     visibleClientScope,
   };
 }
+
+export type CalendarData = ReturnType<typeof useCalendarData>;

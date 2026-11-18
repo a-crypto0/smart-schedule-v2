@@ -54,6 +54,8 @@
 `bulkSchedulePlan.writeCheck.test.ts`(2인 짝 일괄 수정·담당 판정·보낼 항목이 서버 배치 판정을 통과)·`features/calendar/components/BulkSchedulePanel.test.tsx`,
 `features/calendar/modals/ScheduleModal.saveFlow.test.tsx`·`features/calendar/components/useCalendarDrag.saveFlow.test.tsx`(옮기기 전에 고정한 화면 저장 흐름),
 `features/calendar/modals/ScheduleModal.behaviour.test.tsx`(근무 창을 훅으로 나누기 전에 고정한 초기값·오류 지우기·삭제와 되돌리기·자동 추천·미리보기),
+`features/calendar/components/UnifiedCalendar.{behaviour,panels}.test.tsx`(근무표 화면을 나누기 전에 고정한 구독 인자·창을 여는 값·실행 취소·
+인쇄/CSV 목록·이달 채우기·범위 선택·이달 삭제·시나리오 차단·`?open=`),
 `server/routes/schedules.saveRules.test.ts`(실제 라우트 — 판정 표·무작위 요청 지문),
 `server/routes/schedules.mutationTrace.test.ts`(나누기 전에 고정한 읽기 순서·조회 조건·커밋 전 쓰기 수와 삭제 결과 지문 — 가짜 DB `server/schedules/scheduleRouteFakeDb.ts`),
 `server/schedules/{scheduleRequestGuards,scheduleTransaction,scheduleMutationGolden,scheduleCacheBumps}.test.ts`,

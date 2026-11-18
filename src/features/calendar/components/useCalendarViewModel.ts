@@ -301,3 +301,5 @@ export function useCalendarViewModel({
     workerColorMap, workerColorsForCards, visibleWorkerLegend,
   };
 }
+
+export type CalendarViewModel = ReturnType<typeof useCalendarViewModel>;

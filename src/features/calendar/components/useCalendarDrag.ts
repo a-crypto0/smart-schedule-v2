@@ -19,7 +19,7 @@ import { useValidationClientScope } from "@/features/calendar/components/useVali
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { AppUser, Schedule, Todo, HouseCoachShift, Client, Worker } from "@/types";
 
-type ActiveDrag =
+export type ActiveDrag =
   | { type: "schedule"; item: Schedule }
   | { type: "todo"; item: Todo }
   | { type: "coach"; item: HouseCoachShift };
