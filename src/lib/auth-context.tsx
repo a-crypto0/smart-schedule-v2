@@ -217,6 +217,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // ⚠️ 리스너에 기대지 않고 여기서 사용자 문서를 직접 읽는다(A4-001). 세션이 살아 있는 **같은 uid**로
       // 다시 로그인하면 Firebase가 onAuthStateChanged를 다시 부르지 않는다 — 문서 로드가 한 번 실패한
       // 뒤에는 user가 null로 남아 /login ↔ /dashboard를 오갔고, 새로 고침 말고는 빠져나갈 길이 없었다.
+      // 같은 까닭으로 지금 로그인한 사용자도 여기서 적는다 — 웹 SDK는 새 사용자 객체를 만들지만 리스너는 오지 않는다.
+      // 옛 객체(비밀번호 변경으로 토큰이 폐기됨)를 남겨 두면 세션이 끝날 때 옛 토큰에 이유를 물어, 다른 탭의 로그아웃도
+      // '로그인 만료'로 잘못 알렸다(A4-012).
+      sessionState.signedIn = credential.user;
+      sessionState.lastUid = credential.user.uid;
       const result = await loadProfile(credential.user.uid);
       applyProfile(result);
       if (result.kind === "active") return;

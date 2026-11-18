@@ -306,6 +306,35 @@ describe("AuthProvider — 끝난 세션 알림", () => {
     expect(ended).not.toHaveBeenCalled();
   });
 
+  // 비밀번호 변경 화면은 바꾼 뒤 **같은 uid로 다시 로그인**한다(리스너가 다시 불리지 않는다). 웹 SDK는 새 사용자 객체를 만들고,
+  // 옛 객체의 토큰은 비밀번호 변경으로 폐기됐다. 옛 객체에 이유를 물으면 다른 탭의 로그아웃도 '만료'로 잘못 알렸다.
+  it.each<[string, () => Promise<string>, "inactive" | null]>([
+    ["다른 탭에서 로그아웃", async () => "fresh", null],
+    ["웹 SDK가 사용 중지를 알아챔", async () => { throw authError("auth/user-disabled"); }, "inactive"],
+  ])("같은 uid로 다시 로그인한 뒤 끝나면(%s) 새 사용자의 토큰으로 묻는다", async (_case, refresh, reason) => {
+    mocks.getDoc.mockResolvedValue(profileSnap(ACTIVE));
+    const before = sdkUser("u1", async () => { throw authError("auth/user-token-expired"); });
+    await fireAuthState(before);
+
+    const after = sdkUser("u1", refresh);
+    mocks.signIn.mockImplementation(async () => {
+      mocks.currentUser = after; // 같은 uid라 리스너는 불리지 않는다
+      return { user: after };
+    });
+    await act(async () => { await api!.login("worker1", "new-pw"); });
+    expect(state()).toBe("user:u1");
+
+    await fireAuthState(null);
+    expect(before.getIdToken).not.toHaveBeenCalled();
+    expect(after.getIdToken).toHaveBeenCalledWith(true);
+    if (reason) {
+      expect(ended).toHaveBeenCalledTimes(1);
+      expect(ended).toHaveBeenCalledWith(reason);
+    } else {
+      expect(ended).not.toHaveBeenCalled();
+    }
+  });
+
   it("이 탭에서 로그아웃하면 묻지도 알리지도 않는다", async () => {
     mocks.getDoc.mockResolvedValue(profileSnap(ACTIVE));
     const user = sdkUser("u1", async () => { throw authError("auth/user-token-expired"); });
