@@ -67,3 +67,60 @@ describe("다른 팀 지원인력 근무표", () => {
     expect(fetchWorkerMonthSummary).toHaveBeenCalledTimes(1);
   });
 });
+
+// iPhone에서 창 바깥을 탭하면 닫는다(사용자 결정 2026-11-18, A6-072). 옛 바탕은 mousedown만 들었다 — iOS Safari는 누를 수 없는
+// 곳(onclick 없는 div)의 탭에 mousedown을 만들지 않아, 어두운 바탕을 눌러도 창이 남았다.
+// 앞의 넷(바탕)은 옛 코드에서 실패하고, 뒤의 둘(창 안 누르기·Esc)은 옛 코드에서도 통과한다 — 바꾸지 않은 동작이다.
+describe("바깥 누르기로 닫기", () => {
+  const renderViewer = () => {
+    const onClose = vi.fn();
+    render(<WorkerScheduleViewer workers={workers} year={2026} month={9} onClose={onClose} />);
+    return {
+      onClose,
+      backdrop: () => screen.getByTestId("worker-schedule-backdrop"),
+      dialog: () => screen.getByRole("dialog", { name: "지원인력 근무표 열람" }),
+    };
+  };
+
+  it("바탕에 click 처리가 있어 iOS Safari가 탭을 click으로 낸다(React가 onclick을 단다)", () => {
+    const { backdrop } = renderViewer();
+    expect(typeof backdrop().onclick).toBe("function");
+  });
+
+  it("바탕 탭(click)은 닫는다", () => {
+    const { onClose, backdrop } = renderViewer();
+    fireEvent.click(backdrop());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("창 안에서 누른 채 바탕에서 떼면(click이 둘을 품은 바깥 틀에 온다) 닫지 않는다", () => {
+    const { onClose, backdrop } = renderViewer();
+    fireEvent.click(backdrop().parentElement as HTMLElement);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("누르는 순간(touchstart·pointerdown·mousedown)에는 닫지 않는다 — 닫힌 뒤 같은 탭이 아래 근무표를 누르지 않게", () => {
+    const { onClose, backdrop } = renderViewer();
+    fireEvent.touchStart(backdrop());
+    fireEvent.pointerDown(backdrop());
+    fireEvent.mouseDown(backdrop());
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("창 안을 누르면 닫지 않고, 창 안 단추는 그대로 눌린다", () => {
+    const { onClose, dialog } = renderViewer();
+    fireEvent.pointerDown(dialog());
+    fireEvent.touchStart(dialog());
+    fireEvent.mouseDown(dialog());
+    fireEvent.click(dialog());
+    fireEvent.click(screen.getByRole("button", { name: "박지원" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "박지원" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("Esc는 그대로 닫는다", () => {
+    const { onClose } = renderViewer();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

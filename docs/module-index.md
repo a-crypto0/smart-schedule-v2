@@ -165,7 +165,7 @@
 
 | 하네스 | 위치 | 커버 |
 | --- | --- | --- |
-| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (262 files / 2468 tests — 2026-11-17, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
+| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (266 files / 2580 tests — 2026-11-18, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
 | 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (59, `npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한(주거코치 열람 차단·`scheduleVersions`·파생 요약 포함) |
 | 통합(에뮬레이터) | `tests/integration/{schedules,reportCache}.route.test.ts` (35, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump·대상자축 버전과 신호) |
 | e2e(에뮬레이터+인증) | `tests/e2e/calendar.emulator.spec.js` (21, `npm run test:e2e:emulator`) | 로그인·달력 렌더/뷰토글·근무 생성/삭제·staff 저장·설정 대상자탭 지연로드 |
