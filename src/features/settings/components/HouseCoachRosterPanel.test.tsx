@@ -3,8 +3,8 @@
 // 근무표 칸 지정(셀 메뉴에서 근무 코드 한 번 누르기)도 휴게 0분을 키째 0으로 보내야 한다(A6-001).
 // 빠지면 서버가 키 없는 문서로 저장하고 급여가 레거시 기본값 60분을 공제한다.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { HouseCoachConfig, Worker } from "@/types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HouseCoachConfig, HouseCoachShift, Worker } from "@/types";
 
 const coach: Worker = {
   id: "coach-1", name: "김코치", role: "coach", roles: ["coach"], isActive: true,
@@ -28,9 +28,11 @@ const services = vi.hoisted(() => ({
   fetchHouseCoachShiftsForCoaches: vi.fn(async () => []),
 }));
 
+const directory = vi.hoisted(() => ({ workers: null as Worker[] | null }));
+
 vi.mock("@/services/house-coach.service", () => services);
 vi.mock("@/services/worker-directory.service", () => ({
-  subscribeWorkers: (cb: (workers: Worker[]) => void) => { cb([coach]); return () => {}; },
+  subscribeWorkers: (cb: (workers: Worker[]) => void) => { cb(directory.workers ?? [coach]); return () => {}; },
 }));
 vi.mock("@/services/holiday.service", () => ({
   buildHolidaySet: (holidays: Array<{ date: string }>) => new Set(holidays.map((h) => h.date)),
@@ -46,6 +48,7 @@ import { HouseCoachRosterPanel } from "./HouseCoachRosterPanel";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  directory.workers = null;
   services.subscribeHouseCoachConfig.mockImplementation((cb: (value: HouseCoachConfig) => void) => {
     cb(config);
     return () => {};
@@ -163,5 +166,56 @@ describe("HouseCoachRosterPanel 저장이 몰렸을 때(schedule-busy) — 수�
       "같은 날짜를 다른 사람이 동시에 저장하고 있어 이번 저장이 반영되지 않았습니다. 잠시 후 다시 시도해 주세요.",
     ));
     expect(services.saveHouseCoachShiftsBatch).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 연차 자동배치는 근무표가 넘긴 이번 달 근무·설정으로 계획하고, 원래 근무 삭제를 연차·대체 저장과 **한 요청**(deleteIds)으로 보낸다
+// (A2-003 — 따로 보내면 저장이 거부될 때 삭제만 남는다). 근무표를 훅·그리드로 나누기 전에 근무표에서 연 실제 창으로 고정한다.
+describe("HouseCoachRosterPanel → 연차 자동배치 적용 (deleteIds 한 요청)", () => {
+  const coachB: Worker = { ...coach, id: "coach-2", name: "이코치" };
+  const leaveShift: HouseCoachShift = {
+    id: "k1002", coachId: "coach-1", coachName: "김코치", date: "2026-10-02", startTime: "09:00", endTime: "14:00",
+    isOvernightEnd: false, breakMinutes: 0, nightBreakMinutes: 0, note: "", createdBy: "u", updatedBy: "u", createdAt: "", updatedAt: "",
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 15));
+    directory.workers = [coach, coachB];
+    services.subscribeHouseCoachConfig.mockImplementation((cb: (value: HouseCoachConfig) => void) => {
+      cb({
+        ...config,
+        coachParams: {
+          "coach-1": { dailyContractHours: 8, weeklyRestEligible: true, teamId: "T1" },
+          "coach-2": { dailyContractHours: 8, weeklyRestEligible: true, teamId: "T1" },
+        },
+      });
+      return () => {};
+    });
+    services.subscribeHouseCoachShiftsByMonth.mockImplementation(
+      (_year: number, _month: number, cb: (shifts: unknown[]) => void) => { cb([leaveShift]); return () => {}; },
+    );
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("연차 낸 코치의 원래 근무는 저장과 같은 요청의 deleteIds로만 지운다", async () => {
+    render(<HouseCoachRosterPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "연차 자동배치" }));
+    fireEvent.change(screen.getByLabelText("연차 코치"), { target: { value: "coach-1" } });
+    fireEvent.change(screen.getByLabelText("연차 날짜"), { target: { value: "2026-10-02" } });
+    fireEvent.click(screen.getByRole("button", { name: "연차 추가" }));
+    const apply = screen.getByRole("button", { name: "적용" }) as HTMLButtonElement;
+    await waitFor(() => expect(apply.disabled).toBe(false));
+
+    fireEvent.click(apply);
+
+    await waitFor(() => expect(services.saveHouseCoachShiftsBatch).toHaveBeenCalledTimes(1));
+    const [items, options] = services.saveHouseCoachShiftsBatch.mock.calls[0] as unknown as [HouseCoachShift[], unknown];
+    expect(options).toEqual({ deleteIds: ["k1002"] });
+    expect(items.map((item) => [item.coachId, item.date, item.dayType ?? "work", item.createdBy])).toEqual([
+      ["coach-1", "2026-10-02", "annualLeave", "admin-1"],
+      ["coach-2", "2026-10-02", "work", "admin-1"],
+    ]);
+    expect(services.deleteHouseCoachShift).not.toHaveBeenCalled();
   });
 });
