@@ -121,8 +121,11 @@ export async function requireActiveUser(
   let decoded;
   try {
     decoded = await adminAuth.verifyIdToken(authorization.slice("Bearer ".length), options.checkRevoked === true);
-  } catch {
-    // Firebase SDK 세부 오류(폐기·비활성 포함)를 외부에 노출하지 않고 인증 실패로 정규화한다.
+  } catch (error) {
+    // Firebase SDK 세부 오류를 외부에 노출하지 않고 코드로 정규화한다. 사용 중지된 Auth 계정(민감 경로의 checkRevoked가 알아챈다)은
+    // 사용자 문서가 비활성일 때와 같은 `active-user-required`로 — 화면이 "만료" 대신 "사용 중지"를 안내한다(사용자 결정 2026-11-18).
+    // 나머지(만료·폐기·위조)는 인증 실패다.
+    if ((error as { code?: unknown } | null)?.code === "auth/user-disabled") throw new Error("active-user-required");
     throw new Error("invalid-token");
   }
   const userDoc = await adminDb.collection("users").doc(decoded.uid).get();

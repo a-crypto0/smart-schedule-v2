@@ -8,13 +8,27 @@
 //
 // 요청 모양은 종전과 같다 — GET은 `{ headers: { Authorization } }`만, 본문이 있으면 `Content-Type: application/json`.
 // 서버는 오류를 **코드**(`{ error: "kebab-case" }`)로만 싣는다(`apiErrorResponse`). 코드를 문구로 바꾸는 일은 화면이 한다.
+//
+// 끝난 세션(토큰 만료·폐기 401, 계정 사용 중지 403 `active-user-required`, 웹 SDK의 토큰 갱신 거부)은 여기 한 곳에서
+// 알아보고 `notifySessionEnded`로 올린다 — 화면은 안내를 한 번 보이고 로그아웃해 로그인 화면으로 보낸다(사용자 결정 2026-11-18).
+// 호출부에는 종전대로 실패가 돌아간다(본문은 복제본에서 읽는다). 보통 권한 거부·임시 비밀번호·최근 로그인 거부는 올리지 않는다.
 import { auth } from "@/lib/firebase";
+import { notifySessionEnded } from "@/lib/session-end";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { apiCodeForSessionEnd, sessionEndReasonFromApi, sessionEndReasonFromAuthError } from "@/domain/access/sessionEnd";
 
 export async function getRequiredIdToken(): Promise<string> {
   const currentUser = auth.currentUser;
   if (!currentUser) throw new Error("User not authenticated");
-  return currentUser.getIdToken();
+  try {
+    return await currentUser.getIdToken();
+  } catch (error) {
+    // 토큰을 새로 받다 거부됐다(폐기·사용 중지) — 웹 SDK는 이때 스스로 로그아웃한다. 호출부에는 SDK 원문 대신 서버와 같은 코드를 준다.
+    const reason = sessionEndReasonFromAuthError(error);
+    if (!reason) throw error;
+    notifySessionEnded(reason);
+    throw new Error(apiCodeForSessionEnd(reason));
+  }
 }
 
 export interface ApiRequest {
@@ -45,7 +59,16 @@ export async function authedFetch(path: string, request: ApiRequest = {}): Promi
   if (request.method) init.method = request.method;
   if (request.json !== undefined) init.body = JSON.stringify(request.json);
   if (request.cache) init.cache = request.cache;
-  return fetch(path, init);
+  const response = await fetch(path, init);
+  if (request.auth !== false) await reportEndedSession(response);
+  return response;
+}
+
+/** 401·403이 끝난 세션이면 올린다. 본문은 복제본에서 읽어 호출부가 원본을 그대로 읽게 둔다. */
+async function reportEndedSession(response: Response): Promise<void> {
+  if (response.status !== 401 && response.status !== 403) return;
+  const reason = sessionEndReasonFromApi(response.status, await readErrorCode(response.clone()));
+  if (reason) notifySessionEnded(reason);
 }
 
 /** 오류 응답 본문의 서버 코드(`{ error }`). 본문이 JSON이 아니거나 코드가 없으면 undefined(A4-011). */

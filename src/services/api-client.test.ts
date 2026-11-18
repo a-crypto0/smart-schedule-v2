@@ -5,21 +5,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.hoisted(() => ({ getIdToken: vi.fn(async () => "tok") }));
 vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: auth.getIdToken } }, db: {} }));
 
-import { apiJson, apiSend, authedFetch, readErrorCode, sendBatched } from "./api-client";
+import { onSessionEnded } from "@/lib/session-end";
+import { apiJson, apiSend, authedFetch, getRequiredIdToken, readErrorCode, sendBatched } from "./api-client";
 
 const calls: Array<{ url: string; init?: RequestInit }> = [];
 let replies: Response[] = [];
+
+const ended = vi.fn();
+let stopListening: () => void = () => {};
 
 beforeEach(() => {
   calls.length = 0;
   replies = [];
   auth.getIdToken.mockClear();
+  ended.mockReset();
+  stopListening = onSessionEnded(ended);
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
     return replies.shift() ?? new Response("{}");
   }));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  stopListening();
+  auth.getIdToken.mockImplementation(async () => "tok");
+});
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -108,5 +118,73 @@ describe("sendBatched", () => {
   it("기본 상한은 MAX_WRITE_BATCH_ITEMS(200)", async () => {
     await sendBatched("/api/x", Array.from({ length: 201 }, (_, i) => i), { method: "POST", key: "items", fallback: "f" });
     expect(calls.map((call) => JSON.parse(String(call.init?.body)).items.length)).toEqual([200, 1]);
+  });
+});
+
+// 로그인 만료·계정 사용 중지는 이 한 곳이 알아보고 올린다 — 화면이 안내 뒤 로그아웃시킨다(사용자 결정 2026-11-18, A4-012).
+// 예전에는 아무것도 올리지 않아 화면마다 "(invalid-token)" 같은 코드 토스트만 떴다.
+describe("끝난 세션 알림", () => {
+  it.each([
+    [401, "invalid-token", "expired"],
+    [401, "missing-token", "expired"],
+    [403, "active-user-required", "inactive"],
+  ] as const)("%i %s → %s를 올린다", async (status, code, reason) => {
+    replies = [json({ error: code }, status)];
+    await authedFetch("/api/x");
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledWith(reason);
+  });
+
+  it.each([
+    [403, "admin-required"],
+    [403, "editor-required"],
+    [403, "must-change-password"],
+    [403, "recent-login-required"],
+    [401, undefined],
+    [500, "invalid-token"],
+    [409, "schedule-busy"],
+  ])("%i %s → 올리지 않는다(세션은 살아 있다)", async (status, code) => {
+    replies = [code === undefined ? new Response("<html>401</html>", { status }) : json({ error: code }, status)];
+    await authedFetch("/api/x");
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it("호출부에는 종전대로 서버 코드로 실패가 돌아가고, 본문도 그대로 읽힌다", async () => {
+    replies = [json({ error: "invalid-token" }, 401)];
+    await expect(apiJson("/api/x", { fallback: "실패" })).rejects.toThrow(/^invalid-token$/);
+    replies = [json({ error: "active-user-required" }, 403)];
+    const response = await authedFetch("/api/x");
+    expect(await readErrorCode(response)).toBe("active-user-required");
+    expect(ended).toHaveBeenCalledTimes(2);
+  });
+
+  it("인증 없는 공개 API(auth: false)의 401·403은 올리지 않는다", async () => {
+    replies = [json({ error: "invalid-token" }, 401)];
+    await authedFetch("/api/signup", { method: "POST", json: {}, auth: false });
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it("한꺼번에 실패한 요청은 각각 올린다 — 한 번만 보이는 것은 화면 안내가 맡는다", async () => {
+    replies = [json({ error: "invalid-token" }, 401), json({ error: "invalid-token" }, 401)];
+    await Promise.all([authedFetch("/api/a"), authedFetch("/api/b")]);
+    expect(ended).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["auth/user-token-expired", "expired", "invalid-token"],
+    ["auth/invalid-user-token", "expired", "invalid-token"],
+    ["auth/user-disabled", "inactive", "active-user-required"],
+  ] as const)("웹 SDK가 토큰 갱신을 %s로 거부하면 %s를 올리고 서버와 같은 코드(%s)로 실패한다", async (sdkCode, reason, apiCode) => {
+    auth.getIdToken.mockRejectedValue(Object.assign(new Error(`Firebase: Error (${sdkCode}).`), { code: sdkCode }));
+    await expect(getRequiredIdToken()).rejects.toThrow(new RegExp(`^${apiCode}$`));
+    expect(ended).toHaveBeenCalledWith(reason);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("망 오류 등 다른 토큰 오류는 올리지 않고 원래 오류를 그대로 던진다", async () => {
+    const offline = Object.assign(new Error("Firebase: Error (auth/network-request-failed)."), { code: "auth/network-request-failed" });
+    auth.getIdToken.mockRejectedValue(offline);
+    await expect(authedFetch("/api/x")).rejects.toBe(offline);
+    expect(ended).not.toHaveBeenCalled();
   });
 });

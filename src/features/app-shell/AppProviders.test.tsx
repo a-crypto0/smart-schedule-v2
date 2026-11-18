@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // src/features/app-shell/AppProviders.test.tsx
 // 루트 틀이 읽히기만 하면 ① 로그아웃·비활성 계정 끊기가 그 사람의 달력 대상자-월 캐시를 지우고(A4-006)
-// ② 구독 실패가 한 줄 토스트로 보인다 — lib·utils가 services·UI 라이브러리를 import하지 않게 뒤집은 뒤에도(A4-024).
+// ② 구독 실패가 한 줄 토스트로 보이고 — lib·utils가 services·UI 라이브러리를 import하지 않게 뒤집은 뒤에도(A4-024) —
+// ③ 끝난 세션(로그인 만료·계정 사용 중지)이 안내 한 번 뒤 로그아웃·로그인 화면으로 이어진다(사용자 결정 2026-11-18).
 // 캐시는 진짜 모듈(`services/client-month-cache`)을 쓴다 — jsdom에는 IndexedDB가 없어 메모리 캐시다.
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   currentUser: null as FakeFirebaseUser | null,
   getDoc: vi.fn(),
   toastError: vi.fn(),
+  signOut: vi.fn(async () => {}),
 }));
 
 vi.mock("firebase/auth", () => ({
@@ -21,7 +23,7 @@ vi.mock("firebase/auth", () => ({
     return () => { mocks.listener = null; };
   },
   signInWithEmailAndPassword: vi.fn(),
-  signOut: vi.fn(async () => {}),
+  signOut: mocks.signOut,
 }));
 vi.mock("firebase/firestore", () => ({
   doc: (_db: unknown, collection: string, id: string) => ({ path: `${collection}/${id}` }),
@@ -35,6 +37,7 @@ vi.mock("@/lib/firebase", () => ({
 vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
 
 import { useAuth } from "@/lib/auth-context";
+import { notifySessionEnded } from "@/lib/session-end";
 import { readCachedClientMonths, writeCachedClientMonth } from "@/services/client-month-cache";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { AppProviders } from "./AppProviders";
@@ -80,11 +83,12 @@ describe("AppProviders — 로그아웃 정리 등록(A4-006·A4-024)", () => {
     expect(await cachedFor("u1")).toBe(0);
   });
 
-  it("비활성 계정을 끊을 때도 지워진다", async () => {
+  it("비활성 계정을 끊을 때도 지워진다 — 열어 둔 세션이면 '사용 중지'도 알린다", async () => {
     expect(await cachedFor("u1")).toBe(1);
     await signIn("u1", false);
     expect(screen.getByTestId("state").textContent).toBe("none");
     expect(await cachedFor("u1")).toBe(0);
+    expect(mocks.toastError).toHaveBeenCalledWith("계정이 사용 중지되었습니다. 관리자에게 문의하세요.", { id: "session-ended" });
   });
 });
 
@@ -97,5 +101,42 @@ describe("AppProviders — 구독 실패 안내 등록(A4-024)", () => {
       "데이터를 실시간으로 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.",
       { id: "subscription-error" },
     );
+  });
+});
+
+describe("AppProviders — 끝난 세션 안내 등록(A4-012)", () => {
+  const originalLocation = window.location;
+  let location: { pathname: string; search: string; replace: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    // 앞선 테스트가 띄운 안내와 떨어뜨린다(같은 모듈의 안내는 잠깐 동안 한 번만 보인다).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 3_600_000);
+    location = { pathname: "/dashboard", search: "", replace: vi.fn() };
+    Object.defineProperty(window, "location", { value: location, configurable: true });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "location", { value: originalLocation, configurable: true });
+    vi.useRealTimers();
+  });
+
+  it("여러 요청이 한꺼번에 알려도 안내 한 번 → 로그아웃 → 그 사람의 캐시 정리 → 이유를 실은 로그인 화면", async () => {
+    await signIn("u1");
+    expect(await cachedFor("u1")).toBe(1);
+    mocks.signOut.mockClear();
+
+    await act(async () => {
+      notifySessionEnded("expired");
+      notifySessionEnded("expired");
+      notifySessionEnded("inactive");
+      await vi.waitFor(() => expect(location.replace).toHaveBeenCalled());
+    });
+
+    expect(mocks.toastError).toHaveBeenCalledTimes(1);
+    expect(mocks.toastError).toHaveBeenCalledWith("로그인이 만료되었습니다. 다시 로그인해 주세요.", { id: "session-ended" });
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(await cachedFor("u1")).toBe(0);
+    expect(location.replace).toHaveBeenCalledTimes(1);
+    expect(location.replace).toHaveBeenCalledWith("/login?session=expired");
   });
 });

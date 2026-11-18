@@ -91,4 +91,12 @@ describe("requireActiveUser", () => {
     await expect(requireActiveUser("Bearer t", { checkRevoked: true })).rejects.toThrow(/^invalid-token$/);
     expect(mocks.userDoc).not.toHaveBeenCalled();
   });
+
+  it("사용 중지된 Auth 계정(checkRevoked가 알아챈다)은 사용자 문서 비활성과 같은 active-user-required로 낸다", async () => {
+    // 관리자가 계정을 끄면 사용자 문서 isActive와 Auth disabled가 함께 꺼진다. 일반 경로는 문서로 active-user-required를 내는데
+    // 민감 경로만 invalid-token(만료)을 내면 화면이 "사용 중지" 대신 "만료"를 안내한다(사용자 결정 2026-11-18).
+    mocks.verifyIdToken.mockRejectedValue(Object.assign(new Error("The user record is disabled."), { code: "auth/user-disabled" }));
+    await expect(requireActiveUser("Bearer t", { checkRevoked: true })).rejects.toThrow(/^active-user-required$/);
+    expect(mocks.userDoc).not.toHaveBeenCalled();
+  });
 });

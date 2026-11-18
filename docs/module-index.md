@@ -28,7 +28,7 @@
 | [`domain-voucher`](modules/client-limits.md) | 1.2.0 | `domain/voucher/*` — voucherUsage(`costInVoucher` 포함), voucherAutoFill, patternDeviation, patternApply, **patternBudgetPlan**, patternHolidayPolicy, workerMonthClientSummary | 운영 |
 | [`domain-coach`](modules/coach-and-data.md) | 1.1.0 | `domain/coach/*` — coachAutoRoster, houseCoachValidation | 운영 |
 | `domain-audit` | 1.1.0 | `domain/audit/*` — auditLog(빌더), auditLog.types(액션·페이로드 타입) | 운영 |
-| [`domain-access`](modules/access-operations.md) | 1.1.0 | `domain/access/*` — roles, permissions, signup, accountProfile, recentLogin, workerDirectory·clientDirectory(파생 요약 문서 형식), **accountCsv**(계정 CSV) | 운영 |
+| [`domain-access`](modules/access-operations.md) | 1.1.0 | `domain/access/*` — roles, permissions, signup, accountProfile, recentLogin, sessionEnd(끝난 세션 판정표 — 401·403·웹 SDK 오류 → 만료·사용 중지, 안내 문구), workerDirectory·clientDirectory(파생 요약 문서 형식), **accountCsv**(계정 CSV) | 운영 |
 | `domain-admin` | 1.0.0 | `domain/admin/*` — dataReset(초기화 청크·안전장치), accountConsistency | 운영 |
 | `domain-scenario` | 1.0.0 | `domain/scenario/*` — scenarioCalc(스냅샷 재계산), scenarioDiff, **scenarioPromote**(반영 계획 — 바뀐 것만) | 운영 |
 | `domain-team` | 1.0.0 | `domain/team/teamConfig.ts` — 팀 목록 검증 | 운영 |
@@ -45,7 +45,7 @@
 
 | 모듈 | 담당 | 상태 |
 | --- | --- | --- |
-| `data-*` | `services/*.service.ts` — schedule(구독·저장), client-month-schedules(고른 대상자 월 근무 — 신호 도장 비교로 바뀐 대상자만 요청) + client-month-cache(대상자-월 브라우저 캐시: 메모리·IndexedDB, 24시간·300건), schedule-queries(일회성·검증 조회), client-search, directory, client(대상자 구독·쓰기·개요 집계), worker-directory(인력 요약 1건 — 조각이면 재생성 요청, 관리자만 users 폴백), user(사용자 목록·가입 대기), account(계정 관리 API·데이터 초기화), firestore-chunks(`in` 10개씩 나눠 거는 구독 `subscribeInChunks`·조회 `getDocsInChunks` — 조건은 호출부가 정한다), todo, pattern, house-coach, holiday, monthly-rate, report, staff-attendance, unit-price, signup, audit-log, firestore-usage, api-client(서버 API를 부르는 유일한 길 — `authedFetch`·`apiSend`·`apiJson<T>`·청크 전송 `sendBatched`, 오류 본문은 `readErrorCode` 하나로 읽어 JSON 아닌 응답에서도 서비스 문구를 지킨다. services의 직접 `fetch`는 구조 테스트가 막는다) | 유지 |
+| `data-*` | `services/*.service.ts` — schedule(구독·저장), client-month-schedules(고른 대상자 월 근무 — 신호 도장 비교로 바뀐 대상자만 요청) + client-month-cache(대상자-월 브라우저 캐시: 메모리·IndexedDB, 24시간·300건), schedule-queries(일회성·검증 조회), client-search, directory, client(대상자 구독·쓰기·개요 집계), worker-directory(인력 요약 1건 — 조각이면 재생성 요청, 관리자만 users 폴백), user(사용자 목록·가입 대기), account(계정 관리 API·데이터 초기화), firestore-chunks(`in` 10개씩 나눠 거는 구독 `subscribeInChunks`·조회 `getDocsInChunks` — 조건은 호출부가 정한다), todo, pattern, house-coach, holiday, monthly-rate, report, staff-attendance, unit-price, signup, audit-log, firestore-usage, api-client(서버 API를 부르는 유일한 길 — `authedFetch`·`apiSend`·`apiJson<T>`·청크 전송 `sendBatched`, 오류 본문은 `readErrorCode` 하나로 읽어 JSON 아닌 응답에서도 서비스 문구를 지킨다. 끝난 세션(401 만료·403 `active-user-required`·웹 SDK 토큰 갱신 거부)은 여기서 알아보고 `lib/session-end`로 올린다. services의 직접 `fetch`는 구조 테스트가 막는다) | 유지 |
 | `report-cache` | `server/cache/reportCache.ts` — 급여·자부담·근무자월·대상자월 캐시 버전 게이팅, `server/cache/monthlyUsageCache.ts`(현황 이월 월 13건 — 미스 때 바뀐 대상자만 재계산, 재계산은 요청당 예산(대상자-달 80 = 전체 2달분)·순차이고 나머지는 `pendingMonths`), `server/cache/scheduleMonthGate.ts`(조직 월 게이트의 대상자 맵 쓰기·비교), `server/cache/reportCacheStore.ts`(버전 읽기·캐시 쓰기·공휴일 연 색인 조회), `server/cache/singleFlight.ts`(인력·대상자 월 캐시는 키에 읽은 소스 버전을 붙인다), `server/cache/reportSourceQueries.ts`(미스 때 필요한 서비스·근무자·대상자만 읽는 원본 조회 — 인덱스 없으면 폴백), `server/cache/reportCacheFakeDb.ts`(테스트 전용 가짜 Firestore — 두 캐시 테스트가 함께 쓴다) | 운영 |
 
 > `services`는 `domain`·`lib`·`utils`·`types`·`constants`만 import하고 npm 패키지는 `firebase`만 쓴다(레이어 허용표·패키지 정책, 경계 테스트로 강제).
@@ -68,7 +68,7 @@
 
 | 모듈 | 담당(현 위치) | 상태 |
 | --- | --- | --- |
-| `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 **한 겹** 사이드바(홈·근무표 + 관리 화면 묶음: 사람·근무 기준·정산·시스템, `buildNavigation`), 모바일 하단 탭(`buildBottomTabs` — 같은 정의에서 만들어 `components/layout/BottomTabBar`에 넘긴다)·앱 바, 인증·로그아웃 경계. 루트 틀 `AppProviders`(루트 레이아웃이 모든 화면을 감싼다 — 로그인 상태 + 로그아웃 정리·구독 실패 토스트 등록) | 신규 운영 |
+| `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 **한 겹** 사이드바(홈·근무표 + 관리 화면 묶음: 사람·근무 기준·정산·시스템, `buildNavigation`), 모바일 하단 탭(`buildBottomTabs` — 같은 정의에서 만들어 `components/layout/BottomTabBar`에 넘긴다)·앱 바, 인증·로그아웃 경계. 루트 틀 `AppProviders`(루트 레이아웃이 모든 화면을 감싼다 — 로그인 상태 + 로그아웃 정리·구독 실패 토스트·끝난 세션 안내 `sessionEndNotice` 등록) | 신규 운영 |
 | `feature-access` | `features/access/*` — 로그인·가입·초기 설정·비밀번호 변경·약관. 로그인·가입·비밀번호 변경은 같은 틀 `features/access/AuthShell.tsx`(카드·로고·바닥 링크 + `AuthField`·`AuthFormError`·`AuthSubmitButton`)을 쓴다 | 이주 완료 |
 | `feature-coach` | `features/coach/HouseCoachModal.tsx` — 달력·설정이 공유하는 주거코치 편집 유스케이스 | 이주 완료 |
 | `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 615줄) + 훅 10개(`useCalendarData`·`useCalendarViewModel`·`useCalendarPanels`·`useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`) + 뷰·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·범례(`ServiceLegend`/`WorkerLegend`)·모달(`CalendarEditModals`). 화면 필터는 대상자·지원인력·**바우처** 3축이며 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같은 술어(`domain/schedule/calendarFilter.ts`의 `matchesCalendarFilter`)를 쓴다 — 시나리오 복제는 대상자 축만(반영이 대상자-월 전체를 대체한다). **팀**은 축이 아니라 대상자 선택을 채우는 선택기다. 데스크톱 상단은 `이달 채우기 ▾`(일괄 생성 5종)·끌기/범위 선택 토글·인쇄(마지막 형식)·`⋯`(시나리오·이달 삭제)로 나뉜다(`CalendarCommandBar` + `CalendarCommandMenus`). 팀은 대상자 드롭다운 위의 단추. 빈 달 안내(`EmptyMonthBanner`)·날짜 칸 `+`. 홈에서 `?open=add|summary|worker-schedule`로 창을 연 채 시작한다(공개 모듈 `calendarLaunch.ts`). 모바일은 상단을 한 줄로 접고 근무 추가·현황을 `더보기`로 내리며 일괄 작업은 두지 않는다 | 분해 완료 |
@@ -101,7 +101,8 @@
   브라우저 전용(localStorage 등)이라 `domain`·`server`에서 import가 금지된다. npm 패키지를 쓰지 않는다 —
   `subscriptionError`는 구독 실패를 올리기만 하고, 토스트는 화면이 `onSubscriptionError`로 등록한다
   (`features/app-shell/subscriptionErrorToast.ts`, A4-024).
-- `src/lib`(2개) — `firebase.ts`(웹 SDK 초기화)·`auth-context.tsx`. `features`는 `auth-context`(`useAuth`)만 쓰고
+- `src/lib`(3개) — `firebase.ts`(웹 SDK 초기화)·`auth-context.tsx`·`session-end.ts`(끝난 세션을 화면으로 올리는 통로 — services·auth-context가
+  올리고 `AppProviders`가 `onSessionEnded`로 받는다, lib은 utils를 못 읽어 여기 둔다). `features`는 `auth-context`(`useAuth`·`endSession`)만 쓰고
   `lib/firebase`는 `services`를 거친다(경계 테스트로 강제). 로그아웃 때 지울 브라우저 데이터는 `auth-context`의
   `registerLogoutCleanup`으로 등록한다 — 대상자-월 캐시 정리는 루트 레이아웃이 늘 읽는 `features/app-shell/AppProviders.tsx`가
   등록한다(로그인 화면 포함 모든 화면, A4-006·A4-024). 루트 레이아웃이 `AppProviders`로 children을 감싸고, `AuthProvider`는

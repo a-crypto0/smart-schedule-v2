@@ -68,7 +68,7 @@ describe("subscribeAssignedClients", () => {
   });
 
   it("실패하면 알리고 onError를 부르며, 실패는 남기지 않아 다음 화면에서 다시 받는다", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({}) });
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 403 }));
     const onError = vi.fn();
     const cb = vi.fn();
     subscribeAssignedClients("w1", cb, onError);

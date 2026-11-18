@@ -77,6 +77,16 @@ export function AuthFormError({ message }: { message?: string }) {
   );
 }
 
+/** 폼 맨 위의 안내 띠 — 오류가 아니라 알려 둘 일(로그인이 끝나 이 화면으로 왔다 등). */
+export function AuthNotice({ message }: { message?: string | null }) {
+  if (!message) return null;
+  return (
+    <p className="rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-sm px-3 py-2.5" role="status">
+      {message}
+    </p>
+  );
+}
+
 /** 제출 단추 — 처리 중에는 막히고 돌아가는 표시와 `busyLabel`을 보인다. */
 export function AuthSubmitButton({ busy, label, busyLabel }: { busy: boolean; label: string; busyLabel: string }) {
   return (

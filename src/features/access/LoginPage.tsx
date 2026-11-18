@@ -1,10 +1,11 @@
 // src/features/access/LoginPage.tsx
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthProfileLoadError, useAuth } from "@/lib/auth-context";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { AUTH_ICONS, AuthField, AuthFormError, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
+import { SESSION_END_MESSAGES, sessionEndReasonFromSearch } from "@/domain/access/sessionEnd";
+import { AUTH_ICONS, AuthField, AuthFormError, AuthNotice, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
 
 interface FieldErrors {
   loginId?: string;
@@ -35,6 +36,13 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
+  // 로그인이 끝나(만료·사용 중지) 이 화면으로 왔으면 이유를 보인다 — 주소 `?session=expired|inactive`(사용자 결정 2026-11-18).
+  // 주소는 그리기 뒤에 읽는다(서버 그림과 어긋나지 않게).
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  useEffect(() => {
+    const reason = sessionEndReasonFromSearch(window.location.search);
+    if (reason) setSessionNotice(SESSION_END_MESSAGES[reason]);
+  }, []);
 
   if (user) {
     router.replace(user.mustChangePassword ? "/change-password" : "/dashboard");
@@ -49,6 +57,7 @@ export function LoginPage() {
     setErrors(next);
     if (next.loginId || next.password) return;
 
+    setSessionNotice(null);
     setLoading(true);
     try {
       await login(loginId, password);
@@ -77,6 +86,7 @@ export function LoginPage() {
       }
     >
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        <AuthNotice message={sessionNotice} />
         <AuthFormError message={errors.form} />
         <AuthField inputId={`${id}-loginId`} label="아이디" error={errors.loginId}>
           <input

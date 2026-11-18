@@ -9,7 +9,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type FakeFirebaseUser = { uid: string };
+type FakeFirebaseUser = { uid: string; getIdToken?: (forceRefresh?: boolean) => Promise<string> };
 
 const mocks = vi.hoisted(() => ({
   listener: null as null | ((user: FakeFirebaseUser | null) => Promise<void> | void),
@@ -39,7 +39,8 @@ vi.mock("@/lib/firebase", () => ({
   clearFirestoreCache: mocks.clearFirestoreCache,
 }));
 
-import { AuthProfileLoadError, AuthProvider, PROFILE_RETRY_DELAYS_MS, registerLogoutCleanup, useAuth } from "./auth-context";
+import { AuthProfileLoadError, AuthProvider, endSession, PROFILE_RETRY_DELAYS_MS, registerLogoutCleanup, useAuth } from "./auth-context";
+import { onSessionEnded } from "./session-end";
 
 // 앱은 루트 틀(`features/app-shell/AppProviders`)이 대상자-월 캐시 정리를 등록한다 — 여기서는 같은 모양으로 흉내 낸다.
 registerLogoutCleanup(({ uid }) => mocks.clearClientMonthCache({ uid }));
@@ -243,5 +244,157 @@ describe("AuthProvider — 사용자 문서 로드", () => {
     expect(mocks.signOut).toHaveBeenCalledTimes(1);
     expect(mocks.clearClientMonthCache).toHaveBeenCalledWith({ uid: "u1" });
     expect(state()).toBe("none:-");
+  });
+});
+
+// 끝난 세션(로그인 만료·폐기, 계정 사용 중지)을 알린다 — 화면이 안내 뒤 로그아웃시킨다(사용자 결정 2026-11-18, A4-012).
+// 예전에는 웹 SDK가 스스로 로그아웃하거나 열어 둔 세션이 사용 중지된 계정이면 말없이 로그인 화면으로 넘어갔다.
+describe("AuthProvider — 끝난 세션 알림", () => {
+  const ended = vi.fn();
+  let stopListening: () => void = () => {};
+  const originalLocation = window.location;
+  let location: { pathname: string; search: string; replace: ReturnType<typeof vi.fn> };
+
+  function sdkUser(uid: string, refresh: () => Promise<string>): FakeFirebaseUser {
+    return { uid, getIdToken: vi.fn(refresh) };
+  }
+  const authError = (code: string) => Object.assign(new Error(`Firebase: Error (${code}).`), { code });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.resetAllMocks();
+    mocks.listener = null;
+    mocks.currentUser = null;
+    mocks.signOut.mockResolvedValue(undefined);
+    mocks.clearFirestoreCache.mockResolvedValue(undefined);
+    mocks.clearClientMonthCache.mockResolvedValue(undefined);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    stopListening = onSessionEnded(ended);
+    location = { pathname: "/dashboard", search: "", replace: vi.fn() };
+    Object.defineProperty(window, "location", { value: location, configurable: true });
+    render(<AuthProvider><Probe /></AuthProvider>);
+  });
+  afterEach(() => {
+    cleanup();
+    stopListening();
+    Object.defineProperty(window, "location", { value: originalLocation, configurable: true });
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    api = null;
+  });
+
+  it.each([
+    ["auth/user-token-expired", "expired"],
+    ["auth/user-disabled", "inactive"],
+  ] as const)("웹 SDK가 스스로 로그아웃하면(%s) 끝난 사용자에게 이유를 물어 %s를 올린다", async (code, reason) => {
+    mocks.getDoc.mockResolvedValue(profileSnap(ACTIVE));
+    const user = sdkUser("u1", async () => { throw authError(code); });
+    await fireAuthState(user);
+    await fireAuthState(null);
+    expect(user.getIdToken).toHaveBeenCalledWith(true);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledWith(reason);
+    expect(state()).toBe("none:-");
+  });
+
+  it("끝난 사용자의 토큰이 멀쩡하면(다른 탭에서 로그아웃) 알리지 않는다", async () => {
+    mocks.getDoc.mockResolvedValue(profileSnap(ACTIVE));
+    const user = sdkUser("u1", async () => "fresh");
+    await fireAuthState(user);
+    await fireAuthState(null);
+    expect(user.getIdToken).toHaveBeenCalledTimes(1);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it("이 탭에서 로그아웃하면 묻지도 알리지도 않는다", async () => {
+    mocks.getDoc.mockResolvedValue(profileSnap(ACTIVE));
+    const user = sdkUser("u1", async () => { throw authError("auth/user-token-expired"); });
+    await fireAuthState(user);
+    await act(async () => { await api!.logout(); });
+    await fireAuthState(null);
+    expect(user.getIdToken).not.toHaveBeenCalled();
+    expect(ended).not.toHaveBeenCalled();
+    expect(location.replace).toHaveBeenCalledWith("/login");
+  });
+
+  it("열어 둔 세션이 사용 중지된 계정이면 끊고 '사용 중지'를 올린다", async () => {
+    mocks.getDoc.mockResolvedValue(profileSnap({ ...ACTIVE, isActive: false }));
+    const user = sdkUser("u9", async () => "still-valid");
+    await fireAuthState(user);
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledWith("inactive");
+    // 끊은 뒤의 '로그아웃됨'은 이 탭이 한 것이다 — 다시 묻지 않는다.
+    await fireAuthState(null);
+    expect(user.getIdToken).not.toHaveBeenCalled();
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it("로그인하다 사용 중지된 계정이면 알리지 않는다 — 로그인 화면의 오류 띠가 맡는다", async () => {
+    await fireAuthState(null);
+    mocks.getDoc.mockResolvedValue(profileSnap({ ...ACTIVE, isActive: false }));
+    mocks.signIn.mockImplementation(async () => {
+      mocks.currentUser = { uid: "u3" };
+      void mocks.listener?.({ uid: "u3" });
+      return { user: { uid: "u3" } };
+    });
+    await act(async () => { await api!.login("off", "pw").catch(() => {}); });
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it("'다시 시도'에서 사용 중지된 계정이 확인돼도 '사용 중지'를 올린다", async () => {
+    mocks.getDoc.mockRejectedValue(new Error("offline"));
+    await fireAuthState({ uid: "u1" });
+    expect(state()).toBe("none:profile-load-failed");
+    mocks.getDoc.mockReset();
+    mocks.getDoc.mockResolvedValue(profileSnap({ ...ACTIVE, isActive: false }));
+    await act(async () => { await api!.retryProfile(); });
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledWith("inactive");
+  });
+
+  it("쓰는 도중 사용 중지가 확인되면(refreshUser) '사용 중지'를 올린다", async () => {
+    mocks.getDoc.mockResolvedValue(profileSnap(ACTIVE));
+    await fireAuthState({ uid: "u1" });
+    mocks.getDoc.mockResolvedValue(profileSnap({ ...ACTIVE, isActive: false }));
+    await act(async () => { await api!.refreshUser(); });
+    expect(ended).toHaveBeenCalledWith("inactive");
+  });
+
+  it("endSession: 로그아웃 → 그 사람의 캐시 정리 → 이유를 실은 로그인 화면", async () => {
+    mocks.getDoc.mockResolvedValue(profileSnap(ACTIVE));
+    await fireAuthState({ uid: "u1" });
+    const order: string[] = [];
+    mocks.signOut.mockImplementation(async () => { order.push("signOut"); });
+    mocks.clearClientMonthCache.mockImplementation(async () => { order.push("clearClientMonth"); });
+    location.replace.mockImplementation(() => { order.push("replace"); });
+
+    await act(async () => { await endSession("expired"); });
+    expect(order).toEqual(["signOut", "clearClientMonth", "replace"]);
+    expect(mocks.clearClientMonthCache).toHaveBeenCalledWith({ uid: "u1" });
+    expect(mocks.clearFirestoreCache).toHaveBeenCalledTimes(1);
+    expect(location.replace).toHaveBeenCalledWith("/login?session=expired");
+  });
+
+  it("endSession: 웹 SDK가 이미 로그아웃했어도 마지막 사람의 캐시를 지운다", async () => {
+    mocks.getDoc.mockResolvedValue(profileSnap(ACTIVE));
+    await fireAuthState(sdkUser("u7", async () => { throw authError("auth/user-disabled"); }));
+    await fireAuthState(null);
+    expect(mocks.currentUser).toBeNull();
+    await act(async () => { await endSession("inactive"); });
+    expect(mocks.clearClientMonthCache).toHaveBeenCalledWith({ uid: "u7" });
+    expect(location.replace).toHaveBeenCalledWith("/login?session=inactive");
+  });
+
+  it("endSession: 이미 같은 안내를 띄운 로그인 화면이면 다시 옮기지 않는다(되풀이 이동 방지)", async () => {
+    location.pathname = "/login";
+    location.search = "?session=expired";
+    await act(async () => { await endSession("expired"); });
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(location.replace).not.toHaveBeenCalled();
+
+    // 이유가 다르면 옮긴다.
+    await act(async () => { await endSession("inactive"); });
+    expect(location.replace).toHaveBeenCalledWith("/login?session=inactive");
   });
 });
