@@ -44,12 +44,16 @@ vi.mock("@/utils/subscriptionError", () => ({ notifySubscriptionError: () => {} 
 vi.mock("@/utils/scheduleHistoryCache", () => ({ invalidateHistoricalScheduleCache: () => {} }));
 
 import {
+  deleteSchedulesBatch,
   MY_MONTH_REFRESH_MS,
   resetMyMonthCacheForTest,
+  saveSchedulesBatch,
   subscribeClientMonthSchedules,
   subscribeMyMonthSchedules,
   subscribeSchedulesByDateRangeForUser,
 } from "./schedule.service";
+import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import type { ScheduleWriteInput } from "@/types";
 
 const ADMIN = { uid: "a1", role: "admin", roles: ["admin"] } as AppUser;
 const STAFF = { uid: "s1", role: "staff", roles: ["staff"] } as AppUser;
@@ -236,5 +240,26 @@ describe("subscribeSchedulesByDateRangeForUser — 홈(오늘~7일) 근무 구�
     const denied = new Error("permission-denied");
     scheduleListeners()[0].error?.(denied);
     expect(onError).toHaveBeenCalledWith(denied);
+  });
+});
+
+// 같은 날짜를 여럿이 동시에 저장해 서버가 순서를 정하지 못하면(락 경합 — 409 `schedule-busy`, A3-024) 화면은 다시 시도하라고
+// 알리고 **자동으로 다시 보내지 않는다** — 사용자가 직접 다시 누른다(사용자 결정 2026-11-18). 자동 재시도는 몰린 저장을 더 몰리게 한다.
+describe("저장이 몰렸을 때(schedule-busy) — 수동 재시도", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("저장·삭제는 그 요청 한 번으로 멈추고 코드로 실패하며, 안내는 다시 시도하라고 한다", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: "schedule-busy" }), { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const failure = await saveSchedulesBatch([{ clientId: "c1" } as ScheduleWriteInput]).catch((error: unknown) => error);
+    expect(failure).toEqual(new Error("schedule-busy"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(deleteSchedulesBatch(["s1"])).rejects.toThrow(/^schedule-busy$/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    expect(scheduleErrorMessage(failure, "저장하지 못했습니다.")).toBe(
+      "같은 날짜를 다른 사람이 동시에 저장하고 있어 이번 저장이 반영되지 않았습니다. 잠시 후 다시 시도해 주세요.",
+    );
   });
 });
