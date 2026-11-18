@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { buildPatternDatePlan } from "@/domain/voucher/patternApply";
 import { buildPatternBudgetPlan, type PatternBudgetDatePlan } from "@/domain/voucher/patternBudgetPlan";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
+import { newScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { chunkedSaveNotice, partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
@@ -22,7 +23,6 @@ interface Props {
   month: number;
   existingSchedules: Schedule[];
   clients: Client[];
-  userUid: string;
   // 연간 한도 검증 조회를 rules 읽기 범위로 좁히기 위한 사용자·대상자 스코프.
   user: AppUser | null;
   validationScope: string[] | null;
@@ -47,7 +47,7 @@ function skippedCount(plan: PatternBudgetDatePlan): number {
 }
 
 export function PatternApplyPanel({
-  patterns, holidaySet, year, month, existingSchedules, clients, userUid, user, validationScope,
+  patterns, holidaySet, year, month, existingSchedules, clients, user, validationScope,
   historicalSchedules, historicalLoadFailed, historicalLoading = false, holidays, onClose, selectedClientIds,
 }: Props) {
   const [validationSchedules, setValidationSchedules] = useState<Schedule[]>(existingSchedules);
@@ -201,26 +201,8 @@ export function PatternApplyPanel({
     setApplying(true);
     let saved = 0;
     try {
-      const now = new Date().toISOString();
-      // 계획은 이미 날짜 순이다 — 저장 메타만 채워 그대로 보낸다.
-      const scheduleItems = budgetPlan.shifts.map(({ pattern, date, hours, bonusHours }) => ({
-        date,
-        clientId: pattern.clientId,
-        clientName: pattern.clientName,
-        service: pattern.service,
-        workerId: pattern.workerId,
-        workerName: pattern.workerName,
-        startTime: pattern.startTime,
-        endTime: pattern.endTime,
-        hours,
-        ...(bonusHours > 0 && { bonusHours }),
-        ...(pattern.isOvernightEnd && { isOvernightEnd: true }),
-        note: pattern.note,
-        createdBy: userUid,
-        updatedBy: userUid,
-        createdAt: now,
-        updatedAt: now,
-      }));
+      // 계획은 이미 날짜 순이다 — 쓰기 계약 필드만 보낸다(시간·가산·작성자는 서버가 다시 정한다, A5-053).
+      const scheduleItems = budgetPlan.shifts.map(({ pattern, date }) => newScheduleWriteInput(pattern, date));
 
       await saveSchedulesBatch(scheduleItems, (done) => { saved = done; });
       const skipped = [

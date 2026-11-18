@@ -16,6 +16,7 @@ const ScheduleImportPanel = dynamic(() => import("@/features/calendar/components
 const BulkSchedulePanel = dynamic(() => import("@/features/calendar/components/BulkSchedulePanel").then((module) => module.BulkSchedulePanel), { ssr: false });
 
 interface CalendarBulkPanelsProps {
+  /** 로그인한 사용자 uid — 없으면 패널을 열지 않는다 */
   userUid?: string;
   // 검증 조회(겹침·연간 한도)를 firestore.rules 읽기 범위 안에서 하기 위한 사용자·대상자 스코프.
   user: AppUser | null;
@@ -90,7 +91,7 @@ export function CalendarBulkPanels({
       {drawers.import && canWrite && (
         <>
           <PanelBackdrop label="가져오기 패널 닫기" onClick={() => onCloseDrawer("import")} />
-          <ScheduleImportPanel clients={importClients} workers={workers} holidaySet={holidaySet} userUid={userUid} user={user} validationScope={validationScope} onClose={() => onCloseDrawer("import")} />
+          <ScheduleImportPanel clients={importClients} workers={workers} holidaySet={holidaySet} user={user} validationScope={validationScope} onClose={() => onCloseDrawer("import")} />
         </>
       )}
       {drawers.monthCopy && canWriteSelectedClient && (
@@ -114,7 +115,7 @@ export function CalendarBulkPanels({
       {drawers.pattern && canWriteSelectedClient && (
         <>
           <PanelBackdrop label="패턴 패널 닫기" onClick={() => onCloseDrawer("pattern")} />
-          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} userUid={userUid} user={user} validationScope={validationScope} historicalSchedules={historicalSchedules} historicalLoadFailed={historicalLoadFailed} historicalLoading={historicalLoading} holidays={holidays} onClose={() => onCloseDrawer("pattern")} selectedClientIds={selectedClientIds} />
+          <PatternApplyPanel patterns={patterns} holidaySet={holidaySet} year={year} month={month} existingSchedules={schedules} clients={clients} user={user} validationScope={validationScope} historicalSchedules={historicalSchedules} historicalLoadFailed={historicalLoadFailed} historicalLoading={historicalLoading} holidays={holidays} onClose={() => onCloseDrawer("pattern")} selectedClientIds={selectedClientIds} />
         </>
       )}
       {bulkMode && canWriteSelectedClient && (

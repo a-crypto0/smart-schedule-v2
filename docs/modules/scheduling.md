@@ -25,7 +25,7 @@
 | `scheduleMutation.ts` | 브라우저·서버 공용 상한 값(배치 150건·기간 45일·트랜잭션 쓰기 480)과 날짜·시각 형식·시간 방향 검사. 상한 **검사**·락 id·레이트리밋·오류 상태는 서버 전용이라 `server/`에 있다(아래) |
 | `scheduleWriteCheck.ts` | 근무 저장 판정 정본(1.3.0, 3-2) — `checkScheduleWrite`(한 건: 대상자 활성 → 인력 → staff 담당 → 인력 축 겹침(겸직 주거코치 근무 포함) → 대상자 축 겹침(2인 지원·정원) → 일일 한도 → 돌봄코치 연간 한도, 오류 **코드**와 세부를 돌려준다)와 `checkScheduleWriteBatch`(같은 요청을 순서대로 — 통과한 근무를 다음 항목의 풀에 넣고, 고치는 근무는 그 차례에 뺀다). 서버 저장 루프가 첫 소비처이고, 근무 창·끌기가 `scheduleSaveValidation.ts`로 같은 함수를 쓴다(1.4.0). 연간 누계 풀이 null이면(화면이 읽지 않음) 넘침은 서버가 판정한다 |
 | `scheduleSaveValidation.ts` | 화면 저장 판정(1.4.0, 3-2) — `validateScheduleSave`가 `checkScheduleWriteBatch`를 화면 데이터(검증 조회·대상자·인력 목록)로 돌려 **서버와 같은 오류 코드**와 화면 문구(일일·연간 한도·배정 이유)를 낸다. 2인 지원 짝을 먼저 판정해 보낼 순서까지 정하고, 짝에서 막히면 그 근무를 말한다(A5-020). 근무 창(`useScheduleSave`)·끌기(`useCalendarDrag`)가 쓴다 |
-| `scheduleWriteInput.ts` | 화면이 보내는 쓰기 계약 — 새 근무(`newScheduleWriteInput` — 2인 표시 없음: 끌기 복사·지난달 복사·패턴·CSV)와 다시 저장(`resavedScheduleWriteInput` — 표시 유지: 끌기 이동·짝·삭제 되돌리기) |
+| `scheduleWriteInput.ts` | 화면이 보내는 쓰기 계약 — 새 근무(`newScheduleWriteInput` — 2인 표시 없음: 끌기 복사·지난달 복사·패턴·CSV)와 다시 저장(`resavedScheduleWriteInput` — 표시 유지: 끌기 이동·짝·삭제 되돌리기). 일괄 패널이 예전에 `Omit<Schedule, "id">`로 만들던 이름·시간·가산·작성자(서버가 버린다)를 더는 보내지 않는다(A5-053) |
 | `careCoachLimit.ts` | 돌봄코치 연간 한도 정본 — 기본 240h·귀속 연도·누계·저장 판정(서버·근무 창·끌기 복사·지난달 복사가 같은 `findCareCoachAnnualOverflow`/`careCoachAnnualOverflowInYear`) |
 | `scheduleValidation.ts` / `scheduleFormValidation.ts` | 서버 입력 거부 / 화면 필드 오류 전체 표시 |
 | `workerMonthStats.ts` | 근무자 월 실적(시작일 귀속 — 대상자 한도와 축이 다르다) |

@@ -54,7 +54,7 @@ describe("근무 CSV 가져오기 — 150건 초과 부분 반영 (A5-002)", () 
   it("둘째 청크가 실패하면 저장된 건수를 알리고, 다시 누르면 저장된 줄을 또 보내지 않는다", async () => {
     const onClose = vi.fn();
     const { container } = render(
-      <ScheduleImportPanel clients={clients} workers={workers} holidaySet={new Set()} userUid="admin-1"
+      <ScheduleImportPanel clients={clients} workers={workers} holidaySet={new Set()}
         user={ADMIN} validationScope={null} onClose={onClose} />,
     );
     await selectFile(container);
@@ -82,9 +82,60 @@ describe("근무 CSV 가져오기 — 150건 초과 부분 반영 (A5-002)", () 
 
   it("동명이인 규칙을 가져오기 안내에 적어 둔다 (A2-001)", () => {
     render(
-      <ScheduleImportPanel clients={clients} workers={workers} holidaySet={new Set()} userUid="admin-1"
+      <ScheduleImportPanel clients={clients} workers={workers} holidaySet={new Set()}
         user={ADMIN} validationScope={null} onClose={() => {}} />,
     );
     expect(screen.getByText(/같은 이름이 둘 이상 등록돼 있으면 그 줄은 오류가 됩니다\(동명이인\)/)).toBeTruthy();
+  });
+});
+
+describe("근무 CSV 가져오기 — 쓰기 계약·일일 한도 판정 (A5-053)", () => {
+  const smallCsv = (rows: string[]) => ["날짜,대상자,서비스,지원인력,시작,종료,야간근무,메모", ...rows].join("\n");
+
+  async function selectCsv(container: HTMLElement, text: string) {
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File([text], "schedules.csv", { type: "text/csv" });
+    Object.defineProperty(file, "text", { value: async () => text });
+    fireEvent.change(input, { target: { files: [file] } });
+  }
+
+  function importPanel() {
+    vi.resetAllMocks();
+    mocks.save.mockResolvedValue(undefined);
+    return render(
+      <ScheduleImportPanel clients={clients} workers={workers} holidaySet={new Set()}
+        user={ADMIN} validationScope={null} onClose={vi.fn()} />,
+    );
+  }
+
+  it("서버 쓰기 계약 필드만 보낸다 — 이름·시간·가산·작성자 없이", async () => {
+    const { container } = importPanel();
+    mocks.fetchValidation.mockResolvedValue([]);
+    await selectCsv(container, smallCsv(["2026-10-05,대상자0,활동지원,지원인력0,22:00,02:00,예,메모"]));
+    await waitFor(() => expect(importButton().disabled).toBe(false));
+
+    fireEvent.click(importButton());
+
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    expect(mocks.save.mock.calls[0][0]).toEqual([{
+      date: "2026-10-05", clientId: "c0", service: "활동지원", workerId: "w0", startTime: "22:00", endTime: "02:00",
+      isOvernightEnd: true, note: "메모",
+    }]);
+  });
+
+  it("시니어 일일 3시간은 이미 있는 근무까지 세어 막는다 — 예전 사본은 파일 안의 줄만 셌다", async () => {
+    const { container } = importPanel();
+    mocks.fetchValidation.mockResolvedValue([{
+      id: "am", date: "2026-10-05", clientId: "c1", clientName: "대상자1", service: "시니어", workerId: "w0", workerName: "지원인력0",
+      startTime: "09:00", endTime: "11:00", hours: 2, note: "", createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
+    }]);
+    await selectCsv(container, smallCsv(["2026-10-05,대상자0,시니어,지원인력0,13:00,15:00,,"]));
+    await waitFor(() => expect(importButton().disabled).toBe(false));
+
+    fireEvent.click(importButton());
+
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
+    expect(mocks.error.mock.calls[0][0]).toBe("등록 중 오류가 발생했습니다: 2026-10-05 시니어 일일 3시간 한도를 초과합니다. (줄 2)");
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 });

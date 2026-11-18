@@ -156,3 +156,55 @@ describe("지난달 복사 — 돌봄코치 연간 한도 (B1-006)", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 });
+
+describe("지난달 복사 — 쓰기 계약·일일 한도 판정 (A5-053 · A5-003)", () => {
+  // 2026-09-07(첫째 월요일) → 2026-10-05.
+  const vacantSenior: Schedule = {
+    id: "vs", date: "2026-09-07", clientId: "c0", clientName: "대상자0", service: "시니어", workerId: "vacant", workerName: "공백",
+    startTime: "13:00", endTime: "15:00", hours: 2, note: "메모", createdBy: "u", updatedBy: "u", createdAt: "", updatedAt: "",
+  };
+
+  function copyPanel(source: Schedule[], existing: Schedule[]) {
+    vi.resetAllMocks();
+    mocks.fetchSource.mockResolvedValue(source);
+    mocks.fetchValidation.mockResolvedValue(existing);
+    mocks.fetchAnnual.mockResolvedValue([]);
+    mocks.save.mockResolvedValue(undefined);
+    render(
+      <MonthCopyPanel
+        year={2026} month={10} holidaySet={new Set()} clients={clients.slice(0, 2)}
+        selectedClientIds={["c0"]} filterWorkers={[]} filterServices={[]}
+        user={ADMIN} validationScope={null} onClose={vi.fn()}
+      />,
+    );
+  }
+
+  it("서버 쓰기 계약 필드만 보낸다 — 이름·시간·작성자·2인 표시 없이", async () => {
+    copyPanel([{ ...vacantSenior, workerId: "w0", workerName: "지원인력0", pairSupport: true, bonusHours: 1 }], []);
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    fireEvent.click(copyButton());
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    expect(mocks.save.mock.calls[0][0]).toEqual([{
+      date: "2026-10-05", clientId: "c0", service: "시니어", workerId: "w0", startTime: "13:00", endTime: "15:00", note: "메모",
+    }]);
+  });
+
+  it("공백 시니어는 다른 대상자의 공백 시간과 합산하지 않는다 — 서버가 공백의 일일 한도를 보지 않는다", async () => {
+    const otherVacant = { ...vacantSenior, id: "ov", date: "2026-10-05", clientId: "c1", startTime: "09:00", endTime: "11:00" };
+    copyPanel([vacantSenior], [otherVacant]);
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    fireEvent.click(copyButton());
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    expect(mocks.error).not.toHaveBeenCalled();
+  });
+
+  it("실제 인력의 시니어는 일일 3시간을 넘으면 막는다", async () => {
+    const morning = { ...vacantSenior, id: "am", date: "2026-10-05", clientId: "c1", workerId: "w0", startTime: "09:00", endTime: "11:00" };
+    copyPanel([{ ...vacantSenior, workerId: "w0" }], [morning]);
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    fireEvent.click(copyButton());
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
+    expect(mocks.error.mock.calls[0][0]).toBe("복사 중 오류가 발생했습니다: 2026-10-05 시니어 일일 3시간 한도를 초과합니다.");
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+});

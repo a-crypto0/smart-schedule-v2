@@ -277,8 +277,9 @@ function readAffectedMonths(body: unknown): string[] {
  */
 type BatchProgress = (done: number, total: number) => void;
 
-// 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다.
-// 초과 필드(clientName·hours 등)는 서버가 무시하고 재산출한다.
+// 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다. 일괄 패널(지난달 복사·패턴·CSV)·끌기는
+// 계약 필드만 만든다(`domain/schedule/scheduleWriteInput`, A5-053). 근무 창이 시나리오용으로 더 싣는 비정규화 필드
+// (clientName·hours 등 — ScheduleEditorSaveInput)는 서버가 무시하고 재산출한다.
 export async function saveSchedulesBatch(
   items: ScheduleWriteInput[],
   onProgress?: BatchProgress,

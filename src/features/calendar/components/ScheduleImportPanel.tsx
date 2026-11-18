@@ -13,7 +13,8 @@ import {
 import { CSV_HOMONYM_HELP, type ParseError } from "@/domain/shared/csv/core";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import { calcWork } from "@/domain/schedule/workCalculation";
-import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
+import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
+import { newScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import {
   checkSoftDailyLimit,
   describeSoftDailyLimitHits,
@@ -32,7 +33,6 @@ interface Props {
   clients: Client[];
   workers: Worker[];
   holidaySet: Set<string>;
-  userUid: string;
   // 겹침 사전 검사 조회를 rules 읽기 범위로 좁히기 위한 사용자·대상자 스코프.
   user: AppUser | null;
   validationScope: string[] | null;
@@ -47,12 +47,14 @@ function spanDays(minDate: string, maxDate: string): number {
   return Math.floor((toMs(maxDate) - toMs(minDate)) / 86_400_000) + 1;
 }
 
-export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, user, validationScope, onClose }: Props) {
+export function ScheduleImportPanel({ clients, workers, holidaySet, user, validationScope, onClose }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<ParsedScheduleRow[]>([]);
   const [parseErrors, setParseErrors] = useState<ParseError[]>([]);
   const [conflicts, setConflicts] = useState<ParseError[]>([]);
   const [softLimitHits, setSoftLimitHits] = useState<SoftDailyLimitHit[]>([]);
+  // 하드 일일 한도(시니어 3시간)를 넘는 첫 줄 — 등록을 누르면 이 이유로 막는다(파일을 고쳐 다시 올린다).
+  const [hardLimitError, setHardLimitError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [importing, setImporting] = useState(false);
 
@@ -65,6 +67,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
     setParseErrors([]);
     setConflicts([]);
     setSoftLimitHits([]);
+    setHardLimitError(null);
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -75,6 +78,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
     setRows([]);
     setConflicts([]);
     setSoftLimitHits([]);
+    setHardLimitError(null);
     try {
       const text = await file.text();
       const { valid, errors } = parseSchedulesFromCSV(text, clients, workers);
@@ -107,6 +111,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
       const clean: ParsedScheduleRow[] = [];
       const conflictErrors: ParseError[] = [];
       const limitHits: SoftDailyLimitHit[] = [];
+      let hardLimit: string | null = null;
 
       const sorted = [...valid].sort((a, b) => {
         const byDate = a.date.localeCompare(b.date);
@@ -134,13 +139,18 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
           });
           continue;
         }
-        // 소프트 한도(활동지원 12h·방문형 8h)는 막지 않는다 — 넘긴 건수만 미리보기에 띄운다.
-        // 누계에는 기존 근무와 파일 안 앞선 행이 모두 들어간다.
+        // 일일 한도 누계에는 기존 근무와 파일 안 앞선 행이 모두 들어간다 — 서버와 같은 함수(findDailyLimitExcess)다.
+        // 예전 하드 한도 사본은 파일 안의 행만 세어(기존 근무 제외) 서버가 거부할 파일을 그대로 보냈다(A5-053).
         const calc = calcWork(
           { date: row.date, startTime: row.startTime, endTime: row.endTime,
             service: row.service, isOvernightEnd: row.isOvernightEnd },
           holidaySet,
         );
+        const excess = findDailyLimitExcess(row, calc.effectiveHours, planned);
+        if (excess?.hard && hardLimit === null) {
+          hardLimit = `${row.date} ${row.service} 일일 ${excess.limitHours}시간 한도를 초과합니다. (줄 ${row.lineNumber})`;
+        }
+        // 소프트 한도(활동지원 12h·방문형 8h)는 막지 않는다 — 넘긴 건수만 미리보기에 띄운다.
         const softHit = checkSoftDailyLimit(row, calc.effectiveHours, planned);
         if (softHit) limitHits.push(softHit);
 
@@ -163,6 +173,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
       }
       setConflicts(conflictErrors);
       setSoftLimitHits(limitHits);
+      setHardLimitError(hardLimit);
       setRows(clean);
     } catch (error) {
       // 이 try는 CSV 파싱과 기존 근무 조회를 함께 감싼다 — Firestore 코드가 있으면
@@ -182,48 +193,9 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
     setImporting(true);
     let saved = 0;
     try {
-      const now = new Date().toISOString();
-      const items = rows.map((row) => {
-        const calc = calcWork(
-          { date: row.date, startTime: row.startTime, endTime: row.endTime,
-            service: row.service, isOvernightEnd: row.isOvernightEnd },
-          holidaySet,
-        );
-        const limitH = getDailyLimitHours(row.service);
-        if (limitH !== undefined && isDailyLimitHard(row.service)) {
-          const sameDayHours = rows
-            .filter((r) => r !== row && r.date === row.date && r.workerId === row.workerId && r.service === row.service)
-            .reduce((sum, r) => {
-              const c = calcWork(
-                { date: r.date, startTime: r.startTime, endTime: r.endTime,
-                  service: r.service, isOvernightEnd: r.isOvernightEnd },
-                holidaySet,
-              );
-              return sum + c.effectiveHours;
-            }, 0);
-          if (sameDayHours + calc.effectiveHours > limitH) {
-            throw new Error(`${row.date} ${row.service} 일일 ${limitH}시간 한도를 초과합니다. (줄 ${row.lineNumber})`);
-          }
-        }
-        return {
-          date: row.date,
-          clientId: row.clientId,
-          clientName: row.clientName,
-          service: row.service,
-          workerId: row.workerId,
-          workerName: row.workerName,
-          startTime: row.startTime,
-          endTime: row.endTime,
-          hours: calc.effectiveHours,
-          ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
-          ...(row.isOvernightEnd && { isOvernightEnd: true }),
-          note: row.note,
-          createdBy: userUid,
-          updatedBy: userUid,
-          createdAt: now,
-          updatedAt: now,
-        };
-      });
+      if (hardLimitError) throw new Error(hardLimitError);
+      // 쓰기 계약 필드만 보낸다 — 시간·가산·작성자는 서버가 다시 정한다(A5-053).
+      const items = rows.map((row) => newScheduleWriteInput(row, row.date));
       await saveSchedulesBatch(items, (done) => { saved = done; });
       toast.success(
         `${rows.length}건의 근무를 등록했습니다.` +

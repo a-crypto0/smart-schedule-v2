@@ -141,7 +141,8 @@
 | `domain/schedule/scheduleMutation.ts`의 서버 전용 판정(배치·기간·쓰기 상한 검사, 대상자 활성, 락 id, 레이트리밋 창, 오류 → HTTP 상태) | `server/schedules/{scheduleRequestGuards,scheduleTransaction}.ts`·`server/security/rateLimit.ts`·`server/http/scheduleMutationErrorStatus.ts` (2026-11 3-1) |
 | `server/routes/schedules.ts` POST의 항목 판정 루프(대상자·인력·담당·겹침·2인 지원·일일 한도·연간 한도, 풀 갱신) + `server/schedules/scheduleRequestGuards.ts`의 `isSchedulableClient` | `domain/schedule/scheduleWriteCheck.ts`(`checkScheduleWrite`·`checkScheduleWriteBatch`·`isSchedulableClient`) (2026-11 3-2) |
 | `features/calendar/modals/ScheduleModal.tsx`의 저장 흐름(`runSaveFlow` 190줄) + `useCalendarDrag`의 겹침·일일·연간 한도 사본 | `domain/schedule/scheduleSaveValidation.ts`(`validateScheduleSave` — `checkScheduleWriteBatch` 위) + `features/calendar/modals/useScheduleSave.ts` (2026-11 3-2) |
-| 일괄 경로의 하드 일일 한도 사전 검사 사본(일괄 작성·패턴·바우처 채우기·자동 생성) | `domain/schedule/dailyLimit.ts`(`findDailyLimitExcess`) (2026-11 3-2) |
+| 일괄 경로의 하드 일일 한도 사전 검사 사본(일괄 작성·패턴·바우처 채우기·자동 생성·지난달 복사·CSV) | `domain/schedule/dailyLimit.ts`(`findDailyLimitExcess`) (2026-11 3-2) |
+| 지난달 복사·패턴 적용·CSV 가져오기가 만들던 `Omit<Schedule, "id">` 저장 입력 | `domain/schedule/scheduleWriteInput.ts`(`newScheduleWriteInput`) (2026-11 3-2) |
 | `domain/coach/coachAutoRoster.ts`의 `weekKey` | `domain/shared/dateHelpers.ts` (2026-11 2-8) |
 | `features/dashboard/{FirestoreUsageCard,useFirestoreUsage}` | `features/settings/{components,hooks}/` (2026-11 2-8) |
 | `domain/service/careCoachLimit.ts` + `scheduleMutation`의 연간 한도·귀속 연도·누계 + `client/carryover`의 `calcCareCoachAnnualStats` | `domain/schedule/careCoachLimit.ts` (2026-11 3-1) |

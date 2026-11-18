@@ -59,7 +59,7 @@ function panel({ historicalLoading = false }: { historicalLoading?: boolean } = 
   render(
     <PatternApplyPanel
       patterns={patterns} holidaySet={new Set()} year={2026} month={10} existingSchedules={[]}
-      clients={clients} userUid="admin-1" user={ADMIN} validationScope={null}
+      clients={clients} user={ADMIN} validationScope={null}
       historicalSchedules={[]} historicalLoadFailed={false} historicalLoading={historicalLoading}
       holidays={[]} onClose={onClose}
     />,
@@ -103,5 +103,25 @@ describe("패턴 적용 — 이월 이력을 받는 중 (A3-004)", () => {
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("패턴 적용 — 쓰기 계약 (A5-053)", () => {
+  it("서버 쓰기 계약 필드만 보낸다 — 이름·시간·가산·작성자 없이", async () => {
+    mocks.save.mockReset();
+    mocks.save.mockResolvedValue(undefined);
+    panel();
+    await waitFor(() => expect(applyButton().disabled).toBe(false));
+
+    fireEvent.click(applyButton());
+
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    const items: ScheduleWriteInput[] = mocks.save.mock.calls[0][0];
+    expect(items[0]).toEqual({
+      date: "2026-10-01", clientId: "c0", service: "주간활동", workerId: "w0", startTime: "09:00", endTime: "12:00", note: "",
+    });
+    expect(new Set(items.flatMap((item) => Object.keys(item)))).toEqual(
+      new Set(["date", "clientId", "service", "workerId", "startTime", "endTime", "note"]),
+    );
   });
 });

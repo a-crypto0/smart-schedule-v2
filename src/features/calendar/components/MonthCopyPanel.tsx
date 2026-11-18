@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
 import { buildClientNameMap, resolveClientName } from "@/domain/client/clientName";
 import { calcWork } from "@/domain/schedule/workCalculation";
-import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
+import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
+import { newScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import {
   checkSoftDailyLimit,
   describeSoftDailyLimitHits,
@@ -18,7 +19,7 @@ import { chunkedSaveNotice, partialSaveMessage } from "@/features/calendar/compo
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesByDateRangeForUser, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
-import type { AppUser, Schedule, Client } from "@/types";
+import type { AppUser, Schedule, ScheduleWriteInput, Client } from "@/types";
 import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
 import { matchesCalendarFilter } from "@/domain/schedule/calendarFilter";
 
@@ -163,9 +164,9 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
     setApplying(true);
     let saved = 0;
     try {
-      const now = new Date().toISOString();
       const plannedSchedules = [...validationSchedules];
-      const scheduleItems: Array<Omit<Schedule, "id">> = [];
+      // 쓰기 계약 필드만 보낸다 — 시간·가산·이름·작성자는 서버가 다시 정한다(A5-053). 2인 표시는 새 근무라 싣지 않는다.
+      const scheduleItems: ScheduleWriteInput[] = [];
 
       // 돌봄코치 연간 한도는 월 데이터로는 판정할 수 없어 관여 대상자만 따로 읽는다.
       // (복사할 돌봄코치 근무가 없으면 조회가 아예 나가지 않는다.)
@@ -185,16 +186,11 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           },
           holidaySet,
         );
-        // 하드 한도는 저장 전에 사전 검사 (패턴 적용과 동일 규칙) — 150건을 넘으면 청크마다 따로 거부되므로
-        // 여기서 막아야 일부만 들어가는 일이 줄어든다.
-        const limitH = getDailyLimitHours(source.service);
-        if (limitH !== undefined && isDailyLimitHard(source.service)) {
-          const todayHours = plannedSchedules
-            .filter((s) => s.date === targetDate && s.workerId === source.workerId && s.service === source.service)
-            .reduce((sum, s) => sum + (s.hours ?? 0), 0);
-          if (todayHours + calc.effectiveHours > limitH) {
-            throw new Error(`${targetDate} ${source.service} 일일 ${limitH}시간 한도를 초과합니다.`);
-          }
+        // 하드 한도는 저장 전에 사전 검사 — 150건을 넘으면 청크마다 따로 거부되므로 여기서 막아야 일부만 들어가는
+        // 일이 줄어든다. 판정은 서버와 같은 함수다(공백 제외·기관 서비스는 대상자 축 — 예전 사본은 근무자 축만 봤다).
+        const excess = findDailyLimitExcess({ ...source, date: targetDate }, calc.effectiveHours, plannedSchedules);
+        if (excess?.hard) {
+          throw new Error(`${targetDate} ${source.service} 일일 ${excess.limitHours}시간 한도를 초과합니다.`);
         }
         // 돌봄코치 연간 — 서버와 같은 판정(전년 12/31 야간의 1/1 이후 구간·연말 야간의 해별 귀속 포함).
         if (source.service === "돌봄코치") {
@@ -205,26 +201,11 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           }
         }
 
-        const scheduleData = {
-          date: targetDate,
-          clientId: source.clientId,
-          clientName: source.clientName,
-          service: source.service,
-          workerId: source.workerId,
-          workerName: source.workerName,
-          startTime: source.startTime,
-          endTime: source.endTime,
-          hours: calc.effectiveHours,
-          ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
-          ...(source.isOvernightEnd && { isOvernightEnd: true }),
-          note: source.note,
-          createdBy: source.createdBy,
-          updatedBy: source.updatedBy,
-          createdAt: now,
-          updatedAt: now,
+        scheduleItems.push(newScheduleWriteInput(source, targetDate));
+        // 같은 배치의 앞선 근무도 다음 근무의 일일·연간 누계에 들어간다(계산한 시간으로).
+        const planned: Schedule = {
+          ...source, id: `planned-copy-${source.id}-${targetDate}`, date: targetDate, hours: calc.effectiveHours, pairSupport: undefined,
         };
-        scheduleItems.push(scheduleData);
-        const planned = { id: `planned-copy-${source.id}-${targetDate}`, ...scheduleData };
         plannedSchedules.push(planned);
         // 같은 배치 안의 돌봄코치 근무도 연간 누계에 반영해야 한다(한 번에 여러 건 복사).
         if (source.service === "돌봄코치") annualPool.push(planned);
