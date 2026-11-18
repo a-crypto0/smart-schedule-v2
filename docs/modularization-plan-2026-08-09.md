@@ -26,7 +26,7 @@
 | `useHouseCoachRoster`·`RosterGrid`(HouseCoachRosterPanel 분해) | ✅ 완료(2026-11 3-3 — 436 → 141줄. 데이터·달 이동·칸 메뉴 상태·저장/삭제 `coach/useHouseCoachRoster.ts`, 표 `coach/RosterGrid.tsx`, 칸 메뉴 `coach/RosterCellMenu.tsx`. 아래 §4.4) | B1 3-E |
 | `AccountList` 인라인 창·구역 분리 | ✅ 완료(2026-11 3-3 — 384 → 195줄. 새 계정 폼·검색과 역할 필터·가입 승인 대기·비밀번호 재설정 창을 `account/` 아래로. 아래 §4.4) | B1 3-E |
 | `auditActions`(§3.3) | ✅ 대체 이행 — 액션 코드 타입은 `domain/audit/auditLog.types.ts` 맨 위에 빌더와 떨어져 있고 봉투는 `auditEnvelope` 하나(3단계 f73364c). 54줄짜리 별도 파일로는 나누지 않았다 | — |
-| 함수 길이 경보(B1 3단계 검증) | ✅ 완료(2026-11 3-3 — lint가 경고 0이라 ESLint 경고 대신 구조 테스트 래칫: 함수 본문 100줄 상한, 오늘 넘는 77개는 줄 수 고정·늘면 실패·새로 넘으면 실패·들어오면 목록에서 삭제. 측정 `src/architecture/functionLengths.ts`, 목록 `src/architecture/longFunctions.ts`) | B1 3단계 검증 · C2 §4 |
+| 함수 길이 경보(B1 3단계 검증) | ✅ 완료(2026-11 3-3 — lint가 경고 0이라 ESLint 경고 대신 구조 테스트 래칫: 함수 본문 100줄 상한, 오늘 넘는 77개는 줄 수 고정·늘면 실패·줄면 숫자를 낮춰야 통과·새로 넘으면 실패·들어오면 목록에서 삭제. 측정 `src/architecture/functionLengths.ts`, 목록 `src/architecture/longFunctions.ts`) | B1 3단계 검증 · C2 §4 |
 
 > 아래 본문은 최초 계획 그대로다(변경 이력은 커밋과 `docs/errors.md`에 있다).
 > 2단계에서 계획과 다르게 처리한 것: `npm test`를 `vitest run`으로 바꾸되

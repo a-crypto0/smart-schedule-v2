@@ -189,6 +189,6 @@
 > `firebase-admin`은 `server/firebase`만, domain 디렉터리 층·순환(domain 바로 아래 파일 금지), features 슬라이스 방향·공개 파일,
 > 별칭·상대 경로를 모두 푼 파일 순환, app/API 어댑터 크기, `/api` 경로 대응, services의 `fetch`는 `api-client`만,
 > 루트 레이아웃은 `AppProviders` 하나로 모든 화면을 감싼다, 1행 경로 주석, 600줄 상한, 함수 본문 100줄 상한(래칫 — 측정
-> `src/architecture/functionLengths.ts`, 상한·예외 목록·고른 이유 `src/architecture/longFunctions.ts`. 오늘 넘는 77개는 줄 수를
-> 상한으로 고정하고, 새로 넘거나 늘면 실패, 상한 안으로 들어오면 목록에서 지워야 통과).
+> `src/architecture/functionLengths.ts`, 상한·예외 목록·고른 이유 `src/architecture/longFunctions.ts`. 오늘 넘는 77개는 지금 줄 수를
+> 그대로 적어 두고, 새로 넘거나 늘면 실패, 줄면 숫자를 그 줄 수로 낮춰야, 상한 안으로 들어오면 목록에서 지워야 통과).
 > 이 문서와 `CLAUDE.md`의 백틱 경로는 `src/architecture/document-paths.test.ts`가 실제 파일과 대조한다(이주 대응표 절은 제외).

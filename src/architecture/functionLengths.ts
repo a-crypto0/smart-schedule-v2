@@ -54,17 +54,22 @@ export function measureFunctionLengths(relativePath: string, text: string): Func
 }
 
 /**
- * 래칫 판정 — 상한을 넘는 함수는 `allowed`에 적힌 것만, 적힌 줄 수 이하로만 허용한다(줄어드는 건 자유).
- * 적혀 있는데 상한 안으로 들어왔거나 사라진 항목은 `resolved`로 내 목록에서도 지우게 한다.
+ * 래칫 판정 — 상한을 넘는 함수는 `allowed`에 적힌 것만, 적힌 줄 수 그대로만 허용한다.
+ * 늘면 `grown`, 줄었는데 숫자를 그대로 두면 `shrunk`(숫자를 낮추게 한다 — 안 그러면 줄었다가 다시 자라도 통과하는
+ * "정적 래칫"이 된다, B1·A7 분석이 파일 래칫에서 짚은 결함), 상한 안으로 들어왔거나 사라지면 `resolved`(목록에서 지우게 한다).
  */
 export function functionLengthRatchet(measured: FunctionLength[], limit: number, allowed: Readonly<Record<string, number>>) {
   const over = measured.filter((entry) => entry.lines > limit);
   const overKeys = new Set(over.map((entry) => entry.key));
+  const listed = over.filter((entry) => entry.key in allowed);
   return {
     unexpected: over.filter((entry) => !(entry.key in allowed)).map((entry) => `${entry.key}: ${entry.lines}줄 > ${limit}`),
-    grown: over
-      .filter((entry) => entry.key in allowed && entry.lines > allowed[entry.key])
+    grown: listed
+      .filter((entry) => entry.lines > allowed[entry.key])
       .map((entry) => `${entry.key}: ${entry.lines}줄 > ${allowed[entry.key]}`),
+    shrunk: listed
+      .filter((entry) => entry.lines < allowed[entry.key])
+      .map((entry) => `${entry.key}: ${entry.lines}줄 < ${allowed[entry.key]} — 숫자를 ${entry.lines}로 낮추세요`),
     resolved: Object.keys(allowed).filter((key) => !overKeys.has(key)),
   };
 }
