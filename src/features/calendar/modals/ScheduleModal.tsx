@@ -1,30 +1,22 @@
 // src/features/calendar/modals/ScheduleModal.tsx
+// 근무 창 — 입력 상태(`useScheduleForm`)·계산 미리보기(`useScheduleCalcPreview`)·2인 지원 짝 미리보기·저장(`useScheduleSave`)·
+// 삭제와 되돌리기(`useScheduleDelete`)·자동 추천(`useWorkerSuggestion`)을 엮어 `ScheduleForm`에 넘긴다(A5-052 · B1 3-C).
 "use client";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import { Modal } from "@/components/ui/Modal";
-import { SERVICES } from "@/constants";
 import { createLiveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
-import { calcWork } from "@/domain/schedule/workCalculation";
-import { applyTypeADayBonusContext } from "@/domain/schedule/typeABonusAllocation";
-import { suggestWorkers, type WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import { useAuth } from "@/lib/auth-context";
-import { getAssignableClients, getAssignableWorkers, isAssignedToClient } from "@/domain/access/permissions";
+import { getAssignableClients, getAssignableWorkers } from "@/domain/access/permissions";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
-import { canEditScheduling } from "@/domain/access/roles";
-import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
-import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { findPairSupportPartners } from "@/domain/schedule/pairSupport";
-import { resavedScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
-import { allowsPairSupport, isTypeABonusService } from "@/domain/service/serviceRegistry";
-import toast from "react-hot-toast";
+import { allowsPairSupport } from "@/domain/service/serviceRegistry";
 import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
-import {
-  ScheduleForm,
-  type PairSupportPartnerView,
-  type ScheduleFormErrors,
-  type ScheduleFormState,
-} from "@/features/calendar/modals/ScheduleForm";
+import { ScheduleForm, type PairSupportPartnerView } from "@/features/calendar/modals/ScheduleForm";
+import { useScheduleCalcPreview } from "@/features/calendar/modals/useScheduleCalcPreview";
+import { useScheduleDelete } from "@/features/calendar/modals/useScheduleDelete";
+import { useScheduleForm } from "@/features/calendar/modals/useScheduleForm";
 import { useScheduleSave } from "@/features/calendar/modals/useScheduleSave";
+import { useWorkerSuggestion } from "@/features/calendar/modals/useWorkerSuggestion";
 
 interface Props {
   state: ScheduleModalState;
@@ -46,86 +38,11 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   const liveApi = useMemo(() => createLiveScheduleEditorApi(user, validationScope), [user, validationScope]);
   const api = editorApi ?? liveApi;
   const fieldId = useId();
-  const [suggesting, setSuggesting] = useState(false);
-  const [suggestions, setSuggestions] = useState<WorkerSuggestion[] | null>(null);
-  // 검증 실패를 토스트 대신 필드 옆에 고정 표시 — 놓쳐도 다시 읽을 수 있게 한다
-  const [errors, setErrors] = useState<ScheduleFormErrors>({});
-  const [form, setForm] = useState<ScheduleFormState>({
-    date: "", clientId: "", service: SERVICES[0], workerId: "",
-    startTime: "09:00", endTime: "12:00", isOvernightEnd: false, pairSupport: false, note: "",
+  // hooks는 항상 early return 전에 호출해야 함
+  const { form, errors, setErrors, setField, pickWorker } = useScheduleForm(state);
+  const { calcResult, dayCapApplied } = useScheduleCalcPreview({
+    user, form, editing: state.data, clients, holidays, allMonthSchedules,
   });
-
-  useEffect(() => {
-    setErrors({});
-    if (state.data) {
-      setForm({
-        date: state.data.date ?? state.date ?? "",
-        clientId: state.data.clientId,
-        service: state.data.service,
-        workerId: state.data.workerId,
-        startTime: state.data.startTime,
-        endTime: state.data.endTime,
-        isOvernightEnd: state.data.isOvernightEnd ?? false,
-        pairSupport: state.data.pairSupport ?? false,
-        note: state.data.note,
-      });
-    } else {
-      // 달력에서 대상자 1명을 선택한 상태로 추가하면 그 대상자를 미리 채운다.
-      // (추가 모달은 canWriteSelectedClient일 때만 열리므로 프리셋은 항상 담당/선택 가능한 대상자다)
-      setForm({
-        date: state.date ?? "", clientId: state.presetClientId ?? "", service: SERVICES[0], workerId: "",
-        startTime: "09:00", endTime: "12:00", isOvernightEnd: false, pairSupport: false, note: "",
-      });
-    }
-  }, [state]);
-
-  // 배정 조건이 바뀌면 이전 추천 결과는 무효화
-  useEffect(() => {
-    setSuggestions(null);
-  }, [form.date, form.clientId, form.service, form.startTime, form.endTime, form.isOvernightEnd]);
-
-  // 자정 분할 설정의 출처 — 편집하는 사람(admin·staff)은 저장하면 서버가 대상자 문서의 **현재** 설정으로
-  // 다시 계산하므로 대상자 값을 쓴다. 편집 권한이 없는 사람(지원인력·주거코치)은 저장된 근무를 읽기만 하는데,
-  // 그들이 받는 대상자(요약 `/api/clients/mine`·검색 결과)에는 이 설정이 없어(B5-011) 늘 '분할 안 함'으로
-  // 계산돼 카드·저장된 가산과 어긋났다. 그래서 서버가 저장 때 근무 문서에 복사해 둔 값을 쓴다.
-  const canEdit = canEditScheduling(user);
-  const storedSplitBonusAtMidnight = state.data?.splitBonusAtMidnight === true;
-
-  // 실시간 계산 미리보기 — hooks는 항상 early return 전에 호출해야 함
-  // 활동지원·자부담은 같은 근무자·같은 날짜의 가산 일 4h 캡 공유(활동지원 우선)까지 반영
-  const calcPreview = useMemo(() => {
-    if (!form.date) return null;
-    const splitBonusAtMidnight = canEdit
-      ? clients.find((c) => c.id === form.clientId)?.splitBonusAtMidnight ?? false
-      : storedSplitBonusAtMidnight;
-    const base = calcWork(
-      { date: form.date, startTime: form.startTime, endTime: form.endTime,
-        service: form.service, isOvernightEnd: form.isOvernightEnd, splitBonusAtMidnight },
-      holidays,
-    );
-    // 공백(미배정)은 근무자 기준 가산 4h 캡 공유 대상이 아니므로 단건 계산만 표시한다.
-    if (!isTypeABonusService(form.service) || !form.workerId || isVacantWorkerId(form.workerId)) {
-      return { result: base, dayCapApplied: false };
-    }
-    const sameDaySchedules = allMonthSchedules.filter((s) =>
-      s.workerId === form.workerId &&
-      s.date === form.date &&
-      isTypeABonusService(s.service) &&
-      s.id !== state.data?.id,
-    );
-    if (sameDaySchedules.length === 0) return { result: base, dayCapApplied: false };
-    const result = applyTypeADayBonusContext(
-      base,
-      { id: state.data?.id, workerId: form.workerId, date: form.date,
-        startTime: form.startTime, endTime: form.endTime,
-        isOvernightEnd: form.isOvernightEnd, service: form.service, splitBonusAtMidnight },
-      sameDaySchedules,
-      holidays,
-    );
-    return { result, dayCapApplied: result.bonusMinutes < base.bonusMinutes };
-  }, [form.date, form.startTime, form.endTime, form.service, form.isOvernightEnd, form.workerId,
-      form.clientId, clients, canEdit, storedSplitBonusAtMidnight, state.data?.id, allMonthSchedules, holidays]);
-  const calcResult = calcPreview?.result ?? null;
 
   // 2인 동시 지원 — 허용 서비스가 아니면 체크가 남아 있어도 없는 것으로 본다(체크박스도 감춘다).
   const pairSupportAvailable = allowsPairSupport(form.service);
@@ -148,134 +65,27 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
   }, [pairSupport, form.date, form.clientId, form.startTime, form.endTime, form.isOvernightEnd,
       form.workerId, form.service, state.data?.id, allMonthSchedules]);
 
+  // 선택한 대상자와 연결된 지원인력만 표시 (이름순 정렬) — 자동 추천도 이 목록·순서로 읽는다.
+  const availableWorkers = useMemo(() => [
+    ...getAssignableWorkers(form.clientId ? clients.find((c) => c.id === form.clientId) : undefined, workers),
+  ].sort((a, b) => a.name.localeCompare(b.name, "ko")), [form.clientId, clients, workers]);
+
   // 저장(검증 조회 → 서버와 같은 판정 → 짝 먼저 보내기 → 실행 취소·토스트)은 useScheduleSave가 맡는다(A5-052).
   const { isSaving, save: handleSave, runLocked } = useScheduleSave({
     user, api, state, form, pairSupport, calcResult, clients, workers, holidays, allMonthSchedules,
     setErrors, onClose, onEdited,
   });
+  const handleDelete = useScheduleDelete({
+    user, api, editing: state.data, clients, isSaving, runLocked, setErrors, onClose,
+  });
+  const { suggestions, suggesting, suggest: handleSuggest } = useWorkerSuggestion({
+    api, form, editingId: state.data?.id, candidates: availableWorkers, onPick: pickWorker,
+  });
 
   if (!state.isOpen || !state.date) return null;
 
-  const handleDelete = async () => {
-    const target = state.data;
-    if (!target?.id || !user || isSaving) return;
-
-    // 권한 체크
-    if (!canEditScheduling(user)) {
-      setErrors({ form: "권한이 없습니다." });
-      return;
-    }
-
-    const isAssigned = isAssignedToClient(user, target.clientId, clients);
-    if (!isAssigned) {
-      setErrors({ form: "담당하지 않는 대상자의 일정을 삭제할 수 없습니다." });
-      return;
-    }
-
-    if (!confirm("이 근무를 삭제하시겠습니까?")) return;
-    await runLocked(() => deleteWithUndo(target));
-  };
-
-  const deleteWithUndo = async (data: Schedule) => {
-    // 되돌리기용 스냅샷 — 삭제 후 8초 안에 같은 내용으로 재등록할 수 있다(서버가 겹침·한도 재검증).
-    // 같은 근무를 다시 저장하는 경로라 2인 동시 지원 표시를 싣는다.
-    const snapshot = resavedScheduleWriteInput(data);
-    try {
-      await api.deleteSchedule(data.id);
-
-      toast.success(
-        (t) => (
-          <span className="flex items-center gap-3">
-            삭제됐습니다.
-            <button
-              type="button"
-              className="shrink-0 font-semibold text-primary underline underline-offset-2"
-              onClick={async () => {
-                toast.dismiss(t.id);
-                try {
-                  await api.saveSchedule(snapshot);
-                  toast.success("근무를 복구했습니다.");
-                } catch (error) {
-                  toast.error(scheduleErrorMessage(error, "복구하지 못했습니다. 다시 등록해주세요."));
-                }
-              }}
-            >
-              되돌리기
-            </button>
-          </span>
-        ),
-        { duration: 8000 },
-      );
-      onClose();
-    } catch (error) {
-      setErrors({ form: scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다.") });
-    }
-  };
-
-  // 필드를 고치기 시작하면 해당 필드 오류와 폼 오류를 지운다
-  const ERROR_KEY_BY_FIELD: Record<string, "client" | "worker" | "time" | undefined> = {
-    clientId: "client", workerId: "worker",
-    startTime: "time", endTime: "time", isOvernightEnd: "time",
-  };
-  const set = (k: keyof ScheduleFormState, v: string | boolean) => {
-    setForm((f) => ({ ...f, [k]: v }));
-    setErrors((e) => {
-      if (!e.form && !e[ERROR_KEY_BY_FIELD[k] ?? "form"]) return e;
-      const next = { ...e, form: undefined };
-      const fieldKey = ERROR_KEY_BY_FIELD[k];
-      if (fieldKey) next[fieldKey] = undefined;
-      return next;
-    });
-  };
-
   // 사회복지사(관리자 권한 없음)는 담당 대상자만 선택 가능
   const availableClients = getAssignableClients(user, clients);
-
-  // 선택한 대상자와 연결된 지원인력만 표시 (이름순 정렬)
-  const availableWorkers = [
-    ...getAssignableWorkers(form.clientId ? clients.find((c) => c.id === form.clientId) : undefined, workers),
-  ].sort((a, b) => a.name.localeCompare(b.name, "ko"));
-
-  // 자동 배치 추천 — 가능 여부 + 당일 부하 기준으로 지원인력 추천
-  const handleSuggest = async () => {
-    if (suggesting) return;
-    if (!form.clientId) { toast.error("대상자를 먼저 선택해주세요."); return; }
-    if (availableWorkers.length === 0) { toast.error("배정 가능한 지원인력이 없습니다."); return; }
-    if (!form.isOvernightEnd && form.startTime >= form.endTime) {
-      toast.error("종료 시간은 시작 시간보다 이후여야 합니다.");
-      return;
-    }
-    setSuggesting(true);
-    try {
-      // 추천은 후보 인력 전원의 당일 부하를 본다 — 그 인력들과 대상자 축만 읽는다.
-      const daySchedules = await api.fetchSchedulesForMutationScope({
-        date: form.date,
-        clientId: form.clientId,
-        workerIds: availableWorkers.map((w) => w.id),
-      });
-      const ranked = suggestWorkers(availableWorkers, daySchedules, {
-        date: form.date,
-        startTime: form.startTime,
-        endTime: form.endTime,
-        isOvernightEnd: form.isOvernightEnd,
-        clientId: form.clientId,
-        service: form.service,
-        excludeScheduleId: state.data?.id,
-      });
-      setSuggestions(ranked);
-      const best = ranked.find((r) => r.available);
-      if (best) {
-        setForm((f) => ({ ...f, workerId: best.worker.id }));
-        toast.success(`추천: ${best.worker.name} (당일 ${best.dailyHours.toFixed(1)}h 배정)`);
-      } else {
-        toast("해당 시간에 배정 가능한 지원인력이 없습니다.", { icon: "⚠️" });
-      }
-    } catch {
-      toast.error("추천 계산 중 오류가 발생했습니다.");
-    } finally {
-      setSuggesting(false);
-    }
-  };
 
   return (
     <Modal isOpen={state.isOpen} onClose={onClose} title={state.mode === "create" ? "근무 추가" : "근무 수정"}>
@@ -289,11 +99,11 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         suggestions={suggestions}
         suggesting={suggesting}
         calculation={calcResult}
-        dayCapApplied={calcPreview?.dayCapApplied ?? false}
+        dayCapApplied={dayCapApplied}
         pairSupportAvailable={pairSupportAvailable}
         pairPartners={pairPartners}
         isSaving={isSaving}
-        onChange={set}
+        onChange={setField}
         onSuggest={handleSuggest}
         onDelete={handleDelete}
         onSave={handleSave}

@@ -22,7 +22,7 @@
 | `@types/react` ^18 vs react ^19 | 미이행 | — |
 | `UnifiedCalendar.tsx` ≤ 450줄(현재 624, 래칫 625) | 미이행 | B1 3-D(A5-051) |
 | `schedules.ts` POST ≤ 200줄 | ✅ 완료(2026-11 3-3 — 파일 410 → 176줄, POST 82줄. 읽기·조립·쓰기는 `server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly}.ts`) | B1 3-A·3-B |
-| `useScheduleEditor`(ScheduleModal 분해)·`useClientEditorForm`·`buildClientUpdate` | 미이행 | B1 3-C·2-E |
+| `useScheduleEditor`(ScheduleModal 분해)·`useClientEditorForm`·`buildClientUpdate` | ✅ 완료 — ScheduleModal은 2026-11 3-3(304 → 114줄, 아래 §4.4), 대상자 편집은 §4.4 표 | B1 3-C·2-E |
 | `useHouseCoachRoster`·`RosterGrid`(HouseCoachRosterPanel 분해)·`auditActions` | 미이행 | B1 3-E |
 
 > 아래 본문은 최초 계획 그대로다(변경 이력은 커밋과 `docs/errors.md`에 있다).
@@ -408,7 +408,7 @@ Firestore 트랜잭션은 **모든 읽기가 모든 쓰기보다 앞서야** 하
 
 | 파일 | 줄 | 계획 |
 | --- | --- | --- |
-| `ScheduleModal.tsx` | 432 | JSX는 22줄뿐이고 `handleSave`가 157줄. `useScheduleEditor` 훅으로 약 290줄 이동 → 90줄 어댑터. 검증부(`:132-190`)는 `domain/schedule/scheduleValidation.ts`를 호출하도록 교체 |
+| `ScheduleModal.tsx` | 432 | JSX는 22줄뿐이고 `handleSave`가 157줄. `useScheduleEditor` 훅으로 약 290줄 이동 → 90줄 어댑터. 검증부(`:132-190`)는 `domain/schedule/scheduleValidation.ts`를 호출하도록 교체 — ✅ 완료(114줄): 저장 흐름은 2026-11 3-2에 `useScheduleSave`+`validateScheduleSave`로, 나머지는 2026-11 3-3에 훅 하나 대신 역할별 4개(`useScheduleForm`·`useScheduleCalcPreview`·`useScheduleDelete`·`useWorkerSuggestion`)로 |
 | `client/ClientInlineEditor.tsx` | 459 | `useState` 20개가 `Client` 필드를 미러링하고 `handleSave`가 147줄. `useClientEditorForm` + `domain/client`의 `buildClientUpdate`로 분리 — ✅ 완료(2026-11 3-1, 219줄): 폼 상태 `useClientEditorForm`, 초기값 `clientEditorFieldsFromClient`·저장 규칙 `buildClientEditorUpdate` |
 | `HouseCoachRosterPanel.tsx` | 470 | `useHouseCoachRoster` 훅(약 160줄) + `RosterGrid.tsx`(약 259줄) |
 | `voucherAutoFill.ts` | 524 | `voucherPricing.ts`·`voucherUsage.ts` 분리(약 190줄) |
