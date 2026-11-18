@@ -365,7 +365,7 @@ describe("근무 창 — 자동 추천", () => {
     expect(api.fetchSchedulesForMutationScope).toHaveBeenCalledTimes(1);
   });
 
-  it("추천 칩을 누르면 그 인력을 고르고, 인력을 바꿔도 칩은 남지만 시간·대상자·서비스·날짜를 바꾸면 사라진다", async () => {
+  it("추천 칩을 누르면 그 인력을 고르고, 인력을 바꿔도 칩은 남지만 시작·종료·대상자·서비스·날짜·익일 종료를 바꾸면 사라진다", async () => {
     setup({ state: create() });
     fireEvent.click(suggestButton());
     await waitFor(() => expect(chips()).toHaveLength(3));
@@ -379,6 +379,7 @@ describe("근무 창 — 자동 추천", () => {
     expect(chips()).toEqual([]);
 
     for (const change of [
+      () => fireEvent.change(field("종료"), { target: { value: "13:00" } }),
       () => fireEvent.change(field("대상자"), { target: { value: "c2" } }),
       () => fireEvent.change(field("서비스"), { target: { value: "방문요양" } }),
       () => fireEvent.change(field("날짜"), { target: { value: "2026-08-13" } }),
