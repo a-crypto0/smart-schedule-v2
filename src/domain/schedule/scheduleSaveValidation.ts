@@ -1,0 +1,204 @@
+// src/domain/schedule/scheduleSaveValidation.ts
+// 화면(근무 창·끌기)이 근무를 보내기 전에 하는 판정 — 서버 저장 판정(`checkScheduleWriteBatch`)을 **그대로** 화면이 가진
+// 데이터(검증 조회 결과·대상자·인력 목록)로 돌리고, 실패를 화면 문구로 바꾼다(A5-052).
+//
+// 예전에는 근무 창 안의 190줄 저장 흐름과 끌기 훅이 겹침·일일 한도·연간 한도를 각자 다시 짰다 — 판정 순서가 서버와 달라
+// 여러 문제가 겹치면 다른 이유를 보였고, 끌기는 공백 근무를 겹침으로 막았으며, 연간 한도 문구가 "N시간"과 "Nh"로 갈렸다.
+// 이제 같은 입력이면 서버·근무 창·끌기가 같은 오류 **코드**를 내고, 근무 창과 끌기는 같은 **문구**를 보인다.
+//
+// 서버와 다른 점(화면이 모르는 것 — 서버가 최종 판정한다):
+//  - 겸직(주거코치+지원인력)의 주거코치 근무는 읽지 않는다(인력 축 겹침에서 빠진다).
+//  - 함께 표시하는 짝의 인력 축은 그 짝 인력의 다른 근무를 읽지 않아 대상자 축 조회에 잡힌 것만 본다.
+//  - 돌봄코치 연간 누계는 호출부가 읽었을 때만(`careCoachAnnualSchedules` — 근무 창·끌기 복사). 끌기 이동은 읽지 않는다.
+//
+// 2인 동시 지원: 근무 창은 겹치는 짝 중 표시가 없는 것에 표시를 **함께** 붙여 한 요청으로 보낸다. 서버는 항목을 순서대로
+// 판정하므로 짝을 **먼저** 넣어 판정하고 그 순서로 보낸다. 짝에서 막히면 어느 근무 때문인지 말한다(A5-020).
+import { canEditScheduling, hasRole } from "@/domain/access/roles";
+import type { DailyLimitExcess } from "@/domain/schedule/dailyLimit";
+import { findPairSupportPartners } from "@/domain/schedule/pairSupport";
+import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import {
+  checkScheduleWriteBatch,
+  type ScheduleWriteFailure,
+  type ScheduleWritePass,
+} from "@/domain/schedule/scheduleWriteCheck";
+import { resavedScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
+import { round2 } from "@/domain/shared/rounding";
+import type { AppUser, Client, Schedule, ScheduleWriteInput, Worker } from "@/types";
+
+/** 저장하는 사람 — 서버(`requireScheduleEditor`)와 같은 정규화: admin이 staff보다 우선. 편집 권한이 없으면 null. */
+export function scheduleWriteEditorOf(user: AppUser | null): { uid: string; role: "admin" | "staff" } | null {
+  if (!user || !canEditScheduling(user)) return null;
+  return { uid: user.uid, role: hasRole(user, "admin") ? "admin" : "staff" };
+}
+
+/** 돌봄코치 근무는 연간 누계를 읽어야 넘침을 판정할 수 있다 — 호출부가 이때만 읽는다. */
+export function needsCareCoachAnnualSchedules(item: Pick<ScheduleWriteInput, "service">): boolean {
+  return item.service === "돌봄코치";
+}
+
+export interface ScheduleSaveInput {
+  /** 저장할 근무(쓰기 계약). 수정·이동이면 id가 있다 */
+  item: ScheduleWriteInput;
+  /** 수정·이동 전 문서 — 새 근무면 넣지 않는다 */
+  previous?: Pick<Schedule, "clientId" | "workerId" | "workerName" | "pairSupport">;
+  editor: { uid: string; role: "admin" | "staff" };
+  clients: readonly Client[];
+  workers: readonly Worker[];
+  /** 검증 조회 결과 — 저장할 날 ±1일의 같은 대상자·같은 근무자 근무(수정 전 문서 포함) */
+  schedules: readonly Schedule[];
+  holidaySet: Set<string>;
+  /**
+   * 그 해 이 대상자의 돌봄코치 근무(시작일의 해 기준 조회 — 전년 12/31부터). 읽지 않았으면 null —
+   * 한도 값 형식만 보고 넘침은 서버가 판정한다.
+   */
+  careCoachAnnualSchedules: readonly Schedule[] | null;
+  /** 2인 동시 지원이면 표시 없는 짝에 표시를 함께 붙인다(근무 창). 끌기는 붙이지 않는다 */
+  flagPairPartners: boolean;
+}
+
+/** 함께 2인 표시를 붙여 **본 근무보다 먼저** 보낼 짝 한 건. */
+interface PartnerSave {
+  id: string;
+  data: Omit<ScheduleWriteInput, "id">;
+}
+
+export type ScheduleSaveValidation =
+  | {
+      ok: true;
+      /** 표시를 함께 붙일 짝(저장된 문서) — 저장 뒤 안내 문구에 이름을 쓴다 */
+      partners: Schedule[];
+      /** 그 짝의 저장 입력 — 이 순서대로 본 근무 **앞에** 한 요청으로 보낸다 */
+      partnerSaves: PartnerSave[];
+      /** 본 근무가 소프트 일일 한도를 넘었다 — 근무에 경고 표시를 싣는다 */
+      hasWarning: boolean;
+      /** 저장 전에 알릴 경고(소프트 일일 한도) — 막지 않는다. 시니어 회차 경고는 이번 달 근무를 가진 근무 창이 더한다 */
+      warnings: string[];
+    }
+  | { ok: false; code: ScheduleWriteFailure["code"]; message: string };
+
+const UNPAIR_FIRST_MESSAGE = "2인 동시 지원을 풀려면 함께 지원하는 근무의 시간을 먼저 바꾸거나 삭제하세요.";
+
+/** "일일 3시간을 초과합니다. (현재 2시간 + 신규 2.0시간)" — 근무 창·끌기가 같은 문구를 쓴다(막을 때도 경고할 때도). */
+export function dailyLimitMessage({ limitHours, usedHours, addedHours }: Omit<DailyLimitExcess, "hard">): string {
+  return `일일 ${limitHours}시간을 초과합니다. (현재 ${round2(usedHours)}시간 + 신규 ${addedHours.toFixed(1)}시간)`;
+}
+
+/** "연간 한도 240시간을 초과합니다. (남은 시간 2.0시간)" — 예전 끌기는 "연간 한도 240h를 초과합니다."였다(A5-052). */
+export function annualLimitMessage({ limitHours, remainingHours }: { limitHours: number; remainingHours: number }): string {
+  return `연간 한도 ${limitHours}시간을 초과합니다. (남은 시간 ${remainingHours.toFixed(1)}시간)`;
+}
+
+function invalidAssignmentMessage(
+  reason: Extract<ScheduleWriteFailure, { code: "invalid-assignment" }>["details"]["reason"],
+  workerName: string,
+): string {
+  switch (reason) {
+    case "not-assigned":
+      return `${workerName} 님은 이 대상자의 담당 지원인력이 아닙니다. 관리 › 대상자에서 담당을 확인해 주세요.`;
+    case "not-worker":
+      return `${workerName} 님은 지원인력 역할이 없어 배정할 수 없습니다.`;
+    default:
+      return `${workerName} 님은 사용 중지됐거나 지원인력 목록에 없어 배정할 수 없습니다.`;
+  }
+}
+
+/** 판정 실패 → 화면 문구. 세부가 있는 실패(겹침 시각·한도 시간·인력 이름)는 그 값으로, 나머지는 서버 오류와 같은 문구다. */
+function failureMessage(failure: ScheduleWriteFailure, workerName: string): string {
+  switch (failure.code) {
+    case "schedule-overlap":
+    case "pair-support-capacity-exceeded":
+      return failure.details.message;
+    case "daily-limit-exceeded":
+      return dailyLimitMessage(failure.details);
+    case "annual-limit-exceeded":
+      return annualLimitMessage(failure.details);
+    case "invalid-assignment":
+      return invalidAssignmentMessage(failure.details.reason, workerName);
+    case "unassigned-client":
+      return "담당하지 않는 대상자의 일정을 수정할 수 없습니다.";
+    default:
+      return scheduleErrorMessage(failure.code, "저장할 수 없습니다.");
+  }
+}
+
+/** 판정 풀에 넣을 계획 근무 — 다음 항목의 겹침·한도 누계에 쓰는 필드만 채운다. */
+function plannedSchedule(entry: ScheduleWriteInput, pass: ScheduleWritePass, index: number): Schedule {
+  return {
+    ...entry,
+    id: entry.id ?? `planned-save-${index}`,
+    clientName: pass.client.name,
+    workerName: "",
+    hours: pass.work.effectiveHours,
+    createdBy: "",
+    updatedBy: "",
+    createdAt: "",
+    updatedAt: "",
+  };
+}
+
+/**
+ * 근무 한 건(과 근무 창이면 함께 표시할 짝)을 서버와 같은 순서·같은 함수로 판정한다.
+ * 통과하면 보낼 짝·경고 표시·경고 문구를, 막히면 서버와 같은 오류 코드와 화면 문구를 돌려준다.
+ */
+export function validateScheduleSave(input: ScheduleSaveInput): ScheduleSaveValidation {
+  const { item, previous, schedules, workers } = input;
+  const slot = { ...item, pairSupport: item.pairSupport === true };
+  const partners = input.flagPairPartners && item.pairSupport
+    ? findPairSupportPartners(slot, [...schedules]).filter((partner) => !partner.pairSupport)
+    : [];
+  const partnerSaves = partners.map((partner) => ({
+    id: partner.id,
+    data: { ...resavedScheduleWriteInput(partner), pairSupport: true },
+  }));
+  const items: ScheduleWriteInput[] = [...partnerSaves.map(({ id, data }) => ({ ...data, id })), item];
+  const mutatingIds = new Set(items.flatMap((entry) => (entry.id ? [entry.id] : [])));
+  const existingById = new Map<string, Pick<Schedule, "clientId">>(partners.map((partner) => [partner.id, partner]));
+  if (item.id && previous) existingById.set(item.id, previous);
+
+  const passes: ScheduleWritePass[] = [];
+  const annual = input.careCoachAnnualSchedules;
+  const result = checkScheduleWriteBatch(items, {
+    editor: input.editor,
+    clients: new Map(input.clients.map((client) => [client.id, client])),
+    workers: new Map(workers.map((worker) => [worker.id, worker])),
+    existingById,
+    schedules: [...schedules],
+    coachShiftSlots: [],
+    holidaySet: input.holidaySet,
+    // 읽은 풀은 시작일의 해 기준 한 벌이다 — 연말 야간의 이듬해 몫도 같은 풀로 본다(이듬해 1/1 이후 근무는 서버가 본다).
+    careCoachAnnualPool: (_year, clientId) => annual === null
+      ? null
+      : annual.filter((schedule) => schedule.clientId === clientId && !mutatingIds.has(schedule.id)),
+  }, (entry, pass, index) => {
+    passes[index] = pass;
+    return plannedSchedule(entry, pass, index);
+  });
+
+  if (!result.ok) {
+    const partner = partners[result.index];
+    if (partner) {
+      // 대상자 단위 실패(비활성·담당 아님)는 짝 때문이 아니다 — 그대로 말한다.
+      const message = failureMessage(result, partner.workerName);
+      return {
+        ok: false,
+        code: result.code,
+        message: result.code === "inactive-client" || result.code === "unassigned-client"
+          ? message
+          : `함께 지원하는 ${partner.workerName} 근무(${partner.startTime}~${partner.endTime})를 2인 동시 지원으로 표시하지 못했습니다. ${message}`,
+      };
+    }
+    // 표시를 풀려는데 표시된 짝과 여전히 겹치면, 무엇을 먼저 해야 하는지 알려 준다.
+    const unpairing = result.code === "schedule-overlap" && result.details.axis === "client"
+      && !item.pairSupport && previous?.pairSupport === true
+      && findPairSupportPartners(slot, [...schedules]).some((other) => other.pairSupport === true);
+    const workerName = workers.find((worker) => worker.id === item.workerId)?.name
+      ?? (previous?.workerId === item.workerId ? previous.workerName : undefined)
+      ?? "선택한 지원인력";
+    return { ok: false, code: result.code, message: unpairing ? UNPAIR_FIRST_MESSAGE : failureMessage(result, workerName) };
+  }
+
+  const mainPass = passes[items.length - 1];
+  const warnings = mainPass.dailyLimitExcess ? [dailyLimitMessage(mainPass.dailyLimitExcess)] : [];
+  return { ok: true, partners, partnerSaves, hasWarning: mainPass.hasWarning, warnings };
+}

@@ -180,9 +180,9 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
     filterServices, isWorkerOnly, canViewCenterWideTodos, colorBy,
   });
 
-  // 드래그(근무/할일/주거코치 이동·복사) — useCalendarDrag로 분리(동작 불변).
+  // 드래그(근무/할일/주거코치 이동·복사) — useCalendarDrag로 분리. 근무는 근무 창과 같은 판정을 쓴다.
   const { activeDrag, handleDragStart, handleDragEnd } = useCalendarDrag({
-    user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients,
+    user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, workers,
     editorApi: scenarioActive ? scenario.editorApi : undefined,
     scenarioActive,
   });

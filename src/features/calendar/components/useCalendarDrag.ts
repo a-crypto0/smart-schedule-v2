@@ -1,6 +1,6 @@
 // src/features/calendar/components/useCalendarDrag.ts
 // 달력 드래그(근무/할일/주거코치 이동·복사) 오케스트레이션을 UnifiedCalendar에서 분리한 훅.
-// 로직 무변 — 겹침·일일한도·연간한도 재검증 후 서버 쓰기 경로로 저장한다.
+// 근무는 근무 창과 같은 판정(`validateScheduleSave` — 서버 `checkScheduleWrite`를 화면 데이터로)을 통과한 뒤 서버 쓰기 경로로 저장한다.
 "use client";
 import { useCallback, useMemo, useState } from "react";
 import type { DragStartEvent, DragEndEvent } from "@dnd-kit/core";
@@ -8,14 +8,16 @@ import toast from "react-hot-toast";
 import { createLiveScheduleEditorApi, type ScheduleEditorApi } from "@/services/schedule.service";
 import { saveTodo } from "@/services/todo.service";
 import { saveHouseCoachShift } from "@/services/house-coach.service";
-import { checkWorkerOverlap, checkClientOverlap } from "@/domain/schedule/overlap";
-import { calcWork } from "@/domain/schedule/workCalculation";
-import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
-import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
+import {
+  needsCareCoachAnnualSchedules,
+  scheduleWriteEditorOf,
+  validateScheduleSave,
+  type ScheduleSaveInput,
+} from "@/domain/schedule/scheduleSaveValidation";
+import { newScheduleWriteInput, resavedScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
-import type { AppUser, Schedule, Todo, HouseCoachShift, Client } from "@/types";
-import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
+import type { AppUser, Schedule, Todo, HouseCoachShift, Client, Worker } from "@/types";
 
 type ActiveDrag =
   | { type: "schedule"; item: Schedule }
@@ -31,6 +33,8 @@ export function useCalendarDrag(params: {
   copyMode: boolean;
   holidaySet: Set<string>;
   clients: Client[];
+  /** 배정 판정(역할·활성·담당)용 인력 목록 — 근무 창과 같은 목록 */
+  workers: Worker[];
   // 시나리오 편집 시 스냅샷 기반 쓰기로 주입 교체(기본은 실제 서버 경로)
   editorApi?: ScheduleEditorApi;
   // 시나리오 모드에선 근무만 스냅샷으로 이동 — 할일/주거코치 드래그는 실제 데이터라 막는다
@@ -40,7 +44,7 @@ export function useCalendarDrag(params: {
   handleDragStart: (event: DragStartEvent) => void;
   handleDragEnd: (event: DragEndEvent) => Promise<void>;
 } {
-  const { user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, editorApi, scenarioActive } = params;
+  const { user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, workers, editorApi, scenarioActive } = params;
   // 검증 조회는 rules 읽기 범위와 같은 스코프를 걸어야 한다. api는 useCallback deps에 들어가므로
   // 반드시 memo로 참조를 고정한다(매 렌더 새 객체면 드래그 핸들러가 통째로 재생성된다).
   const validationScope = useValidationClientScope(user, clients);
@@ -70,99 +74,39 @@ export function useCalendarDrag(params: {
     try {
       if (drag.type === "schedule") {
         const item = drag.item as Schedule;
+        const editor = scheduleWriteEditorOf(user);
+        if (!editor) return;
+        // 2인 동시 지원 표시는 **이동**에서만 따라간다(같은 근무다). 복사는 새 근무라 표시를 빼고 만든다 —
+        // 예외는 건마다 사람이 근무 창에서 체크한다.
+        const write = copy ? newScheduleWriteInput(item, targetDate) : resavedScheduleWriteInput(item, targetDate);
         const validationSchedules = await api.fetchSchedulesForMutationScope({
           date: targetDate, clientId: item.clientId, workerIds: [item.workerId],
         });
-        const targetDateSlots = validationSchedules.map((s) => ({
-          date: s.date,
-          startTime: s.startTime,
-          endTime: s.endTime,
-          isOvernightEnd: s.isOvernightEnd ?? false,
-          workerId: s.workerId,
-          clientId: s.clientId,
-          service: s.service,
-          id: s.id,
-          pairSupport: s.pairSupport === true,
-        }));
-
-        // 2인 동시 지원 표시는 **이동**에서만 따라간다(같은 근무다). 복사는 새 근무라 표시를 빼고 만든다 —
-        // 예외는 건마다 사람이 근무 창에서 체크한다.
-        const keepPairSupport = !copy && item.pairSupport === true;
-        const newSlot = {
-          date: targetDate,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          isOvernightEnd: item.isOvernightEnd ?? false,
-          workerId: item.workerId,
-          clientId: item.clientId,
-          service: item.service,
-          id: copy ? undefined : id, // 이동 시 자기 자신 제외 (같은 날짜 복사본 방지)
-          pairSupport: keepPairSupport,
+        // 판정은 근무 창·서버와 같은 함수다(A5-052) — 이동은 자기 자신(수정 전 문서)을 빼고 본다.
+        const request: ScheduleSaveInput = {
+          item: copy ? write : { ...write, id },
+          ...(!copy && { previous: item }),
+          editor,
+          clients,
+          workers,
+          schedules: validationSchedules,
+          holidaySet,
+          careCoachAnnualSchedules: null,
+          flagPairPartners: false,
         };
-
-        const workerResult = checkWorkerOverlap(newSlot, targetDateSlots);
-        if (workerResult.hasOverlap) { toast.error(workerResult.message); return; }
-
-        const clientResult = checkClientOverlap(newSlot, targetDateSlots);
-        if (clientResult.hasOverlap) { toast.error(clientResult.message); return; }
-
-        const calc = calcWork({
-          date: targetDate,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          service: item.service,
-          isOvernightEnd: item.isOvernightEnd ?? false,
-        }, holidaySet);
-        const limitH = getDailyLimitHours(item.service);
-        if (limitH !== undefined) {
-          const todayHours = validationSchedules
-            .filter((schedule) =>
-              schedule.id !== (copy ? undefined : id) &&
-              matchesDailyLimitScope({ ...item, date: targetDate }, schedule)
-            )
-            .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-          if (todayHours + calc.effectiveHours > limitH) {
-            const msg = `일일 ${limitH}시간을 초과합니다.`;
-            if (isDailyLimitHard(item.service)) {
-              toast.error(msg);
-              return;
-            }
-            // 소프트 한도: 경고만 표시하고 저장은 진행 — hasWarning 플래그는 서버가 재산출한다.
-            toast(msg, { icon: "⚠️" });
-          }
+        let check = validateScheduleSave(request);
+        // 돌봄코치 연간 한도는 **복사만** 누계를 읽어 본다 — 복사는 새 근무라 누계가 늘고, 이동은 같은 근무를 옮길 뿐이라
+        // 같은 해 안에서는 누계가 그대로다(해를 넘기는 이동은 서버가 판정한다). 읽기는 다른 판정을 모두 통과했을 때만.
+        if (check.ok && copy && needsCareCoachAnnualSchedules(write)) {
+          const annual = await api.fetchCareCoachAnnualSchedules(Number(targetDate.slice(0, 4)), item.clientId);
+          check = validateScheduleSave({ ...request, careCoachAnnualSchedules: annual });
         }
-        // 돌봄코치 연간 한도는 **복사만** 검사한다 — 복사는 새 근무라 누계가 늘고, 이동은 같은 근무를 옮길 뿐이라
-        // 같은 해 안에서는 누계가 그대로다(해를 넘기는 이동은 서버가 판정한다). 판정은 근무 창·서버와 같은 정본이다.
-        if (copy && item.service === "돌봄코치") {
-          const client = clients.find((entry) => entry.id === item.clientId);
-          if (client) {
-            const annualLimit = careCoachAnnualLimitOf(client);
-            const annualSchedules = await api.fetchCareCoachAnnualSchedules(Number(targetDate.slice(0, 4)), item.clientId);
-            const overflow = findCareCoachAnnualOverflow(
-              { ...item, date: targetDate, hours: calc.effectiveHours },
-              annualSchedules,
-              annualLimit,
-            );
-            if (overflow) {
-              toast.error(`연간 한도 ${annualLimit}h를 초과합니다.`);
-              return;
-            }
-          }
-        }
+        if (!check.ok) { toast.error(check.message); return; }
+        // 소프트 일일 한도는 경고만 하고 저장한다 — hasWarning 표시는 서버가 다시 정한다.
+        for (const warning of check.warnings) toast(warning, { icon: "⚠️" });
 
         // 쓰기 계약(ScheduleWriteInput) 필드만 전송 — 시간·가산·작성자는 서버가 재산출한다.
-        const scheduleData = rest as Omit<Schedule, "id" | "createdAt" | "updatedAt">;
-        await api.saveSchedule({
-          date: targetDate,
-          clientId: scheduleData.clientId,
-          service: scheduleData.service,
-          workerId: scheduleData.workerId,
-          startTime: scheduleData.startTime,
-          endTime: scheduleData.endTime,
-          note: scheduleData.note,
-          ...(scheduleData.isOvernightEnd && { isOvernightEnd: true }),
-          ...(keepPairSupport && { pairSupport: true }),
-        }, copy ? undefined : id);
+        await api.saveSchedule(write, copy ? undefined : id);
         if (item.pairSupport) {
           // 날짜를 옮기면 짝과 떨어진다 — 짝 근무는 그대로 있으니 사람이 확인해야 한다.
           toast(
@@ -187,7 +131,7 @@ export function useCalendarDrag(params: {
       // 모달·실행취소 경로가 이미 쓰는 매핑을 공유한다.
       toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다."));
     }
-  }, [user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, api, scenarioActive]);
+  }, [user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, workers, api, scenarioActive]);
 
   return { activeDrag, handleDragStart, handleDragEnd };
 }

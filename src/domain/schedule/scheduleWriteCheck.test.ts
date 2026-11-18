@@ -144,7 +144,8 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
     ).ok).toBe(true);
     const long = saved({ startTime: "00:00", endTime: "10:00", clientId: "c2" });
     expect(checkScheduleWrite(input({ startTime: "13:00", endTime: "16:00" }), context({ others: [long] })))
-      .toMatchObject({ ok: true, hasWarning: true });
+      .toMatchObject({ ok: true, hasWarning: true, dailyLimitExcess: { limitHours: 12, usedHours: 10, addedHours: 3, hard: false } });
+    expect(checkScheduleWrite(input(), context())).toMatchObject({ ok: true, hasWarning: false, dailyLimitExcess: null });
   });
 
   it("돌봄코치 연간 한도 — 형식 오류, 해마다 귀속분으로 판정", () => {
@@ -166,6 +167,16 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
       client: client("c1", { 돌봄코치AnnualLimit: 4 }),
       careCoachAnnualPool: (year) => pools[year] ?? [],
     })).ok).toBe(true);
+  });
+
+  it("화면이 그 해 누계를 읽지 않았으면(풀 null) 넘침은 보지 않고 한도 값 형식만 본다 — 서버는 늘 풀을 준다", () => {
+    const careCoach = input({ service: "돌봄코치", startTime: "09:00", endTime: "13:00" });
+    expect(checkScheduleWrite(careCoach, context({
+      client: client("c1", { 돌봄코치AnnualLimit: 1 }), careCoachAnnualPool: () => null,
+    })).ok).toBe(true);
+    expect(checkScheduleWrite(careCoach, context({
+      client: client("c1", { 돌봄코치AnnualLimit: -1 }), careCoachAnnualPool: () => null,
+    }))).toMatchObject({ ok: false, code: "invalid-client-limit" });
   });
 
   it("돌봄코치가 아니면 연간 한도 형식을 보지 않는다", () => {

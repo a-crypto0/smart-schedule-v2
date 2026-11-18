@@ -6,7 +6,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScheduleEditorApi } from "@/services/schedule.service";
-import type { AppUser, Client, Schedule } from "@/types";
+import type { AppUser, Client, Schedule, Worker } from "@/types";
 
 const mocks = vi.hoisted(() => ({ notify: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -19,6 +19,7 @@ import { useCalendarDrag } from "./useCalendarDrag";
 
 const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"], isActive: true } as AppUser;
 const client: Client = { id: "c1", name: "대상자", assignedStaffIds: ["w1"], isActive: true, createdAt: "" };
+const workers: Worker[] = [{ id: "w1", name: "인력", role: "worker", isActive: true, createdAt: "" }];
 
 /** 돌봄코치 09:00~13:00(raw 4h → 휴게 30분 → 3.5h). */
 function careCoach(id: string, date: string, extra: Partial<Schedule> = {}): Schedule {
@@ -39,7 +40,7 @@ function setup(options: { copy: boolean; limit?: number; annual: Schedule[] }) {
   };
   const { result } = renderHook(() => useCalendarDrag({
     user: ADMIN, canWriteSelectedClient: true, canEditCoach: true, copyMode: options.copy,
-    holidaySet: new Set(), clients: [{ ...client, 돌봄코치AnnualLimit: options.limit }], editorApi: api,
+    holidaySet: new Set(), clients: [{ ...client, 돌봄코치AnnualLimit: options.limit }], workers, editorApi: api,
   }));
   return { api, drag: result.current.handleDragEnd };
 }
@@ -62,7 +63,8 @@ describe("useCalendarDrag — 돌봄코치 연간 한도 (B1-006)", () => {
 
     await act(() => drag(dragEvent(careCoach("s1", "2026-03-02"), "2026-03-03")));
 
-    expect(mocks.notify.error).toHaveBeenCalledWith("연간 한도 240h를 초과합니다.");
+    // 근무 창과 같은 문구다 — 예전 끌기는 "연간 한도 240h를 초과합니다."로 단위·남은 시간이 달랐다(A5-052).
+    expect(mocks.notify.error).toHaveBeenCalledWith("연간 한도 240시간을 초과합니다. (남은 시간 2.0시간)");
     expect(api.fetchCareCoachAnnualSchedules).toHaveBeenCalledWith(2026, "c1");
     expect(api.saveSchedule).not.toHaveBeenCalled();
   });

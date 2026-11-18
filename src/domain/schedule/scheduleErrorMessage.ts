@@ -15,6 +15,8 @@ const MESSAGES: Record<string, string> = {
   "invalid-pair-support": "2인 동시 지원은 활동지원·자부담·돌봄코치·일용근로에만 체크할 수 있습니다.",
   "daily-limit-exceeded": "해당 날짜의 서비스 일일 한도를 초과해 저장이 거부됐습니다.",
   "annual-limit-exceeded": "돌봄코치 연간 한도를 초과해 저장이 거부됐습니다.",
+  // 대상자 문서의 연간 한도 값이 숫자가 아니다 — `invalid-` 묶음(시간·날짜 확인)으로 번역되면 고칠 곳을 못 찾는다.
+  "invalid-client-limit": "대상자의 돌봄코치 연간 한도 값이 올바르지 않습니다. 관리 › 대상자에서 고쳐 주세요.",
   "inactive-client": "비활성화된 대상자입니다. 대상자 목록을 새로고침해 주세요.",
   "invalid-assignment": "선택한 지원인력에게 배정할 수 없습니다(비활성 계정이거나 지원인력 역할이 없음).",
   "invalid-coach": "선택한 주거코치에게 배정할 수 없습니다(비활성 계정이거나 코치 역할이 없음).",

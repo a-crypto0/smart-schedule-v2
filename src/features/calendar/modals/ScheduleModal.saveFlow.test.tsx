@@ -333,3 +333,52 @@ describe("근무 창 저장 — 2인 동시 지원", () => {
     expect(api.saveSchedule).not.toHaveBeenCalled();
   });
 });
+
+// ── 판정을 서버와 같은 함수(validateScheduleSave)로 바꾼 뒤 달라진 것 — 옮기기 전 코드에서는 실패한다 ──
+describe("근무 창 저장 — 서버와 같은 판정 (A5-052 · A5-020)", () => {
+  // 인력 3이 담당에서 빠진 대상자 2(남은 근무는 그대로 있다).
+  const c2WithoutW3: Client = { ...c2, assignedStaffIds: ["w1", "w2"] };
+
+  it("겹침과 연간 한도가 함께 걸리면 서버처럼 겹침을 먼저 말한다 — 예전에는 연간 한도를 먼저 봤다", async () => {
+    const editing = shift("e1", { service: "돌봄코치", startTime: "09:00", endTime: "13:00", hours: 3.5 });
+    const elsewhere = shift("x1", { clientId: "c2", clientName: "대상자 2", startTime: "10:00", endTime: "13:00" });
+    const used = shift("used", { service: "돌봄코치", date: "2026-03-02", hours: 238 });
+    const { api } = setup({ state: edit(editing), validation: [editing, elsewhere], annual: [used] });
+
+    await clickSave();
+
+    expect(await formError()).toBe("지원인력이 10:00~13:00에 이미 배정되어 있습니다.");
+    // 다른 판정에서 막혔으니 연간 누계도 읽지 않는다.
+    expect(api.fetchCareCoachAnnualSchedules).not.toHaveBeenCalled();
+  });
+
+  it("함께 표시할 짝의 인력을 배정할 수 없으면 보내기 전에 어느 근무 때문인지 말한다 — 예전에는 묶음째 서버에서 거부됐다", async () => {
+    const partner = shift("p1", { clientId: "c2", clientName: "대상자 2", workerId: "w3", workerName: "인력 3" });
+    const { api } = setup({
+      state: { isOpen: true, mode: "create", date: DATE, data: null, presetClientId: "c2" },
+      validation: [partner],
+      clients: [c1, c2WithoutW3],
+    });
+    fireEvent.change(screen.getByLabelText("지원인력"), { target: { value: "w1" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "2인 동시 지원 (예외)" }));
+
+    await clickSave();
+
+    expect(await formError()).toBe(
+      "함께 지원하는 인력 3 근무(09:00~12:00)를 2인 동시 지원으로 표시하지 못했습니다. "
+      + "인력 3 님은 이 대상자의 담당 지원인력이 아닙니다. 관리 › 대상자에서 담당을 확인해 주세요.",
+    );
+    expect(api.saveSchedules).not.toHaveBeenCalled();
+    expect(api.saveSchedule).not.toHaveBeenCalled();
+  });
+
+  it("고친 근무의 인력이 담당에서 빠졌으면 보내기 전에 이유를 말한다 — 예전에는 서버 거부 문구('비활성 계정이거나…')였다", async () => {
+    const editing = shift("e1", { clientId: "c2", clientName: "대상자 2", workerId: "w3", workerName: "인력 3" });
+    const { api } = setup({ state: edit(editing), validation: [editing], clients: [c1, c2WithoutW3] });
+
+    await clickSave();
+
+    expect(await formError()).toBe("인력 3 님은 이 대상자의 담당 지원인력이 아닙니다. 관리 › 대상자에서 담당을 확인해 주세요.");
+    expect(api.saveSchedule).not.toHaveBeenCalled();
+  });
+});

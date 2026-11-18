@@ -1,0 +1,189 @@
+// src/features/calendar/modals/useScheduleSave.ts
+// 근무 창의 저장 — 검증 조회 → 판정(`validateScheduleSave`, 서버와 같은 함수) → 보내기(2인 지원 짝 먼저) → 실행 취소·토스트.
+// 근무 창 컴포넌트 안에 있던 190줄 흐름을 옮겼다(A5-052). 판정은 순수 함수라 끌기(`useCalendarDrag`)도 같은 것을 쓴다.
+"use client";
+import { useState } from "react";
+import toast from "react-hot-toast";
+import { getSeniorSessionLimit } from "@/domain/client/clientLimits";
+import { hasScheduleFieldErrors, validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
+import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import {
+  needsCareCoachAnnualSchedules,
+  scheduleWriteEditorOf,
+  validateScheduleSave,
+  type ScheduleSaveInput,
+} from "@/domain/schedule/scheduleSaveValidation";
+import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
+import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import type { WorkCalcResult } from "@/domain/schedule/workCalculation";
+import type { ScheduleEditorApi, ScheduleEditorSaveInput } from "@/services/schedule.service";
+import { describeOperationError } from "@/utils/operationError";
+import type { AppUser, Client, Schedule, ScheduleModalState, ScheduleWriteInput, Worker } from "@/types";
+import type { ScheduleFormErrors, ScheduleFormState } from "@/features/calendar/modals/ScheduleForm";
+
+interface Params {
+  user: AppUser | null;
+  api: ScheduleEditorApi;
+  state: ScheduleModalState;
+  form: ScheduleFormState;
+  /** 허용 서비스일 때만 켜진 2인 동시 지원 체크 */
+  pairSupport: boolean;
+  /** 미리보기 계산(가산 일 4h 캡 반영) — 시나리오 편집기가 쓰는 값이라 그대로 싣는다(서버는 다시 계산한다) */
+  calcResult: WorkCalcResult | null;
+  clients: Client[];
+  workers: Worker[];
+  holidays: Set<string>;
+  /** 달력이 받아 둔 이번 달 근무 — 시니어 회차 경고용 */
+  allMonthSchedules: Schedule[];
+  setErrors: (errors: ScheduleFormErrors) => void;
+  onClose: () => void;
+  onEdited?: (before: Schedule) => void;
+}
+
+/** 시니어 월-금 회차 한도(소프트) — 이번 달 근무로 센다. 수정 중인 근무는 빼고 센다(A2-004: 편집한 회차 한도로). */
+function seniorSessionWarning(item: ScheduleWriteInput, client: Client | undefined, monthSchedules: Schedule[]): string | null {
+  if (item.service !== "시니어" || !client) return null;
+  const year = Number(item.date.slice(0, 4));
+  const month = Number(item.date.slice(5, 7));
+  const current = getSeniorSessionCount(item.clientId, year, month, monthSchedules.filter((s) => s.id !== item.id));
+  const limit = getSeniorSessionLimit(client);
+  return current >= limit ? `시니어 월-금 회차 한도(${limit}회) 도달했습니다. 필요시 조정 가능합니다.` : null;
+}
+
+export function useScheduleSave(params: Params) {
+  const [isSaving, setIsSaving] = useState(false);
+
+  const runSaveFlow = async () => {
+    const { user, api, state, form, pairSupport, calcResult, clients, workers, setErrors } = params;
+    if (!user) {
+      setErrors({ form: "로그인이 필요합니다." });
+      return;
+    }
+    // 권한: 운영 편집 권한(admin/staff)이 없으면 불가 — 서버와 같은 정규화(admin이 staff보다 우선).
+    const editor = scheduleWriteEditorOf(user);
+    if (!editor) {
+      setErrors({ form: "권한이 없습니다." });
+      return;
+    }
+    // 입력 검증은 한 번에 모두 표시 — 하나 고치면 또 다른 오류가 나오는 반복을 막는다
+    const inputErrors = validateScheduleForm(form);
+    if (hasScheduleFieldErrors(inputErrors)) {
+      setErrors(inputErrors);
+      return;
+    }
+    if (!calcResult) return;
+
+    const editingId = state.data?.id;
+    const fields: Omit<ScheduleWriteInput, "id"> = {
+      date: form.date,
+      clientId: form.clientId,
+      service: form.service,
+      workerId: form.workerId,
+      startTime: form.startTime,
+      endTime: form.endTime,
+      note: form.note,
+      ...(form.isOvernightEnd && { isOvernightEnd: true }),
+      ...(pairSupport && { pairSupport: true }),
+    };
+    const item: ScheduleWriteInput = { ...fields, ...(editingId && { id: editingId }) };
+    let schedules: Schedule[];
+    try {
+      // 검증에 필요한 축만 — 이 대상자와 이 근무자의 그 날 근무.
+      schedules = await api.fetchSchedulesForMutationScope({
+        date: form.date, clientId: form.clientId, workerIds: [form.workerId],
+      });
+    } catch (error) {
+      const detail = describeOperationError("fetchSchedulesForMutationScope", error);
+      setErrors({ form: `중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.${detail}` });
+      return;
+    }
+
+    const request: ScheduleSaveInput = {
+      item,
+      ...(state.data && { previous: state.data }),
+      editor,
+      clients,
+      workers,
+      schedules,
+      holidaySet: params.holidays,
+      careCoachAnnualSchedules: null,
+      flagPairPartners: true,
+    };
+    let check = validateScheduleSave(request);
+    // 돌봄코치 연간 한도(하드) — 다른 판정을 모두 통과했을 때만 그 해 누계를 읽는다(읽기는 저장할 때 한 번).
+    // 연간 조회는 시작일의 해 기준(전년 12/31부터)이라 이듬해 몫은 서버가 최종 판정한다.
+    if (check.ok && needsCareCoachAnnualSchedules(item)) {
+      try {
+        const annual = await api.fetchCareCoachAnnualSchedules(Number(form.date.slice(0, 4)), form.clientId);
+        check = validateScheduleSave({ ...request, careCoachAnnualSchedules: annual });
+      } catch (error) {
+        const detail = describeOperationError("fetchCareCoachAnnualSchedules", error);
+        setErrors({ form: `연간 한도 확인에 필요한 근무를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.${detail}` });
+        return;
+      }
+    }
+    if (!check.ok) {
+      setErrors({ form: check.message });
+      return;
+    }
+    // 판정을 통과했으니 대상자·근무자(공백이 아니면)는 목록에 있다.
+    const client = clients.find((entry) => entry.id === form.clientId);
+    // 시니어 회차·소프트 일일 한도는 막지 않고 알린다.
+    const seniorWarning = seniorSessionWarning(item, client, params.allMonthSchedules);
+    for (const warning of [...(seniorWarning ? [seniorWarning] : []), ...check.warnings]) toast(warning, { icon: "⚠️" });
+
+    setErrors({});
+    try {
+      const workerName = isVacantWorkerId(form.workerId)
+        ? VACANT_WORKER_NAME
+        : workers.find((worker) => worker.id === form.workerId)?.name ?? "";
+      const scheduleData: ScheduleEditorSaveInput = {
+        ...fields,
+        clientName: client?.name ?? "",
+        workerName,
+        hours: calcResult.effectiveHours,
+        ...(calcResult.bonusHours > 0 && { bonusHours: calcResult.bonusHours }),
+        ...(check.hasWarning && { hasWarning: true }),
+        createdBy: user.uid,
+        updatedBy: user.uid,
+      };
+      if (check.partnerSaves.length > 0) {
+        // 짝의 표시 추가를 **먼저** 보낸다 — 서버는 항목을 순서대로 검사한다. 한 요청(한 트랜잭션)이라
+        // 거부되면 짝의 표시도 남지 않는다.
+        await api.saveSchedules([...check.partnerSaves, { data: scheduleData, id: editingId }]);
+      } else {
+        await api.saveSchedule(scheduleData, editingId);
+      }
+
+      // 수정이면 편집 직전 스냅샷을 부모에 넘겨 실행취소 스택에 쌓는다(추가·삭제는 제외)
+      if (state.mode === "edit" && state.data) params.onEdited?.(state.data);
+      if (pairSupport) {
+        const together = check.partners.map((partner) => partner.workerName).join(", ");
+        toast(`2인 동시 지원으로 저장됐습니다.${together ? ` (${together} 근무도 함께 표시)` : ""}`, { icon: "⚠️" });
+      } else {
+        toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
+      }
+      params.onClose();
+    } catch (error) {
+      // 모달 안에 고정 표시 — 토스트가 사라져도 실패 사유를 다시 읽을 수 있다
+      setErrors({ form: scheduleErrorMessage(error, "저장 중 오류가 발생했습니다.") });
+    }
+  };
+
+  /**
+   * 저장·삭제를 잠그고 돌린다. 중복 검사·연간 한도 조회로 서버 왕복이 시작되기 "전에" 잠근다 — 저장 직전에야
+   * 잠그면 느린 회선에서 두 번 누른 요청이 모두 사전 검증을 통과해 같은 근무가 2건 생길 수 있었다.
+   * finally로 감싸 조회 실패(rejection)에도 단추가 잠긴 채 남지 않게 한다.
+   */
+  const runLocked = async (task: () => Promise<void>) => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      await task();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return { isSaving, save: () => runLocked(runSaveFlow), runLocked };
+}

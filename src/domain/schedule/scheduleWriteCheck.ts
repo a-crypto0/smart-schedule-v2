@@ -2,8 +2,10 @@
 // 근무 저장 판정의 정본 — 근무 한 건을 저장해도 되는지, 된다면 그 근무의 계산값(시간·가산·일일 한도 경고).
 //
 // 서버 저장(`/api/schedules` POST)이 첫 소비처다(3-2 · B1 3-A). 라우트에 인라인으로 있던 항목 판정을 그대로 옮겼다 —
-// 오류 코드와 순서가 같다(`server/routes/schedules.saveRules.test.ts`가 실제 라우트로 고정한다). 근무 창·끌기·지난달 복사·
-// 일괄 계획이 같은 함수를 쓰게 하는 것이 다음 단계다 — 화면이 판정을 따로 쓰면 결과와 문구가 서버와 갈라진다(A5-052).
+// 오류 코드와 순서가 같다(`server/routes/schedules.saveRules.test.ts`가 실제 라우트로 고정한다). 근무 창·끌기는
+// `scheduleSaveValidation.ts`(`validateScheduleSave`)로 같은 함수를 화면이 가진 데이터로 돌린다 — 화면이 판정을 따로 쓰면
+// 결과와 문구가 서버와 갈라진다(A5-052). 일괄 경로(지난달 복사·CSV·패턴)는 겹침·일일 한도를 같은 부품
+// (`checkWorkerOverlap`·`checkClientOverlap`·`findDailyLimitExcess`)으로 본다.
 //
 // 판정 순서(앞의 것이 먼저 걸린다):
 //  1. 대상자 — 활성이어야 한다(문서가 없어도) → `inactive-client`
@@ -22,7 +24,7 @@ import {
   resolveCareCoachAnnualLimit,
   scheduleAttributedYears,
 } from "@/domain/schedule/careCoachLimit";
-import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
+import { findDailyLimitExcess, type DailyLimitExcess } from "@/domain/schedule/dailyLimit";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { calcWork, type WorkCalcResult } from "@/domain/schedule/workCalculation";
@@ -60,8 +62,11 @@ export interface ScheduleWriteCheckContext {
   /** 같은 사람의 주거코치 실제 근무(겸직) — 인력 축 겹침에만 쓴다 */
   coachShiftSlots: readonly TimeSlot[];
   holidaySet: Set<string>;
-  /** 그 해(`YYYY`) 이 대상자의 돌봄코치 연간 누계 풀 — 이 요청이 고치는 근무는 뺀 것 */
-  careCoachAnnualPool(year: string): readonly ScheduleWriteNeighbor[];
+  /**
+   * 그 해(`YYYY`) 이 대상자의 돌봄코치 연간 누계 풀 — 이 요청이 고치는 근무는 뺀 것.
+   * null = 화면이 그 해 누계를 읽지 않았다 — 한도 값 형식만 보고 넘침은 서버가 판정한다(끌기 이동). 서버는 늘 배열을 준다.
+   */
+  careCoachAnnualPool(year: string): readonly ScheduleWriteNeighbor[] | null;
 }
 
 type Failure<Code extends string, Details> = { ok: false; code: Code; details: Details };
@@ -85,6 +90,8 @@ export interface ScheduleWritePass {
   work: WorkCalcResult;
   /** 소프트 일일 한도를 넘었다 — 저장은 하고 근무에 표시만 한다 */
   hasWarning: boolean;
+  /** 넘은 소프트 일일 한도의 세부(화면 경고 문구용) — 넘지 않았으면 null */
+  dailyLimitExcess: DailyLimitExcess | null;
 }
 
 function fail<F extends ScheduleWriteFailure>(code: F["code"], details: F["details"]): F {
@@ -175,6 +182,7 @@ export function checkScheduleWrite(
     return fail("daily-limit-exceeded", { limitHours, usedHours, addedHours });
   }
   const hasWarning = dailyLimitExcess !== null;
+  // (하드면 위에서 막혔으니 여기 남은 넘침은 소프트다.)
   if (item.service === "돌봄코치") {
     // 숫자가 아니거나 음수인 한도는 건너뛰지 않고 거부한다.
     const annualLimit = resolveCareCoachAnnualLimit(client);
@@ -190,11 +198,13 @@ export function checkScheduleWrite(
     };
     // 해마다 그 해의 풀로 판정한다(근무 창·끌기 복사·지난달 복사도 같은 식 — careCoachLimit).
     for (const year of scheduleAttributedYears(candidate)) {
-      const overflow = careCoachAnnualOverflowInYear(candidate, year, context.careCoachAnnualPool(year), annualLimit);
+      const pool = context.careCoachAnnualPool(year);
+      if (pool === null) continue;
+      const overflow = careCoachAnnualOverflowInYear(candidate, year, pool, annualLimit);
       if (overflow) return fail("annual-limit-exceeded", { ...overflow, limitHours: annualLimit });
     }
   }
-  return { ok: true, client, work, hasWarning };
+  return { ok: true, client, work, hasWarning, dailyLimitExcess };
 }
 
 export interface ScheduleWriteBatchContext {
@@ -209,8 +219,8 @@ export interface ScheduleWriteBatchContext {
   schedules: readonly Schedule[];
   coachShiftSlots: readonly TimeSlot[];
   holidaySet: Set<string>;
-  /** 그 해·대상자의 저장된 돌봄코치 연간 풀 — 이 요청이 고치는 근무는 **모두** 뺀 것(요청 순서와 무관) */
-  careCoachAnnualPool(year: string, clientId: string): readonly Schedule[];
+  /** 그 해·대상자의 저장된 돌봄코치 연간 풀 — 이 요청이 고치는 근무는 **모두** 뺀 것(요청 순서와 무관). null = 읽지 않았다 */
+  careCoachAnnualPool(year: string, clientId: string): readonly Schedule[] | null;
 }
 
 export type ScheduleWriteBatchResult =
@@ -245,10 +255,10 @@ export function checkScheduleWriteBatch(
       others: planned,
       coachShiftSlots: context.coachShiftSlots,
       holidaySet: context.holidaySet,
-      careCoachAnnualPool: (year) => [
-        ...context.careCoachAnnualPool(year, item.clientId),
-        ...(annualAdded.get(annualKey(year, item.clientId)) ?? []),
-      ],
+      careCoachAnnualPool: (year) => {
+        const stored = context.careCoachAnnualPool(year, item.clientId);
+        return stored === null ? null : [...stored, ...(annualAdded.get(annualKey(year, item.clientId)) ?? [])];
+      },
     });
     if (!check.ok) return { ...check, index };
 
