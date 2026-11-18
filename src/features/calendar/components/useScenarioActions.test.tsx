@@ -25,6 +25,7 @@ vi.mock("react-hot-toast", () => ({
 }));
 
 import { useScenarioActions } from "@/features/calendar/components/useScenarioActions";
+import { VACANT_WORKER_ID } from "@/domain/schedule/vacantWorker";
 
 type Actions = ReturnType<typeof useScenarioActions>;
 type ScenarioEditor = Parameters<typeof useScenarioActions>[0]["scenario"];
@@ -234,11 +235,32 @@ describe("useScenarioActions — 배정할 수 없는 인력의 근무는 반영
     expect(captured.current!.promoteScope.promoteBlockedReason).toBeNull();
   });
 
-  it("지원인력 목록을 아직 못 받았으면 목록에 없다고 하지 않고 기다리라고 한다", () => {
-    const snapshot = [{ ...row("snap-1", "2026-08-03"), startTime: "13:00", endTime: "16:00" }] as ScenarioSchedule[];
+  it("지원인력 목록을 아직 못 받았으면 목록에 없다고 하지 않고 기다리라고 한다 — 확인 창에 인력별 목록도 넘기지 않는다", async () => {
+    // 목록이 비어 있으면 판정상 모든 인력이 '목록에 없음'이다. 막기는 하되(불러오는 중) 확인 창이 '사용 중지됐거나 목록에 없음'을
+    // 늘어놓지 않게 한다 — staff는 인력 요약이 조각이면 다시 만들 때까지(1시간 5회) 목록이 비어 있을 수 있다.
+    const snapshot = [
+      { ...row("snap-1", "2026-08-03"), startTime: "13:00", endTime: "16:00" },
+      { ...row("snap-2", "2026-08-04"), workerId: "w3", workerName: "인력 3" },
+    ] as ScenarioSchedule[];
     const captured = renderActions(withSnapshot(snapshot), "2026-08-", [row("live-aug", "2026-08-03")], { clients: [c1], workers: [] });
 
+    expect(captured.current!.promoteScope.assignmentIssues).toEqual([]);
     expect(captured.current!.promoteScope.promoteBlockedReason).toBe("지원인력 목록을 불러오는 중입니다. 잠시 후 다시 시도해주세요.");
+
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+
+    expect(mocks.deleteSchedulesBatch).not.toHaveBeenCalled();
+    expect(mocks.saveSchedulesBatch).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith("지원인력 목록을 불러오는 중입니다. 잠시 후 다시 시도해주세요.");
+  });
+
+  it("지원인력 목록이 비어 있어도 새로 쓸 근무가 공백(미배정)뿐이면 기다리게 하지 않는다", () => {
+    // 공백은 인력 판정을 하지 않으므로(서버도 같다) 목록을 기다릴 이유가 없다 — 막는 조건은 이 수정 전과 같다.
+    const snapshot = [{ ...row("snap-1", "2026-08-03"), startTime: "13:00", endTime: "16:00", workerId: VACANT_WORKER_ID, workerName: "" }] as ScenarioSchedule[];
+    const captured = renderActions(withSnapshot(snapshot), "2026-08-", [row("live-aug", "2026-08-03")], { clients: [c1], workers: [] });
+
+    expect(captured.current!.promoteScope.assignmentIssues).toEqual([]);
+    expect(captured.current!.promoteScope.promoteBlockedReason).toBeNull();
   });
 
   it("담당 인력뿐이면 막지 않고 그대로 반영한다", async () => {

@@ -18,7 +18,7 @@ import {
 } from "@/domain/scenario/scenarioPromote";
 import { restoreMissingOriginals } from "@/features/calendar/components/scenarioPromotionRecovery";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
-import type { AppUser, Client, Schedule, Worker } from "@/types";
+import type { AppUser, Client, ScenarioSchedule, Schedule, Worker } from "@/types";
 import type { useScenarioEditor } from "@/features/calendar/components/useScenarioEditor";
 
 type ScenarioEditor = ReturnType<typeof useScenarioEditor>;
@@ -73,6 +73,21 @@ function promoteBlockedReasonOf(state: {
     return `시나리오를 만든 뒤 추가·수정된 실제 근무 ${state.unconfirmedDeletionCount}건이 삭제 대상입니다. 목록을 확인하고 체크하면 시나리오대로 반영합니다.`;
   }
   return null;
+}
+
+/**
+ * 반영 확인의 배정 판정 — `assignmentIssues`는 확인 창이 인력별로 보여 줄 목록, `blockingCount`는 반영을 막는 건수.
+ * ⚠️ 인력 목록을 아직 못 받았으면 판정상 모든 인력이 '목록에 없음'이 된다. 그때도 막는 건수는 그대로 세되(불러오는 중으로 막는다)
+ *    확인 창에 인력별 목록은 넘기지 않는다 — staff는 인력 요약이 조각이면 다시 만들 때까지(1시간 5회) 목록이 비어 있을 수 있다.
+ */
+function promoteAssignmentCheck(added: readonly ScenarioSchedule[], clients: readonly Client[], workers: readonly Worker[]) {
+  const workersLoaded = workers.length > 0;
+  const found = findPromoteAssignmentIssues(added, clients, workers);
+  return {
+    workersLoaded,
+    assignmentIssues: workersLoaded ? found : [],
+    blockingCount: found.reduce((sum, issue) => sum + issue.count, 0),
+  };
 }
 
 export function useScenarioActions({
@@ -137,15 +152,15 @@ export function useScenarioActions({
     const otherMonth = activeYear !== null && activeMonth !== null && `${activeYear}-${pad2(activeMonth)}-` !== monthPrefix
       ? { year: activeYear, month: activeMonth } : null;
     // 반영이 새로 쓸 근무 가운데 서버가 배정 불가로 막을 것 — 확인 창이 인력별로 보여 준다(메모리의 목록만 본다, 읽기 0).
-    const assignmentIssues = findPromoteAssignmentIssues(diff.added, clients, workers);
+    const { assignmentIssues, blockingCount, workersLoaded } = promoteAssignmentCheck(diff.added, clients, workers);
     const promoteBlockedReason = promoteBlockedReasonOf({
       interrupted: promotionInterrupted,
       otherMonth,
       snapshotOutsideMonth: scenario.workingSnapshot.length > 0 && snapMonth.length === 0,
       schedulesLoaded,
       missingClients: [...clientIds].some((id) => !selectedClientIds.includes(id)),
-      assignmentIssueCount: assignmentIssues.reduce((sum, issue) => sum + issue.count, 0),
-      workersLoaded: workers.length > 0,
+      assignmentIssueCount: blockingCount,
+      workersLoaded,
       unconfirmedDeletionCount: deletionsConfirmed ? null : unconfirmedDeletions.length,
     });
     const deletionReview = {
