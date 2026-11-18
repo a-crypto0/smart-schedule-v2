@@ -19,7 +19,32 @@ export const routeFake = {
   /** `assertScheduleTransactionWrites`에 넘어간 값 — 테스트가 그 함수를 감싸 채운다. */
   writeCounts: [] as number[],
   autoId: 0,
+  /**
+   * 트랜잭션 안의 과금 읽기 수(Firestore 규칙 — `getAll`은 문서마다 1(없는 문서도), 쿼리는 돌려준 문서 수, 0건이면 1).
+   * 일괄 저장 계측(`bulkSaveReads.test.ts`)이 청크마다 센다. 지문(`digestReads`)에는 들어가지 않는다.
+   */
+  billedReads: 0,
+  /**
+   * 켜면 커밋된 근무(`schedules/*`) 쓰기를 `docs`에 반영한다 — 여러 요청(청크)을 잇따라 보내는 계측이 앞 청크가 저장한 근무를
+   * 다음 청크에서 읽게. 지문 테스트는 요청마다 세계를 새로 심으므로 끈 채로 둔다(`seedWorld`가 끈다).
+   */
+  applyCommits: false,
 };
+
+/** 커밋된 근무 쓰기를 문서에 반영한다 — `FieldValue.delete()`는 키를 지운다(게이트·감사·락은 저장 경로가 다시 읽지 않아 두지 않는다). */
+function applyScheduleWrites(writes: Write[]) {
+  for (const write of writes) {
+    if (!write.path.startsWith("schedules/")) continue;
+    if (write.kind === "delete") { routeFake.docs.delete(write.path); continue; }
+    const base = write.kind === "update" || write.merge ? { ...(routeFake.docs.get(write.path) ?? {}) } : {};
+    for (const [key, value] of Object.entries(write.data ?? {})) {
+      const method = (value as { methodName?: unknown } | null)?.methodName;
+      if (typeof method === "string" && method.endsWith("delete")) delete base[key];
+      else base[key] = value;
+    }
+    routeFake.docs.set(write.path, base);
+  }
+}
 
 function matches(data: Record<string, unknown>, [field, op, value]: Where): boolean {
   const actual = data[field];
@@ -57,6 +82,7 @@ export function fakeAdminModule() {
         const transaction = {
           getAll: async (...refs: Ref[]) => {
             routeFake.reads.push({ getAll: refs.map((ref) => ref.path) });
+            routeFake.billedReads += refs.length;
             return refs.map((ref) => {
               const data = routeFake.docs.get(ref.path);
               return { id: ref.id, exists: data !== undefined, data: () => data };
@@ -64,12 +90,12 @@ export function fakeAdminModule() {
           },
           get: async (query: Query) => {
             routeFake.reads.push({ get: query.collection, where: query.wheres });
-            return {
-              docs: [...routeFake.docs.entries()]
-                .filter(([path]) => path.startsWith(`${query.collection}/`))
-                .filter(([, data]) => query.wheres.every((w) => matches(data, w)))
-                .map(([path, data]) => ({ id: path.slice(query.collection.length + 1), data: () => data })),
-            };
+            const docs = [...routeFake.docs.entries()]
+              .filter(([path]) => path.startsWith(`${query.collection}/`))
+              .filter(([, data]) => query.wheres.every((w) => matches(data, w)))
+              .map(([path, data]) => ({ id: path.slice(query.collection.length + 1), data: () => data }));
+            routeFake.billedReads += Math.max(1, docs.length);
+            return { docs };
           },
           set: (ref: Ref, data: Record<string, unknown>, options?: { merge?: boolean }) => {
             staged.push({ kind: "set", path: ref.path, data, ...(options?.merge && { merge: true }) });
@@ -80,6 +106,7 @@ export function fakeAdminModule() {
         const result = await fn(transaction);
         // 함수가 던지면 여기까지 오지 않는다 — 스테이징한 쓰기는 버려진다(원자성).
         routeFake.committed.push(...staged);
+        if (routeFake.applyCommits) applyScheduleWrites(staged);
         return result;
       },
     }),
@@ -113,6 +140,8 @@ export function seedWorld() {
   routeFake.reads.length = 0;
   routeFake.writeCounts.length = 0;
   routeFake.autoId = 0;
+  routeFake.billedReads = 0;
+  routeFake.applyCommits = false;
   seedClient("c1", { assignedStaffIds: ["w1", "w2", "w3", "w4", "w5", "w6", "staff-1"], splitBonusAtMidnight: true, 돌봄코치AnnualLimit: 10 });
   seedClient("c2", { assignedStaffIds: ["w1", "w2", "w3", "w6", "staff-1"] });
   seedClient("c3", { assignedStaffIds: ["w1", "w2", "w3"], 돌봄코치AnnualLimit: 3 });
