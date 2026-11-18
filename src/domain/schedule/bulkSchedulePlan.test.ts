@@ -311,3 +311,76 @@ describe("buildBulkEditPlan", () => {
     expect(plan.items.map((item) => item.id)).toEqual(["b", "a"]);
   });
 });
+
+// 3-2 판정 공유(A2-007) 전에 고정한 일괄 수정 동작 — 판정을 서버 함수(checkScheduleWrite)로 옮겨도 그대로여야 한다.
+describe("buildBulkEditPlan — 판정 고정(옮기기 전)", () => {
+  it("시간을 늘려 활동지원 12시간을 넘으면 저장은 하되 경고로 알린다", () => {
+    const target = schedule({ id: "s1", startTime: "09:00", endTime: "12:00", hours: 3 });
+    const morning = schedule({ id: "s0", clientId: "client-2", startTime: "00:00", endTime: "08:00", hours: 8 });
+    const plan = buildBulkEditPlan({
+      targets: [target],
+      changes: { startTime: "09:00", endTime: "15:00", isOvernightEnd: false },
+      existingSchedules: [morning, target],
+      holidaySet,
+    });
+
+    expect(plan.items.map((item) => item.id)).toEqual(["s1"]);
+    expect(plan.softLimitHits).toEqual([{ date: "2026-06-01", service: "활동지원", limitHours: 12, totalHours: 14 }]);
+  });
+
+  it("지원인력을 그 시간에 다른 대상자 근무가 있는 사람으로 바꾸면 겹침으로 건너뛴다", () => {
+    const target = schedule({ id: "s1" });
+    const busy = schedule({ id: "busy", clientId: "client-2", workerId: "worker-2", startTime: "10:00", endTime: "11:00", hours: 1 });
+    const plan = buildBulkEditPlan({
+      targets: [target],
+      changes: { workerId: "worker-2", workerName: "다른 인력" },
+      existingSchedules: [target, busy],
+      holidaySet,
+    });
+
+    expect(plan.items).toEqual([]);
+    expect(plan.skipped).toEqual([{ date: "2026-06-01", reason: "conflict" }]);
+  });
+
+  it("시니어 시간을 늘려 같은 근무자의 하루 3시간을 넘으면 한도로 건너뛴다", () => {
+    const target = schedule({ id: "s1", service: "시니어", startTime: "13:00", endTime: "14:00", hours: 1 });
+    const other = schedule({ id: "s0", clientId: "client-2", service: "시니어", startTime: "09:00", endTime: "11:00", hours: 2 });
+    const plan = buildBulkEditPlan({
+      targets: [target],
+      changes: { startTime: "13:00", endTime: "15:00", isOvernightEnd: false },
+      existingSchedules: [other, target],
+      holidaySet,
+    });
+
+    expect(plan.items).toEqual([]);
+    expect(plan.skipped).toEqual([{ date: "2026-06-01", reason: "dailyLimit" }]);
+  });
+
+  it("서로 다른 대상자의 같은 시간 근무를 함께 공백으로 바꾼다 — 공백끼리는 인력 겹침이 아니다", () => {
+    const first = schedule({ id: "s1" });
+    const second = schedule({ id: "s2", clientId: "client-2", workerId: "worker-2" });
+    const plan = buildBulkEditPlan({
+      targets: [first, second],
+      changes: { workerId: "vacant", workerName: "공백" },
+      existingSchedules: [first, second],
+      holidaySet,
+    });
+
+    expect(plan.items.map((item) => [item.id, item.workerId])).toEqual([["s1", "vacant"], ["s2", "vacant"]]);
+    expect(plan.skipped).toEqual([]);
+  });
+
+  it("2인 표시가 없는 같은 대상자·같은 시간 근무는 메모만 바꿔도 겹침으로 건너뛴다", () => {
+    const first = schedule({ id: "s1" });
+    const second = schedule({ id: "s2", workerId: "worker-2" });
+    const plan = buildBulkEditPlan({
+      targets: [first],
+      changes: { note: "메모" },
+      existingSchedules: [first, second],
+      holidaySet,
+    });
+
+    expect(plan.items).toEqual([]);
+    expect(plan.skipped).toEqual([{ date: "2026-06-01", reason: "conflict" }]);
+  });
+});

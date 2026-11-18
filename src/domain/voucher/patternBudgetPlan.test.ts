@@ -241,6 +241,19 @@ describe("buildPatternBudgetPlan — 하드 한도는 전체 취소가 아니라
     expect(plan.perPattern[0].okDates).toEqual([day(1)]);
     expect(plan.perPattern[0].okDates).toHaveLength(1);
   });
+
+  it("counts a mid-year overnight 돌봄코치 shift entirely in that year", () => {
+    // 22:00~06:00 야간은 해를 넘지 않으므로 실근무 전부가 그 해 누계에 들어간다(3-2 고정).
+    const overnight = { ...pattern({ service: "돌봄코치", startTime: "22:00", endTime: "06:00" }), isOvernightEnd: true };
+    const plan = buildPatternBudgetPlan(input({
+      patterns: [overnight],
+      clients: [client({})],
+      careCoachAnnualSchedules: [schedule({ id: "prior", service: "돌봄코치", date: "2026-01-05", hours: 234 })],
+    }));
+
+    expect(plan.perPattern[0].okDates).toEqual([]);
+    expect(plan.perPattern[0].limitSkippedDates).toHaveLength(5);
+  });
 });
 
 describe("buildPatternBudgetPlan — 겹침·금액 바우처", () => {
