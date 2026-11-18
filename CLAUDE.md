@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-11-17 (수정 로드맵 3순위 3-1 — 규칙 단일화·헬퍼)
+> 마지막 업데이트: 2026-11-18 (수정 로드맵 3순위 3-2 — 판정 공유 + 사용자 결정 반영)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -100,6 +100,8 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
 - **사용 설명서 `/help`**(왼쪽 메뉴 이름 카드 위·모바일 머리줄 책 단추)는 "따라 하기"를 누르면 화면 구석에 단계 창
   (`features/help/PracticeCoach`)을 띄운 채 실제 화면으로 보낸다. 근무를 바꾸는 연습은 **시나리오 안에서만** 하도록 썼다.
   화면·단추 이름을 바꾸면 `features/help/manualLessons.ts` 문구도 함께 고친다.
+- 바깥 누르기 닫기는 `components/ui/useDismissable` 하나 — 바깥 mousedown과 touchstart를 늘 듣는다(iPhone 바깥 탭, 사용자 결정
+  2026-11-18 A6-072). 창 바탕은 `Modal`처럼 창과 나란한 바탕의 click으로 닫는다(mousedown만 들으면 iOS 탭을 못 받는다).
 - 근무표는 주소 `?open=add|summary|worker-schedule`로 해당 창을 연 채 시작한다(홈 바로 가기·대상자 카드).
   만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 
@@ -107,8 +109,8 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
 `src/architecture/architecture-boundaries.test.ts`(19개 규칙 — 레이어 허용표·레이어별 패키지 정책·domain 층·
 features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대·동적 import 포함), 1행 경로 주석과 실제 경로 일치,
 신규 파일 600줄 상한도 여기서 막습니다. 레이어 역방향·패키지 정책 예외는 **0건**이다(A4-024 해소).
-- 로그아웃 때 지울 브라우저 데이터는 `registerLogoutCleanup`(lib/auth-context)으로, 구독 실패 안내는 `onSubscriptionError`(utils)로
-  등록한다. 등록은 루트 레이아웃이 모든 화면을 감싸는 `features/app-shell/AppProviders.tsx` 한 곳이 한다 — 서비스 모듈이 스스로
+- 로그아웃 때 지울 브라우저 데이터는 `registerLogoutCleanup`(lib/auth-context)으로, 구독 실패 안내는 `onSubscriptionError`(utils)로,
+  끝난 세션 안내는 `onSessionEnded`(lib/session-end)로 등록한다. 등록은 루트 레이아웃이 모든 화면을 감싸는 `features/app-shell/AppProviders.tsx` 한 곳이 한다 — 서비스 모듈이 스스로
   등록하면 그 모듈을 안 읽은 화면에서 로그아웃 캐시 삭제(A4-006)가 빠진다. 구조 테스트가 이 틀을 고정한다.
 - services는 서버 API를 `services/api-client.ts`(`authedFetch`·`apiSend`·`apiJson`·`sendBatched`)로만 부른다 — 직접 `fetch`는
   구조 테스트가 막는다. 오류 본문은 `readErrorCode` 하나로 읽는다(JSON 아닌 413·502·504에서도 서비스 문구, A4-011).
@@ -129,7 +131,7 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 | API | 역할 |
 | --- | --- |
 | `/api/clients` | 대상자 create/update/soft-delete, staff 담당 대상자 서비스 설정 수정 |
-| `/api/schedules` | 근무 create/update/delete, 계산·중복·한도·가산 재배분·캐시 무효화. 오류 상태는 공용 매핑 + 이 경로 계약만 덮어쓴다 — 락 경합(재시도 초과)은 409 `schedule-busy`, 점검 중 503·본문 초과 413. 같은 id가 두 번 오거나 DELETE id가 잘못되면 400 `invalid-schedule-ids` |
+| `/api/schedules` | 근무 create/update/delete, 계산·중복·한도·가산 재배분·캐시 무효화. 오류 상태는 공용 매핑 + 이 경로 계약만 덮어쓴다 — 락 경합(재시도 초과)은 409 `schedule-busy`(사용자가 직접 다시 시도 — 자동 재시도 없음, 사용자 결정 2026-11-18), 점검 중 503·본문 초과 413. 같은 id가 두 번 오거나 DELETE id가 잘못되면 400 `invalid-schedule-ids` |
 | `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done. 공개 범위 `visibleToWorkers`(기본 false = 사회복지사만, 수정에서 빠지면 기존 값 유지, 대상자 없는 할 일은 늘 false) |
 | `/api/clients/mine` | 지원인력 본인 담당 활성 대상자 요약 `{id, name, services}`만 (**worker 전용**) — 등급·금액·한도·바우처는 보내지 않는다. 브라우저는 화면을 열 때 1회, 탭 메모리 10분(B5-011) |
 | `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003) |
@@ -164,6 +166,14 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 ⚠️ **임시 비밀번호(`mustChangePassword`) 계정은 서버가 403 `must-change-password`로 막는다** — 예외는 `/api/account/password`뿐.
 비밀번호 변경은 로그인 10분 이내만(`domain/access/recentLogin.ts`, 아니면 403 `recent-login-required`). 토큰 폐기 확인(`checkRevoked`)은
 `/api/account/password`·`/api/admin/*`만 — 요청마다 Auth 호출 1회. 변경 화면은 바꾼 뒤 새 비밀번호로 다시 로그인한다.
+
+⚠️ **끝난 세션(로그인 만료·폐기·계정 사용 중지)은 `services/api-client` 한 곳이 알아본다**(판정표 `domain/access/sessionEnd.ts`,
+사용자 결정 2026-11-18 A4-012). 403 `active-user-required`는 바로 올리고, 401 `invalid-token`·`missing-token`은 토큰을 강제로 새로 받아
+보고(`lib/session-end`의 `probeSessionEnd` — 동시에 실패한 요청은 1회를 나눠 쓴다) 웹 SDK가 거부할 때만 올린다 — 서버는 공개키·사용자
+조회 실패에도 401을 낸다. 웹 SDK가 스스로 로그아웃한 것은 `lib/auth-context`가 같은 확인으로 올린다(같은 uid 재로그인 뒤에는 새 사용자로).
+`AppProviders`가 등록한 안내(`features/app-shell/sessionEndNotice.ts`)가 10초에 한 번 토스트 → 로그아웃(대상자-월 캐시 정리) →
+`/login?session=expired|inactive`(로그인 화면이 같은 띠). 보통 권한 403·`must-change-password`·`recent-login-required`는 올리지 않는다.
+민감 경로(`checkRevoked`)의 Auth 비활성은 403 `active-user-required`다(예전 401). 앱이 닫혀 있는 동안 끝난 세션은 안내 없이 로그인 화면이 나온다.
 **오류 응답은 코드만 싣는다** — `apiErrorResponse`는 kebab-case 코드가 아닌 메시지를 `Internal server error`로 바꾸고 상세는 서버 로그에
 남긴다. 새 오류는 코드로 던진다. 본문은 JSON 객체만 받는다(`readJsonBody` → `invalid-json` 400).
 
@@ -172,6 +182,11 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 손대기 전에 `docs/구동흐름도.md` §1을 읽으세요.
 커밋 전 쓰기 수(`assertScheduleTransactionWrites`)는 저장·형제·락 + 캐시 무효화 계획의 항목 수이고(다른 달 형제 포함),
 POST·DELETE 식은 각 라우트에 따로 둔다(A3-022). 일괄 비용 미러(`bulkOperationCost.ts`)는 테스트가 라우트 계획과 대조한다.
+**항목 판정의 정본은 `domain/schedule/scheduleWriteCheck.ts`**(`checkScheduleWrite`·`checkScheduleWriteBatch`) — 대상자 활성 → 인력(문서·역할·
+활성·담당) → staff 담당 → 인력 축 겹침(공백 예외는 `checkWorkerOverlap` 안) → 대상자 축 겹침(2인 지원·정원) → 일일 한도(`findDailyLimitExcess`) →
+돌봄코치 연간 한도 순서로 첫 실패의 오류 코드를 낸다. 같은 요청은 순서대로(통과한 근무가 다음 항목의 풀에 들어간다). 서버 저장 루프가 첫
+소비처이고, 근무 창·끌기(`validateScheduleSave` — `domain/schedule/scheduleSaveValidation.ts`, 훅 `features/calendar/modals/useScheduleSave.ts`)·
+일괄 작성/수정(`bulkSchedulePlan`)이 화면 데이터로 같은 함수를 돌린다 — 같은 입력이면 같은 오류 코드·같은 문구다.
 
 ## 읽기 예산 (Spark 무료 한도)
 
@@ -352,7 +367,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **주거코치는 일요일 가산 없음**(격일제 특성). 돌봄코치·일용근로는 있습니다. 급여 가산은 근무 계산의 근로기준법 가산
   (`getStatutoryPremiumSegments`) 하나에서 나오고 속성 테스트(`domain/payroll/surchargeProperty.test.ts`)가 상시 대조한다.
 - **돌봄코치 연간 한도의 정본은 `domain/schedule/careCoachLimit.ts`**다(기본 240h·귀속 연도·누계·저장 판정). 서버·근무 창·끌기 복사·
-  지난달 복사가 같은 판정(`careCoachAnnualOverflowInYear`·`findCareCoachAnnualOverflow`)을 쓰고, 연말 야간 근무는 해마다 귀속분만 더한다.
+  지난달 복사·패턴 적용·자동 생성(AI 조정 포함)이 같은 판정(`careCoachAnnualOverflowInYear`·`findCareCoachAnnualOverflow`)을 쓰고, 연말 야간 근무는 해마다 귀속분만 더한다.
   담당 대상자·배정 인력·볼 수 있는 근무는 `domain/access/permissions.ts`(`getAssignableClients`·`getAssignableWorkers`·
   `filterSchedulesForUser`)가 정본이다 — 보기 범위 `getAssignedClients`와는 의미가 달라 따로 둔다.
 - **주간활동 확장형은 활동지원 복지부 배정에서 그 해의 고정 시간을 뺀다**(업무 결정 2026-11-10, A2-002). 차감 시간은 연도별 표
@@ -379,7 +394,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   (`allowsConcurrentClients`). 그래서 ① 근무자 겹침 검사에서 "같은 기관 서비스 + 다른 대상자"는
   충돌이 아니고, ② 일일 한도 합산도 근무자가 아니라 **대상자 축**으로 셉니다
   (`matchesDailyLimitScope`). 서비스가 다른 겹침(데이케어 ↔ 활동지원·주거코치 근무)과
-  같은 대상자의 중복은 그대로 차단합니다.
+  같은 대상자의 중복은 그대로 차단합니다. 자동 생성·AI 조정의 일일 한도도 서버처럼 대상자 축 + 인력 축(담당 밖 대상자 근무, 같은 근무는
+  한 번)으로 센다(A2-005).
 - **2인 동시 지원(`Schedule.pairSupport`)은 대상자 축에만 있는 예외**입니다(`checkClientOverlap`).
   같은 대상자·같은 시간의 두 근무가 **둘 다** 표시돼 있고 둘 다 허용 서비스(`allowsPairSupport` —
   활동지원·자부담·돌봄코치·일용근로, 서로 섞어도 됨)일 때만 허용하고, 같은 순간 3명째는
@@ -388,8 +404,11 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   차감되며 계산식은 그대로입니다. 근무 창이 표시 없는 짝에 표시를 **함께** 붙여 한 요청으로 보내는데,
   서버가 항목을 순서대로 검사하므로 짝을 **먼저** 보냅니다(`ScheduleEditorApi.saveSchedules`).
   ⚠️ 쓰기 계약에 들어 있어 **근무를 다시 저장하는 경로는 표시를 실어야** 합니다(이동·실행 취소·이달 삭제
-  되돌리기·시나리오 반영/복구·시나리오 스냅샷 정규화). 빠지면 저장이 짝과 겹쳐 거부됩니다. 반대로 새 근무를
-  만드는 경로(지난달 복사·패턴·이달 채우기·CSV·끌기 복사)는 1회성 예외라 **표시를 만들지 않습니다**.
+  되돌리기·시나리오 반영/복구·시나리오 스냅샷 정규화·일괄 수정). 빠지면 저장이 짝과 겹쳐 거부됩니다. 반대로 새 근무를
+  만드는 경로(지난달 복사·패턴·이달 채우기·CSV·끌기 복사)는 1회성 예외라 **표시를 만들지 않습니다**. 화면이 보내는 입력은
+  `domain/schedule/scheduleWriteInput.ts` — 새 근무는 `newScheduleWriteInput`(표시 없음), 다시 저장은 `resavedScheduleWriteInput`(표시 유지).
+  일괄 수정에서 표시된 근무를 2인 지원이 없는 서비스로 바꾸는 변경은 건너뛴다(근무 창에서 바꾼다). 바우처 제안은 2인 동시 지원 근무를
+  초과분 처리(전환·재배치·축소)에서 빼고 남은 초과를 건수로 알린다(A2-006·A2-007).
 - **150건 넘는 일괄 저장은 150건씩 독립 요청이다.** 지난달 복사·패턴 적용·CSV 가져오기는 미리 나눠 저장한다고 알리고,
   중간에 실패하면 저장된 건수를 알린 뒤 재시도가 저장된 근무를 다시 보내지 않는다(`helpers/chunkedSave.ts` — 복사·패턴은
   검증 조회 재실행, CSV는 저장된 행 제외). 일괄 작성은 150건 초과를 막는다(A5-002).

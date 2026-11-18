@@ -7,6 +7,32 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-11-18 수정 로드맵 3순위 — 3-2 판정 공유 + 사용자 결정 반영
+
+### 결정 반영 (사용자 결정 2026-11-18 — 639c116 · 879ccdf · 469f841 · ec446f0 · 03d3461 · 4f3bbbb)
+- 로그인 만료·계정 사용 중지 안내(A4-012): api-client 판정표(`domain/access/sessionEnd.ts`) → `lib/session-end` → AppProviders 안내 10초에 한 번 →
+  로그아웃 → `/login?session=expired|inactive`. 401은 토큰을 새로 받아 확인한 뒤에만(서버는 공개키·사용자 조회 실패에도 401). 같은 uid 재로그인
+  뒤에는 새 사용자로 확인. **API 계약 변화**: 민감 경로(`checkRevoked`)의 Auth 비활성 401 → 403 `active-user-required`. 문구 3곳의 `invalid-token`이
+  입력값 안내 → 다시 로그인 안내.
+- iPhone 바깥 탭 닫기(A6-072): `useDismissable`이 터치를 늘 듣는다(옵션 `touch` 삭제). 지원인력 근무표 창 바탕은 click.
+- `schedule-busy`는 수동 재시도(테스트 고정). 주거코치+사회복지사 겸직 없음 — 변경 없음.
+
+### 판정 공유 — 서버 추출 (3904288 · 424270c)
+- POST /api/schedules 항목 루프를 domain `scheduleWriteCheck.ts`(`checkScheduleWrite`·`checkScheduleWriteBatch`)로. 오류 코드·순서 그대로 —
+  라우트 특성 테스트(표 47 + 무작위 400 지문)와 옛 루프 사본 무작위 4,000회 대조, integration 43 전후 같다.
+
+### 판정 공유 — 근무 창·끌기·복사·가져오기 (6dea4b2 · 4fef42f · 84b9775 · a588cc2 · c04163a)
+- `validateScheduleSave`·`useScheduleSave` — 근무 창·끌기가 서버와 같은 코드·문구(ScheduleModal 517 → 304줄). 짝을 먼저 판정·전송하고 짝 실패를
+  말한다(A5-052·A5-020). 공백의 인력 축 예외는 `checkWorkerOverlap` 안, 일일 한도는 `findDailyLimitExcess` 하나(A5-003). 지난달 복사·패턴·CSV는
+  쓰기 계약만 보낸다(A5-053). 쓰지 않게 된 `planPairSupportSave` 삭제.
+- **동작 변화**: 여러 문제가 겹치면 서버 순서(겹침 → 일일 → 연간)의 첫 이유. 배정 불가 인력·비활성 대상자·한도 값 오류는 보내기 전에 막는다
+  (시나리오 편집도 — 업무 결정 대기). 끌기 연간 문구 'Nh' → 'N시간 (남은 시간)'. 공백 근무는 계획·끌기에서 겹침·일일 한도로 빠지지 않는다.
+
+### 판정 공유 — 계획기 (2e2588b · 661f65e · 6c15fd8 · 33fbae8)
+- 일괄 작성·수정이 근무마다 `checkScheduleWrite`. 일괄 수정은 2인 표시를 싣고, 2인 지원 없는 서비스로 바꾸는 변경은 건너뛴다(A2-007).
+- 바우처 제안은 2인 동시 지원 근무를 초과분 처리에서 빼고 남은 초과를 건수로 알린다(A2-006).
+- 자동 생성·AI 조정의 일일 한도는 인력 축까지, 자동 생성·패턴의 연간 한도는 서버 판정(12/31 야간 해마다 귀속분, A2-005·B1-006). A2-003 재확인.
+
 ## 2026-11-17 수정 로드맵 3순위 — 3-1 규칙 단일화·헬퍼 (B1 2-A~2-E · B2 묶음 2)
 
 다섯 부분을 차례로(domain → grab-bag → 서버 → 서비스 → UI) 고쳤다. 부분마다 **옛 코드에서 먼저 통과시킨 고정·동치·속성 테스트**를 쓰고
