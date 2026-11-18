@@ -1,6 +1,6 @@
 # 계정·운영 도메인 명세
 
-- 버전: 1.1.0
+- 버전: 1.1.1
 - 코드: `src/domain/access`, `src/domain/admin`, `src/lib/firebase-admin.ts`, `src/app/api/admin`
 - 소유 데이터: Firebase Auth, `users`, `auditLogs`, `systemOperations/data-reset`
 
@@ -22,5 +22,10 @@ ID 토큰 검증 실패는 `invalid-token` 401로 정규화하며 SDK 상세 오
 역할을 보지 않는 '내 담당' `getClientsAssignedTo`. 조회 범위 축 `getAssignedClients`는 주거코치 겸직·지원인력에서 값이 달라
 따로 둔다(`assignmentFilters.test.ts`가 역할 × 겸직 기대값을 고정한다).
 
+관리 › 지원인력·계정 화면(`features/settings/components/AccountList.tsx`)은 구역을 엮기만 한다 — 상태·동작은
+`account/useAccountManagement.ts`, 구역은 `account/` 아래 새 계정 폼·검색과 역할 필터·가입 승인 대기·목록 한 행·비밀번호 재설정 창·
+계정 수정 창(2026-11 3-3, 동작 불변).
+
 주요 회귀 테스트: `signup.test.ts`, `roles.test.ts`, `sessionEnd.test.ts`, `assignmentFilters.test.ts`, `accountConsistency.test.ts`, `dataReset.test.ts`,
-`auditLog.test.ts`, Firestore Rules emulator suite.
+`auditLog.test.ts`, `features/settings/components/AccountList.behaviour.test.tsx`(계정 화면을 나누기 전에 고정한 요약·추가 폼·역할 필터·
+승인 대기·수정 창·비밀번호 재설정 창), Firestore Rules emulator suite.

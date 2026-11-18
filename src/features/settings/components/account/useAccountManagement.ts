@@ -12,6 +12,8 @@ import { subscribeAllUsers } from "@/services/user.service";
 import { createAccount, resetAccountPassword, resolveSignupRequest, toggleUserActive, updateAccount } from "@/services/account.service";
 import type { AppUser, Client, UserRole } from "@/types";
 import { UPDATE_ERROR_LABELS, accountCreateErrorMessage } from "@/features/settings/components/account/accountParts";
+import type { AddAccountFormValues } from "./AddAccountForm";
+import type { ResetPasswordState } from "./ResetPasswordDialog";
 import { downloadTextFile } from "@/utils/downloadTextFile";
 
 const ACCOUNT_PAGE_SIZE = LIST_PAGE_SIZE;
@@ -20,7 +22,7 @@ export function useAccountManagement() {
   const [accounts, setAccounts] = useState<AppUser[]>([]);
   // 활성 대상자 — '계정 수정' 창의 담당 대상자 체크 목록에만 쓴다. null은 "아직 받지 않음"(창이 닫혀 있거나 첫 스냅샷 전).
   const [clients, setClients] = useState<Client[] | null>(null);
-  const [form, setForm] = useState({ name: "", loginId: "", password: "", roles: ["worker"] as UserRole[] });
+  const [form, setForm] = useState<AddAccountFormValues>({ name: "", loginId: "", password: "", roles: ["worker"] });
   const [adding, setAdding] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [editTarget, setEditTarget] = useState<AppUser | null>(null);
@@ -36,11 +38,11 @@ export function useAccountManagement() {
   const csvInputRef = useRef<HTMLInputElement>(null);
   const [resolvingUid, setResolvingUid] = useState<string | null>(null);
   const [pendingRoles, setPendingRoles] = useState<Record<string, UserRole[]>>({});
-  const [resetPasswordState, setResetPasswordState] = useState({
+  const [resetPasswordState, setResetPasswordState] = useState<ResetPasswordState>({
     isOpen: false,
-    selectedUid: null as string | null,
-    selectedName: null as string | null,
-    newPassword: null as string | null,
+    selectedUid: null,
+    selectedName: null,
+    newPassword: null,
     isLoading: false,
   });
 

@@ -1,6 +1,6 @@
 # 주거코치·데이터 접근 명세
 
-- 버전: 1.2.0
+- 버전: 1.2.1
 - 코드: `src/domain/coach`, `src/services`, `src/lib/firebase.ts`
 - 소유 데이터: `houseCoachShifts`, `settings/houseCoachConfig`, `staffAttendance`
 
@@ -17,5 +17,12 @@
 배포는 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0`(메모리 캐시)과 `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`을
 설정한다 — 상세는 `docs/deployment/firebase-vercel-release.md`의 "Environment Contract".
 
+관리 › 주거코치 근무표(`features/settings/components/HouseCoachRosterPanel.tsx`)는 엮기만 한다 — 보는 달·구독·칸 메뉴 상태·칸 지정
+(근무 코드는 `shiftFieldsFromPreset`으로 휴게 0분도 키째, 주휴·연차는 00:00 마커) 저장과 삭제는 `coach/useHouseCoachRoster.ts`,
+표는 `coach/RosterGrid.tsx`, 칸 메뉴는 `coach/RosterCellMenu.tsx`(2026-11 3-3, 동작 불변). 연차 자동배치는 근무표가 넘긴 이번 달 근무로
+계획하고 원래 근무 삭제를 저장과 한 요청(`deleteIds`)으로 보낸다.
+
 주요 회귀 테스트: `coachAutoRoster.test.ts`, `houseCoachValidation.test.ts`, `coachPayroll.test.ts`,
+`features/settings/components/HouseCoachRosterPanel.{behaviour,}.test.tsx`(근무표를 나누기 전에 고정한 구독·칸 표시·칸 메뉴 저장 묶음·
+schedule-busy·근무표에서 연 자동배치의 deleteIds 한 요청),
 `server/routes/house-coach-shifts.test.ts`(락 경합 409 포함), `tests/integration/houseCoachShifts.route.test.ts`(에뮬레이터 — 락 경합 뒤 다시 보내면 저장).

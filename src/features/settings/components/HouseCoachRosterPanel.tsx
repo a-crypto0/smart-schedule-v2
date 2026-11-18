@@ -2,200 +2,34 @@
 // 주거코치 월간 근무표 — 엑셀 근무표와 같은 "행=코치, 열=날짜" 그리드.
 // 셀 클릭 → 근무 코드/주휴/연차를 즉시 지정하고, 교육·회의·상세 편집은 모달로 연다.
 // 근무 코드 프리셋과 코치별 급여 파라미터(1일 소정근로·주휴 대상)도 여기서 관리한다(admin).
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { format, parseISO } from "date-fns";
+// 데이터·저장은 useHouseCoachRoster, 표는 RosterGrid, 칸 메뉴는 RosterCellMenu — 이 파일은 엮기만 한다(B1 3-E).
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PanelBackdrop } from "@/components/ui/PanelBackdrop";
-import { useDismissable } from "@/components/ui/useDismissable";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { MonthNav } from "@/features/settings/components/MonthNav";
 import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
 import { HouseCoachRosterImportPanel } from "@/features/settings/components/HouseCoachRosterImportPanel";
 import { CoachAutoRosterPanel } from "@/features/settings/components/CoachAutoRosterPanel";
 import { ConfigEditor } from "./coach/ConfigEditor";
+import { RosterCellMenu } from "./coach/RosterCellMenu";
+import { RosterGrid } from "./coach/RosterGrid";
+import { useHouseCoachRoster } from "./coach/useHouseCoachRoster";
 import { generateHouseCoachRosterTemplate } from "@/domain/shared/csv/houseCoachRoster";
-import { shiftFieldsFromPreset } from "@/domain/coach/houseCoachValidation";
-import {
-  deleteHouseCoachShift,
-  saveHouseCoachShiftsBatch,
-  subscribeHouseCoachConfig,
-  subscribeHouseCoachShiftsByMonth,
-} from "@/services/house-coach.service";
-import { subscribeWorkers } from "@/services/worker-directory.service";
-import { buildHolidaySet, subscribeHolidaysByYear } from "@/services/holiday.service";
-import { useAuth } from "@/lib/auth-context";
-import { hasRole } from "@/domain/access/roles";
-import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
-import { HOUSE_COACH_DAY_TYPE_LABELS, WEEKDAY_LABELS } from "@/constants";
-import type {
-  CoachModalState, Holiday, HouseCoachConfig,
-  HouseCoachShift, HouseCoachShiftPreset, Worker,
-} from "@/types";
-import toast from "react-hot-toast";
-import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
-import { round1 } from "@/domain/shared/rounding";
+import type { CoachModalState } from "@/types";
+import { pad2 } from "@/domain/shared/dateHelpers";
 import { downloadTextFile } from "@/utils/downloadTextFile";
 
-
-interface CellMenuState {
-  coach: Worker;
-  date: string;
-  x: number;
-  y: number;
-}
-
 export function HouseCoachRosterPanel() {
-  const { user } = useAuth();
-  const isAdmin = hasRole(user, "admin");
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
-  const [shifts, setShifts] = useState<HouseCoachShift[]>([]);
-  const [coaches, setCoaches] = useState<Worker[]>([]);
-  const [config, setConfig] = useState<HouseCoachConfig | null>(null);
-  const [holidays, setHolidays] = useState<Holiday[]>([]);
-  const [cellMenu, setCellMenu] = useState<CellMenuState | null>(null);
+  const roster = useHouseCoachRoster();
+  const { user, isAdmin, year, month, coaches, config, presets, shifts, holidaySet, cellMenu } = roster;
   const [modal, setModal] = useState<CoachModalState>({ isOpen: false, mode: "create", date: null, data: null });
-  const [saving, setSaving] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showAutoRoster, setShowAutoRoster] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => subscribeHouseCoachShiftsByMonth(year, month, setShifts), [year, month]);
-  useEffect(
-    () => subscribeWorkers((all) => setCoaches(all.filter((w) => hasRole(w, "coach"))), { usersFallback: isAdmin }),
-    [isAdmin],
-  );
-  useEffect(() => subscribeHouseCoachConfig(setConfig), []);
-  useEffect(() => subscribeHolidaysByYear(year, setHolidays), [year]);
-
-  const closeCellMenu = useCallback(() => setCellMenu(null), []);
-  useDismissable(menuRef, cellMenu !== null, closeCellMenu);
-
-  const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
-  const presets = useMemo(() => config?.presets ?? [], [config]);
-  const dayCount = daysInMonth(year, month);
-  const days = useMemo(() => Array.from({ length: dayCount }, (_, i) => {
-    const date = `${year}-${pad2(month)}-${pad2(i + 1)}`;
-    return { day: i + 1, date, weekday: new Date(year, month - 1, i + 1).getDay() };
-  }), [year, month, dayCount]);
-
-  const shiftsByCell = useMemo(() => {
-    const map = new Map<string, HouseCoachShift[]>();
-    for (const shift of shifts) {
-      const key = `${shift.coachId}|${shift.date}`;
-      const list = map.get(key) ?? [];
-      list.push(shift);
-      map.set(key, list);
-    }
-    return map;
-  }, [shifts]);
-
-  function moveMonth(delta: number) {
-    const value = new Date(year, month - 1 + delta, 1);
-    setYear(value.getFullYear());
-    setMonth(value.getMonth() + 1);
-    setCellMenu(null);
-  }
 
   function downloadTemplate() {
     downloadTextFile(generateHouseCoachRosterTemplate(coaches, year, month), `house_coach_roster_${year}-${pad2(month)}.csv`);
   }
-
-  async function quickAssign(coach: Worker, date: string, preset: HouseCoachShiftPreset) {
-    if (!user || !isAdmin || saving) return;
-    setSaving(true);
-    try {
-      await saveHouseCoachShiftsBatch([{
-        coachId: coach.id,
-        coachName: coach.name,
-        date,
-        // 휴게 0분 코드도 0을 그대로 싣는다 — 빠지면 급여가 60분을 공제한다(A6-001)
-        ...shiftFieldsFromPreset(preset),
-        note: "",
-        createdBy: user.uid,
-        updatedBy: user.uid,
-      }]);
-    } catch (error) {
-      toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다."));
-    } finally {
-      setSaving(false);
-      setCellMenu(null);
-    }
-  }
-
-  async function quickMarker(coach: Worker, date: string, dayType: "weeklyRest" | "annualLeave") {
-    if (!user || !isAdmin || saving) return;
-    setSaving(true);
-    try {
-      await saveHouseCoachShiftsBatch([{
-        coachId: coach.id,
-        coachName: coach.name,
-        date,
-        dayType,
-        startTime: "00:00",
-        endTime: "00:00",
-        isOvernightEnd: false,
-        note: "",
-        createdBy: user.uid,
-        updatedBy: user.uid,
-      }]);
-    } catch (error) {
-      toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다."));
-    } finally {
-      setSaving(false);
-      setCellMenu(null);
-    }
-  }
-
-  async function removeShift(shift: HouseCoachShift) {
-    if (!isAdmin || saving) return;
-    setSaving(true);
-    try {
-      await deleteHouseCoachShift(shift.id);
-    } catch (error) {
-      toast.error(scheduleErrorMessage(error, "삭제 중 오류가 발생했습니다."));
-    } finally {
-      setSaving(false);
-      setCellMenu(null);
-    }
-  }
-
-  function cellLabel(shift: HouseCoachShift): { text: string; className: string } {
-    const dayType = shift.dayType ?? "work";
-    if (dayType === "weeklyRest") return { text: "주휴", className: "bg-sky-100 text-sky-700" };
-    if (dayType === "annualLeave") return { text: "연차", className: "bg-emerald-100 text-emerald-700" };
-    if (dayType === "education") {
-      const hours = typeof shift.educationMinutes === "number" ? round1(shift.educationMinutes / 60) : 0;
-      return { text: `교육 ${hours}h`, className: "bg-amber-100 text-amber-800" };
-    }
-    const holidayPrefix = holidaySet.has(shift.date) ? "공" : "";
-    return {
-      text: `${holidayPrefix}${shift.shiftCode ?? shift.startTime}`,
-      className: holidayPrefix ? "bg-red-100 text-red-700" : "bg-purple-100 text-purple-700",
-    };
-  }
-
-  function rowStats(coachId: string) {
-    let workDays = 0;
-    let weeklyRest = 0;
-    let annualLeave = 0;
-    for (const shift of shifts) {
-      if (shift.coachId !== coachId) continue;
-      const dayType = shift.dayType ?? "work";
-      if (dayType === "work") workDays += 1;
-      else if (dayType === "weeklyRest") weeklyRest += 1;
-      else if (dayType === "annualLeave") annualLeave += 1;
-    }
-    return { workDays, weeklyRest, annualLeave };
-  }
-
-  const openCellMenu = (e: React.MouseEvent, coach: Worker, date: string) => {
-    if (!isAdmin) return;
-    setCellMenu({ coach, date, x: e.clientX, y: e.clientY });
-  };
-
-  const menuShifts = cellMenu ? (shiftsByCell.get(`${cellMenu.coach.id}|${cellMenu.date}`) ?? []) : [];
 
   return (
     <div className="space-y-6">
@@ -218,7 +52,7 @@ export function HouseCoachRosterPanel() {
                 </Button>
               </>
             )}
-            <MonthNav year={year} month={month} onMove={moveMonth} />
+            <MonthNav year={year} month={month} onMove={roster.moveMonth} />
           </>
         }
       />
@@ -230,168 +64,39 @@ export function HouseCoachRosterPanel() {
         </div>
       )}
 
-      <div className="border border-border rounded-xl overflow-x-auto">
-        <table className="text-xs border-collapse min-w-full">
-          <thead>
-            <tr className="bg-muted/60 text-muted-foreground">
-              <th className="sticky left-0 z-10 bg-muted px-3 py-2 text-left font-medium border-b border-border min-w-[72px]">코치</th>
-              {days.map(({ day, date, weekday }) => (
-                <th
-                  key={date}
-                  className={`px-1 py-1 text-center font-medium border-b border-l border-border min-w-[46px] ${
-                    holidaySet.has(date) || weekday === 0 ? "text-red-600" : weekday === 6 ? "text-blue-600" : ""
-                  }`}
-                >
-                  <div>{day}</div>
-                  <div className="font-normal">{WEEKDAY_LABELS[weekday]}</div>
-                </th>
-              ))}
-              <th className="px-2 py-1 text-center font-medium border-b border-l border-border min-w-[88px]">집계</th>
-            </tr>
-          </thead>
-          <tbody>
-            {coaches.length === 0 ? (
-              <tr>
-                <td colSpan={dayCount + 2} className="p-6 text-center text-sm text-muted-foreground">
-                  활성 주거코치 계정이 없습니다.
-                </td>
-              </tr>
-            ) : coaches.map((coach) => {
-              const stats = rowStats(coach.id);
-              return (
-                <tr key={coach.id} className="bg-card">
-                  <td className="sticky left-0 z-10 bg-card px-3 py-1.5 font-medium text-foreground border-b border-border whitespace-nowrap">
-                    {coach.name}
-                  </td>
-                  {days.map(({ date }) => {
-                    const cellShifts = shiftsByCell.get(`${coach.id}|${date}`) ?? [];
-                    return (
-                      <td key={date} className="p-0 border-b border-l border-border align-top">
-                        <button
-                          type="button"
-                          onClick={(e) => openCellMenu(e, coach, date)}
-                          disabled={!isAdmin}
-                          className={`w-full min-h-[44px] px-0.5 py-1 flex flex-col items-stretch gap-0.5 transition-colors ${isAdmin ? "hover:bg-muted/50" : "cursor-default"}`}
-                          aria-label={`${coach.name} ${date}`}
-                        >
-                          {cellShifts.map((shift) => {
-                            const { text, className } = cellLabel(shift);
-                            return (
-                              <span key={shift.id} className={`rounded px-1 py-0.5 text-center leading-tight font-medium truncate ${className}`}>
-                                {text}
-                              </span>
-                            );
-                          })}
-                        </button>
-                      </td>
-                    );
-                  })}
-                  <td className="px-2 py-1.5 text-center text-muted-foreground border-b border-l border-border whitespace-nowrap">
-                    근무 {stats.workDays} · 주휴 {stats.weeklyRest} · 연차 {stats.annualLeave}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <RosterGrid
+        coaches={coaches}
+        days={roster.days}
+        shifts={shifts}
+        shiftsByCell={roster.shiftsByCell}
+        holidaySet={holidaySet}
+        isAdmin={isAdmin}
+        onCellClick={(e, coach, date) => roster.openCellMenu(coach, date, e.clientX, e.clientY)}
+      />
 
       {isAdmin && (
         <ConfigEditor coaches={coaches} config={config} />
       )}
 
       {cellMenu && (
-        <div
-          ref={menuRef}
-          style={{
-            position: "fixed",
-            top: Math.min(cellMenu.y, typeof window !== "undefined" ? window.innerHeight - 340 : 0),
-            left: Math.min(cellMenu.x, typeof window !== "undefined" ? window.innerWidth - 240 : 0),
-            zIndex: 100,
+        <RosterCellMenu
+          menu={cellMenu}
+          shifts={roster.menuShifts}
+          presets={presets}
+          saving={roster.saving}
+          onClose={roster.closeCellMenu}
+          onEdit={(shift) => {
+            setModal({ isOpen: true, mode: "edit", date: shift.date, data: shift });
+            roster.closeCellMenu();
           }}
-          className="bg-card border border-border rounded-xl shadow-xl py-2 w-56 text-sm animate-in fade-in zoom-in-95 duration-150"
-        >
-          <p className="px-3 py-1.5 text-xs font-semibold text-foreground border-b border-border">
-            {cellMenu.coach.name} · {format(parseISO(cellMenu.date), "M월 d일")}
-          </p>
-          {menuShifts.length > 0 && (
-            <div className="py-1 border-b border-border">
-              {menuShifts.map((shift) => {
-                const dayType = shift.dayType ?? "work";
-                const label = dayType === "work"
-                  ? `${shift.shiftCode ?? `${shift.startTime}~${shift.endTime}`}`
-                  : HOUSE_COACH_DAY_TYPE_LABELS[dayType];
-                return (
-                  <div key={shift.id} className="flex items-center gap-1 px-3 py-1">
-                    <span className="flex-1 truncate text-foreground">{label}</span>
-                    <button
-                      type="button"
-                      className="px-2 py-1 text-xs text-primary hover:bg-primary/10 rounded"
-                      onClick={() => {
-                        setModal({ isOpen: true, mode: "edit", date: shift.date, data: shift });
-                        setCellMenu(null);
-                      }}
-                    >
-                      편집
-                    </button>
-                    <button
-                      type="button"
-                      className="px-2 py-1 text-xs text-destructive hover:bg-destructive/10 rounded"
-                      onClick={() => removeShift(shift)}
-                      disabled={saving}
-                    >
-                      삭제
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          <div className="py-1 max-h-48 overflow-y-auto">
-            {presets.map((preset) => (
-              <button
-                key={preset.code}
-                type="button"
-                onClick={() => quickAssign(cellMenu.coach, cellMenu.date, preset)}
-                disabled={saving}
-                className="w-full text-left px-3 py-2 hover:bg-purple-50 text-purple-700 font-medium transition-colors"
-              >
-                {preset.code}
-                <span className="ml-1.5 text-xs text-muted-foreground font-normal">
-                  {preset.startTime}~{preset.endTime}{preset.isOvernightEnd ? "(익일)" : ""}
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="py-1 border-t border-border">
-            <button
-              type="button"
-              onClick={() => quickMarker(cellMenu.coach, cellMenu.date, "weeklyRest")}
-              disabled={saving}
-              className="w-full text-left px-3 py-2 hover:bg-sky-50 text-sky-700 font-medium transition-colors"
-            >
-              주휴
-            </button>
-            <button
-              type="button"
-              onClick={() => quickMarker(cellMenu.coach, cellMenu.date, "annualLeave")}
-              disabled={saving}
-              className="w-full text-left px-3 py-2 hover:bg-emerald-50 text-emerald-700 font-medium transition-colors"
-            >
-              연차
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setModal({ isOpen: true, mode: "create", date: cellMenu.date, data: null });
-                setCellMenu(null);
-              }}
-              className="w-full text-left px-3 py-2 hover:bg-muted text-foreground transition-colors"
-            >
-              직접 입력·교육…
-            </button>
-          </div>
-        </div>
+          onRemove={roster.removeShift}
+          onAssign={(preset) => roster.quickAssign(cellMenu.coach, cellMenu.date, preset)}
+          onMarker={(dayType) => roster.quickMarker(cellMenu.coach, cellMenu.date, dayType)}
+          onCreate={() => {
+            setModal({ isOpen: true, mode: "create", date: cellMenu.date, data: null });
+            roster.closeCellMenu();
+          }}
+        />
       )}
 
       <HouseCoachModal

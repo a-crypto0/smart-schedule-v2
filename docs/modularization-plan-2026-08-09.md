@@ -23,7 +23,9 @@
 | `UnifiedCalendar.tsx` ≤ 450줄 | ✅ 완료(2026-11 3-3 — 621 → 357줄. 역할 판정 `useCalendarPermissions`, 누르면 일어나는 일 `useCalendarActions`, 보는 달 `useCalendarMonth`, 떠 있는 창 `CalendarOverlays`, 패널 props는 묶음 객체로. 래칫 예외 목록이 비었다 — 아래 §4.3) | B1 3-D(A5-051 · A7-039) |
 | `schedules.ts` POST ≤ 200줄 | ✅ 완료(2026-11 3-3 — 파일 410 → 176줄, POST 82줄. 읽기·조립·쓰기는 `server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly}.ts`) | B1 3-A·3-B |
 | `useScheduleEditor`(ScheduleModal 분해)·`useClientEditorForm`·`buildClientUpdate` | ✅ 완료 — ScheduleModal은 2026-11 3-3(304 → 114줄, 아래 §4.4), 대상자 편집은 §4.4 표 | B1 3-C·2-E |
-| `useHouseCoachRoster`·`RosterGrid`(HouseCoachRosterPanel 분해)·`auditActions` | 미이행 | B1 3-E |
+| `useHouseCoachRoster`·`RosterGrid`(HouseCoachRosterPanel 분해) | ✅ 완료(2026-11 3-3 — 436 → 141줄. 데이터·달 이동·칸 메뉴 상태·저장/삭제 `coach/useHouseCoachRoster.ts`, 표 `coach/RosterGrid.tsx`, 칸 메뉴 `coach/RosterCellMenu.tsx`. 아래 §4.4) | B1 3-E |
+| `AccountList` 인라인 창·구역 분리 | ✅ 완료(2026-11 3-3 — 384 → 195줄. 새 계정 폼·검색과 역할 필터·가입 승인 대기·비밀번호 재설정 창을 `account/` 아래로. 아래 §4.4) | B1 3-E |
+| `auditActions` | 미이행 | — |
 
 > 아래 본문은 최초 계획 그대로다(변경 이력은 커밋과 `docs/errors.md`에 있다).
 > 2단계에서 계획과 다르게 처리한 것: `npm test`를 `vitest run`으로 바꾸되
@@ -417,11 +419,12 @@ Firestore 트랜잭션은 **모든 읽기가 모든 쓰기보다 앞서야** 하
 | --- | --- | --- |
 | `ScheduleModal.tsx` | 432 | JSX는 22줄뿐이고 `handleSave`가 157줄. `useScheduleEditor` 훅으로 약 290줄 이동 → 90줄 어댑터. 검증부(`:132-190`)는 `domain/schedule/scheduleValidation.ts`를 호출하도록 교체 — ✅ 완료(114줄): 저장 흐름은 2026-11 3-2에 `useScheduleSave`+`validateScheduleSave`로, 나머지는 2026-11 3-3에 훅 하나 대신 역할별 4개(`useScheduleForm`·`useScheduleCalcPreview`·`useScheduleDelete`·`useWorkerSuggestion`)로 |
 | `client/ClientInlineEditor.tsx` | 459 | `useState` 20개가 `Client` 필드를 미러링하고 `handleSave`가 147줄. `useClientEditorForm` + `domain/client`의 `buildClientUpdate`로 분리 — ✅ 완료(2026-11 3-1, 219줄): 폼 상태 `useClientEditorForm`, 초기값 `clientEditorFieldsFromClient`·저장 규칙 `buildClientEditorUpdate` |
-| `HouseCoachRosterPanel.tsx` | 470 | `useHouseCoachRoster` 훅(약 160줄) + `RosterGrid.tsx`(약 259줄) |
+| `HouseCoachRosterPanel.tsx` | 470 | `useHouseCoachRoster` 훅(약 160줄) + `RosterGrid.tsx`(약 259줄) — ✅ 완료(2026-11 3-3, 436 → 141줄): 훅 153줄(보는 달·구독·칸 메뉴 상태·칸 지정 저장과 삭제), 표 `RosterGrid` 126줄, 칸 메뉴는 따로 `RosterCellMenu` 127줄. 나누기 전 특성 테스트 `HouseCoachRosterPanel.behaviour.test.tsx`와 같은 상태 8가지의 DOM이 전후 같다 |
 | `voucherAutoFill.ts` | 524 | `voucherPricing.ts`·`voucherUsage.ts` 분리(약 190줄) |
 | `MatrixView.tsx` | — | 130행 × 31열 = 4,030 셀을 가상화 없이 렌더. **분해가 아니라 성능 과제**로 별도 기록 |
 
-**의도적으로 건드리지 않을 것(YAGNI):** `AccountList.tsx`(451, JSX 394줄) · `ClientList.tsx`(424, 이미 1회 분해) ·
+**의도적으로 건드리지 않을 것(YAGNI):** ~~`AccountList.tsx`(451, JSX 394줄)~~ — 종합 분석 B1 3-E가 인라인 창 분리를 다시 넣어 2026-11 3-3에서
+나눴다(384 → 195줄 — `account/{AddAccountForm,AccountFilters,PendingSignupList,ResetPasswordDialog}.tsx`, 특성 테스트 `AccountList.behaviour.test.tsx`) · `ClientList.tsx`(424, 이미 1회 분해) ·
 `PatternList.tsx`(434, CSV 중복만 §3.4에서 해소) · `settings.service.ts`(314, 분해가 아니라 이름 바꾸기) ·
 `domain/coach/coachAutoRoster.ts`·`clientMutation.ts`·`reportCache.ts` — 전부 단일 책임입니다.
 

@@ -76,8 +76,8 @@
 | `feature-help` | `features/help/*` — 사용 설명서 `/help`(`ManualWorkspace`)와 화면 구석의 따라 하기 창(`PracticeCoach`, AppShell 상주). 연습 내용 정본은 `manualLessons.ts`, 진행은 `practiceStore.ts`(localStorage). 근무를 바꾸는 연습은 시나리오 안에서만 | 신규 |
 | `feature-settings` | `features/settings/*` — 관리 화면 목록·묶음의 정본(`navigation.ts`)·아이콘·지연 패널 레지스트리·권한 워크스페이스. 화면마다 주소 `/settings/{화면}`(`app/(main)/settings/[tab]`), 두 번째 메뉴 없음. 관리자 "오늘 읽기량" 카드는 `components/FirestoreUsageCard.tsx` + `hooks/useFirestoreUsage.ts`(진입 1회·새로고침 버튼만 — 포커스 재요청 없음)로 관리 › 시스템 › 데이터 `/settings/data`(`DataResetPanel`)에 둔다 | 라우트 분리 완료 |
 | `feature-clients` | `features/settings/components/ClientList.tsx` + `client/`(표시·편집·한도 편집·담당자 선택 `AssignedStaffPicker`) + `useClientCsvImport`. 편집 폼 상태는 `client/useClientEditorForm.ts` 하나이고, 문서 → 입력 초기값·저장 규칙(빈 칸 = 삭제)은 `domain/client/clientEditorForm.ts`(`clientEditorFieldsFromClient`·`buildClientEditorUpdate`) | 분해 완료 |
-| `feature-accounts` | `features/settings/components/AccountList.tsx` + `account/useAccountManagement.ts` + 행·편집 모달 | 분해 완료 |
-| `feature-payroll` `feature-coach-roster` | `features/settings/components/*` — 관리 화면 공용 조각은 이 슬라이스 안에 둔다: 'CSV 일괄 등록' 블록 `CsvImportSection.tsx`(계정·대상자·패턴), 달 이동 `MonthNav.tsx`(급여·자부담·주거코치 근무표), 명세서 머리줄·실패 띠 `ReportStatus.tsx`(`MonthlyReportHeader`), 이름 검색 칸 `SearchField.tsx`(계정·대상자 목록·담당자 선택기·계정 수정 창) | 운영 |
+| `feature-accounts` | `features/settings/components/AccountList.tsx`(구역을 엮기만) + 상태·동작 `account/useAccountManagement.ts` + 구역 `account/{AddAccountForm,AccountFilters,PendingSignupList,AccountRow,ResetPasswordDialog,EditAccountModal}.tsx`(새 계정 폼·검색과 역할 필터·가입 승인 대기·목록 한 행·비밀번호 재설정 창·계정 수정 창) | 분해 완료 |
+| `feature-payroll` `feature-coach-roster` | `features/settings/components/*` — 주거코치 근무표 `HouseCoachRosterPanel`은 엮기만 한다: 보는 달·구독·칸 메뉴 상태·칸 지정 저장과 삭제 `coach/useHouseCoachRoster.ts`, "행=코치, 열=날짜" 표 `coach/RosterGrid.tsx`, 칸 메뉴 `coach/RosterCellMenu.tsx`, 근무 코드·코치 급여 파라미터 `coach/ConfigEditor.tsx`. 관리 화면 공용 조각은 이 슬라이스 안에 둔다: 'CSV 일괄 등록' 블록 `CsvImportSection.tsx`(계정·대상자·패턴), 달 이동 `MonthNav.tsx`(급여·자부담·주거코치 근무표), 명세서 머리줄·실패 띠 `ReportStatus.tsx`(`MonthlyReportHeader`), 이름 검색 칸 `SearchField.tsx`(계정·대상자 목록·담당자 선택기·계정 수정 창) | 운영 |
 | `ui-primitives` | `components/ui/*` (Button, Modal, Input …) — 두 슬라이스 이상이 쓰는 UI 한 벌: "?" 도움말 `InfoTip`(용어집 항목·자유 문구 — 예전 HelpTip), 바깥 누름(마우스·터치 — iPhone 바깥 탭, 2026-11-18)·Esc 닫기 `useDismissable.ts`(Esc만 옵션), 드로어 배경 `PanelBackdrop`, 칩 입력 `ChipListInput`. 값은 props로만 받는다. 문자열 내려받기는 `utils/downloadTextFile.ts`, 요일 라벨은 `constants`의 `WEEKDAY_LABELS` | 유지 (도메인 무관) |
 | `view-helpers` | `features/calendar/components/helpers/*`, `features/settings/components/*View.ts` | 이주 완료 |
 
@@ -130,6 +130,8 @@
 | 라우트 인라인 순수 헬퍼(`shiftDate`·`validate*Input`·가산 재배분 등) | `domain/{shared,schedule,coach}/*`(+단위 테스트) — Phase 2a |
 | `ClientList.tsx`(1270) god | `ClientList.tsx`(414) + `settings/client/*` |
 | `AccountList.tsx` god | `features/settings/components/AccountList.tsx` + `account/useAccountManagement.ts` + 행·편집 모달 |
+| `AccountList.tsx` 인라인 폼·필터·승인 대기·비밀번호 재설정 창(2026-11 3-3, 384 → 195줄) | `account/{AddAccountForm,AccountFilters,PendingSignupList,ResetPasswordDialog}.tsx` |
+| `HouseCoachRosterPanel.tsx` 데이터·그리드·칸 메뉴(2026-11 3-3, 436 → 141줄) | `settings/components/coach/{useHouseCoachRoster.ts,RosterGrid.tsx,RosterCellMenu.tsx}` |
 | `UnifiedCalendar.tsx` 인라인 로직 | 오케스트레이터 + `use*` 데이터 훅 + 명령·필터·뷰·요약·일괄 패널 |
 | `UnifiedCalendar.tsx` 인라인 범례·안내·시나리오·모달 마운트 | `WorkerLegend`·`DragHintBar`·`CalendarScenarioPanels`·`CalendarEditModals` |
 | `UnifiedCalendar.tsx` 역할 판정·핸들러·떠 있는 창(2026-11 3-3, 621 → 357줄) | `useCalendarPermissions`·`useCalendarActions`·`useCalendarMonth`·`CalendarOverlays` |
