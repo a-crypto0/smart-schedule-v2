@@ -1,6 +1,6 @@
 # 대상자 한도·현황 도메인 명세
 
-- 버전: 1.0.0
+- 버전: 1.1.0
 - 코드: `src/domain/client`, `src/domain/voucher`
 - 소유 데이터: `clients`(한도·바우처 설정)
 
@@ -38,7 +38,7 @@
 | `client/carryover.ts` | 복지부 이월(돌봄코치 연간 통계는 `schedule/careCoachLimit.ts`) |
 | `voucher/voucherUsage.ts` | 바우처 3종의 배정·사용·잔여(현재 상태) |
 | `service/voucherPricing.ts` | 장기요양 금액 규칙 단일 출처 — 단가 조회·금액 가산 배수(`ltcVisitSurchargeFactor`)·근무 한 건 금액 `ltcAmountOf`(현황·바우처 상태·조정·패턴 예산·지원인력 요약이 함께 쓴다) |
-| `voucher/voucherAutoFill.ts` | 조정 제안(추가·전환·축소) — 상태가 아니라 "무엇을 할까" |
+| `voucher/voucherAutoFill.ts` | 조정 제안(추가·전환·축소) — 상태가 아니라 "무엇을 할까". 2인 동시 지원 근무는 초과분 처리에서 빼고, 그 때문에 남은 초과는 건수로 알린다(1.1.0, A2-006). 전환은 다시 저장이라 표시를 바꿀 서비스도 2인 지원이 될 때만 싣는다(`schedule/scheduleWriteInput.ts`의 `serviceChangedWriteInput`) |
 
 주요 회귀 테스트: `clientEditorForm.test.ts`, `ClientInlineEditor.test.tsx`(화면이 보내는 저장 요청), `clientMonthSummary.test.ts`, `clientLimits.test.ts`,
 `carryover.test.ts`, `activityLimit.test.ts`, `voucherRuleEquivalence.test.ts`(금액식·한도식 소비처 동치), `voucherAutoFill.test.ts`, `dayActivityExtendedDeduction.test.ts`,

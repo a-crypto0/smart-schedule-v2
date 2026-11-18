@@ -71,6 +71,32 @@ describe("바우처 조정 제안 적용", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
+  it("2인 동시 지원 근무의 서비스 전환은 바꿀 서비스도 2인 지원이 될 때만 표시를 싣는다 (A2-006)", async () => {
+    const paired = { ...schedule, pairSupport: true };
+    mocks.buildPlan.mockReturnValue(plan({ conversions: [
+      { schedule: paired, toService: "자부담", reason: "자부담 전환" },
+      { schedule: { ...paired, id: "schedule2", date: "2026-09-03" }, toService: "방문요양", reason: "장기요양 재배치" },
+    ] }));
+    panel();
+    await waitFor(() => expect(applyButton().disabled).toBe(false));
+    fireEvent.click(applyButton());
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+    const writes = mocks.save.mock.calls[0][0];
+    expect(writes[0]).toMatchObject({ id: "schedule1", service: "자부담", pairSupport: true });
+    expect(writes[1]).toMatchObject({ id: "schedule2", service: "방문요양" });
+    expect(writes[1]).not.toHaveProperty("pairSupport");
+    expect(() => writes.map(validateScheduleInput)).not.toThrow();
+  });
+
+  it("2인 동시 지원이라 남긴 초과가 있으면 근무 창에서 조정하라고 알린다 (A2-006)", async () => {
+    mocks.buildPlan.mockReturnValue(plan({ byClient: [{
+      clientId: "client1", clientName: "대상자", vouchers: [], hasOver: true, strategy: "selfPay",
+      suggestedAddCount: 0, suggestedConvertCount: 0, suggestedRemoveCount: 0, noHistory: false, pairSupportKeptCount: 2,
+    }] }));
+    panel();
+    expect(await screen.findByText("2인 동시 지원 근무 2건은 바꾸지 않아 초과가 남습니다. 근무 창에서 직접 조정하세요.")).toBeTruthy();
+  });
+
   it("잘못된 추가 근무가 있으면 삭제와 저장 모두 실행하기 전에 전체 적용을 막는다", async () => {
     mocks.buildPlan.mockReturnValue(plan({ additions: [{ ...schedule, workerId: "" }], removals: [schedule] }));
     const { onClose } = panel();

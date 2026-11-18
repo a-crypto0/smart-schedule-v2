@@ -11,6 +11,7 @@ import { buildVoucherFillPlan, type ShortfallStrategy, type VoucherStatus } from
 import { deleteSchedulesBatch, saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
+import { serviceChangedWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import toast from "react-hot-toast";
 import type { Client, Holiday, Pattern, Schedule, UnitPrice } from "@/types";
@@ -109,17 +110,11 @@ export function VoucherAutoFillPanel({
     }
     setApplying(true);
     try {
-      // 추가 + 서비스 변경(같은 id update)을 한 번에 저장 — 서버가 clientName/hours/가산 재산출
+      // 추가 + 서비스 변경(같은 id update)을 한 번에 저장 — 서버가 clientName/hours/가산 재산출.
+      // 서비스 변경은 다시 저장이라 2인 동시 지원 표시를 바꿀 서비스도 2인 지원이 될 때만 싣는다(A2-006).
       const conversionWrites = plan.conversions.map((c) => ({
         id: c.schedule.id,
-        date: c.schedule.date,
-        clientId: c.schedule.clientId,
-        service: c.toService,
-        workerId: c.schedule.workerId,
-        startTime: c.schedule.startTime,
-        endTime: c.schedule.endTime,
-        note: c.schedule.note ?? "",
-        ...(c.schedule.isOvernightEnd && { isOvernightEnd: true }),
+        ...serviceChangedWriteInput(c.schedule, c.toService),
       }));
       // 전량 입력 검증을 삭제보다 먼저 한다. 무효한 제안 때문에 축소만 반영되면 안 된다.
       const writes = [...plan.additions, ...conversionWrites].map(validateScheduleInput);
@@ -203,6 +198,11 @@ export function VoucherAutoFillPanel({
                     <span className="text-gray-400">과거 조정 이력 없음 — 수동 조정</span>
                   )}
                 </div>
+                {s.pairSupportKeptCount > 0 && (
+                  <p className="text-xs mt-1 text-amber-700">
+                    2인 동시 지원 근무 {s.pairSupportKeptCount}건은 바꾸지 않아 초과가 남습니다. 근무 창에서 직접 조정하세요.
+                  </p>
+                )}
               </div>
             ))}
           </div>

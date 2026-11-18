@@ -179,6 +179,56 @@ describe("buildVoucherFillPlan — 초과분 전략", () => {
   });
 });
 
+// A2-006 — 2인 동시 지원 근무는 사람이 정한 예외라 초과분 처리(전환·재배치·축소)에서 뺀다. 옛 코드는 짝 둘을 각각 바꿔
+// 짝과 겹치게 만들거나(서버 거부) 둘 다 지웠다. (아래 회귀 테스트는 옛 코드에서 실패한다)
+describe("buildVoucherFillPlan — 2인 동시 지원 근무 (A2-006)", () => {
+  const pairInput = (strategy: "selfPay" | "reallocate" | "trim", extra: Schedule[] = []) =>
+    baseInput({
+      clients: [client({ serviceLimits: { 활동지원: 10 }, 장기요양Grade: "공통", 장기요양MonthlyAmount: 200000 })],
+      currentSchedules: [
+        schedule({ id: "mon", date: "2026-06-01" }), // 패턴 월요일 3h
+        schedule({ id: "pair-a", date: "2026-06-05", startTime: "14:00", endTime: "20:00", hours: 6, pairSupport: true }),
+        schedule({ id: "pair-b", date: "2026-06-05", startTime: "14:00", endTime: "20:00", hours: 6, workerId: "w2", workerName: "이영수", pairSupport: true }),
+        ...extra,
+      ],
+      unitPrices: [{
+        id: "u1", year: 2026, service: "방문요양", grade: "공통",
+        minMinutes: 60, maxMinutes: 600, basePrice: 30000, createdAt: "",
+      }],
+      strategyByClient: { c1: strategy },
+    });
+
+  it.each(["selfPay", "reallocate", "trim"] as const)("%s: 짝 두 근무를 바꾸거나 지우지 않고, 남은 초과를 알린다", (strategy) => {
+    const plan = buildVoucherFillPlan(pairInput(strategy));
+
+    expect(plan.conversions).toEqual([]);
+    expect(plan.removals).toEqual([]);
+    expect(plan.byClient[0]).toMatchObject({ hasOver: true, pairSupportKeptCount: 2 });
+  });
+
+  it("짝이 아닌 조정 근무로 초과를 메우면 짝은 그대로 두고 알리지도 않는다", () => {
+    const plan = buildVoucherFillPlan(pairInput("selfPay", [
+      schedule({ id: "fri2", date: "2026-06-12", startTime: "14:00", endTime: "20:00", hours: 6 }),
+    ]));
+
+    expect(plan.conversions.map((conversion) => conversion.schedule.id)).toEqual(["fri2"]);
+    // 3 + 6 + 6 + 6 = 21h, 한도 10h → 11h 초과 — fri2(6h)만 바꿀 수 있어 5h가 남는다.
+    expect(plan.byClient[0].pairSupportKeptCount).toBe(2);
+
+    const covered = buildVoucherFillPlan(baseInput({
+      ...pairInput("selfPay"),
+      currentSchedules: [
+        schedule({ id: "mon", date: "2026-06-01" }),
+        schedule({ id: "pair-a", date: "2026-06-05", startTime: "14:00", endTime: "16:00", hours: 2, pairSupport: true }),
+        schedule({ id: "pair-b", date: "2026-06-05", startTime: "14:00", endTime: "16:00", hours: 2, workerId: "w2", pairSupport: true }),
+        schedule({ id: "fri2", date: "2026-06-12", startTime: "14:00", endTime: "20:00", hours: 6 }),
+      ], // 13h − 10h = 3h 초과 → fri2 전환으로 끝난다
+    }));
+    expect(covered.conversions.map((conversion) => conversion.schedule.id)).toEqual(["fri2"]);
+    expect(covered.byClient[0].pairSupportKeptCount).toBe(0);
+  });
+});
+
 describe("buildVoucherFillPlan — 장기요양 요양급여 금액 가산", () => {
   const ltcUnitPrice = {
     id: "u1", year: 2026, service: "방문요양", grade: "공통",

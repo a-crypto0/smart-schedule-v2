@@ -12,6 +12,9 @@
 //   - reallocate: 잔여가 가장 많은(한도 대비 비율) 다른 바우처로 서비스 변경(그 한도 내에서만).
 //   - trim: 초과분 조정 근무를 삭제.
 //   초과분 대상은 "패턴을 벗어난 조정 근무"만, 뒤쪽(말일)부터 고른다(패턴 보존).
+//   ⚠️ 2인 동시 지원(`pairSupport`) 근무는 초과분 대상에서 뺀다(A2-006) — 사람이 정한 예외라 짝 둘을 각각 전환·재배치·
+//   삭제하면 짝과 겹쳐 서버가 거부하거나(방문요양은 2인 지원이 없다) 두 사람이 함께 하던 지원이 혼자가 된다.
+//   그 때문에 초과가 남으면 몇 건을 남겼는지 알린다(`pairSupportKeptCount`) — 근무 창에서 사람이 직접 조정한다.
 
 import {
   checkSoftDailyLimit,
@@ -70,6 +73,8 @@ export interface ClientVoucherStatus {
   suggestedConvertCount: number; // 서비스 변경(자부담/재배치)
   suggestedRemoveCount: number;
   noHistory: boolean;
+  /** 초과가 남았는데 2인 동시 지원이라 제안하지 않은 근무 수 — 근무 창에서 직접 조정하라고 알린다 */
+  pairSupportKeptCount: number;
 }
 
 /** 서비스 변경(update) — 같은 문서 id에 새 서비스를 적용 */
@@ -196,6 +201,7 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
       suggestedConvertCount: 0,
       suggestedRemoveCount: 0,
       noHistory: false,
+      pairSupportKeptCount: 0,
     };
 
     const clientTemplates = allTemplates.filter((t) => t.clientId === client.id);
@@ -238,9 +244,12 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
         ? isLtcRateService
         : (service: string) => service === VOUCHER_PRIMARY_SERVICE[v.kind];
 
-      // 초과 대상: 조정된(패턴 이탈) 근무만, 뒤쪽(말일)부터
-      const overShifts = clientSchedules
-        .filter((s) => inKind(s.service) && s.date.startsWith(monthPrefix) && !s.isPublicHolidaySession && isAdjusted(s))
+      // 초과 대상: 조정된(패턴 이탈) 근무만, 뒤쪽(말일)부터. 2인 동시 지원 근무는 건드리지 않는다(A2-006).
+      const adjusted = clientSchedules
+        .filter((s) => inKind(s.service) && s.date.startsWith(monthPrefix) && !s.isPublicHolidaySession && isAdjusted(s));
+      const keptPairs = adjusted.filter((s) => s.pairSupport === true);
+      const overShifts = adjusted
+        .filter((s) => s.pairSupport !== true)
         .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime));
 
       for (const s of overShifts) {
@@ -265,6 +274,7 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
           over -= amount;
         }
       }
+      if (over > ROUNDING_EPSILON) status.pairSupportKeptCount += keptPairs.length;
     }
 
     byClient.push(status);
