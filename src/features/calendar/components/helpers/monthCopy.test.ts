@@ -148,3 +148,33 @@ describe("buildMonthCopyPlan — 2인 동시 지원", () => {
     expect(plan.conflicts).toHaveLength(1);
   });
 });
+
+describe("buildMonthCopyPlan — 공백(미배정) (A5-003)", () => {
+  it("다른 대상자의 같은 시간 공백은 모두 복사한다 — 공백끼리는 인력 겹침이 아니다", () => {
+    const vacant = (id: string, clientId: string) =>
+      schedule({ id, clientId, clientName: clientId, workerId: "vacant", workerName: "공백" });
+    const plan = buildMonthCopyPlan({
+      sourceSchedules: [vacant("v1", "c1"), vacant("v2", "c2"), vacant("v3", "c3")],
+      targetYear: 2026,
+      targetMonth: 7,
+      existingSchedules: [schedule({ id: "already", clientId: "c9", workerId: "vacant", date: "2026-07-06" })],
+      holidaySet: new Set(),
+      skipHolidays: false,
+    });
+    expect(plan.items.map(({ source }) => source.id)).toEqual(["v1", "v2", "v3"]);
+    expect(plan.conflicts).toEqual([]);
+  });
+
+  it("같은 대상자의 같은 시간 공백은 여전히 겹침이다(대상자 축)", () => {
+    const plan = buildMonthCopyPlan({
+      sourceSchedules: [schedule({ id: "v1", workerId: "vacant" }), schedule({ id: "v2", workerId: "vacant" })],
+      targetYear: 2026,
+      targetMonth: 7,
+      existingSchedules: [],
+      holidaySet: new Set(),
+      skipHolidays: false,
+    });
+    expect(plan.items).toHaveLength(1);
+    expect(plan.conflicts).toHaveLength(1);
+  });
+});

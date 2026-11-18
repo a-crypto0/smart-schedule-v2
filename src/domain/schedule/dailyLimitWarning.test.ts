@@ -1,10 +1,7 @@
 // src/domain/schedule/dailyLimitWarning.test.ts
 import { describe, expect, it } from "vitest";
-import {
-  checkSoftDailyLimit,
-  describeSoftDailyLimitHits,
-  type DailyLimitPeer,
-} from "@/domain/schedule/dailyLimitWarning";
+import type { DailyLimitPeer } from "@/domain/schedule/dailyLimit";
+import { checkSoftDailyLimit, describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 
 const candidate = (over: Partial<DailyLimitPeer> = {}) => ({
   date: "2026-06-01",

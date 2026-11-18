@@ -169,6 +169,34 @@ describe("buildBulkCreatePlan", () => {
   });
 });
 
+describe("buildBulkCreatePlan — 공백(미배정) (A5-003)", () => {
+  it("다른 대상자의 같은 시간 공백이 있어도 공백 근무를 만든다 — 공백끼리는 인력 겹침이 아니다", () => {
+    const plan = buildBulkCreatePlan({
+      dates: ["2026-06-01"],
+      template: template({ workerId: "vacant", workerName: "공백" }),
+      existingSchedules: [schedule({ id: "other-vacant", clientId: "client-2", workerId: "vacant", workerName: "공백" })],
+      holidaySet,
+    });
+
+    expect(plan.items).toHaveLength(1);
+    expect(plan.skipped).toEqual([]);
+  });
+
+  it("공백 시니어는 일일 3시간 한도로 건너뛰지 않는다 — 서버가 공백의 일일 한도를 보지 않는다", () => {
+    const plan = buildBulkCreatePlan({
+      dates: ["2026-06-01"],
+      template: template({ workerId: "vacant", service: "시니어", startTime: "13:00", endTime: "15:00" }),
+      existingSchedules: [
+        schedule({ id: "senior-am", clientId: "client-2", workerId: "vacant", service: "시니어", startTime: "09:00", endTime: "11:00", hours: 2 }),
+      ],
+      holidaySet,
+    });
+
+    expect(plan.skipped).toEqual([]);
+    expect(plan.items).toHaveLength(1);
+  });
+});
+
 describe("hasBulkEditChanges", () => {
   it("is false when nothing was checked", () => {
     expect(hasBulkEditChanges({})).toBe(false);

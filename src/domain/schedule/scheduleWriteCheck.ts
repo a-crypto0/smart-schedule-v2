@@ -9,9 +9,9 @@
 //  1. 대상자 — 활성이어야 한다(문서가 없어도) → `inactive-client`
 //  2. 인력 — 공백이 아니면 문서·지원인력 역할·활성·그 대상자 담당 → `invalid-assignment`
 //  3. staff 담당 — 저장할 대상자, 수정이면 수정 전 대상자도 → `unassigned-client`
-//  4. 인력 축 겹침 — 공백이 아니면 다른 근무 + 본인의 주거코치 근무(겸직) → `schedule-overlap`
+//  4. 인력 축 겹침 — 다른 근무 + 본인의 주거코치 근무(겸직) → `schedule-overlap` (공백은 `checkWorkerOverlap`이 건너뛴다)
 //  5. 대상자 축 겹침 — 2인 동시 지원 예외와 같은 순간 정원(2명) → `schedule-overlap` / `pair-support-capacity-exceeded`
-//  6. 일일 한도 — 공백이 아니면 합산 축(`matchesDailyLimitScope`) 합 + 이 근무 > 한도: 하드(시니어)면 `daily-limit-exceeded`, 아니면 경고
+//  6. 일일 한도 — `findDailyLimitExcess`(공백 제외·합산 축 `matchesDailyLimitScope`): 하드(시니어)면 `daily-limit-exceeded`, 아니면 경고
 //  7. 돌봄코치 연간 한도 — 형식이 틀리면 `invalid-client-limit`, 넘는 해가 있으면 `annual-limit-exceeded`
 //
 // 판정만 한다 — 무엇을 읽을지(조회 범위)는 호출부가 정한다. 서버는 같은 근무자·같은 대상자 축의 D±2일을 읽는다(`docs/구동흐름도.md` §1).
@@ -22,11 +22,10 @@ import {
   resolveCareCoachAnnualLimit,
   scheduleAttributedYears,
 } from "@/domain/schedule/careCoachLimit";
-import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
+import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { calcWork, type WorkCalcResult } from "@/domain/schedule/workCalculation";
-import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
 import type { Client, Schedule, ScheduleWriteInput, UserRole } from "@/types";
 
 /** 저장하는 사람 — 서버가 정규화한 편집자 역할(admin이 staff보다 우선). */
@@ -148,11 +147,9 @@ export function checkScheduleWrite(
   const slot = toWriteSlot(item);
   const slots = context.others.map(toWriteSlot);
   // 지원인력 시간 겹침은 다른 근무 + 본인의 주거코치 근무까지 함께 검사한다.
-  // 공백(미배정)은 실제 근무자가 없어 근무자 겹침 대상이 아니다(공백끼리 겹쳐도 무방).
-  if (!isVacant) {
-    const workerOverlap = checkWorkerOverlap(slot, [...slots, ...context.coachShiftSlots]);
-    if (workerOverlap.hasOverlap) return fail("schedule-overlap", { axis: "worker", message: workerOverlap.message });
-  }
+  // 공백(미배정)은 실제 근무자가 없어 근무자 겹침 대상이 아니다 — `checkWorkerOverlap`이 건너뛴다(공백끼리 겹쳐도 무방).
+  const workerOverlap = checkWorkerOverlap(slot, [...slots, ...context.coachShiftSlots]);
+  if (workerOverlap.hasOverlap) return fail("schedule-overlap", { axis: "worker", message: workerOverlap.message });
   // 대상자 축 — 2인 동시 지원은 짝 **둘 다** 표시돼 있어야 열린다. 항목은 순서대로 판정되므로
   // 근무 창은 짝 근무의 표시 추가를 먼저, 새 근무를 나중에 보낸다.
   const clientOverlap = checkClientOverlap(slot, slots);
@@ -170,22 +167,14 @@ export function checkScheduleWrite(
     isOvernightEnd: item.isOvernightEnd ?? false,
     splitBonusAtMidnight: client.splitBonusAtMidnight === true,
   }, context.holidaySet);
-  let hasWarning = false;
-  const limitHours = getDailyLimitHours(item.service);
-  // 일일 한도는 근무자별 합산이므로 공백(미배정)은 건너뛴다.
-  // (기관 서비스는 대상자별 합산이라 공백이어도 의미가 있지만, 공백 근무는 인력이
-  //  정해지기 전 임시 칸이므로 기존대로 한도 검사를 건너뛴다.)
-  if (limitHours !== undefined && !isVacant) {
-    const usedHours = context.others
-      .filter((schedule) => matchesDailyLimitScope(item, schedule))
-      .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-    if (usedHours + work.effectiveHours > limitHours) {
-      if (isDailyLimitHard(item.service)) {
-        return fail("daily-limit-exceeded", { limitHours, usedHours, addedHours: work.effectiveHours });
-      }
-      hasWarning = true;
-    }
+  // 일일 한도 — 공백(미배정)은 건너뛴다. 기관 서비스는 대상자별 합산이라 공백이어도 의미가 있지만,
+  // 공백 근무는 인력이 정해지기 전 임시 칸이므로 기존대로 한도 검사를 건너뛴다(`findDailyLimitExcess`).
+  const dailyLimitExcess = findDailyLimitExcess(item, work.effectiveHours, context.others);
+  if (dailyLimitExcess?.hard) {
+    const { limitHours, usedHours, addedHours } = dailyLimitExcess;
+    return fail("daily-limit-exceeded", { limitHours, usedHours, addedHours });
   }
+  const hasWarning = dailyLimitExcess !== null;
   if (item.service === "돌봄코치") {
     // 숫자가 아니거나 음수인 한도는 건너뛰지 않고 거부한다.
     const annualLimit = resolveCareCoachAnnualLimit(client);

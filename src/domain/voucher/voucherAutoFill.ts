@@ -19,8 +19,7 @@ import {
 } from "@/domain/schedule/dailyLimitWarning";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import { calcWork } from "@/domain/schedule/workCalculation";
-import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
-import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
+import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import {
   buildAdjustmentChecker,
@@ -324,13 +323,7 @@ function fillFromTemplate(args: FillArgs): FillResult {
       continue;
     }
 
-    const limitH = getDailyLimitHours(template.service);
-    if (limitH !== undefined && isDailyLimitHard(template.service)) {
-      const todayHours = planned
-        .filter((s) => matchesDailyLimitScope({ ...template, date }, s))
-        .reduce((sum, s) => sum + (s.hours ?? 0), 0);
-      if (todayHours + calc.effectiveHours > limitH) continue;
-    }
+    if (findDailyLimitExcess({ ...template, date }, calc.effectiveHours, planned)?.hard) continue;
     // 소프트 한도는 제안을 막지 않는다 — 넘긴 건수만 화면에 알린다.
     const softHit = checkSoftDailyLimit({ ...template, date }, calc.effectiveHours, planned);
     if (softHit) softLimitHits.push(softHit);

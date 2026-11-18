@@ -100,3 +100,18 @@ describe("buildPatternDatePlan", () => {
     expect(plan.conflictDates).toContain("2026-06-01");
   });
 });
+
+describe("buildPatternDatePlan — 공백(미배정) (A5-003)", () => {
+  it("다른 대상자의 같은 시간 공백과는 인력 축으로 겹치지 않는다", () => {
+    const plan = buildPatternDatePlan({
+      pattern: pattern({ dayOfWeek: [1], service: "활동지원", workerId: "vacant", startTime: "09:00", endTime: "12:00" }),
+      year: 2026,
+      month: 6,
+      holidaySet: new Set<string>(),
+      existingSchedules: [schedule({ date: "2026-06-01", clientId: "client-2", workerId: "vacant" })],
+    });
+
+    expect(plan.okDates).toContain("2026-06-01");
+    expect(plan.conflictDates).toEqual([]);
+  });
+});

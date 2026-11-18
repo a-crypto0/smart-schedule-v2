@@ -14,8 +14,7 @@ import {
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import { calcWork } from "@/domain/schedule/workCalculation";
-import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
-import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
+import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
 import type { Schedule, ScheduleWriteInput } from "@/types";
 
 /** 일괄 작성·수정이 채우는 근무 내용(대상자·서비스·인력·시간·메모) */
@@ -132,13 +131,7 @@ function findSkipReason(
     return "conflict";
   }
 
-  const dailyLimit = getDailyLimitHours(candidate.service);
-  if (dailyLimit !== undefined && isDailyLimitHard(candidate.service)) {
-    const sameDayHours = others
-      .filter((schedule) => matchesDailyLimitScope(candidate, schedule))
-      .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-    if (sameDayHours + effectiveHours > dailyLimit) return "dailyLimit";
-  }
+  if (findDailyLimitExcess(candidate, effectiveHours, others)?.hard) return "dailyLimit";
   return null;
 }
 

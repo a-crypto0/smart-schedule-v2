@@ -273,3 +273,25 @@ describe("pair support (client axis exception)", () => {
     expect(checkWorkerOverlap(pair("활동지원", "a2", "kim", { pairSupport: true }), [kimPaired]).hasOverlap).toBe(true);
   });
 });
+
+// ── 공백(미배정) — 인력 축 예외는 이 함수 한 곳에 있다(A5-003) ─────────────────
+// 서버·근무 창만 호출 전에 공백을 빼고 계획 경로(지난달 복사·CSV·일괄 작성·패턴·바우처 채우기·끌기)는 빼지 않아,
+// 서로 다른 대상자의 같은 시간 공백이 "겹침"으로 조용히 건너뛰어졌다.
+describe("vacant (미배정) shifts", () => {
+  const vacant = (clientId: string, id?: string): TimeSlot => ({
+    id, date: "2026-06-01", startTime: "09:00", endTime: "12:00", workerId: "vacant", clientId, service: "활동지원",
+  });
+
+  it("다른 대상자의 같은 시간 공백끼리는 인력 축으로 겹치지 않는다", () => {
+    expect(checkWorkerOverlap(vacant("client-2"), [vacant("client-1", "s1")]).hasOverlap).toBe(false);
+  });
+
+  it("대상자 축은 그대로 본다 — 같은 대상자의 같은 시간 공백 두 칸은 겹침이다", () => {
+    expect(checkClientOverlap(vacant("client-1"), [vacant("client-1", "s1")]).hasOverlap).toBe(true);
+  });
+
+  it("실제 인력의 근무는 공백 칸과 인력 축으로 겹치지 않는다", () => {
+    const real: TimeSlot = { ...vacant("client-2"), workerId: "worker-1" };
+    expect(checkWorkerOverlap(real, [vacant("client-1", "s1")]).hasOverlap).toBe(false);
+  });
+});

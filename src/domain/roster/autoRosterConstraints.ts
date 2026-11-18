@@ -11,8 +11,7 @@
 
 import { checkClientOverlap, checkWorkerOverlap, toTimeSlot, type TimeSlot } from "@/domain/schedule/overlap";
 import { calcWork, type WorkCalcResult } from "@/domain/schedule/workCalculation";
-import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
-import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
+import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
 import {
   checkSoftDailyLimit,
   type SoftDailyLimitHit,
@@ -165,23 +164,17 @@ export function checkCandidate(
     context.holidaySet,
   );
 
-  // ⑤ 일 한도(하드만) — 합산 축은 matchesDailyLimitScope가 정한다.
+  // ⑤ 일 한도(하드만) — 저장 판정과 같은 findDailyLimitExcess. 합산 축은 matchesDailyLimitScope가 정한다:
   //    방문형은 근무자, 기관형은 대상자다. 기관형을 근무자로 세면 동시 담당한
   //    남의 이용시간까지 더해진다.
-  const dailyLimit = getDailyLimitHours(candidate.service);
   const scope = {
     date: candidate.date,
     service: candidate.service,
     workerId: candidate.workerId,
     clientId: candidate.clientId,
   };
-  if (dailyLimit !== undefined && isDailyLimitHard(candidate.service)) {
-    const sameDayHours = context.planned
-      .filter((schedule) => matchesDailyLimitScope(scope, schedule))
-      .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-    if (sameDayHours + calc.effectiveHours > dailyLimit) {
-      return { ok: false, reason: "daily-limit" };
-    }
+  if (findDailyLimitExcess(scope, calc.effectiveHours, context.planned)?.hard) {
+    return { ok: false, reason: "daily-limit" };
   }
   // 소프트 한도는 여기서 막지 않고 기록만 한다 — 사회복지사가 보고 판단할 값이다.
   const softLimitHit = checkSoftDailyLimit(scope, calc.effectiveHours, context.planned);

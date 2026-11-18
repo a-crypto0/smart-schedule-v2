@@ -2,6 +2,7 @@
 // Pure functions — no Firebase dependency
 import { allowsConcurrentClients, allowsPairSupport } from "@/domain/service/serviceRegistry";
 import { MINUTES_PER_DAY, toMinutes } from "@/domain/schedule/timeMath";
+import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
 
 export interface TimeSlot {
@@ -89,10 +90,19 @@ function isConcurrentFacilityPair(a: TimeSlot, b: TimeSlot): boolean {
   return a.clientId !== b.clientId;
 }
 
+/**
+ * 같은 지원인력이 그 시간에 다른 근무가 있는가(인력 축).
+ *
+ * **공백(미배정, `vacant`)은 인력 축 검사를 하지 않는다** — 실제 근무자가 없는 자리표시라 공백끼리 겹쳐도
+ * 이중배정이 아니다(대상자 축 `checkClientOverlap`은 그대로 본다). 서버 저장 판정·근무 창·끌기와 계획 경로
+ * (지난달 복사·CSV·일괄 작성·패턴·바우처 채우기)가 모두 이 함수를 쓰므로 예외도 여기 한 곳에 둔다 — 예전에는
+ * 서버·근무 창만 호출 전에 공백을 빼서, 계획 경로가 서로 다른 대상자의 같은 시간 공백을 "겹침"으로 조용히 건너뛰었다(A5-003).
+ */
 export function checkWorkerOverlap(
   newSlot: TimeSlot,
   existingSlots: TimeSlot[]
 ): OverlapResult {
+  if (isVacantWorkerId(newSlot.workerId)) return { hasOverlap: false, message: "" };
   const conflicts = existingSlots.filter(
     (s) =>
       s.id !== newSlot.id &&

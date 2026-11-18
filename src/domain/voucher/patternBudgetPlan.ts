@@ -15,8 +15,7 @@
 //    조금 어긋날 수 있다. 서버에는 여전히 월 배정 하드 가드가 없다.
 import { checkClientOverlap, checkWorkerOverlap, toTimeSlot } from "@/domain/schedule/overlap";
 import { calcWork } from "@/domain/schedule/workCalculation";
-import { matchesDailyLimitScope } from "@/domain/schedule/dailyLimit";
-import { getDailyLimitHours, isDailyLimitHard } from "@/domain/service/serviceRegistry";
+import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
 import {
   checkSoftDailyLimit,
   type SoftDailyLimitHit,
@@ -206,16 +205,10 @@ export function buildPatternBudgetPlan(input: PatternBudgetPlanInput): PatternBu
     );
 
     // ② 시니어 일 3h — 서버가 하드로 막는 값이다. 예전에는 throw로 배치 전체를 취소했다.
-    const dailyLimit = getDailyLimitHours(pattern.service);
-    if (dailyLimit !== undefined && isDailyLimitHard(pattern.service)) {
-      const scope = { date, service: pattern.service, workerId: pattern.workerId, clientId: pattern.clientId };
-      const sameDayHours = planned
-        .filter((schedule) => matchesDailyLimitScope(scope, schedule))
-        .reduce((sum, schedule) => sum + (schedule.hours ?? 0), 0);
-      if (sameDayHours + calc.effectiveHours > dailyLimit) {
-        plan.limitSkippedDates.push(date);
-        continue;
-      }
+    const scope = { date, service: pattern.service, workerId: pattern.workerId, clientId: pattern.clientId };
+    if (findDailyLimitExcess(scope, calc.effectiveHours, planned)?.hard) {
+      plan.limitSkippedDates.push(date);
+      continue;
     }
 
     // ③ 돌봄코치 연간 — 한도 미설정 대상자도 서버가 240h로 막으므로 배정과 별개로 검사한다.
