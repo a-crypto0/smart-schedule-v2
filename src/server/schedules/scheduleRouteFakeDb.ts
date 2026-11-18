@@ -55,6 +55,21 @@ function matches(data: Record<string, unknown>, [field, op, value]: Where): bool
   throw new Error(`unsupported op ${op}`);
 }
 
+/** 쿼리가 돌려줄 문서 — 트랜잭션 안 `get`과 브라우저 조회 모델(`queryBilledReads`)이 같은 술어를 쓴다. */
+function queryDocs(collection: string, wheres: Where[]) {
+  return [...routeFake.docs.entries()]
+    .filter(([path]) => path.startsWith(`${collection}/`))
+    .filter(([, data]) => wheres.every((w) => matches(data, w)));
+}
+
+/**
+ * 같은 조건의 쿼리 1건이 과금될 읽기 수(돌려준 문서 수, 0건이어도 1) — 기록(`reads`)·합계(`billedReads`)에는 넣지 않는다.
+ * 브라우저 조회(검증 조회·짝 찾기)를 같은 세계에서 셀 때 쓴다 — 조회 모양은 서비스 테스트(`schedule-queries.service.test.ts`)가 고정한다.
+ */
+export function queryBilledReads(collection: string, wheres: Where[]): number {
+  return Math.max(1, queryDocs(collection, wheres).length);
+}
+
 const makeQuery = (collection: string, wheres: Where[]): Query & { where: (...w: Where) => unknown } => ({
   collection,
   wheres,
@@ -90,9 +105,7 @@ export function fakeAdminModule() {
           },
           get: async (query: Query) => {
             routeFake.reads.push({ get: query.collection, where: query.wheres });
-            const docs = [...routeFake.docs.entries()]
-              .filter(([path]) => path.startsWith(`${query.collection}/`))
-              .filter(([, data]) => query.wheres.every((w) => matches(data, w)))
+            const docs = queryDocs(query.collection, query.wheres)
               .map(([path, data]) => ({ id: path.slice(query.collection.length + 1), data: () => data }));
             routeFake.billedReads += Math.max(1, docs.length);
             return { docs };
