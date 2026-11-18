@@ -265,6 +265,74 @@ describe("저장이 몰렸을 때(schedule-busy) — 수동 재시도", () => {
   });
 });
 
+// 150건 넘는 새 근무는 대상자 묶음별로 모아 보낸다(B4-001) — 청크마다 대상자가 몇 명뿐이라 서버가 같은 축을 다시 읽지 않는다.
+// 판정이 같다는 증명은 `domain/schedule/bulkSaveOrder.test.ts`(무작위)·`server/schedules/bulkSaveOrder.route.test.ts`(실제 라우트).
+describe("saveSchedulesBatch — 150건 넘는 새 근무는 대상자 묶음별로 보낸다", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const days = Array.from({ length: 31 }, (_, index) => `2027-03-${String(index + 1).padStart(2, "0")}`);
+  /** 날짜순 계획 — 대상자 5명(각자 다른 인력)이 날마다 번갈아 나온다. */
+  const dateOrdered = (): ScheduleWriteInput[] => days.flatMap((date) => ["a", "b", "c", "d", "e"].map((clientId) => ({
+    clientId, workerId: `w-${clientId}`, date, startTime: "09:00", endTime: "11:00", service: "활동지원", note: "",
+  })));
+
+  function stubSaves(failOnRequest?: number) {
+    const bodies: ScheduleWriteInput[][] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      bodies.push((JSON.parse(String(init.body)) as { items: ScheduleWriteInput[] }).items);
+      return bodies.length === failOnRequest
+        ? new Response(JSON.stringify({ error: "schedule-overlap" }), { status: 409 })
+        : new Response(JSON.stringify({ success: true, affectedMonths: ["2027-03"] }), { status: 200 });
+    }));
+    return bodies;
+  }
+
+  it("청크가 대상자 한두 명의 한 달이 되고, 저장된 근무를 보낸 순서대로 알린다", async () => {
+    const bodies = stubSaves();
+    const items = dateOrdered();
+    const progress: Array<{ done: number; saved: string }> = [];
+
+    await saveSchedulesBatch(items, (done, total, saved) => {
+      expect(total).toBe(155);
+      progress.push({ done, saved: saved.map((item) => item.clientId).join("") });
+    });
+
+    expect(bodies.map((body) => body.map((item) => item.clientId).join(""))).toEqual([
+      "a".repeat(31) + "b".repeat(31) + "c".repeat(31) + "d".repeat(31) + "e".repeat(26),
+      "e".repeat(5),
+    ]);
+    expect(bodies[0].filter((item) => item.clientId === "b").map((item) => item.date)).toEqual(days);
+    expect(progress).toEqual([
+      { done: 150, saved: bodies[0].map((item) => item.clientId).join("") },
+      { done: 155, saved: [...bodies[0], ...bodies[1]].map((item) => item.clientId).join("") },
+    ]);
+    expect(new Set(bodies.flat())).toEqual(new Set(items));
+  });
+
+  it("중간 청크가 실패하면 그 앞 청크의 근무만 저장됐다고 알린 채 멈춘다", async () => {
+    const bodies = stubSaves(2);
+    const saved: ScheduleWriteInput[][] = [];
+
+    await expect(saveSchedulesBatch(dateOrdered(), (_done, _total, items) => saved.push([...items]))).rejects.toThrow("schedule-overlap");
+
+    expect(bodies).toHaveLength(2);
+    expect(saved).toEqual([bodies[0]]);
+  });
+
+  it("150건 이하이거나 수정이 섞이면 넘긴 순서 그대로 보낸다", async () => {
+    const small = stubSaves();
+    const items = dateOrdered().slice(0, 150);
+    await saveSchedulesBatch(items);
+    expect(small).toEqual([items]);
+    vi.unstubAllGlobals();
+
+    const withUpdate = stubSaves();
+    const mixed = dateOrdered().map((item, index) => (index === 7 ? { ...item, id: "s7" } : item));
+    await saveSchedulesBatch(mixed);
+    expect(withUpdate).toEqual([mixed.slice(0, 150), mixed.slice(150)]);
+  });
+});
+
 // 근무 창·끌기는 쓰기 대상이 시나리오일 때만 배정할 수 없는 인력을 경고로 바꾼다(사용자 결정 2026-11-18).
 // 실제 근무표의 api가 그 표시를 달면 실제 저장 전에 막던 판정이 풀린다(서버가 다시 막지만 화면 안내가 사라진다).
 describe("createLiveScheduleEditorApi — 실제 근무표", () => {

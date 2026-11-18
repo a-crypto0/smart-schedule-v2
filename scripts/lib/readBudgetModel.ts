@@ -34,7 +34,7 @@ const guard = guardModule as unknown as {
 };
 
 /** 이 모델을 마지막으로 코드와 맞춘 날 — 출력 첫 줄에 찍는다. 세션 구성·저장 경로를 바꾸면 함께 고친다. */
-export const MODEL_UPDATED_AT = "2026-11-10";
+export const MODEL_UPDATED_AT = "2026-11-18";
 
 /** Spark 무료 한도(하루, 태평양 자정 기준). 삭제는 쓰기와 따로 센다. */
 export const FREE_TIER_DAILY = { reads: 50_000, writes: 20_000, deletes: 20_000 } as const;
@@ -102,7 +102,7 @@ export interface BudgetAssumptions {
   otherMutationsPerDay: number;
   /** 정상 가입 — 피크일에는 일일 상한(100건)까지 찬다고 본다. */
   signupsPerDay: number;
-  /** 월초 일괄 입력의 묶음 크기 — 달력이 by-clients를 30명씩 받고, 청크 쓰기 상한 때문에 대상자를 나눠 넣는다. */
+  /** 월초 일괄 입력의 묶음 크기 — 달력이 by-clients를 30명씩 받는다(청크는 대상자 묶음별이라 쓰기 상한과는 무관 — 3-4 3-a). */
   peakGroupSize: number;
   /** 월초 한 달치 중 지난달 복사 몫(나머지는 패턴 적용). */
   peakCopyShare: number;
@@ -151,7 +151,7 @@ const ASSUMPTION_NOTES: Record<keyof BudgetAssumptions, string> = {
   bulkClientsPerOp: "사회복지사 담당 15명",
   otherMutationsPerDay: "할 일·대상자·패턴 저장 — 운영 데이터 없음",
   signupsPerDay: "정상 가입 — 운영 데이터 없음",
-  peakGroupSize: "by-clients 30명 단위 · 청크 쓰기 상한(480) 안",
+  peakGroupSize: "달력이 by-clients로 받는 30명 단위 — 청크는 대상자 묶음별이라 크게 넣어도 쓰기 상한(480)과는 무관",
   peakCopyShare: "월초 한 달치 중 지난달 복사 몫 — 운영 데이터 없음",
   saveServerReads: "measure:schedule-api 실측 p95(주지 않으면 모델값)",
 };
@@ -502,8 +502,9 @@ interface PeakDayModel extends DayModel {
 
 /**
  * 월초 피크일 — 평균일 + 관리자가 전 대상자 한 달치를 `peakGroupSize`명씩 일괄 입력(지난달 복사 `peakCopyShare`, 나머지
- * 패턴 적용) + 가입이 일일 상한까지. 한 묶음은 by-clients 30명 단위이고, 그보다 크게 넣으면 청크가 쓰기 상한(480)에
- * 걸린다(`overWriteCapChunks`).
+ * 패턴 적용) + 가입이 일일 상한까지. 150건 넘는 일괄은 대상자 묶음별로 나가(`orderForChunkedSave`) 묶음을 키워도 청크가 쓰기 상한(480)에
+ * 걸리지 않는다 — 걸릴 것으로 보이는 청크(`overWriteCapChunks`)는 150건 이하 한 요청에 대상자가 많을 때만 생긴다. 하루 합은 묶음 크기와
+ * 거의 무관하다(대상자마다 한 번씩 읽는다).
  */
 export function peakDay(b: BudgetBaselines, h: Headcount, a: BudgetAssumptions): PeakDayModel {
   const average = averageDay(b, h, a);

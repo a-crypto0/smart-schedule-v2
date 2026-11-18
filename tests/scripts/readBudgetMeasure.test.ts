@@ -99,7 +99,7 @@ describe("measure:read-budget 읽기 가드", () => {
     expect(billed.reads).toBeLessThan(600);
     // 예상은 2단계(스파이크 count()) 전에 출력된다.
     expect(output.indexOf("이 측정의 예상 읽기")).toBeLessThan(output.indexOf("동작 1회 스파이크"));
-    expect(output).toContain("모델 갱신 2026-11-10");
+    expect(output).toContain("모델 갱신 2026-11-18");
     expect(output).toContain("JSON_SUMMARY ");
   });
 

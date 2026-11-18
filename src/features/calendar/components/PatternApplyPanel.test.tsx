@@ -79,7 +79,7 @@ describe("패턴 적용 — 150건 초과 부분 반영 (A5-002)", () => {
     fireEvent.click(applyButton());
 
     await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
-    expect(mocks.error.mock.calls[0][0]).toContain("176건 중 앞 150건은 저장됐고 나머지 26건은 저장되지 않았습니다");
+    expect(mocks.error.mock.calls[0][0]).toContain("176건 중 먼저 보낸 150건은 저장됐고 나머지 26건은 저장되지 않았습니다");
     expect(onClose).not.toHaveBeenCalled();
     await waitFor(() => expect(mocks.fetchValidation).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(applyButton().disabled).toBe(false));

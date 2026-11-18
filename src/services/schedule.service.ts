@@ -10,6 +10,7 @@ import { COLLECTIONS } from "@/constants";
 import { isWorkerOnlyUser, readsOwnSchedulesOnly } from "@/domain/access/roles";
 import { sortSchedules } from "@/domain/schedule/scheduleOrder";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
+import { orderForChunkedSave } from "@/domain/schedule/bulkSaveOrder";
 import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
 import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift, WorkerMonthSummary } from "@/types";
 import { apiJson, getRequiredIdToken, sendBatched } from "./api-client";
@@ -276,28 +277,32 @@ function readAffectedMonths(body: unknown): string[] {
 }
 
 /**
- * 청크 하나가 끝날 때마다 알린다.
+ * 청크 하나가 끝날 때마다 알린다 — 지금까지 저장된 건수와 **그 근무들**(보낸 순서 그대로).
  * ⚠️ 청크는 각각 **독립 트랜잭션**이라, 중간에 실패하면 앞선 청크는 이미 반영돼 있다.
- * 호출부가 "몇 건까지 됐는지"를 사용자에게 말할 수 있어야 부분 실패가 미궁이 되지 않는다.
+ * 호출부가 "몇 건까지 됐는지"를 사용자에게 말할 수 있어야 부분 실패가 미궁이 되지 않는다. 150건 넘는 새 근무는 보내는 순서를
+ * 바꾸므로(`orderForChunkedSave`) 저장된 것이 넘긴 목록의 앞부분이 아닐 수 있다 — 무엇이 들어갔는지는 `saved`로 안다.
  */
-type BatchProgress = (done: number, total: number) => void;
+type BatchProgress = (done: number, total: number, saved: readonly ScheduleWriteInput[]) => void;
 
 // 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다. 일괄 패널(지난달 복사·패턴·CSV)·끌기는
 // 계약 필드만 만든다(`domain/schedule/scheduleWriteInput`, A5-053). 근무 창이 시나리오용으로 더 싣는 비정규화 필드
 // (clientName·hours 등 — ScheduleEditorSaveInput)는 서버가 무시하고 재산출한다.
+// 150건 넘는 새 근무 묶음은 대상자 묶음별로 모아 보낸다(`orderForChunkedSave` — 판정에 영향을 주는 두 근무의 앞뒤는 그대로라 서버 판정이
+// 같다). 청크마다 대상자가 몇 명뿐이라 트랜잭션이 같은 축·날짜를 다시 읽지 않고 게이트·신호·달력 재요청도 대상자마다 한 번이다(B4-001).
 export async function saveSchedulesBatch(
   items: ScheduleWriteInput[],
   onProgress?: BatchProgress,
 ): Promise<void> {
+  const ordered = orderForChunkedSave(items);
   const affectedMonths = new Set<string>();
-  await sendBatched("/api/schedules", items, {
+  await sendBatched("/api/schedules", ordered, {
     method: "POST",
     key: "items",
     size: MAX_SCHEDULE_BATCH_SIZE,
     fallback: "Failed to save schedules",
     onChunk: async (response, _chunk, sent) => {
       readAffectedMonths(await response.json().catch(() => null)).forEach((month) => affectedMonths.add(month));
-      onProgress?.(sent, items.length);
+      onProgress?.(sent, ordered.length, ordered.slice(0, sent));
     },
   });
   // 청크마다 지우지 않고 한 번만 — 소비처가 같은 응답을 여러 번 다시 받지 않게 한다.
@@ -310,7 +315,7 @@ async function deleteSchedule(id: string): Promise<void> {
 
 export async function deleteSchedulesBatch(
   ids: string[],
-  onProgress?: BatchProgress,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<void> {
   if (ids.length === 0) return;
   const affectedMonths = new Set<string>();

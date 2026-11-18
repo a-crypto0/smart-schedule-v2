@@ -8,6 +8,8 @@
 //  - 저장자 달력 재요청(모델) = 그 청크에 든 대상자마다 by-clients 미스(게이트·캐시 4 + 그 대상자 월 ±1일 근무) + 30명 요청마다 users 1,
 //    신호 = 그 청크에 든 대상자마다 1(신호 문서를 듣는 달력 하나당).
 // 재요청은 청크마다 다시 받는 경우(달력 요청이 청크 사이에 끝나면 — 보통 그렇다)와 끝에 한 번 받는 경우를 함께 낸다.
+// 날짜순(예전 — 계획이 보내던 순서)과 대상자 묶음순(`orderForChunkedSave` — `saveSchedulesBatch`가 보내는 순서)을 같은 센터로 잰다.
+// 결과가 같다는 증명은 `bulkSaveOrder.route.test.ts`(실제 라우트)·`domain/schedule/bulkSaveOrder.test.ts`(무작위 판정 대조).
 import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -17,9 +19,10 @@ vi.mock("@/server/security/rateLimit", () => ({ consumeMutationRateLimit: async 
 import { POST } from "@/server/routes/schedules";
 import { routeFake } from "@/server/schedules/scheduleRouteFakeDb";
 import { monthShifts, seedBulkWorld, seedShifts, type BulkShift, type BulkWorldKind } from "@/server/schedules/bulkSaveFixture";
-import { CLIENT_MONTH_CACHE_HIT_READS } from "@/domain/schedule/bulkOperationCost";
+import { CLIENT_MONTH_CACHE_HIT_READS, estimateBulkSaveCost } from "@/domain/schedule/bulkOperationCost";
 import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
+import { orderForChunkedSave } from "@/domain/schedule/bulkSaveOrder";
 
 /** 트랜잭션 밖 읽기 — `requireScheduleEditor`의 users 1 · 점검 플래그 1 · `consumeMutationRateLimit` 1(가짜 DB는 세지 않는다). */
 const OUTSIDE_TRANSACTION_READS = 3;
@@ -106,7 +109,7 @@ async function measureBulkSave(
   return measure;
 }
 
-describe("일괄 저장 1회 계측 — 날짜순(계획이 보내는 순서 그대로)", () => {
+describe("일괄 저장 1회 계측 — 날짜순(예전: 계획이 보내는 순서 그대로)", () => {
   it("30명 × 1달(전담 인력, 다른 대상자 3월은 이미 채움) — 청크마다 30명 × 4~5일을 처음부터 다시 읽는다", async () => {
     expect(await measureBulkSave("sparse", 30, true)).toMatchInlineSnapshot(`
       {
@@ -172,4 +175,122 @@ describe("일괄 저장 1회 계측 — 날짜순(계획이 보내는 순서 그
     expect(measure.failure).toBe("409 schedule-batch-writes-exceeded (청크 1)");
     expect(measure.maxClientsPerChunk).toBe(150);
   });
+});
+
+describe("일괄 저장 1회 계측 — 대상자 묶음순(saveSchedulesBatch가 보내는 순서)", () => {
+  it("30명 × 1달 지난달 복사(전담 인력) — 서버 읽기 ≤ 1,200 · 재요청 포함 ≤ 2,600, 청크마다 대상자 ≤ 8명", async () => {
+    const before = await measureBulkSave("sparse", 30, true);
+    const after = await measureBulkSave("sparse", 30, true, orderForChunkedSave);
+    expect(after).toMatchInlineSnapshot(`
+      {
+        "chunks": 7,
+        "deletes": 204,
+        "items": 1019,
+        "maxClientsPerChunk": 6,
+        "refetchAfterEachChunk": 1336,
+        "refetchOnce": 1143,
+        "serverReads": 1130,
+        "signalReads": 36,
+        "writes": 2175,
+      }
+    `);
+    expect(after.failure).toBeUndefined();
+    expect(after.serverReads).toBeLessThanOrEqual(1_200);
+    expect(after.serverReads + after.refetchAfterEachChunk).toBeLessThanOrEqual(2_600);
+    expect(after.maxClientsPerChunk).toBeLessThanOrEqual(8);
+    // 날짜순보다 서버 읽기 40%↓ · 재요청 70%↓ · 쓰기(게이트·신호) 줄고, 날짜 락 삭제는 청크가 한 달을 잡아 는다.
+    expect(after.serverReads).toBeLessThan(before.serverReads * 0.6);
+    expect(after.refetchAfterEachChunk).toBeLessThan(before.refetchAfterEachChunk * 0.3);
+    expect(after.writes).toBeLessThan(before.writes);
+    expect(after.deletes).toBeGreaterThan(before.deletes);
+  });
+
+  it("같은 날 공유(shared)·한 방향 사슬(chained)은 줄고, 서로 얽힌 센터(tangled)는 날짜순 그대로 — 어느 쪽도 늘지 않는다", async () => {
+    const measures = {
+      shared: await measureBulkSave("shared", 30, true, orderForChunkedSave),
+      chained: await measureBulkSave("chained", 30, true, orderForChunkedSave),
+      tangled: await measureBulkSave("tangled", 30, true, orderForChunkedSave),
+    };
+    expect(measures).toMatchInlineSnapshot(`
+      {
+        "chained": {
+          "chunks": 13,
+          "deletes": 368,
+          "items": 1929,
+          "maxClientsPerChunk": 6,
+          "refetchAfterEachChunk": 2909,
+          "refetchOnce": 2053,
+          "serverReads": 3165,
+          "signalReads": 51,
+          "writes": 4144,
+        },
+        "shared": {
+          "chunks": 12,
+          "deletes": 339,
+          "items": 1747,
+          "maxClientsPerChunk": 6,
+          "refetchAfterEachChunk": 2437,
+          "refetchOnce": 1871,
+          "serverReads": 2039,
+          "signalReads": 49,
+          "writes": 3751,
+        },
+        "tangled": {
+          "chunks": 12,
+          "deletes": 57,
+          "items": 1767,
+          "maxClientsPerChunk": 30,
+          "refetchAfterEachChunk": 13155,
+          "refetchOnce": 1891,
+          "serverReads": 4829,
+          "signalReads": 360,
+          "writes": 5029,
+        },
+      }
+    `);
+    for (const kind of ["shared", "chained", "tangled"] as const) {
+      const before = await measureBulkSave(kind, 30, true);
+      expect(measures[kind].serverReads, kind).toBeLessThanOrEqual(before.serverReads);
+      expect(measures[kind].refetchAfterEachChunk, kind).toBeLessThanOrEqual(before.refetchAfterEachChunk);
+      expect(measures[kind].writes, kind).toBeLessThanOrEqual(before.writes);
+    }
+    expect(measures.tangled).toEqual(await measureBulkSave("tangled", 30, true));
+  }, 60_000);
+
+  it("예상 건수(`estimateBulkSaveCost` — 화면 안내·measure:read-budget)와 대조: 쓰기 ±5% · 삭제 ±15% · 읽기는 공유 인력 몫을 빼 20~30% 적다", async () => {
+    for (const [kind, batch] of [["sparse", 30], ["shared", 30], ["sparse", 150]] as const) {
+      const measure = await measureBulkSave(kind, batch, false, orderForChunkedSave);
+      const planned = monthShifts(kind, Array.from({ length: batch }, (_, index) => index), CENTER, 2027, 3);
+      const estimate = estimateBulkSaveCost({
+        items: planned.length, clients: batch, workers: new Set(planned.map((shift) => shift.workerId)).size, daysInMonth: 31,
+      });
+      const label = `${kind} ${batch}명`;
+      expect(estimate.chunks, label).toBe(measure.chunks);
+      expect(estimate.writes / measure.writes, label).toBeGreaterThan(0.95);
+      expect(estimate.writes / measure.writes, label).toBeLessThan(1.05);
+      expect(estimate.deletes / measure.deletes, label).toBeGreaterThan(0.85);
+      expect(estimate.deletes / measure.deletes, label).toBeLessThan(1.15);
+      expect(estimate.reads / measure.serverReads, label).toBeGreaterThan(0.7);
+      expect(estimate.reads / measure.serverReads, label).toBeLessThan(1);
+    }
+  }, 60_000);
+
+  it("150명 × 1달을 한 번에 — 청크마다 대상자가 몇 명뿐이라 쓰기 상한에 걸리지 않고 끝까지 저장된다", async () => {
+    const measure = await measureBulkSave("sparse", 150, false, orderForChunkedSave);
+    expect(measure).toMatchInlineSnapshot(`
+      {
+        "chunks": 35,
+        "deletes": 1007,
+        "items": 5114,
+        "maxClientsPerChunk": 7,
+        "refetchAfterEachChunk": 6437,
+        "refetchOnce": 5733,
+        "serverReads": 4753,
+        "signalReads": 183,
+        "writes": 10921,
+      }
+    `);
+    expect(measure.failure).toBeUndefined();
+    expect(measure.serverReads).toBeLessThanOrEqual(5_000);
+  }, 30_000);
 });

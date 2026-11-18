@@ -84,35 +84,35 @@ describe("estimateBulkSaveCost", () => {
     // 근무 30 × 2 + 조직 월 1 + 근무자 월 1 + 대상자 월 1 + 신호 1 + 레이트리밋 1
     expect(cost.writes).toBe(60 + 5);
     expect(cost.deletes).toBe(31);
-    // 고정 4 + 대상자·근무자 문서 2 + 락 31 + 빈 두 축 2 + 빈 코치 쿼리 1
-    expect(cost.reads).toBe(4 + 2 + 31 + 2 + 1);
+    // 고정 4 + 대상자·근무자 문서 2 + 락 31 + 두 축의 지난달 끝 2일(하루 1건 × 2) 2·2 + 빈 코치 쿼리 1
+    expect(cost.reads).toBe(4 + 2 + 31 + 2 + 2 + 1);
   });
 
-  it("앞 청크가 막 저장한 근무가 다음 청크의 창(앞 2일)에 들어 두 축에서 읽힌다", () => {
-    // 300건 = 하루 10건, 청크마다 15일 구간. 청크 1: 고정 4 + 대상자·근무자 10·10 + 락 16 + 빈 두 축 2 + 코치 1 = 43.
-    // 청크 2는 앞 청크의 마지막 2일(20건)을 대상자 축·근무자 축에서 한 번씩 더 읽는다: 43 − 2 + 40 = 81.
+  it("150건 넘으면 청크가 대상자 몇 명의 한 달 — 경계 대상자는 앞 청크에서 저장한 몫(절반)을 두 축에서 다시 읽는다", () => {
+    // 300건 · 대상자 10명(각 30건) → 청크마다 대상자 150 ÷ 30 + 경계 1 = 6명, 근무자 6명, 락 31.
+    // 청크 1: 고정 4 + 문서 6·6 + 락 31 + 두 축 지난달 끝 6 × 1 × 2 = 12·12 + 코치 1 = 72.
+    // 청크 2: 같은 것 + 경계 대상자의 앞 청크 몫 15건을 두 축에서 = 72 + 30 = 102.
     const two = estimateBulkSaveCost({ items: 300, clients: 10, workers: 10, daysInMonth: 30 });
-    expect(two.reads).toBe(43 + 81);
+    expect(two.chunks).toBe(2);
+    expect(two.reads).toBe(72 + 102);
+    // 쓰기: 근무 600 + 청크마다(조직 월 1 + 근무자 6 + 대상자 6 + 신호 6 + 레이트리밋 1) = 20 × 2.
+    expect(two.writes).toBe(600 + 40);
   });
 
-  it("날짜순 청크에 대상자가 많으면 트랜잭션 쓰기 상한(480)을 넘는 청크로 센다 — 대상자를 나눠야 한다", () => {
-    // 센터 전체 한 달(6,000건 · 대상자 130 · 인력 120)은 청크마다 대상자 ≈89명이라 근무 300 + 게이트·신호 ≈264.
+  it("센터 전체 한 달(6,000건 · 대상자 130 · 인력 120)도 청크마다 대상자 ≈5명이라 쓰기 상한 안 — 30명씩 나눌 까닭이 없다", () => {
     const whole = estimateBulkSaveCost({ items: 6000, clients: 130, workers: 120, daysInMonth: 30 });
     expect(whole.chunks).toBe(40);
-    expect(whole.overWriteCapChunks).toBe(40);
-    expect(whole.writes).toBeGreaterThan(20_000);
-    // 30명 묶음(≈1,380건)은 청크마다 대상자 ≈30명이라 상한 안이다.
-    const group = estimateBulkSaveCost({ items: 1380, clients: 30, workers: 30, daysInMonth: 30 });
-    expect(group.overWriteCapChunks).toBe(0);
+    expect(whole.overWriteCapChunks).toBe(0);
+    // 근무 12,000 + 청크마다 게이트·신호·레이트리밋 ≈18 — 날짜순(청크마다 대상자 ≈89명)이던 때는 ≈22,000이었다.
+    expect(whole.writes).toBeLessThan(12_800);
     expect(MAX_SCHEDULE_TRANSACTION_WRITES).toBe(480);
   });
 
-  it("조직 월 게이트는 청크마다 1건이다 — 구간 일수로 세면 상한 근처 묶음을 거부될 것으로 잘못 안내한다(A3-022)", () => {
-    // 라우트가 조직 월 게이트를 날짜 수로 세던 때의 미러는 이 두 묶음에서 청크 3개·4개가 넘는다고 했다.
-    // 464건·58명: 꽉 찬 청크(150건·구간 10일)가 근무 300 + 락 11 + 조직 월 1 + 근무자 ≈54 + 대상자 ≈54×2 = 474로 상한 안이다
-    // (구간 일수 10을 더하면 483). 732건·61명: 300 + 락 8 + 1 + 56 + 56×2 = 477(구간 7일을 더하면 483).
-    expect(estimateBulkSaveCost({ items: 464, clients: 58, workers: 58, daysInMonth: 30 }).overWriteCapChunks).toBe(0);
-    expect(estimateBulkSaveCost({ items: 61 * 12, clients: 61, workers: 61, daysInMonth: 30 }).overWriteCapChunks).toBe(0);
+  it("150건 이하 한 요청은 대상자 전원이 한 청크 — 대상자가 많으면 쓰기 상한을 넘는 청크로 센다(조직 월 게이트는 1건, A3-022)", () => {
+    // 150건 · 49명: 근무 300 + 락 31 + 조직 월 1 + 근무자 49 + 대상자 49 × 2 = 479 — 상한 안(조직 월을 일수로 세면 509로 넘는다).
+    expect(estimateBulkSaveCost({ items: 150, clients: 49, workers: 49, daysInMonth: 30 }).overWriteCapChunks).toBe(0);
+    // 50명이면 482 — 넘는다.
+    expect(estimateBulkSaveCost({ items: 150, clients: 50, workers: 50, daysInMonth: 30 }).overWriteCapChunks).toBe(1);
   });
 
   it("청크 1개의 트랜잭션 쓰기 = 근무 2/건 + 락 + 조직 월 1 + 근무자 월 + 대상자 월·신호", () => {

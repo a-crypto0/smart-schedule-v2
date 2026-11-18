@@ -201,7 +201,7 @@ export function PatternApplyPanel({
     setApplying(true);
     let saved = 0;
     try {
-      // 계획은 이미 날짜 순이다 — 쓰기 계약 필드만 보낸다(시간·가산·작성자는 서버가 다시 정한다, A5-053).
+      // 계획은 날짜 순이다(보내는 순서는 서비스가 대상자 묶음별로 다시 모은다 — B4-001). 쓰기 계약 필드만 보낸다(시간·가산·작성자는 서버가 다시 정한다, A5-053).
       const scheduleItems = budgetPlan.shifts.map(({ pattern, date }) => newScheduleWriteInput(pattern, date));
 
       await saveSchedulesBatch(scheduleItems, (done) => { saved = done; });

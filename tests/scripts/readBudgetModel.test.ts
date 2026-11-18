@@ -200,10 +200,12 @@ describe("일일 모델", () => {
     expect(peak.overWriteCapChunks).toBe(0);
   });
 
-  it("묶음을 키우면(전 대상자 한 번에) 청크가 트랜잭션 쓰기 상한(480)을 넘는다고 알린다", () => {
+  it("묶음을 키워도(전 대상자 한 번에) 청크는 대상자 묶음별이라 쓰기 상한(480)을 넘지 않는다 — 넘는 청크가 있으면 알린다", () => {
+    // 예전(날짜순 청크)에는 전 대상자 한 번이면 청크마다 대상자 ≈89명이라 모든 청크가 상한을 넘었다(3-4 3-a에서 바뀜).
     const peak = peakDay(baselines, headcount, { ...DEFAULT_ASSUMPTIONS, peakGroupSize: 150 });
-    expect(peak.overWriteCapChunks).toBeGreaterThan(0);
-    const report = formatBudgetReport({ ...summary, peak }).join("\n");
+    expect(peak.overWriteCapChunks).toBe(0);
+    expect(formatBudgetReport({ ...summary, peak }).join("\n")).not.toContain("트랜잭션 쓰기 상한(480)");
+    const report = formatBudgetReport({ ...summary, peak: { ...peak, overWriteCapChunks: 2 } }).join("\n");
     expect(report).toContain("트랜잭션 쓰기 상한(480)");
   });
 

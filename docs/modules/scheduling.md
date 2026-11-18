@@ -1,6 +1,6 @@
 # 일정 도메인 명세
 
-- 버전: 1.7.0
+- 버전: 1.8.0
 - 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly,scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps}.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
@@ -32,6 +32,8 @@
 | `workerMonthStats.ts` | 근무자 월 실적(시작일 귀속 — 대상자 한도와 축이 다르다) |
 | `monthlyAttribution.ts` / `monthlyUsage.ts` | 자정·월 경계 귀속 |
 | `calendarFilter.ts` | 달력 화면 필터 3축 술어 — 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같이 쓴다(시나리오 복제는 대상자 축만) |
+| `bulkSaveOrder.ts` | 일괄 저장의 보내는 순서(1.8.0, 3-4 3-a · B4-001) — `orderForChunkedSave`가 150건 넘는 새 근무를 **대상자 묶음별**로 모은다(대상자 사이 "먼저 보내야 하는" 관계로 묶고 — 서로 엇갈리면 한 묶음 — 묶음 사이 위상 순서, 묶음 안은 원래 순서). 서로의 판정에 영향을 줄 수 있는 두 근무(`mayAffectWriteCheck` — 같은 대상자, 같은 실제 인력의 같은 날·자정 넘김 이웃 날)의 앞뒤는 그대로라 항목마다 서버 판정이 같다. `saveSchedulesBatch`가 부른다. 150건 이하·수정이 섞인 묶음은 그대로 |
+| `bulkOperationCost.ts` | 일괄 작업 예상 읽기·쓰기(화면 안내·`measure:read-budget` 공용) — 저장 청크는 대상자 몇 명의 한 달로 센다(1.8.0). 가짜 DB 계측과 대조(쓰기 ±5%·삭제 ±15%·읽기는 공유 인력 몫을 빼 20~30% 적다) |
 
 라우트(`server/routes/schedules.ts`)는 단계를 **조립만** 한다(1.6.0, 3-3 / B1 3-B) — 입구 → 읽기(저장 `scheduleSaveReads.ts`의
 `readScheduleSaveContext`, 삭제 `scheduleDeleteReads.ts`의 `readScheduleDeleteContext` — 종전 읽기 순서 그대로) → 판정(`checkScheduleWriteBatch`, 저장만)
@@ -59,4 +61,7 @@
 `server/routes/schedules.saveRules.test.ts`(실제 라우트 — 판정 표·무작위 요청 지문),
 `server/routes/schedules.mutationTrace.test.ts`(나누기 전에 고정한 읽기 순서·조회 조건·커밋 전 쓰기 수와 삭제 결과 지문 — 가짜 DB `server/schedules/scheduleRouteFakeDb.ts`),
 `server/schedules/{scheduleRequestGuards,scheduleTransaction,scheduleMutationGolden,scheduleCacheBumps}.test.ts`,
+`bulkSaveOrder.test.ts`(영향 술어가 실제 판정을 덮는지 3,000쌍 · 원래 순서와 묶음순의 항목별 판정 대조 200묶음 — 겹침·2인 정원·일일·연간·공백·배정·staff 담당),
+`server/schedules/bulkSaveOrder.route.test.ts`(실제 라우트에 날짜순·묶음순으로 150건씩 — 다 통과하면 근무 문서 전체가 같고, 실패가 섞이면 멈춘 코드가 그 순서의 첫 실패 판정),
+`server/schedules/bulkSaveReads.test.ts`(일괄 1회 계측 — 날짜순 고정과 묶음순 상한: 30명 × 1달 서버 읽기 ≤ 1,200),
 `monthlyAttribution.test.ts`, `workerMonthStats.test.ts`, `tests/integration/schedules.route.test.ts`.

@@ -82,7 +82,7 @@ describe("지난달 복사 — 150건 초과 부분 반영 (A5-002)", () => {
     fireEvent.click(copyButton());
 
     await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
-    expect(mocks.error.mock.calls[0][0]).toContain("200건 중 앞 150건은 저장됐고 나머지 50건은 저장되지 않았습니다");
+    expect(mocks.error.mock.calls[0][0]).toContain("200건 중 먼저 보낸 150건은 저장됐고 나머지 50건은 저장되지 않았습니다");
     expect(onClose).not.toHaveBeenCalled();
     // 검증 조회를 다시 돌려 계획을 새로 만든다 — 저장된 150건은 겹침으로 빠진다.
     await waitFor(() => expect(mocks.fetchValidation).toHaveBeenCalledTimes(2));

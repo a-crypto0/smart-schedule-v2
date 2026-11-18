@@ -27,7 +27,7 @@ import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.se
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import { downloadTextFile } from "@/utils/downloadTextFile";
-import type { AppUser, Schedule, Client, Worker } from "@/types";
+import type { AppUser, Schedule, ScheduleWriteInput, Client, Worker } from "@/types";
 
 interface Props {
   clients: Client[];
@@ -192,11 +192,12 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
     if (rows.length === 0 || importing) return;
     setImporting(true);
     let saved = 0;
+    let savedItems = new Set<ScheduleWriteInput>();
+    // 쓰기 계약 필드만 보낸다 — 시간·가산·작성자는 서버가 다시 정한다(A5-053).
+    const items = rows.map((row) => newScheduleWriteInput(row, row.date));
     try {
       if (hardLimitError) throw new Error(hardLimitError);
-      // 쓰기 계약 필드만 보낸다 — 시간·가산·작성자는 서버가 다시 정한다(A5-053).
-      const items = rows.map((row) => newScheduleWriteInput(row, row.date));
-      await saveSchedulesBatch(items, (done) => { saved = done; });
+      await saveSchedulesBatch(items, (done, _total, sentItems) => { saved = done; savedItems = new Set(sentItems); });
       toast.success(
         `${rows.length}건의 근무를 등록했습니다.` +
         (conflicts.length > 0 ? ` (겹침 ${conflicts.length}건 제외)` : ""),
@@ -205,12 +206,11 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
     } catch (error) {
       const message = error instanceof Error ? error.message : "알 수 없는 오류";
       if (saved > 0) {
-        // 150건 넘는 파일이 중간 청크에서 실패했다 — 앞 청크(행 순서 그대로)는 이미 저장됐다(A5-002).
-        // 저장된 행을 목록에서 빼 두면 다시 눌러도 그 행을 또 보내지 않는다(겹침 거부 방지).
-        // 남은 행은 기존 근무·앞선 행 기준으로 이미 검사를 통과한 행이라 다시 읽을 필요가 없다(읽기 0).
+        // 중간 청크에서 실패 — 앞서 보낸 청크는 저장됐다(A5-002). 저장된 행(서비스가 알려 준 근무 — 대상자 묶음별로 보내 행 순서의 앞부분이
+        // 아니다)을 빼 두면 다시 눌러도 또 보내지 않는다(겹침 거부 방지). 남은 행은 이미 검사를 통과해 다시 읽지 않는다(읽기 0).
         toast.error(partialSaveMessage(saved, rows.length, message), { duration: 10_000 });
         const sent = rows;
-        setRows((current) => (current === sent ? sent.slice(saved) : current));
+        setRows((current) => (current === sent ? sent.filter((_row, index) => !savedItems.has(items[index])) : current));
       } else {
         toast.error(`등록 중 오류가 발생했습니다: ${message}`);
       }
