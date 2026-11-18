@@ -2,7 +2,7 @@
 // **테스트 전용** — 근무 라우트(`server/routes/schedules.ts`) 특성 테스트가 쓰는 메모리 가짜 Firestore·세계·무작위 요청.
 // 앱 코드는 이 파일을 import하지 않는다. 트랜잭션 함수가 끝까지 돌았을 때만 쓰기를 커밋하고(원자성),
 // 트랜잭션 안의 읽기를 **순서대로** 기록한다(`reads`) — 라우트를 단계 함수로 나눠도 읽기 순서·조회 범위가 그대로인지 본다.
-// 계산·판정·재배분·캐시 계획은 전부 실제 코드다. 세계와 무작위 저장 요청은 `schedules.saveRules.test.ts`와 같은 모양이다.
+// 계산·판정·재배분·캐시 계획은 전부 실제 코드다. 세계와 무작위 저장 요청은 `schedules.saveRules.test.ts`·`schedules.mutationTrace.test.ts`가 함께 쓴다.
 import { calcWork } from "@/domain/schedule/workCalculation";
 
 type Ref = { id: string; path: string };
@@ -268,7 +268,7 @@ export function randomShift(random: () => number, shape: ShiftShape): Shift {
 
 /**
  * 저장 요청 1회 — 세계를 새로 심고 저장돼 있는 근무를 깐 뒤 보낼 항목과 편집자를 고른다.
- * 난수를 쓰는 순서가 `schedules.saveRules.test.ts`의 지문 루프와 같다(같은 시드 → 같은 요청).
+ * 같은 시드 → 같은 요청 — saveRules(결과 지문)와 mutationTrace(읽기 지문)가 같은 400개 요청을 본다.
  */
 export function randomSaveRequest(random: () => number): { items: Array<Shift & { id?: string; note: string }>; editor: "admin" | "staff" } {
   seedWorld();
