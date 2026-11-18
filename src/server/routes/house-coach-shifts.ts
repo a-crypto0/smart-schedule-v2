@@ -21,6 +21,7 @@ import type { HouseCoachShift } from "@/types";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { assertUniqueIds, parseIdArray, parseIdBatch } from "@/server/http/requestParams";
 import { acquireMutationLocks, collectDateLockIds, releaseMutationLocks } from "@/server/schedules/scheduleTransaction";
+import { normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
 
 function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): HouseCoachShift {
   return { id: doc.id, ...doc.data() } as HouseCoachShift;
@@ -258,7 +259,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    return apiErrorResponse(error);
+    // 근무 저장과 같은 date-* 락 — 경합이 SDK 재시도를 넘기면 409 `schedule-busy`(사용자가 직접 다시 시도한다).
+    return apiErrorResponse(normalizeScheduleMutationError(error));
   }
 }
 
@@ -299,6 +301,6 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    return apiErrorResponse(error);
+    return apiErrorResponse(normalizeScheduleMutationError(error));
   }
 }

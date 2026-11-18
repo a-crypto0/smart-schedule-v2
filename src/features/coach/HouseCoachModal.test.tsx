@@ -93,3 +93,39 @@ describe("HouseCoachModal 휴게 0분", () => {
     expect(screen.getByLabelText("휴게시간")).toHaveProperty("value", "60");
   });
 });
+
+// 주거코치 근무도 근무 저장과 같은 날짜 락을 잡는다 — 같은 날짜를 여럿이 동시에 저장하면 서버가 409 `schedule-busy`를 준다
+// (사용자 결정 2026-11-18). 창은 잠시 후 다시 시도하라고 알리고 닫히지 않으며, 자동으로 다시 보내지 않는다.
+describe("HouseCoachModal 저장이 몰렸을 때(schedule-busy) — 수동 재시도", () => {
+  const BUSY = "같은 날짜를 다른 사람이 동시에 저장하고 있어 이번 저장이 반영되지 않았습니다. 잠시 후 다시 시도해 주세요.";
+
+  it("저장 — 창에 안내를 띄우고 닫지 않는다. 한 번만 보내고, 다시 누르면 다시 보낸다", async () => {
+    services.saveHouseCoachShift.mockRejectedValueOnce(new Error("schedule-busy"));
+    const onClose = vi.fn();
+    render(<HouseCoachModal state={createState} coaches={[coach]} config={config} onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText("주거코치"), { target: { value: "coach-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(BUSY);
+    expect(services.saveHouseCoachShift).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(services.saveHouseCoachShift).toHaveBeenCalledTimes(2);
+  });
+
+  it("삭제 — 창에 안내를 띄우고 닫지 않는다", async () => {
+    services.deleteHouseCoachShift.mockRejectedValueOnce(new Error("schedule-busy"));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const onClose = vi.fn();
+    const shift = existingShift({});
+    render(<HouseCoachModal state={{ isOpen: true, mode: "edit", date: shift.date, data: shift }} coaches={[coach]} config={config} onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "삭제" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(BUSY);
+    expect(services.deleteHouseCoachShift).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+});

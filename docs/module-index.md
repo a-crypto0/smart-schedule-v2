@@ -57,7 +57,7 @@
 | `api-schedules` `api-clients` `api-todos` `api-patterns` `api-house-coach-*` `api-holidays` `api-unit-prices` `api-monthly-rates` `api-staff-attendance` `api-reports-*` `api-admin-*` `api-signup` `api-setup` `api-account` `api-scenarios` `api-team-config` | `server/routes/**/*.ts`; `app/api/**/route.ts`는 재공개 어댑터 | 이주 완료 |
 | `server-schedules` | 라우트 `server/routes/schedules.ts`는 단계를 조립만 한다(3-3) — 저장 읽기 `server/schedules/scheduleSaveReads.ts`(`readScheduleSaveContext`)·삭제 읽기 `server/schedules/scheduleDeleteReads.ts`(`readScheduleDeleteContext`)·조립과 쓰기 `server/schedules/scheduleWriteAssembly.ts`(저장 문서·가산 배분·저장/삭제 + 감사 로그). 커밋 전 쓰기 수 식은 POST·DELETE 핸들러에 따로 있다(A3-022). `server/schedules/scheduleTransaction.ts` — 근무 트랜잭션의 읽기·쓰기 조각(락 id `collectScheduleLockIds`·날짜 락 `collectDateLockIds`·락 잡기/풀기 — 주거코치 근무 라우트도 같은 날짜 락 — ·스코프 조회·공휴일·형제 가산 쓰기). **읽기가 쓰기보다 앞서야** 하므로 함수 이름(`read*`/`acquire*` vs `apply*`)이 호출 순서를 드러낸다. `server/schedules/scheduleRequestGuards.ts` — 입구 검사(배치 크기·기간·트랜잭션 쓰기 상한, 상한 값은 `domain/schedule/scheduleMutation.ts`). 항목마다 하는 판정은 `domain/schedule/scheduleWriteCheck.ts`(`checkScheduleWriteBatch`). `server/schedules/scheduleVersions.ts` — 달력 라이브 dirty 신호(원본 쓰기와 같은 transaction). `server/schedules/scheduleCacheBumps.ts` — 근무를 바꾼 쓰기의 캐시 무효화 계획·실행 한 벌(조직 월 게이트·근무자/대상자 월 게이트·신호, 항목 1개 = 쓰기 1건 — 저장·삭제·마이그레이션이 같은 함수) | 운영 |
 | `server-directory` | `server/directory/*` — `workerDirectory`·`clientDirectory`(증분 갱신)·`entryMerge`(비운 선택 필드를 명시적 삭제로 — merge 깊은 병합 방어)·`rebuildDerivedDocs`(전체 재작성 = `complete` 표시)·`knownWorkerIds`·`knownClientIds`(조회 id 중 디렉터리에 있는 인력·활성 대상자만 — 없는 id로 캐시 문서를 만들지 않게). 파생 요약의 자가 치유 지점 | 운영 |
-| `server-http` | `server/http/{apiErrorResponse,jsonBody,requestParams,scheduleMutationErrorStatus}.ts` — 표준 오류·JSON 경계·조회 쿼리(`parsePeriod`·`parsePeriodYear`·`parseOptionalMonth`·id 목록 `parseIdList`)·일괄 삭제 id(`parseIdBatch`, 모양만 `parseIdArray`, 중복 거부 `assertUniqueIds` — `/api/schedules` 저장·삭제·주거코치 `deleteIds`)·`/api/schedules` 오류 상태(공용 매핑 + 그 경로 계약만 덮어씀, 락 경합 `schedule-busy`) | 전체 라우트 적용 |
+| `server-http` | `server/http/{apiErrorResponse,jsonBody,requestParams,scheduleMutationErrorStatus}.ts` — 표준 오류·JSON 경계·조회 쿼리(`parsePeriod`·`parsePeriodYear`·`parseOptionalMonth`·id 목록 `parseIdList`)·일괄 삭제 id(`parseIdBatch`, 모양만 `parseIdArray`, 중복 거부 `assertUniqueIds` — `/api/schedules` 저장·삭제·주거코치 `deleteIds`)·`/api/schedules` 오류 상태(공용 매핑 + 그 경로 계약만 덮어씀)와 락 경합 `normalizeScheduleMutationError` → `schedule-busy`(409, 공용 매핑 — 주거코치 근무 라우트도 같은 함수) | 전체 라우트 적용 |
 | `server-firebase` | `server/firebase/{admin,firestore}.ts` — Admin SDK 단일 진입점(`firebase-admin`은 이 폴더만 import한다 — 경계 테스트) | 이주 완료 |
 | `server-security` | `server/security/rateLimit.ts` — 사용자·스코프별 레이트리밋과 창 계산(`consumeScheduleMutationRateLimit`, 순수) | 이주 완료 |
 | `server-monitoring` | `server/monitoring/firestoreUsage.ts` — 관리자 홈 "오늘 읽기량" 카드의 Cloud Monitoring 조회(Firestore를 읽지 않는다). 한도 하루 경계·시간대 묶음은 `domain/shared/firestoreQuota.ts` | 신규 운영 |
@@ -171,9 +171,9 @@
 
 | 하네스 | 위치 | 커버 |
 | --- | --- | --- |
-| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (266 files / 2580 tests — 2026-11-18, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
+| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (277 files / 2802 tests — 2026-11-18, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
 | 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (59, `npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한(주거코치 열람 차단·`scheduleVersions`·파생 요약 포함) |
-| 통합(에뮬레이터) | `tests/integration/{schedules,reportCache}.route.test.ts` (35, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump·대상자축 버전과 신호) |
+| 통합(에뮬레이터) | `tests/integration/{schedules,reportCache,houseCoachShifts}.route.test.ts` (45, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump·대상자축 버전과 신호), 주거코치 근무 락 경합 409 `schedule-busy` |
 | e2e(에뮬레이터+인증) | `tests/e2e/calendar.emulator.spec.js` (21, `npm run test:e2e:emulator`) | 로그인·달력 렌더/뷰토글·근무 생성/삭제·staff 저장·설정 대상자탭 지연로드 |
 | CI | `.github/workflows/ci.yml` | `static`(lint·tsc·vitest·build·번들 예산·diff) + `emulator`(rules·integration·e2e) 2 job |
 

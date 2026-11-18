@@ -13,6 +13,7 @@ import {
 import { CSV_HOMONYM_HELP, type ParseError } from "@/domain/shared/csv/core";
 import { shiftFieldsFromPreset } from "@/domain/coach/houseCoachValidation";
 import { saveHouseCoachShiftsBatch } from "@/services/house-coach.service";
+import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift, HouseCoachShiftPreset, Worker } from "@/types";
 import toast from "react-hot-toast";
@@ -98,6 +99,8 @@ export function HouseCoachRosterImportPanel({
   const handleImport = async () => {
     if (rows.length === 0 || importing) return;
     setImporting(true);
+    // 앞에서 등록을 마친 칸 수 — 묶음(SAVE_CHUNK)마다 독립 요청이라 중간에 실패하면 앞 묶음은 이미 들어가 있다.
+    let saved = 0;
     try {
       const items = rows.map((cell) => {
         const base = {
@@ -123,15 +126,25 @@ export function HouseCoachRosterImportPanel({
       });
 
       for (let i = 0; i < items.length; i += SAVE_CHUNK) {
-        await saveHouseCoachShiftsBatch(items.slice(i, i + SAVE_CHUNK));
+        const chunk = items.slice(i, i + SAVE_CHUNK);
+        await saveHouseCoachShiftsBatch(chunk);
+        saved += chunk.length;
       }
       toast.success(
         `${rows.length}건의 근무를 등록했습니다.` + (skipped > 0 ? ` (이미 배정된 ${skipped}칸 제외)` : ""),
       );
       onClose();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "알 수 없는 오류";
-      toast.error(`등록 중 오류가 발생했습니다: ${message}`);
+      // 오류 코드 → 안내는 근무 창·근무표 칸과 같은 표다. 같은 날짜를 여럿이 동시에 저장하면(락 경합 `schedule-busy`)
+      // "잠시 후 다시 시도해 주세요" — 자동으로 다시 보내지 않고 사용자가 다시 누른다(사용자 결정 2026-11-18).
+      const reason = scheduleErrorMessage(error, "등록 중 오류가 발생했습니다.");
+      if (saved > 0) {
+        // 다시 누르면 남은 칸만 보내게 등록된 칸을 목록에서 뺀다 — 그대로 두면 등록된 칸이 충돌로 거부된다.
+        setRows(rows.slice(saved));
+        toast.error(`${rows.length}건 중 앞 ${saved}건은 등록됐고 나머지 ${rows.length - saved}건은 등록되지 않았습니다. ${reason}`);
+      } else {
+        toast.error(reason);
+      }
     } finally {
       setImporting(false);
     }

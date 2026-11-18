@@ -41,6 +41,7 @@ vi.mock("@/lib/auth-context", () => ({
 }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
+import toast from "react-hot-toast";
 import { HouseCoachRosterPanel } from "./HouseCoachRosterPanel";
 
 beforeEach(() => {
@@ -143,5 +144,24 @@ describe("HouseCoachRosterPanel 달 이동", () => {
     fireEvent.click(screen.getByRole("button", { name: "이전 달" }));
     fireEvent.click(screen.getByRole("button", { name: "이전 달" }));
     expect(screen.getByText(label(new Date(now.getFullYear(), now.getMonth() - 1, 1)))).toBeTruthy();
+  });
+});
+
+// 같은 날짜를 여럿이 동시에 저장하면(근무 저장과 같은 날짜 락) 서버가 409 `schedule-busy`를 준다(사용자 결정 2026-11-18) —
+// 칸 지정은 잠시 후 다시 시도하라고 알리고 자동으로 다시 보내지 않는다.
+describe("HouseCoachRosterPanel 저장이 몰렸을 때(schedule-busy) — 수동 재시도", () => {
+  it("칸 지정이 몰리면 다시 시도하라는 안내를 한 번 띄우고 다시 보내지 않는다", async () => {
+    services.saveHouseCoachShiftsBatch.mockRejectedValueOnce(new Error("schedule-busy"));
+    render(<HouseCoachRosterPanel />);
+    const now = new Date();
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+
+    fireEvent.click(screen.getByRole("button", { name: `김코치 ${date}` }));
+    fireEvent.click(screen.getByRole("button", { name: /^D0/ }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      "같은 날짜를 다른 사람이 동시에 저장하고 있어 이번 저장이 반영되지 않았습니다. 잠시 후 다시 시도해 주세요.",
+    ));
+    expect(services.saveHouseCoachShiftsBatch).toHaveBeenCalledTimes(1);
   });
 });

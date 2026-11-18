@@ -154,3 +154,32 @@ describe("연차 자동배치 — 적용의 원자성 (A2-003)", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+// 같은 날짜를 여럿이 동시에 저장하면(근무 저장과 같은 날짜 락) 서버가 409 `schedule-busy`를 준다(사용자 결정 2026-11-18).
+// 한 트랜잭션이라 아무것도 바뀌지 않았으니 다시 시도하라고 알리고, 자동으로 다시 보내지 않는다.
+describe("연차 자동배치 — 저장이 몰렸을 때(schedule-busy) 수동 재시도", () => {
+  beforeEach(() => {
+    mocks.fetchAdjacent.mockResolvedValue([]);
+  });
+
+  it("잠시 후 다시 시도하라고 알리고 창을 닫지 않는다 — 다시 누르면 같은 요청을 보낸다", async () => {
+    mocks.save.mockRejectedValueOnce(new Error("schedule-busy"));
+    const { onClose } = panel();
+    addLeave("2026-10-02");
+    await waitFor(() => expect(applyButton().disabled).toBe(false));
+
+    fireEvent.click(applyButton());
+
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
+    expect(mocks.error.mock.calls[0][0]).toBe(
+      "같은 날짜를 다른 사람이 동시에 저장하고 있어 이번 저장이 반영되지 않았습니다. 잠시 후 다시 시도해 주세요. 근무표는 바뀌지 않았습니다.",
+    );
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(applyButton().disabled).toBe(false));
+    fireEvent.click(applyButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(mocks.save.mock.calls[1]).toEqual(mocks.save.mock.calls[0]);
+  });
+});

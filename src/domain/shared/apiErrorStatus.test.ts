@@ -33,6 +33,8 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("signup-not-pending")).toBe(409);
     expect(apiErrorStatus("data-reset-in-progress")).toBe(409);
     expect(apiErrorStatus("scenario-month-mismatch")).toBe(409);
+    // 락 경합(근무·주거코치 근무 공통) — 서버 오류(500)가 아니라 다시 시도할 충돌이다.
+    expect(apiErrorStatus("schedule-busy")).toBe(409);
   });
 
   it("maps Gemini provider failures without treating quota as a server error", () => {

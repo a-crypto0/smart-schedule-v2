@@ -59,7 +59,7 @@ describe("getScheduleMutationErrorStatus — /api/schedules가 던지는 코드 
 describe("getScheduleMutationErrorStatus — 이 경로만의 계약 밖은 공용 매핑과 같다(A3-024)", () => {
   it.each([
     "admin-required", "worker-required", "rate-limit-exceeded", "ai-provider-timeout", "data-reset-in-progress",
-    "client-has-records", "house-coach-shift-overlap", "invalid-anything", "unknown-code", "",
+    "client-has-records", "house-coach-shift-overlap", "schedule-busy", "invalid-anything", "unknown-code", "",
   ])("%s", (code) => {
     expect(getScheduleMutationErrorStatus(code)).toBe(apiErrorStatus(code));
   });
