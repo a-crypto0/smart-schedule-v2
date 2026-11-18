@@ -9,23 +9,24 @@
 | --- | --- | --- |
 | 1단계 — P0 버그 수정 | ✅ 완료 | 커밋 6건. staff 저장 차단·가산 계산 3건·배치 상한 2건·시나리오 권한·화면 5건 |
 | 2단계 — 안전망 | ✅ 완료 | CI 신설, 테스트 설정 분리, 훅 테스트 환경, 경계 규칙 6종 → 2026-11 2-8에서 레이어 허용표·domain 층·슬라이스 방향·패키지 정책으로 넓힘(구조 테스트 `it` 15개 + 문서 경로 2개) |
-| 3단계 — 저위험 모듈 분해 | 🔶 부분 이행 | 커밋 4건. timeMath 추출, csv-parser 743줄 → 6모듈, auditLog 775줄 분리·봉투 공통화, 잔여 중복 정리. 남은 것은 아래 "3·4단계 남은 항목" |
-| 4단계 — 핵심 계산·화면 분해 | ✅ 완료 | 커밋 5건. 현황 규칙·대상자 한도 규칙 domain화(+테스트 29), schedules 트랜잭션 조각화, UnifiedCalendar 997→641(이후 624). 완료 조건 둘은 2026-11 3-3에서 채웠다 — POST ≤ 200줄(82줄), `UnifiedCalendar` ≤ 450줄(357줄, 600줄 래칫 예외 목록이 비었다) |
+| 3단계 — 저위험 모듈 분해 | ✅ 완료 | 커밋 4건. timeMath 추출, csv-parser 743줄 → 6모듈, auditLog 775줄 분리·봉투 공통화, 잔여 중복 정리. 아래 "3·4단계 남은 항목"의 분해 항목은 2026-11 3-1·3-3에서 채웠다(2026-11-18 재측정). 남은 `@types/react` 버전 정렬은 분해가 아니라 의존성 과제다 |
+| 4단계 — 핵심 계산·화면 분해 | ✅ 완료 | 커밋 5건. 현황 규칙·대상자 한도 규칙 domain화(+테스트 29), schedules 트랜잭션 조각화, UnifiedCalendar 997→641(이후 624). 완료 조건 둘은 2026-11 3-3에서 채웠다 — POST ≤ 200줄(82줄), `UnifiedCalendar` ≤ 450줄(357줄, 600줄 래칫 예외 목록이 비었다). 같은 3-3에서 §4.4의 근무 창·주거코치 근무표와 계정 관리도 나눴고, 다시 자라지 않게 **함수 본문 100줄 래칫**을 구조 테스트에 넣었다(아래 표) |
 | 5단계 — 문서 단일 원천 | ✅ 완료 | CLAUDE.md 441→현재기준만(+changelog 분리), module-index 실측 갱신, 구동흐름도 재작성, 모듈 명세 3건. 완료 조건의 문서 경로 자동 검사는 2026-11 2-8에서 `src/architecture/document-paths.test.ts`로 생겼다 |
 
 **3·4단계 남은 항목**(종합 분석 B1 §6.1, 2026-11 재측정). 이어서 할 순서는 `docs/종합분석-2026-10-28/B1-모듈화.md` §8 2·3단계다.
 
 | 항목 | 상태 | 이어받는 곳 |
 | --- | --- | --- |
-| `useCsvImport<T>`(CSV 접힘 블록 3곳) | 미이행 | B1 2-E(A6-074) |
-| services의 날짜 헬퍼(`previousDate`·`nextDate`) 복제 | 미이행 | B1 2-A(A4-019) |
-| `@types/react` ^18 vs react ^19 | 미이행 | — |
+| `useCsvImport<T>`(CSV 접힘 블록 3곳) | ✅ 대체 이행 — 접힘 블록은 `CsvImportSection`(2026-11 3-1, A6-074), 파일 → 미리보기 상태는 3.4의 `useCsvPreview<T>`(계정·대상자·패턴). 같은 이름의 훅은 따로 만들지 않았다 | B1 2-E(A6-074) |
+| services의 날짜 헬퍼(`previousDate`·`nextDate`) 복제 | ✅ 완료(2026-11 3-1 — 공용 헬퍼 재정의를 걷어 `domain/shared`의 `shiftDate` 하나로, `schedule-queries.service.ts`만 그 위의 얇은 별칭) | B1 2-A(A4-019) |
+| `@types/react` ^18 vs react ^19 | 미이행 — 분해가 아니라 의존성 정렬(2026-11-18 재측정: 그대로 ^18) | — |
 | `UnifiedCalendar.tsx` ≤ 450줄 | ✅ 완료(2026-11 3-3 — 621 → 357줄. 역할 판정 `useCalendarPermissions`, 누르면 일어나는 일 `useCalendarActions`, 보는 달 `useCalendarMonth`, 떠 있는 창 `CalendarOverlays`, 패널 props는 묶음 객체로. 래칫 예외 목록이 비었다 — 아래 §4.3) | B1 3-D(A5-051 · A7-039) |
 | `schedules.ts` POST ≤ 200줄 | ✅ 완료(2026-11 3-3 — 파일 410 → 176줄, POST 82줄. 읽기·조립·쓰기는 `server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly}.ts`) | B1 3-A·3-B |
 | `useScheduleEditor`(ScheduleModal 분해)·`useClientEditorForm`·`buildClientUpdate` | ✅ 완료 — ScheduleModal은 2026-11 3-3(304 → 114줄, 아래 §4.4), 대상자 편집은 §4.4 표 | B1 3-C·2-E |
 | `useHouseCoachRoster`·`RosterGrid`(HouseCoachRosterPanel 분해) | ✅ 완료(2026-11 3-3 — 436 → 141줄. 데이터·달 이동·칸 메뉴 상태·저장/삭제 `coach/useHouseCoachRoster.ts`, 표 `coach/RosterGrid.tsx`, 칸 메뉴 `coach/RosterCellMenu.tsx`. 아래 §4.4) | B1 3-E |
 | `AccountList` 인라인 창·구역 분리 | ✅ 완료(2026-11 3-3 — 384 → 195줄. 새 계정 폼·검색과 역할 필터·가입 승인 대기·비밀번호 재설정 창을 `account/` 아래로. 아래 §4.4) | B1 3-E |
-| `auditActions` | 미이행 | — |
+| `auditActions`(§3.3) | ✅ 대체 이행 — 액션 코드 타입은 `domain/audit/auditLog.types.ts` 맨 위에 빌더와 떨어져 있고 봉투는 `auditEnvelope` 하나(3단계 f73364c). 54줄짜리 별도 파일로는 나누지 않았다 | — |
+| 함수 길이 경보(B1 3단계 검증) | ✅ 완료(2026-11 3-3 — lint가 경고 0이라 ESLint 경고 대신 구조 테스트 래칫: 함수 본문 100줄 상한, 오늘 넘는 77개는 줄 수 고정·늘면 실패·새로 넘으면 실패·들어오면 목록에서 삭제. 측정 `src/architecture/functionLengths.ts`, 목록 `src/architecture/longFunctions.ts`) | B1 3단계 검증 · C2 §4 |
 
 > 아래 본문은 최초 계획 그대로다(변경 이력은 커밋과 `docs/errors.md`에 있다).
 > 2단계에서 계획과 다르게 처리한 것: `npm test`를 `vitest run`으로 바꾸되
@@ -420,7 +421,7 @@ Firestore 트랜잭션은 **모든 읽기가 모든 쓰기보다 앞서야** 하
 | `ScheduleModal.tsx` | 432 | JSX는 22줄뿐이고 `handleSave`가 157줄. `useScheduleEditor` 훅으로 약 290줄 이동 → 90줄 어댑터. 검증부(`:132-190`)는 `domain/schedule/scheduleValidation.ts`를 호출하도록 교체 — ✅ 완료(114줄): 저장 흐름은 2026-11 3-2에 `useScheduleSave`+`validateScheduleSave`로, 나머지는 2026-11 3-3에 훅 하나 대신 역할별 4개(`useScheduleForm`·`useScheduleCalcPreview`·`useScheduleDelete`·`useWorkerSuggestion`)로 |
 | `client/ClientInlineEditor.tsx` | 459 | `useState` 20개가 `Client` 필드를 미러링하고 `handleSave`가 147줄. `useClientEditorForm` + `domain/client`의 `buildClientUpdate`로 분리 — ✅ 완료(2026-11 3-1, 219줄): 폼 상태 `useClientEditorForm`, 초기값 `clientEditorFieldsFromClient`·저장 규칙 `buildClientEditorUpdate` |
 | `HouseCoachRosterPanel.tsx` | 470 | `useHouseCoachRoster` 훅(약 160줄) + `RosterGrid.tsx`(약 259줄) — ✅ 완료(2026-11 3-3, 436 → 141줄): 훅 153줄(보는 달·구독·칸 메뉴 상태·칸 지정 저장과 삭제), 표 `RosterGrid` 126줄, 칸 메뉴는 따로 `RosterCellMenu` 127줄. 나누기 전 특성 테스트 `HouseCoachRosterPanel.behaviour.test.tsx`와 같은 상태 8가지의 DOM이 전후 같다 |
-| `voucherAutoFill.ts` | 524 | `voucherPricing.ts`·`voucherUsage.ts` 분리(약 190줄) |
+| `voucherAutoFill.ts` | 524 | `voucherPricing.ts`·`voucherUsage.ts` 분리(약 190줄) — ✅ 이행(2026-11-18 재측정 365줄: 사용량은 `domain/voucher/voucherUsage.ts`, 단가는 2-8에서 `domain/service/voucherPricing.ts`로) |
 | `MatrixView.tsx` | — | 130행 × 31열 = 4,030 셀을 가상화 없이 렌더. **분해가 아니라 성능 과제**로 별도 기록 |
 
 **의도적으로 건드리지 않을 것(YAGNI):** ~~`AccountList.tsx`(451, JSX 394줄)~~ — 종합 분석 B1 3-E가 인라인 창 분리를 다시 넣어 2026-11 3-3에서

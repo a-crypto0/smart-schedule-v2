@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { functionLengthRatchet, measureFunctionLengths } from "./functionLengths";
+import { FUNCTION_LENGTH_LIMIT, LONG_FUNCTIONS } from "./longFunctions";
 
 const sourceRoot = path.join(process.cwd(), "src");
 
@@ -576,5 +578,15 @@ describe("architecture boundaries", () => {
       .filter((entry): entry is string => entry !== null);
 
     expect(violations).toEqual([]);
+  });
+
+  it("does not let long functions grow further (ratchet)", () => {
+    // 테스트 아닌 src 함수의 본문 줄 수 — 상한과 예외 목록·고른 이유는 longFunctions.ts(B1 3단계 검증 — 함수 길이 경보).
+    const measured = filesUnder(".").filter((file) => !isTestFile(file))
+      .flatMap((file) => measureFunctionLengths(srcPath(file), sourceOf(file)));
+    const { unexpected, grown, resolved } = functionLengthRatchet(measured, FUNCTION_LENGTH_LIMIT, LONG_FUNCTIONS);
+    expect(unexpected, `새로 ${FUNCTION_LENGTH_LIMIT}줄을 넘는 함수 — 훅·소컴포넌트·단계 함수로 나누세요`).toEqual([]);
+    expect(grown, "LONG_FUNCTIONS의 함수가 더 길어졌습니다").toEqual([]);
+    expect(resolved, "상한 안으로 들어왔거나 사라진 항목 — LONG_FUNCTIONS에서 지우세요").toEqual([]);
   });
 });

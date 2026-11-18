@@ -40,6 +40,35 @@ export function rosterCellKey(coachId: string, date: string): string {
   return `${coachId}|${date}`;
 }
 
+/** 칸에 근무 코드 한 번 누르기 — 코드의 시간·휴게를 그대로 싣는다(휴게 0분도 키째 0 — 빠지면 급여가 60분을 공제한다, A6-001). */
+function presetShiftInput(coach: Worker, date: string, preset: HouseCoachShiftPreset, uid: string) {
+  return {
+    coachId: coach.id,
+    coachName: coach.name,
+    date,
+    ...shiftFieldsFromPreset(preset),
+    note: "",
+    createdBy: uid,
+    updatedBy: uid,
+  };
+}
+
+/** 칸에 주휴·연차 표시 — 시간 없는 00:00~00:00 마커. */
+function markerShiftInput(coach: Worker, date: string, dayType: "weeklyRest" | "annualLeave", uid: string) {
+  return {
+    coachId: coach.id,
+    coachName: coach.name,
+    date,
+    dayType,
+    startTime: "00:00",
+    endTime: "00:00",
+    isOvernightEnd: false,
+    note: "",
+    createdBy: uid,
+    updatedBy: uid,
+  };
+}
+
 export function useHouseCoachRoster() {
   const { user } = useAuth();
   const isAdmin = hasRole(user, "admin");
@@ -109,32 +138,12 @@ export function useHouseCoachRoster() {
 
   async function quickAssign(coach: Worker, date: string, preset: HouseCoachShiftPreset) {
     if (!user || !isAdmin || saving) return;
-    await runWrite(() => saveHouseCoachShiftsBatch([{
-      coachId: coach.id,
-      coachName: coach.name,
-      date,
-      // 휴게 0분 코드도 0을 그대로 싣는다 — 빠지면 급여가 60분을 공제한다(A6-001)
-      ...shiftFieldsFromPreset(preset),
-      note: "",
-      createdBy: user.uid,
-      updatedBy: user.uid,
-    }]), "저장 중 오류가 발생했습니다.");
+    await runWrite(() => saveHouseCoachShiftsBatch([presetShiftInput(coach, date, preset, user.uid)]), "저장 중 오류가 발생했습니다.");
   }
 
   async function quickMarker(coach: Worker, date: string, dayType: "weeklyRest" | "annualLeave") {
     if (!user || !isAdmin || saving) return;
-    await runWrite(() => saveHouseCoachShiftsBatch([{
-      coachId: coach.id,
-      coachName: coach.name,
-      date,
-      dayType,
-      startTime: "00:00",
-      endTime: "00:00",
-      isOvernightEnd: false,
-      note: "",
-      createdBy: user.uid,
-      updatedBy: user.uid,
-    }]), "저장 중 오류가 발생했습니다.");
+    await runWrite(() => saveHouseCoachShiftsBatch([markerShiftInput(coach, date, dayType, user.uid)]), "저장 중 오류가 발생했습니다.");
   }
 
   async function removeShift(shift: HouseCoachShift) {
