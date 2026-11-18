@@ -231,6 +231,19 @@ describe("이달 채우기 — 일괄 작업 드로어", () => {
     expect(last("AutoRosterPanel")).toMatchObject({ workers, currentSchedules: schedules, selectedClientIds: ["c1"] });
   });
 
+  it("지난달 복사는 화면 필터 3축을 제자리로 받는다 — 지원인력·바우처 축이 서로 바뀌지 않는다", async () => {
+    // 두 축 모두 string[]라 묶음(filters)에서 자리가 바뀌어도 타입이 통과한다. 빈 배열로는 바뀐 것을 못 잡아
+    // 실제 값을 건다 — 화면과 다른 필터로 복사하면 화면에 없는 근무가 복사된다(matchesCalendarFilter).
+    renderCalendar(ADMIN, { initialClients: ["c1"] });
+    fireEvent.click(screen.getByRole("button", { name: /지원인력 전체/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "인력 2" }));
+    fireEvent.click(screen.getByRole("button", { name: /바우처 전체/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "자부담" }));
+    openFill("지난달 복사");
+    await screen.findByTestId("MonthCopyPanel");
+    expect(last("MonthCopyPanel")).toMatchObject({ selectedClientIds: ["c1"], filterWorkers: ["w2"], filterServices: ["자부담"] });
+  });
+
   it("빈 달 안내는 이달 채우기와 같은 여는 동작을 쓴다(시나리오에서는 감춘다)", async () => {
     mocks.data = calendarData({ schedules: [] });
     renderCalendar(ADMIN, { initialClients: ["c1"], initialScenarioId: "sc1" });
@@ -278,6 +291,22 @@ describe("범위 선택·일괄 작성/수정", () => {
     fireEvent.click(screen.getByRole("button", { name: "일괄 수정 (이 날짜 1건)" }));
     await screen.findByTestId("BulkSchedulePanel");
     expect([last("BulkSchedulePanel")!.mode, ids(last("BulkSchedulePanel")!.editTargets)]).toEqual(["edit", ["s2"]]);
+  });
+
+  it("근무 창이 열려 있는 동안 Ctrl+Enter는 일괄 작성을 열지 않는다 — 창을 닫으면 다시 연다", async () => {
+    // 열린 창 판정(isEditModalOpen)은 실행 취소와 범위 선택 단축키가 함께 쓴다 — 둘째 배선을 화면에서 고정한다.
+    const { container } = renderCalendar(ADMIN, { initialClients: ["c1"] });
+    fireEvent.click(cell(container, 20), { shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "근무 추가" }));
+    expect(last("ScheduleModal")!.state).toMatchObject({ isOpen: true });
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    await act(async () => {});
+    expect(screen.queryByTestId("BulkSchedulePanel")).toBeNull();
+    // 대조: 같은 선택으로 창을 닫으면 Ctrl+Enter가 일괄 작성을 연다(선택이 살아 있었다는 증거).
+    act(() => (last("ScheduleModal")!.onClose as () => void)());
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    await screen.findByTestId("BulkSchedulePanel");
+    expect([last("BulkSchedulePanel")!.mode, last("BulkSchedulePanel")!.selectedDates]).toEqual(["create", ["2026-11-20"]]);
   });
 
   it("근무 카드를 shift+클릭으로 고르면 일괄 수정은 고른 것만", async () => {
