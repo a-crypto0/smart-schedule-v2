@@ -16,7 +16,7 @@ import {
 } from "@/domain/schedule/dailyLimitWarning";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { chunkedSaveNotice, partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
-import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesByDateRangeForUser, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
+import { fetchCareCoachAnnualSchedulesForClients, fetchClientMonthSchedulesOnce, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Schedule, ScheduleWriteInput, Client } from "@/types";
@@ -42,7 +42,6 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   const clientCount = clients.length;
   const prevYear = month === 1 ? year - 1 : year;
   const prevMonth = month === 1 ? 12 : month - 1;
-  const prevPrefix = `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
 
   const [sourceSchedules, setSourceSchedules] = useState<Schedule[]>([]);
   const [validationSchedules, setValidationSchedules] = useState<Schedule[]>([]);
@@ -69,11 +68,12 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
       return;
     }
     setLoading(true);
-    // 스코프가 있는 사용자(staff·worker)는 rules 읽기 범위를 유지해야 하므로 교집합을 쓴다.
+    // 스코프가 있는 사용자(staff)는 볼 수 있는 대상자만 — 서버도 같은 술어로 거른다.
     const sourceScope = validationScope === null
       ? copyClientIds
       : copyClientIds.filter((id) => validationScope.includes(id));
-    fetchSchedulesByDateRangeForUser(`${prevPrefix}-01`, `${prevPrefix}-31`, user, sourceScope)
+    // 지난달 원본은 대상자-월 서버 캐시로 — 원본 쿼리(30명 ≈1,000건) 대신 대개 대상자당 4건이다(B4-001).
+    (user ? fetchClientMonthSchedulesOnce(prevYear, prevMonth, sourceScope) : Promise.resolve([]))
       .then(async (source) => {
         if (!active) return;
         setSourceSchedules(source);
@@ -95,7 +95,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [prevPrefix, year, month, user, validationScope, copyScopeKey, clientCount, reloadKey]);
+  }, [prevYear, prevMonth, year, month, user, validationScope, copyScopeKey, clientCount, reloadKey]);
 
   // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력·바우처 필터)의 근무만 복사
   const filteredSource = useMemo(() => {

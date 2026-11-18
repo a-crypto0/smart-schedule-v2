@@ -1,11 +1,13 @@
 // src/services/bulkOperationCost.reads.test.ts
 // 일괄 작업 예상 건수(`domain/schedule/bulkOperationCost.ts`)가 **패널이 실제로 내는 검증 조회**의 읽기와 ±20% 안인지
-// 대조한다(종합분석 B4 §8 2차 확인 — "일괄 안내의 예상 건수가 실측과 ±20% 안"). 에뮬레이터 대신 Firestore를
+// 대조한다(종합분석 B4 §8 2차 확인 — "일괄 안내의 예상 건수가 실측과 ±20% 안"). 지난달 원본은 대상자-월 서버 캐시로 받으므로
+// (3-4 3-a) 서비스가 낸 by-clients 요청으로 서버 읽기를 센다. 에뮬레이터 대신 Firestore를
 // 메모리 데이터 위에서 흉내 내고, 쿼리마다 돌려준 문서 수(0건이면 1)를 Firestore 과금 규칙대로 센다.
 // 호출 인자는 MonthCopyPanel.tsx(원본 → 검증)·PatternApplyPanel.tsx(검증)와 같다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser, Schedule } from "@/types";
 import {
+  CLIENT_MONTH_CACHE_HIT_READS,
   estimateBulkValidationReads,
   prefersWholeRange as domainPrefersWholeRange,
   type BulkValidationReadInput,
@@ -13,7 +15,11 @@ import {
 
 interface Constraint { kind: string; field?: string; op?: string; value?: unknown }
 
-const store = vi.hoisted(() => ({ docs: [] as Array<Record<string, unknown> & { id: string }>, reads: 0, queries: 0 }));
+const store = vi.hoisted(() => ({
+  docs: [] as Array<Record<string, unknown> & { id: string }>, reads: 0, queries: 0,
+  /** 지난달 원본의 by-clients 요청 — 요청 수와 요청한 대상자(서버 읽기는 캐시가 맞을 때 `clientMonthSnapshotReads` 식). */
+  byClients: [] as string[][],
+}));
 
 vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: null } }));
 
@@ -48,7 +54,20 @@ vi.mock("firebase/firestore", () => {
   };
 });
 
+// 지난달 원본은 대상자-월 서버 캐시(by-clients)로 받는다(B4-001) — 서버처럼 30명씩, 대상자마다 그 달 ±1일 근무를 돌려준다.
+vi.mock("./client-month-schedules.service", () => ({
+  fetchClientMonths: async (_year: number, _month: number, clientIds: string[]) => {
+    const chunks = Array.from({ length: Math.ceil(clientIds.length / 30) }, (_, index) => clientIds.slice(index * 30, index * 30 + 30));
+    store.byClients.push(...chunks);
+    return chunks.map((ids) => ({
+      clientIds: ids,
+      schedules: store.docs.filter((doc) => ids.includes(String(doc.clientId)) && String(doc.date) >= "2026-09-30" && String(doc.date) <= "2026-11-01"),
+    }));
+  },
+}));
+
 import {
+  fetchClientMonthSchedulesOnce,
   fetchSchedulesByDateRangeForUser,
   fetchSchedulesForMonthValidation,
   prefersWholeRange as servicePrefersWholeRange,
@@ -89,19 +108,31 @@ function centerAverages(month: string) {
 
 const range = (count: number, offset = 0) => Array.from({ length: count }, (_, index) => clientId(index + offset));
 
-/** MonthCopyPanel의 조회 그대로 — 지난달 원본(고른 대상자 ∩ 스코프) → 대상 월 검증(원본의 근무자 축). */
+/**
+ * MonthCopyPanel의 조회 그대로 — 지난달 원본(고른 대상자 ∩ 스코프, 대상자-월 서버 캐시) → 대상 월 검증(원본의 근무자 축).
+ * 원본의 읽기는 서버 몫이다 — 서비스가 낸 by-clients 요청(30명씩)과 대상자 수로 캐시가 맞을 때의 읽기를 센다. 예전 원본 쿼리
+ * (`clientId in` × 그 달 — 브라우저 Firestore)의 읽기도 같은 범위로 세어 함께 낸다(`legacySource`).
+ */
 async function countMonthCopyReads(user: AppUser, selected: string[], scope: string[] | null) {
   store.reads = 0;
+  store.byClients = [];
   const sourceScope = scope === null ? selected : selected.filter((id) => scope.includes(id));
-  const source = await fetchSchedulesByDateRangeForUser("2026-10-01", "2026-10-31", user, sourceScope);
-  const sourceReads = store.reads;
+  const source = await fetchClientMonthSchedulesOnce(2026, 10, sourceScope);
+  expect(store.reads, "원본은 브라우저 Firestore를 읽지 않는다").toBe(0);
+  const scoped = scope !== null;
+  const sourceReads = store.byClients.reduce(
+    (total, ids) => total + (scoped ? 1 : 2) + (scoped ? ids.length : 0) + ids.length * CLIENT_MONTH_CACHE_HIT_READS, 0);
   const workers = [...new Set(source.map((schedule) => schedule.workerId))];
   await fetchSchedulesForMonthValidation(2026, 11, user, scope, {
     clientIds: selected,
     workerIds: workers,
     totalClients: scope === null ? CLIENT_COUNT : scope.length,
   });
-  return { source: sourceReads, validation: store.reads - sourceReads, workers: workers.length, total: store.reads };
+  const validation = store.reads;
+  store.reads = 0;
+  await fetchSchedulesByDateRangeForUser("2026-10-01", "2026-10-31", user, sourceScope);
+  const legacySource = store.reads;
+  return { source: sourceReads, validation, workers: workers.length, total: sourceReads + validation, legacySource };
 }
 
 /** PatternApplyPanel의 조회 그대로 — 패턴의 대상자·근무자 두 축으로 대상 월 검증. */
@@ -145,6 +176,9 @@ describe("일괄 작업 예상 읽기 — 패널 검증 조회 실측 대조(±2
     expectWithin(predicted.source, counted.source);
     expectWithin(predicted.validation, counted.validation);
     expectWithin(predicted.total, counted.total);
+    // 원본: 예전 원본 쿼리(대상자 10명 × 10월 ≈44건) 대비 — 캐시가 맞으면 대상자당 4건 + 요청 2건.
+    expect(counted.source).toBe(2 + 10 * 4);
+    expect(counted.legacySource).toBeGreaterThan(400);
   });
 
   it("관리자 지난달 복사 — 대상자 30/60명(40% 이상이라 월 범위 1회)", async () => {

@@ -78,7 +78,8 @@ interface ByClientsBody {
   clientIds?: string[];
 }
 
-async function fetchClientMonths(year: number, month: number, clientIds: string[]): Promise<ByClientsBody[]> {
+/** 고른 대상자의 월 근무(그 달 ±1일)를 30명씩 나눠 받는다 — 응답마다 서버가 허락한 대상자를 함께 준다. */
+export async function fetchClientMonths(year: number, month: number, clientIds: string[]): Promise<ByClientsBody[]> {
   const token = await getRequiredIdToken();
   return Promise.all(chunkClientRequest(clientIds).map(async (chunk) => {
     const params = new URLSearchParams({ year: String(year), month: String(month), clientIds: chunk.join(",") });

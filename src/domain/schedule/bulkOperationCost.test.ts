@@ -6,6 +6,7 @@ import {
   WIDE_AXIS_CLIENT_RATIO,
   axisQueryReads,
   clientMonthCacheMissReads,
+  clientMonthSnapshotReads,
   estimateBulkSaveCost,
   estimateBulkValidationReads,
   prefersWholeRange,
@@ -45,8 +46,8 @@ describe("estimateBulkValidationReads", () => {
     expect(axes.validation).toBe(1248 + 320);
     // 범위: 활성 100명 × 30 × 32/30 — 고른 대상자 수와 무관하다.
     expect(whole.validation).toBe(3200);
-    // 원본(지난달)은 고른 대상자만, 앞뒤 여유 없이.
-    expect(whole.source).toBe(atBoundary * 30);
+    // 원본(지난달)은 고른 대상자만 대상자-월 캐시로 — 요청(30명) 2건 × (users + 활성 대상자 요약) + 대상자마다 4.
+    expect(whole.source).toBe(2 * 2 + atBoundary * 4);
   });
 
   it("사회복지사는 고른 대상자와 무관하게 검증 스코프 전체의 월 범위를 읽는다(근무자 축 없음)", () => {
@@ -118,6 +119,17 @@ describe("estimateBulkSaveCost", () => {
   it("청크 1개의 트랜잭션 쓰기 = 근무 2/건 + 락 + 조직 월 1 + 근무자 월 + 대상자 월·신호", () => {
     expect(singleMonthChunkTransactionWrites({ items: 150, locks: 16, clients: 46, workers: 46 }))
       .toBe(300 + 16 + 1 + 46 + 46 * 2);
+  });
+});
+
+describe("clientMonthSnapshotReads — 지난달 복사 원본(대상자-월 캐시)", () => {
+  it("30명 요청마다 users 1(관리자는 + 활성 대상자 요약 1, 사회복지사는 + 대상자 문서 인가), 대상자마다 게이트 3 + 캐시 1", () => {
+    expect(clientMonthSnapshotReads(0, false)).toBe(0);
+    expect(clientMonthSnapshotReads(30, false)).toBe(2 + 120);
+    expect(clientMonthSnapshotReads(31, false)).toBe(4 + 124);
+    expect(clientMonthSnapshotReads(15, true)).toBe(1 + 15 + 60);
+    // 예전 원본 쿼리는 대상자 × 월 근무(30명 × 30건 = 900) — 맞는 캐시는 그 1/7쯤이다.
+    expect(clientMonthSnapshotReads(30, false)).toBeLessThan(900 / 7);
   });
 });
 

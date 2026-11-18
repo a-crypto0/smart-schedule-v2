@@ -12,6 +12,7 @@
 // 서버 저장 쪽(`estimateBulkSaveCost`)은 실제 라우트를 가짜 DB로 잰 계측(`server/schedules/bulkSaveReads.test.ts`)과 대조한다 —
 // 쓰기 ±5% · 삭제 ±15%, 읽기는 공유 인력 몫을 넣지 않아 20~30% 적게 나온다(운영 실측은 계측기 뒤, B4 §8 2-a).
 import { IN_QUERY_CHUNK_SIZE } from "@/domain/shared/inQueryChunk";
+import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
 import { MAX_SCHEDULE_BATCH_SIZE, MAX_SCHEDULE_TRANSACTION_WRITES } from "@/domain/schedule/scheduleMutation";
 import { TYPE_A_SIBLING_DATE_PADDING } from "@/domain/schedule/typeABonusAllocation";
 
@@ -81,8 +82,9 @@ interface BulkValidationReads {
 }
 
 /**
- * 패널을 열 때(그리고 돌봄코치·단가표 조회까지) 브라우저가 읽는 양 — `MonthCopyPanel`·`PatternApplyPanel`의 조회 그대로:
- *  - 원본: `fetchSchedulesByDateRangeForUser(지난달 1일, 31일, 고른 대상자)` — `clientId in` 청크, 앞뒤 여유 없음.
+ * 패널을 열 때(그리고 돌봄코치·단가표 조회까지) 읽는 양 — `MonthCopyPanel`·`PatternApplyPanel`의 조회 그대로:
+ *  - 원본: `fetchClientMonthSchedulesOnce(지난달, 고른 대상자)` — 대상자-월 서버 캐시(`clientMonthSnapshotReads`, 캐시가 맞을 때).
+ *    예전 원본 쿼리(`clientId in` × 그 달)는 고른 대상자의 월 근무를 그대로 읽었다(3-4 3-a에서 바뀜).
  *  - 검증: `fetchSchedulesForMonthValidation` — 대상 월 ±1일. 사회복지사는 스코프 전체, 관리자는 대상자·근무자 두 축
  *    (같은 근무가 두 축에서 두 번 과금된다), 대상자가 `WIDE_AXIS_CLIENT_RATIO` 이상이면 범위 1회.
  *  - 이달 채우기는 달력이 이미 받은 근무를 쓰므로 검증 조회가 없다.
@@ -90,9 +92,7 @@ interface BulkValidationReads {
 export function estimateBulkValidationReads(input: BulkValidationReadInput): BulkValidationReads {
   const perWorkerMonth = input.perWorkerMonth ?? input.perClientMonth;
   const rangeFactor = (input.daysInMonth + 2) / input.daysInMonth;
-  const source = input.kind === "monthCopy"
-    ? axisQueryReads(input.clients, input.clients * input.perClientMonth)
-    : 0;
+  const source = input.kind === "monthCopy" ? clientMonthSnapshotReads(input.clients, input.scoped) : 0;
 
   let validation = 0;
   if (input.kind !== "voucherFill") {
@@ -121,6 +121,17 @@ export const CLIENT_MONTH_CACHE_HIT_READS = 4;
 
 export function clientMonthCacheMissReads(perClientMonth: number, daysInMonth: number): number {
   return CLIENT_MONTH_CACHE_HIT_READS + queryReads(perClientMonth * (daysInMonth + 2) / daysInMonth);
+}
+
+/**
+ * 대상자 n명의 한 달을 대상자-월 캐시로 받는 서버 읽기(캐시가 맞을 때) — 지난달 복사 원본(`fetchClientMonthSchedulesOnce`).
+ * `/api/schedules/by-clients` 30명 요청마다 편집자 users 1 + 관리자는 활성 대상자 요약 1(`knownClientIds`) · 사회복지사는 대상자 문서
+ * 인가 n건, 대상자마다 게이트 3 · 캐시 1. 안 맞는 대상자는 그 월 근무(`clientMonthCacheMissReads`)를 더 읽고 캐시를 1건 쓴다.
+ */
+export function clientMonthSnapshotReads(clients: number, scoped: boolean): number {
+  if (clients <= 0) return 0;
+  const requests = Math.ceil(clients / BY_CLIENTS_MAX_PER_REQUEST);
+  return requests * (scoped ? 1 : 2) + (scoped ? clients : 0) + clients * CLIENT_MONTH_CACHE_HIT_READS;
 }
 
 /**

@@ -17,6 +17,7 @@ import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { prefersWholeRange } from "@/domain/schedule/bulkOperationCost";
 import type { AppUser, Schedule } from "@/types";
 import { getDocsInChunks } from "./firestore-chunks";
+import { fetchClientMonths } from "./client-month-schedules.service";
 
 const toSchedule = (d: QueryDocumentSnapshot) => ({ id: d.id, ...d.data() } as Schedule);
 const previousDate = (date: string) => shiftDate(date, -1);
@@ -209,6 +210,28 @@ export async function fetchCareCoachAnnualSchedulesForClients(
   if (unique.length === 0) return [];
   const pages = await Promise.all(unique.map((clientId) => fetchCareCoachAnnualSchedules(year, clientId)));
   return sortSchedules(pages.flat());
+}
+
+/**
+ * 고른 대상자의 **한 달** 근무를 대상자-월 서버 캐시(`/api/schedules/by-clients`)로 한 번 받는다 — 지난달 복사의 원본(3-4 3-a · B4-001).
+ *
+ * 원본 쿼리(`clientId in` × 그 달)는 대상자 수 × 월 근무를 그대로 읽어 30명이면 ≈1,000건이었다. 캐시는 대상자-월 게이트
+ * (`reportSources/schedulesClient-*` — 근무 쓰기와 같은 트랜잭션에서 오른다)로 맞는지 보므로 달력이 보는 것과 같은 근무이고,
+ * 맞으면 대상자당 4건(게이트 3 + 캐시 1)이다. 지난달은 대개 이미 누가 달력에서 본 달이라 맞는다 — 안 맞으면 그 대상자의 월 근무를
+ * 읽고 캐시를 한 번 쓴다(원본 쿼리보다 4건 더). 응답은 그 달 ±1일이라 달 안의 근무만 남긴다.
+ * 볼 수 없는 대상자는 서버가 뺀다(사회복지사는 담당 ∪ 팀 — rules·검증 스코프와 같은 술어, 관리자는 활성 대상자).
+ * 판정 근거가 아니라 "무엇을 복사할지"의 원본이다 — 저장은 서버 트랜잭션이 다시 판정한다.
+ */
+export async function fetchClientMonthSchedulesOnce(
+  year: number,
+  month: number,
+  clientIds: string[],
+): Promise<Schedule[]> {
+  const unique = [...new Set(clientIds.filter(Boolean))];
+  if (unique.length === 0) return [];
+  const prefix = `${year}-${String(month).padStart(2, "0")}-`;
+  const bodies = await fetchClientMonths(year, month, unique);
+  return sortSchedules(bodies.flatMap((body) => body.schedules ?? []).filter((schedule) => schedule.date.startsWith(prefix)));
 }
 
 /** 날짜 범위 일회성 조회 — 이월 계산용 */

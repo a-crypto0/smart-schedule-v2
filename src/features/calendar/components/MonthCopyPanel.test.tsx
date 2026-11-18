@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/services/schedule.service", () => ({ saveSchedulesBatch: mocks.save }));
 vi.mock("@/services/schedule-queries.service", () => ({
-  fetchSchedulesByDateRangeForUser: mocks.fetchSource,
+  fetchClientMonthSchedulesOnce: mocks.fetchSource,
   fetchSchedulesForMonthValidation: mocks.fetchValidation,
   fetchCareCoachAnnualSchedulesForClients: mocks.fetchAnnual,
 }));
@@ -96,6 +96,24 @@ describe("지난달 복사 — 150건 초과 부분 반영 (A5-002)", () => {
     expect(retried).toHaveLength(50);
     expect(retried.filter((item) => firstChunkClients.has(item.clientId))).toEqual([]);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("지난달 복사 — 원본 읽기 (B4-001)", () => {
+  it("지난달 원본은 대상자-월 서버 캐시로 한 번 받는다 — 고른 대상자 ∩ 볼 수 있는 대상자, 원본 쿼리는 쓰지 않는다", async () => {
+    vi.resetAllMocks();
+    mocks.fetchSource.mockResolvedValue(source.slice(0, 2));
+    mocks.fetchValidation.mockResolvedValue([]);
+    render(
+      <MonthCopyPanel
+        year={2026} month={1} holidaySet={new Set()} clients={clients.slice(0, 3)}
+        selectedClientIds={["c0", "c1", "c2"]} filterWorkers={[]} filterServices={[]}
+        user={{ uid: "staff-1", role: "staff", roles: ["staff"] } as AppUser} validationScope={["c1", "c2", "c9"]} onClose={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(mocks.fetchValidation).toHaveBeenCalledTimes(1));
+    // 1월의 지난달은 전년 12월이다.
+    expect(mocks.fetchSource).toHaveBeenCalledWith(2025, 12, ["c1", "c2"]);
   });
 });
 
