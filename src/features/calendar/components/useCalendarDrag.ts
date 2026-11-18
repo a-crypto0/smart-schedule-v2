@@ -1,6 +1,7 @@
 // src/features/calendar/components/useCalendarDrag.ts
 // 달력 드래그(근무/할일/주거코치 이동·복사) 오케스트레이션을 UnifiedCalendar에서 분리한 훅.
 // 근무는 근무 창과 같은 판정(`validateScheduleSave` — 서버 `checkScheduleWrite`를 화면 데이터로)을 통과한 뒤 서버 쓰기 경로로 저장한다.
+// 시나리오(쓰기 대상이 스냅샷)에서는 배정할 수 없는 인력만 막지 않고 옮긴 뒤 경고한다(사용자 결정 2026-11-18 — 반영 때 서버가 막는다).
 "use client";
 import { useCallback, useMemo, useState } from "react";
 import type { DragStartEvent, DragEndEvent } from "@dnd-kit/core";
@@ -86,6 +87,7 @@ export function useCalendarDrag(params: {
         const request: ScheduleSaveInput = {
           item: copy ? write : { ...write, id },
           ...(!copy && { previous: item }),
+          workerName: item.workerName,
           editor,
           clients,
           workers,
@@ -93,6 +95,7 @@ export function useCalendarDrag(params: {
           holidaySet,
           careCoachAnnualSchedules: null,
           flagPairPartners: false,
+          invalidAssignment: api.target === "scenario" ? "warn" : "block",
         };
         let check = validateScheduleSave(request);
         // 돌봄코치 연간 한도는 **복사만** 누계를 읽어 본다 — 복사는 새 근무라 누계가 늘고, 이동은 같은 근무를 옮길 뿐이라
@@ -115,6 +118,11 @@ export function useCalendarDrag(params: {
               : "2인 동시 지원 근무 1건만 옮겼습니다. 함께 지원하던 근무도 확인하세요.",
             { icon: "⚠️" },
           );
+        }
+        // 시나리오에 배정할 수 없는 인력의 근무를 넣었다 — "시나리오에 넣었습니다. 다만 …"이 성공 안내를 대신한다.
+        if (check.assignmentWarnings.length > 0) {
+          for (const warning of check.assignmentWarnings) toast(warning, { icon: "⚠️", duration: 8000 });
+          return;
         }
       } else if (drag.type === "todo") {
         // 시나리오 모드에선 근무 스냅샷만 편집 — 할일은 실제 데이터라 이동을 막는다.

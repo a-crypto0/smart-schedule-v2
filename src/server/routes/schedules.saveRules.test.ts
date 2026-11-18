@@ -237,3 +237,34 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 결과 지�
     expect(fingerprint(digests.join("\n"))).toBe("267611:985aaadf");
   });
 });
+
+// 시나리오(what-if) 편집만 배정할 수 없는 인력을 경고로 바꾼다(`invalidAssignment: "warn"` — 사용자 결정 2026-11-18).
+// 그 값은 화면이 판정 함수에 넘기는 인자일 뿐이라 요청 본문으로는 바꿀 수 없어야 한다 — 서버는 늘 막는다.
+describe("POST /api/schedules — 시나리오의 배정 경고 모드는 API로 닿지 않는다", () => {
+  it("본문·항목에 경고 모드를 실어도 배정할 수 없는 인력은 막고 아무것도 쓰지 않는다", async () => {
+    const response = await POST(new NextRequest("https://example.test/api/schedules", {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-1", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        invalidAssignment: "warn",
+        target: "scenario",
+        items: [item({ ...base, clientId: "c4", workerId: "w3", invalidAssignment: "warn", target: "scenario" } as Shift)],
+      }),
+    }));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid-assignment" });
+    expect(savedSchedules()).toEqual([]);
+  });
+
+  it("server/ 아래 어떤 코드도 판정에 경고 모드를 넘기지 않는다", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const path = await import("node:path");
+    const root = path.join(process.cwd(), "src", "server");
+    const files = (readdirSync(root, { recursive: true }) as string[])
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
+    expect(files.length).toBeGreaterThan(20);
+    const offenders = files.filter((file) => /invalidAssignment/.test(readFileSync(path.join(root, file), "utf8")));
+    expect(offenders).toEqual([]);
+  });
+});

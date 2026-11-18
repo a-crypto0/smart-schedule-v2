@@ -2,10 +2,12 @@
 // 시나리오를 실제 근무표로 반영(적용)하기 전 확인 모달. 복제 당시 대상자의 실제 근무를 시나리오 내용으로
 // 교체함을 명시하고 추가/삭제/유지 건수를 미리 보여준다. 실제 교체는 부모가 서버 경로로 수행(재검증).
 // 시나리오를 만든 뒤 추가·수정된 근무가 삭제 대상이면 목록을 보여주고 명시적 확인을 받는다.
+// 배정할 수 없는 지원인력의 근무(시나리오 편집이 경고만 하고 넣은 것)가 있으면 인력별로 보여 주고 반영을 막는다(사용자 결정 2026-11-18).
 "use client";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import type { UnconfirmedDeletion, UnconfirmedDeletionReason } from "@/domain/scenario/scenarioPromote";
+import type { PromoteAssignmentIssue, UnconfirmedDeletion, UnconfirmedDeletionReason } from "@/domain/scenario/scenarioPromote";
+import type { InvalidAssignmentReason } from "@/domain/schedule/scheduleWriteCheck";
 
 export interface ScenarioDeletionReview {
   items: UnconfirmedDeletion[];
@@ -54,6 +56,36 @@ function DeletionReviewBox({ review, disabled }: { review: ScenarioDeletionRevie
   );
 }
 
+const ASSIGNMENT_REASON_LABEL: Record<InvalidAssignmentReason, string> = {
+  "not-assigned": "이 대상자의 담당 아님",
+  "not-worker": "지원인력 역할 없음",
+  "worker-inactive": "사용 중지된 계정",
+  "worker-missing": "사용 중지됐거나 목록에 없음",
+};
+
+/** 반영하면 서버가 막을 근무 — 인력·이유별 건수. 보내기 전에 보여 주어 놀라지 않게 한다. */
+function AssignmentIssueBox({ issues }: { issues: PromoteAssignmentIssue[] }) {
+  const total = issues.reduce((sum, issue) => sum + issue.count, 0);
+  return (
+    <div className="space-y-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs">
+      <p className="font-medium text-red-900">배정할 수 없는 지원인력의 근무 {total}건</p>
+      <p className="text-red-800">
+        시나리오에서는 경고만 하고 넣었지만 실제 근무표에는 저장할 수 없습니다. 담당을 먼저 추가하거나(관리 › 대상자)
+        시나리오에서 다른 지원인력으로 바꾼 뒤 반영하세요.
+      </p>
+      <ul className="space-y-1">
+        {issues.map((issue) => (
+          <li key={`${issue.workerId}:${issue.reason}`} className="flex flex-wrap items-center gap-x-2 text-gray-800">
+            <span className="font-medium">{issue.workerName || "이름 없는 인력"}</span>
+            <span className="text-gray-600">{ASSIGNMENT_REASON_LABEL[issue.reason]}</span>
+            <span className="tabular-nums">{issue.count}건</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ScenarioApplyModal({
   isOpen,
   name,
@@ -66,6 +98,7 @@ export function ScenarioApplyModal({
   applying,
   promoteBlockedReason,
   deletionReview,
+  assignmentIssues = [],
   onConfirm,
   onClose,
 }: {
@@ -80,6 +113,8 @@ export function ScenarioApplyModal({
   applying: boolean;
   promoteBlockedReason: string | null;
   deletionReview: ScenarioDeletionReview;
+  /** 반영하면 서버가 배정 불가로 막을 근무(인력·이유별) — 있으면 반영이 막힌다(`promoteBlockedReason`) */
+  assignmentIssues?: PromoteAssignmentIssue[];
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -96,6 +131,7 @@ export function ScenarioApplyModal({
           <span>삭제 <strong className="text-red-600">{removedCount}건</strong></span>
           <span>유지 <strong className="text-gray-700">{keptCount}건</strong> (건드리지 않음)</span>
         </div>
+        {assignmentIssues.length > 0 && <AssignmentIssueBox issues={assignmentIssues} />}
         {deletionReview.items.length > 0 && <DeletionReviewBox review={deletionReview} disabled={applying} />}
         {promoteBlockedReason && <p role="alert" className="text-xs text-red-600">{promoteBlockedReason}</p>}
         <p className="text-xs text-gray-500">

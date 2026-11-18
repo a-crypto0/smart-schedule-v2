@@ -326,3 +326,99 @@ describe("checkScheduleWriteBatch ≡ 옮기기 전 라우트 루프", () => {
     }
   });
 });
+
+// ── 시나리오 경고 모드(사용자 결정 2026-11-18) ──────────────────────────────
+// `invalidAssignment: "warn"`은 판정 2(배정)만 막지 않고 이유를 통과 결과에 싣는다. 같은 무작위 세계로 세 가지를 본다:
+//  ① 막는 모드가 배정 때문에 막지 않은 세계는 경고 모드도 결과가 같다(경고도 없다).
+//  ② 경고 모드의 결과(오류 코드·통과하면 풀 전체)는 "배정만 맞춘 같은 세계"를 막는 모드로 돌린 결과와 같다 — 뒤 판정을 그대로 받는다.
+//  ③ 경고는 막는 모드가 막았을 그 항목에 같은 이유로 붙는다.
+
+/** 저장 문서 모양 — 인력 문서가 없어도(경고 모드) 이름은 빈칸으로 둔다. 두 쪽이 같은 것을 쓴다. */
+function lenientDoc(item: ScheduleWriteInput, client: Client, worker: WorkerDoc, result: WorkCalcResult, hasWarning: boolean, id: string): Schedule {
+  return plannedDoc(item, client, worker ?? { name: "" }, result, hasWarning, id);
+}
+
+function runBatch(world: World, mode: "block" | "warn") {
+  let serial = 0;
+  const issues: Array<{ index: number; reason: string }> = [];
+  const result = checkScheduleWriteBatch(world.items, {
+    editor: world.editor,
+    clients: world.clients,
+    workers: world.workers,
+    existingById: world.existingById,
+    schedules: world.scoped,
+    coachShiftSlots: world.coachShiftSlots,
+    holidaySet: world.holidaySet,
+    careCoachAnnualPool: (year, clientId) => world.annualPlannedSchedules.get(`${year}:${clientId}`) ?? [],
+    ...(mode === "warn" && { invalidAssignment: "warn" as const }),
+  }, (item, pass, index) => {
+    if (pass.assignmentIssue) issues.push({ index, reason: pass.assignmentIssue.reason });
+    return lenientDoc(item, pass.client, world.workers.get(item.workerId), pass.work, pass.hasWarning, item.id ?? `new-${serial++}`);
+  });
+  return { outcome: result.ok ? { planned: result.planned } : { code: result.code, index: result.index }, issues, result };
+}
+
+/** 배정만 맞춘 세계 — 항목의 인력을 활성 지원인력(같은 이름)으로, 모든 대상자의 담당에 넣는다. 그 밖(staff 담당·활성)은 그대로. */
+function assignableWorld(world: World): World {
+  const ids = [...new Set(world.items.map((item) => item.workerId).filter((id) => !isVacantWorkerId(id)))];
+  const workers = new Map(world.workers);
+  for (const id of ids) workers.set(id, { name: world.workers.get(id)?.name ?? "", role: "worker", roles: ["worker"], isActive: true });
+  const clients = new Map([...world.clients].map(([id, client]) => [id, client.isActive === undefined && !client.name
+    ? client // 문서 없는 대상자(`{ id }`)는 그대로 — 활성 판정이 먼저 막는다
+    : { ...client, assignedStaffIds: [...(client.assignedStaffIds ?? []), ...ids] }]));
+  return { ...world, workers, clients };
+}
+
+/** 시나리오를 만든 뒤 담당에서 빠진 인력 — 항목 하나의 인력을 모든 대상자의 담당에서 뺀다(배정 실패를 모든 주제에 고루 섞는다). */
+function droppedWorld(world: World, random: () => number): World {
+  const candidates = world.items.map((item) => item.workerId).filter((id) => !isVacantWorkerId(id));
+  if (candidates.length === 0 || random() < 0.5) return world;
+  const dropped = pick(random, candidates);
+  return {
+    ...world,
+    clients: new Map([...world.clients].map(([id, client]) => [id, client.assignedStaffIds
+      ? { ...client, assignedStaffIds: client.assignedStaffIds.filter((uid) => uid !== dropped) }
+      : client])),
+  };
+}
+
+describe("checkScheduleWriteBatch — 시나리오 경고 모드는 배정 판정만 건너뛴다", () => {
+  it("시드 고정 무작위 요청 4,000개 — ① 같은 결과 ② 배정을 맞춘 세계와 같은 결과 ③ 막았을 항목·이유에 경고", () => {
+    const random = seeded(2026_11_18);
+    const seen = new Map<string, number>();
+    for (let round = 0; round < 4_000; round += 1) {
+      const world = droppedWorld(randomWorld(random), random);
+      const strict = runBatch(world, "block");
+      const warned = runBatch(world, "warn");
+      const oracle = runBatch(assignableWorld(world), "block");
+      expect(strict.issues, `round ${round} 막는 모드에는 경고가 없다`).toEqual([]);
+
+      const strictFailure = strict.result.ok ? null : strict.result;
+      const warnedStop = warned.result.ok ? Infinity : warned.result.index;
+      const blockedByAssignment = strictFailure?.code === "invalid-assignment";
+      if (strictFailure?.code !== "invalid-assignment") {
+        // ① 막는 모드가 통과했거나 배정 아닌 이유로 멈췄다 — 그 앞의 항목은 배정을 통과했으니 경고도 없다.
+        expect(warned.outcome, `round ${round} ①`).toEqual(strict.outcome);
+        expect(warned.issues, `round ${round} ①`).toEqual([]);
+      } else if (warnedStop > strictFailure.index) {
+        // ③ 막는 모드가 멈춘 항목에 같은 이유의 경고가 붙는다(그 항목이 경고 모드에서 뒤 판정까지 통과했을 때).
+        expect(warned.issues.find((issue) => issue.index === strictFailure.index), `round ${round} ③`)
+          .toEqual({ index: strictFailure.index, reason: strictFailure.details.reason });
+      }
+      // ② 경고 모드 = 배정을 맞춘 세계의 막는 모드.
+      expect(warned.outcome, `round ${round} ②`).toEqual(oracle.outcome);
+
+      const label = blockedByAssignment
+        ? `assignment→${warned.result.ok ? "ok" : warned.result.code}`
+        : strict.result.ok ? "ok" : strict.result.code;
+      seen.set(label, (seen.get(label) ?? 0) + 1);
+    }
+    // 배정에서 막혔던 요청이 경고 모드에서 통과도 하고 뒤 판정에 막히기도 해야 ②가 무엇을 말한다.
+    for (const label of [
+      "assignment→ok", "assignment→schedule-overlap", "assignment→unassigned-client", "assignment→annual-limit-exceeded",
+      "assignment→daily-limit-exceeded", "assignment→pair-support-capacity-exceeded", "assignment→inactive-client",
+    ]) {
+      expect(seen.get(label) ?? 0, label).toBeGreaterThanOrEqual(5);
+    }
+  });
+});

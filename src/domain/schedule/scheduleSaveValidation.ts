@@ -13,12 +13,16 @@
 //
 // 2인 동시 지원: 근무 창은 겹치는 짝 중 표시가 없는 것에 표시를 **함께** 붙여 한 요청으로 보낸다. 서버는 항목을 순서대로
 // 판정하므로 짝을 **먼저** 넣어 판정하고 그 순서로 보낸다. 짝에서 막히면 어느 근무 때문인지 말한다(A5-020).
+//
+// 시나리오(what-if) 편집은 배정할 수 없는 인력만 막지 않는다(`invalidAssignment: "warn"` — 사용자 결정 2026-11-18). 시나리오에
+// 넣고 "반영할 때 막힌다"는 경고(`assignmentWarnings`)를 돌려준다. 그 근무도 겹침·한도 같은 뒤 판정은 그대로 받는다.
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import type { DailyLimitExcess } from "@/domain/schedule/dailyLimit";
 import { findPairSupportPartners } from "@/domain/schedule/pairSupport";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import {
   checkScheduleWriteBatch,
+  type InvalidAssignmentReason,
   type ScheduleWriteFailure,
   type ScheduleWritePass,
 } from "@/domain/schedule/scheduleWriteCheck";
@@ -55,6 +59,13 @@ export interface ScheduleSaveInput {
   careCoachAnnualSchedules: readonly Schedule[] | null;
   /** 2인 동시 지원이면 표시 없는 짝에 표시를 함께 붙인다(근무 창). 끌기는 붙이지 않는다 */
   flagPairPartners: boolean;
+  /**
+   * 배정할 수 없는 인력 — 없거나 "block"이면 막는다(실제 근무표). "warn"은 시나리오 편집만: 저장하고 경고를 돌려준다.
+   * 화면은 쓰기 대상(`ScheduleEditorApi.target`)이 시나리오일 때만 "warn"을 넘긴다.
+   */
+  invalidAssignment?: "block" | "warn";
+  /** 문구에 쓸 인력 이름 — 인력이 목록에 없을 때(사용 중지) 끌기 복사처럼 수정 전 문서가 없으면 이것을 쓴다 */
+  workerName?: string;
 }
 
 /** 함께 2인 표시를 붙여 **본 근무보다 먼저** 보낼 짝 한 건. */
@@ -74,6 +85,8 @@ export type ScheduleSaveValidation =
       hasWarning: boolean;
       /** 저장 전에 알릴 경고(소프트 일일 한도) — 막지 않는다. 시니어 회차 경고는 이번 달 근무를 가진 근무 창이 더한다 */
       warnings: string[];
+      /** 시나리오에 **넣은 뒤** 알릴 배정 경고(`invalidAssignment: "warn"`만 — 짝 먼저, 본 근무 나중). 막는 모드에서는 늘 비었다 */
+      assignmentWarnings: string[];
     }
   | { ok: false; code: ScheduleWriteFailure["code"]; message: string };
 
@@ -103,6 +116,24 @@ function invalidAssignmentMessage(
   }
 }
 
+/**
+ * 시나리오에 배정할 수 없는 인력의 근무를 넣은 뒤의 경고 — 반영(실제 근무표로 옮기기) 때 서버가 막는 이유와 먼저 할 일.
+ * 이유마다 한 문구다. 근무 창·끌기가 같은 문구를 쓴다.
+ */
+export function scenarioAssignmentWarning(reason: InvalidAssignmentReason, workerName: string): string {
+  const lead = `시나리오에 넣었습니다. 다만 ${workerName} 님은`;
+  switch (reason) {
+    case "not-assigned":
+      return `${lead} 이 대상자의 담당 지원인력이 아니라 반영할 때 막힙니다 — 관리 › 대상자에서 담당을 먼저 추가하세요.`;
+    case "not-worker":
+      return `${lead} 지원인력 역할이 없어 반영할 때 막힙니다 — 다른 지원인력으로 바꾸거나 관리 › 지원인력·계정에서 역할을 먼저 추가하세요.`;
+    case "worker-inactive":
+      return `${lead} 사용 중지된 계정이라 반영할 때 막힙니다 — 다른 지원인력으로 바꾸거나 관리 › 지원인력·계정에서 계정을 다시 켜세요.`;
+    case "worker-missing":
+      return `${lead} 사용 중지됐거나 지원인력 목록에 없어 반영할 때 막힙니다 — 다른 지원인력으로 바꾸세요.`;
+  }
+}
+
 /** 판정 실패 → 화면 문구. 세부가 있는 실패(겹침 시각·한도 시간·인력 이름)는 그 값으로, 나머지는 서버 오류와 같은 문구다. */
 function failureMessage(failure: ScheduleWriteFailure, workerName: string): string {
   switch (failure.code) {
@@ -120,6 +151,15 @@ function failureMessage(failure: ScheduleWriteFailure, workerName: string): stri
     default:
       return scheduleErrorMessage(failure.code, "저장할 수 없습니다.");
   }
+}
+
+/** 문구에 쓸 인력 이름 — 목록에 없으면(사용 중지) 수정 전 문서의 이름·넘겨받은 이름, 그것도 없으면 "선택한 지원인력". */
+function workerNameOf(input: ScheduleSaveInput): string {
+  const { item, previous, workers } = input;
+  return workers.find((worker) => worker.id === item.workerId)?.name
+    ?? (previous?.workerId === item.workerId ? previous.workerName : undefined)
+    ?? (input.workerName || undefined)
+    ?? "선택한 지원인력";
 }
 
 /** 판정 풀에 넣을 계획 근무 — 다음 항목의 겹침·한도 누계에 쓰는 필드만 채운다. */
@@ -166,6 +206,7 @@ export function validateScheduleSave(input: ScheduleSaveInput): ScheduleSaveVali
     schedules: [...schedules],
     coachShiftSlots: [],
     holidaySet: input.holidaySet,
+    ...(input.invalidAssignment && { invalidAssignment: input.invalidAssignment }),
     // 읽은 풀은 시작일의 해 기준 한 벌이다 — 연말 야간의 이듬해 몫도 같은 풀로 본다(이듬해 1/1 이후 근무는 서버가 본다).
     careCoachAnnualPool: (_year, clientId) => annual === null
       ? null
@@ -192,13 +233,13 @@ export function validateScheduleSave(input: ScheduleSaveInput): ScheduleSaveVali
     const unpairing = result.code === "schedule-overlap" && result.details.axis === "client"
       && !item.pairSupport && previous?.pairSupport === true
       && findPairSupportPartners(slot, [...schedules]).some((other) => other.pairSupport === true);
-    const workerName = workers.find((worker) => worker.id === item.workerId)?.name
-      ?? (previous?.workerId === item.workerId ? previous.workerName : undefined)
-      ?? "선택한 지원인력";
-    return { ok: false, code: result.code, message: unpairing ? UNPAIR_FIRST_MESSAGE : failureMessage(result, workerName) };
+    return { ok: false, code: result.code, message: unpairing ? UNPAIR_FIRST_MESSAGE : failureMessage(result, workerNameOf(input)) };
   }
 
   const mainPass = passes[items.length - 1];
   const warnings = mainPass.dailyLimitExcess ? [dailyLimitMessage(mainPass.dailyLimitExcess)] : [];
-  return { ok: true, partners, partnerSaves, hasWarning: mainPass.hasWarning, warnings };
+  const assignmentWarnings = passes.flatMap((pass, index) => (pass.assignmentIssue
+    ? [scenarioAssignmentWarning(pass.assignmentIssue.reason, partners[index]?.workerName ?? workerNameOf(input))]
+    : []));
+  return { ok: true, partners, partnerSaves, hasWarning: mainPass.hasWarning, warnings, assignmentWarnings };
 }

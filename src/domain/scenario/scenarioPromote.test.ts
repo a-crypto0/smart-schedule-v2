@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildScenarioPromotePlan,
+  findPromoteAssignmentIssues,
   findUnconfirmedDeletions,
   missingOriginalSchedules,
   promoteWriteCount,
@@ -11,7 +12,8 @@ import {
   toScheduleWriteInput,
   unconfirmedDeletionSignature,
 } from "@/domain/scenario/scenarioPromote";
-import type { Schedule, ScenarioSchedule } from "@/types";
+import { checkScheduleWrite } from "@/domain/schedule/scheduleWriteCheck";
+import type { Client, Schedule, ScenarioSchedule, Worker } from "@/types";
 
 function live(over: Partial<Schedule> = {}): Schedule {
   return {
@@ -220,5 +222,68 @@ describe("부분 실패 후 원본 복구 범위", () => {
     expect(missingOriginalSchedules(original, [])).toHaveLength(151);
     // 아무 삭제도 커밋되지 않았다면 복구 쓰기를 하지 않는다.
     expect(missingOriginalSchedules(original, original)).toEqual([]);
+  });
+});
+
+// 시나리오 편집은 배정할 수 없는 인력의 근무를 경고만 하고 넣는다(사용자 결정 2026-11-18). 반영 확인이 보내기 전에 센다.
+describe("findPromoteAssignmentIssues", () => {
+  const workers: Worker[] = [
+    { id: "w1", name: "일번", role: "worker", isActive: true, createdAt: "" },
+    { id: "w2", name: "이번", role: "worker", isActive: true, createdAt: "" },
+    { id: "k1", name: "코치", role: "coach", isActive: true, createdAt: "" },
+    { id: "w4", name: "사번", role: "worker", isActive: false, createdAt: "" },
+  ];
+  const clients: Client[] = [
+    { id: "c1", name: "가나다", assignedStaffIds: ["w1", "w4", "k1"], isActive: true, createdAt: "" },
+    { id: "c2", name: "라마바", assignedStaffIds: ["w1", "w2"], isActive: true, createdAt: "" },
+    { id: "c9", name: "지운", assignedStaffIds: [], isActive: false, createdAt: "" },
+  ];
+
+  it("서버가 막을 근무를 인력·이유별로 세고 이름순으로 돌려준다", () => {
+    const added = [
+      snap({ id: "a", workerId: "w2", workerName: "이번" }),
+      snap({ id: "b", workerId: "w2", workerName: "이번", date: "2026-09-08" }),
+      snap({ id: "c", workerId: "k1", workerName: "코치" }),
+      snap({ id: "d", workerId: "w4", workerName: "사번" }),
+      snap({ id: "e", workerId: "gone", workerName: "옛 인력" }),
+      snap({ id: "f", workerId: "w2", workerName: "이번", clientId: "c2" }),
+    ];
+    expect(findPromoteAssignmentIssues(added, clients, workers)).toEqual([
+      { workerId: "w4", workerName: "사번", reason: "worker-inactive", count: 1 },
+      { workerId: "gone", workerName: "옛 인력", reason: "worker-missing", count: 1 },
+      { workerId: "w2", workerName: "이번", reason: "not-assigned", count: 2 },
+      { workerId: "k1", workerName: "코치", reason: "not-worker", count: 1 },
+    ]);
+  });
+
+  it("공백(미배정)·담당 인력·지운 대상자·없는 대상자는 세지 않는다 — 지운 대상자는 서버가 다른 이유로 먼저 막는다", () => {
+    const added = [
+      snap({ id: "a", workerId: "vacant", workerName: "공백" }),
+      snap({ id: "b", workerId: "w1" }),
+      snap({ id: "c", workerId: "w2", clientId: "c9" }),
+      snap({ id: "d", workerId: "w2", clientId: "c404" }),
+    ];
+    expect(findPromoteAssignmentIssues(added, clients, workers)).toEqual([]);
+  });
+
+  it("세는 근무는 서버 판정(checkScheduleWrite)이 배정 불가로 막는 근무와 정확히 같다", () => {
+    const ids = ["w1", "w2", "k1", "w4", "gone", "vacant"];
+    const added = ["c1", "c2", "c9", "c404"].flatMap((clientId) => ids.map((workerId, index) =>
+      snap({ id: `${clientId}-${workerId}`, clientId, workerId, workerName: workerId, startTime: `${String(index + 8).padStart(2, "0")}:00`, endTime: `${String(index + 9).padStart(2, "0")}:00` })));
+    const counted = findPromoteAssignmentIssues(added, clients, workers).reduce((sum, issue) => sum + issue.count, 0);
+    const blocked = added.filter((item) => {
+      const result = checkScheduleWrite(item, {
+        editor: { uid: "admin-1", role: "admin" },
+        client: clients.find((client) => client.id === item.clientId),
+        worker: workers.find((worker) => worker.id === item.workerId),
+        others: [],
+        coachShiftSlots: [],
+        holidaySet: new Set(),
+        careCoachAnnualPool: () => [],
+      });
+      return !result.ok && result.code === "invalid-assignment";
+    });
+    expect(blocked.length).toBe(7); // 대상자 1: 인력 2·코치·사번·옛 인력, 대상자 2: 코치·사번·옛 인력
+    expect(counted).toBe(blocked.length);
   });
 });

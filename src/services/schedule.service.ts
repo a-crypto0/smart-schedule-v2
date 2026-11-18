@@ -234,6 +234,11 @@ export type ScheduleEditorSaveInput = Omit<ScheduleWriteInput, "id"> & {
  * 시나리오 모드에서는 스냅샷 기반 구현으로 주입 교체한다(ScheduleModal·useCalendarDrag 공용).
  */
 export interface ScheduleEditorApi {
+  /**
+   * 쓰기 대상 — 시나리오 스냅샷이면 "scenario"(`useScenarioEditor`만 붙인다). 없으면 실제 근무(서버)다.
+   * 근무 창·끌기는 "scenario"일 때만 배정할 수 없는 인력을 막지 않고 경고한다(사용자 결정 2026-11-18) — 반영 때 서버가 막는다.
+   */
+  target?: "scenario";
   saveSchedule: (data: ScheduleEditorSaveInput, id?: string) => Promise<void>;
   /**
    * 여러 건을 **한 번에**(실제 경로는 한 트랜잭션) 저장한다 — 2인 동시 지원의 짝 표시처럼

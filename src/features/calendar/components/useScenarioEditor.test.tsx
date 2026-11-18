@@ -277,3 +277,29 @@ describe("useScenarioEditor — 달 전환 때 시나리오의 달로 저장", (
     expect(saveScenario.mock.calls[0][0]).toMatchObject({ id: "scenario-1", name: "8월안 수정", year: 2026, month: 8 });
   });
 });
+
+// 시나리오 편집은 배정할 수 없는 인력의 근무도 경고와 함께 받는다(사용자 결정 2026-11-18) — 근무 창·끌기는 이 표시로 안다.
+describe("useScenarioEditor — 스냅샷 쓰기 api", () => {
+  it("쓰기 대상이 시나리오라고 표시한다", () => {
+    const { captured, view } = renderHook();
+    expect(captured.current!.editorApi.target).toBe("scenario");
+    view.unmount();
+  });
+
+  it("목록에 없는 인력의 근무를 이름 없이 다시 저장해도 스냅샷에 있던 이름을 지킨다(빈칸으로 바꾸지 않는다)", async () => {
+    const { captured, view } = renderHook();
+    await act(async () => { subscribed.cb?.([SCENARIO]); });
+    await act(async () => { captured.current!.openScenario("scenario-1"); });
+    await act(async () => {
+      // 근무 창은 목록에 없는 인력의 이름을 ""로 보낸다(목록에서 찾지 못했다).
+      await captured.current!.editorApi.saveSchedule({
+        date: "2026-08-05", clientId: "c1", service: "활동지원", workerId: "w1", workerName: "",
+        startTime: "13:00", endTime: "15:00", note: "",
+      }, "row-1");
+    });
+    expect(captured.current!.workingSnapshot).toEqual([
+      expect.objectContaining({ id: "row-1", date: "2026-08-05", workerId: "w1", workerName: "인력" }),
+    ]);
+    view.unmount();
+  });
+});

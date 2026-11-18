@@ -17,6 +17,9 @@
 //  6. 일일 한도 — `findDailyLimitExcess`(공백 제외·합산 축 `matchesDailyLimitScope`): 하드(시니어)면 `daily-limit-exceeded`, 아니면 경고
 //  7. 돌봄코치 연간 한도 — 형식이 틀리면 `invalid-client-limit`, 넘는 해가 있으면 `annual-limit-exceeded`
 //
+// 시나리오(what-if) 편집만 2를 막지 않고 경고로 바꾼 뒤 3~7을 그대로 잇는다(`invalidAssignment: "warn"` — 사용자 결정 2026-11-18).
+// 서버 라우트는 이 값을 넘기지 않는다 — 요청 본문으로 바꿀 수 없고, server/에서 쓰지 못하게 `server/routes/schedules.saveRules.test.ts`가 막는다.
+//
 // 판정만 한다 — 무엇을 읽을지(조회 범위)는 호출부가 정한다. 서버는 같은 근무자·같은 대상자 축의 D±2일을 읽는다(`docs/구동흐름도.md` §1).
 import { hasRole } from "@/domain/access/roles";
 import {
@@ -68,14 +71,22 @@ export interface ScheduleWriteCheckContext {
    * null = 화면이 그 해 누계를 읽지 않았다 — 한도 값 형식만 보고 넘침은 서버가 판정한다(끌기 이동). 서버는 늘 배열을 준다.
    */
   careCoachAnnualPool(year: string): readonly ScheduleWriteNeighbor[] | null;
+  /**
+   * 배정할 수 없는 인력(판정 2)을 어떻게 다룰지 — 없거나 "block"이면 막는다(서버·실제 근무표).
+   * "warn"은 시나리오 편집만 쓴다: 통과 결과에 `assignmentIssue`로 이유를 싣고 뒤 판정(staff 담당·겹침·한도)을 그대로 잇는다.
+   */
+  invalidAssignment?: "block" | "warn";
 }
+
+/** 배정할 수 없는 이유 — 인력 문서 없음 · 지원인력 역할 없음 · 사용 중지 · 그 대상자의 담당 아님. */
+export type InvalidAssignmentReason = "worker-missing" | "not-worker" | "worker-inactive" | "not-assigned";
 
 type Failure<Code extends string, Details> = { ok: false; code: Code; details: Details };
 
 /** 저장을 막는 판정 — `code`는 서버 오류 코드 그대로(화면 문구는 `scheduleErrorMessage`가 코드로 만든다). */
 export type ScheduleWriteFailure =
   | Failure<"inactive-client", { clientId: string }>
-  | Failure<"invalid-assignment", { workerId: string; reason: "worker-missing" | "not-worker" | "worker-inactive" | "not-assigned" }>
+  | Failure<"invalid-assignment", { workerId: string; reason: InvalidAssignmentReason }>
   | Failure<"unassigned-client", { clientId: string }>
   | Failure<"schedule-overlap", { axis: "worker" | "client"; message: string }>
   | Failure<"pair-support-capacity-exceeded", { message: string }>
@@ -93,6 +104,8 @@ export interface ScheduleWritePass {
   hasWarning: boolean;
   /** 넘은 소프트 일일 한도의 세부(화면 경고 문구용) — 넘지 않았으면 null */
   dailyLimitExcess: DailyLimitExcess | null;
+  /** `invalidAssignment: "warn"`(시나리오 편집)에서만 — 막지 않은 배정 불가 이유. 막는 모드에서는 늘 없다 */
+  assignmentIssue?: { workerId: string; reason: InvalidAssignmentReason };
 }
 
 function fail<F extends ScheduleWriteFailure>(code: F["code"], details: F["details"]): F {
@@ -119,11 +132,16 @@ function toWriteSlot(schedule: Omit<ScheduleWriteNeighbor, "id" | "hours"> & { i
   };
 }
 
-function invalidAssignmentReason(
-  item: ScheduleWriteInput,
-  client: Client,
+/**
+ * 이 인력을 이 대상자 근무에 배정할 수 없는 이유(판정 2) — 공백(미배정)은 실제 인력이 없어 보지 않는다(null).
+ * 시나리오 반영 확인(`findPromoteAssignmentIssues`)도 서버가 막을 근무를 미리 세려고 같은 함수를 쓴다.
+ */
+export function scheduleAssignmentIssue(
+  item: Pick<ScheduleWriteInput, "workerId">,
+  client: Pick<Client, "assignedStaffIds">,
   worker: ScheduleWriteWorker | undefined,
-): Extract<ScheduleWriteFailure, { code: "invalid-assignment" }>["details"]["reason"] | null {
+): InvalidAssignmentReason | null {
+  if (isVacantWorkerId(item.workerId)) return null;
   if (!worker) return "worker-missing";
   if (!hasRole(worker, "worker")) return "not-worker";
   if (!worker.isActive) return "worker-inactive";
@@ -137,12 +155,11 @@ export function checkScheduleWrite(
   context: ScheduleWriteCheckContext,
 ): ScheduleWritePass | ScheduleWriteFailure {
   const { client, editor } = context;
-  const isVacant = isVacantWorkerId(item.workerId);
   if (!isSchedulableClient(client)) return fail("inactive-client", { clientId: item.clientId });
   // 공백(미배정) 근무는 실제 근무자가 없으므로 근무자 존재/역할/배정 검증을 건너뛴다.
-  if (!isVacant) {
-    const reason = invalidAssignmentReason(item, client, context.worker);
-    if (reason) return fail("invalid-assignment", { workerId: item.workerId, reason });
+  const assignmentReason = scheduleAssignmentIssue(item, client, context.worker);
+  if (assignmentReason && context.invalidAssignment !== "warn") {
+    return fail("invalid-assignment", { workerId: item.workerId, reason: assignmentReason });
   }
   if (editor.role === "staff") {
     if (!client.assignedStaffIds?.includes(editor.uid)) return fail("unassigned-client", { clientId: item.clientId });
@@ -205,7 +222,8 @@ export function checkScheduleWrite(
       if (overflow) return fail("annual-limit-exceeded", { ...overflow, limitHours: annualLimit });
     }
   }
-  return { ok: true, client, work, hasWarning, dailyLimitExcess };
+  const assignmentIssue = assignmentReason ? { workerId: item.workerId, reason: assignmentReason } : null;
+  return { ok: true, client, work, hasWarning, dailyLimitExcess, ...(assignmentIssue && { assignmentIssue }) };
 }
 
 export interface ScheduleWriteBatchContext {
@@ -222,6 +240,8 @@ export interface ScheduleWriteBatchContext {
   holidaySet: Set<string>;
   /** 그 해·대상자의 저장된 돌봄코치 연간 풀 — 이 요청이 고치는 근무는 **모두** 뺀 것(요청 순서와 무관). null = 읽지 않았다 */
   careCoachAnnualPool(year: string, clientId: string): readonly Schedule[] | null;
+  /** 항목마다 `checkScheduleWrite`에 그대로 넘긴다 — "warn"은 시나리오 편집만(서버는 넘기지 않는다) */
+  invalidAssignment?: "block" | "warn";
 }
 
 export type ScheduleWriteBatchResult =
@@ -256,6 +276,7 @@ export function checkScheduleWriteBatch(
       others: planned,
       coachShiftSlots: context.coachShiftSlots,
       holidaySet: context.holidaySet,
+      ...(context.invalidAssignment && { invalidAssignment: context.invalidAssignment }),
       careCoachAnnualPool: (year) => {
         const stored = context.careCoachAnnualPool(year, item.clientId);
         return stored === null ? null : [...stored, ...(annualAdded.get(annualKey(year, item.clientId)) ?? [])];

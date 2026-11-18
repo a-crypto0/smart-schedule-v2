@@ -6,7 +6,7 @@
 // 반영 중 서버가 거부하면(삭제는 이미 끝남) 원본 복구를 시도하고 그 시나리오의 반영을 막는다.
 import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppUser, Schedule, ScenarioSchedule, ScheduleScenario } from "@/types";
+import type { AppUser, Client, Schedule, ScenarioSchedule, ScheduleScenario, Worker } from "@/types";
 
 const mocks = vi.hoisted(() => ({
   saveSchedulesBatch: vi.fn(async (_items: unknown[]) => {}),
@@ -61,13 +61,18 @@ function editor(activeYear: number, activeMonth: number): ScenarioEditor {
   } as unknown as ScenarioEditor;
 }
 
-function renderActions(scenario: ScenarioEditor, monthPrefix: string, schedules: Schedule[]) {
+function renderActions(
+  scenario: ScenarioEditor,
+  monthPrefix: string,
+  schedules: Schedule[],
+  directory: { clients: Client[]; workers: Worker[] } = { clients: [], workers: [] },
+) {
   const captured = { current: null as Actions | null };
   const noop = () => {};
   const selected = ["c1"];
   function Probe() {
     captured.current = useScenarioActions({
-      scenario, user: ADMIN, clients: [], schedules, schedulesLoaded: true, monthPrefix,
+      scenario, user: ADMIN, clients: directory.clients, workers: directory.workers, schedules, schedulesLoaded: true, monthPrefix,
       selectedClientIds: selected, closeComparePanel: noop, closeApplyModal: noop, closeScenarioPanel: noop,
     });
     return null;
@@ -184,5 +189,67 @@ describe("useScenarioActions — 반영 중 서버 거부(고정: 바꾸기 전 
     expect(mocks.saveSchedulesBatch).toHaveBeenCalledTimes(1);
     expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining("이 시나리오를 다시 반영하지 마세요"), { duration: 10000 });
     expect(captured.current!.promoteScope.promoteBlockedReason).toContain("반영이 중단되었습니다");
+  });
+});
+
+// 사용자 결정 2026-11-18: 시나리오 편집은 배정할 수 없는 인력의 근무를 경고만 하고 넣는다. 그대로 반영하면 삭제가 끝난 뒤 저장이
+// 거부돼 반만 반영된 달이 남으므로, 확인 단계에서 인력별로 보여 주고 보내기 전에 막는다(바꾸기 전 코드에서는 위 '서버 거부' 경로로 갔다).
+describe("useScenarioActions — 배정할 수 없는 인력의 근무는 반영 전에 막는다", () => {
+  const c1: Client = { id: "c1", name: "대상자", assignedStaffIds: ["w1"], isActive: true, createdAt: "" };
+  const workers: Worker[] = [
+    { id: "w1", name: "인력", role: "worker", isActive: true, createdAt: "" },
+    { id: "w3", name: "인력 3", role: "worker", isActive: true, createdAt: "" },
+  ];
+  const withSnapshot = (snapshot: ScenarioSchedule[]) => ({ ...editor(2026, 8), workingSnapshot: snapshot }) as ScenarioEditor;
+
+  it("새로 쓸 근무 중 담당이 아닌 인력의 근무를 인력별로 세고, 아무것도 보내지 않는다", async () => {
+    const snapshot = [
+      { ...row("snap-1", "2026-08-03"), startTime: "13:00", endTime: "16:00", workerId: "w3", workerName: "인력 3" },
+      { ...row("snap-2", "2026-08-04"), workerId: "w3", workerName: "인력 3" },
+      { ...row("snap-3", "2026-08-05") },
+    ] as ScenarioSchedule[];
+    const captured = renderActions(withSnapshot(snapshot), "2026-08-", [row("live-aug", "2026-08-03")], { clients: [c1], workers });
+
+    expect(captured.current!.promoteScope.assignmentIssues).toEqual([
+      { workerId: "w3", workerName: "인력 3", reason: "not-assigned", count: 2 },
+    ]);
+    expect(captured.current!.promoteScope.promoteBlockedReason).toBe(
+      "배정할 수 없는 지원인력의 근무 2건이 있어 반영하지 않습니다 — 그대로 보내면 서버가 막습니다. "
+        + "담당을 먼저 추가하거나(관리 › 대상자) 시나리오에서 다른 지원인력으로 바꾼 뒤 반영하세요.",
+    );
+
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+
+    expect(mocks.deleteSchedulesBatch).not.toHaveBeenCalled();
+    expect(mocks.saveSchedulesBatch).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining("배정할 수 없는 지원인력의 근무 2건"));
+  });
+
+  it("그대로 두는(다시 쓰지 않는) 근무의 인력은 보지 않는다 — 서버에 보내지 않으므로 막히지 않는다", async () => {
+    const kept = { ...row("live-kept", "2026-08-03"), workerId: "w3", workerName: "인력 3" };
+    const snapshot = [{ ...kept, id: "snap-kept" }] as ScenarioSchedule[];
+    const captured = renderActions(withSnapshot(snapshot), "2026-08-", [kept], { clients: [c1], workers });
+
+    expect(captured.current!.promoteScope.assignmentIssues).toEqual([]);
+    expect(captured.current!.promoteScope.promoteBlockedReason).toBeNull();
+  });
+
+  it("지원인력 목록을 아직 못 받았으면 목록에 없다고 하지 않고 기다리라고 한다", () => {
+    const snapshot = [{ ...row("snap-1", "2026-08-03"), startTime: "13:00", endTime: "16:00" }] as ScenarioSchedule[];
+    const captured = renderActions(withSnapshot(snapshot), "2026-08-", [row("live-aug", "2026-08-03")], { clients: [c1], workers: [] });
+
+    expect(captured.current!.promoteScope.promoteBlockedReason).toBe("지원인력 목록을 불러오는 중입니다. 잠시 후 다시 시도해주세요.");
+  });
+
+  it("담당 인력뿐이면 막지 않고 그대로 반영한다", async () => {
+    const snapshot = [{ ...row("snap-1", "2026-08-03"), startTime: "13:00", endTime: "16:00" }] as ScenarioSchedule[];
+    const captured = renderActions(withSnapshot(snapshot), "2026-08-", [row("live-aug", "2026-08-03")], { clients: [c1], workers });
+    expect(captured.current!.promoteScope.assignmentIssues).toEqual([]);
+    expect(captured.current!.promoteScope.promoteBlockedReason).toBeNull();
+
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+
+    expect(mocks.deleteSchedulesBatch).toHaveBeenCalledWith(["live-aug"]);
+    expect(mocks.saveSchedulesBatch).toHaveBeenCalledTimes(1);
   });
 });

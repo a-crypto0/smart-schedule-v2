@@ -1,6 +1,6 @@
 # 일정 도메인 명세
 
-- 버전: 1.6.0
+- 버전: 1.7.0
 - 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly,scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps}.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
@@ -23,8 +23,8 @@
 | `workHoursDisplay.ts` | 달력 카드 표시 자릿수(`getCalendarDisplayHours` — 30분 격자 서비스는 격자, 그 외 1자리)·계산 라벨 |
 | `seniorSessions.ts` | 시니어 회차 집계(시간이 아니라 회차 축) |
 | `scheduleMutation.ts` | 브라우저·서버 공용 상한 값(배치 150건·기간 45일·트랜잭션 쓰기 480)과 날짜·시각 형식·시간 방향 검사. 상한 **검사**·락 id·레이트리밋·오류 상태는 서버 전용이라 `server/`에 있다(아래) |
-| `scheduleWriteCheck.ts` | 근무 저장 판정 정본(1.3.0, 3-2) — `checkScheduleWrite`(한 건: 대상자 활성 → 인력 → staff 담당 → 인력 축 겹침(겸직 주거코치 근무 포함) → 대상자 축 겹침(2인 지원·정원) → 일일 한도 → 돌봄코치 연간 한도, 오류 **코드**와 세부를 돌려준다)와 `checkScheduleWriteBatch`(같은 요청을 순서대로 — 통과한 근무를 다음 항목의 풀에 넣고, 고치는 근무는 그 차례에 뺀다). 서버 저장 루프가 첫 소비처이고, 근무 창·끌기가 `scheduleSaveValidation.ts`로(1.4.0), 일괄 작성·수정이 `bulkSchedulePlan.ts`로(1.5.0) 같은 함수를 쓴다. 연간 누계 풀이 null이면(화면이 읽지 않음) 넘침은 서버가 판정한다 |
-| `scheduleSaveValidation.ts` | 화면 저장 판정(1.4.0, 3-2) — `validateScheduleSave`가 `checkScheduleWriteBatch`를 화면 데이터(검증 조회·대상자·인력 목록)로 돌려 **서버와 같은 오류 코드**와 화면 문구(일일·연간 한도·배정 이유)를 낸다. 2인 지원 짝을 먼저 판정해 보낼 순서까지 정하고, 짝에서 막히면 그 근무를 말한다(A5-020). 근무 창(`useScheduleSave`)·끌기(`useCalendarDrag`)가 쓴다 |
+| `scheduleWriteCheck.ts` | 근무 저장 판정 정본(1.3.0, 3-2) — `checkScheduleWrite`(한 건: 대상자 활성 → 인력 → staff 담당 → 인력 축 겹침(겸직 주거코치 근무 포함) → 대상자 축 겹침(2인 지원·정원) → 일일 한도 → 돌봄코치 연간 한도, 오류 **코드**와 세부를 돌려준다)와 `checkScheduleWriteBatch`(같은 요청을 순서대로 — 통과한 근무를 다음 항목의 풀에 넣고, 고치는 근무는 그 차례에 뺀다). 서버 저장 루프가 첫 소비처이고, 근무 창·끌기가 `scheduleSaveValidation.ts`로(1.4.0), 일괄 작성·수정이 `bulkSchedulePlan.ts`로(1.5.0) 같은 함수를 쓴다. 연간 누계 풀이 null이면(화면이 읽지 않음) 넘침은 서버가 판정한다. 배정 판정은 `scheduleAssignmentIssue`로 내보내 시나리오 반영 확인(`domain/scenario/scenarioPromote.ts`의 `findPromoteAssignmentIssues`)도 같은 것을 쓴다. `invalidAssignment: "warn"`(시나리오 편집만, 1.7.0)이면 배정 실패를 통과 결과의 `assignmentIssue`로 싣고 뒤 판정을 잇는다 — 막는 모드의 통과 결과는 예전과 같은 모양이다 |
+| `scheduleSaveValidation.ts` | 화면 저장 판정(1.4.0, 3-2) — `validateScheduleSave`가 `checkScheduleWriteBatch`를 화면 데이터(검증 조회·대상자·인력 목록)로 돌려 **서버와 같은 오류 코드**와 화면 문구(일일·연간 한도·배정 이유)를 낸다. 2인 지원 짝을 먼저 판정해 보낼 순서까지 정하고, 짝에서 막히면 그 근무를 말한다(A5-020). 근무 창(`useScheduleSave`)·끌기(`useCalendarDrag`)가 쓴다. 시나리오 편집만 `invalidAssignment: "warn"`(1.7.0, 사용자 결정 2026-11-18) — 배정할 수 없는 인력은 막지 않고 뒤 판정을 이어 `assignmentWarnings`("시나리오에 넣었습니다. 다만 …")를 돌려준다. 서버는 이 값을 넘기지 않는다(`schedules.saveRules.test.ts`가 본문으로 닿지 않음·server/에서 쓰지 않음을 고정) |
 | `bulkSchedulePlan.ts` | 일괄 작성·수정 계획(1.5.0, 3-2) — 근무마다 `checkScheduleWrite`를 화면 데이터(검증 조회·대상자·인력 목록·저장하는 사람)로 서버가 받는 순서대로 돌려, 막힐 근무는 이유(`conflict`·`dailyLimit`·`assignment`·`annualLimit`·`pairSupport`)와 함께 그 날짜만 건너뛴다. 일괄 수정은 다시 저장이라 2인 표시를 싣고, 표시된 근무를 2인 지원이 없는 서비스로 바꾸는 변경은 건너뛴다(A2-007) |
 | `scheduleWriteInput.ts` | 화면이 보내는 쓰기 계약 — 새 근무(`newScheduleWriteInput` — 2인 표시 없음: 끌기 복사·지난달 복사·패턴·CSV·일괄 작성)와 다시 저장(`resavedScheduleWriteInput` — 표시 유지: 끌기 이동·짝·삭제 되돌리기·일괄 수정), 서비스 전환(`serviceChangedWriteInput` — 바꿀 서비스도 2인 지원일 때만 표시: 바우처 제안). 일괄 패널이 예전에 `Omit<Schedule, "id">`로 만들던 이름·시간·가산·작성자(서버가 버린다)를 더는 보내지 않는다(A5-053) |
 | `careCoachLimit.ts` | 돌봄코치 연간 한도 정본 — 기본 240h·귀속 연도·누계·저장 판정(서버·근무 창·끌기 복사·지난달 복사가 같은 `findCareCoachAnnualOverflow`/`careCoachAnnualOverflowInYear`) |

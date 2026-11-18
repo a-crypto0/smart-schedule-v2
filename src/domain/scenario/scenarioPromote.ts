@@ -13,7 +13,8 @@
 // 저장을 먼저 하면 옛 근무와 시간이 겹쳐 서버가 거부한다.
 
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
-import type { Schedule, ScenarioBaselineItem, ScenarioSchedule, ScheduleWriteInput } from "@/types";
+import { isSchedulableClient, scheduleAssignmentIssue, type InvalidAssignmentReason } from "@/domain/schedule/scheduleWriteCheck";
+import type { Client, Schedule, ScenarioBaselineItem, ScenarioSchedule, ScheduleWriteInput, Worker } from "@/types";
 
 interface ScenarioPromotePlan {
   /** 지울 실제 문서 id */
@@ -63,6 +64,41 @@ export function buildScenarioPromotePlan(
 /** 반영이 실제로 쓸 문서 수 — 화면이 "얼마나 큰 작업인지"를 미리 보여주는 데 쓴다. */
 export function promoteWriteCount(plan: ScenarioPromotePlan): number {
   return plan.deleteIds.length + plan.writes.length;
+}
+
+/** 반영하면 서버가 배정 불가(`invalid-assignment`)로 막을 지원인력 한 명 — 이유와 그 인력의 근무 수. */
+export interface PromoteAssignmentIssue {
+  workerId: string;
+  workerName: string;
+  reason: InvalidAssignmentReason;
+  count: number;
+}
+
+/**
+ * 반영이 새로 쓸 근무(`diff.added`) 가운데 서버가 배정 불가로 막을 것을 인력·이유별로 센다(이름순).
+ * 시나리오 편집은 이런 근무를 막지 않고 경고만 하고 넣는다(사용자 결정 2026-11-18) — 반영 확인 단계가 보내기 전에 보여 주고 막는다.
+ * 판정은 서버와 같은 `scheduleAssignmentIssue`다. 대상자가 지워졌으면(비활성) 서버가 다른 이유로 먼저 막으므로 여기서 세지 않고,
+ * 그대로 두는 근무는 다시 쓰지 않으므로 보지 않는다.
+ */
+export function findPromoteAssignmentIssues(
+  added: readonly Pick<ScenarioSchedule, "clientId" | "workerId" | "workerName">[],
+  clients: readonly Client[],
+  workers: readonly Worker[],
+): PromoteAssignmentIssue[] {
+  const clientById = new Map(clients.map((client) => [client.id, client]));
+  const workerById = new Map(workers.map((worker) => [worker.id, worker]));
+  const groups = new Map<string, PromoteAssignmentIssue>();
+  for (const schedule of added) {
+    const client = clientById.get(schedule.clientId);
+    if (!isSchedulableClient(client)) continue;
+    const reason = scheduleAssignmentIssue(schedule, client, workerById.get(schedule.workerId));
+    if (!reason) continue;
+    const key = JSON.stringify([schedule.workerId, reason]);
+    const group = groups.get(key);
+    if (group) group.count += 1;
+    else groups.set(key, { workerId: schedule.workerId, workerName: schedule.workerName, reason, count: 1 });
+  }
+  return [...groups.values()].sort((a, b) => a.workerName.localeCompare(b.workerName, "ko") || a.reason.localeCompare(b.reason));
 }
 
 type FingerprintSource = Pick<Schedule, "clientId" | "workerId" | "date" | "startTime" | "endTime" | "service" | "note" | "isOvernightEnd" | "pairSupport">;

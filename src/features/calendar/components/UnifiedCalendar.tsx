@@ -156,7 +156,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
   });
 
   const scenarioWindows = useScenarioWindows({
-    scenario, user, clients, schedules, schedulesLoaded, monthPrefix, selectedClientIds,
+    scenario, user, clients, workers, schedules, schedulesLoaded, monthPrefix, selectedClientIds,
     closeComparePanel: panels.closeComparePanel, closeApplyModal: panels.closeApplyModal,
     closeScenarioPanel: panels.closeScenarioPanel, currentDate,
   });

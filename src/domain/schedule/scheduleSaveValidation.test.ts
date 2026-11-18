@@ -7,6 +7,7 @@ import { resavedScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput"
 import {
   annualLimitMessage,
   dailyLimitMessage,
+  scenarioAssignmentWarning,
   scheduleWriteEditorOf,
   validateScheduleSave,
   type ScheduleSaveInput,
@@ -233,6 +234,111 @@ describe("validateScheduleSave — 2인 동시 지원", () => {
     }));
     expect(result).toMatchObject({
       ok: false, code: "schedule-overlap", message: "2인 동시 지원을 풀려면 함께 지원하는 근무의 시간을 먼저 바꾸거나 삭제하세요.",
+    });
+  });
+});
+
+// 시나리오 편집(사용자 결정 2026-11-18) — 배정할 수 없는 인력만 막지 않고 경고로 바꾸며, 뒤 판정은 그대로 받는다.
+describe("validateScheduleSave — 시나리오 경고 모드(invalidAssignment: \"warn\")", () => {
+  const warn = (request: ScheduleSaveInput) => validateScheduleSave({ ...request, invalidAssignment: "warn" });
+  /** 배정 판정만 통과하게 고친 같은 요청 — 인력 문서를 활성 지원인력으로, 모든 대상자의 담당에 그 인력을 넣는다. */
+  const assignable = (request: ScheduleSaveInput): ScheduleSaveInput => {
+    const ids = [request.item.workerId, ...request.schedules.map((s) => s.workerId)].filter((id) => id !== "vacant");
+    const named = new Map(request.workers.map((worker) => [worker.id, worker.name]));
+    return {
+      ...request,
+      clients: request.clients.map((client) => ({ ...client, assignedStaffIds: [...(client.assignedStaffIds ?? []), ...ids] })),
+      workers: [...new Set(ids)].map((id) => ({ id, name: named.get(id) ?? "선택한 지원인력", role: "worker", isActive: true, createdAt: "" })),
+    };
+  };
+  const overlapElsewhere = shift("x1", { clientId: "c2", clientName: "대상자 2", workerId: "w3", startTime: "10:00", endTime: "13:00" });
+  const notAssigned = { ...input().item, clientId: "c2", workerId: "w3" };
+  const cases: Array<[string, ScheduleSaveInput]> = [
+    ["통과", input()],
+    ["담당 아닌 인력", input({ item: notAssigned })],
+    ["사용 중지된 인력(목록에 없음)", input({ item: { ...input().item, workerId: "gone" } })],
+    ["지원인력 역할 없음", input({ item: { ...input().item, workerId: "coach" } })],
+    ["담당 아님 + 인력 겹침", input({ item: { ...notAssigned, clientId: "c1" }, schedules: [overlapElsewhere], clients: [{ ...c1, assignedStaffIds: ["w1"] }, c2] })],
+    ["담당 아님 + 대상자 겹침", input({ item: notAssigned, schedules: [shift("x2", { clientId: "c2", workerId: "w2" })] })],
+    ["담당 아님 + 비활성 대상자", input({ item: notAssigned, clients: [c1, { ...c2, isActive: false }] })],
+    ["담당 아님 + staff 담당 아님", input({ editor: { uid: "staff-1", role: "staff" }, item: notAssigned })],
+    ["담당 아님 + 시니어 하드", input({
+      item: { ...notAssigned, service: "시니어", startTime: "13:00", endTime: "15:00" },
+      schedules: [shift("am", { service: "시니어", clientId: "c1", workerId: "w3", startTime: "09:00", endTime: "11:00", hours: 2 })],
+    })],
+    ["담당 아님 + 돌봄코치 연간", input({
+      item: { ...notAssigned, service: "돌봄코치", startTime: "09:00", endTime: "13:00" },
+      careCoachAnnualSchedules: [shift("used", { clientId: "c2", service: "돌봄코치", date: "2026-03-02", hours: 238 })],
+    })],
+    ["담당 아님 + 돌봄코치 한도 값 오류", input({
+      item: { ...notAssigned, service: "돌봄코치" }, clients: [c1, { ...c2, 돌봄코치AnnualLimit: -1 }],
+    })],
+    ["담당 아님 + 소프트 일일 한도", input({
+      item: { ...notAssigned, startTime: "18:00", endTime: "21:00" },
+      schedules: [shift("long", { clientId: "c1", workerId: "w3", startTime: "06:00", endTime: "16:00", hours: 10 })],
+    })],
+  ];
+
+  it.each(cases)("%s — 배정이 아닌 판정은 막는 모드와 같고, 배정 실패는 '배정을 맞춘 같은 요청'의 판정을 받는다", (_name, request) => {
+    const strict = validateScheduleSave(request);
+    const result = warn(request);
+    if (strict.ok || strict.code !== "invalid-assignment") {
+      expect(result).toEqual(strict);
+      return;
+    }
+    const oracle = validateScheduleSave(assignable(request));
+    if (!oracle.ok) {
+      expect(result).toEqual(oracle);
+      return;
+    }
+    expect(result).toEqual({ ...oracle, assignmentWarnings: [expect.stringMatching(/^시나리오에 넣었습니다\. 다만 /)] });
+  });
+
+  it("표가 갈래를 고루 다룬다 — 경고로 넣는 것과 뒤 판정에 막히는 것이 함께 있다", () => {
+    const outcomes = new Set(cases.map(([, request]) => {
+      const result = warn(request);
+      return result.ok ? (result.assignmentWarnings.length > 0 ? "ok+assignment" : "ok") : result.code;
+    }));
+    expect([...outcomes].sort()).toEqual([
+      "annual-limit-exceeded", "daily-limit-exceeded", "inactive-client", "invalid-client-limit", "ok", "ok+assignment",
+      "schedule-overlap", "unassigned-client",
+    ]);
+  });
+
+  it("막는 모드(기본·\"block\")는 배정할 수 없는 인력을 그대로 막는다 — 실제 근무표", () => {
+    const request = input({ item: notAssigned });
+    expect(validateScheduleSave(request)).toMatchObject({ ok: false, code: "invalid-assignment" });
+    expect(validateScheduleSave({ ...request, invalidAssignment: "block" })).toEqual(validateScheduleSave(request));
+    expect(validateScheduleSave(input())).toMatchObject({ ok: true, assignmentWarnings: [] });
+  });
+
+  it("이유마다 한 문구 — 이름은 목록 → 수정 전 문서 → 넘겨받은 이름 순", () => {
+    expect(warn(input({ item: notAssigned }))).toMatchObject({
+      ok: true,
+      assignmentWarnings: ["시나리오에 넣었습니다. 다만 인력 3 님은 이 대상자의 담당 지원인력이 아니라 반영할 때 막힙니다 — 관리 › 대상자에서 담당을 먼저 추가하세요."],
+    });
+    expect(warn(input({ item: { ...input().item, workerId: "coach" } }))).toMatchObject({
+      ok: true, assignmentWarnings: [scenarioAssignmentWarning("not-worker", "코치")],
+    });
+    expect(warn(input({
+      item: { ...input().item, id: "e1", workerId: "gone" }, previous: shift("e1", { workerId: "gone", workerName: "옛 인력" }),
+    }))).toMatchObject({ ok: true, assignmentWarnings: [scenarioAssignmentWarning("worker-missing", "옛 인력")] });
+    expect(warn(input({ item: { ...input().item, workerId: "gone" }, workerName: "복사한 인력" })))
+      .toMatchObject({ ok: true, assignmentWarnings: [scenarioAssignmentWarning("worker-missing", "복사한 인력")] });
+    expect(new Set(["not-assigned", "not-worker", "worker-inactive", "worker-missing"].map((reason) =>
+      scenarioAssignmentWarning(reason as Parameters<typeof scenarioAssignmentWarning>[0], "가")))).toHaveProperty("size", 4);
+  });
+
+  it("함께 표시할 짝의 인력을 배정할 수 없어도 짝을 먼저 넣고 짝 이름으로 경고한다 — 막는 모드는 짝 때문이라고 막는다", () => {
+    const partner = shift("p1", { clientId: "c2", clientName: "대상자 2", workerId: "w3", workerName: "인력 3" });
+    const request = input({ item: { ...input().item, clientId: "c2", pairSupport: true }, schedules: [partner] });
+
+    expect(validateScheduleSave(request)).toMatchObject({ ok: false, code: "invalid-assignment" });
+    expect(warn(request)).toMatchObject({
+      ok: true,
+      partners: [partner],
+      partnerSaves: [{ id: "p1", data: { workerId: "w3", pairSupport: true } }],
+      assignmentWarnings: [scenarioAssignmentWarning("not-assigned", "인력 3")],
     });
   });
 });

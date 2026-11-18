@@ -222,3 +222,127 @@ describe("시나리오 편집 — 끌기(고정: 판정을 바꾸기 전 코드�
     expect(mocks.notify.success).not.toHaveBeenCalled();
   });
 });
+
+// 사용자 결정 2026-11-18: 시나리오에서는 배정할 수 없는 인력(담당 아님·지원인력 역할 없음·사용 중지·목록에 없음)만 막지 않는다.
+// 시나리오에 넣고 "반영할 때 막힌다"고 알린다 — 그 근무도 겹침·한도·대상자·staff 담당 판정은 그대로 받는다.
+// (3-2부터 이 판정이 시나리오에서도 막았다 — 아래 '넣는다' 테스트는 바꾸기 전 코드에서 실패한다.)
+describe("시나리오 편집 — 배정할 수 없는 인력은 경고만 하고 넣는다", () => {
+  const NOT_ASSIGNED = "시나리오에 넣었습니다. 다만 인력 3 님은 이 대상자의 담당 지원인력이 아니라 반영할 때 막힙니다 — 관리 › 대상자에서 담당을 먼저 추가하세요.";
+
+  it("근무 창: 담당이 아닌 인력의 근무를 고치면 스냅샷에 들어가고, 성공 안내 대신 경고가 뜬다", async () => {
+    const editing = row("s1", { workerId: "w3", workerName: "인력 3" });
+    const captured = await openScenario([editing], { modal: editState(editing) });
+    fireEvent.change(screen.getByLabelText("시작"), { target: { value: "10:00" } });
+
+    await clickSave();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(captured.editor!.workingSnapshot).toEqual([
+      expect.objectContaining({ id: "s1", workerId: "w3", workerName: "인력 3", startTime: "10:00" }),
+    ]);
+    expect(mocks.notify).toHaveBeenCalledWith(NOT_ASSIGNED, { icon: "⚠️", duration: 8000 });
+    expect(mocks.notify.success).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["지원인력 역할이 없는 인력(주거코치만)", "k1", "코치 1",
+      "시나리오에 넣었습니다. 다만 코치 1 님은 지원인력 역할이 없어 반영할 때 막힙니다 — 다른 지원인력으로 바꾸거나 관리 › 지원인력·계정에서 역할을 먼저 추가하세요."],
+    ["사용 중지된 인력", "w4", "인력 4",
+      "시나리오에 넣었습니다. 다만 인력 4 님은 사용 중지된 계정이라 반영할 때 막힙니다 — 다른 지원인력으로 바꾸거나 관리 › 지원인력·계정에서 계정을 다시 켜세요."],
+    ["목록에 없는 인력 — 이름은 그대로 남는다", "gone", "옛 인력",
+      "시나리오에 넣었습니다. 다만 옛 인력 님은 사용 중지됐거나 지원인력 목록에 없어 반영할 때 막힙니다 — 다른 지원인력으로 바꾸세요."],
+  ])("근무 창: %s도 넣고 이유에 맞는 경고를 띄운다", async (_name, workerId, workerName, warning) => {
+    const editing = row("s1", { workerId, workerName });
+    const captured = await openScenario([editing], { modal: editState(editing) });
+
+    await clickSave();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(captured.editor!.workingSnapshot).toEqual([expect.objectContaining({ id: "s1", workerId, workerName })]);
+    expect(mocks.notify).toHaveBeenCalledWith(warning, { icon: "⚠️", duration: 8000 });
+  });
+
+  it("근무 창: 담당이 아니어도 같은 근무자 겹침은 막는다 — 배정 문구가 아니라 겹침 문구", async () => {
+    const editing = row("s1", { workerId: "w3", workerName: "인력 3" });
+    const elsewhere = row("s2", { clientId: "c2", clientName: "대상자 2", workerId: "w3", workerName: "인력 3", startTime: "10:00", endTime: "13:00" });
+    const captured = await openScenario([editing, elsewhere], { modal: editState(editing) });
+
+    await clickSave();
+
+    expect((await screen.findByRole("alert")).textContent).toBe("지원인력이 10:00~13:00에 이미 배정되어 있습니다.");
+    expect(captured.editor!.workingSnapshot).toEqual([editing, elsewhere]);
+    expect(mocks.notify).not.toHaveBeenCalledWith(NOT_ASSIGNED, expect.anything());
+  });
+
+  it("근무 창: 담당이 아니어도 시니어 일일 3시간(하드)은 막는다", async () => {
+    const editing = row("s1", { service: "시니어", workerId: "w3", workerName: "인력 3", startTime: "13:00", endTime: "15:00", hours: 2 });
+    const morning = row("s2", { service: "시니어", clientId: "c2", clientName: "대상자 2", workerId: "w3", workerName: "인력 3", startTime: "09:00", endTime: "11:00", hours: 2 });
+    const captured = await openScenario([editing, morning], { modal: editState(editing) });
+
+    await clickSave();
+
+    expect((await screen.findByRole("alert")).textContent).toBe("일일 3시간을 초과합니다. (현재 2시간 + 신규 2.0시간)");
+    expect(captured.editor!.workingSnapshot).toEqual([editing, morning]);
+  });
+
+  it("근무 창: 담당이 아니어도 지운(비활성) 대상자는 막는다", async () => {
+    const editing = row("s1", { clientId: "c9", clientName: "대상자 9", workerId: "w3", workerName: "인력 3" });
+    const captured = await openScenario([editing], { modal: editState(editing) });
+
+    await clickSave();
+
+    expect((await screen.findByRole("alert")).textContent).toBe("비활성화된 대상자입니다. 대상자 목록을 새로고침해 주세요.");
+    expect(captured.editor!.workingSnapshot).toEqual([editing]);
+  });
+
+  it("근무 창: 담당이 아니어도 사회복지사의 담당 아닌 대상자는 막는다", async () => {
+    mocks.user = STAFF;
+    const editing = row("s1", { clientId: "c2", clientName: "대상자 2", workerId: "k1", workerName: "코치 1" });
+    const captured = await openScenario([editing], { modal: editState(editing) });
+
+    await clickSave();
+
+    expect((await screen.findByRole("alert")).textContent).toBe("담당하지 않는 대상자의 일정을 수정할 수 없습니다.");
+    expect(captured.editor!.workingSnapshot).toEqual([editing]);
+  });
+
+  it("끌기 이동: 담당이 아닌 인력의 근무도 옮기고, '이동됐습니다' 대신 경고가 뜬다", async () => {
+    const moving = row("s1", { workerId: "w3", workerName: "인력 3" });
+    const captured = await openScenario([moving]);
+
+    await act(() => captured.drag!(dragEvent(moving, "2026-08-13")));
+
+    expect(captured.editor!.workingSnapshot).toEqual([expect.objectContaining({ id: "s1", date: "2026-08-13", workerName: "인력 3" })]);
+    expect(mocks.notify).toHaveBeenCalledWith(NOT_ASSIGNED, { icon: "⚠️", duration: 8000 });
+    expect(mocks.notify.success).not.toHaveBeenCalled();
+    expect(mocks.notify.error).not.toHaveBeenCalled();
+  });
+
+  it("끌기 복사: 목록에 없는 인력의 근무도 복사하고 이름을 그대로 남긴다", async () => {
+    const source = row("s1", { workerId: "gone", workerName: "옛 인력" });
+    const captured = await openScenario([source], { copy: true });
+
+    await act(() => captured.drag!(dragEvent(source, "2026-08-13")));
+
+    expect(captured.editor!.workingSnapshot).toEqual([
+      source,
+      expect.objectContaining({ date: "2026-08-13", workerId: "gone", workerName: "옛 인력" }),
+    ]);
+    expect(mocks.notify).toHaveBeenCalledWith(
+      "시나리오에 넣었습니다. 다만 옛 인력 님은 사용 중지됐거나 지원인력 목록에 없어 반영할 때 막힙니다 — 다른 지원인력으로 바꾸세요.",
+      { icon: "⚠️", duration: 8000 },
+    );
+  });
+
+  it("끌기 이동: 담당이 아니어도 도착 날짜의 겹침은 막는다", async () => {
+    const moving = row("s1", { workerId: "w3", workerName: "인력 3" });
+    const there = row("s2", { date: "2026-08-13", clientId: "c2", clientName: "대상자 2", workerId: "w3", workerName: "인력 3", startTime: "10:00", endTime: "13:00" });
+    const captured = await openScenario([moving, there]);
+
+    await act(() => captured.drag!(dragEvent(moving, "2026-08-13")));
+
+    expect(mocks.notify.error).toHaveBeenCalledWith("지원인력이 10:00~13:00에 이미 배정되어 있습니다.");
+    expect(captured.editor!.workingSnapshot).toEqual([moving, there]);
+  });
+});

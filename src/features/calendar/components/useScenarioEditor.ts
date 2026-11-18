@@ -46,6 +46,50 @@ function toDate(date: string, offset: number): string {
   return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10);
 }
 
+/**
+ * 스냅샷에 한 건을 반영한 다음 목록 — 여러 건 저장은 이것을 차례로 겹친 뒤 한 번만 재계산한다(hours는 recompute가 확정).
+ * 인력 이름은 목록(디렉터리) → 보낸 이름 → 스냅샷에 이미 있는 같은 인력의 이름 순이다 — 시나리오는 사용 중지돼 목록에 없는
+ * 인력의 근무도 경고와 함께 받으므로(사용자 결정 2026-11-18) 이름이 빈칸으로 바뀌지 않게 한다.
+ */
+function applyScenarioSave(
+  snapshot: ScenarioSchedule[],
+  data: ScheduleEditorSaveInput,
+  id: string | undefined,
+  { clients, workers, uid }: { clients: Client[]; workers: Worker[]; uid: string },
+): ScenarioSchedule[] {
+  const client = clients.find((c) => c.id === data.clientId);
+  const worker = workers.find((w) => w.id === data.workerId);
+  const clientName = client?.name ?? data.clientName ?? "";
+  const workerName = isVacantWorkerId(data.workerId)
+    ? VACANT_WORKER_NAME
+    : (worker?.name || data.workerName || snapshot.find((s) => s.workerId === data.workerId)?.workerName || "");
+  const splitBonusAtMidnight = client?.splitBonusAtMidnight ?? data.splitBonusAtMidnight ?? false;
+  const now = new Date().toISOString();
+  const existing = id ? snapshot.find((s) => s.id === id) : undefined;
+  const item: ScenarioSchedule = {
+    id: id ?? crypto.randomUUID(),
+    date: data.date,
+    clientId: data.clientId,
+    clientName,
+    service: data.service,
+    workerId: data.workerId,
+    workerName,
+    startTime: data.startTime,
+    endTime: data.endTime,
+    hours: 0,
+    ...(data.isOvernightEnd && { isOvernightEnd: true }),
+    ...(splitBonusAtMidnight && { splitBonusAtMidnight: true }),
+    ...(data.hasWarning && { hasWarning: true }),
+    ...(data.pairSupport && { pairSupport: true }),
+    note: data.note ?? "",
+    createdBy: existing?.createdBy ?? uid,
+    updatedBy: uid,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+  return existing ? snapshot.map((s) => (s.id === id ? item : s)) : [...snapshot, item];
+}
+
 export function useScenarioEditor(params: {
   // 시나리오 구독을 rules 범위(관리자 전체 / 사회복지사 본인 것)로 좁히려면 역할이 필요하다.
   user: AppUser | null;
@@ -192,46 +236,11 @@ export function useScenarioEditor(params: {
     const fetchForRange = (start: string, end: string): Schedule[] =>
       (sessionRef.current?.snapshot ?? []).filter((s) => s.date >= start && s.date <= end) as Schedule[];
 
-    // 스냅샷에 한 건을 반영한 다음 목록 — 여러 건 저장은 이것을 차례로 겹친 뒤 한 번만 재계산한다.
-    const applyItem = (snapshot: ScenarioSchedule[], data: ScheduleEditorSaveInput, id?: string): ScenarioSchedule[] => {
-      const client = clients.find((c) => c.id === data.clientId);
-      const isVacant = isVacantWorkerId(data.workerId);
-      const worker = workers.find((w) => w.id === data.workerId);
-      const clientName = client?.name ?? data.clientName ?? "";
-      const workerName = isVacant ? VACANT_WORKER_NAME : (worker?.name ?? data.workerName ?? "");
-      const splitBonusAtMidnight = client?.splitBonusAtMidnight ?? data.splitBonusAtMidnight ?? false;
-      const now = new Date().toISOString();
-      const existing = id ? snapshot.find((s) => s.id === id) : undefined;
-      const item: ScenarioSchedule = {
-        id: id ?? crypto.randomUUID(),
-        date: data.date,
-        clientId: data.clientId,
-        clientName,
-        service: data.service,
-        workerId: data.workerId,
-        workerName,
-        startTime: data.startTime,
-        endTime: data.endTime,
-        hours: 0, // recompute가 확정
-        ...(data.isOvernightEnd && { isOvernightEnd: true }),
-        ...(splitBonusAtMidnight && { splitBonusAtMidnight: true }),
-        ...(data.hasWarning && { hasWarning: true }),
-        ...(data.pairSupport && { pairSupport: true }),
-        note: data.note ?? "",
-        createdBy: existing?.createdBy ?? user?.uid ?? "",
-        updatedBy: user?.uid ?? "",
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-      };
-      return existing
-        ? snapshot.map((s) => (s.id === id ? item : s))
-        : [...snapshot, item];
-    };
-
+    const context = { clients, workers, uid: user?.uid ?? "" };
     const saveSchedules: ScheduleEditorApi["saveSchedules"] = async (items) => {
       const current = sessionRef.current;
       if (!current) throw new Error("scenario-not-found");
-      const nextItems = items.reduce((snapshot, { data, id }) => applyItem(snapshot, data, id), current.snapshot);
+      const nextItems = items.reduce((snapshot, { data, id }) => applyScenarioSave(snapshot, data, id, context), current.snapshot);
       const recomputed = recomputeScenarioSnapshot(nextItems, holidaySet);
       const next = { ...current, snapshot: recomputed };
       setSession(next);
@@ -239,6 +248,8 @@ export function useScenarioEditor(params: {
     };
 
     return {
+      // 근무 창·끌기는 이 표시를 보고 배정할 수 없는 인력을 막지 않고 경고한다 — 반영 때 서버가 막는다(사용자 결정 2026-11-18).
+      target: "scenario",
       saveSchedule: (data, id) => saveSchedules([{ data, id }]),
       saveSchedules,
       deleteSchedule: async (id) => {

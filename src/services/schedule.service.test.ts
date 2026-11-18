@@ -44,6 +44,7 @@ vi.mock("@/utils/subscriptionError", () => ({ notifySubscriptionError: () => {} 
 vi.mock("@/utils/scheduleHistoryCache", () => ({ invalidateHistoricalScheduleCache: () => {} }));
 
 import {
+  createLiveScheduleEditorApi,
   deleteSchedulesBatch,
   MY_MONTH_REFRESH_MS,
   resetMyMonthCacheForTest,
@@ -261,5 +262,14 @@ describe("저장이 몰렸을 때(schedule-busy) — 수동 재시도", () => {
     expect(scheduleErrorMessage(failure, "저장하지 못했습니다.")).toBe(
       "같은 날짜를 다른 사람이 동시에 저장하고 있어 이번 저장이 반영되지 않았습니다. 잠시 후 다시 시도해 주세요.",
     );
+  });
+});
+
+// 근무 창·끌기는 쓰기 대상이 시나리오일 때만 배정할 수 없는 인력을 경고로 바꾼다(사용자 결정 2026-11-18).
+// 실제 근무표의 api가 그 표시를 달면 실제 저장 전에 막던 판정이 풀린다(서버가 다시 막지만 화면 안내가 사라진다).
+describe("createLiveScheduleEditorApi — 실제 근무표", () => {
+  it("시나리오 표시(target)가 없다", () => {
+    expect(createLiveScheduleEditorApi(ADMIN, [])).not.toHaveProperty("target");
+    expect(createLiveScheduleEditorApi(STAFF, ["c1"]).target).toBeUndefined();
   });
 });

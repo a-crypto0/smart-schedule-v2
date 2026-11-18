@@ -14,11 +14,11 @@ import { getMonthRange, pad2 } from "@/domain/shared/dateHelpers";
 import { filterSchedulesForUser } from "@/domain/access/permissions";
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
 import {
-  buildScenarioPromotePlan, findUnconfirmedDeletions, promoteWriteCount, unconfirmedDeletionSignature,
+  buildScenarioPromotePlan, findPromoteAssignmentIssues, findUnconfirmedDeletions, promoteWriteCount, unconfirmedDeletionSignature,
 } from "@/domain/scenario/scenarioPromote";
 import { restoreMissingOriginals } from "@/features/calendar/components/scenarioPromotionRecovery";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
-import type { AppUser, Client, Schedule } from "@/types";
+import type { AppUser, Client, Schedule, Worker } from "@/types";
 import type { useScenarioEditor } from "@/features/calendar/components/useScenarioEditor";
 
 type ScenarioEditor = ReturnType<typeof useScenarioEditor>;
@@ -27,6 +27,8 @@ interface Options {
   scenario: ScenarioEditor;
   user: AppUser | null;
   clients: Client[];
+  /** 배정 판정(역할·활성·담당)용 인력 목록 — 근무 창과 같은 목록. 반영 전에 서버가 막을 근무를 센다 */
+  workers: Worker[];
   /** 실제(라이브) 근무 — 시나리오 스냅샷이 아니다. */
   schedules: Schedule[];
   schedulesLoaded: boolean;
@@ -37,8 +39,44 @@ interface Options {
   closeScenarioPanel: () => void;
 }
 
+/** 반영을 막는 이유 — 앞의 것이 먼저다. 막을 이유가 없으면 null. */
+function promoteBlockedReasonOf(state: {
+  interrupted: boolean;
+  otherMonth: { year: number; month: number } | null;
+  snapshotOutsideMonth: boolean;
+  schedulesLoaded: boolean;
+  missingClients: boolean;
+  assignmentIssueCount: number;
+  workersLoaded: boolean;
+  unconfirmedDeletionCount: number | null;
+}): string | null {
+  if (state.interrupted) return "이 시나리오의 반영이 중단되었습니다. 실제 근무표를 확인하고 새 시나리오를 만들어주세요.";
+  if (state.otherMonth) {
+    return `이 시나리오는 ${state.otherMonth.year}년 ${state.otherMonth.month}월 근무표입니다. 그 달로 이동해 시나리오를 다시 열어주세요.`;
+  }
+  // 문서의 year·month만 보면 수정 전 버그로 이미 다른 달로 옮겨진 문서(year·month는 보는 달, 스냅샷은 원래 달)를 놓친다 —
+  // 이 달 근무 전부가 삭제 후보가 된다(확인 체크 한 번). 그래서 내용으로도 막는다(정상 스냅샷은 그 달 근무만 담는다).
+  if (state.snapshotOutsideMonth) {
+    return "이 시나리오의 근무가 이 달에 없습니다 — 다른 달로 옮겨진 시나리오일 수 있어 반영하지 않습니다. 새 시나리오를 만들어주세요.";
+  }
+  if (!state.schedulesLoaded) return "실제 근무표를 불러오는 중입니다. 잠시 후 다시 시도해주세요.";
+  if (state.missingClients) return "시나리오 대상자가 현재 대상자 필터에서 빠져 있습니다. 대상자를 모두 선택한 뒤 다시 시도해주세요.";
+  // 시나리오 편집은 배정할 수 없는 인력의 근무를 경고만 하고 넣는다(사용자 결정 2026-11-18). 그대로 보내면 삭제가 끝난 뒤 저장이
+  // 거부돼 반만 반영된 달이 남으므로(복구는 원상복구를 보장하지 않는다) 보내기 전에 막는다.
+  if (state.assignmentIssueCount > 0) {
+    return state.workersLoaded
+      ? `배정할 수 없는 지원인력의 근무 ${state.assignmentIssueCount}건이 있어 반영하지 않습니다 — 그대로 보내면 서버가 막습니다. `
+        + "담당을 먼저 추가하거나(관리 › 대상자) 시나리오에서 다른 지원인력으로 바꾼 뒤 반영하세요."
+      : "지원인력 목록을 불러오는 중입니다. 잠시 후 다시 시도해주세요.";
+  }
+  if (state.unconfirmedDeletionCount !== null) {
+    return `시나리오를 만든 뒤 추가·수정된 실제 근무 ${state.unconfirmedDeletionCount}건이 삭제 대상입니다. 목록을 확인하고 체크하면 시나리오대로 반영합니다.`;
+  }
+  return null;
+}
+
 export function useScenarioActions({
-  scenario, user, clients, schedules, schedulesLoaded, monthPrefix, selectedClientIds,
+  scenario, user, clients, workers, schedules, schedulesLoaded, monthPrefix, selectedClientIds,
   closeComparePanel, closeApplyModal, closeScenarioPanel,
 }: Options) {
   const [applyingScenario, setApplyingScenario] = useState(false);
@@ -92,37 +130,33 @@ export function useScenarioActions({
     const unconfirmedDeletions = findUnconfirmedDeletions(diff.removed, baseline);
     const deletionSignature = unconfirmedDeletionSignature(unconfirmedDeletions);
     const deletionsConfirmed = unconfirmedDeletions.length === 0 || confirmedDeletionSignature === deletionSignature;
-    const missingClients = [...clientIds].some((id) => !selectedClientIds.includes(id));
     // 반영은 지금 보는 달의 실제 근무와 비교한다. 시나리오가 다른 달 것이면 그 달 근무 전부가
     // 삭제 후보가 되므로 막는다 — 달을 넘기면 세션이 닫히지만 그 순서에만 기대지 않는다.
     const activeYear = scenario.activeYear;
     const activeMonth = scenario.activeMonth;
-    const otherMonth = activeYear !== null && activeMonth !== null && `${activeYear}-${pad2(activeMonth)}-` !== monthPrefix;
-    // 위 비교는 문서의 year·month만 본다. 수정 전 버그로 이미 다른 달로 옮겨진 문서는 year·month가
-    // 보는 달과 같고 스냅샷만 원래 달 근무라, 이 달 근무 전부가 삭제 후보가 된다(확인 체크 한 번).
-    // 그래서 내용으로도 막는다 — 정상 흐름의 스냅샷은 그 달 근무만 담는다(만들기가 달로 거르고
-    // 달력의 이웃 달 칸은 읽기 전용).
-    const snapshotOutsideMonth = scenario.workingSnapshot.length > 0 && snapMonth.length === 0;
-    const promoteBlockedReason = promotionInterrupted
-      ? "이 시나리오의 반영이 중단되었습니다. 실제 근무표를 확인하고 새 시나리오를 만들어주세요."
-      : otherMonth
-      ? `이 시나리오는 ${activeYear}년 ${activeMonth}월 근무표입니다. 그 달로 이동해 시나리오를 다시 열어주세요.`
-      : snapshotOutsideMonth
-      ? "이 시나리오의 근무가 이 달에 없습니다 — 다른 달로 옮겨진 시나리오일 수 있어 반영하지 않습니다. 새 시나리오를 만들어주세요."
-      : !schedulesLoaded
-      ? "실제 근무표를 불러오는 중입니다. 잠시 후 다시 시도해주세요."
-      : missingClients
-        ? "시나리오 대상자가 현재 대상자 필터에서 빠져 있습니다. 대상자를 모두 선택한 뒤 다시 시도해주세요."
-      : !deletionsConfirmed
-        ? `시나리오를 만든 뒤 추가·수정된 실제 근무 ${unconfirmedDeletions.length}건이 삭제 대상입니다. 목록을 확인하고 체크하면 시나리오대로 반영합니다.`
-        : null;
+    const otherMonth = activeYear !== null && activeMonth !== null && `${activeYear}-${pad2(activeMonth)}-` !== monthPrefix
+      ? { year: activeYear, month: activeMonth } : null;
+    // 반영이 새로 쓸 근무 가운데 서버가 배정 불가로 막을 것 — 확인 창이 인력별로 보여 준다(메모리의 목록만 본다, 읽기 0).
+    const assignmentIssues = findPromoteAssignmentIssues(diff.added, clients, workers);
+    const promoteBlockedReason = promoteBlockedReasonOf({
+      interrupted: promotionInterrupted,
+      otherMonth,
+      snapshotOutsideMonth: scenario.workingSnapshot.length > 0 && snapMonth.length === 0,
+      schedulesLoaded,
+      missingClients: [...clientIds].some((id) => !selectedClientIds.includes(id)),
+      assignmentIssueCount: assignmentIssues.reduce((sum, issue) => sum + issue.count, 0),
+      workersLoaded: workers.length > 0,
+      unconfirmedDeletionCount: deletionsConfirmed ? null : unconfirmedDeletions.length,
+    });
     const deletionReview = {
       items: unconfirmedDeletions,
       confirmed: deletionsConfirmed,
       setConfirmed: (checked: boolean) => setConfirmedDeletionSignature(checked ? deletionSignature : null),
     };
-    return { snapMonth, clientIds, liveTargets, diff, plan, writeCount: promoteWriteCount(plan), promoteBlockedReason, deletionReview };
-  }, [scenario.workingSnapshot, scenario.scenarios, scenario.activeId, scenario.activeYear, scenario.activeMonth, schedules, schedulesLoaded, monthPrefix, selectedClientIds, promotionInterrupted, confirmedDeletionSignature]);
+    return {
+      snapMonth, clientIds, liveTargets, diff, plan, writeCount: promoteWriteCount(plan), promoteBlockedReason, deletionReview, assignmentIssues,
+    };
+  }, [scenario.workingSnapshot, scenario.scenarios, scenario.activeId, scenario.activeYear, scenario.activeMonth, schedules, schedulesLoaded, monthPrefix, selectedClientIds, promotionInterrupted, confirmedDeletionSignature, clients, workers]);
 
   const handleScenarioPromote = useCallback(async () => {
     if (promoteScope.promoteBlockedReason) { toast.error(promoteScope.promoteBlockedReason); return; }

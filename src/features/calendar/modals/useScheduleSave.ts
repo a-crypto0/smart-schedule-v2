@@ -12,6 +12,7 @@ import {
   scheduleWriteEditorOf,
   validateScheduleSave,
   type ScheduleSaveInput,
+  type ScheduleSaveValidation,
 } from "@/domain/schedule/scheduleSaveValidation";
 import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
@@ -48,6 +49,20 @@ function seniorSessionWarning(item: ScheduleWriteInput, client: Client | undefin
   const current = getSeniorSessionCount(item.clientId, year, month, monthSchedules.filter((s) => s.id !== item.id));
   const limit = getSeniorSessionLimit(client);
   return current >= limit ? `시니어 월-금 회차 한도(${limit}회) 도달했습니다. 필요시 조정 가능합니다.` : null;
+}
+
+/**
+ * 저장을 마친 뒤의 안내. 2인 동시 지원은 함께 표시한 짝을 말하고, 시나리오에 배정할 수 없는 인력의 근무를 넣었으면
+ * "시나리오에 넣었습니다. 다만 …"이 성공 안내를 대신한다(반영 때 서버가 막는다 — 사용자 결정 2026-11-18).
+ */
+function announceSaved(mode: ScheduleModalState["mode"], pairSupport: boolean, check: Extract<ScheduleSaveValidation, { ok: true }>) {
+  if (pairSupport) {
+    const together = check.partners.map((partner) => partner.workerName).join(", ");
+    toast(`2인 동시 지원으로 저장됐습니다.${together ? ` (${together} 근무도 함께 표시)` : ""}`, { icon: "⚠️" });
+  } else if (check.assignmentWarnings.length === 0) {
+    toast.success(mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
+  }
+  for (const warning of check.assignmentWarnings) toast(warning, { icon: "⚠️", duration: 8000 });
 }
 
 export function useScheduleSave(params: Params) {
@@ -108,6 +123,8 @@ export function useScheduleSave(params: Params) {
       holidaySet: params.holidays,
       careCoachAnnualSchedules: null,
       flagPairPartners: true,
+      // 시나리오 편집만 배정할 수 없는 인력을 막지 않고 경고한다(쓰기 대상이 스냅샷 — 반영 때 서버가 막는다).
+      invalidAssignment: api.target === "scenario" ? "warn" : "block",
     };
     let check = validateScheduleSave(request);
     // 돌봄코치 연간 한도(하드) — 다른 판정을 모두 통과했을 때만 그 해 누계를 읽는다(읽기는 저장할 때 한 번).
@@ -157,12 +174,7 @@ export function useScheduleSave(params: Params) {
 
       // 수정이면 편집 직전 스냅샷을 부모에 넘겨 실행취소 스택에 쌓는다(추가·삭제는 제외)
       if (state.mode === "edit" && state.data) params.onEdited?.(state.data);
-      if (pairSupport) {
-        const together = check.partners.map((partner) => partner.workerName).join(", ");
-        toast(`2인 동시 지원으로 저장됐습니다.${together ? ` (${together} 근무도 함께 표시)` : ""}`, { icon: "⚠️" });
-      } else {
-        toast.success(state.mode === "create" ? "근무가 추가됐습니다." : "수정됐습니다.");
-      }
+      announceSaved(state.mode, pairSupport, check);
       params.onClose();
     } catch (error) {
       // 모달 안에 고정 표시 — 토스트가 사라져도 실패 사유를 다시 읽을 수 있다
