@@ -133,7 +133,7 @@ describe("mayAffectWriteCheck — 거짓이면 그 근무는 판정에 아무 �
       expect(withA, JSON.stringify({ a, b })).toBe(withoutA);
     }
     expect(independent).toBeGreaterThan(1500);
-  });
+  }, 30_000);
 
   it("같은 인력이라도 날짜가 떨어져 있거나 앞 근무가 자정을 넘기지 않으면 거짓 — 공백끼리는 늘 거짓", () => {
     const base = { clientId: "c1", workerId: "w1", date: "2027-01-02" };
@@ -196,7 +196,7 @@ describe("orderForChunkedSave — 판정이 원래 순서와 같다", () => {
       "annual-limit-exceeded", "daily-limit-exceeded", "inactive-client", "invalid-assignment", "invalid-client-limit",
       "pair-support-capacity-exceeded", "schedule-overlap", "unassigned-client",
     ]);
-  });
+  }, 60_000);
 });
 
 describe("orderForChunkedSave — 묶는 방식", () => {

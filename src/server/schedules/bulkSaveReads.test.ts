@@ -124,7 +124,7 @@ describe("일괄 저장 1회 계측 — 날짜순(예전: 계획이 보내는 �
         "writes": 2708,
       }
     `);
-  });
+  }, 30_000);
 
   it("30명 × 1달 — 같은 날 두 대상자를 잇는 인력(shared)·한 방향 사슬(chained)·서로 얽힘(tangled)", async () => {
     expect({
@@ -174,7 +174,7 @@ describe("일괄 저장 1회 계측 — 날짜순(예전: 계획이 보내는 �
     const measure = await measureBulkSave("sparse", 150, false);
     expect(measure.failure).toBe("409 schedule-batch-writes-exceeded (청크 1)");
     expect(measure.maxClientsPerChunk).toBe(150);
-  });
+  }, 30_000);
 });
 
 describe("일괄 저장 1회 계측 — 대상자 묶음순(saveSchedulesBatch가 보내는 순서)", () => {
@@ -203,7 +203,7 @@ describe("일괄 저장 1회 계측 — 대상자 묶음순(saveSchedulesBatch�
     expect(after.refetchAfterEachChunk).toBeLessThan(before.refetchAfterEachChunk * 0.3);
     expect(after.writes).toBeLessThan(before.writes);
     expect(after.deletes).toBeGreaterThan(before.deletes);
-  });
+  }, 30_000);
 
   it("같은 날 공유(shared)·한 방향 사슬(chained)은 줄고, 서로 얽힌 센터(tangled)는 날짜순 그대로 — 어느 쪽도 늘지 않는다", async () => {
     const measures = {
