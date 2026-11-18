@@ -7,6 +7,38 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-11-18 수정 로드맵 3순위 — 3-3 큰 파일 분해 + 함수 길이 래칫
+
+네 부분을 차례로 나눴다. 부분마다 **나누기 전 특성 테스트를 옛 코드에서 먼저 통과**시키고(리뷰어가 새 테스트를 옛 커밋에 붙여 다시 확인),
+나눈 뒤 같은 테스트가 그대로 통과하는지 봤다. 동작이 바뀐 것은 주거코치 저장 몰림 안내(사용자 결정) 하나다.
+
+### 근무 저장 라우트 (B1 3-B · A3-040 — 5c56a6d · a9bca27 · 02244bd)
+- `server/routes/schedules.ts` 410 → 176줄(POST 82). 라우트는 입구 → 읽기(`server/schedules/scheduleSaveReads.ts`·`scheduleDeleteReads.ts`) →
+  판정 → 가산 재배분 → 캐시 계획 → 커밋 전 쓰기 수 → 쓰기(`scheduleWriteAssembly.ts`)를 조립만 한다. POST·DELETE 쓰기 수 식은 따로(A3-022).
+- 나누기 전에 `schedules.mutationTrace.test.ts`(가짜 DB `scheduleRouteFakeDb.ts` — 트랜잭션 읽기를 순서대로 기록)로 POST 읽기 순서·조회 조건·
+  쓰기 수(무작위 400, 공휴일 색인 불완전 400 포함)와 DELETE 결과·읽기·쓰기 수(무작위 300)를 지문으로 고정. saveRules 지문 그대로, integration 43 그대로.
+
+### 주거코치 저장 몰림 안내 (사용자 결정 2026-11-18 — d32f308)
+- **API 계약 변화**: `/api/house-coach-shifts` 락 경합 500 → 409 `schedule-busy`. `schedule-busy`를 공용 오류 상태 매핑(409)으로 옮겼다.
+  근무 창·근무표 칸·연차 자동배치·끌기는 이미 공용 문구를 써서 '잠시 후 다시 시도'가 나온다(자동 재시도 없음).
+- **동작 변화**: 근무표 가져오기가 오류 코드 대신 공용 문구를 보이고, 앞 묶음이 등록된 뒤 실패하면 등록 건수를 알리고 다시 누를 때 남은 칸만 보낸다.
+- 가입 화면 길이 사전 검사는 하지 않는다(사용자 결정 — 변경 없음).
+
+### 근무 창 (B1 3-C · A5-052 — 0207c05 · 0e9a66c · 2efca01)
+- `ScheduleModal` 304 → 114줄 — 입력 `useScheduleForm`, 계산 미리보기 `useScheduleCalcPreview`, 삭제·8초 되돌리기 `useScheduleDelete`,
+  자동 추천 `useWorkerSuggestion`. 특성 테스트 27건(`ScheduleModal.behaviour.test.tsx`).
+
+### 근무표 화면 (B1 3-D · A5-051 · A7-039 — 82a306b · 4e90c6a · 6791f84)
+- `UnifiedCalendar` 621 → 357줄 — 역할 판정 `useCalendarPermissions`, 창 열기·대상자 안내·시나리오 차단·범위 선택·이달 채우기·`?open=`
+  `useCalendarActions`, 보는 달 `useCalendarMonth`, 떠 있는 창 `CalendarOverlays`. CalendarViews·CalendarBulkPanels·CalendarScenarioPanels는 묶음 props.
+  600줄 래칫 예외 목록 `PENDING_SPLIT`이 비었다. 특성 테스트 44건(`UnifiedCalendar.behaviour/panels.test.tsx` — 화면 필터 3축·열린 창 Ctrl+Enter 포함).
+
+### 주거코치 근무표·계정 관리 + 함수 길이 래칫 (B1 3-E · A1-043 — e20c6b9 · bd455c7 · 0a5d62c · a882bb9)
+- `HouseCoachRosterPanel` 436 → 141줄(`coach/useHouseCoachRoster.ts`·`RosterGrid.tsx`·`RosterCellMenu.tsx`), `AccountList` 384 → 195줄
+  (`account/{AddAccountForm,AccountFilters,PendingSignupList,ResetPasswordDialog}.tsx`). 특성 테스트 53건, 같은 상태 8가지의 DOM이 전후 같다.
+- 함수 길이 경보는 lint가 경고 0이라 구조 테스트 래칫으로 — 함수 본문 100줄(`src/architecture/functionLengths.ts`·`longFunctions.ts`),
+  오늘 넘는 77개는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과(늘면·새로 넘으면·줄었는데 숫자를 안 낮추면 실패). 모듈화 계획 3·4단계 진행 표를 재측정에 맞췄다.
+
 ## 2026-11-18 수정 로드맵 3순위 — 3-2 판정 공유 + 사용자 결정 반영
 
 ### 결정 반영 (사용자 결정 2026-11-18 — 639c116 · 879ccdf · 469f841 · ec446f0 · 03d3461 · 4f3bbbb)

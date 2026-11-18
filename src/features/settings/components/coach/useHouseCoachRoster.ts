@@ -123,7 +123,7 @@ export function useHouseCoachRoster() {
     setCellMenu({ coach, date, x, y });
   }
 
-  /** 저장·삭제 한 번 — 이미 저장 중이면 무시하고, 끝나면(실패해도) 칸 메뉴를 닫는다. */
+  /** 저장·삭제 한 번 — 끝나면(실패해도) 칸 메뉴를 닫는다. 저장 중 중복 호출은 막지 않으니 부르는 쪽이 `saving`을 먼저 본다. */
   async function runWrite(write: () => Promise<unknown>, fallback: string) {
     setSaving(true);
     try {

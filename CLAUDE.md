@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-11-18 (수정 로드맵 3순위 3-2 — 판정 공유 + 사용자 결정 반영)
+> 마지막 업데이트: 2026-11-18 (수정 로드맵 3순위 3-3 — 큰 파일 분해 + 함수 길이 래칫)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -29,7 +29,7 @@
 | 읽기 한도 초과 대응 계획(미구현) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
 | 2인 동시 지원 예외(설계·결정) | `docs/pair-support-plan-2026-10-27.md` |
 | 종합 분석·평가(2026-10-28~11-03, 완료) | `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §9 최종 요약 → 구조도 `C1-구조도.md`·설계도 `C2-설계도.md` |
-| 분석 뒤 수정 진행(1순위 2026-11-03·2순위 2026-11-16 완료) | 같은 문서 §10·§11(운영자 확인 항목 포함) → 남은 3순위는 `C2-설계도.md` §4 |
+| 분석 뒤 수정 진행(1순위 2026-11-03·2순위 2026-11-16 완료, 3순위 진행 중) | 같은 문서 §10·§11·§12(운영자 확인 항목 포함) → 남은 3순위는 `C2-설계도.md` §4 |
 
 ## 실행과 검증
 
@@ -54,8 +54,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-18): lint · tsc · vitest **276 files / 2780 tests** · build · 번들 예산 · diff check · `madge --circular` 0, 에뮬레이터
-test:rules **59** · test:integration **43** · test:e2e:emulator **21**까지 로컬 통과.
+최신 검증(2026-11-18): lint · tsc · vitest **283 files / 2931 tests** · build · 번들 예산 · diff check · `madge --circular` 0, 에뮬레이터
+test:rules **59** · test:integration **45** · test:e2e:emulator **21**까지 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
@@ -106,9 +106,12 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
   만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 
 이 규칙은 문서가 아니라 **테스트가 강제**합니다 —
-`src/architecture/architecture-boundaries.test.ts`(19개 규칙 — 레이어 허용표·레이어별 패키지 정책·domain 층·
+`src/architecture/architecture-boundaries.test.ts`(20개 규칙 — 레이어 허용표·레이어별 패키지 정책·domain 층·
 features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대·동적 import 포함), 1행 경로 주석과 실제 경로 일치,
-신규 파일 600줄 상한도 여기서 막습니다. 레이어 역방향·패키지 정책 예외는 **0건**이다(A4-024 해소).
+모든 파일 600줄 상한(예외 목록 `PENDING_SPLIT`은 비어 있다)도 여기서 막습니다. 레이어 역방향·패키지 정책 예외는 **0건**이다(A4-024 해소).
+**함수 본문 100줄 래칫**도 같은 테스트다 — 측정 `src/architecture/functionLengths.ts`, 상한·목록 `src/architecture/longFunctions.ts`.
+지금 넘는 77개는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
+키가 "경로 › 함수 이름"이라 긴 함수의 이름을 바꾸거나 옮기면 목록의 키도 고친다.
 - 로그아웃 때 지울 브라우저 데이터는 `registerLogoutCleanup`(lib/auth-context)으로, 구독 실패 안내는 `onSubscriptionError`(utils)로,
   끝난 세션 안내는 `onSessionEnded`(lib/session-end)로 등록한다. 등록은 루트 레이아웃이 모든 화면을 감싸는 `features/app-shell/AppProviders.tsx` 한 곳이 한다 — 서비스 모듈이 스스로
   등록하면 그 모듈을 안 읽은 화면에서 로그아웃 캐시 삭제(A4-006)가 빠진다. 구조 테스트가 이 틀을 고정한다.
@@ -131,10 +134,10 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 | API | 역할 |
 | --- | --- |
 | `/api/clients` | 대상자 create/update/soft-delete, staff 담당 대상자 서비스 설정 수정 |
-| `/api/schedules` | 근무 create/update/delete, 계산·중복·한도·가산 재배분·캐시 무효화. 오류 상태는 공용 매핑 + 이 경로 계약만 덮어쓴다 — 락 경합(재시도 초과)은 409 `schedule-busy`(사용자가 직접 다시 시도 — 자동 재시도 없음, 사용자 결정 2026-11-18), 점검 중 503·본문 초과 413. 같은 id가 두 번 오거나 DELETE id가 잘못되면 400 `invalid-schedule-ids` |
+| `/api/schedules` | 근무 create/update/delete, 계산·중복·한도·가산 재배분·캐시 무효화. 오류 상태는 공용 매핑 + 이 경로 계약만 덮어쓴다 — 락 경합(재시도 초과)은 409 `schedule-busy`(공용 매핑, 사용자가 직접 다시 시도 — 자동 재시도 없음, 사용자 결정 2026-11-18), 점검 중 503·본문 초과 413. 같은 id가 두 번 오거나 DELETE id가 잘못되면 400 `invalid-schedule-ids` |
 | `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done. 공개 범위 `visibleToWorkers`(기본 false = 사회복지사만, 수정에서 빠지면 기존 값 유지, 대상자 없는 할 일은 늘 false) |
 | `/api/clients/mine` | 지원인력 본인 담당 활성 대상자 요약 `{id, name, services}`만 (**worker 전용**) — 등급·금액·한도·바우처는 보내지 않는다. 브라우저는 화면을 열 때 1회, 탭 메모리 10분(B5-011) |
-| `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003) |
+| `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003). 락 경합은 근무 저장과 같은 409 `schedule-busy` — 화면은 '잠시 후 다시 시도'(자동 재시도 없음, 사용자 결정 2026-11-18). 근무표 가져오기는 앞 묶음이 등록된 뒤 실패하면 등록 건수를 알리고 다시 누를 때 남은 칸만 보낸다 |
 | `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin) |
 | `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active |
 | `/api/schedule-scenarios` | what-if 시나리오 create/update/delete (**만든 사람 + admin만**). 갱신은 저장된 year·month와 다르면 409 `scenario-month-mismatch` — 시나리오의 달은 바꿀 수 없다 |
@@ -180,12 +183,17 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 **근무 저장 트랜잭션**은 이 저장소에서 가장 복잡한 경로입니다 — 읽기 순서·조회 범위·
 재배분·캐시 무효화가 얽혀 있고 과거 버그 4건이 전부 여기서 나왔습니다.
 손대기 전에 `docs/구동흐름도.md` §1을 읽으세요.
+라우트(`server/routes/schedules.ts`)는 단계를 **조립만** 한다 — 저장 읽기 `server/schedules/scheduleSaveReads.ts`·삭제 읽기
+`server/schedules/scheduleDeleteReads.ts`·문서 조립과 쓰기 `server/schedules/scheduleWriteAssembly.ts`. 읽기 순서·조회 조건·커밋 전 쓰기 수는
+`server/routes/schedules.mutationTrace.test.ts` 지문이, 저장 판정·결과는 `schedules.saveRules.test.ts` 지문이 고정한다(가짜 DB 한 벌
+`server/schedules/scheduleRouteFakeDb.ts`). 나눈 단계의 순서를 바꾸면 지문이 바뀐다.
 커밋 전 쓰기 수(`assertScheduleTransactionWrites`)는 저장·형제·락 + 캐시 무효화 계획의 항목 수이고(다른 달 형제 포함),
 POST·DELETE 식은 각 라우트에 따로 둔다(A3-022). 일괄 비용 미러(`bulkOperationCost.ts`)는 테스트가 라우트 계획과 대조한다.
 **항목 판정의 정본은 `domain/schedule/scheduleWriteCheck.ts`**(`checkScheduleWrite`·`checkScheduleWriteBatch`) — 대상자 활성 → 인력(문서·역할·
 활성·담당) → staff 담당 → 인력 축 겹침(공백 예외는 `checkWorkerOverlap` 안) → 대상자 축 겹침(2인 지원·정원) → 일일 한도(`findDailyLimitExcess`) →
 돌봄코치 연간 한도 순서로 첫 실패의 오류 코드를 낸다. 같은 요청은 순서대로(통과한 근무가 다음 항목의 풀에 들어간다). 서버 저장 루프가 첫
-소비처이고, 근무 창·끌기(`validateScheduleSave` — `domain/schedule/scheduleSaveValidation.ts`, 훅 `features/calendar/modals/useScheduleSave.ts`)·
+소비처이고, 근무 창·끌기(`validateScheduleSave` — `domain/schedule/scheduleSaveValidation.ts`, 훅 `features/calendar/modals/useScheduleSave.ts` —
+근무 창은 입력 `useScheduleForm.ts`·미리보기 `useScheduleCalcPreview.ts`·삭제와 되돌리기 `useScheduleDelete.tsx`·자동 추천 `useWorkerSuggestion.ts`를 엮기만 한다)·
 일괄 작성/수정(`bulkSchedulePlan`)이 화면 데이터로 같은 함수를 돌린다 — 같은 입력이면 같은 오류 코드·같은 문구다.
 
 ## 읽기 예산 (Spark 무료 한도)
