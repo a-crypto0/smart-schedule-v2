@@ -7,7 +7,7 @@
 const { test, expect } = require("@playwright/test");
 const { getApps, initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
-const { getFirestore } = require("firebase-admin/firestore");
+const { FieldPath, FieldValue, getFirestore } = require("firebase-admin/firestore");
 
 // 테스트 중에 사용자 문서를 지우고 만드는 시나리오용 — emulators:exec가 넘겨준
 // FIRESTORE_EMULATOR_HOST·FIREBASE_AUTH_EMULATOR_HOST로 같은 에뮬레이터에 붙는다.
@@ -547,4 +547,125 @@ test("휴대폰에서 따라 하기 창이 근무표 ‘더보기’와 머리�
   await coach.getByRole("button", { name: "그만하기" }).click();
   await expect(coach).toBeHidden();
   await expectNoAppError(page);
+});
+
+// 지난달 복사의 원본은 브라우저 원본 쿼리가 아니라 대상자-월 서버 캐시(`/api/schedules/by-clients`)로 받는다(3-4 3-a · B4-001).
+// 실제 경로(토큰 · 30명 나눔 · 서버 거름 — 관리자는 활성 대상자 요약, 사회복지사는 담당 ∪ 팀 · 응답의 앞뒤 1일 자르기)를 거쳐
+// 미리보기 건수가 화면이 볼 수 있는 대상자의 **지난달** 근무와 같아야 한다. 지난달 바로 앞날·이번 달 1일 근무는 서버가 함께 돌려주지만
+// 원본이 아니다 — 남으면 '날짜 없음'·'겹침 건너뜀'이 생긴다. 근무 시각·인력은 다른 테스트의 근무와 겹치지 않게 따로 둔다.
+test.describe("지난달 복사 원본 — 대상자-월 서버 캐시", () => {
+  const TEAM = "복사검증팀";
+  const CLIENTS = {
+    "client-copy-mine-e2e": { name: "복사담당대상자", days: [3, 10, 17] },
+    "client-copy-team-e2e": { name: "복사팀대상자", days: [4, 11], team: TEAM },
+    "client-copy-other-e2e": { name: "복사미담당대상자", days: [5, 12, 19, 26] },
+  };
+  const created = [];
+  let staffUid = "";
+
+  test.beforeAll(async () => {
+    const { auth, db } = emulatorAdmin();
+    const now = new Date();
+    const pad2 = (value) => String(value).padStart(2, "0");
+    const ymd = (date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+    // 지난달 1~28일은 이번 달 같은 주차·요일이 늘 있다(5주차 소멸 없음).
+    const lastMonthDay = (day) => ymd(new Date(now.getFullYear(), now.getMonth() - 1, day));
+    staffUid = (await auth.getUserByEmail("staff@center.local")).uid;
+    await db.collection("users").doc(staffUid).update({ teams: [TEAM] });
+    const shift = async (id, clientId, date, startTime, endTime) => {
+      const index = Object.keys(CLIENTS).indexOf(clientId);
+      await db.collection("schedules").doc(id).set({
+        date, clientId, clientName: CLIENTS[clientId].name, service: "활동지원",
+        workerId: `worker-copy-${index}-e2e`, workerName: `복사인력${index}`, startTime, endTime, hours: 1, bonusHours: 0, note: "",
+        createdBy: staffUid, updatedBy: staffUid, createdAt: now.toISOString(), updatedAt: now.toISOString(),
+      });
+      created.push(id);
+    };
+    // 대상자는 원래 `/api/clients`가 만들며 같은 트랜잭션에서 검색용 요약(`directories/clients`)도 고친다 — 관리자 by-clients는 그 요약으로
+    // "있는 대상자"를 거르므로(`knownClientIds`), 앞 테스트에서 요약이 이미 만들어졌으면 항목을 함께 넣는다.
+    const directory = db.collection("directories").doc("clients");
+    const hasDirectory = (await directory.get()).exists;
+    for (const [clientId, { name, days, team }] of Object.entries(CLIENTS)) {
+      await db.collection("clients").doc(clientId).set({
+        name, isActive: true, createdAt: now.toISOString(), ...(team && { team }),
+        assignedStaffIds: clientId === "client-copy-mine-e2e" ? [staffUid] : [],
+      });
+      if (hasDirectory) await directory.update(new FieldPath("entries", clientId), { name, ...(team && { team }) });
+      for (const day of days) await shift(`${clientId}-${day}`, clientId, lastMonthDay(day), "10:00", "11:00");
+    }
+    await shift("copy-boundary-before-e2e", "client-copy-mine-e2e", ymd(new Date(now.getFullYear(), now.getMonth() - 1, 0)), "05:00", "06:00");
+    await shift("copy-boundary-after-e2e", "client-copy-mine-e2e", ymd(new Date(now.getFullYear(), now.getMonth(), 1)), "05:00", "06:00");
+  });
+
+  test.afterAll(async () => {
+    const { db } = emulatorAdmin();
+    for (const id of created) await db.collection("schedules").doc(id).delete();
+    const directory = db.collection("directories").doc("clients");
+    const hasDirectory = (await directory.get()).exists;
+    for (const clientId of Object.keys(CLIENTS)) {
+      await db.collection("clients").doc(clientId).delete();
+      if (hasDirectory) await directory.update(new FieldPath("entries", clientId), FieldValue.delete());
+    }
+    if (staffUid) await db.collection("users").doc(staffUid).update({ teams: FieldValue.delete() });
+  });
+
+  async function openMonthCopy(page) {
+    await page.getByRole("button", { name: "이달 채우기" }).click();
+    await page.getByRole("menuitem", { name: /지난달 복사/ }).click();
+    const panel = page.locator("div.fixed").filter({ has: page.getByRole("heading", { name: /^지난달 복사 —/ }) });
+    await expect(panel.getByText("지난달 근무를 불러오는 중...")).toHaveCount(0);
+    return panel;
+  }
+
+  /** 대상자별 미리보기 줄(이름 + 건수). */
+  const row = (page, panel, name) => panel.locator("div").filter({ has: page.getByText(name, { exact: true }) }).last();
+
+  test("관리자는 고른 대상자 전원의 지난달 근무를 센다 — 앞뒤 달 경계 근무는 원본이 아니다", async ({ page }) => {
+    await login(page);
+    await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+    const panel = await openMonthCopy(page);
+
+    await expect(row(page, panel, "복사담당대상자")).toContainText("3건");
+    await expect(row(page, panel, "복사팀대상자")).toContainText("2건");
+    await expect(row(page, panel, "복사미담당대상자")).toContainText("4건");
+    await expect(panel.getByText(/^복사 예정:/)).toHaveText("복사 예정: 9건");
+    await expect(panel.getByText(/겹침 건너뜀/)).toHaveCount(0);
+    await expect(panel.getByText(/날짜 없음\/공휴일/)).toHaveCount(0);
+    await expectNoAppError(page);
+  });
+
+  // 사회복지사의 일괄 채우기는 고른 대상자가 **모두 담당**일 때만 열린다(`canWriteSelectedClient`) — 팀 대상자를 섞으면 메뉴가 안내로 바뀐다.
+  // 팀 대상자의 지난달 근무는 같은 서버 캐시(by-clients — 사회복지사는 담당 ∪ 팀으로 거른다)로 달력에 보인다.
+  test("사회복지사는 담당 대상자의 지난달만 복사하고, 팀 대상자는 같은 서버 캐시로 보기만 — 담당 밖 대상자는 고를 수 없다", async ({ page }) => {
+    await login(page, "staff");
+    await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "월", exact: true }).click();
+    await page.getByRole("button", { name: "담당 대상자 전체 표시" }).click();
+    const panel = await openMonthCopy(page);
+    await expect(row(page, panel, "복사담당대상자")).toContainText("3건");
+    await expect(panel.getByText("복사팀대상자", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText("복사미담당대상자", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText(/^복사 예정:/)).toHaveText("복사 예정: 3건");
+    await expect(panel.getByText(/겹침 건너뜀/)).toHaveCount(0);
+    await expect(panel.getByText(/날짜 없음\/공휴일/)).toHaveCount(0);
+    await panel.getByRole("button", { name: "닫기", exact: true }).click();
+
+    // 팀 대상자를 더 고른다(대상자 고르기 단추는 '보는 대상'의 첫 단추 — 고른 수에 따라 이름이 바뀐다). 담당 밖 대상자는 목록에 없다.
+    await page.getByRole("group", { name: "보는 대상" }).getByRole("button").first().click();
+    const dropdown = page.getByLabel("대상자 검색").locator("../..");
+    await dropdown.getByText("복사팀대상자", { exact: true }).click();
+    await expect(dropdown.getByText("복사미담당대상자", { exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "이달 채우기" }).click();
+    await expect(page.getByText(/담당 대상자를 고르면 지난달 복사/)).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /지난달 복사/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // 지난달로 가면 팀 대상자의 근무 2건이 by-clients로 보인다.
+    await page.getByRole("button", { name: "이전 달" }).click();
+    await expect(page.locator('button[title*="복사팀대상자"]')).toHaveCount(2);
+    await expect(page.locator('button[title*="복사담당대상자"][title*="10:00-11:00"]')).toHaveCount(3);
+    await expectNoAppError(page);
+  });
 });
