@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // src/components/ui/FontSizeMenu.test.tsx
-// 모바일 머리줄의 글자 크기 메뉴 — 바깥 클릭·바깥 터치·Esc로 닫힌다(A6-072 묶기 전 동작 고정).
+// 모바일 머리줄의 글자 크기 메뉴 — 바깥 클릭·바깥 터치·Esc로 닫힌다(A6-072). 안쪽 터치로는 닫히지 않고 안의 단추가 눌린다.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { FontSizeMenu } from "@/components/ui/FontSizeMenu";
@@ -40,6 +40,19 @@ describe("FontSizeMenu 닫기", () => {
     fireEvent.click(button);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(dialog()).toBeNull();
+  });
+
+  it("안쪽 touchstart로는 닫히지 않고 안의 글자 크기 단추가 그대로 눌린다(iPhone 탭)", () => {
+    const { button, dialog } = renderMenu();
+    fireEvent.click(button);
+    const large = screen.getByRole("button", { name: /^가\s?크게$/ });
+    fireEvent.touchStart(large);
+    fireEvent.mouseDown(large);
+    fireEvent.click(large);
+    expect(dialog()).not.toBeNull();
+    expect(large.getAttribute("aria-pressed")).toBe("true");
+    delete document.documentElement.dataset.fontScale;
+    localStorage.clear();
   });
 
   it("닫혀 있을 때는 바깥 클릭이 아무것도 바꾸지 않는다", () => {

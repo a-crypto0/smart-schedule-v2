@@ -65,7 +65,8 @@ describe("MultiSelectFilter", () => {
   });
 });
 
-// 바깥 닫기는 mousedown만 본다 — 바깥 터치·문서 Esc는 듣지 않는다(A6-072 묶기 전 동작 고정).
+// 바깥 닫기는 바깥 mousedown·바깥 터치로(iPhone 바깥 탭 — 사용자 결정 2026-11-18, 예전에는 터치를 듣지 않았다).
+// 문서 Esc는 듣지 않는다(A6-072 묶기 전 동작 그대로).
 describe("MultiSelectFilter 닫기", () => {
   function renderWithOutside() {
     render(
@@ -87,9 +88,31 @@ describe("MultiSelectFilter 닫기", () => {
     expect(listOpen()).toBe(false);
   });
 
-  it("바깥 touchstart와 문서 Esc로는 닫히지 않는다", () => {
+  it("바깥 touchstart(iPhone 탭)로 닫힌다", () => {
     const outside = renderWithOutside();
     fireEvent.touchStart(outside);
+    expect(listOpen()).toBe(false);
+  });
+
+  it("안쪽 touchstart로는 닫히지 않고, 항목을 탭하면 그대로 체크된다", () => {
+    const onChange = vi.fn();
+    render(
+      <div>
+        <span data-testid="outside">바깥</span>
+        <MultiSelectFilter label="지원인력" items={items} selectedIds={[]} onChange={onChange} searchLabel="지원인력 검색" />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /지원인력 전체/ }));
+    const first = screen.getAllByRole("checkbox")[0];
+    fireEvent.touchStart(screen.getByLabelText("지원인력 검색"));
+    fireEvent.touchStart(first);
+    expect(listOpen()).toBe(true);
+    fireEvent.click(first);
+    expect(onChange).toHaveBeenCalledWith(["w1"]);
+  });
+
+  it("문서 Esc로는 닫히지 않는다", () => {
+    renderWithOutside();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(listOpen()).toBe(true);
   });

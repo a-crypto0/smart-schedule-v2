@@ -1,8 +1,9 @@
 // src/components/ui/InfoTip.tsx
-// 라벨 옆 "?" 도움말 팝오버 — 터치에서도 동작(hover title=과 달리 클릭 토글). 바깥 클릭·Esc로 닫는다.
+// 라벨 옆 "?" 도움말 팝오버 — 터치에서도 동작(hover title=과 달리 클릭 토글). 바깥 클릭·바깥 터치·Esc로 닫는다.
 // 내용은 두 가지다: GLOSSARY 용어(`termKey`·`entry` — 용어 이름 + 정의)와 자유 문구(`text` + 스크린리더 `label`).
 // 예전에는 HelpTip(자유 문구)·InfoTip(용어집) 두 컴포넌트였다 — 상태·닫기·접근성은 이제 한 벌이고,
-// 두 계열의 모양과 닫는 방법(자유 문구만 바깥 터치로도 닫힘)은 아래 표에 그대로 남겼다(A6-072).
+// 두 계열의 모양과 클릭 처리는 아래 표에 그대로 남겼다(A6-072). 바깥 클릭·바깥 터치·Esc로 닫는 것은 두 계열이 같다
+// (예전에는 자유 문구만 바깥 터치로 닫혔다 — iPhone 바깥 탭 결정 2026-11-18).
 "use client";
 import { useCallback, useId, useRef, useState } from "react";
 import { GLOSSARY, type GlossaryEntry } from "@/constants/glossary";
@@ -28,7 +29,7 @@ type Props =
       className?: string;
     };
 
-/** 계열별 모양·동작. 둘을 하나로 맞추면 화면이 바뀌므로 묶을 때 그대로 옮겼다. */
+/** 계열별 모양·클릭 처리. 둘을 하나로 맞추면 화면이 바뀌므로 묶을 때 그대로 옮겼다. */
 const TIP_KINDS = {
   term: {
     root: "",
@@ -36,7 +37,6 @@ const TIP_KINDS = {
       "inline-flex items-center justify-center w-6 h-6 rounded-full bg-muted text-muted-foreground text-xs font-bold leading-none hover:bg-primary/10 hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary/30",
     // 라벨이 굵을 수 있으므로 font-normal로 초기화. 오른쪽 경계 넘침은 max-w로 완화.
     bubble: "absolute left-0 top-7 z-50 w-64 max-w-[80vw] rounded-lg border border-border bg-card p-3 text-left text-sm font-normal shadow-lg",
-    dismissOnTouch: false,
     // 라벨(<label>) 안에 놓여도 체크박스가 토글되지 않게 기본 동작까지 막는다.
     preventDefault: true,
     stopBubbleClick: true,
@@ -48,7 +48,6 @@ const TIP_KINDS = {
         open ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary"
       }`,
     bubble: "absolute left-1/2 -translate-x-1/2 top-full mt-1.5 z-50 w-60 max-w-[80vw] rounded-lg border border-border bg-card px-3 py-2 text-sm font-normal leading-relaxed text-foreground shadow-lg whitespace-normal text-left normal-case tracking-normal",
-    dismissOnTouch: true,
     preventDefault: false,
     stopBubbleClick: false,
   },
@@ -62,7 +61,7 @@ export function InfoTip(props: Props) {
   const ref = useRef<HTMLSpanElement>(null);
   const bubbleId = useId();
   const close = useCallback(() => setOpen(false), []);
-  useDismissable(ref, open, close, { touch: kind.dismissOnTouch, escape: true });
+  useDismissable(ref, open, close, { escape: true });
 
   if (props.text === undefined && !term) return null;
   const ariaLabel = term ? `${term.term} 설명` : (props.label ?? "도움말");

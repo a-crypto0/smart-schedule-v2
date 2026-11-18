@@ -11,7 +11,7 @@ export function FontSizeMenu() {
   const rootRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => setOpen(false), []);
-  useDismissable(rootRef, open, close, { touch: true, escape: true });
+  useDismissable(rootRef, open, close, { escape: true });
 
   return (
     <div ref={rootRef} className="relative">

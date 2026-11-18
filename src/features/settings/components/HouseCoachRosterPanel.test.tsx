@@ -71,7 +71,8 @@ describe("HouseCoachRosterPanel 칸 지정 휴게 0분", () => {
   });
 });
 
-// 칸 메뉴는 바깥 mousedown으로 닫힌다. 바깥 터치·Esc는 듣지 않는다(A6-072 묶기 전 동작 고정).
+// 칸 메뉴는 바깥 mousedown·바깥 터치로 닫힌다(iPhone 바깥 탭 — 사용자 결정 2026-11-18, 예전에는 터치를 듣지 않았다).
+// Esc는 듣지 않는다(A6-072 묶기 전 동작 그대로).
 describe("HouseCoachRosterPanel 칸 메뉴 닫기", () => {
   function openCellMenu() {
     render(<HouseCoachRosterPanel />);
@@ -89,9 +90,24 @@ describe("HouseCoachRosterPanel 칸 메뉴 닫기", () => {
     expect(menuOpen()).toBe(false);
   });
 
-  it("바깥 touchstart·Esc로는 닫히지 않는다", () => {
+  it("바깥 touchstart(iPhone 탭)로 닫힌다", () => {
     openCellMenu();
     fireEvent.touchStart(document.body);
+    expect(menuOpen()).toBe(false);
+  });
+
+  it("메뉴 안 touchstart로는 닫히지 않고, 근무 코드를 탭하면 그대로 저장한다", async () => {
+    openCellMenu();
+    const preset = screen.getByRole("button", { name: /^D0/ });
+    fireEvent.touchStart(preset);
+    expect(menuOpen()).toBe(true);
+    fireEvent.mouseDown(preset);
+    fireEvent.click(preset);
+    await waitFor(() => expect(services.saveHouseCoachShiftsBatch).toHaveBeenCalledTimes(1));
+  });
+
+  it("문서 Esc로는 닫히지 않는다", () => {
+    openCellMenu();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(menuOpen()).toBe(true);
   });

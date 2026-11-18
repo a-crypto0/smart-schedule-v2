@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // src/components/ui/InfoTip.test.tsx
-// "?" 도움말 두 계열(용어집 항목·자유 문구)의 동작을 고정한다. 둘은 한 컴포넌트지만
-// 닫는 방법과 모양이 다르다 — 자유 문구는 바깥 터치로도 닫히고, 용어집은 바깥 클릭(mousedown)·Esc만 본다.
-// 묶기 전 HelpTip·InfoTip 각각의 동작을 그대로 옮긴 것이다(A6-072).
+// "?" 도움말 두 계열(용어집 항목·자유 문구)의 동작을 고정한다. 둘은 한 컴포넌트지만 모양과 클릭 처리가 다르다
+// (묶기 전 HelpTip·InfoTip 각각의 동작을 그대로 옮긴 것이다 — A6-072). 닫는 방법은 같다 — 바깥 클릭·바깥 터치·Esc.
+// 예전에는 용어집이 바깥 터치를 듣지 않아 iPhone에서 바깥을 눌러도 닫히지 않았다(사용자 결정 2026-11-18).
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -39,12 +39,13 @@ describe("InfoTip — 자유 문구(text)", () => {
     expect(onParentClick).not.toHaveBeenCalled();
   });
 
-  it("바깥 mousedown·바깥 touchstart·Esc로 닫히고 안쪽 mousedown으로는 닫히지 않는다", () => {
+  it("바깥 mousedown·바깥 touchstart·Esc로 닫히고 안쪽 mousedown·touchstart로는 닫히지 않는다", () => {
     const { button } = renderTextTip();
     const outside = screen.getByTestId("outside");
 
     fireEvent.click(button);
     fireEvent.mouseDown(button);
+    fireEvent.touchStart(screen.getByRole("tooltip"));
     expect(screen.queryByRole("tooltip")).not.toBeNull();
     fireEvent.mouseDown(outside);
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -87,13 +88,18 @@ describe("InfoTip — 용어집(termKey)", () => {
     expect(onParentClick).not.toHaveBeenCalled();
   });
 
-  it("바깥 mousedown·Esc로 닫히지만 바깥 touchstart로는 닫히지 않는다", () => {
+  it("바깥 mousedown·바깥 touchstart(iPhone 탭)·Esc로 닫히고, 안쪽 touchstart로는 닫히지 않는다", () => {
     const { button } = renderTermTip();
     const outside = screen.getByTestId("outside");
 
     fireEvent.click(button);
-    fireEvent.touchStart(outside);
+    fireEvent.touchStart(screen.getByRole("tooltip"));
+    fireEvent.touchStart(button);
     expect(screen.queryByRole("tooltip")).not.toBeNull();
+    fireEvent.touchStart(outside);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    fireEvent.click(button);
     fireEvent.mouseDown(outside);
     expect(screen.queryByRole("tooltip")).toBeNull();
 

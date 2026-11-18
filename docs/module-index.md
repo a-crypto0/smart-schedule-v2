@@ -78,7 +78,7 @@
 | `feature-clients` | `features/settings/components/ClientList.tsx` + `client/`(표시·편집·한도 편집·담당자 선택 `AssignedStaffPicker`) + `useClientCsvImport`. 편집 폼 상태는 `client/useClientEditorForm.ts` 하나이고, 문서 → 입력 초기값·저장 규칙(빈 칸 = 삭제)은 `domain/client/clientEditorForm.ts`(`clientEditorFieldsFromClient`·`buildClientEditorUpdate`) | 분해 완료 |
 | `feature-accounts` | `features/settings/components/AccountList.tsx` + `account/useAccountManagement.ts` + 행·편집 모달 | 분해 완료 |
 | `feature-payroll` `feature-coach-roster` | `features/settings/components/*` — 관리 화면 공용 조각은 이 슬라이스 안에 둔다: 'CSV 일괄 등록' 블록 `CsvImportSection.tsx`(계정·대상자·패턴), 달 이동 `MonthNav.tsx`(급여·자부담·주거코치 근무표), 명세서 머리줄·실패 띠 `ReportStatus.tsx`(`MonthlyReportHeader`), 이름 검색 칸 `SearchField.tsx`(계정·대상자 목록·담당자 선택기·계정 수정 창) | 운영 |
-| `ui-primitives` | `components/ui/*` (Button, Modal, Input …) — 두 슬라이스 이상이 쓰는 UI 한 벌: "?" 도움말 `InfoTip`(용어집 항목·자유 문구 — 예전 HelpTip), 바깥 누름·Esc 닫기 `useDismissable.ts`(복사본마다 듣던 이벤트는 옵션), 드로어 배경 `PanelBackdrop`, 칩 입력 `ChipListInput`. 값은 props로만 받는다. 문자열 내려받기는 `utils/downloadTextFile.ts`, 요일 라벨은 `constants`의 `WEEKDAY_LABELS` | 유지 (도메인 무관) |
+| `ui-primitives` | `components/ui/*` (Button, Modal, Input …) — 두 슬라이스 이상이 쓰는 UI 한 벌: "?" 도움말 `InfoTip`(용어집 항목·자유 문구 — 예전 HelpTip), 바깥 누름(마우스·터치 — iPhone 바깥 탭, 2026-11-18)·Esc 닫기 `useDismissable.ts`(Esc만 옵션), 드로어 배경 `PanelBackdrop`, 칩 입력 `ChipListInput`. 값은 props로만 받는다. 문자열 내려받기는 `utils/downloadTextFile.ts`, 요일 라벨은 `constants`의 `WEEKDAY_LABELS` | 유지 (도메인 무관) |
 | `view-helpers` | `features/calendar/components/helpers/*`, `features/settings/components/*View.ts` | 이주 완료 |
 
 > **번들 최적화(Phase 4):** `/calendar`(무거운 패널 5종)·`/settings`(탭 패널 11종)를 `next/dynamic`로 지연 로드 → 첫 로드 JS `/settings` 328→253kB, `/calendar` 320→309kB. 활성 화면만 로드.
