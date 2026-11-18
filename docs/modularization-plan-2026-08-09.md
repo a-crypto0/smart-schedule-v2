@@ -10,7 +10,7 @@
 | 1단계 — P0 버그 수정 | ✅ 완료 | 커밋 6건. staff 저장 차단·가산 계산 3건·배치 상한 2건·시나리오 권한·화면 5건 |
 | 2단계 — 안전망 | ✅ 완료 | CI 신설, 테스트 설정 분리, 훅 테스트 환경, 경계 규칙 6종 → 2026-11 2-8에서 레이어 허용표·domain 층·슬라이스 방향·패키지 정책으로 넓힘(구조 테스트 `it` 15개 + 문서 경로 2개) |
 | 3단계 — 저위험 모듈 분해 | 🔶 부분 이행 | 커밋 4건. timeMath 추출, csv-parser 743줄 → 6모듈, auditLog 775줄 분리·봉투 공통화, 잔여 중복 정리. 남은 것은 아래 "3·4단계 남은 항목" |
-| 4단계 — 핵심 계산·화면 분해 | 🔶 부분 이행(완료 조건 미충족) | 커밋 5건. 현황 규칙·대상자 한도 규칙 domain화(+테스트 29), schedules 트랜잭션 조각화, UnifiedCalendar 997→641(이후 624). 완료 조건 `UnifiedCalendar` ≤ 450줄·POST ≤ 200줄은 아직이다 |
+| 4단계 — 핵심 계산·화면 분해 | 🔶 부분 이행(완료 조건 미충족) | 커밋 5건. 현황 규칙·대상자 한도 규칙 domain화(+테스트 29), schedules 트랜잭션 조각화, UnifiedCalendar 997→641(이후 624). 완료 조건 중 POST ≤ 200줄은 2026-11 3-3에서 채웠고(82줄) `UnifiedCalendar` ≤ 450줄은 아직이다 |
 | 5단계 — 문서 단일 원천 | ✅ 완료 | CLAUDE.md 441→현재기준만(+changelog 분리), module-index 실측 갱신, 구동흐름도 재작성, 모듈 명세 3건. 완료 조건의 문서 경로 자동 검사는 2026-11 2-8에서 `src/architecture/document-paths.test.ts`로 생겼다 |
 
 **3·4단계 남은 항목**(종합 분석 B1 §6.1, 2026-11 재측정). 이어서 할 순서는 `docs/종합분석-2026-10-28/B1-모듈화.md` §8 2·3단계다.
@@ -21,7 +21,7 @@
 | services의 날짜 헬퍼(`previousDate`·`nextDate`) 복제 | 미이행 | B1 2-A(A4-019) |
 | `@types/react` ^18 vs react ^19 | 미이행 | — |
 | `UnifiedCalendar.tsx` ≤ 450줄(현재 624, 래칫 625) | 미이행 | B1 3-D(A5-051) |
-| `schedules.ts` POST ≤ 200줄(현재 약 323) | 미이행 | B1 3-A·3-B |
+| `schedules.ts` POST ≤ 200줄 | ✅ 완료(2026-11 3-3 — 파일 410 → 176줄, POST 82줄. 읽기·조립·쓰기는 `server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly}.ts`) | B1 3-A·3-B |
 | `useScheduleEditor`(ScheduleModal 분해)·`useClientEditorForm`·`buildClientUpdate` | 미이행 | B1 3-C·2-E |
 | `useHouseCoachRoster`·`RosterGrid`(HouseCoachRosterPanel 분해)·`auditActions` | 미이행 | B1 3-E |
 

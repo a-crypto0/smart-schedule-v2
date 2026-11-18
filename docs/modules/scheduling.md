@@ -1,7 +1,7 @@
 # 일정 도메인 명세
 
-- 버전: 1.5.0
-- 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/{scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps}.ts`, `src/services/schedule.service.ts`
+- 버전: 1.6.0
+- 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly,scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps}.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
 서버가 입력 시간·overnight 불변식, 대상자/지원인력 배정, 동일 인력·대상자 겹침, 서비스별 일일 한도,
@@ -33,6 +33,10 @@
 | `monthlyAttribution.ts` / `monthlyUsage.ts` | 자정·월 경계 귀속 |
 | `calendarFilter.ts` | 달력 화면 필터 3축 술어 — 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같이 쓴다(시나리오 복제는 대상자 축만) |
 
+라우트(`server/routes/schedules.ts`)는 단계를 **조립만** 한다(1.6.0, 3-3 / B1 3-B) — 입구 → 읽기(저장 `scheduleSaveReads.ts`의
+`readScheduleSaveContext`, 삭제 `scheduleDeleteReads.ts`의 `readScheduleDeleteContext` — 종전 읽기 순서 그대로) → 판정(`checkScheduleWriteBatch`, 저장만)
+→ 가산 재배분(`scheduleWriteAssembly.ts`의 `allocateSavedTypeABonus`, 삭제는 `reallocateTypeASiblings`) → 캐시 계획 → 커밋 전 쓰기 수 검사(식은 POST·DELETE
+핸들러에 따로 — A3-022) → 쓰기(`stageScheduleSaves`·`stageScheduleDeletes` — 감사 로그 포함, `applySiblingBonusUpdates`, 락 해제, 캐시 무효화).
 `server/schedules/scheduleTransaction.ts`는 트랜잭션 조각을 담는다. Firestore는 **모든 읽기가
 모든 쓰기보다 앞서야** 하므로 함수 이름이 호출 순서를 드러낸다(`read*`/`acquire*` vs `apply*`).
 락 id(`collectScheduleLockIds`)도 락을 잡는 함수 옆에 있다. 입구 검사(배치 크기·기간·쓰기 상한)는
@@ -50,5 +54,6 @@
 `bulkSchedulePlan.writeCheck.test.ts`(2인 짝 일괄 수정·담당 판정·보낼 항목이 서버 배치 판정을 통과)·`features/calendar/components/BulkSchedulePanel.test.tsx`,
 `features/calendar/modals/ScheduleModal.saveFlow.test.tsx`·`features/calendar/components/useCalendarDrag.saveFlow.test.tsx`(옮기기 전에 고정한 화면 저장 흐름),
 `server/routes/schedules.saveRules.test.ts`(실제 라우트 — 판정 표·무작위 요청 지문),
+`server/routes/schedules.mutationTrace.test.ts`(나누기 전에 고정한 읽기 순서·조회 조건·커밋 전 쓰기 수와 삭제 결과 지문 — 가짜 DB `server/schedules/scheduleRouteFakeDb.ts`),
 `server/schedules/{scheduleRequestGuards,scheduleTransaction,scheduleMutationGolden,scheduleCacheBumps}.test.ts`,
 `monthlyAttribution.test.ts`, `workerMonthStats.test.ts`, `tests/integration/schedules.route.test.ts`.

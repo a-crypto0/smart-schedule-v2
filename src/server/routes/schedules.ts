@@ -1,70 +1,43 @@
+// src/server/routes/schedules.ts
+// /api/schedules — 근무 저장(POST)·삭제(DELETE). 한 요청 = 한 트랜잭션이고, 라우트는 단계를 **조립만** 한다(3-3 / B1 3-B, A3-040):
+//   입구(인증·본문·배치 검사·레이트리밋) → 읽기(`scheduleSaveReads`·`scheduleDeleteReads`) → 항목 판정(`checkScheduleWriteBatch`,
+//   저장만) → 가산 재배분(`reallocateTypeASiblings`) → 캐시 무효화 계획(`planScheduleCacheBumps`) → 커밋 전 쓰기 수 검사 → 쓰기.
+// ⚠️ 이 저장소에서 가장 복잡한 경로다 — 손대기 전에 `docs/구동흐름도.md` §1. 모든 읽기는 쓰기보다 앞선다. 캐시 무효화·달력 신호는
+// 원본 쓰기와 같은 트랜잭션에서 올리고, 수정 전 문서와 가산이 바뀐 형제의 대상자·근무자·달까지 넣는다.
+// 커밋 전 쓰기 수 식은 POST·DELETE가 달라 각 핸들러에 따로 둔다(A3-022) — 합치지 않는다.
+// 지문: `schedules.saveRules.test.ts`(저장 판정·결과) · `schedules.mutationTrace.test.ts`(읽기 순서·쓰기 수·삭제 결과).
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
-import { type DocumentReference, type Transaction } from "@/server/firebase/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
-import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
 import {
   planScheduleCacheBumps,
   queueScheduleCacheBumps,
   scheduleCacheBumpWrites,
 } from "@/server/schedules/scheduleCacheBumps";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
-import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
-import {
-  collectTypeAGroupKeys,
-  collectTypeAWorkerIds,
-  reallocateTypeASiblings,
-  typeASiblingDates,
-  TYPE_A_SIBLING_DATE_PADDING,
-} from "@/domain/schedule/typeABonusAllocation";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { reallocateTypeASiblings } from "@/domain/schedule/typeABonusAllocation";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
-import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import { applySiblingBonusUpdates, releaseMutationLocks } from "@/server/schedules/scheduleTransaction";
+import { readScheduleSaveContext } from "@/server/schedules/scheduleSaveReads";
+import { readScheduleDeleteContext } from "@/server/schedules/scheduleDeleteReads";
 import {
-  acquireMutationLocks,
-  applySiblingBonusUpdates,
-  collectScheduleLockIds,
-  mapScheduleDoc,
-  readCoachShiftSlots,
-  readHolidaySet,
-  readScopedSchedules,
-  releaseMutationLocks,
-} from "@/server/schedules/scheduleTransaction";
-import { isTypeABonusService } from "@/domain/service/serviceRegistry";
+  allocateSavedTypeABonus,
+  buildPendingScheduleWrite,
+  stageScheduleDeletes,
+  stageScheduleSaves,
+  type PendingScheduleWrite,
+} from "@/server/schedules/scheduleWriteAssembly";
 import {
   assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
   assertScheduleTransactionWrites,
 } from "@/server/schedules/scheduleRequestGuards";
-import { scheduleAttributedYears } from "@/domain/schedule/careCoachLimit";
 import { checkScheduleWriteBatch } from "@/domain/schedule/scheduleWriteCheck";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
-import type { Client, Schedule, ScheduleWriteInput } from "@/types";
+import type { ScheduleWriteInput } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { getScheduleMutationErrorStatus, normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
 import { assertUniqueIds, parseIdArray } from "@/server/http/requestParams";
-
-// 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
-type ScheduleInput = ScheduleWriteInput;
-
-async function readReferencedDocs(
-  transaction: Transaction,
-  items: ScheduleInput[],
-  existingById: Map<string, Schedule>,
-) {
-  const db = getAdminDb();
-  const clientIds = new Set(items.map((item) => item.clientId));
-  const workerIds = new Set(items.map((item) => item.workerId));
-  existingById.forEach((item) => clientIds.add(item.clientId));
-  const clientRefs = [...clientIds].map((id) => db.collection("clients").doc(id));
-  const workerRefs = [...workerIds].map((id) => db.collection("users").doc(id));
-  const clientSnaps = clientRefs.length ? await transaction.getAll(...clientRefs) : [];
-  const workerSnaps = workerRefs.length ? await transaction.getAll(...workerRefs) : [];
-  return {
-    clients: new Map(clientSnaps.map((snap) => [snap.id, { id: snap.id, ...snap.data() } as Client])),
-    workers: new Map(workerSnaps.map((snap) => [snap.id, snap.data()])),
-  };
-}
 
 export async function POST(request: NextRequest) {
   try {
@@ -72,7 +45,8 @@ export async function POST(request: NextRequest) {
     const body = await readJsonBody(request);
     const values = Array.isArray(body.items) ? body.items : [];
     assertScheduleBatchSize(values.length);
-    const items: ScheduleInput[] = values.map((value: unknown) => validateScheduleInput(value));
+    // 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
+    const items: ScheduleWriteInput[] = values.map((value: unknown) => validateScheduleInput(value));
     assertScheduleBatchDateSpan(items);
     // 같은 근무를 한 요청에서 두 번 고치면 마지막 항목이 말없이 이기고 수정 감사가 2건 남는다 — 삭제와 같은 코드로 거부한다(A3-042).
     const updateIds = items.flatMap((item) => item.id ? [item.id] : []);
@@ -85,174 +59,34 @@ export async function POST(request: NextRequest) {
     // 응답의 `affectedMonths` — 커밋된 시도가 올린 조직 월 게이트의 달. 콜백 밖 변수를 고치면 재시도한
     // 앞선 시도의 날짜가 남으므로 트랜잭션의 반환값으로 받는다(A3-022).
     const affectedMonths = await db.runTransaction(async (transaction) => {
-      const updateRefs = items
-        .filter((item): item is ScheduleInput & { id: string } => Boolean(item.id))
-        .map((item) => db.collection("schedules").doc(item.id));
-      const updateSnaps = updateRefs.length ? await transaction.getAll(...updateRefs) : [];
-      const existingById = new Map(updateSnaps.map((snap) => [snap.id, mapScheduleDoc(snap)]));
-      if (updateSnaps.some((snap) => !snap.exists)) throw new Error("schedule-not-found");
-      assertScheduleBatchDateSpan([...items, ...existingById.values()]);
-
-      const { clients, workers } = await readReferencedDocs(transaction, items, existingById);
-      // 수정으로 날짜가 바뀌면 기존 날짜도 잠가야 하므로 저장할 항목과 기존 문서를 함께 넣는다.
-      const lockRefs = await acquireMutationLocks(
-        transaction, db, collectScheduleLockIds([...items, ...existingById.values()]),
-      );
-
-      // ±2일. ±1은 겹침 검사에는 충분하지만 가산 캡 그룹에는 모자란다:
-      // 자정 분할(splitBonusAtMidnight) 근무는 시작일과 익일 두 그룹에 걸치므로,
-      // D±1에서 시작한 형제가 만드는 그룹(D−1 … D+2)까지 구성원이 빠짐없이 읽혀야
-      // 재배분이 불완전한 집합으로 계산되지 않는다.
-      const minDate = [...items, ...existingById.values()]
-        .map((item) => shiftDate(item.date, -TYPE_A_SIBLING_DATE_PADDING))
-        .sort()[0];
-      const maxDate = [...items, ...existingById.values()]
-        .map((item) => shiftDate(item.date, TYPE_A_SIBLING_DATE_PADDING))
-        .sort()
-        .at(-1)!;
-      // 충돌검사·한도·가산 재배분은 모두 "같은 근무자" 또는 "같은 대상자" 안에서만 성립한다.
-      // 조직 전체 기간을 읽던 것을 이번 변경에 관련된 근무자·대상자 축으로 좁힌다
-      // (검증 결과는 동일하고 읽기량만 줄어든다 — 대형 배치에서 수천 건 → 수십 건).
-      const scopeSources = [...items, ...existingById.values()];
-      const scopeWorkerIds = [...new Set(
-        scopeSources.map((item) => item.workerId).filter((id): id is string => !!id && !isVacantWorkerId(id)),
-      )];
-      const scopeClientIds = [...new Set(scopeSources.map((item) => item.clientId).filter(Boolean))];
-
-      const scopedSchedules = await readScopedSchedules(transaction, db, {
-        workerIds: scopeWorkerIds, clientIds: scopeClientIds, minDate, maxDate,
-      });
-
-      // 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(workerId == coachId)의
-      // 주거코치 근무와 시간이 겹치는지 교차 검사한다.
-      const coachShiftSlots = await readCoachShiftSlots(transaction, db, scopeWorkerIds, minDate, maxDate);
-
-      // 활동지원·자부담 가산 재배분 대상 그룹(같은 근무자·같은 시작일).
-      // 수정으로 근무자/날짜/서비스가 바뀌는 경우 기존 문서 쪽 그룹도 재배분해야 한다.
-      // splitBonusAtMidnight 자정 넘김 근무는 익일 그룹까지 대상에 포함한다.
-      const typeAGroupKeys = collectTypeAGroupKeys([
-        ...items.map((item) => ({
-          workerId: item.workerId,
-          date: item.date,
-          service: item.service,
-          isOvernightEnd: item.isOvernightEnd,
-          splitBonusAtMidnight: clients.get(item.clientId)?.splitBonusAtMidnight === true,
-        })),
-        ...existingById.values(),
-      ]);
-
-      // 재배분 대상이 되는 형제는 전부 [minDate, maxDate] 안에서 시작하고, 자정을 넘기면
-      // 그 다음날까지 걸친다. 따라서 공휴일은 이 구간 전체 + 하루를 읽어야 한다.
-      // (이전에는 그룹 날짜와 D+1만 읽어, D−1에서 시작한 자정 분할 형제의 공휴일 여부를
-      //  모른 채 재계산해 저장된 가산을 깎아 쓰는 버그가 있었다. DELETE 경로는 D−1까지
-      //  읽고 있어 두 경로가 비대칭이었다.)
-      const dates = new Set(items.flatMap((item) => occupiedDates(item)));
-      for (let date = minDate; date <= maxDate; date = shiftDate(date, 1)) {
-        dates.add(date);
-        dates.add(shiftDate(date, 1));
-      }
-      const holidaySet = await readHolidaySet(transaction, db, dates);
-      const annualKeys = new Set(items
-        .filter((item) => item.service === "돌봄코치")
-        .flatMap((item) => scheduleAttributedYears(item).map((year) => `${year}:${item.clientId}`)));
-      const annualSchedules = new Map<string, Schedule[]>();
-      for (const key of annualKeys) {
-        const [year, clientId] = key.split(":");
-        const snap = await transaction.get(
-          db.collection("schedules")
-            .where("clientId", "==", clientId)
-            .where("service", "==", "돌봄코치")
-            // 전년도 12/31 야간 근무의 1/1 이후 구간도 해당 연도 한도에 포함한다.
-            .where("date", ">=", `${Number(year) - 1}-12-31`)
-            .where("date", "<=", `${year}-12-31`),
-        );
-        annualSchedules.set(key, snap.docs.map(mapScheduleDoc));
-      }
-      // 이 요청이 고치는 근무는 요청 순서와 상관없이 처음부터 뺀다. 같은 요청에서 앞서 통과한 돌봄코치 근무는
-      // 판정 함수(checkScheduleWriteBatch)가 그 해 풀에 더한다.
-      const annualPlannedSchedules = new Map(
-        [...annualSchedules].map(([key, schedules]) => [
-          key,
-          schedules.filter((schedule) => !mutatingIds.has(schedule.id)),
-        ]),
-      );
-
-      // 문서 쓰기는 가산 재배분 이후로 미룬다 (트랜잭션 읽기 → 쓰기 순서 유지 겸
-      // 같은 문서를 두 번 쓰지 않기 위함).
-      const pendingWrites: Array<{
-        ref: DocumentReference;
-        data: Omit<Schedule, "id">;
-        action: "schedule.create" | "schedule.update";
-      }> = [];
+      const reads = await readScheduleSaveContext(transaction, db, items, mutatingIds);
+      const { existingById, workers } = reads;
 
       // 항목 판정(대상자·인력·담당·겹침·2인 지원·일일 한도·돌봄코치 연간 한도)은 domain 정본 하나 — 항목을 **순서대로**
       // 판정하고 통과한 항목을 다음 항목의 풀에 넣는다. 첫 실패의 오류 코드를 그대로 던진다(scheduleWriteCheck).
+      // 문서 쓰기는 가산 재배분 이후로 미룬다(트랜잭션 읽기 → 쓰기 순서 유지 겸 같은 문서를 두 번 쓰지 않기 위함).
+      const pendingWrites: PendingScheduleWrite[] = [];
       const checked = checkScheduleWriteBatch(items, {
         editor,
-        clients,
+        clients: reads.clients,
         workers,
         existingById,
-        schedules: [...scopedSchedules.values()],
-        coachShiftSlots,
-        holidaySet,
-        careCoachAnnualPool: (year, clientId) => annualPlannedSchedules.get(`${year}:${clientId}`) ?? [],
-      }, (item, { client, work: result, hasWarning }) => {
+        schedules: reads.scopedSchedules,
+        coachShiftSlots: reads.coachShiftSlots,
+        holidaySet: reads.holidaySet,
+        careCoachAnnualPool: reads.careCoachAnnualPool,
+      }, (item, pass) => {
         const existing = item.id ? existingById.get(item.id) : undefined;
-        const isVacant = isVacantWorkerId(item.workerId);
-        const splitBonusAtMidnight = client.splitBonusAtMidnight === true;
-        const ref: DocumentReference = item.id
-          ? db.collection("schedules").doc(item.id)
-          : db.collection("schedules").doc();
-        const data: Omit<Schedule, "id"> = {
-          date: item.date,
-          clientId: item.clientId,
-          clientName: client.name,
-          service: item.service,
-          workerId: item.workerId,
-          workerName: isVacant ? VACANT_WORKER_NAME : workers.get(item.workerId)!.name,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          hours: result.effectiveHours,
-          ...(result.bonusHours > 0 && { bonusHours: result.bonusHours }),
-          ...(item.isOvernightEnd && { isOvernightEnd: true }),
-          // 대상자 설정을 문서에 denormalize — 형제 재배분·명세서·삭제 복원이 클라이언트
-          // 문서 없이도 자정 분할 여부를 알 수 있게 한다(clientName/bonusHours와 동일 패턴).
-          ...(splitBonusAtMidnight && { splitBonusAtMidnight: true }),
-          ...(hasWarning && { hasWarning: true }),
-          ...(item.pairSupport && { pairSupport: true }),
-          note: item.note,
-          createdBy: existing?.createdBy ?? editor.uid,
-          updatedBy: editor.uid,
-          createdAt: existing?.createdAt ?? now,
-          updatedAt: now,
-        };
-        pendingWrites.push({ ref, data, action: existing ? "schedule.update" : "schedule.create" });
-        return { id: ref.id, ...data };
+        const pending = buildPendingScheduleWrite(db, item, pass, { existing, workers, editorUid: editor.uid, now });
+        pendingWrites.push(pending);
+        return { id: pending.ref.id, ...pending.data };
       });
       if (!checked.ok) throw new Error(checked.code);
-      const plannedSchedules = checked.planned;
 
-      // 활동지원·자부담 가산 일 4h 캡을 같은 근무자·같은 날짜 단위로 공유 재배분한다.
-      // 활동지원이 우선 인정되므로, 예를 들어 자부담이 먼저 저장돼 있어도 같은 근무자의
-      // 활동지원을 추가하면 기존 자부담 문서의 bonusHours가 잔여 한도로 줄어든다(형제 갱신).
-      let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
-      if (typeAGroupKeys.size > 0) {
-        // 삭제 경로와 같은 함수: 계산 입력은 읽어온 풀 전체, 기록 대상은 관여 그룹의 구성원.
-        // 저장 항목은 형제 갱신에서 빼고 배분값을 아래에서 직접 문서에 싣는다.
-        const pendingIds = new Set(pendingWrites.map((pending) => pending.ref.id));
-        const { allocation, siblingUpdates } = reallocateTypeASiblings(
-          plannedSchedules, typeAGroupKeys, holidaySet, pendingIds,
-        );
-        for (const pending of pendingWrites) {
-          if (!isTypeABonusService(pending.data.service)) continue;
-          // 공백은 그룹 배분에서 제외되므로 calcWork가 산출한 자체 가산을 그대로 둔다.
-          if (isVacantWorkerId(pending.data.workerId)) continue;
-          const bonusHours = (allocation.get(pending.ref.id) ?? 0) / 60;
-          if (bonusHours > 0) pending.data.bonusHours = bonusHours;
-          else delete pending.data.bonusHours;
-        }
-        siblingBonusUpdates = siblingUpdates;
-      }
+      // 활동지원·자부담 가산 일 4h 캡 — 저장 항목은 배분값으로 바꾸고, 값이 바뀌는 저장된 형제를 받는다.
+      const siblingBonusUpdates = allocateSavedTypeABonus(
+        pendingWrites, checked.planned, reads.typeAGroupKeys, reads.holidaySet,
+      );
 
       // 캐시 무효화 축 — 저장할 근무, 수정 전 문서(근무자·대상자·날짜가 바뀌었을 수 있다),
       // 가산 재배분으로 bonusHours가 바뀐 형제까지 전부 포함해야 그 사람 달력이 낡지 않는다.
@@ -268,22 +102,13 @@ export async function POST(request: NextRequest) {
       // 상한을 넘으면 Firestore가 커밋 자체를 거부하므로 그 전에 사용자 오류로 돌려준다.
       // ⚠️ DELETE의 식과 합치지 않는다(A3-022) — 앞의 항(저장·형제·락)이 경로마다 다르다.
       assertScheduleTransactionWrites(
-        pendingWrites.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length
+        pendingWrites.length * 2 + siblingBonusUpdates.length * 2 + reads.lockRefs.length
         + scheduleCacheBumpWrites(cacheBumps.bumps),
       );
 
-      for (const pending of pendingWrites) {
-        transaction.set(pending.ref, pending.data);
-        transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
-          action: pending.action,
-          actor: editor,
-          schedule: { id: pending.ref.id, ...pending.data },
-          timestamp: now,
-        }));
-      }
+      stageScheduleSaves(transaction, db, pendingWrites, editor, now);
       applySiblingBonusUpdates(transaction, db, siblingBonusUpdates, editor, now);
-
-      releaseMutationLocks(transaction, lockRefs);
+      releaseMutationLocks(transaction, reads.lockRefs);
       // 조직 월 게이트는 대상자 맵과 함께 올린다 — 현황 이월 캐시가 바뀐 대상자만 다시 계산한다.
       queueScheduleCacheBumps(transaction, db, cacheBumps.bumps, now);
       return cacheBumps.months;
@@ -312,66 +137,18 @@ export async function DELETE(request: NextRequest) {
     await consumeMutationRateLimit(db, editor.uid, now);
 
     const affectedMonths = await db.runTransaction(async (transaction) => {
-      const refs = ids.map((id) => db.collection("schedules").doc(id));
-      const snaps = await transaction.getAll(...refs);
-      if (snaps.some((snap) => !snap.exists)) throw new Error("schedule-not-found");
-      const schedules = snaps.map(mapScheduleDoc);
-      assertScheduleBatchDateSpan(schedules);
+      const reads = await readScheduleDeleteContext(transaction, db, ids);
 
-      const clientIds = new Set(schedules.map((schedule) => schedule.clientId));
-      const clientSnaps = clientIds.size
-        ? await transaction.getAll(...[...clientIds].map((id) => db.collection("clients").doc(id)))
+      // 활동지원·자부담 삭제로 풀린 가산 일 4h 한도를 같은 근무자·같은 날짜의 남은 근무에 재배분한다
+      // (예: 활동지원 삭제로 자부담 가산이 잔여 한도만큼 되살아남). 저장 경로와 같은 함수 — 계산에는 읽어온 풀 전체를,
+      // 기록은 관여 그룹의 구성원만. 둘을 같은 집합으로 두면 형제의 익일 그룹에서 다른 구성원이 빠져 캡을 독차지한 값이 저장된다.
+      const siblingBonusUpdates = reads.typeA
+        ? reallocateTypeASiblings(reads.typeA.pool, reads.typeA.groupKeys, reads.typeA.holidaySet).siblingUpdates
         : [];
-      const clients = new Map(clientSnaps
-        .filter((snap) => snap.exists)
-        .map((snap) => [snap.id, { id: snap.id, ...snap.data() } as Client]));
-
-      const lockRefs = await acquireMutationLocks(transaction, db, collectScheduleLockIds(schedules));
-
-      // 활동지원·자부담 삭제 시 같은 근무자·같은 날짜의 남은 근무에 가산 일 4h 한도를
-      // 재배분한다 (예: 활동지원 삭제로 자부담 가산이 잔여 한도만큼 되살아남).
-      const deletedIds = new Set(ids);
-      // 삭제된 활동지원·자부담 근무가 풀어준 가산 캡 그룹(splitBonusAtMidnight 자정 넘김은 익일까지).
-      const typeAGroupKeys = collectTypeAGroupKeys(schedules);
-      let siblingBonusUpdates: Array<{ schedule: Schedule; bonusHours: number }> = [];
-      if (typeAGroupKeys.size > 0) {
-        // 시작일 ±2일까지 읽어 자정 분할 형제와 **그 형제가 속한 다음 그룹의 구성원**까지
-        // 포함한다. 저장 경로와 같은 상수를 쓴다 — 예전에는 여기만 ±1이라, 삭제 재배분이
-        // 불완전한 집합으로 계산한 부풀린 가산을 형제 문서에 그대로 저장했다.
-        const groupDates = typeASiblingDates(
-          schedules
-            .filter((schedule) => isTypeABonusService(schedule.service))
-            .map((schedule) => schedule.date),
-        );
-        // 가산 캡 그룹 키가 `근무자|날짜`라 형제는 반드시 이 근무자들 안에 있다 →
-        // 날짜 범위만으로 조직 전체를 읽지 않고 근무자 축으로 좁힌다(POST 경로와 같은 원칙).
-        const groupWorkerIds = collectTypeAWorkerIds(schedules);
-        const groupDocs = new Map<string, Schedule>();
-        for (const chunk of chunkForInQuery(groupWorkerIds)) {
-          const chunkSnap = await transaction.get(
-            db.collection("schedules")
-              .where("workerId", "in", chunk)
-              .where("date", ">=", groupDates[0])
-              .where("date", "<=", groupDates.at(-1)!),
-          );
-          chunkSnap.docs.forEach((doc) => groupDocs.set(doc.id, mapScheduleDoc(doc)));
-        }
-        // 자정 넘김 세그먼트가 그룹 마지막 날의 익일까지 걸칠 수 있으므로 +1일 공휴일도 읽는다.
-        const holidaySet = await readHolidaySet(
-          transaction, db, groupDates.flatMap((date) => [date, shiftDate(date, 1)]),
-        );
-        // 저장 경로와 같은 함수 — 계산에는 읽어온 풀 전체를, 기록은 관여 그룹의 구성원만. 둘을 같은 집합으로
-        // 두면 형제의 익일 그룹에서 다른 구성원이 빠져 캡을 독차지한 값이 저장된다.
-        siblingBonusUpdates = reallocateTypeASiblings(
-          [...groupDocs.values()].filter((schedule) => !deletedIds.has(schedule.id)),
-          typeAGroupKeys,
-          holidaySet,
-        ).siblingUpdates;
-      }
 
       // 삭제로 한도가 풀려 형제의 bonusHours가 복원되면 그 형제의 달·대상자도 무효화해야 한다.
       const cacheBumps = planScheduleCacheBumps([
-        ...schedules,
+        ...reads.schedules,
         ...siblingBonusUpdates.map(({ schedule }) => schedule),
       ]);
       // 쓰기 수 = 삭제·감사로그(건당 2) + 형제 갱신·감사로그(건당 2) + 락 삭제
@@ -379,26 +156,15 @@ export async function DELETE(request: NextRequest) {
       // POST에만 있던 상한 검사를 DELETE에도 맞춘다 — 게이트·신호가 관여한 근무자·대상자 수만큼
       // 늘어 150건 배치가 상한(MAX_SCHEDULE_TRANSACTION_WRITES)에 닿을 수 있다. POST의 식과 합치지 않는다(A3-022).
       assertScheduleTransactionWrites(
-        schedules.length * 2 + siblingBonusUpdates.length * 2 + lockRefs.length
+        reads.schedules.length * 2 + siblingBonusUpdates.length * 2 + reads.lockRefs.length
         + scheduleCacheBumpWrites(cacheBumps.bumps),
       );
 
-      schedules.forEach((schedule, index) => {
-        if (editor.role === "staff") {
-          const client = clients.get(schedule.clientId);
-          if (!client?.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
-        }
-        transaction.delete(refs[index]);
-        transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
-          action: "schedule.delete",
-          actor: editor,
-          schedule,
-          timestamp: now,
-        }));
-      });
+      // staff 담당 판정은 지우면서 한다 — 하나라도 담당 밖이면 트랜잭션 전체가 거부된다.
+      stageScheduleDeletes(transaction, db, reads, editor, now);
       // 삭제로 풀린 한도가 남은 형제에 복원되며 bonusHours가 바뀌면 감사 로그로 남긴다.
       applySiblingBonusUpdates(transaction, db, siblingBonusUpdates, editor, now);
-      releaseMutationLocks(transaction, lockRefs);
+      releaseMutationLocks(transaction, reads.lockRefs);
       queueScheduleCacheBumps(transaction, db, cacheBumps.bumps, now);
       return cacheBumps.months;
     });
