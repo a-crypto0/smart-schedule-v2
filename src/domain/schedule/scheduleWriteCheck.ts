@@ -4,8 +4,9 @@
 // 서버 저장(`/api/schedules` POST)이 첫 소비처다(3-2 · B1 3-A). 라우트에 인라인으로 있던 항목 판정을 그대로 옮겼다 —
 // 오류 코드와 순서가 같다(`server/routes/schedules.saveRules.test.ts`가 실제 라우트로 고정한다). 근무 창·끌기는
 // `scheduleSaveValidation.ts`(`validateScheduleSave`)로 같은 함수를 화면이 가진 데이터로 돌린다 — 화면이 판정을 따로 쓰면
-// 결과와 문구가 서버와 갈라진다(A5-052). 일괄 경로(지난달 복사·CSV·패턴)는 겹침·일일 한도를 같은 부품
-// (`checkWorkerOverlap`·`checkClientOverlap`·`findDailyLimitExcess`)으로 본다.
+// 결과와 문구가 서버와 갈라진다(A5-052). 일괄 작성·수정(`bulkSchedulePlan.ts`)도 근무마다 이 함수를 그대로 부른다.
+// 지난달 복사·CSV·패턴·바우처 채우기·자동 생성은 겹침·일일 한도·연간 한도를 같은 부품
+// (`checkWorkerOverlap`·`checkClientOverlap`·`findDailyLimitExcess`·`findCareCoachAnnualOverflow`)으로 본다.
 //
 // 판정 순서(앞의 것이 먼저 걸린다):
 //  1. 대상자 — 활성이어야 한다(문서가 없어도) → `inactive-client`

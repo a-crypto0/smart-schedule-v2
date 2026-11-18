@@ -2,8 +2,8 @@
 // 일일 한도 — 어떤 근무끼리 하루 한도를 함께 세는가(방문형은 근무자, 기관형은 대상자)와 넘는지 판정(`findDailyLimitExcess`).
 //
 // 한도 시간과 하드 여부는 서비스 능력표(`domain/service/serviceRegistry`의 `getDailyLimitHours`·`isDailyLimitHard` —
-// 시니어만 저장을 막고 나머지는 경고)가 정한다. 서버 저장 판정(`checkScheduleWrite` — 근무 창·끌기도 같은 함수)·지난달 복사·CSV·
-// 일괄 작성·패턴·바우처 채우기·자동 생성이 `findDailyLimitExcess` 하나로 넘는지 보고, 일괄 경로의 소프트 한도 경고
+// 시니어만 저장을 막고 나머지는 경고)가 정한다. 서버 저장 판정(`checkScheduleWrite` — 근무 창·끌기·일괄 작성·수정도 같은 함수)·
+// 지난달 복사·CSV·패턴·바우처 채우기·자동 생성이 `findDailyLimitExcess` 하나로 넘는지 보고, 일괄 경로의 소프트 한도 경고
 // (`dailyLimitWarning.ts`)도 같은 함수 위에 있다. 예전에는 하드 한도 사전 검사가 곳곳에 복제돼 공백 예외·합산 축이 갈렸다(A5-003·A5-053).
 // `workCalculation.ts`에 있던 것을 나눴다(B1-004).
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";

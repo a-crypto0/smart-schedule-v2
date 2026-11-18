@@ -5,7 +5,7 @@ import {
   hasBulkEditChanges,
   type BulkScheduleTemplate,
 } from "@/domain/schedule/bulkSchedulePlan";
-import type { Schedule } from "@/types";
+import type { Client, Schedule, Worker } from "@/types";
 
 const template = (over: Partial<BulkScheduleTemplate> = {}): BulkScheduleTemplate => ({
   clientId: "client-1",
@@ -41,6 +41,19 @@ const schedule = (over: Partial<Schedule>): Schedule => ({
 
 const holidaySet = new Set<string>();
 
+// 판정에 쓰는 화면 데이터 — 서버처럼 대상자·인력 문서를 본다. 기본은 담당이 모두 맞는 관리자다.
+const clientDoc = (over: Partial<Client>): Client => ({
+  id: "client-1", name: "대상자", assignedStaffIds: ["worker-1", "worker-2"], isActive: true, createdAt: "", ...over,
+});
+const workerDoc = (id: string, name: string, over: Partial<Worker> = {}): Worker => ({
+  id, name, role: "worker", roles: ["worker"], isActive: true, createdAt: "", ...over,
+});
+const writeContext = {
+  editor: { uid: "admin-1", role: "admin" as const },
+  clients: [clientDoc({}), clientDoc({ id: "client-2", name: "다른 대상자" })],
+  workers: [workerDoc("worker-1", "지원인력"), workerDoc("worker-2", "다른 인력")],
+};
+
 describe("buildBulkCreatePlan", () => {
   it("creates one schedule per selected date", () => {
     const plan = buildBulkCreatePlan({
@@ -48,6 +61,7 @@ describe("buildBulkCreatePlan", () => {
       template: template(),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     // 날짜 순으로 정렬해 내보낸다 — 저장 순서가 화면 순서와 같아야 결과를 읽을 수 있다.
@@ -61,6 +75,7 @@ describe("buildBulkCreatePlan", () => {
       template: template({ note: "메모" }),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     // hours·clientName 등은 서버가 다시 계산·비정규화한다.
@@ -81,6 +96,7 @@ describe("buildBulkCreatePlan", () => {
       template: template({ startTime: "22:00", endTime: "06:00", isOvernightEnd: true }),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items[0].isOvernightEnd).toBe(true);
@@ -93,6 +109,7 @@ describe("buildBulkCreatePlan", () => {
       template: template(),
       existingSchedules: [schedule({ id: "blocking", date: "2026-06-02", startTime: "10:00", endTime: "11:00" })],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items.map((item) => item.date)).toEqual(["2026-06-01", "2026-06-03"]);
@@ -106,6 +123,7 @@ describe("buildBulkCreatePlan", () => {
       template: template(),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toHaveLength(1);
@@ -120,6 +138,7 @@ describe("buildBulkCreatePlan", () => {
         schedule({ id: "senior-am", date: "2026-06-01", service: "시니어", startTime: "09:00", endTime: "11:00", hours: 2 }),
       ],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.skipped).toEqual([{ date: "2026-06-01", reason: "dailyLimit" }]);
@@ -134,6 +153,7 @@ describe("buildBulkCreatePlan", () => {
         schedule({ id: "morning", date: "2026-06-01", startTime: "00:00", endTime: "08:00", hours: 8 }),
       ],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toHaveLength(1);
@@ -149,6 +169,7 @@ describe("buildBulkCreatePlan", () => {
       template: template(),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.softLimitHits).toEqual([]);
@@ -161,6 +182,7 @@ describe("buildBulkCreatePlan", () => {
       template: template({ startTime: "09:00", endTime: "22:00" }),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toHaveLength(1);
@@ -176,6 +198,7 @@ describe("buildBulkCreatePlan — 공백(미배정) (A5-003)", () => {
       template: template({ workerId: "vacant", workerName: "공백" }),
       existingSchedules: [schedule({ id: "other-vacant", clientId: "client-2", workerId: "vacant", workerName: "공백" })],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toHaveLength(1);
@@ -190,6 +213,7 @@ describe("buildBulkCreatePlan — 공백(미배정) (A5-003)", () => {
         schedule({ id: "senior-am", clientId: "client-2", workerId: "vacant", service: "시니어", startTime: "09:00", endTime: "11:00", hours: 2 }),
       ],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.skipped).toEqual([]);
@@ -216,6 +240,7 @@ describe("buildBulkEditPlan", () => {
       changes: { workerId: "worker-2", workerName: "다른 인력" },
       existingSchedules: [target],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toEqual([{
@@ -237,6 +262,7 @@ describe("buildBulkEditPlan", () => {
       changes: { workerId: "worker-2" },
       existingSchedules: [target],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toEqual([]);
@@ -250,6 +276,7 @@ describe("buildBulkEditPlan", () => {
       changes: { startTime: "09:30", endTime: "12:30" },
       existingSchedules: [target],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toHaveLength(1);
@@ -264,6 +291,7 @@ describe("buildBulkEditPlan", () => {
       changes: { startTime: "14:30", endTime: "15:30" },
       existingSchedules: [target, other],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toEqual([]);
@@ -280,6 +308,7 @@ describe("buildBulkEditPlan", () => {
       changes: { startTime: "10:00", endTime: "13:00" },
       existingSchedules: [first, second],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items.map((item) => item.id)).toEqual(["s1"]);
@@ -293,6 +322,7 @@ describe("buildBulkEditPlan", () => {
       changes: { note: "" },
       existingSchedules: [target],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items[0].note).toBe("");
@@ -306,6 +336,7 @@ describe("buildBulkEditPlan", () => {
       changes: { note: "일괄" },
       existingSchedules: [a, b],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items.map((item) => item.id)).toEqual(["b", "a"]);
@@ -322,6 +353,7 @@ describe("buildBulkEditPlan — 판정 고정(옮기기 전)", () => {
       changes: { startTime: "09:00", endTime: "15:00", isOvernightEnd: false },
       existingSchedules: [morning, target],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items.map((item) => item.id)).toEqual(["s1"]);
@@ -336,6 +368,7 @@ describe("buildBulkEditPlan — 판정 고정(옮기기 전)", () => {
       changes: { workerId: "worker-2", workerName: "다른 인력" },
       existingSchedules: [target, busy],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toEqual([]);
@@ -350,6 +383,7 @@ describe("buildBulkEditPlan — 판정 고정(옮기기 전)", () => {
       changes: { startTime: "13:00", endTime: "15:00", isOvernightEnd: false },
       existingSchedules: [other, target],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toEqual([]);
@@ -364,6 +398,7 @@ describe("buildBulkEditPlan — 판정 고정(옮기기 전)", () => {
       changes: { workerId: "vacant", workerName: "공백" },
       existingSchedules: [first, second],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items.map((item) => [item.id, item.workerId])).toEqual([["s1", "vacant"], ["s2", "vacant"]]);
@@ -378,6 +413,7 @@ describe("buildBulkEditPlan — 판정 고정(옮기기 전)", () => {
       changes: { note: "메모" },
       existingSchedules: [first, second],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toEqual([]);

@@ -9,7 +9,12 @@
 //
 // 막지는 않는다. `bulkSchedulePlan.test.ts`가 "a warning, not a wall"로 고정하듯
 // 소프트 한도는 사회복지사가 보고 판단할 값이지 차단 조건이 아니다.
-import { findDailyLimitExcess, type DailyLimitPeer, type DailyLimitScopeInput } from "@/domain/schedule/dailyLimit";
+import {
+  findDailyLimitExcess,
+  type DailyLimitExcess,
+  type DailyLimitPeer,
+  type DailyLimitScopeInput,
+} from "@/domain/schedule/dailyLimit";
 
 export interface SoftDailyLimitHit {
   date: string;
@@ -34,7 +39,17 @@ export function checkSoftDailyLimit(
   excludeId?: string,
 ): SoftDailyLimitHit | null {
   const others = excludeId ? peers.filter((peer) => peer.id !== excludeId) : peers;
-  const excess = findDailyLimitExcess(candidate, effectiveHours, others);
+  return softDailyLimitHitOf(candidate, findDailyLimitExcess(candidate, effectiveHours, others));
+}
+
+/**
+ * 넘침 판정(`findDailyLimitExcess` — 저장 판정 `checkScheduleWrite`의 `dailyLimitExcess`도 같은 값)을 경고 한 건으로.
+ * 넘지 않았거나 하드(시니어 — 저장 판정이 이미 막는다)면 null.
+ */
+export function softDailyLimitHitOf(
+  candidate: Pick<DailyLimitScopeInput, "date" | "service">,
+  excess: DailyLimitExcess | null,
+): SoftDailyLimitHit | null {
   if (!excess || excess.hard) return null;
   return {
     date: candidate.date,
