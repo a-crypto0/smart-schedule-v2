@@ -254,6 +254,25 @@ describe("buildPatternBudgetPlan — 하드 한도는 전체 취소가 아니라
     expect(plan.perPattern[0].okDates).toEqual([]);
     expect(plan.perPattern[0].limitSkippedDates).toHaveLength(5);
   });
+
+  it("adds only this year's share of a 12/31 overnight 돌봄코치 shift, like the server (B1-006)", () => {
+    // 2026-12: 목요일 = 3·10·17·24·31. 22:00~06:00 야간 — 12/31만 해를 넘는다. 누계 230h에 12/3(7h)이 들어가면 237h.
+    // 10·17·24일은 실근무 전부(7h)라 240h를 넘는다. 12/31은 그해 몫(자정 전)만 더해 서버가 받는다 —
+    // 옛 계획은 실근무 전부를 그해에 더해 이 날도 건너뛰었다. (옛 코드에서 실패한다)
+    const overnight = {
+      ...pattern({ service: "돌봄코치", dayOfWeek: [4], startTime: "22:00", endTime: "06:00" }),
+      isOvernightEnd: true,
+    };
+    const plan = buildPatternBudgetPlan(input({
+      month: 12,
+      patterns: [overnight],
+      clients: [client({})],
+      careCoachAnnualSchedules: [schedule({ id: "prior", service: "돌봄코치", date: "2026-01-05", hours: 230 })],
+    }));
+
+    expect(plan.perPattern[0].okDates).toEqual(["2026-12-03", "2026-12-31"]);
+    expect(plan.perPattern[0].limitSkippedDates).toEqual(["2026-12-10", "2026-12-17", "2026-12-24"]);
+  });
 });
 
 describe("buildPatternBudgetPlan — 겹침·금액 바우처", () => {

@@ -306,3 +306,28 @@ describe("buildAutoRosterPlan — 소프트 일일 한도", () => {
     expect(plan.stage1.softLimitHits).toEqual([]);
   });
 });
+
+// A2-005 — 서버는 일일 한도를 근무자 축으로 센다. 담당 밖 대상자에게 한 같은 사람의 근무(인력 축)까지 넣어야 제안이
+// 저장 때 daily-limit-exceeded로 배치째 거부되지 않는다. (옛 코드에서 실패한다)
+describe("buildAutoRosterPlan — 일일 한도는 인력 축까지 (A2-005)", () => {
+  it("같은 근무자가 그날 다른 대상자에게 시니어 2시간을 했으면 시니어 2시간 패턴을 그날만 건너뛴다", () => {
+    const plan = buildAutoRosterPlan(input({
+      patterns: [pattern({ service: "시니어", startTime: "09:00", endTime: "11:00" })],
+      workerAxisShifts: [{ id: "outside", date: "2026-09-14", workerId: "w1", service: "시니어", startTime: "13:00", endTime: "15:00", hours: 2 }],
+    }));
+
+    expect(plan.stage1.additions.map((item) => item.write.date)).toEqual(["2026-09-07", "2026-09-21", "2026-09-28"]);
+    expect(plan.stage1.skipped).toContainEqual({ date: "2026-09-14", clientId: "c1", clientName: "가나다", reason: "daily-limit" });
+  });
+
+  it("인력 축의 다른 대상자 활동지원 시간까지 더해 12시간 초과를 보고한다", () => {
+    const plan = buildAutoRosterPlan(input({
+      clients: [client({ serviceLimits: { 활동지원: 400 }, 활동지원Voucher: { 복지부: 400 } })],
+      patterns: [pattern({ startTime: "09:00", endTime: "17:00" })],
+      workerAxisShifts: [{ id: "outside", date: "2026-09-07", workerId: "w1", service: "활동지원", startTime: "00:00", endTime: "08:00", hours: 8 }],
+    }));
+
+    expect(plan.stage1.additions.map((item) => item.write.date)).toContain("2026-09-07");
+    expect(plan.stage1.softLimitHits).toContainEqual({ date: "2026-09-07", service: "활동지원", limitHours: 12, totalHours: 16 });
+  });
+});

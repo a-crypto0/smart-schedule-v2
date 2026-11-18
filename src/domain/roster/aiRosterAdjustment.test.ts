@@ -115,4 +115,18 @@ describe("AI 근무표 지시 → 검증된 시나리오 초안", () => {
     expect(multi.skipped[0].reason).toContain("여러 근무");
     expect(() => buildAiRosterAdjustmentPlan(input(), [instruction({ workerId: "unknown" })])).toThrow("ai-roster-invalid-output");
   });
+
+  // A2-005 — AI 조정도 같은 후보 판정이라 일일 한도를 근무자 축(인력 축의 다른 대상자 근무까지)으로 센다. (옛 코드에서 실패한다)
+  it("같은 근무자가 그날 다른 대상자에게 한 시니어 시간까지 더해 일일 한도를 넘는 추가는 제외한다", () => {
+    const request = instruction({
+      action: "add", service: "시니어", workerId: "w1", dates: [{ kind: "day", day: 3 }, { kind: "day", day: 10 }],
+      startTime: "09:00", endTime: "11:00", extraMinutes: null,
+    });
+    const plan = buildAiRosterAdjustmentPlan(input({
+      workerAxisShifts: [{ id: "outside", date: "2026-09-03", workerId: "w1", service: "시니어", startTime: "13:00", endTime: "15:00", hours: 2 }],
+    }), [request]);
+
+    expect(plan.changes.map((change) => change.after?.date)).toEqual(["2026-09-10"]);
+    expect(plan.skipped).toContainEqual({ date: "2026-09-03", clientId: "c1", reason: "서비스 일일 한도를 넘습니다." });
+  });
 });

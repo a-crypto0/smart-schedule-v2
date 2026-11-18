@@ -3,24 +3,24 @@
 //
 // ⚠️ 여기서 쓰는 함수는 **근무 저장 경로가 쓰는 것과 같아야 한다**. 자동 배치가 자기만의
 // 판정을 들고 있으면 "제안은 됐는데 저장은 거부되는" 상태가 생기고, 그때 사회복지사는
-// 무엇이 맞는지 알 수 없다. 그래서 겹침은 overlap.ts, 시간은 workCalculation.ts, 일일 한도 합산 축은
-// dailyLimit.ts, 배정은 voucherUsage.ts를 그대로 쓴다.
+// 무엇이 맞는지 알 수 없다. 그래서 겹침은 overlap.ts, 시간은 workCalculation.ts, 일일 한도는
+// dailyLimit.ts(`findDailyLimitExcess`), 돌봄코치 연간 한도는 careCoachLimit.ts(`findCareCoachAnnualOverflow`),
+// 배정은 voucherUsage.ts를 그대로 쓴다 — 서버 저장 판정(`checkScheduleWrite`)이 쓰는 부품과 같다.
+// 판정 함수를 통째로 부르지 않는 까닭: 인력 축 근무에는 대상자 id가 없고(by-workers가 뺀다), 가용성·주 52시간 같은
+// 자동 배치만의 검사가 그 사이에 들어가며, 걸린 순서가 곧 화면의 건너뛴 이유다.
 //
 // 검사를 더할 때(매칭 제약 — 성별·자격, 이동 시간 같은 축)는 `checkCandidate`에 ①~⑦처럼 차례로 넣는다.
 // 처음 걸린 검사가 건너뛴 이유(`SkipReason`)가 되므로 순서가 곧 보고 우선순위다.
 
 import { checkClientOverlap, checkWorkerOverlap, toTimeSlot, type TimeSlot } from "@/domain/schedule/overlap";
 import { calcWork, type WorkCalcResult } from "@/domain/schedule/workCalculation";
-import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
-import {
-  checkSoftDailyLimit,
-  type SoftDailyLimitHit,
-} from "@/domain/schedule/dailyLimitWarning";
+import { findDailyLimitExcess, type DailyLimitPeer } from "@/domain/schedule/dailyLimit";
+import { softDailyLimitHitOf, type SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import { isClientAvailable, isWorkerAvailable } from "@/domain/availability/availability";
 import { weekKey } from "@/domain/shared/dateHelpers";
 import type { SkipReason } from "@/domain/roster/autoRosterTypes";
 import type { Client, MonthAvailability, Schedule, WeeklyWindows, WorkerAxisShift } from "@/types";
-import { calcCareCoachUsedHoursForYear, careCoachAnnualLimitOf } from "@/domain/schedule/careCoachLimit";
+import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
 
 /** 판정 대상 후보 — 아직 문서가 아닌 "놓아 볼 자리". */
 export interface Candidate {
@@ -64,6 +64,31 @@ function workerAxisToSlot(shift: WorkerAxisShift): TimeSlot {
     service: shift.service,
     id: shift.id,
   };
+}
+
+/**
+ * 일일 한도 합산에 넣을 그날 근무 — 대상자 축(`planned`) + 인력 축(`workerAxis` — 담당 밖 대상자의 근무까지).
+ * 서버는 같은 근무자·같은 대상자 축을 읽어 같은 함수로 판정하므로, 대상자 축만 보면 같은 사람이 다른 대상자에게 한
+ * 시니어·활동지원 시간을 빠뜨려 제안이 저장 때 `daily-limit-exceeded`로 배치째 거부됐다(A2-005).
+ * - 같은 문서가 두 축에 다 있으면(선택 대상자의 근무·이 배치에서 놓은 근무) **대상자 축 것 하나만** 센다.
+ * - 인력 축 근무는 대상자를 모르므로 문서마다 다른 가짜 대상자(`workerAxisToSlot`과 같다)를 준다 — 방문형(근무자 축)
+ *   합산에는 들어가고, 기관형(대상자 축) 합산에는 들어가지 않는다(지금처럼 `planned`만).
+ */
+function dailyLimitPeers(candidate: Candidate, context: ConstraintContext): DailyLimitPeer[] {
+  const plannedIds = new Set(context.planned.map((schedule) => schedule.id));
+  return [
+    ...context.planned.filter((schedule) => schedule.date === candidate.date),
+    ...context.workerAxis
+      .filter((shift) => shift.date === candidate.date && shift.workerId === candidate.workerId && !plannedIds.has(shift.id))
+      .map((shift) => ({
+        id: shift.id,
+        date: shift.date,
+        service: shift.service,
+        workerId: shift.workerId,
+        clientId: `axis-${shift.id}`,
+        hours: shift.hours,
+      })),
+  ];
 }
 
 function candidateSlot(candidate: Candidate): TimeSlot {
@@ -165,26 +190,31 @@ export function checkCandidate(
   );
 
   // ⑤ 일 한도(하드만) — 저장 판정과 같은 findDailyLimitExcess. 합산 축은 matchesDailyLimitScope가 정한다:
-  //    방문형은 근무자, 기관형은 대상자다. 기관형을 근무자로 세면 동시 담당한
-  //    남의 이용시간까지 더해진다.
+  //    방문형은 근무자(인력 축의 다른 대상자 근무까지 — dailyLimitPeers), 기관형은 대상자다. 기관형을 근무자로 세면
+  //    동시 담당한 남의 이용시간까지 더해진다.
   const scope = {
     date: candidate.date,
     service: candidate.service,
     workerId: candidate.workerId,
     clientId: candidate.clientId,
   };
-  if (findDailyLimitExcess(scope, calc.effectiveHours, context.planned)?.hard) {
+  const dailyExcess = findDailyLimitExcess(scope, calc.effectiveHours, dailyLimitPeers(candidate, context));
+  if (dailyExcess?.hard) {
     return { ok: false, reason: "daily-limit" };
   }
-  // 소프트 한도는 여기서 막지 않고 기록만 한다 — 사회복지사가 보고 판단할 값이다.
-  const softLimitHit = checkSoftDailyLimit(scope, calc.effectiveHours, context.planned);
+  // 소프트 한도는 여기서 막지 않고 기록만 한다 — 사회복지사가 보고 판단할 값이다(같은 합계).
+  const softLimitHit = softDailyLimitHitOf(scope, dailyExcess);
 
   // ⑥ 돌봄코치 연간 — 한도 미설정 대상자도 서버가 240h로 막으므로 배정과 별개로 검사한다.
+  //    서버와 같은 판정이다: 연말 야간(12/31 → 1/1)은 해마다 그 해 귀속분만 더한다(B1-006).
+  //    풀은 그 해 근무라 이듬해 몫은 풀에 든 연말 야간만 본다(이듬해 1/1 이후 근무는 서버가 본다).
   if (candidate.service === "돌봄코치") {
-    const annualLimit = careCoachAnnualLimitOf(client);
-    const year = candidate.date.slice(0, 4);
-    const used = calcCareCoachUsedHoursForYear(candidate.clientId, year, context.careCoachAnnual);
-    if (used + calc.effectiveHours > annualLimit) {
+    const overflow = findCareCoachAnnualOverflow(
+      { ...scope, startTime: candidate.startTime, endTime: candidate.endTime, isOvernightEnd: candidate.isOvernightEnd, hours: calc.effectiveHours },
+      context.careCoachAnnual,
+      careCoachAnnualLimitOf(client),
+    );
+    if (overflow) {
       return { ok: false, reason: "annual-limit" };
     }
   }

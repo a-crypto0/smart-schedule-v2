@@ -1,8 +1,8 @@
 // src/domain/schedule/careCoachLimit.ts
 // 돌봄코치 연간 한도의 정본 — 기본값·귀속 연도·연간 누계·저장 판정을 한 곳에 둔다(B1-006).
 //
-// 서버 저장 판정(`scheduleWriteCheck`)·근무 창·끌기 복사·지난달 복사가 같은 판정(`careCoachAnnualOverflowInYear`·`findCareCoachAnnualOverflow`)을,
-// 패턴 적용·자동 배치·현황 ⑦·바우처 상태가 같은 누계(`calcCareCoachUsedHoursForYear`)를 쓴다.
+// 서버 저장 판정(`scheduleWriteCheck`)·근무 창·끌기 복사·지난달 복사·패턴 적용·자동 배치(AI 조정 포함)가 같은 판정
+// (`careCoachAnnualOverflowInYear`·`findCareCoachAnnualOverflow`)을, 현황 ⑦·바우처 상태가 같은 누계(`calcCareCoachUsedHoursForYear`)를 쓴다.
 // 예전에는 240이 리터럴로 여섯 곳에 흩어져 있었고(A2-024) 판정이 네 가지 변형이었다 — 근무 창·끌기는
 // 연말 야간 근무를 통째로 시작 연도에, 지난달 복사는 시작일 연도로만 세어 사전 검사와 서버 판정이 갈라졌다.
 // 용어 설명(`constants/glossary`의 연간풀)도 같은 숫자를 말해야 한다 — 테스트가 맞춰 본다.

@@ -29,7 +29,7 @@ import {
   type VoucherKind,
 } from "@/domain/voucher/voucherUsage";
 import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
-import { calcCareCoachUsedHoursForYear, careCoachAnnualLimitOf } from "@/domain/schedule/careCoachLimit";
+import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
 import { round2 } from "@/domain/shared/rounding";
 
 /** 잔여 비교의 반올림 여유 — 0.1시간 단위 계산에서 부동소수 오차로 하루가 잘리는 것을 막는다. */
@@ -212,11 +212,16 @@ export function buildPatternBudgetPlan(input: PatternBudgetPlanInput): PatternBu
     }
 
     // ③ 돌봄코치 연간 — 한도 미설정 대상자도 서버가 240h로 막으므로 배정과 별개로 검사한다.
-    //    누계는 서버와 같은 함수로 센다(연말 야간 근무의 연 경계 분할 포함).
+    //    판정은 서버와 같은 함수다 — 연말 야간(12/31 → 1/1)은 해마다 그 해 귀속분만 더한다(B1-006: 예전엔 12/31
+    //    야간의 실근무 전부를 그해에 더해 서버가 받는 날을 건너뛰었다). 풀은 그 해 근무라 이듬해 몫은 풀에 든 연말
+    //    야간만 본다(이듬해 1/1 이후 근무는 서버가 본다).
     if (pattern.service === "돌봄코치") {
-      const annualLimit = careCoachAnnualLimitOf(clients.find((entry) => entry.id === pattern.clientId));
-      const usedHours = calcCareCoachUsedHoursForYear(pattern.clientId, String(year), annualPool);
-      if (usedHours + calc.effectiveHours > annualLimit) {
+      const overflow = findCareCoachAnnualOverflow(
+        { ...scope, startTime: pattern.startTime, endTime: pattern.endTime, isOvernightEnd: pattern.isOvernightEnd ?? false, hours: calc.effectiveHours },
+        annualPool,
+        careCoachAnnualLimitOf(clients.find((entry) => entry.id === pattern.clientId)),
+      );
+      if (overflow) {
         plan.limitSkippedDates.push(date);
         continue;
       }
