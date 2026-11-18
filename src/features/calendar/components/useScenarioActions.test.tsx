@@ -3,6 +3,7 @@
 // 시나리오 반영은 지금 보는 달의 실제 근무와 비교한다. 열린 시나리오가 다른 달 것이면
 // 그 달 근무 전부가 삭제 후보가 되므로(확인 체크 한 번이면 통과) 반영 자체를 막는다.
 // 복제 원본은 화면 필터의 대상자 축만 본다(인력·바우처 축을 걸면 반영이 숨긴 근무를 지운다).
+// 반영 중 서버가 거부하면(삭제는 이미 끝남) 원본 복구를 시도하고 그 시나리오의 반영을 막는다.
 import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser, Schedule, ScenarioSchedule, ScheduleScenario } from "@/types";
@@ -10,6 +11,7 @@ import type { AppUser, Schedule, ScenarioSchedule, ScheduleScenario } from "@/ty
 const mocks = vi.hoisted(() => ({
   saveSchedulesBatch: vi.fn(async (_items: unknown[]) => {}),
   deleteSchedulesBatch: vi.fn(async (_ids: string[]) => {}),
+  fetchSchedulesByDateRangeForUser: vi.fn(async (..._args: unknown[]): Promise<unknown[]> => []),
   toastError: vi.fn(),
 }));
 
@@ -17,7 +19,7 @@ vi.mock("@/services/schedule.service", () => ({
   saveSchedulesBatch: mocks.saveSchedulesBatch,
   deleteSchedulesBatch: mocks.deleteSchedulesBatch,
 }));
-vi.mock("@/services/schedule-queries.service", () => ({ fetchSchedulesByDateRangeForUser: vi.fn(async () => []) }));
+vi.mock("@/services/schedule-queries.service", () => ({ fetchSchedulesByDateRangeForUser: mocks.fetchSchedulesByDateRangeForUser }));
 vi.mock("react-hot-toast", () => ({
   default: Object.assign(vi.fn(), { success: vi.fn(), error: mocks.toastError }),
 }));
@@ -75,8 +77,10 @@ function renderActions(scenario: ScenarioEditor, monthPrefix: string, schedules:
 }
 
 beforeEach(() => {
-  mocks.saveSchedulesBatch.mockClear();
-  mocks.deleteSchedulesBatch.mockClear();
+  mocks.saveSchedulesBatch.mockReset();
+  mocks.deleteSchedulesBatch.mockReset();
+  mocks.fetchSchedulesByDateRangeForUser.mockReset();
+  mocks.fetchSchedulesByDateRangeForUser.mockResolvedValue([]);
   mocks.toastError.mockClear();
 });
 
@@ -139,5 +143,46 @@ describe("useScenarioActions — 시나리오의 달과 보는 달", () => {
 
     expect(mocks.deleteSchedulesBatch).toHaveBeenCalledWith(["live-aug"]);
     expect(mocks.saveSchedulesBatch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useScenarioActions — 반영 중 서버 거부(고정: 바꾸기 전 코드에서 통과)", () => {
+  // 반영은 삭제 → 저장 순서다. 저장이 거부되면 삭제는 이미 끝났으므로, 지금 실제 근무를 다시 읽어 보이지 않는 원본을
+  // 되살리고 이 시나리오의 반영을 막는다(복구가 원상복구를 보장하지는 않는다 — 안내가 그렇게 말한다).
+  it("저장이 거부되면 원본을 다시 읽어 빠진 원본을 되살리고, 중단으로 표시해 다시 반영하지 않는다", async () => {
+    const live = row("live-aug", "2026-08-03");
+    mocks.saveSchedulesBatch.mockRejectedValueOnce(new Error("invalid-assignment"));
+    const scenario = editor(2026, 8);
+    const captured = renderActions(scenario, "2026-08-", [live]);
+
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+
+    expect(mocks.deleteSchedulesBatch).toHaveBeenCalledWith(["live-aug"]);
+    // 첫 호출 = 시나리오 근무 저장(거부됨), 둘째 = 조회 시점에 없던 원본 복구.
+    expect(mocks.saveSchedulesBatch.mock.calls).toEqual([
+      [[expect.objectContaining({ date: "2026-08-03", startTime: "13:00", workerId: "w1" })]],
+      [[expect.objectContaining({ date: "2026-08-03", startTime: "09:00", workerId: "w1" })]],
+    ]);
+    expect(mocks.fetchSchedulesByDateRangeForUser).toHaveBeenCalledTimes(1);
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining("원본 1건의 복구를 시도했습니다"), { duration: 10000 });
+    expect(scenario.exitScenario).not.toHaveBeenCalled();
+    expect(captured.current!.promoteScope.promoteBlockedReason).toContain("반영이 중단되었습니다");
+
+    // 다시 눌러도 아무것도 보내지 않는다.
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+    expect(mocks.deleteSchedulesBatch).toHaveBeenCalledTimes(1);
+    expect(mocks.saveSchedulesBatch).toHaveBeenCalledTimes(2);
+  });
+
+  it("원본을 다시 읽지 못하면 복구를 확인할 수 없다고 알리고 다시 반영하지 말라고 한다", async () => {
+    mocks.saveSchedulesBatch.mockRejectedValueOnce(new Error("schedule-overlap"));
+    mocks.fetchSchedulesByDateRangeForUser.mockRejectedValueOnce(new Error("permission-denied"));
+    const captured = renderActions(editor(2026, 8), "2026-08-", [row("live-aug", "2026-08-03")]);
+
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+
+    expect(mocks.saveSchedulesBatch).toHaveBeenCalledTimes(1);
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining("이 시나리오를 다시 반영하지 마세요"), { duration: 10000 });
+    expect(captured.current!.promoteScope.promoteBlockedReason).toContain("반영이 중단되었습니다");
   });
 });
