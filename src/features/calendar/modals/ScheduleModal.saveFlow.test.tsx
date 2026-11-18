@@ -3,6 +3,7 @@
 // 근무 창의 저장 흐름 — 검증 조회 범위, 겹침·2인 동시 지원·일일 한도·담당 판정, 짝 먼저 보내기, 실행 취소, 토스트.
 // 저장 흐름을 컴포넌트 밖(validateScheduleSave·useScheduleSave)으로 옮기기 **전에** 써서 옛 코드에서 통과시킨 특성 테스트다(A5-052).
 // 화면 바깥에서 보이는 것(보낸 요청·순서·문구·창 닫힘)만 본다 — 안쪽 구조가 바뀌어도 그대로 통과해야 한다.
+import type { ReactElement } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScheduleEditorApi } from "@/services/schedule.service";
@@ -380,5 +381,61 @@ describe("근무 창 저장 — 서버와 같은 판정 (A5-052 · A5-020)", () 
 
     expect(await formError()).toBe("인력 3 님은 이 대상자의 담당 지원인력이 아닙니다. 관리 › 대상자에서 담당을 확인해 주세요.");
     expect(api.saveSchedule).not.toHaveBeenCalled();
+  });
+});
+
+// ── 저장 흐름을 옮기며 바뀐 두 경로 — 리뷰가 고정을 요청했다(A5-052) ──
+describe("근무 창 — 삭제 뒤 되돌리기 · 연간 누계 조회 실패", () => {
+  it("삭제 뒤 '되돌리기'는 같은 근무를 쓰기 계약으로 다시 보낸다 — 메모 없는 옛 문서는 빈 메모, 2인 표시는 유지, id 없음", async () => {
+    // 옛 문서에는 note 필드가 없을 수 있다 — 예전 되돌리기는 note: undefined를 보냈다(서버는 문자열만 받는다).
+    const legacy = shift("e1", { pairSupport: true, isOvernightEnd: true, startTime: "22:00", endTime: "06:00" });
+    delete (legacy as Partial<Schedule>).note;
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      const { api, onClose } = setup({ state: edit(legacy), validation: [legacy] });
+      const deleteButton = await screen.findByRole("button", { name: "삭제" });
+
+      // 두 번 눌러도 지우는 요청은 한 번이다(저장과 같은 잠금).
+      fireEvent.click(deleteButton);
+      fireEvent.click(deleteButton);
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(api.deleteSchedule).toHaveBeenCalledTimes(1);
+      expect(api.deleteSchedule).toHaveBeenCalledWith("e1");
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+
+      // 토스트 안의 '되돌리기' 단추를 그려서 누른다.
+      expect(mocks.notify.success).toHaveBeenCalledTimes(1);
+      const [content, options] = mocks.notify.success.mock.calls[0] as [(toast: { id: string }) => ReactElement, unknown];
+      expect(options).toEqual({ duration: 8000 });
+      render(content({ id: "toast-1" }));
+      fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+
+      await waitFor(() => expect(api.saveSchedule).toHaveBeenCalledTimes(1));
+      expect(mocks.notify.dismiss).toHaveBeenCalledWith("toast-1");
+      expect(vi.mocked(api.saveSchedule).mock.calls[0]).toStrictEqual([{
+        date: DATE, clientId: "c1", service: "활동지원", workerId: "w1", startTime: "22:00", endTime: "06:00",
+        note: "", isOvernightEnd: true, pairSupport: true,
+      }]);
+      expect(api.saveSchedules).not.toHaveBeenCalled();
+      await waitFor(() => expect(mocks.notify.success).toHaveBeenCalledWith("근무를 복구했습니다."));
+    } finally {
+      confirmSpy.mockRestore();
+    }
+  });
+
+  it("돌봄코치 연간 누계를 읽지 못하면 저장하지 않고 다시 시도하라고 한다 — 단추도 다시 풀린다", async () => {
+    const editing = shift("e1", { service: "돌봄코치" });
+    const { api, onClose } = setup({ state: edit(editing), validation: [editing] });
+    vi.mocked(api.fetchCareCoachAnnualSchedules).mockRejectedValueOnce(new Error("offline"));
+
+    await clickSave();
+
+    expect(await formError()).toMatch(/^연간 한도 확인에 필요한 근무를 불러오지 못했습니다\. 잠시 후 다시 시도해주세요\./);
+    expect(api.fetchCareCoachAnnualSchedules).toHaveBeenCalledWith(2026, "c1");
+    expect(api.saveSchedule).not.toHaveBeenCalled();
+    expect(api.saveSchedules).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "저장" })).toHaveProperty("disabled", false);
   });
 });

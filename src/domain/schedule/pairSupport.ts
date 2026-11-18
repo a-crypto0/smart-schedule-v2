@@ -1,11 +1,12 @@
 // src/domain/schedule/pairSupport.ts
-// 2인 동시 지원(예외) — 짝 찾기와 저장 계획.
+// 2인 동시 지원(예외) — 짝 찾기와 달력의 "짝 없음" 판정.
 //
 // 허용·차단 판정의 정본은 `overlap.ts`의 `checkClientOverlap`(서버와 화면이 같은 함수)이다.
-// 여기는 그 판정을 통과시키려면 **어떤 근무에 표시를 함께 붙여야 하는지**, 달력이 짝 없는
-// 표시를 어떻게 알아보는지만 다룬다. 설계: docs/pair-support-plan-2026-10-27.md
+// 저장할 때 **어느 짝에 표시를 함께 붙이고 어떤 순서로 보낼지**는 `scheduleSaveValidation.ts`의
+// `validateScheduleSave`가 정한다(짝을 먼저 넣어 서버와 같은 저장 판정을 돌린다). 여기는 짝 후보를 찾는 것과,
+// 달력이 짝 없는 표시를 어떻게 알아보는지만 다룬다. 설계: docs/pair-support-plan-2026-10-27.md
 import { allowsPairSupport } from "@/domain/service/serviceRegistry";
-import { checkClientOverlap, slotsOverlap, type TimeSlot } from "@/domain/schedule/overlap";
+import { slotsOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 
 /**
  * 같은 대상자·같은 시간에 겹치는 허용 서비스 근무 — 이미 짝이거나 짝이 될 후보.
@@ -28,29 +29,6 @@ export function findPairSupportPartners<T extends TimeSlot>(target: TimeSlot, sc
 export function hasPairSupportPartner(target: TimeSlot, schedules: TimeSlot[]): boolean {
   if (!target.pairSupport) return false;
   return findPairSupportPartners(target, schedules).some((partner) => partner.pairSupport === true);
-}
-
-type PairSupportSavePlan<T extends TimeSlot> =
-  | { ok: true; partnersToFlag: T[] }
-  | { ok: false; message: string };
-
-/**
- * 2인 동시 지원으로 저장할 근무 창의 계획 — 겹치는 허용 서비스 근무 중 아직 표시가 없는 것에
- * 표시를 **함께** 붙인다(사용자가 두 근무를 따로 체크하지 않아도 되게). 붙인 뒤의 모양으로
- * `checkClientOverlap`을 돌려 정원(2명)·다른 서비스 겹침을 그대로 판정한다.
- *
- * `target.pairSupport`가 꺼져 있으면 붙일 것이 없다(판정은 호출부의 일반 겹침 검사가 한다).
- */
-export function planPairSupportSave<T extends TimeSlot>(target: TimeSlot, schedules: T[]): PairSupportSavePlan<T> {
-  if (!target.pairSupport) return { ok: true, partnersToFlag: [] };
-  const partnersToFlag = findPairSupportPartners(target, schedules).filter((partner) => !partner.pairSupport);
-  const flaggedIds = new Set(partnersToFlag.map((partner) => partner.id));
-  const planned = schedules.map((schedule) =>
-    flaggedIds.has(schedule.id) ? { ...schedule, pairSupport: true } : schedule,
-  );
-  const result = checkClientOverlap(target, planned);
-  if (result.hasOverlap) return { ok: false, message: result.message };
-  return { ok: true, partnersToFlag };
 }
 
 /**

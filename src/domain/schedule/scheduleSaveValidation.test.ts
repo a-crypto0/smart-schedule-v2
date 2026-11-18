@@ -3,6 +3,7 @@
 // 2인 지원 짝을 먼저 판정·전송하며, 짝 때문에 막히면 어느 근무인지 말한다(A5-052 · A5-020).
 import { describe, expect, it } from "vitest";
 import { checkScheduleWriteBatch } from "@/domain/schedule/scheduleWriteCheck";
+import { resavedScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import {
   annualLimitMessage,
   dailyLimitMessage,
@@ -164,6 +165,38 @@ describe("validateScheduleSave — 2인 동시 지원", () => {
     const partnerFirst = [...result.partnerSaves.map(({ id, data }) => ({ ...data, id })), pairItem];
     expect(serverCode(request, partnerFirst)).toBe("ok");
     expect(serverCode(request, [...partnerFirst].reverse())).toBe("schedule-overlap");
+  });
+
+  // 아래 셋은 지운 `planPairSupportSave`(근무 창이 쓰지 않게 된 옛 계획 함수)의 사례를 실제 저장 판정으로 옮긴 것이다.
+  it("이미 표시된 짝에는 다시 보내지 않는다 — 본 근무 한 건만", () => {
+    const request = input({ item: pairItem, schedules: [shift("p1", { workerId: "w2", pairSupport: true })] });
+    expect(validateScheduleSave(request)).toMatchObject({ ok: true, partners: [], partnerSaves: [] });
+    expect(serverCode(request)).toBe("ok");
+  });
+
+  it("같은 순간 3명째는 짝 표시를 함께 붙여도 막는다(정원 2명)", () => {
+    const unmarked = shift("p2", { workerId: "w2" });
+    const request = input({
+      item: { ...pairItem, workerId: "w3" },
+      schedules: [shift("p1", { workerId: "w1", pairSupport: true }), unmarked],
+    });
+    const result = validateScheduleSave(request);
+
+    expect(result).toMatchObject({ ok: false, code: "pair-support-capacity-exceeded" });
+    // 서버도 짝 먼저 보낸 같은 묶음을 같은 코드로 거부한다.
+    const partnerFirst = [{ ...resavedScheduleWriteInput(unmarked), id: "p2", pairSupport: true }, request.item];
+    expect(serverCode(request, partnerFirst)).toBe("pair-support-capacity-exceeded");
+    if (result.ok) return;
+    // 짝(인력 2)의 표시 추가는 통과하고 본 근무에서 막힌다 — "함께 지원하는 … 표시하지 못했습니다"가 아니다.
+    expect(result.message).toBe("대상자가 09:00~12:00에 이미 2명이 함께 지원하고 있습니다. 2인 동시 지원은 2명까지입니다.");
+  });
+
+  it("2인 지원이 안 되는 서비스(방문요양)와 겹치면 체크해도 막는다 — 짝으로 붙이지 않는다", () => {
+    const request = input({ item: pairItem, schedules: [shift("x1", { workerId: "w2", service: "방문요양" })] });
+    const result = validateScheduleSave(request);
+
+    expect(result).toMatchObject({ ok: false, code: "schedule-overlap" });
+    expect(serverCode(request)).toBe("schedule-overlap");
   });
 
   it("끌기(짝 표시 안 붙임)는 짝을 만들지 않는다", () => {

@@ -110,8 +110,8 @@
 | `domain/service/serviceRegistry.ts` | `allowsPairSupport(service)` | 능력표 조회 |
 | `domain/schedule/overlap.ts` | `isPairSupportPair(a, b)` · 정원 판정 · `slotsOverlap` | §2.1 판정의 정본(`checkClientOverlap` 안). `TimeSlot.pairSupport` 추가 |
 | `domain/schedule/pairSupport.ts`(신규) | `findPairSupportPartners` | 같은 대상자·겹침·허용 서비스 근무(근무 창 짝 미리보기) |
-| | `planPairSupportSave` | 표시 없는 짝에 표시를 붙인 뒤의 모양으로 `checkClientOverlap` → 함께 저장할 짝 목록 |
 | | `hasPairSupportPartner` · `findLonePairSupportIds` | 달력의 "짝 없음"(`2인?`) 판정 |
+| `domain/schedule/scheduleSaveValidation.ts` | `validateScheduleSave` | 표시 없는 짝에 표시를 붙여 **짝 먼저** 서버와 같은 저장 판정(`checkScheduleWriteBatch`) → 함께 보낼 짝 목록. 처음엔 `pairSupport.ts`의 `planPairSupportSave`(대상자 축만 판정)였고 2026-11-18(3-2)에 이것으로 바뀌어 지웠다 |
 
 ---
 
