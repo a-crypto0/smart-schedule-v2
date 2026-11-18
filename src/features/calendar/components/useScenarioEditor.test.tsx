@@ -29,6 +29,7 @@ vi.mock("react-hot-toast", () => ({
   default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
 }));
 
+import toast from "react-hot-toast";
 import { useScenarioEditor } from "@/features/calendar/components/useScenarioEditor";
 
 const USER = { uid: "staff-1", name: "복지사", role: "staff", roles: ["staff"], isActive: true };
@@ -183,6 +184,33 @@ describe("useScenarioEditor — 디바운스 저장 유실 방지", () => {
     expect(captured.current!.isActive).toBe(true);
 
     confirmSpy.mockRestore();
+  });
+});
+
+// 로그인 만료(401 `invalid-token`·`missing-token`)는 입력 형식 오류가 아니다 — 예전에는 `invalid-` 묶음으로 "입력 형식 오류"가 떴다.
+describe("useScenarioEditor — 저장 실패 안내", () => {
+  it.each(["invalid-token", "missing-token"])("%s → 다시 로그인하라고 알린다", async (code) => {
+    saveScenario.mockRejectedValueOnce(new Error(code));
+    const toastError = vi.mocked(toast.error);
+    toastError.mockClear();
+    const { captured } = renderHook();
+    await openAndEdit(captured);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+
+    expect(toastError).toHaveBeenCalledWith("로그인 정보가 만료됐습니다. 다시 로그인한 뒤 시도해주세요.");
+  });
+
+  it("다른 invalid- 코드는 그대로 입력 형식 오류다", async () => {
+    saveScenario.mockRejectedValueOnce(new Error("invalid-scenario"));
+    const toastError = vi.mocked(toast.error);
+    toastError.mockClear();
+    const { captured } = renderHook();
+    await openAndEdit(captured);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(800); });
+
+    expect(toastError).toHaveBeenCalledWith("시나리오 저장에 실패했습니다(입력 형식 오류).");
   });
 });
 

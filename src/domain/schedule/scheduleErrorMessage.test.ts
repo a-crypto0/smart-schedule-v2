@@ -14,6 +14,14 @@ describe("scheduleErrorMessage", () => {
     expect(scheduleErrorMessage(new Error("schedule-busy"), "저장 실패")).toContain("잠시 후 다시 시도");
   });
 
+  // 로그인 만료(서버 401 `invalid-token`, 웹 SDK 갱신 거부도 api-client가 이 코드로 준다)는 `invalid-` 묶음이 아니다(사용자 결정 2026-11-18).
+  // 예전에는 "입력값이 올바르지 않아 … 시간·날짜를 다시 확인해 주세요"로 번역됐다.
+  it("invalid-token은 입력값 안내가 아니라 다시 로그인 안내다", () => {
+    const message = scheduleErrorMessage(new Error("invalid-token"), "저장 실패");
+    expect(message).toBe("로그인 정보가 만료됐습니다. 다시 로그인한 뒤 시도해 주세요.");
+    expect(message).toBe(scheduleErrorMessage(new Error("missing-token"), "저장 실패"));
+  });
+
   it("groups invalid-* codes into an input guidance message", () => {
     expect(scheduleErrorMessage(new Error("invalid-time-range"), "저장 실패")).toContain("입력값");
     expect(scheduleErrorMessage(new Error("invalid-schedule-input"), "저장 실패")).toContain("입력값");

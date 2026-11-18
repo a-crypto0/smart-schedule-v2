@@ -9,13 +9,9 @@ import {
 } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, clearFirestoreCache, db } from "./firebase";
-import { notifySessionEnded } from "./session-end";
+import { notifySessionEnded, probeSessionEnd } from "./session-end";
 import { hasRole } from "@/domain/access/roles";
-import {
-  loginPathForSessionEnd,
-  sessionEndReasonFromAuthError,
-  type SessionEndReason,
-} from "@/domain/access/sessionEnd";
+import { loginPathForSessionEnd, type SessionEndReason } from "@/domain/access/sessionEnd";
 import type { AppUser } from "@/types";
 
 /** 로그아웃 때 지울 브라우저 데이터 — 누구의 세션이 끝났는지(`uid`, 모르면 null)를 받는다. */
@@ -56,20 +52,6 @@ const sessionState = {
   /** 이 탭이 스스로 세션을 끝내는 중 — 뒤따르는 '로그아웃됨' 알림을 바깥에서 끝난 세션으로 오인하지 않게. */
   endingHere: false,
 };
-
-/**
- * 웹 SDK가 스스로 로그아웃했을 때(토큰 갱신이 `auth/user-token-expired`·`auth/user-disabled`로 거부되면 SDK가 signOut한다)
- * 그 이유를 묻는다 — 끝난 사용자의 토큰을 한 번 새로 받아 본다(Firestore 읽기가 아니라 Auth 토큰 요청 1회).
- * 받아지면 세션은 멀쩡했다(다른 탭에서 로그아웃) — 안내하지 않는다. 망 오류도 안내하지 않는다.
- */
-async function reasonForEndedSession(previous: User): Promise<SessionEndReason | null> {
-  try {
-    await previous.getIdToken(true);
-    return null;
-  } catch (error) {
-    return sessionEndReasonFromAuthError(error);
-  }
-}
 
 /** 로그인 화면으로 새로 띄운다. 이미 같은 안내를 띄운 로그인 화면이면 다시 옮기지 않는다 — 되풀이 이동을 막는다. */
 function goToLogin(path: string): void {
@@ -213,8 +195,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(null);
           setAuthError(null);
           // 이 탭이 끝낸 것이 아닌데 로그아웃됐다 — 웹 SDK가 폐기·사용 중지를 알아채고 스스로 끊었을 수 있다(A4-012).
+          // 끝난 사용자의 토큰을 한 번 새로 받아 이유를 묻는다 — 받아지면 세션은 멀쩡했다(다른 탭에서 로그아웃) — 안내하지 않는다.
           if (previous && !sessionState.endingHere) {
-            void reasonForEndedSession(previous).then((reason) => {
+            void probeSessionEnd(previous).then((reason) => {
               if (reason) notifySessionEnded(reason);
             });
           }

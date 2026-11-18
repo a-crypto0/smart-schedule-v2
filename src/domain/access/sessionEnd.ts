@@ -12,12 +12,18 @@
 
 export type SessionEndReason = "expired" | "inactive";
 
-/** 서버가 이 토큰으로는 안 된다고 답한 코드(401) — 서버 `requireActiveUser`가 SDK 원문을 이 둘로 정규화한다. */
+/**
+ * 서버가 이 토큰으로는 안 된다고 답한 코드(401) — 서버 `requireActiveUser`가 SDK 원문을 이 둘로 정규화한다.
+ * ⚠️ 끝난 세션의 **후보**일 뿐이다 — 서버가 공개키·사용자 조회에 실패해도 같은 코드다. api-client는 토큰을 새로 받아 확인한 뒤 올린다.
+ */
 const EXPIRED_API_CODES: ReadonlySet<string> = new Set(["missing-token", "invalid-token"]);
 /** 계정이 쓸 수 없는 상태라는 코드(403) — 사용자 문서가 비활성·없음·역할 없음, 또는 Auth 계정 비활성. */
 const INACTIVE_API_CODE = "active-user-required";
 
-/** 서버 오류 응답(상태 + 본문 코드)이 끝난 세션인가. 상태와 코드가 함께 맞아야 한다 — 다른 403·401은 보통 실패다. */
+/**
+ * 서버 오류 응답(상태 + 본문 코드)이 끝난 세션인가. 상태와 코드가 함께 맞아야 한다 — 다른 403·401은 보통 실패다.
+ * `inactive`(403)는 서버가 사용자 문서를 읽고 낸 답이라 확정이고, `expired`(401)는 확인이 필요한 후보다(`lib/session-end`의 `probeSessionEnd`).
+ */
 export function sessionEndReasonFromApi(status: number, code: unknown): SessionEndReason | null {
   if (typeof code !== "string") return null;
   if (status === 401 && EXPIRED_API_CODES.has(code)) return "expired";

@@ -12,10 +12,18 @@
 // 끝난 세션(토큰 만료·폐기 401, 계정 사용 중지 403 `active-user-required`, 웹 SDK의 토큰 갱신 거부)은 여기 한 곳에서
 // 알아보고 `notifySessionEnded`로 올린다 — 화면은 안내를 한 번 보이고 로그아웃해 로그인 화면으로 보낸다(사용자 결정 2026-11-18).
 // 호출부에는 종전대로 실패가 돌아간다(본문은 복제본에서 읽는다). 보통 권한 거부·임시 비밀번호·최근 로그인 거부는 올리지 않는다.
+// ⚠️ 401은 곧바로 올리지 않는다 — 서버가 공개키·사용자 조회에 실패해도, 기기 시계가 틀려 낡은 토큰을 보내도 같은 401이다.
+// 토큰을 새로 받아 보고(`probeSessionEnd`) 웹 SDK가 거부할 때만 올린다. 403 `active-user-required`는 서버가 사용자 문서를
+// 읽고 낸 답이라 바로 올린다.
 import { auth } from "@/lib/firebase";
-import { notifySessionEnded } from "@/lib/session-end";
+import { notifySessionEnded, probeSessionEnd } from "@/lib/session-end";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
-import { apiCodeForSessionEnd, sessionEndReasonFromApi, sessionEndReasonFromAuthError } from "@/domain/access/sessionEnd";
+import {
+  apiCodeForSessionEnd,
+  sessionEndReasonFromApi,
+  sessionEndReasonFromAuthError,
+  type SessionEndReason,
+} from "@/domain/access/sessionEnd";
 
 export async function getRequiredIdToken(): Promise<string> {
   const currentUser = auth.currentUser;
@@ -64,11 +72,33 @@ export async function authedFetch(path: string, request: ApiRequest = {}): Promi
   return response;
 }
 
-/** 401·403이 끝난 세션이면 올린다. 본문은 복제본에서 읽어 호출부가 원본을 그대로 읽게 둔다. */
+/**
+ * 401·403이 끝난 세션이면 올린다. 본문은 복제본에서 읽어 호출부가 원본을 그대로 읽게 둔다.
+ * 401은 토큰을 새로 받아 본 뒤에만 올린다 — 확인은 기다리지 않는다(호출부의 실패는 종전처럼 바로 돌아간다).
+ */
 async function reportEndedSession(response: Response): Promise<void> {
   if (response.status !== 401 && response.status !== 403) return;
   const reason = sessionEndReasonFromApi(response.status, await readErrorCode(response.clone()));
-  if (reason) notifySessionEnded(reason);
+  if (reason === "inactive") notifySessionEnded(reason);
+  if (reason === "expired") {
+    void confirmSessionEnded().then((confirmed) => {
+      if (confirmed) notifySessionEnded(confirmed);
+    });
+  }
+}
+
+/** 지금 돌고 있는 확인 — 한꺼번에 실패한 요청들(달력은 여러 요청을 함께 보낸다)이 토큰 요청 1회를 나눠 쓴다. */
+let pendingProbe: Promise<SessionEndReason | null> | null = null;
+
+/**
+ * 401을 받은 세션이 정말 끝났는가. 지금 로그인한 사용자가 없으면 확인하지 않는다(null) — 웹 SDK가 이미 로그아웃했다면
+ * 그 안내는 `lib/auth-context`가 맡고, 사용자가 스스로 로그아웃한 것이면 알릴 것이 없다.
+ */
+function confirmSessionEnded(): Promise<SessionEndReason | null> {
+  const user = auth.currentUser;
+  if (!user) return Promise.resolve(null);
+  pendingProbe ??= probeSessionEnd(user).finally(() => { pendingProbe = null; });
+  return pendingProbe;
 }
 
 /** 오류 응답 본문의 서버 코드(`{ error }`). 본문이 JSON이 아니거나 코드가 없으면 undefined(A4-011). */

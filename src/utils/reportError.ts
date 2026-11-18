@@ -7,7 +7,8 @@ export function reportErrorMessage(raw: string | undefined | null): string {
   const msg = (raw ?? "").trim();
   if (!msg) return "알 수 없는 오류가 발생했습니다.";
 
-  if (msg === "missing-token") {
+  // 토큰 없음·만료·폐기. `invalid-token`은 아래 `invalid-` 묶음(조회 조건)보다 먼저 본다 — 예전에는 "연/월이 올바르지 않습니다"로 번역됐다.
+  if (msg === "missing-token" || msg === "invalid-token") {
     return "로그인 정보가 만료됐습니다. 다시 로그인한 뒤 시도해주세요.";
   }
   if (msg === "admin-required" || msg === "active-user-required") {

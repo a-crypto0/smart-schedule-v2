@@ -34,6 +34,8 @@ function scenarioErrorMessage(error: unknown): string {
   if (msg === "request-too-large") return "시나리오가 너무 큽니다(근무 수 초과). 일부를 줄여주세요.";
   if (msg === "scenario-not-found") return "시나리오를 찾을 수 없습니다. 목록을 새로고침해주세요.";
   if (msg === "scenario-month-mismatch") return "시나리오의 달이 맞지 않아 저장하지 않았습니다. 시나리오를 다시 열어주세요.";
+  // 로그인 만료·폐기 — `invalid-` 묶음(입력 형식)보다 먼저 본다.
+  if (msg === "missing-token" || msg === "invalid-token") return "로그인 정보가 만료됐습니다. 다시 로그인한 뒤 시도해주세요.";
   if (msg.startsWith("invalid-")) return "시나리오 저장에 실패했습니다(입력 형식 오류).";
   if (msg === "editor-required" || msg === "active-user-required") return "권한이 없습니다.";
   return "시나리오 저장 중 오류가 발생했습니다.";

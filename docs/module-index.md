@@ -45,7 +45,7 @@
 
 | 모듈 | 담당 | 상태 |
 | --- | --- | --- |
-| `data-*` | `services/*.service.ts` — schedule(구독·저장), client-month-schedules(고른 대상자 월 근무 — 신호 도장 비교로 바뀐 대상자만 요청) + client-month-cache(대상자-월 브라우저 캐시: 메모리·IndexedDB, 24시간·300건), schedule-queries(일회성·검증 조회), client-search, directory, client(대상자 구독·쓰기·개요 집계), worker-directory(인력 요약 1건 — 조각이면 재생성 요청, 관리자만 users 폴백), user(사용자 목록·가입 대기), account(계정 관리 API·데이터 초기화), firestore-chunks(`in` 10개씩 나눠 거는 구독 `subscribeInChunks`·조회 `getDocsInChunks` — 조건은 호출부가 정한다), todo, pattern, house-coach, holiday, monthly-rate, report, staff-attendance, unit-price, signup, audit-log, firestore-usage, api-client(서버 API를 부르는 유일한 길 — `authedFetch`·`apiSend`·`apiJson<T>`·청크 전송 `sendBatched`, 오류 본문은 `readErrorCode` 하나로 읽어 JSON 아닌 응답에서도 서비스 문구를 지킨다. 끝난 세션(401 만료·403 `active-user-required`·웹 SDK 토큰 갱신 거부)은 여기서 알아보고 `lib/session-end`로 올린다. services의 직접 `fetch`는 구조 테스트가 막는다) | 유지 |
+| `data-*` | `services/*.service.ts` — schedule(구독·저장), client-month-schedules(고른 대상자 월 근무 — 신호 도장 비교로 바뀐 대상자만 요청) + client-month-cache(대상자-월 브라우저 캐시: 메모리·IndexedDB, 24시간·300건), schedule-queries(일회성·검증 조회), client-search, directory, client(대상자 구독·쓰기·개요 집계), worker-directory(인력 요약 1건 — 조각이면 재생성 요청, 관리자만 users 폴백), user(사용자 목록·가입 대기), account(계정 관리 API·데이터 초기화), firestore-chunks(`in` 10개씩 나눠 거는 구독 `subscribeInChunks`·조회 `getDocsInChunks` — 조건은 호출부가 정한다), todo, pattern, house-coach, holiday, monthly-rate, report, staff-attendance, unit-price, signup, audit-log, firestore-usage, api-client(서버 API를 부르는 유일한 길 — `authedFetch`·`apiSend`·`apiJson<T>`·청크 전송 `sendBatched`, 오류 본문은 `readErrorCode` 하나로 읽어 JSON 아닌 응답에서도 서비스 문구를 지킨다. 끝난 세션(401 만료 — 토큰을 새로 받아 확인한 뒤, 403 `active-user-required`·웹 SDK 토큰 갱신 거부)은 여기서 알아보고 `lib/session-end`로 올린다. services의 직접 `fetch`는 구조 테스트가 막는다) | 유지 |
 | `report-cache` | `server/cache/reportCache.ts` — 급여·자부담·근무자월·대상자월 캐시 버전 게이팅, `server/cache/monthlyUsageCache.ts`(현황 이월 월 13건 — 미스 때 바뀐 대상자만 재계산, 재계산은 요청당 예산(대상자-달 80 = 전체 2달분)·순차이고 나머지는 `pendingMonths`), `server/cache/scheduleMonthGate.ts`(조직 월 게이트의 대상자 맵 쓰기·비교), `server/cache/reportCacheStore.ts`(버전 읽기·캐시 쓰기·공휴일 연 색인 조회), `server/cache/singleFlight.ts`(인력·대상자 월 캐시는 키에 읽은 소스 버전을 붙인다), `server/cache/reportSourceQueries.ts`(미스 때 필요한 서비스·근무자·대상자만 읽는 원본 조회 — 인덱스 없으면 폴백), `server/cache/reportCacheFakeDb.ts`(테스트 전용 가짜 Firestore — 두 캐시 테스트가 함께 쓴다) | 운영 |
 
 > `services`는 `domain`·`lib`·`utils`·`types`·`constants`만 import하고 npm 패키지는 `firebase`만 쓴다(레이어 허용표·패키지 정책, 경계 테스트로 강제).
@@ -102,7 +102,7 @@
   `subscriptionError`는 구독 실패를 올리기만 하고, 토스트는 화면이 `onSubscriptionError`로 등록한다
   (`features/app-shell/subscriptionErrorToast.ts`, A4-024).
 - `src/lib`(3개) — `firebase.ts`(웹 SDK 초기화)·`auth-context.tsx`·`session-end.ts`(끝난 세션을 화면으로 올리는 통로 — services·auth-context가
-  올리고 `AppProviders`가 `onSessionEnded`로 받는다, lib은 utils를 못 읽어 여기 둔다). `features`는 `auth-context`(`useAuth`·`endSession`)만 쓰고
+  올리고 `AppProviders`가 `onSessionEnded`로 받는다, lib은 utils를 못 읽어 여기 둔다. 정말 끝났는지 토큰을 새로 받아 보는 `probeSessionEnd`도 여기). `features`는 `auth-context`(`useAuth`·`endSession`)만 쓰고
   `lib/firebase`는 `services`를 거친다(경계 테스트로 강제). 로그아웃 때 지울 브라우저 데이터는 `auth-context`의
   `registerLogoutCleanup`으로 등록한다 — 대상자-월 캐시 정리는 루트 레이아웃이 늘 읽는 `features/app-shell/AppProviders.tsx`가
   등록한다(로그인 화면 포함 모든 화면, A4-006·A4-024). 루트 레이아웃이 `AppProviders`로 children을 감싸고, `AuthProvider`는

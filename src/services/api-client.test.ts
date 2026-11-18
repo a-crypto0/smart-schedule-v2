@@ -2,8 +2,14 @@
 // 서비스 공용 인증 fetch(`api-client`) 단위 테스트 — 서비스별 호출 모양은 `api-contract.test.ts`가 표로 고정한다.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({ getIdToken: vi.fn(async () => "tok") }));
-vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: auth.getIdToken } }, db: {} }));
+const auth = vi.hoisted(() => {
+  const getIdToken = vi.fn(async (_forceRefresh?: boolean) => "tok");
+  return { getIdToken, state: { currentUser: { getIdToken } as { getIdToken: typeof getIdToken } | null } };
+});
+vi.mock("@/lib/firebase", () => ({
+  auth: { get currentUser() { return auth.state.currentUser; } },
+  db: {},
+}));
 
 import { onSessionEnded } from "@/lib/session-end";
 import { apiJson, apiSend, authedFetch, getRequiredIdToken, readErrorCode, sendBatched } from "./api-client";
@@ -28,8 +34,22 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   stopListening();
+  auth.getIdToken.mockReset();
   auth.getIdToken.mockImplementation(async () => "tok");
+  auth.state.currentUser = { getIdToken: auth.getIdToken };
 });
+
+/** 401 뒤의 확인(토큰 새로 받기)은 기다리지 않고 돈다 — 그것이 끝날 때까지 흘려보낸다. */
+const settle = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+const sdkError = (code: string) => Object.assign(new Error(`Firebase: Error (${code}).`), { code });
+/** 강제 갱신(`getIdToken(true)`)만 이 오류로 거부한다 — 요청 헤더용 토큰은 그대로 받는다. */
+const refreshRejects = (code: string) => {
+  auth.getIdToken.mockImplementation(async (forceRefresh?: boolean) => {
+    if (forceRefresh) throw sdkError(code);
+    return "tok";
+  });
+};
+const forcedRefreshes = () => auth.getIdToken.mock.calls.filter(([force]) => force === true).length;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -125,14 +145,65 @@ describe("sendBatched", () => {
 // 예전에는 아무것도 올리지 않아 화면마다 "(invalid-token)" 같은 코드 토스트만 떴다.
 describe("끝난 세션 알림", () => {
   it.each([
-    [401, "invalid-token", "expired"],
-    [401, "missing-token", "expired"],
-    [403, "active-user-required", "inactive"],
-  ] as const)("%i %s → %s를 올린다", async (status, code, reason) => {
+    [401, "invalid-token", "auth/user-token-expired", "expired"],
+    [401, "missing-token", "auth/user-token-expired", "expired"],
+    [401, "invalid-token", "auth/user-disabled", "inactive"],
+  ] as const)("%i %s → 토큰을 새로 받아 보고 웹 SDK가 %s로 거부하면 %s를 올린다", async (status, code, sdkCode, reason) => {
+    refreshRejects(sdkCode);
     replies = [json({ error: code }, status)];
     await authedFetch("/api/x");
+    await settle();
+    expect(forcedRefreshes()).toBe(1);
     expect(ended).toHaveBeenCalledTimes(1);
     expect(ended).toHaveBeenCalledWith(reason);
+  });
+
+  it("403 active-user-required → 확인 없이 바로 inactive를 올린다(서버가 사용자 문서를 읽고 낸 답)", async () => {
+    replies = [json({ error: "active-user-required" }, 403)];
+    await authedFetch("/api/x");
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledWith("inactive");
+    expect(forcedRefreshes()).toBe(0);
+  });
+
+  // 리뷰 반영: 서버가 공개키·사용자 조회에 실패해도 401 invalid-token이다 — 옛 코드는 곧바로 "로그인 만료"로 로그아웃시켰다.
+  it("401 invalid-token이어도 토큰이 새로 받아지면(세션이 살아 있다) 올리지 않고 실패만 돌려준다", async () => {
+    replies = [json({ error: "invalid-token" }, 401)];
+    await expect(apiJson("/api/x", { fallback: "실패" })).rejects.toThrow(/^invalid-token$/);
+    await settle();
+    expect(forcedRefreshes()).toBe(1);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it("401 뒤 확인이 망 오류로 실패하면 올리지 않는다", async () => {
+    refreshRejects("auth/network-request-failed");
+    replies = [json({ error: "invalid-token" }, 401)];
+    await authedFetch("/api/x");
+    await settle();
+    expect(forcedRefreshes()).toBe(1);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it("401 때 로그인한 사용자가 없으면 확인하지 않는다 — 웹 SDK의 로그아웃 안내는 auth-context가 맡는다", async () => {
+    replies = [json({ error: "invalid-token" }, 401)];
+    auth.state.currentUser = null;
+    await authedFetch("/api/x", { token: "given" });
+    await settle();
+    expect(auth.getIdToken).not.toHaveBeenCalled();
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it("401 확인은 기다리지 않는다 — 호출부의 실패는 확인이 끝나기 전에 돌아간다", async () => {
+    let finishRefresh: (error: unknown) => void = () => {};
+    auth.getIdToken.mockImplementation((forceRefresh?: boolean) => (forceRefresh
+      ? new Promise<string>((_resolve, reject) => { finishRefresh = reject; })
+      : Promise.resolve("tok")));
+    replies = [json({ error: "invalid-token" }, 401)];
+    await expect(apiJson("/api/x", { fallback: "실패" })).rejects.toThrow(/^invalid-token$/);
+    expect(ended).not.toHaveBeenCalled();
+    finishRefresh(sdkError("auth/user-token-expired"));
+    await settle();
+    expect(ended).toHaveBeenCalledWith("expired");
   });
 
   it.each([
@@ -150,8 +221,10 @@ describe("끝난 세션 알림", () => {
   });
 
   it("호출부에는 종전대로 서버 코드로 실패가 돌아가고, 본문도 그대로 읽힌다", async () => {
+    refreshRejects("auth/user-token-expired");
     replies = [json({ error: "invalid-token" }, 401)];
     await expect(apiJson("/api/x", { fallback: "실패" })).rejects.toThrow(/^invalid-token$/);
+    await settle();
     replies = [json({ error: "active-user-required" }, 403)];
     const response = await authedFetch("/api/x");
     expect(await readErrorCode(response)).toBe("active-user-required");
@@ -164,10 +237,26 @@ describe("끝난 세션 알림", () => {
     expect(ended).not.toHaveBeenCalled();
   });
 
-  it("한꺼번에 실패한 요청은 각각 올린다 — 한 번만 보이는 것은 화면 안내가 맡는다", async () => {
-    replies = [json({ error: "invalid-token" }, 401), json({ error: "invalid-token" }, 401)];
-    await Promise.all([authedFetch("/api/a"), authedFetch("/api/b")]);
-    expect(ended).toHaveBeenCalledTimes(2);
+  it("한꺼번에 실패한 401은 토큰 확인 1회를 나눠 쓴다 — 한 번만 보이는 것은 화면 안내가 맡는다", async () => {
+    refreshRejects("auth/user-token-expired");
+    replies = [json({ error: "invalid-token" }, 401), json({ error: "invalid-token" }, 401), json({ error: "invalid-token" }, 401)];
+    await Promise.all([authedFetch("/api/a"), authedFetch("/api/b"), authedFetch("/api/c")]);
+    await settle();
+    expect(forcedRefreshes()).toBe(1);
+    expect(ended).toHaveBeenCalledTimes(3);
+    expect(ended).toHaveBeenNthCalledWith(1, "expired");
+  });
+
+  it("확인이 끝난 뒤의 401은 다시 확인한다(한 번 살아 있었다고 다음 실패를 묻어 두지 않는다)", async () => {
+    replies = [json({ error: "invalid-token" }, 401)];
+    await authedFetch("/api/a");
+    await settle();
+    refreshRejects("auth/user-token-expired");
+    replies = [json({ error: "invalid-token" }, 401)];
+    await authedFetch("/api/b");
+    await settle();
+    expect(forcedRefreshes()).toBe(2);
+    expect(ended).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -175,7 +264,7 @@ describe("끝난 세션 알림", () => {
     ["auth/invalid-user-token", "expired", "invalid-token"],
     ["auth/user-disabled", "inactive", "active-user-required"],
   ] as const)("웹 SDK가 토큰 갱신을 %s로 거부하면 %s를 올리고 서버와 같은 코드(%s)로 실패한다", async (sdkCode, reason, apiCode) => {
-    auth.getIdToken.mockRejectedValue(Object.assign(new Error(`Firebase: Error (${sdkCode}).`), { code: sdkCode }));
+    auth.getIdToken.mockRejectedValue(sdkError(sdkCode));
     await expect(getRequiredIdToken()).rejects.toThrow(new RegExp(`^${apiCode}$`));
     expect(ended).toHaveBeenCalledWith(reason);
     expect(calls).toHaveLength(0);
