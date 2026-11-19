@@ -25,9 +25,15 @@ import {
 } from "./client-month-schedules.service";
 import {
   fetchCareCoachAnnualSchedules,
+  fetchSaveClientSchedules,
   fetchSchedulesForMutationScope,
   type ScheduleMutationScope,
 } from "./schedule-queries.service";
+import {
+  validateScheduleSaveOnServer,
+  type ScheduleSaveInput,
+  type ScheduleSaveValidation,
+} from "@/domain/schedule/scheduleSaveValidation";
 import { subscribeInChunks } from "./firestore-chunks";
 
 // 고른 대상자 월 근무(신호 + 브라우저 캐시)는 별도 모듈이다. 기존 호출부·테스트를 위해 다시 내보낸다.
@@ -232,6 +238,24 @@ export type ScheduleEditorSaveInput = Omit<ScheduleWriteInput, "id"> & {
   updatedBy?: string;
 };
 /**
+ * 서버 사전 판정(POST /api/schedules/check) — 사회복지사의 실제 근무표만 붙는다(3-4 3-b · 계획 5.3 · B4 P03).
+ * rules가 근무자 축 조회를 거부해서 화면 판정에는 볼 수 있는 대상자 **전원**의 앞뒤 하루가 필요했다(담당 15~40명이면 저장 1건에 ≈43~185읽기).
+ * 이것이 있으면 근무 창·끌기는 판정을 서버에 맡기고(같은 읽기·같은 판정 — 저장과 같은 코드, 화면은 같은 문구) 화면은 근무 창에서 2인 동시
+ * 지원 표시를 붙이거나 뗄 때만 저장할 대상자의 그날을 읽는다. ⚠️ 최종 판정은 지금처럼 저장 트랜잭션이다 — 사전 판정이 실패하면 막지 않고 판정 없이 보낸다.
+ */
+export interface ScheduleServerCheck {
+  /** 저장할 대상자의 그날 ±1일(대상자 축 1건) — 2인 짝 찾기·표시 풀기 안내용(근무 창이 표시를 붙이거나 뗄 때만). 끌기는 부르지 않는다 */
+  fetchClientSchedules: (date: string, clientId: string) => Promise<Schedule[]>;
+  /** 판정 — `request.schedules`는 위 조회 결과(끌기는 빈 목록). 연간 누계는 서버가 읽는다 */
+  validate: (request: ScheduleSaveInput) => Promise<ScheduleSaveValidation>;
+}
+
+/** 사전 판정 요청 — 실패는 그대로 던진다(`validateScheduleSaveOnServer`가 받아 판정 없이 보낸다). */
+function postScheduleCheck(items: ScheduleWriteInput[]): Promise<unknown> {
+  return apiJson("/api/schedules/check", { method: "POST", json: { items }, fallback: "Failed to check schedules" });
+}
+
+/**
  * 근무 편집기가 소비하는 쓰기/검증 조회 인터페이스. 기본은 실제 서버 경로(createLiveScheduleEditorApi)이며,
  * 시나리오 모드에서는 스냅샷 기반 구현으로 주입 교체한다(ScheduleModal·useCalendarDrag 공용).
  */
@@ -252,6 +276,11 @@ export interface ScheduleEditorApi {
   fetchSchedulesForMutationScope: (scope: ScheduleMutationScope) => Promise<Schedule[]>;
   /** 돌봄코치 연간 한도 검증 — 대상자 1명 분량만 돌려준다. */
   fetchCareCoachAnnualSchedules: (year: number, clientId: string) => Promise<Schedule[]>;
+  /**
+   * 서버 사전 판정 — 있으면 근무 창·끌기는 위 두 조회 대신 이것을 쓴다. 사회복지사의 실제 근무표만 있다(`createLiveScheduleEditorApi`가
+   * 검증 스코프가 있을 때 붙인다). 관리자는 축 조회가 더 싸고(≈6읽기 vs ≈20) 시나리오는 스냅샷으로 판정하므로 없다.
+   */
+  serverCheck?: ScheduleServerCheck;
 }
 /**
  * 실제 서버 경로 구현. 검증 조회가 rules를 통과하려면 사용자·대상자 스코프가 필요하므로
@@ -268,6 +297,13 @@ export function createLiveScheduleEditorApi(
     deleteSchedule: (id) => deleteSchedule(id),
     fetchSchedulesForMutationScope: (scope) => fetchSchedulesForMutationScope(scope, user, clientScope),
     fetchCareCoachAnnualSchedules: (year, clientId) => fetchCareCoachAnnualSchedules(year, clientId),
+    // 스코프가 있는 사용자(사회복지사) — rules 때문에 화면 판정은 볼 수 있는 대상자 전원을 읽어야 했다. 판정은 서버에 맡긴다.
+    ...(clientScope !== null && {
+      serverCheck: {
+        fetchClientSchedules: (date, clientId) => fetchSaveClientSchedules(date, clientId, clientScope),
+        validate: (request) => validateScheduleSaveOnServer(request, postScheduleCheck),
+      },
+    }),
   };
 }
 

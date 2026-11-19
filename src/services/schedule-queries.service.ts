@@ -98,6 +98,23 @@ export async function fetchSchedulesForMutationScope(
 }
 
 /**
+ * 사회복지사 근무 창의 저장 전 조회 — **저장할 대상자의 그날 ±1일**만(대상자 축 1건, 3-4 3-b · 계획 5.3). 2인 동시 지원 표시를
+ * 붙이거나 뗄 때만 부른다(`useScheduleSave`).
+ *
+ * 판정은 서버 사전 판정(`/api/schedules/check`)이 Admin SDK로 관여 축을 읽어 한다. 화면은 2인 동시 지원 짝 찾기와 "표시를 풀려면 짝을
+ * 먼저" 안내에 같은 대상자의 근무만 있으면 된다 — 예전처럼 볼 수 있는 대상자 전원(`fetchSchedulesForMutationDate`)을 읽지 않는다.
+ * 볼 수 없는 대상자(스코프 밖)는 쿼리하지 않는다 — rules가 쿼리 전체를 거부하고, 예전 넓은 조회에도 그 대상자는 없었다(짝 없음과 같다).
+ */
+export async function fetchSaveClientSchedules(
+  date: string,
+  clientId: string,
+  clientScope: readonly string[],
+): Promise<Schedule[]> {
+  if (!clientId || !clientScope.includes(clientId)) return [];
+  return sortSchedules(await fetchSchedulesByAxis("clientId", [clientId], previousDate(date), nextDate(date)));
+}
+
+/**
  * 일괄 작업(패턴 적용·이달 복사·CSV 가져오기)이 관여하는 축. 무스코프 사용자(admin)의
  * 조회를 좁히는 데만 쓴다 — 비워두면 종전처럼 범위 전체를 읽는다.
  */

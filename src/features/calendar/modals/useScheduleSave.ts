@@ -1,5 +1,6 @@
 // src/features/calendar/modals/useScheduleSave.ts
-// 근무 창의 저장 — 검증 조회 → 판정(`validateScheduleSave`, 서버와 같은 함수) → 보내기(2인 지원 짝 먼저) → 실행 취소·토스트.
+// 근무 창의 저장 — 저장 전 판정(`precheckSave` — 관리자·시나리오는 검증 조회 + `validateScheduleSave`(서버와 같은 함수), 사회복지사는
+// 서버 사전 판정 `api.serverCheck`) → 보내기(2인 지원 짝 먼저) → 실행 취소·토스트.
 // 근무 창 컴포넌트 안에 있던 190줄 흐름을 옮겼다(A5-052). 판정은 순수 함수라 끌기(`useCalendarDrag`)도 같은 것을 쓴다.
 "use client";
 import { useState } from "react";
@@ -65,6 +66,47 @@ function announceSaved(mode: ScheduleModalState["mode"], pairSupport: boolean, c
   for (const warning of check.assignmentWarnings) toast(warning, { icon: "⚠️", duration: 8000 });
 }
 
+/** 판정 전 읽기에 실패했다 — 막고 다시 시도하게 한다(판정 결과와 같은 자리에 띄운다). */
+type PrecheckReadFailure = { ok: false; message: string };
+
+/**
+ * 저장 전 판정. 사회복지사의 실제 근무표(`api.serverCheck`)는 서버 사전 판정이다 — 판정(연간 누계 포함)은 서버가 하고(3-4 3-b · 계획 5.3),
+ * 화면은 2인 동시 지원 표시를 붙이거나 뗄 때만 이 대상자의 그날을 읽는다(짝 찾기·"표시를 풀려면 짝을 먼저" 안내 — 화면 문구가 쓰는 근무는
+ * 그것뿐이다). 사전 판정 요청이 실패하면 막지 않고 판정 없이 보낸다(저장 트랜잭션이 최종 판정).
+ * 관리자·시나리오는 화면 판정이다 — 이 대상자와 이 근무자의 그날을 읽어 같은 함수로 판정한다.
+ */
+async function precheckSave(
+  api: ScheduleEditorApi,
+  request: Omit<ScheduleSaveInput, "schedules" | "careCoachAnnualSchedules">,
+): Promise<ScheduleSaveValidation | PrecheckReadFailure> {
+  const { item } = request;
+  const { serverCheck } = api;
+  let schedules: Schedule[] = [];
+  try {
+    if (!serverCheck) {
+      schedules = await api.fetchSchedulesForMutationScope({ date: item.date, clientId: item.clientId, workerIds: [item.workerId] });
+    } else if (item.pairSupport === true || request.previous?.pairSupport === true) {
+      schedules = await serverCheck.fetchClientSchedules(item.date, item.clientId);
+    }
+  } catch (error) {
+    const detail = describeOperationError(serverCheck ? "fetchSaveClientSchedules" : "fetchSchedulesForMutationScope", error);
+    return { ok: false, message: `중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.${detail}` };
+  }
+  const input: ScheduleSaveInput = { ...request, schedules, careCoachAnnualSchedules: null };
+  if (serverCheck) return serverCheck.validate(input);
+  const check = validateScheduleSave(input);
+  // 돌봄코치 연간 한도(하드) — 다른 판정을 모두 통과했을 때만 그 해 누계를 읽는다(읽기는 저장할 때 한 번).
+  // 연간 조회는 시작일의 해 기준(전년 12/31부터)이라 이듬해 몫은 서버가 최종 판정한다.
+  if (!check.ok || !needsCareCoachAnnualSchedules(item)) return check;
+  try {
+    const annual = await api.fetchCareCoachAnnualSchedules(Number(item.date.slice(0, 4)), item.clientId);
+    return validateScheduleSave({ ...input, careCoachAnnualSchedules: annual });
+  } catch (error) {
+    const detail = describeOperationError("fetchCareCoachAnnualSchedules", error);
+    return { ok: false, message: `연간 한도 확인에 필요한 근무를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.${detail}` };
+  }
+}
+
 export function useScheduleSave(params: Params) {
   const [isSaving, setIsSaving] = useState(false);
 
@@ -101,44 +143,17 @@ export function useScheduleSave(params: Params) {
       ...(pairSupport && { pairSupport: true }),
     };
     const item: ScheduleWriteInput = { ...fields, ...(editingId && { id: editingId }) };
-    let schedules: Schedule[];
-    try {
-      // 검증에 필요한 축만 — 이 대상자와 이 근무자의 그 날 근무.
-      schedules = await api.fetchSchedulesForMutationScope({
-        date: form.date, clientId: form.clientId, workerIds: [form.workerId],
-      });
-    } catch (error) {
-      const detail = describeOperationError("fetchSchedulesForMutationScope", error);
-      setErrors({ form: `중복 검사를 위한 근무 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.${detail}` });
-      return;
-    }
-
-    const request: ScheduleSaveInput = {
+    const check = await precheckSave(api, {
       item,
       ...(state.data && { previous: state.data }),
       editor,
       clients,
       workers,
-      schedules,
       holidaySet: params.holidays,
-      careCoachAnnualSchedules: null,
       flagPairPartners: true,
       // 시나리오 편집만 배정할 수 없는 인력을 막지 않고 경고한다(쓰기 대상이 스냅샷 — 반영 때 서버가 막는다).
       invalidAssignment: api.target === "scenario" ? "warn" : "block",
-    };
-    let check = validateScheduleSave(request);
-    // 돌봄코치 연간 한도(하드) — 다른 판정을 모두 통과했을 때만 그 해 누계를 읽는다(읽기는 저장할 때 한 번).
-    // 연간 조회는 시작일의 해 기준(전년 12/31부터)이라 이듬해 몫은 서버가 최종 판정한다.
-    if (check.ok && needsCareCoachAnnualSchedules(item)) {
-      try {
-        const annual = await api.fetchCareCoachAnnualSchedules(Number(form.date.slice(0, 4)), form.clientId);
-        check = validateScheduleSave({ ...request, careCoachAnnualSchedules: annual });
-      } catch (error) {
-        const detail = describeOperationError("fetchCareCoachAnnualSchedules", error);
-        setErrors({ form: `연간 한도 확인에 필요한 근무를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.${detail}` });
-        return;
-      }
-    }
+    });
     if (!check.ok) {
       setErrors({ form: check.message });
       return;

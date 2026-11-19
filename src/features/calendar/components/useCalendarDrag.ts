@@ -1,6 +1,7 @@
 // src/features/calendar/components/useCalendarDrag.ts
 // 달력 드래그(근무/할일/주거코치 이동·복사) 오케스트레이션을 UnifiedCalendar에서 분리한 훅.
-// 근무는 근무 창과 같은 판정(`validateScheduleSave` — 서버 `checkScheduleWrite`를 화면 데이터로)을 통과한 뒤 서버 쓰기 경로로 저장한다.
+// 근무는 근무 창과 같은 판정(`validateScheduleSave` — 서버 `checkScheduleWrite`를 화면 데이터로, 사회복지사는 서버 사전 판정 `api.serverCheck`)을
+// 통과한 뒤 서버 쓰기 경로로 저장한다.
 // 시나리오(쓰기 대상이 스냅샷)에서는 배정할 수 없는 인력만 막지 않고 옮긴 뒤 경고한다(사용자 결정 2026-11-18 — 반영 때 서버가 막는다).
 "use client";
 import { useCallback, useMemo, useState } from "react";
@@ -14,6 +15,7 @@ import {
   scheduleWriteEditorOf,
   validateScheduleSave,
   type ScheduleSaveInput,
+  type ScheduleSaveValidation,
 } from "@/domain/schedule/scheduleSaveValidation";
 import { newScheduleWriteInput, resavedScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
@@ -24,6 +26,28 @@ export type ActiveDrag =
   | { type: "schedule"; item: Schedule }
   | { type: "todo"; item: Todo }
   | { type: "coach"; item: HouseCoachShift };
+
+/**
+ * 끌어 놓기 전 판정. 사회복지사의 실제 근무표(`api.serverCheck`)는 서버 사전 판정이다 — 끌기는 2인 짝을 찾지 않으므로 화면은 아무것도
+ * 읽지 않고, 연간 누계도 서버가 읽는다(3-4 3-b · 계획 5.3). 사전 판정이 실패하면 막지 않는다(저장 트랜잭션이 최종 판정).
+ * 관리자·시나리오는 화면 판정 — 이 대상자와 이 근무자의 그날을 읽는다.
+ */
+async function precheckDrop(
+  api: ScheduleEditorApi,
+  request: Omit<ScheduleSaveInput, "schedules" | "careCoachAnnualSchedules">,
+  copy: boolean,
+): Promise<ScheduleSaveValidation> {
+  const { item } = request;
+  if (api.serverCheck) return api.serverCheck.validate({ ...request, schedules: [], careCoachAnnualSchedules: null });
+  const schedules = await api.fetchSchedulesForMutationScope({ date: item.date, clientId: item.clientId, workerIds: [item.workerId] });
+  const input: ScheduleSaveInput = { ...request, schedules, careCoachAnnualSchedules: null };
+  const check = validateScheduleSave(input);
+  // 돌봄코치 연간 한도는 **복사만** 누계를 읽어 본다 — 복사는 새 근무라 누계가 늘고, 이동은 같은 근무를 옮길 뿐이라
+  // 같은 해 안에서는 누계가 그대로다(해를 넘기는 이동은 서버가 판정한다). 읽기는 다른 판정을 모두 통과했을 때만.
+  if (!check.ok || !copy || !needsCareCoachAnnualSchedules(item)) return check;
+  const annual = await api.fetchCareCoachAnnualSchedules(Number(item.date.slice(0, 4)), item.clientId);
+  return validateScheduleSave({ ...input, careCoachAnnualSchedules: annual });
+}
 
 export function useCalendarDrag(params: {
   // 검증 조회 스코프(getValidationClientScope)를 만들려면 역할·팀까지 필요해 AppUser를 받는다.
@@ -80,30 +104,18 @@ export function useCalendarDrag(params: {
         // 2인 동시 지원 표시는 **이동**에서만 따라간다(같은 근무다). 복사는 새 근무라 표시를 빼고 만든다 —
         // 예외는 건마다 사람이 근무 창에서 체크한다.
         const write = copy ? newScheduleWriteInput(item, targetDate) : resavedScheduleWriteInput(item, targetDate);
-        const validationSchedules = await api.fetchSchedulesForMutationScope({
-          date: targetDate, clientId: item.clientId, workerIds: [item.workerId],
-        });
         // 판정은 근무 창·서버와 같은 함수다(A5-052) — 이동은 자기 자신(수정 전 문서)을 빼고 본다.
-        const request: ScheduleSaveInput = {
+        const check = await precheckDrop(api, {
           item: copy ? write : { ...write, id },
           ...(!copy && { previous: item }),
           workerName: item.workerName,
           editor,
           clients,
           workers,
-          schedules: validationSchedules,
           holidaySet,
-          careCoachAnnualSchedules: null,
           flagPairPartners: false,
           invalidAssignment: api.target === "scenario" ? "warn" : "block",
-        };
-        let check = validateScheduleSave(request);
-        // 돌봄코치 연간 한도는 **복사만** 누계를 읽어 본다 — 복사는 새 근무라 누계가 늘고, 이동은 같은 근무를 옮길 뿐이라
-        // 같은 해 안에서는 누계가 그대로다(해를 넘기는 이동은 서버가 판정한다). 읽기는 다른 판정을 모두 통과했을 때만.
-        if (check.ok && copy && needsCareCoachAnnualSchedules(write)) {
-          const annual = await api.fetchCareCoachAnnualSchedules(Number(targetDate.slice(0, 4)), item.clientId);
-          check = validateScheduleSave({ ...request, careCoachAnnualSchedules: annual });
-        }
+        }, copy);
         if (!check.ok) { toast.error(check.message); return; }
         // 소프트 일일 한도는 경고만 하고 저장한다 — hasWarning 표시는 서버가 다시 정한다.
         for (const warning of check.warnings) toast(warning, { icon: "⚠️" });

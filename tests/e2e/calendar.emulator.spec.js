@@ -200,6 +200,7 @@ test("사회복지사의 전체 선택은 담당 대상자만 선택한다", asy
 // 회귀 방지: 검증 조회에 대상자 스코프가 없으면 firestore.rules가 쿼리 전체를 거부해
 // (범위 안에 담당 밖 근무 schedule-layout-e2e가 있다) 사회복지사는 저장 자체가 막힌다.
 // 증상이 "중복 검사를 위한 근무 데이터를 불러오지 못했습니다"로 위장되므로 저장 성공까지 확인한다.
+// 사회복지사의 저장 전 판정은 서버 사전 판정(POST /api/schedules/check, 3-4 3-b)이다 — 실제 서버·rules에서 통과해야 저장이 나간다.
 test("사회복지사도 담당 대상자의 근무를 저장할 수 있다", async ({ page }) => {
   await login(page, "staff");
   await page.goto("/calendar", { waitUntil: "domcontentloaded" });
@@ -211,8 +212,13 @@ test("사회복지사도 담당 대상자의 근무를 저장할 수 있다", as
   await page.getByLabel("지원인력", { exact: true }).selectOption("worker-e2e");
   await page.getByLabel("시작", { exact: true }).fill("13:00");
   await page.getByLabel("종료", { exact: true }).fill("15:00");
+  const checked = page.waitForResponse((response) => response.url().endsWith("/api/schedules/check")
+    && response.request().method() === "POST");
   await page.getByRole("button", { name: "저장", exact: true }).click();
 
+  const check = await checked;
+  expect(check.status()).toBe(200);
+  expect(await check.json()).toMatchObject({ ok: true, items: [{ hasWarning: false }] });
   await expect(page.getByText("중복 검사를 위한 근무 데이터를 불러오지 못했습니다.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
   await expect(page.locator('button[title*="13:00-15:00"]')).toBeVisible();
