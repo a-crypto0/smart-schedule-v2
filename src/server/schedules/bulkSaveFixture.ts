@@ -14,7 +14,7 @@
 //    (대상자 i의 d일 = w_{i+d}). 같은 날 한 인력이 한 대상자뿐이라 묶음 사이 앞뒤 관계가 없다 — 대신 대상자 묶음 청크가 그 인력의
 //    다른 대상자 한 달을 거듭 읽을 수 있다.
 import { calcWork } from "@/domain/schedule/workCalculation";
-import { routeFake } from "@/server/schedules/scheduleRouteFakeDb";
+import { resetReadClocks, routeFake } from "@/server/schedules/scheduleRouteFakeDb";
 
 export type BulkWorldKind = "sparse" | "shared" | "chained" | "tangled" | "spread1" | "spread2" | "spread3" | "spread6" | "rotate";
 
@@ -153,6 +153,7 @@ export function seedBulkWorld(kind: BulkWorldKind, total: number): void {
   routeFake.applyCommits = true;
   routeFake.outsideWrites.length = 0;
   routeFake.readOnlyTransactions = 0;
+  resetReadClocks();
   const workers = new Set<string>();
   for (let index = 0; index < total; index += 1) {
     const assigned = new Set<string>();

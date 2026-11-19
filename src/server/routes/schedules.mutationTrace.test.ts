@@ -34,15 +34,19 @@ import {
   DAYS,
   SLOTS,
   digestOutcome,
+  digestReadSet,
+  digestReadStages,
   digestReads,
   fingerprint,
   pick,
   randomSaveRequest,
   randomShift,
+  readStageOf,
   routeFake,
   seedSchedule,
   seedWorld,
   seeded,
+  type Read,
   type Shift,
   type ShiftShape,
 } from "@/server/schedules/scheduleRouteFakeDb";
@@ -63,6 +67,26 @@ function readLabels(): string[] {
     ? `getAll ${[...new Set(read.getAll.map((path) => path.split("/")[0]))].join("+")}`
     : `get ${read.get}(${read.where.map(([field, op]) => `${field} ${op}`).join(", ")})`));
 }
+
+const isLockRead = (read: Read) => "getAll" in read && read.getAll.every((path) => path.startsWith("scheduleMutationLocks/"));
+/** 검증 조회 — 근무(근무자·대상자 축, 돌봄코치 연간, 삭제의 형제)와 겸직 주거코치 근무 조회. */
+const isValidationQuery = (read: Read) => "get" in read && (read.get === "schedules" || read.get === "houseCoachShifts");
+
+/**
+ * ⚠️ 락 읽기가 끝난 **뒤에** 검증 조회가 나간다 — 같은 트랜잭션에서 락의 왕복 < 모든 검증 조회의 왕복. 락(`date-*`·`annual-*`)이 같은 날짜를
+ * 만지는 트랜잭션을 줄 세우는 것은 검증 조회가 락을 쥔 뒤에 읽힐 때뿐이다 — 함께 보내면 조회가 먼저 처리되고 그사이 다른 저장이
+ * 커밋한 뒤 락을 읽는 틈이 생긴다(겹침 판정 경합, 3-4 3-c). 락이 없는 요청(사전 판정·본문 오류)은 보지 않는다.
+ */
+function expectValidationAfterLocks(label: string) {
+  const lock = routeFake.reads.find(isLockRead);
+  if (!lock) return;
+  const lockRound = readStageOf(lock)!.round;
+  for (const read of routeFake.reads.filter(isValidationQuery)) {
+    expect(readStageOf(read)!.round, `${label} ${JSON.stringify(read)}`).toBeGreaterThan(lockRound);
+  }
+}
+
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
 /** 저장된 가산을 지운다 — 같은 근무자·날짜의 다른 근무가 일 4h 캡을 다 쓴 형제. */
 function withoutBonus(id: string) {
@@ -227,32 +251,63 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
     const random = seeded(20261118);
     const outcomes: string[] = [];
     const reads: string[] = [];
+    const readSets: string[] = [];
+    const readStages: string[] = [];
+    const rounds: number[] = [];
     for (let round = 0; round < 400; round += 1) {
       const { items, editor } = randomSaveRequest(random);
       const { status, body } = await send("POST", { items }, editor);
       outcomes.push(digestOutcome(status, body));
       reads.push(digestReads());
+      readSets.push(digestReadSet());
+      readStages.push(digestReadStages());
+      rounds.push(...routeFake.transactionRounds);
+      expectValidationAfterLocks(`요청 ${round}`);
     }
 
     // 같은 요청인지 — `schedules.saveRules.test.ts`의 결과 지문과 같아야 한다.
     expect(fingerprint(outcomes.join("\n"))).toBe("267611:985aaadf");
     expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"308407:7dfa5069"`);
+    // 3-4 3-c(P14)에서 독립 읽기를 함께 보내기 **전에** 쟀다 — 요청마다 읽기 집합(순서 무관)과 단계(함께 나간 읽기 묶음)·왕복 합.
+    expect(fingerprint(readSets.join("\n"))).toMatchInlineSnapshot(`"366423:784fe619"`);
+    expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"373565:29de4ba1"`);
+    expect({ transactions: rounds.length, rounds: sum(rounds) }).toMatchInlineSnapshot(`
+      {
+        "rounds": 3371,
+        "transactions": 400,
+      }
+    `);
   });
 
   it("같은 요청을 공휴일 색인 없이 — 결과는 같고, 날짜별로 읽는 공휴일 범위(D−2 … D+3)가 그대로", async () => {
     const random = seeded(20261118);
     const outcomes: string[] = [];
     const reads: string[] = [];
+    const readSets: string[] = [];
+    const readStages: string[] = [];
+    const rounds: number[] = [];
     for (let round = 0; round < 400; round += 1) {
       const { items, editor } = randomSaveRequest(random);
       withoutHolidayIndex();
       const { status, body } = await send("POST", { items }, editor);
       outcomes.push(digestOutcome(status, body));
       reads.push(digestReads());
+      readSets.push(digestReadSet());
+      readStages.push(digestReadStages());
+      rounds.push(...routeFake.transactionRounds);
+      expectValidationAfterLocks(`요청 ${round}`);
     }
 
     expect(fingerprint(outcomes.join("\n"))).toBe("267611:985aaadf");
     expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"380113:79c21bd5"`);
+    expect(fingerprint(readSets.join("\n"))).toMatchInlineSnapshot(`"445775:80fe33f3"`);
+    expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"453717:da343809"`);
+    expect({ transactions: rounds.length, rounds: sum(rounds) }).toMatchInlineSnapshot(`
+      {
+        "rounds": 3771,
+        "transactions": 400,
+      }
+    `);
   });
 });
 
@@ -271,6 +326,9 @@ describe("DELETE /api/schedules — 시드 고정 무작위 요청의 지문", (
     const random = seeded(20261119);
     const outcomes: string[] = [];
     const reads: string[] = [];
+    const readSets: string[] = [];
+    const readStages: string[] = [];
+    const rounds: number[] = [];
     const codes = new Map<string, number>();
     for (let round = 0; round < 300; round += 1) {
       seedWorld();
@@ -294,6 +352,10 @@ describe("DELETE /api/schedules — 시드 고정 무작위 요청의 지문", (
       codes.set(code, (codes.get(code) ?? 0) + 1);
       outcomes.push(digestOutcome(status, body));
       reads.push(digestReads());
+      readSets.push(digestReadSet());
+      readStages.push(digestReadStages());
+      rounds.push(...routeFake.transactionRounds);
+      expectValidationAfterLocks(`요청 ${round}`);
     }
 
     for (const code of ["ok", "ok+siblings", "schedule-not-found", "invalid-schedule-ids", "unassigned-client"]) {
@@ -310,5 +372,13 @@ describe("DELETE /api/schedules — 시드 고정 무작위 요청의 지문", (
     `);
     expect(fingerprint(outcomes.join("\n"))).toMatchInlineSnapshot(`"608534:b33b5da6"`);
     expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"113069:d4cbd146"`);
+    expect(fingerprint(readSets.join("\n"))).toMatchInlineSnapshot(`"128413:cc938cca"`);
+    expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"131695:7fb294d4"`);
+    expect({ transactions: rounds.length, rounds: sum(rounds) }).toMatchInlineSnapshot(`
+      {
+        "rounds": 1491,
+        "transactions": 279,
+      }
+    `);
   });
 });

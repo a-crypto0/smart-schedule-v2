@@ -5,6 +5,8 @@
 // 계산·판정·재배분·캐시 계획은 전부 실제 코드다. 세계와 무작위 저장 요청은 `schedules.saveRules.test.ts`·`schedules.mutationTrace.test.ts`가 함께 쓴다.
 // 트랜잭션 밖 읽기·쓰기(`db.getAll`·`doc.get`·`doc.set`·`query.get`)도 받는다 — 대상자-월 캐시 빌더(`reportCache.getOrComputeClientMonthSchedules`)를
 // 같은 세계에 대고 저장 → 저장자 달력 재요청을 함께 잰다(`saveRefetchReads.test.ts`). 밖 읽기도 `billedReads`에 더하고 `reads`(지문)에는 넣지 않는다.
+// 트랜잭션 안 읽기는 **왕복**(round)마다 함께 끝난다(`readClock` — 3-4 3-c · P14). 읽기마다 보낸 왕복을 달아 두어(`readStageOf`) 지문이
+// 단계 순서와 단계마다의 읽기 집합을 보고(`digestReadStages`·`digestReadSet`), 트랜잭션마다 걸린 왕복 수(`transactionRounds`)가 지연이다.
 import { calcWork } from "@/domain/schedule/workCalculation";
 
 type Ref = { id: string; path: string };
@@ -13,7 +15,7 @@ type Where = [field: string, op: string, value: unknown];
 type Query = { collection: string; wheres: Where[] };
 type Write = { kind: "set" | "update" | "delete"; path: string; data?: Record<string, unknown>; merge?: boolean };
 /** 트랜잭션 안의 읽기 1회 — `getAll`은 문서 경로(순서 그대로), `get`은 컬렉션과 조건(순서 그대로). */
-type Read = { getAll: string[] } | { get: string; where: Where[] };
+export type Read = { getAll: string[] } | { get: string; where: Where[] };
 
 export const routeFake = {
   docs: new Map<string, Record<string, unknown>>(),
@@ -37,7 +39,25 @@ export const routeFake = {
   outsideWrites: [] as string[],
   /** 읽기 전용(`{ readOnly: true }`)으로 연 트랜잭션 수 — 그 안의 쓰기는 던진다(사전 판정 경로가 쓰지 않는지 본다). */
   readOnlyTransactions: 0,
+  /**
+   * 트랜잭션마다 함수가 끝날(또는 던질) 때까지 걸린 **왕복** 수(커밋 왕복 제외) — 지연 ≈ 왕복 × 읽기 1회 지연. 직렬로 읽으면 읽기 횟수만큼,
+   * 서로 기대지 않는 읽기를 함께 보내면 의존 단계 수만큼이다(3-4 3-c · P14).
+   */
+  transactionRounds: [] as number[],
+  /** 0이면 왕복을 `setImmediate`로 넘기고, 아니면 이 ms만큼 `setTimeout`으로 — 벽시계 지연 벤치용. */
+  roundLatencyMs: 0,
+  /**
+   * 읽기 오류 주입 — 맞는 읽기를 그 왕복이 끝날 때(`early`면 보내자마자) 이 오류로 실패시킨다. 독립 읽기를 함께 보내도 트랜잭션 함수가
+   * 던지는 오류(= SDK가 재시도를 정하는 오류)가 직렬로 읽던 때와 같은지 본다.
+   */
+  failReads: [] as Array<{ match: (read: Read) => boolean; error: Error; early?: boolean }>,
 };
+
+/** 읽기 1회가 나간 트랜잭션(일련번호)과 왕복(보낸 때) — `reads`의 모양은 그대로 두고 따로 단다(`reads.length = 0`으로 비워도 어긋나지 않게). */
+const readStages = new WeakMap<Read, { transaction: number; round: number }>();
+let transactionSerial = 0;
+
+export const readStageOf = (read: Read) => readStages.get(read);
 
 const DELETE_FIELD = Symbol("delete");
 
@@ -155,6 +175,97 @@ function makeDocRef(collection: string, id?: string) {
 }
 
 /**
+ * 트랜잭션 하나의 **왕복 시계**. 읽기는 `serve()`로 다음 왕복을 기다리고, 왕복은 매크로태스크(`setImmediate`·`setTimeout`)로 넘어간다 —
+ * 그 사이 마이크로태스크가 다 돌아 앞 왕복의 결과로 이어지는 읽기가 모두 나간 뒤 함께 끝난다(서버가 동시에 처리한 것과 같다).
+ * SDK(@google-cloud/firestore 7 `withLazyStartedTransaction`)처럼 첫 읽기가 트랜잭션을 열고, 그 응답 전에 보낸 읽기는 첫 읽기 뒤로 줄 선다.
+ */
+function readClock() {
+  const due: Array<() => void> = [];
+  let round = 0;
+  let scheduled = false;
+  let begun: Promise<void> | undefined;
+  const flush = () => {
+    scheduled = false;
+    round += 1;
+    due.splice(0).forEach((resolve) => resolve());
+  };
+  const nextRound = () => new Promise<void>((resolve) => {
+    due.push(resolve);
+    if (scheduled) return;
+    scheduled = true;
+    if (routeFake.roundLatencyMs > 0) setTimeout(flush, routeFake.roundLatencyMs);
+    else setImmediate(flush);
+  });
+  return {
+    get round() { return round; },
+    async serve(): Promise<void> {
+      if (!begun) {
+        begun = nextRound();
+        return begun;
+      }
+      await begun;
+      await nextRound();
+    },
+  };
+}
+
+/**
+ * 가짜 `runTransaction` — 함수가 끝까지 돌았을 때만 쓰기를 커밋한다(원자성). Firestore처럼 쓰기 뒤 읽기는 던지고, 끝나지 않은 읽기가
+ * 있는데 쓰거나 함수가 끝나면 던진다(모든 읽기가 끝난 뒤에 쓴다 — 함께 보낸 읽기를 기다리지 않은 코드를 잡는다).
+ */
+async function runFakeTransaction(fn: (tx: unknown) => Promise<unknown>, options?: { readOnly?: boolean }) {
+  const staged: Write[] = [];
+  const readOnly = options?.readOnly === true;
+  if (readOnly) routeFake.readOnlyTransactions += 1;
+  const clock = readClock();
+  const serial = ++transactionSerial;
+  let inFlight = 0;
+  const stage = (write: Write) => {
+    if (readOnly) throw new Error("fake: 읽기 전용 트랜잭션에 쓰기");
+    if (inFlight > 0) throw new Error("fake: 끝나지 않은 읽기가 있는데 쓰기");
+    staged.push(write);
+  };
+  const read = async <T,>(record: Read, answer: () => T): Promise<T> => {
+    if (staged.length > 0) throw new Error("fake: 쓰기 뒤 읽기 — 트랜잭션은 모든 읽기가 쓰기보다 앞서야 한다");
+    routeFake.reads.push(record);
+    readStages.set(record, { transaction: serial, round: clock.round });
+    const fault = routeFake.failReads.find((candidate) => candidate.match(record));
+    if (fault?.early) throw fault.error;
+    inFlight += 1;
+    try {
+      await clock.serve();
+    } finally {
+      inFlight -= 1;
+    }
+    if (fault) throw fault.error;
+    return answer();
+  };
+  const transaction = {
+    getAll: (...refs: Ref[]) => read({ getAll: refs.map((ref) => ref.path) }, () => {
+      routeFake.billedReads += refs.length;
+      return refs.map((ref) => snapshotOf(ref.path, ref.id));
+    }),
+    get: (query: Query) => read({ get: query.collection, where: query.wheres }, () => {
+      const docs = queryDocs(query.collection, query.wheres)
+        .map(([path, data]) => ({ id: path.slice(query.collection.length + 1), data: () => data }));
+      routeFake.billedReads += Math.max(1, docs.length);
+      return { docs };
+    }),
+    set: (ref: Ref, data: Record<string, unknown>, setOptions?: { merge?: boolean }) => {
+      stage({ kind: "set", path: ref.path, data, ...(setOptions?.merge && { merge: true }) });
+    },
+    update: (ref: Ref, data: Record<string, unknown>) => { stage({ kind: "update", path: ref.path, data }); },
+    delete: (ref: Ref) => { stage({ kind: "delete", path: ref.path }); },
+  };
+  const result = await fn(transaction).finally(() => routeFake.transactionRounds.push(clock.round));
+  // 함수가 던지면 여기까지 오지 않는다 — 스테이징한 쓰기는 버려진다(원자성).
+  if (inFlight > 0) throw new Error("fake: 트랜잭션 함수가 끝났는데 읽기가 남았다");
+  routeFake.committed.push(...staged);
+  if (routeFake.applyCommits) staged.forEach(applyWrite);
+  return result;
+}
+
+/**
  * `@/server/firebase/admin`의 대역 — `vi.mock` 팩토리가 돌려준다. `Bearer staff-1`이면 사회복지사, `Bearer error:<코드>`면 인증이 그 코드로
  * 거부되고(임시 비밀번호·편집 권한 없음 등), 아니면 관리자.
  */
@@ -176,39 +287,7 @@ export function fakeAdminModule() {
         routeFake.billedReads += refs.length;
         return refs.map((ref) => snapshotOf(ref.path, ref.id));
       },
-      runTransaction: async (fn: (tx: unknown) => Promise<unknown>, options?: { readOnly?: boolean }) => {
-        const staged: Write[] = [];
-        const readOnly = options?.readOnly === true;
-        if (readOnly) routeFake.readOnlyTransactions += 1;
-        const stage = (write: Write) => {
-          if (readOnly) throw new Error("fake: 읽기 전용 트랜잭션에 쓰기");
-          staged.push(write);
-        };
-        const transaction = {
-          getAll: async (...refs: Ref[]) => {
-            routeFake.reads.push({ getAll: refs.map((ref) => ref.path) });
-            routeFake.billedReads += refs.length;
-            return refs.map((ref) => snapshotOf(ref.path, ref.id));
-          },
-          get: async (query: Query) => {
-            routeFake.reads.push({ get: query.collection, where: query.wheres });
-            const docs = queryDocs(query.collection, query.wheres)
-              .map(([path, data]) => ({ id: path.slice(query.collection.length + 1), data: () => data }));
-            routeFake.billedReads += Math.max(1, docs.length);
-            return { docs };
-          },
-          set: (ref: Ref, data: Record<string, unknown>, setOptions?: { merge?: boolean }) => {
-            stage({ kind: "set", path: ref.path, data, ...(setOptions?.merge && { merge: true }) });
-          },
-          update: (ref: Ref, data: Record<string, unknown>) => { stage({ kind: "update", path: ref.path, data }); },
-          delete: (ref: Ref) => { stage({ kind: "delete", path: ref.path }); },
-        };
-        const result = await fn(transaction);
-        // 함수가 던지면 여기까지 오지 않는다 — 스테이징한 쓰기는 버려진다(원자성).
-        routeFake.committed.push(...staged);
-        if (routeFake.applyCommits) staged.forEach(applyWrite);
-        return result;
-      },
+      runTransaction: runFakeTransaction,
     }),
   };
 }
@@ -230,6 +309,13 @@ function seedUser(id: string, roles: string[], over: Record<string, unknown> = {
   });
 }
 
+/** 왕복 기록·지연·오류 주입을 비운다 — 세계를 새로 심을 때(`seedWorld`·`seedBulkWorld`). */
+export function resetReadClocks() {
+  routeFake.transactionRounds.length = 0;
+  routeFake.roundLatencyMs = 0;
+  routeFake.failReads.length = 0;
+}
+
 /**
  * c1: 자정 분할·연간 10h · c2: 기본(240h) · c3: staff-1 담당 아님·연간 3h · c4: 연간 한도 형식 오류 · c5: 비활성 · c9: 문서 없음.
  * w1~w3: 지원인력 · w4: 비활성 · w5: 주거코치만 · w6: 주거코치+지원인력(겸직) · w9: 문서 없음 · vacant: 공백.
@@ -244,6 +330,7 @@ export function seedWorld() {
   routeFake.applyCommits = false;
   routeFake.outsideWrites.length = 0;
   routeFake.readOnlyTransactions = 0;
+  resetReadClocks();
   seedClient("c1", { assignedStaffIds: ["w1", "w2", "w3", "w4", "w5", "w6", "staff-1"], splitBonusAtMidnight: true, 돌봄코치AnnualLimit: 10 });
   seedClient("c2", { assignedStaffIds: ["w1", "w2", "w3", "w6", "staff-1"] });
   seedClient("c3", { assignedStaffIds: ["w1", "w2", "w3"], 돌봄코치AnnualLimit: 3 });
@@ -439,6 +526,30 @@ export function digestOutcome(status: number, body: unknown): string {
 /** 트랜잭션 안의 읽기 순서·조회 조건과 커밋 전 쓰기 수 — 라우트를 나눠도 그대로여야 한다. */
 export function digestReads(): string {
   return normalizeAutoIds(JSON.stringify({ reads: routeFake.reads, writeCounts: routeFake.writeCounts }));
+}
+
+/** 읽기를 (트랜잭션, 보낸 왕복)으로 묶은 **단계** — 처음 나온 순서. 같은 단계의 읽기는 함께 나갔다(서로 기대지 않는다). */
+export function groupReadStages(reads: readonly Read[] = routeFake.reads): Read[][] {
+  const stages = new Map<string, Read[]>();
+  for (const read of reads) {
+    const at = readStages.get(read);
+    const key = at ? `${at.transaction}:${at.round}` : "?";
+    stages.set(key, [...(stages.get(key) ?? []), read]);
+  }
+  return [...stages.values()];
+}
+
+/** 읽기 목록의 집합 표기 — 보낸 순서와 무관하게 정렬한다(같은 읽기가 둘이면 둘 다 남는다). */
+const asReadSet = (reads: readonly Read[]) => reads.map((read) => JSON.stringify(read)).sort();
+
+/** 단계 순서와 단계마다의 읽기 **집합**(단계 안에서 보낸 순서는 보지 않는다), 커밋 전 쓰기 수. */
+export function digestReadStages(): string {
+  return normalizeAutoIds(JSON.stringify({ stages: groupReadStages().map(asReadSet), writeCounts: routeFake.writeCounts }));
+}
+
+/** 읽기 전체의 **집합**(순서·단계와 무관)과 커밋 전 쓰기 수 — 읽기를 더하거나 빼거나 조회 범위를 바꾸지 않았으면 그대로다. */
+export function digestReadSet(): string {
+  return normalizeAutoIds(JSON.stringify({ reads: asReadSet(routeFake.reads), writeCounts: routeFake.writeCounts }));
 }
 
 function normalizeAutoIds(text: string): string {
