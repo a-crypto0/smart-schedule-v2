@@ -1,5 +1,5 @@
 // src/server/routes/schedules.mutationTrace.test.ts
-// 근무 라우트(POST·DELETE /api/schedules)의 **읽기 순서·조회 범위·커밋 전 쓰기 수**와 삭제 결과의 특성 테스트.
+// 근무 라우트(POST·DELETE /api/schedules)의 **읽기 단계·조회 범위·커밋 전 쓰기 수**와 삭제 결과의 특성 테스트.
 //
 // 3-3(B1 3-B)에서 라우트를 단계 함수(`server/schedules/*`)로 나누기 **전에** 쟀다 — 나눈 뒤에도 표와 지문이 그대로여야 한다.
 // 저장 결과(상태·오류 코드·커밋된 쓰기)의 지문은 `schedules.saveRules.test.ts`가 갖고 있고, 여기서는 같은 요청으로
@@ -9,6 +9,11 @@
 // 3-4 3-b ②(계획 5.5)에서 의도해 바꾼 것: 판정·재배분 뒤 **마지막 읽기**로 대상자-월 캐시 문서(`getAll reportCaches`)를, 캐시가 있으면 그 게이트
 // (`getAll reportSources`)를 읽는다(write-through). 그래서 읽기 지문 셋이 바뀌었고 결과 지문(저장·삭제)은 그대로다 — 무작위 세계에는 캐시가
 // 없어 고쳐 쓰는 캐시가 없다. 캐시가 맞으면 고친 캐시 1건이 커밋 전 쓰기 수에 더해진다(아래 표).
+// 3-4 3-c(P14 · A3-036)에서 의도해 바꾼 것: 서로 기대지 않는 읽기를 **함께** 보낸다(`readConcurrently`). 그래서 읽기 **순서** 지문을 버리고
+// (a) 단계 순서와 (b) 단계마다의 읽기 집합(`digestReadStages`)을 고정한다. 바꾸기 전(71bfed5) 같은 요청으로 잰 **읽기 집합** 지문(순서·단계와
+// 무관 — `digestReadSet`)이 그대로라 더하거나 빼거나 범위를 바꾼 읽기가 없다. 결과 지문도 그대로다. 락 읽기는 검증 조회보다 앞 단계다
+// (`expectValidationAfterLocks` — 함께 보내면 겹침 판정 경합이 열린다). 왕복 합(가짜 DB `transactionRounds`): 저장 400개 3,371 → 1,133,
+// 공휴일 색인 없이 3,771 → 1,533, 삭제 279건 1,491 → 1,058.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -36,8 +41,8 @@ import {
   digestOutcome,
   digestReadSet,
   digestReadStages,
-  digestReads,
   fingerprint,
+  groupReadStages,
   pick,
   randomSaveRequest,
   randomShift,
@@ -61,11 +66,14 @@ async function send(method: "POST" | "DELETE", body: unknown, editor: "admin" | 
   return { status: response.status, body: await response.json() as { success?: boolean; error?: string; affectedMonths?: string[] } };
 }
 
-/** 읽기를 짧은 이름으로 — getAll은 컬렉션, 조회는 `컬렉션(필드 연산자…)`. */
-function readLabels(): string[] {
-  return routeFake.reads.map((read) => ("getAll" in read
-    ? `getAll ${[...new Set(read.getAll.map((path) => path.split("/")[0]))].join("+")}`
-    : `get ${read.get}(${read.where.map(([field, op]) => `${field} ${op}`).join(", ")})`));
+/** 읽기의 짧은 이름 — getAll은 컬렉션, 조회는 `컬렉션(필드 연산자…)`. */
+const readLabel = (read: Read) => ("getAll" in read
+  ? `getAll ${[...new Set(read.getAll.map((path) => path.split("/")[0]))].join("+")}`
+  : `get ${read.get}(${read.where.map(([field, op]) => `${field} ${op}`).join(", ")})`);
+
+/** 읽기를 단계(함께 나간 묶음)로, 단계 안은 정렬한 짧은 이름(집합 — 보낸 순서는 보지 않는다). */
+function readStageLabels(): string[][] {
+  return groupReadStages().map((stage) => stage.map(readLabel).sort());
 }
 
 const isLockRead = (read: Read) => "getAll" in read && read.getAll.every((path) => path.startsWith("scheduleMutationLocks/"));
@@ -117,41 +125,63 @@ const base: Shift = { clientId: "c1", workerId: "w1", service: "활동지원", d
 
 // ── 읽을 수 있는 표 ─────────────────────────────────────────────────────────
 
-describe("POST /api/schedules — 읽기 순서", () => {
-  it("수정 대상 → 대상자 → 인력 → 락 → 근무자 축 → 대상자 축 → 겸직 주거코치 → 공휴일 → 돌봄코치 연간", async () => {
+describe("POST /api/schedules — 읽기 단계", () => {
+  it("수정 대상 → 락 → (대상자·인력·근무자 축·대상자 축·겸직 주거코치·공휴일·돌봄코치 연간을 함께) → 대상자-월 캐시", async () => {
     seedSchedule("e1", { ...base, service: "돌봄코치", clientId: "c2" });
 
     const { status } = await send("POST", { items: [{ ...base, id: "e1", service: "돌봄코치", clientId: "c2", note: "" }] });
 
     expect(status).toBe(200);
-    expect(readLabels()).toEqual([
-      "getAll schedules",
-      "getAll clients",
-      "getAll users",
-      "getAll scheduleMutationLocks",
-      "get schedules(workerId in, date >=, date <=)",
-      "get schedules(clientId in, date >=, date <=)",
-      "get houseCoachShifts(coachId in, date >=, date <=)",
-      "getAll holidayIndex",
-      "get schedules(clientId ==, service ==, date >=, date <=)",
-      // 대상자-월 캐시 write-through — 캐시 문서(없으면 게이트는 읽지 않는다).
-      "getAll reportCaches",
+    expect(readStageLabels()).toEqual([
+      ["getAll schedules"],
+      ["getAll scheduleMutationLocks"],
+      [
+        "get houseCoachShifts(coachId in, date >=, date <=)",
+        "get schedules(clientId ==, service ==, date >=, date <=)",
+        "get schedules(clientId in, date >=, date <=)",
+        "get schedules(workerId in, date >=, date <=)",
+        "getAll clients",
+        "getAll holidayIndex",
+        "getAll users",
+      ],
+      // 대상자-월 캐시 write-through — 판정 뒤의 마지막 읽기(캐시 문서가 없으면 게이트는 읽지 않는다).
+      ["getAll reportCaches"],
     ]);
+    expect(routeFake.transactionRounds).toEqual([4]);
     // 쓰기 = 저장·감사 2 + 락 2(날짜·돌봄코치 연간) + 캐시 무효화 4(조직 월·근무자 월·대상자 월·신호).
     expect(routeFake.writeCounts).toEqual([8]);
   });
 
-  it("새 근무만이면 수정 대상을 읽지 않고, 공백은 근무자 축에서 빠진다", async () => {
+  it("새 근무만이면 수정 대상을 읽지 않고(락이 첫 읽기), 공백은 근무자 축에서 빠진다", async () => {
     const { status } = await send("POST", { items: [{ ...base, workerId: "vacant", note: "" }] });
 
     expect(status).toBe(200);
-    expect(readLabels()).toEqual([
-      "getAll clients",
-      "getAll users",
-      "getAll scheduleMutationLocks",
-      "get schedules(clientId in, date >=, date <=)",
-      "getAll holidayIndex",
-      "getAll reportCaches",
+    expect(readStageLabels()).toEqual([
+      ["getAll scheduleMutationLocks"],
+      ["get schedules(clientId in, date >=, date <=)", "getAll clients", "getAll holidayIndex", "getAll users"],
+      ["getAll reportCaches"],
+    ]);
+    expect(routeFake.transactionRounds).toEqual([3]);
+  });
+
+  it("공휴일 색인이 조각이면 날짜별 원본은 색인 다음 단계다(색인에 기댄다)", async () => {
+    withoutHolidayIndex();
+
+    const { status } = await send("POST", { items: [{ ...base, note: "" }] });
+
+    expect(status).toBe(200);
+    expect(readStageLabels()).toEqual([
+      ["getAll scheduleMutationLocks"],
+      [
+        "get houseCoachShifts(coachId in, date >=, date <=)",
+        "get schedules(clientId in, date >=, date <=)",
+        "get schedules(workerId in, date >=, date <=)",
+        "getAll clients",
+        "getAll holidayIndex",
+        "getAll users",
+      ],
+      ["getAll holidays"],
+      ["getAll reportCaches"],
     ]);
   });
 
@@ -174,8 +204,8 @@ describe("POST /api/schedules — 읽기 순서", () => {
   });
 });
 
-describe("DELETE /api/schedules — 결과와 읽기 순서", () => {
-  it("활동지원 삭제는 같은 근무자·날짜의 자부담 가산을 되살린다 — 삭제 대상 → 대상자 → 락 → 형제(근무자 축) → 공휴일", async () => {
+describe("DELETE /api/schedules — 결과와 읽기 단계", () => {
+  it("활동지원 삭제는 같은 근무자·날짜의 자부담 가산을 되살린다 — 삭제 대상 → (대상자·락을 함께) → (형제(근무자 축)·공휴일을 함께) → 대상자-월 캐시", async () => {
     // 신정 — 활동지원이 가산 일 4h 캡을 다 써서 자부담 가산이 0으로 저장돼 있다.
     seedSchedule("e1", { ...base, date: "2027-01-01", startTime: "09:00", endTime: "17:00" });
     seedSchedule("e2", { ...base, clientId: "c2", service: "자부담", date: "2027-01-01", startTime: "18:00", endTime: "21:00" });
@@ -184,14 +214,13 @@ describe("DELETE /api/schedules — 결과와 읽기 순서", () => {
     const { status, body } = await send("DELETE", { ids: ["e1"] });
 
     expect({ status, body }).toEqual({ status: 200, body: { success: true, affectedMonths: ["2027-01"] } });
-    expect(readLabels()).toEqual([
-      "getAll schedules",
-      "getAll clients",
-      "getAll scheduleMutationLocks",
-      "get schedules(workerId in, date >=, date <=)",
-      "getAll holidayIndex",
-      "getAll reportCaches",
+    expect(readStageLabels()).toEqual([
+      ["getAll schedules"],
+      ["getAll clients", "getAll scheduleMutationLocks"],
+      ["get schedules(workerId in, date >=, date <=)", "getAll holidayIndex"],
+      ["getAll reportCaches"],
     ]);
+    expect(routeFake.transactionRounds).toEqual([4]);
     const scheduleWrites = routeFake.committed.filter((write) => write.path.startsWith("schedules/"));
     expect(scheduleWrites.map(({ kind, path }) => `${kind} ${path}`)).toEqual(["delete schedules/e1", "update schedules/e2"]);
     expect(scheduleWrites[1].data?.bonusHours).toBeGreaterThan(0);
@@ -203,7 +232,8 @@ describe("DELETE /api/schedules — 결과와 읽기 순서", () => {
     const { status } = await send("DELETE", { ids: ["e1"] });
 
     expect(status).toBe(200);
-    expect(readLabels()).toEqual(["getAll schedules", "getAll clients", "getAll scheduleMutationLocks", "getAll reportCaches"]);
+    expect(readStageLabels()).toEqual([["getAll schedules"], ["getAll clients", "getAll scheduleMutationLocks"], ["getAll reportCaches"]]);
+    expect(routeFake.transactionRounds).toEqual([3]);
     // 쓰기 = 삭제·감사 2 + 락 1 + 캐시 무효화 4.
     expect(routeFake.writeCounts).toEqual([7]);
   });
@@ -215,7 +245,7 @@ describe("DELETE /api/schedules — 결과와 읽기 순서", () => {
     const { status } = await send("DELETE", { ids: ["e1"] });
 
     expect(status).toBe(200);
-    expect(readLabels().slice(-2)).toEqual(["getAll reportCaches", "getAll reportSources"]);
+    expect(readStageLabels().slice(-2)).toEqual([["getAll reportCaches"], ["getAll reportSources"]]);
     // 쓰기 = 삭제·감사 2 + 락 1 + 캐시 무효화 4 + 고친 대상자-월 캐시 1.
     expect(routeFake.writeCounts).toEqual([8]);
     expect(routeFake.committed.at(-1)).toMatchObject({ kind: "set", path: "reportCaches/clientMonth-c1-2026-12", data: { schedules: [] } });
@@ -247,10 +277,9 @@ describe("DELETE /api/schedules — 결과와 읽기 순서", () => {
 // ── 시드 고정 무작위 요청의 지문 ─────────────────────────────────────────────
 
 describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지문", () => {
-  it("saveRules와 같은 400개 요청 — 결과 지문이 같고, 읽기 순서·조회 조건·커밋 전 쓰기 수가 그대로", async () => {
+  it("saveRules와 같은 400개 요청 — 결과 지문·읽기 집합(조회 조건)·커밋 전 쓰기 수가 그대로, 읽기 단계와 왕복", async () => {
     const random = seeded(20261118);
     const outcomes: string[] = [];
-    const reads: string[] = [];
     const readSets: string[] = [];
     const readStages: string[] = [];
     const rounds: number[] = [];
@@ -258,7 +287,6 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
       const { items, editor } = randomSaveRequest(random);
       const { status, body } = await send("POST", { items }, editor);
       outcomes.push(digestOutcome(status, body));
-      reads.push(digestReads());
       readSets.push(digestReadSet());
       readStages.push(digestReadStages());
       rounds.push(...routeFake.transactionRounds);
@@ -267,13 +295,13 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
 
     // 같은 요청인지 — `schedules.saveRules.test.ts`의 결과 지문과 같아야 한다.
     expect(fingerprint(outcomes.join("\n"))).toBe("267611:985aaadf");
-    expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"308407:7dfa5069"`);
-    // 3-4 3-c(P14)에서 독립 읽기를 함께 보내기 **전에** 쟀다 — 요청마다 읽기 집합(순서 무관)과 단계(함께 나간 읽기 묶음)·왕복 합.
-    expect(fingerprint(readSets.join("\n"))).toMatchInlineSnapshot(`"366423:784fe619"`);
-    expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"373565:29de4ba1"`);
+    // 읽기 집합(순서·단계와 무관)은 3-4 3-c(독립 읽기를 함께 보내기) **전**(71bfed5)에 잰 값 그대로다 — 읽기를 더하거나 빼거나 범위를 바꾸지 않았다.
+    expect(fingerprint(readSets.join("\n"))).toBe("366423:784fe619");
+    // 단계(함께 나간 읽기 묶음)와 왕복 합은 의도해 바뀌었다 — 직렬일 때 `373565:29de4ba1`, 왕복 3,371.
+    expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"369089:74c25071"`);
     expect({ transactions: rounds.length, rounds: sum(rounds) }).toMatchInlineSnapshot(`
       {
-        "rounds": 3371,
+        "rounds": 1133,
         "transactions": 400,
       }
     `);
@@ -282,7 +310,6 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
   it("같은 요청을 공휴일 색인 없이 — 결과는 같고, 날짜별로 읽는 공휴일 범위(D−2 … D+3)가 그대로", async () => {
     const random = seeded(20261118);
     const outcomes: string[] = [];
-    const reads: string[] = [];
     const readSets: string[] = [];
     const readStages: string[] = [];
     const rounds: number[] = [];
@@ -291,7 +318,6 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
       withoutHolidayIndex();
       const { status, body } = await send("POST", { items }, editor);
       outcomes.push(digestOutcome(status, body));
-      reads.push(digestReads());
       readSets.push(digestReadSet());
       readStages.push(digestReadStages());
       rounds.push(...routeFake.transactionRounds);
@@ -299,12 +325,12 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
     }
 
     expect(fingerprint(outcomes.join("\n"))).toBe("267611:985aaadf");
-    expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"380113:79c21bd5"`);
-    expect(fingerprint(readSets.join("\n"))).toMatchInlineSnapshot(`"445775:80fe33f3"`);
-    expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"453717:da343809"`);
+    expect(fingerprint(readSets.join("\n"))).toBe("445775:80fe33f3");
+    // 직렬일 때 `453717:da343809`, 왕복 3,771.
+    expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"449241:79ae7845"`);
     expect({ transactions: rounds.length, rounds: sum(rounds) }).toMatchInlineSnapshot(`
       {
-        "rounds": 3771,
+        "rounds": 1533,
         "transactions": 400,
       }
     `);
@@ -322,10 +348,9 @@ const DELETE_SHAPE: ShiftShape = {
 };
 
 describe("DELETE /api/schedules — 시드 고정 무작위 요청의 지문", () => {
-  it("300개 요청의 상태·오류 코드·커밋된 쓰기와 읽기 순서·커밋 전 쓰기 수", async () => {
+  it("300개 요청의 상태·오류 코드·커밋된 쓰기와 읽기 집합·단계·커밋 전 쓰기 수", async () => {
     const random = seeded(20261119);
     const outcomes: string[] = [];
-    const reads: string[] = [];
     const readSets: string[] = [];
     const readStages: string[] = [];
     const rounds: number[] = [];
@@ -351,7 +376,6 @@ describe("DELETE /api/schedules — 시드 고정 무작위 요청의 지문", (
       const code = status === 200 ? (siblings ? "ok+siblings" : "ok") : String(body.error);
       codes.set(code, (codes.get(code) ?? 0) + 1);
       outcomes.push(digestOutcome(status, body));
-      reads.push(digestReads());
       readSets.push(digestReadSet());
       readStages.push(digestReadStages());
       rounds.push(...routeFake.transactionRounds);
@@ -371,12 +395,12 @@ describe("DELETE /api/schedules — 시드 고정 무작위 요청의 지문", (
       }
     `);
     expect(fingerprint(outcomes.join("\n"))).toMatchInlineSnapshot(`"608534:b33b5da6"`);
-    expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"113069:d4cbd146"`);
-    expect(fingerprint(readSets.join("\n"))).toMatchInlineSnapshot(`"128413:cc938cca"`);
-    expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"131695:7fb294d4"`);
+    expect(fingerprint(readSets.join("\n"))).toBe("128413:cc938cca");
+    // 직렬일 때 `131695:7fb294d4`, 왕복 1,491.
+    expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"130829:1e4e6c3e"`);
     expect({ transactions: rounds.length, rounds: sum(rounds) }).toMatchInlineSnapshot(`
       {
-        "rounds": 1491,
+        "rounds": 1058,
         "transactions": 279,
       }
     `);

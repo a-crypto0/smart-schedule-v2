@@ -6,7 +6,7 @@
 // **같은 입구·같은 읽기·같은 판정**을 Admin SDK로 돌리고 결과만 돌려준다 — 관여하는 근무자·대상자 축만 읽어 ≈20읽기다.
 //  - 입구: 저장과 같은 인증(`requireScheduleEditor` — 임시 비밀번호·사용 중지·점검 중 포함)과 같은 본문 검사(`parseScheduleSaveItems`).
 //    항목은 근무 창이 보내는 만큼만(본 근무 + 2인 짝) — `MAX_SCHEDULE_CHECK_ITEMS`.
-//  - 읽기: `readScheduleSaveContext`(저장과 같은 함수·같은 순서)에서 락만 뺀다. **읽기 전용 트랜잭션**이라 문서를 잠그지 않고 쓸 수도 없다.
+//  - 읽기: `readScheduleSaveContext`(저장과 같은 함수·같은 단계)에서 락만 뺀다. **읽기 전용 트랜잭션**이라 문서를 잠그지 않고 쓸 수도 없다.
 //  - 판정: `checkScheduleWriteBatch`(저장과 같은 함수) — 통과한 항목은 저장과 같은 모양(`buildPendingScheduleWrite`)으로 다음 항목의 풀에 든다.
 //  - 쓰지 않는다: 근무·감사 로그·락·캐시 게이트·달력 신호 0건. 쓰는 것은 이 경로의 레이트리밋 버킷(`schedule-check-{uid}`) 1건뿐 —
 //    저장 버킷(60초 30회)을 쓰지 않는다.

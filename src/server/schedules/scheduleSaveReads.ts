@@ -1,10 +1,16 @@
 // src/server/schedules/scheduleSaveReads.ts
 // 근무 저장(POST /api/schedules) 트랜잭션의 **읽기 단계** — 판정(`checkScheduleWriteBatch`)·가산 재배분·캐시 계획이 쓸 것을
-// 쓰기 전에 한 번에 읽는다. 라우트에 인라인으로 있던 읽기를 순서 그대로 옮겼다(3-3 / B1 3-B, A3-040).
+// 쓰기 전에 한 번에 읽는다. 라우트에 인라인으로 있던 읽기를 옮겼다(3-3 / B1 3-B, A3-040).
 //
-// ⚠️ 읽기 순서(바꾸면 `schedules.mutationTrace.test.ts`의 지문이 깨진다):
-//   수정 대상 문서 → 대상자 → 인력 → 날짜·연간 락 → 검증 조회(근무자 축 → 대상자 축) → 겸직 주거코치 근무 → 공휴일 → 돌봄코치 연간.
-// 사전 판정(POST /api/schedules/check)도 이 함수다 — 락만 빼고 같은 것을 읽는다(`purpose: "check"`).
+// ⚠️ 읽기 **단계**(3-4 3-c · P14 — 단계 안의 읽기는 서로 기대지 않아 함께 보낸다, `readConcurrently`). 바꾸면 `schedules.mutationTrace.test.ts`의
+//   단계 지문이 깨진다:
+//   ① 수정 대상 문서 — 락 id와 조회 범위가 수정 전 날짜·대상자·근무자에 기댄다.
+//   ② 날짜·연간 락 — ⚠️ 검증 조회보다 **먼저 끝나야** 한다. 같은 날짜를 만지는 트랜잭션은 락 문서에서 줄을 서는데, 락을 쥐기 전에 조회가
+//      처리되면 그사이 커밋된 다른 저장을 못 본 채 판정한다(겹침 판정 경합). 그래서 ③과 함께 보내지 않는다.
+//   ③ 대상자·인력 문서 · 검증 조회(근무자 축 → 대상자 축) · 겸직 주거코치 근무 · 공휴일 색인(조각이면 날짜별 원본이 한 단계 뒤) · 돌봄코치 연간.
+// 읽는 것(문서·조회 조건)은 직렬로 읽던 때와 같다 — 읽기 집합 지문이 그대로다. 직렬로 본 순서는 ① → ② → ③(넘긴 순서)이고, 읽기가 실패하면
+// 그 순서의 첫 오류를 던진다(SDK가 그 오류로 재시도를 정한다).
+// 사전 판정(POST /api/schedules/check)도 이 함수다 — 락만 빼고 같은 것을 읽는다(`purpose: "check"` — ②가 없다).
 // 검증 조회는 이번 변경에 관여하는 근무자·대상자 축만 읽는다 — 범위를 좁혀 읽기를 줄이려 하지 않는다(과거 버그 4건이 이 경로다).
 import type { DocumentData, DocumentReference, Firestore, Transaction } from "@/server/firebase/firestore";
 import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
@@ -18,6 +24,7 @@ import {
   collectScheduleLockIds,
   mapScheduleDoc,
   readCoachShiftSlots,
+  readConcurrently,
   readHolidaySet,
   readScopedSchedules,
 } from "@/server/schedules/scheduleTransaction";
@@ -43,7 +50,7 @@ export interface ScheduleSaveReads {
   careCoachAnnualPool: (year: string, clientId: string) => Schedule[];
 }
 
-/** 항목과 수정 전 문서가 가리키는 대상자·인력 문서. */
+/** 항목과 수정 전 문서가 가리키는 대상자·인력 문서(둘을 함께). */
 async function readReferencedDocs(
   transaction: Transaction,
   db: Firestore,
@@ -55,8 +62,10 @@ async function readReferencedDocs(
   existingById.forEach((item) => clientIds.add(item.clientId));
   const clientRefs = [...clientIds].map((id) => db.collection("clients").doc(id));
   const workerRefs = [...workerIds].map((id) => db.collection("users").doc(id));
-  const clientSnaps = clientRefs.length ? await transaction.getAll(...clientRefs) : [];
-  const workerSnaps = workerRefs.length ? await transaction.getAll(...workerRefs) : [];
+  const [clientSnaps, workerSnaps] = await readConcurrently([
+    clientRefs.length ? transaction.getAll(...clientRefs) : Promise.resolve([]),
+    workerRefs.length ? transaction.getAll(...workerRefs) : Promise.resolve([]),
+  ] as const);
   return {
     clients: new Map(clientSnaps.map((snap) => [snap.id, { id: snap.id, ...snap.data() } as Client])),
     workers: new Map(workerSnaps.map((snap) => [snap.id, snap.data()])),
@@ -112,10 +121,11 @@ async function readCareCoachAnnualPools(
   const annualKeys = new Set(items
     .filter((item) => item.service === "돌봄코치")
     .flatMap((item) => scheduleAttributedYears(item).map((year) => `${year}:${item.clientId}`)));
-  const annualSchedules = new Map<string, Schedule[]>();
-  for (const key of annualKeys) {
+  const keys = [...annualKeys];
+  // (연도, 대상자)마다 조회 1건 — 서로 기대지 않아 함께 보낸다.
+  const snaps = await readConcurrently(keys.map((key) => {
     const [year, clientId] = key.split(":");
-    const snap = await transaction.get(
+    return transaction.get(
       db.collection("schedules")
         .where("clientId", "==", clientId)
         .where("service", "==", "돌봄코치")
@@ -123,24 +133,21 @@ async function readCareCoachAnnualPools(
         .where("date", ">=", `${Number(year) - 1}-12-31`)
         .where("date", "<=", `${year}-12-31`),
     );
-    annualSchedules.set(key, snap.docs.map(mapScheduleDoc));
-  }
+  }));
   // 이 요청이 고치는 근무는 요청 순서와 상관없이 처음부터 뺀다. 같은 요청에서 앞서 통과한 돌봄코치 근무는
   // 판정 함수(checkScheduleWriteBatch)가 그 해 풀에 더한다.
-  return new Map(
-    [...annualSchedules].map(([key, schedules]) => [
-      key,
-      schedules.filter((schedule) => !mutatingIds.has(schedule.id)),
-    ]),
-  );
+  return new Map(keys.map((key, index) => [
+    key,
+    snaps[index].docs.map(mapScheduleDoc).filter((schedule) => !mutatingIds.has(schedule.id)),
+  ]));
 }
 
 /**
- * 저장 트랜잭션의 읽기 전부. 수정 대상이 없으면 `schedule-not-found`, 수정 전 문서까지 넣은 기간이 길면
- * `invalid-schedule-batch-span`을 던진다(입구 검사는 저장 항목만 본다).
+ * 저장 트랜잭션의 읽기 전부(단계는 파일 머리). 수정 대상이 없으면 `schedule-not-found`, 수정 전 문서까지 넣은 기간이 길면
+ * `invalid-schedule-batch-span`을 던진다(입구 검사는 저장 항목만 본다) — 둘 다 락·검증 조회를 읽기 전이다.
  *
  * `purpose: "check"`는 사전 판정(POST /api/schedules/check — 읽기 전용 트랜잭션)이다. 락만 읽지 않고(`lockRefs`는 빈 목록) 나머지는
- * 같은 순서·같은 조건으로 읽는다 — 락은 쓰는 트랜잭션끼리 줄 세우는 것이라 쓰지 않는 판정에는 필요 없다(`schedules/check.test.ts`가 대조한다).
+ * 같은 단계·같은 조건으로 읽는다 — 락은 쓰는 트랜잭션끼리 줄 세우는 것이라 쓰지 않는 판정에는 필요 없다(`schedules/check.test.ts`가 대조한다).
  */
 export async function readScheduleSaveContext(
   transaction: Transaction,
@@ -149,6 +156,7 @@ export async function readScheduleSaveContext(
   mutatingIds: Set<string>,
   purpose: "save" | "check" = "save",
 ): Promise<ScheduleSaveReads> {
+  // ① 수정 대상 문서.
   const updateRefs = items
     .filter((item): item is ScheduleWriteInput & { id: string } => Boolean(item.id))
     .map((item) => db.collection("schedules").doc(item.id));
@@ -158,16 +166,20 @@ export async function readScheduleSaveContext(
   const sources = [...items, ...existingById.values()];
   assertScheduleBatchDateSpan(sources);
 
-  const { clients, workers } = await readReferencedDocs(transaction, db, items, existingById);
-  // 수정으로 날짜가 바뀌면 기존 날짜도 잠가야 하므로 저장할 항목과 기존 문서를 함께 넣는다.
+  // ② 락 — 수정으로 날짜가 바뀌면 기존 날짜도 잠가야 하므로 저장할 항목과 기존 문서를 함께 넣는다.
+  //    ⚠️ ③보다 먼저 끝나야 한다(파일 머리 — 락을 쥔 뒤에 읽은 조회만 같은 날짜의 다른 저장과 줄을 선다).
   const lockRefs = purpose === "save" ? await acquireMutationLocks(transaction, db, collectScheduleLockIds(sources)) : [];
 
+  // ③ 서로 기대지 않는 읽기를 함께. 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(workerId == coachId)의
+  //    주거코치 근무와 시간이 겹치는지 교차 검사한다.
   const { minDate, maxDate, workerIds, clientIds } = saveScope(sources);
-  const scopedSchedules = await readScopedSchedules(transaction, db, { workerIds, clientIds, minDate, maxDate });
-
-  // 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(workerId == coachId)의
-  // 주거코치 근무와 시간이 겹치는지 교차 검사한다.
-  const coachShiftSlots = await readCoachShiftSlots(transaction, db, workerIds, minDate, maxDate);
+  const [{ clients, workers }, scopedSchedules, coachShiftSlots, holidaySet, annualPools] = await readConcurrently([
+    readReferencedDocs(transaction, db, items, existingById),
+    readScopedSchedules(transaction, db, { workerIds, clientIds, minDate, maxDate }),
+    readCoachShiftSlots(transaction, db, workerIds, minDate, maxDate),
+    readHolidaySet(transaction, db, saveHolidayDates(items, minDate, maxDate)),
+    readCareCoachAnnualPools(transaction, db, items, mutatingIds),
+  ] as const);
 
   // 활동지원·자부담 가산 재배분 대상 그룹(같은 근무자·같은 시작일).
   // 수정으로 근무자/날짜/서비스가 바뀌는 경우 기존 문서 쪽 그룹도 재배분해야 한다.
@@ -182,9 +194,6 @@ export async function readScheduleSaveContext(
     })),
     ...existingById.values(),
   ]);
-
-  const holidaySet = await readHolidaySet(transaction, db, saveHolidayDates(items, minDate, maxDate));
-  const annualPools = await readCareCoachAnnualPools(transaction, db, items, mutatingIds);
 
   return {
     existingById,

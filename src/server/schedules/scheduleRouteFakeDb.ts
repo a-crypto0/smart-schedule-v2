@@ -1,7 +1,7 @@
 // src/server/schedules/scheduleRouteFakeDb.ts
 // **테스트 전용** — 근무 라우트(`server/routes/schedules.ts`) 특성 테스트가 쓰는 메모리 가짜 Firestore·세계·무작위 요청.
 // 앱 코드는 이 파일을 import하지 않는다. 트랜잭션 함수가 끝까지 돌았을 때만 쓰기를 커밋하고(원자성),
-// 트랜잭션 안의 읽기를 **순서대로** 기록한다(`reads`) — 라우트를 단계 함수로 나눠도 읽기 순서·조회 범위가 그대로인지 본다.
+// 트랜잭션 안의 읽기를 보낸 순서대로 기록한다(`reads`) — 라우트를 나누거나 읽기를 함께 보내도 읽기 집합·조회 범위가 그대로인지 본다.
 // 계산·판정·재배분·캐시 계획은 전부 실제 코드다. 세계와 무작위 저장 요청은 `schedules.saveRules.test.ts`·`schedules.mutationTrace.test.ts`가 함께 쓴다.
 // 트랜잭션 밖 읽기·쓰기(`db.getAll`·`doc.get`·`doc.set`·`query.get`)도 받는다 — 대상자-월 캐시 빌더(`reportCache.getOrComputeClientMonthSchedules`)를
 // 같은 세계에 대고 저장 → 저장자 달력 재요청을 함께 잰다(`saveRefetchReads.test.ts`). 밖 읽기도 `billedReads`에 더하고 `reads`(지문)에는 넣지 않는다.
@@ -26,7 +26,7 @@ export const routeFake = {
   autoId: 0,
   /**
    * 트랜잭션 안의 과금 읽기 수(Firestore 규칙 — `getAll`은 문서마다 1(없는 문서도), 쿼리는 돌려준 문서 수, 0건이면 1).
-   * 일괄 저장 계측(`bulkSaveReads.test.ts`)이 청크마다 센다. 지문(`digestReads`)에는 들어가지 않는다.
+   * 일괄 저장 계측(`bulkSaveReads.test.ts`)이 청크마다 센다. 지문(`digestReadStages`·`digestReadSet`)에는 들어가지 않는다.
    */
   billedReads: 0,
   /**
@@ -521,11 +521,6 @@ export function digestOutcome(status: number, body: unknown): string {
     }
     return value;
   }));
-}
-
-/** 트랜잭션 안의 읽기 순서·조회 조건과 커밋 전 쓰기 수 — 라우트를 나눠도 그대로여야 한다. */
-export function digestReads(): string {
-  return normalizeAutoIds(JSON.stringify({ reads: routeFake.reads, writeCounts: routeFake.writeCounts }));
 }
 
 /** 읽기를 (트랜잭션, 보낸 왕복)으로 묶은 **단계** — 처음 나온 순서. 같은 단계의 읽기는 함께 나갔다(서로 기대지 않는다). */

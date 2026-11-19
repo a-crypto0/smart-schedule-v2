@@ -6,7 +6,8 @@
 // ⚠️ 이 저장소에서 가장 복잡한 경로다 — 손대기 전에 `docs/구동흐름도.md` §1. 모든 읽기는 쓰기보다 앞선다. 캐시 무효화·달력 신호는
 // 원본 쓰기와 같은 트랜잭션에서 올리고, 수정 전 문서와 가산이 바뀐 형제의 대상자·근무자·달까지 넣는다.
 // 커밋 전 쓰기 수 식은 POST·DELETE가 달라 각 핸들러에 따로 둔다(A3-022) — 합치지 않는다.
-// 지문: `schedules.saveRules.test.ts`(저장 판정·결과) · `schedules.mutationTrace.test.ts`(읽기 순서·쓰기 수·삭제 결과).
+// 지문: `schedules.saveRules.test.ts`(저장 판정·결과) · `schedules.mutationTrace.test.ts`(읽기 집합·단계·쓰기 수·삭제 결과).
+// 읽기 단계 안의 서로 기대지 않는 읽기는 함께 보낸다 — 락은 검증 조회보다 앞 단계다(3-4 3-c, `scheduleSaveReads.ts` 머리).
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";

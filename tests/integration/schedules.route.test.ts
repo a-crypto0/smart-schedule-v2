@@ -579,6 +579,31 @@ describe("락 경합 — SDK 재시도를 넘긴 ABORTED (A3-024)", () => {
   });
 });
 
+// 독립 읽기를 함께 보내도(3-4 3-c · P14) 락 읽기가 끝난 **뒤에** 검증 조회가 나가야 같은 날짜를 만지는 저장이 줄을 선다 — 함께 보내면
+// 조회가 먼저 처리되고 그사이 다른 저장이 커밋한 뒤 락을 읽는 틈이 생겨 겹치는 두 근무가 모두 저장될 수 있다.
+// ⚠️ 에뮬레이터는 이 틈을 드러내지 않는다 — 락을 검증 조회와 함께 보내도, 락을 아예 빼도 이 테스트는 통과했다(2026-11-19 확인, 트랜잭션을
+// 사실상 차례로 처리한다). 그래서 이 테스트는 **결과**(날짜마다 하나, 진 쪽 409)만 고정하고, "락 → 검증 조회" 순서는 가짜 DB의 왕복 기록
+// (`schedules.mutationTrace.test.ts`의 `expectValidationAfterLocks`)이 고정한다.
+describe("동시 저장 — 겹치는 두 근무는 하나만 남는다 (락 → 검증 조회, 3-4 3-c)", () => {
+  it("같은 인력·겹치는 시간·다른 대상자 두 요청을 날짜 4개에서 함께 보내면 날짜마다 많아야 하나 — 나머지는 409", async () => {
+    const dates = ["2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05"];
+    const results = await Promise.all(dates.flatMap((date) => [
+      post([{ date, clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "11:00", note: "" }]),
+      post([{ date, clientId: "c2", service: "활동지원", workerId: "w1", startTime: "10:00", endTime: "12:00", note: "" }]),
+    ]));
+
+    const stored = await listSchedules();
+    for (const date of dates) expect(stored.filter((schedule) => schedule.date === date).length, date).toBeLessThanOrEqual(1);
+    expect(results.filter((result) => result.status === 200)).toHaveLength(stored.length);
+    expect(stored.length).toBeGreaterThan(0);
+    // 진 쪽은 겹침(앞 저장을 보고) 또는 경합 소진(schedule-busy) — 둘 다 409, 사용자가 다시 시도한다.
+    for (const result of results.filter((entry) => entry.status !== 200)) {
+      expect(["schedule-overlap", "schedule-busy"]).toContain(result.body.error);
+      expect(result.status).toBe(409);
+    }
+  });
+});
+
 describe("커밋 전 쓰기 수 = 실제 쓰기 수 (A3-022)", () => {
   // 넘기 전에 409로 돌려주려고 미리 센다. 덜 세면 Firestore가 커밋 자체를 거부해 500이 되고,
   // 더 세면 실제로는 들어가는 배치를 409로 거부한다(한 달 31일 150건 → 실제 452인데 482로 세던 것).
