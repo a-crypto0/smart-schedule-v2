@@ -268,6 +268,53 @@ test("근무를 추가하면 달력에 나타나고 삭제할 수 있다", async
   await expectNoAppError(page);
 });
 
+// 끌기(옮기기) — 실제 브라우저의 마우스 센서(8px 움직여야 시작)·칸 판정·저장까지. 끄는 동안 다시 그리는 양을 줄이면서
+// (U04 — 센서 설정 상수·칸의 놓기 상태 분리·카드 memo) 끌기 자체가 깨지지 않는지 지킨다.
+test("근무 카드를 옆 날짜로 끌어 놓으면 그 날로 옮겨진다", async ({ page }) => {
+  await login(page);
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "월", exact: true }).click();
+  await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+
+  // 다른 테스트가 오늘 `인력`에게 넣는 시간(07:30–08:30·09–12·13–15·19–21)과 겹치지 않게 05–06시.
+  await page.getByRole("button", { name: "근무 추가" }).first().click();
+  await page.getByLabel("대상자", { exact: true }).selectOption("client-e2e");
+  await page.getByLabel("지원인력", { exact: true }).selectOption("worker-e2e");
+  await page.getByLabel("시작", { exact: true }).fill("05:00");
+  await page.getByLabel("종료", { exact: true }).fill("06:00");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  const cards = page.locator('button[title*="05:00-06:00"]');
+  await expect(cards).toHaveCount(1);
+
+  // 오늘 칸 → 같은 달의 옆 날(1일이면 다음 날, 아니면 전날).
+  const cells = page.locator(".calendar-cell");
+  const todayIndex = await cells.evaluateAll((nodes) => nodes.findIndex((node) => node.classList.contains("is-today")));
+  expect(todayIndex).toBeGreaterThanOrEqual(0);
+  const isFirstDay = (await cells.nth(todayIndex).locator("span").first().textContent())?.trim() === "1";
+  const targetIndex = isFirstDay ? todayIndex + 1 : todayIndex - 1;
+  await expect(cells.nth(todayIndex).locator('button[title*="05:00-06:00"]')).toHaveCount(1);
+
+  const from = await cards.boundingBox();
+  const to = await cells.nth(targetIndex).boundingBox();
+  if (!from || !to) throw new Error("카드나 칸의 위치를 읽지 못했습니다");
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 16, from.y + from.height / 2, { steps: 4 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+
+  await expect(page.getByText("이동됐습니다.")).toBeVisible();
+  await expect(cells.nth(targetIndex).locator('button[title*="05:00-06:00"]')).toHaveCount(1);
+  await expect(cells.nth(todayIndex).locator('button[title*="05:00-06:00"]')).toHaveCount(0);
+  await expectNoAppError(page);
+
+  // 정리 — 옮긴 근무를 지운다.
+  page.on("dialog", (d) => d.accept());
+  await cells.nth(targetIndex).locator('button[title*="05:00-06:00"]').click();
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(page.locator('button[title*="05:00-06:00"]')).toHaveCount(0);
+});
+
 // 2인 동시 지원(예외): 체크 없이는 같은 대상자·같은 시간 두 번째 근무가 막히고, 체크하면 먼저 있던
 // 근무에도 표시를 함께 붙여 한 번에 저장한다. 짝 하나를 지우면 남은 쪽이 "짝 없음"(2인?)이 된다.
 test("2인 동시 지원은 체크해야 겹쳐 저장되고 두 근무 모두 표시된다", async ({ page }) => {
