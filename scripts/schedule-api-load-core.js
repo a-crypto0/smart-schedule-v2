@@ -33,7 +33,7 @@ const CARE_COACH_SERVICE = "돌봄코치";
 
 /**
  * 창 쿼리 밖의 고정 읽기(최악 경우) — 항목마다 저장 경로의 어디서 읽는지.
- * 새 근무 1건은 보통 7이다(기존 근무 없음 · 락 1 · 공휴일 색인 1).
+ * 새 근무 1건은 보통 8~11이다(기존 근무 없음 · 락 1 · 공휴일 색인 1 · 대상자-월 캐시 1, 캐시가 있으면 + 게이트 3).
  */
 const SINGLE_SAVE_FIXED_READ_ITEMS = Object.freeze({
   /** requireScheduleEditor → requireActiveUser가 편집자 `users/{uid}`를 읽는다. */
@@ -51,6 +51,12 @@ const SINGLE_SAVE_FIXED_READ_ITEMS = Object.freeze({
   dateLocks: 2,
   /** readHolidaySet의 holidayIndex/{YYYY} — 창이 해를 넘기면 2. */
   holidayIndex: 2,
+  /**
+   * 대상자-월 캐시 write-through(src/server/schedules/clientMonthWriteThrough.ts — 3-4 3-b ②)의 마지막 읽기 — 그 대상자·달의 캐시 문서 1,
+   * 캐시가 있으면 게이트(전월·당월·익월) 3. 대신 저장자 달력의 재요청이 미스(그 대상자 한 달)에서 히트가 된다(readBudgetModel).
+   */
+  clientMonthCache: 1,
+  clientMonthGates: 3,
 });
 const SINGLE_SAVE_FIXED_READS = Object.values(SINGLE_SAVE_FIXED_READ_ITEMS).reduce((sum, reads) => sum + reads, 0);
 /** 돌봄코치만 더하는 고정 읽기 — 연간 락 2(해를 넘기는 야간) + 이듬해 연간 쿼리의 최소 1. */
@@ -61,8 +67,8 @@ const CARE_COACH_EXTRA_FIXED_READS = 3;
  * measure:read-budget은 저장 1건의 서버 몫을 이 파일의 `singleSaveReads`(전형 창)에서 가져가고(실측은 `--save-server-reads`),
  * 그 값이 이 천장 안인지 tests/scripts/readBudgetModel.test.ts가 대조한다(drift). 브라우저 검증·저장자 달력 재요청·
  * 근무자 /api/schedules/mine 미스는 그쪽 `readBudgetModel.singleSaveCost`가 더한다.
- * 정상 데이터의 가장 두꺼운 저장은 기관 서비스 근무자다: 고정 10 + 근무자 축(대상자 10명 × 5일) 50
- * + 빈 코치 쿼리 1 + 대상자 축 5 ≈ 66. 창이 월 단위나 조직 전체로 넓어지는 회귀는 ≈200 이상이라 그 사이에 둔다.
+ * 정상 데이터의 가장 두꺼운 저장은 기관 서비스 근무자다: 고정 14 + 근무자 축(대상자 10명 × 5일) 50
+ * + 빈 코치 쿼리 1 + 대상자 축 5 ≈ 70. 창이 월 단위나 조직 전체로 넓어지는 회귀는 ≈200 이상이라 그 사이에 둔다.
  * 100은 일일 무료 한도 50,000의 0.2%다.
  */
 const SINGLE_SAVE_READ_P95_LIMIT = 100;

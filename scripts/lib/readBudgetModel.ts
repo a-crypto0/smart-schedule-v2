@@ -25,7 +25,7 @@ import guardModule from "../measurement-guard.js";
 type SaveWindow = { worker: { schedules: number; coachShifts: number } | null; clientSchedules: number };
 const loadCore = loadCoreModule as unknown as {
   SINGLE_SAVE_FIXED_READS: number;
-  SINGLE_SAVE_FIXED_READ_ITEMS: { dateLocks: number };
+  SINGLE_SAVE_FIXED_READ_ITEMS: { dateLocks: number; clientMonthCache: number; clientMonthGates: number };
   SINGLE_SAVE_READ_P95_LIMIT: number;
   singleSaveReads: (save: SaveWindow) => number;
 };
@@ -314,24 +314,35 @@ interface OperationCost {
 
 /**
  * 사회복지사 근무 창·끌기의 저장 전 판정(3-4 3-b · 계획 5.3) — 서버 사전 판정(`/api/schedules/check` — 저장 트랜잭션과 같은 읽기에서
- * 날짜 락만 뺀다)뿐이고 화면은 읽지 않는다. 예전에는 볼 수 있는 대상자 전원 × D±1이었다(`axisQueryReads(스코프, 스코프 × 대상자 하루 × 3)` —
- * 15명 ≈62, 40명 ≈165). 근무 창에서 2인 동시 지원 표시를 붙이거나 뗄 때만 저장할 대상자의 D±1(대상자 축 1건 ≈3)을 더 읽는다 — 드물어 뺀다.
+ * 날짜 락과 판정 뒤의 대상자-월 캐시 write-through 읽기만 뺀다)뿐이고 화면은 읽지 않는다. 예전에는 볼 수 있는 대상자 전원 × D±1이었다
+ * (`axisQueryReads(스코프, 스코프 × 대상자 하루 × 3)` — 15명 ≈62, 40명 ≈165). 근무 창에서 2인 동시 지원 표시를 붙이거나 뗄 때만 저장할
+ * 대상자의 D±1(대상자 축 1건 ≈3)을 더 읽는다 — 드물어 뺀다.
  * 계측(가짜 DB, 운영 모양 센터, 담당 15~40명): 예전 평균 43~185 → 17~21(2인 표시 20~26 — `server/schedules/scheduleCheckReads.test.ts`).
  */
 export function staffSavePrecheckItems(b: BudgetBaselines, a: BudgetAssumptions): ModelItem[] {
+  const items = loadCore.SINGLE_SAVE_FIXED_READ_ITEMS;
   return [
     {
-      label: "서버 사전 판정(저장과 같은 읽기 − 날짜 락)",
-      count: saveServerReads(b, a) - loadCore.SINGLE_SAVE_FIXED_READ_ITEMS.dateLocks,
+      label: "서버 사전 판정(저장과 같은 읽기 − 날짜 락·캐시 write-through)",
+      count: saveServerReads(b, a) - items.dateLocks - items.clientMonthCache - items.clientMonthGates,
       source: "routes/schedules/check.ts readScheduleSaveContext(…, \"check\")",
     },
   ];
 }
 
 /**
+ * by-clients 요청 1건의 인가 읽기 — 편집자 users 1 + 관리자 활성 대상자 요약 1(`knownClientIds`) · 사회복지사 대상자 문서 1(대상자 1명).
+ * 대상자-월 캐시 읽기(`CLIENT_MONTH_CACHE_HIT_READS`)는 따로 더한다.
+ */
+const BY_CLIENTS_REQUEST_READS = 2;
+
+/**
  * 근무 단건 저장 1회 — 저장 전 판정(관리자: 브라우저 검증 `fetchSchedulesForMutationScope` 두 축, 사회복지사: `staffSavePrecheckItems`) +
- * 서버 트랜잭션 + 저장자 달력의 재요청(미스) + 같은 대상자를 보던 사람의 재요청(히트) + 그 근무자가 다음에 연 `/api/schedules/mine`의
+ * 서버 트랜잭션 + 저장자 달력의 재요청 + 같은 대상자를 보던 사람의 재요청(히트) + 그 근무자가 다음에 연 `/api/schedules/mine`의
  * 미스(히트보다 더 읽는 몫). 근무자 미스는 저장마다 근무자가 그날 달력을 연다고 본 상한이다(같은 근무자의 저장 여러 건은 미스 1번으로 합쳐진다).
+ * 저장자 재요청은 히트다(3-4 3-b ② · 계획 5.5) — 저장자가 그 대상자의 달을 열어 두고 저장하므로 대상자-월 캐시가 맞고, 저장 트랜잭션이
+ * 그 캐시를 고쳐 쓴다(write-through — 트랜잭션은 캐시 1 + 게이트 3을 더 읽는다, `SINGLE_SAVE_FIXED_READ_ITEMS`). 예전에는 미스(그 대상자 한 달
+ * ≈49)였다. 계측(가짜 DB, sparse 센터): 새로 넣기 끝에서 끝 58.5 → 27.5(`server/schedules/saveRefetchReads.test.ts`).
  */
 export function singleSaveCost(role: "admin" | "staff", b: BudgetBaselines, a: BudgetAssumptions): OperationCost {
   const clientDay = perClientMonth(b) / b.daysInMonth;
@@ -351,13 +362,13 @@ export function singleSaveCost(role: "admin" | "staff", b: BudgetBaselines, a: B
       source: a.saveServerReads === undefined ? "schedule-api-load-core.js singleSaveReads(전형 창)" : "measure:schedule-api 실측 p95",
     },
     {
-      label: "저장자 달력 재요청(대상자-월 캐시 미스)",
-      count: 1 + clientMonthCacheMissReads(perClientMonth(b), b.daysInMonth) + (role === "staff" ? 1 : 0),
-      source: "reportCache.getOrComputeClientMonthSchedules",
+      label: "저장자 달력 재요청(대상자-월 캐시 히트 — 저장이 고쳐 썼다)",
+      count: BY_CLIENTS_REQUEST_READS + CLIENT_MONTH_CACHE_HIT_READS,
+      source: "server/schedules/clientMonthWriteThrough.ts → reportCache.getOrComputeClientMonthSchedules",
     },
     {
       label: "같은 대상자를 보던 사람의 재요청(히트)",
-      count: a.otherViewersPerSave * (1 + CLIENT_MONTH_CACHE_HIT_READS),
+      count: a.otherViewersPerSave * (BY_CLIENTS_REQUEST_READS + CLIENT_MONTH_CACHE_HIT_READS),
       source: "scheduleVersions 신호 → by-clients",
       estimate: true,
     },
@@ -374,7 +385,7 @@ export function singleSaveCost(role: "admin" | "staff", b: BudgetBaselines, a: B
     { label: "캐시 게이트(조직 월 · 근무자 월 · 대상자 월)", count: 3, source: "queueScheduleCacheBumps — 조직 월 게이트 · schedulesWorker · schedulesClient" },
     { label: "달력 신호", count: 1, source: "queueScheduleCacheBumps — scheduleVersions" },
     { label: "레이트리밋 버킷", count: 1, source: "consumeMutationRateLimit" },
-    { label: "저장자 재요청의 캐시 다시 쓰기", count: 1, source: "reportCache writeCache" },
+    { label: "대상자-월 캐시 고쳐 쓰기(write-through — 예전에는 저장자 재요청의 다시 쓰기)", count: 1, source: "clientMonthWriteThrough queueClientMonthCachePatches" },
     { label: "근무자 월 캐시 다시 쓰기(/mine 미스)", count: 1, source: "reportCache writeCache workerMonth", estimate: true },
     ...(role === "staff"
       ? [{ label: "사전 판정 레이트리밋 버킷", count: 1, source: "routes/schedules/check.ts consumeScopedRateLimit(\"schedule-check\")" }]
@@ -399,7 +410,9 @@ function chunkedSaveCost(items: number, clients: number, workers: number, daysIn
 /**
  * 일괄 작업 1회 — 패널 검증 조회 + 150건 청크 저장 + 적용 뒤 달력 재요청(대상자마다 미스 1 + 캐시 쓰기 1) +
  * 근무가 들어간 지원인력의 `/api/schedules/mine` 미스(근무자마다 1 + 캐시 쓰기 1).
- * 패널 검증과 청크 저장은 화면 안내와 같은 식(`bulkOperationCost.ts`)이다.
+ * 패널 검증과 청크 저장은 화면 안내와 같은 식(`bulkOperationCost.ts`)이다. 재요청은 보수적으로 미스로 센다 — 달력이 그 달을 열어 둔 채
+ * 대상자 묶음 청크(대상자-월 8 이하)로 나가면 저장이 캐시를 고쳐 써(write-through) 재요청이 히트가 된다(계측: 30명 복사 재요청 1,312 → 151,
+ * 서버 +108 — `server/schedules/bulkSaveReads.test.ts`). 청크 셈은 캐시가 없다고 보고 캐시 문서 읽기만 더한다.
  */
 export function bulkOperationCost(
   kind: BulkOperationKind,

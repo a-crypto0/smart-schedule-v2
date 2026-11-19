@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { TYPE_A_SIBLING_DATE_PADDING } from "@/domain/schedule/typeABonusAllocation";
 import { IN_QUERY_CHUNK_SIZE } from "@/domain/shared/inQueryChunk";
 import { VACANT_WORKER_ID } from "@/domain/schedule/vacantWorker";
+import { monthContextSourceIds } from "@/server/cache/reportCache";
 import loadCore from "../../scripts/schedule-api-load-core.js";
 
 type Window = { start: string; end: string };
@@ -68,11 +69,16 @@ describe("저장 경로 미러 상수", () => {
     expect(core.VACANT_WORKER_ID).toBe(VACANT_WORKER_ID);
   });
 
-  it("고정 읽기는 인증 users 문서와 점검 플래그까지 센다(최악 10)", () => {
+  it("고정 읽기는 인증 users 문서와 점검 플래그, 대상자-월 캐시 write-through(캐시 1 + 게이트 3)까지 센다(최악 14)", () => {
     // requireScheduleEditor → requireActiveUser의 users/{uid}와 isMaintenanceRunning(인스턴스 캐시 10초)은
     // 저장마다 트랜잭션 앞에서 읽는다 — 빠지면 단건 추정이 2만큼 낮게 나온다.
     expect(core.SINGLE_SAVE_FIXED_READ_ITEMS).toMatchObject({ editorUser: 1, maintenanceFlag: 1 });
-    expect(core.SINGLE_SAVE_FIXED_READS).toBe(10);
+    // 3-4 3-b ②: 저장 트랜잭션의 마지막 읽기 — 대상자-월 캐시 문서, 캐시가 있으면 그 게이트(전월·당월·익월).
+    expect(core.SINGLE_SAVE_FIXED_READ_ITEMS).toMatchObject({
+      clientMonthCache: 1,
+      clientMonthGates: monthContextSourceIds("schedulesClient", "c1", 2026, 6).length,
+    });
+    expect(core.SINGLE_SAVE_FIXED_READS).toBe(14);
   });
 });
 

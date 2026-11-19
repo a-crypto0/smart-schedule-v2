@@ -1,7 +1,7 @@
 # 일정 도메인 명세
 
-- 버전: 1.9.0
-- 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/routes/schedules/check.ts`, `src/server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly,scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps}.ts`, `src/services/schedule.service.ts`
+- 버전: 1.10.0
+- 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/routes/schedules/check.ts`, `src/server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly,scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps,clientMonthWriteThrough}.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
 서버가 입력 시간·overnight 불변식, 대상자/지원인력 배정, 동일 인력·대상자 겹침, 서비스별 일일 한도,
@@ -36,13 +36,14 @@
 | `monthlyAttribution.ts` / `monthlyUsage.ts` | 자정·월 경계 귀속 |
 | `calendarFilter.ts` | 달력 화면 필터 3축 술어 — 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같이 쓴다(시나리오 복제는 대상자 축만) |
 | `bulkSaveOrder.ts` | 일괄 저장의 보내는 순서(1.8.0, 3-4 3-a · B4-001) — `groupedChunkOrder`가 150건 넘는 새 근무를 **대상자 묶음별**로 모은 후보를 만든다(대상자 사이 "먼저 보내야 하는" 관계로 묶고 — 서로 엇갈리면 한 묶음 — 묶음 사이 위상 순서, 묶음 안은 원래 순서, 1.8.1부터 고를 수 있는 묶음 중 지금 채우는 청크의 인력과 많이 겹치는 것부터). 서로의 판정에 영향을 줄 수 있는 두 근무(`mayAffectWriteCheck` — 같은 대상자, 같은 실제 인력의 같은 날·자정 넘김 이웃 날)의 앞뒤는 그대로라 항목마다 서버 판정이 같다. `planChunkedSave`(1.8.1, 리뷰 반영)가 받은 순서와 후보의 청크별 서버 읽기·쓰기를 셈해 **읽기가 늘지 않을 때만** 후보를 고르고(받은 순서만 쓰기 상한에 걸리면 후보), 쓰기 상한에 걸릴 청크(`overWriteCapChunks`)를 함께 돌려준다 — 묶음순 청크는 근무자 축도 인력의 한 달을 읽어, 여러 대상자를 다른 날 맡는 인력이 여러 청크에 걸치면 더 비싸다. `saveSchedulesBatch`가 `orderForChunkedSave`로, 일괄 패널이 안내(`useChunkedSavePlan`)로 같은 계획을 쓴다. 150건 이하·수정이 섞인 묶음은 그대로 |
-| `chunkedSaveCost.ts` | 정해진 순서로 150건씩 보낼 때 청크마다의 서버 읽기·락·커밋 전 쓰기(1.8.1) — `simulateChunkedSave`가 저장 트랜잭션의 읽기(고정 4·대상자·인력 문서·락·두 축 `in` 쿼리마다 max(1, 문서)·코치 근무 쿼리·돌봄코치 연간)를 그대로 센다. 기존 근무를 다 넘기면 가짜 DB로 잰 실제 라우트 읽기와 같고(`server/schedules/bulkSaveReads.test.ts`), 락·쓰기 수는 라우트 함수와 같다(`server/schedules/scheduleCacheBumps.test.ts`) |
+| `chunkedSaveCost.ts` | 정해진 순서로 150건씩 보낼 때 청크마다의 서버 읽기·락·커밋 전 쓰기(1.8.1) — `simulateChunkedSave`가 저장 트랜잭션의 읽기(고정 4·대상자·인력 문서·락·두 축 `in` 쿼리마다 max(1, 문서)·코치 근무 쿼리·돌봄코치 연간, 1.10.0부터 (대상자, 달)이 8 이하인 청크의 대상자-월 캐시 문서 — 캐시는 없다고 본다)를 그대로 센다. 기존 근무를 다 넘기면 가짜 DB로 잰 실제 라우트 읽기와 같고(`server/schedules/bulkSaveReads.test.ts`), 락·쓰기 수는 라우트 함수와 같다(`server/schedules/scheduleCacheBumps.test.ts`) |
 | `bulkOperationCost.ts` | 일괄 작업 예상 읽기·쓰기(화면 안내·`measure:read-budget` 공용, 평균으로) — 저장 청크는 `order`로 대상자 묶음별(기본)·날짜순(서로 얽힌 센터)을 센다(1.8.1). 가짜 DB 계측과 대조(묶음순 쓰기 ±5%·삭제 ±15%·읽기는 공유 인력 몫을 빼 20~30% 적다, 날짜순 쓰기 ±5%·읽기 60~100%) |
 
 라우트(`server/routes/schedules.ts`)는 단계를 **조립만** 한다(1.6.0, 3-3 / B1 3-B) — 입구 → 읽기(저장 `scheduleSaveReads.ts`의
 `readScheduleSaveContext`, 삭제 `scheduleDeleteReads.ts`의 `readScheduleDeleteContext` — 종전 읽기 순서 그대로) → 판정(`checkScheduleWriteBatch`, 저장만)
-→ 가산 재배분(`scheduleWriteAssembly.ts`의 `allocateSavedTypeABonus`, 삭제는 `reallocateTypeASiblings`) → 캐시 계획 → 커밋 전 쓰기 수 검사(식은 POST·DELETE
-핸들러에 따로 — A3-022) → 쓰기(`stageScheduleSaves`·`stageScheduleDeletes` — 감사 로그 포함, `applySiblingBonusUpdates`, 락 해제, 캐시 무효화).
+→ 가산 재배분(`scheduleWriteAssembly.ts`의 `allocateSavedTypeABonus`, 삭제는 `reallocateTypeASiblings`) → 캐시 계획 → 대상자-월 캐시 write-through 읽기
+(`clientMonthWriteThrough.ts`, 1.10.0) → 커밋 전 쓰기 수 검사(식은 POST·DELETE 핸들러에 따로 — A3-022, 고친 캐시 1건씩 포함) → 쓰기(`stageScheduleSaves`·
+`stageScheduleDeletes` — 감사 로그 포함, `applySiblingBonusUpdates`, 락 해제, 캐시 무효화, 고친 대상자-월 캐시).
 `server/schedules/scheduleTransaction.ts`는 트랜잭션 조각을 담는다. Firestore는 **모든 읽기가
 모든 쓰기보다 앞서야** 하므로 함수 이름이 호출 순서를 드러낸다(`read*`/`acquire*` vs `apply*`).
 락 id(`collectScheduleLockIds`)도 락을 잡는 함수 옆에 있다. 입구 검사(배치 크기·기간·쓰기 상한)는
@@ -58,6 +59,13 @@
 근무를 바꾼 쓰기가 같은 커밋에 올리는 캐시 무효화(조직 월 게이트·근무자/대상자 월 게이트·달력 신호)는
 `server/schedules/scheduleCacheBumps.ts`의 계획(`planScheduleCacheBumps`)과 실행(`queueScheduleCacheBumps`) 한 벌이다 —
 저장·삭제·마이그레이션(`bumpScheduleCacheSources`)이 같은 함수를 쓰고, 계획의 항목 수가 곧 쓰기 수라 커밋 전 쓰기 상한 검사에 그대로 더한다(A3-040·A3-022).
+**대상자-월 캐시 write-through**(1.10.0, 3-4 3-b ② · 계획 5.5 · B4 P03) `server/schedules/clientMonthWriteThrough.ts` — 저장·삭제하는 근무와 수정 전 문서의
+(대상자, 시작일의 달)이 8(`WRITE_THROUGH_MAX_CLIENT_MONTHS`) 이하면 트랜잭션이 마지막 읽기로 그 대상자-월 캐시 문서와(있으면) 게이트(전월·당월·익월)를 읽고,
+찍힌 값 = 지금 게이트인 캐시만 커밋 뒤 모습(`committedScheduleStates` — 저장 문서 그대로, 형제는 가산·수정자·시각 반영, 지운 근무는 빠짐)으로 고쳐 커밋 뒤 게이트
+값(읽은 값 + 이 커밋이 올리면 1)으로 찍는다. 문서 모양은 빌더와 같은 `clientMonthCachePayload`(`server/cache/reportCache.ts`). 없는 캐시·낡은 캐시(다른 쓰기가 게이트를
+올림)·256 KiB 넘는 목록·쓰기 몫 부족은 지금처럼 무효화만 한다(write-through 때문에 409가 새로 나지 않는다). 다른 대상자의 형제(가산만 바뀜)는 후보가 아니다.
+저장자 달력의 재요청이 미스(그 대상자 한 달) 대신 히트가 되고 트랜잭션은 캐시 1 + 게이트 3을 더 읽는다(계측 `server/schedules/saveRefetchReads.test.ts` —
+새로 넣기 끝에서 끝 58.5 → 27.5). 근무자-월 캐시는 하지 않는다(저장 직후 다시 받는 화면이 없어 저장마다 읽기만 는다). 마이그레이션은 무효화만.
 
 주요 회귀 테스트: `timeMath.test.ts`, `workCalculation.test.ts`, `workCalculationGolden.test.ts`(분리 전후 같은 결과 지문), `typeADayBonusCap.test.ts`,
 `typeABonusAllocation.test.ts`, `dailyLimit.test.ts`, `workHoursDisplay.test.ts`,
@@ -78,5 +86,7 @@
 `server/schedules/{scheduleRequestGuards,scheduleTransaction,scheduleMutationGolden,scheduleCacheBumps}.test.ts`,
 `bulkSaveOrder.test.ts`(영향 술어가 실제 판정을 덮는지 3,000쌍 · 원래 순서와 묶음순의 항목별 판정 대조 200묶음 — 겹침·2인 정원·일일·연간·공백·배정·staff 담당),
 `server/schedules/bulkSaveOrder.route.test.ts`(실제 라우트에 날짜순·묶음순으로 150건씩 — 다 통과하면 근무 문서 전체가 같고, 실패가 섞이면 멈춘 코드가 그 순서의 첫 실패 판정),
-`server/schedules/bulkSaveReads.test.ts`(일괄 1회 계측 — 날짜순 고정과 묶음순 상한: 30명 × 1달 서버 읽기 ≤ 1,200),
+`server/schedules/bulkSaveReads.test.ts`(일괄 1회 계측 — 날짜순 고정과 묶음순 상한: 30명 × 1달 서버 읽기 ≤ 1,200, 달력이 그 달을 열어 둔 채면 재요청 1,312 → 151),
+`server/schedules/clientMonthWriteThrough.{test,route.test}.ts`(write-through 단위 — 고친 목록·찍는 값·건너뛰는 경우, 무작위 저장·삭제 150판 × 6 뒤 빌더 결과 = 원본 재계산·
+맞던 후보 캐시는 맞게·낡은 캐시는 낡게)·`server/schedules/saveRefetchReads.test.ts`(단건 저장 끝에서 끝 계측)·`tests/integration/clientMonthWriteThrough.route.test.ts`(에뮬레이터 — 히트·미스·낡은 캐시·동시 저장),
 `monthlyAttribution.test.ts`, `workerMonthStats.test.ts`, `tests/integration/schedules.route.test.ts`.

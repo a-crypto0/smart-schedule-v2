@@ -90,7 +90,7 @@ describe("저장 1건 — measure:schedule-api 모델과의 연결(drift)", () =
     expect(BULK_CHUNK_FIXED_READS).toBe(items.editorUser + items.maintenanceFlag + items.rateLimit + 1);
   });
 
-  it("단건 저장은 저장 전 판정 + 서버 + 저장자 재요청(미스)을 센다 — 예전 '건당 30'보다 크다(B4-003)", () => {
+  it("단건 저장은 저장 전 판정 + 서버 + 저장자 재요청을 센다 — 예전 '건당 30'보다 크다(B4-003)", () => {
     const staff = singleSaveCost("staff", baselines, DEFAULT_ASSUMPTIONS);
     const admin = singleSaveCost("admin", baselines, DEFAULT_ASSUMPTIONS);
     expect(staff.reads).toBeGreaterThan(admin.reads);
@@ -99,21 +99,34 @@ describe("저장 1건 — measure:schedule-api 모델과의 연결(drift)", () =
     expect(staff.readItems[0].count).toBeGreaterThan(admin.readItems[0].count);
   });
 
-  it("사회복지사 저장 전 판정은 서버 사전 판정 하나 — 저장 트랜잭션 읽기에서 날짜 락만 뺀다, 볼 수 있는 대상자 수와 무관(3-4 3-b · 계획 5.3)", () => {
+  it("사회복지사 저장 전 판정은 서버 사전 판정 하나 — 저장 트랜잭션 읽기에서 날짜 락과 캐시 write-through만 뺀다, 볼 수 있는 대상자 수와 무관(3-4 3-b · 계획 5.3)", () => {
+    const items = loadCore.SINGLE_SAVE_FIXED_READ_ITEMS;
+    const notInCheck = items.dateLocks + items.clientMonthCache + items.clientMonthGates;
     const precheck = (visible: number) => singleSaveCost("staff", { ...baselines, staffVisibleClients: visible }, DEFAULT_ASSUMPTIONS).readItems
       .filter((item) => item.label !== "서버 트랜잭션" && /판정|검증/.test(item.label));
     expect(precheck(15)).toEqual([expect.objectContaining({
-      label: "서버 사전 판정(저장과 같은 읽기 − 날짜 락)",
-      count: saveServerReads(baselines, DEFAULT_ASSUMPTIONS) - loadCore.SINGLE_SAVE_FIXED_READ_ITEMS.dateLocks,
+      label: "서버 사전 판정(저장과 같은 읽기 − 날짜 락·캐시 write-through)",
+      count: saveServerReads(baselines, DEFAULT_ASSUMPTIONS) - notInCheck,
     })]);
     // 예전 모델은 볼 수 있는 대상자 × D±1이라 15명 62 → 40명 ≈165였다.
     expect(precheck(40)).toEqual(precheck(15));
-    // 실측 p95를 넣으면 사전 판정도 그 값에서 날짜 락만 뺀다.
+    // 실측 p95를 넣으면 사전 판정도 그 값에서 날짜 락·캐시 write-through만 뺀다.
     const measured = singleSaveCost("staff", baselines, { ...DEFAULT_ASSUMPTIONS, saveServerReads: 61 });
-    expect(measured.readItems[0].count).toBe(61 - loadCore.SINGLE_SAVE_FIXED_READ_ITEMS.dateLocks);
+    expect(measured.readItems[0].count).toBe(61 - notInCheck);
   });
 
-  it("단건 저장 쓰기 9 = 근무 1 · 감사 1 · 게이트 3 · 신호 1 · 레이트리밋 1 · 재요청 캐시 1 · 근무자 월 캐시 1(사회복지사는 사전 판정 버킷 + 1), 삭제 = 날짜 락 1", () => {
+  it("저장자 달력 재요청은 히트 — 저장 트랜잭션이 대상자-월 캐시를 고쳐 쓴다(write-through, 3-4 3-b ② · 계획 5.5)", () => {
+    for (const role of ["admin", "staff"] as const) {
+      const save = singleSaveCost(role, baselines, DEFAULT_ASSUMPTIONS);
+      // 인가 2(users · 관리자 요약/사회복지사 대상자 문서) + 게이트 3 + 캐시 1 — 계측(`saveRefetchReads.test.ts`)의 재요청 6과 같다.
+      expect(save.readItems.find((item) => /저장자 달력 재요청/.test(item.label))?.count).toBe(6);
+      expect(save.writeItems.find((item) => /대상자-월 캐시 고쳐 쓰기/.test(item.label))?.count).toBe(1);
+    }
+    // 트랜잭션은 캐시 1 + 게이트 3을 더 읽는다(전형 창의 서버 몫에 들어 있다).
+    expect(loadCore.SINGLE_SAVE_FIXED_READ_ITEMS).toMatchObject({ clientMonthCache: 1, clientMonthGates: 3 });
+  });
+
+  it("단건 저장 쓰기 9 = 근무 1 · 감사 1 · 게이트 3 · 신호 1 · 레이트리밋 1 · 대상자-월 캐시 고쳐 쓰기 1 · 근무자 월 캐시 1(사회복지사는 사전 판정 버킷 + 1), 삭제 = 날짜 락 1", () => {
     const admin = singleSaveCost("admin", baselines, DEFAULT_ASSUMPTIONS);
     const staff = singleSaveCost("staff", baselines, DEFAULT_ASSUMPTIONS);
     expect(admin.writes).toBe(9);

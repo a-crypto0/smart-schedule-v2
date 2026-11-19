@@ -20,6 +20,8 @@ vi.mock("@/server/firebase/admin", async () => (await import("@/server/schedules
 vi.mock("@/server/security/rateLimit", () => ({ consumeMutationRateLimit: async () => {} }));
 
 import { POST } from "@/server/routes/schedules";
+import { getAdminDb } from "@/server/firebase/admin";
+import { getOrComputeClientMonthSchedules } from "@/server/cache/reportCache";
 import { routeFake } from "@/server/schedules/scheduleRouteFakeDb";
 import { monthShifts, seedBulkWorld, seedShifts, type BulkShift, type BulkWorldKind } from "@/server/schedules/bulkSaveFixture";
 import { CLIENT_MONTH_CACHE_HIT_READS, estimateBulkSaveCost } from "@/domain/schedule/bulkOperationCost";
@@ -54,6 +56,20 @@ function refetchReads(clientIds: readonly string[]): number {
   return Math.ceil(clientIds.length / BY_CLIENTS_MAX_PER_REQUEST) + clientIds.reduce((sum, id) => sum + clientMonthMissReads(id), 0);
 }
 
+/**
+ * 달력이 그 달을 열어 둔 상태(대상자-월 캐시가 맞다)의 재요청 — 실제 캐시 빌더로 센다(30명 요청마다 users 1 — `refetchReads`와 같은 몫).
+ * 캐시 다시 쓰기(미스) 수도 함께.
+ */
+async function builderRefetch(clientIds: readonly string[]): Promise<{ reads: number; writes: number }> {
+  routeFake.billedReads = 0;
+  const writesBefore = routeFake.outsideWrites.length;
+  for (const id of clientIds) await getOrComputeClientMonthSchedules(getAdminDb() as never, id, 2027, 3, false);
+  return {
+    reads: Math.ceil(clientIds.length / BY_CLIENTS_MAX_PER_REQUEST) + routeFake.billedReads,
+    writes: routeFake.outsideWrites.length - writesBefore,
+  };
+}
+
 interface BulkSaveMeasure {
   items: number;
   chunks: number;
@@ -69,6 +85,8 @@ interface BulkSaveMeasure {
   refetchAfterEachChunk: number;
   refetchOnce: number;
   signalReads: number;
+  /** `warm`일 때만 — 재요청(실제 빌더)이 캐시를 다시 쓴 수(미스). */
+  refetchCacheWrites?: number;
 }
 
 /** 보내기 전 DB의 근무 전부(청크 셈 대조용). */
@@ -103,6 +121,8 @@ async function measureBulkSave(
   batch: number,
   othersFilled: boolean,
   order: BulkOrder = "date",
+  /** 달력이 그 달·그 대상자들을 열어 둔 채(대상자-월 캐시가 맞다) — 재요청을 모델 대신 실제 빌더로 센다. */
+  warm = false,
 ): Promise<BulkSaveMeasure> {
   seedBulkWorld(kind, CENTER);
   const batchClients = Array.from({ length: batch }, (_, index) => index);
@@ -119,7 +139,10 @@ async function measureBulkSave(
     items: planned.length, chunks: 0, grouped: plan?.grouped ?? order === "grouped", serverReads: 0,
     simulatedReads: totalChunkReads(simulateChunkedSave(items, storedSchedules())), writes: 0, deletes: 0,
     maxClientsPerChunk: 0, refetchAfterEachChunk: 0, refetchOnce: 0, signalReads: 0,
+    ...(warm && { refetchCacheWrites: 0 }),
   };
+  const batchClientIds = [...new Set(planned.map((shift) => shift.clientId))];
+  if (warm) await builderRefetch(batchClientIds);
   for (let start = 0; start < items.length; start += MAX_SCHEDULE_BATCH_SIZE) {
     const chunk = items.slice(start, start + MAX_SCHEDULE_BATCH_SIZE);
     routeFake.billedReads = 0;
@@ -136,9 +159,15 @@ async function measureBulkSave(
       break;
     }
     measure.signalReads += clients.length;
-    measure.refetchAfterEachChunk += refetchReads(clients);
+    if (warm) {
+      const again = await builderRefetch(clients);
+      measure.refetchAfterEachChunk += again.reads;
+      measure.refetchCacheWrites! += again.writes;
+    } else {
+      measure.refetchAfterEachChunk += refetchReads(clients);
+    }
   }
-  measure.refetchOnce = refetchReads([...new Set(planned.map((shift) => shift.clientId))]);
+  measure.refetchOnce = warm ? (await builderRefetch(batchClientIds)).reads : refetchReads(batchClientIds);
   return measure;
 }
 
@@ -270,6 +299,32 @@ describe("일괄 저장 1회 계측 — saveSchedulesBatch가 보내는 순서(p
     expect(after.refetchAfterEachChunk).toBeLessThan(before.refetchAfterEachChunk * 0.3);
     expect(after.writes).toBeLessThan(before.writes);
     expect(after.deletes).toBeGreaterThan(before.deletes);
+  }, 30_000);
+
+  it("달력이 그 달을 열어 둔 채(대상자-월 캐시가 맞다) — 대상자 묶음 청크가 캐시를 고쳐 써(write-through) 청크마다 재요청이 히트", async () => {
+    const cold = await measureBulkSave("sparse", 30, true, "plan");
+    const warm = await measureBulkSave("sparse", 30, true, "plan", true);
+    expect(warm).toMatchInlineSnapshot(`
+      {
+        "chunks": 7,
+        "deletes": 204,
+        "grouped": true,
+        "items": 1019,
+        "maxClientsPerChunk": 6,
+        "refetchAfterEachChunk": 151,
+        "refetchCacheWrites": 0,
+        "refetchOnce": 121,
+        "serverReads": 1204,
+        "signalReads": 36,
+        "simulatedReads": 1096,
+        "writes": 2211,
+      }
+    `);
+    // 트랜잭션은 대상자마다 게이트 3을 더 읽고 고친 캐시 1을 더 쓰지만, 재요청이 미스(그 대상자 한 달)에서 히트(게이트 3 + 캐시 1)가 된다.
+    expect(warm.serverReads).toBe(cold.serverReads + 3 * cold.signalReads);
+    expect(warm.writes).toBe(cold.writes + cold.signalReads);
+    expect(warm.refetchCacheWrites).toBe(0);
+    expect(warm.refetchAfterEachChunk).toBeLessThan(cold.refetchAfterEachChunk * 0.2);
   }, 30_000);
 
   it("같은 날 공유(shared)·한 방향 사슬(chained)은 줄고, 서로 얽힌 센터(tangled)는 날짜순 그대로", async () => {
