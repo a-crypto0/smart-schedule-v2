@@ -1,7 +1,7 @@
 # 주거코치·데이터 접근 명세
 
-- 버전: 1.2.1
-- 코드: `src/domain/coach`, `src/services`, `src/lib/firebase.ts`
+- 버전: 1.2.2
+- 코드: `src/domain/coach`, `src/services`, `src/lib/firestore.ts`
 - 소유 데이터: `houseCoachShifts`, `settings/houseCoachConfig`, `staffAttendance`
 
 주거코치 근무는 월~일 주의 실근로 52시간 상한을 자동배치와 서버 API가 함께 강제한다. 수정 시 기존
@@ -13,7 +13,8 @@
 보내지 않는다**. 근무표 가져오기는 200칸 묶음마다 독립 요청이라, 앞 묶음이 들어간 뒤 실패하면 등록된 건수를 알리고 다시 누를 때 남은 칸만 보낸다.
 
 근태 구독은 선택 직원과 선택 연도의 날짜 범위로 제한한다. Firestore 브라우저 캐시는 읽기 비용 때문에
-**기본이 멀티탭 IndexedDB 영속 캐시**이고 로그아웃해도 지우지 않는다(`src/lib/firebase.ts`). 공유 PC가 있는
+**기본이 멀티탭 IndexedDB 영속 캐시**이고 로그아웃해도 지우지 않는다(`src/lib/firestore.ts` — 1.2.2부터 Auth만 남은 `src/lib/firebase.ts`에서
+옮겼다. 서비스가 정적으로 싣고, 로그인 상태 확정은 사용자 문서를 읽을 때 `import()`로 부른다 — U01). 공유 PC가 있는
 배포는 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0`(메모리 캐시)과 `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`을
 설정한다 — 상세는 `docs/deployment/firebase-vercel-release.md`의 "Environment Contract".
 

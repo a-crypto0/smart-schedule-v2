@@ -846,3 +846,22 @@ admin 5 · staff 20 · worker 150 · coach 3, 활성 대상자 150 · 그 달 ±
   왕복 25ms로 둔 벽시계: 새 근무 205 → 78ms, 일괄 청크 472 → 67ms. 에뮬레이터(로컬): 새 근무 46 → 33ms, 돌봄코치 55 → 36ms.
 - 모델 밖 "트랜잭션 경합 재시도"는 락을 쥔 시간(단건 6~7 → 3~4왕복, 청크 13~16 → 2)이 줄어 덜 날 것으로 보지만 재지 않았다. 락 입도(센터 전체 날짜 단위)는
   바꾸지 않았다 — 안과 위험은 `docs/firestore-read-reduction-plan-2026-10-15.md` 5.6.
+
+---
+
+## 12차 — 초기 로딩: Firestore 지연 로드·앱 틀 뼈대·끌기 (2026-11-19, 수정 로드맵 3-4 3-d · B4 U01 · U04 · U07 · B4-007 · B4-009)
+
+> **읽기 수는 그대로다**(평균일 모델·`MODEL_UPDATED_AT` 변경 없음). 세션 시작의 사용자 문서는 여전히 1건이고(리스너와 로그인이 함께 읽어도 1건),
+> 저장 경로·구독은 손대지 않았다. 바뀐 것은 첫 로드 JS·로그인 상태를 기다리는 화면·끄는 동안의 다시 그리기다.
+
+- **Firestore 지연 로드(U01)**: `src/lib/firebase.ts`는 앱·Auth만 남기고 Firestore 인스턴스·영속 캐시 설정·`clearFirestoreCache`·사용자 문서 읽기를
+  `src/lib/firestore.ts`로 옮겼다(서비스는 정적으로 import — 영속 캐시 정책·env는 그대로). `lib/auth-context`는 사용자 문서를 읽을 때 `import()`로 부르고,
+  로그인 화면·앱 틀은 그린 뒤 미리 받는다. First Load JS(Next 빌드 표): /login 243.3 → 143.1 · /signup 248 → 147.8 · /change-password 249.7 → 149.4 ·
+  /help 251.5 → 151.3kB. 루트 레이아웃 청크까지 더한 실제 첫 로드: /terms·/setup 249.2 → 149kB, /login 250.5 → 150.2kB, /help 266.3 → 166.1kB,
+  /calendar 381.2 → 382.5kB(사용자 문서 읽기 함수·나눈 청크 +1kB 안팎). 번들 예산은 줄어든 4개 라우트를 그 빌드 + 10%로 낮췄다(`scripts/bundle-budget.json`).
+  ⚠️ Next 빌드 표·번들 예산의 라우트 크기에는 루트 레이아웃에만 있는 청크가 들어가지 않는다 — 루트 틀이 정적으로 싣는 것은
+  `src/architecture/initial-load.test.ts`가 막는다.
+- **앱 틀 뼈대(U07)**: 로그인 상태를 확정하는 동안 왼쪽 메뉴·머리줄 자리를 먼저 그린다. 역할을 모르므로 메뉴 항목·이름·하단 탭·화면 본문은 그리지 않는다
+  (본문이 구독을 걸지 않는다 — 읽기 0). roles custom claims는 설계 메모만(`docs/firestore-read-reduction-plan-2026-10-15.md` §6의 3).
+- **끌기(U04)**: 근무 60건 한 달에서 화면 상태 1회 변경의 다시 그리기 카드 60·칸 42 → 0, 카드 하나 고르기 카드 요소 60 → 1, 카드 1장을 세 칸 끌어 놓기의
+  카드 요소 480 → 0(`src/features/calendar/components/UnifiedCalendar.drag.test.tsx`). CPU 비용이고 읽기와는 무관하다.

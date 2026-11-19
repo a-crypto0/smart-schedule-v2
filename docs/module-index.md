@@ -12,7 +12,7 @@
 | frontend | `src/features/`, `src/components/{ui,layout}/`, `src/app/` | 기능 워크스페이스·공용 UI·얇은 라우트 |
 | backend | `src/app/api/**/route.ts`, `src/server/` | API 어댑터·HTTP 구현·인증·레이트리밋·캐시 |
 | service | `src/services/` (Firestore I/O) + `src/domain/` (순수 비즈니스 로직) | 데이터 접근 + 계산 |
-| db | `firestore.rules`, `firestore.indexes.json`, `src/lib/firebase` | 스키마·권한·인덱스 |
+| db | `firestore.rules`, `firestore.indexes.json`, `src/lib/firestore` | 스키마·권한·인덱스 |
 
 ## domain 레이어 (순수 로직 — 프레임워크·Firebase 무관, 단위테스트 동반)
 
@@ -68,10 +68,10 @@
 
 | 모듈 | 담당(현 위치) | 상태 |
 | --- | --- | --- |
-| `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 **한 겹** 사이드바(홈·근무표 + 관리 화면 묶음: 사람·근무 기준·정산·시스템, `buildNavigation`), 모바일 하단 탭(`buildBottomTabs` — 같은 정의에서 만들어 `components/layout/BottomTabBar`에 넘긴다)·앱 바, 인증·로그아웃 경계. 루트 틀 `AppProviders`(루트 레이아웃이 모든 화면을 감싼다 — 로그인 상태 + 로그아웃 정리·구독 실패 토스트·끝난 세션 안내 `sessionEndNotice` 등록) | 신규 운영 |
+| `feature-app-shell` | `features/app-shell/*` — 역할별 데스크톱 **한 겹** 사이드바(홈·근무표 + 관리 화면 묶음: 사람·근무 기준·정산·시스템, `buildNavigation`), 모바일 하단 탭(`buildBottomTabs` — 같은 정의에서 만들어 `components/layout/BottomTabBar`에 넘긴다)·앱 바, 인증·로그아웃 경계. 로그인 상태를 확정하는 동안은 앱 틀 뼈대(왼쪽 메뉴·머리줄 자리 — 메뉴 항목·이름·하단 탭·본문은 역할을 모르므로 그리지 않는다, U07)를 그리고 사용자 문서를 읽을 Firestore를 미리 받는다. 루트 틀 `AppProviders`(루트 레이아웃이 모든 화면을 감싼다 — 로그인 상태 + 로그아웃 정리·구독 실패 토스트·끝난 세션 안내 `sessionEndNotice` 등록) | 신규 운영 |
 | `feature-access` | `features/access/*` — 로그인·가입·초기 설정·비밀번호 변경·약관. 로그인·가입·비밀번호 변경은 같은 틀 `features/access/AuthShell.tsx`(카드·로고·바닥 링크 + `AuthField`·`AuthFormError`·`AuthSubmitButton`)을 쓴다 | 이주 완료 |
 | `feature-coach` | `features/coach/HouseCoachModal.tsx` — 달력·설정이 공유하는 주거코치 편집 유스케이스 | 이주 완료 |
-| `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 357줄 — 훅을 엮고 배치만) + 훅(데이터 `useCalendarData`, 그릴 값 `useCalendarViewModel`, 역할 판정 `useCalendarPermissions`, 누르면 일어나는 일 `useCalendarActions`(창 열기·대상자 안내·시나리오 차단·범위 선택·이달 채우기·`?open=`), 보는 달 `useCalendarMonth`, 창 열림 `useCalendarPanels`, `useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`, 일괄 패널 적용 전 안내 `useChunkedSavePlan` — 보낼 순서·쓰기 상한 청크를 서비스와 같은 계획으로) + 뷰(`CalendarViews` — 그릴 값·핸들러를 묶음으로)·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·떠 있는 창(`CalendarOverlays` — 도움말·다른 팀 근무표·날짜 칸 메뉴·편집 창·끌기 미리보기)·범례(`ServiceLegend`/`WorkerLegend`)·모달(`CalendarEditModals` — 근무 창 `modals/ScheduleModal`은 훅을 엮기만 한다: 입력·오류 `useScheduleForm`, 계산 미리보기 `useScheduleCalcPreview`, 저장 흐름 `useScheduleSave`(판정은 끌기와 같은 `validateScheduleSave` — 사회복지사는 같은 판정을 서버 사전 판정으로 받고(넓은 검증 조회 없음, 실패하면 판정 없이 저장으로), 시나리오(`api.target`)만 배정할 수 없는 인력을 경고로), 삭제·되돌리기 `useScheduleDelete`, 자동 추천 `useWorkerSuggestion`). 화면 필터는 대상자·지원인력·**바우처** 3축이며 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같은 술어(`domain/schedule/calendarFilter.ts`의 `matchesCalendarFilter`)를 쓴다 — 시나리오 복제는 대상자 축만(반영이 대상자-월 전체를 대체한다). **팀**은 축이 아니라 대상자 선택을 채우는 선택기다. 데스크톱 상단은 `이달 채우기 ▾`(일괄 생성 5종)·끌기/범위 선택 토글·인쇄(마지막 형식)·`⋯`(시나리오·이달 삭제)로 나뉜다(`CalendarCommandBar` + `CalendarCommandMenus`). 팀은 대상자 드롭다운 위의 단추. 빈 달 안내(`EmptyMonthBanner`)·날짜 칸 `+`. 홈에서 `?open=add|summary|worker-schedule`로 창을 연 채 시작한다(공개 모듈 `calendarLaunch.ts`). 모바일은 상단을 한 줄로 접고 근무 추가·현황을 `더보기`로 내리며 일괄 작업은 두지 않는다 | 분해 완료 |
+| `feature-calendar` | `features/calendar/*` — 오케스트레이터(`UnifiedCalendar` 357줄 — 훅을 엮고 배치만) + 훅(데이터 `useCalendarData`, 그릴 값 `useCalendarViewModel`, 역할 판정 `useCalendarPermissions`, 누르면 일어나는 일 `useCalendarActions`(창 열기·대상자 안내·시나리오 차단·범위 선택·이달 채우기·`?open=`), 보는 달 `useCalendarMonth`, 창 열림 `useCalendarPanels`, `useCalendarFilters`·`useCalendarPreferences`·`useCalendarDrag`·`useCalendarExport`·`useCalendarSelection`·`useMonthDelete`·`useScenarioEditor`/`useScenarioActions`, 일괄 패널 적용 전 안내 `useChunkedSavePlan` — 보낼 순서·쓰기 상한 청크를 서비스와 같은 계획으로) + 뷰(`CalendarViews` — 그릴 값·핸들러를 묶음으로. 월 칸 `CalendarCell`은 memo이고 끄는 동안의 dnd-kit 문맥은 놓을 칸 껍데기 `CellDropZone`·카드 감싸개만 듣는다 — 카드는 memo된 항목이 선택·조정 여부를 원시값으로 받는다. 센서 설정은 모듈 상수(U04 — 렌더마다 새 객체면 근무표가 다시 그려질 때마다 달력 전체가 다시 그려졌다))·요약·일괄 패널(`CalendarBulkPanels`)·시나리오 패널(`CalendarScenarioPanels`)·떠 있는 창(`CalendarOverlays` — 도움말·다른 팀 근무표·날짜 칸 메뉴·편집 창·끌기 미리보기)·범례(`ServiceLegend`/`WorkerLegend`)·모달(`CalendarEditModals` — 근무 창 `modals/ScheduleModal`은 훅을 엮기만 한다: 입력·오류 `useScheduleForm`, 계산 미리보기 `useScheduleCalcPreview`, 저장 흐름 `useScheduleSave`(판정은 끌기와 같은 `validateScheduleSave` — 사회복지사는 같은 판정을 서버 사전 판정으로 받고(넓은 검증 조회 없음, 실패하면 판정 없이 저장으로), 시나리오(`api.target`)만 배정할 수 없는 인력을 경고로), 삭제·되돌리기 `useScheduleDelete`, 자동 추천 `useWorkerSuggestion`). 화면 필터는 대상자·지원인력·**바우처** 3축이며 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같은 술어(`domain/schedule/calendarFilter.ts`의 `matchesCalendarFilter`)를 쓴다 — 시나리오 복제는 대상자 축만(반영이 대상자-월 전체를 대체한다). **팀**은 축이 아니라 대상자 선택을 채우는 선택기다. 데스크톱 상단은 `이달 채우기 ▾`(일괄 생성 5종)·끌기/범위 선택 토글·인쇄(마지막 형식)·`⋯`(시나리오·이달 삭제)로 나뉜다(`CalendarCommandBar` + `CalendarCommandMenus`). 팀은 대상자 드롭다운 위의 단추. 빈 달 안내(`EmptyMonthBanner`)·날짜 칸 `+`. 홈에서 `?open=add|summary|worker-schedule`로 창을 연 채 시작한다(공개 모듈 `calendarLaunch.ts`). 모바일은 상단을 한 줄로 접고 근무 추가·현황을 `더보기`로 내리며 일괄 작업은 두지 않는다 | 분해 완료 |
 | `feature-dashboard` | `features/dashboard/useDashboardOverview.ts` — 구독·권한 범위·운영 집계 + 대시보드 워크스페이스. 홈 검색은 근무표 주소를 `calendarHref`로 만든다 | 조회 모델 분리 완료 |
 | `feature-help` | `features/help/*` — 사용 설명서 `/help`(`ManualWorkspace`)와 화면 구석의 따라 하기 창(`PracticeCoach`, AppShell 상주). 연습 내용 정본은 `manualLessons.ts`, 진행은 `practiceStore.ts`(localStorage). 근무를 바꾸는 연습은 시나리오 안에서만 | 신규 |
 | `feature-settings` | `features/settings/*` — 관리 화면 목록·묶음의 정본(`navigation.ts`)·아이콘·지연 패널 레지스트리·권한 워크스페이스. 화면마다 주소 `/settings/{화면}`(`app/(main)/settings/[tab]`), 두 번째 메뉴 없음. 관리자 "오늘 읽기량" 카드는 `components/FirestoreUsageCard.tsx` + `hooks/useFirestoreUsage.ts`(진입 1회·새로고침 버튼만 — 포커스 재요청 없음)로 관리 › 시스템 › 데이터 `/settings/data`(`DataResetPanel`)에 둔다 | 라우트 분리 완료 |
@@ -101,9 +101,12 @@
   브라우저 전용(localStorage 등)이라 `domain`·`server`에서 import가 금지된다. npm 패키지를 쓰지 않는다 —
   `subscriptionError`는 구독 실패를 올리기만 하고, 토스트는 화면이 `onSubscriptionError`로 등록한다
   (`features/app-shell/subscriptionErrorToast.ts`, A4-024).
-- `src/lib`(3개) — `firebase.ts`(웹 SDK 초기화)·`auth-context.tsx`·`session-end.ts`(끝난 세션을 화면으로 올리는 통로 — services·auth-context가
-  올리고 `AppProviders`가 `onSessionEnded`로 받는다, lib은 utils를 못 읽어 여기 둔다. 정말 끝났는지 토큰을 새로 받아 보는 `probeSessionEnd`도 여기). `features`는 `auth-context`(`useAuth`·`endSession`)만 쓰고
-  `lib/firebase`는 `services`를 거친다(경계 테스트로 강제). 로그아웃 때 지울 브라우저 데이터는 `auth-context`의
+- `src/lib`(4개) — `firebase.ts`(웹 앱·**Auth만**)·`firestore.ts`(Firestore 인스턴스·영속 캐시 비우기·사용자 문서 1건 읽기 —
+  서비스가 정적으로 싣는다)·`auth-context.tsx`·`session-end.ts`(끝난 세션을 화면으로 올리는 통로 — services·auth-context가
+  올리고 `AppProviders`가 `onSessionEnded`로 받는다, lib은 utils를 못 읽어 여기 둔다. 정말 끝났는지 토큰을 새로 받아 보는 `probeSessionEnd`도 여기). `features`는 `auth-context`(`useAuth`·`endSession`·`preloadFirestore`)만 쓰고
+  `lib/firebase`·`lib/firestore`는 `services`를 거친다(경계 테스트로 강제). ⚠️ `auth-context`는 루트 틀이 모든 화면에서 읽으므로
+  Firestore를 사용자 문서를 읽을 때 `import()`로 부른다(U01 — 로그인·가입·약관·설명서 첫 로드 ≈100kB 감소). 루트 틀·가벼운 화면의
+  정적 import 그래프에 `lib/firestore`·`firebase/firestore`가 없는지는 `src/architecture/initial-load.test.ts`가 막는다. 로그아웃 때 지울 브라우저 데이터는 `auth-context`의
   `registerLogoutCleanup`으로 등록한다 — 대상자-월 캐시 정리는 루트 레이아웃이 늘 읽는 `features/app-shell/AppProviders.tsx`가
   등록한다(로그인 화면 포함 모든 화면, A4-006·A4-024). 루트 레이아웃이 `AppProviders`로 children을 감싸고, `AuthProvider`는
   `AppProviders`만 쓰며, `<html>`을 그리는 루트 레이아웃이 `app/layout.tsx` 하나임을 구조 테스트가 고정한다(app은 lib을 직접
@@ -178,7 +181,7 @@
 | 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (277 files / 2802 tests — 2026-11-18, `npm test`) | domain 순수 로직·서비스·훅·아키텍처 경계·배포 점검 스크립트 |
 | 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (59, `npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한(주거코치 열람 차단·`scheduleVersions`·파생 요약 포함) |
 | 통합(에뮬레이터) | `tests/integration/{schedules,reportCache,houseCoachShifts}.route.test.ts` (45, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump·대상자축 버전과 신호), 주거코치 근무 락 경합 409 `schedule-busy` |
-| e2e(에뮬레이터+인증) | `tests/e2e/calendar.emulator.spec.js` (21, `npm run test:e2e:emulator`) | 로그인·달력 렌더/뷰토글·근무 생성/삭제·staff 저장·설정 대상자탭 지연로드 |
+| e2e(에뮬레이터+인증) | `tests/e2e/calendar.emulator.spec.js` (24, `npm run test:e2e:emulator`) | 로그인·달력 렌더/뷰토글·근무 생성/삭제·끌어 옮기기·staff 저장·설정 대상자탭 지연로드 |
 | CI | `.github/workflows/ci.yml` | `static`(lint·tsc·vitest·build·번들 예산·diff) + `emulator`(rules·integration·e2e) 2 job |
 
 > 에뮬레이터가 필요한 테스트는 `vitest.emulator.config.ts`로 분리돼 있다 — `npm test`는
@@ -189,6 +192,8 @@
 > `firebase-admin`은 `server/firebase`만, domain 디렉터리 층·순환(domain 바로 아래 파일 금지), features 슬라이스 방향·공개 파일,
 > 별칭·상대 경로를 모두 푼 파일 순환, app/API 어댑터 크기, `/api` 경로 대응, services의 `fetch`는 `api-client`만,
 > 루트 레이아웃은 `AppProviders` 하나로 모든 화면을 감싼다, 1행 경로 주석, 600줄 상한, 함수 본문 100줄 상한(래칫 — 측정
-> `src/architecture/functionLengths.ts`, 상한·예외 목록·고른 이유 `src/architecture/longFunctions.ts`. 지금 넘는 76개(2026-11-18 77개 — 3-4 3-b에서 근무 창
-> `runSaveFlow`가 상한 안으로 들어왔다)는 지금 줄 수를 그대로 적어 두고, 새로 넘거나 늘면 실패, 줄면 숫자를 그 줄 수로 낮춰야, 상한 안으로 들어오면 목록에서 지워야 통과).
+> `src/architecture/functionLengths.ts`, 상한·예외 목록·고른 이유 `src/architecture/longFunctions.ts`. 지금 넘는 75개(2026-11-18 77개 — 3-4 3-b에서 근무 창
+> `runSaveFlow`, 3-d에서 달력 칸 `CalendarCell`이 상한 안으로 들어왔다)는 지금 줄 수를 그대로 적어 두고, 새로 넘거나 늘면 실패, 줄면 숫자를 그 줄 수로 낮춰야, 상한 안으로 들어오면 목록에서 지워야 통과).
+> 첫 로드에 Firestore를 싣지 않는 화면(루트·`(main)` 레이아웃, 로그인·가입·약관·초기 설정·비밀번호 변경·설명서)의 정적 import
+> 그래프는 `src/architecture/initial-load.test.ts`가 본다(U01 — 루트 레이아웃 청크는 Next 빌드 표·번들 예산의 라우트 크기에 들어가지 않는다).
 > 이 문서와 `CLAUDE.md`의 백틱 경로는 `src/architecture/document-paths.test.ts`가 실제 파일과 대조한다(이주 대응표 절은 제외).

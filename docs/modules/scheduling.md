@@ -1,6 +1,6 @@
 # 일정 도메인 명세
 
-- 버전: 1.11.0
+- 버전: 1.11.1
 - 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/routes/schedules/check.ts`, `src/server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly,scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps,clientMonthWriteThrough}.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
@@ -87,6 +87,8 @@
 `features/calendar/modals/ScheduleModal.behaviour.test.tsx`(근무 창을 훅으로 나누기 전에 고정한 초기값·오류 지우기·삭제와 되돌리기·자동 추천·미리보기),
 `features/calendar/components/UnifiedCalendar.{behaviour,panels}.test.tsx`(근무표 화면을 나누기 전에 고정한 구독 인자·창을 여는 값·실행 취소·
 인쇄/CSV 목록·이달 채우기·범위 선택·이달 삭제·시나리오 차단·`?open=`),
+`features/calendar/components/UnifiedCalendar.drag.test.tsx`(1.11.1, 3-4 3-d — 실제 dnd-kit 센서·칸·카드를 마우스로 움직여 놓은 칸의 날짜·옮기기/복사·제자리 놓기,
+끄는 동안 다시 그리는 양 U04: 화면 상태 변경에 칸·카드 0, 놓을 칸이 바뀔 때 카드 다시 만들기 0 — e2e "근무 카드를 옆 날짜로 끌어 놓으면 그 날로 옮겨진다"가 실제 브라우저로),
 `server/routes/schedules.saveRules.test.ts`(실제 라우트 — 판정 표·무작위 요청 지문),
 `server/routes/schedules.mutationTrace.test.ts`(읽기 단계·단계마다의 읽기 집합·조회 조건·커밋 전 쓰기 수와 삭제 결과 지문, 읽기 집합은 함께 보내기 전 값 그대로, 락 → 검증 조회 불변식 —
 가짜 DB `server/schedules/scheduleRouteFakeDb.ts`, 왕복 시계)·`server/schedules/transactionReadRounds.test.ts`(대표 동작의 왕복·락을 쥔 왕복 직렬 → 지금, 읽기 실패 때 던지는 오류,
