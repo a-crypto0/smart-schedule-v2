@@ -21,9 +21,14 @@ import type { DailyLimitExcess } from "@/domain/schedule/dailyLimit";
 import { findPairSupportPartners } from "@/domain/schedule/pairSupport";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import {
+  readScheduleCheckOutcome,
+  scheduleCheckOutcome,
+  type ScheduleCheckFailure,
+  type ScheduleCheckOutcome,
+} from "@/domain/schedule/scheduleCheckOutcome";
+import {
   checkScheduleWriteBatch,
   type InvalidAssignmentReason,
-  type ScheduleWriteFailure,
   type ScheduleWritePass,
 } from "@/domain/schedule/scheduleWriteCheck";
 import { resavedScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
@@ -88,7 +93,7 @@ export type ScheduleSaveValidation =
       /** 시나리오에 **넣은 뒤** 알릴 배정 경고(`invalidAssignment: "warn"`만 — 짝 먼저, 본 근무 나중). 막는 모드에서는 늘 비었다 */
       assignmentWarnings: string[];
     }
-  | { ok: false; code: ScheduleWriteFailure["code"]; message: string };
+  | { ok: false; code: ScheduleCheckFailure["code"]; message: string };
 
 const UNPAIR_FIRST_MESSAGE = "2인 동시 지원을 풀려면 함께 지원하는 근무의 시간을 먼저 바꾸거나 삭제하세요.";
 
@@ -103,7 +108,7 @@ export function annualLimitMessage({ limitHours, remainingHours }: { limitHours:
 }
 
 function invalidAssignmentMessage(
-  reason: Extract<ScheduleWriteFailure, { code: "invalid-assignment" }>["details"]["reason"],
+  reason: InvalidAssignmentReason,
   workerName: string,
 ): string {
   switch (reason) {
@@ -135,17 +140,17 @@ export function scenarioAssignmentWarning(reason: InvalidAssignmentReason, worke
 }
 
 /** 판정 실패 → 화면 문구. 세부가 있는 실패(겹침 시각·한도 시간·인력 이름)는 그 값으로, 나머지는 서버 오류와 같은 문구다. */
-function failureMessage(failure: ScheduleWriteFailure, workerName: string): string {
+function failureMessage(failure: ScheduleCheckFailure, workerName: string): string {
   switch (failure.code) {
     case "schedule-overlap":
     case "pair-support-capacity-exceeded":
-      return failure.details.message;
+      return failure.message;
     case "daily-limit-exceeded":
-      return dailyLimitMessage(failure.details);
+      return dailyLimitMessage(failure);
     case "annual-limit-exceeded":
-      return annualLimitMessage(failure.details);
+      return annualLimitMessage(failure);
     case "invalid-assignment":
-      return invalidAssignmentMessage(failure.details.reason, workerName);
+      return invalidAssignmentMessage(failure.reason, workerName);
     case "unassigned-client":
       return "담당하지 않는 대상자의 일정을 수정할 수 없습니다.";
     default:
@@ -177,33 +182,113 @@ function plannedSchedule(entry: ScheduleWriteInput, pass: ScheduleWritePass, ind
   };
 }
 
+/** 보낼 묶음 — 근무 창이면 2인 표시를 함께 붙일 짝을 먼저, 본 근무를 마지막에. */
+export interface ScheduleSavePlan {
+  /** 판정·전송 순서 그대로의 쓰기 입력(짝은 id와 `pairSupport: true`를 싣는다) */
+  items: ScheduleWriteInput[];
+  partners: Schedule[];
+  partnerSaves: PartnerSave[];
+}
+
 /**
- * 근무 한 건(과 근무 창이면 함께 표시할 짝)을 서버와 같은 순서·같은 함수로 판정한다.
- * 통과하면 보낼 짝·경고 표시·경고 문구를, 막히면 서버와 같은 오류 코드와 화면 문구를 돌려준다.
+ * 보낼 묶음을 정한다 — 2인 동시 지원이면 `schedules`(저장할 날 ±1일의 근무 — 같은 대상자의 근무만 쓴다)에서 표시 없는 짝을 찾아
+ * 먼저 넣는다(서버는 항목을 순서대로 판정한다). 판정은 하지 않는다 — 화면 판정(`validateScheduleSave`)과 서버 사전 판정이 같은 묶음을 판정한다.
  */
-export function validateScheduleSave(input: ScheduleSaveInput): ScheduleSaveValidation {
-  const { item, previous, schedules, workers } = input;
-  const slot = { ...item, pairSupport: item.pairSupport === true };
+export function planScheduleSave(input: ScheduleSaveInput): ScheduleSavePlan {
+  const { item, schedules } = input;
   const partners = input.flagPairPartners && item.pairSupport
-    ? findPairSupportPartners(slot, [...schedules]).filter((partner) => !partner.pairSupport)
+    ? findPairSupportPartners(item, [...schedules]).filter((partner) => !partner.pairSupport)
     : [];
   const partnerSaves = partners.map((partner) => ({
     id: partner.id,
     data: { ...resavedScheduleWriteInput(partner), pairSupport: true },
   }));
-  const items: ScheduleWriteInput[] = [...partnerSaves.map(({ id, data }) => ({ ...data, id })), item];
+  return { items: [...partnerSaves.map(({ id, data }) => ({ ...data, id })), item], partners, partnerSaves };
+}
+
+/**
+ * 판정 결과(화면 판정이든 서버 사전 판정이든 같은 모양 — `scheduleCheckOutcome`) → 화면 결과.
+ * 짝에서 막히면 어느 근무 때문인지 말하고(A5-020), 표시를 풀려는데 표시된 짝과 겹치면 먼저 할 일을 말한다 — 둘 다 `schedules`의 같은 대상자 근무로 안다.
+ */
+export function describeScheduleSave(
+  input: ScheduleSaveInput,
+  plan: ScheduleSavePlan,
+  outcome: ScheduleCheckOutcome,
+): ScheduleSaveValidation {
+  const { item, previous, schedules } = input;
+  const { partners, partnerSaves } = plan;
+  if (!outcome.ok) {
+    const { failure } = outcome;
+    const partner = partners[outcome.index];
+    if (partner) {
+      // 대상자 단위 실패(비활성·담당 아님)는 짝 때문이 아니다 — 그대로 말한다.
+      const message = failureMessage(failure, partner.workerName);
+      return {
+        ok: false,
+        code: failure.code,
+        message: failure.code === "inactive-client" || failure.code === "unassigned-client"
+          ? message
+          : `함께 지원하는 ${partner.workerName} 근무(${partner.startTime}~${partner.endTime})를 2인 동시 지원으로 표시하지 못했습니다. ${message}`,
+      };
+    }
+    // 표시를 풀려는데 표시된 짝과 여전히 겹치면, 무엇을 먼저 해야 하는지 알려 준다.
+    const unpairing = failure.code === "schedule-overlap" && failure.axis === "client"
+      && !item.pairSupport && previous?.pairSupport === true
+      && findPairSupportPartners(item, [...schedules]).some((other) => other.pairSupport === true);
+    return { ok: false, code: failure.code, message: unpairing ? UNPAIR_FIRST_MESSAGE : failureMessage(failure, workerNameOf(input)) };
+  }
+
+  const main = outcome.items[plan.items.length - 1];
+  const warnings = main.dailyLimitExcess ? [dailyLimitMessage(main.dailyLimitExcess)] : [];
+  const assignmentWarnings = outcome.items.flatMap((entry, index) => (entry.assignmentIssue
+    ? [scenarioAssignmentWarning(entry.assignmentIssue, partners[index]?.workerName ?? workerNameOf(input))]
+    : []));
+  return { ok: true, partners, partnerSaves, hasWarning: main.hasWarning, warnings, assignmentWarnings };
+}
+
+/**
+ * 서버 사전 판정을 받지 못했을 때(요청 실패·모르는 응답) — 막지 않고 보낸다. 저장 트랜잭션이 같은 코드로 최종 판정한다.
+ * 소프트 일일 한도 경고는 알 수 없어 보이지 않는다(근무의 경고 표시는 서버가 다시 정한다).
+ */
+export function uncheckedScheduleSave(plan: ScheduleSavePlan): ScheduleSaveValidation {
+  return { ok: true, partners: plan.partners, partnerSaves: plan.partnerSaves, hasWarning: false, warnings: [], assignmentWarnings: [] };
+}
+
+/**
+ * 서버 사전 판정(POST /api/schedules/check)으로 화면 결과를 만든다 — 사회복지사의 근무 창·끌기(3-4 3-b · 계획 5.3).
+ * 보낼 묶음을 정하고(`planScheduleSave` — `input.schedules`는 저장할 대상자의 그날 ±1일이면 된다), `send`가 돌려준 응답 본문을 읽어
+ * 화면 판정과 같은 문구로 바꾼다(`describeScheduleSave`). 요청이 실패하거나(네트워크·5xx·429) 응답 모양이 어긋나면 **막지 않고**
+ * 판정 없이 보낸다(`uncheckedScheduleSave`) — 저장 트랜잭션이 같은 코드로 최종 판정한다.
+ */
+export async function validateScheduleSaveOnServer(
+  input: ScheduleSaveInput,
+  send: (items: ScheduleWriteInput[]) => Promise<unknown>,
+): Promise<ScheduleSaveValidation> {
+  const plan = planScheduleSave(input);
+  const body = await send(plan.items).catch(() => null);
+  const outcome = readScheduleCheckOutcome(body, plan.items.length);
+  return outcome ? describeScheduleSave(input, plan, outcome) : uncheckedScheduleSave(plan);
+}
+
+/**
+ * 근무 한 건(과 근무 창이면 함께 표시할 짝)을 서버와 같은 순서·같은 함수로 화면 데이터로 판정한다.
+ * 통과하면 보낼 짝·경고 표시·경고 문구를, 막히면 서버와 같은 오류 코드와 화면 문구를 돌려준다.
+ */
+export function validateScheduleSave(input: ScheduleSaveInput): ScheduleSaveValidation {
+  const plan = planScheduleSave(input);
+  const { items, partners } = plan;
   const mutatingIds = new Set(items.flatMap((entry) => (entry.id ? [entry.id] : [])));
   const existingById = new Map<string, Pick<Schedule, "clientId">>(partners.map((partner) => [partner.id, partner]));
-  if (item.id && previous) existingById.set(item.id, previous);
+  if (input.item.id && input.previous) existingById.set(input.item.id, input.previous);
 
   const passes: ScheduleWritePass[] = [];
   const annual = input.careCoachAnnualSchedules;
   const result = checkScheduleWriteBatch(items, {
     editor: input.editor,
     clients: new Map(input.clients.map((client) => [client.id, client])),
-    workers: new Map(workers.map((worker) => [worker.id, worker])),
+    workers: new Map(input.workers.map((worker) => [worker.id, worker])),
     existingById,
-    schedules: [...schedules],
+    schedules: [...input.schedules],
     coachShiftSlots: [],
     holidaySet: input.holidaySet,
     ...(input.invalidAssignment && { invalidAssignment: input.invalidAssignment }),
@@ -215,31 +300,5 @@ export function validateScheduleSave(input: ScheduleSaveInput): ScheduleSaveVali
     passes[index] = pass;
     return plannedSchedule(entry, pass, index);
   });
-
-  if (!result.ok) {
-    const partner = partners[result.index];
-    if (partner) {
-      // 대상자 단위 실패(비활성·담당 아님)는 짝 때문이 아니다 — 그대로 말한다.
-      const message = failureMessage(result, partner.workerName);
-      return {
-        ok: false,
-        code: result.code,
-        message: result.code === "inactive-client" || result.code === "unassigned-client"
-          ? message
-          : `함께 지원하는 ${partner.workerName} 근무(${partner.startTime}~${partner.endTime})를 2인 동시 지원으로 표시하지 못했습니다. ${message}`,
-      };
-    }
-    // 표시를 풀려는데 표시된 짝과 여전히 겹치면, 무엇을 먼저 해야 하는지 알려 준다.
-    const unpairing = result.code === "schedule-overlap" && result.details.axis === "client"
-      && !item.pairSupport && previous?.pairSupport === true
-      && findPairSupportPartners(slot, [...schedules]).some((other) => other.pairSupport === true);
-    return { ok: false, code: result.code, message: unpairing ? UNPAIR_FIRST_MESSAGE : failureMessage(result, workerNameOf(input)) };
-  }
-
-  const mainPass = passes[items.length - 1];
-  const warnings = mainPass.dailyLimitExcess ? [dailyLimitMessage(mainPass.dailyLimitExcess)] : [];
-  const assignmentWarnings = passes.flatMap((pass, index) => (pass.assignmentIssue
-    ? [scenarioAssignmentWarning(pass.assignmentIssue.reason, partners[index]?.workerName ?? workerNameOf(input))]
-    : []));
-  return { ok: true, partners, partnerSaves, hasWarning: mainPass.hasWarning, warnings, assignmentWarnings };
+  return describeScheduleSave(input, plan, scheduleCheckOutcome(result, passes));
 }

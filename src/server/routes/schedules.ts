@@ -16,7 +16,6 @@ import {
 } from "@/server/schedules/scheduleCacheBumps";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { reallocateTypeASiblings } from "@/domain/schedule/typeABonusAllocation";
-import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
 import { applySiblingBonusUpdates, releaseMutationLocks } from "@/server/schedules/scheduleTransaction";
 import { readScheduleSaveContext } from "@/server/schedules/scheduleSaveReads";
 import { readScheduleDeleteContext } from "@/server/schedules/scheduleDeleteReads";
@@ -28,13 +27,12 @@ import {
   type PendingScheduleWrite,
 } from "@/server/schedules/scheduleWriteAssembly";
 import {
-  assertScheduleBatchDateSpan,
   assertScheduleBatchSize,
   assertScheduleTransactionWrites,
+  parseScheduleSaveItems,
 } from "@/server/schedules/scheduleRequestGuards";
 import { checkScheduleWriteBatch } from "@/domain/schedule/scheduleWriteCheck";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
-import type { ScheduleWriteInput } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { getScheduleMutationErrorStatus, normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
 import { assertUniqueIds, parseIdArray } from "@/server/http/requestParams";
@@ -42,16 +40,8 @@ import { assertUniqueIds, parseIdArray } from "@/server/http/requestParams";
 export async function POST(request: NextRequest) {
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
-    const body = await readJsonBody(request);
-    const values = Array.isArray(body.items) ? body.items : [];
-    assertScheduleBatchSize(values.length);
-    // 클라이언트 서비스(saveSchedulesBatch)와 공유하는 쓰기 계약 (types/index.ts)
-    const items: ScheduleWriteInput[] = values.map((value: unknown) => validateScheduleInput(value));
-    assertScheduleBatchDateSpan(items);
-    // 같은 근무를 한 요청에서 두 번 고치면 마지막 항목이 말없이 이기고 수정 감사가 2건 남는다 — 삭제와 같은 코드로 거부한다(A3-042).
-    const updateIds = items.flatMap((item) => item.id ? [item.id] : []);
-    assertUniqueIds(updateIds, "invalid-schedule-ids");
-    const mutatingIds = new Set(updateIds);
+    // 본문 검사(항목 수·쓰기 계약·기간·같은 근무 두 번)는 사전 판정(`schedules/check`)과 같은 함수다.
+    const { items, mutatingIds } = parseScheduleSaveItems(await readJsonBody(request));
     const db = getAdminDb();
     const now = new Date().toISOString();
     await consumeMutationRateLimit(db, editor.uid, now);

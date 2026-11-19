@@ -4,6 +4,7 @@
 //
 // ⚠️ 읽기 순서(바꾸면 `schedules.mutationTrace.test.ts`의 지문이 깨진다):
 //   수정 대상 문서 → 대상자 → 인력 → 날짜·연간 락 → 검증 조회(근무자 축 → 대상자 축) → 겸직 주거코치 근무 → 공휴일 → 돌봄코치 연간.
+// 사전 판정(POST /api/schedules/check)도 이 함수다 — 락만 빼고 같은 것을 읽는다(`purpose: "check"`).
 // 검증 조회는 이번 변경에 관여하는 근무자·대상자 축만 읽는다 — 범위를 좁혀 읽기를 줄이려 하지 않는다(과거 버그 4건이 이 경로다).
 import type { DocumentData, DocumentReference, Firestore, Transaction } from "@/server/firebase/firestore";
 import { shiftDate, occupiedDates } from "@/domain/shared/dateHelpers";
@@ -137,12 +138,16 @@ async function readCareCoachAnnualPools(
 /**
  * 저장 트랜잭션의 읽기 전부. 수정 대상이 없으면 `schedule-not-found`, 수정 전 문서까지 넣은 기간이 길면
  * `invalid-schedule-batch-span`을 던진다(입구 검사는 저장 항목만 본다).
+ *
+ * `purpose: "check"`는 사전 판정(POST /api/schedules/check — 읽기 전용 트랜잭션)이다. 락만 읽지 않고(`lockRefs`는 빈 목록) 나머지는
+ * 같은 순서·같은 조건으로 읽는다 — 락은 쓰는 트랜잭션끼리 줄 세우는 것이라 쓰지 않는 판정에는 필요 없다(`schedules/check.test.ts`가 대조한다).
  */
 export async function readScheduleSaveContext(
   transaction: Transaction,
   db: Firestore,
   items: ScheduleWriteInput[],
   mutatingIds: Set<string>,
+  purpose: "save" | "check" = "save",
 ): Promise<ScheduleSaveReads> {
   const updateRefs = items
     .filter((item): item is ScheduleWriteInput & { id: string } => Boolean(item.id))
@@ -155,7 +160,7 @@ export async function readScheduleSaveContext(
 
   const { clients, workers } = await readReferencedDocs(transaction, db, items, existingById);
   // 수정으로 날짜가 바뀌면 기존 날짜도 잠가야 하므로 저장할 항목과 기존 문서를 함께 넣는다.
-  const lockRefs = await acquireMutationLocks(transaction, db, collectScheduleLockIds(sources));
+  const lockRefs = purpose === "save" ? await acquireMutationLocks(transaction, db, collectScheduleLockIds(sources)) : [];
 
   const { minDate, maxDate, workerIds, clientIds } = saveScope(sources);
   const scopedSchedules = await readScopedSchedules(transaction, db, { workerIds, clientIds, minDate, maxDate });

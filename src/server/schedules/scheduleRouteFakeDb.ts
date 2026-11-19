@@ -29,6 +29,8 @@ export const routeFake = {
    * 다음 청크에서 읽게. 지문 테스트는 요청마다 세계를 새로 심으므로 끈 채로 둔다(`seedWorld`가 끈다).
    */
   applyCommits: false,
+  /** 읽기 전용(`{ readOnly: true }`)으로 연 트랜잭션 수 — 그 안의 쓰기는 던진다(사전 판정 경로가 쓰지 않는지 본다). */
+  readOnlyTransactions: 0,
 };
 
 /** 커밋된 근무 쓰기를 문서에 반영한다 — `FieldValue.delete()`는 키를 지운다(게이트·감사·락은 저장 경로가 다시 읽지 않아 두지 않는다). */
@@ -76,14 +78,18 @@ const makeQuery = (collection: string, wheres: Where[]): Query & { where: (...w:
   where: (...w: Where) => makeQuery(collection, [...wheres, w]),
 });
 
-/** `@/server/firebase/admin`의 대역 — `vi.mock` 팩토리가 돌려준다. `Bearer staff-1`이면 사회복지사, 아니면 관리자. */
+/**
+ * `@/server/firebase/admin`의 대역 — `vi.mock` 팩토리가 돌려준다. `Bearer staff-1`이면 사회복지사, `Bearer error:<코드>`면 인증이 그 코드로
+ * 거부되고(임시 비밀번호·편집 권한 없음 등), 아니면 관리자.
+ */
 export function fakeAdminModule() {
   return {
-    requireScheduleEditor: async (authorization: string | null) => (
-      authorization === "Bearer staff-1"
+    requireScheduleEditor: async (authorization: string | null) => {
+      if (authorization?.startsWith("Bearer error:")) throw new Error(authorization.slice("Bearer error:".length));
+      return authorization === "Bearer staff-1"
         ? { uid: "staff-1", name: "사회복지사", role: "staff" }
-        : { uid: "admin-1", name: "관리자", role: "admin" }
-    ),
+        : { uid: "admin-1", name: "관리자", role: "admin" };
+    },
     getAdminDb: () => ({
       collection: (name: string) => ({
         doc: (id?: string) => {
@@ -92,8 +98,14 @@ export function fakeAdminModule() {
         },
         where: (...w: Where) => makeQuery(name, [w]),
       }),
-      runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+      runTransaction: async (fn: (tx: unknown) => Promise<unknown>, options?: { readOnly?: boolean }) => {
         const staged: Write[] = [];
+        const readOnly = options?.readOnly === true;
+        if (readOnly) routeFake.readOnlyTransactions += 1;
+        const stage = (write: Write) => {
+          if (readOnly) throw new Error("fake: 읽기 전용 트랜잭션에 쓰기");
+          staged.push(write);
+        };
         const transaction = {
           getAll: async (...refs: Ref[]) => {
             routeFake.reads.push({ getAll: refs.map((ref) => ref.path) });
@@ -110,11 +122,11 @@ export function fakeAdminModule() {
             routeFake.billedReads += Math.max(1, docs.length);
             return { docs };
           },
-          set: (ref: Ref, data: Record<string, unknown>, options?: { merge?: boolean }) => {
-            staged.push({ kind: "set", path: ref.path, data, ...(options?.merge && { merge: true }) });
+          set: (ref: Ref, data: Record<string, unknown>, setOptions?: { merge?: boolean }) => {
+            stage({ kind: "set", path: ref.path, data, ...(setOptions?.merge && { merge: true }) });
           },
-          update: (ref: Ref, data: Record<string, unknown>) => { staged.push({ kind: "update", path: ref.path, data }); },
-          delete: (ref: Ref) => { staged.push({ kind: "delete", path: ref.path }); },
+          update: (ref: Ref, data: Record<string, unknown>) => { stage({ kind: "update", path: ref.path, data }); },
+          delete: (ref: Ref) => { stage({ kind: "delete", path: ref.path }); },
         };
         const result = await fn(transaction);
         // 함수가 던지면 여기까지 오지 않는다 — 스테이징한 쓰기는 버려진다(원자성).
@@ -155,6 +167,7 @@ export function seedWorld() {
   routeFake.autoId = 0;
   routeFake.billedReads = 0;
   routeFake.applyCommits = false;
+  routeFake.readOnlyTransactions = 0;
   seedClient("c1", { assignedStaffIds: ["w1", "w2", "w3", "w4", "w5", "w6", "staff-1"], splitBonusAtMidnight: true, 돌봄코치AnnualLimit: 10 });
   seedClient("c2", { assignedStaffIds: ["w1", "w2", "w3", "w6", "staff-1"] });
   seedClient("c3", { assignedStaffIds: ["w1", "w2", "w3"], 돌봄코치AnnualLimit: 3 });

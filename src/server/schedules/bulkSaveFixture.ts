@@ -151,6 +151,7 @@ export function seedBulkWorld(kind: BulkWorldKind, total: number): void {
   routeFake.autoId = 0;
   routeFake.billedReads = 0;
   routeFake.applyCommits = true;
+  routeFake.readOnlyTransactions = 0;
   const workers = new Set<string>();
   for (let index = 0; index < total; index += 1) {
     const assigned = new Set<string>();

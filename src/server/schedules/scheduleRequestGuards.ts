@@ -1,5 +1,5 @@
 // src/server/schedules/scheduleRequestGuards.ts
-// /api/schedules 입구 검사 — 배치 크기·기간, 트랜잭션 쓰기 상한.
+// /api/schedules 입구 검사 — 저장 본문(`parseScheduleSaveItems` — 저장과 사전 판정이 같은 것을 쓴다), 배치 크기·기간, 트랜잭션 쓰기 상한.
 // 항목마다 하는 판정(저장할 수 있는 대상자 `isSchedulableClient`부터 연간 한도까지)은 `domain/schedule/scheduleWriteCheck.ts`다.
 //
 // 서버만 쓰는 판정이라 `domain/schedule/scheduleMutation.ts`에서 옮겼다(B1-004). 상한 **값**
@@ -11,6 +11,9 @@ import {
   MAX_SCHEDULE_TRANSACTION_WRITES,
 } from "@/domain/schedule/scheduleMutation";
 import { shiftDate } from "@/domain/shared/dateHelpers";
+import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
+import { assertUniqueIds } from "@/server/http/requestParams";
+import type { ScheduleWriteInput } from "@/types";
 
 interface ScheduleBatchDateItem {
   date: string;
@@ -52,4 +55,23 @@ export function assertScheduleBatchDateSpan(items: ScheduleBatchDateItem[]): voi
   if (spanDays > MAX_SCHEDULE_BATCH_SPAN_DAYS) {
     throw new Error("invalid-schedule-batch-span");
   }
+}
+
+/**
+ * 저장 본문(`{ items }`) → 쓰기 계약 항목과 이 요청이 고치는 근무 id. 저장(POST /api/schedules)과 사전 판정(POST /api/schedules/check)이
+ * **같은 검사**를 쓴다 — 항목 수(1~`maxItems`), 항목마다 `validateScheduleInput`(클라이언트 `saveSchedulesBatch`와 공유하는 계약), 기간,
+ * 같은 근무 두 번(같은 근무를 한 요청에서 두 번 고치면 마지막 항목이 말없이 이기고 수정 감사가 2건 남는다 — 삭제와 같은 코드로 거부, A3-042).
+ */
+export function parseScheduleSaveItems(
+  body: { items?: unknown },
+  maxItems: number = MAX_SCHEDULE_BATCH_SIZE,
+): { items: ScheduleWriteInput[]; mutatingIds: Set<string> } {
+  const values = Array.isArray(body.items) ? body.items : [];
+  assertScheduleBatchSize(values.length);
+  if (values.length > maxItems) throw new Error("invalid-schedule-batch-size");
+  const items = values.map((value: unknown) => validateScheduleInput(value));
+  assertScheduleBatchDateSpan(items);
+  const updateIds = items.flatMap((item) => (item.id ? [item.id] : []));
+  assertUniqueIds(updateIds, "invalid-schedule-ids");
+  return { items, mutatingIds: new Set(updateIds) };
 }

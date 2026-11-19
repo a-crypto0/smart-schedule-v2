@@ -1,18 +1,28 @@
 // src/server/schedules/scheduleCheckMessages.test.ts
 // 근무 창·끌기의 **사전 검증 문구 표**(3-4 3-b · 계획 5.3). 같은 상황이면 같은 문구여야 한다.
 //
-// 사회복지사의 사전 검증을 서버 사전 판정(dry-run)으로 옮기기 **전에** 화면 판정(`validateScheduleSave` — 검증 조회 결과로 돌린다)의
-// 문구를 상황마다 고정했다. 세계는 가짜 DB(`scheduleRouteFakeDb.ts`의 `seedWorld`)이고, 화면이 들고 있을 데이터를 같은 세계에서 만든다:
+// 사회복지사의 사전 검증을 서버 사전 판정(POST /api/schedules/check)으로 옮기기 **전에** 화면 판정(`validateScheduleSave` — 검증 조회 결과로
+// 돌린다)의 문구를 상황마다 고정했다(아래 인라인 표 — 옛 코드에서 통과). 옮긴 뒤에는 같은 상황을 서버 사전 판정 길
+// (`validateScheduleSaveOnServer` — 화면은 저장할 대상자의 그날만 읽고 판정은 실제 라우트가 한다)로 돌려 표가 같은지 본다.
+// 세계는 가짜 DB(`scheduleRouteFakeDb.ts`의 `seedWorld`)이고, 화면이 들고 있을 데이터를 같은 세계에서 만든다:
 //  - 대상자 목록: c1~c5(사회복지사는 c3을 팀으로 본다 — 담당은 아니다) · 인력 목록: 디렉터리처럼 활성 지원인력·주거코치(w4·w9 없음)
 //  - 검증 조회: 저장할 날 ±1일의 근무 — 관리자는 대상자·근무자 축, 사회복지사는 볼 수 있는 대상자 전원(여기서는 c1~c5라 같은 근무다)
 //  - 돌봄코치 연간: 근무 창이 판정을 통과한 뒤 읽는 그 해 그 대상자의 돌봄코치(전년 12/31부터)
-// 화면이 모르는 것(겸직 주거코치 근무, 볼 수 없는 대상자에 잡힌 근무)은 이 표에 넣지 않는다 — 그 차이는 따로 고정한다.
+// 화면이 모르던 것(겸직 주거코치 근무, 볼 수 없는 대상자에 잡힌 근무)은 표에 넣지 않고 '의도한 차이'로 따로 고정한다.
 import { describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 
 vi.mock("@/server/firebase/admin", async () => (await import("@/server/schedules/scheduleRouteFakeDb")).fakeAdminModule());
+vi.mock("@/server/security/rateLimit", () => ({ consumeScopedRateLimit: async () => {} }));
 
+import { POST as check } from "@/server/routes/schedules/check";
 import { routeFake, seedSchedule, seedWorld, type Shift } from "@/server/schedules/scheduleRouteFakeDb";
-import { validateScheduleSave, type ScheduleSaveInput, type ScheduleSaveValidation } from "@/domain/schedule/scheduleSaveValidation";
+import {
+  validateScheduleSave,
+  validateScheduleSaveOnServer,
+  type ScheduleSaveInput,
+  type ScheduleSaveValidation,
+} from "@/domain/schedule/scheduleSaveValidation";
 import { shiftDate } from "@/domain/shared/dateHelpers";
 import type { Client, Schedule, ScheduleWriteInput, Worker } from "@/types";
 
@@ -95,6 +105,24 @@ function screenSaveInput(testCase: MessageCase): ScheduleSaveInput {
     careCoachAnnualSchedules: screenAnnual(item),
     flagPairPartners: testCase.modal,
   };
+}
+
+/** 사회복지사 화면이 서버 사전 판정 앞에 읽는 것 — 저장할 대상자의 그날 ±1일(2인 짝 찾기·표시 풀기 안내용, 대상자 축 1건). */
+function screenClientAxis(item: ScheduleWriteInput): Schedule[] {
+  const { from, to } = dayRange(item.date);
+  return storedSchedules().filter((schedule) => schedule.clientId === item.clientId && schedule.date >= from && schedule.date <= to);
+}
+
+/** 서버 사전 판정 길 — 화면은 대상자 축만 들고, 판정은 실제 라우트(`/api/schedules/check`)가 한다. */
+async function serverCheck(testCase: MessageCase, input: ScheduleSaveInput = screenSaveInput(testCase)): Promise<ScheduleSaveValidation> {
+  return validateScheduleSaveOnServer({ ...input, schedules: screenClientAxis(input.item) }, async (items) => {
+    const response = await check(new NextRequest("https://example.test/api/schedules/check", {
+      method: "POST",
+      headers: { Authorization: testCase.editor === "staff" ? "Bearer staff-1" : "Bearer admin-1", "Content-Type": "application/json" },
+      body: JSON.stringify({ items }),
+    }));
+    return response.json();
+  });
 }
 
 /** 표에 남길 모양 — 막히면 코드·문구, 통과면 경고·함께 표시할 짝. */
@@ -201,8 +229,8 @@ const MESSAGE_CASES: MessageCase[] = [
   },
 ];
 
-describe("사전 검증 문구 표 — 화면 판정(검증 조회 결과로)", () => {
-  it("상황마다 코드·문구·경고·함께 표시할 짝", () => {
+describe("사전 검증 문구 표", () => {
+  it("화면 판정(검증 조회 결과로) — 상황마다 코드·문구·경고·함께 표시할 짝", () => {
     const table = Object.fromEntries(MESSAGE_CASES.map((testCase) => {
       seedCase(testCase);
       return [testCase.name, shown(validateScheduleSave(screenSaveInput(testCase)))];
@@ -333,5 +361,73 @@ describe("사전 검증 문구 표 — 화면 판정(검증 조회 결과로)", 
         },
       }
     `);
+  });
+
+  it("서버 사전 판정 — 같은 상황이면 화면 판정과 같은 코드·문구·경고·짝", async () => {
+    for (const testCase of MESSAGE_CASES) {
+      seedCase(testCase);
+      const local = shown(validateScheduleSave(screenSaveInput(testCase)));
+      expect(shown(await serverCheck(testCase)), testCase.name).toEqual(local);
+    }
+  });
+});
+
+describe("의도한 차이 — 화면 판정이 모르던 근무를 서버 사전 판정은 안다", () => {
+  /** 사회복지사가 c3을 볼 수 없는 화면 — 대상자 목록·검증 조회에서 c3이 빠진다(rules가 담당 ∪ 팀으로 좁힌다). */
+  function withoutC3(input: ScheduleSaveInput): ScheduleSaveInput {
+    return {
+      ...input,
+      clients: input.clients.filter((client) => client.id !== "c3"),
+      schedules: input.schedules.filter((schedule) => schedule.clientId !== "c3"),
+    };
+  }
+
+  it("볼 수 없는 대상자에 잡힌 같은 인력의 근무 — 예전에는 통과시켜 저장이 막혔고, 이제 미리 겹친 시각만 알린다", async () => {
+    const testCase: MessageCase = {
+      name: "담당 밖 겹침", editor: "staff", modal: true,
+      existing: { hidden: 활동("c3", "w1", at(D, "10:00", "12:00")) }, item: 활동("c1", "w1", at(D, "09:00", "11:00")),
+    };
+    seedCase(testCase);
+    const input = withoutC3(screenSaveInput(testCase));
+
+    expect(shown(validateScheduleSave(input))).toMatchObject({ ok: true });
+    expect(shown(await serverCheck(testCase, input))).toEqual({
+      ok: false, code: "schedule-overlap", message: "지원인력이 10:00~12:00에 이미 배정되어 있습니다.",
+    });
+  });
+
+  it("겸직(주거코치 + 지원인력)의 주거코치 근무 — 화면 판정은 읽지 않았다", async () => {
+    const testCase: MessageCase = { name: "겸직", editor: "staff", modal: false, item: 활동("c1", "w6", at("2026-12-31", "11:00", "13:00")) };
+    seedCase(testCase);
+
+    expect(shown(validateScheduleSave(screenSaveInput(testCase)))).toMatchObject({ ok: true });
+    expect(shown(await serverCheck(testCase))).toEqual({
+      ok: false, code: "schedule-overlap", message: "지원인력이 08:00~12:00에 이미 배정되어 있습니다.",
+    });
+  });
+
+  it("연말 야간 돌봄코치의 이듬해 몫 — 화면은 시작일의 해 한 벌로 봤고, 서버는 해마다 그 해의 풀로 본다", async () => {
+    const testCase: MessageCase = {
+      name: "연말 야간", editor: "staff", modal: true,
+      // c1 연간 10h — 2027년에 이미 9h를 썼다. 12/31 22:00~06:00의 2027년 몫(6h)이 그 해 한도를 넘는다.
+      existing: { y2027: { clientId: "c1", workerId: "w2", service: "돌봄코치", ...at("2027-03-02", "08:00", "17:00") } },
+      item: { clientId: "c1", workerId: "w1", service: "돌봄코치", ...at("2026-12-31", "22:00", "06:00", { isOvernightEnd: true }) },
+    };
+    seedCase(testCase);
+
+    expect(shown(validateScheduleSave(screenSaveInput(testCase)))).toMatchObject({ ok: true });
+    expect(shown(await serverCheck(testCase))).toMatchObject({ ok: false, code: "annual-limit-exceeded" });
+  });
+
+  it("서버 사전 판정이 실패하면(네트워크·5xx·429·모르는 응답) 막지 않는다 — 판정 없이 짝과 함께 보낸다", async () => {
+    const testCase = MESSAGE_CASES.find((entry) => entry.name === "2인 동시 지원 — 짝에 표시를 함께 붙인다")!;
+    seedCase(testCase);
+    const input = { ...screenSaveInput(testCase), schedules: screenClientAxis(writeInputOf(testCase)) };
+    const unchecked = { ok: true, hasWarning: false, warnings: [], partners: ["e1"] };
+
+    expect(shown(await validateScheduleSaveOnServer(input, () => Promise.reject(new Error("Failed to fetch"))))).toEqual(unchecked);
+    expect(shown(await validateScheduleSaveOnServer(input, async () => ({ error: "rate-limit-exceeded" })))).toEqual(unchecked);
+    expect(shown(await validateScheduleSaveOnServer(input, async () => ({ ok: true, items: [] })))).toEqual(unchecked);
+    expect(shown(await validateScheduleSaveOnServer(input, async () => ({ ok: false, index: 0, failure: { code: "new-rule" } })))).toEqual(unchecked);
   });
 });
