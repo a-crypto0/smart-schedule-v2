@@ -44,6 +44,11 @@ interface Props {
   onQuickAdd?: (date: string) => void;
 }
 
+/**
+ * 끌 수 있는 카드 감싸개(useDraggable). 끄는 동안 '놓을 칸'이 바뀔 때마다 dnd-kit 문맥으로 카드 수만큼 다시 그려진다 —
+ * dnd-kit 훅의 성질이라 피할 수 없다. 그래서 카드 요소(children)는 위의 memo된 항목이 만든 것을 그대로 받아, 그때 카드는
+ * 다시 만들지 않는다(U04 · B4-009).
+ */
 function DraggableCard({
   dragId,
   type,
@@ -76,29 +81,100 @@ function DraggableCard({
   );
 }
 
-// 달력 42셀이 드래그/토글 등 상위 상태 변화마다 통째로 리렌더되지 않도록 memo.
-// 버킷 배열(getDateBucket)과 셀 핸들러(useCallback)가 참조 안정이라 얕은 비교가 유효하다.
-export const CalendarCell = memo(function CalendarCell({
-  date, dayNumber, isCurrentMonth, isToday, isHoliday,
-  schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
-  adjustedScheduleIds, lonePairScheduleIds, todoColorByClient = true, todoClientColorMap, onDateClick,
-  onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
-  coachReadOnly = false, isSelected = false, selectedScheduleIds, onQuickAdd,
-}: Props) {
-  const dayOfWeek = new Date(date + "T00:00:00").getDay();
+// ── 칸 안 카드 한 장(memo) ── 칸이 다시 그려져도(선택·색·레이어 변경) 받은 값이 같은 카드는 건너뛴다.
+// 값은 카드마다 원시값으로 풀어 받는다(선택·조정·짝 없음 여부) — 집합을 그대로 넘기면 한 장만 바뀌어도 전부 다시 그린다.
+
+const ScheduleCardItem = memo(function ScheduleCardItem({
+  schedule, cellDate, draggable, nameMode, workerColors, isAdjusted, pairAlone, isSelected, onClick,
+}: {
+  schedule: Schedule;
+  cellDate: string;
+  draggable: boolean;
+  nameMode: ScheduleNameMode;
+  workerColors?: Map<string, WorkerColor>;
+  isAdjusted?: boolean;
+  pairAlone: boolean;
+  isSelected: boolean;
+  onClick: Props["onScheduleClick"];
+}) {
+  const isOvernightContinuation = schedule.date !== cellDate;
+  if (!draggable || isOvernightContinuation) {
+    return (
+      <ScheduleCard
+        schedule={schedule}
+        onClick={onClick}
+        nameMode={nameMode}
+        workerColors={workerColors}
+        isAdjusted={!isOvernightContinuation && isAdjusted}
+        pairAlone={pairAlone}
+        isOvernightContinuation={isOvernightContinuation}
+        readOnly
+      />
+    );
+  }
+  return (
+    <DraggableCard dragId={`schedule-${schedule.id}`} type="schedule" item={schedule} sourceDate={cellDate}>
+      <ScheduleCard schedule={schedule} onClick={onClick} nameMode={nameMode} workerColors={workerColors} isAdjusted={isAdjusted} pairAlone={pairAlone} isSelected={isSelected} />
+    </DraggableCard>
+  );
+});
+
+const TodoCardItem = memo(function TodoCardItem({
+  todo, cellDate, draggable, onClick, onToggle, colorByClient, clientColorMap,
+}: {
+  todo: Todo;
+  cellDate: string;
+  draggable: boolean;
+  onClick: Props["onTodoClick"];
+  onToggle: Props["onTodoToggle"];
+  colorByClient: boolean;
+  clientColorMap?: Map<string, number>;
+}) {
+  if (!draggable) {
+    return <TodoCard todo={todo} onClick={onClick} onToggle={onToggle} colorByClient={colorByClient} clientColorMap={clientColorMap} readOnly />;
+  }
+  return (
+    <DraggableCard dragId={`todo-${todo.id}`} type="todo" item={todo} sourceDate={cellDate}>
+      <TodoCard todo={todo} onClick={onClick} onToggle={onToggle} colorByClient={colorByClient} clientColorMap={clientColorMap} />
+    </DraggableCard>
+  );
+});
+
+const CoachCardItem = memo(function CoachCardItem({
+  shift, cellDate, draggable, onClick,
+}: {
+  shift: HouseCoachShift;
+  cellDate: string;
+  draggable: boolean;
+  onClick: Props["onCoachShiftClick"];
+}) {
+  if (!draggable) return <HouseCoachCard shift={shift} onClick={onClick} readOnly />;
+  return (
+    <DraggableCard dragId={`coach-${shift.id}`} type="coach" item={shift} sourceDate={cellDate}>
+      <HouseCoachCard shift={shift} onClick={onClick} />
+    </DraggableCard>
+  );
+});
+
+/**
+ * 놓을 칸(useDroppable) — 끄는 동안 '놓을 칸'이 바뀔 때마다 dnd-kit 문맥으로 42칸 모두 다시 그려지는 것은 이 껍데기뿐이다.
+ * 칸 내용(children)은 memo된 CalendarCell이 만든 것을 그대로 받으므로, 놓을 칸 표시(isOver)만 바뀌고 카드는 다시 그리지 않는다.
+ * 예전에는 CalendarCell이 이 훅을 직접 불러 칸 memo가 소용없었다(U04 · B4-009).
+ */
+function CellDropZone({ date, readOnly, isCurrentMonth, isToday, isSelected, onClick, children }: {
+  date: string;
+  readOnly: boolean;
+  isCurrentMonth: boolean;
+  isToday: boolean;
+  isSelected: boolean;
+  onClick?: (event: React.MouseEvent<HTMLDivElement>) => void;
+  children: React.ReactNode;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: `cell-${date}`, data: { date }, disabled: readOnly });
-  const isSunOrHoliday = dayOfWeek === 0 || isHoliday;
-  const isSat = dayOfWeek === 6;
-
-  const visibleSchedules = schedules.filter((s) => !s.isPublicHolidaySession);
-
   return (
     <div
       ref={setNodeRef}
-      // 이번 달 셀은 항상 클릭을 상위로 전달한다. 쓰기 권한/대상자 선택 여부는
-      // 상위 handleDateClick이 판단해 메뉴를 열거나 안내를 띄운다(무반응 dead-click 방지).
-      // 지난/다음 달 셀만 비활성.
-      onClick={isCurrentMonth ? (e) => onDateClick(date, e.clientX, e.clientY, { shiftKey: e.shiftKey }) : undefined}
+      onClick={onClick}
       aria-selected={isCurrentMonth ? isSelected : undefined}
       className={`
         calendar-cell group p-1 flex flex-col cursor-pointer
@@ -107,6 +183,39 @@ export const CalendarCell = memo(function CalendarCell({
         ${!isCurrentMonth ? "is-other-month" : ""}
         ${isToday ? "is-today" : ""}
       `}
+    >
+      {children}
+    </div>
+  );
+}
+
+// 달력 42셀이 드래그/토글 등 상위 상태 변화마다 통째로 리렌더되지 않도록 memo.
+// 버킷 배열(getDateBucket)과 셀 핸들러(useCallback)가 참조 안정이라 얕은 비교가 유효하다.
+// 끄는 동안의 dnd-kit 문맥은 이 함수가 아니라 CellDropZone·DraggableCard만 듣는다 — 그래야 memo가 실제로 건너뛴다.
+export const CalendarCell = memo(function CalendarCell({
+  date, dayNumber, isCurrentMonth, isToday, isHoliday,
+  schedules, todos, coachShifts, layers, scheduleNameMode = "worker", workerColors,
+  adjustedScheduleIds, lonePairScheduleIds, todoColorByClient = true, todoClientColorMap, onDateClick,
+  onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, readOnly = false,
+  coachReadOnly = false, isSelected = false, selectedScheduleIds, onQuickAdd,
+}: Props) {
+  const dayOfWeek = new Date(date + "T00:00:00").getDay();
+  const isSunOrHoliday = dayOfWeek === 0 || isHoliday;
+  const isSat = dayOfWeek === 6;
+
+  const visibleSchedules = schedules.filter((s) => !s.isPublicHolidaySession);
+
+  return (
+    <CellDropZone
+      date={date}
+      readOnly={readOnly}
+      isCurrentMonth={isCurrentMonth}
+      isToday={isToday}
+      isSelected={isSelected}
+      // 이번 달 셀은 항상 클릭을 상위로 전달한다. 쓰기 권한/대상자 선택 여부는
+      // 상위 handleDateClick이 판단해 메뉴를 열거나 안내를 띄운다(무반응 dead-click 방지).
+      // 지난/다음 달 셀만 비활성.
+      onClick={isCurrentMonth ? (e) => onDateClick(date, e.clientX, e.clientY, { shiftKey: e.shiftKey }) : undefined}
     >
       {/* Date header */}
       <div className="flex items-center justify-between shrink-0 mb-0.5">
@@ -148,54 +257,41 @@ export const CalendarCell = memo(function CalendarCell({
       {isCurrentMonth && (
       <div className="flex flex-col gap-0.5">
         {layers.schedule &&
-          visibleSchedules.map((s) => {
-            const isOvernightContinuation = s.date !== date;
-            return (
-              readOnly || isOvernightContinuation
-                ? (
-                  <ScheduleCard
-                    key={s.id}
-                    schedule={s}
-                    onClick={onScheduleClick}
-                    nameMode={scheduleNameMode}
-                    workerColors={workerColors}
-                    isAdjusted={!isOvernightContinuation && adjustedScheduleIds?.has(s.id)}
-                    pairAlone={lonePairScheduleIds?.has(s.id) ?? false}
-                    isOvernightContinuation={isOvernightContinuation}
-                    readOnly
-                  />
-                )
-                : (
-                  <DraggableCard key={s.id} dragId={`schedule-${s.id}`} type="schedule" item={s} sourceDate={date}>
-                    <ScheduleCard schedule={s} onClick={onScheduleClick} nameMode={scheduleNameMode} workerColors={workerColors} isAdjusted={adjustedScheduleIds?.has(s.id)} pairAlone={lonePairScheduleIds?.has(s.id) ?? false} isSelected={selectedScheduleIds?.has(s.id) ?? false} />
-                  </DraggableCard>
-                )
-            );
-          })}
+          visibleSchedules.map((s) => (
+            <ScheduleCardItem
+              key={s.id}
+              schedule={s}
+              cellDate={date}
+              draggable={!readOnly}
+              nameMode={scheduleNameMode}
+              workerColors={workerColors}
+              isAdjusted={adjustedScheduleIds?.has(s.id)}
+              pairAlone={lonePairScheduleIds?.has(s.id) ?? false}
+              isSelected={!readOnly && (selectedScheduleIds?.has(s.id) ?? false)}
+              onClick={onScheduleClick}
+            />
+          ))}
 
         {layers.todo &&
           todos.map((t) => (
-            readOnly
-              ? <TodoCard key={t.id} todo={t} onClick={onTodoClick} onToggle={onTodoToggle} colorByClient={todoColorByClient} clientColorMap={todoClientColorMap} readOnly />
-              : (
-                <DraggableCard key={t.id} dragId={`todo-${t.id}`} type="todo" item={t} sourceDate={date}>
-                  <TodoCard todo={t} onClick={onTodoClick} onToggle={onTodoToggle} colorByClient={todoColorByClient} clientColorMap={todoClientColorMap} />
-                </DraggableCard>
-              )
+            <TodoCardItem
+              key={t.id}
+              todo={t}
+              cellDate={date}
+              draggable={!readOnly}
+              onClick={onTodoClick}
+              onToggle={onTodoToggle}
+              colorByClient={todoColorByClient}
+              clientColorMap={todoClientColorMap}
+            />
           ))}
 
         {layers.coach &&
           coachShifts.map((s) => (
-            readOnly || coachReadOnly
-              ? <HouseCoachCard key={s.id} shift={s} onClick={onCoachShiftClick} readOnly />
-              : (
-                <DraggableCard key={s.id} dragId={`coach-${s.id}`} type="coach" item={s} sourceDate={date}>
-                  <HouseCoachCard shift={s} onClick={onCoachShiftClick} />
-                </DraggableCard>
-              )
+            <CoachCardItem key={s.id} shift={s} cellDate={date} draggable={!readOnly && !coachReadOnly} onClick={onCoachShiftClick} />
           ))}
       </div>
       )}
-    </div>
+    </CellDropZone>
   );
 });

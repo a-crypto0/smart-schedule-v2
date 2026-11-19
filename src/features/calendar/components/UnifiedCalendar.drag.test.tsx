@@ -217,25 +217,49 @@ describe("끌기 배선 — 실제 센서·칸·카드", () => {
   });
 });
 
-describe("끌기 중 다시 그리는 양(U04 계측) — 근무 60건 한 달", () => {
-  it("계측값을 남긴다", async () => {
+// 옛 코드(센서 설정을 렌더마다 새로 만들고, 칸이 useDroppable을 직접 부르던 때)의 같은 계측:
+//  ① 칸과 관계없는 화면 상태 1회 변경 — 끌 카드 60 · 놓을 칸 42 · 칸이 카드 요소를 다시 만든 횟수 60(달력 전체 다시 그리기).
+//  ② 카드 1장을 세 칸 지나 놓기 — 끌 카드 485 · 놓을 칸 336 · 카드 요소 480(문맥이 바뀔 때마다 달력 전체).
+// 지금: ① 0 · 0 · 0, ② 485 · 336 · 0 — 끄는 동안 dnd-kit 문맥으로 다시 그려지는 것은 카드 감싸개·칸 껍데기뿐이다(훅의 성질).
+describe("끌기 중 다시 그리는 양(U04) — 근무 60건 한 달", () => {
+  it("칸과 관계없는 화면 상태가 바뀌어도 칸·카드를 다시 그리지 않는다(센서 설정 상수)", () => {
     mocks.data = calendarData(MONTH_SCHEDULES);
     render(<UnifiedCalendar initialClients={["c1"]} />);
     expect(document.querySelectorAll(".schedule-card")).toHaveLength(60);
 
-    // ① 칸과 관계없는 화면 상태(끌기 '복사' 토글)를 한 번 바꾼다.
     resetRenders();
     fireEvent.click(screen.getByRole("button", { name: "복사" }));
-    const unrelated = { ...mocks.renders };
+    expect(screen.getByRole("button", { name: "복사" }).getAttribute("aria-pressed")).toBe("true");
+    expect(mocks.renders).toEqual({ draggable: 0, droppable: 0, scheduleCardElements: 0 });
+  });
 
-    // ② 카드 하나를 잡아 오른쪽으로 세 칸(3일) 지나간다 — 칸을 넘을 때마다 '놓을 칸'이 바뀐다.
+  it("끄는 동안 놓을 칸이 바뀌어도 칸이 카드를 다시 만들지 않는다 — 다시 그리는 것은 감싸개·칸 껍데기뿐", async () => {
+    mocks.data = calendarData(MONTH_SCHEDULES);
+    render(<UnifiedCalendar initialClients={["c1"]} />);
+
     resetRenders();
-    let perCell: typeof mocks.renders | null = null;
-    await dragCard(/김가람 · 활동지원 · 인력 1 · 09:00-12:00/, 10, 13, (day) => {
-      if (day === 12) perCell = { ...mocks.renders };
-    });
-    const drag = { ...mocks.renders };
-    console.info("[U04 계측]", JSON.stringify({ unrelated, dragUntil12: perCell, wholeDrag: drag }));
-    expect(mocks.liveApi.saveSchedule).toHaveBeenCalledTimes(1);
+    await dragCard(/김가람 · 활동지원 · 인력 1 · 09:00-12:00/, 10, 13);
+    expect(mocks.renders.scheduleCardElements).toBe(0);
+    // dnd-kit 문맥이 바뀔 때마다(시작·측정·놓을 칸 3번·놓기) 감싸개 60·칸 42가 다시 그려진다(훅의 성질) — 그 배수뿐이다.
+    // 감싸개에 더해지는 것은 끄는 카드 1장이 마우스를 따라 움직인 횟수(센서 시작 1 + 칸 4 = 5)다.
+    const contextChanges = mocks.renders.droppable / 42;
+    expect(Number.isInteger(contextChanges)).toBe(true);
+    expect(contextChanges).toBeLessThanOrEqual(8);
+    expect(mocks.renders.draggable - contextChanges * 60).toBeLessThanOrEqual(5);
+    expect(mocks.liveApi.saveSchedule).toHaveBeenCalledWith(expect.objectContaining({ date: "2026-11-13" }), "am-10");
+  });
+
+  it("카드 하나를 고르면 그 카드만 다시 그린다(카드 memo — 선택 집합을 카드마다 참·거짓으로 풀어 넘긴다)", () => {
+    mocks.data = calendarData(MONTH_SCHEDULES);
+    render(<UnifiedCalendar initialClients={["c1"]} />);
+
+    resetRenders();
+    const card = () => within(document.querySelectorAll<HTMLElement>(".calendar-cell")[9]).getByTitle(/김가람 · 활동지원 · 인력 1 · 09:00-12:00/);
+    fireEvent.click(card(), { shiftKey: true });
+    expect(card().getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelectorAll('[aria-pressed="true"].calendar-schedule-card')).toHaveLength(1);
+    // 칸 42개는 바뀐 선택 집합을 받아 다시 그려지지만(칸 껍데기·머리글), 카드는 고른 한 장만 다시 그린다.
+    // 옛 코드: 카드 요소 60·감싸개 60(센서 문맥까지 바뀌어 칸 42도) — 카드 하나 고를 때마다 달력 전체.
+    expect(mocks.renders).toEqual({ draggable: 1, droppable: 42, scheduleCardElements: 1 });
   });
 });

@@ -44,6 +44,12 @@ import { ScenarioBanner } from "@/features/calendar/components/ScenarioBanner";
 import { CalendarScenarioPanels } from "@/features/calendar/components/CalendarScenarioPanels";
 import { EmptyMonthBanner } from "@/features/calendar/components/EmptyMonthBanner";
 
+// 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과.
+// ⚠️ 설정은 모듈 상수다(U04 · B4-009). 렌더마다 새 객체를 넘기면 useSensor memo가 풀려 DndContext 문맥이 바뀌고, 근무표가
+// 다시 그려질 때마다(토글·창 열기·데이터 갱신) 모든 칸·카드가 함께 다시 그려졌다 — 근무 60건 달력에서 화면 상태 1회 변경에 카드 60·칸 42.
+const MOUSE_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
+const TOUCH_SENSOR_OPTIONS = { activationConstraint: { delay: 250, tolerance: 8 } };
+
 export function UnifiedCalendar({ initialClients = [], initialDate, initialScenarioId, launchAction }: { initialClients?: string[]; initialDate?: string; initialScenarioId?: string; launchAction?: CalendarLaunchAction }) {
   const { user } = useAuth();
   const { currentDate, year, month, monthPrefix, prevMonth, nextMonth, goToday } = useCalendarMonth(initialDate);
@@ -59,11 +65,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
   const panels = useCalendarPanels();
   const { bulkMode, setBulkMode } = panels;
 
-  // 마우스: 8px 이동 후 드래그 시작. 터치: 250ms 롱프레스 — 짧은 스와이프는 스크롤로 통과
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
-  );
+  const sensors = useSensors(useSensor(MouseSensor, MOUSE_SENSOR_OPTIONS), useSensor(TouchSensor, TOUCH_SENSOR_OPTIONS));
   const selectedClientIds = filterClients;
   // 전체 조회 권한이 없는 순수 지원인력 (본인 근무만 표시)
   const isWorkerOnly = isWorkerOnlyUser(user);
