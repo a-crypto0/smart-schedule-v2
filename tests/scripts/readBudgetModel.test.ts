@@ -90,20 +90,37 @@ describe("저장 1건 — measure:schedule-api 모델과의 연결(drift)", () =
     expect(BULK_CHUNK_FIXED_READS).toBe(items.editorUser + items.maintenanceFlag + items.rateLimit + 1);
   });
 
-  it("단건 저장은 브라우저 검증 + 서버 + 저장자 재요청(미스)을 센다 — 예전 '건당 30'보다 크다(B4-003)", () => {
+  it("단건 저장은 저장 전 판정 + 서버 + 저장자 재요청(미스)을 센다 — 예전 '건당 30'보다 크다(B4-003)", () => {
     const staff = singleSaveCost("staff", baselines, DEFAULT_ASSUMPTIONS);
     const admin = singleSaveCost("admin", baselines, DEFAULT_ASSUMPTIONS);
     expect(staff.reads).toBeGreaterThan(admin.reads);
     expect(admin.reads).toBeGreaterThan(30);
-    // 사회복지사 검증은 스코프 15명 × D±1 — 관리자의 두 축 D±1보다 비싸다.
+    // 관리자는 브라우저가 두 축 D±1을 읽어 판정하고(≈8), 사회복지사는 서버 사전 판정(≈저장 − 날짜 락)이라 관리자보다 비싸다.
     expect(staff.readItems[0].count).toBeGreaterThan(admin.readItems[0].count);
   });
 
-  it("단건 저장 쓰기 9 = 근무 1 · 감사 1 · 게이트 3 · 신호 1 · 레이트리밋 1 · 재요청 캐시 1 · 근무자 월 캐시 1, 삭제 = 날짜 락 1", () => {
-    const save = singleSaveCost("staff", baselines, DEFAULT_ASSUMPTIONS);
-    expect(save.writes).toBe(9);
-    expect(save.deletes).toBe(1);
-    expect(save.writeItems.slice(0, 2).reduce((total, item) => total + item.count, 0)).toBe(WRITES_PER_SAVED_SCHEDULE);
+  it("사회복지사 저장 전 판정은 서버 사전 판정 하나 — 저장 트랜잭션 읽기에서 날짜 락만 뺀다, 볼 수 있는 대상자 수와 무관(3-4 3-b · 계획 5.3)", () => {
+    const precheck = (visible: number) => singleSaveCost("staff", { ...baselines, staffVisibleClients: visible }, DEFAULT_ASSUMPTIONS).readItems
+      .filter((item) => item.label !== "서버 트랜잭션" && /판정|검증/.test(item.label));
+    expect(precheck(15)).toEqual([expect.objectContaining({
+      label: "서버 사전 판정(저장과 같은 읽기 − 날짜 락)",
+      count: saveServerReads(baselines, DEFAULT_ASSUMPTIONS) - loadCore.SINGLE_SAVE_FIXED_READ_ITEMS.dateLocks,
+    })]);
+    // 예전 모델은 볼 수 있는 대상자 × D±1이라 15명 62 → 40명 ≈165였다.
+    expect(precheck(40)).toEqual(precheck(15));
+    // 실측 p95를 넣으면 사전 판정도 그 값에서 날짜 락만 뺀다.
+    const measured = singleSaveCost("staff", baselines, { ...DEFAULT_ASSUMPTIONS, saveServerReads: 61 });
+    expect(measured.readItems[0].count).toBe(61 - loadCore.SINGLE_SAVE_FIXED_READ_ITEMS.dateLocks);
+  });
+
+  it("단건 저장 쓰기 9 = 근무 1 · 감사 1 · 게이트 3 · 신호 1 · 레이트리밋 1 · 재요청 캐시 1 · 근무자 월 캐시 1(사회복지사는 사전 판정 버킷 + 1), 삭제 = 날짜 락 1", () => {
+    const admin = singleSaveCost("admin", baselines, DEFAULT_ASSUMPTIONS);
+    const staff = singleSaveCost("staff", baselines, DEFAULT_ASSUMPTIONS);
+    expect(admin.writes).toBe(9);
+    expect(staff.writes).toBe(10);
+    expect(staff.writeItems.at(-1)?.label).toBe("사전 판정 레이트리밋 버킷");
+    expect(staff.deletes).toBe(1);
+    expect(staff.writeItems.slice(0, 2).reduce((total, item) => total + item.count, 0)).toBe(WRITES_PER_SAVED_SCHEDULE);
   });
 });
 

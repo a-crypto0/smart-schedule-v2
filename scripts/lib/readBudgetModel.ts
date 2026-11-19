@@ -12,7 +12,6 @@
 // 일괄 작업은 화면 안내와 같은 `domain/schedule/bulkOperationCost.ts`를 쓴다 — 둘이 어긋나면 readBudgetModel.test.ts가 깨진다.
 import {
   CLIENT_MONTH_CACHE_HIT_READS,
-  axisQueryReads,
   clientMonthCacheMissReads,
   estimateBulkSaveCost,
   estimateBulkValidationReads,
@@ -26,6 +25,7 @@ import guardModule from "../measurement-guard.js";
 type SaveWindow = { worker: { schedules: number; coachShifts: number } | null; clientSchedules: number };
 const loadCore = loadCoreModule as unknown as {
   SINGLE_SAVE_FIXED_READS: number;
+  SINGLE_SAVE_FIXED_READ_ITEMS: { dateLocks: number };
   SINGLE_SAVE_READ_P95_LIMIT: number;
   singleSaveReads: (save: SaveWindow) => number;
 };
@@ -34,7 +34,7 @@ const guard = guardModule as unknown as {
 };
 
 /** 이 모델을 마지막으로 코드와 맞춘 날 — 출력 첫 줄에 찍는다. 세션 구성·저장 경로를 바꾸면 함께 고친다. */
-export const MODEL_UPDATED_AT = "2026-11-18";
+export const MODEL_UPDATED_AT = "2026-11-19";
 
 /** Spark 무료 한도(하루, 태평양 자정 기준). 삭제는 쓰기와 따로 센다. */
 export const FREE_TIER_DAILY = { reads: 50_000, writes: 20_000, deletes: 20_000 } as const;
@@ -313,23 +313,38 @@ interface OperationCost {
 }
 
 /**
- * 근무 단건 저장 1회 — 브라우저 검증(`fetchSchedulesForMutationScope`) + 서버 트랜잭션 + 저장자 달력의 재요청(미스) +
- * 같은 대상자를 보던 사람의 재요청(히트) + 그 근무자가 다음에 연 `/api/schedules/mine`의 미스(히트보다 더 읽는 몫).
- * 근무자 미스는 저장마다 근무자가 그날 달력을 연다고 본 상한이다(같은 근무자의 저장 여러 건은 미스 1번으로 합쳐진다).
+ * 사회복지사 근무 창·끌기의 저장 전 판정(3-4 3-b · 계획 5.3) — 서버 사전 판정(`/api/schedules/check` — 저장 트랜잭션과 같은 읽기에서
+ * 날짜 락만 뺀다)뿐이고 화면은 읽지 않는다. 예전에는 볼 수 있는 대상자 전원 × D±1이었다(`axisQueryReads(스코프, 스코프 × 대상자 하루 × 3)` —
+ * 15명 ≈62, 40명 ≈165). 근무 창에서 2인 동시 지원 표시를 붙이거나 뗄 때만 저장할 대상자의 D±1(대상자 축 1건 ≈3)을 더 읽는다 — 드물어 뺀다.
+ * 계측(가짜 DB, 운영 모양 센터, 담당 15~40명): 예전 평균 43~185 → 17~21(2인 표시 20~26 — `server/schedules/scheduleCheckReads.test.ts`).
+ */
+export function staffSavePrecheckItems(b: BudgetBaselines, a: BudgetAssumptions): ModelItem[] {
+  return [
+    {
+      label: "서버 사전 판정(저장과 같은 읽기 − 날짜 락)",
+      count: saveServerReads(b, a) - loadCore.SINGLE_SAVE_FIXED_READ_ITEMS.dateLocks,
+      source: "routes/schedules/check.ts readScheduleSaveContext(…, \"check\")",
+    },
+  ];
+}
+
+/**
+ * 근무 단건 저장 1회 — 저장 전 판정(관리자: 브라우저 검증 `fetchSchedulesForMutationScope` 두 축, 사회복지사: `staffSavePrecheckItems`) +
+ * 서버 트랜잭션 + 저장자 달력의 재요청(미스) + 같은 대상자를 보던 사람의 재요청(히트) + 그 근무자가 다음에 연 `/api/schedules/mine`의
+ * 미스(히트보다 더 읽는 몫). 근무자 미스는 저장마다 근무자가 그날 달력을 연다고 본 상한이다(같은 근무자의 저장 여러 건은 미스 1번으로 합쳐진다).
  */
 export function singleSaveCost(role: "admin" | "staff", b: BudgetBaselines, a: BudgetAssumptions): OperationCost {
   const clientDay = perClientMonth(b) / b.daysInMonth;
   const workerDay = perWorkerMonth(b) / b.daysInMonth;
-  const staffClients = Math.min(b.staffVisibleClients, b.activeClients);
-  const validation = role === "admin"
-    ? queryReads(clientDay * 3) + queryReads(workerDay * 3)
-    : axisQueryReads(staffClients, staffClients * clientDay * 3);
+  const precheck: ModelItem[] = role === "admin"
+    ? [{
+        label: "브라우저 검증(대상자·근무자 축 D±1)",
+        count: queryReads(clientDay * 3) + queryReads(workerDay * 3),
+        source: "services/schedule-queries.service.ts fetchSchedulesForMutationScope",
+      }]
+    : staffSavePrecheckItems(b, a);
   const readItems: ModelItem[] = [
-    {
-      label: role === "admin" ? "브라우저 검증(대상자·근무자 축 D±1)" : `브라우저 검증(스코프 ${staffClients}명 D±1)`,
-      count: validation,
-      source: "services/schedule-queries.service.ts fetchSchedulesForMutationScope",
-    },
+    ...precheck,
     {
       label: "서버 트랜잭션",
       count: saveServerReads(b, a),
@@ -361,6 +376,9 @@ export function singleSaveCost(role: "admin" | "staff", b: BudgetBaselines, a: B
     { label: "레이트리밋 버킷", count: 1, source: "consumeMutationRateLimit" },
     { label: "저장자 재요청의 캐시 다시 쓰기", count: 1, source: "reportCache writeCache" },
     { label: "근무자 월 캐시 다시 쓰기(/mine 미스)", count: 1, source: "reportCache writeCache workerMonth", estimate: true },
+    ...(role === "staff"
+      ? [{ label: "사전 판정 레이트리밋 버킷", count: 1, source: "routes/schedules/check.ts consumeScopedRateLimit(\"schedule-check\")" }]
+      : []),
   ];
   return { reads: sum(readItems), writes: sum(writeItems), deletes: 1, readItems, writeItems };
 }
@@ -482,7 +500,7 @@ export function averageDay(b: BudgetBaselines, h: Headcount, a: BudgetAssumption
   lines.push({
     label: `단건 저장 ${saves}건(사회복지사 ${Math.round(a.staffSaveShare * 100)}%)`,
     reads: saves * (a.staffSaveShare * staffSave.reads + (1 - a.staffSaveShare) * adminSave.reads),
-    writes: saves * staffSave.writes,
+    writes: saves * (a.staffSaveShare * staffSave.writes + (1 - a.staffSaveShare) * adminSave.writes),
     deletes: saves * staffSave.deletes,
     estimate: true,
   });
