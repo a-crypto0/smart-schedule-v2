@@ -1,6 +1,6 @@
 # 일정 도메인 명세
 
-- 버전: 1.10.0
+- 버전: 1.11.0
 - 코드: `src/domain/schedule`, `src/server/routes/schedules.ts`, `src/server/routes/schedules/check.ts`, `src/server/schedules/{scheduleSaveReads,scheduleDeleteReads,scheduleWriteAssembly,scheduleTransaction,scheduleRequestGuards,scheduleCacheBumps,clientMonthWriteThrough}.ts`, `src/services/schedule.service.ts`
 - 소유 데이터: `schedules`, `scheduleMutationLocks`, `scheduleMutationRateLimits`
 
@@ -40,13 +40,19 @@
 | `bulkOperationCost.ts` | 일괄 작업 예상 읽기·쓰기(화면 안내·`measure:read-budget` 공용, 평균으로) — 저장 청크는 `order`로 대상자 묶음별(기본)·날짜순(서로 얽힌 센터)을 센다(1.8.1). 가짜 DB 계측과 대조(묶음순 쓰기 ±5%·삭제 ±15%·읽기는 공유 인력 몫을 빼 20~30% 적다, 날짜순 쓰기 ±5%·읽기 60~100%) |
 
 라우트(`server/routes/schedules.ts`)는 단계를 **조립만** 한다(1.6.0, 3-3 / B1 3-B) — 입구 → 읽기(저장 `scheduleSaveReads.ts`의
-`readScheduleSaveContext`, 삭제 `scheduleDeleteReads.ts`의 `readScheduleDeleteContext` — 종전 읽기 순서 그대로) → 판정(`checkScheduleWriteBatch`, 저장만)
+`readScheduleSaveContext`, 삭제 `scheduleDeleteReads.ts`의 `readScheduleDeleteContext` — 1.11.0부터 의존 단계마다 함께 보낸다, 아래) → 판정(`checkScheduleWriteBatch`, 저장만)
 → 가산 재배분(`scheduleWriteAssembly.ts`의 `allocateSavedTypeABonus`, 삭제는 `reallocateTypeASiblings`) → 캐시 계획 → 대상자-월 캐시 write-through 읽기
 (`clientMonthWriteThrough.ts`, 1.10.0) → 커밋 전 쓰기 수 검사(식은 POST·DELETE 핸들러에 따로 — A3-022, 고친 캐시 1건씩 포함) → 쓰기(`stageScheduleSaves`·
 `stageScheduleDeletes` — 감사 로그 포함, `applySiblingBonusUpdates`, 락 해제, 캐시 무효화, 고친 대상자-월 캐시).
 `server/schedules/scheduleTransaction.ts`는 트랜잭션 조각을 담는다. Firestore는 **모든 읽기가
 모든 쓰기보다 앞서야** 하므로 함수 이름이 호출 순서를 드러낸다(`read*`/`acquire*` vs `apply*`).
-락 id(`collectScheduleLockIds`)도 락을 잡는 함수 옆에 있다. 입구 검사(배치 크기·기간·쓰기 상한)는
+락 id(`collectScheduleLockIds`)도 락을 잡는 함수 옆에 있다.
+**읽기 단계**(1.11.0, 3-4 3-c · B4 P14 · A3-036) — 서로 기대지 않는 트랜잭션 읽기는 `readConcurrently`(같은 파일)로 함께 보낸다. 저장은 ① 수정 대상 → ② 날짜·연간 락
+→ ③ 대상자·인력 문서·검증 조회(근무자 축·대상자 축 `in` 청크)·겸직 주거코치 근무·공휴일 색인·돌봄코치 연간(조각 색인이면 날짜별 원본이 한 단계 뒤) → 대상자-월 캐시,
+삭제는 ① 지울 근무 → ② 대상자·락 → ③ 형제(근무자 축 청크)·공휴일 → 캐시. ⚠️ 락은 검증 조회보다 **앞 단계**다 — 함께 보내면 조회가 락보다 먼저 처리되는 틈에
+다른 저장이 커밋해 겹침 판정이 경합한다. 읽는 문서·조회 조건은 그대로(읽기 집합 지문), 결과는 넘긴 순서로 모으고, 실패하면 모든 읽기가 끝난 뒤 단계 순서
+(단계 안은 넘긴 순서)의 첫 오류를 던진다(SDK 재시도 판단이 도착 순서에 달리지 않는다). 왕복(가짜 DB): 새 근무 8 → 3, 수정 9 → 4, 사전 판정 6 → 2, 삭제 4~6 → 3~4,
+30명 일괄 청크 15~18 → 2. 락 입도는 바꾸지 않았다(설계 메모 `docs/firestore-read-reduction-plan-2026-10-15.md` 5.6). 입구 검사(배치 크기·기간·쓰기 상한)는
 `server/schedules/scheduleRequestGuards.ts`(대상자 활성은 항목 판정이라 `scheduleWriteCheck.ts`), 레이트리밋 창은 `server/security/rateLimit.ts`, 오류 코드 → HTTP 상태는
 `server/http/scheduleMutationErrorStatus.ts`다(B1-004 — 서버만 쓰는 판정을 domain에서 옮겼다).
 **사전 판정**(1.9.0, 3-4 3-b · 계획 5.3 · B4 P03) `server/routes/schedules/check.ts`(POST /api/schedules/check)는 저장과 같은 인증(`requireScheduleEditor` —
@@ -82,7 +88,9 @@
 `features/calendar/components/UnifiedCalendar.{behaviour,panels}.test.tsx`(근무표 화면을 나누기 전에 고정한 구독 인자·창을 여는 값·실행 취소·
 인쇄/CSV 목록·이달 채우기·범위 선택·이달 삭제·시나리오 차단·`?open=`),
 `server/routes/schedules.saveRules.test.ts`(실제 라우트 — 판정 표·무작위 요청 지문),
-`server/routes/schedules.mutationTrace.test.ts`(나누기 전에 고정한 읽기 순서·조회 조건·커밋 전 쓰기 수와 삭제 결과 지문 — 가짜 DB `server/schedules/scheduleRouteFakeDb.ts`),
+`server/routes/schedules.mutationTrace.test.ts`(읽기 단계·단계마다의 읽기 집합·조회 조건·커밋 전 쓰기 수와 삭제 결과 지문, 읽기 집합은 함께 보내기 전 값 그대로, 락 → 검증 조회 불변식 —
+가짜 DB `server/schedules/scheduleRouteFakeDb.ts`, 왕복 시계)·`server/schedules/transactionReadRounds.test.ts`(대표 동작의 왕복·락을 쥔 왕복 직렬 → 지금, 읽기 실패 때 던지는 오류,
+무작위 저장·삭제에서 실패하는 읽기 둘의 도착 순서를 바꿔도 같은 응답),
 `server/schedules/{scheduleRequestGuards,scheduleTransaction,scheduleMutationGolden,scheduleCacheBumps}.test.ts`,
 `bulkSaveOrder.test.ts`(영향 술어가 실제 판정을 덮는지 3,000쌍 · 원래 순서와 묶음순의 항목별 판정 대조 200묶음 — 겹침·2인 정원·일일·연간·공백·배정·staff 담당),
 `server/schedules/bulkSaveOrder.route.test.ts`(실제 라우트에 날짜순·묶음순으로 150건씩 — 다 통과하면 근무 문서 전체가 같고, 실패가 섞이면 멈춘 코드가 그 순서의 첫 실패 판정),
