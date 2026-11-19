@@ -1,7 +1,8 @@
 // src/server/routes/schedules.ts
 // /api/schedules — 근무 저장(POST)·삭제(DELETE). 한 요청 = 한 트랜잭션이고, 라우트는 단계를 **조립만** 한다(3-3 / B1 3-B, A3-040):
 //   입구(인증·본문·배치 검사·레이트리밋) → 읽기(`scheduleSaveReads`·`scheduleDeleteReads`) → 항목 판정(`checkScheduleWriteBatch`,
-//   저장만) → 가산 재배분(`reallocateTypeASiblings`) → 캐시 무효화 계획(`planScheduleCacheBumps`) → 커밋 전 쓰기 수 검사 → 쓰기.
+//   저장만) → 가산 재배분(`reallocateTypeASiblings`) → 캐시 무효화 계획(`planScheduleCacheBumps`) → 대상자-월 캐시 write-through
+//   (`clientMonthWriteThrough` — 관여한 캐시·게이트를 읽는 마지막 읽기, 3-4 3-b ②) → 커밋 전 쓰기 수 검사 → 쓰기.
 // ⚠️ 이 저장소에서 가장 복잡한 경로다 — 손대기 전에 `docs/구동흐름도.md` §1. 모든 읽기는 쓰기보다 앞선다. 캐시 무효화·달력 신호는
 // 원본 쓰기와 같은 트랜잭션에서 올리고, 수정 전 문서와 가산이 바뀐 형제의 대상자·근무자·달까지 넣는다.
 // 커밋 전 쓰기 수 식은 POST·DELETE가 달라 각 핸들러에 따로 둔다(A3-022) — 합치지 않는다.
@@ -10,10 +11,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import {
+  bumpedClientMonthKeys,
   planScheduleCacheBumps,
   queueScheduleCacheBumps,
   scheduleCacheBumpWrites,
 } from "@/server/schedules/scheduleCacheBumps";
+import { prepareClientMonthWriteThrough, queueClientMonthCachePatches } from "@/server/schedules/clientMonthWriteThrough";
+import { MAX_SCHEDULE_TRANSACTION_WRITES } from "@/domain/schedule/scheduleMutation";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { reallocateTypeASiblings } from "@/domain/schedule/typeABonusAllocation";
 import { applySiblingBonusUpdates, releaseMutationLocks } from "@/server/schedules/scheduleTransaction";
@@ -22,6 +26,7 @@ import { readScheduleDeleteContext } from "@/server/schedules/scheduleDeleteRead
 import {
   allocateSavedTypeABonus,
   buildPendingScheduleWrite,
+  committedScheduleStates,
   stageScheduleDeletes,
   stageScheduleSaves,
   type PendingScheduleWrite,
@@ -88,19 +93,29 @@ export async function POST(request: NextRequest) {
       ]);
 
       // 쓰기 수 = 문서 쓰기·감사로그(건당 2) + 형제 갱신·감사로그(건당 2) + 락 삭제
-      // + 캐시 무효화(조직 월 게이트 — 저장·수정 전·형제의 **달** 수, 근무자·대상자 월 게이트, 달력 신호 — 계획의 항목 수).
+      // + 캐시 무효화(조직 월 게이트 — 저장·수정 전·형제의 **달** 수, 근무자·대상자 월 게이트, 달력 신호 — 계획의 항목 수)
+      // + 고쳐 쓴 대상자-월 캐시(건당 1 — 아래 write-through, 남은 몫만큼만 고치므로 이 항 때문에 상한을 넘지는 않는다).
       // 상한을 넘으면 Firestore가 커밋 자체를 거부하므로 그 전에 사용자 오류로 돌려준다.
       // ⚠️ DELETE의 식과 합치지 않는다(A3-022) — 앞의 항(저장·형제·락)이 경로마다 다르다.
-      assertScheduleTransactionWrites(
-        pendingWrites.length * 2 + siblingBonusUpdates.length * 2 + reads.lockRefs.length
-        + scheduleCacheBumpWrites(cacheBumps.bumps),
-      );
+      const baseWrites = pendingWrites.length * 2 + siblingBonusUpdates.length * 2 + reads.lockRefs.length
+        + scheduleCacheBumpWrites(cacheBumps.bumps);
+      // 대상자-월 캐시 write-through — 게이트가 올라갈 대상자-월의 캐시가 맞으면 무효화 대신 이 커밋의 최종 근무로 고쳐 쓴다.
+      // 캐시·게이트를 읽으므로 모든 쓰기보다 앞선다(마지막 읽기). 저장자 달력의 재요청이 원본 재계산 대신 캐시 히트가 된다.
+      const cachePatches = await prepareClientMonthWriteThrough(transaction, db, {
+        sources: [...items, ...existingById.values()],
+        bumpedClientMonthKeys: bumpedClientMonthKeys(cacheBumps.bumps),
+        finals: committedScheduleStates({ saved: pendingWrites, siblings: siblingBonusUpdates }, editor.uid, now),
+        writeBudget: MAX_SCHEDULE_TRANSACTION_WRITES - baseWrites,
+        now,
+      });
+      assertScheduleTransactionWrites(baseWrites + cachePatches.length);
 
       stageScheduleSaves(transaction, db, pendingWrites, editor, now);
       applySiblingBonusUpdates(transaction, db, siblingBonusUpdates, editor, now);
       releaseMutationLocks(transaction, reads.lockRefs);
       // 조직 월 게이트는 대상자 맵과 함께 올린다 — 현황 이월 캐시가 바뀐 대상자만 다시 계산한다.
       queueScheduleCacheBumps(transaction, db, cacheBumps.bumps, now);
+      queueClientMonthCachePatches(transaction, db, cachePatches);
       return cacheBumps.months;
     });
 
@@ -142,13 +157,21 @@ export async function DELETE(request: NextRequest) {
         ...siblingBonusUpdates.map(({ schedule }) => schedule),
       ]);
       // 쓰기 수 = 삭제·감사로그(건당 2) + 형제 갱신·감사로그(건당 2) + 락 삭제
-      // + 캐시 무효화(조직 월 게이트 — 삭제·형제의 달 수, 근무자·대상자 월 게이트, 달력 신호 — 계획의 항목 수).
+      // + 캐시 무효화(조직 월 게이트 — 삭제·형제의 달 수, 근무자·대상자 월 게이트, 달력 신호 — 계획의 항목 수)
+      // + 고쳐 쓴 대상자-월 캐시(건당 1 — 남은 몫만큼만).
       // POST에만 있던 상한 검사를 DELETE에도 맞춘다 — 게이트·신호가 관여한 근무자·대상자 수만큼
       // 늘어 150건 배치가 상한(MAX_SCHEDULE_TRANSACTION_WRITES)에 닿을 수 있다. POST의 식과 합치지 않는다(A3-022).
-      assertScheduleTransactionWrites(
-        reads.schedules.length * 2 + siblingBonusUpdates.length * 2 + reads.lockRefs.length
-        + scheduleCacheBumpWrites(cacheBumps.bumps),
-      );
+      const baseWrites = reads.schedules.length * 2 + siblingBonusUpdates.length * 2 + reads.lockRefs.length
+        + scheduleCacheBumpWrites(cacheBumps.bumps);
+      // 대상자-월 캐시 write-through — 저장과 같다(지운 근무는 캐시에서 빠지고, 가산이 바뀐 형제는 새 값으로). 마지막 읽기.
+      const cachePatches = await prepareClientMonthWriteThrough(transaction, db, {
+        sources: reads.schedules,
+        bumpedClientMonthKeys: bumpedClientMonthKeys(cacheBumps.bumps),
+        finals: committedScheduleStates({ deleted: reads.schedules, siblings: siblingBonusUpdates }, editor.uid, now),
+        writeBudget: MAX_SCHEDULE_TRANSACTION_WRITES - baseWrites,
+        now,
+      });
+      assertScheduleTransactionWrites(baseWrites + cachePatches.length);
 
       // staff 담당 판정은 지우면서 한다 — 하나라도 담당 밖이면 트랜잭션 전체가 거부된다.
       stageScheduleDeletes(transaction, db, reads, editor, now);
@@ -156,6 +179,7 @@ export async function DELETE(request: NextRequest) {
       applySiblingBonusUpdates(transaction, db, siblingBonusUpdates, editor, now);
       releaseMutationLocks(transaction, reads.lockRefs);
       queueScheduleCacheBumps(transaction, db, cacheBumps.bumps, now);
+      queueClientMonthCachePatches(transaction, db, cachePatches);
       return cacheBumps.months;
     });
 

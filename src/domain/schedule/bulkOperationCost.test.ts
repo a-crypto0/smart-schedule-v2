@@ -1,7 +1,11 @@
 // src/domain/schedule/bulkOperationCost.test.ts
 // 일괄 작업 예상 건수의 식을 고정한다 — 청크 수·쓰기 항목은 routes/schedules.ts POST 그대로여야 한다(B4-002).
 import { describe, expect, it } from "vitest";
-import { MAX_SCHEDULE_BATCH_SIZE, MAX_SCHEDULE_TRANSACTION_WRITES } from "@/domain/schedule/scheduleMutation";
+import {
+  MAX_SCHEDULE_BATCH_SIZE,
+  MAX_SCHEDULE_TRANSACTION_WRITES,
+  WRITE_THROUGH_MAX_CLIENT_MONTHS,
+} from "@/domain/schedule/scheduleMutation";
 import {
   WIDE_AXIS_CLIENT_RATIO,
   axisQueryReads,
@@ -12,6 +16,7 @@ import {
   prefersWholeRange,
   queryReads,
   singleMonthChunkTransactionWrites,
+  writeThroughCacheReads,
 } from "./bulkOperationCost";
 
 const base = {
@@ -86,16 +91,17 @@ describe("estimateBulkSaveCost", () => {
     expect(cost.writes).toBe(60 + 5);
     expect(cost.deletes).toBe(31);
     // 고정 4 + 대상자·근무자 문서 2 + 락 31 + 두 축의 지난달 끝 2일(하루 1건 × 2) 2·2 + 빈 코치 쿼리 1
-    expect(cost.reads).toBe(4 + 2 + 31 + 2 + 2 + 1);
+    // + 대상자-월 캐시 문서 1(write-through — 대상자 1명이라 상한 안, 캐시는 없다고 본다).
+    expect(cost.reads).toBe(4 + 2 + 31 + 2 + 2 + 1 + 1);
   });
 
   it("150건 넘으면 청크가 대상자 몇 명의 한 달 — 경계 대상자는 앞 청크에서 저장한 몫(절반)을 두 축에서 다시 읽는다", () => {
     // 300건 · 대상자 10명(각 30건) → 청크마다 대상자 150 ÷ 30 + 경계 1 = 6명, 근무자 6명, 락 31.
-    // 청크 1: 고정 4 + 문서 6·6 + 락 31 + 두 축 지난달 끝 6 × 1 × 2 = 12·12 + 코치 1 = 72.
-    // 청크 2: 같은 것 + 경계 대상자의 앞 청크 몫 15건을 두 축에서 = 72 + 30 = 102.
+    // 청크 1: 고정 4 + 문서 6·6 + 락 31 + 두 축 지난달 끝 6 × 1 × 2 = 12·12 + 코치 1 + 대상자-월 캐시 문서 6 = 78.
+    // 청크 2: 같은 것 + 경계 대상자의 앞 청크 몫 15건을 두 축에서 = 78 + 30 = 108.
     const two = estimateBulkSaveCost({ items: 300, clients: 10, workers: 10, daysInMonth: 30 });
     expect(two.chunks).toBe(2);
-    expect(two.reads).toBe(72 + 102);
+    expect(two.reads).toBe(78 + 108);
     // 쓰기: 근무 600 + 청크마다(조직 월 1 + 근무자 6 + 대상자 6 + 신호 6 + 레이트리밋 1) = 20 × 2.
     expect(two.writes).toBe(600 + 40);
   });
@@ -134,9 +140,20 @@ describe("estimateBulkSaveCost", () => {
     expect(estimateBulkSaveCost({ items: 150, clients: 50, workers: 50, daysInMonth: 30 }).overWriteCapChunks).toBe(1);
   });
 
-  it("청크 1개의 트랜잭션 쓰기 = 근무 2/건 + 락 + 조직 월 1 + 근무자 월 + 대상자 월·신호", () => {
+  it("청크 1개의 트랜잭션 쓰기 = 근무 2/건 + 락 + 조직 월 1 + 근무자 월 + 대상자 월·신호 (+ 고쳐 쓴 대상자-월 캐시)", () => {
     expect(singleMonthChunkTransactionWrites({ items: 150, locks: 16, clients: 46, workers: 46 }))
       .toBe(300 + 16 + 1 + 46 + 46 * 2);
+    expect(singleMonthChunkTransactionWrites({ items: 150, locks: 31, clients: 4, workers: 4, patchedCaches: 4 }))
+      .toBe(300 + 31 + 1 + 4 + 4 * 2 + 4);
+  });
+
+  it("대상자-월 캐시 write-through 읽기 — (대상자, 달)이 상한 이하인 청크만 캐시 문서마다 1", () => {
+    expect(writeThroughCacheReads(0)).toBe(0);
+    expect(writeThroughCacheReads(1)).toBe(1);
+    expect(writeThroughCacheReads(WRITE_THROUGH_MAX_CLIENT_MONTHS)).toBe(WRITE_THROUGH_MAX_CLIENT_MONTHS);
+    expect(writeThroughCacheReads(WRITE_THROUGH_MAX_CLIENT_MONTHS + 1)).toBe(0);
+    // 날짜순 청크(대상자 ≈10명 이상)는 캐시를 읽지 않는다 — 위 날짜순 셈(43 + 81)에 이 항이 없다.
+    expect(WRITE_THROUGH_MAX_CLIENT_MONTHS).toBe(8);
   });
 });
 

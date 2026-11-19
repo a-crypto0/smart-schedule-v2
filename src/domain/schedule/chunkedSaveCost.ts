@@ -8,7 +8,9 @@
 //  - 근무자 축(공백 제외)·대상자 축의 [첫 날 − 2일, 끝 날 + 2일] 조회 — `in` 10개마다 쿼리 1건, 돌려준 문서 수(0건이어도 1). 문서는 넘겨받은
 //    기존 근무 + **앞 청크들이 보낸 근무**(다 저장됐다고 본다). 한 근무가 두 축에 다 걸리면 두 번 센다(쿼리마다 과금된다),
 //  - 겸직 주거코치 근무 쿼리(근무자 10명마다 1 — 주거코치 근무는 모른다고 보고 0건),
-//  - 돌봄코치 (연도, 대상자)마다 연간 조회 1건(그 해 그 대상자의 돌봄코치 근무 수, 0건이어도 1).
+//  - 돌봄코치 (연도, 대상자)마다 연간 조회 1건(그 해 그 대상자의 돌봄코치 근무 수, 0건이어도 1),
+//  - 대상자-월 캐시 write-through(3-4 3-b ②) — 청크의 (대상자, 달)이 `WRITE_THROUGH_MAX_CLIENT_MONTHS` 이하면 그 캐시 문서마다 1(대상자 묶음
+//    청크). 캐시가 맞게 있으면 게이트(대상자마다 전월·당월·익월)를 더 읽고 저장자 재요청이 히트가 되지만 셈은 캐시가 없다고 본다.
 // 쓰기는 커밋 전 쓰기 수(`assertScheduleTransactionWrites`)에서 형제 가산 재배분을 뺀 것 — 근무 2/건 + 락 + 조직 월 + 근무자 월 + 대상자 월 + 신호.
 //
 // 기존 근무를 빠짐없이 넘기면 가짜 DB로 잰 실제 라우트 읽기와 같다(`server/schedules/bulkSaveReads.test.ts`가 대조). 화면이 넘기는 것은 검증 조회로
@@ -19,7 +21,7 @@ import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { scheduleAttributedYears } from "@/domain/schedule/careCoachLimit";
 import { MAX_SCHEDULE_BATCH_SIZE, MAX_SCHEDULE_TRANSACTION_WRITES } from "@/domain/schedule/scheduleMutation";
 import { TYPE_A_SIBLING_DATE_PADDING } from "@/domain/schedule/typeABonusAllocation";
-import { BULK_CHUNK_FIXED_READS, WRITES_PER_SAVED_SCHEDULE } from "@/domain/schedule/bulkOperationCost";
+import { BULK_CHUNK_FIXED_READS, WRITES_PER_SAVED_SCHEDULE, writeThroughCacheReads } from "@/domain/schedule/bulkOperationCost";
 
 /** 셈에 쓰는 근무 필드 — 쓰기 계약(`ScheduleWriteInput`)·CSV 행·저장된 근무(`Schedule`)가 모두 갖는다. */
 export interface ChunkCostItem {
@@ -108,12 +110,14 @@ function chunkCost(chunk: readonly ChunkCostItem[], byWorker: AxisIndex, byClien
       const docs = byClient.count([clientId], `${Number(year) - 1}-12-31`, `${year}-12-31`, (item) => item.service === CARE_COACH);
       return sum + Math.max(1, docs);
     }, 0);
+  const clientMonths = distinct(chunk.map((item) => `${item.clientId}|${item.date.slice(0, 7)}`)).length;
   const reads = BULK_CHUNK_FIXED_READS + (holidayYears - 1)
     + clients.length + workers.length + locks
     + axisReads(byWorker, realWorkers, from, to)
     + axisReads(byClient, clients, from, to)
     + chunkForInQuery(realWorkers).length
-    + annualReads;
+    + annualReads
+    + writeThroughCacheReads(clientMonths);
   return {
     items: chunk.length,
     clients: clients.length,

@@ -181,6 +181,16 @@ export async function readHolidaySet(
 }
 
 /**
+ * 가산이 바뀐 형제의 커밋 뒤 모습 — 문서 update(가산·수정 시각·수정자)를 반영한 것. 감사 로그와 대상자-월 캐시 write-through
+ * (`clientMonthWriteThrough.ts`)가 같은 값을 쓴다 — 따로 만들면 캐시가 문서와 어긋난다.
+ */
+export function siblingAfterBonusUpdate(schedule: Schedule, bonusHours: number, actorUid: string, now: string): Schedule {
+  const { bonusHours: _previous, ...rest } = schedule;
+  void _previous;
+  return { ...rest, ...(bonusHours > 0 && { bonusHours }), updatedBy: actorUid, updatedAt: now };
+}
+
+/**
  * 형제 문서의 bonusHours 재배분을 쓰고 감사 로그를 남긴다.
  * 급여·청구에 영향이 있는 값이라 저장(POST)·삭제(DELETE) 어느 쪽으로 바뀌든 기록한다.
  */
@@ -197,12 +207,10 @@ export function applySiblingBonusUpdates(
       updatedAt: now,
       updatedBy: actor.uid,
     });
-    const { bonusHours: _previous, ...rest } = schedule;
-    void _previous;
     transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
       action: "schedule.update",
       actor,
-      schedule: { ...rest, ...(bonusHours > 0 && { bonusHours }), updatedBy: actor.uid, updatedAt: now },
+      schedule: siblingAfterBonusUpdate(schedule, bonusHours, actor.uid, now),
       timestamp: now,
     }));
   }

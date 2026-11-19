@@ -9,6 +9,10 @@
 // 요청 뒤에 대상자 4명 × 두 달(12월·1월) 캐시마다:
 //  - 빌더 결과 = 원본에서 바로 고른 대상자의 그 달 ±1일(Firestore 순서 — 날짜 → 문서 id),
 //  - 캐시가 게이트와 맞으면(빌더가 그대로 돌려줄 캐시) 그 문서 = 빌더가 지금 새로 계산해 쓰는 문서(`computedAt`만 다르다).
+// 그리고 write-through(3-4 3-b ②)의 약속 — 옛 코드(무효화만)에서는 첫째가 실패한다:
+//  - 요청 전에 맞던 캐시가 이 요청의 후보(저장·삭제하는 근무와 수정 전 문서의 대상자-월)면 요청 뒤에도 맞다(다음 요청이 히트),
+//  - 요청 전에 낡은 캐시(다른 쓰기가 게이트를 올림 · 문서 없음)는 요청 뒤에도 맞지 않다 — 낡은 캐시에 덧대어 맞는 척하지 않는다,
+//  - 거부된 요청은 캐시를 바꾸지 않는다.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -110,27 +114,39 @@ async function send(method: "POST" | "DELETE", body: unknown, editor: "admin" | 
 
 const scheduleIds = () => [...routeFake.docs.keys()].filter((path) => path.startsWith("schedules/")).map((path) => path.slice(10));
 
-/** 무작위 요청 1건 — 저장(새 근무·수정 1~3건) 또는 삭제(1~2건). 수정이 대상자·달을 바꿨는지 함께 돌려준다. */
+/** 근무의 (대상자, 시작일의 달) 키 — 게이트 키·write-through 후보와 같은 규칙. */
+const keyOf = (schedule: { clientId?: unknown; date?: unknown }) => `${schedule.clientId}-${String(schedule.date).slice(0, 7)}`;
+
+/**
+ * 무작위 요청 1건 — 저장(새 근무·수정 1~3건) 또는 삭제(1~2건). 수정이 대상자·달을 바꿨는지와 write-through 후보 대상자-월
+ * (저장·삭제하는 근무와 수정 전 문서)을 함께 돌려준다.
+ */
 async function randomRequest(random: () => number) {
   const editor = random() < 0.2 ? "staff" as const : "admin" as const;
   const ids = scheduleIds();
   if (ids.length > 0 && random() < 0.35) {
     const picked = [...new Set(Array.from({ length: 1 + Math.floor(random() * 2) }, () => pick(random, ids)))];
-    return { method: "DELETE" as const, moves: [] as string[], ...(await send("DELETE", { ids: picked }, editor)) };
+    const candidates = new Set(picked.map((id) => keyOf(routeFake.docs.get(`schedules/${id}`)!)));
+    return { method: "DELETE" as const, moves: [] as string[], candidates, ...(await send("DELETE", { ids: picked }, editor)) };
   }
   const editable = [...ids];
   const moves: string[] = [];
+  const candidates = new Set<string>();
   const items = Array.from({ length: 1 + Math.floor(random() * 3) }, () => {
     const shift = { note: "", ...randomShift(random, pick(random, [SHAPE, SIBLING_SHAPE])) };
+    candidates.add(keyOf(shift));
     if (editable.length === 0 || random() >= 0.4) return shift;
     const id = editable.splice(Math.floor(random() * editable.length), 1)[0];
     const before = routeFake.docs.get(`schedules/${id}`)!;
+    candidates.add(keyOf(before));
     if (before.clientId !== shift.clientId) moves.push("client");
     if (String(before.date).slice(0, 7) !== shift.date.slice(0, 7)) moves.push("month");
     return { ...shift, id };
   });
-  return { method: "POST" as const, moves, ...(await send("POST", { items }, editor)) };
+  return { method: "POST" as const, moves, candidates, ...(await send("POST", { items }, editor)) };
 }
+
+const watchedCaches = () => CLIENTS.flatMap((clientId) => MONTHS.map(([year, month]) => [clientId, year, month] as const));
 
 /** 요청 사이 화면·다른 쓰기 — 캐시마다 데우기(빌더 호출) · 그대로 두기 · 캐시 문서 사라짐 · 게이트만 올라감. */
 async function between(random: () => number) {
@@ -146,6 +162,8 @@ async function between(random: () => number) {
 
 interface Tally {
   requests: Record<string, number>;
+  /** 요청 전에 맞던 후보 캐시가 요청 뒤에도 맞은 수(write-through) · 요청 전에 낡았던 캐시를 본 수. */
+  writeThrough: { kept: number; staleSeen: number };
   /** 성공한 요청의 갈래 — 형제 가산 재배분(update) · 수정이 대상자를 바꿈 · 달을 바꿈 · 자정 넘김 · 2인 지원. */
   shapes: Record<string, number>;
   checks: number;
@@ -181,7 +199,7 @@ afterAll(() => {
 describe("대상자-월 캐시 — 무작위 저장·삭제 뒤 빌더 결과 = 원본 전체에서 다시 고른 것", () => {
   it("시드 고정 150판 × 요청 6건 — 수정 전 문서·형제 재배분·달 이동·자정 넘김·2인 지원·대상자 바꾸기 포함", async () => {
     const random = seeded(20261119);
-    const tally: Tally = { requests: {}, shapes: {}, checks: 0, freshChecks: 0 };
+    const tally: Tally = { requests: {}, writeThrough: { kept: 0, staleSeen: 0 }, shapes: {}, checks: 0, freshChecks: 0 };
     const count = (shape: string) => { tally.shapes[shape] = (tally.shapes[shape] ?? 0) + 1; };
     for (let round = 0; round < 150; round += 1) {
       seedWorld();
@@ -192,7 +210,21 @@ describe("대상자-월 캐시 — 무작위 저장·삭제 뒤 빌더 결과 = 
       });
       for (let step = 0; step < 6; step += 1) {
         await between(random);
+        const freshBefore = watchedCaches().map(([clientId, year, month]) => ({ clientId, year, month, fresh: isFresh(clientId, year, month) }));
         const result = await randomRequest(random);
+        for (const { clientId, year, month, fresh } of freshBefore) {
+          const label = `${result.method} ${result.status} ${clientId} ${year}-${month}`;
+          const freshAfter = isFresh(clientId, year, month);
+          if (!fresh) {
+            tally.writeThrough.staleSeen += 1;
+            expect(freshAfter, `낡은 캐시를 고쳐 썼다 — ${label}`).toBe(false);
+          } else if (result.status !== 200) {
+            expect(freshAfter, `거부된 요청이 캐시를 바꿨다 — ${label}`).toBe(true);
+          } else if (result.candidates.has(`${clientId}-${year}-${pad2(month)}`)) {
+            expect(freshAfter, `후보 캐시를 고쳐 쓰지 않았다 — ${label}`).toBe(true);
+            tally.writeThrough.kept += 1;
+          }
+        }
         const label = `${result.method} ${result.status === 200 ? "ok" : result.body.error}`;
         tally.requests[label] = (tally.requests[label] ?? 0) + 1;
         if (result.status === 200) {
@@ -212,5 +244,7 @@ describe("대상자-월 캐시 — 무작위 저장·삭제 뒤 빌더 결과 = 
     expect(Object.keys(tally.requests).filter((label) => !label.endsWith(" ok")).length).toBeGreaterThan(2);
     for (const shape of ["siblings", "client", "month", "overnight", "pair"]) expect(tally.shapes[shape] ?? 0, shape).toBeGreaterThan(20);
     expect(tally.freshChecks).toBeGreaterThan(1000);
+    expect(tally.writeThrough.kept).toBeGreaterThan(300);
+    expect(tally.writeThrough.staleSeen).toBeGreaterThan(300);
   }, 120_000);
 });

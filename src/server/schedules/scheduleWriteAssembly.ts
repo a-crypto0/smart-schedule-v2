@@ -6,6 +6,7 @@
 // 커밋 전 쓰기 수 검사(`assertScheduleTransactionWrites`)는 POST·DELETE 식이 달라 각 라우트에 둔다(A3-022) — 여기서 세지 않는다.
 import type { DocumentData, DocumentReference, Firestore, Transaction } from "@/server/firebase/firestore";
 import { buildScheduleAuditLog, type AuditActor } from "@/domain/audit/auditLog";
+import { siblingAfterBonusUpdate } from "@/server/schedules/scheduleTransaction";
 import { reallocateTypeASiblings } from "@/domain/schedule/typeABonusAllocation";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { isTypeABonusService } from "@/domain/service/serviceRegistry";
@@ -100,6 +101,25 @@ export function allocateSavedTypeABonus(
     else delete pending.data.bonusHours;
   }
   return siblingUpdates;
+}
+
+/**
+ * 이 트랜잭션이 바꾸는 근무의 **커밋 뒤 모습**(지우면 `null`) — 대상자-월 캐시 write-through(`clientMonthWriteThrough.ts`)의 입력.
+ * 저장 문서는 `stageScheduleSaves`가 쓰는 그대로(통째로 set), 형제는 `applySiblingBonusUpdates`의 update를 반영한 것이다. 수정 전 문서는
+ * 같은 id의 저장 문서로 대체되므로 따로 넣지 않는다 — 다른 대상자·다른 달로 옮겨 갔으면 그 캐시에서 빠진다.
+ */
+export function committedScheduleStates(
+  changes: { saved?: readonly PendingScheduleWrite[]; deleted?: readonly Schedule[]; siblings?: readonly SiblingBonusUpdate[] },
+  actorUid: string,
+  now: string,
+): Map<string, Schedule | null> {
+  const states = new Map<string, Schedule | null>();
+  for (const pending of changes.saved ?? []) states.set(pending.ref.id, { id: pending.ref.id, ...pending.data });
+  for (const schedule of changes.deleted ?? []) states.set(schedule.id, null);
+  for (const { schedule, bonusHours } of changes.siblings ?? []) {
+    states.set(schedule.id, siblingAfterBonusUpdate(schedule, bonusHours, actorUid, now));
+  }
+  return states;
 }
 
 /** 저장 문서 쓰기 + 감사 로그(생성·수정) — 항목 순서대로. */

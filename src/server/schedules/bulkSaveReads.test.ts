@@ -3,7 +3,8 @@
 //
 // 실제 라우트(POST /api/schedules)를 가짜 DB(`scheduleRouteFakeDb.ts` — 과금 읽기를 Firestore 규칙대로 센다)에 대고, 운영 모양의 센터
 // (`bulkSaveFixture.ts`)에 한 달치를 청크로 잇따라 보낸다 — 앞 청크가 저장한 근무를 다음 청크가 읽는다. 청크마다
-//  - 서버 읽기 = 트랜잭션 안 과금 읽기 + 트랜잭션 밖 3(편집자 users · 점검 플래그 · 레이트리밋 버킷),
+//  - 서버 읽기 = 트랜잭션 안 과금 읽기 + 트랜잭션 밖 3(편집자 users · 점검 플래그 · 레이트리밋 버킷). 3-4 3-b ②부터 (대상자, 달)이 8 이하인
+//    청크(대상자 묶음)는 대상자-월 캐시 문서를 대상자마다 1건 더 읽는다(write-through — 이 세계엔 캐시가 없어 게이트는 읽지 않는다. 30명 복사 1,060 → 1,096),
 //  - 쓰기 = 커밋된 set·update(근무·감사·형제·게이트·신호) + 레이트리밋 1, 삭제 = 날짜 락,
 //  - 저장자 달력 재요청(모델) = 그 청크에 든 대상자마다 by-clients 미스(게이트·캐시 4 + 그 대상자 월 ±1일 근무) + 30명 요청마다 users 1,
 //    신호 = 그 청크에 든 대상자마다 1(신호 문서를 듣는 달력 하나당).
@@ -253,9 +254,9 @@ describe("일괄 저장 1회 계측 — saveSchedulesBatch가 보내는 순서(p
         "maxClientsPerChunk": 6,
         "refetchAfterEachChunk": 1312,
         "refetchOnce": 1143,
-        "serverReads": 1060,
+        "serverReads": 1096,
         "signalReads": 36,
-        "simulatedReads": 1060,
+        "simulatedReads": 1096,
         "writes": 2175,
       }
     `);
@@ -287,9 +288,9 @@ describe("일괄 저장 1회 계측 — saveSchedulesBatch가 보내는 순서(p
           "maxClientsPerChunk": 6,
           "refetchAfterEachChunk": 2724,
           "refetchOnce": 2053,
-          "serverReads": 2758,
+          "serverReads": 2808,
           "signalReads": 50,
-          "simulatedReads": 2758,
+          "simulatedReads": 2808,
           "writes": 4136,
         },
         "shared": {
@@ -300,9 +301,9 @@ describe("일괄 저장 1회 계측 — saveSchedulesBatch가 보내는 순서(p
           "maxClientsPerChunk": 6,
           "refetchAfterEachChunk": 2437,
           "refetchOnce": 1871,
-          "serverReads": 2039,
+          "serverReads": 2088,
           "signalReads": 49,
-          "simulatedReads": 2039,
+          "simulatedReads": 2088,
           "writes": 3751,
         },
         "tangled": {
@@ -343,11 +344,11 @@ describe("일괄 저장 1회 계측 — saveSchedulesBatch가 보내는 순서(p
     // 한 청크에 모아(`groupedChunkOrder`의 고르는 차례) 묶음순이 싸다 — 받은 순서대로 모으면 spread3·spread6이 날짜순보다 많았다(리뷰 계측 1,029 → 1,559 · 2,445).
     expect(table).toMatchInlineSnapshot(`
       {
-        "rotate": "날짜순 1552 · 묶음순 4774 → 날짜순 1552",
-        "spread1": "날짜순 1333 · 묶음순 494 → 묶음순 494",
-        "spread2": "날짜순 1898 · 묶음순 795 → 묶음순 795",
-        "spread3": "날짜순 2412 · 묶음순 1197 → 묶음순 1197",
-        "spread6": "날짜순 3850 · 묶음순 2440 → 묶음순 2440",
+        "rotate": "날짜순 1552 · 묶음순 4809 → 날짜순 1552",
+        "spread1": "날짜순 1333 · 묶음순 529 → 묶음순 529",
+        "spread2": "날짜순 1898 · 묶음순 829 → 묶음순 829",
+        "spread3": "날짜순 2412 · 묶음순 1231 → 묶음순 1231",
+        "spread6": "날짜순 3850 · 묶음순 2474 → 묶음순 2474",
       }
     `);
   }, 60_000);
@@ -392,9 +393,9 @@ describe("일괄 저장 1회 계측 — saveSchedulesBatch가 보내는 순서(p
         "maxClientsPerChunk": 7,
         "refetchAfterEachChunk": 6413,
         "refetchOnce": 5733,
-        "serverReads": 4706,
+        "serverReads": 4889,
         "signalReads": 183,
-        "simulatedReads": 4706,
+        "simulatedReads": 4889,
         "writes": 10921,
       }
     `);

@@ -14,7 +14,11 @@
 // 실제 항목이 있으면(일괄 패널) 평균 대신 청크를 그대로 셈한다 — `chunkedSaveCost.ts`의 `simulateChunkedSave`(보낼 순서 고르기·쓰기 상한 안내).
 import { IN_QUERY_CHUNK_SIZE } from "@/domain/shared/inQueryChunk";
 import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
-import { MAX_SCHEDULE_BATCH_SIZE, MAX_SCHEDULE_TRANSACTION_WRITES } from "@/domain/schedule/scheduleMutation";
+import {
+  MAX_SCHEDULE_BATCH_SIZE,
+  MAX_SCHEDULE_TRANSACTION_WRITES,
+  WRITE_THROUGH_MAX_CLIENT_MONTHS,
+} from "@/domain/schedule/scheduleMutation";
 import { TYPE_A_SIBLING_DATE_PADDING } from "@/domain/schedule/typeABonusAllocation";
 
 /**
@@ -182,7 +186,9 @@ interface BulkSaveCost {
 
 /**
  * 한 달 안의 저장 청크 하나가 트랜잭션에서 내는 쓰기 — 라우트 POST의 `assertScheduleTransactionWrites` 합에서 형제 갱신을
- * 0으로 본 것: 근무 2/건 + 락 + 캐시 무효화 계획(`planScheduleCacheBumps` — 조직 월 1 + 근무자 월 + 대상자 월 + 신호).
+ * 0으로 본 것: 근무 2/건 + 락 + 캐시 무효화 계획(`planScheduleCacheBumps` — 조직 월 1 + 근무자 월 + 대상자 월 + 신호)
+ * + 고쳐 쓴 대상자-월 캐시(`patchedCaches` — write-through, 건당 1. 라우트는 상한에 남은 몫만큼만 고치므로 이 항이 쓰기 상한 초과를
+ * 만들지는 않는다 — 상한 판정은 이 항 없이 한다).
  * 라우트가 조직 월 게이트를 날짜 수로 세던 때(A3-022)는 여기도 구간 일수를 더했다 — 계획 함수로 다시 세어 대조하는
  * 테스트(`server/schedules/scheduleCacheBumps.test.ts`)가 둘이 다시 갈라지지 않게 막는다.
  */
@@ -192,8 +198,19 @@ export function singleMonthChunkTransactionWrites(chunk: {
   /** 청크에 나오는 서로 다른 대상자·근무자 수. */
   clients: number;
   workers: number;
+  /** 고쳐 쓴 대상자-월 캐시 수(기본 0 — 캐시가 없거나 낡았으면 무효화만). */
+  patchedCaches?: number;
 }): number {
-  return chunk.items * WRITES_PER_SAVED_SCHEDULE + chunk.locks + 1 + chunk.workers + chunk.clients * 2;
+  return chunk.items * WRITES_PER_SAVED_SCHEDULE + chunk.locks + 1 + chunk.workers + chunk.clients * 2 + (chunk.patchedCaches ?? 0);
+}
+
+/**
+ * 저장 청크 1건이 대상자-월 캐시 write-through로 더 읽는 캐시 문서 — 청크의 (대상자, 달)이 상한 이하면 그 수(대상자 묶음 청크), 넘으면 0
+ * (`server/schedules/clientMonthWriteThrough.ts`). 캐시가 맞게 있으면 게이트(대상자마다 전월·당월·익월 3)를 더 읽는 대신 저장자 달력의
+ * 재요청이 미스(그 대상자 한 달) 대신 히트가 된다 — 일괄 셈은 캐시가 없다고 본다(새로 채우는 달은 대개 그렇다).
+ */
+export function writeThroughCacheReads(clientMonths: number): number {
+  return clientMonths > 0 && clientMonths <= WRITE_THROUGH_MAX_CLIENT_MONTHS ? clientMonths : 0;
 }
 
 /** 청크 1건의 구성(평균) — 대상자·근무자 수, 날짜 락, 두 축이 다시 읽는 문서. */
@@ -258,7 +275,8 @@ function dateChunkShape(input: BulkSaveCostInput, items: number, index: number, 
 /**
  * 일괄 저장(`saveSchedulesBatch` — 150건씩 독립 요청)의 서버 읽기·쓰기. 청크 구성은 `order`(기본 grouped — 대상자 묶음별, 3-4 3-a)이고
  * 청크마다:
- *  - 읽기: 고정 4 + 대상자·근무자 문서 + 날짜 락 + 두 축의 [첫 날 − 2일, 끝 날 + 2일] 근무 + 코치 근무 쿼리(근무자 10명마다 최소 1).
+ *  - 읽기: 고정 4 + 대상자·근무자 문서 + 날짜 락 + 두 축의 [첫 날 − 2일, 끝 날 + 2일] 근무 + 코치 근무 쿼리(근무자 10명마다 최소 1)
+ *    + 대상자-월 캐시 문서(`writeThroughCacheReads` — 대상자가 상한 이하인 청크).
  *  - 쓰기: 근무 2/건 + 게이트(조직 월 1 + 근무자·대상자 월마다 1) + 신호(대상자마다 1) + 레이트리밋 1.
  *  - 삭제: 날짜 락.
  * 넣지 않은 것: 형제 가산 재배분(건당 쓰기 2 — 빈 날에 채우는 일괄에서는 드물다), 돌봄코치 연간 조회, 여러 대상자를 맡는 인력(주간활동·
@@ -288,7 +306,9 @@ export function estimateBulkSaveCost(input: BulkSaveCostInput): BulkSaveCost {
       + shape.locks
       + axisQueryReads(clients, shape.clientAxisDocs)
       + axisQueryReads(workers, shape.workerAxisDocs)
-      + Math.ceil(workers / IN_QUERY_CHUNK_SIZE);
+      + Math.ceil(workers / IN_QUERY_CHUNK_SIZE)
+      // 청크는 한 달 안이라 (대상자, 달) = 대상자 수.
+      + writeThroughCacheReads(clients);
     writes += chunkItems * WRITES_PER_SAVED_SCHEDULE + 1 + workers + clients + clients + BULK_CHUNK_FIXED_WRITES;
     deletes += shape.locks;
     // 라우트의 `assertScheduleTransactionWrites` 합과 같은 항목(청크는 한 달 안이다).

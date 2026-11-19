@@ -38,6 +38,9 @@ async function send(handler: (request: NextRequest) => Promise<Response>, body: 
 const item = (shift: Shift & { id?: string }) => ({ note: "", ...shift });
 const auth = (editor: "admin" | "staff") => (editor === "staff" ? "Bearer staff-1" : "Bearer admin-1");
 const isLockRead = (read: (typeof routeFake.reads)[number]) => "getAll" in read && read.getAll.every((path) => path.startsWith("scheduleMutationLocks/"));
+/** 저장만 하는 마지막 읽기 — 대상자-월 캐시 write-through의 캐시 문서·게이트(`clientMonthWriteThrough.ts`). 판정 뒤라 사전 판정에는 없다. */
+const isWriteThroughRead = (read: (typeof routeFake.reads)[number]) => "getAll" in read
+  && read.getAll.every((path) => path.startsWith("reportCaches/clientMonth-") || path.startsWith("reportSources/schedulesClient-"));
 
 /** 판정이 막은 코드 — 사전 판정은 200 `{ ok: false }`로, 저장은 오류 응답으로 낸다. 그 밖의 오류(본문·수정 대상 없음)는 둘 다 오류 응답이다. */
 const JUDGMENT_CODES = new Set([
@@ -53,7 +56,7 @@ beforeEach(() => {
 });
 
 describe("저장과 같은 읽기·같은 판정 — 무작위 저장 요청 400개", () => {
-  it("읽기 기록은 저장에서 락 읽기만 뺀 것과 같고, 저장이 막은 요청은 사전 판정도 같은 코드로 막는다", async () => {
+  it("읽기 기록은 저장에서 락 읽기와 (판정을 통과한 저장의 마지막) write-through 읽기를 뺀 것과 같고, 저장이 막은 요청은 사전 판정도 같은 코드로 막는다", async () => {
     const random = seeded(20261120);
     const tally = { passed: 0, blocked: 0, requestErrors: 0 };
     for (let run = 0; run < 400; run += 1) {
@@ -73,7 +76,10 @@ describe("저장과 같은 읽기·같은 판정 — 무작위 저장 요청 400
       routeFake.reads.length = 0;
       routeFake.committed.length = 0;
       const real = await send(save, { items }, auth(editor));
-      expect(dryReads, `요청 ${run} 읽기`).toEqual(routeFake.reads.filter((read) => !isLockRead(read)));
+      const writeThroughAt = routeFake.reads.findIndex(isWriteThroughRead);
+      // write-through 읽기는 판정을 통과한 뒤의 마지막 읽기다 — 그 뒤에 다른 읽기가 없다.
+      if (writeThroughAt >= 0) expect(routeFake.reads.slice(writeThroughAt).every(isWriteThroughRead), `요청 ${run}`).toBe(true);
+      expect(dryReads, `요청 ${run} 읽기`).toEqual(routeFake.reads.filter((read) => !isLockRead(read) && !isWriteThroughRead(read)));
 
       if (real.status === 200) {
         tally.passed += 1;

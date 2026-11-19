@@ -7,12 +7,16 @@
 import { describe, expect, it } from "vitest";
 import type { Firestore, Transaction } from "@/server/firebase/firestore";
 import {
+  bumpedClientMonthKeys,
   planScheduleCacheBumps,
   queueScheduleCacheBumps,
   scheduleCacheBumpWrites,
 } from "@/server/schedules/scheduleCacheBumps";
 import { collectScheduleLockIds } from "@/server/schedules/scheduleTransaction";
+import { planClientMonthCachePatches } from "@/server/schedules/clientMonthWriteThrough";
+import { clientMonthSourceKeys } from "@/server/cache/reportCache";
 import { singleMonthChunkTransactionWrites } from "@/domain/schedule/bulkOperationCost";
+import { MAX_SCHEDULE_TRANSACTION_WRITES, WRITE_THROUGH_MAX_CLIENT_MONTHS } from "@/domain/schedule/scheduleMutation";
 import { simulateChunkedSave } from "@/domain/schedule/chunkedSaveCost";
 
 /** 시드 고정 난수(mulberry32). */
@@ -111,7 +115,7 @@ describe("일괄 비용 미러 = 계획으로 센 청크 쓰기 수(A3-022)", ()
   // `estimateBulkSaveCost`(measure:read-budget의 피크일 안내)는 청크마다 라우트 POST의 커밋 전 쓰기 수를 흉내 낸다.
   // 라우트가 조직 월 게이트를 날짜 수로 세다가 계획의 항목 수로 바뀌었을 때 미러만 옛 식으로 남았다 — 같은 청크를
   // 라우트가 쓰는 함수(락 id·무효화 계획)로 다시 세어 둘이 갈라지면 여기서 걸리게 한다. 형제 갱신은 빈 날에 채우는 일괄에서 드물어 0으로 본다.
-  it("한 달 안의 무작위 청크 — 근무 2/건 + 락 + 무효화 계획", () => {
+  it("한 달 안의 무작위 청크 — 근무 2/건 + 락 + 무효화 계획 (+ 쓰기 몫 안에서 고친 대상자-월 캐시)", () => {
     const random = seeded(211);
     for (let index = 0; index < 200; index += 1) {
       const clientPool = 1 + Math.floor(random() * 80);
@@ -125,13 +129,22 @@ describe("일괄 비용 미러 = 계획으로 센 청크 쓰기 수(A3-022)", ()
         service: "활동지원",
       }));
       const locks = collectScheduleLockIds(items).length;
-      const route = items.length * 2 + locks + scheduleCacheBumpWrites(planScheduleCacheBumps(items).bumps);
-      expect(singleMonthChunkTransactionWrites({
+      const plan = planScheduleCacheBumps(items);
+      const base = items.length * 2 + locks + scheduleCacheBumpWrites(plan.bumps);
+      // 대상자-월 캐시 write-through — 후보(대상자, 달)가 상한 이하이고 캐시가 다 맞다고 볼 때 라우트가 고치는 수(쓰기 몫 안에서).
+      const candidates = clientMonthSourceKeys(items);
+      const caches = candidates.length <= WRITE_THROUGH_MAX_CLIENT_MONTHS
+        ? candidates.map((key) => ({ clientId: key.slice(0, -8), year: 2026, month: 6, schedules: [], gates: {} }))
+        : [];
+      const patches = planClientMonthCachePatches(caches, new Map(), bumpedClientMonthKeys(plan.bumps), MAX_SCHEDULE_TRANSACTION_WRITES - base, "now");
+      const shape = {
         items: items.length,
         locks,
         clients: new Set(items.map((item) => item.clientId)).size,
         workers: new Set(items.map((item) => item.workerId)).size,
-      })).toBe(route);
+      };
+      expect(singleMonthChunkTransactionWrites(shape)).toBe(base);
+      expect(singleMonthChunkTransactionWrites({ ...shape, patchedCaches: patches.length })).toBe(base + patches.length);
     }
   });
 

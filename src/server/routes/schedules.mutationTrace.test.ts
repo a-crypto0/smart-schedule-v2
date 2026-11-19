@@ -6,6 +6,9 @@
 // 그 지문이 같음을 확인한 뒤 읽기 쪽을 잰다. 삭제는 결과·읽기 모두 여기서 잰다.
 // 지킬 것(CLAUDE.md 근무 저장 트랜잭션): 모든 읽기가 쓰기보다 앞선다, 검증 조회는 관여하는 축만 읽는다,
 // POST·DELETE의 커밋 전 쓰기 수 식은 따로다(A3-022). 규칙을 의도해서 바꾸면 읽을 수 있는 표에 먼저 줄을 더한다.
+// 3-4 3-b ②(계획 5.5)에서 의도해 바꾼 것: 판정·재배분 뒤 **마지막 읽기**로 대상자-월 캐시 문서(`getAll reportCaches`)를, 캐시가 있으면 그 게이트
+// (`getAll reportSources`)를 읽는다(write-through). 그래서 읽기 지문 셋이 바뀌었고 결과 지문(저장·삭제)은 그대로다 — 무작위 세계에는 캐시가
+// 없어 고쳐 쓰는 캐시가 없다. 캐시가 맞으면 고친 캐시 1건이 커밋 전 쓰기 수에 더해진다(아래 표).
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -25,6 +28,8 @@ vi.mock("@/server/schedules/scheduleRequestGuards", async (importOriginal) => {
 });
 
 import { DELETE, POST } from "./schedules";
+import { getAdminDb } from "@/server/firebase/admin";
+import { getOrComputeClientMonthSchedules } from "@/server/cache/reportCache";
 import {
   DAYS,
   SLOTS,
@@ -105,6 +110,8 @@ describe("POST /api/schedules — 읽기 순서", () => {
       "get houseCoachShifts(coachId in, date >=, date <=)",
       "getAll holidayIndex",
       "get schedules(clientId ==, service ==, date >=, date <=)",
+      // 대상자-월 캐시 write-through — 캐시 문서(없으면 게이트는 읽지 않는다).
+      "getAll reportCaches",
     ]);
     // 쓰기 = 저장·감사 2 + 락 2(날짜·돌봄코치 연간) + 캐시 무효화 4(조직 월·근무자 월·대상자 월·신호).
     expect(routeFake.writeCounts).toEqual([8]);
@@ -120,7 +127,26 @@ describe("POST /api/schedules — 읽기 순서", () => {
       "getAll scheduleMutationLocks",
       "get schedules(clientId in, date >=, date <=)",
       "getAll holidayIndex",
+      "getAll reportCaches",
     ]);
+  });
+
+  it("대상자-월 캐시가 맞으면 게이트(전월·당월·익월)까지 읽고, 고친 캐시 1건을 커밋 전 쓰기 수에 더한다", async () => {
+    await getOrComputeClientMonthSchedules(getAdminDb() as never, "c1", 2026, 12, false);
+
+    const { status } = await send("POST", { items: [{ ...base, note: "" }] });
+
+    expect(status).toBe(200);
+    expect(routeFake.reads.slice(-2)).toEqual([
+      { getAll: ["reportCaches/clientMonth-c1-2026-12"] },
+      { getAll: ["reportSources/schedulesClient-c1-2026-11", "reportSources/schedulesClient-c1-2026-12", "reportSources/schedulesClient-c1-2027-01"] },
+    ]);
+    // 쓰기 = 저장·감사 2 + 락 1 + 캐시 무효화 4 + 고친 대상자-월 캐시 1.
+    expect(routeFake.writeCounts).toEqual([8]);
+    expect(routeFake.committed.at(-1)).toMatchObject({
+      kind: "set", path: "reportCaches/clientMonth-c1-2026-12",
+      data: { sourceVersions: { "schedulesClient-c1-2026-11": 0, "schedulesClient-c1-2026-12": 1, "schedulesClient-c1-2027-01": 0 } },
+    });
   });
 });
 
@@ -140,6 +166,7 @@ describe("DELETE /api/schedules — 결과와 읽기 순서", () => {
       "getAll scheduleMutationLocks",
       "get schedules(workerId in, date >=, date <=)",
       "getAll holidayIndex",
+      "getAll reportCaches",
     ]);
     const scheduleWrites = routeFake.committed.filter((write) => write.path.startsWith("schedules/"));
     expect(scheduleWrites.map(({ kind, path }) => `${kind} ${path}`)).toEqual(["delete schedules/e1", "update schedules/e2"]);
@@ -152,9 +179,22 @@ describe("DELETE /api/schedules — 결과와 읽기 순서", () => {
     const { status } = await send("DELETE", { ids: ["e1"] });
 
     expect(status).toBe(200);
-    expect(readLabels()).toEqual(["getAll schedules", "getAll clients", "getAll scheduleMutationLocks"]);
+    expect(readLabels()).toEqual(["getAll schedules", "getAll clients", "getAll scheduleMutationLocks", "getAll reportCaches"]);
     // 쓰기 = 삭제·감사 2 + 락 1 + 캐시 무효화 4.
     expect(routeFake.writeCounts).toEqual([7]);
+  });
+
+  it("대상자-월 캐시가 맞으면 지운 근무를 뺀 캐시를 쓰고 쓰기 수에 1을 더한다", async () => {
+    seedSchedule("e1", { ...base, service: "데이케어" });
+    await getOrComputeClientMonthSchedules(getAdminDb() as never, "c1", 2026, 12, false);
+
+    const { status } = await send("DELETE", { ids: ["e1"] });
+
+    expect(status).toBe(200);
+    expect(readLabels().slice(-2)).toEqual(["getAll reportCaches", "getAll reportSources"]);
+    // 쓰기 = 삭제·감사 2 + 락 1 + 캐시 무효화 4 + 고친 대상자-월 캐시 1.
+    expect(routeFake.writeCounts).toEqual([8]);
+    expect(routeFake.committed.at(-1)).toMatchObject({ kind: "set", path: "reportCaches/clientMonth-c1-2026-12", data: { schedules: [] } });
   });
 
   it.each([
@@ -196,7 +236,7 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
 
     // 같은 요청인지 — `schedules.saveRules.test.ts`의 결과 지문과 같아야 한다.
     expect(fingerprint(outcomes.join("\n"))).toBe("267611:985aaadf");
-    expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"302707:eaa6372a"`);
+    expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"308407:7dfa5069"`);
   });
 
   it("같은 요청을 공휴일 색인 없이 — 결과는 같고, 날짜별로 읽는 공휴일 범위(D−2 … D+3)가 그대로", async () => {
@@ -212,7 +252,7 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
     }
 
     expect(fingerprint(outcomes.join("\n"))).toBe("267611:985aaadf");
-    expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"374413:5de4a912"`);
+    expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"380113:79c21bd5"`);
   });
 });
 
@@ -269,6 +309,6 @@ describe("DELETE /api/schedules — 시드 고정 무작위 요청의 지문", (
       }
     `);
     expect(fingerprint(outcomes.join("\n"))).toMatchInlineSnapshot(`"608534:b33b5da6"`);
-    expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"94237:a209f039"`);
+    expect(fingerprint(reads.join("\n"))).toMatchInlineSnapshot(`"113069:d4cbd146"`);
   });
 });

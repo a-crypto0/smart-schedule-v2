@@ -41,8 +41,9 @@ const PAYROLL_CACHE_SCHEMA_VERSION = 2;
 const SELF_PAY_CACHE_SCHEMA_VERSION = 3;
 // 지원인력 본인 월 근무 캐시.
 const WORKER_MONTH_CACHE_SCHEMA_VERSION = 1;
-// 대상자 1명의 월 근무 캐시(사회복지사·관리자 달력).
-const CLIENT_MONTH_CACHE_SCHEMA_VERSION = 1;
+// 대상자 1명의 월 근무 캐시(사회복지사·관리자 달력). 저장·삭제 트랜잭션의 write-through(`server/schedules/clientMonthWriteThrough.ts`)도
+// 같은 값으로 찍는다 — 올리면 두 쪽이 함께 바뀐다.
+export const CLIENT_MONTH_CACHE_SCHEMA_VERSION = 1;
 
 /** "YYYY-MM-DD" 목록 → 중복 제거한 "YYYY-MM" 키 목록 */
 export function monthKeysFromDates(dates: Iterable<string>): string[] {
@@ -251,8 +252,14 @@ async function computeSelfPaySummary(
   return summary;
 }
 
+/** 인력·대상자 월 캐시가 담는 날짜 — 그 달 ±1일(달력이 자정 넘김 때문에 월 앞뒤 1일을 함께 보여준다). */
+export function monthContextRange(year: number, month: number): { from: string; to: string } {
+  const { from, to } = getMonthRange(year, month);
+  return { from: shiftDate(from, -1), to: shiftDate(to, 1) };
+}
+
 /** 인력·대상자 월 캐시의 게이트 — (그 사람, 전월·당월·익월). 달력이 월 앞뒤 1일을 함께 보여주기 때문이다. */
-function monthContextSourceIds(
+export function monthContextSourceIds(
   kind: "schedulesWorker" | "schedulesClient",
   id: string,
   year: number,
@@ -261,6 +268,35 @@ function monthContextSourceIds(
   const { from, to } = getMonthRange(year, month);
   return monthKeysFromDates([shiftDate(from, -1), from, shiftDate(to, 1)])
     .map((key) => sourceDocId(kind, `${id}-${key}`));
+}
+
+export function clientMonthCacheId(clientId: string, year: number, month: number): string {
+  return `clientMonth-${clientId}-${monthKey(year, month)}`;
+}
+
+/**
+ * 대상자-월 캐시 문서 — 빌더(`computeClientMonthSchedules`)와 저장 트랜잭션의 write-through가 **같은 모양**으로 쓴다.
+ * `schedules`는 `schedules` 원본의 `{ id, ...data }`를 Firestore 조회 순서(날짜 → 문서 id)로 담는다. 열람 범위(주거코치 축소본 등)는
+ * 읽을 때(by-clients) 정한다.
+ */
+export function clientMonthCachePayload(
+  clientId: string,
+  year: number,
+  month: number,
+  schedules: Schedule[],
+  sourceVersions: Record<string, number>,
+  computedAt: string,
+): Record<string, unknown> {
+  return {
+    scope: "clientMonth",
+    clientId,
+    year,
+    month,
+    schedules,
+    schemaVersion: CLIENT_MONTH_CACHE_SCHEMA_VERSION,
+    sourceVersions,
+    computedAt,
+  };
 }
 
 /**
@@ -383,7 +419,7 @@ export async function getOrComputeClientMonthSchedules(
   month: number,
   forceRefresh: boolean,
 ): Promise<Schedule[]> {
-  const cacheId = `clientMonth-${clientId}-${monthKey(year, month)}`;
+  const cacheId = clientMonthCacheId(clientId, year, month);
   // 인력 축과 같다 — 버전을 먼저 읽고 키에 넣는다(`versionedFlightKey`).
   const versions = await readVersions(db, monthContextSourceIds("schedulesClient", clientId, year, month));
   if (forceRefresh) return computeClientMonthSchedules(db, clientId, year, month, versions, true);
@@ -401,10 +437,8 @@ async function computeClientMonthSchedules(
   versions: Record<string, number>,
   forceRefresh: boolean,
 ): Promise<Schedule[]> {
-  const { from, to } = getMonthRange(year, month);
-  const contextFrom = shiftDate(from, -1);
-  const contextTo = shiftDate(to, 1);
-  const cacheId = `clientMonth-${clientId}-${monthKey(year, month)}`;
+  const { from: contextFrom, to: contextTo } = monthContextRange(year, month);
+  const cacheId = clientMonthCacheId(clientId, year, month);
 
   if (!forceRefresh) {
     const cached = (await db.collection(REPORT_CACHES).doc(cacheId).get()).data();
@@ -423,15 +457,6 @@ async function computeClientMonthSchedules(
     .where("date", "<=", contextTo)
     .get();
   const schedules = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() } as Schedule));
-  await writeCache(db, cacheId, {
-    scope: "clientMonth",
-    clientId,
-    year,
-    month,
-    schedules,
-    schemaVersion: CLIENT_MONTH_CACHE_SCHEMA_VERSION,
-    sourceVersions: versions,
-    computedAt: new Date().toISOString(),
-  });
+  await writeCache(db, cacheId, clientMonthCachePayload(clientId, year, month, schedules, versions, new Date().toISOString()));
   return schedules;
 }

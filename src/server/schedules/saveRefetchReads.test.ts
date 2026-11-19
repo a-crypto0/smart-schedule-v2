@@ -8,6 +8,11 @@
 //    + 실제 캐시 빌더(`getOrComputeClientMonthSchedules` — 게이트 3 + 캐시 1, 미스면 그 대상자 3월 ±1일 근무)를 같은 세계에서 센다.
 // 재요청이 돌려준 근무는 원본에서 바로 고른 것(Firestore 순서)과 같아야 한다 — 읽기를 줄여도 화면이 낡지 않는지.
 // 표본: 대상자 0~14 × 3/3(수)·3/6(토)·3/7(일)·3/31(수), 저장자는 그 대상자의 주 담당.
+//
+// 옛 코드(저장이 대상자-월 캐시를 무효화만 — b144908에서 잼): 평균 새로 넣기 17.5 + 41 = 58.5 · 옮기기 22.7 + 41 = 63.7 · 지우기 12 + 40 = 52,
+// 재요청마다 캐시 다시 쓰기 1. 지금(write-through — `clientMonthWriteThrough.ts`): 트랜잭션이 캐시 문서 1 + 게이트 3을 더 읽고 고친 캐시 1건을
+// 더 쓰는 대신 재요청은 히트(인가 2 + 게이트 3 + 캐시 1 = 6)다. 지우기의 재요청 미스(최대 65)는 3/31 → 4/1로 옮긴 근무를 지울 때다 — 후보가 그
+// 근무의 달(4월)이라 3월 캐시(4/1을 앞뒤 하루로 담는다)는 무효화된다(표본 60 중 15).
 import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -129,83 +134,83 @@ describe("근무 단건 저장 1회 — 트랜잭션 + 저장자 달력 재요�
       {
         "create": {
           "endToEnd": {
-            "max": 93,
-            "mean": 58.5,
-            "p95": 86,
+            "max": 37,
+            "mean": 27.5,
+            "p95": 32,
           },
           "refetch": {
-            "max": 66,
-            "mean": 41,
-            "p95": 66,
-          },
-          "refetchCacheWrites": {
-            "max": 1,
-            "mean": 1,
-            "p95": 1,
-          },
-          "transaction": {
-            "max": 27,
-            "mean": 17.5,
-            "p95": 22,
-          },
-          "transactionWrites": {
-            "max": 8,
+            "max": 6,
             "mean": 6,
             "p95": 6,
+          },
+          "refetchCacheWrites": {
+            "max": 0,
+            "mean": 0,
+            "p95": 0,
+          },
+          "transaction": {
+            "max": 31,
+            "mean": 21.5,
+            "p95": 26,
+          },
+          "transactionWrites": {
+            "max": 9,
+            "mean": 7,
+            "p95": 7,
           },
         },
         "delete": {
           "endToEnd": {
-            "max": 79,
-            "mean": 52,
-            "p95": 76,
+            "max": 77,
+            "mean": 29.7,
+            "p95": 54,
           },
           "refetch": {
             "max": 65,
-            "mean": 40,
-            "p95": 65,
+            "mean": 14.5,
+            "p95": 42,
           },
           "refetchCacheWrites": {
             "max": 1,
-            "mean": 1,
+            "mean": 0.3,
             "p95": 1,
           },
           "transaction": {
-            "max": 14,
-            "mean": 12,
-            "p95": 14,
+            "max": 18,
+            "mean": 15.2,
+            "p95": 18,
           },
           "transactionWrites": {
-            "max": 5,
-            "mean": 5,
-            "p95": 5,
+            "max": 6,
+            "mean": 5.8,
+            "p95": 6,
           },
         },
         "move": {
           "endToEnd": {
-            "max": 97,
-            "mean": 63.7,
-            "p95": 90,
+            "max": 41,
+            "mean": 33,
+            "p95": 38,
           },
           "refetch": {
-            "max": 66,
-            "mean": 41,
-            "p95": 66,
+            "max": 6,
+            "mean": 6,
+            "p95": 6,
           },
           "refetchCacheWrites": {
-            "max": 1,
-            "mean": 1,
-            "p95": 1,
+            "max": 0,
+            "mean": 0,
+            "p95": 0,
           },
           "transaction": {
-            "max": 31,
-            "mean": 22.7,
-            "p95": 28,
+            "max": 35,
+            "mean": 27,
+            "p95": 32,
           },
           "transactionWrites": {
-            "max": 9,
-            "mean": 6.8,
-            "p95": 9,
+            "max": 10,
+            "mean": 7.8,
+            "p95": 10,
           },
         },
         "samples": 60,

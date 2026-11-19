@@ -17,6 +17,14 @@ export const MAX_SCHEDULE_BATCH_SIZE = 150;
 /** 커밋 직전 쓰기 수 상한 — 500에서 재시도·여유분을 뺀 보수적 값. 일괄 작업 비용 추정(`bulkOperationCost`)도 이 값을 본다. */
 export const MAX_SCHEDULE_TRANSACTION_WRITES = 480;
 
+/**
+ * 저장·삭제 트랜잭션이 대상자-월 캐시를 고쳐 쓰는(write-through) 대상자-월 수의 상한 — 이 요청이 저장·삭제하는 근무(수정 전 모습 포함)의
+ * (대상자, 시작일의 달)이 이보다 많으면 캐시를 읽지 않고 무효화만 한다(`server/schedules/clientMonthWriteThrough.ts`). 단건 저장은 1~2,
+ * 대상자 묶음 일괄 청크(150건 ≈ 대상자 3~5명)도 들어오고, 날짜순 일괄 청크(대상자 수십 명)는 넘는다. 일괄 저장 비용 셈(`chunkedSaveCost`·
+ * `bulkOperationCost`)도 이 값을 본다.
+ */
+export const WRITE_THROUGH_MAX_CLIENT_MONTHS = 8;
+
 /** 한 요청이 걸칠 수 있는 날짜 폭(자정 넘김 익일 포함). CSV 가져오기가 이 폭을 넘는 파일을 미리 거부한다. */
 export const MAX_SCHEDULE_BATCH_SPAN_DAYS = 45;
 

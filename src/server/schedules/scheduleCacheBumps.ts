@@ -91,6 +91,14 @@ export function planScheduleCacheBumps(
   };
 }
 
+/**
+ * 계획이 올리는 대상자-월 게이트(`schedulesClient`)의 키(`{대상자}-{YYYY-MM}`) — 저장·삭제 트랜잭션이 이 대상자-월 캐시를 고쳐 쓴다
+ * (`clientMonthWriteThrough.ts`). 계획과 같은 목록이라 "올리는 게이트"와 "고쳐 쓸 캐시"가 갈라지지 않는다.
+ */
+export function bumpedClientMonthKeys(bumps: readonly ScheduleCacheBump[]): string[] {
+  return bumps.flatMap((bump) => (bump.kind === "source" && bump.source === "schedulesClient" ? [bump.key] : []));
+}
+
 /** 이 계획(또는 그 일부)이 내는 쓰기 수 — 커밋 전 쓰기 상한 검사에 더한다. */
 export function scheduleCacheBumpWrites(bumps: readonly ScheduleCacheBump[]): number {
   return bumps.length;
