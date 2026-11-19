@@ -105,7 +105,8 @@
   서비스가 정적으로 싣는다)·`auth-context.tsx`·`session-end.ts`(끝난 세션을 화면으로 올리는 통로 — services·auth-context가
   올리고 `AppProviders`가 `onSessionEnded`로 받는다, lib은 utils를 못 읽어 여기 둔다. 정말 끝났는지 토큰을 새로 받아 보는 `probeSessionEnd`도 여기). `features`는 `auth-context`(`useAuth`·`endSession`·`preloadFirestore`)만 쓰고
   `lib/firebase`·`lib/firestore`는 `services`를 거친다(경계 테스트로 강제). ⚠️ `auth-context`는 루트 틀이 모든 화면에서 읽으므로
-  Firestore를 사용자 문서를 읽을 때 `import()`로 부른다(U01 — 로그인·가입·약관·설명서 첫 로드 ≈100kB 감소). 루트 틀·가벼운 화면의
+  Firestore를 사용자 문서를 읽을 때 `import()`로 부른다(U01 — 로그인·가입·약관·설명서 첫 로드 ≈100kB 감소). 조각을 받지 못하면 다음에
+  다시 받고 로그아웃·세션 끝내기는 끝까지 간다(`src/lib/auth-context.lazyFirestoreFailure.test.tsx`). 루트 틀·가벼운 화면의
   정적 import 그래프에 `lib/firestore`·`firebase/firestore`가 없는지는 `src/architecture/initial-load.test.ts`가 막는다. 로그아웃 때 지울 브라우저 데이터는 `auth-context`의
   `registerLogoutCleanup`으로 등록한다 — 대상자-월 캐시 정리는 루트 레이아웃이 늘 읽는 `features/app-shell/AppProviders.tsx`가
   등록한다(로그인 화면 포함 모든 화면, A4-006·A4-024). 루트 레이아웃이 `AppProviders`로 children을 감싸고, `AuthProvider`는

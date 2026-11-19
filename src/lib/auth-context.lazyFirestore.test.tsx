@@ -2,7 +2,8 @@
 // src/lib/auth-context.lazyFirestore.test.tsx
 // Firestore를 **쓸 때** 불러오는가(U01 · B4-007). auth-context는 루트 틀이 모든 화면에서 읽는다 — 정적으로 import하면
 // 로그인·가입·약관·설명서 첫 로드에도 Firestore SDK(≈110kB gzip)가 실렸다. 모듈 대역의 factory가 처음 불리는 순간이
-// "불러온 때"다(vitest는 factory를 파일마다 한 번만 부른다 — 그래서 한 흐름으로 차례대로 본다).
+// "불러온 때"다(vitest는 성공한 factory를 파일마다 한 번만 부른다 — 그래서 한 흐름으로 차례대로 본다. 받기 실패는
+// auth-context.lazyFirestoreFailure.test).
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

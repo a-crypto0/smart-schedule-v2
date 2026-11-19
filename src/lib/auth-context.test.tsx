@@ -32,7 +32,8 @@ vi.mock("firebase/auth", () => ({
 vi.mock("@/lib/firebase", () => ({
   auth: { get currentUser() { return mocks.currentUser; } },
 }));
-// Firestore는 auth-context가 쓸 때 `import()`로 부른다(U01 — 언제 부르는지는 auth-context.lazyFirestore.test).
+// Firestore는 auth-context가 쓸 때 `import()`로 부른다(U01 — 언제 부르는지는 auth-context.lazyFirestore.test,
+// 받지 못할 때는 auth-context.lazyFirestoreFailure.test).
 vi.mock("@/lib/firestore", () => ({
   getUserDocument: (uid: string) => mocks.getDoc({ path: `users/${uid}` }),
   clearFirestoreCache: mocks.clearFirestoreCache,
