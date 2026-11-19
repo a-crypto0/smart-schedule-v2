@@ -3,9 +3,12 @@
 // 앱 코드는 이 파일을 import하지 않는다. 트랜잭션 함수가 끝까지 돌았을 때만 쓰기를 커밋하고(원자성),
 // 트랜잭션 안의 읽기를 **순서대로** 기록한다(`reads`) — 라우트를 단계 함수로 나눠도 읽기 순서·조회 범위가 그대로인지 본다.
 // 계산·판정·재배분·캐시 계획은 전부 실제 코드다. 세계와 무작위 저장 요청은 `schedules.saveRules.test.ts`·`schedules.mutationTrace.test.ts`가 함께 쓴다.
+// 트랜잭션 밖 읽기·쓰기(`db.getAll`·`doc.get`·`doc.set`·`query.get`)도 받는다 — 대상자-월 캐시 빌더(`reportCache.getOrComputeClientMonthSchedules`)를
+// 같은 세계에 대고 저장 → 저장자 달력 재요청을 함께 잰다(`saveRefetchReads.test.ts`). 밖 읽기도 `billedReads`에 더하고 `reads`(지문)에는 넣지 않는다.
 import { calcWork } from "@/domain/schedule/workCalculation";
 
 type Ref = { id: string; path: string };
+type Data = Record<string, unknown>;
 type Where = [field: string, op: string, value: unknown];
 type Query = { collection: string; wheres: Where[] };
 type Write = { kind: "set" | "update" | "delete"; path: string; data?: Record<string, unknown>; merge?: boolean };
@@ -25,27 +28,56 @@ export const routeFake = {
    */
   billedReads: 0,
   /**
-   * 켜면 커밋된 근무(`schedules/*`) 쓰기를 `docs`에 반영한다 — 여러 요청(청크)을 잇따라 보내는 계측이 앞 청크가 저장한 근무를
-   * 다음 청크에서 읽게. 지문 테스트는 요청마다 세계를 새로 심으므로 끈 채로 둔다(`seedWorld`가 끈다).
+   * 켜면 커밋된 쓰기를 `docs`에 반영한다 — 여러 요청(청크)을 잇따라 보내는 계측이 앞 청크가 저장한 근무를 다음 청크에서 읽게,
+   * 캐시 게이트·대상자-월 캐시·신호도 Firestore처럼(병합·increment·delete) 남긴다. 지문 테스트는 요청마다 세계를 새로 심으므로
+   * 끈 채로 둔다(`seedWorld`가 끈다).
    */
   applyCommits: false,
+  /** 트랜잭션 밖 쓰기(`doc.set` — 캐시 빌더의 캐시 쓰기)의 문서 경로. 바로 `docs`에 반영한다. */
+  outsideWrites: [] as string[],
   /** 읽기 전용(`{ readOnly: true }`)으로 연 트랜잭션 수 — 그 안의 쓰기는 던진다(사전 판정 경로가 쓰지 않는지 본다). */
   readOnlyTransactions: 0,
 };
 
-/** 커밋된 근무 쓰기를 문서에 반영한다 — `FieldValue.delete()`는 키를 지운다(게이트·감사·락은 저장 경로가 다시 읽지 않아 두지 않는다). */
-function applyScheduleWrites(writes: Write[]) {
-  for (const write of writes) {
-    if (!write.path.startsWith("schedules/")) continue;
-    if (write.kind === "delete") { routeFake.docs.delete(write.path); continue; }
-    const base = write.kind === "update" || write.merge ? { ...(routeFake.docs.get(write.path) ?? {}) } : {};
-    for (const [key, value] of Object.entries(write.data ?? {})) {
-      const method = (value as { methodName?: unknown } | null)?.methodName;
-      if (typeof method === "string" && method.endsWith("delete")) delete base[key];
-      else base[key] = value;
-    }
-    routeFake.docs.set(write.path, base);
+const DELETE_FIELD = Symbol("delete");
+
+const methodOf = (value: unknown): unknown => (value && typeof value === "object" ? (value as { methodName?: unknown }).methodName : undefined);
+const isPlainMap = (value: unknown): value is Data =>
+  !!value && typeof value === "object" && !Array.isArray(value) && typeof methodOf(value) !== "string";
+
+/**
+ * 쓰는 값 하나를 저장 값으로 — 센티널을 풀고(increment는 이전 숫자 + operand, 없으면 0에서; delete는 키 삭제) 평범한 값은 복사한다.
+ * Firestore처럼 `undefined`는 거부한다(이 앱은 `ignoreUndefinedProperties`를 켜지 않아 실제 커밋이 실패한다). 맵은 `merge`일 때만
+ * 이전 맵에 깊게 합친다(set merge) — update·set은 받은 맵으로 통째로 바꾼다.
+ */
+function resolveField(previous: unknown, value: unknown, path: string, merge: boolean): unknown {
+  if (value === undefined) throw new Error(`fake: undefined 값(${path}) — Firestore가 거부한다`);
+  const method = methodOf(value);
+  if (typeof method === "string") {
+    if (method.endsWith("delete")) return DELETE_FIELD;
+    if (method.endsWith("increment")) return (typeof previous === "number" ? previous : 0) + Number((value as { operand?: unknown }).operand);
+    throw new Error(`fake: 지원하지 않는 센티널 ${method}`);
   }
+  if (Array.isArray(value)) return value.map((item, index) => resolveField(undefined, item, `${path}[${index}]`, false));
+  if (isPlainMap(value)) return mergeMap(merge && isPlainMap(previous) ? previous : {}, value, path, merge);
+  return value;
+}
+
+function mergeMap(base: Data, patch: Data, path: string, merge: boolean): Data {
+  const next: Data = { ...base };
+  for (const [key, value] of Object.entries(patch)) {
+    const resolved = resolveField(next[key], value, `${path}.${key}`, merge);
+    if (resolved === DELETE_FIELD) delete next[key];
+    else next[key] = resolved;
+  }
+  return next;
+}
+
+/** 쓰기 1건을 문서에 반영한다 — set은 통째로, set(merge)·update는 이전 문서에 합친다(set merge만 안쪽 맵까지 깊게). */
+function applyWrite(write: Write) {
+  if (write.kind === "delete") { routeFake.docs.delete(write.path); return; }
+  const base = write.kind === "update" || write.merge ? routeFake.docs.get(write.path) ?? {} : {};
+  routeFake.docs.set(write.path, mergeMap(base, write.data ?? {}, write.path, write.merge === true));
 }
 
 function matches(data: Record<string, unknown>, [field, op, value]: Where): boolean {
@@ -72,11 +104,55 @@ export function queryBilledReads(collection: string, wheres: Where[]): number {
   return Math.max(1, queryDocs(collection, wheres).length);
 }
 
-const makeQuery = (collection: string, wheres: Where[]): Query & { where: (...w: Where) => unknown } => ({
+/**
+ * 트랜잭션 밖 조회의 결과 순서 — Firestore처럼 범위 조건 필드 오름차순, 같으면 문서 id(코드 단위 순). 캐시 빌더가 쓰는 배열을
+ * write-through 결과와 **순서까지** 견주기 위해서다. 트랜잭션 안 조회는 심은 순서 그대로 둔다(지문이 그 순서로 고정돼 있다).
+ */
+function inFirestoreOrder(collection: string, wheres: Where[], entries: Array<[string, Data]>): Array<[string, Data]> {
+  const rangeField = wheres.find(([, op]) => op === ">=" || op === "<=")?.[0];
+  const compare = (left: unknown, right: unknown) => (String(left) < String(right) ? -1 : String(left) > String(right) ? 1 : 0);
+  return [...entries].sort(([leftPath, left], [rightPath, right]) =>
+    (rangeField ? compare(left[rangeField], right[rangeField]) : 0)
+    || compare(leftPath.slice(collection.length + 1), rightPath.slice(collection.length + 1)));
+}
+
+const snapshotOf = (path: string, id: string) => {
+  const data = routeFake.docs.get(path);
+  return { id, exists: data !== undefined, data: () => data };
+};
+
+type FakeQuery = Query & { where: (...w: Where) => FakeQuery; get: () => Promise<{ docs: Array<{ id: string; data: () => Data }> }> };
+
+const makeQuery = (collection: string, wheres: Where[]): FakeQuery => ({
   collection,
   wheres,
   where: (...w: Where) => makeQuery(collection, [...wheres, w]),
+  // 트랜잭션 밖 조회(캐시 빌더) — 돌려준 문서 수만큼(0건이어도 1) 과금.
+  get: async () => {
+    const docs = inFirestoreOrder(collection, wheres, queryDocs(collection, wheres))
+      .map(([path, data]) => ({ id: path.slice(collection.length + 1), data: () => data }));
+    routeFake.billedReads += Math.max(1, docs.length);
+    return { docs };
+  },
 });
+
+/** 문서 ref — 트랜잭션은 `id`·`path`만 쓰고, 트랜잭션 밖(캐시 빌더)은 `get`·`set`을 부른다. */
+function makeDocRef(collection: string, id?: string) {
+  const docId = id ?? `auto-${++routeFake.autoId}`;
+  const path = `${collection}/${docId}`;
+  return {
+    id: docId,
+    path,
+    get: async () => {
+      routeFake.billedReads += 1;
+      return snapshotOf(path, docId);
+    },
+    set: async (data: Data, setOptions?: { merge?: boolean }) => {
+      applyWrite({ kind: "set", path, data, ...(setOptions?.merge && { merge: true }) });
+      routeFake.outsideWrites.push(path);
+    },
+  };
+}
 
 /**
  * `@/server/firebase/admin`의 대역 — `vi.mock` 팩토리가 돌려준다. `Bearer staff-1`이면 사회복지사, `Bearer error:<코드>`면 인증이 그 코드로
@@ -92,12 +168,14 @@ export function fakeAdminModule() {
     },
     getAdminDb: () => ({
       collection: (name: string) => ({
-        doc: (id?: string) => {
-          const docId = id ?? `auto-${++routeFake.autoId}`;
-          return { id: docId, path: `${name}/${docId}` };
-        },
+        doc: (id?: string) => makeDocRef(name, id),
         where: (...w: Where) => makeQuery(name, [w]),
       }),
+      // 트랜잭션 밖 여러 문서 읽기(캐시 빌더의 소스 버전) — 문서마다 1(없는 문서도).
+      getAll: async (...refs: Ref[]) => {
+        routeFake.billedReads += refs.length;
+        return refs.map((ref) => snapshotOf(ref.path, ref.id));
+      },
       runTransaction: async (fn: (tx: unknown) => Promise<unknown>, options?: { readOnly?: boolean }) => {
         const staged: Write[] = [];
         const readOnly = options?.readOnly === true;
@@ -110,10 +188,7 @@ export function fakeAdminModule() {
           getAll: async (...refs: Ref[]) => {
             routeFake.reads.push({ getAll: refs.map((ref) => ref.path) });
             routeFake.billedReads += refs.length;
-            return refs.map((ref) => {
-              const data = routeFake.docs.get(ref.path);
-              return { id: ref.id, exists: data !== undefined, data: () => data };
-            });
+            return refs.map((ref) => snapshotOf(ref.path, ref.id));
           },
           get: async (query: Query) => {
             routeFake.reads.push({ get: query.collection, where: query.wheres });
@@ -131,7 +206,7 @@ export function fakeAdminModule() {
         const result = await fn(transaction);
         // 함수가 던지면 여기까지 오지 않는다 — 스테이징한 쓰기는 버려진다(원자성).
         routeFake.committed.push(...staged);
-        if (routeFake.applyCommits) applyScheduleWrites(staged);
+        if (routeFake.applyCommits) staged.forEach(applyWrite);
         return result;
       },
     }),
@@ -167,6 +242,7 @@ export function seedWorld() {
   routeFake.autoId = 0;
   routeFake.billedReads = 0;
   routeFake.applyCommits = false;
+  routeFake.outsideWrites.length = 0;
   routeFake.readOnlyTransactions = 0;
   seedClient("c1", { assignedStaffIds: ["w1", "w2", "w3", "w4", "w5", "w6", "staff-1"], splitBonusAtMidnight: true, 돌봄코치AnnualLimit: 10 });
   seedClient("c2", { assignedStaffIds: ["w1", "w2", "w3", "w6", "staff-1"] });
