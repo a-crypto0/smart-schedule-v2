@@ -22,7 +22,8 @@ const state = vi.hoisted(() => ({
   fetchOk: true,
 }));
 
-vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: { getIdToken: async () => "token" } } }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: async () => "token" } } }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, name: string) => ({ name })),

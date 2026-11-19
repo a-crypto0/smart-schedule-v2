@@ -4,7 +4,7 @@
 import {
   collection, onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { AppUser, ScheduleScenario, ScenarioWriteInput } from "@/types";
 import { hasRole } from "@/domain/access/roles";

@@ -7,12 +7,59 @@ import {
   onAuthStateChanged,
   type User,
 } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
-import { auth, clearFirestoreCache, db } from "./firebase";
+import { auth } from "./firebase";
 import { notifySessionEnded, probeSessionEnd } from "./session-end";
 import { hasRole } from "@/domain/access/roles";
 import { loginPathForSessionEnd, type SessionEndReason } from "@/domain/access/sessionEnd";
 import type { AppUser } from "@/types";
+
+let firestoreModule: Promise<typeof import("./firestore")> | null = null;
+
+/**
+ * Firestore는 **쓸 때 불러온다**(U01 · B4-007) — 이 모듈은 루트 틀이 모든 화면에서 읽으므로, 정적으로 import하면
+ * 로그인·가입·약관·설명서 첫 로드에도 Firestore SDK가 실린다. 데이터를 그리는 화면은 서비스가 이미 정적으로 실어 두어
+ * 여기서 부를 때 새로 받지 않는다. 받는 약속은 하나를 나눠 쓰고, 받기가 실패하면(망 오류) 다음에 다시 받는다.
+ */
+function loadFirestore(): Promise<typeof import("./firestore")> {
+  firestoreModule ??= import("./firestore").catch((error: unknown) => {
+    firestoreModule = null;
+    throw error;
+  });
+  return firestoreModule;
+}
+
+/**
+ * Firestore를 미리 받아 둔다 — 곧 사용자 문서를 읽을 화면(로그인 화면·로그인된 앱 틀)이 그린 뒤에 부른다.
+ * 실패해도 조용히 넘어간다 — 실제로 읽을 때 다시 받고, 그때의 실패는 읽기 오류로 다룬다(재시도·'다시 시도').
+ */
+export function preloadFirestore(): void {
+  loadFirestore().catch(() => {});
+}
+
+/** 비밀번호 확인(Auth 왕복)과 겹쳐 Firestore를 받는다 — 로그인 화면이 그린 뒤 미리 받아 두었으면 바로 끝난다. */
+function signInWhilePreloading(email: string, password: string) {
+  preloadFirestore();
+  return signInWithEmailAndPassword(auth, email, password);
+}
+
+/** 사용자 문서(`users/{uid}`) 1건 — 읽기 1. */
+async function getUserDoc(uid: string) {
+  const { getUserDocument } = await loadFirestore();
+  return getUserDocument(uid);
+}
+
+/**
+ * Firestore 영속 캐시 비우기(공유 PC 배포에서만 동작 — `lib/firestore`). 모듈을 받지 못해도(망 오류) 로그아웃은 끝까지 간다.
+ * 로그인된 탭은 사용자 문서를 읽을 때 이미 받아 두었으므로, 보통은 새로 받지 않는다.
+ */
+async function clearFirestoreCacheLazily(): Promise<void> {
+  try {
+    const { clearFirestoreCache } = await loadFirestore();
+    await clearFirestoreCache();
+  } catch {
+    // 모듈을 받지 못했다 — 위 설명대로 넘어간다.
+  }
+}
 
 /** 로그아웃 때 지울 브라우저 데이터 — 누구의 세션이 끝났는지(`uid`, 모르면 null)를 받는다. */
 type LogoutCleanup = (session: { uid: string | null }) => Promise<void> | void;
@@ -37,7 +84,7 @@ function runLogoutCleanups(uid: string | null): Promise<unknown> {
 
 /** 세션이 끝난 뒤 지울 브라우저 데이터 — Firestore 영속 캐시(공유 PC 정책일 때만)와 등록된 정리(그 사람의 대상자-월 캐시). */
 function clearSessionData(uid: string | null): Promise<unknown> {
-  return Promise.all([clearFirestoreCache(), runLogoutCleanups(uid)]);
+  return Promise.all([clearFirestoreCacheLazily(), runLogoutCleanups(uid)]);
 }
 
 /**
@@ -106,7 +153,7 @@ async function readProfile(uid: string): Promise<ProfileResult> {
   for (let attempt = 0; attempt <= PROFILE_RETRY_DELAYS_MS.length; attempt += 1) {
     if (attempt > 0) await wait(PROFILE_RETRY_DELAYS_MS[attempt - 1]);
     try {
-      const snap = await getDoc(doc(db, "users", uid));
+      const snap = await getUserDoc(uid);
       if (!snap.exists()) return { kind: "missing" };
       const data = snap.data() as AppUser;
       return data.isActive ? { kind: "active", user: { ...data, uid } } : { kind: "inactive" };
@@ -213,7 +260,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const email = `${loginId}@center.local`;
     loginsInFlight.current += 1;
     try {
-      const credential = await signInWithEmailAndPassword(auth, email, password);
+      const credential = await signInWhilePreloading(email, password);
       // ⚠️ 리스너에 기대지 않고 여기서 사용자 문서를 직접 읽는다(A4-001). 세션이 살아 있는 **같은 uid**로
       // 다시 로그인하면 Firebase가 onAuthStateChanged를 다시 부르지 않는다 — 문서 로드가 한 번 실패한
       // 뒤에는 user가 null로 남아 /login ↔ /dashboard를 오갔고, 새로 고침 말고는 빠져나갈 길이 없었다.
@@ -269,7 +316,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
       return;
     }
-    const snap = await getDoc(doc(db, "users", firebaseUser.uid));
+    const snap = await getUserDoc(firebaseUser.uid);
     if (!snap.exists()) return;
     const data = snap.data() as AppUser;
     if (data.isActive) {

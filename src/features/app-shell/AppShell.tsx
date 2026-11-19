@@ -13,7 +13,7 @@ import { Modal } from "@/components/ui/Modal";
 import { HELP_HREF, PracticeCoach } from "@/features/help/PracticeCoach";
 import { buildBottomTabs, buildNavigation, describeCurrentPage, isNavigationActive, type AppNavigationIcon } from "@/features/app-shell/navigation";
 import { SettingsIcon } from "@/features/settings/SettingsIcon";
-import { useAuth, type AuthProfileError } from "@/lib/auth-context";
+import { preloadFirestore, useAuth, type AuthProfileError } from "@/lib/auth-context";
 
 function BrandMark() {
   return (
@@ -94,13 +94,33 @@ function AppShellAuthError({ reason, onRetry, onLogout }: {
   );
 }
 
+const SIDEBAR_COLLAPSED_KEY = "smart-schedule:sidebar-collapsed";
+
+/** 왼쪽 메뉴 접힘 — 브라우저에 기억한다. 저장값은 그린 뒤 읽는다(서버 그림과 어긋나지 않게). */
+function useSidebarCollapsed(): [boolean, () => void] {
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    setCollapsed(window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true");
+  }, []);
+  const toggle = () => {
+    setCollapsed((current) => {
+      const next = !current;
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+      return next;
+    });
+  };
+  return [collapsed, toggle];
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading, authError, logout, retryProfile, isAdmin, isStaff } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [confirmLogout, setConfirmLogout] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, toggleSidebar] = useSidebarCollapsed();
   const canManage = isAdmin() || isStaff();
+  // 사용자 문서를 읽을 Firestore를 인증 복원(Auth 왕복)과 겹쳐 받아 둔다(U01) — 서비스가 이미 실은 화면에서는 새로 받지 않는다.
+  useEffect(preloadFirestore, []);
 
   useEffect(() => {
     if (loading) return;
@@ -111,18 +131,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     if (user.mustChangePassword) router.replace("/change-password");
   }, [authError, loading, router, user]);
-
-  useEffect(() => {
-    setSidebarCollapsed(window.localStorage.getItem("smart-schedule:sidebar-collapsed") === "true");
-  }, []);
-
-  const toggleSidebar = () => {
-    setSidebarCollapsed((collapsed) => {
-      const next = !collapsed;
-      window.localStorage.setItem("smart-schedule:sidebar-collapsed", String(next));
-      return next;
-    });
-  };
 
   if (!loading && !user && authError) {
     return <AppShellAuthError reason={authError} onRetry={retryProfile} onLogout={logout} />;

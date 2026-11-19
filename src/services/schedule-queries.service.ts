@@ -8,7 +8,7 @@
 import {
   collection, getDocs, getDocsFromServer, query, where, orderBy, type QueryDocumentSnapshot,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
 import { isWorkerOnlyUser } from "@/domain/access/roles";

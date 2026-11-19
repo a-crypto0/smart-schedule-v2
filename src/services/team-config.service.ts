@@ -1,6 +1,6 @@
 // src/services/team-config.service.ts
 import { doc, onSnapshot, Unsubscribe } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { TeamConfig } from "@/types";
 import { apiSend } from "./api-client";

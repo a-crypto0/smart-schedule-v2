@@ -19,7 +19,8 @@ const fs = vi.hoisted(() => ({
   notified: [] as string[],
 }));
 
-vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: null } }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 vi.mock("firebase/firestore", () => ({
   collection: (_db: unknown, name: string) => ({ name, constraints: [] }),
   doc: vi.fn(),

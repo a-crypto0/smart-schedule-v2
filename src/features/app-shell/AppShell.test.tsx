@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   retryProfile: vi.fn(),
   logout: vi.fn(),
+  preloadFirestore: vi.fn(),
   auth: {} as { user: null; loading: boolean; authError: AuthProfileError | null },
 }));
 
@@ -20,6 +21,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard",
 }));
 vi.mock("@/lib/auth-context", () => ({
+  preloadFirestore: mocks.preloadFirestore,
   useAuth: () => ({
     ...mocks.auth,
     retryProfile: mocks.retryProfile,
@@ -76,5 +78,11 @@ describe("AppShell — 로그인 상태를 확정하지 못한 세션", () => {
 
     expect(screen.getByText("업무 공간을 준비하고 있습니다")).toBeTruthy();
     expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it("인증을 복원하는 동안 사용자 문서를 읽을 Firestore를 미리 받는다(U01)", () => {
+    mocks.auth = { user: null, loading: true, authError: null };
+    render(<AppShell><p>본문</p></AppShell>);
+    expect(mocks.preloadFirestore).toHaveBeenCalledTimes(1);
   });
 });

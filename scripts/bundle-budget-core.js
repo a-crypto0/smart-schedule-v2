@@ -4,11 +4,15 @@
  * 번들 크기 예산의 순수 계산 — Next 빌드 매니페스트에서 라우트별 First Load JS를 구하고 예산과 대조한다
  * (종합분석 B4 §8 2-f · B4-007). 실행은 check-bundle-budget.js, 예산은 bundle-budget.json.
  *
- * 왜 필요한가: 앱 셸이 Firebase Auth·Firestore를 정적 import해 로그인 화면도 ≈240kB이고, 달력 모달·현황 패널이 정적
- * import라 /calendar가 ≈350kB다. 예산이 없으면 정적 import 하나가 전 라우트를 조용히 키워도 아무도 모른다.
+ * 왜 필요한가: 예전에는 앱 셸이 Firebase Auth·Firestore를 정적 import해 로그인 화면도 ≈240kB였다(2026-11-19 Firestore 지연
+ * 로드로 ≈143kB — U01). 달력 모달·현황 패널이 정적 import라 /calendar가 ≈350kB다. 예산이 없으면 정적 import 하나가 전 라우트를
+ * 조용히 키워도 아무도 모른다.
  *
  * 크기는 Next가 빌드 표에 찍는 것과 같은 식이다(next/dist/build/utils.js `getJsPageSizeInKb`):
- *  - 앱 라우트의 First Load = `app-build-manifest.json`의 그 페이지 항목(레이아웃 청크 포함)의 .js 파일 gzip 합.
+ *  - 앱 라우트의 First Load = `app-build-manifest.json`의 그 페이지 항목의 .js 파일 gzip 합. ⚠️ 페이지가 import한 청크만이고,
+ *    루트·그룹 레이아웃에만 있는 청크(`/layout` 항목)는 들어가지 않는다 — 브라우저는 그것까지 받는다. 그래서 /terms가 105kB로
+ *    보여도 루트 틀이 싣던 Firestore까지 실제로는 ≈249kB를 받았다. 루트 틀이 정적으로 싣는 것은 구조 테스트
+ *    `src/architecture/initial-load.test.ts`가 막는다.
  *  - 공통(shared by all) = `build-manifest.json`의 `rootMainFiles` gzip 합.
  *  - gzip은 level 9(Next가 쓰는 gzip-size와 같다), kB는 1,000바이트.
  * 라우트 핸들러(`/route` — API·manifest)와 레이아웃·오류 경계 항목은 페이지가 아니라 뺀다.

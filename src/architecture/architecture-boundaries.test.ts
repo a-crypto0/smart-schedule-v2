@@ -459,9 +459,9 @@ describe("architecture boundaries", () => {
 
   it("keeps browser Firebase access behind services", () => {
     // features가 Firestore를 직접 열면 읽기 예산·권한 스코프 규칙이 화면마다 흩어진다.
-    // 패키지(firebase)는 위 패키지 정책이 막고, 여기서는 SDK 초기화 모듈(`lib/firebase`)을 막는다.
+    // 패키지(firebase)는 위 패키지 정책이 막고, 여기서는 SDK 초기화 모듈(`lib/firebase` Auth · `lib/firestore`)을 막는다.
     const violations = filesUnder("features")
-      .filter((file) => resolvedImportsOf(file).some((to) => srcPath(to) === "lib/firebase.ts"))
+      .filter((file) => resolvedImportsOf(file).some((to) => ["lib/firebase.ts", "lib/firestore.ts"].includes(srcPath(to))))
       .map(srcPath);
 
     expect(violations).toEqual([]);

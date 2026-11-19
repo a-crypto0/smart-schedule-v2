@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchAiConfigured, parseAvailabilityText } from "./ai-parse.service";
 
-vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: async () => "token" } }, db: {} }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: async () => "token" } } }));
 const input = { text: "15일 근무 불가", year: 2026, month: 10, candidates: [{ id: "w1", name: "지원인력" }] };
 const result = { entries: [{ workerId: "w1", workerLabel: "지원인력", dates: [{ kind: "day", day: 15 }], sourceText: input.text }] };
 const fetchMock = vi.fn();

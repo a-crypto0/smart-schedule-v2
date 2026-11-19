@@ -1,19 +1,19 @@
 {
-  "_note": "라우트별 First Load JS 상한(kB, gzip, Next 빌드 표와 같은 값). 2026-11-10 빌드(Next 15.5.28) + 10% 여유. 일부러 키웠으면 `node scripts/check-bundle-budget.js --suggest`로 다시 잡고 이유를 커밋에 남긴다. 목록에 없는 새 라우트는 defaultRouteKb.",
+  "_note": "라우트별 First Load JS 상한(kB, gzip, Next 빌드 표와 같은 값). 2026-11-10 빌드(Next 15.5.28) + 10% 여유. 2026-11-19 Firestore 지연 로드(U01)로 줄어든 /login·/signup·/change-password·/help는 그 빌드 + 10%로 낮췄다. 일부러 키웠으면 `node scripts/check-bundle-budget.js --suggest`로 다시 잡고 이유를 커밋에 남긴다. 목록에 없는 새 라우트는 defaultRouteKb.",
   "sharedKb": 114,
   "defaultRouteKb": 300,
   "routes": {
     "/": 114,
     "/_not-found": 115,
     "/calendar": 394,
-    "/change-password": 279,
+    "/change-password": 165,
     "/dashboard": 316,
-    "/help": 277,
-    "/login": 268,
+    "/help": 167,
+    "/login": 158,
     "/settings": 285,
     "/settings/[tab]": 285,
     "/setup": 121,
-    "/signup": 272,
+    "/signup": 163,
     "/terms": 116
   }
 }

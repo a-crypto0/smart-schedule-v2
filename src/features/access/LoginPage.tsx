@@ -2,7 +2,7 @@
 "use client";
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AuthProfileLoadError, useAuth } from "@/lib/auth-context";
+import { AuthProfileLoadError, preloadFirestore, useAuth } from "@/lib/auth-context";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { SESSION_END_MESSAGES, sessionEndReasonFromSearch } from "@/domain/access/sessionEnd";
 import { AUTH_ICONS, AuthField, AuthFormError, AuthNotice, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
@@ -42,6 +42,8 @@ export function LoginPage() {
   useEffect(() => {
     const reason = sessionEndReasonFromSearch(window.location.search);
     if (reason) setSessionNotice(SESSION_END_MESSAGES[reason]);
+    // 로그인하면 바로 사용자 문서를 읽는다 — 첫 로드에는 Firestore를 싣지 않고(U01), 그린 뒤 아이디를 입력하는 동안 받아 둔다.
+    preloadFirestore();
   }, []);
 
   if (user) {

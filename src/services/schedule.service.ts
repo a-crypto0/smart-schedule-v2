@@ -5,7 +5,7 @@ import {
   collection,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { isWorkerOnlyUser, readsOwnSchedulesOnly } from "@/domain/access/roles";
 import { sortSchedules } from "@/domain/schedule/scheduleOrder";

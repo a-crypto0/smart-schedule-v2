@@ -15,7 +15,8 @@ interface Constraint { kind: string; field?: string; op?: string; value?: unknow
 
 const issued = vi.hoisted(() => ({ queries: [] as Constraint[][], clientMonths: vi.fn() }));
 
-vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: null } }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, name: string) => ({ name })),

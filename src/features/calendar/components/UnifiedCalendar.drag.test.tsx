@@ -34,7 +34,8 @@ vi.mock("next/dynamic", () => ({
   default: () => () => null,
 }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: mocks.user }) }));
-vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: null } }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 vi.mock("@/features/calendar/components/useCalendarData", () => ({ useCalendarData: () => mocks.data }));
 vi.mock("@/services/schedule.service", () => ({
   createLiveScheduleEditorApi: () => mocks.liveApi,

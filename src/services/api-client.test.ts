@@ -8,7 +8,6 @@ const auth = vi.hoisted(() => {
 });
 vi.mock("@/lib/firebase", () => ({
   auth: { get currentUser() { return auth.state.currentUser; } },
-  db: {},
 }));
 
 import { onSessionEnded } from "@/lib/session-end";

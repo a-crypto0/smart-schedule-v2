@@ -7,7 +7,7 @@ import {
   getCountFromServer,
   onSnapshot, query, where, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { canReadAllClients, hasRole, isCoachOnlyUser, readsAsWorkerOnly } from "@/domain/access/roles";
 import { mergeClientSources } from "@/domain/access/permissions";

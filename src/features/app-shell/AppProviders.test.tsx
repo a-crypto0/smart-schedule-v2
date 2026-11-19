@@ -25,13 +25,11 @@ vi.mock("firebase/auth", () => ({
   signInWithEmailAndPassword: vi.fn(),
   signOut: mocks.signOut,
 }));
-vi.mock("firebase/firestore", () => ({
-  doc: (_db: unknown, collection: string, id: string) => ({ path: `${collection}/${id}` }),
-  getDoc: mocks.getDoc,
-}));
 vi.mock("@/lib/firebase", () => ({
   auth: { get currentUser() { return mocks.currentUser; } },
-  db: {},
+}));
+vi.mock("@/lib/firestore", () => ({
+  getUserDocument: (uid: string) => mocks.getDoc({ path: `users/${uid}` }),
   clearFirestoreCache: vi.fn(async () => {}),
 }));
 vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));

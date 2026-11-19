@@ -4,7 +4,7 @@ import {
   getCountFromServer,
   onSnapshot, query, where, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { Pattern, UserRole } from "@/types";
 import { apiSend, sendBatched } from "./api-client";

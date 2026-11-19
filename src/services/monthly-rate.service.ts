@@ -1,6 +1,6 @@
 // src/services/monthly-rate.service.ts
 import { doc, getDoc, onSnapshot, Unsubscribe } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { MonthlyRateScope, MonthlyRateSheet } from "@/types";
 import { apiSend } from "./api-client";

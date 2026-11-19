@@ -4,7 +4,7 @@
 // 이 표로 확인한다 — 원인 문장은 같고, 뒤에 붙는 대안("달력에서 직접 입력"·"기존 자동 생성")은 기능마다 다르다.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: async () => "token" } }, db: {} }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: async () => "token" } } }));
 
 import { parseAvailabilityText } from "./ai-parse.service";
 import { parseRosterInstruction } from "./ai-roster.service";

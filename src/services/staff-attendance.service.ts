@@ -6,7 +6,7 @@ import {
   where,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import type { StaffAttendance } from "@/types";

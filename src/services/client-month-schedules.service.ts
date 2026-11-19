@@ -14,7 +14,7 @@
 // - 주거코치는 신호를 읽을 수 없다(대상자 명단 열거 차단) — 진입 때 받고, 화면에 돌아왔을 때
 //   5분이 지났으면 다시 받는다.
 import { collection, onSnapshot, orderBy, query, where, type Unsubscribe } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
 import { hasAnyRole } from "@/domain/access/roles";

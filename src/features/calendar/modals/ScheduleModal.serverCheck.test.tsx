@@ -26,7 +26,8 @@ const net = vi.hoisted(() => ({
 
 vi.mock("react-hot-toast", () => ({ default: net.notify }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: net.user }) }));
-vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: { getIdToken: async () => "tok" } } }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: async () => "tok" } } }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 vi.mock("firebase/firestore", () => {
   const where = (field: string, op: string, value: unknown): Constraint => ({ kind: "where", field, op, value });
   const matches = (row: Record<string, unknown>, c: Constraint) => {

@@ -21,7 +21,8 @@ const store = vi.hoisted(() => ({
   byClients: [] as string[][],
 }));
 
-vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: null } }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 
 function matches(doc: Record<string, unknown>, constraint: Constraint): boolean {
   if (constraint.kind !== "where") return true;

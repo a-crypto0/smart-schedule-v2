@@ -6,8 +6,8 @@ const authMock = vi.hoisted(() => ({
 
 vi.mock("@/lib/firebase", () => ({
   auth: { currentUser: { getIdToken: authMock.getIdToken } },
-  db: {},
 }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, name: string) => ({ name })),

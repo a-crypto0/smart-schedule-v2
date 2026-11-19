@@ -25,7 +25,7 @@ export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
   "domain/voucher/voucherAutoFill.ts › buildVoucherFillPlan": 118,
   "features/access/ChangePasswordPage.tsx › ChangePasswordPage": 112,
   "features/access/SignupPage.tsx › SignupPage": 137,
-  "features/app-shell/AppShell.tsx › AppShell": 208,
+  "features/app-shell/AppShell.tsx › AppShell": 198,
   "features/calendar/components/AgendaView.tsx › AgendaView": 209,
   "features/calendar/components/AgendaView.tsx › AgendaView › days.map(…)": 129,
   "features/calendar/components/AutoRosterPanel.tsx › AutoRosterPanel": 300,

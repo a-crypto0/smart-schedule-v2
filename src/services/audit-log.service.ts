@@ -6,7 +6,7 @@ import {
   query,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import type { AuditLog } from "@/domain/audit/auditLog";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 

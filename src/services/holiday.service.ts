@@ -3,7 +3,7 @@ import {
   collection, doc, getDoc,
   onSnapshot, Unsubscribe, query, where, documentId,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { Holiday } from "@/types";
 import {

@@ -4,10 +4,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ login: vi.fn(), replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ login: vi.fn(), replace: vi.fn(), preloadFirestore: vi.fn() }));
 
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ user: null, login: mocks.login }),
+  preloadFirestore: mocks.preloadFirestore,
   AuthProfileLoadError: class AuthProfileLoadError extends Error {
     constructor(public reason: string) { super(reason); }
   },
@@ -19,6 +20,7 @@ const { LoginPage } = await import("./LoginPage");
 beforeEach(() => {
   mocks.login.mockReset();
   mocks.replace.mockReset();
+  mocks.preloadFirestore.mockReset();
 });
 
 describe("LoginPage", () => {
@@ -27,6 +29,11 @@ describe("LoginPage", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("근무표 관리");
     expect(screen.getByText("스마트 스케줄 시스템")).toBeTruthy();
     expect(screen.getByRole("link", { name: "회원가입" }).getAttribute("href")).toBe("/signup");
+  });
+
+  it("그린 뒤 Firestore를 미리 받아 둔다 — 첫 로드에는 싣지 않고 로그인 직후 사용자 문서 읽기를 기다리지 않게(U01)", () => {
+    render(<LoginPage />);
+    expect(mocks.preloadFirestore).toHaveBeenCalledTimes(1);
   });
 
   it("빈 칸으로 내면 칸마다 안내하고 로그인하지 않는다", () => {

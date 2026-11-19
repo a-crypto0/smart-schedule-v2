@@ -16,7 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.hoisted(() => ({ getIdToken: vi.fn(async () => "tok") }));
 const history = vi.hoisted(() => ({ invalidated: [] as Array<string[] | undefined> }));
 
-vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: auth.getIdToken } }, db: {} }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: auth.getIdToken } } }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 vi.mock("firebase/firestore", () => {
   const noop = vi.fn();
   return {

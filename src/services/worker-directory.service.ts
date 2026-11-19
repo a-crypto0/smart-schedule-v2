@@ -6,7 +6,7 @@ import {
   doc,
   onSnapshot, query, where, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import {
   DIRECTORIES_COLLECTION,
