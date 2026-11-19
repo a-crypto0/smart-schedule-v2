@@ -80,6 +80,29 @@ describe("AppShell — 로그인 상태를 확정하지 못한 세션", () => {
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 
+  // U07 — 인증 복원 → 사용자 문서 → 역할 확정 동안 앱 틀 자리를 먼저 그린다. 역할을 모르는 동안이라 메뉴 항목·이름·하단 탭·
+  // 화면 본문(구독을 거는 children)은 그리지 않는다.
+  it("상태를 확인하는 동안 앱 틀 뼈대(왼쪽 메뉴·머리줄 자리)를 그리되 메뉴·본문은 그리지 않는다(U07)", () => {
+    mocks.auth = { user: null, loading: true, authError: null };
+    const { container } = render(<AppShell><p>본문</p></AppShell>);
+
+    expect(container.querySelector("aside")).not.toBeNull();
+    expect(container.querySelector("header")).not.toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("업무 공간을 준비하고 있습니다");
+    expect(screen.queryByText("본문")).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "로그아웃" })).toBeNull();
+  });
+
+  it("뼈대도 접어 둔 왼쪽 메뉴 폭을 따른다 — 틀이 그려질 때 메뉴 폭이 튀지 않게", async () => {
+    localStorage.setItem("smart-schedule:sidebar-collapsed", "true");
+    mocks.auth = { user: null, loading: true, authError: null };
+    const { container } = render(<AppShell><p>본문</p></AppShell>);
+    await waitFor(() => expect(container.firstElementChild?.className).toContain("md:grid-cols-[4.75rem_minmax(0,1fr)]"));
+    localStorage.removeItem("smart-schedule:sidebar-collapsed");
+  });
+
   it("인증을 복원하는 동안 사용자 문서를 읽을 Firestore를 미리 받는다(U01)", () => {
     mocks.auth = { user: null, loading: true, authError: null };
     render(<AppShell><p>본문</p></AppShell>);

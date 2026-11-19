@@ -39,12 +39,42 @@ function NavItemIcon({ icon, className }: { icon: AppNavigationIcon; className: 
   return <SettingsIcon name={icon} className={className} />;
 }
 
-function AppShellLoading() {
+/** 왼쪽 메뉴 폭 — 뼈대와 실제 틀이 같은 값을 써야 틀이 그려질 때 폭이 튀지 않는다. */
+function shellGridClass(sidebarCollapsed: boolean): string {
+  return sidebarCollapsed ? "md:grid-cols-[4.75rem_minmax(0,1fr)]" : "md:grid-cols-[15.5rem_minmax(0,1fr)]";
+}
+
+/**
+ * 로그인 상태(인증 복원 → 사용자 문서 → 역할)를 확정하는 동안의 앱 틀 뼈대(U07 · B4-007). 예전에는 가운데 돌아가는 표시만
+ * 있다가 앱 틀이 통째로 나타났다 — 지금은 왼쪽 메뉴·머리줄 자리를 먼저 그리고 그 안에서 기다린다.
+ * ⚠️ 역할을 모르는 동안이라 **메뉴 항목·이름·하단 탭·화면 본문(children)은 그리지 않는다** — 역할마다 다른 메뉴를 잠깐이라도
+ * 보이거나, 권한 밖 화면이 구독을 걸면 안 된다. 서버 그림과 첫 그림이 같도록 접힘 상태는 그린 뒤 읽은 값을 따른다.
+ */
+function AppShellSkeleton({ sidebarCollapsed }: { sidebarCollapsed: boolean }) {
+  const block = "rounded-xl bg-muted/70";
   return (
-    <div className="grid min-h-screen place-items-center bg-background">
-      <div className="flex flex-col items-center gap-4 rounded-3xl border border-border/70 bg-card px-10 py-8 shadow-sm">
-        <div className="size-9 animate-spin rounded-full border-[3px] border-primary/20 border-t-primary" />
-        <span className="text-sm font-medium text-muted-foreground">업무 공간을 준비하고 있습니다</span>
+    <div className={clsx("min-h-screen bg-background md:grid", shellGridClass(sidebarCollapsed))} aria-busy="true">
+      <aside aria-hidden className="no-print hidden min-h-screen border-r border-border/80 bg-[hsl(var(--sidebar))] md:sticky md:top-0 md:flex md:h-screen md:flex-col">
+        <div className={clsx("flex h-16 shrink-0 items-center gap-3", sidebarCollapsed ? "justify-center px-3" : "px-6")}>
+          <BrandMark />
+          {!sidebarCollapsed && <div className={clsx(block, "h-4 w-28")} />}
+        </div>
+        <div className={clsx("flex-1 space-y-2 pt-2", sidebarCollapsed ? "px-2" : "px-3")}>
+          {Array.from({ length: 6 }, (_, index) => <div key={index} className={clsx(block, "h-9 animate-pulse")} />)}
+        </div>
+        <div className={clsx(block, "h-24 shrink-0", sidebarCollapsed ? "m-2" : "mx-3 mb-3 mt-1")} />
+      </aside>
+      <div className="min-w-0">
+        <header aria-hidden className="no-print sticky top-0 z-40 flex h-16 items-center gap-2.5 border-b border-border/80 bg-card/90 px-4 md:hidden">
+          <BrandMark />
+          <div className={clsx(block, "h-4 w-24")} />
+        </header>
+        <main className="grid min-h-[calc(100dvh-4rem)] place-items-center px-4 md:min-h-screen">
+          <div role="status" className="flex flex-col items-center gap-4 rounded-3xl border border-border/70 bg-card px-10 py-8 shadow-sm">
+            <div className="size-9 animate-spin rounded-full border-[3px] border-primary/20 border-t-primary" />
+            <span className="text-sm font-medium text-muted-foreground">업무 공간을 준비하고 있습니다</span>
+          </div>
+        </main>
       </div>
     </div>
   );
@@ -135,19 +165,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!loading && !user && authError) {
     return <AppShellAuthError reason={authError} onRetry={retryProfile} onLogout={logout} />;
   }
-  if (loading || !user || user.mustChangePassword) return <AppShellLoading />;
+  if (loading || !user || user.mustChangePassword) return <AppShellSkeleton sidebarCollapsed={sidebarCollapsed} />;
 
   const navigation = buildNavigation({ canManage, admin: isAdmin() });
   const current = describeCurrentPage(navigation, pathname);
 
   return (
     <div
-      className={clsx(
-        "min-h-screen bg-background md:grid md:transition-[grid-template-columns] md:duration-200",
-        sidebarCollapsed
-          ? "md:grid-cols-[4.75rem_minmax(0,1fr)]"
-          : "md:grid-cols-[15.5rem_minmax(0,1fr)]",
-      )}
+      className={clsx("min-h-screen bg-background md:grid md:transition-[grid-template-columns] md:duration-200", shellGridClass(sidebarCollapsed))}
     >
       <aside className="no-print relative hidden min-h-screen overflow-visible border-r border-border/80 bg-[hsl(var(--sidebar))] md:sticky md:top-0 md:flex md:h-screen md:flex-col">
         <button
