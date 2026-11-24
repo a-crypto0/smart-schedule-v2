@@ -6,9 +6,9 @@
 // 판정의 순서·오류 코드 표와 무작위 지문은 가짜 DB(`schedules.saveRules.test.ts`·`schedules.mutationTrace.test.ts`)가 이미 고정한다 —
 // 여기서는 그 분기마다 **실제 트랜잭션**에서 한 번씩: 거부하면 근무·감사·락·게이트·신호·캐시 어느 것도 바뀌지 않고(문서 전체를 앞뒤로
 // 견준다), 레이트리밋 버킷은 인증·본문 검사를 통과한 요청만 1 소비한다.
-//  - 인증·인가: 역할 × 겸직(역할 순서 바꿈 포함), 토큰 없음·폐기·사용 중지·문서 없음·역할 없음·임시 비밀번호·점검 중.
+//  - 인증·인가: 역할 × 겸직(역할 순서 바꿈 포함 — 관리자·사회복지사 겸직은 관리자), 토큰 없음·폐기·사용 중지·문서 없음·역할 없음·임시 비밀번호·점검 중.
 //  - 레이트리밋(60초 30회 — 사용자별 버킷), 입구(본문·없는 id), 대상자·인력 판정, 공백, staff의 담당 밖 근무 수정·삭제,
-//    일일 한도(시니어 하드·방문형 경고), 돌봄코치 연간 한도(전년 12/31 야간의 몫·고치는 근무 제외), 커밋 전 쓰기 상한(경계 95/96건),
+//    일일 한도(시니어 하드·방문형 경고), 돌봄코치 연간 한도(전년 12/31 야간의 몫·고치는 근무 제외), 커밋 전 쓰기 상한(저장·삭제 경계 95/96건),
 //    같은 근무를 동시에 두 번 지우기.
 //
 // 실행: npm run test:integration (firebase emulators:exec가 FIRESTORE_EMULATOR_HOST를 세팅).
@@ -51,6 +51,9 @@ const ACTORS = {
   "worker-1": ["worker"],
   "admin-worker": ["admin", "worker"],
   "worker-admin": ["worker", "admin"],
+  // 관리자·사회복지사 겸직(A3-001이 다루는 조합) — 관리자가 앞서야 담당 밖 대상자도 다룬다. 두 순서 모두.
+  "admin-staff": ["admin", "staff"],
+  "staff-admin": ["staff", "admin"],
   "staff-worker": ["staff", "worker"],
   "worker-staff": ["worker", "staff"],
   "staff-coach": ["staff", "coach"],
@@ -60,7 +63,7 @@ type Actor = keyof typeof ACTORS;
 const ACTOR_IDS = Object.keys(ACTORS) as Actor[];
 /** 편집자 — 관리자 역할이 있으면 관리자(담당 제약 없음), 아니면 사회복지사(담당 대상자만). 나머지는 403 `editor-required`. */
 const EDITOR_ROLE: Partial<Record<Actor, "admin" | "staff">> = {
-  "admin-1": "admin", "admin-worker": "admin", "worker-admin": "admin",
+  "admin-1": "admin", "admin-worker": "admin", "worker-admin": "admin", "admin-staff": "admin", "staff-admin": "admin",
   "staff-1": "staff", "staff-worker": "staff", "worker-staff": "staff", "staff-coach": "staff",
 };
 const STAFF_LIKE = ACTOR_IDS.filter((actor) => EDITOR_ROLE[actor] === "staff");
@@ -208,10 +211,18 @@ describe("인증·인가 — 실제 편집자 경계(requireScheduleEditor), 겸
       await expectRejectedWithoutWrites(() => del(["c3-shift"], actor),
         { status: 403, error: "unassigned-client", bucket: "consumed", uid: actor });
     }
-    for (const actor of ["admin-worker", "worker-admin"] as const) {
-      expect((await post([shift({ clientId: "c3", date: actor === "admin-worker" ? "2026-06-13" : "2026-06-14" })], actor)).status).toBe(200);
+    // 관리자 겸직은 담당이 없어도 c3을 저장·삭제한다 — 사회복지사를 함께 가진 계정(두 순서)이 사회복지사로 판정되면 여기서 403이다.
+    const ADMIN_DAYS = [["admin-worker", 13], ["worker-admin", 14], ["admin-staff", 15], ["staff-admin", 16]] as const;
+    for (const [actor, day] of ADMIN_DAYS) {
+      await seedSchedule(`c3-by-${actor}`, { clientId: "c3", date: `2026-06-${day + 10}` });
+      expect(await post([shift({ clientId: "c3", date: `2026-06-${day}` })], actor))
+        .toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"] } });
+      expect(await del([`c3-by-${actor}`], actor)).toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"] } });
     }
     expect(await del(["c3-shift"], "worker-admin")).toMatchObject({ status: 200 });
+    expect((await scheduleDocs()).map((schedule) => [schedule.date, schedule.createdBy]).sort()).toEqual([
+      ["2026-06-13", "admin-worker"], ["2026-06-14", "worker-admin"], ["2026-06-15", "admin-staff"], ["2026-06-16", "staff-admin"],
+    ]);
   });
 
   it.each([
@@ -393,7 +404,7 @@ describe("한도 — 일일(시니어 하드·방문형 경고)·돌봄코치 �
 
 describe("커밋 전 쓰기 상한(480) — 넘기 전에 409 schedule-batch-writes-exceeded", () => {
   // 같은 날 대상자·인력이 모두 다른 N건의 쓰기 = 근무·감사 2N + 날짜 락 1 + 조직 월 게이트 1 + 근무자 월 게이트 N + 대상자 월 게이트 N
-  // + 달력 신호 N = 5N + 2. 95건 = 477(저장), 96건 = 482(거부).
+  // + 달력 신호 N = 5N + 2. 95건 = 477(저장), 96건 = 482(거부). 삭제도 같은 식이다(지우기·감사 2N — 식은 라우트마다 따로, A3-022).
   async function seedBatchWorld(count: number) {
     const batch = db().batch();
     for (let index = 0; index < count; index += 1) {
@@ -411,6 +422,24 @@ describe("커밋 전 쓰기 상한(480) — 넘기 전에 409 schedule-batch-wri
     expect(await post(items.slice(0, 95))).toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"] } });
     expect((await db().collection("schedules").get()).size).toBe(95);
     expect((await db().collection("auditLogs").get()).size).toBe(95);
+    expect((await db().collection("scheduleMutationLocks").get()).size).toBe(0);
+  });
+
+  it("삭제도 96건은 아무것도 지우지 않고 거부, 95건은 지운다 — 상한을 넘긴 커밋이 500으로 나가지 않는다", async () => {
+    const items = await seedBatchWorld(96);
+    const batch = db().batch();
+    items.forEach((item, index) => batch.set(db().collection("schedules").doc(`bd${index}`), {
+      ...item, clientName: `대상자-${index}`, workerName: `인력-${index}`, hours: 2,
+      createdBy: "admin-1", updatedBy: "admin-1", createdAt: NOW, updatedAt: NOW,
+    }));
+    await batch.commit();
+    const ids = items.map((_, index) => `bd${index}`);
+
+    await expectRejectedWithoutWrites(() => del(ids), { status: 409, error: "schedule-batch-writes-exceeded", bucket: "consumed" });
+
+    expect(await del(ids.slice(0, 95))).toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"] } });
+    expect((await scheduleDocs()).map((schedule) => schedule.id)).toEqual(["bd95"]);
+    expect((await db().collection("auditLogs").where("action", "==", "schedule.delete").get()).size).toBe(95);
     expect((await db().collection("scheduleMutationLocks").get()).size).toBe(0);
   });
 });
