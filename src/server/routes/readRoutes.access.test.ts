@@ -6,6 +6,7 @@
 // 여부는 어디에서도 시험되지 않았다. 여기서는 경계를 **그대로** 돌리고 그 아래(Admin SDK — 토큰 확인·사용자 문서·
 // 점검 플래그·Firestore)만 가짜로 둔다. 캐시·집계 계산은 각 라우트 테스트가 보므로 여기서는 부른 사실만 센다.
 //  - 허용: 200. 거부: 라우트의 코드(403)이고 **아무 데이터도 읽지 않는다**(사용자 문서·점검 플래그 밖 읽기·캐시·레이트리밋 0).
+//    거부 대신 거르는 라우트에서 rules가 아무것도 열지 않는 역할은 200 + 빈 결과이고, 역시 아무것도 읽지 않는다.
 //  - 인증 상태(토큰 없음·폐기·사용 중지·임시 비밀번호·점검 중)는 허용 역할로 보내도 같은 코드로 막히고 읽지 않는다.
 //  - 토큰 폐기 확인(`checkRevoked`)은 민감 경로(`/api/admin/*`)만 — 조회 라우트는 요청마다 Auth 호출을 늘리지 않는다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,9 +158,11 @@ function post(handler: (request: NextRequest) => Promise<Response>, path: string
 interface RouteCase {
   name: string;
   call: Call;
-  /** 200을 받는 역할 — 나머지는 `deniedWith`로 403. 계약은 CLAUDE.md "서버 API 경계" 표와 각 라우트 주석. */
+  /** 200을 받는 역할 — 나머지는 `empty`이거나 `deniedWith`로 403. 계약은 CLAUDE.md "서버 API 경계" 표와 각 라우트 주석. */
   allowed: readonly Actor[];
   deniedWith: string;
+  /** 거부 대신 200 + 빈 결과(`body`)를 받고 아무것도 읽지 않는 역할 — rules가 그 데이터를 전혀 열지 않는다. */
+  empty?: { actors: readonly Actor[]; body: unknown };
   /** 데이터 초기화(점검) 중에도 여는가 — 읽기량 카드만(진행 상태를 봐야 한다). */
   allowsMaintenance?: boolean;
   /** 토큰 폐기를 Auth 백엔드에 묻는가 — 민감 경로(`/api/admin/*`)만. */
@@ -174,9 +177,11 @@ const ROUTES: RouteCase[] = [
     allowed: ALL_ACTORS.filter((actor) => actor !== "worker"), deniedWith: "editor-required" },
   { name: "GET /api/schedules/by-workers", call: get(byWorkers, "/api/schedules/by-workers", "year=2026&month=11&workerIds=w1"),
     allowed: EDITORS, deniedWith: "editor-required" },
-  // 본인 근무 — 역할과 무관하게 토큰의 uid로만 읽는다.
+  // 본인 근무 — 토큰의 uid로만 읽고, rules에 schedules 읽기 분기가 있는 역할(admin·staff·worker, 겸직은 합집합)만 읽는다.
+  // 주거코치 전용은 남은 담당이 있어도 빈 목록이다(본인 근무가 있는 세계는 mine.test.ts).
   { name: "GET /api/schedules/mine", call: get(mySchedules, "/api/schedules/mine", "year=2026&month=11"),
-    allowed: ALL_ACTORS, deniedWith: "-" },
+    allowed: ALL_ACTORS.filter((actor) => actor !== "coach"), deniedWith: "-",
+    empty: { actors: ["coach"], body: { schedules: [] } } },
   { name: "GET /api/schedules/worker-summary", call: get(workerSummary, "/api/schedules/worker-summary", "workerId=w1&year=2026&month=9"),
     allowed: EDITORS, deniedWith: "editor-required" },
   { name: "POST /api/schedules/check", call: post(scheduleCheck, "/api/schedules/check", { items: [CHECK_ITEM] }),
@@ -221,6 +226,12 @@ beforeEach(() => {
 describe.each(ROUTES)("$name", (route) => {
   it.each(ALL_ACTORS)("%s", async (actor) => {
     const response = await route.call(seedActor(actor));
+    if (route.empty?.actors.includes(actor)) {
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(route.empty.body);
+      expect(fake.touched).toEqual([]);
+      return;
+    }
     if (route.allowed.includes(actor)) {
       expect(response.status).toBe(200);
       expect(fake.touched.length).toBeGreaterThan(0);

@@ -1,8 +1,10 @@
 // src/server/routes/schedules/mine.test.ts
 // 지원인력 본인 월 근무 — 실제 인증 경계(`requireActiveUser`)를 그대로 쓰고 Admin SDK만 흉내 낸다.
 //  - 임시 비밀번호 계정이 화면 리다이렉트를 건너뛰고 API를 직접 불러도 막힌다(B5-005 수용 기준: mine 403).
-//  - 응답 범위는 rules의 worker 읽기 분기와 같다 — 본인 근무이면서 **지금 담당인 활성** 대상자의 것만(A3-006 · B5-012).
+//  - 응답은 토큰 uid의 본인 근무이면서 **지금 담당인 활성** 대상자의 것만(A3-006 · B5-012) — rules의 worker 읽기 분기와
+//    같은 범위이고, 관리자·사회복지사에게는 rules가 이미 여는 범위의 부분집합이다.
 //    담당 대상자는 가짜 쿼리가 실제로 조건(`array-contains`·`==`)을 적용해 고른다.
+//  - rules에 `schedules` 읽기 분기가 없는 주거코치 전용 계정은 담당이 남아 있어도 빈 목록이고 아무것도 읽지 않는다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { Schedule } from "@/types";
@@ -97,7 +99,7 @@ describe("GET /api/schedules/mine", () => {
     });
   });
 
-  describe("응답 범위 — rules worker 분기와 같다(A3-006)", () => {
+  describe("응답 범위 — 본인 근무 ∩ 지금 담당인 활성 대상자(A3-006)", () => {
     beforeEach(() => {
       mocks.workerMonth.mockResolvedValue([shift("s-mine", "c-mine"), shift("s-moved", "c-moved"), shift("s-gone", "c-gone")]);
       mocks.clients.set("c-mine", { name: "담당", assignedStaffIds: ["staff1", "w1"], isActive: true });
@@ -117,6 +119,25 @@ describe("GET /api/schedules/mine", () => {
       expect(response.status).toBe(200);
       const body = await response.json();
       // 메모(열쇠 위치 같은 안내)까지 실린 원본이라, 새면 지운 대상자의 운영 기록이 그대로 나간다.
+      expect(body).toEqual({ schedules: [shift("s-mine", "c-mine")] });
+    });
+
+    // 주거코치+지원인력 겸직이 지원인력 역할을 잃은 계정 — 서버에는 assignedStaffIds를 치우는 경로가 없어 담당이 남는다.
+    it("주거코치 전용 계정은 담당·본인 근무가 남아 있어도 빈 목록이고 캐시·담당 조회를 하지 않는다 — rules가 schedules를 열지 않는다", async () => {
+      mocks.userDoc.mockResolvedValue({ data: () => ({ ...ACTIVE_WORKER, roles: ["coach"] }) });
+      const response = await GET(request());
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ schedules: [] });
+      expect(mocks.workerMonth).not.toHaveBeenCalled();
+      expect(mocks.clientQueries).toEqual([]);
+    });
+
+    // rules에 schedules 읽기 분기가 있는 역할(겸직은 합집합) — 같은 거르기로 본인 근무를 받는다.
+    it.each([
+      [["worker"]], [["coach", "worker"]], [["staff"]], [["staff", "worker"]], [["admin"]], [["admin", "worker"]],
+    ])("%j는 본인 근무를 같은 범위로 받는다", async (roles) => {
+      mocks.userDoc.mockResolvedValue({ data: () => ({ ...ACTIVE_WORKER, roles }) });
+      const body = await (await GET(request())).json();
       expect(body).toEqual({ schedules: [shift("s-mine", "c-mine")] });
     });
 
