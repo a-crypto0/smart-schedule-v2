@@ -7,6 +7,8 @@ const MESSAGES: Record<string, string> = {
   "schedule-overlap": "서버 기준 최신 일정과 시간이 겹쳐 저장이 거부됐습니다. 달력을 새로고침한 뒤 다시 확인해 주세요.",
   "house-coach-shift-overlap": "같은 사람의 다른 근무와 시간이 겹쳐 저장이 거부됐습니다.",
   "house-coach-day-conflict": "해당 날짜의 기록과 충돌합니다(주휴·연차 날에는 근무를 배정할 수 없고, 하루에 마커는 1개만 가능합니다).",
+  // 서버가 저장 날짜가 속한 주(월~일) 전체로 잰다 — 달 경계 주는 앞뒤 달 근무도 함께 센다(A2-042).
+  "coach-weekly-hour-limit-exceeded": "같은 주(월~일) 근무가 52시간을 넘어 저장이 거부됐습니다. 그 주의 다른 근무를 줄이거나 다른 코치에게 배정해 주세요.",
   "schedule-rate-limit-exceeded": "저장 요청이 너무 잦습니다. 잠시(1분 이내) 후 다시 시도해 주세요.",
   "schedule-batch-writes-exceeded": "한 번에 저장할 근무가 너무 많습니다. 기간을 나눠 다시 시도해 주세요.",
   // 같은 날짜를 여러 사람이 동시에 저장해 서버가 순서를 정하지 못했다(A3-024) — 내용 문제가 아니다.

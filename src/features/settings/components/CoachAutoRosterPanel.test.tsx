@@ -150,6 +150,9 @@ describe("연차 자동배치 — 적용의 원자성 (A2-003)", () => {
 
     await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
     expect(mocks.error.mock.calls[0][0]).toContain("근무표는 바뀌지 않았습니다");
+    // 코드 대신 이유를 알린다 — 예전에는 "(coach-weekly-hour-limit-exceeded)"가 그대로 보였다(A2-042).
+    expect(mocks.error.mock.calls[0][0]).toContain("52시간");
+    expect(mocks.error.mock.calls[0][0]).not.toContain("coach-weekly-hour-limit-exceeded");
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });

@@ -12,6 +12,8 @@ describe("scheduleErrorMessage", () => {
     expect(scheduleErrorMessage(new Error("must-change-password"), "저장 실패")).toContain("다시 로그인");
     // 락 경합(A3-024) — 서버 오류가 아니라 다시 시도하면 되는 상황이다.
     expect(scheduleErrorMessage(new Error("schedule-busy"), "저장 실패")).toContain("잠시 후 다시 시도");
+    // 주거코치 주 52시간 초과(A2-042) — 예전에는 "저장 실패 (coach-weekly-hour-limit-exceeded)"처럼 코드가 그대로 보였다.
+    expect(scheduleErrorMessage(new Error("coach-weekly-hour-limit-exceeded"), "저장 실패")).toContain("52시간");
   });
 
   // 로그인 만료(서버 401 `invalid-token`, 웹 SDK 갱신 거부도 api-client가 이 코드로 준다)는 `invalid-` 묶음이 아니다(사용자 결정 2026-11-18).

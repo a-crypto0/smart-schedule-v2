@@ -35,6 +35,8 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("scenario-month-mismatch")).toBe(409);
     // 락 경합(근무·주거코치 근무 공통) — 서버 오류(500)가 아니라 다시 시도할 충돌이다.
     expect(apiErrorStatus("schedule-busy")).toBe(409);
+    // 주거코치 주 52시간 초과는 업무 규칙 거부다 — 예전에는 500(서버 오류)으로 나갔다(A2-042).
+    expect(apiErrorStatus("coach-weekly-hour-limit-exceeded")).toBe(409);
   });
 
   it("maps Gemini provider failures without treating quota as a server error", () => {

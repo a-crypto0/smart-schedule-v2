@@ -133,7 +133,8 @@ describe("house-coach-shifts POST deleteIds — 삭제와 저장을 한 트랜�
 
     const response = await POST(request({ items: [leaveMarker, backfill], deleteIds: ["a-oct2"] }));
 
-    expect(response.status).not.toBe(200);
+    // 업무 규칙 거부라 409다 — 예전에는 500(서버 오류)으로 나갔다(A2-042).
+    expect(response.status).toBe(409);
     expect((await response.json()).error).toBe("coach-weekly-hour-limit-exceeded");
     expect(mocks.committed).toEqual([]);
   });

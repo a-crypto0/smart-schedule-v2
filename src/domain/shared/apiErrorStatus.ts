@@ -24,6 +24,8 @@ const CONFLICT_CODES = new Set([
   "login-id-taken",
   "signup-not-pending",
   "house-coach-day-conflict",
+  // 주거코치 근무가 같은 주(월~일) 52시간을 넘는다 — 업무 규칙 거부다. 예전에는 500(서버 오류)으로 나갔다(A2-042).
+  "coach-weekly-hour-limit-exceeded",
   "scenario-month-mismatch",
   // 같은 날짜를 여럿이 동시에 저장해 락 경합이 SDK 재시도를 넘겼다 — 근무(/api/schedules)와 주거코치 근무
   // (/api/house-coach-shifts)가 같은 date-* 락을 잡으므로 두 경로가 함께 낸다(A3-024, 사용자 결정 2026-11-18).
