@@ -14,6 +14,7 @@ import { HELP_HREF, PracticeCoach } from "@/features/help/PracticeCoach";
 import { buildBottomTabs, buildNavigation, describeCurrentPage, isNavigationActive, type AppNavigationIcon } from "@/features/app-shell/navigation";
 import { SettingsIcon } from "@/features/settings/SettingsIcon";
 import { preloadFirestore, useAuth, type AuthProfileError } from "@/lib/auth-context";
+import type { AppUser } from "@/types";
 
 function BrandMark() {
   return (
@@ -44,16 +45,27 @@ function shellGridClass(sidebarCollapsed: boolean): string {
   return sidebarCollapsed ? "md:grid-cols-[4.75rem_minmax(0,1fr)]" : "md:grid-cols-[15.5rem_minmax(0,1fr)]";
 }
 
+/** 가운데 돌아가는 준비 표시 — 뼈대 본문과 세션 없는 첫 그림이 같이 쓴다. */
+function PreparingStatus() {
+  return (
+    <div role="status" className="flex flex-col items-center gap-4 rounded-3xl border border-border/70 bg-card px-10 py-8 shadow-sm">
+      <div className="size-9 animate-spin rounded-full border-[3px] border-primary/20 border-t-primary" />
+      <span className="text-sm font-medium text-muted-foreground">업무 공간을 준비하고 있습니다</span>
+    </div>
+  );
+}
+
 /**
  * 로그인 상태(인증 복원 → 사용자 문서 → 역할)를 확정하는 동안의 앱 틀 뼈대(U07 · B4-007). 예전에는 가운데 돌아가는 표시만
- * 있다가 앱 틀이 통째로 나타났다 — 지금은 왼쪽 메뉴·머리줄 자리를 먼저 그리고 그 안에서 기다린다.
+ * 있다가 앱 틀이 통째로 나타났다 — 지금은 왼쪽 메뉴·머리줄 자리를 먼저 그리고 그 안에서 기다린다. 세션이 있을 것 같을 때만 보인다
+ * (`AppShellPending` — 사용자 결정 2026-11-24).
  * ⚠️ 역할을 모르는 동안이라 **메뉴 항목·이름·하단 탭·화면 본문(children)은 그리지 않는다** — 역할마다 다른 메뉴를 잠깐이라도
  * 보이거나, 권한 밖 화면이 구독을 걸면 안 된다. 서버 그림과 첫 그림이 같도록 접힘 상태는 그린 뒤 읽은 값을 따른다.
  */
-function AppShellSkeleton({ sidebarCollapsed }: { sidebarCollapsed: boolean }) {
+function AppShellSkeleton({ sidebarCollapsed, pending }: { sidebarCollapsed: boolean; pending?: "skeleton" }) {
   const block = "rounded-xl bg-muted/70";
   return (
-    <div className={clsx("min-h-screen bg-background md:grid", shellGridClass(sidebarCollapsed))} aria-busy="true">
+    <div className={clsx("min-h-screen bg-background md:grid", shellGridClass(sidebarCollapsed))} aria-busy="true" data-session-pending={pending}>
       <aside aria-hidden className="no-print hidden min-h-screen border-r border-border/80 bg-[hsl(var(--sidebar))] md:sticky md:top-0 md:flex md:h-screen md:flex-col">
         <div className={clsx("flex h-16 shrink-0 items-center gap-3", sidebarCollapsed ? "justify-center px-3" : "px-6")}>
           <BrandMark />
@@ -70,13 +82,36 @@ function AppShellSkeleton({ sidebarCollapsed }: { sidebarCollapsed: boolean }) {
           <div className={clsx(block, "h-4 w-24")} />
         </header>
         <main className="grid min-h-[calc(100dvh-4rem)] place-items-center px-4 md:min-h-screen">
-          <div role="status" className="flex flex-col items-center gap-4 rounded-3xl border border-border/70 bg-card px-10 py-8 shadow-sm">
-            <div className="size-9 animate-spin rounded-full border-[3px] border-primary/20 border-t-primary" />
-            <span className="text-sm font-medium text-muted-foreground">업무 공간을 준비하고 있습니다</span>
-          </div>
+          <PreparingStatus />
         </main>
       </div>
     </div>
+  );
+}
+
+/**
+ * 앱 틀 없이 가운데 준비 표시만(3-d 전의 로딩 화면) — 세션이 없을 것 같은 첫 로드와, 세션이 없다고 확인돼 로그인 화면으로 넘어가는
+ * 동안. 로그아웃한 브라우저가 로그인 화면으로 가기 전에 앱 틀을 잠깐 보지 않게 한다(사용자 결정 2026-11-24).
+ */
+function AppShellPreparing({ pending }: { pending?: "neutral" }) {
+  return (
+    <div className="grid min-h-screen place-items-center bg-background px-4" aria-busy="true" data-session-pending={pending}>
+      <PreparingStatus />
+    </div>
+  );
+}
+
+/**
+ * 로그인 상태를 아직 모르는 첫 그림 — 뼈대와 가운데 준비 표시를 **둘 다** 그리고, 이 브라우저의 세션 표시(`<html data-session-hint>`,
+ * 루트 레이아웃의 부트 스크립트가 첫 페인트 전에 붙인다)에 따라 CSS가 하나만 보인다(lib/session-hint). 렌더에서 저장소를 읽지 않으므로
+ * 서버 HTML과 첫 클라이언트 그림이 같고, 세션이 있는 사람은 첫 페인트부터 뼈대를 본다. 저장소를 못 쓰면 표시가 없어 준비 표시다.
+ */
+function AppShellPending({ sidebarCollapsed }: { sidebarCollapsed: boolean }) {
+  return (
+    <>
+      <AppShellSkeleton sidebarCollapsed={sidebarCollapsed} pending="skeleton" />
+      <AppShellPreparing pending="neutral" />
+    </>
   );
 }
 
@@ -124,6 +159,26 @@ function AppShellAuthError({ reason, onRetry, onLogout }: {
   );
 }
 
+/**
+ * 앱 틀을 아직 그릴 수 없을 때의 화면 — 로그인 상태 확인 중, 세션 없음(로그인 화면으로 넘어가는 중), 사용자 문서를 못 읽은 세션,
+ * 임시 비밀번호(비밀번호 변경 화면으로 넘어가는 중). 어느 쪽도 역할에 기대는 것(메뉴 항목·이름·하단 탭·본문)을 그리지 않는다.
+ */
+function AppShellGate({ loading, user, authError, onRetry, onLogout, sidebarCollapsed }: {
+  loading: boolean;
+  user: AppUser | null;
+  authError: AuthProfileError | null;
+  onRetry: () => Promise<void>;
+  onLogout: () => Promise<void>;
+  sidebarCollapsed: boolean;
+}) {
+  if (!loading && !user && authError) return <AppShellAuthError reason={authError} onRetry={onRetry} onLogout={onLogout} />;
+  // 로그인 상태를 모른다 — 세션이 있을 것 같으면 뼈대, 아니면 가운데 준비 표시(사용자 결정 2026-11-24).
+  if (loading) return <AppShellPending sidebarCollapsed={sidebarCollapsed} />;
+  // 세션이 없다고 확인됐다 — 로그인 화면으로 넘어가는 동안 앱 틀을 그리지 않는다(표시가 남아 있었어도).
+  if (!user) return <AppShellPreparing />;
+  return <AppShellSkeleton sidebarCollapsed={sidebarCollapsed} />;
+}
+
 const SIDEBAR_COLLAPSED_KEY = "smart-schedule:sidebar-collapsed";
 
 /** 왼쪽 메뉴 접힘 — 브라우저에 기억한다. 저장값은 그린 뒤 읽는다(서버 그림과 어긋나지 않게). */
@@ -162,10 +217,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (user.mustChangePassword) router.replace("/change-password");
   }, [authError, loading, router, user]);
 
-  if (!loading && !user && authError) {
-    return <AppShellAuthError reason={authError} onRetry={retryProfile} onLogout={logout} />;
+  if (loading || !user || user.mustChangePassword) {
+    return <AppShellGate loading={loading} user={user} authError={authError} onRetry={retryProfile} onLogout={logout} sidebarCollapsed={sidebarCollapsed} />;
   }
-  if (loading || !user || user.mustChangePassword) return <AppShellSkeleton sidebarCollapsed={sidebarCollapsed} />;
 
   const navigation = buildNavigation({ canManage, admin: isAdmin() });
   const current = describeCurrentPage(navigation, pathname);

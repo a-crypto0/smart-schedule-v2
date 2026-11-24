@@ -869,6 +869,7 @@ admin 5 · staff 20 · worker 150 · coach 3, 활성 대상자 150 · 그 달 ±
   정적으로 싣게 바꾼 빌드에서 /terms·/setup·/·/_not-found는 레이아웃 포함 수치(≈250kB > 165~166kB)로만 잡히는 것을 확인했다(빌드 표
   수치 103~110kB는 예산 안 — 예전 예산이었다면 통과했다).
 - **앱 틀 뼈대(U07)**: 로그인 상태를 확정하는 동안 왼쪽 메뉴·머리줄 자리를 먼저 그린다. 역할을 모르므로 메뉴 항목·이름·하단 탭·화면 본문은 그리지 않는다
-  (본문이 구독을 걸지 않는다 — 읽기 0). roles custom claims는 설계 메모만(`docs/firestore-read-reduction-plan-2026-10-15.md` §6의 3).
+  (본문이 구독을 걸지 않는다 — 읽기 0). 2026-11-24 사용자 결정으로 세션이 있을 것 같은 브라우저만 뼈대이고 로그아웃한 브라우저는 가운데 준비 표시다
+  (`lib/session-hint` — localStorage 한 칸, 읽기·쓰기 0). roles custom claims는 설계 메모만(`docs/firestore-read-reduction-plan-2026-10-15.md` §6의 3).
 - **끌기(U04)**: 근무 60건 한 달에서 화면 상태 1회 변경의 다시 그리기 카드 60·칸 42 → 0, 카드 하나 고르기 카드 요소 60 → 1, 카드 1장을 세 칸 끌어 놓기의
   카드 요소 480 → 0(`src/features/calendar/components/UnifiedCalendar.drag.test.tsx`). CPU 비용이고 읽기와는 무관하다.

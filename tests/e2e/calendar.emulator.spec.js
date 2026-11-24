@@ -569,6 +569,65 @@ test("사용자 문서를 못 읽어도 막다른 화면이 없다 — 이유 �
   await expect(page.getByRole("button", { name: "로그인" })).toBeVisible();
 });
 
+/**
+ * 첫 그림 기록 — 문서가 만들어질 때마다(새로 고침 포함) 앱 틀 뼈대(aria-hidden인 왼쪽 메뉴 자리)와 앱 틀 없는 가운데 준비 표시가
+ * 한 번이라도 **보였는지** sessionStorage에 남긴다. 파서가 서버 HTML을 넣는 순간부터 MutationObserver로 본다.
+ */
+async function recordFirstPaint(page) {
+  await page.addInitScript(() => {
+    const key = "e2e-first-paint";
+    const seen = JSON.parse(sessionStorage.getItem(key) || "{}");
+    const shown = (element) => Boolean(element && element.checkVisibility());
+    const check = () => {
+      let changed = false;
+      if (!seen.skeleton && shown(document.querySelector("aside[aria-hidden]"))) changed = seen.skeleton = true;
+      const preparing = [...document.querySelectorAll('[role="status"]')]
+        .some((element) => shown(element) && !element.closest("main") && element.textContent.includes("업무 공간을 준비하고 있습니다"));
+      if (!seen.neutral && preparing) changed = seen.neutral = true;
+      if (changed) sessionStorage.setItem(key, JSON.stringify(seen));
+    };
+    new MutationObserver(check).observe(document, { childList: true, subtree: true, attributes: true });
+  });
+}
+
+const firstPaint = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("e2e-first-paint") || "{}"));
+
+// 사용자 결정 2026-11-24 — 로그인 상태를 모르는 동안의 첫 그림은 세션 표시(lib/session-hint)로 고른다.
+test("로그아웃한 브라우저가 (main) 주소를 열면 앱 틀 뼈대 없이 가운데 준비 표시 뒤 로그인 화면으로 간다", async ({ page }) => {
+  await recordFirstPaint(page);
+  await page.goto("/dashboard");
+  await page.waitForURL(/\/login/, { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "로그인" })).toBeVisible();
+  const seen = await firstPaint(page);
+  expect(seen.skeleton ?? false).toBe(false);
+  expect(seen.neutral).toBe(true);
+});
+
+test("로그인한 브라우저는 새로 고침 때 첫 그림부터 앱 틀 뼈대이고, 로그아웃하면 표시가 지워져 다음 방문은 준비 표시다", async ({ page }) => {
+  await login(page);
+  const hint = () => page.evaluate(() => localStorage.getItem("smart-schedule:session-hint"));
+  expect(await hint()).toBe("1");
+
+  await recordFirstPaint(page);
+  await page.reload({ waitUntil: "load" });
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+  const reloaded = await firstPaint(page);
+  expect(reloaded.skeleton).toBe(true);
+  expect(reloaded.neutral ?? false).toBe(false);
+
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await page.getByRole("dialog", { name: "로그아웃" }).getByRole("button", { name: "로그아웃" }).click();
+  await page.waitForURL(/\/login/);
+  expect(await hint()).toBeNull();
+
+  await page.evaluate(() => sessionStorage.removeItem("e2e-first-paint"));
+  await page.goto("/calendar");
+  await page.waitForURL(/\/login/, { timeout: 20_000 });
+  const afterLogout = await firstPaint(page);
+  expect(afterLogout.skeleton ?? false).toBe(false);
+  expect(afterLogout.neutral).toBe(true);
+});
+
 test("휴대폰에서 따라 하기 창이 근무표 ‘더보기’와 머리줄 ‘가+’를 가리지 않는다", async ({ page }) => {
   // 휴대폰 연습(근무표 읽기)이 바로 이 두 단추를 누르라고 한다. 창이 머리줄 바로 밑에 뜨면 접은 알약까지
   // 그 자리를 덮어 클릭이 창에 가로채였다(A6-009). Playwright의 click은 덮인 단추를 누르지 못한다.

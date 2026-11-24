@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-11-19 (수정 로드맵 3순위 3-4 — 저장 경로 읽기: 일괄 청크 순서·사전 판정·write-through·트랜잭션 읽기 병렬화·초기 로딩)
+> 마지막 업데이트: 2026-11-24 (3-4 후속 사용자 결정 — 번들 예산 레이아웃 포함 수치·로그아웃 상태 첫 그림. 그 전: 2026-11-19 3-4 저장 경로 읽기)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -54,8 +54,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-19): lint · tsc · vitest **300 files / 3126 tests** · build · 번들 예산 · diff check · `madge --circular` 0, 에뮬레이터
-test:rules **59** · test:integration **57** · test:e2e:emulator **24**까지 로컬 통과.
+최신 검증(2026-11-24): lint · tsc · vitest **302 files / 3150 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0 · smoke:http,
+에뮬레이터 test:e2e:emulator **26** 로컬 통과(test:rules **59** · test:integration **57**은 2026-11-19 — 그 뒤 규칙·서버 경로 변경 없음).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
@@ -118,7 +118,10 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
   변경·설명서 첫 로드 ≈100kB 감소. 루트·`(main)` 레이아웃과 가벼운 화면의 정적 그래프는 `src/architecture/initial-load.test.ts`가 막는다(루트
   레이아웃에만 있는 청크는 Next 빌드 표에 잡히지 않아 번들 예산이 레이아웃 포함 수치 `withLayouts`를 따로 본다 — 사용자 결정 2026-11-24). 조각을 못 받으면 재시도·'다시 시도'·다시 로그인이 새로 받고 로그아웃은 끝까지
   간다(`src/lib/auth-context.lazyFirestoreFailure.test.tsx`). 로그인 상태를 확정하는 동안 앱 틀은 뼈대(메뉴·머리줄 자리)만 그리고 역할에 기대는
-  메뉴 항목·이름·하단 탭·본문은 그리지 않는다(U07 — 본문이 구독을 걸지 않는다).
+  메뉴 항목·이름·하단 탭·본문은 그리지 않는다(U07 — 본문이 구독을 걸지 않는다). 뼈대는 이 브라우저에 세션이 있을 것 같을 때만이다 —
+  로그아웃한 브라우저는 앱 틀 없는 가운데 준비 표시 뒤 로그인 화면으로 간다(사용자 결정 2026-11-24). 표시는 `lib/session-hint`(localStorage, auth-context가
+  남기고 지운다)이고, 루트 레이아웃의 `features/app-shell/SessionHintBoot.tsx`가 첫 페인트 전에 `<html data-session-hint>`로 옮겨 CSS가 두 그림 중
+  하나를 보인다 — 렌더에서 저장소를 읽지 않아 하이드레이션이 어긋나지 않는다. 표시는 짐작일 뿐이라 권한 판단에 쓰지 않는다.
 - 근무표 끌기 센서 설정은 모듈 상수이고 카드는 항목 단위 memo다(U04) — 렌더마다 새 센서 객체면 dnd-kit 문맥이 바뀌어 달력 전체가 다시
   그려진다. 다시 그리는 수는 `UnifiedCalendar.drag.test.tsx`가 고정한다.
 - 로그아웃 때 지울 브라우저 데이터는 `registerLogoutCleanup`(lib/auth-context)으로, 구독 실패 안내는 `onSubscriptionError`(utils)로,

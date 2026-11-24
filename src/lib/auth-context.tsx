@@ -9,6 +9,8 @@ import {
 } from "firebase/auth";
 import { auth } from "./firebase";
 import { notifySessionEnded, probeSessionEnd } from "./session-end";
+// 다음 첫 로드의 그림(앱 틀 뼈대 / 가운데 준비 표시)을 고를 세션 표시 — 로그인 사용자 확인 때 남기고 세션 없음·로그아웃·끝난 세션에 지운다.
+import { clearSessionHint, markSessionHint } from "./session-hint";
 import { hasRole } from "@/domain/access/roles";
 import { loginPathForSessionEnd, type SessionEndReason } from "@/domain/access/sessionEnd";
 import type { AppUser } from "@/types";
@@ -82,8 +84,16 @@ function runLogoutCleanups(uid: string | null): Promise<unknown> {
   return Promise.all([...logoutCleanups].map(async (cleanup) => cleanup({ uid })));
 }
 
-/** 세션이 끝난 뒤 지울 브라우저 데이터 — Firestore 영속 캐시(공유 PC 정책일 때만)와 등록된 정리(그 사람의 대상자-월 캐시). */
+/**
+ * 세션이 끝난 뒤 지울 브라우저 데이터 — 세션 표시, Firestore 영속 캐시(공유 PC 정책일 때만)와 등록된 정리(그 사람의 대상자-월 캐시).
+ * Firestore 영속 캐시 비우기는 공유 PC 배포(NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1)에서만 동작한다 —
+ * 기본은 캐시를 유지해 재로그인 시 전량 재읽기(=재과금)를 피한다.
+ * 등록된 로그아웃 정리(`registerLogoutCleanup`)를 돌린다 — 달력 대상자-월 브라우저 캐시는 **로그아웃한 사람의
+ * 항목을 늘 지운다**(A4-006 — 근무 문서·메모가 들어 있다). 그 사람이 다시 로그인하면 보던 달을 서버에서 한 번 더
+ * 받는다(대상자당 ≈4 읽기). 공유 PC 정책이면 다른 사람 항목까지 전부 비운다.
+ */
 function clearSessionData(uid: string | null): Promise<unknown> {
+  clearSessionHint();
   return Promise.all([clearFirestoreCacheLazily(), runLogoutCleanups(uid)]);
 }
 
@@ -229,6 +239,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // 읽기가 끝내 실패해도 반드시 loading을 풀어야 앱이 스피너에 갇히지 않는다.
       try {
         if (firebaseUser) {
+          markSessionHint();
           sessionState.signedIn = firebaseUser;
           sessionState.lastUid = firebaseUser.uid;
           sessionState.endingHere = false;
@@ -237,6 +248,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // 열어 둔 세션(새로 고침·다시 방문)이 사용 중지된 계정이었다 — 말없이 로그인 화면으로 보내지 않고 이유를 알린다.
           if (result.kind === "inactive" && loginsInFlight.current === 0) notifySessionEnded("inactive");
         } else {
+          clearSessionHint();
           const previous = sessionState.signedIn;
           sessionState.signedIn = null;
           setUser(null);
@@ -269,6 +281,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // '로그인 만료'로 잘못 알렸다(A4-012).
       sessionState.signedIn = credential.user;
       sessionState.lastUid = credential.user.uid;
+      markSessionHint();
       const result = await loadProfile(credential.user.uid);
       applyProfile(result);
       if (result.kind === "active") return;
@@ -287,13 +300,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signOut(auth);
     setUser(null);
     setAuthError(null);
-    // Firestore 영속 캐시 비우기는 공유 PC 배포(NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1)에서만 동작한다 —
-    // 기본은 캐시를 유지해 재로그인 시 전량 재읽기(=재과금)를 피한다.
-    // terminate된 Firestore 인스턴스는 재사용할 수 없고, 로그아웃 후에도 리스너가 남으면
-    // 권한 오류가 나므로 어느 쪽이든 하드 내비게이션으로 앱을 새로 띄운다.
-    // 등록된 로그아웃 정리(`registerLogoutCleanup`)를 돌린다 — 달력 대상자-월 브라우저 캐시는 **로그아웃한 사람의
-    // 항목을 늘 지운다**(A4-006 — 근무 문서·메모가 들어 있다). 그 사람이 다시 로그인하면 보던 달을 서버에서 한 번 더
-    // 받는다(대상자당 ≈4 읽기). 공유 PC 정책이면 다른 사람 항목까지 전부 비운다.
+    // 브라우저 데이터 정리(세션 표시·캐시 — clearSessionData). terminate된 Firestore 인스턴스는 재사용할 수 없고,
+    // 로그아웃 후에도 리스너가 남으면 권한 오류가 나므로 어느 쪽이든 하드 내비게이션으로 앱을 새로 띄운다.
     await clearSessionData(uid);
     if (typeof window !== "undefined") window.location.replace("/login");
   };
