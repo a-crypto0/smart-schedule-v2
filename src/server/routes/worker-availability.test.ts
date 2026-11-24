@@ -2,7 +2,8 @@
 // 상시 가용성 PUT — "미설정(키 없음) = 제약 없음"과 "`{}` = 모든 요일 불가"를 서버가 구분하는지.
 // 예전에는 미설정으로 되돌리는 표현이 없어, 화면이 해제를 `{}`로 보내면 뜻이 뒤집힌 채 굳었다(A6-003).
 // 문서 하나를 여러 사람이 나눠 쓴다 — 월별 PUT·DELETE도 그 인력의 경로(`byWorker.{uid}`)만 바꾸는지, GET이 무엇을 돌려주는지도
-// 여기서 본다(A3-008). 실제 Firestore의 mergeFields 결과는 통합 테스트(`tests/integration/workerAvailability.route.test.ts`)가 본다.
+// 여기서 본다(A3-008). PUT·DELETE 모두 대상이 활성 지원인력·주거코치여야 하고 `.`이 든 id는 입구에서 끊는다(A3-027).
+// 실제 Firestore의 mergeFields 결과는 통합 테스트(`tests/integration/workerAvailability.route.test.ts`)가 본다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { FieldPath, FieldValue } from "@/server/firebase/firestore";
@@ -118,6 +119,8 @@ describe("worker-availability PUT — 상시 가용성", () => {
     ["weekly가 배열이다", { workerId: "w1", weekly: [] }],
     ["weekly가 문자열이다", { workerId: "w1", weekly: "unset" }],
     ["workerId가 없다", { weekly: null }],
+    // `byWorker.{id}` 경로에 들어가는 값 — `.`이 든 id는 FieldPath로도 SDK가 거부해 500(SDK 원문)이 됐다(A3-027).
+    ["workerId에 .이 있다", { workerId: "w.1", weekly: null }],
   ])("잘못된 입력(%s)은 쓰기 전에 400으로 거부한다", async (_label, body) => {
     const response = await PUT(request(body));
     expect(response.status).toBe(400);
@@ -253,6 +256,7 @@ describe("worker-availability DELETE — 그 인력의 한 축을 비운다", ()
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.actor.mockResolvedValue(ACTOR);
+    mocks.txGet.mockResolvedValue({ data: () => ({ isActive: true, role: "worker", roles: ["worker"] }) });
   });
 
   it("상시는 키를 지우지 않고 {}로 덮는다 — 다른 인력은 그대로", async () => {
@@ -275,11 +279,44 @@ describe("worker-availability DELETE — 그 인력의 한 축을 비운다", ()
     ["경로가 깨지는 workerId", { workerId: "a/b" }],
     ["월 형식이 틀렸다", { workerId: "w1", monthKey: "2026/07" }],
     ["월이 문자열이 아니다", { workerId: "w1", monthKey: 202607 }],
+    ["workerId가 문자열이 아니다", { workerId: 7 }],
+    ["workerId에 .이 있다(상시)", { workerId: "w.1" }],
+    ["workerId에 .이 있다(월별)", { workerId: "w.1", monthKey: "2026-07" }],
   ])("%s → 400, 레이트리밋·쓰기 없음", async (_label, body) => {
     const response = await send("DELETE", body);
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-worker-availability-input" } });
     expect(mocks.rate).not.toHaveBeenCalled();
+    expect(mocks.txGet).not.toHaveBeenCalled();
     expect(mocks.txSet).not.toHaveBeenCalled();
+  });
+
+  // 확인하지 않으면 아무 문서 id나 전 인력 공유 문서에 `byWorker.{id}` 키로 쌓인다(A3-027) — PUT과 같은 대상 확인.
+  it("지우기 전에 그 인력의 사용자 문서를 트랜잭션에서 읽는다", async () => {
+    expect((await send("DELETE", { workerId: "w1", monthKey: "2026-07" })).status).toBe(200);
+    expect(mocks.txGet.mock.calls.map(([ref]) => (ref as Ref).path)).toEqual(["users/w1"]);
+  });
+
+  it.each([
+    ["없는 사용자", undefined],
+    ["사용 중지된 지원인력", { isActive: false, role: "worker", roles: ["worker"] }],
+    ["사회복지사 전용 계정", { isActive: true, role: "staff", roles: ["staff"] }],
+    ["관리자 전용 계정", { isActive: true, role: "admin", roles: ["admin"] }],
+  ])("%s → 400 invalid-worker, 상시·월별 어느 쪽도 쓰지 않는다", async (_label, user) => {
+    mocks.txGet.mockResolvedValue({ data: () => user });
+    for (const body of [{ workerId: "ghost" }, { workerId: "ghost", monthKey: "2026-07" }]) {
+      const response = await send("DELETE", body);
+      expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-worker" } });
+    }
+    expect(mocks.txSet).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["주거코치", { isActive: true, role: "coach", roles: ["coach"] }],
+    ["관리자 + 지원인력 겸직(역할 합집합)", { isActive: true, role: "admin", roles: ["admin", "worker"] }],
+  ])("%s는 대상이다", async (_label, user) => {
+    mocks.txGet.mockResolvedValue({ data: () => user });
+    expect((await send("DELETE", { workerId: "u1" })).status).toBe(200);
+    expect(applyByWorker({}, weeklyWrite())).toEqual({ u1: {} });
   });
 });
 

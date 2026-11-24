@@ -49,12 +49,20 @@ interface WeeklyWrite {
 type AvailabilityWrite = MonthWrite | WeeklyWrite;
 
 /**
+ * 인력 id — 문서 id 규칙에 더해 `.`을 거부한다. 값은 `byWorker.{uid}` 경로에 들어가는데, `FieldPath`로 써도 `.`이 든 id는
+ * SDK가 거부해 500(SDK 원문)이 됐다(A3-027). 실제 uid(Auth 자동 28자)에는 `.`이 없어 화면이 보내는 값은 막히지 않는다.
+ */
+function isAvailabilityWorkerId(value: unknown): value is string {
+  return typeof value === "string" && isValidFirestoreDocumentId(value) && !value.includes(".");
+}
+
+/**
  * 한 번에 한 인력의 한 축만 바꾼다. 두 축을 한 요청에 섞으면 감사 로그가 무엇을 바꿨는지
  * 모호해지고, 실패 시 어느 쪽이 반영됐는지 알 수 없다.
  */
 function validateWriteInput(body: Record<string, unknown>): AvailabilityWrite {
   const { workerId, monthKey, blocks, weekly } = body;
-  if (typeof workerId !== "string" || !isValidFirestoreDocumentId(workerId)) throw new Error(INVALID);
+  if (!isAvailabilityWorkerId(workerId)) throw new Error(INVALID);
 
   const isMonth = monthKey !== undefined || blocks !== undefined;
   const isWeekly = weekly !== undefined;
@@ -86,17 +94,20 @@ function validateWriteInput(body: Record<string, unknown>): AvailabilityWrite {
  * `mergeFields`로 경로를 지정하면 그 경로의 값이 **통째로 교체**된다.
  * (월별 불가는 값이 배열이라 깊은 병합에서도 교체되지만, 두 축을 같은 규칙으로 둔다.)
  *
- * uid를 문자열 경로로 이어붙이지 않고 `FieldPath`를 쓴다 — 백틱·공백 같은 문자도 한 키로 다룬다.
- * ⚠️ 다만 `.`이 든 id는 `FieldPath`로도 SDK가 거부한다("Input data is missing for field", A3-027).
- * 실제 uid에는 `.`이 없어 PUT은 인력 확인(`assertSchedulableWorker`)에서 먼저 막히지만, DELETE는
- * 인력을 확인하지 않아 그런 id면 SDK 오류(500)로 끝난다.
+ * uid를 문자열 경로로 이어붙이지 않고 `FieldPath`를 쓴다 — id를 경로 문법으로 읽지 않고 한 키로 넘긴다(백틱·공백이 든 id가
+ * 그 키 그대로 남고 다른 인력이 남는 것은 통합 테스트가 실제 Firestore로 본다).
+ * ⚠️ 다만 `.`이 든 id는 `FieldPath`로도 SDK가 거부한다("Input data is missing for field", A3-027) — 그래서 PUT·DELETE 모두
+ * 입구(`isAvailabilityWorkerId`)에서 400으로 끊는다.
  */
 function mergeFieldsFor(workerId: string, payload: Record<string, unknown>): Array<string | FieldPath> {
   const scalarKeys = Object.keys(payload).filter((key) => key !== "byWorker");
   return [new FieldPath("byWorker", workerId), ...scalarKeys];
 }
 
-/** 가용성을 기록할 대상은 활성 지원인력·주거코치뿐이다(사회복지사·관리자는 근무 배정 대상이 아니다). */
+/**
+ * 가용성을 기록할 대상은 활성 지원인력·주거코치뿐이다(사회복지사·관리자는 근무 배정 대상이 아니다). PUT·DELETE가 같이 쓴다 —
+ * 확인하지 않으면 아무 id나 전 인력 공유 문서에 `byWorker.{id}` 키로 쌓인다(A3-027).
+ */
 function assertSchedulableWorker(data: Record<string, unknown> | undefined) {
   if (!data || data.isActive !== true || !hasAnyRole(data, ["worker", "coach"])) {
     throw new Error("invalid-worker");
@@ -201,13 +212,14 @@ export async function PUT(request: NextRequest) {
  * 되는데, 사용자가 "모두 지움"으로 의도한 것이 "언제나 가능"으로 뒤집히면 안 된다.
  * 미설정으로 되돌리는 것은 PUT `{ weekly: null }`이다.
  * 월별 불가는 빈 배열이 곧 "불가 없음"이라 의미가 같다.
+ * 대상은 PUT과 같이 활성 지원인력·주거코치뿐이다 — 없는 id·사용 중지 인력은 400 `invalid-worker`이고 아무것도 쓰지 않는다.
  */
 export async function DELETE(request: NextRequest) {
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const { workerId, monthKey } = body;
-    if (typeof workerId !== "string" || !isValidFirestoreDocumentId(workerId)) throw new Error(INVALID);
+    if (!isAvailabilityWorkerId(workerId)) throw new Error(INVALID);
     const isMonth = monthKey !== undefined;
     if (isMonth && (typeof monthKey !== "string" || !MONTH_KEY_PATTERN.test(monthKey))) {
       throw new Error(INVALID);
@@ -221,6 +233,9 @@ export async function DELETE(request: NextRequest) {
     const ref = db.collection(COLLECTIONS.WORKER_AVAILABILITY).doc(docId);
 
     await db.runTransaction(async (transaction) => {
+      const workerSnap = await transaction.get(db.collection(COLLECTIONS.USERS).doc(workerId));
+      assertSchedulableWorker(workerSnap.data());
+
       transaction.set(
         ref,
         { byWorker: { [workerId]: isMonth ? [] : {} }, updatedBy: actor.uid, updatedAt: now },

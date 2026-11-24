@@ -3,7 +3,8 @@
 // `workerAvailability/weekly`·`workerAvailability/{YYYY-MM}`는 문서 1건에 전 인력의 값이 `byWorker.{uid}`로 들어 있다. 라우트는
 // 문서를 통째로 덮지 않고 그 인력의 경로만 `mergeFields`로 바꾼다 — 단위 테스트(`worker-availability.test.ts`)는 그 **옵션**을 보고,
 // 여기서는 에뮬레이터의 **결과**를 본다: 다른 사람이 쓴 인력이 지워지지 않는지(동시 저장 포함), 요일을 뺀 저장이 깊은 병합으로
-// 옛 요일을 남기지 않는지, `weekly: null`(미설정 — 키 삭제)과 `{}`·DELETE(모든 요일 불가 — 빈 값)가 실제로 다르게 남는지.
+// 옛 요일을 남기지 않는지, `weekly: null`(미설정 — 키 삭제)과 `{}`·DELETE(모든 요일 불가 — 빈 값)가 실제로 다르게 남는지,
+// 백틱·공백이 든 id가 정확히 그 키로 남는지, `.`이 든 id와 대상이 아닌 id가 공유 문서에 키를 남기지 않는지(A3-027).
 // 토큰 확인(`verifyIdToken` — `Bearer <uid>`면 그 uid)만 가짜이고 사용자 문서·레이트리밋 버킷·트랜잭션은 에뮬레이터 그대로다.
 //
 // 실행: npm run test:integration (firebase emulators:exec가 FIRESTORE_EMULATOR_HOST를 세팅).
@@ -155,6 +156,67 @@ describe("월별 근무 불가 — 달 문서도 그 인력만", () => {
       status: 200,
       body: { weekly: { byWorker: { w1: MON } }, month: { id: "2026-07", year: 2026, month: 7, byWorker: { w1: [BLOCK] } } },
     });
+  });
+});
+
+// `byWorker.{id}` 경로는 `FieldPath`로 써서 백틱·공백이 든 id도 한 키다. `.`이 든 id는 SDK가 거부해 500이었고, DELETE는 대상을 확인하지
+// 않아 아무 id나 공유 문서에 키를 쌓았다(A3-027) — 이제 `.`은 입구 400, DELETE도 PUT과 같은 대상 확인이다.
+describe("인력 id — 공유 문서의 키", () => {
+  beforeEach(async () => {
+    const batch = db().batch();
+    for (const uid of ["w`1", "w 2", "w.3"]) {
+      batch.set(db().collection("users").doc(uid), { name: uid, role: "worker", roles: ["worker"], isActive: true, createdAt: NOW });
+    }
+    await batch.commit();
+  });
+
+  it("백틱·공백이 든 id는 정확히 그 키로 저장·삭제되고 다른 인력은 그대로다", async () => {
+    await put({ workerId: "w1", weekly: MON });
+    expect(await put({ workerId: "w`1", weekly: TUE })).toEqual({ status: 200, body: { success: true } });
+    expect(await put({ workerId: "w 2", weekly: {} })).toEqual({ status: 200, body: { success: true } });
+    const stored = await byWorker("weekly");
+    expect(stored).toEqual({ w1: MON, "w`1": TUE, "w 2": {} });
+    expect(Object.keys(stored!).sort()).toEqual(["w 2", "w1", "w`1"]);
+
+    expect(await put({ workerId: "w`1", weekly: null })).toMatchObject({ status: 200 });
+    expect(await del({ workerId: "w 2" })).toMatchObject({ status: 200 });
+    expect(await byWorker("weekly")).toEqual({ w1: MON, "w 2": {} });
+
+    expect(await put({ workerId: "w`1", monthKey: "2026-07", blocks: [BLOCK] })).toMatchObject({ status: 200 });
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [{ date: "2026-07-10" }] });
+    expect(await del({ workerId: "w`1", monthKey: "2026-07" })).toMatchObject({ status: 200 });
+    expect(await byWorker("2026-07")).toEqual({ "w`1": [], w1: [{ date: "2026-07-10" }] });
+  });
+
+  it("`.`이 든 id는 활성 지원인력이어도 PUT·DELETE 모두 400이고 문서·감사 로그를 바꾸지 않는다", async () => {
+    await put({ workerId: "w1", weekly: MON });
+    const auditsBefore = (await db().collection("auditLogs").get()).size;
+
+    for (const response of [
+      await put({ workerId: "w.3", weekly: TUE }),
+      await put({ workerId: "w.3", monthKey: "2026-07", blocks: [BLOCK] }),
+      await del({ workerId: "w.3" }),
+      await del({ workerId: "w.3", monthKey: "2026-07" }),
+    ]) {
+      expect(response).toEqual({ status: 400, body: { error: "invalid-worker-availability-input" } });
+    }
+    expect(await byWorker("weekly")).toEqual({ w1: MON });
+    expect((await db().collection("workerAvailability").doc("2026-07").get()).exists).toBe(false);
+    expect((await db().collection("auditLogs").get()).size).toBe(auditsBefore);
+  });
+
+  it("DELETE도 없는 인력·사용 중지 인력·배정 대상이 아닌 계정의 키를 만들지 않는다", async () => {
+    await put({ workerId: "w1", weekly: MON });
+    await db().collection("users").doc("w2").set({ isActive: false }, { merge: true });
+    const auditsBefore = (await db().collection("auditLogs").get()).size;
+
+    for (const workerId of ["ghost", "w2", "staff-2"]) {
+      expect(await del({ workerId })).toEqual({ status: 400, body: { error: "invalid-worker" } });
+      expect(await del({ workerId, monthKey: "2026-07" })).toEqual({ status: 400, body: { error: "invalid-worker" } });
+    }
+    expect(await byWorker("weekly")).toEqual({ w1: MON });
+    expect((await db().collection("workerAvailability").doc("2026-07").get()).exists).toBe(false);
+    expect((await db().collection("auditLogs").get()).size).toBe(auditsBefore);
   });
 });
 
