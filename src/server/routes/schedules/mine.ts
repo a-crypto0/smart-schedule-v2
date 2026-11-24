@@ -22,12 +22,15 @@ export async function GET(request: NextRequest) {
     const db = getAdminDb();
     const schedules = await getOrComputeWorkerMonthSchedules(db, user.uid, year, month, false);
 
-    // firestore.rules의 worker 읽기 조건과 같은 범위로 좁힌다 —
-    // 본인 근무이면서 **현재 담당인 대상자**의 것만. (배정은 캐시 소스가 아니라서
+    // firestore.rules의 worker 읽기 조건(`assignedToClient`)과 같은 범위로 좁힌다 —
+    // 본인 근무이면서 **현재 담당인 활성 대상자**의 것만. (배정은 캐시 소스가 아니라서
     // 캐시에 섞지 않고 응답 시점에 건다. 담당 대상자는 보통 한 자릿수라 부담이 작다.)
+    // ⚠️ 지운(비활성) 대상자도 assignedStaffIds가 남는다 — 활성 조건이 빠지면 rules가 admin에게만 여는 지운 대상자의
+    // 근무(메모 포함)가 이 경로로 나갔다(A3-006 · B5-012). 인덱스 `clients (assignedStaffIds, isActive)`는 `/api/clients/mine`과 같다.
     const assignedSnap = await db
       .collection("clients")
       .where("assignedStaffIds", "array-contains", user.uid)
+      .where("isActive", "==", true)
       .get();
     const allowed = new Set(assignedSnap.docs.map((doc) => doc.id));
     return NextResponse.json({ schedules: schedules.filter((s) => allowed.has(s.clientId)) });
