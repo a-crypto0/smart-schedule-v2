@@ -140,11 +140,14 @@ const ACTORS = {
   "staff+worker": ["staff", "worker"],
   "coach+worker": ["coach", "worker"],
   "staff+coach": ["staff", "coach"],
+  // 편집 역할이 뒤에 있는 겸직 — 저장된 첫 역할(`roles[0]`)만 보는 경계면 여기서 막힌다.
+  "worker+staff": ["worker", "staff"],
+  "coach+admin": ["coach", "admin"],
 } as const satisfies Record<string, readonly UserRole[]>;
 type Actor = keyof typeof ACTORS;
 const ALL_ACTORS = Object.keys(ACTORS) as Actor[];
-const ADMINS: Actor[] = ["admin", "admin+worker", "admin+staff", "staff+admin"];
-const EDITORS: Actor[] = [...ADMINS, "staff", "staff+worker", "staff+coach"];
+const ADMINS: Actor[] = ["admin", "admin+worker", "admin+staff", "staff+admin", "coach+admin"];
+const EDITORS: Actor[] = [...ADMINS, "staff", "staff+worker", "staff+coach", "worker+staff"];
 
 type Handler = (request: NextRequest) => Promise<Response>;
 type Call = (authorization: string | null) => Promise<Response>;
