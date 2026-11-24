@@ -1,6 +1,7 @@
 // src/server/routes/admin/accounts.test.ts
 // 관리자 계정 추가 — 이미 있는 아이디는 409 `login-id-taken`(가입과 같은 계약). 오류 원문을 응답에서
 // 지운 뒤(B5-017) 이 경우가 설명 없는 500 "Internal server error"가 되던 것을 막는다.
+// 계정 불일치 점검(GET)은 Auth 전체(페이지를 끝까지)와 users 전체를 견줘 uid·종류만 돌려준다(A3-008). 역할 행렬은 `accountRoutes.access.test.ts`.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -11,20 +12,22 @@ const mocks = vi.hoisted(() => ({
   batchSet: vi.fn(),
   batchCommit: vi.fn(),
   rateLimit: vi.fn(),
+  listUsers: vi.fn(),
+  usersGet: vi.fn(),
 }));
 
 vi.mock("@/server/firebase/admin", () => ({
   requireAdmin: mocks.admin,
-  getAdminAuth: () => ({ createUser: mocks.createUser, deleteUser: mocks.deleteUser }),
+  getAdminAuth: () => ({ createUser: mocks.createUser, deleteUser: mocks.deleteUser, listUsers: mocks.listUsers }),
   getAdminDb: () => ({
-    collection: (name: string) => ({ doc: (id = "auto-id") => ({ id, path: `${name}/${id}` }) }),
+    collection: (name: string) => ({ doc: (id = "auto-id") => ({ id, path: `${name}/${id}` }), get: mocks.usersGet }),
     batch: () => ({ set: mocks.batchSet, commit: mocks.batchCommit }),
   }),
 }));
 vi.mock("@/server/directory/workerDirectory", () => ({ queueWorkerDirectoryUpdate: vi.fn() }));
 vi.mock("@/server/security/rateLimit", () => ({ consumeScopedRateLimit: mocks.rateLimit }));
 
-import { POST } from "./accounts";
+import { GET, POST } from "./accounts";
 
 function request(body: Record<string, unknown>): NextRequest {
   return new NextRequest("https://example.test/api/admin/accounts", {
@@ -77,5 +80,47 @@ describe("POST /api/admin/accounts", () => {
     const response = await POST(request(VALID));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ success: true, uid: "new-uid" });
+  });
+});
+
+describe("GET /api/admin/accounts — Auth·users 불일치 점검", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.admin.mockResolvedValue({ uid: "admin1", name: "관리자", role: "admin" });
+  });
+
+  const doc = (uid: string, data: Record<string, unknown>) => ({ id: uid, data: () => data });
+
+  it("Auth 계정을 페이지 끝까지 받아 users와 견주고, uid와 종류만 돌려준다(이메일·이름은 싣지 않는다)", async () => {
+    mocks.listUsers
+      .mockResolvedValueOnce({ users: [{ uid: "a", disabled: false, displayName: "가", email: "a@center.local" }], pageToken: "p2" })
+      .mockResolvedValueOnce({ users: [{ uid: "b", disabled: true, displayName: "나" }, { uid: "c", disabled: false, displayName: "다" }] });
+    mocks.usersGet.mockResolvedValue({ docs: [
+      doc("a", { isActive: true, name: "가" }),
+      doc("b", { isActive: true, name: "나" }),
+      doc("d", { isActive: true, name: "라" }),
+    ] });
+    const response = await GET(new NextRequest("https://example.test/api/admin/accounts", { headers: { Authorization: "Bearer token" } }));
+    expect(await response.json()).toEqual({
+      consistent: false,
+      issues: [{ kind: "active-mismatch", uid: "b" }, { kind: "missing-firestore", uid: "c" }, { kind: "missing-auth", uid: "d" }],
+    });
+    expect(mocks.listUsers.mock.calls).toEqual([[1000, undefined], [1000, "p2"]]);
+    expect(mocks.admin).toHaveBeenCalledWith("Bearer token", { checkRevoked: true });
+  });
+
+  it("어긋난 것이 없으면 consistent: true", async () => {
+    mocks.listUsers.mockResolvedValue({ users: [{ uid: "a", disabled: false, displayName: "가" }] });
+    mocks.usersGet.mockResolvedValue({ docs: [doc("a", { isActive: true, name: "가" })] });
+    const response = await GET(new NextRequest("https://example.test/api/admin/accounts", { headers: { Authorization: "Bearer token" } }));
+    expect(await response.json()).toEqual({ consistent: true, issues: [] });
+  });
+
+  it("관리자가 아니면 Auth·users를 읽지 않는다", async () => {
+    mocks.admin.mockRejectedValue(new Error("admin-required"));
+    const response = await GET(new NextRequest("https://example.test/api/admin/accounts", { headers: { Authorization: "Bearer token" } }));
+    expect(response.status).toBe(403);
+    expect(mocks.listUsers).not.toHaveBeenCalled();
+    expect(mocks.usersGet).not.toHaveBeenCalled();
   });
 });

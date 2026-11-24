@@ -1,6 +1,7 @@
 // src/server/routes/holidays.test.ts
 // 공휴일 저장 경로 — 값이 같은 재동기화는 아무것도 쓰지 않는지(B4-004), 월별 외부 API 실패가
-// 빈 목록이 아니라 오류로 돌아가는지(A4-002).
+// 빈 목록이 아니라 오류로 돌아가는지(A4-002), 월별 조회가 인증 거부를 표준 코드로 돌려주는지(A3-033), API 키 저장이
+// 감사 로그에 키를 싣지 않는지(A3-008). 역할 행렬은 `editRoutes.access.test.ts`.
 //
 // 재동기화가 값이 같아도 `holidays` 게이트를 올리면 현황 이월 캐시가 창 전 달을 다시 계산한다
 // (≈18,000~25,000읽기, A3-004). 그래서 "쓰기 0"뿐 아니라 "bump 0"을 함께 고정한다.
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   getAll: vi.fn(),
   set: vi.fn(),
   del: vi.fn(),
+  commit: vi.fn(),
 }));
 
 vi.mock("@/server/firebase/admin", () => ({
@@ -34,12 +36,13 @@ vi.mock("@/server/firebase/admin", () => ({
       set: mocks.set,
       delete: mocks.del,
     }),
+    batch: () => ({ set: mocks.set, commit: mocks.commit }),
   }),
 }));
 
-import { DELETE, GET, POST } from "./holidays";
+import { DELETE, GET, POST, PUT } from "./holidays";
 
-function request(method: "POST" | "DELETE", body: unknown): NextRequest {
+function request(method: "POST" | "PUT" | "DELETE", body: unknown): NextRequest {
   return new NextRequest("https://example.test/api/holidays", {
     method,
     headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
@@ -231,5 +234,35 @@ describe("holidays GET — 월별 외부 API 실패를 빈 목록으로 숨기�
       },
     }));
     expect(await (await get()).json()).toEqual([{ date: "2026-10-03", name: "개천절" }]);
+  });
+});
+
+describe("holidays PUT — 공휴일 API 키", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.admin.mockResolvedValue({ uid: "admin1", name: "관리자", role: "admin", roles: ["admin"] });
+  });
+
+  it("다듬은 키를 설정에 쓰고, 감사 로그에는 키 값을 남기지 않는다", async () => {
+    const response = await PUT(request("PUT", { holidayApiKey: "  secret-key%2B  " }));
+    expect(response.status).toBe(200);
+    expect(writesTo("settings/")).toEqual([[expect.objectContaining({ path: "settings/apiConfig" }), { holidayApiKey: "secret-key%2B" }]]);
+    const [[, audit]] = writesTo("auditLogs/");
+    expect(audit).toMatchObject({ action: "settings.holidayApiKey.update" });
+    expect(JSON.stringify(audit)).not.toContain("secret-key");
+    expect(mocks.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[123], [null], ["k".repeat(513)]])("키 %j는 400 invalid-holiday-api-key — 쓰지 않는다", async (holidayApiKey) => {
+    const response = await PUT(request("PUT", { holidayApiKey }));
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-holiday-api-key" } });
+    expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("관리자가 아니면 쓰기 전에 거부한다", async () => {
+    mocks.admin.mockRejectedValue(new Error("admin-required"));
+    expect((await PUT(request("PUT", { holidayApiKey: "k" }))).status).toBe(403);
+    expect(mocks.set).not.toHaveBeenCalled();
   });
 });
