@@ -598,6 +598,7 @@ rules를 늦게 배포해도 화면은 동작한다 — 신호 구독이 거부�
   예전 1회 ≈7,000~9,000건 → 목표 규모 ≈400건. `measure:schedule-api`도 같은 상한을 쓴다 — 평소 ≈1,400이라 release:verify는 그대로 돈다.
 - **번들 예산**: CI static job이 빌드 직후 `npm run check:bundle-budget`을 돌린다. 라우트별 First Load JS(Next 빌드 표와 같은 값)를
   `scripts/bundle-budget.json`(2026-11-10 빌드 + 10%)과 대조한다. 일부러 키웠으면 `node scripts/check-bundle-budget.js --suggest`로 다시 잡는다.
+  2026-11-24부터 레이아웃 포함 수치(`withLayouts`)도 함께 본다(12차 ⚠️ — 사용자 결정).
 
 ### 모델 결과 (목표 규모 — 실측 아님)
 
@@ -859,8 +860,14 @@ admin 5 · staff 20 · worker 150 · coach 3, 활성 대상자 150 · 그 달 ±
   로그인 화면·앱 틀은 그린 뒤 미리 받는다. First Load JS(Next 빌드 표): /login 243.3 → 143.1 · /signup 248 → 147.8 · /change-password 249.7 → 149.4 ·
   /help 251.5 → 151.3kB. 루트 레이아웃 청크까지 더한 실제 첫 로드: /terms·/setup 249.2 → 149kB, /login 250.5 → 150.2kB, /help 266.3 → 166.1kB,
   /calendar 381.2 → 382.5kB(사용자 문서 읽기 함수·나눈 청크 +1kB 안팎). 번들 예산은 줄어든 4개 라우트를 그 빌드 + 10%로 낮췄다(`scripts/bundle-budget.json`).
-  ⚠️ Next 빌드 표·번들 예산의 라우트 크기에는 루트 레이아웃에만 있는 청크가 들어가지 않는다 — 루트 틀이 정적으로 싣는 것은
-  `src/architecture/initial-load.test.ts`가 막는다.
+  ⚠️ Next 빌드 표의 라우트 크기에는 루트 레이아웃에만 있는 청크가 들어가지 않는다 — 루트 틀이 정적으로 싣는 것은
+  `src/architecture/initial-load.test.ts`가 막는다. → **사용자 결정 2026-11-24(추천안)**: 번들 예산에 **레이아웃 포함 수치**(`withLayouts` —
+  페이지 항목 ∪ 그 위 모든 세그먼트의 레이아웃·오류 경계 ∪ 루트 `global-error`, 같은 파일은 한 번)를 더했다. 어느 항목을 더할지는 운영 빌드를
+  `next start`로 띄워 각 주소의 HTML이 부르는 청크와 대조해 정했다. 예산은 2026-11-24 빌드 + 10%이고 두 수치 중 하나라도 넘으면 CI가 실패한다.
+  2026-11-24 빌드: /terms 104.9 → 150.8 · /login 143.1 → 152 · /help 151.3 → 168.1 · /dashboard 297.4 → 314.7 · /calendar 367.1 → 384.3kB
+  (빌드 표 → 레이아웃 포함 — 3-d 때 바깥 스크립트로 잰 값보다 오류 경계·`global-error`만큼 ≈1~2kB 크다). auth-context가 Firestore를 다시
+  정적으로 싣게 바꾼 빌드에서 /terms·/setup·/·/_not-found는 레이아웃 포함 수치(≈250kB > 165~166kB)로만 잡히는 것을 확인했다(빌드 표
+  수치 103~110kB는 예산 안 — 예전 예산이었다면 통과했다).
 - **앱 틀 뼈대(U07)**: 로그인 상태를 확정하는 동안 왼쪽 메뉴·머리줄 자리를 먼저 그린다. 역할을 모르므로 메뉴 항목·이름·하단 탭·화면 본문은 그리지 않는다
   (본문이 구독을 걸지 않는다 — 읽기 0). roles custom claims는 설계 메모만(`docs/firestore-read-reduction-plan-2026-10-15.md` §6의 3).
 - **끌기(U04)**: 근무 60건 한 달에서 화면 상태 1회 변경의 다시 그리기 카드 60·칸 42 → 0, 카드 하나 고르기 카드 요소 60 → 1, 카드 1장을 세 칸 끌어 놓기의

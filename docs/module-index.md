@@ -196,5 +196,5 @@
 > `src/architecture/functionLengths.ts`, 상한·예외 목록·고른 이유 `src/architecture/longFunctions.ts`. 지금 넘는 75개(2026-11-18 77개 — 3-4 3-b에서 근무 창
 > `runSaveFlow`, 3-d에서 달력 칸 `CalendarCell`이 상한 안으로 들어왔다)는 지금 줄 수를 그대로 적어 두고, 새로 넘거나 늘면 실패, 줄면 숫자를 그 줄 수로 낮춰야, 상한 안으로 들어오면 목록에서 지워야 통과).
 > 첫 로드에 Firestore를 싣지 않는 화면(루트·`(main)` 레이아웃, 로그인·가입·약관·초기 설정·비밀번호 변경·설명서)의 정적 import
-> 그래프는 `src/architecture/initial-load.test.ts`가 본다(U01 — 루트 레이아웃 청크는 Next 빌드 표·번들 예산의 라우트 크기에 들어가지 않는다).
+> 그래프는 `src/architecture/initial-load.test.ts`가 본다(U01 — 루트 레이아웃 청크는 Next 빌드 표의 라우트 크기에 들어가지 않아, 빌드 뒤에는 번들 예산의 레이아웃 포함 수치가 따로 잡는다).
 > 이 문서와 `CLAUDE.md`의 백틱 경로는 `src/architecture/document-paths.test.ts`가 실제 파일과 대조한다(이주 대응표 절은 제외).

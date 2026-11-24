@@ -3,8 +3,9 @@
 //
 // 루트 레이아웃은 모든 화면을 감싸고(`features/app-shell/AppProviders` → `lib/auth-context`), 로그인·가입·약관·초기 설정·
 // 비밀번호 변경·사용 설명서는 근무 데이터를 그리지 않는다. 이 화면들이 정적으로 닿는 파일 어디에서든 Firestore를 import하면
-// 첫 로드에 Firestore SDK(≈110kB gzip)가 다시 실린다 — 빌드는 통과하고 번들 예산은 일부 라우트만 잡는다(루트 레이아웃 청크는
-// Next 빌드 표의 라우트 크기에 들어가지 않는다). 사용자 문서를 읽는 auth-context는 `import()`로 부른다.
+// 첫 로드에 Firestore SDK(≈110kB gzip)가 다시 실린다 — 빌드는 통과한다. 루트 레이아웃 청크는 Next 빌드 표의 라우트 크기에 들어가지
+// 않아, 빌드 뒤에는 번들 예산의 레이아웃 포함 수치(`withLayouts`, scripts/bundle-budget-core.js)가 크기로 잡는다. 이 테스트는 빌드 없이
+// 어느 파일이 싣는지까지 짚는다. 사용자 문서를 읽는 auth-context는 `import()`로 부른다.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";

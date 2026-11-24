@@ -39,7 +39,7 @@ npm run lint                  # 경고 0 (--max-warnings=0)
 npx tsc --noEmit
 npm test                      # vitest — 에뮬레이터 없이 도는 것만
 npm run build
-npm run check:bundle-budget    # build 뒤 라우트별 First Load JS 예산(scripts/bundle-budget.json, 현재 + 10%)
+npm run check:bundle-budget    # build 뒤 라우트별 첫 로드 JS 예산 두 수치(빌드 표 First Load · 레이아웃 포함 — scripts/bundle-budget.json, 현재 + 10%)
 npm run test:rules            # Firestore rules (에뮬레이터 필요)
 npm run test:integration      # schedules 라우트 트랜잭션 (에뮬레이터 필요)
 npm run test:e2e:emulator     # Playwright + 인증 (에뮬레이터 필요)
@@ -116,7 +116,7 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
   `lib/firestore`(서비스는 정적 import). `lib/auth-context`는 사용자 문서를 읽을 때 `import()`로 부르고(패키지 `firebase/firestore`를 직접
   `import()`하면 트리 셰이킹이 풀려 근무표가 커진다), 로그인 화면·앱 틀은 그린 뒤 `preloadFirestore()`로 미리 받는다 — 로그인·가입·비밀번호
   변경·설명서 첫 로드 ≈100kB 감소. 루트·`(main)` 레이아웃과 가벼운 화면의 정적 그래프는 `src/architecture/initial-load.test.ts`가 막는다(루트
-  레이아웃에만 있는 청크는 Next 빌드 표·번들 예산에 잡히지 않는다). 조각을 못 받으면 재시도·'다시 시도'·다시 로그인이 새로 받고 로그아웃은 끝까지
+  레이아웃에만 있는 청크는 Next 빌드 표에 잡히지 않아 번들 예산이 레이아웃 포함 수치 `withLayouts`를 따로 본다 — 사용자 결정 2026-11-24). 조각을 못 받으면 재시도·'다시 시도'·다시 로그인이 새로 받고 로그아웃은 끝까지
   간다(`src/lib/auth-context.lazyFirestoreFailure.test.tsx`). 로그인 상태를 확정하는 동안 앱 틀은 뼈대(메뉴·머리줄 자리)만 그리고 역할에 기대는
   메뉴 항목·이름·하단 탭·본문은 그리지 않는다(U07 — 본문이 구독을 걸지 않는다).
 - 근무표 끌기 센서 설정은 모듈 상수이고 카드는 항목 단위 memo다(U04) — 렌더마다 새 센서 객체면 dnd-kit 문맥이 바뀌어 달력 전체가 다시
@@ -537,5 +537,5 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 6. **종합 분석 수정 로드맵 3순위** — `docs/종합분석-2026-10-28/C2-설계도.md` §4. 1순위(2026-11-03)·2순위(2026-11-16)와 3순위 3-1~3-4
    (2026-11-19)는 끝났고 3-5 라우트 테스트·3-6 보안 3순위·3-7 레거시·문서가 남았다. 운영자가 해야 할 확인(공유 PC 배포 env, 가입 버킷 TTL,
-   인덱스·rules 배포 순서, 이미 잘못 저장된 데이터 점검, 3-4 배포 뒤 읽기 실측·`schedule-busy` 관찰·실제 브라우저 첫 로드)과 결정 대기(락 입도, roles custom claims,
-   번들 예산에 루트 레이아웃 청크를 넣을지)는 `00-계획-및-진행현황.md` §10·§11·§12에 있다.
+   인덱스·rules 배포 순서, 이미 잘못 저장된 데이터 점검, 3-4 배포 뒤 읽기 실측·`schedule-busy` 관찰·실제 브라우저 첫 로드)과 결정 대기(락 입도, roles custom claims)는
+   `00-계획-및-진행현황.md` §10·§11·§12에 있다(번들 예산 레이아웃 청크는 2026-11-24 결정·반영).
