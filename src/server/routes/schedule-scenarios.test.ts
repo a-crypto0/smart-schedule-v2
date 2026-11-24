@@ -1,6 +1,8 @@
 // src/server/routes/schedule-scenarios.test.ts
 // 시나리오 저장 경계 — 갱신은 시나리오의 달을 바꿀 수 없다. 다른 달로 옮겨진 스냅샷은 그 달에서
 // 반영할 때 실제 근무 전부를 삭제 후보로 만든다.
+// 소유자(만든 사람 + 관리자만 고치고 지운다, 옛 문서는 편집자를 소유자로)·원본 범위 고정·스냅샷 정규화·삭제도 여기서 본다(A3-008).
+// 어느 역할이 편집자인지는 실제 인증 경계로 `mutationRoutes.access.test.ts`가 본다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -9,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   set: vi.fn(),
   commit: vi.fn(),
+  remove: vi.fn(),
 }));
 
 vi.mock("@/server/firebase/admin", () => ({
@@ -17,11 +20,11 @@ vi.mock("@/server/firebase/admin", () => ({
     collection: (name: string) => ({
       doc: (id?: string) => ({ id: id ?? `${name}-new`, path: `${name}/${id ?? "new"}`, get: mocks.get }),
     }),
-    batch: () => ({ set: mocks.set, delete: vi.fn(), commit: mocks.commit }),
+    batch: () => ({ set: mocks.set, delete: mocks.remove, commit: mocks.commit }),
   }),
 }));
 
-import { POST } from "./schedule-scenarios";
+import { DELETE, POST } from "./schedule-scenarios";
 
 const SNAPSHOT_ROW = {
   id: "row-1", date: "2026-08-03", clientId: "c1", clientName: "대상자", service: "활동지원",
@@ -130,5 +133,189 @@ describe("schedule-scenarios route — 연도 범위 (B2-005)", () => {
 
     const first = await POST(request({ name: "첫 해", year: 2020, month: 1, snapshot: [] }));
     expect(first.status).toBe(200);
+  });
+});
+
+const ADMIN = { uid: "admin1", name: "관리자", role: "admin" };
+const STAFF = { uid: "staff1", name: "직원", role: "staff" };
+
+function deleteRequest(body: unknown): NextRequest {
+  return new NextRequest("https://example.test/api/schedule-scenarios", {
+    method: "DELETE",
+    headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function json(response: Response) {
+  return { status: response.status, body: await response.json() };
+}
+
+/** batch.set 호출 중 감사 로그에 쓴 값. */
+function auditWrites() {
+  return mocks.set.mock.calls.filter(([ref]) => String(ref.path).startsWith("auditLogs/")).map(([, data]) => data);
+}
+
+describe("schedule-scenarios route — 소유자: 만든 사람과 관리자만", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.editor.mockResolvedValue(STAFF);
+    mocks.get.mockResolvedValue(stored());
+    mocks.commit.mockResolvedValue(undefined);
+  });
+
+  it("관리자는 남의 시나리오를 고친다 — 소유자·작성 기록은 원래 사람 것으로 남고 수정자만 관리자", async () => {
+    mocks.editor.mockResolvedValue(ADMIN);
+    const response = await POST(request({ id: "scenario-1", name: "8월안", year: 2026, month: 8, snapshot: [SNAPSHOT_ROW] }));
+
+    expect(await json(response)).toEqual({ status: 200, body: { id: "scenario-1" } });
+    expect(scenarioWrites()[0][1]).toMatchObject({
+      ownerId: "staff1", createdBy: "staff1", createdAt: "2026-08-01T00:00:00.000Z", updatedBy: "admin1",
+    });
+  });
+
+  it("소유자 표시가 없는 옛 문서는 편집자를 소유자로 본다", async () => {
+    mocks.get.mockResolvedValue(stored({ ownerId: undefined, createdBy: undefined }));
+    mocks.editor.mockResolvedValue({ uid: "staff2", name: "다른 직원", role: "staff" });
+    const response = await POST(request({ id: "scenario-1", name: "8월안", year: 2026, month: 8, snapshot: [] }));
+
+    expect(response.status).toBe(200);
+    expect(scenarioWrites()[0][1]).toMatchObject({ ownerId: "staff2", createdBy: "staff2" });
+  });
+
+  it("갱신 요청이 실은 원본 범위(baseline·scopeClientIds)는 버리고 저장된 것을 쓴다 — 편집으로 반영 범위를 넓힐 수 없다", async () => {
+    const response = await POST(request({
+      id: "scenario-1", name: "8월안", year: 2026, month: 8, snapshot: [SNAPSHOT_ROW],
+      baseline: [{ id: "live-9", clientId: "c9", updatedAt: "2026-08-02T00:00:00.000Z" }], scopeClientIds: ["c1", "c9"],
+    }));
+
+    expect(response.status).toBe(200);
+    expect(scenarioWrites()[0][1]).toMatchObject({
+      baseline: [{ id: "live-1", clientId: "c1", updatedAt: "2026-08-01T00:00:00.000Z" }], scopeClientIds: ["c1"],
+    });
+  });
+
+  it("만들기는 본문의 소유자·작성자를 무시하고 편집자를 소유자로 저장한다", async () => {
+    const response = await POST(request({
+      name: "9월안", year: 2026, month: 9, snapshot: [], ownerId: "staff2", createdBy: "staff2", createdAt: "2020-01-01T00:00:00.000Z",
+    }));
+
+    expect(await json(response)).toEqual({ status: 200, body: { id: "scheduleScenarios-new" } });
+    const written = scenarioWrites()[0][1];
+    expect(written).toMatchObject({ ownerId: "staff1", createdBy: "staff1", updatedBy: "staff1" });
+    expect(written.createdAt).not.toBe("2020-01-01T00:00:00.000Z");
+  });
+
+  it("없는 시나리오를 고치면 404 scenario-not-found", async () => {
+    mocks.get.mockResolvedValue({ exists: false, data: () => undefined });
+    const response = await POST(request({ id: "gone", name: "8월안", year: 2026, month: 8, snapshot: [] }));
+
+    expect(await json(response)).toEqual({ status: 404, body: { error: "scenario-not-found" } });
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+});
+
+describe("schedule-scenarios route — 삭제", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.editor.mockResolvedValue(STAFF);
+    mocks.get.mockResolvedValue(stored());
+    mocks.commit.mockResolvedValue(undefined);
+  });
+
+  it("내 시나리오를 지우고 감사 로그에 이름·달·근무 수를 남긴다", async () => {
+    const response = await DELETE(deleteRequest({ id: "scenario-1" }));
+
+    expect(await json(response)).toEqual({ status: 200, body: { success: true } });
+    expect(mocks.remove).toHaveBeenCalledTimes(1);
+    expect(mocks.remove.mock.calls[0][0].path).toBe("scheduleScenarios/scenario-1");
+    expect(auditWrites()).toEqual([expect.objectContaining({
+      action: "scenario.delete", actorUid: "staff1", summary: { name: "8월안", year: 2026, month: 8, scheduleCount: 1 },
+    })]);
+    expect(mocks.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("남의 시나리오는 403 scenario-forbidden — 아무것도 지우지 않는다", async () => {
+    mocks.get.mockResolvedValue(stored({ ownerId: "staff2" }));
+    const response = await DELETE(deleteRequest({ id: "scenario-1" }));
+
+    expect(await json(response)).toEqual({ status: 403, body: { error: "scenario-forbidden" } });
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("관리자는 남의 시나리오도 지운다", async () => {
+    mocks.editor.mockResolvedValue(ADMIN);
+    mocks.get.mockResolvedValue(stored({ ownerId: "staff2" }));
+    expect((await DELETE(deleteRequest({ id: "scenario-1" }))).status).toBe(200);
+    expect(mocks.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("소유자 표시가 없는 옛 문서는 편집자가 지운다", async () => {
+    mocks.get.mockResolvedValue(stored({ ownerId: undefined }));
+    expect((await DELETE(deleteRequest({ id: "scenario-1" }))).status).toBe(200);
+  });
+
+  it("없는 시나리오는 404 scenario-not-found", async () => {
+    mocks.get.mockResolvedValue({ exists: false, data: () => undefined });
+    expect(await json(await DELETE(deleteRequest({ id: "gone" })))).toEqual({ status: 404, body: { error: "scenario-not-found" } });
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["id가 없다", {}],
+    ["id가 문자열이 아니다", { id: 7 }],
+    ["경로가 깨지는 id", { id: "a/b" }],
+  ])("%s → 400 invalid-scenario, 문서도 읽지 않는다", async (_label, body) => {
+    expect(await json(await DELETE(deleteRequest(body)))).toEqual({ status: 400, body: { error: "invalid-scenario" } });
+    expect(mocks.get).not.toHaveBeenCalled();
+  });
+});
+
+describe("schedule-scenarios route — 입력 검사·스냅샷 정규화", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.editor.mockResolvedValue(STAFF);
+    mocks.commit.mockResolvedValue(undefined);
+  });
+
+  it("스냅샷 근무의 모르는 필드는 버리고, 메모는 500자로 자르고, 2인 동시 지원 표시는 허용 서비스에만 남긴다", async () => {
+    const response = await POST(request({
+      name: "9월안", year: 2026, month: 9,
+      snapshot: [
+        { ...SNAPSHOT_ROW, pairSupport: true, note: "가".repeat(600), 장기요양MonthlyAmount: 1_000_000, ownerId: "x" },
+        { ...SNAPSHOT_ROW, id: "row-2", service: "데이케어", pairSupport: true, isOvernightEnd: "yes" },
+      ],
+    }));
+
+    expect(response.status).toBe(200);
+    const [first, second] = scenarioWrites()[0][1].snapshot;
+    expect(first).toEqual({
+      ...SNAPSHOT_ROW, pairSupport: true, note: "가".repeat(500), createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
+    });
+    expect(second).not.toHaveProperty("pairSupport");
+    expect(second).not.toHaveProperty("isOvernightEnd");
+  });
+
+  it.each([
+    ["연도 2101", { year: 2101 }],
+    ["0월", { month: 0 }],
+    ["13월", { month: 13 }],
+    ["빈 이름", { name: "  " }],
+    ["61자 이름", { name: "가".repeat(61) }],
+    ["스냅샷 1001건", { snapshot: Array.from({ length: 1001 }, (_, index) => ({ ...SNAPSHOT_ROW, id: `row-${index}` })) }],
+    ["모르는 서비스", { snapshot: [{ ...SNAPSHOT_ROW, service: "없는서비스" }] }],
+    ["끝이 시작보다 이른데 익일 종료가 아니다", { snapshot: [{ ...SNAPSHOT_ROW, startTime: "12:00", endTime: "09:00" }] }],
+    ["음수 시간", { snapshot: [{ ...SNAPSHOT_ROW, hours: -1 }] }],
+    ["경로가 깨지는 대상자 id", { snapshot: [{ ...SNAPSHOT_ROW, clientId: "a/b" }] }],
+    ["형식이 틀린 원본 지문", { baseline: [{ id: "live-1", clientId: "c1", updatedAt: "x", fingerprint: "ZZ" }] }],
+  ])("%s → 400 invalid-scenario", async (_label, patch) => {
+    const response = await POST(request({ name: "9월안", year: 2026, month: 9, snapshot: [], ...patch }));
+    expect(await json(response)).toEqual({ status: 400, body: { error: "invalid-scenario" } });
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("2100년은 받는다(다른 기간 입력과 같은 상한)", async () => {
+    expect((await POST(request({ name: "먼 미래", year: 2100, month: 12, snapshot: [] }))).status).toBe(200);
   });
 });

@@ -1,0 +1,331 @@
+// src/server/routes/clients.test.ts
+// 대상자 저장 경계(`/api/clients`)의 위험 분기(A3-008):
+//  - 사회복지사는 **담당 대상자의 서비스 설정 필드만** 고친다 — 그 밖의 필드(이름·담당·활성·팀·옛 시니어 한도)와 모르는 필드는 값이든
+//    지우기(`deleteFields`)든 400, 담당 밖은 403, 만들기·삭제는 403. 한 항목이라도 막히면 같은 요청의 다른 항목도 쓰지 않는다.
+//  - 빈 칸 = 삭제: `deleteFields`는 문서의 키를 `FieldValue.delete()`로 지운다(남기면 옛 한도가 계속 적용된다).
+//  - 검색용 요약(`directories/clients`)은 원본과 같은 트랜잭션에서 merge로 고친다 — 비운 팀은 명시적 삭제, 비활성·삭제는 항목 삭제,
+//    요약에는 이름·팀만(금액·바우처·한도는 담지 않는다). 실제 merge 결과는 통합 테스트(`tests/integration/clients.route.test.ts`)가 본다.
+// 인증 경계(편집자·겸직)는 `mutationRoutes.access.test.ts`가 그대로 돌린다 — 여기서는 편집자 역할만 바꿔 건넨다.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { FieldValue } from "@/server/firebase/firestore";
+
+type Ref = { id: string; path: string };
+type Where = [field: string, op: string, value: unknown];
+type Query = { collection: string; wheres: Where[] };
+type Write = { kind: "set" | "update" | "delete"; path: string; data?: Record<string, unknown>; options?: unknown };
+
+const mocks = vi.hoisted(() => ({
+  editor: { uid: "admin-1", name: "관리자", role: "admin" } as { uid: string; name: string; role: "admin" | "staff" },
+  docs: new Map<string, Record<string, unknown>>(),
+  committed: [] as Array<{ kind: "set" | "update" | "delete"; path: string; data?: Record<string, unknown>; options?: unknown }>,
+  transactions: 0,
+}));
+
+vi.mock("@/server/firebase/admin", () => {
+  let autoId = 0;
+  const makeQuery = (collection: string, wheres: Where[]): Query & Record<string, unknown> => ({
+    collection,
+    wheres,
+    where: (...w: Where) => makeQuery(collection, [...wheres, w]),
+    limit: () => makeQuery(collection, wheres),
+  });
+  return {
+    requireScheduleEditor: async () => mocks.editor,
+    getAdminDb: () => ({
+      collection: (name: string) => ({
+        doc: (id?: string) => {
+          const docId = id ?? `new-${++autoId}`;
+          return { id: docId, path: `${name}/${docId}` };
+        },
+        where: (...w: Where) => makeQuery(name, [w]),
+      }),
+      runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+        mocks.transactions += 1;
+        const staged: Write[] = [];
+        const transaction = {
+          getAll: async (...refs: Ref[]) => refs.map((ref) => {
+            const data = mocks.docs.get(ref.path);
+            return { id: ref.id, exists: data !== undefined, data: () => data };
+          }),
+          get: async (query: Query) => {
+            const docs = [...mocks.docs.entries()]
+              .filter(([path]) => path.startsWith(`${query.collection}/`))
+              .filter(([, data]) => query.wheres.every(([field, op, value]) => op === "==" && data[field] === value));
+            return { empty: docs.length === 0 };
+          },
+          set: (ref: Ref, data: Record<string, unknown>, options?: unknown) => { staged.push({ kind: "set", path: ref.path, data, options }); },
+          update: (ref: Ref, data: Record<string, unknown>) => { staged.push({ kind: "update", path: ref.path, data }); },
+          delete: (ref: Ref) => { staged.push({ kind: "delete", path: ref.path }); },
+        };
+        const result = await fn(transaction);
+        // 함수가 던지면 여기까지 오지 않는다 — 스테이징한 쓰기는 버려진다(Firestore 트랜잭션과 같은 원자성).
+        mocks.committed.push(...staged);
+        return result;
+      },
+    }),
+  };
+});
+
+import { DELETE, POST } from "./clients";
+
+const ADMIN = { uid: "admin-1", name: "관리자", role: "admin" } as const;
+const STAFF = { uid: "staff-1", name: "사회복지사", role: "staff" } as const;
+const NOW_PATTERN = /^\d{4}-\d{2}-\d{2}T/;
+
+async function call(method: "POST" | "DELETE", body: unknown) {
+  const handler = method === "POST" ? POST : DELETE;
+  const response = await handler(new NextRequest("https://example.test/api/clients", {
+    method,
+    headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+  return { status: response.status, body: await response.json() as Record<string, unknown> };
+}
+const save = (items: unknown[]) => call("POST", { items });
+
+const writesTo = (path: string) => mocks.committed.filter((write) => write.path === path);
+const writesUnder = (prefix: string) => mocks.committed.filter((write) => write.path.startsWith(prefix));
+const directoryWrite = () => {
+  const writes = writesTo("directories/clients");
+  expect(writes).toHaveLength(1);
+  return writes[0] as Required<Write>;
+};
+const directoryEntry = (id: string) => (directoryWrite().data.entries as Record<string, unknown>)[id];
+
+async function expectRejected(run: () => Promise<{ status: number; body: unknown }>, status: number, error: string) {
+  expect(await run()).toEqual({ status, body: { error } });
+  expect(mocks.committed).toEqual([]);
+}
+
+beforeEach(() => {
+  mocks.editor = ADMIN;
+  mocks.docs.clear();
+  mocks.committed.length = 0;
+  mocks.transactions = 0;
+  // c1: staff-1 담당·1팀, 이월 기준 연도 있음 · c2: 담당 밖 · c9: 비활성(지운 대상자).
+  mocks.docs.set("clients/c1", {
+    name: "김민수", team: "1팀", isActive: true, assignedStaffIds: ["staff-1", "w1"], createdAt: "2026-01-01T00:00:00.000Z",
+    serviceLimits: { 활동지원: 40 }, 장기요양Grade: "3등급", 장기요양MonthlyAmount: 1_200_000, 활동지원CarryoverStartYear: 2026,
+  });
+  mocks.docs.set("clients/c2", { name: "이영희", team: "2팀", isActive: true, assignedStaffIds: ["staff-2"], createdAt: "2026-01-01T00:00:00.000Z" });
+  mocks.docs.set("clients/c9", { name: "박지운", team: "1팀", isActive: false, assignedStaffIds: ["staff-1"], createdAt: "2026-01-01T00:00:00.000Z" });
+});
+
+// 서비스 설정 필드 하나씩 — 사회복지사가 담당 대상자에게 고칠 수 있는 전부(`CLIENT_SERVICE_SETTING_FIELDS`).
+const STAFF_FIELD_VALUES: Array<[field: string, value: unknown]> = [
+  ["serviceLimits", { 활동지원: 60, 시니어: 8 }],
+  ["활동지원Voucher", { 복지부: 100, 서울시: 20 }],
+  ["활동지원CarryoverStartMonth", 3],
+  ["활동지원CarryoverStartYear", 2027],
+  ["활동지원InitialCarryover", 5],
+  ["활동지원명절추가시간", 10],
+  ["주간활동ExtendedHours", 20],
+  ["장기요양Grade", "2등급"],
+  ["장기요양MonthlyAmount", 1_500_000],
+  ["돌봄코치AnnualLimit", 240],
+  ["splitBonusAtMidnight", true],
+  ["availableWindows", { 1: [{ startTime: "09:00", endTime: "18:00" }] }],
+  ["defaultSessionHours", 2],
+];
+
+// 관리자만 고치는 필드 — 사회복지사가 보내면 값이 맞아도 거부한다.
+const ADMIN_ONLY_FIELD_VALUES: Array<[field: string, value: unknown]> = [
+  ["name", "새 이름"],
+  ["assignedStaffIds", ["staff-1", "staff-9"]],
+  ["isActive", false],
+  ["team", "2팀"],
+  ["시니어SessionLimit", 12],
+];
+
+describe("사회복지사 — 담당 대상자의 서비스 설정 필드만", () => {
+  beforeEach(() => { mocks.editor = STAFF; });
+
+  it.each(STAFF_FIELD_VALUES)("서비스 설정 %s는 그 필드와 수정 시각만 고친다", async (field, value) => {
+    expect(await save([{ id: "c1", data: { [field]: value } }])).toEqual({ status: 200, body: { success: true } });
+    const updates = writesTo("clients/c1");
+    expect(updates).toHaveLength(1);
+    expect(updates[0]).toMatchObject({ kind: "update" });
+    expect(Object.keys(updates[0].data!).sort()).toEqual([field, "updatedAt"].sort());
+    expect(updates[0].data![field]).toEqual(value);
+  });
+
+  it.each(ADMIN_ONLY_FIELD_VALUES)("관리자 필드 %s는 값이 맞아도 400 invalid-client-field — 트랜잭션도 열지 않는다", async (field, value) => {
+    await expectRejected(() => save([{ id: "c1", data: { [field]: value } }]), 400, "invalid-client-field");
+    expect(mocks.transactions).toBe(0);
+  });
+
+  it("관리자 필드를 서비스 설정과 섞어 보내도 통째로 거부한다", async () => {
+    await expectRejected(() => save([{ id: "c1", data: { defaultSessionHours: 2, assignedStaffIds: ["staff-1"] } }]), 400, "invalid-client-field");
+  });
+
+  it("관리자 필드를 지우기(deleteFields)로 보내도 거부한다 — 팀을 비우는 것도 관리자 몫", async () => {
+    await expectRejected(() => save([{ id: "c1", data: {}, deleteFields: ["team"] }]), 400, "invalid-client-field");
+  });
+
+  it("서비스 설정을 비우면 문서의 키를 지운다(남기면 옛 값이 계속 적용된다)", async () => {
+    expect((await save([{ id: "c1", data: {}, deleteFields: ["장기요양Grade", "장기요양MonthlyAmount"] }])).status).toBe(200);
+    const update = writesTo("clients/c1")[0].data!;
+    expect(update.장기요양Grade).toBe(FieldValue.delete());
+    expect(update.장기요양MonthlyAmount).toBe(FieldValue.delete());
+    // 감사 로그의 대상자는 지운 뒤 모습이다.
+    expect(writesUnder("auditLogs/")).toHaveLength(1);
+    expect(writesUnder("auditLogs/")[0].data).toMatchObject({ action: "client.update", actorUid: "staff-1", actorRole: "staff" });
+  });
+
+  it("담당이 아닌 대상자는 403 unassigned-client", async () => {
+    await expectRejected(() => save([{ id: "c2", data: { defaultSessionHours: 2 } }]), 403, "unassigned-client");
+  });
+
+  it("담당 대상자와 담당 밖 대상자를 한 요청에 보내면 담당 대상자도 고치지 않는다", async () => {
+    await expectRejected(() => save([
+      { id: "c1", data: { defaultSessionHours: 2 } },
+      { id: "c2", data: { defaultSessionHours: 2 } },
+    ]), 403, "unassigned-client");
+  });
+
+  it("새 대상자를 만들 수 없다 — 403 admin-required, 트랜잭션도 열지 않는다", async () => {
+    await expectRejected(() => save([{ data: { defaultSessionHours: 2 } }]), 403, "admin-required");
+    expect(mocks.transactions).toBe(0);
+  });
+
+  it("삭제(비활성화·완전 삭제)는 403 admin-required — 본문도 읽지 않는다", async () => {
+    await expectRejected(() => call("DELETE", { ids: ["c1"] }), 403, "admin-required");
+    await expectRejected(() => call("DELETE", { ids: ["c1"], mode: "hard" }), 403, "admin-required");
+    expect(mocks.transactions).toBe(0);
+  });
+});
+
+describe("입구 검사 — 역할과 무관", () => {
+  it.each([
+    ["모르는 필드", { id: "c1", data: { memo: "x" } }, "invalid-client-field"],
+    ["작성 기록을 덮으려 한다", { id: "c1", data: { createdAt: "2020-01-01T00:00:00.000Z" } }, "invalid-client-field"],
+    ["지울 수 없는 필드를 지운다(이름)", { id: "c1", data: {}, deleteFields: ["name"] }, "invalid-client-field"],
+    ["지울 수 없는 필드를 지운다(서비스 한도 맵)", { id: "c1", data: {}, deleteFields: ["serviceLimits"] }, "invalid-client-field"],
+    ["같은 필드를 쓰면서 지운다", { id: "c1", data: { 장기요양Grade: "1등급" }, deleteFields: ["장기요양Grade"] }, "invalid-client-field"],
+    ["모르는 서비스의 한도", { id: "c1", data: { serviceLimits: { 없는서비스: 3 } } }, "invalid-client-input"],
+    ["음수 한도", { id: "c1", data: { 돌봄코치AnnualLimit: -1 } }, "invalid-client-input"],
+    ["모르는 바우처 출처", { id: "c1", data: { 활동지원Voucher: { 국비: 10 } } }, "invalid-client-input"],
+    ["경로가 깨지는 id", { id: "a/b", data: {} }, "invalid-client-input"],
+    ["기준 연도 없는 새 이월 초기값", { id: "c2", data: { 활동지원InitialCarryover: 5 } }, "invalid-client-input"],
+  ])("%s → 400", async (_label, item, error) => {
+    await expectRejected(() => save([item]), 400, error);
+  });
+
+  it.each([
+    ["빈 목록", []],
+    ["201건", Array.from({ length: 201 }, () => ({ id: "c1", data: { defaultSessionHours: 2 } }))],
+    ["같은 대상자를 두 번", [{ id: "c1", data: { defaultSessionHours: 2 } }, { id: "c1", data: { 돌봄코치AnnualLimit: 3 } }]],
+  ])("일괄 %s → 400 invalid-client-batch", async (_label, items) => {
+    await expectRejected(() => save(items), 400, "invalid-client-batch");
+    expect(mocks.transactions).toBe(0);
+  });
+
+  it("없는 대상자를 고치면 404이고 같은 요청의 다른 대상자도 고치지 않는다", async () => {
+    await expectRejected(() => save([
+      { id: "c1", data: { defaultSessionHours: 2 } },
+      { id: "gone", data: { defaultSessionHours: 2 } },
+    ]), 404, "client-not-found");
+  });
+});
+
+describe("관리자 — 만들기·고치기와 검색용 요약(같은 트랜잭션)", () => {
+  it("만들기는 받은 필드만 싣고 기본값(빈 담당·활성)을 채운다. 요약에는 이름·팀만 — 금액·바우처·한도는 담지 않는다", async () => {
+    const response = await save([{
+      data: {
+        name: " 최대상 ", team: "3팀", assignedStaffIds: ["staff-1", "staff-1"],
+        장기요양MonthlyAmount: 900_000, 활동지원Voucher: { 복지부: 80 }, serviceLimits: { 활동지원: 80 },
+      },
+    }]);
+    expect(response).toEqual({ status: 200, body: { success: true } });
+
+    const created = writesUnder("clients/");
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({ kind: "set" });
+    expect(created[0].data).toEqual({
+      name: "최대상", team: "3팀", assignedStaffIds: ["staff-1"], isActive: true, createdAt: expect.stringMatching(NOW_PATTERN),
+      장기요양MonthlyAmount: 900_000, 활동지원Voucher: { 복지부: 80 }, serviceLimits: { 활동지원: 80 },
+    });
+
+    const id = created[0].path.split("/")[1];
+    expect(directoryWrite().options).toEqual({ merge: true });
+    // complete 표시는 전체 재작성만 찍는다 — 증분 갱신이 찍으면 한 명짜리 조각이 전체로 위장된다.
+    expect(Object.keys(directoryWrite().data).sort()).toEqual(["entries", "updatedAt"]);
+    expect(directoryEntry(id)).toEqual({ name: "최대상", team: "3팀" });
+    expect(writesUnder("auditLogs/").map((write) => write.data!.action)).toEqual(["client.create"]);
+  });
+
+  it("이름 없이 만들면 400 invalid-client-input", async () => {
+    await expectRejected(() => save([{ data: { team: "1팀" } }]), 400, "invalid-client-input");
+  });
+
+  it("팀을 비우면 원본 키를 지우고, 요약 항목의 팀도 명시적으로 지운다(merge는 깊게 병합해 옛 팀이 남는다)", async () => {
+    expect((await save([{ id: "c1", data: {}, deleteFields: ["team"] }])).status).toBe(200);
+    expect(writesTo("clients/c1")[0].data!.team).toBe(FieldValue.delete());
+    expect(directoryEntry("c1")).toEqual({ name: "김민수", team: FieldValue.delete() });
+  });
+
+  it("관리자는 담당이 아닌 대상자의 담당·이름도 고친다 — 이름이 바뀌면 이름 캐시 게이트를 올린다", async () => {
+    expect((await save([{ id: "c2", data: { name: "이영희B", assignedStaffIds: ["staff-1"] } }])).status).toBe(200);
+    expect(writesTo("clients/c2")[0].data).toMatchObject({ name: "이영희B", assignedStaffIds: ["staff-1"] });
+    expect(directoryEntry("c2")).toEqual({ name: "이영희B", team: "2팀" });
+    expect(writesTo("reportSources/clientNames-all")).toHaveLength(1);
+  });
+
+  it("이름이 그대로면 이름 캐시 게이트를 올리지 않는다", async () => {
+    expect((await save([{ id: "c1", data: { name: "김민수", defaultSessionHours: 3 } }])).status).toBe(200);
+    expect(writesUnder("reportSources/")).toEqual([]);
+  });
+
+  it("비활성으로 고치면 요약에서 빠지고, 다시 활성으로 고치면 돌아온다", async () => {
+    expect((await save([{ id: "c1", data: { isActive: false } }])).status).toBe(200);
+    expect(directoryEntry("c1")).toBe(FieldValue.delete());
+
+    mocks.committed.length = 0;
+    expect((await save([{ id: "c9", data: { isActive: true } }])).status).toBe(200);
+    expect(writesTo("clients/c9")[0].data).toMatchObject({ isActive: true });
+    expect(directoryEntry("c9")).toEqual({ name: "박지운", team: "1팀" });
+  });
+
+  it("감사 로그 요약에는 금액·바우처·등급이 없다", async () => {
+    expect((await save([{ id: "c1", data: { 장기요양MonthlyAmount: 2_000_000, 활동지원Voucher: { 복지부: 120 } } }])).status).toBe(200);
+    const audit = writesUnder("auditLogs/")[0].data!;
+    expect(Object.keys(audit.summary as object).sort()).toEqual(["assignedStaffCount", "isActive", "name", "serviceLimitKeys"]);
+  });
+});
+
+describe("삭제 — 기본은 비활성화(이력 보존), 완전 삭제는 이력이 없을 때만", () => {
+  it("비활성화는 문서를 남기고 isActive만 끈다. 요약 항목은 지운다", async () => {
+    expect(await call("DELETE", { ids: ["c1"] })).toEqual({ status: 200, body: { success: true } });
+    expect(writesTo("clients/c1")).toEqual([
+      { kind: "update", path: "clients/c1", data: { isActive: false, updatedAt: expect.stringMatching(NOW_PATTERN) } },
+    ]);
+    expect(directoryEntry("c1")).toBe(FieldValue.delete());
+    expect(writesUnder("auditLogs/")[0].data).toMatchObject({ action: "client.delete", summary: { isActive: false } });
+  });
+
+  it.each(["schedules", "todos", "patterns"])("완전 삭제는 %s 이력이 있으면 409 client-has-records", async (collection) => {
+    mocks.docs.set(`${collection}/x1`, { clientId: "c1" });
+    await expectRejected(() => call("DELETE", { ids: ["c1"], mode: "hard" }), 409, "client-has-records");
+  });
+
+  it("완전 삭제는 이력이 없으면 문서와 요약 항목을 지운다 — 다른 대상자의 이력은 상관없다", async () => {
+    mocks.docs.set("schedules/x1", { clientId: "c2" });
+    expect((await call("DELETE", { ids: ["c1"], mode: "hard" })).status).toBe(200);
+    expect(writesTo("clients/c1")).toEqual([{ kind: "delete", path: "clients/c1" }]);
+    expect(directoryEntry("c1")).toBe(FieldValue.delete());
+  });
+
+  it("지울 대상자 중 하나라도 없으면 404이고 아무것도 바꾸지 않는다", async () => {
+    await expectRejected(() => call("DELETE", { ids: ["c1", "gone"] }), 404, "client-not-found");
+  });
+
+  it.each([
+    ["같은 id 두 번", ["c1", "c1"]],
+    ["빈 목록", []],
+    ["경로가 깨지는 id", ["a/b"]],
+  ])("ids가 %s → 400 invalid-client-batch", async (_label, ids) => {
+    await expectRejected(() => call("DELETE", { ids }), 400, "invalid-client-batch");
+    expect(mocks.transactions).toBe(0);
+  });
+});
