@@ -1,6 +1,8 @@
 // schedules 라우트 POST/DELETE 트랜잭션 통합 테스트.
 // Firestore 에뮬레이터 + firebase-admin으로 실제 트랜잭션(락·겹침·계산·가산 재배분·감사로그)을
 // end-to-end 검증한다. 인증만 목킹하고 DB·계산은 전부 실제 코드 경로로 실행한다.
+// 실제 인증 경계(역할·겸직·임시 비밀번호)·실제 레이트리밋 버킷·판정 분기마다의 "거부하면 아무것도 쓰지 않는다"는
+// `scheduleSaveBranches.route.test.ts`(A3-007).
 //
 // 실행: npm run test:integration (firebase emulators:exec가 FIRESTORE_EMULATOR_HOST를 세팅).
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
