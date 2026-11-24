@@ -94,6 +94,31 @@ describe("GET /api/schedules/by-workers", () => {
     expect(mocks.workerMonth).not.toHaveBeenCalled();
   });
 
+  describe("응답 키 허용 목록 — 대상자 식별자를 빼는 것이 이 경로를 여는 근거다(A3-006)", () => {
+    // 근무 문서가 가진 필드를 모두 채운다 — 겹침·주 52시간·가용성 판정에 쓰는 것만 나가야 한다.
+    const fullShift = (over: Partial<Schedule>): Schedule => ({
+      ...shift("w1"), bonusHours: 1, splitBonusAtMidnight: true, hasWarning: true, isPublicHolidaySession: false,
+      pairSupport: true, createdBy: "staff9", updatedBy: "staff9", createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-01T00:00:00.000Z",
+      ...over,
+    });
+
+    it("근무 한 건은 id·날짜·인력·시각·서비스·시간만 — 자정 넘김 표시는 있을 때만", async () => {
+      mocks.workerMonth.mockImplementation(async (_db: unknown, workerId: string) => (workerId === "w1"
+        ? [fullShift({ id: "late", date: "2026-11-04", startTime: "22:00", endTime: "06:00", isOvernightEnd: true }), fullShift({ id: "plain", isOvernightEnd: false })]
+        : [fullShift({ id: "no-hours", workerId: "w2", date: "2026-11-04", startTime: "08:00", hours: undefined as unknown as number })]));
+
+      const response = await GET(request("w1,w2"));
+      const body = await response.json();
+      expect(Object.keys(body).sort()).toEqual(["shifts", "workerIds"]);
+      // 날짜 → 시작 시각 순. 시간이 없는 문서는 0으로(판정이 NaN을 더하지 않게).
+      expect(body.shifts).toEqual([
+        { id: "plain", date: "2026-11-03", workerId: "w1", startTime: "09:00", endTime: "12:00", service: "활동지원", hours: 3 },
+        { id: "no-hours", date: "2026-11-04", workerId: "w2", startTime: "08:00", endTime: "12:00", service: "활동지원", hours: 0 },
+        { id: "late", date: "2026-11-04", workerId: "w1", startTime: "22:00", endTime: "06:00", isOvernightEnd: true, service: "활동지원", hours: 3 },
+      ]);
+    });
+  });
+
   it("디렉터리가 조각이면 users 원본으로 같은 술어(활성·지원인력/주거코치)를 판정한다", async () => {
     mocks.directoryGet.mockResolvedValue({ data: () => ({ entries: { w1: { name: "가", roles: ["worker"] } } }) });
     mocks.getAll.mockResolvedValue([

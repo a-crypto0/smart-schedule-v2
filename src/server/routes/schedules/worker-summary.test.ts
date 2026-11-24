@@ -79,6 +79,33 @@ describe("worker-summary route", () => {
     expect(mocks.holidays).not.toHaveBeenCalled();
   });
 
+  it("응답 키 허용 목록 — 익명 행은 보이는 행과 같은 키뿐이고 대상자 id·팀·등급·담당자가 없다(A3-006)", async () => {
+    // 다른 팀 대상자는 담당 사회복지사(staff9)·등급·팀이 문서에 있다 — 어느 것도 응답에 실리면 안 된다.
+    mocks.getAll.mockResolvedValue([
+      clientSnap("c-team", { name: "팀대상자", team: "1팀", isActive: true }),
+      clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true, assignedStaffIds: ["staff9"], 장기요양Grade: "3등급" }),
+    ]);
+    const body = await (await GET(request())).json();
+    expect(Object.keys(body).sort()).toEqual(["clients", "missingUnitPrice", "totalBonus", "totalCount", "totalHours"]);
+    const ROW_KEYS = ["bonus", "count", "hours", "key", "name", "services", "shiftIds", "visible"];
+    const [mine, other] = body.clients;
+    expect(Object.keys(mine).sort()).toEqual(ROW_KEYS);
+    expect(other).toEqual({
+      key: "c1", name: "다른 팀 대상자 A", visible: false, hours: 2, bonus: 0, count: 1,
+      services: [{ service: "활동지원", hours: 2, bonus: 0, count: 1 }], shiftIds: ["s2"],
+    });
+    expect(JSON.stringify(body)).not.toMatch(/2팀|staff9|3등급|남의대상자|c-other/);
+  });
+
+  it("사회복지사의 담당 대상자는 팀이 달라도 이름으로 — rules·by-clients와 같은 담당 ∪ 팀", async () => {
+    mocks.getAll.mockResolvedValue([
+      clientSnap("c-team", { name: "팀대상자", team: "1팀", isActive: true }),
+      clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true, assignedStaffIds: ["staff1"] }),
+    ]);
+    const body = await (await GET(request())).json();
+    expect(body.clients.map((row: { name: string; visible: boolean }) => [row.name, row.visible])).toEqual([["팀대상자", true], ["남의대상자", true]]);
+  });
+
   it("관리자에게는 모든 대상자 이름을 보여준다", async () => {
     mocks.user.mockResolvedValue({ uid: "admin1", name: "관리자", role: "admin", roles: ["admin"], teams: [] });
     const body = await (await GET(request())).json();

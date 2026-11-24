@@ -48,6 +48,45 @@ const JUDGMENT_CODES = new Set([
   "daily-limit-exceeded", "invalid-client-limit", "annual-limit-exceeded",
 ]);
 
+/**
+ * 사전 판정 응답의 **키 허용 목록**(A3-006) — 화면 문구에 쓰는 값만(`scheduleCheckOutcome`). 판정 세부(`details`)에는 겹친 근무·
+ * 대상자가 들어 있어, 통째로 실으면 담당 밖 근무의 대상자 id·메모가 나간다. 판정 쪽 필드가 늘어도 응답은 늘지 않아야 한다.
+ */
+const FAILURE_KEYS: Record<string, readonly string[]> = {
+  "inactive-client": [],
+  "unassigned-client": [],
+  "invalid-client-limit": [],
+  "invalid-assignment": ["reason"],
+  "schedule-overlap": ["axis", "message"],
+  "pair-support-capacity-exceeded": ["message"],
+  "daily-limit-exceeded": ["addedHours", "limitHours", "usedHours"],
+  "annual-limit-exceeded": ["limitHours", "remainingHours"],
+};
+const AMOUNT_KEYS = ["addedHours", "limitHours", "usedHours"];
+const keysOf = (value: unknown) => Object.keys(value as object).sort();
+
+/** 응답 모양을 확인하고 막힌 코드(통과면 `ok`, 요청 오류면 `error:<코드>`)를 돌려준다. */
+function expectAllowedShape(body: Body, label: string): string {
+  if (body.ok === true) {
+    expect(keysOf(body), label).toEqual(["items", "ok"]);
+    for (const row of body.items as Array<Record<string, unknown>>) {
+      // 서버 사전 판정은 배정 불가를 경고로 넘기지 않는다(`assignmentIssue`는 시나리오 화면 판정만).
+      expect(keysOf(row), label).toEqual(["dailyLimitExcess", "hasWarning"]);
+      if (row.dailyLimitExcess !== null) expect(keysOf(row.dailyLimitExcess), label).toEqual(AMOUNT_KEYS);
+    }
+    return "ok";
+  }
+  if (body.ok === false) {
+    const failure = body.failure as { code: string };
+    expect(keysOf(body), label).toEqual(["failure", "index", "ok"]);
+    expect(FAILURE_KEYS, label).toHaveProperty([failure.code]);
+    expect(keysOf(failure), label).toEqual(["code", ...FAILURE_KEYS[failure.code]].sort());
+    return failure.code;
+  }
+  expect(keysOf(body), label).toEqual(["error"]);
+  return `error:${body.error}`;
+}
+
 beforeEach(() => {
   seedWorld();
   limits.scoped = [];
@@ -59,6 +98,7 @@ describe("저장과 같은 읽기·같은 판정 — 무작위 저장 요청 400
   it("읽기 기록은 저장에서 락 읽기와 (판정을 통과한 저장의 마지막) write-through 읽기를 뺀 것과 같고, 저장이 막은 요청은 사전 판정도 같은 코드로 막는다", async () => {
     const random = seeded(20261120);
     const tally = { passed: 0, blocked: 0, requestErrors: 0 };
+    const shapes = new Set<string>();
     for (let run = 0; run < 400; run += 1) {
       const { items, editor } = randomSaveRequest(random);
       const world = new Map(routeFake.docs);
@@ -68,6 +108,7 @@ describe("저장과 같은 읽기·같은 판정 — 무작위 저장 요청 400
       routeFake.readOnlyTransactions = 0;
       const dry = await send(check, { items }, auth(editor));
       const dryReads = [...routeFake.reads];
+      shapes.add(expectAllowedShape(dry.body, `요청 ${run} 응답 모양`));
       expect(routeFake.committed, `요청 ${run}`).toEqual([]);
       // 본문 검사에서 막히면 트랜잭션을 열지 않는다 — 열었다면 읽기 전용 하나.
       expect(routeFake.readOnlyTransactions, `요청 ${run}`).toBe(dryReads.length > 0 ? 1 : 0);
@@ -97,6 +138,8 @@ describe("저장과 같은 읽기·같은 판정 — 무작위 저장 요청 400
     // 갈래마다 표본이 있다(본문 오류는 아래 '입구' 표가 본다). 지금: 통과 75 · 막힘 325.
     expect(tally.passed).toBeGreaterThan(50);
     expect(tally.blocked).toBeGreaterThan(200);
+    // 응답 모양 허용 목록이 판정 코드마다 한 번 이상 시험됐다(통과 포함).
+    expect([...shapes].filter((shape) => !shape.startsWith("error:")).sort()).toEqual(["ok", ...Object.keys(FAILURE_KEYS)].sort());
   }, 60_000);
 });
 

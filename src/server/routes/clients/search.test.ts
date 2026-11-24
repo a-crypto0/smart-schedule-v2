@@ -49,8 +49,9 @@ describe("GET /api/clients/search", () => {
     mocks.rateLimit.mockResolvedValue(undefined);
   });
 
-  it("최소 질의 길이는 2다(주석과 상수가 같다)", () => {
+  it("최소 질의 길이는 2, 사용자별 한도는 10분 60회다(CLAUDE.md·주석과 상수가 같다)", () => {
     expect(MIN_QUERY_LENGTH).toBe(2);
+    expect(SEARCH_RATE_LIMIT).toEqual({ maxAttempts: 60, windowMs: 10 * 60 * 1000 });
   });
 
   it.each(["김", "ㄱ", " 김 "])("1글자 질의 %s는 빈 결과 — 요약을 읽지도 한도를 쓰지도 않는다", async (q) => {
@@ -74,6 +75,36 @@ describe("GET /api/clients/search", () => {
     const response = await GET(request("김민"));
     expect(response.status).toBe(429);
     expect(mocks.directoryGet).not.toHaveBeenCalled();
+  });
+
+  describe("응답은 id·이름·팀뿐이고 20건까지(A3-006)", () => {
+    it("요약 항목에 다른 필드가 섞여 있어도 id·이름·팀만 나간다", async () => {
+      // 요약은 이름·팀만 담도록 만들지만, 예전 형식이나 잘못 쓴 항목이 남아 있어도 응답은 늘지 않아야 한다.
+      mocks.directoryGet.mockResolvedValue({ data: () => ({
+        complete: true,
+        entries: { c9: { name: "김민지", team: "3팀", 장기요양Grade: "2등급", assignedStaffIds: ["w1"], 활동지원Voucher: { 복지부: 120 } } },
+      }) });
+      const response = await GET(request("김민"));
+      expect(await response.json()).toEqual({ clients: [{ id: "c9", name: "김민지", team: "3팀" }] });
+    });
+
+    it("맞는 대상자가 많아도 20건만 — 목록을 통째로 훑는 통로가 되지 않게", async () => {
+      const entries = Object.fromEntries(Array.from({ length: 25 }, (_, index) => [`c${index}`, { name: `김민${String(index).padStart(2, "0")}` }]));
+      mocks.directoryGet.mockResolvedValue({ data: () => ({ complete: true, entries }) });
+      const body = await (await GET(request("김민"))).json();
+      expect(body.clients).toHaveLength(20);
+      expect(body.clients[0]).toEqual({ id: "c0", name: "김민00" });
+    });
+
+    it("요약이 조각이면 원본에서 다시 만든 뒤 다시 읽는다 — 검색이 조용히 비지 않게", async () => {
+      mocks.directoryGet
+        .mockResolvedValueOnce({ data: () => ({ entries: {} }) })
+        .mockResolvedValueOnce({ data: () => DIRECTORY });
+      const body = await (await GET(request("김민"))).json();
+      expect(mocks.rebuild).toHaveBeenCalledTimes(1);
+      expect(mocks.directoryGet).toHaveBeenCalledTimes(2);
+      expect(body.clients).toEqual([{ id: "c2", name: "김민수" }]);
+    });
   });
 
   it("사회복지사·지원인력은 쓸 수 없다", async () => {

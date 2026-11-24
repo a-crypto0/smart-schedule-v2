@@ -119,6 +119,62 @@ describe("GET /api/schedules/by-clients", () => {
     expect(byId["own-notmine"]).not.toHaveProperty("note");
   });
 
+  describe("역할 × 대상자 — 거부 대신 걸러 낸다(A3-006)", () => {
+    // c-team: 1팀(내 팀) · c-assigned: 2팀이지만 내 담당 · c-other: 2팀·담당 아님 · c-gone: 내 담당이었던 지운 대상자.
+    beforeEach(() => {
+      mocks.getAll.mockImplementation(async (...refs: Array<{ id: string }>) => refs.map((ref) => clientSnap(ref.id, {
+        "c-team": { name: "팀", isActive: true, team: "1팀", assignedStaffIds: [] },
+        "c-assigned": { name: "담당", isActive: true, team: "2팀", assignedStaffIds: ["me"] },
+        "c-other": { name: "남의", isActive: true, team: "2팀", assignedStaffIds: ["staff9"] },
+        "c-gone": { name: "퇴소", isActive: false, team: "1팀", assignedStaffIds: ["me"] },
+      }[ref.id])));
+    });
+
+    it.each<[string, UserRole[]]>([
+      ["사회복지사", ["staff"]],
+      ["사회복지사+지원인력", ["staff", "worker"]],
+    ])("%s는 담당 ∪ 팀의 활성 대상자만 받는다 — 밖의 대상자는 캐시를 부르지도 않는다", async (_label, roles) => {
+      mocks.user.mockResolvedValue(caller(roles, ["1팀"]));
+      const response = await GET(request("c-team,c-assigned,c-other,c-gone,c-missing"));
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(Object.keys(body).sort()).toEqual(["clientIds", "schedules"]);
+      expect(body.clientIds).toEqual(["c-team", "c-assigned"]);
+      expect(mocks.clientMonth.mock.calls.map((call) => call[1])).toEqual(["c-team", "c-assigned"]);
+      expect(body.schedules.map((row: Schedule) => row.clientId)).toEqual(["c-team", "c-assigned"]);
+      // 받은 대상자는 원본 그대로(편집 화면이 메모를 쓴다).
+      expect(body.schedules[0]).toHaveProperty("note");
+    });
+
+    it("하나도 볼 수 없으면 빈 응답이고 캐시를 부르지 않는다", async () => {
+      mocks.user.mockResolvedValue(caller(["staff"], ["3팀"]));
+      expect(await (await GET(request("c-team,c-other,c-gone"))).json()).toEqual({ schedules: [], clientIds: [] });
+      expect(mocks.clientMonth).not.toHaveBeenCalled();
+    });
+
+    it("관리자+지원인력 겸직은 관리자로 — 담당과 무관하게 활성 대상자의 원본", async () => {
+      mocks.user.mockResolvedValue(caller(["admin", "worker"]));
+      mocks.directory.mockReturnValue({ complete: true, entries: { "c-other": { name: "남의" } } });
+      const body = await (await GET(request("c-other,c-gone"))).json();
+      expect(body.clientIds).toEqual(["c-other"]);
+      expect(body.schedules[0]).toHaveProperty("note");
+    });
+  });
+
+  it("주거코치 축소본의 키는 허용 목록 그대로 — 근무 문서의 다른 필드는 무엇이든 빠진다", async () => {
+    mocks.user.mockResolvedValue(caller(["coach"]));
+    // 문서가 가진 모든 필드를 채운다(선택 필드 포함) — 허용 목록 밖 필드가 하나라도 나가면 실패한다.
+    mocks.clientMonth.mockResolvedValue([schedule("c1", {
+      isOvernightEnd: true, isPublicHolidaySession: false, pairSupport: true, hasWarning: false,
+      ...({ voucherType: "복지부", memoForStaff: "내부" } as Partial<Schedule>),
+    })]);
+    const body = await (await GET(request("c1"))).json();
+    expect(Object.keys(body.schedules[0]).sort()).toEqual([
+      "bonusHours", "clientId", "date", "endTime", "hasWarning", "hours", "id", "isOvernightEnd",
+      "isPublicHolidaySession", "pairSupport", "service", "startTime", "workerId", "workerName",
+    ]);
+  });
+
   it.each(["a/b", "a/b/c", "..", "x".repeat(2000)])("이상한 id %s는 400 — 관리자 경로도(원본을 읽지 않으므로)", async (bad) => {
     mocks.user.mockResolvedValue(caller(["admin"]));
     const response = await GET(request(`c1,${bad}`));

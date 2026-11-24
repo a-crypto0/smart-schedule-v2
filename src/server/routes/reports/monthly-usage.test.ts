@@ -119,4 +119,29 @@ describe("GET /api/reports/monthly-usage — 역할 행렬", () => {
     await GET(request("year=2026&refresh=1"));
     expect(mocks.compute).toHaveBeenCalledWith({}, 2026, false, undefined);
   });
+
+  it("관리자의 refresh=1은 강제 재계산으로 넘긴다(겸직 관리자도)", async () => {
+    mocks.user.mockResolvedValue(actor(["admin", "worker"]));
+    await GET(request("year=2026&refresh=1"));
+    expect(mocks.compute).toHaveBeenCalledWith({}, 2026, true, undefined);
+  });
+
+  describe("겸직은 합집합 — 응답 범위와 키(A3-006)", () => {
+    it("관리자+지원인력은 전체를 받고 담당 범위를 읽지 않는다", async () => {
+      mocks.user.mockResolvedValue(actor(["admin", "worker"]));
+      const body = await (await GET(request())).json();
+      expect(body).toEqual({ entries: ENTRIES, pendingMonths: [] });
+      expect(mocks.staffVisible).not.toHaveBeenCalled();
+    });
+
+    it("사회복지사+지원인력은 사회복지사 범위(담당 ∪ 팀)로 좁힌다 — 그 사용자로 범위를 읽는다", async () => {
+      const user = { ...actor(["staff", "worker"]), teams: ["1팀"] };
+      mocks.user.mockResolvedValue(user);
+      const body = await (await GET(request())).json();
+      // 사용량 항목 말고는 아무것도 싣지 않는다 — 담당 범위(대상자 id 집합)를 돌려주지 않는다.
+      expect(Object.keys(body).sort()).toEqual(["entries", "pendingMonths"]);
+      expect(body.entries).toEqual([ENTRIES[0]]);
+      expect(mocks.staffVisible).toHaveBeenCalledWith({}, user);
+    });
+  });
 });
