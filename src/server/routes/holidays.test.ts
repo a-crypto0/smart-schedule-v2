@@ -192,6 +192,22 @@ describe("holidays GET — 월별 외부 API 실패를 빈 목록으로 숨기�
     expect((await get()).status).toBe(502);
   });
 
+  it.each([
+    ["missing-token", 401],
+    ["invalid-token", 401],
+    ["active-user-required", 403],
+    ["must-change-password", 403],
+    ["maintenance-mode", 503],
+    ["admin-required", 403],
+  ])("인증 경계의 거부 %s는 그 코드 그대로 %i — 설정·외부 API를 건드리지 않는다(A3-033)", async (code, status) => {
+    // 예전에는 모두 403 admin-required라 만료·사용 중지 세션을 화면(api-client)이 끝난 세션으로 알아보지 못했다.
+    mocks.admin.mockRejectedValue(new Error(code));
+    const response = await get();
+    expect({ status: response.status, body: await response.json() }).toEqual({ status, body: { error: code } });
+    expect(mocks.apiConfig).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("외부 API가 오류 상태로 답하면 502로 돌려준다", async () => {
     fetchMock.mockResolvedValue(upstream(500, { response: {} }));
     expect((await get()).status).toBe(502);

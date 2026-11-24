@@ -37,8 +37,10 @@ function validateHolidayInput(value: unknown): HolidayInput {
 export async function GET(req: NextRequest) {
   try {
     await requireAdmin(req.headers.get("authorization"));
-  } catch {
-    return apiError("admin-required", 403);
+  } catch (error) {
+    // 인증 경계의 코드를 그대로 — 예전에는 전부 403 `admin-required`로 뭉개, 만료·폐기 토큰(401)과 사용 중지(403
+    // `active-user-required`)를 화면이 끝난 세션으로 알아보지 못했고 점검 중(503)도 권한 없음으로 보였다(A3-033).
+    return apiErrorResponse(error);
   }
 
   const { searchParams } = new URL(req.url);
