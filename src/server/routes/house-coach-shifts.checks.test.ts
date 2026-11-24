@@ -1,6 +1,6 @@
 // src/server/routes/house-coach-shifts.checks.test.ts
 // 주거코치 근무 저장·삭제의 **판정 분기**(A3-008) — 코치 판정·하루 유형 충돌·시간 겹침(±1일 조회)·겸직(주거코치 + 지원인력)의 근무와의
-// 교차 겹침·주 52시간(수정·함께 지우기 반영)·없는 문서·입구 검사·기록(작성자·감사·보고서 게이트). 휴게 0분·락 경합은
+// 교차 겹침·주 52시간(월~일 경계·주를 넘는 배치·수정·함께 지우기 반영)·없는 문서·입구 검사·기록(작성자·감사·보고서 게이트). 휴게 0분·락 경합은
 // `house-coach-shifts.test.ts`, 삭제 + 저장의 원자성은 `house-coach-shifts.atomic.test.ts`, 실제 트랜잭션의 락 경합은 통합 테스트가 본다.
 //
 // 가짜 DB는 트랜잭션 함수가 끝까지 돌았을 때만 쓰기를 "커밋"해 문서에 반영한다(Firestore와 같은 원자성) — 거부된 요청은 아무것도 남기지 않는다.
@@ -271,10 +271,47 @@ describe("주 52시간 — 저장 날짜가 속한 월~일 주의 실근로 합 
     expect((await save([item({ date: "2026-07-10", startTime: "09:00", endTime: "13:00" })])).status).toBe(200);
   });
 
-  it("다음 주 월요일은 새 주다", async () => {
+  it("다음 주 월요일은 새 주다 — 앞 일요일은 앞 주에 센다", async () => {
+    // 앞 주는 48 + 일요일 12 = 60시간으로 이미 넘쳤고, 다음 주는 화~목 36시간이다. 월~일 주면 월요일 12시간을 더해 48시간이다
+    // (일~토 주였다면 일요일 12 + 월 12 + 화~목 36 = 60시간이라 거부된다).
     seedWeek();
     seedShift("sun", d12("2026-07-12"));
+    ["2026-07-14", "2026-07-15", "2026-07-16"].forEach((date) => seedShift(`d-${date}`, d12(date)));
     expect((await save([item({ ...d12("2026-07-13") })])).status).toBe(200);
+  });
+
+  it("일요일은 그 주의 끝이다 — 기존 일요일 4시간 + 48시간 + 금요일 1시간 = 53시간은 거부한다", async () => {
+    // 주 조회 범위가 월요일 + 6(일요일)까지여야 일요일 근무가 보인다.
+    seedWeek();
+    seedShift("sun", { date: "2026-07-12", startTime: "09:00", endTime: "13:00" });
+    await expectRejected(() => save([item({ date: "2026-07-10", startTime: "09:00", endTime: "10:00" })]), 409, "coach-weekly-hour-limit-exceeded");
+  });
+
+  // 한 요청의 항목이 두 주에 걸치면 조회 범위는 첫 항목 주의 월요일부터 마지막 항목 주의 일요일까지다 — 한쪽 주만 읽으면
+  // 다른 주의 기존 시간을 못 보고 53시간을 통과시킨다.
+  it("주를 넘는 배치 — 앞 주 일요일 4시간과 이번 주 금요일 5시간을 함께 저장해도 이번 주 48시간을 센다", async () => {
+    seedWeek();
+    await expectRejected(() => save([
+      item({ date: "2026-07-05", startTime: "09:00", endTime: "13:00" }),
+      item({ date: "2026-07-10", startTime: "09:00", endTime: "14:00" }),
+    ]), 409, "coach-weekly-hour-limit-exceeded");
+  });
+
+  it("주를 넘는 배치 — 다음 주 월요일 4시간과 이번 주 금요일 5시간(요청 순서가 날짜순이 아니어도)", async () => {
+    seedWeek();
+    await expectRejected(() => save([
+      item({ date: "2026-07-13", startTime: "09:00", endTime: "13:00" }),
+      item({ date: "2026-07-10", startTime: "09:00", endTime: "14:00" }),
+    ]), 409, "coach-weekly-hour-limit-exceeded");
+  });
+
+  it("주를 넘는 배치가 두 주 모두 한도 안이면 받는다", async () => {
+    seedWeek();
+    expect((await save([
+      item({ date: "2026-07-13", startTime: "09:00", endTime: "13:00" }),
+      item({ date: "2026-07-10", startTime: "09:00", endTime: "13:00" }),
+    ])).status).toBe(200);
+    expect(shiftDocs()).toHaveLength(6);
   });
 
   it("다른 코치의 시간·연차 마커는 세지 않는다", async () => {
