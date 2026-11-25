@@ -43,6 +43,12 @@ beforeEach(() => {
   fakeFirebase.docs.set("todos/t-mine", { ...STORED, clientId: "mine", clientName: "김담당" });
   fakeFirebase.docs.set("todos/t-other", { ...STORED, clientId: "other", clientName: "박남의" });
   fakeFirebase.docs.set("todos/t-center", { ...STORED, clientId: null, clientName: "" });
+  // 지운 대상자 — staff1 담당(gone)·담당 밖(gone-other), 문서가 없는 대상자(nobody)의 할 일.
+  fakeFirebase.docs.set("clients/gone", { name: "이지움", isActive: false, assignedStaffIds: ["staff1"] });
+  fakeFirebase.docs.set("clients/gone-other", { name: "최지움", isActive: false, assignedStaffIds: ["staff2"] });
+  fakeFirebase.docs.set("todos/t-gone", { ...STORED, clientId: "gone", clientName: "이지움" });
+  fakeFirebase.docs.set("todos/t-gone-other", { ...STORED, clientId: "gone-other", clientName: "최지움" });
+  fakeFirebase.docs.set("todos/t-orphan", { ...STORED, clientId: "nobody", clientName: "없음" });
 });
 
 describe("PATCH /api/todos/[id]/done", () => {
@@ -57,6 +63,16 @@ describe("PATCH /api/todos/[id]/done", () => {
 
   it.each([["t-other"], ["t-center"]])("사회복지사는 %s(담당 밖·센터 공통)를 표시할 수 없다 — 403 unassigned-client", async (id) => {
     await expectRejected(await patch(id, { isDone: true }), 403, "unassigned-client");
+  });
+
+  // 사용자 결정 2026-11-25 — 사회복지사에게 지운(비활성) 대상자는 없는 대상자다. 담당이었든 아니든 문서가 없는 대상자와 같은 답이다.
+  it.each([["t-gone"], ["t-gone-other"], ["t-orphan"]])("사회복지사는 지운·없는 대상자의 할 일(%s)을 표시할 수 없다 — 404 client-not-found", async (id) => {
+    await expectRejected(await patch(id, { isDone: true }), 404, "client-not-found");
+  });
+
+  it("관리자는 지운 대상자의 할 일도 표시한다(정리는 관리자 몫)", async () => {
+    expect((await patch("t-gone", { isDone: true }, "Bearer admin")).status).toBe(200);
+    expect(fakeFirebase.docs.get("todos/t-gone")).toMatchObject({ isDone: true, updatedBy: "admin" });
   });
 
   it("관리자는 센터 공통 할 일도 표시한다", async () => {

@@ -92,6 +92,8 @@ const SKIP_REASON_BY_CODE: Record<ScheduleWriteFailure["code"], BulkSkipReason> 
   "inactive-client": "assignment",
   "invalid-assignment": "assignment",
   "unassigned-client": "assignment",
+  // 근무 수정 전 대상자가 지워졌다(사회복지사) — 일괄 수정은 저장할 대상자와 같은 대상자라 1(inactive-client)이 먼저다.
+  "client-not-found": "assignment",
   "schedule-overlap": "conflict",
   "pair-support-capacity-exceeded": "conflict",
   "daily-limit-exceeded": "dailyLimit",

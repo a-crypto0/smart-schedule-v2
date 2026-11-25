@@ -91,6 +91,16 @@ const CASES: Case[] = [
     existing: [["e3", { ...base, clientId: "c3" }]], items: [{ ...base, id: "e3" }], status: 403, error: "unassigned-client" },
   { name: "staff — 인력 검사가 담당 검사보다 먼저", editor: "staff", items: [{ ...base, clientId: "c3", workerId: "w4" }], status: 400, error: "invalid-assignment" },
   { name: "staff — 담당 대상자는 저장", editor: "staff", items: [base], status: 200 },
+  // 지운(비활성) 대상자는 사회복지사에게 없는 대상자다(사용자 결정 2026-11-25) — 그 근무를 담당 대상자로 옮겨도 없는 대상자와 같은 답.
+  // 이 경로는 `*-not-found`를 400으로 낸다(scheduleMutationErrorStatus). 관리자는 옮긴다. 그 대상자 그대로 고치면 누구나 inactive-client.
+  { name: "staff — 지운 대상자의 근무를 담당 대상자로 옮기기", editor: "staff",
+    existing: [["e5", { ...base, clientId: "c5" }]], items: [{ ...base, id: "e5" }], status: 400, error: "client-not-found" },
+  { name: "staff — 문서 없는 대상자의 근무도 같은 답", editor: "staff",
+    existing: [["e9", { ...base, clientId: "c9" }]], items: [{ ...base, id: "e9" }], status: 400, error: "client-not-found" },
+  { name: "staff — 지운 대상자의 근무를 그 대상자 그대로 고치면 inactive-client", editor: "staff",
+    existing: [["e5", { ...base, clientId: "c5" }]], items: [{ ...base, id: "e5", clientId: "c5", endTime: "12:00" }], status: 409, error: "inactive-client" },
+  { name: "관리자는 지운 대상자의 근무를 담당 대상자로 옮긴다", existing: [["e5", { ...base, clientId: "c5" }]], items: [{ ...base, id: "e5" }],
+    status: 200, saved: [{ clientId: "c1", clientName: "대상자-c1" }] },
   // 인력 축 겹침
   { name: "같은 인력 겹침", existing: [["e1", base]], items: [{ ...base, clientId: "c2", startTime: "10:00", endTime: "12:00" }],
     status: 409, error: "schedule-overlap" },

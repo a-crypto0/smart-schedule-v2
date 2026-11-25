@@ -10,6 +10,7 @@ import type { Client, Todo } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { staffClientMutationError } from "@/domain/access/permissions";
 
 type TodoInput = Pick<Todo, "date" | "clientId" | "content"> & {
   id?: string;
@@ -67,15 +68,34 @@ function mapTodoDoc(doc: { id: string; data(): DocumentData | undefined }): Todo
   return { id: doc.id, ...doc.data() } as Todo;
 }
 
-function assertEditorCanMutateTodo(
+/**
+ * 할 일을 **저장할** 대상자 — 사회복지사는 담당 대상자만(센터 공통 할 일은 관리자만). 지운(비활성)·없는 대상자에게 저장하는 것은
+ * 여기서가 아니라 뒤의 `invalid-client`가 막는다(관리자 포함 — 이 경로의 계약).
+ */
+function assertEditorCanWriteTodoTo(
   editor: { uid: string; role: "admin" | "staff" },
   todoClientId: string | null,
   clients: Map<string, Client>,
 ) {
   if (editor.role === "admin") return;
   if (!todoClientId) throw new Error("unassigned-client");
-  const client = clients.get(todoClientId);
-  if (!client?.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
+  if (!clients.get(todoClientId)?.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
+}
+
+/**
+ * 이미 있는 할 일을 **옮기거나 지우는** 대상자(할 일에 적힌 대상자) — 사회복지사는 담당인 활성 대상자만. 지운(비활성)·없는 대상자는
+ * 담당 여부보다 먼저 `client-not-found`다 — 사회복지사에게는 없는 대상자다(`staffClientMutationError`, 사용자 결정 2026-11-25).
+ * 관리자는 보지 않는다(지운 대상자의 할 일 정리는 관리자 몫). 완료 표시(`todos/[id]/done.ts`)도 같은 판정이다.
+ */
+function assertEditorCanMutateExistingTodo(
+  editor: { uid: string; role: "admin" | "staff" },
+  todoClientId: string | null,
+  clients: Map<string, Client>,
+) {
+  if (editor.role === "admin") return;
+  if (!todoClientId) throw new Error("unassigned-client");
+  const blocked = staffClientMutationError(editor, clients.get(todoClientId));
+  if (blocked) throw new Error(blocked);
 }
 
 async function loadClients(
@@ -115,8 +135,10 @@ export async function POST(request: NextRequest) {
 
       for (const item of items) {
         const existing = item.id ? existingById.get(item.id) : undefined;
-        assertEditorCanMutateTodo(editor, item.clientId, clients);
-        if (existing) assertEditorCanMutateTodo(editor, existing.clientId, clients);
+        assertEditorCanWriteTodoTo(editor, item.clientId, clients);
+        // 다른 대상자로 옮기면 원래 대상자도 본다. 같은 대상자 그대로 고치면 위 판정과 아래 `invalid-client`가 그 대상자를 본다
+        // (지운 대상자에게 저장은 `invalid-client` 그대로).
+        if (existing && existing.clientId !== item.clientId) assertEditorCanMutateExistingTodo(editor, existing.clientId, clients);
         const client = item.clientId ? clients.get(item.clientId) : undefined;
         if (item.clientId && (!client || client.isActive === false)) throw new Error("invalid-client");
 
@@ -167,7 +189,7 @@ export async function DELETE(request: NextRequest) {
       const clients = await loadClients(transaction, clientIds);
 
       todos.forEach((todo, index) => {
-        assertEditorCanMutateTodo(editor, todo.clientId, clients);
+        assertEditorCanMutateExistingTodo(editor, todo.clientId, clients);
         transaction.delete(refs[index]);
         transaction.set(db.collection("auditLogs").doc(), buildTodoAuditLog({
           action: "todo.delete",

@@ -219,6 +219,12 @@ const MESSAGE_CASES: MessageCase[] = [
     item: { ...활동("c1", "w1", at(D, "09:00", "10:00")), id: "e1" },
   },
   {
+    // 지우기 전에 열어 둔 탭 — 사회복지사에게 지운 대상자는 없는 대상자다(사용자 결정 2026-11-25).
+    name: "지운 대상자에서 옮겨 옴(수정 전 c5)", editor: "staff", modal: false,
+    existing: { e1: 활동("c5", "w1", at(D, "09:00", "10:00")) },
+    item: { ...활동("c1", "w1", at(D, "09:00", "10:00")), id: "e1" },
+  },
+  {
     name: "공백끼리는 다른 대상자와 같은 시간이어도 통과", editor: "staff", modal: true,
     existing: { e1: 활동("c2", "vacant", at(D, "09:00", "11:00")) }, item: 활동("c1", "vacant", at(D, "09:00", "11:00")),
   },
@@ -347,6 +353,11 @@ describe("사전 검증 문구 표", () => {
           "ok": true,
           "partners": [],
           "warnings": [],
+        },
+        "지운 대상자에서 옮겨 옴(수정 전 c5)": {
+          "code": "client-not-found",
+          "message": "대상자를 찾을 수 없습니다. 화면을 새로고침해 주세요.",
+          "ok": false,
         },
         "지원인력 역할이 없는 인력(w5)": {
           "code": "invalid-assignment",

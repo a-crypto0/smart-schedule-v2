@@ -7,6 +7,8 @@ describe("scheduleErrorMessage", () => {
     expect(scheduleErrorMessage(new Error("schedule-rate-limit-exceeded"), "저장 실패")).toContain("잦습니다");
     expect(scheduleErrorMessage(new Error("daily-limit-exceeded"), "저장 실패")).toContain("일일 한도");
     expect(scheduleErrorMessage(new Error("inactive-client"), "저장 실패")).toContain("비활성화된 대상자");
+    // 사회복지사가 지운 대상자의 근무를 고치거나 지우려 했다(사용자 결정 2026-11-25) — 코드가 그대로 보이지 않게.
+    expect(scheduleErrorMessage(new Error("client-not-found"), "삭제 실패")).toBe("대상자를 찾을 수 없습니다. 화면을 새로고침해 주세요.");
     expect(scheduleErrorMessage(new Error("missing-token"), "저장 실패")).toContain("로그인");
     // 서버가 임시 비밀번호 계정을 막는다(B5-005) — 코드 대신 할 일을 알린다.
     expect(scheduleErrorMessage(new Error("must-change-password"), "저장 실패")).toContain("다시 로그인");

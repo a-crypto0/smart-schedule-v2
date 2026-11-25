@@ -86,12 +86,32 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
     expect(checkScheduleWrite(input(), context({ ...staff, previous: { clientId: "c3", client: outside } }))).toEqual({
       ok: false, code: "unassigned-client", details: { clientId: "c3" },
     });
-    expect(checkScheduleWrite(input(), context({ ...staff, previous: { clientId: "gone", client: undefined } }))).toMatchObject({
-      code: "unassigned-client", details: { clientId: "gone" },
-    });
     expect(checkScheduleWrite(input(), context({ ...staff, previous: { clientId: "c1", client: client("c1") } })).ok).toBe(true);
     // admin은 담당을 보지 않는다.
     expect(checkScheduleWrite(input({ clientId: "c3" }), context({ client: outside })).ok).toBe(true);
+  });
+
+  // 사용자 결정 2026-11-25 — 사회복지사에게 지운(비활성) 대상자는 없는 대상자다. 그 근무를 담당 대상자로 옮겨도 없는 대상자와 같은 답이고,
+  // 담당 여부보다 먼저 본다(지운 대상자의 담당 여부가 드러나지 않게). 관리자는 옮긴다.
+  it.each([
+    ["지운 담당 대상자", client("c5", { isActive: false })],
+    ["지운 대상자(담당 밖)", client("c5", { isActive: false, assignedStaffIds: ["w1"] })],
+    ["문서 없는 대상자", undefined],
+  ])("staff — 수정 전 대상자가 %s면 client-not-found", (_label, previousClient) => {
+    const staff = { editor: { uid: "staff-1", role: "staff" as const } };
+    expect(checkScheduleWrite(input(), context({ ...staff, previous: { clientId: "c5", client: previousClient } }))).toEqual({
+      ok: false, code: "client-not-found", details: { clientId: "c5" },
+    });
+    expect(checkScheduleWrite(input(), context({ previous: { clientId: "c5", client: previousClient } })).ok).toBe(true);
+  });
+
+  it("staff — 저장할 대상자가 담당 밖이면 수정 전 대상자보다 먼저 unassigned-client, 저장할 대상자가 지워졌으면 누구나 inactive-client", () => {
+    const staff = { editor: { uid: "staff-1", role: "staff" as const } };
+    const gone = { clientId: "c5", client: client("c5", { isActive: false }) };
+    expect(checkScheduleWrite(input({ clientId: "c3" }), context({ ...staff, client: client("c3", { assignedStaffIds: ["w1"] }), previous: gone })))
+      .toMatchObject({ code: "unassigned-client", details: { clientId: "c3" } });
+    expect(checkScheduleWrite(input({ clientId: "c5" }), context({ ...staff, client: gone.client, previous: gone })))
+      .toMatchObject({ code: "inactive-client" });
   });
 
   it("인력 축 겹침 — 다른 근무와 본인의 주거코치 근무, 공백은 보지 않는다", () => {

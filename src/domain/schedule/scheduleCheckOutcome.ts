@@ -11,7 +11,7 @@ import type { InvalidAssignmentReason, ScheduleWriteBatchResult, ScheduleWritePa
 
 /** 막힌 이유 — 코드와 그 문구에 쓰는 값만. */
 export type ScheduleCheckFailure =
-  | { code: "inactive-client" | "unassigned-client" | "invalid-client-limit" }
+  | { code: "inactive-client" | "unassigned-client" | "client-not-found" | "invalid-client-limit" }
   | { code: "invalid-assignment"; reason: InvalidAssignmentReason }
   | { code: "schedule-overlap"; axis: "worker" | "client"; message: string }
   | { code: "pair-support-capacity-exceeded"; message: string }
@@ -93,6 +93,7 @@ function readFailure(value: unknown): ScheduleCheckFailure | null {
   switch (value.code) {
     case "inactive-client":
     case "unassigned-client":
+    case "client-not-found":
     case "invalid-client-limit":
       return { code: value.code };
     case "invalid-assignment":

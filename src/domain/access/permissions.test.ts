@@ -10,6 +10,7 @@ import {
   historicalCacheKey,
   isAssignedToClient,
   staffCanViewClient,
+  staffClientMutationError,
   mergeClientSources,
 } from "@/domain/access/permissions";
 
@@ -176,5 +177,27 @@ describe("mergeClientSources — 축을 나눠 구독한 결과 합치기", () =
 
   it("빈 축을 섞어도 문제없다 — 아직 도착하지 않은 축은 빈 배열이다", () => {
     expect(mergeClientSources([[], [client("a", "가대상")], []]).map((c) => c.id)).toEqual(["a"]);
+  });
+});
+
+// 사용자 결정 2026-11-25: 사회복지사에게 지운(비활성) 대상자는 없는 대상자다 — 고치거나 지우려 해도 같은 답(`client-not-found`).
+describe("staffClientMutationError — 이미 있는 대상자의 데이터를 고칠 때", () => {
+  const STAFF_EDITOR = { uid: "staff-1", role: "staff" as const };
+  const ADMIN_EDITOR = { uid: "admin-1", role: "admin" as const };
+
+  it.each([
+    ["담당인 활성 대상자", { isActive: true, assignedStaffIds: ["staff-1"] }, null],
+    ["담당 밖 활성 대상자", { isActive: true, assignedStaffIds: ["staff-2"] }, "unassigned-client"],
+    ["담당인 지운 대상자", { isActive: false, assignedStaffIds: ["staff-1"] }, "client-not-found"],
+    ["담당 밖 지운 대상자 — 담당 여부가 드러나지 않는다", { isActive: false, assignedStaffIds: ["staff-2"] }, "client-not-found"],
+    ["활성 표시가 없는 문서", { assignedStaffIds: ["staff-1"] }, "client-not-found"],
+    ["없는 대상자", undefined, "client-not-found"],
+  ] as const)("사회복지사 — %s → %s", (_label, client, expected) => {
+    expect(staffClientMutationError(STAFF_EDITOR, client as { isActive?: boolean; assignedStaffIds?: string[] } | undefined)).toBe(expected);
+  });
+
+  it("관리자는 보지 않는다 — 지운 대상자의 정리는 관리자가 한다", () => {
+    expect(staffClientMutationError(ADMIN_EDITOR, { isActive: false, assignedStaffIds: [] })).toBeNull();
+    expect(staffClientMutationError(ADMIN_EDITOR, undefined)).toBeNull();
   });
 });

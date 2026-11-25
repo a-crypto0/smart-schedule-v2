@@ -56,6 +56,24 @@ export function isClientAssignedTo(client: { assignedStaffIds?: string[] }, uid:
 }
 
 /**
+ * 사회복지사가 이미 있는 대상자의 데이터를 **고치거나 지울** 수 없는 이유 — 없으면 null.
+ * 지운(비활성)·없는 대상자는 사회복지사에게 '없는 대상자'다(`client-not-found` — 사용자 결정 2026-11-25). 읽기(rules·서버 읽기 경로,
+ * B5-012)가 이미 그렇게 닫혀 있어 화면으로는 닿지 않지만, 지우기 전에 열어 둔 탭이나 id를 아는 요청은 담당만 보고 통과했다.
+ * 활성 여부를 담당보다 **먼저** 본다 — 지운 대상자의 담당 여부가 403·404로 갈려 드러나지 않게. 관리자는 보지 않는다(지운 대상자의
+ * 정리는 관리자가 한다). 대상자 설정(`assertStaffCanMutateClient`)·근무의 수정 전 대상자와 삭제(`checkScheduleWrite`·
+ * `stageScheduleDeletes`)·할 일 옮기기·지우기·완료(`/api/todos`·`/api/todos/[id]/done`)가 이 하나를 쓴다.
+ * ⚠️ 지운 대상자**에게** 저장하는 것은 여기가 아니다 — 근무는 누구나 `inactive-client`, 할 일은 `invalid-client`(각 경로의 계약).
+ */
+export function staffClientMutationError(
+  editor: { uid: string; role: "admin" | "staff" },
+  client: { isActive?: boolean; assignedStaffIds?: string[] } | undefined,
+): "client-not-found" | "unassigned-client" | null {
+  if (editor.role !== "staff") return null;
+  if (client?.isActive !== true) return "client-not-found";
+  return isClientAssignedTo(client, editor.uid) ? null : "unassigned-client";
+}
+
+/**
  * 이 사람이 담당으로 들어 있는 대상자 — **역할을 보지 않는다**(관리자도 자기 담당만).
  * 달력의 '내 담당' 이름 단추처럼 "내가 맡은 사람"을 보일 때 쓴다. 로그아웃이면 빈 목록.
  */

@@ -6,7 +6,8 @@
 //    트랜잭션·배치·레이트리밋 0).
 //  - 인증 상태(토큰 없음·폐기·사용 중지·역할 없음·임시 비밀번호·점검 중)는 허용 역할로 보내도 같은 코드로 막히고 아무것도 건드리지 않는다.
 //  - 토큰 폐기 확인(`checkRevoked`)은 민감 경로(`/api/admin/*`)만 — 이 쓰기 라우트들은 요청마다 Auth 호출을 늘리지 않는다.
-// 계약은 CLAUDE.md "서버 API 경계" 표: 주거코치 근무는 admin 전용, 대상자는 편집자(만들기·삭제는 admin, staff는 담당 대상자 서비스 설정만),
+// 계약은 CLAUDE.md "서버 API 경계" 표: 주거코치 근무는 admin 전용, 대상자는 편집자(만들기·삭제는 admin, staff는 담당인 활성 대상자 서비스 설정만 —
+// 지운 대상자는 없는 대상자와 같은 404, 맨 아래 표),
 // 시나리오는 편집자(만든 사람 + admin — 소유자 판정은 `schedule-scenarios.test.ts`), 근무 불가는 admin·staff만(읽기 포함 — 문서 1건에 전 인력의
 // 사정이 들어 있다).
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -256,5 +257,21 @@ describe.each(ROUTES)("$name", (route) => {
     route.seed?.(route.allowed[0]);
     expect((await route.call(seedActor(route.allowed[0]))).status).toBe(200);
     expect(fake.checkRevoked).toEqual([false]);
+  });
+});
+
+// 지운(비활성) 대상자 — 편집자 역할(겸직·역할 순서 포함)마다(사용자 결정 2026-11-25). 관리자 역할이 있으면 관리자로 고치고(정리는 관리자 몫),
+// 사회복지사(관리자 아님)는 담당이었어도 없는 대상자와 같은 404 client-not-found이고 대상자 문서를 읽은 뒤 아무것도 쓰지 않는다.
+describe("POST /api/clients — 지운 대상자의 서비스 설정", () => {
+  it.each(EDITORS)("%s", async (actor) => {
+    fake.docs.set("clients/c9", { name: "박지운", isActive: false, team: "1팀", assignedStaffIds: ALL_ACTORS });
+    const response = await send(clientsPost, "POST", "/api/clients", { items: [{ id: "c9", data: { defaultSessionHours: 2 } }] })(seedActor(actor));
+    if (ADMINS.includes(actor)) {
+      expect(response.status).toBe(200);
+      expect(fake.touched).toContain("update clients/c9");
+      return;
+    }
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 404, body: { error: "client-not-found" } });
+    expect(fake.touched).toEqual(["transaction", "tx.getAll clients/c9"]);
   });
 });

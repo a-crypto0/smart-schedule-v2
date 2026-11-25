@@ -2,6 +2,7 @@
 // 대상자 저장 경계(`/api/clients`)의 위험 분기(A3-008):
 //  - 사회복지사는 **담당 대상자의 서비스 설정 필드만** 고친다 — 그 밖의 필드(이름·담당·활성·팀·옛 시니어 한도)와 모르는 필드는 값이든
 //    지우기(`deleteFields`)든 400, 담당 밖은 403, 만들기·삭제는 403. 한 항목이라도 막히면 같은 요청의 다른 항목도 쓰지 않는다.
+//    지운(비활성) 대상자는 담당이었든 아니든 없는 대상자와 같은 404 client-not-found다(사용자 결정 2026-11-25 — 관리자는 고친다).
 //  - 빈 칸 = 삭제: `deleteFields`는 문서의 키를 `FieldValue.delete()`로 지운다(남기면 옛 한도가 계속 적용된다).
 //  - 검색용 요약(`directories/clients`)은 원본과 같은 트랜잭션에서 merge로 고친다 — 비운 팀은 명시적 삭제, 비활성·삭제는 항목 삭제,
 //    요약에는 이름·팀만(금액·바우처·한도는 담지 않는다). 실제 merge 결과는 통합 테스트(`tests/integration/clients.route.test.ts`)가 본다.
@@ -103,13 +104,14 @@ beforeEach(() => {
   mocks.docs.clear();
   mocks.committed.length = 0;
   mocks.transactions = 0;
-  // c1: staff-1 담당·1팀, 이월 기준 연도 있음 · c2: 담당 밖 · c9: 비활성(지운 대상자).
+  // c1: staff-1 담당·1팀, 이월 기준 연도 있음 · c2: 담당 밖 · c9: 비활성(지운 대상자, staff-1 담당) · c8: 비활성(담당 밖).
   mocks.docs.set("clients/c1", {
     name: "김민수", team: "1팀", isActive: true, assignedStaffIds: ["staff-1", "w1"], createdAt: "2026-01-01T00:00:00.000Z",
     serviceLimits: { 활동지원: 40 }, 장기요양Grade: "3등급", 장기요양MonthlyAmount: 1_200_000, 활동지원CarryoverStartYear: 2026,
   });
   mocks.docs.set("clients/c2", { name: "이영희", team: "2팀", isActive: true, assignedStaffIds: ["staff-2"], createdAt: "2026-01-01T00:00:00.000Z" });
   mocks.docs.set("clients/c9", { name: "박지운", team: "1팀", isActive: false, assignedStaffIds: ["staff-1"], createdAt: "2026-01-01T00:00:00.000Z" });
+  mocks.docs.set("clients/c8", { name: "최지운", team: "2팀", isActive: false, assignedStaffIds: ["staff-2"], createdAt: "2026-01-01T00:00:00.000Z" });
 });
 
 // 서비스 설정 필드 하나씩 — 사회복지사가 담당 대상자에게 고칠 수 있는 전부(`CLIENT_SERVICE_SETTING_FIELDS`).
@@ -182,6 +184,29 @@ describe("사회복지사 — 담당 대상자의 서비스 설정 필드만", (
       { id: "c1", data: { defaultSessionHours: 2 } },
       { id: "c2", data: { defaultSessionHours: 2 } },
     ]), 403, "unassigned-client");
+  });
+
+  // 사용자 결정 2026-11-25 — 지운 대상자는 사회복지사에게 없는 대상자다. 담당이었는지(c9)·아니었는지(c8)가 403·404로 갈리지 않는다.
+  it.each([
+    ["지운 담당 대상자", "c9"],
+    ["지운 대상자(담당 밖)", "c8"],
+    ["없는 대상자", "c-none"],
+  ])("%s의 서비스 설정은 404 client-not-found — 원본·감사 로그·요약 모두 그대로", async (_label, id) => {
+    await expectRejected(() => save([{ id, data: { 장기요양MonthlyAmount: 5 } }]), 404, "client-not-found");
+    await expectRejected(() => save([{ id, data: {}, deleteFields: ["장기요양Grade"] }]), 404, "client-not-found");
+  });
+
+  it("담당 대상자와 지운 대상자를 한 요청에 보내면 담당 대상자도 고치지 않는다", async () => {
+    await expectRejected(() => save([
+      { id: "c1", data: { defaultSessionHours: 2 } },
+      { id: "c9", data: { defaultSessionHours: 2 } },
+    ]), 404, "client-not-found");
+  });
+
+  it("관리자는 지운 대상자의 서비스 설정도 고친다(정리는 관리자 몫)", async () => {
+    mocks.editor = ADMIN;
+    expect((await save([{ id: "c9", data: { 장기요양MonthlyAmount: 5 } }])).status).toBe(200);
+    expect(writesTo("clients/c9")[0].data).toMatchObject({ 장기요양MonthlyAmount: 5 });
   });
 
   it("새 대상자를 만들 수 없다 — 403 admin-required, 트랜잭션도 열지 않는다", async () => {

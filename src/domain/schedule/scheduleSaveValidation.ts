@@ -221,12 +221,12 @@ export function describeScheduleSave(
     const { failure } = outcome;
     const partner = partners[outcome.index];
     if (partner) {
-      // 대상자 단위 실패(비활성·담당 아님)는 짝 때문이 아니다 — 그대로 말한다.
+      // 대상자 단위 실패(비활성·담당 아님·지워진 수정 전 대상자)는 짝 때문이 아니다 — 그대로 말한다.
       const message = failureMessage(failure, partner.workerName);
       return {
         ok: false,
         code: failure.code,
-        message: failure.code === "inactive-client" || failure.code === "unassigned-client"
+        message: failure.code === "inactive-client" || failure.code === "unassigned-client" || failure.code === "client-not-found"
           ? message
           : `함께 지원하는 ${partner.workerName} 근무(${partner.startTime}~${partner.endTime})를 2인 동시 지원으로 표시하지 못했습니다. ${message}`,
       };

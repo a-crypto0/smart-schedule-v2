@@ -256,9 +256,15 @@ describe("DELETE /api/schedules — 결과와 읽기 단계", () => {
     ["같은 id 두 번", ["e1", "e1"], "admin", 400, "invalid-schedule-ids"],
     ["staff — 담당 아닌 대상자", ["e3"], "staff", 403, "unassigned-client"],
     ["staff — 담당 대상자와 섞여도 전체 거부", ["e1", "e3"], "staff", 403, "unassigned-client"],
+    // 지운(비활성)·문서 없는 대상자의 근무는 사회복지사에게 없는 대상자의 근무다(사용자 결정 2026-11-25 — 이 경로는 *-not-found를 400으로).
+    ["staff — 지운 대상자의 근무", ["e5"], "staff", 400, "client-not-found"],
+    ["staff — 문서 없는 대상자의 근무", ["e9"], "staff", 400, "client-not-found"],
+    ["staff — 담당 근무와 섞여도 전체 거부(지운 대상자)", ["e1", "e5"], "staff", 400, "client-not-found"],
   ] as const)("%s → %i %s, 아무것도 쓰지 않는다", async (_name, ids, editor, status, error) => {
     seedSchedule("e1", base);
     seedSchedule("e3", { ...base, clientId: "c3", date: "2026-12-31" });
+    seedSchedule("e5", { ...base, clientId: "c5", date: "2026-12-31" });
+    seedSchedule("e9", { ...base, clientId: "c9", date: "2026-12-31" });
 
     const result = await send("DELETE", { ids }, editor);
 
@@ -271,6 +277,13 @@ describe("DELETE /api/schedules — 결과와 읽기 단계", () => {
 
     expect((await send("DELETE", { ids: ["e1"] }, "staff")).status).toBe(200);
     expect(routeFake.committed.some((write) => write.kind === "delete" && write.path === "schedules/e1")).toBe(true);
+  });
+
+  it("관리자는 지운 대상자의 근무도 지운다(정리는 관리자 몫)", async () => {
+    seedSchedule("e5", { ...base, clientId: "c5" });
+
+    expect((await send("DELETE", { ids: ["e5"] })).status).toBe(200);
+    expect(routeFake.committed.some((write) => write.kind === "delete" && write.path === "schedules/e5")).toBe(true);
   });
 });
 

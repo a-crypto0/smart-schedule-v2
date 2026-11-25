@@ -6,7 +6,8 @@
 //    문서·점검 플래그 밖의 읽기·쓰기·Auth 호출·외부 fetch 0).
 //  - 인증 상태(토큰 없음·폐기·사용 중지·역할 없음·임시 비밀번호·점검 중)는 허용 역할로 보내도 같은 코드로 막히고 아무것도 건드리지 않는다.
 //  - 토큰 폐기 확인(`checkRevoked`)은 민감 경로(`/api/admin/*`·비밀번호)만 — 여기 라우트는 요청마다 Auth 호출을 늘리지 않는다.
-// 계약은 CLAUDE.md "서버 API 경계" 표: 할 일·패턴은 편집자(담당 판정은 각 라우트 테스트), 공휴일·단가·월 시급·근태·주거코치 설정·팀은 admin.
+// 계약은 CLAUDE.md "서버 API 경계" 표: 할 일·패턴은 편집자(담당 판정은 각 라우트 테스트 — 지운 대상자의 할 일은 관리자만, 맨 아래 표),
+// 공휴일·단가·월 시급·근태·주거코치 설정·팀은 admin.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { UserRole } from "@/types";
@@ -181,5 +182,29 @@ describe.each(ROUTES)("$name", (route) => {
   it("토큰 폐기 확인은 하지 않는다(요청마다 Auth 호출을 늘리지 않는다)", async () => {
     expect((await route.call(seedActor(route.allowed[0]))).status).toBe(200);
     expect(fakeFirebase.checkRevoked).toEqual([false]);
+  });
+});
+
+// 지운(비활성) 대상자의 할 일 — 편집자 역할(겸직·역할 순서 포함)마다(사용자 결정 2026-11-25). 관리자 역할이 있으면 관리자로 옮기고·지우고·
+// 표시하고(정리는 관리자 몫), 사회복지사(관리자 아님)는 담당이었어도 없는 대상자와 같은 404 client-not-found이고 아무것도 쓰지 않는다.
+const GONE_TODO_ROUTES: Array<{ name: string; call: Call }> = [
+  { name: "DELETE /api/todos", call: send(todosDelete, "DELETE", "/api/todos", { ids: ["t9"] }) },
+  { name: "PATCH /api/todos/[id]/done", call: send(todoDone, "PATCH", "/api/todos/t9/done", { isDone: true }, { id: "t9" }) },
+  { name: "POST /api/todos (활성 담당 대상자로 옮기기)",
+    call: send(todosPost, "POST", "/api/todos", { items: [{ id: "t9", date: "2026-11-20", clientId: "c1", content: "상담" }] }) },
+];
+
+describe.each(GONE_TODO_ROUTES)("$name — 지운 대상자의 할 일", (route) => {
+  it.each(EDITORS)("%s", async (actor) => {
+    fakeFirebase.docs.set("clients/c9", { name: "박지운", isActive: false, team: "1팀", assignedStaffIds: [...ALL_ACTORS, "w1"] });
+    fakeFirebase.docs.set("todos/t9", { date: "2026-11-20", clientId: "c9", clientName: "박지운", content: "상담", isDone: false, visibleToWorkers: false });
+    const response = await route.call(seedActor(actor));
+    if (ADMINS.includes(actor)) {
+      expect(response.status).toBe(200);
+      expect(fakeFirebase.writes.some((write) => write.path === "todos/t9")).toBe(true);
+      return;
+    }
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 404, body: { error: "client-not-found" } });
+    expect(fakeFirebase.writes).toEqual([]);
   });
 });

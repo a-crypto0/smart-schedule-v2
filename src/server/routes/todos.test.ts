@@ -1,6 +1,8 @@
 // src/server/routes/todos.test.ts
 // 할 일 저장·삭제(A3-008) — 사회복지사는 **담당 대상자**의 할 일만 만들고·옮기고·지운다(센터 공통 할 일은 관리자만). 요청은 한 트랜잭션이라
-// 한 항목이라도 막히면 아무것도 쓰지 않는다. 공개 범위(visibleToWorkers)는 `todos.visibility.test.ts`, 역할 행렬은 `editRoutes.access.test.ts`.
+// 한 항목이라도 막히면 아무것도 쓰지 않는다. 지운(비활성) 대상자는 사회복지사에게 없는 대상자다 — 그 할 일을 옮기거나 지우면 404
+// client-not-found(사용자 결정 2026-11-25), 그 대상자에게 저장하면 누구나 400 invalid-client.
+// 공개 범위(visibleToWorkers)는 `todos.visibility.test.ts`, 역할 행렬은 `editRoutes.access.test.ts`.
 // 인증 경계는 진짜이고 Admin SDK만 메모리 대역이다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -49,6 +51,11 @@ beforeEach(() => {
   fakeFirebase.docs.set("todos/t-mine", { ...STORED, clientId: "mine", clientName: "김담당" });
   fakeFirebase.docs.set("todos/t-other", { ...STORED, clientId: "other", clientName: "박남의" });
   fakeFirebase.docs.set("todos/t-center", { ...STORED, clientId: null, clientName: "" });
+  // 지운 대상자의 할 일 — staff1 담당(gone)·담당 밖(gone-other), 문서가 없는 대상자(nobody).
+  fakeFirebase.docs.set("clients/gone-other", { name: "최지움", isActive: false, assignedStaffIds: ["staff2"] });
+  fakeFirebase.docs.set("todos/t-gone", { ...STORED, clientId: "gone", clientName: "이지움" });
+  fakeFirebase.docs.set("todos/t-gone-other", { ...STORED, clientId: "gone-other", clientName: "최지움" });
+  fakeFirebase.docs.set("todos/t-orphan", { ...STORED, clientId: "nobody", clientName: "없음" });
 });
 
 describe("POST /api/todos — 사회복지사는 담당 대상자의 할 일만", () => {
@@ -81,6 +88,20 @@ describe("POST /api/todos — 사회복지사는 담당 대상자의 할 일만"
 
   it.each([STAFF, ADMIN])("지운 대상자에게 새 할 일을 달 수 없다(%s) — 400 invalid-client", async (authorization) => {
     await expectRejected(await send("POST", { items: [item({ clientId: "gone" })] }, authorization), 400, "invalid-client");
+  });
+
+  it.each([STAFF, ADMIN])("지운 대상자의 할 일을 그 대상자 그대로 고쳐도 400 invalid-client(%s) — 지운 대상자에게 저장이다", async (authorization) => {
+    await expectRejected(await send("POST", { items: [item({ id: "t-gone", clientId: "gone" })] }, authorization), 400, "invalid-client");
+  });
+
+  // 사용자 결정 2026-11-25 — 사회복지사에게 지운(비활성) 대상자는 없는 대상자다. 담당이었든 아니든 문서가 없는 대상자와 같은 답이다.
+  it.each([["t-gone"], ["t-gone-other"], ["t-orphan"]])("사회복지사는 지운·없는 대상자의 할 일(%s)을 담당 대상자로 옮길 수 없다 — 404 client-not-found", async (id) => {
+    await expectRejected(await send("POST", { items: [item({ id })] }), 404, "client-not-found");
+  });
+
+  it("관리자는 지운 대상자의 할 일을 다른 대상자로 옮긴다(정리는 관리자 몫)", async () => {
+    expect((await send("POST", { items: [item({ id: "t-gone" })] }, ADMIN)).status).toBe(200);
+    expect(fakeFirebase.docs.get("todos/t-gone")).toMatchObject({ clientId: "mine", clientName: "김담당", updatedBy: "admin" });
   });
 
   it("없는 대상자는 관리자도 400 invalid-client", async () => {
@@ -127,6 +148,16 @@ describe("DELETE /api/todos", () => {
   it.each([["t-other"], ["t-center"]])("사회복지사는 %s(담당 밖·센터 공통)를 지울 수 없다 — 함께 보낸 담당 할 일도 남는다", async (id) => {
     await expectRejected(await send("DELETE", { ids: ["t-mine", id] }), 403, "unassigned-client");
     expect(fakeFirebase.docs.has("todos/t-mine")).toBe(true);
+  });
+
+  it.each([["t-gone"], ["t-gone-other"], ["t-orphan"]])("사회복지사는 지운·없는 대상자의 할 일(%s)을 지울 수 없다 — 404 client-not-found, 함께 보낸 담당 할 일도 남는다", async (id) => {
+    await expectRejected(await send("DELETE", { ids: ["t-mine", id] }), 404, "client-not-found");
+    expect(fakeFirebase.docs.has("todos/t-mine")).toBe(true);
+  });
+
+  it("관리자는 지운 대상자의 할 일도 지운다", async () => {
+    expect((await send("DELETE", { ids: ["t-gone"] }, ADMIN)).status).toBe(200);
+    expect(fakeFirebase.docs.has("todos/t-gone")).toBe(false);
   });
 
   it("관리자는 센터 공통 할 일도 지운다", async () => {

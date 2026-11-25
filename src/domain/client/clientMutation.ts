@@ -5,6 +5,7 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { normalizeWeeklyWindows } from "@/domain/availability/availability";
 import { sanitizeTeamName } from "@/domain/team/teamConfig";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { staffClientMutationError } from "@/domain/access/permissions";
 
 const CLIENT_SERVICE_SETTING_FIELDS = [
   "serviceLimits",
@@ -247,14 +248,18 @@ export function assertClientMutationAllowed(input: ClientMutationInput, role: "a
   });
 }
 
+/**
+ * 이미 있는 대상자를 고쳐도 되는가 — 없으면 누구나 `client-not-found`. 사회복지사는 담당인 **활성** 대상자만:
+ * 지운(비활성) 대상자는 없는 대상자와 같은 답이고 담당 여부보다 먼저 본다(`staffClientMutationError` — 사용자 결정 2026-11-25).
+ * 관리자는 지운 대상자도 고친다(다시 활성으로 돌리기·정리).
+ */
 export function assertStaffCanMutateClient(
   editor: { uid: string; role: "admin" | "staff" },
   client: Client | undefined,
 ): void {
   if (!client) throw new Error("client-not-found");
-  if (editor.role === "staff" && !client.assignedStaffIds?.includes(editor.uid)) {
-    throw new Error("unassigned-client");
-  }
+  const blocked = staffClientMutationError(editor, client);
+  if (blocked) throw new Error(blocked);
 }
 
 export function applyClientMutationForAudit(

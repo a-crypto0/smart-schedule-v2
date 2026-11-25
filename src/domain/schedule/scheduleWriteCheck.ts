@@ -11,7 +11,8 @@
 // 판정 순서(앞의 것이 먼저 걸린다):
 //  1. 대상자 — 활성이어야 한다(문서가 없어도) → `inactive-client`
 //  2. 인력 — 공백이 아니면 문서·지원인력 역할·활성·그 대상자 담당 → `invalid-assignment`
-//  3. staff 담당 — 저장할 대상자, 수정이면 수정 전 대상자도 → `unassigned-client`
+//  3. staff 담당 — 저장할 대상자, 수정이면 수정 전 대상자도 → `unassigned-client`. 수정 전 대상자가 지워졌거나(비활성) 없으면
+//     `client-not-found` — 사회복지사에게 지운 대상자는 없는 대상자다(담당 여부보다 먼저, 사용자 결정 2026-11-25)
 //  4. 인력 축 겹침 — 다른 근무 + 본인의 주거코치 근무(겸직) → `schedule-overlap` (공백은 `checkWorkerOverlap`이 건너뛴다)
 //  5. 대상자 축 겹침 — 2인 동시 지원 예외와 같은 순간 정원(2명) → `schedule-overlap` / `pair-support-capacity-exceeded`
 //  6. 일일 한도 — `findDailyLimitExcess`(공백 제외·합산 축 `matchesDailyLimitScope`): 하드(시니어)면 `daily-limit-exceeded`, 아니면 경고
@@ -21,6 +22,7 @@
 // 서버 라우트는 이 값을 넘기지 않는다 — 요청 본문으로 바꿀 수 없고, server/에서 쓰지 못하게 `server/routes/schedules.saveRules.test.ts`가 막는다.
 //
 // 판정만 한다 — 무엇을 읽을지(조회 범위)는 호출부가 정한다. 서버는 같은 근무자·같은 대상자 축의 D±2일을 읽는다(`docs/구동흐름도.md` §1).
+import { staffClientMutationError } from "@/domain/access/permissions";
 import { hasRole } from "@/domain/access/roles";
 import {
   type CareCoachAnnualOverflow,
@@ -88,6 +90,7 @@ export type ScheduleWriteFailure =
   | Failure<"inactive-client", { clientId: string }>
   | Failure<"invalid-assignment", { workerId: string; reason: InvalidAssignmentReason }>
   | Failure<"unassigned-client", { clientId: string }>
+  | Failure<"client-not-found", { clientId: string }>
   | Failure<"schedule-overlap", { axis: "worker" | "client"; message: string }>
   | Failure<"pair-support-capacity-exceeded", { message: string }>
   | Failure<"daily-limit-exceeded", { limitHours: number; usedHours: number; addedHours: number }>
@@ -163,9 +166,11 @@ export function checkScheduleWrite(
   }
   if (editor.role === "staff") {
     if (!client.assignedStaffIds?.includes(editor.uid)) return fail("unassigned-client", { clientId: item.clientId });
+    // 수정 전 대상자 — 지운(비활성)·없는 대상자는 없는 대상자와 같은 답이다(담당 여부보다 먼저). 저장할 대상자는 1에서 이미 활성이다.
     const { previous } = context;
-    if (previous && !previous.client?.assignedStaffIds?.includes(editor.uid)) {
-      return fail("unassigned-client", { clientId: previous.clientId });
+    if (previous) {
+      const previousError = staffClientMutationError(editor, previous.client);
+      if (previousError) return fail(previousError, { clientId: previous.clientId });
     }
   }
 

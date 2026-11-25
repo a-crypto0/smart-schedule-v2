@@ -104,4 +104,12 @@ describe("client mutation validation", () => {
     expect(() => assertStaffCanMutateClient({ uid: "staff-2", role: "staff" }, assignedClient)).toThrow("unassigned-client");
     expect(() => assertStaffCanMutateClient({ uid: "admin-1", role: "admin" }, assignedClient)).not.toThrow();
   });
+
+  it("사회복지사에게 지운(비활성) 대상자는 없는 대상자다 — 담당이든 아니든 client-not-found, 관리자는 고친다", () => {
+    const deleted = { ...assignedClient, isActive: false };
+    expect(() => assertStaffCanMutateClient({ uid: "staff-1", role: "staff" }, undefined)).toThrow("client-not-found");
+    expect(() => assertStaffCanMutateClient({ uid: "staff-1", role: "staff" }, deleted)).toThrow("client-not-found");
+    expect(() => assertStaffCanMutateClient({ uid: "staff-2", role: "staff" }, deleted)).toThrow("client-not-found");
+    expect(() => assertStaffCanMutateClient({ uid: "admin-1", role: "admin" }, deleted)).not.toThrow();
+  });
 });

@@ -11,6 +11,7 @@ import { reallocateTypeASiblings } from "@/domain/schedule/typeABonusAllocation"
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { isTypeABonusService } from "@/domain/service/serviceRegistry";
 import type { ScheduleWritePass } from "@/domain/schedule/scheduleWriteCheck";
+import { staffClientMutationError } from "@/domain/access/permissions";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 
 /** 저장할 근무 문서 1건 — 가산 재배분 뒤에 쓴다(트랜잭션 읽기 → 쓰기 순서 유지 겸 같은 문서를 두 번 쓰지 않기 위함). */
@@ -143,8 +144,9 @@ export function stageScheduleSaves(
 
 /**
  * 삭제 + 감사 로그 — 지울 근무 순서대로. staff는 지울 근무의 대상자를 모두 담당해야 한다(하나라도 아니면
- * `unassigned-client`로 트랜잭션 전체가 거부돼 아무것도 지워지지 않는다). 커밋 전 쓰기 수 검사 뒤에 부른다 —
- * 둘 다 걸리면 쓰기 상한 오류가 먼저다(종전 순서).
+ * `unassigned-client`로 트랜잭션 전체가 거부돼 아무것도 지워지지 않는다). 지운(비활성)·없는 대상자의 근무는 담당 여부보다 먼저
+ * `client-not-found`다 — 사회복지사에게는 없는 대상자다(`staffClientMutationError`, 사용자 결정 2026-11-25). 관리자는 그대로 지운다.
+ * 커밋 전 쓰기 수 검사 뒤에 부른다 — 둘 다 걸리면 쓰기 상한 오류가 먼저다(종전 순서).
  */
 export function stageScheduleDeletes(
   transaction: Transaction,
@@ -154,10 +156,8 @@ export function stageScheduleDeletes(
   now: string,
 ): void {
   schedules.forEach((schedule, index) => {
-    if (editor.role === "staff") {
-      const client = clients.get(schedule.clientId);
-      if (!client?.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
-    }
+    const blocked = staffClientMutationError(editor, clients.get(schedule.clientId));
+    if (blocked) throw new Error(blocked);
     transaction.delete(refs[index]);
     transaction.set(db.collection("auditLogs").doc(), buildScheduleAuditLog({
       action: "schedule.delete",

@@ -44,7 +44,7 @@ const isWriteThroughRead = (read: (typeof routeFake.reads)[number]) => "getAll" 
 
 /** 판정이 막은 코드 — 사전 판정은 200 `{ ok: false }`로, 저장은 오류 응답으로 낸다. 그 밖의 오류(본문·수정 대상 없음)는 둘 다 오류 응답이다. */
 const JUDGMENT_CODES = new Set([
-  "inactive-client", "invalid-assignment", "unassigned-client", "schedule-overlap", "pair-support-capacity-exceeded",
+  "inactive-client", "invalid-assignment", "unassigned-client", "client-not-found", "schedule-overlap", "pair-support-capacity-exceeded",
   "daily-limit-exceeded", "invalid-client-limit", "annual-limit-exceeded",
 ]);
 
@@ -196,6 +196,14 @@ describe("응답은 화면 문구 값만 — 볼 수 없는 근무와 겹쳐도"
     const result = await send(check, { items: [item({ clientId: "c3", workerId: "w2", service: "활동지원", date: "2026-12-30", startTime: "10:00", endTime: "12:00" })] }, "Bearer staff-1");
 
     expect(result.body).toEqual({ ok: false, index: 0, failure: { code: "unassigned-client" } });
+  });
+
+  it("지운 대상자의 근무를 담당 대상자로 옮기면 코드만 — 저장과 같은 client-not-found(사용자 결정 2026-11-25)", async () => {
+    seedSchedule("gone-shift", { clientId: "c5", workerId: "w1", service: "활동지원", date: "2026-12-31", startTime: "09:00", endTime: "11:00" });
+    const moved = item({ id: "gone-shift", clientId: "c1", workerId: "w1", service: "활동지원", date: "2026-12-31", startTime: "09:00", endTime: "11:00" });
+
+    expect((await send(check, { items: [moved] }, "Bearer staff-1")).body).toEqual({ ok: false, index: 0, failure: { code: "client-not-found" } });
+    expect(await send(save, { items: [moved] }, "Bearer staff-1")).toEqual({ status: 400, body: { error: "client-not-found" } });
   });
 
   it("겸직 주거코치 근무와 겹쳐도 시각만(화면 판정은 이 근무를 모른다)", async () => {
