@@ -3,7 +3,7 @@
 // "최대 24시간"은 읽을 때 무시하는 기준일 뿐이라 만료 항목이 300건 상한에 밀릴 때까지 디스크에 남았고,
 // 로그아웃해도(공유 PC 정책이 아니면) 그 사람의 근무 문서·메모가 그대로 남았다.
 //
-// 이 파일은 node 환경이라 IndexedDB가 없다 — 모듈이 쓰는 만큼만 흉내 낸 메모리 구현을 끼운다.
+// 이 파일은 node 환경이라 IndexedDB가 없다 — 모듈이 쓰는 만큼만 흉내 낸 메모리 구현(`fakeClientMonthIndexedDb`)을 끼운다.
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   CLIENT_MONTH_CACHE_MAX_AGE_MS,
@@ -11,96 +11,23 @@ import {
   readCachedClientMonths,
   writeCachedClientMonth,
 } from "./client-month-cache";
+import { installFakeClientMonthIndexedDb } from "./fakeClientMonthIndexedDb";
 
-type Row = { key: string; savedAt: number } & Record<string, unknown>;
-
-/** 저장된 행 — 테스트가 디스크에 무엇이 남았는지 직접 본다. */
-const rows = new Map<string, Row>();
-
-class FakeKeyRange {
-  constructor(readonly lower: unknown, readonly upper: unknown, readonly lowerOpen = false, readonly upperOpen = false) {}
-  static bound(lower: unknown, upper: unknown) { return new FakeKeyRange(lower, upper); }
-  static upperBound(upper: unknown, open = false) { return new FakeKeyRange(undefined, upper, false, open); }
-  includes(value: unknown): boolean {
-    const v = value as string | number;
-    if (this.lower !== undefined && (this.lowerOpen ? v <= (this.lower as typeof v) : v < (this.lower as typeof v))) return false;
-    if (this.upper !== undefined && (this.upperOpen ? v >= (this.upper as typeof v) : v > (this.upper as typeof v))) return false;
-    return true;
-  }
-}
-
-function request<T>(produce: () => T) {
-  const req: { result?: T; error?: unknown; onsuccess?: () => void; onerror?: () => void } = {};
-  queueMicrotask(() => {
-    try {
-      req.result = produce();
-      req.onsuccess?.();
-    } catch (error) {
-      req.error = error;
-      req.onerror?.();
-    }
-  });
-  return req;
-}
-
-function cursorRequest(range: FakeKeyRange | null) {
-  const matches = [...rows.values()]
-    .filter((row) => !range || range.includes(row.savedAt))
-    .sort((a, b) => a.savedAt - b.savedAt);
-  let index = 0;
-  const req: { result: unknown; onsuccess?: () => void; onerror?: () => void } = { result: null };
-  const step = () => queueMicrotask(() => {
-    const row = matches[index];
-    req.result = row
-      ? { value: row, delete: () => { rows.delete(row.key); }, continue: () => { index += 1; step(); } }
-      : null;
-    req.onsuccess?.();
-  });
-  step();
-  return req;
-}
-
-const store = {
-  get: (key: string) => request(() => rows.get(key)),
-  put: (value: Row) => request(() => { rows.set(value.key, structuredClone(value)); }),
-  delete: (key: string | FakeKeyRange) => request(() => {
-    for (const k of [...rows.keys()]) if (key instanceof FakeKeyRange ? key.includes(k) : k === key) rows.delete(k);
-  }),
-  clear: () => request(() => { rows.clear(); }),
-  count: () => request(() => rows.size),
-  index: () => ({ openCursor: (range: FakeKeyRange | null = null) => cursorRequest(range) }),
-  createIndex: () => {},
-};
-
-const fakeIndexedDb = {
-  open: () => {
-    const req: { result?: unknown; onupgradeneeded?: () => void; onsuccess?: () => void } = {};
-    const db = {
-      createObjectStore: () => store,
-      transaction: () => ({ objectStore: () => store }),
-    };
-    queueMicrotask(() => {
-      req.result = db;
-      req.onupgradeneeded?.();
-      req.onsuccess?.();
-    });
-    return req;
-  },
-};
+let disk: ReturnType<typeof installFakeClientMonthIndexedDb>;
 
 beforeAll(() => {
-  Object.assign(globalThis, { indexedDB: fakeIndexedDb, IDBKeyRange: FakeKeyRange });
+  disk = installFakeClientMonthIndexedDb();
 });
 
 const T0 = Date.parse("2026-11-01T09:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
 const month = "2026-11";
 const value = (stamp: string) => ({ stamp, schedules: [] });
-const storedKeys = () => [...rows.keys()].sort();
+const storedKeys = () => disk.storedKeys();
 
 beforeEach(async () => {
   await clearClientMonthCache({ persistent: true });
-  rows.clear();
+  disk.rows.clear();
 });
 
 describe("client-month-cache — 만료 항목은 지운다", () => {

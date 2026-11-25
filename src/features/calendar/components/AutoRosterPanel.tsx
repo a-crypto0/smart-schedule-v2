@@ -235,7 +235,7 @@ export function AutoRosterPanel(props: Props) {
         {targetClients.length === 0 && <p className="text-xs text-muted-foreground">먼저 근무표에서 대상자를 선택해주세요.</p>}
 
         <AiRosterRequestBox
-          year={year} month={month} clients={targetClients} workers={aiWorkers} relevantWorkerIds={relevantWorkerIds} contextKey={contextKey}
+          year={year} month={month} clients={targetClients} workers={aiWorkers} contextKey={contextKey}
           blocked={historicalLoading || historicalLoadFailed || targetClients.length === 0 || running}
           applying={applying} loadInput={loadInput} onCreateScenario={createScenario}
         />

@@ -3,9 +3,10 @@
 // 루트 틀이 읽히기만 하면 ① 로그아웃·비활성 계정 끊기가 그 사람의 달력 대상자-월 캐시를 지우고(A4-006)
 // ② 구독 실패가 한 줄 토스트로 보이고 — lib·utils가 services·UI 라이브러리를 import하지 않게 뒤집은 뒤에도(A4-024) —
 // ③ 끝난 세션(로그인 만료·계정 사용 중지)이 안내 한 번 뒤 로그아웃·로그인 화면으로 이어진다(사용자 결정 2026-11-18).
-// 캐시는 진짜 모듈(`services/client-month-cache`)을 쓴다 — jsdom에는 IndexedDB가 없어 메모리 캐시다.
+// 캐시는 진짜 모듈(`services/client-month-cache`)을 쓴다 — jsdom에는 IndexedDB가 없어 메모리 IndexedDB 대역
+// (`services/fakeClientMonthIndexedDb`)을 끼우고, 디스크에 남은 항목을 직접 본다(메모리 층은 로그아웃 때 늘 비워져 uid를 빠뜨려도 0이 나온다).
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 type FakeFirebaseUser = { uid: string };
 
@@ -37,6 +38,7 @@ vi.mock("react-hot-toast", () => ({ default: { error: mocks.toastError } }));
 import { useAuth } from "@/lib/auth-context";
 import { notifySessionEnded } from "@/lib/session-end";
 import { readCachedClientMonths, writeCachedClientMonth } from "@/services/client-month-cache";
+import { installFakeClientMonthIndexedDb } from "@/services/fakeClientMonthIndexedDb";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { AppProviders } from "./AppProviders";
 
@@ -58,7 +60,13 @@ async function cachedFor(uid: string): Promise<number> {
   return (await readCachedClientMonths(uid, "2026-03", ["c1"])).size;
 }
 
+let disk: ReturnType<typeof installFakeClientMonthIndexedDb>;
+beforeAll(() => {
+  disk = installFakeClientMonthIndexedDb();
+});
+
 beforeEach(async () => {
+  disk.rows.clear();
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   await writeCachedClientMonth("u1", "c1", "2026-03", { stamp: "s", schedules: [] });
@@ -81,11 +89,21 @@ describe("AppProviders — 로그아웃 정리 등록(A4-006·A4-024)", () => {
     expect(await cachedFor("u1")).toBe(0);
   });
 
-  it("비활성 계정을 끊을 때도 지워진다 — 열어 둔 세션이면 '사용 중지'도 알린다", async () => {
+  it("로그아웃 뒤 이 브라우저 디스크(IndexedDB)에 그 사람의 대상자-월 캐시가 0건이다 — 다른 사람 것은 남는다 (B5-009)", async () => {
+    await writeCachedClientMonth("u2", "c1", "2026-03", { stamp: "s", schedules: [] });
+    expect(disk.storedKeys()).toEqual(["u1:c1:2026-03", "u2:c1:2026-03"]);
+    await signIn("u1");
+    await act(async () => { await api!.logout(); });
+    expect(disk.storedKeys()).toEqual(["u2:c1:2026-03"]);
+  });
+
+  it("비활성 계정을 끊을 때도 지워진다(디스크까지) — 열어 둔 세션이면 '사용 중지'도 알린다", async () => {
     expect(await cachedFor("u1")).toBe(1);
+    expect(disk.storedKeys()).toEqual(["u1:c1:2026-03"]);
     await signIn("u1", false);
     expect(screen.getByTestId("state").textContent).toBe("none");
     expect(await cachedFor("u1")).toBe(0);
+    expect(disk.storedKeys()).toEqual([]);
     expect(mocks.toastError).toHaveBeenCalledWith("계정이 사용 중지되었습니다. 관리자에게 문의하세요.", { id: "session-ended" });
   });
 });

@@ -34,7 +34,8 @@ describe("AI 근무표 요청 검토", () => {
     fireEvent.change(screen.getByLabelText("조정 요청"), { target: { value: "수요일 돌봄코치를 1시간 늘려줘" } });
     fireEvent.click(screen.getByRole("button", { name: "AI 조정안 만들기" }));
     await screen.findByText(/후:.*13:00/);
-    expect(mocks.parse).toHaveBeenCalledWith(expect.objectContaining({ text: "수요일 돌봄코치를 1시간 늘려줘", clients: [{ id: "c1", name: "김지원" }], workers: [{ id: "w1", name: "지원인력" }] }));
+    // 요청 글에 지원인력 이름이 없으면 지원인력 명단은 보내지 않는다(A5-034)
+    expect(mocks.parse).toHaveBeenCalledWith(expect.objectContaining({ text: "수요일 돌봄코치를 1시간 늘려줘", clients: [{ id: "c1", name: "김지원" }], workers: [] }));
     expect(baseProps.loadInput).toHaveBeenCalledWith(["w1"]);
     expect(baseProps.onCreateScenario).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "시나리오 새 창에서 검토" }));
@@ -70,6 +71,28 @@ describe("AI 근무표 요청 검토", () => {
     render(<AiRosterRequestBox {...baseProps} />);
     await screen.findByText("AI 요청 기능이 설정되지 않았습니다. 기본 자동 생성은 사용할 수 있습니다.");
     expect((screen.getByLabelText("조정 요청") as HTMLTextAreaElement).disabled).toBe(true);
+    expect(mocks.parse).not.toHaveBeenCalled();
+  });
+
+  it("요청 글에 이름이 나온 지원인력만 보낸다 — 성을 뺀 이름도 알아본다 (A5-034)", async () => {
+    const workers = [
+      { id: "w1", name: "박철수", role: "worker", isActive: true },
+      { id: "w2", name: "김영희", role: "worker", isActive: true },
+      { id: "w3", name: "이민호", role: "worker", isActive: true },
+    ] as Worker[];
+    render(<AiRosterRequestBox {...baseProps} workers={workers} />);
+    await waitFor(() => expect((screen.getByLabelText("조정 요청") as HTMLTextAreaElement).disabled).toBe(false));
+    fireEvent.change(screen.getByLabelText("조정 요청"), { target: { value: "수요일 돌봄코치를 박철수 대신 영희 선생님으로 바꿔줘" } });
+    fireEvent.click(screen.getByRole("button", { name: "AI 조정안 만들기" }));
+    await waitFor(() => expect(mocks.parse).toHaveBeenCalled());
+    expect(mocks.parse.mock.calls[0][0].workers).toEqual([{ id: "w1", name: "박철수" }, { id: "w2", name: "김영희" }]);
+  });
+
+  it("보내기 전에 무엇이 구글 AI로 가는지와 앱이 글을 저장하지 않는다는 것을 알린다 (B5-010)", async () => {
+    render(<AiRosterRequestBox {...baseProps} />);
+    const notice = await screen.findByText(/구글 AI\(Gemini\)로 보내 읽게 합니다/);
+    expect(notice.textContent).toContain("요청 글과 고른 대상자 이름, 글에 이름이 나온 지원인력 이름");
+    expect(notice.textContent).toContain("이 앱은 보낸 글을 저장하지 않습니다");
     expect(mocks.parse).not.toHaveBeenCalled();
   });
 });

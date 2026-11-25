@@ -74,7 +74,7 @@ describe("parse-availability route", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(result);
     expect(mocks.generate).toHaveBeenCalledWith({
-      system: expect.stringContaining("w1: 지원인력"), text: input.text,
+      system: expect.stringContaining('[{"id":"w1","name":"지원인력"}]'), text: input.text,
       schema: PARSE_TOOL_SCHEMA.input_schema, maxOutputTokens: 8192,
       invalidOutputCode: "ai-parse-invalid-output", refusedCode: "ai-parse-refused",
     });

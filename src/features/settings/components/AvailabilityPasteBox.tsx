@@ -18,6 +18,7 @@ import {
   type ResolvedEntry,
 } from "@/domain/availability/parseSchema";
 import { describeDateSpec } from "@/domain/availability/relativeDate";
+import { AI_SEND_PRIVACY_NOTICE } from "@/domain/shared/aiCandidates";
 import type { UnavailableBlock, Worker } from "@/types";
 
 interface Props {
@@ -106,7 +107,7 @@ export function AvailabilityPasteBox({ year, month, workers, onConfirm }: Props)
           받은 내용을 그대로 붙여넣으면 날짜·시간을 뽑아 줍니다.
           <strong> 확인한 행만 저장</strong>되며, 저장 전에는 아무것도 바뀌지 않습니다.
         </p>
-        <p className="text-xs text-muted-foreground mt-0.5">요청 원문과 지원인력 후보 이름을 Google Gemini에 전송합니다. 무료 등급에서는 입력이 Google 제품 개선에 사용될 수 있으니 불필요한 실명·병명은 입력하지 마세요.</p>
+        <p className="text-xs text-muted-foreground mt-0.5">‘해석하기’를 누르면 붙여 넣은 글과, 글에 이름이 나온 지원인력의 이름을 구글 AI(Gemini)로 보내 읽게 합니다. {AI_SEND_PRIVACY_NOTICE}</p>
       </div>
 
       <textarea

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { buildAiRosterAdjustmentPlan, type AiRosterAdjustmentPlan } from "@/domain/roster/aiRosterAdjustment";
 import type { AutoRosterInput } from "@/domain/roster/autoRosterTypes";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
+import { AI_SEND_PRIVACY_NOTICE, candidatesMentionedIn } from "@/domain/shared/aiCandidates";
 import { fetchRosterAiConfigured, parseRosterInstruction } from "@/services/ai-roster.service";
 import type { Client, Schedule, Worker } from "@/types";
 
@@ -13,7 +14,6 @@ interface Props {
   month: number;
   clients: Client[];
   workers: Worker[];
-  relevantWorkerIds?: string[];
   contextKey: string;
   blocked: boolean;
   applying: boolean;
@@ -25,14 +25,16 @@ function describeSchedule(s: Schedule | undefined): string {
   return s ? `${s.date} ${s.clientName} · ${s.workerName || "미배정"} · ${s.service} ${s.startTime}–${s.endTime}${s.isOvernightEnd ? " (익일)" : ""}` : "근무 없음";
 }
 
-export function AiRosterRequestBox({ year, month, clients, workers, relevantWorkerIds = [], contextKey, blocked, applying, loadInput, onCreateScenario }: Props) {
+export function AiRosterRequestBox({ year, month, clients, workers, contextKey, blocked, applying, loadInput, onCreateScenario }: Props) {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [text, setText] = useState("");
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState("");
   const [plan, setPlan] = useState<AiRosterAdjustmentPlan | null>(null);
   const revision = useRef(0);
-  const candidates = workers.length <= 200 ? workers : workers.filter((worker) => relevantWorkerIds.includes(worker.id) || (worker.name.trim() && text.includes(worker.name.trim())));
+  // 지원인력은 요청 글에 이름이 나온 사람만 보낸다(A5-034) — 이름 없이 인력을 고르지 않으므로 다른 이름은 쓸 데가 없다.
+  // 서버도 같은 함수로 한 번 더 줄이고, 실제 id 대신 가명으로 Gemini에 보낸다.
+  const candidates = candidatesMentionedIn(text, workers);
   const tooManyCandidates = candidates.length > 200;
 
   useEffect(() => {
@@ -79,9 +81,10 @@ export function AiRosterRequestBox({ year, month, clients, workers, relevantWork
   return (
     <section className="rounded-lg border border-border bg-card p-3 space-y-3" aria-label="AI 근무표 조정">
       <h4 className="text-sm font-semibold text-foreground">말로 요청하는 근무표 조정</h4>
-      <p className="text-xs text-muted-foreground">예: “김지원 대상자의 수요일 돌봄코치를 1시간 늘려줘.” 선택 대상자·지원인력 후보의 이름과 요청 원문을 Google Gemini에 전송합니다. 실제 근무는 검토 후 반영합니다. 무료 등급에서는 입력이 Google 제품 개선에 사용될 수 있으니 불필요한 실명·병명은 입력하지 마세요.</p>
+      <p className="text-xs text-muted-foreground">예: “김지원 대상자의 수요일 돌봄코치를 1시간 늘려줘.” 실제 근무는 검토 후 반영합니다.</p>
+      <p className="text-xs text-muted-foreground">‘AI 조정안 만들기’를 누르면 요청 글과 고른 대상자 이름, 글에 이름이 나온 지원인력 이름을 구글 AI(Gemini)로 보내 읽게 합니다. {AI_SEND_PRIVACY_NOTICE}</p>
       {configured === false && <p className="text-xs text-muted-foreground">AI 요청 기능이 설정되지 않았습니다. 기본 자동 생성은 사용할 수 있습니다.</p>}
-      {tooManyCandidates && <p className="text-xs text-muted-foreground">지원인력 후보가 200명을 넘습니다. 대상자와 요청 인력 범위를 줄여주세요.</p>}
+      {tooManyCandidates && <p className="text-xs text-muted-foreground">요청 글에 나온 지원인력이 200명을 넘습니다. 요청을 나눠 적어 주세요.</p>}
       <label className="block text-xs text-foreground" htmlFor="ai-roster-request">조정 요청</label>
       <textarea
         id="ai-roster-request" rows={3} maxLength={2000} value={text}
