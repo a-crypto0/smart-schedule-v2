@@ -22,6 +22,11 @@ import type { UnavailableBlock } from "@/types";
 export const MAX_PARSE_INPUT_LENGTH = 4000;
 /** 한 번에 돌려받을 항목 수 상한. */
 const MAX_PARSED_ENTRIES = 40;
+/**
+ * 사유 글자 수 상한 — "병원"·"개인사정"·"교육" 같은 짧은 라벨만 받는다(B5-010).
+ * 모델이 이보다 긴 사유를 주면 받지 않는다(자르지도 않는다 — 앞부분에 병명이 남을 수 있다). 검토 화면의 사유 칸도 이 길이까지다.
+ */
+export const MAX_PARSED_REASON_LENGTH = 20;
 
 /**
  * 시간대의 의미.
@@ -42,7 +47,10 @@ export interface ParsedEntry {
   startTime?: string;
   endTime?: string;
   polarity?: TimePolarity;
-  /** 짧은 사유(개인사정·병원·교육 등). 상세 병력은 넣지 않게 프롬프트가 지시한다. */
+  /**
+   * 짧은 사유(개인사정·병원·교육 등). 상세 병력은 넣지 않게 프롬프트가 지시하고, 긴 사유는 검증이 버린다.
+   * 저장되는 값은 이것이 아니라 검토 화면의 사유 칸이다(`withReviewedReason`) — 사람이 보고 고치거나 지운 값만 남는다.
+   */
   reason?: string;
   /** 이 항목의 근거가 된 원문 문장 — 사람이 검증하는 유일한 수단이다. */
   sourceText: string;
@@ -125,6 +133,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** 모델이 준 사유 — 짧은 라벨일 때만 받는다. 비었거나 길면 `{}`(사유 없음). */
+function shortReason(reason: unknown): { reason?: string } {
+  if (typeof reason !== "string") return {};
+  const trimmed = reason.trim();
+  return trimmed !== "" && trimmed.length <= MAX_PARSED_REASON_LENGTH ? { reason: trimmed } : {};
+}
+
 /**
  * 모델 출력을 검증한다. 못 믿을 항목은 **버리지 않고** 고쳐서 남긴다 —
  * workerId가 명단에 없으면 null로 낮춰 사람이 고르게 한다. 조용히 버리면
@@ -152,8 +167,7 @@ export function validateParseResult(value: unknown, knownWorkerIds: Set<string>)
     if (hasTime && (!isValidTimeString(startTime) || !isValidTimeString(endTime)
       || toMinutes(startTime) >= toMinutes(endTime))) {
       // 시간이 이상하면 시간만 버리고 종일 불가로 낮춘다 — 날짜는 살린다.
-      return [{ workerId: resolvedWorkerId, workerLabel, dates: validDates, sourceText,
-        ...(typeof reason === "string" && reason.trim() !== "" && { reason: reason.trim() }) }];
+      return [{ workerId: resolvedWorkerId, workerLabel, dates: validDates, sourceText, ...shortReason(reason) }];
     }
 
     return [{
@@ -163,7 +177,7 @@ export function validateParseResult(value: unknown, knownWorkerIds: Set<string>)
       sourceText,
       ...(hasTime && { startTime, endTime }),
       ...(hasTime && { polarity: polarity === "availableOnly" ? "availableOnly" : "unavailable" as TimePolarity }),
-      ...(typeof reason === "string" && reason.trim() !== "" && { reason: reason.trim() }),
+      ...shortReason(reason),
     }];
   });
 
@@ -199,4 +213,17 @@ export function resolveEntry(entry: ParsedEntry, year: number, month: number): R
 
 export function resolveEntries(entries: ParsedEntry[], year: number, month: number): ResolvedEntry[] {
   return entries.map((entry) => resolveEntry(entry, year, month));
+}
+
+/**
+ * 검토 화면의 사유 칸 값으로 블록의 사유를 바꾼다 — 저장되는 사유는 사람이 본 그 칸뿐이다(B5-010).
+ * 빈 칸이면 사유 없이 저장한다. 날짜·시간은 그대로 둔다.
+ */
+export function withReviewedReason(blocks: UnavailableBlock[], reason: string): UnavailableBlock[] {
+  const trimmed = reason.trim();
+  return blocks.map((block) => ({
+    date: block.date,
+    ...(block.startTime !== undefined && { startTime: block.startTime, endTime: block.endTime }),
+    ...(trimmed !== "" && { reason: trimmed }),
+  }));
 }

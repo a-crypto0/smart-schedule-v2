@@ -20,18 +20,43 @@ const ROLE_ALIASES: Record<string, UserRole> = {
   coach: "coach", 주거코치: "coach",
 };
 
-/** 오류 목록에 남기는 비밀번호 자리 — 적은 값은 옮기지 않는다(B5-019). */
-const MASKED_PASSWORD = "(가림)";
+/** 오류 목록에서 가린 칸 — 적은 값은 옮기지 않는다(B5-019). */
+const MASKED = "(가림)";
+
+/** 계정 CSV가 읽는 열 — 템플릿 순서. */
+const ACCOUNT_COLUMNS = ["이름", "아이디", "비밀번호", "역할"];
+
+/** 빈 칸은 비어 있다는 것 자체가 오류 이유일 수 있어 그대로 두고, 적힌 칸만 가린다. */
+function mask(value: string): string {
+  return value.length > 0 ? MASKED : "";
+}
 
 /**
- * 오류 줄의 `content` — 원래 줄을 쉼표로 잇되 '비밀번호' 열(같은 이름 열이 여럿이면 모두)은 가린다.
- * 오류 목록은 파일로 내려받아 PC·공유 폴더에 남으므로 임시 비밀번호를 옮기지 않는다(B5-019).
- * 빈 칸은 비어 있다는 것 자체가 오류 이유일 수 있어 그대로 둔다.
+ * 머리줄 오류의 `content` — 열 이름으로 알아본 칸만 보이고 나머지는 가린다(B5-019).
+ * 엑셀로 직접 만든 명단은 머리줄 없이 계정부터 적는 일이 많다. 그러면 첫 줄이 곧 계정이라
+ * 원래 줄을 옮기면 첫 사람의 비밀번호가 오류 목록에 남는다.
  */
-function maskedLine(header: string[], line: string[]): string {
-  return line
-    .map((cell, i) => (header[i]?.trim() === "비밀번호" && cell.length > 0 ? MASKED_PASSWORD : cell))
-    .join(",");
+function maskedHeaderContent(header: string[]): string {
+  return header.map((cell) => (ACCOUNT_COLUMNS.includes(cell.trim()) ? cell : mask(cell))).join(",");
+}
+
+/**
+ * 오류 줄의 `content` — 원래 줄을 잇지 않고, 열 이름으로 읽은 값만 템플릿 순서(이름·아이디·비밀번호·역할)로 쓴다.
+ * 오류 목록은 파일로 내려받아 PC·공유 폴더에 남으므로 임시 비밀번호를 옮기지 않는다(B5-019).
+ * - 비밀번호 칸은 늘 가린다. 머리줄에 없는 칸(비고, 같은 이름의 두 번째 열, 머리줄보다 많은 칸)은 옮기지 않는다.
+ * - 역할 칸이 올바른 역할이 아니면 아이디·역할도 가린다 — 이름에 쉼표가 들어가 칸이 밀리거나 빈 칸을 지워 당겨지면
+ *   비밀번호가 역할·아이디 자리로 옮겨 온다. 역할은 템플릿 마지막 열이라 칸이 밀리면 거의 늘 틀린다.
+ */
+function maskedRowContent(
+  cells: { name: string; loginId: string; password: string; role: string },
+  roleIsValid: boolean,
+): string {
+  return [
+    cells.name,
+    roleIsValid ? cells.loginId : mask(cells.loginId),
+    mask(cells.password),
+    roleIsValid ? cells.role : mask(cells.role),
+  ].join(",");
 }
 
 /**
@@ -47,8 +72,10 @@ export function parseAccountsFromCSV(
   const errors: ParseError[] = [];
 
   // 헤더 확인 — 열 순서는 무관, 필수 열 이름만 있으면 됨
-  const header = resolveHeaderIndexOrError(lines, ["이름", "아이디", "비밀번호", "역할"]);
-  if (header.error) return { valid: [], errors: [header.error] };
+  const header = resolveHeaderIndexOrError(lines, ACCOUNT_COLUMNS);
+  if (header.error) {
+    return { valid: [], errors: [{ ...header.error, content: maskedHeaderContent(lines[0] ?? []) }] };
+  }
   const { col } = header;
 
   // 데이터 행 처리
@@ -78,14 +105,15 @@ export function parseAccountsFromCSV(
     const mappedTokens = roleTokens.map((t) => ROLE_ALIASES[t] ?? t);
     const invalidTokens = mappedTokens.filter((t) => !(ALL_ROLES as readonly string[]).includes(t));
     const roles = normalizeRoles(mappedTokens);
-    if (roleTokens.length === 0 || invalidTokens.length > 0) {
+    const roleIsValid = roleTokens.length > 0 && invalidTokens.length === 0;
+    if (!roleIsValid) {
       lineErrors.push(
         "역할이 올바르지 않습니다. (관리자/사회복지사/지원인력/주거코치 또는 admin/staff/worker/coach, 여러 개는 '/'로 구분)",
       );
     }
 
     if (lineErrors.length > 0) {
-      errors.push({ lineNumber, content: maskedLine(lines[0], line), errors: lineErrors });
+      errors.push({ lineNumber, content: maskedRowContent({ name, loginId, password, role }, roleIsValid), errors: lineErrors });
     } else {
       valid.push({
         lineNumber,

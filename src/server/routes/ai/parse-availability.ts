@@ -24,6 +24,7 @@ import { buildAiParseAuditLog } from "@/domain/audit/auditLog";
 import { aliasCandidates, candidatesMentionedIn, type AiCandidate } from "@/domain/shared/aiCandidates";
 import {
   MAX_PARSE_INPUT_LENGTH,
+  MAX_PARSED_REASON_LENGTH,
   PARSE_TOOL_SCHEMA,
   validateParseResult,
 } from "@/domain/availability/parseSchema";
@@ -80,7 +81,7 @@ function buildSystemPrompt(year: number, month: number, candidates: AiCandidate[
     "   채우고, 동명이인이거나 애매하면 workerId를 null로 두고 workerLabel에 원문 표기를 남긴다.",
     "3. \"오후만 가능\"처럼 **가능한 시간**을 말하면 polarity를 \"availableOnly\"로,",
     "   \"2시에 병원\"처럼 **안 되는 시간**을 말하면 \"unavailable\"로 둔다. 시간이 없으면 종일 불가다.",
-    "4. reason은 \"병원\"·\"개인사정\"·\"교육\"처럼 **짧은 라벨**만 쓴다. 상세한 병명·사유는 옮기지 마라.",
+    `4. reason은 "병원"·"개인사정"·"교육"처럼 **${MAX_PARSED_REASON_LENGTH}자 이내의 짧은 라벨**만 쓴다. 상세한 병명·사유는 옮기지 마라.`,
     "5. sourceText에는 그 항목의 근거가 된 **원문 문장을 그대로** 넣는다. 사람이 검증해야 한다.",
     "6. 근무 불가와 무관한 문장은 무시한다. 해당 내용이 없으면 entries를 빈 배열로 둔다.",
     "",

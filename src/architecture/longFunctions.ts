@@ -62,7 +62,7 @@ export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
   "features/settings/components/account/EditAccountModal.tsx › EditAccountModal": 243,
   "features/settings/components/account/useAccountManagement.ts › useAccountManagement": 200,
   "features/settings/components/AccountList.tsx › AccountList": 178,
-  "features/settings/components/AvailabilityPasteBox.tsx › AvailabilityPasteBox": 167,
+  "features/settings/components/AvailabilityPasteBox.tsx › AvailabilityPasteBox": 109,
   "features/settings/components/client/AssignedStaffPicker.tsx › AssignedStaffPicker": 104,
   "features/settings/components/client/ClientInlineDetail.tsx › ClientInlineDetail": 141,
   "features/settings/components/client/ClientInlineEditor.tsx › ClientInlineEditor": 187,

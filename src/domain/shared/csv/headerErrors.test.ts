@@ -13,13 +13,23 @@ const workers = [{ id: "w1", name: "박철수" }] as Worker[];
 
 type Parse = (text: string) => { valid: unknown[]; errors: unknown[] };
 
-const PARSERS: Array<{ name: string; parse: Parse; required: string[]; optional: string[]; row: Record<string, string> }> = [
+/**
+ * 머리줄 오류에 싣는 첫 줄. 계정 CSV만 열 이름으로 알아본 칸 말고는 가린다 — 머리줄 없이 계정부터 적은 파일이면
+ * 첫 줄이 곧 계정이라 비밀번호가 오류 목록에 남는다(B5-019).
+ */
+const ECHO_HEADER = (header: string[]) => header.join(",");
+
+const PARSERS: Array<{
+  name: string; parse: Parse; required: string[]; optional: string[]; row: Record<string, string>;
+  headerContent: (header: string[], required: string[]) => string;
+}> = [
   {
     name: "계정",
     parse: (text) => parseAccountsFromCSV(text, []),
     required: ["이름", "아이디", "비밀번호", "역할"],
     optional: [],
     row: { 이름: "홍길동", 아이디: "hong1", 비밀번호: "pass1234", 역할: "지원인력" },
+    headerContent: (header, required) => header.map((cell) => (required.includes(cell) ? cell : "(가림)")).join(","),
   },
   {
     name: "패턴",
@@ -27,6 +37,7 @@ const PARSERS: Array<{ name: string; parse: Parse; required: string[]; optional:
     required: ["대상자", "요일", "서비스", "지원인력", "시작", "종료", "공휴일제외", "야간근무"],
     optional: ["메모"],
     row: { 대상자: "김영희", 요일: "월수", 서비스: "활동지원", 지원인력: "박철수", 시작: "09:00", 종료: "12:00", 공휴일제외: "예", 야간근무: "아니오", 메모: "메모1" },
+    headerContent: ECHO_HEADER,
   },
   {
     name: "근무",
@@ -34,6 +45,7 @@ const PARSERS: Array<{ name: string; parse: Parse; required: string[]; optional:
     required: ["날짜", "대상자", "서비스", "지원인력", "시작", "종료"],
     optional: ["야간근무", "메모"],
     row: { 날짜: "2026-07-06", 대상자: "김영희", 서비스: "활동지원", 지원인력: "박철수", 시작: "09:00", 종료: "12:00", 야간근무: "아니오", 메모: "메모1" },
+    headerContent: ECHO_HEADER,
   },
 ];
 
@@ -57,19 +69,19 @@ function shuffle<T>(items: T[], next: () => number): T[] {
   return out;
 }
 
-describe.each(PARSERS)("$name CSV 머리줄", ({ parse, required, optional, row }) => {
+describe.each(PARSERS)("$name CSV 머리줄", ({ parse, required, optional, row, headerContent }) => {
   it("빈 파일은 'CSV 형식이 잘못되었습니다.' 한 줄 오류다", () => {
     expect(parse("")).toEqual({ valid: [], errors: [{ lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] }] });
   });
 
-  it("필수 열이 빠지면 빠진 열을 순서대로 적고 머리줄을 그대로 싣는다", () => {
+  it("필수 열이 빠지면 빠진 열을 순서대로 적고 머리줄을 싣는다(계정은 모르는 칸을 가린다)", () => {
     const header = ["번호", ...required.slice(1, -1)];
     const result = parse(`${header.join(",")}\n1,2`);
     expect(result).toEqual({
       valid: [],
       errors: [{
         lineNumber: 1,
-        content: header.join(","),
+        content: headerContent(header, required),
         errors: [`필수 열이 없습니다: ${[required[0], required.at(-1)].join(", ")} (열 순서는 상관없습니다)`],
       }],
     });
