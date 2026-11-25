@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCSV, generateParseErrorReport } from "@/domain/shared/csv/core";
+import { csvCell, csvRow, csvSafeText, parseCSV, generateParseErrorReport } from "@/domain/shared/csv/core";
 import { parseClientsFromCSV } from "@/domain/shared/csv/clients";
 import { parsePatternsFromCSV } from "@/domain/shared/csv/patterns";
 import { parseSchedulesFromCSV } from "@/domain/shared/csv/schedules";
@@ -87,7 +87,83 @@ describe("generateParseErrorReport", () => {
         errors: ["이름은 필수입니다.", "역할이 올바르지 않습니다."] },
     ]);
     expect(report.startsWith("﻿줄번호,내용,오류")).toBe(true);
-    expect(report).toContain('2,"a,""b","이름은 필수입니다. / 역할이 올바르지 않습니다."');
+    // 칸 쓰기는 다른 CSV와 같은 csvRow — 쉼표·따옴표가 든 칸만 감싼다
+    expect(report).toContain('2,"a,""b",이름은 필수입니다. / 역할이 올바르지 않습니다.');
+  });
+
+  it("올린 줄이 수식 글자로 시작하면 리포트의 내용 칸에 '를 붙인다 (B5-008)", () => {
+    const report = generateParseErrorReport([
+      { lineNumber: 3, content: '=HYPERLINK("http://x.test","눌러")', errors: ["이름은 필수입니다."] },
+    ]);
+    expect(report.split("\n")[1]).toBe(`3,"'=HYPERLINK(""http://x.test"",""눌러"")",이름은 필수입니다.`);
+  });
+});
+
+describe("CSV 수식 무해화 (B5-008)", () => {
+  it("csvCell은 = + - @로 시작하는 글자 앞에 '를 붙인다", () => {
+    expect(csvCell("=1+1")).toBe("'=1+1");
+    expect(csvCell("+82-10-0000-0000")).toBe("'+82-10-0000-0000");
+    expect(csvCell("-3시간 조정")).toBe("'-3시간 조정");
+    expect(csvCell("@SUM(A1)")).toBe("'@SUM(A1)");
+  });
+
+  it("탭·CR로 시작하는 글자와 전각 ＝ ＋ － ＠도 무해화한다", () => {
+    expect(csvCell("\t=1+1")).toBe("'\t=1+1");
+    // CR이 든 칸은 감싼다(행 끝으로 읽히지 않게)
+    expect(csvCell("\r=1+1")).toBe(`"'\r=1+1"`);
+    expect(csvCell("＝1+1")).toBe("'＝1+1");
+    expect(csvCell("＋1")).toBe("'＋1");
+    expect(csvCell("－1")).toBe("'－1");
+    expect(csvCell("＠x")).toBe("'＠x");
+  });
+
+  it("숫자는 숫자 칸 그대로 — 음수 금액도 '를 붙이지 않는다", () => {
+    expect(csvCell(-1)).toBe("-1");
+    expect(csvCell(-12500.5)).toBe("-12500.5");
+    expect(csvRow(["합계", -30000, 0])).toBe("합계,-30000,0");
+  });
+
+  it("글자로 넘긴 '-1'은 글자라 '를 붙인다 (숫자는 숫자로 넘긴다)", () => {
+    expect(csvCell("-1")).toBe("'-1");
+  });
+
+  it("날짜·시각·보통 이름·빈 칸은 그대로다", () => {
+    expect(csvRow(["2026-11-01", "09:00", "김영희", "", "활동지원"])).toBe("2026-11-01,09:00,김영희,,활동지원");
+  });
+
+  it("수식 글자가 가운데에 있는 값과 '로 시작하지만 수식 글자가 뒤따르지 않는 값은 그대로다", () => {
+    expect(csvCell("김=영희")).toBe("김=영희");
+    expect(csvCell("'abc")).toBe("'abc");
+  });
+
+  it("이미 '로 시작하고 수식 글자가 뒤따르는 값은 '를 하나 더 붙인다 (읽을 때 하나만 뗀다)", () => {
+    expect(csvSafeText("'=x")).toBe("''=x");
+  });
+
+  it("내보낸 줄을 parseCSV로 읽으면 원래 값이 그대로 돌아온다", () => {
+    const values = [
+      "=1+1",
+      '=HYPERLINK("http://x.test","눌러")',
+      "+82-10",
+      "-3시간 조정",
+      "@SUM(A1)",
+      "\t=탭",
+      "\r=CR",
+      "＝전각",
+      "'=이미 붙은 값",
+      "''=두 개",
+      "'abc",
+      "김=영희",
+      "보통, 쉼표",
+      "-1",
+    ];
+    const [row] = parseCSV(csvRow(values));
+    expect(row).toEqual(values);
+  });
+
+  it("keepFormulaGuard면 '를 떼지 않는다 (계정 CSV)", () => {
+    expect(parseCSV("'=abc,'-1", { keepFormulaGuard: true })).toEqual([["'=abc", "'-1"]]);
+    expect(parseCSV("'=abc,'-1")).toEqual([["=abc", "-1"]]);
   });
 });
 

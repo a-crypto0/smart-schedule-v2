@@ -378,6 +378,12 @@ describe("AccountList 비밀번호 재설정 창", () => {
 });
 
 describe("AccountList CSV 미리보기", () => {
+  it("CSV 블록을 펼치면 비밀번호 칸은 직접 적어야 한다고 안내한다 (B5-019)", () => {
+    render(<AccountList />);
+    fireEvent.click(screen.getByRole("button", { name: "CSV 일괄 등록" }));
+    expect(screen.getByText(/비밀번호 칸은 6자 이상으로 직접 적어 주세요/)).toBeTruthy();
+  });
+
   it("미리보기 표는 이름·아이디·역할(우리말, 겸직은 함께)을 보인다", async () => {
     render(<AccountList />);
     fireEvent.click(screen.getByRole("button", { name: "CSV 일괄 등록" }));

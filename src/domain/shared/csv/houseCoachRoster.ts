@@ -1,7 +1,7 @@
 // src/domain/shared/csv/houseCoachRoster.ts
 // 주거코치 근무표 그리드 CSV — 행=코치, 열=날짜. 화면 근무표와 같은 모양을 그대로 받는다.
 import type { HouseCoachDayType, HouseCoachShiftPreset, Worker } from "@/types";
-import { buildNameMatcher, homonymError, parseCSV, type ParseError } from "@/domain/shared/csv/core";
+import { buildNameMatcher, csvRow, homonymError, parseCSV, type ParseError } from "@/domain/shared/csv/core";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 import { WEEKDAY_LABELS } from "@/constants";
 
@@ -148,21 +148,23 @@ export function parseHouseCoachRosterCSV(
 /**
  * 주거코치 근무표 그리드 템플릿 — 코치 이름과 해당 월의 날짜(요일 포함) 열을 미리 채워
  * 관리자는 칸만 입력하면 된다. UTF-8 BOM으로 엑셀 한글 표시를 보장한다.
+ * 이름 칸은 `csvRow`로 쓴다 — 쉼표가 든 이름은 감싸고, 수식 글자로 시작하는 이름은 `'`를 붙인다(B5-008).
+ * 받을 때 `parseCSV`가 그 `'`를 떼므로 내려받은 템플릿을 그대로 채워 올리면 이름이 맞는다.
  */
 export function generateHouseCoachRosterTemplate(
   coaches: Worker[],
   year: number,
   month: number,
 ): string {
-  const bom = "﻿";
+  const bom = "\uFEFF";
   const dayCount = daysInMonth(year, month);
   const dayHeaders = Array.from({ length: dayCount }, (_, i) => {
     const day = i + 1;
     const weekday = new Date(year, month - 1, day).getDay();
     return `${day}(${WEEKDAY_LABELS[weekday]})`;
   });
-  const headerRow = ["코치", ...dayHeaders].join(",");
-  const rows = coaches.map((c) => [c.name, ...Array.from({ length: dayCount }, () => "")].join(","));
+  const headerRow = csvRow(["코치", ...dayHeaders]);
+  const rows = coaches.map((c) => csvRow([c.name, ...Array.from({ length: dayCount }, () => "")]));
   const body = rows.length > 0 ? rows : ["코치이름을_여기에"];
   return bom + [headerRow, ...body].join("\n");
 }

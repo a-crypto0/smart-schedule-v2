@@ -110,3 +110,26 @@ describe("generateHouseCoachRosterTemplate", () => {
     expect(lines[1]).toContain("코치이름을");
   });
 });
+
+describe("generateHouseCoachRosterTemplate — 수식 무해화 (B5-008)", () => {
+  const tricky = [{ id: "k1", name: "=김코치" }, { id: "k2", name: "박,코치" }] as unknown as Worker[];
+
+  it("수식 글자로 시작하는 이름에 '를 붙이고 쉼표가 든 이름은 감싼다", () => {
+    const lines = generateHouseCoachRosterTemplate(tricky, 2026, 7).split("\n");
+    expect(lines[1].startsWith("'=김코치,")).toBe(true);
+    expect(lines[2].startsWith('"박,코치",')).toBe(true);
+    // 칸 수는 머리줄과 같다(이름 + 31일)
+    expect(lines[1].split(",")).toHaveLength(32);
+  });
+
+  it("내려받은 템플릿을 채워 올리면 이름이 그대로 맞는다", () => {
+    const template = generateHouseCoachRosterTemplate(tricky, 2026, 7);
+    const filled = template.replace("'=김코치,", "'=김코치,연차").replace('"박,코치",', '"박,코치",주휴');
+    const { valid, errors } = parseHouseCoachRosterCSV(filled, tricky, presets, 2026, 7);
+    expect(errors).toEqual([]);
+    expect(valid.map((cell) => [cell.coachId, cell.coachName, cell.date, cell.kind])).toEqual([
+      ["k1", "=김코치", "2026-07-01", "annualLeave"],
+      ["k2", "박,코치", "2026-07-01", "weeklyRest"],
+    ]);
+  });
+});

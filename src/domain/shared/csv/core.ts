@@ -99,13 +99,37 @@ export const CSV_HOMONYM_HELP =
   "같은 이름이 둘 이상 등록돼 있으면 그 줄은 오류가 됩니다(동명이인). 이름 뒤에 구분자를 붙여(예: 김영희A) 서로 다르게 등록한 뒤 그 이름으로 적어 주세요.";
 
 /**
- * CSV 한 칸을 쓴다 — 구분자·따옴표·줄바꿈이 들어 있을 때만 감싸고 `"`를 이스케이프한다.
- * 급여·자부담 명세서가 같은 함수를 각자 들고 있었다(둘은 문자까지 동일했다).
- * 판정 문자에 `\r`를 넣은 것은 CR만 든 값이 감싸이지 않은 채 나가면 일부 리더가
- * 행이 끝난 것으로 읽기 때문이다(scheduleExport가 이미 그렇게 하고 있었다).
+ * 엑셀이 수식으로 읽는 첫 글자 — `= + - @`, 탭·CR, 그리고 한글 입력기에서 나오는 전각 `＝ ＋ － ＠`.
+ * 앞에 `'`가 0개 이상 붙어 있어도 같은 식으로 본다(붙일 때와 뗄 때 같은 식을 쓴다).
  */
-function csvCell(value: string | number): string {
-  const text = String(value);
+const CSV_FORMULA_LEAD = /^'*[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/;
+
+/**
+ * 엑셀이 수식으로 읽는 첫 글자 앞에 `'`를 붙인다(B5-008).
+ * 이름·메모 같은 글자 칸이 `=HYPERLINK(…)`로 시작하면 엑셀에서 열 때 수식이 된다 — 가입 이름·근무 메모가 그대로
+ * 급여·근무 CSV에 실린다. `'`는 엑셀이 "글자로 읽으라"는 표시로 쓰는 글자다.
+ * 이미 앞에 `'`가 있고 그 뒤에 수식 글자가 오는 값(`'=x`)도 하나 더 붙인다 — 읽을 때 `'` 하나만 떼므로(`parseCSV`)
+ * 내보낸 값이 그대로 돌아온다.
+ * 숫자(number)는 이 함수를 거치지 않는다(`csvCell`) — 음수 금액 `-1`은 숫자 칸 그대로다. 글자 "-1"은 글자라 `'-1`이 된다
+ * (숫자는 숫자로 넘긴다).
+ */
+export function csvSafeText(text: string): string {
+  return CSV_FORMULA_LEAD.test(text) ? `'${text}` : text;
+}
+
+/** `csvSafeText`가 붙인 `'` 하나를 뗀다 — 우리가 내보낸 CSV(근무표·주거코치 템플릿의 이름·메모)를 다시 받을 때. */
+function stripCsvSafePrefix(text: string): string {
+  return text.startsWith("'") && CSV_FORMULA_LEAD.test(text.slice(1)) ? text.slice(1) : text;
+}
+
+/**
+ * CSV 한 칸을 쓴다 — 글자는 수식 첫 글자를 무해화하고(`csvSafeText`), 구분자·따옴표·줄바꿈이 들어 있을 때만
+ * 감싸고 `"`를 이스케이프한다. 숫자는 무해화하지 않는다(음수도 숫자 칸으로 남는다).
+ * 판정 문자에 `\r`를 넣은 것은 CR만 든 값이 감싸이지 않은 채 나가면 일부 리더가
+ * 행이 끝난 것으로 읽기 때문이다.
+ */
+export function csvCell(value: string | number): string {
+  const text = typeof value === "number" ? String(value) : csvSafeText(value);
   if (!/[",\n\r]/.test(text)) return text;
   return `"${text.replace(/"/g, '""')}"`;
 }
@@ -118,13 +142,12 @@ export function csvRow(cells: Array<string | number>): string {
 /**
  * 검증 오류 전체를 CSV 리포트로 생성 (다운로드용)
  * 화면에는 일부만 보여도 전체 목록은 파일로 확인할 수 있게 한다.
+ * 내용 칸은 사용자가 올린 줄이라 다른 CSV와 같은 `csvCell`로 쓴다(수식 무해화, B5-008).
+ * 비밀번호처럼 남기면 안 되는 칸은 파서가 `content`를 만들 때 가린다(계정 CSV, B5-019).
  */
 export function generateParseErrorReport(errors: ParseError[]): string {
-  const bom = "﻿";
-  const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
-  const rows = errors.map((e) =>
-    [String(e.lineNumber), quote(e.content), quote(e.errors.join(" / "))].join(","),
-  );
+  const bom = "\uFEFF";
+  const rows = errors.map((e) => csvRow([e.lineNumber, e.content, e.errors.join(" / ")]));
   return bom + ["줄번호,내용,오류", ...rows].join("\n");
 }
 
@@ -133,8 +156,11 @@ export function generateParseErrorReport(errors: ParseError[]): string {
  * - 큰따옴표로 감싼 필드 지원: 필드 안의 쉼표, 줄바꿈, 이스케이프된 따옴표("")를 보존
  * - 따옴표 없는 필드는 앞뒤 공백 제거
  * - CRLF / LF 모두 처리, BOM 제거, 완전히 빈 행 제외
+ * - 수식 글자 앞의 `'` 하나는 뗀다(`csvSafeText`의 반대 — 내보낸 이름·메모가 그대로 돌아온다).
+ *   계정 CSV는 `keepFormulaGuard`로 끈다 — 우리가 내보내는 형식이 아니고, 비밀번호는 적은 글자 그대로여야 한다.
  */
-export function parseCSV(csvText: string): string[][] {
+export function parseCSV(csvText: string, options: { keepFormulaGuard?: boolean } = {}): string[][] {
+  const unguard = options.keepFormulaGuard ? (value: string) => value : stripCsvSafePrefix;
   // UTF-8 BOM 제거
   const text = csvText.startsWith("\uFEFF") ? csvText.slice(1) : csvText;
 
@@ -145,8 +171,9 @@ export function parseCSV(csvText: string): string[][] {
   let fieldWasQuoted = false;
 
   const pushField = () => {
-    // 따옴표로 감싼 필드는 내용 그대로, 그 외에는 앞뒤 공백 제거
-    row.push(fieldWasQuoted ? field : field.trim());
+    // 따옴표로 감싼 필드는 내용 그대로, 그 외에는 앞뒤 공백 제거.
+    // 내보낼 때 수식 글자 앞에 붙인 `'`(csvSafeText)는 떼어 원래 값으로 받는다.
+    row.push(unguard(fieldWasQuoted ? field : field.trim()));
     field = "";
     fieldWasQuoted = false;
   };
