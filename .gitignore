@@ -1,8 +1,14 @@
 node_modules/
 .next/
-.env.local
+# 비밀값(B5-020) — 환경 파일은 예시 .env.example만 커밋한다. Next는 .env.production·.env.development도 읽는다.
+.env*
+!.env.example
 *.env
-.env*.local
+# Firebase 서비스 계정 키·인증서 — 운영 스크립트(scripts/lib/firebaseAdmin.ts)는 키를 환경 변수로 받는다
+*-firebase-adminsdk-*.json
+serviceAccount*.json
+service-account*.json
+*.pem
 firestore-debug.log
 firebase-debug.log
 tsconfig.tsbuildinfo
