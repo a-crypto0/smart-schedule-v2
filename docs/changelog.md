@@ -7,6 +7,79 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-11-25 수정 로드맵 3순위 — 3-5 라우트 테스트 (A3-006 · A3-007 · A3-008) + 사용자 결정 기록
+
+라우트 핸들러의 인가·필드 축소·위험 분기를 테스트로 고정했다. 인가 행렬은 인증 경계(`requireActiveUser`·`requireAdmin`·`requireScheduleEditor`)를
+**그대로** 돌리고 그 아래 Admin SDK를 가짜로 둔다(조회·쓰기 행렬은 캐시·레이트리밋 등도 대역) — 라우트별 테스트는 경계를 흉내 내 역할을 직접 건네므로
+라우트마다 "어느 경계를 부르는가"(토큰 폐기 확인을 묻는지 포함)와 그 경계를 지나는 겸직·점검 중은 시험되지 않았다(경계 함수 자체는
+`src/server/firebase/admin.test.ts`가 본다). 부분마다 구현 → 적대적 리뷰 → 수정이고, 고친 소스마다 새 테스트가 옛 코드에서 실패하는 것을
+확인했다(구현 커밋의 수정 ceeebc4·371c3d1·5a48ff0은 리뷰어가 새 테스트를 옛 커밋에 붙여 다시 확인, 리뷰 반영 수정 b5c37ef·f544839는 수정자가 되돌려 확인). 첫 부분(사용자 결정 — 번들 예산 레이아웃 포함 수치·로그아웃 상태 첫 그림, 8e5019b · 599c543)은
+아래 2026-11-24 항목이다.
+테스트 수: vitest 300 files / 3126 tests(3-4 끝) → 302 / 3150(첫 부분) → 326 / 4525 · integration 57(5 files) → 126(8 files) · e2e 24 → 26(첫 부분) · rules 59 그대로.
+
+### 조회 라우트 인가·필드 축소 (A3-006 — ceeebc4 · fc8a362 · b5c37ef)
+- 인가 행렬 `src/server/routes/readRoutes.access.test.ts`(165): 조회 라우트 11개 × 역할 8(겸직 포함) × 인증 상태 6 + 토큰 폐기 확인 여부(`/api/admin/read-usage`만).
+  거부는 라우트 코드이고 아무 데이터도 읽지 않는다. 거부 대신 거르는 라우트에서 rules가 아무것도 열지 않는 역할은 200 + 빈 결과이고 역시 읽지 않는다.
+- 응답 키 허용 목록: by-workers 근무(대상자 식별자 없음)·by-clients 주거코치 축소본·worker-summary 익명 행(팀·등급·담당 id 없음)·사전 판정 코드별
+  (무작위 400요청 안에서 — 코드 8가지 + 통과)·검색 결과(id·name·team, 20건, 레이트리밋 10분 60회 고정). payroll·self-pay(`reports/adminSummaries.test.ts` 24)·
+  read-usage(`admin/read-usage.test.ts` 4) 라우트 테스트 신설, mine·by-clients·by-workers·worker-summary·monthly-usage·search 보강.
+- **결함 수정**(ceeebc4 · B5-012 후속): `/api/schedules/mine`이 지운(비활성) 대상자의 본인 근무를 메모까지 돌려줬다(담당 `assignedStaffIds`만 봤다) →
+  담당 조회에 `isActive == true`. 색인 `clients (assignedStaffIds, isActive)`는 `/api/clients/mine`과 같아 배포 순서 영향 없음.
+  **동작 변화**: 지원인력 달력·요약에서 지운 대상자의 지난 근무가 빠진다(담당 해제와 같다).
+- **결함 수정**(b5c37ef · 리뷰): 주거코치 전용 계정에게 mine이 남은 담당(역할을 잃어도 서버는 `assignedStaffIds`를 치우지 않는다)의 본인 근무를 원본으로 줬다 →
+  rules에 schedules 읽기 분기가 있는 역할(admin·staff·worker)이 아니면 200 `{ schedules: [] }`(캐시·담당 조회 없음). 행렬에 '200 빈 결과' 행 종류를 더했다.
+- vitest 302 / 3150 → 305 / 3367.
+
+### 근무 저장 트랜잭션 서버 분기 (A3-007 — cbffe48 · 2475d31 · 6f10da4)
+- `tests/integration/scheduleSaveBranches.route.test.ts`(46): 토큰 확인만 가짜이고 편집자 확인·사용자 문서·점검 플래그·레이트리밋 버킷·트랜잭션은 에뮬레이터 그대로.
+  거부마다 버킷 밖 문서 전체(근무·감사·락·게이트·신호·캐시)를 앞뒤로 견주고, 버킷은 인증·본문 검사를 통과한 요청만 1 소비하는지 본다.
+  대장의 8개 사례 중 동시 저장 락은 기존 통합 테스트가 이미 고정했고, 나머지 7개(돌봄코치 연간 — 전년 12/31 야간 몫·고치는 근무 제외, 시니어 일 한도·방문형 경고,
+  429, 쓰기 상한 409 — 저장·삭제 95/96건, 공백, staff 담당 밖 수정·삭제, 없는 id 400)에 동시 이중 삭제·비활성/없는 대상자·배정 불가 인력·임시 비밀번호와
+  역할 12종(겸직·역할 순서 — 관리자·사회복지사 겸직은 관리자) × 인증 상태 7을 더했다.
+- 저장 경로 색인 정적 대조 `src/server/schedules/scheduleQueryIndexes.test.ts`(2): 저장·삭제·사전 판정 트랜잭션 조회 모양(4가지) ↔ `firestore.indexes.json` —
+  에뮬레이터는 색인을 강제하지 않는다. 브라우저 서비스·캐시 빌더·다른 라우트의 조회는 보지 않는다.
+- 소스 변경 없음(새 테스트가 모두 지금 코드에서 통과). 리뷰 반영: 관리자·사회복지사 겸직 행이 없어 편집자 우선순위를 뒤집어도 통과하던 것, 삭제의 쓰기 상한
+  409가 어느 층에서도 시험되지 않던 것(둘 다 뒤집어 실패 확인).
+- integration 57 → 103, vitest 306 / 3369.
+
+### 쓰기 라우트 ① — 주거코치 근무·대상자·시나리오·근무 불가 (A3-008 — 371c3d1 · a7aef47 · 77e70fd · d342bd2 · 34a00c6 · 10ee986 · f544839 · 29779c3)
+- 인가 행렬 `src/server/routes/mutationRoutes.access.test.ts`(190) — 역할 12(편집 역할이 뒤에 있는 겸직 worker+staff·coach+admin 포함: `roles[0]`만 보는 경계를
+  넣기 전 0건, 넣은 뒤 16건이 잡는다 — 34a00c6).
+- 핸들러 위험 분기: `house-coach-shifts.checks.test.ts`(50 — 주 52시간 월~일·주를 넘는 배치·일요일 끝, 겹침·자정 넘김·겸직 교차, 하루 유형, 입구·레이트리밋 순서),
+  `clients.test.ts`(55 — staff 허용 13필드·deleteFields·요약 명시 삭제·이름 게이트·기록 있는 완전 삭제 409), `schedule-scenarios.test.ts`(7 → 33 — 소유자·원본 범위·정규화),
+  `worker-availability.test.ts`(12 → 47 — 인력별 경로 병합·`null`/`{}`·대상 확인).
+- 에뮬레이터 병합 `tests/integration/clients.route.test.ts`(9)·`tests/integration/workerAvailability.route.test.ts`(14 — 동시 쓰기·깊은 병합 없음·백틱/공백 id).
+- **결함 수정**(371c3d1 · A2-042): 주거코치 주 52시간 초과 `coach-weekly-hour-limit-exceeded`가 500으로 나가 화면에 원시 코드가 보였다 → 공용 매핑 409 + 한국어 문구
+  (주거코치 자동배치 토스트 포함).
+- **결함 수정**(f544839 · A3-027 나머지): 근무 불가 DELETE가 대상을 확인하지 않아 없는 id·사용 중지 인력의 키를 전 인력 공유 문서에 쌓았다(200) → PUT과 같은 대상 확인
+  (400 `invalid-worker`). `.`이 든 id는 DELETE가 SDK 500(PUT은 사용자 확인에서 400 `invalid-worker` — 그 id의 활성 인력 문서가 있으면 SDK 500)
+  → PUT·DELETE 입구에서 400 `invalid-worker-availability-input`.
+- 결정 대기로 기록(29779c3): 사회복지사가 지운 담당 대상자의 서비스 설정을 고칠 수 있다(`POST /api/clients` 200) — ②·A3-007에서 찾은 같은 종류와 합쳐
+  `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §12에 한 건으로 둔다.
+- vitest 306 / 3369 → 309 / 3725, integration 103 → 126.
+
+### 나머지 라우트 ② + 라우트 테스트 래칫 (A3-008 · A3-005 · A3-033 — 5a48ff0 · 99252a9 · 22ccedb · ff7f003 · 81df94e)
+- 공용 Admin SDK 대역 `src/server/firebase/fakeFirebaseAdmin.ts`(테스트 전용 — 트랜잭션·배치 원자성, merge, 점 경로 update, FieldValue, 쿼리·count, 커밋·Auth 실패 주입,
+  `verifyIdToken`의 폐기·사용 중지). 인증 경계·레이트리밋·디렉터리·감사 빌더는 진짜다.
+- 인가 행렬 `editRoutes.access.test.ts`(324 — 할 일·패턴·공휴일·주거코치 설정·월 시급·단가·근태·팀 18 메서드)·`accountRoutes.access.test.ts`(262 — `/api/admin/*`·
+  비밀번호 변경·요약 자가 치유·AI(설정 조회·근무 불가 해석) 14행(13 메서드), 계정 경로의 토큰 폐기 확인 — Auth에서 사용 중지된 계정 403 `active-user-required`), 역할 11 × 인증 상태 6.
+- 핸들러 테스트 14파일 신설(할 일 26·완료 8·패턴 29·패턴 켜기 6·주거코치 설정 15·월 시급 12·단가 16·근태 20·팀 5·초기화 7·계정 사용 중지 8·가입 승인 13·최초 설정 16·
+  요약 재생성 한도 1) + 기존 파일 보강(공휴일 키·계정 목록 페이지·계정 수정의 관리자 전용 필드·자가 치유 강제 옵션·계정 추가 보상). 계정 보상 경로(가입 승인의 Auth
+  되돌리기·계정 추가의 Auth 삭제, 되돌리기마저 실패하면 `account-consistency-repair-required`)와 Auth 사용 중지 행렬의 문서 시드는 리뷰 반영(81df94e).
+- 라우트 테스트 래칫 `src/architecture/route-tests.test.ts`(2): 핸들러 ↔ 어댑터 같은 경로·같은 메서드, 메서드마다 그 이름을 import하는 테스트, 예외 목록 = 실제
+  (조사 때 23개 → 0). 이름 import만 보고 단언의 세기는 보지 않는다.
+- **결함 수정**(5a48ff0 · A3-033 일부): 공휴일 월별 조회가 인증 거부를 모두 403 `admin-required`로 바꿔 만료·위조 토큰(401 — 이 경로는 폐기 확인을 하지 않는다)·사용 중지(403 `active-user-required`)·점검 중(503)을
+  화면이 알아보지 못했다 → `apiErrorResponse` 그대로.
+- 대장의 미결 항목(A3-016·A3-017·A3-028·A3-029·A3-030)과 사회복지사의 지운 대상자 쓰기는 지금 동작을 테스트로 고정하지 않았다(예외: `todos.test.ts`가 지운 대상자
+  새 할 일의 사회복지사 400 `invalid-client`를, `setup.test.ts`가 A3-057의 GET 404·POST 403을 고정 — `00-계획-및-진행현황.md` §12).
+- vitest 309 / 3725 → 326 / 4525.
+
+### 사용자 결정 기록 (2026-11-24)
+- 락 입도: 지금(센터 전체 날짜 락) 그대로 — 판정 축 락은 하지 않는다. 다시 볼 조건: 배포 뒤 `schedule-busy` 실측이 잦을 때
+  (`docs/firestore-read-reduction-plan-2026-10-15.md` 5.6 설계 메모·결정 전 테스트 4가지는 그대로 둔다).
+- roles custom claims: 하지 않는다 — 로그인 토큰에 역할을 넣지 않는다(같은 문서 §6의 3 설계 메모는 기록으로 둔다).
+- 남은 결정 대기 1건(사회복지사가 지운 담당 대상자의 데이터를 고치는 경로)과 하지 않은 리뷰 후속은 `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §12.
+
 ## 2026-11-24 사용자 결정 — 번들 예산 레이아웃 포함 수치 · 로그아웃 상태 첫 그림 (3-4 3-d 후속, 3-5 단계 첫 부분)
 
 3-4 3-d가 남긴 결정 대기 두 건을 추천대로 반영했다(`docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §12).

@@ -846,7 +846,7 @@ admin 5 · staff 20 · worker 150 · coach 3, 활성 대상자 150 · 그 달 ±
 - 왕복(가짜 DB, 커밋 제외): 새 근무 8 → 3 · 수정 9 → 4 · 돌봄코치 9 → 3 · 사전 판정 6 → 2 · 삭제 4~6 → 3~4 · 30명 일괄 청크 15~18 → 2.
   왕복 25ms로 둔 벽시계: 새 근무 205 → 78ms, 일괄 청크 472 → 67ms. 에뮬레이터(로컬): 새 근무 46 → 33ms, 돌봄코치 55 → 36ms.
 - 모델 밖 "트랜잭션 경합 재시도"는 락을 쥔 시간(단건 6~7 → 3~4왕복, 청크 13~16 → 2)이 줄어 덜 날 것으로 보지만 재지 않았다. 락 입도(센터 전체 날짜 단위)는
-  바꾸지 않았다 — 안과 위험은 `docs/firestore-read-reduction-plan-2026-10-15.md` 5.6.
+  바꾸지 않았다(사용자 결정 2026-11-24 — 지금 그대로, 배포 뒤 `schedule-busy`가 잦으면 다시 본다) — 안과 위험은 `docs/firestore-read-reduction-plan-2026-10-15.md` 5.6.
 
 ---
 
@@ -870,6 +870,6 @@ admin 5 · staff 20 · worker 150 · coach 3, 활성 대상자 150 · 그 달 ±
   수치 103~110kB는 예산 안 — 예전 예산이었다면 통과했다).
 - **앱 틀 뼈대(U07)**: 로그인 상태를 확정하는 동안 왼쪽 메뉴·머리줄 자리를 먼저 그린다. 역할을 모르므로 메뉴 항목·이름·하단 탭·화면 본문은 그리지 않는다
   (본문이 구독을 걸지 않는다 — 읽기 0). 2026-11-24 사용자 결정으로 세션이 있을 것 같은 브라우저만 뼈대이고 로그아웃한 브라우저는 가운데 준비 표시다
-  (`lib/session-hint` — localStorage 한 칸, 읽기·쓰기 0). roles custom claims는 설계 메모만(`docs/firestore-read-reduction-plan-2026-10-15.md` §6의 3).
+  (`lib/session-hint` — localStorage 한 칸, 읽기·쓰기 0). roles custom claims는 하지 않기로 결정했다(사용자 결정 2026-11-24 — 설계 메모 `docs/firestore-read-reduction-plan-2026-10-15.md` §6의 3).
 - **끌기(U04)**: 근무 60건 한 달에서 화면 상태 1회 변경의 다시 그리기 카드 60·칸 42 → 0, 카드 하나 고르기 카드 요소 60 → 1, 카드 1장을 세 칸 끌어 놓기의
   카드 요소 480 → 0(`src/features/calendar/components/UnifiedCalendar.drag.test.tsx`). CPU 비용이고 읽기와는 무관하다.

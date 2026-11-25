@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-11-24 (3-4 후속 사용자 결정 — 번들 예산 레이아웃 포함 수치·로그아웃 상태 첫 그림. 그 전: 2026-11-19 3-4 저장 경로 읽기)
+> 마지막 업데이트: 2026-11-25 (수정 로드맵 3순위 3-5 — 라우트 테스트: 실제 인증 경계 인가 행렬·저장 분기 통합·라우트 테스트 래칫. 그 전: 2026-11-24 번들 예산 레이아웃 포함 수치·로그아웃 상태 첫 그림)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -29,7 +29,7 @@
 | 읽기 한도 초과 대응 계획(1단계·5.1 현황 이월·5.3·5.5·5.6 구현, 5.4는 1단계만 — 5.2·5.4 후반·계측기 남음) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
 | 2인 동시 지원 예외(설계·결정) | `docs/pair-support-plan-2026-10-27.md` |
 | 종합 분석·평가(2026-10-28~11-03, 완료) | `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §9 최종 요약 → 구조도 `C1-구조도.md`·설계도 `C2-설계도.md` |
-| 분석 뒤 수정 진행(1순위 2026-11-03·2순위 2026-11-16 완료, 3순위 3-1~3-4 2026-11-19까지 완료 — 3-5 라우트 테스트·3-6 보안·3-7 레거시·문서 남음) | 같은 문서 §10·§11·§12(운영자 확인·결정 대기 항목 포함) → 남은 3순위는 `C2-설계도.md` §4 |
+| 분석 뒤 수정 진행(1순위 2026-11-03·2순위 2026-11-16 완료, 3순위 3-1~3-5 2026-11-25까지 완료 — 3-6 보안·3-7 레거시·문서 남음) | 같은 문서 §10·§11·§12(운영자 확인·결정 대기 항목 포함) → 남은 3순위는 `C2-설계도.md` §4 |
 
 ## 실행과 검증
 
@@ -41,7 +41,7 @@ npm test                      # vitest — 에뮬레이터 없이 도는 것만
 npm run build
 npm run check:bundle-budget    # build 뒤 라우트별 첫 로드 JS 예산 두 수치(빌드 표 First Load · 레이아웃 포함 — scripts/bundle-budget.json, 현재 + 10%)
 npm run test:rules            # Firestore rules (에뮬레이터 필요)
-npm run test:integration      # schedules 라우트 트랜잭션 (에뮬레이터 필요)
+npm run test:integration      # 서버 라우트 트랜잭션·공유 문서 병합 (에뮬레이터 필요)
 npm run test:e2e:emulator     # Playwright + 인증 (에뮬레이터 필요)
 npm run smoke:http
 git diff --check
@@ -54,8 +54,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-24): lint · tsc · vitest **302 files / 3150 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0 · smoke:http,
-에뮬레이터 test:e2e:emulator **26** 로컬 통과(test:rules **59** · test:integration **57**은 2026-11-19 — 그 뒤 규칙·서버 경로 변경 없음).
+최신 검증(2026-11-25): lint · tsc · vitest **326 files / 4525 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0 · smoke:http,
+에뮬레이터 test:rules **59** · test:integration **126** · test:e2e:emulator **26** 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
 
@@ -112,6 +112,9 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 **함수 본문 100줄 래칫**도 같은 테스트다 — 측정 `src/architecture/functionLengths.ts`, 상한·목록 `src/architecture/longFunctions.ts`.
 지금 넘는 75개는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
 키가 "경로 › 함수 이름"이라 긴 함수의 이름을 바꾸거나 옮기면 목록의 키도 고친다.
+**라우트 테스트 래칫** `src/architecture/route-tests.test.ts` — `server/routes` 핸들러와 `app/api` 어댑터가 같은 경로·같은 HTTP 메서드로 짝을 이루고, 메서드마다
+그 이름을 import하는 테스트(src·tests, 에뮬레이터 통합 포함)가 있어야 한다(예외 `UNTESTED_ROUTE_METHODS`는 실제와 같아야 하고 지금 비어 있다 — 새 메서드는 테스트와 함께).
+import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인증 경계로 도는 행렬 `src/server/routes/{readRoutes,mutationRoutes,editRoutes,accountRoutes}.access.test.ts`, 공용 Admin SDK 대역은 `src/server/firebase/fakeFirebaseAdmin.ts`.
 - **Firestore는 첫 로드에 싣지 않는다**(U01) — `lib/firebase`는 앱·Auth만, Firestore 인스턴스·영속 캐시 설정·캐시 비우기·사용자 문서 읽기는
   `lib/firestore`(서비스는 정적 import). `lib/auth-context`는 사용자 문서를 읽을 때 `import()`로 부르고(패키지 `firebase/firestore`를 직접
   `import()`하면 트리 셰이킹이 풀려 근무표가 커진다), 로그인 화면·앱 틀은 그린 뒤 `preloadFirestore()`로 미리 받는다 — 로그인·가입·비밀번호
@@ -150,18 +153,18 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 | `/api/schedules/check` | 근무 저장 **사전 판정**(사회복지사 실제 근무표의 근무 창·끌기). 저장과 같은 인증·본문 검사(`parseScheduleSaveItems`)·읽기(락(날짜·연간)·write-through만 뺀다)·판정을 **읽기 전용 트랜잭션**으로 돌려 코드·겹친 시각·한도 시간·배정 불가 이유만 돌려준다(담당 밖 근무는 시각만, `scheduleCheckOutcome`). 항목 10건까지, 쓰기는 자기 레이트리밋 버킷 1건(`schedule-check-{uid}` 60초 30회 — 저장 버킷과 따로). 화면은 실패하면 막지 않고 저장으로 넘어간다 — **최종 판정은 저장 트랜잭션** |
 | `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done. 공개 범위 `visibleToWorkers`(기본 false = 사회복지사만, 수정에서 빠지면 기존 값 유지, 대상자 없는 할 일은 늘 false) |
 | `/api/clients/mine` | 지원인력 본인 담당 활성 대상자 요약 `{id, name, services}`만 (**worker 전용**) — 등급·금액·한도·바우처는 보내지 않는다. 브라우저는 화면을 열 때 1회, 탭 메모리 10분(B5-011) |
-| `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003). 락 경합은 근무 저장과 같은 409 `schedule-busy` — 화면은 '잠시 후 다시 시도'(자동 재시도 없음, 사용자 결정 2026-11-18). 근무표 가져오기는 앞 묶음이 등록된 뒤 실패하면 등록 건수를 알리고 다시 누를 때 남은 칸만 보낸다 |
+| `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003). 같은 주(월~일) 52시간 초과는 409 `coach-weekly-hour-limit-exceeded`(공용 매핑·한국어 문구, A2-042). 락 경합은 근무 저장과 같은 409 `schedule-busy` — 화면은 '잠시 후 다시 시도'(자동 재시도 없음, 사용자 결정 2026-11-18). 근무표 가져오기는 앞 묶음이 등록된 뒤 실패하면 등록 건수를 알리고 다시 누를 때 남은 칸만 보낸다 |
 | `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin) |
 | `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active |
 | `/api/schedule-scenarios` | what-if 시나리오 create/update/delete (**만든 사람 + admin만**). 갱신은 저장된 year·month와 다르면 409 `scenario-month-mismatch` — 시나리오의 달은 바꿀 수 없다 |
-| `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장. 저장은 받은 날짜의 원본을 transaction에서 읽어 이름·수동 여부가 같은 날짜를 건너뛴다 — 바뀐 것이 없으면 쓰기·감사·`holidays` 게이트 bump 0(응답 `changedDates`). 월별 조회는 외부 API `resultCode` 오류를 502로 돌려준다 |
+| `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장. 저장은 받은 날짜의 원본을 transaction에서 읽어 이름·수동 여부가 같은 날짜를 건너뛴다 — 바뀐 것이 없으면 쓰기·감사·`holidays` 게이트 bump 0(응답 `changedDates`). 월별 조회는 외부 API `resultCode` 오류를 502로 돌려주고, 인증 거부는 다른 라우트와 같은 코드(401·403 `active-user-required`·503 점검 — 끝난 세션 안내가 알아본다, A3-033)다 |
 | `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급 |
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값 |
-| `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null` = 미설정(키 삭제), `{}` = 모든 요일 불가 |
+| `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null` = 미설정(키 삭제), `{}` = 모든 요일 불가. PUT·DELETE 대상은 활성 지원인력·주거코치만(아니면 400 `invalid-worker` — 공유 문서에 없는 id의 키를 쌓지 않는다), `.`이 든 id는 400 `invalid-worker-availability-input`(A3-027) |
 | `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장). 키 미설정이면 기능 숨김 |
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시). monthly-usage(현황 이월)는 admin·staff만 — 서버와 달력(`useCalendarData`)이 같은 술어 `canEditScheduling`을 쓴다. 이력을 받지 않는 계정의 현황은 이월 없이 이번 달 배정만 보인다(A3-003). 요청당 전체 재계산은 `MAX_FULL_RECOMPUTES_PER_REQUEST`(2)달·순차이고 남은 달은 `pendingMonths`로 알린다 — 달력은 부분 결과를 쓰지 않고 이어 받는다(A3-004) |
-| `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) |
+| `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) — 본인 근무 ∩ 지금 담당인 **활성** 대상자(rules worker 분기와 같은 범위, B5-012). rules에 schedules 읽기 분기가 없는 주거코치 전용 계정은 남은 담당이 있어도 200 빈 목록(서버는 역할을 잃어도 `assignedStaffIds`를 치우지 않는다, A3-006) |
 | `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명 — 브라우저가 30명씩 나눠 보낸다). 주거코치에게는 메모·대상자 이름·작성 기록을 뺀 축소본(`toCoachViewSchedule`). 관리자 경로도 활성 대상자만 캐시로 넘긴다(`knownClientIds`) |
 | `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명). id는 문서 id 규칙·128자(`isValidEntityId`)가 아니면 400, 인력 디렉터리 밖 id는 빼서 캐시 문서를 만들지 않는다(`knownWorkerIds` — worker-summary도 같다) |
 | `/api/schedules/worker-summary` | 지원인력 1명·1달의 대상자 → 서비스별 실근무·가산·장기요양 금액. **담당·팀 밖 대상자는 이름·id·등급 없이** "다른 팀 대상자 A"로 (admin·staff) |
@@ -205,6 +208,8 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 읽기가 실패하면 모두 끝난 뒤 **단계 순서의 첫 오류**를 던진다 — `Promise.all`로 바꾸지 않는다(SDK 재시도 판단이 도착 순서에 달린다).
 읽기 단계(단계마다의 읽기 집합)·조회 조건·커밋 전 쓰기 수는 `server/routes/schedules.mutationTrace.test.ts` 지문이, 저장 판정·결과는
 `schedules.saveRules.test.ts` 지문이 고정한다(가짜 DB 한 벌 `server/schedules/scheduleRouteFakeDb.ts` — 과금 읽기·왕복도 센다). 단계를 바꾸면 지문이 바뀐다.
+실제 인증 경계·레이트리밋 버킷으로 분기마다 '거부하면 아무것도 쓰지 않는다'는 에뮬레이터 `tests/integration/scheduleSaveBranches.route.test.ts`가, 저장·삭제·사전 판정
+트랜잭션 조회 모양의 복합 색인은 `src/server/schedules/scheduleQueryIndexes.test.ts`가 `firestore.indexes.json`과 정적으로 대조한다(에뮬레이터는 색인을 강제하지 않는다).
 판정·재배분·무효화 계획 뒤 **마지막 읽기**로 write-through가 저장·삭제하는 근무(수정 전 포함)의 대상자-월 캐시(8개 이하일 때만)와 그 게이트를
 읽어, 찍힌 값 = 지금 게이트인 캐시만 커밋 뒤 근무로 고쳐 커밋 뒤 게이트 값으로 찍는다 — 없음·낡음·256 KiB 초과·쓰기 몫 부족은 무효화만
 (마이그레이션도 무효화만). 그래서 그 대상자-월 캐시가 있으면 같은 대상자-월의 동시 저장은 날짜가 달라도 캐시·게이트에서 부딪혀 한쪽이 다시 돈다(다 쓰면 409 `schedule-busy`).
@@ -280,7 +285,7 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
   좁힐 수 없다 — 목록은 쿼리 조건으로 판정돼 겸직 관리자 문서가 그대로 나왔다(B5-003).
 - ⚠️ **지운(비활성) 대상자는 admin만 읽는다** — `clients` 읽기와 `assignedToClient`·`clientTeamVisible`이 대상자 `isActive == true`를
   본다(근무·할 일·패턴·신호도 함께 닫힌다, get() 수는 그대로). staff·worker의 clients 목록 조회는 `isActive == true`를 함께 건다.
-  대상자 문서를 직접 읽는 서버 경로(by-clients·worker-summary·현황 이월 범위)도 `isActive`를 본다(B5-012).
+  대상자 문서를 직접 읽는 서버 경로(by-clients·worker-summary·현황 이월 범위·`/api/schedules/mine`의 담당 조회)도 `isActive`를 본다(B5-012).
 - ⚠️ **worker는 `clients`를 읽지 못한다**(get·list 모두 — 업무 결정 2026-11-10, B5-011). 담당 대상자는 `/api/clients/mine` 요약만 받는다
   (`subscribeScopedClients`가 `readsAsWorkerOnly`이면 `subscribeAssignedClients`로 보낸다). schedules·todos의 담당 판정은 rules 안의
   `get()`이라 그대로 동작한다. 겸직(staff·admin+worker)은 합집합이라 기존 접근을 유지한다.
@@ -524,7 +529,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 `docs/modularization-plan-2026-08-09.md`의 부록 C(후속 과제)와 아래:
 
-1. 주 52시간 서버측 하드 가드(현재 클라이언트 미리보기 가드만).
+1. 지원인력 근무(`/api/schedules`)의 주 52시간 서버측 하드 가드(현재 클라이언트 미리보기 가드만 — 주거코치 근무는 서버가 409 `coach-weekly-hour-limit-exceeded`로 막는다).
    **월 배정(활동지원 시간·장기요양 금액·돌봄코치 월 59h) 하드 가드도 서버에 없다** —
    패턴 적용·일괄 작업은 `patternBudgetPlan`/`bulkSchedulePlan`으로 사전 검사하지만
    모달 단건 저장·드래그·CSV로는 배정을 넘길 수 있다.
@@ -538,7 +543,9 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.
    대상자 수가 더 늘면 재검토한다.
 
-6. **종합 분석 수정 로드맵 3순위** — `docs/종합분석-2026-10-28/C2-설계도.md` §4. 1순위(2026-11-03)·2순위(2026-11-16)와 3순위 3-1~3-4
-   (2026-11-19)는 끝났고 3-5 라우트 테스트·3-6 보안 3순위·3-7 레거시·문서가 남았다. 운영자가 해야 할 확인(공유 PC 배포 env, 가입 버킷 TTL,
-   인덱스·rules 배포 순서, 이미 잘못 저장된 데이터 점검, 3-4 배포 뒤 읽기 실측·`schedule-busy` 관찰·실제 브라우저 첫 로드)과 결정 대기(락 입도, roles custom claims)는
-   `00-계획-및-진행현황.md` §10·§11·§12에 있다(번들 예산 레이아웃 청크는 2026-11-24 결정·반영).
+6. **종합 분석 수정 로드맵 3순위** — `docs/종합분석-2026-10-28/C2-설계도.md` §4. 1순위(2026-11-03)·2순위(2026-11-16)와 3순위 3-1~3-5
+   (2026-11-25)는 끝났고 3-6 보안 3순위·3-7 레거시·문서가 남았다. 운영자가 해야 할 확인(공유 PC 배포 env, 가입 버킷 TTL,
+   인덱스·rules 배포 순서, 이미 잘못 저장된 데이터 점검, 3-4 배포 뒤 읽기 실측·`schedule-busy` 관찰·실제 브라우저 첫 로드)과 결정 대기
+   (사회복지사가 지운(비활성) 담당 대상자의 데이터를 고치는 경로 — `POST /api/clients` 설정·근무 옮기기·지우기·할 일 옮기기·지우기·완료가 지금 200)는
+   `00-계획-및-진행현황.md` §10·§11·§12에 있다. 사용자 결정 2026-11-24: 날짜 락은 센터 전체 단위 그대로(배포 뒤 `schedule-busy`가 잦으면 다시 본다),
+   역할을 로그인 토큰(custom claims)에 넣지 않는다.
