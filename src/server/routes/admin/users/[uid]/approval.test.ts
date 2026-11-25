@@ -1,7 +1,8 @@
 // src/server/routes/admin/users/[uid]/approval.test.ts
 // 가입 신청 승인·거절(A3-008 · A3-005) — 관리자 전용(역할 행렬은 `accountRoutes.access.test.ts`), 승인 대기 계정만.
-// 승인은 Auth를 풀고 문서를 활성·승인으로(역할 조정은 `normalizeRoles` — 빈 결과는 400), 인력 디렉터리에 넣는다. 거절은 문서·Auth를
-// 지워 아이디를 다시 쓰게 하고, Auth 삭제가 실패하면 지운 문서·디렉터리를 되돌린다(두 저장소가 어긋나지 않게).
+// 승인은 Auth를 풀고 문서를 활성·승인으로(역할 조정은 `normalizeRoles` — 빈 결과는 400), 인력 디렉터리에 넣고, 문서 커밋이 실패하면 푼
+// Auth를 다시 막는다. 거절은 문서·Auth를 지워 아이디를 다시 쓰게 하고, Auth 삭제가 실패하면 지운 문서·디렉터리를 되돌린다(두 저장소가
+// 어긋나지 않게 — 되돌리기마저 실패하면 `account-consistency-repair-required`).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -77,6 +78,25 @@ describe("POST /api/admin/users/[uid]/approval", () => {
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 500, body: { error: "account-mutation-failed" } });
     expect(fakeFirebase.docs.get("users/p1")).toEqual(PENDING);
     expect([...fakeFirebase.docs.keys()].filter((path) => path.startsWith("auditLogs/"))).toEqual([]);
+  });
+
+  it("승인 중 문서 커밋이 실패하면 먼저 푼 Auth를 다시 막는다 — 500 account-mutation-failed, 문서·디렉터리는 승인 대기 그대로", async () => {
+    fakeFirebase.commitFailures.push({ match: (writes) => writes.some((write) => write.path === "users/p1"), error: new Error("13 INTERNAL") });
+    const response = await post("p1", { action: "approve" });
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 500, body: { error: "account-mutation-failed" } });
+    expect(fakeFirebase.authUsers.get("p1")?.disabled).toBe(true);
+    expect(fakeFirebase.authCalls).toEqual(["getUser p1", 'updateUser p1 {"disabled":false}', 'updateUser p1 {"disabled":true}']);
+    expect(fakeFirebase.docs.get("users/p1")).toEqual(PENDING);
+    expect(directoryEntries()).not.toHaveProperty("p1");
+    expect(fakeFirebase.writes).toEqual([]);
+  });
+
+  it("승인을 되돌리는 Auth 호출마저 실패하면 운영자가 고쳐야 한다는 코드(account-consistency-repair-required)로 알린다", async () => {
+    fakeFirebase.commitFailures.push({ match: (writes) => writes.some((write) => write.path === "users/p1"), error: new Error("13 INTERNAL") });
+    // 승인(disabled: false)은 통과하고, 되돌리는 호출(disabled: true)만 실패한다.
+    fakeFirebase.authFailures.push({ method: "updateUser", match: (_uid, detail) => (detail as { disabled?: boolean }).disabled === true, error: new Error("auth down") });
+    const response = await post("p1", { action: "approve" });
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 500, body: { error: "account-consistency-repair-required" } });
   });
 
   it("승인 대기가 아닌 계정은 409 signup-not-pending — 이미 쓰는 계정을 지우거나 바꾸지 않는다", async () => {

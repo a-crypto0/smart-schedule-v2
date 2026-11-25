@@ -1,7 +1,9 @@
 // src/server/routes/admin/accounts.test.ts
 // 관리자 계정 추가 — 이미 있는 아이디는 409 `login-id-taken`(가입과 같은 계약). 오류 원문을 응답에서
 // 지운 뒤(B5-017) 이 경우가 설명 없는 500 "Internal server error"가 되던 것을 막는다.
-// 계정 불일치 점검(GET)은 Auth 전체(페이지를 끝까지)와 users 전체를 견줘 uid·종류만 돌려준다(A3-008). 역할 행렬은 `accountRoutes.access.test.ts`.
+// Auth 계정을 만든 뒤 문서 커밋이 실패하면 그 Auth 계정을 지운다(아이디를 막는 고아 계정 방지 — 되돌리기마저 실패하면
+// `account-consistency-repair-required`). 계정 불일치 점검(GET)은 Auth 전체(페이지를 끝까지)와 users 전체를 견줘 uid·종류만
+// 돌려준다(A3-008). 역할 행렬은 `accountRoutes.access.test.ts`.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -80,6 +82,24 @@ describe("POST /api/admin/accounts", () => {
     const response = await POST(request(VALID));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ success: true, uid: "new-uid" });
+  });
+
+  it("문서 커밋이 실패하면 만든 Auth 계정을 지운다 — 500 account-mutation-failed(아이디를 막는 고아 계정이 남지 않게)", async () => {
+    mocks.createUser.mockResolvedValue({ uid: "new-uid" });
+    mocks.batchCommit.mockRejectedValue(new Error("13 INTERNAL"));
+    mocks.deleteUser.mockResolvedValue(undefined);
+    const response = await POST(request(VALID));
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 500, body: { error: "account-mutation-failed" } });
+    expect(mocks.deleteUser.mock.calls).toEqual([["new-uid"]]);
+  });
+
+  it("Auth 계정 삭제마저 실패하면 운영자가 고쳐야 한다는 코드(account-consistency-repair-required)로 알린다", async () => {
+    mocks.createUser.mockResolvedValue({ uid: "new-uid" });
+    mocks.batchCommit.mockRejectedValue(new Error("13 INTERNAL"));
+    mocks.deleteUser.mockRejectedValue(new Error("auth down"));
+    const response = await POST(request(VALID));
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 500, body: { error: "account-consistency-repair-required" } });
+    expect(mocks.deleteUser.mock.calls).toEqual([["new-uid"]]);
   });
 });
 

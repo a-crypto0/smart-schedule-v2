@@ -198,7 +198,10 @@ describe.each(ROUTES)("$name", (route) => {
 
   if (route.checksRevoked) {
     it("Auth에서 사용 중지된 계정은 폐기 확인이 알아채 403 active-user-required — 아무것도 건드리지 않는다", async () => {
+      // 사용자 문서는 활성·허용 역할이고 Auth만 사용 중지 — 문서가 없으면 폐기 확인 없이도 문서 검사가 같은 403을 내 시험이 되지 않는다.
       actorUid = "disabled";
+      seedFakeUser("disabled", ACTORS[route.allowed[0]]);
+      fakeFirebase.authUsers.set("disabled", { uid: "disabled", email: "disabled@center.local", disabled: true });
       const response = await route.call("Bearer disabled");
       expect({ status: response.status, body: await response.json() }).toEqual({ status: 403, body: { error: "active-user-required" } });
       expect(routeTouches()).toEqual([]);
