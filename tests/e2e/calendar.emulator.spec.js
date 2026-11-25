@@ -427,6 +427,53 @@ test("사용 설명서에서 따라 하기를 시작하면 단계 창이 근무�
   await expectNoAppError(page);
 });
 
+// ── 보안 헤더(B5-018) ─────────────────────────────────────────────────────────
+// CSP는 보고 전용이라 막지 않는다 — 대신 실제 로그인·근무표·관리·설명서 흐름에서 위반이 0인지 본다.
+// 위반이 생기면 앱이 정책에 없는 것을 불러온다는 뜻이다: security-headers.js 목록을 고친다(나중에 강제할 때 깨지지 않게).
+
+/** 이 문서에서 일어난 CSP 위반(보고 전용 포함). 화면을 옮기면 새로 센다. */
+async function cspViolations(page) {
+  return page.evaluate(() => window.__cspViolations ?? []);
+}
+
+test("보안 헤더가 붙고, 보고 전용 CSP는 로그인·근무표·관리·설명서에서 위반을 내지 않는다", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      window.__cspViolations.push(`${event.disposition} ${event.effectiveDirective} ${event.blockedURI}`);
+    });
+  });
+
+  const loginResponse = await page.goto("/login", { waitUntil: "load" });
+  const headers = loginResponse.headers();
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["content-security-policy-report-only"]).toContain("frame-ancestors 'none'");
+  expect(headers["content-security-policy"]).toBeUndefined();
+  expect(await cspViolations(page)).toEqual([]);
+
+  // 로그인(Auth 에뮬레이터) → 홈(Firestore 구독)
+  await login(page);
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+  expect(await cspViolations(page)).toEqual([]);
+
+  // 근무표 — Firestore 요청이 나간 뒤에 센다(연결 주소 검사는 요청 전에 일어난다).
+  const firestoreRequest = page.waitForRequest((request) => request.url().includes(":8085/"), { timeout: 15_000 });
+  await page.goto("/calendar", { waitUntil: "load" });
+  await firestoreRequest;
+  await expect(page.getByRole("button", { name: "표", exact: true })).toBeVisible();
+  expect(await cspViolations(page)).toEqual([]);
+
+  await page.goto("/settings/clients", { waitUntil: "load" });
+  await expect(page.getByText("대상자 관리")).toBeVisible();
+  expect(await cspViolations(page)).toEqual([]);
+
+  await page.goto("/help", { waitUntil: "load" });
+  await expect(page.getByRole("heading", { name: "사용 설명서" })).toBeVisible();
+  expect(await cspViolations(page)).toEqual([]);
+  await expectNoAppError(page);
+});
+
 // ── 막다른 화면(2-4): 역할 조합마다 쓸 수 있는 화면이나 분명한 안내에 닿는다 ─────────────
 // 계정은 scripts/seed-e2e.js가 만든다 — coach(주거코치 전용), coachworker(주거코치+지원인력),
 // relogin(사용자 문서 없음).
