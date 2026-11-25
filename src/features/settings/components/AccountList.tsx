@@ -133,7 +133,7 @@ export function AccountList() {
 
       {/* 가입 승인 대기 (회원가입 신청) */}
       <PendingSignupList
-        accounts={pendingAccounts}
+        accounts={accounts}
         resolvingUid={resolvingUid}
         rolesFor={rolesForPending}
         onToggleRole={togglePendingRole}

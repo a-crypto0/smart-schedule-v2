@@ -16,7 +16,7 @@
 //     실제로 들어오는 시점은 승인(approval)이다.
 //   - setup — 부트스트랩 관리자(roles=["admin"])라 worker/coach 디렉터리와 무관하다.
 //   - account/password · admin/reset-password — mustChangePassword만 바꾼다(투영에 없는 필드).
-import { FieldValue, type Firestore, type WriteBatch } from "@/server/firebase/firestore";
+import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 import { directoryEntryMergePayload } from "@/server/directory/entryMerge";
 import {
   DIRECTORIES_COLLECTION,
@@ -40,7 +40,7 @@ import {
  * 비운 선택 필드(메모·소속)를 명시적으로 지우지 않으면 요약에 옛 값이 남는다.
  */
 export function queueWorkerDirectoryUpdate(
-  batch: WriteBatch,
+  batch: MergeSetWriter,
   db: Firestore,
   uid: string,
   user: Parameters<typeof workerDirectoryEntryOf>[0],

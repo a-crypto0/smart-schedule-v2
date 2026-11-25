@@ -11,7 +11,12 @@ import { subscribeClients } from "@/services/client.service";
 import { subscribeAllUsers } from "@/services/user.service";
 import { createAccount, resetAccountPassword, resolveSignupRequest, toggleUserActive, updateAccount } from "@/services/account.service";
 import type { AppUser, Client, UserRole } from "@/types";
-import { UPDATE_ERROR_LABELS, accountCreateErrorMessage } from "@/features/settings/components/account/accountParts";
+import {
+  UPDATE_ERROR_LABELS,
+  accountCreateErrorMessage,
+  accountErrorMessage,
+  isPendingSignup,
+} from "@/features/settings/components/account/accountParts";
 import type { AddAccountFormValues } from "./AddAccountForm";
 import type { ResetPasswordState } from "./ResetPasswordDialog";
 import { downloadTextFile } from "@/utils/downloadTextFile";
@@ -117,8 +122,8 @@ export function useAccountManagement() {
     try {
       await toggleUserActive(uid, !currentActive);
       toast.success(!currentActive ? "활성화됐습니다." : "비활성화됐습니다.");
-    } catch {
-      toast.error("변경 중 오류가 발생했습니다.");
+    } catch (error) {
+      toast.error(accountErrorMessage(error, "변경 중 오류가 발생했습니다."));
     }
   };
   const handleSaveRoles = async (account: AppUser, roles: UserRole[]): Promise<boolean> => {
@@ -154,7 +159,7 @@ export function useAccountManagement() {
       await resolveSignupRequest(account.uid, action, action === "approve" ? roles : undefined);
       toast.success(action === "approve" ? `${account.name}님의 가입을 승인했습니다.` : "가입 신청을 거절했습니다.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "처리 중 오류가 발생했습니다.");
+      toast.error(accountErrorMessage(error, error instanceof Error ? error.message : "처리 중 오류가 발생했습니다."));
     } finally {
       setResolvingUid(null);
     }
@@ -194,7 +199,7 @@ export function useAccountManagement() {
     if (matchesNameQuery(account.name ?? "", normalizedQuery)) return true;
     return (account.loginId ?? "").toLowerCase().includes(normalizedQuery.toLowerCase());
   };
-  const isPending = (account: AppUser) => account.approvalStatus === "pending";
+  const isPending = isPendingSignup;
   const pendingAccounts = accounts.filter(isPending);
   const totalActiveAll = accounts.filter((account) => account.isActive && !isPending(account)).length;
   const activeAccounts = accounts.filter((account) => account.isActive && !isPending(account) && matchesFilter(account));

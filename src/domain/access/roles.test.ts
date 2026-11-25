@@ -7,6 +7,7 @@ import {
   getUserRoles,
   hasAnyRole,
   hasRole,
+  isActiveAdmin,
   isCenterViewer,
   isWorkerOnlyUser,
   normalizeRoles,
@@ -147,5 +148,19 @@ describe("primaryRole / normalizeRoles", () => {
     expect(normalizeRoles(["bogus", "admin"])).toEqual(["admin"]);
     expect(normalizeRoles([])).toEqual([]);
     expect(normalizeRoles(undefined)).toEqual([]);
+  });
+});
+
+describe("isActiveAdmin — 마지막 활성 관리자 보호가 세는 계정(B5-015)", () => {
+  it.each([
+    ["활성 관리자", { roles: ["admin"], isActive: true }, true],
+    ["관리자가 뒤에 있는 겸직", { role: "staff", roles: ["staff", "admin"], isActive: true }, true],
+    ["옛 문서(role만)", { role: "admin", isActive: true }, true],
+    ["사용 중지된 관리자", { roles: ["admin"], isActive: false }, false],
+    ["활성 표시가 없는 문서", { roles: ["admin"] }, false],
+    ["관리자 아님", { roles: ["staff"], isActive: true }, false],
+    ["없음", undefined, false],
+  ] as const)("%s → %s", (_label, user, expected) => {
+    expect(isActiveAdmin(user as Parameters<typeof isActiveAdmin>[0])).toBe(expected);
   });
 });

@@ -55,6 +55,10 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("invalid-json")).toBe(400);
     expect(apiErrorStatus("request-too-large")).toBe(413);
     expect(apiErrorStatus("cannot-remove-own-admin")).toBe(400);
+    // 관리자 안전장치(B5-015) — 본인 사용 중지는 요청이 틀렸고(400), 마지막 활성 관리자는 지금 상태와 부딪힌다(409). 경로 uid 형식은 400.
+    expect(apiErrorStatus("cannot-deactivate-self")).toBe(400);
+    expect(apiErrorStatus("cannot-remove-last-admin")).toBe(409);
+    expect(apiErrorStatus("invalid-uid")).toBe(400);
   });
 
   it("defaults to 500 for unknown messages", () => {

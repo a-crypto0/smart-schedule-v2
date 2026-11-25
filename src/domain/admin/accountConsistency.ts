@@ -57,3 +57,23 @@ export async function compensateAccountMutation(
   console.error("Account mutation failed and was compensated", originalError);
   throw new Error("account-mutation-failed");
 }
+
+/**
+ * 먼저 바꾼 저장소(Auth)를 되돌린다 — 뒤의 Firestore 트랜잭션이 실패했을 때. `refusals`에 든 코드(트랜잭션 안의 판정이 막은 것 —
+ * 예: 마지막 활성 관리자 `cannot-remove-last-admin`)는 되돌린 뒤 **그 코드 그대로** 알린다. 그 밖의 실패는
+ * `compensateAccountMutation`처럼 `account-mutation-failed`다. 되돌리기마저 실패하면 어느 쪽이든 `account-consistency-repair-required`.
+ */
+export async function revertAccountMutation(
+  error: unknown,
+  compensate: () => Promise<unknown>,
+  refusals: readonly string[],
+): Promise<never> {
+  if (!(error instanceof Error) || !refusals.includes(error.message)) return compensateAccountMutation(error, compensate);
+  try {
+    await compensate();
+  } catch (compensationError) {
+    console.error("Account mutation compensation failed", { originalError: error, compensationError });
+    throw new Error("account-consistency-repair-required");
+  }
+  throw error;
+}

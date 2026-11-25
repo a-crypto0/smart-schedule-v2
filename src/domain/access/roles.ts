@@ -41,6 +41,15 @@ export function primaryRole(user: RoleBearer): UserRole | undefined {
   return ALL_ROLES.find((role) => owned.includes(role));
 }
 
+/**
+ * 활성 관리자인가 — 사용자 문서가 활성(`isActive === true`)이고 관리자 역할이 있다(겸직·옛 `role` 문서 포함).
+ * 승인 대기 계정은 비활성이라 세지 않는다. 마지막 활성 관리자 보호(B5-015 — 계정 사용 중지·관리자 역할 빼기,
+ * `server/access/activeAdmins.ts`)가 이것으로 센다.
+ */
+export function isActiveAdmin(user: (NonNullable<RoleBearer> & { isActive?: boolean }) | null | undefined): boolean {
+  return user?.isActive === true && hasRole(user, "admin");
+}
+
 // ── 역량(capability) 헬퍼 — 합집합 의미 ─────────────────────────────
 /** 근무/할일/패턴 등 운영 데이터를 생성·수정할 수 있는가 (admin 또는 staff) */
 export const canEditScheduling = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "staff"]);

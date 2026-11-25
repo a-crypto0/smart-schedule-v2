@@ -42,6 +42,7 @@ vi.mock("@/services/account.service", () => ({
 vi.mock("./account/EditAccountModal", () => ({ EditAccountModal: mocks.EditAccountModal }));
 
 import { AccountList } from "./AccountList";
+import { formatAuditTimestamp } from "./auditLogView";
 
 const account = (uid: string, name: string, roles: UserRole[], extra: Partial<AppUser> = {}): AppUser => ({
   uid, loginId: `${uid}id`, name, role: roles[0], roles, email: `${uid}@center.local`, isActive: true,
@@ -145,6 +146,18 @@ describe("AccountList 머리줄·목록", () => {
     await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith("활성화됐습니다."));
     expect(mocks.toggleUserActive).toHaveBeenLastCalledWith("w2", true);
   });
+
+  // 서버가 본인·마지막 관리자 사용 중지를 막는다(B5-015) — 영문 코드 대신 이유를 알린다. 모르는 실패는 예전 문구.
+  it.each([
+    ["cannot-deactivate-self", "본인 계정은 사용 중지할 수 없습니다."],
+    ["cannot-remove-last-admin", "남은 관리자가 없게 되어 바꿀 수 없습니다. 다른 관리자 계정을 먼저 켜 주세요."],
+    ["Internal server error", "변경 중 오류가 발생했습니다."],
+  ])("사용 중지가 %s로 막히면 우리말로 알린다", async (code, message) => {
+    mocks.toggleUserActive.mockRejectedValueOnce(new Error(code));
+    render(<AccountList />);
+    fireEvent.click(within(activeSection()).getAllByRole("switch")[0]);
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(message));
+  });
 });
 
 describe("AccountList 계정 추가", () => {
@@ -214,13 +227,29 @@ describe("AccountList 계정 추가", () => {
 });
 
 describe("AccountList 가입 승인 대기", () => {
-  it("이름·아이디·신청일과 승인할 역할(기본은 신청 역할)을 보인다", () => {
+  it("이름·아이디·신청 시각(날짜와 시각)과 승인할 역할(기본은 신청 역할)을 보인다", () => {
     render(<AccountList />);
     const section = pendingSection();
     expect(screen.getByText("가입 승인 대기 (1)")).toBeTruthy();
+    expect(within(section).getByText("신청서에는 이름과 아이디만 있습니다. 본인이 맞는지 확인한 뒤 승인하세요.")).toBeTruthy();
     expect(within(section).getByText("신청자")).toBeTruthy();
-    expect(within(section).getByText(`p1id · 신청 ${new Date(PENDING.createdAt).toLocaleDateString("ko-KR")}`)).toBeTruthy();
+    expect(within(section).getByText(`p1id · 신청 ${formatAuditTimestamp(PENDING.createdAt)}`)).toBeTruthy();
+    // 날짜만이 아니라 시각까지 — 같은 날 두 번 신청했는지도 알아보게(B5-015).
+    expect(formatAuditTimestamp(PENDING.createdAt)).toMatch(/\d{1,2}:\d{2}/);
     expect(within(section).getAllByRole("button", { pressed: true }).map((b) => b.textContent)).toEqual(["지원인력"]);
+    expect(within(section).queryByRole("note")).toBeNull();
+  });
+
+  // 실제 인력 이름으로 신청해 아이디를 먼저 잡는 경우(B5-015) — 같은 이름의 다른 계정을 상태와 함께 보인다(띄어쓰기는 무시).
+  it("같은 이름의 계정이 있으면 그 아이디와 상태를 함께 보인다", () => {
+    mocks.accounts = [
+      ...mocks.accounts,
+      account("p2", "박 지원", ["worker"], { isActive: false, approvalStatus: "pending", createdAt: "2026-11-02T01:30:00.000Z" }),
+    ];
+    render(<AccountList />);
+    const notes = within(pendingSection()).getAllByRole("note");
+    expect(notes).toHaveLength(1);
+    expect(notes[0].textContent).toBe("같은 이름의 계정이 있습니다 — w1id(사용 중). 같은 사람인지 확인하세요.");
   });
 
   it("역할을 바꿔 승인하면 고른 역할로 보내고, 처리 중에는 단추를 잠근다", async () => {

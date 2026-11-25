@@ -6,6 +6,7 @@ import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { normalizeRoles, primaryRole } from "@/domain/access/roles";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 
 // 회원가입 신청(approvalStatus: "pending") 계정의 승인/거절 — admin 전용.
 // 승인: Auth 계정 활성화 + isActive/approvalStatus 갱신. 가입은 항상 worker로
@@ -18,6 +19,8 @@ export async function POST(
   try {
     const actor = await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });
     const { uid } = await params;
+    // 비밀번호 초기화와 같은 검사 — "/"가 든 uid는 Admin SDK 경로 오류로 500이 됐다.
+    if (!isValidFirestoreDocumentId(uid)) throw new Error("invalid-uid");
     const { action, roles: rawRoles } = await readJsonBody(request);
     if (action !== "approve" && action !== "reject") {
       return apiError("invalid-action", 400);

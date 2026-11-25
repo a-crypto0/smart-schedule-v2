@@ -18,7 +18,7 @@ import { invalidateMaintenanceFlagCache } from "@/server/firebase/admin";
 import { POST } from "./approval";
 
 function post(uid: string, body: unknown): Promise<Response> {
-  return POST(new NextRequest(`https://example.test/api/admin/users/${uid}/approval`, {
+  return POST(new NextRequest(`https://example.test/api/admin/users/${encodeURIComponent(uid)}/approval`, {
     method: "POST",
     headers: { Authorization: "Bearer admin", "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -113,5 +113,12 @@ describe("POST /api/admin/users/[uid]/approval", () => {
 
   it.each([["delete"], [undefined]])("동작 %j는 400 invalid-action", async (action) => {
     await expectUnchanged(await post("p1", { action }), 400, "invalid-action");
+  });
+
+  it.each([["a/b"], ["__x__"]])("경로의 uid %j는 400 invalid-uid — 아무것도 읽지 않는다(예전에는 SDK 경로 오류로 500)", async (uid) => {
+    fakeFirebase.log.length = 0;
+    await expectUnchanged(await post(uid, { action: "approve" }), 400, "invalid-uid");
+    expect(fakeFirebase.log.filter((entry) => entry !== "get users/admin" && entry !== "get systemOperations/data-reset")).toEqual([]);
+    expect(fakeFirebase.authCalls).toEqual([]);
   });
 });
