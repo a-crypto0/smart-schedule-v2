@@ -49,6 +49,20 @@ describe("audit log view helpers", () => {
     })).toBe("총 15건 삭제");
   });
 
+  it("운영 스크립트 일괄 수정은 고친 문서 수·필드·변경 전 값 파일 이름을 보인다", () => {
+    expect(formatAuditAction("system.migration.run")).toBe("운영 스크립트 일괄 수정");
+    expect(formatAuditSummary({
+      action: "system.migration.run",
+      actorUid: "system:migration",
+      actorName: "운영 스크립트",
+      actorRole: "system",
+      resource: "system",
+      resourceId: "migrate:recalc-surcharge-break",
+      timestamp: "2026-11-25T07:08:09.000Z",
+      summary: { changedCount: 4, fields: ["bonusHours", "hours"], changeLogFile: "migrate-recalc-surcharge-break-2026-11-25T07-08-09.jsonl" },
+    })).toBe("문서 4건 (bonusHours·hours) / 변경 전 값: migrate-recalc-surcharge-break-2026-11-25T07-08-09.jsonl");
+  });
+
   it("formats unit price and staff attendance audit summaries", () => {
     expect(formatAuditAction("unitPrice.create")).toBe("단가 생성");
     expect(formatAuditSummary({

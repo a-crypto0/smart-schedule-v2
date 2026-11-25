@@ -45,6 +45,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "admin.signup.reject": "가입 거절",
   "admin.data.reset": "데이터 초기화",
   "admin.data.reset.failed": "데이터 초기화 실패",
+  "system.migration.run": "운영 스크립트 일괄 수정",
   "scenario.create": "시나리오 생성",
   "scenario.update": "시나리오 수정",
   "scenario.delete": "시나리오 삭제",
@@ -141,6 +142,10 @@ export function formatAuditSummary(log: AuditLog): string {
     return [s.name, s.loginId, s.role].filter(Boolean).join(" / ");
   }
   if (log.resource === "system") {
+    if (log.action === "system.migration.run") {
+      const s = log.summary;
+      return `문서 ${s.changedCount}건 (${s.fields.join("·")})${s.changeLogFile ? ` / 변경 전 값: ${s.changeLogFile}` : ""}`;
+    }
     if (log.action === "admin.data.reset.failed") {
       return `${log.summary.currentCollection ?? "시작 단계"} / 재개 필요 (${log.summary.operationId})`;
     }

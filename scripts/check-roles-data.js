@@ -12,6 +12,8 @@
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트
 const admin = require("firebase-admin");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트
+const { announceFirebaseTarget } = require("./lib/firebaseTarget.js");
 
 const VALID_ROLES = ["admin", "staff", "coach", "worker"];
 
@@ -53,6 +55,7 @@ function validateUserDoc(id, data) {
 }
 
 async function main() {
+  announceFirebaseTarget();
   admin.initializeApp({
     credential: buildCredential(),
     projectId: process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,

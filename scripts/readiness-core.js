@@ -13,6 +13,19 @@ const SPLIT_ADMIN_ENV = ["FIREBASE_PROJECT_ID", "FIREBASE_CLIENT_EMAIL", "FIREBA
 const REQUIRED_FILES = ["firebase.json", "firestore.rules", "firestore.indexes.json", "next.config.js"];
 const OPTIONAL_FILES = ["vercel.json", ".firebaserc", ".vercelignore", ".github/workflows"];
 
+/** NEXT_PUBLIC_ 이름에 들어가면 안 되는 서버 전용 비밀값 — Gemini 키·서비스 계정·개인 키·비밀. */
+const PUBLIC_SECRET_PATTERN = /GEMINI|SERVICE_ACCOUNT|PRIVATE_KEY|SECRET/i;
+
+function serviceAccountProjectId(raw) {
+  try {
+    const value = JSON.parse(raw) ?? {};
+    const projectId = value.project_id ?? value.projectId;
+    return isSet(projectId) ? projectId.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function isSet(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
@@ -113,21 +126,38 @@ function evaluateReadiness(options = {}) {
     ),
   );
 
-  if (
-    isSet(env.FIREBASE_PROJECT_ID) &&
-    isSet(env.NEXT_PUBLIC_FIREBASE_PROJECT_ID) &&
-    env.FIREBASE_PROJECT_ID !== env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
-  ) {
+  // 서버(Admin SDK)·브라우저·서비스 계정 키가 모두 같은 프로젝트를 가리켜야 한다 — 다른 프로젝트 키도 예전에는
+  // 통과했다(A7-016 · B5-021). 키가 깨졌으면 firebase-admin-env가 따로 실패시킨다.
+  const keyProjectId = isSet(serviceAccountKey) ? serviceAccountProjectId(serviceAccountKey) : undefined;
+  const projectSources = [
+    ["FIREBASE_PROJECT_ID", env.FIREBASE_PROJECT_ID],
+    ["NEXT_PUBLIC_FIREBASE_PROJECT_ID", env.NEXT_PUBLIC_FIREBASE_PROJECT_ID],
+    ["FIREBASE_SERVICE_ACCOUNT_KEY.project_id", keyProjectId],
+  ].filter(([, value]) => isSet(value));
+  if (new Set(projectSources.map(([, value]) => value.trim())).size > 1) {
     checks.push(
       makeCheck(
         "firebase-project-match",
         "fail",
-        "FIREBASE_PROJECT_ID and NEXT_PUBLIC_FIREBASE_PROJECT_ID are both set but differ.",
+        `Firebase project ids differ: ${projectSources.map(([name, value]) => `${name}=${value}`).join(", ")}`,
       ),
     );
   } else {
     checks.push(makeCheck("firebase-project-match", "pass", "Firebase project ids are not conflicting."));
   }
+
+  // 서버 전용 비밀값에 NEXT_PUBLIC_를 붙이면 브라우저 번들에 실린다(A1-032 — GEMINI_API_KEY 등).
+  const leakedPublicSecrets = Object.keys(env)
+    .filter((name) => /^NEXT_PUBLIC_/.test(name) && PUBLIC_SECRET_PATTERN.test(name) && isSet(env[name]));
+  checks.push(
+    makeCheck(
+      "no-public-server-secrets",
+      leakedPublicSecrets.length > 0 ? "fail" : "pass",
+      leakedPublicSecrets.length > 0
+        ? `Server-only secrets must not use the NEXT_PUBLIC_ prefix (bundled into the browser): ${leakedPublicSecrets.join(", ")}`
+        : "No server-only secret uses the NEXT_PUBLIC_ prefix.",
+    ),
+  );
 
   for (const relativePath of REQUIRED_FILES) {
     checks.push(

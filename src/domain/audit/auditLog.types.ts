@@ -37,6 +37,8 @@ export type UserAdminAuditAction =
   | "admin.signup.approve"
   | "admin.signup.reject";
 export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed";
+/** 운영 스크립트(마이그레이션·백필)가 문서를 한꺼번에 고친 실행 1회 — B5-021 · A7-011 */
+export type MigrationAuditAction = "system.migration.run";
 export type ScenarioAuditAction = "scenario.create" | "scenario.update" | "scenario.delete";
 export type AuditAction =
   | ScheduleAuditAction
@@ -53,6 +55,7 @@ export type AuditAction =
   | SettingsAuditAction
   | UserAdminAuditAction
   | SystemAdminAuditAction
+  | MigrationAuditAction
   | ScenarioAuditAction;
 
 export interface AuditActor {
@@ -299,6 +302,22 @@ export interface DataResetFailureAuditLog extends AuditLogBase {
   };
 }
 
+/**
+ * 운영 스크립트 실행 1회의 요약. 문서마다의 변경 전 값은 스크립트를 돌린 PC의 기록 파일(`changeLogFile`,
+ * backups/migrations/ — 만든 사람만 읽음)에 있고, 여기에는 규모와 고친 필드 이름만 싣는다.
+ */
+export interface MigrationAuditLog extends AuditLogBase {
+  action: MigrationAuditAction;
+  resource: "system";
+  /** 스크립트 이름(예: migrate:recalc-surcharge-break) */
+  resourceId: string;
+  summary: {
+    changedCount: number;
+    fields: string[];
+    changeLogFile: string | null;
+  };
+}
+
 export interface ScenarioAuditLog extends AuditLogBase {
   action: ScenarioAuditAction;
   resource: "scheduleScenarios";
@@ -327,4 +346,5 @@ export type AuditLog =
   | UserAdminAuditLog
   | DataResetAuditLog
   | DataResetFailureAuditLog
+  | MigrationAuditLog
   | ScenarioAuditLog;

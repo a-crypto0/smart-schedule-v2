@@ -24,6 +24,7 @@
 const admin = require("firebase-admin");
 const core = require("./schedule-api-load-core.js");
 const { evaluateMeasurementReads, formatMeasurementPlan, measurementConfirmationError } = require("./measurement-guard.js");
+const { announceFirebaseTarget } = require("./lib/firebaseTarget.js");
 
 function buildCredential() {
   const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
@@ -85,6 +86,7 @@ async function main() {
     throw new Error("Usage: node scripts/measure-schedule-api-load.js --year=2026 --month=6 [--sample=20] [--yes]");
   }
 
+  announceFirebaseTarget();
   admin.initializeApp({
     credential: buildCredential(),
     projectId: process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,

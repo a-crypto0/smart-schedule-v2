@@ -10,6 +10,7 @@ import type {
   ClientAuditLog,
   DataResetAuditLog,
   DataResetFailureAuditLog,
+  MigrationAuditLog,
   HolidayAuditAction,
   HolidayAuditLog,
   HouseCoachShiftAuditAction,
@@ -544,5 +545,26 @@ export function buildDataResetFailureAuditLog({
       ...(currentCollection && { currentCollection }),
       error,
     },
+  };
+}
+
+/** 운영 스크립트 실행 요약 — 바뀐 문서가 있을 때만 남긴다(scripts/lib/migrationRunner.ts). */
+export function buildMigrationAuditLog({
+  migration,
+  changedCount,
+  fields,
+  changeLogFile,
+  timestamp,
+}: {
+  migration: string;
+  changedCount: number;
+  fields: string[];
+  changeLogFile: string | null;
+  timestamp: string;
+}): MigrationAuditLog {
+  return {
+    ...auditEnvelope("system.migration.run", { uid: "system:migration", name: "운영 스크립트", role: "system" }, migration, timestamp),
+    resource: "system",
+    summary: { changedCount, fields: [...fields].sort(), changeLogFile },
   };
 }
