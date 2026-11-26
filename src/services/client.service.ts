@@ -11,7 +11,6 @@ import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { canReadAllClients, hasRole, isCoachOnlyUser, readsAsWorkerOnly } from "@/domain/access/roles";
 import { mergeClientSources } from "@/domain/access/permissions";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { DIRECTORIES_COLLECTION } from "@/domain/access/workerDirectory";
 import {
   CLIENT_DIRECTORY_DOC_ID,
@@ -20,6 +19,7 @@ import {
 } from "@/domain/access/clientDirectory";
 import { requestDerivedDocRebuild } from "./directory.service";
 import { subscribeAssignedClients } from "./assigned-clients.service";
+import { chunkForRulesQuery } from "./firestore-chunks";
 import type { Client, AppUser } from "@/types";
 import { apiSend } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -97,11 +97,12 @@ function subscribeScopedClients(
     );
   }
 
-  // ⚠️ `in`은 chunkForInQuery(10개씩)를 거친다. MAX_TEAMS(30)가 Firestore 한도와 정확히
-  // 같아 여유가 0이었고, 저장소에서 이 쿼리만 헬퍼를 건너뛰고 있었다.
+  // ⚠️ `in`은 브라우저 청크 헬퍼(chunkForRulesQuery — 9개씩)를 거친다. MAX_TEAMS(30)가 Firestore 한도와 정확히
+  // 같아 여유가 0이었고, 저장소에서 이 쿼리만 헬퍼를 건너뛰고 있었다. 팀 rules는 값마다 get하지 않지만
+  // 브라우저 `in`은 한 헬퍼로 모은다(구조 테스트).
   const queries = [
     assignedQuery,
-    ...chunkForInQuery(teams).map((chunk) => query(
+    ...chunkForRulesQuery(teams).map((chunk) => query(
       collection(db, COLLECTIONS.CLIENTS),
       where("team", "in", chunk),
       where("isActive", "==", true),

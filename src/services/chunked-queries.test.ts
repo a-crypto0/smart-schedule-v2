@@ -1,5 +1,7 @@
 // src/services/chunked-queries.test.ts
-// `in` 쿼리를 10개씩 나눠 거는 구독·조회의 **리스너 수·쿼리 조건·합치는 순서·오류 경로**를 고정한다.
+// `in` 쿼리를 9개씩 나눠 거는 구독·조회의 **리스너 수·쿼리 조건·합치는 순서·오류 경로**를 고정한다.
+// 9개인 까닭: rules가 `in` 값(대상자)마다 get하고 사용자 문서를 한 번 더 get한다. 쿼리 요청의 접근 호출 상한은 10회라
+// 10명 청크(11회)는 운영에서 거부될 수 있다 — 에뮬레이터는 20회까지 통과시켜 rules 테스트로는 못 잡는다(B5-024).
 //
 // 근무(대상자 축·지원인력 본인 축)·할 일·패턴 구독 4벌과 근무 일회성 조회 3벌이 같은 청크 루프를 각자 썼다
 // (B2 중복 21·23·24). 하나(`subscribeInChunks`·`getDocsInChunks`)로 합칠 때 읽기 수와 rules 조건이 그대로인지
@@ -55,7 +57,7 @@ const STAFF = user("s1", ["staff"]);
 const ADMIN = user("a1", ["admin"]);
 
 const ids25 = Array.from({ length: 25 }, (_, index) => `c${String(index).padStart(2, "0")}`);
-const CHUNKS = [ids25.slice(0, 10), ids25.slice(10, 20), ids25.slice(20)];
+const CHUNKS = [ids25.slice(0, 9), ids25.slice(9, 18), ids25.slice(18)];
 const w = (field: string, op: string, value: unknown): Constraint => ({ kind: "where", field, op, value });
 const o = (field: string): Constraint => ({ kind: "orderBy", field });
 const doc = (id: string, data: Record<string, unknown>): DocLike => ({ id, data: () => data });
@@ -70,7 +72,7 @@ beforeEach(() => {
 describe("근무 원본 구독 — 고른 대상자 축(subscribeSchedulesForClients)", () => {
   const range = [w("date", ">=", "2026-03-01"), w("date", "<=", "2026-03-31"), o("date"), o("startTime")];
 
-  it("10명씩 3개 리스너 — clientId in + 기간 + 정렬", () => {
+  it("9명씩 3개 리스너 — clientId in + 기간 + 정렬", () => {
     subscribeSchedulesForClients("2026-03-01", "2026-03-31", ids25, () => {});
     expect(queriesOf(fs.listeners)).toEqual(CHUNKS.map((chunk) => ({ name: "schedules", constraints: [w("clientId", "in", chunk), ...range] })));
   });
@@ -106,7 +108,7 @@ describe("근무 원본 구독 — 고른 대상자 축(subscribeSchedulesForCli
 describe("홈 근무 구독 — 축 선택(subscribeSchedulesByDateRangeForUser)", () => {
   const range = [w("date", ">=", "2026-03-02"), w("date", "<=", "2026-03-09"), o("date"), o("startTime")];
 
-  it.each([[WORKER], [COACH_WORKER]])("$uid: 본인 workerId 축 + 담당 대상자 10명씩", (who) => {
+  it.each([[WORKER], [COACH_WORKER]])("$uid: 본인 workerId 축 + 담당 대상자 9명씩", (who) => {
     subscribeSchedulesByDateRangeForUser("2026-03-02", "2026-03-09", who, ids25, () => {});
     expect(queriesOf(fs.listeners)).toEqual(CHUNKS.map((chunk) => ({
       name: "schedules",
@@ -139,7 +141,7 @@ describe("홈 근무 구독 — 축 선택(subscribeSchedulesByDateRangeForUser)
 describe("할 일 구독", () => {
   const month = [w("date", ">=", "2026-03-01"), w("date", "<=", "2026-03-31"), o("date")];
 
-  it("사회복지사: 대상자 10명씩 + 센터 공통(clientId == null) 1개", () => {
+  it("사회복지사: 대상자 9명씩 + 센터 공통(clientId == null) 1개", () => {
     subscribeTodosByMonthForUser(2026, 3, STAFF, ids25, () => {});
     expect(queriesOf(fs.listeners)).toEqual([
       ...CHUNKS.map((chunk) => ({ name: "todos", constraints: [w("clientId", "in", chunk), ...month] })),
@@ -185,7 +187,7 @@ describe("할 일 구독", () => {
   });
 });
 
-describe("패턴 구독 — 사회복지사는 담당 대상자 10명씩", () => {
+describe("패턴 구독 — 사회복지사는 담당 대상자 9명씩", () => {
   it("전체·활성 모두 같은 청크, 활성은 isActive == true를 더한다", () => {
     subscribePatterns(() => {}, { role: "staff", assignedClients: ids25 });
     subscribeActivePatterns(() => {}, { role: "staff", assignedClients: ids25 });
@@ -217,7 +219,7 @@ describe("패턴 구독 — 사회복지사는 담당 대상자 10명씩", () =>
 describe("근무 일회성 조회 — 청크 getDocs", () => {
   const range = [w("date", ">=", "2026-03-01"), w("date", "<=", "2026-03-03"), o("date")];
 
-  it("지원인력: workerId 축 + 담당 대상자 10명씩, serverOnly면 서버에서", async () => {
+  it("지원인력: workerId 축 + 담당 대상자 9명씩, serverOnly면 서버에서", async () => {
     await fetchSchedulesByDateRangeForUser("2026-03-01", "2026-03-03", WORKER, ids25, true);
     expect(fs.reads).toEqual(CHUNKS.map((chunk) => ({
       q: { name: "schedules", constraints: [w("workerId", "==", "w1"), w("clientId", "in", chunk), ...range] },
@@ -225,30 +227,30 @@ describe("근무 일회성 조회 — 청크 getDocs", () => {
     })));
   });
 
-  it("사회복지사: 대상자 축만 10명씩(workerId 축 없음)", async () => {
+  it("사회복지사: 대상자 축만 9명씩(workerId 축 없음)", async () => {
     await fetchSchedulesByDateRangeForUser("2026-03-01", "2026-03-03", STAFF, ids25);
     expect(fs.reads).toEqual(CHUNKS.map((chunk) => ({ q: { name: "schedules", constraints: [w("clientId", "in", chunk), ...range] }, server: false })));
   });
 
-  it("관리자 검증 조회: 대상자 1명 축 + 근무자 축 10명씩(공백 근무자 제외)", async () => {
+  it("관리자 검증 조회: 대상자 1명 축 + 근무자 축 9명씩(공백 근무자 제외)", async () => {
     const workers = Array.from({ length: 12 }, (_, index) => `w${index}`);
     await fetchSchedulesForMutationScope({ date: "2026-03-02", clientId: "c1", workerIds: [...workers, "", "w0"] }, ADMIN, null);
     expect(fs.reads.map((read) => read.q)).toEqual([
       { name: "schedules", constraints: [w("clientId", "in", ["c1"]), ...range] },
-      { name: "schedules", constraints: [w("workerId", "in", workers.slice(0, 10)), ...range] },
-      { name: "schedules", constraints: [w("workerId", "in", workers.slice(10)), ...range] },
+      { name: "schedules", constraints: [w("workerId", "in", workers.slice(0, 9)), ...range] },
+      { name: "schedules", constraints: [w("workerId", "in", workers.slice(9)), ...range] },
     ]);
   });
 
-  it("주거코치 근무: 코치 10명씩(중복 제거), 빈 목록이면 조회 없음", async () => {
+  it("주거코치 근무: 코치 9명씩(중복 제거), 빈 목록이면 조회 없음", async () => {
     await fetchHouseCoachShiftsForCoaches([], "2026-03-01", "2026-03-07");
     expect(fs.reads).toEqual([]);
     const coaches = Array.from({ length: 11 }, (_, index) => `h${index}`);
     await fetchHouseCoachShiftsForCoaches([...coaches, "h0"], "2026-03-01", "2026-03-07");
     const shiftRange = [w("date", ">=", "2026-03-01"), w("date", "<=", "2026-03-07")];
     expect(fs.reads.map((read) => read.q)).toEqual([
-      { name: "houseCoachShifts", constraints: [w("coachId", "in", coaches.slice(0, 10)), ...shiftRange] },
-      { name: "houseCoachShifts", constraints: [w("coachId", "in", coaches.slice(10)), ...shiftRange] },
+      { name: "houseCoachShifts", constraints: [w("coachId", "in", coaches.slice(0, 9)), ...shiftRange] },
+      { name: "houseCoachShifts", constraints: [w("coachId", "in", coaches.slice(9)), ...shiftRange] },
     ]);
   });
 });

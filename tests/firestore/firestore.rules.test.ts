@@ -7,6 +7,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { RULES_CHECKED_IN_CHUNK_SIZE } from "@/domain/shared/inQueryChunk";
 
 const PROJECT_ID = "schedule-manager-rules-test";
 
@@ -410,15 +411,16 @@ describe("staff read scope (담당 ∪ 팀)", () => {
     )));
   });
 
-  // 회귀 방지: 문서 접근 호출(get/exists) 상한은 **쿼리당 20회**다. 대상자 1명당 2회를 쓰면
-  // `IN_QUERY_CHUNK_SIZE`(10) 가득 찬 청크에서 21회가 되어 쿼리 전체가 거부됐다 —
-  // 담당 대상자 10명 이상인 사회복지사의 달력·할일·중복검사 조회가 모두 실패하던 실제 버그다.
-  // 대상자당 1회로 줄였으므로 가득 찬 청크가 통과해야 한다.
-  it("allows a full IN-chunk (10 clients) staff query within the rules get() budget", async () => {
+  // 회귀 방지: 대상자 1명당 exists + get 2회를 쓰면 10명 청크가 21회가 되어 쿼리 전체가 거부됐다 —
+  // 담당 대상자 10명 이상인 사회복지사의 달력·할일·중복검사 조회가 모두 실패하던 실제 버그다(2026-08-12).
+  // 대상자당 1회로 줄였으므로 브라우저 청크(`RULES_CHECKED_IN_CHUNK_SIZE`)가 가득 차도 통과해야 한다.
+  // ⚠️ 운영의 쿼리 접근 호출 상한은 10회(Firestore 문서)인데 에뮬레이터는 20회까지 통과시킨다 — 이 테스트는 rules의
+  // 판정만 보증하고, 1 + 청크 ≤ 10은 `src/domain/shared/inQueryChunk.test.ts`가 고정한다(B5-024).
+  it("allows a full browser IN-chunk staff query within the rules get() budget", async () => {
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
-      for (let i = 0; i < 10; i += 1) {
+      for (let i = 0; i < RULES_CHECKED_IN_CHUNK_SIZE; i += 1) {
         // 담당·팀 두 경로를 섞는다 — 둘 다 같은 대상자 문서를 캐시로 공유해야 예산 안에 든다.
         await setDoc(doc(db, "clients", `bulk-${i}`), {
           name: `Bulk${i}`,
@@ -430,7 +432,7 @@ describe("staff read scope (담당 ∪ 팀)", () => {
         await setDoc(doc(db, "todos", `bulk-t-${i}`), todoFor(`bulk-${i}`));
       }
     });
-    const ids = Array.from({ length: 10 }, (_, i) => `bulk-${i}`);
+    const ids = Array.from({ length: RULES_CHECKED_IN_CHUNK_SIZE }, (_, i) => `bulk-${i}`);
     await assertSucceeds(getDocs(query(
       collection(staffDb, "schedules"),
       where("clientId", "in", ids),

@@ -50,12 +50,13 @@ service cloud.firestore {
       return /databases/$(database)/documents/clients/$(clientId);
     }
 
-    // ⚠️ 문서 접근 호출(get/exists)은 **쿼리 한 건당 20회**가 상한이고, 같은 경로에 대한
-    // get은 캐시되지만 exists와 get은 **따로 계산된다**. 대상자 1명당 2회를 쓰면
-    // `1(사용자 문서) + 2×대상자수 ≤ 20` → 대상자 10명짜리 `in` 청크에서 21회가 되어
-    // **쿼리 전체가 permission-denied**로 거부됐다(담당 대상자 10명 이상인 사회복지사의
-    // 달력·할일·패턴·중복검사 조회가 전부 실패). 그래서 exists를 버리고 get 하나로 판정한다 —
-    // 없는 문서의 get은 null이므로 `!= null`로 먼저 걸러야 `.data` 접근 오류가 나지 않는다.
+    // ⚠️ 문서 접근 호출(get/exists) 상한은 Firestore 문서 기준 **단건 읽기·쿼리 요청 10회**다(다건 읽기·트랜잭션·
+    // 일괄 쓰기는 20회). 같은 경로의 get은 한 번만 세지만 exists와 get은 **따로 계산된다**. 예전에 대상자 1명당
+    // exists + get 2회를 써서 10명짜리 `in` 청크가 `1(사용자 문서) + 2×10 = 21`회로 쿼리 전체가 거부됐다(2026-08-12).
+    // 그래서 exists를 버리고 get 하나로 판정한다 — 없는 문서의 get은 null이므로 `!= null`로 먼저 걸러야 `.data`
+    // 접근 오류가 나지 않는다. 지금 쿼리 1건은 `1(사용자) + 대상자 수`회라 브라우저 `in` 청크를 **9**로 둔다
+    // (`RULES_CHECKED_IN_CHUNK_SIZE` — 1 + 9 = 10, B5-024). ⚠️ 에뮬레이터는 쿼리도 20회까지 통과시켜(1 + 19까지)
+    // 10명 청크(11회)가 테스트를 통과해도 운영에서는 거부될 수 있다. 여기에 문서 참조를 더하면 청크를 다시 계산한다.
     function clientDataIfReadable(clientId) {
       return get(clientPath(clientId));
     }
@@ -148,7 +149,7 @@ service cloud.firestore {
     // 무거운 월 근무는 /api/schedules/by-clients의 집계 캐시로 받고 여기서는 신호만 듣는다.
     // 읽기 범위는 schedules와 같게 유지하되 **담당·팀 판정이 되는 역할만** 허용한다 —
     // 주거코치·지원인력에게 열면 대상자 명단을 열거할 수 있게 된다.
-    // ⚠️ get 호출은 `1(사용자) + 1×대상자`다. `in` 청크를 10으로 유지해야 상한 20 안에 든다.
+    // ⚠️ get 호출은 `1(사용자) + 1×대상자`다. 쿼리 상한 10회 안에 들도록 `in` 청크는 9다(B5-024 — 위 `clientDataIfReadable`).
     match /scheduleVersions/{id} {
       allow read: if isAdmin()
         || (isStaff() && (assignedToClient(resource.data.clientId)

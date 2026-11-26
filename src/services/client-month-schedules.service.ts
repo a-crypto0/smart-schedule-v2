@@ -18,7 +18,6 @@ import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
 import { hasAnyRole } from "@/domain/access/roles";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
 import {
   chunkClientRequest,
@@ -30,7 +29,7 @@ import type { AppUser, Schedule } from "@/types";
 import { apiJson, getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { sortSchedules } from "@/domain/schedule/scheduleOrder";
-import { subscribeInChunks } from "./firestore-chunks";
+import { chunkForRulesQuery, subscribeInChunks } from "./firestore-chunks";
 import { forgetCachedClient, readCachedClientMonths, writeCachedClientMonth } from "./client-month-cache";
 
 /** 신호를 못 듣는 경우(주거코치·신호 구독 실패)의 재확인 간격. */
@@ -120,7 +119,7 @@ export function subscribeClientMonthSchedules(
   const monthKey = `${year}-${String(month).padStart(2, "0")}`;
   const { from, to } = getMonthRange(year, month);
   const canSignal = canReadScheduleVersions(user);
-  const signalChunks = canSignal ? chunkForInQuery(clientIds) : [];
+  const signalChunks = canSignal ? chunkForRulesQuery(clientIds) : []; // rules get() 예산 — 9명씩(B5-024)
 
   /** 지금 들고 있는 대상자별 결과와 그 도장 */
   const held = new Map<string, { stamp: string; schedules: Schedule[] }>();

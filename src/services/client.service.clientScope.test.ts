@@ -125,18 +125,18 @@ describe("subscribeClientsForUser — 사회복지사 스코프", () => {
     expect(subscriptionFor("team")).toBeFalsy();
   });
 
-  it("팀이 10개를 넘으면 `in` 한도에 맞춰 쪼갠다", () => {
+  it("팀이 9개를 넘으면 브라우저 `in` 청크(9개씩)로 쪼갠다", () => {
     // MAX_TEAMS(30)가 Firestore `in` 한도(30)와 정확히 같아 여유가 0이었다.
-    // 다른 `in` 사용처는 전부 chunkForInQuery(10개씩)를 거치는데 여기만 빠져 있었다.
+    // 다른 `in` 사용처는 전부 청크 헬퍼를 거치는데 여기만 빠져 있었다. 브라우저 `in`은 한 헬퍼(9개씩, B5-024)로 모은다.
     const teams = Array.from({ length: 23 }, (_, index) => `${index + 1}팀`);
     subscribeClientsForUser(staff(teams), () => {});
 
     const teamSubs = state.subscriptions.filter((sub) =>
       sub.constraints.some((c) => c.field === "team"));
-    expect(teamSubs).toHaveLength(3); // 10 + 10 + 3
+    expect(teamSubs).toHaveLength(3); // 9 + 9 + 5
     for (const sub of teamSubs) {
       const teamConstraint = sub.constraints.find((c) => c.field === "team")!;
-      expect((teamConstraint.value as string[]).length).toBeLessThanOrEqual(10);
+      expect((teamConstraint.value as string[]).length).toBeLessThanOrEqual(9);
     }
   });
 });

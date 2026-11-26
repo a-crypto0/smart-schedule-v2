@@ -12,7 +12,7 @@
 // 서버 저장 쪽(`estimateBulkSaveCost`)은 실제 라우트를 가짜 DB로 잰 계측(`server/schedules/bulkSaveReads.test.ts`)과 대조한다 —
 // 쓰기 ±5% · 삭제 ±15%, 읽기는 공유 인력 몫을 넣지 않아 20~30% 적게 나온다(운영 실측은 계측기 뒤, B4 §8 2-a).
 // 실제 항목이 있으면(일괄 패널) 평균 대신 청크를 그대로 셈한다 — `chunkedSaveCost.ts`의 `simulateChunkedSave`(보낼 순서 고르기·쓰기 상한 안내).
-import { IN_QUERY_CHUNK_SIZE } from "@/domain/shared/inQueryChunk";
+import { IN_QUERY_CHUNK_SIZE, RULES_CHECKED_IN_CHUNK_SIZE } from "@/domain/shared/inQueryChunk";
 import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
 import {
   MAX_SCHEDULE_BATCH_SIZE,
@@ -43,12 +43,13 @@ export function queryReads(matched: number): number {
 }
 
 /**
- * id 축 조회(`in` 청크 10개마다 쿼리 1건)의 읽기. 문서가 청크에 고르게 나뉜다고 보면 청크마다 max(1, 문서)라
- * 합은 max(청크 수, 문서 수)에 가깝다. id가 없으면 쿼리도 없다.
+ * id 축 조회(`in` 청크마다 쿼리 1건)의 읽기. 문서가 청크에 고르게 나뉜다고 보면 청크마다 max(1, 문서)라
+ * 합은 max(청크 수, 문서 수)에 가깝다. id가 없으면 쿼리도 없다. 청크는 서버 트랜잭션이 10개, 브라우저 쿼리가
+ * 9개(`RULES_CHECKED_IN_CHUNK_SIZE` — rules get() 예산, B5-024)다.
  */
-export function axisQueryReads(ids: number, docs: number): number {
+export function axisQueryReads(ids: number, docs: number, chunkSize: number = IN_QUERY_CHUNK_SIZE): number {
   if (ids <= 0) return 0;
-  return Math.max(Math.ceil(ids / IN_QUERY_CHUNK_SIZE), Math.round(docs));
+  return Math.max(Math.ceil(ids / chunkSize), Math.round(docs));
 }
 
 export type BulkOperationKind = "monthCopy" | "patternApply" | "voucherFill";
@@ -102,12 +103,12 @@ export function estimateBulkValidationReads(input: BulkValidationReadInput): Bul
   let validation = 0;
   if (input.kind !== "voucherFill") {
     if (input.scoped) {
-      validation = axisQueryReads(input.visibleClients, input.visibleClients * input.perClientMonth * rangeFactor);
+      validation = axisQueryReads(input.visibleClients, input.visibleClients * input.perClientMonth * rangeFactor, RULES_CHECKED_IN_CHUNK_SIZE);
     } else if (input.visibleClients > 0 && input.clients >= input.visibleClients * WIDE_AXIS_CLIENT_RATIO) {
       validation = queryReads(input.visibleClients * input.perClientMonth * rangeFactor);
     } else {
-      validation = axisQueryReads(input.clients, input.clients * input.perClientMonth * rangeFactor)
-        + axisQueryReads(input.workers, input.workers * perWorkerMonth * rangeFactor);
+      validation = axisQueryReads(input.clients, input.clients * input.perClientMonth * rangeFactor, RULES_CHECKED_IN_CHUNK_SIZE)
+        + axisQueryReads(input.workers, input.workers * perWorkerMonth * rangeFactor, RULES_CHECKED_IN_CHUNK_SIZE);
     }
   }
 

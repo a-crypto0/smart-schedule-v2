@@ -36,6 +36,16 @@ describe("쿼리 과금", () => {
     expect(axisQueryReads(25, 0)).toBe(3);
     expect(axisQueryReads(25, 400)).toBe(400);
   });
+
+  it("브라우저 검증 조회는 rules get() 예산 때문에 9개마다 쿼리 1건이다(B5-024)", () => {
+    expect(axisQueryReads(10, 0, 9)).toBe(2);
+    // 사회복지사 스코프 10명, 근무 0건 — 청크 2개(9 + 1)라 0건 쿼리 2읽기.
+    const empty = estimateBulkValidationReads({ ...base, scoped: true, clients: 1, visibleClients: 10, perClientMonth: 0 });
+    expect(empty.validation).toBe(2);
+    // 관리자 두 축도 같다 — 대상자 10명 2건 + 근무자 10명 2건.
+    const admin = estimateBulkValidationReads({ ...base, clients: 10, workers: 10, perClientMonth: 0 });
+    expect(admin.validation).toBe(4);
+  });
 });
 
 describe("estimateBulkValidationReads", () => {

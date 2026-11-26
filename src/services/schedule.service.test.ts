@@ -89,12 +89,13 @@ describe("subscribeClientMonthSchedules", () => {
     expect(state.fetches).toHaveLength(0);
   });
 
-  it("신호는 대상자 10명씩 나눠 구독한다 (rules의 get() 예산)", () => {
+  // 운영의 쿼리 접근 호출 상한은 10회다(사용자 1 + 대상자 9). 10명 청크는 11회라 에뮬레이터는 통과해도 운영에서 거부될 수 있다(B5-024).
+  it("신호는 대상자 9명씩 나눠 구독한다 (rules의 get() 예산)", () => {
     const clientIds = Array.from({ length: 15 }, (_, i) => `c${i}`);
     subscribeClientMonthSchedules(2026, 8, clientIds, STAFF, () => {});
     const chunks = versionListeners().map((l) =>
       (l.constraints.find((c) => c.field === "clientId")?.value as string[]).length);
-    expect(chunks).toEqual([10, 5]);
+    expect(chunks).toEqual([9, 6]);
     // 신호만 구독하고 근무 원본은 건드리지 않는다.
     expect(scheduleListeners()).toHaveLength(0);
   });
