@@ -146,11 +146,13 @@ function validateInput(value: unknown): {
 
 /**
  * 시나리오는 만든 사람의 개인 작업본이다. 남의 시나리오를 덮어쓰거나 지울 수 없게 막는다.
- * (관리자는 운영상 정리가 필요하므로 예외.) ownerId가 없는 레거시 문서는 편집자를 소유자로 본다.
+ * (관리자는 운영상 정리가 필요하므로 예외.) ownerId가 없는 옛 문서는 누구 것인지 알 수 없어 **관리자만** 고치고 지운다 —
+ * 예전에는 편집자를 소유자로 봐서 어느 사회복지사든 덮어써 소유권을 가져가거나 지울 수 있었다(B5-026). 읽기 rules도
+ * `ownerId == uid`라 사회복지사에게는 원래 보이지 않는 문서다. ownerId를 채우지는 않는다(백필 없음).
  */
-function assertScenarioOwner(ownerId: string, editor: { uid: string; role: string }): void {
+function assertScenarioOwner(ownerId: string | undefined, editor: { uid: string; role: string }): void {
   if (editor.role === "admin") return;
-  if (ownerId !== editor.uid) throw new Error("scenario-forbidden");
+  if (ownerId === undefined || ownerId !== editor.uid) throw new Error("scenario-forbidden");
 }
 
 export async function POST(request: NextRequest) {
@@ -169,7 +171,7 @@ export async function POST(request: NextRequest) {
     let scopeClientIds = input.scopeClientIds;
     let createdBy = editor.uid;
     let createdAt = now;
-    let ownerId = editor.uid;
+    let ownerId: string | undefined = editor.uid;
     if (isUpdate) {
       const existing = await ref.get();
       if (!existing.exists) throw new Error("scenario-not-found");
@@ -179,7 +181,8 @@ export async function POST(request: NextRequest) {
       };
       createdBy = data.createdBy ?? editor.uid;
       createdAt = data.createdAt ?? now;
-      ownerId = data.ownerId ?? editor.uid;
+      // 옛 문서(ownerId 없음)는 관리자만 여기를 지나고, 고쳐도 소유자 표시를 새로 붙이지 않는다.
+      ownerId = data.ownerId;
       assertScenarioOwner(ownerId, editor);
       // 시나리오는 만든 달 소속이다. 갱신으로 달을 바꾸면 이전 달 스냅샷이 다른 달에 놓여, 그 달에서
       // 반영할 때 실제 근무 전부가 삭제 후보가 된다(달 전환 직후 대기 저장이 새 달로 쓰이던 사고).
@@ -202,7 +205,7 @@ export async function POST(request: NextRequest) {
       snapshot: input.snapshot,
       ...(baseline && { baseline }),
       ...(scopeClientIds && { scopeClientIds }),
-      ownerId,
+      ...(ownerId !== undefined && { ownerId }),
       createdBy,
       updatedBy: editor.uid,
       createdAt,
@@ -236,7 +239,7 @@ export async function DELETE(request: NextRequest) {
     const data = existing.data() as {
       name?: string; year?: number; month?: number; snapshot?: unknown[]; ownerId?: string;
     };
-    assertScenarioOwner(data.ownerId ?? editor.uid, editor);
+    assertScenarioOwner(data.ownerId, editor);
 
     const batch = db.batch();
     batch.delete(ref);

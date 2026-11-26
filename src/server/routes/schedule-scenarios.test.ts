@@ -1,7 +1,7 @@
 // src/server/routes/schedule-scenarios.test.ts
 // 시나리오 저장 경계 — 갱신은 시나리오의 달을 바꿀 수 없다. 다른 달로 옮겨진 스냅샷은 그 달에서
 // 반영할 때 실제 근무 전부를 삭제 후보로 만든다.
-// 소유자(만든 사람 + 관리자만 고치고 지운다, 옛 문서는 편집자를 소유자로)·원본 범위 고정·스냅샷 정규화·삭제도 여기서 본다(A3-008).
+// 소유자(만든 사람 + 관리자만 고치고 지운다, 소유자 표시가 없는 옛 문서는 관리자만 — B5-026)·원본 범위 고정·스냅샷 정규화·삭제도 여기서 본다(A3-008).
 // 어느 역할이 편집자인지는 실제 인증 경계로 `mutationRoutes.access.test.ts`가 본다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -174,13 +174,26 @@ describe("schedule-scenarios route — 소유자: 만든 사람과 관리자만"
     });
   });
 
-  it("소유자 표시가 없는 옛 문서는 편집자를 소유자로 본다", async () => {
+  // B5-026: 예전에는 편집자를 소유자로 봐서 아무 사회복지사나 옛 문서를 덮어쓰고 소유권까지 가져갔다.
+  it("소유자 표시가 없는 옛 문서는 사회복지사가 고칠 수 없다 — 403 scenario-forbidden, 아무것도 쓰지 않는다", async () => {
     mocks.get.mockResolvedValue(stored({ ownerId: undefined, createdBy: undefined }));
     mocks.editor.mockResolvedValue({ uid: "staff2", name: "다른 직원", role: "staff" });
     const response = await POST(request({ id: "scenario-1", name: "8월안", year: 2026, month: 8, snapshot: [] }));
 
+    expect(await json(response)).toEqual({ status: 403, body: { error: "scenario-forbidden" } });
+    expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("소유자 표시가 없는 옛 문서는 관리자가 고친다 — 소유자 표시를 새로 붙이지 않는다(백필 없음)", async () => {
+    mocks.get.mockResolvedValue(stored({ ownerId: undefined, createdBy: undefined }));
+    mocks.editor.mockResolvedValue(ADMIN);
+    const response = await POST(request({ id: "scenario-1", name: "8월안", year: 2026, month: 8, snapshot: [] }));
+
     expect(response.status).toBe(200);
-    expect(scenarioWrites()[0][1]).toMatchObject({ ownerId: "staff2", createdBy: "staff2" });
+    const written = scenarioWrites()[0][1];
+    expect(written).not.toHaveProperty("ownerId");
+    expect(written).toMatchObject({ updatedBy: "admin1" });
   });
 
   it("갱신 요청이 실은 원본 범위(baseline·scopeClientIds)는 버리고 저장된 것을 쓴다 — 편집으로 반영 범위를 넓힐 수 없다", async () => {
@@ -251,9 +264,16 @@ describe("schedule-scenarios route — 삭제", () => {
     expect(mocks.remove).toHaveBeenCalledTimes(1);
   });
 
-  it("소유자 표시가 없는 옛 문서는 편집자가 지운다", async () => {
+  // B5-026: 예전에는 아무 사회복지사나 옛 문서를 지울 수 있었다.
+  it("소유자 표시가 없는 옛 문서는 사회복지사가 지울 수 없고(403) 관리자만 지운다", async () => {
     mocks.get.mockResolvedValue(stored({ ownerId: undefined }));
+    expect(await json(await DELETE(deleteRequest({ id: "scenario-1" })))).toEqual({ status: 403, body: { error: "scenario-forbidden" } });
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+
+    mocks.editor.mockResolvedValue(ADMIN);
     expect((await DELETE(deleteRequest({ id: "scenario-1" }))).status).toBe(200);
+    expect(mocks.remove).toHaveBeenCalledTimes(1);
   });
 
   it("없는 시나리오는 404 scenario-not-found", async () => {
