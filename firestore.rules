@@ -192,8 +192,11 @@ service cloud.firestore {
       allow read: if isActive();
       allow create, update, delete: if false;
     }
+    // 관리자 설정(연차 부여값 등)은 admin만 읽는다. ⚠️ `apiConfig`(공휴일 API 키)는 **관리자도 브라우저로 읽지 않는다**(B5-027) —
+    // 예전에는 관리자 화면이 키 원문을 직접 읽어 입력칸에 채웠다. 키는 서버(`GET /api/holidays`)만 쓰고, 화면은
+    // `GET /api/holidays/api-key`로 저장 여부만 받는다. 아래 houseCoachConfig·teamConfig는 따로 넓게 연다(여러 match는 OR로 합쳐진다).
     match /settings/{id} {
-      allow read: if isAdmin();
+      allow read: if isAdmin() && id != "apiConfig";
       allow create, update, delete: if false;
     }
     // 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터.

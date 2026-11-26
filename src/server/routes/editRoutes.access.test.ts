@@ -26,6 +26,7 @@ import { PATCH as todoDone } from "./todos/[id]/done";
 import { DELETE as patternsDelete, POST as patternsPost } from "./patterns";
 import { PATCH as patternActive } from "./patterns/[id]/active";
 import { DELETE as holidaysDelete, GET as holidaysGet, POST as holidaysPost, PUT as holidaysPut } from "./holidays";
+import { GET as holidayApiKeyGet } from "./holidays/api-key";
 import { PUT as houseCoachConfigPut } from "./house-coach-config";
 import { POST as monthlyRatesPost } from "./monthly-rates";
 import { DELETE as unitPricesDelete, POST as unitPricesPost } from "./unit-prices";
@@ -94,6 +95,8 @@ const ROUTES: RouteCase[] = [
   // 관리 화면 — admin만(겸직 포함). 사회복지사·주거코치·지원인력은 조회만(rules).
   { name: "GET /api/holidays", call: send(holidaysGet, "GET", "/api/holidays?year=2026&month=10"), allowed: ADMINS, deniedWith: "admin-required" },
   { name: "PUT /api/holidays", call: send(holidaysPut, "PUT", "/api/holidays", { holidayApiKey: "new-key" }), allowed: ADMINS, deniedWith: "admin-required" },
+  // 키는 저장 여부만 — 원문은 어느 역할에도 돌려주지 않는다(B5-027, api-key.test.ts).
+  { name: "GET /api/holidays/api-key", call: send(holidayApiKeyGet, "GET", "/api/holidays/api-key"), allowed: ADMINS, deniedWith: "admin-required" },
   { name: "POST /api/holidays", call: send(holidaysPost, "POST", "/api/holidays", { items: [{ date: "2026-10-02", name: "임시공휴일" }] }),
     allowed: ADMINS, deniedWith: "admin-required" },
   { name: "DELETE /api/holidays", call: send(holidaysDelete, "DELETE", "/api/holidays", { ids: ["2026-10-03"] }), allowed: ADMINS, deniedWith: "admin-required" },

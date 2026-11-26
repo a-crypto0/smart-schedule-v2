@@ -38,7 +38,7 @@ import { searchClients } from "./client-search.service";
 import { fetchPayrollSummary, fetchSelfPaySummary } from "./report.service";
 import { requestSignup } from "./signup.service";
 import { deleteTodo, deleteTodosBatch, saveTodo, saveTodosBatch, toggleTodoDone } from "./todo.service";
-import { addHoliday, deleteHoliday, saveApiKey } from "./holiday.service";
+import { addHoliday, deleteHoliday, isHolidayApiKeyConfigured, saveApiKey } from "./holiday.service";
 import { deletePattern, savePattern, togglePatternActive } from "./pattern.service";
 import { fetchAiConfigured, parseAvailabilityText } from "./ai-parse.service";
 import { fetchRosterAiConfigured } from "./ai-roster.service";
@@ -218,6 +218,14 @@ const cases: Case[] = [
     run: () => toggleTodoDone("t-1", true),
     requests: [{ url: "/api/todos/t-1/done", method: "PATCH", headers: JSON_AUTH, json: { isDone: true } }],
     failure: { kind: "code", fallback: "Failed to update todo" },
+  },
+  // B5-027: 키 원문 대신 "저장됨" 여부만 받는다 — 브라우저는 settings/apiConfig를 읽지 않는다.
+  { name: "isHolidayApiKeyConfigured",
+    run: () => isHolidayApiKeyConfigured(),
+    requests: [{ url: "/api/holidays/api-key", headers: AUTH }],
+    okReply: { configured: true },
+    result: true,
+    failure: { kind: "code", fallback: "Failed to read holiday API key status" },
   },
   { name: "saveApiKey",
     run: () => saveApiKey("key"),

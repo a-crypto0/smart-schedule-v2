@@ -755,11 +755,36 @@ describe("direct write schema validation", () => {
     await assertSucceeds(getDoc(doc(staffDb, "settings", "houseCoachConfig")));
     await assertSucceeds(getDoc(doc(coachDb, "settings", "houseCoachConfig")));
     await assertFails(getDoc(doc(workerDb, "settings", "houseCoachConfig")));
-    // API 키 등 다른 settings 문서는 여전히 admin 전용 읽기
+    // 다른 settings 문서는 여전히 admin 전용 읽기
+    await assertFails(getDoc(doc(staffDb, "settings", "staffLeaveEntitlements")));
     await assertFails(getDoc(doc(staffDb, "settings", "apiConfig")));
     // 쓰기는 역할과 무관하게 서버 경계(/api/house-coach-config)만 가능
     await assertFails(setDoc(doc(staffDb, "settings", "houseCoachConfig"), { presets: [], coachParams: {} }));
     await assertFails(setDoc(doc(coachDb, "settings", "houseCoachConfig"), { presets: [], coachParams: {} }));
+  });
+});
+
+// B5-027: 공휴일 API 키는 서버만 쓴다. 예전에는 관리자 화면이 settings/apiConfig를 직접 읽어 키 원문을 입력칸에 채웠다 —
+// 지금은 저장 여부만 `GET /api/holidays/api-key`로 받는다. 관리자(겸직·레거시 폴백 포함)도 브라우저로는 읽지 못한다.
+describe("holiday API key document", () => {
+  it("denies every browser read of settings/apiConfig — admin included", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "settings", "apiConfig"), { holidayApiKey: "secret" });
+      await setDoc(doc(db, "settings", "staffLeaveEntitlements"), { byStaff: {} });
+      await setDoc(doc(db, "users", "legacy-admin"), { uid: "legacy-admin", role: "admin", isActive: true, name: "Legacy Admin" });
+      await setDoc(doc(db, "users", "worker-admin"), {
+        uid: "worker-admin", role: "worker", roles: ["worker", "admin"], isActive: true, name: "Worker Admin",
+      });
+    });
+    for (const uid of ["admin-1", "legacy-admin", "worker-admin", "staff-1", "coach-1", "worker-1"]) {
+      const db = getTestEnv().authenticatedContext(uid).firestore();
+      await assertFails(getDoc(doc(db, "settings", "apiConfig")));
+    }
+    await assertFails(getDoc(doc(getTestEnv().unauthenticatedContext().firestore(), "settings", "apiConfig")));
+    // 다른 관리자 설정은 그대로 관리자가 읽는다 — 키 문서만 닫았다.
+    await assertSucceeds(getDoc(doc(getTestEnv().authenticatedContext("admin-1").firestore(), "settings", "staffLeaveEntitlements")));
+    await assertSucceeds(getDoc(doc(getTestEnv().authenticatedContext("worker-admin").firestore(), "settings", "staffLeaveEntitlements")));
   });
 });
 
@@ -1017,11 +1042,11 @@ describe("A3-021 — inactive users, self role edits and the legacy role fallbac
     });
     const legacyAdminDb = getTestEnv().authenticatedContext("legacy-admin").firestore();
     await assertSucceeds(getDoc(doc(legacyAdminDb, "clients", "other-client")));
-    await assertSucceeds(getDoc(doc(legacyAdminDb, "settings", "apiConfig")));
+    await assertSucceeds(getDoc(doc(legacyAdminDb, "settings", "staffLeaveEntitlements")));
 
     const emptyRolesDb = getTestEnv().authenticatedContext("empty-roles-admin").firestore();
     await assertFails(getDoc(doc(emptyRolesDb, "clients", "other-client")));
-    await assertFails(getDoc(doc(emptyRolesDb, "settings", "apiConfig")));
+    await assertFails(getDoc(doc(emptyRolesDb, "settings", "staffLeaveEntitlements")));
     await assertFails(getDoc(doc(emptyRolesDb, "directories", "workers")));
   });
 

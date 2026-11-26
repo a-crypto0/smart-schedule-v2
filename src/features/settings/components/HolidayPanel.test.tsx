@@ -2,12 +2,13 @@
 // src/features/settings/components/HolidayPanel.test.tsx
 // 공휴일 관리 — 실패를 성공처럼 보이지 않는지(A4-002), 이미 저장된 근무의 가산이 바뀌지 않는다는
 // 사실과 할 일을 알리는지, 삭제를 묻는지, 불러온 해를 목록에 보여 주는지(A6-006).
+// API 키는 "저장됨" 여부만 받고 원문을 화면에 올리지 않는지(B5-027).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Holiday } from "@/types";
 
 const services = vi.hoisted(() => ({
-  getApiKey: vi.fn(async () => "saved-key"),
+  isHolidayApiKeyConfigured: vi.fn(async () => true),
   saveApiKey: vi.fn(),
   subscribeHolidaysByYear: vi.fn(),
   fetchAndSaveHolidays: vi.fn(),
@@ -135,6 +136,47 @@ describe("HolidayPanel", () => {
     await importYear(YEAR);
     expect(toastMock.success).not.toHaveBeenCalled();
     expect(toastMock.error.mock.calls[0][0]).toContain("아무것도 저장하지 않았습니다");
+  });
+
+  // B5-027: 예전에는 관리자 브라우저가 settings/apiConfig를 직접 읽어 키 원문을 입력칸에 채웠다.
+  it("저장된 키는 화면에 오지 않는다 — 입력칸은 비어 있고 '저장된 키가 있습니다'만 보인다", async () => {
+    await renderPanel();
+    const input = screen.getByRole("textbox", { name: "공공데이터포털 API 키" }) as HTMLInputElement;
+    expect(input.value).toBe("");
+    expect(input.placeholder).toBe("새 인증키 입력(바꿀 때만)");
+    expect(screen.getByRole("status").textContent).toContain("저장된 키가 있습니다");
+    expect(services.isHolidayApiKeyConfigured).toHaveBeenCalledTimes(1);
+  });
+
+  it("저장된 키가 없으면 불러오기를 막고 키를 넣으라고 한다", async () => {
+    services.isHolidayApiKeyConfigured.mockResolvedValueOnce(false);
+    render(<HolidayPanel />);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("저장된 키가 없습니다"));
+    expect(fetchButton().disabled).toBe(true);
+  });
+
+  it("키 상태를 확인하지 못해도 불러오기는 막지 않는다 — 키가 없으면 서버가 실패로 알린다", async () => {
+    services.isHolidayApiKeyConfigured.mockRejectedValueOnce(new Error("offline"));
+    render(<HolidayPanel />);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("확인하지 못했습니다"));
+    expect(fetchButton().disabled).toBe(false);
+  });
+
+  it("새 키를 저장하면 앞뒤 공백을 빼고 보내며 입력칸을 비운다. 빈 칸은 저장할 수 없다", async () => {
+    services.isHolidayApiKeyConfigured.mockResolvedValueOnce(false);
+    services.saveApiKey.mockResolvedValue(undefined);
+    render(<HolidayPanel />);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("저장된 키가 없습니다"));
+    const saveButton = screen.getByRole("button", { name: "저장" }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+
+    const input = screen.getByRole("textbox", { name: "공공데이터포털 API 키" }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "  new-key  " } });
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(services.saveApiKey).toHaveBeenCalledWith("new-key"));
+    await waitFor(() => expect(input.value).toBe(""));
+    expect(screen.getByRole("status").textContent).toContain("저장된 키가 있습니다");
+    expect(fetchButton().disabled).toBe(false);
   });
 
   it("값이 같은 재동기화는 바뀐 것이 없다고 알린다", async () => {

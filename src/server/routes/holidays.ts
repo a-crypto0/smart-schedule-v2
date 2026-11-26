@@ -96,7 +96,9 @@ export async function PUT(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const { holidayApiKey } = await readJsonBody(request);
-    if (typeof holidayApiKey !== "string" || holidayApiKey.length > 512) {
+    // 빈 키는 받지 않는다(B5-027). 화면은 저장된 키를 보여 주지 않으므로 입력칸이 늘 비어 시작한다 — rules가 키 문서를
+    // 닫은 뒤의 옛 화면 탭도 입력칸이 빈 채라, 그대로 '저장'을 누르면 저장된 키가 지워졌다.
+    if (typeof holidayApiKey !== "string" || holidayApiKey.trim().length === 0 || holidayApiKey.length > 512) {
       throw new Error("invalid-holiday-api-key");
     }
 

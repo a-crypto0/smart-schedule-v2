@@ -1,6 +1,6 @@
 // src/services/holiday.service.ts
 import {
-  collection, doc, getDoc,
+  collection,
   onSnapshot, Unsubscribe, query, where, documentId,
 } from "firebase/firestore";
 import { db } from "@/lib/firestore";
@@ -13,12 +13,16 @@ import {
   isCompleteHolidayIndex,
 } from "@/domain/shared/holidayIndex";
 import { requestDerivedDocRebuild } from "./directory.service";
-import { apiSend, authedFetch, getRequiredIdToken, sendBatched } from "./api-client";
+import { apiJson, apiSend, authedFetch, getRequiredIdToken, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
-export async function getApiKey(): Promise<string> {
-  const snap = await getDoc(doc(db, COLLECTIONS.SETTINGS, "apiConfig"));
-  return snap.exists() ? (snap.data().holidayApiKey ?? "") : "";
+/**
+ * 공휴일 API 키가 저장돼 있는지만 서버에 묻는다(B5-027). 키 원문은 브라우저로 오지 않는다 — `settings/apiConfig`는
+ * rules가 브라우저 읽기를 막고, 월별 조회(`GET /api/holidays`)가 서버에서 키를 실어 보낸다.
+ */
+export async function isHolidayApiKeyConfigured(): Promise<boolean> {
+  const body = await apiJson<{ configured?: unknown }>("/api/holidays/api-key", { fallback: "Failed to read holiday API key status" });
+  return body.configured === true;
 }
 
 export async function saveApiKey(key: string): Promise<void> {

@@ -253,7 +253,9 @@ describe("holidays PUT — 공휴일 API 키", () => {
     expect(mocks.commit).toHaveBeenCalledTimes(1);
   });
 
-  it.each([[123], [null], ["k".repeat(513)]])("키 %j는 400 invalid-holiday-api-key — 쓰지 않는다", async (holidayApiKey) => {
+  // 빈 키·공백뿐인 키도 막는다(B5-027) — 저장된 키를 보여 주지 않는 화면·rules가 닫힌 뒤의 옛 화면 탭은 입력칸이 비어 있어,
+  // 그대로 '저장'을 누르면 키가 지워졌다.
+  it.each([[123], [null], ["k".repeat(513)], [""], ["   "]])("키 %j는 400 invalid-holiday-api-key — 쓰지 않는다", async (holidayApiKey) => {
     const response = await PUT(request("PUT", { holidayApiKey }));
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-holiday-api-key" } });
     expect(mocks.set).not.toHaveBeenCalled();

@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
+import { HolidayApiKeySection, type HolidayApiKeyStatus } from "@/features/settings/components/HolidayApiKeySection";
 import {
-  getApiKey, saveApiKey, subscribeHolidaysByYear,
+  isHolidayApiKeyConfigured, subscribeHolidaysByYear,
   fetchAndSaveHolidays, addHoliday, deleteHoliday, HolidayImportError,
 } from "@/services/holiday.service";
 import toast from "react-hot-toast";
@@ -29,8 +30,7 @@ function formatDates(dates: string[]): string {
 }
 
 export function HolidayPanel() {
-  const [apiKey, setApiKey] = useState("");
-  const [savedKey, setSavedKey] = useState("");
+  const [keyStatus, setKeyStatus] = useState<HolidayApiKeyStatus>("loading");
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [fetchYear, setFetchYear] = useState(new Date().getFullYear());
   const [viewYear, setViewYear] = useState(new Date().getFullYear());
@@ -38,24 +38,18 @@ export function HolidayPanel() {
   const [newDate, setNewDate] = useState("");
   const [newName, setNewName] = useState("");
 
-  useEffect(() => { getApiKey().then((k) => { setApiKey(k); setSavedKey(k); }); }, []);
+  useEffect(() => {
+    isHolidayApiKeyConfigured()
+      .then((configured) => setKeyStatus(configured ? "saved" : "missing"))
+      .catch(() => setKeyStatus("unknown"));
+  }, []);
 
   // 한 번에 한 연도만 구독한다 — 전체 컬렉션 구독은 운영 연차가 쌓일수록 읽기량이
   // 선형으로 늘어난다(연도 선택으로 과거 연도도 그대로 조회·삭제할 수 있다).
   useEffect(() => subscribeHolidaysByYear(viewYear, setHolidays), [viewYear]);
 
-  const handleSaveKey = async () => {
-    try {
-      await saveApiKey(apiKey);
-      setSavedKey(apiKey);
-      toast.success("API 키가 저장됐습니다.");
-    } catch {
-      toast.error("저장 중 오류가 발생했습니다.");
-    }
-  };
-
   const handleFetch = async () => {
-    if (!savedKey) { toast.error("API 키를 먼저 저장해주세요."); return; }
+    if (keyStatus === "missing") { toast.error("API 키를 먼저 저장해주세요."); return; }
     setLoading(true);
     const year = fetchYear;
     try {
@@ -125,29 +119,7 @@ export function HolidayPanel() {
         description="공휴일은 달력에 표시되고, 앞으로 저장하는 근무의 휴일 가산과 급여·자부담 정산에 쓰입니다. 이미 저장된 근무의 가산은 바뀌지 않으니, 근무를 넣은 뒤 공휴일을 바꿨다면 그 날짜 근무를 근무 창에서 다시 저장하세요."
       />
 
-      {/* API Key Section */}
-      <div className="bg-muted/50 rounded-xl p-4 space-y-3 border border-border">
-        <div className="flex items-center gap-2">
-          <svg className="w-5 h-5 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
-          </svg>
-          <span className="text-sm font-medium text-foreground">공공데이터포털 API 키</span>
-        </div>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder="인증키 입력"
-            className="settings-input flex-1 font-mono text-xs"
-          />
-          <Button size="sm" onClick={handleSaveKey}>저장</Button>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          <a href="https://data.go.kr" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">data.go.kr</a>
-          {" "}에서 한국천문연구원_특일정보 API 인증키를 발급받으세요
-        </p>
-      </div>
+      <HolidayApiKeySection status={keyStatus} onSaved={() => setKeyStatus("saved")} />
 
       {/* Fetch Section */}
       <div className="bg-primary/5 rounded-xl p-4 border border-primary/20">
@@ -167,7 +139,7 @@ export function HolidayPanel() {
               <option key={y} value={y}>{y}년</option>
             ))}
           </select>
-          <Button size="sm" onClick={handleFetch} disabled={loading || !savedKey}>
+          <Button size="sm" onClick={handleFetch} disabled={loading || keyStatus === "loading" || keyStatus === "missing"}>
             {loading ? (
               <span className="flex items-center gap-1.5">
                 <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
