@@ -204,7 +204,7 @@ export function subscribeClientMonthSchedules(
     else void load(stale);
   }
 
-  // 신호: 대상자 10명씩(rules의 get() 예산). 스냅샷은 그 청크의 결과 전체다.
+  // 신호: 대상자 9명씩(chunkForRulesQuery — rules get() 예산 사용자 1 + 9 = 10, B5-024). 스냅샷은 그 청크의 결과 전체다.
   const unsubs: Unsubscribe[] = signalChunks.map((chunk, index) => onSnapshot(
     query(collection(db, COLLECTIONS.SCHEDULE_VERSIONS), where("clientId", "in", chunk)),
     (snap) => {
