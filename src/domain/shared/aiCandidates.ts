@@ -24,20 +24,30 @@ function withoutSpaces(text: string): string {
  * 글에 이름이 나온 후보만 고른다 — 띄어쓰기는 보지 않는다.
  * 성명이 들어 있거나, 세 글자 이상 이름이면 성을 뺀 이름("영희 선생님" → 김영희)이 들어 있으면 나온 것으로 본다.
  * 비슷한 이름이 함께 걸리는 것은 괜찮다 — 누구인지 애매하면 AI는 고르지 않고 사람이 고른다.
+ * 이름의 보이지 않는 문자는 보내는 이름(`promptSafeName`)과 같이 지우고 비교한다.
  */
 export function candidatesMentionedIn<T extends AiCandidate>(text: string, candidates: readonly T[]): T[] {
   const body = withoutSpaces(text);
   return candidates.filter(({ name }) => {
-    const full = withoutSpaces(name);
+    const full = withoutSpaces(promptSafeName(name));
     if (full.length === 0) return false;
     if (body.includes(full)) return true;
     return full.length >= 3 && body.includes(full.slice(1));
   });
 }
 
+/**
+ * 프롬프트에 싣는 이름 — 줄바꿈·제어 문자는 공백 하나로, 보이지 않는 서식 문자(방향 바꿈 등)는 지운다(B5-025).
+ * 명단은 JSON 문자열로 싣지만 `JSON.stringify`는 U+2028·U+2029(줄·문단 구분자)·U+0085·방향 바꿈 문자를 그대로 둔다 —
+ * 이름 속 줄바꿈이 프롬프트의 규칙 줄로 읽히지 않게 이름 자체도 한 줄로 만든다.
+ */
+export function promptSafeName(name: string): string {
+  return name.replace(/\p{Cf}/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/g, " ").trim();
+}
+
 /** AI에 보낼 가명 명단과, AI가 돌려준 가명을 실제 id로 되돌리는 함수. */
 export interface AliasedCandidates {
-  /** `{ id: 가명, name }` — 가명은 접두사 + 순번(w1, w2 …) */
+  /** `{ id: 가명, name }` — 가명은 접두사 + 순번(w1, w2 …), 이름은 한 줄로(`promptSafeName`) */
   sent: AiCandidate[];
   /** 보낸 가명 모음 — AI 출력 검증용 */
   aliases: Set<string>;
@@ -50,7 +60,7 @@ export function aliasCandidates(prefix: string, candidates: readonly AiCandidate
   const sent = candidates.map(({ id, name }, index) => {
     const alias = `${prefix}${index + 1}`;
     realIdByAlias.set(alias, id);
-    return { id: alias, name };
+    return { id: alias, name: promptSafeName(name) };
   });
   return {
     sent,
