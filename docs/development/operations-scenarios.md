@@ -108,6 +108,41 @@
   관리 › 변경 이력에 '운영 스크립트 일괄 수정' 1건(고친 건수·필드·기록 파일 이름)이 남는다. 되돌릴 때는 이 파일의 `before`를 쓴다.
   다시 돌려 바뀐 것이 없으면 파일도 이력도 남지 않는다(B5-021)
 
+## 시나리오 7: 레거시 폴백 점검 — 지워도 되는지 운영 데이터로 확인
+
+코드에는 옛 문서를 위한 폴백이 남아 있다(옛 `role` 단일값, 만드는 곳이 없는 `isPublicHolidaySession`, ownerId 없는 시나리오,
+휴게 분 없는 주거코치 근무, 표 밖 서비스명, 기준 연도 없는 이월). 지워도 되는지는 **운영 DB에 그런 문서가 0건인지**로만 안다 —
+CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 그래서 폴백은 이 점검의 0건 증적이 생긴 뒤에만, 항목마다 별도 배포로 지운다.
+
+운영자 `npm run check:legacy` 실행(쓰기 없음)
+→ 맨 먼저 `대상: 실제 프로젝트 …`를 출력한다 — 의도한 곳이 아니면 바로 멈춘다(Ctrl+C). 설정 프로젝트와 서비스 계정 키가 다르면 스스로 멈춘다
+→ 1단계: 컬렉션 전체 수 count() 4건, 2단계: 점검 count() 6건 — 시작 전에 예상 읽기를 보인다(목표 규모 ≈100읽기, 근무 수만 건이면 그만큼 1,000건당 1)
+→ 점검마다 **보낸 조회 그대로**(`users.where("roles", "array-contains-any", […]).count()` 꼴)와 건수, 건수에 맞는 할 일을 출력한다.
+  Firestore는 '필드가 없는 문서'를 직접 고를 수 없어 옛 모양 = 전체 − 현행 모양으로 센다(필터는 그 필드가 없는 문서를 늘 뺀다 —
+  에뮬레이터 통합 테스트 `tests/integration/legacyDataCheck.emulator.test.ts`가 이 의미를 확인한다)
+→ `npm run check:legacy -- --detail --yes` — 문서를 받아야 아는 것(대상자 전체·시나리오 전체·표 밖 서비스 근무 최대 500건)까지.
+  `--yes`가 없으면 예상치만 보이고 문서를 받기 전에 멈춘다
+→ 끝에 `docs/changelog.md`에 옮길 **증적 한 줄**(`check:legacy YYYY-MM-DD (대상): 점검=건수, …`)이 나온다 — 그대로 남긴다
+⚠️ 한도의 하루는 태평양 자정(한국 16:00, 서머타임 해제 기간 17:00)에 바뀐다 — 그 직후에 돌린다. 에뮬레이터는 `FIRESTORE_EMULATOR_HOST`를 주고 돌린다.
+
+| 점검 | 0건이면 → 지울 것(별도 배포) | 있으면 → 먼저 할 것 |
+| --- | --- | --- |
+| `users-without-roles` — roles에 아는 역할이 없는 사용자(roles 없음·빈 배열·모르는 값뿐) | ① 코드 폴백: `src/domain/access/roles.ts:26`(getUserRoles의 `role` 폴백) · `src/server/access/activeAdmins.ts:17`(`role ==` 조회) · `src/types/user.ts:17`(roles 필수로). `role` 필드(대표 역할)는 남긴다 ② 그 배포 **뒤** rules: `firestore.rules:25-27` `rolesOf` — 먼저 `tests/firestore/firestore.rules.test.ts`의 legacy-worker 단언(1000행 부근)을 '역할 없음'으로 바꾼다 ③ `scripts/migrate-roles.ts`를 보관하고 package.json `migrate:roles`를 지운다(A7-041) | `npm run check:roles`로 문서 확인 → `npm run migrate:roles -- --dry-run --yes` → `-- --yes` → 다시 점검. 0건 전에는 지우지 않는다(그 사용자가 권한을 잃는다) |
+| `users-empty-roles` — roles가 빈 배열(B5-023) | 할 일 없음 | 브라우저(rules)에서 역할 없음으로 보인다 — `migrate:roles`로 채운다 |
+| `schedules-public-holiday-session` — `isPublicHolidaySession == true`(A5-057, 만드는 코드 없음) | `src/types/schedule.ts:21` 필드와 읽는 곳 전부(`grep -rn isPublicHolidaySession src` — 달력·인쇄·현황·바우처·roster, `server/routes/schedules/by-clients.ts` 필드 목록·`worker-summary.ts`), 시니어 회차 설명(`domain/schedule/seniorSessions.ts`)과 테스트 픽스처 | 시니어 회차에 세는 옛 문서다 — 지울지 사람이 정한 뒤 마이그레이션(변경 전 값 기록 — `scripts/lib/migrationRunner.ts`)으로 정리하고 다시 점검 |
+| `scenarios-without-owner` — ownerId 없는 시나리오(B5-026) | `src/server/routes/schedule-scenarios.ts:153-155`(assertScenarioOwner의 `undefined`)·`:208`(`ownerId !== undefined`) — ownerId가 undefined로 쓰기에 들어가지 않게 가드는 남긴다 | 관리자가 필요 없는 옛 시나리오를 지운다(백필하지 않기로 했다) |
+| `coach-shifts-without-break` — 휴게 분 없는 주거코치 근무(A6-001) | **유지 권장** — `src/domain/payroll/coachPayroll.ts:68`의 `COACH_DEFAULT_BREAK_MINUTES` 폴백(지우면 근무 창 기본값 `src/features/coach/HouseCoachModal.tsx`도 함께) | 급여가 휴게 60분을 뺀다 — 폴백을 지우려면 breakMinutes 백필과 영향 월 `reportSources` 올림이 먼저(급여 금액이 바뀔 수 있다) |
+| `schedules-unlisted-service` — 능력표 밖 서비스명(service 없음 포함) | **유지 권장** — `src/domain/service/serviceRegistry.ts:269` `UNLISTED_SERVICE_SUNDAY_FACTOR`·`src/constants/colors.ts:50` `DEFAULT_SERVICE_COLOR_STYLE` | `--detail --yes`로 이름을 본다. 이름을 고칠지(가산·색이 바뀐다) 사람이 정한다 |
+| `clients-carryover-reseed`(`--detail`) — 기준 연도 없이 시작값·1월 아닌 시작월이 있는 대상자 | **유지 권장** — `src/domain/client/carryover.ts:55, 61`의 `startYear === undefined` 분기(지우면 상세 경고 `ClientInlineDetail`·편집 검사 `clientEditorForm`도) | 관리 › 대상자에서 이월 기준 연도를 채운다(사람이 판단 — 이월 시간이 바뀔 수 있다) |
+| `scenarios-baseline-without-fingerprint`(`--detail`) — 지문 없는 baseline | `src/domain/scenario/scenarioPromote.ts:176-178`(updatedAt 판정)·`src/types/scenario.ts:26`(`fingerprint?` → 필수)·`scenarioPromote.test.ts` 옛 사례 | 반영 때 확인 창이 더 뜰 뿐이다 — 필요 없는 옛 시나리오를 지운다 |
+
+**count()로 셀 수 없어 콘솔에서 보는 것**(점검 출력 끝에도 나온다)
+- `firestore.indexes.json:114-121` `users (role, isActive)` — 쓰는 조회가 없다. 콘솔 › Firestore › 색인 사용량이 0이면 지운다(B2-013 — role 폴백 제거와 묶지 않는다).
+  색인 삭제 배포는 `firebase deploy --only firestore:indexes`가 지울지 묻는다(`--force` 없이 확인하고 지운다)
+- `firestore.indexes.json:47-55` `schedules (workerId, date, startTime)` — 쓰는 조회가 없다(A3-039). 사용량 0이면 같은 방법으로 지운다
+- Cloud Monitoring 지표 이름 — Metrics Explorer에서 `firestore.googleapis.com/document/read_count`·`write_count`에 시계열이 없으면
+  `src/server/monitoring/firestoreUsage.ts:22-29`의 예전 이름 후보를 지운다(현행 `read_ops_count`·`write_ops_count`만 남긴다)
+
 ## 상시 검증 (CI)
 
 위 시나리오는 운영자가 수동으로 한다. 매 푸시마다 도는 것은 `.github/workflows/ci.yml`이다:

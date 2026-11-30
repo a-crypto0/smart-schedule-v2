@@ -23,6 +23,7 @@
     "test:integration": "firebase emulators:exec --only firestore --project demo-schedule-integration \"vitest run --config vitest.emulator.config.ts tests/integration\"",
     "test:e2e:emulator": "firebase emulators:exec --only auth,firestore --project demo-e2e \"node scripts/seed-e2e.js && node scripts/run-playwright.js test --config=playwright.emulator.config.js\"",
     "check:roles": "node scripts/check-roles-data.js",
+    "check:legacy": "tsx scripts/check-legacy-data.ts",
     "measure:schedule-api": "node scripts/measure-schedule-api-load.js",
     "smoke:remote:preview": "node scripts/role-smoke.js --strict-roles --target=preview",
     "smoke:remote:production": "node scripts/role-smoke.js --strict-roles --target=production",
