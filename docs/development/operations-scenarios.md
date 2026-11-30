@@ -120,7 +120,7 @@ CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 
 → 점검마다 **보낸 조회 그대로**(`users.where("roles", "array-contains-any", […]).count()` 꼴)와 건수, 건수에 맞는 할 일을 출력한다.
   Firestore는 '필드가 없는 문서'를 직접 고를 수 없어 옛 모양 = 전체 − 현행 모양으로 센다(필터는 그 필드가 없는 문서를 늘 뺀다 —
   에뮬레이터 통합 테스트 `tests/integration/legacyDataCheck.emulator.test.ts`가 이 의미를 확인한다)
-→ `npm run check:legacy -- --detail --yes` — 문서를 받아야 아는 것(대상자 전체·시나리오 전체·표 밖 서비스 근무 최대 500건)까지.
+→ `npm run check:legacy -- --detail --yes` — 문서를 받아야 아는 것(대상자 전체·시나리오 전체·표 밖 서비스 근무 최대 500건·상시 가용성 문서 1건)까지.
   `--yes`가 없으면 예상치만 보이고 문서를 받기 전에 멈춘다
 → 끝에 `docs/changelog.md`에 옮길 **증적 한 줄**(`check:legacy YYYY-MM-DD (대상): 점검=건수, …`)이 나온다 — 그대로 남긴다
 ⚠️ 한도의 하루는 태평양 자정(한국 16:00, 서머타임 해제 기간 17:00)에 바뀐다 — 그 직후에 돌린다. 에뮬레이터는 `FIRESTORE_EMULATOR_HOST`를 주고 돌린다.
@@ -135,6 +135,7 @@ CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 
 | `schedules-unlisted-service` — 능력표 밖 서비스명(service 없음 포함) | **유지 권장** — `src/domain/service/serviceRegistry.ts:269` `UNLISTED_SERVICE_SUNDAY_FACTOR`·`src/constants/colors.ts:50` `DEFAULT_SERVICE_COLOR_STYLE` | `--detail --yes`로 이름을 본다. 이름을 고칠지(가산·색이 바뀐다) 사람이 정한다 |
 | `clients-carryover-reseed`(`--detail`) — 기준 연도 없이 시작값·1월 아닌 시작월이 있는 대상자 | **유지 권장** — `src/domain/client/carryover.ts:55, 61`의 `startYear === undefined` 분기(지우면 상세 경고 `ClientInlineDetail`·편집 검사 `clientEditorForm`도) | 관리 › 대상자에서 이월 기준 연도를 채운다(사람이 판단 — 이월 시간이 바뀔 수 있다) |
 | `scenarios-baseline-without-fingerprint`(`--detail`) — 지문 없는 baseline | `src/domain/scenario/scenarioPromote.ts:176-178`(updatedAt 판정)·`src/types/scenario.ts:26`(`fingerprint?` → 필수)·`scenarioPromote.test.ts` 옛 사례 | 반영 때 확인 창이 더 뜰 뿐이다 — 필요 없는 옛 시나리오를 지운다 |
+| `weekly-availability-empty`(`--detail`) — 상시 가용성이 `{}`(모든 요일 불가)인 인력(A6-003) | 할 일 없음(지울 폴백이 아니다) | 2026-11-03 전에는 '시간대 지정'을 끈 저장이 `{}`로 남았다(원래 뜻은 '언제든 가능'). 출력된 인력 id를 관리 › 근무 불가에서 보고, 아니면 '시간대 지정'을 끄고 저장해 미설정으로 돌린다 — 일부러 모든 요일 불가로 둔 사람은 그대로(사람이 판단) |
 
 **count()로 셀 수 없어 콘솔에서 보는 것**(점검 출력 끝에도 나온다)
 - `firestore.indexes.json:114-121` `users (role, isActive)` — 쓰는 조회가 없다. 콘솔 › Firestore › 색인 사용량이 0이면 지운다(B2-013 — role 폴백 제거와 묶지 않는다).

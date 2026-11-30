@@ -2,7 +2,7 @@
 //
 // 단위 테스트(`tests/scripts/legacyDataCheck.test.ts`)는 가짜 DB가 Firestore 필터 의미를 흉내 낸다. 여기서는 흉내가 맞는지를 본다 —
 // 필드가 없는 문서는 `array-contains-any`·`>=`·`>`·`in`·`not-in`에 걸리지 않는다(그래서 옛 모양 = 전체 − 현행 모양),
-// 빈 배열 `== []`이 빈 배열만 고른다, `select()`·`limit()`·count() 집계가 그대로 돈다.
+// 빈 배열 `== []`이 빈 배열만 고른다, `select()`·`limit()`·count() 집계가 그대로 돌고, 빈 맵 `{}`이 저장된 그대로 읽힌다.
 // 쓰기는 테스트 준비뿐이고 점검 자체는 읽기만 한다.
 //
 // 실행: npm run test:integration (firebase emulators:exec가 FIRESTORE_EMULATOR_HOST를 세팅).
@@ -42,6 +42,9 @@ const SEED: Record<string, Record<string, Record<string, unknown>>> = {
     sc1: { ownerId: "staff-1", baseline: [{ id: "a", fingerprint: "f" }] },
     sc2: { baseline: [{ id: "b", updatedAt: "2026-01-01" }] },
     sc3: { ownerId: "", baseline: [] },
+  },
+  workerAvailability: {
+    weekly: { byWorker: { w1: {}, w2: { 1: [{ startTime: "09:00", endTime: "18:00" }] } } },
   },
   clients: {
     c1: { 활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 10 },
@@ -95,6 +98,8 @@ describe("check:legacy — 에뮬레이터의 실제 조회", () => {
     expect(result.documents.find((entry) => entry.check.id === "clients-carryover-reseed")?.sampleIds.sort()).toEqual(["c2", "c3"]);
     expect(found("scenarios-baseline-without-fingerprint")).toBe(1);
     expect(result.unlistedNames?.names).toEqual([{ service: "주간활동 확장형", count: 1 }]);
+    // 상시 가용성 {}는 저장된 그대로 빈 맵으로 읽힌다(키를 지운 '미설정'과 다르다).
+    expect(result.emptyWeekly?.workerIds).toEqual(["w1"]);
   });
 
   it("--detail은 --yes 없이 멈춘다 — 문서를 받기 전이다", async () => {

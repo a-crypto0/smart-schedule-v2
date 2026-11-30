@@ -61,7 +61,18 @@ function fakeDb(collections: Record<string, Doc[]>) {
       },
     };
   };
-  return { db: { collection: (name: string) => query(name, []) } as never, billed };
+  const collection = (name: string) => ({
+    ...query(name, []),
+    doc: (id: string) => ({
+      get: async () => {
+        const doc = (collections[name] ?? []).find((candidate) => candidate.id === id);
+        billed.documentGets.push(`${name}/${id}`);
+        billed.reads += 1;
+        return { exists: Boolean(doc), data: () => doc?.data };
+      },
+    }),
+  });
+  return { db: { collection } as never, billed };
 }
 
 const LEGACY_DATA: Record<string, Doc[]> = {
@@ -88,6 +99,10 @@ const LEGACY_DATA: Record<string, Doc[]> = {
     { id: "sc1", data: { ownerId: "staff-1", baseline: [{ id: "a", fingerprint: "f" }] } },
     { id: "sc2", data: { baseline: [{ id: "b", updatedAt: "2026-01-01" }] } },
     { id: "sc3", data: { ownerId: "", baseline: [] } },
+  ],
+  workerAvailability: [
+    // w1: 2026-11-03 전에 '미설정'이 {}로 남은 모양, w2: 요일이 있는 정상 값
+    { id: "weekly", data: { byWorker: { w1: {}, w2: { 1: [{ startTime: "09:00", endTime: "18:00" }] } } } },
   ],
   clients: [
     { id: "c1", data: { 활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 10 } },
@@ -199,11 +214,16 @@ describe("check:legacy --detail — 문서를 받는 점검", () => {
     // not-in은 service 없는 문서를 빼고 이름만 모은다.
     expect(result?.unlistedNames?.names).toEqual([{ service: "주간활동 확장형", count: 1 }]);
     expect(output).toContain('"주간활동 확장형": 1건');
+    // 상시 가용성 {}(모든 요일 불가) — 인력 id만 낸다(A6-003).
+    expect(result?.emptyWeekly?.workerIds).toEqual(["w1"]);
+    expect(output).toContain("인력 id: w1");
     expect(billed.documentGets).toEqual([
       "clients",
       "scheduleScenarios",
       'schedules.where("service", "not-in", ["활동지원","방문요양","주간활동","데이케어","방문목욕","시니어","돌봄코치","일용근로","자부담"]) limit 500',
+      "workerAvailability/weekly",
     ]);
     expect(result?.reads).toBe(billed.reads);
+    expect(output).toContain("clients-carryover-reseed=2, scenarios-baseline-without-fingerprint=1, weekly-availability-empty=1");
   });
 });
