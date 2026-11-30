@@ -102,13 +102,14 @@ describe("AI 근무표 요청 검토", () => {
   describe("대상자를 여럿 골랐을 때", () => {
     const several = [{ id: "c1", name: "김지원" }, { id: "c2", name: "이수민" }, { id: "c3", name: "박하늘" }] as Client[];
 
-    it("요청 글에 이름이 나온 대상자만 보낸다", async () => {
+    // 서버가 몇 명을 골랐는지 알아야 '한 명이면 그 사람' 규칙을 줄지 정한다 — Gemini로 보낼 사람은 서버가 고른다.
+    it("고른 대상자 전부를 우리 서버로 보낸다 — Gemini에는 서버가 글에 이름이 나온 사람만 보낸다", async () => {
       render(<AiRosterRequestBox {...baseProps} clients={several} />);
       await waitFor(() => expect((screen.getByLabelText("조정 요청") as HTMLTextAreaElement).disabled).toBe(false));
       fireEvent.change(screen.getByLabelText("조정 요청"), { target: { value: "수민 님 수요일 돌봄코치를 1시간 늘려줘" } });
       fireEvent.click(screen.getByRole("button", { name: "AI 조정안 만들기" }));
       await waitFor(() => expect(mocks.parse).toHaveBeenCalled());
-      expect(mocks.parse.mock.calls[0][0].clients).toEqual([{ id: "c2", name: "이수민" }]);
+      expect(mocks.parse.mock.calls[0][0].clients).toEqual([{ id: "c1", name: "김지원" }, { id: "c2", name: "이수민" }, { id: "c3", name: "박하늘" }]);
     });
 
     it("글에 대상자 이름이 없으면 보내지 않고 대상자 이름을 적어 달라고 한다", async () => {
@@ -119,6 +120,25 @@ describe("AI 근무표 요청 검토", () => {
       expect((await screen.findByRole("alert")).textContent).toBe("대상자를 여러 명 골랐습니다. 어느 분의 근무인지 요청 글에 대상자 이름을 적어 주세요.");
       expect(mocks.parse).not.toHaveBeenCalled();
       expect(baseProps.loadInput).not.toHaveBeenCalled();
+    });
+
+    it("'활동지원' 속 '지원'은 김지원 님 이름이 아니다 — 보내지 않고 대상자 이름을 적어 달라고 한다", async () => {
+      render(<AiRosterRequestBox {...baseProps} clients={several} />);
+      await waitFor(() => expect((screen.getByLabelText("조정 요청") as HTMLTextAreaElement).disabled).toBe(false));
+      fireEvent.change(screen.getByLabelText("조정 요청"), { target: { value: "모든 대상자의 활동지원을 수요일 30분 늘려줘" } });
+      fireEvent.click(screen.getByRole("button", { name: "AI 조정안 만들기" }));
+      expect((await screen.findByRole("alert")).textContent).toContain("대상자 이름을 적어 주세요");
+      expect(mocks.parse).not.toHaveBeenCalled();
+    });
+
+    it("고른 대상자가 30명을 넘으면 나눠 고르라고 알리고 보내지 않는다 — 서버가 받는 한도다", async () => {
+      const many = Array.from({ length: 31 }, (_, n) => ({ id: `c${n}`, name: `대상자${n}` })) as Client[];
+      render(<AiRosterRequestBox {...baseProps} clients={many} />);
+      await waitFor(() => expect((screen.getByLabelText("조정 요청") as HTMLTextAreaElement).disabled).toBe(false));
+      screen.getByText("고른 대상자가 30명을 넘습니다. 대상자를 나누어 선택해주세요.");
+      fireEvent.change(screen.getByLabelText("조정 요청"), { target: { value: "대상자1 수요일 1시간 늘려줘" } });
+      expect((screen.getByRole("button", { name: "AI 조정안 만들기" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(mocks.parse).not.toHaveBeenCalled();
     });
   });
 });

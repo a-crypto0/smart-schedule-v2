@@ -110,9 +110,32 @@ describe("parse-roster route", () => {
       expect(mocks.audit).not.toHaveBeenCalled();
     });
 
-    it("한 명만 골랐으면 글에 이름이 없어도 예전처럼 그 대상자를 보낸다", async () => {
+    it("한 명만 골랐으면 글에 이름이 없어도 예전처럼 그 대상자를 보내고, 그 사람을 써도 된다는 규칙을 준다", async () => {
       await POST(request({ ...input, clients: [several[2]] }));
-      expect((mocks.generate.mock.calls[0][0] as { system: string }).system).toContain('[{"id":"c1","name":"박하늘"}]');
+      const { system } = mocks.generate.mock.calls[0][0] as { system: string };
+      expect(system).toContain('\n대상자 후보: [{"id":"c1","name":"박하늘"}]');
+      expect(system).toContain("대상자가 하나 선택되었으면 그 clientId를 사용할 수 있다.");
+      expect(system).not.toContain("대상자를 여러 명 골랐다.");
+    });
+
+    // 리뷰에서 찾은 잘못 걸림: 여럿 고른 뒤 이름 찾기로 후보가 하나만 남으면, 예전 규칙은 이름 없는 작업에도 그 사람을 쓰게 했다.
+    it("여럿 골랐으면 후보가 하나만 남아도 '한 명이면 그 사람' 규칙과 예시를 주지 않고, 이름이 가리킨 작업에만 쓰게 한다", async () => {
+      const text = "이수민 님 수요일 돌봄코치를 1시간 늘려줘";
+      mocks.generate.mockResolvedValue({ ...result, instructions: [{ ...result.instructions[0], sourceText: text }] });
+      await POST(request({ ...input, text, clients: several }));
+      const { system } = mocks.generate.mock.calls[0][0] as { system: string };
+      expect(system).toContain("요청 글이 이름으로 가리킨 대상자의 작업에만 그 clientId를 쓴다 — 후보가 하나뿐이어도 이름이 가리키지 않는 작업에는 쓰지 않는다.");
+      expect(system).toContain('\n대상자 후보(요청 글에 이름이 나온 사람만): [{"id":"c1","name":"이수민"}]');
+      expect(system).not.toContain("그 clientId를 사용할 수 있다");
+      expect(system).not.toContain("대상자 하나가 선택된");
+    });
+
+    it("'활동지원'·'지원인력' 속 '지원'은 김지원 님 이름으로 보지 않는다 — 이름이 없으면 Gemini를 부르지 않는다", async () => {
+      for (const text of ["모든 대상자의 활동지원을 수요일 30분 늘려줘", "지원인력 박철수를 수요일 13시부터 15시로 바꿔줘"]) {
+        const response = await POST(request({ ...input, text, clients: several }));
+        expect(await response.json()).toEqual({ instructions: [], clarification: ROSTER_CLIENT_NAME_REQUIRED });
+      }
+      expect(mocks.generate).not.toHaveBeenCalled();
     });
   });
   it("출력 계약과 다른 모델 응답을 거부한다", async () => {

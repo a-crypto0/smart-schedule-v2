@@ -526,6 +526,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   JSON으로 싣고, 서버가 가명을 되돌린다(`domain/shared/aiCandidates.ts`, A5-034·B5-025). 근무표 조정의 대상자도 2명 이상 고르면 글에 이름이 나온 사람만
   보낸다(1명이면 그 사람, id는 c1 … — `rosterClientsToSend`, 사용자 결정 2026-11-30). 여럿 골랐는데 대상자 이름이 없으면 Gemini를 부르지 않고 200
   `{ instructions: [], clarification }`으로 이름을 묻는다(호출 한도·변경 이력 쓰기 없음 — 화면도 보내기 전에 같은 말을 보인다).
+  화면은 고른 대상자 전부를 서버로 보내고 서버가 고른다 — 여럿이면 후보가 하나만 남아도 '이름이 가리킨 작업에만' 규칙을 주고,
+  '활동지원'·'지원인력' 같은 일 낱말 속 '지원'은 이름으로 보지 않는다.
   두 입력창은 보내기 전에 보낼 것과 '앱은 글을 저장하지 않는다(변경 이력에는 누가 언제 보냈는지와 글자 수·해석 건수만)'를 알린다(`AI_SEND_PRIVACY_NOTICE`, B5-010).
   처리방침 문구(A6-007)는 사용자 문구 대기다.
 - **보안 헤더는 `security-headers.js`**(`next.config.js` headers() — 모든 화면·API, B5-018)다: X-Frame-Options DENY·nosniff·Referrer-Policy

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildAiRosterAdjustmentPlan, type AiRosterAdjustmentPlan } from "@/domain/roster/aiRosterAdjustment";
-import { ROSTER_CLIENT_NAME_REQUIRED, rosterClientsToSend } from "@/domain/roster/rosterInstruction";
+import { MAX_ROSTER_CLIENTS, ROSTER_CLIENT_NAME_REQUIRED, rosterClientsToSend } from "@/domain/roster/rosterInstruction";
 import type { AutoRosterInput } from "@/domain/roster/autoRosterTypes";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { AI_SEND_PRIVACY_NOTICE, candidatesMentionedIn } from "@/domain/shared/aiCandidates";
@@ -34,11 +34,12 @@ export function AiRosterRequestBox({ year, month, clients, workers, contextKey, 
   const [plan, setPlan] = useState<AiRosterAdjustmentPlan | null>(null);
   const revision = useRef(0);
   // 지원인력은 요청 글에 이름이 나온 사람만 보낸다(A5-034) — 이름 없이 인력을 고르지 않으므로 다른 이름은 쓸 데가 없다.
-  // 대상자도 여럿 골랐으면 글에 이름이 나온 사람만 보낸다(사용자 결정 2026-11-30 — 한 명만 골랐으면 그 사람).
-  // 서버도 같은 함수로 한 번 더 줄이고, 실제 id 대신 가명으로 Gemini에 보낸다.
+  // 대상자는 고른 사람 전부를 우리 서버로 보낸다 — 서버가 몇 명을 골랐는지 보고 Gemini에는 글에 이름이 나온 사람만 보낸다
+  // (사용자 결정 2026-11-30 — 한 명만 골랐으면 그 사람). 화면은 같은 함수로 이름이 없는지만 미리 본다.
+  // 서버는 지원인력도 같은 함수로 한 번 더 줄이고, 실제 id 대신 가명으로 Gemini에 보낸다.
   const candidates = candidatesMentionedIn(text, workers);
-  const namedClients = rosterClientsToSend(text, clients);
   const tooManyCandidates = candidates.length > 200;
+  const tooManyClients = clients.length > MAX_ROSTER_CLIENTS;
 
   useEffect(() => {
     let active = true;
@@ -57,9 +58,9 @@ export function AiRosterRequestBox({ year, month, clients, workers, contextKey, 
   }, [contextKey]);
 
   const handleRequest = async () => {
-    if (!configured || blocked || running || tooManyCandidates || !text.trim()) return;
+    if (!configured || blocked || running || tooManyCandidates || tooManyClients || !text.trim()) return;
     // 여럿 골랐는데 글에 대상자 이름이 없으면 보내지 않고 이름을 묻는다(서버도 같은 말로 답한다).
-    if (namedClients.length === 0) { setPlan(null); setMessage(ROSTER_CLIENT_NAME_REQUIRED); return; }
+    if (rosterClientsToSend(text, clients).length === 0) { setPlan(null); setMessage(ROSTER_CLIENT_NAME_REQUIRED); return; }
     const requestRevision = ++revision.current;
     setRunning(true);
     setPlan(null);
@@ -67,7 +68,7 @@ export function AiRosterRequestBox({ year, month, clients, workers, contextKey, 
     try {
       const result = await parseRosterInstruction({
         text: text.trim(), year, month,
-        clients: namedClients.map(({ id, name }) => ({ id, name })),
+        clients: clients.map(({ id, name }) => ({ id, name })),
         workers: candidates.map(({ id, name }) => ({ id, name })),
       });
       if (requestRevision !== revision.current) return;
@@ -90,6 +91,7 @@ export function AiRosterRequestBox({ year, month, clients, workers, contextKey, 
       <p className="text-xs text-muted-foreground">‘AI 조정안 만들기’를 누르면 요청 글과, 글에 이름이 나온 대상자·지원인력 이름을 구글 AI(Gemini)로 보내 읽게 합니다(대상자를 한 명만 골랐으면 그 대상자 이름). 대상자를 여러 명 골랐으면 글에 대상자 이름을 적어 주세요. {AI_SEND_PRIVACY_NOTICE}</p>
       {configured === false && <p className="text-xs text-muted-foreground">AI 요청 기능이 설정되지 않았습니다. 기본 자동 생성은 사용할 수 있습니다.</p>}
       {tooManyCandidates && <p className="text-xs text-muted-foreground">요청 글에 나온 지원인력이 200명을 넘습니다. 요청을 나눠 적어 주세요.</p>}
+      {tooManyClients && <p className="text-xs text-muted-foreground">고른 대상자가 {MAX_ROSTER_CLIENTS}명을 넘습니다. 대상자를 나누어 선택해주세요.</p>}
       <label className="block text-xs text-foreground" htmlFor="ai-roster-request">조정 요청</label>
       <textarea
         id="ai-roster-request" rows={3} maxLength={2000} value={text}
@@ -98,7 +100,7 @@ export function AiRosterRequestBox({ year, month, clients, workers, contextKey, 
         placeholder="대상자와 요일, 바꿀 시간을 적어주세요."
         className="w-full rounded border border-input bg-background p-2 text-sm text-foreground disabled:opacity-50"
       />
-      <Button size="sm" className="w-full" disabled={!configured || blocked || running || applying || tooManyCandidates || !text.trim()} onClick={handleRequest}>
+      <Button size="sm" className="w-full" disabled={!configured || blocked || running || applying || tooManyCandidates || tooManyClients || !text.trim()} onClick={handleRequest}>
         {running ? "요청을 해석하고 근무를 검사하는 중…" : configured === null ? "AI 설정 확인 중…" : "AI 조정안 만들기"}
       </Button>
       {message && <p role="alert" className="text-xs rounded border border-warning/40 bg-warning/10 p-2 text-foreground">{message}</p>}

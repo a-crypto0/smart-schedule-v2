@@ -129,6 +129,11 @@ describe("근무 불가 해석이 Gemini로 보내는 것", () => {
 });
 
 describe("근무표 조정 요청이 Gemini로 보내는 것", () => {
+  // 대상자 규칙 줄 — 한 명을 골랐을 때(예전 그대로)와 여럿을 골랐을 때(이름이 가리킨 작업에만).
+  const SINGLE_CLIENT_RULE = "대상자가 하나 선택되었으면 그 clientId를 사용할 수 있다. 여러 대상자 중 누구인지 불명확하거나 동명이인 또는 지원인력이 불명확하면 추측하지 않는다.";
+  const SINGLE_CLIENT_EXAMPLE = "예: 대상자 하나가 선택된 '매주 수요일 돌봄코치를 1시간 늘려줘'는 action:extend, dates:[{kind:everyWeekday,weekday:3}], extraMinutes:60, workerId:null이다.";
+  const SEVERAL_CLIENTS_RULE = "대상자를 여러 명 골랐다. 대상자 후보는 그중 요청 글에 이름이 나온 사람이다. 요청 글이 이름으로 가리킨 대상자의 작업에만 그 clientId를 쓴다 — 후보가 하나뿐이어도 이름이 가리키지 않는 작업에는 쓰지 않는다. 서비스 이름(활동지원 등)이나 '지원인력' 같은 낱말 속 글자는 대상자 이름이 아니다. 이름이 가리키지 않는 작업이 있거나, 누구인지 불명확하거나, 동명이인 또는 지원인력이 불명확하면 추측하지 않는다.";
+  const SEVERAL_CLIENTS_EXAMPLE = "예: 대상자를 여러 명 고른 '매주 수요일 돌봄코치를 1시간 늘려줘'는 대상자 이름이 없으므로 instructions:[]와 '어느 대상자의 돌봄코치를 늘릴까요?'를 반환한다.";
   const text = "김지원 대상자 수요일 돌봄코치를 박철수 선생님으로 13시부터 15시까지 바꿔줘";
   // 글에 이름이 나온 김지원은 고른 순서로 둘째다 — 가명은 보낸 명단 안에서 다시 매긴다
   const clients = [{ id: "client-doc-AAAA", name: "이수민" }, { id: "client-doc-BBBB", name: "김지원" }, { id: "client-doc-CCCC", name: "최다온" }];
@@ -148,13 +153,42 @@ describe("근무표 조정 요청이 Gemini로 보내는 것", () => {
     expect(response.status).toBe(200);
 
     // 사용자 결정 2026-11-30: 대상자를 여럿 골랐으면 글에 이름이 나온 대상자만 보낸다(예전에는 고른 대상자 전부)
-    expect(sent[0].system).toContain('대상자 후보(여럿 골랐으면 요청 글에 이름이 나온 사람만): [{"id":"c1","name":"김지원"}]');
+    expect(sent[0].system).toContain('\n대상자 후보(요청 글에 이름이 나온 사람만): [{"id":"c1","name":"김지원"}]');
+    // 여럿 골랐으면 후보가 하나만 남아도 이름이 가리킨 작업에만 쓰게 한다 — '한 명이면 그 사람' 규칙·예시는 싣지 않는다
+    const lines = sent[0].system.split("\n");
+    expect(lines).toContain(SEVERAL_CLIENTS_RULE);
+    expect(lines).toContain(SEVERAL_CLIENTS_EXAMPLE);
+    expect(sent[0].system).not.toContain(SINGLE_CLIENT_RULE);
+    expect(sent[0].system).not.toContain(SINGLE_CLIENT_EXAMPLE);
     expect(sent[0].system).toContain('지원인력 후보(요청 글에 이름이 나온 사람만): [{"id":"w1","name":"박철수"}]');
     for (const id of [...clients.map((c) => c.id), ...workers.map((w) => w.id)]) expect(sent[0].raw).not.toContain(id);
     for (const leaked of ["이수민", "최다온", "김영희", "다른인력"]) expect(sent[0].raw).not.toContain(leaked);
 
     const body = await response.json();
     expect(body.instructions[0]).toMatchObject({ clientId: "client-doc-BBBB", workerId: "uid-park-chulsoo-0002" });
+  });
+
+  it("한 명만 골랐으면 예전 그대로 — 그 대상자를 보내고 이름 없이도 그 사람을 써도 된다는 규칙·예시를 준다", async () => {
+    reply = () => ({ instructions: [], clarification: "몇 분 늘릴까요?" });
+    await parseRoster(post("/api/ai/parse-roster", { text: "수요일 돌봄코치를 늘려줘", year: 2026, month: 9, clients: [clients[0]], workers: [] }));
+    const lines = sent[0].system.split("\n");
+    expect(lines).toContain(SINGLE_CLIENT_RULE);
+    expect(lines).toContain(SINGLE_CLIENT_EXAMPLE);
+    expect(lines).toContain('대상자 후보: [{"id":"c1","name":"이수민"}]');
+    expect(sent[0].system).not.toContain(SEVERAL_CLIENTS_RULE);
+  });
+
+  // 리뷰에서 찾은 잘못 걸림: '지원'은 흔한 이름이라 '활동지원'·'지원인력'만 적어도 김지원 님이 명단에 들어가 Gemini로 나갔다.
+  it("'활동지원'·'지원인력' 속 '지원'을 김지원 님 이름으로 보지 않는다 — 대상자 이름이 없으니 아무것도 보내지 않고 이름을 묻는다", async () => {
+    const pair = [{ id: "client-doc-BBBB", name: "김지원" }, { id: "client-doc-AAAA", name: "이수민" }];
+    const workers = staffList.map(({ id, name }) => ({ id, name }));
+    for (const text of ["활동지원 수요일 30분 늘려줘", "모든 대상자의 활동지원을 수요일 30분 늘려줘", "지원인력 박철수를 수요일 13시부터 15시로 바꿔줘"]) {
+      const response = await parseRoster(post("/api/ai/parse-roster", { text, year: 2026, month: 9, clients: pair, workers }));
+      expect(response.status).toBe(200);
+      expect((await response.json()).clarification).toContain("대상자 이름을 적어 주세요");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.audit).not.toHaveBeenCalled();
   });
 
   it("대상자를 여럿 골랐는데 글에 대상자 이름이 없으면 Gemini로 아무것도 보내지 않고 이름을 묻는다", async () => {

@@ -45,6 +45,23 @@ describe("candidatesMentionedIn — 글에 이름이 나온 후보만", () => {
     expect(candidatesMentionedIn("셋째 주 화요일은 오후만 가능해요", people)).toEqual([]);
   });
 
+  // '지원'은 흔한 이름인데 '활동지원'·'지원인력'에도 들어 있다 — 일 낱말 속 글자로 사람을 고르면 안 된다.
+  it("일 낱말(notNames) 속 글자는 성을 뺀 이름으로 보지 않는다 — 성명은 원래 글에서 찾는다", () => {
+    const clients = [{ id: "a", name: "김지원" }, { id: "b", name: "이수민" }];
+    const work = ["활동지원", "지원인력", "2인 지원"];
+    expect(candidatesMentionedIn("모든 대상자의 활동지원을 수요일 30분 늘려줘", clients, work)).toEqual([]);
+    expect(candidatesMentionedIn("지원인력 박철수를 바꿔줘", clients, work)).toEqual([]);
+    expect(candidatesMentionedIn("수요일 2인 지원 표시를 붙여줘", clients, work)).toEqual([]);
+    // 이름이 따로 나오면 고른다
+    expect(candidatesMentionedIn("지원 님 활동지원 30분 늘려줘", clients, work)).toEqual([clients[0]]);
+    // 성명은 지우기 전 글에서 찾는다 — '김지원 인력'을 붙여 쓰면 '지원인력'이 들어 있다
+    expect(candidatesMentionedIn("김지원 인력을 바꿔줘", clients, work)).toEqual([clients[0]]);
+    // 지운 자리 앞뒤 글자가 붙어 없던 이름('수'+'민')이 생기지 않는다
+    expect(candidatesMentionedIn("수 활동지원 민", clients, work)).toEqual([]);
+    // 넘기지 않으면 예전과 같다
+    expect(candidatesMentionedIn("지원인력 박철수를 바꿔줘", clients)).toEqual([clients[0]]);
+  });
+
   it("받은 항목 모양 그대로 돌려준다(다른 필드는 부르는 쪽이 뺀다)", () => {
     const withExtra = [{ id: "u1", name: "김영희", memo: "x" }];
     expect(candidatesMentionedIn("김영희", withExtra)).toEqual(withExtra);

@@ -60,6 +60,17 @@ describe("rosterClientsToSend — Gemini로 보낼 대상자", () => {
     expect(rosterClientsToSend("하늘 님 목요일 빼 주고 이수민 금요일 30분 늘려줘", clients)).toEqual([clients[1], clients[2]]);
   });
 
+  // 리뷰에서 찾은 잘못 걸림: '지원'은 흔한 이름이라 '활동지원'·'지원인력'만 적어도 김지원 님이 보낼 명단에 들어갔다.
+  it("서비스 이름·'지원인력'·'2인 지원'·'지원 시간' 속 '지원'은 김지원 님으로 보지 않는다", () => {
+    expect(rosterClientsToSend("모든 대상자의 활동지원을 수요일 30분 늘려줘", clients)).toEqual([]);
+    expect(rosterClientsToSend("지원인력 박철수를 수요일 13시부터 15시로 바꿔줘", clients)).toEqual([]);
+    expect(rosterClientsToSend("수요일 2인 동시 지원을 빼 줘", clients)).toEqual([]);
+    expect(rosterClientsToSend("수요일 지원 시간을 30분 늘려줘", clients)).toEqual([]);
+    // 이름이 따로 나오면 그대로 찾는다
+    expect(rosterClientsToSend("지원 님 활동지원을 수요일 30분 늘려줘", clients)).toEqual([clients[0]]);
+    expect(rosterClientsToSend("김지원 인력을 바꿔줘", clients)).toEqual([clients[0]]);
+  });
+
   it("여럿 골랐는데 글에 아무 대상자 이름이 없으면 빈 명단이다 — 보내지 않고 이름을 묻는다", () => {
     expect(rosterClientsToSend("모든 대상자의 수요일을 30분 늘려줘", clients)).toEqual([]);
     expect(ROSTER_CLIENT_NAME_REQUIRED).toContain("대상자 이름을 적어 주세요");

@@ -30,18 +30,30 @@ function givenNames(full: string): string[] {
   return names;
 }
 
+/** 지운 낱말 자리 — 앞뒤 글자가 붙어 없던 이름이 생기지 않게 둔다. 이름에는 없는 문자다(`promptSafeName`이 제어 문자를 지운다). */
+const WORD_GAP = "\u0000";
+
+/** 글에서 이름이 아닌 낱말을 지운다 — 긴 낱말부터('2인동시지원'을 '동시지원'보다 먼저). 띄어쓰기는 이미 뺀 글이다. */
+function withoutWords(body: string, words: readonly string[]): string {
+  const sorted = words.map(withoutSpaces).filter((word) => word.length > 0).sort((a, b) => b.length - a.length);
+  return sorted.reduce((rest, word) => rest.split(word).join(WORD_GAP), body);
+}
+
 /**
  * 글에 이름이 나온 후보만 고른다 — 띄어쓰기는 보지 않는다.
  * 성명이 들어 있거나, 세 글자 이상 이름이면 성을 뺀 이름("영희 선생님" → 김영희, "민수 선생님" → 남궁민수)이 들어 있으면
  * 나온 것으로 본다. 비슷한 이름이 함께 걸리는 것은 괜찮다 — 누구인지 애매하면 AI는 고르지 않고 사람이 고른다.
  * 이름의 보이지 않는 문자는 보내는 이름(`promptSafeName`)과 같이 지우고 비교한다.
+ * `notNames`(서비스 이름 같은 일 낱말)는 성을 뺀 이름을 찾을 때만 글에서 지운다 — '활동지원'의 '지원'이 김지원으로 걸리지 않게.
+ * 성명은 원래 글에서 찾는다('김지원 인력'에서 '지원인력'을 지우면 성명이 사라진다).
  */
-export function candidatesMentionedIn<T extends AiCandidate>(text: string, candidates: readonly T[]): T[] {
+export function candidatesMentionedIn<T extends AiCandidate>(text: string, candidates: readonly T[], notNames: readonly string[] = []): T[] {
   const body = withoutSpaces(text);
+  const givenBody = withoutWords(body, notNames);
   return candidates.filter(({ name }) => {
     const full = withoutSpaces(promptSafeName(name));
     if (full.length === 0) return false;
-    return body.includes(full) || givenNames(full).some((given) => body.includes(given));
+    return body.includes(full) || givenNames(full).some((given) => givenBody.includes(given));
   });
 }
 
