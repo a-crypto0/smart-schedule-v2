@@ -2,6 +2,7 @@
 // ClientList에서 분리한 대상자 상세(읽기 전용) 뷰. 동작 불변.
 "use client";
 import {
+  DEFAULT_CARRYOVER_START_MONTH,
   getDayActivityExtendedDeduction,
   getDayActivityExtendedHours,
   getSeoulHolidayExtraHours,
@@ -30,7 +31,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
   const carryStartMonth = client.활동지원CarryoverStartMonth;
   const carryStartYear = client.활동지원CarryoverStartYear;
   const carryInitial = client.활동지원InitialCarryover;
-  const hasCarryover = (carryStartMonth !== undefined && carryStartMonth !== 1) || (carryInitial !== undefined && carryInitial > 0);
+  const hasCarryover = (carryStartMonth ?? DEFAULT_CARRYOVER_START_MONTH) !== DEFAULT_CARRYOVER_START_MONTH || (carryInitial !== undefined && carryInitial > 0);
   // 시작값은 있는데 기준 연도가 없는 레거시 문서 — 시작값이 해마다 다시 시드된다.
   const needsCarryoverYear = carryInitial !== undefined && carryInitial > 0 && carryStartYear === undefined;
 

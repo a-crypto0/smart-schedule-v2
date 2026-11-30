@@ -6,7 +6,11 @@ import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
 
 export interface TimeSlot {
-  date?: string;       // "YYYY-MM-DD"; needed for overnight cross-date checks
+  /**
+   * "YYYY-MM-DD" — 필수다(A2-055). 자정 넘김 근무와 다음 날 근무의 겹침은 날짜가 있어야 절대 시각으로 비교된다.
+   * 예전에는 선택이라 날짜를 빠뜨린 새 호출처가 야간 겹침을 조용히 놓칠 수 있었다.
+   */
+  date: string;
   startTime: string;  // "HH:MM"
   endTime: string;
   isOvernightEnd?: boolean;
@@ -39,6 +43,7 @@ function toDateMinutes(date: string): number {
 type TimeRangeSlot = Pick<TimeSlot, "date" | "startTime" | "endTime" | "isOvernightEnd">;
 
 function toAbsoluteRange(slot: TimeRangeSlot): { start: number; end: number } | undefined {
+  // 타입은 날짜를 요구한다. 날짜가 빈 깨진 문서만 아래(`rangesShareInstant`)의 같은 날 비교로 떨어진다.
   if (!slot.date) return undefined;
 
   const dayStart = toDateMinutes(slot.date);
@@ -50,13 +55,13 @@ function toAbsoluteRange(slot: TimeRangeSlot): { start: number; end: number } | 
 
 /**
  * 여러 근무가 **동시에** 겹치는 순간이 있는가(모든 구간의 교집합이 비어 있지 않은가).
- * 날짜가 모두 있으면 절대 시각으로, 하나라도 없으면 같은 날 시각으로 비교한다(종전 규칙).
+ * 날짜가 모두 있으면 절대 시각으로, 하나라도 비어 있으면(깨진 문서) 같은 날 시각으로 비교한다(종전 규칙).
  */
 function rangesShareInstant(slots: TimeRangeSlot[]): boolean {
   const absolute = slots.map(toAbsoluteRange);
   const ranges = absolute.every((range) => range !== undefined)
     ? (absolute as Array<{ start: number; end: number }>)
-    // Date-scoped legacy callers can still compare ordinary same-day intervals.
+    // 날짜가 빈 깨진 문서 — 종전처럼 같은 날 시각으로만 비교한다(자정 넘김은 못 본다).
     : slots.map((slot) => ({ start: toMinutes(slot.startTime), end: toMinutes(slot.endTime) }));
   return Math.max(...ranges.map((range) => range.start)) < Math.min(...ranges.map((range) => range.end));
 }

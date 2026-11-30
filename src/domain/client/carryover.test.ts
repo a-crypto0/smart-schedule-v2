@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcActiveSupportCarryover } from "@/domain/client/carryover";
+import { calcActiveSupportCarryover, reseedsCarryoverEveryYear } from "@/domain/client/carryover";
 import { calcCareCoachAnnualStats } from "@/domain/schedule/careCoachLimit";
 import type { Client, Schedule } from "@/types";
 
@@ -313,6 +313,39 @@ describe("calcActiveSupportCarryover — 주간활동 확장형 (A2-002)", () =>
   it("does not deduct for clients without 확장형", () => {
     const 일반 = { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 };
     expect(calcActiveSupportCarryover("client-1", 100, 일반, sixtyEachMonth([1, 2]), 2026, 3)).toBe(80);
+  });
+});
+
+describe("reseedsCarryoverEveryYear — 기준 연도 없는 옛 대상자 중 이월이 달라지는 사람(check:legacy가 센다)", () => {
+  // 기준 연도가 없으면 해마다 시작월에 다시 시드한다. 시작값 0·시작월 1월이면 그래도 결과가 같아 '레거시 분기에 기대는' 사람이 아니다.
+  // 판정이 계산과 어긋나면 운영 점검 숫자가 틀린다 — 그래서 판정을 계산 결과로 직접 대조한다.
+  const usage = [
+    schedule({ id: "jan", date: "2027-01-10", hours: 30 }),
+    schedule({ id: "apr", date: "2027-04-10", hours: 50 }),
+  ];
+  const monthly = (client: Client) =>
+    Array.from({ length: 12 }, (_, index) => calcActiveSupportCarryover("client-1", 40, client, usage, 2027, index + 1));
+
+  const shapes: Array<Partial<Client>> = [];
+  for (const initial of [undefined, 0, 12]) {
+    for (const startMonth of [undefined, 1, 3]) {
+      shapes.push({
+        ...(initial !== undefined && { 활동지원InitialCarryover: initial }),
+        ...(startMonth !== undefined && { 활동지원CarryoverStartMonth: startMonth }),
+      });
+    }
+  }
+
+  it.each(shapes)("기준 연도 없는 %o — 판정이 참일 때만 기준 연도 있는 계산과 다르다", (shape) => {
+    const legacy = { ...baseClient, ...shape };
+    // 기준 연도를 다른 해로 채운 같은 대상자 — 2027년에는 시드하지 않고 1월 잔여 0에서 쌓는다.
+    const withYear = { ...legacy, 활동지원CarryoverStartYear: 2026 };
+    const differs = monthly(legacy).some((value, index) => value !== monthly(withYear)[index]);
+    expect(reseedsCarryoverEveryYear(legacy)).toBe(differs);
+  });
+
+  it("기준 연도가 있으면 시작값·시작월과 관계없이 거짓이다", () => {
+    expect(reseedsCarryoverEveryYear({ 활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 12, 활동지원CarryoverStartMonth: 3 })).toBe(false);
   });
 });
 

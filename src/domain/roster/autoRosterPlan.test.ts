@@ -89,19 +89,6 @@ describe("buildAutoRosterPlan — 1안(패턴 재현)", () => {
       "2026-09-14", "2026-09-21", "2026-09-28",
     ]);
   });
-
-  it("잠긴 근무는 건드리지 않고 이유를 남긴다", () => {
-    const existing: Schedule = {
-      id: "locked-1", date: "2026-09-07", clientId: "c1", clientName: "가나다", service: "활동지원",
-      workerId: "w1", workerName: "일번", startTime: "09:00", endTime: "12:00", hours: 3,
-      note: "", createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
-    };
-    const plan = buildAutoRosterPlan(input({
-      existingSchedules: [existing],
-      lockedScheduleIds: ["locked-1"],
-    }));
-    expect(plan.stage1.skipped.some((s) => s.reason === "locked")).toBe(true);
-  });
 });
 
 describe("buildAutoRosterPlan — 제약", () => {

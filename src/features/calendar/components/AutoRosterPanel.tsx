@@ -53,7 +53,6 @@ const SKIP_TEXT: Record<SkipReason, string> = {
   "weekly-52h": "주 52시간 초과",
   "no-session-length": "1회 이용시간을 알 수 없음 (대상자 설정 필요)",
   "no-worker": "배정 가능한 담당 인력 없음",
-  locked: "확정된 근무라 건드리지 않음",
 };
 
 function fmtAmount(value: number, unit: "hours" | "won"): string {

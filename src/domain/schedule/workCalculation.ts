@@ -8,6 +8,7 @@ import {
   hasNoBonus,
   isTypeABonusService,
   statutorySundayFactor,
+  UNLISTED_SERVICE_SUNDAY_FACTOR,
   usesHalfHourRounding,
 } from "@/domain/service/serviceRegistry";
 import { isSundayDate } from "@/domain/shared/dateHelpers";
@@ -67,7 +68,9 @@ function statutorySegmentPremium(
   const night = nightMinutes(seg.startMin, seg.endMin) * 0.5;
   if (holidaySet.has(seg.date)) return { night, holiday: effectiveSegMin * 0.5 };
   // 표에 없는 서비스는 종전대로 0.5다 — statutorySundayFactor가 undefined를 준다.
-  if (isSundayDate(seg.date)) return { night, holiday: effectiveSegMin * (statutorySundayFactor(service) ?? 0.5) };
+  if (isSundayDate(seg.date)) {
+    return { night, holiday: effectiveSegMin * (statutorySundayFactor(service) ?? UNLISTED_SERVICE_SUNDAY_FACTOR) };
+  }
   return { night, holiday: 0 };
 }
 

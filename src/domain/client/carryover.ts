@@ -1,9 +1,22 @@
 // src/domain/client/carryover.ts
 // 활동지원(복지부) 바우처 이월 계산. 돌봄코치 연간 통계는 `domain/schedule/careCoachLimit.ts`가 맡는다.
 
-import { getWelfareAllocationAfterExtended } from "@/domain/client/clientLimits";
+import { DEFAULT_CARRYOVER_START_MONTH, getWelfareAllocationAfterExtended } from "@/domain/client/clientLimits";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import type { Schedule, Client } from "@/types";
+
+type CarryoverSeedFields = Pick<Client, "활동지원CarryoverStartMonth" | "활동지원CarryoverStartYear" | "활동지원InitialCarryover">;
+
+/**
+ * 기준 연도(`활동지원CarryoverStartYear`) 없는 옛 대상자 중 **이월 값이 실제로 달라지는** 사람인가 — 시작값이 0이 아니거나
+ * 시작월이 1월이 아니면, 기준 연도가 있는 대상자와 달리 해마다 시작월에 다시 시드된다(아래 `calcActiveSupportCarryover`).
+ * 유지한다(B2 §4): 이 분기를 지우면 그 대상자의 이월 시간이 바뀐다. 운영에 몇 명인지는 `npm run check:legacy -- --detail`이 센다.
+ */
+export function reseedsCarryoverEveryYear(client: CarryoverSeedFields): boolean {
+  if (client.활동지원CarryoverStartYear !== undefined) return false;
+  const startMonth = client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
+  return (client.활동지원InitialCarryover ?? 0) !== 0 || startMonth !== DEFAULT_CARRYOVER_START_MONTH;
+}
 
 /**
  * 활동지원(복지부)만 이월 가능. 단 **이월은 같은 달력연도(1~12월) 안에서만** 일어난다.
@@ -29,7 +42,7 @@ export function calcActiveSupportCarryover(
   targetMonth: number,
   holidaySet: Set<string> = new Set<string>(),
 ): number {
-  const startMonth = client.활동지원CarryoverStartMonth ?? 1; // 미설정 시 1월
+  const startMonth = client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
   const startYear = client.활동지원CarryoverStartYear;
   const initial = client.활동지원InitialCarryover ?? 0;
 

@@ -186,7 +186,6 @@ function runStage(args: RunArgs): AutoRosterStage {
 
   const clientsById = new Map(input.clients.map((client) => [client.id, client]));
   const workersById = new Map(input.workers.map((worker) => [worker.id, worker]));
-  const lockedIds = new Set(input.lockedScheduleIds ?? []);
 
   const budgets = seedBudgets(input, safetyRatio);
   const planned: Schedule[] = [...input.existingSchedules];
@@ -270,18 +269,14 @@ function runStage(args: RunArgs): AutoRosterStage {
     const client = clientsById.get(candidate.clientId);
     const clientName = client?.name ?? candidate.clientId;
 
-    // 이미 같은 자리에 (잠긴) 근무가 있으면 건드리지 않는다.
-    const existing = planned.find((schedule) =>
+    // 이미 같은 자리에 근무가 있으면 다시 만들지 않는다(중복 생성 방지). 엔진은 추가만 하고 있는 근무를 바꾸지 않는다 —
+    // 그래서 잠금(계획 §3.2)이 없어도 사람이 넣은 근무가 덮이지 않는다(A1-008).
+    const existing = planned.some((schedule) =>
       schedule.date === candidate.date &&
       schedule.clientId === candidate.clientId &&
       schedule.startTime === candidate.startTime &&
       schedule.service === candidate.service);
-    if (existing) {
-      if (lockedIds.has(existing.id)) {
-        skipped.push({ date: candidate.date, clientId: candidate.clientId, clientName, reason: "locked" });
-      }
-      continue; // 이미 있는 근무는 다시 만들지 않는다(중복 생성 방지)
-    }
+    if (existing) continue;
 
     let check = checkCandidate(candidate, context, weeklyMinutes);
     let usedWorkerId = candidate.workerId;

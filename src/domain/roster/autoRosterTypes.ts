@@ -30,8 +30,7 @@ export type SkipReason =
   | "client-unavailable"    // 대상자 이용 가능 시간대 밖
   | "weekly-52h"            // 주 52시간 초과
   | "no-session-length"     // 1회 이용시간을 정할 근거가 없음(패턴·이력·입력값 모두 없음)
-  | "no-worker"             // 배정 가능한 담당 인력이 없음
-  | "locked";               // 잠긴 근무라 건드리지 않음
+  | "no-worker";            // 배정 가능한 담당 인력이 없음
 
 export interface SkippedItem {
   date: string;
@@ -121,7 +120,5 @@ export interface AutoRosterInput {
   unitPrices: UnitPrice[];
   monthAvailability: MonthAvailability | undefined;
   weeklyByWorker: Record<string, WeeklyWindows>;
-  /** 사람이 확정해 자동 배치가 건드리면 안 되는 근무 id. */
-  lockedScheduleIds?: string[];
   options?: AutoRosterOptions;
 }

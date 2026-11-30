@@ -55,7 +55,11 @@ function extendedTime(schedule: Schedule, extraMinutes: number): { endTime: stri
   };
 }
 
-/** AI는 지시만 해석한다. 근무 변경은 실제 배정·시간·겹침 검사를 통과한 경우에만 초안에 담는다. */
+/**
+ * AI는 지시만 해석한다. 근무 변경은 실제 배정·시간·겹침 검사를 통과한 경우에만 초안에 담는다.
+ * ⚠️ 근무 잠금이 없다(A1-008 — 계획 §3.2의 잠금은 보류). 사람이 확정한 근무도 바꾸거나 지울 수 있어 결과는 시나리오로만 내고
+ * 사람이 보고 반영한다. 실제 근무표를 바로 바꾸는 제안을 만들기 전에 잠금이 먼저다.
+ */
 export function buildAiRosterAdjustmentPlan(input: AutoRosterInput, rawInstructions: RosterInstruction[]): AiRosterAdjustmentPlan {
   const prefix = `${input.year}-${pad2(input.month)}-`;
   const clientsById = new Map(input.clients.map((client) => [client.id, client]));
@@ -86,7 +90,6 @@ export function buildAiRosterAdjustmentPlan(input: AutoRosterInput, rawInstructi
       // 여러 교대가 있으면 어느 근무를 늘릴지 알 수 없다. 인력을 명시한 요청으로 좁혀야 한다.
       if (instruction.action !== "add" && targets.length > 1) { skip(instruction, date, "해당 날짜에 여러 근무가 있습니다. 지원인력과 시간을 더 구체적으로 요청해주세요."); continue; }
       const before = instruction.action === "add" ? undefined : targets[0];
-      if (before && input.lockedScheduleIds?.includes(before.id)) { skip(instruction, date, "확정된 근무라 변경하지 않았습니다."); continue; }
       if (instruction.action === "remove" && before) {
         snapshot = snapshot.filter((schedule) => schedule.id !== before.id);
         axisById.delete(before.id);

@@ -9,6 +9,7 @@
 //  ① **빈 칸은 "0"이 아니라 "삭제"**다. 필드를 지우면 문서에서 그 키를 없애야 하며(deleteFields),
 //     남겨두면 예전 한도가 계속 적용된다.
 //  ② 활동지원 월 한도는 직접 입력이 아니라 **복지부+서울시+지역구 합계**로 정해진다.
+import { DEFAULT_CARRYOVER_START_MONTH } from "@/domain/client/clientLimits";
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
 import { findWeeklyWindowIssues } from "@/domain/availability/availability";
 import { isValidPeriodYear, PERIOD_YEAR_MAX, PERIOD_YEAR_MIN } from "@/domain/shared/inputLimits";
@@ -64,7 +65,7 @@ export function clientEditorFieldsFromClient(client: Client): ClientEditorFields
       서울시: inputOf(client.활동지원Voucher?.서울시),
       지역구: inputOf(client.활동지원Voucher?.지역구),
     },
-    carryoverStartMonth: client.활동지원CarryoverStartMonth !== undefined ? String(client.활동지원CarryoverStartMonth) : "1",
+    carryoverStartMonth: String(client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH),
     carryoverStartYear: inputOf(client.활동지원CarryoverStartYear),
     initialCarryover: inputOf(client.활동지원InitialCarryover),
     holidayExtraHours: inputOf(client.활동지원명절추가시간),

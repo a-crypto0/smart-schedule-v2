@@ -263,10 +263,16 @@ export function usesHalfHourRounding(service: string): boolean {
 }
 
 /**
+ * 표 밖(옛 문서) 서비스의 일요일 가산 배수 — 종전 동작 그대로 0.5. 유지한다(B2 §4): 바꾸면 그 근무를 다시 저장할 때
+ * 가산이 달라진다. 운영 근무에 표 밖 서비스명이 남았는지는 `npm run check:legacy`가 센다.
+ */
+export const UNLISTED_SERVICE_SUNDAY_FACTOR = 0.5;
+
+/**
  * 일요일 가산 배수. 가산이 없거나 바우처형이거나 표에 없으면 `undefined`
  * (바우처형의 일요일은 `bonus: "typeA"` 규칙이 따로 다룬다).
  *
- * ⚠️ 호출부는 `?? 0.5`로 받는다 — 표 밖 서비스의 종전 동작이 0.5였다.
+ * ⚠️ 호출부는 `?? UNLISTED_SERVICE_SUNDAY_FACTOR`(0.5)로 받는다 — 표 밖 서비스의 종전 동작이다.
  */
 export function statutorySundayFactor(service: string): number | undefined {
   const rule = serviceRule(service);

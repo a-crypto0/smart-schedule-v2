@@ -4,6 +4,9 @@
 import { getDayActivityExtendedDeductionHours } from "@/domain/client/dayActivityExtendedDeduction";
 import type { Client } from "@/types";
 
+/** 이월 시작월을 정하지 않은 대상자의 시작월 — 1월(해마다 1월 잔여 0에서 쌓는 것과 같다). 이월 계산·편집 화면·상세가 함께 쓴다. */
+export const DEFAULT_CARRYOVER_START_MONTH = 1;
+
 /**
  * 주간활동 확장형 **이용 시간** — 대상자 설정에 입력한 값(미설정/무효값은 0). 표시용이다.
  * ⚠️ 차감 시간이 아니다. 활동지원에서 빼는 시간은 해마다 정해지는 값이다(`getDayActivityExtendedDeduction`, A2-002).
