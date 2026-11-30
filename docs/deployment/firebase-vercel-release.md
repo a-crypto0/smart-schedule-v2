@@ -307,7 +307,7 @@ The whole gate costs roughly 1,500-3,500 reads (3-7% of the 50,000 reads/day Spa
 
 Legacy migration dry-runs are **not** part of the gate (종합분석 A1-004 · A1-005). The old list called `migrate:type-a-bonus-cap`, which was deleted in 2026-09, so the gate always stopped at step 10. The remaining dry-runs passed `--yes`, skipping the read guard: `migrate:midnight-split` alone reads every 활동지원·자부담 schedule and every holiday (tens of thousands of reads). Without `--yes` the guard prints the estimate and exits 1, so it cannot be a passing gate step either. Roles backfill gaps are already caught by step 8. When a release does need a migration:
 
-1. Run it without `--yes` first: `npm run migrate:<name> -- --dry-run`. It prints the estimated reads (`count()`, one read per 1,000 documents) and stops. `migrate:roles` has no guard and simply reads every `users` document.
+1. Run it without `--yes` first: `npm run migrate:<name> -- --dry-run`. It prints the estimated reads (`count()`, one read per 1,000 documents) and stops. `migrate:roles` uses the same guard (it counts `users` and needs `--yes`, since 3-6 · B5-021). A real run of any `migrate:*` writes the before-values to `backups/migrations/*.jsonl` (owner-only) and one audit log entry; move that file to secure storage afterwards.
 2. If the total fits the day, run it right after Pacific midnight with `-- --dry-run --yes`, then the real run with `-- --yes`. Remember that `--dry-run` reads the same amount as the real run.
 3. Take `npm run backup:export -- --yes` before the real run (`docs/deployment/firestore-backup.md`).
 
