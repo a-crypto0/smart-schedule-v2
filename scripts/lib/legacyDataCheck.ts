@@ -6,16 +6,17 @@
 // 이 저장소(CI·에뮬레이터)에는 운영 데이터가 없으므로 운영자가 이 점검을 돌리고 결과(명령·날짜·건수)를 docs/changelog.md에 남긴 뒤
 // 폴백을 지운다. 절차와 '0건이면 무엇을 지우나'는 docs/development/operations-scenarios.md 시나리오 7.
 //
-// 읽기: 기본은 count() 집계만(1,000건당 1읽기 — 0건이어도 1). 문서를 받아야 아는 것(이월 기준 연도·시나리오 지문·표 밖 서비스 이름·
-// 상시 가용성이 `{}`인 인력)은
+// 읽기: 기본은 count() 집계만(1,000건당 1읽기 — 0건이어도 1). 문서를 받아야 아는 것(이월 기준 연도·시나리오 지문·주거코치 근무의
+// 휴게 분·표 밖 서비스 이름·상시 가용성이 `{}`인 인력)은
 // `--detail`에서만 받고, 그때는 예상 읽기를 먼저 보이고 `--yes`가 있어야 진행한다(`measurement-guard.js`).
 // db는 Firestore Admin 핸들이지만 테스트가 가짜를 넣을 수 있게 쓰는 메서드(collection·doc·where·limit·select·count·get)만 쓴다.
 import type { Firestore, Query, WhereFilterOp } from "firebase-admin/firestore";
 import { COLLECTIONS, WEEKLY_AVAILABILITY_DOC_ID } from "@/constants/collections";
 import { ALL_ROLES } from "@/domain/access/roles";
 import { reseedsCarryoverEveryYear } from "@/domain/client/carryover";
+import { coachShiftDayType } from "@/domain/payroll/coachPayroll";
 import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
-import type { Client } from "@/types";
+import type { Client, HouseCoachShift } from "@/types";
 import guardModule from "../measurement-guard.js";
 
 type GuardStep = { label: string; reads: number; documents?: boolean };
@@ -43,10 +44,15 @@ export interface LegacyQuery {
   filters: QueryFilter[];
 }
 
+/** JSON은 -Infinity를 null로 적는다 — 조회 값은 코드에 쓰는 그대로 적는다. */
+function describeValue(value: unknown): string {
+  return typeof value === "number" && !Number.isFinite(value) ? String(value) : JSON.stringify(value);
+}
+
 /** `users.where("roles", "array-contains-any", ["admin", …]).count()` 꼴 — 조회를 Admin SDK 호출 그대로 적는다. */
 export function describeQuery(query: LegacyQuery, suffix = ".count()"): string {
   const filters = query.filters
-    .map((filter) => `.where(${JSON.stringify(filter.field)}, ${JSON.stringify(filter.op)}, ${JSON.stringify(filter.value)})`)
+    .map((filter) => `.where(${JSON.stringify(filter.field)}, ${JSON.stringify(filter.op)}, ${describeValue(filter.value)})`)
     .join("");
   return `${query.collection}${filters}${suffix}`;
 }
@@ -87,7 +93,7 @@ export const LEGACY_COUNT_CHECKS: LegacyCountCheck[] = [
       "코드 폴백을 지운다(별도 배포): src/domain/access/roles.ts getUserRoles의 role 폴백, src/server/access/activeAdmins.ts의 role == 조회,",
       "  src/types/user.ts의 roles를 필수로. role 필드(대표 역할)는 남긴다 — 서버가 표시·비교에 쓴다.",
       "그 배포 뒤 rules 폴백을 지운다: firestore.rules rolesOf — 먼저 rules 테스트의 legacy-worker 단언을 '역할 없음'으로 바꾼다.",
-      "일회성 마이그레이션 scripts/migrate-roles.ts를 보관하고 package.json의 migrate:roles를 지운다(A7-041).",
+      "migrate:roles를 보관해도 되는지는 이것만으로 모른다 — 아래 [one-off-migrations]를 본다.",
     ],
     ifFound: [
       "npm run check:roles로 문서를 확인하고 npm run migrate:roles -- --dry-run --yes → -- --yes로 roles를 채운 뒤 다시 점검한다.",
@@ -134,22 +140,6 @@ export const LEGACY_COUNT_CHECKS: LegacyCountCheck[] = [
     ifFound: ["관리자가 필요 없는 옛 시나리오를 지우면 0건이 된다. 그 전에는 분기를 둔다(B5-026 — 백필하지 않기로 했다)."],
   },
   {
-    id: "coach-shifts-without-break",
-    refs: "A6-001 · B2 §4",
-    title: "breakMinutes(휴게 분)가 없는 주거코치 근무 — 급여가 휴게 60분(COACH_DEFAULT_BREAK_MINUTES)을 뺀다",
-    collection: "houseCoachShifts",
-    current: { collection: "houseCoachShifts", filters: [{ field: "breakMinutes", op: ">=", value: 0 }] },
-    keep: true,
-    ifZero: [
-      "유지 권장 — src/domain/payroll/coachPayroll.ts의 COACH_DEFAULT_BREAK_MINUTES 폴백은 지울 수 있지만 이득이 작다.",
-      "  지운다면 근무 창 기본값(src/features/coach/HouseCoachModal.tsx)도 함께 본다.",
-    ],
-    ifFound: [
-      "이 근무의 급여는 휴게 60분을 뺀다. 폴백을 지우려면 먼저 breakMinutes를 채우는 백필과 영향 월 reportSources 올림이 필요하다",
-      "  (주휴·연차 같은 표시 근무도 세므로 실제 급여에 닿는 것은 그중 일부다).",
-    ],
-  },
-  {
     id: "schedules-unlisted-service",
     refs: "A2-051 · B2 §4",
     title: "서비스 능력표 밖 서비스명의 근무(service 없음 포함) — 표 밖 기본값(일요일 0.5·회색)으로 계산·표시된다",
@@ -168,15 +158,60 @@ export const LEGACY_COUNT_CHECKS: LegacyCountCheck[] = [
     collection,
     direct: { collection, filters: [{ field: "service", op: "==", value: DAY_ACTIVITY_EXTENDED_LEGACY_SERVICE }] },
     noFallback: true,
-    ifZero: [
-      "migrate:day-activity-extended가 끝났다는 증적이다(대상자 serviceLimits 키는 이 점검이 보지 않는다).",
-      "users-without-roles도 0건이면 scripts/migrate-roles.ts·scripts/migrate-day-activity-extended.ts를 보관하고 package.json 스크립트를 지운다(A7-041).",
-    ],
+    ifZero: ["옛 이름이 남은 문서가 없다. 마이그레이션을 보관해도 되는지는 아래 [one-off-migrations]를 본다."],
     ifFound: [
       "npm run migrate:day-activity-extended -- --dry-run --yes → -- --yes로 바꾼 뒤 다시 점검한다. 그 전에는 마이그레이션 스크립트를 지우지 않는다.",
     ],
   })),
+  {
+    id: "clients-day-activity-extended-limit",
+    refs: "A7-041 · A2-002",
+    title: `serviceLimits에 옛 키 "${DAY_ACTIVITY_EXTENDED_LEGACY_SERVICE}"(숫자)가 남은 대상자 — 같은 마이그레이션이 주간활동ExtendedHours로 옮긴다`,
+    collection: "clients",
+    // 마이그레이션은 값이 숫자일 때만 옮긴다 — 범위 비교는 같은 타입끼리라 -Infinity 이상 = 숫자 전부(NaN 빼고).
+    direct: {
+      collection: "clients",
+      filters: [{ field: `serviceLimits.${DAY_ACTIVITY_EXTENDED_LEGACY_SERVICE}`, op: ">=", value: -Infinity }],
+    },
+    noFallback: true,
+    ifZero: ["옮길 옛 키가 없다. 마이그레이션을 보관해도 되는지는 아래 [one-off-migrations]를 본다."],
+    ifFound: [
+      "이 대상자는 확장형이 아닌 것으로 보여 활동지원 복지부 배정에서 그 해 차감 시간을 빼지 않는다(한도·이월이 그만큼 크다 — A2-002).",
+      "npm run migrate:day-activity-extended -- --dry-run --yes → -- --yes로 옮긴 뒤 다시 점검한다. 그 전에는 마이그레이션 스크립트를 지우지 않는다.",
+    ],
+  },
 ];
+
+/**
+ * 일회성 마이그레이션 둘을 보관해도 되는지(A7-041) — 두 스크립트가 고치는 모양을 센 점검이 **모두** 0건이어야 한다.
+ * 그래도 roles에 아는 역할과 모르는 값이 섞인 사용자(migrate:roles가 모르는 값을 뺀다)는 count()로 셀 수 없어
+ * `npm run check:roles`(users 문서를 받아 본다)가 '문제 0개'인 것까지 확인한다(B2 §4).
+ */
+export const ONE_OFF_MIGRATION_EVIDENCE_IDS = [
+  "users-without-roles",
+  "schedules-day-activity-extended",
+  "patterns-day-activity-extended",
+  "clients-day-activity-extended-limit",
+] as const;
+
+export function formatOneOffMigrationVerdict(counts: Array<{ id: string; found: number }>): string[] {
+  const evidence = ONE_OFF_MIGRATION_EVIDENCE_IDS.map((id) => ({ id, found: counts.find((count) => count.id === id)?.found }));
+  const lines = [
+    "[one-off-migrations] 일회성 마이그레이션 migrate:roles·migrate:day-activity-extended를 보관해도 되나 (A7-041 · B2 §4)",
+    `  근거: ${evidence.map(({ id, found }) => `${id}=${found ?? "?"}`).join(", ")}`,
+  ];
+  if (evidence.some(({ found }) => found !== 0)) {
+    return [...lines, "  결과: 아직 아니다 → 위 점검의 할 일대로 마이그레이션을 돌리고 다시 점검한다. 그 전에는 스크립트를 지우지 않는다."];
+  }
+  return [
+    ...lines,
+    "  결과: 이 점검으로는 남은 것이 없다 → npm run check:roles도 '문제 0개'일 때만 보관한다",
+    "    roles에 모르는 값이 섞인 사용자는 count()로 셀 수 없다. check:roles에 'roles missing or not array'·'roles empty'·",
+    "    'roles contains invalid values' 줄이 있으면 migrate:roles를 먼저 돌리고 다시 본다.",
+    "    보관: scripts/migrate-roles.ts·scripts/migrate-day-activity-extended.ts를 scripts/archive/로 옮기고 package.json의 두 스크립트와",
+    "    tests/scripts/migrationRunner.test.ts 목록의 두 이름을 지운다.",
+  ];
+}
 
 /** 문서를 받아야 아는 점검(`--detail`). `matches`가 참인 문서를 센다. */
 export interface LegacyDocumentCheck {
@@ -195,6 +230,14 @@ function hasBaselineWithoutFingerprint(data: Record<string, unknown>): boolean {
   const baseline = data.baseline;
   return Array.isArray(baseline)
     && baseline.some((item) => typeof (item as { fingerprint?: unknown } | null)?.fingerprint !== "string");
+}
+
+/**
+ * 휴게 분이 숫자가 아닌 **근무**(dayType 없음 = 근무, 급여와 같은 판정) — 급여가 휴게 60분을 뺀다.
+ * 주휴·연차·교육 표시는 지금도 휴게 없이 저장되지만 급여가 휴게를 읽기 전에 0시간으로 끝나므로 세지 않는다.
+ */
+function isWorkShiftWithoutBreak(data: Record<string, unknown>): boolean {
+  return coachShiftDayType(data as Pick<HouseCoachShift, "dayType">) === "work" && typeof data.breakMinutes !== "number";
 }
 
 export const LEGACY_DOCUMENT_CHECKS: LegacyDocumentCheck[] = [
@@ -226,6 +269,23 @@ export const LEGACY_DOCUMENT_CHECKS: LegacyDocumentCheck[] = [
       "  scenarioPromote.test.ts의 옛 시나리오 사례를 정리한다.",
     ],
     ifFound: ["옛 시나리오는 반영 때 확인 창이 더 뜰 뿐 안전한 쪽이다. 필요 없는 옛 시나리오를 지우면 0건이 된다."],
+  },
+  {
+    id: "coach-work-shifts-without-break",
+    refs: "A6-001 · B2 §4",
+    title: "휴게 분(breakMinutes)이 없는 주거코치 근무 — 급여가 휴게 60분(COACH_DEFAULT_BREAK_MINUTES)을 뺀다(주휴·연차·교육 표시는 세지 않는다)",
+    collection: "houseCoachShifts",
+    fields: ["dayType", "breakMinutes"],
+    matches: isWorkShiftWithoutBreak,
+    keep: true,
+    ifZero: [
+      "유지 권장 — src/domain/payroll/coachPayroll.ts의 COACH_DEFAULT_BREAK_MINUTES 폴백은 지울 수 있지만 이득이 작다.",
+      "  지운다면 근무 창 기본값(src/features/coach/HouseCoachModal.tsx)도 함께 본다.",
+    ],
+    ifFound: [
+      "이 근무의 급여는 휴게 60분을 뺀다. 폴백을 지우려면 먼저 breakMinutes를 채우는 백필(채울 값은 사람이 정한다 — 급여가 바뀔 수 있다)과",
+      "  영향 월 reportSources 올림이 필요하다.",
+    ],
   },
 ];
 
@@ -470,11 +530,12 @@ export async function runLegacyDataCheck(
 
   log("");
   for (const result of counts) formatCountResult(result).forEach((line) => log(line));
+  formatOneOffMigrationVerdict(counts.map(({ check, found }) => ({ id: check.id, found }))).forEach((line) => log(line));
   for (const result of documents) formatDocumentResult(result).forEach((line) => log(line));
   if (unlistedNames) formatUnlistedServiceNames(unlistedNames).forEach((line) => log(line));
   if (emptyWeekly) formatEmptyWeeklyAvailability(emptyWeekly).forEach((line) => log(line));
   if (!detail) {
-    log("(이월 기준 연도·시나리오 지문·표 밖 서비스 이름·상시 가용성 {}는 문서를 받아야 안다 — npm run check:legacy -- --detail --yes)");
+    log("(이월 기준 연도·시나리오 지문·주거코치 근무 휴게·표 밖 서비스 이름·상시 가용성 {}는 문서를 받아야 안다 — npm run check:legacy -- --detail --yes)");
   }
   log("");
   log("콘솔에서 확인할 것(count()로 셀 수 없다):");
