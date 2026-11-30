@@ -523,9 +523,11 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   근무표 자동 생성은 그대로 동작합니다. ⚠️ `NEXT_PUBLIC_` 접두사를 붙이면 브라우저 번들로
   새어 나갑니다 — 서버 전용으로만 두세요(`smoke:vercel-readiness`가 이름에 GEMINI·SECRET·PRIVATE_KEY·SERVICE_ACCOUNT가 든 `NEXT_PUBLIC_*`를 실패로 본다).
   **Gemini로 가는 것을 줄였다** — 지원인력은 글에 이름이 나온 사람만 싣는다. 이름은 실명을 한 줄로 정리하고(`promptSafeName`) id만 가명(w1 …)으로 바꿔
-  JSON으로 싣고, 서버가 가명을 되돌린다(`domain/shared/aiCandidates.ts`, A5-034·B5-025). 근무표 조정의 대상자는 고른 사람 전부(최대 30명 — 실명, id만 c1 …)이고
-  이름이 나온 대상자만 보낼지는 결정 대기다(남은 과제 6).
-  두 입력창은 보내기 전에 보낼 것과 '앱은 글을 저장하지 않는다'를 알린다(`AI_SEND_PRIVACY_NOTICE`, B5-010). 처리방침 문구(A6-007)는 사용자 문구 대기다.
+  JSON으로 싣고, 서버가 가명을 되돌린다(`domain/shared/aiCandidates.ts`, A5-034·B5-025). 근무표 조정의 대상자도 2명 이상 고르면 글에 이름이 나온 사람만
+  보낸다(1명이면 그 사람, id는 c1 … — `rosterClientsToSend`, 사용자 결정 2026-11-30). 여럿 골랐는데 대상자 이름이 없으면 Gemini를 부르지 않고 200
+  `{ instructions: [], clarification }`으로 이름을 묻는다(호출 한도·변경 이력 쓰기 없음 — 화면도 보내기 전에 같은 말을 보인다).
+  두 입력창은 보내기 전에 보낼 것과 '앱은 글을 저장하지 않는다(변경 이력에는 누가 언제 보냈는지와 글자 수·해석 건수만)'를 알린다(`AI_SEND_PRIVACY_NOTICE`, B5-010).
+  처리방침 문구(A6-007)는 사용자 문구 대기다.
 - **보안 헤더는 `security-headers.js`**(`next.config.js` headers() — 모든 화면·API, B5-018)다: X-Frame-Options DENY·nosniff·Referrer-Policy
   strict-origin-when-cross-origin(더 좁히면 웹사이트 제한을 건 Firebase API 키에서 로그인이 막힌다)·HSTS 2년 includeSubDomains(preload 없음)·
   Permissions-Policy, X-Powered-By 없음. CSP는 **보고 전용**(Report-Only)이고 앱이 불러오는 것만 적는다 — 새 외부 주소를 부르면 목록을 함께 고친다

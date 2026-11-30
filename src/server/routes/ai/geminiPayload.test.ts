@@ -1,7 +1,8 @@
 // src/server/routes/ai/geminiPayload.test.ts
 // Gemini로 실제로 나가는 본문 — 두 AI 라우트를 진짜 Gemini 클라이언트(`server/ai/geminiClient`)로 돌리고 fetch만 바꿔
 // 나가는 요청을 그대로 본다(B5-010 · A5-034 · A6-034).
-// 지켜야 할 것: 글에 이름이 나온 지원인력만 보낸다 · 실제 id(로그인 uid·문서 id)는 보내지 않고 가명(w1·c1 …)만 ·
+// 지켜야 할 것: 글에 이름이 나온 지원인력만 보낸다(근무표 조정은 대상자도 — 한 명만 골랐으면 그 사람) ·
+// 실제 id(로그인 uid·문서 id)는 보내지 않고 가명(w1·c1 …)만 ·
 // 전화·메모 같은 다른 필드는 화면이 실어 보내도 나가지 않는다 · 돌아온 가명은 실제 id로 되돌려 화면에 준다.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -129,12 +130,13 @@ describe("근무 불가 해석이 Gemini로 보내는 것", () => {
 
 describe("근무표 조정 요청이 Gemini로 보내는 것", () => {
   const text = "김지원 대상자 수요일 돌봄코치를 박철수 선생님으로 13시부터 15시까지 바꿔줘";
-  const clients = [{ id: "client-doc-AAAA", name: "김지원" }, { id: "client-doc-BBBB", name: "이수민" }];
+  // 글에 이름이 나온 김지원은 고른 순서로 둘째다 — 가명은 보낸 명단 안에서 다시 매긴다
+  const clients = [{ id: "client-doc-AAAA", name: "이수민" }, { id: "client-doc-BBBB", name: "김지원" }, { id: "client-doc-CCCC", name: "최다온" }];
 
-  it("고른 대상자와 글에 이름이 나온 지원인력만 가명으로 보내고 돌아온 가명을 실제 id로 되돌린다", async () => {
+  it("글에 이름이 나온 대상자·지원인력만 가명으로 보내고 돌아온 가명을 실제 id로 되돌린다", async () => {
     reply = (request) => ({
       instructions: [{
-        clientId: aliasOf(request.system, "대상자 후보: ", "김지원"),
+        clientId: aliasOf(request.system, "대상자 후보(", "김지원"),
         workerId: aliasOf(request.system, "지원인력 후보", "박철수"),
         service: "돌봄코치", dates: [{ kind: "everyWeekday", weekday: 3 }], action: "setTime",
         startTime: "13:00", endTime: "15:00", extraMinutes: null, sourceText: text,
@@ -145,12 +147,22 @@ describe("근무표 조정 요청이 Gemini로 보내는 것", () => {
     const response = await parseRoster(post("/api/ai/parse-roster", { text, year: 2026, month: 9, clients, workers }));
     expect(response.status).toBe(200);
 
-    expect(sent[0].system).toContain('대상자 후보: [{"id":"c1","name":"김지원"},{"id":"c2","name":"이수민"}]');
+    // 사용자 결정 2026-11-30: 대상자를 여럿 골랐으면 글에 이름이 나온 대상자만 보낸다(예전에는 고른 대상자 전부)
+    expect(sent[0].system).toContain('대상자 후보(여럿 골랐으면 요청 글에 이름이 나온 사람만): [{"id":"c1","name":"김지원"}]');
     expect(sent[0].system).toContain('지원인력 후보(요청 글에 이름이 나온 사람만): [{"id":"w1","name":"박철수"}]');
     for (const id of [...clients.map((c) => c.id), ...workers.map((w) => w.id)]) expect(sent[0].raw).not.toContain(id);
-    for (const leaked of ["김영희", "다른인력"]) expect(sent[0].raw).not.toContain(leaked);
+    for (const leaked of ["이수민", "최다온", "김영희", "다른인력"]) expect(sent[0].raw).not.toContain(leaked);
 
     const body = await response.json();
-    expect(body.instructions[0]).toMatchObject({ clientId: "client-doc-AAAA", workerId: "uid-park-chulsoo-0002" });
+    expect(body.instructions[0]).toMatchObject({ clientId: "client-doc-BBBB", workerId: "uid-park-chulsoo-0002" });
+  });
+
+  it("대상자를 여럿 골랐는데 글에 대상자 이름이 없으면 Gemini로 아무것도 보내지 않고 이름을 묻는다", async () => {
+    const workers = staffList.map(({ id, name }) => ({ id, name }));
+    const response = await parseRoster(post("/api/ai/parse-roster", { text: "박철수 선생님 수요일을 30분 늘려줘", year: 2026, month: 9, clients, workers }));
+    expect(response.status).toBe(200);
+    expect((await response.json()).clarification).toContain("대상자 이름을 적어 주세요");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.audit).not.toHaveBeenCalled();
   });
 });

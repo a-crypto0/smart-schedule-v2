@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildAiRosterAdjustmentPlan, type AiRosterAdjustmentPlan } from "@/domain/roster/aiRosterAdjustment";
+import { ROSTER_CLIENT_NAME_REQUIRED, rosterClientsToSend } from "@/domain/roster/rosterInstruction";
 import type { AutoRosterInput } from "@/domain/roster/autoRosterTypes";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { AI_SEND_PRIVACY_NOTICE, candidatesMentionedIn } from "@/domain/shared/aiCandidates";
@@ -33,8 +34,10 @@ export function AiRosterRequestBox({ year, month, clients, workers, contextKey, 
   const [plan, setPlan] = useState<AiRosterAdjustmentPlan | null>(null);
   const revision = useRef(0);
   // 지원인력은 요청 글에 이름이 나온 사람만 보낸다(A5-034) — 이름 없이 인력을 고르지 않으므로 다른 이름은 쓸 데가 없다.
+  // 대상자도 여럿 골랐으면 글에 이름이 나온 사람만 보낸다(사용자 결정 2026-11-30 — 한 명만 골랐으면 그 사람).
   // 서버도 같은 함수로 한 번 더 줄이고, 실제 id 대신 가명으로 Gemini에 보낸다.
   const candidates = candidatesMentionedIn(text, workers);
+  const namedClients = rosterClientsToSend(text, clients);
   const tooManyCandidates = candidates.length > 200;
 
   useEffect(() => {
@@ -55,6 +58,8 @@ export function AiRosterRequestBox({ year, month, clients, workers, contextKey, 
 
   const handleRequest = async () => {
     if (!configured || blocked || running || tooManyCandidates || !text.trim()) return;
+    // 여럿 골랐는데 글에 대상자 이름이 없으면 보내지 않고 이름을 묻는다(서버도 같은 말로 답한다).
+    if (namedClients.length === 0) { setPlan(null); setMessage(ROSTER_CLIENT_NAME_REQUIRED); return; }
     const requestRevision = ++revision.current;
     setRunning(true);
     setPlan(null);
@@ -62,7 +67,7 @@ export function AiRosterRequestBox({ year, month, clients, workers, contextKey, 
     try {
       const result = await parseRosterInstruction({
         text: text.trim(), year, month,
-        clients: clients.map(({ id, name }) => ({ id, name })),
+        clients: namedClients.map(({ id, name }) => ({ id, name })),
         workers: candidates.map(({ id, name }) => ({ id, name })),
       });
       if (requestRevision !== revision.current) return;
@@ -82,7 +87,7 @@ export function AiRosterRequestBox({ year, month, clients, workers, contextKey, 
     <section className="rounded-lg border border-border bg-card p-3 space-y-3" aria-label="AI 근무표 조정">
       <h4 className="text-sm font-semibold text-foreground">말로 요청하는 근무표 조정</h4>
       <p className="text-xs text-muted-foreground">예: “김지원 대상자의 수요일 돌봄코치를 1시간 늘려줘.” 실제 근무는 검토 후 반영합니다.</p>
-      <p className="text-xs text-muted-foreground">‘AI 조정안 만들기’를 누르면 요청 글과 고른 대상자 이름, 글에 이름이 나온 지원인력 이름을 구글 AI(Gemini)로 보내 읽게 합니다. {AI_SEND_PRIVACY_NOTICE}</p>
+      <p className="text-xs text-muted-foreground">‘AI 조정안 만들기’를 누르면 요청 글과, 글에 이름이 나온 대상자·지원인력 이름을 구글 AI(Gemini)로 보내 읽게 합니다(대상자를 한 명만 골랐으면 그 대상자 이름). 대상자를 여러 명 골랐으면 글에 대상자 이름을 적어 주세요. {AI_SEND_PRIVACY_NOTICE}</p>
       {configured === false && <p className="text-xs text-muted-foreground">AI 요청 기능이 설정되지 않았습니다. 기본 자동 생성은 사용할 수 있습니다.</p>}
       {tooManyCandidates && <p className="text-xs text-muted-foreground">요청 글에 나온 지원인력이 200명을 넘습니다. 요청을 나눠 적어 주세요.</p>}
       <label className="block text-xs text-foreground" htmlFor="ai-roster-request">조정 요청</label>
@@ -98,28 +103,40 @@ export function AiRosterRequestBox({ year, month, clients, workers, contextKey, 
       </Button>
       {message && <p role="alert" className="text-xs rounded border border-warning/40 bg-warning/10 p-2 text-foreground">{message}</p>}
       {plan && (
-        <div className="space-y-2 text-xs" aria-live="polite">
-          <p className="font-semibold text-foreground">변경 {plan.changes.length}건 · 제외 {plan.skipped.length}건</p>
-          {plan.changes.length === 0 && <p className="text-muted-foreground">검사를 통과한 변경이 없습니다. 제외 이유를 확인하고 요청을 수정해주세요.</p>}
-          <ul className="space-y-2 max-h-64 overflow-y-auto">
-            {plan.changes.map((change, index) => (
-              <li key={index} className="rounded border border-border p-2 text-foreground">
-                <strong>{change.kind === "add" ? "추가" : change.kind === "remove" ? "삭제" : "변경"}</strong>
-                <p>전: {describeSchedule(change.before)}</p>
-                <p>후: {describeSchedule(change.after)}</p>
-                <p className="text-muted-foreground">요청: {change.sourceText}</p>
-              </li>
-            ))}
-          </ul>
-          {plan.skipped.length > 0 && <ul className="space-y-1 max-h-40 overflow-y-auto text-muted-foreground" aria-label="제외 이유">
-            {plan.skipped.map((item, index) => <li key={index}>{item.date} {clients.find((client) => client.id === item.clientId)?.name} · {item.reason}</li>)}
-          </ul>}
-          {plan.softLimitHits.length > 0 && <p className="rounded border border-warning/40 bg-warning/10 p-2 text-foreground">{describeSoftDailyLimitHits(plan.softLimitHits)} — 반영 전에 확인해주세요.</p>}
-          <Button size="sm" className="w-full" disabled={applying || blocked || plan.changes.length === 0} onClick={() => void onCreateScenario(`AI 조정 ${month}월`, plan.snapshot)}>
-            {applying ? "시나리오를 만드는 중…" : "시나리오 새 창에서 검토"}
-          </Button>
-        </div>
+        <AiRosterPlanReview
+          plan={plan} clients={clients} disabled={applying || blocked} applying={applying}
+          onCreateScenario={() => void onCreateScenario(`AI 조정 ${month}월`, plan.snapshot)}
+        />
       )}
     </section>
+  );
+}
+
+/** 해석 결과 검토 — 변경 전후·제외 이유·일일 한도 경고, 그리고 시나리오로 넘기는 단추. */
+function AiRosterPlanReview({ plan, clients, disabled, applying, onCreateScenario }: {
+  plan: AiRosterAdjustmentPlan; clients: Client[]; disabled: boolean; applying: boolean; onCreateScenario: () => void;
+}) {
+  return (
+    <div className="space-y-2 text-xs" aria-live="polite">
+      <p className="font-semibold text-foreground">변경 {plan.changes.length}건 · 제외 {plan.skipped.length}건</p>
+      {plan.changes.length === 0 && <p className="text-muted-foreground">검사를 통과한 변경이 없습니다. 제외 이유를 확인하고 요청을 수정해주세요.</p>}
+      <ul className="space-y-2 max-h-64 overflow-y-auto">
+        {plan.changes.map((change, index) => (
+          <li key={index} className="rounded border border-border p-2 text-foreground">
+            <strong>{change.kind === "add" ? "추가" : change.kind === "remove" ? "삭제" : "변경"}</strong>
+            <p>전: {describeSchedule(change.before)}</p>
+            <p>후: {describeSchedule(change.after)}</p>
+            <p className="text-muted-foreground">요청: {change.sourceText}</p>
+          </li>
+        ))}
+      </ul>
+      {plan.skipped.length > 0 && <ul className="space-y-1 max-h-40 overflow-y-auto text-muted-foreground" aria-label="제외 이유">
+        {plan.skipped.map((item, index) => <li key={index}>{item.date} {clients.find((client) => client.id === item.clientId)?.name} · {item.reason}</li>)}
+      </ul>}
+      {plan.softLimitHits.length > 0 && <p className="rounded border border-warning/40 bg-warning/10 p-2 text-foreground">{describeSoftDailyLimitHits(plan.softLimitHits)} — 반영 전에 확인해주세요.</p>}
+      <Button size="sm" className="w-full" disabled={disabled || plan.changes.length === 0} onClick={onCreateScenario}>
+        {applying ? "시나리오를 만드는 중…" : "시나리오 새 창에서 검토"}
+      </Button>
+    </div>
   );
 }

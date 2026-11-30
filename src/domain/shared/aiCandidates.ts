@@ -5,11 +5,11 @@
 // 예전에는 활성 지원인력 전원(최대 200명)의 실제 id와 이름을 매번 보냈다.
 
 /**
- * AI 입력창 공통 안내 — 보내기 전에 늘 보인다(B5-010). 사실만 적는다: 서버는 글을 저장하지 않고 변경 이력에 글자 수와
- * 해석 건수만 남긴다(`buildAiParseAuditLog`·`buildAiRosterParseAuditLog`). 구글 쪽 보관·이용은 센터가 쓰는 요금제를 따른다.
+ * AI 입력창 공통 안내 — 보내기 전에 늘 보인다(B5-010). 사실만 적는다: 서버는 글을 저장하지 않고 변경 이력에 누가 언제
+ * 보냈는지와 글자 수·해석 건수만 남긴다(`buildAiParseAuditLog`·`buildAiRosterParseAuditLog`). 구글 쪽 보관·이용은 센터가 쓰는 요금제를 따른다.
  */
 export const AI_SEND_PRIVACY_NOTICE =
-  "이 앱은 보낸 글을 저장하지 않습니다(변경 이력에는 글자 수만 남습니다). 구글 무료 요금제에서는 보낸 글이 구글 서비스 개선에 쓰일 수 있으니, 병명 같은 자세한 사정은 빼고 적어 주세요.";
+  "이 앱은 보낸 글을 저장하지 않습니다(변경 이력에는 누가 언제 보냈는지와 글자 수·해석 건수만 남습니다). 구글 무료 요금제에서는 보낸 글이 구글 서비스 개선에 쓰일 수 있으니, 병명 같은 자세한 사정은 빼고 적어 주세요.";
 
 export interface AiCandidate {
   id: string;
@@ -20,10 +20,20 @@ function withoutSpaces(text: string): string {
   return text.replace(/\s+/g, "");
 }
 
+/** 두 글자 성 — 네 글자 이상 이름이면 앞 두 글자를 뗀 이름으로도 찾는다("민수 선생님" → 남궁민수). */
+const TWO_CHARACTER_SURNAMES = ["남궁", "황보", "제갈", "선우", "독고", "사공", "서문"];
+
+/** 성을 뺀 이름들 — 한 글자 이름은 넣지 않는다(너무 많이 걸린다). 세 글자 '선우진'은 선+우진일 수도 있어 '우진'만 본다. */
+function givenNames(full: string): string[] {
+  const names = full.length >= 3 ? [full.slice(1)] : [];
+  if (full.length >= 4 && TWO_CHARACTER_SURNAMES.some((surname) => full.startsWith(surname))) names.push(full.slice(2));
+  return names;
+}
+
 /**
  * 글에 이름이 나온 후보만 고른다 — 띄어쓰기는 보지 않는다.
- * 성명이 들어 있거나, 세 글자 이상 이름이면 성을 뺀 이름("영희 선생님" → 김영희)이 들어 있으면 나온 것으로 본다.
- * 비슷한 이름이 함께 걸리는 것은 괜찮다 — 누구인지 애매하면 AI는 고르지 않고 사람이 고른다.
+ * 성명이 들어 있거나, 세 글자 이상 이름이면 성을 뺀 이름("영희 선생님" → 김영희, "민수 선생님" → 남궁민수)이 들어 있으면
+ * 나온 것으로 본다. 비슷한 이름이 함께 걸리는 것은 괜찮다 — 누구인지 애매하면 AI는 고르지 않고 사람이 고른다.
  * 이름의 보이지 않는 문자는 보내는 이름(`promptSafeName`)과 같이 지우고 비교한다.
  */
 export function candidatesMentionedIn<T extends AiCandidate>(text: string, candidates: readonly T[]): T[] {
@@ -31,8 +41,7 @@ export function candidatesMentionedIn<T extends AiCandidate>(text: string, candi
   return candidates.filter(({ name }) => {
     const full = withoutSpaces(promptSafeName(name));
     if (full.length === 0) return false;
-    if (body.includes(full)) return true;
-    return full.length >= 3 && body.includes(full.slice(1));
+    return body.includes(full) || givenNames(full).some((given) => body.includes(given));
   });
 }
 

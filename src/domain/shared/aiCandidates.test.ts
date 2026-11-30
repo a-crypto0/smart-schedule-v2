@@ -1,6 +1,6 @@
 // src/domain/shared/aiCandidates.test.ts
 import { describe, expect, it } from "vitest";
-import { aliasCandidates, candidatesMentionedIn, promptSafeName } from "@/domain/shared/aiCandidates";
+import { AI_SEND_PRIVACY_NOTICE, aliasCandidates, candidatesMentionedIn, promptSafeName } from "@/domain/shared/aiCandidates";
 
 const people = [
   { id: "u1", name: "김영희" },
@@ -17,7 +17,19 @@ describe("candidatesMentionedIn — 글에 이름이 나온 후보만", () => {
 
   it("세 글자 이상 이름은 성을 뺀 이름만 나와도 고른다", () => {
     expect(candidatesMentionedIn("철수 선생님 오후만 가능", people).map((p) => p.id)).toEqual(["u2"]);
-    expect(candidatesMentionedIn("궁민수 쌤 안 돼요", people).map((p) => p.id)).toEqual(["u4"]);
+  });
+
+  it("두 글자 성(남궁·황보·제갈·선우·독고·사공·서문)은 앞 두 글자를 뗀 이름으로도 고른다", () => {
+    expect(candidatesMentionedIn("민수 선생님 수요일 안 돼요", people).map((p) => p.id)).toEqual(["u4"]);
+    const compound = [
+      { id: "h1", name: "황보영식" }, { id: "j1", name: "제갈민" }, { id: "s1", name: "선우진" }, { id: "k1", name: "김민수" },
+    ];
+    expect(candidatesMentionedIn("영식 쌤 15일 병원", compound).map((p) => p.id)).toEqual(["h1"]);
+    // 비슷한 이름은 함께 걸려도 된다 — 누구인지는 사람이 고른다
+    expect(candidatesMentionedIn("민수 선생님", [...people, ...compound]).map((p) => p.id)).toEqual(["u4", "k1"]);
+    // 세 글자는 선+우진일 수도 있어 '우진'으로 찾고, 한 글자 이름('진'·'민')만으로는 고르지 않는다
+    expect(candidatesMentionedIn("우진 선생님", compound).map((p) => p.id)).toEqual(["s1"]);
+    expect(candidatesMentionedIn("진 선생님, 민 선생님", compound)).toEqual([]);
   });
 
   it("띄어쓰기는 보지 않는다", () => {
@@ -36,6 +48,14 @@ describe("candidatesMentionedIn — 글에 이름이 나온 후보만", () => {
   it("받은 항목 모양 그대로 돌려준다(다른 필드는 부르는 쪽이 뺀다)", () => {
     const withExtra = [{ id: "u1", name: "김영희", memo: "x" }];
     expect(candidatesMentionedIn("김영희", withExtra)).toEqual(withExtra);
+  });
+});
+
+describe("AI_SEND_PRIVACY_NOTICE — 변경 이력에 남는 것을 사실대로", () => {
+  it("변경 이력에는 누가 언제 보냈는지와 글자 수·해석 건수만 남는다고 알린다", () => {
+    expect(AI_SEND_PRIVACY_NOTICE).toContain("이 앱은 보낸 글을 저장하지 않습니다");
+    expect(AI_SEND_PRIVACY_NOTICE).toContain("변경 이력에는 누가 언제 보냈는지와 글자 수·해석 건수만 남습니다");
+    expect(AI_SEND_PRIVACY_NOTICE).not.toContain("글자 수만 남습니다");
   });
 });
 

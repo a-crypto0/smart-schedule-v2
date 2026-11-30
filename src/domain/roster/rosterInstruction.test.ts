@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateRosterInstructionResult } from "./rosterInstruction";
+import { ROSTER_CLIENT_NAME_REQUIRED, rosterClientsToSend, validateRosterInstructionResult } from "./rosterInstruction";
 
 const instruction = { clientId: "c1", workerId: null, service: "돌봄코치", dates: [{ kind: "everyWeekday", weekday: 3 }], action: "extend", startTime: null, endTime: null, extraMinutes: 60, sourceText: "수요일 돌봄코치를 1시간 늘려줘" };
 const validate = (value: unknown) => validateRosterInstructionResult(value, new Set(["c1"]), new Set(["w1"]));
@@ -44,5 +44,24 @@ describe("roster instruction validation", () => {
   it("삭제에는 시간이 필요 없다", () => {
     const remove = { ...instruction, action: "remove", extraMinutes: null };
     expect(validate({ instructions: [remove], clarification: "" }).instructions[0]).toEqual(remove);
+  });
+});
+
+// 사용자 결정 2026-11-30: 대상자 이름이 가장 민감하다 — 여럿 골랐으면 요청 글에 이름이 나온 대상자만 Gemini로 보낸다.
+describe("rosterClientsToSend — Gemini로 보낼 대상자", () => {
+  const clients = [{ id: "a", name: "김지원" }, { id: "b", name: "이수민" }, { id: "c", name: "박하늘" }];
+
+  it("한 명만 골랐으면 글에 이름이 없어도 그 사람을 보낸다", () => {
+    expect(rosterClientsToSend("수요일 돌봄코치를 1시간 늘려줘", [clients[0]])).toEqual([clients[0]]);
+  });
+
+  it("여럿 골랐으면 글에 이름이 나온 사람만 보낸다 — 성을 뺀 이름도 알아본다", () => {
+    expect(rosterClientsToSend("김지원 수요일 1시간 늘려줘", clients)).toEqual([clients[0]]);
+    expect(rosterClientsToSend("하늘 님 목요일 빼 주고 이수민 금요일 30분 늘려줘", clients)).toEqual([clients[1], clients[2]]);
+  });
+
+  it("여럿 골랐는데 글에 아무 대상자 이름이 없으면 빈 명단이다 — 보내지 않고 이름을 묻는다", () => {
+    expect(rosterClientsToSend("모든 대상자의 수요일을 30분 늘려줘", clients)).toEqual([]);
+    expect(ROSTER_CLIENT_NAME_REQUIRED).toContain("대상자 이름을 적어 주세요");
   });
 });

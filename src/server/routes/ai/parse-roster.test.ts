@@ -10,7 +10,7 @@ vi.mock("@/server/security/rateLimit", () => ({ consumeScopedRateLimit: mocks.ra
 vi.mock("@/server/ai/geminiClient", () => ({ generateStructuredJson: mocks.generate, isAiConfigured: mocks.configured, assertAiConfigured: mocks.assertConfigured }));
 
 import { GET, POST } from "./parse-roster";
-import { ROSTER_TOOL_SCHEMA } from "@/domain/roster/rosterInstruction";
+import { ROSTER_CLIENT_NAME_REQUIRED, ROSTER_TOOL_SCHEMA } from "@/domain/roster/rosterInstruction";
 
 const input = { text: "수요일 돌봄코치를 1시간 늘려줘", year: 2026, month: 9, clients: [{ id: "c1", name: "대상자" }], workers: [{ id: "w1", name: "지원인력" }] };
 const result = { instructions: [{ clientId: "c1", workerId: null, service: "돌봄코치", dates: [{ kind: "everyWeekday", weekday: 3 }], action: "extend", startTime: null, endTime: null, extraMinutes: 60, sourceText: input.text }], clarification: "" };
@@ -84,6 +84,36 @@ describe("parse-roster route", () => {
     expect(typeof audit.expireAt).toBe("object");
     expect(JSON.stringify(audit)).not.toContain(input.text);
     expect(JSON.stringify(audit)).not.toContain(input.clients[0].name);
+  });
+  // 사용자 결정 2026-11-30: 대상자를 여럿 골랐으면 요청 글에 이름이 나온 대상자만 Gemini로 보낸다.
+  describe("대상자를 여럿 골랐을 때", () => {
+    const several = [{ id: "client-a", name: "김지원" }, { id: "client-b", name: "이수민" }, { id: "client-c", name: "박하늘" }];
+
+    it("글에 이름이 나온 대상자만 보내고, 가명은 그 명단 안에서 다시 매긴다", async () => {
+      const text = "이수민 대상자의 수요일 돌봄코치를 1시간 늘려줘";
+      mocks.generate.mockResolvedValue({ ...result, instructions: [{ ...result.instructions[0], sourceText: text }] });
+      const response = await POST(request({ ...input, text, clients: several }));
+      expect(response.status).toBe(200);
+      const { system } = mocks.generate.mock.calls[0][0] as { system: string };
+      expect(system).toContain('[{"id":"c1","name":"이수민"}]');
+      for (const unnamed of ["김지원", "박하늘", "client-"]) expect(system).not.toContain(unnamed);
+      // 돌아온 가명 c1은 보낸 명단의 실제 id로 되돌린다(고른 순서의 첫째가 아니다)
+      expect((await response.json()).instructions[0].clientId).toBe("client-b");
+    });
+
+    it("글에 대상자 이름이 없으면 Gemini를 부르지 않고 200으로 이름을 묻는다 — 호출 한도·변경 이력도 쓰지 않는다", async () => {
+      const response = await POST(request({ ...input, text: "모든 대상자의 수요일 돌봄코치를 30분 늘려줘", clients: several }));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ instructions: [], clarification: ROSTER_CLIENT_NAME_REQUIRED });
+      expect(mocks.generate).not.toHaveBeenCalled();
+      expect(mocks.rate).not.toHaveBeenCalled();
+      expect(mocks.audit).not.toHaveBeenCalled();
+    });
+
+    it("한 명만 골랐으면 글에 이름이 없어도 예전처럼 그 대상자를 보낸다", async () => {
+      await POST(request({ ...input, clients: [several[2]] }));
+      expect((mocks.generate.mock.calls[0][0] as { system: string }).system).toContain('[{"id":"c1","name":"박하늘"}]');
+    });
   });
   it("출력 계약과 다른 모델 응답을 거부한다", async () => {
     mocks.generate.mockResolvedValue({ text: "done" });

@@ -2,6 +2,7 @@ import { isValidDateSpec, type DateSpec } from "@/domain/availability/relativeDa
 import { isValidTimeString } from "@/domain/availability/availability";
 import { toMinutes } from "@/domain/schedule/timeMath";
 import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
+import { candidatesMentionedIn, type AiCandidate } from "@/domain/shared/aiCandidates";
 
 export const MAX_ROSTER_INPUT_LENGTH = 2000;
 const MAX_ROSTER_INSTRUCTIONS = 10;
@@ -30,6 +31,18 @@ export interface RosterInstructionInput {
   month: number;
   clients: Array<{ id: string; name: string }>;
   workers: Array<{ id: string; name: string }>;
+}
+
+/** 대상자를 여럿 골랐는데 요청 글에 대상자 이름이 없을 때 묻는 말 — 이때는 Gemini를 부르지 않는다. */
+export const ROSTER_CLIENT_NAME_REQUIRED = "대상자를 여러 명 골랐습니다. 어느 분의 근무인지 요청 글에 대상자 이름을 적어 주세요.";
+
+/**
+ * Gemini로 보낼 대상자(사용자 결정 2026-11-30). 한 명만 골랐으면 그 사람을 보낸다 — 글에 이름이 없어도 누구인지 분명하다.
+ * 여럿 골랐으면 요청 글에 이름이 나온 사람만 보낸다(지원인력과 같은 `candidatesMentionedIn`). 대상자 이름이 가장 민감하다.
+ * 빈 배열이면 보내지 않고 이름을 묻는다(`ROSTER_CLIENT_NAME_REQUIRED`). 화면과 서버가 같은 함수를 쓴다.
+ */
+export function rosterClientsToSend<T extends AiCandidate>(text: string, clients: readonly T[]): T[] {
+  return clients.length === 1 ? [...clients] : candidatesMentionedIn(text, clients);
 }
 
 const dateSchema = {

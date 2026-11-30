@@ -1,7 +1,8 @@
 // src/server/routes/ai/parse-roster.ts
 // 말로 적은 근무표 조정 요청을 구조화해 돌려준다 — 저장하지 않는다(화면이 시나리오로 검토한다).
-// 프라이버시: 요청 글·고른 대상자 이름·글에 이름이 나온 지원인력 이름만 Google Gemini로 나간다. id는 가명이다(A5-034).
-// 본문은 저장하지 않는다 — 감사 로그에는 글자 수와 해석 건수만.
+// 프라이버시: 요청 글과, 글에 이름이 나온 대상자·지원인력 이름만 Google Gemini로 나간다(대상자를 한 명만 골랐으면 그 사람).
+// id는 가명이다(A5-034). 대상자를 여럿 골랐는데 글에 대상자 이름이 없으면 Gemini를 부르지 않고 이름을 묻는다(사용자 결정 2026-11-30).
+// 본문은 저장하지 않는다 — 감사 로그에는 누가·언제와 글자 수·해석 건수만.
 import { NextRequest, NextResponse } from "next/server";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { readJsonBody } from "@/server/http/jsonBody";
@@ -12,7 +13,10 @@ import { buildAiRosterParseAuditLog } from "@/domain/audit/auditLog";
 import { aliasCandidates, candidatesMentionedIn, type AliasedCandidates } from "@/domain/shared/aiCandidates";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { isValidPeriodYear } from "@/domain/shared/inputLimits";
-import { MAX_ROSTER_INPUT_LENGTH, ROSTER_TOOL_SCHEMA, validateRosterInstructionResult, type RosterInstructionInput } from "@/domain/roster/rosterInstruction";
+import {
+  MAX_ROSTER_INPUT_LENGTH, ROSTER_CLIENT_NAME_REQUIRED, ROSTER_TOOL_SCHEMA, rosterClientsToSend, validateRosterInstructionResult,
+  type RosterInstructionInput, type RosterInstructionResult,
+} from "@/domain/roster/rosterInstruction";
 
 const INVALID = "invalid-ai-roster-input";
 const RATE_LIMIT = { maxAttempts: 5, windowMs: 60_000 };
@@ -41,7 +45,7 @@ function validateInput(value: unknown): RosterInstructionInput {
   return { text: text.trim(), year: year as number, month: month as number, clients: candidates(body.clients, 30, false), workers: candidates(body.workers, 200, true) };
 }
 
-/** Gemini로 보내는 명단 — 대상자는 고른 사람 전부, 지원인력은 요청 글에 이름이 나온 사람만. 둘 다 가명(c1·w1 …)이다. */
+/** Gemini로 보내는 명단 — 요청 글에 이름이 나온 사람만(대상자는 한 명만 골랐으면 그 사람, `rosterClientsToSend`). 둘 다 가명(c1·w1 …)이다. */
 interface SentRoster {
   clients: AliasedCandidates;
   workers: AliasedCandidates;
@@ -55,12 +59,12 @@ function systemPrompt(input: RosterInstructionInput, sent: SentRoster): string {
     "add=새 근무 추가, setTime=기존 근무 시작/종료 변경, extend=기존 근무 종료 연장(분), remove=해당 근무 삭제이다.",
     "add/setTime은 당일 시작/종료 시각을 모두 명시해야 한다. 자정 넘김 요청은 지원하지 않으므로 clarification으로 안내한다. extend는 양의 정수 extraMinutes(최대 720)가 필요하다.",
     "불필요한 startTime/endTime/extraMinutes는 null로 둔다. remove는 세 값 모두 null이다. workerId를 지정하지 않으면 기존 해당 근무를 뜻하며 null로 둔다. 새 근무에 인력 미지정이면 clarification으로 질문한다.",
-    "대상자가 하나 선택되었으면 그 clientId를 사용할 수 있다. 여러 대상자 중 누구인지 불명확하거나 동명이인 또는 지원인력이 불명확하면 추측하지 않는다.",
+    "대상자 후보가 하나이면 그 clientId를 사용할 수 있다. 여러 대상자 중 누구인지 불명확하거나 동명이인 또는 지원인력이 불명확하면 추측하지 않는다.",
     "대상자, 서비스, 날짜, 작업, 시간 또는 연장량 중 필요한 정보가 부족하면 instructions는 빈 배열로 두고 clarification에 필요한 정보를 질문한다. 한 부분이라도 불명확하면 요청 전체를 확인한다.",
     "예: '수요일 돌봄코치를 늘려줘'는 연장량이 없으므로 instructions:[]와 '수요일 돌봄코치를 몇 분 늘릴까요?'를 반환한다.",
     "예: 대상자 하나가 선택된 '매주 수요일 돌봄코치를 1시간 늘려줘'는 action:extend, dates:[{kind:everyWeekday,weekday:3}], extraMinutes:60, workerId:null이다.",
     "sourceText에는 해당 작업의 근거 문장을 그대로 담는다. 해석이 완성되면 clarification은 빈 문자열이다. 최대 10건을 넘는 요청은 문장을 나눠 달라고 질문한다.",
-    `대상자 후보: ${JSON.stringify(sent.clients.sent)}`,
+    `대상자 후보(여럿 골랐으면 요청 글에 이름이 나온 사람만): ${JSON.stringify(sent.clients.sent)}`,
     `지원인력 후보(요청 글에 이름이 나온 사람만): ${JSON.stringify(sent.workers.sent)}`,
   ].join("\n");
 }
@@ -79,12 +83,16 @@ export async function POST(request: NextRequest) {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const input = validateInput(await readJsonBody(request, 64 * 1024));
     assertAiConfigured();
+    const clients = rosterClientsToSend(input.text, input.clients);
+    // 여럿 골랐는데 글에 대상자 이름이 없다 — AI가 되묻는 것과 같은 모양(200 · 빈 지시 + 질문)으로 바로 답한다.
+    // Gemini로 아무것도 나가지 않으므로 호출 한도를 쓰지 않고 변경 이력도 남기지 않는다.
+    if (clients.length === 0) return NextResponse.json({ instructions: [], clarification: ROSTER_CLIENT_NAME_REQUIRED } satisfies RosterInstructionResult);
     const db = getAdminDb();
     const now = new Date().toISOString();
     await consumeScopedRateLimit(db, "ai-roster-parse", actor.uid, now, RATE_LIMIT);
-    // 외부로는 가명만 — 실제 id는 나가지 않고, 이름이 나오지 않은 지원인력은 명단에도 없다(A5-034).
+    // 외부로는 가명만 — 실제 id는 나가지 않고, 이름이 나오지 않은 사람은 명단에도 없다(A5-034).
     const sent: SentRoster = {
-      clients: aliasCandidates("c", input.clients),
+      clients: aliasCandidates("c", clients),
       workers: aliasCandidates("w", candidatesMentionedIn(input.text, input.workers)),
     };
     const output = await generateStructuredJson({

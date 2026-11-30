@@ -91,8 +91,34 @@ describe("AI 근무표 요청 검토", () => {
   it("보내기 전에 무엇이 구글 AI로 가는지와 앱이 글을 저장하지 않는다는 것을 알린다 (B5-010)", async () => {
     render(<AiRosterRequestBox {...baseProps} />);
     const notice = await screen.findByText(/구글 AI\(Gemini\)로 보내 읽게 합니다/);
-    expect(notice.textContent).toContain("요청 글과 고른 대상자 이름, 글에 이름이 나온 지원인력 이름");
+    expect(notice.textContent).toContain("요청 글과, 글에 이름이 나온 대상자·지원인력 이름");
+    expect(notice.textContent).toContain("대상자를 한 명만 골랐으면 그 대상자 이름");
     expect(notice.textContent).toContain("이 앱은 보낸 글을 저장하지 않습니다");
+    expect(notice.textContent).toContain("누가 언제 보냈는지와 글자 수·해석 건수만");
     expect(mocks.parse).not.toHaveBeenCalled();
+  });
+
+  // 사용자 결정 2026-11-30: 대상자를 여럿 골랐으면 요청 글에 이름이 나온 대상자만 보낸다.
+  describe("대상자를 여럿 골랐을 때", () => {
+    const several = [{ id: "c1", name: "김지원" }, { id: "c2", name: "이수민" }, { id: "c3", name: "박하늘" }] as Client[];
+
+    it("요청 글에 이름이 나온 대상자만 보낸다", async () => {
+      render(<AiRosterRequestBox {...baseProps} clients={several} />);
+      await waitFor(() => expect((screen.getByLabelText("조정 요청") as HTMLTextAreaElement).disabled).toBe(false));
+      fireEvent.change(screen.getByLabelText("조정 요청"), { target: { value: "수민 님 수요일 돌봄코치를 1시간 늘려줘" } });
+      fireEvent.click(screen.getByRole("button", { name: "AI 조정안 만들기" }));
+      await waitFor(() => expect(mocks.parse).toHaveBeenCalled());
+      expect(mocks.parse.mock.calls[0][0].clients).toEqual([{ id: "c2", name: "이수민" }]);
+    });
+
+    it("글에 대상자 이름이 없으면 보내지 않고 대상자 이름을 적어 달라고 한다", async () => {
+      render(<AiRosterRequestBox {...baseProps} clients={several} />);
+      await waitFor(() => expect((screen.getByLabelText("조정 요청") as HTMLTextAreaElement).disabled).toBe(false));
+      fireEvent.change(screen.getByLabelText("조정 요청"), { target: { value: "모든 대상자의 수요일 돌봄코치를 30분 늘려줘" } });
+      fireEvent.click(screen.getByRole("button", { name: "AI 조정안 만들기" }));
+      expect((await screen.findByRole("alert")).textContent).toBe("대상자를 여러 명 골랐습니다. 어느 분의 근무인지 요청 글에 대상자 이름을 적어 주세요.");
+      expect(mocks.parse).not.toHaveBeenCalled();
+      expect(baseProps.loadInput).not.toHaveBeenCalled();
+    });
   });
 });
