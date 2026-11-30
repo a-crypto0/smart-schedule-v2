@@ -2,8 +2,10 @@
 /*
  * PWA 아이콘 생성 (일회성 — 산출 PNG는 public/에 커밋한다)
  *
- * sharp는 Next.js의 동반 의존성으로 node_modules에 이미 존재한다.
- * 앱 dependencies에는 추가하지 않으며, 디자인 변경 시에만 재실행한다.
+ * 아이콘 디자인의 원본이라 남긴다(A7-046). 디자인을 바꿀 때만 다시 돌리고, npm 스크립트는 두지 않는다.
+ * sharp는 package.json에 없다 — next의 optionalDependencies(sharp ^0.34.3 || ^0.35.5)로 함께 설치된다.
+ * 플랫폼 바이너리가 없어 설치되지 않았으면 `npm install --no-save sharp`로 받은 뒤 돌린다(package.json은 바뀌지 않는다).
+ * 2026-11-30 확인: sharp 0.35.5로 돌리면 커밋된 PNG 4개가 바이트까지 같게 다시 나온다.
  *
  * 사용: node scripts/generate-pwa-icons.js
  */

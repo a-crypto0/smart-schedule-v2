@@ -71,6 +71,9 @@ function markerShiftInput(coach: Worker, date: string, dayType: "weeklyRest" | "
 
 export function useHouseCoachRoster() {
   const { user } = useAuth();
+  // 이 화면은 관리자 메뉴에만 있다(navigation의 adminOnly — 주소로 열어도 resolveSettingsTab이 첫 화면으로 돌린다).
+  // 아래 isAdmin 분기(읽기 전용 칸·쓰기 단추 숨김·저장 전 확인)는 다른 역할이 열었을 때의 방어로 남긴다 — 최종 방어는
+  // 관리자 전용 API(/api/house-coach-shifts·house-coach-config)와 rules다(A6-085). 지우려면 HouseCoachRosterPanel.behaviour.test의 비관리자 사례도 함께.
   const isAdmin = hasRole(user, "admin");
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
