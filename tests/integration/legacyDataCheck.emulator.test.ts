@@ -31,6 +31,11 @@ const SEED: Record<string, Record<string, Record<string, unknown>>> = {
     s3: { service: "시니어", date: "2026-11-03", isPublicHolidaySession: false },
     s4: { service: "주간활동 확장형", date: "2026-11-04" },
     s5: { date: "2026-11-05" },
+    s6: { service: "주간활동(확장형)", date: "2026-11-06" },
+  },
+  patterns: {
+    p1: { service: "주간활동" },
+    p2: { service: "주간활동(확장형)" },
   },
   houseCoachShifts: {
     h1: { breakMinutes: 0, dayType: "work" },
@@ -88,8 +93,10 @@ describe("check:legacy — 에뮬레이터의 실제 조회", () => {
     expect(found("scenarios-without-owner")).toBe(2);
     // 휴게 키가 없거나 null — 휴게 0분(키째 0)은 현행이다.
     expect(found("coach-shifts-without-break")).toBe(2);
-    // 표 밖 이름과 service 없는 문서 — in에 안 걸린다.
-    expect(found("schedules-unlisted-service")).toBe(2);
+    // 표 밖 이름 둘과 service 없는 문서 — in에 안 걸린다.
+    expect(found("schedules-unlisted-service")).toBe(3);
+    expect(found("schedules-day-activity-extended")).toBe(1);
+    expect(found("patterns-day-activity-extended")).toBe(1);
   });
 
   it("--detail --yes는 select()로 문서를 받아 이월 기준 연도·지문을 세고, not-in으로 표 밖 이름만 모은다", async () => {
@@ -97,7 +104,10 @@ describe("check:legacy — 에뮬레이터의 실제 조회", () => {
     expect(found("clients-carryover-reseed")).toBe(2);
     expect(result.documents.find((entry) => entry.check.id === "clients-carryover-reseed")?.sampleIds.sort()).toEqual(["c2", "c3"]);
     expect(found("scenarios-baseline-without-fingerprint")).toBe(1);
-    expect(result.unlistedNames?.names).toEqual([{ service: "주간활동 확장형", count: 1 }]);
+    expect(result.unlistedNames?.names.sort((a, b) => a.service.localeCompare(b.service))).toEqual([
+      { service: "주간활동 확장형", count: 1 },
+      { service: "주간활동(확장형)", count: 1 },
+    ]);
     // 상시 가용성 {}는 저장된 그대로 빈 맵으로 읽힌다(키를 지운 '미설정'과 다르다).
     expect(result.emptyWeekly?.workerIds).toEqual(["w1"]);
   });

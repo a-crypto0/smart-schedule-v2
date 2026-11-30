@@ -73,6 +73,9 @@ export interface LegacyCountCheck {
   ifFound: string[];
 }
 
+/** 폐지한 서비스의 옛 이름 — `scripts/migrate-day-activity-extended.ts`가 "주간활동"으로 바꾼다. */
+export const DAY_ACTIVITY_EXTENDED_LEGACY_SERVICE = "주간활동(확장형)";
+
 export const LEGACY_COUNT_CHECKS: LegacyCountCheck[] = [
   {
     id: "users-without-roles",
@@ -158,6 +161,21 @@ export const LEGACY_COUNT_CHECKS: LegacyCountCheck[] = [
       "npm run check:legacy -- --detail --yes로 이름을 본다. 이름을 고칠지(가산·색이 바뀐다) 사람이 정하기 전에는 기본값을 지우지 않는다.",
     ],
   },
+  ...(["schedules", "patterns"] as const).map((collection): LegacyCountCheck => ({
+    id: `${collection}-day-activity-extended`,
+    refs: "A7-041",
+    title: `서비스가 옛 이름 "${DAY_ACTIVITY_EXTENDED_LEGACY_SERVICE}"인 ${collection === "schedules" ? "근무" : "반복 패턴"} — 일회성 마이그레이션이 남긴 것`,
+    collection,
+    direct: { collection, filters: [{ field: "service", op: "==", value: DAY_ACTIVITY_EXTENDED_LEGACY_SERVICE }] },
+    noFallback: true,
+    ifZero: [
+      "migrate:day-activity-extended가 끝났다는 증적이다(대상자 serviceLimits 키는 이 점검이 보지 않는다).",
+      "users-without-roles도 0건이면 scripts/migrate-roles.ts·scripts/migrate-day-activity-extended.ts를 보관하고 package.json 스크립트를 지운다(A7-041).",
+    ],
+    ifFound: [
+      "npm run migrate:day-activity-extended -- --dry-run --yes → -- --yes로 바꾼 뒤 다시 점검한다. 그 전에는 마이그레이션 스크립트를 지우지 않는다.",
+    ],
+  })),
 ];
 
 /** 문서를 받아야 아는 점검(`--detail`). `matches`가 참인 문서를 센다. */

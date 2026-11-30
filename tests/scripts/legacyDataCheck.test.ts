@@ -89,6 +89,11 @@ const LEGACY_DATA: Record<string, Doc[]> = {
     { id: "s3", data: { service: "시니어", date: "2026-11-03", isPublicHolidaySession: false } },
     { id: "s4", data: { service: "주간활동 확장형", date: "2026-11-04" } },
     { id: "s5", data: { date: "2026-11-05" } },
+    { id: "s6", data: { service: "주간활동(확장형)", date: "2026-11-06" } },
+  ],
+  patterns: [
+    { id: "p1", data: { service: "주간활동" } },
+    { id: "p2", data: { service: "활동지원" } },
   ],
   houseCoachShifts: [
     { id: "h1", data: { breakMinutes: 0 } },
@@ -137,14 +142,17 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
     expect(found(result, "scenarios-without-owner")).toBe(2);
     // 휴게 0분은 현행(키째 0, A6-001) — 키가 없는 것만 옛 모양
     expect(found(result, "coach-shifts-without-break")).toBe(1);
-    // 표 밖 이름 + service 없음
-    expect(found(result, "schedules-unlisted-service")).toBe(2);
+    // 표 밖 이름 둘(띄어쓴 옛 이름·괄호 옛 이름) + service 없음
+    expect(found(result, "schedules-unlisted-service")).toBe(3);
+    // 주간활동(확장형) 마이그레이션이 남긴 것 — 근무 1, 패턴 0(A7-041)
+    expect(found(result, "schedules-day-activity-extended")).toBe(1);
+    expect(found(result, "patterns-day-activity-extended")).toBe(0);
   });
 
   it("보낸 조회가 출력에 적힌 조회와 같다 — 운영자가 콘솔에서 같은 조회를 다시 볼 수 있다", async () => {
     const { billed, output } = await run([]);
     expect(billed.countQueries).toEqual([
-      "users", "schedules", "scheduleScenarios", "houseCoachShifts",
+      "users", "schedules", "scheduleScenarios", "houseCoachShifts", "patterns",
       ...LEGACY_COUNT_CHECKS.map((check) => describeQuery((check.current ?? check.direct)!, "")),
     ]);
     expect(output).toContain('users.where("roles", "array-contains-any", ["admin","staff","coach","worker"]).count() = 2');
@@ -168,6 +176,7 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
     const clean = await run([], {
       users: [{ id: "admin", data: { role: "admin", roles: ["admin"] } }],
       schedules: [{ id: "s1", data: { service: "활동지원" } }],
+      patterns: [{ id: "p1", data: { service: "주간활동" } }],
       houseCoachShifts: [{ id: "h1", data: { breakMinutes: 60 } }],
       scheduleScenarios: [{ id: "sc1", data: { ownerId: "staff-1" } }],
     });
@@ -183,7 +192,8 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
     const { output } = await run([]);
     expect(output).toContain(
       "check:legacy 2026-11-30 (에뮬레이터 test): users-without-roles=3, users-empty-roles=1, schedules-public-holiday-session=1, "
-      + "scenarios-without-owner=2, coach-shifts-without-break=1, schedules-unlisted-service=2",
+      + "scenarios-without-owner=2, coach-shifts-without-break=1, schedules-unlisted-service=3, "
+      + "schedules-day-activity-extended=1, patterns-day-activity-extended=0",
     );
     expect(formatEvidenceLine("2026-12-01T00:00:00Z", "실제 프로젝트 p", [])).toBe("check:legacy 2026-12-01 (실제 프로젝트 p): ");
   });
@@ -200,8 +210,8 @@ describe("check:legacy --detail — 문서를 받는 점검", () => {
     const { error, billed } = await run(["--detail"]);
     expect(error?.message).toMatch(/--yes/);
     expect(billed.documentGets).toEqual([]);
-    // 컬렉션 전체 수만 셌다(clients 포함 5건).
-    expect(billed.countQueries).toEqual(["users", "schedules", "scheduleScenarios", "houseCoachShifts", "clients"]);
+    // 컬렉션 전체 수만 셌다(clients 포함 6건).
+    expect(billed.countQueries).toEqual(["users", "schedules", "scheduleScenarios", "houseCoachShifts", "patterns", "clients"]);
   });
 
   it("--detail --yes면 이월 기준 연도·시나리오 지문·표 밖 서비스 이름을 센다", async () => {
@@ -212,7 +222,7 @@ describe("check:legacy --detail — 문서를 받는 점검", () => {
     expect(result?.documents.find((entry) => entry.check.id === "clients-carryover-reseed")?.sampleIds).toEqual(["c2", "c3"]);
     expect(found(result, "scenarios-baseline-without-fingerprint")).toBe(1);
     // not-in은 service 없는 문서를 빼고 이름만 모은다.
-    expect(result?.unlistedNames?.names).toEqual([{ service: "주간활동 확장형", count: 1 }]);
+    expect(result?.unlistedNames?.names).toEqual([{ service: "주간활동 확장형", count: 1 }, { service: "주간활동(확장형)", count: 1 }]);
     expect(output).toContain('"주간활동 확장형": 1건');
     // 상시 가용성 {}(모든 요일 불가) — 인력 id만 낸다(A6-003).
     expect(result?.emptyWeekly?.workerIds).toEqual(["w1"]);

@@ -116,7 +116,7 @@ CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 
 
 운영자 `npm run check:legacy` 실행(쓰기 없음)
 → 맨 먼저 `대상: 실제 프로젝트 …`를 출력한다 — 의도한 곳이 아니면 바로 멈춘다(Ctrl+C). 설정 프로젝트와 서비스 계정 키가 다르면 스스로 멈춘다
-→ 1단계: 컬렉션 전체 수 count() 4건, 2단계: 점검 count() 6건 — 시작 전에 예상 읽기를 보인다(목표 규모 ≈100읽기, 근무 수만 건이면 그만큼 1,000건당 1)
+→ 1단계: 컬렉션 전체 수 count() 5건, 2단계: 점검 count() 8건 — 시작 전에 예상 읽기를 보인다(목표 규모 ≈100읽기, 근무 수만 건이면 그만큼 1,000건당 1)
 → 점검마다 **보낸 조회 그대로**(`users.where("roles", "array-contains-any", […]).count()` 꼴)와 건수, 건수에 맞는 할 일을 출력한다.
   Firestore는 '필드가 없는 문서'를 직접 고를 수 없어 옛 모양 = 전체 − 현행 모양으로 센다(필터는 그 필드가 없는 문서를 늘 뺀다 —
   에뮬레이터 통합 테스트 `tests/integration/legacyDataCheck.emulator.test.ts`가 이 의미를 확인한다)
@@ -132,6 +132,7 @@ CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 
 | `schedules-public-holiday-session` — `isPublicHolidaySession == true`(A5-057, 만드는 코드 없음) | `src/types/schedule.ts:21` 필드와 읽는 곳 전부(`grep -rn isPublicHolidaySession src` — 달력·인쇄·현황·바우처·roster, `server/routes/schedules/by-clients.ts` 필드 목록·`worker-summary.ts`), 시니어 회차 설명(`domain/schedule/seniorSessions.ts`)과 테스트 픽스처 | 시니어 회차에 세는 옛 문서다 — 지울지 사람이 정한 뒤 마이그레이션(변경 전 값 기록 — `scripts/lib/migrationRunner.ts`)으로 정리하고 다시 점검 |
 | `scenarios-without-owner` — ownerId 없는 시나리오(B5-026) | `src/server/routes/schedule-scenarios.ts:153-155`(assertScenarioOwner의 `undefined`)·`:208`(`ownerId !== undefined`) — ownerId가 undefined로 쓰기에 들어가지 않게 가드는 남긴다 | 관리자가 필요 없는 옛 시나리오를 지운다(백필하지 않기로 했다) |
 | `coach-shifts-without-break` — 휴게 분 없는 주거코치 근무(A6-001) | **유지 권장** — `src/domain/payroll/coachPayroll.ts:68`의 `COACH_DEFAULT_BREAK_MINUTES` 폴백(지우면 근무 창 기본값 `src/features/coach/HouseCoachModal.tsx`도 함께) | 급여가 휴게 60분을 뺀다 — 폴백을 지우려면 breakMinutes 백필과 영향 월 `reportSources` 올림이 먼저(급여 금액이 바뀔 수 있다) |
+| `schedules-day-activity-extended`·`patterns-day-activity-extended` — 서비스가 옛 이름 "주간활동(확장형)"(A7-041) | 할 일 없음 — `migrate:day-activity-extended`가 끝났다는 증적이다. `users-without-roles`도 0건이면 `scripts/migrate-roles.ts`·`scripts/migrate-day-activity-extended.ts`를 보관(예: `scripts/archive/`)하고 package.json `migrate:roles`·`migrate:day-activity-extended`를 지운다(게이트에서는 2026-11-09에 이미 뺐다 — A1-004·A1-005) | `npm run migrate:day-activity-extended -- --dry-run --yes` → `-- --yes` → 다시 점검 |
 | `schedules-unlisted-service` — 능력표 밖 서비스명(service 없음 포함) | **유지 권장** — `src/domain/service/serviceRegistry.ts:269` `UNLISTED_SERVICE_SUNDAY_FACTOR`·`src/constants/colors.ts:50` `DEFAULT_SERVICE_COLOR_STYLE` | `--detail --yes`로 이름을 본다. 이름을 고칠지(가산·색이 바뀐다) 사람이 정한다 |
 | `clients-carryover-reseed`(`--detail`) — 기준 연도 없이 시작값·1월 아닌 시작월이 있는 대상자 | **유지 권장** — `src/domain/client/carryover.ts:55, 61`의 `startYear === undefined` 분기(지우면 상세 경고 `ClientInlineDetail`·편집 검사 `clientEditorForm`도) | 관리 › 대상자에서 이월 기준 연도를 채운다(사람이 판단 — 이월 시간이 바뀔 수 있다) |
 | `scenarios-baseline-without-fingerprint`(`--detail`) — 지문 없는 baseline | `src/domain/scenario/scenarioPromote.ts:176-178`(updatedAt 판정)·`src/types/scenario.ts:26`(`fingerprint?` → 필수)·`scenarioPromote.test.ts` 옛 사례 | 반영 때 확인 창이 더 뜰 뿐이다 — 필요 없는 옛 시나리오를 지운다 |
