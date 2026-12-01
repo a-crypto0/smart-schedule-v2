@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-11-30 (수정 로드맵 3순위 3-6 문서 — 코드는 2026-11-26. 보안 3순위: 지운 대상자 쓰기 차단·관리자 안전장치·CSV 수식 무해화·AI 전송 줄이기·보안 헤더·운영 스크립트 기록·브라우저 `in` 청크 9. 그 전: 2026-11-25 3-5 라우트 테스트 — 실제 인증 경계 인가 행렬·저장 분기 통합·라우트 테스트 래칫)
+> 마지막 업데이트: 2026-12-01 (수정 로드맵 3순위 3-7 — 레거시 점검 도구 `check:legacy`·잠금 골격 삭제·"무엇" 주석 삭제·1행 경로 주석 필수·주석 규칙, 사용자 결정 2026-11-30(AI 근무표 조정은 이름이 나온 대상자만·로컬 권한 설정 좁힘) — **수정 로드맵 1~3순위 코드·문서 완료**(3-7의 운영 증적·재추출 판정은 대기). 그 전: 2026-11-30 3-6 보안 3순위 문서 — 지운 대상자 쓰기 차단·관리자 안전장치·CSV 수식 무해화·AI 전송 줄이기·보안 헤더·운영 스크립트 기록·브라우저 `in` 청크 9)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -25,11 +25,11 @@
 | 운영 스크립트 절차 | `docs/development/operations-scenarios.md` |
 | ⛔ `vibecoding/` 폴더 | `vibecoding/_사본-안내-편집금지.md` — 전역 스킬의 **읽기 전용 백업 사본**이라 편집 금지 |
 | 남은 리팩토링 계획 | `docs/modularization-plan-2026-08-09.md` |
-| 근무표 자동 생성 계획(1~6단계 구현 — 설계 기록) | `docs/schedule-auto-roster-plan-2026-08-31.md` |
+| 근무표 자동 생성 계획(1~6단계 구현 — 설계 기록, 잠금은 보류) | `docs/schedule-auto-roster-plan-2026-08-31.md` |
 | 읽기 한도 초과 대응 계획(1단계·5.1 현황 이월·5.3·5.5·5.6 구현, 5.4는 1단계만 — 5.2·5.4 후반·계측기 남음) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
 | 2인 동시 지원 예외(설계·결정) | `docs/pair-support-plan-2026-10-27.md` |
 | 종합 분석·평가(2026-10-28~11-03, 완료) | `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §9 최종 요약 → 구조도 `C1-구조도.md`·설계도 `C2-설계도.md` |
-| 분석 뒤 수정 진행(1순위 2026-11-03·2순위 2026-11-16 완료, 3순위 3-1~3-6 2026-11-26까지 완료 — 3-7 레거시·주석·문서 남음) | 같은 문서 §10·§11·§12(운영자 확인·결정 대기 항목 포함) → 남은 3순위는 `C2-설계도.md` §4 |
+| 분석 뒤 수정 진행(수정 로드맵 1~3순위 코드·문서 완료 2026-12-01 — 남은 것: 운영자 확인·3-7 레거시 운영 증적·'재추출에서 낡음 0' 판정, 결정 대기 2건, 근무 불가 사유 화면(다음 단계)·처리방침 문구) | 같은 문서 §10·§11·§12(끝의 '수정 로드맵 코드·문서 완료') → 묶음표는 `C2-설계도.md` §4 |
 
 ## 실행과 검증
 
@@ -54,10 +54,10 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-11-30): lint · tsc · vitest **335 files / 4805 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0 · smoke:http(보안 헤더 포함),
-에뮬레이터 test:rules **60** · test:integration **139** · test:e2e:emulator **27** 로컬 통과.
+최신 검증(2026-12-01): lint · tsc · vitest **337 files / 4848 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0 · smoke:http(보안 헤더 포함),
+에뮬레이터 test:rules **60** · test:integration **143** · test:e2e:emulator **27** 로컬 통과.
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
-`measure:read-budget`는 실제 Firebase 자격증명이 필요해 로컬에서 돌리지 못했다.
+`measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 
 ## 기술 스택
 
@@ -497,7 +497,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - `npm run smoke:vercel-readiness[:strict]` — 배포 직전 env·파일 점검(strict는 누락을 실패 처리). 실행한 셸의 env를 본다. 프로젝트 id가 서로 다르면
   (`FIREBASE_PROJECT_ID`·`NEXT_PUBLIC_FIREBASE_PROJECT_ID`·`FIREBASE_SERVICE_ACCOUNT_KEY`의 `project_id`)·서버 비밀값에 `NEXT_PUBLIC_`가 붙으면 실패.
 - **운영 스크립트는 붙기 전에 `대상: 실제 프로젝트 …` / `대상: 에뮬레이터 …`를 출력**하고, 설정 프로젝트와 서비스 계정 키의 프로젝트가 다르면
-  멈춘다(`scripts/lib/firebaseTarget.js` — migrate·backfill·measure·backup·check-roles). `migrate:*`는 실제로 고칠 때 문서마다 변경 전 값을
+  멈춘다(`scripts/lib/firebaseTarget.js` — migrate·backfill·measure·backup·check-roles·check-legacy). `migrate:*`는 실제로 고칠 때 문서마다 변경 전 값을
   `backups/migrations/<스크립트>-<시각>.jsonl`(만든 사람만 읽음)에, 실행 요약 1건을 auditLogs('운영 스크립트 일괄 수정')에 남긴다(`scripts/lib/migrationRunner.ts`의
   `openMigrationChangeLog`·`recordMigrationAudit` — 새 `migrate-*` 스크립트도 이것을 쓴다, 구조 테스트 `tests/scripts/migrationRunner.test.ts`). 바뀐 것이 없으면 둘 다 남지 않는다.
   `backfill:client-names`는 아직 기록을 남기지 않는다.
@@ -506,6 +506,11 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   `--out`은 읽기 전에 거부한다(`scripts/lib/privateFiles.js`·`scripts/lib/firestoreExport.js`, B5-021). 마이그레이션(`migrate:roles` 포함)·백필도
   같은 가드(`confirmEstimatedReads`)가 있고 `--dry-run`도 같은 양을 읽는다. `measure:schedule-api`는 count() 집계와 요약 문서 2건(`directories/workers`·`clients`),
   표본마다 근무 1건(`limit(1)`·필드 3개)만 읽는다.
+- `npm run check:legacy` — 옛 문서 폴백을 지워도 되는지 운영 데이터로 센다(쓰기 없음, `scripts/lib/legacyDataCheck.ts`). 기본은 count()만(컬렉션 5 + 점검 8 —
+  roles 없는·빈 사용자, `isPublicHolidaySession`, ownerId 없는 시나리오, 표 밖 서비스명, 옛 "주간활동(확장형)" 근무·패턴·대상자 한도 키), `--detail --yes`는 문서를 받아
+  이월 기준 연도·시나리오 지문·휴게 없는 주거코치 근무·표 밖 서비스 이름·상시 가용성 `{}` 인력까지. 점검마다 조회 그대로·건수·'0건이면 지울 곳 / 있으면 먼저 할 일'을 내고,
+  일회성 마이그레이션 보관은 `[one-off-migrations]` 블록이 근거 네 점검을 모아 알린다 — 넷 다 0건이고 운영자가 돌린 `npm run check:roles`가 '문제 0개'일 때만 보관한다. 끝의 증적 한 줄을 `docs/changelog.md`에 남기고
+  0건이 된 폴백만 항목마다 별도 배포로 지운다 — 절차·지울 곳은 `docs/development/operations-scenarios.md` 시나리오 7(Firestore 의미는 `tests/integration/legacyDataCheck.emulator.test.ts`).
 - `npm run measure:read-budget` — 무료 한도(읽기 50,000·쓰기 20,000·삭제 20,000/일) 대비 **평균일**을 게이트하고 월초 피크일·동작 1회
   스파이크를 함께 낸다(종료 코드 = 평균일 + 저장 1회 스파이크, 피크일은 안내만). 1단계 count() ≈15건 + 디렉터리 2건으로 규모를 잰 뒤
   2단계 예상 읽기를 먼저 보이고, 문서를 받는 `--detail`이나 2,500(`scripts/measurement-guard.js`)을 넘으면 `--yes`가 있어야 진행한다.
@@ -538,7 +543,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   (smoke:http가 헤더를, 에뮬레이터 e2e가 로그인·근무표·관리·설명서의 위반 0을 본다). frame-src는 빌드 때의 `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`이다.
   강제로 바꾸려면 Next 인라인 스크립트 nonce(미들웨어)가 먼저다.
 - **비밀 파일은 git이 무시한다** — `.env*`(예시 `.env.example`만 커밋)·서비스 계정 키 JSON·`*.pem`(`tests/scripts/secretFilesIgnored.test.ts`가 저장소
-  `.gitignore`만으로 판정). `.claude/settings.local.json`은 아직 커밋돼 있고 `npm run *`·`gh auth *`를 무승인 허용한다 — 좁히거나 추적을 끊는 것은 소유자 결정(B5-020).
+  `.gitignore`만으로 판정). `.claude/settings.local.json`은 아직 커밋돼 있고, 무승인 허용은 읽기 전용 검사(lint·test·tsc·build·번들 예산·smoke:http·rules·integration·e2e)와
+  `git add`·`git commit`뿐이다 — 그 밖(migrate·backfill·backup·release·measure·check:legacy·`gh auth` 등)은 매번 묻는다(사용자 결정 2026-11-30, B5-020). 추적 끊기는 기여자 안내와 함께 나중에 한다.
 - **브라우저 캐시는 기본 영속(IndexedDB)이다** — 읽기 예산 때문에 고른 기본값이다. Firestore 캐시는 로그아웃해도 지우지 않는다.
   달력 대상자-월 캐시는 로그아웃·비활성 로그아웃 때 그 사람(uid) 항목을 늘 지우고, 24시간 지난 항목은 읽기·쓰기 때 지운다(A4-006). **공유 PC가 있는 배포**는 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0`
   (`0`일 때만 메모리 — 두 캐시를 IndexedDB에 쓰지 않는 쪽은 이 값)과 `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`(`1`일 때만, 영속 캐시가
@@ -585,11 +591,17 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.
    대상자 수가 더 늘면 재검토한다.
 
-6. **종합 분석 수정 로드맵 3순위** — `docs/종합분석-2026-10-28/C2-설계도.md` §4. 1순위(2026-11-03)·2순위(2026-11-16)와 3순위 3-1~3-6
-   (2026-11-26)은 끝났고 3-7 레거시·주석·문서가 남았다. 운영자가 해야 할 확인(공유 PC 배포 env, 가입·감사 로그 TTL,
-   인덱스·rules 배포 순서 — 3-6은 `settings/apiConfig` rules를 앱 뒤에, 이미 잘못 저장된 데이터 점검, 3-4 배포 뒤 읽기 실측·`schedule-busy` 관찰·
-   실제 브라우저 첫 로드, 3-6 배포 뒤 실제 응답 헤더·휴대폰 Safari의 CSP 보고 확인)·사용자 문구 대기(처리방침 A6-007 — 3-6이 정리한 사실표 기준)·
-   결정 대기(`.claude/settings.local.json` 좁히기·추적 끊기, 근무표 조정에 이름이 나온 대상자만 보낼지, 근무 불가 사유를 계속 저장할지·글자 수,
-   할 일 내용을 변경 이력에 남길지, 가입 신청 정보를 더 받을지, 공휴일 키 지우기 경로, 서버 역할 폴백을 rules처럼 맞출지)는 `00-계획-및-진행현황.md` §10·§11·§12에 있다.
-   사용자 결정 2026-11-24: 날짜 락은 센터 전체 단위 그대로(배포 뒤 `schedule-busy`가 잦으면 다시 본다), 역할을 로그인 토큰(custom claims)에 넣지 않는다.
-   2026-11-25: 사회복지사에게 지운(비활성) 대상자는 없는 대상자다(설정·근무·할 일 쓰기 `client-not-found` — 정리는 관리자).
+6. **종합 분석 수정 로드맵은 코드·문서로 끝났다**(1순위 2026-11-03 · 2순위 2026-11-16 · 3순위 3-1~3-7 2026-12-01 — 3-7의 확인 방법 중 운영 증적·'재추출에서 낡음 0'은 대기,
+   `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §12 끝 '수정 로드맵 코드·문서 완료'). 로드맵 밖으로 남은 것:
+   - 운영자 확인 — 공유 PC 배포 env, 가입·감사 로그 TTL, 인덱스 → 앱 → rules 배포 순서(3-6 `settings/apiConfig` rules는 운영 승격 뒤), 이미 잘못 저장된 데이터 점검,
+     3-4 배포 뒤 읽기 실측·`schedule-busy` 관찰·실제 브라우저 첫 로드, 3-6 배포 뒤 실제 응답 헤더·휴대폰 Safari의 CSP 보고(§10·§11·§12).
+   - 레거시 운영 증적(3-7) — 태평양 자정 직후 `npm run check:legacy` → `npm run check:legacy -- --detail --yes` → `npm run check:roles`, 증적 줄을 `docs/changelog.md`에.
+     0건이 된 폴백만 항목마다 별도 배포로 지운다(시나리오 7). 옛 `role` 폴백은 users-without-roles 0건 뒤 코드 → rules 두 번 배포, 일회성 마이그레이션 2개 보관은
+     `[one-off-migrations]`의 네 점검 0건 + `check:roles` '문제 0개'일 때만. `users (role, isActive)`·`schedules (workerId, date, startTime)` 색인은 폴백과 무관 — 콘솔 사용량이 0이면 지운다(Monitoring 옛 지표 이름도 콘솔).
+   - 주석 재추출 판정(3-7) — B3 확인 방법 '재추출에서 낡음 0'은 다시 판정하지 않았다(옛 "무엇" 목록 대조와 블록 수만 — §12 단계 7 후속).
+   - 결정 대기 — 공휴일 키 지우기 경로(B5-027 — 추천: 그대로, 꼭 지워야 하면 운영자가 콘솔에서), 서버 역할 폴백을 rules처럼 맞출지(B5-023 — 추천: 문서화만,
+     맞추려면 `check:legacy`의 빈 `roles` 0건이 먼저).
+   - 사용자 요청 — 근무 불가 사유를 보여 주는 화면(**다음 단계**), 처리방침 문구(A6-007 — 사실표는 §12).
+   사용자 결정: 2026-11-24 날짜 락은 센터 전체 단위 그대로(`schedule-busy`가 잦으면 다시 본다)·역할을 로그인 토큰(custom claims)에 넣지 않는다. 2026-11-25 사회복지사에게
+   지운(비활성) 대상자는 없는 대상자(`client-not-found` — 정리는 관리자). 2026-11-30 로컬 권한 설정 좁힘(추적 끊기는 나중)·AI 근무표 조정은 이름이 나온 대상자만·
+   근무 불가 사유는 계속 저장·할 일 내용은 변경 이력에 남김(730일)·가입 신청 정보는 지금처럼 최소.

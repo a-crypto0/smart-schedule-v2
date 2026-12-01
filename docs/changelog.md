@@ -7,6 +7,100 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-01 수정 로드맵 3순위 — 3-7 레거시·주석·문서 (B2 묶음 3 · B3 묶음 2~5 · A1-008 · A1-009) + 사용자 결정 반영(2026-11-30) — 수정 로드맵 코드·문서 완료
+
+3-6에서 남긴 결정 대기 일곱 중 다섯을 사용자가 2026-11-30에 정했고(아래), 3-7을 네 부분으로 고쳤다 — AI 근무표 조정(결정 ②), 레거시 점검 도구·결정형 정리(B2 묶음 3),
+"무엇" 주석 삭제(B3 묶음 2), 문서중복 주석·사고 기록·경로 주석·주석 규칙(B3 묶음 3·4·5). 부분마다 구현 → 적대적 리뷰 → 수정이고, 고친 소스는 되돌려 새 테스트가
+실패하는 것을, 주석만 고친 파일은 TS 프린터·transpile 출력이 같은 것을 확인했다. 리뷰 should 5건은 모두 반영('지원' 오일치 + 단일 후보 규칙 · 대상자 옛 한도 키와
+마이그레이션 보관 판정 · 코치 휴게 점검이 표시 근무를 셈 · 설명이 붙은 2행 경로 주석 · CLAUDE.md 래칫 문장), "무엇" 주석 부분은 통과(nit만). nit는
+`docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §12 단계 7 후속으로 남겼다. 이것으로 `C2-설계도.md` §4의 수정 로드맵(1순위 7 · 2순위 9 · 3순위 7묶음)의 코드·문서 작업이 끝났다(3-7 운영 증적·'재추출에서 낡음 0' 판정 대기).
+테스트 수: vitest 335 files / 4805 tests → 337 / 4848 · integration 139(9 files) → 143(10 files) · e2e 27 그대로 · rules 60 그대로(rules·쿼리 변경 없음 — 3-7에서 돌리지 않음).
+
+### 사용자 결정 2026-11-30 (3-6 결정 대기 다섯)
+- ① `.claude/settings.local.json`(B5-020 · A7-003) — 추천 (a): 지금 좁힌다(8475813 — 무승인 허용에서 `gh auth *`(토큰 출력)를 빼고 `npm run *`(migrate·backfill·backup·
+  release:verify:production 포함)을 lint·test·tsc·build·번들 예산·smoke:http·rules·integration·e2e로). 추적 끊기(b)는 기여자 안내와 함께 나중에.
+- ② AI 근무표 조정 — 추천 (b): 대상자를 2명 이상 고르면 요청 글에 이름이 나온 대상자만 Gemini로(아래).
+- ③ 근무 불가 사유 — 지금처럼 저장한다. 사유를 보여 주는 화면은 3-7 다음 단계(사용자 요청). 코드 변경 없음.
+- ④ 할 일 내용은 변경 이력에 남긴다(730일, TTL을 켰을 때 — 지금 동작). 코드 변경 없음.
+- ⑤ 가입 신청 정보는 지금처럼 최소(이름·아이디·신청 시각). 코드 변경 없음.
+- 남은 결정 대기 둘(공휴일 키 지우기 경로 · 서버 역할 폴백을 rules처럼 맞출지)은 추천과 함께 §12 단계 6에 그대로 둔다.
+
+### AI 근무표 조정 — 이름이 나온 대상자만 (B5-010 · A5-034 후속 — 73a174c · 877c6da)
+- `rosterClientsToSend`(`src/domain/roster/rosterInstruction.ts`, 화면·서버 공용): 1명이면 그 사람, 2명 이상이면 요청 글에 이름이 나온 대상자만(가명 c1 …은 보낸 목록 안에서 매기고
+  서버가 되돌린다). 여럿 골랐는데 이름이 없으면 Gemini를 부르지 않고 200 `{ instructions: [], clarification }`(`ROSTER_CLIENT_NAME_REQUIRED`) — 호출 한도·감사 로그 쓰기 없음.
+  화면도 보내기 전에 같은 말을 보인다. 입력 검증·오류 코드·성공 모양은 그대로.
+- 리뷰 반영(877c6da): 화면이 걸러 낸 목록만 보내 서버가 '1명 선택'과 '여럿 중 1명 일치'를 구분하지 못했고, 이름 '지원'이 '활동지원'·'지원인력' 속 글자로 걸려
+  '후보가 하나이면 그 clientId를 쓸 수 있다' 규칙으로 그 사람에게 요청이 붙을 수 있었다. → 화면은 고른 대상자 전부(`MAX_ROSTER_CLIENTS` 30명 이하 — 넘으면 화면이
+  안내하고 단추를 끈다)를 우리 서버로 보내고 서버가 고른다. 지시문은 고른 수로 갈린다 — 1명이면 예전 줄 그대로, 여럿이면 '요청 글이 이름으로 가리킨 작업에만 — 후보가
+  하나뿐이어도'와 되묻는 예시. 성을 뺀 이름으로 찾을 때 서비스 이름·'지원인력'·'2인 지원'·'동시 지원'·'지원 시간' 속 글자는 보지 않는다(`candidatesMentionedIn`의
+  `notNames` — 지원인력·근무 불가 해석의 이름 찾기는 그대로).
+- 두 글자 성(남궁·황보·제갈·선우·독고·사공·서문)은 네 글자 이상 이름에서 성을 뗀 이름으로도 찾는다('민수' → 남궁민수). `AI_SEND_PRIVACY_NOTICE`는 '변경 이력에는 누가
+  언제 보냈는지와 글자 수·해석 건수만'(예전 '글자 수만'은 실제보다 좁았다). 근무표 조정 입력창의 안내는 보낼 것(요청 글과 글에 이름이 나온 대상자·지원인력 이름)을 적는다.
+- 검토 목록을 `AiRosterPlanReview`로 나눠 `AiRosterRequestBox`가 함수 100줄 안(래칫 목록 그대로).
+- vitest 335 / 4805 → 335 / 4824.
+
+### 레거시 점검 도구 + 결정형 정리 (B2 묶음 3 · A1-008 · A2-055 · A6-003 · A6-085 · A7-041 · A7-046 · A5-057 · B2-013 — db5966f · 917a748 · 5f0567b · 1e2b09a · 7173760 · 27a21f6)
+- 새 `npm run check:legacy`(`scripts/check-legacy-data.ts`, 본체 `scripts/lib/legacyDataCheck.ts`) — 쓰기 없음, 대상 출력과 예상 읽기를 먼저. 기본은 count()만(컬렉션 5 +
+  점검 8: users-without-roles · users-empty-roles · schedules-public-holiday-session · scenarios-without-owner · schedules-/patterns-day-activity-extended ·
+  clients-day-activity-extended-limit · schedules-unlisted-service). `--detail --yes`는 문서를 받아 clients-carryover-reseed · scenarios-baseline-without-fingerprint ·
+  coach-work-shifts-without-break · 표 밖 서비스 이름 · weekly-availability-empty. Firestore는 없는 필드를 고르지 못해 옛 모양 = 전체 − 현행으로 센다. 점검마다 보낸 조회
+  그대로·건수·'0건이면 지울 곳 / 있으면 먼저 할 일', 끝에 이 문서에 옮길 증적 한 줄. 절차는 `docs/development/operations-scenarios.md` 시나리오 7. 가짜 DB 단위
+  테스트(`tests/scripts/legacyDataCheck.test.ts`)와 실제 Firestore 의미(없는 필드·`== []`·점 경로 옛 한도 키·빈 맵)를 보는 에뮬레이터 테스트
+  `tests/integration/legacyDataCheck.emulator.test.ts`. 에뮬레이터 시드로 count만·`--detail`(`--yes` 없으면 멈춤)·`--detail --yes`를 실제로 돌렸다.
+- 리뷰 반영(27a21f6): ① 대상자의 옛 한도 키 `serviceLimits["주간활동(확장형)"]`를 세지 않아 근무·패턴 0건만으로 일회성 마이그레이션 보관을 권했다(그 대상자는 확장형으로
+  보이지 않아 A2-002 차감이 빠진다) → `clients-day-activity-extended-limit`(점 경로 `>= -Infinity` — 숫자만) 추가, 보관 근거는 `[one-off-migrations]` 블록이 모아 알린다 — 네 점검이
+  모두 0건이고 운영자가 돌린 `npm run check:roles`가 '문제 0개'일 때만 보관한다(아는 역할과 모르는 값이 섞인 roles는 count()로 못 센다). ② 코치 휴게 점검이 지금도 휴게 없이 저장되는
+  주휴·연차·교육 표시를 세 0이 될 수 없었다 → `--detail`의 `coach-work-shifts-without-break`(급여와 같은 판정 — dayType 없음 = 근무, 휴게가 숫자가 아님).
+- **폴백은 하나도 지우지 않았다** — 운영 증적이 아직 없다(아래 '운영 증적').
+- 결정형: 잠금 골격 삭제(`lockedScheduleIds` 입력·`"locked"` 건너뛴 이유·AI 조정의 '확정된 근무' 건너뛰기·패널 문구 — 만드는 곳이 없었다, A1-008). 자동 생성 계획
+  (`docs/schedule-auto-roster-plan-2026-08-31.md`)에 '구현과 달라진 점' — 잠금 보류·엔진은 추가만·실제 근무표를 바로 바꾸는 제안 전에 잠금이 먼저. `TimeSlot.date` 필수
+  (A2-055 — 다시 선택으로 바꾸면 `@ts-expect-error` 테스트가 tsc에서 실패). 유지할 기본값에 이름: `UNLISTED_SERVICE_SUNDAY_FACTOR`·`DEFAULT_CARRYOVER_START_MONTH`·
+  `reseedsCarryoverEveryYear`(계산 그대로 — 골든·속성 테스트). 주거코치 근무표의 관리자 분기는 방어 코드로 두고 주석(A6-085), 아이콘 스크립트는 원본으로 남기고 실행법
+  (A7-046 — 커밋된 PNG 4개를 바이트 그대로 다시 만든다). A1-009 표시·A3-003 분기·A6-003 코드는 이미 고쳐져 있음을 다시 확인했다.
+- vitest 335 / 4824 → 336 / 4845 · integration 139(9 files) → 143(10 files).
+
+### "무엇" 주석 삭제 (B3 묶음 2 · B3-010 — 08254f9 · e99e01e · 5b99604 · 0a5647e)
+- 옛 목록 298블록(`docs/종합분석-2026-10-28/B3-주석-보관.md`)을 지금 코드에 다시 맞춰 보니 48개는 1~3순위의 분리·이동으로 이미 없었고 250개가 남아 있었다.
+  116개를 지웠다(JSX 구역 라벨 69 · features 31 · domain 12 · components 1 · services 3). 134개는 사유를 붙여 남겼다 — 업무 규칙·역할 범위 32 · 이유·쓰는 곳 27 ·
+  코드 이름 ↔ 업무 말 22 · 계약 18 · 짝·한 벌 12 · 순서 표지 9 · 분석 뒤 이유가 붙음 8 · §5 예외 6.
+- 재추출(src·scripts 533파일, 테스트 제외): 주석 블록 3,681 → 3,565, 줄 9,095 → 8,979, JSX 주석 159 → 90. 경로 주석 373·지시문 39는 그대로. 분석 뒤 새로 생긴 주석(JSX 전부·짧은 한 줄)에서는 지울 것을 찾지 못했다.
+- 주석만 바뀐 증명: 고친 43개 파일 모두 transpile 출력이 27a21f6과 같고, TS 프린터(removeComments) 출력은 JSX 주석을 지우면 남는 빈 식(`{}`)·줄바꿈 공백 JSX 텍스트를
+  뺀 뒤 같다. className 하나를 바꾸면 둘 다 다르게 나오는 것도 확인했다.
+- B3 §5와 다르게 둔 것: 머리 주석이 번호를 가리키는 순서 표지(`autoRosterConstraints` ①~⑦ 등), 코드 이름을 업무 말로 옮긴 필드 주석(B0173 `/** 표시 용어 */`·
+  B2651 `// 익일 종료 여부` 포함), 파일 머리의 '~로 분리(동작 불변)' 구절 25곳(출처·대장 id — §5는 구절만 지우라 했다, 소유자 결정 또는 다음 묶음).
+- 함수 길이 래칫 숫자 25개를 낮췄다(목록 75개 그대로). vitest 336 / 4845 그대로.
+
+### 문서중복 주석 · 사고 기록 · 경로 주석 필수 · 주석 규칙 (B3 묶음 3·4·5 — B3-009 · B3-011 · B3-012 · B3-013 · A3-047 · A4-022 — f4caf57 · 1b0012f · fe6904d · a476a32)
+- 문서와 겹치는 긴 주석 13블록을 한두 줄 요약 + `정본: <경로>`로 줄였다(정본 6블록은 둔다, B0051은 2-9 재작성으로 이미 없다). 정본에 없던 "조직 월 게이트를
+  `queueReportSourceBumps`로 올리지 않는다"를 `src/server/cache/scheduleMonthGate.ts` 머리 주석으로 옮긴 뒤 CLAUDE.md 파생 요약·조직 월 게이트 단락을 요약 + 경로로 줄였다.
+- `docs/errors.md`에 사고 4건을 소급 기록 — 2026-10-15 읽기 한도 재초과(포커스·신호 재요청) · 2026-09-28 개명 뒤 옛 이름 · 2026-09-02 merge 깊은 병합(지운 메모가 남음) ·
+  2026-08-25 이월 이력 실패 때 이월 부풀림(앞의 하나는 실제 날짜, 뒤의 셋은 고친 커밋 날짜 — 항목마다 '기록: 2026-12-01 소급'). 코드 주석 9곳(기존 2026-08-09 항목을 가리키는 가산 배분 포함)이 `docs/errors.md <날짜>`로 가리킨다.
+- 1행 경로 주석 필수: `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`) — `src`(app 제외)·`scripts`의 테스트 아닌 소스는
+  1행이 `// <실제 경로>`(뒤 설명 허용, shebang 파일은 2행), 다른 줄에 `// src/…`·`// scripts/…`로 시작하는 주석 금지, 테스트 파일은 있으면 1행에 맞게. 99개 파일에
+  넣고 91개는 2·3행(eslint-env·"use client"·@vitest-environment 아래)에서 1행으로 올렸다. 옛 검사는 `src/architecture/architecture-boundaries.test.ts`에서 옮겼다(19개 규칙).
+  필수 대상은 src·scripts 파일 857개 중 479개. 물림: 넣기 전 199건 실패, 넣은 뒤 일부러 만든 위반 3건을 정확히 잡는다. 리뷰 반영(a476a32): 2행 이후의 **설명이 붙은** 옛 경로(`// src/… (옛 위치)`)를 놓쳤다.
+- CLAUDE.md '## 주석' 절 — 쓰는 것(이유·함정·불변식·단위·업무 결정, errors.md 날짜·대장 id) · 쓰지 않는 것("무엇"·JSX 구역 라벨·변경 이력) · 따로 늙는 사실(목록 번호·나열·규모 숫자) ·
+  정본 한 곳 · 1행 경로 주석. 리뷰 반영(a476a32): 경로 주석 문장이 끼어 '함수 본문 100줄 래칫도 같은 테스트다'가 다른 파일을 가리켰다.
+- 주석만 바뀐 증명: 0a5647e → fe6904d에서 고친 코드 216개 파일 중 214개의 TS 프린터·transpile 출력이 같다(나머지 2개는 의도한 구조 테스트와 래칫 —
+  `useCalendarData` 232 → 228 · `useCalendarViewModel` 240 → 238 · `useDashboardOverview` 221 → 220).
+- vitest 336 / 4845 → 337 / 4848.
+
+### 운영 증적 — 대기 (B2 묶음 3 · C2 §4 3-7 확인 방법)
+이 컨테이너에는 운영 Firebase 자격증명이 없어 운영 DB로 돌리지 못했다(에뮬레이터 시드로만 실행을 확인했다). 운영자가 태평양 자정 직후(한국 16:00, 서머타임 해제 기간 17:00) 돌리고
+결과를 여기에 남긴다. 결과별 할 일은 시나리오 7 표 — 0건이 된 폴백만 항목마다 별도 배포로 지운다.
+
+```bash
+export FIREBASE_SERVICE_ACCOUNT_KEY=…   # 이 셸의 세 명령 모두에(스크립트는 .env를 읽지 않는다)
+npm run check:legacy                    # 첫 줄이 `대상: 실제 프로젝트 …`인지 확인
+npm run check:legacy -- --detail --yes  # 대상자·시나리오·주거코치 근무 전체 등 — 예상 읽기를 먼저 보인다
+npm run check:roles                     # [one-off-migrations]가 요구하는 '문제 0개'
+```
+
+- `check:legacy` 증적 줄(`check:legacy YYYY-MM-DD (대상): 점검=건수, …`): **대기**.
+- `check:roles`: **대기**.
+- 콘솔(count()로 못 세는 것): 색인 `users (role, isActive)`·`schedules (workerId, date, startTime)` 사용량, Metrics Explorer의 `firestore.googleapis.com/document/read_count`·
+  `write_count` 시계열 — **대기**.
+
 ## 2026-11-26 수정 로드맵 3순위 — 3-6 보안 3순위 (B5 3-A~3-F) + 사용자 결정 반영(지운 대상자)
 
 B5 §9 3순위 여섯 묶음(3-A CSV · 3-B 보안 헤더 · 3-C 개인정보 · 3-D 관리자 안전장치 · 3-E 개발·운영 환경 · 3-F Info)과 2026-11-25 사용자 결정
