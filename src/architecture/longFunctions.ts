@@ -15,7 +15,7 @@
 export const FUNCTION_LENGTH_LIMIT = 100;
 
 export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
-  "components/ui/ClientSearchBox.tsx › ClientSearchBox": 131,
+  "components/ui/ClientSearchBox.tsx › ClientSearchBox": 130,
   "domain/client/clientEditorForm.ts › buildClientEditorUpdate": 124,
   "domain/coach/coachAutoRoster.ts › buildCoachBackfillPlan": 137,
   "domain/payroll/payrollCsv.ts › buildPayrollCsv": 102,

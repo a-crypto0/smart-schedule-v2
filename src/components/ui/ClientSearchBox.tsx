@@ -83,7 +83,6 @@ export function ClientSearchBox({
     }
   };
 
-  // 닫혀 있고 선택값이 있으면 그 이름을, 그 외에는 타이핑 중인 질의를 보여준다.
   const displayValue = open ? query : (selected?.name ?? "");
 
   return (

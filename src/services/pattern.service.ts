@@ -35,7 +35,6 @@ export function subscribePatterns(
   cb: (patterns: Pattern[]) => void,
   options?: { role?: UserRole; assignedClients?: string[] }
 ): Unsubscribe {
-  // admin이거나 옵션이 없으면 모든 패턴 반환
   if (!options || options.role === "admin") {
     return onSnapshot(
       collection(db, COLLECTIONS.PATTERNS),
@@ -44,12 +43,10 @@ export function subscribePatterns(
     );
   }
 
-  // staff인 경우 assignedClients의 패턴만 반환
   if (options.role === "staff" && options.assignedClients) {
     return subscribePatternChunks(options.assignedClients, false, cb);
   }
 
-  // 그 외의 경우 빈 배열 반환
   cb([]);
   return () => {};
 }
