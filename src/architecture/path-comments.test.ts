@@ -63,4 +63,29 @@ describe("first-line path comments", () => {
       "src/domain/a.ts:2: 1행이 아닌 곳의 경로 주석 — // src/app/api/a/route.ts",
     ]);
   });
+
+  it("flags a stray path comment with a trailing description on line 2 or later", () => {
+    const source = (...lines: string[]) => lines.join("\n");
+
+    expect(pathCommentViolations(
+      "src/domain/a.ts",
+      source("// src/domain/a.ts", "// src/domain/old/a.ts (옛 위치)", "export const a = 1;"),
+      true,
+    )).toEqual(["src/domain/a.ts:2: 1행이 아닌 곳의 경로 주석 — // src/domain/old/a.ts (옛 위치)"]);
+    expect(pathCommentViolations(
+      "src/utils/a.test.ts",
+      source("// @vitest-environment jsdom", "// src/utils/old/a.test.ts (옛 위치)", "export {};"),
+      false,
+    )).toEqual(["src/utils/a.test.ts:2: 1행이 아닌 곳의 경로 주석 — // src/utils/old/a.test.ts (옛 위치)"]);
+    expect(pathCommentViolations(
+      "scripts/a.js",
+      source("#!/usr/bin/env node", "// scripts/a.js", "  // scripts/old/a.js — 옛 위치"),
+      true,
+    )).toEqual(["scripts/a.js:3: 1행이 아닌 곳의 경로 주석 — // scripts/old/a.js — 옛 위치"]);
+    expect(pathCommentViolations(
+      "src/domain/a.ts",
+      source("// src/domain/a.ts", "// 정본: src/domain/b.ts", "export const a = 1;"),
+      true,
+    )).toEqual([]);
+  });
 });

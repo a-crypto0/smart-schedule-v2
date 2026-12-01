@@ -211,5 +211,5 @@
 > 근무 저장 경로 트랜잭션 조회 모양의 복합 색인은 `src/server/schedules/scheduleQueryIndexes.test.ts`가 `firestore.indexes.json`과 정적으로 대조한다
 > (에뮬레이터는 색인을 강제하지 않는다 — 브라우저 서비스·캐시 빌더·다른 라우트 조회는 보지 않는다).
 > 1행 경로 주석은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`의 소스는
-> 1행에 실제 경로가 반드시 있고, 다른 줄에 경로만 적은 주석이 없어야 한다(테스트 파일은 있으면 맞아야 한다, B3-012).
+> 1행에 실제 경로가 반드시 있고, 다른 줄에 `// src/…`·`// scripts/…`로 시작하는 주석이 없어야 한다(테스트 파일은 있으면 맞아야 한다, B3-012).
 > 이 문서와 `CLAUDE.md`의 백틱 경로는 `src/architecture/document-paths.test.ts`가 실제 파일과 대조한다(이주 대응표 절은 제외).
