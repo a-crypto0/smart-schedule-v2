@@ -29,7 +29,6 @@ export function ResetPasswordDialog({
       <div className="bg-card rounded-2xl shadow-xl border border-border p-6 max-w-sm w-full">
         {state.newPassword ? (
           <>
-            {/* Success State */}
             <h3 className="text-lg font-semibold text-foreground mb-4">비밀번호 재설정 완료</h3>
             <p className="text-sm text-muted-foreground mb-4">
               <span className="font-medium text-foreground">{state.selectedName}</span>님의 임시 비밀번호가 생성되었습니다.
@@ -60,7 +59,6 @@ export function ResetPasswordDialog({
           </>
         ) : (
           <>
-            {/* Confirmation State */}
             <h3 className="text-lg font-semibold text-foreground mb-4">비밀번호 재설정</h3>
             <p className="text-sm text-muted-foreground mb-6">
               <span className="font-medium text-foreground">{state.selectedName}</span>님의 비밀번호를 재설정하시겠습니까?

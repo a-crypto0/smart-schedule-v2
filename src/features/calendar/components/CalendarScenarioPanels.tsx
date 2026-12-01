@@ -41,7 +41,6 @@ export function CalendarScenarioPanels({
   const { promoteScope } = windows;
   return (
     <>
-      {/* 시나리오 관리 드로어 */}
       {showScenarioPanel && (
         <>
           <PanelBackdrop label="시나리오 패널 닫기" onClick={closeScenarioPanel} />
@@ -62,7 +61,6 @@ export function CalendarScenarioPanels({
         </>
       )}
 
-      {/* 원본 ↔ 시나리오 비교 드로어 */}
       {showComparePanel && scenarioActive && (
         <>
           <PanelBackdrop label="비교 패널 닫기" onClick={closeComparePanel} />
@@ -78,7 +76,6 @@ export function CalendarScenarioPanels({
         </>
       )}
 
-      {/* 실제 반영(promote) 확인 모달 */}
       {scenarioActive && (
         <ScenarioApplyModal
           isOpen={showApplyModal}

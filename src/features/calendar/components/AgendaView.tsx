@@ -104,7 +104,6 @@ export function AgendaView({
 
   return (
     <div className="max-w-2xl mx-auto px-3 py-4 space-y-4">
-      {/* 지원인력 전용: 오늘/다음 근무 강조 카드 */}
       {isWorkerOnly && (
         <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3.5">
           <p className="text-sm font-semibold text-primary">

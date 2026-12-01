@@ -153,7 +153,6 @@ export function ClientList() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <SettingsPanelHeader
         title="대상자 관리"
         description={`총 ${clients.length}명의 대상자`}
@@ -161,10 +160,8 @@ export function ClientList() {
 
       {isAdminUser && (
         <>
-          {/* 팀 목록 관리 (관리자) */}
           <TeamConfigEditor />
 
-          {/* Add Form */}
           <div className="flex gap-2">
             <input
               value={newName}
@@ -199,7 +196,6 @@ export function ClientList() {
         </>
       )}
 
-      {/* Client List */}
       <div>
         <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
           <h4 className="settings-label mb-0">대상자 목록</h4>
@@ -252,7 +248,6 @@ export function ClientList() {
             return (
               <li key={c.id} className={`px-4 py-3 ${isReadonly ? "bg-muted/30" : "bg-card hover:bg-muted/30"} transition-colors`}>
                 <div className="flex items-start gap-2">
-                  {/* 펼치기 토글 */}
                   <button
                     onClick={() => toggleExpand(c.id)}
                     aria-expanded={isExpanded}
@@ -265,7 +260,6 @@ export function ClientList() {
                   </button>
 
                   <div className="min-w-0 flex-1">
-                    {/* 이름 + 담당 */}
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-medium text-sm shrink-0">
                         {c.name.charAt(0)}
@@ -287,12 +281,10 @@ export function ClientList() {
                       </div>
                     </div>
 
-                    {/* 한도 칩 (항상 표시) */}
                     <div className="mt-1.5">
                       <LimitChips client={c} />
                     </div>
 
-                    {/* 펼친 패널: 편집 가능하면 바로 편집, 아니면 읽기 전용 */}
                     {isExpanded && (
                       isEditable ? (
                         <ClientInlineEditor

@@ -114,7 +114,6 @@ export function ManagerSummaryPanel({
 
   return (
     <div className={PANEL_CLASSES}>
-      {/* Header */}
       <div className="flex items-center justify-between pl-4 pr-1 py-1 border-b border-border">
         <h3 className="text-sm font-semibold text-foreground flex items-center gap-1">
           바우처 현황 — {year}년 {month}월
@@ -129,7 +128,6 @@ export function ManagerSummaryPanel({
         </button>
       </div>
 
-      {/* Scrollable body */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {/* 이월 이력을 못 읽으면 배정·잔여가 실제보다 커진다(과거 사용량이 0으로 잡힌다).
             숫자를 그대로 두고 조용히 넘기면 그 값을 근거로 근무를 넣게 되므로 먼저 경고한다. */}
@@ -160,7 +158,6 @@ export function ManagerSummaryPanel({
           <p className="text-xs text-muted-foreground text-center py-8">이번 달 근무 기록이 없습니다.</p>
         )}
 
-        {/* ── 대상자별 카드 ── */}
         {summaries.map(({ client, totalUsed, totalCount: clientCount, totalCost: clientCost, services }) => {
           const nonLtc = services.filter((r) => !LTC_KEYS.includes(r.service));
           const ltc    = services.filter((r) =>  LTC_KEYS.includes(r.service));
@@ -168,7 +165,6 @@ export function ManagerSummaryPanel({
 
           return (
             <div key={client.id} className="rounded-lg border border-border bg-card overflow-hidden">
-              {/* Client header */}
               <div className="flex items-center justify-between px-3 py-2 bg-muted/50 border-b border-border">
                 <span className="text-xs font-semibold text-foreground">{client.name}</span>
                 <div className="text-right">
@@ -179,7 +175,6 @@ export function ManagerSummaryPanel({
                 </div>
               </div>
 
-              {/* Service rows */}
               <div className="px-3 py-2.5 space-y-3">
 
                 {/* 바우처 표(배정/실근무/가산/사용/잔여 + 합계) — 엑셀 현황과 같은 배치.
@@ -202,7 +197,6 @@ export function ManagerSummaryPanel({
                       {service}
                     </div>
 
-                    {/* 활동지원 확장형 차감 */}
                     {service === "활동지원" && extendedDeduction > 0 && (
                       <p className="text-xs text-violet-500 mt-0.5">
                         주간활동 확장형 {fmt(extendedDeduction)}h 차감 반영{" "}
@@ -260,7 +254,6 @@ export function ManagerSummaryPanel({
           );
         })}
 
-        {/* ── 근무자별 실적 ── */}
         {workerStats.length > 0 && (
           <div className="rounded-lg border border-border bg-card overflow-hidden">
             <div className="px-3 py-2 bg-muted/50 border-b border-border">
@@ -292,7 +285,6 @@ export function ManagerSummaryPanel({
         )}
       </div>
 
-      {/* Footer */}
       <div className="border-t px-4 py-2.5 text-xs text-muted-foreground flex justify-between items-center">
         <span>총 {totalCount}건</span>
         <div className="text-right">

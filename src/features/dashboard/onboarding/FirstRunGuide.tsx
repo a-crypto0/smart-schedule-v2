@@ -69,7 +69,6 @@ export function FirstRunGuide({ isWorkerOnly, canWrite }: { isWorkerOnly: boolea
       <div className="space-y-5">
         <p className="text-base leading-relaxed text-foreground">{cur.body}</p>
 
-        {/* 단계 표시 점 */}
         <div className="flex justify-center gap-1.5" aria-hidden="true">
           {steps.map((_, i) => (
             <span key={i} className={`w-2 h-2 rounded-full ${i === safeStep ? "bg-primary" : "bg-muted"}`} />

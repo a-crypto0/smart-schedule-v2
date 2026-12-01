@@ -113,7 +113,6 @@ export function HolidayPanel() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <SettingsPanelHeader
         title="공휴일 관리"
         description="공휴일은 달력에 표시되고, 앞으로 저장하는 근무의 휴일 가산과 급여·자부담 정산에 쓰입니다. 이미 저장된 근무의 가산은 바뀌지 않으니, 근무를 넣은 뒤 공휴일을 바꿨다면 그 날짜 근무를 근무 창에서 다시 저장하세요."
@@ -121,7 +120,6 @@ export function HolidayPanel() {
 
       <HolidayApiKeySection status={keyStatus} onSaved={() => setKeyStatus("saved")} />
 
-      {/* Fetch Section */}
       <div className="bg-primary/5 rounded-xl p-4 border border-primary/20">
         <div className="flex items-center gap-2 mb-3">
           <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -153,7 +151,6 @@ export function HolidayPanel() {
         </div>
       </div>
 
-      {/* Manual Add */}
       <div className="bg-muted/50 rounded-xl p-4 border border-border">
         <div className="flex items-center gap-2 mb-3">
           <svg className="w-5 h-5 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -179,7 +176,6 @@ export function HolidayPanel() {
         </div>
       </div>
 
-      {/* Holiday List */}
       <div>
         <div className="mb-2 flex items-center gap-2">
           <h4 className="settings-label">공휴일 ({sorted.length}건)</h4>

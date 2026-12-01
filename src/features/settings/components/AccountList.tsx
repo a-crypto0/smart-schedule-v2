@@ -79,7 +79,6 @@ export function AccountList() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <SettingsPanelHeader
         title="계정 관리"
         description={`총 ${accounts.length}개 계정 (활성 ${totalActiveAll}명${pendingAccounts.length > 0 ? `, 승인 대기 ${pendingAccounts.length}명` : ""})`}
@@ -130,10 +129,8 @@ export function AccountList() {
         </table>
       </CsvImportSection>
 
-      {/* 찾기: 이름·아이디 검색 + 역할 필터 */}
       <AccountFilters query={query} onQueryChange={setQuery} roleFilter={roleFilter} onRoleFilterChange={setRoleFilter} />
 
-      {/* 가입 승인 대기 (회원가입 신청) */}
       <PendingSignupList
         accounts={accounts}
         resolvingUid={resolvingUid}
@@ -142,7 +139,6 @@ export function AccountList() {
         onResolve={handleResolveSignup}
       />
 
-      {/* Active Accounts */}
       <div>
         <h4 className="settings-label mb-2">
           활성 계정 ({activeAccounts.length}{isFiltering ? ` / ${totalActiveAll}` : ""})
@@ -161,7 +157,6 @@ export function AccountList() {
         <Pagination page={page} pageCount={pageCount} onChange={setPage} label="활성 계정 목록 페이지" />
       </div>
 
-      {/* Inactive Accounts */}
       {inactiveAccounts.length > 0 && (
         <div>
           <h4 className="settings-label mb-2">비활성 계정 ({inactiveAccounts.length})</h4>
@@ -171,7 +166,6 @@ export function AccountList() {
         </div>
       )}
 
-      {/* Edit Account Modal */}
       {editTarget && (
         <EditAccountModal
           account={editTarget}

@@ -31,7 +31,6 @@ export function DataResetPanel() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <SettingsPanelHeader
         title="데이터 관리"
         description="오늘 Firebase 읽기량을 확인하고 시스템 데이터를 초기화합니다"
@@ -40,7 +39,6 @@ export function DataResetPanel() {
       {/* 오늘 읽기량 — 무료 한도 50,000 대비, Cloud Monitoring 기준 */}
       <FirestoreUsageCard />
 
-      {/* Warning Card */}
       <div className="bg-destructive/5 border border-destructive/20 rounded-xl p-5">
         <div className="flex items-start gap-4">
           <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center shrink-0">

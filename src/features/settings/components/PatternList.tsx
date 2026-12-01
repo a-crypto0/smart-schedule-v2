@@ -167,7 +167,6 @@ export function PatternList() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <SettingsPanelHeader
         title="반복 패턴"
         description={`총 ${totalPatterns}개 패턴 (활성 ${activePatterns}개)`}
@@ -235,7 +234,6 @@ export function PatternList() {
         </table>
       </CsvImportSection>
 
-      {/* Pattern List */}
       {patterns.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center border border-dashed border-border rounded-xl">
           <svg className="w-12 h-12 text-muted-foreground/30 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -301,7 +299,6 @@ export function PatternList() {
                         }`}
                       >
                         <div className="flex items-center gap-3 flex-1 min-w-0">
-                          {/* Day badges */}
                           <div className="flex gap-0.5 shrink-0">
                             {(Array.isArray(p.dayOfWeek) ? p.dayOfWeek : [p.dayOfWeek]).map((d) => (
                               <span
@@ -318,7 +315,6 @@ export function PatternList() {
                               </span>
                             ))}
                           </div>
-                          {/* Info */}
                           <div className="min-w-0">
                             <p className="font-medium text-foreground truncate text-sm">{p.service}</p>
                             <p className="text-xs text-muted-foreground truncate">
@@ -335,7 +331,6 @@ export function PatternList() {
                             </p>
                           </div>
                         </div>
-                        {/* Actions */}
                         <div className="flex items-center gap-2 ml-3 shrink-0">
                           <button
                             onClick={() => handleToggle(p)}

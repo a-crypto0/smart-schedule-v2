@@ -217,7 +217,6 @@ export const CalendarCell = memo(function CalendarCell({
       // 지난/다음 달 셀만 비활성.
       onClick={isCurrentMonth ? (e) => onDateClick(date, e.clientX, e.clientY, { shiftKey: e.shiftKey }) : undefined}
     >
-      {/* Date header */}
       <div className="flex items-center justify-between shrink-0 mb-0.5">
         <span
           className={`

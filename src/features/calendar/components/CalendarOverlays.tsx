@@ -55,7 +55,6 @@ export function CalendarOverlays({
         <WorkerScheduleViewer workers={data.workers} year={year} month={month} onClose={() => panels.setShowWorkerSchedule(false)} />
       )}
 
-      {/* Date action menu */}
       {actionMenu && canWriteSelectedClient && (
         <div className="no-print"><DateActionMenu
           date={actionMenu.date}

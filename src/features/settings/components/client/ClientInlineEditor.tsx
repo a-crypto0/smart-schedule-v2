@@ -162,7 +162,6 @@ export function ClientInlineEditor({
         </div>
       )}
 
-      {/* 팀 (admin 전용) */}
       {isAdminUser && (
         <div className="text-xs">
           <p className="font-medium text-muted-foreground mb-1.5">팀</p>
@@ -185,13 +184,11 @@ export function ClientInlineEditor({
         errors={errors}
       />
 
-      {/* 저장 / 닫기 */}
       <div className="flex items-center gap-2">
         <Button size="sm" onClick={handleSave} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>
         <Button size="sm" variant="secondary" onClick={onClose}>닫기</Button>
       </div>
 
-      {/* 삭제 (admin) */}
       {isAdminUser && (
         <div className="pt-3 border-t border-border space-y-2">
           <p className="text-xs font-medium text-muted-foreground">삭제</p>

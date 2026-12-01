@@ -306,7 +306,6 @@ export function DashboardView() {
           </div>
         )}
 
-        {/* 지원인력: 다음 근무 강조 카드 */}
         {!isLoading && isWorkerOnly && (
           <NextShiftHero shift={nextShift} todayCount={todaySchedules.length} todayHours={totalTodayHours} />
         )}
@@ -364,7 +363,6 @@ export function DashboardView() {
           </div>
         )}
 
-        {/* 본문 — 역할별 구성 */}
         {!isLoading && (
           isCoachOnly ? (
             /* 주거코치 전용: 오늘 내 근무만(대상자·할일은 볼 수 없는 역할) */

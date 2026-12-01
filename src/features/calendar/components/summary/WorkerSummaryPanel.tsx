@@ -31,7 +31,6 @@ export function WorkerSummaryPanel({
 
   return (
     <div className={PANEL_CLASSES}>
-      {/* Header */}
       <div className="flex items-center justify-between pl-4 pr-1 py-1 border-b border-border">
         <h3 className="text-sm font-semibold text-foreground">내 근무 현황 — {year}년 {month}월</h3>
         <button
@@ -43,7 +42,6 @@ export function WorkerSummaryPanel({
         </button>
       </div>
 
-      {/* 총 근무 요약 */}
       <div className="px-4 py-3 border-b border-border bg-muted/40">
         <div className="flex items-baseline justify-between">
           <span className="text-xs text-muted-foreground">이번 달 총 근무</span>
@@ -63,7 +61,6 @@ export function WorkerSummaryPanel({
         )}
       </div>
 
-      {/* 대상자별 근무 */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {loadFailed ? (
           <p className="text-xs text-destructive text-center py-8" role="alert">
@@ -106,7 +103,6 @@ export function WorkerSummaryPanel({
         )}
       </div>
 
-      {/* Footer */}
       {!unknown && (
         <div className="border-t px-4 py-2.5 text-xs text-muted-foreground flex justify-between items-center">
           <span>총 {summary.totalCount}건</span>

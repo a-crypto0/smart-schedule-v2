@@ -56,10 +56,8 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
 
   return (
     <div className="mt-3 pt-3 border-t border-border space-y-3 text-xs">
-      {/* 담당자 */}
       <AssignedStaffView client={client} staffList={staffList} />
 
-      {/* 서비스·한도 */}
       <div>
         <p className="font-medium text-muted-foreground mb-1">서비스·한도</p>
         {!hasAnyLimit ? (

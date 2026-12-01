@@ -168,7 +168,6 @@ export function CoachAutoRosterPanel({ coaches, config, shifts, holidaySet, year
           </div>
         )}
 
-        {/* 연차 입력 */}
         <div className="rounded-lg border border-gray-200 p-3 space-y-2">
           <div className="flex gap-2">
             <select
@@ -210,7 +209,6 @@ export function CoachAutoRosterPanel({ coaches, config, shifts, holidaySet, year
           )}
         </div>
 
-        {/* 미리보기 */}
         {leaveRequests.length > 0 && (
           <div className="space-y-2">
             {plan.assignments.length > 0 && (
