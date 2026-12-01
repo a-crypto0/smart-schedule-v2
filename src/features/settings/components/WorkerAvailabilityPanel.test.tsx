@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/WorkerAvailabilityPanel.test.tsx
+// @vitest-environment jsdom
 // 이 화면의 저장은 **배열 전체 교체**다 — `saveMonthUnavailability(workerId, monthKey, next)`가
 // 그 달 문서를 통째로 덮는다. 그래서 화면이 들고 있는 배열과 `monthKey`가 한 달이라도
 // 어긋나면 그 순간의 클릭 한 번이 **다른 달의 근무 불가를 지운다.** 표시 오류가 아니라

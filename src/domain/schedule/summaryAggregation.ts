@@ -1,3 +1,4 @@
+// src/domain/schedule/summaryAggregation.ts
 import type { Schedule } from "@/types";
 
 export function groupSchedulesByClient(schedules: Schedule[]): Map<string, Schedule[]> {

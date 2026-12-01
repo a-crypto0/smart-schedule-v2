@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/SearchField.test.tsx
+// @vitest-environment jsdom
 // 관리 화면 목록의 이름 검색 칸(계정·대상자) — 돋보기 아이콘, 접근성 이름·안내, 입력하면 목록을 좁히고
 // 검색어가 있을 때만 '검색어 지우기'(×)가 나와 누르면 비운다. 두 화면이 같은 칸을 복사해 두던 것을 묶기 전 동작을 고정한다(A6-074).
 import { fireEvent, render, screen } from "@testing-library/react";

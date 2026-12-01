@@ -1,3 +1,4 @@
+// src/features/settings/components/SettingsPanelHeader.tsx
 "use client";
 import type { ReactNode } from "react";
 

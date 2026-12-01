@@ -1,3 +1,4 @@
+// src/domain/schedule/nextShift.ts
 import type { Schedule } from "@/types";
 
 export function findNextShift(

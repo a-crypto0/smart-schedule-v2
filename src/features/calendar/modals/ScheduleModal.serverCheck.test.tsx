@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/modals/ScheduleModal.serverCheck.test.tsx
+// @vitest-environment jsdom
 // 사회복지사 근무 창·끌기의 **저장 전 읽기와 판정 출처**(3-4 3-b · 계획 5.3 · B4 P03) — 실제 편집 API(`createLiveScheduleEditorApi`)로 본다.
 // Firestore SDK·로그인 토큰·`fetch`만 대역이다(서비스·api-client·판정은 실제 코드).
 //  - 사회복지사: 볼 수 있는 대상자 **전원**의 앞뒤 하루(예전 — `clientId in [볼 수 있는 대상자…]`)를 읽지 않는다. 근무 창은 2인 동시 지원

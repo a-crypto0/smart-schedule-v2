@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/useScenarioActions.test.tsx
+// @vitest-environment jsdom
 // 시나리오 반영은 지금 보는 달의 실제 근무와 비교한다. 열린 시나리오가 다른 달 것이면
 // 그 달 근무 전부가 삭제 후보가 되므로(확인 체크 한 번이면 통과) 반영 자체를 막는다.
 // 복제 원본은 화면 필터의 대상자 축만 본다(인력·바우처 축을 걸면 반영이 숨긴 근무를 지운다).

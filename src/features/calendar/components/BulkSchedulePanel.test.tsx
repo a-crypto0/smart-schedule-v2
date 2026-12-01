@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/BulkSchedulePanel.test.tsx
+// @vitest-environment jsdom
 // 일괄 수정이 서버와 같은 판정으로 계획을 짜는지 — 2인 동시 지원 표시를 실어 보내고(A2-007), 서버가 거부할 근무는
 // 이유를 보이며 미리 건너뛴다(3-2). 옛 패널은 짝 근무를 늘 "충돌"로 빼고, 담당 밖 인력을 그대로 보내 배치째 거부됐다.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";

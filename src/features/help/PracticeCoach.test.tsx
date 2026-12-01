@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/help/PracticeCoach.test.tsx
+// @vitest-environment jsdom
 // 따라 하기 창 — 연습을 시작하면 뜨고, 체크·접기·그만하기가 다음 화면까지 이어진다.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

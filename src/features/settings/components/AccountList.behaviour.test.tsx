@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/AccountList.behaviour.test.tsx
+// @vitest-environment jsdom
 // 계정 관리 화면(AccountList)의 배선 — 머리줄 요약, 계정 추가 폼, 역할 필터, 가입 승인 대기, 활성·비활성 목록,
 // 비밀번호 재설정 창이 무엇을 그리고 무엇을 보내는가. 인라인 폼·창·구역을 각자 컴포넌트로 나누기 **전에** 써서 옛 코드에서
 // 통과시킨 특성 테스트다(B1 3-E). I/O(구독·계정 서비스·토스트·클립보드)만 가짜이고, 계정 수정 창은 받은 값만 기록하는 대역이다

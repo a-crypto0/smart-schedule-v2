@@ -1,3 +1,4 @@
+// src/features/settings/components/RateControlBar.tsx
 "use client";
 import { Button } from "@/components/ui/Button";
 

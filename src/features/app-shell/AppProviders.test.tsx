@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/app-shell/AppProviders.test.tsx
+// @vitest-environment jsdom
 // 루트 틀이 읽히기만 하면 ① 로그아웃·비활성 계정 끊기가 그 사람의 달력 대상자-월 캐시를 지우고(A4-006)
 // ② 구독 실패가 한 줄 토스트로 보이고 — lib·utils가 services·UI 라이브러리를 import하지 않게 뒤집은 뒤에도(A4-024) —
 // ③ 끝난 세션(로그인 만료·계정 사용 중지)이 안내 한 번 뒤 로그아웃·로그인 화면으로 이어진다(사용자 결정 2026-11-18).

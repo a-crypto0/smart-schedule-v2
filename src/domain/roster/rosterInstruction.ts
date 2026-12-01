@@ -1,3 +1,4 @@
+// src/domain/roster/rosterInstruction.ts
 import { isValidDateSpec, type DateSpec } from "@/domain/availability/relativeDate";
 import { isValidTimeString } from "@/domain/availability/availability";
 import { toMinutes } from "@/domain/schedule/timeMath";

@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/CalendarFilterBar.test.tsx
+// @vitest-environment jsdom
 // 팀은 상시 노출 칩 줄 → 별도 "팀" 필터 → 대상자 필터 안의 "팀으로 한 번에" 단추로 옮겨 왔다.
 // 옮기면서 지켜야 할 것은 하나다 —
 // 팀이 **4번째 필터 축이 되지 않는 것**. 팀 체크는 저장되지 않고 대상자 선택에서 파생되며,

@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/SettingsOverview.test.tsx
+// @vitest-environment jsdom
 // 관리 개요는 대상자·승인 대기의 **숫자만** 쓴다 — 목록을 구독하지 않는다(A6-052·A6-022).
 // 예전에는 관리자 첫 화면에서 활성 대상자 전체(≈150건)와 승인 대기 문서 전부를 구독했다.
 import { cleanup, render, screen } from "@testing-library/react";

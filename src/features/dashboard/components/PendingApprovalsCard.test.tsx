@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/dashboard/components/PendingApprovalsCard.test.tsx
+// @vitest-environment jsdom
 // 관리자 홈의 가입 승인 대기 카드 — 앞 3명 이름과 인원 수만 받아 그린다(A6-022).
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";

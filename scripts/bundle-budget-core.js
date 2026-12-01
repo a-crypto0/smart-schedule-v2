@@ -1,5 +1,5 @@
-/* eslint-env node */
 // scripts/bundle-budget-core.js
+/* eslint-env node */
 /*
  * 번들 크기 예산의 순수 계산 — Next 빌드 매니페스트에서 라우트별 첫 로드 JS를 두 가지로 구하고 예산과 대조한다
  * (종합분석 B4 §8 2-f · B4-007, 레이아웃 포함 수치는 사용자 결정 2026-11-24). 실행은 check-bundle-budget.js, 예산은 bundle-budget.json.

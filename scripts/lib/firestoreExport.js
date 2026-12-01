@@ -1,5 +1,5 @@
-/* eslint-env node */
 // scripts/lib/firestoreExport.js
+/* eslint-env node */
 /*
  * 백업 덤프 쓰기(`scripts/export-firestore-json.js`) — 컬렉션마다 JSONL 1개와 summary.json.
  * 덤프는 이름·연락처·근무가 그대로 든 개인정보라 폴더 0700·파일 0600으로 쓰고, 이미 파일이 있는 폴더에는 쓰지 않는다

@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/PatternApplyPanel.test.tsx
+// @vitest-environment jsdom
 // 150건을 넘는 패턴 적용이 중간 청크에서 실패하면 앞 청크만 저장된다(A5-002).
 // 몇 건이 저장됐는지 알리고, 다시 누르면 이미 저장된 근무를 또 보내지 않아야 한다.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";

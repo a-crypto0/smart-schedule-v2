@@ -1,3 +1,4 @@
+// src/server/routes/patterns/[id]/active.ts
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";

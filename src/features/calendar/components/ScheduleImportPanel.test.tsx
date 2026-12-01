@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/ScheduleImportPanel.test.tsx
+// @vitest-environment jsdom
 // 150건을 넘는 근무 CSV는 150건씩 독립 요청으로 나간다(A5-002). 중간 청크가 실패하면 몇 건이
 // 저장됐는지 알리고, 다시 누르면 저장된 행을 또 보내지 않아야 한다(예전엔 첫 청크가 겹침으로 거부됐다).
 // 서비스는 150건 넘는 묶음을 대상자 묶음별로 다시 모아 보내므로(B4-001) 저장된 행은 서비스가 알려 준 근무로 찾는다.

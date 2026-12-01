@@ -1,3 +1,4 @@
+// scripts/role-smoke.js
 /* eslint-env node */
 
 const HTML_PATHS = ["/login", "/dashboard", "/calendar", "/settings"];

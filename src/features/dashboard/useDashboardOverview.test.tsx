@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/dashboard/useDashboardOverview.test.tsx
+// @vitest-environment jsdom
 // 홈 역할 행렬 — 어떤 역할 조합도 로딩에서 멈추지 않고, 그리지 않는 데이터는 읽지 않는다.
 //
 // - 구독이 거부·실패해도 로딩을 푼다(A6-004: 주거코치+지원인력 겸직의 근무 구독이 rules에 거부되면

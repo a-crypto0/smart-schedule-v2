@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/HouseCoachRosterPanel.behaviour.test.tsx
+// @vitest-environment jsdom
 // 주거코치 근무표(HouseCoachRosterPanel)의 배선 — 무엇을 구독하고, 칸이 무엇을 그리고, 칸 메뉴가 무엇을 저장·삭제·여는가.
 // 화면을 데이터 훅(useHouseCoachRoster)·그리드(RosterGrid)·칸 메뉴로 나누기 **전에** 써서 옛 코드에서 통과시킨 특성
 // 테스트다(B1 3-E). I/O(인증·구독·서비스·내려받기)만 가짜로 두고, 편집 창·가져오기·자동배치 창은 받은 값만 기록하는 대역이다

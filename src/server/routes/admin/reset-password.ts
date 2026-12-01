@@ -1,3 +1,4 @@
+// src/server/routes/admin/reset-password.ts
 import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";

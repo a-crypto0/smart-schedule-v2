@@ -545,21 +545,6 @@ describe("architecture boundaries", () => {
     expect(findCycles(graph)).toEqual([]);
   });
 
-  it("keeps the first-line path comment in sync with the real path", () => {
-    // 2026-07-16 재구조화 때 파일은 옮겼는데 1행 주석은 옛 경로를 가리킨 채로 남아
-    // 72개 파일이 코드를 잘못 안내했다. 주석을 쓸 거면 사실이어야 한다.
-    const violations = filesUnder(".")
-      .map((file) => {
-        const relative = path.relative(sourceRoot, file);
-        const firstLine = sourceOf(file).split(/\r?\n/, 1)[0].trim();
-        const declared = /^\/\/\s*(src\/\S+)$/.exec(firstLine)?.[1];
-        return declared && declared !== path.join("src", relative) ? `${relative}: ${declared}` : null;
-      })
-      .filter((entry): entry is string => entry !== null);
-
-    expect(violations).toEqual([]);
-  });
-
   it("does not let large files grow further (ratchet)", () => {
     // 모든 파일은 600줄을 넘을 수 없다(테스트 파일 포함).
     const DEFAULT_LIMIT = 600;

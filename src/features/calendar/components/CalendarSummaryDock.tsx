@@ -1,3 +1,4 @@
+// src/features/calendar/components/CalendarSummaryDock.tsx
 import { PanelBackdrop } from "@/components/ui/PanelBackdrop";
 import { SummaryPanel } from "@/features/calendar/components/SummaryPanel";
 import type { Client, Holiday, Schedule, Worker } from "@/types";

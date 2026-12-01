@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/access/SignupPage.test.tsx
+// @vitest-environment jsdom
 // 가입 화면의 서버 거부 안내 — 대기·일일 상한(429)을 "잠시 후 다시" 일반 문구가 아니라 할 일로 알린다.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";

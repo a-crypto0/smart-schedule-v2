@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/modals/ScheduleModal.test.tsx
+// @vitest-environment jsdom
 // 근무 창의 시니어 회차 경고 — 대상자 편집에서 고친 회차 한도로 판정해야 한다.
 // 예전에는 아무 화면도 쓰지 않는 시니어SessionLimit만 읽어 편집값과 무관하게 늘 20회에서 경고했다(A2-004).
 // 읽기만 하는 지원인력의 가산 미리보기 — 요약 대상자에는 자정 분할 설정이 없어 근무 문서의 값을 써야 한다(B5-011).

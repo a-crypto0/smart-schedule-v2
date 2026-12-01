@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/access/ChangePasswordPage.test.tsx
+// @vitest-environment jsdom
 // 강제 비밀번호 변경 화면 — 서버가 최근 로그인을 요구하면(B5-005) 막다른 화면이 되지 않게 다시 로그인할
 // 길을 보이고, 바꾼 뒤에는 새 비밀번호로 다시 로그인해 폐기된 토큰을 새 토큰으로 바꾼다.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";

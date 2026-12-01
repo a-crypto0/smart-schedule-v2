@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/services/client-month-schedules.service.test.ts
+// @vitest-environment jsdom
 // 달력 "고른 대상자 월 근무"는 **바뀐 것만** 받는다 — 신호의 월별 카운터와 브라우저 캐시로.
 // 예전에는 신호 1건·창 포커스 1번에도 고른 대상자 전원을 다시 받아 읽기 한도를 넘겼다.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

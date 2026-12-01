@@ -1,3 +1,4 @@
+// scripts/check-roles-data.js
 /* eslint-env node */
 /*
  * Firestore users 역할 데이터 품질 검사.

@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/calendarBuckets.ts
 export function bucketItemsByDate<T extends { date: string }>(
   items: T[],
   compare?: (a: T, b: T) => number,

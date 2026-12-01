@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/components/ui/ClientSearchBox.test.tsx
+// @vitest-environment jsdom
 // 홈에서 대상자를 찾는 유일한 입력이다. 이름 목록이 대부분 세 글자 한글이라 부분일치만
 // 있으면 "김"으로 시작하는 수십 명이 그대로 남는다 — 초성으로 좁혀지는 것이 요점이다.
 import { fireEvent, render, screen, within } from "@testing-library/react";

@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/SelfPayPanel.test.tsx
+// @vitest-environment jsdom
 // 자부담 명세서도 급여와 같은 경합을 겪었다 — 달을 옮기는 사이·실패 뒤에 이전 달 대상자 표가
 // 새 달 머리글 아래 남고 CSV가 눌렸다(A6-002). 경합 자체는 useMonthlyReport 테스트가 고정하고,
 // 여기서는 이 화면이 그 상태를 표·합계·CSV 단추에 제대로 잇는지만 본다.

@@ -1,3 +1,4 @@
+// src/features/settings/components/ClientList.tsx
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";

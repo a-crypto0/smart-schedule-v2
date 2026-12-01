@@ -1,3 +1,4 @@
+// src/domain/roster/aiRosterAdjustment.ts
 import { resolveDateSpecs } from "@/domain/availability/relativeDate";
 import { recomputeScenarioSnapshot } from "@/domain/scenario/scenarioCalc";
 import { buildWorkerWeeklyMinutes, checkCandidate } from "@/domain/roster/autoRosterConstraints";

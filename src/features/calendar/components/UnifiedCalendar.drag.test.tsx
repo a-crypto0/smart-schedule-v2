@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/UnifiedCalendar.drag.test.tsx
+// @vitest-environment jsdom
 // 근무표 끌기 — 실제 DndContext·센서·칸(droppable)·카드(draggable)를 jsdom에서 마우스로 움직인다.
 // 훅 단위 테스트(useCalendarDrag.*)는 놓은 뒤의 판정·저장만 본다. 여기서는 그 앞의 배선(센서 → 카드 → 놓은 칸의 날짜)과
 // 끄는 동안 다시 그리는 양을 잰다(B4-009 · U04). jsdom에는 배치가 없어 칸·카드의 사각형을 직접 준다.

@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/AvailabilityPasteBox.test.tsx
+// @vitest-environment jsdom
 // 근무 불가 문자 붙여넣기 — 보내기 전 안내(B5-010), '해석하기'를 눌러야만 보낸다는 것,
 // 저장되는 사유는 사람이 본 '사유' 칸 값뿐이라는 것(B5-010).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";

@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/MultiSelectFilter.test.tsx
+// @vitest-environment jsdom
 // 달력 툴바의 대상자·지원인력·팀·바우처 필터가 전부 이 컴포넌트다. 지원인력이 150명이라
 // 부분일치만으로는 안 좁혀져 초성을 붙였고, 문구를 바꿔도 접근성 이름은 고정되어야 한다
 // (스크린리더와 e2e가 그 이름으로 입력을 찾는다).

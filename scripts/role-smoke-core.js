@@ -1,3 +1,4 @@
+// scripts/role-smoke-core.js
 /* eslint-env node */
 
 const ROLES = ["admin", "staff", "coach", "worker"];

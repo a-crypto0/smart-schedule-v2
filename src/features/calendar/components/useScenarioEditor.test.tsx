@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/useScenarioEditor.test.tsx
+// @vitest-environment jsdom
 // 시나리오 편집기의 "조용한 데이터 유실" 회귀 방지.
 // 700ms 디바운스 저장은 화면을 떠나는 순간이 가장 위험한데, 그 경로를 지키는 유일한 테스트다.
 import { act, render } from "@testing-library/react";

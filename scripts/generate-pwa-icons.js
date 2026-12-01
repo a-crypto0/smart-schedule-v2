@@ -1,3 +1,4 @@
+// scripts/generate-pwa-icons.js
 /* eslint-env node */
 /*
  * PWA 아이콘 생성 (일회성 — 산출 PNG는 public/에 커밋한다)

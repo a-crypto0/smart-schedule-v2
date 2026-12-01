@@ -1,3 +1,4 @@
+// scripts/readiness-core.js
 /* eslint-env node */
 
 const PUBLIC_FIREBASE_ENV = [

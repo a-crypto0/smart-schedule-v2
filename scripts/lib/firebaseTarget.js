@@ -1,5 +1,5 @@
-/* eslint-env node */
 // scripts/lib/firebaseTarget.js
+/* eslint-env node */
 /*
  * 운영 스크립트가 **어느 Firebase 프로젝트에 붙는지** — 무엇을 읽거나 쓰기 전에 먼저 보인다(종합분석 B5-021 · A7-011).
  *

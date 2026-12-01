@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/CsvImportSection.test.tsx
+// @vitest-environment jsdom
 // 관리 화면 세 곳(계정·대상자·패턴)의 'CSV 일괄 등록' 접힘 블록 — 처음엔 접혀 있고, 펼치면 템플릿 다운로드·파일 선택,
 // 파일을 고르면 "N개 ○○ 준비됨:" 미리보기와 일괄 등록·취소 단추가 나온다. 취소하면 미리보기가 사라진다.
 // 세 화면이 같은 블록을 복사해 두던 것을 한 벌로 묶기 전 동작을 화면 단위로 고정한다(A6-074).

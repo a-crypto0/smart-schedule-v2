@@ -1,3 +1,4 @@
+// scripts/export-firestore-json.js
 /* eslint-env node */
 /*
  * Firestore 전체 컬렉션 JSON 백업 (Spark 무료 플랜에서도 동작).

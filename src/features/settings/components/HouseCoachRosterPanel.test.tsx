@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/HouseCoachRosterPanel.test.tsx
+// @vitest-environment jsdom
 // 근무표 칸 지정(셀 메뉴에서 근무 코드 한 번 누르기)도 휴게 0분을 키째 0으로 보내야 한다(A6-001).
 // 빠지면 서버가 키 없는 문서로 저장하고 급여가 레거시 기본값 60분을 공제한다.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";

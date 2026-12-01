@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/components/ui/CsvErrorList.test.tsx
+// @vitest-environment jsdom
 // CSV 오류 목록 내려받기 — 파일 이름은 "{종류}-오류목록.csv", 내용은 BOM이 붙은 오류 리포트다.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";

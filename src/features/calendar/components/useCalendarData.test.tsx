@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/useCalendarData.test.tsx
+// @vitest-environment jsdom
 // 달력 데이터 구독의 **읽기 예산** 회귀 방지.
 //
 // 이 훅이 무엇을 구독하느냐가 Firestore 무료 한도를 태우는 지점이다. 예전에는

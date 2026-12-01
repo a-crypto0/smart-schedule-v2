@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/components/ui/InfoTip.test.tsx
+// @vitest-environment jsdom
 // "?" 도움말 두 계열(용어집 항목·자유 문구)의 동작을 고정한다. 둘은 한 컴포넌트지만 모양과 클릭 처리가 다르다
 // (묶기 전 HelpTip·InfoTip 각각의 동작을 그대로 옮긴 것이다 — A6-072). 닫는 방법은 같다 — 바깥 클릭·바깥 터치·Esc.
 // 예전에는 용어집이 바깥 터치를 듣지 않아 iPhone에서 바깥을 눌러도 닫히지 않았다(사용자 결정 2026-11-18).

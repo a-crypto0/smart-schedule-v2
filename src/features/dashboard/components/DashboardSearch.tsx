@@ -1,3 +1,4 @@
+// src/features/dashboard/components/DashboardSearch.tsx
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";

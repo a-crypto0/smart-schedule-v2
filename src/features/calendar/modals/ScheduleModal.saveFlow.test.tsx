@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/modals/ScheduleModal.saveFlow.test.tsx
+// @vitest-environment jsdom
 // 근무 창의 저장 흐름 — 검증 조회 범위, 겹침·2인 동시 지원·일일 한도·담당 판정, 짝 먼저 보내기, 실행 취소, 토스트.
 // 저장 흐름을 컴포넌트 밖(validateScheduleSave·useScheduleSave)으로 옮기기 **전에** 써서 옛 코드에서 통과시킨 특성 테스트다(A5-052).
 // 화면 바깥에서 보이는 것(보낸 요청·순서·문구·창 닫힘)만 본다 — 안쪽 구조가 바뀌어도 그대로 통과해야 한다.

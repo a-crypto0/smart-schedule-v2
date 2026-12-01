@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/access/LoginPage.test.tsx
+// @vitest-environment jsdom
 // 로그인 화면의 틀(로고·제목·카드·바닥 링크)과 제출 흐름 — 가입·비밀번호 변경 화면과 같은 틀(AuthShell)로 묶기 전 동작 고정(A6-076).
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

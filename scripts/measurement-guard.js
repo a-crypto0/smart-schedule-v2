@@ -1,5 +1,5 @@
-/* eslint-env node */
 // scripts/measurement-guard.js
+/* eslint-env node */
 /*
  * measure:* 스크립트의 읽기 가드 — 측정이 먼저 **자기 읽기를 추정해 보여주고**, 큰 읽기 앞에서는 `--yes`를 요구한다
  * (종합분석 A7-014 — `measure:read-budget`이 가드 없이 돌봄코치 13개월·월 근무·활성 대상자 문서를 받아 1회 ≈7,000~9,000건을 썼다).

@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/modals/TodoModal.test.tsx
+// @vitest-environment jsdom
 // 할 일 공개 범위(B5-013) — 기본은 사회복지사만, '담당 지원인력에게도 보이기'를 체크한 것만 지원인력에게 간다.
 // 할 일 내용에는 상담·내부 메모가 적히므로 기본이 열려 있으면 지원인력에게 그대로 샜다.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";

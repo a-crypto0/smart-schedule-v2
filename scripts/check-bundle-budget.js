@@ -1,6 +1,6 @@
+// scripts/check-bundle-budget.js
 /* eslint-env node */
 /* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트 */
-// scripts/check-bundle-budget.js
 /*
  * `npm run build` 뒤에 라우트별 첫 로드 JS가 예산(scripts/bundle-budget.json)을 넘으면 실패한다(CI static job).
  * 두 수치를 본다(계산은 bundle-budget-core.js): Next 빌드 표의 First Load JS(`routes`)와, 루트·그룹 레이아웃과 오류 경계 청크까지

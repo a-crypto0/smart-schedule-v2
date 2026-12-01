@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/UnifiedCalendar.panels.test.tsx
+// @vitest-environment jsdom
 // 근무표 화면(UnifiedCalendar)의 창 배선 둘째 묶음 — 이달 채우기 드로어, 범위 선택·일괄 작성/수정, 이달 삭제,
 // 시나리오 모드, 주소 바로 가기(?open=). 오케스트레이터를 나누기 **전에** 옛 코드에서 통과시킨 특성 테스트다(A5-051).
 // 가짜 I/O와 대역은 UnifiedCalendar.behaviour.test.tsx와 같다 — vi.mock은 파일마다 걸어야 하고, vitest를 import하는

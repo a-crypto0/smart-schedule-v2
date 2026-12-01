@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/useCalendarSelection.test.tsx
+// @vitest-environment jsdom
 // 다중 선택은 "무엇이 저장될지"를 결정한다 — 선택이 조용히 남거나 넓어지면 사용자가 의도하지
 // 않은 근무가 대량으로 생긴다. 그래서 범위 판정·정리 시점·Ctrl+Enter 억제 조건을 고정한다.
 import { act, render } from "@testing-library/react";

@@ -1,3 +1,4 @@
+// src/components/ui/ClientSearchBox.tsx
 "use client";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";

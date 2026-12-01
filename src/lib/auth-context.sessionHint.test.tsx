@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/lib/auth-context.sessionHint.test.tsx
+// @vitest-environment jsdom
 // 세션 표시(lib/session-hint, 사용자 결정 2026-11-24) — 로그인 사용자가 확인되면 남기고, 세션 없음·로그아웃·끝난 세션이면 지운다.
 // 다음 첫 로드에서 앱 틀이 뼈대(세션이 있을 것 같음)와 가운데 준비 표시(로그아웃한 브라우저) 중 무엇을 보일지 이 값이 정한다.
 // mock 구성은 auth-context.test.tsx와 같다 — signIn은 리스너를 부르지 않는다(같은 uid 재로그인 그대로).

@@ -1,3 +1,4 @@
+// scripts/seed-e2e.js
 /* eslint-env node */
 /* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS 시드 스크립트 */
 

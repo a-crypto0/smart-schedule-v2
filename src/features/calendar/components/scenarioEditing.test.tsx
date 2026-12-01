@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/scenarioEditing.test.tsx
+// @vitest-environment jsdom
 // 시나리오(what-if) 편집에서 근무 창·끌기가 저장할 때의 판정 — 진짜 시나리오 편집기(`useScenarioEditor`의 스냅샷 api)를 끼워
 // 실제 근무표와 같은 화면 흐름으로 돌린다. 서버 요청은 하나도 나가지 않는다(실제 경로 api는 비어 있는 가짜라 쓰면 실패한다).
 //

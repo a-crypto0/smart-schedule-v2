@@ -1,3 +1,4 @@
+// src/services/ai-roster.service.ts
 import { validateRosterInstructionResult, type RosterInstructionInput, type RosterInstructionResult } from "@/domain/roster/rosterInstruction";
 import { authedFetch, readErrorCode } from "./api-client";
 import { aiProviderErrorMessage } from "./ai-provider-error";

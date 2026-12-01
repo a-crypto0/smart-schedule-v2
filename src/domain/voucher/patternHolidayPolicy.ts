@@ -1,3 +1,4 @@
+// src/domain/voucher/patternHolidayPolicy.ts
 import type { Pattern } from "@/types";
 
 export type PatternHolidayPolicy = NonNullable<Pattern["holidayPolicy"]>;

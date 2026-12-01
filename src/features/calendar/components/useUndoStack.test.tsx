@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/useUndoStack.test.tsx
+// @vitest-environment jsdom
 // 실행취소 스택은 서버 쓰기 경로를 거치므로 실패할 수 있다. 실패했을 때 스택을 복구하지
 // 않으면 사용자는 되돌리기를 영영 잃는다 — 그 복구 경로와 Ctrl+Z 억제 조건을 고정한다.
 import { act, render } from "@testing-library/react";

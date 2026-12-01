@@ -1,3 +1,4 @@
+// src/features/settings/components/client/TeamConfigEditor.tsx
 "use client";
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";

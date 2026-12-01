@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/coach/HouseCoachModal.test.tsx
+// @vitest-environment jsdom
 // 주거코치 근무 창의 휴게 0분(A6-001). 서버는 문서를 통째로 바꾸고 급여는 휴게 키가 없으면
 // 레거시 기본값 60분을 공제한다 — 그래서 창이 0을 빼고 보내면 "휴게 없음"이 60분 공제가 되고,
 // 다시 열면 60으로 보여 화면으로는 고칠 수도 없었다. 0이 키째 실려 가는지를 고정한다.

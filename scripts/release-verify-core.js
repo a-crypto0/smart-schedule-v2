@@ -1,5 +1,5 @@
-/* eslint-env node */
 // scripts/release-verify-core.js
+/* eslint-env node */
 /*
  * release:verify 단계 목록 — 실행(release-verify.js)과 분리해 테스트가 단계를 검사할 수 있게 한다
  * (tests/scripts/releaseVerify.test.ts: 부르는 npm 스크립트가 package.json에 모두 있는지, `--yes`가 없는지).

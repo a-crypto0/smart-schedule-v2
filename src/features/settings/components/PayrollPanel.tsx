@@ -1,3 +1,4 @@
+// src/features/settings/components/PayrollPanel.tsx
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { RateControlBar } from "@/features/settings/components/RateControlBar";

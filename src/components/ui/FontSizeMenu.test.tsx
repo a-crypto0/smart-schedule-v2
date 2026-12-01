@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/components/ui/FontSizeMenu.test.tsx
+// @vitest-environment jsdom
 // 모바일 머리줄의 글자 크기 메뉴 — 바깥 클릭·바깥 터치·Esc로 닫힌다(A6-072). 안쪽 터치로는 닫히지 않고 안의 단추가 눌린다.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";

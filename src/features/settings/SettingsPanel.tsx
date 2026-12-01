@@ -1,3 +1,4 @@
+// src/features/settings/SettingsPanel.tsx
 "use client";
 
 import dynamic from "next/dynamic";

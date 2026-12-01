@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/useCalendarDrag.saveFlow.test.tsx
+// @vitest-environment jsdom
 // 달력 끌기로 근무를 옮기거나 복사할 때의 저장 흐름 — 검증 조회 범위, 겹침·일일 한도 판정, 2인 표시, 보내는 값, 토스트.
 // 판정을 근무 창과 같은 함수(validateScheduleSave)로 바꾸기 **전에** 써서 옛 코드에서 통과시킨 특성 테스트다(A5-052).
 import { act, renderHook } from "@testing-library/react";

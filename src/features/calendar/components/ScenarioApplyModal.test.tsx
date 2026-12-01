@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/ScenarioApplyModal.test.tsx
+// @vitest-environment jsdom
 // 시나리오 작성 뒤 추가·수정된 근무가 삭제 대상일 때, 목록을 보여주고 확인을 받는지 고정한다.
 // 배정할 수 없는 지원인력의 근무가 있으면 인력별로 보여 주고 반영을 막는다(사용자 결정 2026-11-18).
 import { describe, expect, it, vi } from "vitest";

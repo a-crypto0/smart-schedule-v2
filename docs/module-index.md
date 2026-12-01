@@ -198,7 +198,7 @@
 > 별칭·상대 경로 import는 src 안 실제 파일로만 풀린다(src 밖·풀리지 않는 경로 금지), 레이어별 패키지 정책(domain은 패키지 0),
 > `firebase-admin`은 `server/firebase`만, domain 디렉터리 층·순환(domain 바로 아래 파일 금지), features 슬라이스 방향·공개 파일,
 > 별칭·상대 경로를 모두 푼 파일 순환, app/API 어댑터 크기, `/api` 경로 대응, services의 `fetch`는 `api-client`만,
-> 루트 레이아웃은 `AppProviders` 하나로 모든 화면을 감싼다, 1행 경로 주석, 600줄 상한, 함수 본문 100줄 상한(래칫 — 측정
+> 루트 레이아웃은 `AppProviders` 하나로 모든 화면을 감싼다, 600줄 상한, 함수 본문 100줄 상한(래칫 — 측정
 > `src/architecture/functionLengths.ts`, 상한·예외 목록·고른 이유 `src/architecture/longFunctions.ts`. 지금 넘는 75개(2026-11-18 77개 — 3-4 3-b에서 근무 창
 > `runSaveFlow`, 3-d에서 달력 칸 `CalendarCell`이 상한 안으로 들어왔다)는 지금 줄 수를 그대로 적어 두고, 새로 넘거나 늘면 실패, 줄면 숫자를 그 줄 수로 낮춰야, 상한 안으로 들어오면 목록에서 지워야 통과).
 > 첫 로드에 Firestore를 싣지 않는 화면(루트·`(main)` 레이아웃, 로그인·가입·약관·초기 설정·비밀번호 변경·설명서)의 정적 import
@@ -210,4 +210,6 @@
 > import하지 못하고 `services/firestore-chunks.ts`(9개 — rules get() 예산 사용자 1 + 대상자 9 = 쿼리 상한 10회, B5-024)만 거친다. import만 보고 날 `where(…, "in", …)`은 보지 않는다.
 > 근무 저장 경로 트랜잭션 조회 모양의 복합 색인은 `src/server/schedules/scheduleQueryIndexes.test.ts`가 `firestore.indexes.json`과 정적으로 대조한다
 > (에뮬레이터는 색인을 강제하지 않는다 — 브라우저 서비스·캐시 빌더·다른 라우트 조회는 보지 않는다).
+> 1행 경로 주석은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`의 소스는
+> 1행에 실제 경로가 반드시 있고, 다른 줄에 경로만 적은 주석이 없어야 한다(테스트 파일은 있으면 맞아야 한다, B3-012).
 > 이 문서와 `CLAUDE.md`의 백틱 경로는 `src/architecture/document-paths.test.ts`가 실제 파일과 대조한다(이주 대응표 절은 제외).

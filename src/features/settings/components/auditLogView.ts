@@ -1,3 +1,4 @@
+// src/features/settings/components/auditLogView.ts
 import type { AuditAction, AuditLog } from "@/domain/audit/auditLog";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import { round2 } from "@/domain/shared/rounding";

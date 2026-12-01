@@ -1,3 +1,4 @@
+// src/domain/shared/inQueryChunk.ts
 // Firestore `in` 연산자의 값 개수 제한에 맞춰 id 목록을 나눈다.
 // 클라이언트 구독(schedule/todo 서비스)과 서버 충돌검사가 같은 규칙을 쓰도록 한 곳에 둔다.
 

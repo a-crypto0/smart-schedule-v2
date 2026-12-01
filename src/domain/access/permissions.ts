@@ -1,3 +1,4 @@
+// src/domain/access/permissions.ts
 import type { AppUser, Client, Schedule } from "@/types";
 import { canReadAllClients, getUserRoles, hasAnyRole, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 

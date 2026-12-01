@@ -1,3 +1,4 @@
+// src/features/calendar/components/MultiSelectFilter.tsx
 "use client";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";

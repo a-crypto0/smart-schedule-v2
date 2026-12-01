@@ -1,3 +1,4 @@
+// src/domain/payroll/staffAttendance.ts
 import type { StaffAttendance, StaffAttendanceType } from "@/types";
 
 export const STAFF_ATTENDANCE_TYPES = ["annual", "halfAnnual", "sick", "official"] as const;

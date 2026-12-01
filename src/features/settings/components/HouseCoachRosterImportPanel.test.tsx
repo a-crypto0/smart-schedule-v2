@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/HouseCoachRosterImportPanel.test.tsx
+// @vitest-environment jsdom
 // 근무표 CSV 가져오기도 근무 코드의 휴게 0분을 키째 0으로 보내야 한다(A6-001) — 빠지면 서버가
 // 키 없는 문서로 저장하고 급여가 레거시 기본값 60분을 공제한다.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";

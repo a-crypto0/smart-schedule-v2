@@ -1,5 +1,5 @@
-/* eslint-env node */
 // scripts/schedule-api-load-core.js
+/* eslint-env node */
 /*
  * measure:schedule-api의 순수 계산 — 근무 저장(/api/schedules POST) 1건이 **실제로 읽는 범위**를 모델링한다.
  *

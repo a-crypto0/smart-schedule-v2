@@ -1,3 +1,4 @@
+// src/features/app-shell/AppShell.tsx
 "use client";
 
 import { clsx } from "clsx";

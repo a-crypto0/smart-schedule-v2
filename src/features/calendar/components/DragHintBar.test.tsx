@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/DragHintBar.test.tsx
+// @vitest-environment jsdom
 // 끌어 옮기기 안내 — 데스크톱(md 이상)에서만 보이는 띠라 휴대폰 조작을 말하지 않는다(A5-055).
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";

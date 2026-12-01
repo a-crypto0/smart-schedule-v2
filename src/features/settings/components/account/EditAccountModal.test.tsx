@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/account/EditAccountModal.test.tsx
+// @vitest-environment jsdom
 // '계정 수정' 창의 소속(제공기관) 칩 입력 — 홈 '담당 지원인력' 편집 창(dashboard)과 같은 입력을 복사해 두던 것(B2-011).
 // 같은 동작을 dashboard 쪽 EditWorkerProfileModal.test가 그 창에서 고정한다(슬라이스끼리는 테스트도 import하지 않는다).
 // 앞뒤 공백을 떼고, 빈 값·이미 있는 값은 더하지 않으며, Enter나 '추가'로 더하고 칩의 ×로 뺀다. 저장은 칩 목록 그대로다.

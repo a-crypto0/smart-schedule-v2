@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/modals/ScheduleModal.behaviour.test.tsx
+// @vitest-environment jsdom
 // 근무 창의 저장 밖 흐름 — 열기·초기값, 고치면 오류 지우기, 삭제(권한·확인·실패·되돌리기 실패·잠금), 자동 추천(조회 범위·순서·안내),
 // 계산 미리보기(가산 일 4h 캡), 2인 지원 짝 미리보기. 컴포넌트를 훅으로 나누기 **전에** 써서 옛 코드에서 통과시킨 특성 테스트다(A5-052).
 // 저장 흐름은 ScheduleModal.saveFlow.test.tsx가 고정한다. 화면 바깥에서 보이는 것만 본다 — 안쪽 구조가 바뀌어도 그대로 통과해야 한다.

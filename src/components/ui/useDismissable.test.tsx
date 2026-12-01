@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/components/ui/useDismissable.test.tsx
+// @vitest-environment jsdom
 // "바깥을 누르면 닫기" 한 벌 — 바깥 마우스·바깥 터치로 닫고, 안쪽 누름으로는 닫지 않는다.
 // iPhone(iOS Safari)은 누를 수 없는 곳을 탭하면 mousedown을 만들지 않는다 — 바깥 터치를 늘 들어야 닫힌다
 // (사용자 결정 2026-11-18). 예전 훅은 `touch` 옵션을 켠 호출부만 터치를 들었다.

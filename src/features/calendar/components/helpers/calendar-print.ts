@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/calendar-print.ts
 /**
  * 새 창에 달력 HTML을 복사해 브라우저 native print를 실행한다.
  *

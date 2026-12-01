@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/CoachAutoRosterPanel.test.tsx
+// @vitest-environment jsdom
 // 연차 자동배치 화면이 저장(서버)과 같은 판정을 하는지 고정한다(A2-003).
 //  ① 달 경계 주는 앞뒤 달 근무까지 읽어 주 52시간을 판정한다 — 이번 달만 보면 계획은 통과하고 저장은 거부된다.
 //  ② 적용은 삭제·저장을 한 요청으로 보낸다 — 거부되면 원래 근무가 그대로 남아야 한다(예전엔 삭제만 남았다).

@@ -1,3 +1,4 @@
+// src/features/settings/components/SelfPayPanel.tsx
 "use client";
 import { useMemo } from "react";
 import { RateControlBar } from "@/features/settings/components/RateControlBar";

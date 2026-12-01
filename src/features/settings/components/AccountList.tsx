@@ -1,5 +1,5 @@
-"use client";
 // src/features/settings/components/AccountList.tsx
+"use client";
 // 계정 관리 화면 — 머리줄(요약·계정 추가), 새 계정 폼, CSV 일괄 등록, 찾기, 가입 승인 대기, 활성·비활성 목록, 수정·비밀번호 재설정 창.
 // 상태·동작은 useAccountManagement, 구역은 account/ 아래 컴포넌트가 그리고 이 파일은 엮기만 한다(B1 3-E).
 import { formatRoleLabels } from "@/constants";

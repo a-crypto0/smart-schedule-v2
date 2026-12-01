@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/client/ClientInlineEditor.test.tsx
+// @vitest-environment jsdom
 // 대상자 편집 폼이 저장 요청으로 무엇을 보내는지 — 화면의 값 초기화(문서 → 입력 문자열)와 "빈 칸 = 삭제"(deleteFields).
 // 폼 상태를 훅(useClientEditorForm) 하나로 옮기기 전 동작을 고정한다(A6-075). 저장 규칙 자체는 clientEditorForm.test가 본다.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";

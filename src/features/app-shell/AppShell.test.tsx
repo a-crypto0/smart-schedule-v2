@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/app-shell/AppShell.test.tsx
+// @vitest-environment jsdom
 // 앱 틀의 로그인 상태 분기 — 사용자 문서를 못 읽은 세션을 로그인 화면으로 무조건 보내지 않는다(A4-001).
 //
 // 세션이 살아 있는 채 로그인 화면으로 보내면 같은 uid의 재로그인에 Firebase 리스너가 다시 불리지

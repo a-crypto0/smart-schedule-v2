@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/MonthCopyPanel.test.tsx
+// @vitest-environment jsdom
 // 150건을 넘는 지난달 복사는 150건씩 독립 요청으로 나가, 중간 청크가 실패하면 앞 청크만 저장된다(A5-002).
 // 이때 ① 몇 건이 저장됐는지 알리고 ② 다시 눌러도 이미 저장된 첫 청크를 또 보내지 않아야 한다
 // (예전엔 같은 계획을 다시 보내 첫 청크가 서버 겹침 검사에 걸려 통째로 거부됐다).

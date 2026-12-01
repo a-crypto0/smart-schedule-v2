@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/SummaryPanel.test.tsx
+// @vitest-environment jsdom
 // 현황 패널은 역할에 따라 본인 요약(WorkerSummaryPanel)과 대상자 배정 현황(ManagerSummaryPanel)을 고른다.
 // 주거코치+지원인력 겸직은 대상자 한도를 읽지 못해 배정 표가 '—'뿐이었다 — 본인 요약만 본다(업무 결정 2026-11-10).
 // 겸직의 근무표는 고른 대상자 축이라, 요약은 본인 월 근무(`/api/schedules/mine`)를 따로 받아야 고른 대상자와

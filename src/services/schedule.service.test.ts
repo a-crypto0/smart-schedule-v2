@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/services/schedule.service.test.ts
+// @vitest-environment jsdom
 // 고른 대상자의 월 근무를 **캐시 + 신호**로 받는 경로를 고정한다.
 //
 // 여기가 무너지면 두 방향으로 아프다.

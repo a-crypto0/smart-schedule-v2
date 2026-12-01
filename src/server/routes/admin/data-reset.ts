@@ -1,3 +1,4 @@
+// src/server/routes/admin/data-reset.ts
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { randomUUID } from "node:crypto";
 import { FieldValue } from "@/server/firebase/firestore";

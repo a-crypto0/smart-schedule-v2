@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/DateActionMenu.test.tsx
+// @vitest-environment jsdom
 // 날짜 칸 메뉴 — 띄워져 있는 동안 바깥 mousedown·바깥 터치로 닫는다(iPhone 바깥 탭 — 사용자 결정 2026-11-18,
 // 예전에는 터치를 듣지 않았다). Esc는 듣지 않는다(A6-072 묶기 전 동작 그대로).
 import { fireEvent, render, screen } from "@testing-library/react";

@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/CalendarPanelBackdrops.test.tsx
+// @vitest-environment jsdom
 // 달력 옆 드로어(일괄 작업·시나리오·현황)는 뒤에 어둡게 깐 단추(PanelBackdrop)를 눌러 닫는다.
 // 단추 이름은 스크린리더가 읽는 이름이고, 누르면 그 드로어만 닫힌다. 인쇄에는 나오지 않는다.
 import { fireEvent, render, screen } from "@testing-library/react";

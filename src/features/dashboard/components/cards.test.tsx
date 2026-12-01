@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/dashboard/components/cards.test.tsx
+// @vitest-environment jsdom
 // 사회복지사 홈의 담당 대상자 카드 — 여러 근무 시간을 더한 합계라 부동소수점 자릿수가
 // 그대로 노출되기 쉽다(예: 0.1 + 0.2 = 0.30000000000000004). 표시는 항상 소수점 1자리다.
 import { render, screen } from "@testing-library/react";

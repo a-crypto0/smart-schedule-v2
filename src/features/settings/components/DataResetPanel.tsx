@@ -1,3 +1,4 @@
+// src/features/settings/components/DataResetPanel.tsx
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";

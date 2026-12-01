@@ -1,3 +1,4 @@
+// src/server/routes/reports/self-pay.ts
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";

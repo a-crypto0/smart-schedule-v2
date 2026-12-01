@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/lib/auth-context.lazyFirestoreFailure.test.tsx
+// @vitest-environment jsdom
 // Firestore 조각을 **받지 못했을 때**(U01 · B4-007 리뷰). 지연 로드 전에는 페이지가 떴으면 Firestore도 있었다 — 이제는
 // `loadFirestore()`가 실행 중에 조각을 받으므로, 불안정한 모바일 망이나 배포로 조각 이름이 바뀐 탭에서 받기가 실패할 수 있다.
 // 지키는 것 셋:

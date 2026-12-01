@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/PayrollPanel.test.tsx
+// @vitest-environment jsdom
 // 급여명세서 CSV의 제목·파일명은 머리글의 달에서, 시간은 화면이 들고 있는 요약에서 온다.
 // 둘이 다른 달이면 11월 이름으로 10월 시간이 든 명세서가 나간다 — 예전에는 달을 옮기는 사이,
 // 불러오기가 실패한 뒤, 새로고침 응답이 늦게 온 뒤에 실제로 그랬다(A6-002).

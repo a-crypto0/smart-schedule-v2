@@ -1,3 +1,4 @@
+// src/features/settings/SettingsIcon.tsx
 import type { SettingsTabKey } from "@/features/settings/navigation";
 
 // 화면마다 아이콘이 다르다 — 왼쪽 메뉴를 접었을 때 아이콘만으로 구분돼야 하기 때문이다.

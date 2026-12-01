@@ -1,3 +1,4 @@
+// src/features/calendar/components/AssignedClientFilterBar.tsx
 interface AssignedClientFilterBarProps {
   clients: { id: string; name: string }[];
   selectedIds: string[];

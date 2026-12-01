@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/UnifiedCalendar.behaviour.test.tsx
+// @vitest-environment jsdom
 // 근무표 화면(UnifiedCalendar)의 배선 — 무엇을 구독하고, 어느 단추가 어느 창을 어떤 값으로 여는가.
 // 오케스트레이터를 권한·동작·창 묶음으로 나누기 **전에** 써서 옛 코드에서 통과시킨 특성 테스트다(A5-051).
 // I/O(인증·월 데이터 구독·서비스·인쇄·내려받기)만 가짜로 두고 화면은 실제로 그린다. 창·드로어 본문은

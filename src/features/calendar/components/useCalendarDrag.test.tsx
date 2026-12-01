@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/useCalendarDrag.test.tsx
+// @vitest-environment jsdom
 // 달력 끌기의 돌봄코치 연간 한도 — 복사는 새 근무라 연간 누계를 늘리므로 검사하고, 이동은 같은 근무를
 // 옮길 뿐이라 검사하지 않는다(B1-006). 판정은 근무 창·지난달 복사·서버와 같은 정본(`findCareCoachAnnualOverflow`)이다.
 import { act, renderHook } from "@testing-library/react";

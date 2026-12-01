@@ -1,3 +1,4 @@
+// src/features/settings/components/RateTablePanel.tsx
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { readSheet } from "read-excel-file/browser";

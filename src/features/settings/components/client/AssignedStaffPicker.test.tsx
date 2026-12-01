@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/client/AssignedStaffPicker.test.tsx
+// @vitest-environment jsdom
 // 담당자 배정은 이 앱에서 "근무를 등록할 수 있는가"를 정한다 — 고르지 못하면 그 대상자의
 // 근무표를 아예 못 만든다. 그래서 150명 목록에서 ①찾고 ②지금 누가 담당인지 보고 ③빼는
 // 세 동작이 검색어와 무관하게 항상 가능해야 한다. 아래가 그 셋을 고정한다.

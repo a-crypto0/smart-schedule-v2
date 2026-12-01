@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/ClientList.test.tsx
+// @vitest-environment jsdom
 // 대상자 화면은 사회복지사의 기본 관리 화면이라 하루에도 여러 번 열린다. 예전에는 열 때마다
 // 활성 지원인력 users 문서(≈150건)를 리스너로 읽었다 — 쓰는 것은 담당 인력 이름뿐이고, 같은
 // 정보가 인력 디렉터리 문서 1건에 있다. staff는 디렉터리만, admin은 배정 후보에 사회복지사가

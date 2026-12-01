@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/ScenarioPanel.test.tsx
+// @vitest-environment jsdom
 // 시나리오 이름 입력의 예시 — 한자(案) 없이 한글로 쓴다(A5-055, 고령 사용자 화면).
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";

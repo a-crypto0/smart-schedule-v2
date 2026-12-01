@@ -1,3 +1,4 @@
+// src/server/firebase/admin.ts
 import { getApps, initializeApp, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "@/server/firebase/firestore";

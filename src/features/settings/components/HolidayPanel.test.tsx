@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/HolidayPanel.test.tsx
+// @vitest-environment jsdom
 // 공휴일 관리 — 실패를 성공처럼 보이지 않는지(A4-002), 이미 저장된 근무의 가산이 바뀌지 않는다는
 // 사실과 할 일을 알리는지, 삭제를 묻는지, 불러온 해를 목록에 보여 주는지(A6-006).
 // API 키는 "저장됨" 여부만 받고 원문을 화면에 올리지 않는지(B5-027).

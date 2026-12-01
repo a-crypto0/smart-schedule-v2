@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/hooks/useMonthlyReport.test.tsx
+// @vitest-environment jsdom
 // 급여·자부담 명세서는 금액이 그대로 쓰이는 문서다. 달을 옮기는 사이나 불러오기가 실패한 뒤에
 // 이전 달 요약이 새 달 이름으로 남으면 새 달 제목·파일명에 옛 달 시간이 든 CSV가 나간다(A6-002).
 // 경합은 "응답이 언제 도착하느냐"가 전부라 응답 시점을 직접 잡아 고정한다.

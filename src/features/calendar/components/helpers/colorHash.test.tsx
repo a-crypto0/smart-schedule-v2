@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/helpers/colorHash.test.tsx
+// @vitest-environment jsdom
 // 맵에 없는 id에 주는 "안정 색"(id 해시) — 할 일 카드(대상자 12색)와 근무 카드 인력색(20색)이 각자 해시를 들고 있었다(A5-060).
 // 두 해시는 31배 누적으로 같지만 부호 처리(>>> 0 · |0 후 절댓값)가 달라 같은 id에 다른 칸을 고른다 — 그 차이까지 그대로 고정한다.
 // 아래 참조 구현은 묶기 전 두 파일의 코드를 그대로 옮긴 것이다. 시드 난수로 만든 id(한글·긴 문자열 포함)로 비교한다.

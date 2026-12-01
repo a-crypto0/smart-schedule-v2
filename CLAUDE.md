@@ -106,9 +106,11 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
   만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 
 이 규칙은 문서가 아니라 **테스트가 강제**합니다 —
-`src/architecture/architecture-boundaries.test.ts`(20개 규칙 — 레이어 허용표·레이어별 패키지 정책·domain 층·
-features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대·동적 import 포함), 1행 경로 주석과 실제 경로 일치,
+`src/architecture/architecture-boundaries.test.ts`(19개 규칙 — 레이어 허용표·레이어별 패키지 정책·domain 층·
+features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대·동적 import 포함),
 모든 파일 600줄 상한(예외 목록 `PENDING_SPLIT`은 비어 있다)도 여기서 막습니다. 레이어 역방향·패키지 정책 예외는 **0건**이다(A4-024 해소).
+**1행 경로 주석**은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`의
+소스는 1행이 `// <실제 경로>`여야 하고(뒤에 설명은 붙여도 된다), 다른 줄에 경로만 적은 주석을 두지 않는다. 테스트 파일은 있으면 맞아야 한다.
 **함수 본문 100줄 래칫**도 같은 테스트다 — 측정 `src/architecture/functionLengths.ts`, 상한·목록 `src/architecture/longFunctions.ts`.
 지금 넘는 75개는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
 키가 "경로 › 함수 이름"이라 긴 함수의 이름을 바꾸거나 옮기면 목록의 키도 고친다.

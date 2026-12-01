@@ -1,3 +1,4 @@
+// src/domain/admin/accountConsistency.ts
 interface AuthAccountState {
   uid: string;
   disabled: boolean;

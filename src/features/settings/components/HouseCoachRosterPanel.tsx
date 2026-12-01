@@ -1,3 +1,4 @@
+// src/features/settings/components/HouseCoachRosterPanel.tsx
 "use client";
 // 주거코치 월간 근무표 — 엑셀 근무표와 같은 "행=코치, 열=날짜" 그리드.
 // 셀 클릭 → 근무 코드/주휴/연차를 즉시 지정하고, 교육·회의·상세 편집은 모달로 연다.

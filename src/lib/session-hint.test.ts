@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/lib/session-hint.test.ts
+// @vitest-environment jsdom
 // 세션 표시(사용자 결정 2026-11-24) — 첫 페인트 전 부트 스크립트가 저장값을 <html> 속성으로 옮기고, 저장소를 못 쓰면 표시 없이(안전한 기본값) 넘어간다.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearSessionHint, markSessionHint, SESSION_HINT_BOOT_SCRIPT, SESSION_HINT_STORAGE_KEY, SESSION_HINT_STYLE } from "./session-hint";

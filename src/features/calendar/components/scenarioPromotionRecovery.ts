@@ -1,3 +1,4 @@
+// src/features/calendar/components/scenarioPromotionRecovery.ts
 import { missingOriginalSchedules, toScheduleWriteInput } from "@/domain/scenario/scenarioPromote";
 import type { Schedule, ScheduleWriteInput } from "@/types";
 

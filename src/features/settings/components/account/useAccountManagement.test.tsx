@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/settings/components/account/useAccountManagement.test.tsx
+// @vitest-environment jsdom
 // 계정 화면의 대상자 구독은 '계정 수정' 창의 담당 대상자 체크 목록에만 쓴다 — 창을 열 때만 읽는다(A6-056).
 // 예전에는 화면에 들어오기만 해도 활성 대상자 전체(≈150건)를 구독했다(읽기 예산 규칙 1).
 import { act, renderHook } from "@testing-library/react";

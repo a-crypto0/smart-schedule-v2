@@ -1,3 +1,4 @@
+// src/features/calendar/components/useInitialScenario.ts
 "use client";
 import { useEffect, useRef } from "react";
 import type { ScheduleScenario } from "@/types";

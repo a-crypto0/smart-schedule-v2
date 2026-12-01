@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/dashboard/components/DashboardView.test.tsx
+// @vitest-environment jsdom
 // 사회복지사 홈 "담당 지원인력" — admin·staff·coach를 겸한 계정은 서버가 소속·메모 편집과 비밀번호
 // 재설정을 403으로 막는다(A3-001·A3-055). 화면도 같은 술어로 편집 창을 열지 않아야 한다.
 // 주거코치 전용 홈 — 대상자 배정 요청 대신 오늘 내 주거코치 근무(A6-005).

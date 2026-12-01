@@ -1,3 +1,4 @@
+// src/server/firebase/firestore.ts
 /** Route Handler가 Firebase Admin SDK를 직접 참조하지 않도록 제공하는 서버 전용 경계. */
 import type { DocumentData, DocumentReference, PartialWithFieldValue, SetOptions } from "firebase-admin/firestore";
 

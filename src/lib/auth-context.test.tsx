@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/lib/auth-context.test.tsx
+// @vitest-environment jsdom
 // 로그인 상태 확정 — 사용자 문서(`users/{uid}`)를 못 읽거나 없을 때 막다른 화면이 되지 않는지(A4-001).
 //
 // Firebase Auth는 **같은 uid로 다시 로그인하면 onAuthStateChanged를 다시 부르지 않는다**
