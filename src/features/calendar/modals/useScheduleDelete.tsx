@@ -66,7 +66,6 @@ export function useScheduleDelete({ user, api, editing, clients, isSaving, runLo
     const target = editing;
     if (!target?.id || !user || isSaving) return;
 
-    // 권한 체크
     if (!canEditScheduling(user)) {
       setErrors({ form: "권한이 없습니다." });
       return;

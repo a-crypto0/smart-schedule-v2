@@ -103,7 +103,6 @@ export function CoachAutoRosterPanel({ coaches, config, shifts, holidaySet, year
       toast.error("적용할 변경이 없습니다.");
       return;
     }
-    // createdBy/updatedBy를 현재 사용자로 채운다.
     const stamp = <T extends { createdBy: string; updatedBy: string }>(item: T): T => ({
       ...item,
       createdBy: userUid,

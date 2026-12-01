@@ -75,7 +75,6 @@ export function useCalendarActions({
     [canWriteSelectedClient, canWrite, promptClientSelection, setActionMenu, pickDate],
   );
 
-  // 현재 보는 달에 오늘이 포함되면 오늘, 아니면 그 달 1일을 기본 날짜로.
   const defaultCreateDate = () =>
     year === new Date().getFullYear() && month === new Date().getMonth() + 1
       ? format(new Date(), "yyyy-MM-dd")

@@ -57,7 +57,6 @@ export function ClientList() {
       return next;
     });
 
-  // CSV 대량 등록 (파싱/배치 등록/템플릿) — useClientCsvImport 훅으로 분리
   const {
     csvPreview, csvErrors, csvImporting, clearCsv, csvInputRef,
     handleCSVFileSelect, handleCSVImport, downloadTemplate,
@@ -92,7 +91,6 @@ export function ClientList() {
   const currentPage = clampPage(page, pageCount);
   const visibleClients = pageItems(filteredClients, currentPage, LIST_PAGE_SIZE);
 
-  // 검색/필터가 바뀌면 1페이지로
   useEffect(() => {
     setPage(1);
   }, [normalizedQuery, assignedOnly]);

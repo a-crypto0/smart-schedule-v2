@@ -74,7 +74,6 @@ export function useCalendarViewModel({
     [rawTodos, clientNameById],
   );
 
-  // Build 6-week grid
   const gridDates = useMemo<Date[]>(() => {
     const dates: Date[] = [];
     const monthStart = startOfMonth(currentDate);
@@ -83,7 +82,6 @@ export function useCalendarViewModel({
     return dates;
   }, [currentDate]);
 
-  // Worker의 근무 일정
   const workerSchedules = useMemo(
     () => hasRole(user, "worker") ? effectiveSchedules.filter((s) => s.workerId === user!.uid) : [],
     [effectiveSchedules, user]
@@ -101,7 +99,6 @@ export function useCalendarViewModel({
     [effectiveSchedules, user, clients],
   );
 
-  // 권한 기반 필터링된 할일
   const authFilteredTodos = useMemo(() => {
     if (!user) return [];
     if (canReadAllClients(user)) {
@@ -122,7 +119,6 @@ export function useCalendarViewModel({
     return todos.filter((t) => !t.clientId || viewableIds.has(t.clientId));
   }, [todos, user, clients, workerSchedules]);
 
-  // Filtered data (기존 필터 + 권한 필터링)
   const filteredSchedules = useMemo(
     () => {
       // worker는 대상자 선택 UI가 없으므로 미선택 시 본인 일정 전체 표시
@@ -164,7 +160,6 @@ export function useCalendarViewModel({
     [authFilteredSchedules, isWorkerOnly, user],
   );
 
-  // 카드 이름 표시 모드: worker 본인 화면 → 대상자명, 대상자 1명 → 인력명, 복수/전체 → 둘 다
   const scheduleNameMode = useMemo(
     () => getScheduleNameMode(isWorkerOnly, selectedClientIds.length),
     [isWorkerOnly, selectedClientIds],
@@ -178,7 +173,6 @@ export function useCalendarViewModel({
   // 할일 카드는 항상 담당 대상자별 색으로 구분한다(대상자 1명만 보는 화면에서도 유지).
   const todoColorByClient = true;
 
-  // 범례: 이번 달 화면에 실제로 표시 중인 서비스만 (SERVICES 정의 순서 유지)
   const legendServices = useMemo(() => {
     const present = new Set(filteredSchedules.map((s) => s.service));
     return SERVICES.filter((s) => present.has(s));
@@ -278,7 +272,6 @@ export function useCalendarViewModel({
     return buildWorkerColorMap(workerIds, groups);
   }, [workers, clients]);
   const workerColorsForCards = colorBy === "worker" ? workerColorMap : undefined;
-  // 인력색 범례: 현재 화면에 표시 중인 근무자만 (이름 가나다순)
   const visibleWorkerLegend = useMemo(() => {
     if (colorBy !== "worker") return [];
     const byId = new Map<string, string>();

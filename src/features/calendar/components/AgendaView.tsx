@@ -81,7 +81,6 @@ export function AgendaView({
     [schedules, todayStr],
   );
 
-  // 이번 달 진입 시 오늘 섹션으로 스크롤
   useEffect(() => {
     todayRef.current?.scrollIntoView({ block: "start" });
   }, [monthPrefix]);

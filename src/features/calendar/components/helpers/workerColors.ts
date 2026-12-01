@@ -81,7 +81,6 @@ export function buildWorkerColorMap(
     }
   }
 
-  // 그룹에 없는 나머지 인력은 기존 방식으로 정렬 후 순차 배정한다.
   const remaining = [...validIds].filter((id) => !indexById.has(id)).sort();
   remaining.forEach((id, index) => {
     indexById.set(id, index % paletteSize);

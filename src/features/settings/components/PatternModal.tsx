@@ -23,7 +23,6 @@ interface Props {
 
 export function PatternModal({ pattern, clients, workers, user, onClose }: Props) {
   const { isAdmin } = useAuth();
-  // admin은 모든 클라이언트, staff는 담당 클라이언트만 접근 가능
   const assignedClientIds = isAdmin() ? clients.map((c) => c.id) : getAssignedClients(user, clients).map((c) => c.id);
   const availableClients = clients.filter((c) => assignedClientIds.includes(c.id));
   const [form, setForm] = useState<{
@@ -60,7 +59,6 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
 
   const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
-  // 선택한 대상자와 연결된 지원인력만 표시
   const availableWorkers = getAssignableWorkers(
     form.clientId ? clients.find((c) => c.id === form.clientId) : undefined,
     workers,
@@ -88,7 +86,6 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
       return;
     }
 
-    // staff 권한 검증: 자신의 담당 클라이언트만 수정 가능
     if (!isAdmin() && !assignedClientIds.includes(form.clientId)) {
       toast.error("담당하지 않는 대상자의 패턴을 수정할 수 없습니다.");
       return;

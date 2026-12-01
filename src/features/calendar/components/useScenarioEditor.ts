@@ -134,7 +134,6 @@ export function useScenarioEditor(params: {
     timerRef.current = setTimeout(() => { void flush(); }, 700);
   }, [flush]);
 
-  // 시나리오 목록 구독 (편집자만)
   useEffect(() => {
     if (!canWrite) { setScenarios([]); return; }
     const unsub = subscribeScenariosByMonth(year, month, user, setScenarios);
@@ -202,7 +201,6 @@ export function useScenarioEditor(params: {
   }, [holidaySet, year, month]);
 
   const renameScenario = useCallback((id: string, name: string) => {
-    // 활성 세션이면 세션 이름도 갱신
     if (sessionRef.current?.id === id) {
       const next = { ...sessionRef.current, name };
       setSession(next);

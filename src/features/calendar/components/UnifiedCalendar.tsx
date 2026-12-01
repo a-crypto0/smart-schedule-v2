@@ -91,7 +91,6 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
   const { undoCount, undoing, pushUndo, handleUndo } = useUndoStack({
     user, canWrite: !!canWrite, isAnyModalOpen: panels.isEditModalOpen,
   });
-  // 데스크톱 Ctrl-드래그 또는 "복사 모드" 토글 → 드래그 시 복사
   const copyMode = isCopyMode || copyToggle;
 
   // 시나리오(복사본) 세션 — 실제 schedules를 건드리지 않고 편집/비교/적용.

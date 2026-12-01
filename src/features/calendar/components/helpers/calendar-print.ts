@@ -48,7 +48,6 @@ export async function buildAndPrintCalendar(
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
   try {
-    // 현재 페이지의 모든 CSS 링크 (절대 URL) + 인라인 스타일
     const cssLinks = Array.from(document.querySelectorAll<HTMLLinkElement>("link[rel='stylesheet']"))
       .map(l => `<link rel="stylesheet" href="${l.href}">`)
       .join("\n");
@@ -66,7 +65,6 @@ export async function buildAndPrintCalendar(
       ? `<div class="calendar-print-header" style="margin-bottom:6px;">${titleEl.innerHTML}</div>`
       : "";
 
-    // 요일 헤더 셀
     const headerCells = Array.from(
       element.querySelectorAll<HTMLElement>(".calendar-header-row > *")
     );
@@ -77,7 +75,6 @@ export async function buildAndPrintCalendar(
       )
       .join("")}</tr></thead>`;
 
-    // 주차 행 → <tbody> <tr>
     const weekRows = Array.from(
       element.querySelectorAll<HTMLElement>(".calendar-week-row")
     );

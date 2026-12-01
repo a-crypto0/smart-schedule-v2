@@ -138,7 +138,6 @@ export function PatternList() {
     }
   };
 
-  // 클라이언트별 그룹화 및 정렬
   const grouped = patterns.reduce((acc, p) => {
     if (!acc[p.clientId]) acc[p.clientId] = [];
     acc[p.clientId].push(p);

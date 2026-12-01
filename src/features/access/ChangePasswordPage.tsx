@@ -42,7 +42,6 @@ export function ChangePasswordPage() {
   useEffect(() => {
     if (loading) return;
     if (!user) { router.replace("/login"); return; }
-    // 강제 변경 대상이 아니면 앱으로
     if (!user.mustChangePassword) router.replace("/dashboard");
   }, [user, loading, router]);
 

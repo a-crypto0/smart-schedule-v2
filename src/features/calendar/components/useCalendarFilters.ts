@@ -37,7 +37,6 @@ export function useCalendarFilters(initialClients: string[]): {
     if (clientFilterOpenSignal) setMobileFilterOpen(true);
   }, [clientFilterOpenSignal]);
 
-  // 대상자 이름 버튼 토글 — 눌린 대상자만 필터에 넣거나 뺀다(다중 선택 유지)
   const toggleClientFilter = (id: string) => {
     setFilterClients((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };

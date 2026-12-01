@@ -25,7 +25,6 @@ export function useWorkerSuggestion({ api, form, editingId, candidates, onPick }
   const [suggesting, setSuggesting] = useState(false);
   const [suggestions, setSuggestions] = useState<WorkerSuggestion[] | null>(null);
 
-  // 배정 조건이 바뀌면 이전 추천 결과는 무효화
   useEffect(() => {
     setSuggestions(null);
   }, [form.date, form.clientId, form.service, form.startTime, form.endTime, form.isOvernightEnd]);

@@ -53,7 +53,6 @@ export function TodoModal({ state, clients, onClose, onEdited }: Props) {
     if (isSaving) return;
     if (!user) { setErrors({ form: "로그인이 필요합니다." }); return; }
 
-    // 권한 체크: 운영 편집 권한(admin/staff)이 없으면 불가
     if (!canEditScheduling(user)) {
       setErrors({ form: "권한이 없습니다." });
       return;
@@ -107,7 +106,6 @@ export function TodoModal({ state, clients, onClose, onEdited }: Props) {
   const handleDelete = async () => {
     if (!state.data?.id || !user || isSaving) return;
 
-    // 권한 체크
     if (!canEditScheduling(user)) {
       setErrors({ form: "권한이 없습니다." });
       return;

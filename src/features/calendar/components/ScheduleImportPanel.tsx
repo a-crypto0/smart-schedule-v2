@@ -222,7 +222,6 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
     }
   };
 
-  // 미리보기: 날짜 범위 + 대상자별 건수
   const preview = useMemo(() => {
     if (rows.length === 0) return null;
     const dates = rows.map((r) => r.date).sort();
