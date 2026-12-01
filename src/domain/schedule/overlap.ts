@@ -202,7 +202,6 @@ export function checkClientOverlap(
 
     const existSvc = s.service ?? "";
 
-    // 중복 허용 조합이면 충돌 아님
     if (isOverlapAllowed(newSvc, existSvc)) return false;
 
     // 사람이 체크한 2인 동시 지원 짝 — 정원은 아래에서 따로 센다

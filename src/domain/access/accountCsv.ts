@@ -78,7 +78,6 @@ export function parseAccountsFromCSV(
   }
   const { col } = header;
 
-  // 데이터 행 처리
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     const lineNumber = i + 1;
@@ -91,7 +90,6 @@ export function parseAccountsFromCSV(
 
     const lineErrors: string[] = [];
 
-    // 검증
     if (!name || name.length === 0) lineErrors.push("이름은 필수입니다.");
     if (!loginId || loginId.length === 0) lineErrors.push("아이디는 필수입니다.");
     else if (!/^[a-zA-Z0-9]{3,}$/.test(loginId)) lineErrors.push("아이디는 영문+숫자 3자 이상이어야 합니다.");
@@ -142,7 +140,7 @@ const ACCOUNT_TEMPLATE_PASSWORD_PLACEHOLDER = "직접입력";
  * 계정(관리자 포함)이 생겼다(B5-019). 비밀번호 칸은 자리값이라 그대로 올리면 모든 줄이 오류다.
  */
 export function generateAccountTemplate(): string {
-  const bom = "\uFEFF"; // UTF-8 BOM
+  const bom = "\uFEFF";
   const pw = ACCOUNT_TEMPLATE_PASSWORD_PLACEHOLDER;
   return (
     bom +

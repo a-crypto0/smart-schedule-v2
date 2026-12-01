@@ -36,7 +36,6 @@ export function parseClientsFromCSV(
   }
   const nameCol = headerIndex.get("이름")!;
 
-  // 데이터 행 처리
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     const lineNumber = i + 1;
@@ -46,7 +45,6 @@ export function parseClientsFromCSV(
 
     const lineErrors: string[] = [];
 
-    // 검증
     if (!name || name.length === 0) {
       lineErrors.push("이름은 필수입니다.");
     } else if (existingClientNames.includes(name)) {
@@ -64,7 +62,7 @@ export function parseClientsFromCSV(
 }
 
 export function generateClientTemplate(): string {
-  const bom = "\uFEFF"; // UTF-8 BOM
+  const bom = "\uFEFF";
   return (
     bom +
     `이름

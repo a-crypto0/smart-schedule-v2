@@ -158,7 +158,6 @@ export function buildCoachBackfillPlan(input: CoachBackfillInput): CoachBackfill
     // 이미 마커(주휴/연차)가 있으면 이미 쉬는 날 — 마커만 보장하고 넘어감
     if (hasMarker(req.coachId, req.date)) continue;
 
-    // 연차 마커 추가
     leaveMarkers.push({
       coachId: req.coachId,
       coachName: leaveName,
@@ -172,13 +171,11 @@ export function buildCoachBackfillPlan(input: CoachBackfillInput): CoachBackfill
       updatedBy: "",
     });
 
-    // 그날 연차 코치의 work 근무를 비운다
     const vacated = working.filter(
       (s) => s.coachId === req.coachId && s.date === req.date && coachShiftDayType(s) === "work",
     );
 
     for (const shift of vacated) {
-      // 원래 근무 삭제 + load 차감
       removals.push(shift);
       const vKey = `${req.coachId}|${weekKey(shift.date)}`;
       load.set(vKey, Math.max(0, (load.get(vKey) ?? 0) - workMinutesOf(shift, holidaySet)));

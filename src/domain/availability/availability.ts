@@ -230,7 +230,7 @@ export function normalizeUnavailableBlocks(
 
     const hasStart = startTime !== undefined;
     const hasEnd = endTime !== undefined;
-    if (hasStart !== hasEnd) throw new Error(errorCode); // 한쪽만 오는 입력은 거부
+    if (hasStart !== hasEnd) throw new Error(errorCode);
     if (hasStart) {
       if (!isValidTimeString(startTime) || !isValidTimeString(endTime)) throw new Error(errorCode);
       if (toMinutes(startTime as string) >= toMinutes(endTime as string)) throw new Error(errorCode);

@@ -219,6 +219,5 @@ export function parseCSV(csvText: string, options: { keepFormulaGuard?: boolean 
     pushRow();
   }
 
-  // 모든 셀이 빈 문자열인 행 제거
   return rows.filter((r) => r.some((cell) => cell.length > 0));
 }
