@@ -1,16 +1,13 @@
 // src/domain/access/workerDirectory.ts
-// 인력 디렉터리 **요약 문서**의 순수 헬퍼 — 서버(쓰기)와 클라이언트(읽기)가 공유한다.
+// 인력 디렉터리 **요약 문서**(`directories/workers`)의 순수 헬퍼 — 서버(쓰기)와 클라이언트(읽기)가 공유한다.
+// 전 센터가 똑같이 읽는 활성 지원인력·주거코치 목록을 users 낱개 대신 문서 1건으로 접은 파생본이다.
 //
-// 왜 만들었나: 달력·대시보드·설정이 활성 지원인력/주거코치 목록을 `users` 컬렉션에서
-// 낱개로 읽었다(≈150건). 전 센터 뷰어에게 **내용이 똑같은** 목록이라 인원수만큼 곱해져
-// 무료 한도(읽기 50,000/일)를 그냥 태웠다. 문서 1건으로 접으면 1건이 된다.
+// 요약에는 화면이 실제로 쓰는 필드만 담는다(이름·역할·소속·메모) — 사회복지사가 무관한 인력의
+// `loginId`·`email`을 받지 않는다.
 //
-// 부수 효과가 하나 더 있다: 예전에는 사회복지사가 무관한 인력의 `loginId`·`email`까지
-// 통째로 받았다. 이 요약에는 화면이 실제로 쓰는 필드만 담는다(이름·역할·소속·메모).
-//
-// 원본 `users`는 그대로 정본이다. 이 문서는 users 쓰기와 **같은 batch**에서 갱신되는
-// 파생본이라 따로 어긋나지 않는다. 없거나 읽기가 실패하면 관리자 화면만 원본 쿼리로 폴백하고
-// (rules가 users 목록을 admin에게만 연다 — B5-003), 다른 역할은 재생성(`/api/directories/rebuild`)을 기다린다.
+// 원본 `users`가 정본이고, 이 문서는 users 쓰기와 **같은 batch**에서 갱신된다. 없거나 읽기가 실패하면
+// 관리자 화면만 원본 쿼리로 폴백하고(rules가 users 목록을 admin에게만 연다 — B5-003), 다른 역할은
+// 재생성(`/api/directories/rebuild`)을 기다린다. 조각·`complete` 표시는 `src/server/directory/rebuildDerivedDocs.ts` 머리 주석.
 import type { ISOTimestamp, UserRole, Worker } from "@/types";
 import { getUserRoles, hasAnyRole } from "@/domain/access/roles";
 
@@ -39,11 +36,8 @@ interface WorkerDirectoryEntry {
 }
 
 /**
- * 항목에서 **빠질 수 있는** 필드. 증분 갱신이 지워야 할 키를 알기 위한 목록이다.
- *
- * ⚠️ Firestore의 `set(..., { merge: true })`는 맵 필드를 **깊게 병합**한다. 그래서 항목에서
- * 키를 빼는 것만으로는 지워지지 않는다 — 메모를 지운 뒤 저장해도 요약에는 옛 메모가 남아
- * 홈 "담당 지원인력" 카드가 계속 그것을 보여줬다(원본 `users`는 이미 비어 있었다).
+ * 항목에서 **빠질 수 있는** 필드 — 증분 갱신이 `FieldValue.delete()`로 지울 키 목록이다.
+ * ⚠️ merge는 맵을 깊게 병합해 키를 빼도 옛 값이 남는다(정본: `src/server/directory/entryMerge.ts`).
  * 선택 필드를 추가하면 여기에도 넣어야 한다.
  */
 export const WORKER_DIRECTORY_OPTIONAL_FIELDS: readonly (keyof WorkerDirectoryEntry)[] = [

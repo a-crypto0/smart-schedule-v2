@@ -62,14 +62,11 @@ function subscribeHolidaysForYearRange(
 }
 
 /**
- * 달력용 공휴일 구독 — **연 단위 색인 문서**를 읽는다(2개년 = 2건).
+ * 달력용 공휴일 구독 — **연 단위 색인 문서**(`holidayIndex/{YYYY}`)를 읽는다(2개년 = 2건).
  *
- * 공휴일은 전 사용자에게 내용이 같은 참조 데이터인데 낱개 문서로 읽으면 연 15~20건 × 2년이
- * 사용자 수만큼 곱해진다. 색인은 `/api/holidays` 쓰기와 같은 커밋에서 갱신되는 파생본이다.
- *
- * 색인이 아직 없거나 **조각이거나**(증분 갱신이 merge로 만들어낸 부분 문서) 읽기가 실패하면
+ * 색인이 없거나 **조각이거나**(`complete` 표시 없음 — `src/server/directory/rebuildDerivedDocs.ts`) 읽기가 실패하면
  * **원본 컬렉션 구독으로 폴백**한다 — 공휴일이 조용히 사라져 가산·패턴 적용 날짜가 틀리는 것보다
- * 조금 더 읽는 편이 낫다. 조각인 경우에는 서버에 재생성을 요청해 다음부터 싸지게 만든다.
+ * 조금 더 읽는 편이 낫다. 조각이면 서버에 재생성을 요청한다.
  */
 export function subscribeCalendarHolidays(
   fromYear: number,

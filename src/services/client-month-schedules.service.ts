@@ -9,8 +9,7 @@
 //   (`domain/schedule/clientMonthSignal.ts`). 다른 달 저장, 창 전환, 탭 복귀, 새로고침은 요청 0이다.
 // - 받은 결과는 대상자-월 단위로 브라우저에 남긴다(`client-month-cache.ts`). 같은 달을 다시 열면
 //   신호만 확인하고 그린다.
-// - 예전에는 신호가 1명을 가리켜도, 창에 포커스만 돌아와도 고른 대상자 **전원**을 다시 받았다
-//   (사회복지사 15명 기준 1회 76건, 탭 복귀는 2회). 그 증폭이 읽기 한도 초과의 큰 몫이었다.
+// - ⚠️ 창 포커스·탭 복귀·신호마다 고른 대상자 전원을 다시 받지 않는다 — docs/errors.md 2026-10-15 읽기 한도 초과.
 // - 주거코치는 신호를 읽을 수 없다(대상자 명단 열거 차단) — 진입 때 받고, 화면에 돌아왔을 때
 //   5분이 지났으면 다시 받는다.
 import { collection, onSnapshot, orderBy, query, where, type Unsubscribe } from "firebase/firestore";

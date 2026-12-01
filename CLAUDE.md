@@ -326,18 +326,12 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 `scheduleScenarios`, `reportCache`, `reportSources`, `scheduleVersions`,
 `scheduleMutationLocks`, `scheduleMutationRateLimits`, `workerAvailability`.
 
-**파생 요약 문서**(원본 쓰기와 **같은 batch/transaction**에서 갱신 — 따로 두면 어긋난다):
-`holidayIndex/{YYYY}`(공휴일 연 1건), `directories/workers`(활성 지원인력·주거코치 1건).
-전 사용자가 매 세션 읽는 참조 데이터를 낱개(30여 건·150여 건)로 읽던 것을 접은 것이다.
-⚠️ 증분 갱신은 `merge: true`라 **문서가 없으면 만든다** — 그래서 "원본 전체에서 만들었다"는
-표시(`complete`)는 전체 재작성만 찍고, 읽는 쪽은 표시가 없으면(조각이거나 없으면) 원본으로
-**폴백**한다.
-⚠️ 같은 `merge: true`가 맵 필드를 **깊게 병합**하기도 한다 — 항목에서 키를 빼는 것만으로는
-요약의 옛 값이 지워지지 않는다(메모를 지워도 홈 카드에 옛 메모가 남던 버그). 그래서 선택
-필드의 "없음"은 `directoryEntryMergePayload`가 `FieldValue.delete()`로 **명시**한다. 지워야 할
-필드 목록은 항목 인터페이스 옆(`WORKER_DIRECTORY_OPTIONAL_FIELDS`·
-`CLIENT_DIRECTORY_OPTIONAL_FIELDS`)에 있으니 선택 필드를 늘릴 때 함께 넣는다. 백필은 앱이 자동으로 한다 — 조각·누락을 감지하면 `POST /api/directories/rebuild`로
-재생성하고 폴백이 스스로 풀린다(운영자가 할 일은 rules 배포뿐).
+**파생 요약 문서**(원본 쓰기와 **같은 batch/transaction**에서 갱신): `holidayIndex/{YYYY}`(공휴일 연 1건),
+`directories/workers`(활성 지원인력·주거코치 1건). ⚠️ 증분 갱신(`merge: true`)은 문서가 없으면 만들어 조각이 생긴다 —
+`complete` 표시는 전체 재작성만 찍고, 읽는 쪽은 표시가 없으면 원본으로 폴백하며 `POST /api/directories/rebuild`로 재생성을
+요청한다(정본 `server/directory/rebuildDerivedDocs.ts` 머리 주석 — 운영자가 할 일 없음). ⚠️ merge는 맵을 **깊게 병합**해 키를 빼도
+옛 값이 남는다 — 항목은 `directoryEntryMergePayload`(`server/directory/entryMerge.ts`)로 쓰고, 선택 필드를 늘리면
+`WORKER_DIRECTORY_OPTIONAL_FIELDS`·`CLIENT_DIRECTORY_OPTIONAL_FIELDS`에도 넣는다(docs/errors.md 2026-09-02).
 `directories/clients`(대상자 이름·팀 1건)는 **관리자만** 직접 읽는다(관리자 홈 — 원본 ≈150건 대신 1건, A6-084). 다른 역할은 검색 API로만 닿는다.
 `reportCaches/workerMonth-{uid}-{YYYY-MM}`는 지원인력 본인 월 근무 캐시로,
 `reportSources/schedulesWorker-{uid}-{YYYY-MM}` 버전으로만 무효화된다 —
@@ -345,16 +339,11 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 `reportCaches/clientMonth-{clientId}-{YYYY-MM}`는 같은 원리의 대상자 축으로,
 `reportSources/schedulesClient-{clientId}-{YYYY-MM}` 버전으로 게이팅한다. 근무 저장·삭제 트랜잭션은 맞는 대상자-월 캐시를 무효화 대신
 고쳐 쓴다(write-through — 위 근무 저장 트랜잭션). 근무자-월 캐시는 무효화만 한다(저장 직후 다시 받는 화면이 없다).
-**`reportSources/schedules-{YYYY-MM}`**(조직 월 게이트 — 급여·자부담·현황 이월)는 `version`과 함께
-**대상자 맵** `clients.{clientId}`와 `trackedVersion`(맵과 함께 올린 횟수)을 싣는다
-(`server/schedules/scheduleCacheBumps.ts`의 `planScheduleCacheBumps`·`queueScheduleCacheBumps` 한 벌 — 저장·삭제·마이그레이션이
-같은 계획으로 조직 월 게이트(`queueScheduleMonthGateBumps`)·근무자/대상자 월 게이트·신호를 올린다).
-현황 이월 캐시(`monthlyUsage-{YYYY-MM}`, `server/cache/monthlyUsageCache.ts`)는 계산 때의 맵을 `gates`로
-저장해 두고, 미스가 나면 **값이 달라진 대상자만** 다시 읽는다(그 달 전체 ≈6,000건 → 대상자당 ≈62건).
-`version − trackedVersion`이 달라졌으면(대상자를 모르는 변경) 전체를 다시 계산한다 — `scheduleVersions`의
-`trackedVersion`과 같은 안전장치다. ⚠️ 이 게이트를 `queueReportSourceBumps("schedules", …)`로 올리는
-쓰기를 새로 만들면 맵이 빠져 매번 전체 재계산이 된다(틀리지는 않지만 비싸다). 대상자가 없는 항목이
-섞인 달은 일부러 맵을 올리지 않는다.
+**`reportSources/schedules-{YYYY-MM}`**(조직 월 게이트 — 급여·자부담·현황 이월)는 `version`과 **대상자 맵**
+`clients.{clientId}`·`trackedVersion`을 싣고, 현황 이월 캐시(`server/cache/monthlyUsageCache.ts`)는 미스 때 **값이 달라진
+대상자만** 다시 읽는다(문서 모양·안전장치의 정본은 `server/cache/scheduleMonthGate.ts` 머리 주석). 올리는 쪽은
+`server/schedules/scheduleCacheBumps.ts`(`planScheduleCacheBumps`·`queueScheduleCacheBumps`) 한 벌이다 — 저장·삭제·마이그레이션이
+같은 계획으로 조직·근무자·대상자 월 게이트와 신호를 올린다. ⚠️ 이 게이트를 `queueReportSourceBumps("schedules", …)`로 올리면 맵이 빠져 매번 전체 재계산이 된다.
 
 **`scheduleVersions/{clientId}`**는 달력이 실시간으로 듣는 dirty 신호다(payload 없음).
 무거운 월 근무는 위 캐시로 받고 여기서는 "이 대상자가 바뀌었다"만 흘린다 — 담당 15명을

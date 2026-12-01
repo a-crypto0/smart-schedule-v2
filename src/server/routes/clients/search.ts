@@ -1,14 +1,9 @@
 // src/server/routes/clients/search.ts
-// 대상자 이름 검색 — **최소 정보만** 돌려준다.
+// 대상자 이름 검색 — 주거코치가 대상자에 닿는 유일한 경로라 **최소 정보만** 돌려준다(`{id,name,team}`, 최대 20건 —
+// 바우처·장기요양 금액·한도는 나가지 않는다). 왜 rules가 아니라 이 서버 경계인가는 CLAUDE.md Firestore Rules의 주거코치 항목.
+// 여기서는 **대량 열거를 어렵게** 한다 — 질의는 2글자 이상, 사용자별 호출 한도. 부분일치라 완전히 막지는 못한다(A3-011).
 //
-// 주거코치는 대상자 명단을 가질 수 없다(firestore.rules에서 `clients` 접근을 뺐다).
-// 규칙은 "검색으로 찾았는지"를 판단할 수 없으므로 이 서버 경계를 거치게 하고, 여기서 **대량 열거를
-// 어렵게** 한다 — 질의는 2글자 이상, 사용자별 호출 한도. 부분일치 검색이라 열거를 완전히 막지는
-// 못한다(A3-011). 응답에는 이름·팀만 담는다 — 바우처·장기요양 금액·한도는 나가지 않는다.
-//
-// 비용: 활성 대상자를 매번 훑으면 검색 1회에 ≈100건이다. 서버 전용 요약 문서에서
-// 메모리 필터해 **검색 1회 = 읽기 1건**으로 끝낸다. 호출 한도가 읽기 1·쓰기 1을 더한다
-// (주거코치 몇 명이 대상자를 고를 때만 부르므로 하루 수백 건 수준).
+// 비용: 서버 전용 요약 문서(`directories/clients`)에서 메모리 필터해 **검색 1회 = 읽기 1건**이다(호출 한도가 읽기 1·쓰기 1을 더한다).
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { rebuildDerivedDocs } from "@/server/directory/rebuildDerivedDocs";

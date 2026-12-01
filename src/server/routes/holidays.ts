@@ -120,16 +120,9 @@ export async function PUT(request: NextRequest) {
 
 /**
  * 연 단위 공휴일 색인(`holidayIndex/{YYYY}`)을 **원본 쓰기와 같은 batch/transaction**에서 갱신한다.
+ * `merge: true`라 미리 읽지 않는다 — 삭제도 맵 필드에 `FieldValue.delete()`를 병합한다.
  *
- * 달력이 공휴일을 낱개로 읽던 것을 연 1건으로 접기 위한 파생 문서다(사용자 전원이 매 세션
- * 읽는 데이터라 낭비가 인원수만큼 곱해졌다). 원본과 한 커밋에 묶여 있어 따로 어긋나지 않는다.
- *
- * `set(..., { merge: true })`라 문서를 미리 읽지 않아도 되고 없으면 만들어진다 —
- * 삭제도 맵 필드에 `FieldValue.delete()`를 병합해 처리한다.
- *
- * ⚠️ **여기서 `complete` 표시를 쓰면 안 된다.** merge는 문서가 없으면 만들기 때문에,
- * 여기서 표시까지 찍으면 "공휴일 1건만 담긴 조각"이 전체로 위장된다. 표시는 원본 전체를
- * 읽는 `rebuildDerivedDocs`만 찍고, 읽는 쪽은 표시가 없으면 원본으로 폴백한다.
+ * ⚠️ 여기서 `complete` 표시를 찍지 않는다 — 정본: `src/server/directory/rebuildDerivedDocs.ts` 머리 주석.
  */
 function queueHolidayIndexUpdates(
   writer: MergeSetWriter,

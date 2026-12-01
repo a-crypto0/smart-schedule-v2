@@ -90,7 +90,7 @@ function validateWriteInput(body: Record<string, unknown>): AvailabilityWrite {
  *
  * ⚠️ `merge: true`가 아니라 `mergeFields`를 쓰는 이유가 이 기능의 미묘한 지점이다.
  * `merge: true`는 맵을 **깊게 병합**한다. 상시 가용성의 `byWorker[uid]`는 요일 맵이라,
- * 사용자가 화요일을 지우고 저장해도 예전 화요일이 그대로 살아남는다.
+ * 사용자가 화요일을 지우고 저장해도 예전 화요일이 그대로 살아남는다(같은 함정 — docs/errors.md 2026-09-02).
  * `mergeFields`로 경로를 지정하면 그 경로의 값이 **통째로 교체**된다.
  * (월별 불가는 값이 배열이라 깊은 병합에서도 교체되지만, 두 축을 같은 규칙으로 둔다.)
  *

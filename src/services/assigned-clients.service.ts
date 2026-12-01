@@ -6,7 +6,7 @@
 //
 // 실시간이 아니다: 배정은 관리자가 가끔 바꾸고, 지원인력은 대상자를 편집하지 않는다. 화면을 열 때 한 번 받고
 // **탭 메모리에 10분** 남겨 홈 ↔ 근무표를 오가도 다시 읽지 않는다(서버 읽기 = 사용자 문서 1 + 담당 대상자 수).
-// 창 포커스·탭 복귀로는 다시 받지 않는다(CLAUDE.md 읽기 예산 규칙 4).
+// 창 포커스·탭 복귀로는 다시 받지 않는다(docs/errors.md 2026-10-15).
 import type { Unsubscribe } from "firebase/firestore";
 import {
   assignedClientSummaryToClient,

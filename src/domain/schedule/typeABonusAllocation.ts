@@ -184,8 +184,8 @@ export function applyTypeADayBonusContext(
  * 계산이 아니라 기록이라 급여·자부담 명세서에 그대로 나가고 감사 로그에는 평범한
  * `schedule.update`로 남는다.
  *
- * 저장(POST)·삭제(DELETE) 두 경로가 이 상수를 함께 본다. 예전에는 각자 숫자를 들고 있어
- * 삭제 경로만 ±1인 채로 남아 있었다.
+ * 저장(POST)·삭제(DELETE) 두 경로가 이 상수를 함께 본다 — 각자 숫자를 들면 한쪽만 ±1로 남는다
+ * (docs/errors.md 2026-08-09 자정 분할 가산 재배분).
  */
 export const TYPE_A_SIBLING_DATE_PADDING = 2;
 

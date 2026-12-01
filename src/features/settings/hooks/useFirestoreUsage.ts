@@ -1,8 +1,8 @@
 // src/features/settings/hooks/useFirestoreUsage.ts
 // "오늘 읽기량" 카드(관리 › 시스템 › 데이터 `/settings/data`)의 조회 상태.
 //
-// ⚠️ 창 포커스·탭 복귀마다 다시 부르지 않는다 — 이번 한도 초과 조사에서 그런 재요청이
-// 읽기를 부풀린 주범이었다. 진입할 때 1회, 그 뒤로는 사용자가 새로고침을 누를 때만 받는다.
+// ⚠️ 창 포커스·탭 복귀마다 다시 부르지 않는다 — 그런 재요청이 읽기를 부풀린 주범이었다(docs/errors.md 2026-10-15).
+// 진입할 때 1회, 그 뒤로는 사용자가 새로고침을 누를 때만 받는다.
 // (이 조회는 Cloud Monitoring을 읽으므로 Firestore 비용은 인증용 users 문서 1건뿐이다.)
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";

@@ -144,8 +144,7 @@ export function useDashboardOverview() {
 
   const assignedClients = useMemo(() => getAssignedClients(user, clients), [clients, user]);
 
-  // 대상자 이름은 근무·할일 문서에 복사 저장되고 개명해도 갱신되지 않는다. 대상자 문서가
-  // 손에 있으면 현재 이름이 정본이다(없으면 저장된 복사본 — 달력과 같은 규칙).
+  // 대상자 이름은 복사 저장돼 개명을 따라가지 않는다 — 현재 이름으로 바꾼다(규칙: domain/client/clientName.ts, 달력과 같다).
   // 개명이 없으면 원본 배열을 그대로 돌려주므로 아래 메모들이 헛돌지 않는다.
   const clientNameById = useMemo(() => buildClientNameMap(clients), [clients]);
   const namedSchedules = useMemo(

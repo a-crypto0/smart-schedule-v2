@@ -58,10 +58,7 @@ const DASH = <span className="text-muted-foreground">—</span>;
 /**
  * 바우처 현황 표 — 행=바우처(대상자×바우처가 한 줄), 열=배정/실근무/가산/사용/잔여.
  * 운영에서 쓰던 엑셀 현황과 같은 배치로, 대상자 카드 안에 소형 표로 들어간다.
- *
- * `사용 = 실근무 + 가산`, `잔여 = 배정 − 사용`이다. 지원인력은 별도 chip이 아니라 바우처 행의
- * **하위 행**으로 들어가 같은 열에서 배분이 읽힌다 — 인력 단위로는 배정·잔여가 없어 비운다.
- * 행 값을 만드는 규칙은 helpers/voucherTable(buildVoucherTableRows)에 있다(테스트 있음).
+ * 열 정의와 행 값(지원인력 하위 행 포함)의 정본: `src/features/calendar/components/helpers/voucherTable.ts`.
  */
 export function VoucherTable({ rows, totalLabel = "합계" }: { rows: VoucherTableRow[]; totalLabel?: string }) {
   if (rows.length === 0) return null;

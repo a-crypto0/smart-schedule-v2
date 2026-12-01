@@ -55,11 +55,9 @@ export function useCalendarViewModel({
   holidaySet, currentDate, year, month, monthPrefix, selectedClientIds, filterWorkers,
   filterServices, isWorkerOnly, canViewCenterWideTodos, colorBy,
 }: Options) {
-  // 대상자 이름은 근무·할일 문서에 **복사 저장**되고 개명해도 갱신되지 않는다(복사본이
-  // 수만 건이라 한 트랜잭션에서 고칠 수 없다 — 저장값은 백필 스크립트가 맞춘다).
-  // 그래서 화면은 대상자 문서가 손에 있으면 현재 이름을 쓴다. 하위 컴포넌트
-  // (ScheduleCard·AgendaView·MatrixView·CalendarCell)는 일부러 `clients`를 받지 않으므로,
-  // **모든 근무 데이터가 지나는 이 한 곳에서** 갈아끼우면 카드·아젠다·매트릭스·요약·
+  // 대상자 이름은 근무·할일 문서에 **복사 저장**돼 개명을 따라가지 않는다 — 규칙: domain/client/clientName.ts.
+  // 하위 컴포넌트(ScheduleCard·AgendaView·MatrixView·CalendarCell)는 일부러 `clients`를 받지 않으므로,
+  // **모든 근무 데이터가 지나는 이 한 곳에서** 현재 이름으로 갈아끼우면 카드·아젠다·매트릭스·요약·
   // 인쇄·CSV·지난달 복사가 전부 따라온다.
   // ⚠️ 개명이 없으면 `withCurrentClientNames`가 원본 배열을 그대로 돌려준다 — 아래 메모들이
   // 이 배열을 의존 배열로 쓰기 때문에, 새 배열을 만들면 평상시에도 달력 전체가 다시 그려지고

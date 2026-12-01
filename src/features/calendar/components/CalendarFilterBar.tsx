@@ -109,8 +109,7 @@ export function CalendarFilterBar({
               selectAllLabel={clientSelectAllLabel}
               onSearch={onSearchClients}
               searchMinLength={CLIENT_SEARCH_MIN_QUERY_LENGTH}
-              // 팀은 4번째 필터 축이 아니라 대상자 선택을 채우는 지름길이다 — 눌림 상태는 저장하지 않고
-              // 현재 대상자 선택에서 파생하므로(fullySelectedTeamNames) 상태의 정본은 대상자 목록 하나다.
+              // 팀은 대상자 선택을 채우는 지름길이다 — 규칙: helpers/teamGroups.ts `fullySelectedTeamNames`.
               quickGroups={teams.map((team) => ({ id: team.name, label: `${team.name} (${team.clientIds.length})`, active: fullTeams.includes(team.name) }))}
               onQuickGroup={toggleTeam}
               quickGroupsLabel="팀으로 한 번에"

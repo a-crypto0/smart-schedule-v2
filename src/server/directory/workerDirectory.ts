@@ -27,17 +27,11 @@ import {
 
 /**
  * 사용자 한 명의 디렉터리 항목을 반영한다. 디렉터리 대상이 아니면(비활성·역할 없음·삭제)
- * 키를 지운다 — 그래서 계정 삭제·비활성화가 목록에서 즉시 빠진다.
+ * 키를 지운다 — 그래서 계정 삭제·비활성화가 목록에서 즉시 빠진다. 그 uid 키만 병합하므로 **쓰기 1건**이다.
  *
- * `merge: true`라 문서를 미리 읽지 않아도 되고 없으면 만들어진다. 전체 재작성이 아니라
- * 그 uid 키만 병합하므로 사용자 수와 무관하게 **쓰기 1건**이다.
- *
- * ⚠️ **여기서 `complete` 표시를 쓰면 안 된다.** merge는 문서가 없으면 만들기 때문에,
- * 여기서 표시까지 찍으면 "한 명만 담긴 조각"이 전체로 위장되어 근무 모달의 지원인력 목록이
- * 빈다. 표시는 원본 users 전체를 읽는 `rebuildDerivedDocs`만 찍는다.
- *
- * ⚠️ 항목은 `directoryEntryMergePayload`를 거쳐 쓴다 — merge는 맵을 깊게 병합하므로
- * 비운 선택 필드(메모·소속)를 명시적으로 지우지 않으면 요약에 옛 값이 남는다.
+ * ⚠️ 여기서 `complete` 표시를 찍지 않는다 — 한 명만 담긴 조각이 전체로 보여 근무 창의 지원인력 목록이 빈다.
+ *    정본: `src/server/directory/rebuildDerivedDocs.ts` 머리 주석.
+ * ⚠️ 항목은 `directoryEntryMergePayload`로 쓴다 — 비운 메모·소속을 지운다(정본: `src/server/directory/entryMerge.ts`).
  */
 export function queueWorkerDirectoryUpdate(
   batch: MergeSetWriter,

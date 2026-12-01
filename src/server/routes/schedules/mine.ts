@@ -1,12 +1,6 @@
 // src/server/routes/schedules/mine.ts
-// 지원인력 본인 월 근무 조회 — 서버 집계 캐시로 돌려준다.
-//
-// 목표 규모(175명)에서 지원인력이 150명이다. 달력 진입마다 본인 월 근무를 낱개로
-// 구독하면(1인 ≈40건) 이 계층 하나가 무료 한도의 상당분을 먹는다. 캐시가 맞으면
-// 버전 3건 + 캐시 1건 + 담당 대상자 조회로 끝난다.
-//
-// 캐시는 **본인 근무가 바뀔 때만** 식는다(`schedulesWorker-{uid}-{YYYY-MM}` 버전) —
-// 관리자가 다른 사람 근무를 종일 입력해도 히트를 유지한다.
+// 지원인력 본인 월 근무 조회 — 서버 집계 캐시(`getOrComputeWorkerMonthSchedules` — 게이트·히트 조건은 그 JSDoc)에서
+// 받아, 응답 시점에 지금 담당인 활성 대상자로 거른다.
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { getOrComputeWorkerMonthSchedules } from "@/server/cache/reportCache";

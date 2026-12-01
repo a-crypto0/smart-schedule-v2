@@ -68,10 +68,8 @@ export function useCalendarData(
   // '지난 근무를 불러오지 못해…' 토스트를 봤다(A3-003). 이 값이 false면 소비처가 이월 없이 계산한다
   // (빈 이력으로 계산하면 이월이 부풀어 오른다 — `ClientMonthSummaryInput.historicalUnavailable`).
   const historicalAvailable = canEditScheduling(user);
-  // 이월 이력 조회가 실패했는지. ⚠️ 실패를 빈 배열로 두면 이월이 **부풀어 오른다** —
-  // 과거 월 사용량이 0으로 잡혀 월 배정이 그대로 잔여로 누적되기 때문이다
-  // (복지부 180h·8월 시작이면 10월 이월이 360h로 나온다). 숫자를 조용히 틀리게
-  // 보여주는 대신 소비처가 경고할 수 있게 실패를 노출한다.
+  // 이월 이력 조회가 실패했는지. ⚠️ 실패를 빈 배열로 두면 이월이 **부풀어 오른다**(과거 월 사용량이 0으로
+  // 잡힌다 — docs/errors.md 2026-08-25). 숫자를 조용히 틀리게 보여주는 대신 소비처가 경고할 수 있게 실패를 노출한다.
   const [historicalLoadFailed, setHistoricalLoadFailed] = useState(false);
   // 서버가 이월 요약을 아직 다 계산하지 못했다(공휴일 수정 직후 등 — A3-004). 부분 결과는 쓰지 않으므로
   // 이 동안 이력은 '불러오는 중'이고(historicalLoading), 소비처는 이월 없이 계산하거나 적용을 막는다.
@@ -236,9 +234,7 @@ export function useCalendarData(
           setHistoricalPending(false);
         })
         .catch((error) => {
-          // ⚠️ 실패하면 이월이 0이 아니라 **부풀어 오른다**(과거 사용량이 0으로 잡혀 월 배정이
-          // 그대로 누적된다). 배정·잔여를 근거로 근무를 넣는 화면이라 조용히 넘기면 안 된다 —
-          // 실패를 알리고 소비처가 이월을 계산 불가로 표시하게 한다.
+          // ⚠️ 조용히 넘기지 않는다(위 `historicalLoadFailed`) — 실패를 알리고 소비처가 이월을 계산 불가로 표시하게 한다.
           const detail = describeOperationError("fetchMonthlyUsage", error);
           if (cancelled) return;
           toast.error(`지난 근무를 불러오지 못해 이월을 계산할 수 없습니다.${detail}`);
