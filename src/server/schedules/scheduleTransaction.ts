@@ -79,6 +79,37 @@ export function releaseMutationLocks(transaction: Transaction, lockRefs: Documen
   lockRefs.forEach((ref) => transaction.delete(ref));
 }
 
+/** 에뮬레이터가 경합으로 닫은 트랜잭션의 다음 요청에 돌려주는 문구(gRPC 3 INVALID_ARGUMENT). */
+const EMULATOR_CLOSED_TRANSACTION = /Transaction is invalid or closed/;
+/** gRPC `ABORTED` — SDK가 다시 도는 코드. */
+const GRPC_ABORTED = 10;
+
+/**
+ * 트랜잭션 함수를 감싸, 에뮬레이터가 경합으로 닫은 트랜잭션을 운영처럼 **다시 돌게** 한다.
+ *
+ * 운영 Firestore는 경합에서 진 트랜잭션에 ABORTED나 `transaction has expired`(INVALID_ARGUMENT)를 내고 SDK가 둘 다 재시도한다.
+ * 에뮬레이터는 같은 경우 `3 INVALID_ARGUMENT: Transaction is invalid or closed.`를 내는데, 이 문구는 SDK 재시도 목록
+ * (`@google-cloud/firestore` transaction.js의 `isRetryableTransactionError`)에 없어 그대로 500이 됐다 — 같은 근무를 동시에 두 번
+ * 지울 때 진 쪽(`tests/integration/scheduleSaveBranches.route.test.ts`, CI에서 가끔). 그 오류만 ABORTED로 바꿔 던진다 —
+ * 재시도를 다 쓰면 다른 경합과 같은 409 `schedule-busy`(`server/http/scheduleMutationErrorStatus.ts`). 다른 오류는 그대로 던진다.
+ */
+export function retryClosedTransaction<T, Tx>(fn: (transaction: Tx) => Promise<T>): (transaction: Tx) => Promise<T> {
+  return async (transaction) => {
+    try {
+      return await fn(transaction);
+    } catch (error) {
+      throw asRetryableClosedTransaction(error);
+    }
+  };
+}
+
+/** 에뮬레이터의 '닫힌 트랜잭션' 오류면 ABORTED 코드를 단 새 오류로, 아니면 받은 그대로 돌려준다. */
+export function asRetryableClosedTransaction(error: unknown): unknown {
+  if (!(error instanceof Error) || (error as { code?: unknown }).code !== 3) return error;
+  if (!EMULATOR_CLOSED_TRANSACTION.test(error.message)) return error;
+  return Object.assign(new Error(`10 ABORTED: ${error.message}`, { cause: error }), { code: GRPC_ABORTED });
+}
+
 /**
  * 서로 기대지 않는 트랜잭션 읽기를 **함께** 보낸다(3-4 3-c · B4 P14 · A3-036) — 직렬로 읽으면 왕복이 읽기 수만큼 쌓여 트랜잭션이 길어지고,
  * 그동안 날짜 락을 쥔다(같은 날짜의 다른 저장이 기다리거나 재시도된다). 결과는 넘긴 순서 그대로다.

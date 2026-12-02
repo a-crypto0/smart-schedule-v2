@@ -1,6 +1,11 @@
 // src/server/schedules/scheduleTransaction.test.ts
 import { describe, expect, it } from "vitest";
-import { collectScheduleLockIds, readConcurrently } from "@/server/schedules/scheduleTransaction";
+import {
+  asRetryableClosedTransaction,
+  collectScheduleLockIds,
+  readConcurrently,
+  retryClosedTransaction,
+} from "@/server/schedules/scheduleTransaction";
 
 describe("collectScheduleLockIds — 근무 변경을 직렬화하는 락 id", () => {
   it("근무가 차지하는 날짜마다 날짜 락을 건다(자정 넘김이면 익일까지, 중복 제거)", () => {
@@ -63,5 +68,37 @@ describe("readConcurrently — 함께 보낸 트랜잭션 읽기", () => {
     const later = new Error("뒤 읽기 실패");
     await expect(readConcurrently([Promise.resolve(1), Promise.reject(later)])).rejects.toBe(later);
     await expect(readConcurrently([])).resolves.toEqual([]);
+  });
+});
+
+describe("retryClosedTransaction — 에뮬레이터가 닫은 트랜잭션은 SDK가 다시 돌게", () => {
+  const closed = () => Object.assign(new Error("3 INVALID_ARGUMENT: Transaction is invalid or closed."), {
+    code: 3,
+    details: "Transaction is invalid or closed.",
+  });
+
+  it("닫힌 트랜잭션 오류만 ABORTED(10)로 바꾸고 원래 오류를 cause에 둔다", () => {
+    const original = closed();
+    const converted = asRetryableClosedTransaction(original) as Error & { code: number };
+    expect(converted).not.toBe(original);
+    expect(converted.code).toBe(10);
+    expect(converted.message).toBe("10 ABORTED: 3 INVALID_ARGUMENT: Transaction is invalid or closed.");
+    expect(converted.cause).toBe(original);
+  });
+
+  it("다른 INVALID_ARGUMENT·다른 코드·코드 없는 오류·오류 아닌 값은 그대로 둔다", () => {
+    const otherInvalid = Object.assign(new Error("3 INVALID_ARGUMENT: Cannot have inequality filters on multiple properties"), { code: 3 });
+    const notFound = Object.assign(new Error("5 NOT_FOUND: no entity"), { code: 5 });
+    const plain = new Error("schedule-not-found");
+    for (const error of [otherInvalid, notFound, plain, "Transaction is invalid or closed", undefined]) {
+      expect(asRetryableClosedTransaction(error)).toBe(error);
+    }
+  });
+
+  it("감싼 함수의 결과는 그대로, 실패는 바꾼 오류로 던진다", async () => {
+    await expect(retryClosedTransaction(async (n: number) => n + 1)(1)).resolves.toBe(2);
+    await expect(retryClosedTransaction(async () => { throw closed(); })(undefined)).rejects.toMatchObject({ code: 10 });
+    const business = new Error("schedule-not-found");
+    await expect(retryClosedTransaction(async () => { throw business; })(undefined)).rejects.toBe(business);
   });
 });

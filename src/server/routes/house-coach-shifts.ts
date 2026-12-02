@@ -21,7 +21,7 @@ import { assertCoachWeeklyHourLimit } from "@/domain/coach/coachAutoRoster";
 import type { HouseCoachShift } from "@/types";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { assertUniqueIds, parseIdArray, parseIdBatch } from "@/server/http/requestParams";
-import { acquireMutationLocks, collectDateLockIds, releaseMutationLocks } from "@/server/schedules/scheduleTransaction";
+import { acquireMutationLocks, collectDateLockIds, releaseMutationLocks, retryClosedTransaction } from "@/server/schedules/scheduleTransaction";
 import { normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
 
 function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): HouseCoachShift {
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     await consumeMutationRateLimit(db, editor.uid, now);
     const currentDates = items.map((item) => item.date);
 
-    await db.runTransaction(async (transaction) => {
+    await db.runTransaction(retryClosedTransaction(async (transaction) => {
       const updateRefs = items
         .filter((item): item is HouseCoachShiftInput & { id: string } => Boolean(item.id))
         .map((item) => db.collection("houseCoachShifts").doc(item.id));
@@ -256,7 +256,7 @@ export async function POST(request: NextRequest) {
         monthKeysFromCurrentAndPrevious(currentDates, [...previousDates, ...deletedShifts.map((shift) => shift.date)]),
         now,
       );
-    });
+    }));
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -276,7 +276,7 @@ export async function DELETE(request: NextRequest) {
     await consumeMutationRateLimit(db, editor.uid, now);
 
     const deletedDates: string[] = [];
-    await db.runTransaction(async (transaction) => {
+    await db.runTransaction(retryClosedTransaction(async (transaction) => {
       const refs = ids.map((id) => db.collection("houseCoachShifts").doc(id));
       const snaps = await transaction.getAll(...refs);
       if (snaps.some((snap) => !snap.exists)) throw new Error("house-coach-shift-not-found");
@@ -298,7 +298,7 @@ export async function DELETE(request: NextRequest) {
       });
       releaseMutationLocks(transaction, lockRefs);
       queueReportSourceBumps(transaction, db, "houseCoachShifts", monthKeysFromDates(deletedDates), now);
-    });
+    }));
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -17,6 +17,7 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { readScheduleSaveContext } from "@/server/schedules/scheduleSaveReads";
+import { retryClosedTransaction } from "@/server/schedules/scheduleTransaction";
 import { buildPendingScheduleWrite } from "@/server/schedules/scheduleWriteAssembly";
 import { parseScheduleSaveItems } from "@/server/schedules/scheduleRequestGuards";
 import { checkScheduleWriteBatch, type ScheduleWritePass } from "@/domain/schedule/scheduleWriteCheck";
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest) {
     const now = new Date().toISOString();
     await consumeScopedRateLimit(db, "schedule-check", editor.uid, now, SCHEDULE_CHECK_RATE_LIMIT);
 
-    const outcome = await db.runTransaction(async (transaction) => {
+    const outcome = await db.runTransaction(retryClosedTransaction(async (transaction) => {
       const reads = await readScheduleSaveContext(transaction, db, items, mutatingIds, "check");
       const { existingById, workers } = reads;
       const passes: ScheduleWritePass[] = [];
@@ -58,7 +59,7 @@ export async function POST(request: NextRequest) {
         return { id: pending.ref.id, ...pending.data };
       });
       return scheduleCheckOutcome(checked, passes);
-    }, { readOnly: true });
+    }), { readOnly: true });
 
     return NextResponse.json(outcome);
   } catch (error) {

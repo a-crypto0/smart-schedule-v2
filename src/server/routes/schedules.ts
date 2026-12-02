@@ -21,7 +21,7 @@ import { prepareClientMonthWriteThrough, queueClientMonthCachePatches } from "@/
 import { MAX_SCHEDULE_TRANSACTION_WRITES } from "@/domain/schedule/scheduleMutation";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { reallocateTypeASiblings } from "@/domain/schedule/typeABonusAllocation";
-import { applySiblingBonusUpdates, releaseMutationLocks } from "@/server/schedules/scheduleTransaction";
+import { applySiblingBonusUpdates, releaseMutationLocks, retryClosedTransaction } from "@/server/schedules/scheduleTransaction";
 import { readScheduleSaveContext } from "@/server/schedules/scheduleSaveReads";
 import { readScheduleDeleteContext } from "@/server/schedules/scheduleDeleteReads";
 import {
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
 
     // 응답의 `affectedMonths` — 커밋된 시도가 올린 조직 월 게이트의 달. 콜백 밖 변수를 고치면 재시도한
     // 앞선 시도의 날짜가 남으므로 트랜잭션의 반환값으로 받는다(A3-022).
-    const affectedMonths = await db.runTransaction(async (transaction) => {
+    const affectedMonths = await db.runTransaction(retryClosedTransaction(async (transaction) => {
       const reads = await readScheduleSaveContext(transaction, db, items, mutatingIds);
       const { existingById, workers } = reads;
 
@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
       queueScheduleCacheBumps(transaction, db, cacheBumps.bumps, now);
       queueClientMonthCachePatches(transaction, db, cachePatches);
       return cacheBumps.months;
-    });
+    }));
 
     // 클라이언트의 이월 세션 캐시를 **걸리는 달만** 지우게 한다. 이월은 전월까지만 쓰므로
     // 당월 저장은 응답을 바꾸지 않는데도 예전에는 매번 재요청이 나갔다.
@@ -142,7 +142,7 @@ export async function DELETE(request: NextRequest) {
     const now = new Date().toISOString();
     await consumeMutationRateLimit(db, editor.uid, now);
 
-    const affectedMonths = await db.runTransaction(async (transaction) => {
+    const affectedMonths = await db.runTransaction(retryClosedTransaction(async (transaction) => {
       const reads = await readScheduleDeleteContext(transaction, db, ids);
 
       // 활동지원·자부담 삭제로 풀린 가산 일 4h 한도를 같은 근무자·같은 날짜의 남은 근무에 재배분한다
@@ -182,7 +182,7 @@ export async function DELETE(request: NextRequest) {
       queueScheduleCacheBumps(transaction, db, cacheBumps.bumps, now);
       queueClientMonthCachePatches(transaction, db, cachePatches);
       return cacheBumps.months;
-    });
+    }));
 
     return NextResponse.json({ success: true, affectedMonths });
   } catch (error) {
