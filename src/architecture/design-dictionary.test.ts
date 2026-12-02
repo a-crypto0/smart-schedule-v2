@@ -5,6 +5,8 @@
 //   ② 새 ID(`rel:`·`state:`·`event:`·`metric:`·`rule:`)의 형식과, 표 첫 칸 정의의 중복 없음
 //   ④ 필드 표의 필드 = '타입 대응' 표가 가리키는 타입의 속성 — 원본·파생 두 사전, 차이는 KNOWN_FIELD_GAPS에 이유와 함께(결정 D1-02·D2-01, 실행 단계에서 0으로)
 //   ⑤ '화면 용어' 칸의 값 = 화면 용어 사전(`src/constants/glossary.ts`)의 키
+//   ⑥ 권한표의 행 — '브라우저 직접 읽기' 표 = 전체 컬렉션(rules의 문서 단위 match 포함), '서버 API' 표의 경로 = `src/app/api`의 라우트(결정 D3-01).
+//      칸의 값(누가 되나)은 표의 '테스트' 칸이 가리키는 rules·역할 행렬 테스트가 지킨다.
 // ③ 정본 경로는 `src/architecture/document-paths.test.ts`가 같은 폴더를 본다.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -18,6 +20,9 @@ const COLLECTION_DICTIONARY = "02-데이터사전-원본.md";
 const FIELD_DICTIONARIES = [COLLECTION_DICTIONARY, "03-데이터사전-파생.md"] as const;
 const COLLECTION_SECTION = "## 전체 컬렉션";
 const TYPE_SECTION = "## 타입 대응";
+const PERMISSION_DOCUMENT = "04-관계-권한.md";
+const RULES_READ_SECTION = "### 브라우저 직접 읽기";
+const SERVER_API_SECTION = "### 서버 API";
 
 /**
  * 필드 표와 타입이 지금 어긋난 곳 — 래칫이다(결정 D1-02: 타입을 실제 저장 모양에 맞추고 0으로 줄인다).
@@ -71,6 +76,36 @@ function sectionLines(text: string, heading: string): string[] {
   if (start < 0) throw new Error(`절을 찾지 못했습니다: ${heading}`);
   const end = lines.findIndex((line, index) => index > start && line.startsWith("## "));
   return lines.slice(start + 1, end < 0 ? undefined : end);
+}
+
+/** 소절(`### …`) — 다음 제목(`#`로 시작하는 줄)까지. */
+function subsectionLines(text: string, heading: string): string[] {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => line.startsWith(heading));
+  if (start < 0) throw new Error(`절을 찾지 못했습니다: ${heading}`);
+  const end = lines.findIndex((line, index) => index > start && line.startsWith("#"));
+  return lines.slice(start + 1, end < 0 ? undefined : end);
+}
+
+/** rules에서 문서 id를 글자로 적은 match(`/settings/teamConfig`) — 컬렉션 와일드카드와 따로 열리는 문서. */
+function rulesLiteralDocuments(): string[] {
+  const rules = readFileSync(path.join(repoRoot, "firestore.rules"), "utf8");
+  return [...rules.matchAll(/match \/([A-Za-z]+)\/([A-Za-z]+)\s*\{/g)].map((match) => `${match[1]}/${match[2]}`).sort();
+}
+
+/** `src/app/api/**\/route.ts` → `/api/…` 경로(동적 마디 `[uid]` 그대로). */
+function apiRoutes(): string[] {
+  const root = path.join(repoRoot, "src/app");
+  const found: string[] = [];
+  const walk = (directory: string) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const absolute = path.join(directory, entry.name);
+      if (entry.isDirectory()) walk(absolute);
+      else if (entry.name === "route.ts") found.push(`/${path.relative(root, directory).split(path.sep).join("/")}`);
+    }
+  };
+  walk(path.join(root, "api"));
+  return found.sort();
 }
 
 const backticked = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
@@ -235,5 +270,29 @@ describe("design dictionary", () => {
       });
     }
     expect(unknown, "화면 용어 사전에 없는 키").toEqual([]);
+  });
+
+  it("⑥ 권한표의 행이 rules의 컬렉션과 실제 API 라우트를 빠짐없이 싣는다(D3-01)", () => {
+    const permission = documents.find((document) => document.name === PERMISSION_DOCUMENT);
+    expect(permission, `${PERMISSION_DOCUMENT}가 없습니다`).toBeDefined();
+    const collectionDictionary = documents.find((document) => document.name === COLLECTION_DICTIONARY)!;
+    const [, ...collectionRows] = tableRows(sectionLines(collectionDictionary.text, COLLECTION_SECTION));
+    const allCollections = [...new Set(collectionRows.map((cells) => backticked(cells[0])[0]).filter(Boolean))].sort();
+
+    const [, ...readRows] = tableRows(subsectionLines(permission!.text, RULES_READ_SECTION));
+    const readTokens = readRows.flatMap((cells) => backticked(cells[0]));
+    const readCollections = [...new Set(readTokens.map((token) => token.split("/")[0]))].sort();
+    expect(readCollections, "'브라우저 직접 읽기' 표의 컬렉션 = 전체 컬렉션 표").toEqual(allCollections);
+    expect(rulesLiteralDocuments().filter((document) => !readTokens.includes(document)), "rules가 따로 여는 문서가 표에 없다").toEqual([]);
+
+    // 소절 안의 표 가운데 라우트 표(머리 첫 칸 '묶음')만 — 인증 경계 표의 경로는 세지 않는다.
+    const apiRows = tableRows(subsectionLines(permission!.text, SERVER_API_SECTION)).reduce<{ inTable: boolean; rows: string[][] }>(
+      (state, cells) => (cells[0] === "묶음" ? { inTable: true, rows: state.rows } : cells[0] === "경계" ? { inTable: false, rows: state.rows }
+        : state.inTable ? { inTable: true, rows: [...state.rows, cells] } : state),
+      { inTable: false, rows: [] },
+    ).rows;
+    expect(apiRows.length, "'서버 API' 소절에 머리 첫 칸이 '묶음'인 라우트 표가 없습니다").toBeGreaterThan(0);
+    const listedRoutes = [...new Set(apiRows.flatMap((cells) => cells.flatMap(backticked)).filter((token) => token.startsWith("/api/")))].sort();
+    expect(listedRoutes, "'서버 API' 표의 경로 = src/app/api의 라우트").toEqual(apiRoutes());
   });
 });
