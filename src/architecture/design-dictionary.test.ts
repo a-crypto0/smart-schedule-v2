@@ -7,12 +7,16 @@
 //   ⑤ '화면 용어' 칸의 값 = 화면 용어 사전(`src/constants/glossary.ts`)의 키
 //   ⑥ 권한표의 행 — '브라우저 직접 읽기' 표 = 전체 컬렉션(rules의 문서 단위 match 포함), '서버 API' 표의 경로 = `src/app/api`의 라우트(결정 D3-01).
 //      칸의 값(누가 되나)은 표의 '테스트' 칸이 가리키는 rules·역할 행렬 테스트가 지킨다.
+//   ⑦ 코드표(`06-코드표.md`)의 코드 = 정본 상수, 순서까지(결정 D5-01) — 내보내지 않는 상수는 소스의 배열 글자를 읽는다.
 // ③ 정본 경로는 `src/architecture/document-paths.test.ts`가 같은 폴더를 본다.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { GLOSSARY } from "@/constants/glossary";
+import { ALL_ROLES } from "@/domain/access/roles";
+import { STAFF_ATTENDANCE_TYPES } from "@/domain/payroll/staffAttendance";
+import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 
 const repoRoot = process.cwd();
 const DESIGN_DIRECTORY = path.join(repoRoot, "docs/설계-체계");
@@ -23,6 +27,7 @@ const TYPE_SECTION = "## 타입 대응";
 const PERMISSION_DOCUMENT = "04-관계-권한.md";
 const RULES_READ_SECTION = "### 브라우저 직접 읽기";
 const SERVER_API_SECTION = "### 서버 API";
+const CODE_TABLE_DOCUMENT = "06-코드표.md";
 
 /**
  * 필드 표와 타입이 지금 어긋난 곳 — 래칫이다(결정 D1-02: 타입을 실제 저장 모양에 맞추고 0으로 줄인다).
@@ -106,6 +111,27 @@ function apiRoutes(): string[] {
   };
   walk(path.join(root, "api"));
   return found.sort();
+}
+
+/** 소스 파일에서 이름 붙은 상수의 초기값 안 글자 상수들(순서대로) — `const X = [...]`·`new Set([...])` 모두. */
+function sourceStringConstant(file: string, name: string): string[] {
+  const source = ts.createSourceFile(file, readFileSync(path.join(repoRoot, file), "utf8"), ts.ScriptTarget.Latest, true);
+  let found: string[] | null = null;
+  const visit = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && node.name.getText(source) === name && node.initializer) {
+      const values: string[] = [];
+      const collect = (inner: ts.Node) => {
+        if (ts.isStringLiteral(inner)) values.push(inner.text);
+        ts.forEachChild(inner, collect);
+      };
+      collect(node.initializer);
+      found = values;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  if (!found) throw new Error(`${file}에 상수 ${name}이 없습니다`);
+  return found;
 }
 
 const backticked = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
@@ -294,5 +320,22 @@ describe("design dictionary", () => {
     expect(apiRows.length, "'서버 API' 소절에 머리 첫 칸이 '묶음'인 라우트 표가 없습니다").toBeGreaterThan(0);
     const listedRoutes = [...new Set(apiRows.flatMap((cells) => cells.flatMap(backticked)).filter((token) => token.startsWith("/api/")))].sort();
     expect(listedRoutes, "'서버 API' 표의 경로 = src/app/api의 라우트").toEqual(apiRoutes());
+  });
+
+  it("⑦ 코드표의 코드가 정본 상수와 같다 — 순서까지(D5-01)", () => {
+    const codeTable = documents.find((document) => document.name === CODE_TABLE_DOCUMENT);
+    expect(codeTable, `${CODE_TABLE_DOCUMENT}가 없습니다`).toBeDefined();
+    const expected: Record<string, readonly string[]> = {
+      "### 서비스": SERVICE_NAMES,
+      "### 역할": ALL_ROLES,
+      "### 직원 근태 유형": STAFF_ATTENDANCE_TYPES,
+      "### 주거코치 하루 유형": sourceStringConstant("src/domain/coach/houseCoachValidation.ts", "DAY_TYPES"),
+      "### 패턴 공휴일 처리": sourceStringConstant("src/domain/voucher/patternHolidayPolicy.ts", "PATTERN_HOLIDAY_POLICIES"),
+    };
+    for (const [heading, codes] of Object.entries(expected)) {
+      const [, ...rows] = tableRows(subsectionLines(codeTable!.text, heading));
+      const listed = rows.map((cells) => backticked(cells[0])[0]).filter(Boolean);
+      expect(listed, `${CODE_TABLE_DOCUMENT} ${heading} 표의 코드 = 정본 상수(순서까지)`).toEqual([...codes]);
+    }
   });
 });

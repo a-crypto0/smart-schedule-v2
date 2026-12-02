@@ -29,7 +29,7 @@
 | 읽기 한도 초과 대응 계획(1단계·5.1 현황 이월·5.3·5.5·5.6 구현, 5.4는 1단계만 — 5.2·5.4 후반·계측기 남음) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
 | 2인 동시 지원 예외(설계·결정) | `docs/pair-support-plan-2026-10-27.md` |
 | 종합 분석·평가(2026-10-28~11-03, 완료) | `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §9 최종 요약 → 구조도 `C1-구조도.md`·설계도 `C2-설계도.md` |
-| 설계 체계 재구조화(2026-12-02 시작 — 한 단계씩 결정, 4단계까지 결정, 5단계 코드표 결정 대기) | `docs/설계-체계/00-계획.md` · 결정은 `docs/설계-체계/결정-기록.md` · 코드에 남길 일은 `docs/설계-체계/실행-목록.md` · 데이터 사전 `docs/설계-체계/02-데이터사전-원본.md`·`docs/설계-체계/03-데이터사전-파생.md` · 관계·권한 `docs/설계-체계/04-관계-권한.md` · 상태·생애주기(근무 불가 사유 화면 설계 포함) `docs/설계-체계/05-상태-생애주기.md` · 코드표 `docs/설계-체계/06-코드표.md` |
+| 설계 체계 재구조화(2026-12-02 시작 — 한 단계씩 결정, 5단계까지 결정, 6단계 지표·계산식 분석 중) | `docs/설계-체계/00-계획.md` · 결정은 `docs/설계-체계/결정-기록.md` · 코드에 남길 일은 `docs/설계-체계/실행-목록.md` · 데이터 사전 `docs/설계-체계/02-데이터사전-원본.md`·`docs/설계-체계/03-데이터사전-파생.md` · 관계·권한 `docs/설계-체계/04-관계-권한.md` · 상태·생애주기(근무 불가 사유 화면 설계 포함) `docs/설계-체계/05-상태-생애주기.md` · 코드표 `docs/설계-체계/06-코드표.md` |
 | 분석 뒤 수정 진행(수정 로드맵 1~3순위 코드·문서 완료 2026-12-01 — 남은 것: 운영자 확인·3-7 레거시 운영 증적·'재추출에서 낡음 0' 판정, 결정 대기 2건, 근무 불가 사유 화면(다음 단계)·처리방침 문구) | 같은 문서 §10·§11·§12(끝의 '수정 로드맵 코드·문서 완료') → 묶음표는 `C2-설계도.md` §4 |
 
 ## 실행과 검증
@@ -118,7 +118,7 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인증 경계로 도는 행렬 `src/server/routes/{readRoutes,mutationRoutes,editRoutes,accountRoutes}.access.test.ts`, 공용 Admin SDK 대역은 `src/server/firebase/fakeFirebaseAdmin.ts`.
 **1행 경로 주석**은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`의
 소스는 1행이 `// <실제 경로>`여야 하고(뒤에 설명은 붙여도 된다), 다른 줄에는 `// src/…`·`// scripts/…`로 시작하는 주석을 두지 않는다. 테스트 파일은 있으면 맞아야 한다.
-**설계 사전**(`docs/설계-체계/`)은 `src/architecture/design-dictionary.test.ts`가 실제와 대조한다 — 전체 컬렉션 표 = rules의 컬렉션 + 코드가 부르는 컬렉션, 새 ID(`rel:`·`state:`·`event:`·`metric:`·`rule:`) 형식·중복, 필드 표 = 타입 속성(지금 차이는 래칫 `KNOWN_FIELD_GAPS`), '화면 용어' 칸 = `src/constants/glossary.ts` 키, 권한표의 행 = rules 컬렉션·`src/app/api` 라우트(`docs/설계-체계/04-관계-권한.md` — 새 컬렉션·라우트는 표와 함께). 폴더의 백틱 경로는 `document-paths.test.ts`가 본다.
+**설계 사전**(`docs/설계-체계/`)은 `src/architecture/design-dictionary.test.ts`가 실제와 대조한다 — 전체 컬렉션 표 = rules의 컬렉션 + 코드가 부르는 컬렉션, 새 ID(`rel:`·`state:`·`event:`·`metric:`·`rule:`) 형식·중복, 필드 표 = 타입 속성(지금 차이는 래칫 `KNOWN_FIELD_GAPS`), '화면 용어' 칸 = `src/constants/glossary.ts` 키, 권한표의 행 = rules 컬렉션·`src/app/api` 라우트(`docs/설계-체계/04-관계-권한.md` — 새 컬렉션·라우트는 표와 함께), 코드표의 코드 = 정본 상수(`docs/설계-체계/06-코드표.md` — 서비스·역할·근태·주거코치 하루 유형·공휴일 처리, 순서까지). 폴더의 백틱 경로는 `document-paths.test.ts`가 본다.
 **브라우저 `in` 청크는 9**(`RULES_CHECKED_IN_CHUNK_SIZE` — `src/domain/shared/inQueryChunk.ts`)다 — rules가 `in` 값마다 대상자 문서를, 그리고 사용자 문서를
 한 번 get해 쿼리 1건 = 1 + 청크인데 Firestore 문서의 쿼리 요청 접근 호출 상한은 10회다(다건 읽기·트랜잭션·일괄 쓰기 20회). 에뮬레이터는 쿼리도
 1 + 19까지 통과시켜 rules 테스트로는 드러나지 않는다(B5-024). 브라우저는 `services/firestore-chunks.ts`(`chunkForRulesQuery`·`subscribeInChunks`·
