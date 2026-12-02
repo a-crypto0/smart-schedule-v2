@@ -8,10 +8,17 @@ import { describe, expect, it } from "vitest";
 
 const repoRoot = process.cwd();
 
+/** 설계 체계 문서(`docs/설계-체계/`) — 폴더의 md 전부. 계획의 단계표는 아직 만들지 않은 산출물 이름을 적어 두므로 뺀다. */
+const DESIGN_DIRECTORY = "docs/설계-체계";
+const DESIGN_SKIPPED: Record<string, readonly string[]> = { "00-계획.md": ["## 4. 진행 단계"] };
+
 /** 검사하는 문서와, 그 문서에서 뺄 절(제목이 이 글자로 시작하는 `## ` 절 — 다음 `## `까지). */
 const DOCUMENTS: Record<string, readonly string[]> = {
   "CLAUDE.md": [],
   "docs/module-index.md": ["## 이주 대응표"],
+  ...Object.fromEntries(readdirSync(path.join(process.cwd(), DESIGN_DIRECTORY))
+    .filter((name) => name.endsWith(".md"))
+    .map((name) => [`${DESIGN_DIRECTORY}/${name}`, DESIGN_SKIPPED[name] ?? []])),
 };
 
 /**
