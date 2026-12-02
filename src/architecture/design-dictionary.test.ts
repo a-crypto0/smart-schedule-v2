@@ -3,10 +3,12 @@
 // 사전은 사람이 읽는 표지만, 아래 셋은 테스트가 막는다 — 표가 코드와 따로 늙지 않게.
 //   ① 전체 컬렉션 표 = firestore.rules의 컬렉션(rules '있음' 행), 그리고 코드가 이름으로 부르는 컬렉션을 모두 싣는다
 //   ② 새 ID(`rel:`·`state:`·`event:`·`metric:`·`rule:`)의 형식과, 표 첫 칸 정의의 중복 없음
+//   ④ 필드 표의 필드 = '타입 대응' 표가 가리키는 타입의 속성 — 차이는 KNOWN_FIELD_GAPS에 이유와 함께(결정 D1-02, 실행 단계에서 0으로)
 //   ⑤ '화면 용어' 칸의 값 = 화면 용어 사전(`src/constants/glossary.ts`)의 키
-// ③ 정본 경로는 `src/architecture/document-paths.test.ts`가 같은 폴더를 본다. ④ 필드 대조는 1단계 뒤에 정한다.
+// ③ 정본 경로는 `src/architecture/document-paths.test.ts`가 같은 폴더를 본다.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { GLOSSARY } from "@/constants/glossary";
 
@@ -14,6 +16,20 @@ const repoRoot = process.cwd();
 const DESIGN_DIRECTORY = path.join(repoRoot, "docs/설계-체계");
 const COLLECTION_DICTIONARY = "02-데이터사전-원본.md";
 const COLLECTION_SECTION = "## 전체 컬렉션";
+const TYPE_SECTION = "## 타입 대응";
+
+/**
+ * 필드 표와 타입이 지금 어긋난 곳 — 래칫이다(결정 D1-02: 타입을 실제 저장 모양에 맞추고 0으로 줄인다).
+ * `문서.필드: 타입에 없음`은 저장되는데 타입에 없는 필드, `문서.필드: 사전에 없음`은 타입에만 있는 필드, `문서: 타입 없음`은 타입이 없는 문서.
+ * 고치면 여기서도 지운다 — 목록과 실제가 정확히 같아야 통과한다.
+ */
+const KNOWN_FIELD_GAPS: readonly string[] = [
+  "auditLogs.summary: 타입에 없음", // 봉투 AuditLogBase에는 없고 액션별 하위 타입마다 다른 summary가 있다
+  "clients.updatedAt: 타입에 없음", // `/api/clients`가 수정 때 쓴다
+  "settings/apiConfig: 타입 없음", // 서버만 읽는 공휴일 API 키
+  "settings/bootstrap: 타입 없음", // 최초 관리자 생성 잠금
+  "settings/staffLeaveEntitlements: 타입 없음", // 직원별 연차 부여일수
+];
 
 const ID_KINDS = ["rel", "state", "event", "metric", "rule"] as const;
 const ID_TOKEN = new RegExp(`^(${ID_KINDS.join("|")}):`);
@@ -68,6 +84,61 @@ function codeCollections(): string[] {
   return [...found].sort();
 }
 
+/** 타입 선언(같은 파일에서 extends한 인터페이스 포함)의 속성 이름. */
+function interfaceProperties(file: string, name: string): Set<string> {
+  const source = ts.createSourceFile(file, readFileSync(path.join(repoRoot, file), "utf8"), ts.ScriptTarget.Latest, true);
+  const declaration = source.statements.find((node): node is ts.InterfaceDeclaration =>
+    ts.isInterfaceDeclaration(node) && node.name.text === name);
+  if (!declaration) throw new Error(`${file}에 interface ${name}이 없습니다`);
+  const names = new Set(declaration.members.flatMap((member) => (member.name ? [member.name.getText(source).replace(/^["']|["']$/g, "")] : [])));
+  for (const clause of declaration.heritageClauses ?? []) {
+    for (const base of clause.types) interfaceProperties(file, base.expression.getText(source)).forEach((property) => names.add(property));
+  }
+  return names;
+}
+
+/** '타입 대응' 표 — 문서 키(`users`·`settings/teamConfig`·`workerAvailability/weekly`) → 타입 이름·파일(없으면 null). */
+function typeTable(text: string): Map<string, { type: string; file: string } | null> {
+  const [, ...rows] = tableRows(sectionLines(text, TYPE_SECTION));
+  return new Map(rows.map((cells) => {
+    const [key] = backticked(cells[0]);
+    const [type] = backticked(cells[1]);
+    const [file] = backticked(cells[2]);
+    return [key, type && file ? { type, file } : null] as const;
+  }));
+}
+
+/**
+ * 필드 표 첫 칸의 백틱 이름 → 문서 키별 최상위 필드. `컬렉션.필드`(중첩·`{키}`·`[]`는 최상위만), `컬렉션/문서.필드`,
+ * 같은 칸의 맨 이름은 앞 이름의 문서를 잇는다. 문서가 여럿인 컬렉션(`workerAvailability`)은 둘째 마디가 문서 이름이면 그 문서, 아니면 전부.
+ */
+function dictionaryFields(text: string, documentKeys: readonly string[]): Map<string, Set<string>> {
+  const fields = new Map<string, Set<string>>();
+  const add = (keys: readonly string[], field: string) => keys.forEach((key) => fields.set(key, (fields.get(key) ?? new Set()).add(field)));
+  const lines = text.split("\n");
+  lines.forEach((line, index) => {
+    const header = tableRows([line])[0];
+    if (!header || header[0] !== "필드" || (lines[index - 1] ?? "").trimStart().startsWith("|")) return;
+    for (let next = index + 1; next < lines.length && lines[next].trimStart().startsWith("|"); next += 1) {
+      const cells = tableRows([lines[next]])[0];
+      if (!cells) continue;
+      let current: string[] = [];
+      for (const token of backticked(cells[0])) {
+        const segments = token.split(".");
+        if (segments.length === 1) { add(current, token.replace(/\[\]$/, "")); continue; }
+        const [head, second, third] = segments;
+        if (head.includes("/")) { current = [head]; add(current, second.replace(/\[\]$/, "")); continue; }
+        const documents = documentKeys.filter((key) => key.startsWith(`${head}/`));
+        if (!documents.length) { current = [head]; add(current, second.replace(/\[\]$/, "")); continue; }
+        const named = documents.find((key) => key === `${head}/${second}`);
+        current = named ? [named] : documents;
+        add(current, (named ? third : second).replace(/\[\]$/, ""));
+      }
+    }
+  });
+  return fields;
+}
+
 describe("design dictionary", () => {
   const documents = designDocuments();
 
@@ -101,6 +172,25 @@ describe("design dictionary", () => {
     expect(malformed, "형식이 틀린 새 ID").toEqual([]);
     const duplicated = [...definitions].filter(([, places]) => places.length > 1).map(([id, places]) => `${id} — ${places.join(", ")}`);
     expect(duplicated, "두 번 정의한 새 ID").toEqual([]);
+  });
+
+  it("④ 필드 표의 필드가 타입의 속성과 같다(지금 어긋난 곳은 KNOWN_FIELD_GAPS)", () => {
+    const dictionary = documents.find((document) => document.name === COLLECTION_DICTIONARY)!;
+    const types = typeTable(dictionary.text);
+    const fields = dictionaryFields(dictionary.text, [...types.keys()]);
+    const gaps: string[] = [];
+    for (const [key, target] of types) {
+      if (!target) { gaps.push(`${key}: 타입 없음`); continue; }
+      const listed = fields.get(key) ?? new Set<string>();
+      const declared = interfaceProperties(target.file, target.type);
+      // 타입의 `id`는 문서 id다(저장 필드가 아니다) — 사전에 필드로 적었을 때만 대조한다.
+      if (!listed.has("id")) declared.delete("id");
+      [...listed].filter((field) => !declared.has(field)).forEach((field) => gaps.push(`${key}.${field}: 타입에 없음`));
+      [...declared].filter((field) => !listed.has(field)).forEach((field) => gaps.push(`${key}.${field}: 사전에 없음`));
+    }
+    const unknownDocuments = [...fields.keys()].filter((key) => !types.has(key));
+    expect(unknownDocuments, "'타입 대응' 표에 없는 문서의 필드 표").toEqual([]);
+    expect(gaps.sort(), "필드 표 ↔ 타입 차이 — 고쳤으면 KNOWN_FIELD_GAPS에서 지우고, 새로 생겼으면 사전이나 타입을 고친다").toEqual([...KNOWN_FIELD_GAPS].sort());
   });
 
   it("⑤ '화면 용어' 칸의 값은 화면 용어 사전의 키다", () => {
