@@ -9,6 +9,7 @@
 //      칸의 값(누가 되나)은 표의 '테스트' 칸이 가리키는 rules·역할 행렬 테스트가 지킨다.
 //   ⑦ 코드표(`06-코드표.md`)의 코드 = 정본 상수, 순서까지(결정 D5-01) — 내보내지 않는 상수는 소스의 배열 글자를 읽는다.
 //   ⑧ 지표·규칙 표(`07-지표-계산식.md`)의 '정본 함수' 칸 — `경로` 뒤 이름이 그 파일에 선언돼 있다(결정 D6-01). 함수 이름을 바꾸면 걸린다.
+//   ⑨ 화면 목록(`10-기능-화면지도.md`)의 주소 = `src/app`의 page 주소(관리 화면은 탭마다), '읽는 것'·'쓰는 API' 칸의 `/api/…` = 실제 라우트(결정 D9-01).
 // ③ 정본 경로는 `src/architecture/document-paths.test.ts`가 같은 폴더를 본다.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -31,6 +32,9 @@ const SERVER_API_SECTION = "### 서버 API";
 const CODE_TABLE_DOCUMENT = "06-코드표.md";
 const METRIC_DOCUMENT = "07-지표-계산식.md";
 const CANONICAL_COLUMN = "정본 함수";
+const SCREEN_DOCUMENT = "10-기능-화면지도.md";
+const SCREEN_SECTION = "## 화면 목록";
+const SCREEN_API_COLUMNS = ["읽는 것", "쓰는 API"] as const;
 const SOURCE_FILE = /\.(ts|tsx|js)$/;
 
 /**
@@ -114,6 +118,30 @@ function apiRoutes(): string[] {
     }
   };
   walk(path.join(root, "api"));
+  return found.sort();
+}
+
+/**
+ * `src/app/**\/page.tsx` → 화면 주소. 묶음 폴더 `(main)`은 주소에 들어가지 않고, 관리 화면의 `[tab]`은
+ * 탭 목록(`src/features/settings/navigation.ts`의 `SETTINGS_TABS` 키)마다 한 주소로 편다. 다른 동적 마디는 표에 적을 방법을 정한 뒤 더한다.
+ */
+function screenAddresses(): string[] {
+  const root = path.join(repoRoot, "src/app");
+  const tabKeys = [...readFileSync(path.join(repoRoot, "src/features/settings/navigation.ts"), "utf8")
+    .matchAll(/\{\s*key:\s*"([a-z-]+)"/g)].map((match) => match[1]);
+  const found: string[] = [];
+  const walk = (directory: string) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const absolute = path.join(directory, entry.name);
+      if (entry.isDirectory()) { if (entry.name !== "api") walk(absolute); continue; }
+      if (entry.name !== "page.tsx") continue;
+      const segments = path.relative(root, directory).split(path.sep).filter((segment) => segment && !/^\(.+\)$/.test(segment));
+      const address = `/${segments.join("/")}`;
+      if (address === "/settings/[tab]") found.push(...tabKeys.map((key) => `/settings/${key}`));
+      else found.push(address);
+    }
+  };
+  walk(root);
   return found.sort();
 }
 
@@ -382,5 +410,21 @@ describe("design dictionary", () => {
     });
     expect(checked, "대조한 이름이 없다 — 표 머리의 '정본 함수' 칸을 찾지 못했다").toBeGreaterThan(0);
     expect(problems, "정본 함수 칸의 이름 — 코드에서 이름을 바꿨으면 문서도 고친다").toEqual([]);
+  });
+  it("⑨ 화면 목록의 주소가 실제 화면과 같고, 화면이 읽고 부르는 API가 실제 라우트다(D9-01)", () => {
+    const screens = documents.find((document) => document.name === SCREEN_DOCUMENT);
+    expect(screens, `${SCREEN_DOCUMENT}가 없습니다`).toBeDefined();
+    const [header, ...rows] = tableRows(sectionLines(screens!.text, SCREEN_SECTION));
+    expect(header?.[0], "화면 목록 표의 첫 칸은 '주소'").toBe("주소");
+    const listed = rows.map((cells) => backticked(cells[0])[0]).filter(Boolean).sort();
+    expect(listed, "화면 목록의 주소 = src/app의 page 주소(관리 화면은 탭마다)").toEqual(screenAddresses());
+
+    const columns = SCREEN_API_COLUMNS.map((name) => header!.indexOf(name));
+    expect(columns.every((column) => column >= 0), `화면 목록 표에 ${SCREEN_API_COLUMNS.join("·")} 칸이 있다`).toBe(true);
+    const routes = new Set(apiRoutes());
+    const mentioned = rows.flatMap((cells) => columns.flatMap((column) => backticked(cells[column] ?? "")))
+      .flatMap((token) => [...token.matchAll(/\/api\/[A-Za-z0-9_\-\[\]/]+/g)].map((match) => match[0]));
+    expect(mentioned.length, "화면 목록에 API 경로가 없다").toBeGreaterThan(0);
+    expect([...new Set(mentioned.filter((route) => !routes.has(route)))], "화면 목록의 API 경로 = src/app/api의 라우트").toEqual([]);
   });
 });
