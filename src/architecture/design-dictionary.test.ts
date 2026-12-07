@@ -8,6 +8,7 @@
 //   ⑥ 권한표의 행 — '브라우저 직접 읽기' 표 = 전체 컬렉션(rules의 문서 단위 match 포함), '서버 API' 표의 경로 = `src/app/api`의 라우트(결정 D3-01).
 //      칸의 값(누가 되나)은 표의 '테스트' 칸이 가리키는 rules·역할 행렬 테스트가 지킨다.
 //   ⑦ 코드표(`06-코드표.md`)의 코드 = 정본 상수, 순서까지(결정 D5-01) — 내보내지 않는 상수는 소스의 배열 글자를 읽는다.
+//   ⑧ 지표·규칙 표(`07-지표-계산식.md`)의 '정본 함수' 칸 — `경로` 뒤 이름이 그 파일에 선언돼 있다(결정 D6-01). 함수 이름을 바꾸면 걸린다.
 // ③ 정본 경로는 `src/architecture/document-paths.test.ts`가 같은 폴더를 본다.
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -28,6 +29,9 @@ const PERMISSION_DOCUMENT = "04-관계-권한.md";
 const RULES_READ_SECTION = "### 브라우저 직접 읽기";
 const SERVER_API_SECTION = "### 서버 API";
 const CODE_TABLE_DOCUMENT = "06-코드표.md";
+const METRIC_DOCUMENT = "07-지표-계산식.md";
+const CANONICAL_COLUMN = "정본 함수";
+const SOURCE_FILE = /\.(ts|tsx|js)$/;
 
 /**
  * 필드 표와 타입이 지금 어긋난 곳 — 래칫이다(결정 D1-02: 타입을 실제 저장 모양에 맞추고 0으로 줄인다).
@@ -135,6 +139,19 @@ function sourceStringConstant(file: string, name: string): string[] {
 }
 
 const backticked = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+
+/** 소스 파일의 최상위·중첩 선언 이름 — 함수·변수(이름이 식별자인 것)·클래스. */
+function declaredNames(file: string): Set<string> {
+  const source = ts.createSourceFile(file, readFileSync(path.join(repoRoot, file), "utf8"), ts.ScriptTarget.Latest, true);
+  const names = new Set<string>();
+  const visit = (node: ts.Node) => {
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name) names.add(node.name.text);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) names.add(node.name.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return names;
+}
 
 function rulesCollections(): string[] {
   const rules = readFileSync(path.join(repoRoot, "firestore.rules"), "utf8");
@@ -337,5 +354,33 @@ describe("design dictionary", () => {
       const listed = rows.map((cells) => backticked(cells[0])[0]).filter(Boolean);
       expect(listed, `${CODE_TABLE_DOCUMENT} ${heading} 표의 코드 = 정본 상수(순서까지)`).toEqual([...codes]);
     }
+  });
+
+  it("⑧ 지표·규칙 표의 '정본 함수' 칸 — `경로` 뒤 이름이 그 파일에 선언돼 있다(D6-01)", () => {
+    const metrics = documents.find((document) => document.name === METRIC_DOCUMENT);
+    expect(metrics, `${METRIC_DOCUMENT}가 없습니다`).toBeDefined();
+    const problems: string[] = [];
+    let checked = 0;
+    const lines = metrics!.text.split("\n");
+    lines.forEach((line, index) => {
+      const header = tableRows([line])[0];
+      if (!header || (lines[index - 1] ?? "").trimStart().startsWith("|")) return;
+      const column = header.indexOf(CANONICAL_COLUMN);
+      if (column < 0) return;
+      for (let next = index + 1; next < lines.length && lines[next].trimStart().startsWith("|"); next += 1) {
+        const cells = tableRows([lines[next]])[0];
+        if (!cells) continue;
+        const [id = cells[0]] = backticked(cells[0]);
+        let file: string | null = null;
+        for (const token of backticked(cells[column] ?? "")) {
+          if (SOURCE_FILE.test(token)) { file = token; continue; }
+          if (!file) { problems.push(`${id}: 경로 없이 이름만 — ${token}`); continue; }
+          if (!declaredNames(file).has(token)) problems.push(`${id}: ${file}에 ${token} 선언이 없다`);
+          checked += 1;
+        }
+      }
+    });
+    expect(checked, "대조한 이름이 없다 — 표 머리의 '정본 함수' 칸을 찾지 못했다").toBeGreaterThan(0);
+    expect(problems, "정본 함수 칸의 이름 — 코드에서 이름을 바꿨으면 문서도 고친다").toEqual([]);
   });
 });
