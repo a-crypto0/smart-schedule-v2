@@ -16,6 +16,43 @@ function emulatorAdmin() {
   return { auth: getAuth(), db: getFirestore() };
 }
 
+// 시드(`scripts/seed-e2e.js`)가 '오늘' 날짜로 넣는 문서 — 시드에 이 날짜 문서를 더하면 여기에도 적는다.
+// 시드는 실행을 시작할 때 날짜를 한 번 정하고 홈·근무표는 테스트 때의 오늘을 본다 — 실행이 자정을 넘으면 '오늘' 테스트가
+// 어제 데이터를 찾지 못한다(2026-12-08 CI: 시드 23:58 UTC, 홈 테스트 셋이 00:00 뒤). 그래서 테스트마다 오늘로 맞춘다.
+const SEEDED_TODAY_DOCS = [
+  ["schedules", "schedule-layout-e2e"],
+  ["schedules", "schedule-coachworker-own-e2e"],
+  ["schedules", "schedule-coachworker-other-e2e"],
+  ["schedules", "schedule-workerview-e2e"],
+  ["houseCoachShifts", "coach-shift-e2e"],
+  ["todos", "todo-workerview-visible-e2e"],
+  ["todos", "todo-workerview-hidden-e2e"],
+  ["todos", "todo-workerview-legacy-e2e"],
+];
+
+/** 브라우저와 같은 기기 시간대의 `YYYY-MM-DD` — 시드와 같은 식. */
+function localDateKey(date = new Date()) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+async function keepSeededTodayCurrent() {
+  const { db } = emulatorAdmin();
+  const today = localDateKey();
+  const snapshots = await db.getAll(...SEEDED_TODAY_DOCS.map(([collection, id]) => db.collection(collection).doc(id)));
+  const stale = snapshots.filter((snapshot) => snapshot.exists && snapshot.get("date") !== today);
+  if (stale.length === 0) return;
+  const batch = db.batch();
+  for (const snapshot of stale) batch.update(snapshot.ref, { date: today });
+  // 서버 월 캐시는 옮기기 전 날짜를 들고 있고 직접 쓴 날짜는 게이트를 올리지 않는다 — 지워 다음 요청이 원본으로 다시 만든다.
+  const caches = await db.collection("reportCaches").get();
+  for (const cache of caches.docs) batch.delete(cache.ref);
+  await batch.commit();
+}
+
+test.beforeEach(async () => {
+  await keepSeededTodayCurrent();
+});
+
 // 값이 붙을 때까지 채운다 — Next 하이드레이션 전에 채우면 controlled input이 초기화되므로 재시도.
 async function fillStable(locator, value) {
   await expect(async () => {

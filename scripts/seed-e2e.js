@@ -72,6 +72,7 @@ async function main() {
     name: "반응형화면검증대상자", assignedStaffIds: [uid], isActive: true, createdAt: now,
   });
 
+  // 이 날짜로 넣는 문서는 `tests/e2e/calendar.emulator.spec.js`의 SEEDED_TODAY_DOCS에도 적는다 — 실행이 자정을 넘으면 테스트가 오늘로 옮긴다.
   const today = new Date();
   const date = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
   await db.collection("schedules").doc("schedule-layout-e2e").set({
