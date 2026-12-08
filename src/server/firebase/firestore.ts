@@ -7,6 +7,7 @@ export type {
   DocumentData,
   DocumentReference,
   Firestore,
+  Timestamp,
   Transaction,
   WriteBatch,
 } from "firebase-admin/firestore";

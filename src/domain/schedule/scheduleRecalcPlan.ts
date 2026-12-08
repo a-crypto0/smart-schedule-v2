@@ -1,7 +1,8 @@
-// scripts/lib/scheduleRecalcPlan.ts
+// src/domain/schedule/scheduleRecalcPlan.ts
 // 근무의 저장된 실근무(`hours`)·가산(`bonusHours`)·자정 분할 사본을 지금 규칙으로 다시 계산한 **갱신 계획** — Firestore 없는 순수 함수.
-// `scripts/migrate-recalc-surcharge-break.ts`와 `scripts/migrate-midnight-split.ts`가 함께 쓴다(설계 E32 — 두 스크립트가 분할 여부를
-// 대상자 한 곳에서 읽는다). 계산은 저장 경로와 같은 도메인 함수다(`calcWork`·`allocateTypeADayBonusMinutes`).
+// 관리 › 데이터의 '근무 다시 계산'(`src/server/routes/admin/schedule-recalc.ts`)과 두 운영 스크립트(`scripts/migrate-recalc-surcharge-break.ts`·
+// `scripts/migrate-midnight-split.ts`)가 함께 쓴다(설계 E32 — 분할 여부는 대상자 한 곳에서 읽는다). 계산은 저장 경로와 같은 도메인 함수다
+// (`calcWork`·`allocateTypeADayBonusMinutes`).
 import { SERVICES } from "@/constants";
 import { shiftDate } from "@/domain/shared/dateHelpers";
 import { calcWork } from "@/domain/schedule/workCalculation";
@@ -30,62 +31,44 @@ export interface RecalcRange {
   to?: string;
 }
 
-export interface RecalcArgs {
-  range: RecalcRange;
-  services: string[];
-}
-
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-function parseDateArg(name: string, value: string): string {
-  const parsed = new Date(`${value}T00:00:00Z`);
-  if (!DATE_PATTERN.test(value) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
-    throw new Error(`--${name}=${value}: 날짜는 YYYY-MM-DD로 적습니다(예: --${name}=2026-12-01).`);
-  }
-  return value;
-}
-
-/** 범위·서비스 인자의 잘못 적은 모양 — 그냥 두면 인자가 없는 것으로 읽혀 전 기간·전 서비스로 넓어진다. */
-const MISTYPED_ARG = /^--(from|to|services?)(?:=|$)/;
+/** 고른 서비스의 문제 — 스크립트 인자(`scripts/lib/recalcArgs.ts`)와 서버 경로가 같은 판정을 쓰고 말만 다르게 한다. */
+export type RecalcServicesProblem =
+  | { kind: "empty" }
+  | { kind: "unknown"; services: string[] }
+  | { kind: "split-type-a"; typeA: string[] };
 
 /**
- * `--from=YYYY-MM-DD`·`--to=YYYY-MM-DD`(그 날짜에 걸친 근무, 양 끝 포함)·`--services=돌봄코치,일용근로`.
- * 활동지원·자부담은 일 4h 가산 캡을 나눠 가지므로 **둘 다 넣거나 둘 다 뺀다** — 하나만 다시 배분하면 다른 쪽 몫을 모른 채 계산한다.
- * `--from 2026-12-01`(띄어 씀)·`--service=`(단수)는 거부한다 — 조용히 넘기면 범위가 전 기간으로 넓어진다.
+ * 고른 서비스를 능력표 순서로 정리한다. 활동지원·자부담은 일 4h 가산 캡을 나눠 가지므로 **둘 다 넣거나 둘 다 뺀다** —
+ * 하나만 다시 배분하면 다른 쪽 몫을 모른 채 계산한다.
  */
-export function parseRecalcArgs(argv: readonly string[], allowed: readonly string[] = RECALC_SERVICES): RecalcArgs {
-  for (const arg of argv) {
-    const match = MISTYPED_ARG.exec(arg);
-    if (match && (match[1] === "service" || !arg.includes("="))) {
-      throw new Error(`${arg}: --from=YYYY-MM-DD · --to=YYYY-MM-DD · --services=서비스,서비스 처럼 '='로 붙여 적습니다.`);
-    }
-  }
-  const value = (name: string) => argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
-  const fromArg = value("from");
-  const toArg = value("to");
-  const range: RecalcRange = {
-    ...(fromArg !== undefined && { from: parseDateArg("from", fromArg) }),
-    ...(toArg !== undefined && { to: parseDateArg("to", toArg) }),
-  };
-  if (range.from && range.to && range.from > range.to) {
-    throw new Error(`--from(${range.from})이 --to(${range.to})보다 늦습니다.`);
-  }
-
-  const servicesArg = value("services");
-  const services = servicesArg === undefined
-    ? [...allowed]
-    : [...new Set(servicesArg.split(",").map((service) => service.trim()).filter(Boolean))];
-  if (services.length === 0) throw new Error("--services가 비어 있습니다.");
-  const unknown = services.filter((service) => !allowed.includes(service));
-  if (unknown.length > 0) {
-    throw new Error(`--services: 다시 계산할 수 없는 서비스 ${unknown.join(", ")} — 고를 수 있는 것: ${allowed.join(", ")}`);
-  }
+export function normalizeRecalcServices(
+  requested: readonly string[],
+  allowed: readonly string[] = RECALC_SERVICES,
+): { services: string[] } | { problem: RecalcServicesProblem } {
+  const picked = [...new Set(requested.map((service) => service.trim()).filter(Boolean))];
+  if (picked.length === 0) return { problem: { kind: "empty" } };
+  const unknown = picked.filter((service) => !allowed.includes(service));
+  if (unknown.length > 0) return { problem: { kind: "unknown", services: unknown } };
   const typeA = allowed.filter(isTypeABonusService);
-  const pickedTypeA = services.filter(isTypeABonusService);
-  if (pickedTypeA.length > 0 && pickedTypeA.length < typeA.length) {
-    throw new Error(`--services: ${typeA.join("·")}는 가산 일 4h 캡을 나눠 가져 함께 넣거나 함께 뺍니다.`);
-  }
-  return { range, services: allowed.filter((service) => services.includes(service)) };
+  const pickedTypeA = picked.filter(isTypeABonusService);
+  if (pickedTypeA.length > 0 && pickedTypeA.length < typeA.length) return { problem: { kind: "split-type-a", typeA } };
+  return { services: allowed.filter((service) => picked.includes(service)) };
+}
+
+/**
+ * 관리 화면에서 한 번에 고칠 수 있는 날짜 폭(양 끝 포함, 일). 넓으면 날짜를 나눠 여러 번 실행한다 — 스크립트는 범위 없이도 돈다.
+ */
+export const MAX_RECALC_RANGE_DAYS = 92;
+
+/**
+ * 관리 화면 한 번에 읽을 근무 상한 — **읽는 범위**(`scheduleReadRange`, 앞뒤 여유 포함)의 고른 서비스 근무 수. 하루 읽기 한도(50,000)와
+ * 함수 실행 시간(쓰기는 배치마다 90건 — `src/server/schedules/scheduleUpdateBatches.ts`)을 함께 지킨다. 넘으면 날짜를 나눈다.
+ */
+export const MAX_RECALC_SCHEDULE_READS = 3000;
+
+/** 고칠 범위의 날짜 수(양 끝 포함) — `from`·`to`는 YYYY-MM-DD. */
+export function recalcRangeDays(range: Required<RecalcRange>): number {
+  return Math.round((Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86_400_000) + 1;
 }
 
 /**

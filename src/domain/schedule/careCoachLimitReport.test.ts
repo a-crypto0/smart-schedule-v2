@@ -1,4 +1,4 @@
-// tests/scripts/careCoachLimitReport.test.ts
+// src/domain/schedule/careCoachLimitReport.test.ts
 // 재계산 뒤 돌봄코치 한도 넘침 알림(설계 E41) — 인력의 그 달 60시간 이상, 대상자의 연간 한도 넘침. 고치지 않고 센다.
 import { describe, expect, it } from "vitest";
 import {
@@ -6,8 +6,8 @@ import {
   findClientAnnualOverLimit,
   findWorkerMonthlyOverCap,
   withPlannedHours,
-} from "../../scripts/lib/careCoachLimitReport";
-import type { RecalcScheduleRow, RecalcUpdate } from "../../scripts/lib/scheduleRecalcPlan";
+} from "@/domain/schedule/careCoachLimitReport";
+import type { RecalcScheduleRow, RecalcUpdate } from "@/domain/schedule/scheduleRecalcPlan";
 
 function shift(id: string, overrides: Partial<RecalcScheduleRow> = {}): RecalcScheduleRow {
   return {

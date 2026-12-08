@@ -1,5 +1,5 @@
-// tests/scripts/scheduleRecalcPlan.test.ts
-// 재계산 스크립트의 계획(설계 E32 스크립트 몫·E41) — 날짜 범위·서비스 인자, 범위 밖 캡 형제, 분할 여부는 대상자에서, 멱등.
+// src/domain/schedule/scheduleRecalcPlan.test.ts
+// 근무 재계산 계획(설계 E32·E41) — 서비스 판정·날짜 범위, 범위 밖 캡 형제, 분할 여부는 대상자에서, 멱등. 스크립트 인자는 `tests/scripts/recalcArgs.test.ts`.
 // 끝의 무작위 대조는 '범위를 좁혀 읽고 고친 결과 = 전 기간을 읽고 고친 결과'를 본다(읽는 여유·캡 그룹·낡은 사본).
 import { describe, expect, it } from "vitest";
 import { shiftDate } from "@/domain/shared/dateHelpers";
@@ -8,13 +8,15 @@ import { isTypeABonusService } from "@/domain/service/serviceRegistry";
 import {
   holidayReadRange,
   isInRecalcRange,
-  parseRecalcArgs,
+  MAX_RECALC_RANGE_DAYS,
+  normalizeRecalcServices,
   planScheduleRecalc,
   RECALC_SERVICES,
+  recalcRangeDays,
   scheduleReadRange,
   type RecalcScheduleRow,
   type RecalcUpdate,
-} from "../../scripts/lib/scheduleRecalcPlan";
+} from "@/domain/schedule/scheduleRecalcPlan";
 
 function row(overrides: Partial<RecalcScheduleRow> & Pick<RecalcScheduleRow, "id">): RecalcScheduleRow {
   return {
@@ -55,41 +57,24 @@ describe("RECALC_SERVICES", () => {
   });
 });
 
-describe("parseRecalcArgs", () => {
-  it("인자가 없으면 전 기간·6개 서비스", () => {
-    expect(parseRecalcArgs(["node", "script", "--yes"])).toEqual({ range: {}, services: [...RECALC_SERVICES] });
+describe("normalizeRecalcServices — 스크립트 인자와 관리 화면이 같은 판정", () => {
+  it("능력표 순서로 맞추고 앞뒤 공백·중복을 지운다", () => {
+    expect(normalizeRecalcServices(["일용근로", " 돌봄코치", "돌봄코치"])).toEqual({ services: ["돌봄코치", "일용근로"] });
+    expect(normalizeRecalcServices(["자부담", "활동지원"])).toEqual({ services: ["활동지원", "자부담"] });
   });
 
-  it("'='를 빼고 띄어 쓰거나 --service(단수)로 적으면 멈춘다 — 조용히 넘기면 전 기간·전 서비스로 넓어진다", () => {
-    expect(() => parseRecalcArgs(["--from", "2026-12-01"])).toThrow(/'='로 붙여 적습니다/);
-    expect(() => parseRecalcArgs(["--to"])).toThrow(/'='로 붙여 적습니다/);
-    expect(() => parseRecalcArgs(["--services", "돌봄코치"])).toThrow(/'='로 붙여 적습니다/);
-    expect(() => parseRecalcArgs(["--service=돌봄코치"])).toThrow(/'='로 붙여 적습니다/);
-    expect(parseRecalcArgs(["--dry-run", "--yes", "--from=2026-12-01"]).range).toEqual({ from: "2026-12-01" });
+  it("비었거나 모르는 서비스, 활동지원·자부담 한쪽만은 문제로 돌려준다", () => {
+    expect(normalizeRecalcServices([" "])).toEqual({ problem: { kind: "empty" } });
+    expect(normalizeRecalcServices(["시니어", "돌봄코치"])).toEqual({ problem: { kind: "unknown", services: ["시니어"] } });
+    expect(normalizeRecalcServices(["활동지원", "돌봄코치"])).toEqual({ problem: { kind: "split-type-a", typeA: ["활동지원", "자부담"] } });
   });
+});
 
-  it("--from·--to는 그 날짜에 걸친 근무(양 끝 포함), 한쪽만 줘도 된다", () => {
-    expect(parseRecalcArgs(["--from=2026-12-01"]).range).toEqual({ from: "2026-12-01" });
-    expect(parseRecalcArgs(["--from=2026-12-01", "--to=2026-12-31"]).range).toEqual({ from: "2026-12-01", to: "2026-12-31" });
-    expect(parseRecalcArgs(["--to=2026-12-31"]).range).toEqual({ to: "2026-12-31" });
-  });
-
-  it("없는 날짜·형식 오류·from > to는 멈춘다", () => {
-    expect(() => parseRecalcArgs(["--from=2026-02-30"])).toThrow(/YYYY-MM-DD/);
-    expect(() => parseRecalcArgs(["--from=2026-12-1"])).toThrow(/YYYY-MM-DD/);
-    expect(() => parseRecalcArgs(["--from=2026-12-31", "--to=2026-12-01"])).toThrow(/늦습니다/);
-  });
-
-  it("--services는 능력표 순서로 맞추고, 모르는 서비스·빈 값은 멈춘다", () => {
-    expect(parseRecalcArgs(["--services=일용근로,돌봄코치"]).services).toEqual(["돌봄코치", "일용근로"]);
-    expect(parseRecalcArgs(["--services=자부담, 활동지원"]).services).toEqual(["활동지원", "자부담"]);
-    expect(() => parseRecalcArgs(["--services=시니어"])).toThrow(/다시 계산할 수 없는 서비스 시니어/);
-    expect(() => parseRecalcArgs(["--services="])).toThrow(/비어 있습니다/);
-  });
-
-  it("활동지원·자부담은 일 4h 캡을 나눠 가져 하나만 고르면 멈춘다", () => {
-    expect(() => parseRecalcArgs(["--services=활동지원,돌봄코치"])).toThrow(/함께 넣거나 함께 뺍니다/);
-    expect(() => parseRecalcArgs(["--services=자부담"])).toThrow(/함께 넣거나 함께 뺍니다/);
+describe("관리 화면 범위", () => {
+  it("날짜 수는 양 끝 포함 — 한 달은 31일, 한 분기(92일)까지", () => {
+    expect(recalcRangeDays({ from: "2026-12-01", to: "2026-12-31" })).toBe(31);
+    expect(recalcRangeDays({ from: "2026-12-01", to: "2026-12-01" })).toBe(1);
+    expect(recalcRangeDays({ from: "2026-10-01", to: "2026-12-31" })).toBe(MAX_RECALC_RANGE_DAYS);
   });
 });
 

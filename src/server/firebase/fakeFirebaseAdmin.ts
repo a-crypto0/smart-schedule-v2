@@ -10,16 +10,20 @@
 //
 // 의미: 트랜잭션·배치는 함수가 끝까지 돌거나 commit할 때만 쓰기를 반영한다(원자성). set은 통째로, set(merge)는 안쪽 맵까지 합치고,
 // update는 점(`a.b`)을 필드 경로로 읽으며 없는 문서면 던진다. `log`에 읽기·쓰기를 순서대로 남긴다(`get users/u1`·`tx.get …`·`commit …`).
+// 스냅샷의 `updateTime`은 그 문서에 반영된 쓰기 수(`{ fakeVersion }`)이고, update의 `{ lastUpdateTime }` 조건이 다르면 커밋 전체가
+// Firestore처럼 FAILED_PRECONDITION(code 9)으로 거부된다.
 // 토큰은 `Bearer <uid>`이고 `revoked`는 폐기·위조, `disabled`는 Auth 사용 중지(민감 경로의 폐기 확인이 알아챈다)다.
 
 type Data = Record<string, unknown>;
 type Filter = [field: string, op: string, value: unknown];
-export type FakeWrite = { kind: "set" | "update" | "delete"; path: string; data?: Data; merge?: boolean };
+export type FakeWrite = { kind: "set" | "update" | "delete"; path: string; data?: Data; merge?: boolean; lastUpdateTime?: unknown };
 
 interface FakeAuthUser { uid: string; email?: string; displayName?: string; disabled: boolean }
 
 export const fakeFirebase = {
   docs: new Map<string, Data>(),
+  /** 문서마다 반영된 쓰기 수 — 스냅샷의 `updateTime`. 심은 문서는 0이다. */
+  versions: new Map<string, number>(),
   /** 읽기·쓰기 기록(순서대로) — 인증 경계의 `get users/<uid>`·`get systemOperations/data-reset`도 들어간다. */
   log: [] as string[],
   /** 반영된 쓰기(커밋 순서대로). */
@@ -40,6 +44,7 @@ export const fakeFirebase = {
 
 export function resetFakeFirebase(): void {
   fakeFirebase.docs.clear();
+  fakeFirebase.versions.clear();
   fakeFirebase.log.length = 0;
   fakeFirebase.writes.length = 0;
   fakeFirebase.authUsers.clear();
@@ -116,8 +121,14 @@ function applyUpdate(base: Data, patch: Data, path: string): Data {
   return next;
 }
 
+const versionOf = (path: string) => fakeFirebase.versions.get(path) ?? 0;
+
 function applyWrite(write: FakeWrite): void {
   const { docs } = fakeFirebase;
+  const precondition = (write.lastUpdateTime as { fakeVersion?: number } | undefined)?.fakeVersion;
+  if (precondition !== undefined && (!docs.has(write.path) || precondition !== versionOf(write.path))) {
+    throw Object.assign(new Error(`9 FAILED_PRECONDITION: fake — ${write.path}의 updateTime이 조건과 다르다`), { code: 9 });
+  }
   if (write.kind === "delete") {
     docs.delete(write.path);
   } else if (write.kind === "update") {
@@ -128,6 +139,7 @@ function applyWrite(write: FakeWrite): void {
     const base = write.merge ? docs.get(write.path) ?? {} : {};
     docs.set(write.path, mergeMap(base, write.data ?? {}, write.path, write.merge === true));
   }
+  fakeFirebase.versions.set(write.path, versionOf(write.path) + 1);
   fakeFirebase.writes.push(write);
 }
 
@@ -140,12 +152,15 @@ function commitWrites(writes: FakeWrite[]): void {
     throw failure.error;
   }
   const before = new Map(fakeFirebase.docs);
+  const versionsBefore = new Map(fakeFirebase.versions);
   const writeCount = fakeFirebase.writes.length;
   try {
     writes.forEach(applyWrite);
   } catch (error) {
     fakeFirebase.docs.clear();
     before.forEach((data, path) => fakeFirebase.docs.set(path, data));
+    fakeFirebase.versions.clear();
+    versionsBefore.forEach((version, path) => fakeFirebase.versions.set(path, version));
     fakeFirebase.writes.length = writeCount;
     throw error;
   }
@@ -159,7 +174,13 @@ interface FakeRef { id: string; path: string }
 function snapshotOf(path: string) {
   const data = fakeFirebase.docs.get(path);
   const id = path.slice(path.indexOf("/") + 1);
-  return { id, ref: makeDocRef(path.slice(0, path.indexOf("/")), id), exists: data !== undefined, data: () => data };
+  return {
+    id,
+    ref: makeDocRef(path.slice(0, path.indexOf("/")), id),
+    exists: data !== undefined,
+    updateTime: data === undefined ? undefined : { fakeVersion: versionOf(path) },
+    data: () => data,
+  };
 }
 
 function matches(data: Data, [field, op, value]: Filter): boolean {
@@ -233,7 +254,9 @@ function stagingWriter(staged: FakeWrite[]) {
     set: (ref: FakeRef, data: Data, options?: { merge?: boolean }) => {
       staged.push({ kind: "set", path: ref.path, data, ...(options?.merge && { merge: true }) });
     },
-    update: (ref: FakeRef, data: Data) => { staged.push({ kind: "update", path: ref.path, data }); },
+    update: (ref: FakeRef, data: Data, precondition?: { lastUpdateTime?: unknown }) => {
+      staged.push({ kind: "update", path: ref.path, data, ...(precondition?.lastUpdateTime !== undefined && { lastUpdateTime: precondition.lastUpdateTime }) });
+    },
     delete: (ref: FakeRef) => { staged.push({ kind: "delete", path: ref.path }); },
   };
 }

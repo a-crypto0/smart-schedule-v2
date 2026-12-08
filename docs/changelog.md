@@ -7,6 +7,26 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 0b — U37a 관리 › 데이터 '근무 다시 계산' (E32 서버 몫 중 날짜 지정 재계산 — D10-07)
+
+운영자가 터미널·자격증명을 다루지 못해 휴게 새 규칙(D6-12)의 12월 재계산(운영 시나리오 8)을 스크립트로 돌릴 수 없었다 — 같은 계획을 화면에서 부른다.
+- **화면** — 관리 › 시스템 › 데이터에 '근무 다시 계산' 카드(`src/features/settings/components/ScheduleRecalcCard.tsx`·훅 `src/features/settings/hooks/useScheduleRecalc.ts`):
+  시작일·종료일(기본 이번 달, 92일까지)·서비스(활동지원·자부담은 한 칸)를 고르고 '미리 보기'로 바뀔 근무(실근무·가산 전후 — 200건까지 목록, 서비스별 건수·걸린 달)와
+  돌봄코치 한도 알림(그 달 60시간 이상 인력·연간 한도를 넘는 대상자)을 본 뒤 'N건 다시 계산'. 고른 값을 바꾸면 미리 보기를 버린다.
+- **서버** — `POST /api/admin/schedule-recalc`(`src/server/routes/admin/schedule-recalc.ts`, admin·`checkRevoked`, 사용자별 1시간 20회). 미리 보기는 읽기만,
+  실행은 다시 읽고 다시 계획한다. 읽는 범위의 근무가 3,000건을 넘으면 count()로 먼저 막는다(400 `invalid-recalc-too-many`).
+- **같은 계획·같은 커밋** — `scheduleRecalcPlan`·`careCoachLimitReport`를 `scripts/lib/`에서 `src/domain/schedule/`로 옮겨 스크립트와 공용(인자 해석은
+  `scripts/lib/recalcArgs.ts`에 남기고 서비스 검사는 도메인 `normalizeRecalcServices` 하나). 근무 갱신 + 게이트·신호 90건 배치는
+  `src/server/schedules/scheduleUpdateBatches.ts`로 옮겨 `commitScheduleUpdates`(스크립트)와 서버가 함께 쓴다(D2-02).
+- **사람의 저장과 겹칠 때** — 서버는 근무마다 읽은 시각을 전제 조건(`lastUpdateTime`)으로 걸어 그 사이 바뀐 근무가 든 배치를 건너뛰고 건수로 알린다
+  (스크립트에는 없던 조건 — 다시 '미리 보기'하면 남은 근무가 나온다). 가짜 Admin SDK(`src/server/firebase/fakeFirebaseAdmin.ts`)가 문서 버전과
+  전제 조건 실패(gRPC 9)를 흉내 낸다 — 에뮬레이터에서 실제 코드 9를 확인했다.
+- **변경 이력** — 고친 것이 있으면 '근무 다시 계산' 1건(범위·서비스·고친 건수·건너뛴 건수, 도중에 멈추면 '도중에 멈춤' — `buildScheduleRecalcAuditLog`).
+- 문서: 운영 시나리오 6('많으면'에 화면 경로)·8(화면이 기본, 스크립트는 대안), 권한표·화면 지도·지표 문서·실행 목록 E32·E41·재구조화안 U37a·결정 D10-07.
+- 테스트: `src/server/routes/admin/schedule-recalc.test.ts`(미리 보기 쓰기 0·한도 알림·검증·3,000건·실행 = 게이트 같은 배치·멱등·전제 조건 건너뜀·도중 실패 이력),
+  `tests/integration/scheduleRecalc.route.test.ts`(에뮬레이터), 권한 행렬 `accountRoutes.access.test.ts`, `ScheduleRecalcCard.test.tsx`·`scheduleRecalc.service.test.ts`·
+  `auditLogView.test.ts`·`DataResetPanel.test.tsx`, 옮긴 `src/domain/schedule/scheduleRecalcPlan.test.ts`·`careCoachLimitReport.test.ts`·새 `tests/scripts/recalcArgs.test.ts`.
+
 ## 2026-12-08 설계 실행 묶음 1 — U5 결함 묶음 (E8 · E15 · E39 ①③④ · E63 · E68 — D10-04 · E69 — D10-05)
 
 - **공휴일 색인 재생성이 요청한 해를 본다(E8 — D2-03)** — 화면(`src/services/holiday.service.ts`)이 조각난 해를 `POST /api/directories/rebuild?holidayYears=2025,2026`로

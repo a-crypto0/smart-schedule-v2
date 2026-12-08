@@ -2,7 +2,7 @@
 // 마이그레이션 스크립트가 공통으로 쓰는 것 — 인자 파싱, 캐시 무효화, 변경 전 값 기록, 종료 처리.
 import fs from "node:fs";
 import path from "node:path";
-import { FieldValue, type DocumentData, type DocumentReference, type Firestore, type Query } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type Firestore, type Query } from "firebase-admin/firestore";
 import { buildMigrationAuditLog } from "@/domain/audit/auditLog";
 import type { ReportSourceKind } from "@/server/cache/reportCache";
 import {
@@ -10,6 +10,11 @@ import {
   queueScheduleCacheBumps,
   type ScheduleCacheBumpSource,
 } from "@/server/schedules/scheduleCacheBumps";
+import {
+  commitScheduleUpdateBatches,
+  SCHEDULE_UPDATES_PER_BATCH,
+  type ScheduleDocUpdate,
+} from "@/server/schedules/scheduleUpdateBatches";
 import privateFiles from "./privateFiles.js";
 
 /** `--dry-run`이 붙었는지. 모든 마이그레이션이 같은 플래그를 쓴다. */
@@ -64,46 +69,22 @@ export async function bumpScheduleCacheSources(
 }
 
 /** 근무 문서 1건의 갱신 — 스크립트는 `changeLog.record` 뒤에 목록에 넣는다(변경 전 값이 쓰기보다 먼저 남는다). */
-export interface ScheduleUpdate {
-  ref: DocumentReference;
-  /** 캐시 무효화 축 — 근무 문서(수정 전 값)를 그대로 넘겨도 된다. 이 스크립트들은 대상자·근무자·날짜를 바꾸지 않는다. */
-  source: ScheduleCacheSourceRow;
-  data: Record<string, unknown>;
-}
+export type ScheduleUpdate = Omit<ScheduleDocUpdate, "lastUpdateTime">;
 
-/** 배치 하나에 담는 근무 수 — 근무 1건 = 갱신 1 + 캐시 축 최대 4(조직 월·근무자 월·대상자 월·신호)라 90건이면 쓰기 450건. */
-export const SCHEDULE_UPDATES_PER_BATCH = 90;
-const BATCH_WRITE_LIMIT = 500;
+export { SCHEDULE_UPDATES_PER_BATCH };
 
 /**
- * 근무 문서 갱신과 그 근무의 캐시 게이트·신호를 **같은 배치**로 커밋한다(설계 결정 D2-02).
- *
- * 배치마다 그 배치의 근무만으로 무효화 계획을 세운다 — 저장 경로와 같은 `planScheduleCacheBumps`·`queueScheduleCacheBumps`.
- * 중간에 멈춰도 커밋된 배치는 원본과 게이트가 함께 올라가 있어, 캐시가 고친 값을 모른 채 히트하는 틈이 없다.
- * ⚠️ 갱신을 bulkWriter로 다 쓰고 게이트를 나중에 올리는 모양(`bumpScheduleCacheSources`)으로 되돌리지 않는다 — 그 사이에 멈추면
- * 다시 돌려도 바뀐 근무가 없어 게이트를 올리지 않고, 캐시가 낡은 채 남는다.
+ * 근무 문서 갱신과 그 근무의 캐시 게이트·신호를 **같은 배치**로 커밋한다(설계 결정 D2-02) — 관리 화면의 '근무 다시 계산'과 같은
+ * `commitScheduleUpdateBatches`(`src/server/schedules/scheduleUpdateBatches.ts`). 스크립트는 읽은 시각 조건을 걸지 않는다(사람이
+ * 근무를 고치지 않는 시간에 돈다).
  */
 export async function commitScheduleUpdates(
   db: Firestore,
   updates: readonly ScheduleUpdate[],
   now: string,
 ): Promise<{ batches: number; scheduleWrites: number; cacheWrites: number }> {
-  let batches = 0;
-  let cacheWrites = 0;
-  for (let offset = 0; offset < updates.length; offset += SCHEDULE_UPDATES_PER_BATCH) {
-    const chunk = updates.slice(offset, offset + SCHEDULE_UPDATES_PER_BATCH);
-    const { bumps } = planScheduleCacheBumps(chunk.map((update) => update.source));
-    if (chunk.length + bumps.length > BATCH_WRITE_LIMIT) {
-      throw new Error(`배치 쓰기 ${chunk.length + bumps.length}건이 상한 ${BATCH_WRITE_LIMIT}건을 넘습니다.`);
-    }
-    const batch = db.batch();
-    for (const update of chunk) batch.update(update.ref, update.data);
-    queueScheduleCacheBumps(batch, db, bumps, now);
-    await batch.commit();
-    batches += 1;
-    cacheWrites += bumps.length;
-  }
-  return { batches, scheduleWrites: updates.length, cacheWrites };
+  const progress = await commitScheduleUpdateBatches(db, updates, now);
+  return { batches: progress.batches, scheduleWrites: progress.committed, cacheWrites: progress.cacheWrites };
 }
 
 /**

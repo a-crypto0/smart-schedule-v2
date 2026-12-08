@@ -1,6 +1,6 @@
 // src/features/settings/components/DataResetPanel.test.tsx
 // @vitest-environment jsdom
-// 관리 › 시스템 › 데이터 `/settings/data` — 오늘 읽기량 카드를 초기화 영역 위에 함께 보여주고,
+// 관리 › 시스템 › 데이터 `/settings/data` — 오늘 읽기량 카드와 근무 다시 계산 카드를 초기화 영역 위에 함께 보여주고,
 // 초기화 작업 상태(진행 중·멈춤·실패·완료)를 보인다(설계 D4-03 — 실행 목록 E19).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/features/settings/components/FirestoreUsageCard", () => ({
   FirestoreUsageCard: () => <section aria-label="오늘 Firestore 읽기" />,
+}));
+vi.mock("@/features/settings/components/ScheduleRecalcCard", () => ({
+  ScheduleRecalcCard: () => <section aria-label="근무 다시 계산" />,
 }));
 vi.mock("@/services/account.service", () => ({
   fetchDataResetState: mocks.fetchDataResetState,
@@ -41,11 +44,13 @@ afterEach(() => {
 });
 
 describe("DataResetPanel", () => {
-  it("읽기량 카드를 데이터 초기화보다 먼저 보여준다", () => {
+  it("읽기량 카드 → 근무 다시 계산 → 데이터 초기화 순서로 보여준다(되돌릴 수 없는 초기화가 맨 아래)", () => {
     render(<DataResetPanel />);
     const usage = screen.getByRole("region", { name: "오늘 Firestore 읽기" });
+    const recalc = screen.getByRole("region", { name: "근무 다시 계산" });
     const reset = screen.getByText("데이터 초기화");
-    expect(usage.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(usage.compareDocumentPosition(recalc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(recalc.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("무료(Spark) 요금제에서도 쓸 수 있는 백업 명령을 안내한다", () => {

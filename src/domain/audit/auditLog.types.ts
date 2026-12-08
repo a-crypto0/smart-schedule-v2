@@ -36,7 +36,7 @@ export type UserAdminAuditAction =
   | "user.signup.request"
   | "admin.signup.approve"
   | "admin.signup.reject";
-export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed";
+export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed" | "admin.schedule.recalc";
 /** 운영 스크립트(마이그레이션·백필)가 문서를 한꺼번에 고친 실행 1회 — B5-021 · A7-011 */
 export type MigrationAuditAction = "system.migration.run";
 export type ScenarioAuditAction = "scenario.create" | "scenario.update" | "scenario.delete";
@@ -303,6 +303,26 @@ export interface DataResetFailureAuditLog extends AuditLogBase {
 }
 
 /**
+ * 관리 › 데이터의 '근무 다시 계산' 1회(설계 E32). 근무마다의 값은 남기지 않고 범위·서비스·건수만 — 근무 문서의 `updatedBy`가 실행한 관리자다.
+ * 커밋한 근무가 있을 때만 남는다. `incomplete`는 도중에 실패해 일부만 고쳤다는 뜻이다(다시 실행하면 나머지를 고친다 — 멱등).
+ */
+export interface ScheduleRecalcAuditLog extends AuditLogBase {
+  action: "admin.schedule.recalc";
+  resource: "system";
+  resourceId: "schedule-recalc";
+  summary: {
+    /** 고친 날짜 범위(YYYY-MM-DD, 양 끝 포함) */
+    from: string;
+    to: string;
+    services: string[];
+    changedCount: number;
+    /** 그 사이 누가 근무를 고쳐 쓰지 않은 근무 */
+    skippedCount: number;
+    incomplete?: true;
+  };
+}
+
+/**
  * 운영 스크립트 실행 1회의 요약. 문서마다의 변경 전 값은 스크립트를 돌린 PC의 기록 파일(`changeLogFile`,
  * backups/migrations/ — 만든 사람만 읽음)에 있고, 여기에는 규모와 고친 필드 이름만 싣는다.
  */
@@ -346,5 +366,6 @@ export type AuditLog =
   | UserAdminAuditLog
   | DataResetAuditLog
   | DataResetFailureAuditLog
+  | ScheduleRecalcAuditLog
   | MigrationAuditLog
   | ScenarioAuditLog;

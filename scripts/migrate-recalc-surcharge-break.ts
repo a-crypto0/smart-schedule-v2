@@ -2,11 +2,11 @@
 /*
  * 실근무·가산 시간 재계산 (휴게 공제 · 30분 격자 · 가산 일 4h 캡 · 근로기준법 가산)
  *
- * 저장된 `hours`·`bonusHours`를 지금 규칙으로 다시 계산한다. 계획은 `scripts/lib/scheduleRecalcPlan.ts`(도메인 함수 그대로 —
+ * 저장된 `hours`·`bonusHours`를 지금 규칙으로 다시 계산한다. 계획은 `src/domain/schedule/scheduleRecalcPlan.ts`(관리 › 데이터의 '근무 다시 계산'과 같은 함수 —
  * `calcWork`·가산 캡 배분)이고, 자정 분할 여부는 대상자 문서에서 읽는다.
  *  1) 활동지원·자부담 — 일 4h 캡을 근무자·날짜 그룹으로 다시 배분해 `bonusHours`(와 자정 분할 사본)를 쓴다. `hours`는 그대로.
  *  2) 방문요양·방문목욕·돌봄코치·일용근로 — `calcWork`로 `hours`(휴게 공제 후 실근무)와 `bonusHours`를 쓴다.
- * 돌봄코치를 고쳤으면 끝에 한도 넘침을 **알리기만** 한다 — 인력의 그 달 60시간 이상, 대상자의 연간 한도 넘침(`scripts/lib/careCoachLimitReport.ts`).
+ * 돌봄코치를 고쳤으면 끝에 한도 넘침을 **알리기만** 한다 — 인력의 그 달 60시간 이상, 대상자의 연간 한도 넘침(`src/domain/schedule/careCoachLimitReport.ts`).
  *
  * 다시 계산하는 방식이라 여러 번 실행해도 같은 결과가 나온다(멱등). 근무 갱신과 캐시 게이트·달력 신호는 같은 배치로 커밋한다
  * (`commitScheduleUpdates`). 실제로 고칠 때는 문서마다 변경 전 값을 backups/migrations/에 남기고(만든 사람만 읽음), 실행 요약 1건을
@@ -40,19 +40,19 @@ import {
 } from "./lib/migrationRunner";
 import {
   holidayReadRange,
-  parseRecalcArgs,
   planScheduleRecalc,
   scheduleReadRange,
   type RecalcRange,
   type RecalcScheduleRow,
   type RecalcUpdate,
-} from "./lib/scheduleRecalcPlan";
+} from "@/domain/schedule/scheduleRecalcPlan";
 import {
   CARE_COACH_WORKER_MONTHLY_LIMIT_HOURS,
   findClientAnnualOverLimit,
   findWorkerMonthlyOverCap,
   withPlannedHours,
-} from "./lib/careCoachLimitReport";
+} from "@/domain/schedule/careCoachLimitReport";
+import { parseRecalcArgs } from "./lib/recalcArgs";
 
 const MIGRATION = "migrate:recalc-surcharge-break";
 
