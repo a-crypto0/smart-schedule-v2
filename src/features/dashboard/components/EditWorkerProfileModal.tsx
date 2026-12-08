@@ -7,7 +7,15 @@ import { Button } from "@/components/ui/Button";
 import { ChipListInput } from "@/components/ui/ChipListInput";
 import toast from "react-hot-toast";
 import type { Worker } from "@/types";
-import { apiErrorText } from "@/domain/shared/apiErrorCodes";
+import { apiErrorText, type ApiErrorOverrides } from "@/domain/shared/apiErrorCodes";
+
+/**
+ * 이 창의 거부는 대상자가 아니라 지원인력 기준이다 — 서버는 그 지원인력과 **활성** 담당 대상자를 함께 맡을 때만 소속·메모 수정과
+ * 비밀번호 재설정을 받는다(`staffLinkedToWorker` — 설계 D3-05). 창을 연 뒤 담당이 풀리거나 대상자를 지우면 `unassigned-client`다.
+ */
+const WORKER_ACCOUNT_ERRORS: ApiErrorOverrides = {
+  "unassigned-client": "지금 함께 맡은 대상자가 없는 지원인력입니다. 화면을 새로고침해 주세요.",
+};
 
 /**
  * 홈 "담당 지원인력" 카드에서 여는 편집 모달 — 소속(제공기관)·메모만.
@@ -36,7 +44,7 @@ export function EditWorkerProfileModal({
       toast.success("저장됐습니다.");
       onClose();
     } catch (err) {
-      toast.error(apiErrorText(err, "저장하지 못했습니다."));
+      toast.error(apiErrorText(err, "저장하지 못했습니다.", WORKER_ACCOUNT_ERRORS));
     } finally {
       setSaving(false);
     }
@@ -54,7 +62,7 @@ export function EditWorkerProfileModal({
       setMemo("");
       toast.success("메모를 삭제했습니다.");
     } catch (err) {
-      toast.error(apiErrorText(err, "메모를 지우지 못했습니다."));
+      toast.error(apiErrorText(err, "메모를 지우지 못했습니다.", WORKER_ACCOUNT_ERRORS));
     } finally {
       setDeletingMemo(false);
     }
@@ -68,7 +76,7 @@ export function EditWorkerProfileModal({
       setTempPassword(pw);
       toast.success("임시 비밀번호가 생성됐습니다.");
     } catch (err) {
-      toast.error(apiErrorText(err, "비밀번호를 재설정하지 못했습니다."));
+      toast.error(apiErrorText(err, "비밀번호를 재설정하지 못했습니다.", WORKER_ACCOUNT_ERRORS));
     } finally {
       setResetting(false);
     }

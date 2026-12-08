@@ -36,7 +36,7 @@ export interface ScheduleDeleteReads {
   /** 지울 근무의 ref — `schedules`와 같은 순서 */
   refs: DocumentReference[];
   schedules: Schedule[];
-  /** 지울 근무의 대상자(문서가 있는 것만) — staff 판정(지운·없는 대상자는 `client-not-found`, 담당 밖은 `unassigned-client`) */
+  /** 지울 근무의 대상자(문서가 있는 것만) — staff 판정(담당 밖·없는 대상자는 `unassigned-client`, 지운 담당 대상자는 `client-not-found`) */
   clients: Map<string, Client>;
   lockRefs: DocumentReference[];
   /** 활동지원·자부담을 지우지 않으면 null — 형제를 읽지 않는다 */

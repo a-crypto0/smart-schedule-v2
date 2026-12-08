@@ -256,9 +256,10 @@ describe("DELETE /api/schedules — 결과와 읽기 단계", () => {
     ["같은 id 두 번", ["e1", "e1"], "admin", 400, "invalid-schedule-ids"],
     ["staff — 담당 아닌 대상자", ["e3"], "staff", 403, "unassigned-client"],
     ["staff — 담당 대상자와 섞여도 전체 거부", ["e1", "e3"], "staff", 403, "unassigned-client"],
-    // 지운(비활성)·문서 없는 대상자의 근무는 사회복지사에게 없는 대상자의 근무다(사용자 결정 2026-11-25 — 이 경로는 *-not-found를 400으로).
+    // 지운(비활성) 담당 대상자의 근무는 사회복지사에게 없는 대상자의 근무다(사용자 결정 2026-11-25 — 이 경로는 *-not-found를 400으로).
+    // 문서 없는 대상자는 범위 밖이다(설계 D3-05 — 범위를 먼저 본다).
     ["staff — 지운 대상자의 근무", ["e5"], "staff", 400, "client-not-found"],
-    ["staff — 문서 없는 대상자의 근무", ["e9"], "staff", 400, "client-not-found"],
+    ["staff — 문서 없는 대상자의 근무", ["e9"], "staff", 403, "unassigned-client"],
     ["staff — 담당 근무와 섞여도 전체 거부(지운 대상자)", ["e1", "e5"], "staff", 400, "client-not-found"],
   ] as const)("%s → %i %s, 아무것도 쓰지 않는다", async (_name, ids, editor, status, error) => {
     seedSchedule("e1", base);
@@ -307,7 +308,7 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
     }
 
     // 같은 요청인지 — `schedules.saveRules.test.ts`의 결과 지문과 같아야 한다.
-    expect(fingerprint(outcomes.join("\n"))).toBe("267611:985aaadf");
+    expect(fingerprint(outcomes.join("\n"))).toBe("267607:e2642e83");
     // 읽기 집합(순서·단계와 무관)은 3-4 3-c(독립 읽기를 함께 보내기) **전**(71bfed5)에 잰 값 그대로다 — 읽기를 더하거나 빼거나 범위를 바꾸지 않았다.
     expect(fingerprint(readSets.join("\n"))).toBe("366423:784fe619");
     // 단계(함께 나간 읽기 묶음)와 왕복 합은 의도해 바뀌었다 — 직렬일 때 `373565:29de4ba1`, 왕복 3,371.
@@ -337,7 +338,7 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
       expectValidationAfterLocks(`요청 ${round}`);
     }
 
-    expect(fingerprint(outcomes.join("\n"))).toBe("267611:985aaadf");
+    expect(fingerprint(outcomes.join("\n"))).toBe("267607:e2642e83");
     expect(fingerprint(readSets.join("\n"))).toBe("445775:80fe33f3");
     // 직렬일 때 `453717:da343809`, 왕복 3,771.
     expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"449241:79ae7845"`);

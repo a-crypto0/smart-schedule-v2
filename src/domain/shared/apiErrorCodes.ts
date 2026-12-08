@@ -107,6 +107,10 @@ export const API_ERROR_CODES = {
     message: "활동지원 월 한도는 재원(복지부·서울시·지역구) 합계와 같아야 합니다. 재원 칸을 다시 확인해 주세요.",
   },
   "invalid-team": { group: "client", status: 400, message: "팀 목록에 없는 팀입니다. 관리 › 대상자의 팀 목록에 먼저 추가해 주세요." },
+  "invalid-assigned-staff": {
+    group: "client", status: 400,
+    message: `담당자로 넣을 수 없는 계정이 있습니다(사용 중지됐거나 사회복지사·지원인력이 아님). ${RELOAD}`,
+  },
   // 대상자 문서의 연간 한도 값이 숫자가 아니다 — 입력값 안내로 번역되면 고칠 곳을 못 찾는다.
   "invalid-client-limit": { group: "client", status: 400, message: "대상자의 돌봄코치 연간 한도 값이 올바르지 않습니다. 관리 › 대상자에서 고쳐 주세요." },
 
@@ -166,6 +170,10 @@ export const API_ERROR_CODES = {
   "invalid-unit-price-input": { group: "payroll", status: 400, message: "단가 입력값이 올바르지 않습니다. 금액·적용 시작일을 다시 확인해 주세요." },
   "invalid-unit-price-batch": { group: "payroll", status: 400, message: `단가 목록이 올바르지 않습니다. ${RELOAD}` },
   "invalid-monthly-rate-input": { group: "payroll", status: 400, message: "월 시급 입력값이 올바르지 않습니다. 연·월·금액을 다시 확인해 주세요." },
+  "invalid-monthly-rate-target": {
+    group: "payroll", status: 400,
+    message: `시급을 정할 수 없는 사람이 들어 있습니다(없는 계정·대상자이거나 역할이 맞지 않음). ${RELOAD}`,
+  },
   "staff-attendance-not-found": { group: "payroll", status: 404, message: `근태 기록을 찾을 수 없습니다. ${RELOAD}` },
   "invalid-staff": { group: "payroll", status: 400, message: `근태를 기록할 수 없는 직원입니다. ${RELOAD}` },
   "invalid-staff-attendance-input": { group: "payroll", status: 400, message: "근태 입력값이 올바르지 않습니다. 날짜·종류를 다시 확인해 주세요." },

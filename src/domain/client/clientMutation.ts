@@ -1,11 +1,12 @@
 // src/domain/client/clientMutation.ts
-import type { Client } from "@/types";
+import type { Client, UserRole } from "@/types";
 import { isValidPeriodYear, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { normalizeWeeklyWindows } from "@/domain/availability/availability";
 import { sanitizeTeamName } from "@/domain/team/teamConfig";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { staffClientMutationError } from "@/domain/access/permissions";
+import { hasAnyRole } from "@/domain/access/roles";
 import { countsSessions, isServiceName } from "@/domain/service/serviceRegistry";
 import { LTC_CLIENT_GRADES } from "@/domain/service/voucherPricing";
 
@@ -245,15 +246,15 @@ export function assertClientMutationAllowed(input: ClientMutationInput, role: "a
 }
 
 /**
- * 이미 있는 대상자를 고쳐도 되는가 — 없으면 누구나 `client-not-found`. 사회복지사는 담당인 **활성** 대상자만:
- * 지운(비활성) 대상자는 없는 대상자와 같은 답이고 담당 여부보다 먼저 본다(`staffClientMutationError` — 사용자 결정 2026-11-25).
- * 관리자는 지운 대상자도 고친다(다시 활성으로 돌리기·정리).
+ * 이미 있는 대상자를 고쳐도 되는가 — 사회복지사는 `staffClientMutationError` 그대로: 범위(담당) 밖이면 없는 대상자도 403 `unassigned-client`
+ * (설계 D3-05 — 지웠는지·있는지 드러나지 않는다), 담당인데 지웠으면 404 `client-not-found`(사용자 결정 2026-11-25). 관리자는 없으면
+ * `client-not-found`이고 지운 대상자도 고친다(다시 활성으로 돌리기·정리).
  */
 export function assertStaffCanMutateClient(
   editor: { uid: string; role: "admin" | "staff" },
   client: Client | undefined,
 ): void {
-  if (!client) throw new Error("client-not-found");
+  if (editor.role === "admin" && !client) throw new Error("client-not-found");
   const blocked = staffClientMutationError(editor, client);
   if (blocked) throw new Error(blocked);
 }
@@ -324,4 +325,21 @@ export function assertClientLtcGrade(existing: Client | undefined, data: Partial
   const grade = data.장기요양Grade;
   if (grade === undefined || grade === existing?.장기요양Grade) return;
   if (!(LTC_CLIENT_GRADES as readonly string[]).includes(grade)) throw new Error("invalid-ltc-grade");
+}
+
+/**
+ * 담당자 배열에 **새로** 넣는 id — 서버는 이 id만 사용자 문서와 대조한다(`isEligibleClientAssignee`, 설계 D3-03). 이미 든 id는 계정이
+ * 사용 중지되거나 역할을 잃었어도 그대로 둘 수 있다 — 빼는 저장·다른 칸을 고치는 저장이 막히지 않게.
+ */
+export function addedClientAssignees(existing: Pick<Client, "assignedStaffIds"> | undefined, data: Partial<Client>): string[] {
+  const kept = new Set(existing?.assignedStaffIds ?? []);
+  return (data.assignedStaffIds ?? []).filter((id) => !kept.has(id));
+}
+
+/**
+ * 담당자로 새로 넣을 수 있는 계정 — 있고·활성(`isActive === true`)·사회복지사 또는 지원인력(겸직 포함). 담당 배열은 rules·서버의 권한
+ * 판정 필드라 없는 id·다른 역할의 id가 들어가면 안 된다. 화면의 담당자 선택(`AssignedStaffPicker`)도 같은 사람만 보인다.
+ */
+export function isEligibleClientAssignee(user: { isActive?: boolean; role?: UserRole; roles?: UserRole[] } | undefined): boolean {
+  return user?.isActive === true && hasAnyRole(user, ["staff", "worker"]);
 }

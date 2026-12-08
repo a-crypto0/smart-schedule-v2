@@ -1,6 +1,7 @@
 // src/server/routes/patterns/[id]/active.test.ts
-// 반복 패턴 켜기·끄기(A3-008) — 활성 여부와 시각만 바꾸고, 사회복지사는 담당 대상자의 패턴만. 지운 대상자 패턴의 끄기는 대장 A3-028
-// (관리자도 막힘 — 정책 미정)이라 고정하지 않는다. 인증 경계는 진짜이고 Admin SDK만 메모리 대역이다.
+// 반복 패턴 켜기·끄기(A3-008) — 활성 여부와 시각만 바꾸고, 사회복지사는 담당 대상자의 패턴만(범위 밖은 지웠든 없든 403 — 설계 D3-05, 지운
+// 담당 대상자는 404). 끄기는 지운 대상자의 패턴도 관리자가 하고(A3-028), 켜기는 활성 대상자만(누구나 400 invalid-client).
+// 인증 경계는 진짜이고 Admin SDK만 메모리 대역이다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -42,6 +43,11 @@ beforeEach(() => {
   fakeFirebase.docs.set("clients/other", { name: "박남의", isActive: true, assignedStaffIds: ["staff2", "w1"] });
   fakeFirebase.docs.set("patterns/p-mine", { ...STORED, clientId: "mine", clientName: "김담당" });
   fakeFirebase.docs.set("patterns/p-other", { ...STORED, clientId: "other", clientName: "박남의" });
+  fakeFirebase.docs.set("clients/gone", { name: "이지움", isActive: false, assignedStaffIds: ["staff1", "w1"] });
+  fakeFirebase.docs.set("clients/gone-other", { name: "최지움", isActive: false, assignedStaffIds: ["staff2", "w1"] });
+  fakeFirebase.docs.set("patterns/p-gone", { ...STORED, clientId: "gone", clientName: "이지움" });
+  fakeFirebase.docs.set("patterns/p-gone-other", { ...STORED, clientId: "gone-other", clientName: "최지움" });
+  fakeFirebase.docs.set("patterns/p-orphan", { ...STORED, clientId: "nobody", clientName: "없음" });
 });
 
 describe("PATCH /api/patterns/[id]/active", () => {
@@ -61,6 +67,25 @@ describe("PATCH /api/patterns/[id]/active", () => {
   it("관리자는 담당과 무관하게 켜고 끈다", async () => {
     expect((await patch("p-other", { isActive: false }, "Bearer admin")).status).toBe(200);
     expect(fakeFirebase.docs.get("patterns/p-other")).toMatchObject({ isActive: false });
+  });
+
+  it.each([
+    ["p-gone", 404, "client-not-found"],
+    ["p-gone-other", 403, "unassigned-client"],
+    ["p-orphan", 403, "unassigned-client"],
+  ] as const)("사회복지사는 지운·없는 대상자의 패턴(%s)을 끌 수 없다 — %s %s", async (id, status, code) => {
+    await expectRejected(await patch(id, { isActive: false }), status, code);
+  });
+
+  it("관리자는 지운·없는 대상자의 패턴을 끈다(정리, A3-028)", async () => {
+    expect((await patch("p-gone", { isActive: false }, "Bearer admin")).status).toBe(200);
+    expect((await patch("p-orphan", { isActive: false }, "Bearer admin")).status).toBe(200);
+    expect(fakeFirebase.docs.get("patterns/p-gone")).toMatchObject({ isActive: false });
+  });
+
+  it.each([["Bearer admin"], ["Bearer staff1"]])("지운 대상자의 패턴은 켤 수 없다(%s) — 400 invalid-client, 그 대상자에게 저장이다", async (authorization) => {
+    fakeFirebase.docs.set("patterns/p-gone", { ...STORED, clientId: "gone", clientName: "이지움", isActive: false });
+    await expectRejected(await patch("p-gone", { isActive: true }, authorization), 400, "invalid-client");
   });
 
   it("없는 패턴은 404 pattern-not-found", async () => {

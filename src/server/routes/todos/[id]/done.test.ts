@@ -65,9 +65,13 @@ describe("PATCH /api/todos/[id]/done", () => {
     await expectRejected(await patch(id, { isDone: true }), 403, "unassigned-client");
   });
 
-  // 사용자 결정 2026-11-25 — 사회복지사에게 지운(비활성) 대상자는 없는 대상자다. 담당이었든 아니든 문서가 없는 대상자와 같은 답이다.
-  it.each([["t-gone"], ["t-gone-other"], ["t-orphan"]])("사회복지사는 지운·없는 대상자의 할 일(%s)을 표시할 수 없다 — 404 client-not-found", async (id) => {
-    await expectRejected(await patch(id, { isDone: true }), 404, "client-not-found");
+  // 사용자 결정 2026-11-25 — 사회복지사에게 지운(비활성) 담당 대상자는 없는 대상자다. 범위 밖은 지웠든 없든 403(설계 D3-05).
+  it.each([
+    ["t-gone", 404, "client-not-found"],
+    ["t-gone-other", 403, "unassigned-client"],
+    ["t-orphan", 403, "unassigned-client"],
+  ] as const)("사회복지사는 지운·없는 대상자의 할 일(%s)을 표시할 수 없다 — %s %s", async (id, status, code) => {
+    await expectRejected(await patch(id, { isDone: true }), status, code);
   });
 
   it("관리자는 지운 대상자의 할 일도 표시한다(정리는 관리자 몫)", async () => {

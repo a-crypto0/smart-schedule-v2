@@ -134,11 +134,17 @@ const ACTORS = {
   "staff+worker": ["staff", "worker"],
   "coach+worker": ["coach", "worker"],
   "staff+coach": ["staff", "coach"],
+  // 역할 순서를 바꾼 겸직(대표 역할 `roles[0]`이 worker) — 권한은 합집합이라 순서와 무관해야 한다(설계 D3-05).
+  "worker+admin": ["worker", "admin"],
+  "worker+staff": ["worker", "staff"],
+  "worker+coach": ["worker", "coach"],
 } as const satisfies Record<string, readonly UserRole[]>;
 type Actor = keyof typeof ACTORS;
 const ALL_ACTORS = Object.keys(ACTORS) as Actor[];
-const EDITORS: Actor[] = ["admin", "staff", "admin+worker", "staff+worker", "staff+coach"];
-const ADMINS: Actor[] = ["admin", "admin+worker"];
+const EDITORS: Actor[] = ["admin", "staff", "admin+worker", "staff+worker", "staff+coach", "worker+admin", "worker+staff"];
+const ADMINS: Actor[] = ["admin", "admin+worker", "worker+admin"];
+/** 지원인력 역할이 있는 행위자(겸직·순서 무관). */
+const WORKER_ROLE: Actor[] = ["worker", "admin+worker", "staff+worker", "coach+worker", "worker+admin", "worker+staff", "worker+coach"];
 
 type Call = (authorization: string | null) => Promise<Response>;
 
@@ -196,13 +202,13 @@ const ROUTES: RouteCase[] = [
     allowed: ADMINS, deniedWith: "admin-required" },
   // 지원인력 역할이 있으면(겸직 포함) — 사회복지사·관리자는 rules가 대상자 문서를 직접 연다.
   { name: "GET /api/clients/mine", call: get(myClients, "/api/clients/mine", ""),
-    allowed: ["worker", "admin+worker", "staff+worker", "coach+worker"], deniedWith: "worker-required" },
+    allowed: WORKER_ROLE, deniedWith: "worker-required" },
   // 본인 근무 불가(D8-08) — 지원인력 역할이 있으면(겸직 포함) 본인 키만. 전 인력분은 관리자·사회복지사의 `/api/worker-availability`.
   { name: "GET /api/worker-availability/mine", call: get(myAvailability, "/api/worker-availability/mine", "month=2026-11"),
-    allowed: ["worker", "admin+worker", "staff+worker", "coach+worker"], deniedWith: "worker-required" },
+    allowed: WORKER_ROLE, deniedWith: "worker-required" },
   // 열거를 못 하는 주거코치와 어차피 전체를 읽는 관리자만 — 사회복지사에게 열면 담당 ∪ 팀 밖 이름이 샌다.
   { name: "GET /api/clients/search", call: get(clientSearch, "/api/clients/search", "q=김민"),
-    allowed: ["admin", "coach", "admin+worker", "coach+worker", "staff+coach"], deniedWith: "editor-required" },
+    allowed: ["admin", "coach", "admin+worker", "coach+worker", "staff+coach", "worker+admin", "worker+coach"], deniedWith: "editor-required" },
   { name: "GET /api/admin/read-usage", call: get(readUsage, "/api/admin/read-usage", ""),
     allowed: ADMINS, deniedWith: "admin-required", allowsMaintenance: true, checksRevoked: true },
 ];

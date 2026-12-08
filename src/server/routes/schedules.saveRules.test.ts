@@ -1,8 +1,9 @@
 // src/server/routes/schedules.saveRules.test.ts
 // 근무 저장(POST /api/schedules)이 항목마다 하는 판정의 특성 테스트 — 실제 라우트로 돌려 오류 코드·순서와 저장 결과를 고정한다.
 //
-// 판정: 대상자 활성 → 인력(존재·역할·활성·담당) → staff 담당 → 인력 축 겹침(겸직 주거코치 근무 포함) → 대상자 축 겹침
-// (2인 동시 지원·정원) → 일일 한도(방문형 근무자 축·기관형 대상자 축, 시니어만 하드) → 돌봄코치 연간 한도.
+// 판정: staff 범위(저장할 → 수정 전 대상자 담당 — 설계 D3-05) → 대상자 활성 → 인력(존재·역할·활성·담당) → staff 수정 전 대상자 지움
+// → 인력 축 겹침(겸직 주거코치 근무 포함) → 대상자 축 겹침(2인 동시 지원·정원) → 일일 한도(방문형 근무자 축·기관형 대상자 축,
+// 시니어만 하드) → 돌봄코치 연간 한도.
 // 3-2(B1 3-A)에서 이 판정을 domain 함수 하나(`domain/schedule/scheduleWriteCheck.ts`)로 옮기기 **전에** 썼다 — 옮긴 뒤에도
 // 표와 지문이 그대로다. 규칙을 의도해서 바꾸면 표에 읽을 수 있는 줄을 먼저 더하고, 실패 메시지의 새 지문으로 바꾼다.
 // DB는 메모리 가짜(`server/schedules/scheduleRouteFakeDb.ts` — 트랜잭션 함수가 끝까지 돌았을 때만 커밋)이고, 계산·판정·재배분·캐시 계획은 전부 실제 코드다.
@@ -89,14 +90,20 @@ const CASES: Case[] = [
   { name: "staff — 담당 아닌 대상자", editor: "staff", items: [{ ...base, clientId: "c3" }], status: 403, error: "unassigned-client" },
   { name: "staff — 담당 대상자로 옮겨도 원래 대상자가 담당 밖", editor: "staff",
     existing: [["e3", { ...base, clientId: "c3" }]], items: [{ ...base, id: "e3" }], status: 403, error: "unassigned-client" },
-  { name: "staff — 인력 검사가 담당 검사보다 먼저", editor: "staff", items: [{ ...base, clientId: "c3", workerId: "w4" }], status: 400, error: "invalid-assignment" },
+  // 범위를 대상자 상태·인력 배정보다 먼저 본다(설계 D3-05) — 범위 밖 id로 그 대상자가 활성인지·인력이 담당인지 알 수 없다.
+  { name: "staff — 담당 검사가 인력 검사보다 먼저", editor: "staff", items: [{ ...base, clientId: "c3", workerId: "w4" }], status: 403, error: "unassigned-client" },
+  { name: "staff — 문서 없는 대상자에게 저장도 범위 밖", editor: "staff", items: [{ ...base, clientId: "c9" }], status: 403, error: "unassigned-client" },
+  { name: "staff — 원래 대상자가 담당 밖이면 인력 검사보다 먼저", editor: "staff",
+    existing: [["e3", { ...base, clientId: "c3" }]], items: [{ ...base, id: "e3", workerId: "w4" }], status: 403, error: "unassigned-client" },
   { name: "staff — 담당 대상자는 저장", editor: "staff", items: [base], status: 200 },
   // 지운(비활성) 대상자는 사회복지사에게 없는 대상자다(사용자 결정 2026-11-25) — 그 근무를 담당 대상자로 옮겨도 없는 대상자와 같은 답.
   // 이 경로는 `*-not-found`를 400으로 낸다(scheduleMutationErrorStatus). 관리자는 옮긴다. 그 대상자 그대로 고치면 누구나 inactive-client.
   { name: "staff — 지운 대상자의 근무를 담당 대상자로 옮기기", editor: "staff",
     existing: [["e5", { ...base, clientId: "c5" }]], items: [{ ...base, id: "e5" }], status: 400, error: "client-not-found" },
-  { name: "staff — 문서 없는 대상자의 근무도 같은 답", editor: "staff",
-    existing: [["e9", { ...base, clientId: "c9" }]], items: [{ ...base, id: "e9" }], status: 400, error: "client-not-found" },
+  { name: "staff — 문서 없는 대상자의 근무는 범위 밖", editor: "staff",
+    existing: [["e9", { ...base, clientId: "c9" }]], items: [{ ...base, id: "e9" }], status: 403, error: "unassigned-client" },
+  { name: "staff — 지운 대상자의 근무를 배정할 수 없는 인력으로 옮기면 인력 검사가 먼저", editor: "staff",
+    existing: [["e5", { ...base, clientId: "c5" }]], items: [{ ...base, id: "e5", workerId: "w4" }], status: 400, error: "invalid-assignment" },
   { name: "staff — 지운 대상자의 근무를 그 대상자 그대로 고치면 inactive-client", editor: "staff",
     existing: [["e5", { ...base, clientId: "c5" }]], items: [{ ...base, id: "e5", clientId: "c5", endTime: "12:00" }], status: 409, error: "inactive-client" },
   { name: "관리자는 지운 대상자의 근무를 담당 대상자로 옮긴다", existing: [["e5", { ...base, clientId: "c5" }]], items: [{ ...base, id: "e5" }],
@@ -234,17 +241,17 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 결과 지�
       {
         "annual-limit-exceeded": 29,
         "daily-limit-exceeded": 12,
-        "inactive-client": 47,
-        "invalid-assignment": 93,
+        "inactive-client": 42,
+        "invalid-assignment": 79,
         "invalid-client-limit": 10,
         "ok": 71,
         "ok+warning": 5,
         "pair-support-capacity-exceeded": 14,
         "schedule-overlap": 96,
-        "unassigned-client": 23,
+        "unassigned-client": 42,
       }
     `);
-    expect(fingerprint(digests.join("\n"))).toBe("267611:985aaadf");
+    expect(fingerprint(digests.join("\n"))).toBe("267607:e2642e83");
   });
 });
 

@@ -1,7 +1,9 @@
 // src/server/routes/patterns.test.ts
 // 반복 패턴 저장·삭제(A3-008) — 사회복지사는 담당 대상자의 패턴만, 인력은 **그 대상자에 배정된 활성 지원인력**만(겸직은 합집합).
 // 대상자·인력 이름은 입력이 아니라 문서에서 싣는다. 요청은 한 트랜잭션이라 한 항목이라도 막히면 아무것도 쓰지 않는다.
-// 지운 대상자 패턴의 수정·삭제·끄기는 대장 A3-028(관리자도 막힘 — 정책 미정)이라 여기서 고정하지 않는다. 역할 행렬은 `editRoutes.access.test.ts`.
+// 대상자 판정은 근무 저장과 같은 순서다(설계 D3-05): 사회복지사의 범위(저장할 → 수정 전 대상자, 밖이면 지웠든 없든 403) → 저장할 대상자 활성
+// (`=== true`, 아니면 누구나 400 invalid-client) → 수정 전 대상자를 지웠는지(사회복지사 404 client-not-found). 지운 대상자의 패턴은 관리자가
+// 옮기고 지운다(A3-028). 역할 행렬은 `editRoutes.access.test.ts`.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -42,7 +44,7 @@ beforeEach(() => {
   invalidateMaintenanceFlagCache();
   resetFakeFirebase();
   seedFakeUser("admin", ["admin"]);
-  seedFakeUser("staff1", ["staff"]);
+  seedFakeUser("staff1", ["staff"], { team: "1팀" });
   // w1: 지원인력 · dual: 주거코치+지원인력 · coachOnly: 주거코치만 · off: 사용 중지 지원인력 · stranger: 이 대상자 배정 아님.
   seedFakeUser("w1", ["worker"], { name: "김인력" });
   seedFakeUser("dual", ["coach", "worker"]);
@@ -53,8 +55,15 @@ beforeEach(() => {
   fakeFirebase.docs.set("clients/mine", { name: "김담당", isActive: true, assignedStaffIds: assigned });
   fakeFirebase.docs.set("clients/other", { name: "박남의", isActive: true, assignedStaffIds: ["staff2", "w1"] });
   fakeFirebase.docs.set("clients/gone", { name: "이지움", isActive: false, assignedStaffIds: assigned });
+  // gone-other: 지운 담당 밖 · same-team: staff1과 같은 1팀이지만 담당 밖 · legacy: 활성 표시가 없는 옛 문서(staff1 담당).
+  fakeFirebase.docs.set("clients/gone-other", { name: "최지움", isActive: false, assignedStaffIds: ["staff2", "w1"] });
+  fakeFirebase.docs.set("clients/same-team", { name: "정같팀", team: "1팀", isActive: true, assignedStaffIds: ["staff2", "w1"] });
+  fakeFirebase.docs.set("clients/legacy", { name: "오옛날", assignedStaffIds: assigned });
   fakeFirebase.docs.set("patterns/p-mine", { ...pattern(), clientName: "김담당", workerName: "김인력", createdAt: "2026-11-01T00:00:00.000Z" });
   fakeFirebase.docs.set("patterns/p-other", { ...pattern({ clientId: "other" }), clientName: "박남의", workerName: "김인력" });
+  for (const [id, clientId] of [["p-gone", "gone"], ["p-gone-other", "gone-other"], ["p-orphan", "nobody"], ["p-same-team", "same-team"]]) {
+    fakeFirebase.docs.set(`patterns/${id}`, { ...pattern({ clientId }), clientName: "옛 이름", workerName: "김인력" });
+  }
 });
 
 describe("POST /api/patterns", () => {
@@ -119,8 +128,39 @@ describe("POST /api/patterns", () => {
     expect(fakeWritesTo("auditLogs/").map((write) => write.data?.action)).toEqual(["pattern.update"]);
   });
 
-  it("지운 대상자에게 새 패턴을 만들 수 없다 — 400 invalid-client", async () => {
-    await expectRejected(await send("POST", { items: [pattern({ clientId: "gone" })] }, ADMIN), 400, "invalid-client");
+  it("같은 팀이지만 담당이 아닌 대상자의 패턴은 만들지도·옮기지도 못한다 — 읽기는 담당 ∪ 팀, 쓰기는 담당만(설계 D3-05)", async () => {
+    await expectRejected(await send("POST", { items: [pattern({ clientId: "same-team" })] }), 403, "unassigned-client");
+    await expectRejected(await send("POST", { items: [pattern({ id: "p-same-team" })] }), 403, "unassigned-client");
+  });
+
+  it.each([ADMIN, STAFF])("지운 대상자·활성 표시가 없는 옛 문서에 새 패턴을 만들 수 없다(%s) — 400 invalid-client(근무와 같은 술어 `=== true`)", async (authorization) => {
+    await expectRejected(await send("POST", { items: [pattern({ clientId: "gone" })] }, authorization), 400, "invalid-client");
+    await expectRejected(await send("POST", { items: [pattern({ clientId: "legacy" })] }, authorization), 400, "invalid-client");
+  });
+
+  it("사회복지사가 담당 대상자를 고르면 인력 배정보다 범위가 먼저다 — 범위 밖이면 인력이 틀려도 403", async () => {
+    await expectRejected(await send("POST", { items: [pattern({ clientId: "other", workerId: "stranger" })] }), 403, "unassigned-client");
+    await expectRejected(await send("POST", { items: [pattern({ clientId: "gone-other" })] }), 403, "unassigned-client");
+    await expectRejected(await send("POST", { items: [pattern({ clientId: "nobody" })] }), 403, "unassigned-client");
+  });
+
+  // 사용자 결정 2026-11-25 — 사회복지사에게 지운 담당 대상자는 없는 대상자다. 범위 밖은 지웠든 없든 403(설계 D3-05).
+  it.each([
+    ["p-gone", 404, "client-not-found"],
+    ["p-gone-other", 403, "unassigned-client"],
+    ["p-orphan", 403, "unassigned-client"],
+  ] as const)("사회복지사는 지운·없는 대상자의 패턴(%s)을 담당 대상자로 옮길 수 없다 — %s %s", async (id, status, code) => {
+    await expectRejected(await send("POST", { items: [pattern({ id })] }), status, code);
+  });
+
+  it.each([ADMIN, STAFF])("지운 대상자의 패턴을 그 대상자 그대로 고치면 400 invalid-client(%s) — 지운 대상자에게 저장이다", async (authorization) => {
+    await expectRejected(await send("POST", { items: [pattern({ id: "p-gone", clientId: "gone" })] }, authorization), 400, "invalid-client");
+  });
+
+  it("관리자는 지운·없는 대상자의 패턴을 활성 대상자로 옮긴다(정리는 관리자 몫, A3-028)", async () => {
+    expect((await send("POST", { items: [pattern({ id: "p-gone" }), pattern({ id: "p-orphan" })] }, ADMIN)).status).toBe(200);
+    expect(fakeFirebase.docs.get("patterns/p-gone")).toMatchObject({ clientId: "mine", clientName: "김담당" });
+    expect(fakeFirebase.docs.get("patterns/p-orphan")).toMatchObject({ clientId: "mine", clientName: "김담당" });
   });
 
   it("없는 패턴을 고치면 404 pattern-not-found", async () => {
@@ -164,6 +204,21 @@ describe("DELETE /api/patterns", () => {
   it("관리자는 담당과 무관하게 지운다", async () => {
     expect((await send("DELETE", { ids: ["p-other"] }, ADMIN)).status).toBe(200);
     expect(fakeFirebase.docs.has("patterns/p-other")).toBe(false);
+  });
+
+  it.each([
+    ["p-gone", 404, "client-not-found"],
+    ["p-gone-other", 403, "unassigned-client"],
+    ["p-orphan", 403, "unassigned-client"],
+    ["p-same-team", 403, "unassigned-client"],
+  ] as const)("사회복지사는 지운·없는·같은 팀 담당 밖 대상자의 패턴(%s)을 지울 수 없다 — %s %s, 함께 보낸 담당 패턴도 남는다", async (id, status, code) => {
+    await expectRejected(await send("DELETE", { ids: ["p-mine", id] }), status, code);
+  });
+
+  it("관리자는 지운·없는 대상자의 패턴도 지운다(대상자를 지워도 패턴은 남는다 — 정리, A3-028)", async () => {
+    expect((await send("DELETE", { ids: ["p-gone", "p-gone-other", "p-orphan"] }, ADMIN)).status).toBe(200);
+    expect(["p-gone", "p-gone-other", "p-orphan"].map((id) => fakeFirebase.docs.has(`patterns/${id}`))).toEqual([false, false, false]);
+    expect(fakeWritesTo("auditLogs/").map((write) => write.data?.action)).toEqual(["pattern.delete", "pattern.delete", "pattern.delete"]);
   });
 
   it("없는 패턴이 섞이면 404 pattern-not-found이고 아무것도 지우지 않는다", async () => {

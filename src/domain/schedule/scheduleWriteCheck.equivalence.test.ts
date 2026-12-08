@@ -2,7 +2,8 @@
 // 옮기기 전 라우트 루프(사본)와 `checkScheduleWriteBatch`를 같은 무작위 요청으로 돌려 결과가 같은지 본다(3-2 · B1 3-A).
 //
 // 아래 `legacyPostLoop`은 `server/routes/schedules.ts` POST의 항목 루프(3904288 시점)를 Firestore만 걷어 내고 그대로 옮긴 것이다 —
-// 판정 순서·풀 갱신·연간 풀(고치는 근무는 처음부터 뺌)·`resolveCareCoachAnnualLimit`의 옛 던지기까지. 고치지 않는다.
+// 판정 순서·풀 갱신·연간 풀(고치는 근무는 처음부터 뺌)·`resolveCareCoachAnnualLimit`의 옛 던지기까지. 고치지 않는다 — 뒤에 바꾼 순서(설계 D3-05)는
+// `withStaffScopeFirst`가 덧씌운다.
 // 실제 라우트로 같은 판정을 고정한 표·지문은 `server/routes/schedules.saveRules.test.ts`에 있다.
 import { describe, expect, it } from "vitest";
 import { hasRole } from "@/domain/access/roles";
@@ -306,13 +307,28 @@ function randomWorld(random: () => number): World {
   };
 }
 
+/**
+ * 설계 D3-05 — 사회복지사의 범위(담당) 검사를 대상자 활성·인력 배정보다 **먼저** 한다. 위 사본은 고치지 않고 그 순서만 덧씌운다:
+ * 사본이 멈춘 항목(앞 항목까지만 넣어 다시 돌려 찾는다 — 항목은 순서대로 판정된다)이 범위 밖(저장할 대상자나 수정 전 대상자가 담당 아님)이면
+ * 사본의 `inactive-client`·`invalid-assignment`는 `unassigned-client`가 된다. 범위 안이면 사본 그대로다.
+ * (이 세계의 저장된 근무는 활성 대상자에만 있어 수정 전 대상자의 '지운 대상자' 판정은 갈리지 않는다.)
+ */
+function withStaffScopeFirst(world: World, legacy: ReturnType<typeof legacyPostLoop>): ReturnType<typeof legacyPostLoop> {
+  if (world.editor.role !== "staff" || !("code" in legacy) || !["inactive-client", "invalid-assignment"].includes(legacy.code)) return legacy;
+  const stoppedAt = world.items.findIndex((_, index) => "code" in legacyPostLoop({ ...world, items: world.items.slice(0, index + 1) }));
+  const item = world.items[stoppedAt];
+  const inScope = (clientId: string) => world.clients.get(clientId)?.assignedStaffIds?.includes(world.editor.uid) ?? false;
+  const existing = item.id ? world.existingById.get(item.id) : undefined;
+  return inScope(item.clientId) && (!existing || inScope(existing.clientId)) ? legacy : { code: "unassigned-client" };
+}
+
 describe("checkScheduleWriteBatch ≡ 옮기기 전 라우트 루프", () => {
   it("시드 고정 무작위 요청 4,000개 — 오류 코드, 통과하면 풀 전체(순서·값)", () => {
     const random = seeded(3_2_2026);
     const codes = new Map<string, number>();
     for (let round = 0; round < 4_000; round += 1) {
       const world = randomWorld(random);
-      const legacy = legacyPostLoop(world);
+      const legacy = withStaffScopeFirst(world, legacyPostLoop(world));
       expect(newPostLoop(world), `round ${round}`).toEqual(legacy);
       const code = "code" in legacy ? legacy.code : legacy.planned.some((schedule) => schedule.hasWarning) ? "ok+warning" : "ok";
       codes.set(code, (codes.get(code) ?? 0) + 1);

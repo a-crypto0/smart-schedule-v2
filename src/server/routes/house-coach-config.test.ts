@@ -1,7 +1,8 @@
 // src/server/routes/house-coach-config.test.ts
 // 주거코치 근무 코드 프리셋·코치별 급여 파라미터(settings/houseCoachConfig) 저장(A3-008) — 관리자 전용(역할 행렬은
 // `editRoutes.access.test.ts`). 문서를 통째로 바꾸므로 받은 것을 검증·정제해 그대로 싣는다: 코드는 앞뒤 공백 없이 겹치지 않게,
-// 휴게 0분은 0 그대로(빠지면 급여가 레거시 60분을 공제한다 — A6-001), 야간 휴게는 전체 휴게 이하.
+// 휴게 0분은 0 그대로(빠지면 급여가 레거시 60분을 공제한다 — A6-001), 야간 휴게는 전체 휴게 이하. 급여 파라미터에 새로 넣는 코치는
+// 있고·활성·주거코치 역할이어야 하고(400 invalid-coach — 설계 D3-03), 이미 든 키는 코치가 사용 중지돼도 그대로 둔다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -33,6 +34,12 @@ beforeEach(() => {
   invalidateMaintenanceFlagCache();
   resetFakeFirebase();
   seedFakeUser("admin", ["admin"]);
+  seedFakeUser("c1", ["coach"]);
+  seedFakeUser("c2", ["coach", "worker"]);
+  seedFakeUser("off", ["coach"], { isActive: false });
+  seedFakeUser("w1", ["worker"]);
+  // old: 이미 파라미터가 있는 코치 — 지금은 사용 중지됐다.
+  seedFakeUser("old", ["coach"], { isActive: false });
   fakeFirebase.docs.set("settings/houseCoachConfig", { presets: [preset({ code: "OLD" })], coachParams: { old: params() }, updatedAt: "2026-01-01" });
 });
 
@@ -77,6 +84,27 @@ describe("PUT /api/house-coach-config", () => {
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-house-coach-config" } });
     expect(fakeFirebase.docs.get("settings/houseCoachConfig")).toBe(before);
     expect(fakeFirebase.writes).toEqual([]);
+  });
+
+  it.each([
+    ["사용 중지된 코치", "off"],
+    ["주거코치 역할이 없는 계정", "w1"],
+    ["없는 계정", "ghost"],
+  ])("급여 파라미터에 %s를 새로 넣으면 400 invalid-coach — 기존 설정을 덮지 않는다(설계 D3-03)", async (_label, coachId) => {
+    const before = fakeFirebase.docs.get("settings/houseCoachConfig");
+    const response = await put({ presets: [], coachParams: { old: params(), c1: params(), [coachId]: params() } });
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-coach" } });
+    expect(fakeFirebase.docs.get("settings/houseCoachConfig")).toBe(before);
+    expect(fakeFirebase.writes).toEqual([]);
+  });
+
+  it("이미 든 코치의 파라미터는 코치가 사용 중지돼도 고치고 남길 수 있다 — 새로 넣은 코치만 사용자 문서를 읽는다", async () => {
+    fakeFirebase.log.length = 0;
+    expect((await put({ presets: [], coachParams: { old: params({ dailyContractHours: 6 }), c2: params() } })).status).toBe(200);
+    expect(fakeFirebase.docs.get("settings/houseCoachConfig")?.coachParams).toEqual({
+      old: { dailyContractHours: 6, weeklyRestEligible: true }, c2: { dailyContractHours: 8, weeklyRestEligible: true },
+    });
+    expect(fakeFirebase.log.filter((entry) => entry.startsWith("tx."))).toEqual(["tx.get settings/houseCoachConfig", "tx.getAll users/c2"]);
   });
 
   // 근무표 가져오기는 코드를 대소문자 없이 찾고, 주휴·연차·교육·'공' 접두사를 근무 코드보다 먼저 읽는다 — 그런 코드는 칸에서 찾을 수 없다(설계 D5-04).

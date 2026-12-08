@@ -2,12 +2,13 @@
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
-import { FieldValue, type DocumentData } from "@/server/firebase/firestore";
+import { FieldValue, type DocumentData, type Firestore, type Transaction } from "@/server/firebase/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { queueClientDirectoryUpdate } from "@/server/directory/clientDirectory";
 import { queueReportSourceBumps } from "@/server/cache/reportCache";
 import { buildClientAuditLog } from "@/domain/audit/auditLog";
 import {
+  addedClientAssignees,
   applyClientMutationForAudit,
   assertClientActivityTotal,
   assertClientCarryoverYear,
@@ -15,6 +16,7 @@ import {
   assertClientBatchSize,
   assertClientMutationAllowed,
   assertStaffCanMutateClient,
+  isEligibleClientAssignee,
   normalizeClientMutationInput,
   type ClientMutationInput,
 } from "@/domain/client/clientMutation";
@@ -59,6 +61,23 @@ function withDeleteSentinels(data: Partial<Client>, deleteFields: string[]): Rec
   return payload;
 }
 
+/**
+ * 담당자 배열에 새로 넣는 계정이 있고·활성·사회복지사 또는 지원인력인지 — 새로 넣은 id만 사용자 문서로 읽는다(+새 담당자 수만큼 읽기,
+ * 대상자 저장은 드물다). 이미 든 id는 대조하지 않는다(`addedClientAssignees` — 설계 D3-03). 사회복지사는 담당 칸을 보낼 수 없어
+ * 입구에서 막히므로 여기 오는 것은 관리자뿐이다.
+ */
+async function assertEligibleNewAssignees(
+  transaction: Transaction,
+  db: Firestore,
+  items: ClientMutationInput[],
+  existingById: Map<string, Client>,
+): Promise<void> {
+  const added = new Set(items.flatMap((item) => addedClientAssignees(item.id ? existingById.get(item.id) : undefined, item.data)));
+  if (added.size === 0) return;
+  const users = await transaction.getAll(...[...added].map((uid) => db.collection("users").doc(uid)));
+  if (users.some((snap) => !isEligibleClientAssignee(snap.data()))) throw new Error("invalid-assigned-staff");
+}
+
 export async function POST(request: NextRequest) {
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
@@ -84,8 +103,10 @@ export async function POST(request: NextRequest) {
       const readRefs = checksTeam ? [...updateRefs, db.collection("settings").doc("teamConfig")] : updateRefs;
       const snaps = readRefs.length ? await transaction.getAll(...readRefs) : [];
       const updateSnaps = snaps.slice(0, updateRefs.length);
-      if (updateSnaps.some((snap) => !snap.exists)) throw new Error("client-not-found");
-      const existingById = new Map(updateSnaps.map((snap) => [snap.id, mapClientDoc(snap)]));
+      // 사회복지사에게 없는 대상자는 범위 밖이다 — 항목마다 `assertStaffCanMutateClient`가 403 `unassigned-client`로 막는다(설계 D3-05).
+      if (editor.role === "admin" && updateSnaps.some((snap) => !snap.exists)) throw new Error("client-not-found");
+      const existingById = new Map(updateSnaps.filter((snap) => snap.exists).map((snap) => [snap.id, mapClientDoc(snap)]));
+      await assertEligibleNewAssignees(transaction, db, items, existingById);
       const allowedTeams = checksTeam ? configuredTeams(snaps[updateRefs.length]?.data()?.teams) : [];
       const assertListedTeam = (item: ClientMutationInput, existing: Client | undefined) => {
         const team = item.data.team;

@@ -1,6 +1,6 @@
 // src/server/routes/admin/users/[uid].test.ts
-// 계정 수정 경로의 소속·메모 — 사회복지사는 순수 지원인력만 고친다. worker를 겸한 admin·staff·coach
-// 계정은 비밀번호 재설정(A3-001)과 같은 기준으로 관리자만 다룬다(A3-055). 이름·역할·팀은 관리자 전용이고
+// 계정 수정 경로의 소속·메모 — 사회복지사는 **활성 담당 대상자를 함께 맡은** 순수 지원인력만 고친다(비밀번호 재설정과 같은 두 판정 —
+// 계정 모양 A3-001·A3-055, 담당 공유 `staffLinkedToWorker` 설계 D3-05). worker를 겸한 admin·staff·coach 계정은 관리자만 다룬다. 이름·역할·팀은 관리자 전용이고
 // (사회복지사는 대상 문서를 읽기 전에 막힌다) 본인의 관리자 역할은 뺄 수 없다(A3-008). 마지막 활성 관리자의 관리자 역할도 뺄 수 없다
 // (409 cannot-remove-last-admin — 남은 관리자를 쓰기와 같은 트랜잭션에서 센다, B5-015). 경로의 uid 형식이 틀리면 400 invalid-uid.
 // 역할 행렬은 `accountRoutes.access.test.ts`. 인증 경계는 진짜이고 Admin SDK만 메모리 대역이다.
@@ -51,6 +51,8 @@ beforeEach(() => {
   seedFakeUser("admin1", ["admin"]);
   seedFakeUser("staff1", ["staff"]);
   fakeFirebase.docs.set("directories/workers", { complete: true, entries: {} });
+  // staff1과 target1이 함께 맡은 활성 대상자 — 지우면(비활성) 담당 공유가 끊긴다.
+  fakeFirebase.docs.set("clients/shared", { name: "함께", isActive: true, assignedStaffIds: ["staff1", "target1"] });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -72,6 +74,26 @@ describe("PATCH /api/admin/users/[uid] — 소속·메모", () => {
     expect(fakeWritesTo("auditLogs/")[0].data).toMatchObject({ action: "admin.account.update", resourceId: "target1" });
     // 계정 관리(/api/admin/*)는 민감 경로 — 재설정·비활성으로 폐기된 토큰을 Auth 백엔드에 확인한다(B5-005).
     expect(fakeFirebase.checkRevoked).toEqual([true]);
+    // 담당 공유는 대상 문서와 같은 트랜잭션에서 그 사회복지사의 활성 담당 대상자로 본다.
+    expect(routeLog("staff1")).toContain('tx.query clients assignedStaffIds array-contains "staff1" isActive == true');
+  });
+
+  it.each([
+    ["담당을 함께 맡지 않은 지원인력", () => fakeFirebase.docs.set("clients/shared", { name: "함께", isActive: true, assignedStaffIds: ["staff1"] })],
+    ["지운(비활성) 대상자로만 이어진 지원인력", () => fakeFirebase.docs.set("clients/shared", { name: "함께", isActive: false, assignedStaffIds: ["staff1", "target1"] })],
+    ["사용 중지·승인 대기라 담당이 없는 지원인력", () => fakeFirebase.docs.delete("clients/shared")],
+  ])("사회복지사는 %s의 소속·메모를 고칠 수 없다 — 403 unassigned-client(설계 D3-05)", async (_label, arrange) => {
+    seedTarget(["worker"]);
+    arrange();
+    await expectRejected(await patch({ organizations: ["가기관"], memo: "바꾼 메모" }), 403, "unassigned-client");
+  });
+
+  it("관리자는 담당과 무관하게 고친다 — 담당 조회도 하지 않는다", async () => {
+    seedTarget(["worker"]);
+    fakeFirebase.docs.delete("clients/shared");
+    fakeFirebase.log.length = 0;
+    expect((await patch({ memo: "관리자 메모" }, "target1", ADMIN)).status).toBe(200);
+    expect(routeLog("admin1").filter((entry) => entry.includes("clients"))).toEqual([]);
   });
 
   it("관리자는 겸직 계정의 소속·메모도 고친다", async () => {
