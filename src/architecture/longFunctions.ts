@@ -84,7 +84,6 @@ export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
   "features/settings/components/StaffAttendancePanel.tsx › StaffAttendancePanel": 309,
   "features/settings/components/useMonthlyRateSheet.ts › useMonthlyRateSheet": 105,
   "features/settings/components/WeeklyWindowsEditor.tsx › WeeklyWindowsEditor": 113,
-  "features/settings/components/WorkerAvailabilityPanel.tsx › WorkerAvailabilityPanel": 345,
   "lib/auth-context.tsx › AuthProvider": 157,
   "server/routes/admin/data-reset.ts › POST": 128,
   "server/routes/house-coach-shifts.ts › POST": 227,

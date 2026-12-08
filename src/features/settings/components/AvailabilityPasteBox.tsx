@@ -17,11 +17,11 @@ import { Button } from "@/components/ui/Button";
 import { parseAvailabilityText } from "@/services/ai-parse.service";
 import {
   MAX_PARSE_INPUT_LENGTH,
-  MAX_PARSED_REASON_LENGTH,
   resolveEntries,
   withReviewedReason,
   type ResolvedEntry,
 } from "@/domain/availability/parseSchema";
+import { MAX_UNAVAILABLE_REASON_LENGTH } from "@/domain/availability/availability";
 import { describeDateSpec } from "@/domain/availability/relativeDate";
 import { AI_SEND_PRIVACY_NOTICE } from "@/domain/shared/aiCandidates";
 import type { UnavailableBlock, Worker } from "@/types";
@@ -226,7 +226,7 @@ function ReviewRowCard({ row, workers, onChange }: {
         <input
           className="form-input h-8 py-0 text-xs flex-1"
           value={row.reasonDraft}
-          maxLength={MAX_PARSED_REASON_LENGTH}
+          maxLength={MAX_UNAVAILABLE_REASON_LENGTH}
           placeholder="비워 두면 사유 없이 저장"
           onChange={(event) => onChange({ reasonDraft: event.target.value })}
           aria-label="저장할 사유"

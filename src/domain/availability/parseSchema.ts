@@ -13,7 +13,11 @@
 //
 // 네트워크를 모른다. fixture로 전부 테스트할 수 있다.
 
-import { isValidTimeString, MAX_UNAVAILABLE_BLOCKS_PER_MONTH } from "@/domain/availability/availability";
+import {
+  isValidTimeString,
+  MAX_UNAVAILABLE_BLOCKS_PER_MONTH,
+  MAX_UNAVAILABLE_REASON_LENGTH,
+} from "@/domain/availability/availability";
 import { toMinutes, MINUTES_PER_DAY } from "@/domain/schedule/timeMath";
 import { isValidDateSpec, resolveDateSpecs, type DateSpec } from "@/domain/availability/relativeDate";
 import type { UnavailableBlock } from "@/types";
@@ -22,11 +26,6 @@ import type { UnavailableBlock } from "@/types";
 export const MAX_PARSE_INPUT_LENGTH = 4000;
 /** 한 번에 돌려받을 항목 수 상한. */
 const MAX_PARSED_ENTRIES = 40;
-/**
- * 사유 글자 수 상한 — "병원"·"개인사정"·"교육" 같은 짧은 라벨만 받는다(B5-010).
- * 모델이 이보다 긴 사유를 주면 받지 않는다(자르지도 않는다 — 앞부분에 병명이 남을 수 있다). 검토 화면의 사유 칸도 이 길이까지다.
- */
-export const MAX_PARSED_REASON_LENGTH = 20;
 
 /**
  * 시간대의 의미.
@@ -133,11 +132,14 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** 모델이 준 사유 — 짧은 라벨일 때만 받는다. 비었거나 길면 `{}`(사유 없음). */
+/**
+ * 모델이 준 사유 — 짧은 라벨(`MAX_UNAVAILABLE_REASON_LENGTH` 이하)일 때만 받는다. 비었거나 길면 `{}`(사유 없음) — 자르지 않는다:
+ * 앞부분에 병명이 남을 수 있다(B5-010).
+ */
 function shortReason(reason: unknown): { reason?: string } {
   if (typeof reason !== "string") return {};
   const trimmed = reason.trim();
-  return trimmed !== "" && trimmed.length <= MAX_PARSED_REASON_LENGTH ? { reason: trimmed } : {};
+  return trimmed !== "" && trimmed.length <= MAX_UNAVAILABLE_REASON_LENGTH ? { reason: trimmed } : {};
 }
 
 /**

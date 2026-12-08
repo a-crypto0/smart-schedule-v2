@@ -2,8 +2,8 @@
 // 모델 출력은 못 믿는다는 전제로 쓴 검증기의 계약. 네트워크 없이 fixture로만 돈다.
 import { describe, expect, it } from "vitest";
 import type { DateSpec } from "@/domain/availability/relativeDate";
+import { MAX_UNAVAILABLE_REASON_LENGTH } from "@/domain/availability/availability";
 import {
-  MAX_PARSED_REASON_LENGTH,
   resolveEntry,
   validateParseResult,
   withReviewedReason,
@@ -139,7 +139,7 @@ describe("사유 — 짧은 라벨만, 저장은 사람이 본 값만 (B5-010)",
 
   it("긴 사유는 받지 않는다 — 자르지도 않는다(앞부분에 병명이 남을 수 있다)", () => {
     const long = "허리 디스크 수술 뒤 재활 치료로 병원에 다녀야 해서";
-    expect(long.length).toBeGreaterThan(MAX_PARSED_REASON_LENGTH);
+    expect(long.length).toBeGreaterThan(MAX_UNAVAILABLE_REASON_LENGTH);
     const result = validateParseResult({ entries: [entry({ reason: long })] }, KNOWN);
     expect(result.entries).toHaveLength(1);
     expect(result.entries[0]).not.toHaveProperty("reason");
@@ -149,7 +149,7 @@ describe("사유 — 짧은 라벨만, 저장은 사람이 본 값만 (B5-010)",
   });
 
   it("상한 길이까지는 받는다", () => {
-    const edge = "가".repeat(MAX_PARSED_REASON_LENGTH);
+    const edge = "가".repeat(MAX_UNAVAILABLE_REASON_LENGTH);
     expect(validateParseResult({ entries: [entry({ reason: edge })] }, KNOWN).entries[0].reason).toBe(edge);
   });
 

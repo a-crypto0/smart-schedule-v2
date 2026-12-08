@@ -15,6 +15,12 @@ import type { Client, MonthAvailability, TimeWindow, UnavailableBlock, WeeklyWin
 export const MAX_WINDOWS_PER_DAY = 6;
 /** 한 인력의 한 달 근무 불가 건수 상한. */
 export const MAX_UNAVAILABLE_BLOCKS_PER_MONTH = 62;
+/**
+ * 근무 불가 사유 글자 수 상한(앞뒤 공백을 뗀 길이) — "병원"·"개인사정"·"교육" 같은 짧은 라벨만 받는다. 사회복지사 전원이 읽는
+ * 문서라(B5-022) 병명 같은 상세는 넣지 않는다. 손으로 적는 칸·AI 해석·서버 저장이 이 하나를 쓴다(설계 D4-07).
+ * 이보다 긴 옛 값은 읽기만 된다 — 그 달을 다시 저장하려면 화면이 먼저 줄이게 한다(`findLongReasonBlocks`).
+ */
+export const MAX_UNAVAILABLE_REASON_LENGTH = 20;
 
 type WorkerUnavailableReason = "unavailable-day" | "unavailable-window" | "outside-weekly";
 
@@ -209,12 +215,16 @@ export function normalizeWeeklyWindows(value: unknown, errorCode: string): Weekl
   return result;
 }
 
-/** 검증하며 정규화한 근무 불가 목록을 돌려준다. 형식이 어긋나면 throw. */
+/** 사유가 상한(`MAX_UNAVAILABLE_REASON_LENGTH`)을 넘는 블록 — 저장하면 서버가 거부하므로 화면이 먼저 알린다. */
+export function findLongReasonBlocks(blocks: readonly UnavailableBlock[]): UnavailableBlock[] {
+  return blocks.filter((block) => (block.reason?.trim().length ?? 0) > MAX_UNAVAILABLE_REASON_LENGTH);
+}
+
+/** 검증하며 정규화한 근무 불가 목록을 돌려준다. 형식이 어긋나거나 사유가 상한을 넘으면 throw. */
 export function normalizeUnavailableBlocks(
   value: unknown,
   monthKey: string,
   errorCode: string,
-  maxNoteLength: number,
 ): UnavailableBlock[] {
   if (!Array.isArray(value) || value.length > MAX_UNAVAILABLE_BLOCKS_PER_MONTH) {
     throw new Error(errorCode);
@@ -232,7 +242,7 @@ export function normalizeUnavailableBlocks(
       if (!isValidTimeString(startTime) || !isValidTimeString(endTime)) throw new Error(errorCode);
       if (toMinutes(startTime as string) >= toMinutes(endTime as string)) throw new Error(errorCode);
     }
-    if (reason !== undefined && (typeof reason !== "string" || reason.length > maxNoteLength)) {
+    if (reason !== undefined && (typeof reason !== "string" || reason.trim().length > MAX_UNAVAILABLE_REASON_LENGTH)) {
       throw new Error(errorCode);
     }
 

@@ -157,6 +157,42 @@ describe("월별 근무 불가 — 달 문서도 그 인력만", () => {
       body: { weekly: { byWorker: { w1: MON } }, month: { id: "2026-07", year: 2026, month: 7, byWorker: { w1: [BLOCK] } } },
     });
   });
+
+  // 계정을 끄면 문서에 키가 남는다 — GET이 그 키(사유 포함)를 돌려주지 않는지 본다(설계 D4-07).
+  it("GET은 사용 중지된 인력의 키를 돌려주지 않는다 — 디렉터리가 없으면 사용자 문서로 판정한다", async () => {
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
+    await put({ workerId: "w2", weekly: MON });
+    await put({ workerId: "w2", monthKey: "2026-07", blocks: [{ date: "2026-07-09", reason: "병원" }] });
+    await db().collection("users").doc("w2").update({ isActive: false });
+
+    expect(await send("GET", undefined, "staff-1", "?month=2026-07")).toEqual({
+      status: 200,
+      body: { weekly: { byWorker: {} }, month: { id: "2026-07", year: 2026, month: 7, byWorker: { w1: [BLOCK] } } },
+    });
+    // 문서에서는 지우지 않는다 — 정리는 계정 정리(실행 목록 E18)가 맡는다.
+    expect(await byWorker("2026-07")).toMatchObject({ w2: [{ date: "2026-07-09", reason: "병원" }] });
+  });
+
+  it("GET은 완전한 인력 디렉터리가 있으면 그 목록으로 거른다", async () => {
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
+    await put({ workerId: "w2", monthKey: "2026-07", blocks: [{ date: "2026-07-10" }] });
+    await db().collection("directories").doc("workers").set({
+      complete: true, entries: { w1: { name: "w1", roles: ["worker"] } }, updatedAt: NOW,
+    });
+
+    // w2는 사용자 문서로는 활성이지만 디렉터리에 없다 — 디렉터리를 믿는다(사용자 문서를 읽지 않는다).
+    const { body } = await send("GET", undefined, "staff-1", "?month=2026-07");
+    expect((body.month as { byWorker: unknown }).byWorker).toEqual({ w1: [BLOCK] });
+  });
+
+  it("PUT은 앞뒤 공백을 뗀 사유 20자까지 받고, 넘으면 400이며 아무것도 쓰지 않는다(D4-07)", async () => {
+    const reason = "가".repeat(20);
+    expect(await put({ workerId: "w1", monthKey: "2026-07", blocks: [{ date: "2026-07-03", reason: ` ${reason} ` }] }))
+      .toMatchObject({ status: 200 });
+    expect(await put({ workerId: "w1", monthKey: "2026-07", blocks: [{ date: "2026-07-04", reason: `${reason}가` }] }))
+      .toEqual({ status: 400, body: { error: "invalid-worker-availability-input" } });
+    expect(await byWorker("2026-07")).toEqual({ w1: [{ date: "2026-07-03", reason }] });
+  });
 });
 
 // `byWorker.{id}` 경로는 `FieldPath`로 써서 백틱·공백이 든 id도 한 키다. `.`이 든 id는 SDK가 거부해 500이었고, DELETE는 대상을 확인하지

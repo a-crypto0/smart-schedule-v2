@@ -1,10 +1,12 @@
 // src/domain/availability/availability.test.ts
 import { describe, expect, it } from "vitest";
 import {
+  findLongReasonBlocks,
   findWeeklyWindowIssues,
   fitsWeeklyWindows,
   isClientAvailable,
   isWorkerAvailable,
+  MAX_UNAVAILABLE_REASON_LENGTH,
   normalizeUnavailableBlocks,
   normalizeWeeklyWindows,
 } from "@/domain/availability/availability";
@@ -230,7 +232,6 @@ describe("normalizeUnavailableBlocks", () => {
       [{ date: MON }, { date: TUE, startTime: "13:00", endTime: "15:00", reason: " 병원 " }],
       "2026-09",
       "bad",
-      500,
     );
     expect(result).toEqual([
       { date: MON },
@@ -239,12 +240,30 @@ describe("normalizeUnavailableBlocks", () => {
   });
 
   it("다른 달의 날짜를 거부한다", () => {
-    expect(() => normalizeUnavailableBlocks([{ date: "2026-10-01" }], "2026-09", "bad", 500))
+    expect(() => normalizeUnavailableBlocks([{ date: "2026-10-01" }], "2026-09", "bad"))
       .toThrow("bad");
   });
 
   it("시작·종료 중 한쪽만 오면 거부한다", () => {
-    expect(() => normalizeUnavailableBlocks([{ date: MON, startTime: "13:00" }], "2026-09", "bad", 500))
+    expect(() => normalizeUnavailableBlocks([{ date: MON, startTime: "13:00" }], "2026-09", "bad"))
       .toThrow("bad");
+  });
+
+  it("사유는 앞뒤 공백을 뗀 길이로 20자까지 받는다 — 넘으면 거부한다(손 입력·AI·서버가 같은 상한, D4-07)", () => {
+    expect(MAX_UNAVAILABLE_REASON_LENGTH).toBe(20);
+    const edge = "가".repeat(MAX_UNAVAILABLE_REASON_LENGTH);
+    expect(normalizeUnavailableBlocks([{ date: MON, reason: `  ${edge}  ` }], "2026-09", "bad"))
+      .toEqual([{ date: MON, reason: edge }]);
+    expect(() => normalizeUnavailableBlocks([{ date: MON, reason: `${edge}가` }], "2026-09", "bad"))
+      .toThrow("bad");
+  });
+});
+
+describe("findLongReasonBlocks", () => {
+  it("상한을 넘는 사유의 블록만 고른다 — 옛 긴 값은 읽히지만 그대로 다시 저장할 수 없다", () => {
+    const long = { date: TUE, reason: "가".repeat(MAX_UNAVAILABLE_REASON_LENGTH + 1) };
+    const blocks = [{ date: MON }, { date: MON, startTime: "09:00", endTime: "12:00", reason: "병원" }, long];
+    expect(findLongReasonBlocks(blocks)).toEqual([long]);
+    expect(findLongReasonBlocks([{ date: MON, reason: ` ${"가".repeat(MAX_UNAVAILABLE_REASON_LENGTH)} ` }])).toEqual([]);
   });
 });

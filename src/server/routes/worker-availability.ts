@@ -15,6 +15,7 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
+import { knownWorkerIds } from "@/server/directory/knownWorkerIds";
 import { FieldPath, FieldValue } from "@/server/firebase/firestore";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { buildWorkerAvailabilityAuditLog } from "@/domain/audit/auditLog";
@@ -24,7 +25,6 @@ import {
   normalizeUnavailableBlocks,
   normalizeWeeklyWindows,
 } from "@/domain/availability/availability";
-import { MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
 import { COLLECTIONS, WEEKLY_AVAILABILITY_DOC_ID } from "@/constants/collections";
 import type { MonthAvailability, UnavailableBlock, WeeklyAvailabilityDoc, WeeklyWindows } from "@/types";
 
@@ -75,7 +75,8 @@ function validateWriteInput(body: Record<string, unknown>): AvailabilityWrite {
       workerId,
       monthKey,
       // null은 상시 축의 '미설정'에만 쓴다 — 월별 불가에서 받아 주면 뜻이 모호해진다.
-      blocks: normalizeUnavailableBlocks(blocks === undefined ? [] : blocks, monthKey, INVALID, MAX_NOTE_LENGTH),
+      // 사유는 20자까지(`MAX_UNAVAILABLE_REASON_LENGTH`) — 그보다 긴 옛 값이 든 달은 화면이 줄인 뒤에 다시 저장한다.
+      blocks: normalizeUnavailableBlocks(blocks === undefined ? [] : blocks, monthKey, INVALID),
     };
   }
   return {
@@ -114,7 +115,16 @@ function assertSchedulableWorker(data: Record<string, unknown> | undefined) {
   }
 }
 
-/** GET — ?month=YYYY-MM이면 그 달 + 상시, 없으면 상시만. */
+/** `byWorker`에서 `keep`에 있는 인력의 키만 남긴다. */
+function pickWorkers<T>(byWorker: Record<string, T>, keep: ReadonlySet<string>): Record<string, T> {
+  return Object.fromEntries(Object.entries(byWorker).filter(([workerId]) => keep.has(workerId)));
+}
+
+/**
+ * GET — ?month=YYYY-MM이면 그 달 + 상시, 없으면 상시만.
+ * 사용 중지·역할을 잃은 인력의 키는 문서에 남아도(계정을 끌 때 지우지 않는다) 응답에서 뺀다 — 화면에서만 가리면 사유를 API로 계속
+ * 읽을 수 있다(설계 D4-07). 판정은 인력 디렉터리(활성 지원인력·주거코치)라 키가 있으면 읽기 1건이 더 든다(`knownWorkerIds`).
+ */
 export async function GET(request: NextRequest) {
   try {
     await requireScheduleEditor(request.headers.get("authorization"));
@@ -127,19 +137,22 @@ export async function GET(request: NextRequest) {
     if (monthKey !== null) refs.push(collection.doc(monthKey));
     const snaps = await db.getAll(...refs);
 
-    const weeklyData = snaps[0].data() as WeeklyAvailabilityDoc | undefined;
-    const monthData = monthKey !== null
-      ? snaps[1].data() as { byWorker?: MonthAvailability["byWorker"] } | undefined
-      : undefined;
+    const weeklyByWorker = (snaps[0].data() as WeeklyAvailabilityDoc | undefined)?.byWorker ?? {};
+    const monthByWorker = monthKey !== null
+      ? (snaps[1].data() as { byWorker?: MonthAvailability["byWorker"] } | undefined)?.byWorker ?? {}
+      : {};
+    const active = new Set(await knownWorkerIds(db, [
+      ...new Set([...Object.keys(weeklyByWorker), ...Object.keys(monthByWorker)]),
+    ]));
 
     return NextResponse.json({
-      weekly: { byWorker: weeklyData?.byWorker ?? {} },
+      weekly: { byWorker: pickWorkers(weeklyByWorker, active) },
       ...(monthKey !== null && {
         month: {
           id: monthKey,
           year: Number(monthKey.slice(0, 4)),
           month: Number(monthKey.slice(5, 7)),
-          byWorker: monthData?.byWorker ?? {},
+          byWorker: pickWorkers(monthByWorker, active),
         },
       }),
     });

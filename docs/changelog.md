@@ -7,6 +7,22 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 1 — U2 근무 불가 사유 화면 (E23 — D4-07)
+
+사용자 요청 '근무 불가 사유를 보여 주는 화면'. 관리 › 근무 불가를 두 보기로 나눴다 — 새 API·새 권한 없이 같은 GET을 두 보기가 나눠 쓴다(사유를 보는 사람은
+그대로 관리자·사회복지사 — P0).
+- **'이달 한눈에'**(기본): 행 = 그 달 근무 불가가 있는 지원인력, 열 = 날짜. 칸에는 '종일'·'14–18'·'+N'만 싣고 사유는 칸을 눌러 아래에 펼친다(화면 공유·인쇄 때
+  사유가 그대로 보이지 않게). 이름을 누르면 그 사람의 '한 사람씩'. 모바일은 날짜별 목록(읽기만) — 적고 고치는 것은 컴퓨터 화면.
+- **'한 사람씩'**: 날짜 칸은 '새로 표시할 때' 틀(종일 또는 시간 지정 + 사유 칸 20자 + 자주 쓰는 단추 개인사정·병원·교육·휴가)대로 넣고 같은 자리가 있으면 지운다.
+  그 달 목록에서 시간 구간 블록까지 한 건씩 사유를 고치고(칸을 떠나거나 Enter) 지운다. 인력 목록의 '불가 N일'은 블록 수가 아니라 날짜 수.
+- 사유 상한을 하나로 — `MAX_UNAVAILABLE_REASON_LENGTH`(20자, 앞뒤 공백 뗀 길이, `src/domain/availability/availability.ts`). 서버는 500자였고 AI 해석만 20자였다.
+  옛 긴 사유는 읽히지만, 그 달 목록을 다시 저장하려면 화면이 그 줄을 줄이라고 먼저 막는다(서버가 400으로 거부하므로).
+- GET이 사용 중지·목록 밖 인력의 키를 응답에서 뺀다(`knownWorkerIds` — 키가 있을 때만 인력 디렉터리 +1읽기). 문서의 키는 남는다(정리는 D4-02).
+- 불러오기 실패 띠와 '다시 불러오기'(A6-032 — 받기 전에는 날짜 칸·목록이 막힌다). 화면 용어 `근무불가`(? 단추), 설명서 `manage-tour` 문구.
+- 패널(345줄 래칫 항목)을 엮기만 하는 틀로 줄이고 데이터·저장 훅 `src/features/settings/components/availability/useAvailabilityMonth.ts`와 보기들로 나눴다 — 래칫 항목을 지웠다.
+- 테스트: 화면 `src/features/settings/components/WorkerAvailabilityPanel.reasons.test.tsx`(10)·표시 계산 `src/features/settings/components/availability/availabilityView.test.ts`,
+  기존 경합·상시 테스트는 '한 사람씩'으로 바꿔 그대로 통과, 라우트 `src/server/routes/worker-availability.test.ts`·에뮬레이터 `tests/integration/workerAvailability.route.test.ts`(사유 20자·사용 중지 키 빼기).
+
 ## 2026-12-08 설계 실행 묶음 0 — U1 휴게 새 규칙 (E41 · E32 스크립트 몫 · E7 ①②)
 
 설계 체계 10단계 결정(D10-02)의 첫 실행 단위. 12월분 급여 정산 전에 배포해야 하는 휴게 새 규칙(D6-12)과, 그 규칙으로 12월 이후 근무를 다시 계산할
