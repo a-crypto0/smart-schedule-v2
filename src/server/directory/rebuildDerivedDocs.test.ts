@@ -107,6 +107,8 @@ describe("rebuildDerivedDocs", () => {
     expect(directory.complete).toBe(true);
     // staff는 인력 디렉터리 대상이 아니다.
     expect(Object.keys(directory.entries as object).sort()).toEqual(["w1", "w2"]);
+    // 명세서는 완성된 디렉터리에서만 현재 이름을 쓴다 — 같은 batch에서 이름 게이트를 올린다(설계 D3-04).
+    expect(state.writes.get("reportSources/workerNames-all")).toMatchObject({ updatedAt: expect.any(String) });
 
     const index2026 = state.writes.get("holidayIndex/2026")!;
     expect(index2026.complete).toBe(true);

@@ -14,7 +14,7 @@ export const REPORT_CACHES = "reportCaches";
 export const REPORT_SOURCES = "reportSources";
 
 export type ReportSourceKind =
-  | "schedules" | "houseCoachShifts" | "holidays" | "schedulesWorker" | "schedulesClient" | "clientNames";
+  | "schedules" | "houseCoachShifts" | "holidays" | "schedulesWorker" | "schedulesClient" | "clientNames" | "workerNames";
 
 export function monthKey(year: number, month: number): string {
   return `${year}-${pad2(month)}`;

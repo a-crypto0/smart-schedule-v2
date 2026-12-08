@@ -404,6 +404,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 **denormalize 되는 값**(대상자 설정이지만 근무 문서에도 저장): `clientName`(대상자 문서가 손에 없을 때의 표시 — 화면은
 현재 이름이 정본, `domain/client/clientName.ts`), `splitBonusAtMidnight`(형제 재배분·삭제가 대상자 문서 없이 동작해야 한다).
+사람 이름 사본 `workerName`·`coachName`도 화면은 현재 이름 먼저다(`domain/shared/personName.ts` — 디렉터리·로그인 사용자의 이름, 없으면 사본 — 설계 D3-04).
+급여·자부담 명세는 서버가 `directories/workers` 1건으로 현재 이름을 쓰고 `reportSources/workerNames-all` 게이트로 무효화한다(계정 수정·사용 중지가 디렉터리 이름이 바뀔 때 같은 트랜잭션에서 올린다). 관리자 홈은 이름 때문에 디렉터리 1건을 더 읽는다.
 
 ## 계산 규칙에서 자주 틀리는 곳
 

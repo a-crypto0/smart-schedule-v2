@@ -1,6 +1,6 @@
 // src/features/settings/components/PatternList.tsx
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
@@ -16,6 +16,7 @@ import { hasRole } from "@/domain/access/roles";
 import { WEEKDAY_LABELS } from "@/constants";
 import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern } from "@/domain/voucher/patternCsv";
 import { CSV_HOMONYM_HELP } from "@/domain/shared/csv/core";
+import { buildPersonNameMap, withCurrentWorkerNames } from "@/domain/shared/personName";
 import { PATTERN_HOLIDAY_POLICY_TABLE, resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
@@ -30,7 +31,7 @@ const SERVICE_ORDER: Record<string, number> = {
 
 export function PatternList() {
   const { user, isAdmin } = useAuth();
-  const [patterns, setPatterns] = useState<Pattern[]>([]);
+  const [rawPatterns, setPatterns] = useState<Pattern[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [editTarget, setEditTarget] = useState<Pattern | null | "new">(null);
@@ -38,12 +39,12 @@ export function PatternList() {
   const { csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, setCSVImporting, handleCSVFileSelect } =
     useCsvPreview<ParsedPattern>((text) => parsePatternsFromCSV(text, clients, workers), "패턴");
   const csvInputRef = useRef<HTMLInputElement>(null);
+  // 인력 이름은 저장 때의 사본 — 목록은 현재 이름(디렉터리에 없는 사용 중지 인력은 사본, 설계 D3-04·domain/shared/personName.ts).
+  const patterns = useMemo(() => withCurrentWorkerNames(rawPatterns, buildPersonNameMap(workers)), [rawPatterns, workers]);
 
   // ⚠️ 무필터 `subscribeClients`를 쓰면 rules상 staff에게 **쿼리 전체가 거부된다**
   // (Firestore는 한 문서라도 걸리면 전체를 거부한다). ClientList와 같은 스코프 구독을 쓴다.
-  useEffect(() => {
-    return subscribeClientsForUser(user, setClients);
-  }, [user]);
+  useEffect(() => subscribeClientsForUser(user, setClients), [user]);
 
   // clients 배열 identity가 아니라 담당 대상자 목록의 "내용"으로 재구독을 판단한다.
   // (identity를 쓰면 대상자 스냅샷마다 패턴 전량 + 인력 ~130건을 다시 읽는다.)

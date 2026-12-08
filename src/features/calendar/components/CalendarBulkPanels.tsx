@@ -2,7 +2,9 @@
 // 일괄 작업 패널 묶음 — 가져오기·지난달 복사·바우처 제안·패턴 적용·달력 다중 선택 일괄 작성/수정.
 "use client";
 
+import { useMemo } from "react";
 import dynamic from "next/dynamic";
+import { buildPersonNameMap, withCurrentWorkerNames } from "@/domain/shared/personName";
 import { PanelBackdrop } from "@/components/ui/PanelBackdrop";
 import type { BulkMode } from "@/features/calendar/components/BulkSchedulePanel";
 import type { CalendarData } from "@/features/calendar/components/useCalendarData";
@@ -50,9 +52,15 @@ export function CalendarBulkPanels({
   drawers, onCloseDrawer, onOpenAutoRoster, bulk,
 }: CalendarBulkPanelsProps) {
   const {
-    clients, workers, holidaySet, holidays, schedules, activePatterns: patterns,
+    clients, workers, holidaySet, holidays, schedules, activePatterns,
     historicalSchedules, historicalLoadFailed, historicalLoading,
   } = data;
+  // 패턴의 인력 이름도 사본이다 — 패턴 적용·바우처 제안·자동 생성의 목록과 미리 보기는 현재 이름으로(설계 D3-04).
+  // 만들어지는 근무의 이름은 서버가 저장할 때 인력 문서에서 다시 쓴다.
+  const patterns = useMemo(
+    () => withCurrentWorkerNames(activePatterns, buildPersonNameMap(workers)),
+    [activePatterns, workers],
+  );
   const { clientIds: selectedClientIds, workerIds: selectedWorkerIds, services: selectedServices } = filters;
   const { mode: bulkMode, selectedDates, editTargets: bulkEditTargets, presetClientId, onClose: onCloseBulk } = bulk;
   if (!user?.uid) return null;

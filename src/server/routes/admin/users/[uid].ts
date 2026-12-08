@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { FieldValue } from "@/server/firebase/firestore";
 import { getAdminAuth, getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
-import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
+import { queueWorkerDirectoryUpdate, queueWorkerNameGateBump } from "@/server/directory/workerDirectory";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { canStaffManageWorkerAccount, parseRolesInput, primaryRole } from "@/domain/access/roles";
 import { sanitizeMemo, sanitizeOrganizations } from "@/domain/access/accountProfile";
@@ -135,6 +135,7 @@ export async function PATCH(
         await assertKeepsActiveAdmin(transaction, adminDb, uid, before, target);
         transaction.update(userRef, accountWrite(update));
         queueWorkerDirectoryUpdate(transaction, adminDb, uid, target, now);
+        queueWorkerNameGateBump(transaction, adminDb, before, target, now);
         transaction.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
           action: "admin.account.update",
           actor,

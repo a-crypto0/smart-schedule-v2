@@ -171,6 +171,20 @@ describe("PATCH /api/admin/users/[uid] — 이름·역할·팀(관리자 전용)
     ]);
   });
 
+  // 급여·자부담 명세는 인력 디렉터리의 현재 이름을 쓴다 — 개명은 명세 캐시의 이름 게이트를 같은 트랜잭션에서 올린다(설계 D3-04).
+  it("지원인력 개명은 이름 게이트를 올리고, 소속·메모만 바꾸면 올리지 않는다", async () => {
+    seedTarget(["worker"]);
+    expect((await patch({ name: "새 이름" }, "target1", ADMIN)).status).toBe(200);
+    expect(fakeWritesTo("reportSources/workerNames-all")).toHaveLength(1);
+    expect(fakeWritesTo("directories/workers")).toHaveLength(1);
+
+    resetFakeFirebase();
+    seedFakeUser("admin1", ["admin"]);
+    seedTarget(["worker"]);
+    expect((await patch({ memo: "메모" }, "target1", ADMIN)).status).toBe(200);
+    expect(fakeWritesTo("reportSources/workerNames-all")).toEqual([]);
+  });
+
   it.each([["a/b"], ["__x__"]])("경로의 uid %j는 400 invalid-uid — 아무것도 읽지 않는다(예전에는 SDK 경로 오류로 500)", async (uid) => {
     fakeFirebase.log.length = 0;
     await expectRejected(await patch({ memo: "메모" }, uid, ADMIN), 400, "invalid-uid");

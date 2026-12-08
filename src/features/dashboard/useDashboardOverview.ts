@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { findNextShift } from "@/domain/schedule/nextShift";
 import { clientScopeKey, getAssignedClients, getDefaultClientScope } from "@/domain/access/permissions";
 import { buildClientNameMap, withCurrentClientNames } from "@/domain/client/clientName";
+import { buildPersonNameMap, withCurrentCoachNames, withCurrentWorkerNames } from "@/domain/shared/personName";
 import { canEditScheduling, hasRole, isCoachOnlyUser, isWorkerOnlyUser } from "@/domain/access/roles";
 import { useAuth } from "@/lib/auth-context";
 import { fetchHouseCoachShiftsForCoaches } from "@/services/house-coach.service";
@@ -13,7 +14,7 @@ import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.servic
 import { subscribeDashboardClientsForUser } from "@/services/client.service";
 import { subscribeWorkers } from "@/services/worker-directory.service";
 import { subscribeTodosByDateRangeForUser, toggleTodoDone } from "@/services/todo.service";
-import type { Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";
+import type { AppUser, Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";
 
 /**
  * 오늘 화면에 보일 내 주거코치 근무 — 오늘 시작한 것 + 어제 시작해 오늘 끝나는 근무(익일 종료).
@@ -24,6 +25,26 @@ export function pickTodayCoachShifts(shifts: HouseCoachShift[], todayStr: string
     .filter((shift) => shift.date === todayStr
       || (shift.date < todayStr && shift.isOvernightEnd && (shift.dayType ?? "work") === "work"))
     .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+}
+
+// 대상자 이름은 복사 저장돼 개명을 따라가지 않는다 — 현재 이름으로 바꾼다(규칙: domain/client/clientName.ts, 달력과 같다).
+// 인력·주거코치 이름도 사본이다 — 디렉터리와 본인 이름이 현재 이름(설계 D3-04, 규칙: domain/shared/personName.ts).
+// 개명이 없으면 원본 배열을 그대로 돌려주므로 뒤의 메모들이 헛돌지 않는다.
+function useCurrentNames({ user, clients, workers, schedules, todos, coachShifts }: {
+  user: AppUser | null; clients: Client[]; workers: Worker[]; schedules: Schedule[]; todos: Todo[]; coachShifts: HouseCoachShift[];
+}) {
+  const clientNameById = useMemo(() => buildClientNameMap(clients), [clients]);
+  const personNameById = useMemo(
+    () => buildPersonNameMap([...workers, user ? { id: user.uid, name: user.name } : null]),
+    [workers, user],
+  );
+  const namedSchedules = useMemo(
+    () => withCurrentWorkerNames(withCurrentClientNames(schedules, clientNameById), personNameById),
+    [schedules, clientNameById, personNameById],
+  );
+  const namedTodos = useMemo(() => withCurrentClientNames(todos, clientNameById), [todos, clientNameById]);
+  const namedCoachShifts = useMemo(() => withCurrentCoachNames(coachShifts, personNameById), [coachShifts, personNameById]);
+  return { namedSchedules, namedTodos, namedCoachShifts };
 }
 
 export function useDashboardOverview() {
@@ -88,13 +109,16 @@ export function useDashboardOverview() {
     return () => { cancelled = true; };
   }, [isCoachOnly, uid, yesterdayStr, todayStr]);
 
+  // 인력 디렉터리 — 사회복지사는 담당 지원인력 패널과 근무의 현재 이름, 관리자는 오늘 근무의 현재 이름(설계 D3-04 — 문서 1건, +1읽기).
+  // 관리자 홈은 users 폴백을 켜지 않는다 — 디렉터리가 조각이면 이름은 사본으로 보인다(폴백은 인력 수만큼 읽는다).
+  const subscribesDirectory = isStaffViewer || isAdminViewer;
   useEffect(() => {
-    if (!isStaffViewer) {
+    if (!subscribesDirectory) {
       setWorkers([]);
       return;
     }
     return subscribeWorkers(setWorkers);
-  }, [isStaffViewer]);
+  }, [subscribesDirectory]);
 
   // 스코프 배열은 매 렌더마다 새로 만들어진다. deps에 그대로 넣으면 clients 스냅샷 하나에도
   // 근무·할일 리스너가 재구독되어 결과 전량이 다시 과금되므로 내용 기반 키로 identity를 고정한다.
@@ -145,17 +169,7 @@ export function useDashboardOverview() {
 
   const assignedClients = useMemo(() => getAssignedClients(user, clients), [clients, user]);
 
-  // 대상자 이름은 복사 저장돼 개명을 따라가지 않는다 — 현재 이름으로 바꾼다(규칙: domain/client/clientName.ts, 달력과 같다).
-  // 개명이 없으면 원본 배열을 그대로 돌려주므로 아래 메모들이 헛돌지 않는다.
-  const clientNameById = useMemo(() => buildClientNameMap(clients), [clients]);
-  const namedSchedules = useMemo(
-    () => withCurrentClientNames(schedules, clientNameById),
-    [schedules, clientNameById],
-  );
-  const namedTodos = useMemo(
-    () => withCurrentClientNames(todos, clientNameById),
-    [todos, clientNameById],
-  );
+  const { namedSchedules, namedTodos, namedCoachShifts } = useCurrentNames({ user, clients, workers, schedules, todos, coachShifts });
 
   const todaySchedules = useMemo(
     () => namedSchedules
@@ -213,7 +227,7 @@ export function useDashboardOverview() {
       : undefined,
     [isWorkerOnly, todayStr, weekSchedules],
   );
-  const todayCoachShifts = useMemo(() => pickTodayCoachShifts(coachShifts, todayStr), [coachShifts, todayStr]);
+  const todayCoachShifts = useMemo(() => pickTodayCoachShifts(namedCoachShifts, todayStr), [namedCoachShifts, todayStr]);
   const handleTodoToggle = useCallback(async (id: string, isDone: boolean) => {
     await toggleTodoDone(id, isDone);
   }, []);
