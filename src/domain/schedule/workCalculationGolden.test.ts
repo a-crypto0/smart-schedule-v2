@@ -11,12 +11,14 @@ import { describe, expect, it } from "vitest";
 import { SERVICES } from "@/constants";
 import {
   getDailyLimitHours,
+  hasBreakDeduction,
   isDailyLimitHard,
   isTypeABonusService,
 } from "@/domain/service/serviceRegistry";
 import {
   calcBreakMinutes,
   calcWork,
+  FOUR_HOUR_BREAK_EXEMPT_FROM,
   getBonusMinutesByDate,
   getStatutoryPremiumSegments,
 } from "@/domain/schedule/workCalculation";
@@ -116,6 +118,9 @@ describe("근무 계산 지문 — 분리 전후 같은 결과(B1 2-D)", () => {
     expect(singles.filter((schedule) => schedule.isOvernightEnd).length).toBeGreaterThan(50);
     expect(singles.filter((schedule) => HOLIDAYS.has(schedule.date)).length).toBeGreaterThan(50);
     expect(works.filter((work) => work.breakMinutes > 0).length).toBeGreaterThan(10);
+    // 휴게 새 규칙(D6-12) — 시행일 뒤 시작한 휴게 공제 서비스의 정확히 4시간 근무가 있어야 지문이 그 규칙을 고정한다.
+    expect(singles.filter((schedule, index) => hasBreakDeduction(schedule.service)
+      && works[index].rawMinutes === 240 && schedule.date >= FOUR_HOUR_BREAK_EXEMPT_FROM).length).toBeGreaterThan(0);
     let cappedGroups = 0;
     let contextChanged = 0;
     for (const batch of batches) {
@@ -140,11 +145,11 @@ describe("근무 계산 지문 — 분리 전후 같은 결과(B1 2-D)", () => {
         work,
         getBonusMinutesByDate(input, HOLIDAYS),
         getStatutoryPremiumSegments(input, HOLIDAYS),
-        calcBreakMinutes(work.rawMinutes, schedule.service),
+        calcBreakMinutes(work.rawMinutes, schedule.service, schedule.date),
         isTypeABonusService(schedule.service),
       ];
     });
-    expect(fingerprint(rows)).toBe("210473:063466e9");
+    expect(fingerprint(rows)).toBe("210465:af22d8df");
   });
 
   it("달력 표시 시간(30분 격자·소수 1자리)", () => {
@@ -162,7 +167,7 @@ describe("근무 계산 지문 — 분리 전후 같은 결과(B1 2-D)", () => {
         roundHoursToOneDecimal(raw),
       ];
     });
-    expect(fingerprint(rows)).toBe("18355:6de0d380");
+    expect(fingerprint(rows)).toBe("18349:44958f28");
   });
 
   it("활동지원·자부담 가산 일 4h 캡 배분(그룹 배분·미배정·미리보기 문맥)", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcBreakMinutes, calcWork } from "@/domain/schedule/workCalculation";
+import { calcBreakMinutes, calcWork, FOUR_HOUR_BREAK_EXEMPT_FROM } from "@/domain/schedule/workCalculation";
 import { getCalendarDisplayHours } from "@/domain/schedule/workHoursDisplay";
 
 describe("calcWork", () => {
@@ -327,24 +327,91 @@ describe("calcWork", () => {
 
 
 describe("calcBreakMinutes (돌봄코치·일용근로 휴게 공제 비례 확장)", () => {
+  const BEFORE = "2026-11-30";
   it("keeps the existing staircase up to 13h", () => {
-    expect(calcBreakMinutes(3.9 * 60, "돌봄코치")).toBe(0); // < 4h
-    expect(calcBreakMinutes(4 * 60, "돌봄코치")).toBe(30);
-    expect(calcBreakMinutes(8 * 60, "돌봄코치")).toBe(30);
-    expect(calcBreakMinutes(8.5 * 60, "돌봄코치")).toBe(60);
-    expect(calcBreakMinutes(12 * 60, "돌봄코치")).toBe(60); // 기존 테스트와 동일
-    expect(calcBreakMinutes(13 * 60, "돌봄코치")).toBe(90);
+    expect(calcBreakMinutes(3.9 * 60, "돌봄코치", BEFORE)).toBe(0); // < 4h
+    expect(calcBreakMinutes(4 * 60, "돌봄코치", BEFORE)).toBe(30);
+    expect(calcBreakMinutes(8 * 60, "돌봄코치", BEFORE)).toBe(30);
+    expect(calcBreakMinutes(8.5 * 60, "돌봄코치", BEFORE)).toBe(60);
+    expect(calcBreakMinutes(12 * 60, "돌봄코치", BEFORE)).toBe(60); // 기존 테스트와 동일
+    expect(calcBreakMinutes(13 * 60, "돌봄코치", BEFORE)).toBe(90);
   });
 
   it("scales beyond 13h instead of capping at 90 minutes", () => {
-    expect(calcBreakMinutes(17.5 * 60, "일용근로")).toBe(120);
-    expect(calcBreakMinutes(22 * 60, "일용근로")).toBe(150);
-    expect(calcBreakMinutes(24 * 60, "일용근로")).toBe(150); // 24h → 2.5h (기존엔 1.5h로 고정됐음)
-    expect(calcBreakMinutes(26.5 * 60, "일용근로")).toBe(180);
+    expect(calcBreakMinutes(17.5 * 60, "일용근로", BEFORE)).toBe(120);
+    expect(calcBreakMinutes(22 * 60, "일용근로", BEFORE)).toBe(150);
+    expect(calcBreakMinutes(24 * 60, "일용근로", BEFORE)).toBe(150); // 24h → 2.5h (기존엔 1.5h로 고정됐음)
+    expect(calcBreakMinutes(26.5 * 60, "일용근로", BEFORE)).toBe(180);
   });
 
   it("does not deduct break time for non-break services", () => {
-    expect(calcBreakMinutes(24 * 60, "활동지원")).toBe(0);
-    expect(calcBreakMinutes(24 * 60, "자부담")).toBe(0);
+    expect(calcBreakMinutes(24 * 60, "활동지원", BEFORE)).toBe(0);
+    expect(calcBreakMinutes(24 * 60, "자부담", BEFORE)).toBe(0);
+  });
+});
+
+describe("휴게 새 규칙 — 2026-12-01 이후 시작한 정확히 4시간 근무는 휴게 0 (D6-12)", () => {
+  it("시행일은 2026-12-01이다", () => {
+    expect(FOUR_HOUR_BREAK_EXEMPT_FROM).toBe("2026-12-01");
+  });
+
+  it("시행일 전날 시작한 4시간은 옛 식(30분), 시행일부터는 0", () => {
+    expect(calcBreakMinutes(240, "돌봄코치", "2026-11-30")).toBe(30);
+    expect(calcBreakMinutes(240, "돌봄코치", "2026-12-01")).toBe(0);
+    expect(calcBreakMinutes(240, "일용근로", "2026-12-01")).toBe(0);
+    expect(calcBreakMinutes(240, "일용근로", "2027-03-15")).toBe(0);
+  });
+
+  it("정확히 4시간만 바뀐다 — 4시간 1분~8시간 30분 미만은 30분, 8시간 30분은 1시간 그대로", () => {
+    expect(calcBreakMinutes(239, "돌봄코치", "2026-12-01")).toBe(0);
+    expect(calcBreakMinutes(241, "돌봄코치", "2026-12-01")).toBe(30);
+    expect(calcBreakMinutes(270, "돌봄코치", "2026-12-01")).toBe(30);
+    expect(calcBreakMinutes(8 * 60, "돌봄코치", "2026-12-01")).toBe(30);
+    expect(calcBreakMinutes(8.5 * 60, "돌봄코치", "2026-12-01")).toBe(60);
+    expect(calcBreakMinutes(13 * 60, "일용근로", "2026-12-01")).toBe(90);
+  });
+
+  it("휴게 공제가 없는 서비스는 시행일과 무관하게 0", () => {
+    expect(calcBreakMinutes(240, "활동지원", "2026-11-30")).toBe(0);
+    expect(calcBreakMinutes(240, "방문요양", "2026-11-30")).toBe(0);
+  });
+
+  it("calcWork — 12-01 돌봄코치 09:00~13:00은 실근무 4h, 11-30은 3.5h", () => {
+    const input = { startTime: "09:00", endTime: "13:00", service: "돌봄코치", isOvernightEnd: false };
+    const before = calcWork({ ...input, date: "2026-11-30" }, new Set());
+    const after = calcWork({ ...input, date: "2026-12-01" }, new Set());
+    expect(before.breakMinutes).toBe(30);
+    expect(before.effectiveHours).toBe(3.5);
+    expect(after.breakMinutes).toBe(0);
+    expect(after.effectiveHours).toBe(4);
+  });
+
+  it("calcWork — 12-01 일용근로 08:00~16:30(8시간 30분)은 휴게 1시간 그대로", () => {
+    const work = calcWork(
+      { date: "2026-12-01", startTime: "08:00", endTime: "16:30", service: "일용근로", isOvernightEnd: false },
+      new Set(),
+    );
+    expect(work.breakMinutes).toBe(60);
+    expect(work.effectiveHours).toBe(7.5);
+  });
+
+  it("자정 넘김은 시작일로 판정한다 — 11-30 22:00~12-01 02:00은 옛 식, 12-01 22:00~12-02 02:00은 새 규칙", () => {
+    const overnight = { startTime: "22:00", endTime: "02:00", service: "돌봄코치", isOvernightEnd: true };
+    const startedBefore = calcWork({ ...overnight, date: "2026-11-30" }, new Set());
+    const startedAfter = calcWork({ ...overnight, date: "2026-12-01" }, new Set());
+    expect(startedBefore.rawMinutes).toBe(240);
+    expect(startedBefore.breakMinutes).toBe(30);
+    expect(startedAfter.breakMinutes).toBe(0);
+    expect(startedAfter.effectiveHours).toBe(4);
+  });
+
+  it("공휴일 가산은 휴게를 뺀 실근로 기준이라 새 규칙이면 4h × 0.5 = 2h", () => {
+    const holiday = new Set(["2026-12-25"]);
+    const work = calcWork(
+      { date: "2026-12-25", startTime: "10:00", endTime: "14:00", service: "돌봄코치", isOvernightEnd: false },
+      holiday,
+    );
+    expect(work.breakMinutes).toBe(0);
+    expect(work.bonusHours).toBe(2);
   });
 });

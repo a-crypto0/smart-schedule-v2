@@ -27,7 +27,7 @@ import {
 } from "firebase-admin/firestore";
 import { getMigrationDb } from "./lib/firebaseAdmin";
 import {
-  bumpScheduleCacheSources,
+  commitScheduleUpdates,
   confirmEstimatedReads,
   openMigrationChangeLog,
   parseDryRun,
@@ -35,28 +35,33 @@ import {
   runMigration,
   type MigrationChangeLog,
   type ScheduleCacheSourceRow,
+  type ScheduleUpdate,
 } from "./lib/migrationRunner";
 
 const MIGRATION = "migrate:day-activity-extended";
 const LEGACY_SERVICE = "주간활동(확장형)";
 const TARGET_SERVICE = "주간활동";
 
+/** 근무는 캐시 게이트·신호와 같은 배치로 커밋하도록 목록으로 돌려주고(`commitScheduleUpdates`), 패턴은 writer에 싣는다. */
 async function migrateServiceField(
   db: Firestore,
   writer: BulkWriter,
-  collection: string,
+  collection: "schedules" | "patterns",
   dryRun: boolean,
   changeLog: MigrationChangeLog,
-): Promise<ScheduleCacheSourceRow[]> {
+): Promise<{ count: number; scheduleUpdates: ScheduleUpdate[] }> {
   const snap = await db.collection(collection).where("service", "==", LEGACY_SERVICE).get();
+  const scheduleUpdates: ScheduleUpdate[] = [];
   snap.forEach((docSnap) => {
     console.log(`  [${dryRun ? "dry-run" : "update"}] ${collection}/${docSnap.id}: service → ${TARGET_SERVICE}`);
     changeLog.record({ path: `${collection}/${docSnap.id}`, before: { service: LEGACY_SERVICE }, after: { service: TARGET_SERVICE } });
-    if (!dryRun) {
+    if (collection === "schedules") {
+      scheduleUpdates.push({ ref: docSnap.ref, source: docSnap.data() as ScheduleCacheSourceRow, data: { service: TARGET_SERVICE } });
+    } else if (!dryRun) {
       writer.update(docSnap.ref, { service: TARGET_SERVICE });
     }
   });
-  return snap.docs.map((docSnap) => docSnap.data() as ScheduleCacheSourceRow);
+  return { count: snap.size, scheduleUpdates };
 }
 
 async function migrateClientLimits(
@@ -110,15 +115,14 @@ async function main(): Promise<void> {
   const now = new Date().toISOString();
   const changeLog = openMigrationChangeLog(MIGRATION, { dryRun, now });
 
-  const scheduleRows = await migrateServiceField(db, writer, "schedules", dryRun, changeLog);
-  const patternCount = (await migrateServiceField(db, writer, "patterns", dryRun, changeLog)).length;
+  const { count: scheduleCount, scheduleUpdates } = await migrateServiceField(db, writer, "schedules", dryRun, changeLog);
+  const { count: patternCount } = await migrateServiceField(db, writer, "patterns", dryRun, changeLog);
   const clientCount = await migrateClientLimits(db, writer, dryRun, changeLog);
-  const scheduleCount = scheduleRows.length;
 
   if (!dryRun) await writer.close();
   changeLog.close();
-  // 서비스명이 바뀌면 급여·현황·달력 캐시가 모두 달라진다 — 저장 경로와 같은 키로 무효화한다.
-  if (!dryRun) await bumpScheduleCacheSources(db, scheduleRows, now);
+  // 서비스명이 바뀌면 급여·현황·달력 캐시가 모두 달라진다 — 근무 갱신과 같은 배치로 저장 경로와 같은 키를 올린다.
+  if (!dryRun) await commitScheduleUpdates(db, scheduleUpdates, now);
   await recordMigrationAudit(db, MIGRATION, changeLog, { dryRun, now });
 
   console.log("");

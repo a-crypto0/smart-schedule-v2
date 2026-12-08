@@ -64,7 +64,7 @@
 ⚠️ 미리보기의 출처일 뿐이다 — 최종 판정은 저장 트랜잭션이고, 사전 판정 요청이 실패하면(네트워크·5xx·429·모르는 응답) 막지 않고 저장으로 넘어간다.
 근무를 바꾼 쓰기가 같은 커밋에 올리는 캐시 무효화(조직 월 게이트·근무자/대상자 월 게이트·달력 신호)는
 `server/schedules/scheduleCacheBumps.ts`의 계획(`planScheduleCacheBumps`)과 실행(`queueScheduleCacheBumps`) 한 벌이다 —
-저장·삭제·마이그레이션(`bumpScheduleCacheSources`)이 같은 함수를 쓰고, 계획의 항목 수가 곧 쓰기 수라 커밋 전 쓰기 상한 검사에 그대로 더한다(A3-040·A3-022).
+저장·삭제·마이그레이션(`commitScheduleUpdates` — 근무 갱신과 같은 배치)이 같은 함수를 쓰고, 계획의 항목 수가 곧 쓰기 수라 커밋 전 쓰기 상한 검사에 그대로 더한다(A3-040·A3-022).
 **대상자-월 캐시 write-through**(1.10.0, 3-4 3-b ② · 계획 5.5 · B4 P03) `server/schedules/clientMonthWriteThrough.ts` — 저장·삭제하는 근무와 수정 전 문서의
 (대상자, 시작일의 달)이 8(`WRITE_THROUGH_MAX_CLIENT_MONTHS`) 이하면 트랜잭션이 마지막 읽기로 그 대상자-월 캐시 문서와(있으면) 게이트(전월·당월·익월)를 읽고,
 찍힌 값 = 지금 게이트인 캐시만 커밋 뒤 모습(`committedScheduleStates` — 저장 문서 그대로, 형제는 가산·수정자·시각 반영, 지운 근무는 빠짐)으로 고쳐 커밋 뒤 게이트

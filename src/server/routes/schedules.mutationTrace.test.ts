@@ -407,7 +407,7 @@ describe("DELETE /api/schedules — 시드 고정 무작위 요청의 지문", (
         "unassigned-client": 26,
       }
     `);
-    expect(fingerprint(outcomes.join("\n"))).toMatchInlineSnapshot(`"608534:b33b5da6"`);
+    expect(fingerprint(outcomes.join("\n"))).toMatchInlineSnapshot(`"608524:b6595076"`);
     expect(fingerprint(readSets.join("\n"))).toBe("128413:cc938cca");
     // 직렬일 때 `131695:7fb294d4`, 왕복 1,491.
     expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"130829:1e4e6c3e"`);
