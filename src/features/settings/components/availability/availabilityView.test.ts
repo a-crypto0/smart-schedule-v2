@@ -1,17 +1,13 @@
 // src/features/settings/components/availability/availabilityView.test.ts
 import { describe, expect, it } from "vitest";
 import type { Worker } from "@/types";
+import { blockKey, blockTimeLabel, dayLabel, sortBlocks, unavailableDateCount } from "@/domain/availability/unavailableBlocks";
 import {
-  blockKey,
-  blockTimeLabel,
   buildDateEntries,
   buildOverviewRows,
   cellLabel,
-  dayLabel,
   hasTemplateBlock,
-  sortBlocks,
   toggleTemplateBlock,
-  unavailableDateCount,
   withBlockReason,
   withoutBlock,
 } from "./availabilityView";

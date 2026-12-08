@@ -22,13 +22,13 @@ import { buildWorkerAvailabilityAuditLog } from "@/domain/audit/auditLog";
 import { hasAnyRole } from "@/domain/access/roles";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import {
+  AVAILABILITY_MONTH_KEY_PATTERN as MONTH_KEY_PATTERN,
   normalizeUnavailableBlocks,
   normalizeWeeklyWindows,
 } from "@/domain/availability/availability";
 import { COLLECTIONS, WEEKLY_AVAILABILITY_DOC_ID } from "@/constants/collections";
 import type { MonthAvailability, UnavailableBlock, WeeklyAvailabilityDoc, WeeklyWindows } from "@/types";
 
-const MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const INVALID = "invalid-worker-availability-input";
 
 interface MonthWrite {

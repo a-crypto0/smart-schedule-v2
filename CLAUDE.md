@@ -181,6 +181,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급 |
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값 |
 | `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null` = 미설정(키 삭제), `{}` = 모든 요일 불가. PUT·DELETE 대상은 활성 지원인력·주거코치만(아니면 400 `invalid-worker` — 공유 문서에 없는 id의 키를 쌓지 않는다), `.`이 든 id는 400 `invalid-worker-availability-input`(A3-027). 사유는 앞뒤 공백 뗀 20자까지(`MAX_UNAVAILABLE_REASON_LENGTH` — 넘으면 400). GET은 사용 중지 인력의 키를 응답에서 뺀다(키가 있으면 인력 디렉터리 +1읽기). 화면은 '이달 한눈에'(칸을 누르면 사유)·'한 사람씩'(사유 칸·한 건씩 고치기) |
+| `/api/worker-availability/mine` | 지원인력 본인의 그 달 근무 불가(사유 포함)·상시 시간 — 토큰 uid의 키만 잘라 준다(**worker 역할**, 겸직 포함, 아니면 403 `worker-required`). 읽기 전용, 홈 '내 근무 불가' 창을 열 때·달을 넘길 때만(읽기 2 + 인증, D8-08). `weekly: null` = 미설정, `{}` = 모든 요일 불가 |
 | `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장, 사유는 검토 행의 '사유' 칸 값만 저장하고 사유는 저장과 같은 20자 상한 `MAX_UNAVAILABLE_REASON_LENGTH` — `withReviewedReason`). 키 미설정이면 기능 숨김. Gemini로 가는 것은 아래 '배포 시 주의' |
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시). monthly-usage(현황 이월)는 admin·staff만 — 서버와 달력(`useCalendarData`)이 같은 술어 `canEditScheduling`을 쓴다. 이력을 받지 않는 계정의 현황은 이월 없이 이번 달 배정만 보인다(A3-003). 요청당 전체 재계산은 `MAX_FULL_RECOMPUTES_PER_REQUEST`(2)달·순차이고 남은 달은 `pendingMonths`로 알린다 — 달력은 부분 결과를 쓰지 않고 이어 받는다(A3-004) |
@@ -325,6 +326,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
   일어납니다. staff에게 여는 근거는 근무표를 짜는 사람은 봐야 한다는 것입니다(인력 메모가 든 `directories/workers`와 달리 coach에게는 닫는다).
   사회복지사는 **팀·담당과 무관하게 전 인력분**(사유 포함)을 읽는다 — 월·상시 1건 문서라 rules로 좁힐 수 없고 설계 범위다(B5-022).
   쓰기는 서버 경계만 — 한 문서를 여럿이 나눠 쓰므로 브라우저가 직접 쓰면 남의 항목을 덮습니다.
+  지원인력 본인은 rules가 아니라 `GET /api/worker-availability/mine`(본인 키만 잘라 준다, 읽기 전용 — D8-08)으로 홈 '내 근무 불가'에서 본다.
 - ⚠️ **`settings/apiConfig`(공휴일 API 키)는 관리자도 브라우저로 읽지 않는다**(B5-027). 다른 `settings/*`는 admin 읽기 그대로(houseCoachConfig·teamConfig는 따로 넓게).
 - ⚠️ **`directories/{id}`는 문서마다 읽는 역할이 다릅니다** — `workers`는 admin·staff·coach, `clients`는 admin만. 같은 컬렉션의
   `directories/clients`(검색용 요약)에는 센터 전 대상자의 이름·팀이 들어 있어, 와일드카드로

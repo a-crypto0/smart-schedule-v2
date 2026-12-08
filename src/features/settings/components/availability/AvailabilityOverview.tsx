@@ -5,12 +5,11 @@
 import { useMemo, useState } from "react";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 import type { UnavailableBlock, Worker } from "@/types";
+import { blockTimeLabel, dayLabel } from "@/domain/availability/unavailableBlocks";
 import {
-  blockTimeLabel,
   buildDateEntries,
   buildOverviewRows,
   cellLabel,
-  dayLabel,
   type OverviewRow,
 } from "./availabilityView";
 

@@ -16,7 +16,7 @@ import { findLongReasonBlocks, MAX_UNAVAILABLE_REASON_LENGTH } from "@/domain/av
 import { hasRole } from "@/domain/access/roles";
 import { pad2 } from "@/domain/shared/dateHelpers";
 import type { UnavailableBlock, WeeklyWindows, Worker } from "@/types";
-import { blockKey, sortBlocks } from "./availabilityView";
+import { blockKey, sortBlocks } from "@/domain/availability/unavailableBlocks";
 
 const errorText = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 /** 불러오기 전·실패의 빈 맵 — 렌더마다 새 객체면 보기들의 계산이 매번 다시 돈다. */

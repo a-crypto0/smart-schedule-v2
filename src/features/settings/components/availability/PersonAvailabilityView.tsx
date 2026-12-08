@@ -5,7 +5,7 @@
 // memo는 그대로 옆에 보여준다 — 구조화되지 않는 맥락("무거운 이동은 어려움")은 여전히 사람이 읽어야 한다.
 "use client";
 import type { AvailabilityMonth } from "./useAvailabilityMonth";
-import { unavailableDateCount } from "./availabilityView";
+import { unavailableDateCount } from "@/domain/availability/unavailableBlocks";
 import { UnavailableDaysEditor } from "./UnavailableDaysEditor";
 import { WeeklyAvailabilitySection } from "./WeeklyAvailabilitySection";
 

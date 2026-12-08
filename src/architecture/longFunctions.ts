@@ -54,7 +54,7 @@ export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
   "features/calendar/modals/TodoModal.tsx › TodoModal": 202,
   "features/calendar/modals/useScheduleSave.ts › useScheduleSave": 107,
   "features/coach/HouseCoachModal.tsx › HouseCoachModal": 298,
-  "features/dashboard/components/DashboardView.tsx › DashboardView": 390,
+  "features/dashboard/components/DashboardView.tsx › DashboardView": 393,
   "features/dashboard/components/EditWorkerProfileModal.tsx › EditWorkerProfileModal": 131,
   "features/dashboard/useDashboardOverview.ts › useDashboardOverview": 220,
   "features/help/PracticeCoach.tsx › PracticeCoach": 129,

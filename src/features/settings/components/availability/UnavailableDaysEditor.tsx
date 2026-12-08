@@ -10,13 +10,10 @@ import { toMinutes } from "@/domain/schedule/timeMath";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 import type { UnavailableBlock } from "@/types";
 import { WEEKDAY_LABELS } from "@/constants";
+import { blockKey, blockTimeLabel, dayLabel, sortBlocks } from "@/domain/availability/unavailableBlocks";
 import {
-  blockKey,
-  blockTimeLabel,
   cellLabel,
-  dayLabel,
   hasTemplateBlock,
-  sortBlocks,
   toggleTemplateBlock,
   withBlockReason,
   withoutBlock,
@@ -86,7 +83,7 @@ function TemplateForm({ timed, setTimed, startTime, setStartTime, endTime, setEn
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        관리자·사회복지사가 모두 읽습니다. 병명 같은 자세한 사정은 적지 마세요.
+        관리자·사회복지사 모두와 본인이 읽습니다. 병명 같은 자세한 사정은 적지 마세요.
       </p>
     </div>
   );

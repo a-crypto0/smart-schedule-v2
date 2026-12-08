@@ -21,6 +21,8 @@ export const MAX_UNAVAILABLE_BLOCKS_PER_MONTH = 62;
  * 이보다 긴 옛 값은 읽기만 된다 — 그 달을 다시 저장하려면 화면이 먼저 줄이게 한다(`findLongReasonBlocks`).
  */
 export const MAX_UNAVAILABLE_REASON_LENGTH = 20;
+/** 근무 불가 월 문서 id `YYYY-MM` — 관리 화면 API와 지원인력 '내 근무 불가' API가 같은 형식만 받는다. */
+export const AVAILABILITY_MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 type WorkerUnavailableReason = "unavailable-day" | "unavailable-window" | "outside-weekly";
 

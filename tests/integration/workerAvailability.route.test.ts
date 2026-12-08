@@ -19,6 +19,7 @@ vi.mock("firebase-admin/auth", () => ({
 }));
 
 import { DELETE, GET, PUT } from "@/app/api/worker-availability/route";
+import { GET as GET_MINE } from "@/app/api/worker-availability/mine/route";
 import { getAdminDb, invalidateMaintenanceFlagCache } from "@/server/firebase/admin";
 import type { Firestore } from "@/server/firebase/firestore";
 
@@ -275,5 +276,38 @@ describe("권한·대상 — 실제 편집자 경계", () => {
     expect(await put({ workerId: "w2", monthKey: "2026-07", blocks: [BLOCK] })).toEqual({ status: 400, body: { error: "invalid-worker" } });
     expect((await db().collection("workerAvailability").get()).size).toBe(0);
     expect((await db().collection("auditLogs").get()).size).toBe(0);
+  });
+});
+
+describe("내 근무 불가 — GET /api/worker-availability/mine (D8-08)", () => {
+  async function mine(actor: string, query = "?month=2026-07") {
+    const response = await GET_MINE(new NextRequest(`https://example.test/api/worker-availability/mine${query}`, {
+      headers: { Authorization: `Bearer ${actor}` },
+    }));
+    return { status: response.status, body: await response.json() as Record<string, unknown> };
+  }
+
+  it("사회복지사가 적은 그 사람의 날짜·사유와 상시 시간만 돌려주고, 같은 문서의 다른 인력은 싣지 않는다", async () => {
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
+    await put({ workerId: "w2", monthKey: "2026-07", blocks: [{ date: "2026-07-04", reason: "교육" }] });
+    await put({ workerId: "w1", weekly: MON });
+    await put({ workerId: "w2", weekly: {} });
+
+    expect(await mine("w1")).toEqual({ status: 200, body: { month: "2026-07", blocks: [BLOCK], weekly: MON } });
+    expect(await mine("w2")).toEqual({
+      status: 200,
+      body: { month: "2026-07", blocks: [{ date: "2026-07-04", reason: "교육" }], weekly: {} },
+    });
+    // 적힌 것이 없는 달·사람은 빈 목록과 미설정이다.
+    expect(await mine("worker-1", "?month=2026-08")).toEqual({ status: 200, body: { month: "2026-08", blocks: [], weekly: null } });
+  });
+
+  it("지원인력 역할이 없으면 403이고, 다른 사람 id를 물을 길이 없다(토큰의 uid만 본다)", async () => {
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
+    expect(await mine("staff-1")).toEqual({ status: 403, body: { error: "worker-required" } });
+    expect(await mine("coach-1")).toEqual({ status: 403, body: { error: "worker-required" } });
+    expect(await mine("w2", "?month=2026-07&workerId=w1")).toEqual({
+      status: 200, body: { month: "2026-07", blocks: [], weekly: null },
+    });
   });
 });

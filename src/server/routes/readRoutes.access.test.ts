@@ -121,6 +121,7 @@ import { GET as payroll } from "./reports/payroll";
 import { GET as selfPay } from "./reports/self-pay";
 import { GET as myClients } from "./clients/mine";
 import { GET as clientSearch } from "./clients/search";
+import { GET as myAvailability } from "./worker-availability/mine";
 import { GET as readUsage } from "./admin/read-usage";
 
 /** 행위자 — uid가 곧 이름이다(`Bearer <uid>`). 겸직은 합집합으로 판정돼야 한다. */
@@ -195,6 +196,9 @@ const ROUTES: RouteCase[] = [
     allowed: ADMINS, deniedWith: "admin-required" },
   // 지원인력 역할이 있으면(겸직 포함) — 사회복지사·관리자는 rules가 대상자 문서를 직접 연다.
   { name: "GET /api/clients/mine", call: get(myClients, "/api/clients/mine", ""),
+    allowed: ["worker", "admin+worker", "staff+worker", "coach+worker"], deniedWith: "worker-required" },
+  // 본인 근무 불가(D8-08) — 지원인력 역할이 있으면(겸직 포함) 본인 키만. 전 인력분은 관리자·사회복지사의 `/api/worker-availability`.
+  { name: "GET /api/worker-availability/mine", call: get(myAvailability, "/api/worker-availability/mine", "month=2026-11"),
     allowed: ["worker", "admin+worker", "staff+worker", "coach+worker"], deniedWith: "worker-required" },
   // 열거를 못 하는 주거코치와 어차피 전체를 읽는 관리자만 — 사회복지사에게 열면 담당 ∪ 팀 밖 이름이 샌다.
   { name: "GET /api/clients/search", call: get(clientSearch, "/api/clients/search", "q=김민"),

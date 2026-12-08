@@ -17,6 +17,7 @@ import { canStaffManageWorkerAccount } from "@/domain/access/roles";
 
 import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayCoachShiftCard, TodayTodoCard, StatCard } from "./cards";
 import { EditWorkerProfileModal } from "./EditWorkerProfileModal";
+import { MyAvailabilityCard } from "./MyAvailabilityCard";
 import type { Worker } from "@/types";
 export function DashboardView() {
   const {
@@ -390,7 +391,10 @@ export function DashboardView() {
                 {scheduleBlock}
                 {todayTodos.length > 0 && todoBlock}
               </div>
-              {clientBlock(false)}
+              <div className="space-y-6">
+                {clientBlock(false)}
+                <MyAvailabilityCard />
+              </div>
             </div>
           )
         )}

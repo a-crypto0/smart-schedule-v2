@@ -7,6 +7,18 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 1 — U3 지원인력 '내 근무 불가' (E61 — D8-08)
+
+사회복지사가 받아 적은 근무 불가가 맞는지 본인이 확인할 길이 없었다. 읽기 전용으로 본인 것만 연다.
+- 새 라우트 `GET /api/worker-availability/mine?month=YYYY-MM`(`src/server/routes/worker-availability/mine.ts`) — 토큰 uid의 키만 월·상시 문서에서
+  잘라 준다(사유 포함). worker 역할(겸직 포함)만, 아니면 403 `worker-required`. 달 형식이 틀리면 400(읽지 않는다). rules는 그대로 닫혀 있다.
+- 지원인력 홈 '그 밖' 배치에 '내 근무 불가' 카드(`src/features/dashboard/components/MyAvailabilityCard.tsx`) — 창을 열 때·달을 넘길 때만 읽는다
+  (홈을 열 때는 0). 날짜·시간·사유와 매주 시간(미설정 = 언제든 가능, `{}` = 모든 요일 불가를 다른 말로), 고치는 단추 없음 — '담당 사회복지사에게 알려 주세요'.
+- 블록 자리·정렬·날짜 수·이름표를 `src/domain/availability/unavailableBlocks.ts`로 옮겨 관리 화면과 한 벌로 쓴다. 달 형식 `AVAILABILITY_MONTH_KEY_PATTERN`도 두 라우트가 하나를 쓴다.
+- 권한표·화면 지도·데이터 사전·개인정보 범위 표의 '본인은 못 본다'를 고쳤고, 관리 화면 안내·용어 설명도 '본인이 읽는다'로.
+- 테스트: 라우트 `src/server/routes/worker-availability/mine.test.ts`·역할 행렬 `src/server/routes/readRoutes.access.test.ts`·에뮬레이터
+  `tests/integration/workerAvailability.route.test.ts`(다른 인력 키가 섞이지 않는다)·화면 `src/features/dashboard/components/MyAvailabilityCard.test.tsx`.
+
 ## 2026-12-08 설계 실행 묶음 1 — U2 근무 불가 사유 화면 (E23 — D4-07)
 
 사용자 요청 '근무 불가 사유를 보여 주는 화면'. 관리 › 근무 불가를 두 보기로 나눴다 — 새 API·새 권한 없이 같은 GET을 두 보기가 나눠 쓴다(사유를 보는 사람은

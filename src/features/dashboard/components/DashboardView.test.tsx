@@ -46,6 +46,7 @@ vi.mock("@/features/dashboard/components/QuickActions", () => ({
   },
 }));
 vi.mock("@/features/dashboard/components/NextShiftHero", () => ({ NextShiftHero: () => null }));
+vi.mock("@/features/dashboard/components/MyAvailabilityCard", () => ({ MyAvailabilityCard: () => null }));
 vi.mock("@/features/dashboard/components/PendingApprovalsCard", () => ({ PendingApprovalsCard: () => null }));
 vi.mock("@/features/dashboard/pwa/InstallPrompt", () => ({ InstallPrompt: () => null }));
 vi.mock("@/features/dashboard/onboarding/FirstRunGuide", () => ({ FirstRunGuide: () => null }));
