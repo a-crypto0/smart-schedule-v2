@@ -1,3 +1,4 @@
+// src/domain/shared/inQueryChunk.test.ts
 import { describe, it, expect } from "vitest";
 import { IN_QUERY_CHUNK_SIZE, RULES_CHECKED_IN_CHUNK_SIZE, RULES_QUERY_ACCESS_CALL_LIMIT, chunkForInQuery } from "./inQueryChunk";
 

@@ -2,7 +2,7 @@
 
 - 버전: 1.2.0
 - 코드: `src/domain/payroll`, `src/server/cache/reportCache.ts`, `src/server/routes/reports`
-- 소유 데이터: `monthlyRates`, `unitPrices`, `reportCache`, `reportSources`
+- 소유 데이터: `monthlyRates`, `unitPrices`, `reportCaches`, `reportSources`(이름의 정본 `src/server/cache/reportCacheStore.ts`)
 
 급여는 실근로 기준으로 기본·연장·야간·휴일 가산을 계산한다. 공통 휴게는 시간 구간에 비례 안분한다.
 자부담 보고서는 전월 말일과 익월 첫날 문맥까지 읽어 가산을 배분한 후 요청 월 시작 문서만 출력한다.

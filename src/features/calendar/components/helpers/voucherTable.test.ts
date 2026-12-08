@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/voucherTable.test.ts
 import { describe, expect, it } from "vitest";
 import { buildVoucherTableRows } from "@/features/calendar/components/helpers/voucherTable";
 import type { ServiceRow } from "@/domain/client/clientMonthSummary";

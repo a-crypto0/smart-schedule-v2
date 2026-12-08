@@ -1,3 +1,4 @@
+// src/utils/fontScale.test.ts
 import { describe, expect, it } from "vitest";
 import { FONT_SCALES, fontScaleDatasetValue, normalizeFontScale } from "@/utils/fontScale";
 

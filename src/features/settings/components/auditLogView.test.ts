@@ -1,3 +1,4 @@
+// src/features/settings/components/auditLogView.test.ts
 import { describe, expect, it } from "vitest";
 import { formatAuditAction, formatAuditSummary } from "@/features/settings/components/auditLogView";
 import type { AuditLog } from "@/domain/audit/auditLog";

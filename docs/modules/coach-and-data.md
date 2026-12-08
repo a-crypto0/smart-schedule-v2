@@ -24,6 +24,6 @@
 계획하고 원래 근무 삭제를 저장과 한 요청(`deleteIds`)으로 보낸다.
 
 주요 회귀 테스트: `coachAutoRoster.test.ts`, `houseCoachValidation.test.ts`, `coachPayroll.test.ts`,
-`features/settings/components/HouseCoachRosterPanel.{behaviour,}.test.tsx`(근무표를 나누기 전에 고정한 구독·칸 표시·칸 메뉴 저장 묶음·
+`features/settings/components/HouseCoachRosterPanel.behaviour.test.tsx`·`features/settings/components/HouseCoachRosterPanel.test.tsx`(근무표를 나누기 전에 고정한 구독·칸 표시·칸 메뉴 저장 묶음·
 schedule-busy·근무표에서 연 자동배치의 deleteIds 한 요청),
 `server/routes/house-coach-shifts.test.ts`(락 경합 409 포함), `tests/integration/houseCoachShifts.route.test.ts`(에뮬레이터 — 락 경합 뒤 다시 보내면 저장).

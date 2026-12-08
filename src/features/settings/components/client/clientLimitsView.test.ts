@@ -1,3 +1,4 @@
+// src/features/settings/components/client/clientLimitsView.test.ts
 import { describe, expect, it } from "vitest";
 import { getClientLimitChips } from "@/features/settings/components/client/clientLimitsView";
 import type { Client } from "@/types";

@@ -1,3 +1,4 @@
+// tests/integration/clients.route.test.ts
 // 대상자 저장(POST·DELETE /api/clients) 통합 테스트(A3-008) — 원본과 **검색용 요약(`directories/clients`)의 병합**을 실제 Firestore로 본다.
 //
 // 요약은 문서 1건에 전 대상자의 이름·팀이 `entries.{id}`로 들어 있고, 라우트는 원본과 같은 트랜잭션에서 그 항목만 `merge: true`로 고친다.

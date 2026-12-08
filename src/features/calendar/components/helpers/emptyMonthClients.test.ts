@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/emptyMonthClients.test.ts
 import { describe, expect, it } from "vitest";
 import { clientsWithoutSchedules, emptyMonthNoticeClients, PARTIAL_EMPTY_NOTICE_MAX_CLIENTS } from "@/features/calendar/components/helpers/emptyMonthClients";
 

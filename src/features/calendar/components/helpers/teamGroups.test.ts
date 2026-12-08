@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/teamGroups.test.ts
 import { describe, expect, it } from "vitest";
 import { buildTeamGroups, clientIdsForTeams, fullySelectedTeamNames } from "@/features/calendar/components/helpers/teamGroups";
 import type { Client } from "@/types";

@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/matrix.test.ts
 import { describe, expect, it } from "vitest";
 import { buildScheduleMatrix, compactTimeRange, getMonthDates } from "@/features/calendar/components/helpers/matrix";
 import type { Schedule } from "@/types";

@@ -1,3 +1,4 @@
+// src/domain/shared/dateHelpers.test.ts
 import { describe, expect, it } from "vitest";
 import { daysInMonth, getMonthRange, isSundayDate, shiftDate, occupiedDates, weekKey } from "./dateHelpers";
 

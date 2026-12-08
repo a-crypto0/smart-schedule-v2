@@ -1,3 +1,4 @@
+// tests/integration/scheduleSaveBranches.route.test.ts
 // 근무 저장·삭제(POST·DELETE /api/schedules) 서버 분기 통합 테스트(A3-007) — **실제 인증 경계·실제 레이트리밋**으로 돈다.
 //
 // `schedules.route.test.ts`는 편집자 확인(`requireScheduleEditor`)을 스텁하고 매 테스트 레이트리밋 버킷을 지워 인가·레이트리밋을

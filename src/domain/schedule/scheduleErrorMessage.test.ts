@@ -1,3 +1,4 @@
+// src/domain/schedule/scheduleErrorMessage.test.ts
 import { describe, expect, it } from "vitest";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 

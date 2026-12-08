@@ -1,3 +1,4 @@
+// src/domain/schedule/summaryAggregation.test.ts
 import { describe, expect, it } from "vitest";
 import { aggregateWorkerByService, aggregateWorkerSchedules, getSchedulesForClient, groupSchedulesByClient } from "@/domain/schedule/summaryAggregation";
 import type { Schedule } from "@/types";

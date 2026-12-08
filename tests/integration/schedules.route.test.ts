@@ -1,3 +1,4 @@
+// tests/integration/schedules.route.test.ts
 // schedules 라우트 POST/DELETE 트랜잭션 통합 테스트.
 // Firestore 에뮬레이터 + firebase-admin으로 실제 트랜잭션(락·겹침·계산·가산 재배분·감사로그)을
 // end-to-end 검증한다. 인증만 목킹하고 DB·계산은 전부 실제 코드 경로로 실행한다.

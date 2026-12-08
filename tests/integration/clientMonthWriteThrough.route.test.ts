@@ -1,3 +1,4 @@
+// tests/integration/clientMonthWriteThrough.route.test.ts
 // 대상자-월 캐시 write-through(3-4 3-b ② · 계획 5.5) 통합 테스트.
 // Firestore 에뮬레이터 + firebase-admin으로 실제 저장·삭제 트랜잭션(POST·DELETE /api/schedules)과 실제 캐시 빌더(by-clients가 쓰는
 // `getOrComputeClientMonthSchedules`)를 돌린다. 인증·레이트리밋만 스텁한다.

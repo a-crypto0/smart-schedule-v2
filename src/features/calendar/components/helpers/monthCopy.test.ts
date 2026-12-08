@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/monthCopy.test.ts
 import { describe, expect, it } from "vitest";
 import { buildMonthCopyPlan, mapDateByWeekAndDow } from "@/features/calendar/components/helpers/monthCopy";
 import type { Schedule } from "@/types";

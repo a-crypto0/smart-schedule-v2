@@ -1,3 +1,4 @@
+// src/domain/access/signup.test.ts
 import { describe, expect, it } from "vitest";
 import { validateSignupInput } from "@/domain/access/signup";
 

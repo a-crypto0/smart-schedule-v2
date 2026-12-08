@@ -1,3 +1,4 @@
+// tests/firestore/firestore.rules.test.ts
 import { readFileSync } from "node:fs";
 import {
   assertFails,

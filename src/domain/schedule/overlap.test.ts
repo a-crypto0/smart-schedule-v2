@@ -1,3 +1,4 @@
+// src/domain/schedule/overlap.test.ts
 import { describe, expect, it } from "vitest";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 

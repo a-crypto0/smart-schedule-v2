@@ -1,3 +1,4 @@
+// src/domain/payroll/rateSheet.test.ts
 import { describe, expect, it } from "vitest";
 import { calcAmount, parseRateInput, resolveRate } from "@/domain/payroll/rateSheet";
 

@@ -39,6 +39,8 @@ SETUP_BOOTSTRAP_SECRET_ROTATED=
 Never place a service account JSON value, private key, or setup secret in Git.
 `SETUP_BOOTSTRAP_SECRET` is a one-time operator secret entered on `/setup`; keep it server-side in Vercel and rotate or remove it after initial provisioning. If the secret has been rotated or removed after the first admin account is provisioned, set `SETUP_BOOTSTRAP_SECRET_ROTATED=true` so strict readiness can distinguish the secure post-setup state from a missing pre-setup secret.
 
+Grant the Admin service account (the `client_email` of `FIREBASE_SERVICE_ACCOUNT_KEY`, or `FIREBASE_CLIENT_EMAIL`) the IAM role **Monitoring Viewer** (`roles/monitoring.viewer`) once per Firebase project. The "오늘 Firestore 읽기" card on 관리 › 시스템 › 데이터 (`GET /api/admin/read-usage`, `src/server/monitoring/firestoreUsage.ts`) reads today's read and write counts from Cloud Monitoring with this role. Without it the card shows only how to add the role; nothing else is affected. The card is hidden on the emulator. Track it in `docs/운영-점검표.md`.
+
 Decide the browser cache policy per deployment. The default keeps the Firestore data a user has viewed (such as client names, shift times and notes) in IndexedDB after logout, chosen on purpose to stay under the 50,000 reads/day Spark limit. Deployments used on shared PCs set both values below. Both are `NEXT_PUBLIC_` values, so Next.js inlines them at build time: rebuild and redeploy after changing them.
 
 ```dotenv

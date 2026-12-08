@@ -1,3 +1,4 @@
+// src/domain/shared/csv/csv.test.ts
 import { describe, expect, it } from "vitest";
 import { csvCell, csvRow, csvSafeText, parseCSV, generateParseErrorReport } from "@/domain/shared/csv/core";
 import { parseClientsFromCSV } from "@/domain/shared/csv/clients";

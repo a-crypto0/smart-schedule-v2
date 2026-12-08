@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/agenda.test.ts
 import { describe, expect, it } from "vitest";
 import { buildAgendaDays } from "@/features/calendar/components/helpers/agenda";
 import type { Schedule, Todo, HouseCoachShift } from "@/types";

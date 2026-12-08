@@ -1,3 +1,4 @@
+// src/domain/access/roles.test.ts
 import { describe, expect, it } from "vitest";
 import type { UserRole } from "@/types";
 import {

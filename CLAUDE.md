@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-12-08 (설계 실행 U37a — 관리 › 데이터 '근무 다시 계산'(`/api/admin/schedule-recalc` — 날짜·서비스 → 미리 보기 → 실행, 재계산 계획은 `src/domain/schedule`으로 옮겨 스크립트와 공용, 읽은 뒤 바뀐 근무는 건너뛴다) — 운영 재계산(시나리오 6·8)을 터미널 없이. 그 전: 설계 실행 묶음 1 U2~U5 — 근무 불가 사유 화면: 관리 › 근무 불가에 '이달 한눈에'·'한 사람씩', 사유 20자 상한 하나, GET이 사용 중지 인력 키를 뺀다 · 지원인력 홈 '내 근무 불가'(`/api/worker-availability/mine`) · 멈춘 초기화는 점검이 아니고 관리 › 데이터가 상태와 '이어서 초기화'를 보인다 · U5 결함 묶음 — 공휴일 색인 재생성이 요청한 해를 본다, 현황 인력 하위 행은 id로, 돌봄코치 연간 초과 표시, 시간 소수 2자리, 읽을 수 있는 레이어만, 이달 삭제 한쪽만 되면 지운 것만 알리고 되돌린다, 비밀번호 변경 기록 1회 재시도. 그 전: 설계 실행 묶음 0 — U1 휴게 새 규칙: 2026-12-01 이후 시작한 정확히 4시간 돌봄코치·일용근로는 휴게 0, 재계산 스크립트 날짜·서비스 인자·방문요양·방문목욕·분할 여부는 대상자에서, 마이그레이션은 게이트를 근무 갱신과 같은 배치로 — 배포 뒤 운영 재계산은 시나리오 8. 그 전: 2026-12-01 수정 로드맵 3순위 3-7 — 레거시 점검 도구 `check:legacy`·주석 규칙 — **수정 로드맵 1~3순위 코드·문서 완료**)
+> 마지막 업데이트: 2026-12-08 — 무엇이 바뀌었는지는 `docs/changelog.md` 맨 위에 있다.
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -22,15 +22,15 @@
 | 데이터 흐름과 ⚠️ 경계 변환 지점 | `docs/구동흐름도.md` |
 | 과거 사고와 재발 방지 | `docs/errors.md` |
 | 브랜치별 변경 이력 | `docs/changelog.md` |
+| 설계 — 데이터 사전·관계·권한·상태·코드표·계산식·읽기 지도·문서·화면 지도 | `docs/설계-체계/00-계획.md`(단계 목록) · 사전 `docs/설계-체계/02-데이터사전-원본.md`·`docs/설계-체계/03-데이터사전-파생.md` · 권한 `docs/설계-체계/04-관계-권한.md` · 상태 `docs/설계-체계/05-상태-생애주기.md` · 코드표 `docs/설계-체계/06-코드표.md` · 지표·계산식 `docs/설계-체계/07-지표-계산식.md` · 읽기 `docs/설계-체계/08-성능-읽기지도.md` · 문서 `docs/설계-체계/09-문서-거버넌스.md` · 화면 `docs/설계-체계/10-기능-화면지도.md` · 결정 `docs/설계-체계/결정-기록.md` |
+| 열린 일 — 코드 | 아래 '남은 과제' · `docs/설계-체계/실행-목록.md`(실행 묶음과 순서는 `docs/설계-체계/11-재구조화안.md`) |
+| 열린 일 — 운영자 | `docs/운영-점검표.md` · 해마다 `docs/운영-연말전환-체크리스트.md` |
 | 운영 스크립트 절차 | `docs/development/operations-scenarios.md` |
+| 배포 | `docs/deployment/firebase-vercel-release.md` |
+| 기능 설명 | `docs/modules/` |
+| 발견 id(`A3-001` 꼴)의 뜻 | `docs/종합분석-2026-10-28/발견사항-목록.md` |
+| 어느 문서가 지금 상태이고 어느 것이 기록인가 | `docs/설계-체계/09-문서-거버넌스.md` '문서 지도' — 기록 문서는 머리에 `기록(날짜)` 한 줄이 있다(분석·끝난 계획·옛 보고서) |
 | ⛔ `vibecoding/` 폴더 | `vibecoding/_사본-안내-편집금지.md` — 전역 스킬의 **읽기 전용 백업 사본**이라 편집 금지 |
-| 남은 리팩토링 계획 | `docs/modularization-plan-2026-08-09.md` |
-| 근무표 자동 생성 계획(1~6단계 구현 — 설계 기록, 잠금은 보류) | `docs/schedule-auto-roster-plan-2026-08-31.md` |
-| 읽기 한도 초과 대응 계획(1단계·5.1 현황 이월·5.3·5.5·5.6 구현, 5.4는 1단계만 — 5.2·5.4 후반·계측기 남음) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
-| 2인 동시 지원 예외(설계·결정) | `docs/pair-support-plan-2026-10-27.md` |
-| 종합 분석·평가(2026-10-28~11-03, 완료) | `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §9 최종 요약 → 구조도 `C1-구조도.md`·설계도 `C2-설계도.md` |
-| 설계 체계 재구조화(2026-12-02 시작 — 한 단계씩 결정, 10단계까지 결정(근로자의날 바우처별 식만 대기) — 실행은 묶음 0(휴게 새 규칙 — U1 코드 끝, 배포 뒤 운영 재계산)부터 — 묶음 1(U2~U5 — 근무 불가 사유 화면·내 근무 불가·점검 표시·결함 묶음) 코드 끝, U37a(관리 › 데이터 '근무 다시 계산' — D10-07) 코드 끝, 묶음마다 PR(D10-03)) | `docs/설계-체계/00-계획.md` · 결정은 `docs/설계-체계/결정-기록.md` · 코드에 남길 일은 `docs/설계-체계/실행-목록.md` · 데이터 사전 `docs/설계-체계/02-데이터사전-원본.md`·`docs/설계-체계/03-데이터사전-파생.md` · 관계·권한 `docs/설계-체계/04-관계-권한.md` · 상태·생애주기(근무 불가 사유 화면 설계 포함) `docs/설계-체계/05-상태-생애주기.md` · 코드표 `docs/설계-체계/06-코드표.md` · 지표·계산식(남은 과제 1 서버 가드 설계 포함) `docs/설계-체계/07-지표-계산식.md` · 성능·읽기 지도(모델을 고쳐 세면 평균일 ≈90%, 줄일 후보·가드 비용) `docs/설계-체계/08-성능-읽기지도.md` · 문서·거버넌스(문서 지도·운영 점검표·보존 기간·개인정보 범위·업무 근거) `docs/설계-체계/09-문서-거버넌스.md` · 기능·화면 지도(역할별 화면·읽는 것·부르는 API, 겹친·빠진 기능) `docs/설계-체계/10-기능-화면지도.md` · 재구조화안(구역별 판정·실행 묶음 0~7) `docs/설계-체계/11-재구조화안.md` |
-| 분석 뒤 수정 진행(수정 로드맵 1~3순위 코드·문서 완료 2026-12-01 — 남은 것: 운영자 확인·3-7 레거시 운영 증적·'재추출에서 낡음 0' 판정, 처리방침 문구 — 근무 불가 사유 화면은 설계 실행 묶음 1 U2로 만들었다) | 같은 문서 §10·§11·§12(끝의 '수정 로드맵 코드·문서 완료') → 묶음표는 `C2-설계도.md` §4 |
 
 ## 실행과 검증
 
@@ -55,8 +55,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-12-08 U37a — 근무 다시 계산): lint · tsc · vitest **350 files / 5070 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0,
-에뮬레이터 test:integration **153** · test:e2e:emulator **27** 로컬 통과(rules **60**·smoke:http는 2026-12-01 — U1~U5·U37a는 rules를 바꾸지 않았다).
+최신 검증: 2026-12-08 `aa29b44` + 설계 실행 묶음 2(U6~U8) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 
@@ -76,7 +75,7 @@ app        라우트 어댑터만 (page 3줄 / api route 6줄 이내)
 features   화면 슬라이스 — 오케스트레이션은 훅, 렌더는 소컴포넌트
 components ui/ · layout/ 두 폴더만 (기능별 폴더 금지)
 services   Firestore·API I/O
-domain     순수 로직 (14개 디렉터리) — npm 패키지·React·Firebase·@/utils·@/app import 금지
+domain     순수 로직 — npm 패키지·React·Firebase·@/utils·@/app import 금지
            층: shared·service·team·audit → schedule·client·availability·access·admin → voucher·payroll·coach·scenario → roster
 server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·constants만 import, 패키지는 next·node:·firebase-admin
            (firebase-admin은 server/firebase 안에서만)
@@ -107,17 +106,18 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
   만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 
 이 규칙은 문서가 아니라 **테스트가 강제**합니다 —
-`src/architecture/architecture-boundaries.test.ts`(19개 규칙 — 레이어 허용표·레이어별 패키지 정책·domain 층·
+`src/architecture/architecture-boundaries.test.ts`(레이어 허용표·레이어별 패키지 정책·domain 층·
 features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대·동적 import 포함),
 모든 파일 600줄 상한(예외 목록 `PENDING_SPLIT`은 비어 있다)도 여기서 막습니다. 레이어 역방향·패키지 정책 예외는 **0건**이다(A4-024 해소).
 **함수 본문 100줄 래칫**도 같은 테스트다 — 측정 `src/architecture/functionLengths.ts`, 상한·목록 `src/architecture/longFunctions.ts`.
-지금 넘는 72개는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
+지금 넘는 함수는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
 키가 "경로 › 함수 이름"이라 긴 함수의 이름을 바꾸거나 옮기면 목록의 키도 고친다.
 **라우트 테스트 래칫** `src/architecture/route-tests.test.ts` — `server/routes` 핸들러와 `app/api` 어댑터가 같은 경로·같은 HTTP 메서드로 짝을 이루고, 메서드마다
 그 이름을 import하는 테스트(src·tests, 에뮬레이터 통합 포함)가 있어야 한다(예외 `UNTESTED_ROUTE_METHODS`는 실제와 같아야 하고 지금 비어 있다 — 새 메서드는 테스트와 함께).
 import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인증 경계로 도는 행렬 `src/server/routes/{readRoutes,mutationRoutes,editRoutes,accountRoutes}.access.test.ts`, 공용 Admin SDK 대역은 `src/server/firebase/fakeFirebaseAdmin.ts`.
-**1행 경로 주석**은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`의
-소스는 1행이 `// <실제 경로>`여야 하고(뒤에 설명은 붙여도 된다), 다른 줄에는 `// src/…`·`// scripts/…`로 시작하는 주석을 두지 않는다. 테스트 파일은 있으면 맞아야 한다.
+**1행 경로 주석**은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`·`tests`의
+소스는 **테스트 파일까지** 1행이 `// <실제 경로>`여야 하고(뒤에 설명은 붙여도 된다 — 설계 D8-03), 다른 줄에는 `// src/…`·`// scripts/…`·`// tests/…`로 시작하는 주석을 두지 않는다.
+`// @vitest-environment jsdom`·`/* eslint-env */`는 2행부터 둔다.
 **설계 사전**(`docs/설계-체계/`)은 `src/architecture/design-dictionary.test.ts`가 실제와 대조한다 — 전체 컬렉션 표 = rules의 컬렉션 + 코드가 부르는 컬렉션, 새 ID(`rel:`·`state:`·`event:`·`metric:`·`rule:`) 형식·중복, 필드 표 = 타입 속성(지금 차이는 래칫 `KNOWN_FIELD_GAPS`), '화면 용어' 칸 = `src/constants/glossary.ts` 키, 권한표의 행 = rules 컬렉션·`src/app/api` 라우트(`docs/설계-체계/04-관계-권한.md` — 새 컬렉션·라우트는 표와 함께), 코드표의 코드 = 정본 상수(`docs/설계-체계/06-코드표.md` — 서비스·역할·근태·주거코치 하루 유형·공휴일 처리, 순서까지), 지표·규칙 표의 정본 함수 이름 = 그 파일의 선언(`docs/설계-체계/07-지표-계산식.md`), 화면 목록의 주소 = `src/app`의 page 주소(관리 화면은 탭마다)·화면이 읽고 부르는 `/api/…` = 실제 라우트(`docs/설계-체계/10-기능-화면지도.md` — 화면·관리 탭·API를 바꾸면 표와 함께). 폴더의 백틱 경로는 `document-paths.test.ts`가 본다.
 **브라우저 `in` 청크는 9**(`RULES_CHECKED_IN_CHUNK_SIZE` — `src/domain/shared/inQueryChunk.ts`)다 — rules가 `in` 값마다 대상자 문서를, 그리고 사용자 문서를
 한 번 get해 쿼리 1건 = 1 + 청크인데 Firestore 문서의 쿼리 요청 접근 호출 상한은 10회다(다건 읽기·트랜잭션·일괄 쓰기 20회). 에뮬레이터는 쿼리도
@@ -146,8 +146,11 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
   지우면 표도 고친다(표와 실제가 정확히 같아야 한다).
 - Next 세그먼트 설정(`runtime`·`dynamic`·`maxDuration` 등)은 `app/` 아래 page·layout·route 파일에만 둔다 —
   `server/routes`·`features`에 두면 Next가 읽지 않는 사본이다(B2-001).
-- `src/architecture/document-paths.test.ts`가 이 문서와 `docs/module-index.md`의 백틱 경로를 실제 파일과 대조한다 —
-  파일을 옮기면 두 문서를 함께 고친다.
+- 문서도 테스트가 묶는다(설계 D8-02) — `src/architecture/document-paths.test.ts`가 정본 문서 전부(`docs/설계-체계/09-문서-거버넌스.md` '문서 지도'의 정본 —
+  이 문서·모듈 지도·운영·배포·기능 설명·설계 등, 이력·대장은 뺀다)의 백틱 경로를 실제 파일과 대조한다 — 파일을 옮기면 그 문서들을 함께 고친다.
+  `src/architecture/document-map.test.ts`는 저장소의 md가 지도의 '파일별' 표에 한 번씩 있는지(기록은 머리에 `기록(날짜)` 한 줄), `src/domain`·`src/server`·
+  `src/features` 아래 폴더가 모듈 지도에 있는지, 이 문서와 모듈 지도에 테스트 수·규칙 수 같은 따로 늙는 숫자가 없는지, 설계 단계 문서의 끝 두 절과 '확인' 칸을 본다.
+  md를 더하거나 지우면 지도 표도 고친다.
 
 디렉터리별 담당 파일은 `docs/module-index.md`를 봅니다.
 
@@ -337,7 +340,7 @@ Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기�
   파생 요약을 추가할 때는 **문서마다 읽기 범위를 명시**하세요.
 - ⚠️ Firestore는 목록 쿼리에서 **한 문서라도** 규칙에 걸리면 쿼리 전체를 거부합니다.
   staff용 조회에는 반드시 권한 스코프(`getValidationClientScope`)를 겁니다.
-- 테스트: `tests/firestore/firestore.rules.test.ts` (60 tests).
+- 테스트: `tests/firestore/firestore.rules.test.ts`.
 
 ## 데이터 모델 요약
 
@@ -524,7 +527,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - `npm run check:legacy` — 옛 문서 폴백을 지워도 되는지 운영 데이터로 센다(쓰기 없음, `scripts/lib/legacyDataCheck.ts`). 기본은 count()만(컬렉션 5 + 점검 8 —
   roles 없는·빈 사용자, `isPublicHolidaySession`, ownerId 없는 시나리오, 표 밖 서비스명, 옛 "주간활동(확장형)" 근무·패턴·대상자 한도 키), `--detail --yes`는 문서를 받아
   이월 기준 연도·시나리오 지문·휴게 없는 주거코치 근무·표 밖 서비스 이름·상시 가용성 `{}` 인력까지. 점검마다 조회 그대로·건수·'0건이면 지울 곳 / 있으면 먼저 할 일'을 내고,
-  일회성 마이그레이션 보관은 `[one-off-migrations]` 블록이 근거 네 점검을 모아 알린다 — 넷 다 0건이고 운영자가 돌린 `npm run check:roles`가 '문제 0개'일 때만 보관한다. 끝의 증적 한 줄을 `docs/changelog.md`에 남기고
+  일회성 마이그레이션 보관은 `[one-off-migrations]` 블록이 근거 네 점검을 모아 알린다 — 넷 다 0건이고 운영자가 돌린 `npm run check:roles`가 '문제 0개'일 때만 보관한다. 끝의 증적 한 줄을 `docs/운영-점검표.md`에 남기고
   0건이 된 폴백만 항목마다 별도 배포로 지운다 — 절차·지울 곳은 `docs/development/operations-scenarios.md` 시나리오 7(Firestore 의미는 `tests/integration/legacyDataCheck.emulator.test.ts`).
 - `npm run measure:read-budget` — 무료 한도(읽기 50,000·쓰기 20,000·삭제 20,000/일) 대비 **평균일**을 게이트하고 월초 피크일·동작 1회
   스파이크를 함께 낸다(종료 코드 = 평균일 + 저장 1회 스파이크, 피크일은 안내만). 1단계 count() ≈15건 + 디렉터리 2건으로 규모를 잰 뒤
@@ -594,7 +597,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 ## 남은 과제
 
-`docs/modularization-plan-2026-08-09.md`의 부록 C(후속 과제)와 아래:
+코드로 남은 일이다. 설계 실행 묶음의 일은 `docs/설계-체계/실행-목록.md`, 운영자가 할 일은 `docs/운영-점검표.md`에 있다.
 
 1. 지원인력 근무(`/api/schedules`)의 주 52시간 가드 — 서버에도 화면(근무 창·끌기·일괄·CSV)에도 없고 자동 생성·AI 조정만 본다
    (`buildWorkerWeeklyMinutes`). 주거코치 근무는 서버가 409 `coach-weekly-hour-limit-exceeded`로 막는다.
@@ -605,20 +608,19 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 3. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`. Blaze 전환(D7-06 — 결제 수단 등록은 운영자) 뒤에 열린다.
 4. **평균일 모델이 아직 경보선(70%) 위다**(추정 72%). 저장 경로는 3-4에서 판정을 그대로 두고 사전 검증 출처·저장 뒤 재요청·일괄 청크 순서·
    트랜잭션 왕복만 줄였다. 검증 조회는 겹침·한도 판정의 정확성과 직결돼 스코프로 줄이면 사고가 난다(과거 버그 4건이 전부 이 경로다) —
-   더 손댄다면 판정 자체를 서버 캐시로 접는 방향(계획 5.4 후반·5.2 돌봄코치 연간)이고 동일성 테스트를 먼저 둔다.
+   더 손댄다면 판정 자체를 서버 캐시로 접는 방향(`docs/설계-체계/08-성능-읽기지도.md` H5 돌봄코치 연간·H6 일괄 검증 — 계측 뒤)이고 동일성 테스트를 먼저 둔다.
    남은 큰 몫은 세션 읽기와 근무자 `/mine` 다음 진입 미스다. 모델이 rules `get()`·관리 화면 등을 세지 않아 고쳐 세면 ≈90%다 —
    목표는 잠정 평균일 70% 미만(계측 2주 뒤 확정), 줄이기 R1~R7·계측기·모델 고치기는 `docs/설계-체계/08-성능-읽기지도.md`(D7-01~05).
 5. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
    유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.
    대상자 수가 더 늘면 재검토한다(D7-08 — 그대로).
 
-6. **종합 분석 수정 로드맵은 코드·문서로 끝났다**(1순위 2026-11-03 · 2순위 2026-11-16 · 3순위 3-1~3-7 2026-12-01 — 3-7의 확인 방법 중 운영 증적·'재추출에서 낡음 0'은 대기,
-   `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §12 끝 '수정 로드맵 코드·문서 완료'). 로드맵 밖으로 남은 것:
-   - 운영자 확인 — 공유 PC 배포 env, 가입·감사 로그 TTL, 인덱스 → 앱 → rules 배포 순서(3-6 `settings/apiConfig` rules는 운영 승격 뒤), 이미 잘못 저장된 데이터 점검,
-     3-4 배포 뒤 읽기 실측·`schedule-busy` 관찰·실제 브라우저 첫 로드, 3-6 배포 뒤 실제 응답 헤더·휴대폰 Safari의 CSP 보고(§10·§11·§12).
-   - 레거시 운영 증적(3-7) — 태평양 자정 직후 `npm run check:legacy` → `npm run check:legacy -- --detail --yes` → `npm run check:roles`, 증적 줄을 `docs/changelog.md`에.
+6. **종합 분석 수정 로드맵은 코드·문서로 끝났다**(1순위 2026-11-03 · 2순위 2026-11-16 · 3순위 3-1~3-7 2026-12-01 — 기록은
+   `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §12.1). 로드맵 밖으로 남은 것:
+   - **운영자 확인과 레거시 운영 증적은 `docs/운영-점검표.md`** — TTL·공유 PC env·Monitoring 역할·배포 순서와 대기 중인 rules(`settings/apiConfig`는 운영 승격 뒤)·
+     이미 잘못 저장된 데이터·배포 뒤 관찰·`npm run check:legacy` → `npm run check:legacy -- --detail --yes` → `npm run check:roles` 증적.
      0건이 된 폴백만 항목마다 별도 배포로 지운다(시나리오 7). 옛 `role` 폴백은 users-without-roles 0건 뒤 코드 → rules 두 번 배포, 일회성 마이그레이션 2개 보관은
-     `[one-off-migrations]`의 네 점검 0건 + `check:roles` '문제 0개'일 때만. `users (role, isActive)`·`schedules (workerId, date, startTime)` 색인은 폴백과 무관 — 콘솔 사용량이 0이면 지운다(Monitoring 옛 지표 이름도 콘솔).
+     `[one-off-migrations]`의 네 점검 0건 + `check:roles` '문제 0개'일 때만.
    - 주석 재추출 판정(3-7) — B3 확인 방법 '재추출에서 낡음 0'은 다시 판정하지 않았다(옛 "무엇" 목록 대조와 블록 수만 — §12 단계 7 후속).
    - 결정됨 — 공휴일 키 지우기 경로는 만들지 않는다(B5-027 — 설계 D8-09, 꼭 지워야 하면 운영자가 콘솔에서), 서버 역할 폴백은 지금 맞추지 않고
      문서화·점검만(B5-023 — 설계 D3-02, 폴백은 `role` 사본을 지울 때 서버·rules가 함께 없앤다).
@@ -626,3 +628,6 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    사용자 결정: 2026-11-24 날짜 락은 센터 전체 단위 그대로(`schedule-busy`가 잦으면 다시 본다)·역할을 로그인 토큰(custom claims)에 넣지 않는다. 2026-11-25 사회복지사에게
    지운(비활성) 대상자는 없는 대상자(`client-not-found` — 정리는 관리자). 2026-11-30 로컬 권한 설정 좁힘(추적 끊기는 나중)·AI 근무표 조정은 이름이 나온 대상자만·
    근무 불가 사유는 계속 저장·할 일 내용은 변경 이력에 남김(730일)·가입 신청 정보는 지금처럼 최소.
+7. `Modal`(`src/components/ui/Modal.tsx`) 포커스 트랩·처음 포커스·뒤 화면 스크롤 잠금이 없다(접근성 — 분해 계획 부록 C에서 옮김).
+8. 실행 취소 스택(`src/features/calendar/components/useUndoStack.ts`)은 편집 직전 문서를 그대로 되돌려, 그 사이 다른 사람이 같은 근무를 고쳤으면 덮어쓴다(버전 비교 없음 —
+   서버가 겹침·한도는 다시 판정한다. 분해 계획 부록 C에서 옮김).

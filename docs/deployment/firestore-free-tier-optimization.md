@@ -68,7 +68,7 @@ Spark 무료 한도(자격 DB 1개 기준): **읽기 50,000/일, 쓰기 20,000/�
 - **효과:** 이미 받은 문서의 재마운트·월 재이동·새로고침·멀티탭·동시 중복 리스너가 서버 재읽기 없이 캐시 제공(서버에서 실제 가져온 문서만 과금). 모든 사용자·패널·캘린더 반복 탐색의 누적 읽기를 크게 절감. CLAUDE.md가 명시 허용한 옵션(서비스워커와 무관).
 
 **Lever 2 — 급여/자부담 서버 집계 캐시 [연말·동시 admin 버스트 차단] ✅**
-- 신규 읽기전용 엔드포인트 `GET /api/reports/payroll`·`/api/reports/self-pay`(admin 전용, `src/app/api/reports/*`)가 `src/server/cache/reportCache.ts`(문서 작성 당시 `src/lib/reportCache.ts`)로 월 요약을 계산·캐시(`reportCaches/{payroll|selfPay}-YYYY-MM`). 패널(`PayrollPanel`·`SelfPayPanel`)은 월 전체 schedules 직접 구독을 제거하고 요약 1건만 fetch + "새로고침" 버튼(강제 재계산) 추가. 시급 적용·CSV는 그대로 클라이언트.
+- 신규 읽기전용 엔드포인트 `GET /api/reports/payroll`·`/api/reports/self-pay`(admin 전용, `src/app/api/reports/*`)가 `src/server/cache/reportCache.ts`(문서 작성 당시 src/lib/reportCache.ts)로 월 요약을 계산·캐시(`reportCaches/{payroll|selfPay}-YYYY-MM`). 패널(`PayrollPanel`·`SelfPayPanel`)은 월 전체 schedules 직접 구독을 제거하고 요약 1건만 fetch + "새로고침" 버튼(강제 재계산) 추가. 시급 적용·CSV는 그대로 클라이언트.
 - **무효화:** `reportSources/{kind}-{key}` 버전 카운터를 `/api/schedules`·`/api/house-coach-shifts`·`/api/holidays` 쓰기 "이후" **best-effort**로 증가(원래 트랜잭션은 손대지 않음 → 핵심 일정 기능 무위험). 캐시는 계산 시점 버전을 저장하고 버전이 같으면 재계산 없이 반환.
 - **효과:** 변경 없는 월은 조회 시 버전 docs + 캐시 doc ≈ **수 건 읽기**. 연말 12개월 스윕(≈72k) → 각 월이 마감 시점에 한 번 계산돼 있으면 ≈ 십수 건. 재계산은 그 달 데이터가 실제 바뀐 경우에만 발생.
 - **신뢰 모델:** best-effort 무효화라 (드물게) 버전 증가 유실 시 캐시가 잠깐 낡을 수 있어, 패널 "새로고침"으로 항상 강제 재계산 가능. 급여 정합성 최우선.
@@ -77,7 +77,7 @@ Spark 무료 한도(자격 DB 1개 기준): **읽기 50,000/일, 쓰기 20,000/�
 - 근태(`staffAttendance`)는 휴가/병가 등 **건수가 적은** 기록이며 패널은 한 번에 한 명만 표시. `subscribeStaffAttendanceForStaff(staffId)`(`where("staffId","==",id)` — 단일 필드 자동 인덱스, **복합 인덱스/배포순서 위험 없음**)로 전환하고 연(年)은 클라이언트 필터 → 연도 이동 시 추가 읽기 0.
 
 **Lever 4 — `auditLogs` 보존 필드 [저장 1 GiB 대비] ✅(필드만)**
-- 모든 감사 로그 빌더(`src/utils/auditLog.ts`)에 `expireAt`(timestamp + `AUDIT_LOG_RETENTION_DAYS`=730일) 추가. **실제 자동삭제는 Firebase Console에서 `auditLogs.expireAt`에 TTL 정책을 켜야 동작**(아래 배포 절차). 복지/근무 감사로그 보존기간은 **법적 요건**에 맞춰 조정.
+- 모든 감사 로그 빌더(`src/domain/audit/auditLog.ts`)에 `expireAt`(timestamp + `AUDIT_LOG_RETENTION_DAYS`=730일) 추가. **실제 자동삭제는 Firebase Console에서 `auditLogs.expireAt`에 TTL 정책을 켜야 동작**(아래 배포 절차). 복지/근무 감사로그 보존기간은 **법적 요건**에 맞춰 조정.
 
 ### 3.3 배포 시 주의
 - **Firestore 규칙 동반 배포:** `reportCaches`/`reportSources` 클라이언트 차단(`allow read,write: if false`) 블록 추가 → 새 코드와 함께 `firestore:rules`를 배포해야 클라이언트가 캐시 컬렉션에 접근하지 않는다(서버 Admin만 사용).
@@ -93,15 +93,15 @@ Spark 무료 한도(자격 DB 1개 기준): **읽기 50,000/일, 쓰기 20,000/�
 
 ## 변경 파일 (이번 PR)
 - `src/lib/firebase.ts` — `persistentLocalCache`(멀티탭) 활성화 + SSR 폴백.
-- `src/server/cache/reportCache.ts`(신규 — 당시 경로 `src/lib/reportCache.ts`) — 급여/자부담 서버 집계·캐시·버전 무효화.
+- `src/server/cache/reportCache.ts`(신규 — 당시 경로 src/lib/reportCache.ts) — 급여/자부담 서버 집계·캐시·버전 무효화.
 - `src/app/api/reports/payroll/route.ts`·`self-pay/route.ts`(신규) — admin 전용 읽기 엔드포인트.
 - `src/services/report.service.ts`(신규) — 패널용 fetch 클라이언트.
-- `src/features/settings/components/PayrollPanel.tsx`·`SelfPayPanel.tsx`(당시 경로 `src/components/settings/`) — 월 전체 구독 제거 → 캐시 fetch + 새로고침.
+- `src/features/settings/components/PayrollPanel.tsx`·`SelfPayPanel.tsx`(당시 경로 src/components/settings) — 월 전체 구독 제거 → 캐시 fetch + 새로고침.
 - `src/app/api/schedules/route.ts`·`house-coach-shifts/route.ts`·`holidays/route.ts` — best-effort 버전 무효화 호출(트랜잭션 외부).
 - `src/services/staff-attendance.service.ts`·`StaffAttendancePanel.tsx` — 근태 staff 스코핑.
-- `src/utils/auditLog.ts` — 모든 감사 로그에 `expireAt` 필드(+ 테스트 갱신).
+- `src/domain/audit/auditLog.ts`(당시 src/utils) — 모든 감사 로그에 `expireAt` 필드(+ 테스트 갱신).
 - `firestore.rules` — `reportCaches`/`reportSources` 클라이언트 차단.
-- `src/utils/dataReset.ts` — 데이터 초기화에 `reportCaches`/`reportSources` 포함.
+- `src/domain/admin/dataReset.ts`(당시 src/utils) — 데이터 초기화에 `reportCaches`/`reportSources` 포함.
 - `docs/deployment/firestore-free-tier-optimization.md` — 본 문서.
 
 ## 검증 (이번 PR, 로컬)
@@ -474,7 +474,7 @@ rules를 나중에 배포해도 클라이언트는 폴백으로 정상 동작한
 
 외부 검토 문서(2026-08-26)가 제안한 packed projection은 채택하지 않았다. 15명 기준 읽기가
 오히려 많고(≈120 vs ≈45), outbox를 재생할 production 스케줄러가 이 저장소에 없다
-(`vercel.json` 없음 · Firebase 스케줄 함수는 Blaze 필요). 위 방식은 **읽을 때 파생**하므로
+(vercel.json 없음 · Firebase 스케줄 함수는 Blaze 필요). 위 방식은 **읽을 때 파생**하므로
 drift가 구조적으로 불가능하다.
 
 ### 적용 내용

@@ -1,3 +1,4 @@
+// tests/integration/legacyDataCheck.emulator.test.ts
 // check:legacy(레거시 폴백 점검 — B2 묶음 3 · 3-7)의 조회가 **실제 Firestore에서** 옛 모양을 고르는지 에뮬레이터로 본다.
 //
 // 단위 테스트(`tests/scripts/legacyDataCheck.test.ts`)는 가짜 DB가 Firestore 필터 의미를 흉내 낸다. 여기서는 흉내가 맞는지를 본다 —

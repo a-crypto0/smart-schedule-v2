@@ -1,3 +1,4 @@
+// src/domain/voucher/patternBudgetPlan.test.ts
 import { describe, expect, it } from "vitest";
 import { buildPatternBudgetPlan, type PatternBudgetPlanInput } from "@/domain/voucher/patternBudgetPlan";
 import type { Client, Pattern, Schedule, UnitPrice } from "@/types";

@@ -1,3 +1,4 @@
+// src/domain/schedule/typeABonusAllocation.test.ts
 import { describe, expect, it } from "vitest";
 import { typeAUnitGroupKeys, diffTypeASiblingBonusHours } from "./typeABonusAllocation";
 import type { Schedule } from "@/types";

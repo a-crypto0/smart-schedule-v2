@@ -1,3 +1,4 @@
+// tests/integration/scheduleRecalc.route.test.ts
 // '근무 다시 계산'(설계 E32 서버 몫 — D10-07) 통합 테스트 — **실제 Firestore**에서 미리 보기·실행·멱등과, 읽은 뒤 바뀐 근무를 덮어쓰지 않는
 // `lastUpdateTime` 조건(FAILED_PRECONDITION을 건너뜀으로 세는 판정)을 본다. 가짜 DB는 조건을 흉내 낼 뿐이라 SDK가 실제로 내는 오류 코드는
 // 여기서만 확인된다. 계획·검증·변경 이력 모양은 핸들러 테스트(`src/server/routes/admin/schedule-recalc.test.ts`).

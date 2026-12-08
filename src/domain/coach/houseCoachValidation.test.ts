@@ -1,3 +1,4 @@
+// src/domain/coach/houseCoachValidation.test.ts
 import { describe, expect, it } from "vitest";
 import { validateShiftInput, dayTypeOf, shiftFieldsFromPreset } from "./houseCoachValidation";
 

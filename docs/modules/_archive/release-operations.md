@@ -1,5 +1,7 @@
 # release-operations
 
+> **기록(2026-07-16) — 고치지 않는다.** 지금 기능 설명은 `docs/modules/`다.
+
 - Version: 1.0.0
 - Layer: scripts/docs
 - Status: 구현완료

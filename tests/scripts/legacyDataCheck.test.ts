@@ -213,7 +213,7 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
     expect(clean.output).toContain("결과: 0건 → 할 일 없음");
   });
 
-  it("changelog에 옮길 증적 한 줄 — 날짜·대상·점검별 건수", async () => {
+  it("운영 점검표에 옮길 증적 한 줄 — 날짜·대상·점검별 건수", async () => {
     const { output } = await run([]);
     expect(output).toContain(
       "check:legacy 2026-11-30 (에뮬레이터 test): users-without-roles=3, users-empty-roles=1, schedules-public-holiday-session=1, "

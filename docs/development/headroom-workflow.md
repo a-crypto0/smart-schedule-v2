@@ -1,5 +1,7 @@
 # Headroom Workflow for smart-schedule-v2
 
+> **기록(2026-07-16) — 고치지 않는다.** 지금 개발·검증 절차는 `CLAUDE.md` '실행과 검증'이다.
+
 This project should use Headroom as a development assistant layer, not as an app
 runtime dependency.
 

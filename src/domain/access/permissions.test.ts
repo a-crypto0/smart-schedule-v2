@@ -1,3 +1,4 @@
+// src/domain/access/permissions.test.ts
 import { describe, expect, it } from "vitest";
 import type { AppUser, Client } from "@/types";
 import {

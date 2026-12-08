@@ -1,3 +1,4 @@
+// src/server/http/apiErrorResponse.test.ts
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiError, apiErrorResponse, DEFAULT_API_ERROR, getApiErrorMessage } from "@/server/http/apiErrorResponse";
 

@@ -1,3 +1,4 @@
+// src/services/ai-parse.service.test.ts
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchAiConfigured, parseAvailabilityText } from "./ai-parse.service";
 

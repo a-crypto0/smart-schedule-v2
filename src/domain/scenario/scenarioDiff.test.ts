@@ -1,3 +1,4 @@
+// src/domain/scenario/scenarioDiff.test.ts
 import { describe, expect, it } from "vitest";
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
 import type { Schedule, ScenarioSchedule } from "@/types";

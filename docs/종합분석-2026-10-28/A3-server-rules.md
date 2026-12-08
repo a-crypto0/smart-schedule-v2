@@ -1,5 +1,7 @@
 # A3 server·rules
 
+> **기록(2026-10-29) — 고치지 않는다.** 지금 상태는 `CLAUDE.md`와 `docs/설계-체계/`가, 발견 id의 처리는 `docs/종합분석-2026-10-28/발견사항-목록.md`가 정본이다.
+
 > 측정: 2026-10-29 · 기준 커밋 `79ae384`(앱 코드는 master `35a8ee4`와 같음 — `src`·rules·indexes 차이 0)
 > 구성: 읽기 3묶음(에이전트 3명, Sonnet — 절감 모드: ① 근무 저장 경로·캐시 ② 나머지 서버 라우트 ③ rules·indexes·인증·인프라) + 검증 2명(A3·A4 공용: 일반 검증 1 · Critical 전용 1) + 정리 1명
 > 읽은 방식: `src/server` 소스 56개(6,405줄)와 `firestore.rules`·`firestore.indexes.json`, `src/app/api` 어댑터 36개를 모두 **정독**했다. 테스트는 **제목만** 봤다(발견을 확인할 때만 일부 본문 열람).

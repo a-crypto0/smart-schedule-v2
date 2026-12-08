@@ -1,3 +1,4 @@
+// src/domain/access/accountProfile.test.ts
 import { describe, expect, it } from "vitest";
 import {
   MAX_MEMO_LENGTH,

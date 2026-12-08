@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/workerFilterOptions.test.ts
 import { describe, expect, it } from "vitest";
 import { buildWorkerFilterOptions } from "@/features/calendar/components/helpers/workerFilterOptions";
 import type { Client, Schedule, Worker } from "@/types";

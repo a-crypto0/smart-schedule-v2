@@ -1,3 +1,4 @@
+// src/domain/roster/aiRosterAdjustment.test.ts
 import { describe, expect, it } from "vitest";
 import { buildAiRosterAdjustmentPlan } from "./aiRosterAdjustment";
 import type { RosterInstruction } from "./rosterInstruction";

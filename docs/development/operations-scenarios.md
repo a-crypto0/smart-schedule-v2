@@ -123,6 +123,8 @@
 
 ## 시나리오 7: 레거시 폴백 점검 — 지워도 되는지 운영 데이터로 확인
 
+이 점검은 저장 모양 바꾸기(시나리오 9)의 끝 단계 — 3 확인 → 4 좁히기 — 다. 새로 바꾸는 모양도 마지막에 여기서 0건을 확인하고 폴백을 지운다.
+
 코드에는 옛 문서를 위한 폴백이 남아 있다(옛 `role` 단일값, 만드는 곳이 없는 `isPublicHolidaySession`, ownerId 없는 시나리오,
 휴게 분 없는 주거코치 근무, 표 밖 서비스명, 기준 연도 없는 이월). 지워도 되는지는 **운영 DB에 그런 문서가 0건인지**로만 안다 —
 CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 그래서 폴백은 이 점검의 0건 증적이 생긴 뒤에만, 항목마다 별도 배포로 지운다.
@@ -135,7 +137,7 @@ CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 
   에뮬레이터 통합 테스트 `tests/integration/legacyDataCheck.emulator.test.ts`가 이 의미를 확인한다)
 → `npm run check:legacy -- --detail --yes` — 문서를 받아야 아는 것(대상자 전체·시나리오 전체·주거코치 근무 전체(유형·휴게 두 필드)·표 밖 서비스 근무 최대 500건·상시 가용성 문서 1건)까지.
   `--yes`가 없으면 예상치만 보이고 문서를 받기 전에 멈춘다
-→ 끝에 `docs/changelog.md`에 옮길 **증적 한 줄**(`check:legacy YYYY-MM-DD (대상): 점검=건수, …`)이 나온다 — 그대로 남긴다
+→ 끝에 `docs/운영-점검표.md` '증적'에 옮길 **증적 한 줄**(`check:legacy YYYY-MM-DD (대상): 점검=건수, …`)이 나온다 — 그대로 남긴다
 ⚠️ 한도의 하루는 태평양 자정(한국 16:00, 서머타임 해제 기간 17:00)에 바뀐다 — 그 직후에 돌린다. 에뮬레이터는 `FIRESTORE_EMULATOR_HOST`를 주고 돌린다.
 
 | 점검 | 0건이면 → 지울 것(별도 배포) | 있으면 → 먼저 할 것 |
@@ -147,7 +149,7 @@ CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 
 | `schedules-day-activity-extended`·`patterns-day-activity-extended` — 서비스가 옛 이름 "주간활동(확장형)"(A7-041) | 할 일 없음 — 보관은 아래 `one-off-migrations`가 다른 점검과 함께 정한다 | `npm run migrate:day-activity-extended -- --dry-run --yes` → `-- --yes` → 다시 점검 |
 | `clients-day-activity-extended-limit` — `serviceLimits["주간활동(확장형)"]`(숫자)가 남은 대상자. 조회는 `clients.where("serviceLimits.주간활동(확장형)", ">=", -Infinity)` — 범위 비교는 같은 타입끼리라 숫자만 센다(마이그레이션도 숫자만 옮긴다) | 할 일 없음 — 보관은 아래 `one-off-migrations` | 그 대상자는 `주간활동ExtendedHours`가 없어 확장형으로 보이지 않고, 활동지원 복지부 배정에서 그 해 차감 시간을 빼지 않는다(한도·이월이 그만큼 크다 — A2-002). `migrate:day-activity-extended`가 옮긴다 — 위와 같은 순서 |
 | `schedules-unlisted-service` — 능력표 밖 서비스명(service 없음 포함) | **유지 권장** — `src/domain/service/serviceRegistry.ts:269` `UNLISTED_SERVICE_SUNDAY_FACTOR`·`src/constants/colors.ts:50` `DEFAULT_SERVICE_COLOR_STYLE` | `--detail --yes`로 이름을 본다. 이름을 고칠지(가산·색이 바뀐다) 사람이 정한다 |
-| `one-off-migrations` — 일회성 마이그레이션 `migrate:roles`·`migrate:day-activity-extended`를 보관해도 되나(A7-041, 출력에 근거 건수와 함께 나온다) | 위 `users-without-roles`·`schedules-/patterns-day-activity-extended`·`clients-day-activity-extended-limit`가 **모두** 0건이고 `npm run check:roles`도 '문제 0개'일 때만 — roles에 아는 역할과 모르는 값이 섞인 사용자(`migrate:roles`가 모르는 값을 뺀다)는 count()로 셀 수 없어 `check:roles`가 문서를 받아 본다(B2 §4). 그때 `scripts/migrate-roles.ts`·`scripts/migrate-day-activity-extended.ts`를 `scripts/archive/`로 옮기고 package.json `migrate:roles`·`migrate:day-activity-extended`와 `tests/scripts/migrationRunner.test.ts` 목록의 두 이름을 지운다(게이트에서는 2026-11-09에 이미 뺐다 — A1-004·A1-005) | "아직 아니다" — 남은 점검의 할 일대로 마이그레이션을 돌리고 다시 점검한다. `check:roles`에 `roles missing or not array`·`roles empty`·`roles contains invalid values` 줄이 있으면 `migrate:roles`가 먼저다. 그 전에는 스크립트를 지우지 않는다(옛 문서를 고칠 수단이 없어진다) |
+| `one-off-migrations` — 일회성 마이그레이션 `migrate:roles`·`migrate:day-activity-extended`를 보관해도 되나(A7-041, 출력에 근거 건수와 함께 나온다) | 위 `users-without-roles`·`schedules-/patterns-day-activity-extended`·`clients-day-activity-extended-limit`가 **모두** 0건이고 `npm run check:roles`도 '문제 0개'일 때만 — roles에 아는 역할과 모르는 값이 섞인 사용자(`migrate:roles`가 모르는 값을 뺀다)는 count()로 셀 수 없어 `check:roles`가 문서를 받아 본다(B2 §4). 그때 `scripts/migrate-roles.ts`·`scripts/migrate-day-activity-extended.ts`를 scripts 아래 archive 폴더(그때 만든다)로 옮기고 package.json `migrate:roles`·`migrate:day-activity-extended`와 `tests/scripts/migrationRunner.test.ts` 목록의 두 이름을 지운다(게이트에서는 2026-11-09에 이미 뺐다 — A1-004·A1-005) | "아직 아니다" — 남은 점검의 할 일대로 마이그레이션을 돌리고 다시 점검한다. `check:roles`에 `roles missing or not array`·`roles empty`·`roles contains invalid values` 줄이 있으면 `migrate:roles`가 먼저다. 그 전에는 스크립트를 지우지 않는다(옛 문서를 고칠 수단이 없어진다) |
 | `clients-carryover-reseed`(`--detail`) — 기준 연도 없이 시작값·1월 아닌 시작월이 있는 대상자 | **유지 권장** — `src/domain/client/carryover.ts:55, 61`의 `startYear === undefined` 분기(지우면 상세 경고 `ClientInlineDetail`·편집 검사 `clientEditorForm`도) | 관리 › 대상자에서 이월 기준 연도를 채운다(사람이 판단 — 이월 시간이 바뀔 수 있다) |
 | `coach-work-shifts-without-break`(`--detail`) — 휴게 분(`breakMinutes`)이 숫자가 아닌 주거코치 **근무**(`dayType` 없음·`work` — 급여와 같은 판정, A6-001). 주휴·연차·교육 표시는 지금 앱도 휴게 없이 저장하지만 급여가 휴게를 읽지 않아 세지 않는다 | **유지 권장** — `src/domain/payroll/coachPayroll.ts:68`의 `COACH_DEFAULT_BREAK_MINUTES` 폴백(지우면 근무 창 기본값 `src/features/coach/HouseCoachModal.tsx`도 함께) | 급여가 휴게 60분을 뺀다 — 폴백을 지우려면 breakMinutes 백필(채울 값은 사람이 정한다 — 급여 금액이 바뀔 수 있다)과 영향 월 `reportSources` 올림이 먼저 |
 | `scenarios-baseline-without-fingerprint`(`--detail`) — 지문 없는 baseline | `src/domain/scenario/scenarioPromote.ts:176-178`(updatedAt 판정)·`src/types/scenario.ts:26`(`fingerprint?` → 필수)·`scenarioPromote.test.ts` 옛 사례 | 반영 때 확인 창이 더 뜰 뿐이다 — 필요 없는 옛 시나리오를 지운다 |
@@ -184,6 +186,24 @@ CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 
 → `-- --from=2026-12-01 --services=돌봄코치,일용근로 --yes` — 실제로 고친다. 끝의 알림(그 달 60시간 이상 인력·연간 한도를 넘는 대상자)을
   담당자에게 전한다 — 스크립트는 고치지 않는다
 → 다시 돌려 `0건 조정 대상`이면 끝. 급여 화면(관리 › 정산)에서 12월 돌봄코치 4시간 근무가 4시간으로 잡히는지 한 명 확인한다
+
+## 시나리오 9: 저장 모양 바꾸기 — 넓히기 → 옮기기 → 확인 → 좁히기(설계 D8-04)
+
+문서의 필드 이름이나 모양을 바꿀 때(예: 대상자 `assignedStaffIds` → `assigneeIds` — 설계 실행 목록 E5) 한동안 **옛 탭·옛 문서·옛 rules**가 새 앱과 함께 있다.
+한 번에 바꾸면 옛 탭이 보낸 편집이 사라지거나, 목록 쿼리가 옛 문서 하나에 걸려 통째로 거부된다. 그래서 네 단계로 나누고, 단계마다 넘어가는 조건을 본 뒤 다음으로 간다.
+진행 중인 변경은 `docs/운영-점검표.md` '저장 모양 대장'에 한 줄 — 번호가 곧 데이터 모양 버전이다(원본 문서에 버전 필드는 두지 않는다 — 쓰기마다 필드가 늘고,
+옛 문서를 버전으로 거르려 해도 결국 같은 마이그레이션이 필요하다).
+
+| 단계 | 하는 일 | 배포 순서 | 넘어가는 조건 |
+| --- | --- | --- | --- |
+| 1 넓히기 | 새 모양 색인 → 앱이 두 모양을 읽고 새 모양으로 쓴다(입력의 옛 모양도 받는다) → rules가 두 모양을 허용한다 | 색인(Ready 확인) → 앱 → rules — `docs/deployment/firebase-vercel-release.md` | 색인 Ready, 앱·rules 배포 끝 |
+| 2 옮기기 | 마이그레이션 스크립트 — 변경 전 값 파일·감사 1건(`scripts/lib/migrationRunner.ts`), 근무를 고치면 캐시 게이트·신호를 같은 배치에서(`commitScheduleUpdates` — 설계 D2-02) | 태평양 자정 직후 `--dry-run` → `--yes` | `--dry-run` 건수가 예상과 같다 |
+| 3 확인 | `check:legacy`에 '옛 모양 남음' 점검을 더해(`scripts/lib/legacyDataCheck.ts`) 운영 데이터로 센다 | 스크립트 | 0건 — 증적 한 줄을 대장·'증적'에 |
+| 4 좁히기 | 앱이 새 모양만 → rules가 새 모양만 → 옛 키 지우기(옛 탭이 사라진 뒤 — 앱 배포에서 하루 이상) → 옛 색인 삭제 | 앱 → rules → 스크립트 → 색인, 항목마다 별도 배포 | 시나리오 7 — 0건이 된 것만 |
+
+- rules가 읽는 필드(권한 필드)는 1·4단계의 rules를 두 모양 모두에 대해 rules 테스트(`tests/firestore/firestore.rules.test.ts`)로 고정한 뒤 배포한다. 거꾸로 하면 옛 모양에 기대던 계정이 브라우저에서 거부된다.
+- 근무 문서를 고치는 옮기기는 `commitScheduleUpdates`만 쓴다 — 게이트를 나중에 올리면 달력·현황이 낡은 캐시를 준다('운영 규칙' 아래).
+- 캐시 문서(`reportCaches`)의 모양은 이 절차가 아니다 — `schemaVersion`을 올리면(`src/server/cache/reportCache.ts`) 옛 캐시가 미스로 다시 만들어진다.
 
 ## 운영 규칙: 캐시 게이트는 캐시와 함께만 지운다(설계 D2-02)
 
