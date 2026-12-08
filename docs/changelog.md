@@ -7,6 +7,19 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 1 — U4 점검 표시 고착 (E19 — D4-03)
+
+데이터 초기화가 중간에 끊기면 `running`이 남아 앱 전체가 503이었고(점검 판정이 시각을 보지 않았다), 관리 화면은 진행·멈춤·실패를 몰랐다.
+- 점검 판정(`src/server/firebase/admin.ts`)이 POST 시작 판정과 같은 `isDataResetLockActive`를 쓴다 — `running`이고 `updatedAt`이 10분 안일 때만 503.
+  멈춘 `running`·`updatedAt` 없는 `running`은 점검이 아니다. 진행 중에 초기화를 다시 보내면 503이 아니라 409 `data-reset-in-progress`(시작 판정은 이미 트랜잭션 — A3-017).
+- 관리 › 데이터가 화면을 열 때와 초기화를 보낸 뒤 `GET /api/admin/data-reset`을 읽어(1읽기, 구독 없음) 진행 중(지우는 곳·끝낸 종 수·지운 건수·마지막 갱신)·
+  멈춤·실패·마지막 완료를 보인다(`src/features/settings/components/DataResetStatus.tsx`, 상태 해석 `describeDataResetState` — `src/domain/admin/dataReset.ts`).
+  진행 중이면 시작 단추를 막고, 멈춤·실패면 같은 단추가 '이어서 초기화'다. 상태를 못 읽어도 시작은 막지 않는다(서버가 판정).
+- 패널을 상태·대상 목록으로 나눠 래칫 항목(`DataResetPanel` 114줄)을 지웠다. 래칫은 73개(U2·U4가 하나씩 줄였다).
+- 테스트: 점검 판정 `src/server/firebase/admin.test.ts`(새 running 503 · 11분 멈춤·`updatedAt` 없음 통과 · 실패 통과)·역할 행렬
+  `src/server/routes/accountRoutes.access.test.ts`(점검 중 POST는 409)·상태 해석 `src/domain/admin/dataReset.test.ts`·화면 `src/features/settings/components/DataResetPanel.test.tsx`·
+  서비스 계약 `src/services/api-contract.test.ts`. 점검을 심는 테스트(역할 행렬 넷·`tests/integration/scheduleSaveBranches.route.test.ts`)는 새 `updatedAt`을 함께 심는다.
+
 ## 2026-12-08 설계 실행 묶음 1 — U3 지원인력 '내 근무 불가' (E61 — D8-08)
 
 사회복지사가 받아 적은 근무 불가가 맞는지 본인이 확인할 길이 없었다. 읽기 전용으로 본인 것만 연다.

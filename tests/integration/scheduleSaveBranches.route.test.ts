@@ -238,7 +238,7 @@ describe("인증·인가 — 실제 편집자 경계(requireScheduleEditor), 겸
     await seedSchedule("seeded");
     if (userOver === null) await db().collection("users").doc("staff-1").delete();
     else if (Object.keys(userOver).length > 0) await db().collection("users").doc("staff-1").set(userOver, { merge: true });
-    if (maintenance) await db().collection("systemOperations").doc("data-reset").set({ status: "running" });
+    if (maintenance) await db().collection("systemOperations").doc("data-reset").set({ status: "running", updatedAt: new Date().toISOString() });
 
     await expectRejectedWithoutWrites(() => post([shift({ startTime: "13:00", endTime: "14:00" })], actor),
       { status, error, bucket: "untouched", uid: actor ?? "staff-1" });

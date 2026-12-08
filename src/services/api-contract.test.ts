@@ -44,8 +44,8 @@ import { fetchAiConfigured, parseAvailabilityText } from "./ai-parse.service";
 import { fetchRosterAiConfigured } from "./ai-roster.service";
 import { deleteClient, hardDeleteClient, saveClient, saveClientsBatch } from "./client.service";
 import {
-  changeOwnPassword, createAccount, resetAccountPassword, resetApplicationData, resolveSignupRequest, toggleUserActive,
-  updateAccount,
+  changeOwnPassword, createAccount, fetchDataResetState, resetAccountPassword, resetApplicationData, resolveSignupRequest,
+  toggleUserActive, updateAccount,
 } from "./account.service";
 import { deleteUnitPrice, saveUnitPrice, saveUnitPricesBatch } from "./unit-price.service";
 import {
@@ -327,6 +327,13 @@ const cases: Case[] = [
     run: () => resetApplicationData("초기화"),
     requests: [{ url: "/api/admin/data-reset", method: "POST", headers: JSON_AUTH, json: { confirmText: "초기화" } }],
     failure: { kind: "code", fallback: "data-reset-failed" },
+  },
+  { name: "fetchDataResetState",
+    run: () => fetchDataResetState(),
+    requests: [{ url: "/api/admin/data-reset", headers: AUTH }],
+    okReply: { state: { status: "running", currentCollectionIndex: 2 } },
+    result: { status: "running", currentCollectionIndex: 2 },
+    failure: { kind: "code", fallback: "data-reset-state-failed" },
   },
   { name: "saveUnitPrice",
     run: () => saveUnitPrice(PRICE, "u-1"),

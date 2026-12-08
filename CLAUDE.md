@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-12-08 (설계 실행 묶음 1 U2 — 근무 불가 사유 화면: 관리 › 근무 불가에 '이달 한눈에'·'한 사람씩', 사유 20자 상한 하나, GET이 사용 중지 인력 키를 뺀다. 그 전: 설계 실행 묶음 0 — U1 휴게 새 규칙: 2026-12-01 이후 시작한 정확히 4시간 돌봄코치·일용근로는 휴게 0, 재계산 스크립트 날짜·서비스 인자·방문요양·방문목욕·분할 여부는 대상자에서, 마이그레이션은 게이트를 근무 갱신과 같은 배치로 — 배포 뒤 운영 재계산은 시나리오 8. 그 전: 2026-12-01 수정 로드맵 3순위 3-7 — 레거시 점검 도구 `check:legacy`·주석 규칙 — **수정 로드맵 1~3순위 코드·문서 완료**)
+> 마지막 업데이트: 2026-12-08 (설계 실행 묶음 1 U2~U4 — 근무 불가 사유 화면: 관리 › 근무 불가에 '이달 한눈에'·'한 사람씩', 사유 20자 상한 하나, GET이 사용 중지 인력 키를 뺀다 · 지원인력 홈 '내 근무 불가'(`/api/worker-availability/mine`) · 멈춘 초기화는 점검이 아니고 관리 › 데이터가 상태와 '이어서 초기화'를 보인다. 그 전: 설계 실행 묶음 0 — U1 휴게 새 규칙: 2026-12-01 이후 시작한 정확히 4시간 돌봄코치·일용근로는 휴게 0, 재계산 스크립트 날짜·서비스 인자·방문요양·방문목욕·분할 여부는 대상자에서, 마이그레이션은 게이트를 근무 갱신과 같은 배치로 — 배포 뒤 운영 재계산은 시나리오 8. 그 전: 2026-12-01 수정 로드맵 3순위 3-7 — 레거시 점검 도구 `check:legacy`·주석 규칙 — **수정 로드맵 1~3순위 코드·문서 완료**)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -55,8 +55,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-12-08 U2): lint · tsc · vitest **342 files / 4941 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0,
-에뮬레이터 test:integration **149** · test:e2e:emulator **27** 로컬 통과(rules **60**·smoke:http는 2026-12-01 — U1·U2는 rules를 바꾸지 않았다).
+최신 검증(2026-12-08 U4): lint · tsc · vitest **344 files / 4990 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0,
+에뮬레이터 test:integration **151** · test:e2e:emulator **27** 로컬 통과(rules **60**·smoke:http는 2026-12-01 — U1~U4는 rules를 바꾸지 않았다).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 
@@ -111,7 +111,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
 features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대·동적 import 포함),
 모든 파일 600줄 상한(예외 목록 `PENDING_SPLIT`은 비어 있다)도 여기서 막습니다. 레이어 역방향·패키지 정책 예외는 **0건**이다(A4-024 해소).
 **함수 본문 100줄 래칫**도 같은 테스트다 — 측정 `src/architecture/functionLengths.ts`, 상한·목록 `src/architecture/longFunctions.ts`.
-지금 넘는 75개는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
+지금 넘는 73개는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
 키가 "경로 › 함수 이름"이라 긴 함수의 이름을 바꾸거나 옮기면 목록의 키도 고친다.
 **라우트 테스트 래칫** `src/architecture/route-tests.test.ts` — `server/routes` 핸들러와 `app/api` 어댑터가 같은 경로·같은 HTTP 메서드로 짝을 이루고, 메서드마다
 그 이름을 import하는 테스트(src·tests, 에뮬레이터 통합 포함)가 있어야 한다(예외 `UNTESTED_ROUTE_METHODS`는 실제와 같아야 하고 지금 비어 있다 — 새 메서드는 테스트와 함께).
@@ -192,7 +192,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건, **2글자 이상**·사용자별 10분 60회 (주거코치의 유일한 대상자 경로) |
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성, 사용자별 1시간 5회). admin이 아닌 화면의 인력 목록은 users 폴백 없이 이것에 기댄다 |
 | `/api/signup` | 자가 회원가입 (무인증). 하루(24시간 창) 100건 → 승인 대기 30건 → IP 분당 5건 → 전역 분당 30건 순으로 막는다. IP는 플랫폼 헤더(`x-vercel-forwarded-for`→`x-real-ip`, IPv6 /64)만 쓰고 클라이언트 `X-Forwarded-For`는 읽지 않는다 |
-| `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount`로만 판정(아래). 계정 생성은 `roles` 배열만 받는다(단일 `role`은 400 `invalid-roles`, B2-012). 관리자 본인 사용 중지 400 `cannot-deactivate-self`, 마지막 활성 관리자의 사용 중지·관리자 역할 빼기 409 `cannot-remove-last-admin`(대상 문서 쓰기와 같은 트랜잭션에서 센다 — `server/access/activeAdmins.ts`, 막히면 먼저 바꾼 Auth를 되돌린다 `revertAccountMutation`). 계정 수정·사용 중지·가입 승인의 경로 uid 형식이 틀리면 400 `invalid-uid` |
+| `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount`로만 판정(아래). 계정 생성은 `roles` 배열만 받는다(단일 `role`은 400 `invalid-roles`, B2-012). 관리자 본인 사용 중지 400 `cannot-deactivate-self`, 마지막 활성 관리자의 사용 중지·관리자 역할 빼기 409 `cannot-remove-last-admin`(대상 문서 쓰기와 같은 트랜잭션에서 센다 — `server/access/activeAdmins.ts`, 막히면 먼저 바꾼 Auth를 되돌린다 `revertAccountMutation`). 계정 수정·사용 중지·가입 승인의 경로 uid 형식이 틀리면 400 `invalid-uid`. 데이터 초기화(`/api/admin/data-reset`)의 점검 표시는 `running`이고 10분 안에 갱신됐을 때만 인증 API를 503으로 막는다(`isDataResetLockActive` — 멈춘 `running`은 점검 아님, D4-03). 관리 › 데이터가 GET으로 상태(진행 중·멈춤·실패)를 보이고 같은 POST가 '이어서 초기화'다 |
 | `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.

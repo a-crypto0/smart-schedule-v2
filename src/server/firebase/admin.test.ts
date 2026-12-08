@@ -25,7 +25,7 @@ vi.mock("@/server/firebase/firestore", () => ({
   }),
 }));
 
-import { requireActiveUser, requireAdmin, requireScheduleEditor } from "./admin";
+import { invalidateMaintenanceFlagCache, requireActiveUser, requireAdmin, requireScheduleEditor } from "./admin";
 
 const ACTIVE_WORKER = { name: "김지원", role: "worker", roles: ["worker"], isActive: true };
 const AUTH_TIME = 1_762_000_000;
@@ -98,5 +98,35 @@ describe("requireActiveUser", () => {
     mocks.verifyIdToken.mockRejectedValue(Object.assign(new Error("The user record is disabled."), { code: "auth/user-disabled" }));
     await expect(requireActiveUser("Bearer t", { checkRevoked: true })).rejects.toThrow(/^active-user-required$/);
     expect(mocks.userDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe("점검 표시 — 멈춘 `running`은 점검이 아니다(설계 D4-03)", () => {
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    invalidateMaintenanceFlagCache();
+    mocks.verifyIdToken.mockResolvedValue({ uid: "u1", auth_time: AUTH_TIME });
+    mocks.userDoc.mockResolvedValue(userSnap(ACTIVE_WORKER));
+  });
+
+  it("진행이 갱신되고 있으면 503 maintenance-mode로 막는다", async () => {
+    mocks.maintenance.mockResolvedValue({ data: () => ({ status: "running", updatedAt: minutesAgo(1) }) });
+    await expect(requireActiveUser("Bearer t")).rejects.toThrow("maintenance-mode");
+  });
+
+  it("10분 넘게 갱신이 없거나 시각이 없는 `running`은 막지 않는다 — 끊긴 초기화 하나로 앱 전체가 멈추지 않게", async () => {
+    mocks.maintenance.mockResolvedValue({ data: () => ({ status: "running", updatedAt: minutesAgo(11) }) });
+    await expect(requireActiveUser("Bearer t")).resolves.toMatchObject({ uid: "u1" });
+
+    invalidateMaintenanceFlagCache();
+    mocks.maintenance.mockResolvedValue({ data: () => ({ status: "running" }) });
+    await expect(requireActiveUser("Bearer t")).resolves.toMatchObject({ uid: "u1" });
+  });
+
+  it("실패·완료 표시는 점검이 아니다", async () => {
+    mocks.maintenance.mockResolvedValue({ data: () => ({ status: "failed", updatedAt: minutesAgo(0) }) });
+    await expect(requireActiveUser("Bearer t")).resolves.toMatchObject({ uid: "u1" });
   });
 });

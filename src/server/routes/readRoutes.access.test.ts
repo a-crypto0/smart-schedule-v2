@@ -49,7 +49,7 @@ const fake = vi.hoisted(() => {
     path: `${name}/${id}`,
     get: async () => {
       if (name === "users") return { id, exists: state.users.has(id), data: () => state.users.get(id) };
-      if (name === "systemOperations") return { id, exists: true, data: () => (state.maintenance ? { status: "running" } : undefined) };
+      if (name === "systemOperations") return { id, exists: true, data: () => (state.maintenance ? { status: "running", updatedAt: new Date().toISOString() } : undefined) };
       state.touched.push(`get ${name}/${id}`);
       return snapshot(`${name}/${id}`);
     },

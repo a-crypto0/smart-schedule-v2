@@ -87,3 +87,61 @@ export function chunkDocumentIds(ids: string[], size = MAX_DATA_RESET_DELETES_PE
   }
   return chunks;
 }
+
+/**
+ * 데이터 관리 화면이 보이는 초기화 상태(설계 D4-03 — 실행 목록 E19).
+ * `stalled`는 `running`이지만 `DATA_RESET_STALE_AFTER_MS` 넘게 갱신이 없는 것 — 서버가 점검으로 보지 않고(앱은 다시 열린다)
+ * 같은 POST가 이어서 지운다. `failed`도 같은 POST로 이어 간다.
+ */
+export type DataResetPhase = "none" | "running" | "stalled" | "failed" | "completed";
+
+export interface DataResetStatusView {
+  phase: DataResetPhase;
+  /** 지우던(또는 멈춘) 컬렉션의 화면 이름. 모르면 undefined. */
+  collectionLabel?: string;
+  /** 다 지운 컬렉션 수 / 전체. */
+  doneCollections: number;
+  totalCollections: number;
+  /** 지금까지 지운 문서 수(이어서 한 몫 포함). */
+  deletedTotal: number;
+  /** 단계의 기준 시각(ISO) — 완료는 completedAt, 실패는 failedAt, 그 밖은 updatedAt. */
+  at?: string;
+}
+
+function isResetCollection(value: unknown): value is (typeof RESET_COLLECTIONS)[number] {
+  return typeof value === "string" && (RESET_COLLECTIONS as readonly string[]).includes(value);
+}
+
+/** `GET /api/admin/data-reset`의 `state`(문서 그대로, 없으면 null)를 화면 상태로. 모르는 모양은 `none`. */
+export function describeDataResetState(state: unknown, nowMs = Date.now()): DataResetStatusView {
+  const totalCollections = RESET_COLLECTIONS.length;
+  const record = state && typeof state === "object" ? state as Record<string, unknown> : undefined;
+  const status = record?.status;
+  if (!record || (status !== "running" && status !== "failed" && status !== "completed")) {
+    return { phase: "none", doneCollections: 0, totalCollections, deletedTotal: 0 };
+  }
+
+  const phase: DataResetPhase = status === "running"
+    ? (isDataResetLockActive(record, nowMs) ? "running" : "stalled")
+    : status;
+  const index = record.currentCollectionIndex;
+  const doneCollections = Number.isInteger(index) ? Math.min(Math.max(0, index as number), totalCollections) : 0;
+  const current = isResetCollection(record.currentCollection)
+    ? record.currentCollection
+    : (phase !== "completed" && doneCollections < totalCollections ? RESET_COLLECTIONS[doneCollections] : undefined);
+  const counts = record.deletedCounts && typeof record.deletedCounts === "object"
+    ? Object.values(record.deletedCounts as Record<string, unknown>)
+    : [];
+  const deletedTotal = counts.reduce<number>((sum, value) => sum + (typeof value === "number" && Number.isFinite(value) ? value : 0), 0);
+  const atField = phase === "completed" ? record.completedAt : phase === "failed" ? record.failedAt : record.updatedAt;
+  const at = typeof atField === "string" ? atField : typeof record.updatedAt === "string" ? record.updatedAt : undefined;
+
+  return {
+    phase,
+    ...(phase !== "completed" && current && { collectionLabel: RESET_COLLECTION_LABELS[current] }),
+    doneCollections: phase === "completed" ? totalCollections : doneCollections,
+    totalCollections,
+    deletedTotal,
+    ...(at && { at }),
+  };
+}
