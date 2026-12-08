@@ -46,6 +46,25 @@ export function getUserRoles(user: RoleBearer): UserRole[] {
   return isUserRole(user.role) ? [user.role] : [];
 }
 
+/**
+ * 저장된 `roles`의 모양 — rules(`rolesOf()`)와 이 파일(`getUserRoles`)이 같게 보는지 가른다(B5-023 · 설계 D3-02).
+ * `missing`(키 없음)은 둘 다 옛 `role`로 보고, `mixed`(아는 값 + 모르는 값)는 둘 다 아는 값만 본다.
+ * `empty`·`unknown-only`·`not-array`(문자열·맵)는 서버가 `role`로 폴백하지만 rules는 그렇지 않다 — 고치면 그 계정의 권한이
+ * `role` 값으로 정해지므로 사람이 확인한다(`ROLE_SHAPES_NEEDING_REVIEW` — `migrate:roles`가 목록을 보이고 멈춘다, `check:legacy`가 센다).
+ */
+export type RolesShape = "valid" | "missing" | "empty" | "unknown-only" | "mixed" | "not-array";
+
+export const ROLE_SHAPES_NEEDING_REVIEW: readonly RolesShape[] = ["empty", "unknown-only", "not-array"];
+
+export function rolesShape(roles: unknown): RolesShape {
+  if (roles === undefined) return "missing";
+  if (!Array.isArray(roles)) return "not-array";
+  if (roles.length === 0) return "empty";
+  const known = roles.filter(isUserRole).length;
+  if (known === 0) return "unknown-only";
+  return known === roles.length ? "valid" : "mixed";
+}
+
 export function hasRole(user: RoleBearer, role: UserRole): boolean {
   return getUserRoles(user).includes(role);
 }
@@ -142,6 +161,7 @@ export const readsOwnSchedulesOnly = readsAsWorkerOnly;
 /**
  * 임의의 입력을 유효한 역할 배열로 정규화.
  * 중복 제거 + 유효 역할만 + 우선순위 순서 고정. 비어 있으면 빈 배열.
+ * ⚠️ 모르는 값은 버린다 — 요청 본문은 `parseRolesInput`으로 받는다(모르는 값 400).
  */
 export function normalizeRoles(input: unknown): UserRole[] {
   const list = Array.isArray(input) ? input : [input];
@@ -150,4 +170,14 @@ export function normalizeRoles(input: unknown): UserRole[] {
     if (isUserRole(value)) owned.add(value);
   }
   return ALL_ROLES.filter((role) => owned.has(role));
+}
+
+/**
+ * 요청 본문의 역할 — 배열이고 값이 모두 아는 역할이며 1개 이상이어야 한다. 아니면 400 `invalid-roles`.
+ * 모르는 값을 버리고 저장하면 보낸 사람이 고른 역할과 저장된 역할이 조용히 달라진다(설계 D5-04).
+ * 계정 생성·수정·가입 승인이 쓴다. 문자열 하나(`"admin"`)도 배열이 아니라 거부한다(B2-012 — 역할은 `roles` 배열로만).
+ */
+export function parseRolesInput(input: unknown): UserRole[] {
+  if (!Array.isArray(input) || input.length === 0 || !input.every(isUserRole)) throw new Error("invalid-roles");
+  return normalizeRoles(input);
 }

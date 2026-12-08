@@ -1,10 +1,11 @@
 // src/features/settings/components/coach/ConfigEditor.tsx
-// HouseCoachRosterPanel에서 분리한 근무 코드 프리셋 + 코치별 급여 파라미터 편집(admin 전용). 동작 불변.
+// 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터 편집(admin 전용).
 "use client";
 import { useState, useEffect } from "react";
 import { saveHouseCoachConfig } from "@/services/house-coach.service";
 import { Button } from "@/components/ui/Button";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import { isReservedRosterCode, rosterCodeKey } from "@/domain/shared/csv/houseCoachRoster";
 import toast from "react-hot-toast";
 import type { Worker, HouseCoachConfig, HouseCoachShiftPreset, HouseCoachPayParams } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
@@ -17,6 +18,20 @@ const NEW_PRESET: HouseCoachShiftPreset = {
 const DEFAULT_PARAMS: HouseCoachPayParams = { dailyContractHours: 8, weeklyRestEligible: true };
 
 // ── 근무 코드 프리셋 + 코치별 급여 파라미터 편집 (admin 전용) ────────────────
+/** 저장 전 프리셋 검사 — 서버(`src/server/routes/house-coach-config.ts`)와 같은 판정. 문제가 없으면 null. */
+function presetsError(presets: HouseCoachShiftPreset[]): string | null {
+  const codes = presets.map((preset) => preset.code.trim());
+  if (codes.some((code) => code.length === 0)) return "코드 이름을 입력해주세요.";
+  // 근무표 가져오기가 먼저 다르게 읽는 글자, 대소문자만 다른 코드(설계 D5-04).
+  const reserved = codes.find(isReservedRosterCode);
+  if (reserved !== undefined) {
+    return `'${reserved}'은(는) 근무 코드로 쓸 수 없습니다. 주휴·연차·교육·회의나 '공'으로 시작하는 글자는 근무표 칸에서 다른 뜻입니다.`;
+  }
+  if (new Set(codes.map(rosterCodeKey)).size !== codes.length) return "코드 이름이 중복됩니다(대소문자만 달라도 같은 코드입니다).";
+  if (presets.some((preset) => preset.nightBreakMinutes > preset.breakMinutes)) return "야간대 휴게는 전체 휴게시간을 넘을 수 없습니다.";
+  return null;
+}
+
 export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: HouseCoachConfig | null }) {
   const [presets, setPresets] = useState<HouseCoachShiftPreset[]>([]);
   const [params, setParams] = useState<Record<string, HouseCoachPayParams>>({});
@@ -45,17 +60,9 @@ export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: H
 
   async function handleSave() {
     if (saving) return;
-    const codes = presets.map((preset) => preset.code.trim());
-    if (codes.some((code) => code.length === 0)) {
-      toast.error("코드 이름을 입력해주세요.");
-      return;
-    }
-    if (new Set(codes).size !== codes.length) {
-      toast.error("코드 이름이 중복됩니다.");
-      return;
-    }
-    if (presets.some((preset) => preset.nightBreakMinutes > preset.breakMinutes)) {
-      toast.error("야간대 휴게는 전체 휴게시간을 넘을 수 없습니다.");
+    const error = presetsError(presets);
+    if (error) {
+      toast.error(error);
       return;
     }
     setSaving(true);

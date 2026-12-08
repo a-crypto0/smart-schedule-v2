@@ -12,8 +12,11 @@ import {
   isCenterViewer,
   isWorkerOnlyUser,
   normalizeRoles,
+  parseRolesInput,
   primaryRole,
   readsAsWorkerOnly,
+  ROLE_SHAPES_NEEDING_REVIEW,
+  rolesShape,
   readsOwnSchedulesOnly,
 } from "@/domain/access/roles";
 
@@ -41,6 +44,50 @@ describe("getUserRoles", () => {
   it("returns an empty array for null/empty", () => {
     expect(getUserRoles(null)).toEqual([]);
     expect(getUserRoles({})).toEqual([]);
+  });
+});
+
+// 서버 방향(B5-023 · 설계 D3-02) — rules와 다르게 보는 모양에서도 서버는 옛 role로 폴백한다. 폴백은 role 사본을 지울 때 함께 없앤다.
+describe("getUserRoles — rules와 갈리는 모양은 옛 role로", () => {
+  it.each<[string, unknown]>([
+    ["빈 배열", []],
+    ["모르는 값뿐인 배열", ["houseCoach", "owner"]],
+    ["문자열", "admin"],
+    ["맵", { admin: true }],
+  ])("%s → role", (_label, roles) => {
+    expect(getUserRoles({ role: "worker", roles } as never)).toEqual(["worker"]);
+  });
+
+  it("아는 값이 섞이면 아는 값만(role은 보지 않는다)", () => {
+    expect(getUserRoles({ role: "admin", roles: ["worker", "bogus"] } as never)).toEqual(["worker"]);
+  });
+});
+
+describe("rolesShape — 사람이 확인할 모양을 가른다", () => {
+  it.each<[unknown, string]>([
+    [undefined, "missing"],
+    [[], "empty"],
+    [["bogus"], "unknown-only"],
+    ["admin", "not-array"],
+    [{ admin: true }, "not-array"],
+    [["worker", "bogus"], "mixed"],
+    [["coach", "worker"], "valid"],
+  ])("%j → %s", (roles, shape) => {
+    expect(rolesShape(roles)).toBe(shape);
+  });
+
+  it("사람이 확인할 모양은 rules와 서버가 갈리는 셋이다", () => {
+    expect(ROLE_SHAPES_NEEDING_REVIEW).toEqual(["empty", "unknown-only", "not-array"]);
+  });
+});
+
+describe("parseRolesInput — 요청 본문의 역할(설계 D5-04)", () => {
+  it("아는 역할만 담긴 배열을 정규화한다", () => {
+    expect(parseRolesInput(["worker", "coach", "worker"])).toEqual(["coach", "worker"]);
+  });
+
+  it.each<[unknown]>([[[]], [["bogus"]], [["worker", "bogus"]], ["worker"], [null], [undefined]])("%j → invalid-roles", (input) => {
+    expect(() => parseRolesInput(input)).toThrow("invalid-roles");
   });
 });
 

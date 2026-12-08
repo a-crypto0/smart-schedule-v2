@@ -14,13 +14,18 @@
  *
  * 자격증명은 서버 API와 동일한 환경변수를 쓴다(scripts/lib/firebaseAdmin.ts).
  *
+ * ⚠️ rules와 서버가 다르게 보는 모양(빈 배열·모르는 값뿐·배열 아님 — `ROLE_SHAPES_NEEDING_REVIEW`)은 고치면 그 계정의 권한이
+ * 옛 `role` 값으로 정해진다. 그런 문서가 하나라도 있으면 목록을 보이고 **아무것도 쓰지 않고 멈춘다** — 사람이 각 계정의 `role`이
+ * 맞는지(관리 › 지원인력·계정) 확인한 뒤 `--roles-reviewed`를 붙여 다시 돌린다(설계 D3-02).
+ *
  * 사용:
  *   npm run migrate:roles -- --dry-run --yes   # 변경 없이 미리보기
  *   npm run migrate:roles -- --yes             # 실제 백필 수행
+ *   npm run migrate:roles -- --yes --roles-reviewed   # 확인할 목록의 role을 사람이 본 뒤
  *
  * 중요: 새 Firestore 규칙(users.list가 roles를 요구)을 배포하기 "전에" 실행할 것.
  */
-import { ALL_ROLES, getUserRoles } from "@/domain/access/roles";
+import { getUserRoles, ROLE_SHAPES_NEEDING_REVIEW, rolesShape } from "@/domain/access/roles";
 import { getMigrationDb } from "./lib/firebaseAdmin";
 import {
   confirmEstimatedReads,
@@ -31,21 +36,28 @@ import {
 } from "./lib/migrationRunner";
 
 const MIGRATION = "migrate:roles";
-
-function hasValidRolesArray(value: unknown): boolean {
-  return Array.isArray(value)
-    && value.length > 0
-    && value.every((role) => (ALL_ROLES as readonly unknown[]).includes(role));
-}
+const REVIEWED_FLAG = "--roles-reviewed";
 
 async function main(): Promise<void> {
   const dryRun = parseDryRun();
   const db = getMigrationDb();
   await confirmEstimatedReads([{ label: "users", query: db.collection("users") }]);
   const now = new Date().toISOString();
-  const changeLog = openMigrationChangeLog(MIGRATION, { dryRun, now });
-
   const snap = await db.collection("users").get();
+
+  const review = snap.docs.filter((docSnap) => ROLE_SHAPES_NEEDING_REVIEW.includes(rolesShape(docSnap.data().roles)));
+  if (review.length > 0) {
+    console.log(`rules와 서버가 다르게 보는 roles ${review.length}건 — 고치면 아래 role 값이 그 계정의 권한이 된다:`);
+    for (const docSnap of review) {
+      const data = docSnap.data();
+      console.log(`  ${docSnap.id}: ${rolesShape(data.roles)} roles=${JSON.stringify(data.roles)} → role=${JSON.stringify(data.role)}`);
+    }
+    if (!process.argv.includes(REVIEWED_FLAG)) {
+      throw new Error(`각 계정의 role이 맞는지 확인한 뒤 ${REVIEWED_FLAG}를 붙여 다시 돌리세요 — 아무것도 쓰지 않았습니다.`);
+    }
+  }
+
+  const changeLog = openMigrationChangeLog(MIGRATION, { dryRun, now });
   let updated = 0;
   let skipped = 0;
   let invalid = 0;
@@ -53,7 +65,7 @@ async function main(): Promise<void> {
   const writer = db.bulkWriter();
   snap.forEach((docSnap) => {
     const data = docSnap.data();
-    if (hasValidRolesArray(data.roles)) {
+    if (rolesShape(data.roles) === "valid") {
       skipped += 1;
       return;
     }

@@ -7,6 +7,24 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 3 — U12 '없음' = 키 삭제·정본 하나·쓸 때 검사·역할 폴백 점검 (E2 — D1-01 · E3 — D1-03 · E27 — D5-04 · E11 — D3-02)
+
+'없음'을 키 없음·`[]`·`""`·`{}` 여러 모양으로 저장했고, 같은 개념이 두 곳(시니어 한도·패턴 공휴일·활동지원 합계·팀 목록)에 있었고, 쓸 때 목록과 대조하지 않는 값(등급·역할·근무 코드)이 있었다(설계 1·5단계).
+- '없음' = 키 삭제(E2) — 계정 수정의 빈 소속·메모(`src/server/routes/admin/users/[uid].ts`), 가용성 월별 빈 목록 저장·DELETE(`src/server/routes/worker-availability.ts`)가 `FieldValue.delete()`로 키를 지운다.
+  상시 DELETE도 `{}`(모든 요일 불가) 대신 키 삭제(= 미설정 — 화면은 부르지 않는다, 모든 요일 불가는 PUT `{ weekly: {} }`). 읽기는 옛 `[]`·`""`도 '없음'으로 받는다.
+- 정본 하나(E3) — 서버가 옛 `시니어SessionLimit`을 받지 않고, 패턴은 `holidayPolicy`만 쓴다(옛 화면 탭의 `skipHolidays`는 받아 바꿔 쓴다, 변경 이력 요약에서도 뺐다).
+  활동지원 월 한도 = 재원 합을 서버가 강제(400 `client-activity-total-mismatch` — 한도·재원을 건드린 저장만), 대상자·계정의 팀을 `settings/teamConfig.teams`와 대조(400 `invalid-team`,
+  지금 팀은 유지 — `configuredTeams`·`unlistedTeams`, 저장마다 설정 1읽기).
+- 쓸 때 검사(E27) — 대상자 장기요양 등급은 목록 안(새로 쓰거나 바꾼 값만, 400 `invalid-ltc-grade` — 편집 칸은 목록 밖 옛 값을 '다시 골라 주세요'로 보인다), 역할은 `parseRolesInput`
+  (모르는 값이 섞이면 400 `invalid-roles` — 계정 생성·수정·가입 승인), 주거코치 근무 코드는 하루 유형 예약어·대소문자만 다른 중복을 거부(400 `invalid-house-coach-code`, 설정 화면도 같은 검사 —
+  `isReservedRosterCode`·`rosterCodeKey`).
+- 역할 폴백(E11) — `rolesShape`·`ROLE_SHAPES_NEEDING_REVIEW`(`src/domain/access/roles.ts`)와 서버 방향 테스트. `migrate:roles`는 rules·서버가 다르게 보는 계정(빈 배열·모르는 값뿐·배열 아님)이 있으면
+  목록을 보이고 쓰기 전에 멈춘다(`--roles-reviewed`로 진행).
+- `check:legacy` — 점검 목록을 `scripts/lib/legacyDataCheckList.ts`로 나누고(600줄 상한) count() 5건(`clients-senior-session-limit`·`clients-ltc-grade-unlisted`·`patterns-without-holiday-policy`·
+  `patterns-unlisted-service`·`patterns-day-of-week-number`)과 `--detail` 2건(`clients-service-limit-unlisted-keys`·`users-roles-needs-review`)을 더했다. 에뮬레이터 테스트가 `not-in`의 null 제외·
+  배열이 범위 비교에 걸리지 않음을 확인한다. 운영 시나리오 7의 줄 번호도 지금 코드에 맞췄다.
+- 운영 영향 — 재원 합과 한도가 이미 다른 대상자는 한도를 고칠 때 재원 칸을 맞춰야 저장된다. 목록 밖 팀·등급은 그대로 두면 막히지 않는다.
+
 ## 2026-12-08 설계 실행 묶음 3 — U11 능력표·코드표 한 벌·이름 정리 (E25 — D5-02 · E26 — D5-01 · E29 — D5-06)
 
 서비스 정보가 능력표 밖 다섯 곳에 있었고 표에 없는 능력이 한글 이름 비교 59줄로 흩어져 있었다. 역할·근태·주거코치 하루 유형·등급도 목록이 여러 벌이었다(설계 5단계 부족한 점 1·2·5).

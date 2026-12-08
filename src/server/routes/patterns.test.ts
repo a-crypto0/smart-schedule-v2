@@ -58,18 +58,32 @@ beforeEach(() => {
 });
 
 describe("POST /api/patterns", () => {
-  it("새 패턴 — 요일은 중복 없이 정렬하고, 이름은 문서에서, 공휴일 정책은 skipHolidays에서 정해 감사 로그와 함께 쓴다", async () => {
+  it("새 패턴 — 요일은 중복 없이 정렬하고, 이름은 문서에서, 옛 skipHolidays만 와도 공휴일 정책으로 바꿔 감사 로그와 함께 쓴다", async () => {
     expect((await send("POST", { items: [pattern({ clientName: "가짜", workerName: "가짜" })] })).status).toBe(200);
-    expect(fakeWritesTo("patterns/")[0].data).toMatchObject({
+    const stored = fakeWritesTo("patterns/")[0].data!;
+    expect(stored).toMatchObject({
       clientId: "mine", clientName: "김담당", workerId: "w1", workerName: "김인력",
-      dayOfWeek: [1, 3], skipHolidays: false, holidayPolicy: "include",
+      dayOfWeek: [1, 3], holidayPolicy: "include",
     });
+    // 옛 사본은 새로 쓰지 않는다 — 정본은 holidayPolicy 하나(설계 D1-03).
+    expect(stored).not.toHaveProperty("skipHolidays");
     expect(fakeWritesTo("auditLogs/").map((write) => write.data?.action)).toEqual(["pattern.create"]);
   });
 
-  it("공휴일 정책을 주면 skipHolidays를 그 정책에 맞춘다(옛 화면과 같은 해석)", async () => {
+  it("공휴일 정책이 정본이다 — 옛 skipHolidays와 함께 와도 정책만 쓴다", async () => {
     await send("POST", { items: [pattern({ holidayPolicy: "exclude" })] });
-    expect(fakeWritesTo("patterns/")[0].data).toMatchObject({ skipHolidays: true, holidayPolicy: "exclude" });
+    const stored = fakeWritesTo("patterns/")[0].data!;
+    expect(stored).toMatchObject({ holidayPolicy: "exclude" });
+    expect(stored).not.toHaveProperty("skipHolidays");
+  });
+
+  it("정책만 보내도 된다(지금 화면) — 둘 다 없거나 skipHolidays가 boolean이 아니면 400", async () => {
+    const { skipHolidays: _omit, ...neither } = pattern();
+    await expectRejected(await send("POST", { items: [neither] }), 400, "invalid-pattern-input");
+    await expectRejected(await send("POST", { items: [pattern({ skipHolidays: "yes", holidayPolicy: "include" })] }), 400, "invalid-pattern-input");
+    const { skipHolidays: _omit2, ...policyOnly } = pattern({ holidayPolicy: "only" });
+    expect((await send("POST", { items: [policyOnly] })).status).toBe(200);
+    expect(fakeWritesTo("patterns/")[0].data).toMatchObject({ holidayPolicy: "only" });
   });
 
   it("자정을 넘는 근무는 표시가 있어야 한다", async () => {

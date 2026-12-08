@@ -26,6 +26,22 @@ const MARKER_ALIASES: Record<string, HouseCoachDayType> = {
   연가: "annualLeave",
 };
 
+/** 표시용 공휴일 접두사 — 칸의 "공A"는 근무 코드 A다. */
+const HOLIDAY_PREFIX = "공";
+const EDUCATION_PREFIX = /^(?:교육|회의)/;
+
+/** 근무 코드를 칸에서 찾는 열쇠 — 앞뒤 공백·대소문자를 무시한다. */
+export const rosterCodeKey = (code: string): string => code.trim().toLowerCase();
+
+/**
+ * 근무 코드로 쓸 수 없는 글자인가 — 근무표 칸이 근무 코드보다 먼저 다르게 읽는 글자다: 주휴·연차 표시(별칭 포함),
+ * '교육'·'회의'로 시작(교육 시간), '공'으로 시작(공휴일 표시 접두사로 떼어 읽는다). 서버 설정 저장과 화면이 같이 쓴다(설계 D5-04).
+ */
+export function isReservedRosterCode(code: string): boolean {
+  const value = code.trim();
+  return Object.hasOwn(MARKER_ALIASES, value) || EDUCATION_PREFIX.test(value) || value.startsWith(HOLIDAY_PREFIX);
+}
+
 /**
  * 셀 하나를 해석. 셀에는 근무 코드, 주휴/연차 마커, 또는 교육 시간(교육3 = 3시간)을 적는다.
  * 빈 칸은 null(건너뜀), 알 수 없는 값은 error 문자열을 돌려준다.
@@ -49,12 +65,12 @@ function interpretRosterCell(
     }
     return { kind: "education", educationMinutes: Math.round(hours * 60) };
   }
-  if (/^(?:교육|회의)/.test(value)) {
+  if (EDUCATION_PREFIX.test(value)) {
     return { error: "교육·회의는 시간을 함께 적어주세요. 예: 교육3" };
   }
 
   // 근무 코드 — 표시용 "공"(공휴일) 접두사가 붙어 있으면 떼고 매칭한다
-  const codeKey = (value.startsWith("공") ? value.slice(1) : value).trim().toLowerCase();
+  const codeKey = rosterCodeKey(value.startsWith(HOLIDAY_PREFIX) ? value.slice(HOLIDAY_PREFIX.length) : value);
   const preset = presetByCode.get(codeKey);
   if (preset) return { kind: "work", preset };
 
@@ -106,7 +122,7 @@ export function parseHouseCoachRosterCSV(
   }
 
   const matchCoach = buildNameMatcher(coaches);
-  const presetByCode = new Map(presets.map((p) => [p.code.trim().toLowerCase(), p]));
+  const presetByCode = new Map(presets.map((p) => [rosterCodeKey(p.code), p]));
 
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];

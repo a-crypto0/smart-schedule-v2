@@ -9,7 +9,9 @@ import { queueReportSourceBumps } from "@/server/cache/reportCache";
 import { buildClientAuditLog } from "@/domain/audit/auditLog";
 import {
   applyClientMutationForAudit,
+  assertClientActivityTotal,
   assertClientCarryoverYear,
+  assertClientLtcGrade,
   assertClientBatchSize,
   assertClientMutationAllowed,
   assertStaffCanMutateClient,
@@ -17,6 +19,7 @@ import {
   type ClientMutationInput,
 } from "@/domain/client/clientMutation";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { configuredTeams, unlistedTeams } from "@/domain/team/teamConfig";
 import type { Client } from "@/types";
 import { parseIdBatch } from "@/server/http/requestParams";
 
@@ -41,7 +44,6 @@ function buildCreatePayload(data: Partial<Client>, now: string): Omit<Client, "i
     ...(data.장기요양Grade !== undefined && { 장기요양Grade: data.장기요양Grade }),
     ...(data.장기요양MonthlyAmount !== undefined && { 장기요양MonthlyAmount: data.장기요양MonthlyAmount }),
     ...(data.돌봄코치AnnualLimit !== undefined && { 돌봄코치AnnualLimit: data.돌봄코치AnnualLimit }),
-    ...(data.시니어SessionLimit !== undefined && { 시니어SessionLimit: data.시니어SessionLimit }),
     ...(data.splitBonusAtMidnight !== undefined && { splitBonusAtMidnight: data.splitBonusAtMidnight }),
     ...(data.team !== undefined && { team: data.team }),
     ...(data.availableWindows !== undefined && { availableWindows: data.availableWindows }),
@@ -72,18 +74,33 @@ export async function POST(request: NextRequest) {
     const db = getAdminDb();
     const now = new Date().toISOString();
 
+    // 팀을 쓰는 요청만 팀 목록을 함께 읽는다(+1읽기) — 목록에 없는 새 팀은 400 `invalid-team`(설계 D1-03).
+    const checksTeam = items.some((item) => item.data.team !== undefined);
+
     await db.runTransaction(async (transaction) => {
       const updateRefs = items
         .filter((item): item is ClientMutationInput & { id: string } => Boolean(item.id))
         .map((item) => db.collection("clients").doc(item.id));
-      const updateSnaps = updateRefs.length ? await transaction.getAll(...updateRefs) : [];
+      const readRefs = checksTeam ? [...updateRefs, db.collection("settings").doc("teamConfig")] : updateRefs;
+      const snaps = readRefs.length ? await transaction.getAll(...readRefs) : [];
+      const updateSnaps = snaps.slice(0, updateRefs.length);
       if (updateSnaps.some((snap) => !snap.exists)) throw new Error("client-not-found");
       const existingById = new Map(updateSnaps.map((snap) => [snap.id, mapClientDoc(snap)]));
+      const allowedTeams = checksTeam ? configuredTeams(snaps[updateRefs.length]?.data()?.teams) : [];
+      const assertListedTeam = (item: ClientMutationInput, existing: Client | undefined) => {
+        const team = item.data.team;
+        if (team !== undefined && unlistedTeams([team], allowedTeams, existing?.team ? [existing.team] : []).length > 0) {
+          throw new Error("invalid-team");
+        }
+      };
 
       for (const item of items) {
         if (!item.id) {
           if (editor.role !== "admin") throw new Error("admin-required");
           assertClientCarryoverYear(undefined, item.data, item.deleteFields);
+          assertClientActivityTotal(undefined, item.data, item.deleteFields);
+          assertClientLtcGrade(undefined, item.data);
+          assertListedTeam(item, undefined);
           const ref = db.collection("clients").doc();
           const payload = buildCreatePayload(item.data, now);
           const client = { id: ref.id, ...payload };
@@ -102,6 +119,9 @@ export async function POST(request: NextRequest) {
         const existing = existingById.get(item.id);
         assertStaffCanMutateClient(editor, existing);
         assertClientCarryoverYear(existing, item.data, item.deleteFields);
+        assertClientActivityTotal(existing, item.data, item.deleteFields);
+        assertClientLtcGrade(existing, item.data);
+        assertListedTeam(item, existing);
         const payload = {
           ...withDeleteSentinels(item.data, item.deleteFields),
           updatedAt: now,

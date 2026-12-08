@@ -7,6 +7,7 @@ import { sanitizeTeamName } from "@/domain/team/teamConfig";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { staffClientMutationError } from "@/domain/access/permissions";
 import { countsSessions, isServiceName } from "@/domain/service/serviceRegistry";
+import { LTC_CLIENT_GRADES } from "@/domain/service/voucherPricing";
 
 const CLIENT_SERVICE_SETTING_FIELDS = [
   "serviceLimits",
@@ -44,12 +45,13 @@ const CLIENT_DELETE_FIELDS = [
   "defaultSessionHours",
 ] as const;
 
+// 옛 `시니어SessionLimit`은 받지 않는다 — 시니어 회차 한도의 정본은 `serviceLimits.시니어` 하나다(설계 D1-03). 남은 옛 값은
+// 읽기 폴백(`getSeniorSessionLimit`)이 받고 `npm run check:legacy`가 센다.
 const CLIENT_ADMIN_MUTATION_FIELDS = [
   "name",
   "assignedStaffIds",
   "isActive",
   "team",
-  "시니어SessionLimit",
   ...CLIENT_SERVICE_SETTING_FIELDS,
 ] as const;
 
@@ -192,12 +194,6 @@ function sanitizeClientData(value: unknown): Partial<Client> {
         if (typeof fieldValue !== "boolean") throw new Error("invalid-client-input");
         result.splitBonusAtMidnight = fieldValue;
         break;
-      case "시니어SessionLimit":
-        if (typeof fieldValue !== "number" || !Number.isFinite(fieldValue) || fieldValue < 0 || !Number.isInteger(fieldValue)) {
-          throw new Error("invalid-client-input");
-        }
-        result.시니어SessionLimit = fieldValue;
-        break;
       case "team": {
         const team = sanitizeTeamName(fieldValue);
         if (team === undefined) throw new Error("invalid-client-input");
@@ -296,4 +292,36 @@ export function assertClientCarryoverYear(
     && next.활동지원CarryoverStartYear === undefined) {
     throw new Error("invalid-client-input");
   }
+}
+
+/** 활동지원 재원 합계 — 소수 둘째 자리까지 같으면 같다(화면이 같은 덧셈으로 보낸다). */
+const ACTIVITY_TOTAL_TOLERANCE = 0.005;
+
+/**
+ * 활동지원 월 한도(`serviceLimits.활동지원`) = 재원(`활동지원Voucher`) 합계 — 서버가 강제한다(설계 D1-03, 화면 `clientEditorForm`은
+ * 합계를 따로 입력받지 않고 재원을 더해 보낸다). 둘 중 하나를 쓰거나 지우는 요청만 저장 뒤 모양을 본다 — 다른 칸만 고치는 요청은
+ * 옛 문서(재원 없이 합계만)를 막지 않는다. 키 없음은 0이다.
+ */
+export function assertClientActivityTotal(
+  existing: Client | undefined,
+  data: Partial<Client>,
+  deleteFields: string[],
+): void {
+  const touched = ["serviceLimits", "활동지원Voucher"].some((field) => Object.hasOwn(data, field) || deleteFields.includes(field));
+  if (!touched) return;
+  const next = applyClientMutationForAudit(existing, existing?.id ?? "new-client", data, deleteFields);
+  const total = next.serviceLimits?.["활동지원"] ?? 0;
+  const sources = Object.values(next.활동지원Voucher ?? {}).reduce<number>((sum, hours) => sum + (hours ?? 0), 0);
+  if (Math.abs(total - sources) > ACTIVITY_TOTAL_TOLERANCE) throw new Error("client-activity-total-mismatch");
+}
+
+/**
+ * 장기요양 등급은 목록(`LTC_CLIENT_GRADES`) 안의 값만 새로 쓴다 — 글자가 조금만 달라도 단가 매칭이 안 돼 장기요양 금액이
+ * 조용히 0원이 된다(설계 D5-04). 이미 저장된 옛 값을 그대로 다시 보내는 것은 막지 않는다(다른 칸을 고치는 저장이 막히지 않게 —
+ * 목록 밖 옛 값은 `npm run check:legacy`가 센다).
+ */
+export function assertClientLtcGrade(existing: Client | undefined, data: Partial<Client>): void {
+  const grade = data.장기요양Grade;
+  if (grade === undefined || grade === existing?.장기요양Grade) return;
+  if (!(LTC_CLIENT_GRADES as readonly string[]).includes(grade)) throw new Error("invalid-ltc-grade");
 }

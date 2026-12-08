@@ -79,6 +79,18 @@ describe("PATCH /api/admin/users/[uid] — 소속·메모", () => {
     expect((await patch({ memo: "관리자 메모" }, "target1", ADMIN)).status).toBe(200);
     expect(usersUpdate()).toEqual([{ memo: "관리자 메모" }]);
   });
+
+  it("비운 소속·메모는 키를 지운다 — '없음'은 키 삭제 하나(D1-01)", async () => {
+    seedTarget(["worker"], { organizations: ["가기관"], memo: "옛 메모", isActive: true });
+    expect((await patch({ organizations: [], memo: "   " })).status).toBe(200);
+    const stored = fakeFirebase.docs.get("users/target1")!;
+    expect(stored).not.toHaveProperty("organizations");
+    expect(stored).not.toHaveProperty("memo");
+    const entry = (fakeFirebase.docs.get("directories/workers")!.entries as Record<string, object>).target1;
+    expect(entry).toMatchObject({ name: "대상" });
+    expect(entry).not.toHaveProperty("organizations");
+    expect(entry).not.toHaveProperty("memo");
+  });
 });
 
 describe("PATCH /api/admin/users/[uid] — 이름·역할·팀(관리자 전용)", () => {
@@ -95,15 +107,30 @@ describe("PATCH /api/admin/users/[uid] — 이름·역할·팀(관리자 전용)
   });
 
   it("관리자는 역할을 정규화해 대표 역할과 함께, 팀은 정제해 싣는다", async () => {
-    expect((await patch({ roles: ["worker", "coach", "bogus", "coach"], teams: [" 1팀 ", "1팀", ""] }, "target1", ADMIN)).status).toBe(200);
+    expect((await patch({ roles: ["worker", "coach", "coach"], teams: [" 1팀 ", "1팀", ""] }, "target1", ADMIN)).status).toBe(200);
     expect(usersUpdate()).toEqual([{ roles: ["coach", "worker"], role: "coach", teams: ["1팀"] }]);
+  });
+
+  // 팀 정본은 `settings/teamConfig.teams`(없으면 기본 1~3팀) — 목록에 없는 새 팀은 400, 이미 가진 팀은 목록에서 빠졌어도 둔다(설계 D1-03).
+  it("팀 목록에 없는 새 팀은 400 invalid-team — 아무것도 쓰지 않는다", async () => {
+    await expectRejected(await patch({ teams: ["9팀"] }, "target1", ADMIN), 400, "invalid-team");
+    fakeFirebase.docs.set("settings/teamConfig", { teams: ["가팀"] });
+    await expectRejected(await patch({ teams: ["1팀"] }, "target1", ADMIN), 400, "invalid-team");
+  });
+
+  it("목록에서 빠진 지금 팀은 그대로 두고 목록의 팀을 더할 수 있다", async () => {
+    seedTarget(["worker"], { teams: ["옛팀"] });
+    fakeFirebase.docs.set("settings/teamConfig", { teams: ["가팀"] });
+    expect((await patch({ teams: ["옛팀", "가팀"] }, "target1", ADMIN)).status).toBe(200);
+    expect(usersUpdate()).toEqual([{ teams: ["옛팀", "가팀"] }]);
   });
 
   it("관리자 본인의 관리자 역할은 뺄 수 없다 — 400 cannot-remove-own-admin(셀프 잠금 방지)", async () => {
     await expectRejected(await patch({ roles: ["staff"] }, "admin1", ADMIN), 400, "cannot-remove-own-admin");
   });
 
-  it.each([[[]], [["bogus"]]])("역할 %j는 400 invalid-roles", async (roles) => {
+  // 모르는 값을 버리고 저장하지 않는다 — 보낸 역할과 저장된 역할이 조용히 달라진다(설계 D5-04). 문자열 하나도 배열이 아니라 거부.
+  it.each([[[]], [["bogus"]], [["worker", "bogus"]], ["worker"]])("역할 %j는 400 invalid-roles", async (roles) => {
     expect((await patch({ roles }, "target1", ADMIN)).status).toBe(400);
     expect(fakeFirebase.writes).toEqual([]);
   });

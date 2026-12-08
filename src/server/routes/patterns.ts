@@ -43,7 +43,9 @@ function validatePatternInput(value: unknown): PatternInput {
     !isValidTimeString(item.startTime) ||
     typeof item.endTime !== "string" ||
     !isValidTimeString(item.endTime) ||
-    typeof item.skipHolidays !== "boolean" ||
+    // 공휴일 처리는 `holidayPolicy`로 받는다 — 옛 화면(열어 둔 탭)이 보내는 `skipHolidays`만 와도 받아 `holidayPolicy`로 바꿔 쓴다.
+    (item.holidayPolicy === undefined && typeof item.skipHolidays !== "boolean") ||
+    (item.skipHolidays !== undefined && typeof item.skipHolidays !== "boolean") ||
     (item.holidayPolicy !== undefined && !isPatternHolidayPolicy(item.holidayPolicy)) ||
     !isValidFreeText(item.note) ||
     typeof item.isActive !== "boolean" ||
@@ -67,7 +69,6 @@ function validatePatternInput(value: unknown): PatternInput {
     workerId: item.workerId,
     startTime: item.startTime,
     endTime: item.endTime,
-    skipHolidays: holidayPolicy === "exclude",
     holidayPolicy,
     note: item.note,
     isActive: item.isActive,
@@ -149,7 +150,7 @@ export async function POST(request: NextRequest) {
           workerName: worker.name,
           startTime: item.startTime,
           endTime: item.endTime,
-          skipHolidays: item.skipHolidays,
+          // 옛 사본 `skipHolidays`는 쓰지 않는다(설계 D1-03) — 문서를 통째로 쓰므로 옛 문서를 고치면 사본도 사라진다.
           holidayPolicy: item.holidayPolicy,
           ...(item.isOvernightEnd && { isOvernightEnd: true }),
           note: item.note,

@@ -5,7 +5,7 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
-import { normalizeRoles, primaryRole } from "@/domain/access/roles";
+import { parseRolesInput, primaryRole } from "@/domain/access/roles";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 
@@ -28,10 +28,9 @@ export async function POST(
     }
 
     // 승인 시 역할 조정(선택). 생략하면 신청 당시 역할(worker)을 유지한다.
-    let roles: ReturnType<typeof normalizeRoles> | undefined;
+    let roles: ReturnType<typeof parseRolesInput> | undefined;
     if (action === "approve" && rawRoles !== undefined) {
-      roles = normalizeRoles(rawRoles);
-      if (roles.length === 0) throw new Error("invalid-roles");
+      roles = parseRolesInput(rawRoles);
     }
 
     const adminAuth = getAdminAuth();

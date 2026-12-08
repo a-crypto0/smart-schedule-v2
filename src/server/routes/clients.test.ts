@@ -116,8 +116,9 @@ beforeEach(() => {
 
 // 서비스 설정 필드 하나씩 — 사회복지사가 담당 대상자에게 고칠 수 있는 전부(`CLIENT_SERVICE_SETTING_FIELDS`).
 const STAFF_FIELD_VALUES: Array<[field: string, value: unknown]> = [
-  ["serviceLimits", { 활동지원: 60, 시니어: 8 }],
-  ["활동지원Voucher", { 복지부: 100, 서울시: 20 }],
+  // c1은 재원 없이 활동지원 40(옛 문서 모양) — 합계 = 재원 합(설계 D1-03)이 맞도록 값을 고른다.
+  ["serviceLimits", { 시니어: 8 }],
+  ["활동지원Voucher", { 복지부: 30, 서울시: 10 }],
   ["활동지원CarryoverStartMonth", 3],
   ["활동지원CarryoverStartYear", 2027],
   ["활동지원InitialCarryover", 5],
@@ -137,7 +138,6 @@ const ADMIN_ONLY_FIELD_VALUES: Array<[field: string, value: unknown]> = [
   ["assignedStaffIds", ["staff-1", "staff-9"]],
   ["isActive", false],
   ["team", "2팀"],
-  ["시니어SessionLimit", 12],
 ];
 
 describe("사회복지사 — 담당 대상자의 서비스 설정 필드만", () => {
@@ -313,9 +313,54 @@ describe("관리자 — 만들기·고치기와 검색용 요약(같은 트랜�
   });
 
   it("감사 로그 요약에는 금액·바우처·등급이 없다", async () => {
-    expect((await save([{ id: "c1", data: { 장기요양MonthlyAmount: 2_000_000, 활동지원Voucher: { 복지부: 120 } } }])).status).toBe(200);
+    expect((await save([{ id: "c1", data: { 장기요양MonthlyAmount: 2_000_000, 활동지원Voucher: { 복지부: 40 } } }])).status).toBe(200);
     const audit = writesUnder("auditLogs/")[0].data!;
     expect(Object.keys(audit.summary as object).sort()).toEqual(["assignedStaffCount", "isActive", "name", "serviceLimitKeys"]);
+  });
+});
+
+// 쓸 때 검사(설계 D1-03 · D5-04) — 정본 하나: 시니어 회차 한도는 `serviceLimits.시니어`, 활동지원 합계 = 재원 합, 팀은 `settings/teamConfig.teams`,
+// 장기요양 등급은 목록 안. 옛 값을 그대로 두는 저장은 막지 않는다(다른 칸을 고치는 저장이 막히지 않게 — 옛 값은 `check:legacy`가 센다).
+describe("쓸 때 검사 — 정본 하나·목록 대조", () => {
+  it("옛 시니어SessionLimit은 관리자도 400 invalid-client-field — 정본은 serviceLimits.시니어", async () => {
+    await expectRejected(() => save([{ id: "c1", data: { 시니어SessionLimit: 12 } }]), 400, "invalid-client-field");
+    await expectRejected(() => save([{ data: { name: "새 대상자", 시니어SessionLimit: 12 } }]), 400, "invalid-client-field");
+  });
+
+  it("목록 밖 장기요양 등급은 400 invalid-ltc-grade — 지금 저장된 옛 값을 그대로 보내는 것은 받는다", async () => {
+    await expectRejected(() => save([{ id: "c1", data: { 장기요양Grade: "3 등급" } }]), 400, "invalid-ltc-grade");
+    await expectRejected(() => save([{ data: { name: "새 대상자", 장기요양Grade: "공통" } }]), 400, "invalid-ltc-grade");
+    mocks.docs.set("clients/c1", { ...mocks.docs.get("clients/c1"), 장기요양Grade: "3 등급" });
+    expect((await save([{ id: "c1", data: { 장기요양Grade: "3 등급", defaultSessionHours: 2 } }])).status).toBe(200);
+  });
+
+  it.each([
+    ["합계만 바꾼다(재원은 그대로 없음)", { serviceLimits: { 활동지원: 60 } }, []],
+    ["재원만 바꾼다(합계는 그대로 40)", { 활동지원Voucher: { 복지부: 30 } }, []],
+    ["재원을 쓰면서 합계를 지운다", { 활동지원Voucher: { 복지부: 40 }, serviceLimits: {} }, []],
+  ])("활동지원 합계 ≠ 재원 합 — %s → 400 client-activity-total-mismatch", async (_label, data, deleteFields) => {
+    await expectRejected(() => save([{ id: "c1", data, deleteFields }]), 400, "client-activity-total-mismatch");
+  });
+
+  it("활동지원 합계 = 재원 합이면 받는다 — 두 칸을 함께 비우는 것도(키 없음 = 0)", async () => {
+    expect((await save([{ id: "c1", data: { serviceLimits: { 활동지원: 50.5 }, 활동지원Voucher: { 복지부: 40, 서울시: 10.5 } } }])).status).toBe(200);
+    expect((await save([{ id: "c1", data: { serviceLimits: {} }, deleteFields: ["활동지원Voucher"] }])).status).toBe(200);
+  });
+
+  it("활동지원 두 칸을 건드리지 않는 저장은 옛 문서(재원 없이 합계만)를 막지 않는다", async () => {
+    expect((await save([{ id: "c1", data: { defaultSessionHours: 2 } }])).status).toBe(200);
+  });
+
+  it("팀은 팀 목록(없으면 기본 1~3팀)에 있어야 한다 — 400 invalid-team", async () => {
+    await expectRejected(() => save([{ id: "c1", data: { team: "9팀" } }]), 400, "invalid-team");
+    expect((await save([{ id: "c1", data: { team: "3팀" } }])).status).toBe(200);
+  });
+
+  it("팀 목록이 있으면 그 목록과 대조하고, 목록에서 빠진 지금 팀은 그대로 둘 수 있다", async () => {
+    mocks.docs.set("settings/teamConfig", { teams: ["가팀", "나팀"] });
+    await expectRejected(() => save([{ id: "c2", data: { team: "3팀" } }]), 400, "invalid-team");
+    expect((await save([{ id: "c1", data: { team: "1팀", name: "김민수" } }])).status).toBe(200);
+    expect((await save([{ data: { name: "새 대상자", team: "나팀" } }])).status).toBe(200);
   });
 });
 

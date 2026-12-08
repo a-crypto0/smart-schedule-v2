@@ -185,7 +185,8 @@ export async function PUT(request: NextRequest) {
             id: input.monthKey,
             year: Number(input.monthKey.slice(0, 4)),
             month: Number(input.monthKey.slice(5, 7)),
-            byWorker: { [input.workerId]: input.blocks },
+            // 불가 없음(`[]`)은 키 삭제다 — '없음'은 키 삭제 하나로 저장한다(설계 D1-01). 읽는 쪽은 키 없음 = 불가 없음.
+            byWorker: { [input.workerId]: input.blocks.length > 0 ? input.blocks : FieldValue.delete() },
             updatedBy: actor.uid,
             updatedAt: now,
           }
@@ -220,11 +221,9 @@ export async function PUT(request: NextRequest) {
 }
 
 /**
- * DELETE — 한 인력의 한 축을 비운다.
- * ⚠️ 필드를 지우지 않고 **빈 값으로 덮는다.** 상시 가용성에서 키를 지우면 "미설정 = 제약 없음"이
- * 되는데, 사용자가 "모두 지움"으로 의도한 것이 "언제나 가능"으로 뒤집히면 안 된다.
- * 미설정으로 되돌리는 것은 PUT `{ weekly: null }`이다.
- * 월별 불가는 빈 배열이 곧 "불가 없음"이라 의미가 같다.
+ * DELETE — 한 인력의 한 축을 지운다 — 그 인력의 키를 삭제한다(설계 D1-01 '없음'은 키 삭제 하나).
+ * 상시는 미설정(제약 없음 — PUT `{ weekly: null }`과 같다)이고 월별은 불가 없음이다. "모든 요일 불가"는 PUT `{ weekly: {} }`이다.
+ * 화면은 상시 DELETE를 부르지 않는다(미설정은 `unsetWeeklyAvailability`, 월별 지우기만 `clearMonthUnavailability`).
  * 대상은 PUT과 같이 활성 지원인력·주거코치뿐이다 — 없는 id·사용 중지 인력은 400 `invalid-worker`이고 아무것도 쓰지 않는다.
  */
 export async function DELETE(request: NextRequest) {
@@ -251,14 +250,14 @@ export async function DELETE(request: NextRequest) {
 
       transaction.set(
         ref,
-        { byWorker: { [workerId]: isMonth ? [] : {} }, updatedBy: actor.uid, updatedAt: now },
+        { byWorker: { [workerId]: FieldValue.delete() }, updatedBy: actor.uid, updatedAt: now },
         { mergeFields: [new FieldPath("byWorker", workerId), "updatedBy", "updatedAt"] },
       );
       transaction.set(db.collection("auditLogs").doc(), buildWorkerAvailabilityAuditLog({
         action: isMonth ? "workerAvailability.month.update" : "workerAvailability.weekly.update",
         actor,
         workerId,
-        ...(isMonth ? { monthKey: monthKey as string, blockCount: 0 } : { weekdayCount: 0 }),
+        ...(isMonth ? { monthKey: monthKey as string, blockCount: 0 } : { weeklyUnset: true as const }),
         timestamp: now,
       }));
     });

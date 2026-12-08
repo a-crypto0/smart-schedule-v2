@@ -27,3 +27,19 @@ export function sanitizeTeamName(input: unknown): string | undefined {
   const trimmed = input.trim().slice(0, MAX_TEAM_NAME_LENGTH);
   return trimmed.length > 0 ? trimmed : undefined;
 }
+
+/**
+ * 대상자·계정에 넣을 수 있는 팀 — `settings/teamConfig.teams`(정본, 설계 D1-03). 문서가 없거나 비면 기본 1~3팀이다(화면 선택지와 같다).
+ */
+export function configuredTeams(teams: unknown): string[] {
+  const list = sanitizeTeamList(teams);
+  return list.length > 0 ? list : [...DEFAULT_TEAMS];
+}
+
+/**
+ * 목록에 없는 새 팀 — 이미 가진 팀(`kept`)은 목록에서 빠졌어도 그대로 둘 수 있다(화면 선택지도 지금 값을 함께 보인다).
+ * 비어 있지 않으면 서버는 400 `invalid-team`이다.
+ */
+export function unlistedTeams(next: readonly string[], allowed: readonly string[], kept: readonly string[] = []): string[] {
+  return next.filter((team) => !allowed.includes(team) && !kept.includes(team));
+}

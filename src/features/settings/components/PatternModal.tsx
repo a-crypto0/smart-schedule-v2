@@ -111,7 +111,6 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
         dayOfWeek: form.dayOfWeek,
         startTime: form.startTime,
         endTime: form.endTime,
-        skipHolidays: form.holidayPolicy === "exclude",
         holidayPolicy: form.holidayPolicy,
         isOvernightEnd: form.isOvernightEnd,
         note: form.note,

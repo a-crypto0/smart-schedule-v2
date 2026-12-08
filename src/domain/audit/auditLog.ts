@@ -193,7 +193,6 @@ export function buildPatternAuditLog({
       workerName: pattern.workerName,
       startTime: pattern.startTime,
       endTime: pattern.endTime,
-      skipHolidays: pattern.skipHolidays,
       ...(pattern.holidayPolicy && { holidayPolicy: pattern.holidayPolicy }),
       isActive: pattern.isActive,
     },

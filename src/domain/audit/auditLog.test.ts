@@ -348,7 +348,6 @@ describe("audit log builders", () => {
         workerName: "Worker",
         startTime: "09:00",
         endTime: "12:00",
-        skipHolidays: false,
         holidayPolicy: "only",
         isActive: true,
       },

@@ -58,7 +58,6 @@ describe("PUT /api/house-coach-config", () => {
   });
 
   it.each([
-    ["앞뒤 공백을 빼면 겹치는 코드", { presets: [preset({ code: "D" }), preset({ code: " D " })], coachParams: {} }],
     ["빈 코드", { presets: [preset({ code: "  " })], coachParams: {} }],
     ["20자를 넘는 코드", { presets: [preset({ code: "가".repeat(21) })], coachParams: {} }],
     ["야간 휴게가 전체 휴게보다 길다", { presets: [preset({ breakMinutes: 30, nightBreakMinutes: 60 })], coachParams: {} }],
@@ -76,6 +75,23 @@ describe("PUT /api/house-coach-config", () => {
     const before = fakeFirebase.docs.get("settings/houseCoachConfig");
     const response = await put(body);
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-house-coach-config" } });
+    expect(fakeFirebase.docs.get("settings/houseCoachConfig")).toBe(before);
+    expect(fakeFirebase.writes).toEqual([]);
+  });
+
+  // 근무표 가져오기는 코드를 대소문자 없이 찾고, 주휴·연차·교육·'공' 접두사를 근무 코드보다 먼저 읽는다 — 그런 코드는 칸에서 찾을 수 없다(설계 D5-04).
+  it.each([
+    ["앞뒤 공백을 빼면 겹치는 코드", [preset({ code: "D" }), preset({ code: " D " })]],
+    ["대소문자만 다른 코드", [preset({ code: "D" }), preset({ code: "d" })]],
+    ["주휴 표시 글자", [preset({ code: "주휴" })]],
+    ["연차 별칭", [preset({ code: "연가" })]],
+    ["교육으로 시작", [preset({ code: "교육A" })]],
+    ["회의로 시작", [preset({ code: "회의" })]],
+    ["공휴일 접두사로 시작", [preset({ code: "공D" })]],
+  ])("%s — 400 invalid-house-coach-code, 기존 설정을 덮지 않는다", async (_label, presets) => {
+    const before = fakeFirebase.docs.get("settings/houseCoachConfig");
+    const response = await put({ presets, coachParams: {} });
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-house-coach-code" } });
     expect(fakeFirebase.docs.get("settings/houseCoachConfig")).toBe(before);
     expect(fakeFirebase.writes).toEqual([]);
   });

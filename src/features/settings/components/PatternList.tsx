@@ -99,7 +99,7 @@ export function PatternList() {
           service: p.service,
           startTime: p.startTime,
           endTime: p.endTime,
-          skipHolidays: p.skipHolidays,
+          holidayPolicy: p.skipHolidays ? "exclude" : "include",
           isOvernightEnd: p.isOvernightEnd,
           note: p.note,
           isActive: true,

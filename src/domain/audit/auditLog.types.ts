@@ -162,7 +162,8 @@ export interface PatternAuditLog extends AuditLogBase {
     workerName: string;
     startTime: string;
     endTime: string;
-    skipHolidays: boolean;
+    /** 옛 기록에만 있다 — 지금 기록은 `holidayPolicy`만 싣는다(설계 D1-03). */
+    skipHolidays?: boolean;
     holidayPolicy?: Pattern["holidayPolicy"];
     isActive: boolean;
   };

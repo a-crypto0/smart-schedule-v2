@@ -7,7 +7,7 @@ import { isEmailAlreadyExists } from "@/server/firebase/authErrors";
 import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
-import { normalizeRoles, primaryRole } from "@/domain/access/roles";
+import { parseRolesInput, primaryRole } from "@/domain/access/roles";
 import { sanitizeMemo, sanitizeOrganizations } from "@/domain/access/accountProfile";
 import {
   compensateAccountMutation,
@@ -51,10 +51,8 @@ export async function POST(request: NextRequest) {
     const { loginId, password, name } = validateSignupInput(body);
     // 역할은 `roles`로만 받는다 — 예전의 단일 `role` 입력 호환은 저장소 안 호출처(계정 추가 화면·CSV)가
     // 모두 `roles`를 보내 지웠다(B2-012; role smoke는 빈 본문이라 전후 모두 400). `role`만 보내면 아래에서
-    // 400 `invalid-roles`.
-    const roles = normalizeRoles(body.roles);
-
-    if (roles.length === 0) throw new Error("invalid-roles");
+    // 400 `invalid-roles`. 모르는 역할이 섞여도 400이다.
+    const roles = parseRolesInput(body.roles);
 
     // 소속(제공기관)·메모 — 지원인력 부가 정보. 비어 있으면 문서에서 생략.
     const organizations = sanitizeOrganizations(body.organizations);

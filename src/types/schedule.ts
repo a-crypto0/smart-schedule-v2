@@ -145,8 +145,9 @@ export interface Pattern {
   workerName: string;
   startTime: TimeString;
   endTime: TimeString;
-  skipHolidays: boolean;
-  /** 반복 요일과 공휴일의 관계. 미설정 문서는 skipHolidays로 해석한다. */
+  /** (옛) 공휴일 제외 — 읽기 폴백만이다. 새로 쓰지 않는다(정본은 `holidayPolicy` — 설계 D1-03, 남은 문서는 `npm run check:legacy`가 센다). */
+  skipHolidays?: boolean;
+  /** 반복 요일과 공휴일의 관계. 옛 문서에 없으면 skipHolidays로 해석한다(`resolvePatternHolidayPolicy`). */
   holidayPolicy?: "include" | "exclude" | "only";
   isOvernightEnd?: boolean;  // 익일 종료 여부
   note: string;

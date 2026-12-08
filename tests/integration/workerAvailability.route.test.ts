@@ -4,7 +4,7 @@
 // `workerAvailability/weekly`·`workerAvailability/{YYYY-MM}`는 문서 1건에 전 인력의 값이 `byWorker.{uid}`로 들어 있다. 라우트는
 // 문서를 통째로 덮지 않고 그 인력의 경로만 `mergeFields`로 바꾼다 — 단위 테스트(`worker-availability.test.ts`)는 그 **옵션**을 보고,
 // 여기서는 에뮬레이터의 **결과**를 본다: 다른 사람이 쓴 인력이 지워지지 않는지(동시 저장 포함), 요일을 뺀 저장이 깊은 병합으로
-// 옛 요일을 남기지 않는지, `weekly: null`(미설정 — 키 삭제)과 `{}`·DELETE(모든 요일 불가 — 빈 값)가 실제로 다르게 남는지,
+// 옛 요일을 남기지 않는지, `weekly: null`·DELETE(미설정 — 키 삭제)와 `{}`(모든 요일 불가 — 빈 값)가 실제로 다르게 남는지,
 // 백틱·공백이 든 id가 정확히 그 키로 남는지, `.`이 든 id와 대상이 아닌 id가 공유 문서에 키를 남기지 않는지(A3-027).
 // 토큰 확인(`verifyIdToken` — `Bearer <uid>`면 그 uid)만 가짜이고 사용자 문서·레이트리밋 버킷·트랜잭션은 에뮬레이터 그대로다.
 //
@@ -120,12 +120,14 @@ describe("상시 가용성 — 문서 하나를 여럿이 나눠 쓴다", () => 
     expect(await byWorker("weekly")).toEqual({ w2: {} });
   });
 
-  it("DELETE는 키를 지우지 않고 {}(모든 요일 불가)로 덮는다 — 다른 인력은 그대로", async () => {
+  it("DELETE는 그 인력의 키를 지운다(미설정 — 설계 D1-01) — 다른 인력은 그대로", async () => {
     await put({ workerId: "w1", weekly: MON });
     await put({ workerId: "w2", weekly: TUE });
 
     expect(await del({ workerId: "w1" })).toEqual({ status: 200, body: { success: true } });
-    expect(await byWorker("weekly")).toEqual({ w1: {}, w2: TUE });
+    const after = await byWorker("weekly");
+    expect(after).toEqual({ w2: TUE });
+    expect(Object.hasOwn(after!, "w1")).toBe(false);
   });
 });
 
@@ -140,14 +142,17 @@ describe("월별 근무 불가 — 달 문서도 그 인력만", () => {
     expect(stored!.byWorker).toEqual({ w1: [{ date: "2026-07-20", reason: "교육" }], w2: [{ date: "2026-07-10" }] });
   });
 
-  it("DELETE는 그 달 그 인력만 []로 비운다 — 다른 달·다른 인력은 그대로", async () => {
+  it("DELETE와 빈 목록 저장은 그 달 그 인력의 키만 지운다 — 다른 달·다른 인력은 그대로", async () => {
     await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
     await put({ workerId: "w2", monthKey: "2026-07", blocks: [BLOCK] });
     await put({ workerId: "w1", monthKey: "2026-08", blocks: [{ date: "2026-08-03" }] });
 
     expect(await del({ workerId: "w1", monthKey: "2026-07" })).toMatchObject({ status: 200 });
-    expect(await byWorker("2026-07")).toEqual({ w1: [], w2: [BLOCK] });
+    expect(await byWorker("2026-07")).toEqual({ w2: [BLOCK] });
     expect(await byWorker("2026-08")).toEqual({ w1: [{ date: "2026-08-03" }] });
+
+    expect(await put({ workerId: "w2", monthKey: "2026-07", blocks: [] })).toMatchObject({ status: 200 });
+    expect(await byWorker("2026-07")).toEqual({});
   });
 
   it("GET은 상시와 그 달을 byWorker만 돌려준다(작성 기록은 싣지 않는다)", async () => {
@@ -218,12 +223,12 @@ describe("인력 id — 공유 문서의 키", () => {
 
     expect(await put({ workerId: "w`1", weekly: null })).toMatchObject({ status: 200 });
     expect(await del({ workerId: "w 2" })).toMatchObject({ status: 200 });
-    expect(await byWorker("weekly")).toEqual({ w1: MON, "w 2": {} });
+    expect(await byWorker("weekly")).toEqual({ w1: MON });
 
     expect(await put({ workerId: "w`1", monthKey: "2026-07", blocks: [BLOCK] })).toMatchObject({ status: 200 });
     await put({ workerId: "w1", monthKey: "2026-07", blocks: [{ date: "2026-07-10" }] });
     expect(await del({ workerId: "w`1", monthKey: "2026-07" })).toMatchObject({ status: 200 });
-    expect(await byWorker("2026-07")).toEqual({ "w`1": [], w1: [{ date: "2026-07-10" }] });
+    expect(await byWorker("2026-07")).toEqual({ w1: [{ date: "2026-07-10" }] });
   });
 
   it("`.`이 든 id는 활성 지원인력이어도 PUT·DELETE 모두 400이고 문서·감사 로그를 바꾸지 않는다", async () => {

@@ -11,6 +11,7 @@ import {
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { isReservedRosterCode, rosterCodeKey } from "@/domain/shared/csv/houseCoachRoster";
 import { MINUTES_PER_DAY } from "@/domain/schedule/timeMath";
 import type { HouseCoachConfig, HouseCoachPayParams, HouseCoachShiftPreset } from "@/types";
 
@@ -84,8 +85,10 @@ function validateConfig(value: unknown): Omit<HouseCoachConfig, "updatedAt"> {
     throw new Error("invalid-house-coach-config");
   }
   const presets = body.presets.map(validatePreset);
-  const codes = new Set(presets.map((preset) => preset.code));
-  if (codes.size !== presets.length) throw new Error("invalid-house-coach-config");
+  // 근무표 가져오기는 코드를 대소문자 없이 찾고 주휴·연차·교육·'공' 접두사를 먼저 읽는다 — 그런 코드는 칸에서 찾을 수 없다(설계 D5-04).
+  if (presets.some((preset) => isReservedRosterCode(preset.code))) throw new Error("invalid-house-coach-code");
+  const codes = new Set(presets.map((preset) => rosterCodeKey(preset.code)));
+  if (codes.size !== presets.length) throw new Error("invalid-house-coach-code");
 
   const rawParams = body.coachParams;
   if (!rawParams || typeof rawParams !== "object" || Array.isArray(rawParams)) {

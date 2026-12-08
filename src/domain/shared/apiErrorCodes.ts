@@ -101,6 +101,12 @@ export const API_ERROR_CODES = {
   "invalid-client-batch": { group: "client", status: 400, message: `대상자 목록이 올바르지 않습니다. ${RELOAD}` },
   "invalid-client-field": { group: "client", status: 400, message: "고칠 수 없는 항목이 들어 있습니다." },
   "invalid-client-input": { group: "client", status: 400, message: "대상자 입력값이 올바르지 않습니다. 이름·서비스·한도를 다시 확인해 주세요." },
+  "invalid-ltc-grade": { group: "client", status: 400, message: "장기요양 등급은 1등급~5등급·인지지원등급 중에서 골라 주세요." },
+  "client-activity-total-mismatch": {
+    group: "client", status: 400,
+    message: "활동지원 월 한도는 재원(복지부·서울시·지역구) 합계와 같아야 합니다. 재원 칸을 다시 확인해 주세요.",
+  },
+  "invalid-team": { group: "client", status: 400, message: "팀 목록에 없는 팀입니다. 관리 › 대상자의 팀 목록에 먼저 추가해 주세요." },
   // 대상자 문서의 연간 한도 값이 숫자가 아니다 — 입력값 안내로 번역되면 고칠 곳을 못 찾는다.
   "invalid-client-limit": { group: "client", status: 400, message: "대상자의 돌봄코치 연간 한도 값이 올바르지 않습니다. 관리 › 대상자에서 고쳐 주세요." },
 
@@ -136,6 +142,10 @@ export const API_ERROR_CODES = {
   "invalid-house-coach-shift-input": { group: "coach", status: 400, message: "주거코치 근무 입력값이 올바르지 않습니다. 날짜·시간을 다시 확인해 주세요." },
   "invalid-house-coach-shift-batch": { group: "coach", status: 400, message: `주거코치 근무 목록이 올바르지 않습니다. ${RELOAD}` },
   "invalid-house-coach-config": { group: "coach", status: 400, message: "근무 코드 설정이 올바르지 않습니다. 코드·시간을 다시 확인해 주세요." },
+  "invalid-house-coach-code": {
+    group: "coach", status: 400,
+    message: "근무 코드로 주휴·연차·교육·회의나 '공'으로 시작하는 글자는 쓸 수 없고, 대소문자만 다른 코드도 함께 둘 수 없습니다.",
+  },
 
   // 근무 불가·인력
   "invalid-worker": { group: "availability", status: 400, message: "배정할 수 없는 지원인력입니다(사용 중지됐거나 역할·담당이 없음)." },
@@ -170,7 +180,7 @@ export const API_ERROR_CODES = {
     message: `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상 ${PASSWORD_MAX_LENGTH}자 이하로 입력해 주세요.`,
   },
   "invalid-name": { group: "account", status: 400, message: "이름을 올바르게 입력해 주세요." },
-  "invalid-roles": { group: "account", status: 400, message: "역할을 1개 이상 선택해 주세요." },
+  "invalid-roles": { group: "account", status: 400, message: "역할을 1개 이상 선택해 주세요. 목록에 있는 역할만 저장할 수 있습니다." },
   "invalid-uid": { group: "account", status: 400, message: `계정 정보가 올바르지 않습니다. ${RELOAD}` },
   "invalid-active-state": { group: "account", status: 400, message: `사용 상태 값이 올바르지 않습니다. ${RELOAD}` },
   "invalid-empty-update": { group: "account", status: 400, message: "바꿀 내용이 없습니다." },

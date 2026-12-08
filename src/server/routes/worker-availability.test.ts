@@ -205,9 +205,9 @@ describe("worker-availability PUT — 월별 근무 불가", () => {
     expect(applyByWorker({}, writeTo("workerAvailability/2026-07"))).toEqual({ w1: [{ date: "2026-07-03", reason }] });
   });
 
-  it("blocks를 빼면 그 인력의 그 달 불가를 비운다", async () => {
+  it("blocks를 빼면 그 인력의 그 달 키를 지운다(불가 없음 — 설계 D1-01)", async () => {
     expect((await send("PUT", { workerId: "w1", monthKey: "2026-07" })).status).toBe(200);
-    expect(applyByWorker({ w1: [{ date: "2026-07-01" }] }, writeTo("workerAvailability/2026-07"))).toEqual({ w1: [] });
+    expect(applyByWorker({ w1: [{ date: "2026-07-01" }] }, writeTo("workerAvailability/2026-07"))).toEqual({});
   });
 
   it.each([
@@ -260,26 +260,27 @@ describe("worker-availability PUT — 대상 인력", () => {
   });
 });
 
-// "모두 지움"은 미설정(제약 없음)이 아니다 — 상시는 `{}`(모든 요일 불가)로, 월별은 `[]`(불가 없음)로 덮는다. 미설정은 PUT `weekly: null`.
-describe("worker-availability DELETE — 그 인력의 한 축을 비운다", () => {
+// DELETE는 그 인력의 키를 지운다(설계 D1-01) — 상시는 미설정(제약 없음, PUT `weekly: null`과 같다), 월별은 불가 없음.
+// "모든 요일 불가"는 PUT `weekly: {}`이다.
+describe("worker-availability DELETE — 그 인력의 한 축을 지운다", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.actor.mockResolvedValue(ACTOR);
     mocks.txGet.mockResolvedValue({ data: () => ({ isActive: true, role: "worker", roles: ["worker"] }) });
   });
 
-  it("상시는 키를 지우지 않고 {}로 덮는다 — 다른 인력은 그대로", async () => {
+  it("상시는 그 인력의 키를 지운다(미설정) — 다른 인력은 그대로", async () => {
     expect((await send("DELETE", { workerId: "w1" })).status).toBe(200);
     const write = weeklyWrite();
     expect(scalarMergeFields(write)).toEqual(["updatedAt", "updatedBy"]);
-    expect(applyByWorker({ w1: MONDAY_ONLY, w2: MONDAY_ONLY }, write)).toEqual({ w1: {}, w2: MONDAY_ONLY });
-    expect(auditWrite()[1]).toMatchObject({ action: "workerAvailability.weekly.update", summary: { workerId: "w1", weekdayCount: 0 } });
+    expect(applyByWorker({ w1: MONDAY_ONLY, w2: MONDAY_ONLY }, write)).toEqual({ w2: MONDAY_ONLY });
+    expect(auditWrite()[1]).toMatchObject({ action: "workerAvailability.weekly.update", summary: { workerId: "w1", weeklyUnset: true } });
   });
 
-  it("월별은 그 달 문서의 그 인력만 []로 덮는다", async () => {
+  it("월별은 그 달 문서의 그 인력 키만 지운다", async () => {
     expect((await send("DELETE", { workerId: "w1", monthKey: "2026-07" })).status).toBe(200);
     const write = writeTo("workerAvailability/2026-07");
-    expect(applyByWorker({ w1: [BLOCK], w2: [BLOCK] }, write)).toEqual({ w1: [], w2: [BLOCK] });
+    expect(applyByWorker({ w1: [BLOCK], w2: [BLOCK] }, write)).toEqual({ w2: [BLOCK] });
     expect(auditWrite()[1]).toMatchObject({ action: "workerAvailability.month.update", summary: { workerId: "w1", monthKey: "2026-07", blockCount: 0 } });
   });
 
@@ -325,7 +326,7 @@ describe("worker-availability DELETE — 그 인력의 한 축을 비운다", ()
   ])("%s는 대상이다", async (_label, user) => {
     mocks.txGet.mockResolvedValue({ data: () => user });
     expect((await send("DELETE", { workerId: "u1" })).status).toBe(200);
-    expect(applyByWorker({}, weeklyWrite())).toEqual({ u1: {} });
+    expect(applyByWorker({ u1: MONDAY_ONLY }, weeklyWrite())).toEqual({});
   });
 });
 

@@ -92,6 +92,9 @@ const LEGACY_DATA: Record<string, Doc[]> = {
     { id: "legacy", data: { role: "worker" } },
     { id: "empty", data: { role: "staff", roles: [] } },
     { id: "unknown", data: { role: "worker", roles: ["houseCoach"] } },
+    { id: "notArray", data: { role: "staff", roles: "staff" } },
+    // 아는 역할과 모르는 값이 섞였다 — 서버·rules 모두 아는 역할로 본다(migrate:roles가 모르는 값을 뺀다)
+    { id: "mixed", data: { role: "worker", roles: ["worker", "houseCoach"] } },
   ],
   schedules: [
     { id: "s1", data: { service: "활동지원", date: "2026-11-01" } },
@@ -102,8 +105,13 @@ const LEGACY_DATA: Record<string, Doc[]> = {
     { id: "s6", data: { service: "주간활동(확장형)", date: "2026-11-06" } },
   ],
   patterns: [
-    { id: "p1", data: { service: "주간활동" } },
-    { id: "p2", data: { service: "활동지원" } },
+    // 공휴일 처리 없음(옛 사본도 없음)
+    { id: "p1", data: { service: "주간활동", dayOfWeek: [1] } },
+    { id: "p2", data: { service: "활동지원", holidayPolicy: "include", dayOfWeek: [1, 3] } },
+    // 표 밖 서비스·옛 사본만·요일 숫자 하나
+    { id: "p3", data: { service: "주간활동 확장형", skipHolidays: true, dayOfWeek: 2 } },
+    // service 없음·목록 밖 공휴일 처리
+    { id: "p4", data: { holidayPolicy: "bogus", dayOfWeek: [0] } },
   ],
   houseCoachShifts: [
     // 근무는 dayType 없이 저장된다(서버가 work를 빼고 쓴다) — 휴게 0분은 키째 0(A6-001)
@@ -134,6 +142,12 @@ const LEGACY_DATA: Record<string, Doc[]> = {
     // migrate:day-activity-extended가 옮기지 못한 옛 한도 키(숫자만 옮긴다 — 글자는 세지 않는다)
     { id: "c5", data: { serviceLimits: { "주간활동(확장형)": 10 } } },
     { id: "c6", data: { serviceLimits: { "주간활동(확장형)": "10" }, 주간활동ExtendedHours: 10 } },
+    // 옛 시니어 회차 칸(숫자만 센다)
+    { id: "c7", data: { 시니어SessionLimit: 12 } },
+    { id: "c8", data: { 시니어SessionLimit: "12", 장기요양Grade: "3 등급", serviceLimits: { 시니어: 8, 옛서비스: 5 } } },
+    // 목록 안 등급·null은 not-in에 걸리지 않는다
+    { id: "c9", data: { 장기요양Grade: "인지지원등급" } },
+    { id: "c10", data: { 장기요양Grade: null } },
   ],
 };
 
@@ -141,10 +155,10 @@ const LEGACY_DATA: Record<string, Doc[]> = {
 const CLEAN_DATA: Record<string, Doc[]> = {
   users: [{ id: "admin", data: { role: "admin", roles: ["admin"] } }],
   schedules: [{ id: "s1", data: { service: "활동지원" } }],
-  patterns: [{ id: "p1", data: { service: "주간활동" } }],
+  patterns: [{ id: "p1", data: { service: "주간활동", holidayPolicy: "exclude", dayOfWeek: [1] } }],
   houseCoachShifts: [{ id: "h1", data: { breakMinutes: 60 } }, { id: "h2", data: { dayType: "weeklyRest" } }],
   scheduleScenarios: [{ id: "sc1", data: { ownerId: "staff-1" } }],
-  clients: [{ id: "c1", data: { serviceLimits: { 활동지원: 100 }, 주간활동ExtendedHours: 10 } }],
+  clients: [{ id: "c1", data: { serviceLimits: { 활동지원: 100, 시니어: 8 }, 주간활동ExtendedHours: 10, 장기요양Grade: "2등급" } }],
 };
 
 async function run(argv: string[], data = LEGACY_DATA) {
@@ -162,10 +176,11 @@ const found = (result: Awaited<ReturnType<typeof run>>["result"], id: string) =>
   [...(result?.counts ?? []), ...(result?.documents ?? [])].find((entry) => entry.check.id === id)?.found;
 
 describe("check:legacy — count()만으로 옛 모양을 센다", () => {
-  it("옛 모양 = 전체 − 현행 모양: roles 없음·빈 배열·모르는 값뿐은 옛 role로 폴백하는 사용자다", async () => {
+  it("옛 모양 = 전체 − 현행 모양: roles 없음·빈 배열·모르는 값뿐·배열 아님은 옛 role로 폴백하는 사용자다", async () => {
     const { result, error } = await run([]);
     expect(error).toBeNull();
-    expect(found(result, "users-without-roles")).toBe(3);
+    // 섞인 배열(mixed)은 아는 역할이 있어 폴백하지 않는다.
+    expect(found(result, "users-without-roles")).toBe(4);
     expect(found(result, "users-empty-roles")).toBe(1);
     expect(found(result, "schedules-public-holiday-session")).toBe(1);
     // ownerId 없음 + 빈 문자열
@@ -178,17 +193,34 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
     expect(found(result, "clients-day-activity-extended-limit")).toBe(1);
   });
 
+  it("정본 하나·쓸 때 검사 전에 저장된 옛 사본과 목록 밖 값을 센다(설계 D1-03 · D5-04)", async () => {
+    const { result } = await run([]);
+    // 숫자로 남은 옛 칸만 — 글자(c8)는 범위 비교에 걸리지 않는다.
+    expect(found(result, "clients-senior-session-limit")).toBe(1);
+    // not-in은 목록 안 등급·null·없는 필드를 빼고 글자가 다른 등급만.
+    expect(found(result, "clients-ltc-grade-unlisted")).toBe(1);
+    // 목록 안 holidayPolicy는 p2뿐 — 없음(p1)·옛 사본만(p3)·목록 밖(p4)
+    expect(found(result, "patterns-without-holiday-policy")).toBe(3);
+    // 표 밖 이름(p3)·service 없음(p4)
+    expect(found(result, "patterns-unlisted-service")).toBe(2);
+    // 숫자 하나(p3)만 — 배열은 범위 비교에 걸리지 않는다.
+    expect(found(result, "patterns-day-of-week-number")).toBe(1);
+  });
+
   it("보낸 조회가 출력에 적힌 조회와 같다 — 운영자가 콘솔에서 같은 조회를 다시 볼 수 있다", async () => {
     const { billed, output } = await run([]);
     expect(billed.countQueries).toEqual([
       "users", "schedules", "scheduleScenarios", "patterns", "clients",
       ...LEGACY_COUNT_CHECKS.map((check) => describeQuery((check.current ?? check.direct)!, "")),
     ]);
-    expect(output).toContain('users.where("roles", "array-contains-any", ["admin","staff","coach","worker"]).count() = 2');
+    expect(output).toContain('users.where("roles", "array-contains-any", ["admin","staff","coach","worker"]).count() = 3');
     expect(output).toContain('schedules.where("isPublicHolidaySession", "==", true).count() = 1');
     expect(output).toContain('users.where("roles", "==", []).count() = 1');
     // JSON은 -Infinity를 null로 적는다 — 출력은 보낸 값 그대로
     expect(output).toContain('clients.where("serviceLimits.주간활동(확장형)", ">=", -Infinity).count() = 1');
+    expect(output).toContain('patterns.where("dayOfWeek", ">=", -Infinity).count() = 1');
+    expect(output).toContain('clients.where("장기요양Grade", "not-in", ["1등급","2등급","3등급","4등급","5등급","인지지원등급"]).count() = 1');
+    expect(output).toContain('patterns.where("holidayPolicy", "in", ["include","exclude","only"]).count() = 1');
   });
 
   it("기본 실행은 문서를 받지 않고 쓴 읽기를 알린다", async () => {
@@ -203,6 +235,8 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
     const legacy = await run([]);
     expect(legacy.output).toContain("결과: 3건 → 먼저 정리한다(폴백을 지우지 않는다)");
     expect(legacy.output).toContain("npm run migrate:roles -- --dry-run --yes");
+    // rules와 서버가 다르게 보는 계정은 사람이 role을 본 뒤에만 고친다(설계 D3-02).
+    expect(legacy.output).toContain("--roles-reviewed");
 
     const clean = await run([], CLEAN_DATA);
     expect(clean.output).toContain("결과: 0건 → 폴백을 지울 수 있다");
@@ -211,14 +245,19 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
     expect(clean.output).toContain("결과: 0건 → 지워도 되지만 유지를 권한다");
     // 빈 배열 점검은 지울 폴백이 따로 없다.
     expect(clean.output).toContain("결과: 0건 → 할 일 없음");
+    // 옛 사본이 없으면 읽기 폴백을 지울 곳을 적는다.
+    expect(clean.output).toContain("getSeniorSessionLimit의 시니어SessionLimit 분기");
+    expect(clean.output).toContain("resolvePatternHolidayPolicy의 skipHolidays 해석");
   });
 
   it("운영 점검표에 옮길 증적 한 줄 — 날짜·대상·점검별 건수", async () => {
     const { output } = await run([]);
     expect(output).toContain(
-      "check:legacy 2026-11-30 (에뮬레이터 test): users-without-roles=3, users-empty-roles=1, schedules-public-holiday-session=1, "
+      "check:legacy 2026-11-30 (에뮬레이터 test): users-without-roles=4, users-empty-roles=1, schedules-public-holiday-session=1, "
       + "scenarios-without-owner=2, schedules-unlisted-service=3, "
-      + "schedules-day-activity-extended=1, patterns-day-activity-extended=0, clients-day-activity-extended-limit=1",
+      + "schedules-day-activity-extended=1, patterns-day-activity-extended=0, clients-day-activity-extended-limit=1, "
+      + "clients-senior-session-limit=1, clients-ltc-grade-unlisted=1, patterns-without-holiday-policy=3, "
+      + "patterns-unlisted-service=2, patterns-day-of-week-number=1",
     );
     expect(formatEvidenceLine("2026-12-01T00:00:00Z", "실제 프로젝트 p", [])).toBe("check:legacy 2026-12-01 (실제 프로젝트 p): ");
   });
@@ -271,7 +310,7 @@ describe("check:legacy --detail — 문서를 받는 점검", () => {
     expect(billed.countQueries).toEqual(["users", "schedules", "scheduleScenarios", "patterns", "clients", "houseCoachShifts"]);
   });
 
-  it("--detail --yes면 이월 기준 연도·시나리오 지문·주거코치 근무 휴게·표 밖 서비스 이름을 센다", async () => {
+  it("--detail --yes면 이월 기준 연도·시나리오 지문·주거코치 근무 휴게·한도 키·역할 모양·표 밖 서비스 이름을 센다", async () => {
     const { result, error, output, billed } = await run(["--detail", "--yes"]);
     expect(error).toBeNull();
     // c2(시작값만)·c3(3월 시작만) — 기준 연도 있는 c1과 1월·0인 c4는 아니다.
@@ -281,6 +320,11 @@ describe("check:legacy --detail — 문서를 받는 점검", () => {
     // 휴게 키가 없는 근무만(dayType "work"·없음) — 주휴·연차·교육 표시(h5~h7)는 휴게를 쓰지 않는다.
     expect(found(result, "coach-work-shifts-without-break")).toBe(2);
     expect(result?.documents.find((entry) => entry.check.id === "coach-work-shifts-without-break")?.sampleIds).toEqual(["h3", "h4"]);
+    // 옛 확장형 키(c5·c6)는 따로 세고 목록 밖 키(c8의 옛서비스)만.
+    expect(found(result, "clients-service-limit-unlisted-keys")).toBe(1);
+    expect(result?.documents.find((entry) => entry.check.id === "clients-service-limit-unlisted-keys")?.sampleIds).toEqual(["c8"]);
+    // 빈 배열·모르는 값뿐·배열 아님 — roles 없음(legacy)·섞인 배열(mixed)은 rules와 서버가 같게 본다.
+    expect(result?.documents.find((entry) => entry.check.id === "users-roles-needs-review")?.sampleIds).toEqual(["empty", "unknown", "notArray"]);
     // not-in은 service 없는 문서를 빼고 이름만 모은다.
     expect(result?.unlistedNames?.names).toEqual([{ service: "주간활동 확장형", count: 1 }, { service: "주간활동(확장형)", count: 1 }]);
     expect(output).toContain('"주간활동 확장형": 1건');
@@ -291,12 +335,15 @@ describe("check:legacy --detail — 문서를 받는 점검", () => {
       "clients",
       "scheduleScenarios",
       "houseCoachShifts",
+      "clients",
+      "users",
       'schedules.where("service", "not-in", ["활동지원","방문요양","주간활동","데이케어","방문목욕","시니어","돌봄코치","일용근로","자부담"]) limit 500',
       "workerAvailability/weekly",
     ]);
     expect(result?.reads).toBe(billed.reads);
     expect(output).toContain(
-      "clients-carryover-reseed=2, scenarios-baseline-without-fingerprint=1, coach-work-shifts-without-break=2, weekly-availability-empty=1",
+      "clients-carryover-reseed=2, scenarios-baseline-without-fingerprint=1, coach-work-shifts-without-break=2, "
+      + "clients-service-limit-unlisted-keys=1, users-roles-needs-review=3, weekly-availability-empty=1",
     );
   });
 });

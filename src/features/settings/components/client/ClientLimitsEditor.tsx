@@ -16,6 +16,21 @@ interface ClientLimitsEditorProps {
   errors: Record<string, string>;
 }
 
+/**
+ * 장기요양 등급 선택지. 목록 밖 옛 값은 그대로 보인다 — 숨기면 '선택 안 함'처럼 보이지만 저장은 옛 값을 다시 보낸다.
+ * 등급별 단가와 맞지 않아 다시 고르게 한다(서버는 바꾸지 않은 옛 값만 받는다 — 설계 D5-04).
+ */
+function LtcGradeOptions({ current }: { current: string }) {
+  const unlisted = current !== "" && !(LTC_CLIENT_GRADES as readonly string[]).includes(current);
+  return (
+    <>
+      <option value="">선택 안 함</option>
+      {LTC_CLIENT_GRADES.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
+      {unlisted && <option value={current}>{current} (목록 밖 — 다시 골라 주세요)</option>}
+    </>
+  );
+}
+
 export function ClientLimitsEditor({ form, setField, errors }: ClientLimitsEditorProps) {
   const {
     voucher, carryoverStartMonth, carryoverStartYear, initialCarryover, holidayExtraHours, splitBonusAtMidnight,
@@ -132,8 +147,7 @@ export function ClientLimitsEditor({ form, setField, errors }: ClientLimitsEdito
           <div className="flex items-center gap-2">
             <span className="flex w-14 items-center gap-1 text-xs text-gray-500">등급<InfoTip termKey="등급" /></span>
             <select value={ltcGrade} onChange={(event) => setField("ltcGrade", event.target.value)} className="flex-1 rounded border px-2 py-1 text-xs">
-              <option value="">선택 안 함</option>
-              {LTC_CLIENT_GRADES.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
+              <LtcGradeOptions current={ltcGrade} />
             </select>
           </div>
           <NumberField label="월 한도" value={ltcAmount} onChange={(value) => setField("ltcAmount", value)} error={errors.ltcAmount} unit="원" />
