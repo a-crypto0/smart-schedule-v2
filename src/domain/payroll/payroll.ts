@@ -100,7 +100,7 @@ export function calcPayrollEntryFromSchedule(
     schedule.isOvernightEnd ?? false,
   );
   const rawMinutes = segments.reduce((sum, segment) => sum + segment.rawMinutes, 0);
-  const breakMinutes = calcBreakMinutes(rawMinutes, schedule.service);
+  const breakMinutes = calcBreakMinutes(rawMinutes, schedule.service, schedule.date);
   const premiums = premiumMinutes(schedule, holidaySet);
   const basicHours = roundHours(schedule.hours);
   const nightBonusHours = hours(premiums.night);

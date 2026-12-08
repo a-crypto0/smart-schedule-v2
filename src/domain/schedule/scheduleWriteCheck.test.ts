@@ -173,7 +173,7 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
     expect(checkScheduleWrite(careCoach, context({ client: client("c1", { 돌봄코치AnnualLimit: -1 }) }))).toEqual({
       ok: false, code: "invalid-client-limit", details: { clientId: "c1" },
     });
-    // 22:00~02:00은 4시간에서 휴게 30분을 빼 3.5시간 — 해마다 1.75시간씩 귀속된다.
+    // 22:00~02:00은 시행일(2026-12-01) 뒤 시작한 정확히 4시간이라 휴게 0(D6-12) — 해마다 2시간씩 귀속된다.
     const nextYear = saved({ service: "돌봄코치", date: "2027-01-02" });
     const pools: Record<string, Schedule[]> = { 2026: [], 2027: [nextYear] };
     expect(checkScheduleWrite(careCoach, context({
@@ -181,7 +181,7 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
       careCoachAnnualPool: (year) => pools[year] ?? [],
     }))).toEqual({
       ok: false, code: "annual-limit-exceeded",
-      details: { year: "2027", usedHours: 2, addedHours: 1.75, remainingHours: 1, limitHours: 3 },
+      details: { year: "2027", usedHours: 2, addedHours: 2, remainingHours: 1, limitHours: 3 },
     });
     expect(checkScheduleWrite(careCoach, context({
       client: client("c1", { 돌봄코치AnnualLimit: 4 }),

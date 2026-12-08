@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bumpScheduleCacheSources,
+  commitScheduleUpdates,
   confirmEstimatedReads,
   openMigrationChangeLog,
   pickBefore,
@@ -14,7 +15,7 @@ import {
   toUpdateData,
 } from "../../scripts/lib/migrationRunner";
 
-interface Write { path: string; data: Record<string, unknown> }
+interface Write { path: string; data: Record<string, unknown>; kind?: "update" }
 
 function fakeDb() {
   const commits: Write[][] = [];
@@ -24,6 +25,7 @@ function fakeDb() {
       const writes: Write[] = [];
       return {
         set: (ref: { path: string }, data: Record<string, unknown>) => { writes.push({ path: ref.path, data }); },
+        update: (ref: { path: string }, data: Record<string, unknown>) => { writes.push({ path: ref.path, data, kind: "update" }); },
         commit: async () => { commits.push(writes); },
       };
     },
@@ -130,6 +132,59 @@ describe("bumpScheduleCacheSources", () => {
   it("고친 근무가 없으면 아무것도 쓰지 않는다", async () => {
     const { db, commits } = fakeDb();
     expect(await bumpScheduleCacheSources(db, [], "now")).toEqual({ sourceWrites: 0, signalWrites: 0 });
+    expect(commits).toEqual([]);
+  });
+});
+
+// D2-02 — 근무 갱신과 그 캐시 게이트·신호를 같은 배치로. 갱신을 다 쓰고 게이트를 나중에 올리면, 그 사이에 멈춘 실행을 다시 돌려도
+// 바뀐 근무가 없어 게이트를 올리지 않고 캐시가 낡은 채 남는다.
+describe("commitScheduleUpdates", () => {
+  const update = (id: string, clientId: string, workerId = "w1", date = "2026-12-02") => ({
+    ref: { path: `schedules/${id}` } as never,
+    source: { clientId, workerId, date },
+    data: { hours: 4 },
+  });
+
+  it("근무 갱신과 그 근무의 조직·근무자·대상자 월 게이트와 달력 신호를 한 배치에 커밋한다", async () => {
+    const { db, commits } = fakeDb();
+    const result = await commitScheduleUpdates(db, [update("s1", "c1"), update("s2", "c2", "w2", "2027-01-01")], "now");
+    expect(commits).toHaveLength(1);
+    expect(commits[0].map((write) => `${write.kind ?? "set"} ${write.path}`).sort()).toEqual([
+      "set reportSources/schedules-2026-12",
+      "set reportSources/schedules-2027-01",
+      "set reportSources/schedulesClient-c1-2026-12",
+      "set reportSources/schedulesClient-c2-2027-01",
+      "set reportSources/schedulesWorker-w1-2026-12",
+      "set reportSources/schedulesWorker-w2-2027-01",
+      "set scheduleVersions/c1",
+      "set scheduleVersions/c2",
+      "update schedules/s1",
+      "update schedules/s2",
+    ]);
+    expect(commits[0].find((write) => write.path === "schedules/s1")?.data).toEqual({ hours: 4 });
+    expect(result).toEqual({ batches: 1, scheduleWrites: 2, cacheWrites: 8 });
+  });
+
+  it("90건씩 나누고, 배치마다 그 배치 근무의 게이트만 싣는다 — 최악(근무마다 축 4개)도 배치 쓰기 500건 안", async () => {
+    const { db, commits } = fakeDb();
+    // 근무마다 다른 대상자·근무자·달 — 조직·근무자·대상자 월 게이트와 신호가 근무마다 따로 생기는 최악이다(90 × (1 + 4) = 450).
+    const monthOf = (index: number) => `${2000 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-15`;
+    const updates = Array.from({ length: 200 }, (_, index) => update(`s${index}`, `c${index}`, `w${index}`, monthOf(index)));
+    const result = await commitScheduleUpdates(db, updates, "now");
+    expect(commits.map((writes) => writes.filter((write) => write.kind === "update").length)).toEqual([90, 90, 20]);
+    expect(commits.map((writes) => writes.length)).toEqual([90 * 5, 90 * 5, 20 * 5]);
+    for (const writes of commits) {
+      expect(writes.length).toBeLessThanOrEqual(500);
+      const updatedClients = writes.filter((write) => write.kind === "update").map((write) => write.path.replace("schedules/s", "c"));
+      const signalled = writes.filter((write) => write.path.startsWith("scheduleVersions/")).map((write) => write.path.slice("scheduleVersions/".length));
+      expect(signalled.sort()).toEqual(updatedClients.sort());
+    }
+    expect(result).toEqual({ batches: 3, scheduleWrites: 200, cacheWrites: 200 * 4 });
+  });
+
+  it("고친 근무가 없으면 아무것도 쓰지 않는다", async () => {
+    const { db, commits } = fakeDb();
+    expect(await commitScheduleUpdates(db, [], "now")).toEqual({ batches: 0, scheduleWrites: 0, cacheWrites: 0 });
     expect(commits).toEqual([]);
   });
 });
@@ -281,12 +336,17 @@ describe("문서를 한꺼번에 고치는 스크립트", () => {
     expect(source).toContain("confirmEstimatedReads(");
     expect(source).toContain("openMigrationChangeLog(");
     expect(source).toContain("recordMigrationAudit(");
-    // 문서를 고치는 곳(writer.update/set)마다 바로 앞에 changeLog.record가 있다.
-    const writes = [...source.matchAll(/writer\.(update|set)\(/g)].map((match) => match.index ?? 0);
+    // 문서를 고치는 곳(writer.update/set, 근무 갱신 목록)마다 바로 앞에 changeLog.record가 있다.
+    const writes = [...source.matchAll(/writer\.(update|set)\(|scheduleUpdates\.push\(/g)].map((match) => match.index ?? 0);
     expect(writes.length).toBeGreaterThan(0);
     for (const index of writes) {
       const before = source.slice(Math.max(0, index - 600), index);
       expect(before).toMatch(/changeLog\.record\(/);
     }
+  });
+
+  it.each(rewriting.map((script) => [script.name, script.source]))("%s — 근무 갱신은 캐시 게이트·신호와 같은 배치로 커밋한다(D2-02)", (_name, source) => {
+    expect(source).not.toContain("bumpScheduleCacheSources(");
+    if (source.includes("scheduleUpdates.push(")) expect(source).toContain("commitScheduleUpdates(");
   });
 });

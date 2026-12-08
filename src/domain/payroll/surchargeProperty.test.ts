@@ -107,7 +107,7 @@ describe("가산 속성 — 급여(돌봄코치·일용근로) = 근무 계산�
       const withHours = { ...item, hours: calc.effectiveHours };
       const segments = splitAtMidnight(item.date, item.startTime, item.endTime, item.isOvernightEnd ?? false);
       const raw = segments.reduce((sum, segment) => sum + segment.rawMinutes, 0);
-      const premiums = oraclePayrollPremiums(segments, HOLIDAYS, calcBreakMinutes(raw, service));
+      const premiums = oraclePayrollPremiums(segments, HOLIDAYS, calcBreakMinutes(raw, service, item.date));
       if (premiums.holiday > 0) sundayOrHoliday += 1;
 
       const entry = calcPayrollEntryFromSchedule(withHours, HOLIDAYS)!;

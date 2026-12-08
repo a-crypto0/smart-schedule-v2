@@ -43,12 +43,25 @@ export const TYPE_A_DAILY_BONUS_CAP_MINUTES = 4 * 60;
  *
  * 서비스 능력표의 breakDeduction이 켜진 서비스(`hasBreakDeduction` — 돌봄코치, 일용근로)에만 적용
  * (자부담은 활동지원과 동일하게 휴게 공제 없음 — 바우처 시간 계산)
+ *
+ * `startDate`(근무 시작일 YYYY-MM-DD)가 `FOUR_HOUR_BREAK_EXEMPT_FROM` 이후이고 raw가 **정확히** 4시간이면 0이다.
  */
-export function calcBreakMinutes(rawMin: number, service: string): number {
+export function calcBreakMinutes(rawMin: number, service: string, startDate: string): number {
   if (!hasBreakDeduction(service)) return 0;
-  if (rawMin < 4 * 60) return 0; // < 4h → 휴게 없음
+  if (rawMin < FOUR_HOURS_MINUTES) return 0;
+  if (rawMin === FOUR_HOURS_MINUTES && startDate >= FOUR_HOUR_BREAK_EXEMPT_FROM) return 0;
   return 30 * Math.floor((rawMin + 30) / 270);
 }
+
+const FOUR_HOURS_MINUTES = 4 * 60;
+
+/**
+ * 4시간 근로는 근로자가 동의하면 휴게를 주지 않아도 된다(법 변경) — 이날 이후 **시작한** 근무가 정확히 4시간이면 휴게 0.
+ * 모든 인력이 동의한 것으로 본다(인력별 표시 없음 — 사용자 결정 2026-12-07 D6-12). 4시간 1분~8시간은 30분,
+ * 8시간 30분은 1시간 그대로다. 자정 넘김 근무도 시작일로 판정한다.
+ * 이날 전에 시작한 근무는 옛 값이라 `scripts/migrate-recalc-surcharge-break.ts` 재계산이 멱등이다.
+ */
+export const FOUR_HOUR_BREAK_EXEMPT_FROM = "2026-12-01";
 
 // ── 세그먼트별 가산 분 계산 ─────────────────────────────────────────────────
 
@@ -111,7 +124,7 @@ function calcSegmentBonusMinutes(
 function segmentsWithEffectiveMinutes(input: WorkCalcInput): Array<{ seg: TimeSegment; effectiveSegMin: number }> {
   const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
   const totalRaw = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
-  const breakMin = calcBreakMinutes(totalRaw, input.service);
+  const breakMin = calcBreakMinutes(totalRaw, input.service, input.date);
   const roundBonusBase = usesHalfHourRounding(input.service);
   return segs.map((seg) => {
     const rawEffectiveSegMin = totalRaw > 0
@@ -241,7 +254,7 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
   );
 
   const rawMinutes = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
-  const breakMinutes = calcBreakMinutes(rawMinutes, input.service);
+  const breakMinutes = calcBreakMinutes(rawMinutes, input.service, input.date);
   const unroundedEffectiveMinutes = rawMinutes - breakMinutes;
   const effectiveMinutes = usesHalfHourRounding(input.service)
     ? roundMinutesToHalfHour(unroundedEffectiveMinutes)
