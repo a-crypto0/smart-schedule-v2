@@ -115,6 +115,8 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 **라우트 테스트 래칫** `src/architecture/route-tests.test.ts` — `server/routes` 핸들러와 `app/api` 어댑터가 같은 경로·같은 HTTP 메서드로 짝을 이루고, 메서드마다
 그 이름을 import하는 테스트(src·tests, 에뮬레이터 통합 포함)가 있어야 한다(예외 `UNTESTED_ROUTE_METHODS`는 실제와 같아야 하고 지금 비어 있다 — 새 메서드는 테스트와 함께).
 import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인증 경계로 도는 행렬 `src/server/routes/{readRoutes,mutationRoutes,editRoutes,accountRoutes}.access.test.ts`, 공용 Admin SDK 대역은 `src/server/firebase/fakeFirebaseAdmin.ts`.
+**오류 코드표 대조** `src/architecture/api-error-codes.test.ts` — 서버·도메인이 던지는 코드가 표에 있는지, 표에 아무도 안 쓰는 코드가 없는지, 상태가 400~599이고 500은 서버 실패 코드뿐인지 본다
+(변수로 던지는 자리는 `ApiErrorCode` 타입이어야 하고 목록 `TYPED_DYNAMIC_SITES`와 같아야 한다).
 **1행 경로 주석**은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`·`tests`의
 소스는 **테스트 파일까지** 1행이 `// <실제 경로>`여야 하고(뒤에 설명은 붙여도 된다 — 설계 D8-03), 다른 줄에는 `// src/…`·`// scripts/…`·`// tests/…`로 시작하는 주석을 두지 않는다.
 `// @vitest-environment jsdom`·`/* eslint-env */`는 2행부터 둔다.
@@ -220,8 +222,10 @@ Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기�
 `AppProviders`가 등록한 안내(`features/app-shell/sessionEndNotice.ts`)가 10초에 한 번 토스트 → 로그아웃(대상자-월 캐시 정리) →
 `/login?session=expired|inactive`(로그인 화면이 같은 띠). 보통 권한 403·`must-change-password`·`recent-login-required`는 올리지 않는다.
 민감 경로(`checkRevoked`)의 Auth 비활성은 403 `active-user-required`다(예전 401). 앱이 닫혀 있는 동안 끝난 세션은 안내 없이 로그인 화면이 나온다.
-**오류 응답은 코드만 싣는다** — `apiErrorResponse`는 kebab-case 코드가 아닌 메시지를 `Internal server error`로 바꾸고 상세는 서버 로그에
-남긴다. 새 오류는 코드로 던진다. 본문은 JSON 객체만 받는다(`readJsonBody` → `invalid-json` 400).
+**오류 응답은 코드만 싣는다** — 코드는 오류 코드표 `src/domain/shared/apiErrorCodes.ts`(코드 → 묶음·HTTP 상태·기본 문구, `ApiErrorCode` 타입) 하나에 있다.
+`apiError`는 `ApiErrorCode`만 받고(tsc), `apiErrorResponse`는 표에 없는 메시지를 `Internal server error`(500)로 바꾸고 상세는 서버 로그에 남긴다.
+새 오류는 표에 먼저 올리고 코드로 던진다 — 업무 거부는 4xx(500은 서버 실패만), 화면 문구는 `apiErrorText`(표 문구 + 기능별 덮어쓰기)로 읽는다.
+본문은 JSON 객체만 받는다(`readJsonBody` → `invalid-json` 400).
 
 **근무 저장 트랜잭션**은 이 저장소에서 가장 복잡한 경로입니다 — 읽기 순서·조회 범위·
 재배분·캐시 무효화가 얽혀 있고 과거 버그 4건이 전부 여기서 나왔습니다.

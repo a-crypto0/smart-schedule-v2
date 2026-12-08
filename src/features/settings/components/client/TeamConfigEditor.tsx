@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { Button } from "@/components/ui/Button";
 import { subscribeTeamConfig, saveTeamConfig } from "@/services/team-config.service";
 import { DEFAULT_TEAMS, MAX_TEAM_NAME_LENGTH, MAX_TEAMS } from "@/domain/team/teamConfig";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 /** 관리자 전용 — 대상자 팀 목록(1팀/2팀/3팀 …) 편집. 설정 없으면 기본 팀으로 시작. */
 export function TeamConfigEditor() {
@@ -37,7 +38,7 @@ export function TeamConfigEditor() {
       await saveTeamConfig(teams);
       toast.success("팀 목록을 저장했습니다.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "저장 실패");
+      toast.error(apiErrorText(err, "저장하지 못했습니다."));
     } finally {
       setSaving(false);
     }

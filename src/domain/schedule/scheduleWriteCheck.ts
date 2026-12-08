@@ -23,6 +23,7 @@
 //
 // 판정만 한다 — 무엇을 읽을지(조회 범위)는 호출부가 정한다. 서버는 같은 근무자·같은 대상자 축의 D±2일을 읽는다(`docs/구동흐름도.md` §1).
 import { staffClientMutationError } from "@/domain/access/permissions";
+import type { ApiErrorCode } from "@/domain/shared/apiErrorCodes";
 import { hasRole } from "@/domain/access/roles";
 import {
   type CareCoachAnnualOverflow,
@@ -83,7 +84,7 @@ export interface ScheduleWriteCheckContext {
 /** 배정할 수 없는 이유 — 인력 문서 없음 · 지원인력 역할 없음 · 사용 중지 · 그 대상자의 담당 아님. */
 export type InvalidAssignmentReason = "worker-missing" | "not-worker" | "worker-inactive" | "not-assigned";
 
-type Failure<Code extends string, Details> = { ok: false; code: Code; details: Details };
+type Failure<Code extends ApiErrorCode, Details> = { ok: false; code: Code; details: Details };
 
 /** 저장을 막는 판정 — `code`는 서버 오류 코드 그대로(화면 문구는 `scheduleErrorMessage`가 코드로 만든다). */
 export type ScheduleWriteFailure =

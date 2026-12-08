@@ -15,6 +15,7 @@ import { ClientLimitsEditor } from "@/features/settings/components/client/Client
 import { ClientAvailabilityEditor } from "@/features/settings/components/client/ClientAvailabilityEditor";
 import { useClientEditorForm } from "@/features/settings/components/client/useClientEditorForm";
 import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 // 펼친 행에서 바로 편집 — 담당자·팀·한도·바우처·이월·가용성은 아래 '저장' 한 번에 보내고,
 // 이름(admin)은 따로 저장한다. 비활성화·완전 삭제도 여기서 한다.
@@ -57,7 +58,7 @@ export function ClientInlineEditor({
       toast.success("이름이 변경됐습니다.");
       setEditingName(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "변경 실패");
+      toast.error(apiErrorText(e, "이름을 바꾸지 못했습니다."));
     } finally {
       setSavingName(false);
     }
@@ -77,8 +78,7 @@ export function ClientInlineEditor({
       await saveClient(updates, client.id, { deleteFields });
       toast.success("저장됐습니다.");
     } catch (e) {
-      const msg = e instanceof Error && e.message ? e.message : "";
-      toast.error(msg ? `저장 실패: ${msg}` : "저장 중 오류 발생");
+      toast.error(apiErrorText(e, "저장하지 못했습니다."));
     } finally {
       setSaving(false);
     }
@@ -91,8 +91,8 @@ export function ClientInlineEditor({
       await deleteClient(client.id);
       toast.success("비활성화됐습니다.");
       onClose();
-    } catch {
-      toast.error("오류가 발생했습니다.");
+    } catch (e) {
+      toast.error(apiErrorText(e, "비활성화하지 못했습니다."));
     } finally {
       setDeleting(false);
     }
@@ -106,10 +106,9 @@ export function ClientInlineEditor({
       toast.success("완전히 삭제됐습니다.");
       onClose();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "삭제 실패";
-      toast.error(msg === "client-has-records"
-        ? "근무·할일·패턴 이력이 있어 완전 삭제할 수 없습니다. 대신 비활성화하세요."
-        : msg);
+      toast.error(apiErrorText(e, "삭제하지 못했습니다.", {
+        "client-has-records": "근무·할일·패턴 이력이 있어 완전 삭제할 수 없습니다. 대신 비활성화하세요.",
+      }));
     } finally {
       setDeleting(false);
     }

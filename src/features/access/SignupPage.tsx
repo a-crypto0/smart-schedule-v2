@@ -7,7 +7,9 @@ import { useAuth } from "@/lib/auth-context";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AUTH_ICONS, AuthField, AuthFormError, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
 import { requestSignup } from "@/services/signup.service";
-import { LOGIN_ID_PATTERN, PASSWORD_MIN_LENGTH } from "@/domain/access/signup";
+import { LOGIN_ID_PATTERN } from "@/domain/access/signup";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
+import { PASSWORD_MIN_LENGTH } from "@/domain/shared/inputLimits";
 
 interface FieldErrors {
   name?: string;
@@ -17,15 +19,6 @@ interface FieldErrors {
   form?: string;
 }
 
-const SERVER_ERROR_LABELS: Record<string, string> = {
-  "login-id-taken": "이미 사용 중인 아이디입니다.",
-  "invalid-login-id": "아이디는 영문+숫자 3~20자여야 합니다.",
-  "invalid-password": `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상이어야 합니다.`,
-  "invalid-name": "이름을 올바르게 입력해주세요.",
-  "rate-limit-exceeded": "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.",
-  "signup-paused": "승인을 기다리는 가입 신청이 많아 지금은 받지 않습니다. 센터 관리자에게 문의해주세요.",
-  "signup-daily-limit": "오늘은 가입 신청을 더 받을 수 없습니다. 내일 다시 시도하거나 센터 관리자에게 문의해주세요.",
-};
 
 export function SignupPage() {
   const { user } = useAuth();
@@ -59,8 +52,7 @@ export function SignupPage() {
       await requestSignup({ loginId: loginId.trim(), password, name: name.trim() });
       setSubmitted(true);
     } catch (err) {
-      const code = err instanceof Error ? err.message : "";
-      setErrors({ form: SERVER_ERROR_LABELS[code] ?? "가입 신청 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요." });
+      setErrors({ form: apiErrorText(err, "가입 신청 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.") });
     } finally {
       setLoading(false);
     }

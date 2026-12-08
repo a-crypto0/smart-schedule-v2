@@ -24,7 +24,7 @@ export async function POST(
     if (!isValidFirestoreDocumentId(uid)) throw new Error("invalid-uid");
     const { action, roles: rawRoles } = await readJsonBody(request);
     if (action !== "approve" && action !== "reject") {
-      return apiError("invalid-action", 400);
+      return apiError("invalid-action");
     }
 
     // 승인 시 역할 조정(선택). 생략하면 신청 당시 역할(worker)을 유지한다.

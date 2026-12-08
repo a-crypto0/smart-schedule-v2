@@ -93,7 +93,7 @@ describe("ChangePasswordPage", () => {
   it("그 밖의 거부는 한국어 안내만 띄우고 폼을 유지한다", async () => {
     mocks.changeOwnPassword.mockRejectedValue(new Error("rate-limit-exceeded"));
     submit();
-    await vi.waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("변경 시도가 너무 잦습니다. 잠시 후 다시 시도해 주세요."));
+    await vi.waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요."));
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

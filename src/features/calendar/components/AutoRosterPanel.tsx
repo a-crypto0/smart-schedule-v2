@@ -24,6 +24,7 @@ import type { Client, Holiday, Pattern, Schedule, Worker, WorkerAxisShift } from
 import { AiRosterRequestBox } from "./AiRosterRequestBox";
 import { useAutoRosterScenario } from "./useAutoRosterScenario";
 import { fmt } from "@/features/calendar/components/summary/summaryShared";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 interface Props {
   year: number;
@@ -168,7 +169,7 @@ export function AutoRosterPanel(props: Props) {
       setPlan(buildAutoRosterPlan(input));
       setChosen("stage1");
     } catch (error) {
-      if (requestGeneration === generation.current) toast.error(error instanceof Error ? error.message : "자동 생성에 실패했습니다.");
+      if (requestGeneration === generation.current) toast.error(apiErrorText(error, "자동 생성에 실패했습니다."));
     } finally {
       if (requestGeneration === generation.current) setRunning(false);
     }

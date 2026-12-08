@@ -19,8 +19,8 @@ describe("getScheduleMutationErrorStatus", () => {
 });
 
 describe("getScheduleMutationErrorStatus — /api/schedules가 던지는 코드 전부(공용 매핑과 대조)", () => {
-  // 저장·삭제 경로가 실제로 던지는 코드와 그 상태. 공용 매핑과 갈라지는 곳(`*-not-found` 400, 한도 초과 409,
-  // 비활성 대상자 409)만 일부러 둔 계약이고 나머지는 공용 매핑을 따른다(A3-024).
+  // 저장·삭제 경로가 실제로 던지는 코드와 그 상태. 공용 매핑(오류 코드표)과 갈라지는 곳은 `*-not-found` 400 하나뿐이고
+  // 나머지는 표를 따른다(A3-024·설계 D5-05).
   const ROUTE_CODES: Array<[string, number]> = [
     ["missing-token", 401],
     ["invalid-token", 401],
@@ -37,6 +37,12 @@ describe("getScheduleMutationErrorStatus — /api/schedules가 던지는 코드 
     ["invalid-schedule-batch-size", 400],
     ["invalid-schedule-batch-span", 400],
     ["schedule-not-found", 400],
+    // 사회복지사가 지운(비활성)·없는 대상자의 근무를 옮기거나 지웠다 — 이 경로의 `*-not-found` 계약(사용자 결정 2026-11-25).
+    ["client-not-found", 400],
+    // 대상자 문서의 연간 한도 값이 숫자가 아니다.
+    ["invalid-client-limit", 400],
+    // 같은 id가 두 번 오거나 DELETE id가 잘못됐다(A3-042).
+    ["invalid-schedule-ids", 400],
     ["schedule-overlap", 409],
     ["inactive-client", 409],
     ["pair-support-capacity-exceeded", 409],
@@ -64,10 +70,11 @@ describe("getScheduleMutationErrorStatus — 이 경로만의 계약 밖은 공�
     expect(getScheduleMutationErrorStatus(code)).toBe(apiErrorStatus(code));
   });
 
-  it("이 경로만의 계약 — 없는 문서는 400(공용 404), 한도 초과·비활성 대상자는 409(공용 500)", () => {
+  it("이 경로만의 계약 — 없는 문서는 400(공용 404). 한도 초과·비활성 대상자는 공용에서도 409다(설계 D5-05 — 예전 500)", () => {
     expect([getScheduleMutationErrorStatus("schedule-not-found"), apiErrorStatus("schedule-not-found")]).toEqual([400, 404]);
-    expect([getScheduleMutationErrorStatus("daily-limit-exceeded"), apiErrorStatus("daily-limit-exceeded")]).toEqual([409, 500]);
-    expect([getScheduleMutationErrorStatus("inactive-client"), apiErrorStatus("inactive-client")]).toEqual([409, 500]);
+    expect([getScheduleMutationErrorStatus("client-not-found"), apiErrorStatus("client-not-found")]).toEqual([400, 404]);
+    expect([getScheduleMutationErrorStatus("daily-limit-exceeded"), apiErrorStatus("daily-limit-exceeded")]).toEqual([409, 409]);
+    expect([getScheduleMutationErrorStatus("inactive-client"), apiErrorStatus("inactive-client")]).toEqual([409, 409]);
   });
 });
 

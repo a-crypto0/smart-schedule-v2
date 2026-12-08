@@ -95,7 +95,8 @@ describe("parse-availability route", () => {
     expect(mocks.audit).not.toHaveBeenCalled();
   });
   it.each([
-    ["ai-parse-invalid-output", 500], ["ai-parse-refused", 500],
+    // 제공자 거부·형식 오류는 서버 오류가 아니라 바깥 서비스 실패다(설계 D5-05 — 예전 500).
+    ["ai-parse-invalid-output", 502], ["ai-parse-refused", 502],
     ["ai-provider-quota-exceeded", 429], ["ai-provider-unavailable", 503],
     ["ai-provider-timeout", 504], ["ai-provider-key-invalid", 502],
   ])("Gemini 실패 %s를 안전한 코드로 전달한다", async (code, status) => {

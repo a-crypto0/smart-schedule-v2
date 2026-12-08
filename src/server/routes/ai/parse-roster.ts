@@ -5,6 +5,7 @@
 // 대상자를 여럿 골랐는데 글에 대상자 이름이 없으면 Gemini를 부르지 않고 이름을 묻는다(사용자 결정 2026-11-30).
 // 본문은 저장하지 않는다 — 감사 로그에는 누가·언제와 글자 수·해석 건수만.
 import { NextRequest, NextResponse } from "next/server";
+import type { ApiErrorCode } from "@/domain/shared/apiErrorCodes";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
@@ -19,7 +20,7 @@ import {
   validateRosterInstructionResult, type RosterInstructionInput, type RosterInstructionResult,
 } from "@/domain/roster/rosterInstruction";
 
-const INVALID = "invalid-ai-roster-input";
+const INVALID: ApiErrorCode = "invalid-ai-roster-input";
 const RATE_LIMIT = { maxAttempts: 5, windowMs: 60_000 };
 
 function candidates(value: unknown, maximum: number, allowEmpty: boolean): Array<{ id: string; name: string }> {

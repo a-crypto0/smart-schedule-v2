@@ -9,6 +9,7 @@ import { pad2 } from "@/domain/shared/dateHelpers";
 import { saveScenario } from "@/services/scenario.service";
 import type { Schedule } from "@/types";
 import { prepareScenarioWindow, scenarioWindowUrl } from "./helpers/scenarioWindow";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 interface Options {
   year: number;
@@ -47,7 +48,7 @@ export function useAutoRosterScenario({ year, month, scopeClientIds, originalSch
       return id;
     } catch (error) {
       popup?.close();
-      toast.error(error instanceof Error ? error.message : "시나리오를 만들지 못했습니다.");
+      toast.error(apiErrorText(error, "시나리오를 만들지 못했습니다."));
     } finally {
       setApplying(false);
     }

@@ -3,11 +3,12 @@
 // 오류 코드는 라우트가 정한다 — 이 파일은 검사를 옮겼을 뿐 응답(코드·상태)을 바꾸지 않는다. 응답이 바뀐 곳은
 // 대장이 짚은 `/api/schedules`뿐이다(잘못된 id → `invalid-schedule-ids`, 같은 id 두 번 → 같은 코드 — A3-042).
 // 조회 쿼리(`year`·`month`·id 목록)가 틀리면 모두 `invalid-report-params`(400)다.
+import type { ApiErrorCode } from "@/domain/shared/apiErrorCodes";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { isValidEntityId } from "@/domain/shared/documentId";
 import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 
-const INVALID_REPORT_PARAMS = "invalid-report-params";
+const INVALID_REPORT_PARAMS: ApiErrorCode = "invalid-report-params";
 
 function isValidMonthNumber(month: number): boolean {
   return Number.isInteger(month) && month >= 1 && month <= 12;
@@ -54,7 +55,7 @@ export function parseIdList(searchParams: URLSearchParams, name: string, max: nu
  */
 export function parseIdArray(
   value: unknown,
-  errorCode: string,
+  errorCode: ApiErrorCode,
   isValidId: (id: string) => boolean,
 ): string[] {
   const rawIds: unknown[] = Array.isArray(value) ? value : [];
@@ -67,7 +68,7 @@ export function parseIdArray(
  * 같은 id가 두 번 나오면 `errorCode` — 한 요청이 한 문서를 두 번 지우거나 고치면 감사 로그가 겹치고 커밋 전
  * 쓰기 수를 두 번 센다(A3-042). 크기 검사처럼 경로가 골라 부른다(`parseIdBatch`를 쓰는 경로는 아직 중복을 받는다).
  */
-export function assertUniqueIds(ids: readonly string[], errorCode: string): void {
+export function assertUniqueIds(ids: readonly string[], errorCode: ApiErrorCode): void {
   if (new Set(ids).size !== ids.length) throw new Error(errorCode);
 }
 
@@ -77,7 +78,7 @@ export function assertUniqueIds(ids: readonly string[], errorCode: string): void
  */
 export function parseIdBatch(
   body: { ids?: unknown },
-  errorCode: string,
+  errorCode: ApiErrorCode,
   isValidId: (id: string) => boolean,
 ): string[] {
   const ids = parseIdArray(body.ids, errorCode, isValidId);

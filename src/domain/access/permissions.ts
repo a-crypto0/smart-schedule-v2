@@ -1,5 +1,6 @@
 // src/domain/access/permissions.ts
 import type { AppUser, Client, Schedule } from "@/types";
+import type { ApiErrorCode } from "@/domain/shared/apiErrorCodes";
 import { canReadAllClients, getUserRoles, hasAnyRole, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 
 /**
@@ -56,6 +57,9 @@ export function isClientAssignedTo(client: { assignedStaffIds?: string[] }, uid:
   return client.assignedStaffIds?.includes(uid) ?? false;
 }
 
+/** 표(`domain/shared/apiErrorCodes.ts`) 밖 코드를 넣으면 `Extract`가 지워 반환문이 tsc에서 막힌다. */
+export type StaffClientMutationError = Extract<ApiErrorCode, "client-not-found" | "unassigned-client">;
+
 /**
  * 사회복지사가 이미 있는 대상자의 데이터를 **고치거나 지울** 수 없는 이유 — 없으면 null.
  * 지운(비활성)·없는 대상자는 사회복지사에게 '없는 대상자'다(`client-not-found` — 사용자 결정 2026-11-25). 읽기(rules·서버 읽기 경로,
@@ -68,7 +72,7 @@ export function isClientAssignedTo(client: { assignedStaffIds?: string[] }, uid:
 export function staffClientMutationError(
   editor: { uid: string; role: "admin" | "staff" },
   client: { isActive?: boolean; assignedStaffIds?: string[] } | undefined,
-): "client-not-found" | "unassigned-client" | null {
+): StaffClientMutationError | null {
   if (editor.role !== "staff") return null;
   if (client?.isActive !== true) return "client-not-found";
   return isClientAssignedTo(client, editor.uid) ? null : "unassigned-client";

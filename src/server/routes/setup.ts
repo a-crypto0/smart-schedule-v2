@@ -28,10 +28,10 @@ async function hasAnyUser(): Promise<boolean> {
 export async function GET(request: NextRequest) {
   try {
     if (!process.env.SETUP_BOOTSTRAP_SECRET) {
-      return apiError("Setup is unavailable", 404);
+      return apiError("setup-unavailable");
     }
     if (!hasValidBootstrapSecret(request)) {
-      return apiError("Not found", 404);
+      return apiError("setup-unavailable");
     }
     return NextResponse.json({ hasUsers: await hasAnyUser() });
   } catch (error) {
@@ -42,16 +42,16 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     if (!process.env.SETUP_BOOTSTRAP_SECRET) {
-      return apiError("Server bootstrap secret is not configured", 503);
+      return apiError("setup-not-configured");
     }
     if (!hasValidBootstrapSecret(request)) {
-      return apiError("Invalid bootstrap secret", 403);
+      return apiError("setup-forbidden");
     }
 
     const { loginId, password, name } = validateSignupInput(await readJsonBody(request));
 
     if (await hasAnyUser()) {
-      return apiError("Setup already completed", 409);
+      return apiError("setup-completed");
     }
 
     const adminAuth = getAdminAuth();
@@ -78,8 +78,7 @@ export async function POST(request: NextRequest) {
       });
     } catch (error) {
       if (error instanceof Error && (error.message === "setup-completed" || error.message === "setup-in-progress")) {
-        const message = error.message === "setup-in-progress" ? "Setup is already in progress" : "Setup already completed";
-        return apiError(message, 409);
+        return apiError(error.message);
       }
       throw error;
     }

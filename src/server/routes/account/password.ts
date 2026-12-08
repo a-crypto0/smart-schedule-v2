@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
       checkRevoked: true,
     });
     if (!isRecentLogin(user.authTime, Date.now())) {
-      return apiError("recent-login-required", 403, { message: RECENT_LOGIN_REQUIRED_MESSAGE });
+      return apiError("recent-login-required", undefined, { message: RECENT_LOGIN_REQUIRED_MESSAGE });
     }
     const { newPassword } = await readJsonBody(request);
 
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
       } catch (secondError) {
         // 비밀번호는 이미 바뀌었다 — 화면은 새 비밀번호로 다시 로그인하고, 임시 표시가 남았으면 한 번 더 바꾸게 된다(E69).
         console.error("[account/password] record commit failed after password change", secondError);
-        return apiError("password-changed-record-failed", 500);
+        return apiError("password-changed-record-failed");
       }
     }
 

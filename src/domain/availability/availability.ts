@@ -9,6 +9,7 @@
 // (docs/errors.md 2026-08-09 자정 분할 사고와 같은 계열).
 
 import { MINUTES_PER_DAY, splitAtMidnight, toMinutes } from "@/domain/schedule/timeMath";
+import type { ApiErrorCode } from "@/domain/shared/apiErrorCodes";
 import type { Client, MonthAvailability, TimeWindow, UnavailableBlock, WeeklyWindows } from "@/types";
 
 /** 한 요일에 넣을 수 있는 구간 수 상한 — 입력 실수와 문서 비대를 함께 막는다. */
@@ -187,7 +188,7 @@ export function findWeeklyWindowIssues(windows: WeeklyWindows | undefined): Week
 }
 
 /** 검증하며 정규화한 WeeklyWindows를 돌려준다. 형식이 어긋나면 throw. */
-export function normalizeWeeklyWindows(value: unknown, errorCode: string): WeeklyWindows {
+export function normalizeWeeklyWindows(value: unknown, errorCode: ApiErrorCode): WeeklyWindows {
   if (!isPlainObject(value)) throw new Error(errorCode);
   const result: WeeklyWindows = {};
 
@@ -226,7 +227,7 @@ export function findLongReasonBlocks(blocks: readonly UnavailableBlock[]): Unava
 export function normalizeUnavailableBlocks(
   value: unknown,
   monthKey: string,
-  errorCode: string,
+  errorCode: ApiErrorCode,
 ): UnavailableBlock[] {
   if (!Array.isArray(value) || value.length > MAX_UNAVAILABLE_BLOCKS_PER_MONTH) {
     throw new Error(errorCode);

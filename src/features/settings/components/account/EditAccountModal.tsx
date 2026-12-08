@@ -11,7 +11,7 @@ import { ChipListInput } from "@/components/ui/ChipListInput";
 import { SearchField } from "@/features/settings/components/SearchField";
 import { getUserRoles, hasAnyRole, hasRole } from "@/domain/access/roles";
 import { ROLE_LABELS } from "@/constants";
-import { ROLES, UPDATE_ERROR_LABELS } from "./accountParts";
+import { ROLES, accountErrorMessage } from "./accountParts";
 import { useTeamConfig } from "@/features/settings/hooks/useTeamConfig";
 import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 import toast from "react-hot-toast";
@@ -105,8 +105,7 @@ export function EditAccountModal({
       toast.success("계정이 수정됐습니다.");
       onClose();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "수정 실패";
-      toast.error(UPDATE_ERROR_LABELS[msg] ?? msg);
+      toast.error(accountErrorMessage(err, "계정을 수정하지 못했습니다."));
     } finally {
       setSaving(false);
     }

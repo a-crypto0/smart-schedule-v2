@@ -17,6 +17,7 @@ import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Holiday, Pattern, Schedule, Client, UnitPrice } from "@/types";
 import { WEEKDAY_LABELS } from "@/constants";
 import { fmt } from "@/features/calendar/components/summary/summaryShared";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 interface Props {
   patterns: Pattern[];
@@ -213,7 +214,7 @@ export function PatternApplyPanel({
       toast.success(`${totalOk}건의 근무가 생성됐습니다.${skipped ? ` (${skipped} 건너뜀)` : ""}`);
       onClose();
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : '알 수 없는 오류';
+      const errorMessage = apiErrorText(error, "알 수 없는 오류");
       if (saved > 0) {
         toast.error(partialSaveMessage(saved, totalOk, errorMessage), { duration: 10_000 });
         setReloadKey((key) => key + 1);

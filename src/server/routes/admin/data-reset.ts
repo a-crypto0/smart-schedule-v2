@@ -157,7 +157,7 @@ export async function POST(request: NextRequest) {
       } catch (failureStateError) {
         console.error("Failed to persist data reset failure state", failureStateError);
       }
-      return apiError("data-reset-failed", 500, { operationId });
+      return apiError("data-reset-failed", undefined, { operationId });
     }
     return apiErrorResponse(error);
   }

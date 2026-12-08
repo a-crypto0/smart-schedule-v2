@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { ChipListInput } from "@/components/ui/ChipListInput";
 import toast from "react-hot-toast";
 import type { Worker } from "@/types";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 /**
  * 홈 "담당 지원인력" 카드에서 여는 편집 모달 — 소속(제공기관)·메모만.
@@ -35,7 +36,7 @@ export function EditWorkerProfileModal({
       toast.success("저장됐습니다.");
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "저장 실패");
+      toast.error(apiErrorText(err, "저장하지 못했습니다."));
     } finally {
       setSaving(false);
     }
@@ -53,7 +54,7 @@ export function EditWorkerProfileModal({
       setMemo("");
       toast.success("메모를 삭제했습니다.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "메모 삭제 실패");
+      toast.error(apiErrorText(err, "메모를 지우지 못했습니다."));
     } finally {
       setDeletingMemo(false);
     }
@@ -67,7 +68,7 @@ export function EditWorkerProfileModal({
       setTempPassword(pw);
       toast.success("임시 비밀번호가 생성됐습니다.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "비밀번호 재설정 실패");
+      toast.error(apiErrorText(err, "비밀번호를 재설정하지 못했습니다."));
     } finally {
       setResetting(false);
     }

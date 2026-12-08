@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 export function SetupPage() {
   const router = useRouter();
@@ -34,7 +35,7 @@ export function SetupPage() {
       toast.success("관리자 계정이 생성됐습니다. 로그인해주세요.");
       router.push("/login");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "오류가 발생했습니다.");
+      toast.error(apiErrorText(err, "초기 관리자 계정 생성에 실패했습니다."));
     } finally {
       setLoading(false);
     }

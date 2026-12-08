@@ -188,7 +188,7 @@ describe("findWeeklyWindowIssues", () => {
       6: [{ startTime: "22:00", endTime: "24:00" }],
     };
     expect(findWeeklyWindowIssues(value)).toEqual([]);
-    expect(() => normalizeWeeklyWindows(value, "bad")).not.toThrow();
+    expect(() => normalizeWeeklyWindows(value, "invalid-worker-availability-input")).not.toThrow();
   });
 });
 
@@ -196,7 +196,7 @@ describe("normalizeWeeklyWindows", () => {
   it("구간을 시작 시각 순으로 정렬해 돌려준다", () => {
     const result = normalizeWeeklyWindows(
       { 1: [{ startTime: "14:00", endTime: "18:00" }, { startTime: "09:00", endTime: "12:00" }] },
-      "bad",
+      "invalid-worker-availability-input",
     );
     expect(result[1]).toEqual([
       { startTime: "09:00", endTime: "12:00" },
@@ -205,7 +205,7 @@ describe("normalizeWeeklyWindows", () => {
   });
 
   it("24:00을 허용한다 (자정까지)", () => {
-    expect(normalizeWeeklyWindows({ 1: [{ startTime: "22:00", endTime: "24:00" }] }, "bad")[1])
+    expect(normalizeWeeklyWindows({ 1: [{ startTime: "22:00", endTime: "24:00" }] }, "invalid-worker-availability-input")[1])
       .toEqual([{ startTime: "22:00", endTime: "24:00" }]);
   });
 
@@ -221,7 +221,7 @@ describe("normalizeWeeklyWindows", () => {
       { 1: [{ startTime: "09:00", endTime: "13:00" }, { startTime: "12:00", endTime: "18:00" }] }, // 겹침
     ];
     for (const value of bad) {
-      expect(() => normalizeWeeklyWindows(value, "bad")).toThrow("bad");
+      expect(() => normalizeWeeklyWindows(value, "invalid-worker-availability-input")).toThrow("invalid-worker-availability-input");
     }
   });
 });
@@ -231,7 +231,7 @@ describe("normalizeUnavailableBlocks", () => {
     const result = normalizeUnavailableBlocks(
       [{ date: MON }, { date: TUE, startTime: "13:00", endTime: "15:00", reason: " 병원 " }],
       "2026-09",
-      "bad",
+      "invalid-worker-availability-input",
     );
     expect(result).toEqual([
       { date: MON },
@@ -240,22 +240,22 @@ describe("normalizeUnavailableBlocks", () => {
   });
 
   it("다른 달의 날짜를 거부한다", () => {
-    expect(() => normalizeUnavailableBlocks([{ date: "2026-10-01" }], "2026-09", "bad"))
-      .toThrow("bad");
+    expect(() => normalizeUnavailableBlocks([{ date: "2026-10-01" }], "2026-09", "invalid-worker-availability-input"))
+      .toThrow("invalid-worker-availability-input");
   });
 
   it("시작·종료 중 한쪽만 오면 거부한다", () => {
-    expect(() => normalizeUnavailableBlocks([{ date: MON, startTime: "13:00" }], "2026-09", "bad"))
-      .toThrow("bad");
+    expect(() => normalizeUnavailableBlocks([{ date: MON, startTime: "13:00" }], "2026-09", "invalid-worker-availability-input"))
+      .toThrow("invalid-worker-availability-input");
   });
 
   it("사유는 앞뒤 공백을 뗀 길이로 20자까지 받는다 — 넘으면 거부한다(손 입력·AI·서버가 같은 상한, D4-07)", () => {
     expect(MAX_UNAVAILABLE_REASON_LENGTH).toBe(20);
     const edge = "가".repeat(MAX_UNAVAILABLE_REASON_LENGTH);
-    expect(normalizeUnavailableBlocks([{ date: MON, reason: `  ${edge}  ` }], "2026-09", "bad"))
+    expect(normalizeUnavailableBlocks([{ date: MON, reason: `  ${edge}  ` }], "2026-09", "invalid-worker-availability-input"))
       .toEqual([{ date: MON, reason: edge }]);
-    expect(() => normalizeUnavailableBlocks([{ date: MON, reason: `${edge}가` }], "2026-09", "bad"))
-      .toThrow("bad");
+    expect(() => normalizeUnavailableBlocks([{ date: MON, reason: `${edge}가` }], "2026-09", "invalid-worker-availability-input"))
+      .toThrow("invalid-worker-availability-input");
   });
 });
 

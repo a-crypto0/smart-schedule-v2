@@ -1,19 +1,13 @@
 // src/server/http/scheduleMutationErrorStatus.ts
-// /api/schedules 오류 코드 → HTTP 상태. **공용 매핑(`domain/shared/apiErrorStatus.ts`)을 따르고** 이 경로만의 계약만 덮어쓴다.
+// /api/schedules 오류 코드 → HTTP 상태. **오류 코드표(`domain/shared/apiErrorCodes.ts`)의 상태를 따르고** 이 경로만의 계약만 덮어쓴다.
 //
 // 이 경로만의 계약(화면 `scheduleErrorMessage`·재시도 판단이 기대는 것 — 바꾸면 화면도 함께 본다):
-// - `*-not-found` → 400(공용 404) — 저장·삭제 대상이 사라졌다는 것은 요청이 낡았다는 뜻이다.
-// - 한도 초과 `*-exceeded`(일일·연간·2인 정원·쓰기 상한) → 409(공용 500). 레이트리밋은 공용대로 429.
-// - `inactive-client` → 409.
-// 락 경합 `schedule-busy`(409)는 주거코치 근무 라우트도 내므로 공용 매핑에 있다.
-// 예전에는 전용 매핑이 처음부터 따로 있어 `maintenance-mode`·`request-too-large`가 공용(503·413)과 달리 500으로 나갔다(A3-024).
-// 서버만 쓰는 매핑이라 `domain/schedule/scheduleMutation.ts`에서 옮겼다(B1-004).
+// - `*-not-found` → 400(표 404) — 저장·삭제 대상이 사라졌다는 것은 요청이 낡았다는 뜻이다.
+// 한도 초과·비활성 대상자(409)는 업무 거부라 표에서부터 409다(설계 D5-05).
 import { apiErrorStatus } from "@/domain/shared/apiErrorStatus";
 
 export function getScheduleMutationErrorStatus(message: string): number {
   if (message.endsWith("-not-found")) return 400;
-  if (message === "inactive-client") return 409;
-  if (message.endsWith("-exceeded") && apiErrorStatus(message) !== 429) return 409;
   return apiErrorStatus(message);
 }
 

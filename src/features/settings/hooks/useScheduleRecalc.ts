@@ -4,6 +4,7 @@
 import { useCallback, useState } from "react";
 import { format, lastDayOfMonth, startOfMonth } from "date-fns";
 import toast from "react-hot-toast";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 import {
   MAX_RECALC_RANGE_DAYS,
   MAX_RECALC_SCHEDULE_READS,
@@ -26,14 +27,14 @@ export const RECALC_SERVICE_GROUPS: RecalcServiceGroup[] = [
   ...RECALC_SERVICES.filter((service) => !isTypeABonusService(service)).map((service) => ({ label: service, services: [service] })),
 ];
 
+/** 다시 계산 실패 → 문구(오류 코드표). 이 화면은 상한(날짜 수·근무 수·한 시간 횟수)을 숫자로 알린다. */
 export function recalcErrorMessage(code: string): string {
-  if (code === "invalid-recalc-range") return `날짜를 확인하세요 — 시작일이 종료일보다 늦거나 ${MAX_RECALC_RANGE_DAYS}일을 넘습니다.`;
-  if (code === "invalid-recalc-services") return "다시 계산할 서비스를 하나 이상 고르세요.";
-  if (code === "invalid-recalc-too-many") {
-    return `고른 날짜의 근무가 ${MAX_RECALC_SCHEDULE_READS.toLocaleString("ko-KR")}건을 넘습니다. 날짜를 나눠 여러 번 실행하세요.`;
-  }
-  if (code === "rate-limit-exceeded") return "한 시간에 20번까지 할 수 있습니다. 잠시 뒤 다시 하세요.";
-  return code ? `다시 계산하지 못했습니다. (${code})` : "다시 계산하지 못했습니다.";
+  return apiErrorText(code, "다시 계산하지 못했습니다.", {
+    "invalid-recalc-range": `날짜를 확인하세요 — 시작일이 종료일보다 늦거나 ${MAX_RECALC_RANGE_DAYS}일을 넘습니다.`,
+    "invalid-recalc-too-many":
+      `고른 날짜의 근무가 ${MAX_RECALC_SCHEDULE_READS.toLocaleString("ko-KR")}건을 넘습니다. 날짜를 나눠 여러 번 실행하세요.`,
+    "rate-limit-exceeded": "한 시간에 20번까지 할 수 있습니다. 잠시 뒤 다시 하세요.",
+  });
 }
 
 const errorCode = (error: unknown) => (error instanceof Error ? error.message : "");

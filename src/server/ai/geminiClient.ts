@@ -1,5 +1,7 @@
 // src/server/ai/geminiClient.ts
 // 서버 전용: API 키는 헤더로만 전달하고 제공자 오류 원문은 반환하지 않는다.
+import type { ApiErrorCode } from "@/domain/shared/apiErrorCodes";
+
 export const PARSE_MODEL = "gemini-3.5-flash-lite";
 const GENERATE_URL = `https://generativelanguage.googleapis.com/v1beta/models/${PARSE_MODEL}:generateContent`;
 const REFUSED_REASONS = new Set(["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "RECITATION"]);
@@ -9,8 +11,8 @@ interface StructuredJsonInput {
   text: string;
   schema: Record<string, unknown>;
   maxOutputTokens: number;
-  invalidOutputCode: string;
-  refusedCode: string;
+  invalidOutputCode: ApiErrorCode;
+  refusedCode: ApiErrorCode;
 }
 
 export function isAiConfigured(): boolean {
@@ -35,7 +37,7 @@ function responseSchema(value: unknown): unknown {
 }
 
 /** 제공자 본문은 노출하지 않고 확정 가능한 오류 종류만 구분한다. */
-async function providerError(response: Response, signal: AbortSignal): Promise<string> {
+async function providerError(response: Response, signal: AbortSignal): Promise<ApiErrorCode> {
   let raw: unknown;
   try { raw = await response.json(); } catch {
     if (signal.aborted) return "ai-provider-timeout";
@@ -43,7 +45,7 @@ async function providerError(response: Response, signal: AbortSignal): Promise<s
   const error = object(raw) && object(raw.error) ? raw.error : {};
   const reasons = Array.isArray(error.details)
     ? error.details.filter(object).map((detail) => detail.reason) : [];
-  let code: string;
+  let code: ApiErrorCode;
   if (response.status === 401 || reasons.includes("API_KEY_INVALID") || reasons.includes("API_KEY_EXPIRED")) {
     code = "ai-provider-key-invalid";
   } else if (response.status === 403) {

@@ -6,7 +6,8 @@ import { useAuth } from "@/lib/auth-context";
 import { changeOwnPassword } from "@/services/account.service";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AuthField, AuthShell, AuthSubmitButton } from "@/features/access/AuthShell";
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/domain/access/signup";
+import { API_ERROR_CODES, apiErrorText } from "@/domain/shared/apiErrorCodes";
+import { PASSWORD_MIN_LENGTH } from "@/domain/shared/inputLimits";
 import { RECENT_LOGIN_REQUIRED_MESSAGE } from "@/domain/access/recentLogin";
 import toast from "react-hot-toast";
 
@@ -23,17 +24,11 @@ const RELOGIN_CODES = new Set(["recent-login-required", "invalid-token", "missin
  * 새 비밀번호로 다시 로그인하고, 임시 표시가 남았으면 이 화면이 그대로 남아 한 번 더 바꾸게 된다.
  */
 const PASSWORD_CHANGED_RECORD_FAILED = "password-changed-record-failed";
-const PASSWORD_CHANGED_RECORD_FAILED_MESSAGE =
-  "비밀번호는 바뀌었습니다 — 이제부터 새 비밀번호로 로그인하세요. 기록이 늦어 한 번 더 바꾸라고 나올 수 있습니다.";
+const PASSWORD_CHANGED_RECORD_FAILED_MESSAGE = API_ERROR_CODES[PASSWORD_CHANGED_RECORD_FAILED].message;
 
-/** 서버 오류 코드 → 고령 사용자도 따라 할 수 있는 안내. 모르는 코드는 일반 문구(코드를 그대로 보이지 않는다). */
+/** 서버 오류 코드 → 고령 사용자도 따라 할 수 있는 안내(오류 코드표). 최근 로그인 문턱은 몇 분인지까지 알린다. */
 function passwordChangeErrorMessage(code: string): string {
-  if (code === "recent-login-required") return RECENT_LOGIN_REQUIRED_MESSAGE;
-  if (code === "invalid-token" || code === "missing-token") return "로그인 정보가 만료됐습니다. 로그아웃한 뒤 다시 로그인해 주세요.";
-  if (code === "invalid-password") return `비밀번호는 ${PASSWORD_MIN_LENGTH}자 이상 ${PASSWORD_MAX_LENGTH}자 이하로 입력해 주세요.`;
-  if (code === "rate-limit-exceeded") return "변경 시도가 너무 잦습니다. 잠시 후 다시 시도해 주세요.";
-  if (code === "maintenance-mode") return "지금은 점검 중입니다. 잠시 후 다시 시도해 주세요.";
-  return "비밀번호를 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.";
+  return apiErrorText(code, "비밀번호를 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.", { "recent-login-required": RECENT_LOGIN_REQUIRED_MESSAGE });
 }
 
 type ChangeOutcome = { kind: "changed" } | { kind: "changed-unrecorded" } | { kind: "failed"; code: string };

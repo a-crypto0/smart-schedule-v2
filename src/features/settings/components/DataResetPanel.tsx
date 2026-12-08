@@ -9,11 +9,8 @@ import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, RESET_COLLECTION_LABELS } f
 import { canResumeDataReset, DataResetStatusNotice, useDataResetState } from "@/features/settings/components/DataResetStatus";
 import { resetApplicationData } from "@/services/account.service";
 import toast from "react-hot-toast";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
-function resetErrorMessage(code: string): string {
-  if (code === "data-reset-in-progress") return "다른 초기화가 진행 중입니다. 상태를 확인하세요.";
-  return code ? `초기화 중 오류가 발생했습니다. (${code})` : "초기화 중 오류가 발생했습니다.";
-}
 
 export function DataResetPanel() {
   const [loading, setLoading] = useState(false);
@@ -37,7 +34,7 @@ export function DataResetPanel() {
       setConfirmInput("");
       toast.success("모든 데이터가 초기화됐습니다.");
     } catch (error) {
-      toast.error(resetErrorMessage(error instanceof Error ? error.message : ""));
+      toast.error(apiErrorText(error, "초기화 중 오류가 발생했습니다."));
     } finally {
       setLoading(false);
       void refresh();

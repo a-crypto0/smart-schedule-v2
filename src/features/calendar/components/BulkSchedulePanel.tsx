@@ -28,6 +28,7 @@ import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Client, Schedule, Worker } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 export type BulkMode = "create" | "edit";
 
@@ -264,7 +265,7 @@ export function BulkSchedulePanel({
       toast.success(`${plan.items.length}건을 ${verb}했습니다.${skipped ? ` (${skipped} 건너뜀)` : ""}`);
       onClose();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "알 수 없는 오류";
+      const message = apiErrorText(error, "알 수 없는 오류");
       setFormError(`저장 중 오류가 발생했습니다: ${message}`);
     } finally {
       setSaving(false);

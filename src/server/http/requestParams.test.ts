@@ -24,15 +24,15 @@ describe("parseIdBatch", () => {
   const valid = (id: string) => id.length > 0 && !id.includes("/");
 
   it("문자열 id 1~상한건을 그대로 돌려준다", () => {
-    expect(parseIdBatch({ ids: ["a", "b"] }, "invalid-x-batch", valid)).toEqual(["a", "b"]);
+    expect(parseIdBatch({ ids: ["a", "b"] }, "invalid-todo-batch", valid)).toEqual(["a", "b"]);
     const full = Array.from({ length: MAX_WRITE_BATCH_ITEMS }, (_, index) => `id${index}`);
-    expect(parseIdBatch({ ids: full }, "invalid-x-batch", valid)).toHaveLength(MAX_WRITE_BATCH_ITEMS);
+    expect(parseIdBatch({ ids: full }, "invalid-todo-batch", valid)).toHaveLength(MAX_WRITE_BATCH_ITEMS);
   });
 
   it("비었거나·상한을 넘거나·문자열이 아니거나·형식이 틀리면 라우트의 오류 코드로 거부한다", () => {
     const tooMany = Array.from({ length: MAX_WRITE_BATCH_ITEMS + 1 }, (_, index) => `id${index}`);
     for (const body of [{}, { ids: "a" }, { ids: [] }, { ids: tooMany }, { ids: ["a", 1] }, { ids: ["a/b"] }]) {
-      expect(() => parseIdBatch(body, "invalid-x-batch", valid)).toThrow("invalid-x-batch");
+      expect(() => parseIdBatch(body, "invalid-todo-batch", valid)).toThrow("invalid-todo-batch");
     }
   });
 });
@@ -72,24 +72,24 @@ describe("parseIdArray — 크기는 경로마다 따로 본다", () => {
   const valid = (id: string) => id.length > 0 && !id.includes("/");
 
   it("배열이 아니면 빈 목록, 모양만 검사한다(빈 배열·상한 초과도 통과)", () => {
-    expect(parseIdArray(undefined, "invalid-x-ids", valid)).toEqual([]);
-    expect(parseIdArray("a", "invalid-x-ids", valid)).toEqual([]);
-    expect(parseIdArray([], "invalid-x-ids", valid)).toEqual([]);
-    expect(parseIdArray(Array.from({ length: MAX_WRITE_BATCH_ITEMS + 1 }, (_, index) => `id${index}`), "invalid-x-ids", valid))
+    expect(parseIdArray(undefined, "invalid-schedule-ids", valid)).toEqual([]);
+    expect(parseIdArray("a", "invalid-schedule-ids", valid)).toEqual([]);
+    expect(parseIdArray([], "invalid-schedule-ids", valid)).toEqual([]);
+    expect(parseIdArray(Array.from({ length: MAX_WRITE_BATCH_ITEMS + 1 }, (_, index) => `id${index}`), "invalid-schedule-ids", valid))
       .toHaveLength(MAX_WRITE_BATCH_ITEMS + 1);
   });
 
   it("문자열이 아니거나 형식이 틀리면 그 경로의 코드", () => {
     for (const value of [["a", 1], ["a/b"], [null]]) {
-      expect(() => parseIdArray(value, "invalid-x-ids", valid)).toThrow("invalid-x-ids");
+      expect(() => parseIdArray(value, "invalid-schedule-ids", valid)).toThrow("invalid-schedule-ids");
     }
   });
 });
 
 describe("assertUniqueIds — 같은 id 두 번은 그 경로의 코드(A3-042)", () => {
   it("중복이 없으면 통과(빈 목록 포함), 하나라도 겹치면 거부", () => {
-    expect(() => assertUniqueIds([], "invalid-x-ids")).not.toThrow();
-    expect(() => assertUniqueIds(["a", "b"], "invalid-x-ids")).not.toThrow();
-    expect(() => assertUniqueIds(["a", "b", "a"], "invalid-x-ids")).toThrow("invalid-x-ids");
+    expect(() => assertUniqueIds([], "invalid-schedule-ids")).not.toThrow();
+    expect(() => assertUniqueIds(["a", "b"], "invalid-schedule-ids")).not.toThrow();
+    expect(() => assertUniqueIds(["a", "b", "a"], "invalid-schedule-ids")).toThrow("invalid-schedule-ids");
   });
 });

@@ -10,6 +10,8 @@
 // ⚠️ 보통 권한 거부(`admin-required`·`editor-required` 등 403)는 세션이 살아 있으므로 여기에 넣지 않는다. 임시 비밀번호
 // (`must-change-password`)·최근 로그인(`recent-login-required`)도 각자 화면이 안내하므로 넣지 않는다.
 
+import { API_ERROR_CODES } from "@/domain/shared/apiErrorCodes";
+
 export type SessionEndReason = "expired" | "inactive";
 
 /**
@@ -18,7 +20,7 @@ export type SessionEndReason = "expired" | "inactive";
  */
 const EXPIRED_API_CODES: ReadonlySet<string> = new Set(["missing-token", "invalid-token"]);
 /** 계정이 쓸 수 없는 상태라는 코드(403) — 사용자 문서가 비활성·없음·역할 없음, 또는 Auth 계정 비활성. */
-const INACTIVE_API_CODE = "active-user-required";
+const INACTIVE_API_CODE = "active-user-required" as const;
 
 /**
  * 서버 오류 응답(상태 + 본문 코드)이 끝난 세션인가. 상태와 코드가 함께 맞아야 한다 — 다른 403·401은 보통 실패다.
@@ -47,10 +49,10 @@ export function apiCodeForSessionEnd(reason: SessionEndReason): string {
   return reason === "inactive" ? INACTIVE_API_CODE : "invalid-token";
 }
 
-/** 안내 문구 — 알림과 로그인 화면이 같은 문장을 쓴다. */
+/** 안내 문구 — 알림과 로그인 화면이 같은 문장을 쓴다. 각 화면의 오류 문구와도 같다(오류 코드표의 그 코드 문구). */
 export const SESSION_END_MESSAGES: Record<SessionEndReason, string> = {
-  expired: "로그인이 만료되었습니다. 다시 로그인해 주세요.",
-  inactive: "계정이 사용 중지되었습니다. 관리자에게 문의하세요.",
+  expired: API_ERROR_CODES["invalid-token"].message,
+  inactive: API_ERROR_CODES[INACTIVE_API_CODE].message,
 };
 
 /** 로그인 화면 주소에 이유를 싣는 이름(`/login?session=expired`). 로그아웃은 새로 고침으로 화면을 다시 띄우므로 주소로 넘긴다. */

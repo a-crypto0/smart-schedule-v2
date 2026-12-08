@@ -29,7 +29,7 @@ export async function PATCH(
     if (!isValidFirestoreDocumentId(uid)) throw new Error("invalid-uid");
     const { isActive } = await readJsonBody(request);
     if (typeof isActive !== "boolean") {
-      return apiError("Invalid isActive", 400);
+      return apiError("invalid-active-state");
     }
     // 본인을 끄면 그 자리에서 잠기고, 마지막 관리자였다면 최초 설정도 막혀 콘솔로만 되살린다.
     if (!isActive && uid === actor.uid) throw new Error("cannot-deactivate-self");

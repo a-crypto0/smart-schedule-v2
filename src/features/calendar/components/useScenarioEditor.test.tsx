@@ -198,10 +198,10 @@ describe("useScenarioEditor — 저장 실패 안내", () => {
 
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
 
-    expect(toastError).toHaveBeenCalledWith("로그인 정보가 만료됐습니다. 다시 로그인한 뒤 시도해주세요.");
+    expect(toastError).toHaveBeenCalledWith("로그인이 만료되었습니다. 다시 로그인해 주세요.");
   });
 
-  it("다른 invalid- 코드는 그대로 입력 형식 오류다", async () => {
+  it("invalid-scenario는 오류 코드표 문구로 무엇을 다시 볼지 알린다", async () => {
     saveScenario.mockRejectedValueOnce(new Error("invalid-scenario"));
     const toastError = vi.mocked(toast.error);
     toastError.mockClear();
@@ -210,7 +210,7 @@ describe("useScenarioEditor — 저장 실패 안내", () => {
 
     await act(async () => { await vi.advanceTimersByTimeAsync(800); });
 
-    expect(toastError).toHaveBeenCalledWith("시나리오 저장에 실패했습니다(입력 형식 오류).");
+    expect(toastError).toHaveBeenCalledWith("시나리오 입력값이 올바르지 않습니다. 이름과 달을 다시 확인해 주세요.");
   });
 });
 

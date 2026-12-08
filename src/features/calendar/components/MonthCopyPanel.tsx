@@ -23,6 +23,7 @@ import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Schedule, Client } from "@/types";
 import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
 import { matchesCalendarFilter } from "@/domain/schedule/calendarFilter";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 interface Props {
   year: number;   // 대상(이번) 달
@@ -219,7 +220,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
       );
       onClose();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "알 수 없는 오류";
+      const message = apiErrorText(error, "알 수 없는 오류");
       if (saved > 0) {
         toast.error(partialSaveMessage(saved, plan.items.length, message), { duration: 10_000 });
         setReloadKey((key) => key + 1);
