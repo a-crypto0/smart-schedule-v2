@@ -176,16 +176,16 @@ export function PatternList() {
         }
       />
 
-      {/* 만들기(여기)와 적용(달력)이 분리되어 있음을 안내 — "만들었는데 달력에 안 나옴" 혼란 방지 */}
+      {/* 만들기(여기)와 적용(근무표)이 분리되어 있음을 안내 — "만들었는데 근무표에 안 나옴" 혼란 방지 */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-blue-50 border border-blue-200 px-3 py-2.5">
         <p className="text-sm text-blue-800">
-          여기서 만든 패턴은 자동으로 근무가 되지 않습니다. 달력 화면의 <strong>&quot;패턴&quot;</strong> 버튼에서 월을 정해 적용하면 근무가 생성됩니다.
+          여기서 만든 패턴은 자동으로 근무가 되지 않습니다. <strong>근무표 › 이달 채우기 › 반복 패턴 적용</strong>에서 월을 정해 적용하면 근무가 생성됩니다.
         </p>
         <Link
           href="/calendar"
           className="shrink-0 inline-flex items-center min-h-[36px] px-3 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
         >
-          달력에서 적용하기 →
+          근무표에서 적용하기 →
         </Link>
       </div>
 

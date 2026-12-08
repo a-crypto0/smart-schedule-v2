@@ -72,6 +72,12 @@ function deferredFetches() {
 
 const savedBlocks = () => services.saveMonthUnavailability.mock.calls.at(-1)!;
 
+/** '한 사람씩' 보기로 바꾸고(기본은 '이달 한눈에') 이름이 있으면 그 사람을 고른다. */
+function showPerson(name?: string) {
+  fireEvent.click(screen.getByRole("button", { name: "한 사람씩" }));
+  if (name) fireEvent.click(screen.getByText(name));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -90,7 +96,7 @@ describe("WorkerAvailabilityPanel — 달을 넘기는 중의 경합", () => {
   it("늦게 도착한 이전 달 응답이 지금 달의 근무 불가를 덮어쓰지 않는다", async () => {
     const fetches = deferredFetches();
     render(<WorkerAvailabilityPanel />);
-    fireEvent.click(screen.getByText("김가순"));
+    showPerson("김가순");
 
     // 3월 조회가 나간 상태에서 4월로 넘어간다 — 3월 응답은 아직 도착하지 않았다.
     expect(fetches.has("2026-03")).toBe(true);
@@ -121,7 +127,7 @@ describe("WorkerAvailabilityPanel — 달을 넘기는 중의 경합", () => {
     // 빈 배열 상태에서 저장하면 그 달의 실제 근무 불가가 통째로 지워진다.
     const fetches = deferredFetches();
     render(<WorkerAvailabilityPanel />);
-    fireEvent.click(screen.getByText("김가순"));
+    showPerson("김가순");
     fetches.resolve("2026-03", { w1: [{ date: "2026-03-10" }] });
     await screen.findByRole("button", { name: "10", pressed: true });
 
@@ -140,6 +146,7 @@ describe("WorkerAvailabilityPanel — 목록 구성", () => {
     // 문자에 적힌 이름이 관리자 계정에 매칭돼 근무 불가가 붙을 수 있다.
     deferredFetches();
     render(<WorkerAvailabilityPanel />);
+    showPerson();
     expect(screen.getByText("김가순")).toBeTruthy();
     expect(screen.queryByText("관리자")).toBeNull();
   });
@@ -153,7 +160,7 @@ describe("WorkerAvailabilityPanel — 상시 근무 가능 시간대 저장", ()
   function openWorker(weeklyByWorker: Record<string, WeeklyWindows>) {
     services.fetchWorkerAvailability.mockResolvedValue({ month: { byWorker: {} }, weeklyByWorker });
     render(<WorkerAvailabilityPanel />);
-    fireEvent.click(screen.getByText("김가순"));
+    showPerson("김가순");
   }
   const saveButton = () => screen.getByRole("button", { name: "상시 가용성 저장" }) as HTMLButtonElement;
   const rangeToggle = () => screen.getByRole("checkbox", { name: /시간대 지정/ }) as HTMLInputElement;
@@ -226,7 +233,7 @@ describe("WorkerAvailabilityPanel — 상시 근무 가능 시간대 저장", ()
     // 본 적 없는 저장값(월요일만)을 평일 기본값으로 덮었다.
     const fetches = deferredFetches();
     render(<WorkerAvailabilityPanel />);
-    fireEvent.click(screen.getByText("김가순"));
+    showPerson("김가순");
 
     expect(screen.queryByRole("checkbox", { name: /시간대 지정/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "상시 가용성 저장" })).toBeNull();
@@ -250,6 +257,7 @@ describe("WorkerAvailabilityPanel — 상시 근무 가능 시간대 저장", ()
       weeklyByWorker: { w1: {}, w2: MONDAY_ONLY },
     });
     render(<WorkerAvailabilityPanel />);
+    showPerson();
 
     const tag = await screen.findByText("전 요일 불가");
     expect(tag.closest("button")?.textContent).toContain("김가순");
@@ -267,7 +275,7 @@ describe("WorkerAvailabilityPanel — 상시 근무 가능 시간대 저장", ()
     const fetches = deferredFetches();
     render(<WorkerAvailabilityPanel />);
     fetches.resolve("2026-03", {}, {});
-    fireEvent.click(screen.getByText("김가순"));
+    showPerson("김가순");
     await screen.findByRole("checkbox", { name: /시간대 지정/ });
     fireEvent.click(rangeToggle()); // w1 편집 시작(평일 기본값)
 

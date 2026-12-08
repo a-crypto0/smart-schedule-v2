@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 // 주거코치 근무표(HouseCoachRosterPanel)의 배선 — 무엇을 구독하고, 칸이 무엇을 그리고, 칸 메뉴가 무엇을 저장·삭제·여는가.
 // 화면을 데이터 훅(useHouseCoachRoster)·그리드(RosterGrid)·칸 메뉴로 나누기 **전에** 써서 옛 코드에서 통과시킨 특성
-// 테스트다(B1 3-E). I/O(인증·구독·서비스·내려받기)만 가짜로 두고, 편집 창·가져오기·자동배치 창은 받은 값만 기록하는 대역이다
+// 테스트다(B1 3-E). I/O(인증·구독·서비스)만 가짜로 두고, 편집 창·가져오기·자동배치 창은 받은 값만 기록하는 대역이다
 // (본문은 각자 테스트가 있다 — 자동배치의 한 요청 삭제(deleteIds)는 HouseCoachRosterPanel.test.tsx가 실제 창으로 고정한다).
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +28,6 @@ const mocks = await vi.hoisted(async () => {
     holidaySubscriptions: [] as number[],
     save: vi.fn(async (_items: unknown[]) => {}),
     remove: vi.fn(async (_id: string) => {}),
-    download: vi.fn(),
     toastError: vi.fn(),
   };
 });
@@ -61,7 +60,6 @@ vi.mock("@/services/holiday.service", () => ({
     return () => {};
   },
 }));
-vi.mock("@/utils/downloadTextFile", () => ({ downloadTextFile: mocks.download }));
 vi.mock("@/features/coach/HouseCoachModal", () => ({ HouseCoachModal: mocks.stub("HouseCoachModal") }));
 vi.mock("@/features/settings/components/HouseCoachRosterImportPanel", () => ({
   HouseCoachRosterImportPanel: mocks.stub("HouseCoachRosterImportPanel"),
@@ -70,7 +68,6 @@ vi.mock("@/features/settings/components/CoachAutoRosterPanel", () => ({
   CoachAutoRosterPanel: mocks.stub("CoachAutoRosterPanel"),
 }));
 
-import { generateHouseCoachRosterTemplate } from "@/domain/shared/csv/houseCoachRoster";
 import { HouseCoachRosterPanel } from "./HouseCoachRosterPanel";
 
 const ADMIN = { uid: "admin-1", name: "관리자", role: "admin", roles: ["admin"], isActive: true } as AppUser;
@@ -124,7 +121,6 @@ beforeEach(() => {
   mocks.holidaySubscriptions = [];
   mocks.save.mockReset().mockResolvedValue(undefined);
   mocks.remove.mockReset().mockResolvedValue(undefined);
-  mocks.download.mockReset();
   mocks.toastError.mockReset();
 });
 afterEach(() => vi.useRealTimers());
@@ -207,9 +203,10 @@ describe("HouseCoachRosterPanel 그리드", () => {
 });
 
 describe("HouseCoachRosterPanel 관리자 전용", () => {
-  it("관리자는 양식·가져오기·연차 자동배치와 근무 코드 관리를 본다", () => {
+  it("관리자는 가져오기·연차 자동배치와 근무 코드 관리를 본다 — 양식 단추는 가져오기 패널 안에만(E63)", () => {
     render(<HouseCoachRosterPanel />);
-    for (const name of ["양식", "가져오기", "연차 자동배치"]) expect(screen.getByRole("button", { name })).toBeTruthy();
+    for (const name of ["가져오기", "연차 자동배치"]) expect(screen.getByRole("button", { name })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "양식" })).toBeNull();
     expect(screen.getByText("근무 코드 관리")).toBeTruthy();
     expect(cell("김코치", "2026-10-01").disabled).toBe(false);
   });
@@ -217,20 +214,11 @@ describe("HouseCoachRosterPanel 관리자 전용", () => {
   it("관리자가 아니면 쓰기 단추·근무 코드 관리가 없고 칸은 눌리지 않는다", () => {
     mocks.user = STAFF;
     render(<HouseCoachRosterPanel />);
-    for (const name of ["양식", "가져오기", "연차 자동배치"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of ["가져오기", "연차 자동배치"]) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.queryByText("근무 코드 관리")).toBeNull();
     expect(cell("김코치", "2026-10-01").disabled).toBe(true);
     fireEvent.click(cell("김코치", "2026-10-01"));
     expect(menuTitle()).toBeNull();
-  });
-
-  it("양식은 이 달의 코치·날짜로 만든 CSV를 'house_coach_roster_YYYY-MM.csv'로 내려받는다", () => {
-    render(<HouseCoachRosterPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "양식" }));
-    expect(mocks.download).toHaveBeenCalledWith(
-      generateHouseCoachRosterTemplate([KIM, LEE], 2026, 10),
-      "house_coach_roster_2026-10.csv",
-    );
   });
 
   it("가져오기 창은 코치·근무 코드·이번 달 근무·연월·작성자를 받는다", () => {

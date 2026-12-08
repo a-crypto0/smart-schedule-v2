@@ -64,6 +64,20 @@ describe("ChangePasswordPage", () => {
     expect(mocks.refreshUser).toHaveBeenCalledTimes(1);
   });
 
+  it("비밀번호는 바뀌고 기록만 실패하면(E69) 새 비밀번호로 다시 로그인하고 '바뀌었다'고 알린다", async () => {
+    mocks.changeOwnPassword.mockRejectedValue(new Error("password-changed-record-failed"));
+    submit();
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toContain("비밀번호는 바뀌었습니다");
+    expect(status.textContent).toContain("한 번 더 바꾸라고 나올 수 있습니다");
+    expect(mocks.login).toHaveBeenCalledWith("worker1", "새비밀번호12");
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(expect.stringContaining("비밀번호는 바뀌었습니다"), { duration: 8000 });
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    // 임시 표시가 남은 사용자(이 모의)는 이 화면에 남는다 — 앱으로 보냈다가 되돌아오지 않는다.
+    expect(mocks.replace).not.toHaveBeenCalledWith("/dashboard");
+    expect((screen.getByLabelText("새 비밀번호") as HTMLInputElement).value).toBe("");
+  });
+
   it("오래된 로그인이면 안내와 '다시 로그인' 단추를 보인다 — 코드 문자열을 그대로 보이지 않는다", async () => {
     mocks.changeOwnPassword.mockRejectedValue(new Error("recent-login-required"));
     submit();

@@ -15,7 +15,7 @@ import { serviceChangedWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import toast from "react-hot-toast";
 import type { Client, Holiday, Pattern, Schedule, UnitPrice } from "@/types";
-import { round1 } from "@/domain/shared/rounding";
+import { fmt } from "@/features/calendar/components/summary/summaryShared";
 
 interface Props {
   year: number;
@@ -44,9 +44,7 @@ function fmtRemaining(v: VoucherStatus): string {
   if (v.unit === "won") {
     return r < 0 ? `${Math.round(-r).toLocaleString()}원 초과` : `${Math.round(r).toLocaleString()}원 남음`;
   }
-  const h = round1(Math.abs(r));
-  const hs = h % 1 === 0 ? String(h) : h.toFixed(1);
-  return r < 0 ? `${hs}h 초과` : `${hs}h 남음`;
+  return r < 0 ? `${fmt(-r)}h 초과` : `${fmt(r)}h 남음`;
 }
 
 export function VoucherAutoFillPanel({

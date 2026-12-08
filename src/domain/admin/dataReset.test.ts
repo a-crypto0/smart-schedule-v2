@@ -7,6 +7,7 @@ import {
   chunkDocumentIds,
   MAX_DATA_RESET_DELETES_PER_BATCH,
   isDataResetLockActive,
+  describeDataResetState,
 } from "@/domain/admin/dataReset";
 
 describe("data reset helpers", () => {
@@ -95,5 +96,62 @@ describe("chunkDocumentIds — Firestore 배치 상한", () => {
     const chunks = chunkDocumentIds(ids);
     expect(Math.max(...chunks.map((chunk) => chunk.length + 1))).toBeLessThanOrEqual(500);
     expect(chunks.flat()).toHaveLength(1200);
+  });
+});
+
+describe("describeDataResetState — 데이터 관리 화면의 초기화 상태(설계 D4-03)", () => {
+  const NOW = Date.parse("2026-12-08T03:00:00.000Z");
+  const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+  it("문서가 없거나 모르는 모양이면 none", () => {
+    expect(describeDataResetState(null, NOW).phase).toBe("none");
+    expect(describeDataResetState({ status: "weird" }, NOW).phase).toBe("none");
+    expect(describeDataResetState("running", NOW).phase).toBe("none");
+  });
+
+  it("갱신이 10분 안인 running은 진행 중 — 지우는 컬렉션 이름·끝낸 종 수·지운 건수", () => {
+    const view = describeDataResetState({
+      status: "running", currentCollection: "clients", currentCollectionIndex: 4,
+      deletedCounts: { schedules: 1200, scheduleVersions: 30, todos: 5, houseCoachShifts: 0 }, updatedAt: ago(2),
+    }, NOW);
+    expect(view).toEqual({
+      phase: "running", collectionLabel: "모든 대상자 정보", doneCollections: 4,
+      totalCollections: RESET_COLLECTIONS.length, deletedTotal: 1235, at: ago(2),
+    });
+  });
+
+  it("10분 넘게 갱신 없는 running은 멈춤 — 서버 점검 판정과 같은 경계(isDataResetLockActive)", () => {
+    const base = { status: "running", currentCollectionIndex: 1, updatedAt: ago(0) };
+    expect(describeDataResetState(base, NOW + DATA_RESET_STALE_AFTER_MS - 1).phase).toBe("running");
+    expect(describeDataResetState(base, NOW + DATA_RESET_STALE_AFTER_MS).phase).toBe("stalled");
+    expect(describeDataResetState({ status: "running", currentCollectionIndex: 1 }, NOW).phase).toBe("stalled");
+  });
+
+  it("지우던 컬렉션 이름이 없으면 끝낸 종 수 다음 컬렉션으로 짐작한다", () => {
+    const view = describeDataResetState({ status: "running", currentCollectionIndex: 2, updatedAt: ago(20) }, NOW);
+    expect(view.collectionLabel).toBe(RESET_COLLECTION_LABELS[RESET_COLLECTIONS[2]]);
+  });
+
+  it("실패는 failedAt을 시각으로, 완료는 completedAt과 전체 종 수", () => {
+    expect(describeDataResetState({
+      status: "failed", currentCollection: "todos", currentCollectionIndex: 2, failedAt: ago(5), updatedAt: ago(5),
+    }, NOW)).toMatchObject({ phase: "failed", collectionLabel: "모든 일정(Todo)", at: ago(5) });
+
+    const done = describeDataResetState({
+      status: "completed", currentCollectionIndex: RESET_COLLECTIONS.length, completedAt: ago(60),
+      deletedCounts: { schedules: 10, clients: 3 },
+    }, NOW);
+    expect(done).toEqual({
+      phase: "completed", doneCollections: RESET_COLLECTIONS.length, totalCollections: RESET_COLLECTIONS.length,
+      deletedTotal: 13, at: ago(60),
+    });
+  });
+
+  it("잘못된 숫자·인덱스는 0과 전체 범위로 묶는다", () => {
+    const view = describeDataResetState({
+      status: "failed", currentCollectionIndex: 99, deletedCounts: { schedules: "x", clients: Number.NaN, todos: 2 },
+    }, NOW);
+    expect(view).toMatchObject({ doneCollections: RESET_COLLECTIONS.length, deletedTotal: 2 });
+    expect(view.collectionLabel).toBeUndefined();
   });
 });

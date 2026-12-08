@@ -46,6 +46,7 @@ vi.mock("@/features/dashboard/components/QuickActions", () => ({
   },
 }));
 vi.mock("@/features/dashboard/components/NextShiftHero", () => ({ NextShiftHero: () => null }));
+vi.mock("@/features/dashboard/components/MyAvailabilityCard", () => ({ MyAvailabilityCard: () => null }));
 vi.mock("@/features/dashboard/components/PendingApprovalsCard", () => ({ PendingApprovalsCard: () => null }));
 vi.mock("@/features/dashboard/pwa/InstallPrompt", () => ({ InstallPrompt: () => null }));
 vi.mock("@/features/dashboard/onboarding/FirstRunGuide", () => ({ FirstRunGuide: () => null }));
@@ -130,6 +131,22 @@ describe("DashboardView — 주거코치 전용 홈(A6-005)", () => {
     expect(screen.getByText("오늘 예정된 주거코치 근무가 없습니다")).toBeTruthy();
     expect(screen.queryByText("오늘 예정된 일정이 없습니다")).toBeNull();
     expect(screen.queryByText("담당 대상자가 없습니다")).toBeNull();
+  });
+});
+
+describe("DashboardView — 담당 대상자가 없을 때(E63)", () => {
+  it("사회복지사에게는 배정을 요청하라고만 한다 — 관리자 홈은 이 칸을 그리지 않아 '배정' 링크가 없다", () => {
+    overrides.value = { assignedClients: [] };
+    render(<DashboardView />);
+    expect(screen.getByText("담당 대상자가 없습니다")).toBeTruthy();
+    expect(screen.getByText("관리자에게 대상자 배정을 요청해 주세요")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /대상자 화면에서 배정/ })).toBeNull();
+  });
+
+  it("관리자 홈은 담당 대상자 칸을 그리지 않는다", () => {
+    overrides.value = { isAdmin: () => true, isStaffViewer: false };
+    render(<DashboardView />);
+    expect(screen.queryByRole("heading", { name: "담당 대상자" })).toBeNull();
   });
 });
 

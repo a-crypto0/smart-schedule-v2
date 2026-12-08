@@ -9,11 +9,14 @@ import type { HouseCoachShiftPreset, Worker } from "@/types";
 const services = vi.hoisted(() => ({
   saveHouseCoachShiftsBatch: vi.fn(async (_items: unknown[]) => {}),
 }));
+const download = vi.hoisted(() => vi.fn());
 
 vi.mock("@/services/house-coach.service", () => services);
+vi.mock("@/utils/downloadTextFile", () => ({ downloadTextFile: download }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 import toast from "react-hot-toast";
+import { generateHouseCoachRosterTemplate } from "@/domain/shared/csv/houseCoachRoster";
 import { HouseCoachRosterImportPanel } from "./HouseCoachRosterImportPanel";
 
 const coach: Worker = {
@@ -28,6 +31,19 @@ const presets: HouseCoachShiftPreset[] = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe("HouseCoachRosterImportPanel 양식(E63 — 양식 단추는 이 패널 하나)", () => {
+  it("이 달의 코치·날짜로 만든 CSV를 'house_coach_roster_YYYY-MM.csv'로 내려받는다", () => {
+    render(
+      <HouseCoachRosterImportPanel
+        coaches={[coach]} presets={presets} existingShifts={[]}
+        year={2026} month={7} userUid="admin-1" onClose={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "템플릿 다운로드" }));
+    expect(download).toHaveBeenCalledWith(generateHouseCoachRosterTemplate([coach], 2026, 7), "house_coach_roster_2026-07.csv");
+  });
 });
 
 describe("HouseCoachRosterImportPanel 휴게 0분", () => {

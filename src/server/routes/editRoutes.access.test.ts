@@ -176,7 +176,7 @@ describe.each(ROUTES)("$name", (route) => {
     ["점검 중", undefined, {}, true, 503, "maintenance-mode"],
   ] as const)("허용 역할이어도 %s이면 막고 아무것도 건드리지 않는다", async (_label, header, userOver, maintenance, status, code) => {
     const authorization = seedActor(route.allowed[0], userOver);
-    if (maintenance) fakeFirebase.docs.set("systemOperations/data-reset", { status: "running" });
+    if (maintenance) fakeFirebase.docs.set("systemOperations/data-reset", { status: "running", updatedAt: new Date().toISOString() });
     const response = await route.call(header === undefined ? authorization : header);
     expect({ status: response.status, body: await response.json() }).toEqual({ status, body: { error: code } });
     expect(routeTouches()).toEqual([]);

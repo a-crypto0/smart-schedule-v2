@@ -5,7 +5,7 @@ import { GLOSSARY, GLOSSARY_ORDER, SERVICE_DESCRIPTIONS } from "./glossary";
 // 앱에서 InfoTip(termKey=...)로 실제 참조하는 용어 키. 새 참조를 추가하면 여기에도 반영해
 // glossary 누락으로 팝오버가 조용히 사라지는 것을 방지한다.
 const REFERENCED_TERM_KEYS = [
-  "가산", "이월", "바우처", "한도", "확장형", "등급", "연간풀", "두명지원",
+  "가산", "이월", "바우처", "한도", "확장형", "등급", "연간풀", "두명지원", "근무불가",
 ] as const;
 
 describe("glossary", () => {

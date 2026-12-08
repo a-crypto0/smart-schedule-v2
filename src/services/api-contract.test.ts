@@ -44,8 +44,8 @@ import { fetchAiConfigured, parseAvailabilityText } from "./ai-parse.service";
 import { fetchRosterAiConfigured } from "./ai-roster.service";
 import { deleteClient, hardDeleteClient, saveClient, saveClientsBatch } from "./client.service";
 import {
-  changeOwnPassword, createAccount, resetAccountPassword, resetApplicationData, resolveSignupRequest, toggleUserActive,
-  updateAccount,
+  changeOwnPassword, createAccount, fetchDataResetState, resetAccountPassword, resetApplicationData, resolveSignupRequest,
+  toggleUserActive, updateAccount,
 } from "./account.service";
 import { deleteUnitPrice, saveUnitPrice, saveUnitPricesBatch } from "./unit-price.service";
 import {
@@ -328,6 +328,13 @@ const cases: Case[] = [
     requests: [{ url: "/api/admin/data-reset", method: "POST", headers: JSON_AUTH, json: { confirmText: "초기화" } }],
     failure: { kind: "code", fallback: "data-reset-failed" },
   },
+  { name: "fetchDataResetState",
+    run: () => fetchDataResetState(),
+    requests: [{ url: "/api/admin/data-reset", headers: AUTH }],
+    okReply: { state: { status: "running", currentCollectionIndex: 2 } },
+    result: { status: "running", currentCollectionIndex: 2 },
+    failure: { kind: "code", fallback: "data-reset-state-failed" },
+  },
   { name: "saveUnitPrice",
     run: () => saveUnitPrice(PRICE, "u-1"),
     requests: [{ url: "/api/unit-prices", method: "POST", headers: JSON_AUTH, json: { items: [{ ...(PRICE as object), id: "u-1" }] } }],
@@ -495,6 +502,32 @@ describe("성공 응답의 부수 효과", () => {
     net.reply = { status: 200, text: "OK" };
     await deleteSchedulesBatch(["s-1"]);
     expect(history.invalidated).toEqual([[]]);
+  });
+
+  it("근무 삭제가 뒤 청크에서 실패해도 지운 청크의 영향 월은 무효화하고 지운 건수를 알린다(E68)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      net.calls.push({ url: String(url), init });
+      return respond(net.calls.length === 1
+        ? { status: 200, json: { affectedMonths: ["2026-03"] } }
+        : { status: 409, json: { error: "schedule-busy" } });
+    }));
+    const progress: Array<[number, number]> = [];
+    await expect(deleteSchedulesBatch(items200, (done, total) => progress.push([done, total])))
+      .rejects.toThrow(/^schedule-busy$/);
+    expect(progress).toEqual([[150, 201]]);
+    expect(history.invalidated).toEqual([["2026-03"]]);
+  });
+
+  it("근무 삭제가 첫 청크부터 실패하면 이력 캐시를 건드리지 않는다", async () => {
+    net.reply = { status: 409, json: { error: "schedule-busy" } };
+    await expect(deleteSchedulesBatch(["s-1"])).rejects.toThrow(/^schedule-busy$/);
+    expect(history.invalidated).toEqual([]);
+  });
+
+  it("할 일 삭제는 청크마다 지운 건수를 알린다(E68)", async () => {
+    const progress: Array<[number, number]> = [];
+    await deleteTodosBatch(items200, (done, total) => progress.push([done, total]));
+    expect(progress).toEqual([[200, 201], [201, 201]]);
   });
 
   it("빈 목록 저장도 토큰을 받고 요청 없이 전량 무효화한다(종전 그대로)", async () => {

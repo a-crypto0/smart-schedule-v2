@@ -3,6 +3,7 @@ import { getApps, initializeApp, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "@/server/firebase/firestore";
 import { getUserRoles, hasAnyRole, hasRole, primaryRole } from "@/domain/access/roles";
+import { isDataResetLockActive } from "@/domain/admin/dataReset";
 import type { UserRole } from "@/types";
 
 function buildCredential() {
@@ -74,7 +75,10 @@ async function isMaintenanceRunning(adminDb: Firestore): Promise<boolean> {
     return maintenanceFlagCache.running;
   }
   const operation = await adminDb.collection("systemOperations").doc("data-reset").get();
-  const running = operation.data()?.status === "running";
+  // ⚠️ `running`만 보지 않는다 — 초기화 함수가 시간 제한으로 끊기면 표시가 `running`으로 남아 앱 전체가 503이 됐다.
+  // 10분(`DATA_RESET_STALE_AFTER_MS`) 넘게 진행이 갱신되지 않은 표시는 점검으로 보지 않고, 데이터 관리 화면이 '멈춤'과
+  // '이어서 초기화'를 보인다(설계 D4-03). 초기화는 묶음마다 `updatedAt`을 고쳐 쓰므로 도는 중에는 풀리지 않는다.
+  const running = isDataResetLockActive(operation.data(), now);
   maintenanceFlagCache = { running, readAt: now };
   return running;
 }

@@ -19,6 +19,7 @@ vi.mock("firebase-admin/auth", () => ({
 }));
 
 import { DELETE, GET, PUT } from "@/app/api/worker-availability/route";
+import { GET as GET_MINE } from "@/app/api/worker-availability/mine/route";
 import { getAdminDb, invalidateMaintenanceFlagCache } from "@/server/firebase/admin";
 import type { Firestore } from "@/server/firebase/firestore";
 
@@ -157,6 +158,42 @@ describe("월별 근무 불가 — 달 문서도 그 인력만", () => {
       body: { weekly: { byWorker: { w1: MON } }, month: { id: "2026-07", year: 2026, month: 7, byWorker: { w1: [BLOCK] } } },
     });
   });
+
+  // 계정을 끄면 문서에 키가 남는다 — GET이 그 키(사유 포함)를 돌려주지 않는지 본다(설계 D4-07).
+  it("GET은 사용 중지된 인력의 키를 돌려주지 않는다 — 디렉터리가 없으면 사용자 문서로 판정한다", async () => {
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
+    await put({ workerId: "w2", weekly: MON });
+    await put({ workerId: "w2", monthKey: "2026-07", blocks: [{ date: "2026-07-09", reason: "병원" }] });
+    await db().collection("users").doc("w2").update({ isActive: false });
+
+    expect(await send("GET", undefined, "staff-1", "?month=2026-07")).toEqual({
+      status: 200,
+      body: { weekly: { byWorker: {} }, month: { id: "2026-07", year: 2026, month: 7, byWorker: { w1: [BLOCK] } } },
+    });
+    // 문서에서는 지우지 않는다 — 정리는 계정 정리(실행 목록 E18)가 맡는다.
+    expect(await byWorker("2026-07")).toMatchObject({ w2: [{ date: "2026-07-09", reason: "병원" }] });
+  });
+
+  it("GET은 완전한 인력 디렉터리가 있으면 그 목록으로 거른다", async () => {
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
+    await put({ workerId: "w2", monthKey: "2026-07", blocks: [{ date: "2026-07-10" }] });
+    await db().collection("directories").doc("workers").set({
+      complete: true, entries: { w1: { name: "w1", roles: ["worker"] } }, updatedAt: NOW,
+    });
+
+    // w2는 사용자 문서로는 활성이지만 디렉터리에 없다 — 디렉터리를 믿는다(사용자 문서를 읽지 않는다).
+    const { body } = await send("GET", undefined, "staff-1", "?month=2026-07");
+    expect((body.month as { byWorker: unknown }).byWorker).toEqual({ w1: [BLOCK] });
+  });
+
+  it("PUT은 앞뒤 공백을 뗀 사유 20자까지 받고, 넘으면 400이며 아무것도 쓰지 않는다(D4-07)", async () => {
+    const reason = "가".repeat(20);
+    expect(await put({ workerId: "w1", monthKey: "2026-07", blocks: [{ date: "2026-07-03", reason: ` ${reason} ` }] }))
+      .toMatchObject({ status: 200 });
+    expect(await put({ workerId: "w1", monthKey: "2026-07", blocks: [{ date: "2026-07-04", reason: `${reason}가` }] }))
+      .toEqual({ status: 400, body: { error: "invalid-worker-availability-input" } });
+    expect(await byWorker("2026-07")).toEqual({ w1: [{ date: "2026-07-03", reason }] });
+  });
 });
 
 // `byWorker.{id}` 경로는 `FieldPath`로 써서 백틱·공백이 든 id도 한 키다. `.`이 든 id는 SDK가 거부해 500이었고, DELETE는 대상을 확인하지
@@ -239,5 +276,38 @@ describe("권한·대상 — 실제 편집자 경계", () => {
     expect(await put({ workerId: "w2", monthKey: "2026-07", blocks: [BLOCK] })).toEqual({ status: 400, body: { error: "invalid-worker" } });
     expect((await db().collection("workerAvailability").get()).size).toBe(0);
     expect((await db().collection("auditLogs").get()).size).toBe(0);
+  });
+});
+
+describe("내 근무 불가 — GET /api/worker-availability/mine (D8-08)", () => {
+  async function mine(actor: string, query = "?month=2026-07") {
+    const response = await GET_MINE(new NextRequest(`https://example.test/api/worker-availability/mine${query}`, {
+      headers: { Authorization: `Bearer ${actor}` },
+    }));
+    return { status: response.status, body: await response.json() as Record<string, unknown> };
+  }
+
+  it("사회복지사가 적은 그 사람의 날짜·사유와 상시 시간만 돌려주고, 같은 문서의 다른 인력은 싣지 않는다", async () => {
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
+    await put({ workerId: "w2", monthKey: "2026-07", blocks: [{ date: "2026-07-04", reason: "교육" }] });
+    await put({ workerId: "w1", weekly: MON });
+    await put({ workerId: "w2", weekly: {} });
+
+    expect(await mine("w1")).toEqual({ status: 200, body: { month: "2026-07", blocks: [BLOCK], weekly: MON } });
+    expect(await mine("w2")).toEqual({
+      status: 200,
+      body: { month: "2026-07", blocks: [{ date: "2026-07-04", reason: "교육" }], weekly: {} },
+    });
+    // 적힌 것이 없는 달·사람은 빈 목록과 미설정이다.
+    expect(await mine("worker-1", "?month=2026-08")).toEqual({ status: 200, body: { month: "2026-08", blocks: [], weekly: null } });
+  });
+
+  it("지원인력 역할이 없으면 403이고, 다른 사람 id를 물을 길이 없다(토큰의 uid만 본다)", async () => {
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
+    expect(await mine("staff-1")).toEqual({ status: 403, body: { error: "worker-required" } });
+    expect(await mine("coach-1")).toEqual({ status: 403, body: { error: "worker-required" } });
+    expect(await mine("w2", "?month=2026-07&workerId=w1")).toEqual({
+      status: 200, body: { month: "2026-07", blocks: [], weekly: null },
+    });
   });
 });

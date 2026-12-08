@@ -53,3 +53,15 @@ export interface WeeklyAvailabilityDoc {
   updatedBy: string;
   updatedAt: ISOTimestamp;
 }
+
+/**
+ * `GET /api/worker-availability/mine` — 지원인력 본인의 그 달 근무 불가(사유 포함)와 상시 시간(설계 D8-08).
+ * 문서가 전 인력분이라 서버가 본인 키만 잘라 준다.
+ */
+export interface MyAvailability {
+  /** "YYYY-MM" */
+  month: string;
+  blocks: UnavailableBlock[];
+  /** `null` = 미설정(제약 없음), `{}` = 모든 요일 불가. */
+  weekly: WeeklyWindows | null;
+}

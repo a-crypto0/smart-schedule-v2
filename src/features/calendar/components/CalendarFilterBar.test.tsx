@@ -5,7 +5,7 @@
 // 팀이 **4번째 필터 축이 되지 않는 것**. 팀 체크는 저장되지 않고 대상자 선택에서 파생되며,
 // 팀을 고르면 대상자 선택 자체가 바뀐다. 그래야 인쇄·CSV·이달 삭제·시나리오 복제·
 // 지난달 복사가 지금처럼 대상자 목록 하나만 보고도 화면과 같은 결과를 낸다.
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CalendarFilterBar } from "@/features/calendar/components/CalendarFilterBar";
 
@@ -19,7 +19,7 @@ const clients = [
   { id: "c3", name: "박서준" },
 ];
 
-function renderBar(selectedClientIds: string[] = []) {
+function renderBar(selectedClientIds: string[] = [], layerAccess = { showTodoLayer: true, showCoachLayer: true }) {
   const onClientChange = vi.fn();
   render(
     <CalendarFilterBar
@@ -36,6 +36,8 @@ function renderBar(selectedClientIds: string[] = []) {
       clientSelectAllIds={["c1", "c2", "c3"]}
       clientSelectAllLabel="전체 대상자 선택"
       isWorkerOnly={false}
+      showTodoLayer={layerAccess.showTodoLayer}
+      showCoachLayer={layerAccess.showCoachLayer}
       canFilterWorkers
       showLegend={false}
       colorBy="service"
@@ -107,6 +109,8 @@ describe("CalendarFilterBar — 팀 선택기", () => {
         clientSelectAllIds={[]}
         clientSelectAllLabel="전체 대상자 선택"
         isWorkerOnly={false}
+        showTodoLayer
+        showCoachLayer
         canFilterWorkers
         showLegend={false}
         colorBy="service"
@@ -121,5 +125,27 @@ describe("CalendarFilterBar — 팀 선택기", () => {
     );
     openClientDropdown();
     expect(screen.queryByText("팀으로 한 번에")).toBeNull();
+  });
+});
+
+describe("CalendarFilterBar — 읽을 수 있는 레이어만(E63)", () => {
+  const layers = () => {
+    const group = within(screen.getByRole("group", { name: "표시" }));
+    return ["근무", "할 일", "주거코치"].filter((name) => group.queryByRole("button", { name }) !== null);
+  };
+
+  it("센터 화면은 근무·할 일·주거코치를 모두 보인다", () => {
+    renderBar();
+    expect(layers()).toEqual(["근무", "할 일", "주거코치"]);
+  });
+
+  it("지원인력 전용에게는 주거코치 토글이 없다 — 켜도 아무것도 나오지 않는다", () => {
+    renderBar([], { showTodoLayer: true, showCoachLayer: false });
+    expect(layers()).toEqual(["근무", "할 일"]);
+  });
+
+  it("주거코치 전용에게는 할 일 토글이 없다", () => {
+    renderBar([], { showTodoLayer: false, showCoachLayer: true });
+    expect(layers()).toEqual(["근무", "주거코치"]);
   });
 });

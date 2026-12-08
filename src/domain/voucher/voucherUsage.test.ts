@@ -80,3 +80,29 @@ describe("computeVouchers — 주간활동 확장형과 복지부 이월 (A2-002
     expect(summary.services.find((r) => r.service === "활동지원")?.effectiveLimitHours).toBe(voucher?.limit);
   });
 });
+
+describe("computeVouchers — 돌봄코치 연간 초과 (E39 ①)", () => {
+  const careCoach = (date: string, hours: number): Schedule => ({ ...schedule(date, hours), id: `cc-${date}`, service: "돌봄코치" });
+  const marchCareCoach = (annualLimit: number, history: Schedule[], march: Schedule[]) =>
+    computeVouchers(client({ 돌봄코치AnnualLimit: annualLimit }), march, history, 2026, 3, "2026-03-", [], [], new Set())
+      .find((v) => v.kind === "careCoach");
+
+  it("배정은 월 상한(59h)과 이번 달 쓰기 전 연간 잔여 중 작은 쪽 — 잔여 = 배정 − 사용", () => {
+    expect(marchCareCoach(240, [careCoach("2026-01-10", 220)], [careCoach("2026-03-10", 10)]))
+      .toEqual(expect.objectContaining({ limit: 20, used: 10, remaining: 10 }));
+    expect(marchCareCoach(240, [careCoach("2026-01-10", 20)], [careCoach("2026-03-10", 10)]))
+      .toEqual(expect.objectContaining({ limit: 59, used: 10, remaining: 49 }));
+  });
+
+  it("이번 달에 연간을 넘으면 초과(음수)로 보인다 — 예전에는 0이라 바우처 제안이 초과를 몰랐다", () => {
+    expect(marchCareCoach(240, [careCoach("2026-01-10", 230)], [careCoach("2026-03-10", 15)]))
+      .toEqual(expect.objectContaining({ limit: 10, used: 15, remaining: -5 }));
+  });
+
+  it("지난달까지 넘친 몫은 이번 달 사용분까지만 초과로 센다 — 이번 달 근무로 되돌릴 수 없다", () => {
+    expect(marchCareCoach(240, [careCoach("2026-01-10", 250)], [careCoach("2026-03-10", 6)]))
+      .toEqual(expect.objectContaining({ limit: 0, used: 6, remaining: -6 }));
+    expect(marchCareCoach(240, [careCoach("2026-01-10", 250)], []))
+      .toEqual(expect.objectContaining({ limit: 0, used: 0, remaining: 0 }));
+  });
+});

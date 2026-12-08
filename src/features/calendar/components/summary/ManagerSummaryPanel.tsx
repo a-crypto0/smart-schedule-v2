@@ -16,6 +16,9 @@ import { LtcAmountSummary } from "./LtcAmountSummary";
 import { useUnitPricesByYear } from "./useUnitPricesByYear";
 
 
+/** 대상자 카드 머리의 'N h · N건' — 모든 서비스(요양급여·자부담 포함)의 합이다. 표의 '배정 합계'는 배정이 있는 바우처만 더한다(E39 ④). */
+const CARD_TOTAL_TITLE = "모든 서비스의 사용 시간(가산 포함)과 근무 건수 — 표의 배정 합계는 배정이 있는 바우처만 더합니다";
+
 /**
  * 바우처 표 아래 각주가 필요한 행인지 — 설명할 것이 없으면 제목만 남아 소음이 된다.
  * 지난 달 사용량이 없으면(`historyMissing`) 이월·연간 줄을 그리지 않으므로 그것만으로는 각주를 만들지 않는다.
@@ -168,7 +171,7 @@ export function ManagerSummaryPanel({
               <div className="flex items-center justify-between px-3 py-2 bg-muted/50 border-b border-border">
                 <span className="text-xs font-semibold text-foreground">{client.name}</span>
                 <div className="text-right">
-                  <span className="text-xs text-muted-foreground">{fmt(totalUsed)}h · {clientCount}건</span>
+                  <span className="text-xs text-muted-foreground" title={CARD_TOTAL_TITLE}>전체 {fmt(totalUsed)}h · {clientCount}건</span>
                   {clientCost > 0 && (
                     <div className="text-xs text-emerald-600 font-medium">{fmtWon(clientCost)}</div>
                   )}

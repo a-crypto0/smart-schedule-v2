@@ -3,6 +3,9 @@ import type { StaffAttendance, StaffAttendanceType } from "@/types";
 
 export const STAFF_ATTENDANCE_TYPES = ["annual", "halfAnnual", "sick", "official"] as const;
 
+/** 연차 부여일 기본값 — 직원에게 부여값을 따로 저장하지 않았을 때(통계·근태 화면이 함께 쓴다, E39 ③). */
+export const DEFAULT_ANNUAL_LEAVE_DAYS = 15;
+
 export type StaffAttendanceRecord = StaffAttendance;
 
 interface StaffAttendanceStats {
@@ -22,7 +25,7 @@ export function getAttendanceDayValue(type: StaffAttendanceType): number {
 export function calcStaffAttendanceStats(
   records: StaffAttendanceRecord[],
   year: number,
-  annualEntitlement = 15,
+  annualEntitlement = DEFAULT_ANNUAL_LEAVE_DAYS,
 ): StaffAttendanceStats {
   const yearPrefix = `${year}-`;
   const annualRecords = records.filter((record) => record.date.startsWith(yearPrefix));

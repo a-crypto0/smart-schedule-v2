@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   txGet: vi.fn(),
   txSet: vi.fn(),
   getAll: vi.fn(),
+  known: vi.fn(),
 }));
 
 vi.mock("@/server/firebase/admin", () => ({
@@ -29,6 +30,7 @@ vi.mock("@/server/firebase/admin", () => ({
   }),
 }));
 vi.mock("@/server/security/rateLimit", () => ({ consumeMutationRateLimit: mocks.rate }));
+vi.mock("@/server/directory/knownWorkerIds", () => ({ knownWorkerIds: mocks.known }));
 
 import { DELETE, GET, PUT } from "./worker-availability";
 
@@ -197,6 +199,12 @@ describe("worker-availability PUT — 월별 근무 불가", () => {
     });
   });
 
+  it("사유는 앞뒤 공백을 떼고 20자까지 받는다 — 손으로 적는 칸·AI 해석과 같은 상한(D4-07)", async () => {
+    const reason = "가".repeat(20);
+    expect((await send("PUT", { workerId: "w1", monthKey: "2026-07", blocks: [{ date: "2026-07-03", reason: ` ${reason} ` }] })).status).toBe(200);
+    expect(applyByWorker({}, writeTo("workerAvailability/2026-07"))).toEqual({ w1: [{ date: "2026-07-03", reason }] });
+  });
+
   it("blocks를 빼면 그 인력의 그 달 불가를 비운다", async () => {
     expect((await send("PUT", { workerId: "w1", monthKey: "2026-07" })).status).toBe(200);
     expect(applyByWorker({ w1: [{ date: "2026-07-01" }] }, writeTo("workerAvailability/2026-07"))).toEqual({ w1: [] });
@@ -206,6 +214,7 @@ describe("worker-availability PUT — 월별 근무 불가", () => {
     ["다른 달의 날짜", { blocks: [{ date: "2026-08-01" }] }],
     ["시작만 있다", { blocks: [{ date: "2026-07-03", startTime: "09:00" }] }],
     ["끝이 시작보다 이르다", { blocks: [{ date: "2026-07-03", startTime: "12:00", endTime: "09:00" }] }],
+    ["사유가 20자를 넘는다(D4-07)", { blocks: [{ date: "2026-07-03", reason: "가".repeat(21) }] }],
     ["월 형식이 틀렸다", { monthKey: "2026-7" }],
     ["13월", { monthKey: "2026-13" }],
   ])("%s → 400, 레이트리밋·쓰기 없음", async (_label, patch) => {
@@ -326,6 +335,7 @@ describe("worker-availability GET — 상시 + 고른 달, byWorker만", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.actor.mockResolvedValue(ACTOR);
+    mocks.known.mockImplementation(async (_db: unknown, ids: string[]) => ids);
   });
 
   it("?month가 있으면 상시와 그 달 두 문서를 한 번에 읽고, 저장된 작성 기록은 돌려주지 않는다", async () => {
@@ -341,6 +351,24 @@ describe("worker-availability GET — 상시 + 고른 달, byWorker만", () => {
     });
     expect(mocks.getAll).toHaveBeenCalledTimes(1);
     expect(mocks.getAll.mock.calls[0].map((ref: Ref) => ref.path)).toEqual(["workerAvailability/weekly", "workerAvailability/2026-07"]);
+    // 두 문서의 키를 한 번에(겹치면 한 번만) 인력 디렉터리로 판정한다.
+    expect(mocks.known).toHaveBeenCalledTimes(1);
+    expect(mocks.known.mock.calls[0][1]).toEqual(["w1"]);
+  });
+
+  it("사용 중지·역할을 잃은 인력의 키는 두 문서 모두 응답에서 뺀다 — 화면에서만 가리면 사유를 API로 읽는다(D4-07)", async () => {
+    mocks.getAll.mockResolvedValue([
+      snap({ byWorker: { w1: MONDAY_ONLY, gone: {} } }),
+      snap({ byWorker: { w1: [BLOCK], gone: [{ date: "2026-07-09", reason: "병원" }], left: [{ date: "2026-07-10" }] } }),
+    ]);
+    mocks.known.mockImplementation(async (_db: unknown, ids: string[]) => ids.filter((id) => id === "w1"));
+    const response = await GET(new NextRequest("https://example.test/api/worker-availability?month=2026-07"));
+
+    expect(await response.json()).toEqual({
+      weekly: { byWorker: { w1: MONDAY_ONLY } },
+      month: { id: "2026-07", year: 2026, month: 7, byWorker: { w1: [BLOCK] } },
+    });
+    expect(mocks.known.mock.calls[0][1]).toEqual(["w1", "gone", "left"]);
   });
 
   it("?month가 없으면 상시만, 문서가 없으면 빈 맵", async () => {

@@ -97,7 +97,7 @@ describe("돌봄코치 연간 한도 정본 (B1-006)", () => {
       const stats = calcCareCoachAnnualStats("c1", limit, pool.slice(0, cut), pool.slice(cut), year);
       const used = calcCareCoachUsedHoursForYear("c1", String(year), pool);
       expect(stats.usedSoFar).toBe(used);
-      expect(stats.remainingAnnual).toBe(Math.max(0, limit - used));
+      expect(stats.remainingAnnual).toBe(limit - used);
     }
   });
 

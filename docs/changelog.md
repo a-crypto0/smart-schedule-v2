@@ -7,6 +7,74 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 1 — U5 결함 묶음 (E8 · E15 · E39 ①③④ · E63 · E68 — D10-04 · E69 — D10-05)
+
+- **공휴일 색인 재생성이 요청한 해를 본다(E8 — D2-03)** — 화면(`src/services/holiday.service.ts`)이 조각난 해를 `POST /api/directories/rebuild?holidayYears=2025,2026`로
+  보내고, 서버(`src/server/directory/rebuildDerivedDocs.ts`)는 올해와 요청한 해 중 하나라도 완전하지 않으면 다시 쓴다(예전에는 올해만 봐서 지난해 색인이
+  조각이면 폴백이 계속됐다 — 화면마다 원본 ≈36 → 2). 해는 4개까지·올해 ±10년(`parseRebuildHolidayYears` — 틀리면 레이트리밋 전에 400 `invalid-holiday-years`),
+  브라우저는 같은 해를 탭마다 한 번만 요청한다(`src/services/directory.service.ts`).
+- **사본 결함(E15)** — ① 현황의 인력별 하위 행을 이름 대신 인력 id로 묶는다(동명이인 합쳐짐·달 중간 개명 두 줄 — 행 이름은 그 달 가장 늦은 근무의 사본,
+  `src/domain/client/clientMonthSummary.ts`·`src/features/calendar/components/helpers/voucherTable.ts`) ② 인력 디렉터리 재생성이 저장된 `uid`로 문서 id를 덮지 않는다
+  ③ `src/domain/client/clientName.ts`의 '복사 이유' 주석을 지금 쓰임(지운 대상자·목록 전·변경 이력·내보내기)으로.
+- **돌봄코치 표시(E39 ①)** — 연간 잔여가 0에서 멈추지 않아 현황의 '(초과 …h)'가 나온다. 바우처 상태의 배정 = min(월 59h, 이번 달 쓰기 전 연간 잔여)이고 잔여 = 배정 − 사용 —
+  연간을 넘으면 초과지만 이번 달 사용분까지만 센다(지난달까지 넘친 몫은 이번 달 근무로 되돌릴 수 없다). 바우처 조정은 돌봄코치 연간 초과를 이제 초과로 본다.
+- **같은 식(E39 ③)** — 활동지원 '사용' 네 사본(현황 표·바우처 상태·월 사용량 요약·이월 누적)과 장기요양 합계 세 사본(지원인력 근무표 열람 포함)을
+  `src/domain/voucher/voucherRuleEquivalence.test.ts`가 무작위(달 경계 야간 근무 포함)로 맞댄다. 연차 기본 15일은 상수 `DEFAULT_ANNUAL_LEAVE_DAYS` 하나.
+- **시간 표시(E39 ④)** — 현황·바우처 조정·자동 생성·패턴 적용 창의 시간이 소수 2자리까지 그대로(`fmt` — 0.25h가 '0.3'이 되지 않는다). 대상자 카드 머리는
+  '전체 N h · N건'(모든 서비스), 표의 합계 줄은 '배정 합계'(배정 있는 바우처만).
+- **화면 결함(E63)** — 홈의 그려지지 않던 '대상자 화면에서 배정' 링크를 지웠다. 레이어 토글은 읽을 수 있는 것만(지원인력 전용에게 '주거코치', 주거코치 전용에게
+  '할 일'을 감춘다 — `useCalendarPermissions`의 `filterBarAccess`). 반복 패턴 화면의 옛 이름 → '근무표 › 이달 채우기 › 반복 패턴 적용'. 주거코치 CSV 양식 단추는
+  가져오기 패널 안의 하나만(머리의 '양식' 단추를 지웠다).
+- **이달 삭제 한쪽만(E68 — D10-04)** — 근무·할 일 삭제 결과를 따로 받고(근무는 청크마다 지운 건수), 지운 것과 못 지운 것을 건수로 알리고, 되돌리기는 지운 것만
+  다시 저장한다(`describeMonthDeleteOutcome`). 근무 삭제가 뒤 청크에서 실패해도 지운 달의 이력 캐시는 지운다. 문구의 '달력' → '근무표'.
+- **비밀번호 변경 기록 실패(E69 — D10-05)** — Auth를 먼저 바꾸는 순서는 그대로, 임시 표시 끄기·변경 이력 배치를 새 배치로 한 번 더 쓰고 그래도 실패하면
+  500 `password-changed-record-failed`. 화면은 새 비밀번호로 다시 로그인하고 '비밀번호는 바뀌었습니다 … 한 번 더 바꾸라고 나올 수 있습니다'를 띄운다(오류 코드표는 E28).
+- 래칫: `ChangePasswordPage`가 상한 안으로 들어와 72개, `DashboardView` 393 → 385·`HouseCoachRosterPanel` 119 → 112.
+- 테스트: 새 훅 테스트 `src/features/calendar/components/useMonthDelete.test.tsx`·서비스 `src/services/directory.service.test.ts`, 넓힌 것 — `rebuildDerivedDocs.test.ts`·
+  `src/server/routes/directories/rebuild.test.ts`·`holidayIndex.test.ts`·`holiday.service.test.ts`·`clientMonthSummary.test.ts`·`voucherTable.test.ts`·`voucherUsage.test.ts`·
+  `careCoachLimit.test.ts`·`DashboardView.test.tsx`·`CalendarFilterBar.test.tsx`·`HouseCoachRosterImportPanel.test.tsx`·`password.test.ts`·`ChangePasswordPage.test.tsx`·`api-contract.test.ts`.
+
+## 2026-12-08 설계 실행 묶음 1 — U4 점검 표시 고착 (E19 — D4-03)
+
+데이터 초기화가 중간에 끊기면 `running`이 남아 앱 전체가 503이었고(점검 판정이 시각을 보지 않았다), 관리 화면은 진행·멈춤·실패를 몰랐다.
+- 점검 판정(`src/server/firebase/admin.ts`)이 POST 시작 판정과 같은 `isDataResetLockActive`를 쓴다 — `running`이고 `updatedAt`이 10분 안일 때만 503.
+  멈춘 `running`·`updatedAt` 없는 `running`은 점검이 아니다. 진행 중에 초기화를 다시 보내면 503이 아니라 409 `data-reset-in-progress`(시작 판정은 이미 트랜잭션 — A3-017).
+- 관리 › 데이터가 화면을 열 때와 초기화를 보낸 뒤 `GET /api/admin/data-reset`을 읽어(1읽기, 구독 없음) 진행 중(지우는 곳·끝낸 종 수·지운 건수·마지막 갱신)·
+  멈춤·실패·마지막 완료를 보인다(`src/features/settings/components/DataResetStatus.tsx`, 상태 해석 `describeDataResetState` — `src/domain/admin/dataReset.ts`).
+  진행 중이면 시작 단추를 막고, 멈춤·실패면 같은 단추가 '이어서 초기화'다. 상태를 못 읽어도 시작은 막지 않는다(서버가 판정).
+- 패널을 상태·대상 목록으로 나눠 래칫 항목(`DataResetPanel` 114줄)을 지웠다. 래칫은 73개(U2·U4가 하나씩 줄였다).
+- 테스트: 점검 판정 `src/server/firebase/admin.test.ts`(새 running 503 · 11분 멈춤·`updatedAt` 없음 통과 · 실패 통과)·역할 행렬
+  `src/server/routes/accountRoutes.access.test.ts`(점검 중 POST는 409)·상태 해석 `src/domain/admin/dataReset.test.ts`·화면 `src/features/settings/components/DataResetPanel.test.tsx`·
+  서비스 계약 `src/services/api-contract.test.ts`. 점검을 심는 테스트(역할 행렬 넷·`tests/integration/scheduleSaveBranches.route.test.ts`)는 새 `updatedAt`을 함께 심는다.
+
+## 2026-12-08 설계 실행 묶음 1 — U3 지원인력 '내 근무 불가' (E61 — D8-08)
+
+사회복지사가 받아 적은 근무 불가가 맞는지 본인이 확인할 길이 없었다. 읽기 전용으로 본인 것만 연다.
+- 새 라우트 `GET /api/worker-availability/mine?month=YYYY-MM`(`src/server/routes/worker-availability/mine.ts`) — 토큰 uid의 키만 월·상시 문서에서
+  잘라 준다(사유 포함). worker 역할(겸직 포함)만, 아니면 403 `worker-required`. 달 형식이 틀리면 400(읽지 않는다). rules는 그대로 닫혀 있다.
+- 지원인력 홈 '그 밖' 배치에 '내 근무 불가' 카드(`src/features/dashboard/components/MyAvailabilityCard.tsx`) — 창을 열 때·달을 넘길 때만 읽는다
+  (홈을 열 때는 0). 날짜·시간·사유와 매주 시간(미설정 = 언제든 가능, `{}` = 모든 요일 불가를 다른 말로), 고치는 단추 없음 — '담당 사회복지사에게 알려 주세요'.
+- 블록 자리·정렬·날짜 수·이름표를 `src/domain/availability/unavailableBlocks.ts`로 옮겨 관리 화면과 한 벌로 쓴다. 달 형식 `AVAILABILITY_MONTH_KEY_PATTERN`도 두 라우트가 하나를 쓴다.
+- 권한표·화면 지도·데이터 사전·개인정보 범위 표의 '본인은 못 본다'를 고쳤고, 관리 화면 안내·용어 설명도 '본인이 읽는다'로.
+- 테스트: 라우트 `src/server/routes/worker-availability/mine.test.ts`·역할 행렬 `src/server/routes/readRoutes.access.test.ts`·에뮬레이터
+  `tests/integration/workerAvailability.route.test.ts`(다른 인력 키가 섞이지 않는다)·화면 `src/features/dashboard/components/MyAvailabilityCard.test.tsx`.
+
+## 2026-12-08 설계 실행 묶음 1 — U2 근무 불가 사유 화면 (E23 — D4-07)
+
+사용자 요청 '근무 불가 사유를 보여 주는 화면'. 관리 › 근무 불가를 두 보기로 나눴다 — 새 API·새 권한 없이 같은 GET을 두 보기가 나눠 쓴다(사유를 보는 사람은
+그대로 관리자·사회복지사 — P0).
+- **'이달 한눈에'**(기본): 행 = 그 달 근무 불가가 있는 지원인력, 열 = 날짜. 칸에는 '종일'·'14–18'·'+N'만 싣고 사유는 칸을 눌러 아래에 펼친다(화면 공유·인쇄 때
+  사유가 그대로 보이지 않게). 이름을 누르면 그 사람의 '한 사람씩'. 모바일은 날짜별 목록(읽기만) — 적고 고치는 것은 컴퓨터 화면.
+- **'한 사람씩'**: 날짜 칸은 '새로 표시할 때' 틀(종일 또는 시간 지정 + 사유 칸 20자 + 자주 쓰는 단추 개인사정·병원·교육·휴가)대로 넣고 같은 자리가 있으면 지운다.
+  그 달 목록에서 시간 구간 블록까지 한 건씩 사유를 고치고(칸을 떠나거나 Enter) 지운다. 인력 목록의 '불가 N일'은 블록 수가 아니라 날짜 수.
+- 사유 상한을 하나로 — `MAX_UNAVAILABLE_REASON_LENGTH`(20자, 앞뒤 공백 뗀 길이, `src/domain/availability/availability.ts`). 서버는 500자였고 AI 해석만 20자였다.
+  옛 긴 사유는 읽히지만, 그 달 목록을 다시 저장하려면 화면이 그 줄을 줄이라고 먼저 막는다(서버가 400으로 거부하므로).
+- GET이 사용 중지·목록 밖 인력의 키를 응답에서 뺀다(`knownWorkerIds` — 키가 있을 때만 인력 디렉터리 +1읽기). 문서의 키는 남는다(정리는 D4-02).
+- 불러오기 실패 띠와 '다시 불러오기'(A6-032 — 받기 전에는 날짜 칸·목록이 막힌다). 화면 용어 `근무불가`(? 단추), 설명서 `manage-tour` 문구.
+- 패널(345줄 래칫 항목)을 엮기만 하는 틀로 줄이고 데이터·저장 훅 `src/features/settings/components/availability/useAvailabilityMonth.ts`와 보기들로 나눴다 — 래칫 항목을 지웠다.
+- 테스트: 화면 `src/features/settings/components/WorkerAvailabilityPanel.reasons.test.tsx`(10)·표시 계산 `src/features/settings/components/availability/availabilityView.test.ts`,
+  기존 경합·상시 테스트는 '한 사람씩'으로 바꿔 그대로 통과, 라우트 `src/server/routes/worker-availability.test.ts`·에뮬레이터 `tests/integration/workerAvailability.route.test.ts`(사유 20자·사용 중지 키 빼기).
+
 ## 2026-12-08 설계 실행 묶음 0 — U1 휴게 새 규칙 (E41 · E32 스크립트 몫 · E7 ①②)
 
 설계 체계 10단계 결정(D10-02)의 첫 실행 단위. 12월분 급여 정산 전에 배포해야 하는 휴게 새 규칙(D6-12)과, 그 규칙으로 12월 이후 근무를 다시 계산할

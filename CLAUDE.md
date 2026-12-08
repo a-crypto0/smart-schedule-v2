@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-12-08 (설계 실행 묶음 0 — U1 휴게 새 규칙: 2026-12-01 이후 시작한 정확히 4시간 돌봄코치·일용근로는 휴게 0, 재계산 스크립트 날짜·서비스 인자·방문요양·방문목욕·분할 여부는 대상자에서, 마이그레이션은 게이트를 근무 갱신과 같은 배치로 — 배포 뒤 운영 재계산은 시나리오 8. 그 전: 2026-12-01 수정 로드맵 3순위 3-7 — 레거시 점검 도구 `check:legacy`·주석 규칙 — **수정 로드맵 1~3순위 코드·문서 완료**)
+> 마지막 업데이트: 2026-12-08 (설계 실행 묶음 1 U2~U5 — 근무 불가 사유 화면: 관리 › 근무 불가에 '이달 한눈에'·'한 사람씩', 사유 20자 상한 하나, GET이 사용 중지 인력 키를 뺀다 · 지원인력 홈 '내 근무 불가'(`/api/worker-availability/mine`) · 멈춘 초기화는 점검이 아니고 관리 › 데이터가 상태와 '이어서 초기화'를 보인다 · U5 결함 묶음 — 공휴일 색인 재생성이 요청한 해를 본다, 현황 인력 하위 행은 id로, 돌봄코치 연간 초과 표시, 시간 소수 2자리, 읽을 수 있는 레이어만, 이달 삭제 한쪽만 되면 지운 것만 알리고 되돌린다, 비밀번호 변경 기록 1회 재시도. 그 전: 설계 실행 묶음 0 — U1 휴게 새 규칙: 2026-12-01 이후 시작한 정확히 4시간 돌봄코치·일용근로는 휴게 0, 재계산 스크립트 날짜·서비스 인자·방문요양·방문목욕·분할 여부는 대상자에서, 마이그레이션은 게이트를 근무 갱신과 같은 배치로 — 배포 뒤 운영 재계산은 시나리오 8. 그 전: 2026-12-01 수정 로드맵 3순위 3-7 — 레거시 점검 도구 `check:legacy`·주석 규칙 — **수정 로드맵 1~3순위 코드·문서 완료**)
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -29,8 +29,8 @@
 | 읽기 한도 초과 대응 계획(1단계·5.1 현황 이월·5.3·5.5·5.6 구현, 5.4는 1단계만 — 5.2·5.4 후반·계측기 남음) | `docs/firestore-read-reduction-plan-2026-10-15.md` |
 | 2인 동시 지원 예외(설계·결정) | `docs/pair-support-plan-2026-10-27.md` |
 | 종합 분석·평가(2026-10-28~11-03, 완료) | `docs/종합분석-2026-10-28/00-계획-및-진행현황.md` §9 최종 요약 → 구조도 `C1-구조도.md`·설계도 `C2-설계도.md` |
-| 설계 체계 재구조화(2026-12-02 시작 — 한 단계씩 결정, 10단계까지 결정(근로자의날 바우처별 식만 대기) — 실행은 묶음 0(휴게 새 규칙 — U1 코드 끝, 배포 뒤 운영 재계산)부터, 묶음마다 PR(D10-03)) | `docs/설계-체계/00-계획.md` · 결정은 `docs/설계-체계/결정-기록.md` · 코드에 남길 일은 `docs/설계-체계/실행-목록.md` · 데이터 사전 `docs/설계-체계/02-데이터사전-원본.md`·`docs/설계-체계/03-데이터사전-파생.md` · 관계·권한 `docs/설계-체계/04-관계-권한.md` · 상태·생애주기(근무 불가 사유 화면 설계 포함) `docs/설계-체계/05-상태-생애주기.md` · 코드표 `docs/설계-체계/06-코드표.md` · 지표·계산식(남은 과제 1 서버 가드 설계 포함) `docs/설계-체계/07-지표-계산식.md` · 성능·읽기 지도(모델을 고쳐 세면 평균일 ≈90%, 줄일 후보·가드 비용) `docs/설계-체계/08-성능-읽기지도.md` · 문서·거버넌스(문서 지도·운영 점검표·보존 기간·개인정보 범위·업무 근거) `docs/설계-체계/09-문서-거버넌스.md` · 기능·화면 지도(역할별 화면·읽는 것·부르는 API, 겹친·빠진 기능) `docs/설계-체계/10-기능-화면지도.md` · 재구조화안(구역별 판정·실행 묶음 0~7) `docs/설계-체계/11-재구조화안.md` |
-| 분석 뒤 수정 진행(수정 로드맵 1~3순위 코드·문서 완료 2026-12-01 — 남은 것: 운영자 확인·3-7 레거시 운영 증적·'재추출에서 낡음 0' 판정, 근무 불가 사유 화면(설계 실행 묶음 1)·처리방침 문구) | 같은 문서 §10·§11·§12(끝의 '수정 로드맵 코드·문서 완료') → 묶음표는 `C2-설계도.md` §4 |
+| 설계 체계 재구조화(2026-12-02 시작 — 한 단계씩 결정, 10단계까지 결정(근로자의날 바우처별 식만 대기) — 실행은 묶음 0(휴게 새 규칙 — U1 코드 끝, 배포 뒤 운영 재계산)부터 — 묶음 1(U2~U5 — 근무 불가 사유 화면·내 근무 불가·점검 표시·결함 묶음) 코드 끝, 묶음마다 PR(D10-03)) | `docs/설계-체계/00-계획.md` · 결정은 `docs/설계-체계/결정-기록.md` · 코드에 남길 일은 `docs/설계-체계/실행-목록.md` · 데이터 사전 `docs/설계-체계/02-데이터사전-원본.md`·`docs/설계-체계/03-데이터사전-파생.md` · 관계·권한 `docs/설계-체계/04-관계-권한.md` · 상태·생애주기(근무 불가 사유 화면 설계 포함) `docs/설계-체계/05-상태-생애주기.md` · 코드표 `docs/설계-체계/06-코드표.md` · 지표·계산식(남은 과제 1 서버 가드 설계 포함) `docs/설계-체계/07-지표-계산식.md` · 성능·읽기 지도(모델을 고쳐 세면 평균일 ≈90%, 줄일 후보·가드 비용) `docs/설계-체계/08-성능-읽기지도.md` · 문서·거버넌스(문서 지도·운영 점검표·보존 기간·개인정보 범위·업무 근거) `docs/설계-체계/09-문서-거버넌스.md` · 기능·화면 지도(역할별 화면·읽는 것·부르는 API, 겹친·빠진 기능) `docs/설계-체계/10-기능-화면지도.md` · 재구조화안(구역별 판정·실행 묶음 0~7) `docs/설계-체계/11-재구조화안.md` |
+| 분석 뒤 수정 진행(수정 로드맵 1~3순위 코드·문서 완료 2026-12-01 — 남은 것: 운영자 확인·3-7 레거시 운영 증적·'재추출에서 낡음 0' 판정, 처리방침 문구 — 근무 불가 사유 화면은 설계 실행 묶음 1 U2로 만들었다) | 같은 문서 §10·§11·§12(끝의 '수정 로드맵 코드·문서 완료') → 묶음표는 `C2-설계도.md` §4 |
 
 ## 실행과 검증
 
@@ -55,8 +55,8 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-12-08 U1): lint · tsc · vitest **340 files / 4917 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0,
-에뮬레이터 test:integration **146** · test:e2e:emulator **27** 로컬 통과(rules **60**·smoke:http는 2026-12-01 — U1은 rules·라우트를 바꾸지 않았다).
+최신 검증(2026-12-08 U5 — 묶음 1 끝): lint · tsc · vitest **346 files / 5028 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0,
+에뮬레이터 test:integration **151** · test:e2e:emulator **27** 로컬 통과(rules **60**·smoke:http는 2026-12-01 — U1~U5는 rules를 바꾸지 않았다).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 
@@ -111,7 +111,7 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
 features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대·동적 import 포함),
 모든 파일 600줄 상한(예외 목록 `PENDING_SPLIT`은 비어 있다)도 여기서 막습니다. 레이어 역방향·패키지 정책 예외는 **0건**이다(A4-024 해소).
 **함수 본문 100줄 래칫**도 같은 테스트다 — 측정 `src/architecture/functionLengths.ts`, 상한·목록 `src/architecture/longFunctions.ts`.
-지금 넘는 75개는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
+지금 넘는 72개는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
 키가 "경로 › 함수 이름"이라 긴 함수의 이름을 바꾸거나 옮기면 목록의 키도 고친다.
 **라우트 테스트 래칫** `src/architecture/route-tests.test.ts` — `server/routes` 핸들러와 `app/api` 어댑터가 같은 경로·같은 HTTP 메서드로 짝을 이루고, 메서드마다
 그 이름을 import하는 테스트(src·tests, 에뮬레이터 통합 포함)가 있어야 한다(예외 `UNTESTED_ROUTE_METHODS`는 실제와 같아야 하고 지금 비어 있다 — 새 메서드는 테스트와 함께).
@@ -180,8 +180,9 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장(빈 키·공백 키 400 `invalid-holiday-api-key`). 키 원문은 브라우저로 가지 않는다 — 화면은 `GET /api/holidays/api-key`(admin)로 `{ configured }`만 받고 rules가 `settings/apiConfig` 읽기를 관리자까지 닫았다(B5-027). 저장은 받은 날짜의 원본을 transaction에서 읽어 이름·수동 여부가 같은 날짜를 건너뛴다 — 바뀐 것이 없으면 쓰기·감사·`holidays` 게이트 bump 0(응답 `changedDates`). 월별 조회는 외부 API `resultCode` 오류를 502로 돌려주고, 인증 거부는 다른 라우트와 같은 코드(401·403 `active-user-required`·503 점검 — 끝난 세션 안내가 알아본다, A3-033)다 |
 | `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급 |
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값 |
-| `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null` = 미설정(키 삭제), `{}` = 모든 요일 불가. PUT·DELETE 대상은 활성 지원인력·주거코치만(아니면 400 `invalid-worker` — 공유 문서에 없는 id의 키를 쌓지 않는다), `.`이 든 id는 400 `invalid-worker-availability-input`(A3-027) |
-| `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장, 사유는 검토 행의 '사유' 칸 값만 저장하고 AI 사유는 20자 이내 라벨만 받는다 — `withReviewedReason`·`MAX_PARSED_REASON_LENGTH`). 키 미설정이면 기능 숨김. Gemini로 가는 것은 아래 '배포 시 주의' |
+| `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null` = 미설정(키 삭제), `{}` = 모든 요일 불가. PUT·DELETE 대상은 활성 지원인력·주거코치만(아니면 400 `invalid-worker` — 공유 문서에 없는 id의 키를 쌓지 않는다), `.`이 든 id는 400 `invalid-worker-availability-input`(A3-027). 사유는 앞뒤 공백 뗀 20자까지(`MAX_UNAVAILABLE_REASON_LENGTH` — 넘으면 400). GET은 사용 중지 인력의 키를 응답에서 뺀다(키가 있으면 인력 디렉터리 +1읽기). 화면은 '이달 한눈에'(칸을 누르면 사유)·'한 사람씩'(사유 칸·한 건씩 고치기) |
+| `/api/worker-availability/mine` | 지원인력 본인의 그 달 근무 불가(사유 포함)·상시 시간 — 토큰 uid의 키만 잘라 준다(**worker 역할**, 겸직 포함, 아니면 403 `worker-required`). 읽기 전용, 홈 '내 근무 불가' 창을 열 때·달을 넘길 때만(읽기 2 + 인증, D8-08). `weekly: null` = 미설정, `{}` = 모든 요일 불가 |
+| `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장, 사유는 검토 행의 '사유' 칸 값만 저장하고 사유는 저장과 같은 20자 상한 `MAX_UNAVAILABLE_REASON_LENGTH` — `withReviewedReason`). 키 미설정이면 기능 숨김. Gemini로 가는 것은 아래 '배포 시 주의' |
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시). monthly-usage(현황 이월)는 admin·staff만 — 서버와 달력(`useCalendarData`)이 같은 술어 `canEditScheduling`을 쓴다. 이력을 받지 않는 계정의 현황은 이월 없이 이번 달 배정만 보인다(A3-003). 요청당 전체 재계산은 `MAX_FULL_RECOMPUTES_PER_REQUEST`(2)달·순차이고 남은 달은 `pendingMonths`로 알린다 — 달력은 부분 결과를 쓰지 않고 이어 받는다(A3-004) |
 | `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) — 본인 근무 ∩ 지금 담당인 **활성** 대상자(rules worker 분기와 같은 범위, B5-012). rules에 schedules 읽기 분기가 없는 주거코치 전용 계정은 남은 담당이 있어도 200 빈 목록(서버는 역할을 잃어도 `assignedStaffIds`를 치우지 않는다, A3-006) |
@@ -189,9 +190,9 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명). id는 문서 id 규칙·128자(`isValidEntityId`)가 아니면 400, 인력 디렉터리 밖 id는 빼서 캐시 문서를 만들지 않는다(`knownWorkerIds` — worker-summary도 같다) |
 | `/api/schedules/worker-summary` | 지원인력 1명·1달의 대상자 → 서비스별 실근무·가산·장기요양 금액. **담당·팀 밖 대상자는 이름·id·등급 없이** "다른 팀 대상자 A"로 (admin·staff) |
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건, **2글자 이상**·사용자별 10분 60회 (주거코치의 유일한 대상자 경로) |
-| `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성, 사용자별 1시간 5회). admin이 아닌 화면의 인력 목록은 users 폴백 없이 이것에 기댄다 |
+| `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성, 사용자별 1시간 5회). admin이 아닌 화면의 인력 목록은 users 폴백 없이 이것에 기댄다. 공휴일 색인은 올해와 화면이 보낸 해(`?holidayYears=2025,2026` — 4개까지·올해 ±10년, 틀리면 400 `invalid-holiday-years`) 중 하나라도 조각이면 다시 쓴다 |
 | `/api/signup` | 자가 회원가입 (무인증). 하루(24시간 창) 100건 → 승인 대기 30건 → IP 분당 5건 → 전역 분당 30건 순으로 막는다. IP는 플랫폼 헤더(`x-vercel-forwarded-for`→`x-real-ip`, IPv6 /64)만 쓰고 클라이언트 `X-Forwarded-For`는 읽지 않는다 |
-| `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount`로만 판정(아래). 계정 생성은 `roles` 배열만 받는다(단일 `role`은 400 `invalid-roles`, B2-012). 관리자 본인 사용 중지 400 `cannot-deactivate-self`, 마지막 활성 관리자의 사용 중지·관리자 역할 빼기 409 `cannot-remove-last-admin`(대상 문서 쓰기와 같은 트랜잭션에서 센다 — `server/access/activeAdmins.ts`, 막히면 먼저 바꾼 Auth를 되돌린다 `revertAccountMutation`). 계정 수정·사용 중지·가입 승인의 경로 uid 형식이 틀리면 400 `invalid-uid` |
+| `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount`로만 판정(아래). 계정 생성은 `roles` 배열만 받는다(단일 `role`은 400 `invalid-roles`, B2-012). 관리자 본인 사용 중지 400 `cannot-deactivate-self`, 마지막 활성 관리자의 사용 중지·관리자 역할 빼기 409 `cannot-remove-last-admin`(대상 문서 쓰기와 같은 트랜잭션에서 센다 — `server/access/activeAdmins.ts`, 막히면 먼저 바꾼 Auth를 되돌린다 `revertAccountMutation`). 계정 수정·사용 중지·가입 승인의 경로 uid 형식이 틀리면 400 `invalid-uid`. 데이터 초기화(`/api/admin/data-reset`)의 점검 표시는 `running`이고 10분 안에 갱신됐을 때만 인증 API를 503으로 막는다(`isDataResetLockActive` — 멈춘 `running`은 점검 아님, D4-03). 관리 › 데이터가 GET으로 상태(진행 중·멈춤·실패)를 보이고 같은 POST가 '이어서 초기화'다 |
 | `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.
@@ -205,6 +206,8 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 ⚠️ **임시 비밀번호(`mustChangePassword`) 계정은 서버가 403 `must-change-password`로 막는다** — 예외는 `/api/account/password`뿐.
 비밀번호 변경은 로그인 10분 이내만(`domain/access/recentLogin.ts`, 아니면 403 `recent-login-required`). 토큰 폐기 확인(`checkRevoked`)은
 `/api/account/password`·`/api/admin/*`만 — 요청마다 Auth 호출 1회. 변경 화면은 바꾼 뒤 새 비밀번호로 다시 로그인한다.
+Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기록이 실패하면 한 번 더, 그래도 실패하면 500 `password-changed-record-failed`(비밀번호는 바뀌었다 —
+화면이 '바뀌었다'고 알리고 새 비밀번호로 다시 로그인, 임시 표시가 남았으면 한 번 더 바꾼다, D10-05). 순서를 뒤집지 않는다: Auth가 거부하면 임시 표시만 풀린 계정이 남는다.
 
 ⚠️ **끝난 세션(로그인 만료·폐기·계정 사용 중지)은 `services/api-client` 한 곳이 알아본다**(판정표 `domain/access/sessionEnd.ts`,
 사용자 결정 2026-11-18 A4-012). 403 `active-user-required`는 바로 올리고, 401 `invalid-token`·`missing-token`은 토큰을 강제로 새로 받아
@@ -325,6 +328,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
   일어납니다. staff에게 여는 근거는 근무표를 짜는 사람은 봐야 한다는 것입니다(인력 메모가 든 `directories/workers`와 달리 coach에게는 닫는다).
   사회복지사는 **팀·담당과 무관하게 전 인력분**(사유 포함)을 읽는다 — 월·상시 1건 문서라 rules로 좁힐 수 없고 설계 범위다(B5-022).
   쓰기는 서버 경계만 — 한 문서를 여럿이 나눠 쓰므로 브라우저가 직접 쓰면 남의 항목을 덮습니다.
+  지원인력 본인은 rules가 아니라 `GET /api/worker-availability/mine`(본인 키만 잘라 준다, 읽기 전용 — D8-08)으로 홈 '내 근무 불가'에서 본다.
 - ⚠️ **`settings/apiConfig`(공휴일 API 키)는 관리자도 브라우저로 읽지 않는다**(B5-027). 다른 `settings/*`는 admin 읽기 그대로(houseCoachConfig·teamConfig는 따로 넓게).
 - ⚠️ **`directories/{id}`는 문서마다 읽는 역할이 다릅니다** — `workers`는 admin·staff·coach, `clients`는 admin만. 같은 컬렉션의
   `directories/clients`(검색용 요약)에는 센터 전 대상자의 이름·팀이 들어 있어, 와일드카드로
@@ -389,15 +393,17 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 '다시 시도'·'로그아웃하고 다시 로그인'을 보인다. `login()`은 문서를 직접 읽는다 — 같은 uid로 다시 로그인하면 Firebase가
 `onAuthStateChanged`를 다시 부르지 않아 /login ↔ /dashboard를 오가던 것(A4-001). 일시 오류는 2회 재시도한다.
 
-**denormalize 되는 값**(대상자 설정이지만 근무 문서에도 저장): `clientName`,
-`splitBonusAtMidnight`. 형제 재배분·명세서·삭제 복원이 대상자 문서 없이 동작해야 하기 때문입니다.
+**denormalize 되는 값**(대상자 설정이지만 근무 문서에도 저장): `clientName`(대상자 문서가 손에 없을 때의 표시 — 화면은
+현재 이름이 정본, `domain/client/clientName.ts`), `splitBonusAtMidnight`(형제 재배분·삭제가 대상자 문서 없이 동작해야 한다).
 
 ## 계산 규칙에서 자주 틀리는 곳
 
 - **현황 표 열 정의**: `사용 = 실근무 + 가산`, `잔여 = 배정 − 사용`입니다. 도메인의
   `ServiceRow.usedHours`가 이미 가산을 **포함**하므로 `실근무 = usedHours − bonusHours`로
-  파생합니다(`helpers/voucherTable.ts`). 표 아래 총합 행(`합계`)은 배정이 있는 시간(h)
-  바우처만 더합니다 — 자부담·요양급여·시니어(회)는 제외.
+  파생합니다(`helpers/voucherTable.ts`). 표 아래 총합 행(`배정 합계`)은 배정이 있는 시간(h)
+  바우처만 더합니다 — 자부담·요양급여·시니어(회)는 제외. 카드 머리의 '전체 N h · N건'은 모든 서비스의 합이다.
+  인력 하위 행은 인력 id로 묶는다(이름은 그 달 가장 늦은 근무의 사본 — 동명이인·개명, E15). 시간은 소수 2자리까지 그대로 보인다
+  (`summary/summaryShared.tsx`의 `fmt` — 가산 0.25h).
 - **이월 이력을 받는 중(서버가 나눠 계산하는 중 포함)에는** 현황이 이월을 뺀 기본 배정과 '불러오는 중'을 보이고, 패턴 적용·바우처
   채우기·자동 생성은 적용을 막는다 — 빈 이력으로 계산하면 이월이 부푼다(A3-004).
 - **이월 이력 조회가 실패하면 이월이 0이 아니라 부풀어 오릅니다.** `historicalSchedules`가
@@ -434,6 +440,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   (`getStatutoryPremiumSegments`) 하나에서 나오고 속성 테스트(`domain/payroll/surchargeProperty.test.ts`)가 상시 대조한다.
 - **돌봄코치 연간 한도의 정본은 `domain/schedule/careCoachLimit.ts`**다(기본 240h·귀속 연도·누계·저장 판정). 서버·근무 창·끌기 복사·
   지난달 복사·패턴 적용·자동 생성(AI 조정 포함)이 같은 판정(`careCoachAnnualOverflowInYear`·`findCareCoachAnnualOverflow`)을 쓰고, 연말 야간 근무는 해마다 귀속분만 더한다.
+  현황 ⑦의 연간 잔여는 0에서 멈추지 않는다(음수 = 초과). 바우처 상태의 돌봄코치 배정은 min(월 59h, 이번 달 쓰기 전 연간 잔여)이고 초과는 이번 달 사용분까지만 센다(E39 ①).
   담당 대상자·배정 인력·볼 수 있는 근무는 `domain/access/permissions.ts`(`getAssignableClients`·`getAssignableWorkers`·
   `filterSchedulesForUser`)가 정본이다 — 보기 범위 `getAssignedClients`와는 의미가 달라 따로 둔다.
 - **주간활동 확장형은 활동지원 복지부 배정에서 그 해의 고정 시간을 뺀다**(업무 결정 2026-11-10, A2-002). 차감 시간은 연도별 표
@@ -614,7 +621,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    - 주석 재추출 판정(3-7) — B3 확인 방법 '재추출에서 낡음 0'은 다시 판정하지 않았다(옛 "무엇" 목록 대조와 블록 수만 — §12 단계 7 후속).
    - 결정됨 — 공휴일 키 지우기 경로는 만들지 않는다(B5-027 — 설계 D8-09, 꼭 지워야 하면 운영자가 콘솔에서), 서버 역할 폴백은 지금 맞추지 않고
      문서화·점검만(B5-023 — 설계 D3-02, 폴백은 `role` 사본을 지울 때 서버·rules가 함께 없앤다).
-   - 사용자 요청 — 근무 불가 사유를 보여 주는 화면(**설계 실행 묶음 1** — 묶음 0 휴게 새 규칙 다음, `docs/설계-체계/11-재구조화안.md`), 처리방침 문구(A6-007 — 사실표의 정본은 `docs/설계-체계/09-문서-거버넌스.md` '개인정보 범위', 설계 D8-07).
+   - 사용자 요청 — 근무 불가 사유를 보여 주는 화면은 만들었다(설계 실행 묶음 1 U2 — `docs/설계-체계/05-상태-생애주기.md` '만든 것', 근무 창 경고는 다음 작업), 처리방침 문구(A6-007 — 사실표의 정본은 `docs/설계-체계/09-문서-거버넌스.md` '개인정보 범위', 설계 D8-07).
    사용자 결정: 2026-11-24 날짜 락은 센터 전체 단위 그대로(`schedule-busy`가 잦으면 다시 본다)·역할을 로그인 토큰(custom claims)에 넣지 않는다. 2026-11-25 사회복지사에게
    지운(비활성) 대상자는 없는 대상자(`client-not-found` — 정리는 관리자). 2026-11-30 로컬 권한 설정 좁힘(추적 끊기는 나중)·AI 근무표 조정은 이름이 나온 대상자만·
    근무 불가 사유는 계속 저장·할 일 내용은 변경 이력에 남김(730일)·가입 신청 정보는 지금처럼 최소.

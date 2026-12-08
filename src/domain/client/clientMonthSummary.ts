@@ -32,8 +32,11 @@ export interface ServiceRow {
   effectiveLimitHours: number | undefined;
   annualStats?: { usedSoFar: number; remainingAnnual: number; annualLimit: number };
   totalCost: number;
-  workerBreakdown: Record<string, number>;      // workerName → hours (effectiveHours + bonusHours)
-  workerBonusBreakdown: Record<string, number>; // workerName → 가산(추가 수당) 시간만
+  // 인력별 하위 행은 이름이 아니라 workerId로 묶는다 — 이름으로 묶으면 동명이인이 한 줄로 합쳐지고,
+  // 개명한 인력은 근무에 남은 옛 이름 사본 때문에 두 줄이 된다(E15).
+  workerBreakdown: Record<string, number>;      // workerId → hours (effectiveHours + bonusHours)
+  workerBonusBreakdown: Record<string, number>; // workerId → 가산(추가 수당) 시간만
+  workerNames: Record<string, string>;          // workerId → 표시 이름(그 달 가장 늦은 근무의 이름 — 개명 뒤 이름)
   nextCarryover: number;                   // 활동지원 복지부 다음달 이월 예상
   visitCount: number;                      // LTC 방문 횟수
 }
@@ -81,6 +84,9 @@ interface ServiceBucket {
   cost: number;
   workerBreakdown: Record<string, number>;
   workerBonusBreakdown: Record<string, number>;
+  workerNames: Record<string, string>;
+  /** workerId → 이름을 가져온 근무의 날짜·시각("YYYY-MM-DD HH:mm") — 가장 늦은 근무의 이름을 고른다. */
+  workerNameAt: Record<string, string>;
   visitCount: number;
 }
 
@@ -104,7 +110,7 @@ function bucketByService(
     if (s.service === "시니어" && isHoliday) continue;
 
     const prev = serviceMap.get(s.service) ?? {
-      used: 0, bonus: 0, cost: 0, workerBreakdown: {}, workerBonusBreakdown: {}, visitCount: 0,
+      used: 0, bonus: 0, cost: 0, workerBreakdown: {}, workerBonusBreakdown: {}, workerNames: {}, workerNameAt: {}, visitCount: 0,
     };
     const startsThisMonth = s.date.startsWith(monthPrefix);
     const hoursInMonth = getHoursForMonthPrefix(s, monthPrefix);
@@ -115,9 +121,16 @@ function bucketByService(
     const isLTC = LTC_KEYS.includes(s.service);
 
     const wb = { ...prev.workerBreakdown };
-    wb[s.workerName] = (wb[s.workerName] ?? 0) + hoursInMonth + bonus;
+    wb[s.workerId] = (wb[s.workerId] ?? 0) + hoursInMonth + bonus;
     const wbBonus = { ...prev.workerBonusBreakdown };
-    if (bonus > 0) wbBonus[s.workerName] = (wbBonus[s.workerName] ?? 0) + bonus;
+    if (bonus > 0) wbBonus[s.workerId] = (wbBonus[s.workerId] ?? 0) + bonus;
+    const names = { ...prev.workerNames };
+    const nameAt = { ...prev.workerNameAt };
+    const at = `${s.date} ${s.startTime}`;
+    if (!(s.workerId in nameAt) || at >= nameAt[s.workerId]) {
+      names[s.workerId] = s.workerName;
+      nameAt[s.workerId] = at;
+    }
 
     serviceMap.set(s.service, {
       used: prev.used + hoursInMonth + bonus,
@@ -125,6 +138,8 @@ function bucketByService(
       cost: prev.cost + visitCost,
       workerBreakdown: wb,
       workerBonusBreakdown: wbBonus,
+      workerNames: names,
+      workerNameAt: nameAt,
       visitCount: prev.visitCount + (isLTC && !isHoliday && startsThisMonth ? 1 : 0),
     });
   }
@@ -143,7 +158,7 @@ function buildServiceRow(
   const {
     year, month, holidaySet, historicalSchedules, historicalUnavailable = false, monthStartSchedules, isHolidaySeasonMonth,
   } = input;
-  const { used, bonus, cost, workerBreakdown, workerBonusBreakdown, visitCount } = bucket;
+  const { used, bonus, cost, workerBreakdown, workerBonusBreakdown, workerNames, visitCount } = bucket;
 
   // ①③④⑤ 활동지원은 바우처 상태(voucherUsage)와 같은 정본으로 배정을 만든다(`computeActivityLimitParts`):
   //   ① 그 해 확장형 차감(복지부 몫에서만) → ③ 복지부 이월(지난 달 사용량이 없는 역할은 0, 입력 주석) →
@@ -203,6 +218,7 @@ function buildServiceRow(
     totalCost: cost,
     workerBreakdown,
     workerBonusBreakdown,
+    workerNames,
     nextCarryover,
     visitCount,
   };

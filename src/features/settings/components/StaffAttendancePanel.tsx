@@ -14,6 +14,7 @@ import {
   subscribeStaffLeaveEntitlements,
 } from "@/services/staff-attendance.service";
 import {
+  DEFAULT_ANNUAL_LEAVE_DAYS,
   STAFF_ATTENDANCE_TYPES,
   calcStaffAttendanceStats,
 } from "@/domain/payroll/staffAttendance";
@@ -38,7 +39,7 @@ export function StaffAttendancePanel() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [records, setRecords] = useState<StaffAttendance[]>([]);
   const [year, setYear] = useState(new Date().getFullYear());
-  const [annualEntitlement, setAnnualEntitlement] = useState(15);
+  const [annualEntitlement, setAnnualEntitlement] = useState(DEFAULT_ANNUAL_LEAVE_DAYS);
   const [selectedStaffId, setSelectedStaffId] = useState("");
   const [form, setForm] = useState<AttendanceForm>(EMPTY_FORM);
   const [editTarget, setEditTarget] = useState<StaffAttendance | null>(null);
@@ -62,7 +63,7 @@ export function StaffAttendancePanel() {
   // 저장된 부여값으로 동기화 — 편집 중(dirty)에는 덮어쓰지 않음
   useEffect(() => {
     if (entDirty || !selectedStaffId) return;
-    setAnnualEntitlement(entitlements[selectedStaffId] ?? 15);
+    setAnnualEntitlement(entitlements[selectedStaffId] ?? DEFAULT_ANNUAL_LEAVE_DAYS);
   }, [selectedStaffId, entitlements, entDirty]);
 
   const staffUsers = useMemo(

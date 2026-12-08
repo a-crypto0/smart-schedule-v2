@@ -46,6 +46,20 @@ describe("POST /api/directories/rebuild", () => {
     expect(REBUILD_RATE_LIMIT.maxAttempts).toBeLessThanOrEqual(10);
   });
 
+  it("달력이 보는 해를 실어 보내면 그 해의 색인 완전성까지 본다 (설계 D2-03)", async () => {
+    const response = await POST(request("?holidayYears=2026,2025"));
+    expect(response.status).toBe(200);
+    expect(mocks.rebuild).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ holidayYears: [2025, 2026] }));
+  });
+
+  it.each(["20x5", "2025,2026,2027,2028,2029", "1990"])("해 형식·개수·범위가 틀리면 400이고 한도를 쓰지 않는다 — %s", async (years) => {
+    const response = await POST(request(`?holidayYears=${years}`));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid-holiday-years" });
+    expect(mocks.rateLimit).not.toHaveBeenCalled();
+    expect(mocks.rebuild).not.toHaveBeenCalled();
+  });
+
   it("한도를 넘으면 429이고 원본을 다시 읽지 않는다", async () => {
     mocks.rateLimit.mockRejectedValue(new Error("rate-limit-exceeded"));
     const response = await POST(request());

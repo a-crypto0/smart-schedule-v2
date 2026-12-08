@@ -31,19 +31,32 @@ export async function POST(request: NextRequest) {
     const adminAuth = getAdminAuth();
     const adminDb = getAdminDb();
     await consumeScopedRateLimit(adminDb, "password-change", user.uid, new Date().toISOString(), { maxAttempts: 5 });
+    // Auth를 먼저 바꾸는 순서는 그대로 둔다 — 기록을 먼저 쓰면 Auth가 거부했을 때 임시 표시만 꺼진 계정이 남는다(D10-05).
     await adminAuth.updateUser(user.uid, { password: newPassword });
 
-    const now = new Date().toISOString();
-    const userRef = adminDb.collection("users").doc(user.uid);
-    const batch = adminDb.batch();
-    batch.update(userRef, { mustChangePassword: false });
-    batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
-      action: "account.password.change",
-      actor: { uid: user.uid, name: user.name, role: user.role },
-      target: { uid: user.uid, name: user.name, role: user.role },
-      timestamp: now,
-    }));
-    await batch.commit();
+    const commitRecord = () => {
+      const batch = adminDb.batch();
+      batch.update(adminDb.collection("users").doc(user.uid), { mustChangePassword: false });
+      batch.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
+        action: "account.password.change",
+        actor: { uid: user.uid, name: user.name, role: user.role },
+        target: { uid: user.uid, name: user.name, role: user.role },
+        timestamp: new Date().toISOString(),
+      }));
+      return batch.commit();
+    };
+    try {
+      await commitRecord();
+    } catch (firstError) {
+      console.warn("[account/password] record commit failed, retrying once", firstError);
+      try {
+        await commitRecord();
+      } catch (secondError) {
+        // 비밀번호는 이미 바뀌었다 — 화면은 새 비밀번호로 다시 로그인하고, 임시 표시가 남았으면 한 번 더 바꾸게 된다(E69).
+        console.error("[account/password] record commit failed after password change", secondError);
+        return apiError("password-changed-record-failed", 500);
+      }
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

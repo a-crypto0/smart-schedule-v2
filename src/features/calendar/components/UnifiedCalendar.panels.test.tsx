@@ -328,8 +328,8 @@ describe("이달 근무 삭제", () => {
     fireEvent.click(screen.getByRole("button", { name: "기타 작업" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /이달 근무 삭제/ }));
     expect(window.confirm).toHaveBeenCalledWith("2026년 11월 [대상자 \"김가람\"] 데이터를 삭제합니다.\n근무 2건 · 할 일 1건");
-    await waitFor(() => expect(mocks.deleteSchedulesBatch).toHaveBeenCalledWith(["s1", "s2"]));
-    expect(mocks.deleteTodosBatch).toHaveBeenCalledWith(["t1"]);
+    await waitFor(() => expect(mocks.deleteSchedulesBatch).toHaveBeenCalledWith(["s1", "s2"], expect.any(Function)));
+    expect(mocks.deleteTodosBatch).toHaveBeenCalledWith(["t1"], expect.any(Function));
   });
 });
 

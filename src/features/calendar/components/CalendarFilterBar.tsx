@@ -32,6 +32,12 @@ interface CalendarFilterBarProps {
   clientSelectAllIds: string[];
   clientSelectAllLabel: string;
   isWorkerOnly: boolean;
+  /**
+   * 읽을 수 있는 레이어만 토글을 보인다(E63) — 주거코치 전용은 할 일을, 지원인력 전용은 주거코치 근무를 읽지 못해
+   * 켜도 아무것도 나오지 않는다. 판정은 데이터를 받는 쪽과 같은 역할 함수(`useCalendarPermissions`의 `filterBarAccess`).
+   */
+  showTodoLayer: boolean;
+  showCoachLayer: boolean;
   canFilterWorkers: boolean;
   /** 기존 인력 디렉터리에서 1명을 찾아 타 팀 월 근무를 읽기 전용으로 열람. */
   onOpenWorkerSchedule?: () => void;
@@ -62,6 +68,8 @@ export function CalendarFilterBar({
   clientSelectAllIds,
   clientSelectAllLabel,
   isWorkerOnly,
+  showTodoLayer,
+  showCoachLayer,
   canFilterWorkers,
   onOpenWorkerSchedule,
   onSearchClients,
@@ -137,8 +145,12 @@ export function CalendarFilterBar({
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="표시">
           <span className="hidden text-xs font-semibold text-muted-foreground md:inline">표시</span>
           <LayerToggle label="근무" colorClass="bg-primary" checked={layers.schedule} onChange={(checked) => setLayers((current) => ({ ...current, schedule: checked }))} />
-          <LayerToggle label="할 일" colorClass="bg-amber-500" checked={layers.todo} onChange={(checked) => setLayers((current) => ({ ...current, todo: checked }))} />
-          <LayerToggle label="주거코치" colorClass="bg-purple-500" checked={layers.coach} onChange={(checked) => setLayers((current) => ({ ...current, coach: checked }))} />
+          {showTodoLayer && (
+            <LayerToggle label="할 일" colorClass="bg-amber-500" checked={layers.todo} onChange={(checked) => setLayers((current) => ({ ...current, todo: checked }))} />
+          )}
+          {showCoachLayer && (
+            <LayerToggle label="주거코치" colorClass="bg-purple-500" checked={layers.coach} onChange={(checked) => setLayers((current) => ({ ...current, coach: checked }))} />
+          )}
           {!isWorkerOnly && (
             <div className="flex items-center gap-1.5 border-border md:border-l md:pl-2" role="group" aria-label="카드 색 기준">
               <span className="text-xs font-semibold text-muted-foreground">색</span>

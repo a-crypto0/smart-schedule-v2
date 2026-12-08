@@ -79,6 +79,8 @@ interface RouteCase {
   allowsMustChangePassword?: boolean;
   /** 허용일 때의 응답 판정 — 없으면 200이고 무언가를 읽거나 썼다. */
   expectAllowed?: (response: Response) => Promise<void>;
+  /** 점검 중(다른 초기화가 진행 중)일 때의 판정 — 없으면 `expectAllowed`와 같다. */
+  expectDuringMaintenance?: (response: Response) => Promise<void>;
 }
 
 /** AI 키가 없으면(GEMINI_API_KEY 미설정) 설정 조회는 "꺼짐"만 알리고 해석은 할당량·외부 호출 없이 거부한다 — 화면은 입력창을 숨긴다. */
@@ -102,8 +104,12 @@ const ROUTES: RouteCase[] = [
   { name: "GET /api/admin/data-reset", call: send(dataResetGet, "GET", "/api/admin/data-reset"),
     allowed: ADMINS, deniedWith: "admin-required", checksRevoked: true, allowsMaintenance: true,
     expectAllowed: async (response) => { expect(response.status).toBe(200); expect(await response.json()).toHaveProperty("state"); } },
+  // 점검 경계는 통과하고, 진행 중인 다른 초기화가 있으면 경로가 409로 막는다(동시 시작 — A3-017).
   { name: "POST /api/admin/data-reset", call: send(dataResetPost, "POST", "/api/admin/data-reset", { confirmText: "초기화" }),
-    allowed: ADMINS, deniedWith: "admin-required", checksRevoked: true, allowsMaintenance: true },
+    allowed: ADMINS, deniedWith: "admin-required", checksRevoked: true, allowsMaintenance: true,
+    expectDuringMaintenance: async (response) => {
+      expect({ status: response.status, body: await response.json() }).toEqual({ status: 409, body: { error: "data-reset-in-progress" } });
+    } },
   // 사회복지사(겸직 포함)는 담당을 공유하는 순수 지원인력만 — 여기 w1은 모든 행위자와 c1을 공유한다.
   { name: "POST /api/admin/reset-password", call: send(resetPassword, "POST", "/api/admin/reset-password", { uid: "w1" }),
     allowed: EDITORS, deniedWith: "editor-required", checksRevoked: true },
@@ -182,8 +188,9 @@ describe.each(ROUTES)("$name", (route) => {
     ["점검 중", undefined, {}, true, 503, "maintenance-mode"],
   ] as const)("허용 역할이 %s이면", async (label, header, userOver, maintenance, status, code) => {
     const authorization = seedActor(route.allowed[0], userOver);
-    if (maintenance) fakeFirebase.docs.set("systemOperations/data-reset", { status: "running" });
+    if (maintenance) fakeFirebase.docs.set("systemOperations/data-reset", { status: "running", updatedAt: new Date().toISOString() });
     const response = await route.call(header === undefined ? authorization : header);
+    if (maintenance && route.allowsMaintenance && route.expectDuringMaintenance) return route.expectDuringMaintenance(response);
     if ((maintenance && route.allowsMaintenance) || (label === "임시 비밀번호" && route.allowsMustChangePassword)) {
       return expectAllowed(route, response);
     }

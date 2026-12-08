@@ -4,7 +4,7 @@
 // 실시간 구독을 쓰지 않고 **요청 시 한 번만 읽는다**. 가용성은 근무표를 짤 때만 보는 값이라
 // 달력처럼 상시 구독할 이유가 없고, 문서가 2건뿐이라 요청 1회에 읽기 2건으로 끝난다.
 
-import type { MonthAvailability, UnavailableBlock, WeeklyWindows } from "@/types";
+import type { MonthAvailability, MyAvailability, UnavailableBlock, WeeklyWindows } from "@/types";
 import { apiJson, apiSend } from "./api-client";
 
 // ⚠️ 라우트 경로를 **문자열로 적는다.** `COLLECTIONS.WORKER_AVAILABILITY`로 만들면
@@ -68,4 +68,13 @@ export async function unsetWeeklyAvailability(workerId: string): Promise<void> {
 /** 한 인력의 그 달 근무 불가를 모두 지운다(= 불가 없음). */
 export async function clearMonthUnavailability(workerId: string, monthKey: string): Promise<void> {
   await request("DELETE", { workerId, monthKey });
+}
+
+/**
+ * 지원인력 본인의 그 달 근무 불가와 상시 시간 — 읽기 전용(설계 D8-08). 화면을 열 때·달을 넘길 때만 부른다(읽기 2 + 인증 1).
+ */
+export async function fetchMyAvailability(monthKey: string): Promise<MyAvailability> {
+  return apiJson<MyAvailability>(`${ENDPOINT}/mine?month=${encodeURIComponent(monthKey)}`, {
+    fallback: "내 근무 불가를 불러오지 못했습니다.",
+  });
 }

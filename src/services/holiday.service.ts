@@ -94,9 +94,11 @@ export function subscribeCalendarHolidays(
     const byYear = new Map(snap.docs.map((d) => [d.id, d.data()]));
     // 없는 해뿐 아니라 **조각인 해**도 채택하지 않는다. 서버 증분 갱신은 merge라 문서를
     // 만들어버리므로, 표시가 없으면 "공휴일 1건만 담긴 조각"이라는 뜻이다.
-    if (years.some((year) => !isCompleteHolidayIndex(byYear.get(year)))) {
+    const incomplete = years.filter((year) => !isCompleteHolidayIndex(byYear.get(year)));
+    if (incomplete.length > 0) {
       startFallback();
-      requestDerivedDocRebuild();
+      // 빠진 해를 실어 보낸다 — 서버가 올해만 보면 다른 해의 폴백이 멈추지 않는다(설계 D2-03).
+      requestDerivedDocRebuild({ holidayYears: incomplete.map(Number) });
       return;
     }
     stopFallback();

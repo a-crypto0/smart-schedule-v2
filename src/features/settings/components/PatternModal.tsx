@@ -116,7 +116,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
       toast.success(
         pattern
           ? "패턴이 수정됐습니다."
-          : "패턴이 추가됐습니다. 실제 근무 생성은 달력 화면의 \"패턴\" 버튼에서 적용하세요.",
+          : "패턴이 추가됐습니다. 근무는 근무표 › 이달 채우기 › 반복 패턴 적용에서 만들어집니다.",
       );
       onClose();
     } catch {

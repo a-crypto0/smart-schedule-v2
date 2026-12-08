@@ -16,10 +16,7 @@ import { ConfigEditor } from "./coach/ConfigEditor";
 import { RosterCellMenu } from "./coach/RosterCellMenu";
 import { RosterGrid } from "./coach/RosterGrid";
 import { useHouseCoachRoster } from "./coach/useHouseCoachRoster";
-import { generateHouseCoachRosterTemplate } from "@/domain/shared/csv/houseCoachRoster";
 import type { CoachModalState } from "@/types";
-import { pad2 } from "@/domain/shared/dateHelpers";
-import { downloadTextFile } from "@/utils/downloadTextFile";
 
 export function HouseCoachRosterPanel() {
   const roster = useHouseCoachRoster();
@@ -28,10 +25,6 @@ export function HouseCoachRosterPanel() {
   const [showImport, setShowImport] = useState(false);
   const [showAutoRoster, setShowAutoRoster] = useState(false);
 
-  function downloadTemplate() {
-    downloadTextFile(generateHouseCoachRosterTemplate(coaches, year, month), `house_coach_roster_${year}-${pad2(month)}.csv`);
-  }
-
   return (
     <div className="space-y-6">
       <SettingsPanelHeader
@@ -39,12 +32,9 @@ export function HouseCoachRosterPanel() {
         description="셀을 눌러 근무 코드·주휴·연차를 지정합니다. 공휴일 시작 근무는 자동으로 휴일근로(공)로 계산됩니다"
         actions={
           <>
-            {/* 양식·가져오기·연차 자동배치는 쓰기 동작이므로 관리자에게만 노출한다. */}
+            {/* 가져오기·연차 자동배치는 쓰기 동작이므로 관리자에게만 노출한다. 양식은 가져오기 패널 안에 하나(E63). */}
             {isAdmin && (
               <>
-                <Button type="button" variant="outline" size="sm" onClick={downloadTemplate} title="이 달의 코치·날짜가 채워진 엑셀 그리드 양식을 내려받습니다">
-                  양식
-                </Button>
                 <Button type="button" variant="secondary" size="sm" onClick={() => setShowImport(true)} title="엑셀 그리드 CSV를 올려 한 번에 등록합니다">
                   가져오기
                 </Button>

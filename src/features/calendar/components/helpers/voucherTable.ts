@@ -46,15 +46,16 @@ export interface VoucherTableRow {
 }
 
 /**
- * 바우처 행의 지원인력 하위 행.
+ * 바우처 행의 지원인력 하위 행 — 인력 id마다 한 줄(동명이인은 두 줄, 개명해도 한 줄 — E15).
  * workerBreakdown은 실근무+가산 합계라 가산을 빼서 실근무를 만든다(chip과 같은 규칙).
  * 사용 내림차순 — 표에서 많이 쓴 인력이 위로 온다.
  */
 function buildSubRows(row: ServiceRow): VoucherTableSubRow[] {
   return Object.entries(row.workerBreakdown)
-    .map(([name, used]) => {
-      const bonus = row.workerBonusBreakdown[name] ?? 0;
-      return { key: name, label: name, baseUsed: round2(used - bonus), bonus: round2(bonus), used: round2(used) };
+    .map(([workerId, used]) => {
+      const bonus = row.workerBonusBreakdown[workerId] ?? 0;
+      const label = row.workerNames[workerId] ?? "이름 없음";
+      return { key: workerId, label, baseUsed: round2(used - bonus), bonus: round2(bonus), used: round2(used) };
     })
     .sort((a, b) => b.used - a.used || a.label.localeCompare(b.label, "ko"));
 }

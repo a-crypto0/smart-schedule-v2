@@ -208,7 +208,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
         onMobileOpenChange={setMobileFilterOpen}
         clientSelectAllIds={selectAllClientIds}
         clientSelectAllLabel={isStaffSelectAll ? "담당 대상자 전체 선택" : "전체 대상자 선택"}
-        isWorkerOnly={isWorkerOnly}
+        {...permissions.filterBarAccess}
         canFilterWorkers={permissions.canFilterWorkers}
         onOpenWorkerSchedule={permissions.canOpenWorkerSchedule ? () => panels.setShowWorkerSchedule(true) : undefined}
         onSearchClients={data.searchClients}

@@ -59,3 +59,9 @@ export async function resetAccountPassword(uid: string): Promise<string> {
 export async function resetApplicationData(confirmText: string): Promise<void> {
   await apiSend("/api/admin/data-reset", { method: "POST", json: { confirmText }, fallback: "data-reset-failed" });
 }
+
+/** 초기화 작업 상태 — `systemOperations/data-reset` 문서 그대로(없으면 null). 데이터 관리 화면을 열 때 1읽기(설계 E19). */
+export async function fetchDataResetState(): Promise<unknown> {
+  const data = await apiJson<{ state?: unknown }>("/api/admin/data-reset", { fallback: "data-reset-state-failed" });
+  return data.state ?? null;
+}

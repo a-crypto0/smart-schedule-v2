@@ -4,7 +4,7 @@
 //   활동지원   : 시간. 월 한도 + 복지부 이월 + 서울시 명절 추가
 //                (주간활동 확장형은 그 해의 차감 시간을 복지부에서 뺀다 — 한도와 이월 모두, A2-002)
 //   장기요양   : 금액(원). 단가표 × 방문요양 가산 배수
-//   돌봄코치   : 시간. 연간 한도와 월 상한(60h 미만) 중 **더 작은 쪽**이 유효 잔여
+//   돌봄코치   : 시간. 월 상한(60h 미만)과 연간 잔여 중 **더 작은 쪽**이 이번 달 배정
 //
 // 제안 로직(voucherAutoFill)에서 분리했다 — "현재 상태"와 "무엇을 제안할까"는 축이 다르고,
 // 상태 쪽은 현황 패널 같은 다른 소비처에서도 읽을 수 있는 값이다.
@@ -142,11 +142,12 @@ export function computeVouchers(
     const { remainingAnnual } = calcCareCoachAnnualStats(
       client.id, client.돌봄코치AnnualLimit, historySchedules, monthStart, year,
     );
-    // 월 60시간 미만 + 연간 잔여 둘 다 만족해야 함 → 더 작은 쪽이 유효 잔여
-    const remaining = Math.min(CARE_COACH_MONTHLY_CAP_HOURS - monthUsed, remainingAnnual);
+    // 이번 달 배정 = 월 상한(59h)과 이번 달 쓰기 전 연간 잔여 중 작은 쪽, 잔여 = 배정 − 사용(E39 ①).
+    // 연간을 넘으면 잔여가 음수(초과)지만 이번 달 사용분까지만이다 — 지난달까지 넘친 몫은 이번 달 근무로 되돌릴 수 없다.
+    const limit = Math.max(0, Math.min(CARE_COACH_MONTHLY_CAP_HOURS, remainingAnnual + monthUsed));
     vouchers.push({
       kind: "careCoach", label: VOUCHER_LABEL.careCoach, unit: "hours",
-      limit: CARE_COACH_MONTHLY_CAP_HOURS, used: round2(monthUsed), remaining: round2(remaining),
+      limit: round2(limit), used: round2(monthUsed), remaining: round2(limit - monthUsed),
     });
   }
 

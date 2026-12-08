@@ -147,7 +147,7 @@ export const MANUAL_LESSONS: ManualLesson[] = [
     safety: "둘러보기만 해요. 이 화면들은 저장하면 실제 자료가 바뀌니 연습 중에는 ‘저장’을 누르지 마세요.",
     steps: [
       { text: "‘대상자’ 화면을 열어요. 대상자 목록과 각자의 바우처 시간·담당 지원인력을 볼 수 있어요.", href: settingsHref("clients"), hrefLabel: "대상자 열기" },
-      { text: "‘근무 불가’ 화면을 열어요. 지원인력이 못 나오는 날을 여기에 적어 두면 ‘이달 채우기 → 자동 생성’이 그날을 피해서 근무를 짜요.", href: settingsHref("availability"), hrefLabel: "근무 불가 열기" },
+      { text: "‘근무 불가’ 화면을 열어요. ‘이달 한눈에’에서 누가 언제 못 나오는지 보고, 칸을 누르면 사유가 보여요. 적고 고치는 것은 ‘한 사람씩’에서 해요. 여기 적어 둔 날은 ‘이달 채우기 → 자동 생성’이 피해서 근무를 짜요.", href: settingsHref("availability"), hrefLabel: "근무 불가 열기" },
       { text: "‘반복 패턴’ 화면을 열어요. 매주 같은 근무를 패턴으로 저장해 두면 ‘이달 채우기’로 한 달을 한 번에 채워요.", href: settingsHref("patterns"), hrefLabel: "반복 패턴 열기" },
     ],
   },

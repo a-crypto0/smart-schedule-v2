@@ -23,7 +23,7 @@ import { hasRole } from "@/domain/access/roles";
 import type { Client, Holiday, Pattern, Schedule, Worker, WorkerAxisShift } from "@/types";
 import { AiRosterRequestBox } from "./AiRosterRequestBox";
 import { useAutoRosterScenario } from "./useAutoRosterScenario";
-import { round1 } from "@/domain/shared/rounding";
+import { fmt } from "@/features/calendar/components/summary/summaryShared";
 
 interface Props {
   year: number;
@@ -57,8 +57,7 @@ const SKIP_TEXT: Record<SkipReason, string> = {
 
 function fmtAmount(value: number, unit: "hours" | "won"): string {
   if (unit === "won") return `${Math.round(value).toLocaleString()}원`;
-  const rounded = round1(value);
-  return `${rounded % 1 === 0 ? rounded : rounded.toFixed(1)}h`;
+  return `${fmt(value)}h`;
 }
 
 /** 못 만든 이유를 종류별로 묶는다 — 200줄짜리 날짜 목록은 아무도 읽지 않는다. */
