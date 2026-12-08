@@ -6,6 +6,7 @@ import { timingSafeEqual } from "node:crypto";
 import { getAdminAuth, getAdminDb } from "@/server/firebase/admin";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { validateSignupInput } from "@/domain/access/signup";
+import type { BootstrapState } from "@/types";
 
 const BOOTSTRAP_LOCK_TTL_MS = 10 * 60 * 1000;
 
@@ -60,7 +61,7 @@ export async function POST(request: NextRequest) {
       await adminDb.runTransaction(async (transaction) => {
         const bootstrap = await transaction.get(bootstrapRef);
         if (bootstrap.exists) {
-          const state = bootstrap.data();
+          const state = bootstrap.data() as Partial<BootstrapState> | undefined;
           const createdAt = typeof state?.createdAt === "string" ? Date.parse(state.createdAt) : NaN;
           const isStaleCreating =
             state?.status === "creating" &&
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
         transaction.set(bootstrapRef, {
           status: "creating",
           createdAt: new Date().toISOString(),
-        });
+        } satisfies BootstrapState);
       });
     } catch (error) {
       if (error instanceof Error && (error.message === "setup-completed" || error.message === "setup-in-progress")) {
@@ -109,7 +110,7 @@ export async function POST(request: NextRequest) {
         timestamp: now,
       }));
       await batch.commit();
-      await bootstrapRef.set({ status: "completed", adminUid: credential.uid }, { merge: true });
+      await bootstrapRef.set({ status: "completed", adminUid: credential.uid } satisfies Partial<BootstrapState>, { merge: true });
     } catch (error) {
       if (createdUid) {
         await Promise.allSettled([

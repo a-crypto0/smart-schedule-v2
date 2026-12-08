@@ -2,12 +2,37 @@
 import { COLLECTIONS } from "@/constants";
 import { HOLIDAY_INDEX_COLLECTION } from "@/domain/shared/holidayIndex";
 import { DIRECTORIES_COLLECTION } from "@/domain/access/workerDirectory";
+import type { ISOTimestamp } from "@/types";
 
 /** 초기화 실행 전 사용자가 정확히 입력해야 하는 확인 문구. 서버도 동일 값을 검증한다. */
 export const DATA_RESET_CONFIRM_TEXT = "초기화";
 export const DATA_RESET_OPERATION_COLLECTION = "systemOperations";
 export const DATA_RESET_OPERATION_ID = "data-reset";
 export const DATA_RESET_STALE_AFTER_MS = 10 * 60 * 1000;
+
+/**
+ * `systemOperations/data-reset` 문서 — 쓰는 쪽은 `src/server/routes/admin/data-reset.ts`. 시작(이어서 포함)할 때 통째로 쓰고,
+ * 지우는 동안 진행 위치·`updatedAt`을, 끝나면 `completed`, 실패하면 `failed`를 merge한다.
+ */
+export interface DataResetOperation {
+  operationId: string;
+  /** `running`이고 `updatedAt`이 `DATA_RESET_STALE_AFTER_MS` 안이면 점검 중(인증 API 503 — `isDataResetLockActive`). */
+  status: "running" | "completed" | "failed";
+  ownerUid: string;
+  /** 다음에 지울 컬렉션의 `RESET_COLLECTIONS` 순번 — 이어서 지울 시작점. */
+  currentCollectionIndex: number;
+  /** 지우던 컬렉션. 끝나면 지우고, 실패 기록은 모르면 null을 쓴다. */
+  currentCollection?: string | null;
+  /** 컬렉션 → 지운 문서 수(이어서 한 몫 포함). */
+  deletedCounts: Record<string, number>;
+  startedAt: ISOTimestamp;
+  resumedAt?: ISOTimestamp;
+  updatedAt: ISOTimestamp;
+  completedAt?: ISOTimestamp;
+  failedAt?: ISOTimestamp;
+  /** 오류 코드만(`data-reset-failed`) — 상세는 서버 로그. 끝나면 지운다. */
+  lastError?: string;
+}
 
 export function isDataResetLockActive(
   state: { status?: unknown; updatedAt?: unknown } | undefined,

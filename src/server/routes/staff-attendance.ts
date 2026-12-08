@@ -8,7 +8,7 @@ import { buildStaffAttendanceAuditLog, buildStaffLeaveEntitlementAuditLog } from
 import { hasAnyRole } from "@/domain/access/roles";
 import { isValidDateString } from "@/domain/schedule/scheduleMutation";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
-import type { StaffAttendance, StaffAttendanceType } from "@/types";
+import type { StaffAttendance, StaffAttendanceType, StaffLeaveEntitlements } from "@/types";
 import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
@@ -145,7 +145,7 @@ export async function PUT(request: NextRequest) {
       assertStaffUser(staffSnap.data());
       transaction.set(
         db.collection("settings").doc("staffLeaveEntitlements"),
-        { entitlements: { [staffId]: days } },
+        { entitlements: { [staffId]: days } } satisfies StaffLeaveEntitlements,
         { merge: true },
       );
       transaction.set(db.collection("auditLogs").doc(), buildStaffLeaveEntitlementAuditLog({

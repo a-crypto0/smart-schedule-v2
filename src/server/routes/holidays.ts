@@ -7,7 +7,7 @@ import { queueReportSourceBumps, yearKeysFromDates } from "@/server/cache/report
 import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 import { HOLIDAY_INDEX_COLLECTION, holidayIndexYearIdOfDate } from "@/domain/shared/holidayIndex";
 import { isValidDateString } from "@/domain/schedule/scheduleMutation";
-import type { Holiday } from "@/types";
+import type { Holiday, HolidayApiConfig } from "@/types";
 import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { parseIdBatch } from "@/server/http/requestParams";
@@ -105,7 +105,7 @@ export async function PUT(request: NextRequest) {
     const db = getAdminDb();
     const now = new Date().toISOString();
     const batch = db.batch();
-    batch.set(db.collection("settings").doc("apiConfig"), { holidayApiKey: holidayApiKey.trim() });
+    batch.set(db.collection("settings").doc("apiConfig"), { holidayApiKey: holidayApiKey.trim() } satisfies HolidayApiConfig);
     batch.set(db.collection("auditLogs").doc(), buildHolidayApiKeyAuditLog({
       actor: { ...actor, role: "admin" },
       timestamp: now,

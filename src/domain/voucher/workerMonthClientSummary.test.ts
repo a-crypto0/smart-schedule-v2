@@ -15,7 +15,7 @@ function schedule(over: Partial<Schedule> = {}): Schedule {
 }
 
 const price: UnitPrice = {
-  id: "p1", year: 2026, service: "방문요양", grade: "3등급", minMinutes: 120, maxMinutes: 150, basePrice: 40000, createdAt: "",
+  id: "p1", year: 2026, service: "방문요양", grade: "3등급", minMinutes: 120, maxMinutes: 150, basePrice: 40000, createdAt: "", updatedAt: "",
 };
 
 const clients = new Map<string, SummaryClientInfo>([

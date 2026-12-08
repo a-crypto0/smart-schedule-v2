@@ -85,6 +85,8 @@ interface AuditLogBase {
   resourceId: string;
   timestamp: string;
   expireAt?: Date;
+  /** 액션별 요약 — 하위 타입마다 모양이 다르다. 메모·비밀번호·사유·API 키는 넣지 않는다(할 일은 내용 원문). */
+  summary: Record<string, unknown>;
 }
 
 export interface ScheduleAuditLog extends AuditLogBase {

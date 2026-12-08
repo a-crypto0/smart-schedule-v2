@@ -31,7 +31,7 @@ function formFromState(state: ScheduleModalState): ScheduleFormState {
       endTime: state.data.endTime,
       isOvernightEnd: state.data.isOvernightEnd ?? false,
       pairSupport: state.data.pairSupport ?? false,
-      note: state.data.note,
+      note: state.data.note ?? "",
     };
   }
   // 달력에서 대상자 1명을 선택한 상태로 추가하면 그 대상자를 미리 채운다.

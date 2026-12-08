@@ -7,6 +7,16 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 3 — U9 타입을 저장 모양에 (E1 — D1-02 · E6 — D2-01)
+
+사전 필드 표와 타입의 차이가 래칫(`KNOWN_FIELD_GAPS`)에 20건 있었다 — 저장되는데 타입이 없는 문서·필드. 이제 0이다.
+- 원본(E1) — `Client.updatedAt`, 설정 3문서 `src/types/settings.ts`(`StaffLeaveEntitlements`·`HolidayApiConfig`·`BootstrapState` — 쓰는 곳은 `satisfies`), 감사 로그 봉투의 `summary`.
+  필수·선택을 실제대로 — `Schedule.note`는 선택(옛 문서·주거코치 응답에 없다), `Pattern.updatedAt`·`UnitPrice.updatedAt`은 필수(서버가 늘 쓴다 — 패턴 저장 입력 타입에서 뺐다).
+- 파생(E6) — 디렉터리·공휴일 색인·신호·데이터 초기화 문서 타입은 각 도메인 파일, 게이트·캐시는 `src/server/cache/reportCacheDocs.ts`(`writeCache`가 `ReportCacheDoc`만 받는다), 레이트리밋 버킷은
+  `src/server/security/rateLimit.ts`. 재생성·초기화 시작·버킷 쓰기는 `satisfies`로 묶었다.
+- 사전 — 타입에 있는데 사전에 없던 저장 필드(캐시의 `scope`·`year`·`month`·`computedAt`·`recompute`, 게이트·신호·색인의 `updatedAt`, 초기화의 `ownerUid`·시각·`lastError` 등)를 더했다.
+  대조 테스트 ④는 특정 꼴 문서(`reportCaches/payroll-{YYYY-MM}`)가 같은 컬렉션의 일반 꼴(`{id}`) 필드를 물려받게 했다.
+
 ## 2026-12-08 설계 실행 묶음 2 — U8 테스트 파일 1행 경로 주석 (E56 — D8-03)
 
 규칙이 테스트 파일을 면제하고 `tests/`는 보지도 않아 테스트 파일 100여 개에 경로 주석이 없었다(설계 8단계 부족한 점 9).

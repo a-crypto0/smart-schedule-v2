@@ -48,8 +48,8 @@ describe("ltcVisitSurchargeFactor", () => {
 
 describe("ltcAmountOf", () => {
   const prices: UnitPrice[] = [
-    { id: "a", year: 2026, service: "방문요양", grade: "3등급", minMinutes: 60, maxMinutes: 90, basePrice: 25_590, createdAt: "" },
-    { id: "b", year: 2026, service: "방문요양", grade: "공통", minMinutes: 90, maxMinutes: 120, basePrice: 37_880, createdAt: "" },
+    { id: "a", year: 2026, service: "방문요양", grade: "3등급", minMinutes: 60, maxMinutes: 90, basePrice: 25_590, createdAt: "", updatedAt: "" },
+    { id: "b", year: 2026, service: "방문요양", grade: "공통", minMinutes: 90, maxMinutes: 120, basePrice: 37_880, createdAt: "", updatedAt: "" },
   ];
 
   it("실근무를 분으로 반올림해 단가 구간을 찾고 금액 가산 배수를 곱해 원 단위로 반올림한다", () => {

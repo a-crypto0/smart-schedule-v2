@@ -102,7 +102,6 @@ export function PatternList() {
           isOvernightEnd: p.isOvernightEnd,
           note: p.note,
           isActive: true,
-          updatedAt: new Date().toISOString(),
         });
         successCount++;
       } catch {

@@ -2,6 +2,20 @@
 // 사용자·스코프별 레이트리밋 — 고정 창(window) 카운터를 `scheduleMutationRateLimits` 문서에 둔다.
 import type { Firestore } from "@/server/firebase/firestore";
 
+/** `scheduleMutationRateLimits/{bucketId}` — 고정 창 카운터 1개. 거부는 세지 않는다. */
+export interface RateLimitBucket {
+  windowStartAt: string;
+  attempts: number;
+  updatedAt: string;
+  /** 사용자 uid, 가입 버킷이면 IP 키. */
+  updatedBy: string;
+}
+
+/** `scheduleMutationRateLimits/signup-ip-{ipKey}` 같은 무인증 버킷 — TTL 정책 필드를 함께 쓴다(운영자가 켜야 지워진다). */
+export interface ExpiringRateLimitBucket extends RateLimitBucket {
+  expireAt: Date;
+}
+
 const SCHEDULE_MUTATION_RATE_LIMIT_WINDOW_MS = 60_000;
 const SCHEDULE_MUTATION_RATE_LIMIT_MAX_ATTEMPTS = 30;
 
@@ -57,7 +71,7 @@ export async function consumeMutationRateLimit(db: Firestore, uid: string, now: 
       ...nextState,
       updatedAt: now,
       updatedBy: uid,
-    }, { merge: true });
+    } satisfies RateLimitBucket, { merge: true });
   });
 }
 
@@ -87,13 +101,10 @@ export async function consumeScopedRateLimit(
       }
       throw error;
     }
-    transaction.set(ref, {
-      ...nextState,
-      updatedAt: now,
-      updatedBy: uid,
-      ...(options.expireAfterMs !== undefined && {
-        expireAt: new Date(Date.parse(now) + options.expireAfterMs),
-      }),
-    }, { merge: true });
+    const bucket: RateLimitBucket = { ...nextState, updatedAt: now, updatedBy: uid };
+    transaction.set(ref, options.expireAfterMs === undefined
+      ? bucket
+      : { ...bucket, expireAt: new Date(Date.parse(now) + options.expireAfterMs) } satisfies ExpiringRateLimitBucket,
+    { merge: true });
   });
 }

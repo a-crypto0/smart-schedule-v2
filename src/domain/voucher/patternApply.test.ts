@@ -18,7 +18,7 @@ function pattern(partial: Partial<Pattern>): Pattern {
     holidayPolicy: partial.holidayPolicy,
     note: partial.note ?? "",
     isActive: partial.isActive ?? true,
-    createdAt: partial.createdAt ?? "2026-01-01T00:00:00.000Z",
+    createdAt: partial.createdAt ?? "2026-01-01T00:00:00.000Z", updatedAt: partial.updatedAt ?? "2026-01-01T00:00:00.000Z",
   };
 }
 

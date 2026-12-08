@@ -29,6 +29,7 @@ import {
   type ReportSourceKind,
 } from "@/server/cache/reportCacheStore";
 import { singleFlight } from "@/server/cache/singleFlight";
+import type { ClientMonthCacheDoc } from "@/server/cache/reportCacheDocs";
 import type { HouseCoachShift, Schedule } from "@/types";
 
 export type { ReportSourceKind } from "@/server/cache/reportCacheStore";
@@ -286,7 +287,7 @@ export function clientMonthCachePayload(
   schedules: Schedule[],
   sourceVersions: Record<string, number>,
   computedAt: string,
-): Record<string, unknown> {
+): ClientMonthCacheDoc {
   return {
     scope: "clientMonth",
     clientId,

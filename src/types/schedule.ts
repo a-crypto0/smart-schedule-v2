@@ -20,7 +20,7 @@ export interface Schedule {
   hasWarning?: boolean;    // 일일 한도 초과 경고 (소프트 리밋)
   isPublicHolidaySession?: boolean; // true = 공휴일 자동 카운트 (시니어 전용, 근무 기록 없음)
   pairSupport?: boolean;   // 2인 동시 지원(예외) — 같은 대상자·같은 시간에 표시된 근무와 겹쳐도 된다(domain/schedule/pairSupport)
-  note: string;
+  note?: string;           // 서버는 늘 쓴다(빈 값 ""). 옛 문서와 주거코치 응답(`toCoachViewSchedule`)에는 없다
   createdBy: string;
   updatedBy: string;
   createdAt: ISOTimestamp;
@@ -152,5 +152,5 @@ export interface Pattern {
   note: string;
   isActive: boolean;
   createdAt: ISOTimestamp;
-  updatedAt?: ISOTimestamp;
+  updatedAt: ISOTimestamp;
 }

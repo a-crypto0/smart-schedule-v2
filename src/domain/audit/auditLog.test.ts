@@ -325,7 +325,7 @@ describe("audit log builders", () => {
         holidayPolicy: "only",
         note: "private note",
         isActive: true,
-        createdAt: "2026-06-05T03:40:00.000Z",
+        createdAt: "2026-06-05T03:40:00.000Z", updatedAt: "2026-06-05T03:40:00.000Z",
       },
       timestamp: "2026-06-05T03:40:00.000Z",
     });

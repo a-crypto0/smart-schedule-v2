@@ -3,7 +3,7 @@
 // 사전은 사람이 읽는 표지만, 아래 셋은 테스트가 막는다 — 표가 코드와 따로 늙지 않게.
 //   ① 전체 컬렉션 표 = firestore.rules의 컬렉션(rules '있음' 행), 그리고 코드가 이름으로 부르는 컬렉션을 모두 싣는다
 //   ② 새 ID(`rel:`·`state:`·`event:`·`metric:`·`rule:`)의 형식과, 표 첫 칸 정의의 중복 없음
-//   ④ 필드 표의 필드 = '타입 대응' 표가 가리키는 타입의 속성 — 원본·파생 두 사전, 차이는 KNOWN_FIELD_GAPS에 이유와 함께(결정 D1-02·D2-01, 실행 단계에서 0으로)
+//   ④ 필드 표의 필드 = '타입 대응' 표가 가리키는 타입의 속성 — 원본·파생 두 사전(결정 D1-02·D2-01). 차이가 생기면 KNOWN_FIELD_GAPS에 이유와 함께(지금 0 — U9)
 //   ⑤ '화면 용어' 칸의 값 = 화면 용어 사전(`src/constants/glossary.ts`)의 키
 //   ⑥ 권한표의 행 — '브라우저 직접 읽기' 표 = 전체 컬렉션(rules의 문서 단위 match 포함), '서버 API' 표의 경로 = `src/app/api`의 라우트(결정 D3-01).
 //      칸의 값(누가 되나)은 표의 '테스트' 칸이 가리키는 rules·역할 행렬 테스트가 지킨다.
@@ -42,29 +42,7 @@ const SOURCE_FILE = /\.(ts|tsx|js)$/;
  * `문서.필드: 타입에 없음`은 저장되는데 타입에 없는 필드, `문서.필드: 사전에 없음`은 타입에만 있는 필드, `문서: 타입 없음`은 타입이 없는 문서.
  * 고치면 여기서도 지운다 — 목록과 실제가 정확히 같아야 통과한다.
  */
-const KNOWN_FIELD_GAPS: readonly string[] = [
-  "auditLogs.summary: 타입에 없음", // 봉투 AuditLogBase에는 없고 액션별 하위 타입마다 다른 summary가 있다
-  "clients.updatedAt: 타입에 없음", // `/api/clients`가 수정 때 쓴다
-  "settings/apiConfig: 타입 없음", // 서버만 읽는 공휴일 API 키
-  "settings/bootstrap: 타입 없음", // 최초 관리자 생성 잠금
-  "settings/staffLeaveEntitlements: 타입 없음", // 직원별 연차 부여일수
-  // 파생·운영 문서(2단계 사전) — 읽는 쪽의 부분 타입만 있고 문서 단위 타입이 없다(D2-01, 실행 목록 E6)
-  "directories/clients: 타입 없음",
-  "directories/workers: 타입 없음",
-  "holidayIndex/{YYYY}: 타입 없음",
-  "reportCaches/clientMonth-{clientId}-{YYYY-MM}: 타입 없음",
-  "reportCaches/monthlyUsage-{YYYY-MM}: 타입 없음",
-  "reportCaches/payroll-{YYYY-MM}: 타입 없음",
-  "reportCaches/selfPay-{YYYY-MM}: 타입 없음",
-  "reportCaches/workerMonth-{uid}-{YYYY-MM}: 타입 없음",
-  "reportCaches/{id}: 타입 없음",
-  "reportSources/schedules-{YYYY-MM}: 타입 없음",
-  "reportSources/{kind}-{key}: 타입 없음",
-  "scheduleMutationRateLimits/signup-ip-{ipKey}: 타입 없음",
-  "scheduleMutationRateLimits/{bucketId}: 타입 없음",
-  "scheduleVersions/{clientId}: 타입 없음",
-  "systemOperations/data-reset: 타입 없음",
-];
+const KNOWN_FIELD_GAPS: readonly string[] = [];
 
 const ID_KINDS = ["rel", "state", "event", "metric", "rule"] as const;
 const ID_TOKEN = new RegExp(`^(${ID_KINDS.join("|")}):`);
@@ -220,6 +198,16 @@ function interfaceProperties(file: string, name: string): Set<string> {
   return names;
 }
 
+/**
+ * 특정 꼴 문서(`reportCaches/payroll-{YYYY-MM}`)가 필드를 함께 갖는 같은 컬렉션의 일반 꼴(`reportCaches/{id}`).
+ * 일반 꼴 자신(`{kind}-{key}`)과 고정 id 문서(`workerAvailability/weekly`)는 물려받지 않는다.
+ */
+function genericSibling(key: string, keys: readonly string[]): string | undefined {
+  const [collection, id] = key.split("/");
+  if (!id || id.startsWith("{") || !id.includes("{")) return undefined;
+  return keys.find((other) => other !== key && other.startsWith(`${collection}/{`));
+}
+
 /** '타입 대응' 표 — 문서 키(`users`·`settings/teamConfig`·`workerAvailability/weekly`) → 타입 이름·파일(없으면 null). */
 function typeTable(text: string): Map<string, { type: string; file: string } | null> {
   const [, ...rows] = tableRows(sectionLines(text, TYPE_SECTION));
@@ -308,7 +296,8 @@ describe("design dictionary", () => {
       const fields = dictionaryFields(dictionary!.text, [...types.keys()]);
       for (const [key, target] of types) {
         if (!target) { gaps.push(`${key}: 타입 없음`); continue; }
-        const listed = fields.get(key) ?? new Set<string>();
+        const generic = genericSibling(key, [...types.keys()]);
+        const listed = new Set([...(fields.get(key) ?? []), ...(generic ? fields.get(generic) ?? [] : [])]);
         const declared = interfaceProperties(target.file, target.type);
         // 타입의 `id`는 문서 id다(저장 필드가 아니다) — 사전에 필드로 적었을 때만 대조한다.
         if (!listed.has("id")) declared.delete("id");

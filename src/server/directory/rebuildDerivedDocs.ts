@@ -17,17 +17,20 @@ import {
   HOLIDAY_INDEX_COLLECTION,
   holidayIndexYearId,
   isCompleteHolidayIndex,
+  type HolidayIndexDoc,
 } from "@/domain/shared/holidayIndex";
 import {
   DIRECTORIES_COLLECTION,
   WORKER_DIRECTORY_DOC_ID,
   buildWorkerDirectoryEntries,
   isCompleteWorkerDirectory,
+  type WorkerDirectoryDoc,
 } from "@/domain/access/workerDirectory";
 import {
   CLIENT_DIRECTORY_DOC_ID,
   buildClientDirectoryEntries,
   isCompleteClientDirectory,
+  type ClientDirectoryDoc,
 } from "@/domain/access/clientDirectory";
 
 interface RebuildResult {
@@ -67,7 +70,7 @@ async function rebuildWorkerDirectory(db: Firestore, now: string): Promise<void>
     entries,
     [DERIVED_DOC_COMPLETE_FIELD]: true,
     updatedAt: now,
-  });
+  } satisfies WorkerDirectoryDoc);
 }
 
 async function rebuildClientDirectory(db: Firestore, now: string): Promise<void> {
@@ -80,7 +83,7 @@ async function rebuildClientDirectory(db: Firestore, now: string): Promise<void>
     entries,
     [DERIVED_DOC_COMPLETE_FIELD]: true,
     updatedAt: now,
-  });
+  } satisfies ClientDirectoryDoc);
 }
 
 async function rebuildHolidayIndex(
@@ -108,7 +111,7 @@ async function rebuildHolidayIndex(
       dates: buildHolidayIndexDates(byYear.get(year) ?? []),
       [DERIVED_DOC_COMPLETE_FIELD]: true,
       updatedAt: now,
-    });
+    } satisfies HolidayIndexDoc);
   }
   await batch.commit();
 }

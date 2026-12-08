@@ -19,11 +19,8 @@ import {
   versionsMatch,
   writeCache,
 } from "@/server/cache/reportCacheStore";
-import {
-  changedClientsSince,
-  scheduleMonthGateOf,
-  type ScheduleMonthGateSnapshot,
-} from "@/server/cache/scheduleMonthGate";
+import { changedClientsSince, scheduleMonthGateOf } from "@/server/cache/scheduleMonthGate";
+import type { ScheduleMonthGateSnapshot } from "@/server/cache/reportCacheDocs";
 import { singleFlight } from "@/server/cache/singleFlight";
 
 // v2: 연 단위 캐시 1건 → 월 단위 캐시 13건으로 분할(무효화 입도를 월로 낮춤).

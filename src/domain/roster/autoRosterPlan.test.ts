@@ -34,7 +34,7 @@ function pattern(over: Partial<Pattern> = {}): Pattern {
   return {
     id: "p1", clientId: "c1", clientName: "가나다", dayOfWeek: [1], service: "활동지원",
     workerId: "w1", workerName: "일번", startTime: "09:00", endTime: "12:00",
-    skipHolidays: false, note: "", isActive: true, createdAt: "",
+    skipHolidays: false, note: "", isActive: true, createdAt: "", updatedAt: "",
     ...over,
   };
 }

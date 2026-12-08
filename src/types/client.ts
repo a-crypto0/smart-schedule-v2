@@ -10,6 +10,7 @@ export interface Client {
   assignedStaffIds: string[];  // 담당 인력 uid 목록 (사회복지사 staff + 지원인력 worker 모두 포함)
   isActive: boolean;
   createdAt: ISOTimestamp;
+  updatedAt?: ISOTimestamp;       // `/api/clients`가 수정·비활성 때 쓴다(만들 때는 없다)
   serviceLimits?: Record<string, number>;  // { "활동지원": 40, "방문요양": 20 }
   활동지원Voucher?: { 복지부?: number; 서울시?: number; 지역구?: number }; // 복지부만 이월, 합계 = serviceLimits["활동지원"]
   // 주간활동 확장형 이용 시간(표시용). 키가 있으면 확장형 체크(미설정 = 확장형 미사용).

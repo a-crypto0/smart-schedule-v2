@@ -10,7 +10,7 @@ import {
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
-import type { StaffAttendance } from "@/types";
+import type { StaffAttendance, StaffLeaveEntitlements } from "@/types";
 import { apiSend, sendBatched } from "./api-client";
 
 type StaffAttendanceInput = Pick<
@@ -69,8 +69,8 @@ export function subscribeStaffLeaveEntitlements(
   const ref = doc(db, COLLECTIONS.SETTINGS, "staffLeaveEntitlements");
   return onSnapshot(ref,
     (snap) => {
-      const data = snap.data();
-      cb((data?.entitlements as Record<string, number> | undefined) ?? {});
+      const data = snap.data() as Partial<StaffLeaveEntitlements> | undefined;
+      cb(data?.entitlements ?? {});
     },
     (err) => console.error("subscribeStaffLeaveEntitlements:", err),
   );

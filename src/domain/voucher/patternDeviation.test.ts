@@ -20,7 +20,7 @@ const pattern = (over: Partial<Pattern>): Pattern => ({
   skipHolidays: false,
   note: "",
   isActive: true,
-  createdAt: "",
+  createdAt: "", updatedAt: "",
   ...over,
 });
 
