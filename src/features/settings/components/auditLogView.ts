@@ -46,6 +46,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "admin.signup.reject": "가입 거절",
   "admin.data.reset": "데이터 초기화",
   "admin.data.reset.failed": "데이터 초기화 실패",
+  "admin.schedule.recalc": "근무 다시 계산",
   "system.migration.run": "운영 스크립트 일괄 수정",
   "scenario.create": "시나리오 생성",
   "scenario.update": "시나리오 수정",
@@ -146,6 +147,11 @@ export function formatAuditSummary(log: AuditLog): string {
     if (log.action === "system.migration.run") {
       const s = log.summary;
       return `문서 ${s.changedCount}건 (${s.fields.join("·")})${s.changeLogFile ? ` / 변경 전 값: ${s.changeLogFile}` : ""}`;
+    }
+    if (log.action === "admin.schedule.recalc") {
+      const s = log.summary;
+      const skipped = s.skippedCount > 0 ? ` · 그 사이 바뀌어 건너뜀 ${s.skippedCount}건` : "";
+      return `${s.from} ~ ${s.to} ${s.services.join("·")} / 근무 ${s.changedCount}건${skipped}${s.incomplete ? " · 도중에 멈춤" : ""}`;
     }
     if (log.action === "admin.data.reset.failed") {
       return `${log.summary.currentCollection ?? "시작 단계"} / 재개 필요 (${log.summary.operationId})`;

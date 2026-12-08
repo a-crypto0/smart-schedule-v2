@@ -49,6 +49,23 @@ describe("audit log view helpers", () => {
     })).toBe("총 15건 삭제");
   });
 
+  it("근무 다시 계산은 범위·서비스·고친 건수와 건너뛴·멈춘 표시를 보인다", () => {
+    expect(formatAuditAction("admin.schedule.recalc")).toBe("근무 다시 계산");
+    const log = {
+      action: "admin.schedule.recalc" as const,
+      actorUid: "admin-1",
+      actorName: "관리자",
+      actorRole: "admin",
+      resource: "system" as const,
+      resourceId: "schedule-recalc" as const,
+      timestamp: "2026-12-08T07:08:09.000Z",
+      summary: { from: "2026-12-01", to: "2026-12-31", services: ["돌봄코치", "일용근로"], changedCount: 12, skippedCount: 0 },
+    };
+    expect(formatAuditSummary(log)).toBe("2026-12-01 ~ 2026-12-31 돌봄코치·일용근로 / 근무 12건");
+    expect(formatAuditSummary({ ...log, summary: { ...log.summary, skippedCount: 3, incomplete: true } }))
+      .toBe("2026-12-01 ~ 2026-12-31 돌봄코치·일용근로 / 근무 12건 · 그 사이 바뀌어 건너뜀 3건 · 도중에 멈춤");
+  });
+
   it("운영 스크립트 일괄 수정은 고친 문서 수·필드·변경 전 값 파일 이름을 보인다", () => {
     expect(formatAuditAction("system.migration.run")).toBe("운영 스크립트 일괄 수정");
     expect(formatAuditSummary({

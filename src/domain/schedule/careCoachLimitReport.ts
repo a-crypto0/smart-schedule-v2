@@ -1,10 +1,11 @@
-// scripts/lib/careCoachLimitReport.ts
+// src/domain/schedule/careCoachLimitReport.ts
 // 실근무를 다시 계산한 뒤 **알리기만** 하는 돌봄코치 한도 넘침(설계 E41 — 고치지 않는다). 휴게 새 규칙(D6-12)은 정확히 4시간 근무의
-// 실근무를 3.5h → 4h로 늘려, 저장 때 통과한 근무가 지금 값으로는 한도를 넘을 수 있다. Firestore 없는 순수 함수 — 읽기는 스크립트가 한다.
+// 실근무를 3.5h → 4h로 늘려, 저장 때 통과한 근무가 지금 값으로는 한도를 넘을 수 있다. Firestore 없는 순수 함수 — 읽기는 관리 화면의
+// '근무 다시 계산'(`src/server/routes/admin/schedule-recalc.ts`)과 재계산 스크립트가 한다.
 import { calcCareCoachUsedHoursForYear } from "@/domain/schedule/careCoachLimit";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
-import type { RecalcRange, RecalcUpdate } from "./scheduleRecalcPlan";
+import type { RecalcRange, RecalcUpdate } from "@/domain/schedule/scheduleRecalcPlan";
 
 /**
  * 인력 1명의 그 달 돌봄코치 실근무 상한 — 60시간 **미만**만 허용한다(설계 결정 D6-08, 59.5h까지). 서버 가드(설계 E36)가 생기면

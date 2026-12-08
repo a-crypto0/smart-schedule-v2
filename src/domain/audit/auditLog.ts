@@ -11,6 +11,7 @@ import type {
   DataResetAuditLog,
   DataResetFailureAuditLog,
   MigrationAuditLog,
+  ScheduleRecalcAuditLog,
   HolidayAuditAction,
   HolidayAuditLog,
   HouseCoachShiftAuditAction,
@@ -545,6 +546,19 @@ export function buildDataResetFailureAuditLog({
       ...(currentCollection && { currentCollection }),
       error,
     },
+  };
+}
+
+/** '근무 다시 계산' 실행 요약 — 커밋한 근무가 있을 때만 남긴다(`src/server/routes/admin/schedule-recalc.ts`). */
+export function buildScheduleRecalcAuditLog(
+  actor: AuditActor,
+  { incomplete, ...summary }: Omit<ScheduleRecalcAuditLog["summary"], "incomplete"> & { incomplete: boolean },
+  timestamp: string,
+): ScheduleRecalcAuditLog {
+  return {
+    ...auditEnvelope("admin.schedule.recalc", actor, "schedule-recalc", timestamp),
+    resource: "system",
+    summary: { ...summary, services: [...summary.services], ...(incomplete && { incomplete: true as const }) },
   };
 }
 

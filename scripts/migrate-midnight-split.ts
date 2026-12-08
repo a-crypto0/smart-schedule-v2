@@ -6,7 +6,7 @@
  * 그 설정이 바뀐 만큼 가산 일 4h 캡을 다시 배분해 `bonusHours`를 맞춘다. 대상자 설정을 바꿔도 서버(`src/server/routes/clients.ts`)는
  * 근무를 고치지 않으므로 이 스크립트를 돌린다.
  *
- * 계획은 `scripts/lib/scheduleRecalcPlan.ts`(재계산 스크립트와 같은 함수 — 분할 여부는 **대상자**에서 읽는다)다.
+ * 계획은 `src/domain/schedule/scheduleRecalcPlan.ts`(재계산 스크립트와 같은 함수 — 분할 여부는 **대상자**에서 읽는다)다.
  * ⚠️ 분할 대상자가 0명이어도 끝까지 돈다 — 설정을 모두 끈 뒤 근무에 남은 `true` 사본과 그 가산을 되돌려야 한다.
  * ⚠️ 배분은 **전체 활동지원·자부담 근무**로 한다 — 캡이 같은 근무자의 형제 근무와 공유되므로, split 대상자의 근무만 넣으면
  *    형제 몫이 빠져 잘못 배분된다. 문서 갱신은 값이 실제로 바뀐 것만 한다.
@@ -36,7 +36,7 @@ import {
   toUpdateData,
   type ScheduleUpdate,
 } from "./lib/migrationRunner";
-import { planScheduleRecalc, RECALC_SERVICES, type RecalcScheduleRow } from "./lib/scheduleRecalcPlan";
+import { planScheduleRecalc, RECALC_SERVICES, type RecalcScheduleRow } from "@/domain/schedule/scheduleRecalcPlan";
 
 const MIGRATION = "migrate:midnight-split";
 
