@@ -1,6 +1,11 @@
 // src/features/settings/components/auditLogView.test.ts
 import { describe, expect, it } from "vitest";
-import { formatAuditAction, formatAuditSummary } from "@/features/settings/components/auditLogView";
+import {
+  AUDIT_RESOURCE_FILTERS,
+  formatAuditAction,
+  formatAuditSummary,
+  matchesAuditResource,
+} from "@/features/settings/components/auditLogView";
 import type { AuditLog } from "@/domain/audit/auditLog";
 
 describe("audit log view helpers", () => {
@@ -169,5 +174,17 @@ describe("audit log view helpers", () => {
     const legacy = { ...base, action: "ai-roster-parse", resourceId: "parse-roster", summary: { inputLength: 18, instructionCount: 2 } };
     expect(formatAuditAction(legacy.action)).toBe("근무표 조정 자연어 해석");
     expect(formatAuditSummary(legacy as unknown as AuditLog)).toBe("입력 18자 → 조정 지시 2건");
+  });
+
+  it("거르기가 기록 종류 전부를 덮는다 — 첫 마디가 같아야 걸린다(설계 D5-06)", () => {
+    expect(AUDIT_RESOURCE_FILTERS.map((filter) => filter.value)).toEqual([
+      "schedule", "client", "todo", "pattern", "scenario", "houseCoachShift", "workerAvailability", "staffAttendance",
+      "holiday", "unitPrice", "monthlyRate", "settings", "ai", "admin", "account", "user", "system",
+    ]);
+    expect(matchesAuditResource("houseCoachShift.create", "houseCoachShift")).toBe(true);
+    expect(matchesAuditResource("houseCoachShift.create", "houseCoach")).toBe(false);
+    expect(matchesAuditResource("system.migration.run", "system")).toBe(true);
+    expect(matchesAuditResource("scenario.update", "")).toBe(true);
+    expect(matchesAuditResource("schedule.update", "scenario")).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 // src/features/calendar/components/MultiSelectFilter.test.tsx
 // @vitest-environment jsdom
-// 달력 툴바의 대상자·지원인력·팀·바우처 필터가 전부 이 컴포넌트다. 지원인력이 150명이라
+// 달력 툴바의 대상자·지원인력·팀·서비스 필터가 전부 이 컴포넌트다. 지원인력이 150명이라
 // 부분일치만으로는 안 좁혀져 초성을 붙였고, 문구를 바꿔도 접근성 이름은 고정되어야 한다
 // (스크린리더와 e2e가 그 이름으로 입력을 찾는다).
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -60,8 +60,8 @@ describe("MultiSelectFilter", () => {
   });
 
   it("searchLabel이 없으면 placeholder가 접근성 이름이 된다", () => {
-    renderFilter({ searchLabel: undefined, placeholder: "바우처 검색" });
-    expect(screen.getByLabelText("바우처 검색")).toBeTruthy();
+    renderFilter({ searchLabel: undefined, placeholder: "서비스 검색" });
+    expect(screen.getByLabelText("서비스 검색")).toBeTruthy();
   });
 });
 

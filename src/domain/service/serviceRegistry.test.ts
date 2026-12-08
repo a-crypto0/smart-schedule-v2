@@ -5,10 +5,21 @@
 // 기대값을 만들면 표가 틀려도 테스트는 통과한다 — 그러면 아무것도 지키지 못한다.
 // 아래 목록은 이 PR 직전 코드의 상수 집합을 그대로 옮겨 적은 것이다.
 import { describe, expect, it } from "vitest";
-import { SERVICES } from "@/constants";
 import {
+  ANNUAL_LIMIT_SERVICE,
+  SELF_PAY_SERVICE,
   SERVICE_NAMES,
   SERVICE_RULES,
+  countsSessions,
+  hasAnnualLimit,
+  hasExtendedOption,
+  isActivityVoucherService,
+  isSelfPayService,
+  isServiceName,
+  overlapsVisitServices,
+  serviceDisplay,
+  serviceUnitLabel,
+  typeABonusPriority,
   allowsConcurrentClients,
   allowsPairSupport,
   getDailyLimitHours,
@@ -24,6 +35,9 @@ import {
   usesHalfHourRounding,
   voucherKindOfService,
 } from "@/domain/service/serviceRegistry";
+
+/** 앱이 제공하는 서비스 — 표 선언 순서 = 화면·선택 상자 순서(손으로 적는다). */
+const SERVICES = ["활동지원", "방문요양", "주간활동", "데이케어", "방문목욕", "시니어", "돌봄코치", "일용근로", "자부담"] as const;
 
 /** 옮기기 전 상수 집합 (파일:줄은 이 PR 직전 기준) */
 const BEFORE = {
@@ -51,7 +65,7 @@ const sorted = (names: readonly string[]) => [...names].sort();
 describe("serviceRegistry — 옮기기 전 상수 집합과 같은 답", () => {
   it("covers exactly the services the app offers", () => {
     // 표에 빠진 서비스가 있으면 그 서비스는 모든 능력이 false가 된다(조용한 값 변화).
-    expect(sorted(SERVICE_NAMES)).toEqual(sorted(SERVICES));
+    expect(SERVICE_NAMES).toEqual([...SERVICES]);
   });
 
   it("matches BREAK_SERVICES", () => {
@@ -207,5 +221,98 @@ describe("serviceRegistry — 표 자체의 정합성", () => {
       const rule = SERVICE_RULES[name];
       expect(rule.halfHourRounding).toBe(rule.bonus === "typeA");
     }
+  });
+});
+
+describe("serviceRegistry — 이름 비교를 대신하는 능력(설계 D5-02)", () => {
+  it("counts only 시니어 in 회차", () => {
+    expect(matching(countsSessions)).toEqual(["시니어"]);
+    expect(serviceUnitLabel("시니어")).toBe("회");
+    expect(serviceUnitLabel("활동지원")).toBe("h");
+  });
+
+  it("gives the 연간 한도 to 돌봄코치 only", () => {
+    expect(matching(hasAnnualLimit)).toEqual(["돌봄코치"]);
+    expect(ANNUAL_LIMIT_SERVICE).toBe("돌봄코치");
+  });
+
+  it("lets only 시니어 overlap 방문형 서비스 of the same client", () => {
+    expect(matching(overlapsVisitServices)).toEqual(["시니어"]);
+  });
+
+  it("offers 확장형 on 주간활동 only", () => {
+    expect(matching(hasExtendedOption)).toEqual(["주간활동"]);
+  });
+
+  it("uses the 활동지원 바우처 for 활동지원 only", () => {
+    expect(matching(isActivityVoucherService)).toEqual(["활동지원"]);
+  });
+
+  it("marks 자부담 as the only 본인 부담 service", () => {
+    expect(matching(isSelfPayService)).toEqual(["자부담"]);
+    expect(SELF_PAY_SERVICE).toBe("자부담");
+  });
+
+  it("gives 활동지원 the 4h 캡 before 자부담", () => {
+    expect(typeABonusPriority("활동지원")).toBe(0);
+    expect(typeABonusPriority("자부담")).toBe(1);
+    expect(typeABonusPriority("돌봄코치")).toBe(0);
+    expect(typeABonusPriority("없는서비스")).toBe(0);
+  });
+
+  it("knows its own names and nothing else", () => {
+    for (const service of SERVICES) expect(isServiceName(service)).toBe(true);
+    for (const value of ["없는서비스", "주간활동(확장형)", "constructor", "toString", undefined, 1]) {
+      expect(isServiceName(value)).toBe(false);
+    }
+  });
+
+  it("answers false and 시간 for an unknown service", () => {
+    const unknown = "없는서비스";
+    expect(countsSessions(unknown)).toBe(false);
+    expect(hasAnnualLimit(unknown)).toBe(false);
+    expect(overlapsVisitServices(unknown)).toBe(false);
+    expect(hasExtendedOption(unknown)).toBe(false);
+    expect(isSelfPayService(unknown)).toBe(false);
+  });
+});
+
+describe("serviceRegistry — 표시(약어·색·배지·카드·설명)", () => {
+  it("keeps the 약어 one 글자 per service, as written before the move", () => {
+    const abbr = Object.fromEntries(SERVICES.map((s) => [s, serviceDisplay(s).abbr]));
+    expect(abbr).toEqual({
+      활동지원: "활", 방문요양: "요", 주간활동: "주", 데이케어: "데", 방문목욕: "목",
+      시니어: "시", 돌봄코치: "코", 일용근로: "일", 자부담: "자",
+    });
+  });
+
+  it("keeps the 색 hex as written before the move", () => {
+    const colors = Object.fromEntries(SERVICES.map((s) => [s, serviceDisplay(s).color]));
+    expect(colors).toEqual({
+      활동지원: "#60A5FA", 방문요양: "#22C55E", 주간활동: "#8968D6", 데이케어: "#8968D6", 방문목욕: "#2AA3B8",
+      시니어: "#9CA3AF", 돌봄코치: "#FACC15", 일용근로: "#6B7280", 자부담: "#DC4B4B",
+    });
+  });
+
+  it("gives every service literal Tailwind 배지·카드 classes and a 설명", () => {
+    for (const service of SERVICES) {
+      const display = serviceDisplay(service);
+      expect(display.badge, service).toMatch(/^bg-[a-z]+-\d+ text-[a-z]+(-\d+)?$/);
+      expect(display.card, service).toMatch(/^bg-[a-z]+-50 border-[a-z]+-\d+$/);
+      expect(display.description.length, service).toBeGreaterThan(5);
+    }
+  });
+
+  it("says 확장형 takes the year's fixed hours from 복지부, like the glossary (A2-002)", () => {
+    const text = serviceDisplay("주간활동").description;
+    expect(text).toContain("복지부");
+    expect(text).toContain("그 해 정해진 시간");
+    expect(text).not.toMatch(/확장형 시간만큼|활동지원 한도에서 차감/);
+  });
+
+  it("draws an unknown service in gray with its own name as the 약어", () => {
+    expect(serviceDisplay("옛서비스")).toEqual({
+      abbr: "옛서비스", color: "#6B7280", badge: "bg-gray-600 text-white", card: "bg-gray-50 border-gray-200", description: "",
+    });
   });
 });

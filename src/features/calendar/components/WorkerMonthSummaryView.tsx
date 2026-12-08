@@ -2,10 +2,10 @@
 // 지원인력 근무표 열람의 "대상자별 현황" 표. 집계는 서버(/api/schedules/worker-summary)가 하고
 // 여기서는 그리기만 한다 — 담당·팀 밖 대상자는 이미 익명 라벨로 와 있다.
 "use client";
-import { SERVICE_COLORS } from "@/constants";
 import { fmt } from "@/features/calendar/components/summary/summaryShared";
 import { clientColorAt } from "@/features/calendar/components/helpers/clientColors";
 import type { WorkerMonthSummary } from "@/types";
+import { serviceDisplay } from "@/domain/service/serviceRegistry";
 
 /** 현황의 n번째 대상자 색 — 열람 달력의 근무 색과 같은 번호를 쓴다. */
 export function workerSummaryClientColor(index: number) {
@@ -65,7 +65,7 @@ export function WorkerMonthSummaryView({ summary }: { summary: WorkerMonthSummar
               {client.services.map((row) => (
                 <li key={row.service} className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-foreground">
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: SERVICE_COLORS[row.service] ?? "#6B7280" }} />
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: serviceDisplay(row.service).color }} />
                     {row.service}
                   </span>
                   <span className="text-right text-muted-foreground">

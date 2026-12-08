@@ -22,8 +22,8 @@ import { getScheduleNameMode } from "@/features/calendar/components/helpers/sche
 import { buildWorkerColorMap } from "@/features/calendar/components/helpers/workerColors";
 import { buildWorkerFilterOptions } from "@/features/calendar/components/helpers/workerFilterOptions";
 import { buildTodoClientColorMap } from "./helpers/clientColors";
-import { SERVICES } from "@/constants";
 import type { AppUser, Client, HouseCoachShift, Pattern, Schedule, Todo, Worker } from "@/types";
+import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 
 interface Options {
   user: AppUser | null;
@@ -42,7 +42,7 @@ interface Options {
   monthPrefix: string;
   selectedClientIds: string[];
   filterWorkers: string[];
-  /** 바우처(서비스) 필터. 비어 있으면 전체 */
+  /** 서비스 필터. 비어 있으면 전체 */
   filterServices: string[];
   isWorkerOnly: boolean;
   canViewCenterWideTodos: boolean;
@@ -124,7 +124,7 @@ export function useCalendarViewModel({
       // 화면 필터 3축은 이달 삭제·지난달 복사와 같은 술어다(calendarFilter).
       if (selectedClientIds.length === 0) {
         if (!isWorkerOnly) return [];
-        // 지원인력 본인 화면은 바우처 축만 본다 — 인력 필터 UI가 없다(예전 식 그대로).
+        // 지원인력 본인 화면은 서비스 축만 본다 — 인력 필터 UI가 없다(예전 식 그대로).
         return authFilteredSchedules.filter((s) => matchesWorkerAndServiceFilter(s, { workerIds: [], services: filterServices }));
       }
       const filter = { clientIds: selectedClientIds, workerIds: filterWorkers, services: filterServices };
@@ -173,7 +173,7 @@ export function useCalendarViewModel({
 
   const legendServices = useMemo(() => {
     const present = new Set(filteredSchedules.map((s) => s.service));
-    return SERVICES.filter((s) => present.has(s));
+    return SERVICE_NAMES.filter((s) => present.has(s));
   }, [filteredSchedules]);
 
   const visibleTodos = useMemo(

@@ -29,6 +29,7 @@ import {
   readScopedSchedules,
 } from "@/server/schedules/scheduleTransaction";
 import { assertScheduleBatchDateSpan } from "@/server/schedules/scheduleRequestGuards";
+import { ANNUAL_LIMIT_SERVICE, hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 export interface ScheduleSaveReads {
   /** 이 요청이 고치는 근무의 수정 전 문서 */
@@ -119,7 +120,7 @@ async function readCareCoachAnnualPools(
   mutatingIds: Set<string>,
 ): Promise<Map<string, Schedule[]>> {
   const annualKeys = new Set(items
-    .filter((item) => item.service === "돌봄코치")
+    .filter((item) => hasAnnualLimit(item.service))
     .flatMap((item) => scheduleAttributedYears(item).map((year) => `${year}:${item.clientId}`)));
   const keys = [...annualKeys];
   // (연도, 대상자)마다 조회 1건 — 서로 기대지 않아 함께 보낸다.
@@ -128,7 +129,7 @@ async function readCareCoachAnnualPools(
     return transaction.get(
       db.collection("schedules")
         .where("clientId", "==", clientId)
-        .where("service", "==", "돌봄코치")
+        .where("service", "==", ANNUAL_LIMIT_SERVICE)
         // 전년도 12/31 야간 근무의 1/1 이후 구간도 해당 연도 한도에 포함한다.
         .where("date", ">=", `${Number(year) - 1}-12-31`)
         .where("date", "<=", `${year}-12-31`),

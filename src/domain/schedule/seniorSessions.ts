@@ -5,6 +5,7 @@
 // 회차로 한도를 관리하고, 공휴일에는 근무하지 않아도 회차가 소진된 것으로 본다.
 // 예전에는 workCalculation.ts 맨 아래에 붙어 있었다(그 파일 중간에 import가 끼어 있었다).
 import type { Schedule } from "@/types";
+import { countsSessions } from "@/domain/service/serviceRegistry";
 
 /**
  * 시니어 서비스 월 회차 계산
@@ -22,7 +23,7 @@ export function getSeniorSessionCount(
   const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
 
   return schedules.filter((s) => {
-    if (s.clientId !== clientId || s.service !== "시니어" || !s.date.startsWith(monthPrefix)) {
+    if (s.clientId !== clientId || !countsSessions(s.service) || !s.date.startsWith(monthPrefix)) {
       return false;
     }
     // 실제 근무 또는 공휴일 자동 포함
@@ -47,7 +48,7 @@ export function getSeniorHolidayAutoCount(
   const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
   const seniorDates = new Set(
     schedules
-      .filter((s) => s.clientId === clientId && s.service === "시니어" && s.date.startsWith(monthPrefix))
+      .filter((s) => s.clientId === clientId && countsSessions(s.service) && s.date.startsWith(monthPrefix))
       .map((s) => s.date),
   );
 

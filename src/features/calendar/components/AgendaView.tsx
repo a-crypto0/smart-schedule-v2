@@ -8,7 +8,7 @@ import { ko } from "date-fns/locale";
 import { buildAgendaDays } from "@/features/calendar/components/helpers/agenda";
 import { findNextShift } from "@/domain/schedule/nextShift";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
-import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR } from "@/constants";
+import { houseCoachDayTypeLabel } from "@/constants";
 import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workHoursDisplay";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { PairSupportBadge } from "@/features/calendar/components/cards/PairSupportBadge";
@@ -16,6 +16,7 @@ import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
 import { round1 } from "@/domain/shared/rounding";
+import { serviceDisplay } from "@/domain/service/serviceRegistry";
 
 interface Props {
   year: number;
@@ -183,7 +184,7 @@ export function AgendaView({
                         {s.startTime}<span className="text-slate-400">–</span>{s.endTime}
                       </span>
                       <span className={`${colors.badgeClassName} px-1.5 py-0.5 rounded text-xs font-bold shrink-0`} style={colors.badgeStyle}>
-                        {SERVICE_ABBR[s.service] ?? s.service}
+                        {serviceDisplay(s.service).abbr}
                       </span>
                       <span className="text-sm text-slate-500 shrink-0 ml-auto">
                         {s.bonusHours
@@ -232,7 +233,7 @@ export function AgendaView({
               {dayShifts.map((shift) => {
                 const dayType = shift.dayType ?? "work";
                 const isMarker = dayType !== "work";
-                const markerLabel = HOUSE_COACH_DAY_TYPE_LABELS[dayType] ?? dayType;
+                const markerLabel = houseCoachDayTypeLabel(dayType);
                 const educationHours = typeof shift.educationMinutes === "number"
                   ? ` ${round1(shift.educationMinutes / 60)}h`
                   : "";

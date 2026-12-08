@@ -1,7 +1,7 @@
 // src/domain/payroll/rateTableImport.ts
-import { LTC_GRADES } from "@/constants";
 import { LTC_VISIT_SERVICES, type LtcVisitService } from "@/domain/service/serviceRegistry";
 import type { UnitPrice } from "@/types";
+import { LTC_RATE_GRADES } from "@/domain/service/voucherPricing";
 
 type ImportedUnitPrice = Omit<UnitPrice, "id" | "createdAt" | "updatedAt">;
 
@@ -32,7 +32,7 @@ export function parseRateTableRows(
       errors.push(`행 ${i + 1}: 서비스 "${service}"는 지원하지 않습니다.`);
       continue;
     }
-    if (!LTC_GRADES.includes(grade as (typeof LTC_GRADES)[number])) {
+    if (!(LTC_RATE_GRADES as readonly string[]).includes(grade)) {
       errors.push(`행 ${i + 1}: 등급 "${grade}"이 올바르지 않습니다.`);
       continue;
     }

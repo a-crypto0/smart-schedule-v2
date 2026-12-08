@@ -11,10 +11,8 @@
 // 지원인력은 별도 chip이 아니라 바우처 행의 **하위 행**으로 들어간다. 같은 계산식이므로
 // 한 표에서 배분이 읽힌다. 인력 단위로는 배정·잔여가 없어 비운다.
 import type { ServiceRow } from "@/domain/client/clientMonthSummary";
-import { SERVICE_COLORS } from "@/constants";
 import { round2 } from "@/domain/shared/rounding";
-
-const FALLBACK_COLOR = "#6B7280";
+import { countsSessions, serviceDisplay } from "@/domain/service/serviceRegistry";
 
 /** 표 하위 행 — 지원인력 1명의 실근무·가산·사용 */
 export interface VoucherTableSubRow {
@@ -71,12 +69,12 @@ function buildSubRows(row: ServiceRow): VoucherTableSubRow[] {
  */
 export function buildVoucherTableRows(services: ServiceRow[]): VoucherTableRow[] {
   return services.map((row) => {
-    const isSenior = row.service === "시니어";
+    const isSenior = countsSessions(row.service);
     const bonus = isSenior ? 0 : row.bonusHours;
     return {
       key: row.service,
       label: row.service,
-      color: SERVICE_COLORS[row.service] ?? FALLBACK_COLOR,
+      color: serviceDisplay(row.service).color,
       assigned: row.effectiveLimitHours,
       baseUsed: round2(row.usedHours - bonus),
       bonus: round2(bonus),

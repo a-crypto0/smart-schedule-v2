@@ -3,7 +3,6 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { type DocumentData, type Transaction } from "@/server/firebase/firestore";
-import { SERVICES } from "@/constants";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { buildPatternAuditLog } from "@/domain/audit/auditLog";
 import { hasRole } from "@/domain/access/roles";
@@ -17,6 +16,7 @@ import { isValidFreeText } from "@/domain/shared/inputLimits";
 import { isPatternHolidayPolicy, resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { isServiceName } from "@/domain/service/serviceRegistry";
 
 type PatternInput = Pick<Pattern,
   "clientId" | "dayOfWeek" | "service" | "workerId" | "startTime" | "endTime" | "skipHolidays" | "note" | "isActive"
@@ -36,7 +36,7 @@ function validatePatternInput(value: unknown): PatternInput {
     item.dayOfWeek.length === 0 ||
     item.dayOfWeek.some((day) => typeof day !== "number" || day < 0 || day > 6 || !Number.isInteger(day)) ||
     typeof item.service !== "string" ||
-    !SERVICES.includes(item.service as (typeof SERVICES)[number]) ||
+    !isServiceName(item.service) ||
     typeof item.workerId !== "string" ||
     !isValidFirestoreDocumentId(item.workerId) ||
     typeof item.startTime !== "string" ||

@@ -3,7 +3,7 @@
 import type { HouseCoachDayType, HouseCoachShiftPreset, Worker } from "@/types";
 import { buildNameMatcher, csvRow, homonymError, parseCSV, type ParseError } from "@/domain/shared/csv/core";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
-import { WEEKDAY_LABELS } from "@/constants";
+import { HOUSE_COACH_DAY_TYPE_TABLE, WEEKDAY_LABELS } from "@/constants";
 
 
 export interface ParsedCoachShiftCell {
@@ -17,6 +17,15 @@ export interface ParsedCoachShiftCell {
   educationMinutes?: number;      // kind === "education"
 }
 
+/** 주휴·연차 칸 글자 — 코드표 라벨과 엑셀에서 흔한 별칭. */
+const MARKER_ALIASES: Record<string, HouseCoachDayType> = {
+  [HOUSE_COACH_DAY_TYPE_TABLE.weeklyRest.label]: "weeklyRest",
+  주휴일: "weeklyRest",
+  [HOUSE_COACH_DAY_TYPE_TABLE.annualLeave.label]: "annualLeave",
+  연차휴가: "annualLeave",
+  연가: "annualLeave",
+};
+
 /**
  * 셀 하나를 해석. 셀에는 근무 코드, 주휴/연차 마커, 또는 교육 시간(교육3 = 3시간)을 적는다.
  * 빈 칸은 null(건너뜀), 알 수 없는 값은 error 문자열을 돌려준다.
@@ -28,9 +37,8 @@ function interpretRosterCell(
   const value = raw.trim();
   if (!value) return null;
 
-  // 주휴/연차 마커 (표시용 별칭 포함)
-  if (value === "주휴" || value === "주휴일") return { kind: "weeklyRest" };
-  if (value === "연차" || value === "연차휴가" || value === "연가") return { kind: "annualLeave" };
+  const marker = MARKER_ALIASES[value];
+  if (marker) return { kind: marker };
 
   // 교육·회의 N시간 (교육3, 교육 3h, 회의1.5시간 …)
   const eduMatch = value.match(/^(?:교육|회의)\s*([0-9]+(?:\.[0-9]+)?)\s*(?:시간|h)?$/i);

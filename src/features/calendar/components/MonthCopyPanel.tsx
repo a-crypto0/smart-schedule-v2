@@ -24,6 +24,7 @@ import type { AppUser, Schedule, Client } from "@/types";
 import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
 import { matchesCalendarFilter } from "@/domain/schedule/calendarFilter";
 import { apiErrorText } from "@/domain/shared/apiErrorCodes";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 interface Props {
   year: number;   // 대상(이번) 달
@@ -32,7 +33,7 @@ interface Props {
   clients: Client[];
   selectedClientIds: string[];
   filterWorkers: string[];
-  /** 바우처(서비스) 필터 — 화면에서 걸러진 근무는 복사하지 않는다. */
+  /** 서비스 필터 — 화면에서 걸러진 근무는 복사하지 않는다. */
   filterServices: string[];
   // 지난달 조회·연간 한도 검증을 rules 읽기 범위로 좁히기 위한 사용자·대상자 스코프.
   user: AppUser | null;
@@ -99,7 +100,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
     return () => { active = false; };
   }, [prevYear, prevMonth, year, month, user, validationScope, copyScopeKey, clientCount, reloadKey]);
 
-  // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력·바우처 필터)의 근무만 복사
+  // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력·서비스 필터)의 근무만 복사
   const filteredSource = useMemo(() => {
     const filter = { clientIds: selectedClientIds, workerIds: filterWorkers, services: filterServices };
     return sourceSchedules.filter((s) => matchesCalendarFilter(s, filter));
@@ -175,7 +176,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
       // (복사할 돌봄코치 근무가 없으면 조회가 아예 나가지 않는다.)
       const annualPool = await fetchCareCoachAnnualSchedulesForClients(
         year,
-        plan.items.filter(({ source }) => source.service === "돌봄코치").map(({ source }) => source.clientId),
+        plan.items.filter(({ source }) => hasAnnualLimit(source.service)).map(({ source }) => source.clientId),
       );
 
       for (const { source, targetDate } of plan.items) {
@@ -196,7 +197,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           throw new Error(`${targetDate} ${source.service} 일일 ${excess.limitHours}시간 한도를 초과합니다.`);
         }
         // 돌봄코치 연간 — 서버와 같은 판정(전년 12/31 야간의 1/1 이후 구간·연말 야간의 해별 귀속 포함).
-        if (source.service === "돌봄코치") {
+        if (hasAnnualLimit(source.service)) {
           const annualLimit = careCoachAnnualLimitOf(clients.find((c) => c.id === source.clientId));
           const candidate = { ...source, date: targetDate, hours: calc.effectiveHours };
           if (findCareCoachAnnualOverflow(candidate, annualPool, annualLimit)) {
@@ -210,7 +211,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         };
         plannedSchedules.push(planned);
         // 같은 배치 안의 돌봄코치 근무도 연간 누계에 반영해야 한다(한 번에 여러 건 복사).
-        if (source.service === "돌봄코치") annualPool.push(planned);
+        if (hasAnnualLimit(source.service)) annualPool.push(planned);
       }
 
       await saveSchedulesBatch(copyItems, (done) => { saved = done; }, savePool);

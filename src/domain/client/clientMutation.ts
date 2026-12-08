@@ -1,5 +1,4 @@
 // src/domain/client/clientMutation.ts
-import { SERVICES } from "@/constants";
 import type { Client } from "@/types";
 import { isValidPeriodYear, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
@@ -7,6 +6,7 @@ import { normalizeWeeklyWindows } from "@/domain/availability/availability";
 import { sanitizeTeamName } from "@/domain/team/teamConfig";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { staffClientMutationError } from "@/domain/access/permissions";
+import { countsSessions, isServiceName } from "@/domain/service/serviceRegistry";
 
 const CLIENT_SERVICE_SETTING_FIELDS = [
   "serviceLimits",
@@ -53,7 +53,6 @@ const CLIENT_ADMIN_MUTATION_FIELDS = [
   ...CLIENT_SERVICE_SETTING_FIELDS,
 ] as const;
 
-const SERVICE_SET = new Set<string>(SERVICES);
 const STAFF_FIELD_SET = new Set<string>(CLIENT_SERVICE_SETTING_FIELDS);
 const DELETE_FIELD_SET = new Set<string>(CLIENT_DELETE_FIELDS);
 const ADMIN_FIELD_SET = new Set<string>(CLIENT_ADMIN_MUTATION_FIELDS);
@@ -85,9 +84,9 @@ function sanitizeServiceLimits(value: unknown): Record<string, number> {
   if (!isPlainObject(value)) throw new Error("invalid-client-input");
   const result: Record<string, number> = {};
   Object.entries(value).forEach(([service, limit]) => {
-    if (!SERVICE_SET.has(service)) throw new Error("invalid-client-input");
+    if (!isServiceName(service)) throw new Error("invalid-client-input");
     assertFiniteNonNegative(limit);
-    if (service === "시니어" && !Number.isInteger(limit)) throw new Error("invalid-client-input");
+    if (countsSessions(service) && !Number.isInteger(limit)) throw new Error("invalid-client-input");
     result[service] = limit;
   });
   return result;

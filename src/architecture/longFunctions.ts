@@ -74,7 +74,7 @@ export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
   "features/settings/components/HouseCoachRosterPanel.tsx › HouseCoachRosterPanel": 112,
   "features/settings/components/PatternList.tsx › PatternList": 342,
   "features/settings/components/PatternList.tsx › PatternList › sortedGroupKeys.map(…)": 112,
-  "features/settings/components/PatternModal.tsx › PatternModal": 226,
+  "features/settings/components/PatternModal.tsx › PatternModal": 222,
   "features/settings/components/PayrollPanel.tsx › PayrollPanel": 276,
   "features/settings/components/RateTablePanel.tsx › RateTablePanel": 346,
   "features/settings/components/SelfPayPanel.tsx › SelfPayPanel": 187,

@@ -1,6 +1,6 @@
 // src/domain/schedule/overlap.ts
 // Pure functions — no Firebase dependency
-import { allowsConcurrentClients, allowsPairSupport } from "@/domain/service/serviceRegistry";
+import { allowsConcurrentClients, allowsPairSupport, overlapsVisitServices } from "@/domain/service/serviceRegistry";
 import { MINUTES_PER_DAY, toMinutes } from "@/domain/schedule/timeMath";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
@@ -132,11 +132,11 @@ export function checkWorkerOverlap(
  *   - 그 외 모든 조합
  */
 function isOverlapAllowed(serviceA: string, serviceB: string): boolean {
-  const isSeniorA = serviceA === "시니어";
-  const isSeniorB = serviceB === "시니어";
+  const exceptionA = overlapsVisitServices(serviceA);
+  const exceptionB = overlapsVisitServices(serviceB);
 
-  if (isSeniorA || isSeniorB) {
-    const other = isSeniorA ? serviceB : serviceA;
+  if (exceptionA || exceptionB) {
+    const other = exceptionA ? serviceB : serviceA;
     // 시니어 ↔ 기관형: 차단
     if (allowsConcurrentClients(other)) return false;
     // 시니어 ↔ 방문형: 허용

@@ -3,7 +3,7 @@
 // BOM CSV로 만든다. 엑셀 근무표로 일하던 사회복지사가 데이터를 직접 검증·가공할 수 있게 하는 안전망.
 // 칸 쓰기는 급여·자부담 명세서와 같은 `csvRow` — 이름·메모가 `=`·`+`·`-`·`@`로 시작하면 `'`를 붙인다(B5-008).
 import type { Schedule, HouseCoachShift } from "@/types";
-import { WEEKDAY_LABELS } from "@/constants";
+import { HOUSE_COACH_SHIFT_LABEL, WEEKDAY_LABELS } from "@/constants";
 import { csvRow } from "@/domain/shared/csv/core";
 import { round2 } from "@/domain/shared/rounding";
 
@@ -59,9 +59,9 @@ export function buildScheduleCsv(
       cells: [
         c.date,
         dayName(c.date),
-        "주거코치",
+        HOUSE_COACH_SHIFT_LABEL,
         "",
-        "주거코치",
+        HOUSE_COACH_SHIFT_LABEL,
         c.coachName,
         c.startTime,
         c.endTime,

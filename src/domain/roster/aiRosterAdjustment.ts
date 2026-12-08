@@ -2,7 +2,7 @@
 import { resolveDateSpecs } from "@/domain/availability/relativeDate";
 import { recomputeScenarioSnapshot } from "@/domain/scenario/scenarioCalc";
 import { buildWorkerWeeklyMinutes, checkCandidate } from "@/domain/roster/autoRosterConstraints";
-import type { AutoRosterInput } from "@/domain/roster/autoRosterTypes";
+import { skipReasonLabel, type AutoRosterInput } from "@/domain/roster/autoRosterTypes";
 import type { SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import { isScheduleLearningSource, validateScheduleInput } from "@/domain/schedule/scheduleValidation";
 import { MINUTES_PER_DAY, toMinutes } from "@/domain/schedule/timeMath";
@@ -27,16 +27,6 @@ export interface AiRosterAdjustmentPlan {
   skipped: Array<{ date: string; clientId: string; reason: string }>;
   softLimitHits: SoftDailyLimitHit[];
 }
-
-const REASONS: Record<string, string> = {
-  "overlap-worker": "지원인력의 다른 근무와 시간이 겹칩니다.",
-  "overlap-client": "대상자의 다른 근무와 시간이 겹칩니다.",
-  "worker-unavailable": "지원인력이 근무할 수 없는 시간입니다.",
-  "client-unavailable": "대상자 이용 가능 시간대 밖입니다.",
-  "daily-limit": "서비스 일일 한도를 넘습니다.",
-  "annual-limit": "돌봄코치 연간 한도를 넘습니다.",
-  "weekly-52h": "지원인력의 주간 근무시간 한도를 넘습니다.",
-};
 
 function toAxis(schedule: Schedule): WorkerAxisShift {
   return {
@@ -134,7 +124,7 @@ export function buildAiRosterAdjustmentPlan(input: AutoRosterInput, rawInstructi
         careCoachAnnual: mergeAnnualUsageContext(input.historySchedules, planned),
         weeklyLimitMinutes: input.options?.weeklyLimitMinutes ?? WEEKLY_WORK_LIMIT_MINUTES,
       }, buildWorkerWeeklyMinutes(axis));
-      if (!checked.ok || !checked.calc) { skip(instruction, date, REASONS[checked.reason ?? ""] ?? "근무 조건을 충족하지 못했습니다."); continue; }
+      if (!checked.ok || !checked.calc) { skip(instruction, date, skipReasonLabel(checked.reason) ?? "근무 조건을 충족하지 못했습니다."); continue; }
       const allProposed = recomputeScenarioSnapshot([...planned, proposed], input.holidaySet);
       const next = allProposed.filter(inScope);
       const originalBudgets = computeVouchers(client, [...fixed, ...snapshot].filter((schedule) => schedule.clientId === client.id), input.historySchedules,

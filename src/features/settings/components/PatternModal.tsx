@@ -7,10 +7,16 @@ import { savePattern, deletePattern } from "@/services/pattern.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignableWorkers, getAssignedClients } from "@/domain/access/permissions";
 import toast from "react-hot-toast";
-import { SERVICES, WEEKDAY_LABELS } from "@/constants";
-import { resolvePatternHolidayPolicy, type PatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
+import { WEEKDAY_LABELS } from "@/constants";
+import {
+  PATTERN_HOLIDAY_POLICIES,
+  PATTERN_HOLIDAY_POLICY_TABLE,
+  resolvePatternHolidayPolicy,
+  type PatternHolidayPolicy,
+} from "@/domain/voucher/patternHolidayPolicy";
 import type { Pattern, Client, Worker, AppUser } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
+import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 
 
 interface Props {
@@ -30,7 +36,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
     dayOfWeek: number[]; startTime: string; endTime: string;
     holidayPolicy: PatternHolidayPolicy; isOvernightEnd: boolean; note: string;
   }>({
-    clientId: "", service: SERVICES[0], workerId: "",
+    clientId: "", service: SERVICE_NAMES[0], workerId: "",
     dayOfWeek: [1], startTime: "09:00", endTime: "12:00",
     holidayPolicy: "include", isOvernightEnd: false, note: "",
   });
@@ -50,7 +56,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
       });
     } else {
       setForm({
-        clientId: "", service: SERVICES[0], workerId: "",
+        clientId: "", service: SERVICE_NAMES[0], workerId: "",
         dayOfWeek: [1], startTime: "09:00", endTime: "12:00",
         holidayPolicy: "include", isOvernightEnd: false, note: "",
       });
@@ -168,7 +174,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">서비스</label>
           <select value={form.service} onChange={(e) => set("service", e.target.value)} className="w-full border rounded px-2 py-1.5 text-sm">
-            {SERVICES.map((s) => <option key={s} value={s}>{s}</option>)}
+            {SERVICE_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
         <div>
@@ -192,11 +198,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
         <div>
           <span className="block text-xs font-medium text-gray-600 mb-1">공휴일 적용</span>
           <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="공휴일 적용 방식">
-            {([
-              ["include", "요일대로"],
-              ["exclude", "공휴일 제외"],
-              ["only", "공휴일만"],
-            ] as const).map(([value, label]) => (
+            {PATTERN_HOLIDAY_POLICIES.map((value) => (
               <label
                 key={value}
                 className={`flex min-h-9 cursor-pointer items-center justify-center rounded border px-2 text-xs font-medium transition-colors ${
@@ -213,11 +215,11 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
                   onChange={() => set("holidayPolicy", value)}
                   className="sr-only"
                 />
-                {label}
+                {PATTERN_HOLIDAY_POLICY_TABLE[value].label}
               </label>
             ))}
           </div>
-          <p className="mt-1 text-xs text-gray-400">공휴일만은 선택한 요일 중 공휴일인 날짜에만 생성합니다.</p>
+          <p className="mt-1 text-xs text-gray-400">{PATTERN_HOLIDAY_POLICY_TABLE.only.label}은 선택한 요일 중 공휴일인 날짜에만 생성합니다.</p>
         </div>
         <div>
           <label className="flex items-center gap-2 text-xs font-medium text-gray-600 cursor-pointer">

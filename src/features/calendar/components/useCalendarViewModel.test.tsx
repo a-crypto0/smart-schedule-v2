@@ -1,6 +1,6 @@
 // src/features/calendar/components/useCalendarViewModel.test.tsx
 // @vitest-environment jsdom
-// 바우처(서비스) 필터는 "화면에 무엇이 보이는가"를 정한다 — 그리고 인쇄·CSV·이달 삭제·
+// 서비스 필터는 "화면에 무엇이 보이는가"를 정한다 — 그리고 인쇄·CSV·이달 삭제·
 // 지난달 복사가 전부 이 `filteredSchedules`를 그대로 쓴다. 그래서 여기서 새는 근무가
 // 있으면 화면에 없는 근무가 지워지거나 복사된다. 아래가 그 경계를 고정한다.
 import { render } from "@testing-library/react";
@@ -81,7 +81,7 @@ function renderViewModel(over: Partial<Options> = {}) {
 
 const ids = (list: Schedule[]) => list.map((s) => s.id);
 
-describe("useCalendarViewModel — 바우처 필터", () => {
+describe("useCalendarViewModel — 서비스 필터", () => {
   it("shows every service when the voucher filter is empty", () => {
     expect(ids(renderViewModel().filteredSchedules)).toEqual(["a", "b", "c"]);
   });

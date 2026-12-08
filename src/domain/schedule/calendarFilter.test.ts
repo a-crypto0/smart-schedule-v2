@@ -1,5 +1,5 @@
 // src/domain/schedule/calendarFilter.test.ts
-// 달력 "화면 필터" 3축(대상자·지원인력·바우처) 술어 — 화면 목록(filteredSchedules → 인쇄·CSV)·이달 삭제·지난달 복사가
+// 달력 "화면 필터" 3축(대상자·지원인력·서비스) 술어 — 화면 목록(filteredSchedules → 인쇄·CSV)·이달 삭제·지난달 복사가
 // 같은 술어를 쓴다(A5-007). 아래 `CONSUMERS`는 세 곳이 각자 적던 식을 옮기기 전 모습 그대로 옮긴 것이다 —
 // 무작위(시드 고정) 근무·필터에서 셋이 같고 정본(`matchesCalendarFilter`)과도 같음을 고정한다.
 // 시나리오 복제는 대상자 축만 본다(반영이 대상자-월 전체를 대체하므로 — 의도된 예외라 여기 넣지 않는다).
@@ -73,7 +73,7 @@ describe("matchesCalendarFilter — 화면 필터 3축 (A5-007)", () => {
     }
   });
 
-  it("빈 인력·바우처 필터는 '전체', 빈 대상자 선택은 '없음'이다", () => {
+  it("빈 인력·서비스 필터는 '전체', 빈 대상자 선택은 '없음'이다", () => {
     const schedule = { clientId: "c1", workerId: "w1", service: "활동지원" };
     expect(matchesCalendarFilter(schedule, { clientIds: ["c1"], workerIds: [], services: [] })).toBe(true);
     expect(matchesCalendarFilter(schedule, { clientIds: [], workerIds: [], services: [] })).toBe(false);

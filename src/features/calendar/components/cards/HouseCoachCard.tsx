@@ -1,6 +1,6 @@
 // src/features/calendar/components/cards/HouseCoachCard.tsx
 import { memo } from "react";
-import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
+import { HOUSE_COACH_DAY_TYPE_TABLE, isHouseCoachDayType } from "@/constants";
 import type { HouseCoachShift } from "@/types";
 import { round1 } from "@/domain/shared/rounding";
 
@@ -10,18 +10,13 @@ interface Props {
   readOnly?: boolean;
 }
 
-// 마커(주휴/연차/교육·회의)별 톤 — 근무(보라)와 한눈에 구분되도록
-const MARKER_STYLES: Record<string, string> = {
-  weeklyRest: "bg-sky-100 text-sky-700 border-sky-200/60",
-  annualLeave: "bg-emerald-100 text-emerald-700 border-emerald-200/60",
-  education: "bg-amber-100 text-amber-800 border-amber-200/60",
-};
-
 export const HouseCoachCard = memo(function HouseCoachCard({ shift, onClick, readOnly = false }: Props) {
   const dayType = shift.dayType ?? "work";
 
   if (dayType !== "work") {
-    const label = HOUSE_COACH_DAY_TYPE_LABELS[dayType] ?? dayType;
+    // 마커(주휴/연차/교육·회의)별 톤 — 근무(보라)와 한눈에 구분되도록. 표 밖(옛 문서)은 회색.
+    const marker = isHouseCoachDayType(dayType) ? HOUSE_COACH_DAY_TYPE_TABLE[dayType] : undefined;
+    const label = marker?.label ?? dayType;
     const educationHours = typeof shift.educationMinutes === "number"
       ? ` ${round1(shift.educationMinutes / 60)}h`
       : "";
@@ -31,7 +26,7 @@ export const HouseCoachCard = memo(function HouseCoachCard({ shift, onClick, rea
         disabled={readOnly}
         className={`calendar-coach-card w-full min-w-0 max-w-full overflow-hidden text-left rounded px-1.5 py-1 text-xs leading-none font-medium border
                    transition-all duration-150 hover:brightness-95 flex items-center gap-1
-                   ${MARKER_STYLES[dayType] ?? "bg-gray-100 text-gray-700 border-gray-200/60"}`}
+                   ${marker ? `${marker.tone} ${marker.border}` : "bg-gray-100 text-gray-700 border-gray-200/60"}`}
         title={`${shift.coachName} · ${label}${educationHours}`}
       >
         <span className="truncate">{shift.coachName}</span>

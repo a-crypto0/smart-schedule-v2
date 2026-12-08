@@ -1,8 +1,8 @@
-// src/domain/shared/csv/patterns.ts
+// src/domain/voucher/patternCsv.ts
 // 반복 패턴 CSV — 대상자·서비스·요일·시간·인력.
-import { SERVICES } from "@/constants";
 import type { Client, Worker } from "@/types";
 import { buildNameMatcher, homonymError, parseCSV, resolveHeaderIndexOrError, type ParseError } from "@/domain/shared/csv/core";
+import { isServiceName } from "@/domain/service/serviceRegistry";
 
 const DAY_CHAR_MAP: Record<string, number> = {
   일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6,
@@ -60,7 +60,6 @@ export function parsePatternsFromCSV(
   // 동명이인을 통과시키면 첫 사람이 조용히 골라진다(A2-001).
   const matchClient = buildNameMatcher(clients);
   const matchWorker = buildNameMatcher(workers);
-  const serviceSet = new Set<string>(SERVICES);
 
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
@@ -85,7 +84,7 @@ export function parsePatternsFromCSV(
     const workerMatch = matchWorker(workerName);
     if (workerMatch.kind === "missing") lineErrors.push(`지원인력 '${workerName}'을(를) 찾을 수 없습니다.`);
     if (workerMatch.kind === "ambiguous") lineErrors.push(homonymError("지원인력", workerName, workerMatch.count));
-    if (!serviceSet.has(service)) lineErrors.push(`서비스 '${service}'이(가) 올바르지 않습니다.`);
+    if (!isServiceName(service)) lineErrors.push(`서비스 '${service}'이(가) 올바르지 않습니다.`);
 
     const days = parseDays(dayStr);
     if (!days) lineErrors.push("요일은 한글 요일 문자 조합이어야 합니다. 예: 월화수목금");

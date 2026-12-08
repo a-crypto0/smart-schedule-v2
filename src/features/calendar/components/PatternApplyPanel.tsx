@@ -18,6 +18,7 @@ import type { AppUser, Holiday, Pattern, Schedule, Client, UnitPrice } from "@/t
 import { WEEKDAY_LABELS } from "@/constants";
 import { fmt } from "@/features/calendar/components/summary/summaryShared";
 import { apiErrorText } from "@/domain/shared/apiErrorCodes";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 interface Props {
   patterns: Pattern[];
@@ -126,7 +127,7 @@ export function PatternApplyPanel({
   const careCoachClientIds = useMemo(
     () => [...new Set(
       filteredPatterns
-        .filter((pattern) => checked.has(pattern.id) && pattern.service === "돌봄코치")
+        .filter((pattern) => checked.has(pattern.id) && hasAnnualLimit(pattern.service))
         .map((pattern) => pattern.clientId),
     )],
     [filteredPatterns, checked],

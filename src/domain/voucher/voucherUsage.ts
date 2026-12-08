@@ -13,7 +13,7 @@ import { isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { calcCareCoachAnnualStats } from "@/domain/schedule/careCoachLimit";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { isLtcRateService, ltcAmountOf } from "@/domain/service/voucherPricing";
-import { voucherKindOfService } from "@/domain/service/serviceRegistry";
+import { isActivityVoucherService, voucherKindOfService } from "@/domain/service/serviceRegistry";
 import type { Client, Schedule, UnitPrice } from "@/types";
 import { round2 } from "@/domain/shared/rounding";
 
@@ -54,7 +54,7 @@ function computeActivityUsed(
   holidaySet: Set<string>,
 ): number {
   return clientSchedules
-    .filter((s) => s.service === "활동지원")
+    .filter((s) => isActivityVoucherService(s.service))
     .reduce((sum, s) => {
       return sum + getHoursForMonthPrefix(s, monthPrefix) +
         getBonusHoursForMonthPrefix(s, monthPrefix, holidaySet);
@@ -76,7 +76,7 @@ function computeLtcUsed(
 /** 돌봄코치 이번 달 사용 시간(실근무) */
 function computeCareCoachMonthUsed(clientSchedules: Schedule[], monthPrefix: string): number {
   return clientSchedules
-    .filter((s) => s.service === "돌봄코치")
+    .filter((s) => voucherKindOfService(s.service) === "careCoach")
     .reduce((sum, s) => sum + getHoursForMonthPrefix(s, monthPrefix), 0);
 }
 

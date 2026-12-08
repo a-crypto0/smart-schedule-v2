@@ -20,17 +20,41 @@ import type {
 import type { VoucherKind } from "@/domain/voucher/voucherUsage";
 
 /** 못 만든 이유. 화면이 사람이 읽을 문구로 옮긴다. */
-export type SkipReason =
-  | "overlap-worker"        // 그 인력이 그 시간에 이미 다른 근무
-  | "overlap-client"        // 그 대상자가 그 시간에 이미 다른 근무
-  | "daily-limit"           // 일 한도(시니어 3h 등) 초과
-  | "annual-limit"          // 돌봄코치 연간 한도 초과
-  | "budget-exhausted"      // 남은 월 배정으로는 못 넣음
-  | "worker-unavailable"    // 인력 근무 불가(월별 불가 또는 상시 요일 밖)
-  | "client-unavailable"    // 대상자 이용 가능 시간대 밖
-  | "weekly-52h"            // 주 52시간 초과
-  | "no-session-length"     // 1회 이용시간을 정할 근거가 없음(패턴·이력·입력값 모두 없음)
-  | "no-worker";            // 배정 가능한 담당 인력이 없음
+/**
+ * 자동 생성·AI 조정이 근무를 만들지 못한 이유 — 코드표(설계 D5-01·D5-06). 라벨 하나를 자동 생성 결과와 AI 조정의 건너뜀 목록이
+ * 함께 쓴다. 표 선언 순서 = 결과 화면의 묶음 순서.
+ */
+export const SKIP_REASON_LABELS = {
+  /** 그 인력이 그 시간에 이미 다른 근무 */
+  "overlap-worker": "지원인력이 그 시간에 다른 근무 중",
+  /** 그 대상자가 그 시간에 이미 다른 근무 */
+  "overlap-client": "대상자가 그 시간에 다른 근무 중",
+  /** 일 한도(시니어 3h 등) 초과 */
+  "daily-limit": "서비스 일일 한도 초과",
+  /** 돌봄코치 연간 한도 초과 */
+  "annual-limit": "돌봄코치 연간 한도 초과",
+  /** 남은 월 배정으로는 못 넣음 */
+  "budget-exhausted": "남은 배정으로는 부족",
+  /** 인력 근무 불가(월별 불가 또는 상시 요일 밖) */
+  "worker-unavailable": "지원인력 근무 불가 시간",
+  /** 대상자 이용 가능 시간대 밖 */
+  "client-unavailable": "대상자 이용 가능 시간대 밖",
+  /** 주 52시간 초과 */
+  "weekly-52h": "지원인력 주 52시간 초과",
+  /** 1회 이용시간을 정할 근거가 없음(패턴·이력·입력값 모두 없음) */
+  "no-session-length": "1회 이용시간을 알 수 없음 (대상자 설정 필요)",
+  /** 배정 가능한 담당 인력이 없음 */
+  "no-worker": "배정 가능한 담당 인력 없음",
+} as const;
+
+export type SkipReason = keyof typeof SKIP_REASON_LABELS;
+
+/** 건너뜀 이유 라벨 — 모르는 값이면 `undefined`(호출부가 일반 문구로 받는다). */
+export function skipReasonLabel(reason: string | undefined): string | undefined {
+  return reason !== undefined && Object.prototype.hasOwnProperty.call(SKIP_REASON_LABELS, reason)
+    ? SKIP_REASON_LABELS[reason as SkipReason]
+    : undefined;
+}
 
 export interface SkippedItem {
   date: string;

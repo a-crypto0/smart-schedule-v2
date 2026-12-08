@@ -14,6 +14,7 @@ import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields"
 import { findWeeklyWindowIssues } from "@/domain/availability/availability";
 import { isValidPeriodYear, PERIOD_YEAR_MAX, PERIOD_YEAR_MIN } from "@/domain/shared/inputLimits";
 import type { Client, WeeklyWindows } from "@/types";
+import { countsSessions } from "@/domain/service/serviceRegistry";
 
 export interface ClientEditorFormValues {
   /** 활동지원 바우처 재원별 시간 (문자열 입력 그대로) */
@@ -149,11 +150,11 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?:
     const n = parseHours(form.limits[service]);
     if (n === undefined) continue;
     if (isInvalidNumber(n)) {
-      errors[`limit-${service}`] = service === "시니어" ? "올바른 회차를 입력해주세요." : "올바른 시간을 입력해주세요.";
+      errors[`limit-${service}`] = countsSessions(service) ? "올바른 회차를 입력해주세요." : "올바른 시간을 입력해주세요.";
       continue;
     }
     // 시니어는 시간이 아니라 회차라 소수점이 있을 수 없다.
-    if (service === "시니어" && !Number.isInteger(n)) {
+    if (countsSessions(service) && !Number.isInteger(n)) {
       errors[`limit-${service}`] = "정수만 입력 가능합니다.";
       continue;
     }

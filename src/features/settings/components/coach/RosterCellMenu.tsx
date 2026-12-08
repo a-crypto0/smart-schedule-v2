@@ -5,7 +5,7 @@
 import { useRef } from "react";
 import { format, parseISO } from "date-fns";
 import { useDismissable } from "@/components/ui/useDismissable";
-import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
+import { HOUSE_COACH_DAY_TYPE_TABLE, houseCoachDayTypeLabel } from "@/constants";
 import type { HouseCoachShift, HouseCoachShiftPreset } from "@/types";
 import type { CellMenuState } from "./useHouseCoachRoster";
 
@@ -57,7 +57,7 @@ export function RosterCellMenu({
             const dayType = shift.dayType ?? "work";
             const label = dayType === "work"
               ? `${shift.shiftCode ?? `${shift.startTime}~${shift.endTime}`}`
-              : HOUSE_COACH_DAY_TYPE_LABELS[dayType];
+              : houseCoachDayTypeLabel(dayType);
             return (
               <div key={shift.id} className="flex items-center gap-1 px-3 py-1">
                 <span className="flex-1 truncate text-foreground">{label}</span>
@@ -104,7 +104,7 @@ export function RosterCellMenu({
           disabled={saving}
           className="w-full text-left px-3 py-2 hover:bg-sky-50 text-sky-700 font-medium transition-colors"
         >
-          주휴
+          {HOUSE_COACH_DAY_TYPE_TABLE.weeklyRest.label}
         </button>
         <button
           type="button"
@@ -112,7 +112,7 @@ export function RosterCellMenu({
           disabled={saving}
           className="w-full text-left px-3 py-2 hover:bg-emerald-50 text-emerald-700 font-medium transition-colors"
         >
-          연차
+          {HOUSE_COACH_DAY_TYPE_TABLE.annualLeave.label}
         </button>
         <button
           type="button"

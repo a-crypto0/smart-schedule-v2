@@ -36,6 +36,7 @@ import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { calcWork, type WorkCalcResult } from "@/domain/schedule/workCalculation";
 import type { Client, Schedule, ScheduleWriteInput, UserRole } from "@/types";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 /** 저장하는 사람 — 서버가 정규화한 편집자 역할(admin이 staff보다 우선). */
 interface ScheduleWriteEditor {
@@ -207,7 +208,7 @@ export function checkScheduleWrite(
   }
   const hasWarning = dailyLimitExcess !== null;
   // (하드면 위에서 막혔으니 여기 남은 넘침은 소프트다.)
-  if (item.service === "돌봄코치") {
+  if (hasAnnualLimit(item.service)) {
     // 숫자가 아니거나 음수인 한도는 건너뛰지 않고 거부한다.
     const annualLimit = resolveCareCoachAnnualLimit(client);
     if (annualLimit === null) return fail("invalid-client-limit", { clientId: item.clientId });
@@ -292,7 +293,7 @@ export function checkScheduleWriteBatch(
 
     const schedule = toPlanned(item, check, index);
     planned.push(schedule);
-    if (item.service === "돌봄코치") {
+    if (hasAnnualLimit(item.service)) {
       for (const year of scheduleAttributedYears(schedule)) {
         const key = annualKey(year, item.clientId);
         annualAdded.set(key, [...(annualAdded.get(key) ?? []), schedule]);

@@ -3,11 +3,12 @@
 "use client";
 import Link from "next/link";
 import { calendarHref } from "@/features/calendar/calendarLaunch";
-import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
+import { HOUSE_COACH_SHIFT_LABEL, houseCoachDayTypeLabel } from "@/constants";
 import { getCalendarDisplayHours, roundHoursToOneDecimal } from "@/domain/schedule/workHoursDisplay";
 import { clientServiceNames } from "@/domain/client/assignedClientSummary";
 import type React from "react";
 import type { Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";
+import { serviceDisplay } from "@/domain/service/serviceRegistry";
 
 export function ClientCard({ client, todayHours, upcomingCount, compact = false, showActions = false }: {
   /** 지원인력 홈은 서버 요약에서 만든 대상자다 — 한도 대신 서비스 이름(`serviceNames`)만 있다(B5-011). */
@@ -37,7 +38,7 @@ export function ClientCard({ client, todayHours, upcomingCount, compact = false,
           {services.map((s) => (
             <span
               key={s}
-              className={`font-medium shadow-sm ${compact ? "text-[11px] px-1.5 py-0.5 rounded" : "text-xs px-2.5 py-1 rounded-full"} ${(SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE).badge}`}
+              className={`font-medium shadow-sm ${compact ? "text-[11px] px-1.5 py-0.5 rounded" : "text-xs px-2.5 py-1 rounded-full"} ${serviceDisplay(s).badge}`}
             >
               {s}
             </span>
@@ -83,8 +84,7 @@ export function ClientCard({ client, todayHours, upcomingCount, compact = false,
 }
 
 export function QuickScheduleCard({ schedule }: { schedule: Schedule }) {
-  const st = SERVICE_COLOR_STYLES[schedule.service] ?? DEFAULT_SERVICE_COLOR_STYLE;
-  const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
+  const st = serviceDisplay(schedule.service);
 
   return (
     <div
@@ -92,13 +92,13 @@ export function QuickScheduleCard({ schedule }: { schedule: Schedule }) {
     >
       <div
         className="w-1 h-10 rounded-full shrink-0"
-        style={{ backgroundColor: st.accent }}
+        style={{ backgroundColor: st.color }}
       />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-0.5">
           <span className="font-semibold text-sm text-foreground">{schedule.clientName}</span>
           <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${st.badge}`}>
-            {abbr}
+            {st.abbr}
           </span>
           {schedule.pairSupport && (
             <span className="text-xs px-1.5 py-0.5 rounded font-bold bg-warning text-white" title="2인 동시 지원(예외)">2인</span>
@@ -124,7 +124,7 @@ export function TodayCoachShiftCard({ shift, todayStr }: { shift: HouseCoachShif
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-0.5">
           <span className="font-semibold text-sm text-foreground">
-            {isWork ? "주거코치 근무" : HOUSE_COACH_DAY_TYPE_LABELS[dayType] ?? dayType}
+            {isWork ? HOUSE_COACH_SHIFT_LABEL : houseCoachDayTypeLabel(dayType)}
           </span>
           {shift.shiftCode && (
             <span className="text-xs px-1.5 py-0.5 rounded font-medium bg-secondary text-foreground">{shift.shiftCode}</span>

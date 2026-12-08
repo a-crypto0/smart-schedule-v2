@@ -3,9 +3,8 @@
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { getUserRoles } from "@/domain/access/roles";
-import { ROLE_LABELS } from "@/constants";
-import { ActiveSwitch, ROLE_BADGES, ROLES } from "./accountParts";
+import { ALL_ROLES, getUserRoles, ROLE_TABLE } from "@/domain/access/roles";
+import { ActiveSwitch } from "./accountParts";
 import type { AppUser, UserRole } from "@/types";
 
 /**
@@ -79,9 +78,9 @@ export function AccountRow({
                   type="button"
                   onClick={openRoleEditor}
                   title="역할 수정"
-                  className={`text-xs px-1.5 py-0.5 rounded border font-medium transition-shadow hover:ring-2 hover:ring-primary/30 ${ROLE_BADGES[r]}`}
+                  className={`text-xs px-1.5 py-0.5 rounded border font-medium transition-shadow hover:ring-2 hover:ring-primary/30 ${ROLE_TABLE[r].badge}`}
                 >
-                  {ROLE_LABELS[r]}
+                  {ROLE_TABLE[r].label}
                 </button>
               ))}
             </div>
@@ -134,7 +133,7 @@ export function AccountRow({
       {editingRoles && (
         <div className="mt-2 pl-11 flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-muted-foreground mr-0.5">역할:</span>
-          {ROLES.map((r) => {
+          {ALL_ROLES.map((r) => {
             const checked = roleDraft.includes(r);
             return (
               <button
@@ -149,7 +148,7 @@ export function AccountRow({
                     : "bg-card text-muted-foreground border-border hover:border-primary/50"
                 }`}
               >
-                {ROLE_LABELS[r]}
+                {ROLE_TABLE[r].label}
               </button>
             );
           })}

@@ -37,7 +37,7 @@ describe("AI 근무표 지시 → 검증된 시나리오 초안", () => {
     const plan = buildAiRosterAdjustmentPlan(input({ workerAxisShifts: [{ id: "outside", date: "2026-09-02", workerId: "w1", service: "활동지원", startTime: "19:00", endTime: "21:00", hours: 2 }] }), [instruction()]);
     expect(plan.changes).toEqual([]);
     expect(plan.snapshot[0].endTime).toBe("19:00");
-    expect(plan.skipped[0].reason).toContain("시간이 겹칩니다");
+    expect(plan.skipped[0].reason).toBe("지원인력이 그 시간에 다른 근무 중");
   });
 
   it("다른 대상자의 바우처 사용량을 요청 대상자의 사용량에 합산하지 않는다", () => {
@@ -56,7 +56,7 @@ describe("AI 근무표 지시 → 검증된 시나리오 초안", () => {
       { id: "busy", date: "2026-08-31", workerId: "w1", service: "활동지원", startTime: "00:00", endTime: "23:00", hours: 48.5 },
     ] });
     expect(buildAiRosterAdjustmentPlan(base, [instruction({ extraMinutes: 30 })]).changes).toHaveLength(1); // 휴게 공제 후 48.5 + 3.5 = 52
-    expect(buildAiRosterAdjustmentPlan(base, [instruction({ extraMinutes: 60 })]).skipped[0].reason).toContain("주간");
+    expect(buildAiRosterAdjustmentPlan(base, [instruction({ extraMinutes: 60 })]).skipped[0].reason).toContain("주 52시간");
   });
 
   it("연간 사용량 요약은 예산에 반영하지만 지원인력·시간으로 학습하지 않는다", () => {
@@ -91,7 +91,7 @@ describe("AI 근무표 지시 → 검증된 시나리오 초안", () => {
     expect(validateScheduleInput(plan.snapshot[1]).date).toBe("2026-09-03");
     const unavailable = buildAiRosterAdjustmentPlan(input({ weeklyByWorker: { w1: { 3: [{ startTime: "00:00", endTime: "23:00" }] } } }), [request]);
     expect(unavailable.changes).toEqual([]);
-    expect(unavailable.skipped[0].reason).toContain("근무할 수 없는");
+    expect(unavailable.skipped[0].reason).toContain("근무 불가");
   });
 
   it("삭제는 요청 날짜의 근무만 초안에서 빼고 실제 입력은 보존한다", () => {
@@ -128,6 +128,6 @@ describe("AI 근무표 지시 → 검증된 시나리오 초안", () => {
     }), [request]);
 
     expect(plan.changes.map((change) => change.after?.date)).toEqual(["2026-09-10"]);
-    expect(plan.skipped).toContainEqual({ date: "2026-09-03", clientId: "c1", reason: "서비스 일일 한도를 넘습니다." });
+    expect(plan.skipped).toContainEqual({ date: "2026-09-03", clientId: "c1", reason: "서비스 일일 한도 초과" });
   });
 });

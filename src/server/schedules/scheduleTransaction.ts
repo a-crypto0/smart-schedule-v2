@@ -20,6 +20,7 @@ import {
 } from "@/domain/shared/holidayIndex";
 import type { AuditActor } from "@/domain/audit/auditLog";
 import type { HouseCoachDayType, Schedule } from "@/types";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 export function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefined }): Schedule {
   return { id: doc.id, ...doc.data() } as Schedule;
@@ -50,7 +51,7 @@ export function collectScheduleLockIds(
   const lockIds = new Set<string>();
   for (const schedule of schedules) {
     collectDateLockIds([schedule]).forEach((id) => lockIds.add(id));
-    if (schedule.service === "돌봄코치") {
+    if (hasAnnualLimit(schedule.service)) {
       scheduleAttributedYears(schedule).forEach((year) => lockIds.add(`annual-${year}-${schedule.clientId}`));
     }
   }

@@ -4,6 +4,7 @@
 import { DEFAULT_CARRYOVER_START_MONTH, getWelfareAllocationAfterExtended } from "@/domain/client/clientLimits";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import type { Schedule, Client } from "@/types";
+import { isActivityVoucherService } from "@/domain/service/serviceRegistry";
 
 type CarryoverSeedFields = Pick<Client, "활동지원CarryoverStartMonth" | "활동지원CarryoverStartYear" | "활동지원InitialCarryover">;
 
@@ -72,7 +73,7 @@ export function calcActiveSupportCarryover(
     // 사용 = 실근무(월 귀속) + 가산수당(자정 전·후 실제 발생 비중으로 월 귀속).
     // 현황(사용/잔여)과 동일하게 바우처를 소진한다 → 잔여가 그대로 이월된다.
     const used = historicalSchedules
-      .filter((s) => s.clientId === clientId && s.service === "활동지원")
+      .filter((s) => s.clientId === clientId && isActivityVoucherService(s.service))
       .reduce(
         (sum, s) =>
           sum + getHoursForMonthPrefix(s, prefix) + getBonusHoursForMonthPrefix(s, prefix, holidaySet),

@@ -2,7 +2,6 @@
 // 근무 쓰기 입력(ScheduleWriteInput) 검증 — 순수 로직 (api/schedules POST가 사용).
 // 검증 실패 시 던지는 Error 메시지는 서버의 getScheduleMutationErrorStatus(`server/http/scheduleMutationErrorStatus.ts`)가 HTTP 상태로 매핑한다.
 
-import { SERVICES } from "@/constants";
 import {
   isConsistentTimeRange,
   isValidDateString,
@@ -12,7 +11,7 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Schedule, ScheduleWriteInput } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
-import { allowsPairSupport } from "@/domain/service/serviceRegistry";
+import { allowsPairSupport, isServiceName } from "@/domain/service/serviceRegistry";
 
 export function validateScheduleInput(value: unknown): ScheduleWriteInput {
   const item = value as Partial<ScheduleWriteInput>;
@@ -25,7 +24,7 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
     typeof item.startTime !== "string" ||
     typeof item.endTime !== "string" ||
     !isValidFreeText(item.note) ||
-    !SERVICES.includes(item.service as (typeof SERVICES)[number]) ||
+    !isServiceName(item.service) ||
     !isValidDateString(item.date) ||
     !isValidTimeString(item.startTime) ||
     !isValidTimeString(item.endTime) ||

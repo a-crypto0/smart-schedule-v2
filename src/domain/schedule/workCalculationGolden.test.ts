@@ -8,7 +8,7 @@
 // 계산 규칙을 **의도해서** 바꾸면 이 테스트가 깨진다. 그때는 바뀐 동작을 읽을 수 있는 단위 테스트로 먼저
 // 고정하고, 실패 메시지에 나온 새 지문으로 바꾼다(지문만 고치고 넘어가지 않는다).
 import { describe, expect, it } from "vitest";
-import { SERVICES } from "@/constants";
+import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 import {
   getDailyLimitHours,
   hasBreakDeduction,
@@ -68,7 +68,7 @@ const DATES = [
   "2026-05-25", "2026-05-30", "2026-05-31", "2026-06-01", "2026-12-31", "2027-01-01",
 ];
 // 능력표에 없는 서비스도 넣는다 — 표 밖 기본값까지 그대로여야 한다.
-const ALL_SERVICES = [...SERVICES, "표에없는서비스"];
+const ALL_SERVICES = [...SERVICE_NAMES, "표에없는서비스"];
 const WORKERS = ["w1", "w2", "vacant"];
 const CLIENTS = ["c1", "c2", "c3"];
 

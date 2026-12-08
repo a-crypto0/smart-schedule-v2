@@ -146,7 +146,7 @@ export const LEGACY_COUNT_CHECKS: LegacyCountCheck[] = [
     collection: "schedules",
     current: { collection: "schedules", filters: [{ field: "service", op: "in", value: [...SERVICE_NAMES] }] },
     keep: true,
-    ifZero: ["유지 권장 — 표 밖 기본값(UNLISTED_SERVICE_SUNDAY_FACTOR·DEFAULT_SERVICE_COLOR_STYLE)은 두어도 된다."],
+    ifZero: ["유지 권장 — 표 밖 기본값(UNLISTED_SERVICE_SUNDAY_FACTOR·`serviceDisplay`의 표 밖 표시)은 두어도 된다."],
     ifFound: [
       "npm run check:legacy -- --detail --yes로 이름을 본다. 이름을 고칠지(가산·색이 바뀐다) 사람이 정하기 전에는 기본값을 지우지 않는다.",
     ],

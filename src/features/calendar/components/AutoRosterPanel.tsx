@@ -13,7 +13,7 @@ import toast from "react-hot-toast";
 import { Button } from "@/components/ui/Button";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { buildAutoRosterPlan } from "@/domain/roster/autoRosterPlan";
-import type { AutoRosterInput, AutoRosterStage, SkipReason } from "@/domain/roster/autoRosterTypes";
+import { SKIP_REASON_LABELS, type AutoRosterInput, type AutoRosterStage, type SkipReason } from "@/domain/roster/autoRosterTypes";
 import { fetchSchedulesByWorkers } from "@/services/schedule.service";
 import { fetchWorkerAvailability } from "@/services/worker-availability.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
@@ -42,19 +42,6 @@ interface Props {
   patterns: Pattern[];
   onClose: () => void;
 }
-
-const SKIP_TEXT: Record<SkipReason, string> = {
-  "overlap-worker": "지원인력이 그 시간에 다른 근무 중",
-  "overlap-client": "대상자가 그 시간에 다른 근무 중",
-  "daily-limit": "일일 한도 초과",
-  "annual-limit": "연간 한도 초과",
-  "budget-exhausted": "남은 배정으로는 부족",
-  "worker-unavailable": "지원인력 근무 불가",
-  "client-unavailable": "대상자 이용 가능 시간대 밖",
-  "weekly-52h": "주 52시간 초과",
-  "no-session-length": "1회 이용시간을 알 수 없음 (대상자 설정 필요)",
-  "no-worker": "배정 가능한 담당 인력 없음",
-};
 
 function fmtAmount(value: number, unit: "hours" | "won"): string {
   if (unit === "won") return `${Math.round(value).toLocaleString()}원`;
@@ -318,7 +305,7 @@ export function AutoRosterPanel(props: Props) {
                     <ul className="text-xs space-y-1">
                       {groupSkipped(stage).map((group) => (
                         <li key={group.reason} className="rounded border border-gray-200 px-2 py-1.5">
-                          <span className="font-medium text-gray-700">{SKIP_TEXT[group.reason]}</span>
+                          <span className="font-medium text-gray-700">{SKIP_REASON_LABELS[group.reason]}</span>
                           <span className="text-gray-400"> · {group.count}건</span>
                           <span className="block text-gray-400 truncate">{group.sample.join(", ")}</span>
                         </li>

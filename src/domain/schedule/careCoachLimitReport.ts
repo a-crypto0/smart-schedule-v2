@@ -6,6 +6,7 @@ import { calcCareCoachUsedHoursForYear } from "@/domain/schedule/careCoachLimit"
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
 import type { RecalcRange, RecalcUpdate } from "@/domain/schedule/scheduleRecalcPlan";
+import { voucherKindOfService } from "@/domain/service/serviceRegistry";
 
 /**
  * 인력 1명의 그 달 돌봄코치 실근무 상한 — 60시간 **미만**만 허용한다(설계 결정 D6-08, 59.5h까지). 서버 가드(설계 E36)가 생기면
@@ -43,7 +44,7 @@ export interface WorkerMonthlyOverCap {
 export function findWorkerMonthlyOverCap(rows: readonly CareCoachRow[], range: RecalcRange): WorkerMonthlyOverCap[] {
   const totalMinutes = new Map<string, number>();
   for (const row of rows) {
-    if (row.service !== "돌봄코치" || isVacantWorkerId(row.workerId)) continue;
+    if (voucherKindOfService(row.service) !== "careCoach" || isVacantWorkerId(row.workerId)) continue;
     if ((range.from && row.date < range.from) || (range.to && row.date > range.to)) continue;
     const key = `${row.workerId}|${row.date.slice(0, 7)}`;
     totalMinutes.set(key, (totalMinutes.get(key) ?? 0) + Math.round(row.hours * 60));

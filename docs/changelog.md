@@ -7,6 +7,19 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 3 — U11 능력표·코드표 한 벌·이름 정리 (E25 — D5-02 · E26 — D5-01 · E29 — D5-06)
+
+서비스 정보가 능력표 밖 다섯 곳에 있었고 표에 없는 능력이 한글 이름 비교 59줄로 흩어져 있었다. 역할·근태·주거코치 하루 유형·등급도 목록이 여러 벌이었다(설계 5단계 부족한 점 1·2·5).
+- 서비스(E25) — `src/domain/service/serviceRegistry.ts`에 표시 칸(`display` — 약어·색·배지·카드·설명, 표 밖은 `serviceDisplay`가 회색)과 능력 칸(회차 단위·연간 한도·시니어 겹침 예외·
+  확장형 선택·자부담·가산 순위)을 넣었다. `src/constants/services.ts`·`src/constants/colors.ts`와 용어집의 서비스 설명은 지웠다. 이름 비교는 술어(`hasAnnualLimit`·`countsSessions`·
+  `isActivityVoucherService`·`overlapsVisitServices`·`hasExtendedOption`·`isSelfPayService`·`typeABonusPriority`)로, 조회 값은 `ANNUAL_LIMIT_SERVICE`·`SELF_PAY_SERVICE`로.
+  근무·패턴 CSV 읽기는 능력표를 읽어야 해 `domain/schedule/scheduleCsv.ts`·`domain/voucher/patternCsv.ts`로 옮겼다(shared → service는 디렉터리 순환).
+- 코드표(E26) — 역할 `ROLE_TABLE`(라벨·배지, CSV 별칭도 표에서), 장기요양 등급 `LTC_CLIENT_GRADES`·`LTC_RATE_GRADES`(두 벌의 내용이 달랐다), 근태 `STAFF_ATTENDANCE_TYPE_TABLE`
+  (라벨·차감 일수 — 라우트 사본·if 문 정리), 주거코치 하루 유형 `HOUSE_COACH_DAY_TYPE_TABLE`(라벨·짧은 글자·색 — 근무표 칸·카드·모달·CSV 별칭), 공휴일 처리 `PATTERN_HOLIDAY_POLICY_TABLE`,
+  건너뜀 이유 `SKIP_REASON_LABELS`(자동 생성 화면과 AI 조정의 문구가 달랐다). 대조 테스트 ⑦에 장기요양 등급을 더했다. 재원은 필드 이름과 함께 U38.
+- 이름(E29) — 근무표 '바우처' 거르기 → '서비스', 변경 이력 거르기 9 → 17개(`AUDIT_RESOURCE_LABELS` — 빠지면 tsc), 급여·엑셀 저장의 '주거코치' → '주거코치 근무'(급여 캐시 v3),
+  공휴일만 패턴 표시 '공휴일만 적용' → '공휴일만'.
+
 ## 2026-12-08 설계 실행 묶음 3 — U10 오류 코드표 (E28 — D5-05)
 
 서버 코드 107개를 화면 문구 표 11곳이 따로 다뤄 13개는 원문 코드가 보였고, 영어 본문 11곳, 업무 거부인데 500이 되는 코드가 있었다(설계 6단계 부족한 점 4).

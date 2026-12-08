@@ -2,8 +2,7 @@
 // 관리(사회복지사/관리자) 현황 뷰 — 대상자별 한도·바우처 현황. SummaryPanel에서 분리(동작 불변).
 "use client";
 import { useMemo } from "react";
-import { SERVICE_COLORS } from "@/constants";
-import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
+import { isActivityVoucherService, LTC_VISIT_SERVICES, serviceDisplay } from "@/domain/service/serviceRegistry";
 import { isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { buildClientMonthSummaries, type ServiceRow } from "@/domain/client/clientMonthSummary";
 import { buildWorkerMonthStats } from "@/domain/schedule/workerMonthStats";
@@ -25,7 +24,7 @@ const CARD_TOTAL_TITLE = "모든 서비스의 사용 시간(가산 포함)과 �
  */
 function hasVoucherNotes(row: ServiceRow, historyMissing: boolean): boolean {
   if (row.annualStats !== undefined && !historyMissing) return true;
-  if (row.service !== "활동지원") return false;
+  if (!isActivityVoucherService(row.service)) return false;
   if (row.extendedDeduction > 0 || row.holidayBonusHours > 0) return true;
   return !historyMissing && (row.carryoverHours > 0 || row.복지부Base > 0);
 }
@@ -195,12 +194,12 @@ export function ManagerSummaryPanel({
                     <div className="flex items-center gap-1.5 text-xs text-foreground font-medium">
                       <span
                         className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: SERVICE_COLORS[service] ?? "#6B7280" }}
+                        style={{ backgroundColor: serviceDisplay(service).color }}
                       />
                       {service}
                     </div>
 
-                    {service === "활동지원" && extendedDeduction > 0 && (
+                    {isActivityVoucherService(service) && extendedDeduction > 0 && (
                       <p className="text-xs text-violet-500 mt-0.5">
                         주간활동 확장형 {fmt(extendedDeduction)}h 차감 반영{" "}
                         <InfoTip label="확장형 도움말" text="주간활동 확장형: 그 해 정해진 시간을 활동지원 복지부 배정에서 미리 빼고 계산합니다(복지부보다 많으면 복지부까지만). 대상자 설정에 입력한 이용 시간과는 무관하고, 복지부 이월도 뺀 뒤의 복지부로 계산합니다." />
@@ -208,7 +207,7 @@ export function ManagerSummaryPanel({
                     )}
 
                     {/* 서울시 명절 추가 시간 (명절 달에만, 이월 없음) */}
-                    {service === "활동지원" && holidayBonusHours > 0 && (
+                    {isActivityVoucherService(service) && holidayBonusHours > 0 && (
                       <p className="text-xs text-rose-500 mt-0.5">
                         서울시 명절 추가 +{fmt(holidayBonusHours)}h 포함 (이월 안 됨)
                         <InfoTip label="명절 추가 도움말" text="서울시 바우처 이용자는 명절(설날·추석)이 있는 달에 서울시가 추가로 주는 활동지원 시간을 이 달 한도에 더합니다. 다음 달로 이월되지 않고 이 달 안에 사용해야 합니다." />
@@ -216,18 +215,18 @@ export function ManagerSummaryPanel({
                     )}
 
                     {/* 활동지원 이월 — 이력 조회가 실패하면 값이 부풀어 오르므로 숨긴다. */}
-                    {service === "활동지원" && !historyMissing && carryoverHours > 0 && (
+                    {isActivityVoucherService(service) && !historyMissing && carryoverHours > 0 && (
                       <p className="text-xs text-blue-500 mt-0.5">
                         복지부 {fmt(복지부Base)}h + 이월 {fmt(carryoverHours)}h 포함
                         <InfoTip termKey="이월" className="ml-1" />
                       </p>
                     )}
-                    {service === "활동지원" && !historyMissing && 복지부Base > 0 && nextCarryover > 0 && (
+                    {isActivityVoucherService(service) && !historyMissing && 복지부Base > 0 && nextCarryover > 0 && (
                       <p className="text-xs text-indigo-400 mt-0.5">
                         다음달 이월 예상: {fmt(nextCarryover)}h
                       </p>
                     )}
-                    {service === "활동지원" && !historyMissing && 복지부Base > 0 && nextCarryover === 0 && (
+                    {isActivityVoucherService(service) && !historyMissing && 복지부Base > 0 && nextCarryover === 0 && (
                       <p className="text-xs text-muted-foreground mt-0.5">
                         다음달 이월 예상: 없음
                       </p>

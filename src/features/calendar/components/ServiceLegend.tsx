@@ -1,6 +1,6 @@
 // src/features/calendar/components/ServiceLegend.tsx
 // 달력 색상 범례 — 이번 달에 표시 중인 서비스의 약어 배지와 보조 레이어 색을 안내한다.
-import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_ABBR, SERVICE_COLOR_STYLES } from "@/constants";
+import { serviceDisplay } from "@/domain/service/serviceRegistry";
 
 interface Props {
   services: string[];
@@ -15,11 +15,11 @@ export function ServiceLegend({ services, showTodo = true, todoColorByClient = t
   return (
     <div className="no-print flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 bg-muted/30 border-b border-border text-xs text-muted-foreground">
       {services.map((s) => {
-        const st = SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE;
+        const st = serviceDisplay(s);
         return (
           <span key={s} className="flex items-center gap-1">
             <span className={`${st.badge} px-1 py-0.5 rounded text-xs font-bold leading-none`}>
-              {SERVICE_ABBR[s] ?? s}
+              {st.abbr}
             </span>
             {s}
           </span>

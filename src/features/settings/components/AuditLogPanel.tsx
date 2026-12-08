@@ -3,22 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { subscribeRecentAuditLogs } from "@/services/audit-log.service";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
-import { formatAuditAction, formatAuditSummary, formatAuditTimestamp } from "@/features/settings/components/auditLogView";
+import {
+  AUDIT_RESOURCE_FILTERS,
+  formatAuditAction,
+  formatAuditSummary,
+  formatAuditTimestamp,
+  matchesAuditResource,
+} from "@/features/settings/components/auditLogView";
 import type { AuditLog } from "@/domain/audit/auditLog";
-
-/** 리소스 대분류 필터 — 액션 문자열의 접두어로 묶는다 */
-const RESOURCE_FILTERS = [
-  { value: "", label: "전체 유형" },
-  { value: "schedule", label: "근무" },
-  { value: "client", label: "대상자" },
-  { value: "todo", label: "할일" },
-  { value: "pattern", label: "패턴" },
-  { value: "houseCoach", label: "주거코치" },
-  { value: "staffAttendance", label: "근태" },
-  { value: "admin", label: "계정/관리" },
-  { value: "user", label: "가입" },
-  { value: "settings", label: "설정" },
-] as const;
 
 export function AuditLogPanel() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -31,7 +23,7 @@ export function AuditLogPanel() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return logs.filter((log) => {
-      if (actionFilter && !log.action.startsWith(actionFilter)) return false;
+      if (!matchesAuditResource(log.action, actionFilter)) return false;
       if (!q) return true;
       const haystack = `${log.actorName} ${formatAuditAction(log.action)} ${formatAuditSummary(log)} ${log.resourceId}`.toLowerCase();
       return haystack.includes(q);
@@ -60,7 +52,8 @@ export function AuditLogPanel() {
           className="settings-select sm:w-40"
           aria-label="작업 유형 필터"
         >
-          {RESOURCE_FILTERS.map((f) => (
+          <option value="">전체 유형</option>
+          {AUDIT_RESOURCE_FILTERS.map((f) => (
             <option key={f.value} value={f.value}>{f.label}</option>
           ))}
         </select>

@@ -53,7 +53,7 @@ const TOUCH_SENSOR_OPTIONS = { activationConstraint: { delay: 250, tolerance: 8 
 export function UnifiedCalendar({ initialClients = [], initialDate, initialScenarioId, launchAction }: { initialClients?: string[]; initialDate?: string; initialScenarioId?: string; launchAction?: CalendarLaunchAction }) {
   const { user } = useAuth();
   const { currentDate, year, month, monthPrefix, prevMonth, nextMonth, goToday } = useCalendarMonth(initialDate);
-  // 필터·레이어 상태(대상자/근무자/바우처 필터, 근무·할일·주거코치 레이어).
+  // 필터·레이어 상태(대상자/근무자/서비스 필터, 근무·할일·주거코치 레이어).
   const {
     layers, setLayers, filterWorkers, setFilterWorkers, filterClients, setFilterClients,
     filterServices, setFilterServices, clientFilterOpenSignal, setClientFilterOpenSignal, toggleClientFilter,

@@ -10,7 +10,6 @@ import { getAdminDb } from "@/server/firebase/admin";
 import { requireScheduleEditor } from "@/server/firebase/admin";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { buildScenarioAuditLog } from "@/domain/audit/auditLog";
-import { SERVICES } from "@/constants";
 import {
   isConsistentTimeRange,
   isValidDateString,
@@ -18,15 +17,13 @@ import {
 } from "@/domain/schedule/scheduleMutation";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { isValidPeriodYear, MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
-import { allowsPairSupport } from "@/domain/service/serviceRegistry";
+import { allowsPairSupport, isServiceName } from "@/domain/service/serviceRegistry";
 import type { ScenarioBaselineItem, ScenarioSchedule } from "@/types";
 
 const MAX_SNAPSHOT_ITEMS = 1000;
 const MAX_NAME_LENGTH = 60;
 const MAX_SERIALIZED_BYTES = 800_000; // Firestore 문서 1MB 한도 대비 여유
 const FINGERPRINT_PATTERN = /^[0-9a-f]{16}$/; // scheduleContentFingerprint 출력 형식
-
-const SERVICE_SET = new Set<string>(SERVICES);
 
 function toBool(value: unknown): boolean {
   return value === true;
@@ -45,7 +42,7 @@ function validateSnapshotItem(value: unknown): ScenarioSchedule {
     typeof item.clientId !== "string" ||
     !isValidFirestoreDocumentId(item.clientId) ||
     typeof item.service !== "string" ||
-    !SERVICE_SET.has(item.service) ||
+    !isServiceName(item.service) ||
     typeof item.workerId !== "string" ||
     !isValidFirestoreDocumentId(item.workerId) ||
     typeof item.startTime !== "string" ||

@@ -382,11 +382,11 @@ describe("보기·필터·내보내기", () => {
     expect(last("MatrixView")!.readOnly).toBe(false);
   });
 
-  it("바우처 필터를 걸면 달력·엑셀식 인쇄·CSV가 같은 목록을 쓴다", async () => {
+  it("서비스 필터를 걸면 달력·엑셀식 인쇄·CSV가 같은 목록을 쓴다", async () => {
     const printWin = { close: vi.fn() };
     window.open = vi.fn(() => printWin) as unknown as typeof window.open;
     renderCalendar(ADMIN, { initialClients: ["c1"] });
-    fireEvent.click(screen.getByRole("button", { name: /바우처 전체/ }));
+    fireEvent.click(screen.getByRole("button", { name: /서비스 전체/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "자부담" }));
     expect(screen.queryByTitle(/김가람 · 활동지원/)).toBeNull();
     expect(screen.getByTitle(/김가람 · 자부담 · 인력 2/)).toBeTruthy();

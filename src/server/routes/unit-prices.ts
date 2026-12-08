@@ -3,7 +3,6 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { type DocumentData } from "@/server/firebase/firestore";
-import { LTC_GRADES } from "@/constants";
 import { LTC_VISIT_SERVICES, type LtcVisitService } from "@/domain/service/serviceRegistry";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildUnitPriceAuditLog } from "@/domain/audit/auditLog";
@@ -12,6 +11,7 @@ import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 import type { UnitPrice } from "@/types";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { LTC_RATE_GRADES } from "@/domain/service/voucherPricing";
 
 type UnitPriceInput = Omit<UnitPrice, "id" | "createdAt" | "updatedAt"> & {
   id?: string;
@@ -25,7 +25,7 @@ function validateUnitPriceInput(value: unknown): UnitPriceInput {
     typeof item.service !== "string" ||
     !LTC_VISIT_SERVICES.includes(item.service as LtcVisitService) ||
     typeof item.grade !== "string" ||
-    !LTC_GRADES.includes(item.grade as (typeof LTC_GRADES)[number]) ||
+    !(LTC_RATE_GRADES as readonly string[]).includes(item.grade) ||
     typeof item.minMinutes !== "number" ||
     !Number.isInteger(item.minMinutes) ||
     item.minMinutes < 0 ||

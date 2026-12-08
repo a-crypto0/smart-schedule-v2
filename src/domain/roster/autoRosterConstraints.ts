@@ -21,6 +21,7 @@ import { weekKey } from "@/domain/shared/dateHelpers";
 import type { SkipReason } from "@/domain/roster/autoRosterTypes";
 import type { Client, MonthAvailability, Schedule, WeeklyWindows, WorkerAxisShift } from "@/types";
 import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 /** 판정 대상 후보 — 아직 문서가 아닌 "놓아 볼 자리". */
 export interface Candidate {
@@ -208,7 +209,7 @@ export function checkCandidate(
   // ⑥ 돌봄코치 연간 — 한도 미설정 대상자도 서버가 240h로 막으므로 배정과 별개로 검사한다.
   //    서버와 같은 판정이다: 연말 야간(12/31 → 1/1)은 해마다 그 해 귀속분만 더한다(B1-006).
   //    풀은 그 해 근무라 이듬해 몫은 풀에 든 연말 야간만 본다(이듬해 1/1 이후 근무는 서버가 본다).
-  if (candidate.service === "돌봄코치") {
+  if (hasAnnualLimit(candidate.service)) {
     const overflow = findCareCoachAnnualOverflow(
       { ...scope, startTime: candidate.startTime, endTime: candidate.endTime, isOvernightEnd: candidate.isOvernightEnd, hours: calc.effectiveHours },
       context.careCoachAnnual,

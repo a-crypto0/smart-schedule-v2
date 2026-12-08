@@ -13,13 +13,14 @@ import { subscribeWorkers } from "@/services/worker-directory.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/domain/access/permissions";
 import { hasRole } from "@/domain/access/roles";
-import { SERVICE_COLORS, WEEKDAY_LABELS } from "@/constants";
-import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern } from "@/domain/shared/csv/patterns";
+import { WEEKDAY_LABELS } from "@/constants";
+import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern } from "@/domain/voucher/patternCsv";
 import { CSV_HOMONYM_HELP } from "@/domain/shared/csv/core";
-import { resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
+import { PATTERN_HOLIDAY_POLICY_TABLE, resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
 import { downloadTextFile } from "@/utils/downloadTextFile";
+import { serviceDisplay } from "@/domain/service/serviceRegistry";
 
 const SERVICE_ORDER: Record<string, number> = {
   "활동지원": 1,
@@ -280,7 +281,7 @@ export function PatternList() {
                           key={s}
                           className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 text-xs text-foreground"
                         >
-                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: SERVICE_COLORS[s] ?? "#6B7280" }} />
+                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: serviceDisplay(s).color }} />
                           {s}
                         </span>
                       ))}
@@ -318,10 +319,10 @@ export function PatternList() {
                             <p className="text-xs text-muted-foreground truncate">
                               {p.workerName} · {p.startTime}~{p.endTime}
                               {resolvePatternHolidayPolicy(p) === "exclude" && (
-                                <span className="ml-1 text-amber-600">· 공휴일 제외</span>
+                                <span className="ml-1 text-amber-600">· {PATTERN_HOLIDAY_POLICY_TABLE.exclude.label}</span>
                               )}
                               {resolvePatternHolidayPolicy(p) === "only" && (
-                                <span className="ml-1 text-emerald-600">· 공휴일만 적용</span>
+                                <span className="ml-1 text-emerald-600">· {PATTERN_HOLIDAY_POLICY_TABLE.only.label}</span>
                               )}
                               {p.isOvernightEnd && (
                                 <span className="ml-1 text-purple-600">· 야간</span>

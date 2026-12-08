@@ -1,5 +1,5 @@
 // src/features/calendar/components/useCalendarFilters.ts
-// 달력 필터·레이어 상태(대상자/근무자/바우처 필터, 근무·할일·주거코치 레이어)를
+// 달력 필터·레이어 상태(대상자/근무자/서비스 필터, 근무·할일·주거코치 레이어)를
 // UnifiedCalendar에서 분리한 훅. 순수 상태 소유 — 파생 로직은 컴포넌트에 남는다.
 "use client";
 import { useEffect, useState } from "react";
@@ -24,7 +24,7 @@ export function useCalendarFilters(initialClients: string[]): {
   const [layers, setLayers] = useState<CalendarLayers>({ schedule: true, todo: true, coach: false });
   const [filterWorkers, setFilterWorkers] = useState<string[]>([]);
   const [filterClients, setFilterClients] = useState<string[]>(initialClients);
-  // 바우처(서비스) 필터 — 비어 있으면 전체. 대상자·인력과 함께 "화면에 보이는 것"을 정하므로
+  // 서비스 필터 — 비어 있으면 전체. 대상자·인력과 함께 "화면에 보이는 것"을 정하므로
   // 화면 목록(인쇄·CSV)·이달 삭제·지난달 복사가 같은 술어(domain/schedule/calendarFilter)로 본다.
   // 시나리오 복제는 대상자 축만 본다(반영이 대상자-월 전체를 대체한다).
   const [filterServices, setFilterServices] = useState<string[]>([]);

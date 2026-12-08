@@ -2,10 +2,9 @@
 // 계정 찾기 — 이름·아이디 검색(이름은 초성도) + 역할 필터 칩('전체'와 네 역할).
 // AccountList에서 분리(동작 불변, B1 3-E). 거르는 규칙은 useAccountManagement가 맡는다.
 "use client";
-import { ROLE_LABELS } from "@/constants";
 import { SearchField } from "@/features/settings/components/SearchField";
 import type { UserRole } from "@/types";
-import { ROLES } from "./accountParts";
+import { ALL_ROLES, ROLE_TABLE } from "@/domain/access/roles";
 
 export function AccountFilters({
   query,
@@ -27,7 +26,7 @@ export function AccountFilters({
         label="계정 검색 (이름은 초성 검색 가능)"
       />
       <div className="flex flex-wrap gap-1.5">
-        {(["all", ...ROLES] as const).map((r) => {
+        {(["all", ...ALL_ROLES] as const).map((r) => {
           const selected = roleFilter === r;
           return (
             <button
@@ -39,7 +38,7 @@ export function AccountFilters({
                   : "bg-card text-muted-foreground border-border hover:border-primary/50"
               }`}
             >
-              {r === "all" ? "전체" : ROLE_LABELS[r]}
+              {r === "all" ? "전체" : ROLE_TABLE[r].label}
             </button>
           );
         })}

@@ -1,12 +1,12 @@
 // src/features/calendar/modals/ScheduleForm.tsx
 import { Button } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
-import { SERVICES } from "@/constants";
 import { VACANT_WORKER_ID, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { WorkCalcResult } from "@/domain/schedule/workCalculation";
 import type { WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import type { Client, ScheduleModalState, Worker } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
+import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 
 export interface ScheduleFormState {
   date: string;
@@ -100,7 +100,7 @@ export function ScheduleForm({
       <div>
         <label htmlFor={`${fieldId}-service`} className="form-label">서비스</label>
         <select id={`${fieldId}-service`} value={form.service} onChange={(event) => onChange("service", event.target.value)} className="form-select">
-          {SERVICES.map((service) => <option key={service} value={service}>{service}</option>)}
+          {SERVICE_NAMES.map((service) => <option key={service} value={service}>{service}</option>)}
         </select>
       </div>
       <div>

@@ -6,14 +6,14 @@ import { Button } from "@/components/ui/Button";
 import { MultiSelectFilter } from "@/features/calendar/components/MultiSelectFilter";
 import { clientIdsForTeams, fullySelectedTeamNames, type TeamGroup } from "@/features/calendar/components/helpers/teamGroups";
 import type { CalendarColorBy } from "@/features/calendar/components/useCalendarPreferences";
-import { SERVICES } from "@/constants";
 import { CLIENT_SEARCH_MIN_QUERY_LENGTH } from "@/domain/access/clientDirectory";
 import type { CalendarLayers } from "@/types";
+import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 
 type FilterItem = { id: string; name: string };
 
-/** 바우처 필터 항목 — 서비스명이 곧 id다(근무 문서의 `service` 값과 같은 문자열). */
-const SERVICE_FILTER_ITEMS: FilterItem[] = SERVICES.map((service) => ({ id: service, name: service }));
+/** 서비스 필터 항목 — 서비스명이 곧 id다(근무 문서의 `service` 값과 같은 문자열). */
+const SERVICE_FILTER_ITEMS: FilterItem[] = SERVICE_NAMES.map((service) => ({ id: service, name: service }));
 
 interface CalendarFilterBarProps {
   clients: FilterItem[];
@@ -22,7 +22,7 @@ interface CalendarFilterBarProps {
   workers: FilterItem[];
   selectedClientIds: string[];
   selectedWorkerIds: string[];
-  /** 바우처(서비스) 필터에 고른 값. 비어 있으면 전체 */
+  /** 서비스 필터에 고른 값. 비어 있으면 전체 */
   selectedServices: string[];
   layers: CalendarLayers;
   clientFilterOpenSignal: number;
@@ -99,7 +99,7 @@ export function CalendarFilterBar({
           필터 {mobileOpen ? "▲" : "▼"}
         </Button>
       </div>
-      {/* 왼쪽 = 무엇을 볼지(대상자·지원인력·바우처), 오른쪽 = 어떻게 볼지(레이어·색·범례).
+      {/* 왼쪽 = 무엇을 볼지(대상자·지원인력·서비스), 오른쪽 = 어떻게 볼지(레이어·색·범례).
           예전에는 둘이 한 줄에 섞여 있었고 팀이 대상자와 별개의 필터처럼 보였다. */}
       <div className={`${mobileOpen ? "flex" : "hidden"} flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pb-2 pt-1 md:flex md:py-2`}>
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="보는 대상">
@@ -127,10 +127,10 @@ export function CalendarFilterBar({
           {canFilterWorkers && (
             <MultiSelectFilter label="지원인력" items={workers} selectedIds={selectedWorkerIds} onChange={onWorkerChange} placeholder="이름·초성 (예: ㄱㄱㅅ)" searchLabel={selectedClientIds.length > 0 ? "담당 지원인력 검색" : "지원인력 검색"} className="w-40" />
           )}
-          {/* 바우처(서비스) — 대상자·인력과 달리 목록이 9종으로 고정이라 좁히지 않고 전부 낸다.
-              같은 대상자의 활동지원만/자부담만 떼어 보는 데 쓴다. 할 일·주거코치 근무에는 바우처
+          {/* 서비스 — 대상자·인력과 달리 목록이 9종으로 고정이라 좁히지 않고 전부 낸다.
+              같은 대상자의 활동지원만/자부담만 떼어 보는 데 쓴다. 할 일·주거코치 근무에는 서비스
               축이 없으므로 여기서 걸러지지 않는다 — 그 둘은 오른쪽 표시 토글이 맡는다. */}
-          <MultiSelectFilter label="바우처" items={SERVICE_FILTER_ITEMS} selectedIds={selectedServices} onChange={onServiceChange} placeholder="바우처 검색" searchLabel="바우처 검색" className="w-40" selectAllLabel="바우처 전체 선택" />
+          <MultiSelectFilter label="서비스" items={SERVICE_FILTER_ITEMS} selectedIds={selectedServices} onChange={onServiceChange} placeholder="서비스 검색" searchLabel="서비스 검색" className="w-40" selectAllLabel="서비스 전체 선택" />
           {canFilterWorkers && onOpenWorkerSchedule && (
             <Button type="button" variant="ghost" size="sm" onClick={onOpenWorkerSchedule} title="다른 팀 지원인력 1명의 한 달 근무를 읽기 전용으로 봅니다">
               <svg className="mr-1 size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>

@@ -46,6 +46,7 @@ import {
   emptyScheduleUpdateProgress,
 } from "@/server/schedules/scheduleUpdateBatches";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
+import { ANNUAL_LIMIT_SERVICE, hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 /** 미리 보기·실행을 합쳐 관리자 1명이 1시간에 부를 수 있는 횟수 — 1회가 근무 최대 3,000건을 읽는다. */
 const RECALC_RATE_LIMIT = { maxAttempts: 20, windowMs: 60 * 60 * 1000 };
@@ -165,7 +166,7 @@ async function careCoachWarnings(
   plan: ReadonlyArray<RecalcUpdate<RecalcRow>>,
   range: RecalcRequest["range"],
 ): Promise<Pick<ScheduleRecalcPreview["warnings"], "workerMonthly" | "clientAnnual">> {
-  const changes = plan.filter(({ row, after }) => row.service === "돌봄코치" && "hours" in after && row.clientId);
+  const changes = plan.filter(({ row, after }) => hasAnnualLimit(row.service) && "hours" in after && row.clientId);
   if (changes.length === 0) return { workerMonthly: [], clientAnnual: [] };
   const workerNames = new Map(rows.map((row) => [row.workerId, row.workerName]));
   const workerMonthly = findWorkerMonthlyOverCap(withPlannedHours(rows, plan), range)
@@ -176,7 +177,7 @@ async function careCoachWarnings(
     const [clientId, year] = key.split("|");
     const query = db.collection("schedules")
       .where("clientId", "==", clientId)
-      .where("service", "==", "돌봄코치")
+      .where("service", "==", ANNUAL_LIMIT_SERVICE)
       .where("date", ">=", `${Number(year) - 1}-12-31`)
       .where("date", "<=", `${year}-12-31`);
     return { clientId, year, query };

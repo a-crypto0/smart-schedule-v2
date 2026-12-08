@@ -4,13 +4,13 @@
 // 놓쳐도 다시 읽을 수 있게. ScheduleModal 안에 있던 것을 옮겼다(동작 불변, A5-052).
 "use client";
 import { useEffect, useState } from "react";
-import { SERVICES } from "@/constants";
 import type { ScheduleModalState } from "@/types";
 import type { ScheduleFormErrors, ScheduleFormState } from "@/features/calendar/modals/ScheduleForm";
+import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 
 /** 추가 창의 기본값(첫 서비스·09:00~12:00·인력 미선택). 첫 그림도 이 값이고, 여는 효과가 state로 채운다. */
 const BLANK_FORM: ScheduleFormState = {
-  date: "", clientId: "", service: SERVICES[0], workerId: "",
+  date: "", clientId: "", service: SERVICE_NAMES[0], workerId: "",
   startTime: "09:00", endTime: "12:00", isOvernightEnd: false, pairSupport: false, note: "",
 };
 

@@ -53,6 +53,7 @@ import {
   withPlannedHours,
 } from "@/domain/schedule/careCoachLimitReport";
 import { parseRecalcArgs } from "./lib/recalcArgs";
+import { ANNUAL_LIMIT_SERVICE } from "@/domain/service/serviceRegistry";
 
 const MIGRATION = "migrate:recalc-surcharge-break";
 
@@ -104,7 +105,7 @@ function holidaysQuery(db: Firestore, range: RecalcRange): Query {
 function annualPoolQuery(db: Firestore, clientId: string, year: string): Query {
   return db.collection("schedules")
     .where("clientId", "==", clientId)
-    .where("service", "==", "돌봄코치")
+    .where("service", "==", ANNUAL_LIMIT_SERVICE)
     .where("date", ">=", `${Number(year) - 1}-12-31`)
     .where("date", "<=", `${year}-12-31`);
 }

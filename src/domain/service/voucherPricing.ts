@@ -10,6 +10,18 @@ import { hasLtcAmountSurcharge, isLtcVisitService } from "@/domain/service/servi
 import { isSundayDate } from "@/domain/shared/dateHelpers";
 import type { UnitPrice } from "@/types";
 
+/**
+ * 대상자 장기요양 등급(코드표 — 설계 D5-01·D5-03, 한글 그대로 저장). ⚠️ 단가 행의 등급과 글자가 정확히 같아야
+ * 금액이 나온다 — 목록 밖 등급은 단가가 0원이 된다(쓸 때 검사 설계 D5-04).
+ */
+export const LTC_CLIENT_GRADES = ["1등급", "2등급", "3등급", "4등급", "5등급", "인지지원등급"] as const;
+
+/** 모든 등급에 쓰는 단가 행의 등급 값. */
+export const LTC_COMMON_GRADE = "공통";
+
+/** 단가표의 등급 — '공통' + 대상자 등급(단가 저장·가져오기가 검사한다). */
+export const LTC_RATE_GRADES = [LTC_COMMON_GRADE, ...LTC_CLIENT_GRADES] as const;
+
 /** 요양급여 단가가 적용되는 서비스(방문요양·데이케어·방문목욕)인지 */
 export function isLtcRateService(service: string): boolean {
   return isLtcVisitService(service);
@@ -29,7 +41,7 @@ export function lookupUnitPrice(
   const match = unitPrices.find(
     (price) =>
       price.service === service &&
-      (price.grade === grade || price.grade === "공통") &&
+      (price.grade === grade || price.grade === LTC_COMMON_GRADE) &&
       price.minMinutes <= durationMin &&
       durationMin < price.maxMinutes,
   );

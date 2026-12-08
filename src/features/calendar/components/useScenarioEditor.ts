@@ -17,6 +17,7 @@ import type {
   AppUser, ScheduleScenario, ScenarioSchedule, Client, Worker, Schedule,
 } from "@/types";
 import type { ScheduleEditorApi, ScheduleEditorSaveInput } from "@/services/schedule.service";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 export type ScenarioSaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -262,7 +263,7 @@ export function useScenarioEditor(params: {
       // 실제 경로와 같은 범위로 좁힌다(대상자 1명 + 돌봄코치) — 시나리오는 스냅샷 안에서 필터한다.
       fetchCareCoachAnnualSchedules: async (yr, clientId) =>
         (sessionRef.current?.snapshot ?? []).filter(
-          (s) => s.date.startsWith(`${yr}-`) && s.clientId === clientId && s.service === "돌봄코치",
+          (s) => s.date.startsWith(`${yr}-`) && s.clientId === clientId && hasAnnualLimit(s.service),
         ) as Schedule[],
     };
   }, [clients, workers, holidaySet, user, schedulePersist]);

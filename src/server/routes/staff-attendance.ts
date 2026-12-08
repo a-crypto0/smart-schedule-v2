@@ -12,8 +12,7 @@ import type { StaffAttendance, StaffAttendanceType, StaffLeaveEntitlements } fro
 import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
-
-const STAFF_ATTENDANCE_TYPES: StaffAttendanceType[] = ["annual", "halfAnnual", "sick", "official"];
+import { isStaffAttendanceType } from "@/domain/payroll/staffAttendance";
 
 type StaffAttendanceInput = Pick<StaffAttendance, "staffId" | "staffName" | "date" | "type" | "note"> & {
   id?: string;
@@ -29,7 +28,7 @@ function validateStaffAttendanceInput(value: unknown): StaffAttendanceInput {
     typeof item.date !== "string" ||
     !isValidDateString(item.date) ||
     typeof item.type !== "string" ||
-    !STAFF_ATTENDANCE_TYPES.includes(item.type as StaffAttendanceType) ||
+    !isStaffAttendanceType(item.type) ||
     !isValidFreeText(item.note) ||
     (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id)))
   ) {

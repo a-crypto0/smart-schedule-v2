@@ -11,11 +11,10 @@ import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
 import { summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
 import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
 import { withCurrentClientNames } from "@/domain/client/clientName";
-import { PAYROLL_SERVICES } from "@/domain/service/serviceRegistry";
+import { isSelfPayService, PAYROLL_SERVICES } from "@/domain/service/serviceRegistry";
 import {
   fetchSchedulesOfServices,
   fetchSelfPaySchedules,
-  SELF_PAY_SERVICE,
 } from "@/server/cache/reportSourceQueries";
 import {
   REPORT_CACHES,
@@ -36,7 +35,8 @@ export type { ReportSourceKind } from "@/server/cache/reportCacheStore";
 
 // summary 구조가 바뀌면 올린다 — 소스 버전이 그대로여도 구 스키마 캐시를 무효화한다.
 // v2: 주거코치 격일제 개편(연장가산·dayType 마커·coachWork·monthHolidayDates 추가).
-const PAYROLL_CACHE_SCHEMA_VERSION = 2;
+// v3: 주거코치 기록의 서비스 칸을 '주거코치 근무'로(`HOUSE_COACH_SHIFT_LABEL` — 설계 D5-06).
+const PAYROLL_CACHE_SCHEMA_VERSION = 3;
 // v2: 월경계 자정 분할 가산 캡 계산에 전월 말일·익월 첫날 형제 근무를 포함한다.
 // v3: 명세서를 현재 대상자 이름으로 계산한다(개명 반영 — `clientNames` 게이트 추가, 2026-09).
 const SELF_PAY_CACHE_SCHEMA_VERSION = 3;
@@ -227,7 +227,7 @@ async function computeSelfPaySummary(
   // 개명 전 근무의 저장 이름이 남아 있어도 명세서에는 현재 대상자 이름을 표시한다.
   // 명세서에 나오는 대상자(자부담 근무의 대상자)만 읽는다 — 예전엔 clients 전체(비활성 포함)를 읽었다.
   const clientIds = [...new Set(schedules
-    .filter((schedule) => schedule.service === SELF_PAY_SERVICE)
+    .filter((schedule) => isSelfPayService(schedule.service))
     .map((schedule) => schedule.clientId)
     .filter(Boolean))];
   const clientSnaps = clientIds.length > 0

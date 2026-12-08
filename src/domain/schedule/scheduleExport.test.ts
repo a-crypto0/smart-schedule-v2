@@ -1,7 +1,7 @@
 // src/domain/schedule/scheduleExport.test.ts
 import { describe, expect, it } from "vitest";
 import { buildScheduleCsv, getScheduleCsvFileName, SCHEDULE_CSV_HEADER } from "@/domain/schedule/scheduleExport";
-import { parseSchedulesFromCSV } from "@/domain/shared/csv/schedules";
+import { parseSchedulesFromCSV } from "@/domain/schedule/scheduleCsv";
 import type { Client, Schedule, HouseCoachShift, Worker } from "@/types";
 
 const schedule = (over: Partial<Schedule>): Schedule => ({
@@ -62,7 +62,7 @@ describe("buildScheduleCsv", () => {
     );
     const lines = csv.split("\n").slice(1);
     expect(lines[0]).toContain("2026-07-05,일,근무");
-    expect(lines[1]).toContain("2026-07-05,일,주거코치");
+    expect(lines[1]).toContain("2026-07-05,일,주거코치 근무,,주거코치 근무,");
     expect(lines[2]).toContain("2026-07-06,월,근무");
   });
 });
@@ -82,7 +82,7 @@ describe("buildScheduleCsv — 수식 무해화·자릿수 (B5-008 · A2-022)", 
     };
     const lines = buildScheduleCsv([schedule({ clientName: "-김영희", workerName: "@박철수" })], [coach]).split("\n");
     expect(lines[1]).toBe("2026-07-06,월,근무,'-김영희,활동지원,'@박철수,09:00,12:00,,,3,,");
-    expect(lines[2]).toBe("2026-07-07,화,주거코치,,주거코치,'+코치,22:00,08:00,예,,,,'@메모");
+    expect(lines[2]).toBe("2026-07-07,화,주거코치 근무,,주거코치 근무,'+코치,22:00,08:00,예,,,,'@메모");
   });
 
   it("시간·가산은 소수 둘째 자리까지 숫자로 쓴다", () => {

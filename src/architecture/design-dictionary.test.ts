@@ -7,7 +7,7 @@
 //   ⑤ '화면 용어' 칸의 값 = 화면 용어 사전(`src/constants/glossary.ts`)의 키
 //   ⑥ 권한표의 행 — '브라우저 직접 읽기' 표 = 전체 컬렉션(rules의 문서 단위 match 포함), '서버 API' 표의 경로 = `src/app/api`의 라우트(결정 D3-01).
 //      칸의 값(누가 되나)은 표의 '테스트' 칸이 가리키는 rules·역할 행렬 테스트가 지킨다.
-//   ⑦ 코드표(`06-코드표.md`)의 코드 = 정본 상수, 순서까지(결정 D5-01) — 내보내지 않는 상수는 소스의 배열 글자를 읽는다.
+//   ⑦ 코드표(`06-코드표.md`)의 코드 = 정본 상수, 순서까지(결정 D5-01) — 코드표는 모두 표에서 목록을 내보낸다.
 //   ⑧ 지표·규칙 표(`07-지표-계산식.md`)의 '정본 함수' 칸 — `경로` 뒤 이름이 그 파일에 선언돼 있다(결정 D6-01). 함수 이름을 바꾸면 걸린다.
 //   ⑨ 화면 목록(`10-기능-화면지도.md`)의 주소 = `src/app`의 page 주소(관리 화면은 탭마다), '읽는 것'·'쓰는 API' 칸의 `/api/…` = 실제 라우트(결정 D9-01).
 // ③ 정본 경로는 `src/architecture/document-paths.test.ts`가 같은 폴더를 본다.
@@ -15,10 +15,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { HOUSE_COACH_DAY_TYPES } from "@/constants";
 import { GLOSSARY } from "@/constants/glossary";
 import { ALL_ROLES } from "@/domain/access/roles";
 import { STAFF_ATTENDANCE_TYPES } from "@/domain/payroll/staffAttendance";
 import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
+import { LTC_RATE_GRADES } from "@/domain/service/voucherPricing";
+import { PATTERN_HOLIDAY_POLICIES } from "@/domain/voucher/patternHolidayPolicy";
 
 const repoRoot = process.cwd();
 const DESIGN_DIRECTORY = path.join(repoRoot, "docs/설계-체계");
@@ -121,27 +124,6 @@ function screenAddresses(): string[] {
   };
   walk(root);
   return found.sort();
-}
-
-/** 소스 파일에서 이름 붙은 상수의 초기값 안 글자 상수들(순서대로) — `const X = [...]`·`new Set([...])` 모두. */
-function sourceStringConstant(file: string, name: string): string[] {
-  const source = ts.createSourceFile(file, readFileSync(path.join(repoRoot, file), "utf8"), ts.ScriptTarget.Latest, true);
-  let found: string[] | null = null;
-  const visit = (node: ts.Node) => {
-    if (ts.isVariableDeclaration(node) && node.name.getText(source) === name && node.initializer) {
-      const values: string[] = [];
-      const collect = (inner: ts.Node) => {
-        if (ts.isStringLiteral(inner)) values.push(inner.text);
-        ts.forEachChild(inner, collect);
-      };
-      collect(node.initializer);
-      found = values;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  if (!found) throw new Error(`${file}에 상수 ${name}이 없습니다`);
-  return found;
 }
 
 const backticked = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
@@ -363,8 +345,9 @@ describe("design dictionary", () => {
       "### 서비스": SERVICE_NAMES,
       "### 역할": ALL_ROLES,
       "### 직원 근태 유형": STAFF_ATTENDANCE_TYPES,
-      "### 주거코치 하루 유형": sourceStringConstant("src/domain/coach/houseCoachValidation.ts", "DAY_TYPES"),
-      "### 패턴 공휴일 처리": sourceStringConstant("src/domain/voucher/patternHolidayPolicy.ts", "PATTERN_HOLIDAY_POLICIES"),
+      "### 주거코치 하루 유형": HOUSE_COACH_DAY_TYPES,
+      "### 패턴 공휴일 처리": PATTERN_HOLIDAY_POLICIES,
+      "### 장기요양 등급": LTC_RATE_GRADES,
     };
     for (const [heading, codes] of Object.entries(expected)) {
       const [, ...rows] = tableRows(subsectionLines(codeTable!.text, heading));

@@ -7,8 +7,28 @@
 
 import type { UserRole } from "@/types";
 
-// 우선순위(권한이 높은 순) — primaryRole 계산과 정렬에 사용
-export const ALL_ROLES: readonly UserRole[] = ["admin", "staff", "coach", "worker"] as const;
+/**
+ * 역할 코드표(설계 D5-01) — 표 선언 순서 = 우선순위(권한이 높은 순, `primaryRole`·정렬). 라벨은 화면·계정 CSV(한글 역할명),
+ * 배지는 계정 목록(Tailwind 리터럴). rules의 역할 문자열은 `firestore.rules` `rolesOf()`가 따로 적는다.
+ */
+export const ROLE_TABLE = {
+  admin: { label: "관리자", badge: "bg-red-100 text-red-700 border-red-200" },
+  staff: { label: "사회복지사", badge: "bg-blue-100 text-blue-700 border-blue-200" },
+  coach: { label: "주거코치", badge: "bg-purple-100 text-purple-700 border-purple-200" },
+  worker: { label: "지원인력", badge: "bg-emerald-100 text-emerald-700 border-emerald-200" },
+} as const satisfies Record<UserRole, { label: string; badge: string }>;
+
+export const ALL_ROLES = Object.keys(ROLE_TABLE) as readonly UserRole[];
+
+/** 역할 라벨 — 모르는 값은 그대로(옛 문서). */
+export function roleLabel(role: string): string {
+  return isUserRole(role) ? ROLE_TABLE[role].label : role;
+}
+
+/** 여러 역할을 한 줄 라벨로(예: "주거코치·지원인력"). */
+export function formatRoleLabels(roles: readonly string[] | undefined): string {
+  return (roles ?? []).map(roleLabel).join("·");
+}
 
 type RoleBearer = { role?: UserRole | null; roles?: UserRole[] | null } | null | undefined;
 

@@ -2,16 +2,7 @@
 // AccountList에서 분리한 공용 상수 + 활성 토글 스위치(행·모달·목록이 공유).
 "use client";
 import { apiErrorText } from "@/domain/shared/apiErrorCodes";
-import type { AppUser, UserRole } from "@/types";
-
-export const ROLES: UserRole[] = ["admin", "staff", "coach", "worker"];
-
-export const ROLE_BADGES: Record<UserRole, string> = {
-  admin: "bg-red-100 text-red-700 border-red-200",
-  staff: "bg-blue-100 text-blue-700 border-blue-200",
-  coach: "bg-purple-100 text-purple-700 border-purple-200",
-  worker: "bg-emerald-100 text-emerald-700 border-emerald-200",
-};
+import type { AppUser } from "@/types";
 
 /** 계정 수정·사용 중지·가입 승인 실패 → 문구(오류 코드표). 서버는 코드만 보낸다 — 영문 코드가 그대로 보이지 않게(B5-015 관리자 안전장치 포함). */
 export function accountErrorMessage(error: unknown, fallback: string): string {
