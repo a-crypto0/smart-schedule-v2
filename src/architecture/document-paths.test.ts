@@ -1,29 +1,33 @@
 // src/architecture/document-paths.test.ts
-// 에이전트·사람이 가장 먼저 읽는 두 문서(CLAUDE.md·docs/module-index.md)의 경로가 실제 파일을 가리키는지 본다.
-// 파일을 옮기고 문서를 안 고치면 다음 사람이 없는 파일을 찾는다 — 1행 경로 주석 검사와 같은 이유다(B1-008).
-// 과거 기록(변경 이력·계획서·module-index의 이주 대응표)은 옛 경로가 맞으므로 보지 않는다.
+// 정본 문서(`docs/설계-체계/09-문서-거버넌스.md` '문서 지도'의 정본 — CLAUDE.md·모듈 지도·운영·배포·기능 설명·흐름도·오류·점검표·설계)의
+// 백틱 경로가 실제 파일을 가리키는지 본다(설계 D8-02 T2). 파일을 옮기고 문서를 안 고치면 다음 사람이 없는 파일을 찾는다 — 1행 경로 주석 검사와 같은 이유다(B1-008).
+// 기록 문서와 이력·대장은 그때의 경로가 맞으므로 보지 않는다.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { readDocumentMap } from "./documentMap";
 
 const repoRoot = process.cwd();
 
-/** 설계 체계 문서(`docs/설계-체계/`) — 폴더의 md 전부. 계획의 단계표는 아직 만들지 않은 산출물 이름을 적어 두므로 뺀다. */
-const DESIGN_DIRECTORY = "docs/설계-체계";
-const DESIGN_SKIPPED: Record<string, readonly string[]> = { "00-계획.md": ["## 4. 진행 단계"] };
-
-/** 검사하는 문서와, 그 문서에서 뺄 절(제목이 이 글자로 시작하는 `## ` 절 — 다음 `## `까지). */
-const DOCUMENTS: Record<string, readonly string[]> = {
-  "CLAUDE.md": [],
-  "docs/module-index.md": ["## 이주 대응표"],
-  ...Object.fromEntries(readdirSync(path.join(process.cwd(), DESIGN_DIRECTORY))
-    .filter((name) => name.endsWith(".md"))
-    .map((name) => [`${DESIGN_DIRECTORY}/${name}`, DESIGN_SKIPPED[name] ?? []])),
+/** 정본이지만 경로를 대조하지 않는 문서 — 적은 때의 경로를 남기는 것이 목적이다. */
+const HISTORY_DOCUMENTS: Record<string, string> = {
+  "docs/changelog.md": "브랜치별 이력 — 경로는 작성 당시 기준",
+  "docs/종합분석-2026-10-28/발견사항-목록.md": "발견 id 대장 — 경로는 발견 당시 기준",
 };
+
+/** 검사하는 문서에서 뺄 절(제목이 이 글자로 시작하는 `## ` 절 — 다음 `## `까지). */
+const SKIPPED_SECTIONS: Record<string, readonly string[]> = {
+  "docs/module-index.md": ["## 이주 대응표"],
+  // 계획의 단계표는 아직 만들지 않은 산출물 이름을 적어 두었다.
+  "docs/설계-체계/00-계획.md": ["## 4. 진행 단계"],
+};
+
+const DOCUMENTS: Record<string, readonly string[]> = Object.fromEntries(readDocumentMap(repoRoot)
+  .filter((row) => row.documentClass === "정본" && !(row.file in HISTORY_DOCUMENTS))
+  .map((row) => [row.file, SKIPPED_SECTIONS[row.file] ?? []]));
 
 /**
  * 지금 낡은 것으로 알려진 경로 — 래칫이다. 문서를 고쳐 경로가 사라지면 여기서도 지운다.
- * (CLAUDE.md는 정리 단계의 문서 커밋에서만 고친다.)
  */
 const KNOWN_STALE: Record<string, readonly string[]> = {};
 
@@ -79,6 +83,12 @@ function documentPaths(text: string): string[] {
 
 describe("document paths", () => {
   const { files, directories } = repoEntries();
+
+  it("대조하는 문서에 CLAUDE.md·모듈 지도·운영 시나리오가 있고, 예외 목록은 지도의 정본만 가리킨다", () => {
+    expect(Object.keys(DOCUMENTS)).toEqual(expect.arrayContaining(["CLAUDE.md", "docs/module-index.md", "docs/development/operations-scenarios.md"]));
+    const canonical = readDocumentMap(repoRoot).filter((row) => row.documentClass === "정본").map((row) => row.file);
+    expect([...Object.keys(HISTORY_DOCUMENTS), ...Object.keys(SKIPPED_SECTIONS)].filter((file) => !canonical.includes(file))).toEqual([]);
+  });
 
   /** 저장소 루트·src 기준 경로이거나, 일부만 적은 경로(`helpers/voucherTable.ts`)의 끝이 실제 경로와 맞으면 있는 것이다. */
   function exists(token: string): boolean {

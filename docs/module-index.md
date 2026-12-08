@@ -1,6 +1,6 @@
 # 모듈 인덱스
 
-프로젝트: smart-schedule-v2 / 최종 업데이트: 2026-11-30 (종합 분석 3-6 보안 3순위 문서 — 코드는 2026-11-26: CSV 수식 무해화 한 벌, AI 후보 줄이기·id 가명, 마지막 관리자 보호, 보안 헤더, 운영 스크립트 기록, 브라우저 `in` 청크 9)
+프로젝트: smart-schedule-v2 — 무엇이 언제 바뀌었는지는 `docs/changelog.md`(이 지도는 지금 모양만 적는다).
 
 > vibecoding s09 **이주 모드**로 재편. 이전 운영 워크스트림 지도(release-operations·data-schedule-performance·frontend-quality)는 `docs/modules/_archive/`에 보존한다(역사 승계 — §이주 대응표).
 > 이 지도는 **레이어 기반 코드 아키텍처**를 그린다. 전면 개편(재작성 수준) 로드맵은 계획서 참조.
@@ -35,7 +35,7 @@
 | `domain-service` | `domain/service/serviceRegistry.ts` — **서비스 능력표**(휴게 공제·가산 방식·30분 격자·일일 한도·동시 담당·장기요양·바우처·급여). 계산·겹침·바우처·급여가 전부 여기를 본다. `voucherPricing.ts`(장기요양 금액 정본 — 단가 조회·금액 가산 배수·`ltcAmountOf`, client·voucher가 함께 쓴다). 다른 domain 디렉터리는 shared(날짜 헬퍼)만 import한다 | 운영 |
 | `domain-shared` | `domain/shared/*` — dateHelpers(`weekKey`·`daysInMonth`·`isSundayDate` 포함), apiErrorStatus, inputLimits(메모·이름 길이, 기간 연도 `PERIOD_YEAR_MIN`~`MAX` 2020~2100), **rounding**(`round2`·`round1` — 소수 반올림 한 벌), inQueryChunk(서버 `in` 청크 10 `chunkForInQuery`, 브라우저 rules 예산 9 `RULES_CHECKED_IN_CHUNK_SIZE` — B5-024), **batchLimits**(일괄 쓰기 200건·by-clients/by-workers 30명), **documentId**(문서 id 검증), **nameSearch**(이름 부분일치 + 초성), **pagination**(목록 페이지 계산), holidayIndex, firestoreQuota, **aiCandidates**(Gemini로 보낼 후보 — 글에 이름이 나온 사람만 `candidatesMentionedIn`, 가명 w1·c1 `aliasCandidates`, 한 줄 이름 `promptSafeName`, 입력창 안내 `AI_SEND_PRIVACY_NOTICE` — B5-010·A5-034·B5-025), `csv/`(core·clients·patterns·schedules·houseCoachRoster — 내보내는 글자 칸은 `csvRow`/`csvCell`의 수식 무해화 `csvSafeText` 한 벌, `parseCSV`는 그 `'`를 떼고 계정 CSV만 `keepFormulaGuard`, B5-008) | 운영 |
 
-> 도메인 디렉터리는 **14개**이고 층이 있다(아래 층은 위 층을 import하지 않고, 디렉터리끼리 순환하지 않는다).
+> 도메인 디렉터리에는 층이 있다(아래 층은 위 층을 import하지 않고, 디렉터리끼리 순환하지 않는다).
 > 바닥 shared·service·team·audit → 핵심 schedule·client·availability·access·admin → 응용 voucher·payroll·coach·scenario → 맨 위 roster.
 > `domain`은 npm 패키지(React·Next·Firebase·firebase-admin 등)와 `types`·`constants` 밖의 레이어를 import하지 않는다.
 > 코드 파일은 층이 정해진 디렉터리 안에만 둔다(`domain/` 바로 아래 파일·배럴 금지 — 층이 없어 규칙을 비껴간다).
@@ -62,6 +62,7 @@
 | `server-firebase` | `server/firebase/{admin,firestore}.ts` — Admin SDK 단일 진입점(`firebase-admin`은 이 폴더만 import한다 — 경계 테스트). 테스트 전용: `server/firebase/fakeFirebaseAdmin.ts`(라우트 핸들러 테스트의 Firestore·Auth 메모리 대역 — 인증 경계·레이트리밋·감사 빌더는 진짜를 돌리고 SDK만 바꾼다, 아무것도 import하지 않는다) | 이주 완료 |
 | `server-security` | `server/security/rateLimit.ts` — 사용자·스코프별 레이트리밋과 창 계산(`consumeScheduleMutationRateLimit`, 순수) | 이주 완료 |
 | `server-monitoring` | `server/monitoring/firestoreUsage.ts` — 관리자 홈 "오늘 읽기량" 카드의 Cloud Monitoring 조회(Firestore를 읽지 않는다). 한도 하루 경계·시간대 묶음은 `domain/shared/firestoreQuota.ts` | 신규 운영 |
+| `server-ai` | `server/ai/geminiClient.ts` — Gemini REST 호출(키는 서버 전용 `GEMINI_API_KEY`를 헤더로만, 제공자 오류 원문은 돌려주지 않는다 — 구조화 JSON 응답 검사·거부 사유를 코드로). 부르는 곳은 `server/routes/ai/parse-roster.ts`(근무표 조정)·`server/routes/ai/parse-availability.ts`(근무 불가 해석), 보낼 사람 고르기·가명은 `domain/shared/aiCandidates.ts` | 운영 |
 
 > `server`는 `domain`·`types`·`constants`만 import하고 npm 패키지는 `next`·`node:*`·`firebase-admin`만 쓴다 — 브라우저 SDK(`firebase`)·React·`@/lib`·`@/services`·`@/utils`(localStorage를 쓰는 브라우저 전용 모듈)는 들어오지 않는다.
 
@@ -182,11 +183,11 @@
 
 | 하네스 | 위치 | 커버 |
 | --- | --- | --- |
-| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (337 files / 4848 tests — 2026-12-01 `a476a32`, `npm test`) | domain 순수 로직·서비스·훅·라우트 핸들러·아키텍처 경계·배포 점검 스크립트(보안 헤더 `securityHeaders`·비밀 파일 무시 `secretFilesIgnored` — 저장소 `.gitignore`만으로 판정·붙을 곳 `firebaseTarget`·백업 `firestoreExport`·마이그레이션 기록 `migrationRunner`·레거시 점검 `legacyDataCheck`(가짜 DB — 옛 모양 = 전체 − 현행, `--detail` 가드, 보관 판정)·readiness) |
-| 라우트 인가 행렬(vitest) | `src/server/routes/{readRoutes,mutationRoutes,editRoutes,accountRoutes}.access.test.ts` (165·190·324·262) | 조회 라우트 11개·쓰기 라우트 4개·편집 18 메서드·계정 14행(13 메서드)을 **실제 인증 경계**(`requireActiveUser`·`requireAdmin`·`requireScheduleEditor`)로 — 역할(겸직, 쓰기·편집·계정 행렬은 편집 역할이 뒤에 있는 순서까지) × 인증 상태(토큰 없음·폐기·사용 중지·역할 없음·임시 비밀번호·점검) × 토큰 폐기 확인 여부. 거부는 라우트 코드이고 데이터 읽기·쓰기 0. Admin SDK는 가짜 — 조회·쓰기 행렬은 파일 안 대역(조회 행렬은 캐시·담당 범위·레이트리밋·요약 재생성·모니터링도, 쓰기 행렬은 레이트리밋도 대역), 편집·계정 행렬과 3-5 ② 핸들러 테스트는 공용 `src/server/firebase/fakeFirebaseAdmin.ts`(트랜잭션·배치 원자성·merge·커밋/Auth 실패 주입 — 레이트리밋·감사 빌더는 진짜) |
-| 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (60, `npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한(주거코치 열람 차단·`scheduleVersions`·파생 요약·관리자도 못 읽는 `settings/apiConfig` 포함). 에뮬레이터는 쿼리의 rules 접근 호출을 20회까지 통과시켜 운영 상한(10회)을 드러내지 못한다 — 브라우저 `in` 청크 9는 산술·구조 테스트가 지킨다 |
-| 통합(에뮬레이터) | `tests/integration/{schedules,scheduleSaveBranches,scheduleCheck,clientMonthWriteThrough,reportCache,houseCoachShifts,clients,workerAvailability,adminAccounts}.route.test.ts` + `tests/integration/legacyDataCheck.emulator.test.ts` (10 files / 143, `npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump·대상자축 버전과 신호), 저장 분기를 실제 인증 경계·레이트리밋으로(`scheduleSaveBranches` 54 — 역할·인증 상태·429·입구·대상자/인력·공백·staff 담당 밖·사회복지사의 지운·없는 대상자 근무 옮기기·지우기(`client-not-found`)·일일/연간 한도·쓰기 상한 95/96·동시 이중 삭제, 거부하면 아무것도 쓰지 않음), 사전 판정·write-through, 주거코치 근무 락 경합 409 `schedule-busy`, 대상자 요약·근무 불가 공유 문서 병합(`clients` 9·`workerAvailability` 14), 두 관리자가 서로를 동시에 끄거나 강등해도 활성 관리자가 한 명은 남고 본인 끄기는 400(`adminAccounts` 5), `check:legacy` 조회의 실제 Firestore 의미(없는 필드·`== []`·점 경로 옛 한도 키·빈 맵 — `legacyDataCheck` 4) |
-| e2e(에뮬레이터+인증) | `tests/e2e/calendar.emulator.spec.js` (27, `npm run test:e2e:emulator`) | 로그인·달력 렌더/뷰토글·근무 생성/삭제·끌어 옮기기·staff 저장·설정 대상자탭 지연로드·로그아웃/로그인 상태의 첫 그림·보안 헤더와 보고 전용 CSP 위반 0(로그인·근무표·관리·설명서 — 데스크톱 Chromium, `next dev`) |
+| 단위(vitest) | `src/**/*.test.ts` + `tests/scripts/**` (`npm test`) | domain 순수 로직·서비스·훅·라우트 핸들러·아키텍처 경계·배포 점검 스크립트(보안 헤더 `securityHeaders`·비밀 파일 무시 `secretFilesIgnored` — 저장소 `.gitignore`만으로 판정·붙을 곳 `firebaseTarget`·백업 `firestoreExport`·마이그레이션 기록 `migrationRunner`·레거시 점검 `legacyDataCheck`(가짜 DB — 옛 모양 = 전체 − 현행, `--detail` 가드, 보관 판정)·readiness) |
+| 라우트 인가 행렬(vitest) | `src/server/routes/{readRoutes,mutationRoutes,editRoutes,accountRoutes}.access.test.ts` | 조회 라우트·쓰기 라우트·편집 메서드·계정 라우트를 **실제 인증 경계**(`requireActiveUser`·`requireAdmin`·`requireScheduleEditor`)로 — 역할(겸직, 쓰기·편집·계정 행렬은 편집 역할이 뒤에 있는 순서까지) × 인증 상태(토큰 없음·폐기·사용 중지·역할 없음·임시 비밀번호·점검) × 토큰 폐기 확인 여부. 거부는 라우트 코드이고 데이터 읽기·쓰기 0. Admin SDK는 가짜 — 조회·쓰기 행렬은 파일 안 대역(조회 행렬은 캐시·담당 범위·레이트리밋·요약 재생성·모니터링도, 쓰기 행렬은 레이트리밋도 대역), 편집·계정 행렬과 3-5 ② 핸들러 테스트는 공용 `src/server/firebase/fakeFirebaseAdmin.ts`(트랜잭션·배치 원자성·merge·커밋/Auth 실패 주입 — 레이트리밋·감사 빌더는 진짜) |
+| 규칙(vitest+emulator) | `tests/firestore/firestore.rules.test.ts` (`npm run test:rules`) | 역할·문서별 Firestore 읽기/쓰기 권한(주거코치 열람 차단·`scheduleVersions`·파생 요약·관리자도 못 읽는 `settings/apiConfig` 포함). 에뮬레이터는 쿼리의 rules 접근 호출을 20회까지 통과시켜 운영 상한(10회)을 드러내지 못한다 — 브라우저 `in` 청크 9는 산술·구조 테스트가 지킨다 |
+| 통합(에뮬레이터) | `tests/integration/{schedules,scheduleSaveBranches,scheduleCheck,clientMonthWriteThrough,reportCache,houseCoachShifts,clients,workerAvailability,adminAccounts}.route.test.ts` + `tests/integration/legacyDataCheck.emulator.test.ts` (`npm run test:integration`) | schedules POST/DELETE 트랜잭션(생성·수정·겹침·staff범위·삭제·가산캡·자정분할·겸직마커·캐시bump·대상자축 버전과 신호), 저장 분기를 실제 인증 경계·레이트리밋으로(`scheduleSaveBranches` — 역할·인증 상태·429·입구·대상자/인력·공백·staff 담당 밖·사회복지사의 지운·없는 대상자 근무 옮기기·지우기(`client-not-found`)·일일/연간 한도·쓰기 상한 95/96·동시 이중 삭제, 거부하면 아무것도 쓰지 않음), 사전 판정·write-through, 주거코치 근무 락 경합 409 `schedule-busy`, 대상자 요약·근무 불가 공유 문서 병합(`clients`·`workerAvailability`), 두 관리자가 서로를 동시에 끄거나 강등해도 활성 관리자가 한 명은 남고 본인 끄기는 400(`adminAccounts`), `check:legacy` 조회의 실제 Firestore 의미(없는 필드·`== []`·점 경로 옛 한도 키·빈 맵 — `legacyDataCheck`) |
+| e2e(에뮬레이터+인증) | `tests/e2e/calendar.emulator.spec.js` (`npm run test:e2e:emulator`) | 로그인·달력 렌더/뷰토글·근무 생성/삭제·끌어 옮기기·staff 저장·설정 대상자탭 지연로드·로그아웃/로그인 상태의 첫 그림·보안 헤더와 보고 전용 CSP 위반 0(로그인·근무표·관리·설명서 — 데스크톱 Chromium, `next dev`) |
 | CI | `.github/workflows/ci.yml` | `static`(lint·tsc·vitest·build·번들 예산·diff) + `emulator`(rules·integration·e2e) 2 job |
 
 > 에뮬레이터가 필요한 테스트는 `vitest.emulator.config.ts`로 분리돼 있다 — `npm test`는
@@ -197,8 +198,7 @@
 > `firebase-admin`은 `server/firebase`만, domain 디렉터리 층·순환(domain 바로 아래 파일 금지), features 슬라이스 방향·공개 파일,
 > 별칭·상대 경로를 모두 푼 파일 순환, app/API 어댑터 크기, `/api` 경로 대응, services의 `fetch`는 `api-client`만,
 > 루트 레이아웃은 `AppProviders` 하나로 모든 화면을 감싼다, 600줄 상한, 함수 본문 100줄 상한(래칫 — 측정
-> `src/architecture/functionLengths.ts`, 상한·예외 목록·고른 이유 `src/architecture/longFunctions.ts`. 지금 넘는 72개(2026-12-08 U2·U4·U5에서 근무 불가 패널·
-> 데이터 관리 패널·비밀번호 변경 화면이 상한 안으로 들어왔다)는 지금 줄 수를 그대로 적어 두고, 새로 넘거나 늘면 실패, 줄면 숫자를 그 줄 수로 낮춰야, 상한 안으로 들어오면 목록에서 지워야 통과).
+> `src/architecture/functionLengths.ts`, 상한·예외 목록·고른 이유 `src/architecture/longFunctions.ts`. 지금 넘는 함수는 지금 줄 수를 그대로 적어 두고, 새로 넘거나 늘면 실패, 줄면 숫자를 그 줄 수로 낮춰야, 상한 안으로 들어오면 목록에서 지워야 통과).
 > 첫 로드에 Firestore를 싣지 않는 화면(루트·`(main)` 레이아웃, 로그인·가입·약관·초기 설정·비밀번호 변경·설명서)의 정적 import
 > 그래프는 `src/architecture/initial-load.test.ts`가 본다(U01 — 루트 레이아웃 청크는 Next 빌드 표의 라우트 크기에 들어가지 않아, 빌드 뒤에는 번들 예산의 레이아웃 포함 수치가 따로 잡는다).
 > 서버 라우트는 `src/architecture/route-tests.test.ts`(라우트 테스트 래칫)가 본다 — `server/routes` 핸들러와 `app/api` 어댑터가 같은 경로·같은 HTTP 메서드로
@@ -210,4 +210,5 @@
 > (에뮬레이터는 색인을 강제하지 않는다 — 브라우저 서비스·캐시 빌더·다른 라우트 조회는 보지 않는다).
 > 1행 경로 주석은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`의 소스는
 > 1행에 실제 경로가 반드시 있고, 다른 줄에 `// src/…`·`// scripts/…`로 시작하는 주석이 없어야 한다(테스트 파일은 있으면 맞아야 한다, B3-012).
-> 이 문서와 `CLAUDE.md`의 백틱 경로는 `src/architecture/document-paths.test.ts`가 실제 파일과 대조한다(이주 대응표 절은 제외).
+> 이 문서·`CLAUDE.md`와 다른 정본 문서의 백틱 경로는 `src/architecture/document-paths.test.ts`가 실제 파일과 대조한다(이주 대응표 절은 제외). `src/domain`·`src/server`·`src/features` 아래 폴더는
+> 모두 이 지도에 있어야 하고, 테스트 수·규칙 수처럼 테스트·목록이 정본인 숫자는 적지 않는다(`src/architecture/document-map.test.ts`).

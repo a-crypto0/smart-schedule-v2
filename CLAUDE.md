@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-12-08 (설계 실행 U37a — 관리 › 데이터 '근무 다시 계산'(`/api/admin/schedule-recalc` — 날짜·서비스 → 미리 보기 → 실행, 재계산 계획은 `src/domain/schedule`으로 옮겨 스크립트와 공용, 읽은 뒤 바뀐 근무는 건너뛴다) — 운영 재계산(시나리오 6·8)을 터미널 없이. 그 전: 설계 실행 묶음 1 U2~U5 — 근무 불가 사유 화면: 관리 › 근무 불가에 '이달 한눈에'·'한 사람씩', 사유 20자 상한 하나, GET이 사용 중지 인력 키를 뺀다 · 지원인력 홈 '내 근무 불가'(`/api/worker-availability/mine`) · 멈춘 초기화는 점검이 아니고 관리 › 데이터가 상태와 '이어서 초기화'를 보인다 · U5 결함 묶음 — 공휴일 색인 재생성이 요청한 해를 본다, 현황 인력 하위 행은 id로, 돌봄코치 연간 초과 표시, 시간 소수 2자리, 읽을 수 있는 레이어만, 이달 삭제 한쪽만 되면 지운 것만 알리고 되돌린다, 비밀번호 변경 기록 1회 재시도. 그 전: 설계 실행 묶음 0 — U1 휴게 새 규칙: 2026-12-01 이후 시작한 정확히 4시간 돌봄코치·일용근로는 휴게 0, 재계산 스크립트 날짜·서비스 인자·방문요양·방문목욕·분할 여부는 대상자에서, 마이그레이션은 게이트를 근무 갱신과 같은 배치로 — 배포 뒤 운영 재계산은 시나리오 8. 그 전: 2026-12-01 수정 로드맵 3순위 3-7 — 레거시 점검 도구 `check:legacy`·주석 규칙 — **수정 로드맵 1~3순위 코드·문서 완료**)
+> 마지막 업데이트: 2026-12-08 — 무엇이 바뀌었는지는 `docs/changelog.md` 맨 위에 있다.
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -55,8 +55,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증(2026-12-08 U37a — 근무 다시 계산): lint · tsc · vitest **350 files / 5070 tests** · build · 번들 예산(두 수치) · diff check · `madge --circular` 0,
-에뮬레이터 test:integration **153** · test:e2e:emulator **27** 로컬 통과(rules **60**·smoke:http는 2026-12-01 — U1~U5·U37a는 rules를 바꾸지 않았다).
+최신 검증: 2026-12-08 `aa29b44` + 설계 실행 묶음 2(U6~U8) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 
@@ -76,7 +75,7 @@ app        라우트 어댑터만 (page 3줄 / api route 6줄 이내)
 features   화면 슬라이스 — 오케스트레이션은 훅, 렌더는 소컴포넌트
 components ui/ · layout/ 두 폴더만 (기능별 폴더 금지)
 services   Firestore·API I/O
-domain     순수 로직 (14개 디렉터리) — npm 패키지·React·Firebase·@/utils·@/app import 금지
+domain     순수 로직 — npm 패키지·React·Firebase·@/utils·@/app import 금지
            층: shared·service·team·audit → schedule·client·availability·access·admin → voucher·payroll·coach·scenario → roster
 server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·constants만 import, 패키지는 next·node:·firebase-admin
            (firebase-admin은 server/firebase 안에서만)
@@ -107,11 +106,11 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
   만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 
 이 규칙은 문서가 아니라 **테스트가 강제**합니다 —
-`src/architecture/architecture-boundaries.test.ts`(19개 규칙 — 레이어 허용표·레이어별 패키지 정책·domain 층·
+`src/architecture/architecture-boundaries.test.ts`(레이어 허용표·레이어별 패키지 정책·domain 층·
 features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대·동적 import 포함),
 모든 파일 600줄 상한(예외 목록 `PENDING_SPLIT`은 비어 있다)도 여기서 막습니다. 레이어 역방향·패키지 정책 예외는 **0건**이다(A4-024 해소).
 **함수 본문 100줄 래칫**도 같은 테스트다 — 측정 `src/architecture/functionLengths.ts`, 상한·목록 `src/architecture/longFunctions.ts`.
-지금 넘는 72개는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
+지금 넘는 함수는 줄 수를 적어 두고 **적힌 숫자와 같아야** 통과한다: 새로 넘거나 늘면 실패, 줄면 숫자를 낮추고 100줄 안이면 목록에서 지운다.
 키가 "경로 › 함수 이름"이라 긴 함수의 이름을 바꾸거나 옮기면 목록의 키도 고친다.
 **라우트 테스트 래칫** `src/architecture/route-tests.test.ts` — `server/routes` 핸들러와 `app/api` 어댑터가 같은 경로·같은 HTTP 메서드로 짝을 이루고, 메서드마다
 그 이름을 import하는 테스트(src·tests, 에뮬레이터 통합 포함)가 있어야 한다(예외 `UNTESTED_ROUTE_METHODS`는 실제와 같아야 하고 지금 비어 있다 — 새 메서드는 테스트와 함께).
@@ -146,8 +145,11 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
   지우면 표도 고친다(표와 실제가 정확히 같아야 한다).
 - Next 세그먼트 설정(`runtime`·`dynamic`·`maxDuration` 등)은 `app/` 아래 page·layout·route 파일에만 둔다 —
   `server/routes`·`features`에 두면 Next가 읽지 않는 사본이다(B2-001).
-- `src/architecture/document-paths.test.ts`가 이 문서와 `docs/module-index.md`의 백틱 경로를 실제 파일과 대조한다 —
-  파일을 옮기면 두 문서를 함께 고친다.
+- 문서도 테스트가 묶는다(설계 D8-02) — `src/architecture/document-paths.test.ts`가 정본 문서 전부(`docs/설계-체계/09-문서-거버넌스.md` '문서 지도'의 정본 —
+  이 문서·모듈 지도·운영·배포·기능 설명·설계 등, 이력·대장은 뺀다)의 백틱 경로를 실제 파일과 대조한다 — 파일을 옮기면 그 문서들을 함께 고친다.
+  `src/architecture/document-map.test.ts`는 저장소의 md가 지도의 '파일별' 표에 한 번씩 있는지(기록은 머리에 `기록(날짜)` 한 줄), `src/domain`·`src/server`·
+  `src/features` 아래 폴더가 모듈 지도에 있는지, 이 문서와 모듈 지도에 테스트 수·규칙 수 같은 따로 늙는 숫자가 없는지, 설계 단계 문서의 끝 두 절과 '확인' 칸을 본다.
+  md를 더하거나 지우면 지도 표도 고친다.
 
 디렉터리별 담당 파일은 `docs/module-index.md`를 봅니다.
 
@@ -337,7 +339,7 @@ Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기�
   파생 요약을 추가할 때는 **문서마다 읽기 범위를 명시**하세요.
 - ⚠️ Firestore는 목록 쿼리에서 **한 문서라도** 규칙에 걸리면 쿼리 전체를 거부합니다.
   staff용 조회에는 반드시 권한 스코프(`getValidationClientScope`)를 겁니다.
-- 테스트: `tests/firestore/firestore.rules.test.ts` (60 tests).
+- 테스트: `tests/firestore/firestore.rules.test.ts`.
 
 ## 데이터 모델 요약
 
