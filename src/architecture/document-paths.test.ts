@@ -2,10 +2,11 @@
 // 정본 문서(`docs/설계-체계/09-문서-거버넌스.md` '문서 지도'의 정본 — CLAUDE.md·모듈 지도·운영·배포·기능 설명·흐름도·오류·점검표·설계)의
 // 백틱 경로가 실제 파일을 가리키는지 본다(설계 D8-02 T2). 파일을 옮기고 문서를 안 고치면 다음 사람이 없는 파일을 찾는다 — 1행 경로 주석 검사와 같은 이유다(B1-008).
 // 기록 문서와 이력·대장은 그때의 경로가 맞으므로 보지 않는다.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { readDocumentMap } from "./documentMap";
+import { readDocumentMap, repositoryFiles } from "./documentMap";
 
 const repoRoot = process.cwd();
 
@@ -31,27 +32,24 @@ const DOCUMENTS: Record<string, readonly string[]> = Object.fromEntries(readDocu
  */
 const KNOWN_STALE: Record<string, readonly string[]> = {};
 
-const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", ".next", "test-results", "playwright-report", "coverage", ".firebase"]);
+/**
+ * 스크립트가 실행한 PC에 만드는 폴더 — `.gitignore`가 무시해 저장소에는 없지만 문서가 위치로 적는다.
+ * 무시되는 경로만 둔다(아래 테스트) — 낡은 경로를 숨기는 데 쓰지 않는다.
+ */
+const RUNTIME_OUTPUT_PATHS: Record<string, string> = {
+  "backups/": "백업 덤프·마이그레이션 변경 전 값 — scripts/lib/firestoreExport.js·scripts/lib/migrationRunner.ts",
+};
+
 const PATH_EXTENSION = /\.(ts|tsx|js|mjs|cjs|json|md|yml|yaml|rules|css)$/;
 
+/** 저장소 파일과 그 상위 폴더 — 무시된 것은 보지 않는다(`repositoryFiles` — PC와 CI가 같은 결과). */
 function repoEntries(): { files: string[]; directories: string[] } {
-  const files: string[] = [];
-  const directories: string[] = [];
-  const walk = (directory: string) => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
-      const absolutePath = path.join(directory, entry.name);
-      const relative = path.relative(repoRoot, absolutePath).split(path.sep).join("/");
-      if (entry.isDirectory()) {
-        directories.push(relative);
-        walk(absolutePath);
-      } else {
-        files.push(relative);
-      }
-    }
-  };
-  walk(repoRoot);
-  return { files, directories };
+  const files = repositoryFiles(repoRoot);
+  const directories = new Set<string>();
+  for (const file of files) {
+    for (let slash = file.indexOf("/"); slash >= 0; slash = file.indexOf("/", slash + 1)) directories.add(file.slice(0, slash));
+  }
+  return { files, directories: [...directories] };
 }
 
 function withoutSections(text: string, headings: readonly string[]): string {
@@ -90,8 +88,15 @@ describe("document paths", () => {
     expect([...Object.keys(HISTORY_DOCUMENTS), ...Object.keys(SKIPPED_SECTIONS)].filter((file) => !canonical.includes(file))).toEqual([]);
   });
 
+  it("산출물 폴더 예외는 .gitignore가 무시하는 경로뿐이다", () => {
+    const notIgnored = Object.keys(RUNTIME_OUTPUT_PATHS).filter((token) =>
+      spawnSync("git", ["check-ignore", "-q", "--no-index", token], { cwd: repoRoot }).status !== 0);
+    expect(notIgnored, "무시되지 않는 경로 — 저장소에 있어야 하는 파일이면 예외에서 빼세요").toEqual([]);
+  });
+
   /** 저장소 루트·src 기준 경로이거나, 일부만 적은 경로(`helpers/voucherTable.ts`)의 끝이 실제 경로와 맞으면 있는 것이다. */
   function exists(token: string): boolean {
+    if (token in RUNTIME_OUTPUT_PATHS) return true;
     if (token.endsWith("/")) {
       const directory = token.slice(0, -1);
       return directories.some((candidate) => candidate === directory || candidate === `src/${directory}` || candidate.endsWith(`/${directory}`));
