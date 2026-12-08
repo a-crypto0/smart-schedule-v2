@@ -1,3 +1,4 @@
+// src/server/ai/geminiClient.ts
 // 서버 전용: API 키는 헤더로만 전달하고 제공자 오류 원문은 반환하지 않는다.
 export const PARSE_MODEL = "gemini-3.5-flash-lite";
 const GENERATE_URL = `https://generativelanguage.googleapis.com/v1beta/models/${PARSE_MODEL}:generateContent`;

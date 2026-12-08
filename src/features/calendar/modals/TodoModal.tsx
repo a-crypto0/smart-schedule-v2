@@ -1,10 +1,11 @@
+// src/features/calendar/modals/TodoModal.tsx
 "use client";
 import { useEffect, useId, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { saveTodo, deleteTodo } from "@/services/todo.service";
 import { useAuth } from "@/lib/auth-context";
-import { isAssignedToClient } from "@/domain/access/permissions";
+import { getAssignableClients, isAssignedToClient } from "@/domain/access/permissions";
 import { canEditScheduling, hasRole } from "@/domain/access/roles";
 import toast from "react-hot-toast";
 import type { TodoModalState, Client, Todo } from "@/types";
@@ -27,6 +28,9 @@ export function TodoModal({ state, clients, onClose, onEdited }: Props) {
   const [hasTime, setHasTime] = useState(false);
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("12:00");
+  // 공개 범위(B5-013) — 기본은 사회복지사만. 할 일 내용에 상담·내부 메모가 적히므로 지원인력에게는
+  // 체크한 것만 보인다(필드가 없는 기존 할 일도 사회복지사만).
+  const [visibleToWorkers, setVisibleToWorkers] = useState(false);
   // 검증 오류: 필드 인라인 + form 배너(토스트는 놓치기 쉬워 저장 차단 오류는 화면에 남긴다)
   const [errors, setErrors] = useState<{ content?: string; client?: string; time?: string; form?: string }>({});
 
@@ -38,13 +42,11 @@ export function TodoModal({ state, clients, onClose, onEdited }: Props) {
     setHasTime(!!(state.data?.startTime));
     setStartTime(state.data?.startTime ?? "09:00");
     setEndTime(state.data?.endTime ?? "12:00");
+    setVisibleToWorkers(state.data?.visibleToWorkers === true);
   }, [state]);
 
   // 사회복지사(관리자 권한 없음)는 담당 대상자만 선택 가능 — 근무 모달과 동일 규칙
-  const availableClients =
-    hasRole(user, "staff") && !hasRole(user, "admin")
-      ? clients.filter((c) => c.assignedStaffIds?.includes(user!.uid!))
-      : clients;
+  const availableClients = getAssignableClients(user, clients);
 
   if (!state.isOpen || !state.date) return null;
 
@@ -52,7 +54,6 @@ export function TodoModal({ state, clients, onClose, onEdited }: Props) {
     if (isSaving) return;
     if (!user) { setErrors({ form: "로그인이 필요합니다." }); return; }
 
-    // 권한 체크: 운영 편집 권한(admin/staff)이 없으면 불가
     if (!canEditScheduling(user)) {
       setErrors({ form: "권한이 없습니다." });
       return;
@@ -85,6 +86,8 @@ export function TodoModal({ state, clients, onClose, onEdited }: Props) {
         content: content.trim(),
         isDone: state.data?.isDone ?? false,
         ...(hasTime && { startTime, endTime }),
+        // 센터 공통(대상자 없음)은 지원인력이 볼 길이 없어 늘 false다(서버도 같게 저장한다).
+        visibleToWorkers: clientId ? visibleToWorkers : false,
         createdBy: user.uid,
         updatedBy: user.uid,
       };
@@ -104,7 +107,6 @@ export function TodoModal({ state, clients, onClose, onEdited }: Props) {
   const handleDelete = async () => {
     if (!state.data?.id || !user || isSaving) return;
 
-    // 권한 체크
     if (!canEditScheduling(user)) {
       setErrors({ form: "권한이 없습니다." });
       return;
@@ -148,6 +150,24 @@ export function TodoModal({ state, clients, onClose, onEdited }: Props) {
             {availableClients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           {errors.client && <p className="form-error">{errors.client}</p>}
+          {/* 대상자를 고른 할 일만 담당 지원인력에게 열 수 있다 — 센터 공통 할 일은 지원인력이 보지 않는다. */}
+          {clientId && (
+            <label className="mt-2 flex items-start gap-2 text-base cursor-pointer min-h-[44px]">
+              <input
+                type="checkbox"
+                checked={visibleToWorkers}
+                onChange={(e) => setVisibleToWorkers(e.target.checked)}
+                className="mt-0.5 w-5 h-5 shrink-0 accent-amber-500"
+                aria-describedby={`${fieldId}-visibility-help`}
+              />
+              <span>
+                담당 지원인력에게도 보이기
+                <span id={`${fieldId}-visibility-help`} className="block text-sm text-muted-foreground">
+                  체크하지 않으면 사회복지사만 봅니다.
+                </span>
+              </span>
+            </label>
+          )}
         </div>
         <div>
           <label htmlFor={`${fieldId}-content`} className="form-label">내용</label>

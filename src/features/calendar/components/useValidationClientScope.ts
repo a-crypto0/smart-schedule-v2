@@ -11,7 +11,7 @@ import type { AppUser, Client } from "@/types";
  * (패턴 적용·이달 복사 패널이 그 경로였다). 내용 기반 키로 identity를 고정해
  * **실제 스코프가 바뀔 때만** 새 배열을 내보낸다 — `useCalendarData`의 가시 스코프와 같은 방식이다.
  *
- * 반환 `null`은 "스코프 없이 조회해도 되는 사용자"(admin·coach)를 뜻한다.
+ * 반환 `null`은 "스코프 없이 조회해도 되는 사용자"(admin)를 뜻한다. coach는 빈 배열이다.
  */
 export function useValidationClientScope(
   user: AppUser | null,

@@ -1,5 +1,6 @@
 // src/domain/payroll/rateSheet.ts
 // 월별 시급(단가) 스냅샷의 값 해석 — 급여/자부담 공용
+import { round2 } from "@/domain/shared/rounding";
 
 export interface RateSheetValues {
   defaultRate: number;                 // 개별 시급 미설정 시 적용
@@ -18,7 +19,7 @@ export function resolveRate(id: string, sheet: RateSheetValues): number {
  * 예전에는 payroll·selfPay가 같은 함수를 각자 들고 있었다.
  */
 export function roundHours(hours: number): number {
-  return Math.round(hours * 100) / 100;
+  return round2(hours);
 }
 
 /** 시간 × 시급 → 원 단위(반올림) */

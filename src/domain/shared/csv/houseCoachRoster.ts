@@ -1,12 +1,10 @@
 // src/domain/shared/csv/houseCoachRoster.ts
 // 주거코치 근무표 그리드 CSV — 행=코치, 열=날짜. 화면 근무표와 같은 모양을 그대로 받는다.
 import type { HouseCoachDayType, HouseCoachShiftPreset, Worker } from "@/types";
-import { parseCSV, type ParseError } from "@/domain/shared/csv/core";
-import { pad2 } from "@/domain/shared/dateHelpers";
+import { buildNameMatcher, csvRow, homonymError, parseCSV, type ParseError } from "@/domain/shared/csv/core";
+import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
+import { WEEKDAY_LABELS } from "@/constants";
 
-// 주휴/연차 마커, 또는 교육 시간(교육3 = 3시간)을 적는다. 빈 칸은 건너뛴다.
-
-const WEEKDAY_CHARS = ["일", "월", "화", "수", "목", "금", "토"];
 
 export interface ParsedCoachShiftCell {
   lineNumber: number;
@@ -19,7 +17,10 @@ export interface ParsedCoachShiftCell {
   educationMinutes?: number;      // kind === "education"
 }
 
-/** 셀 하나를 해석. 빈 칸은 null, 알 수 없는 값은 error 문자열을 돌려준다. */
+/**
+ * 셀 하나를 해석. 셀에는 근무 코드, 주휴/연차 마커, 또는 교육 시간(교육3 = 3시간)을 적는다.
+ * 빈 칸은 null(건너뜀), 알 수 없는 값은 error 문자열을 돌려준다.
+ */
 function interpretRosterCell(
   raw: string,
   presetByCode: Map<string, HouseCoachShiftPreset>,
@@ -58,6 +59,7 @@ function interpretRosterCell(
  * 주거코치 근무표 그리드 CSV 파싱 및 검증.
  * 첫 행: "코치" + 날짜(1~말일, "1" 또는 "1(수)" 형태 허용). 이후 각 행: 코치명 + 셀 값.
  * 코치명은 활성 주거코치와, 근무 코드는 등록된 프리셋과 일치해야 한다.
+ * 같은 이름의 코치가 둘 이상이면(동명이인) 그 행 전체가 오류다(A2-001).
  */
 export function parseHouseCoachRosterCSV(
   csvText: string,
@@ -74,7 +76,7 @@ export function parseHouseCoachRosterCSV(
     return { valid: [], errors: [{ lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] }] };
   }
 
-  const daysInMonth = new Date(year, month, 0).getDate();
+  const dayCount = daysInMonth(year, month);
   const header = lines[0];
   // 열 위치 → 날짜(일). 첫 열은 코치명이라 건너뛰고, 나머지는 앞의 정수를 날짜로 읽는다.
   const colToDay = new Map<number, number>();
@@ -82,7 +84,7 @@ export function parseHouseCoachRosterCSV(
     const m = header[c].trim().match(/^(\d{1,2})/);
     if (!m) continue;
     const day = Number(m[1]);
-    if (day >= 1 && day <= daysInMonth) colToDay.set(c, day);
+    if (day >= 1 && day <= dayCount) colToDay.set(c, day);
   }
   if (colToDay.size === 0) {
     return {
@@ -95,7 +97,7 @@ export function parseHouseCoachRosterCSV(
     };
   }
 
-  const coachByName = new Map(coaches.map((w) => [w.name, w]));
+  const matchCoach = buildNameMatcher(coaches);
   const presetByCode = new Map(presets.map((p) => [p.code.trim().toLowerCase(), p]));
 
   for (let i = 1; i < lines.length; i++) {
@@ -104,11 +106,16 @@ export function parseHouseCoachRosterCSV(
     const coachName = (line[0] ?? "").trim();
     if (!coachName) continue; // 빈 줄 무시
 
-    const coach = coachByName.get(coachName);
-    if (!coach) {
+    const coachMatch = matchCoach(coachName);
+    if (coachMatch.kind === "missing") {
       errors.push({ lineNumber, content: coachName, errors: [`주거코치 '${coachName}'을(를) 찾을 수 없습니다.`] });
       continue;
     }
+    if (coachMatch.kind === "ambiguous") {
+      errors.push({ lineNumber, content: coachName, errors: [homonymError("주거코치", coachName, coachMatch.count)] });
+      continue;
+    }
+    const coach = coachMatch.item;
 
     const cellErrors: string[] = [];
     for (const [col, day] of colToDay) {
@@ -141,21 +148,23 @@ export function parseHouseCoachRosterCSV(
 /**
  * 주거코치 근무표 그리드 템플릿 — 코치 이름과 해당 월의 날짜(요일 포함) 열을 미리 채워
  * 관리자는 칸만 입력하면 된다. UTF-8 BOM으로 엑셀 한글 표시를 보장한다.
+ * 이름 칸은 `csvRow`로 쓴다 — 쉼표가 든 이름은 감싸고, 수식 글자로 시작하는 이름은 `'`를 붙인다(B5-008).
+ * 받을 때 `parseCSV`가 그 `'`를 떼므로 내려받은 템플릿을 그대로 채워 올리면 이름이 맞는다.
  */
 export function generateHouseCoachRosterTemplate(
   coaches: Worker[],
   year: number,
   month: number,
 ): string {
-  const bom = "﻿";
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const dayHeaders = Array.from({ length: daysInMonth }, (_, i) => {
+  const bom = "\uFEFF";
+  const dayCount = daysInMonth(year, month);
+  const dayHeaders = Array.from({ length: dayCount }, (_, i) => {
     const day = i + 1;
     const weekday = new Date(year, month - 1, day).getDay();
-    return `${day}(${WEEKDAY_CHARS[weekday]})`;
+    return `${day}(${WEEKDAY_LABELS[weekday]})`;
   });
-  const headerRow = ["코치", ...dayHeaders].join(",");
-  const rows = coaches.map((c) => [c.name, ...Array.from({ length: daysInMonth }, () => "")].join(","));
+  const headerRow = csvRow(["코치", ...dayHeaders]);
+  const rows = coaches.map((c) => csvRow([c.name, ...Array.from({ length: dayCount }, () => "")]));
   const body = rows.length > 0 ? rows : ["코치이름을_여기에"];
   return bom + [headerRow, ...body].join("\n");
 }

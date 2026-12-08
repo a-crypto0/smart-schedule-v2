@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/scenarioWindow.ts
 /** 저장하기 전에 열어 팝업 차단을 피하고, 원래 달력과 편집 상태를 분리한다. */
 export function prepareScenarioWindow(): Window | null {
   const popup = window.open("about:blank", "_blank", "popup,width=1200,height=850");

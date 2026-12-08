@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterTodosForCalendarDate, filterTodosForClientSelection } from "@/domain/schedule/todoFilters";
+import { filterTodosForClientSelection } from "@/domain/schedule/todoFilters";
 import type { Todo } from "@/types";
 
 const todoBase = {
@@ -16,30 +16,6 @@ const todoBase = {
 } satisfies Todo;
 
 describe("todo calendar filters", () => {
-  it("includes center-wide todos alongside selected client todos", () => {
-    const todos: Todo[] = [
-      todoBase,
-      { ...todoBase, id: "common", clientId: null, clientName: "", content: "center-wide" },
-      { ...todoBase, id: "other-client", clientId: "client-2", content: "other" },
-      { ...todoBase, id: "other-date", date: "2026-06-06", clientId: null, content: "tomorrow" },
-    ];
-
-    const result = filterTodosForCalendarDate(todos, "2026-06-05", ["client-1"], true);
-
-    expect(result.map((todo) => todo.id)).toEqual(["common", "todo-1"]);
-  });
-
-  it("shows center-wide todos even when no client is selected", () => {
-    const todos: Todo[] = [
-      todoBase,
-      { ...todoBase, id: "common", clientId: null, clientName: "", content: "center-wide" },
-    ];
-
-    const result = filterTodosForCalendarDate(todos, "2026-06-05", [], true);
-
-    expect(result.map((todo) => todo.id)).toEqual(["common"]);
-  });
-
   it("filters visible todos once before date bucketing", () => {
     const todos: Todo[] = [
       todoBase,

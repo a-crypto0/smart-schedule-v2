@@ -10,20 +10,25 @@
 //  - 아무도 못 넣으면 uncovered(빈칸)로 남겨 수기 개입을 유도한다.
 //
 // 순수 함수 — Firebase 의존 없음. calcCoachShiftHours로 주 실근로시간을 합산한다.
-// (격일제 전용 주 기준은 후속 — 지금은 월~일 ISO 주 기준. 서버 52h 하드 가드도 후속.)
+// 주는 월~일(weekKey)이고, 서버(/api/house-coach-shifts)도 같은 weekKey·assertCoachWeeklyHourLimit로
+// 저장마다 주 52시간을 강제한다. 그래서 계획 입력은 **이번 달만으로는 모자란다** — 달 경계 주는
+// 전월 말·익월 초의 근무까지 더해야 서버와 같은 판정이 된다(A2-003, coachBackfillAdjacentRanges).
+// (격일제 전용 주 기준은 후속.)
 
 import { calcCoachShiftHours, coachShiftDayType } from "@/domain/payroll/coachPayroll";
 import { checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
 import type { HouseCoachPayParams, HouseCoachShift } from "@/types";
-import { pad2 } from "@/domain/shared/dateHelpers";
-
-/** 주 52시간(실근로) 한도 — 분 단위 */
-export const COACH_WEEKLY_HOUR_LIMIT_MINUTES = 52 * 60;
+import { getMonthRange, pad2, shiftDate, weekKey } from "@/domain/shared/dateHelpers";
+import { WEEKLY_WORK_LIMIT_MINUTES } from "@/domain/schedule/weeklyLimit";
 
 type NewShift = Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">;
 
-export interface CoachBackfillInput {
-  /** 기준 근무표(이번 달) — work 근무 + 주휴/연차/교육 마커 */
+interface CoachBackfillInput {
+  /**
+   * 기준 근무표 — work 근무 + 주휴/연차/교육 마커. 이번 달 근무에 더해
+   * `coachBackfillAdjacentRanges`의 앞뒤 날 근무까지 넣어야 달 경계 주의 52시간·전날 야간 겹침이
+   * 서버 판정과 같아진다. 이번 달만 넣으면 계획은 통과하는데 저장이 거부된다(A2-003).
+   */
   shifts: HouseCoachShift[];
   /** 연차 사용 요청 (코치 × 날짜) */
   leaveRequests: Array<{ coachId: string; date: string }>;
@@ -38,7 +43,7 @@ export interface CoachBackfillInput {
   now?: string;
 }
 
-export interface UncoveredSlot {
+interface UncoveredSlot {
   date: string;
   coachId: string; // 원래 근무자(연차)
   coachName: string;
@@ -47,7 +52,7 @@ export interface UncoveredSlot {
   reason: string;
 }
 
-export interface CoachBackfillPlan {
+interface CoachBackfillPlan {
   /** 대체 배정 (신규 work 근무) */
   assignments: NewShift[];
   /** 연차 마커 (연차 낸 코치) */
@@ -61,13 +66,18 @@ export interface CoachBackfillPlan {
 }
 
 
-/** 날짜가 속한 주(월~일)의 월요일 날짜 키 "yyyy-MM-dd" */
-export function weekKey(date: string): string {
-  const d = new Date(`${date}T00:00:00`);
-  const day = d.getDay(); // 0=일 ... 6=토
-  const diff = day === 0 ? -6 : 1 - day; // 월요일로 이동
-  d.setDate(d.getDate() + diff);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+/**
+ * 연차 자동배치 계획이 이번 달 근무 **밖에서** 더 읽어야 하는 날짜 범위(앞·뒤).
+ * 서버 저장 경로와 같은 범위다 — 주 52시간은 저장 날짜가 속한 월~일 주 전체(weekKey ~ +6일),
+ * 겹침은 전날 시작한 야간 근무 때문에 ±1일을 읽는다(`house-coach-shifts.ts`).
+ * 연차 날짜는 이번 달 안이므로, 이번 달 첫 주의 월요일(또는 전날)부터와 마지막 주의 일요일
+ * (또는 다음 날)까지면 어떤 연차 날짜를 골라도 서버가 보는 근무를 모두 덮는다.
+ */
+export function coachBackfillAdjacentRanges(year: number, month: number): Array<{ from: string; to: string }> {
+  const { from: first, to: last } = getMonthRange(year, month);
+  const before = { from: [weekKey(first), shiftDate(first, -1)].sort()[0], to: shiftDate(first, -1) };
+  const after = { from: shiftDate(last, 1), to: [shiftDate(weekKey(last), 6), shiftDate(last, 1)].sort().at(-1)! };
+  return [before, after];
 }
 
 function prevDate(date: string): string {
@@ -81,7 +91,7 @@ function workMinutesOf(shift: HouseCoachShift, holidaySet: Set<string>): number 
 }
 
 /** 코치별·주별 실근로시간(분) 합계 — key: `${coachId}|${weekKey}` */
-export function buildWeeklyLoad(
+function buildWeeklyLoad(
   shifts: Array<Pick<HouseCoachShift, "coachId" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "breakMinutes" | "nightBreakMinutes" | "dayType">>,
   holidaySet: Set<string>,
 ): Map<string, number> {
@@ -101,7 +111,7 @@ export function assertCoachWeeklyHourLimit(
   shifts: Array<Pick<HouseCoachShift, "coachId" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "breakMinutes" | "nightBreakMinutes" | "dayType">>,
   coachId: string,
   date: string,
-  weeklyLimitMinutes = COACH_WEEKLY_HOUR_LIMIT_MINUTES,
+  weeklyLimitMinutes = WEEKLY_WORK_LIMIT_MINUTES,
 ): void {
   const minutes = buildWeeklyLoad(shifts, new Set()).get(`${coachId}|${weekKey(date)}`) ?? 0;
   if (minutes > weeklyLimitMinutes) throw new Error("coach-weekly-hour-limit-exceeded");
@@ -121,7 +131,7 @@ function toSlot(shift: HouseCoachShift, coachId: string): TimeSlot {
 
 export function buildCoachBackfillPlan(input: CoachBackfillInput): CoachBackfillPlan {
   const { shifts, coachParams, coaches, holidaySet } = input;
-  const limit = input.weeklyLimitMinutes ?? COACH_WEEKLY_HOUR_LIMIT_MINUTES;
+  const limit = input.weeklyLimitMinutes ?? WEEKLY_WORK_LIMIT_MINUTES;
   const now = input.now ?? new Date().toISOString();
   const nameOf = new Map(coaches.map((c) => [c.id, c.name]));
 
@@ -148,7 +158,6 @@ export function buildCoachBackfillPlan(input: CoachBackfillInput): CoachBackfill
     // 이미 마커(주휴/연차)가 있으면 이미 쉬는 날 — 마커만 보장하고 넘어감
     if (hasMarker(req.coachId, req.date)) continue;
 
-    // 연차 마커 추가
     leaveMarkers.push({
       coachId: req.coachId,
       coachName: leaveName,
@@ -162,13 +171,11 @@ export function buildCoachBackfillPlan(input: CoachBackfillInput): CoachBackfill
       updatedBy: "",
     });
 
-    // 그날 연차 코치의 work 근무를 비운다
     const vacated = working.filter(
       (s) => s.coachId === req.coachId && s.date === req.date && coachShiftDayType(s) === "work",
     );
 
     for (const shift of vacated) {
-      // 원래 근무 삭제 + load 차감
       removals.push(shift);
       const vKey = `${req.coachId}|${weekKey(shift.date)}`;
       load.set(vKey, Math.max(0, (load.get(vKey) ?? 0) - workMinutesOf(shift, holidaySet)));

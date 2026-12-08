@@ -114,6 +114,12 @@ export interface Todo {
   isDone: boolean;
   startTime?: TimeString;
   endTime?: TimeString;
+  /**
+   * 담당 지원인력에게도 보이는가(B5-013). **없거나 false면 사회복지사만** 본다 — 기존 할 일에는 필드가 없고,
+   * 상담·내부 메모가 지원인력에게 새지 않게 기본을 닫아 둔다. 센터 공통(clientId null) 할 일은 늘 false다.
+   * 쓰기는 `/api/todos`만 하고, rules의 worker 분기가 이 값을 본다(지원인력 목록 쿼리는 `== true`를 함께 건다).
+   */
+  visibleToWorkers?: boolean;
   createdBy: string;
   updatedBy: string;
   createdAt: ISOTimestamp;

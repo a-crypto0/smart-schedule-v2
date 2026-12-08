@@ -8,7 +8,8 @@
 //
 // 네트워크도 모델도 모른다. 순수 함수라 fixture로 전부 고정할 수 있다.
 
-import { pad2 } from "@/domain/shared/dateHelpers";
+import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
+import { WEEKDAY_LABELS } from "@/constants";
 
 /** 0=일 … 6=토 (저장소 전체가 쓰는 요일 표기) */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -25,10 +26,6 @@ export type DateSpec =
   | { kind: "nthWeekday"; nth: number; weekday: Weekday }
   /** "매주 화요일" — 그 달의 모든 화요일 */
   | { kind: "everyWeekday"; weekday: Weekday };
-
-function daysInMonth(year: number, month: number): number {
-  return new Date(year, month, 0).getDate();
-}
 
 function toDateString(year: number, month: number, day: number): string {
   return `${year}-${pad2(month)}-${pad2(day)}`;
@@ -109,7 +106,6 @@ export function isValidDateSpec(value: unknown): value is DateSpec {
 }
 
 /** 사람이 검토 화면에서 읽을 표현 설명. */
-const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 export function describeDateSpec(spec: DateSpec): string {
   switch (spec.kind) {

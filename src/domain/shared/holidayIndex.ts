@@ -1,12 +1,8 @@
 // src/domain/shared/holidayIndex.ts
 // 공휴일 **연 단위 색인 문서**의 순수 헬퍼 — 서버(쓰기)와 클라이언트(읽기)가 공유한다.
-//
-// 왜 만들었나: 공휴일은 전 사용자에게 **내용이 똑같은** 참조 데이터인데, 달력이 2개년
-// 범위 쿼리로 문서를 낱개(연 15~20건 × 2년)로 읽었다. 지원인력 150명이 하루 한 번씩만
-// 열어도 수천 건이다 — 무료 한도에서 순수한 낭비다. 연 1건으로 접으면 2건이 된다.
-//
-// 원본 `holidays` 컬렉션은 그대로 둔다(관리 화면·감사·서버 계산이 쓴다). 이 문서는
-// 원본 쓰기와 **같은 batch/transaction**에서 갱신되는 파생본이라 따로 어긋나지 않는다.
+// 전원이 매 세션 똑같이 읽는 공휴일을 낱개(연 15~20건) 대신 연 1건으로 접은 파생본이다.
+// 원본 `holidays`는 그대로 두고(관리 화면·감사·서버 계산), 원본 쓰기와 **같은 batch/transaction**에서 갱신한다.
+// 조각·폴백은 `src/server/directory/rebuildDerivedDocs.ts` 머리 주석.
 import type { Holiday } from "@/types";
 
 export const HOLIDAY_INDEX_COLLECTION = "holidayIndex";
@@ -48,7 +44,7 @@ export function holidayIndexToHolidays(data: { dates?: unknown } | undefined): H
     .map(([date, name]) => ({ date, name: name as string }));
 }
 
-/** 원본 문서 목록 → 색인 문서의 `dates` 맵. 백필·재구축이 쓴다. */
+/** 원본 문서 목록 → 색인 문서의 `dates` 맵. 재구축(`server/directory/rebuildDerivedDocs`)이 쓴다. */
 export function buildHolidayIndexDates(
   holidays: Array<{ date: string; name: string }>,
 ): Record<string, string> {

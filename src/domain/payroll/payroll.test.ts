@@ -148,3 +148,19 @@ describe("payroll helpers", () => {
     expect(csv).toContain("합계,,,전체,8,0,0,0,8,,80000");
   });
 });
+
+describe("buildPayrollCsv — 수식 무해화 (B5-008)", () => {
+  it("직원 이름이 =로 시작하면 상세·요약 줄 모두 '를 붙이고 숫자 칸은 그대로 둔다", () => {
+    const summary = summarizePayroll({
+      schedules: [{ ...scheduleBase, workerName: '=HYPERLINK("http://x.test","급여")' }],
+      houseCoachShifts: [{ ...shiftBase, coachName: "-코치" }],
+      holidaySet: new Set<string>(),
+    });
+    const csv = buildPayrollCsv(summary, { year: 2026, month: 6 }, { defaultRate: 10000, rates: {} });
+
+    expect(csv).toContain(`상세,2026-06-01,"'=HYPERLINK(""http://x.test"",""급여"")",일용근로,8,0,0,0,8,10000,80000`);
+    expect(csv).toContain(`요약,"'=HYPERLINK(""http://x.test"",""급여"")",1,8,0,0,0,8,10000,80000`);
+    expect(csv).toContain("요약,'-코치,");
+    expect(csv).not.toMatch(/(^|,)=HYPERLINK/m);
+  });
+});

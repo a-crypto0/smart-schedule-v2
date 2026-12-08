@@ -6,12 +6,16 @@ import { Button } from "@/components/ui/Button";
 import { buildPatternDatePlan } from "@/domain/voucher/patternApply";
 import { buildPatternBudgetPlan, type PatternBudgetDatePlan } from "@/domain/voucher/patternBudgetPlan";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
+import { newScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import { saveSchedulesBatch } from "@/services/schedule.service";
+import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Holiday, Pattern, Schedule, Client, UnitPrice } from "@/types";
+import { WEEKDAY_LABELS } from "@/constants";
 
 interface Props {
   patterns: Pattern[];
@@ -20,7 +24,6 @@ interface Props {
   month: number;
   existingSchedules: Schedule[];
   clients: Client[];
-  userUid: string;
   // 연간 한도 검증 조회를 rules 읽기 범위로 좁히기 위한 사용자·대상자 스코프.
   user: AppUser | null;
   validationScope: string[] | null;
@@ -28,12 +31,16 @@ interface Props {
   historicalSchedules: Schedule[];
   /** 이월 이력 조회 실패 — 배정이 실제보다 크게 잡히므로 "되는 날까지" 판정을 믿을 수 없다. */
   historicalLoadFailed: boolean;
+  /**
+   * 이월 이력을 아직 받는 중 — 서버가 다시 집계하는 동안(A3-004)은 수십 초일 수 있다. 그동안은 이력이 비어
+   * 배정이 부풀어 있으므로 적용을 막는다(바우처 채우기·자동 생성 패널과 같다).
+   */
+  historicalLoading?: boolean;
   holidays: Holiday[];
   onClose: () => void;
   selectedClientIds?: string[];
 }
 
-const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 배정 부족·한도 초과를 합쳐 "건너뜀"으로 보여준다 — 사용자에게는 둘 다 "안 들어간 날"이다. */
 function skippedCount(plan: PatternBudgetDatePlan): number {
@@ -41,14 +48,18 @@ function skippedCount(plan: PatternBudgetDatePlan): number {
 }
 
 export function PatternApplyPanel({
-  patterns, holidaySet, year, month, existingSchedules, clients, userUid, user, validationScope,
-  historicalSchedules, historicalLoadFailed, holidays, onClose, selectedClientIds,
+  patterns, holidaySet, year, month, existingSchedules, clients, user, validationScope,
+  historicalSchedules, historicalLoadFailed, historicalLoading = false, holidays, onClose, selectedClientIds,
 }: Props) {
   const [validationSchedules, setValidationSchedules] = useState<Schedule[]>(existingSchedules);
   const [validationLoading, setValidationLoading] = useState(true);
   const [unitPrices, setUnitPrices] = useState<UnitPrice[]>([]);
   // 돌봄코치 연간 한도는 월 데이터로 판정할 수 없어 관여 대상자의 그 해 근무를 따로 읽는다.
   const [annualPool, setAnnualPool] = useState<Schedule[]>([]);
+  // 150건 넘는 적용이 중간 청크에서 실패하면 앞 청크는 이미 저장돼 있다(A5-002). 그때 이 값을 올려
+  // 검증 조회(와 돌봄코치 연간 누계)를 다시 돌린다 — 저장된 근무가 기존 근무로 잡혀 다음 계획에서 겹침으로
+  // 빠지고 배정 잔여도 줄어든다. 읽기: 패널을 다시 연 것과 같은 1회(부분 실패 때만).
+  const [reloadKey, setReloadKey] = useState(0);
 
   const clientCount = clients.length;
 
@@ -58,7 +69,7 @@ export function PatternApplyPanel({
     return patterns.filter((p) => selectedClientIds.includes(p.clientId));
   }, [patterns, selectedClientIds]);
 
-  // 이 패널이 만들 수 있는 근무의 대상자·근무자 전부. 무스코프 사용자(admin·coach)의
+  // 이 패널이 만들 수 있는 근무의 대상자·근무자 전부. 무스코프 사용자(admin)의
   // 충돌 검사 조회를 이 두 축으로 좁힌다 — 겹침·일일 한도는 그 안에서만 성립하므로
   // 판정은 같고, 월 전체(≈6,000건) 대신 관여분만 읽는다. 체크박스와 무관하게 후보
   // 전체를 넣어 체크를 바꿔도 다시 읽지 않는다.
@@ -94,7 +105,7 @@ export function PatternApplyPanel({
         if (active) setValidationLoading(false);
       });
     return () => { active = false; };
-  }, [year, month, user, validationScope, patternAxesKey, clientCount]);
+  }, [year, month, user, validationScope, patternAxesKey, clientCount, reloadKey]);
 
   // 장기요양 배정은 금액이라 단가표가 필요하다(바우처 제안 패널과 같은 조회).
   useEffect(() => {
@@ -130,7 +141,7 @@ export function PatternApplyPanel({
         if (active) toast.error(`돌봄코치 연간 한도 검사용 근무를 불러오지 못했습니다.${detail}`);
       });
     return () => { active = false; };
-  }, [year, careCoachKey]);
+  }, [year, careCoachKey, reloadKey]);
 
   const monthHolidayNames = useMemo(() => {
     const prefix = `${year}-${String(month).padStart(2, "0")}`;
@@ -184,33 +195,16 @@ export function PatternApplyPanel({
   const softLimitText = describeSoftDailyLimitHits(budgetPlan.softLimitHits);
 
   const [applying, setApplying] = useState(false);
+  // 계획은 날짜 순이고 쓰기 계약 필드만 보낸다(A5-053). 보낼 순서·쓰기 상한 안내는 서비스와 같은 항목·검증 조회로 셈한다(B4-001).
+  const scheduleItems = useMemo(() => budgetPlan.shifts.map(({ pattern, date }) => newScheduleWriteInput(pattern, date)), [budgetPlan.shifts]);
+  const { notice: chunkNotice } = useChunkedSavePlan(scheduleItems, validationSchedules);
 
   const handleApply = async () => {
     if (totalOk === 0) { toast.error("생성할 수 있는 근무가 없습니다."); return; }
     setApplying(true);
+    let saved = 0;
     try {
-      const now = new Date().toISOString();
-      // 계획은 이미 날짜 순이다 — 저장 메타만 채워 그대로 보낸다.
-      const scheduleItems = budgetPlan.shifts.map(({ pattern, date, hours, bonusHours }) => ({
-        date,
-        clientId: pattern.clientId,
-        clientName: pattern.clientName,
-        service: pattern.service,
-        workerId: pattern.workerId,
-        workerName: pattern.workerName,
-        startTime: pattern.startTime,
-        endTime: pattern.endTime,
-        hours,
-        ...(bonusHours > 0 && { bonusHours }),
-        ...(pattern.isOvernightEnd && { isOvernightEnd: true }),
-        note: pattern.note,
-        createdBy: userUid,
-        updatedBy: userUid,
-        createdAt: now,
-        updatedAt: now,
-      }));
-
-      await saveSchedulesBatch(scheduleItems);
+      await saveSchedulesBatch(scheduleItems, (done) => { saved = done; }, validationSchedules);
       const skipped = [
         totalConflict > 0 ? `충돌 ${totalConflict}건` : "",
         totalSkipped > 0 ? `배정·한도 부족 ${totalSkipped}건` : "",
@@ -219,7 +213,12 @@ export function PatternApplyPanel({
       onClose();
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : '알 수 없는 오류';
-      toast.error(`적용 중 오류가 발생했습니다: ${errorMessage}`);
+      if (saved > 0) {
+        toast.error(partialSaveMessage(saved, totalOk, errorMessage), { duration: 10_000 });
+        setReloadKey((key) => key + 1);
+      } else {
+        toast.error(`적용 중 오류가 발생했습니다: ${errorMessage}`);
+      }
       console.error('패턴 적용 오류:', error);
     } finally {
       setApplying(false);
@@ -270,7 +269,7 @@ export function PatternApplyPanel({
                   <div className="flex gap-0.5 shrink-0">
                     {(Array.isArray(pattern.dayOfWeek) ? pattern.dayOfWeek : [pattern.dayOfWeek]).map((d) => (
                       <span key={d} className="w-5 h-5 flex items-center justify-center text-xs font-bold rounded-full bg-blue-100 text-blue-700">
-                        {DAY_LABELS[d]}
+                        {WEEKDAY_LABELS[d]}
                       </span>
                     ))}
                   </div>
@@ -330,10 +329,11 @@ export function PatternApplyPanel({
           {totalConflict > 0 && <span>충돌: <strong className="text-red-500">{totalConflict}건</strong></span>}
           {totalSkipped > 0 && <span>배정 부족: <strong className="text-amber-600">{totalSkipped}건</strong></span>}
         </div>
+        {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
-          <Button size="sm" onClick={handleApply} disabled={validationLoading || applying || totalOk === 0} className="flex-1">
-            {validationLoading ? "검증 중..." : applying ? "적용 중..." : "적용"}
+          <Button size="sm" onClick={handleApply} disabled={validationLoading || historicalLoading || applying || totalOk === 0} className="flex-1">
+            {validationLoading ? "검증 중..." : historicalLoading ? "지난 사용량 불러오는 중..." : applying ? "적용 중..." : "적용"}
           </Button>
         </div>
       </div>

@@ -6,46 +6,30 @@
 // 읽기 예산에서도 갈린다 — 여기는 **관여하는 축만** 좁혀 읽는 것이 핵심이고,
 // 구독 쪽은 **고른 대상자만** 캐시로 받는 것이 핵심이다.
 import {
-  collection, getDocs, getDocsFromServer, query, where, orderBy,
+  collection, getDocs, getDocsFromServer, query, where, orderBy, type QueryDocumentSnapshot,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
-import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { hasRole, isCenterViewer } from "@/domain/access/roles";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
+import { isWorkerOnlyUser } from "@/domain/access/roles";
+import { sortSchedules } from "@/domain/schedule/scheduleOrder";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import { prefersWholeRange } from "@/domain/schedule/bulkOperationCost";
 import type { AppUser, Schedule } from "@/types";
+import { getDocsInChunks } from "./firestore-chunks";
+import { fetchClientMonths } from "./client-month-schedules.service";
 
-/** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 상급 뷰어 권한이 있으면 false) */
-function isWorkerScoped(user: AppUser): boolean {
-  return hasRole(user, "worker") && !isCenterViewer(user);
-}
-
-export function sortSchedules(schedules: Schedule[]): Schedule[] {
-  return [...schedules].sort((a, b) => {
-    const byDate = a.date.localeCompare(b.date);
-    return byDate !== 0 ? byDate : a.startTime.localeCompare(b.startTime);
-  });
-}
-
-export function previousDate(date: string): string {
-  const [year, month, day] = date.split("-").map(Number);
-  const value = new Date(Date.UTC(year, month - 1, day - 1));
-  return value.toISOString().slice(0, 10);
-}
-
-export function nextDate(date: string): string {
-  const [year, month, day] = date.split("-").map(Number);
-  const value = new Date(Date.UTC(year, month - 1, day + 1));
-  return value.toISOString().slice(0, 10);
-}
+const toSchedule = (d: QueryDocumentSnapshot) => ({ id: d.id, ...d.data() } as Schedule);
+const previousDate = (date: string) => shiftDate(date, -1);
+const nextDate = (date: string) => shiftDate(date, 1);
 
 /**
+ * 스코프가 있는 사용자(staff·worker)의 검증 조회 — 그 날짜의 앞뒤 하루(D−1~D+1)를 읽을 수 있는 대상자로 좁혀 읽는다.
  *
  * 스코프 없이 날짜 범위만 걸면 firestore.rules가 담당 밖 문서 때문에 **쿼리 전체를 거부**해
- * 사회복지사·지원인력은 근무 저장 자체가 막힌다(admin·coach는 scope=null이라 종전과 동일).
+ * 사회복지사·지원인력은 근무 저장 자체가 막힌다(admin은 scope=null이라 이 함수가 아니라 축 조회를 쓴다).
  */
-export async function fetchSchedulesForMutationDate(
+async function fetchSchedulesForMutationDate(
   date: string,
   user: AppUser | null,
   clientScope: string[] | null,
@@ -68,25 +52,19 @@ async function fetchSchedulesByAxis(
   startDate: string,
   endDate: string,
 ): Promise<Schedule[]> {
-  if (values.length === 0) return [];
-  const pages = await Promise.all(chunkForInQuery(values).map(async (ids) => {
-    const q = query(
-      collection(db, COLLECTIONS.SCHEDULES),
-      where(field, "in", ids),
-      where("date", ">=", startDate),
-      where("date", "<=", endDate),
-      orderBy("date"),
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
-  }));
-  return pages.flat();
+  return getDocsInChunks(values, (ids) => query(
+    collection(db, COLLECTIONS.SCHEDULES),
+    where(field, "in", ids),
+    where("date", ">=", startDate),
+    where("date", "<=", endDate),
+    orderBy("date"),
+  ), toSchedule);
 }
 
 /**
  * 저장·드래그·추천 전 겹침·한도 검증 조회 — **관여하는 축만** 읽는다.
  *
- * admin·coach는 `clientScope`가 null(무스코프)이라 예전에는 3일치 **센터 전체**를 읽었다
+ * admin은 `clientScope`가 null(무스코프)이라 예전에는 3일치 **센터 전체**를 읽었다
  * (월 6,000건 기준 ≈600건 × 저장 1회). 겹침과 일일 한도는 전부 "같은 근무자" 또는
  * "같은 대상자" 안에서만 성립하므로(`checkWorkerOverlap`·`checkClientOverlap`·
  * `matchesDailyLimitScope`) 두 축만 읽으면 판정 결과가 같다. 서버 트랜잭션이 이미 같은
@@ -94,8 +72,8 @@ async function fetchSchedulesByAxis(
  *
  * ⚠️ 스코프가 있는 사용자(staff·worker)는 종전 경로를 그대로 쓴다. rules는 필터가 아니라
  * **거부기**라, staff가 `workerId in […]`로 조회하면 담당 밖 대상자 문서가 섞여 쿼리
- * 전체가 permission-denied가 된다(담당 대상자 밖의 근무자 축은 서버가 최종 차단한다 —
- * CLAUDE.md 남은 과제 #2). 그쪽은 이미 담당 범위로 좁혀져 있어 읽기량도 작다.
+ * 전체가 permission-denied가 된다(담당 밖 대상자에 잡힌 같은 근무자의 근무는 저장 트랜잭션이 Admin SDK로
+ * 근무자 축까지 읽어 최종 차단한다 — `readScopedSchedules`). 그쪽은 이미 담당 범위로 좁혀져 있어 읽기량도 작다.
  */
 export async function fetchSchedulesForMutationScope(
   scope: ScheduleMutationScope,
@@ -120,10 +98,27 @@ export async function fetchSchedulesForMutationScope(
 }
 
 /**
- * 일괄 작업(패턴 적용·이달 복사·CSV 가져오기)이 관여하는 축. 무스코프 사용자(admin·coach)의
+ * 사회복지사 근무 창의 저장 전 조회 — **저장할 대상자의 그날 ±1일**만(대상자 축 1건, 3-4 3-b · 계획 5.3). 2인 동시 지원 표시를
+ * 붙이거나 뗄 때만 부른다(`useScheduleSave`).
+ *
+ * 판정은 서버 사전 판정(`/api/schedules/check`)이 Admin SDK로 관여 축을 읽어 한다. 화면은 2인 동시 지원 짝 찾기와 "표시를 풀려면 짝을
+ * 먼저" 안내에 같은 대상자의 근무만 있으면 된다 — 예전처럼 볼 수 있는 대상자 전원(`fetchSchedulesForMutationDate`)을 읽지 않는다.
+ * 볼 수 없는 대상자(스코프 밖)는 쿼리하지 않는다 — rules가 쿼리 전체를 거부하고, 예전 넓은 조회에도 그 대상자는 없었다(짝 없음과 같다).
+ */
+export async function fetchSaveClientSchedules(
+  date: string,
+  clientId: string,
+  clientScope: readonly string[],
+): Promise<Schedule[]> {
+  if (!clientId || !clientScope.includes(clientId)) return [];
+  return sortSchedules(await fetchSchedulesByAxis("clientId", [clientId], previousDate(date), nextDate(date)));
+}
+
+/**
+ * 일괄 작업(패턴 적용·이달 복사·CSV 가져오기)이 관여하는 축. 무스코프 사용자(admin)의
  * 조회를 좁히는 데만 쓴다 — 비워두면 종전처럼 범위 전체를 읽는다.
  */
-export interface ScheduleAxisScope {
+interface ScheduleAxisScope {
   clientIds?: string[];
   workerIds?: string[];
   /**
@@ -133,25 +128,14 @@ export interface ScheduleAxisScope {
   totalClients?: number;
 }
 
-/**
- * 대상자 축이 활성 대상자의 이 비율 이상이면 축 조회보다 범위 1회 조회가 싸다.
- *
- * 축 조회는 대상자 축 + 근무자 축을 따로 읽어 **같은 근무가 두 번 과금**된다. 대상자 절반을 덮으면
- * 그들의 근무자 축이 나머지 대상자 근무까지 끌어와 합계가 월 전체를 넘는다(관리자 패턴 적용이
- * 월 ≈6,200건을 두 번 — ≈12,000건 — 읽던 경로). 범위 전체는 두 축의 상위 집합이라 판정은 같다.
- */
-export const WIDE_AXIS_CLIENT_RATIO = 0.4;
-
-export function prefersWholeRange(axes: ScheduleAxisScope | undefined): boolean {
-  const total = axes?.totalClients ?? 0;
-  const clients = new Set((axes?.clientIds ?? []).filter(Boolean)).size;
-  return total > 0 && clients >= total * WIDE_AXIS_CLIENT_RATIO;
-}
+// 축 대신 범위 1회로 읽는 판정(`WIDE_AXIS_CLIENT_RATIO`)은 일괄 작업 예상 건수(`bulkOperationCost`)와 같은 함수를 쓴다 —
+// 따로 두면 안내하는 읽기와 실제 조회가 갈린다(B4-002).
+export { prefersWholeRange };
 
 /**
  * 날짜 범위 **충돌 검사**용 조회. 인자 범위 양옆 1일을 자동으로 넓힌다(자정 넘김 근무).
  *
- * admin·coach는 `clientScope`가 null이라 범위 전체를 센터 단위로 읽는다 — 월 단위면
+ * admin은 `clientScope`가 null이라 범위 전체를 센터 단위로 읽는다 — 월 단위면
  * ≈6,000건이다. `axes`를 주면 그 대상자·근무자 축만 읽는다. 충돌(겹침·일일 한도)은
  * 같은 대상자 또는 같은 근무자 안에서만 성립하므로 두 축을 모두 넣으면 판정 결과가 같다.
  * 한쪽만 넣으면 그쪽 축만 보게 되므로 **호출부가 두 축을 모두 알 때만** 넘긴다.
@@ -245,8 +229,30 @@ export async function fetchCareCoachAnnualSchedulesForClients(
   return sortSchedules(pages.flat());
 }
 
+/**
+ * 고른 대상자의 **한 달** 근무를 대상자-월 서버 캐시(`/api/schedules/by-clients`)로 한 번 받는다 — 지난달 복사의 원본(3-4 3-a · B4-001).
+ *
+ * 원본 쿼리(`clientId in` × 그 달)는 대상자 수 × 월 근무를 그대로 읽어 30명이면 ≈1,000건이었다. 캐시는 대상자-월 게이트
+ * (`reportSources/schedulesClient-*` — 근무 쓰기와 같은 트랜잭션에서 오른다)로 맞는지 보므로 달력이 보는 것과 같은 근무이고,
+ * 맞으면 대상자당 4건(게이트 3 + 캐시 1)이다. 지난달은 대개 이미 누가 달력에서 본 달이라 맞는다 — 안 맞으면 그 대상자의 월 근무를
+ * 읽고 캐시를 한 번 쓴다(원본 쿼리보다 4건 더). 응답은 그 달 ±1일이라 달 안의 근무만 남긴다.
+ * 볼 수 없는 대상자는 서버가 뺀다(사회복지사는 담당 ∪ 팀 — rules·검증 스코프와 같은 술어, 관리자는 활성 대상자).
+ * 판정 근거가 아니라 "무엇을 복사할지"의 원본이다 — 저장은 서버 트랜잭션이 다시 판정한다.
+ */
+export async function fetchClientMonthSchedulesOnce(
+  year: number,
+  month: number,
+  clientIds: string[],
+): Promise<Schedule[]> {
+  const unique = [...new Set(clientIds.filter(Boolean))];
+  if (unique.length === 0) return [];
+  const prefix = `${year}-${String(month).padStart(2, "0")}-`;
+  const bodies = await fetchClientMonths(year, month, unique);
+  return sortSchedules(bodies.flatMap((body) => body.schedules ?? []).filter((schedule) => schedule.date.startsWith(prefix)));
+}
+
 /** 날짜 범위 일회성 조회 — 이월 계산용 */
-export async function fetchSchedulesByDateRange(
+async function fetchSchedulesByDateRange(
   startDate: string,
   endDate: string,
 ): Promise<Schedule[]> {
@@ -269,36 +275,18 @@ export async function fetchSchedulesByDateRangeForUser(
 ): Promise<Schedule[]> {
   if (!user) return [];
   const read = serverOnly ? getDocsFromServer : getDocs;
-  if (isWorkerScoped(user)) {
-    if (!clientScope || clientScope.length === 0) return [];
-    const pages = await Promise.all(chunkForInQuery(clientScope).map(async (ids) => {
-      const q = query(
-        collection(db, COLLECTIONS.SCHEDULES),
-        where("workerId", "==", user.uid),
-        where("clientId", "in", ids),
-        where("date", ">=", startDate),
-        where("date", "<=", endDate),
-        orderBy("date"),
-      );
-      const snap = await read(q);
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
-    }));
-    return sortSchedules(pages.flat());
-  }
-  if (clientScope !== null) {
-    const pages = await Promise.all(chunkForInQuery(clientScope).map(async (ids) => {
-      if (ids.length === 0) return [];
-      const q = query(
-        collection(db, COLLECTIONS.SCHEDULES),
-        where("clientId", "in", ids),
-        where("date", ">=", startDate),
-        where("date", "<=", endDate),
-        orderBy("date"),
-      );
-      const snap = await read(q);
-      return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule));
-    }));
-    return sortSchedules(pages.flat());
+  // 지원인력은 rules의 worker 분기(`workerId == uid`)로만 읽는다 — 그 축을 앞에 붙이고, 나머지는 대상자 축만(읽기 예산 규칙 2).
+  const ownAxis = isWorkerOnlyUser(user) ? [where("workerId", "==", user.uid)] : null;
+  if (ownAxis || clientScope !== null) {
+    const pages = await getDocsInChunks(clientScope ?? [], (ids) => query(
+      collection(db, COLLECTIONS.SCHEDULES),
+      ...(ownAxis ?? []),
+      where("clientId", "in", ids),
+      where("date", ">=", startDate),
+      where("date", "<=", endDate),
+      orderBy("date"),
+    ), toSchedule, read);
+    return sortSchedules(pages);
   }
   if (!serverOnly) return fetchSchedulesByDateRange(startDate, endDate);
   const q = query(collection(db, COLLECTIONS.SCHEDULES), where("date", ">=", startDate), where("date", "<=", endDate), orderBy("date"));

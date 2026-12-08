@@ -1,9 +1,12 @@
 // src/domain/schedule/scheduleExport.ts
 // 근무표 CSV 내보내기 — 화면(현재 월 + 필터)의 근무 데이터를 엑셀에서 열 수 있는
 // BOM CSV로 만든다. 엑셀 근무표로 일하던 사회복지사가 데이터를 직접 검증·가공할 수 있게 하는 안전망.
+// 칸 쓰기는 급여·자부담 명세서와 같은 `csvRow` — 이름·메모가 `=`·`+`·`-`·`@`로 시작하면 `'`를 붙인다(B5-008).
 import type { Schedule, HouseCoachShift } from "@/types";
+import { WEEKDAY_LABELS } from "@/constants";
+import { csvRow } from "@/domain/shared/csv/core";
+import { round2 } from "@/domain/shared/rounding";
 
-const DAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 export const SCHEDULE_CSV_HEADER = [
   "날짜", "요일", "구분", "대상자", "서비스", "지원인력",
@@ -12,17 +15,18 @@ export const SCHEDULE_CSV_HEADER = [
 
 function dayName(date: string): string {
   const d = new Date(`${date}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? "" : DAY_NAMES[d.getDay()];
+  return Number.isNaN(d.getTime()) ? "" : WEEKDAY_LABELS[d.getDay()];
 }
 
-function quote(value: string): string {
-  return /[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+/** 시간·가산 칸 — 숫자 칸으로 소수 둘째 자리까지(1.3333… → 1.33, A2-022). 값이 없으면 빈 칸. */
+function hoursCell(hours: number | undefined): number | "" {
+  return typeof hours === "number" && Number.isFinite(hours) ? round2(hours) : "";
 }
 
 interface CsvRow {
   date: string;
   startTime: string;
-  cells: string[];
+  cells: Array<string | number>;
 }
 
 export function buildScheduleCsv(
@@ -44,8 +48,8 @@ export function buildScheduleCsv(
         s.endTime,
         s.isOvernightEnd ? "예" : "",
         s.pairSupport ? "예" : "",
-        String(s.hours ?? ""),
-        s.bonusHours ? String(s.bonusHours) : "",
+        hoursCell(s.hours),
+        s.bonusHours ? hoursCell(s.bonusHours) : "",
         s.note ?? "",
       ],
     })),
@@ -76,11 +80,8 @@ export function buildScheduleCsv(
     return a.startTime.localeCompare(b.startTime);
   });
 
-  const bom = "﻿"; // 엑셀에서 한글이 깨지지 않도록 UTF-8 BOM
-  return (
-    bom +
-    [SCHEDULE_CSV_HEADER.join(","), ...rows.map((r) => r.cells.map(quote).join(","))].join("\n")
-  );
+  const bom = "\uFEFF"; // 엑셀에서 한글이 깨지지 않도록 UTF-8 BOM
+  return bom + [SCHEDULE_CSV_HEADER.join(","), ...rows.map((r) => csvRow(r.cells))].join("\n");
 }
 
 export function getScheduleCsvFileName(year: number, month: number): string {

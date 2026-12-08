@@ -1,9 +1,16 @@
 // src/domain/schedule/overlap.ts
 // Pure functions — no Firebase dependency
-import { allowsConcurrentClients, allowsPairSupport, isLtcVisitService } from "@/domain/service/serviceRegistry";
+import { allowsConcurrentClients, allowsPairSupport } from "@/domain/service/serviceRegistry";
+import { MINUTES_PER_DAY, toMinutes } from "@/domain/schedule/timeMath";
+import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import type { Schedule } from "@/types";
 
 export interface TimeSlot {
-  date?: string;       // "YYYY-MM-DD"; needed for overnight cross-date checks
+  /**
+   * "YYYY-MM-DD" — 필수다(A2-055). 자정 넘김 근무와 다음 날 근무의 겹침은 날짜가 있어야 절대 시각으로 비교된다.
+   * 예전에는 선택이라 날짜를 빠뜨린 새 호출처가 야간 겹침을 조용히 놓칠 수 있었다.
+   */
+  date: string;
   startTime: string;  // "HH:MM"
   endTime: string;
   isOvernightEnd?: boolean;
@@ -14,9 +21,18 @@ export interface TimeSlot {
   pairSupport?: boolean; // 2인 동시 지원(예외) 표시 — 대상자 축 검사에서만 쓴다
 }
 
-function toMinutes(t: string): number {
-  const [h, m] = t.split(":").map(Number);
-  return h * 60 + m;
+/** 저장된(또는 예정된) 근무를 겹침 검사용 슬롯으로. 패턴 적용·자동 배치가 같은 변환을 쓴다. */
+export function toTimeSlot(schedule: Schedule): TimeSlot {
+  return {
+    date: schedule.date,
+    startTime: schedule.startTime,
+    endTime: schedule.endTime,
+    isOvernightEnd: schedule.isOvernightEnd,
+    workerId: schedule.workerId,
+    clientId: schedule.clientId,
+    service: schedule.service,
+    id: schedule.id,
+  };
 }
 
 function toDateMinutes(date: string): number {
@@ -27,24 +43,25 @@ function toDateMinutes(date: string): number {
 type TimeRangeSlot = Pick<TimeSlot, "date" | "startTime" | "endTime" | "isOvernightEnd">;
 
 function toAbsoluteRange(slot: TimeRangeSlot): { start: number; end: number } | undefined {
+  // 타입은 날짜를 요구한다. 날짜가 빈 깨진 문서만 아래(`rangesShareInstant`)의 같은 날 비교로 떨어진다.
   if (!slot.date) return undefined;
 
   const dayStart = toDateMinutes(slot.date);
   return {
     start: dayStart + toMinutes(slot.startTime),
-    end: dayStart + toMinutes(slot.endTime) + (slot.isOvernightEnd ? 24 * 60 : 0),
+    end: dayStart + toMinutes(slot.endTime) + (slot.isOvernightEnd ? MINUTES_PER_DAY : 0),
   };
 }
 
 /**
  * 여러 근무가 **동시에** 겹치는 순간이 있는가(모든 구간의 교집합이 비어 있지 않은가).
- * 날짜가 모두 있으면 절대 시각으로, 하나라도 없으면 같은 날 시각으로 비교한다(종전 규칙).
+ * 날짜가 모두 있으면 절대 시각으로, 하나라도 비어 있으면(깨진 문서) 같은 날 시각으로 비교한다(종전 규칙).
  */
 function rangesShareInstant(slots: TimeRangeSlot[]): boolean {
   const absolute = slots.map(toAbsoluteRange);
   const ranges = absolute.every((range) => range !== undefined)
     ? (absolute as Array<{ start: number; end: number }>)
-    // Date-scoped legacy callers can still compare ordinary same-day intervals.
+    // 날짜가 빈 깨진 문서 — 종전처럼 같은 날 시각으로만 비교한다(자정 넘김은 못 본다).
     : slots.map((slot) => ({ start: toMinutes(slot.startTime), end: toMinutes(slot.endTime) }));
   return Math.max(...ranges.map((range) => range.start)) < Math.min(...ranges.map((range) => range.end));
 }
@@ -54,7 +71,7 @@ export function slotsOverlap(a: TimeRangeSlot, b: TimeRangeSlot): boolean {
   return rangesShareInstant([a, b]);
 }
 
-export interface OverlapResult {
+interface OverlapResult {
   hasOverlap: boolean;
   message: string;
   /** 2인 동시 지원 정원(2명)을 넘어 막혔을 때만 — 서버가 일반 겹침과 다른 오류 코드로 돌려준다. */
@@ -62,17 +79,6 @@ export interface OverlapResult {
 }
 
 // ── 서비스 분류 ────────────────────────────────────────────────────────────
-
-/**
- * 같은 지원인력이 여러 대상자를 **동시에** 담당할 수 있는 서비스인지.
- *
- * 주간활동·데이케어는 센터에 모인 이용자를 한 인력이 함께 돌보는 기관 서비스라
- * "한 사람은 한 번에 한 명만"이라는 방문형 전제가 성립하지 않는다.
- *
- * 판정은 서비스 능력표에 있다 — 여기서 다시 쓰지 않고 그대로 내보낸다
- * (일일 한도 합산 축도 같은 답을 봐야 하므로 정의가 둘이면 안 된다).
- */
-export { allowsConcurrentClients } from "@/domain/service/serviceRegistry";
 
 /**
  * 근무자 겹침 검사에서 예외로 둘 조합인지 — 같은 기관 서비스를 **서로 다른 대상자**에게
@@ -89,10 +95,19 @@ function isConcurrentFacilityPair(a: TimeSlot, b: TimeSlot): boolean {
   return a.clientId !== b.clientId;
 }
 
+/**
+ * 같은 지원인력이 그 시간에 다른 근무가 있는가(인력 축).
+ *
+ * **공백(미배정, `vacant`)은 인력 축 검사를 하지 않는다** — 실제 근무자가 없는 자리표시라 공백끼리 겹쳐도
+ * 이중배정이 아니다(대상자 축 `checkClientOverlap`은 그대로 본다). 서버 저장 판정·근무 창·끌기와 계획 경로
+ * (지난달 복사·CSV·일괄 작성·패턴·바우처 채우기)가 모두 이 함수를 쓰므로 예외도 여기 한 곳에 둔다 — 예전에는
+ * 서버·근무 창만 호출 전에 공백을 빼서, 계획 경로가 서로 다른 대상자의 같은 시간 공백을 "겹침"으로 조용히 건너뛰었다(A5-003).
+ */
 export function checkWorkerOverlap(
   newSlot: TimeSlot,
   existingSlots: TimeSlot[]
 ): OverlapResult {
+  if (isVacantWorkerId(newSlot.workerId)) return { hasOverlap: false, message: "" };
   const conflicts = existingSlots.filter(
     (s) =>
       s.id !== newSlot.id &&
@@ -134,7 +149,7 @@ function isOverlapAllowed(serviceA: string, serviceB: string): boolean {
 // ── 2인 동시 지원(예외) ────────────────────────────────────────────────────
 
 /** 2인 동시 지원은 같은 순간 최대 2명이다(3명째부터 막는다). */
-export const PAIR_SUPPORT_CAPACITY = 2;
+const PAIR_SUPPORT_CAPACITY = 2;
 
 /**
  * 같은 대상자의 겹침을 2인 동시 지원으로 허용할 짝인가.
@@ -144,7 +159,7 @@ export const PAIR_SUPPORT_CAPACITY = 2;
  * 된다(활동지원 + 돌봄코치처럼). 인력 축(`checkWorkerOverlap`)은 이 표시를 보지 않으므로
  * 짝의 두 사람은 그 시간에 다른 대상자를 지원할 수 없다.
  */
-export function isPairSupportPair(a: TimeSlot, b: TimeSlot): boolean {
+function isPairSupportPair(a: TimeSlot, b: TimeSlot): boolean {
   return a.pairSupport === true
     && b.pairSupport === true
     && allowsPairSupport(a.service ?? "")
@@ -187,7 +202,6 @@ export function checkClientOverlap(
 
     const existSvc = s.service ?? "";
 
-    // 중복 허용 조합이면 충돌 아님
     if (isOverlapAllowed(newSvc, existSvc)) return false;
 
     // 사람이 체크한 2인 동시 지원 짝 — 정원은 아래에서 따로 센다
@@ -196,9 +210,7 @@ export function checkClientOverlap(
       return false;
     }
 
-    // 장기요양 내부: 방문요양·방문목욕·데이케어 상호 중복 차단
-    if (isLtcVisitService(newSvc) && isLtcVisitService(existSvc)) return true;
-
+    // 그 밖의 조합은 모두 충돌이다 — 장기요양 방문 3종(방문요양·방문목욕·데이케어)끼리의 겹침도 여기서 막힌다.
     return true;
   });
 

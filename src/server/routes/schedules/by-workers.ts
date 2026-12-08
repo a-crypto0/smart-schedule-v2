@@ -3,7 +3,7 @@
 //
 // 왜 필요한가: 사회복지사는 rules상 담당 ∪ 팀 대상자만 읽는다. 그런데 같은 인력이 다른
 // 사회복지사의 대상자에도 배정돼 있으면 그 근무가 안 보여, 겹침 검사와 주 52시간 합계가
-// 조용히 틀린다(CLAUDE.md 남은 과제 #2). 서버가 인력 축으로 읽어 돌려주면 해소된다.
+// 조용히 틀린다. 서버가 인력 축으로 읽어 돌려주면 해소된다.
 //
 // ⚠️ **반환 필드를 줄인다.** clientId·clientName을 빼야 담당 밖 대상자 명단이 새지 않는다.
 // 겹침·주 52시간·가용성 판정에 필요한 것은 시각과 서비스뿐이다. 이 축소가 이 경로를
@@ -11,14 +11,19 @@
 //
 // 캐시는 `/api/schedules/mine`이 쓰는 것을 그대로 쓴다(`workerMonth-{uid}-{YYYY-MM}`).
 // 인력별 게이팅이라 **남의 근무가 저장돼도 히트를 유지한다**.
+//
+// ⚠️ **캐시 미스는 `reportCaches`에 문서를 쓴다** — 그래서 받은 id를 그대로 쓰면 안 된다(B5-006).
+// 형식이 이상한 id(`a/b`·`a/b/c`·2000자)는 400으로 끊고, 인력 디렉터리에 없는 id(없는 사람·비활성·
+// 지원인력/주거코치가 아닌 계정·`vacant`)는 조용히 뺀다(`knownWorkerIds` — worker-summary와 같은 판정).
+// 비용: 디렉터리 1건(완전하지 않으면 users를 고른 인원만큼). 인력당 캐시 4건에 비하면 작다.
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { getOrComputeWorkerMonthSchedules } from "@/server/cache/reportCache";
+import { knownWorkerIds } from "@/server/directory/knownWorkerIds";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
-import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
+import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
 import type { Schedule, WorkerAxisShift } from "@/types";
-
-export const runtime = "nodejs";
+import { parseIdList, parsePeriod } from "@/server/http/requestParams";
 
 function toWorkerAxisShift(schedule: Schedule): WorkerAxisShift {
   return {
@@ -33,26 +38,6 @@ function toWorkerAxisShift(schedule: Schedule): WorkerAxisShift {
   };
 }
 
-function parsePeriod(searchParams: URLSearchParams): { year: number; month: number } {
-  const year = Number(searchParams.get("year"));
-  const month = Number(searchParams.get("month"));
-  if (
-    !Number.isInteger(year) || year < 2020 || year > 2100 ||
-    !Number.isInteger(month) || month < 1 || month > 12
-  ) {
-    throw new Error("invalid-report-params");
-  }
-  return { year, month };
-}
-
-function parseWorkerIds(searchParams: URLSearchParams): string[] {
-  const ids = [...new Set(
-    (searchParams.get("workerIds") ?? "").split(",").map((id) => id.trim()).filter(Boolean),
-  )];
-  if (ids.length > MAX_WORKERS_PER_REQUEST) throw new Error("invalid-report-params");
-  return ids;
-}
-
 export async function GET(request: NextRequest) {
   try {
     // 근무를 편집하는 역할(admin·staff)만. 지원인력 본인 조회는 /api/schedules/mine이다.
@@ -60,14 +45,16 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const { year, month } = parsePeriod(searchParams);
-    const workerIds = parseWorkerIds(searchParams);
+    const workerIds = parseIdList(searchParams, "workerIds", MAX_WORKERS_PER_REQUEST);
     if (workerIds.length === 0) return NextResponse.json({ shifts: [], workerIds: [] });
 
     // 대상자별 인가가 없다 — 대상자를 식별할 수 있는 필드를 돌려주지 않기 때문이다.
     // admin·staff는 어차피 근무표를 짜는 역할이라 "이 인력이 언제 일하는가"는 봐야 한다.
     const db = getAdminDb();
+    const known = await knownWorkerIds(db, workerIds);
+    if (known.length === 0) return NextResponse.json({ shifts: [], workerIds: [] });
     const pages = await Promise.all(
-      workerIds.map((workerId) => getOrComputeWorkerMonthSchedules(db, workerId, year, month, false)),
+      known.map((workerId) => getOrComputeWorkerMonthSchedules(db, workerId, year, month, false)),
     );
     const shifts = pages
       .flat()
@@ -77,7 +64,7 @@ export async function GET(request: NextRequest) {
         return byDate !== 0 ? byDate : a.startTime.localeCompare(b.startTime);
       });
 
-    return NextResponse.json({ shifts, workerIds });
+    return NextResponse.json({ shifts, workerIds: known });
   } catch (error) {
     return apiErrorResponse(error);
   }

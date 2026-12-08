@@ -10,7 +10,7 @@ import type { Schedule } from "@/types";
  * 시니어 서비스 월 회차 계산
  * 해당 월·해당 대상자의 시니어 일정 건수를 모두 합산한다.
  * (실제 근무 기록 + isPublicHolidaySession=true 인 공휴일 자동 카운트 포함.
- *  요일 구분 없이 한 건당 1회차로 집계하며, 회차 한도(시니어SessionLimit)는
+ *  요일 구분 없이 한 건당 1회차로 집계하며, 회차 한도(getSeniorSessionLimit)는
  *  소프트 경고 용도로만 사용된다.)
  */
 export function getSeniorSessionCount(

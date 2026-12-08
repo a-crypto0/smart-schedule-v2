@@ -8,7 +8,7 @@ export type CalendarLaunchAction = "add" | "summary" | "worker-schedule";
 
 const LAUNCH_ACTIONS: CalendarLaunchAction[] = ["add", "summary", "worker-schedule"];
 
-export interface CalendarLaunch {
+interface CalendarLaunch {
   clients: string[];
   date?: string;
   scenarioId?: string;

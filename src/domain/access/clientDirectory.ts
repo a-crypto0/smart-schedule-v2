@@ -13,21 +13,27 @@ import { matchesNameQuery } from "@/domain/shared/nameSearch";
 export const CLIENT_DIRECTORY_DOC_ID = "clients";
 
 /** 검색 결과에 나가는 최소 정보. 금액·바우처·한도는 절대 담지 않는다. */
-export interface ClientDirectoryEntry {
+interface ClientDirectoryEntry {
   name: string;
   team?: string;
 }
 
 /**
- * 항목에서 **빠질 수 있는** 필드 — 증분 갱신이 지워야 할 키 목록.
- * `merge: true`는 맵을 깊게 병합하므로 키를 빼는 것만으로는 지워지지 않는다
- * (`WORKER_DIRECTORY_OPTIONAL_FIELDS`와 같은 이유다).
+ * 항목에서 **빠질 수 있는** 필드 — 증분 갱신이 지워야 할 키 목록(merge 깊은 병합 — `src/server/directory/entryMerge.ts`).
  */
 export const CLIENT_DIRECTORY_OPTIONAL_FIELDS: readonly (keyof ClientDirectoryEntry)[] = ["team"];
 
-export interface ClientSearchResult extends ClientDirectoryEntry {
+interface ClientSearchResult extends ClientDirectoryEntry {
   id: string;
 }
+
+/**
+ * 검색 API(`/api/clients/search`)가 받는 최소 질의 길이 — 서버와 검색창이 같은 값을 쓴다.
+ * 1글자(성 하나·초성 하나)는 한 번에 대상자 상당수가 걸려, 주거코치가 몇 번의 질의로 전 명단을
+ * 모을 수 있었다(A3-011·B5-004). 부분일치 검색이라 이것만으로 열거를 막지는 못하고, 사용자별
+ * 호출 한도와 함께 **대량 열거를 어렵게** 한다. 아래 `searchClientDirectory`는 순수 매처라 길이를 보지 않는다.
+ */
+export const CLIENT_SEARCH_MIN_QUERY_LENGTH = 2;
 
 type DirectorySource = { name?: unknown; team?: unknown; isActive?: unknown };
 
@@ -51,6 +57,22 @@ export function buildClientDirectoryEntries(
     if (entry) entries[client.id] = entry;
   }
   return entries;
+}
+
+/**
+ * 요약 → 이름·팀만 있는 활성 대상자 목록(이름순). 관리자 홈처럼 **이름만 쓰는** 화면용이다 —
+ * 담당(`assignedStaffIds`)·한도·바우처 필드가 없으므로 그것을 쓰는 화면에 넘기면 안 된다.
+ * 읽는 쪽(rules)은 관리자뿐이다(`firestore.rules`의 `directories`).
+ */
+export function clientDirectoryToNamedClients(
+  data: { entries?: unknown } | undefined,
+): Array<ClientSearchResult & { isActive: true }> {
+  const entries = data?.entries;
+  if (!entries || typeof entries !== "object") return [];
+  return Object.entries(entries as Record<string, ClientDirectoryEntry>)
+    .filter(([, entry]) => typeof entry?.name === "string")
+    .map(([id, entry]) => ({ id, name: entry.name, isActive: true as const, ...(entry.team ? { team: entry.team } : {}) }))
+    .sort((a, b) => a.name.localeCompare(b.name, "ko"));
 }
 
 /** 원본 전체에서 만들어진 요약인지 — 증분 갱신으로만 생긴 조각은 채택하지 않는다. */

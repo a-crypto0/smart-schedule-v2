@@ -23,7 +23,7 @@ export function useCalendarPreferences(params: { user: AppUser | null; isWorkerO
 } {
   const { user, isWorkerOnly } = params;
   const [showLegend, setShowLegend] = useState(false);
-  const [colorBy, setColorBy] = useState<CalendarColorBy>("service"); // 카드 색 기준
+  const [colorBy, setColorBy] = useState<CalendarColorBy>("service");
   const [view, setView] = useState<CalendarView>("month");
   const [dragHintDismissed, setDragHintDismissed] = useState(true);
   const [showSummaryPanel, setShowSummaryPanel] = useState(false);

@@ -12,7 +12,9 @@ export interface Client {
   createdAt: ISOTimestamp;
   serviceLimits?: Record<string, number>;  // { "활동지원": 40, "방문요양": 20 }
   활동지원Voucher?: { 복지부?: number; 서울시?: number; 지역구?: number }; // 복지부만 이월, 합계 = serviceLimits["활동지원"]
-  주간활동ExtendedHours?: number;  // 주간활동 확장형 이용 시간 — 활동지원 월 한도에서 자동 차감 (미설정 = 확장형 미사용)
+  // 주간활동 확장형 이용 시간(표시용). 키가 있으면 확장형 체크(미설정 = 확장형 미사용).
+  // ⚠️ 차감 시간이 아니다 — 차감은 그 해 정해진 시간을 복지부에서 뺀다(clientLimits, A2-002).
+  주간활동ExtendedHours?: number;
   활동지원CarryoverStartMonth?: number;    // 1~12 (복지부 이월 시작월, 미설정 시 1월)
   // 초기 이월값을 시드로 적용할 **연도**. 이월은 해마다 독립된 사이클이라(연도 이월 금지),
   // 초기값은 설정한 그 해에만 써야 한다. 이 필드가 없으면 매년 시드되던 종전 동작을
@@ -23,7 +25,7 @@ export interface Client {
   장기요양Grade?: string;          // "1등급"~"5등급" | "인지지원등급"
   장기요양MonthlyAmount?: number;  // 월 급여 한도 (원)
   돌봄코치AnnualLimit?: number;    // 연간 한도 (기본 240h, 매년 변경 가능)
-  시니어SessionLimit?: number;     // 월-금 기준 회차 한도 (기본 20)
+  시니어SessionLimit?: number;     // ⚠️ 레거시 — 정본은 serviceLimits["시니어"](편집 화면). 직접 읽지 말고 getSeniorSessionLimit을 쓴다
   splitBonusAtMidnight?: boolean;  // 활동지원·자부담 가산 일 4h 캡을 자정 기준 날짜별로 분할 정산 (00시에 근무를 끊어 계산하는 대상자 — 달력 카드는 쪼개지 않음, 미설정=종전 시작일 합산)
   team?: string;                   // 소속 팀(1팀/2팀/3팀 …). 관리자만 지정. 사회복지사는 본인 팀 대상자를 팀 단위로 열람한다.
   // 이용 가능 시간대(요일별 구간). ⚠️ **미설정 = 제약 없음**이지 "이용 불가"가 아니다.

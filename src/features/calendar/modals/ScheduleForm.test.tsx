@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/modals/ScheduleForm.test.tsx
+// @vitest-environment jsdom
 // 2인 동시 지원(예외) 체크박스 — 허용 서비스에서만 보이고, 체크하면 경고와 짝을 보여 준다.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";

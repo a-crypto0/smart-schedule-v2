@@ -18,7 +18,7 @@ export type StaffAttendanceAuditAction =
   | "staffAttendance.update"
   | "staffAttendance.delete";
 export type HolidayAuditAction = "holiday.upsert" | "holiday.delete";
-export type AiParseAuditAction = "ai.parseAvailability";
+export type AiParseAuditAction = "ai.parseAvailability" | "ai.parseRoster";
 export type WorkerAvailabilityAuditAction =
   | "workerAvailability.month.update"
   | "workerAvailability.weekly.update";
@@ -37,6 +37,8 @@ export type UserAdminAuditAction =
   | "admin.signup.approve"
   | "admin.signup.reject";
 export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed";
+/** 운영 스크립트(마이그레이션·백필)가 문서를 한꺼번에 고친 실행 1회 — B5-021 · A7-011 */
+export type MigrationAuditAction = "system.migration.run";
 export type ScenarioAuditAction = "scenario.create" | "scenario.update" | "scenario.delete";
 export type AuditAction =
   | ScheduleAuditAction
@@ -53,6 +55,7 @@ export type AuditAction =
   | SettingsAuditAction
   | UserAdminAuditAction
   | SystemAdminAuditAction
+  | MigrationAuditAction
   | ScenarioAuditAction;
 
 export interface AuditActor {
@@ -62,7 +65,7 @@ export interface AuditActor {
 }
 
 /** 감사 로그 보존 기간(일). Firestore TTL 정책의 `expireAt` 필드 계산에 사용. */
-export const AUDIT_LOG_RETENTION_DAYS = 730;
+const AUDIT_LOG_RETENTION_DAYS = 730;
 
 /**
  * 감사 로그 만료 시각(timestamp + 보존기간). Admin SDK가 Firestore Timestamp로 저장하며,
@@ -122,6 +125,8 @@ export interface TodoAuditLog extends AuditLogBase {
     clientName: string;
     content: string;
     isDone: boolean;
+    /** 담당 지원인력에게도 보이는가(B5-013). 필드가 없던 할 일은 false로 남는다. */
+    visibleToWorkers: boolean;
   };
 }
 
@@ -220,19 +225,34 @@ export interface WorkerAvailabilityAuditLog extends AuditLogBase {
     blockCount?: number;
     /** 저장 후 설정된 요일 수 (상시) */
     weekdayCount?: number;
+    /** 상시를 미설정(제약 없음)으로 되돌렸을 때만. 0개 요일(= 모든 요일 불가)과 구분한다. */
+    weeklyUnset?: true;
   };
 }
 
 // 자연어 근무 불가 해석 호출. ⚠️ **본문·이름·사유를 남기지 않는다** — 감사 로그는 2년
 // 보관에 admin 열람이라, 건강 관련 사유가 그대로 쌓이면 안 된다. 규모만 남긴다.
 export interface AiParseAuditLog extends AuditLogBase {
-  action: AiParseAuditAction;
+  action: "ai.parseAvailability";
   resource: "ai";
   summary: {
     /** 보낸 글자 수 (본문은 저장하지 않는다) */
     inputLength: number;
     /** 해석된 항목 수 */
     entryCount: number;
+  };
+}
+
+// 근무표 조정 요청 해석(`/api/ai/parse-roster`). 같은 이유로 요청 문장·대상자·인력 이름을 남기지 않는다.
+// 예전에는 라우트가 빌더 없이 `ai-roster-parse`로 직접 써서 변경 이력에 "해석 undefined건"이 나왔다(A3-020).
+export interface AiRosterParseAuditLog extends AuditLogBase {
+  action: "ai.parseRoster";
+  resource: "ai";
+  summary: {
+    /** 보낸 글자 수 (본문은 저장하지 않는다) */
+    inputLength: number;
+    /** 해석된 조정 지시 수 */
+    instructionCount: number;
   };
 }
 
@@ -282,6 +302,22 @@ export interface DataResetFailureAuditLog extends AuditLogBase {
   };
 }
 
+/**
+ * 운영 스크립트 실행 1회의 요약. 문서마다의 변경 전 값은 스크립트를 돌린 PC의 기록 파일(`changeLogFile`,
+ * backups/migrations/ — 만든 사람만 읽음)에 있고, 여기에는 규모와 고친 필드 이름만 싣는다.
+ */
+export interface MigrationAuditLog extends AuditLogBase {
+  action: MigrationAuditAction;
+  resource: "system";
+  /** 스크립트 이름(예: migrate:recalc-surcharge-break) */
+  resourceId: string;
+  summary: {
+    changedCount: number;
+    fields: string[];
+    changeLogFile: string | null;
+  };
+}
+
 export interface ScenarioAuditLog extends AuditLogBase {
   action: ScenarioAuditAction;
   resource: "scheduleScenarios";
@@ -305,8 +341,10 @@ export type AuditLog =
   | HolidayAuditLog
   | WorkerAvailabilityAuditLog
   | AiParseAuditLog
+  | AiRosterParseAuditLog
   | SettingsAuditLog
   | UserAdminAuditLog
   | DataResetAuditLog
   | DataResetFailureAuditLog
+  | MigrationAuditLog
   | ScenarioAuditLog;

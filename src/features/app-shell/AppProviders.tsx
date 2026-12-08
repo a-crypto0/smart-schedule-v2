@@ -1,0 +1,24 @@
+// src/features/app-shell/AppProviders.tsx
+// 루트 레이아웃이 **모든 화면**(로그인·가입·비밀번호 변경 포함)을 감싸는 클라이언트 틀 — 로그인 상태와 앱 전역 연결.
+//
+// 아래 세 등록은 이 모듈을 읽을 때 한 번 일어난다. 루트 레이아웃이 늘 이 파일을 읽으므로, 어느 화면에서
+// 로그아웃·비활성 계정 끊기가 일어나도, 어느 화면의 구독이 실패해도, 어느 화면에서 로그인이 끝나도 등록돼 있다.
+// 필요할 때만 읽히는 서비스 모듈이 스스로 등록하게 두면 그 모듈을 아직 안 읽은 화면에서 빠진다(A4-024·A4-006).
+"use client";
+import type { ReactNode } from "react";
+import { AuthProvider, registerLogoutCleanup } from "@/lib/auth-context";
+import { onSessionEnded } from "@/lib/session-end";
+import { clearClientMonthCache } from "@/services/client-month-cache";
+import { onSubscriptionError } from "@/utils/subscriptionError";
+import { createSessionEndHandler } from "./sessionEndNotice";
+import { showSubscriptionErrorToast } from "./subscriptionErrorToast";
+
+// 로그아웃한 사람(uid)의 달력 대상자-월 캐시는 정책과 무관하게 늘 지운다 — 근무 문서·메모가 들어 있다(A4-006).
+registerLogoutCleanup(({ uid }) => clearClientMonthCache({ uid }));
+onSubscriptionError(showSubscriptionErrorToast);
+// 로그인 만료·계정 사용 중지는 한 번 알리고 로그아웃해 로그인 화면으로(사용자 결정 2026-11-18, A4-012).
+onSessionEnded(createSessionEndHandler());
+
+export function AppProviders({ children }: { children: ReactNode }) {
+  return <AuthProvider>{children}</AuthProvider>;
+}

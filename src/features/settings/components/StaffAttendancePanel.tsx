@@ -1,9 +1,10 @@
+// src/features/settings/components/StaffAttendancePanel.tsx
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { STAFF_ATTENDANCE_TYPE_LABELS } from "@/constants";
-import { subscribeAdminAndStaffUsers } from "@/services/settings.service";
+import { subscribeAdminAndStaffUsers } from "@/services/user.service";
 import { hasAnyRole } from "@/domain/access/roles";
 import {
   deleteStaffAttendance,

@@ -31,7 +31,7 @@ export function pageItems<T>(items: T[], page: number, pageSize: number = LIST_P
 }
 
 /** 페이지 버튼 줄에 들어갈 항목 — 번호이거나 생략 표시("gap"). */
-export type PageToken = number | "gap";
+type PageToken = number | "gap";
 
 /**
  * 현재 페이지 주변 번호만 보여준다(첫 페이지·마지막 페이지는 항상 포함).

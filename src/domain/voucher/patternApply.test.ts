@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPatternBatchPlan, buildPatternDatePlan, getPatternDates } from "@/domain/voucher/patternApply";
+import { buildPatternDatePlan, getPatternDates } from "@/domain/voucher/patternApply";
 import type { Pattern, Schedule } from "@/types";
 
 function pattern(partial: Partial<Pattern>): Pattern {
@@ -101,27 +101,17 @@ describe("buildPatternDatePlan", () => {
   });
 });
 
-describe("buildPatternBatchPlan", () => {
-  it("rejects later selected patterns that collide with schedules accepted in the same batch", () => {
-    const plans = buildPatternBatchPlan({
-      patterns: [
-        pattern({ id: "pattern-1", clientId: "client-1", workerId: "worker-1" }),
-        pattern({ id: "pattern-2", clientId: "client-2", workerId: "worker-1" }),
-      ],
+describe("buildPatternDatePlan — 공백(미배정) (A5-003)", () => {
+  it("다른 대상자의 같은 시간 공백과는 인력 축으로 겹치지 않는다", () => {
+    const plan = buildPatternDatePlan({
+      pattern: pattern({ dayOfWeek: [1], service: "활동지원", workerId: "vacant", startTime: "09:00", endTime: "12:00" }),
       year: 2026,
       month: 6,
       holidaySet: new Set<string>(),
-      existingSchedules: [],
+      existingSchedules: [schedule({ date: "2026-06-01", clientId: "client-2", workerId: "vacant" })],
     });
 
-    expect(plans[0].okDates).toContain("2026-06-01");
-    expect(plans[1].okDates).toEqual([]);
-    expect(plans[1].conflictDates).toEqual([
-      "2026-06-01",
-      "2026-06-08",
-      "2026-06-15",
-      "2026-06-22",
-      "2026-06-29",
-    ]);
+    expect(plan.okDates).toContain("2026-06-01");
+    expect(plan.conflictDates).toEqual([]);
   });
 });

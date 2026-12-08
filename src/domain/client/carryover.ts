@@ -1,12 +1,29 @@
 // src/domain/client/carryover.ts
-// 바우처 이월 및 연간 통계 계산
+// 활동지원(복지부) 바우처 이월 계산. 돌봄코치 연간 통계는 `domain/schedule/careCoachLimit.ts`가 맡는다.
 
-import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix, getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
+import { DEFAULT_CARRYOVER_START_MONTH, getWelfareAllocationAfterExtended } from "@/domain/client/clientLimits";
+import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import type { Schedule, Client } from "@/types";
+
+type CarryoverSeedFields = Pick<Client, "활동지원CarryoverStartMonth" | "활동지원CarryoverStartYear" | "활동지원InitialCarryover">;
+
+/**
+ * 기준 연도(`활동지원CarryoverStartYear`) 없는 옛 대상자 중 **이월 값이 실제로 달라지는** 사람인가 — 시작값이 0이 아니거나
+ * 시작월이 1월이 아니면, 기준 연도가 있는 대상자와 달리 해마다 시작월에 다시 시드된다(아래 `calcActiveSupportCarryover`).
+ * 유지한다(B2 §4): 이 분기를 지우면 그 대상자의 이월 시간이 바뀐다. 운영에 몇 명인지는 `npm run check:legacy -- --detail`이 센다.
+ */
+export function reseedsCarryoverEveryYear(client: CarryoverSeedFields): boolean {
+  if (client.활동지원CarryoverStartYear !== undefined) return false;
+  const startMonth = client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
+  return (client.활동지원InitialCarryover ?? 0) !== 0 || startMonth !== DEFAULT_CARRYOVER_START_MONTH;
+}
 
 /**
  * 활동지원(복지부)만 이월 가능. 단 **이월은 같은 달력연도(1~12월) 안에서만** 일어난다.
  * targetMonth에 이월되는 시간을 반환.
+ * - `monthlyBase`는 복지부 월 배정(확장형 차감 **전**)이다. 주간활동 확장형 대상자는 여기서 그 해의
+ *   차감 시간을 빼고 누적한다(`getWelfareAllocationAfterExtended`, A2-002) — 호출부가 빼먹어도
+ *   이월이 부풀지 않게 이 함수가 직접 뺀다.
  * - targetMonth가 **시작 연도의** 시작월이면 client.활동지원InitialCarryover 사용
  *   (`활동지원CarryoverStartYear` 미설정인 레거시 문서는 종전대로 매년 시드)
  * - 이후 월부터는 전월 잔여 자동 계산
@@ -25,7 +42,7 @@ export function calcActiveSupportCarryover(
   targetMonth: number,
   holidaySet: Set<string> = new Set<string>(),
 ): number {
-  const startMonth = client.활동지원CarryoverStartMonth ?? 1; // 미설정 시 1월
+  const startMonth = client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
   const startYear = client.활동지원CarryoverStartYear;
   const initial = client.활동지원InitialCarryover ?? 0;
 
@@ -43,6 +60,9 @@ export function calcActiveSupportCarryover(
   // 다른 해에는 1월 잔여 0에서 시작해 대상월 직전까지 전부 누적해야 한다.
   const seedThisYear = startYear === undefined || targetYear === startYear;
   const useInitial = seedThisYear && targetMonth > startMonth;
+  // 매달의 배정 = 복지부 − 그 달 해의 확장형 차감. 연도 이월 금지라 아래에서 누적하는 달은 모두
+  // targetYear에 속하므로 targetYear 값 하나로 충분하다(해가 바뀌면 1월 잔여 0에서 그 해 값으로 다시 쌓인다).
+  const monthlyAllocation = getWelfareAllocationAfterExtended(client, monthlyBase, targetYear);
   let balance = useInitial ? initial : 0;
   for (let m = useInitial ? startMonth : 1; m < targetMonth; m += 1) {
     const prefix = `${targetYear}-${String(m).padStart(2, "0")}-`;
@@ -59,39 +79,9 @@ export function calcActiveSupportCarryover(
         0,
       );
 
-    const remainder = balance + monthlyBase - used;
+    const remainder = balance + monthlyAllocation - used;
     balance = remainder >= 0.5 ? remainder : 0;
 
   }
   return balance;
-}
-
-/**
- * 돌봄코치 연간 통계
- * annualLimit: 연간 한도 (기본 240h)
- * 월 한도 초과 가능, 연간 한도는 하드 리밋
- */
-export function calcCareCoachAnnualStats(
-  clientId: string,
-  annualLimit: number,
-  historicalSchedules: Schedule[],
-  currentMonthSchedules: Schedule[],
-  currentYear: number,
-): { usedSoFar: number; remainingAnnual: number } {
-  // 전달받은 기록에는 전년도 12/31 야간 근무가 포함될 수 있다. 시작일로 먼저
-  // 잘라내면 1/1 이후 구간이 사라지므로, 각 근무의 연도 귀속 시간을 직접 계산한다.
-  const prefix = `${currentYear}-`;
-  const allYearSchedules = [
-    ...historicalSchedules,
-    ...currentMonthSchedules,
-  ];
-
-  // 연말 익일 근무(12/31→1/1)는 자정 기준으로 나눠 당해 연도 귀속분만 합산한다.
-  const usedSoFar = allYearSchedules
-    .filter((s) => s.clientId === clientId && s.service === "돌봄코치")
-    .reduce((sum, s) => sum + getHoursForYearPrefix(s, prefix), 0);
-
-  const remainingAnnual = Math.max(0, annualLimit - usedSoFar);
-
-  return { usedSoFar, remainingAnnual };
 }

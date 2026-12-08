@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { getMonthRange, shiftDate, occupiedDates } from "./dateHelpers";
+import { daysInMonth, getMonthRange, isSundayDate, shiftDate, occupiedDates, weekKey } from "./dateHelpers";
+
+describe("isSundayDate", () => {
+  it("detects Sunday", () => {
+    expect(isSundayDate("2026-06-07")).toBe(true);  // 일
+    expect(isSundayDate("2026-06-08")).toBe(false); // 월
+  });
+});
 
 describe("getMonthRange", () => {
   it("returns first and last day of the month", () => {
@@ -31,5 +38,23 @@ describe("occupiedDates", () => {
   it("returns start day + next day when overnight", () => {
     expect(occupiedDates({ date: "2026-07-11", isOvernightEnd: true })).toEqual(["2026-07-11", "2026-07-12"]);
     expect(occupiedDates({ date: "2026-07-31", isOvernightEnd: true })).toEqual(["2026-07-31", "2026-08-01"]);
+  });
+});
+
+describe("daysInMonth", () => {
+  it("그 달의 날 수를 준다(윤년 포함)", () => {
+    expect(daysInMonth(2026, 2)).toBe(28);
+    expect(daysInMonth(2024, 2)).toBe(29);
+    expect(daysInMonth(2026, 9)).toBe(30);
+    expect(daysInMonth(2026, 12)).toBe(31);
+  });
+});
+
+describe("weekKey", () => {
+  it("월~일 주 기준으로 같은 주는 같은 월요일 키를 반환한다", () => {
+    // 2026-06-01(월) ~ 06-07(일) 은 모두 06-01
+    expect(weekKey("2026-06-01")).toBe("2026-06-01");
+    expect(weekKey("2026-06-07")).toBe("2026-06-01");
+    expect(weekKey("2026-06-08")).toBe("2026-06-08");
   });
 });

@@ -1,3 +1,4 @@
+// src/features/dashboard/useDashboardOverview.ts
 ﻿"use client";
 
 import { addDays, format, parseISO, startOfDay } from "date-fns";
@@ -5,12 +6,25 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { findNextShift } from "@/domain/schedule/nextShift";
 import { clientScopeKey, getAssignedClients, getDefaultClientScope } from "@/domain/access/permissions";
 import { buildClientNameMap, withCurrentClientNames } from "@/domain/client/clientName";
-import { canEditScheduling, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
+import { canEditScheduling, hasRole, isCoachOnlyUser, isWorkerOnlyUser } from "@/domain/access/roles";
 import { useAuth } from "@/lib/auth-context";
+import { fetchHouseCoachShiftsForCoaches } from "@/services/house-coach.service";
 import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
-import { subscribeDashboardClientsForUser, subscribeWorkers } from "@/services/settings.service";
-import { subscribeTodosByDateRangeForUser } from "@/services/todo.service";
-import type { Client, Schedule, Todo, Worker } from "@/types";
+import { subscribeDashboardClientsForUser } from "@/services/client.service";
+import { subscribeWorkers } from "@/services/worker-directory.service";
+import { subscribeTodosByDateRangeForUser, toggleTodoDone } from "@/services/todo.service";
+import type { Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";
+
+/**
+ * 오늘 화면에 보일 내 주거코치 근무 — 오늘 시작한 것 + 어제 시작해 오늘 끝나는 근무(익일 종료).
+ * 밤 근무(예: 20:00~익일 09:00) 중인 아침에 '오늘 근무 없음'으로 읽히지 않게 한다.
+ */
+export function pickTodayCoachShifts(shifts: HouseCoachShift[], todayStr: string): HouseCoachShift[] {
+  return shifts
+    .filter((shift) => shift.date === todayStr
+      || (shift.date < todayStr && shift.isOvernightEnd && (shift.dayType ?? "work") === "work"))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+}
 
 export function useDashboardOverview() {
   const { user, isAdmin } = useAuth();
@@ -21,6 +35,13 @@ export function useDashboardOverview() {
   const [clientsLoaded, setClientsLoaded] = useState(false);
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [todosLoaded, setTodosLoaded] = useState(false);
+  // 구독이 거부·실패했는지. 실패해도 로딩은 풀어야 한다 — 오류 콜백이 토스트만 띄우면 홈이
+  // 스켈레톤에서 끝나지 않았다(A6-004, 주거코치+지원인력 겸직의 근무 구독 거부).
+  const [loadFailed, setLoadFailed] = useState(false);
+  // 주거코치 전용 계정은 대상자·근무·할일을 읽지 못한다 — 홈은 오늘 내 주거코치 근무를 그린다(A6-005).
+  const isCoachOnly = isCoachOnlyUser(user);
+  const [coachShifts, setCoachShifts] = useState<HouseCoachShift[]>([]);
+  const [coachShiftsLoaded, setCoachShiftsLoaded] = useState(() => !isCoachOnly);
   // 담당 지원인력 패널은 사회복지사(겸직 관리자 제외)에게만 노출 — 인력 디렉터리도 그때만 구독.
   const isStaffViewer = hasRole(user, "staff") && !hasRole(user, "admin");
   const today = useMemo(() => new Date(), []);
@@ -38,8 +59,34 @@ export function useDashboardOverview() {
     return subscribeDashboardClientsForUser(user, (nextClients) => {
       setClients(nextClients);
       setClientsLoaded(true);
+    }, () => {
+      setLoadFailed(true);
+      setClientsLoaded(true);
     });
   }, [user]);
+
+  // 주거코치 전용: 오늘(+ 어제 시작한 밤 근무) 내 근무를 **한 번** 읽는다 — `(coachId, date)` 인덱스,
+  // 읽기 = 그 근무 수(보통 0~2건). 다른 역할은 읽지 않는다(그리지 않으므로).
+  const uid = user?.uid;
+  const yesterdayStr = format(addDays(today, -1), "yyyy-MM-dd");
+  useEffect(() => {
+    if (!isCoachOnly || !uid) {
+      setCoachShifts([]);
+      setCoachShiftsLoaded(true);
+      return;
+    }
+    let cancelled = false;
+    setCoachShiftsLoaded(false);
+    fetchHouseCoachShiftsForCoaches([uid], yesterdayStr, todayStr)
+      .then((rows) => { if (!cancelled) setCoachShifts(rows); })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        console.error("useDashboardOverview: 주거코치 근무 조회 실패", error);
+        setLoadFailed(true);
+      })
+      .finally(() => { if (!cancelled) setCoachShiftsLoaded(true); });
+    return () => { cancelled = true; };
+  }, [isCoachOnly, uid, yesterdayStr, todayStr]);
 
   useEffect(() => {
     if (!isStaffViewer) {
@@ -71,6 +118,10 @@ export function useDashboardOverview() {
         setSchedules(nextSchedules);
         setSchedulesLoaded(true);
       },
+      () => {
+        setLoadFailed(true);
+        setSchedulesLoaded(true);
+      },
     );
     const unsubscribeTodos = subscribeTodosByDateRangeForUser(
       todayStr,
@@ -79,6 +130,10 @@ export function useDashboardOverview() {
       clientScope,
       (nextTodos) => {
         setTodos(nextTodos);
+        setTodosLoaded(true);
+      },
+      () => {
+        setLoadFailed(true);
         setTodosLoaded(true);
       },
     );
@@ -90,8 +145,7 @@ export function useDashboardOverview() {
 
   const assignedClients = useMemo(() => getAssignedClients(user, clients), [clients, user]);
 
-  // 대상자 이름은 근무·할일 문서에 복사 저장되고 개명해도 갱신되지 않는다. 대상자 문서가
-  // 손에 있으면 현재 이름이 정본이다(없으면 저장된 복사본 — 달력과 같은 규칙).
+  // 대상자 이름은 복사 저장돼 개명을 따라가지 않는다 — 현재 이름으로 바꾼다(규칙: domain/client/clientName.ts, 달력과 같다).
   // 개명이 없으면 원본 배열을 그대로 돌려주므로 아래 메모들이 헛돌지 않는다.
   const clientNameById = useMemo(() => buildClientNameMap(clients), [clients]);
   const namedSchedules = useMemo(
@@ -159,13 +213,12 @@ export function useDashboardOverview() {
       : undefined,
     [isWorkerOnly, todayStr, weekSchedules],
   );
+  const todayCoachShifts = useMemo(() => pickTodayCoachShifts(coachShifts, todayStr), [coachShifts, todayStr]);
   const handleTodoToggle = useCallback(async (id: string, isDone: boolean) => {
-    const { toggleTodoDone } = await import("@/services/todo.service");
     await toggleTodoDone(id, isDone);
   }, []);
 
   return {
-    user,
     isAdmin,
     today,
     clients,
@@ -183,9 +236,14 @@ export function useDashboardOverview() {
     canWrite: canEditScheduling(user),
     isWorkerOnly,
     isStaffViewer,
+    isCoachOnly,
+    todayCoachShifts,
     nextShift,
     handleTodoToggle,
-    isLoading: !(clientsLoaded && schedulesLoaded && todosLoaded),
+    loadFailed,
+    /** 대상자 목록을 받았는지(실패도 받은 것으로 친다) — 담당 대상자로 만드는 바로 가기 주소가 이것을 기다린다. */
+    clientsLoaded,
+    isLoading: !(clientsLoaded && schedulesLoaded && todosLoaded && coachShiftsLoaded),
   };
 }
 

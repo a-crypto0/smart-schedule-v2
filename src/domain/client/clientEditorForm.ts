@@ -9,8 +9,10 @@
 //  ① **빈 칸은 "0"이 아니라 "삭제"**다. 필드를 지우면 문서에서 그 키를 없애야 하며(deleteFields),
 //     남겨두면 예전 한도가 계속 적용된다.
 //  ② 활동지원 월 한도는 직접 입력이 아니라 **복지부+서울시+지역구 합계**로 정해진다.
+import { DEFAULT_CARRYOVER_START_MONTH } from "@/domain/client/clientLimits";
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
-import { findWeeklyWindowIssues } from "@/domain/schedule/availability";
+import { findWeeklyWindowIssues } from "@/domain/availability/availability";
+import { isValidPeriodYear, PERIOD_YEAR_MAX, PERIOD_YEAR_MIN } from "@/domain/shared/inputLimits";
 import type { Client, WeeklyWindows } from "@/types";
 
 export interface ClientEditorFormValues {
@@ -42,7 +44,48 @@ export interface ClientEditorFormValues {
   isAdmin: boolean;
 }
 
-export interface ClientEditorFormResult {
+/** 화면이 들고 있는 입력 — 저장 때 관리자 여부만 더해 `buildClientEditorUpdate`에 넘긴다. */
+export type ClientEditorFields = Omit<ClientEditorFormValues, "isAdmin">;
+
+/** 숫자 필드 → 입력 문자열. 없으면 빈 칸(= 미설정). */
+function inputOf(value: number | undefined): string {
+  return value !== undefined ? String(value) : "";
+}
+
+/**
+ * 대상자 문서 → 편집 폼 초기값. 빈 칸은 "미설정"이고 그대로 저장하면 그 키를 지운다(빈 칸 = 삭제).
+ * 예외 둘: 이월 시작월은 비어 있으면 1월로 보이고(저장도 1), 확장형 체크는 키가 있느냐로 정한다.
+ */
+export function clientEditorFieldsFromClient(client: Client): ClientEditorFields {
+  const limitInputs = (services: readonly string[]) =>
+    Object.fromEntries(services.map((service) => [service, inputOf(client.serviceLimits?.[service])]));
+  return {
+    voucher: {
+      복지부: inputOf(client.활동지원Voucher?.복지부),
+      서울시: inputOf(client.활동지원Voucher?.서울시),
+      지역구: inputOf(client.활동지원Voucher?.지역구),
+    },
+    carryoverStartMonth: String(client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH),
+    carryoverStartYear: inputOf(client.활동지원CarryoverStartYear),
+    initialCarryover: inputOf(client.활동지원InitialCarryover),
+    holidayExtraHours: inputOf(client.활동지원명절추가시간),
+    splitBonusAtMidnight: client.splitBonusAtMidnight === true,
+    dayActivityLimit: inputOf(client.serviceLimits?.["주간활동"]),
+    dayActivityExtended: client.주간활동ExtendedHours !== undefined,
+    dayActivityExtendedHours: inputOf(client.주간활동ExtendedHours),
+    ltcGrade: client.장기요양Grade ?? "",
+    ltcAmount: inputOf(client.장기요양MonthlyAmount),
+    ltcLimits: limitInputs(LTC_SERVICES),
+    limits: limitInputs(OTHER_SERVICES),
+    careCoachAnnual: inputOf(client.돌봄코치AnnualLimit),
+    availableWindows: client.availableWindows,
+    defaultSessionHours: inputOf(client.defaultSessionHours),
+    team: client.team ?? "",
+    assignedStaffIds: [...(client.assignedStaffIds ?? [])],
+  };
+}
+
+interface ClientEditorFormResult {
   /** 필드 키 → 오류 문구. 비어 있으면 저장 가능. */
   errors: Record<string, string>;
   updates: Partial<Client>;
@@ -82,7 +125,8 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?:
   const dayN = parseHours(form.dayActivityLimit);
   if (isInvalidNumber(dayN)) errors["dayActivity"] = "올바른 시간을 입력해주세요.";
 
-  // 확장형은 체크했으면 시간이 반드시 있어야 한다(활동지원 한도에서 차감되는 값이라).
+  // 확장형은 체크했으면 시간이 반드시 있어야 한다 — 체크 상태를 이 필드가 있느냐로 저장하기 때문이다
+  // (체크 해제 = 키 삭제). 활동지원에서 빼는 시간은 이 값이 아니라 연도별 값이다(clientLimits, A2-002).
   const dayExtN = form.dayActivityExtended ? parseHours(form.dayActivityExtendedHours) : undefined;
   if (form.dayActivityExtended && (dayExtN === undefined || isInvalidNumber(dayExtN))) {
     errors["dayActivityExtended"] = "확장형 시간을 입력해주세요.";
@@ -129,8 +173,8 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?:
   }
   const carryoverStartYearN = parseHours(form.carryoverStartYear);
   if (carryoverStartYearN !== undefined
-    && (!Number.isInteger(carryoverStartYearN) || carryoverStartYearN < 2020 || carryoverStartYearN > 2100)) {
-    errors["carryoverStartYear"] = "2020~2100 사이의 연도를 입력해주세요.";
+    && !isValidPeriodYear(carryoverStartYearN)) {
+    errors["carryoverStartYear"] = `${PERIOD_YEAR_MIN}~${PERIOD_YEAR_MAX} 사이의 연도를 입력해주세요.`;
   }
   const initialCarryoverN = parseHours(form.initialCarryover);
   if (isInvalidNumber(initialCarryoverN)) errors["initialCarryover"] = "올바른 시간을 입력해주세요.";

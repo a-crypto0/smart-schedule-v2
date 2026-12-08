@@ -12,7 +12,10 @@
 // - `trackedVersion` — 대상자 맵을 함께 올린 횟수. `version − trackedVersion`이 늘었다면 대상자를
 //   모르는 변경(배포 전환 중 옛 코드의 저장, 대상자 없는 항목 등)이므로 읽는 쪽이 전체를 다시 계산한다.
 //   신호 문서(`scheduleVersions`)의 `trackedVersion`과 같은 안전장치다.
-import { FieldValue, type Firestore, type Transaction, type WriteBatch } from "@/server/firebase/firestore";
+//
+// ⚠️ 이 게이트를 `queueReportSourceBumps("schedules", …)`로 올리는 쓰기를 새로 만들지 않는다 — 맵이 빠져 매번
+// 전체 재계산이 된다(틀리지는 않지만 비싸다). 올리는 쪽은 `src/server/schedules/scheduleCacheBumps.ts` 한 벌이다.
+import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 import { REPORT_SOURCES, sourceDocId } from "@/server/cache/reportCacheStore";
 
 interface GateEntry {
@@ -27,7 +30,7 @@ interface GateEntry {
  * 보수적으로 전체 재계산 쪽으로 기울이는 것이다 — 맵이 변경을 놓치면 캐시가 조용히 낡는다.
  */
 export function queueScheduleMonthGateBumps(
-  writer: Transaction | WriteBatch,
+  writer: MergeSetWriter,
   db: Firestore,
   entries: Iterable<GateEntry>,
   now: string,
@@ -43,7 +46,7 @@ export function queueScheduleMonthGateBumps(
   }
   for (const [month, { clientIds, untracked }] of byMonth) {
     const tracked = !untracked && clientIds.size > 0;
-    (writer as WriteBatch).set(
+    writer.set(
       db.collection(REPORT_SOURCES).doc(sourceDocId("schedules", month)),
       {
         version: FieldValue.increment(1),

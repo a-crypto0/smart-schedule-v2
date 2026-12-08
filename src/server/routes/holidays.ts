@@ -4,14 +4,14 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildHolidayApiKeyAuditLog, buildHolidayAuditLog } from "@/domain/audit/auditLog";
 import { queueReportSourceBumps, yearKeysFromDates } from "@/server/cache/reportCache";
-import { FieldValue, type Firestore, type Transaction, type WriteBatch } from "@/server/firebase/firestore";
+import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 import { HOLIDAY_INDEX_COLLECTION, holidayIndexYearIdOfDate } from "@/domain/shared/holidayIndex";
 import { isValidDateString } from "@/domain/schedule/scheduleMutation";
 import type { Holiday } from "@/types";
 import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
-
-export const runtime = "nodejs";
+import { parseIdBatch } from "@/server/http/requestParams";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 type HolidayInput = Holiday;
 
@@ -37,8 +37,10 @@ function validateHolidayInput(value: unknown): HolidayInput {
 export async function GET(req: NextRequest) {
   try {
     await requireAdmin(req.headers.get("authorization"));
-  } catch {
-    return apiError("admin-required", 403);
+  } catch (error) {
+    // 인증 경계의 코드를 그대로 — 예전에는 전부 403 `admin-required`로 뭉개, 만료·위조 토큰(401 — 이 경로는 폐기 확인을 하지 않는다)과 사용 중지(403
+    // `active-user-required`)를 화면이 끝난 세션으로 알아보지 못했고 점검 중(503)도 권한 없음으로 보였다(A3-033).
+    return apiErrorResponse(error);
   }
 
   const { searchParams } = new URL(req.url);
@@ -62,7 +64,15 @@ export async function GET(req: NextRequest) {
 
   try {
     const res = await fetch(url.toString());
+    if (!res.ok) return apiError("API fetch failed", 502);
     const json = await res.json();
+    // 공공데이터포털은 키 오류·호출 한도 초과도 본문의 resultCode로 알린다. 성공("00")이 아닌데
+    // 아래로 흘려보내면 본문이 없어 "그 달 공휴일 없음"([])이 되고, 화면은 그 달을 실패로 셀 수
+    // 없어 공휴일이 조용히 빠진 채 저장된다(A4-002). 헤더가 없는 응답은 종전처럼 본문으로 판단한다.
+    const resultCode = json?.response?.header?.resultCode;
+    if (resultCode !== undefined && !/^0+$/.test(String(resultCode))) {
+      return apiError("API fetch failed", 502);
+    }
     const body = json?.response?.body;
     if (!body?.items || body.items === "") {
       return NextResponse.json([]);
@@ -86,7 +96,9 @@ export async function PUT(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const { holidayApiKey } = await readJsonBody(request);
-    if (typeof holidayApiKey !== "string" || holidayApiKey.length > 512) {
+    // 빈 키는 받지 않는다(B5-027). 화면은 저장된 키를 보여 주지 않으므로 입력칸이 늘 비어 시작한다 — rules가 키 문서를
+    // 닫은 뒤의 옛 화면 탭도 입력칸이 빈 채라, 그대로 '저장'을 누르면 저장된 키가 지워졌다.
+    if (typeof holidayApiKey !== "string" || holidayApiKey.trim().length === 0 || holidayApiKey.length > 512) {
       throw new Error("invalid-holiday-api-key");
     }
 
@@ -108,19 +120,12 @@ export async function PUT(request: NextRequest) {
 
 /**
  * 연 단위 공휴일 색인(`holidayIndex/{YYYY}`)을 **원본 쓰기와 같은 batch/transaction**에서 갱신한다.
+ * `merge: true`라 미리 읽지 않는다 — 삭제도 맵 필드에 `FieldValue.delete()`를 병합한다.
  *
- * 달력이 공휴일을 낱개로 읽던 것을 연 1건으로 접기 위한 파생 문서다(사용자 전원이 매 세션
- * 읽는 데이터라 낭비가 인원수만큼 곱해졌다). 원본과 한 커밋에 묶여 있어 따로 어긋나지 않는다.
- *
- * `set(..., { merge: true })`라 문서를 미리 읽지 않아도 되고 없으면 만들어진다 —
- * 삭제도 맵 필드에 `FieldValue.delete()`를 병합해 처리한다.
- *
- * ⚠️ **여기서 `complete` 표시를 쓰면 안 된다.** merge는 문서가 없으면 만들기 때문에,
- * 여기서 표시까지 찍으면 "공휴일 1건만 담긴 조각"이 전체로 위장된다. 표시는 원본 전체를
- * 읽는 `rebuildDerivedDocs`만 찍고, 읽는 쪽은 표시가 없으면 원본으로 폴백한다.
+ * ⚠️ 여기서 `complete` 표시를 찍지 않는다 — 정본: `src/server/directory/rebuildDerivedDocs.ts` 머리 주석.
  */
 function queueHolidayIndexUpdates(
-  writer: Transaction | WriteBatch,
+  writer: MergeSetWriter,
   db: Firestore,
   entries: Array<{ date: string; name: string | null }>,
   now: string,
@@ -133,7 +138,7 @@ function queueHolidayIndexUpdates(
     byYear.set(year, dates);
   }
   for (const [year, dates] of byYear) {
-    (writer as WriteBatch).set(
+    writer.set(
       db.collection(HOLIDAY_INDEX_COLLECTION).doc(year),
       { dates, updatedAt: now },
       { merge: true },
@@ -141,34 +146,73 @@ function queueHolidayIndexUpdates(
   }
 }
 
+/** 저장된 공휴일 문서가 이 항목과 같은가 — 이름과 수동 여부만 본다(라우트가 쓰는 필드 전부). */
+function isSameStoredHoliday(stored: Record<string, unknown> | undefined, holiday: HolidayInput): boolean {
+  return stored !== undefined
+    && stored.name === holiday.name
+    && (stored.isManual === true) === (holiday.isManual === true);
+}
+
+/**
+ * 공휴일 저장 — **값이 바뀐 날짜만** 쓰고, 바뀐 것이 없으면 아무것도 쓰지 않는다.
+ *
+ * 불러오기는 한 해 공휴일을 통째로 다시 보낸다. 예전에는 값이 같아도 전부 다시 쓰고 `holidays`
+ * 게이트를 올려, 재동기화 한 번이 공휴일·감사 로그 ≈34쓰기에 더해 현황 이월 캐시의 전체 재계산
+ * (≈18,000~25,000읽기, A3-004)과 급여·자부담 캐시 무효화를 불렀다(B4-004).
+ *
+ * 비교는 받은 날짜의 원본 문서를 `getAll`로 읽어 한다 — 요청 항목 수만큼 읽기(불러오기 ≈17,
+ * 수동 추가 1, 상한 200). 연 색인(`holidayIndex/{YYYY}`) 1건이 더 싸지만 수동 여부가 없고
+ * 조각일 수 있어(`complete` 없음) 결국 원본 폴백이 필요하다. 건너뛴 날짜의 색인 항목은
+ * 손대지 않아도 된다 — 완전한 색인은 원본과 같은 커밋으로만 바뀌어 이미 같은 값이고,
+ * 조각이면 읽는 쪽이 원본으로 폴백한다.
+ *
+ * 읽기와 쓰기를 한 transaction에 둬 비교한 뒤 다른 관리자가 바꾼 값을 덮거나 놓치지 않는다.
+ */
 export async function POST(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const rawItems = Array.isArray(body.items) ? body.items : [];
-    if (rawItems.length === 0 || rawItems.length > 200) throw new Error("invalid-holiday-batch");
-    const items: HolidayInput[] = rawItems.map(validateHolidayInput);
+    if (rawItems.length === 0 || rawItems.length > MAX_WRITE_BATCH_ITEMS) throw new Error("invalid-holiday-batch");
+    // 같은 날짜가 두 번 오면 뒤의 것이 이긴다 — 종전 batch.set을 차례로 쓴 결과와 같다.
+    const byDate = new Map<string, HolidayInput>();
+    for (const raw of rawItems) {
+      const holiday = validateHolidayInput(raw);
+      byDate.set(holiday.date, holiday);
+    }
+    const items = [...byDate.values()];
 
     const db = getAdminDb();
     const now = new Date().toISOString();
-    const batch = db.batch();
-    items.forEach((holiday) => {
-      batch.set(db.collection("holidays").doc(holiday.date), {
-        name: holiday.name,
-        ...(holiday.isManual && { isManual: true }),
-      });
-      batch.set(db.collection("auditLogs").doc(), buildHolidayAuditLog({
-        action: "holiday.upsert",
-        actor: { ...actor, role: "admin" },
+    const changed = await db.runTransaction(async (transaction) => {
+      const refs = items.map((holiday) => db.collection("holidays").doc(holiday.date));
+      const snaps = await transaction.getAll(...refs);
+      const toWrite = items.filter((holiday, index) => !isSameStoredHoliday(
+        snaps[index].exists ? snaps[index].data() : undefined,
         holiday,
-        timestamp: now,
-      }));
+      ));
+      // 바뀐 것이 없으면 쓰기·감사·게이트 bump를 모두 건너뛴다 — 캐시가 식을 이유가 없다.
+      if (toWrite.length === 0) return [];
+      toWrite.forEach((holiday) => {
+        transaction.set(db.collection("holidays").doc(holiday.date), {
+          name: holiday.name,
+          ...(holiday.isManual && { isManual: true }),
+        });
+        transaction.set(db.collection("auditLogs").doc(), buildHolidayAuditLog({
+          action: "holiday.upsert",
+          actor: { ...actor, role: "admin" },
+          holiday,
+          timestamp: now,
+        }));
+      });
+      queueHolidayIndexUpdates(transaction, db, toWrite.map((holiday) => ({ date: holiday.date, name: holiday.name })), now);
+      queueReportSourceBumps(transaction, db, "holidays", yearKeysFromDates(toWrite.map((holiday) => holiday.date)), now);
+      return toWrite;
     });
-    queueHolidayIndexUpdates(batch, db, items.map((holiday) => ({ date: holiday.date, name: holiday.name })), now);
-    queueReportSourceBumps(batch, db, "holidays", yearKeysFromDates(items.map((holiday) => holiday.date)), now);
-    await batch.commit();
 
-    return NextResponse.json({ success: true });
+    // 화면이 "바뀐 것 없음"과 "어느 날짜가 바뀌었는지"(그날 근무는 다시 저장해야 가산이 바뀐다)를
+    // 알리도록 실제로 쓴 날짜를 돌려준다.
+    return NextResponse.json({ success: true, changedDates: changed.map((holiday) => holiday.date) });
   } catch (error) {
     return apiErrorResponse(error);
   }
@@ -178,11 +222,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
-    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
-    const ids = rawIds.filter((id): id is string => typeof id === "string");
-    if (ids.length !== rawIds.length || ids.length === 0 || ids.length > 200 || ids.some((id) => !isValidDateString(id))) {
-      throw new Error("invalid-holiday-batch");
-    }
+    const ids = parseIdBatch(body, "invalid-holiday-batch", isValidDateString);
 
     const db = getAdminDb();
     const now = new Date().toISOString();

@@ -12,20 +12,21 @@ import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { WeeklyWindowsEditor } from "@/features/settings/components/WeeklyWindowsEditor";
 import { AvailabilityPasteBox } from "@/features/settings/components/AvailabilityPasteBox";
-import { subscribeWorkers } from "@/services/settings.service";
+import { subscribeWorkers } from "@/services/worker-directory.service";
 import { fetchAiConfigured } from "@/services/ai-parse.service";
 import {
   clearMonthUnavailability,
   fetchWorkerAvailability,
   saveMonthUnavailability,
   saveWeeklyAvailability,
+  unsetWeeklyAvailability,
 } from "@/services/worker-availability.service";
-import { findWeeklyWindowIssues, type WeeklyWindowIssue } from "@/domain/schedule/availability";
+import { findWeeklyWindowIssues, type WeeklyWindowIssue } from "@/domain/availability/availability";
 import { hasRole } from "@/domain/access/roles";
-import { pad2 } from "@/domain/shared/dateHelpers";
+import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 import type { UnavailableBlock, WeeklyWindows, Worker } from "@/types";
+import { WEEKDAY_LABELS } from "@/constants";
 
-const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 const ISSUE_TEXT: Record<WeeklyWindowIssue["kind"], string> = {
   reversed: "시작이 종료보다 늦습니다",
@@ -38,6 +39,21 @@ function blockKey(block: UnavailableBlock): string {
   return `${block.date}|${block.startTime ?? ""}|${block.endTime ?? ""}`;
 }
 
+/**
+ * 저장값과 초안이 같은가 — 바뀐 것이 없으면 저장하지 않는다. 예전에는 아무것도 바꾸지 않고
+ * 눌러도 미설정이 `{}`(모든 요일 불가)로 저장됐다(A6-003). 미설정과 `{}`는 다른 값이다.
+ */
+function sameWeeklyWindows(a: WeeklyWindows | undefined, b: WeeklyWindows | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return WEEKDAY_LABELS.every((_, dow) => {
+    const left = a[dow];
+    const right = b[dow];
+    if (left === undefined || right === undefined) return left === right;
+    return left.length === right.length && left.every((w, i) =>
+      w.startTime === right[i].startTime && w.endTime === right[i].endTime);
+  });
+}
+
 function monthKeyOf(year: number, month: number): string {
   return `${year}-${pad2(month)}`;
 }
@@ -45,7 +61,7 @@ function monthKeyOf(year: number, month: number): string {
 /** 그 달 1일이 무슨 요일인지에 맞춰 앞을 빈칸으로 채운 날짜 격자. */
 function buildMonthGrid(year: number, month: number): Array<string | null> {
   const firstDow = new Date(year, month - 1, 1).getDay();
-  const dayCount = new Date(year, month, 0).getDate();
+  const dayCount = daysInMonth(year, month);
   const cells: Array<string | null> = Array.from({ length: firstDow }, () => null);
   for (let day = 1; day <= dayCount; day += 1) {
     cells.push(`${year}-${pad2(month)}-${pad2(day)}`);
@@ -71,6 +87,10 @@ export function WorkerAvailabilityPanel() {
   // 상시 가용성은 **월과 무관**하므로 달 단위 묶음에 넣지 않는다.
   const [weeklyByWorker, setWeeklyByWorker] = useState<Record<string, WeeklyWindows>>({});
   const [weeklyDraft, setWeeklyDraft] = useState<WeeklyWindows | undefined>(undefined);
+  // 상시 가용성을 한 번이라도 서버에서 받았는가. 받기 전의 `{}`는 "아직 모름"인데 편집기는
+  // 이것을 미설정("언제든 근무 가능")으로 그려, `{}`(모든 요일 불가)로 저장된 사람도 가능해
+  // 보였고 그 위에서 고친 값이 모르는 저장값을 덮었다. 달을 넘길 때는 끄지 않는다 — 월과 무관하다.
+  const [weeklyLoaded, setWeeklyLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   /** 마지막으로 보낸 조회의 번호 — 늦게 도착한 옛 달 응답을 버리는 데 쓴다. */
@@ -98,8 +118,11 @@ export function WorkerAvailabilityPanel() {
       const snapshot = await fetchWorkerAvailability(monthKey);
       if (seq !== requestSeq.current) return; // 늦게 도착한 옛 달 응답은 버린다
       setLoaded({ monthKey, byWorker: snapshot.month?.byWorker ?? {} });
-      // 상시 가용성은 월과 무관하다 — 편집 중이면 서버 값으로 되돌리지 않는다.
-      if (!weeklyDirty.current) setWeeklyByWorker(snapshot.weeklyByWorker);
+      // 저장값 기준은 **언제나** 서버 값으로 맞춘다. 편집 중인 초안은 아래 효과가 지킨다
+      // (`weeklyDirty`면 초안을 건드리지 않는다). 예전에는 편집 중이면 여기서 건너뛰어 기준이
+      // 낡은 채 남았고, 저장 단추의 "바뀌었나" 판정과 다른 인력의 표시가 그 낡은 값을 썼다.
+      setWeeklyByWorker(snapshot.weeklyByWorker);
+      setWeeklyLoaded(true);
     } catch (error) {
       if (seq !== requestSeq.current) return;
       toast.error(error instanceof Error ? error.message : "가용성을 불러오지 못했습니다.");
@@ -133,6 +156,7 @@ export function WorkerAvailabilityPanel() {
     [blocks],
   );
   const issues = findWeeklyWindowIssues(weeklyDraft);
+  const weeklyChanged = !sameWeeklyWindows(weeklyDraft, selectedId ? weeklyByWorker[selectedId] : undefined);
 
   /** 저장 후 그 달 묶음만 갱신한다 — 그 사이 달이 바뀌었으면 아무것도 건드리지 않는다. */
   const mergeLoadedBlocks = (targetMonthKey: string, workerId: string, next: UnavailableBlock[]) => {
@@ -169,13 +193,30 @@ export function WorkerAvailabilityPanel() {
   };
 
   const handleSaveWeekly = async () => {
-    if (!selectedId || issues.length > 0) return;
+    if (!selectedId || !weeklyLoaded || issues.length > 0 || !weeklyChanged) return;
+    const workerId = selectedId;
+    const draft = weeklyDraft;
+    // 시간대 지정을 켠 채 요일을 전부 끄면 '언제든 가능'(해제)과 정반대인 '모든 요일 불가'다.
+    // 자동 생성이 그 사람을 배정에서 통째로 빼므로 한 번 묻는다.
+    if (draft !== undefined && Object.keys(draft).length === 0 && !confirm(
+      `${selectedWorker?.name ?? "이 지원인력"}님을 모든 요일 근무 불가로 저장할까요?\n`
+      + "언제든 근무 가능으로 두려면 '시간대 지정'을 끄고 저장하세요.",
+    )) return;
     setSaving(true);
     try {
-      await saveWeeklyAvailability(selectedId, weeklyDraft ?? {});
+      // 해제 = 미설정(제약 없음)이라 키를 지운다. `{}`를 보내면 '모든 요일 불가'로 뒤집힌다(A6-003).
+      if (draft === undefined) await unsetWeeklyAvailability(workerId);
+      else await saveWeeklyAvailability(workerId, draft);
       weeklyDirty.current = false;
-      setWeeklyByWorker((prev) => ({ ...prev, [selectedId]: weeklyDraft ?? {} }));
-      toast.success("상시 가용성을 저장했습니다.");
+      setWeeklyByWorker((prev) => {
+        const next = { ...prev };
+        if (draft === undefined) delete next[workerId];
+        else next[workerId] = draft;
+        return next;
+      });
+      toast.success(draft === undefined
+        ? "시간대 지정을 해제했습니다. 언제든 근무 가능한 것으로 봅니다."
+        : "상시 가용성을 저장했습니다.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "저장하지 못했습니다.");
     } finally {
@@ -242,6 +283,10 @@ export function WorkerAvailabilityPanel() {
           )}
           {workers.map((worker) => {
             const count = (blocksByWorker[worker.id] ?? []).length;
+            // `{}`(키 없는 객체) = 모든 요일 불가. 예전 버그(A6-003)로 해제가 이 값으로 저장된
+            // 사람이 있고, 자동 생성은 이들을 말없이 뺀다 — 하나씩 열어 보지 않고도 찾게 표시한다.
+            const weekly = weeklyByWorker[worker.id];
+            const allDaysOff = weekly !== undefined && Object.keys(weekly).length === 0;
             return (
               <button
                 key={worker.id}
@@ -253,6 +298,7 @@ export function WorkerAvailabilityPanel() {
               >
                 <span>{worker.name}</span>
                 {count > 0 && <span className="ml-2 text-xs text-red-500">불가 {count}일</span>}
+                {allDaysOff && <span className="ml-2 text-xs text-red-500">전 요일 불가</span>}
               </button>
             );
           })}
@@ -328,29 +374,38 @@ export function WorkerAvailabilityPanel() {
 
               <section>
                 <h4 className="text-sm font-semibold mb-2">상시 근무 가능 시간대</h4>
-                <WeeklyWindowsEditor
-                  value={weeklyDraft}
-                  onChange={(next) => { weeklyDirty.current = true; setWeeklyDraft(next); }}
-                  disabled={saving}
-                  unsetLabel="언제든 근무 가능한 것으로 봅니다"
-                />
-                {issues.length > 0 && (
-                  <ul className="mt-2 text-xs text-red-600 space-y-0.5">
-                    {issues.map((issue) => (
-                      <li key={`${issue.dayOfWeek}-${issue.kind}`}>
-                        {WEEKDAY_LABELS[issue.dayOfWeek]}요일 — {ISSUE_TEXT[issue.kind]}
-                      </li>
-                    ))}
-                  </ul>
+                {/* 저장값을 모르는 동안에는 편집기를 그리지 않는다 — 그리면 미설정으로 보인다. */}
+                {!weeklyLoaded ? (
+                  <p className="text-xs text-muted-foreground">
+                    {loading ? "저장된 시간대를 불러오는 중입니다…" : "저장된 시간대를 불러오지 못했습니다. 새로고침해 주세요."}
+                  </p>
+                ) : (
+                  <>
+                    <WeeklyWindowsEditor
+                      value={weeklyDraft}
+                      onChange={(next) => { weeklyDirty.current = true; setWeeklyDraft(next); }}
+                      disabled={saving}
+                      unsetLabel="언제든 근무 가능한 것으로 봅니다"
+                    />
+                    {issues.length > 0 && (
+                      <ul className="mt-2 text-xs text-red-600 space-y-0.5">
+                        {issues.map((issue) => (
+                          <li key={`${issue.dayOfWeek}-${issue.kind}`}>
+                            {WEEKDAY_LABELS[issue.dayOfWeek]}요일 — {ISSUE_TEXT[issue.kind]}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <Button
+                      size="sm"
+                      className="mt-2"
+                      disabled={saving || issues.length > 0 || !weeklyChanged}
+                      onClick={handleSaveWeekly}
+                    >
+                      {saving ? "저장 중..." : "상시 가용성 저장"}
+                    </Button>
+                  </>
                 )}
-                <Button
-                  size="sm"
-                  className="mt-2"
-                  disabled={saving || issues.length > 0}
-                  onClick={handleSaveWeekly}
-                >
-                  {saving ? "저장 중..." : "상시 가용성 저장"}
-                </Button>
               </section>
             </>
           )}

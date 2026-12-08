@@ -1,3 +1,4 @@
+// src/domain/schedule/summaryAggregation.ts
 import type { Schedule } from "@/types";
 
 export function groupSchedulesByClient(schedules: Schedule[]): Map<string, Schedule[]> {
@@ -21,7 +22,7 @@ export function getSchedulesForClient(grouped: Map<string, Schedule[]>, clientId
 // 지원인력은 "이번 달 어느 대상자를 각각 몇시간 근무해 총 몇시간(급여)인가"를 본다.
 // 한도/바우처가 아니라 본인 실적(실근무 + 가산) 중심.
 
-export interface WorkerServiceBreakdown {
+interface WorkerServiceBreakdown {
   service: string;
   hours: number;   // 실근무 (휴게 공제 후)
   bonus: number;   // 가산
@@ -100,7 +101,7 @@ export function aggregateWorkerSchedules(schedules: Schedule[], workerId: string
   return { clients, totalHours, totalBonus, total: totalHours + totalBonus, totalCount };
 }
 
-export interface WorkerServiceTotal {
+interface WorkerServiceTotal {
   service: string;
   hours: number;   // 실근무 합계
   bonus: number;   // 추가(가산) 합계

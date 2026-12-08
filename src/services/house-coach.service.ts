@@ -3,11 +3,12 @@ import {
   collection, doc,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
+import { getDocsInChunks } from "./firestore-chunks";
 import type { HouseCoachConfig, HouseCoachShift } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiSend, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 const HOUSE_COACH_CONFIG_DOC = "houseCoachConfig";
@@ -27,19 +28,7 @@ export function subscribeHouseCoachConfig(
 export async function saveHouseCoachConfig(
   config: Omit<HouseCoachConfig, "updatedAt">,
 ): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/house-coach-config", {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(config),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to save house coach config");
-  }
+  await apiSend("/api/house-coach-config", { method: "PUT", json: config, fallback: "Failed to save house coach config" });
 }
 
 export function subscribeHouseCoachShiftsByMonth(
@@ -60,6 +49,29 @@ export function subscribeHouseCoachShiftsByMonth(
   }, (err) => notifySubscriptionError("subscribeHouseCoachShifts", err));
 }
 
+/**
+ * 고른 코치들의 [from, to] 근무를 **한 번** 읽는다(구독 아님) — `(coachId, date)` 복합 인덱스.
+ * 연차 자동배치가 달 경계 주의 전월 말·익월 초 근무를 채워 서버와 같은 주 52시간 판정을 하려고 쓴다(A2-003).
+ * 읽기 = 그 기간 그 코치들의 문서 수(앞뒤 최대 7일씩 — 코치 몇 명이면 수십 건).
+ */
+export async function fetchHouseCoachShiftsForCoaches(
+  coachIds: string[],
+  from: string,
+  to: string,
+): Promise<HouseCoachShift[]> {
+  // 빈 목록이면 조회하지 않는다 — 조건 없는 전체 조회로 흐르지 않는다(getDocsInChunks).
+  return getDocsInChunks(
+    [...new Set(coachIds)],
+    (chunk) => query(
+      collection(db, COLLECTIONS.HOUSE_COACH_SHIFTS),
+      where("coachId", "in", chunk),
+      where("date", ">=", from),
+      where("date", "<=", to),
+    ),
+    (d) => ({ id: d.id, ...d.data() } as HouseCoachShift),
+  );
+}
+
 export async function saveHouseCoachShift(
   data: Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt">,
   id?: string
@@ -71,39 +83,24 @@ export async function deleteHouseCoachShift(id: string): Promise<void> {
   await deleteHouseCoachShiftsBatch([id]);
 }
 
+/**
+ * 저장(+ 선택: 같은 트랜잭션에서 지울 근무 `deleteIds`). 서버가 한 트랜잭션으로 처리하므로
+ * 저장이 거부되면 삭제도 일어나지 않는다 — 연차 자동배치가 "삭제만 남는" 상태를 막는 데 쓴다(A2-003).
+ */
 export async function saveHouseCoachShiftsBatch(
   items: Array<Omit<HouseCoachShift, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
+  options: { deleteIds?: string[] } = {},
 ): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/house-coach-shifts", {
+  const deleteIds = options.deleteIds ?? [];
+  // 나누지 않는다 — 저장과 삭제가 한 트랜잭션이어야 한다(서버가 합계 상한을 검사한다).
+  await apiSend("/api/house-coach-shifts", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ items }),
+    json: deleteIds.length > 0 ? { items, deleteIds } : { items },
+    fallback: "Failed to save house coach shifts",
   });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to save house coach shifts");
-  }
 }
 
-export async function deleteHouseCoachShiftsBatch(ids: string[]): Promise<void> {
+async function deleteHouseCoachShiftsBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += 200) {
-    const response = await fetch("/api/house-coach-shifts", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to delete house coach shifts");
-    }
-  }
+  await sendBatched("/api/house-coach-shifts", ids, { method: "DELETE", key: "ids", fallback: "Failed to delete house coach shifts" });
 }

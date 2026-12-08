@@ -1,8 +1,9 @@
-// src/app/api/schedule-scenarios/route.ts (실제 구현)
+// src/server/routes/schedule-scenarios.ts
 // 근무표 시나리오(복사본) 저장 경계. 실제 schedules 컬렉션·트랜잭션을 건드리지 않고
 // 별도 scheduleScenarios 컬렉션에 "그 달 근무의 편집 가능한 스냅샷 배열"을 blob으로 저장한다.
 // 시간·가산·겹침·한도 계산은 클라이언트(useScenarioEditor)가 순수 로직으로 처리하므로
-// 이 라우트는 스냅샷을 재계산하지 않고 구조·크기만 검증한다. 읽기는 rules(admin/staff).
+// 이 라우트는 스냅샷을 재계산하지 않고 구조·크기만 검증한다. 읽기는 rules(admin은 전체, staff는
+// 본인 것 — ownerId == uid).
 import { NextRequest, NextResponse } from "next/server";
 import { assertApiRequestBodySize, readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb } from "@/server/firebase/admin";
@@ -13,13 +14,12 @@ import { SERVICES } from "@/constants";
 import {
   isConsistentTimeRange,
   isValidDateString,
-  isValidFirestoreDocumentId,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { isValidPeriodYear, MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
 import { allowsPairSupport } from "@/domain/service/serviceRegistry";
 import type { ScenarioBaselineItem, ScenarioSchedule } from "@/types";
-
-export const runtime = "nodejs";
 
 const MAX_SNAPSHOT_ITEMS = 1000;
 const MAX_NAME_LENGTH = 60;
@@ -78,7 +78,7 @@ function validateSnapshotItem(value: unknown): ScenarioSchedule {
     ...(toBool(item.hasWarning) && { hasWarning: true }),
     // 2인 동시 지원 — 실제 저장 경로와 같은 허용 서비스에서만 남긴다(빠지면 반영이 짝과 겹쳐 거부된다).
     ...(toBool(item.pairSupport) && allowsPairSupport(item.service) && { pairSupport: true }),
-    note: typeof item.note === "string" ? item.note.slice(0, 500) : "",
+    note: typeof item.note === "string" ? item.note.slice(0, MAX_NOTE_LENGTH) : "",
     createdBy: typeof item.createdBy === "string" ? item.createdBy : "",
     updatedBy: typeof item.updatedBy === "string" ? item.updatedBy : "",
     createdAt: typeof item.createdAt === "string" ? item.createdAt : "",
@@ -100,7 +100,8 @@ function validateInput(value: unknown): {
   };
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (name.length === 0 || name.length > MAX_NAME_LENGTH) throw new Error("invalid-scenario");
-  if (typeof body.year !== "number" || !Number.isInteger(body.year) || body.year < 2000 || body.year > 2100) {
+  // 연도는 다른 기간 입력과 같은 범위다(예전에는 시나리오만 2000년부터 받았다 — B2-005).
+  if (!isValidPeriodYear(body.year)) {
     throw new Error("invalid-scenario");
   }
   if (typeof body.month !== "number" || !Number.isInteger(body.month) || body.month < 1 || body.month > 12) {
@@ -135,9 +136,6 @@ function validateInput(value: unknown): {
       };
     });
   }
-  // .length는 UTF-16 문자 수라 한글(UTF-8 3바이트)에서 실제 크기를 3배까지 과소평가한다.
-  // 통과시킨 뒤 Firestore 1MiB 한도에서 불투명한 500이 나던 것을 실제 바이트로 막는다.
-  assertApiRequestBodySize(JSON.stringify({ snapshot, baseline, scopeClientIds }), MAX_SERIALIZED_BYTES);
   let id: string | undefined;
   if (body.id !== undefined) {
     if (typeof body.id !== "string" || !isValidFirestoreDocumentId(body.id)) throw new Error("invalid-scenario");
@@ -148,11 +146,13 @@ function validateInput(value: unknown): {
 
 /**
  * 시나리오는 만든 사람의 개인 작업본이다. 남의 시나리오를 덮어쓰거나 지울 수 없게 막는다.
- * (관리자는 운영상 정리가 필요하므로 예외.) ownerId가 없는 레거시 문서는 편집자를 소유자로 본다.
+ * (관리자는 운영상 정리가 필요하므로 예외.) ownerId가 없는 옛 문서는 누구 것인지 알 수 없어 **관리자만** 고치고 지운다 —
+ * 예전에는 편집자를 소유자로 봐서 어느 사회복지사든 덮어써 소유권을 가져가거나 지울 수 있었다(B5-026). 읽기 rules도
+ * `ownerId == uid`라 사회복지사에게는 원래 보이지 않는 문서다. ownerId를 채우지는 않는다(백필 없음).
  */
-function assertScenarioOwner(ownerId: string, editor: { uid: string; role: string }): void {
+function assertScenarioOwner(ownerId: string | undefined, editor: { uid: string; role: string }): void {
   if (editor.role === "admin") return;
-  if (ownerId !== editor.uid) throw new Error("scenario-forbidden");
+  if (ownerId === undefined || ownerId !== editor.uid) throw new Error("scenario-forbidden");
 }
 
 export async function POST(request: NextRequest) {
@@ -171,20 +171,30 @@ export async function POST(request: NextRequest) {
     let scopeClientIds = input.scopeClientIds;
     let createdBy = editor.uid;
     let createdAt = now;
-    let ownerId = editor.uid;
+    let ownerId: string | undefined = editor.uid;
     if (isUpdate) {
       const existing = await ref.get();
       if (!existing.exists) throw new Error("scenario-not-found");
-      const data = existing.data() as { createdBy?: string; createdAt?: string; ownerId?: string; baseline?: ScenarioBaselineItem[]; scopeClientIds?: string[] };
+      const data = existing.data() as {
+        createdBy?: string; createdAt?: string; ownerId?: string; year?: number; month?: number;
+        baseline?: ScenarioBaselineItem[]; scopeClientIds?: string[];
+      };
       createdBy = data.createdBy ?? editor.uid;
       createdAt = data.createdAt ?? now;
-      ownerId = data.ownerId ?? editor.uid;
+      // 옛 문서(ownerId 없음)는 관리자만 여기를 지나고, 고쳐도 소유자 표시를 새로 붙이지 않는다.
+      ownerId = data.ownerId;
       assertScenarioOwner(ownerId, editor);
+      // 시나리오는 만든 달 소속이다. 갱신으로 달을 바꾸면 이전 달 스냅샷이 다른 달에 놓여, 그 달에서
+      // 반영할 때 실제 근무 전부가 삭제 후보가 된다(달 전환 직후 대기 저장이 새 달로 쓰이던 사고).
+      if (data.year !== input.year || data.month !== input.month) throw new Error("scenario-month-mismatch");
       baseline = data.baseline; // 편집 요청으로 원본 범위 증명을 늘릴 수 없다.
       scopeClientIds = data.scopeClientIds;
     }
 
-    // 수정 요청에는 baseline이 실리지 않는다. 저장 직전 원본 범위까지 합친 실제 크기를 검사한다.
+    // 저장 직전 실제 크기를 UTF-8 바이트로 검사한다(`.length`는 한글을 3배까지 과소평가해 Firestore 1MiB 한도에서
+    // 불투명한 500이 났다). 수정 요청에는 baseline이 실리지 않으므로 저장된 원본 범위까지 합쳐 잰다. 요청 본문만으로는
+    // 여기 닿지 않는다 — readJsonBody 상한(512KB)이 이 상한(800KB)보다 작고 검증이 붙이는 기본값은 항목당 수십
+    // 바이트라, 검증 직후의 같은 검사는 지웠다(A3-045).
     assertApiRequestBodySize(JSON.stringify({ snapshot: input.snapshot, baseline, scopeClientIds }), MAX_SERIALIZED_BYTES);
 
     const batch = db.batch();
@@ -195,7 +205,7 @@ export async function POST(request: NextRequest) {
       snapshot: input.snapshot,
       ...(baseline && { baseline }),
       ...(scopeClientIds && { scopeClientIds }),
-      ownerId,
+      ...(ownerId !== undefined && { ownerId }),
       createdBy,
       updatedBy: editor.uid,
       createdAt,
@@ -229,7 +239,7 @@ export async function DELETE(request: NextRequest) {
     const data = existing.data() as {
       name?: string; year?: number; month?: number; snapshot?: unknown[]; ownerId?: string;
     };
-    assertScenarioOwner(data.ownerId ?? editor.uid, editor);
+    assertScenarioOwner(data.ownerId, editor);
 
     const batch = db.batch();
     batch.delete(ref);

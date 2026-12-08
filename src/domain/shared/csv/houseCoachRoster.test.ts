@@ -57,6 +57,16 @@ describe("parseHouseCoachRosterCSV", () => {
     expect(errors[0].errors[0]).toContain("ZZZ");
   });
 
+  it("동명이인 코치 행은 마지막 사람으로 찍지 않고 오류로 낸다 (A2-001)", () => {
+    const withHomonym = [...coaches, { id: "c3", name: "김코치" }] as unknown as Worker[];
+    const csv = "코치,1,2\n김코치,N10,\n이코치,,M10";
+    const { valid, errors } = parseHouseCoachRosterCSV(csv, withHomonym, presets, 2026, 7);
+    expect(valid.map((cell) => [cell.coachId, cell.date])).toEqual([["c2", "2026-07-02"]]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0].lineNumber).toBe(2);
+    expect(errors[0].errors[0]).toMatch(/^동명이인 — 주거코치 '김코치'이\(가\) 2명/);
+  });
+
   it("reports unknown coach names", () => {
     const csv = "코치,1\n박없음,N10";
     const { valid, errors } = parseHouseCoachRosterCSV(csv, coaches, presets, 2026, 7);
@@ -98,5 +108,28 @@ describe("generateHouseCoachRosterTemplate", () => {
     const lines = csv.replace(/^﻿/, "").split("\n");
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain("코치이름을");
+  });
+});
+
+describe("generateHouseCoachRosterTemplate — 수식 무해화 (B5-008)", () => {
+  const tricky = [{ id: "k1", name: "=김코치" }, { id: "k2", name: "박,코치" }] as unknown as Worker[];
+
+  it("수식 글자로 시작하는 이름에 '를 붙이고 쉼표가 든 이름은 감싼다", () => {
+    const lines = generateHouseCoachRosterTemplate(tricky, 2026, 7).split("\n");
+    expect(lines[1].startsWith("'=김코치,")).toBe(true);
+    expect(lines[2].startsWith('"박,코치",')).toBe(true);
+    // 칸 수는 머리줄과 같다(이름 + 31일)
+    expect(lines[1].split(",")).toHaveLength(32);
+  });
+
+  it("내려받은 템플릿을 채워 올리면 이름이 그대로 맞는다", () => {
+    const template = generateHouseCoachRosterTemplate(tricky, 2026, 7);
+    const filled = template.replace("'=김코치,", "'=김코치,연차").replace('"박,코치",', '"박,코치",주휴');
+    const { valid, errors } = parseHouseCoachRosterCSV(filled, tricky, presets, 2026, 7);
+    expect(errors).toEqual([]);
+    expect(valid.map((cell) => [cell.coachId, cell.coachName, cell.date, cell.kind])).toEqual([
+      ["k1", "=김코치", "2026-07-01", "annualLeave"],
+      ["k2", "박,코치", "2026-07-01", "weeklyRest"],
+    ]);
   });
 });

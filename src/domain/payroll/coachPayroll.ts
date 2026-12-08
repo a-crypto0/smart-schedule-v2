@@ -15,17 +15,22 @@ import type {
   HouseCoachShift,
 } from "@/types";
 import { resolveRate, type RateSheetValues } from "@/domain/payroll/rateSheet";
-import { roundHours as roundHoursFromHours } from "@/domain/payroll/rateSheet";
+import { roundHours } from "@/domain/payroll/rateSheet";
+import { MINUTES_PER_DAY, nightMinutesOnSpan, toMinutes } from "@/domain/schedule/timeMath";
+import { round2 } from "@/domain/shared/rounding";
 
 /** 주휴수당 인정 시간 상한 (월 소정근로 174h = 주 40h 환산) */
-export const COACH_WEEKLY_REST_CAP_HOURS = 174;
+const COACH_WEEKLY_REST_CAP_HOURS = 174;
 /** 연장·야간·휴일 가산 배율 (통상임금의 50%) */
-export const COACH_BONUS_RATE_RATIO = 0.5;
+const COACH_BONUS_RATE_RATIO = 0.5;
 /** 주휴수당 시급 비율 (시간비례 간이식 — 시급의 20%) */
-export const COACH_WEEKLY_REST_RATE_RATIO = 0.2;
+const COACH_WEEKLY_REST_RATE_RATIO = 0.2;
 const OVERTIME_THRESHOLD_MINUTES = 8 * 60;
-const NIGHT_START_MIN = 22 * 60; // 22:00
-const NIGHT_END_MIN = 6 * 60;    // 06:00
+/**
+ * 휴게 분이 없는 근무의 휴게(분) — 레거시 문서 호환값. 급여는 휴게가 없으면 이만큼 공제하고, 근무 창도 휴게가 없는
+ * 근무를 열면 이 값으로 보인다(같은 값이어야 "다시 저장해도 급여가 그대로"다). 휴게 0분은 키째 0으로 보낸다(A6-001).
+ */
+export const COACH_DEFAULT_BREAK_MINUTES = 60;
 
 export function coachShiftDayType(shift: Pick<HouseCoachShift, "dayType">): HouseCoachDayType {
   return shift.dayType ?? "work";
@@ -44,29 +49,10 @@ const ZERO_HOURS: CoachShiftHours = {
   rawMinutes: 0, breakMinutes: 0, workMinutes: 0, overtimeMinutes: 0, nightMinutes: 0, holidayMinutes: 0,
 };
 
-function toMinutes(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-function overlap(aStart: number, aEnd: number, bStart: number, bEnd: number): number {
-  return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
-}
-
-/** 0시 기준 연속 분(minute) 축에서 야간대(22~06)와의 겹침. 익일 종료는 endMin이 1440을 넘는다. */
-function nightOverlapMinutes(startMin: number, endMin: number): number {
-  // 야간대 창을 [1320,1440), [1440+0,1440+360), [0,360) 세 구간으로 놓고 합산
-  return (
-    overlap(startMin, endMin, NIGHT_START_MIN, 1440)
-    + overlap(startMin, endMin, 1440, 1440 + NIGHT_END_MIN)
-    + overlap(startMin, endMin, 0, NIGHT_END_MIN)
-  );
-}
-
 /**
  * 근무 1건의 근로/연장/야간/휴일 시간(분)을 계산한다.
  * 마커(주휴/연차/교육·회의)는 근로시간이 없으므로 전부 0.
- * 레거시 문서 호환: breakMinutes 없음 → 60분(기존 급여 계산과 동일), nightBreakMinutes 없음 → 0.
+ * 레거시 문서 호환: breakMinutes 없음 → `COACH_DEFAULT_BREAK_MINUTES`(60분, 기존 급여 계산과 동일), nightBreakMinutes 없음 → 0.
  */
 export function calcCoachShiftHours(
   shift: Pick<HouseCoachShift,
@@ -77,12 +63,13 @@ export function calcCoachShiftHours(
   if (coachShiftDayType(shift) !== "work") return { ...ZERO_HOURS };
 
   const startMin = toMinutes(shift.startTime);
-  const endMin = toMinutes(shift.endTime) + (shift.isOvernightEnd ? 1440 : 0);
+  const endMin = toMinutes(shift.endTime) + (shift.isOvernightEnd ? MINUTES_PER_DAY : 0);
   const rawMinutes = Math.max(0, endMin - startMin);
-  const breakMinutes = Math.min(shift.breakMinutes ?? 60, rawMinutes);
+  const breakMinutes = Math.min(shift.breakMinutes ?? COACH_DEFAULT_BREAK_MINUTES, rawMinutes);
   const workMinutes = rawMinutes - breakMinutes;
   const overtimeMinutes = Math.max(0, workMinutes - OVERTIME_THRESHOLD_MINUTES);
-  const nightRaw = nightOverlapMinutes(startMin, endMin);
+  // 야간대는 timeMath가 정한다(시작일 0시부터 잇는 분 축 — 익일 06시까지).
+  const nightRaw = nightMinutesOnSpan(startMin, endMin);
   const nightBreak = Math.min(shift.nightBreakMinutes ?? 0, breakMinutes, nightRaw);
   const nightMinutes = nightRaw - nightBreak;
   const holidayMinutes = holidaySet.has(shift.date) ? workMinutes : 0;
@@ -92,12 +79,12 @@ export function calcCoachShiftHours(
 
 // ── 월별 급여 (엑셀 8개 항목) ────────────────────────────────────────────────
 
-export const DEFAULT_COACH_PAY_PARAMS: HouseCoachPayParams = {
+const DEFAULT_COACH_PAY_PARAMS: HouseCoachPayParams = {
   dailyContractHours: 8,
   weeklyRestEligible: true,
 };
 
-export function resolveCoachPayParams(
+function resolveCoachPayParams(
   coachId: string,
   config: Pick<HouseCoachConfig, "coachParams"> | null | undefined,
 ): HouseCoachPayParams {
@@ -148,9 +135,9 @@ export interface CoachPayrollSummary {
   totalPay: number;
 }
 
-/** 분 → 시간(소수 2자리). 반올림 규칙은 rateSheet가 단일 출처다. */
-function roundHours(minutes: number): number {
-  return roundHoursFromHours(minutes / 60);
+/** 분 → 시간(소수 2자리). 반올림 규칙은 rateSheet가 단일 출처다(예전 이름 roundHours는 rateSheet의 시간 반올림과 겹쳤다). */
+function minutesToRoundedHours(minutes: number): number {
+  return roundHours(minutes / 60);
 }
 
 /**
@@ -198,7 +185,7 @@ export function summarizeCoachPayroll({
       holidayWorkPay += Math.round((shift.holidayMinutes / 60) * bonusRate);
     }
 
-    const workHours = roundHours(workMinutes);
+    const workHours = minutesToRoundedHours(workMinutes);
     const leaveCreditedHours = (coach.annualLeaveDays + holidayCount) * params.dailyContractHours;
     const weeklyRestCountedHours = Math.min(
       workMinutes / 60 + leaveCreditedHours,
@@ -225,13 +212,13 @@ export function summarizeCoachPayroll({
       weeklyRestEligible: params.weeklyRestEligible,
       workDays: coach.workShifts.length,
       workHours,
-      overtimeHours: roundHours(overtimeMinutes),
-      nightHours: roundHours(nightMinutes),
-      holidayWorkHours: roundHours(holidayMinutes),
+      overtimeHours: minutesToRoundedHours(overtimeMinutes),
+      nightHours: minutesToRoundedHours(nightMinutes),
+      holidayWorkHours: minutesToRoundedHours(holidayMinutes),
       annualLeaveDays: coach.annualLeaveDays,
       weeklyRestDays: coach.weeklyRestDays,
-      educationHours: roundHours(coach.educationMinutes),
-      weeklyRestCountedHours: Math.round(weeklyRestCountedHours * 100) / 100,
+      educationHours: minutesToRoundedHours(coach.educationMinutes),
+      weeklyRestCountedHours: round2(weeklyRestCountedHours),
       basePay,
       overtimePay,
       nightPay,

@@ -47,7 +47,7 @@
 | 영역 | 등급 | 완성도 | 근거 |
 | --- | --- | ---: | --- |
 | 제품 기능 | A- | 90% | 연말·월경계·휴게·overnight·주 52시간 경계 결함을 서버 회귀선으로 보강 |
-| 보안/권한 | A- | 89% | 토큰 401 정규화, 공유 PC 메모리 캐시 기본값, 계정 교차 저장소 보상·점검 추가 |
+| 보안/권한 | A- | 89% | 토큰 401 정규화, 공유 PC 캐시 스위치(기본은 IndexedDB 영속 — 공유 PC 배포는 `NEXT_PUBLIC_FIRESTORE_PERSISTENT_CACHE=0` + `NEXT_PUBLIC_CLEAR_CACHE_ON_LOGOUT=1`), 계정 교차 저장소 보상·점검 추가 |
 | 유지보수 | A- | 90% | 원자적 캐시 버전, 재개 가능한 초기화, 공통 입력 제한, 현재 모듈 명세 복원 |
 | 종합 | A- | 90% | P0·P1 구현 및 전체 단위·Rules·통합·build·HTTP smoke 통과 |
 
@@ -95,4 +95,6 @@ npm.cmd run release:verify:production -- --year=2026 --month=6
 - `test:e2e:local`: Playwright로 핵심 화면을 모바일/태블릿/데스크톱에서 로컬 smoke합니다.
 - `test:e2e:remote`: `SMOKE_BASE_URL` 또는 `VERCEL_PREVIEW_URL` 기준으로 같은 핵심 화면을 원격 smoke합니다. 2026-06-19 Production 기준 12 passed / 3 skipped입니다.
 - `test:a11y`: 원격 핵심 화면의 critical 접근성 위반을 검사합니다.
-- `release:verify:*`: 로컬 gate, strict readiness, 데이터 품질, 일정 API 측정, remote smoke, Playwright 검증을 순차 실행합니다. Production 검증은 read-only만 허용합니다.
+- `release:verify:*`: 12단계를 순서대로 실행하고 처음 실패에서 멈춥니다 — lint · `npm test` · build · `test:rules` · `npm audit --audit-level=high` · `git diff --check` · strict readiness · `check:roles` · `measure:schedule-api` · `smoke:remote:<대상>` · `test:e2e:remote` · `test:a11y`. Production 검증은 read-only만 허용합니다.
+  - 운영 데이터 읽기가 생기는 단계는 `check:roles`(users 문서 수)·`measure:schedule-api`(count()와 표본 저장마다 1건 조회, 시작할 때 예상 상한 출력)·원격 smoke/E2E뿐이며 합계 ≈1,500~3,500건입니다. 일일 한도(50,000)를 앱 사용자와 나눠 쓰므로 **태평양 자정 직후**(한국 16:00, 서머타임 해제 기간 17:00)에 돌립니다.
+  - 레거시 마이그레이션 dry-run은 게이트에 없습니다(`--yes` 없이는 예상치만 보이고 멈추고, `--yes`면 수만 건을 읽습니다). 필요할 때 따로 돌리는 절차와 단계별 예상 읽기는 `docs/deployment/firebase-vercel-release.md` "Release verification gate"에 있습니다.

@@ -106,4 +106,56 @@ describe("deployment readiness checks", () => {
     expect(checks.find((check) => check.id === "setup-bootstrap-secret")?.status).toBe("pass");
     expect(summarizeReadiness(checks, { strictEnv: true }).failureCount).toBe(0);
   });
+
+  // A7-016 · B5-021 — 서버·브라우저·서비스 계정 키가 서로 다른 프로젝트를 가리키면 실패한다(예전에는 키의 project_id를 보지 않았다).
+  const consistentEnv = {
+    NEXT_PUBLIC_FIREBASE_API_KEY: "key",
+    NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "project.firebaseapp.com",
+    NEXT_PUBLIC_FIREBASE_PROJECT_ID: "project",
+    NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: "project.appspot.com",
+    NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "sender",
+    NEXT_PUBLIC_FIREBASE_APP_ID: "app",
+    FIREBASE_SERVICE_ACCOUNT_KEY: JSON.stringify({
+      project_id: "project",
+      client_email: "firebase-adminsdk@example.iam.gserviceaccount.com",
+      private_key: "-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----",
+    }),
+    SETUP_BOOTSTRAP_SECRET: "secret",
+  };
+  const evaluate = (env: Record<string, string | undefined>) => evaluateReadiness({
+    env,
+    fileExists: (relativePath) => requiredFiles.has(relativePath),
+    readTextFile: readDeploymentFixture,
+  });
+
+  it("서비스 계정 키가 다른 프로젝트 것이면 실패한다", () => {
+    const otherKey = JSON.stringify({ ...JSON.parse(consistentEnv.FIREBASE_SERVICE_ACCOUNT_KEY), project_id: "other-project" });
+    const checks = evaluate({ ...consistentEnv, FIREBASE_SERVICE_ACCOUNT_KEY: otherKey });
+    expect(checks.find((check) => check.id === "firebase-project-match")?.status).toBe("fail");
+    expect(summarizeReadiness(checks).failureCount).toBe(1);
+
+    const withServerId = evaluate({ ...consistentEnv, FIREBASE_PROJECT_ID: "project", FIREBASE_SERVICE_ACCOUNT_KEY: otherKey });
+    expect(withServerId.find((check) => check.id === "firebase-project-match")?.status).toBe("fail");
+  });
+
+  it("키·서버·브라우저 프로젝트가 같으면 통과한다", () => {
+    const checks = evaluate({ ...consistentEnv, FIREBASE_PROJECT_ID: "project" });
+    expect(checks.find((check) => check.id === "firebase-project-match")?.status).toBe("pass");
+    expect(summarizeReadiness(checks, { strictEnv: true }).failureCount).toBe(0);
+  });
+
+  it("깨진 서비스 계정 키는 키 검사 하나로만 실패한다(프로젝트 비교는 건너뛴다)", () => {
+    const checks = evaluate({ ...consistentEnv, FIREBASE_SERVICE_ACCOUNT_KEY: "{not json" });
+    expect(checks.find((check) => check.id === "firebase-admin-env")?.status).toBe("fail");
+    expect(checks.find((check) => check.id === "firebase-project-match")?.status).toBe("pass");
+  });
+
+  it("서버 전용 비밀값에 NEXT_PUBLIC_를 붙이면 브라우저 번들로 새므로 실패한다(A1-032)", () => {
+    const checks = evaluate({ ...consistentEnv, NEXT_PUBLIC_GEMINI_API_KEY: "gemini-key", NEXT_PUBLIC_FIREBASE_PRIVATE_KEY: "pk" });
+    const check = checks.find((item) => item.id === "no-public-server-secrets") as { status: string; message: string } | undefined;
+    expect(check?.status).toBe("fail");
+    expect(check?.message).toContain("NEXT_PUBLIC_GEMINI_API_KEY");
+    expect(check?.message).toContain("NEXT_PUBLIC_FIREBASE_PRIVATE_KEY");
+    expect(evaluate(consistentEnv).find((item) => item.id === "no-public-server-secrets")?.status).toBe("pass");
+  });
 });

@@ -1,19 +1,18 @@
-import { apiErrorResponse } from "@/server/http/apiErrorResponse";
-// src/app/api/house-coach-config/route.ts
+// src/server/routes/house-coach-config.ts
 // 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터(settings/houseCoachConfig) 저장.
 // 읽기는 클라이언트 SDK(rules에서 admin/staff/coach read 허용), 쓰기는 이 라우트만.
+import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildHouseCoachConfigAuditLog } from "@/domain/audit/auditLog";
 import {
   isConsistentTimeRange,
-  isValidFirestoreDocumentId,
   isValidTimeString,
 } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { MINUTES_PER_DAY } from "@/domain/schedule/timeMath";
 import type { HouseCoachConfig, HouseCoachPayParams, HouseCoachShiftPreset } from "@/types";
-
-export const runtime = "nodejs";
 
 const MAX_PRESETS = 50;
 const MAX_COACH_PARAMS = 200;
@@ -32,7 +31,7 @@ function validatePreset(value: unknown): HouseCoachShiftPreset {
     typeof item.isOvernightEnd !== "boolean" ||
     typeof item.breakMinutes !== "number" ||
     item.breakMinutes < 0 ||
-    item.breakMinutes > 24 * 60 ||
+    item.breakMinutes > MINUTES_PER_DAY ||
     typeof item.nightBreakMinutes !== "number" ||
     item.nightBreakMinutes < 0 ||
     item.nightBreakMinutes > item.breakMinutes

@@ -6,8 +6,8 @@ const authMock = vi.hoisted(() => ({
 
 vi.mock("@/lib/firebase", () => ({
   auth: { currentUser: { getIdToken: authMock.getIdToken } },
-  db: {},
 }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, name: string) => ({ name })),
@@ -28,7 +28,7 @@ vi.mock("./directory.service", () => ({
 const rebuild = vi.hoisted(() => ({ count: 0 }));
 
 import { onSnapshot } from "firebase/firestore";
-import { fetchAndSaveHolidays, subscribeCalendarHolidays } from "./holiday.service";
+import { fetchAndSaveHolidays, HolidayImportError, subscribeCalendarHolidays } from "./holiday.service";
 
 describe("fetchAndSaveHolidays", () => {
   afterEach(() => {
@@ -52,7 +52,7 @@ describe("fetchAndSaveHolidays", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const count = await fetchAndSaveHolidays(2026);
+    const { count } = await fetchAndSaveHolidays(2026);
 
     // 12개월 응답 12건 + 자동 추가된 근로자의날(5/1) 1건
     expect(count).toBe(13);
@@ -81,6 +81,82 @@ describe("fetchAndSaveHolidays", () => {
         { date: "2026-05-01", name: "근로자의날", isManual: true },
       ],
     });
+  });
+
+  // ── 월별 실패 (A4-002) ── 예전에는 실패한 달을 건너뛰고 받은 것만 저장한 뒤 성공 건수를 돌려줬다.
+  /** 달마다 응답을 정한다. `save`는 POST 응답(서버가 실제로 쓴 날짜). */
+  function stubMonths(
+    month: (m: number) => { ok: boolean; items?: Array<{ date: string; name: string }> } | Error,
+    save: { changedDates?: string[] } = {},
+  ) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const match = url.match(/month=(\d+)$/);
+      if (!match) return { ok: true, json: async () => ({ success: true, ...save }) };
+      const result = month(Number(match[1]));
+      if (result instanceof Error) throw result;
+      return { ok: result.ok, json: async () => (result.ok ? result.items ?? [] : { error: "API fetch failed" }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const saveCalls = () => fetchMock.mock.calls.filter(([input]) => String(input) === "/api/holidays");
+    return { fetchMock, saveCalls };
+  }
+
+  it("몇 달이 실패하면 실패한 달을 알리고 아무것도 저장하지 않는다", async () => {
+    const { saveCalls } = stubMonths((m) => (m === 3 || m === 9
+      ? { ok: false }
+      : { ok: true, items: [{ date: `2026-${String(m).padStart(2, "0")}-01`, name: "공휴일" }] }));
+
+    const error = await fetchAndSaveHolidays(2026).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HolidayImportError);
+    expect((error as HolidayImportError).failedMonths).toEqual([3, 9]);
+    expect((error as HolidayImportError).year).toBe(2026);
+    expect(saveCalls()).toHaveLength(0);
+  });
+
+  it("API 키가 틀려 12개월이 모두 실패하면 '0건 성공'이 아니라 오류다", async () => {
+    const { fetchMock, saveCalls } = stubMonths(() => ({ ok: false }));
+
+    const error = await fetchAndSaveHolidays(2026).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HolidayImportError);
+    expect((error as HolidayImportError).failedMonths).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    // 어느 달이 실패했는지 모두 알리려고 끝까지 묻는다.
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+    expect(saveCalls()).toHaveLength(0);
+  });
+
+  it("한 달의 네트워크 오류도 그 달의 실패로 세고 나머지 달을 계속 묻는다", async () => {
+    const { fetchMock, saveCalls } = stubMonths((m) => (m === 5 ? new TypeError("Failed to fetch") : { ok: true }));
+
+    const error = await fetchAndSaveHolidays(2026).catch((e: unknown) => e);
+    expect((error as HolidayImportError).failedMonths).toEqual([5]);
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+    expect(saveCalls()).toHaveLength(0);
+  });
+
+  it("12개월이 모두 성공하면 저장하고 서버가 실제로 쓴 날짜를 돌려준다", async () => {
+    const { saveCalls } = stubMonths(
+      (m) => ({ ok: true, items: m === 10 ? [{ date: "2026-10-03", name: "개천절" }] : [] }),
+      { changedDates: ["2026-10-03"] },
+    );
+
+    const result = await fetchAndSaveHolidays(2026);
+    expect(result).toEqual({ count: 2, changedDates: ["2026-10-03"] });
+    expect(saveCalls()).toHaveLength(1);
+  });
+
+  it("값이 모두 같아 서버가 아무것도 쓰지 않았으면 바뀐 날짜가 비어 있다", async () => {
+    stubMonths(
+      (m) => ({ ok: true, items: m === 10 ? [{ date: "2026-10-03", name: "개천절" }] : [] }),
+      { changedDates: [] },
+    );
+    expect(await fetchAndSaveHolidays(2026)).toEqual({ count: 2, changedDates: [] });
+  });
+
+  it("12개월이 모두 성공했는데 0건이면 근로자의날만 저장하지 않는다", async () => {
+    const { saveCalls } = stubMonths(() => ({ ok: true, items: [] }));
+    expect(await fetchAndSaveHolidays(2026)).toEqual({ count: 0, changedDates: [] });
+    expect(saveCalls()).toHaveLength(0);
   });
 });
 

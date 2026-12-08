@@ -76,15 +76,89 @@ describe("buildClientMonthSummaries", () => {
     expect(summaries.map((s) => s.client.id)).toEqual(["busy", "light"]); // idle 제외 + 사용량 내림차순
   });
 
-  it("deducts 주간활동 확장형 hours from the 활동지원 monthly limit", () => {
+  it("deducts the year's 주간활동 확장형 hours (2026: 20h) from 복지부, not the entered usage hours", () => {
+    // 예전에는 입력한 이용 시간(6)을 한도에서 뺐다(34). 업무 결정(2026-11-10)으로 그 해의 고정 시간을 뺀다.
+    // 이월 시작월을 대상 월로 두어 과거 누적을 0으로 고정한다.
     const summaries = buildClientMonthSummaries(input({
-      clients: [client({ serviceLimits: { 활동지원: 40 }, 주간활동ExtendedHours: 6 })],
+      clients: [client({
+        serviceLimits: { 활동지원: 40 }, 활동지원Voucher: { 복지부: 40 }, 주간활동ExtendedHours: 6,
+        활동지원CarryoverStartMonth: 8,
+      })],
     }));
 
     const 활동지원 = row(summaries, "활동지원");
-    expect(활동지원?.extendedDeduction).toBe(6);
-    expect(활동지원?.limitHours).toBe(34);       // 40 − 6
-    expect(활동지원?.effectiveLimitHours).toBe(34); // 이월·명절 추가 없음
+    expect(활동지원?.extendedDeduction).toBe(20);
+    expect(활동지원?.limitHours).toBe(20);          // 40 − 20
+    expect(활동지원?.effectiveLimitHours).toBe(20); // 이월·명절 추가 없음
+    expect(활동지원?.nextCarryover).toBe(17);       // (40 − 20) − 사용 3
+  });
+
+  describe("확장형 + 복지부 이월 (A2-002)", () => {
+    const pad = (m: number) => String(m).padStart(2, "0");
+    const sixtyEachMonth = (months: number[]) => months.map((m) => schedule({
+      id: `s-${m}`, date: `2026-${pad(m)}-10`, hours: 60, startTime: "09:00", endTime: "21:00",
+    }));
+    /** m월 현황 — 연초~전월은 이력, m월은 이번 달로 나눠 넣는다(달력이 넘기는 모양 그대로). */
+    function monthRow(clientDoc: Client, m: number, all: Schedule[]) {
+      const prefix = `2026-${pad(m)}-`;
+      const monthSchedules = all.filter((s) => s.date.startsWith(prefix));
+      return row(buildClientMonthSummaries(input({
+        clients: [clientDoc],
+        monthStartSchedules: monthSchedules,
+        historicalSchedules: all.filter((s) => s.date < `${prefix}01`),
+        month: m,
+        monthPrefix: prefix,
+      })), "활동지원");
+    }
+
+    it("carries exactly the remaining balance every month — 복지부 단독 대상자의 이월이 부풀지 않는다", () => {
+      // 복지부 100·확장형 20·매달 60 사용 → 이월 0 → 20 → 40 → 60. 예전에는 이월을 100 기준으로 쌓아
+      // 3월 이월이 80(유효 한도 160)이었다 — 매달 확장형 시간만큼 부풀었다.
+      const 대상자 = client({
+        serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 }, 주간활동ExtendedHours: 6,
+      });
+      const 근무 = sixtyEachMonth([1, 2, 3, 4]);
+
+      const rows = [1, 2, 3, 4].map((m) => monthRow(대상자, m, 근무));
+      expect(rows.map((r) => r?.carryoverHours)).toEqual([0, 20, 40, 60]);
+      expect(rows[2]).toMatchObject({ limitHours: 80, effectiveLimitHours: 120, extendedDeduction: 20 });
+      rows.forEach((r, index) => {
+        // 복지부 단독이면 잔여(유효 한도 − 사용) = 다음 달 이월 예상 = 다음 달 실제 이월
+        expect(r!.effectiveLimitHours! - r!.usedHours).toBe(r!.nextCarryover);
+        if (index < rows.length - 1) expect(rows[index + 1]?.carryoverHours).toBe(r!.nextCarryover);
+      });
+    });
+
+    it("takes the deduction from 복지부 only for mixed funding — 서울시·지역구는 그 달에 소멸할 뿐 줄지 않는다", () => {
+      const 대상자 = client({
+        serviceLimits: { 활동지원: 140 },
+        활동지원Voucher: { 복지부: 100, 서울시: 30, 지역구: 10 },
+        주간활동ExtendedHours: 6,
+      });
+      const 근무 = sixtyEachMonth([1, 2, 3]);
+
+      const 삼월 = monthRow(대상자, 3, 근무);
+      // 한도 = (복지부 100 − 20) + 서울시 30 + 지역구 10 = 120, 이월은 복지부 80 기준(1·2월 20씩)
+      expect(삼월).toMatchObject({ extendedDeduction: 20, limitHours: 120, carryoverHours: 40, effectiveLimitHours: 160 });
+      expect(삼월?.nextCarryover).toBe(60); // 80 + 40 − 60
+      // 잔여 100 중 이월되지 않는 40은 서울시·지역구 몫이다(차감에 쓰이지 않았다)
+      expect(삼월!.effectiveLimitHours! - 삼월!.usedHours - 삼월!.nextCarryover).toBe(40);
+    });
+
+    it("clamps the deduction at the 복지부 allocation — never reaches into 서울시", () => {
+      const 대상자 = client({
+        serviceLimits: { 활동지원: 60 }, 활동지원Voucher: { 복지부: 10, 서울시: 50 }, 주간활동ExtendedHours: 6,
+      });
+      const 근무 = [schedule({ id: "s-1", date: "2026-03-10", hours: 5, startTime: "09:00", endTime: "14:00" })];
+
+      expect(monthRow(대상자, 3, 근무)).toMatchObject({
+        extendedDeduction: 10,  // 그 해 20h 중 복지부 10h까지만
+        limitHours: 50,         // 서울시 50은 그대로
+        carryoverHours: 0,      // 1·2월 복지부 배정 0 → 이월 없음(빈 이력에서도 부풀지 않는다)
+        effectiveLimitHours: 50,
+        nextCarryover: 0,
+      });
+    });
   });
 
   it("adds the 서울시 명절 extra only in a 명절 month", () => {
@@ -113,6 +187,17 @@ describe("buildClientMonthSummaries", () => {
     const 시니어 = row(summaries, "시니어");
     expect(시니어?.usedHours).toBe(2);   // 시간이 아니라 회차
     expect(시니어?.limitHours).toBe(19); // 20 − 평일 공휴일 1
+  });
+
+  it("uses the edited serviceLimits.시니어 as the session limit (A2-004)", () => {
+    // 편집 화면은 serviceLimits.시니어에 쓴다. 옛 필드만 읽던 시절에는 늘 20회였다.
+    const summaries = buildClientMonthSummaries(input({
+      clients: [client({ serviceLimits: { 시니어: 15 }, 시니어SessionLimit: 20 })],
+      monthStartSchedules: [schedule({ id: "sn-1", service: "시니어", date: "2026-08-10" })],
+      holidaySet: new Set(["2026-08-17"]),
+    }));
+
+    expect(row(summaries, "시니어")?.limitHours).toBe(14); // 15 − 평일 공휴일 1
   });
 
   it("excludes the 시니어 holiday auto-count row from actual usage", () => {
@@ -179,6 +264,31 @@ describe("buildClientMonthSummaries", () => {
 
     expect(row(withLimit, "돌봄코치")?.annualStats).toMatchObject({ annualLimit: 240, usedSoFar: 4, remainingAnnual: 236 });
     expect(row(withoutLimit, "돌봄코치")?.annualStats).toBeUndefined();
+  });
+
+  it("leaves carryover and annual stats out when the role never receives past usage (A3-003)", () => {
+    // 주거코치 겸직은 지난 달 사용량을 받지 않아 historicalSchedules가 늘 비어 있다. 빈 이력으로 계산하면
+    // 1·2월 사용량이 0으로 잡혀 3월 이월이 200h로 부풀고 배정·잔여가 그만큼 커진다(아래 대조군).
+    const 대상자 = client({
+      serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 }, 돌봄코치AnnualLimit: 240,
+    });
+    const 근무 = [
+      schedule({ date: "2026-03-10" }),
+      schedule({ id: "s-2", date: "2026-03-11", service: "돌봄코치", hours: 4, startTime: "09:00", endTime: "13:00" }),
+    ];
+    const 삼월 = { clients: [대상자], monthStartSchedules: 근무, month: 3, monthPrefix: "2026-03-" };
+
+    const 부푼값 = buildClientMonthSummaries(input(삼월));
+    const 이력없음 = buildClientMonthSummaries(input({ ...삼월, historicalUnavailable: true }));
+
+    expect(row(부푼값, "활동지원")).toMatchObject({ carryoverHours: 200, effectiveLimitHours: 300 }); // 대조군
+    expect(row(이력없음, "활동지원")).toMatchObject({
+      carryoverHours: 0,
+      effectiveLimitHours: 100, // 이번 달 기본 배정만 — 실제 배정(이월 포함)보다 크지 않다
+      nextCarryover: 0,         // 이번 달 이월을 모르면 다음 달 예상도 없다
+      복지부Base: 100,
+    });
+    expect(row(이력없음, "돌봄코치")?.annualStats).toBeUndefined(); // 이번 달만 더한 연간 값을 내지 않는다
   });
 
   it("attributes an overnight month-boundary shift by midnight, but counts it in the start month", () => {

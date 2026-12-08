@@ -6,7 +6,8 @@
 // 근무표를 다 짠 뒤에야 발견한다.
 
 import type { ParseResult } from "@/domain/availability/parseSchema";
-import { getRequiredIdToken } from "./api-client";
+import { authedFetch, readErrorCode } from "./api-client";
+import { aiProviderErrorMessage } from "./ai-provider-error";
 
 const ENDPOINT = "/api/ai/parse-availability";
 
@@ -17,8 +18,7 @@ const ENDPOINT = "/api/ai/parse-availability";
  */
 export async function fetchAiConfigured(): Promise<boolean> {
   try {
-    const token = await getRequiredIdToken();
-    const response = await fetch(ENDPOINT, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await authedFetch(ENDPOINT);
     if (!response.ok) return false;
     const body = await response.json();
     return body.configured === true;
@@ -34,16 +34,8 @@ export async function parseAvailabilityText(args: {
   month: number;
   candidates: Array<{ id: string; name: string }>;
 }): Promise<ParseResult> {
-  const token = await getRequiredIdToken();
-  const response = await fetch(ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify(args),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(aiParseErrorMessage(error.error));
-  }
+  const response = await authedFetch(ENDPOINT, { method: "POST", json: args });
+  if (!response.ok) throw new Error(aiParseErrorMessage(await readErrorCode(response)));
   return (await response.json()) as ParseResult;
 }
 
@@ -54,25 +46,11 @@ export async function parseAvailabilityText(args: {
  */
 function aiParseErrorMessage(code: unknown): string {
   const suffix = " 달력에서 직접 입력할 수 있습니다.";
+  const provider = aiProviderErrorMessage(code, { unit: "문장", pointToConsole: false });
+  if (provider) return provider + suffix;
   switch (code) {
     case "ai-not-configured":
       return "자연어 해석이 설정돼 있지 않습니다." + suffix;
-    case "ai-provider-quota-exceeded":
-      return "Gemini API 사용 한도에 도달했습니다. 잠시 후 다시 시도해 주세요." + suffix;
-    case "ai-provider-key-invalid":
-      return "Gemini API 키 설정을 확인해야 합니다. 관리자에게 문의해 주세요." + suffix;
-    case "ai-provider-request-invalid":
-      return "Gemini가 요청 형식을 거부했습니다. API 키 오류로 확정된 것은 아닙니다. 관리자에게 문의해 주세요." + suffix;
-    case "ai-provider-permission-denied":
-      return "Gemini API 사용 권한이 거부되었습니다. 키의 API·웹사이트·IP 제한과 프로젝트 권한을 확인해 주세요." + suffix;
-    case "ai-provider-precondition-failed":
-      return "Google 프로젝트에서 Gemini 사용 조건을 충족하지 못했습니다. 무료 등급 지원 지역과 프로젝트 상태를 확인해 주세요." + suffix;
-    case "ai-provider-model-unavailable":
-      return "설정된 Gemini 모델을 사용할 수 없습니다. 관리자에게 모델 접근 상태 확인을 요청해 주세요." + suffix;
-    case "ai-provider-unavailable":
-      return "Gemini 연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요." + suffix;
-    case "ai-provider-timeout":
-      return "Gemini 응답 시간이 초과되었습니다. 문장을 나눠 다시 시도해 주세요." + suffix;
     case "ai-parse-refused":
       return "이 내용은 해석할 수 없습니다." + suffix;
     case "ai-parse-invalid-output":

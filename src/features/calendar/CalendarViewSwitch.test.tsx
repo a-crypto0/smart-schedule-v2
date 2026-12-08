@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/features/calendar/CalendarViewSwitch.test.tsx
+// @vitest-environment jsdom
 // 모바일은 월⇄목록을 버튼 하나로 오간다 — 라벨이 "지금 화면"이 아니라 "누르면 바뀔 화면"을
 // 보여줘야 헷갈리지 않는다. 데스크톱 3버튼 그룹은 그대로 유지된다.
 import { render, screen } from "@testing-library/react";

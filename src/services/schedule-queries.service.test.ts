@@ -13,9 +13,10 @@ import { VACANT_WORKER_ID } from "@/domain/schedule/vacantWorker";
 
 interface Constraint { kind: string; field?: string; op?: string; value?: unknown }
 
-const issued = vi.hoisted(() => ({ queries: [] as Constraint[][] }));
+const issued = vi.hoisted(() => ({ queries: [] as Constraint[][], clientMonths: vi.fn() }));
 
-vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: null } }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, name: string) => ({ name })),
@@ -29,7 +30,13 @@ vi.mock("firebase/firestore", () => ({
   }),
 }));
 
-import { fetchSchedulesForMutationScope, fetchSchedulesForRangeValidation } from "./schedule-queries.service";
+vi.mock("./client-month-schedules.service", () => ({ fetchClientMonths: issued.clientMonths }));
+
+import {
+  fetchClientMonthSchedulesOnce,
+  fetchSchedulesForMutationScope,
+  fetchSchedulesForRangeValidation,
+} from "./schedule-queries.service";
 
 const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"] } as AppUser;
 const STAFF = { uid: "staff-1", role: "staff", roles: ["staff"] } as AppUser;
@@ -131,5 +138,32 @@ describe("fetchSchedulesForRangeValidation", () => {
     const axes = axesOf();
     expect(axes.every((fields) => fields.includes("clientId"))).toBe(true);
     expect(axes.some((fields) => fields.includes("workerId"))).toBe(false);
+  });
+});
+
+// 지난달 복사의 원본(B4-001) — 원본 쿼리(대상자 × 그 달, 30명 ≈1,000건) 대신 대상자-월 서버 캐시(대개 대상자당 4건).
+describe("fetchClientMonthSchedulesOnce — 대상자-월 서버 캐시로 한 달", () => {
+  beforeEach(() => {
+    issued.queries = [];
+    issued.clientMonths.mockReset();
+  });
+  const shift = (id: string, date: string, startTime = "09:00") => ({ id, date, startTime, clientId: "c1" });
+
+  it("by-clients로 받고(브라우저 Firestore 조회 0) 앞뒤 1일을 빼 그 달 근무만 날짜순으로", async () => {
+    issued.clientMonths.mockResolvedValue([
+      { schedules: [shift("next", "2026-11-01"), shift("b", "2026-10-31", "10:00")], clientIds: ["c1"] },
+      { schedules: [shift("a", "2026-10-31", "08:00"), shift("prev", "2026-09-30"), shift("c", "2026-10-01")], clientIds: ["c2"] },
+    ]);
+
+    const schedules = await fetchClientMonthSchedulesOnce(2026, 10, ["c1", "c2", "c1", ""]);
+
+    expect(issued.clientMonths).toHaveBeenCalledWith(2026, 10, ["c1", "c2"]);
+    expect(schedules.map((schedule) => schedule.id)).toEqual(["c", "a", "b"]);
+    expect(issued.queries).toEqual([]);
+  });
+
+  it("고른 대상자가 없으면 요청하지 않는다", async () => {
+    expect(await fetchClientMonthSchedulesOnce(2026, 10, [])).toEqual([]);
+    expect(issued.clientMonths).not.toHaveBeenCalled();
   });
 });

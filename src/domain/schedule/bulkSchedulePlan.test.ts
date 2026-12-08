@@ -5,7 +5,7 @@ import {
   hasBulkEditChanges,
   type BulkScheduleTemplate,
 } from "@/domain/schedule/bulkSchedulePlan";
-import type { Schedule } from "@/types";
+import type { Client, Schedule, Worker } from "@/types";
 
 const template = (over: Partial<BulkScheduleTemplate> = {}): BulkScheduleTemplate => ({
   clientId: "client-1",
@@ -41,6 +41,19 @@ const schedule = (over: Partial<Schedule>): Schedule => ({
 
 const holidaySet = new Set<string>();
 
+// 판정에 쓰는 화면 데이터 — 서버처럼 대상자·인력 문서를 본다. 기본은 담당이 모두 맞는 관리자다.
+const clientDoc = (over: Partial<Client>): Client => ({
+  id: "client-1", name: "대상자", assignedStaffIds: ["worker-1", "worker-2"], isActive: true, createdAt: "", ...over,
+});
+const workerDoc = (id: string, name: string, over: Partial<Worker> = {}): Worker => ({
+  id, name, role: "worker", roles: ["worker"], isActive: true, createdAt: "", ...over,
+});
+const writeContext = {
+  editor: { uid: "admin-1", role: "admin" as const },
+  clients: [clientDoc({}), clientDoc({ id: "client-2", name: "다른 대상자" })],
+  workers: [workerDoc("worker-1", "지원인력"), workerDoc("worker-2", "다른 인력")],
+};
+
 describe("buildBulkCreatePlan", () => {
   it("creates one schedule per selected date", () => {
     const plan = buildBulkCreatePlan({
@@ -48,6 +61,7 @@ describe("buildBulkCreatePlan", () => {
       template: template(),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     // 날짜 순으로 정렬해 내보낸다 — 저장 순서가 화면 순서와 같아야 결과를 읽을 수 있다.
@@ -61,6 +75,7 @@ describe("buildBulkCreatePlan", () => {
       template: template({ note: "메모" }),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     // hours·clientName 등은 서버가 다시 계산·비정규화한다.
@@ -81,6 +96,7 @@ describe("buildBulkCreatePlan", () => {
       template: template({ startTime: "22:00", endTime: "06:00", isOvernightEnd: true }),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items[0].isOvernightEnd).toBe(true);
@@ -93,6 +109,7 @@ describe("buildBulkCreatePlan", () => {
       template: template(),
       existingSchedules: [schedule({ id: "blocking", date: "2026-06-02", startTime: "10:00", endTime: "11:00" })],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items.map((item) => item.date)).toEqual(["2026-06-01", "2026-06-03"]);
@@ -106,6 +123,7 @@ describe("buildBulkCreatePlan", () => {
       template: template(),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toHaveLength(1);
@@ -120,6 +138,7 @@ describe("buildBulkCreatePlan", () => {
         schedule({ id: "senior-am", date: "2026-06-01", service: "시니어", startTime: "09:00", endTime: "11:00", hours: 2 }),
       ],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.skipped).toEqual([{ date: "2026-06-01", reason: "dailyLimit" }]);
@@ -134,6 +153,7 @@ describe("buildBulkCreatePlan", () => {
         schedule({ id: "morning", date: "2026-06-01", startTime: "00:00", endTime: "08:00", hours: 8 }),
       ],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toHaveLength(1);
@@ -149,6 +169,7 @@ describe("buildBulkCreatePlan", () => {
       template: template(),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.softLimitHits).toEqual([]);
@@ -161,11 +182,42 @@ describe("buildBulkCreatePlan", () => {
       template: template({ startTime: "09:00", endTime: "22:00" }),
       existingSchedules: [],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toHaveLength(1);
     expect(plan.softLimitHits).toHaveLength(1);
     expect(plan.softLimitHits[0].totalHours).toBe(13);
+  });
+});
+
+describe("buildBulkCreatePlan — 공백(미배정) (A5-003)", () => {
+  it("다른 대상자의 같은 시간 공백이 있어도 공백 근무를 만든다 — 공백끼리는 인력 겹침이 아니다", () => {
+    const plan = buildBulkCreatePlan({
+      dates: ["2026-06-01"],
+      template: template({ workerId: "vacant", workerName: "공백" }),
+      existingSchedules: [schedule({ id: "other-vacant", clientId: "client-2", workerId: "vacant", workerName: "공백" })],
+      holidaySet,
+      ...writeContext,
+    });
+
+    expect(plan.items).toHaveLength(1);
+    expect(plan.skipped).toEqual([]);
+  });
+
+  it("공백 시니어는 일일 3시간 한도로 건너뛰지 않는다 — 서버가 공백의 일일 한도를 보지 않는다", () => {
+    const plan = buildBulkCreatePlan({
+      dates: ["2026-06-01"],
+      template: template({ workerId: "vacant", service: "시니어", startTime: "13:00", endTime: "15:00" }),
+      existingSchedules: [
+        schedule({ id: "senior-am", clientId: "client-2", workerId: "vacant", service: "시니어", startTime: "09:00", endTime: "11:00", hours: 2 }),
+      ],
+      holidaySet,
+      ...writeContext,
+    });
+
+    expect(plan.skipped).toEqual([]);
+    expect(plan.items).toHaveLength(1);
   });
 });
 
@@ -188,6 +240,7 @@ describe("buildBulkEditPlan", () => {
       changes: { workerId: "worker-2", workerName: "다른 인력" },
       existingSchedules: [target],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toEqual([{
@@ -209,6 +262,7 @@ describe("buildBulkEditPlan", () => {
       changes: { workerId: "worker-2" },
       existingSchedules: [target],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toEqual([]);
@@ -222,6 +276,7 @@ describe("buildBulkEditPlan", () => {
       changes: { startTime: "09:30", endTime: "12:30" },
       existingSchedules: [target],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toHaveLength(1);
@@ -236,6 +291,7 @@ describe("buildBulkEditPlan", () => {
       changes: { startTime: "14:30", endTime: "15:30" },
       existingSchedules: [target, other],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items).toEqual([]);
@@ -252,6 +308,7 @@ describe("buildBulkEditPlan", () => {
       changes: { startTime: "10:00", endTime: "13:00" },
       existingSchedules: [first, second],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items.map((item) => item.id)).toEqual(["s1"]);
@@ -265,6 +322,7 @@ describe("buildBulkEditPlan", () => {
       changes: { note: "" },
       existingSchedules: [target],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items[0].note).toBe("");
@@ -278,8 +336,87 @@ describe("buildBulkEditPlan", () => {
       changes: { note: "일괄" },
       existingSchedules: [a, b],
       holidaySet,
+      ...writeContext,
     });
 
     expect(plan.items.map((item) => item.id)).toEqual(["b", "a"]);
+  });
+});
+
+// 3-2 판정 공유(A2-007) 전에 고정한 일괄 수정 동작 — 판정을 서버 함수(checkScheduleWrite)로 옮겨도 그대로여야 한다.
+describe("buildBulkEditPlan — 판정 고정(옮기기 전)", () => {
+  it("시간을 늘려 활동지원 12시간을 넘으면 저장은 하되 경고로 알린다", () => {
+    const target = schedule({ id: "s1", startTime: "09:00", endTime: "12:00", hours: 3 });
+    const morning = schedule({ id: "s0", clientId: "client-2", startTime: "00:00", endTime: "08:00", hours: 8 });
+    const plan = buildBulkEditPlan({
+      targets: [target],
+      changes: { startTime: "09:00", endTime: "15:00", isOvernightEnd: false },
+      existingSchedules: [morning, target],
+      holidaySet,
+      ...writeContext,
+    });
+
+    expect(plan.items.map((item) => item.id)).toEqual(["s1"]);
+    expect(plan.softLimitHits).toEqual([{ date: "2026-06-01", service: "활동지원", limitHours: 12, totalHours: 14 }]);
+  });
+
+  it("지원인력을 그 시간에 다른 대상자 근무가 있는 사람으로 바꾸면 겹침으로 건너뛴다", () => {
+    const target = schedule({ id: "s1" });
+    const busy = schedule({ id: "busy", clientId: "client-2", workerId: "worker-2", startTime: "10:00", endTime: "11:00", hours: 1 });
+    const plan = buildBulkEditPlan({
+      targets: [target],
+      changes: { workerId: "worker-2", workerName: "다른 인력" },
+      existingSchedules: [target, busy],
+      holidaySet,
+      ...writeContext,
+    });
+
+    expect(plan.items).toEqual([]);
+    expect(plan.skipped).toEqual([{ date: "2026-06-01", reason: "conflict" }]);
+  });
+
+  it("시니어 시간을 늘려 같은 근무자의 하루 3시간을 넘으면 한도로 건너뛴다", () => {
+    const target = schedule({ id: "s1", service: "시니어", startTime: "13:00", endTime: "14:00", hours: 1 });
+    const other = schedule({ id: "s0", clientId: "client-2", service: "시니어", startTime: "09:00", endTime: "11:00", hours: 2 });
+    const plan = buildBulkEditPlan({
+      targets: [target],
+      changes: { startTime: "13:00", endTime: "15:00", isOvernightEnd: false },
+      existingSchedules: [other, target],
+      holidaySet,
+      ...writeContext,
+    });
+
+    expect(plan.items).toEqual([]);
+    expect(plan.skipped).toEqual([{ date: "2026-06-01", reason: "dailyLimit" }]);
+  });
+
+  it("서로 다른 대상자의 같은 시간 근무를 함께 공백으로 바꾼다 — 공백끼리는 인력 겹침이 아니다", () => {
+    const first = schedule({ id: "s1" });
+    const second = schedule({ id: "s2", clientId: "client-2", workerId: "worker-2" });
+    const plan = buildBulkEditPlan({
+      targets: [first, second],
+      changes: { workerId: "vacant", workerName: "공백" },
+      existingSchedules: [first, second],
+      holidaySet,
+      ...writeContext,
+    });
+
+    expect(plan.items.map((item) => [item.id, item.workerId])).toEqual([["s1", "vacant"], ["s2", "vacant"]]);
+    expect(plan.skipped).toEqual([]);
+  });
+
+  it("2인 표시가 없는 같은 대상자·같은 시간 근무는 메모만 바꿔도 겹침으로 건너뛴다", () => {
+    const first = schedule({ id: "s1" });
+    const second = schedule({ id: "s2", workerId: "worker-2" });
+    const plan = buildBulkEditPlan({
+      targets: [first],
+      changes: { note: "메모" },
+      existingSchedules: [first, second],
+      holidaySet,
+      ...writeContext,
+    });
+
+    expect(plan.items).toEqual([]);
+    expect(plan.skipped).toEqual([{ date: "2026-06-01", reason: "conflict" }]);
   });
 });

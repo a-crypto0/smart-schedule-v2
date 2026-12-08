@@ -10,11 +10,18 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("active-user-required")).toBe(403);
     expect(apiErrorStatus("unassigned-client")).toBe(403);
     expect(apiErrorStatus("maintenance-mode")).toBe(503);
+    // 임시 비밀번호 미변경·오래된 로그인은 인증 실패(401)가 아니라 거부(403)다 — 다시 로그인해도
+    // 비밀번호를 바꾸기 전에는 같은 답이어야 화면이 로그인 반복에 빠지지 않는다(B5-005).
+    expect(apiErrorStatus("must-change-password")).toBe(403);
+    expect(apiErrorStatus("recent-login-required")).toBe(403);
   });
 
   it("maps rate limits to 429", () => {
     expect(apiErrorStatus("rate-limit-exceeded")).toBe(429);
     expect(apiErrorStatus("schedule-rate-limit-exceeded")).toBe(429);
+    // 가입 대기·일일 상한은 서버 오류가 아니라 한도다(500으로 떨어지면 오류 모니터링이 오염된다).
+    expect(apiErrorStatus("signup-paused")).toBe(429);
+    expect(apiErrorStatus("signup-daily-limit")).toBe(429);
   });
 
   it("maps domain codes by suffix conventions", () => {
@@ -25,6 +32,11 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("login-id-taken")).toBe(409);
     expect(apiErrorStatus("signup-not-pending")).toBe(409);
     expect(apiErrorStatus("data-reset-in-progress")).toBe(409);
+    expect(apiErrorStatus("scenario-month-mismatch")).toBe(409);
+    // 락 경합(근무·주거코치 근무 공통) — 서버 오류(500)가 아니라 다시 시도할 충돌이다.
+    expect(apiErrorStatus("schedule-busy")).toBe(409);
+    // 주거코치 주 52시간 초과는 업무 규칙 거부다 — 예전에는 500(서버 오류)으로 나갔다(A2-042).
+    expect(apiErrorStatus("coach-weekly-hour-limit-exceeded")).toBe(409);
   });
 
   it("maps Gemini provider failures without treating quota as a server error", () => {
@@ -43,6 +55,10 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("invalid-json")).toBe(400);
     expect(apiErrorStatus("request-too-large")).toBe(413);
     expect(apiErrorStatus("cannot-remove-own-admin")).toBe(400);
+    // 관리자 안전장치(B5-015) — 본인 사용 중지는 요청이 틀렸고(400), 마지막 활성 관리자는 지금 상태와 부딪힌다(409). 경로 uid 형식은 400.
+    expect(apiErrorStatus("cannot-deactivate-self")).toBe(400);
+    expect(apiErrorStatus("cannot-remove-last-admin")).toBe(409);
+    expect(apiErrorStatus("invalid-uid")).toBe(400);
   });
 
   it("defaults to 500 for unknown messages", () => {

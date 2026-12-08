@@ -1,10 +1,11 @@
+// src/domain/payroll/rateTableImport.ts
 import { LTC_GRADES } from "@/constants";
 import { LTC_VISIT_SERVICES, type LtcVisitService } from "@/domain/service/serviceRegistry";
 import type { UnitPrice } from "@/types";
 
-export type ImportedUnitPrice = Omit<UnitPrice, "id" | "createdAt" | "updatedAt">;
+type ImportedUnitPrice = Omit<UnitPrice, "id" | "createdAt" | "updatedAt">;
 
-export interface RateTableImportResult {
+interface RateTableImportResult {
   items: ImportedUnitPrice[];
   errors: string[];
 }

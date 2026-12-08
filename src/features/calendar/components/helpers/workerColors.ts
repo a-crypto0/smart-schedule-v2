@@ -3,6 +3,7 @@
 // 서비스 색은 Tailwind 리터럴 클래스(JIT 안전)지만 인력 색은 런타임 배정이라 inline hex를 쓴다.
 import type { CSSProperties } from "react";
 import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_COLOR_STYLES } from "@/constants";
+import { stringHash31 } from "@/features/calendar/components/helpers/stringHash";
 
 export interface WorkerColor {
   solid: string;   // 배지 배경 + 왼쪽 강조선 (흰 글자 대비 확보)
@@ -36,12 +37,9 @@ export const WORKER_COLOR_PALETTE: WorkerColor[] = [
   { solid: "#B23A68", tint: "#FDF2F8", border: "#FBCFE8" }, // pink-dark
 ];
 
+/** 부호 있는 32비트로 본 해시의 절댓값 — 예전 `| 0` 누적과 같은 값이다(색이 바뀌지 않게). */
 function hashString(value: string): number {
-  let hash = 0;
-  for (let i = 0; i < value.length; i += 1) {
-    hash = (hash * 31 + value.charCodeAt(i)) | 0;
-  }
-  return Math.abs(hash);
+  return Math.abs(stringHash31(value) | 0);
 }
 
 /**
@@ -83,7 +81,6 @@ export function buildWorkerColorMap(
     }
   }
 
-  // 그룹에 없는 나머지 인력은 기존 방식으로 정렬 후 순차 배정한다.
   const remaining = [...validIds].filter((id) => !indexById.has(id)).sort();
   remaining.forEach((id, index) => {
     indexById.set(id, index % paletteSize);
@@ -103,7 +100,7 @@ export function getWorkerColor(workerId: string, map?: Map<string, WorkerColor>)
   return WORKER_COLOR_PALETTE[hashString(workerId) % WORKER_COLOR_PALETTE.length];
 }
 
-export interface ScheduleCardColors {
+interface ScheduleCardColors {
   cardClassName: string;   // 서비스 모드: st.card(Tailwind), 인력 모드: ""(색은 style로)
   badgeClassName: string;  // 서비스 약어 배지 — 양쪽 모드 모두 서비스 색(st.badge) 유지
   cardStyle: CSSProperties;

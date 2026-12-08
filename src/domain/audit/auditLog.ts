@@ -10,6 +10,7 @@ import type {
   ClientAuditLog,
   DataResetAuditLog,
   DataResetFailureAuditLog,
+  MigrationAuditLog,
   HolidayAuditAction,
   HolidayAuditLog,
   HouseCoachShiftAuditAction,
@@ -20,8 +21,8 @@ import type {
   ScenarioAuditAction,
   ScenarioAuditLog,
   ScheduleAuditAction,
-  AiParseAuditAction,
   AiParseAuditLog,
+  AiRosterParseAuditLog,
   SettingsAuditLog,
   WorkerAvailabilityAuditAction,
   WorkerAvailabilityAuditLog,
@@ -40,7 +41,7 @@ export * from "@/domain/audit/auditLog.types";
 
 /**
  * 모든 감사 로그가 공유하는 봉투(누가·언제·무엇을·보존만료).
- * 빌더 17개가 이 6개 필드를 각자 복붙하고 있었다 — 한 곳에서 만든다.
+ * 빌더마다 이 공통 필드를 각자 복붙하고 있었다 — 한 곳에서 만든다.
  * action의 구체 유니온 타입을 잃지 않도록 제네릭으로 받는다.
  */
 function auditEnvelope<A extends AuditAction, R extends string>(
@@ -132,6 +133,8 @@ export function buildTodoAuditLog({
       clientName: todo.clientName,
       content: todo.content,
       isDone: todo.isDone,
+      // 공개 범위를 넓히면 사회복지사의 메모가 지원인력에게 열린다 — 누가 열었는지 남긴다(B5-013).
+      visibleToWorkers: todo.visibleToWorkers === true,
     },
   };
 }
@@ -357,6 +360,7 @@ export function buildWorkerAvailabilityAuditLog({
   monthKey,
   blockCount,
   weekdayCount,
+  weeklyUnset,
   timestamp,
 }: {
   action: WorkerAvailabilityAuditAction;
@@ -365,6 +369,7 @@ export function buildWorkerAvailabilityAuditLog({
   monthKey?: string;
   blockCount?: number;
   weekdayCount?: number;
+  weeklyUnset?: true;
   timestamp: string;
 }): WorkerAvailabilityAuditLog {
   return {
@@ -375,6 +380,7 @@ export function buildWorkerAvailabilityAuditLog({
       ...(monthKey !== undefined && { monthKey }),
       ...(blockCount !== undefined && { blockCount }),
       ...(weekdayCount !== undefined && { weekdayCount }),
+      ...(weeklyUnset && { weeklyUnset }),
     },
   };
 }
@@ -394,11 +400,32 @@ export function buildAiParseAuditLog({
   entryCount: number;
   timestamp: string;
 }): AiParseAuditLog {
-  const action: AiParseAuditAction = "ai.parseAvailability";
   return {
-    ...auditEnvelope(action, actor, "parse-availability", timestamp),
+    ...auditEnvelope("ai.parseAvailability", actor, "parse-availability", timestamp),
     resource: "ai",
     summary: { inputLength, entryCount },
+  };
+}
+
+/**
+ * 근무표 조정 요청 해석 호출 로그(`/api/ai/parse-roster`).
+ * ⚠️ 요청 문장·대상자·인력 이름은 담지 않는다 — 규모(글자 수·지시 수)만.
+ */
+export function buildAiRosterParseAuditLog({
+  actor,
+  inputLength,
+  instructionCount,
+  timestamp,
+}: {
+  actor: AuditActor;
+  inputLength: number;
+  instructionCount: number;
+  timestamp: string;
+}): AiRosterParseAuditLog {
+  return {
+    ...auditEnvelope("ai.parseRoster", actor, "parse-roster", timestamp),
+    resource: "ai",
+    summary: { inputLength, instructionCount },
   };
 }
 
@@ -518,5 +545,26 @@ export function buildDataResetFailureAuditLog({
       ...(currentCollection && { currentCollection }),
       error,
     },
+  };
+}
+
+/** 운영 스크립트 실행 요약 — 바뀐 문서가 있을 때만 남긴다(scripts/lib/migrationRunner.ts). */
+export function buildMigrationAuditLog({
+  migration,
+  changedCount,
+  fields,
+  changeLogFile,
+  timestamp,
+}: {
+  migration: string;
+  changedCount: number;
+  fields: string[];
+  changeLogFile: string | null;
+  timestamp: string;
+}): MigrationAuditLog {
+  return {
+    ...auditEnvelope("system.migration.run", { uid: "system:migration", name: "운영 스크립트", role: "system" }, migration, timestamp),
+    resource: "system",
+    summary: { changedCount, fields: [...fields].sort(), changeLogFile },
   };
 }

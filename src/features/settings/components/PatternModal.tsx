@@ -5,14 +5,13 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { savePattern, deletePattern } from "@/services/pattern.service";
 import { useAuth } from "@/lib/auth-context";
-import { getAssignedClients } from "@/domain/access/permissions";
+import { getAssignableWorkers, getAssignedClients } from "@/domain/access/permissions";
 import toast from "react-hot-toast";
-import { SERVICES } from "@/constants";
+import { SERVICES, WEEKDAY_LABELS } from "@/constants";
 import { resolvePatternHolidayPolicy, type PatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import type { Pattern, Client, Worker, AppUser } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
 
-const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
 interface Props {
   pattern: Pattern | null;
@@ -24,7 +23,6 @@ interface Props {
 
 export function PatternModal({ pattern, clients, workers, user, onClose }: Props) {
   const { isAdmin } = useAuth();
-  // admin은 모든 클라이언트, staff는 담당 클라이언트만 접근 가능
   const assignedClientIds = isAdmin() ? clients.map((c) => c.id) : getAssignedClients(user, clients).map((c) => c.id);
   const availableClients = clients.filter((c) => assignedClientIds.includes(c.id));
   const [form, setForm] = useState<{
@@ -61,15 +59,10 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
 
   const set = (k: string, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
-  // 선택한 대상자와 연결된 지원인력만 표시
-  const availableWorkers = form.clientId
-    ? (() => {
-        const client = clients.find((c) => c.id === form.clientId);
-        return client?.assignedStaffIds
-          ? workers.filter((w) => client.assignedStaffIds?.includes(w.id))
-          : workers;
-      })()
-    : workers;
+  const availableWorkers = getAssignableWorkers(
+    form.clientId ? clients.find((c) => c.id === form.clientId) : undefined,
+    workers,
+  );
 
   const toggleDay = (i: number) =>
     setForm((f) => ({
@@ -93,7 +86,6 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
       return;
     }
 
-    // staff 권한 검증: 자신의 담당 클라이언트만 수정 가능
     if (!isAdmin() && !assignedClientIds.includes(form.clientId)) {
       toast.error("담당하지 않는 대상자의 패턴을 수정할 수 없습니다.");
       return;
@@ -151,7 +143,7 @@ export function PatternModal({ pattern, clients, workers, user, onClose }: Props
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">반복 요일 (복수 선택 가능)</label>
           <div className="flex gap-1">
-            {DAY_LABELS.map((label, i) => (
+            {WEEKDAY_LABELS.map((label, i) => (
               <button
                 key={i}
                 onClick={() => toggleDay(i)}

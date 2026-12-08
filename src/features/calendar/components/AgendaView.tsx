@@ -9,12 +9,13 @@ import { buildAgendaDays } from "@/features/calendar/components/helpers/agenda";
 import { findNextShift } from "@/domain/schedule/nextShift";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { HOUSE_COACH_DAY_TYPE_LABELS, SERVICE_ABBR } from "@/constants";
-import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workCalculation";
+import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workHoursDisplay";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { PairSupportBadge } from "@/features/calendar/components/cards/PairSupportBadge";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Schedule, Todo, HouseCoachShift, CalendarLayers } from "@/types";
+import { round1 } from "@/domain/shared/rounding";
 
 interface Props {
   year: number;
@@ -80,7 +81,6 @@ export function AgendaView({
     [schedules, todayStr],
   );
 
-  // 이번 달 진입 시 오늘 섹션으로 스크롤
   useEffect(() => {
     todayRef.current?.scrollIntoView({ block: "start" });
   }, [monthPrefix]);
@@ -103,7 +103,6 @@ export function AgendaView({
 
   return (
     <div className="max-w-2xl mx-auto px-3 py-4 space-y-4">
-      {/* 지원인력 전용: 오늘/다음 근무 강조 카드 */}
       {isWorkerOnly && (
         <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3.5">
           <p className="text-sm font-semibold text-primary">
@@ -235,7 +234,7 @@ export function AgendaView({
                 const isMarker = dayType !== "work";
                 const markerLabel = HOUSE_COACH_DAY_TYPE_LABELS[dayType] ?? dayType;
                 const educationHours = typeof shift.educationMinutes === "number"
-                  ? ` ${Math.round((shift.educationMinutes / 60) * 10) / 10}h`
+                  ? ` ${round1(shift.educationMinutes / 60)}h`
                   : "";
                 return (
                   <button

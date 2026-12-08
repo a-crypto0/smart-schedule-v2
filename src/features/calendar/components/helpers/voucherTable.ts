@@ -12,6 +12,7 @@
 // 한 표에서 배분이 읽힌다. 인력 단위로는 배정·잔여가 없어 비운다.
 import type { ServiceRow } from "@/domain/client/clientMonthSummary";
 import { SERVICE_COLORS } from "@/constants";
+import { round2 } from "@/domain/shared/rounding";
 
 const FALLBACK_COLOR = "#6B7280";
 
@@ -42,10 +43,6 @@ export interface VoucherTableRow {
   unit?: string;
   /** 지원인력별 하위 행 */
   children: VoucherTableSubRow[];
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
 }
 
 /**

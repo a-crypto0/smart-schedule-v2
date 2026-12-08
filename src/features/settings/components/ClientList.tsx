@@ -1,36 +1,45 @@
+// src/features/settings/components/ClientList.tsx
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { LIST_PAGE_SIZE, clampPage, pageCountOf, pageItems } from "@/domain/shared/pagination";
-import {
-  subscribeAssignableWorkers,
-  subscribeClientsForUser,
-  subscribeInactiveClients,
-  saveClient,
-  hardDeleteClient,
-  subscribeStaffAndWorkers,
-} from "@/services/settings.service";
+import { subscribeClientsForUser, subscribeInactiveClients, saveClient, hardDeleteClient } from "@/services/client.service";
+import { subscribeWorkers } from "@/services/worker-directory.service";
+import { subscribeStaffAndWorkers } from "@/services/user.service";
 import { useClientCsvImport } from "./useClientCsvImport";
-import { LimitChips } from "./client/clientParts";
+import { LimitChips, type StaffListEntry } from "./client/clientParts";
 import { TeamConfigEditor } from "./client/TeamConfigEditor";
 import { useTeamConfig } from "@/features/settings/hooks/useTeamConfig";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/domain/access/permissions";
+import { hasRole } from "@/domain/access/roles";
 import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
-import { CsvErrorList } from "@/components/ui/CsvErrorList";
+import { CsvImportSection } from "@/features/settings/components/CsvImportSection";
+import { SearchField } from "@/features/settings/components/SearchField";
 import toast from "react-hot-toast";
-import type { Client, AppUser } from "@/types";
+import type { Client, Worker } from "@/types";
 
 import { ClientInlineEditor } from "./client/ClientInlineEditor";
 import { ClientInlineDetail } from "./client/ClientInlineDetail";
+
+/**
+ * staff의 담당자 표시용 목록 — 인력 디렉터리에서 지원인력만 남긴다.
+ * 예전 users 쿼리(`roles array-contains worker` + 활성, 이름 순)와 같은 범위·순서다.
+ */
+function assignableWorkersOf(workers: Worker[]): StaffListEntry[] {
+  return workers
+    .filter((w) => hasRole(w, "worker"))
+    .map((w) => ({ uid: w.id, name: w.name, role: w.role, roles: w.roles, isActive: w.isActive }))
+    .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "", "ko"));
+}
 
 export function ClientList() {
   const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
   const [newName, setNewName] = useState("");
-  const [staffList, setStaffList] = useState<AppUser[]>([]);
+  const [staffList, setStaffList] = useState<StaffListEntry[]>([]);
   const [showInactive, setShowInactive] = useState(false);
   const [inactiveClients, setInactiveClients] = useState<Client[]>([]);
 
@@ -39,7 +48,6 @@ export function ClientList() {
   const [query, setQuery] = useState("");
   const [assignedOnly, setAssignedOnly] = useState(true);
   const [page, setPage] = useState(1);
-  const [showCsv, setShowCsv] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   const toggleExpand = (id: string) =>
@@ -50,9 +58,8 @@ export function ClientList() {
       return next;
     });
 
-  // CSV 대량 등록 (파싱/배치 등록/템플릿) — useClientCsvImport 훅으로 분리
   const {
-    csvPreview, csvErrors, csvImporting, clearCsv,
+    csvPreview, csvErrors, csvImporting, clearCsv, csvInputRef,
     handleCSVFileSelect, handleCSVImport, downloadTemplate,
   } = useClientCsvImport(clients);
 
@@ -85,7 +92,6 @@ export function ClientList() {
   const currentPage = clampPage(page, pageCount);
   const visibleClients = pageItems(filteredClients, currentPage, LIST_PAGE_SIZE);
 
-  // 검색/필터가 바뀌면 1페이지로
   useEffect(() => {
     setPage(1);
   }, [normalizedQuery, assignedOnly]);
@@ -94,8 +100,11 @@ export function ClientList() {
     return subscribeClientsForUser(user, setClients);
   }, [user]);
 
+  // admin은 담당자 배정 후보에 사회복지사가 있어 users를 직접 읽는다(디렉터리는 worker/coach만 담는다).
+  // staff는 담당 지원인력 이름만 보면 된다 — users 쿼리는 열 때마다 활성 인력 수(≈150)만큼 읽었다.
   useEffect(() => {
-    return isAdminUser ? subscribeStaffAndWorkers(setStaffList) : subscribeAssignableWorkers(setStaffList);
+    if (isAdminUser) return subscribeStaffAndWorkers(setStaffList);
+    return subscribeWorkers((workers) => setStaffList(assignableWorkersOf(workers)));
   }, [isAdminUser]);
 
   useEffect(() => {
@@ -143,7 +152,6 @@ export function ClientList() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <SettingsPanelHeader
         title="대상자 관리"
         description={`총 ${clients.length}명의 대상자`}
@@ -151,10 +159,8 @@ export function ClientList() {
 
       {isAdminUser && (
         <>
-          {/* 팀 목록 관리 (관리자) */}
           <TeamConfigEditor />
 
-          {/* Add Form */}
           <div className="flex gap-2">
             <input
               value={newName}
@@ -166,73 +172,29 @@ export function ClientList() {
             <Button size="sm" onClick={handleAdd}>추가</Button>
           </div>
 
-          {/* CSV Upload (기본 접힘 — 목록을 먼저 보이게) */}
-          <div>
-          <button
-            onClick={() => setShowCsv((v) => !v)}
-            className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            aria-expanded={showCsv}
+          {/* CSV 일괄 등록 (기본 접힘 — 목록을 먼저 보이게) */}
+          <CsvImportSection
+            itemLabel="대상자"
+            tone="emerald"
+            errors={csvErrors}
+            previewCount={csvPreview.length}
+            previewMaxHeight="max-h-32"
+            importing={csvImporting}
+            onDownloadTemplate={downloadTemplate}
+            onFileSelect={handleCSVFileSelect}
+            onImport={handleCSVImport}
+            onCancel={clearCsv}
+            inputRef={csvInputRef}
           >
-            <svg className={`w-4 h-4 transition-transform ${showCsv ? "" : "-rotate-90"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-            </svg>
-            CSV 일괄 등록
-          </button>
-          {showCsv && (
-          <div className="mt-2 bg-emerald-50/50 rounded-xl p-4 space-y-3 border border-emerald-200/50">
-        <div className="flex items-center justify-end">
-          <button
-            onClick={downloadTemplate}
-            className="text-xs text-emerald-600 hover:underline font-medium"
-          >
-            템플릿 다운로드
-          </button>
-        </div>
-        <input
-          type="file"
-          accept=".csv"
-          data-csv-client="true"
-          onChange={handleCSVFileSelect}
-          className="settings-input text-sm file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-600 file:text-white file:text-xs file:font-medium file:cursor-pointer"
-        />
-
-        <CsvErrorList errors={csvErrors} fileLabel="대상자" />
-
-        {csvPreview.length > 0 && (
-          <div className="bg-card border border-border rounded-lg p-3 max-h-32 overflow-y-auto">
-            <p className="text-xs font-medium text-foreground mb-2">{csvPreview.length}개 대상자 준비됨:</p>
             <div className="flex flex-wrap gap-1">
               {csvPreview.map((c, i) => (
                 <span key={i} className="text-xs px-2 py-1 bg-muted rounded-full">{c.name}</span>
               ))}
             </div>
-          </div>
-        )}
-
-        {csvPreview.length > 0 && (
-          <div className="flex gap-2">
-            <Button size="sm" onClick={handleCSVImport} disabled={csvImporting}>
-              {csvImporting ? "등록 중..." : "일괄 등록"}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                clearCsv();
-                (document.querySelector('input[type="file"][data-csv-client]') as HTMLInputElement).value = "";
-              }}
-            >
-              취소
-            </Button>
-          </div>
-        )}
-          </div>
-          )}
-          </div>
+          </CsvImportSection>
         </>
       )}
 
-      {/* Client List */}
       <div>
         <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
           <h4 className="settings-label mb-0">대상자 목록</h4>
@@ -246,33 +208,13 @@ export function ClientList() {
 
         {/* 찾기: 이름 검색 + 담당만 보기(staff) */}
         <div className="flex items-center gap-2 mb-3 flex-wrap">
-          <div className="relative flex-1 min-w-[180px]">
-            <svg
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground"
-              fill="none" stroke="currentColor" viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
-            </svg>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="이름 검색 (초성도 가능 — 예: ㄱㅅ)"
-              aria-label="대상자 이름 검색 (초성 검색 가능)"
-              className="settings-input w-full has-leading-icon has-trailing-icon"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="검색어 지우기"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            )}
-          </div>
+          <SearchField
+            className="relative flex-1 min-w-[180px]"
+            value={query}
+            onChange={setQuery}
+            placeholder="이름 검색 (초성도 가능 — 예: ㄱㅅ)"
+            label="대상자 이름 검색 (초성 검색 가능)"
+          />
           {!isAdminUser && (
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer whitespace-nowrap">
               <input
@@ -305,7 +247,6 @@ export function ClientList() {
             return (
               <li key={c.id} className={`px-4 py-3 ${isReadonly ? "bg-muted/30" : "bg-card hover:bg-muted/30"} transition-colors`}>
                 <div className="flex items-start gap-2">
-                  {/* 펼치기 토글 */}
                   <button
                     onClick={() => toggleExpand(c.id)}
                     aria-expanded={isExpanded}
@@ -318,7 +259,6 @@ export function ClientList() {
                   </button>
 
                   <div className="min-w-0 flex-1">
-                    {/* 이름 + 담당 */}
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-medium text-sm shrink-0">
                         {c.name.charAt(0)}
@@ -340,12 +280,10 @@ export function ClientList() {
                       </div>
                     </div>
 
-                    {/* 한도 칩 (항상 표시) */}
                     <div className="mt-1.5">
                       <LimitChips client={c} />
                     </div>
 
-                    {/* 펼친 패널: 편집 가능하면 바로 편집, 아니면 읽기 전용 */}
                     {isExpanded && (
                       isEditable ? (
                         <ClientInlineEditor

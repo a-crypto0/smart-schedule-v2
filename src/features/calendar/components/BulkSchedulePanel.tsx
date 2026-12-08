@@ -18,8 +18,10 @@ import {
   hasBulkEditChanges,
   type BulkEditChanges,
   type BulkPlan,
+  type BulkSkipReason,
 } from "@/domain/schedule/bulkSchedulePlan";
-import { hasRole } from "@/domain/access/roles";
+import { scheduleWriteEditorOf } from "@/domain/schedule/scheduleSaveValidation";
+import { getAssignableClients, getAssignableWorkers } from "@/domain/access/permissions";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
@@ -63,6 +65,19 @@ const EDIT_FIELD_LABELS: Record<EditableField, string> = {
   worker: "지원인력",
   time: "시작·종료 시각",
   note: "메모",
+};
+
+/** 건너뛴 이유별 안내 — 미리보기 줄(`line`)과 저장 뒤 알림(`short`). 순서가 곧 표시 순서다. */
+const SKIP_TEXT: Record<BulkSkipReason, { line: (count: number) => string; short: string; tone: string }> = {
+  conflict: { line: (n) => `기존 근무와 겹쳐 ${n}건 건너뜀`, short: "충돌", tone: "text-destructive" },
+  dailyLimit: { line: (n) => `일일 한도를 넘어 ${n}건 건너뜀`, short: "한도 초과", tone: "text-amber-600" },
+  assignment: { line: (n) => `담당이 아니거나 사용 중지된 지원인력·대상자라 ${n}건 건너뜀`, short: "담당 아님", tone: "text-destructive" },
+  annualLimit: { line: (n) => `돌봄코치 연간 한도 때문에 ${n}건 건너뜀`, short: "연간 한도", tone: "text-amber-600" },
+  pairSupport: {
+    line: (n) => `2인 동시 지원 근무라 ${n}건 건너뜀 — 서비스는 근무 창에서 바꾸세요`,
+    short: "2인 지원",
+    tone: "text-destructive",
+  },
 };
 
 export function BulkSchedulePanel({
@@ -138,20 +153,12 @@ export function BulkSchedulePanel({
     return () => { active = false; };
   }, [rangeFrom, rangeTo, user, validationScope, fetchKey]);
 
-  const availableClients = useMemo(
-    () => (hasRole(user, "staff") && !hasRole(user, "admin")
-      ? clients.filter((c) => c.assignedStaffIds?.includes(user!.uid!))
-      : clients),
-    [clients, user],
-  );
+  const availableClients = useMemo(() => getAssignableClients(user, clients), [clients, user]);
 
   // 선택한 대상자에게 배정된 지원인력만(모달과 같은 규칙). 수정 모드는 대상자가 섞일 수 있어 전체.
   const availableWorkers = useMemo(() => {
     const client = mode === "create" ? clients.find((c) => c.id === form.clientId) : undefined;
-    const base = client?.assignedStaffIds
-      ? workers.filter((w) => client.assignedStaffIds?.includes(w.id))
-      : workers;
-    return [...base].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    return [...getAssignableWorkers(client, workers)].sort((a, b) => a.name.localeCompare(b.name, "ko"));
   }, [mode, clients, workers, form.clientId]);
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
@@ -182,11 +189,17 @@ export function BulkSchedulePanel({
     ...(changed.has("note") && { note: form.note }),
   }), [changed, form, workers]);
 
+  // 서버와 같은 판정을 돌릴 저장하는 사람 — 일괄 작업은 근무를 고칠 수 있는 사람에게만 열린다.
+  const editor = useMemo(() => scheduleWriteEditorOf(user), [user]);
+
   const plan = useMemo<BulkPlan>(() => {
+    if (!editor) return { items: [], skipped: [], softLimitHits: [] };
+    const writeContext = { editor, clients, workers, existingSchedules: validationSchedules, holidaySet };
     if (mode === "create") {
       const client = clients.find((c) => c.id === form.clientId);
       if (!client || !form.workerId) return { items: [], skipped: [], softLimitHits: [] };
       return buildBulkCreatePlan({
+        ...writeContext,
         dates: selectedDates,
         template: {
           clientId: client.id,
@@ -201,21 +214,15 @@ export function BulkSchedulePanel({
           isOvernightEnd: form.isOvernightEnd,
           note: form.note,
         },
-        existingSchedules: validationSchedules,
-        holidaySet,
       });
     }
     if (!hasBulkEditChanges(editChanges)) return { items: [], skipped: [], softLimitHits: [] };
-    return buildBulkEditPlan({
-      targets: editTargets,
-      changes: editChanges,
-      existingSchedules: validationSchedules,
-      holidaySet,
-    });
-  }, [mode, clients, workers, form, selectedDates, editTargets, editChanges, validationSchedules, holidaySet]);
+    return buildBulkEditPlan({ ...writeContext, targets: editTargets, changes: editChanges });
+  }, [editor, mode, clients, workers, form, selectedDates, editTargets, editChanges, validationSchedules, holidaySet]);
 
-  const conflictCount = plan.skipped.filter((skip) => skip.reason === "conflict").length;
-  const limitCount = plan.skipped.filter((skip) => skip.reason === "dailyLimit").length;
+  const skipCounts = (Object.keys(SKIP_TEXT) as BulkSkipReason[])
+    .map((reason) => ({ reason, count: plan.skipped.filter((skip) => skip.reason === reason).length }))
+    .filter(({ count }) => count > 0);
   // 소프트 한도는 건너뛰지 않고 저장된다 — 몇 건이 넘는지만 알린다.
   const softLimitText = describeSoftDailyLimitHits(plan.softLimitHits);
   const overBatch = plan.items.length > MAX_SCHEDULE_BATCH_SIZE;
@@ -252,10 +259,7 @@ export function BulkSchedulePanel({
     setSaving(true);
     try {
       await saveSchedulesBatch(plan.items);
-      const skipped = [
-        conflictCount > 0 ? `충돌 ${conflictCount}건` : "",
-        limitCount > 0 ? `한도 초과 ${limitCount}건` : "",
-      ].filter(Boolean).join(", ");
+      const skipped = skipCounts.map(({ reason, count }) => `${SKIP_TEXT[reason].short} ${count}건`).join(", ");
       const verb = mode === "create" ? "생성" : "수정";
       toast.success(`${plan.items.length}건을 ${verb}했습니다.${skipped ? ` (${skipped} 건너뜀)` : ""}`);
       onClose();
@@ -376,8 +380,9 @@ export function BulkSchedulePanel({
             {isCreate ? "생성" : "수정"} 예정 <b>{plan.items.length}건</b>
             {!isCreate && <span className="text-muted-foreground"> / 대상 {editTargets.length}건</span>}
           </p>
-          {conflictCount > 0 && <p className="mt-0.5 text-destructive">기존 근무와 겹쳐 {conflictCount}건 건너뜀</p>}
-          {limitCount > 0 && <p className="mt-0.5 text-amber-600">일일 한도를 넘어 {limitCount}건 건너뜀</p>}
+          {skipCounts.map(({ reason, count }) => (
+            <p key={reason} className={`mt-0.5 ${SKIP_TEXT[reason].tone}`}>{SKIP_TEXT[reason].line(count)}</p>
+          ))}
           {softLimitText && <p className="mt-0.5 text-warning">⚠️ {softLimitText} — 저장은 됩니다</p>}
           {overBatch && (
             <p className="mt-0.5 text-destructive">한 번에 {MAX_SCHEDULE_BATCH_SIZE}건까지만 저장할 수 있습니다.</p>

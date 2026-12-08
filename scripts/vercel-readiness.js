@@ -1,3 +1,4 @@
+// scripts/vercel-readiness.js
 /* eslint-env node */
 
 async function main() {

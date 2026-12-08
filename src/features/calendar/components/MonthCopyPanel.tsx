@@ -6,17 +6,23 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
 import { buildClientNameMap, resolveClientName } from "@/domain/client/clientName";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
+import { newScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import {
   checkSoftDailyLimit,
   describeSoftDailyLimitHits,
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import { saveSchedulesBatch } from "@/services/schedule.service";
-import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesByDateRangeForUser, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
+import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
+import { fetchCareCoachAnnualSchedulesForClients, fetchClientMonthSchedulesOnce, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Schedule, Client } from "@/types";
+import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
+import { matchesCalendarFilter } from "@/domain/schedule/calendarFilter";
 
 interface Props {
   year: number;   // 대상(이번) 달
@@ -37,13 +43,16 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   const clientCount = clients.length;
   const prevYear = month === 1 ? year - 1 : year;
   const prevMonth = month === 1 ? 12 : month - 1;
-  const prevPrefix = `${prevYear}-${String(prevMonth).padStart(2, "0")}`;
 
   const [sourceSchedules, setSourceSchedules] = useState<Schedule[]>([]);
   const [validationSchedules, setValidationSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(true);
   const [skipHolidays, setSkipHolidays] = useState(false);
   const [applying, setApplying] = useState(false);
+  // 150건 넘는 복사가 중간 청크에서 실패하면 앞 청크는 이미 저장돼 있다(A5-002). 그때 이 값을 올려
+  // 검증 조회를 다시 돌린다 — 저장된 근무가 기존 근무로 잡혀 다음 계획에서 겹침으로 빠지므로
+  // 다시 눌러도 첫 청크를 또 보내지 않는다. 읽기: 패널을 다시 연 것과 같은 1회(부분 실패 때만).
+  const [reloadKey, setReloadKey] = useState(0);
 
   // 복사 범위는 화면 필터(선택 대상자)다 — `filteredSource`가 그 밖을 버린다. 그러니 지난달도
   // 그 대상자만 읽는다. 예전에는 무스코프 사용자(admin·coach)가 지난달+이번달을 센터 전체로
@@ -60,11 +69,12 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
       return;
     }
     setLoading(true);
-    // 스코프가 있는 사용자(staff·worker)는 rules 읽기 범위를 유지해야 하므로 교집합을 쓴다.
+    // 스코프가 있는 사용자(staff)는 볼 수 있는 대상자만 — 서버도 같은 술어로 거른다.
     const sourceScope = validationScope === null
       ? copyClientIds
       : copyClientIds.filter((id) => validationScope.includes(id));
-    fetchSchedulesByDateRangeForUser(`${prevPrefix}-01`, `${prevPrefix}-31`, user, sourceScope)
+    // 지난달 원본은 대상자-월 서버 캐시로 — 원본 쿼리(30명 ≈1,000건) 대신 대개 대상자당 4건이다(B4-001).
+    (user ? fetchClientMonthSchedulesOnce(prevYear, prevMonth, sourceScope) : Promise.resolve([]))
       .then(async (source) => {
         if (!active) return;
         setSourceSchedules(source);
@@ -86,17 +96,13 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [prevPrefix, year, month, user, validationScope, copyScopeKey, clientCount]);
+  }, [prevYear, prevMonth, year, month, user, validationScope, copyScopeKey, clientCount, reloadKey]);
 
   // 현재 화면 필터를 그대로 복사 범위로 사용 — 선택 대상자(+인력·바우처 필터)의 근무만 복사
-  const filteredSource = useMemo(
-    () =>
-      sourceSchedules
-        .filter((s) => selectedClientIds.includes(s.clientId))
-        .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
-        .filter((s) => filterServices.length === 0 || filterServices.includes(s.service)),
-    [sourceSchedules, selectedClientIds, filterWorkers, filterServices],
-  );
+  const filteredSource = useMemo(() => {
+    const filter = { clientIds: selectedClientIds, workerIds: filterWorkers, services: filterServices };
+    return sourceSchedules.filter((s) => matchesCalendarFilter(s, filter));
+  }, [sourceSchedules, selectedClientIds, filterWorkers, filterServices]);
 
   const plan = useMemo(
     () =>
@@ -152,13 +158,17 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   }, [plan.items, validationSchedules, holidaySet]);
 
 
+  // 쓰기 계약 필드만 보낸다 — 시간·가산·이름·작성자는 서버가 다시 정한다(A5-053). 2인 표시는 새 근무라 싣지 않는다.
+  const copyItems = useMemo(() => plan.items.map(({ source, targetDate }) => newScheduleWriteInput(source, targetDate)), [plan.items]);
+  // 보낼 순서·쓰기 상한 안내는 서비스와 같은 항목·같은 기존 근무(지난달 원본 + 대상 월 검증 조회)로 셈한다(B4-001).
+  const { pool: savePool, notice: chunkNotice } = useChunkedSavePlan(copyItems, sourceSchedules, validationSchedules);
+
   const handleApply = async () => {
     if (plan.items.length === 0) { toast.error("복사할 수 있는 근무가 없습니다."); return; }
     setApplying(true);
+    let saved = 0;
     try {
-      const now = new Date().toISOString();
       const plannedSchedules = [...validationSchedules];
-      const scheduleItems: Array<Omit<Schedule, "id">> = [];
 
       // 돌봄코치 연간 한도는 월 데이터로는 판정할 수 없어 관여 대상자만 따로 읽는다.
       // (복사할 돌봄코치 근무가 없으면 조회가 아예 나가지 않는다.)
@@ -178,53 +188,31 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
           },
           holidaySet,
         );
-        // 하드 한도는 배치 전체가 거부되기 전에 사전 검사 (패턴 적용과 동일 규칙)
-        const limitH = getDailyLimitHours(source.service);
-        if (limitH !== undefined && isDailyLimitHard(source.service)) {
-          const todayHours = plannedSchedules
-            .filter((s) => s.date === targetDate && s.workerId === source.workerId && s.service === source.service)
-            .reduce((sum, s) => sum + (s.hours ?? 0), 0);
-          if (todayHours + calc.effectiveHours > limitH) {
-            throw new Error(`${targetDate} ${source.service} 일일 ${limitH}시간 한도를 초과합니다.`);
-          }
+        // 하드 한도는 저장 전에 사전 검사 — 150건을 넘으면 청크마다 따로 거부되므로 여기서 막아야 일부만 들어가는
+        // 일이 줄어든다. 판정은 서버와 같은 함수다(공백 제외·기관 서비스는 대상자 축 — 예전 사본은 근무자 축만 봤다).
+        const excess = findDailyLimitExcess({ ...source, date: targetDate }, calc.effectiveHours, plannedSchedules);
+        if (excess?.hard) {
+          throw new Error(`${targetDate} ${source.service} 일일 ${excess.limitHours}시간 한도를 초과합니다.`);
         }
+        // 돌봄코치 연간 — 서버와 같은 판정(전년 12/31 야간의 1/1 이후 구간·연말 야간의 해별 귀속 포함).
         if (source.service === "돌봄코치") {
-          const client = clients.find((c) => c.id === source.clientId);
-          const annualLimit = client?.돌봄코치AnnualLimit ?? 240;
-          const usedHours = annualPool
-            .filter((s) => s.clientId === source.clientId && s.date.startsWith(`${year}-`))
-            .reduce((sum, s) => sum + (s.hours ?? 0), 0);
-          if (usedHours + calc.effectiveHours > annualLimit) {
+          const annualLimit = careCoachAnnualLimitOf(clients.find((c) => c.id === source.clientId));
+          const candidate = { ...source, date: targetDate, hours: calc.effectiveHours };
+          if (findCareCoachAnnualOverflow(candidate, annualPool, annualLimit)) {
             throw new Error(`${source.clientName} 돌봄코치 연간 ${annualLimit}시간 한도를 초과합니다.`);
           }
         }
 
-        const scheduleData = {
-          date: targetDate,
-          clientId: source.clientId,
-          clientName: source.clientName,
-          service: source.service,
-          workerId: source.workerId,
-          workerName: source.workerName,
-          startTime: source.startTime,
-          endTime: source.endTime,
-          hours: calc.effectiveHours,
-          ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
-          ...(source.isOvernightEnd && { isOvernightEnd: true }),
-          note: source.note,
-          createdBy: source.createdBy,
-          updatedBy: source.updatedBy,
-          createdAt: now,
-          updatedAt: now,
+        // 같은 배치의 앞선 근무도 다음 근무의 일일·연간 누계에 들어간다(계산한 시간으로).
+        const planned: Schedule = {
+          ...source, id: `planned-copy-${source.id}-${targetDate}`, date: targetDate, hours: calc.effectiveHours, pairSupport: undefined,
         };
-        scheduleItems.push(scheduleData);
-        const planned = { id: `planned-copy-${source.id}-${targetDate}`, ...scheduleData };
         plannedSchedules.push(planned);
         // 같은 배치 안의 돌봄코치 근무도 연간 누계에 반영해야 한다(한 번에 여러 건 복사).
         if (source.service === "돌봄코치") annualPool.push(planned);
       }
 
-      await saveSchedulesBatch(scheduleItems);
+      await saveSchedulesBatch(copyItems, (done) => { saved = done; }, savePool);
       toast.success(
         `${plan.items.length}건을 복사했습니다.` +
         (plan.conflicts.length > 0 ? ` (겹침 ${plan.conflicts.length}건 건너뜀)` : ""),
@@ -232,7 +220,12 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
       onClose();
     } catch (error) {
       const message = error instanceof Error ? error.message : "알 수 없는 오류";
-      toast.error(`복사 중 오류가 발생했습니다: ${message}`);
+      if (saved > 0) {
+        toast.error(partialSaveMessage(saved, plan.items.length, message), { duration: 10_000 });
+        setReloadKey((key) => key + 1);
+      } else {
+        toast.error(`복사 중 오류가 발생했습니다: ${message}`);
+      }
     } finally {
       setApplying(false);
     }
@@ -297,6 +290,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
             ⚠️ {describeSoftDailyLimitHits(softLimitHits)} — 막지는 않습니다. 복사 전에 확인해 주세요.
           </p>
         )}
+        {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
 
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>

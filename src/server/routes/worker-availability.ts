@@ -15,20 +15,18 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
-import { FieldPath } from "@/server/firebase/firestore";
+import { FieldPath, FieldValue } from "@/server/firebase/firestore";
 import { consumeMutationRateLimit } from "@/server/security/rateLimit";
 import { buildWorkerAvailabilityAuditLog } from "@/domain/audit/auditLog";
 import { hasAnyRole } from "@/domain/access/roles";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import {
   normalizeUnavailableBlocks,
   normalizeWeeklyWindows,
-} from "@/domain/schedule/availability";
+} from "@/domain/availability/availability";
 import { MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
 import { COLLECTIONS, WEEKLY_AVAILABILITY_DOC_ID } from "@/constants/collections";
 import type { MonthAvailability, UnavailableBlock, WeeklyAvailabilityDoc, WeeklyWindows } from "@/types";
-
-export const runtime = "nodejs";
 
 const MONTH_KEY_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const INVALID = "invalid-worker-availability-input";
@@ -42,9 +40,21 @@ interface MonthWrite {
 interface WeeklyWrite {
   kind: "weekly";
   workerId: string;
-  weekly: WeeklyWindows;
+  /**
+   * `null` = 미설정(제약 없음)으로 되돌린다 — 그 인력의 키를 지운다.
+   * ⚠️ `{}`는 정반대인 '모든 요일 불가'다. 화면이 미설정을 `{}`로 보내 의미가 뒤집혔다(A6-003).
+   */
+  weekly: WeeklyWindows | null;
 }
 type AvailabilityWrite = MonthWrite | WeeklyWrite;
+
+/**
+ * 인력 id — 문서 id 규칙에 더해 `.`을 거부한다. 값은 `byWorker.{uid}` 경로에 들어가는데, `FieldPath`로 써도 `.`이 든 id는
+ * SDK가 거부해 500(SDK 원문)이 됐다(A3-027). 실제 uid(Auth 자동 28자)에는 `.`이 없어 화면이 보내는 값은 막히지 않는다.
+ */
+function isAvailabilityWorkerId(value: unknown): value is string {
+  return typeof value === "string" && isValidFirestoreDocumentId(value) && !value.includes(".");
+}
 
 /**
  * 한 번에 한 인력의 한 축만 바꾼다. 두 축을 한 요청에 섞으면 감사 로그가 무엇을 바꿨는지
@@ -52,7 +62,7 @@ type AvailabilityWrite = MonthWrite | WeeklyWrite;
  */
 function validateWriteInput(body: Record<string, unknown>): AvailabilityWrite {
   const { workerId, monthKey, blocks, weekly } = body;
-  if (typeof workerId !== "string" || !isValidFirestoreDocumentId(workerId)) throw new Error(INVALID);
+  if (!isAvailabilityWorkerId(workerId)) throw new Error(INVALID);
 
   const isMonth = monthKey !== undefined || blocks !== undefined;
   const isWeekly = weekly !== undefined;
@@ -64,10 +74,15 @@ function validateWriteInput(body: Record<string, unknown>): AvailabilityWrite {
       kind: "month",
       workerId,
       monthKey,
-      blocks: normalizeUnavailableBlocks(blocks ?? [], monthKey, INVALID, MAX_NOTE_LENGTH),
+      // null은 상시 축의 '미설정'에만 쓴다 — 월별 불가에서 받아 주면 뜻이 모호해진다.
+      blocks: normalizeUnavailableBlocks(blocks === undefined ? [] : blocks, monthKey, INVALID, MAX_NOTE_LENGTH),
     };
   }
-  return { kind: "weekly", workerId, weekly: normalizeWeeklyWindows(weekly, INVALID) };
+  return {
+    kind: "weekly",
+    workerId,
+    weekly: weekly === null ? null : normalizeWeeklyWindows(weekly, INVALID),
+  };
 }
 
 /**
@@ -75,19 +90,24 @@ function validateWriteInput(body: Record<string, unknown>): AvailabilityWrite {
  *
  * ⚠️ `merge: true`가 아니라 `mergeFields`를 쓰는 이유가 이 기능의 미묘한 지점이다.
  * `merge: true`는 맵을 **깊게 병합**한다. 상시 가용성의 `byWorker[uid]`는 요일 맵이라,
- * 사용자가 화요일을 지우고 저장해도 예전 화요일이 그대로 살아남는다.
+ * 사용자가 화요일을 지우고 저장해도 예전 화요일이 그대로 살아남는다(같은 함정 — docs/errors.md 2026-09-02).
  * `mergeFields`로 경로를 지정하면 그 경로의 값이 **통째로 교체**된다.
  * (월별 불가는 값이 배열이라 깊은 병합에서도 교체되지만, 두 축을 같은 규칙으로 둔다.)
  *
- * uid를 문자열 경로로 이어붙이지 않고 `FieldPath`를 쓴다 — 점·백틱 같은 문자가 섞여도
- * 경로가 쪼개지지 않는다.
+ * uid를 문자열 경로로 이어붙이지 않고 `FieldPath`를 쓴다 — id를 경로 문법으로 읽지 않고 한 키로 넘긴다(백틱·공백이 든 id가
+ * 그 키 그대로 남고 다른 인력이 남는 것은 통합 테스트가 실제 Firestore로 본다).
+ * ⚠️ 다만 `.`이 든 id는 `FieldPath`로도 SDK가 거부한다("Input data is missing for field", A3-027) — 그래서 PUT·DELETE 모두
+ * 입구(`isAvailabilityWorkerId`)에서 400으로 끊는다.
  */
 function mergeFieldsFor(workerId: string, payload: Record<string, unknown>): Array<string | FieldPath> {
   const scalarKeys = Object.keys(payload).filter((key) => key !== "byWorker");
   return [new FieldPath("byWorker", workerId), ...scalarKeys];
 }
 
-/** 가용성을 기록할 대상은 활성 지원인력·주거코치뿐이다(사회복지사·관리자는 근무 배정 대상이 아니다). */
+/**
+ * 가용성을 기록할 대상은 활성 지원인력·주거코치뿐이다(사회복지사·관리자는 근무 배정 대상이 아니다). PUT·DELETE가 같이 쓴다 —
+ * 확인하지 않으면 아무 id나 전 인력 공유 문서에 `byWorker.{id}` 키로 쌓인다(A3-027).
+ */
 function assertSchedulableWorker(data: Record<string, unknown> | undefined) {
   if (!data || data.isActive !== true || !hasAnyRole(data, ["worker", "coach"])) {
     throw new Error("invalid-worker");
@@ -128,7 +148,10 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** PUT — 한 인력의 한 축을 통째로 교체한다(부분 병합이 아니라 그 인력의 목록 전체). */
+/**
+ * PUT — 한 인력의 한 축을 통째로 교체한다(부분 병합이 아니라 그 인력의 목록 전체).
+ * 상시 축의 `weekly: null`은 미설정(제약 없음)으로 되돌린다 — `{}`(모든 요일 불가)와 다르다.
+ */
 export async function PUT(request: NextRequest) {
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
@@ -154,7 +177,9 @@ export async function PUT(request: NextRequest) {
             updatedAt: now,
           }
         : {
-            byWorker: { [input.workerId]: input.weekly },
+            // 미설정은 키 삭제다. mergeFields 경로에 delete를 두면 그 인력 키만 지워지고
+            // 같은 문서의 다른 인력은 그대로 남는다.
+            byWorker: { [input.workerId]: input.weekly ?? FieldValue.delete() },
             updatedBy: actor.uid,
             updatedAt: now,
           };
@@ -168,7 +193,9 @@ export async function PUT(request: NextRequest) {
         workerId: input.workerId,
         ...(input.kind === "month"
           ? { monthKey: input.monthKey, blockCount: input.blocks.length }
-          : { weekdayCount: Object.keys(input.weekly).length }),
+          : input.weekly === null
+            ? { weeklyUnset: true as const }
+            : { weekdayCount: Object.keys(input.weekly).length }),
         timestamp: now,
       }));
     });
@@ -183,14 +210,16 @@ export async function PUT(request: NextRequest) {
  * DELETE — 한 인력의 한 축을 비운다.
  * ⚠️ 필드를 지우지 않고 **빈 값으로 덮는다.** 상시 가용성에서 키를 지우면 "미설정 = 제약 없음"이
  * 되는데, 사용자가 "모두 지움"으로 의도한 것이 "언제나 가능"으로 뒤집히면 안 된다.
+ * 미설정으로 되돌리는 것은 PUT `{ weekly: null }`이다.
  * 월별 불가는 빈 배열이 곧 "불가 없음"이라 의미가 같다.
+ * 대상은 PUT과 같이 활성 지원인력·주거코치뿐이다 — 없는 id·사용 중지 인력은 400 `invalid-worker`이고 아무것도 쓰지 않는다.
  */
 export async function DELETE(request: NextRequest) {
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const { workerId, monthKey } = body;
-    if (typeof workerId !== "string" || !isValidFirestoreDocumentId(workerId)) throw new Error(INVALID);
+    if (!isAvailabilityWorkerId(workerId)) throw new Error(INVALID);
     const isMonth = monthKey !== undefined;
     if (isMonth && (typeof monthKey !== "string" || !MONTH_KEY_PATTERN.test(monthKey))) {
       throw new Error(INVALID);
@@ -204,6 +233,9 @@ export async function DELETE(request: NextRequest) {
     const ref = db.collection(COLLECTIONS.WORKER_AVAILABILITY).doc(docId);
 
     await db.runTransaction(async (transaction) => {
+      const workerSnap = await transaction.get(db.collection(COLLECTIONS.USERS).doc(workerId));
+      assertSchedulableWorker(workerSnap.data());
+
       transaction.set(
         ref,
         { byWorker: { [workerId]: isMonth ? [] : {} }, updatedBy: actor.uid, updatedAt: now },

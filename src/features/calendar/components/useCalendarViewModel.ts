@@ -9,10 +9,11 @@
 "use client";
 import { useMemo } from "react";
 import { startOfMonth, startOfWeek, addDays } from "date-fns";
-import { getViewableClients, isTimeOverlap } from "@/domain/access/permissions";
+import { filterSchedulesForUser, getViewableClients, isClientAssignedTo, isTimeOverlap } from "@/domain/access/permissions";
 import { canReadAllClients, hasRole, isWorkerOnlyUser } from "@/domain/access/roles";
 import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { findLonePairSupportIds } from "@/domain/schedule/pairSupport";
+import { matchesCalendarFilter, matchesWorkerAndServiceFilter } from "@/domain/schedule/calendarFilter";
 import { buildClientNameMap, withCurrentClientNames } from "@/domain/client/clientName";
 import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
 import { filterTodosForClientSelection } from "@/domain/schedule/todoFilters";
@@ -20,7 +21,7 @@ import { aggregateWorkerSchedules } from "@/domain/schedule/summaryAggregation";
 import { getScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { buildWorkerColorMap } from "@/features/calendar/components/helpers/workerColors";
 import { buildWorkerFilterOptions } from "@/features/calendar/components/helpers/workerFilterOptions";
-import { buildTodoClientColorMap } from "./cards/TodoCard";
+import { buildTodoClientColorMap } from "./helpers/clientColors";
 import { SERVICES } from "@/constants";
 import type { AppUser, Client, HouseCoachShift, Pattern, Schedule, Todo, Worker } from "@/types";
 
@@ -54,11 +55,9 @@ export function useCalendarViewModel({
   holidaySet, currentDate, year, month, monthPrefix, selectedClientIds, filterWorkers,
   filterServices, isWorkerOnly, canViewCenterWideTodos, colorBy,
 }: Options) {
-  // 대상자 이름은 근무·할일 문서에 **복사 저장**되고 개명해도 갱신되지 않는다(복사본이
-  // 수만 건이라 한 트랜잭션에서 고칠 수 없다 — 저장값은 백필 스크립트가 맞춘다).
-  // 그래서 화면은 대상자 문서가 손에 있으면 현재 이름을 쓴다. 하위 컴포넌트
-  // (ScheduleCard·AgendaView·MatrixView·CalendarCell)는 일부러 `clients`를 받지 않으므로,
-  // **모든 근무 데이터가 지나는 이 한 곳에서** 갈아끼우면 카드·아젠다·매트릭스·요약·
+  // 대상자 이름은 근무·할일 문서에 **복사 저장**돼 개명을 따라가지 않는다 — 규칙: domain/client/clientName.ts.
+  // 하위 컴포넌트(ScheduleCard·AgendaView·MatrixView·CalendarCell)는 일부러 `clients`를 받지 않으므로,
+  // **모든 근무 데이터가 지나는 이 한 곳에서** 현재 이름으로 갈아끼우면 카드·아젠다·매트릭스·요약·
   // 인쇄·CSV·지난달 복사가 전부 따라온다.
   // ⚠️ 개명이 없으면 `withCurrentClientNames`가 원본 배열을 그대로 돌려준다 — 아래 메모들이
   // 이 배열을 의존 배열로 쓰기 때문에, 새 배열을 만들면 평상시에도 달력 전체가 다시 그려지고
@@ -73,7 +72,6 @@ export function useCalendarViewModel({
     [rawTodos, clientNameById],
   );
 
-  // Build 6-week grid
   const gridDates = useMemo<Date[]>(() => {
     const dates: Date[] = [];
     const monthStart = startOfMonth(currentDate);
@@ -82,7 +80,6 @@ export function useCalendarViewModel({
     return dates;
   }, [currentDate]);
 
-  // Worker의 근무 일정
   const workerSchedules = useMemo(
     () => hasRole(user, "worker") ? effectiveSchedules.filter((s) => s.workerId === user!.uid) : [],
     [effectiveSchedules, user]
@@ -94,30 +91,22 @@ export function useCalendarViewModel({
   );
 
   // 권한 기반 필터링된 일정 (시나리오 모드면 스냅샷 기준)
-  const authFilteredSchedules = useMemo(() => {
-    if (!user) return [];
-    if (canReadAllClients(user)) {
-      return effectiveSchedules; // admin/coach: 모든 일정 조회 가능
-    }
-    if (isWorkerOnlyUser(user)) {
-      return effectiveSchedules.filter((s) => s.workerId === user.uid); // 순수 지원인력: 자신의 근무만
-    }
-    // 사회복지사(및 staff 겸직): 담당 ∪ 팀 대상자의 근무만
-    const viewableIds = new Set(getViewableClients(user, clients).map((c) => c.id));
-    return effectiveSchedules.filter((s) => viewableIds.has(s.clientId));
-  }, [effectiveSchedules, user, clients]);
+  // admin 전체 / 순수 지원인력은 본인 근무 / 그 밖은 열람 가능한(담당 ∪ 팀) 대상자 — 시나리오 복제 원본과 같은 함수.
+  const authFilteredSchedules = useMemo(
+    () => filterSchedulesForUser(user, effectiveSchedules, clients),
+    [effectiveSchedules, user, clients],
+  );
 
-  // 권한 기반 필터링된 할일
   const authFilteredTodos = useMemo(() => {
     if (!user) return [];
     if (canReadAllClients(user)) {
-      return todos; // admin/coach: 모든 할일 조회 가능
+      return todos; // admin: 모든 할일 조회 가능
     }
     if (isWorkerOnlyUser(user)) {
       // 순수 지원인력: 담당 대상자의 할일 중 근무시간과 겹치는 것만
       return todos.filter((t) => {
         const isAssigned = t.clientId && clients.some(
-          (c) => c.id === t.clientId && c.assignedStaffIds?.includes(user.uid!)
+          (c) => c.id === t.clientId && isClientAssignedTo(c, user.uid)
         );
         if (!isAssigned) return false;
         return isTimeOverlap(workerSchedules, t.startTime, t.endTime);
@@ -128,17 +117,18 @@ export function useCalendarViewModel({
     return todos.filter((t) => !t.clientId || viewableIds.has(t.clientId));
   }, [todos, user, clients, workerSchedules]);
 
-  // Filtered data (기존 필터 + 권한 필터링)
   const filteredSchedules = useMemo(
     () => {
       // worker는 대상자 선택 UI가 없으므로 미선택 시 본인 일정 전체 표시
       // (구독이 이미 본인 일정만 수신 — staff/admin의 빈 선택 동작은 불변)
-      const byService = (s: Schedule) => filterServices.length === 0 || filterServices.includes(s.service);
-      if (selectedClientIds.length === 0) return isWorkerOnly ? authFilteredSchedules.filter(byService) : [];
-      return authFilteredSchedules
-        .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
-        .filter((s) => selectedClientIds.includes(s.clientId))
-        .filter(byService);
+      // 화면 필터 3축은 이달 삭제·지난달 복사와 같은 술어다(calendarFilter).
+      if (selectedClientIds.length === 0) {
+        if (!isWorkerOnly) return [];
+        // 지원인력 본인 화면은 바우처 축만 본다 — 인력 필터 UI가 없다(예전 식 그대로).
+        return authFilteredSchedules.filter((s) => matchesWorkerAndServiceFilter(s, { workerIds: [], services: filterServices }));
+      }
+      const filter = { clientIds: selectedClientIds, workerIds: filterWorkers, services: filterServices };
+      return authFilteredSchedules.filter((s) => matchesCalendarFilter(s, filter));
     },
     [authFilteredSchedules, filterWorkers, filterServices, selectedClientIds, isWorkerOnly]
   );
@@ -168,7 +158,6 @@ export function useCalendarViewModel({
     [authFilteredSchedules, isWorkerOnly, user],
   );
 
-  // 카드 이름 표시 모드: worker 본인 화면 → 대상자명, 대상자 1명 → 인력명, 복수/전체 → 둘 다
   const scheduleNameMode = useMemo(
     () => getScheduleNameMode(isWorkerOnly, selectedClientIds.length),
     [isWorkerOnly, selectedClientIds],
@@ -182,7 +171,6 @@ export function useCalendarViewModel({
   // 할일 카드는 항상 담당 대상자별 색으로 구분한다(대상자 1명만 보는 화면에서도 유지).
   const todoColorByClient = true;
 
-  // 범례: 이번 달 화면에 실제로 표시 중인 서비스만 (SERVICES 정의 순서 유지)
   const legendServices = useMemo(() => {
     const present = new Set(filteredSchedules.map((s) => s.service));
     return SERVICES.filter((s) => present.has(s));
@@ -282,7 +270,6 @@ export function useCalendarViewModel({
     return buildWorkerColorMap(workerIds, groups);
   }, [workers, clients]);
   const workerColorsForCards = colorBy === "worker" ? workerColorMap : undefined;
-  // 인력색 범례: 현재 화면에 표시 중인 근무자만 (이름 가나다순)
   const visibleWorkerLegend = useMemo(() => {
     if (colorBy !== "worker") return [];
     const byId = new Map<string, string>();
@@ -305,3 +292,5 @@ export function useCalendarViewModel({
     workerColorMap, workerColorsForCards, visibleWorkerLegend,
   };
 }
+
+export type CalendarViewModel = ReturnType<typeof useCalendarViewModel>;

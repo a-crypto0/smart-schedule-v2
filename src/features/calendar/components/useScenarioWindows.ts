@@ -1,3 +1,4 @@
+// src/features/calendar/components/useScenarioWindows.ts
 "use client";
 
 import { useCallback } from "react";

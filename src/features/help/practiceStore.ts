@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "smart-schedule:practice";
 
-export interface PracticeState {
+interface PracticeState {
   lessonId: string | null;
   /** 연습별로 체크한 단계 번호. 다른 연습으로 갔다 와도 남는다. */
   done: Record<string, number[]>;

@@ -1,3 +1,4 @@
+// scripts/backfill-client-names.ts
 // 대상자 개명 후 과거 근무·할일·패턴에 복사된 이름을 현재 이름으로 맞춘다.
 // 사용: npm run backfill:client-names -- --dry-run
 //       npm run backfill:client-names -- --client-id=CLIENT_ID

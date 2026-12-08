@@ -10,8 +10,10 @@
 // 건수·급여(월급여/명세서)는 시작일(문서 date) 기준을 유지한다.
 
 import { getBonusMinutesByDate } from "@/domain/schedule/workCalculation";
+import { MINUTES_PER_DAY } from "@/domain/schedule/timeMath";
+import { round2 } from "@/domain/shared/rounding";
 
-export interface MonthAttributableSchedule {
+interface MonthAttributableSchedule {
   date: string;             // yyyy-MM-dd (근무 시작일)
   startTime: string;        // HH:mm
   endTime: string;          // HH:mm
@@ -67,14 +69,14 @@ export function splitHoursByMonth(
   if (!crossesMonthBoundary(s)) {
     return [{ monthPrefix: monthPrefixOf(s.date), hours }];
   }
-  const seg1Raw = 1440 - toMin(s.startTime); // 시작 ~ 자정
+  const seg1Raw = MINUTES_PER_DAY - toMin(s.startTime); // 시작 ~ 자정
   const seg2Raw = toMin(s.endTime);          // 자정 ~ 종료(익일)
   const totalRaw = seg1Raw + seg2Raw;
   if (totalRaw <= 0) {
     return [{ monthPrefix: monthPrefixOf(s.date), hours }];
   }
-  const firstHours = Math.round((hours * seg1Raw / totalRaw) * 100) / 100;
-  const secondHours = Math.round((hours - firstHours) * 100) / 100;
+  const firstHours = round2(hours * seg1Raw / totalRaw);
+  const secondHours = round2(hours - firstHours);
   return [
     { monthPrefix: monthPrefixOf(s.date), hours: firstHours },
     { monthPrefix: monthPrefixOf(nextDayStr(s.date)), hours: secondHours },
@@ -116,7 +118,7 @@ export function splitBonusHoursByMonth(
   }
 
   if (firstWeight + secondWeight <= 0) {
-    firstWeight = 1440 - toMin(s.startTime);
+    firstWeight = MINUTES_PER_DAY - toMin(s.startTime);
     secondWeight = toMin(s.endTime);
   }
   const totalWeight = firstWeight + secondWeight;

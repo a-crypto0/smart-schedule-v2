@@ -1,4 +1,8 @@
+// scripts/local-http-smoke.js
 /* eslint-env node */
+/* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트 */
+
+const { findSecurityHeaderProblems } = require("../security-headers");
 
 const DEFAULT_PUBLIC_FIREBASE_ENV = {
   NEXT_PUBLIC_FIREBASE_API_KEY: "dummy-api-key",
@@ -11,6 +15,8 @@ const DEFAULT_PUBLIC_FIREBASE_ENV = {
 
 const SMOKE_PATHS = ["/login", "/signup", "/dashboard", "/calendar", "/settings", "/help"];
 const MANIFEST_PATH = "/manifest.webmanifest";
+// 토큰 없이 부르면 인증 전에 401 JSON을 돌려주는 API — 보안 헤더가 API 응답에도 붙는지 본다(B5-018).
+const API_HEADER_PATH = "/api/clients/mine";
 const HOST = "127.0.0.1";
 const START_PORT = Number(process.env.SMOKE_PORT ?? process.env.PORT ?? 3101);
 const TIMEOUT_MS = Number(process.env.SMOKE_TIMEOUT_MS ?? 90_000);
@@ -51,7 +57,7 @@ async function requestPath(port, pathname) {
       response.on("data", (chunk) => {
         body += chunk;
       });
-      response.on("end", () => resolve({ statusCode: response.statusCode ?? 0, body }));
+      response.on("end", () => resolve({ statusCode: response.statusCode ?? 0, body, headers: response.headers }));
     });
     request.on("timeout", () => {
       request.destroy(new Error(`Timed out requesting ${pathname}.`));
@@ -72,6 +78,15 @@ async function waitForReady(port, deadlineMs) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   throw lastError ?? new Error("Next dev server did not become ready in time.");
+}
+
+/** 화면·API 응답 모두 보안 헤더(security-headers.js)를 싣는지 — 하나라도 빠지면 실패. */
+function assertSecurityHeaders(pathname, result) {
+  const problems = findSecurityHeaderProblems(result.headers);
+  console.log(`SMOKE headers ${pathname} ${problems.length === 0 ? "ok" : problems.join(" / ")}`);
+  if (problems.length > 0) {
+    throw new Error(`Security header check failed for ${pathname}: ${problems.join("; ")}`);
+  }
 }
 
 function cleanup() {
@@ -124,6 +139,7 @@ async function main() {
     if (!isStatusOk || !isHtmlOk) {
       throw new Error(`Smoke check failed for ${pathname}: status=${result.statusCode}, html=${isHtmlOk}`);
     }
+    assertSecurityHeaders(pathname, result);
   }
 
   // PWA 매니페스트: HTML이 아닌 JSON 응답이므로 별도 검증
@@ -134,6 +150,14 @@ async function main() {
   if (!isManifestOk) {
     throw new Error(`Smoke check failed for ${MANIFEST_PATH}: status=${manifest.statusCode}`);
   }
+  assertSecurityHeaders(MANIFEST_PATH, manifest);
+
+  const api = await requestPath(port, API_HEADER_PATH);
+  console.log(`SMOKE ${API_HEADER_PATH} ${api.statusCode}`);
+  if (api.statusCode !== 401) {
+    throw new Error(`Smoke check failed for ${API_HEADER_PATH}: expected 401 without token, got ${api.statusCode}`);
+  }
+  assertSecurityHeaders(API_HEADER_PATH, api);
 
   cleanup();
 }

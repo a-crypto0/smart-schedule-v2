@@ -7,6 +7,7 @@
 import { useCallback } from "react";
 import toast from "react-hot-toast";
 import type { Holiday, HouseCoachShift, Schedule } from "@/types";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 interface Options {
   filteredSchedules: Schedule[];
@@ -16,7 +17,7 @@ interface Options {
   monthPrefix: string;
   year: number;
   month: number;
-  /** 대상자가 1명뿐이면 인쇄 시 이름을 숨기고 시간만 크게 표시한다. */
+  /** 지원인력 1명만 고른 상태(그 사람의 근무표)면 인쇄 시 이름을 숨기고 시간만 크게 표시한다. */
   printTimeOnly: boolean;
   printTitleName?: string;
   holidaySet: Set<string>;
@@ -39,12 +40,7 @@ export function useCalendarExport({
     }
     const { buildScheduleCsv, getScheduleCsvFileName } = await import("@/domain/schedule/scheduleExport");
     const csv = buildScheduleCsv(monthSchedules, monthCoachShifts);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = getScheduleCsvFileName(year, month);
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadTextFile(csv, getScheduleCsvFileName(year, month));
     toast.success("근무표 파일을 내려받았습니다. 엑셀에서 열 수 있습니다.");
   }, [filteredSchedules, filteredCoachShifts, coachLayerOn, monthPrefix, year, month]);
 

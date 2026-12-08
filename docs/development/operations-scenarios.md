@@ -7,18 +7,29 @@
 
 운영자 `npm run release:verify:preview` 실행
 → `scripts/release-verify.js`: target=preview, 대표 year/month 결정
-→ [로컬 검증] lint/test/build/rules/audit/diff 실행
-→ [환경 검증] strict readiness, roles check, schedule API 측정 실행 ⚠️ Firebase Admin credential 필요
+→ [로컬 검증] lint/test/build/rules/audit/diff 실행 (Firestore 읽기 0)
+→ [환경 검증] strict readiness → `check:roles`(users 문서 수만큼 읽기) → `measure:schedule-api`(count()와 표본 저장마다 1건 조회 — 시작할 때 예상 상한 출력, 인력 150·대상자 130·표본 20이면 ≈1,400) ⚠️ Firebase Admin credential 필요
 → [원격 검증] Preview URL 기준 role smoke, Playwright remote, accessibility 실행 ⚠️ URL과 역할 계정 env 필요
-→ 결과 exit code로 배포 가능 여부 결정
+→ 결과 exit code로 배포 가능 여부 결정 (단계 목록 `scripts/release-verify-core.js` — 없는 npm 스크립트를 부르면 `npm test`가 실패한다)
+⚠️ 전체 ≈1,500~3,500읽기(원격 E2E에 관리자 계정을 주면 위쪽). 일일 한도를 사용자와 나눠 쓰므로 **태평양 자정 직후**(한국 16:00, 서머타임 해제 기간 17:00)에 돌린다.
+⚠️ 레거시 마이그레이션 dry-run은 게이트에 넣지 않는다 — `--yes`를 붙이면 읽기 가드를 건너뛰어 수만 건을 조용히 읽고,
+   빼면 가드가 예상치를 보이고 exit 1로 멈춘다. 마이그레이션이 필요한 배포는 runbook "Release verification gate"의 절차로 따로 돌린다.
 
 ## 시나리오 2: 일정 저장 성능 측정
 
-운영자 `npm run measure:schedule-api -- --year=YYYY --month=M` 실행
-→ 대표 월±1일 일정/주거코치 후보를 **count()로 센다**(문서를 받지 않는다 — 예전엔 올해 근무 전체를 받아 1회로 한도를 넘겼다)
-→ 돌봄코치 연간 후보를 service+date 범위로 측정(clientId만 받음) ⚠️ 인덱스 `schedules (service, date)` 필요(없으면 돌봄코치 전체로 폴백)
+운영자 `npm run measure:schedule-api -- --year=YYYY --month=M [--sample=20]` 실행
+→ `directories/workers`·`directories/clients`(2읽기)에서 활성 지원인력·대상자 id를 얻는다(문서가 없으면 멈춘다 — 앱 접속으로 자가 치유 뒤 재실행)
+→ id마다 그 달 저장 창 범위(월 ±2일)의 근무를, 대상자마다 연간 돌봄코치를 **count()로 센다**(문서를 받지 않는다)
+→ 근무가 가장 많은 표본(축마다 `--sample`명)의 5일 구간마다 첫 근무 1건(근무자·대상자·날짜만)을 읽고, 그 근무를 저장할 때의
+  두 축을 저장 경로와 같은 창(`readScopedSchedules`: 같은 근무자·같은 대상자의 D±2일, 겸직 코치 근무)으로 **함께** 센다
+  ⚠️ 축별 P95를 따로 더하지 않는다 — 기관 서비스 근무자(근무자 축이 두껍다)와 24시간 대상자(대상자 축이 두껍다)는 한 저장에 함께 오지 않는다
+  ⚠️ 인덱스는 저장 경로와 같은 (workerId|clientId, date)·(clientId, service, date)·(coachId, date)만 쓴다
+→ 단건 저장 P95(돌봄코치 연간 제외, 고정 읽기 10 포함)가 100(서버 저장 경로의 회귀 천장 — 정상 최대인 기관 서비스 저장 ≈66과
+  창이 한 달·조직 전체로 넓어지는 회귀 사이)을, 최악(돌봄코치 연간 포함 상한)이 500(일일 한도의 1%)을 넘으면 실패 exit code
+  ⚠️ 서버 쪽만 잰다 — `measure:read-budget`은 저장 1건의 서버 몫을 이 모델(`singleSaveReads`)에서 가져가고(두 모델은
+  `readBudgetModel.test.ts`가 묶는다, 실측 p95는 `--save-server-reads`로 넘긴다) 브라우저 검증·달력 재요청은 `singleSaveCost`가 더한다
+→ 하루 총합은 이 스크립트가 아니라 `measure:read-budget`이 본다
 → 마이그레이션·백필·백업은 예상 읽기 수를 보여주고 `--yes`가 있어야 진행한다(`--dry-run`도 같은 양을 읽는다)
-→ 읽기 후보가 기준을 넘으면 실패 exit code
 
 ## 시나리오 3: 핵심 화면 UI 검증
 
@@ -41,9 +52,11 @@
 → 서버가 `users`·`holidays`·`clients` 전체에서 요약을 다시 만들고 `complete: true`를 찍는다
 → 이미 붙어 있는 `onSnapshot`이 완전한 문서로 다시 발화 → 폴백 자동 해제
 
-`directories/clients`는 클라이언트가 직접 읽지 못하므로(rules가 `workers`만 허용) 감지 지점이
-다르다 — 주거코치가 첫 검색을 하면 `/api/clients/search`가 조각·누락을 보고 **서버에서**
-재생성한 뒤 결과를 돌려준다. 운영자가 할 일은 여기서도 없다.
+`directories/clients`는 관리자만 직접 읽는다(관리자 홈 — 조각·누락이면 위와 같이 재생성을 요청하고
+그동안 `clients` 원본으로 폴백). 다른 역할은 감지 지점이 다르다 — 주거코치가 첫 검색을 하면
+`/api/clients/search`가 조각·누락을 보고 **서버에서** 재생성한 뒤 결과를 돌려준다. 관리자 경로의
+`/api/schedules/by-clients`도 이 요약으로 "있는 대상자인가"를 보고, 조각이면 원본으로 판정한다.
+운영자가 할 일은 여기서도 없다.
 
 확인: Firestore에서 `directories/workers`·`directories/clients`와 `holidayIndex/{올해}`에
 `complete: true`가 있는지.
@@ -54,13 +67,87 @@
 ## 시나리오 5: 일일 읽기 예산 점검
 
 운영자 `npm run measure:read-budget -- --admins=5 --staff=20 --workers=150 --sessions=2` 실행
-→ 실데이터로 세션당 읽기를 재고 역할별 인원 × 콜드 세션 수를 곱해 **일일 총합**을 낸다
+→ count() 집계와 디렉터리 2건으로 규모를 재고, 역할별 인원 × 콜드 세션 수와 저장·일괄·가입을 더해 **읽기·쓰기·삭제 일일 총합**을 낸다
   ⚠️ Firebase Admin credential 필요
-→ 경보 35,000 / 실패 50,000
-⚠️ 쓰기는 없지만 **세는 것 자체가 읽기**다(한 번에 수만 건). 한도가 빡빡한 날엔 돌리지 말고,
-   가능하면 하루 시작 직후 1회만 실행한다.
+→ 종료 코드: 평균일(경보 한도의 70% — 읽기 35,000 / 실패 100%)과 동작 1회 S2·S3(하루 읽기의 10%)
+  월초 피크일과 S1(현황 이월 재계산 1요청 — A3-004의 요청당 2달 상한)은 NOTE로 안내만 한다
+⚠️ 세는 것 자체도 읽기다 — 시작 전에 예상치를 보이고(목표 규모 ≈400), 문서를 받는 `--detail`이나 2,500 초과는 `--yes`가 있어야 진행한다.
+   가능하면 하루 시작 직후 1회만 실행한다. 모델과 결과 표는 `docs/deployment/firestore-free-tier-optimization.md` 7차.
+
+## 시나리오 6: 근무를 넣은 뒤 공휴일을 바꿨을 때 — 저장된 가산 다시 계산
+
+가산은 근무를 **저장할 때** 그 시점의 공휴일로 계산해 근무 문서(`bonusHours`)에 넣는다(`/api/schedules`).
+공휴일 화면(관리 › 근무 기준 › 공휴일)의 추가·삭제·불러오기는 근무를 다시 계산하지 않는다 — 화면과 토스트도
+그렇게 안내한다(A6-006).
+
+| 바로 반영된다 | 바뀌지 않는다(다시 저장해야 한다) |
+| --- | --- |
+| 급여·자부담·주거코치 급여 정산, 장기요양 금액 — 정산할 때 공휴일을 다시 읽고, 공휴일 저장이 `holidays` 게이트를 올려 캐시를 식힌다 | 저장된 가산을 쓰는 곳 — 현황 표의 사용·잔여·이월(바우처), 달력·인쇄·엑셀의 가산 표시, 지원인력 실적 |
+
+영향받는 근무: 바뀐 날짜에 시작한 근무와 **전날 밤에 시작해 그날로 넘어온** 근무 중 가산이 있는 서비스
+(활동지원·자부담·방문요양·방문목욕·돌봄코치·일용근로). 시니어·주간활동·데이케어는 가산이 없어 할 일이 없다.
+공휴일 토스트가 바뀐 날짜를 보여 준다 — 불러오기에서 "바뀐 것이 없습니다"면 할 일이 없다(값이 같은 날짜는 서버가 쓰지 않는다, B4-004).
+
+**몇 건이면 — 근무 창에서 다시 저장(권장)**
+→ 근무표에서 그 날짜 근무를 근무 창으로 열어 **바꾸지 않고 저장**한다. 서버가 지금 공휴일로 가산을 다시 계산하고
+  캐시·달력 신호를 함께 올린다. 활동지원·자부담은 같은 지원인력·같은 날 근무의 일 4h 캡도 함께 다시 나눈다(형제 갱신)
+→ 비용: 저장 1건 ≈130~190읽기(서버 ≈25 + 브라우저 검증 + 달력·근무자 캐시 재요청 — `measure:read-budget`의 "근무 단건 저장 1회").
+  저장은 겹침·한도도 다시 검사하므로 그사이 바뀐 한도에 걸리면 근무 창에 사유가 뜬다
+
+**많으면 — 백필 스크립트(전체 재계산)**
+→ `npm run migrate:recalc-surcharge-break -- --dry-run` — 읽기 예상치(아래 두 조회의 문서 수)만 보이고 멈춘다
+→ 수치를 확인했으면 `-- --dry-run --yes`로 바뀔 근무 목록을 보고, `-- --yes`로 실제로 고친다(멱등)
+  ⚠️ 날짜를 고를 수 없다 — 활동지원·자부담·돌봄코치·일용근로 **전 기간** 근무와 공휴일 전체를 읽는다(dry-run도 같은 양).
+  일일 읽기 한도를 함께 쓰므로 **태평양 자정 직후**에 돌린다
+  ⚠️ 방문요양·방문목욕은 고치지 않는다 — 그 근무는 근무 창에서 다시 저장한다
+  ⚠️ 돌봄코치·일용근로는 가산과 함께 실근무(`hours`, 휴게 공제)도 지금 규칙으로 다시 쓴다. 고친 근무는
+  `updatedBy: "migrate:recalc-surcharge-break"`로 남고, 캐시 게이트·달력 신호는 `bumpScheduleCacheSources`가 올린다
+→ 스크립트는 맨 먼저 `대상: 실제 프로젝트 …` 또는 `대상: 에뮬레이터 …`를 출력한다 — 의도한 곳이 아니면 바로 멈춘다(Ctrl+C).
+  설정한 프로젝트(`FIREBASE_PROJECT_ID`)와 서비스 계정 키의 프로젝트가 다르면 스크립트가 스스로 멈춘다
+→ 실제로 고치면 문서마다 변경 전 값이 `backups/migrations/<스크립트>-<시각>.jsonl`(만든 사람만 읽음)에 남고,
+  관리 › 변경 이력에 '운영 스크립트 일괄 수정' 1건(고친 건수·필드·기록 파일 이름)이 남는다. 되돌릴 때는 이 파일의 `before`를 쓴다.
+  다시 돌려 바뀐 것이 없으면 파일도 이력도 남지 않는다(B5-021)
+
+## 시나리오 7: 레거시 폴백 점검 — 지워도 되는지 운영 데이터로 확인
+
+코드에는 옛 문서를 위한 폴백이 남아 있다(옛 `role` 단일값, 만드는 곳이 없는 `isPublicHolidaySession`, ownerId 없는 시나리오,
+휴게 분 없는 주거코치 근무, 표 밖 서비스명, 기준 연도 없는 이월). 지워도 되는지는 **운영 DB에 그런 문서가 0건인지**로만 안다 —
+CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 그래서 폴백은 이 점검의 0건 증적이 생긴 뒤에만, 항목마다 별도 배포로 지운다.
+
+운영자 `npm run check:legacy` 실행(쓰기 없음)
+→ 맨 먼저 `대상: 실제 프로젝트 …`를 출력한다 — 의도한 곳이 아니면 바로 멈춘다(Ctrl+C). 설정 프로젝트와 서비스 계정 키가 다르면 스스로 멈춘다
+→ 1단계: 컬렉션 전체 수 count() 5건, 2단계: 점검 count() 8건 — 시작 전에 예상 읽기를 보인다(목표 규모 ≈100읽기, 근무 수만 건이면 그만큼 1,000건당 1)
+→ 점검마다 **보낸 조회 그대로**(`users.where("roles", "array-contains-any", […]).count()` 꼴)와 건수, 건수에 맞는 할 일을 출력한다.
+  Firestore는 '필드가 없는 문서'를 직접 고를 수 없어 옛 모양 = 전체 − 현행 모양으로 센다(필터는 그 필드가 없는 문서를 늘 뺀다 —
+  에뮬레이터 통합 테스트 `tests/integration/legacyDataCheck.emulator.test.ts`가 이 의미를 확인한다)
+→ `npm run check:legacy -- --detail --yes` — 문서를 받아야 아는 것(대상자 전체·시나리오 전체·주거코치 근무 전체(유형·휴게 두 필드)·표 밖 서비스 근무 최대 500건·상시 가용성 문서 1건)까지.
+  `--yes`가 없으면 예상치만 보이고 문서를 받기 전에 멈춘다
+→ 끝에 `docs/changelog.md`에 옮길 **증적 한 줄**(`check:legacy YYYY-MM-DD (대상): 점검=건수, …`)이 나온다 — 그대로 남긴다
+⚠️ 한도의 하루는 태평양 자정(한국 16:00, 서머타임 해제 기간 17:00)에 바뀐다 — 그 직후에 돌린다. 에뮬레이터는 `FIRESTORE_EMULATOR_HOST`를 주고 돌린다.
+
+| 점검 | 0건이면 → 지울 것(별도 배포) | 있으면 → 먼저 할 것 |
+| --- | --- | --- |
+| `users-without-roles` — roles에 아는 역할이 없는 사용자(roles 없음·빈 배열·모르는 값뿐) | ① 코드 폴백: `src/domain/access/roles.ts:26`(getUserRoles의 `role` 폴백) · `src/server/access/activeAdmins.ts:17`(`role ==` 조회) · `src/types/user.ts:17`(roles 필수로). `role` 필드(대표 역할)는 남긴다 ② 그 배포 **뒤** rules: `firestore.rules:25-27` `rolesOf` — 먼저 `tests/firestore/firestore.rules.test.ts`의 legacy-worker 단언(1000행 부근)을 '역할 없음'으로 바꾼다 (마이그레이션 보관은 이것만으로 정하지 않는다 — 아래 `one-off-migrations`) | `npm run check:roles`로 문서 확인 → `npm run migrate:roles -- --dry-run --yes` → `-- --yes` → 다시 점검. 0건 전에는 지우지 않는다(그 사용자가 권한을 잃는다) |
+| `users-empty-roles` — roles가 빈 배열(B5-023) | 할 일 없음 | 브라우저(rules)에서 역할 없음으로 보인다 — `migrate:roles`로 채운다 |
+| `schedules-public-holiday-session` — `isPublicHolidaySession == true`(A5-057, 만드는 코드 없음) | `src/types/schedule.ts:21` 필드와 읽는 곳 전부(`grep -rn isPublicHolidaySession src` — 달력·인쇄·현황·바우처·roster, `server/routes/schedules/by-clients.ts` 필드 목록·`worker-summary.ts`), 시니어 회차 설명(`domain/schedule/seniorSessions.ts`)과 테스트 픽스처 | 시니어 회차에 세는 옛 문서다 — 지울지 사람이 정한 뒤 마이그레이션(변경 전 값 기록 — `scripts/lib/migrationRunner.ts`)으로 정리하고 다시 점검 |
+| `scenarios-without-owner` — ownerId 없는 시나리오(B5-026) | `src/server/routes/schedule-scenarios.ts:153-155`(assertScenarioOwner의 `undefined`)·`:208`(`ownerId !== undefined`) — ownerId가 undefined로 쓰기에 들어가지 않게 가드는 남긴다 | 관리자가 필요 없는 옛 시나리오를 지운다(백필하지 않기로 했다) |
+| `schedules-day-activity-extended`·`patterns-day-activity-extended` — 서비스가 옛 이름 "주간활동(확장형)"(A7-041) | 할 일 없음 — 보관은 아래 `one-off-migrations`가 다른 점검과 함께 정한다 | `npm run migrate:day-activity-extended -- --dry-run --yes` → `-- --yes` → 다시 점검 |
+| `clients-day-activity-extended-limit` — `serviceLimits["주간활동(확장형)"]`(숫자)가 남은 대상자. 조회는 `clients.where("serviceLimits.주간활동(확장형)", ">=", -Infinity)` — 범위 비교는 같은 타입끼리라 숫자만 센다(마이그레이션도 숫자만 옮긴다) | 할 일 없음 — 보관은 아래 `one-off-migrations` | 그 대상자는 `주간활동ExtendedHours`가 없어 확장형으로 보이지 않고, 활동지원 복지부 배정에서 그 해 차감 시간을 빼지 않는다(한도·이월이 그만큼 크다 — A2-002). `migrate:day-activity-extended`가 옮긴다 — 위와 같은 순서 |
+| `schedules-unlisted-service` — 능력표 밖 서비스명(service 없음 포함) | **유지 권장** — `src/domain/service/serviceRegistry.ts:269` `UNLISTED_SERVICE_SUNDAY_FACTOR`·`src/constants/colors.ts:50` `DEFAULT_SERVICE_COLOR_STYLE` | `--detail --yes`로 이름을 본다. 이름을 고칠지(가산·색이 바뀐다) 사람이 정한다 |
+| `one-off-migrations` — 일회성 마이그레이션 `migrate:roles`·`migrate:day-activity-extended`를 보관해도 되나(A7-041, 출력에 근거 건수와 함께 나온다) | 위 `users-without-roles`·`schedules-/patterns-day-activity-extended`·`clients-day-activity-extended-limit`가 **모두** 0건이고 `npm run check:roles`도 '문제 0개'일 때만 — roles에 아는 역할과 모르는 값이 섞인 사용자(`migrate:roles`가 모르는 값을 뺀다)는 count()로 셀 수 없어 `check:roles`가 문서를 받아 본다(B2 §4). 그때 `scripts/migrate-roles.ts`·`scripts/migrate-day-activity-extended.ts`를 `scripts/archive/`로 옮기고 package.json `migrate:roles`·`migrate:day-activity-extended`와 `tests/scripts/migrationRunner.test.ts` 목록의 두 이름을 지운다(게이트에서는 2026-11-09에 이미 뺐다 — A1-004·A1-005) | "아직 아니다" — 남은 점검의 할 일대로 마이그레이션을 돌리고 다시 점검한다. `check:roles`에 `roles missing or not array`·`roles empty`·`roles contains invalid values` 줄이 있으면 `migrate:roles`가 먼저다. 그 전에는 스크립트를 지우지 않는다(옛 문서를 고칠 수단이 없어진다) |
+| `clients-carryover-reseed`(`--detail`) — 기준 연도 없이 시작값·1월 아닌 시작월이 있는 대상자 | **유지 권장** — `src/domain/client/carryover.ts:55, 61`의 `startYear === undefined` 분기(지우면 상세 경고 `ClientInlineDetail`·편집 검사 `clientEditorForm`도) | 관리 › 대상자에서 이월 기준 연도를 채운다(사람이 판단 — 이월 시간이 바뀔 수 있다) |
+| `coach-work-shifts-without-break`(`--detail`) — 휴게 분(`breakMinutes`)이 숫자가 아닌 주거코치 **근무**(`dayType` 없음·`work` — 급여와 같은 판정, A6-001). 주휴·연차·교육 표시는 지금 앱도 휴게 없이 저장하지만 급여가 휴게를 읽지 않아 세지 않는다 | **유지 권장** — `src/domain/payroll/coachPayroll.ts:68`의 `COACH_DEFAULT_BREAK_MINUTES` 폴백(지우면 근무 창 기본값 `src/features/coach/HouseCoachModal.tsx`도 함께) | 급여가 휴게 60분을 뺀다 — 폴백을 지우려면 breakMinutes 백필(채울 값은 사람이 정한다 — 급여 금액이 바뀔 수 있다)과 영향 월 `reportSources` 올림이 먼저 |
+| `scenarios-baseline-without-fingerprint`(`--detail`) — 지문 없는 baseline | `src/domain/scenario/scenarioPromote.ts:176-178`(updatedAt 판정)·`src/types/scenario.ts:26`(`fingerprint?` → 필수)·`scenarioPromote.test.ts` 옛 사례 | 반영 때 확인 창이 더 뜰 뿐이다 — 필요 없는 옛 시나리오를 지운다 |
+| `weekly-availability-empty`(`--detail`) — 상시 가용성이 `{}`(모든 요일 불가)인 인력(A6-003) | 할 일 없음(지울 폴백이 아니다) | 2026-11-03 전에는 '시간대 지정'을 끈 저장이 `{}`로 남았다(원래 뜻은 '언제든 가능'). 출력된 인력 id를 관리 › 근무 불가에서 보고, 아니면 '시간대 지정'을 끄고 저장해 미설정으로 돌린다 — 일부러 모든 요일 불가로 둔 사람은 그대로(사람이 판단) |
+
+**count()로 셀 수 없어 콘솔에서 보는 것**(점검 출력 끝에도 나온다)
+- `firestore.indexes.json:114-121` `users (role, isActive)` — 쓰는 조회가 없다. 콘솔 › Firestore › 색인 사용량이 0이면 지운다(B2-013 — role 폴백 제거와 묶지 않는다).
+  색인 삭제 배포는 `firebase deploy --only firestore:indexes`가 지울지 묻는다(`--force` 없이 확인하고 지운다)
+- `firestore.indexes.json:47-55` `schedules (workerId, date, startTime)` — 쓰는 조회가 없다(A3-039). 사용량 0이면 같은 방법으로 지운다
+- Cloud Monitoring 지표 이름 — Metrics Explorer에서 `firestore.googleapis.com/document/read_count`·`write_count`에 시계열이 없으면
+  `src/server/monitoring/firestoreUsage.ts:22-29`의 예전 이름 후보를 지운다(현행 `read_ops_count`·`write_ops_count`만 남긴다)
 
 ## 상시 검증 (CI)
 
-위 네 가지는 운영자가 수동 실행한다. 매 푸시마다 도는 것은 `.github/workflows/ci.yml`이다:
+위 시나리오는 운영자가 수동으로 한다. 매 푸시마다 도는 것은 `.github/workflows/ci.yml`이다:
 `static`(lint · tsc · vitest · build · diff check) + `emulator`(rules · integration · e2e).

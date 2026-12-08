@@ -2,15 +2,18 @@ import { describe, expect, it } from "vitest";
 import type { UserRole } from "@/types";
 import {
   canEditScheduling,
-  canManageAccounts,
   canReadAllClients,
+  canStaffManageWorkerAccount,
   getUserRoles,
   hasAnyRole,
   hasRole,
+  isActiveAdmin,
   isCenterViewer,
   isWorkerOnlyUser,
   normalizeRoles,
   primaryRole,
+  readsAsWorkerOnly,
+  readsOwnSchedulesOnly,
 } from "@/domain/access/roles";
 
 type Bearer = { role?: UserRole; roles?: UserRole[] };
@@ -61,7 +64,6 @@ describe("capability helpers", () => {
     // 열람은 /api/clients/search · /api/schedules/by-clients 서버 경계를 거친다.
     expect(canReadAllClients(coachWorker)).toBe(false);
     expect(canEditScheduling(coachWorker)).toBe(false);  // admin/staff 아님
-    expect(canManageAccounts(coachWorker)).toBe(false);
   });
 
   it("treats staff+worker as an editor", () => {
@@ -91,6 +93,46 @@ describe("capability helpers", () => {
     expect(isWorkerOnlyUser(null)).toBe(false);
     expect(isWorkerOnlyUser({})).toBe(false);
   });
+
+  it("reads schedules on the own-worker axis unless admin/staff (rules의 worker 분기만 남는 사용자)", () => {
+    // 주거코치는 schedules를 읽지 못하므로 코치를 겸해도 본인 근무 축이다 — isWorkerOnlyUser와 다르다(A6-004).
+    expect(readsOwnSchedulesOnly(coachWorker)).toBe(true);
+    expect(readsOwnSchedulesOnly(legacyWorker)).toBe(true);
+    expect(readsOwnSchedulesOnly(staffWorker)).toBe(false);
+    expect(readsOwnSchedulesOnly({ role: "admin", roles: ["admin", "worker"] })).toBe(false);
+    // worker가 없으면 직접 읽을 근무가 없다(주거코치 전용은 서버 경계로만 본다).
+    expect(readsOwnSchedulesOnly(pureCoach)).toBe(false);
+    expect(readsOwnSchedulesOnly(pureStaff)).toBe(false);
+    expect(readsOwnSchedulesOnly(null)).toBe(false);
+  });
+
+  it("names the worker-branch-only reader for clients and todos too (B5-011·B5-013)", () => {
+    // 대상자 요약(/api/clients/mine)과 공개 할 일 조건을 고르는 술어 — 근무 축과 같은 사람들이다.
+    for (const user of [coachWorker, legacyWorker, staffWorker, pureCoach, pureStaff, null]) {
+      expect(readsAsWorkerOnly(user)).toBe(readsOwnSchedulesOnly(user));
+    }
+    expect(readsAsWorkerOnly(coachWorker)).toBe(true);
+    expect(readsAsWorkerOnly({ role: "admin", roles: ["admin", "worker"] })).toBe(false);
+  });
+
+  it("lets staff manage only worker-only accounts (겸직 탈취 방지)", () => {
+    // worker를 겸한 계정은 hasRole(worker)가 참이지만 사회복지사가 건드리면 안 된다(A3-001).
+    expect(canStaffManageWorkerAccount({ role: "admin", roles: ["admin", "worker"] })).toBe(false);
+    expect(canStaffManageWorkerAccount(staffWorker)).toBe(false);
+    expect(canStaffManageWorkerAccount({ role: "admin", roles: ["admin", "staff", "worker"] })).toBe(false);
+    // 주거코치 겸직도 막는다 — 탈취하면 staff에게 막아 둔 전 대상자 검색·근무 열람을 얻는다.
+    expect(canStaffManageWorkerAccount(coachWorker)).toBe(false);
+    expect(canStaffManageWorkerAccount({ role: "admin", roles: ["admin"] })).toBe(false);
+    expect(canStaffManageWorkerAccount(pureStaff)).toBe(false);
+    expect(canStaffManageWorkerAccount(pureCoach)).toBe(false);
+    expect(canStaffManageWorkerAccount(null)).toBe(false);
+    expect(canStaffManageWorkerAccount({})).toBe(false);
+    expect(canStaffManageWorkerAccount({ role: "worker", roles: ["worker"] })).toBe(true);
+    expect(canStaffManageWorkerAccount(legacyWorker)).toBe(true);
+    // roles가 우선이다 — 레거시 role이 worker여도 roles에 다른 역할이 있으면 막는다.
+    expect(canStaffManageWorkerAccount({ role: "worker", roles: ["worker", "admin"] })).toBe(false);
+    expect(canStaffManageWorkerAccount({ role: "worker", roles: ["worker", "coach"] })).toBe(false);
+  });
 });
 
 describe("primaryRole / normalizeRoles", () => {
@@ -106,5 +148,19 @@ describe("primaryRole / normalizeRoles", () => {
     expect(normalizeRoles(["bogus", "admin"])).toEqual(["admin"]);
     expect(normalizeRoles([])).toEqual([]);
     expect(normalizeRoles(undefined)).toEqual([]);
+  });
+});
+
+describe("isActiveAdmin — 마지막 활성 관리자 보호가 세는 계정(B5-015)", () => {
+  it.each([
+    ["활성 관리자", { roles: ["admin"], isActive: true }, true],
+    ["관리자가 뒤에 있는 겸직", { role: "staff", roles: ["staff", "admin"], isActive: true }, true],
+    ["옛 문서(role만)", { role: "admin", isActive: true }, true],
+    ["사용 중지된 관리자", { roles: ["admin"], isActive: false }, false],
+    ["활성 표시가 없는 문서", { roles: ["admin"] }, false],
+    ["관리자 아님", { roles: ["staff"], isActive: true }, false],
+    ["없음", undefined, false],
+  ] as const)("%s → %s", (_label, user, expected) => {
+    expect(isActiveAdmin(user as Parameters<typeof isActiveAdmin>[0])).toBe(expected);
   });
 });

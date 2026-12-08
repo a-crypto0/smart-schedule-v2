@@ -1,3 +1,4 @@
+// src/features/settings/hooks/useTeamConfig.ts
 "use client";
 import { useEffect, useState } from "react";
 import { subscribeTeamConfig } from "@/services/team-config.service";

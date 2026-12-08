@@ -1,21 +1,17 @@
 // src/features/settings/components/WeeklyWindowsEditor.tsx
-// 요일별 가능 시간대 편집기 — 지원인력 상시 가용성과 대상자 이용 가능 시간대가 함께 쓴다.
-// 두 값이 같은 자료구조(WeeklyWindows)라 편집기도 하나면 된다.
+// 요일별 가능 시간대 편집기 — 지원인력 상시 가용성과 대상자 이용 가능 시간대가 함께 쓴다(같은 WeeklyWindows).
 //
-// ⚠️ 화면이 반드시 구분해 보여줘야 하는 상태가 셋이다.
-//   미설정(제약 없음)  = windows === undefined  → "언제든 가능"
-//   요일 체크 해제      = 그 요일 키가 없음      → "그 요일 불가"
-//   구간 지정          = 그 구간만 가능
-// 사용자가 "다 지웠으니 제약이 없어졌겠지"라고 오해하면 정반대 결과가 나온다.
+// ⚠️ '시간대 지정' 해제(미설정 = 언제든 가능)와 요일 체크 해제(그 요일 불가)를 화면이 따로 보여 준다 —
+// "다 지웠으니 제약이 없어졌겠지"라는 오해를 막는다. 세 상태의 뜻은 `src/types/availability.ts` 머리 주석이 정본이다.
 "use client";
 import { useId } from "react";
 import { Button } from "@/components/ui/Button";
 import type { TimeWindow, WeeklyWindows } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
+import { MAX_WINDOWS_PER_DAY } from "@/domain/availability/availability";
+import { WEEKDAY_LABELS } from "@/constants";
 
-const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 const DEFAULT_WINDOW: TimeWindow = { startTime: "09:00", endTime: "18:00" };
-const MAX_WINDOWS_PER_DAY = 6;
 
 interface Props {
   value: WeeklyWindows | undefined;

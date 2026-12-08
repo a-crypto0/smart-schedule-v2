@@ -2,7 +2,7 @@
 // 반복 패턴 CSV — 대상자·서비스·요일·시간·인력.
 import { SERVICES } from "@/constants";
 import type { Client, Worker } from "@/types";
-import { buildHeaderIndex, parseCSV, type ParseError } from "@/domain/shared/csv/core";
+import { buildNameMatcher, homonymError, parseCSV, resolveHeaderIndexOrError, type ParseError } from "@/domain/shared/csv/core";
 
 const DAY_CHAR_MAP: Record<string, number> = {
   일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6,
@@ -51,30 +51,15 @@ export function parsePatternsFromCSV(
   const valid: ParsedPattern[] = [];
   const errors: ParseError[] = [];
 
-  if (lines.length === 0) {
-    return { valid: [], errors: [{ lineNumber: 1, content: "", errors: ["CSV 형식이 잘못되었습니다."] }] };
-  }
-
   // 열 순서 무관 — 필수 열 이름만 있으면 됨 (메모는 선택)
-  const requiredHeaders = ["대상자", "요일", "서비스", "지원인력", "시작", "종료", "공휴일제외", "야간근무"];
-  const { index: headerIndex, missing } = buildHeaderIndex(lines[0], requiredHeaders);
-  if (missing.length > 0) {
-    return {
-      valid: [],
-      errors: [{
-        lineNumber: 1,
-        content: lines[0].join(","),
-        errors: [`필수 열이 없습니다: ${missing.join(", ")} (열 순서는 상관없습니다)`],
-      }],
-    };
-  }
-  const col = (line: string[], name: string) => {
-    const idx = headerIndex.get(name);
-    return idx === undefined ? "" : line[idx]?.trim() ?? "";
-  };
+  const header = resolveHeaderIndexOrError(lines, ["대상자", "요일", "서비스", "지원인력", "시작", "종료", "공휴일제외", "야간근무"]);
+  if (header.error) return { valid: [], errors: [header.error] };
+  const { col } = header;
 
-  const clientNames = clients.map((c) => c.name);
-  const workerNames = workers.map((w) => w.name);
+  // 저장 단계(PatternList)가 이름으로 id를 다시 찾으므로, 이름이 하나로 정해지는 행만 통과시킨다.
+  // 동명이인을 통과시키면 첫 사람이 조용히 골라진다(A2-001).
+  const matchClient = buildNameMatcher(clients);
+  const matchWorker = buildNameMatcher(workers);
   const serviceSet = new Set<string>(SERVICES);
 
   for (let i = 1; i < lines.length; i++) {
@@ -94,8 +79,12 @@ export function parsePatternsFromCSV(
     const note = col(line, "메모");
     const lineErrors: string[] = [];
 
-    if (!clientNames.includes(clientName)) lineErrors.push(`대상자 '${clientName}'을(를) 찾을 수 없습니다.`);
-    if (!workerNames.includes(workerName)) lineErrors.push(`지원인력 '${workerName}'을(를) 찾을 수 없습니다.`);
+    const clientMatch = matchClient(clientName);
+    if (clientMatch.kind === "missing") lineErrors.push(`대상자 '${clientName}'을(를) 찾을 수 없습니다.`);
+    if (clientMatch.kind === "ambiguous") lineErrors.push(homonymError("대상자", clientName, clientMatch.count));
+    const workerMatch = matchWorker(workerName);
+    if (workerMatch.kind === "missing") lineErrors.push(`지원인력 '${workerName}'을(를) 찾을 수 없습니다.`);
+    if (workerMatch.kind === "ambiguous") lineErrors.push(homonymError("지원인력", workerName, workerMatch.count));
     if (!serviceSet.has(service)) lineErrors.push(`서비스 '${service}'이(가) 올바르지 않습니다.`);
 
     const days = parseDays(dayStr);

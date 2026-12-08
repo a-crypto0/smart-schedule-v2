@@ -9,7 +9,8 @@ import { calendarHref } from "@/features/calendar/calendarLaunch";
 import { settingsHref } from "@/features/settings/navigation";
 
 interface QuickAction {
-  href: string;
+  /** 갈 주소. `null`이면 아직 만들 수 없다(담당 대상자를 받는 중) — 누를 수 없게 그린다. */
+  href: string | null;
   label: string;
   description: string;
   icon: string;
@@ -34,7 +35,8 @@ export function quickActionsFor({
 }: {
   isAdmin: boolean;
   isStaffViewer: boolean;
-  assignedClientIds: string[];
+  /** 담당 대상자 id. `null`은 아직 받는 중 — 빈 배열(담당 없음)과 다르다. */
+  assignedClientIds: string[] | null;
 }): QuickAction[] {
   if (isAdmin) {
     return [
@@ -45,9 +47,13 @@ export function quickActionsFor({
     ];
   }
   if (isStaffViewer) {
+    // 담당 대상자를 받기 전에 만든 주소에는 대상자가 빠진다. 그 주소로 가면 근무표가 입력 창 대신 '대상자를 고르세요'만
+    // 띄우고 끝난다(홈이 뜨자마자 누르거나 연결이 느릴 때 — CI e2e에서 재현). 받을 때까지 이 둘은 누를 수 없게 둔다.
+    const withClients = (action?: "add") =>
+      assignedClientIds === null ? null : calendarHref({ clients: assignedClientIds, action });
     return [
-      { href: calendarHref({ clients: assignedClientIds, action: "add" }), label: "근무 추가", description: "근무표가 입력 창이 열린 채로 열립니다", icon: ICONS.plus },
-      { href: calendarHref({ clients: assignedClientIds }), label: "담당 대상자 근무표", description: "담당 전원을 고른 채로 이번 달", icon: ICONS.calendar },
+      { href: withClients("add"), label: "근무 추가", description: "근무표가 입력 창이 열린 채로 열립니다", icon: ICONS.plus },
+      { href: withClients(), label: "담당 대상자 근무표", description: "담당 전원을 고른 채로 이번 달", icon: ICONS.calendar },
       { href: settingsHref("availability"), label: "근무 불가 등록", description: "지원인력이 못 나오는 날 입력", icon: ICONS.unavailable },
       { href: calendarHref({ action: "worker-schedule" }), label: "다른 팀 근무표", description: "인력 1명의 한 달을 읽기 전용으로", icon: ICONS.external },
     ];
@@ -55,28 +61,41 @@ export function quickActionsFor({
   return [];
 }
 
-export function QuickActions(props: { isAdmin: boolean; isStaffViewer: boolean; assignedClientIds: string[] }) {
+const CARD_CLASS = "group flex min-h-20 items-start gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm";
+
+export function QuickActions(props: { isAdmin: boolean; isStaffViewer: boolean; assignedClientIds: string[] | null }) {
   const actions = quickActionsFor(props);
   if (actions.length === 0) return null;
   return (
     <nav aria-label="바로 가기" className="hidden gap-3 md:grid md:grid-cols-2 xl:grid-cols-4">
-      {actions.map((action) => (
-        <Link
-          key={action.label}
-          href={action.href}
-          className="group flex min-h-20 items-start gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary">
-            <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={action.icon} />
-            </svg>
-          </span>
-          <span className="min-w-0">
-            <span className="block text-base font-bold text-foreground group-hover:text-primary">{action.label}</span>
-            <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{action.description}</span>
-          </span>
-        </Link>
-      ))}
+      {actions.map((action) => {
+        const body = (
+          <>
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary">
+              <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={action.icon} />
+              </svg>
+            </span>
+            <span className="min-w-0">
+              <span className="block text-base font-bold text-foreground group-hover:text-primary">{action.label}</span>
+              <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{action.description}</span>
+            </span>
+          </>
+        );
+        // 주소를 아직 만들 수 없으면 링크가 아니다 — 자리는 그대로 두고(화면이 밀리지 않게) 누를 수만 없게 한다.
+        if (action.href === null) {
+          return <div key={action.label} aria-disabled="true" className={`${CARD_CLASS} cursor-wait opacity-60`}>{body}</div>;
+        }
+        return (
+          <Link
+            key={action.label}
+            href={action.href}
+            className={`${CARD_CLASS} transition-colors hover:border-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+          >
+            {body}
+          </Link>
+        );
+      })}
     </nav>
   );
 }

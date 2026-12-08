@@ -18,6 +18,10 @@ service cloud.firestore {
     }
 
     // 멀티롤 지원: roles 배열 우선, 없으면 레거시 role 단일값으로 폴백.
+    // ⚠️ 폴백은 `roles` 키가 **없을 때만**이다 — 키가 있으면 빈 배열이어도 그 값만 본다. 서버·화면의 `getUserRoles`는
+    // 빈 배열·알 수 없는 값뿐이어도 `role`로 폴백해, 둘이 다를 때는 rules가 더 엄격하다(B5-023). 사용자 문서는 서버만 쓰고
+    // 계정 만들기·고치기·가입 승인은 비어 있지 않은 `roles`만 쓴다(빈 배열은 400 `invalid-roles`) — 이 차이로 권한을 얻는 길은
+    // 없고, 그런 문서는 브라우저에서 덜 보일 뿐이다. users 읽기도 같은 `isAdmin()`(이 폴백)을 쓴다.
     function rolesOf(data) {
       return ('roles' in data) ? data.roles : [data.role];
     }
@@ -50,19 +54,25 @@ service cloud.firestore {
       return /databases/$(database)/documents/clients/$(clientId);
     }
 
-    // ⚠️ 문서 접근 호출(get/exists)은 **쿼리 한 건당 20회**가 상한이고, 같은 경로에 대한
-    // get은 캐시되지만 exists와 get은 **따로 계산된다**. 대상자 1명당 2회를 쓰면
-    // `1(사용자 문서) + 2×대상자수 ≤ 20` → 대상자 10명짜리 `in` 청크에서 21회가 되어
-    // **쿼리 전체가 permission-denied**로 거부됐다(담당 대상자 10명 이상인 사회복지사의
-    // 달력·할일·패턴·중복검사 조회가 전부 실패). 그래서 exists를 버리고 get 하나로 판정한다 —
-    // 없는 문서의 get은 null이므로 `!= null`로 먼저 걸러야 `.data` 접근 오류가 나지 않는다.
+    // ⚠️ 문서 접근 호출(get/exists) 상한은 Firestore 문서 기준 **단건 읽기·쿼리 요청 10회**다(다건 읽기·트랜잭션·
+    // 일괄 쓰기는 20회). 같은 경로의 get은 한 번만 세지만 exists와 get은 **따로 계산된다**. 예전에 대상자 1명당
+    // exists + get 2회를 써서 10명짜리 `in` 청크가 `1(사용자 문서) + 2×10 = 21`회로 쿼리 전체가 거부됐다(2026-08-12).
+    // 그래서 exists를 버리고 get 하나로 판정한다 — 없는 문서의 get은 null이므로 `!= null`로 먼저 걸러야 `.data`
+    // 접근 오류가 나지 않는다. 지금 쿼리 1건은 `1(사용자) + 대상자 수`회라 브라우저 `in` 청크를 **9**로 둔다
+    // (`RULES_CHECKED_IN_CHUNK_SIZE` — 1 + 9 = 10, B5-024). ⚠️ 에뮬레이터는 쿼리도 20회까지 통과시켜(1 + 19까지)
+    // 10명 청크(11회)가 테스트를 통과해도 운영에서는 거부될 수 있다. 여기에 문서 참조를 더하면 청크를 다시 계산한다.
     function clientDataIfReadable(clientId) {
       return get(clientPath(clientId));
     }
 
+    // 담당·팀 판정은 **활성 대상자**에게만 성립한다. 대상자를 지워도(soft-delete) assignedStaffIds가
+    // 남아, 예전에는 이전 담당자가 그 대상자의 근무·할 일·패턴을 계속 읽었다(B5-012). 같은 get을
+    // 다시 쓰므로(경로별 캐시) 호출 수는 그대로다. 서버도 같은 판정을 한다 — `by-clients`·`worker-summary`는
+    // 대상자 문서의 `isActive === true`를, 현황 이월(`readStaffVisibleClientIds`)은 쿼리의 `isActive == true`를 본다.
     function assignedToClient(clientId) {
       return signedIn()
         && clientDataIfReadable(clientId) != null
+        && clientDataIfReadable(clientId).data.isActive == true
         && request.auth.uid in clientDataIfReadable(clientId).data.assignedStaffIds;
     }
 
@@ -74,52 +84,60 @@ service cloud.firestore {
     // 해당 대상자의 팀이 내 팀 목록에 있는지 — 사회복지사 팀 단위 열람용.
     function clientTeamVisible(clientId) {
       return clientDataIfReadable(clientId) != null
+        && clientDataIfReadable(clientId).data.isActive == true
         && ('team' in clientDataIfReadable(clientId).data)
         && (clientDataIfReadable(clientId).data.team in myTeams());
     }
 
     match /users/{uid} {
-      // get도 list와 같은 의미로 제한: 본인·admin 외에는 활성 worker/coach 디렉터리 항목만.
-      // (기존엔 staff가 uid만 알면 admin 포함 임의 사용자 문서를 단건 조회할 수 있었다.)
-      allow get: if signedIn() && (
-        request.auth.uid == uid
-        || isAdmin()
-        || ((isStaff() || isCoach())
-          && resource.data.isActive == true
-          && resource.data.roles.hasAny(["worker", "coach"]))
-      );
-      // 디렉터리 조회: admin은 전체, staff/coach는 활성 worker/coach만.
-      // roles 배열 기준(겸직 포함). 마이그레이션으로 모든 user 문서에 roles가 존재해야 한다.
-      allow list: if isAdmin()
-        || ((isStaff() || isCoach())
-          && resource.data.isActive == true
-          && resource.data.roles.hasAny(["worker", "coach"]));
+      // 본인과 admin만 읽는다. 다른 역할이 보는 인력 목록은 화면이 쓰는 필드만 담은
+      // `directories/workers` 1건이다(`subscribeWorkers` — users 폴백은 admin만 한다).
+      //
+      // ⚠️ 예전에는 staff·coach가 활성 worker/coach 문서를 get·list했다. 그러면 worker를 겸한
+      // admin·staff 계정까지 loginId·email·mustChangePassword째 열렸다(B5-003·A3-012).
+      // `!roles.hasAny(["admin","staff"])`를 덧붙이는 것으로는 **목록이 막히지 않는다** — 목록 조회는
+      // 실제 문서가 아니라 쿼리 조건으로 판정되는데, 어떤 쿼리 조건도 "이 역할이 없다"를 증명하지
+      // 못해 에뮬레이터가 겸직 문서까지 돌려줬다. 그래서 non-admin의 users 읽기 자체를 닫았다.
+      // 본인 get은 비활성이어도 연다 — 앱 틀이 승인 대기·비활성 안내를 띄우려면 읽어야 한다.
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
       allow create, update, delete: if false;
     }
     // 파생 요약 문서. **문서마다 읽기 범위가 다르므로 id를 명시해 좁힌다** —
     // 와일드카드로 열면 새 요약을 추가할 때마다 조용히 같은 범위로 새어 나간다.
     //  - `workers`: 활성 worker/coach의 이름·역할·소속·메모. 달력·대시보드·설정이 users를
-    //    낱개(≈150건)로 읽던 것을 1건으로 접는다. 읽기 범위는 users list 규칙과 같다.
-    //  - `clients`: ⚠️ **여기서 읽을 수 없다.** 센터 전 대상자의 이름·팀이 들어 있어
-    //    직접 열면 clients를 담당 ∪ 팀으로 좁힌 것이 그대로 무너진다(주거코치는 검색만
-    //    가능해야 하고, 사회복지사도 담당 밖 명단을 열거하면 안 된다).
-    //    `/api/clients/search`가 서버에서 읽어 이름 일치분만, 최소 필드로 돌려준다.
+    //    낱개(≈150건)로 읽던 것을 1건으로 접는다. staff·coach가 인력 목록을 보는 **유일한** 경로다
+    //    (users는 admin만 읽는다) — 없거나 조각이면 `/api/directories/rebuild`가 다시 만든다.
+    //  - `clients`: ⚠️ **관리자만** 읽는다. 센터 전 대상자의 이름·팀이 들어 있어 다른 역할에게
+    //    열면 clients를 담당 ∪ 팀으로 좁힌 것이 그대로 무너진다(주거코치는 검색만 가능해야 하고,
+    //    사회복지사도 담당 밖 명단을 열거하면 안 된다). 그들에게는 `/api/clients/search`가 서버에서
+    //    읽어 이름 일치분만, 최소 필드로 돌려준다. 관리자는 clients 원본을 어차피 전부 읽으므로
+    //    새로 드러나는 것이 없다 — 관리자 홈이 원본 ≈150건 대신 이 1건을 듣는다(A6-084).
     // 쓰기는 /api/admin/*·/api/clients 서버 경계만.
     match /directories/{id} {
-      allow read: if id == "workers" && (isAdminOrStaff() || isCoach());
+      allow read: if (id == "workers" && (isAdminOrStaff() || isCoach()))
+        || (id == "clients" && isAdmin());
       allow create, update, delete: if false;
     }
     match /clients/{id} {
-      // 사회복지사(staff)는 담당 대상자 또는 본인 팀의 대상자를 조회. admin은 전체, worker는 담당만.
+      // 사회복지사(staff)는 담당 대상자 또는 본인 팀의 대상자를 조회. admin은 전체.
+      //
+      // ⚠️ 지원인력(worker)도 **여기 없다**(B5-011). rules는 필드를 거르지 못해, 담당 대상자 문서를 읽게 두면
+      // 장기요양 등급·월 금액·바우처·한도까지 함께 갔다. 지원인력 화면은 이름·서비스 이름만 쓰므로
+      // `/api/clients/mine`이 그것만 골라 준다. 겸직은 합집합이라 사회복지사·관리자를 겸하면 그 권한으로 읽는다.
+      // 근무·할 일의 담당 판정(`assignedToClient`)은 rules 안의 get()이라 이 읽기 규칙과 무관하게 동작한다.
       //
       // ⚠️ 주거코치(coach)는 **여기 없다.** 예전에는 전체를 조건 없이 읽어 바우처·장기요양
       // 금액이 든 대상자 문서를 센터 전원분 볼 수 있었다. 지금은 목록 조회도 단건 조회도
       // 막고, 이름 검색(`/api/clients/search`)이 최소 필드만 돌려준다 — 규칙은 "검색으로
       // 찾았는지"를 판단할 수 없으므로 열거를 막고 서버 경계를 거치게 하는 방식으로 강제한다.
+      //
+      // 지운(비활성) 대상자는 admin만 본다(복구·완전 삭제 화면) — 이전 담당자가 계속 읽던 것을 막는다
+      // (B5-012). 목록 조회는 `isActive == true` 조건을 함께 걸어야 한다(`subscribeScopedClients`).
       allow read: if isAdmin()
-        || (isWorker() && request.auth.uid in resource.data.assignedStaffIds)
-        || (isStaff() && ((request.auth.uid in resource.data.assignedStaffIds)
-          || ('team' in resource.data && resource.data.team in myTeams())));
+        || (resource.data.isActive == true
+          && isStaff() && ((request.auth.uid in resource.data.assignedStaffIds)
+            || ('team' in resource.data && resource.data.team in myTeams())));
       allow create, update, delete: if false;
     }
     match /schedules/{id} {
@@ -135,7 +153,7 @@ service cloud.firestore {
     // 무거운 월 근무는 /api/schedules/by-clients의 집계 캐시로 받고 여기서는 신호만 듣는다.
     // 읽기 범위는 schedules와 같게 유지하되 **담당·팀 판정이 되는 역할만** 허용한다 —
     // 주거코치·지원인력에게 열면 대상자 명단을 열거할 수 있게 된다.
-    // ⚠️ get 호출은 `1(사용자) + 1×대상자`다. `in` 청크를 10으로 유지해야 상한 20 안에 든다.
+    // ⚠️ get 호출은 `1(사용자) + 1×대상자`다. 쿼리 상한 10회 안에 들도록 `in` 청크는 9다(B5-024 — 위 `clientDataIfReadable`).
     match /scheduleVersions/{id} {
       allow read: if isAdmin()
         || (isStaff() && (assignedToClient(resource.data.clientId)
@@ -143,13 +161,19 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
     match /todos/{id} {
-      // staff는 담당/팀 대상자 할일 + 센터 공통(clientId 없음) 할일. worker는 담당 대상자 할일만.
+      // staff는 담당/팀 대상자 할일 + 센터 공통(clientId 없음) 할일.
+      // worker는 담당 대상자 할일 중 **'담당 지원인력에게도 보이기'를 체크한 것만**(`visibleToWorkers == true`, B5-013).
+      // 할 일 내용에는 상담·내부 메모가 적힌다 — 기본(필드 없음·false)은 사회복지사만 본다. 지원인력의 목록
+      // 조회는 `visibleToWorkers == true`를 함께 걸어야 한다(조건이 없으면 쿼리 전체가 거부된다, `todo.service`).
       // 주거코치는 할일을 보지 않는다(센터 공통 포함) — 근무표 열람 전용 역할이다.
       allow read: if isAdmin()
         || (isStaff() && (resource.data.clientId == null
           || assignedToClient(resource.data.clientId)
           || clientTeamVisible(resource.data.clientId)))
-        || (isWorker() && resource.data.clientId != null && assignedToClient(resource.data.clientId));
+        || (isWorker() && resource.data.clientId != null
+          // 필드가 없는 기존 할 일은 이 비교가 오류가 되어 거부된다(= 사회복지사만) — 쿼리 증명이 되는 단순 비교를 쓴다.
+          && resource.data.visibleToWorkers == true
+          && assignedToClient(resource.data.clientId));
       allow create, update, delete: if false;
     }
     match /houseCoachShifts/{id} {
@@ -172,8 +196,11 @@ service cloud.firestore {
       allow read: if isActive();
       allow create, update, delete: if false;
     }
+    // 관리자 설정(연차 부여값 등)은 admin만 읽는다. ⚠️ `apiConfig`(공휴일 API 키)는 **관리자도 브라우저로 읽지 않는다**(B5-027) —
+    // 예전에는 관리자 화면이 키 원문을 직접 읽어 입력칸에 채웠다. 키는 서버(`GET /api/holidays`)만 쓰고, 화면은
+    // `GET /api/holidays/api-key`로 저장 여부만 받는다. 아래 houseCoachConfig·teamConfig는 따로 넓게 연다(여러 match는 OR로 합쳐진다).
     match /settings/{id} {
-      allow read: if isAdmin();
+      allow read: if isAdmin() && id != "apiConfig";
       allow create, update, delete: if false;
     }
     // 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터.
@@ -205,8 +232,10 @@ service cloud.firestore {
     //
     // ⚠️ 문서 1건에 **전 인력의 불가 일정과 사유**가 들어 있다. 근무표를 짜는 사람은 봐야 하므로
     // 사회복지사까지 열지만, 주거코치·지원인력에게는 열지 않는다 — 열면 인력 명단 열거와
-    // 남의 개인 사정 열람이 한 번에 일어난다. 여는 근거는 users.memo와 같다
-    // ("관리자가 편집, 사회복지사가 열람").
+    // 남의 개인 사정 열람이 한 번에 일어난다. 여는 근거는 인력 메모(`directories/workers`의 memo — users는
+    // 관리자만 읽는다)와 같다("관리자가 편집, 사회복지사가 열람").
+    // 사회복지사는 **팀·담당과 무관하게 전 인력분**(사유 포함)을 읽는다 — 문서가 월·상시 1건씩이고 rules는 필드를
+    // 거르지 못해 좁힐 수 없다. 배정할 인력의 사정을 보는 용도라 설계 범위로 둔다(B5-022).
     // 쓰기는 /api/worker-availability(서버 Admin SDK)만 — 한 문서를 여럿이 함께 쓰므로
     // 브라우저가 직접 쓰면 남의 인력 항목을 통째로 덮는다.
     match /workerAvailability/{id} {

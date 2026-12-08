@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/services/client-month-schedules.service.test.ts
+// @vitest-environment jsdom
 // 달력 "고른 대상자 월 근무"는 **바뀐 것만** 받는다 — 신호의 월별 카운터와 브라우저 캐시로.
 // 예전에는 신호 1건·창 포커스 1번에도 고른 대상자 전원을 다시 받아 읽기 한도를 넘겼다.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +15,8 @@ const state = vi.hoisted(() => ({
   denied: new Set<string>(),
 }));
 
-vi.mock("@/lib/firebase", () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { getIdToken: async () => "token" } } }));
+vi.mock("@/lib/firestore", () => ({ db: {} }));
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn((_db, name: string) => ({ name })),
   query: vi.fn((ref: { name: string }, ...constraints: Constraint[]) => ({ name: ref.name, constraints })),
@@ -26,7 +27,6 @@ vi.mock("firebase/firestore", () => ({
     return () => {};
   }),
 }));
-vi.mock("./api-client", () => ({ getRequiredIdToken: async () => "token" }));
 vi.mock("@/utils/subscriptionError", () => ({ notifySubscriptionError: () => {} }));
 
 import { NO_SIGNAL_REFRESH_MS, subscribeClientMonthSchedules, subscribeClientRangeSchedules } from "./client-month-schedules.service";
@@ -233,6 +233,13 @@ describe("subscribeClientMonthSchedules — 바뀐 것만 받는다", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await flush();
     expect(state.requests).toHaveLength(2);
+  });
+
+  it("주거코치 응답에 없는 메모·대상자 이름은 빈 문자열로 채운다 — 화면이 undefined를 그리지 않게(B5-004)", async () => {
+    const seen: Array<Array<{ clientName?: unknown; note?: unknown }>> = [];
+    subscribe(2026, 8, ["c1"], COACH, (rows) => seen.push(rows));
+    await flush();
+    expect(seen.at(-1)).toEqual([expect.objectContaining({ clientId: "c1", clientName: "", note: "" })]);
   });
 });
 

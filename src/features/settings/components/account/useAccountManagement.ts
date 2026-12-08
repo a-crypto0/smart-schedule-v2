@@ -1,54 +1,69 @@
+// src/features/settings/components/account/useAccountManagement.ts
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { getUserRoles } from "@/domain/access/roles";
-import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount } from "@/domain/shared/csv/accounts";
+import { getUserRoles, hasAnyRole } from "@/domain/access/roles";
+import { generateAccountTemplate, parseAccountsFromCSV, type ParsedAccount } from "@/domain/access/accountCsv";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { LIST_PAGE_SIZE, clampPage, pageCountOf, pageItems } from "@/domain/shared/pagination";
 import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
-import {
-  createAccount,
-  resetAccountPassword,
-  resolveSignupRequest,
-  subscribeAllUsers,
-  subscribeClients,
-  toggleUserActive,
-  updateAccount,
-} from "@/services/settings.service";
+import { subscribeClients } from "@/services/client.service";
+import { subscribeAllUsers } from "@/services/user.service";
+import { createAccount, resetAccountPassword, resolveSignupRequest, toggleUserActive, updateAccount } from "@/services/account.service";
 import type { AppUser, Client, UserRole } from "@/types";
-import { UPDATE_ERROR_LABELS } from "@/features/settings/components/account/accountParts";
+import {
+  UPDATE_ERROR_LABELS,
+  accountCreateErrorMessage,
+  accountErrorMessage,
+  isPendingSignup,
+} from "@/features/settings/components/account/accountParts";
+import type { AddAccountFormValues } from "./AddAccountForm";
+import type { ResetPasswordState } from "./ResetPasswordDialog";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
-export const ACCOUNT_PAGE_SIZE = LIST_PAGE_SIZE;
+const ACCOUNT_PAGE_SIZE = LIST_PAGE_SIZE;
 
 export function useAccountManagement() {
   const [accounts, setAccounts] = useState<AppUser[]>([]);
-  const [clients, setClients] = useState<Client[]>([]);
-  const [form, setForm] = useState({ name: "", loginId: "", password: "", roles: ["worker"] as UserRole[] });
+  // 활성 대상자 — '계정 수정' 창의 담당 대상자 체크 목록에만 쓴다. null은 "아직 받지 않음"(창이 닫혀 있거나 첫 스냅샷 전).
+  const [clients, setClients] = useState<Client[] | null>(null);
+  const [form, setForm] = useState<AddAccountFormValues>({ name: "", loginId: "", password: "", roles: ["worker"] });
   const [adding, setAdding] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [editTarget, setEditTarget] = useState<AppUser | null>(null);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRole | "all">("all");
   const [page, setPage] = useState(1);
-  const [showCsv, setShowCsv] = useState(false);
   const { csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, setCSVImporting, handleCSVFileSelect } =
     useCsvPreview<ParsedAccount>(
       (text) => parseAccountsFromCSV(text, accounts.map((account) => account.loginId)),
       "계정",
     );
+  // 'CSV 일괄 등록' 블록의 파일 입력 — 등록을 마치면 이것만 비운다(대상자·패턴 화면과 같다).
+  const csvInputRef = useRef<HTMLInputElement>(null);
   const [resolvingUid, setResolvingUid] = useState<string | null>(null);
   const [pendingRoles, setPendingRoles] = useState<Record<string, UserRole[]>>({});
-  const [resetPasswordState, setResetPasswordState] = useState({
+  const [resetPasswordState, setResetPasswordState] = useState<ResetPasswordState>({
     isOpen: false,
-    selectedUid: null as string | null,
-    selectedName: null as string | null,
-    newPassword: null as string | null,
+    selectedUid: null,
+    selectedName: null,
+    newPassword: null,
     isLoading: false,
   });
 
   useEffect(() => subscribeAllUsers(setAccounts), []);
-  useEffect(() => subscribeClients(setClients), []);
+  // 대상자(≈150건)는 담당 대상자를 고를 수 있는 계정(사회복지사·지원인력)의 수정 창이 **열려 있을 때만** 구독한다
+  // (A6-056). 예전에는 계정 화면에 들어오기만 해도 구독해 창을 열지 않아도 진입마다 그만큼 읽었다.
+  // 닫으면 목록을 비운다 — 다음에 열 때 낡은 배정으로 체크를 초기화하면 저장이 남의 변경을 되돌린다.
+  const editingAssignments = editTarget !== null && hasAnyRole(editTarget, ["staff", "worker"]);
+  useEffect(() => {
+    if (!editingAssignments) {
+      setClients(null);
+      return;
+    }
+    return subscribeClients(setClients);
+  }, [editingAssignments]);
 
   const handleCSVImport = async () => {
     if (csvPreview.length === 0) {
@@ -69,19 +84,13 @@ export function useAccountManagement() {
     setCSVImporting(false);
     setCSVPreview([]);
     setCSVErrors([]);
-    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
-    if (fileInput) fileInput.value = "";
+    if (csvInputRef.current) csvInputRef.current.value = "";
     toast.success(`${successCount}개의 계정이 생성되었습니다.`);
     if (failedItems.length > 0) toast.error(`${failedItems.length}개의 계정 생성에 실패했습니다.`);
   };
 
   const downloadTemplate = () => {
-    const blob = new Blob([generateAccountTemplate()], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "account_template.csv";
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadTextFile(generateAccountTemplate(), "account_template.csv");
   };
 
   const handleAdd = async () => {
@@ -100,7 +109,7 @@ export function useAccountManagement() {
       setShowAddForm(false);
       toast.success("계정이 생성됐습니다.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "오류 발생");
+      toast.error(accountCreateErrorMessage(error));
     } finally {
       setAdding(false);
     }
@@ -114,8 +123,8 @@ export function useAccountManagement() {
     try {
       await toggleUserActive(uid, !currentActive);
       toast.success(!currentActive ? "활성화됐습니다." : "비활성화됐습니다.");
-    } catch {
-      toast.error("변경 중 오류가 발생했습니다.");
+    } catch (error) {
+      toast.error(accountErrorMessage(error, "변경 중 오류가 발생했습니다."));
     }
   };
   const handleSaveRoles = async (account: AppUser, roles: UserRole[]): Promise<boolean> => {
@@ -151,7 +160,7 @@ export function useAccountManagement() {
       await resolveSignupRequest(account.uid, action, action === "approve" ? roles : undefined);
       toast.success(action === "approve" ? `${account.name}님의 가입을 승인했습니다.` : "가입 신청을 거절했습니다.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "처리 중 오류가 발생했습니다.");
+      toast.error(accountErrorMessage(error, error instanceof Error ? error.message : "처리 중 오류가 발생했습니다."));
     } finally {
       setResolvingUid(null);
     }
@@ -191,7 +200,7 @@ export function useAccountManagement() {
     if (matchesNameQuery(account.name ?? "", normalizedQuery)) return true;
     return (account.loginId ?? "").toLowerCase().includes(normalizedQuery.toLowerCase());
   };
-  const isPending = (account: AppUser) => account.approvalStatus === "pending";
+  const isPending = isPendingSignup;
   const pendingAccounts = accounts.filter(isPending);
   const totalActiveAll = accounts.filter((account) => account.isActive && !isPending(account)).length;
   const activeAccounts = accounts.filter((account) => account.isActive && !isPending(account) && matchesFilter(account));
@@ -205,8 +214,8 @@ export function useAccountManagement() {
 
   return {
     accounts, clients, form, adding, showAddForm, setShowAddForm, editTarget, setEditTarget,
-    query, setQuery, roleFilter, setRoleFilter, showCsv, setShowCsv,
-    csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, resetPasswordState, resolvingUid,
+    query, setQuery, roleFilter, setRoleFilter,
+    csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, csvInputRef, resetPasswordState, resolvingUid,
     pendingAccounts, totalActiveAll, activeAccounts, inactiveAccounts, visibleActive,
     page: currentPage, pageCount, setPage,
     isFiltering, handleCSVFileSelect, handleCSVImport, downloadTemplate,

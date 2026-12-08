@@ -1,9 +1,9 @@
 // src/domain/schedule/timeMath.test.ts
 import { describe, expect, it } from "vitest";
 import {
-  isSundayDate,
   minuteOverlap,
   nightMinutes,
+  nightMinutesOnSpan,
   splitAtMidnight,
   toMinutes,
 } from "@/domain/schedule/timeMath";
@@ -34,10 +34,13 @@ describe("nightMinutes", () => {
   });
 });
 
-describe("isSundayDate", () => {
-  it("detects Sunday", () => {
-    expect(isSundayDate("2026-06-07")).toBe(true);  // 일
-    expect(isSundayDate("2026-06-08")).toBe(false); // 월
+describe("nightMinutesOnSpan", () => {
+  it("counts the night band on a continuous axis that runs past midnight", () => {
+    // 20:00 ~ 익일 08:00 → 22~24시 2h + 0~6시 6h
+    expect(nightMinutesOnSpan(toMinutes("20:00"), 1440 + toMinutes("08:00"))).toBe(480);
+    // 같은 날 03:00 ~ 07:00 → 3h, 익일 06시 이후는 세지 않는다
+    expect(nightMinutesOnSpan(toMinutes("03:00"), toMinutes("07:00"))).toBe(180);
+    expect(nightMinutesOnSpan(toMinutes("23:30"), 1440 + toMinutes("23:00"))).toBe(30 + 360);
   });
 });
 

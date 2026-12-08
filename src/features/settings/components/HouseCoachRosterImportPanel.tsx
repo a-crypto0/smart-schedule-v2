@@ -10,11 +10,15 @@ import {
   generateHouseCoachRosterTemplate,
   type ParsedCoachShiftCell,
 } from "@/domain/shared/csv/houseCoachRoster";
-import type { ParseError } from "@/domain/shared/csv/core";
+import { CSV_HOMONYM_HELP, type ParseError } from "@/domain/shared/csv/core";
+import { shiftFieldsFromPreset } from "@/domain/coach/houseCoachValidation";
 import { saveHouseCoachShiftsBatch } from "@/services/house-coach.service";
+import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift, HouseCoachShiftPreset, Worker } from "@/types";
 import toast from "react-hot-toast";
+import { round1 } from "@/domain/shared/rounding";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 interface Props {
   coaches: Worker[];
@@ -31,7 +35,7 @@ const SAVE_CHUNK = 200; // 서버 배치 한도
 function cellSummaryLabel(cell: ParsedCoachShiftCell): string {
   if (cell.kind === "work") return cell.preset?.code ?? "근무";
   if (cell.kind === "education") {
-    const hours = Math.round(((cell.educationMinutes ?? 0) / 60) * 10) / 10;
+    const hours = round1((cell.educationMinutes ?? 0) / 60);
     return `교육 ${hours}h`;
   }
   return HOUSE_COACH_DAY_TYPE_LABELS[cell.kind] ?? cell.kind;
@@ -53,12 +57,7 @@ export function HouseCoachRosterImportPanel({
   }, [existingShifts]);
 
   const downloadTemplate = () => {
-    const blob = new Blob([generateHouseCoachRosterTemplate(coaches, year, month)], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `house_coach_roster_${year}-${String(month).padStart(2, "0")}.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadTextFile(generateHouseCoachRosterTemplate(coaches, year, month), `house_coach_roster_${year}-${String(month).padStart(2, "0")}.csv`);
   };
 
   const reset = () => {
@@ -100,6 +99,8 @@ export function HouseCoachRosterImportPanel({
   const handleImport = async () => {
     if (rows.length === 0 || importing) return;
     setImporting(true);
+    // 앞에서 등록을 마친 칸 수 — 묶음(SAVE_CHUNK)마다 독립 요청이라 중간에 실패하면 앞 묶음은 이미 들어가 있다.
+    let saved = 0;
     try {
       const items = rows.map((cell) => {
         const base = {
@@ -111,16 +112,8 @@ export function HouseCoachRosterImportPanel({
           updatedBy: userUid,
         };
         if (cell.kind === "work") {
-          const p = cell.preset!;
-          return {
-            ...base,
-            startTime: p.startTime,
-            endTime: p.endTime,
-            isOvernightEnd: p.isOvernightEnd,
-            shiftCode: p.code,
-            ...(p.breakMinutes > 0 && { breakMinutes: p.breakMinutes }),
-            ...(p.nightBreakMinutes > 0 && { nightBreakMinutes: p.nightBreakMinutes }),
-          };
+          // 휴게 0분 코드도 0을 그대로 싣는다 — 빠지면 급여가 60분을 공제한다(A6-001)
+          return { ...base, ...shiftFieldsFromPreset(cell.preset!) };
         }
         return {
           ...base,
@@ -133,15 +126,25 @@ export function HouseCoachRosterImportPanel({
       });
 
       for (let i = 0; i < items.length; i += SAVE_CHUNK) {
-        await saveHouseCoachShiftsBatch(items.slice(i, i + SAVE_CHUNK));
+        const chunk = items.slice(i, i + SAVE_CHUNK);
+        await saveHouseCoachShiftsBatch(chunk);
+        saved += chunk.length;
       }
       toast.success(
         `${rows.length}건의 근무를 등록했습니다.` + (skipped > 0 ? ` (이미 배정된 ${skipped}칸 제외)` : ""),
       );
       onClose();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "알 수 없는 오류";
-      toast.error(`등록 중 오류가 발생했습니다: ${message}`);
+      // 오류 코드 → 안내는 근무 창·근무표 칸과 같은 표다. 같은 날짜를 여럿이 동시에 저장하면(락 경합 `schedule-busy`)
+      // "잠시 후 다시 시도해 주세요" — 자동으로 다시 보내지 않고 사용자가 다시 누른다(사용자 결정 2026-11-18).
+      const reason = scheduleErrorMessage(error, "등록 중 오류가 발생했습니다.");
+      if (saved > 0) {
+        // 다시 누르면 남은 칸만 보내게 등록된 칸을 목록에서 뺀다 — 그대로 두면 등록된 칸이 충돌로 거부된다.
+        setRows(rows.slice(saved));
+        toast.error(`${rows.length}건 중 앞 ${saved}건은 등록됐고 나머지 ${rows.length - saved}건은 등록되지 않았습니다. ${reason}`);
+      } else {
+        toast.error(reason);
+      }
     } finally {
       setImporting(false);
     }
@@ -167,6 +170,8 @@ export function HouseCoachRosterImportPanel({
           칸에는 근무 코드(예: N10)·주휴·연차·교육3(=3시간)을 적고, 빈 칸은 건너뜁니다.
           <br />
           <span className="text-amber-700">이미 배정된 날짜의 칸은 덮어쓰지 않고 건너뜁니다.</span>
+          <br />
+          {CSV_HOMONYM_HELP}
         </p>
         <div className="flex items-center justify-between">
           <Button variant="outline" size="sm" onClick={downloadTemplate}>템플릿 다운로드</Button>

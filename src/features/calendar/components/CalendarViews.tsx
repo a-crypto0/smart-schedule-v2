@@ -1,3 +1,6 @@
+// src/features/calendar/components/CalendarViews.tsx
+// 달력 본문 — 월(6주 격자)·목록·표 셋 중 하나를 그린다. 그릴 값은 useCalendarViewModel이 만든 것을
+// 묶음(model)으로, 누르면 할 일은 useCalendarActions가 만든 핸들러 묶음(handlers)으로 받는다.
 "use client";
 
 import { format, isSameMonth, isToday } from "date-fns";
@@ -5,56 +8,24 @@ import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/Button";
 import { AgendaView } from "@/features/calendar/components/AgendaView";
 import { CalendarCell } from "@/features/calendar/components/CalendarCell";
-import { CalendarPrintHeader, type PrintWorkerSummary } from "@/features/calendar/components/CalendarPrintHeader";
+import { CalendarPrintHeader } from "@/features/calendar/components/CalendarPrintHeader";
 import { getDateBucket } from "@/features/calendar/components/helpers/calendarBuckets";
-import type { ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
-import type { WorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import type { CalendarView } from "@/features/calendar/components/useCalendarPreferences";
+import type { CalendarViewModel } from "@/features/calendar/components/useCalendarViewModel";
 import type { CalendarLayers, HouseCoachShift, Schedule, Todo } from "@/types";
+import { WEEKDAY_LABELS } from "@/constants";
 
-const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const MatrixView = dynamic(() => import("@/features/calendar/components/MatrixView").then((module) => module.MatrixView), { ssr: false });
 
-interface CalendarViewsProps {
-  view: CalendarView;
-  year: number;
-  month: number;
-  monthPrefix: string;
-  currentDate: Date;
-  gridDates: Date[];
-  isLoading: boolean;
-  schedules: Schedule[];
-  todos: Todo[];
-  coachShifts: HouseCoachShift[];
-  schedulesByDate: Map<string, Schedule[]>;
-  todosByDate: Map<string, Todo[]>;
-  coachShiftsByDate: Map<string, HouseCoachShift[]>;
-  holidaySet: Set<string>;
-  layers: CalendarLayers;
-  isWorkerOnly: boolean;
-  scheduleNameMode: ScheduleNameMode;
-  workerColors?: Map<string, WorkerColor>;
-  adjustedScheduleIds: Set<string>;
-  /** 2인 동시 지원 표시가 있는데 짝이 없는 근무 id — 점선 `2인?`으로 그린다. */
-  lonePairScheduleIds: Set<string>;
-  todoColorByClient: boolean;
-  todoClientColorMap: Map<string, number>;
-  canWriteSelectedClient: boolean;
-  /** 주거코치 근무는 관리자만 편집 가능 — true면 카드 클릭·드래그를 막고 조회만 허용한다. */
-  coachReadOnly: boolean;
-  /** 인쇄 제목 괄호 이름 — 대상자 1명이면 대상자명, 지원인력만 1명 선택했으면 지원인력명. */
-  printTitleName?: string;
-  /** 인쇄 헤더 우측에 작게 표시할 지원인력 본인 근무 요약(없으면 미표시). */
-  printWorkerSummary?: PrintWorkerSummary;
-  showClientPicker: boolean;
-  hasClients: boolean;
-  showAllClientsLabel: string;
-  onPromptClientFilter: () => void;
-  onShowAllClients: () => void;
-  /** 일괄 작업을 위해 고른 날짜 — 월 뷰 셀 강조에 쓴다. */
-  selectedDates?: Set<string>;
-  /** 일괄 수정을 위해 고른 근무 id — 월 뷰 카드 강조에 쓴다. */
-  selectedScheduleIds?: Set<string>;
+/** 보기가 그리는 값 — useCalendarViewModel의 결과 중 이 컴포넌트가 쓰는 것. */
+type CalendarViewData = Pick<CalendarViewModel,
+  | "gridDates" | "filteredSchedules" | "visibleTodos" | "filteredCoachShifts"
+  | "schedulesByDate" | "todosByDate" | "coachShiftsByDate" | "scheduleNameMode" | "workerColorsForCards"
+  | "adjustedScheduleIds" | "lonePairScheduleIds" | "todoColorByClient" | "todoClientColorMap"
+  | "printTitleName" | "printWorkerSummary">;
+
+/** 날짜 칸·카드를 눌렀을 때 — 참조가 안정돼야 CalendarCell memo가 유효하다(useCalendarActions). */
+export interface CalendarViewHandlers {
   onDateClick: (date: string, x: number, y: number, modifiers: { shiftKey: boolean }) => void;
   onScheduleClick: (schedule: Schedule, modifiers?: { shiftKey: boolean; metaKey: boolean }) => void;
   onTodoClick: (todo: Todo) => void;
@@ -64,33 +35,46 @@ interface CalendarViewsProps {
   onQuickAdd?: (date: string) => void;
 }
 
+interface CalendarViewsProps {
+  view: CalendarView;
+  year: number;
+  month: number;
+  monthPrefix: string;
+  currentDate: Date;
+  /** 그릴 값 — 권한·화면 필터를 거친 근무·할 일·주거코치 근무와 날짜별 버킷, 이름·색, 인쇄 머리글. */
+  model: CalendarViewData;
+  isLoading: boolean;
+  holidaySet: Set<string>;
+  layers: CalendarLayers;
+  isWorkerOnly: boolean;
+  canWriteSelectedClient: boolean;
+  /** 주거코치 근무는 관리자만 편집 가능 — true면 카드 클릭·드래그를 막고 조회만 허용한다. */
+  coachReadOnly: boolean;
+  showClientPicker: boolean;
+  hasClients: boolean;
+  showAllClientsLabel: string;
+  onPromptClientFilter: () => void;
+  onShowAllClients: () => void;
+  /** 일괄 작업을 위해 고른 날짜 — 월 뷰 셀 강조에 쓴다. */
+  selectedDates?: Set<string>;
+  /** 일괄 수정을 위해 고른 근무 id — 월 뷰 카드 강조에 쓴다. */
+  selectedScheduleIds?: Set<string>;
+  handlers: CalendarViewHandlers;
+}
+
 export function CalendarViews({
   view,
   year,
   month,
   monthPrefix,
   currentDate,
-  gridDates,
+  model,
   isLoading,
-  schedules,
-  todos,
-  coachShifts,
-  schedulesByDate,
-  todosByDate,
-  coachShiftsByDate,
   holidaySet,
   layers,
   isWorkerOnly,
-  scheduleNameMode,
-  workerColors,
-  adjustedScheduleIds,
-  lonePairScheduleIds,
-  todoColorByClient,
-  todoClientColorMap,
   canWriteSelectedClient,
   coachReadOnly,
-  printTitleName,
-  printWorkerSummary,
   showClientPicker,
   hasClients,
   showAllClientsLabel,
@@ -98,13 +82,14 @@ export function CalendarViews({
   onShowAllClients,
   selectedDates,
   selectedScheduleIds,
-  onDateClick,
-  onScheduleClick,
-  onTodoClick,
-  onTodoToggle,
-  onCoachShiftClick,
-  onQuickAdd,
+  handlers,
 }: CalendarViewsProps) {
+  const {
+    gridDates, filteredSchedules: schedules, visibleTodos: todos, filteredCoachShifts: coachShifts,
+    schedulesByDate, todosByDate, coachShiftsByDate, scheduleNameMode, workerColorsForCards: workerColors,
+    adjustedScheduleIds, lonePairScheduleIds, todoColorByClient, todoClientColorMap, printTitleName, printWorkerSummary,
+  } = model;
+  const { onDateClick, onScheduleClick, onTodoClick, onTodoToggle, onCoachShiftClick, onQuickAdd } = handlers;
   if (view === "agenda") {
     return (
       <div className="flex-1 overflow-auto bg-background custom-scrollbar">
@@ -164,7 +149,7 @@ export function CalendarViews({
       <div className="calendar-header-row sticky top-0 z-10 grid min-w-0 grid-cols-7 border-b border-border bg-muted/50">
         {/* calendar-weekday — 인쇄에서 요일 글자를 근무 카드의 이름·시간과 같은 크기·굵기·먹색으로
             올리는 훅(globals.css @media print + 인쇄 창 스타일). 화면 표시는 그대로다. */}
-        {DAYS.map((day, index) => (
+        {WEEKDAY_LABELS.map((day, index) => (
           <div key={day} className={`calendar-weekday py-2.5 text-center text-xs font-semibold ${index === 0 ? "text-red-500" : index === 6 ? "text-blue-500" : "text-muted-foreground"}`}>
             {day}
           </div>

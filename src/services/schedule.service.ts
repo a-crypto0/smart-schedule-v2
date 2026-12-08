@@ -5,15 +5,16 @@ import {
   collection,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
-import { getMonthRange } from "@/domain/shared/dateHelpers";
-import { hasRole, isCenterViewer } from "@/domain/access/roles";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { isWorkerOnlyUser, readsOwnSchedulesOnly } from "@/domain/access/roles";
+import { sortSchedules } from "@/domain/schedule/scheduleOrder";
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
-import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
+import { orderForChunkedSave } from "@/domain/schedule/bulkSaveOrder";
+import type { ChunkCostItem } from "@/domain/schedule/chunkedSaveCost";
+import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
 import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift, WorkerMonthSummary } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiJson, getRequiredIdToken, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { invalidateHistoricalScheduleCache } from "@/utils/scheduleHistoryCache";
 import {
@@ -24,23 +25,19 @@ import {
 } from "./client-month-schedules.service";
 import {
   fetchCareCoachAnnualSchedules,
+  fetchSaveClientSchedules,
   fetchSchedulesForMutationScope,
-  nextDate,
-  previousDate,
-  sortSchedules,
   type ScheduleMutationScope,
 } from "./schedule-queries.service";
+import {
+  validateScheduleSaveOnServer,
+  type ScheduleSaveInput,
+  type ScheduleSaveValidation,
+} from "@/domain/schedule/scheduleSaveValidation";
+import { subscribeInChunks } from "./firestore-chunks";
 
 // 고른 대상자 월 근무(신호 + 브라우저 캐시)는 별도 모듈이다. 기존 호출부·테스트를 위해 다시 내보낸다.
 export { subscribeClientMonthSchedules };
-
-/** 본인 근무만 볼 수 있는 순수 지원인력인지 (겸직으로 상급 뷰어 권한이 있으면 false) */
-function isWorkerScoped(user: AppUser): boolean {
-  return hasRole(user, "worker") && !isCenterViewer(user);
-}
-
-
-
 
 function subscribeSchedulesForWorker(
   startDate: string,
@@ -48,15 +45,12 @@ function subscribeSchedulesForWorker(
   workerId: string,
   clientIds: string[],
   cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
-  if (clientIds.length === 0) {
-    cb([]);
-    return () => {};
-  }
-
-  const state = new Map<number, Schedule[]>();
-  const unsubs = chunkForInQuery(clientIds).map((ids, index) => {
-    const q = query(
+  return subscribeInChunks({
+    values: clientIds,
+    // rules의 worker 분기는 `workerId == uid`일 때만 연다 — 이 축이 빠지면 쿼리 전체가 거부된다(A6-004).
+    chunkQuery: (ids) => query(
       collection(db, COLLECTIONS.SCHEDULES),
       where("workerId", "==", workerId),
       where("clientId", "in", ids),
@@ -64,13 +58,15 @@ function subscribeSchedulesForWorker(
       where("date", "<=", endDate),
       orderBy("date"),
       orderBy("startTime"),
-    );
-    return onSnapshot(q, (snap) => {
-      state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-      cb(sortSchedules([...state.values()].flat()));
-    }, (err) => notifySubscriptionError("subscribeSchedules", err));
+    ),
+    toRow: (d) => ({ id: d.id, ...d.data() } as Schedule),
+    arrange: sortSchedules,
+    onRows: cb,
+    onError: (err) => {
+      notifySubscriptionError("subscribeSchedules", err);
+      onError?.(err);
+    },
   });
-  return () => unsubs.forEach((unsub) => unsub());
 }
 
 /**
@@ -91,12 +87,16 @@ const myMonthCache = new Map<string, { at: number; schedules: Schedule[] }>();
  *
  * 실시간 대신 **화면이 다시 보일 때 10분이 지났으면** 다시 받는다. 예전에는 모바일 앱 전환마다
  * (`visibilitychange` + `focus`로 2번) 그리고 달력 진입 때 스코프 키가 바뀌며 한 번 더 받았다.
+ *
+ * `onError`는 받기가 실패했을 때 — 실패하면 `cb`가 불리지 않으므로, 받을 때까지 '불러오는 중'을 보이는 화면은
+ * 이것으로 로딩을 풀고 안내한다(오류 콜백이 토스트만 띄우면 화면이 로딩에서 끝나지 않는다, A6-004).
  */
 export function subscribeMyMonthSchedules(
   uid: string,
   year: number,
   month: number,
   cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   const key = `${uid}:${year}-${String(month).padStart(2, "0")}`;
   let cancelled = false;
@@ -111,18 +111,16 @@ export function subscribeMyMonthSchedules(
     }
     inFlight = true;
     try {
-      const token = await getRequiredIdToken();
-      const response = await fetch(`/api/schedules/mine?year=${year}&month=${month}`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const body = await apiJson<{ schedules?: Schedule[] }>(`/api/schedules/mine?year=${year}&month=${month}`, {
+        statusError: (status) => `my-schedules-${status}`,
       });
-      if (!response.ok) throw new Error(`my-schedules-${response.status}`);
-      const body = await response.json();
       const schedules = sortSchedules(body.schedules ?? []);
       myMonthCache.set(key, { at: Date.now(), schedules });
       if (!cancelled) cb(schedules);
     } catch (error) {
       // 조용히 비우면 "근무가 없는 것"처럼 보인다 — 기존 구독 실패와 같은 방식으로 알린다.
       notifySubscriptionError("subscribeMyMonthSchedules", error);
+      if (!cancelled) onError?.(error);
     } finally {
       inFlight = false;
     }
@@ -145,55 +143,65 @@ export function resetMyMonthCacheForTest(): void {
   myMonthCache.clear();
 }
 
+/**
+ * 달력 월 근무 구독. 대상자 스코프는 `getCalendarClientScope`가 만든 **배열만** 받는다 — 예전의 `null`(무스코프)
+ * 분기는 센터 전체 월 근무(≈6,000건)를 구독했고, 호출부가 null을 넘기지 않는다는 약속 하나에 읽기 예산 규칙 1이
+ * 걸려 있었다. 이제 null을 넘기면 컴파일 오류다(A4-013).
+ */
 export function subscribeSchedulesByMonthForUser(
   year: number,
   month: number,
   user: AppUser | null,
-  clientScope: string[] | null,
+  clientScope: string[],
   cb: (schedules: Schedule[]) => void
 ): Unsubscribe {
   if (!user) {
     cb([]);
     return () => {};
   }
-  const { from, to } = getMonthRange(year, month);
-  const fromWithOvernight = previousDate(from);
-  const toWithOvernight = nextDate(to);
   // 지원인력 본인 달력은 서버 집계 캐시로 받는다(≈40건 → ≈6건). 편집 권한이 없어
   // 실시간이 필요 없고, 화면 복귀 때 10분이 지났으면 다시 받는다.
-  if (isWorkerScoped(user)) return subscribeMyMonthSchedules(user.uid, year, month, cb);
-  // 고른 대상자는 캐시 + 신호로 받는다(≈900건 → ≈45건). 무스코프는 이제 나오지 않는다.
-  if (clientScope !== null) return subscribeClientMonthSchedules(year, month, clientScope, user, cb);
-  return subscribeSchedulesByDateRange(fromWithOvernight, toWithOvernight, cb);
+  if (isWorkerOnlyUser(user)) return subscribeMyMonthSchedules(user.uid, year, month, cb);
+  // 고른 대상자는 캐시 + 신호로 받는다(≈900건 → ≈45건).
+  return subscribeClientMonthSchedules(year, month, clientScope, user, cb);
 }
 
+/**
+ * 홈(오늘~7일) 근무 구독. `onError`는 구독이 거부·실패했을 때 — 화면이 로딩을 풀고 안내하게 한다
+ * (오류 콜백이 토스트만 띄우면 홈이 스켈레톤에서 끝나지 않는다, A6-004).
+ */
 export function subscribeSchedulesByDateRangeForUser(
   startDate: string,
   endDate: string,
   user: AppUser | null,
   clientScope: string[] | null,
-  cb: (schedules: Schedule[]) => void
+  cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   if (!user) {
     cb([]);
     return () => {};
   }
-  if (isWorkerScoped(user)) {
-    return subscribeSchedulesForWorker(startDate, endDate, user.uid, clientScope ?? [], cb);
+  // ⚠️ 축은 화면 모드(`isWorkerOnlyUser`)가 아니라 rules가 허락하는 읽기로 고른다. 주거코치+지원인력
+  // 겸직은 화면상 '상급 뷰어'지만 schedules는 worker 분기(`workerId == uid`)로만 읽을 수 있다 —
+  // 아래 `clientId in …` 구독으로 떨어지면 담당 대상자에 남의 근무가 한 건만 있어도 쿼리 전체가 거부됐다.
+  if (readsOwnSchedulesOnly(user)) {
+    return subscribeSchedulesForWorker(startDate, endDate, user.uid, clientScope ?? [], cb, onError);
   }
   // 사회복지사 홈(오늘~7일)은 달력과 같은 대상자-월 캐시로 받는다 — 원본 8일치(≈240건)를 매 진입마다
   // 읽던 것을, 신호가 같으면 0건으로. 홈과 달력이 같은 캐시 항목을 본다.
   if (clientScope !== null && canReadScheduleVersions(user)) {
-    return subscribeClientRangeSchedules(startDate, endDate, clientScope, user, cb);
+    return subscribeClientRangeSchedules(startDate, endDate, clientScope, user, cb, onError);
   }
-  if (clientScope !== null) return subscribeSchedulesForClients(startDate, endDate, clientScope, cb);
-  return subscribeSchedulesByDateRange(startDate, endDate, cb);
+  if (clientScope !== null) return subscribeSchedulesForClients(startDate, endDate, clientScope, cb, onError);
+  return subscribeSchedulesByDateRange(startDate, endDate, cb, onError);
 }
 
-export function subscribeSchedulesByDateRange(
+function subscribeSchedulesByDateRange(
   startDate: string,
   endDate: string,
-  cb: (schedules: Schedule[]) => void
+  cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.SCHEDULES),
@@ -204,7 +212,10 @@ export function subscribeSchedulesByDateRange(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-  }, (err) => notifySubscriptionError("subscribeSchedulesByDateRange", err));
+  }, (err) => {
+    notifySubscriptionError("subscribeSchedulesByDateRange", err);
+    onError?.(err);
+  });
 }
 
 export async function saveSchedule(
@@ -214,10 +225,6 @@ export async function saveSchedule(
   await saveSchedulesBatch([{ ...data, ...(id && { id }) }]);
 }
 
-/**
- * 근무 편집기가 소비하는 쓰기/검증 조회 인터페이스. 기본은 실제 서버 경로(createLiveScheduleEditorApi)이며,
- * 시나리오 모드에서는 스냅샷 기반 구현으로 주입 교체한다(ScheduleModal·useCalendarDrag 공용).
- */
 // 최소 쓰기 계약(ScheduleWriteInput) + 시나리오 편집기가 활용할 수 있는 선택적 비정규화 필드.
 // 모달은 전부 채워 보내고 드래그는 최소 필드만 보낸다(서버 경로는 비정규화 필드를 무시하고 재산출).
 export type ScheduleEditorSaveInput = Omit<ScheduleWriteInput, "id"> & {
@@ -230,7 +237,34 @@ export type ScheduleEditorSaveInput = Omit<ScheduleWriteInput, "id"> & {
   createdBy?: string;
   updatedBy?: string;
 };
+/**
+ * 서버 사전 판정(POST /api/schedules/check) — 사회복지사의 실제 근무표만 붙는다(3-4 3-b · 계획 5.3 · B4 P03).
+ * rules가 근무자 축 조회를 거부해서 화면 판정에는 볼 수 있는 대상자 **전원**의 앞뒤 하루가 필요했다(담당 15~40명이면 저장 1건에 ≈43~185읽기).
+ * 이것이 있으면 근무 창·끌기는 판정을 서버에 맡기고(같은 읽기·같은 판정 — 저장과 같은 코드, 화면은 같은 문구) 화면은 근무 창에서 2인 동시
+ * 지원 표시를 붙이거나 뗄 때만 저장할 대상자의 그날을 읽는다. ⚠️ 최종 판정은 지금처럼 저장 트랜잭션이다 — 사전 판정이 실패하면 막지 않고 판정 없이 보낸다.
+ */
+export interface ScheduleServerCheck {
+  /** 저장할 대상자의 그날 ±1일(대상자 축 1건) — 2인 짝 찾기·표시 풀기 안내용(근무 창이 표시를 붙이거나 뗄 때만). 끌기는 부르지 않는다 */
+  fetchClientSchedules: (date: string, clientId: string) => Promise<Schedule[]>;
+  /** 판정 — `request.schedules`는 위 조회 결과(끌기는 빈 목록). 연간 누계는 서버가 읽는다 */
+  validate: (request: ScheduleSaveInput) => Promise<ScheduleSaveValidation>;
+}
+
+/** 사전 판정 요청 — 실패는 그대로 던진다(`validateScheduleSaveOnServer`가 받아 판정 없이 보낸다). */
+function postScheduleCheck(items: ScheduleWriteInput[]): Promise<unknown> {
+  return apiJson("/api/schedules/check", { method: "POST", json: { items }, fallback: "Failed to check schedules" });
+}
+
+/**
+ * 근무 편집기가 소비하는 쓰기/검증 조회 인터페이스. 기본은 실제 서버 경로(createLiveScheduleEditorApi)이며,
+ * 시나리오 모드에서는 스냅샷 기반 구현으로 주입 교체한다(ScheduleModal·useCalendarDrag 공용).
+ */
 export interface ScheduleEditorApi {
+  /**
+   * 쓰기 대상 — 시나리오 스냅샷이면 "scenario"(`useScenarioEditor`만 붙인다). 없으면 실제 근무(서버)다.
+   * 근무 창·끌기는 "scenario"일 때만 배정할 수 없는 인력을 막지 않고 경고한다(사용자 결정 2026-11-18) — 반영 때 서버가 막는다.
+   */
+  target?: "scenario";
   saveSchedule: (data: ScheduleEditorSaveInput, id?: string) => Promise<void>;
   /**
    * 여러 건을 **한 번에**(실제 경로는 한 트랜잭션) 저장한다 — 2인 동시 지원의 짝 표시처럼
@@ -242,6 +276,11 @@ export interface ScheduleEditorApi {
   fetchSchedulesForMutationScope: (scope: ScheduleMutationScope) => Promise<Schedule[]>;
   /** 돌봄코치 연간 한도 검증 — 대상자 1명 분량만 돌려준다. */
   fetchCareCoachAnnualSchedules: (year: number, clientId: string) => Promise<Schedule[]>;
+  /**
+   * 서버 사전 판정 — 있으면 근무 창·끌기는 위 두 조회 대신 이것을 쓴다. 사회복지사의 실제 근무표만 있다(`createLiveScheduleEditorApi`가
+   * 검증 스코프가 있을 때 붙인다). 관리자는 축 조회가 더 싸고(≈6읽기 vs ≈20) 시나리오는 스냅샷으로 판정하므로 없다.
+   */
+  serverCheck?: ScheduleServerCheck;
 }
 /**
  * 실제 서버 경로 구현. 검증 조회가 rules를 통과하려면 사용자·대상자 스코프가 필요하므로
@@ -258,11 +297,16 @@ export function createLiveScheduleEditorApi(
     deleteSchedule: (id) => deleteSchedule(id),
     fetchSchedulesForMutationScope: (scope) => fetchSchedulesForMutationScope(scope, user, clientScope),
     fetchCareCoachAnnualSchedules: (year, clientId) => fetchCareCoachAnnualSchedules(year, clientId),
+    // 스코프가 있는 사용자(사회복지사) — rules 때문에 화면 판정은 볼 수 있는 대상자 전원을 읽어야 했다. 판정은 서버에 맡긴다.
+    ...(clientScope !== null && {
+      serverCheck: {
+        fetchClientSchedules: (date, clientId) => fetchSaveClientSchedules(date, clientId, clientScope),
+        validate: (request) => validateScheduleSaveOnServer(request, postScheduleCheck),
+      },
+    }),
   };
 }
 
-// 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다.
-// 초과 필드(clientName·hours 등)는 서버가 무시하고 재산출한다.
 /** 응답의 영향 월 목록. 필드가 없는 예전 응답은 빈 배열 → 호출부가 전량 무효화로 폴백한다. */
 function readAffectedMonths(body: unknown): string[] {
   const months = (body as { affectedMonths?: unknown } | null)?.affectedMonths;
@@ -270,65 +314,61 @@ function readAffectedMonths(body: unknown): string[] {
 }
 
 /**
- * 청크 하나가 끝날 때마다 알린다.
+ * 청크 하나가 끝날 때마다 알린다 — 지금까지 저장된 건수와 **그 근무들**(보낸 순서 그대로).
  * ⚠️ 청크는 각각 **독립 트랜잭션**이라, 중간에 실패하면 앞선 청크는 이미 반영돼 있다.
- * 호출부가 "몇 건까지 됐는지"를 사용자에게 말할 수 있어야 부분 실패가 미궁이 되지 않는다.
+ * 호출부가 "몇 건까지 됐는지"를 사용자에게 말할 수 있어야 부분 실패가 미궁이 되지 않는다. 150건 넘는 새 근무는 보내는 순서를
+ * 바꾸므로(`orderForChunkedSave`) 저장된 것이 넘긴 목록의 앞부분이 아닐 수 있다 — 무엇이 들어갔는지는 `saved`로 안다.
  */
-export type BatchProgress = (done: number, total: number) => void;
+type BatchProgress = (done: number, total: number, saved: readonly ScheduleWriteInput[]) => void;
 
+// 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다. 일괄 패널(지난달 복사·패턴·CSV)·끌기는
+// 계약 필드만 만든다(`domain/schedule/scheduleWriteInput`, A5-053). 근무 창이 시나리오용으로 더 싣는 비정규화 필드
+// (clientName·hours 등 — ScheduleEditorSaveInput)는 서버가 무시하고 재산출한다.
+// 150건 넘는 새 근무 묶음은 대상자 묶음별로 모아 보낼 수 있다(`orderForChunkedSave` — 판정에 영향을 주는 두 근무의 앞뒤는 그대로라 서버 판정이
+// 같다). 청크마다 대상자가 몇 명뿐이라 게이트·신호·달력 재요청이 대상자마다 한 번이지만, 청크가 한 달을 잡아 근무자 축은 인력의 한 달을 읽는다 —
+// 두 순서의 청크별 서버 읽기를 셈해 늘지 않을 때만 묶음순이다(쓰기 상한에 걸리는 순서는 고르지 않는다, B4-001). `existing`은 화면이 검증 조회로
+// 든 기존 근무 — 셈에 넣는다(없으면 일괄 안의 근무끼리만 센다).
 export async function saveSchedulesBatch(
   items: ScheduleWriteInput[],
   onProgress?: BatchProgress,
+  existing: readonly ChunkCostItem[] = [],
 ): Promise<void> {
-  const token = await getRequiredIdToken();
+  const ordered = orderForChunkedSave(items, existing);
   const affectedMonths = new Set<string>();
-  for (let i = 0; i < items.length; i += MAX_SCHEDULE_BATCH_SIZE) {
-    const response = await fetch("/api/schedules", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ items: items.slice(i, i + MAX_SCHEDULE_BATCH_SIZE) }),
-    });
-    const body = await response.json().catch(() => null);
-    if (!response.ok) {
-      throw new Error((body as { error?: string } | null)?.error || "Failed to save schedules");
-    }
-    readAffectedMonths(body).forEach((month) => affectedMonths.add(month));
-    onProgress?.(Math.min(i + MAX_SCHEDULE_BATCH_SIZE, items.length), items.length);
-  }
+  await sendBatched("/api/schedules", ordered, {
+    method: "POST",
+    key: "items",
+    size: MAX_SCHEDULE_BATCH_SIZE,
+    fallback: "Failed to save schedules",
+    onChunk: async (response, _chunk, sent) => {
+      readAffectedMonths(await response.json().catch(() => null)).forEach((month) => affectedMonths.add(month));
+      onProgress?.(sent, ordered.length, ordered.slice(0, sent));
+    },
+  });
   // 청크마다 지우지 않고 한 번만 — 소비처가 같은 응답을 여러 번 다시 받지 않게 한다.
   invalidateHistoricalScheduleCache([...affectedMonths]);
 }
 
-export async function deleteSchedule(id: string): Promise<void> {
+async function deleteSchedule(id: string): Promise<void> {
   await deleteSchedulesBatch([id]);
 }
 
 export async function deleteSchedulesBatch(
   ids: string[],
-  onProgress?: BatchProgress,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<void> {
   if (ids.length === 0) return;
-  const token = await getRequiredIdToken();
   const affectedMonths = new Set<string>();
-  for (let i = 0; i < ids.length; i += MAX_SCHEDULE_BATCH_SIZE) {
-    const response = await fetch("/api/schedules", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ids: ids.slice(i, i + MAX_SCHEDULE_BATCH_SIZE) }),
-    });
-    const body = await response.json().catch(() => null);
-    if (!response.ok) {
-      throw new Error((body as { error?: string } | null)?.error || "Failed to delete schedules");
-    }
-    readAffectedMonths(body).forEach((month) => affectedMonths.add(month));
-    onProgress?.(Math.min(i + MAX_SCHEDULE_BATCH_SIZE, ids.length), ids.length);
-  }
+  await sendBatched("/api/schedules", ids, {
+    method: "DELETE",
+    key: "ids",
+    size: MAX_SCHEDULE_BATCH_SIZE,
+    fallback: "Failed to delete schedules",
+    onChunk: async (response, _chunk, sent) => {
+      readAffectedMonths(await response.json().catch(() => null)).forEach((month) => affectedMonths.add(month));
+      onProgress?.(sent, ids.length);
+    },
+  });
   invalidateHistoricalScheduleCache([...affectedMonths]);
 }
 
@@ -354,12 +394,11 @@ export async function fetchSchedulesByWorkers(
       month: String(month),
       workerIds: workerIds.slice(i, i + MAX_WORKERS_PER_REQUEST).join(","),
     });
-    const response = await fetch(`/api/schedules/by-workers?${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const body = await apiJson<{ shifts?: WorkerAxisShift[] }>(`/api/schedules/by-workers?${params}`, {
+      token,
+      statusError: () => "인력 근무 조회에 실패했습니다.",
     });
-    if (!response.ok) throw new Error("인력 근무 조회에 실패했습니다.");
-    const body = await response.json();
-    shifts.push(...((body.shifts ?? []) as WorkerAxisShift[]));
+    shifts.push(...(body.shifts ?? []));
   }
   return shifts;
 }
@@ -373,11 +412,8 @@ export async function fetchWorkerMonthSummary(
   year: number,
   month: number,
 ): Promise<WorkerMonthSummary> {
-  const token = await getRequiredIdToken();
   const params = new URLSearchParams({ workerId, year: String(year), month: String(month) });
-  const response = await fetch(`/api/schedules/worker-summary?${params}`, {
-    headers: { Authorization: `Bearer ${token}` },
+  return apiJson<WorkerMonthSummary>(`/api/schedules/worker-summary?${params}`, {
+    statusError: () => "대상자별 현황 조회에 실패했습니다.",
   });
-  if (!response.ok) throw new Error("대상자별 현황 조회에 실패했습니다.");
-  return (await response.json()) as WorkerMonthSummary;
 }

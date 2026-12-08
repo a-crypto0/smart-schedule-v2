@@ -1,7 +1,10 @@
+// src/features/calendar/components/helpers/calendar-legacy-print.ts
 import type { Holiday, Schedule } from "@/types";
 import { SERVICE_ABBR } from "@/constants/services";
+import { daysInMonth } from "@/domain/shared/dateHelpers";
+import { round1 } from "@/domain/shared/rounding";
+import { WEEKDAY_LABELS } from "@/constants";
 
-const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -10,7 +13,7 @@ function escapeHtml(value: string): string {
 }
 
 function displayHours(value: number): string {
-  return String(Math.round(value * 10) / 10);
+  return String(round1(value));
 }
 
 /** The old paper roster repeats workers beneath each seven-day week. No extra data is fetched. */
@@ -32,12 +35,12 @@ export function buildLegacyPrintHtml(
   }
   if (clientGroups.size === 0) clientGroups.set("", { name: titleName || "대상자", schedules: [] });
   const firstDay = new Date(year, month - 1, 1).getDay();
-  const lastDay = new Date(year, month, 0).getDate();
+  const lastDay = daysInMonth(year, month);
   const weekCount = Math.ceil((firstDay + lastDay) / 7);
   const holidayNames = new Map(holidays.map((holiday) => [holiday.date, holiday.name]));
   const baseTitle = `${year}년 ${month}월 근무표`;
   // 20 + 7 × (22 + 7 + 7) = 272mm, within A4 landscape's 283mm printable width.
-  const columns = `<col style="width:20mm">${DAYS.map(() => '<col style="width:22mm"><col style="width:7mm"><col style="width:7mm">').join("")}`;
+  const columns = `<col style="width:20mm">${WEEKDAY_LABELS.map(() => '<col style="width:22mm"><col style="width:7mm"><col style="width:7mm">').join("")}`;
   // A sheet always belongs to one client. Combining clients into a worker row hides whose shift it is.
   // Five worker/service rows per sheet keeps the familiar height legible on A4 landscape.
   const pageSpecs = [...clientGroups].sort((a, b) => a[1].name.localeCompare(b[1].name, "ko")).flatMap(([, group]) => {
@@ -60,7 +63,7 @@ export function buildLegacyPrintHtml(
 
   const pages = pageSpecs.map(({ pageWorkers, shifts, title }, pageIndex) => {
     const weeks = Array.from({ length: weekCount }, (_, weekIndex) => {
-      const dates = DAYS.map((_, dayIndex) => {
+      const dates = WEEKDAY_LABELS.map((_, dayIndex) => {
         const day = weekIndex * 7 + dayIndex - firstDay + 1;
         return day >= 1 && day <= lastDay ? day : null;
       });

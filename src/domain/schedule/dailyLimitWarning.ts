@@ -10,12 +10,11 @@
 // 막지는 않는다. `bulkSchedulePlan.test.ts`가 "a warning, not a wall"로 고정하듯
 // 소프트 한도는 사회복지사가 보고 판단할 값이지 차단 조건이 아니다.
 import {
-  getDailyLimitHours,
-  isDailyLimitHard,
-  matchesDailyLimitScope,
+  findDailyLimitExcess,
+  type DailyLimitExcess,
+  type DailyLimitPeer,
   type DailyLimitScopeInput,
-} from "@/domain/schedule/workCalculation";
-import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+} from "@/domain/schedule/dailyLimit";
 
 export interface SoftDailyLimitHit {
   date: string;
@@ -26,38 +25,38 @@ export interface SoftDailyLimitHit {
   totalHours: number;
 }
 
-/** 한도 합산에 필요한 최소 필드. `hours`가 없으면 0으로 센다(서버·모달과 동일). */
-export interface DailyLimitPeer extends DailyLimitScopeInput {
-  id?: string;
-  hours?: number;
-}
-
 /**
  * 소프트 한도를 넘는지 본다. 넘지 않거나 판정 대상이 아니면 `null`.
  *
  * - 하드 한도(시니어)는 호출 측이 이미 차단하므로 여기서는 **소프트만** 본다.
- * - 공백(미배정) 근무는 건너뛴다 — 일일 한도는 근무자별 합산인데 공백은 인력이
- *   정해지기 전 임시 칸이다. 서버(`schedules.ts`)·모달과 같은 기준이다.
- * - 합산 축(방문형=근무자 / 기관형=대상자)은 `matchesDailyLimitScope`가 정한다.
+ * - 넘는지는 저장 판정과 같은 `findDailyLimitExcess`가 정한다 — 공백(미배정)은 건너뛰고,
+ *   합산 축(방문형=근무자 / 기관형=대상자)은 `matchesDailyLimitScope`다.
  */
 export function checkSoftDailyLimit(
   candidate: DailyLimitScopeInput,
   effectiveHours: number,
-  peers: DailyLimitPeer[],
+  peers: readonly DailyLimitPeer[],
   excludeId?: string,
 ): SoftDailyLimitHit | null {
-  const limitHours = getDailyLimitHours(candidate.service);
-  if (limitHours === undefined || isDailyLimitHard(candidate.service)) return null;
-  if (isVacantWorkerId(candidate.workerId)) return null;
-
   const others = excludeId ? peers.filter((peer) => peer.id !== excludeId) : peers;
-  const sameDayHours = others
-    .filter((peer) => matchesDailyLimitScope(candidate, peer))
-    .reduce((sum, peer) => sum + (peer.hours ?? 0), 0);
+  return softDailyLimitHitOf(candidate, findDailyLimitExcess(candidate, effectiveHours, others));
+}
 
-  const totalHours = sameDayHours + effectiveHours;
-  if (totalHours <= limitHours) return null;
-  return { date: candidate.date, service: candidate.service, limitHours, totalHours };
+/**
+ * 넘침 판정(`findDailyLimitExcess` — 저장 판정 `checkScheduleWrite`의 `dailyLimitExcess`도 같은 값)을 경고 한 건으로.
+ * 넘지 않았거나 하드(시니어 — 저장 판정이 이미 막는다)면 null.
+ */
+export function softDailyLimitHitOf(
+  candidate: Pick<DailyLimitScopeInput, "date" | "service">,
+  excess: DailyLimitExcess | null,
+): SoftDailyLimitHit | null {
+  if (!excess || excess.hard) return null;
+  return {
+    date: candidate.date,
+    service: candidate.service,
+    limitHours: excess.limitHours,
+    totalHours: excess.usedHours + excess.addedHours,
+  };
 }
 
 /** "활동지원 12시간 초과 2건 · 방문요양 8시간 초과 1건" — 패널이 그대로 쓰는 요약. */

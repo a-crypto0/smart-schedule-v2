@@ -1,3 +1,4 @@
+// src/services/staff-attendance.service.ts
 import {
   collection,
   doc,
@@ -6,19 +7,20 @@ import {
   where,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import type { StaffAttendance } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiSend, sendBatched } from "./api-client";
 
-export type StaffAttendanceInput = Pick<
+type StaffAttendanceInput = Pick<
   StaffAttendance,
   "staffId" | "staffName" | "date" | "type" | "note"
 >;
 
 /**
- * 선택한 직원 한 명의 근태 기록만 구독한다(staffId 동등 필터 → 단일 필드 자동 인덱스).
+ * 선택한 직원 한 명의 근태 기록만 구독한다(staffId 동등 + date 범위 → 복합 인덱스
+ * `staffAttendance (staffId, date)`, firestore.indexes.json).
  * 직원과 연도 범위를 서버 쿼리에 함께 적용해 불필요한 문서 읽기를 피한다.
  * 근태 패널은 항상 한 명만 표시하므로 전체 직원 구독 대신 이 범위 구독을 사용한다.
  */
@@ -54,24 +56,10 @@ export async function deleteStaffAttendance(id: string): Promise<void> {
   await deleteStaffAttendanceBatch([id]);
 }
 
-export async function saveStaffAttendanceBatch(
+async function saveStaffAttendanceBatch(
   items: Array<StaffAttendanceInput & { id?: string }>,
 ): Promise<void> {
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < items.length; i += 200) {
-    const response = await fetch("/api/staff-attendance", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ items: items.slice(i, i + 200) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to save staff attendance");
-    }
-  }
+  await sendBatched("/api/staff-attendance", items, { method: "POST", key: "items", fallback: "Failed to save staff attendance" });
 }
 
 /** 직원별 연차 부여일수 구독 — settings/staffLeaveEntitlements (admin 전용 읽기) */
@@ -90,36 +78,10 @@ export function subscribeStaffLeaveEntitlements(
 
 /** 직원별 연차 부여일수 저장 — 화면 임시값이 아니라 서버에 영구 기록 */
 export async function saveStaffLeaveEntitlement(staffId: string, days: number): Promise<void> {
-  const token = await getRequiredIdToken();
-  const response = await fetch("/api/staff-attendance", {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ staffId, days }),
-  });
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to save leave entitlement");
-  }
+  await apiSend("/api/staff-attendance", { method: "PUT", json: { staffId, days }, fallback: "Failed to save leave entitlement" });
 }
 
-export async function deleteStaffAttendanceBatch(ids: string[]): Promise<void> {
+async function deleteStaffAttendanceBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += 200) {
-    const response = await fetch("/api/staff-attendance", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to delete staff attendance");
-    }
-  }
+  await sendBatched("/api/staff-attendance", ids, { method: "DELETE", key: "ids", fallback: "Failed to delete staff attendance" });
 }

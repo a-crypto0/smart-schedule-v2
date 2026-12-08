@@ -63,7 +63,6 @@ export function ScenarioPanel({
           자유롭게 고쳐 보고 원본과 비교할 수 있어요. 시나리오를 고쳐도 <strong>실제 근무표는 바뀌지 않습니다.</strong>
         </p>
 
-        {/* 새 시나리오 만들기 */}
         <div className="space-y-2 rounded-lg border border-gray-200 p-3">
           <label htmlFor="scenario-new-name" className="block text-sm font-medium text-gray-700">
             새 시나리오 만들기
@@ -74,7 +73,7 @@ export function ScenarioPanel({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void handleCreate(); }}
-            placeholder="예: 직원A 휴가案"
+            placeholder="예: 직원A 휴가안"
             maxLength={60}
             className="form-input"
           />
@@ -88,7 +87,6 @@ export function ScenarioPanel({
           </Button>
         </div>
 
-        {/* 시나리오 목록 */}
         <div className="space-y-2">
           <p className="text-xs font-medium text-gray-600">이달 시나리오 ({scenarios.length})</p>
           {scenarios.length === 0 ? (

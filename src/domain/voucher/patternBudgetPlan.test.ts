@@ -241,9 +241,57 @@ describe("buildPatternBudgetPlan — 하드 한도는 전체 취소가 아니라
     expect(plan.perPattern[0].okDates).toEqual([day(1)]);
     expect(plan.perPattern[0].okDates).toHaveLength(1);
   });
+
+  it("counts a mid-year overnight 돌봄코치 shift entirely in that year", () => {
+    // 22:00~06:00 야간은 해를 넘지 않으므로 실근무 전부가 그 해 누계에 들어간다(3-2 고정).
+    const overnight = { ...pattern({ service: "돌봄코치", startTime: "22:00", endTime: "06:00" }), isOvernightEnd: true };
+    const plan = buildPatternBudgetPlan(input({
+      patterns: [overnight],
+      clients: [client({})],
+      careCoachAnnualSchedules: [schedule({ id: "prior", service: "돌봄코치", date: "2026-01-05", hours: 234 })],
+    }));
+
+    expect(plan.perPattern[0].okDates).toEqual([]);
+    expect(plan.perPattern[0].limitSkippedDates).toHaveLength(5);
+  });
+
+  it("adds only this year's share of a 12/31 overnight 돌봄코치 shift, like the server (B1-006)", () => {
+    // 2026-12: 목요일 = 3·10·17·24·31. 22:00~06:00 야간 — 12/31만 해를 넘는다. 누계 230h에 12/3(7h)이 들어가면 237h.
+    // 10·17·24일은 실근무 전부(7h)라 240h를 넘는다. 12/31은 그해 몫(자정 전)만 더해 서버가 받는다 —
+    // 옛 계획은 실근무 전부를 그해에 더해 이 날도 건너뛰었다. (옛 코드에서 실패한다)
+    const overnight = {
+      ...pattern({ service: "돌봄코치", dayOfWeek: [4], startTime: "22:00", endTime: "06:00" }),
+      isOvernightEnd: true,
+    };
+    const plan = buildPatternBudgetPlan(input({
+      month: 12,
+      patterns: [overnight],
+      clients: [client({})],
+      careCoachAnnualSchedules: [schedule({ id: "prior", service: "돌봄코치", date: "2026-01-05", hours: 230 })],
+    }));
+
+    expect(plan.perPattern[0].okDates).toEqual(["2026-12-03", "2026-12-31"]);
+    expect(plan.perPattern[0].limitSkippedDates).toEqual(["2026-12-10", "2026-12-17", "2026-12-24"]);
+  });
 });
 
 describe("buildPatternBudgetPlan — 겹침·금액 바우처", () => {
+  it("rejects later selected patterns that collide with schedules accepted in the same batch", () => {
+    // patternApply.test.ts의 테스트 전용 buildPatternBatchPlan이 지키던 단언을 운영 함수로 옮겼다(B2-008):
+    // 같은 지원인력의 두 패턴 — 앞 패턴이 이번 배치에서 받은 날짜와 뒤 패턴이 겹치면 뒤 패턴 날짜를 건너뛴다.
+    const plan = buildPatternBudgetPlan(input({
+      patterns: [
+        pattern({ id: "pattern-1", clientId: "client-1", workerId: "worker-1" }),
+        pattern({ id: "pattern-2", clientId: "client-2", workerId: "worker-1" }),
+      ],
+      clients: [client({ id: "client-1" }), client({ id: "client-2" })],
+    }));
+
+    expect(plan.perPattern[0].okDates).toContain(day(1));
+    expect(plan.perPattern[1].okDates).toEqual([]);
+    expect(plan.perPattern[1].conflictDates).toEqual([day(1), day(8), day(15), day(22), day(29)]);
+  });
+
   it("keeps skipping conflicts as before instead of failing the batch", () => {
     const plan = buildPatternBudgetPlan(input({
       patterns: [pattern({})],

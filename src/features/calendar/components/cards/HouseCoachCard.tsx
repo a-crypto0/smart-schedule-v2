@@ -2,6 +2,7 @@
 import { memo } from "react";
 import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
 import type { HouseCoachShift } from "@/types";
+import { round1 } from "@/domain/shared/rounding";
 
 interface Props {
   shift: HouseCoachShift;
@@ -22,7 +23,7 @@ export const HouseCoachCard = memo(function HouseCoachCard({ shift, onClick, rea
   if (dayType !== "work") {
     const label = HOUSE_COACH_DAY_TYPE_LABELS[dayType] ?? dayType;
     const educationHours = typeof shift.educationMinutes === "number"
-      ? ` ${Math.round((shift.educationMinutes / 60) * 10) / 10}h`
+      ? ` ${round1(shift.educationMinutes / 60)}h`
       : "";
     return (
       <button

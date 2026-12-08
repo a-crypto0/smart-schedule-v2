@@ -1,3 +1,4 @@
+// src/features/settings/components/RateTablePanel.tsx
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { readSheet } from "read-excel-file/browser";
@@ -161,7 +162,6 @@ export function RateTablePanel() {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
       <SettingsPanelHeader
         title="단가표 관리"
         description="매년 변경되는 급여 단가를 관리합니다"
@@ -225,7 +225,6 @@ export function RateTablePanel() {
         </div>
       )}
 
-      {/* Service sections */}
       <div className="space-y-4 mt-4">
         {grouped.map(({ service, rows }) => (
           <div key={service} className="rounded-lg border border-border bg-card overflow-hidden">
@@ -288,7 +287,6 @@ export function RateTablePanel() {
         )}
       </div>
 
-      {/* Excel format guide */}
       <div className="mt-4 p-3 bg-primary/5 rounded-lg border border-primary/20">
         <p className="text-xs font-medium text-foreground mb-1">엑셀 업로드 형식</p>
         <p className="text-xs text-muted-foreground">
@@ -299,7 +297,6 @@ export function RateTablePanel() {
         </p>
       </div>
 
-      {/* Modal */}
       {modalOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-card rounded-xl shadow-xl w-full max-w-sm p-6 border border-border">

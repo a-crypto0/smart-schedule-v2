@@ -3,7 +3,8 @@
 // 자부담은 활동지원과 동일 계산식(휴게 공제 없음 + 가산 일 4h 캡)을 따르며,
 // 가산 일 4h 캡은 같은 근무자·같은 날짜의 활동지원과 합산해 적용한다(활동지원 우선).
 import type { Schedule } from "@/types";
-import { allocateTypeADayBonusMinutes, calcWork } from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { allocateTypeADayBonusMinutes } from "@/domain/schedule/typeABonusAllocation";
 import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/domain/payroll/rateSheet";
 import { csvRow } from "@/domain/shared/csv/core";
 
@@ -134,12 +135,12 @@ export function summarizeSelfPay({
 
 // ── 시급(단가) 적용 (월 비용 계산) ───────────────────────────────────────────
 
-export interface SelfPayCostRow extends SelfPaySummaryRow {
+interface SelfPayCostRow extends SelfPaySummaryRow {
   hourlyRate: number;    // 적용된 시급(단가)
   monthlyCost: number;   // 청구 시간 × 시급 (원)
 }
 
-export interface SelfPayCostSummary {
+interface SelfPayCostSummary {
   rows: SelfPayCostRow[];
   totalCost: number;
 }
@@ -161,11 +162,11 @@ export function applySelfPayRates(summary: SelfPaySummary, sheet: RateSheetValue
 // "누구에게 얼마를 지급할지"를 위해 같은 청구액을 근무 수행자(지원인력) 기준으로 재집계한다.
 // 각 근무 금액은 대상자별 시급을 적용하므로 지원인력 합계 = 대상자 합계와 일치한다.
 
-export interface SelfPayWorkerEntry extends SelfPayEntry {
+interface SelfPayWorkerEntry extends SelfPayEntry {
   amount: number;   // 이 근무의 지급액 (청구시간 × 대상자 시급)
 }
 
-export interface SelfPayWorkerRow {
+interface SelfPayWorkerRow {
   workerId: string;
   workerName: string;
   entryCount: number;
@@ -176,7 +177,7 @@ export interface SelfPayWorkerRow {
   entries: SelfPayWorkerEntry[];
 }
 
-export interface SelfPayWorkerSummary {
+interface SelfPayWorkerSummary {
   rows: SelfPayWorkerRow[];
   totalAmount: number;
 }

@@ -5,6 +5,7 @@
 import { useMemo } from "react";
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
 import type { Client, Schedule, ScenarioSchedule } from "@/types";
+import { round2 } from "@/domain/shared/rounding";
 
 interface Totals { hours: number; bonus: number; count: number; }
 
@@ -21,10 +22,10 @@ function aggregate(schedules: Array<Schedule | ScenarioSchedule>, monthPrefix: s
   return map;
 }
 
-const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
+const fmt = (n: number) => round2(n).toString();
 
 function Delta({ before, after }: { before: number; after: number }) {
-  const diff = Math.round((after - before) * 100) / 100;
+  const diff = round2(after - before);
   if (diff === 0) return <span className="text-gray-400">—</span>;
   const positive = diff > 0;
   return (
@@ -82,14 +83,12 @@ export function ScenarioComparePanel({ year, month, monthPrefix, original, snaps
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {/* 추가/삭제/유지 요약 */}
         <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-xs">
           <span>추가 <strong className="text-green-600">{diff.added.length}건</strong></span>
           <span>삭제 <strong className="text-red-600">{diff.removed.length}건</strong></span>
           <span>유지 <strong className="text-gray-700">{diff.keptCount}건</strong></span>
         </div>
 
-        {/* 대상자별 시간 비교 */}
         <div className="overflow-hidden rounded-lg border border-gray-200">
           <table className="w-full text-xs">
             <thead className="bg-gray-50 text-gray-500">

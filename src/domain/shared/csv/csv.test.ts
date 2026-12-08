@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCSV, generateParseErrorReport } from "@/domain/shared/csv/core";
-import { parseAccountsFromCSV } from "@/domain/shared/csv/accounts";
+import { csvCell, csvRow, csvSafeText, parseCSV, generateParseErrorReport } from "@/domain/shared/csv/core";
 import { parseClientsFromCSV } from "@/domain/shared/csv/clients";
 import { parsePatternsFromCSV } from "@/domain/shared/csv/patterns";
 import { parseSchedulesFromCSV } from "@/domain/shared/csv/schedules";
@@ -56,66 +55,7 @@ describe("parseCSV", () => {
   });
 });
 
-describe("parseAccountsFromCSV with quoted fields", () => {
-  it("accepts a password containing a comma when quoted", () => {
-    const csv = '이름,아이디,비밀번호,역할\n홍길동,hong01,"pa,ss123",staff';
-    const { valid, errors } = parseAccountsFromCSV(csv, []);
-    expect(errors).toEqual([]);
-    expect(valid).toHaveLength(1);
-    expect(valid[0]).toMatchObject({
-      name: "홍길동",
-      loginId: "hong01",
-      password: "pa,ss123",
-      roles: ["staff"],
-    });
-  });
-});
-
-describe("parseAccountsFromCSV with multiple roles", () => {
-  it("parses slash-separated roles into a normalized roles array", () => {
-    const csv = "이름,아이디,비밀번호,역할\n박준호,park789,password789,coach/worker";
-    const { valid, errors } = parseAccountsFromCSV(csv, []);
-    expect(errors).toEqual([]);
-    expect(valid).toHaveLength(1);
-    // 우선순위 순서(coach 가 worker 보다 앞)로 정규화
-    expect(valid[0].roles).toEqual(["coach", "worker"]);
-  });
-
-  it("rejects an unknown role token", () => {
-    const csv = "이름,아이디,비밀번호,역할\n김철수,kim123,password123,coach/manager";
-    const { valid, errors } = parseAccountsFromCSV(csv, []);
-    expect(valid).toHaveLength(0);
-    expect(errors).toHaveLength(1);
-  });
-
-  it("accepts Korean role labels", () => {
-    const csv = "이름,아이디,비밀번호,역할\n박준호,park789,password789,주거코치/지원인력\n이영희,lee456,password456,사회복지사";
-    const { valid, errors } = parseAccountsFromCSV(csv, []);
-    expect(errors).toEqual([]);
-    expect(valid).toHaveLength(2);
-    expect(valid[0].roles).toEqual(["coach", "worker"]);
-    expect(valid[1].roles).toEqual(["staff"]);
-  });
-});
-
 describe("column-order-independent headers", () => {
-  it("parses accounts when columns are reordered with extra columns", () => {
-    const csv = "역할,비고,이름,비밀번호,아이디\nworker,메모,홍길동,password1,hong01";
-    const { valid, errors } = parseAccountsFromCSV(csv, []);
-    expect(errors).toEqual([]);
-    expect(valid).toHaveLength(1);
-    expect(valid[0]).toMatchObject({ name: "홍길동", loginId: "hong01", password: "password1" });
-  });
-
-  it("reports missing required account columns by name", () => {
-    const csv = "이름,아이디\n홍길동,hong01";
-    const { valid, errors } = parseAccountsFromCSV(csv, []);
-    expect(valid).toHaveLength(0);
-    expect(errors).toHaveLength(1);
-    expect(errors[0].errors[0]).toContain("비밀번호");
-    expect(errors[0].errors[0]).toContain("역할");
-  });
-
   it("finds the 이름 column for clients regardless of position", () => {
     const csv = "번호,이름\n1,김영희\n2,박철수";
     const { valid, errors } = parseClientsFromCSV(csv, []);
@@ -147,7 +87,83 @@ describe("generateParseErrorReport", () => {
         errors: ["이름은 필수입니다.", "역할이 올바르지 않습니다."] },
     ]);
     expect(report.startsWith("﻿줄번호,내용,오류")).toBe(true);
-    expect(report).toContain('2,"a,""b","이름은 필수입니다. / 역할이 올바르지 않습니다."');
+    // 칸 쓰기는 다른 CSV와 같은 csvRow — 쉼표·따옴표가 든 칸만 감싼다
+    expect(report).toContain('2,"a,""b",이름은 필수입니다. / 역할이 올바르지 않습니다.');
+  });
+
+  it("올린 줄이 수식 글자로 시작하면 리포트의 내용 칸에 '를 붙인다 (B5-008)", () => {
+    const report = generateParseErrorReport([
+      { lineNumber: 3, content: '=HYPERLINK("http://x.test","눌러")', errors: ["이름은 필수입니다."] },
+    ]);
+    expect(report.split("\n")[1]).toBe(`3,"'=HYPERLINK(""http://x.test"",""눌러"")",이름은 필수입니다.`);
+  });
+});
+
+describe("CSV 수식 무해화 (B5-008)", () => {
+  it("csvCell은 = + - @로 시작하는 글자 앞에 '를 붙인다", () => {
+    expect(csvCell("=1+1")).toBe("'=1+1");
+    expect(csvCell("+82-10-0000-0000")).toBe("'+82-10-0000-0000");
+    expect(csvCell("-3시간 조정")).toBe("'-3시간 조정");
+    expect(csvCell("@SUM(A1)")).toBe("'@SUM(A1)");
+  });
+
+  it("탭·CR로 시작하는 글자와 전각 ＝ ＋ － ＠도 무해화한다", () => {
+    expect(csvCell("\t=1+1")).toBe("'\t=1+1");
+    // CR이 든 칸은 감싼다(행 끝으로 읽히지 않게)
+    expect(csvCell("\r=1+1")).toBe(`"'\r=1+1"`);
+    expect(csvCell("＝1+1")).toBe("'＝1+1");
+    expect(csvCell("＋1")).toBe("'＋1");
+    expect(csvCell("－1")).toBe("'－1");
+    expect(csvCell("＠x")).toBe("'＠x");
+  });
+
+  it("숫자는 숫자 칸 그대로 — 음수 금액도 '를 붙이지 않는다", () => {
+    expect(csvCell(-1)).toBe("-1");
+    expect(csvCell(-12500.5)).toBe("-12500.5");
+    expect(csvRow(["합계", -30000, 0])).toBe("합계,-30000,0");
+  });
+
+  it("글자로 넘긴 '-1'은 글자라 '를 붙인다 (숫자는 숫자로 넘긴다)", () => {
+    expect(csvCell("-1")).toBe("'-1");
+  });
+
+  it("날짜·시각·보통 이름·빈 칸은 그대로다", () => {
+    expect(csvRow(["2026-11-01", "09:00", "김영희", "", "활동지원"])).toBe("2026-11-01,09:00,김영희,,활동지원");
+  });
+
+  it("수식 글자가 가운데에 있는 값과 '로 시작하지만 수식 글자가 뒤따르지 않는 값은 그대로다", () => {
+    expect(csvCell("김=영희")).toBe("김=영희");
+    expect(csvCell("'abc")).toBe("'abc");
+  });
+
+  it("이미 '로 시작하고 수식 글자가 뒤따르는 값은 '를 하나 더 붙인다 (읽을 때 하나만 뗀다)", () => {
+    expect(csvSafeText("'=x")).toBe("''=x");
+  });
+
+  it("내보낸 줄을 parseCSV로 읽으면 원래 값이 그대로 돌아온다", () => {
+    const values = [
+      "=1+1",
+      '=HYPERLINK("http://x.test","눌러")',
+      "+82-10",
+      "-3시간 조정",
+      "@SUM(A1)",
+      "\t=탭",
+      "\r=CR",
+      "＝전각",
+      "'=이미 붙은 값",
+      "''=두 개",
+      "'abc",
+      "김=영희",
+      "보통, 쉼표",
+      "-1",
+    ];
+    const [row] = parseCSV(csvRow(values));
+    expect(row).toEqual(values);
+  });
+
+  it("keepFormulaGuard면 '를 떼지 않는다 (계정 CSV)", () => {
+    expect(parseCSV("'=abc,'-1", { keepFormulaGuard: true })).toEqual([["'=abc", "'-1"]]);
+    expect(parseCSV("'=abc,'-1")).toEqual([["=abc", "-1"]]);
   });
 });
 
@@ -199,5 +215,41 @@ describe("parseSchedulesFromCSV", () => {
     const { errors } = parseSchedulesFromCSV(csv, clients, workers);
     expect(errors[0].errors[0]).toContain("서비스");
     expect(errors[0].errors[0]).toContain("지원인력");
+  });
+});
+
+// A2-001 — 이름 키 Map은 같은 이름이면 뒤 항목이 앞 항목을 덮어, 동명이인의 근무·패턴이
+// 오류 없이 엉뚱한 사람에게 들어갔다. CSV에는 id 열이 없으니 그 행을 오류로 내야 한다.
+describe("CSV 동명이인 (A2-001)", () => {
+  const clients = [{ id: "c1", name: "김영희" }, { id: "c2", name: "김영희" }, { id: "c3", name: "이철수" }] as Client[];
+  const workers = [{ id: "w1", name: "박철수" }, { id: "w2", name: "박철수" }, { id: "w3", name: "최민수" }] as Worker[];
+
+  it("근무 CSV: 대상자·지원인력 이름이 둘 이상이면 그 행을 동명이인 오류로 낸다", () => {
+    const csv = [
+      "날짜,대상자,서비스,지원인력,시작,종료",
+      "2026-07-06,김영희,활동지원,최민수,09:00,12:00",
+      "2026-07-07,이철수,활동지원,박철수,09:00,12:00",
+      "2026-07-08,이철수,활동지원,최민수,09:00,12:00",
+    ].join("\n");
+    const { valid, errors } = parseSchedulesFromCSV(csv, clients, workers);
+    expect(valid.map((row) => [row.lineNumber, row.clientId, row.workerId])).toEqual([[4, "c3", "w3"]]);
+    expect(errors.map((error) => error.lineNumber)).toEqual([2, 3]);
+    expect(errors[0].errors).toEqual([expect.stringMatching(/^동명이인 — 대상자 '김영희'이\(가\) 2명/)]);
+    expect(errors[1].errors).toEqual([expect.stringMatching(/^동명이인 — 지원인력 '박철수'이\(가\) 2명/)]);
+    expect(errors[0].errors[0]).toContain("구분자");
+  });
+
+  it("패턴 CSV: 동명이인 행은 통과시키지 않는다 (저장 단계가 이름으로 첫 사람을 고르므로)", () => {
+    const csv = [
+      "대상자,요일,서비스,지원인력,시작,종료,공휴일제외,야간근무",
+      "김영희,월,활동지원,최민수,09:00,12:00,아니오,아니오",
+      "이철수,화,활동지원,박철수,09:00,12:00,아니오,아니오",
+      "이철수,수,활동지원,최민수,09:00,12:00,아니오,아니오",
+    ].join("\n");
+    const { valid, errors } = parsePatternsFromCSV(csv, clients, workers);
+    expect(valid.map((row) => row.lineNumber)).toEqual([4]);
+    expect(errors.map((error) => error.lineNumber)).toEqual([2, 3]);
+    expect(errors[0].errors[0]).toMatch(/^동명이인 — 대상자 '김영희'/);
+    expect(errors[1].errors[0]).toMatch(/^동명이인 — 지원인력 '박철수'/);
   });
 });

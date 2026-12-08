@@ -1,10 +1,11 @@
+// src/domain/payroll/staffAttendance.ts
 import type { StaffAttendance, StaffAttendanceType } from "@/types";
 
 export const STAFF_ATTENDANCE_TYPES = ["annual", "halfAnnual", "sick", "official"] as const;
 
 export type StaffAttendanceRecord = StaffAttendance;
 
-export interface StaffAttendanceStats {
+interface StaffAttendanceStats {
   annualEntitlement: number;
   usedAnnualLeave: number;
   remainingAnnualLeave: number;

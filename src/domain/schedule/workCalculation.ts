@@ -1,25 +1,24 @@
 // src/domain/schedule/workCalculation.ts
-// 근무 계산 엔진 — 가산 수당, 휴게시간 공제, 날짜 분할
-// 시간 산수(파싱·겹침·야간대·자정 분할)는 timeMath가 담당한다.
+// 근무 계산 핵심 — 휴게 공제, 세그먼트별 가산(바우처형·근로기준법), 근무 1건의 실근무·가산(calcWork).
+// 시간 산수(파싱·겹침·야간대·자정 분할)는 timeMath가 담당한다. 여러 근무가 나눠 쓰는 활동지원·자부담 가산
+// 일 4h 캡 배분은 `typeABonusAllocation`, 일일 한도 합산 축은 `dailyLimit`, 표시 자릿수·라벨은
+// `workHoursDisplay`에 있다(B1-004에서 나눴다).
 import {
-  allowsConcurrentClients,
-  getDailyLimitHours,
   hasBreakDeduction,
-  hasLtcAmountSurcharge,
   hasNoBonus,
-  isDailyLimitHard,
   isTypeABonusService,
   statutorySundayFactor,
+  UNLISTED_SERVICE_SUNDAY_FACTOR,
   usesHalfHourRounding,
 } from "@/domain/service/serviceRegistry";
-import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import { isSundayDate } from "@/domain/shared/dateHelpers";
 import {
-  isSundayDate,
   nightMinutes,
   splitAtMidnight,
-  toMinutes,
   type TimeSegment,
 } from "@/domain/schedule/timeMath";
+import { roundMinutesToHalfHour } from "@/domain/shared/rounding";
+import { buildWorkLabel } from "@/domain/schedule/workHoursDisplay";
 
 // 서비스별 능력(휴게 공제·가산 방식·30분 격자·일요일 배수·일일 한도)은
 // `domain/service/serviceRegistry`의 표 하나가 정한다. 예전에는 이 파일 머리에
@@ -28,65 +27,9 @@ import {
 
 // 활동지원·자부담: 휴게 공제 없음 + 가산 일 4h 캡 (바우처 시간/수당 계산 동일)
 // 캡은 "같은 **근무자**·같은 날짜(근무 시작일)"의 두 서비스 합산 기준이며,
-// 활동지원이 우선 인정되고 자부담은 잔여 한도만 인정된다.
+// 활동지원이 우선 인정되고 자부담은 잔여 한도만 인정된다. 근무 1건 안의 캡은 여기(calcWork),
+// 같은 근무자·같은 날 여러 근무의 공유 배분은 `typeABonusAllocation`이 같은 값을 쓴다.
 export const TYPE_A_DAILY_BONUS_CAP_MINUTES = 4 * 60;
-
-export { isTypeABonusService };
-
-export function roundMinutesToHalfHour(minutes: number): number {
-  return Math.round(minutes / 30) * 30;
-}
-
-/**
- * 달력 카드 표시용 시간.
- * - 활동지원·자부담: 30분 단위 반올림. 저장값도 같은 격자라 보통은 값이 그대로지만,
- *   자부담 규칙이 바뀌기 전에 저장된 근무(마이그레이션 미실행분)는 여기서 격자에 맞춘다.
- * - 그 외: 소수점 1자리 반올림
- *
- * 반올림 규칙이 없는 서비스가 원값을 그대로 돌려주던 탓에 카드에
- * `0.9166666666666666h`가 노출됐다. 기본값을 1자리로 둬서 다른 표시 경로
- * (fmtH·summaryShared.fmt)와 자릿수를 맞춘다.
- */
-export function getCalendarDisplayHours(service: string, hours: number): number {
-  if (!usesHalfHourRounding(service)) return roundHoursToOneDecimal(hours);
-  return roundMinutesToHalfHour(Math.round(hours * 60)) / 60;
-}
-
-/**
- * 달력 카드 표시용 가산 시간. 가산은 근로시간이 아닌 파생 수치라 서비스별 30분 규칙을
- * 따르지 않고 항상 소수점 1자리로 표시한다(현황 패널·인쇄 머리글과 동일 자릿수).
- */
-export function getCalendarDisplayBonusHours(bonusHours: number): number {
-  return roundHoursToOneDecimal(bonusHours);
-}
-
-export function roundHoursToOneDecimal(hours: number): number {
-  return Math.round(hours * 10) / 10;
-}
-
-// ── 내부 헬퍼 ──────────────────────────────────────────────────────────────
-
-/** 분 → "Xh" 또는 "X.Yh" (소수점 1자리) */
-export function fmtH(min: number): string {
-  const h = Math.round(min * 10 / 60) / 10;
-  return h % 1 === 0 ? `${h}h` : `${h.toFixed(1)}h`;
-}
-
-/**
- * 방문요양 요양급여 금액 가산 배수 (일요일 1.3, 공휴일 1.5, 그 외 1).
- * 데이케어·방문목욕·야간은 금액 가산 대상이 아니다. 공휴일이 우선한다.
- * 시작일(date) 기준으로 판정한다(금액·건수의 시작일 귀속 관행과 동일).
- */
-export function ltcVisitSurchargeFactor(
-  service: string,
-  date: string,
-  holidaySet: Set<string>,
-): number {
-  if (!hasLtcAmountSurcharge(service)) return 1;
-  if (holidaySet.has(date)) return 1.5; // 공휴일 우선
-  if (isSundayDate(date)) return 1.3;
-  return 1;
-}
 
 // ── 휴게시간 공제 ──────────────────────────────────────────────────────────
 
@@ -98,7 +41,7 @@ export function ltcVisitSurchargeFactor(
  * 상한 없이 비례하므로 13h 이상 장시간 근무도 4h마다 30분씩 계속 공제된다
  *   (예: 4h→30, 8.5h→60, 13h→90, 17.5h→120, 22h→150, 24h→150분).
  *
- * BREAK_SERVICES(돌봄코치, 일용근로)에만 적용
+ * 서비스 능력표의 breakDeduction이 켜진 서비스(`hasBreakDeduction` — 돌봄코치, 일용근로)에만 적용
  * (자부담은 활동지원과 동일하게 휴게 공제 없음 — 바우처 시간 계산)
  */
 export function calcBreakMinutes(rawMin: number, service: string): number {
@@ -109,6 +52,28 @@ export function calcBreakMinutes(rawMin: number, service: string): number {
 
 // ── 세그먼트별 가산 분 계산 ─────────────────────────────────────────────────
 
+/**
+ * 근로기준법 임금 가산(statutory) 한 세그먼트 — 야간 가산과 휴일 가산을 **합산**하는 서비스의 두 항목.
+ * - 야간: 야간대(22~06) 분 × 0.5
+ * - 휴일: 휴게를 뺀 실근로(effectiveSegMin) × 0.5(공휴일) 또는 × 능력표 일요일 배수(장기요양 방문 0.3 / 그 외 0.5).
+ *   휴게는 무급이라 가산 대상이 아니다(예: 돌봄코치 공휴일 10:00~22:00 → raw 12h − 휴게 1h = 11h → 가산 5.5h).
+ * 급여(payroll)는 두 항목을 나눠 보이고, calcWork는 합을 쓴다 — 같은 식이라 둘이 갈라지지 않는다.
+ */
+function statutorySegmentPremium(
+  seg: TimeSegment,
+  service: string,
+  holidaySet: Set<string>,
+  effectiveSegMin: number,
+): { night: number; holiday: number } {
+  const night = nightMinutes(seg.startMin, seg.endMin) * 0.5;
+  if (holidaySet.has(seg.date)) return { night, holiday: effectiveSegMin * 0.5 };
+  // 표에 없는 서비스는 종전대로 0.5다 — statutorySundayFactor가 undefined를 준다.
+  if (isSundayDate(seg.date)) {
+    return { night, holiday: effectiveSegMin * (statutorySundayFactor(service) ?? UNLISTED_SERVICE_SUNDAY_FACTOR) };
+  }
+  return { night, holiday: 0 };
+}
+
 function calcSegmentBonusMinutes(
   seg: TimeSegment,
   service: string,
@@ -117,18 +82,15 @@ function calcSegmentBonusMinutes(
 ): number {
   if (hasNoBonus(service)) return 0;
 
-  const nightMin = nightMinutes(seg.startMin, seg.endMin);
-  const isHol = holidaySet.has(seg.date);
-  const isSun = isSundayDate(seg.date);
-
   // 활동지원·자부담(바우처): 야간 가산과 휴일(공휴일·일요일) 가산을 겹쳐서 인정하지 않는다.
   // 휴일이면 근무 전체가 0.5x 가산이고 그 안의 야간분에 야간 가산을 추가로 더하지 않는다.
   // (예: 일요일 00:00~07:00 → 7h*0.5 = 3.5h. 야간 3h를 합산하지 않음)
   // 평일 야간은 종전대로 야간 가산 0.5x를 그대로 인정한다.
   if (isTypeABonusService(service)) {
-    if (isHol || isSun) return effectiveSegMin * 0.5;
+    if (holidaySet.has(seg.date) || isSundayDate(seg.date)) return effectiveSegMin * 0.5;
     // 활동지원(반올림 대상)은 평일 야간 가산도 야간 분을 0.5h 단위로 반올림해
     // 기본시간과 동일하게 깔끔한 0.25h 배수로 인정한다.
+    const nightMin = nightMinutes(seg.startMin, seg.endMin);
     const nightBase = usesHalfHourRounding(service)
       ? roundMinutesToHalfHour(nightMin)
       : nightMin;
@@ -136,22 +98,27 @@ function calcSegmentBonusMinutes(
   }
 
   // 그 외 서비스(근로기준법 임금 가산): 야간 가산 + 휴일/일요일 가산을 합산한다.
-  // 야간 가산: 0.5x
-  let bonusMin = nightMin * 0.5;
+  const premium = statutorySegmentPremium(seg, service, holidaySet, effectiveSegMin);
+  return premium.night + premium.holiday;
+}
 
-  // 공휴일·일요일 가산은 휴게시간을 뺀 실근로 시간(effectiveSegMin) 기준으로 계산한다.
-  // 휴게는 무급이라 가산 대상이 아니다. (예: 돌봄코치 공휴일 10:00~22:00 →
-  // raw 12h - 휴게 1h = 실근로 11h → 가산 11h*0.5 = 5.5h)
-  if (isHol) {
-    // 공휴일 가산: 전체 시간 0.5x
-    bonusMin += effectiveSegMin * 0.5;
-  } else if (isSun) {
-    // 일요일 가산: 장기요양 3종은 0.3x, 나머지는 0.5x
-    // 표에 없는 서비스는 종전대로 0.5다 — statutorySundayFactor가 undefined를 준다.
-    bonusMin += effectiveSegMin * (statutorySundayFactor(service) ?? 0.5);
-  }
-
-  return bonusMin;
+/**
+ * 근무를 자정으로 나눈 세그먼트와 각 세그먼트의 실근로(분).
+ * 휴게 공제는 근무 전체(raw 합계) 기준으로 산정된 뒤 세그먼트별 raw 비율로 안분한다(단일 세그먼트면 그대로 raw − 휴게).
+ * 활동지원은 기본시간을 0.5h 단위로 반올림하므로(calcWork), 휴일/일요일 가산도 같은 반올림된 실근무 기준으로
+ * 계산해 가산이 기본시간과 정합되게 한다(예: 16:50~17:10 = 20분 → 반올림 30분 → 공휴일 가산 30분*0.5 = 0.25h).
+ */
+function segmentsWithEffectiveMinutes(input: WorkCalcInput): Array<{ seg: TimeSegment; effectiveSegMin: number }> {
+  const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
+  const totalRaw = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
+  const breakMin = calcBreakMinutes(totalRaw, input.service);
+  const roundBonusBase = usesHalfHourRounding(input.service);
+  return segs.map((seg) => {
+    const rawEffectiveSegMin = totalRaw > 0
+      ? seg.rawMinutes - breakMin * (seg.rawMinutes / totalRaw)
+      : 0;
+    return { seg, effectiveSegMin: roundBonusBase ? roundMinutesToHalfHour(rawEffectiveSegMin) : rawEffectiveSegMin };
+  });
 }
 
 interface SegmentBonus {
@@ -160,29 +127,41 @@ interface SegmentBonus {
   bonusMin: number;
 }
 
-/** 세그먼트별 가산 분 (자정 넘김이면 시작일·익일 두 세그먼트로 분리) */
-function calcSegmentBonuses(input: WorkCalcInput, holidaySet: Set<string>): SegmentBonus[] {
-  const segs = splitAtMidnight(input.date, input.startTime, input.endTime, input.isOvernightEnd);
-  const totalRaw = segs.reduce((s, seg) => s + seg.rawMinutes, 0);
-  // 휴게 공제는 근무 전체(raw 합계) 기준으로 산정된 뒤, 휴일 가산 계산을 위해
-  // 세그먼트별 raw 비율로 안분한다(단일 세그먼트면 그대로 raw - 휴게).
-  const breakMin = calcBreakMinutes(totalRaw, input.service);
-  const roundBonusBase = usesHalfHourRounding(input.service);
-  return segs.map((seg) => {
-    const rawEffectiveSegMin = totalRaw > 0
-      ? seg.rawMinutes - breakMin * (seg.rawMinutes / totalRaw)
-      : 0;
-    // 활동지원은 기본시간을 0.5h 단위로 반올림하므로(calcWork), 휴일/일요일 가산도
-    // 같은 반올림된 실근무 기준으로 계산해 가산이 기본시간과 정합되게 한다.
-    // (예: 16:50~17:10 = 20분 → 반올림 30분 → 공휴일 가산 30분*0.5 = 0.25h)
-    const effectiveSegMin = roundBonusBase
-      ? roundMinutesToHalfHour(rawEffectiveSegMin)
-      : rawEffectiveSegMin;
-    return {
-      date: seg.date,
-      startMin: seg.startMin,
-      bonusMin: calcSegmentBonusMinutes(seg, input.service, holidaySet, effectiveSegMin),
-    };
+/**
+ * 세그먼트별 가산 분 (자정 넘김이면 시작일·익일 두 세그먼트로 분리).
+ * 캡 적용 전 값이다 — 여러 근무의 일 4h 캡 배분(`typeABonusAllocation`)이 이것을 배분 단위로 쓴다.
+ */
+export function calcSegmentBonuses(input: WorkCalcInput, holidaySet: Set<string>): SegmentBonus[] {
+  return segmentsWithEffectiveMinutes(input).map(({ seg, effectiveSegMin }) => ({
+    date: seg.date,
+    startMin: seg.startMin,
+    bonusMin: calcSegmentBonusMinutes(seg, input.service, holidaySet, effectiveSegMin),
+  }));
+}
+
+/** 급여 명세가 항목별로 보이는 근로기준법 가산 — 세그먼트(자정 분할)마다 야간·휴일 가산 분. */
+interface StatutoryPremiumSegment {
+  date: string;
+  nightBonusMinutes: number;
+  holidayBonusMinutes: number;
+}
+
+/**
+ * 근로기준법 가산 서비스(능력표 `bonus: "statutory"` — 급여 대상 돌봄코치·일용근로 포함)의 세그먼트별 야간·휴일 가산 분.
+ * 두 값의 합이 calcWork의 가산과 같다(같은 `statutorySegmentPremium`). 급여(payroll)가 이것으로 명세를 만든다 —
+ * 예전에는 급여가 같은 식을 따로 구현하고 능력표(가산 없음·일요일 배수)를 보지 않았다(A2-039).
+ * 가산 없는 서비스와 바우처형(활동지원·자부담 — 야간·휴일을 겹쳐 인정하지 않는다)은 0이다.
+ */
+export function getStatutoryPremiumSegments(
+  input: WorkCalcInput,
+  holidaySet: Set<string>,
+): StatutoryPremiumSegment[] {
+  const statutory = !hasNoBonus(input.service) && !isTypeABonusService(input.service);
+  return segmentsWithEffectiveMinutes(input).map(({ seg, effectiveSegMin }) => {
+    const premium = statutory
+      ? statutorySegmentPremium(seg, input.service, holidaySet, effectiveSegMin)
+      : { night: 0, holiday: 0 };
+    return { date: seg.date, nightBonusMinutes: premium.night, holidayBonusMinutes: premium.holiday };
   });
 }
 
@@ -230,16 +209,9 @@ function capTypeABonusMinutes(input: WorkCalcInput, holidaySet: Set<string>): nu
   );
 }
 
-function buildWorkLabel(effectiveMinutes: number, bonusMinutes: number, service: string): string {
-  const hasBonus = bonusMinutes > 0 && !hasNoBonus(service);
-  return hasBonus
-    ? `기본 ${fmtH(effectiveMinutes)} + 가산 ${fmtH(bonusMinutes)} = 총 ${fmtH(effectiveMinutes + bonusMinutes)}`
-    : fmtH(effectiveMinutes);
-}
-
 // ── 공개 인터페이스 ────────────────────────────────────────────────────────
 
-export interface WorkCalcInput {
+interface WorkCalcInput {
   date: string;
   startTime: string;
   endTime: string;
@@ -292,192 +264,4 @@ export function calcWork(input: WorkCalcInput, holidaySet: Set<string>): WorkCal
     totalHours: totalMinutes / 60,
     label: buildWorkLabel(effectiveMinutes, bonusMinutes, input.service),
   };
-}
-
-// ── 활동지원·자부담 가산 일 한도 공유 배분 ─────────────────────────────────
-
-export interface TypeADayBonusSchedule {
-  id: string;
-  workerId: string;
-  date: string;          // 근무 시작일 — 이 날짜 기준으로 일 한도를 공유한다
-  startTime: string;
-  endTime: string;
-  isOvernightEnd?: boolean;
-  service: string;
-  // 대상자(Client.splitBonusAtMidnight)가 켜져 있으면 자정 넘김 근무의 가산을
-  // 시작일/익일 세그먼트로 나눠 각 달력일 4h 캡에 따로 배분한다. (기본 false)
-  splitBonusAtMidnight?: boolean;
-}
-
-/**
- * 활동지원·자부담 가산의 일 4h 캡을 "같은 근무자 + 같은 날짜(근무 시작일)" 단위로
- * 합산 적용해 근무별 인정 가산 분을 배분한다. 즉 한 활동지원사가 하루에 인정받는
- * 가산은 담당 대상자가 여럿이어도 합산해 4h까지다(근무자가 다르면 각자 별도 4h).
- *
- * 배분 우선순위: 활동지원 → 자부담 (활동지원에서 이미 인정된 만큼 자부담 한도가 줄어든다).
- * 같은 서비스끼리는 시작 시각 순(동시각이면 id 순)으로 잔여 한도를 소진한다.
- * TYPE_A 외 서비스는 무시하며 반환 Map에 포함하지 않는다.
- *
- * @returns scheduleId → 인정 가산 분(minutes)
- */
-export function allocateTypeADayBonusMinutes(
-  schedules: TypeADayBonusSchedule[],
-  holidaySet: Set<string>,
-): Map<string, number> {
-  // 근무별 가산을 "배분 단위(unit)"로 펼친다.
-  // - 기본 근무: 근무 전체 가산을 시작일 그룹에 한 단위로 넣는다(자정 넘김 야간 포함).
-  // - splitBonusAtMidnight 근무: 자정 넘김 세그먼트를 각자의 달력일 그룹에 따로 넣어
-  //   날짜별로 4h 캡을 공유한다(한 scheduleId가 두 그룹에 걸칠 수 있다).
-  interface BonusUnit {
-    scheduleId: string;
-    service: string;
-    startMin: number;
-    uncappedMin: number;
-  }
-  const groups = new Map<string, BonusUnit[]>();
-  const pushUnit = (groupKey: string, unit: BonusUnit) => {
-    const group = groups.get(groupKey);
-    if (group) group.push(unit);
-    else groups.set(groupKey, [unit]);
-  };
-
-  for (const schedule of schedules) {
-    if (!isTypeABonusService(schedule.service)) continue;
-    // 미배정 근무는 근무자별 일 4시간 캡 그룹에서 제외한다.
-    // 그룹에 없는 일정의 가산은 호출부가 calcWork 결과로 처리한다.
-    if (isVacantWorkerId(schedule.workerId)) continue;
-    const segments = calcSegmentBonuses({
-      date: schedule.date,
-      startTime: schedule.startTime,
-      endTime: schedule.endTime,
-      service: schedule.service,
-      isOvernightEnd: schedule.isOvernightEnd ?? false,
-    }, holidaySet);
-
-    if (schedule.splitBonusAtMidnight) {
-      for (const seg of segments) {
-        if (seg.bonusMin <= 0) continue;
-        pushUnit(`${schedule.workerId}|${seg.date}`, {
-          scheduleId: schedule.id,
-          service: schedule.service,
-          startMin: seg.startMin,
-          uncappedMin: seg.bonusMin,
-        });
-      }
-    } else {
-      pushUnit(`${schedule.workerId}|${schedule.date}`, {
-        scheduleId: schedule.id,
-        service: schedule.service,
-        startMin: toMinutes(schedule.startTime),
-        uncappedMin: segments.reduce((s, seg) => s + seg.bonusMin, 0),
-      });
-    }
-  }
-
-  const allocated = new Map<string, number>();
-  for (const group of groups.values()) {
-    group.sort((a, b) => {
-      const priorityA = a.service === "자부담" ? 1 : 0;
-      const priorityB = b.service === "자부담" ? 1 : 0;
-      if (priorityA !== priorityB) return priorityA - priorityB;
-      if (a.startMin !== b.startMin) return a.startMin - b.startMin;
-      return a.scheduleId.localeCompare(b.scheduleId);
-    });
-
-    let remaining = TYPE_A_DAILY_BONUS_CAP_MINUTES;
-    for (const unit of group) {
-      const minutes = Math.min(unit.uncappedMin, remaining);
-      // 한 scheduleId가 여러 그룹(날짜)에 걸치면 각 그룹 인정분을 합산한다.
-      allocated.set(unit.scheduleId, (allocated.get(unit.scheduleId) ?? 0) + minutes);
-      remaining -= minutes;
-    }
-  }
-  return allocated;
-}
-
-/** 미배정 근무는 근무자별 배분 대상이 아니므로 자체 계산 가산을 유지한다. */
-export function allocatedOrUncappedTypeABonusMinutes(
-  schedule: TypeADayBonusSchedule,
-  allocation: ReadonlyMap<string, number>,
-  holidaySet: Set<string>,
-): number {
-  const allocated = allocation.get(schedule.id);
-  if (allocated !== undefined) return allocated; // 명시적인 0은 캡 소진 결과다.
-  return isVacantWorkerId(schedule.workerId)
-    ? calcWork({ ...schedule, isOvernightEnd: schedule.isOvernightEnd ?? false }, holidaySet).bonusMinutes
-    : 0;
-}
-
-/**
- * calcWork 결과에 "같은 근무자·같은 날짜"의 다른 활동지원·자부담 근무까지 고려한
- * 일 한도 공유 배분을 반영한다. TYPE_A 외 서비스면 원본 결과를 그대로 반환한다.
- * target.id가 있으면 sameDaySchedules에서 자기 자신을 제외한다(수정 미리보기용).
- */
-export function applyTypeADayBonusContext(
-  result: WorkCalcResult,
-  target: Omit<TypeADayBonusSchedule, "id"> & { id?: string },
-  sameDaySchedules: TypeADayBonusSchedule[],
-  holidaySet: Set<string>,
-): WorkCalcResult {
-  if (!isTypeABonusService(target.service)) return result;
-
-  const targetId = target.id ?? "__bonus-context-target__";
-  const allocation = allocateTypeADayBonusMinutes([
-    ...sameDaySchedules.filter((schedule) => schedule.id !== targetId),
-    { ...target, id: targetId },
-  ], holidaySet);
-
-  const bonusMinutes = allocatedOrUncappedTypeABonusMinutes(
-    { ...target, id: targetId }, allocation, holidaySet,
-  );
-  if (bonusMinutes === result.bonusMinutes) return result;
-
-  const totalMinutes = result.effectiveMinutes + bonusMinutes;
-  return {
-    ...result,
-    bonusMinutes,
-    totalMinutes,
-    bonusHours: bonusMinutes / 60,
-    totalHours: totalMinutes / 60,
-    label: buildWorkLabel(result.effectiveMinutes, bonusMinutes, target.service),
-  };
-}
-
-// ── 일일·주간 한도 체크 ────────────────────────────────────────────────────
-
-/**
- * 서비스별 일일 최대 근무 시간 (undefined = 제한 없음)
- * 하드/소프트 구분은 `isDailyLimitHard` — 시니어만 저장을 막고 나머지는 경고다.
- * 둘 다 능력표가 정하므로 여기서는 그대로 내보낸다.
- */
-export { getDailyLimitHours, isDailyLimitHard };
-
-/** 일일 한도 합산 대상 판정에 필요한 최소 필드 */
-export interface DailyLimitScopeInput {
-  date: string;
-  service: string;
-  workerId: string;
-  clientId: string;
-}
-
-/**
- * `candidate`가 `target`의 일일 한도에 함께 합산되는 근무인지.
- *
- * 같은 날·같은 서비스가 기본 조건이고, 나머지 한 축이 서비스 성격에 따라 갈린다:
- * - 방문형: **근무자** 기준. 한 사람이 하루에 몇 시간까지 일하느냐의 문제다.
- * - 기관형(주간활동·데이케어): **대상자** 기준. 한 인력이 여러 이용자를 동시에 담당하므로
- *   근무자로 합산하면 남의 이용시간까지 더해져 8시간을 늘 넘긴다. 이 한도는 원래
- *   이용자 1명의 하루 이용시간 제한이다.
- *
- * ⚠️ 호출 측에서 자기 자신(수정 대상 id)은 미리 제외하고 넘긴다.
- */
-export function matchesDailyLimitScope(
-  target: DailyLimitScopeInput,
-  candidate: DailyLimitScopeInput,
-): boolean {
-  if (candidate.date !== target.date) return false;
-  if (candidate.service !== target.service) return false;
-  return allowsConcurrentClients(target.service)
-    ? candidate.clientId === target.clientId
-    : candidate.workerId === target.workerId;
 }

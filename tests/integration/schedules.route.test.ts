@@ -1,6 +1,8 @@
 // schedules 라우트 POST/DELETE 트랜잭션 통합 테스트.
 // Firestore 에뮬레이터 + firebase-admin으로 실제 트랜잭션(락·겹침·계산·가산 재배분·감사로그)을
 // end-to-end 검증한다. 인증만 목킹하고 DB·계산은 전부 실제 코드 경로로 실행한다.
+// 실제 인증 경계(역할·겸직·임시 비밀번호)·실제 레이트리밋 버킷·판정 분기마다의 "거부하면 아무것도 쓰지 않는다"는
+// `scheduleSaveBranches.route.test.ts`(A3-007).
 //
 // 실행: npm run test:integration (firebase emulators:exec가 FIRESTORE_EMULATOR_HOST를 세팅).
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +12,8 @@ import type { NextRequest } from "next/server";
 const shared = vi.hoisted(() => ({
   editor: { uid: "admin-1", name: "관리자", role: "admin" as "admin" | "staff" },
   db: undefined as unknown,
+  /** 커밋 전 쓰기 수 검사(`assertScheduleTransactionWrites`)에 넘어간 값 — 실제 쓰기 수와 대조한다. */
+  writeCounts: [] as number[],
 }));
 
 vi.mock("@/server/firebase/admin", async () => {
@@ -23,9 +27,26 @@ vi.mock("@/server/firebase/admin", async () => {
   };
 });
 
+// 쓰기 수 검사는 그대로 하되 넘어간 값을 기록한다(실제 쓰기 수와 같아야 한다 — A3-022).
+vi.mock("@/server/schedules/scheduleRequestGuards", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/schedules/scheduleRequestGuards")>();
+  return {
+    ...actual,
+    assertScheduleTransactionWrites: (count: number) => {
+      shared.writeCounts.push(count);
+      actual.assertScheduleTransactionWrites(count);
+    },
+  };
+});
+
 import { POST, DELETE } from "@/app/api/schedules/route";
-import { getOrComputeMonthlyUsage } from "@/server/cache/monthlyUsageCache";
+import {
+  MAX_FULL_RECOMPUTES_PER_REQUEST,
+  getOrComputeMonthlyUsage,
+  monthlyUsageWindow,
+} from "@/server/cache/monthlyUsageCache";
 import { FieldValue, type Firestore } from "@/server/firebase/firestore";
+import { Transaction } from "firebase-admin/firestore";
 
 function db(): Firestore {
   return shared.db as Firestore;
@@ -132,6 +153,7 @@ beforeAll(() => {
 
 beforeEach(async () => {
   shared.editor = { uid: "admin-1", name: "관리자", role: "admin" };
+  shared.writeCounts = [];
   await clearAll();
   await seedClient("c1");
   await seedClient("c2");
@@ -462,6 +484,182 @@ describe("자정 분할 가산 — 형제 재배분의 조회 범위", () => {
   });
 });
 
+describe("DELETE 입구 — 오류 코드", () => {
+  // 공용 파서로 옮기기 전에 코드를 고정했다. 잘못된 id도 `invalid-schedule-batch-size`로 나가던 것은
+  // 대장이 부정확하다고 짚어(A3-042) 옮기면서 `invalid-schedule-ids`로 바꿨다 — 둘 다 400이고 화면 문구는 같다.
+  it("빈 목록·상한 초과는 배치 크기, 문자열 아님·잘못된 id는 id 오류", async () => {
+    const tooMany = Array.from({ length: 151 }, (_, index) => `id${index}`);
+    const cases: Array<[unknown[], string]> = [
+      [[], "invalid-schedule-batch-size"],
+      [tooMany, "invalid-schedule-batch-size"],
+      [["a", 1], "invalid-schedule-ids"],
+      [["a/b"], "invalid-schedule-ids"],
+      [["__x__"], "invalid-schedule-ids"],
+    ];
+    for (const [ids, error] of cases) {
+      const r = await del(ids as string[]);
+      expect({ ids: ids.length, status: r.status, body: r.body }).toEqual({ ids: ids.length, status: 400, body: { error } });
+    }
+    const missing = await DELETE(req({}));
+    expect(missing.status).toBe(400);
+    expect(await missing.json()).toEqual({ error: "invalid-schedule-batch-size" });
+  });
+
+  it("없는 근무는 schedule-not-found(400)", async () => {
+    expect(await del(["nope"])).toEqual({ status: 400, body: { error: "schedule-not-found" } });
+  });
+});
+
+describe("같은 id 두 번 — 400 invalid-schedule-ids (A3-042)", () => {
+  // 예전에는 둘 다 200이었다: 삭제는 한 문서에 schedule.delete 감사가 2건 남고 쓰기 수를 두 번 셌으며,
+  // 저장은 schedule.update 감사 2건에 마지막 항목이 말없이 이겼다. 화면은 같은 id를 두 번 보내지 않는다.
+  const base = { date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", note: "" };
+
+  it("삭제 — 아무것도 지우지 않고 감사도 남기지 않는다", async () => {
+    await post([{ ...base, startTime: "09:00", endTime: "10:00" }]);
+    const [row] = await listSchedules();
+
+    expect(await del([row.id, row.id])).toEqual({ status: 400, body: { error: "invalid-schedule-ids" } });
+    expect(await listSchedules()).toHaveLength(1);
+    expect(await countAudit("schedule.delete")).toBe(0);
+  });
+
+  it("저장 — 같은 근무를 두 번 고치는 요청은 아무것도 바꾸지 않는다", async () => {
+    await post([{ ...base, startTime: "09:00", endTime: "10:00" }]);
+    const [row] = await listSchedules();
+
+    const r = await post([
+      { ...base, id: row.id, startTime: "11:00", endTime: "12:00" },
+      { ...base, id: row.id, startTime: "13:00", endTime: "14:00" },
+    ]);
+    expect(r).toEqual({ status: 400, body: { error: "invalid-schedule-ids" } });
+    expect((await listSchedules())[0]).toMatchObject({ startTime: "09:00", endTime: "10:00" });
+    expect(await countAudit("schedule.update")).toBe(0);
+  });
+});
+
+/**
+ * 요청 하나가 근무 트랜잭션에서 실제로 낸 쓰기(set·update·delete·create) 수.
+ * 레이트리밋 버킷은 앞선 별도 트랜잭션이라 뺀다. 테스트는 한 번에 한 요청이라 재시도가 없다.
+ */
+async function countTransactionWrites(run: () => Promise<unknown>): Promise<number> {
+  let writes = 0;
+  const methods = ["set", "update", "delete", "create"] as const;
+  const spies = methods.map((method) => {
+    const original = Transaction.prototype[method] as (...args: unknown[]) => unknown;
+    return vi.spyOn(Transaction.prototype, method).mockImplementation(function (this: Transaction, ...args: unknown[]) {
+      const ref = args[0] as { path?: string } | undefined;
+      if (!ref?.path?.startsWith("scheduleMutationRateLimits/")) writes += 1;
+      return original.apply(this, args);
+    } as never);
+  });
+  try {
+    await run();
+  } finally {
+    spies.forEach((spy) => spy.mockRestore());
+  }
+  return writes;
+}
+
+describe("락 경합 — SDK 재시도를 넘긴 ABORTED (A3-024)", () => {
+  it("원문 500이 아니라 schedule-busy(409)로 돌려준다", async () => {
+    const database = db();
+    const original = database.runTransaction.bind(database);
+    const aborted = Object.assign(new Error("10 ABORTED: Too much contention on these documents. Please try again."), { code: 10 });
+    // 첫 트랜잭션은 레이트리밋 버킷, 두 번째가 근무 저장이다.
+    const spy = vi.spyOn(database, "runTransaction")
+      .mockImplementationOnce(original as never)
+      .mockImplementationOnce(async () => { throw aborted; });
+    try {
+      const r = await post([{
+        date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "10:00", note: "",
+      }]);
+      expect(r).toEqual({ status: 409, body: { error: "schedule-busy" } });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+// 독립 읽기를 함께 보내도(3-4 3-c · P14) 락 읽기가 끝난 **뒤에** 검증 조회가 나가야 같은 날짜를 만지는 저장이 줄을 선다 — 함께 보내면
+// 조회가 먼저 처리되고 그사이 다른 저장이 커밋한 뒤 락을 읽는 틈이 생겨 겹치는 두 근무가 모두 저장될 수 있다.
+// ⚠️ 에뮬레이터는 이 틈을 드러내지 않는다 — 락을 검증 조회와 함께 보내도, 락을 아예 빼도 이 테스트는 통과했다(2026-11-19 확인, 트랜잭션을
+// 사실상 차례로 처리한다). 그래서 이 테스트는 **결과**(날짜마다 하나, 진 쪽 409)만 고정하고, "락 → 검증 조회" 순서는 가짜 DB의 왕복 기록
+// (`schedules.mutationTrace.test.ts`의 `expectValidationAfterLocks`)이 고정한다.
+describe("동시 저장 — 겹치는 두 근무는 하나만 남는다 (락 → 검증 조회, 3-4 3-c)", () => {
+  it("같은 인력·겹치는 시간·다른 대상자 두 요청을 날짜 4개에서 함께 보내면 날짜마다 많아야 하나 — 나머지는 409", async () => {
+    const dates = ["2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05"];
+    const results = await Promise.all(dates.flatMap((date) => [
+      post([{ date, clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "11:00", note: "" }]),
+      post([{ date, clientId: "c2", service: "활동지원", workerId: "w1", startTime: "10:00", endTime: "12:00", note: "" }]),
+    ]));
+
+    const stored = await listSchedules();
+    for (const date of dates) expect(stored.filter((schedule) => schedule.date === date).length, date).toBeLessThanOrEqual(1);
+    expect(results.filter((result) => result.status === 200)).toHaveLength(stored.length);
+    expect(stored.length).toBeGreaterThan(0);
+    // 진 쪽은 겹침(앞 저장을 보고) 또는 경합 소진(schedule-busy) — 둘 다 409, 사용자가 다시 시도한다.
+    for (const result of results.filter((entry) => entry.status !== 200)) {
+      expect(["schedule-overlap", "schedule-busy"]).toContain(result.body.error);
+      expect(result.status).toBe(409);
+    }
+  });
+});
+
+describe("커밋 전 쓰기 수 = 실제 쓰기 수 (A3-022)", () => {
+  // 넘기 전에 409로 돌려주려고 미리 센다. 덜 세면 Firestore가 커밋 자체를 거부해 500이 되고,
+  // 더 세면 실제로는 들어가는 배치를 409로 거부한다(한 달 31일 150건 → 실제 452인데 482로 세던 것).
+  it("저장 — 다른 달의 형제(7/1 저장의 6/30 형제)까지 조직 월 게이트를 센다", async () => {
+    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await post([{
+      date: "2026-06-30", clientId: "split-c", service: "자부담",
+      workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true,
+    }]);
+    await seedHoliday("2026-07-01");
+    shared.writeCounts = [];
+
+    const writes = await countTransactionWrites(() => post([{
+      date: "2026-07-01", clientId: "split-c", service: "활동지원",
+      workerId: "w1", startTime: "09:00", endTime: "17:00", note: "",
+    }]));
+
+    // 형제(6/30)가 실제로 갱신됐는지 — 이 조건이 깨지면 테스트가 아무것도 보지 않는다.
+    expect(await countAudit("schedule.update")).toBe(1);
+    expect(shared.writeCounts).toEqual([writes]);
+  });
+
+  it("저장 — 같은 달 여러 날짜는 조직 월 게이트 1건이다", async () => {
+    const writes = await countTransactionWrites(() => post([
+      { date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "10:00", note: "" },
+      { date: "2026-06-02", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "10:00", note: "" },
+      { date: "2026-06-03", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "10:00", note: "" },
+    ]));
+    expect(shared.writeCounts).toEqual([writes]);
+  });
+
+  it("삭제 — 형제의 달까지 센다(종전 그대로)", async () => {
+    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedHoliday("2026-07-01");
+    await post([
+      { date: "2026-06-30", clientId: "split-c", service: "자부담",
+        workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true },
+      { date: "2026-07-01", clientId: "split-c", service: "활동지원",
+        workerId: "w1", startTime: "09:00", endTime: "17:00", note: "" },
+      { date: "2026-07-02", clientId: "c1", service: "활동지원",
+        workerId: "w1", startTime: "09:00", endTime: "10:00", note: "" },
+    ]);
+    const rows = await listSchedules();
+    shared.writeCounts = [];
+
+    const writes = await countTransactionWrites(() => del(
+      rows.filter((row) => row.date !== "2026-06-30").map((row) => row.id),
+    ));
+
+    expect(await countAudit("schedule.update")).toBe(1);
+    expect(shared.writeCounts).toEqual([writes]);
+  });
+});
+
 describe("삭제 경로의 형제 조회 범위 — 저장 경로와 같아야 한다", () => {
   // 삭제는 남은 형제의 가산을 **다시 계산해 저장**한다. 그 계산이 불완전한 집합에서
   // 나오면 형제 문서에 부풀린 가산이 그대로 기록되고, 감사 로그에는 정상적인
@@ -541,6 +739,30 @@ describe("저장 경로도 같은 결함이 있었다 — 계산 입력 ≠ 기�
   });
 });
 
+/**
+ * 현황 이월 요약을 **다 받을 때까지** 부른다. 한 요청은 재계산을 예산만큼만 하고 나머지 달을 미루므로(A3-004)
+ * 달력처럼 `pendingMonths`가 빌 때까지 다시 부른다.
+ */
+async function monthlyUsageEntries() {
+  for (let call = 0; call < 13; call += 1) {
+    const { entries, pendingMonths } = await getOrComputeMonthlyUsage(db(), 2026, false);
+    if (pendingMonths.length === 0) return entries;
+  }
+  throw new Error("monthly usage did not converge");
+}
+
+/**
+ * 창 전체를 강제로 다시 계산한 결과. 강제 재계산도 요청당 상한만큼(가장 오래전에 계산한 달부터)이라
+ * 창 길이를 다 덮을 만큼 거듭 부른다 — 그 사이 모든 달이 한 번씩 새로 계산되고, 마지막 응답은 그 결과로만 이뤄진다.
+ */
+async function monthlyUsageFullyRecomputed() {
+  let last = await getOrComputeMonthlyUsage(db(), 2026, true);
+  const calls = Math.ceil(monthlyUsageWindow(2026).length / MAX_FULL_RECOMPUTES_PER_REQUEST);
+  for (let call = 1; call < calls; call += 1) last = await getOrComputeMonthlyUsage(db(), 2026, true);
+  expect(last.pendingMonths).toEqual([]);
+  return last.entries;
+}
+
 describe("월 사용량 캐시 게이트 — 월말 야간 근무의 다음 달 몫", () => {
   // monthlyUsage는 한 달을 계산할 때 **전월 말일부터** 읽는다(자정 넘김 근무가 이 달
   // 몫을 만들기 때문). 그런데 게이트가 자기 달 하나뿐이면, 3/31 야간 근무를 저장해도
@@ -548,7 +770,7 @@ describe("월 사용량 캐시 게이트 — 월말 야간 근무의 다음 달 
   // **그 근무의 4월 몫이 빠진 사용량**이 계속 나온다. 이월과 활동지원 잔여가 적게 잡힌다.
   it("전월 말일 야간 근무를 저장하면 다음 달 사용량 캐시가 무효화된다", async () => {
     const aprilHours = async () => {
-      const entries = await getOrComputeMonthlyUsage(db(), 2026, false);
+      const entries = await monthlyUsageEntries();
       return entries
         .filter((entry) => entry.month === "2026-04" && entry.clientId === "c1")
         .reduce((sum, entry) => sum + entry.hours, 0);
@@ -578,9 +800,9 @@ describe("현황 이월 캐시 — 바뀐 대상자만 다시 계산 (증분 = �
   }
 
   async function expectIncrementalEqualsFull(month: string, changedClients: number) {
-    const incremental = await getOrComputeMonthlyUsage(db(), 2026, false);
+    const incremental = await monthlyUsageEntries();
     expect((await usageCacheOf(month))?.recompute).toEqual({ mode: "clients", clients: changedClients });
-    const full = await getOrComputeMonthlyUsage(db(), 2026, true);
+    const full = await monthlyUsageFullyRecomputed();
     expect(incremental).toEqual(full);
   }
 
@@ -594,7 +816,7 @@ describe("현황 이월 캐시 — 바뀐 대상자만 다시 계산 (증분 = �
     ]);
 
     // ① 처음 읽기는 전체 계산이고, 게이트 상태를 함께 저장한다.
-    await getOrComputeMonthlyUsage(db(), 2026, false);
+    await monthlyUsageEntries();
     const primed = await usageCacheOf("2026-06");
     expect(primed?.recompute).toEqual({ mode: "full" });
     expect(primed?.gates).toMatchObject({ "schedules-2026-06": { untracked: 0, clients: { c1: 1, c2: 1, "sib-c": 1 } } });
@@ -609,7 +831,7 @@ describe("현황 이월 캐시 — 바뀐 대상자만 다시 계산 (증분 = �
     await expectIncrementalEqualsFull("2026-06", 2);
 
     // ④ 5/31 22:00 ~ 6/1 06:00 — 5월 게이트만 오르지만 6월 몫이 생긴다(6월 캐시는 5월 게이트도 본다).
-    const juneHoursOfC2 = async () => (await getOrComputeMonthlyUsage(db(), 2026, false))
+    const juneHoursOfC2 = async () => (await monthlyUsageEntries())
       .filter((entry) => entry.month === "2026-06" && entry.clientId === "c2")
       .reduce((sum, entry) => sum + entry.hours, 0);
     const beforeOvernight = await juneHoursOfC2();
@@ -625,12 +847,12 @@ describe("현황 이월 캐시 — 바뀐 대상자만 다시 계산 (증분 = �
 
   it("대상자를 모르는 변경(옛 코드의 저장·스크립트)이 끼면 전체를 다시 계산한다", async () => {
     await post([{ date: "2026-06-03", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
-    await getOrComputeMonthlyUsage(db(), 2026, false);
+    await monthlyUsageEntries();
 
     // 대상자 맵 없이 version만 올라간 상태(배포 전환 중 옛 인스턴스의 저장과 같다).
     await db().collection("reportSources").doc("schedules-2026-06").set({ version: FieldValue.increment(1) }, { merge: true });
 
-    await getOrComputeMonthlyUsage(db(), 2026, false);
+    await monthlyUsageEntries();
     expect((await usageCacheOf("2026-06"))?.recompute).toEqual({ mode: "full" });
   });
 });

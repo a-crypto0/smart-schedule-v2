@@ -5,7 +5,7 @@
 // 좁힌 조회가 전체 조회와 같은 요약을 만든다는 것은 `tests/integration/reportCache.route.test.ts`가 고정한다.
 import type { Firestore } from "@/server/firebase/firestore";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
-import { isTypeABonusService } from "@/domain/schedule/workCalculation";
+import { isTypeABonusService } from "@/domain/service/serviceRegistry";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
 

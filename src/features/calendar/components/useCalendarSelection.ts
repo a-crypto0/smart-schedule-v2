@@ -22,9 +22,9 @@ import {
 import { getMonthDates } from "@/features/calendar/components/helpers/matrix";
 
 /** 셀 클릭 판정 결과 — "selected"면 선택으로 소비했고, "menu"면 종전 날짜 메뉴를 열어야 한다. */
-export type DatePickOutcome = "selected" | "menu";
+type DatePickOutcome = "selected" | "menu";
 /** 카드 클릭 판정 결과 — "selected"면 선택으로 소비했고, "edit"면 종전 편집 모달을 열어야 한다. */
-export type SchedulePickOutcome = "selected" | "edit";
+type SchedulePickOutcome = "selected" | "edit";
 
 interface Options {
   year: number;

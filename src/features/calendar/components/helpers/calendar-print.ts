@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/calendar-print.ts
 /**
  * 새 창에 달력 HTML을 복사해 브라우저 native print를 실행한다.
  *
@@ -13,7 +14,8 @@ export async function buildAndPrintCalendar(
   elementId: string,
   year: number,
   month: number,
-  // true면 인쇄 시 근무 카드의 이름을 숨기고 시간만 크게 표시(표시 중인 대상자가 1명뿐인 상태).
+  // true면 인쇄 시 근무 카드의 이름을 숨기고 시간만 크게 표시(지원인력 1명만 고른 상태 — 그 사람의 근무표,
+  // useCalendarViewModel의 printTimeOnly).
   timeOnly = false,
 ): Promise<void> {
   const element = document.getElementById(elementId);
@@ -47,7 +49,6 @@ export async function buildAndPrintCalendar(
   await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
   try {
-    // 현재 페이지의 모든 CSS 링크 (절대 URL) + 인라인 스타일
     const cssLinks = Array.from(document.querySelectorAll<HTMLLinkElement>("link[rel='stylesheet']"))
       .map(l => `<link rel="stylesheet" href="${l.href}">`)
       .join("\n");
@@ -65,7 +66,6 @@ export async function buildAndPrintCalendar(
       ? `<div class="calendar-print-header" style="margin-bottom:6px;">${titleEl.innerHTML}</div>`
       : "";
 
-    // 요일 헤더 셀
     const headerCells = Array.from(
       element.querySelectorAll<HTMLElement>(".calendar-header-row > *")
     );
@@ -76,7 +76,6 @@ export async function buildAndPrintCalendar(
       )
       .join("")}</tr></thead>`;
 
-    // 주차 행 → <tbody> <tr>
     const weekRows = Array.from(
       element.querySelectorAll<HTMLElement>(".calendar-week-row")
     );

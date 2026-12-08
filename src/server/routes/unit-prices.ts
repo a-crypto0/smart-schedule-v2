@@ -1,3 +1,4 @@
+// src/server/routes/unit-prices.ts
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
@@ -6,10 +7,11 @@ import { LTC_GRADES } from "@/constants";
 import { LTC_VISIT_SERVICES, type LtcVisitService } from "@/domain/service/serviceRegistry";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildUnitPriceAuditLog } from "@/domain/audit/auditLog";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 import type { UnitPrice } from "@/types";
-
-export const runtime = "nodejs";
+import { parseIdBatch } from "@/server/http/requestParams";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 
 type UnitPriceInput = Omit<UnitPrice, "id" | "createdAt" | "updatedAt"> & {
   id?: string;
@@ -19,10 +21,7 @@ function validateUnitPriceInput(value: unknown): UnitPriceInput {
   const item = value as Partial<UnitPriceInput>;
   if (
     !item ||
-    typeof item.year !== "number" ||
-    !Number.isInteger(item.year) ||
-    item.year < 2020 ||
-    item.year > 2100 ||
+    !isValidPeriodYear(item.year) ||
     typeof item.service !== "string" ||
     !LTC_VISIT_SERVICES.includes(item.service as LtcVisitService) ||
     typeof item.grade !== "string" ||
@@ -60,7 +59,7 @@ export async function POST(request: NextRequest) {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const rawItems = Array.isArray(body.items) ? body.items : [];
-    if (rawItems.length === 0 || rawItems.length > 200) throw new Error("invalid-unit-price-batch");
+    if (rawItems.length === 0 || rawItems.length > MAX_WRITE_BATCH_ITEMS) throw new Error("invalid-unit-price-batch");
     const items: UnitPriceInput[] = rawItems.map(validateUnitPriceInput);
     const db = getAdminDb();
     const now = new Date().toISOString();
@@ -107,11 +106,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
-    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
-    const ids = rawIds.filter((id): id is string => typeof id === "string");
-    if (ids.length !== rawIds.length || ids.length === 0 || ids.length > 200 || ids.some((id) => !isValidFirestoreDocumentId(id))) {
-      throw new Error("invalid-unit-price-batch");
-    }
+    const ids = parseIdBatch(body, "invalid-unit-price-batch", isValidFirestoreDocumentId);
     const db = getAdminDb();
     const now = new Date().toISOString();
 

@@ -7,6 +7,7 @@
 import toast from "react-hot-toast";
 import { deleteSchedulesBatch, saveSchedulesBatch } from "@/services/schedule.service";
 import { deleteTodosBatch, saveTodosBatch } from "@/services/todo.service";
+import { matchesCalendarFilter } from "@/domain/schedule/calendarFilter";
 import type { AppUser, Client, Schedule, ScheduleWriteInput, Todo, Worker } from "@/types";
 
 interface Options {
@@ -14,7 +15,10 @@ interface Options {
   canWriteSelectedClient: boolean;
   year: number;
   month: number;
-  /** 이번 달 근무 전체(권한 필터까지 반영된 것) */
+  /**
+   * 이번 달 근무 전체(구독이 받은 것 — 권한 필터는 걸지 않는다). 사회복지사는 `canWriteSelectedClient`가
+   * 선택 대상자 전원의 담당을 요구하므로 권한 필터를 건 것과 결과가 같다.
+   */
   monthlySchedules: Schedule[];
   todos: Todo[];
   clients: Client[];
@@ -61,10 +65,9 @@ export function useMonthDelete({
       toast.error("대상자를 선택해주세요.");
       return;
     }
-    const targetSchedules = monthlySchedules
-      .filter((s) => selectedClientIds.includes(s.clientId))
-      .filter((s) => filterWorkers.length === 0 || filterWorkers.includes(s.workerId))
-      .filter((s) => filterServices.length === 0 || filterServices.includes(s.service));
+    // 화면 목록과 같은 3축 술어 — 화면에 없는 근무는 지우지 않는다.
+    const filter = { clientIds: selectedClientIds, workerIds: filterWorkers, services: filterServices };
+    const targetSchedules = monthlySchedules.filter((s) => matchesCalendarFilter(s, filter));
     // 인력·바우처로 좁힌 상태면 할 일은 건드리지 않는다(할 일에는 담당 인력·바우처 축이 없다).
     const targetTodos = filterWorkers.length > 0 || filterServices.length > 0
       ? []

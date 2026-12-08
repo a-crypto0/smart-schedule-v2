@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
+import { calcActiveSupportCarryover, reseedsCarryoverEveryYear } from "@/domain/client/carryover";
+import { calcCareCoachAnnualStats } from "@/domain/schedule/careCoachLimit";
 import type { Client, Schedule } from "@/types";
 
 const baseClient: Client = {
@@ -288,6 +289,63 @@ describe("calcActiveSupportCarryover", () => {
 
     // 1월 사용 30+2+1=33 → 잔여 7, 2월 사용 8+3=11 → 3월 이월 36.
     expect(carryover).toBe(36);
+  });
+});
+
+describe("calcActiveSupportCarryover — 주간활동 확장형 (A2-002)", () => {
+  // 업무 결정(2026-11-10): 확장형은 복지부 배정에서 그 해의 시간(2026년 20h)을 빼고,
+  // 이월은 뺀 뒤의 복지부에서 활동지원을 쓰고 남은 만큼만 가능하다. 입력한 이용 시간(6)은 무관하다.
+  const 확장형 = { ...baseClient, 주간활동ExtendedHours: 6, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 };
+  const sixtyEachMonth = (months: number[]) =>
+    months.map((m) => schedule({ id: `s-${m}`, date: `2026-${String(m).padStart(2, "0")}-05`, service: "활동지원", hours: 60 }));
+
+  it("accumulates only what is left of (복지부 − 확장형) — no monthly inflation", () => {
+    // 복지부 100 − 20 = 80, 매달 60 사용 → 1월 20, 2월 40. 예전에는 100 기준이라 3월 80으로 매달 20씩 부풀었다.
+    expect(calcActiveSupportCarryover("client-1", 100, 확장형, sixtyEachMonth([1]), 2026, 2)).toBe(20);
+    expect(calcActiveSupportCarryover("client-1", 100, 확장형, sixtyEachMonth([1, 2]), 2026, 3)).toBe(40);
+  });
+
+  it("carries nothing when 복지부 is not more than the deduction (clamped at 0)", () => {
+    // 복지부 15 < 20 → 월 배정 0. 음수 배정으로 이월을 깎거나 서울시 몫으로 넘기지 않는다.
+    expect(calcActiveSupportCarryover("client-1", 15, 확장형, [], 2026, 4)).toBe(0);
+  });
+
+  it("does not deduct for clients without 확장형", () => {
+    const 일반 = { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 };
+    expect(calcActiveSupportCarryover("client-1", 100, 일반, sixtyEachMonth([1, 2]), 2026, 3)).toBe(80);
+  });
+});
+
+describe("reseedsCarryoverEveryYear — 기준 연도 없는 옛 대상자 중 이월이 달라지는 사람(check:legacy가 센다)", () => {
+  // 기준 연도가 없으면 해마다 시작월에 다시 시드한다. 시작값 0·시작월 1월이면 그래도 결과가 같아 '레거시 분기에 기대는' 사람이 아니다.
+  // 판정이 계산과 어긋나면 운영 점검 숫자가 틀린다 — 그래서 판정을 계산 결과로 직접 대조한다.
+  const usage = [
+    schedule({ id: "jan", date: "2027-01-10", hours: 30 }),
+    schedule({ id: "apr", date: "2027-04-10", hours: 50 }),
+  ];
+  const monthly = (client: Client) =>
+    Array.from({ length: 12 }, (_, index) => calcActiveSupportCarryover("client-1", 40, client, usage, 2027, index + 1));
+
+  const shapes: Array<Partial<Client>> = [];
+  for (const initial of [undefined, 0, 12]) {
+    for (const startMonth of [undefined, 1, 3]) {
+      shapes.push({
+        ...(initial !== undefined && { 활동지원InitialCarryover: initial }),
+        ...(startMonth !== undefined && { 활동지원CarryoverStartMonth: startMonth }),
+      });
+    }
+  }
+
+  it.each(shapes)("기준 연도 없는 %o — 판정이 참일 때만 기준 연도 있는 계산과 다르다", (shape) => {
+    const legacy = { ...baseClient, ...shape };
+    // 기준 연도를 다른 해로 채운 같은 대상자 — 2027년에는 시드하지 않고 1월 잔여 0에서 쌓는다.
+    const withYear = { ...legacy, 활동지원CarryoverStartYear: 2026 };
+    const differs = monthly(legacy).some((value, index) => value !== monthly(withYear)[index]);
+    expect(reseedsCarryoverEveryYear(legacy)).toBe(differs);
+  });
+
+  it("기준 연도가 있으면 시작값·시작월과 관계없이 거짓이다", () => {
+    expect(reseedsCarryoverEveryYear({ 활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 12, 활동지원CarryoverStartMonth: 3 })).toBe(false);
   });
 });
 

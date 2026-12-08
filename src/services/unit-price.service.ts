@@ -3,10 +3,10 @@ import {
   collection, getDocs,
   onSnapshot, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { UnitPrice } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export function subscribeUnitPricesByYear(
@@ -50,38 +50,10 @@ export async function deleteUnitPrice(id: string): Promise<void> {
 export async function saveUnitPricesBatch(
   items: Array<Omit<UnitPrice, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
 ): Promise<void> {
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < items.length; i += 200) {
-    const response = await fetch("/api/unit-prices", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ items: items.slice(i, i + 200) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to save unit prices");
-    }
-  }
+  await sendBatched("/api/unit-prices", items, { method: "POST", key: "items", fallback: "Failed to save unit prices" });
 }
 
-export async function deleteUnitPricesBatch(ids: string[]): Promise<void> {
+async function deleteUnitPricesBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const token = await getRequiredIdToken();
-  for (let i = 0; i < ids.length; i += 200) {
-    const response = await fetch("/api/unit-prices", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ids: ids.slice(i, i + 200) }),
-    });
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || "Failed to delete unit prices");
-    }
-  }
+  await sendBatched("/api/unit-prices", ids, { method: "DELETE", key: "ids", fallback: "Failed to delete unit prices" });
 }

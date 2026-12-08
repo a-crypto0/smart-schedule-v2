@@ -1,20 +1,25 @@
+// src/server/routes/todos.ts
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { type DocumentData, type Transaction } from "@/server/firebase/firestore";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { buildTodoAuditLog } from "@/domain/audit/auditLog";
-import { isValidDateString, isValidFirestoreDocumentId, isValidTimeString } from "@/domain/schedule/scheduleMutation";
+import { isValidDateString, isValidTimeString } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Todo } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
-
-export const runtime = "nodejs";
+import { parseIdBatch } from "@/server/http/requestParams";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { staffClientMutationError } from "@/domain/access/permissions";
 
 type TodoInput = Pick<Todo, "date" | "clientId" | "content"> & {
   id?: string;
   isDone?: boolean;
   startTime?: string;
   endTime?: string;
+  /** 담당 지원인력에게도 보이기(B5-013). 빠지면 수정은 기존 값, 새 할 일은 false(사회복지사만). */
+  visibleToWorkers?: boolean;
 };
 
 function validateTodoInput(value: unknown): TodoInput {
@@ -30,7 +35,8 @@ function validateTodoInput(value: unknown): TodoInput {
     (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
     (item.isDone !== undefined && typeof item.isDone !== "boolean") ||
     (item.startTime !== undefined && (typeof item.startTime !== "string" || !isValidTimeString(item.startTime))) ||
-    (item.endTime !== undefined && (typeof item.endTime !== "string" || !isValidTimeString(item.endTime)))
+    (item.endTime !== undefined && (typeof item.endTime !== "string" || !isValidTimeString(item.endTime))) ||
+    (item.visibleToWorkers !== undefined && typeof item.visibleToWorkers !== "boolean")
   ) {
     throw new Error("invalid-todo-input");
   }
@@ -44,22 +50,53 @@ function validateTodoInput(value: unknown): TodoInput {
     content: item.content.trim(),
     ...(typeof item.isDone === "boolean" && { isDone: item.isDone }),
     ...(item.startTime && item.endTime && { startTime: item.startTime, endTime: item.endTime }),
+    ...(typeof item.visibleToWorkers === "boolean" && { visibleToWorkers: item.visibleToWorkers }),
   };
+}
+
+/**
+ * 저장할 공개 범위(B5-013). 문서를 통째로 바꾸므로(`transaction.set`) 값을 늘 적는다.
+ * - 요청에 없으면 수정은 기존 값을 지킨다 — 끌어 옮기기처럼 필드를 모르는 경로가 공개를 조용히 닫거나 열지 않게.
+ * - 기본은 false(사회복지사만). 필드가 없던 기존 할 일도 false다.
+ * - 센터 공통(대상자 없음) 할 일은 지원인력이 볼 길이 없으므로(rules) 늘 false로 둔다.
+ */
+function resolveVisibleToWorkers(item: TodoInput, existing: Todo | undefined): boolean {
+  if (!item.clientId) return false;
+  return item.visibleToWorkers ?? (existing?.visibleToWorkers === true);
 }
 
 function mapTodoDoc(doc: { id: string; data(): DocumentData | undefined }): Todo {
   return { id: doc.id, ...doc.data() } as Todo;
 }
 
-function assertEditorCanMutateTodo(
+/**
+ * 할 일을 **저장할** 대상자 — 사회복지사는 담당 대상자만(센터 공통 할 일은 관리자만). 지운(비활성)·없는 대상자에게 저장하는 것은
+ * 여기서가 아니라 뒤의 `invalid-client`가 막는다(관리자 포함 — 이 경로의 계약).
+ */
+function assertEditorCanWriteTodoTo(
   editor: { uid: string; role: "admin" | "staff" },
   todoClientId: string | null,
   clients: Map<string, Client>,
 ) {
   if (editor.role === "admin") return;
   if (!todoClientId) throw new Error("unassigned-client");
-  const client = clients.get(todoClientId);
-  if (!client?.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
+  if (!clients.get(todoClientId)?.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
+}
+
+/**
+ * 이미 있는 할 일을 **옮기거나 지우는** 대상자(할 일에 적힌 대상자) — 사회복지사는 담당인 활성 대상자만. 지운(비활성)·없는 대상자는
+ * 담당 여부보다 먼저 `client-not-found`다 — 사회복지사에게는 없는 대상자다(`staffClientMutationError`, 사용자 결정 2026-11-25).
+ * 관리자는 보지 않는다(지운 대상자의 할 일 정리는 관리자 몫). 완료 표시(`todos/[id]/done.ts`)도 같은 판정이다.
+ */
+function assertEditorCanMutateExistingTodo(
+  editor: { uid: string; role: "admin" | "staff" },
+  todoClientId: string | null,
+  clients: Map<string, Client>,
+) {
+  if (editor.role === "admin") return;
+  if (!todoClientId) throw new Error("unassigned-client");
+  const blocked = staffClientMutationError(editor, clients.get(todoClientId));
+  if (blocked) throw new Error(blocked);
 }
 
 async function loadClients(
@@ -79,7 +116,7 @@ export async function POST(request: NextRequest) {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
     const rawItems = Array.isArray(body.items) ? body.items : [];
-    if (rawItems.length === 0 || rawItems.length > 200) throw new Error("invalid-todo-batch");
+    if (rawItems.length === 0 || rawItems.length > MAX_WRITE_BATCH_ITEMS) throw new Error("invalid-todo-batch");
     const items: TodoInput[] = rawItems.map(validateTodoInput);
     const db = getAdminDb();
     const now = new Date().toISOString();
@@ -99,8 +136,10 @@ export async function POST(request: NextRequest) {
 
       for (const item of items) {
         const existing = item.id ? existingById.get(item.id) : undefined;
-        assertEditorCanMutateTodo(editor, item.clientId, clients);
-        if (existing) assertEditorCanMutateTodo(editor, existing.clientId, clients);
+        assertEditorCanWriteTodoTo(editor, item.clientId, clients);
+        // 다른 대상자로 옮기면 원래 대상자도 본다. 같은 대상자 그대로 고치면 위 판정과 아래 `invalid-client`가 그 대상자를 본다
+        // (지운 대상자에게 저장은 `invalid-client` 그대로).
+        if (existing && existing.clientId !== item.clientId) assertEditorCanMutateExistingTodo(editor, existing.clientId, clients);
         const client = item.clientId ? clients.get(item.clientId) : undefined;
         if (item.clientId && (!client || client.isActive === false)) throw new Error("invalid-client");
 
@@ -112,6 +151,7 @@ export async function POST(request: NextRequest) {
           content: item.content,
           isDone: item.isDone ?? existing?.isDone ?? false,
           ...(item.startTime && item.endTime && { startTime: item.startTime, endTime: item.endTime }),
+          visibleToWorkers: resolveVisibleToWorkers(item, existing),
           createdBy: existing?.createdBy ?? editor.uid,
           updatedBy: editor.uid,
           createdAt: existing?.createdAt ?? now,
@@ -137,11 +177,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
-    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : [];
-    const ids = rawIds.filter((id): id is string => typeof id === "string");
-    if (ids.length !== rawIds.length || ids.length === 0 || ids.length > 200 || ids.some((id) => !isValidFirestoreDocumentId(id))) {
-      throw new Error("invalid-todo-batch");
-    }
+    const ids = parseIdBatch(body, "invalid-todo-batch", isValidFirestoreDocumentId);
     const db = getAdminDb();
     const now = new Date().toISOString();
 
@@ -154,7 +190,7 @@ export async function DELETE(request: NextRequest) {
       const clients = await loadClients(transaction, clientIds);
 
       todos.forEach((todo, index) => {
-        assertEditorCanMutateTodo(editor, todo.clientId, clients);
+        assertEditorCanMutateExistingTodo(editor, todo.clientId, clients);
         transaction.delete(refs[index]);
         transaction.set(db.collection("auditLogs").doc(), buildTodoAuditLog({
           action: "todo.delete",

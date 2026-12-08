@@ -1,5 +1,5 @@
-// @vitest-environment jsdom
 // src/components/ui/TimeInput.test.tsx
+// @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { TimeInput, parseTimeInput } from "@/components/ui/TimeInput";

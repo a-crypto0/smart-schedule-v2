@@ -5,20 +5,22 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
-import { CsvErrorList } from "@/components/ui/CsvErrorList";
+import { CsvImportSection } from "@/features/settings/components/CsvImportSection";
 import { PatternModal } from "./PatternModal";
 import { subscribePatterns, togglePatternActive, savePattern } from "@/services/pattern.service";
-import { subscribeClientsForUser, subscribeWorkers } from "@/services/settings.service";
+import { subscribeClientsForUser } from "@/services/client.service";
+import { subscribeWorkers } from "@/services/worker-directory.service";
 import { useAuth } from "@/lib/auth-context";
 import { getAssignedClients } from "@/domain/access/permissions";
 import { hasRole } from "@/domain/access/roles";
-import { SERVICE_COLORS } from "@/constants";
+import { SERVICE_COLORS, WEEKDAY_LABELS } from "@/constants";
 import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern } from "@/domain/shared/csv/patterns";
+import { CSV_HOMONYM_HELP } from "@/domain/shared/csv/core";
 import { resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
-const DAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 const SERVICE_ORDER: Record<string, number> = {
   "활동지원": 1,
   "주간활동": 2,
@@ -34,7 +36,6 @@ export function PatternList() {
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const { csvPreview, setCSVPreview, csvErrors, setCSVErrors, csvImporting, setCSVImporting, handleCSVFileSelect } =
     useCsvPreview<ParsedPattern>((text) => parsePatternsFromCSV(text, clients, workers), "패턴");
-  const [showCsv, setShowCsv] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   // ⚠️ 무필터 `subscribeClients`를 쓰면 rules상 staff에게 **쿼리 전체가 거부된다**
@@ -55,7 +56,7 @@ export function PatternList() {
     const unsubs = [
       // 패턴은 admin(전체) 또는 staff(담당)만 조회 가능
       subscribePatterns(setPatterns, admin ? undefined : { role: "staff", assignedClients }),
-      subscribeWorkers((all) => setWorkers(all.filter((w) => hasRole(w, "worker")))),
+      subscribeWorkers((all) => setWorkers(all.filter((w) => hasRole(w, "worker"))), { usersFallback: admin }),
     ];
     return () => unsubs.forEach((u) => u());
   }, [admin, assignedClientIdsKey]);
@@ -118,19 +119,14 @@ export function PatternList() {
     if (failCount > 0) toast.error(`${failCount}개의 패턴 등록에 실패했습니다.`);
   };
 
+  // 파일 입력은 CsvImportSection이 비운다.
   const handleCSVCancel = () => {
     setCSVPreview([]);
     setCSVErrors([]);
-    if (csvInputRef.current) csvInputRef.current.value = "";
   };
 
   const downloadTemplate = () => {
-    const template = generatePatternTemplate();
-    const blob = new Blob([template], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "pattern_template.csv";
-    link.click();
+    downloadTextFile(generatePatternTemplate(), "pattern_template.csv");
   };
 
   const handleToggle = async (p: Pattern) => {
@@ -142,7 +138,6 @@ export function PatternList() {
     }
   };
 
-  // 클라이언트별 그룹화 및 정렬
   const grouped = patterns.reduce((acc, p) => {
     if (!acc[p.clientId]) acc[p.clientId] = [];
     acc[p.clientId].push(p);
@@ -171,7 +166,6 @@ export function PatternList() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <SettingsPanelHeader
         title="반복 패턴"
         description={`총 ${totalPatterns}개 패턴 (활성 ${activePatterns}개)`}
@@ -195,89 +189,50 @@ export function PatternList() {
         </Link>
       </div>
 
-      {/* CSV Upload (기본 접힘 — 목록을 먼저 보이게) */}
-      <div>
-        <button
-          onClick={() => setShowCsv((v) => !v)}
-          className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-          aria-expanded={showCsv}
-        >
-          <svg className={`w-4 h-4 transition-transform ${showCsv ? "" : "-rotate-90"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-          </svg>
-          CSV 일괄 등록
-        </button>
-      {showCsv && (
-      <div className="mt-2 bg-primary/5 rounded-xl p-4 space-y-3 border border-primary/20">
-        <div className="flex items-center justify-end">
-          <button
-            onClick={downloadTemplate}
-            className="text-xs text-primary hover:underline font-medium"
-          >
-            템플릿 다운로드
-          </button>
-        </div>
-        <input
-          ref={csvInputRef}
-          type="file"
-          accept=".csv"
-          onChange={handleCSVFileSelect}
-          className="settings-input text-sm file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-primary file:text-primary-foreground file:text-xs file:font-medium file:cursor-pointer"
-        />
+      {/* CSV 일괄 등록 (기본 접힘 — 목록을 먼저 보이게) */}
+      <CsvImportSection
+        itemLabel="패턴"
+        help={<p className="text-xs text-muted-foreground leading-relaxed">{CSV_HOMONYM_HELP}</p>}
+        errors={csvErrors}
+        previewCount={csvPreview.length}
+        previewMaxHeight="max-h-48"
+        importing={csvImporting}
+        onDownloadTemplate={downloadTemplate}
+        onFileSelect={handleCSVFileSelect}
+        onImport={handleCSVImport}
+        onCancel={handleCSVCancel}
+        inputRef={csvInputRef}
+      >
+        <table className="text-xs w-full">
+          <thead className="border-b">
+            <tr className="text-muted-foreground">
+              <th className="px-2 py-1 text-left">대상자</th>
+              <th className="px-2 py-1 text-left">요일</th>
+              <th className="px-2 py-1 text-left">서비스</th>
+              <th className="px-2 py-1 text-left">지원인력</th>
+              <th className="px-2 py-1 text-left">시간</th>
+              <th className="px-2 py-1 text-left">옵션</th>
+            </tr>
+          </thead>
+          <tbody>
+            {csvPreview.map((p, i) => (
+              <tr key={i} className="border-b border-border/50">
+                <td className="px-2 py-1.5">{p.clientName}</td>
+                <td className="px-2 py-1.5 text-muted-foreground">
+                  {p.dayOfWeek.map((d) => WEEKDAY_LABELS[d]).join("")}
+                </td>
+                <td className="px-2 py-1.5">{p.service}</td>
+                <td className="px-2 py-1.5 text-muted-foreground">{p.workerName}</td>
+                <td className="px-2 py-1.5">{p.startTime}~{p.endTime}</td>
+                <td className="px-2 py-1.5 text-muted-foreground text-xs">
+                  {[p.skipHolidays && "공휴일제외", p.isOvernightEnd && "야간"].filter(Boolean).join(" ")}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </CsvImportSection>
 
-        {/* Errors */}
-        <CsvErrorList errors={csvErrors} fileLabel="패턴" />
-
-        {/* Preview */}
-        {csvPreview.length > 0 && (
-          <div className="bg-card border border-border rounded-lg p-3 max-h-48 overflow-y-auto">
-            <p className="text-xs font-medium text-foreground mb-2">{csvPreview.length}개 패턴 준비됨:</p>
-            <table className="text-xs w-full">
-              <thead className="border-b">
-                <tr className="text-muted-foreground">
-                  <th className="px-2 py-1 text-left">대상자</th>
-                  <th className="px-2 py-1 text-left">요일</th>
-                  <th className="px-2 py-1 text-left">서비스</th>
-                  <th className="px-2 py-1 text-left">지원인력</th>
-                  <th className="px-2 py-1 text-left">시간</th>
-                  <th className="px-2 py-1 text-left">옵션</th>
-                </tr>
-              </thead>
-              <tbody>
-                {csvPreview.map((p, i) => (
-                  <tr key={i} className="border-b border-border/50">
-                    <td className="px-2 py-1.5">{p.clientName}</td>
-                    <td className="px-2 py-1.5 text-muted-foreground">
-                      {p.dayOfWeek.map((d) => DAY_LABELS[d]).join("")}
-                    </td>
-                    <td className="px-2 py-1.5">{p.service}</td>
-                    <td className="px-2 py-1.5 text-muted-foreground">{p.workerName}</td>
-                    <td className="px-2 py-1.5">{p.startTime}~{p.endTime}</td>
-                    <td className="px-2 py-1.5 text-muted-foreground text-xs">
-                      {[p.skipHolidays && "공휴일제외", p.isOvernightEnd && "야간"].filter(Boolean).join(" ")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {csvPreview.length > 0 && (
-          <div className="flex gap-2">
-            <Button size="sm" onClick={handleCSVImport} disabled={csvImporting}>
-              {csvImporting ? "등록 중..." : "일괄 등록"}
-            </Button>
-            <Button size="sm" variant="secondary" onClick={handleCSVCancel}>
-              취소
-            </Button>
-          </div>
-        )}
-      </div>
-      )}
-      </div>
-
-      {/* Pattern List */}
       {patterns.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 text-center border border-dashed border-border rounded-xl">
           <svg className="w-12 h-12 text-muted-foreground/30 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -343,7 +298,6 @@ export function PatternList() {
                         }`}
                       >
                         <div className="flex items-center gap-3 flex-1 min-w-0">
-                          {/* Day badges */}
                           <div className="flex gap-0.5 shrink-0">
                             {(Array.isArray(p.dayOfWeek) ? p.dayOfWeek : [p.dayOfWeek]).map((d) => (
                               <span
@@ -356,11 +310,10 @@ export function PatternList() {
                                       : "bg-primary/10 text-primary"
                                 }`}
                               >
-                                {DAY_LABELS[d]}
+                                {WEEKDAY_LABELS[d]}
                               </span>
                             ))}
                           </div>
-                          {/* Info */}
                           <div className="min-w-0">
                             <p className="font-medium text-foreground truncate text-sm">{p.service}</p>
                             <p className="text-xs text-muted-foreground truncate">
@@ -377,7 +330,6 @@ export function PatternList() {
                             </p>
                           </div>
                         </div>
-                        {/* Actions */}
                         <div className="flex items-center gap-2 ml-3 shrink-0">
                           <button
                             onClick={() => handleToggle(p)}

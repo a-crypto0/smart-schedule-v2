@@ -4,7 +4,7 @@
 // 시간·서비스·2인 동시 지원 표시)로 근무를 매칭한다. 시간이 바뀐 근무는 삭제+추가로 나타난다(단순·명확).
 import type { Schedule, ScenarioSchedule } from "@/types";
 
-export interface ScenarioDiff {
+interface ScenarioDiff {
   added: ScenarioSchedule[];   // 시나리오에만 있는 근무
   removed: Schedule[];         // 원본에만 있는 근무
   keptCount: number;           // 양쪽에 동일하게 있는 근무 수

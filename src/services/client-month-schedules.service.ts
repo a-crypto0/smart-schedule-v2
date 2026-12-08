@@ -9,27 +9,26 @@
 //   (`domain/schedule/clientMonthSignal.ts`). 다른 달 저장, 창 전환, 탭 복귀, 새로고침은 요청 0이다.
 // - 받은 결과는 대상자-월 단위로 브라우저에 남긴다(`client-month-cache.ts`). 같은 달을 다시 열면
 //   신호만 확인하고 그린다.
-// - 예전에는 신호가 1명을 가리켜도, 창에 포커스만 돌아와도 고른 대상자 **전원**을 다시 받았다
-//   (사회복지사 15명 기준 1회 76건, 탭 복귀는 2회). 그 증폭이 읽기 한도 초과의 큰 몫이었다.
+// - ⚠️ 창 포커스·탭 복귀·신호마다 고른 대상자 전원을 다시 받지 않는다 — docs/errors.md 2026-10-15 읽기 한도 초과.
 // - 주거코치는 신호를 읽을 수 없다(대상자 명단 열거 차단) — 진입 때 받고, 화면에 돌아왔을 때
 //   5분이 지났으면 다시 받는다.
 import { collection, onSnapshot, orderBy, query, where, type Unsubscribe } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
-import { getMonthRange } from "@/domain/shared/dateHelpers";
+import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
 import { hasAnyRole } from "@/domain/access/roles";
-import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
 import {
-  BY_CLIENTS_MAX_PER_REQUEST,
   chunkClientRequest,
   signalStamp,
   staleClientIds,
   type ScheduleSignal,
 } from "@/domain/schedule/clientMonthSignal";
 import type { AppUser, Schedule } from "@/types";
-import { getRequiredIdToken } from "./api-client";
+import { apiJson, getRequiredIdToken } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
-import { nextDate, previousDate, sortSchedules } from "./schedule-queries.service";
+import { sortSchedules } from "@/domain/schedule/scheduleOrder";
+import { chunkForRulesQuery, subscribeInChunks } from "./firestore-chunks";
 import { forgetCachedClient, readCachedClientMonths, writeCachedClientMonth } from "./client-month-cache";
 
 /** 신호를 못 듣는 경우(주거코치·신호 구독 실패)의 재확인 간격. */
@@ -49,27 +48,26 @@ export function subscribeSchedulesForClients(
   endDate: string,
   clientIds: string[],
   cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
-  if (clientIds.length === 0) {
-    cb([]);
-    return () => {};
-  }
-  const state = new Map<number, Schedule[]>();
-  const unsubs = chunkForInQuery(clientIds).map((ids, index) => {
-    const q = query(
+  return subscribeInChunks({
+    values: clientIds,
+    chunkQuery: (ids) => query(
       collection(db, COLLECTIONS.SCHEDULES),
       where("clientId", "in", ids),
       where("date", ">=", startDate),
       where("date", "<=", endDate),
       orderBy("date"),
       orderBy("startTime"),
-    );
-    return onSnapshot(q, (snap) => {
-      state.set(index, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
-      cb(sortSchedules([...state.values()].flat()));
-    }, (err) => notifySubscriptionError("subscribeSchedules", err));
+    ),
+    toRow: (d) => ({ id: d.id, ...d.data() } as Schedule),
+    arrange: sortSchedules,
+    onRows: cb,
+    onError: (err) => {
+      notifySubscriptionError("subscribeSchedules", err);
+      onError?.(err);
+    },
   });
-  return () => unsubs.forEach((unsub) => unsub());
 }
 
 interface ByClientsBody {
@@ -78,25 +76,39 @@ interface ByClientsBody {
   clientIds?: string[];
 }
 
-async function fetchClientMonths(year: number, month: number, clientIds: string[]): Promise<ByClientsBody[]> {
+/** 고른 대상자의 월 근무(그 달 ±1일)를 30명씩 나눠 받는다 — 응답마다 서버가 허락한 대상자를 함께 준다. */
+export async function fetchClientMonths(year: number, month: number, clientIds: string[]): Promise<ByClientsBody[]> {
   const token = await getRequiredIdToken();
   return Promise.all(chunkClientRequest(clientIds).map(async (chunk) => {
     const params = new URLSearchParams({ year: String(year), month: String(month), clientIds: chunk.join(",") });
-    const response = await fetch(`/api/schedules/by-clients?${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const body = await apiJson<ByClientsBody>(`/api/schedules/by-clients?${params}`, {
+      token,
+      statusError: (status) => `by-clients-${status}`,
     });
-    if (!response.ok) throw new Error(`by-clients-${response.status}`);
-    const body = (await response.json()) as ByClientsBody;
-    return { schedules: body.schedules ?? [], clientIds: body.clientIds ?? chunk };
+    return { schedules: (body.schedules ?? []).map(withTextFields), clientIds: body.clientIds ?? chunk };
   }));
 }
 
+/**
+ * 주거코치 응답에는 메모·대상자 이름이 없다(서버가 뺀다 — `by-clients.ts`). 화면 코드는 둘을 늘 문자열로
+ * 다루므로 빈 문자열로 채운다. 이름은 달력이 검색으로 연 대상자의 이름으로 다시 덮는다
+ * (`withCurrentClientNames` — 빈 이름은 "바뀐 이름"으로 보고 바꾼다).
+ */
+function withTextFields(schedule: Schedule): Schedule {
+  if (typeof schedule.clientName === "string" && typeof schedule.note === "string") return schedule;
+  return { ...schedule, clientName: schedule.clientName ?? "", note: schedule.note ?? "" };
+}
+
+/**
+ * `onError`는 서버 요청과 그 폴백(원본 구독)이 **모두** 실패했을 때만 부른다 — 화면이 로딩을 풀게.
+ */
 export function subscribeClientMonthSchedules(
   year: number,
   month: number,
   clientIds: string[],
   user: AppUser,
   cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   if (clientIds.length === 0) {
     cb([]);
@@ -106,7 +118,7 @@ export function subscribeClientMonthSchedules(
   const monthKey = `${year}-${String(month).padStart(2, "0")}`;
   const { from, to } = getMonthRange(year, month);
   const canSignal = canReadScheduleVersions(user);
-  const signalChunks = canSignal ? chunkForInQuery(clientIds) : [];
+  const signalChunks = canSignal ? chunkForRulesQuery(clientIds) : []; // rules get() 예산 — 9명씩(B5-024)
 
   /** 지금 들고 있는 대상자별 결과와 그 도장 */
   const held = new Map<string, { stamp: string; schedules: Schedule[] }>();
@@ -136,7 +148,7 @@ export function subscribeClientMonthSchedules(
       cb(sortSchedules([...held.values()].flatMap((entry) => entry.schedules)));
       return;
     }
-    fallback ??= subscribeSchedulesForClients(previousDate(from), nextDate(to), clientIds, cb);
+    fallback ??= subscribeSchedulesForClients(shiftDate(from, -1), shiftDate(to, 1), clientIds, cb, onError);
   };
 
   const emit = () => {
@@ -191,7 +203,7 @@ export function subscribeClientMonthSchedules(
     else void load(stale);
   }
 
-  // 신호: 대상자 10명씩(rules의 get() 예산). 스냅샷은 그 청크의 결과 전체다.
+  // 신호: 대상자 9명씩(chunkForRulesQuery — rules get() 예산 사용자 1 + 9 = 10, B5-024). 스냅샷은 그 청크의 결과 전체다.
   const unsubs: Unsubscribe[] = signalChunks.map((chunk, index) => onSnapshot(
     query(collection(db, COLLECTIONS.SCHEDULE_VERSIONS), where("clientId", "in", chunk)),
     (snap) => {
@@ -266,6 +278,7 @@ export function subscribeClientRangeSchedules(
   clientIds: string[],
   user: AppUser,
   cb: (schedules: Schedule[]) => void,
+  onError?: (error: unknown) => void,
 ): Unsubscribe {
   if (clientIds.length === 0) {
     cb([]);
@@ -282,6 +295,6 @@ export function subscribeClientRangeSchedules(
       if (schedule.date >= startDate && schedule.date <= endDate) byId.set(schedule.id, schedule);
     }
     cb(sortSchedules([...byId.values()]));
-  }));
+  }, onError));
   return () => unsubs.forEach((unsub) => unsub());
 }

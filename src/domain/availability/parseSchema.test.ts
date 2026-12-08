@@ -3,8 +3,10 @@
 import { describe, expect, it } from "vitest";
 import type { DateSpec } from "@/domain/availability/relativeDate";
 import {
+  MAX_PARSED_REASON_LENGTH,
   resolveEntry,
   validateParseResult,
+  withReviewedReason,
   type ParsedEntry,
 } from "@/domain/availability/parseSchema";
 
@@ -126,5 +128,43 @@ describe("resolveEntry — 표현을 실제 날짜로", () => {
     const resolved = resolveEntry(entry({ dates: [{ kind: "day", day: 31 }] }), Y, M);
     expect(resolved.resolvedDates).toEqual([]);
     expect(resolved.blocks).toEqual([]);
+  });
+});
+
+describe("사유 — 짧은 라벨만, 저장은 사람이 본 값만 (B5-010)", () => {
+  it("짧은 사유는 앞뒤 공백을 떼고 받는다", () => {
+    const result = validateParseResult({ entries: [entry({ reason: "  병원 " })] }, KNOWN);
+    expect(result.entries[0].reason).toBe("병원");
+  });
+
+  it("긴 사유는 받지 않는다 — 자르지도 않는다(앞부분에 병명이 남을 수 있다)", () => {
+    const long = "허리 디스크 수술 뒤 재활 치료로 병원에 다녀야 해서";
+    expect(long.length).toBeGreaterThan(MAX_PARSED_REASON_LENGTH);
+    const result = validateParseResult({ entries: [entry({ reason: long })] }, KNOWN);
+    expect(result.entries).toHaveLength(1);
+    expect(result.entries[0]).not.toHaveProperty("reason");
+    // 시간이 이상해 종일로 낮추는 갈래도 같다
+    const lowered = validateParseResult({ entries: [entry({ reason: long, startTime: "18:00", endTime: "09:00" })] }, KNOWN);
+    expect(lowered.entries[0]).not.toHaveProperty("reason");
+  });
+
+  it("상한 길이까지는 받는다", () => {
+    const edge = "가".repeat(MAX_PARSED_REASON_LENGTH);
+    expect(validateParseResult({ entries: [entry({ reason: edge })] }, KNOWN).entries[0].reason).toBe(edge);
+  });
+
+  it("검토 칸 값으로 사유를 바꾸고, 빈 칸이면 사유를 뺀다 — 날짜·시간은 그대로", () => {
+    const blocks = [
+      { date: "2026-09-15", reason: "허리 수술" },
+      { date: "2026-09-16", startTime: "13:00", endTime: "15:00", reason: "허리 수술" },
+    ];
+    expect(withReviewedReason(blocks, " 병원 ")).toEqual([
+      { date: "2026-09-15", reason: "병원" },
+      { date: "2026-09-16", startTime: "13:00", endTime: "15:00", reason: "병원" },
+    ]);
+    expect(withReviewedReason(blocks, "  ")).toEqual([
+      { date: "2026-09-15" },
+      { date: "2026-09-16", startTime: "13:00", endTime: "15:00" },
+    ]);
   });
 });

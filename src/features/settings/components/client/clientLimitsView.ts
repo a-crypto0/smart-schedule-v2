@@ -4,7 +4,7 @@
 import { SERVICES } from "@/constants";
 import type { Client } from "@/types";
 
-export interface ClientLimitChip {
+interface ClientLimitChip {
   service: string;
   value: number;
   unit: "h" | "회";

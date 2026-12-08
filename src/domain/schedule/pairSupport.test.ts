@@ -5,7 +5,6 @@ import {
   findLonePairSupportIds,
   findPairSupportPartners,
   hasPairSupportPartner,
-  planPairSupportSave,
 } from "@/domain/schedule/pairSupport";
 
 function shift(id: string, workerId: string, overrides: Partial<TimeSlot> = {}): TimeSlot & { id: string } {
@@ -43,36 +42,6 @@ describe("hasPairSupportPartner", () => {
     expect(hasPairSupportPartner(marked, [shift("b", "lee")])).toBe(false);
     expect(hasPairSupportPartner(marked, [])).toBe(false);
     expect(hasPairSupportPartner(shift("a", "kim"), [shift("b", "lee", { pairSupport: true })])).toBe(false);
-  });
-});
-
-describe("planPairSupportSave", () => {
-  it("marks the unmarked partner together so the user checks only once", () => {
-    const kim = shift("a", "kim");
-    const plan = planPairSupportSave(shift(undefined as unknown as string, "lee", { pairSupport: true }), [kim]);
-    expect(plan).toEqual({ ok: true, partnersToFlag: [kim] });
-  });
-
-  it("does not re-mark a partner that is already marked", () => {
-    const plan = planPairSupportSave(shift("b", "lee", { pairSupport: true }), [shift("a", "kim", { pairSupport: true })]);
-    expect(plan).toEqual({ ok: true, partnersToFlag: [] });
-  });
-
-  it("refuses a third person at the same instant", () => {
-    const plan = planPairSupportSave(shift("c", "park", { pairSupport: true }), [
-      shift("a", "kim", { pairSupport: true }),
-      shift("b", "lee"),
-    ]);
-    expect(plan.ok).toBe(false);
-  });
-
-  it("still refuses a non-pairable overlap (방문요양)", () => {
-    const plan = planPairSupportSave(shift("b", "lee", { pairSupport: true }), [shift("a", "kim", { service: "방문요양" })]);
-    expect(plan.ok).toBe(false);
-  });
-
-  it("has nothing to plan when the box is not checked", () => {
-    expect(planPairSupportSave(shift("b", "lee"), [shift("a", "kim")])).toEqual({ ok: true, partnersToFlag: [] });
   });
 });
 

@@ -8,7 +8,8 @@ import {
   replaceClientsInMonthlyUsage,
   summarizeMonthlyUsage,
 } from "./monthlyUsage";
-import { calcActiveSupportCarryover, calcCareCoachAnnualStats } from "@/domain/client/carryover";
+import { calcActiveSupportCarryover } from "@/domain/client/carryover";
+import { calcCareCoachAnnualStats } from "@/domain/schedule/careCoachLimit";
 import type { Client, Schedule } from "@/types";
 
 function schedule(over: Partial<Schedule>): Schedule {

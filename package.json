@@ -23,6 +23,7 @@
     "test:integration": "firebase emulators:exec --only firestore --project demo-schedule-integration \"vitest run --config vitest.emulator.config.ts tests/integration\"",
     "test:e2e:emulator": "firebase emulators:exec --only auth,firestore --project demo-e2e \"node scripts/seed-e2e.js && node scripts/run-playwright.js test --config=playwright.emulator.config.js\"",
     "check:roles": "node scripts/check-roles-data.js",
+    "check:legacy": "tsx scripts/check-legacy-data.ts",
     "measure:schedule-api": "node scripts/measure-schedule-api-load.js",
     "smoke:remote:preview": "node scripts/role-smoke.js --strict-roles --target=preview",
     "smoke:remote:production": "node scripts/role-smoke.js --strict-roles --target=production",
@@ -31,7 +32,8 @@
     "test:e2e:local": "node scripts/run-playwright.js test tests/e2e/critical-pages.spec.js --config=playwright.config.js",
     "test:e2e:remote": "node scripts/run-playwright.js test tests/e2e/critical-pages.spec.js --config=playwright.remote.config.js",
     "test:a11y": "node scripts/run-playwright.js test tests/e2e/a11y.spec.js --config=playwright.remote.config.js",
-    "measure:read-budget": "node scripts/measure-read-budget.js"
+    "measure:read-budget": "tsx scripts/measure-read-budget.ts",
+    "check:bundle-budget": "node scripts/check-bundle-budget.js"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -39,7 +41,7 @@
     "date-fns": "^3.6.0",
     "firebase": "^12.13.0",
     "firebase-admin": "^13.10.0",
-    "next": "^15.5.18",
+    "next": "^15.5.28",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-hot-toast": "^2.4.1",
@@ -70,7 +72,6 @@
     "@playwright/test": "^1.61.0",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
-    "@testing-library/user-event": "^14.6.3",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",

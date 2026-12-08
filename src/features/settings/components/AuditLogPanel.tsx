@@ -1,3 +1,4 @@
+// src/features/settings/components/AuditLogPanel.tsx
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { subscribeRecentAuditLogs } from "@/services/audit-log.service";

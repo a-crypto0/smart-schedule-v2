@@ -13,7 +13,8 @@ import { useMemo, useState } from "react";
 import { hasRole } from "@/domain/access/roles";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { ROLE_LABELS } from "@/constants";
-import type { AppUser } from "@/types";
+import type { StaffListEntry } from "./clientParts";
+import { SearchField } from "@/features/settings/components/SearchField";
 
 /** 후보 목록에 담는 역할 — 겸직(staff+worker)은 예전처럼 두 줄 모두에 나온다. */
 const CANDIDATE_ROLES = ["staff", "worker"] as const;
@@ -23,7 +24,7 @@ export function AssignedStaffPicker({
   assignedIds,
   onToggle,
 }: {
-  staffList: AppUser[];
+  staffList: StaffListEntry[];
   assignedIds: Set<string>;
   onToggle: (uid: string) => void;
 }) {
@@ -61,41 +62,21 @@ export function AssignedStaffPicker({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[180px] flex-1">
-          <svg
-            className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
-          </svg>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              // 딱 한 명만 남았으면 Enter로 바로 체크한다 — "ㄱㄱㅅ" + Enter가 가장 빠른 길이다.
-              if (event.key === "Enter" && onlyMatchId) {
-                event.preventDefault();
-                onToggle(onlyMatchId);
-                setQuery("");
-              }
-            }}
-            placeholder="이름 또는 초성으로 찾기 (예: ㄱㄱㅅ)"
-            aria-label="담당자 이름 검색"
-            className="settings-input has-leading-icon has-trailing-icon w-full"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              aria-label="검색어 지우기"
-              className="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
-            >
-              <svg className="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          )}
-        </div>
+        <SearchField
+          className="relative min-w-[180px] flex-1"
+          value={query}
+          onChange={setQuery}
+          onKeyDown={(event) => {
+            // 딱 한 명만 남았으면 Enter로 바로 체크한다 — "ㄱㄱㅅ" + Enter가 가장 빠른 길이다.
+            if (event.key === "Enter" && onlyMatchId) {
+              event.preventDefault();
+              onToggle(onlyMatchId);
+              setQuery("");
+            }
+          }}
+          placeholder="이름 또는 초성으로 찾기 (예: ㄱㄱㅅ)"
+          label="담당자 이름 검색"
+        />
         <span className="shrink-0 text-muted-foreground">
           {query ? `검색 ${matchedIds.size}명` : `전체 ${activeStaff.length}명`} · 배정 {assigned.length}명
         </span>

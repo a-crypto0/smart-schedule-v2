@@ -1,13 +1,14 @@
+// src/domain/client/clientMutation.ts
 import { SERVICES } from "@/constants";
 import type { Client } from "@/types";
-import { MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
-import { normalizeWeeklyWindows } from "@/domain/schedule/availability";
+import { isValidPeriodYear, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { normalizeWeeklyWindows } from "@/domain/availability/availability";
 import { sanitizeTeamName } from "@/domain/team/teamConfig";
+import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { staffClientMutationError } from "@/domain/access/permissions";
 
-export const MAX_CLIENT_BATCH_SIZE = 200;
-
-export const CLIENT_SERVICE_SETTING_FIELDS = [
+const CLIENT_SERVICE_SETTING_FIELDS = [
   "serviceLimits",
   "활동지원Voucher",
   "활동지원CarryoverStartMonth",
@@ -24,7 +25,7 @@ export const CLIENT_SERVICE_SETTING_FIELDS = [
   "defaultSessionHours",
 ] as const;
 
-export const CLIENT_DELETE_FIELDS = [
+const CLIENT_DELETE_FIELDS = [
   "활동지원Voucher",
   // 이월 시작월·시작연도는 예전에 이 목록에 없어 **한 번 설정하면 영원히 지울 수 없었다.**
   "활동지원CarryoverStartMonth",
@@ -65,7 +66,7 @@ export interface ClientMutationInput {
 }
 
 export function assertClientBatchSize(size: number): void {
-  if (size < 1 || size > MAX_CLIENT_BATCH_SIZE) {
+  if (size < 1 || size > MAX_WRITE_BATCH_ITEMS) {
     throw new Error("invalid-client-batch");
   }
 }
@@ -160,7 +161,7 @@ function sanitizeClientData(value: unknown): Partial<Client> {
         result.활동지원CarryoverStartMonth = fieldValue;
         break;
       case "활동지원CarryoverStartYear":
-        if (typeof fieldValue !== "number" || !Number.isInteger(fieldValue) || fieldValue < 2020 || fieldValue > 2100) {
+        if (!isValidPeriodYear(fieldValue)) {
           throw new Error("invalid-client-input");
         }
         result.활동지원CarryoverStartYear = fieldValue;
@@ -248,14 +249,18 @@ export function assertClientMutationAllowed(input: ClientMutationInput, role: "a
   });
 }
 
+/**
+ * 이미 있는 대상자를 고쳐도 되는가 — 없으면 누구나 `client-not-found`. 사회복지사는 담당인 **활성** 대상자만:
+ * 지운(비활성) 대상자는 없는 대상자와 같은 답이고 담당 여부보다 먼저 본다(`staffClientMutationError` — 사용자 결정 2026-11-25).
+ * 관리자는 지운 대상자도 고친다(다시 활성으로 돌리기·정리).
+ */
 export function assertStaffCanMutateClient(
   editor: { uid: string; role: "admin" | "staff" },
   client: Client | undefined,
 ): void {
   if (!client) throw new Error("client-not-found");
-  if (editor.role === "staff" && !client.assignedStaffIds?.includes(editor.uid)) {
-    throw new Error("unassigned-client");
-  }
+  const blocked = staffClientMutationError(editor, client);
+  if (blocked) throw new Error(blocked);
 }
 
 export function applyClientMutationForAudit(

@@ -5,6 +5,53 @@
 // UnifiedCalendar 분해(Phase 3) 중 렌더·뷰 전환·툴바 배선이 깨지지 않는지 지킨다.
 // 실행: npm run test:e2e:emulator (auth+firestore 에뮬레이터 + 시드 후 구동).
 const { test, expect } = require("@playwright/test");
+const { getApps, initializeApp } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
+const { FieldPath, FieldValue, getFirestore } = require("firebase-admin/firestore");
+
+// 테스트 중에 사용자 문서를 지우고 만드는 시나리오용 — emulators:exec가 넘겨준
+// FIRESTORE_EMULATOR_HOST·FIREBASE_AUTH_EMULATOR_HOST로 같은 에뮬레이터에 붙는다.
+function emulatorAdmin() {
+  if (!getApps().length) initializeApp({ projectId: process.env.GCLOUD_PROJECT || "demo-e2e" });
+  return { auth: getAuth(), db: getFirestore() };
+}
+
+// 시드(`scripts/seed-e2e.js`)가 '오늘' 날짜로 넣는 문서 — 시드에 이 날짜 문서를 더하면 여기에도 적는다.
+// 시드는 실행을 시작할 때 날짜를 한 번 정하고 홈·근무표는 테스트 때의 오늘을 본다 — 실행이 자정을 넘으면 '오늘' 테스트가
+// 어제 데이터를 찾지 못한다(2026-12-08 CI: 시드 23:58 UTC, 홈 테스트 셋이 00:00 뒤). 그래서 테스트마다 오늘로 맞춘다.
+const SEEDED_TODAY_DOCS = [
+  ["schedules", "schedule-layout-e2e"],
+  ["schedules", "schedule-coachworker-own-e2e"],
+  ["schedules", "schedule-coachworker-other-e2e"],
+  ["schedules", "schedule-workerview-e2e"],
+  ["houseCoachShifts", "coach-shift-e2e"],
+  ["todos", "todo-workerview-visible-e2e"],
+  ["todos", "todo-workerview-hidden-e2e"],
+  ["todos", "todo-workerview-legacy-e2e"],
+];
+
+/** 브라우저와 같은 기기 시간대의 `YYYY-MM-DD` — 시드와 같은 식. */
+function localDateKey(date = new Date()) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+async function keepSeededTodayCurrent() {
+  const { db } = emulatorAdmin();
+  const today = localDateKey();
+  const snapshots = await db.getAll(...SEEDED_TODAY_DOCS.map(([collection, id]) => db.collection(collection).doc(id)));
+  const stale = snapshots.filter((snapshot) => snapshot.exists && snapshot.get("date") !== today);
+  if (stale.length === 0) return;
+  const batch = db.batch();
+  for (const snapshot of stale) batch.update(snapshot.ref, { date: today });
+  // 서버 월 캐시는 옮기기 전 날짜를 들고 있고 직접 쓴 날짜는 게이트를 올리지 않는다 — 지워 다음 요청이 원본으로 다시 만든다.
+  const caches = await db.collection("reportCaches").get();
+  for (const cache of caches.docs) batch.delete(cache.ref);
+  await batch.commit();
+}
+
+test.beforeEach(async () => {
+  await keepSeededTodayCurrent();
+});
 
 // 값이 붙을 때까지 채운다 — Next 하이드레이션 전에 채우면 controlled input이 초기화되므로 재시도.
 async function fillStable(locator, value) {
@@ -190,6 +237,7 @@ test("사회복지사의 전체 선택은 담당 대상자만 선택한다", asy
 // 회귀 방지: 검증 조회에 대상자 스코프가 없으면 firestore.rules가 쿼리 전체를 거부해
 // (범위 안에 담당 밖 근무 schedule-layout-e2e가 있다) 사회복지사는 저장 자체가 막힌다.
 // 증상이 "중복 검사를 위한 근무 데이터를 불러오지 못했습니다"로 위장되므로 저장 성공까지 확인한다.
+// 사회복지사의 저장 전 판정은 서버 사전 판정(POST /api/schedules/check, 3-4 3-b)이다 — 실제 서버·rules에서 통과해야 저장이 나간다.
 test("사회복지사도 담당 대상자의 근무를 저장할 수 있다", async ({ page }) => {
   await login(page, "staff");
   await page.goto("/calendar", { waitUntil: "domcontentloaded" });
@@ -201,8 +249,13 @@ test("사회복지사도 담당 대상자의 근무를 저장할 수 있다", as
   await page.getByLabel("지원인력", { exact: true }).selectOption("worker-e2e");
   await page.getByLabel("시작", { exact: true }).fill("13:00");
   await page.getByLabel("종료", { exact: true }).fill("15:00");
+  const checked = page.waitForResponse((response) => response.url().endsWith("/api/schedules/check")
+    && response.request().method() === "POST");
   await page.getByRole("button", { name: "저장", exact: true }).click();
 
+  const check = await checked;
+  expect(check.status()).toBe(200);
+  expect(await check.json()).toMatchObject({ ok: true, items: [{ hasWarning: false }] });
   await expect(page.getByText("중복 검사를 위한 근무 데이터를 불러오지 못했습니다.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
   await expect(page.locator('button[title*="13:00-15:00"]')).toBeVisible();
@@ -250,6 +303,53 @@ test("근무를 추가하면 달력에 나타나고 삭제할 수 있다", async
   await page.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(page.locator('button[title*="09:00-12:00"]')).toHaveCount(0);
   await expectNoAppError(page);
+});
+
+// 끌기(옮기기) — 실제 브라우저의 마우스 센서(8px 움직여야 시작)·칸 판정·저장까지. 끄는 동안 다시 그리는 양을 줄이면서
+// (U04 — 센서 설정 상수·칸의 놓기 상태 분리·카드 memo) 끌기 자체가 깨지지 않는지 지킨다.
+test("근무 카드를 옆 날짜로 끌어 놓으면 그 날로 옮겨진다", async ({ page }) => {
+  await login(page);
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "월", exact: true }).click();
+  await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+
+  // 다른 테스트가 오늘 `인력`에게 넣는 시간(07:30–08:30·09–12·13–15·19–21)과 겹치지 않게 05–06시.
+  await page.getByRole("button", { name: "근무 추가" }).first().click();
+  await page.getByLabel("대상자", { exact: true }).selectOption("client-e2e");
+  await page.getByLabel("지원인력", { exact: true }).selectOption("worker-e2e");
+  await page.getByLabel("시작", { exact: true }).fill("05:00");
+  await page.getByLabel("종료", { exact: true }).fill("06:00");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  const cards = page.locator('button[title*="05:00-06:00"]');
+  await expect(cards).toHaveCount(1);
+
+  // 오늘 칸 → 같은 달의 옆 날(1일이면 다음 날, 아니면 전날).
+  const cells = page.locator(".calendar-cell");
+  const todayIndex = await cells.evaluateAll((nodes) => nodes.findIndex((node) => node.classList.contains("is-today")));
+  expect(todayIndex).toBeGreaterThanOrEqual(0);
+  const isFirstDay = (await cells.nth(todayIndex).locator("span").first().textContent())?.trim() === "1";
+  const targetIndex = isFirstDay ? todayIndex + 1 : todayIndex - 1;
+  await expect(cells.nth(todayIndex).locator('button[title*="05:00-06:00"]')).toHaveCount(1);
+
+  const from = await cards.boundingBox();
+  const to = await cells.nth(targetIndex).boundingBox();
+  if (!from || !to) throw new Error("카드나 칸의 위치를 읽지 못했습니다");
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 16, from.y + from.height / 2, { steps: 4 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.up();
+
+  await expect(page.getByText("이동됐습니다.")).toBeVisible();
+  await expect(cells.nth(targetIndex).locator('button[title*="05:00-06:00"]')).toHaveCount(1);
+  await expect(cells.nth(todayIndex).locator('button[title*="05:00-06:00"]')).toHaveCount(0);
+  await expectNoAppError(page);
+
+  // 정리 — 옮긴 근무를 지운다.
+  page.on("dialog", (d) => d.accept());
+  await cells.nth(targetIndex).locator('button[title*="05:00-06:00"]').click();
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(page.locator('button[title*="05:00-06:00"]')).toHaveCount(0);
 });
 
 // 2인 동시 지원(예외): 체크 없이는 같은 대상자·같은 시간 두 번째 근무가 막히고, 체크하면 먼저 있던
@@ -362,4 +462,406 @@ test("사용 설명서에서 따라 하기를 시작하면 단계 창이 근무�
   await coach.getByRole("button", { name: "그만하기" }).click();
   await expect(coach).toBeHidden();
   await expectNoAppError(page);
+});
+
+// ── 보안 헤더(B5-018) ─────────────────────────────────────────────────────────
+// CSP는 보고 전용이라 막지 않는다 — 대신 실제 로그인·근무표·관리·설명서 흐름에서 위반이 0인지 본다.
+// 위반이 생기면 앱이 정책에 없는 것을 불러온다는 뜻이다: security-headers.js 목록을 고친다(나중에 강제할 때 깨지지 않게).
+
+/** 이 문서에서 일어난 CSP 위반(보고 전용 포함). 화면을 옮기면 새로 센다. */
+async function cspViolations(page) {
+  return page.evaluate(() => window.__cspViolations ?? []);
+}
+
+test("보안 헤더가 붙고, 보고 전용 CSP는 로그인·근무표·관리·설명서에서 위반을 내지 않는다", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      window.__cspViolations.push(`${event.disposition} ${event.effectiveDirective} ${event.blockedURI}`);
+    });
+  });
+
+  const loginResponse = await page.goto("/login", { waitUntil: "load" });
+  const headers = loginResponse.headers();
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["content-security-policy-report-only"]).toContain("frame-ancestors 'none'");
+  expect(headers["content-security-policy"]).toBeUndefined();
+  expect(await cspViolations(page)).toEqual([]);
+
+  // 로그인(Auth 에뮬레이터) → 홈(Firestore 구독)
+  await login(page);
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+  expect(await cspViolations(page)).toEqual([]);
+
+  // 근무표 — Firestore 요청이 나간 뒤에 센다(연결 주소 검사는 요청 전에 일어난다).
+  const firestoreRequest = page.waitForRequest((request) => request.url().includes(":8085/"), { timeout: 15_000 });
+  await page.goto("/calendar", { waitUntil: "load" });
+  await firestoreRequest;
+  await expect(page.getByRole("button", { name: "표", exact: true })).toBeVisible();
+  expect(await cspViolations(page)).toEqual([]);
+
+  await page.goto("/settings/clients", { waitUntil: "load" });
+  await expect(page.getByText("대상자 관리")).toBeVisible();
+  expect(await cspViolations(page)).toEqual([]);
+
+  await page.goto("/help", { waitUntil: "load" });
+  await expect(page.getByRole("heading", { name: "사용 설명서" })).toBeVisible();
+  expect(await cspViolations(page)).toEqual([]);
+  await expectNoAppError(page);
+});
+
+// ── 막다른 화면(2-4): 역할 조합마다 쓸 수 있는 화면이나 분명한 안내에 닿는다 ─────────────
+// 계정은 scripts/seed-e2e.js가 만든다 — coach(주거코치 전용), coachworker(주거코치+지원인력),
+// relogin(사용자 문서 없음).
+
+/** 현황을 열 때 이월 요청이 나가는지 — 나가면 주거코치·지원인력은 403과 오류 토스트를 본다(A3-003). */
+async function openSummaryCatchingUsageRequest(page) {
+  const usage = page.waitForRequest((request) => request.url().includes("/api/reports/monthly-usage"), { timeout: 5_000 })
+    .then(() => "requested", () => "none");
+  await page.getByRole("button", { name: "현황", exact: true }).click();
+  return usage;
+}
+
+test("주거코치+지원인력 겸직의 홈은 로딩에서 끝나고 본인 근무만 보인다", async ({ page }) => {
+  // 담당 대상자에 다른 지원인력의 근무가 있다 — 근무 구독에 workerId 조건이 없으면 rules가 쿼리 전체를
+  // 거부해 홈이 스켈레톤에서 끝나지 않았다(A6-004).
+  await login(page, "coachworker");
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+  await expect(page.getByText("겸직코치 · 06:00~07:00")).toBeVisible();
+  await expect(page.getByText("인력 · 07:30~08:30")).toHaveCount(0);
+  await expect(page.getByText("일부 정보를 불러오지 못했습니다", { exact: false })).toHaveCount(0);
+  await expectNoAppError(page);
+});
+
+test("주거코치 홈은 대상자 배정 요청 대신 오늘 내 주거코치 근무를 보인다", async ({ page }) => {
+  await login(page, "coach");
+  await expect(page.getByRole("heading", { name: "오늘 내 주거코치 근무" })).toBeVisible();
+  await expect(page.getByText("09:00 ~ 18:00")).toBeVisible();
+  await expect(page.getByText(/대상자 배정을 요청/)).toHaveCount(0);
+  await expect(page.getByText("오늘 예정된 일정이 없습니다")).toHaveCount(0);
+  await expectNoAppError(page);
+});
+
+// 주거코치 전용은 대상자 배정 현황(이월을 뺀 안내), 겸직은 지원인력 본인 요약을 본다 — 어느 쪽도 이월을 묻지 않는다.
+for (const [loginId, summaryText] of [["coach", /실제 잔여는 이보다 클 수 있습니다/], ["coachworker", /내 근무 현황/]]) {
+  test(`${loginId} — 근무표 현황을 열어도 이월 요청(403)이 나가지 않는다`, async ({ page }) => {
+    await login(page, loginId);
+    await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+    expect(await openSummaryCatchingUsageRequest(page)).toBe("none");
+    await expect(page.getByText(summaryText)).toBeVisible();
+    await expect(page.getByText(/지난 근무를 불러오지 못해/)).toHaveCount(0);
+    await expectNoAppError(page);
+  });
+}
+
+test("주거코치+지원인력 겸직의 현황은 지원인력 본인 요약만 보인다 — 대상자 배정·이월·남의 근무 없이", async ({ page }) => {
+  // 겸직은 대상자 한도·바우처를 읽지 못해(B5-011, 주거코치는 대상자 숫자를 받지 않는다) 대상자 배정 표가 '—'뿐이었다.
+  // 업무 결정(2026-11-10): 겸직은 지원인력 전용과 같은 본인 요약만 본다. 근무표는 고른 대상자 축이지만 요약은
+  // 본인 월 근무를 따로 받으므로, 대상자를 고르기 전에도 본인 근무가 집계되고 담당 대상자의 남의 근무는 세지 않는다.
+  await login(page, "coachworker");
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "현황", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /내 근무 현황/ })).toBeVisible();
+  // 본인 06:00~07:00 1건만 — 같은 대상자의 다른 지원인력 근무(07:30~08:30)가 섞이면 2건이 된다.
+  await expect(page.getByText("총 1건", { exact: true })).toBeVisible();
+
+  // 대상자를 골라 근무표에 남의 근무가 올라와도 요약은 그대로다.
+  await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+  await expect(page.locator('button[title*="07:30-08:30"]')).toBeVisible();
+  await expect(page.getByText("총 1건", { exact: true })).toBeVisible();
+  await expect(page.getByText("총 2건", { exact: true })).toHaveCount(0);
+
+  // 대상자 배정 표·이월은 없다.
+  await expect(page.getByRole("columnheader", { name: "잔여" })).toHaveCount(0);
+  await expect(page.getByText(/이월 \d+(\.\d+)?h 포함/)).toHaveCount(0);
+  await expect(page.getByText("일부 정보를 불러오지 못했습니다", { exact: false })).toHaveCount(0);
+  await expectNoAppError(page);
+});
+
+// B5-011·B5-013 — 지원인력은 대상자 문서를 직접 읽지 않고(요약 `/api/clients/mine`), 할 일은 '담당 지원인력에게도
+// 보이기'를 체크한 것만 본다. 담당 대상자 조회가 rules에 거부되면 홈이 '일부 정보를 불러오지 못했습니다'를 띄운다.
+test("지원인력 홈·근무표 — 대상자는 요약으로, 할 일은 공개한 것만 보인다", async ({ page }) => {
+  const summary = page.waitForResponse((response) => response.url().includes("/api/clients/mine"));
+  await login(page, "workerview");
+  const body = await (await summary).text();
+  expect(body).toContain("열람담당대상자");
+  // 등급·월 금액·한도 값은 응답에 없다(서비스 이름만).
+  expect(body).not.toContain("2등급");
+  expect(body).not.toContain("1234567");
+  expect(body).not.toContain("80");
+
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "담당 대상자" })).toBeVisible();
+  await expect(page.getByText("열람담당대상자", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("서비스 미등록")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "오늘의 할 일" })).toBeVisible();
+  await expect(page.getByText("지원인력 공개 할 일")).toBeVisible();
+  await expect(page.getByText("사회복지사 전용 메모")).toHaveCount(0);
+  await expect(page.getByText("공개 범위 없는 예전 할 일")).toHaveCount(0);
+  await expect(page.getByText("일부 정보를 불러오지 못했습니다", { exact: false })).toHaveCount(0);
+
+  // 근무표(지원인력은 목록 보기로 연다) — 본인 근무와 공개한 할 일만, 구독 오류 안내 없이.
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("지원인력 공개 할 일")).toBeVisible();
+  await expect(page.getByText("사회복지사 전용 메모")).toHaveCount(0);
+  await expect(page.getByText("공개 범위 없는 예전 할 일")).toHaveCount(0);
+  await expect(page.getByText(/데이터를 실시간으로 불러오지 못했습니다/)).toHaveCount(0);
+  await expectNoAppError(page);
+});
+
+test("사용자 문서를 못 읽어도 막다른 화면이 없다 — 이유 안내, 같은 계정 재로그인, 다시 시도, 로그아웃", async ({ page }) => {
+  const { auth, db } = emulatorAdmin();
+  const profile = db.collection("users").doc((await auth.getUserByEmail("relogin@center.local")).uid);
+  const profileData = {
+    loginId: "relogin", name: "재로그인", role: "worker", roles: ["worker"],
+    email: "relogin@center.local", isActive: true, createdAt: new Date().toISOString(),
+  };
+  await profile.delete();
+
+  // ① 비밀번호는 맞지만 사용자 문서가 없다 — 로그인 화면에 머물며 이유를 보인다(왕복 없음).
+  await page.goto("/login", { waitUntil: "load" });
+  await page.reload({ waitUntil: "load" });
+  await fillStable(page.getByLabel("아이디", { exact: true }), "relogin");
+  await fillStable(page.getByLabel("비밀번호", { exact: true }), "test1234");
+  await page.getByRole("button", { name: "로그인" }).click();
+  // (Next의 경로 안내 영역도 role=alert라 문구로 고른다.)
+  await expect(page.getByRole("alert").filter({ hasText: "계정 정보를 찾을 수 없습니다" })).toBeVisible();
+  await expect(page).toHaveURL(/\/login/);
+
+  // ② 문서가 생긴 뒤 **같은 계정**으로 다시 로그인한다. 세션이 살아 있는 같은 uid라 Firebase가
+  //    onAuthStateChanged를 다시 부르지 않는다 — 예전에는 여기서 /login ↔ /dashboard를 오갔다(A4-001).
+  await profile.set(profileData);
+  await page.getByRole("button", { name: "로그인" }).click();
+  await page.waitForURL(/\/dashboard/, { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+
+  // ③ 세션이 살아 있는 채 문서를 못 읽으면 로그인 화면으로 보내지 않고 이유와 '다시 시도'를 준다.
+  await profile.delete();
+  await page.reload({ waitUntil: "load" });
+  await expect(page.getByRole("alert").filter({ hasText: "계정 정보를 찾을 수 없습니다" })).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await profile.set(profileData);
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+
+  // ④ '로그아웃하고 다시 로그인'은 로그인 화면으로 간다.
+  await profile.delete();
+  await page.reload({ waitUntil: "load" });
+  await page.getByRole("button", { name: "로그아웃하고 다시 로그인" }).click();
+  await page.waitForURL(/\/login/);
+  await expect(page.getByRole("button", { name: "로그인" })).toBeVisible();
+});
+
+/**
+ * 첫 그림 기록 — 문서가 만들어질 때마다(새로 고침 포함) 앱 틀 뼈대(aria-hidden인 왼쪽 메뉴 자리)와 앱 틀 없는 가운데 준비 표시가
+ * 한 번이라도 **보였는지** sessionStorage에 남긴다. 파서가 서버 HTML을 넣는 순간부터 MutationObserver로 본다.
+ */
+async function recordFirstPaint(page) {
+  await page.addInitScript(() => {
+    const key = "e2e-first-paint";
+    const seen = JSON.parse(sessionStorage.getItem(key) || "{}");
+    const shown = (element) => Boolean(element && element.checkVisibility());
+    const check = () => {
+      let changed = false;
+      if (!seen.skeleton && shown(document.querySelector("aside[aria-hidden]"))) changed = seen.skeleton = true;
+      const preparing = [...document.querySelectorAll('[role="status"]')]
+        .some((element) => shown(element) && !element.closest("main") && element.textContent.includes("업무 공간을 준비하고 있습니다"));
+      if (!seen.neutral && preparing) changed = seen.neutral = true;
+      if (changed) sessionStorage.setItem(key, JSON.stringify(seen));
+    };
+    new MutationObserver(check).observe(document, { childList: true, subtree: true, attributes: true });
+  });
+}
+
+const firstPaint = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("e2e-first-paint") || "{}"));
+
+// 사용자 결정 2026-11-24 — 로그인 상태를 모르는 동안의 첫 그림은 세션 표시(lib/session-hint)로 고른다.
+test("로그아웃한 브라우저가 (main) 주소를 열면 앱 틀 뼈대 없이 가운데 준비 표시 뒤 로그인 화면으로 간다", async ({ page }) => {
+  await recordFirstPaint(page);
+  await page.goto("/dashboard");
+  await page.waitForURL(/\/login/, { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "로그인" })).toBeVisible();
+  const seen = await firstPaint(page);
+  expect(seen.skeleton ?? false).toBe(false);
+  expect(seen.neutral).toBe(true);
+});
+
+test("로그인한 브라우저는 새로 고침 때 첫 그림부터 앱 틀 뼈대이고, 로그아웃하면 표시가 지워져 다음 방문은 준비 표시다", async ({ page }) => {
+  await login(page);
+  const hint = () => page.evaluate(() => localStorage.getItem("smart-schedule:session-hint"));
+  expect(await hint()).toBe("1");
+
+  await recordFirstPaint(page);
+  await page.reload({ waitUntil: "load" });
+  await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();
+  const reloaded = await firstPaint(page);
+  expect(reloaded.skeleton).toBe(true);
+  expect(reloaded.neutral ?? false).toBe(false);
+
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await page.getByRole("dialog", { name: "로그아웃" }).getByRole("button", { name: "로그아웃" }).click();
+  await page.waitForURL(/\/login/);
+  expect(await hint()).toBeNull();
+
+  await page.evaluate(() => sessionStorage.removeItem("e2e-first-paint"));
+  await page.goto("/calendar");
+  await page.waitForURL(/\/login/, { timeout: 20_000 });
+  const afterLogout = await firstPaint(page);
+  expect(afterLogout.skeleton ?? false).toBe(false);
+  expect(afterLogout.neutral).toBe(true);
+});
+
+test("휴대폰에서 따라 하기 창이 근무표 ‘더보기’와 머리줄 ‘가+’를 가리지 않는다", async ({ page }) => {
+  // 휴대폰 연습(근무표 읽기)이 바로 이 두 단추를 누르라고 한다. 창이 머리줄 바로 밑에 뜨면 접은 알약까지
+  // 그 자리를 덮어 클릭이 창에 가로채였다(A6-009). Playwright의 click은 덮인 단추를 누르지 못한다.
+  await login(page, "staff");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/help", { waitUntil: "domcontentloaded" });
+  await page.locator("#lesson-read-schedule").getByRole("button", { name: "따라 하기 시작" }).click();
+  await page.waitForURL(/\/calendar/);
+  const coach = page.getByRole("region", { name: "따라 하기: 근무표 읽기" });
+  await expect(coach).toBeVisible();
+
+  const moreMenu = async () => {
+    await page.getByRole("button", { name: "더보기" }).click({ timeout: 5_000 });
+    await expect(page.getByRole("menuitem", { name: "오늘로" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem", { name: "오늘로" })).toHaveCount(0);
+  };
+  await moreMenu(); // 창을 펼친 채로
+  await coach.getByRole("button", { name: "따라 하기 작게 접기" }).click();
+  await moreMenu(); // 접은 알약으로
+
+  await page.getByRole("button", { name: "화면 글자 크기 설정" }).click({ timeout: 5_000 });
+  const larger = page.getByRole("dialog", { name: "화면 글자 크기" }).getByRole("button", { name: "가 크게", exact: true });
+  await larger.click({ timeout: 5_000 });
+  await expect(larger).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("dialog", { name: "화면 글자 크기" }).getByRole("button", { name: "가 보통", exact: true }).click();
+
+  await page.getByRole("button", { name: /따라 하기 펼치기/ }).click();
+  await coach.getByRole("button", { name: "그만하기" }).click();
+  await expect(coach).toBeHidden();
+  await expectNoAppError(page);
+});
+
+// 지난달 복사의 원본은 브라우저 원본 쿼리가 아니라 대상자-월 서버 캐시(`/api/schedules/by-clients`)로 받는다(3-4 3-a · B4-001).
+// 실제 경로(토큰 · 30명 나눔 · 서버 거름 — 관리자는 활성 대상자 요약, 사회복지사는 담당 ∪ 팀 · 응답의 앞뒤 1일 자르기)를 거쳐
+// 미리보기 건수가 화면이 볼 수 있는 대상자의 **지난달** 근무와 같아야 한다. 지난달 바로 앞날·이번 달 1일 근무는 서버가 함께 돌려주지만
+// 원본이 아니다 — 남으면 '날짜 없음'·'겹침 건너뜀'이 생긴다. 근무 시각·인력은 다른 테스트의 근무와 겹치지 않게 따로 둔다.
+test.describe("지난달 복사 원본 — 대상자-월 서버 캐시", () => {
+  const TEAM = "복사검증팀";
+  const CLIENTS = {
+    "client-copy-mine-e2e": { name: "복사담당대상자", days: [3, 10, 17] },
+    "client-copy-team-e2e": { name: "복사팀대상자", days: [4, 11], team: TEAM },
+    "client-copy-other-e2e": { name: "복사미담당대상자", days: [5, 12, 19, 26] },
+  };
+  const created = [];
+  let staffUid = "";
+
+  test.beforeAll(async () => {
+    const { auth, db } = emulatorAdmin();
+    const now = new Date();
+    const pad2 = (value) => String(value).padStart(2, "0");
+    const ymd = (date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+    // 지난달 1~28일은 이번 달 같은 주차·요일이 늘 있다(5주차 소멸 없음).
+    const lastMonthDay = (day) => ymd(new Date(now.getFullYear(), now.getMonth() - 1, day));
+    staffUid = (await auth.getUserByEmail("staff@center.local")).uid;
+    await db.collection("users").doc(staffUid).update({ teams: [TEAM] });
+    const shift = async (id, clientId, date, startTime, endTime) => {
+      const index = Object.keys(CLIENTS).indexOf(clientId);
+      await db.collection("schedules").doc(id).set({
+        date, clientId, clientName: CLIENTS[clientId].name, service: "활동지원",
+        workerId: `worker-copy-${index}-e2e`, workerName: `복사인력${index}`, startTime, endTime, hours: 1, bonusHours: 0, note: "",
+        createdBy: staffUid, updatedBy: staffUid, createdAt: now.toISOString(), updatedAt: now.toISOString(),
+      });
+      created.push(id);
+    };
+    // 대상자는 원래 `/api/clients`가 만들며 같은 트랜잭션에서 검색용 요약(`directories/clients`)도 고친다 — 관리자 by-clients는 그 요약으로
+    // "있는 대상자"를 거르므로(`knownClientIds`), 앞 테스트에서 요약이 이미 만들어졌으면 항목을 함께 넣는다.
+    const directory = db.collection("directories").doc("clients");
+    const hasDirectory = (await directory.get()).exists;
+    for (const [clientId, { name, days, team }] of Object.entries(CLIENTS)) {
+      await db.collection("clients").doc(clientId).set({
+        name, isActive: true, createdAt: now.toISOString(), ...(team && { team }),
+        assignedStaffIds: clientId === "client-copy-mine-e2e" ? [staffUid] : [],
+      });
+      if (hasDirectory) await directory.update(new FieldPath("entries", clientId), { name, ...(team && { team }) });
+      for (const day of days) await shift(`${clientId}-${day}`, clientId, lastMonthDay(day), "10:00", "11:00");
+    }
+    await shift("copy-boundary-before-e2e", "client-copy-mine-e2e", ymd(new Date(now.getFullYear(), now.getMonth() - 1, 0)), "05:00", "06:00");
+    await shift("copy-boundary-after-e2e", "client-copy-mine-e2e", ymd(new Date(now.getFullYear(), now.getMonth(), 1)), "05:00", "06:00");
+  });
+
+  test.afterAll(async () => {
+    const { db } = emulatorAdmin();
+    for (const id of created) await db.collection("schedules").doc(id).delete();
+    const directory = db.collection("directories").doc("clients");
+    const hasDirectory = (await directory.get()).exists;
+    for (const clientId of Object.keys(CLIENTS)) {
+      await db.collection("clients").doc(clientId).delete();
+      if (hasDirectory) await directory.update(new FieldPath("entries", clientId), FieldValue.delete());
+    }
+    if (staffUid) await db.collection("users").doc(staffUid).update({ teams: FieldValue.delete() });
+  });
+
+  async function openMonthCopy(page) {
+    await page.getByRole("button", { name: "이달 채우기" }).click();
+    await page.getByRole("menuitem", { name: /지난달 복사/ }).click();
+    const panel = page.locator("div.fixed").filter({ has: page.getByRole("heading", { name: /^지난달 복사 —/ }) });
+    await expect(panel.getByText("지난달 근무를 불러오는 중...")).toHaveCount(0);
+    return panel;
+  }
+
+  /** 대상자별 미리보기 줄(이름 + 건수). */
+  const row = (page, panel, name) => panel.locator("div").filter({ has: page.getByText(name, { exact: true }) }).last();
+
+  test("관리자는 고른 대상자 전원의 지난달 근무를 센다 — 앞뒤 달 경계 근무는 원본이 아니다", async ({ page }) => {
+    await login(page);
+    await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+    const panel = await openMonthCopy(page);
+
+    await expect(row(page, panel, "복사담당대상자")).toContainText("3건");
+    await expect(row(page, panel, "복사팀대상자")).toContainText("2건");
+    await expect(row(page, panel, "복사미담당대상자")).toContainText("4건");
+    await expect(panel.getByText(/^복사 예정:/)).toHaveText("복사 예정: 9건");
+    await expect(panel.getByText(/겹침 건너뜀/)).toHaveCount(0);
+    await expect(panel.getByText(/날짜 없음\/공휴일/)).toHaveCount(0);
+    await expectNoAppError(page);
+  });
+
+  // 사회복지사의 일괄 채우기는 고른 대상자가 **모두 담당**일 때만 열린다(`canWriteSelectedClient`) — 팀 대상자를 섞으면 메뉴가 안내로 바뀐다.
+  // 팀 대상자의 지난달 근무는 같은 서버 캐시(by-clients — 사회복지사는 담당 ∪ 팀으로 거른다)로 달력에 보인다.
+  test("사회복지사는 담당 대상자의 지난달만 복사하고, 팀 대상자는 같은 서버 캐시로 보기만 — 담당 밖 대상자는 고를 수 없다", async ({ page }) => {
+    await login(page, "staff");
+    await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "월", exact: true }).click();
+    await page.getByRole("button", { name: "담당 대상자 전체 표시" }).click();
+    const panel = await openMonthCopy(page);
+    await expect(row(page, panel, "복사담당대상자")).toContainText("3건");
+    await expect(panel.getByText("복사팀대상자", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText("복사미담당대상자", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText(/^복사 예정:/)).toHaveText("복사 예정: 3건");
+    await expect(panel.getByText(/겹침 건너뜀/)).toHaveCount(0);
+    await expect(panel.getByText(/날짜 없음\/공휴일/)).toHaveCount(0);
+    await panel.getByRole("button", { name: "닫기", exact: true }).click();
+
+    // 팀 대상자를 더 고른다(대상자 고르기 단추는 '보는 대상'의 첫 단추 — 고른 수에 따라 이름이 바뀐다). 담당 밖 대상자는 목록에 없다.
+    await page.getByRole("group", { name: "보는 대상" }).getByRole("button").first().click();
+    const dropdown = page.getByLabel("대상자 검색").locator("../..");
+    await dropdown.getByText("복사팀대상자", { exact: true }).click();
+    await expect(dropdown.getByText("복사미담당대상자", { exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "이달 채우기" }).click();
+    await expect(page.getByText(/담당 대상자를 고르면 지난달 복사/)).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /지난달 복사/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // 지난달로 가면 팀 대상자의 근무 2건이 by-clients로 보인다.
+    await page.getByRole("button", { name: "이전 달" }).click();
+    await expect(page.locator('button[title*="복사팀대상자"]')).toHaveCount(2);
+    await expect(page.locator('button[title*="복사담당대상자"][title*="10:00-11:00"]')).toHaveCount(3);
+    await expectNoAppError(page);
+  });
 });

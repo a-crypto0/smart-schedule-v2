@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AutoRosterInput } from "@/domain/schedule/autoRosterTypes";
+import type { AutoRosterInput } from "@/domain/roster/autoRosterTypes";
 import type { Client, Schedule, ScenarioWriteInput, Worker } from "@/types";
 
 const mocks = vi.hoisted(() => ({
   build: vi.fn(), axis: vi.fn(), save: vi.fn<(input: ScenarioWriteInput) => Promise<string>>(),
   availability: vi.fn(), prices: vi.fn(), notify: { success: vi.fn(), error: vi.fn() },
 }));
-vi.mock("@/domain/schedule/autoRosterPlan", () => ({ buildAutoRosterPlan: mocks.build }));
+vi.mock("@/domain/roster/autoRosterPlan", () => ({ buildAutoRosterPlan: mocks.build }));
 vi.mock("@/services/schedule.service", () => ({ fetchSchedulesByWorkers: mocks.axis }));
 vi.mock("@/services/scenario.service", () => ({ saveScenario: mocks.save }));
 vi.mock("@/services/worker-availability.service", () => ({ fetchWorkerAvailability: mocks.availability }));

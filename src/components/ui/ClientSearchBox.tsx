@@ -1,6 +1,8 @@
+// src/components/ui/ClientSearchBox.tsx
 "use client";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
+import { useDismissable } from "@/components/ui/useDismissable";
 
 type ClientLike = { id: string; name: string };
 
@@ -8,7 +10,7 @@ type ClientLike = { id: string; name: string };
  * 대상자 이름으로 빠르게 찾는 검색형 콤보박스.
  * - 타이핑하면 이름 부분일치 또는 초성으로 후보를 좁히고, 클릭/Enter로 선택한다.
  * - 선택 상태는 부모가 `selectedId`로 제어하고, 지우기(X)는 빈 문자열로 콜백한다.
- * 달력 필터와 대시보드 검색에서 함께 사용한다.
+ * 대시보드 검색(DashboardSearch)이 쓴다.
  */
 export function ClientSearchBox({
   clients,
@@ -45,14 +47,9 @@ export function ClientSearchBox({
     [clients, query],
   );
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
+  // Esc는 입력의 키 처리(handleKeyDown)가 맡는다 — 바깥 누름만 듣는다.
+  const close = useCallback(() => setOpen(false), []);
+  useDismissable(rootRef, open, close);
 
   useEffect(() => setActiveIdx(0), [query, open]);
 
@@ -87,7 +84,6 @@ export function ClientSearchBox({
     }
   };
 
-  // 닫혀 있고 선택값이 있으면 그 이름을, 그 외에는 타이핑 중인 질의를 보여준다.
   const displayValue = open ? query : (selected?.name ?? "");
 
   return (

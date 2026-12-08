@@ -1,3 +1,4 @@
+// src/features/calendar/CalendarWorkspace.tsx
 import { parseCalendarLaunch } from "@/features/calendar/calendarLaunch";
 import { UnifiedCalendar } from "@/features/calendar/components/UnifiedCalendar";
 

@@ -1,3 +1,4 @@
+// src/features/calendar/CalendarViewSwitch.tsx
 import { clsx } from "clsx";
 import type { CalendarView } from "@/features/calendar/components/useCalendarPreferences";
 

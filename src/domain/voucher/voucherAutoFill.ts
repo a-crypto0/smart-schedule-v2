@@ -12,20 +12,24 @@
 //   - reallocate: 잔여가 가장 많은(한도 대비 비율) 다른 바우처로 서비스 변경(그 한도 내에서만).
 //   - trim: 초과분 조정 근무를 삭제.
 //   초과분 대상은 "패턴을 벗어난 조정 근무"만, 뒤쪽(말일)부터 고른다(패턴 보존).
+//   ⚠️ 2인 동시 지원(`pairSupport`) 근무는 초과분 대상에서 뺀다(A2-006) — 사람이 정한 예외라 짝 둘을 각각 전환·재배치·
+//   삭제하면 짝과 겹쳐 서버가 거부하거나(방문요양은 2인 지원이 없다) 두 사람이 함께 하던 지원이 혼자가 된다.
+//   그 때문에 초과가 남으면 몇 건을 남겼는지 알린다(`pairSupportKeptCount`) — 근무 창에서 사람이 직접 조정한다.
 
 import {
   checkSoftDailyLimit,
   type SoftDailyLimitHit,
 } from "@/domain/schedule/dailyLimitWarning";
 import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard, ltcVisitSurchargeFactor, matchesDailyLimitScope } from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import {
   buildAdjustmentChecker,
   extractAdjustmentTemplates,
   type AdjustmentTemplate,
 } from "@/domain/voucher/patternDeviation";
-import { isLtcRateService, lookupUnitPrice } from "@/domain/voucher/voucherPricing";
+import { isLtcRateService, ltcAmountOf } from "@/domain/service/voucherPricing";
 import {
   VOUCHER_LABEL,
   VOUCHER_PRIMARY_SERVICE,
@@ -35,13 +39,13 @@ import {
   type VoucherKind,
   type VoucherStatus,
 } from "@/domain/voucher/voucherUsage";
-export { CARE_COACH_MONTHLY_CAP_HOURS, type VoucherKind, type VoucherStatus } from "@/domain/voucher/voucherUsage";
+export type { VoucherStatus } from "@/domain/voucher/voucherUsage";
 import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
 
 const ROUNDING_EPSILON = 0.01;
 /** 잔여가 이 값 미만이면 채우지 않는다(시간). */
 const MIN_FILL_HOURS = 0.5;
-export const SELF_PAY_SERVICE = "자부담";
+const SELF_PAY_SERVICE = "자부담";
 
 export type ShortfallStrategy = "selfPay" | "reallocate" | "trim";
 
@@ -69,6 +73,8 @@ export interface ClientVoucherStatus {
   suggestedConvertCount: number; // 서비스 변경(자부담/재배치)
   suggestedRemoveCount: number;
   noHistory: boolean;
+  /** 초과가 남았는데 2인 동시 지원이라 제안하지 않은 근무 수 — 근무 창에서 직접 조정하라고 알린다 */
+  pairSupportKeptCount: number;
 }
 
 /** 서비스 변경(update) — 같은 문서 id에 새 서비스를 적용 */
@@ -125,10 +131,7 @@ function shiftAmountInVoucher(
 ): number {
   if (kind === "activity") return (s.hours ?? 0) + (s.bonusHours ?? 0);
   if (kind === "careCoach") return s.hours ?? 0;
-  return Math.round(
-    lookupUnitPrice(s.service, client.장기요양Grade, Math.round((s.hours ?? 0) * 60), unitPrices) *
-      ltcVisitSurchargeFactor(s.service, s.date, holidaySet),
-  );
+  return ltcAmountOf(s.service, client.장기요양Grade, s.hours ?? 0, s.date, unitPrices, holidaySet);
 }
 
 /** 재배치 대상 바우처 선택 — 잔여가 가장 많은(한도 대비 비율) 바우처 중 이 근무를 흡수 가능한 곳 */
@@ -198,6 +201,7 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
       suggestedConvertCount: 0,
       suggestedRemoveCount: 0,
       noHistory: false,
+      pairSupportKeptCount: 0,
     };
 
     const clientTemplates = allTemplates.filter((t) => t.clientId === client.id);
@@ -240,9 +244,12 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
         ? isLtcRateService
         : (service: string) => service === VOUCHER_PRIMARY_SERVICE[v.kind];
 
-      // 초과 대상: 조정된(패턴 이탈) 근무만, 뒤쪽(말일)부터
-      const overShifts = clientSchedules
-        .filter((s) => inKind(s.service) && s.date.startsWith(monthPrefix) && !s.isPublicHolidaySession && isAdjusted(s))
+      // 초과 대상: 조정된(패턴 이탈) 근무만, 뒤쪽(말일)부터. 2인 동시 지원 근무는 건드리지 않는다(A2-006).
+      const adjusted = clientSchedules
+        .filter((s) => inKind(s.service) && s.date.startsWith(monthPrefix) && !s.isPublicHolidaySession && isAdjusted(s));
+      const keptPairs = adjusted.filter((s) => s.pairSupport === true);
+      const overShifts = adjusted
+        .filter((s) => s.pairSupport !== true)
         .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime));
 
       for (const s of overShifts) {
@@ -267,6 +274,7 @@ export function buildVoucherFillPlan(input: VoucherFillInput): VoucherFillPlan {
           over -= amount;
         }
       }
+      if (over > ROUNDING_EPSILON) status.pairSupportKeptCount += keptPairs.length;
     }
 
     byClient.push(status);
@@ -325,13 +333,7 @@ function fillFromTemplate(args: FillArgs): FillResult {
       continue;
     }
 
-    const limitH = getDailyLimitHours(template.service);
-    if (limitH !== undefined && isDailyLimitHard(template.service)) {
-      const todayHours = planned
-        .filter((s) => matchesDailyLimitScope({ ...template, date }, s))
-        .reduce((sum, s) => sum + (s.hours ?? 0), 0);
-      if (todayHours + calc.effectiveHours > limitH) continue;
-    }
+    if (findDailyLimitExcess({ ...template, date }, calc.effectiveHours, planned)?.hard) continue;
     // 소프트 한도는 제안을 막지 않는다 — 넘긴 건수만 화면에 알린다.
     const softHit = checkSoftDailyLimit({ ...template, date }, calc.effectiveHours, planned);
     if (softHit) softLimitHits.push(softHit);

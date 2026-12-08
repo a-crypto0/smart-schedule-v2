@@ -3,6 +3,7 @@
 // 6건 이상이면 전체 목록을 CSV 파일로 내려받을 수 있게 한다.
 "use client";
 import { generateParseErrorReport, type ParseError } from "@/domain/shared/csv/core";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 interface Props {
   errors: ParseError[];
@@ -14,12 +15,7 @@ export function CsvErrorList({ errors, fileLabel }: Props) {
   if (errors.length === 0) return null;
 
   const downloadReport = () => {
-    const blob = new Blob([generateParseErrorReport(errors)], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `${fileLabel}-오류목록.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadTextFile(generateParseErrorReport(errors), `${fileLabel}-오류목록.csv`);
   };
 
   return (

@@ -1,15 +1,16 @@
-// @vitest-environment jsdom
 // src/features/calendar/components/useUndoStack.test.tsx
+// @vitest-environment jsdom
 // 실행취소 스택은 서버 쓰기 경로를 거치므로 실패할 수 있다. 실패했을 때 스택을 복구하지
 // 않으면 사용자는 되돌리기를 영영 잃는다 — 그 복구 경로와 Ctrl+Z 억제 조건을 고정한다.
 import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Schedule } from "@/types";
+import type { Schedule, Todo } from "@/types";
 
 const saveSchedule = vi.hoisted(() => vi.fn(async (_data: Record<string, unknown>, _id?: string) => {}));
 
 vi.mock("@/services/schedule.service", () => ({ saveSchedule }));
-vi.mock("@/services/todo.service", () => ({ saveTodo: vi.fn(async () => {}) }));
+const saveTodo = vi.hoisted(() => vi.fn(async (_data: Record<string, unknown>, _id?: string) => {}));
+vi.mock("@/services/todo.service", () => ({ saveTodo }));
 vi.mock("react-hot-toast", () => ({
   default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
 }));
@@ -109,5 +110,21 @@ describe("useUndoStack", () => {
     });
 
     expect(saveSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  // B5-013: 공개 범위를 바꾼 수정도 되돌아가야 한다. 값이 빠지면 서버가 지금 값을 지켜(끌어 옮기기 보호)
+  // '지원인력에게도 보이기'를 켠 수정을 되돌려도 공개가 그대로 남았다.
+  it.each([true, false])("할 일 되돌리기는 편집 전 공개 범위(%s)를 함께 보낸다", async (visible) => {
+    saveTodo.mockClear();
+    const before = {
+      id: "t1", date: "2026-08-03", clientId: "c1", clientName: "대상자", content: "메모", isDone: false,
+      createdBy: "s1", updatedBy: "s1", createdAt: "", updatedAt: "",
+      ...(visible && { visibleToWorkers: true }),
+    } as Todo;
+    const hook = renderHook();
+    await act(async () => { hook.current!.pushUndo({ kind: "todo", before }); });
+    await act(async () => { await hook.current!.handleUndo(); });
+    expect(saveTodo.mock.calls[0][0]).toMatchObject({ visibleToWorkers: visible });
+    expect(saveTodo.mock.calls[0][1]).toBe("t1");
   });
 });

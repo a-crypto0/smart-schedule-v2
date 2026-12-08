@@ -1,7 +1,7 @@
 // src/server/directory/rebuildDerivedDocs.ts
-// 파생 요약 문서(`holidayIndex/{YYYY}`·`directories/workers`)를 원본에서 통째로 다시 만든다.
+// 파생 요약 문서(`holidayIndex/{YYYY}`·`directories/workers`·`directories/clients`)를 원본에서 통째로 다시 만든다.
 //
-// 왜 필요한가: 두 문서는 원본 쓰기와 같은 batch에서 **증분으로만** 갱신된다(그게 쓰기 1건을
+// 왜 필요한가: 이 문서들은 원본 쓰기와 같은 batch에서 **증분으로만** 갱신된다(그게 쓰기 1건을
 // 유지하는 방법이다). 그런데 증분 갱신은 `merge: true`라 문서가 없으면 **만든다** — 최초
 // 배포 직후 관리자가 계정 하나만 수정해도 그 한 명만 담긴 조각 문서가 생긴다.
 // 그래서 "원본 전체에서 만들었다"는 표시(`complete`)는 이 모듈만 찍고, 읽는 쪽은 그 표시가
@@ -12,6 +12,7 @@
 import { type Firestore } from "@/server/firebase/firestore";
 import { singleFlight } from "@/server/cache/singleFlight";
 import {
+  buildHolidayIndexDates,
   DERIVED_DOC_COMPLETE_FIELD,
   HOLIDAY_INDEX_COLLECTION,
   holidayIndexYearId,
@@ -29,7 +30,7 @@ import {
   isCompleteClientDirectory,
 } from "@/domain/access/clientDirectory";
 
-export interface RebuildResult {
+interface RebuildResult {
   workerDirectory: boolean;
   clientDirectory: boolean;
   holidayIndex: boolean;
@@ -78,21 +79,22 @@ async function rebuildClientDirectory(db: Firestore, now: string): Promise<void>
 
 async function rebuildHolidayIndex(db: Firestore, now: string, currentYear: number): Promise<void> {
   const snap = await db.collection("holidays").get();
-  const byYear = new Map<string, Record<string, string>>();
+  const byYear = new Map<string, Array<{ date: string; name: string }>>();
   for (const doc of snap.docs) {
     const name = doc.data()?.name;
     if (typeof name !== "string") continue;
     // 문서 id가 "YYYY-MM-DD"라 앞 4자리가 연도다.
     const year = doc.id.slice(0, 4);
-    const dates = byYear.get(year) ?? {};
-    dates[doc.id] = name;
-    byYear.set(year, dates);
+    const holidays = byYear.get(year) ?? [];
+    holidays.push({ date: doc.id, name });
+    byYear.set(year, holidays);
   }
 
   const batch = db.batch();
   for (const year of holidayYearWindow(currentYear, byYear.keys())) {
     batch.set(db.collection(HOLIDAY_INDEX_COLLECTION).doc(year), {
-      dates: byYear.get(year) ?? {},
+      // 색인 모양은 정본 하나(buildHolidayIndexDates)가 정한다 — 테스트가 이 함수를 지킨다(B2-008).
+      dates: buildHolidayIndexDates(byYear.get(year) ?? []),
       [DERIVED_DOC_COMPLETE_FIELD]: true,
       updatedAt: now,
     });
@@ -103,7 +105,7 @@ async function rebuildHolidayIndex(db: Firestore, now: string, currentYear: numb
 /**
  * 필요한 것만 다시 만든다.
  *
- * **이미 완전하면 원본을 읽지 않고 끝낸다**(문서 2건 읽기) — 이게 비용 상한을 정하는 장치다.
+ * **이미 완전하면 원본을 읽지 않고 끝낸다**(문서 3건 읽기 — 두 디렉터리와 올해 공휴일 색인) — 이게 비용 상한을 정하는 장치다.
  * 재생성 요청은 인증된 사용자면 누구나 보낼 수 있으므로, 완성된 뒤에는 항상 싸야 한다.
  */
 async function rebuildOnce(db: Firestore, force: boolean, currentYear: number): Promise<RebuildResult> {

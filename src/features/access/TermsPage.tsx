@@ -8,7 +8,6 @@ export function TermsPage() {
   return (
     <div className="min-h-screen bg-muted/30 px-4 py-8">
       <div className="max-w-2xl mx-auto">
-        {/* Header */}
         <div className="mb-6 flex items-center justify-between">
           <h1 className="text-2xl font-bold text-foreground">약관 및 개인정보 보호</h1>
           <button
@@ -20,9 +19,7 @@ export function TermsPage() {
           </button>
         </div>
 
-        {/* Content */}
         <div className="bg-card rounded-2xl shadow-lg border border-border p-8 space-y-6">
-          {/* Terms of Service */}
           <section>
             <h2 className="text-lg font-semibold text-foreground mb-3">이용약관</h2>
             <div className="text-sm text-muted-foreground space-y-2">
@@ -35,7 +32,6 @@ export function TermsPage() {
             </div>
           </section>
 
-          {/* Privacy Policy */}
           <section className="border-t border-border pt-6">
             <h2 className="text-lg font-semibold text-foreground mb-3">개인정보 처리방침</h2>
             <div className="text-sm text-muted-foreground space-y-2">
@@ -66,13 +62,11 @@ export function TermsPage() {
             </div>
           </section>
 
-          {/* Last Updated */}
           <div className="border-t border-border pt-4 text-xs text-muted-foreground">
             마지막 업데이트: 2026년 4월 27일
           </div>
         </div>
 
-        {/* Back Button */}
         <div className="mt-6 text-center">
           <button
             onClick={() => router.back()}

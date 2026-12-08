@@ -1,3 +1,4 @@
+// src/domain/admin/dataReset.ts
 import { COLLECTIONS } from "@/constants";
 import { HOLIDAY_INDEX_COLLECTION } from "@/domain/shared/holidayIndex";
 import { DIRECTORIES_COLLECTION } from "@/domain/access/workerDirectory";

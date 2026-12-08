@@ -1,3 +1,4 @@
+// scripts/seed-e2e.js
 /* eslint-env node */
 /* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS 시드 스크립트 */
 
@@ -71,6 +72,7 @@ async function main() {
     name: "반응형화면검증대상자", assignedStaffIds: [uid], isActive: true, createdAt: now,
   });
 
+  // 이 날짜로 넣는 문서는 `tests/e2e/calendar.emulator.spec.js`의 SEEDED_TODAY_DOCS에도 적는다 — 실행이 자정을 넘으면 테스트가 오늘로 옮긴다.
   const today = new Date();
   const date = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
   await db.collection("schedules").doc("schedule-layout-e2e").set({
@@ -91,6 +93,80 @@ async function main() {
     createdAt: now,
     updatedAt: now,
   });
+
+  // ── 역할 조합별 홈·현황(막다른 화면 2-4: A6-004·A6-005·A3-003·A4-001) ──
+  const ensureAuthUser = async (email) => {
+    try {
+      const existing = await auth.getUserByEmail(email);
+      await auth.updateUser(existing.uid, { password: "test1234", disabled: false });
+      return existing.uid;
+    } catch {
+      return (await auth.createUser({ email, password: "test1234", emailVerified: true })).uid;
+    }
+  };
+
+  // 주거코치 전용 — 대상자·근무·할일을 읽지 못한다. 홈은 오늘 내 주거코치 근무를 보여야 한다.
+  const coachUid = await ensureAuthUser("coach@center.local");
+  await db.collection("users").doc(coachUid).set({
+    loginId: "coach", name: "주거코치", role: "coach", roles: ["coach"],
+    email: "coach@center.local", isActive: true, createdAt: now,
+  });
+  await db.collection("houseCoachShifts").doc("coach-shift-e2e").set({
+    coachId: coachUid, coachName: "주거코치", date, dayType: "work", shiftCode: "D9",
+    startTime: "09:00", endTime: "18:00", isOvernightEnd: false, breakMinutes: 60, note: "",
+    createdBy: uid, updatedBy: uid, createdAt: now, updatedAt: now,
+  });
+
+  // 주거코치 + 지원인력 겸직 — 담당 대상자에 **다른 지원인력의 근무**가 있어야 한다. 홈 근무 구독이
+  // workerId 조건 없이 걸리면 rules가 그 한 건 때문에 쿼리 전체를 거부한다(A6-004).
+  const coachWorkerUid = await ensureAuthUser("coachworker@center.local");
+  await db.collection("users").doc(coachWorkerUid).set({
+    loginId: "coachworker", name: "겸직코치", role: "coach", roles: ["coach", "worker"],
+    email: "coachworker@center.local", isActive: true, createdAt: now,
+  });
+  // 한도·복지부 바우처는 현황 배정 검사용이다 — 겸직은 지난 달 사용량을 받지 않으므로 배정에 이월이 끼면 안 된다.
+  await db.collection("clients").doc("client-coachworker-e2e").set({
+    name: "겸직담당대상자", assignedStaffIds: [coachWorkerUid, "worker-e2e"], isActive: true, createdAt: now,
+    serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 },
+  });
+  // 시간은 다른 테스트의 근무 카드 선택자(09:00-12:00·10:00-18:00·13:00-15:00·19:00-21:00)와 겹치지 않게.
+  const coachWorkerShift = (id, workerId, workerName, startTime, endTime) => db.collection("schedules").doc(id).set({
+    date, clientId: "client-coachworker-e2e", clientName: "겸직담당대상자", service: "활동지원",
+    workerId, workerName, startTime, endTime, hours: 1, bonusHours: 0, note: "",
+    createdBy: uid, updatedBy: uid, createdAt: now, updatedAt: now,
+  });
+  await coachWorkerShift("schedule-coachworker-own-e2e", coachWorkerUid, "겸직코치", "06:00", "07:00");
+  await coachWorkerShift("schedule-coachworker-other-e2e", "worker-e2e", "인력", "07:30", "08:30");
+
+  // 지원인력 전용 — 대상자 문서를 직접 읽지 못한다(B5-011: 요약 `/api/clients/mine`만), 할 일은 '담당 지원인력에게도
+  // 보이기'를 체크한 것만 본다(B5-013). 대상자에는 화면에 나오면 안 되는 등급·월 금액을 일부러 넣는다.
+  const workerViewUid = await ensureAuthUser("workerview@center.local");
+  await db.collection("users").doc(workerViewUid).set({
+    loginId: "workerview", name: "열람인력", role: "worker", roles: ["worker"],
+    email: "workerview@center.local", isActive: true, createdAt: now,
+  });
+  // 사회복지사 담당으로 두지 않는다 — '담당 대상자 전체 선택' 테스트가 사회복지사 담당 수(1명)를 센다.
+  await db.collection("clients").doc("client-workerview-e2e").set({
+    name: "열람담당대상자", assignedStaffIds: [uid, workerViewUid], isActive: true, createdAt: now,
+    serviceLimits: { 활동지원: 80 }, 장기요양Grade: "2등급", 장기요양MonthlyAmount: 1234567,
+  });
+  // 시간은 다른 테스트의 근무 카드 선택자와 겹치지 않게(22:00~23:00).
+  await db.collection("schedules").doc("schedule-workerview-e2e").set({
+    date, clientId: "client-workerview-e2e", clientName: "열람담당대상자", service: "활동지원",
+    workerId: workerViewUid, workerName: "열람인력", startTime: "22:00", endTime: "23:00", hours: 1, bonusHours: 0, note: "",
+    createdBy: uid, updatedBy: uid, createdAt: now, updatedAt: now,
+  });
+  const workerViewTodo = (id, content, extra) => db.collection("todos").doc(id).set({
+    date, clientId: "client-workerview-e2e", clientName: "열람담당대상자", content, isDone: false,
+    createdBy: uid, updatedBy: uid, createdAt: now, updatedAt: now, ...extra,
+  });
+  await workerViewTodo("todo-workerview-visible-e2e", "지원인력 공개 할 일", { visibleToWorkers: true });
+  await workerViewTodo("todo-workerview-hidden-e2e", "사회복지사 전용 메모", { visibleToWorkers: false });
+  await workerViewTodo("todo-workerview-legacy-e2e", "공개 범위 없는 예전 할 일", {});
+
+  // 사용자 문서가 **없는** 로그인 계정 — 로드 실패 뒤 재로그인 시나리오에서 테스트가 문서를 만들고 지운다.
+  const reloginUid = await ensureAuthUser("relogin@center.local");
+  await db.collection("users").doc(reloginUid).delete();
 
   console.log("[seed-e2e] admin uid =", uid, "staff uid =", staffUid);
 }

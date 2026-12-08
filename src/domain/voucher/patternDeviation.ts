@@ -2,7 +2,7 @@
 // 패턴 이탈(조정) 감지 — 스키마 변경 없이 "이 근무가 활성 패턴과 일치하는가"를 동적으로 판정한다.
 //
 // 목적:
-//  1) 달력에서 "패턴과 다른 날(근무 조정한 날)"을 굵은 테두리로 강조 (isScheduleAdjusted).
+//  1) 달력에서 "패턴과 다른 날(근무 조정한 날)"을 굵은 테두리로 강조 (buildAdjustmentChecker).
 //  2) 바우처 자동 채우기가 과거 기록에서 "패턴을 벗어난 조정을 어떻게 했는지" 학습
 //     (extractAdjustmentTemplates) → 잔여 시간을 그 조정 방식대로 제안.
 
@@ -10,7 +10,7 @@ import { getPatternDates } from "@/domain/voucher/patternApply";
 import { isScheduleLearningSource } from "@/domain/schedule/scheduleValidation";
 import type { Pattern, Schedule } from "@/types";
 
-export interface PatternSlot {
+interface PatternSlot {
   date: string;
   clientId: string;
   service: string;
@@ -81,17 +81,6 @@ export function buildAdjustmentChecker(
   const clientsWithPattern = new Set(patterns.map((p) => p.clientId));
   return (schedule: Schedule) =>
     clientsWithPattern.has(schedule.clientId) && !slotKeys.has(slotKey(schedule));
-}
-
-/** 단건 판정 헬퍼 — 이미 전개한 patternSlots와 대상자 집합으로 조정 여부를 본다. */
-export function isScheduleAdjusted(
-  schedule: Schedule,
-  patternSlots: PatternSlot[],
-  clientsWithPattern: Set<string>,
-): boolean {
-  if (!clientsWithPattern.has(schedule.clientId)) return false;
-  const key = slotKey(schedule);
-  return !patternSlots.some((slot) => slotKey(slot) === key);
 }
 
 function dayOfWeekOf(date: string): number {

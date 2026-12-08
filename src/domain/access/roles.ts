@@ -41,6 +41,15 @@ export function primaryRole(user: RoleBearer): UserRole | undefined {
   return ALL_ROLES.find((role) => owned.includes(role));
 }
 
+/**
+ * 활성 관리자인가 — 사용자 문서가 활성(`isActive === true`)이고 관리자 역할이 있다(겸직·옛 `role` 문서 포함).
+ * 승인 대기 계정은 비활성이라 세지 않는다. 마지막 활성 관리자 보호(B5-015 — 계정 사용 중지·관리자 역할 빼기,
+ * `server/access/activeAdmins.ts`)가 이것으로 센다.
+ */
+export function isActiveAdmin(user: (NonNullable<RoleBearer> & { isActive?: boolean }) | null | undefined): boolean {
+  return user?.isActive === true && hasRole(user, "admin");
+}
+
 // ── 역량(capability) 헬퍼 — 합집합 의미 ─────────────────────────────
 /** 근무/할일/패턴 등 운영 데이터를 생성·수정할 수 있는가 (admin 또는 staff) */
 export const canEditScheduling = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "staff"]);
@@ -58,8 +67,24 @@ export const canReadAllClients = (user: RoleBearer): boolean => hasRole(user, "a
  * (전체 대상자 데이터 조회는 canReadAllClients, 담당 대상자만 보는 staff는 여기 포함되지만 canReadAllClients엔 미포함.)
  */
 export const isCenterViewer = (user: RoleBearer): boolean => hasAnyRole(user, ["admin", "staff", "coach"]);
-/** 계정/설정 관리 권한 (admin) */
-export const canManageAccounts = (user: RoleBearer): boolean => hasRole(user, "admin");
+/**
+ * 사회복지사가 이 계정의 비밀번호 재설정·소속·메모 편집을 할 수 있는가(대상 쪽 술어).
+ * **worker 하나만 가진 계정**일 때만 참이다.
+ *
+ * 역할은 합집합이라 `hasRole(target, "worker")`만 보면 다른 역할을 겸한 계정도 통과하고,
+ * 재설정 응답의 임시 비밀번호로 로그인하면 겸한 역할의 권한까지 얻는다.
+ * - admin·staff 겸직: staff가 겸직 관리자 계정을 탈취하는 것이 에뮬레이터에서 재현됐다(A3-001).
+ * - coach 겸직: 주거코치는 `/api/clients/search`(전 활성 대상자 이름)와 `/api/schedules/by-clients`
+ *   (활성 대상자 누구의 월 근무든)를 쓴다. staff에게는 담당 ∪ 팀 밖이라 일부러 막아 둔 열람이다.
+ * 그래서 겸직 계정은 관리자만 다룬다. 금지 역할을 나열하지 않고 "worker 하나뿐"으로 판정해,
+ * 역할이 새로 생겨도 그 역할을 겸한 계정은 기본으로 막힌다. (지금은 `isWorkerOnlyUser`와 결과가
+ * 같지만 그쪽은 화면 모드 술어라 권한 판정과 묶지 않는다.)
+ * 서버 라우트(reset-password·users/[uid])와 홈 "담당 지원인력" 카드가 이 하나를 쓴다.
+ */
+export const canStaffManageWorkerAccount = (target: RoleBearer): boolean => {
+  const owned = getUserRoles(target);
+  return owned.length === 1 && owned[0] === "worker";
+};
 /**
  * 대상자 데이터를 **직접 읽지 못하는** 순수 주거코치인지.
  *
@@ -73,6 +98,26 @@ export const isCoachOnlyUser = (user: RoleBearer): boolean =>
 /** 전체 조회 권한이 없는 순수 지원인력 — 본인 근무 중심 UI(아젠다 기본, 다음 근무 강조)를 보여줄 대상 */
 export const isWorkerOnlyUser = (user: RoleBearer): boolean =>
   hasRole(user, "worker") && !isCenterViewer(user);
+
+/**
+ * firestore.rules에서 **worker 분기만** 남는 사용자 — worker 역할이 있고 admin·staff가 아니다.
+ * 주거코치에게는 clients·schedules·todos 읽기가 아예 없으므로 coach를 겸해도 같다.
+ *
+ * 이 사용자의 직접 읽기는 셋 다 좁다. 목록 쿼리에 조건이 빠지면 **쿼리 전체가 거부된다**:
+ * - `schedules`: 본인 workerId 축(`workerId == uid` + 담당 대상자)만 — 아래 `readsOwnSchedulesOnly`.
+ * - `todos`: 담당 대상자이면서 `visibleToWorkers == true`인 것만(B5-013).
+ * - `clients`: 직접 읽지 못한다 — 담당 대상자 요약을 `/api/clients/mine`으로 받는다(B5-011).
+ *
+ * 화면 모드 술어 `isWorkerOnlyUser`(코치 겸직이면 false)로 가르면 주거코치+지원인력 겸직이 거부되는
+ * 구독으로 떨어진다(A6-004, 홈이 로딩에서 멈춤). 직접 읽기의 모양을 고를 때는 이 술어를 쓴다.
+ * 근무표 현황도 이 술어로 본인 요약을 고른다 — 대상자 한도·바우처를 읽지 못하는 계정이라 대상자 배정 표가
+ * 비기 때문이다(겸직은 본인 요약만, 업무 결정 2026-11-10).
+ */
+export const readsAsWorkerOnly = (user: RoleBearer): boolean =>
+  hasRole(user, "worker") && !hasAnyRole(user, ["admin", "staff"]);
+
+/** `schedules`를 **본인 workerId 축으로만** 직접 읽을 수 있는 사용자 — `readsAsWorkerOnly`와 같다(근무 축 이름). */
+export const readsOwnSchedulesOnly = readsAsWorkerOnly;
 
 /**
  * 임의의 입력을 유효한 역할 배열로 정규화.

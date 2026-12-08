@@ -1,3 +1,4 @@
+// src/server/routes/setup.ts
 import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
@@ -6,7 +7,6 @@ import { getAdminAuth, getAdminDb } from "@/server/firebase/admin";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { validateSignupInput } from "@/domain/access/signup";
 
-export const runtime = "nodejs";
 const BOOTSTRAP_LOCK_TTL_MS = 10 * 60 * 1000;
 
 function hasValidBootstrapSecret(request: NextRequest): boolean {
@@ -123,6 +123,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    return apiErrorResponse(error, () => 500);
+    // 입력 검증 실패(invalid-*)는 400 — 예전에는 전부 500이라 서버 오류처럼 보였다(A3-013).
+    return apiErrorResponse(error);
   }
 }

@@ -2,11 +2,13 @@
 // ClientList의 CSV 대량 등록 로직(파싱 미리보기 → 배치 등록 → 템플릿 다운로드)을
 // 분리한 훅. 동작은 ClientList에 있던 구현을 그대로 옮긴 것이다.
 "use client";
-import { saveClientsBatch } from "@/services/settings.service";
+import { useRef } from "react";
+import { saveClientsBatch } from "@/services/client.service";
 import { parseClientsFromCSV, generateClientTemplate, type ParsedClient } from "@/domain/shared/csv/clients";
 import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
 import toast from "react-hot-toast";
 import type { Client } from "@/types";
+import { downloadTextFile } from "@/utils/downloadTextFile";
 
 export function useClientCsvImport(clients: Client[]) {
   const { csvPreview, csvErrors, csvImporting, setCSVImporting, clearCsv, handleCSVFileSelect } =
@@ -14,6 +16,8 @@ export function useClientCsvImport(clients: Client[]) {
       (text) => parseClientsFromCSV(text, clients.map((c) => c.name)),
       "대상자",
     );
+  // 등록을 마치면 파일 입력을 비운다 — CsvImportSection에 넘겨 같은 입력을 가리킨다.
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   const handleCSVImport = async () => {
     if (csvPreview.length === 0) {
@@ -42,7 +46,7 @@ export function useClientCsvImport(clients: Client[]) {
 
     setCSVImporting(false);
     clearCsv();
-    (document.querySelector('input[type="file"][data-csv-client]') as HTMLInputElement).value = "";
+    if (csvInputRef.current) csvInputRef.current.value = "";
 
     toast.success(`${successCount}개의 대상자가 추가되었습니다.`);
     if (failedCount > 0) {
@@ -51,13 +55,8 @@ export function useClientCsvImport(clients: Client[]) {
   };
 
   const downloadTemplate = () => {
-    const template = generateClientTemplate();
-    const blob = new Blob([template], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "client_template.csv";
-    link.click();
+    downloadTextFile(generateClientTemplate(), "client_template.csv");
   };
 
-  return { csvPreview, csvErrors, csvImporting, clearCsv, handleCSVFileSelect, handleCSVImport, downloadTemplate };
+  return { csvPreview, csvErrors, csvImporting, clearCsv, csvInputRef, handleCSVFileSelect, handleCSVImport, downloadTemplate };
 }

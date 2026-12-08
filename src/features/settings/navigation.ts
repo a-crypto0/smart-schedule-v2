@@ -42,7 +42,7 @@ export function settingsHref(key: SettingsTabKey): `/settings/${SettingsTabKey}`
   return `/settings/${key}`;
 }
 
-export function canSeeSettingsTab(key: SettingsTabKey, admin: boolean): boolean {
+function canSeeSettingsTab(key: SettingsTabKey, admin: boolean): boolean {
   return admin || !SETTINGS_TAB_BY_KEY[key].adminOnly;
 }
 

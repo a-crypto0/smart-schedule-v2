@@ -9,9 +9,9 @@
 // 그 안에 월별 카운터(`months`)를 함께 실어, 브라우저가 "어느 달이 바뀌었는지"까지 알고
 // 그 달을 보고 있을 때만 다시 받는다. 서버 캐시 유효성은 여전히
 // `reportSources/schedulesClient-{id}-{YYYY-MM}`가 맡는다(같은 월 키 규칙).
-import { FieldValue, type Firestore, type Transaction, type WriteBatch } from "@/server/firebase/firestore";
+import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 
-export const SCHEDULE_VERSIONS_COLLECTION = "scheduleVersions";
+const SCHEDULE_VERSIONS_COLLECTION = "scheduleVersions";
 
 /**
  * 원본 쓰기와 **같은 transaction**에서 신호를 올린다. 따로 두면 저장은 됐는데 화면이
@@ -29,7 +29,7 @@ export const SCHEDULE_VERSIONS_COLLECTION = "scheduleVersions";
  *   낡은 화면으로 이어지지 않게 하는 안전장치다.
  */
 export function queueScheduleVersionBumps(
-  writer: Transaction | WriteBatch,
+  writer: MergeSetWriter,
   db: Firestore,
   entries: Iterable<{ clientId?: string | null; date?: string | null }>,
   now: string,
@@ -43,7 +43,7 @@ export function queueScheduleVersionBumps(
   }
   for (const [clientId, months] of monthsByClient) {
     const tracked = months.size > 0;
-    (writer as WriteBatch).set(
+    writer.set(
       db.collection(SCHEDULE_VERSIONS_COLLECTION).doc(clientId),
       {
         clientId,

@@ -31,7 +31,7 @@ export const WRITE_METRICS = [
 const CACHE_TTL_MS = 60_000;
 const MINUTE_MS = 60_000;
 
-export class MonitoringUnavailableError extends Error {
+class MonitoringUnavailableError extends Error {
   constructor(readonly reason: FirestoreUsageUnavailableReason) {
     super(`monitoring-${reason}`);
   }
@@ -62,7 +62,7 @@ export function classifyMonitoringFailure(status: number, body: unknown): Firest
  * 한 지표의 1분 정렬 합계 점을 받는다. 시계열을 모두 더해(REDUCE_SUM) 한 줄로 만든다.
  * 이 지표가 없으면(400·404) `found: false`로 다음 후보를 보게 한다.
  */
-export async function listMetricPoints(
+async function listMetricPoints(
   deps: Pick<FirestoreUsageDeps, "fetch">,
   token: string,
   projectId: string,

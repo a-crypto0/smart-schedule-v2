@@ -257,3 +257,17 @@ describe("자부담 명세서 — 공백(미배정) 근무의 가산", () => {
     expect(summary.total.bonusHours).toBe(4);
   });
 });
+
+describe("buildSelfPayCsv — 수식 무해화 (B5-008)", () => {
+  it("대상자·지원인력 이름이 수식 글자로 시작하면 '를 붙인다", () => {
+    const summary = summarizeSelfPay({
+      schedules: [{ ...base, clientName: "=1+1", workerName: "@지원" }],
+      holidaySet: new Set<string>(),
+    });
+    const csv = buildSelfPayCsv(summary, { year: 2026, month: 6 }, { defaultRate: 10000, rates: {} });
+
+    expect(csv).toContain("상세,2026-06-01,'=1+1,'@지원,3,0,3,10000,30000");
+    expect(csv).toContain("요약,'=1+1,1,3,0,3,10000,30000");
+    expect(csv).toContain("지급,'@지원,1,3,0,3,30000");
+  });
+});

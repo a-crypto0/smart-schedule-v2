@@ -1,10 +1,11 @@
+// src/features/settings/components/DataResetPanel.tsx
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
-import { FirestoreUsageCard } from "@/features/dashboard/FirestoreUsageCard";
+import { FirestoreUsageCard } from "@/features/settings/components/FirestoreUsageCard";
 import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, RESET_COLLECTION_LABELS } from "@/domain/admin/dataReset";
-import { resetApplicationData } from "@/services/settings.service";
+import { resetApplicationData } from "@/services/account.service";
 import toast from "react-hot-toast";
 
 export function DataResetPanel() {
@@ -31,7 +32,6 @@ export function DataResetPanel() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <SettingsPanelHeader
         title="데이터 관리"
         description="오늘 Firebase 읽기량을 확인하고 시스템 데이터를 초기화합니다"
@@ -40,7 +40,6 @@ export function DataResetPanel() {
       {/* 오늘 읽기량 — 무료 한도 50,000 대비, Cloud Monitoring 기준 */}
       <FirestoreUsageCard />
 
-      {/* Warning Card */}
       <div className="bg-destructive/5 border border-destructive/20 rounded-xl p-5">
         <div className="flex items-start gap-4">
           <div className="w-10 h-10 rounded-full bg-destructive/10 flex items-center justify-center shrink-0">
@@ -74,7 +73,12 @@ export function DataResetPanel() {
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
-                자동 백업 기능은 없습니다. 실행 전 Firebase 백업(예약 내보내기/PITR) 상태를 확인하세요.
+                {/* Spark(무료)에서는 예약 내보내기·PITR을 쓸 수 없어 이 스크립트가 유일한 백업이다
+                    (docs/deployment/firestore-backup.md ③ — 종합분석 A1-007). */}
+                <span>
+                  자동 백업 기능은 없습니다. 실행 전에 백업을 받아 두세요 — 무료 요금제는 운영자가{" "}
+                  <code className="font-mono">npm run backup:export -- --yes</code> 실행, Blaze는 예약 내보내기·PITR 확인.
+                </span>
               </div>
             </div>
           </div>

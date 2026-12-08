@@ -12,17 +12,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/Button";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
-import { buildAutoRosterPlan } from "@/domain/schedule/autoRosterPlan";
-import type { AutoRosterInput, AutoRosterStage, SkipReason } from "@/domain/schedule/autoRosterTypes";
+import { buildAutoRosterPlan } from "@/domain/roster/autoRosterPlan";
+import type { AutoRosterInput, AutoRosterStage, SkipReason } from "@/domain/roster/autoRosterTypes";
 import { fetchSchedulesByWorkers } from "@/services/schedule.service";
 import { fetchWorkerAvailability } from "@/services/worker-availability.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import { pad2 } from "@/domain/shared/dateHelpers";
-import { MAX_WORKERS_PER_REQUEST } from "@/constants/collections";
+import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
 import { hasRole } from "@/domain/access/roles";
 import type { Client, Holiday, Pattern, Schedule, Worker, WorkerAxisShift } from "@/types";
 import { AiRosterRequestBox } from "./AiRosterRequestBox";
 import { useAutoRosterScenario } from "./useAutoRosterScenario";
+import { round1 } from "@/domain/shared/rounding";
 
 interface Props {
   year: number;
@@ -52,12 +53,11 @@ const SKIP_TEXT: Record<SkipReason, string> = {
   "weekly-52h": "주 52시간 초과",
   "no-session-length": "1회 이용시간을 알 수 없음 (대상자 설정 필요)",
   "no-worker": "배정 가능한 담당 인력 없음",
-  locked: "확정된 근무라 건드리지 않음",
 };
 
 function fmtAmount(value: number, unit: "hours" | "won"): string {
   if (unit === "won") return `${Math.round(value).toLocaleString()}원`;
-  const rounded = Math.round(value * 10) / 10;
+  const rounded = round1(value);
   return `${rounded % 1 === 0 ? rounded : rounded.toFixed(1)}h`;
 }
 
@@ -234,7 +234,7 @@ export function AutoRosterPanel(props: Props) {
         {targetClients.length === 0 && <p className="text-xs text-muted-foreground">먼저 근무표에서 대상자를 선택해주세요.</p>}
 
         <AiRosterRequestBox
-          year={year} month={month} clients={targetClients} workers={aiWorkers} relevantWorkerIds={relevantWorkerIds} contextKey={contextKey}
+          year={year} month={month} clients={targetClients} workers={aiWorkers} contextKey={contextKey}
           blocked={historicalLoading || historicalLoadFailed || targetClients.length === 0 || running}
           applying={applying} loadInput={loadInput} onCreateScenario={createScenario}
         />

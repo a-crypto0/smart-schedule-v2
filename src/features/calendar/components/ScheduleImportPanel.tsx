@@ -10,9 +10,11 @@ import {
   generateScheduleTemplate,
   type ParsedScheduleRow,
 } from "@/domain/shared/csv/schedules";
-import type { ParseError } from "@/domain/shared/csv/core";
+import { CSV_HOMONYM_HELP, type ParseError } from "@/domain/shared/csv/core";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
-import { calcWork, getDailyLimitHours, isDailyLimitHard } from "@/domain/schedule/workCalculation";
+import { calcWork } from "@/domain/schedule/workCalculation";
+import { findDailyLimitExcess } from "@/domain/schedule/dailyLimit";
+import { newScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import {
   checkSoftDailyLimit,
   describeSoftDailyLimitHits,
@@ -20,16 +22,18 @@ import {
 } from "@/domain/schedule/dailyLimitWarning";
 import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation";
 import { saveSchedulesBatch } from "@/services/schedule.service";
+import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
 import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
-import type { AppUser, Schedule, Client, Worker } from "@/types";
+import { downloadTextFile } from "@/utils/downloadTextFile";
+import type { AppUser, Schedule, ScheduleWriteInput, Client, Worker } from "@/types";
 
 interface Props {
   clients: Client[];
   workers: Worker[];
   holidaySet: Set<string>;
-  userUid: string;
   // 겹침 사전 검사 조회를 rules 읽기 범위로 좁히기 위한 사용자·대상자 스코프.
   user: AppUser | null;
   validationScope: string[] | null;
@@ -44,22 +48,20 @@ function spanDays(minDate: string, maxDate: string): number {
   return Math.floor((toMs(maxDate) - toMs(minDate)) / 86_400_000) + 1;
 }
 
-export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, user, validationScope, onClose }: Props) {
+export function ScheduleImportPanel({ clients, workers, holidaySet, user, validationScope, onClose }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<ParsedScheduleRow[]>([]);
   const [parseErrors, setParseErrors] = useState<ParseError[]>([]);
   const [conflicts, setConflicts] = useState<ParseError[]>([]);
   const [softLimitHits, setSoftLimitHits] = useState<SoftDailyLimitHit[]>([]);
+  // 하드 일일 한도(시니어 3시간)를 넘는 첫 줄 — 등록을 누르면 이 이유로 막는다(파일을 고쳐 다시 올린다).
+  const [hardLimitError, setHardLimitError] = useState<string | null>(null);
+  const [existingPool, setExistingPool] = useState<Schedule[]>([]);
   const [checking, setChecking] = useState(false);
   const [importing, setImporting] = useState(false);
 
   const downloadTemplate = () => {
-    const blob = new Blob([generateScheduleTemplate()], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "schedule_template.csv";
-    link.click();
-    URL.revokeObjectURL(link.href);
+    downloadTextFile(generateScheduleTemplate(), "schedule_template.csv");
   };
 
   const reset = () => {
@@ -67,6 +69,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
     setParseErrors([]);
     setConflicts([]);
     setSoftLimitHits([]);
+    setHardLimitError(null);
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -77,6 +80,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
     setRows([]);
     setConflicts([]);
     setSoftLimitHits([]);
+    setHardLimitError(null);
     try {
       const text = await file.text();
       const { valid, errors } = parseSchedulesFromCSV(text, clients, workers);
@@ -98,9 +102,8 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
         return;
       }
 
-      // 겹침 사전 검사 — 기존 근무(±1일 포함) + 파일 안 앞선 행과 비교.
-      // 축은 파일이 만들 근무의 대상자·근무자다. 무스코프 사용자(admin·coach)가 범위 전체를
-      // 센터 단위로 읽던 것을 좁힌다 — 겹침은 두 축 안에서만 성립하므로 판정은 같다.
+      // 겹침 사전 검사 — 기존 근무(±1일 포함) + 파일 안 앞선 행과 비교. 축은 파일이 만들 근무의 대상자·근무자다(겹침은 두 축 안에서만
+      // 성립해 범위 전체를 읽지 않는다). 받은 기존 근무는 보낼 순서를 고르는 셈에도 넘긴다(`existingPool`, B4-001).
       const existing = await fetchSchedulesForRangeValidation(minDate, maxDate, user, validationScope, {
         clientIds: valid.map((row) => row.clientId),
         workerIds: valid.map((row) => row.workerId),
@@ -109,6 +112,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
       const clean: ParsedScheduleRow[] = [];
       const conflictErrors: ParseError[] = [];
       const limitHits: SoftDailyLimitHit[] = [];
+      let hardLimit: string | null = null;
 
       const sorted = [...valid].sort((a, b) => {
         const byDate = a.date.localeCompare(b.date);
@@ -136,13 +140,18 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
           });
           continue;
         }
-        // 소프트 한도(활동지원 12h·방문형 8h)는 막지 않는다 — 넘긴 건수만 미리보기에 띄운다.
-        // 누계에는 기존 근무와 파일 안 앞선 행이 모두 들어간다.
+        // 일일 한도 누계에는 기존 근무와 파일 안 앞선 행이 모두 들어간다 — 서버와 같은 함수(findDailyLimitExcess)다.
+        // 예전 하드 한도 사본은 파일 안의 행만 세어(기존 근무 제외) 서버가 거부할 파일을 그대로 보냈다(A5-053).
         const calc = calcWork(
           { date: row.date, startTime: row.startTime, endTime: row.endTime,
             service: row.service, isOvernightEnd: row.isOvernightEnd },
           holidaySet,
         );
+        const excess = findDailyLimitExcess(row, calc.effectiveHours, planned);
+        if (excess?.hard && hardLimit === null) {
+          hardLimit = `${row.date} ${row.service} 일일 ${excess.limitHours}시간 한도를 초과합니다. (줄 ${row.lineNumber})`;
+        }
+        // 소프트 한도(활동지원 12h·방문형 8h)는 막지 않는다 — 넘긴 건수만 미리보기에 띄운다.
         const softHit = checkSoftDailyLimit(row, calc.effectiveHours, planned);
         if (softHit) limitHits.push(softHit);
 
@@ -165,6 +174,8 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
       }
       setConflicts(conflictErrors);
       setSoftLimitHits(limitHits);
+      setHardLimitError(hardLimit);
+      setExistingPool(existing);
       setRows(clean);
     } catch (error) {
       // 이 try는 CSV 파싱과 기존 근무 조회를 함께 감싼다 — Firestore 코드가 있으면
@@ -179,53 +190,17 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
     }
   };
 
+  // 쓰기 계약 필드만 보낸다(A5-053). 보낼 순서·쓰기 상한 안내는 서비스와 같은 항목·같은 기존 근무로 셈한다(B4-001).
+  const importItems = useMemo(() => rows.map((row) => newScheduleWriteInput(row, row.date)), [rows]);
+  const { notice: chunkNotice } = useChunkedSavePlan(importItems, existingPool);
   const handleImport = async () => {
     if (rows.length === 0 || importing) return;
     setImporting(true);
+    let saved = 0;
+    let savedItems = new Set<ScheduleWriteInput>();
     try {
-      const now = new Date().toISOString();
-      const items = rows.map((row) => {
-        const calc = calcWork(
-          { date: row.date, startTime: row.startTime, endTime: row.endTime,
-            service: row.service, isOvernightEnd: row.isOvernightEnd },
-          holidaySet,
-        );
-        const limitH = getDailyLimitHours(row.service);
-        if (limitH !== undefined && isDailyLimitHard(row.service)) {
-          const sameDayHours = rows
-            .filter((r) => r !== row && r.date === row.date && r.workerId === row.workerId && r.service === row.service)
-            .reduce((sum, r) => {
-              const c = calcWork(
-                { date: r.date, startTime: r.startTime, endTime: r.endTime,
-                  service: r.service, isOvernightEnd: r.isOvernightEnd },
-                holidaySet,
-              );
-              return sum + c.effectiveHours;
-            }, 0);
-          if (sameDayHours + calc.effectiveHours > limitH) {
-            throw new Error(`${row.date} ${row.service} 일일 ${limitH}시간 한도를 초과합니다. (줄 ${row.lineNumber})`);
-          }
-        }
-        return {
-          date: row.date,
-          clientId: row.clientId,
-          clientName: row.clientName,
-          service: row.service,
-          workerId: row.workerId,
-          workerName: row.workerName,
-          startTime: row.startTime,
-          endTime: row.endTime,
-          hours: calc.effectiveHours,
-          ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
-          ...(row.isOvernightEnd && { isOvernightEnd: true }),
-          note: row.note,
-          createdBy: userUid,
-          updatedBy: userUid,
-          createdAt: now,
-          updatedAt: now,
-        };
-      });
-      await saveSchedulesBatch(items);
+      if (hardLimitError) throw new Error(hardLimitError);
+      await saveSchedulesBatch(importItems, (done, _total, sentItems) => { saved = done; savedItems = new Set(sentItems); }, existingPool);
       toast.success(
         `${rows.length}건의 근무를 등록했습니다.` +
         (conflicts.length > 0 ? ` (겹침 ${conflicts.length}건 제외)` : ""),
@@ -233,13 +208,20 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
       onClose();
     } catch (error) {
       const message = error instanceof Error ? error.message : "알 수 없는 오류";
-      toast.error(`등록 중 오류가 발생했습니다: ${message}`);
+      if (saved > 0) {
+        // 중간 청크에서 실패 — 앞서 보낸 청크는 저장됐다(A5-002). 저장된 행(서비스가 알려 준 근무 — 대상자 묶음별로 보내 행 순서의 앞부분이
+        // 아니다)을 빼 두면 다시 눌러도 또 보내지 않는다(겹침 거부 방지). 남은 행은 이미 검사를 통과해 다시 읽지 않는다(읽기 0).
+        toast.error(partialSaveMessage(saved, rows.length, message), { duration: 10_000 });
+        const sent = rows;
+        setRows((current) => (current === sent ? sent.filter((_row, index) => !savedItems.has(importItems[index])) : current));
+      } else {
+        toast.error(`등록 중 오류가 발생했습니다: ${message}`);
+      }
     } finally {
       setImporting(false);
     }
   };
 
-  // 미리보기: 날짜 범위 + 대상자별 건수
   const preview = useMemo(() => {
     if (rows.length === 0) return null;
     const dates = rows.map((r) => r.date).sort();
@@ -263,6 +245,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
         <p className="text-xs text-gray-500 leading-relaxed">
           엑셀에서 만든 근무표를 CSV로 저장해 한 번에 등록합니다.
           열 순서는 상관없고, 대상자·지원인력은 시스템에 등록된 이름과 같아야 합니다.
+          {" "}{CSV_HOMONYM_HELP}
         </p>
         <div className="flex items-center justify-between">
           <Button variant="outline" size="sm" onClick={downloadTemplate}>템플릿 다운로드</Button>
@@ -320,6 +303,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, userUid, use
         <div className="text-xs text-gray-600">
           등록 예정: <strong className="text-green-600">{rows.length}건</strong>
         </div>
+        {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
           <Button size="sm" onClick={handleImport} disabled={checking || importing || rows.length === 0} className="flex-1">

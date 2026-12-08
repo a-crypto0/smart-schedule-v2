@@ -1,12 +1,11 @@
+// src/server/routes/patterns/[id]/active.ts
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { buildPatternAuditLog } from "@/domain/audit/auditLog";
-import { isValidFirestoreDocumentId } from "@/domain/schedule/scheduleMutation";
+import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Pattern } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
-
-export const runtime = "nodejs";
 
 function assertEditorClient(editor: { uid: string; role: "admin" | "staff" }, client: Client | undefined) {
   if (!client || client.isActive === false) throw new Error("invalid-client");

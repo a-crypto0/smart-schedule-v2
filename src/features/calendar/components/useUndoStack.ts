@@ -11,7 +11,7 @@ import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import type { Schedule, Todo } from "@/types";
 
 // 세션 실행취소 스택 항목 — 편집 "직전" 문서 전체를 보관한다(무손실 복원용).
-export type UndoEntry =
+type UndoEntry =
   | { kind: "schedule"; before: Schedule }
   | { kind: "todo"; before: Todo };
 
@@ -54,6 +54,8 @@ export function useUndoStack(params: {
           date: b.date, clientId: b.clientId, clientName: b.clientName,
           content: b.content, isDone: b.isDone,
           ...(b.startTime && b.endTime && { startTime: b.startTime, endTime: b.endTime }),
+          // 공개 범위도 되돌린다(B5-013) — 빠지면 서버가 지금 값을 지켜, 체크를 바꾼 수정은 되돌아가지 않는다.
+          visibleToWorkers: b.visibleToWorkers === true,
           createdBy: b.createdBy, updatedBy: user.uid,
         }, b.id);
         toast.success("할 일을 이전 상태로 되돌렸습니다.");

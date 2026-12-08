@@ -1,0 +1,170 @@
+// src/server/routes/admin/users/[uid].test.ts
+// 계정 수정 경로의 소속·메모 — 사회복지사는 순수 지원인력만 고친다. worker를 겸한 admin·staff·coach
+// 계정은 비밀번호 재설정(A3-001)과 같은 기준으로 관리자만 다룬다(A3-055). 이름·역할·팀은 관리자 전용이고
+// (사회복지사는 대상 문서를 읽기 전에 막힌다) 본인의 관리자 역할은 뺄 수 없다(A3-008). 마지막 활성 관리자의 관리자 역할도 뺄 수 없다
+// (409 cannot-remove-last-admin — 남은 관리자를 쓰기와 같은 트랜잭션에서 센다, B5-015). 경로의 uid 형식이 틀리면 400 invalid-uid.
+// 역할 행렬은 `accountRoutes.access.test.ts`. 인증 경계는 진짜이고 Admin SDK만 메모리 대역이다.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import type { UserRole } from "@/types";
+
+vi.mock("firebase-admin/app", async () => (await import("@/server/firebase/fakeFirebaseAdmin")).fakeAppModule);
+vi.mock("firebase-admin/auth", async () => (await import("@/server/firebase/fakeFirebaseAdmin")).fakeAuthModule);
+vi.mock("@/server/firebase/firestore", async (importOriginal) => ({
+  ...await importOriginal<object>(),
+  getFirestore: (await import("@/server/firebase/fakeFirebaseAdmin")).fakeGetFirestore,
+}));
+
+import { fakeAuthModule, fakeFirebase, fakeWritesTo, resetFakeFirebase, seedFakeUser } from "@/server/firebase/fakeFirebaseAdmin";
+import { invalidateMaintenanceFlagCache } from "@/server/firebase/admin";
+import { PATCH } from "./[uid]";
+
+const STAFF = "Bearer staff1";
+const ADMIN = "Bearer admin1";
+
+function patch(body: Record<string, unknown>, uid = "target1", authorization = STAFF) {
+  return PATCH(new NextRequest(`https://example.test/api/admin/users/${encodeURIComponent(uid)}`, {
+    method: "PATCH",
+    headers: { Authorization: authorization, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }), { params: Promise.resolve({ uid }) });
+}
+
+async function expectRejected(response: Response, status: number, code: string) {
+  expect({ status: response.status, body: await response.json() }).toEqual({ status, body: { error: code } });
+  expect(fakeFirebase.writes).toEqual([]);
+}
+
+function seedTarget(roles: UserRole[], over: Record<string, unknown> = {}) {
+  seedFakeUser("target1", roles, { name: "대상", ...over });
+}
+
+/** 인증 경계가 읽는 것(본인 사용자 문서·점검 플래그) 밖의 읽기 기록. */
+const routeLog = (actor: string) => fakeFirebase.log.filter((entry) => entry !== `get users/${actor}` && entry !== "get systemOperations/data-reset");
+
+const usersUpdate = () => fakeWritesTo("users/target1").filter((write) => write.kind === "update").map((write) => write.data);
+
+beforeEach(() => {
+  invalidateMaintenanceFlagCache();
+  resetFakeFirebase();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  seedFakeUser("admin1", ["admin"]);
+  seedFakeUser("staff1", ["staff"]);
+  fakeFirebase.docs.set("directories/workers", { complete: true, entries: {} });
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("PATCH /api/admin/users/[uid] — 소속·메모", () => {
+  it.each<[string, UserRole[]]>([
+    ["admin+worker", ["admin", "worker"]],
+    ["staff+worker", ["staff", "worker"]],
+    ["coach+worker", ["coach", "worker"]],
+  ])("사회복지사는 %s 겸직 계정의 소속·메모를 고칠 수 없다", async (_label, roles) => {
+    seedTarget(roles);
+    await expectRejected(await patch({ organizations: ["가기관"], memo: "바꾼 메모" }), 403, "worker-target-required");
+  });
+
+  it("사회복지사는 순수 지원인력의 소속·메모를 고친다", async () => {
+    seedTarget(["worker"]);
+    expect((await patch({ organizations: ["가기관"], memo: "  수요일 17시까지  " })).status).toBe(200);
+    expect(usersUpdate()).toEqual([{ organizations: ["가기관"], memo: "수요일 17시까지" }]);
+    expect(fakeWritesTo("directories/workers")).toHaveLength(1);
+    expect(fakeWritesTo("auditLogs/")[0].data).toMatchObject({ action: "admin.account.update", resourceId: "target1" });
+    // 계정 관리(/api/admin/*)는 민감 경로 — 재설정·비활성으로 폐기된 토큰을 Auth 백엔드에 확인한다(B5-005).
+    expect(fakeFirebase.checkRevoked).toEqual([true]);
+  });
+
+  it("관리자는 겸직 계정의 소속·메모도 고친다", async () => {
+    seedTarget(["admin", "worker"]);
+    expect((await patch({ memo: "관리자 메모" }, "target1", ADMIN)).status).toBe(200);
+    expect(usersUpdate()).toEqual([{ memo: "관리자 메모" }]);
+  });
+});
+
+describe("PATCH /api/admin/users/[uid] — 이름·역할·팀(관리자 전용)", () => {
+  beforeEach(() => seedTarget(["worker"]));
+
+  it.each([
+    ["이름", { name: "새 이름" }],
+    ["역할", { roles: ["admin"] }],
+    ["팀", { teams: ["1팀"] }],
+  ])("사회복지사가 %s을 보내면 403 admin-required — 대상 문서를 읽기 전에 막는다(소속·메모를 함께 보내도)", async (_label, body) => {
+    fakeFirebase.log.length = 0;
+    await expectRejected(await patch({ ...body, memo: "메모" }), 403, "admin-required");
+    expect(routeLog("staff1")).toEqual([]);
+  });
+
+  it("관리자는 역할을 정규화해 대표 역할과 함께, 팀은 정제해 싣는다", async () => {
+    expect((await patch({ roles: ["worker", "coach", "bogus", "coach"], teams: [" 1팀 ", "1팀", ""] }, "target1", ADMIN)).status).toBe(200);
+    expect(usersUpdate()).toEqual([{ roles: ["coach", "worker"], role: "coach", teams: ["1팀"] }]);
+  });
+
+  it("관리자 본인의 관리자 역할은 뺄 수 없다 — 400 cannot-remove-own-admin(셀프 잠금 방지)", async () => {
+    await expectRejected(await patch({ roles: ["staff"] }, "admin1", ADMIN), 400, "cannot-remove-own-admin");
+  });
+
+  it.each([[[]], [["bogus"]]])("역할 %j는 400 invalid-roles", async (roles) => {
+    expect((await patch({ roles }, "target1", ADMIN)).status).toBe(400);
+    expect(fakeFirebase.writes).toEqual([]);
+  });
+
+  it("바꿀 필드가 없으면 400 invalid-empty-update, 없는 계정은 404 user-not-found", async () => {
+    await expectRejected(await patch({ unknown: 1 }, "target1", ADMIN), 400, "invalid-empty-update");
+    await expectRejected(await patch({ memo: "메모" }, "nobody", ADMIN), 404, "user-not-found");
+  });
+
+  it("이름은 Auth 표시 이름도 바꾸고, 문서 커밋이 실패하면 옛 표시 이름으로 되돌린다 — 500 account-mutation-failed", async () => {
+    fakeFirebase.commitFailures.push({ match: (writes) => writes.some((write) => write.path === "users/target1"), error: new Error("13 INTERNAL") });
+    await expectRejected(await patch({ name: "  새 이름 " }, "target1", ADMIN), 500, "account-mutation-failed");
+    expect(fakeFirebase.authCalls.filter((call) => call.startsWith("updateUser"))).toEqual([
+      `updateUser target1 ${JSON.stringify({ displayName: "새 이름" })}`,
+      `updateUser target1 ${JSON.stringify({ displayName: "target1" })}`,
+    ]);
+  });
+
+  it.each([["a/b"], ["__x__"]])("경로의 uid %j는 400 invalid-uid — 아무것도 읽지 않는다(예전에는 SDK 경로 오류로 500)", async (uid) => {
+    fakeFirebase.log.length = 0;
+    await expectRejected(await patch({ memo: "메모" }, uid, ADMIN), 400, "invalid-uid");
+    expect(routeLog("admin1")).toEqual([]);
+    expect(fakeFirebase.authCalls).toEqual([]);
+  });
+});
+
+const fakeAuth = fakeAuthModule.getAuth();
+const realUpdateUser = fakeAuth.updateUser;
+/**
+ * 이 요청이 대상의 Auth 표시 이름을 바꾼 직후 **다른 요청이** 행위자를 사용 중지한 것과 같은 상태 — 두 관리자가 서로를 거의 동시에
+ * 강등·사용 중지하는 경합. 인증 경계는 이미 통과했으므로 남은 판정은 트랜잭션 안에서 다시 센 활성 관리자 수뿐이다.
+ */
+function deactivateActorWhenAuthChanges(actor = "admin1") {
+  vi.spyOn(fakeAuth, "updateUser").mockImplementation(async (uid, props) => {
+    const result = await realUpdateUser(uid, props);
+    if (uid === "target1" && props.displayName === "새 이름") {
+      fakeFirebase.docs.set(`users/${actor}`, { ...fakeFirebase.docs.get(`users/${actor}`), isActive: false });
+    }
+    return result;
+  });
+}
+
+describe("PATCH /api/admin/users/[uid] — 마지막 활성 관리자(B5-015)", () => {
+  beforeEach(() => seedTarget(["admin", "worker"]));
+
+  it("다른 활성 관리자가 남으면 관리자 역할을 뺀다", async () => {
+    expect((await patch({ roles: ["worker"] }, "target1", ADMIN)).status).toBe(200);
+    expect(fakeFirebase.docs.get("users/target1")).toMatchObject({ roles: ["worker"], role: "worker" });
+  });
+
+  it("다른 요청이 행위자를 먼저 껐으면 409 cannot-remove-last-admin — 함께 바꾼 Auth 표시 이름도 되돌린다", async () => {
+    deactivateActorWhenAuthChanges();
+    await expectRejected(await patch({ roles: ["worker"], name: "새 이름" }, "target1", ADMIN), 409, "cannot-remove-last-admin");
+    expect(fakeFirebase.docs.get("users/target1")).toMatchObject({ roles: ["admin", "worker"] });
+    expect(fakeFirebase.authUsers.get("target1")?.displayName).toBe("target1");
+  });
+
+  it("관리자 역할을 그대로 두는 변경·비활성 관리자의 강등은 관리자 문서를 읽지 않는다", async () => {
+    expect((await patch({ roles: ["admin"], memo: "메모" }, "target1", ADMIN)).status).toBe(200);
+    seedTarget(["admin"], { isActive: false });
+    expect((await patch({ roles: ["worker"] }, "target1", ADMIN)).status).toBe(200);
+    expect(fakeFirebase.log.filter((entry) => entry.startsWith("tx.query"))).toEqual([]);
+  });
+});

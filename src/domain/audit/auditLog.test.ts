@@ -4,6 +4,7 @@ import {
   buildDataResetAuditLog,
   buildDataResetFailureAuditLog,
   buildHouseCoachShiftAuditLog,
+  buildMigrationAuditLog,
   buildPatternAuditLog,
   buildScheduleAuditLog,
   buildStaffAttendanceAuditLog,
@@ -167,6 +168,32 @@ describe("audit log builders", () => {
     });
   });
 
+  it("운영 스크립트 실행 요약 — 규모·필드·기록 파일 이름만 싣고 변경 전 값은 싣지 않는다(B5-021)", () => {
+    const log = buildMigrationAuditLog({
+      migration: "migrate:recalc-surcharge-break",
+      changedCount: 4,
+      fields: ["hours", "bonusHours"],
+      changeLogFile: "migrate-recalc-surcharge-break-2026-11-25T07-08-09.jsonl",
+      timestamp: "2026-11-25T07:08:09.000Z",
+    });
+
+    expect(log).toEqual({
+      action: "system.migration.run",
+      actorUid: "system:migration",
+      actorName: "운영 스크립트",
+      actorRole: "system",
+      resource: "system",
+      resourceId: "migrate:recalc-surcharge-break",
+      timestamp: "2026-11-25T07:08:09.000Z",
+      expireAt: expect.any(Date),
+      summary: {
+        changedCount: 4,
+        fields: ["bonusHours", "hours"],
+        changeLogFile: "migrate-recalc-surcharge-break-2026-11-25T07-08-09.jsonl",
+      },
+    });
+  });
+
   it("builds resumable data reset failure audit logs without SDK details", () => {
     const log = buildDataResetFailureAuditLog({
       actor: { uid: "admin-1", name: "Admin", role: "admin" },
@@ -217,8 +244,22 @@ describe("audit log builders", () => {
         clientName: "",
         content: "센터 회의",
         isDone: false,
+        visibleToWorkers: false,
       },
     });
+  });
+
+  it("records whether a todo is opened to assigned workers (B5-013)", () => {
+    const base = {
+      id: "todo-2", date: "2026-06-05", clientId: "c1", clientName: "김대상", content: "약 챙기기", isDone: false,
+      createdBy: "staff-1", updatedBy: "staff-1", createdAt: "", updatedAt: "",
+    };
+    const actor = { uid: "staff-1", name: "Staff", role: "staff" as const };
+    const timestamp = "2026-06-05T03:20:00.000Z";
+    expect(buildTodoAuditLog({ action: "todo.update", actor, timestamp, todo: { ...base, visibleToWorkers: true } })
+      .summary.visibleToWorkers).toBe(true);
+    // 필드가 없던 기존 할 일은 '사회복지사만'이다.
+    expect(buildTodoAuditLog({ action: "todo.update", actor, timestamp, todo: base }).summary.visibleToWorkers).toBe(false);
   });
 
   it("builds house coach shift mutation audit logs with shift timing", () => {

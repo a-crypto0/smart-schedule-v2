@@ -2,7 +2,10 @@
 // 따라 하기 창 — 설명서에서 연습을 시작하면 어느 화면으로 가도 구석에 떠 있는 단계 목록.
 //
 // 입력 창(Modal, z-50)이 열려도 순서를 볼 수 있게 그 위(z-[55])에 둔다. 대신 작게 붙여 두고
-// 언제든 접을 수 있게 한다 — 컴퓨터는 오른쪽 아래, 휴대폰은 아래쪽 입력 창과 겹치지 않게 위쪽.
+// 언제든 접을 수 있게 한다 — 컴퓨터는 오른쪽 아래, 휴대폰은 아래 탭 바로 위.
+// ⚠️ 휴대폰에서 위쪽(머리줄 바로 밑)에 두면 접은 알약까지 근무표 상단 줄의 '더보기'와 머리줄 '가+'의
+// 글자 크기 창을 덮었다 — 휴대폰 연습(화면 둘러보기·근무표 읽기·내 근무 시간)이 바로 그 단추를 누르라고
+// 한다(A6-009). 위 줄은 비워 두고, 가리는 것이 있으면 휴대폰에서도 창을 왼쪽·오른쪽으로 옮길 수 있다.
 "use client";
 import { clsx } from "clsx";
 import Link from "next/link";
@@ -24,8 +27,8 @@ export function PracticeCoach() {
   const finished = nextIndex === -1;
 
   const position = clsx(
-    "fixed right-3 top-[4.5rem] z-[55] md:bottom-4 md:top-auto",
-    practice.side === "left" ? "md:left-4 md:right-auto" : "md:right-4",
+    "fixed z-[55] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4",
+    practice.side === "left" ? "left-3 md:left-4" : "right-3 md:right-4",
   );
 
   if (practice.collapsed) {
@@ -55,7 +58,7 @@ export function PracticeCoach() {
         <button
           type="button"
           onClick={togglePracticeSide}
-          className="hidden size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground md:grid"
+          className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground"
           aria-label={practice.side === "left" ? "따라 하기 창을 오른쪽으로 옮기기" : "따라 하기 창을 왼쪽으로 옮기기"}
           title="창 위치 바꾸기"
         >
