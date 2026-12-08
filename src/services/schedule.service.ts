@@ -359,17 +359,23 @@ export async function deleteSchedulesBatch(
 ): Promise<void> {
   if (ids.length === 0) return;
   const affectedMonths = new Set<string>();
-  await sendBatched("/api/schedules", ids, {
-    method: "DELETE",
-    key: "ids",
-    size: MAX_SCHEDULE_BATCH_SIZE,
-    fallback: "Failed to delete schedules",
-    onChunk: async (response, _chunk, sent) => {
-      readAffectedMonths(await response.json().catch(() => null)).forEach((month) => affectedMonths.add(month));
-      onProgress?.(sent, ids.length);
-    },
-  });
-  invalidateHistoricalScheduleCache([...affectedMonths]);
+  let deletedAny = false;
+  try {
+    await sendBatched("/api/schedules", ids, {
+      method: "DELETE",
+      key: "ids",
+      size: MAX_SCHEDULE_BATCH_SIZE,
+      fallback: "Failed to delete schedules",
+      onChunk: async (response, _chunk, sent) => {
+        deletedAny = true;
+        readAffectedMonths(await response.json().catch(() => null)).forEach((month) => affectedMonths.add(month));
+        onProgress?.(sent, ids.length);
+      },
+    });
+  } finally {
+    // 뒤 청크가 실패해도 앞 청크는 지워졌다 — 그 달의 이력 캐시는 지운다(E68). 하나도 못 지웠으면 그대로 둔다.
+    if (deletedAny) invalidateHistoricalScheduleCache([...affectedMonths]);
+  }
 }
 
 /**

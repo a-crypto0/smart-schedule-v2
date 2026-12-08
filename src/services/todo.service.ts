@@ -145,9 +145,18 @@ export async function deleteTodo(id: string): Promise<void> {
   await deleteTodosBatch([id]);
 }
 
-export async function deleteTodosBatch(ids: string[]): Promise<void> {
+/** `onProgress`는 청크가 지워질 때마다 지운 건수(앞에서부터)를 준다 — 중간에 실패하면 그때까지가 지워진 것이다. */
+export async function deleteTodosBatch(
+  ids: string[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<void> {
   if (ids.length === 0) return;
-  await sendBatched("/api/todos", ids, { method: "DELETE", key: "ids", fallback: "Failed to delete todos" });
+  await sendBatched("/api/todos", ids, {
+    method: "DELETE",
+    key: "ids",
+    fallback: "Failed to delete todos",
+    onChunk: (_response, _chunk, sent) => onProgress?.(sent, ids.length),
+  });
 }
 
 export async function toggleTodoDone(id: string, isDone: boolean): Promise<void> {

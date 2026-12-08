@@ -22,10 +22,13 @@ vi.mock("firebase/firestore", () => ({
 }));
 
 vi.mock("./directory.service", () => ({
-  requestDerivedDocRebuild: () => { rebuild.count += 1; },
+  requestDerivedDocRebuild: (options?: { holidayYears?: number[] }) => {
+    rebuild.count += 1;
+    rebuild.years.push(options?.holidayYears);
+  },
 }));
 
-const rebuild = vi.hoisted(() => ({ count: 0 }));
+const rebuild = vi.hoisted(() => ({ count: 0, years: [] as Array<number[] | undefined> }));
 
 import { onSnapshot } from "firebase/firestore";
 import { fetchAndSaveHolidays, HolidayImportError, subscribeCalendarHolidays } from "./holiday.service";
@@ -182,13 +185,15 @@ describe("subscribeCalendarHolidays — 색인 채택 조건", () => {
 
   const doc = (id: string, data: Record<string, unknown>) => ({ id, data: () => data });
 
-  afterEach(() => { vi.clearAllMocks(); rebuild.count = 0; });
+  afterEach(() => { vi.clearAllMocks(); rebuild.count = 0; rebuild.years = []; });
 
   it("한 해만 완전해도 폴백한다 — 나머지 해의 공휴일이 통째로 빠지기 때문", () => {
     const { emit, fallbackCount } = setup();
     emit([doc("2026", { dates: { "2026-01-01": "신정" }, complete: true })]);
     expect(fallbackCount()).toBe(1);
     expect(rebuild.count).toBe(1);
+    // 빠진 해를 실어 보낸다 — 서버가 올해만 보면 이 해의 폴백이 멈추지 않는다(설계 D2-03).
+    expect(rebuild.years).toEqual([[2025]]);
   });
 
   it("조각(표시 없음)은 채택하지 않는다", () => {

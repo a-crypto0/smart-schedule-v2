@@ -7,6 +7,33 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 1 — U5 결함 묶음 (E8 · E15 · E39 ①③④ · E63 · E68 — D10-04 · E69 — D10-05)
+
+- **공휴일 색인 재생성이 요청한 해를 본다(E8 — D2-03)** — 화면(`src/services/holiday.service.ts`)이 조각난 해를 `POST /api/directories/rebuild?holidayYears=2025,2026`로
+  보내고, 서버(`src/server/directory/rebuildDerivedDocs.ts`)는 올해와 요청한 해 중 하나라도 완전하지 않으면 다시 쓴다(예전에는 올해만 봐서 지난해 색인이
+  조각이면 폴백이 계속됐다 — 화면마다 원본 ≈36 → 2). 해는 4개까지·올해 ±10년(`parseRebuildHolidayYears` — 틀리면 레이트리밋 전에 400 `invalid-holiday-years`),
+  브라우저는 같은 해를 탭마다 한 번만 요청한다(`src/services/directory.service.ts`).
+- **사본 결함(E15)** — ① 현황의 인력별 하위 행을 이름 대신 인력 id로 묶는다(동명이인 합쳐짐·달 중간 개명 두 줄 — 행 이름은 그 달 가장 늦은 근무의 사본,
+  `src/domain/client/clientMonthSummary.ts`·`src/features/calendar/components/helpers/voucherTable.ts`) ② 인력 디렉터리 재생성이 저장된 `uid`로 문서 id를 덮지 않는다
+  ③ `src/domain/client/clientName.ts`의 '복사 이유' 주석을 지금 쓰임(지운 대상자·목록 전·변경 이력·내보내기)으로.
+- **돌봄코치 표시(E39 ①)** — 연간 잔여가 0에서 멈추지 않아 현황의 '(초과 …h)'가 나온다. 바우처 상태의 배정 = min(월 59h, 이번 달 쓰기 전 연간 잔여)이고 잔여 = 배정 − 사용 —
+  연간을 넘으면 초과지만 이번 달 사용분까지만 센다(지난달까지 넘친 몫은 이번 달 근무로 되돌릴 수 없다). 바우처 조정은 돌봄코치 연간 초과를 이제 초과로 본다.
+- **같은 식(E39 ③)** — 활동지원 '사용' 네 사본(현황 표·바우처 상태·월 사용량 요약·이월 누적)과 장기요양 합계 세 사본(지원인력 근무표 열람 포함)을
+  `src/domain/voucher/voucherRuleEquivalence.test.ts`가 무작위(달 경계 야간 근무 포함)로 맞댄다. 연차 기본 15일은 상수 `DEFAULT_ANNUAL_LEAVE_DAYS` 하나.
+- **시간 표시(E39 ④)** — 현황·바우처 조정·자동 생성·패턴 적용 창의 시간이 소수 2자리까지 그대로(`fmt` — 0.25h가 '0.3'이 되지 않는다). 대상자 카드 머리는
+  '전체 N h · N건'(모든 서비스), 표의 합계 줄은 '배정 합계'(배정 있는 바우처만).
+- **화면 결함(E63)** — 홈의 그려지지 않던 '대상자 화면에서 배정' 링크를 지웠다. 레이어 토글은 읽을 수 있는 것만(지원인력 전용에게 '주거코치', 주거코치 전용에게
+  '할 일'을 감춘다 — `useCalendarPermissions`의 `filterBarAccess`). 반복 패턴 화면의 옛 이름 → '근무표 › 이달 채우기 › 반복 패턴 적용'. 주거코치 CSV 양식 단추는
+  가져오기 패널 안의 하나만(머리의 '양식' 단추를 지웠다).
+- **이달 삭제 한쪽만(E68 — D10-04)** — 근무·할 일 삭제 결과를 따로 받고(근무는 청크마다 지운 건수), 지운 것과 못 지운 것을 건수로 알리고, 되돌리기는 지운 것만
+  다시 저장한다(`describeMonthDeleteOutcome`). 근무 삭제가 뒤 청크에서 실패해도 지운 달의 이력 캐시는 지운다. 문구의 '달력' → '근무표'.
+- **비밀번호 변경 기록 실패(E69 — D10-05)** — Auth를 먼저 바꾸는 순서는 그대로, 임시 표시 끄기·변경 이력 배치를 새 배치로 한 번 더 쓰고 그래도 실패하면
+  500 `password-changed-record-failed`. 화면은 새 비밀번호로 다시 로그인하고 '비밀번호는 바뀌었습니다 … 한 번 더 바꾸라고 나올 수 있습니다'를 띄운다(오류 코드표는 E28).
+- 래칫: `ChangePasswordPage`가 상한 안으로 들어와 72개, `DashboardView` 393 → 385·`HouseCoachRosterPanel` 119 → 112.
+- 테스트: 새 훅 테스트 `src/features/calendar/components/useMonthDelete.test.tsx`·서비스 `src/services/directory.service.test.ts`, 넓힌 것 — `rebuildDerivedDocs.test.ts`·
+  `src/server/routes/directories/rebuild.test.ts`·`holidayIndex.test.ts`·`holiday.service.test.ts`·`clientMonthSummary.test.ts`·`voucherTable.test.ts`·`voucherUsage.test.ts`·
+  `careCoachLimit.test.ts`·`DashboardView.test.tsx`·`CalendarFilterBar.test.tsx`·`HouseCoachRosterImportPanel.test.tsx`·`password.test.ts`·`ChangePasswordPage.test.tsx`·`api-contract.test.ts`.
+
 ## 2026-12-08 설계 실행 묶음 1 — U4 점검 표시 고착 (E19 — D4-03)
 
 데이터 초기화가 중간에 끊기면 `running`이 남아 앱 전체가 503이었고(점검 판정이 시각을 보지 않았다), 관리 화면은 진행·멈춤·실패를 몰랐다.

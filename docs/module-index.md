@@ -199,8 +199,8 @@
 > `firebase-admin`은 `server/firebase`만, domain 디렉터리 층·순환(domain 바로 아래 파일 금지), features 슬라이스 방향·공개 파일,
 > 별칭·상대 경로를 모두 푼 파일 순환, app/API 어댑터 크기, `/api` 경로 대응, services의 `fetch`는 `api-client`만,
 > 루트 레이아웃은 `AppProviders` 하나로 모든 화면을 감싼다, 600줄 상한, 함수 본문 100줄 상한(래칫 — 측정
-> `src/architecture/functionLengths.ts`, 상한·예외 목록·고른 이유 `src/architecture/longFunctions.ts`. 지금 넘는 73개(2026-12-08 U2·U4에서 근무 불가 패널과
-> 데이터 관리 패널이 상한 안으로 들어왔다)는 지금 줄 수를 그대로 적어 두고, 새로 넘거나 늘면 실패, 줄면 숫자를 그 줄 수로 낮춰야, 상한 안으로 들어오면 목록에서 지워야 통과).
+> `src/architecture/functionLengths.ts`, 상한·예외 목록·고른 이유 `src/architecture/longFunctions.ts`. 지금 넘는 72개(2026-12-08 U2·U4·U5에서 근무 불가 패널·
+> 데이터 관리 패널·비밀번호 변경 화면이 상한 안으로 들어왔다)는 지금 줄 수를 그대로 적어 두고, 새로 넘거나 늘면 실패, 줄면 숫자를 그 줄 수로 낮춰야, 상한 안으로 들어오면 목록에서 지워야 통과).
 > 첫 로드에 Firestore를 싣지 않는 화면(루트·`(main)` 레이아웃, 로그인·가입·약관·초기 설정·비밀번호 변경·설명서)의 정적 import
 > 그래프는 `src/architecture/initial-load.test.ts`가 본다(U01 — 루트 레이아웃 청크는 Next 빌드 표의 라우트 크기에 들어가지 않아, 빌드 뒤에는 번들 예산의 레이아웃 포함 수치가 따로 잡는다).
 > 서버 라우트는 `src/architecture/route-tests.test.ts`(라우트 테스트 래칫)가 본다 — `server/routes` 핸들러와 `app/api` 어댑터가 같은 경로·같은 HTTP 메서드로

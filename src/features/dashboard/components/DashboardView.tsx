@@ -12,7 +12,6 @@ import { InstallPrompt } from "@/features/dashboard/pwa/InstallPrompt";
 import { FirstRunGuide } from "@/features/dashboard/onboarding/FirstRunGuide";
 import { PendingApprovalsCard } from "@/features/dashboard/components/PendingApprovalsCard";
 import { useDashboardOverview } from "@/features/dashboard/useDashboardOverview";
-import { settingsHref } from "@/features/settings/navigation";
 import { canStaffManageWorkerAccount } from "@/domain/access/roles";
 
 import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayCoachShiftCard, TodayTodoCard, StatCard } from "./cards";
@@ -136,16 +135,8 @@ export function DashboardView() {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
           <p className="text-sm text-muted-foreground mb-3">담당 대상자가 없습니다</p>
-          {isAdmin() ? (
-            <Link
-              href={settingsHref("clients")}
-              className="inline-flex items-center min-h-[44px] px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors"
-            >
-              대상자 화면에서 배정
-            </Link>
-          ) : (
-            <p className="text-sm text-muted-foreground">관리자에게 대상자 배정을 요청해 주세요</p>
-          )}
+          {/* 관리자 홈은 이 칸을 그리지 않는다 — 여기 오는 사람은 배정을 받는 쪽이다(E63). */}
+          <p className="text-sm text-muted-foreground">관리자에게 대상자 배정을 요청해 주세요</p>
         </div>
       ) : (
         <>

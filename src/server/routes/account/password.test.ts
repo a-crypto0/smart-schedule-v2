@@ -95,6 +95,36 @@ describe("POST /api/account/password", () => {
     expect(mocks.updateUser).not.toHaveBeenCalled();
   });
 
+  it("임시 표시·변경 이력 기록이 한 번 실패하면 새 배치로 한 번 더 쓴다(E69)", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    mocks.batchCommit.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce(undefined);
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(mocks.updateUser).toHaveBeenCalledTimes(1);
+    expect(mocks.batchCommit).toHaveBeenCalledTimes(2);
+    expect(mocks.batchUpdate).toHaveBeenCalledTimes(2);
+    expect(mocks.batchSet).toHaveBeenCalledTimes(2);
+  });
+
+  it("다시 써도 실패하면 500 password-changed-record-failed — 비밀번호는 이미 바뀌었다(E69)", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.batchCommit.mockRejectedValue(new Error("unavailable"));
+    const response = await POST(request());
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "password-changed-record-failed" });
+    expect(mocks.updateUser).toHaveBeenCalledWith("u1", { password: "새비밀번호123" });
+    expect(mocks.batchCommit).toHaveBeenCalledTimes(2);
+  });
+
+  it("Auth가 거부하면 기록을 쓰지 않는다(임시 표시가 풀리지 않는다)", async () => {
+    mocks.updateUser.mockRejectedValue(new Error("auth/internal-error"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await POST(request());
+    expect(response.status).toBe(500);
+    expect(mocks.batchCommit).not.toHaveBeenCalled();
+  });
+
   it("인증 경계의 거부(폐기된 토큰 등)는 그대로 전달한다", async () => {
     mocks.user.mockRejectedValue(new Error("invalid-token"));
     expect((await POST(request())).status).toBe(401);

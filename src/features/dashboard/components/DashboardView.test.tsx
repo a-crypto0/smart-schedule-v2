@@ -134,6 +134,22 @@ describe("DashboardView — 주거코치 전용 홈(A6-005)", () => {
   });
 });
 
+describe("DashboardView — 담당 대상자가 없을 때(E63)", () => {
+  it("사회복지사에게는 배정을 요청하라고만 한다 — 관리자 홈은 이 칸을 그리지 않아 '배정' 링크가 없다", () => {
+    overrides.value = { assignedClients: [] };
+    render(<DashboardView />);
+    expect(screen.getByText("담당 대상자가 없습니다")).toBeTruthy();
+    expect(screen.getByText("관리자에게 대상자 배정을 요청해 주세요")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /대상자 화면에서 배정/ })).toBeNull();
+  });
+
+  it("관리자 홈은 담당 대상자 칸을 그리지 않는다", () => {
+    overrides.value = { isAdmin: () => true, isStaffViewer: false };
+    render(<DashboardView />);
+    expect(screen.queryByRole("heading", { name: "담당 대상자" })).toBeNull();
+  });
+});
+
 describe("DashboardView — 구독 실패(A6-004)", () => {
   it("불러오지 못한 것이 있으면 로딩 대신 안내와 새로고침 단추를 보인다", () => {
     overrides.value = { isStaffViewer: false, canWrite: false, loadFailed: true };

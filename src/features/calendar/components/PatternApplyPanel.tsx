@@ -16,6 +16,7 @@ import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Holiday, Pattern, Schedule, Client, UnitPrice } from "@/types";
 import { WEEKDAY_LABELS } from "@/constants";
+import { fmt } from "@/features/calendar/components/summary/summaryShared";
 
 interface Props {
   patterns: Pattern[];
@@ -343,5 +344,5 @@ export function PatternApplyPanel({
 
 function formatBudget(value: number, unit: "hours" | "won"): string {
   if (unit === "won") return `${value.toLocaleString()}원`;
-  return `${value % 1 === 0 ? value : value.toFixed(1)}h`;
+  return `${fmt(value)}h`;
 }

@@ -6,6 +6,7 @@ import {
   holidayIndexToHolidays,
   holidayIndexYearId,
   holidayIndexYearIdOfDate,
+  parseRebuildHolidayYears,
 } from "@/domain/shared/holidayIndex";
 
 describe("holidayIndex", () => {
@@ -49,5 +50,21 @@ describe("isCompleteHolidayIndex — 조각 문서 방어", () => {
     expect(isCompleteHolidayIndex({ dates: {}, complete: true })).toBe(true);
     // 공휴일이 하나도 없는 해도 완전할 수 있다 — 그래야 "미생성"과 구분된다.
     expect(holidayIndexToHolidays({ dates: {} })).toEqual([]);
+  });
+});
+
+describe("parseRebuildHolidayYears — 재생성이 완전성을 볼 해(설계 D2-03)", () => {
+  it("비었으면 빈 목록, 중복은 지우고 정렬한다", () => {
+    expect(parseRebuildHolidayYears(null, 2026)).toEqual([]);
+    expect(parseRebuildHolidayYears("", 2026)).toEqual([]);
+    expect(parseRebuildHolidayYears("2026,2025,2026", 2026)).toEqual([2025, 2026]);
+  });
+
+  it("형식·개수·범위가 틀리면 null — 누구나 부르는 경로라 색인 문서를 마구 만들지 못하게", () => {
+    expect(parseRebuildHolidayYears("26", 2026)).toBeNull();
+    expect(parseRebuildHolidayYears("2025,", 2026)).toBeNull();
+    expect(parseRebuildHolidayYears("2021,2022,2023,2024,2025", 2026)).toBeNull();
+    expect(parseRebuildHolidayYears("2015", 2026)).toBeNull();
+    expect(parseRebuildHolidayYears("2016,2036", 2026)).toEqual([2016, 2036]);
   });
 });

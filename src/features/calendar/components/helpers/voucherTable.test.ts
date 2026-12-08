@@ -15,6 +15,7 @@ const row = (over: Partial<ServiceRow>): ServiceRow => ({
   totalCost: 0,
   workerBreakdown: {},
   workerBonusBreakdown: {},
+  workerNames: {},
   nextCarryover: 0,
   visitCount: 0,
   ...over,
@@ -80,9 +81,10 @@ describe("buildVoucherTableRows", () => {
         usedHours: 239.5,
         bonusHours: 28,
         effectiveLimitHours: 241.5,
-        // workerBreakdown은 실근무+가산 합계다(도메인 계약).
-        workerBreakdown: { 김가순: 138.5, 김정우: 83.5, 공백: 17.5 },
-        workerBonusBreakdown: { 김가순: 16, 김정우: 8, 공백: 4 },
+        // workerBreakdown은 실근무+가산 합계다(도메인 계약). 키는 workerId(E15).
+        workerBreakdown: { w1: 138.5, w2: 83.5, vacant: 17.5 },
+        workerBonusBreakdown: { w1: 16, w2: 8, vacant: 4 },
+        workerNames: { w1: "김가순", w2: "김정우", vacant: "공백" },
       }),
     ]);
 
@@ -97,10 +99,29 @@ describe("buildVoucherTableRows", () => {
 
   it("sorts sub rows by 사용 descending, then by name for a tie", () => {
     const [table] = buildVoucherTableRows([
-      row({ usedHours: 30, workerBreakdown: { 박철수: 10, 김영희: 10, 이한나: 10 } }),
+      row({
+        usedHours: 30,
+        workerBreakdown: { a: 10, b: 10, c: 10 },
+        workerNames: { a: "박철수", b: "김영희", c: "이한나" },
+      }),
     ]);
 
     expect(table.children.map((child) => child.label)).toEqual(["김영희", "박철수", "이한나"]);
+  });
+
+  it("동명이인은 두 줄, 키는 인력 id다 (E15 — 이름으로 묶으면 한 줄로 합쳐졌다)", () => {
+    const [table] = buildVoucherTableRows([
+      row({
+        usedHours: 12,
+        workerBreakdown: { w1: 8, w2: 4 },
+        workerNames: { w1: "김민수", w2: "김민수" },
+      }),
+    ]);
+
+    expect(table.children.map((child) => [child.key, child.label, child.used])).toEqual([
+      ["w1", "김민수", 8],
+      ["w2", "김민수", 4],
+    ]);
   });
 
   it("keeps the row order the domain produced", () => {

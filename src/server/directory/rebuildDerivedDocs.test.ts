@@ -135,6 +135,41 @@ describe("rebuildDerivedDocs", () => {
     expect(state.sourceReads.filter((name) => name === "users")).toHaveLength(1);
   });
 
+  it("요청한 해의 색인이 없으면 올해가 완전해도 다시 만들고, 그 해 문서도 쓴다 (설계 D2-03)", async () => {
+    const { db, state } = makeFakeDb({
+      "directories/workers": COMPLETE_DIRECTORY,
+      "directories/clients": COMPLETE_CLIENT_DIRECTORY,
+      "holidayIndex/2026": COMPLETE_INDEX,
+      "holidays/2019-01-01": { name: "신정" },
+    });
+    // 달력이 2019년을 보면 2018·2019를 읽는다 — 올해만 보면 이 폴백이 영원히 이어졌다.
+    const result = await rebuildDerivedDocs(db, { currentYear: 2026, holidayYears: [2018, 2019] });
+    expect(result).toEqual({ workerDirectory: false, clientDirectory: false, holidayIndex: true });
+    expect(state.sourceReads).toEqual(["holidays"]);
+    expect(state.writes.get("holidayIndex/2018")).toMatchObject({ complete: true, dates: {} });
+    expect(state.writes.get("holidayIndex/2019")).toMatchObject({ complete: true, dates: { "2019-01-01": "신정" } });
+  });
+
+  it("요청한 해까지 완전하면 원본을 읽지 않는다", async () => {
+    const { db, state } = makeFakeDb({
+      "directories/workers": COMPLETE_DIRECTORY,
+      "directories/clients": COMPLETE_CLIENT_DIRECTORY,
+      "holidayIndex/2025": COMPLETE_INDEX,
+      "holidayIndex/2026": COMPLETE_INDEX,
+    });
+    const result = await rebuildDerivedDocs(db, { currentYear: 2026, holidayYears: [2025] });
+    expect(result.holidayIndex).toBe(false);
+    expect(state.sourceReads).toEqual([]);
+  });
+
+  it("인력 디렉터리 키는 문서 id다 — 문서에 남은 uid 사본이 덮지 못한다 (E15)", async () => {
+    const { db, state } = makeFakeDb({
+      "users/w1": { uid: "stale-copy", name: "가", roles: ["worker"], isActive: true },
+    });
+    await rebuildDerivedDocs(db, { currentYear: 2040 + seq });
+    expect(Object.keys(state.writes.get("directories/workers")!.entries as object)).toEqual(["w1"]);
+  });
+
   it("force는 완전한 문서도 다시 만든다 (원본을 직접 편집해 어긋났을 때의 복구)", async () => {
     const { db, state } = makeFakeDb({
       "directories/workers": COMPLETE_DIRECTORY,

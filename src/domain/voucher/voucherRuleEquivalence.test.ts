@@ -1,16 +1,21 @@
 // src/domain/voucher/voucherRuleEquivalence.test.ts
-// 장기요양 금액식과 활동지원 유효 한도식의 소비처 동치(A2-010).
+// 장기요양 금액식과 활동지원 유효 한도식의 소비처 동치(A2-010), 사본으로 남은 합산식의 동치(E39 ③).
 //
 // 같은 규칙을 현황 표(clientMonthSummary)·바우처 상태(voucherUsage)·바우처 조정(voucherAutoFill)·
 // 패턴 예산(costInVoucher)이 쓴다. 무작위(시드 고정) 대상자·근무로 소비처끼리 같은 값을 내는지,
 // 그리고 정본 함수(`ltcAmountOf` · `computeActivityLimitParts`)와 같은지를 고정한다.
+// 활동지원 '사용'(실근무 + 가산, 월 귀속)은 네 곳이, 장기요양 한 달 합계는 세 곳이 따로 더한다 — 사본은
+// 새로 쓰지 않고(D1-03) 여기서 모두 같은 값임을 고정한다.
 import { describe, expect, it } from "vitest";
 import { buildClientMonthSummaries } from "@/domain/client/clientMonthSummary";
 import { computeActivityLimitParts } from "@/domain/client/activityLimit";
+import { calcActiveSupportCarryover } from "@/domain/client/carryover";
 import { isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
+import { summarizeMonthlyUsage } from "@/domain/schedule/monthlyUsage";
 import { ltcAmountOf } from "@/domain/service/voucherPricing";
 import { computeVouchers, costInVoucher } from "@/domain/voucher/voucherUsage";
+import { summarizeWorkerMonthByClient } from "@/domain/voucher/workerMonthClientSummary";
 import type { Client, Schedule, UnitPrice } from "@/types";
 
 /** 시드 고정 난수(mulberry32) — 실패하면 같은 시드로 그대로 재현된다. */
@@ -115,8 +120,15 @@ describe("장기요양 금액식 — 소비처 동치 (A2-010)", () => {
       const expected = schedules.reduce(
         (sum, s) => sum + inlineLtcAmount(s.service, client.장기요양Grade, s.hours, s.date, UNIT_PRICES), 0,
       );
+      // 세 번째 사본 — 지원인력 근무표 열람의 대상자별 금액(randomSchedule은 모두 같은 인력 "w"다).
+      const workerSummary = summarizeWorkerMonthByClient({
+        schedules, workerId: "w", monthPrefix: "2026-09-",
+        clients: new Map([[client.id, { name: client.name, ltcGrade: client.장기요양Grade, visible: true }]]),
+        unitPrices: UNIT_PRICES, holidaySet: HOLIDAYS,
+      });
       expect(summaryCost).toBe(expected);
       expect(ltc?.used).toBe(expected);
+      expect(workerSummary.clients[0]?.amount ?? 0).toBe(expected);
     }
   });
 });
@@ -166,5 +178,60 @@ describe("활동지원 유효 한도식 — 소비처 동치 (A2-010)", () => {
     }
     // 이월이 한 번도 생기지 않으면 이월 경로가 같은지 아무것도 증명하지 않는다.
     expect(withCarryover).toBeGreaterThan(100);
+  });
+});
+
+
+describe("활동지원 '사용' — 네 사본의 동치 (E39 ③)", () => {
+  /** 달 경계를 넘는 야간 근무 — 시작일 달과 다음 달로 자정에서 나뉜다. */
+  function overnightAtMonthEnd(clientId: string, id: string, month: number, bonusHours?: number): Schedule {
+    const lastDay = new Date(2026, month, 0).getDate();
+    return {
+      id, date: `2026-${pad(month)}-${pad(lastDay)}`, clientId, clientName: "", service: "활동지원",
+      workerId: "w", workerName: "인력", startTime: "22:00", endTime: "06:00", isOvernightEnd: true, hours: 8,
+      ...(bonusHours !== undefined && { bonusHours }), note: "", createdBy: "u", updatedBy: "u", createdAt: "", updatedAt: "",
+    };
+  }
+
+  it("현황 표·바우처 상태·월 사용량 요약·이월 누적이 같은 달 사용을 낸다 — 무작위 800회", () => {
+    const random = seeded(2026_12);
+    let withOvernight = 0;
+    for (let round = 0; round < 800; round += 1) {
+      const base = randomClient(random, round);
+      const client: Client = { ...base, serviceLimits: { 활동지원: 100 } };
+      const month = 2 + Math.floor(random() * 10);
+      const monthPrefix = buildMonthPrefix(2026, month);
+      const holidaySet = random() < 0.5 ? new Set<string>() : new Set([`2026-${pad(month)}-01`, `2026-${pad(month + 1)}-01`]);
+      const schedules = Array.from({ length: Math.floor(random() * 10) }, (_, i) => ({
+        ...randomSchedule(random, client.id, `s${i}`, [month - 1, month + 1]), service: "활동지원",
+      }));
+      if (random() < 0.5) schedules.push(overnightAtMonthEnd(client.id, "prev-night", month - 1, maybe(random, 2)));
+      if (random() < 0.5) schedules.push(overnightAtMonthEnd(client.id, "this-night", month, maybe(random, 1.5)));
+      if (schedules.some((s) => s.isOvernightEnd)) withOvernight += 1;
+
+      const [summary] = buildClientMonthSummaries({
+        clients: [client], schedulesByClient: new Map([[client.id, schedules]]),
+        monthStartSchedules: schedules.filter((s) => s.date.startsWith(monthPrefix)),
+        historicalSchedules: [], year: 2026, month, monthPrefix, holidaySet, unitPrices: [], isHolidaySeasonMonth: false,
+      });
+      const summaryUsed = summary?.services.find((row) => row.service === "활동지원")?.usedHours ?? 0;
+      const voucherUsed = computeVouchers(client, schedules, [], 2026, month, monthPrefix, [], [], holidaySet)
+        .find((voucher) => voucher.kind === "activity")?.used;
+      const entry = summarizeMonthlyUsage(schedules, holidaySet)
+        .find((row) => row.clientId === client.id && row.service === "활동지원" && row.month === monthPrefix.slice(0, 7));
+      const monthlyUsageUsed = entry ? entry.hours + entry.bonusHours : 0;
+      // 이월 누적의 그 달 사용 — 복지부 0·시작월 이 달·시작값 1000이면 다음 달 이월 = 1000 − 사용.
+      const seeded1000: Client = {
+        ...client, 활동지원Voucher: { 복지부: 0 }, 활동지원CarryoverStartMonth: month,
+        활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 1000,
+      };
+      const carryoverUsed = 1000 - calcActiveSupportCarryover(client.id, 0, seeded1000, schedules, 2026, month + 1, holidaySet);
+
+      expect(monthlyUsageUsed).toBeCloseTo(summaryUsed, 9);
+      expect(carryoverUsed).toBeCloseTo(summaryUsed, 9);
+      expect(voucherUsed).toBe(Math.round(summaryUsed * 100) / 100);
+    }
+    // 달 경계 야간 근무가 없으면 월 귀속이 같은지 아무것도 증명하지 않는다.
+    expect(withOvernight).toBeGreaterThan(200);
   });
 });

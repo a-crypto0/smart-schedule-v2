@@ -266,6 +266,15 @@ describe("buildClientMonthSummaries", () => {
     expect(row(withoutLimit, "돌봄코치")?.annualStats).toBeUndefined();
   });
 
+  it("reports the 돌봄코치 annual overflow as a negative remainder (E39 ①)", () => {
+    const 근무 = [schedule({ service: "돌봄코치", hours: 4, startTime: "09:00", endTime: "13:00" })];
+    const summaries = buildClientMonthSummaries(input({
+      clients: [client({ 돌봄코치AnnualLimit: 3 })], monthStartSchedules: 근무,
+    }));
+    // 현황 ⑦의 '(초과 1h)' 분기가 이 음수로 그려진다 — 예전에는 0에서 멈춰 그 분기가 죽어 있었다.
+    expect(row(summaries, "돌봄코치")?.annualStats).toMatchObject({ annualLimit: 3, usedSoFar: 4, remainingAnnual: -1 });
+  });
+
   it("leaves carryover and annual stats out when the role never receives past usage (A3-003)", () => {
     // 주거코치 겸직은 지난 달 사용량을 받지 않아 historicalSchedules가 늘 비어 있다. 빈 이력으로 계산하면
     // 1·2월 사용량이 0으로 잡혀 3월 이월이 200h로 부풀고 배정·잔여가 그만큼 커진다(아래 대조군).
@@ -313,15 +322,31 @@ describe("buildClientMonthSummaries", () => {
   it("splits worker breakdown into base and bonus hours", () => {
     const summaries = buildClientMonthSummaries(input({
       monthStartSchedules: [
-        schedule({ id: "w1", workerName: "김", hours: 3, bonusHours: 1 }),
-        schedule({ id: "w2", workerName: "이", hours: 2, startTime: "13:00", endTime: "15:00" }),
+        schedule({ id: "w1", workerId: "kim", workerName: "김", hours: 3, bonusHours: 1 }),
+        schedule({ id: "w2", workerId: "lee", workerName: "이", hours: 2, startTime: "13:00", endTime: "15:00" }),
       ],
     }));
 
     const 활동지원 = row(summaries, "활동지원");
-    expect(활동지원?.workerBreakdown).toEqual({ 김: 4, 이: 2 }); // 실근무 + 가산
-    expect(활동지원?.workerBonusBreakdown).toEqual({ 김: 1 });   // 가산이 있는 근무자만
+    expect(활동지원?.workerBreakdown).toEqual({ kim: 4, lee: 2 }); // 실근무 + 가산
+    expect(활동지원?.workerBonusBreakdown).toEqual({ kim: 1 });     // 가산이 있는 근무자만
+    expect(활동지원?.workerNames).toEqual({ kim: "김", lee: "이" });
     expect(활동지원?.bonusHours).toBe(1);
+  });
+
+  it("인력별 하위 행은 id로 묶는다 — 동명이인은 따로, 개명한 인력은 한 줄에 가장 늦은 근무의 이름 (E15)", () => {
+    const summaries = buildClientMonthSummaries(input({
+      monthStartSchedules: [
+        schedule({ id: "s1", workerId: "a", workerName: "김민수", hours: 2, date: "2026-08-02", startTime: "09:00", endTime: "11:00" }),
+        schedule({ id: "s2", workerId: "b", workerName: "김민수", hours: 3, date: "2026-08-03", startTime: "09:00", endTime: "12:00" }),
+        schedule({ id: "s3", workerId: "c", workerName: "박옛이름", hours: 1, date: "2026-08-04", startTime: "09:00", endTime: "10:00" }),
+        schedule({ id: "s4", workerId: "c", workerName: "박새이름", hours: 1, date: "2026-08-20", startTime: "09:00", endTime: "10:00" }),
+      ],
+    }));
+
+    const 활동지원 = row(summaries, "활동지원");
+    expect(활동지원?.workerBreakdown).toEqual({ a: 2, b: 3, c: 2 });
+    expect(활동지원?.workerNames).toEqual({ a: "김민수", b: "김민수", c: "박새이름" });
   });
 
   it("counts LTC visits and prices them with the grade-matched unit price", () => {

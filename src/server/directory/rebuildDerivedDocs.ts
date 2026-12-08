@@ -43,18 +43,24 @@ interface RebuildResult {
  * "아직 안 만들어짐"과 구분되지 않아, 달력을 열 때마다 폴백 + 재생성 요청이 영원히 반복된다.
  * 달력은 `year-1 … year`를 읽으므로 앞뒤로 넉넉히 잡는다.
  */
-function holidayYearWindow(currentYear: number, yearsWithData: Iterable<string>): string[] {
+function holidayYearWindow(
+  currentYear: number,
+  yearsWithData: Iterable<string>,
+  requestedYears: readonly number[],
+): string[] {
   const years = new Set<string>(yearsWithData);
   for (let year = currentYear - 2; year <= currentYear + 1; year += 1) {
     years.add(holidayIndexYearId(year));
   }
+  for (const year of requestedYears) years.add(holidayIndexYearId(year));
   return [...years].sort();
 }
 
 async function rebuildWorkerDirectory(db: Firestore, now: string): Promise<void> {
   const snap = await db.collection("users").get();
   const entries = buildWorkerDirectoryEntries(
-    snap.docs.map((doc) => ({ uid: doc.id, ...doc.data() })),
+    // 문서 id가 정본 — 문서에 남은 `uid` 사본이 덮지 못하게 뒤에 둔다(E15).
+    snap.docs.map((doc) => ({ ...doc.data(), uid: doc.id })),
   );
   // merge 없이 통째로 덮어쓴다 — 비활성·삭제된 사람이 요약에 남지 않게 한다.
   await db.collection(DIRECTORIES_COLLECTION).doc(WORKER_DIRECTORY_DOC_ID).set({
@@ -77,7 +83,12 @@ async function rebuildClientDirectory(db: Firestore, now: string): Promise<void>
   });
 }
 
-async function rebuildHolidayIndex(db: Firestore, now: string, currentYear: number): Promise<void> {
+async function rebuildHolidayIndex(
+  db: Firestore,
+  now: string,
+  currentYear: number,
+  requestedYears: readonly number[],
+): Promise<void> {
   const snap = await db.collection("holidays").get();
   const byYear = new Map<string, Array<{ date: string; name: string }>>();
   for (const doc of snap.docs) {
@@ -91,7 +102,7 @@ async function rebuildHolidayIndex(db: Firestore, now: string, currentYear: numb
   }
 
   const batch = db.batch();
-  for (const year of holidayYearWindow(currentYear, byYear.keys())) {
+  for (const year of holidayYearWindow(currentYear, byYear.keys(), requestedYears)) {
     batch.set(db.collection(HOLIDAY_INDEX_COLLECTION).doc(year), {
       // 색인 모양은 정본 하나(buildHolidayIndexDates)가 정한다 — 테스트가 이 함수를 지킨다(B2-008).
       dates: buildHolidayIndexDates(byYear.get(year) ?? []),
@@ -105,24 +116,33 @@ async function rebuildHolidayIndex(db: Firestore, now: string, currentYear: numb
 /**
  * 필요한 것만 다시 만든다.
  *
- * **이미 완전하면 원본을 읽지 않고 끝낸다**(문서 3건 읽기 — 두 디렉터리와 올해 공휴일 색인) — 이게 비용 상한을 정하는 장치다.
+ * **이미 완전하면 원본을 읽지 않고 끝낸다**(두 디렉터리 + 올해와 요청한 해의 공휴일 색인 — 요청한 해는
+ * `MAX_REBUILD_HOLIDAY_YEARS`까지) — 이게 비용 상한을 정하는 장치다.
  * 재생성 요청은 인증된 사용자면 누구나 보낼 수 있으므로, 완성된 뒤에는 항상 싸야 한다.
+ * 요청한 해까지 보는 이유: 달력은 보는 해와 그 앞해를 읽는데, 올해만 보면 다른 해의 색인이 없을 때 재생성이
+ * 일을 하지 않아 그 화면은 열 때마다 원본으로 폴백한다(설계 D2-03).
  */
-async function rebuildOnce(db: Firestore, force: boolean, currentYear: number): Promise<RebuildResult> {
+async function rebuildOnce(
+  db: Firestore,
+  force: boolean,
+  currentYear: number,
+  holidayYears: readonly number[],
+): Promise<RebuildResult> {
   const now = new Date().toISOString();
-  const [workerSnap, clientSnap, holidaySnap] = await Promise.all([
+  const checkedYears = [...new Set([currentYear, ...holidayYears])];
+  const [workerSnap, clientSnap, ...holidaySnaps] = await Promise.all([
     db.collection(DIRECTORIES_COLLECTION).doc(WORKER_DIRECTORY_DOC_ID).get(),
     db.collection(DIRECTORIES_COLLECTION).doc(CLIENT_DIRECTORY_DOC_ID).get(),
-    db.collection(HOLIDAY_INDEX_COLLECTION).doc(holidayIndexYearId(currentYear)).get(),
+    ...checkedYears.map((year) => db.collection(HOLIDAY_INDEX_COLLECTION).doc(holidayIndexYearId(year)).get()),
   ]);
 
   const needsWorkers = force || !isCompleteWorkerDirectory(workerSnap.data());
   const needsClients = force || !isCompleteClientDirectory(clientSnap.data());
-  const needsHolidays = force || !isCompleteHolidayIndex(holidaySnap.data());
+  const needsHolidays = force || holidaySnaps.some((snap) => !isCompleteHolidayIndex(snap.data()));
   await Promise.all([
     needsWorkers ? rebuildWorkerDirectory(db, now) : Promise.resolve(),
     needsClients ? rebuildClientDirectory(db, now) : Promise.resolve(),
-    needsHolidays ? rebuildHolidayIndex(db, now, currentYear) : Promise.resolve(),
+    needsHolidays ? rebuildHolidayIndex(db, now, currentYear, holidayYears) : Promise.resolve(),
   ]);
   return { workerDirectory: needsWorkers, clientDirectory: needsClients, holidayIndex: needsHolidays };
 }
@@ -133,9 +153,10 @@ async function rebuildOnce(db: Firestore, force: boolean, currentYear: number): 
  */
 export function rebuildDerivedDocs(
   db: Firestore,
-  options: { force?: boolean; currentYear: number },
+  options: { force?: boolean; currentYear: number; holidayYears?: readonly number[] },
 ): Promise<RebuildResult> {
-  const { force = false, currentYear } = options;
-  if (force) return rebuildOnce(db, true, currentYear);
-  return singleFlight(`rebuildDerivedDocs-${currentYear}`, () => rebuildOnce(db, false, currentYear));
+  const { force = false, currentYear, holidayYears = [] } = options;
+  if (force) return rebuildOnce(db, true, currentYear, holidayYears);
+  const key = `rebuildDerivedDocs-${currentYear}-${[...holidayYears].sort((a, b) => a - b).join(",")}`;
+  return singleFlight(key, () => rebuildOnce(db, false, currentYear, holidayYears));
 }

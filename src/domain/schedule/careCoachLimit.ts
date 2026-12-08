@@ -68,6 +68,7 @@ export function calcCareCoachUsedHoursForYear(
  * annualLimit: 연간 한도 — 이 함수에는 기본값이 없다. 현황·바우처 상태는 한도를 설정한 대상자만 부른다.
  * 월 한도 초과 가능, 연간 한도는 하드 리밋.
  * 기록에는 전년도 12/31 야간 근무가 들어 있을 수 있다 — 시작일로 먼저 잘라내지 않고 근무마다 그 해 귀속 시간을 센다.
+ * `remainingAnnual`은 0에서 멈추지 않는다 — 음수가 그 해 초과분이다(현황 ⑦의 '(초과 …h)', E39 ①).
  */
 export function calcCareCoachAnnualStats(
   clientId: string,
@@ -81,7 +82,7 @@ export function calcCareCoachAnnualStats(
     String(currentYear),
     [...historicalSchedules, ...currentMonthSchedules],
   );
-  return { usedSoFar, remainingAnnual: Math.max(0, annualLimit - usedSoFar) };
+  return { usedSoFar, remainingAnnual: annualLimit - usedSoFar };
 }
 
 export interface CareCoachAnnualOverflow {

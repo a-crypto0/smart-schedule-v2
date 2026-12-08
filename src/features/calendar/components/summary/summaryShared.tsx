@@ -42,8 +42,9 @@ export const PANEL_CLASSES =
 
 // ── 순수 헬퍼 ────────────────────────────────────────────────
 
+/** 시간 표시 — 소수 2자리까지 그대로(가산은 0.25h 단위라 1자리로 줄이면 0.25가 '0.3'이 되고 행과 합계가 어긋난다, E39 ④). */
 export function fmt(h: number) {
-  return h % 1 === 0 ? String(h) : h.toFixed(1);
+  return String(round2(h));
 }
 
 export function fmtWon(n: number) {
@@ -60,7 +61,7 @@ const DASH = <span className="text-muted-foreground">—</span>;
  * 운영에서 쓰던 엑셀 현황과 같은 배치로, 대상자 카드 안에 소형 표로 들어간다.
  * 열 정의와 행 값(지원인력 하위 행 포함)의 정본: `src/features/calendar/components/helpers/voucherTable.ts`.
  */
-export function VoucherTable({ rows, totalLabel = "합계" }: { rows: VoucherTableRow[]; totalLabel?: string }) {
+export function VoucherTable({ rows, totalLabel = "배정 합계" }: { rows: VoucherTableRow[]; totalLabel?: string }) {
   if (rows.length === 0) return null;
 
   // 합계는 **배정이 있는 시간(h) 바우처만** 더한다 — 배정이 없는 요양급여(방문요양·데이케어·

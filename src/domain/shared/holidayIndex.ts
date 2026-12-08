@@ -35,6 +35,26 @@ export function isCompleteHolidayIndex(data: Record<string, unknown> | undefined
   return data?.complete === true;
 }
 
+/**
+ * 재생성 요청이 완전성을 봐 달라고 실어 보낼 수 있는 해(설계 D2-03 — 실행 목록 E8).
+ * 달력은 보는 해와 그 앞해를 읽으므로(`useCalendarData`) 올해만 보면 다른 해의 폴백이 영원히 이어진다.
+ * 인증된 누구나 부르는 경로라 색인 문서를 마구 만들지 못하게 개수와 범위를 묶는다.
+ */
+export const MAX_REBUILD_HOLIDAY_YEARS = 4;
+export const REBUILD_HOLIDAY_YEAR_SPAN = 10;
+
+/**
+ * `?holidayYears=2025,2026` → 해 목록(중복 제거·정렬). 비었으면 []. 형식·개수·범위(올해 ± `REBUILD_HOLIDAY_YEAR_SPAN`)가
+ * 틀리면 null — 라우트가 400으로 돌려준다.
+ */
+export function parseRebuildHolidayYears(raw: string | null, currentYear: number): number[] | null {
+  if (raw === null || raw === "") return [];
+  const parts = raw.split(",");
+  if (parts.length > MAX_REBUILD_HOLIDAY_YEARS || parts.some((part) => !/^\d{4}$/.test(part))) return null;
+  const years = [...new Set(parts.map(Number))].sort((a, b) => a - b);
+  return years.every((year) => Math.abs(year - currentYear) <= REBUILD_HOLIDAY_YEAR_SPAN) ? years : null;
+}
+
 /** 색인 문서 하나를 달력이 쓰는 Holiday 목록으로 편다. */
 export function holidayIndexToHolidays(data: { dates?: unknown } | undefined): Holiday[] {
   const dates = data?.dates;
