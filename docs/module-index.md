@@ -26,7 +26,7 @@
 | [`domain-client`](modules/client-limits.md) | `domain/client/*` — clientLimits, clientLimitFields, dayActivityExtendedDeduction, carryover, **activityLimit**(활동지원 유효 월 한도 정본), clientMutation, clientEditorForm, clientMonthSummary | 운영 |
 | [`domain-payroll`](modules/payroll-reporting.md) | `domain/payroll/*` — payroll, payrollCsv, coachPayroll, selfPay, rateSheet, rateTableImport, staffAttendance | 운영 |
 | [`domain-voucher`](modules/client-limits.md) | `domain/voucher/*` — voucherUsage(`costInVoucher` 포함), voucherAutoFill(초과분 처리에서 2인 동시 지원 근무 제외), patternDeviation, patternApply, **patternBudgetPlan**(돌봄코치 연간 한도는 서버와 같은 판정), patternHolidayPolicy(공휴일 처리 코드표 `PATTERN_HOLIDAY_POLICY_TABLE` — 라벨), **patternCsv**(패턴 CSV 읽기), workerMonthClientSummary | 운영 |
-| [`domain-coach`](modules/coach-and-data.md) | `domain/coach/*` — coachAutoRoster, houseCoachValidation | 운영 |
+| [`domain-coach`](modules/coach-and-data.md) | `domain/coach/*` — coachAutoRoster, houseCoachValidation, houseCoachWriteCost(한 요청의 커밋 전 쓰기 수·주 락 범위·근무표 가져오기 묶음 — 서버와 같은 식, E9·E39 ⑤) | 운영 |
 | `domain-audit` | `domain/audit/*` — auditLog(빌더), auditLog.types(액션·페이로드 타입) | 운영 |
 | [`domain-access`](modules/access-operations.md) | `domain/access/*` — roles, permissions(사회복지사의 지운·없는 대상자 쓰기 판정 `staffClientMutationError` — `client-not-found`, 대상자 설정·근무·할 일 공용), signup, accountProfile, recentLogin, sessionEnd(끝난 세션 판정표 — 401·403·웹 SDK 오류 → 만료·사용 중지, 안내 문구), workerDirectory·clientDirectory(파생 요약 문서 형식), **accountCsv**(계정 CSV — 오류 목록은 원래 줄 대신 열 이름으로 읽은 이름·아이디·역할만, 비밀번호 `(가림)`, B5-019) | 운영 |
 | `domain-admin` | `domain/admin/*` — dataReset(초기화 청크·안전장치), accountConsistency(Auth·문서 어긋남 보상 — 트랜잭션이 막히면 먼저 바꾼 Auth를 되돌리는 `revertAccountMutation`) | 운영 |

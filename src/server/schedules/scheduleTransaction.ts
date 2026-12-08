@@ -10,6 +10,7 @@ import { FieldValue, type DocumentData, type DocumentReference, type Firestore, 
 import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
 import type { TimeSlot } from "@/domain/schedule/overlap";
 import { dayTypeOf } from "@/domain/coach/houseCoachValidation";
+import { coachWeeksToLock } from "@/domain/coach/houseCoachWriteCost";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { occupiedDates } from "@/domain/shared/dateHelpers";
 import { scheduleAttributedYears } from "@/domain/schedule/careCoachLimit";
@@ -35,6 +36,14 @@ export function collectDateLockIds(items: Array<{ date: string; isOvernightEnd?:
   const lockIds = new Set<string>();
   for (const item of items) occupiedDates(item).forEach((date) => lockIds.add(`date-${date}`));
   return [...lockIds];
+}
+
+/**
+ * 주거코치 주 락 id(`coachWeek-{월요일}-{coachId}`) — 저장할 근무의 (코치·주)마다 1건(범위는 `coachWeeksToLock` — 서버와 쓰기 수가 같은 식을 쓴다).
+ * 같은 코치·같은 주의 다른 날을 동시에 저장하면 날짜 락이 달라 둘 다 주 52시간 검사를 통과했다(E39 ⑤). 날짜 락과 한 번에 읽는다.
+ */
+export function collectCoachWeekLockIds(saves: Parameters<typeof coachWeeksToLock>[0]): string[] {
+  return coachWeeksToLock(saves).map((key) => `coachWeek-${key}`);
 }
 
 /**

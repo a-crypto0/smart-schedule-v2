@@ -84,7 +84,7 @@ export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
   "features/settings/components/WeeklyWindowsEditor.tsx › WeeklyWindowsEditor": 113,
   "lib/auth-context.tsx › AuthProvider": 157,
   "server/routes/admin/data-reset.ts › POST": 128,
-  "server/routes/house-coach-shifts.ts › POST": 227,
-  "server/routes/house-coach-shifts.ts › POST › retryClosedTransaction(…)": 199,
+  "server/routes/house-coach-shifts.ts › POST": 214,
+  "server/routes/house-coach-shifts.ts › POST › retryClosedTransaction(…)": 186,
   "services/client-month-schedules.service.ts › subscribeClientMonthSchedules": 143,
 };

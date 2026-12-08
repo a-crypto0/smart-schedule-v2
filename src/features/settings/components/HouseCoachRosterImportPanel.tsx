@@ -12,6 +12,7 @@ import {
 } from "@/domain/shared/csv/houseCoachRoster";
 import { CSV_HOMONYM_HELP, type ParseError } from "@/domain/shared/csv/core";
 import { shiftFieldsFromPreset } from "@/domain/coach/houseCoachValidation";
+import { splitHouseCoachSaves } from "@/domain/coach/houseCoachWriteCost";
 import { saveHouseCoachShiftsBatch } from "@/services/house-coach.service";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { HOUSE_COACH_DAY_TYPE_TABLE, houseCoachDayTypeLabel } from "@/constants";
@@ -29,8 +30,6 @@ interface Props {
   userUid: string;
   onClose: () => void;
 }
-
-const SAVE_CHUNK = 200; // 서버 배치 한도
 
 function cellSummaryLabel(cell: ParsedCoachShiftCell): string {
   if (cell.kind === "work") return cell.preset?.code ?? HOUSE_COACH_DAY_TYPE_TABLE.work.label;
@@ -99,7 +98,8 @@ export function HouseCoachRosterImportPanel({
   const handleImport = async () => {
     if (rows.length === 0 || importing) return;
     setImporting(true);
-    // 앞에서 등록을 마친 칸 수 — 묶음(SAVE_CHUNK)마다 독립 요청이라 중간에 실패하면 앞 묶음은 이미 들어가 있다.
+    // 앞에서 등록을 마친 칸 수 — 묶음마다 독립 요청이라 중간에 실패하면 앞 묶음은 이미 들어가 있다.
+    // 묶음은 서버가 세는 쓰기 수(락 포함)와 항목 수 상한 안으로 나눈다(`splitHouseCoachSaves` — 서버와 같은 식).
     let saved = 0;
     try {
       const items = rows.map((cell) => {
@@ -125,8 +125,7 @@ export function HouseCoachRosterImportPanel({
         };
       });
 
-      for (let i = 0; i < items.length; i += SAVE_CHUNK) {
-        const chunk = items.slice(i, i + SAVE_CHUNK);
+      for (const chunk of splitHouseCoachSaves(items)) {
         await saveHouseCoachShiftsBatch(chunk);
         saved += chunk.length;
       }
