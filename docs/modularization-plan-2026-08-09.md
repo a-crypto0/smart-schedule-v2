@@ -1,5 +1,7 @@
 # 모듈화 리팩토링 · 오류 검토 계획
 
+> **기록(2026-12-08) — 고치지 않는다.** 부록 C의 남은 셋(`MatrixView` 가상화·`Modal` 포커스 트랩·실행 취소 동시 편집)은 `CLAUDE.md` '남은 과제'로 옮겼고, 공휴일 가산 재계산은 관리 › 데이터 '근무 다시 계산'으로 풀렸다. 지금 구조는 `docs/module-index.md`다.
+
 > vibecoding 배정: 🗂️ 관리인 `/모듈`(점검) + 🕵️ 감사관 `/코드리뷰`(보고만) + 🧹 정리담당 `/리팩토링`(계획만)
 > 브랜치: `claude/vibecoding-modularization-review-jqnvts` · 기준: `3b953a0`
 

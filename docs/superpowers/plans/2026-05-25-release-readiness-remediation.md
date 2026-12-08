@@ -1,5 +1,7 @@
 # Schedule Manager Release Readiness Remediation Implementation Plan
 
+> **기록(2026-07-16) — 고치지 않는다.** 실행하지 않는다 — 경로·명령은 당시 기준이다. 지금 상태는 `CLAUDE.md`다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `codex-firestore-scale-fixes` 브랜치를 안전하게 보완하여 역할별 권한, 근무 계산, Firestore 무료 한도, Firebase/Vercel 배포 절차를 검증한 뒤 `master` 브랜치로 병합하고 사용자 배포 가능한 상태로 만든다.

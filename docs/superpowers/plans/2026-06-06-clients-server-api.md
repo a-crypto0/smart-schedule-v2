@@ -1,5 +1,7 @@
 # Clients Server API Implementation Plan
 
+> **기록(2026-07-16) — 고치지 않는다.** 실행하지 않는다 — 경로·명령은 당시 기준이다. 지금 상태는 `CLAUDE.md`다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Move the remaining `clients` mutations from direct Firestore client writes to audited server API mutations while preserving admin and staff permissions.

@@ -3,7 +3,7 @@
 //
 // 코드에는 옛 문서를 위한 폴백이 남아 있다 — 옛 `role` 단일값, 만드는 곳이 없는 `isPublicHolidaySession`, ownerId 없는 시나리오,
 // 휴게 분이 없는 주거코치 근무, 표 밖 서비스명, 기준 연도 없는 이월. 지워도 되는지는 운영 DB에 그런 문서가 0건인지로만 안다.
-// 이 저장소(CI·에뮬레이터)에는 운영 데이터가 없으므로 운영자가 이 점검을 돌리고 결과(명령·날짜·건수)를 docs/changelog.md에 남긴 뒤
+// 이 저장소(CI·에뮬레이터)에는 운영 데이터가 없으므로 운영자가 이 점검을 돌리고 결과(명령·날짜·건수)를 docs/운영-점검표.md에 남긴 뒤
 // 폴백을 지운다. 절차와 '0건이면 무엇을 지우나'는 docs/development/operations-scenarios.md 시나리오 7.
 //
 // 읽기: 기본은 count() 집계만(1,000건당 1읽기 — 0건이어도 1). 문서를 받아야 아는 것(이월 기준 연도·시나리오 지문·주거코치 근무의
@@ -392,7 +392,7 @@ export function formatUnlistedServiceNames(result: UnlistedServiceNames): string
   return lines;
 }
 
-/** docs/changelog.md에 옮겨 적을 한 줄 — 날짜·대상·점검별 건수. */
+/** docs/운영-점검표.md에 옮겨 적을 한 줄 — 날짜·대상·점검별 건수. */
 export function formatEvidenceLine(
   now: string,
   targetLabel: string,
@@ -542,7 +542,7 @@ export async function runLegacyDataCheck(
   CONSOLE_ONLY_ITEMS.forEach((line) => log(`  - ${line}`));
   log("");
   log(`이 점검이 쓴 읽기: ${reads}`);
-  log("docs/changelog.md에 남길 증적:");
+  log("docs/운영-점검표.md에 남길 증적:");
   log(`  ${formatEvidenceLine(now, targetLabel, [
     ...counts.map(({ check, found }) => ({ id: check.id, found })),
     ...documents.map(({ check, found }) => ({ id: check.id, found })),

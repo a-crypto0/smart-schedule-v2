@@ -1,7 +1,7 @@
 # 계정·운영 도메인 명세
 
 - 버전: 1.1.1
-- 코드: `src/domain/access`, `src/domain/admin`, `src/lib/firebase-admin.ts`, `src/app/api/admin`
+- 코드: `src/domain/access`, `src/domain/admin`, `src/server/firebase/admin.ts`(Admin SDK·점검 표시), `src/app/api/admin`
 - 소유 데이터: Firebase Auth, `users`, `auditLogs`, `systemOperations/data-reset`
 
 ID 토큰 검증 실패는 `invalid-token` 401로 정규화하며 SDK 상세 오류를 응답에 노출하지 않는다. 사용 중지된 Auth 계정
@@ -13,8 +13,9 @@ ID 토큰 검증 실패는 `invalid-token` 401로 정규화하며 SDK 상세 오
 보상한다. 보상 실패는 `account-consistency-repair-required`로 표시하고 `GET /api/admin/accounts`에서 두
 저장소의 누락·활성·이름 불일치를 점검할 수 있다.
 
-데이터 초기화는 유지보수 잠금, 컬렉션 단계, 삭제 건수, 실패 감사 로그를 저장한다. 중단되면 마지막
-컬렉션부터 다시 실행하며 10분 이상 갱신되지 않은 실행 잠금은 재개할 수 있다.
+데이터 초기화는 유지보수 잠금, 컬렉션 단계, 삭제 건수, 실패 감사 로그를 저장한다. 잠금 표시가 `running`이고 10분 안에
+갱신됐을 때만 인증 API를 503으로 막는다(`isDataResetLockActive` — 멈춘 `running`은 점검이 아니다, 설계 D4-03). 관리 › 데이터가
+상태(진행 중·멈춤·실패)를 보이고, 같은 요청이 마지막 컬렉션부터 '이어서 초기화'한다.
 
 화면의 담당 판정은 `domain/access/permissions.ts` 한 곳이다 — 근무·할 일을 새로 넣을 대상자 `getAssignableClients`
 (admin 전체 · staff는 담당 — 서버 `requireScheduleEditor`와 같다), 대상자에 배정할 인력 `getAssignableWorkers`(담당 목록이

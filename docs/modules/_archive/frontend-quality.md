@@ -1,5 +1,7 @@
 # frontend-quality
 
+> **기록(2026-07-16) — 고치지 않는다.** 지금 기능 설명은 `docs/modules/`다.
+
 - Version: 1.0.0
 - Layer: frontend/test
 - Status: 구현완료
