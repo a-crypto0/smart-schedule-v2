@@ -1,3 +1,4 @@
+// src/utils/reportError.test.ts
 import { describe, expect, it } from "vitest";
 import { reportErrorMessage } from "@/utils/reportError";
 

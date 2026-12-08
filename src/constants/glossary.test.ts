@@ -1,3 +1,4 @@
+// src/constants/glossary.test.ts
 import { describe, it, expect } from "vitest";
 import { SERVICES } from "./index";
 import { GLOSSARY, GLOSSARY_ORDER, SERVICE_DESCRIPTIONS } from "./glossary";

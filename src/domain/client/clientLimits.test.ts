@@ -1,3 +1,4 @@
+// src/domain/client/clientLimits.test.ts
 import { describe, expect, it } from "vitest";
 import {
   getActivitySupportEffectiveLimit,

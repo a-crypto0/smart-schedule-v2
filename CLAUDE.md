@@ -115,8 +115,9 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 **라우트 테스트 래칫** `src/architecture/route-tests.test.ts` — `server/routes` 핸들러와 `app/api` 어댑터가 같은 경로·같은 HTTP 메서드로 짝을 이루고, 메서드마다
 그 이름을 import하는 테스트(src·tests, 에뮬레이터 통합 포함)가 있어야 한다(예외 `UNTESTED_ROUTE_METHODS`는 실제와 같아야 하고 지금 비어 있다 — 새 메서드는 테스트와 함께).
 import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인증 경계로 도는 행렬 `src/server/routes/{readRoutes,mutationRoutes,editRoutes,accountRoutes}.access.test.ts`, 공용 Admin SDK 대역은 `src/server/firebase/fakeFirebaseAdmin.ts`.
-**1행 경로 주석**은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`의
-소스는 1행이 `// <실제 경로>`여야 하고(뒤에 설명은 붙여도 된다), 다른 줄에는 `// src/…`·`// scripts/…`로 시작하는 주석을 두지 않는다. 테스트 파일은 있으면 맞아야 한다.
+**1행 경로 주석**은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`·`tests`의
+소스는 **테스트 파일까지** 1행이 `// <실제 경로>`여야 하고(뒤에 설명은 붙여도 된다 — 설계 D8-03), 다른 줄에는 `// src/…`·`// scripts/…`·`// tests/…`로 시작하는 주석을 두지 않는다.
+`// @vitest-environment jsdom`·`/* eslint-env */`는 2행부터 둔다.
 **설계 사전**(`docs/설계-체계/`)은 `src/architecture/design-dictionary.test.ts`가 실제와 대조한다 — 전체 컬렉션 표 = rules의 컬렉션 + 코드가 부르는 컬렉션, 새 ID(`rel:`·`state:`·`event:`·`metric:`·`rule:`) 형식·중복, 필드 표 = 타입 속성(지금 차이는 래칫 `KNOWN_FIELD_GAPS`), '화면 용어' 칸 = `src/constants/glossary.ts` 키, 권한표의 행 = rules 컬렉션·`src/app/api` 라우트(`docs/설계-체계/04-관계-권한.md` — 새 컬렉션·라우트는 표와 함께), 코드표의 코드 = 정본 상수(`docs/설계-체계/06-코드표.md` — 서비스·역할·근태·주거코치 하루 유형·공휴일 처리, 순서까지), 지표·규칙 표의 정본 함수 이름 = 그 파일의 선언(`docs/설계-체계/07-지표-계산식.md`), 화면 목록의 주소 = `src/app`의 page 주소(관리 화면은 탭마다)·화면이 읽고 부르는 `/api/…` = 실제 라우트(`docs/설계-체계/10-기능-화면지도.md` — 화면·관리 탭·API를 바꾸면 표와 함께). 폴더의 백틱 경로는 `document-paths.test.ts`가 본다.
 **브라우저 `in` 청크는 9**(`RULES_CHECKED_IN_CHUNK_SIZE` — `src/domain/shared/inQueryChunk.ts`)다 — rules가 `in` 값마다 대상자 문서를, 그리고 사용자 문서를
 한 번 get해 쿼리 1건 = 1 + 청크인데 Firestore 문서의 쿼리 요청 접근 호출 상한은 10회다(다건 읽기·트랜잭션·일괄 쓰기 20회). 에뮬레이터는 쿼리도

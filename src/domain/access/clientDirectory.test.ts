@@ -1,3 +1,4 @@
+// src/domain/access/clientDirectory.test.ts
 import { describe, expect, it } from "vitest";
 import {
   buildClientDirectoryEntries,

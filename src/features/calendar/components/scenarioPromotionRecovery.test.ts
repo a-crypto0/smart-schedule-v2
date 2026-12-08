@@ -1,3 +1,4 @@
+// src/features/calendar/components/scenarioPromotionRecovery.test.ts
 import { describe, expect, it, vi } from "vitest";
 import { restoreMissingOriginals } from "@/features/calendar/components/scenarioPromotionRecovery";
 import type { Schedule, ScheduleWriteInput } from "@/types";

@@ -1,3 +1,4 @@
+// src/server/ai/geminiClient.test.ts
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertAiConfigured, generateStructuredJson, isAiConfigured, PARSE_MODEL } from "./geminiClient";
 import { ROSTER_TOOL_SCHEMA } from "@/domain/roster/rosterInstruction";

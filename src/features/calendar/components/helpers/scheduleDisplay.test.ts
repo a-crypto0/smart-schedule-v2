@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/scheduleDisplay.test.ts
 import { describe, expect, it } from "vitest";
 import { getScheduleDisplayName, getScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 

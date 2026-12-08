@@ -1,3 +1,4 @@
+// tests/e2e/calendar.emulator.spec.js
 /* eslint-env node */
 /* eslint-disable @typescript-eslint/no-require-imports -- Playwright tests run as CommonJS */
 

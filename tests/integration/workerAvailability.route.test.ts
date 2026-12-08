@@ -1,3 +1,4 @@
+// tests/integration/workerAvailability.route.test.ts
 // 근무 불가(GET·PUT·DELETE /api/worker-availability) 통합 테스트(A3-008) — **한 문서를 여러 사람이 나눠 쓰는** 병합을 실제 Firestore로 본다.
 //
 // `workerAvailability/weekly`·`workerAvailability/{YYYY-MM}`는 문서 1건에 전 인력의 값이 `byWorker.{uid}`로 들어 있다. 라우트는

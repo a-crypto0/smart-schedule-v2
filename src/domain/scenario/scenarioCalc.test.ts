@@ -1,3 +1,4 @@
+// src/domain/scenario/scenarioCalc.test.ts
 import { describe, expect, it } from "vitest";
 import { recomputeScenarioSnapshot } from "@/domain/scenario/scenarioCalc";
 import { VACANT_WORKER_ID } from "@/domain/schedule/vacantWorker";

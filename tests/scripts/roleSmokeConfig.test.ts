@@ -1,3 +1,4 @@
+// tests/scripts/roleSmokeConfig.test.ts
 import { describe, expect, it } from "vitest";
 import roleSmokeCore from "../../scripts/role-smoke-core.js";
 

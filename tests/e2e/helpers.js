@@ -1,3 +1,4 @@
+// tests/e2e/helpers.js
 /* eslint-env node, browser */
 /* eslint-disable @typescript-eslint/no-require-imports -- Playwright tests run as CommonJS */
 

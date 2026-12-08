@@ -1,3 +1,4 @@
+// src/domain/client/clientName.test.ts
 import { describe, expect, it } from "vitest";
 import {
   buildClientNameMap,

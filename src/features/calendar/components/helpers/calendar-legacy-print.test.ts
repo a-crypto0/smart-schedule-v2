@@ -1,3 +1,4 @@
+// src/features/calendar/components/helpers/calendar-legacy-print.test.ts
 import { describe, expect, it } from "vitest";
 import type { Schedule } from "@/types";
 import { buildLegacyPrintHtml } from "./calendar-legacy-print";

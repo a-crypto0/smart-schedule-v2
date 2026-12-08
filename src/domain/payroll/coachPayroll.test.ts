@@ -1,3 +1,4 @@
+// src/domain/payroll/coachPayroll.test.ts
 import { describe, expect, it } from "vitest";
 import { calcCoachShiftHours, summarizeCoachPayroll, type CoachMonthlyInput } from "@/domain/payroll/coachPayroll";
 import { buildCoachMonthlyInputs, summarizePayroll } from "@/domain/payroll/payroll";

@@ -1,3 +1,4 @@
+// src/domain/payroll/rateTableImport.test.ts
 import { describe, expect, it } from "vitest";
 import { parseRateTableRows } from "@/domain/payroll/rateTableImport";
 

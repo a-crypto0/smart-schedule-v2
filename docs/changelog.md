@@ -7,6 +7,14 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 2 — U8 테스트 파일 1행 경로 주석 (E56 — D8-03)
+
+규칙이 테스트 파일을 면제하고 `tests/`는 보지도 않아 테스트 파일 100여 개에 경로 주석이 없었다(설계 8단계 부족한 점 9).
+- `src/architecture/pathComments.ts` — 테스트 파일도 요구하고, `tests/`(e2e spec·도우미 포함)를 보고, `// tests/…` 머리와 그 모양의 떠돌이 줄을 알아본다.
+  `src/architecture/path-comments.test.ts`가 세 폴더를 다 걷는다.
+- 1행 경로가 없던 107개 파일에 넣었다 — `// @vitest-environment jsdom`·`/* eslint-env */`·한글 설명은 2행으로 내려갔다(이미 많은 파일이 이렇게 써 환경 주석은 그대로 동작한다).
+- 규칙 문장 — CLAUDE.md·`docs/module-index.md`.
+
 ## 2026-12-08 설계 실행 묶음 2 — U7 문서 대조 테스트 (E55 — D8-02)
 
 문서가 코드·저장소와 어긋나도 테스트가 13개 문서만 봤다(설계 8단계 부족한 점 2·3).

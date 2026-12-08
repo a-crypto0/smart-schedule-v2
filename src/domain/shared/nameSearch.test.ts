@@ -1,3 +1,4 @@
+// src/domain/shared/nameSearch.test.ts
 import { describe, expect, it } from "vitest";
 import { matchesNameQuery, toChosung } from "@/domain/shared/nameSearch";
 

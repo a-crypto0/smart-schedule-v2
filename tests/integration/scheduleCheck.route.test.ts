@@ -1,3 +1,4 @@
+// tests/integration/scheduleCheck.route.test.ts
 // 근무 저장 사전 판정(POST /api/schedules/check — 3-4 3-b · 계획 5.3) 통합 테스트.
 // Firestore 에뮬레이터 + firebase-admin으로 실제 **읽기 전용 트랜잭션**을 돌린다. 인증(requireScheduleEditor)만 스텁하고, 레이트리밋은 실제다.
 //  - 쓰지 않는다: 근무·감사 로그·락·캐시 게이트·달력 신호·캐시가 그대로이고, 레이트리밋은 사전 판정 버킷(`schedule-check-{uid}`)만 —

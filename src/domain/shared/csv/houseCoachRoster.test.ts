@@ -1,3 +1,4 @@
+// src/domain/shared/csv/houseCoachRoster.test.ts
 import { describe, expect, it } from "vitest";
 import { parseHouseCoachRosterCSV, generateHouseCoachRosterTemplate } from "@/domain/shared/csv/houseCoachRoster";
 import type { Worker, HouseCoachShiftPreset } from "@/types";

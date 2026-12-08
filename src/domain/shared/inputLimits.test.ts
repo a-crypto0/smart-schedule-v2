@@ -1,3 +1,4 @@
+// src/domain/shared/inputLimits.test.ts
 import { describe, expect, it } from "vitest";
 import { isValidFreeText, MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
 

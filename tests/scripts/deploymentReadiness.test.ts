@@ -1,3 +1,4 @@
+// tests/scripts/deploymentReadiness.test.ts
 import { describe, expect, it } from "vitest";
 import readinessCore from "../../scripts/readiness-core.js";
 

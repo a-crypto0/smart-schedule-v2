@@ -1,3 +1,4 @@
+// tests/integration/closedTransactionRetry.emulator.test.ts
 // 에뮬레이터가 경합으로 닫은 트랜잭션(`3 INVALID_ARGUMENT: Transaction is invalid or closed.`)을 **실제 SDK 재시도 루프**가 어떻게 다루는지 본다.
 //
 // 같은 근무를 동시에 두 번 지우는 통합 테스트(`scheduleSaveBranches.route.test.ts`)가 CI에서 가끔 500으로 진 원인이다 — SDK

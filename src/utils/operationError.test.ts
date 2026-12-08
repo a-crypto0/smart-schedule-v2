@@ -1,3 +1,4 @@
+// src/utils/operationError.test.ts
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeOperationError, firestoreErrorCode } from "./operationError";
 

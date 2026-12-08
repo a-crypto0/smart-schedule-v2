@@ -1,3 +1,4 @@
+// src/domain/voucher/voucherAutoFill.test.ts
 import { describe, expect, it } from "vitest";
 import { buildVoucherFillPlan, type VoucherFillInput } from "@/domain/voucher/voucherAutoFill";
 import type { Client, Pattern, Schedule } from "@/types";

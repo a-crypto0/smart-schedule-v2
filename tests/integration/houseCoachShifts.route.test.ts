@@ -1,3 +1,4 @@
+// tests/integration/houseCoachShifts.route.test.ts
 // 주거코치 근무 라우트(POST/DELETE /api/house-coach-shifts) 통합 테스트 — 락 경합 안내(사용자 결정 2026-11-18).
 // Firestore 에뮬레이터 + firebase-admin으로 실제 트랜잭션을 돌린다. 인증(requireAdmin)만 스텁한다.
 //

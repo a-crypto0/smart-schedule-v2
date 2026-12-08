@@ -1,3 +1,4 @@
+// src/domain/schedule/workCalculation.test.ts
 import { describe, expect, it } from "vitest";
 import { calcBreakMinutes, calcWork, FOUR_HOUR_BREAK_EXEMPT_FROM } from "@/domain/schedule/workCalculation";
 import { getCalendarDisplayHours } from "@/domain/schedule/workHoursDisplay";

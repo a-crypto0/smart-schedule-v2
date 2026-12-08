@@ -1,3 +1,4 @@
+// src/domain/coach/coachAutoRoster.test.ts
 import { describe, expect, it } from "vitest";
 import {
   assertCoachWeeklyHourLimit,

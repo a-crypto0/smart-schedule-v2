@@ -208,7 +208,7 @@
 > import하지 못하고 `services/firestore-chunks.ts`(9개 — rules get() 예산 사용자 1 + 대상자 9 = 쿼리 상한 10회, B5-024)만 거친다. import만 보고 날 `where(…, "in", …)`은 보지 않는다.
 > 근무 저장 경로 트랜잭션 조회 모양의 복합 색인은 `src/server/schedules/scheduleQueryIndexes.test.ts`가 `firestore.indexes.json`과 정적으로 대조한다
 > (에뮬레이터는 색인을 강제하지 않는다 — 브라우저 서비스·캐시 빌더·다른 라우트 조회는 보지 않는다).
-> 1행 경로 주석은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`의 소스는
-> 1행에 실제 경로가 반드시 있고, 다른 줄에 `// src/…`·`// scripts/…`로 시작하는 주석이 없어야 한다(테스트 파일은 있으면 맞아야 한다, B3-012).
+> 1행 경로 주석은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`·`tests`의 소스는 테스트 파일(e2e spec·도우미 포함)까지
+> 1행에 실제 경로가 반드시 있고(`@vitest-environment`·`eslint-env` 주석은 2행부터), 다른 줄에 `// src/…`·`// scripts/…`·`// tests/…`로 시작하는 주석이 없어야 한다(B3-012 · 설계 D8-03).
 > 이 문서·`CLAUDE.md`와 다른 정본 문서의 백틱 경로는 `src/architecture/document-paths.test.ts`가 실제 파일과 대조한다(이주 대응표 절은 제외). `src/domain`·`src/server`·`src/features` 아래 폴더는
 > 모두 이 지도에 있어야 하고, 테스트 수·규칙 수처럼 테스트·목록이 정본인 숫자는 적지 않는다(`src/architecture/document-map.test.ts`).
