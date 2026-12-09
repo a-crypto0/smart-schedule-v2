@@ -4,9 +4,10 @@
 // 담당자만 고르는 방법이 바뀌어(검색·선택 칩) AssignedStaffPicker로 나가 있다.
 "use client";
 import { useMemo, useState } from "react";
-import { saveClient, deleteClient, hardDeleteClient } from "@/services/client.service";
+import { saveClient, hardDeleteClient } from "@/services/client.service";
 import { AssignedStaffView, type StaffListEntry } from "./clientParts";
 import { AssignedStaffPicker } from "./AssignedStaffPicker";
+import { ClientDeactivateDialog } from "./ClientDeactivateDialog";
 import { Button } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
 import toast from "react-hot-toast";
@@ -38,6 +39,7 @@ export function ClientInlineEditor({
   const [savingName, setSavingName] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmingDeactivate, setConfirmingDeactivate] = useState(false);
 
   // 담당자·팀·한도·바우처·이월·가용성 입력은 폼 하나(useClientEditorForm)가 든다.
   const { form, setField, toggleAssigned, errors, buildUpdate } = useClientEditorForm(client);
@@ -81,20 +83,6 @@ export function ClientInlineEditor({
       toast.error(apiErrorText(e, "저장하지 못했습니다."));
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleDeactivate = async () => {
-    if (!confirm(`"${client.name}"을(를) 비활성화하시겠습니까? 근무 이력은 보존됩니다.`)) return;
-    setDeleting(true);
-    try {
-      await deleteClient(client.id);
-      toast.success("비활성화됐습니다.");
-      onClose();
-    } catch (e) {
-      toast.error(apiErrorText(e, "비활성화하지 못했습니다."));
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -193,7 +181,7 @@ export function ClientInlineEditor({
           <p className="text-xs font-medium text-muted-foreground">삭제</p>
           <div className="flex gap-2">
             <button
-              onClick={handleDeactivate}
+              onClick={() => setConfirmingDeactivate(true)}
               disabled={deleting}
               className="flex-1 text-xs px-3 py-2 rounded-lg border border-border text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
             >
@@ -209,6 +197,13 @@ export function ClientInlineEditor({
           </div>
           <p className="text-xs text-muted-foreground">완전 삭제는 근무·할일·패턴 이력이 전혀 없을 때만 가능합니다(잘못 추가한 대상자 정리용).</p>
         </div>
+      )}
+      {confirmingDeactivate && (
+        <ClientDeactivateDialog
+          client={client}
+          onClose={() => setConfirmingDeactivate(false)}
+          onDeactivated={() => { setConfirmingDeactivate(false); onClose(); }}
+        />
       )}
     </div>
   );

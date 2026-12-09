@@ -42,6 +42,8 @@ vi.mock("@/services/user.service", () => ({
 vi.mock("@/services/worker-directory.service", () => ({
   subscribeWorkers: (cb: (workers: Worker[]) => void) => { cb([WORKER]); return () => {}; },
 }));
+// 대상자 비활성화 확인 창의 정리 서비스는 근무·할 일 서비스(Firebase)를 끌어와 대신한다.
+vi.mock("@/services/client-cleanup.service", () => ({ countClientFollowUps: vi.fn(), cleanUpClientFollowUps: vi.fn(), ClientCleanupError: Error }));
 vi.mock("@/services/team-config.service", () => ({
   subscribeTeamConfig: () => () => {},
   saveTeamConfig: vi.fn(async () => {}),

@@ -22,6 +22,8 @@ const services = vi.hoisted(() => ({
 }));
 const auth = vi.hoisted(() => ({ user: null as AppUser | null, admin: false }));
 
+// 비활성화 확인 창의 정리 서비스는 근무·할 일 서비스(Firebase)를 끌어와 대신한다.
+vi.mock("@/services/client-cleanup.service", () => ({ countClientFollowUps: vi.fn(), cleanUpClientFollowUps: vi.fn(), ClientCleanupError: Error }));
 // ⚠️ users 쿼리 구독은 admin용(subscribeStaffAndWorkers)만 둔다 — staff 경로가 다른 users
 // 구독을 다시 부르면 "mock에 없는 export" 오류로 이 파일이 깨진다.
 vi.mock("@/services/client.service", () => ({
@@ -136,5 +138,27 @@ describe("ClientList — 담당 인력 목록을 어디서 읽나", () => {
     expect(services.subscribeStaffAndWorkers).toHaveBeenCalledTimes(1);
     expect(services.subscribeWorkers).not.toHaveBeenCalled();
     expect(screen.getByText("담당: 김가순, 박한나, 이복지")).toBeTruthy();
+  });
+});
+
+describe("ClientList — 비활성 대상자 복구는 확인을 받는다(설계 D4-01)", () => {
+  it("확인을 거절하면 저장하지 않고, 받아들이면 활성으로 저장한다", async () => {
+    auth.user = appUser("admin-1", "관리자", ["admin"]);
+    auth.admin = true;
+    services.subscribeInactiveClients.mockImplementation(((cb: (clients: Client[]) => void) => {
+      cb([{ id: "c9", name: "박지운", isActive: false, assignedStaffIds: [] } as unknown as Client]);
+      return () => {};
+    }) as never);
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+    render(<ClientList />);
+    fireEvent.click(screen.getByRole("button", { name: /비활성\(삭제된\) 대상자 보기/ }));
+    fireEvent.click(screen.getByRole("button", { name: "복구" }));
+    expect(confirmSpy.mock.calls[0][0]).toMatch(/끈 반복 패턴은 꺼진 채로 남습니다/);
+    expect(services.saveClient).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "복구" }));
+    await vi.waitFor(() => expect(services.saveClient).toHaveBeenCalledWith({ isActive: true }, "c9"));
+    confirmSpy.mockRestore();
   });
 });

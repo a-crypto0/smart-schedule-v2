@@ -13,6 +13,12 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
+// 비활성화 확인 창의 정리 서비스는 근무·할 일 서비스(Firebase)를 끌어와 대신한다 — 건수는 끝나지 않는 약속(세는 중).
+vi.mock("@/services/client-cleanup.service", () => ({
+  countClientFollowUps: vi.fn(() => new Promise(() => {})),
+  cleanUpClientFollowUps: vi.fn(),
+  ClientCleanupError: Error,
+}));
 vi.mock("@/services/client.service", () => ({
   saveClient: mocks.saveClient,
   deleteClient: mocks.deleteClient,
@@ -163,5 +169,15 @@ describe("ClientInlineEditor 담당자 안내", () => {
   it("담당 인력이 없으면 위의 선택기에서 지정하라고 안내한다", () => {
     renderEditor({ ...FULL, assignedStaffIds: [] });
     expect(screen.getByText("담당 인력이 없으면 이 대상자의 근무를 등록할 수 없습니다. 위에서 지정 후 저장해주세요.")).toBeTruthy();
+  });
+});
+
+describe("ClientInlineEditor 비활성화", () => {
+  it("비활성화는 바로 지우지 않고 확인 창을 연다(설계 D4-01)", () => {
+    renderEditor(FULL);
+    fireEvent.click(screen.getByRole("button", { name: "비활성화 (이력 보존)" }));
+    expect(screen.getByRole("dialog", { name: '"홍길동" 비활성화' })).toBeTruthy();
+    expect(screen.getByText("건수를 세는 중…")).toBeTruthy();
+    expect(mocks.deleteClient).not.toHaveBeenCalled();
   });
 });

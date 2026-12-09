@@ -36,6 +36,20 @@ function assignableWorkersOf(workers: Worker[]): StaffListEntry[] {
     .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "", "ko"));
 }
 
+// 복구 확인(설계 D4-01) — 담당·남은 근무가 조용히 돌아오던 것. 지울 때 끈 패턴은 다시 켜지 않는다.
+async function reactivateClient(id: string, name: string) {
+  if (!confirm(
+    `"${name}"을(를) 복구할까요? 담당자 지정과 남아 있는 근무·할 일이 다시 보입니다. `
+    + "비활성화할 때 끈 반복 패턴은 꺼진 채로 남습니다 — 필요하면 패턴 화면에서 다시 켜세요.",
+  )) return;
+  try {
+    await saveClient({ isActive: true }, id);
+    toast.success(`"${name}"을(를) 복구했습니다.`);
+  } catch {
+    toast.error("복구 중 오류가 발생했습니다.");
+  }
+}
+
 export function ClientList() {
   const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
@@ -115,15 +129,6 @@ export function ClientList() {
     }
     return subscribeInactiveClients(setInactiveClients);
   }, [isAdminUser, showInactive]);
-
-  const handleReactivate = async (id: string, name: string) => {
-    try {
-      await saveClient({ isActive: true }, id);
-      toast.success(`"${name}"을(를) 복구했습니다.`);
-    } catch {
-      toast.error("복구 중 오류가 발생했습니다.");
-    }
-  };
 
   const handleHardDeleteInactive = async (id: string, name: string) => {
     if (!confirm(`"${name}"을(를) 완전히 삭제하시겠습니까? 되돌릴 수 없습니다.`)) return;
@@ -337,7 +342,7 @@ export function ClientList() {
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <button
-                      onClick={() => handleReactivate(c.id, c.name)}
+                      onClick={() => reactivateClient(c.id, c.name)}
                       className="text-xs text-emerald-600 hover:text-emerald-700 transition-colors"
                     >
                       복구
