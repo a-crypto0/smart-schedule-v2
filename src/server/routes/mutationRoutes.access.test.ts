@@ -122,7 +122,7 @@ vi.mock("@/server/security/rateLimit", () => ({
 import { invalidateMaintenanceFlagCache } from "@/server/firebase/admin";
 import { DELETE as houseCoachDelete, POST as houseCoachPost } from "./house-coach-shifts";
 import { DELETE as clientsDelete, POST as clientsPost } from "./clients";
-import { DELETE as scenarioDelete, POST as scenarioPost } from "./schedule-scenarios";
+import { DELETE as scenarioDelete, PATCH as scenarioPatch, POST as scenarioPost } from "./schedule-scenarios";
 import {
   DELETE as availabilityDelete,
   GET as availabilityGet,
@@ -192,6 +192,9 @@ const ROUTES: RouteCase[] = [
   { name: "POST /api/schedule-scenarios", call: send(scenarioPost, "POST", "/api/schedule-scenarios", { name: "7월안", year: 2026, month: 7, snapshot: [] }),
     allowed: EDITORS, deniedWith: "editor-required" },
   { name: "DELETE /api/schedule-scenarios (내 시나리오)", call: send(scenarioDelete, "DELETE", "/api/schedule-scenarios", { id: "sc1" }),
+    allowed: EDITORS, deniedWith: "editor-required",
+    seed: (actor) => fake.docs.set("scheduleScenarios/sc1", { name: "7월안", year: 2026, month: 7, snapshot: [], ownerId: actor }) },
+  { name: "PATCH /api/schedule-scenarios (내 시나리오 반영 결과)", call: send(scenarioPatch, "PATCH", "/api/schedule-scenarios", { id: "sc1", outcome: "promoted", added: 1, deleted: 0 }),
     allowed: EDITORS, deniedWith: "editor-required",
     seed: (actor) => fake.docs.set("scheduleScenarios/sc1", { name: "7월안", year: 2026, month: 7, snapshot: [], ownerId: actor }) },
   // 근무 불가 — 읽기도 admin·staff만. 주거코치·지원인력에게 열면 인력 명단과 남의 사정이 한 번에 열린다.

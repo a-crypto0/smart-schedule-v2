@@ -3,9 +3,12 @@
 // 교체함을 명시하고 추가/삭제/유지 건수를 미리 보여준다. 실제 교체는 부모가 서버 경로로 수행(재검증).
 // 시나리오를 만든 뒤 추가·수정된 근무가 삭제 대상이면 목록을 보여주고 명시적 확인을 받는다.
 // 배정할 수 없는 지원인력의 근무(시나리오 편집이 경고만 하고 넣은 것)가 있으면 인력별로 보여 주고 반영을 막는다(사용자 결정 2026-11-18).
+// 이미 반영한 시나리오는 언제·누가 반영했는지 보이고 체크해야 다시 반영한다(설계 D4-05).
 "use client";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { describePromotion } from "@/features/calendar/components/scenarioPromotionText";
+import type { ScenarioPromotion } from "@/types";
 import type { PromoteAssignmentIssue, UnconfirmedDeletion, UnconfirmedDeletionReason } from "@/domain/scenario/scenarioPromote";
 import type { InvalidAssignmentReason } from "@/domain/schedule/scheduleWriteCheck";
 
@@ -56,6 +59,34 @@ function DeletionReviewBox({ review, disabled }: { review: ScenarioDeletionRevie
   );
 }
 
+export interface ScenarioRepromoteReview {
+  promotion: ScenarioPromotion;
+  confirmed: boolean;
+  setConfirmed: (checked: boolean) => void;
+}
+
+function RepromoteBox({ review, disabled }: { review: ScenarioRepromoteReview; disabled: boolean }) {
+  const { detail } = describePromotion(review.promotion);
+  return (
+    <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs">
+      <p className="font-medium text-amber-900">이미 반영한 시나리오입니다 — {detail}</p>
+      <p className="text-amber-800">
+        그 뒤 실제 근무표에서 바뀐 근무가 있으면 다시 반영할 때 시나리오 내용으로 되돌아갑니다. 실제 근무표를 먼저 확인하세요.
+      </p>
+      <label className="flex items-start gap-2 font-medium text-amber-900">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={review.confirmed}
+          disabled={disabled}
+          onChange={(event) => review.setConfirmed(event.target.checked)}
+        />
+        확인했습니다. 다시 반영합니다.
+      </label>
+    </div>
+  );
+}
+
 const ASSIGNMENT_REASON_LABEL: Record<InvalidAssignmentReason, string> = {
   "not-assigned": "이 대상자의 담당 아님",
   "not-worker": "지원인력 역할 없음",
@@ -99,6 +130,7 @@ export function ScenarioApplyModal({
   promoteBlockedReason,
   deletionReview,
   assignmentIssues = [],
+  repromoteReview = null,
   onConfirm,
   onClose,
 }: {
@@ -115,6 +147,8 @@ export function ScenarioApplyModal({
   deletionReview: ScenarioDeletionReview;
   /** 반영하면 서버가 배정 불가로 막을 근무(인력·이유별) — 있으면 반영이 막힌다(`promoteBlockedReason`) */
   assignmentIssues?: PromoteAssignmentIssue[];
+  /** 지난 반영 결과가 '반영됨'이면 다시 반영 확인 — 체크 전에는 `promoteBlockedReason`이 막는다 */
+  repromoteReview?: ScenarioRepromoteReview | null;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -131,6 +165,7 @@ export function ScenarioApplyModal({
           <span>삭제 <strong className="text-red-600">{removedCount}건</strong></span>
           <span>유지 <strong className="text-gray-700">{keptCount}건</strong> (건드리지 않음)</span>
         </div>
+        {repromoteReview && <RepromoteBox review={repromoteReview} disabled={applying} />}
         {assignmentIssues.length > 0 && <AssignmentIssueBox issues={assignmentIssues} />}
         {deletionReview.items.length > 0 && <DeletionReviewBox review={deletionReview} disabled={applying} />}
         {promoteBlockedReason && <p role="alert" className="text-xs text-red-600">{promoteBlockedReason}</p>}

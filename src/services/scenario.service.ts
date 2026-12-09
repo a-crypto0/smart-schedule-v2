@@ -54,3 +54,19 @@ export async function saveScenario(input: ScenarioWriteInput): Promise<string> {
 export async function deleteScenario(id: string): Promise<void> {
   await apiSend("/api/schedule-scenarios", { method: "DELETE", json: { id }, fallback: "Failed to delete scenario" });
 }
+
+/**
+ * 실제 반영의 결과를 시나리오 문서에 남긴다(설계 D4-05) — 목록이 '반영됨'·'반영 중단'을 보이고 화면이 다시 반영을 확인·막는다.
+ * 건수는 반영이 보낸(중단이면 보내려던) 새 근무·삭제 수다.
+ */
+export async function markScenarioPromotion(
+  id: string,
+  outcome: "promoted" | "interrupted",
+  counts: { added: number; deleted: number },
+): Promise<void> {
+  await apiSend("/api/schedule-scenarios", {
+    method: "PATCH",
+    json: { id, outcome, ...counts },
+    fallback: "Failed to mark scenario promotion",
+  });
+}

@@ -90,6 +90,7 @@ export function CalendarScenarioPanels({
           promoteBlockedReason={promoteScope.promoteBlockedReason}
           deletionReview={promoteScope.deletionReview}
           assignmentIssues={promoteScope.assignmentIssues}
+          repromoteReview={promoteScope.repromoteReview}
           onConfirm={windows.handleScenarioPromote}
           onClose={closeApplyModal}
         />
