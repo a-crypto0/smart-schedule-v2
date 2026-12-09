@@ -2,6 +2,7 @@
 import {
   collection,
   doc,
+  getDoc,
   onSnapshot,
   query,
   where,
@@ -76,9 +77,20 @@ export function subscribeStaffLeaveEntitlements(
   );
 }
 
+/** 직원별 연차 부여일수 한 번 읽기 — 계정 사용 중지 확인 창이 남은 값을 알린다(설계 D4-02 ③, 읽기 1). */
+export async function fetchStaffLeaveEntitlements(): Promise<Record<string, number>> {
+  const snap = await getDoc(doc(db, COLLECTIONS.SETTINGS, "staffLeaveEntitlements"));
+  return (snap.data() as Partial<StaffLeaveEntitlements> | undefined)?.entitlements ?? {};
+}
+
 /** 직원별 연차 부여일수 저장 — 화면 임시값이 아니라 서버에 영구 기록 */
 export async function saveStaffLeaveEntitlement(staffId: string, days: number): Promise<void> {
   await apiSend("/api/staff-attendance", { method: "PUT", json: { staffId, days }, fallback: "Failed to save leave entitlement" });
+}
+
+/** 그 직원의 연차 부여일수를 비운다(키 삭제) — 사용 중지 직원도 된다(설계 D4-02 ③). */
+export async function clearStaffLeaveEntitlement(staffId: string): Promise<void> {
+  await apiSend("/api/staff-attendance", { method: "PUT", json: { staffId, days: null }, fallback: "연차 부여일수를 비우지 못했습니다." });
 }
 
 async function deleteStaffAttendanceBatch(ids: string[]): Promise<void> {

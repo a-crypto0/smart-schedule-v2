@@ -275,6 +275,8 @@ export interface SettingsAuditLog extends AuditLogBase {
     teamCount?: number;
     staffId?: string;
     days?: number;
+    /** 연차 부여일수를 비웠다(키 삭제). */
+    cleared?: true;
   };
 }
 

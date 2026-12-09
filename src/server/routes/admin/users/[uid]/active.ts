@@ -6,6 +6,8 @@
 //  - 마지막 활성 관리자는 끌 수 없다 — 409 `cannot-remove-last-admin`. 남은 활성 관리자를 대상 문서 쓰기와 같은 트랜잭션에서 센다
 //    (`server/access/activeAdmins.ts`) — 두 관리자가 서로를 동시에 꺼도 둘 다 통과하지 않는다.
 //  - 경로의 uid가 문서 id 규칙에 맞지 않으면 400 `invalid-uid`(비밀번호 초기화와 같은 검사 — 예전에는 SDK 경로 오류로 500).
+// 승인 대기 계정은 켜지 않는다 — 409 `account-pending-approval`(설계 D4-02 ⑤ — 가입 승인 `/approval`로만 켠다). Auth를 바꾸기 전에 한 번,
+// 트랜잭션에서 다시 본다(그 사이 승인·거절과 부딪힐 수 있다).
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin";
@@ -17,7 +19,11 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 
 /** 트랜잭션 안의 판정이 막은 코드 — Auth를 되돌린 뒤 그대로 알린다. */
-const REFUSALS = ["cannot-remove-last-admin", "user-not-found"] as const;
+const REFUSALS = ["cannot-remove-last-admin", "user-not-found", "account-pending-approval"] as const;
+
+function assertNotPendingActivation(user: Record<string, unknown> | undefined, isActive: boolean) {
+  if (isActive && user?.approvalStatus === "pending") throw new Error("account-pending-approval");
+}
 
 export async function PATCH(
   request: NextRequest,
@@ -39,6 +45,7 @@ export async function PATCH(
     const userRef = adminDb.collection("users").doc(uid);
     const userSnap = await userRef.get();
     if (!userSnap.exists) throw new Error("user-not-found");
+    assertNotPendingActivation(userSnap.data(), isActive);
     const authUser = await adminAuth.getUser(uid);
     await adminAuth.updateUser(uid, { disabled: !isActive });
     const now = new Date().toISOString();
@@ -48,6 +55,7 @@ export async function PATCH(
         const snap = await transaction.get(userRef);
         const before = snap.data();
         if (!before) throw new Error("user-not-found");
+        assertNotPendingActivation(before, isActive);
         const target = { uid, ...before, isActive };
         await assertKeepsActiveAdmin(transaction, adminDb, uid, before, target);
         transaction.update(userRef, { isActive });

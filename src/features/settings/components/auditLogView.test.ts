@@ -144,6 +144,21 @@ describe("audit log view helpers", () => {
         type: "annual",
       },
     } as AuditLog)).toBe("2026-06-05 Staff annual");
+
+    const entitlement = {
+      action: "settings.staffLeaveEntitlement.update",
+      actorUid: "admin-1",
+      actorName: "Admin",
+      actorRole: "admin",
+      resource: "settings",
+      resourceId: "staffLeaveEntitlements",
+      timestamp: "2026-06-05T04:10:00.000Z",
+      summary: { key: "staffLeaveEntitlement", staffId: "staff-1", days: 15 },
+    } as AuditLog;
+    expect(formatAuditSummary(entitlement)).toBe("연차 부여 15일 (staff-1)");
+    // 비우기(설계 D4-02 ③)는 일수 대신 '비움'
+    expect(formatAuditSummary({ ...entitlement, summary: { key: "staffLeaveEntitlement", staffId: "staff-1", cleared: true } } as AuditLog))
+      .toBe("연차 부여 비움 (staff-1)");
   });
 
   it("formats client audit actions and summaries", () => {

@@ -46,7 +46,7 @@ export function AssignedStaffView({
       // 배정 순서(assignedStaffIds)가 아니라 이름 순 — 사람이 눈으로 찾는 목록이다.
       names: assigned
         .filter((u) => groupRole(u) === role)
-        .map((u) => u.name)
+        .map((u) => (u.isActive === false ? `${u.name}(사용 중지)` : u.name))
         .sort((a, b) => (a ?? "").localeCompare(b ?? "", "ko")),
     }))
     .filter((g) => g.names.length > 0);

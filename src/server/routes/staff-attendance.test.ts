@@ -1,7 +1,8 @@
 // src/server/routes/staff-attendance.test.ts
 // 직원 근태·연차 부여일수(A3-008) — 관리자 전용(역할 행렬은 `editRoutes.access.test.ts`). 근태 대상은 사회복지사·관리자 계정이고
 // (겸직은 합집합) 직원 이름은 입력이 아니라 계정 문서에서 싣는다. 연차 부여일수는 **전 직원이 나눠 쓰는 문서 하나**라 그 직원의 키만
-// 병합해야 한다. 같은 직원·같은 날 중복과 퇴사(비활성) 직원 기록 정정은 대장 A3-030(미해결)이라 여기서 고정하지 않는다.
+// 병합해야 한다. `days: null`은 그 키를 비운다(사용 중지 직원도 — 설계 D4-02 ③). 같은 직원·같은 날 중복과 퇴사(비활성) 직원 기록 정정은
+// 대장 A3-030(미해결)이라 여기서 고정하지 않는다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -94,6 +95,26 @@ describe("PUT /api/staff-attendance — 연차 부여일수", () => {
 
   it("근태 대상이 아닌 계정은 400 invalid-staff", async () => {
     await expectRejected(await send("PUT", { staffId: "w1", days: 15 }), 400, "invalid-staff");
+  });
+
+  // 비우기는 키를 만들지 않는다 — 사용 중지·역할을 잃은 직원의 남은 값을 지울 길이다(설계 D4-02 ③).
+  it("days: null은 그 직원의 키만 지운다 — 사용 중지 직원도 되고 변경 이력에 '비움'을 남긴다", async () => {
+    seedFakeUser("gone", ["staff"], { isActive: false });
+    fakeFirebase.docs.set("settings/staffLeaveEntitlements", { entitlements: { gone: 15, s2: 10 } });
+    expect((await send("PUT", { staffId: "gone", days: null })).status).toBe(200);
+    expect(fakeFirebase.docs.get("settings/staffLeaveEntitlements")).toEqual({ entitlements: { s2: 10 } });
+    expect(fakeWritesTo("auditLogs/")[0].data).toMatchObject({ summary: { key: "staffLeaveEntitlement", staffId: "gone", cleared: true } });
+    expect(fakeWritesTo("auditLogs/")[0].data?.summary).not.toHaveProperty("days");
+  });
+
+  it("사용 중지 직원에게 부여일수를 넣지는 않는다 — 400 invalid-staff", async () => {
+    seedFakeUser("gone", ["staff"], { isActive: false });
+    await expectRejected(await send("PUT", { staffId: "gone", days: 15 }), 400, "invalid-staff");
+  });
+
+  it("없는 계정은 비우기도 400 invalid-staff — 문서를 바꾸지 않는다", async () => {
+    await expectRejected(await send("PUT", { staffId: "ghost", days: null }), 400, "invalid-staff");
+    expect(fakeWritesTo("settings/")).toEqual([]);
   });
 
   it.each([[-1], [367], ["15"]])("부여일수 %j는 400 invalid-staff-entitlement-input", async (days) => {

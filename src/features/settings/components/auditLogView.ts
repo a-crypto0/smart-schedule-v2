@@ -183,7 +183,7 @@ export function formatAuditSummary(log: AuditLog): string {
       return `팀 ${s.teamCount ?? 0}개`;
     }
     if (s.key === "staffLeaveEntitlement") {
-      return `연차 부여 ${s.days ?? "?"}일 (${s.staffId ?? ""})`;
+      return s.cleared ? `연차 부여 비움 (${s.staffId ?? ""})` : `연차 부여 ${s.days ?? "?"}일 (${s.staffId ?? ""})`;
     }
     return "holidayApiKey";
   }

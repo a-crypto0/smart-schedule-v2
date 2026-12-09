@@ -3,6 +3,7 @@
 // 활성 여부·인력 디렉터리 항목을 함께 바꾸고, 문서 쪽 커밋이 실패하면 먼저 바꾼 Auth를 되돌린다(두 저장소가 어긋나지 않게).
 // 관리자 안전장치(B5-015 · A3-016): 본인은 끌 수 없고(400 cannot-deactivate-self — 아무것도 읽지 않는다), 마지막 활성 관리자는 끌 수 없다
 // (409 cannot-remove-last-admin — 남은 관리자를 쓰기와 같은 트랜잭션에서 센다, 막히면 먼저 바꾼 Auth를 되돌린다). 경로의 uid 형식이 틀리면 400.
+// 승인 대기 계정은 켜지 않는다(409 account-pending-approval — 설계 D4-02 ⑤).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -81,6 +82,16 @@ describe("PATCH /api/admin/users/[uid]/active", () => {
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 404, body: { error: "user-not-found" } });
     expect(fakeFirebase.authCalls).toEqual([]);
     expect(fakeFirebase.writes).toEqual([]);
+  });
+
+  it("승인 대기 계정은 켜지 않는다 — 409 account-pending-approval, Auth도 문서도 그대로(설계 D4-02 ⑤ — 가입 승인으로만)", async () => {
+    seedFakeUser("applicant", ["worker"], { isActive: false, approvalStatus: "pending" });
+    fakeFirebase.authUsers.set("applicant", { uid: "applicant", disabled: true });
+    const response = await patch("applicant", { isActive: true });
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 409, body: { error: "account-pending-approval" } });
+    expect(fakeFirebase.authCalls.filter((call) => call.startsWith("updateUser"))).toEqual([]);
+    expect(fakeFirebase.writes).toEqual([]);
+    expect(fakeFirebase.docs.get("users/applicant")).toMatchObject({ isActive: false, approvalStatus: "pending" });
   });
 
   it.each([["false"], [0], [null]])("활성 여부 %j는 400 — 아무것도 바꾸지 않는다", async (isActive) => {

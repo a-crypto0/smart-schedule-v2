@@ -441,17 +441,14 @@ export function buildStaffLeaveEntitlementAuditLog({
 }: {
   actor: AuditActor;
   staffId: string;
-  days: number;
+  /** null = 비우기(키 삭제 — 설계 D4-02 ③). */
+  days: number | null;
   timestamp: string;
 }): SettingsAuditLog {
   return {
     ...auditEnvelope("settings.staffLeaveEntitlement.update", actor, "staffLeaveEntitlements", timestamp),
     resource: "settings",
-    summary: {
-      key: "staffLeaveEntitlement",
-      staffId,
-      days,
-    },
+    summary: { key: "staffLeaveEntitlement", staffId, ...(days === null ? { cleared: true as const } : { days }) },
   };
 }
 

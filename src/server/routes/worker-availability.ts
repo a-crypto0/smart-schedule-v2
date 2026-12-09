@@ -106,13 +106,14 @@ function mergeFieldsFor(workerId: string, payload: Record<string, unknown>): Arr
 }
 
 /**
- * 가용성을 기록할 대상은 활성 지원인력·주거코치뿐이다(사회복지사·관리자는 근무 배정 대상이 아니다). PUT·DELETE가 같이 쓴다 —
- * 확인하지 않으면 아무 id나 전 인력 공유 문서에 `byWorker.{id}` 키로 쌓인다(A3-027).
+ * 가용성을 기록할 대상은 활성 지원인력·주거코치뿐이다(사회복지사·관리자는 근무 배정 대상이 아니다) — 확인하지 않으면 아무 id나
+ * 전 인력 공유 문서에 `byWorker.{id}` 키로 쌓인다(A3-027). **비우기**(키 삭제 — DELETE, 빈 목록, `weekly: null`)는 키를 만들지 않으므로
+ * 계정 문서만 있으면 된다 — 사용 중지·역할을 잃은 인력의 남은 키를 지울 길이 이것뿐이다(설계 D4-02 ③).
  */
-function assertSchedulableWorker(data: Record<string, unknown> | undefined) {
-  if (!data || data.isActive !== true || !hasAnyRole(data, ["worker", "coach"])) {
-    throw new Error("invalid-worker");
-  }
+function assertAvailabilityTarget(data: Record<string, unknown> | undefined, clearing: boolean) {
+  if (!data) throw new Error("invalid-worker");
+  if (clearing) return;
+  if (data.isActive !== true || !hasAnyRole(data, ["worker", "coach"])) throw new Error("invalid-worker");
 }
 
 /** `byWorker`에서 `keep`에 있는 인력의 키만 남긴다. */
@@ -178,7 +179,8 @@ export async function PUT(request: NextRequest) {
 
     await db.runTransaction(async (transaction) => {
       const workerSnap = await transaction.get(db.collection(COLLECTIONS.USERS).doc(input.workerId));
-      assertSchedulableWorker(workerSnap.data());
+      const clearing = input.kind === "month" ? input.blocks.length === 0 : input.weekly === null;
+      assertAvailabilityTarget(workerSnap.data(), clearing);
 
       const payload = input.kind === "month"
         ? {
@@ -224,7 +226,7 @@ export async function PUT(request: NextRequest) {
  * DELETE — 한 인력의 한 축을 지운다 — 그 인력의 키를 삭제한다(설계 D1-01 '없음'은 키 삭제 하나).
  * 상시는 미설정(제약 없음 — PUT `{ weekly: null }`과 같다)이고 월별은 불가 없음이다. "모든 요일 불가"는 PUT `{ weekly: {} }`이다.
  * 화면은 상시 DELETE를 부르지 않는다(미설정은 `unsetWeeklyAvailability`, 월별 지우기만 `clearMonthUnavailability`).
- * 대상은 PUT과 같이 활성 지원인력·주거코치뿐이다 — 없는 id·사용 중지 인력은 400 `invalid-worker`이고 아무것도 쓰지 않는다.
+ * 비우기라 계정 문서만 있으면 된다(사용 중지·역할을 잃은 인력도 — 설계 D4-02 ③). 없는 id는 400 `invalid-worker`이고 아무것도 쓰지 않는다.
  */
 export async function DELETE(request: NextRequest) {
   try {
@@ -246,7 +248,7 @@ export async function DELETE(request: NextRequest) {
 
     await db.runTransaction(async (transaction) => {
       const workerSnap = await transaction.get(db.collection(COLLECTIONS.USERS).doc(workerId));
-      assertSchedulableWorker(workerSnap.data());
+      assertAvailabilityTarget(workerSnap.data(), true);
 
       transaction.set(
         ref,

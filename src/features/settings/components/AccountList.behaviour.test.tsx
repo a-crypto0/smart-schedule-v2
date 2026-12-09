@@ -1,7 +1,7 @@
 // src/features/settings/components/AccountList.behaviour.test.tsx
 // @vitest-environment jsdom
 // 계정 관리 화면(AccountList)의 배선 — 머리줄 요약, 계정 추가 폼, 역할 필터, 가입 승인 대기, 활성·비활성 목록,
-// 비밀번호 재설정 창이 무엇을 그리고 무엇을 보내는가. 인라인 폼·창·구역을 각자 컴포넌트로 나누기 **전에** 써서 옛 코드에서
+// 비밀번호 재설정 창이 무엇을 그리고 무엇을 보내는가(사용 중지·다시 켜기·역할 빼기는 확인 창을 거친다 — 설계 D4-02). 인라인 폼·창·구역을 각자 컴포넌트로 나누기 **전에** 써서 옛 코드에서
 // 통과시킨 특성 테스트다(B1 3-E). I/O(구독·계정 서비스·토스트·클립보드)만 가짜이고, 계정 수정 창은 받은 값만 기록하는 대역이다
 // (본문은 EditAccountModal.test.tsx). CSV 블록·검색 칸은 CsvImportSection.test.tsx·SearchField.test.tsx가 맡는다.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -24,6 +24,9 @@ const mocks = await vi.hoisted(async () => {
     toggleUserActive: vi.fn(),
     updateAccount: vi.fn(),
     toast: { success: vi.fn(), error: vi.fn() },
+    countAccountFollowUps: vi.fn(),
+    loadAccountLeftovers: vi.fn(),
+    clearAccountLeftovers: vi.fn(),
   };
 });
 
@@ -40,6 +43,11 @@ vi.mock("@/services/account.service", () => ({
   updateAccount: mocks.updateAccount,
 }));
 vi.mock("./account/EditAccountModal", () => ({ EditAccountModal: mocks.EditAccountModal }));
+vi.mock("@/services/account-followups.service", () => ({
+  countAccountFollowUps: mocks.countAccountFollowUps,
+  loadAccountLeftovers: mocks.loadAccountLeftovers,
+  clearAccountLeftovers: mocks.clearAccountLeftovers,
+}));
 
 import { AccountList } from "./AccountList";
 import { formatAuditTimestamp } from "./auditLogView";
@@ -67,6 +75,9 @@ const resetDialog = () => within(screen.getByText(/^비밀번호 재설정/).par
 beforeEach(() => {
   mocks.props.length = 0;
   mocks.accounts = [ADMIN, STAFF, WORKER, COACH, RETIRED, PENDING];
+  mocks.countAccountFollowUps.mockReset().mockResolvedValue({});
+  mocks.loadAccountLeftovers.mockReset().mockResolvedValue({ weeklyAvailability: false, leaveEntitlementDays: null });
+  mocks.clearAccountLeftovers.mockReset().mockResolvedValue(undefined);
   for (const fn of [mocks.createAccount, mocks.resetAccountPassword, mocks.resolveSignupRequest, mocks.toggleUserActive, mocks.updateAccount]) {
     fn.mockReset().mockResolvedValue(undefined);
   }
@@ -136,15 +147,69 @@ describe("AccountList 머리줄·목록", () => {
     expect(screen.getByRole("navigation", { name: "활성 계정 목록 페이지" })).toBeTruthy();
   });
 
-  it("활성 스위치는 반대 상태로 보내고 결과를 알린다", async () => {
+  // 스위치는 확인 창을 거친다(설계 D4-02 ①) — 건수를 세어 보이고 '사용 중지'·'다시 켜기'를 눌러야 보낸다.
+  it("활성 스위치는 확인 창을 거쳐 반대 상태로 보내고 결과를 알린다", async () => {
     render(<AccountList />);
     fireEvent.click(within(activeSection()).getAllByRole("switch")[0]);
-    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith("비활성화됐습니다."));
+    fireEvent.click(await screen.findByRole("button", { name: "사용 중지" }));
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith("사용 중지했습니다."));
     expect(mocks.toggleUserActive).toHaveBeenCalledWith("a1", false);
     const inactive = screen.getByText("비활성 계정 (1)").parentElement as HTMLElement;
     fireEvent.click(within(inactive).getByRole("switch"));
-    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith("활성화됐습니다."));
+    fireEvent.click(await screen.findByRole("button", { name: "다시 켜기" }));
+    await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith("다시 켰습니다."));
     expect(mocks.toggleUserActive).toHaveBeenLastCalledWith("w2", true);
+  });
+
+  it("확인 창에서 취소하면 보내지 않는다", async () => {
+    render(<AccountList />);
+    fireEvent.click(within(activeSection()).getAllByRole("switch")[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "취소" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "사용 중지" })).toBeNull());
+    expect(mocks.toggleUserActive).not.toHaveBeenCalled();
+  });
+
+  it("사용 중지 창은 내일부터의 근무·담당 대상자 건수와 남은 키를 보이고, 고르면 끈 뒤 비운다", async () => {
+    mocks.countAccountFollowUps.mockResolvedValue({ schedules: 4, assignedClients: 2 });
+    mocks.loadAccountLeftovers.mockResolvedValue({ weeklyAvailability: true, leaveEntitlementDays: null });
+    render(<AccountList />);
+    const row = within(activeSection()).getByText("박지원").closest("li") as HTMLElement;
+    fireEvent.click(within(row).getByRole("switch"));
+    expect(await screen.findByText(/부터의 근무 4건 — 다시 저장할 수 없습니다/)).toBeTruthy();
+    expect(screen.getByText(/담당 대상자 2명 — 대상자 화면의 담당자 칸에 '사용 중지'로 보이고/)).toBeTruthy();
+    expect(mocks.loadAccountLeftovers).toHaveBeenCalledWith("w1", { availability: true, entitlement: false });
+    expect((screen.getByRole("checkbox", { name: /남아 있는 상시 근무 불가 시간도 비웁니다/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "사용 중지" }));
+    await waitFor(() => expect(mocks.clearAccountLeftovers).toHaveBeenCalledWith("w1", { availability: true, entitlement: false }));
+    expect(mocks.toggleUserActive.mock.invocationCallOrder[0]).toBeLessThan(mocks.clearAccountLeftovers.mock.invocationCallOrder[0]);
+  });
+
+  it("사용 중지가 막히면 남은 키를 비우지 않는다", async () => {
+    mocks.loadAccountLeftovers.mockResolvedValue({ weeklyAvailability: false, leaveEntitlementDays: 15 });
+    mocks.toggleUserActive.mockRejectedValueOnce(new Error("cannot-remove-last-admin"));
+    render(<AccountList />);
+    fireEvent.click(within(activeSection()).getAllByRole("switch")[0]);
+    await screen.findByRole("checkbox", { name: /연차 부여일수\(15일\)도 비웁니다/ });
+    fireEvent.click(screen.getByRole("button", { name: "사용 중지" }));
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalled());
+    expect(mocks.clearAccountLeftovers).not.toHaveBeenCalled();
+  });
+
+  it("역할 배지에서 역할을 빼면 확인 창을 거쳐 저장한다 — 더하기만(주거코치)은 묻지 않는다", async () => {
+    render(<AccountList />);
+    const row = within(activeSection()).getByText("박지원").closest("li") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "지원인력" }));
+    fireEvent.click(within(row).getByRole("button", { name: "주거코치" }));
+    fireEvent.click(within(row).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(mocks.updateAccount).toHaveBeenCalledWith("w1", { roles: ["worker", "coach"] }));
+    expect(mocks.countAccountFollowUps).not.toHaveBeenCalled();
+
+    fireEvent.click(within(row).getByRole("button", { name: "지원인력" }));
+    fireEvent.click(within(row).getByRole("button", { name: "주거코치" }));
+    fireEvent.click(within(row).getAllByRole("button", { name: "지원인력" })[1]);
+    fireEvent.click(within(row).getByRole("button", { name: "저장" }));
+    fireEvent.click(await screen.findByRole("button", { name: "역할 바꾸기" }));
+    await waitFor(() => expect(mocks.updateAccount).toHaveBeenLastCalledWith("w1", { roles: ["coach"] }));
   });
 
   // 서버가 본인·마지막 관리자 사용 중지를 막는다(B5-015) — 영문 코드 대신 이유를 알린다. 모르는 실패는 예전 문구.
@@ -156,6 +221,7 @@ describe("AccountList 머리줄·목록", () => {
     mocks.toggleUserActive.mockRejectedValueOnce(new Error(code));
     render(<AccountList />);
     fireEvent.click(within(activeSection()).getAllByRole("switch")[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "사용 중지" }));
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(message));
   });
 });

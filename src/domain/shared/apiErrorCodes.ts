@@ -195,6 +195,8 @@ export const API_ERROR_CODES = {
   "invalid-action": { group: "account", status: 400, message: `가입 신청 처리 요청이 올바르지 않습니다. ${RELOAD}` },
   "user-not-found": { group: "account", status: 404, message: `계정을 찾을 수 없습니다. ${RELOAD}` },
   "signup-not-pending": { group: "account", status: 409, message: "이미 처리된 가입 신청입니다. 화면을 새로 고쳐 주세요." },
+  // 승인 대기 계정은 가입 승인으로만 켠다(설계 D4-02 ⑤) — 사용 켜기(`/active`)로 켜면 역할·승인 기록 없이 열린다.
+  "account-pending-approval": { group: "account", status: 409, message: "승인 대기 중인 계정입니다. 가입 신청 목록에서 승인해 주세요." },
   "cannot-remove-own-admin": { group: "account", status: 400, message: "본인 계정의 관리자 역할은 제거할 수 없습니다." },
   "cannot-deactivate-self": { group: "account", status: 400, message: "본인 계정은 사용 중지할 수 없습니다." },
   // 마지막 활성 관리자를 끄거나 관리자 역할을 빼려 했다 — 지금 상태(남은 관리자 수)와 부딪힌다(B5-015). 본인 사용 중지는 400.

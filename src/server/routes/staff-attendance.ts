@@ -2,13 +2,13 @@
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
-import { type DocumentData, type Transaction } from "@/server/firebase/firestore";
+import { FieldValue, type DocumentData, type Transaction } from "@/server/firebase/firestore";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildStaffAttendanceAuditLog, buildStaffLeaveEntitlementAuditLog } from "@/domain/audit/auditLog";
 import { hasAnyRole } from "@/domain/access/roles";
 import { isValidDateString } from "@/domain/schedule/scheduleMutation";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
-import type { StaffAttendance, StaffAttendanceType, StaffLeaveEntitlements } from "@/types";
+import type { StaffAttendance, StaffAttendanceType } from "@/types";
 import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
@@ -119,7 +119,11 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// 직원별 연차 부여일수 저장 — settings/staffLeaveEntitlements 문서에 { entitlements: { [staffId]: days } }
+/**
+ * 직원별 연차 부여일수 저장 — settings/staffLeaveEntitlements 문서에 { entitlements: { [staffId]: days } }.
+ * `days: null`은 그 직원의 키를 지운다(비우기) — 키를 만들지 않으므로 계정 문서만 있으면 된다. 사용 중지·역할을 잃은 직원의 남은 값을
+ * 지울 길이 이것뿐이다(설계 D4-02 ③). 넣기는 활성 관리자·사회복지사만이다.
+ */
 export async function PUT(request: NextRequest) {
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
@@ -129,10 +133,7 @@ export async function PUT(request: NextRequest) {
     if (
       typeof staffId !== "string" ||
       !isValidFirestoreDocumentId(staffId) ||
-      typeof days !== "number" ||
-      !Number.isFinite(days) ||
-      days < 0 ||
-      days > 366
+      (days !== null && (typeof days !== "number" || !Number.isFinite(days) || days < 0 || days > 366))
     ) {
       throw new Error("invalid-staff-entitlement-input");
     }
@@ -141,10 +142,14 @@ export async function PUT(request: NextRequest) {
 
     await db.runTransaction(async (transaction) => {
       const staffSnap = await transaction.get(db.collection("users").doc(staffId));
-      assertStaffUser(staffSnap.data());
+      if (days === null) {
+        if (!staffSnap.exists) throw new Error("invalid-staff");
+      } else {
+        assertStaffUser(staffSnap.data());
+      }
       transaction.set(
         db.collection("settings").doc("staffLeaveEntitlements"),
-        { entitlements: { [staffId]: days } } satisfies StaffLeaveEntitlements,
+        { entitlements: { [staffId]: days ?? FieldValue.delete() } },
         { merge: true },
       );
       transaction.set(db.collection("auditLogs").doc(), buildStaffLeaveEntitlementAuditLog({
