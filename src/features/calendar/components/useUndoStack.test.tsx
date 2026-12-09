@@ -57,7 +57,7 @@ describe("useUndoStack", () => {
 
     expect(saveSchedule).toHaveBeenCalledTimes(1);
     // 편집 직전 문서 전체가 아니라 쓰기 계약 필드만 보낸다(서버가 시간·가산을 재산출).
-    expect(saveSchedule.mock.calls[0][0]).toMatchObject({ date: "2026-08-03", startTime: "09:00" });
+    expect(saveSchedule.mock.calls[0][0]).toMatchObject({ date: "2026-08-03", startTime: "09:00", undo: true });
     expect(saveSchedule.mock.calls[0][1]).toBe("s1");
     expect(hook.current!.undoCount).toBe(0);
   });

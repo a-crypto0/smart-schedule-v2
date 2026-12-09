@@ -154,8 +154,10 @@ export async function POST(request: NextRequest) {
         if (existing?.name !== client.name) {
           queueReportSourceBumps(transaction, db, "clientNames", ["all"], now);
         }
+        // 지운 대상자를 다시 켜는 저장은 복구로 남긴다(설계 D4-04) — 활성은 `=== true` 하나라 필드 없는 옛 문서를 켜는 것도 복구다.
+        const restored = existing?.isActive !== true && client.isActive === true;
         transaction.set(db.collection("auditLogs").doc(), buildClientAuditLog({
-          action: "client.update",
+          action: restored ? "client.restore" : "client.update",
           actor: editor,
           client,
           timestamp: now,
@@ -203,7 +205,7 @@ export async function DELETE(request: NextRequest) {
           transaction.delete(refs[index]);
           queueClientDirectoryUpdate(transaction, db, snap.id, null, now);
           transaction.set(db.collection("auditLogs").doc(), buildClientAuditLog({
-            action: "client.delete",
+            action: "client.hardDelete",
             actor: editor,
             client: mapClientDoc(snap),
             timestamp: now,

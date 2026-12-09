@@ -88,7 +88,8 @@ type TodoSnapshot = Omit<Todo, "id" | "createdAt" | "updatedAt">;
 
 async function restoreDeleted(schedules: ScheduleWriteInput[], todos: TodoSnapshot[]): Promise<void> {
   try {
-    if (schedules.length > 0) await saveSchedulesBatch(schedules);
+    // 되돌림 표시 — 변경 이력에 새 근무가 아니라 되돌림으로 남는다(설계 D4-04). 새 id로 되살리는 것은 그대로(D10-04).
+    if (schedules.length > 0) await saveSchedulesBatch(schedules.map((schedule) => ({ ...schedule, undo: true as const })));
     if (todos.length > 0) await saveTodosBatch(todos);
     toast.success("삭제한 데이터를 복구했습니다.");
   } catch {

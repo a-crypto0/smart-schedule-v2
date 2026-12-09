@@ -2,6 +2,7 @@
 import type { AuditAction, AuditLog } from "@/domain/audit/auditLog";
 import { houseCoachDayTypeLabel } from "@/constants";
 import { round2 } from "@/domain/shared/rounding";
+import { formatRoleLabels } from "@/domain/access/roles";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
   "schedule.create": "근무 생성",
@@ -10,6 +11,8 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "client.create": "대상자 생성",
   "client.update": "대상자 수정",
   "client.delete": "대상자 비활성화",
+  "client.restore": "대상자 복구",
+  "client.hardDelete": "대상자 완전 삭제",
   "todo.create": "할일 생성",
   "todo.update": "할일 수정",
   "todo.delete": "할일 삭제",
@@ -102,10 +105,18 @@ export function formatAuditAction(action: string): string {
   return ACTION_LABELS[(LEGACY_ACTION_ALIASES[action] ?? action) as AuditAction] ?? action;
 }
 
+/** 계정 기록 — 역할을 바꾼 수정은 전·후 역할(설계 D4-04, 그 전 기록은 대표 역할만). */
+function formatUserAdminSummary(s: Extract<AuditLog, { resource: "users" }>["summary"]): string {
+  const roleChange = s.rolesBefore && s.rolesAfter
+    ? `역할 ${formatRoleLabels(s.rolesBefore) || "없음"} → ${formatRoleLabels(s.rolesAfter) || "없음"}`
+    : "";
+  return [s.name, s.loginId, s.role, roleChange].filter(Boolean).join(" / ");
+}
+
 export function formatAuditSummary(log: AuditLog): string {
   if (log.resource === "schedules") {
     const s = log.summary;
-    return `${s.date} ${s.clientName} ${s.service} ${s.workerName} ${s.startTime}-${s.endTime} ${s.hours}h${s.pairSupport ? " (2인 동시 지원)" : ""}`;
+    return `${s.date} ${s.clientName} ${s.service} ${s.workerName} ${s.startTime}-${s.endTime} ${s.hours}h${s.pairSupport ? " (2인 동시 지원)" : ""}${s.undo ? " (되돌림)" : ""}`;
   }
   if (log.resource === "clients") {
     const s = log.summary;
@@ -176,10 +187,7 @@ export function formatAuditSummary(log: AuditLog): string {
     }
     return "holidayApiKey";
   }
-  if (log.resource === "users") {
-    const s = log.summary;
-    return [s.name, s.loginId, s.role].filter(Boolean).join(" / ");
-  }
+  if (log.resource === "users") return formatUserAdminSummary(log.summary);
   if (log.resource === "system") {
     if (log.action === "system.migration.run") {
       const s = log.summary;

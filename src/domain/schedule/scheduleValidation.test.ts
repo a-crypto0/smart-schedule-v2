@@ -35,6 +35,12 @@ describe("validateScheduleInput", () => {
     expect(() => validateScheduleInput({ ...valid, pairSupport: "yes" })).toThrow("invalid-schedule-input");
   });
 
+  it("되돌림 표시는 true만 받는다(설계 D4-04)", () => {
+    expect(validateScheduleInput({ ...valid, undo: true })).toEqual({ ...valid, undo: true });
+    expect(() => validateScheduleInput({ ...valid, undo: false })).toThrow("invalid-schedule-input");
+    expect(() => validateScheduleInput({ ...valid, undo: "yes" })).toThrow("invalid-schedule-input");
+  });
+
   it("rejects an unknown service", () => {
     expect(() => validateScheduleInput({ ...valid, service: "존재안함" })).toThrow("invalid-schedule-input");
   });

@@ -38,6 +38,11 @@ export type ScheduleWriteInput = Pick<Schedule,
   id?: string;
   isOvernightEnd?: boolean;
   pairSupport?: boolean;
+  /**
+   * 되돌림 표시 — 방금 지우거나 고친 근무를 되돌리는 저장이다(근무 창·이달 삭제의 '되돌리기'·실행 취소). 변경 이력에만 싣고
+   * 근무 문서에는 쓰지 않는다(설계 D4-04).
+   */
+  undo?: true;
 };
 
 /**

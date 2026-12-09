@@ -43,7 +43,8 @@ export function useScheduleDelete({ user, api, editing, clients, isSaving, runLo
               onClick={async () => {
                 toast.dismiss(t.id);
                 try {
-                  await api.saveSchedule(snapshot);
+                  // 되돌림 표시 — 변경 이력에 '새 근무'가 아니라 되돌림으로 남는다(설계 D4-04). 시나리오 스냅샷에는 싣지 않는다.
+                  await api.saveSchedule({ ...snapshot, undo: true });
                   toast.success("근무를 복구했습니다.");
                 } catch (error) {
                   toast.error(scheduleErrorMessage(error, "복구하지 못했습니다. 다시 등록해주세요."));

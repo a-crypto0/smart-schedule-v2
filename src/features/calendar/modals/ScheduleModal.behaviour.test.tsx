@@ -275,7 +275,7 @@ describe("근무 창 — 삭제", () => {
     ));
     expect(mocks.notify.dismiss).toHaveBeenCalledWith("toast-9");
     expect(vi.mocked(api.saveSchedule).mock.calls[0]).toStrictEqual([{
-      date: DATE, clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "메모",
+      date: DATE, clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "메모", undo: true,
     }]);
     expect(mocks.notify.success).not.toHaveBeenCalledWith("근무를 복구했습니다.");
   });

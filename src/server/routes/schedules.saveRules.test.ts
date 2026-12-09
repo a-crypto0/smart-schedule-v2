@@ -285,3 +285,17 @@ describe("POST /api/schedules — 시나리오의 배정 경고 모드는 API로
     expect(offenders).toEqual([]);
   });
 });
+
+// 되돌림 표시(설계 D4-04) — 판정은 같고, 변경 이력에만 남고 근무 문서에는 쓰지 않는다.
+describe("POST /api/schedules — 되돌림 표시", () => {
+  it("되돌림 저장은 변경 이력에 표시를 싣고 근무 문서에는 싣지 않는다", async () => {
+    expect((await post([item({ ...base, undo: true } as Shift)])).status).toBe(200);
+    const [saved] = savedSchedules();
+    expect(saved).toMatchObject({ clientId: "c1", workerId: "w1" });
+    expect(saved).not.toHaveProperty("undo");
+    const audits = mocks.committed.filter((write) => write.kind === "set" && write.path.startsWith("auditLogs/"));
+    expect(audits.map((write) => write.data)).toEqual([
+      expect.objectContaining({ action: "schedule.create", summary: expect.objectContaining({ undo: true }) }),
+    ]);
+  });
+});

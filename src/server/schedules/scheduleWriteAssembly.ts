@@ -19,6 +19,8 @@ export interface PendingScheduleWrite {
   ref: DocumentReference;
   data: Omit<Schedule, "id">;
   action: "schedule.create" | "schedule.update";
+  /** 되돌림 저장 — 변경 이력에만 싣는다(`ScheduleWriteInput.undo`). */
+  undo?: true;
 }
 
 /** 형제 문서의 바뀐 가산 — `applySiblingBonusUpdates`가 쓰고 감사 로그를 남긴다. */
@@ -71,7 +73,7 @@ export function buildPendingScheduleWrite(
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
-  return { ref, data, action: existing ? "schedule.update" : "schedule.create" };
+  return { ref, data, action: existing ? "schedule.update" : "schedule.create", ...(item.undo && { undo: true }) };
 }
 
 /**
@@ -138,6 +140,7 @@ export function stageScheduleSaves(
       actor: editor,
       schedule: { id: pending.ref.id, ...pending.data },
       timestamp: now,
+      undo: pending.undo,
     }));
   }
 }

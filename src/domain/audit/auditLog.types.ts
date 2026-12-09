@@ -4,7 +4,11 @@
 import type { Pattern } from "@/types";
 
 export type ScheduleAuditAction = "schedule.create" | "schedule.update" | "schedule.delete";
-export type ClientAuditAction = "client.create" | "client.update" | "client.delete";
+/**
+ * 대상자 — `client.delete`는 지움(비활성), 복구·완전 삭제는 따로다(설계 D4-04). 이 구분 전의 기록은 복구가 `client.update`,
+ * 완전 삭제가 `client.delete`로 남아 있다.
+ */
+export type ClientAuditAction = "client.create" | "client.update" | "client.delete" | "client.restore" | "client.hardDelete";
 export type TodoAuditAction = "todo.create" | "todo.update" | "todo.delete";
 export type HouseCoachShiftAuditAction =
   | "houseCoachShift.create"
@@ -104,6 +108,8 @@ export interface ScheduleAuditLog extends AuditLogBase {
     hours: number;
     /** 2인 동시 지원(예외)으로 저장됐는가 — 누가 예외를 켰는지 변경 이력에 남긴다. */
     pairSupport?: true;
+    /** 방금 지우거나 고친 근무를 되돌린 저장(설계 D4-04 — 이 표시 전의 기록은 '새 근무'·'수정'과 구분되지 않는다). */
+    undo?: true;
   };
 }
 
@@ -281,6 +287,9 @@ export interface UserAdminAuditLog extends AuditLogBase {
     role?: string;
     email?: string;
     isActive?: boolean;
+    /** 역할을 바꾼 계정 수정만 — 전·후 역할 목록(설계 D4-04). 이 표시 전의 기록은 대표 역할(`role`)만 있다. */
+    rolesBefore?: string[];
+    rolesAfter?: string[];
   };
 }
 

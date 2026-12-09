@@ -6,7 +6,7 @@ import { FieldValue } from "@/server/firebase/firestore";
 import { getAdminAuth, getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { queueWorkerDirectoryUpdate, queueWorkerNameGateBump } from "@/server/directory/workerDirectory";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
-import { canStaffManageWorkerAccount, parseRolesInput, primaryRole } from "@/domain/access/roles";
+import { canStaffManageWorkerAccount, getUserRoles, parseRolesInput, primaryRole } from "@/domain/access/roles";
 import { sanitizeMemo, sanitizeOrganizations } from "@/domain/access/accountProfile";
 import { configuredTeams, sanitizeTeamList, unlistedTeams } from "@/domain/team/teamConfig";
 import { revertAccountMutation } from "@/domain/admin/accountConsistency";
@@ -141,6 +141,9 @@ export async function PATCH(
           actor,
           target,
           timestamp: now,
+          ...(update.roles !== undefined && {
+            roles: { before: getUserRoles(before as { role?: UserRole; roles?: UserRole[] }), after: update.roles },
+          }),
         }));
       });
     } catch (error) {

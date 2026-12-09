@@ -133,6 +133,22 @@ describe("PATCH /api/admin/users/[uid] — 이름·역할·팀(관리자 전용)
     expect(usersUpdate()).toEqual([{ roles: ["coach", "worker"], role: "coach", teams: ["1팀"] }]);
   });
 
+  it("역할을 바꾸면 변경 이력에 전·후 역할 목록이 남고, 같은 역할을 다시 보내면 남지 않는다(설계 D4-04)", async () => {
+    seedTarget(["coach", "worker"]);
+    expect((await patch({ roles: ["coach"] }, "target1", ADMIN)).status).toBe(200);
+    expect(fakeWritesTo("auditLogs/")[0].data).toMatchObject({
+      action: "admin.account.update",
+      summary: { role: "coach", rolesBefore: ["coach", "worker"], rolesAfter: ["coach"] },
+    });
+
+    resetFakeFirebase();
+    seedFakeUser("admin1", ["admin"]);
+    fakeFirebase.docs.set("directories/workers", { complete: true, entries: {} });
+    seedTarget(["coach", "worker"]);
+    expect((await patch({ roles: ["worker", "coach"], name: "새 이름" }, "target1", ADMIN)).status).toBe(200);
+    expect((fakeWritesTo("auditLogs/")[0].data as { summary: object }).summary).not.toHaveProperty("rolesBefore");
+  });
+
   // 팀 정본은 `settings/teamConfig.teams`(없으면 기본 1~3팀) — 목록에 없는 새 팀은 400, 이미 가진 팀은 목록에서 빠졌어도 둔다(설계 D1-03).
   it("팀 목록에 없는 새 팀은 400 invalid-team — 아무것도 쓰지 않는다", async () => {
     await expectRejected(await patch({ teams: ["9팀"] }, "target1", ADMIN), 400, "invalid-team");
