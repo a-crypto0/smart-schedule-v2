@@ -291,6 +291,7 @@ export function buildHolidayAuditLog({
       date: holiday.date,
       name: holiday.name,
       ...(holiday.isManual && { isManual: true }),
+      ...(holiday.isAutoAdded && { isAutoAdded: true }),
     },
   };
 }

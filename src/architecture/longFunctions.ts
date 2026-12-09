@@ -67,7 +67,7 @@ export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
   "features/settings/components/ClientList.tsx › ClientList": 316,
   "features/settings/components/coach/ConfigEditor.tsx › ConfigEditor": 211,
   "features/settings/components/CoachAutoRosterPanel.tsx › CoachAutoRosterPanel": 222,
-  "features/settings/components/HolidayPanel.tsx › HolidayPanel": 191,
+  "features/settings/components/HolidayPanel.tsx › HolidayPanel": 160,
   "features/settings/components/HouseCoachRosterImportPanel.tsx › HouseCoachRosterImportPanel": 194,
   "features/settings/components/HouseCoachRosterPanel.tsx › HouseCoachRosterPanel": 112,
   "features/settings/components/PatternList.tsx › PatternList": 342,

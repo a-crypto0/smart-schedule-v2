@@ -156,7 +156,7 @@ export function formatAuditSummary(log: AuditLog): string {
   }
   if (log.resource === "holidays") {
     const s = log.summary;
-    return `${s.date} ${s.name}${s.isManual ? " (수동)" : ""}`;
+    return `${s.date} ${s.name}${s.isManual ? " (수동)" : ""}${s.isAutoAdded ? " (자동 추가)" : ""}`;
   }
   if (log.resource === "workerAvailability") {
     const s = log.summary;

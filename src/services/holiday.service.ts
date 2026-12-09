@@ -123,12 +123,20 @@ export class HolidayImportError extends Error {
   }
 }
 
-interface HolidayImportResult {
+type HolidayItem = { date: string; name: string; isManual?: boolean; isAutoAdded?: boolean };
+
+export interface HolidayImportResult {
   /** API에서 받은 공휴일 수(자동으로 채운 근로자의날 포함). 0이면 아무것도 저장하지 않았다. */
   count: number;
   /** 실제로 새로 쓰거나 값이 바뀐 날짜 — 저장된 것과 같아 건너뛴 날짜는 빠진다. */
   changedDates: string[];
+  /** 그중 없던 날짜(지운 공휴일이 다시 생긴 것 포함) — 화면이 이름과 함께 보여 확인하게 한다(설계 D4-06). */
+  created: Array<{ date: string; name: string }>;
+  /** 관리자가 수동으로 넣은 날이라 불러온 값으로 덮지 않은 날짜와 불러온 이름. */
+  keptManual: Array<{ date: string; name: string }>;
 }
+
+interface HolidaySaveOutcome { changedDates: string[]; createdDates: string[]; keptManualDates: string[] }
 
 /**
  * 한 해 공휴일을 월별로 받아 **12개월이 모두 성공할 때만** 저장한다.
@@ -143,7 +151,7 @@ interface HolidayImportResult {
  */
 export async function fetchAndSaveHolidays(year: number): Promise<HolidayImportResult> {
   const token = await getRequiredIdToken();
-  const allItems: { date: string; name: string; isManual?: boolean }[] = [];
+  const allItems: HolidayItem[] = [];
   const failedMonths: number[] = [];
 
   for (let month = 1; month <= 12; month++) {
@@ -166,19 +174,28 @@ export async function fetchAndSaveHolidays(year: number): Promise<HolidayImportR
 
   // 근로자의날(5/1)은 관공서 공휴일이 아니라 정부 API에 없지만, 근로기준법상
   // 유급휴일이라 주거코치 휴일근로·유급휴일수당 계산에 필요해 자동으로 채운다.
+  // 수동 표시가 아니라 자동 표시다 — 수동은 '사람이 넣음' 한 뜻이고 불러오기가 덮지 않는다(설계 D4-06).
   const laborDay = `${year}-05-01`;
   if (allItems.length > 0 && !allItems.some((item) => item.date === laborDay)) {
-    allItems.push({ date: laborDay, name: "근로자의날", isManual: true });
+    allItems.push({ date: laborDay, name: "근로자의날", isAutoAdded: true });
   }
 
-  if (allItems.length === 0) return { count: 0, changedDates: [] };
-  const changedDates = await saveHolidaysBatch(allItems, token);
-  return { count: allItems.length, changedDates };
+  if (allItems.length === 0) return { count: 0, changedDates: [], created: [], keptManual: [] };
+  const outcome = await saveHolidaysBatch(allItems, token);
+  // 같은 날짜가 두 번 오면 서버처럼 뒤의 이름을 쓴다.
+  const nameOf = new Map(allItems.map((item) => [item.date, item.name]));
+  const named = (dates: string[]) => dates.map((date) => ({ date, name: nameOf.get(date) ?? "" }));
+  return {
+    count: allItems.length,
+    changedDates: outcome.changedDates,
+    created: named(outcome.createdDates),
+    keptManual: named(outcome.keptManualDates),
+  };
 }
 
 /** 수동 추가 — 같은 이름으로 이미 있으면 서버가 쓰지 않고 빈 목록을 돌려준다. */
 export async function addHoliday(date: string, name: string): Promise<string[]> {
-  return saveHolidaysBatch([{ date, name, isManual: true }]);
+  return (await saveHolidaysBatch([{ date, name, isManual: true }])).changedDates;
 }
 
 export async function deleteHoliday(date: string): Promise<void> {
@@ -189,23 +206,24 @@ export function buildHolidaySet(holidays: Holiday[]): Set<string> {
   return new Set(holidays.map((h) => h.date));
 }
 
-async function saveHolidaysBatch(
-  items: Array<{ date: string; name: string; isManual?: boolean }>,
-  token?: string,
-): Promise<string[]> {
-  const changedDates: string[] = [];
+function dateList(value: unknown): string[] | null {
+  return Array.isArray(value) ? value.filter((date): date is string => typeof date === "string") : null;
+}
+
+async function saveHolidaysBatch(items: HolidayItem[], token?: string): Promise<HolidaySaveOutcome> {
+  const outcome: HolidaySaveOutcome = { changedDates: [], createdDates: [], keptManualDates: [] };
   await sendBatched("/api/holidays", items, {
     method: "POST",
     key: "items",
     token,
     fallback: "Failed to save holidays",
     onChunk: async (response, chunk) => {
-      const result = await response.json().catch(() => ({})) as { changedDates?: unknown };
+      const result = await response.json().catch(() => ({})) as Record<string, unknown>;
       // 목록이 없으면(배포 중 옛 서버) 종전처럼 전부 썼다고 본다 — "바뀐 것 없음"으로 잘못 안내하지 않는다.
-      changedDates.push(...(Array.isArray(result.changedDates)
-        ? result.changedDates.filter((date): date is string => typeof date === "string")
-        : chunk.map((item) => item.date)));
+      outcome.changedDates.push(...(dateList(result.changedDates) ?? chunk.map((item) => item.date)));
+      outcome.createdDates.push(...(dateList(result.createdDates) ?? []));
+      outcome.keptManualDates.push(...(dateList(result.keptManualDates) ?? []));
     },
   });
-  return changedDates;
+  return outcome;
 }

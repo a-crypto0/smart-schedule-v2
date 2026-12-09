@@ -23,7 +23,9 @@ function validateHolidayInput(value: unknown): HolidayInput {
     !isValidDateString(item.date) ||
     !isValidFreeText(item.name, MAX_NAME_LENGTH) ||
     item.name.trim().length === 0 ||
-    (item.isManual !== undefined && typeof item.isManual !== "boolean")
+    (item.isManual !== undefined && typeof item.isManual !== "boolean") ||
+    (item.isAutoAdded !== undefined && typeof item.isAutoAdded !== "boolean") ||
+    (item.isManual === true && item.isAutoAdded === true)
   ) {
     throw new Error("invalid-holiday-input");
   }
@@ -31,6 +33,7 @@ function validateHolidayInput(value: unknown): HolidayInput {
     date: item.date,
     name: item.name.trim(),
     ...(item.isManual && { isManual: true }),
+    ...(item.isAutoAdded && { isAutoAdded: true }),
   };
 }
 
@@ -146,11 +149,34 @@ function queueHolidayIndexUpdates(
   }
 }
 
-/** 저장된 공휴일 문서가 이 항목과 같은가 — 이름과 수동 여부만 본다(라우트가 쓰는 필드 전부). */
+/** 저장된 공휴일 문서가 이 항목과 같은가 — 이름·수동·자동 표시를 본다(라우트가 쓰는 필드 전부). */
 function isSameStoredHoliday(stored: Record<string, unknown> | undefined, holiday: HolidayInput): boolean {
   return stored !== undefined
     && stored.name === holiday.name
-    && (stored.isManual === true) === (holiday.isManual === true);
+    && (stored.isManual === true) === (holiday.isManual === true)
+    && (stored.isAutoAdded === true) === (holiday.isAutoAdded === true);
+}
+
+/**
+ * 받은 항목을 쓸 것·새로 생기는 것·수동이라 둔 것으로 나눈다.
+ * 사람이 넣은 날(`isManual`)은 사람만 바꾼다(설계 D4-06) — 수동 표시 없는 항목(불러오기)은 그 날을 덮지 않는다.
+ * 옛 불러오기가 수동으로 적은 근로자의날도 수동으로 남는다(지우고 다시 불러오면 자동 표시가 된다).
+ */
+function planHolidayWrites(items: HolidayInput[], stored: Array<Record<string, unknown> | undefined>) {
+  const toWrite: HolidayInput[] = [];
+  const createdDates: string[] = [];
+  const keptManualDates: string[] = [];
+  items.forEach((holiday, index) => {
+    const current = stored[index];
+    if (isSameStoredHoliday(current, holiday)) return;
+    if (current?.isManual === true && holiday.isManual !== true) {
+      keptManualDates.push(holiday.date);
+      return;
+    }
+    if (current === undefined) createdDates.push(holiday.date);
+    toWrite.push(holiday);
+  });
+  return { toWrite, createdDates, keptManualDates };
 }
 
 /**
@@ -184,19 +210,18 @@ export async function POST(request: NextRequest) {
 
     const db = getAdminDb();
     const now = new Date().toISOString();
-    const changed = await db.runTransaction(async (transaction) => {
+    const plan = await db.runTransaction(async (transaction) => {
       const refs = items.map((holiday) => db.collection("holidays").doc(holiday.date));
       const snaps = await transaction.getAll(...refs);
-      const toWrite = items.filter((holiday, index) => !isSameStoredHoliday(
-        snaps[index].exists ? snaps[index].data() : undefined,
-        holiday,
-      ));
+      const planned = planHolidayWrites(items, snaps.map((snap) => (snap.exists ? snap.data() : undefined)));
+      const { toWrite } = planned;
       // 바뀐 것이 없으면 쓰기·감사·게이트 bump를 모두 건너뛴다 — 캐시가 식을 이유가 없다.
-      if (toWrite.length === 0) return [];
+      if (toWrite.length === 0) return planned;
       toWrite.forEach((holiday) => {
         transaction.set(db.collection("holidays").doc(holiday.date), {
           name: holiday.name,
           ...(holiday.isManual && { isManual: true }),
+          ...(holiday.isAutoAdded && { isAutoAdded: true }),
         });
         transaction.set(db.collection("auditLogs").doc(), buildHolidayAuditLog({
           action: "holiday.upsert",
@@ -207,12 +232,17 @@ export async function POST(request: NextRequest) {
       });
       queueHolidayIndexUpdates(transaction, db, toWrite.map((holiday) => ({ date: holiday.date, name: holiday.name })), now);
       queueReportSourceBumps(transaction, db, "holidays", yearKeysFromDates(toWrite.map((holiday) => holiday.date)), now);
-      return toWrite;
+      return planned;
     });
 
     // 화면이 "바뀐 것 없음"과 "어느 날짜가 바뀌었는지"(그날 근무는 다시 저장해야 가산이 바뀐다)를
-    // 알리도록 실제로 쓴 날짜를 돌려준다.
-    return NextResponse.json({ success: true, changedDates: changed.map((holiday) => holiday.date) });
+    // 알리도록 실제로 쓴 날짜를 돌려준다. 새로 생긴 날(지운 공휴일이 다시 생긴 것 포함)과 수동이라 둔 날은 따로 — 불러오기 결과가 보인다.
+    return NextResponse.json({
+      success: true,
+      changedDates: plan.toWrite.map((holiday) => holiday.date),
+      createdDates: plan.createdDates,
+      keptManualDates: plan.keptManualDates,
+    });
   } catch (error) {
     return apiErrorResponse(error);
   }

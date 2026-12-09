@@ -3,6 +3,7 @@
 // 공휴일 관리 — 실패를 성공처럼 보이지 않는지(A4-002), 이미 저장된 근무의 가산이 바뀌지 않는다는
 // 사실과 할 일을 알리는지, 삭제를 묻는지, 불러온 해를 목록에 보여 주는지(A6-006).
 // API 키는 "저장됨" 여부만 받고 원문을 화면에 올리지 않는지(B5-027).
+// 불러오기 결과가 새로 생긴 날·수동이라 둔 날을 닫을 때까지 보이고, 자동 추가 표시가 수동과 다른지(설계 D4-06).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Holiday } from "@/types";
@@ -95,7 +96,7 @@ describe("HolidayPanel", () => {
       [YEAR]: [{ date: `${YEAR}-10-03`, name: "개천절" }],
       [NEXT]: [{ date: `${NEXT}-01-01`, name: "신정" }],
     });
-    services.fetchAndSaveHolidays.mockResolvedValue({ count: 1, changedDates: [`${NEXT}-01-01`] });
+    services.fetchAndSaveHolidays.mockResolvedValue({ count: 1, changedDates: [`${NEXT}-01-01`], created: [], keptManual: [] });
     await renderPanel();
 
     await importYear(NEXT);
@@ -130,7 +131,7 @@ describe("HolidayPanel", () => {
   });
 
   it("0건이면 성공으로 보이지 않는다", async () => {
-    services.fetchAndSaveHolidays.mockResolvedValue({ count: 0, changedDates: [] });
+    services.fetchAndSaveHolidays.mockResolvedValue({ count: 0, changedDates: [], created: [], keptManual: [] });
     await renderPanel();
 
     await importYear(YEAR);
@@ -179,8 +180,42 @@ describe("HolidayPanel", () => {
     expect(fetchButton().disabled).toBe(false);
   });
 
+  it("새로 생긴 날과 수동이라 둔 날을 닫을 때까지 보인다 — 없으면 결과 칸이 없다", async () => {
+    services.fetchAndSaveHolidays.mockResolvedValue({
+      count: 3, changedDates: [`${YEAR}-05-01`],
+      created: [{ date: `${YEAR}-05-01`, name: "근로자의날" }],
+      keptManual: [{ date: `${YEAR}-06-03`, name: "전국동시지방선거" }],
+    });
+    await renderPanel();
+
+    await importYear(YEAR);
+    const result = screen.getByRole("region", { name: `${YEAR}년 불러오기 결과` });
+    expect(result.textContent).toContain("새로 생긴 날 1건");
+    expect(result.textContent).toContain(`${YEAR}-05-01 근로자의날`);
+    expect(result.textContent).toContain("수동으로 넣은 날이라 그대로 둔 날 1건");
+    expect(result.textContent).toContain("불러온 이름: 전국동시지방선거");
+
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    expect(screen.queryByRole("region", { name: `${YEAR}년 불러오기 결과` })).toBeNull();
+
+    services.fetchAndSaveHolidays.mockResolvedValue({ count: 3, changedDates: [], created: [], keptManual: [] });
+    await importYear(YEAR);
+    expect(screen.queryByRole("region", { name: `${YEAR}년 불러오기 결과` })).toBeNull();
+  });
+
+  it("불러오기가 채운 날은 '자동 추가', 관리자가 넣은 날은 '수동'으로 따로 보인다", async () => {
+    holidaysByYear({ [YEAR]: [
+      { date: `${YEAR}-05-01`, name: "근로자의날", isAutoAdded: true },
+      { date: `${YEAR}-06-03`, name: "센터 휴무", isManual: true },
+    ] });
+    await renderPanel();
+
+    expect(screen.getByText("자동 추가")).toBeTruthy();
+    expect(screen.getAllByText("수동")).toHaveLength(1);
+  });
+
   it("값이 같은 재동기화는 바뀐 것이 없다고 알린다", async () => {
-    services.fetchAndSaveHolidays.mockResolvedValue({ count: 17, changedDates: [] });
+    services.fetchAndSaveHolidays.mockResolvedValue({ count: 17, changedDates: [], created: [], keptManual: [] });
     await renderPanel();
 
     await importYear(YEAR);

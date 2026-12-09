@@ -218,6 +218,8 @@ export interface HolidayAuditLog extends AuditLogBase {
     date: string;
     name: string;
     isManual?: boolean;
+    /** 불러오기가 채운 근로자의날(설계 D4-06) */
+    isAutoAdded?: boolean;
   };
 }
 
