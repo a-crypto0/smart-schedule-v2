@@ -5,11 +5,9 @@
 // 좁힌 조회가 전체 조회와 같은 요약을 만든다는 것은 `tests/integration/reportCache.route.test.ts`가 고정한다.
 import type { Firestore } from "@/server/firebase/firestore";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
-import { isTypeABonusService } from "@/domain/service/serviceRegistry";
+import { isTypeABonusService, SELF_PAY_SERVICE } from "@/domain/service/serviceRegistry";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { Schedule } from "@/types";
-
-export const SELF_PAY_SERVICE = "자부담";
 
 export async function fetchSchedules(db: Firestore, from: string, to: string): Promise<Schedule[]> {
   const snap = await db.collection("schedules").where("date", ">=", from).where("date", "<=", to).get();

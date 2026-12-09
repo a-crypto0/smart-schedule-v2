@@ -22,6 +22,7 @@ import { scheduleAttributedYears } from "@/domain/schedule/careCoachLimit";
 import { MAX_SCHEDULE_BATCH_SIZE, MAX_SCHEDULE_TRANSACTION_WRITES } from "@/domain/schedule/scheduleMutation";
 import { TYPE_A_SIBLING_DATE_PADDING } from "@/domain/schedule/typeABonusAllocation";
 import { BULK_CHUNK_FIXED_READS, WRITES_PER_SAVED_SCHEDULE, writeThroughCacheReads } from "@/domain/schedule/bulkOperationCost";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 /** 셈에 쓰는 근무 필드 — 쓰기 계약(`ScheduleWriteInput`)·CSV 행·저장된 근무(`Schedule`)가 모두 갖는다. */
 export interface ChunkCostItem {
@@ -43,8 +44,6 @@ export interface ChunkCost {
   /** 커밋 전 쓰기 수(형제 가산 재배분 제외) — `MAX_SCHEDULE_TRANSACTION_WRITES`(480)를 넘으면 서버가 409로 거부한다. */
   transactionWrites: number;
 }
-
-const CARE_COACH = "돌봄코치";
 
 /** id(대상자·근무자)별 근무 — 창 안의 문서 수를 센다. */
 class AxisIndex {
@@ -79,7 +78,7 @@ function lockIds(chunk: readonly ChunkCostItem[]): string[] {
   const locks = new Set<string>();
   for (const item of chunk) {
     occupiedDates(item).forEach((date) => locks.add(`date-${date}`));
-    if (item.service === CARE_COACH) scheduleAttributedYears(item).forEach((year) => locks.add(`annual-${year}-${item.clientId}`));
+    if (hasAnnualLimit(item.service ?? "")) scheduleAttributedYears(item).forEach((year) => locks.add(`annual-${year}-${item.clientId}`));
   }
   return [...locks];
 }
@@ -103,11 +102,11 @@ function chunkCost(chunk: readonly ChunkCostItem[], byWorker: AxisIndex, byClien
   // 공휴일 색인 — [창 시작, 창 끝 + 1일]이 걸치는 해마다 1건(고정 4에 1건이 들어 있다).
   const holidayYears = new Set([from.slice(0, 4), shiftDate(to, 1).slice(0, 4)]).size;
   const annualReads = distinct(chunk
-    .filter((item) => item.service === CARE_COACH)
+    .filter((item) => hasAnnualLimit(item.service ?? ""))
     .flatMap((item) => scheduleAttributedYears(item).map((year) => `${year}|${item.clientId}`)))
     .reduce((sum, key) => {
       const [year, clientId] = key.split("|");
-      const docs = byClient.count([clientId], `${Number(year) - 1}-12-31`, `${year}-12-31`, (item) => item.service === CARE_COACH);
+      const docs = byClient.count([clientId], `${Number(year) - 1}-12-31`, `${year}-12-31`, (item) => hasAnnualLimit(item.service ?? ""));
       return sum + Math.max(1, docs);
     }, 0);
   const clientMonths = distinct(chunk.map((item) => `${item.clientId}|${item.date.slice(0, 7)}`)).length;

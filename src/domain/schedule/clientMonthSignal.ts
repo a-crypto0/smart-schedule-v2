@@ -7,12 +7,23 @@
 // 그래서 이 세 값과 "월을 모르는 변경" 수를 묶은 도장(stamp)이 같으면 다시 받을 필요가 없다.
 
 import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
+import type { ISOTimestamp } from "@/types";
 
 /** 신호 문서에서 판정에 쓰는 필드. 없는 문서(한 번도 저장되지 않은 대상자)는 전부 0으로 본다. */
 export interface ScheduleSignal {
   version?: number;
   trackedVersion?: number;
   months?: Record<string, number>;
+}
+
+/**
+ * `scheduleVersions/{clientId}` 문서 — 쓰는 쪽은 `src/server/schedules/scheduleVersions.ts`(늘 증가만).
+ * `clientId`는 문서 id 사본이다 — rules가 id를 파싱하지 않고 담당·팀을 판정한다.
+ */
+export interface ScheduleVersionDoc extends ScheduleSignal {
+  clientId: string;
+  version: number;
+  updatedAt: ISOTimestamp;
 }
 
 function monthKeyOf(year: number, month: number): string {

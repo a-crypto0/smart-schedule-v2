@@ -5,6 +5,7 @@
 // 확인한 뒤 worker-availability.service가 한다. 모델이 잘못 읽은 날짜가 조용히 저장되면
 // 근무표를 다 짠 뒤에야 발견한다.
 
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 import type { ParseResult } from "@/domain/availability/parseSchema";
 import { authedFetch, readErrorCode } from "./api-client";
 import { aiProviderErrorMessage } from "./ai-provider-error";
@@ -48,18 +49,5 @@ function aiParseErrorMessage(code: unknown): string {
   const suffix = " 달력에서 직접 입력할 수 있습니다.";
   const provider = aiProviderErrorMessage(code, { unit: "문장", pointToConsole: false });
   if (provider) return provider + suffix;
-  switch (code) {
-    case "ai-not-configured":
-      return "자연어 해석이 설정돼 있지 않습니다." + suffix;
-    case "ai-parse-refused":
-      return "이 내용은 해석할 수 없습니다." + suffix;
-    case "ai-parse-invalid-output":
-      return "해석 결과를 읽지 못했습니다. 문장을 나눠 다시 시도해 보세요." + suffix;
-    case "rate-limit-exceeded":
-      return "요청이 잦습니다. 잠시 후 다시 시도해주세요." + suffix;
-    case "invalid-ai-parse-input":
-      return "입력이 너무 길거나 비어 있습니다." + suffix;
-    default:
-      return "자연어 해석에 실패했습니다." + suffix;
-  }
+  return apiErrorText(code, "자연어 해석에 실패했습니다.", { "ai-not-configured": "자연어 해석이 설정돼 있지 않습니다." }) + suffix;
 }

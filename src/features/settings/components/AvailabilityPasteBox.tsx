@@ -25,6 +25,7 @@ import { MAX_UNAVAILABLE_REASON_LENGTH } from "@/domain/availability/availabilit
 import { describeDateSpec } from "@/domain/availability/relativeDate";
 import { AI_SEND_PRIVACY_NOTICE } from "@/domain/shared/aiCandidates";
 import type { UnavailableBlock, Worker } from "@/types";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 interface Props {
   year: number;
@@ -101,7 +102,7 @@ export function AvailabilityPasteBox({ year, month, workers, onConfirm }: Props)
       setRows(null);
       setText("");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "저장하지 못했습니다.");
+      toast.error(apiErrorText(error, "저장하지 못했습니다."));
     } finally {
       setSaving(false);
     }

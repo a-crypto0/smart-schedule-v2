@@ -31,6 +31,7 @@ import {
 import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
 import { careCoachAnnualLimitOf, findCareCoachAnnualOverflow } from "@/domain/schedule/careCoachLimit";
 import { round2 } from "@/domain/shared/rounding";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 /** 잔여 비교의 반올림 여유 — 0.1시간 단위 계산에서 부동소수 오차로 하루가 잘리는 것을 막는다. */
 const ROUNDING_EPSILON = 0.01;
@@ -215,7 +216,7 @@ export function buildPatternBudgetPlan(input: PatternBudgetPlanInput): PatternBu
     //    판정은 서버와 같은 함수다 — 연말 야간(12/31 → 1/1)은 해마다 그 해 귀속분만 더한다(B1-006: 예전엔 12/31
     //    야간의 실근무 전부를 그해에 더해 서버가 받는 날을 건너뛰었다). 풀은 그 해 근무라 이듬해 몫은 풀에 든 연말
     //    야간만 본다(이듬해 1/1 이후 근무는 서버가 본다).
-    if (pattern.service === "돌봄코치") {
+    if (hasAnnualLimit(pattern.service)) {
       const overflow = findCareCoachAnnualOverflow(
         { ...scope, startTime: pattern.startTime, endTime: pattern.endTime, isOvernightEnd: pattern.isOvernightEnd ?? false, hours: calc.effectiveHours },
         annualPool,
@@ -259,7 +260,7 @@ export function buildPatternBudgetPlan(input: PatternBudgetPlanInput): PatternBu
       ...(calc.bonusHours > 0 && { bonusHours: calc.bonusHours }),
     };
     planned.push(plannedShift);
-    if (pattern.service === "돌봄코치") annualPool.push(plannedShift);
+    if (hasAnnualLimit(pattern.service)) annualPool.push(plannedShift);
     if (budget && cost > 0) {
       budget.remaining = round2(budget.remaining - cost);
       budget.touched = true;

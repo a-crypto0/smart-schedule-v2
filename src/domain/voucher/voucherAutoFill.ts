@@ -41,11 +41,11 @@ import {
 } from "@/domain/voucher/voucherUsage";
 export type { VoucherStatus } from "@/domain/voucher/voucherUsage";
 import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
+import { SELF_PAY_SERVICE } from "@/domain/service/serviceRegistry";
 
 const ROUNDING_EPSILON = 0.01;
 /** 잔여가 이 값 미만이면 채우지 않는다(시간). */
 const MIN_FILL_HOURS = 0.5;
-const SELF_PAY_SERVICE = "자부담";
 
 export type ShortfallStrategy = "selfPay" | "reallocate" | "trim";
 

@@ -7,7 +7,7 @@ import { queueReportSourceBumps, yearKeysFromDates } from "@/server/cache/report
 import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 import { HOLIDAY_INDEX_COLLECTION, holidayIndexYearIdOfDate } from "@/domain/shared/holidayIndex";
 import { isValidDateString } from "@/domain/schedule/scheduleMutation";
-import type { Holiday } from "@/types";
+import type { Holiday, HolidayApiConfig } from "@/types";
 import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { parseIdBatch } from "@/server/http/requestParams";
@@ -47,12 +47,12 @@ export async function GET(req: NextRequest) {
   const year = searchParams.get("year");
   const month = searchParams.get("month");
   if (!year || !month) {
-    return apiError("Missing params", 400);
+    return apiError("invalid-holiday-period");
   }
   const apiConfig = await getAdminDb().collection("settings").doc("apiConfig").get();
   const apiKey = apiConfig.data()?.holidayApiKey;
   if (typeof apiKey !== "string" || apiKey.length === 0) {
-    return apiError("Missing API key", 400);
+    return apiError("holiday-api-key-missing");
   }
 
   const url = new URL("https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getHoliDeInfo");
@@ -64,14 +64,14 @@ export async function GET(req: NextRequest) {
 
   try {
     const res = await fetch(url.toString());
-    if (!res.ok) return apiError("API fetch failed", 502);
+    if (!res.ok) return apiError("holiday-api-failed");
     const json = await res.json();
     // 공공데이터포털은 키 오류·호출 한도 초과도 본문의 resultCode로 알린다. 성공("00")이 아닌데
     // 아래로 흘려보내면 본문이 없어 "그 달 공휴일 없음"([])이 되고, 화면은 그 달을 실패로 셀 수
     // 없어 공휴일이 조용히 빠진 채 저장된다(A4-002). 헤더가 없는 응답은 종전처럼 본문으로 판단한다.
     const resultCode = json?.response?.header?.resultCode;
     if (resultCode !== undefined && !/^0+$/.test(String(resultCode))) {
-      return apiError("API fetch failed", 502);
+      return apiError("holiday-api-failed");
     }
     const body = json?.response?.body;
     if (!body?.items || body.items === "") {
@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
       });
     return NextResponse.json(holidays);
   } catch {
-    return apiError("API fetch failed", 502);
+    return apiError("holiday-api-failed");
   }
 }
 
@@ -105,7 +105,7 @@ export async function PUT(request: NextRequest) {
     const db = getAdminDb();
     const now = new Date().toISOString();
     const batch = db.batch();
-    batch.set(db.collection("settings").doc("apiConfig"), { holidayApiKey: holidayApiKey.trim() });
+    batch.set(db.collection("settings").doc("apiConfig"), { holidayApiKey: holidayApiKey.trim() } satisfies HolidayApiConfig);
     batch.set(db.collection("auditLogs").doc(), buildHolidayApiKeyAuditLog({
       actor: { ...actor, role: "admin" },
       timestamp: now,

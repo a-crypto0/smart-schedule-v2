@@ -6,6 +6,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 import {
   subscribeScenariosByMonth, saveScenario, deleteScenario,
 } from "@/services/scenario.service";
@@ -16,6 +17,7 @@ import type {
   AppUser, ScheduleScenario, ScenarioSchedule, Client, Worker, Schedule,
 } from "@/types";
 import type { ScheduleEditorApi, ScheduleEditorSaveInput } from "@/services/schedule.service";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 export type ScenarioSaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -29,16 +31,11 @@ interface Session {
   snapshot: ScenarioSchedule[];
 }
 
+/** 시나리오 저장 실패 → 문구(오류 코드표). 본문이 너무 큰 것은 시나리오에서는 근무 수가 많다는 뜻이다. */
 function scenarioErrorMessage(error: unknown): string {
-  const msg = error instanceof Error ? error.message : "";
-  if (msg === "request-too-large") return "시나리오가 너무 큽니다(근무 수 초과). 일부를 줄여주세요.";
-  if (msg === "scenario-not-found") return "시나리오를 찾을 수 없습니다. 목록을 새로고침해주세요.";
-  if (msg === "scenario-month-mismatch") return "시나리오의 달이 맞지 않아 저장하지 않았습니다. 시나리오를 다시 열어주세요.";
-  // 로그인 만료·폐기 — `invalid-` 묶음(입력 형식)보다 먼저 본다.
-  if (msg === "missing-token" || msg === "invalid-token") return "로그인 정보가 만료됐습니다. 다시 로그인한 뒤 시도해주세요.";
-  if (msg.startsWith("invalid-")) return "시나리오 저장에 실패했습니다(입력 형식 오류).";
-  if (msg === "editor-required" || msg === "active-user-required") return "권한이 없습니다.";
-  return "시나리오 저장 중 오류가 발생했습니다.";
+  return apiErrorText(error, "시나리오 저장 중 오류가 발생했습니다.", {
+    "request-too-large": "시나리오가 너무 큽니다(근무 수 초과). 일부를 줄여 주세요.",
+  });
 }
 
 function toDate(date: string, offset: number): string {
@@ -266,7 +263,7 @@ export function useScenarioEditor(params: {
       // 실제 경로와 같은 범위로 좁힌다(대상자 1명 + 돌봄코치) — 시나리오는 스냅샷 안에서 필터한다.
       fetchCareCoachAnnualSchedules: async (yr, clientId) =>
         (sessionRef.current?.snapshot ?? []).filter(
-          (s) => s.date.startsWith(`${yr}-`) && s.clientId === clientId && s.service === "돌봄코치",
+          (s) => s.date.startsWith(`${yr}-`) && s.clientId === clientId && hasAnnualLimit(s.service),
         ) as Schedule[],
     };
   }, [clients, workers, holidaySet, user, schedulePersist]);

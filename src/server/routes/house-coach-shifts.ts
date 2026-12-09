@@ -2,7 +2,7 @@
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
-import { type DocumentData } from "@/server/firebase/firestore";
+import { type DocumentData, type Firestore, type Transaction } from "@/server/firebase/firestore";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildHouseCoachShiftAuditLog } from "@/domain/audit/auditLog";
 import { monthKeysFromCurrentAndPrevious, monthKeysFromDates, queueReportSourceBumps } from "@/server/cache/reportCache";
@@ -18,10 +18,14 @@ import {
   type HouseCoachShiftInput,
 } from "@/domain/coach/houseCoachValidation";
 import { assertCoachWeeklyHourLimit } from "@/domain/coach/coachAutoRoster";
+import { houseCoachSaveWriteCount } from "@/domain/coach/houseCoachWriteCost";
 import type { HouseCoachShift } from "@/types";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { assertUniqueIds, parseIdArray, parseIdBatch } from "@/server/http/requestParams";
-import { acquireMutationLocks, collectDateLockIds, releaseMutationLocks, retryClosedTransaction } from "@/server/schedules/scheduleTransaction";
+import {
+  acquireMutationLocks, collectCoachWeekLockIds, collectDateLockIds, releaseMutationLocks, retryClosedTransaction,
+} from "@/server/schedules/scheduleTransaction";
+import { assertScheduleTransactionWrites } from "@/server/schedules/scheduleRequestGuards";
 import { normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
 
 function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): HouseCoachShift {
@@ -35,6 +39,20 @@ function readDeleteIds(value: unknown): string[] {
   const ids = parseIdArray(value, "invalid-house-coach-shift-batch", isValidFirestoreDocumentId);
   assertUniqueIds(ids, "invalid-house-coach-shift-batch");
   return ids;
+}
+
+/** 관련 코치의 [from, to] 주거코치 근무 — 청크마다 차례로 읽는다. */
+async function readCoachShiftsInRange(
+  transaction: Transaction, db: Firestore, coachIds: string[], from: string, to: string,
+): Promise<HouseCoachShift[]> {
+  const found = new Map<string, HouseCoachShift>();
+  for (const chunk of chunkForInQuery(coachIds)) {
+    const snap = await transaction.get(
+      db.collection("houseCoachShifts").where("coachId", "in", chunk).where("date", ">=", from).where("date", "<=", to),
+    );
+    snap.docs.forEach((doc) => found.set(doc.id, mapShiftDoc(doc)));
+  }
+  return [...found.values()];
 }
 
 export async function POST(request: NextRequest) {
@@ -80,12 +98,17 @@ export async function POST(request: NextRequest) {
         .filter((snap) => snap.exists)
         .map((snap) => [snap.id, snap.data()]));
 
+      // 커밋 전 쓰기 수(E9) — 넘으면 불투명한 500 대신 409. 식은 근무표 가져오기의 묶음 나누기와 같은 `houseCoachSaveWriteCount`.
+      assertScheduleTransactionWrites(houseCoachSaveWriteCount({
+        saves: items, previous: [...existingById.values()], deleted: deletedShifts,
+      }));
       // schedules 라우트와 같은 date-* 락을 읽어 두 컬렉션의 동시 쓰기를 직렬화한다.
       // (겸직 이중배정 검사는 상대 컬렉션 쿼리에 의존하므로, 공유 락 없이는 동시
-      // 커밋되는 신규 문서를 서로 볼 수 없는 레이스 창이 생긴다.)
-      const lockRefs = await acquireMutationLocks(
-        transaction, db, collectDateLockIds([...items, ...existingById.values(), ...deletedShifts]),
-      );
+      // 커밋되는 신규 문서를 서로 볼 수 없는 레이스 창이 생긴다.) 같은 코치·같은 주의 다른 날끼리는 주 락으로(E39 ⑤).
+      const lockRefs = await acquireMutationLocks(transaction, db, [
+        ...collectDateLockIds([...items, ...existingById.values(), ...deletedShifts]),
+        ...collectCoachWeekLockIds(items),
+      ]);
 
       // 전날 시작한 야간 근무가 오늘로 이어질 수 있으므로 조회 범위는 항상 ±1일로 넓힌다.
       const allDates = [...items, ...existingById.values()].map((item) => item.date).sort();
@@ -97,30 +120,12 @@ export async function POST(request: NextRequest) {
         [...items, ...existingById.values()].map((item) => item.coachId).filter(Boolean),
       )];
 
-      const conflictDocs = new Map<string, HouseCoachShift>();
-      for (const chunk of chunkForInQuery(scopeCoachIds)) {
-        const snap = await transaction.get(
-          db.collection("houseCoachShifts")
-            .where("coachId", "in", chunk)
-            .where("date", ">=", from).where("date", "<=", to),
-        );
-        snap.docs.forEach((doc) => conflictDocs.set(doc.id, mapShiftDoc(doc)));
-      }
-      let plannedShifts = [...conflictDocs.values()];
+      let plannedShifts = await readCoachShiftsInRange(transaction, db, scopeCoachIds, from, to);
 
       // API 직접 저장도 자동배치와 같은 월~일 52시간 상한을 강제한다.
       const weeklyFrom = weekKey(allDates[0]);
       const weeklyTo = shiftDate(weekKey(allDates.at(-1)!), 6);
-      const weeklyDocs = new Map<string, HouseCoachShift>();
-      for (const chunk of chunkForInQuery(scopeCoachIds)) {
-        const snap = await transaction.get(
-          db.collection("houseCoachShifts")
-            .where("coachId", "in", chunk)
-            .where("date", ">=", weeklyFrom).where("date", "<=", weeklyTo),
-        );
-        snap.docs.forEach((doc) => weeklyDocs.set(doc.id, mapShiftDoc(doc)));
-      }
-      let weeklyPlannedShifts = [...weeklyDocs.values()];
+      let weeklyPlannedShifts = await readCoachShiftsInRange(transaction, db, scopeCoachIds, weeklyFrom, weeklyTo);
 
       // 겸직(주거코치 + 지원인력) 이중배정 방지: 같은 사람(coachId == workerId)의
       // 지원인력 근무(schedules)와 시간이 겹치는지 교차 검사한다.
@@ -282,6 +287,7 @@ export async function DELETE(request: NextRequest) {
       if (snaps.some((snap) => !snap.exists)) throw new Error("house-coach-shift-not-found");
       const shifts = snaps.map(mapShiftDoc);
       deletedDates.splice(0, deletedDates.length, ...shifts.map((shift) => shift.date));
+      assertScheduleTransactionWrites(houseCoachSaveWriteCount({ saves: [], deleted: shifts }));
 
       // POST와 같은 date-* 락을 잡는다. DELETE만 락이 없으면 삭제 중인 근무를
       // /api/schedules POST가 그대로 읽어 정상 저장을 겹침으로 거부할 수 있다.

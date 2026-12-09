@@ -17,6 +17,7 @@ import {
   RESET_COLLECTIONS,
   chunkDocumentIds,
   isDataResetLockActive,
+  type DataResetOperation,
 } from "@/domain/admin/dataReset";
 import { apiError } from "@/server/http/apiErrorResponse";
 
@@ -78,7 +79,7 @@ export async function POST(request: NextRequest) {
         startedAt: resumed && typeof state!.startedAt === "string" ? state!.startedAt : startedAt,
         ...(resumed && { resumedAt: startedAt }),
         updatedAt: startedAt,
-      });
+      } satisfies DataResetOperation);
     });
     // 점검 플래그는 짧은 TTL로 캐시된다 — 상태를 바꿀 때마다 이 인스턴스의 캐시를 비운다.
     invalidateMaintenanceFlagCache();
@@ -156,7 +157,7 @@ export async function POST(request: NextRequest) {
       } catch (failureStateError) {
         console.error("Failed to persist data reset failure state", failureStateError);
       }
-      return apiError("data-reset-failed", 500, { operationId });
+      return apiError("data-reset-failed", undefined, { operationId });
     }
     return apiErrorResponse(error);
   }

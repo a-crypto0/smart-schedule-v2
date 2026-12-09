@@ -12,6 +12,7 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { MINUTES_PER_DAY } from "@/domain/schedule/timeMath";
 import type { HouseCoachDayType, HouseCoachShift, HouseCoachShiftPreset } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
+import { isHouseCoachDayType } from "@/constants";
 
 export type HouseCoachShiftInput = Pick<HouseCoachShift,
   "coachId" | "date" | "startTime" | "endTime" | "isOvernightEnd" | "note"
@@ -23,8 +24,6 @@ export type HouseCoachShiftInput = Pick<HouseCoachShift,
   nightBreakMinutes?: number;
   educationMinutes?: number;
 };
-
-const DAY_TYPES = new Set<HouseCoachDayType>(["work", "weeklyRest", "annualLeave", "education"]);
 
 /** 교육·회의 기록을 새로 만들 때(또는 시간이 없는 기록을 열 때) 근무 창이 채우는 시간(분). 저장값은 사람이 고친다. */
 export const COACH_DEFAULT_EDUCATION_MINUTES = 60;
@@ -43,7 +42,7 @@ export function validateShiftInput(value: unknown): HouseCoachShiftInput {
     !isValidDateString(item.date) ||
     !isValidFreeText(item.note) ||
     (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
-    (item.dayType !== undefined && !DAY_TYPES.has(item.dayType))
+    (item.dayType !== undefined && !isHouseCoachDayType(item.dayType))
   ) {
     throw new Error("invalid-house-coach-shift-input");
   }

@@ -26,6 +26,7 @@ import {
   type Headcount,
   type MeasurementStep,
 } from "./readBudgetModel";
+import { ANNUAL_LIMIT_SERVICE } from "@/domain/service/serviceRegistry";
 
 type GuardResult = {
   total: number; needsConfirmation: boolean; confirmed: boolean; proceed: boolean; reasons: string[];
@@ -40,7 +41,6 @@ const guard = guardModule as unknown as {
 /** 기본 추정 — 사회복지사 가시 대상자·지원인력 담당 대상자(`--detail --yes`로 잴 수 있다). */
 const DEFAULT_STAFF_VISIBLE_CLIENTS = 15;
 const DEFAULT_WORKER_ASSIGNED_CLIENTS = 2;
-const CARE_COACH_SERVICE = "돌봄코치";
 
 function getArg(argv: string[], name: string): string | undefined {
   const prefix = `--${name}=`;
@@ -185,7 +185,7 @@ export async function runReadBudgetMeasurement(
   });
   const careCoachCounts = await mapLimit(clientIds, 20, (id) => countOf(schedules
     .where("clientId", "==", id)
-    .where("service", "==", CARE_COACH_SERVICE)
+    .where("service", "==", ANNUAL_LIMIT_SERVICE)
     .where("date", ">=", `${year - 1}-12-31`)
     .where("date", "<=", `${year}-12-31`)));
   const workerMonthCounts = await mapLimit(workerIds, 20, (id) => countOf(schedules

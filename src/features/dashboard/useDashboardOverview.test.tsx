@@ -5,9 +5,10 @@
 // - 구독이 거부·실패해도 로딩을 푼다(A6-004: 주거코치+지원인력 겸직의 근무 구독이 rules에 거부되면
 //   오류 토스트만 뜨고 홈이 스켈레톤에서 끝나지 않았다).
 // - 주거코치 전용은 대상자·근무·할일을 읽을 수 없는 역할이라 오늘 내 주거코치 근무만 읽는다(A6-005).
+// - 근무의 인력 이름은 현재 이름 먼저(설계 D3-04) — 관리자·사회복지사는 인력 디렉터리(관리자 홈은 이것 때문에 +1읽기), 지원인력은 본인 이름.
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppUser, HouseCoachShift } from "@/types";
+import type { AppUser, Client, HouseCoachShift, Schedule } from "@/types";
 
 type Sub = (...args: unknown[]) => () => void;
 
@@ -137,6 +138,50 @@ describe("useDashboardOverview — 역할 행렬", () => {
     await act(async () => {});
     expect(result.current.isLoading).toBe(false);
     expect(result.current.loadFailed).toBe(true);
+  });
+});
+
+describe("useDashboardOverview — 인력 이름은 현재 이름 먼저(설계 D3-04)", () => {
+  const ADMIN = { uid: "admin-1", name: "관리자", role: "admin", roles: ["admin"], isActive: true } as AppUser;
+  const WORKER = { uid: "w1", name: "김새이름", role: "worker", roles: ["worker"], isActive: true } as AppUser;
+  const CLIENT = { id: "c1", name: "대상자", isActive: true, assignedStaffIds: ["w1"] } as Client;
+  const todayRow = (date: string) => ({
+    id: "s1", clientId: "c1", clientName: "대상자", workerId: "w1", workerName: "김옛이름", service: "활동지원",
+    date, startTime: "09:00", endTime: "12:00", hours: 3, bonusHours: 0,
+  } as Schedule);
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers({ now: new Date("2026-11-09T07:00:00"), toFake: ["Date"] });
+    mocks.clients.mockImplementation((...args: unknown[]) => { (args[1] as (rows: Client[]) => void)([CLIENT]); return () => {}; });
+    mocks.schedules.mockImplementation((...args: unknown[]) => {
+      (args[4] as (rows: Schedule[]) => void)([todayRow("2026-11-09")]);
+      return () => {};
+    });
+    mocks.todos.mockImplementation(deliverEmpty(4));
+    mocks.workers.mockImplementation((...args: unknown[]) => {
+      (args[0] as (rows: unknown[]) => void)([{ id: "w1", name: "김새이름", role: "worker", roles: ["worker"], isActive: true }]);
+      return () => {};
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it("관리자 홈은 인력 디렉터리 1건을 구독하고(users 폴백 없음) 오늘 근무에 현재 이름을 보인다", () => {
+    mocks.user = ADMIN;
+    const { result } = renderHook(() => useDashboardOverview());
+    expect(mocks.workers).toHaveBeenCalledTimes(1);
+    expect(mocks.workers.mock.calls[0]).toHaveLength(1);
+    expect(result.current.todaySchedules.map((row) => row.workerName)).toEqual(["김새이름"]);
+  });
+
+  it("지원인력은 디렉터리를 구독하지 않고 본인 근무를 본인 이름으로 보인다", () => {
+    mocks.user = WORKER;
+    const { result } = renderHook(() => useDashboardOverview());
+    expect(mocks.workers).not.toHaveBeenCalled();
+    expect(result.current.todaySchedules.map((row) => row.workerName)).toEqual(["김새이름"]);
   });
 });
 

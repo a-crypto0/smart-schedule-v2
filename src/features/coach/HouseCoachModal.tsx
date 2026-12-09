@@ -9,7 +9,7 @@ import { canEditScheduling } from "@/domain/access/roles";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { COACH_DEFAULT_EDUCATION_MINUTES } from "@/domain/coach/houseCoachValidation";
 import { COACH_DEFAULT_BREAK_MINUTES } from "@/domain/payroll/coachPayroll";
-import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
+import { HOUSE_COACH_DAY_TYPES, houseCoachDayTypeLabel } from "@/constants";
 import toast from "react-hot-toast";
 import type { CoachModalState, HouseCoachConfig, HouseCoachDayType, Worker } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
@@ -20,8 +20,6 @@ interface Props {
   config: HouseCoachConfig | null;
   onClose: () => void;
 }
-
-const DAY_TYPE_OPTIONS: HouseCoachDayType[] = ["work", "weeklyRest", "annualLeave", "education"];
 
 interface FormState {
   coachId: string;
@@ -212,7 +210,7 @@ export function HouseCoachModal({ state, coaches, config, onClose }: Props) {
         <div>
           <span className="form-label">유형</span>
           <div className="flex flex-wrap gap-1.5">
-            {DAY_TYPE_OPTIONS.map((dayType) => (
+            {HOUSE_COACH_DAY_TYPES.map((dayType) => (
               <button
                 key={dayType}
                 type="button"
@@ -223,7 +221,7 @@ export function HouseCoachModal({ state, coaches, config, onClose }: Props) {
                     : "bg-background text-foreground border-input hover:bg-muted"
                 }`}
               >
-                {HOUSE_COACH_DAY_TYPE_LABELS[dayType]}
+                {houseCoachDayTypeLabel(dayType)}
               </button>
             ))}
           </div>

@@ -3,7 +3,6 @@
 // 관리 › 데이터의 '근무 다시 계산'(`src/server/routes/admin/schedule-recalc.ts`)과 두 운영 스크립트(`scripts/migrate-recalc-surcharge-break.ts`·
 // `scripts/migrate-midnight-split.ts`)가 함께 쓴다(설계 E32 — 분할 여부는 대상자 한 곳에서 읽는다). 계산은 저장 경로와 같은 도메인 함수다
 // (`calcWork`·`allocateTypeADayBonusMinutes`).
-import { SERVICES } from "@/constants";
 import { shiftDate } from "@/domain/shared/dateHelpers";
 import { calcWork } from "@/domain/schedule/workCalculation";
 import {
@@ -13,14 +12,14 @@ import {
   typeAUnitGroupKeys,
 } from "@/domain/schedule/typeABonusAllocation";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
-import { hasBreakDeduction, hasNoBonus, isTypeABonusService } from "@/domain/service/serviceRegistry";
+import { hasBreakDeduction, hasNoBonus, isTypeABonusService, SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 
 /**
  * 다시 계산할 수 있는 서비스 — 저장값이 계산 규칙(휴게·30분 격자·가산)에 달린 것. 능력표에서 뽑는다:
  * 가산이 있거나(활동지원·자부담 = 일 4h 캡 공유, 방문요양·방문목욕·돌봄코치·일용근로 = 근로기준법 가산) 휴게를 뺀다.
  * 주간활동·데이케어·시니어는 실근무가 근무 시간 그대로라 규칙이 바뀌어도 저장값이 같다.
  */
-export const RECALC_SERVICES: readonly string[] = SERVICES.filter((service) => !hasNoBonus(service) || hasBreakDeduction(service));
+export const RECALC_SERVICES: readonly string[] = SERVICE_NAMES.filter((service) => !hasNoBonus(service) || hasBreakDeduction(service));
 
 /**
  * 고칠 날짜 범위(YYYY-MM-DD, 양 끝 포함) — 이 날짜에 **걸친** 근무를 고친다: 시작일이 범위 안이거나, `from` 전날 밤 시작해 `from`으로

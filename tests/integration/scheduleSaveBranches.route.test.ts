@@ -8,8 +8,9 @@
 // 여기서는 그 분기마다 **실제 트랜잭션**에서 한 번씩: 거부하면 근무·감사·락·게이트·신호·캐시 어느 것도 바뀌지 않고(문서 전체를 앞뒤로
 // 견준다), 레이트리밋 버킷은 인증·본문 검사를 통과한 요청만 1 소비한다.
 //  - 인증·인가: 역할 × 겸직(역할 순서 바꿈 포함 — 관리자·사회복지사 겸직은 관리자), 토큰 없음·폐기·사용 중지·문서 없음·역할 없음·임시 비밀번호·점검 중.
-//  - 레이트리밋(60초 30회 — 사용자별 버킷), 입구(본문·없는 id), 대상자·인력 판정, 공백, staff의 담당 밖 근무 수정·삭제,
-//    staff의 지운(비활성)·없는 대상자 근무 옮기기·삭제(없는 대상자와 같은 400 client-not-found — 사용자 결정 2026-11-25),
+//  - 레이트리밋(60초 30회 — 사용자별 버킷), 입구(본문·없는 id), 대상자·인력 판정, 공백, staff의 담당 밖(같은 팀 포함) 근무 수정·삭제와
+//    범위를 대상자 상태·인력보다 먼저 보기(설계 D3-05), staff의 지운(비활성) 담당 대상자 근무 옮기기·삭제(없는 대상자와 같은 400
+//    client-not-found — 사용자 결정 2026-11-25),
 //    일일 한도(시니어 하드·방문형 경고), 돌봄코치 연간 한도(전년 12/31 야간의 몫·고치는 근무 제외), 커밋 전 쓰기 상한(저장·삭제 경계 95/96건),
 //    같은 근무를 동시에 두 번 지우기.
 //
@@ -355,12 +356,39 @@ describe("staff — 담당 밖 대상자의 근무를 고치거나 지우지 못
     expect((await del(["own"], "staff-1")).status).toBe(200);
     expect((await scheduleDocs()).map((schedule) => schedule.id)).toEqual(["other"]);
   });
+
+  // 읽기는 담당 ∪ 팀이지만 쓰기는 담당만이다 — 담당 밖 대상자가 늘 다른 팀이면 쓰기 판정을 팀으로 넓혀도 테스트가 모른다(설계 D3-05).
+  it("같은 팀이지만 담당이 아닌 대상자도 403 — 만들기·옮기기·지우기", async () => {
+    await db().collection("users").doc("staff-1").set({ team: "1팀" }, { merge: true });
+    await db().collection("clients").doc("ct").set({ name: "대상자-ct", team: "1팀", assignedStaffIds: ["w1", "w2"], isActive: true, createdAt: NOW });
+    await seedSchedule("same-team", { clientId: "ct", date: "2026-06-13" });
+    await expectRejectedWithoutWrites(() => post([shift({ clientId: "ct", date: "2026-06-14" })], "staff-1"),
+      { status: 403, error: "unassigned-client", bucket: "consumed", uid: "staff-1" });
+    await expectRejectedWithoutWrites(() => post([shift({ id: "same-team", clientId: "c1", date: "2026-06-13" })], "staff-1"),
+      { status: 403, error: "unassigned-client", bucket: "consumed", uid: "staff-1" });
+    await expectRejectedWithoutWrites(() => del(["same-team"], "staff-1"),
+      { status: 403, error: "unassigned-client", bucket: "consumed", uid: "staff-1" });
+  });
+
+  // 범위 밖 id로 그 대상자가 활성인지·인력이 담당인지 알 수 없다(설계 D3-05) — 관리자는 예전 순서 그대로.
+  it("범위를 대상자 상태·인력 배정보다 먼저 본다 — 범위 밖이면 늘 403", async () => {
+    for (const item of [shift({ clientId: "c3", workerId: "w4" }), shift({ clientId: "c-none" }), shift({ id: "other", clientId: "c1", date: "2026-06-12", workerId: "w4" })]) {
+      await expectRejectedWithoutWrites(() => post([item], "staff-1"),
+        { status: 403, error: "unassigned-client", bucket: "consumed", uid: "staff-1" });
+    }
+    await expectRejectedWithoutWrites(() => post([shift({ clientId: "c3", workerId: "w4" })]),
+      { status: 400, error: "invalid-assignment", bucket: "consumed" });
+  });
 });
 
-// 사용자 결정 2026-11-25 — 사회복지사에게 지운(비활성) 대상자는 없는 대상자다. 그 근무를 옮기거나 지우면 담당이었든(c5) 아니었든(c6)
-// 문서가 없는 대상자(c-none)의 근무와 같은 답이다(이 경로는 *-not-found를 400으로 낸다). 관리자는 옮기고 지운다.
-describe("staff — 지운 대상자의 근무는 없는 대상자의 근무와 같다", () => {
-  const GONE = [["gone", "2026-06-12"], ["gone-other", "2026-06-13"], ["orphan", "2026-06-14"]] as const;
+// 사용자 결정 2026-11-25 — 사회복지사에게 지운(비활성) 담당 대상자(c5)는 없는 대상자다 — 그 근무를 옮기거나 지우면 400 client-not-found
+// (이 경로는 *-not-found를 400으로 낸다). 담당 밖(c6)·문서 없는 대상자(c-none)는 범위 밖이라 403이다(설계 D3-05). 관리자는 옮기고 지운다.
+describe("staff — 지운 담당 대상자의 근무는 없는 대상자의 근무와 같다", () => {
+  const GONE = [
+    ["gone", "2026-06-12", 400, "client-not-found"],
+    ["gone-other", "2026-06-13", 403, "unassigned-client"],
+    ["orphan", "2026-06-14", 403, "unassigned-client"],
+  ] as const;
 
   beforeEach(async () => {
     await db().collection("clients").doc("c6").set({ name: "대상자-c6", assignedStaffIds: ["w1"], isActive: false, createdAt: NOW });
@@ -370,16 +398,16 @@ describe("staff — 지운 대상자의 근무는 없는 대상자의 근무와 
     await seedSchedule("orphan", { clientId: "c-none", date: "2026-06-14" });
   });
 
-  it.each(GONE)("%s를 담당 대상자로 옮기면 400 client-not-found — 아무것도 쓰지 않는다", async (id, date) => {
+  it.each(GONE)("%s를 담당 대상자로 옮기면 %i %s — 아무것도 쓰지 않는다", async (id, date, status, error) => {
     await expectRejectedWithoutWrites(() => post([shift({ id, clientId: "c1", date })], "staff-1"),
-      { status: 400, error: "client-not-found", bucket: "consumed", uid: "staff-1" });
+      { status, error, bucket: "consumed", uid: "staff-1" });
   });
 
-  it.each(GONE)("%s를 지우면 400 client-not-found — 함께 보낸 담당 근무도 지우지 않는다", async (id) => {
+  it.each(GONE)("%s를 지우면 %i %s — 함께 보낸 담당 근무도 지우지 않는다", async (id, _date, status, error) => {
     await expectRejectedWithoutWrites(() => del([id], "staff-1"),
-      { status: 400, error: "client-not-found", bucket: "consumed", uid: "staff-1" });
+      { status, error, bucket: "consumed", uid: "staff-1" });
     await expectRejectedWithoutWrites(() => del(["own", id], "staff-1"),
-      { status: 400, error: "client-not-found", bucket: "consumed", uid: "staff-1" });
+      { status, error, bucket: "consumed", uid: "staff-1" });
   });
 
   it("그 대상자 그대로 고치면 누구나 409 inactive-client — 지운 대상자에게 저장이다", async () => {

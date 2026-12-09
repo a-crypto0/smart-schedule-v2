@@ -8,12 +8,13 @@ import {
   holidayIndexYearId,
   isCompleteHolidayIndex,
 } from "@/domain/shared/holidayIndex";
+import type { ReportCacheDoc } from "@/server/cache/reportCacheDocs";
 
 export const REPORT_CACHES = "reportCaches";
 export const REPORT_SOURCES = "reportSources";
 
 export type ReportSourceKind =
-  | "schedules" | "houseCoachShifts" | "holidays" | "schedulesWorker" | "schedulesClient" | "clientNames";
+  | "schedules" | "houseCoachShifts" | "holidays" | "schedulesWorker" | "schedulesClient" | "clientNames" | "workerNames";
 
 export function monthKey(year: number, month: number): string {
   return `${year}-${pad2(month)}`;
@@ -53,7 +54,7 @@ export function versionsMatch(current: Record<string, number>, cached: unknown):
 export async function writeCache(
   db: Firestore,
   cacheId: string,
-  payload: Record<string, unknown>,
+  payload: ReportCacheDoc,
 ): Promise<void> {
   try {
     await db.collection(REPORT_CACHES).doc(cacheId).set(payload);

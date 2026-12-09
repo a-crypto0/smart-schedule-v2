@@ -45,6 +45,8 @@ describe("PATCH /api/admin/users/[uid]/active", () => {
     expect(fakeFirebase.docs.get("users/w1")).toMatchObject({ isActive: false });
     expect(directoryEntries()).not.toHaveProperty("w1");
     expect(fakeWritesTo("auditLogs/")[0].data).toMatchObject({ action: "admin.user.active.update", resourceId: "w1" });
+    // 디렉터리에서 빠지면 명세의 이름이 사본이 된다 — 명세 캐시의 이름 게이트를 같은 트랜잭션에서 올린다(설계 D3-04).
+    expect(fakeWritesTo("reportSources/workerNames-all")).toHaveLength(1);
   });
 
   it("재개 — Auth를 풀고 디렉터리에 다시 넣는다", async () => {
@@ -54,6 +56,7 @@ describe("PATCH /api/admin/users/[uid]/active", () => {
     expect((await patch("w1", { isActive: true })).status).toBe(200);
     expect(fakeFirebase.authUsers.get("w1")?.disabled).toBe(false);
     expect(directoryEntries()).toHaveProperty("w1", expect.objectContaining({ name: "김인력" }));
+    expect(fakeWritesTo("reportSources/workerNames-all")).toHaveLength(1);
   });
 
   it("문서 커밋이 실패하면 Auth를 원래대로 되돌리고 500 account-mutation-failed — 문서·디렉터리도 그대로다", async () => {

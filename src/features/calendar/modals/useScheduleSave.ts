@@ -22,6 +22,7 @@ import type { ScheduleEditorApi, ScheduleEditorSaveInput } from "@/services/sche
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Client, Schedule, ScheduleModalState, ScheduleWriteInput, Worker } from "@/types";
 import type { ScheduleFormErrors, ScheduleFormState } from "@/features/calendar/modals/ScheduleForm";
+import { countsSessions } from "@/domain/service/serviceRegistry";
 
 interface Params {
   user: AppUser | null;
@@ -44,7 +45,7 @@ interface Params {
 
 /** 시니어 월-금 회차 한도(소프트) — 이번 달 근무로 센다. 수정 중인 근무는 빼고 센다(A2-004: 편집한 회차 한도로). */
 function seniorSessionWarning(item: ScheduleWriteInput, client: Client | undefined, monthSchedules: Schedule[]): string | null {
-  if (item.service !== "시니어" || !client) return null;
+  if (!countsSessions(item.service) || !client) return null;
   const year = Number(item.date.slice(0, 4));
   const month = Number(item.date.slice(5, 7));
   const current = getSeniorSessionCount(item.clientId, year, month, monthSchedules.filter((s) => s.id !== item.id));

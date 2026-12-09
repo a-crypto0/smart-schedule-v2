@@ -12,7 +12,7 @@ export interface UnitPrice {
   maxMinutes: number;    // 미만(분) — exclusive
   basePrice: number;     // 기본 단가 (원)
   createdAt: ISOTimestamp;
-  updatedAt?: ISOTimestamp;
+  updatedAt: ISOTimestamp;
 }
 
 // 월별 시급(단가) 스냅샷 — 급여(직원별)·자부담(대상자별)

@@ -26,7 +26,7 @@ interface Options {
   selectedClientIds: string[];
   filterClients: string[];
   filterWorkers: string[];
-  /** 바우처(서비스) 필터 — 화면에서 걸러진 근무는 지우지 않는다. */
+  /** 서비스 필터 — 화면에서 걸러진 근무는 지우지 않는다. */
   filterServices: string[];
 }
 
@@ -152,7 +152,7 @@ export function useMonthDelete({
     // 화면 목록과 같은 3축 술어 — 화면에 없는 근무는 지우지 않는다.
     const filter = { clientIds: selectedClientIds, workerIds: filterWorkers, services: filterServices };
     const targetSchedules = monthlySchedules.filter((s) => matchesCalendarFilter(s, filter));
-    // 인력·바우처로 좁힌 상태면 할 일은 건드리지 않는다(할 일에는 담당 인력·바우처 축이 없다).
+    // 인력·서비스로 좁힌 상태면 할 일은 건드리지 않는다(할 일에는 담당 인력·서비스 축이 없다).
     const targetTodos = filterWorkers.length > 0 || filterServices.length > 0
       ? []
       : todos.filter((t) => t.clientId != null && selectedClientIds.includes(t.clientId));

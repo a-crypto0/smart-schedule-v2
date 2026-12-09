@@ -12,13 +12,14 @@ describe("getApiErrorMessage", () => {
   });
 
   it("supports explicit and domain-specific status policies", async () => {
-    const explicit = apiError("conflict", 409, { operationId: "reset-1" });
-    expect(explicit.status).toBe(409);
-    expect(await explicit.json()).toEqual({ error: "conflict", operationId: "reset-1" });
+    const explicit = apiError("data-reset-failed", undefined, { operationId: "reset-1" });
+    expect(explicit.status).toBe(500);
+    expect(await explicit.json()).toEqual({ error: "data-reset-failed", operationId: "reset-1" });
+    expect(apiError("schedule-not-found", 400).status).toBe(400);
 
-    const mapped = apiErrorResponse(new Error("custom"), () => 422);
+    const mapped = apiErrorResponse(new Error("schedule-overlap"), () => 422);
     expect(mapped.status).toBe(422);
-    expect(await mapped.json()).toEqual({ error: "custom" });
+    expect(await mapped.json()).toEqual({ error: "schedule-overlap" });
   });
 });
 
@@ -50,6 +51,13 @@ describe("apiErrorResponse — 코드가 아닌 메시지는 응답에서 지운
     const response = apiErrorResponse(new Error("NOT_FOUND: doc users/x schedule-not-found"), (message) =>
       (message.endsWith("-not-found") ? 400 : 500));
     expect(response.status).toBe(500);
+  });
+
+  it("표에 없는 코드 모양도 지운다 — 응답에 싣는 코드는 오류 코드표의 것뿐이다", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = apiErrorResponse(new Error("some-unlisted-code"));
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 500, body: { error: DEFAULT_API_ERROR } });
+    expect(log).toHaveBeenCalled();
   });
 
   it("코드는 그대로 통과하고 로그를 남기지 않는다", async () => {

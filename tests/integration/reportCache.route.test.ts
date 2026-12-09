@@ -4,6 +4,8 @@
 // 예전에는 미스 때 그 달 근무 전체(≈6,000건)를 읽고 대부분을 버렸다. 지금은 급여 대상 서비스만,
 // 자부담은 자부담 근무 + 그 근무자들의 같은 범위 근무만 읽는다. 여기서는 섞인 데이터를 넣고
 // "좁힌 조회로 만든 요약 = 전체를 읽어 만든 요약"을 고정한다.
+// 인력·코치 이름은 인력 디렉터리(`directories/workers`)의 현재 이름이 먼저이고, 없는 사람(사용 중지)은 근무의 사본이다(설계 D3-04).
+// 이름이 바뀌면 `workerNames` 게이트가 올라 캐시가 다시 계산된다.
 //
 // 실행: npm run test:integration (Firestore 에뮬레이터 필요).
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -62,7 +64,7 @@ const SCHEDULES: Schedule[] = [
 ];
 
 async function clearAll() {
-  for (const name of ["schedules", "clients", "holidays", "houseCoachShifts", "reportCaches", "reportSources"]) {
+  for (const name of ["schedules", "clients", "holidays", "houseCoachShifts", "reportCaches", "reportSources", "directories"]) {
     await db.recursiveDelete(db.collection(name));
   }
 }
@@ -107,5 +109,39 @@ describe("급여·자부담 미스 — 좁힌 조회 = 전체 조회", () => {
     expect(actual).toEqual(expected);
     // 같은 날 활동지원이 캡을 먼저 가져갔는지(형제 근무가 실제로 읽혔는지) 확인한다.
     expect(actual.rows[0].clientName).toBe("새이름-c1");
+  });
+});
+
+describe("인력 이름 — 현재 이름 먼저(설계 D3-04)", () => {
+  const entry = (name: string) => ({ name, role: "worker", roles: ["worker"] });
+  const writeDirectory = (entries: Record<string, unknown>, complete = true) =>
+    db.collection("directories").doc("workers").set({ entries, complete, updatedAt: NOW });
+  const payrollNames = async (forceRefresh: boolean) =>
+    (await getOrComputePayrollSummary(db as never, 2026, 6, forceRefresh)).rows.map((row) => [row.workerId, row.workerName]);
+
+  it("급여·자부담 명세는 디렉터리의 현재 이름, 디렉터리에 없는 사람은 근무의 사본", async () => {
+    // w3만 디렉터리에 있다 — w1은 사용 중지(사본 그대로).
+    await writeDirectory({ w3: entry("새근무자-w3") });
+    expect(await payrollNames(true)).toEqual([["w3", "새근무자-w3"]]);
+    const selfPay = await getOrComputeSelfPaySummary(db as never, 2026, 6, true);
+    expect([...new Set(selfPay.entries.map((row) => row.workerName))]).toEqual(["근무자-w1"]);
+
+    await writeDirectory({ w1: entry("새근무자-w1"), w3: entry("새근무자-w3") });
+    const renamed = await getOrComputeSelfPaySummary(db as never, 2026, 6, true);
+    expect([...new Set(renamed.entries.map((row) => row.workerName))]).toEqual(["새근무자-w1"]);
+  });
+
+  it("디렉터리가 조각이면(complete 없음) 아무도 바꾸지 않는다 — 사람마다 이름 출처가 갈리지 않게", async () => {
+    await writeDirectory({ w3: entry("새근무자-w3") }, false);
+    expect(await payrollNames(true)).toEqual([["w3", "근무자-w3"]]);
+  });
+
+  it("이름 게이트가 오르기 전에는 캐시를 그대로 주고, 오르면 다시 계산한다", async () => {
+    await writeDirectory({ w3: entry("새근무자-w3") });
+    expect(await payrollNames(false)).toEqual([["w3", "새근무자-w3"]]);
+    await writeDirectory({ w3: entry("또새이름-w3") });
+    expect(await payrollNames(false)).toEqual([["w3", "새근무자-w3"]]);
+    await db.collection("reportSources").doc("workerNames-all").set({ version: 1, updatedAt: NOW });
+    expect(await payrollNames(false)).toEqual([["w3", "또새이름-w3"]]);
   });
 });

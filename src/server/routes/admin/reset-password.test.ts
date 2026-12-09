@@ -1,7 +1,8 @@
 // src/server/routes/admin/reset-password.test.ts
 // 비밀번호 재설정 경로 — 행위자 역할 × 대상 겸직 × 담당 공유. 사회복지사가 worker를 겸한
 // 계정을 재설정해 응답의 임시 비밀번호로 겸한 역할의 권한을 얻던 사고(A3-001)를 막는다
-// (admin·staff 겸직은 관리자 탈취, coach 겸직은 staff에게 막아 둔 전 대상자 검색·근무 열람).
+// (admin·staff 겸직은 관리자 탈취, coach 겸직은 staff에게 막아 둔 전 대상자 검색·근무 열람). 담당 공유는 **활성** 대상자만 센다 —
+// 소속·메모 수정과 같은 술어(`staffLinkedToWorker`, 설계 D3-05).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { UserRole } from "@/types";
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   editor: vi.fn(),
   userGet: vi.fn(),
   clientsGet: vi.fn(),
+  clientWheres: [] as unknown[][],
   updateUser: vi.fn(),
   revokeRefreshTokens: vi.fn(),
   batchUpdate: vi.fn(),
@@ -25,7 +27,10 @@ vi.mock("@/server/firebase/admin", () => ({
   getAdminDb: () => ({
     collection: (name: string) => ({
       doc: (id = "auto-id") => ({ id, path: `${name}/${id}`, get: mocks.userGet }),
-      where: () => ({ get: mocks.clientsGet }),
+      where: function where(...condition: unknown[]) {
+        mocks.clientWheres.push(condition);
+        return { where, get: mocks.clientsGet };
+      },
     }),
     batch: () => ({
       update: mocks.batchUpdate,
@@ -55,15 +60,16 @@ function targetDoc(roles: UserRole[]) {
   return { exists: true, data: () => ({ name: "대상", role: roles[0], roles, isActive: true }) };
 }
 
-/** 사회복지사 담당 대상자 문서 — target1이 함께 배정됐는지(공유)를 정한다. */
-function myClients(shared: boolean) {
+/** 사회복지사 담당 대상자 문서 — target1이 함께 배정됐는지(공유)·그 대상자가 활성인지를 정한다. */
+function myClients(shared: boolean, isActive = true) {
   const assignedStaffIds = shared ? ["staff1", "target1"] : ["staff1", "someone-else"];
-  return { docs: [{ data: () => ({ assignedStaffIds }) }] };
+  return { docs: [{ data: () => ({ assignedStaffIds, isActive }) }] };
 }
 
 describe("POST /api/admin/reset-password", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mocks.clientWheres.length = 0;
     mocks.editor.mockResolvedValue(STAFF);
     mocks.clientsGet.mockResolvedValue(myClients(true));
     mocks.batchCommit.mockResolvedValue(undefined);
@@ -106,6 +112,25 @@ describe("POST /api/admin/reset-password", () => {
     expect(mocks.editor).toHaveBeenCalledWith("Bearer token", { checkRevoked: true });
     // 비밀번호를 바꾼 뒤에 세션을 끊어야 옛 비밀번호로 다시 받은 토큰이 남지 않는다.
     expect(mocks.updateUser.mock.invocationCallOrder[0]).toBeLessThan(mocks.revokeRefreshTokens.mock.invocationCallOrder[0]);
+  });
+
+  it("담당 공유는 그 사회복지사의 활성 담당 대상자에서 찾는다 — 쿼리에 활성 조건을 건다", async () => {
+    mocks.userGet.mockResolvedValue(targetDoc(["worker"]));
+
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.clientWheres).toEqual([["assignedStaffIds", "array-contains", "staff1"], ["isActive", "==", true]]);
+  });
+
+  it("지운(비활성) 대상자로만 이어진 지원인력은 재설정할 수 없다 — 지운 대상자는 사회복지사에게 없는 대상자다(설계 D3-05)", async () => {
+    mocks.userGet.mockResolvedValue(targetDoc(["worker"]));
+    mocks.clientsGet.mockResolvedValue(myClients(true, false));
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "unassigned-client" });
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+    expect(mocks.batchCommit).not.toHaveBeenCalled();
   });
 
   it("사회복지사는 담당을 공유하지 않는 지원인력을 재설정할 수 없다", async () => {

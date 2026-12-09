@@ -10,13 +10,18 @@ describe("accountCreateErrorMessage", () => {
     expect(accountCreateErrorMessage(new Error("login-id-taken"))).toBe("이미 사용 중인 아이디입니다.");
   });
 
-  it.each([new Error("Internal server error"), new Error("some-unknown-code"), "문자열 예외"])(
-    "모르는 오류(%s)는 코드·영문 없이 일반 문구",
+  it.each([new Error("Internal server error"), { unexpected: true }, undefined])(
+    "서버가 지운 예외·오류가 아닌 값(%s)은 일반 문구만",
     (error) => {
-      const message = accountCreateErrorMessage(error);
-      expect(message).toBe("계정을 만들지 못했습니다. 잠시 후 다시 시도해주세요.");
+      expect(accountCreateErrorMessage(error)).toBe("계정을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.");
     },
   );
+
+  // 서버 코드는 모두 오류 코드표에 있다 — 표에 없는 것은 화면이 만든 진단 코드·브라우저 원문뿐이고, 원격 지원을 위해 일반 문구 뒤에 붙인다(설계 D5-05).
+  it("표에 없는 코드는 일반 문구 뒤에 진단용으로만 붙인다", () => {
+    expect(accountCreateErrorMessage(new Error("some-unknown-code")))
+      .toBe("계정을 만들지 못했습니다. 잠시 후 다시 시도해 주세요. (some-unknown-code)");
+  });
 });
 
 // 관리자 안전장치(B5-015) — 계정 수정·사용 중지·가입 승인 실패의 새 코드도 우리말로.
@@ -30,8 +35,9 @@ describe("accountErrorMessage", () => {
     expect(accountErrorMessage(new Error(code), "실패")).toBe(message);
   });
 
-  it("모르는 코드는 넘겨받은 문구", () => {
-    expect(accountErrorMessage(new Error("boom"), "변경 중 오류가 발생했습니다.")).toBe("변경 중 오류가 발생했습니다.");
+  it("모르는 오류는 넘겨받은 문구 뒤에 진단용으로 붙인다", () => {
+    expect(accountErrorMessage(new Error("boom"), "변경 중 오류가 발생했습니다.")).toBe("변경 중 오류가 발생했습니다. (boom)");
+    expect(accountErrorMessage(new Error("Internal server error"), "변경 중 오류가 발생했습니다.")).toBe("변경 중 오류가 발생했습니다.");
   });
 });
 

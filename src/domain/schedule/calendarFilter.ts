@@ -13,11 +13,11 @@ interface CalendarFilter {
   clientIds: readonly string[];
   /** 지원인력 필터 — 비어 있으면 전체 */
   workerIds: readonly string[];
-  /** 바우처(서비스) 필터 — 비어 있으면 전체 */
+  /** 서비스 필터 — 비어 있으면 전체 */
   services: readonly string[];
 }
 
-/** 화면 필터의 지원인력·바우처 두 축 — 대상자를 고르지 않은 지원인력 본인 화면도 이 둘은 적용한다. */
+/** 화면 필터의 지원인력·서비스 두 축 — 대상자를 고르지 않은 지원인력 본인 화면도 이 둘은 적용한다. */
 export function matchesWorkerAndServiceFilter(
   schedule: Pick<Schedule, "workerId" | "service">,
   filter: Pick<CalendarFilter, "workerIds" | "services">,

@@ -22,7 +22,8 @@
 // 서버 라우트는 이 값을 넘기지 않는다 — 요청 본문으로 바꿀 수 없고, server/에서 쓰지 못하게 `server/routes/schedules.saveRules.test.ts`가 막는다.
 //
 // 판정만 한다 — 무엇을 읽을지(조회 범위)는 호출부가 정한다. 서버는 같은 근무자·같은 대상자 축의 D±2일을 읽는다(`docs/구동흐름도.md` §1).
-import { staffClientMutationError } from "@/domain/access/permissions";
+import { isClientAssignedTo, staffClientMutationError } from "@/domain/access/permissions";
+import type { ApiErrorCode } from "@/domain/shared/apiErrorCodes";
 import { hasRole } from "@/domain/access/roles";
 import {
   type CareCoachAnnualOverflow,
@@ -35,6 +36,7 @@ import { checkClientOverlap, checkWorkerOverlap, type TimeSlot } from "@/domain/
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { calcWork, type WorkCalcResult } from "@/domain/schedule/workCalculation";
 import type { Client, Schedule, ScheduleWriteInput, UserRole } from "@/types";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 /** 저장하는 사람 — 서버가 정규화한 편집자 역할(admin이 staff보다 우선). */
 interface ScheduleWriteEditor {
@@ -83,7 +85,7 @@ export interface ScheduleWriteCheckContext {
 /** 배정할 수 없는 이유 — 인력 문서 없음 · 지원인력 역할 없음 · 사용 중지 · 그 대상자의 담당 아님. */
 export type InvalidAssignmentReason = "worker-missing" | "not-worker" | "worker-inactive" | "not-assigned";
 
-type Failure<Code extends string, Details> = { ok: false; code: Code; details: Details };
+type Failure<Code extends ApiErrorCode, Details> = { ok: false; code: Code; details: Details };
 
 /** 저장을 막는 판정 — `code`는 서버 오류 코드 그대로(화면 문구는 `scheduleErrorMessage`가 코드로 만든다). */
 export type ScheduleWriteFailure =
@@ -157,22 +159,23 @@ export function checkScheduleWrite(
   item: ScheduleWriteInput,
   context: ScheduleWriteCheckContext,
 ): ScheduleWritePass | ScheduleWriteFailure {
-  const { client, editor } = context;
+  const { client, editor, previous } = context;
+  // 사회복지사의 범위(저장할 대상자·수정 전 대상자의 담당)를 대상자 상태·인력 배정보다 **먼저** 본다 — 범위 밖 대상자 id로 그 대상자가
+  // 활성인지, 인력이 그 대상자의 담당인지 알 수 없게(사전 판정은 이유까지 준다 — 설계 D3-05).
+  const previousError = editor.role === "staff" && previous ? staffClientMutationError(editor, previous.client) : null;
+  if (editor.role === "staff") {
+    if (!client || !isClientAssignedTo(client, editor.uid)) return fail("unassigned-client", { clientId: item.clientId });
+    if (previousError === "unassigned-client") return fail(previousError, { clientId: previous!.clientId });
+  }
+  // 범위 안에서는 예전 순서 그대로 — 지운 대상자**에게** 저장(그 대상자 그대로 고치기 포함)은 누구나 `inactive-client`, 그다음 인력 배정,
+  // 그다음 수정 전 대상자가 지운 대상자면 `client-not-found`(사용자 결정 2026-11-25).
   if (!isSchedulableClient(client)) return fail("inactive-client", { clientId: item.clientId });
   // 공백(미배정) 근무는 실제 근무자가 없으므로 근무자 존재/역할/배정 검증을 건너뛴다.
   const assignmentReason = scheduleAssignmentIssue(item, client, context.worker);
   if (assignmentReason && context.invalidAssignment !== "warn") {
     return fail("invalid-assignment", { workerId: item.workerId, reason: assignmentReason });
   }
-  if (editor.role === "staff") {
-    if (!client.assignedStaffIds?.includes(editor.uid)) return fail("unassigned-client", { clientId: item.clientId });
-    // 수정 전 대상자 — 지운(비활성)·없는 대상자는 없는 대상자와 같은 답이다(담당 여부보다 먼저). 저장할 대상자는 1에서 이미 활성이다.
-    const { previous } = context;
-    if (previous) {
-      const previousError = staffClientMutationError(editor, previous.client);
-      if (previousError) return fail(previousError, { clientId: previous.clientId });
-    }
-  }
+  if (previousError) return fail(previousError, { clientId: previous!.clientId });
 
   const slot = toWriteSlot(item);
   const slots = context.others.map(toWriteSlot);
@@ -206,7 +209,7 @@ export function checkScheduleWrite(
   }
   const hasWarning = dailyLimitExcess !== null;
   // (하드면 위에서 막혔으니 여기 남은 넘침은 소프트다.)
-  if (item.service === "돌봄코치") {
+  if (hasAnnualLimit(item.service)) {
     // 숫자가 아니거나 음수인 한도는 건너뛰지 않고 거부한다.
     const annualLimit = resolveCareCoachAnnualLimit(client);
     if (annualLimit === null) return fail("invalid-client-limit", { clientId: item.clientId });
@@ -291,7 +294,7 @@ export function checkScheduleWriteBatch(
 
     const schedule = toPlanned(item, check, index);
     planned.push(schedule);
-    if (item.service === "돌봄코치") {
+    if (hasAnnualLimit(item.service)) {
       for (const year of scheduleAttributedYears(schedule)) {
         const key = annualKey(year, item.clientId);
         annualAdded.set(key, [...(annualAdded.get(key) ?? []), schedule]);

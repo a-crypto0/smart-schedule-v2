@@ -33,7 +33,7 @@ const clients = Array.from({ length: PATTERN_COUNT }, (_, i) => ({
 const patterns: Pattern[] = clients.map((client, i) => ({
   id: `p${i}`, clientId: client.id, clientName: client.name, dayOfWeek: [1, 2, 3, 4, 5], service: "주간활동",
   workerId: `w${i}`, workerName: `지원인력${i}`, startTime: "09:00", endTime: "12:00", skipHolidays: false,
-  holidayPolicy: "include", note: "", isActive: true, createdAt: "",
+  holidayPolicy: "include", note: "", isActive: true, createdAt: "", updatedAt: "",
 }));
 const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"] } as AppUser;
 

@@ -7,8 +7,7 @@ import { calcWork } from "@/domain/schedule/workCalculation";
 import { allocateTypeADayBonusMinutes } from "@/domain/schedule/typeABonusAllocation";
 import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/domain/payroll/rateSheet";
 import { csvRow } from "@/domain/shared/csv/core";
-
-const SELF_PAY_SERVICE = "자부담";
+import { isSelfPayService, SELF_PAY_SERVICE } from "@/domain/service/serviceRegistry";
 
 export interface SelfPayEntry {
   id: string;
@@ -48,7 +47,7 @@ export function calcSelfPayEntry(
   // 생략하면 이 근무 단독 기준(calcWork)으로 계산한다.
   allocatedBonusMinutes?: number,
 ): SelfPayEntry | null {
-  if (schedule.service !== SELF_PAY_SERVICE) return null;
+  if (!isSelfPayService(schedule.service)) return null;
 
   const result = calcWork({
     date: schedule.date,

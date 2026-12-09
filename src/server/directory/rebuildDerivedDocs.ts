@@ -11,23 +11,27 @@
 // 이미 붙어 있는 onSnapshot이 다시 발화해 폴백이 자동으로 풀린다. 운영자가 할 일은 없다.
 import { type Firestore } from "@/server/firebase/firestore";
 import { singleFlight } from "@/server/cache/singleFlight";
+import { queueReportSourceBumps } from "@/server/cache/reportCache";
 import {
   buildHolidayIndexDates,
   DERIVED_DOC_COMPLETE_FIELD,
   HOLIDAY_INDEX_COLLECTION,
   holidayIndexYearId,
   isCompleteHolidayIndex,
+  type HolidayIndexDoc,
 } from "@/domain/shared/holidayIndex";
 import {
   DIRECTORIES_COLLECTION,
   WORKER_DIRECTORY_DOC_ID,
   buildWorkerDirectoryEntries,
   isCompleteWorkerDirectory,
+  type WorkerDirectoryDoc,
 } from "@/domain/access/workerDirectory";
 import {
   CLIENT_DIRECTORY_DOC_ID,
   buildClientDirectoryEntries,
   isCompleteClientDirectory,
+  type ClientDirectoryDoc,
 } from "@/domain/access/clientDirectory";
 
 interface RebuildResult {
@@ -63,11 +67,15 @@ async function rebuildWorkerDirectory(db: Firestore, now: string): Promise<void>
     snap.docs.map((doc) => ({ ...doc.data(), uid: doc.id })),
   );
   // merge 없이 통째로 덮어쓴다 — 비활성·삭제된 사람이 요약에 남지 않게 한다.
-  await db.collection(DIRECTORIES_COLLECTION).doc(WORKER_DIRECTORY_DOC_ID).set({
+  // 명세서는 완성된 디렉터리에서만 현재 이름을 쓰므로(설계 D3-04) 같은 batch에서 이름 게이트를 올린다 — 쓰기 +1.
+  const batch = db.batch();
+  batch.set(db.collection(DIRECTORIES_COLLECTION).doc(WORKER_DIRECTORY_DOC_ID), {
     entries,
     [DERIVED_DOC_COMPLETE_FIELD]: true,
     updatedAt: now,
-  });
+  } satisfies WorkerDirectoryDoc);
+  queueReportSourceBumps(batch, db, "workerNames", ["all"], now);
+  await batch.commit();
 }
 
 async function rebuildClientDirectory(db: Firestore, now: string): Promise<void> {
@@ -80,7 +88,7 @@ async function rebuildClientDirectory(db: Firestore, now: string): Promise<void>
     entries,
     [DERIVED_DOC_COMPLETE_FIELD]: true,
     updatedAt: now,
-  });
+  } satisfies ClientDirectoryDoc);
 }
 
 async function rebuildHolidayIndex(
@@ -108,7 +116,7 @@ async function rebuildHolidayIndex(
       dates: buildHolidayIndexDates(byYear.get(year) ?? []),
       [DERIVED_DOC_COMPLETE_FIELD]: true,
       updatedAt: now,
-    });
+    } satisfies HolidayIndexDoc);
   }
   await batch.commit();
 }

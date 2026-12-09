@@ -10,6 +10,7 @@ import { FieldValue, type DocumentData, type DocumentReference, type Firestore, 
 import { buildScheduleAuditLog } from "@/domain/audit/auditLog";
 import type { TimeSlot } from "@/domain/schedule/overlap";
 import { dayTypeOf } from "@/domain/coach/houseCoachValidation";
+import { coachWeeksToLock } from "@/domain/coach/houseCoachWriteCost";
 import { chunkForInQuery } from "@/domain/shared/inQueryChunk";
 import { occupiedDates } from "@/domain/shared/dateHelpers";
 import { scheduleAttributedYears } from "@/domain/schedule/careCoachLimit";
@@ -20,6 +21,7 @@ import {
 } from "@/domain/shared/holidayIndex";
 import type { AuditActor } from "@/domain/audit/auditLog";
 import type { HouseCoachDayType, Schedule } from "@/types";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 export function mapScheduleDoc(doc: { id: string; data(): DocumentData | undefined }): Schedule {
   return { id: doc.id, ...doc.data() } as Schedule;
@@ -37,6 +39,14 @@ export function collectDateLockIds(items: Array<{ date: string; isOvernightEnd?:
 }
 
 /**
+ * 주거코치 주 락 id(`coachWeek-{월요일}-{coachId}`) — 저장할 근무의 (코치·주)마다 1건(범위는 `coachWeeksToLock` — 서버와 쓰기 수가 같은 식을 쓴다).
+ * 같은 코치·같은 주의 다른 날을 동시에 저장하면 날짜 락이 달라 둘 다 주 52시간 검사를 통과했다(E39 ⑤). 날짜 락과 한 번에 읽는다.
+ */
+export function collectCoachWeekLockIds(saves: Parameters<typeof coachWeeksToLock>[0]): string[] {
+  return coachWeeksToLock(saves).map((key) => `coachWeek-${key}`);
+}
+
+/**
  * 근무 변경이 직렬화돼야 하는 락 문서 id.
  *
  * 같은 날짜(자정 넘김이면 익일까지)를 만지는 변경끼리(`collectDateLockIds`), 그리고 돌봄코치는 연간 한도를 공유하는
@@ -50,7 +60,7 @@ export function collectScheduleLockIds(
   const lockIds = new Set<string>();
   for (const schedule of schedules) {
     collectDateLockIds([schedule]).forEach((id) => lockIds.add(id));
-    if (schedule.service === "돌봄코치") {
+    if (hasAnnualLimit(schedule.service)) {
       scheduleAttributedYears(schedule).forEach((year) => lockIds.add(`annual-${year}-${schedule.clientId}`));
     }
   }

@@ -1,6 +1,6 @@
 // src/domain/access/accountCsv.ts
 // 계정 CSV — 이름·아이디·비밀번호·역할.
-import { ALL_ROLES, normalizeRoles } from "@/domain/access/roles";
+import { ALL_ROLES, normalizeRoles, ROLE_TABLE } from "@/domain/access/roles";
 import type { UserRole } from "@/types";
 import { parseCSV, resolveHeaderIndexOrError, type ParseError } from "@/domain/shared/csv/core";
 
@@ -13,12 +13,9 @@ export interface ParsedAccount {
 }
 
 /** 화면에 쓰는 한글 역할명도 CSV에서 그대로 받는다 (영문 코드와 혼용 가능) */
-const ROLE_ALIASES: Record<string, UserRole> = {
-  admin: "admin", 관리자: "admin",
-  staff: "staff", 사회복지사: "staff",
-  worker: "worker", 지원인력: "worker",
-  coach: "coach", 주거코치: "coach",
-};
+const ROLE_ALIASES: Record<string, UserRole> = Object.fromEntries(
+  ALL_ROLES.flatMap((role) => [[role, role], [ROLE_TABLE[role].label, role]]),
+);
 
 /** 오류 목록에서 가린 칸 — 적은 값은 옮기지 않는다(B5-019). */
 const MASKED = "(가림)";

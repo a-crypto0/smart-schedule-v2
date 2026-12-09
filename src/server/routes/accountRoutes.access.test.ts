@@ -6,7 +6,8 @@
 //    문서·점검 플래그 밖의 읽기·쓰기·Auth 호출 0).
 //  - 계정 라우트(`/api/admin/*`·비밀번호 변경)는 **토큰 폐기를 Auth 백엔드에 확인**한다 — Auth에서 사용 중지된 계정은 403
 //    `active-user-required`. 초기화(진행 상태 조회 포함)만 점검 중에 통하고, 임시 비밀번호 계정은 비밀번호 변경만 통한다.
-//  - 사회복지사가 다루는 계정의 판정(`canStaffManageWorkerAccount` — 겸직 계정 제외, A3-001)은 reset-password·users/[uid] 라우트 테스트가 본다.
+//  - 사회복지사가 다루는 계정의 판정(`canStaffManageWorkerAccount` — 겸직 계정 제외, A3-001 · `staffLinkedToWorker` — 활성 대상자 공유,
+//    설계 D3-05)은 reset-password·users/[uid] 라우트 테스트가 본다.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { UserRole } from "@/types";
@@ -30,7 +31,7 @@ import { POST as userApproval } from "./admin/users/[uid]/approval";
 import { POST as changePassword } from "./account/password";
 import { POST as rebuildDirectories } from "./directories/rebuild";
 import { GET as parseAvailabilityConfig, POST as parseAvailability } from "./ai/parse-availability";
-import { GET as parseRosterConfig } from "./ai/parse-roster";
+import { GET as parseRosterConfig, POST as parseRoster } from "./ai/parse-roster";
 
 /** 행위자 — uid가 곧 이름이다(`Bearer <uid>`). 겸직은 합집합이고 역할 순서(`roles[0]` = 대표 역할)와 무관해야 한다. */
 const ACTORS = {
@@ -96,6 +97,7 @@ const notConfigured = async (response: Response) => {
 
 const NEW_ACCOUNT = { loginId: "new01", password: "secret12", name: "새 인력", roles: ["worker"] };
 const PARSE_INPUT = { text: "15일 병원", year: 2026, month: 11, candidates: [{ id: "w1", name: "인력" }] };
+const ROSTER_INPUT = { text: "김민수 님 수요일 돌봄코치 1시간 늘려줘", year: 2026, month: 11, clients: [{ id: "c1", name: "김민수" }], workers: [] };
 
 const ROUTES: RouteCase[] = [
   { name: "GET /api/admin/accounts", call: send(accountsGet, "GET", "/api/admin/accounts"),
@@ -136,6 +138,9 @@ const ROUTES: RouteCase[] = [
     allowed: EDITORS, deniedWith: "editor-required", expectAllowed: notConfigured },
   { name: "GET /api/ai/parse-roster", call: send(parseRosterConfig, "GET", "/api/ai/parse-roster"),
     allowed: EDITORS, deniedWith: "editor-required", expectAllowed: configuredFalse },
+  // 행렬 빈칸(설계 D3-05) — 근무표 조정 해석도 편집자만, 키가 없으면 호출 한도·외부 호출 없이 거부한다.
+  { name: "POST /api/ai/parse-roster", call: send(parseRoster, "POST", "/api/ai/parse-roster", ROSTER_INPUT),
+    allowed: EDITORS, deniedWith: "editor-required", expectAllowed: notConfigured },
 ];
 
 let actorUid = "";

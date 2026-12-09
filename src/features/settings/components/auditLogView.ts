@@ -1,6 +1,6 @@
 // src/features/settings/components/auditLogView.ts
 import type { AuditAction, AuditLog } from "@/domain/audit/auditLog";
-import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
+import { houseCoachDayTypeLabel } from "@/constants";
 import { round2 } from "@/domain/shared/rounding";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
@@ -61,6 +61,43 @@ const LEGACY_ACTION_ALIASES: Record<string, AuditAction> = {
   "ai-roster-parse": "ai.parseRoster",
 };
 
+type PrefixOf<Action> = Action extends `${infer Resource}.${string}` ? Resource : never;
+/** 기록 종류 — action의 첫 마디(`schedule.create` → `schedule`). */
+type AuditResource = PrefixOf<AuditAction>;
+
+/**
+ * 변경 이력 거르기 — 기록 종류 전부(`Record<AuditResource, …>`라 action을 더하면 여기도 채워야 tsc가 통과한다, 설계 D5-06).
+ * 표 선언 순서 = 선택지 순서.
+ */
+const AUDIT_RESOURCE_LABELS: Record<AuditResource, string> = {
+  schedule: "근무",
+  client: "대상자",
+  todo: "할일",
+  pattern: "패턴",
+  scenario: "시나리오",
+  houseCoachShift: "주거코치 근무",
+  workerAvailability: "근무 불가",
+  staffAttendance: "근태",
+  holiday: "공휴일",
+  unitPrice: "단가",
+  monthlyRate: "월 시급",
+  settings: "설정",
+  ai: "AI 해석",
+  admin: "계정/관리",
+  account: "비밀번호 변경",
+  user: "가입",
+  system: "운영 스크립트",
+};
+
+export const AUDIT_RESOURCE_FILTERS: ReadonlyArray<{ value: AuditResource; label: string }> = (
+  Object.entries(AUDIT_RESOURCE_LABELS) as Array<[AuditResource, string]>
+).map(([value, label]) => ({ value, label }));
+
+/** 기록이 고른 종류인가 — 빈 값은 전체. 첫 마디가 같아야 한다(`houseCoach`가 `houseCoachShift`를 잡지 않게). */
+export function matchesAuditResource(action: string, resource: string): boolean {
+  return resource === "" || action.startsWith(`${resource}.`);
+}
+
 export function formatAuditAction(action: string): string {
   return ACTION_LABELS[(LEGACY_ACTION_ALIASES[action] ?? action) as AuditAction] ?? action;
 }
@@ -82,7 +119,7 @@ export function formatAuditSummary(log: AuditLog): string {
   if (log.resource === "houseCoachShifts") {
     const s = log.summary;
     if (s.dayType && s.dayType !== "work") {
-      const label = HOUSE_COACH_DAY_TYPE_LABELS[s.dayType] ?? s.dayType;
+      const label = houseCoachDayTypeLabel(s.dayType);
       const education = typeof s.educationMinutes === "number" ? ` ${round2(s.educationMinutes / 60)}h` : "";
       return `${s.date} ${s.coachName} ${label}${education}`;
     }

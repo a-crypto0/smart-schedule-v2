@@ -12,7 +12,7 @@ const baseClient: Client = {
 };
 
 describe("getClientLimitChips", () => {
-  it("returns chips for set limits in SERVICES order with correct units", () => {
+  it("returns chips for set limits in SERVICE_NAMES order with correct units", () => {
     const client: Client = {
       ...baseClient,
       serviceLimits: { 주간활동: 20, 활동지원: 40, 시니어: 12, 방문요양: 30 },
@@ -20,7 +20,7 @@ describe("getClientLimitChips", () => {
 
     const chips = getClientLimitChips(client);
 
-    // SERVICES 순서: 활동지원 → 방문요양 → 주간활동 → ... → 시니어
+    // SERVICE_NAMES 순서: 활동지원 → 방문요양 → 주간활동 → ... → 시니어
     expect(chips.map((c) => c.service)).toEqual(["활동지원", "방문요양", "주간활동", "시니어"]);
     expect(chips.find((c) => c.service === "시니어")?.unit).toBe("회");
     expect(chips.find((c) => c.service === "활동지원")).toEqual({ service: "활동지원", value: 40, unit: "h" });

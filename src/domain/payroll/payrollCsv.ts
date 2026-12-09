@@ -2,7 +2,7 @@
 // 급여명세서 CSV 출력 — 계산이 아니라 표현이다. payroll.ts가 계산 결과를 주면
 // 여기서 엑셀에서 열 수 있는 형태로 늘어놓는다(예전에는 계산과 한 파일에 있었다).
 import { csvRow } from "@/domain/shared/csv/core";
-import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
+import { houseCoachDayTypeLabel } from "@/constants";
 import type { CoachPayrollSummary } from "@/domain/payroll/coachPayroll";
 import { calcAmount, resolveRate, type RateSheetValues } from "@/domain/payroll/rateSheet";
 import { applyPayrollRates, type PayrollSummary } from "@/domain/payroll/payroll";
@@ -32,7 +32,7 @@ export function buildPayrollCsv(
       entry.date,
       entry.workerName,
       entry.dayType && entry.dayType !== "work"
-        ? `${entry.service}(${HOUSE_COACH_DAY_TYPE_LABELS[entry.dayType] ?? entry.dayType})`
+        ? `${entry.service}(${houseCoachDayTypeLabel(entry.dayType)})`
         : entry.service,
       entry.basicHours,
       entry.overtimeBonusHours,

@@ -13,7 +13,7 @@ import {
 import { buildPayrollCsv } from "@/domain/payroll/payrollCsv";
 import { summarizeCoachPayroll } from "@/domain/payroll/coachPayroll";
 import { resolveRate } from "@/domain/payroll/rateSheet";
-import { HOUSE_COACH_DAY_TYPE_LABELS } from "@/constants";
+import { houseCoachDayTypeLabel } from "@/constants";
 import type { HouseCoachConfig } from "@/types";
 import toast from "react-hot-toast";
 import { round2 } from "@/domain/shared/rounding";
@@ -274,7 +274,7 @@ export function PayrollPanel() {
                   <div>
                     <div className="font-medium text-foreground">
                       {entry.date} · {entry.workerName} · {entry.service}
-                      {isMarker && ` (${HOUSE_COACH_DAY_TYPE_LABELS[entry.dayType!] ?? entry.dayType})`}
+                      {isMarker && ` (${houseCoachDayTypeLabel(entry.dayType!)})`}
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5">
                       {isMarker

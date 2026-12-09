@@ -1,12 +1,14 @@
 // src/domain/client/clientMutation.ts
-import { SERVICES } from "@/constants";
-import type { Client } from "@/types";
+import type { Client, UserRole } from "@/types";
 import { isValidPeriodYear, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { normalizeWeeklyWindows } from "@/domain/availability/availability";
 import { sanitizeTeamName } from "@/domain/team/teamConfig";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { staffClientMutationError } from "@/domain/access/permissions";
+import { hasAnyRole } from "@/domain/access/roles";
+import { countsSessions, isServiceName } from "@/domain/service/serviceRegistry";
+import { LTC_CLIENT_GRADES } from "@/domain/service/voucherPricing";
 
 const CLIENT_SERVICE_SETTING_FIELDS = [
   "serviceLimits",
@@ -44,16 +46,16 @@ const CLIENT_DELETE_FIELDS = [
   "defaultSessionHours",
 ] as const;
 
+// 옛 `시니어SessionLimit`은 받지 않는다 — 시니어 회차 한도의 정본은 `serviceLimits.시니어` 하나다(설계 D1-03). 남은 옛 값은
+// 읽기 폴백(`getSeniorSessionLimit`)이 받고 `npm run check:legacy`가 센다.
 const CLIENT_ADMIN_MUTATION_FIELDS = [
   "name",
   "assignedStaffIds",
   "isActive",
   "team",
-  "시니어SessionLimit",
   ...CLIENT_SERVICE_SETTING_FIELDS,
 ] as const;
 
-const SERVICE_SET = new Set<string>(SERVICES);
 const STAFF_FIELD_SET = new Set<string>(CLIENT_SERVICE_SETTING_FIELDS);
 const DELETE_FIELD_SET = new Set<string>(CLIENT_DELETE_FIELDS);
 const ADMIN_FIELD_SET = new Set<string>(CLIENT_ADMIN_MUTATION_FIELDS);
@@ -85,9 +87,9 @@ function sanitizeServiceLimits(value: unknown): Record<string, number> {
   if (!isPlainObject(value)) throw new Error("invalid-client-input");
   const result: Record<string, number> = {};
   Object.entries(value).forEach(([service, limit]) => {
-    if (!SERVICE_SET.has(service)) throw new Error("invalid-client-input");
+    if (!isServiceName(service)) throw new Error("invalid-client-input");
     assertFiniteNonNegative(limit);
-    if (service === "시니어" && !Number.isInteger(limit)) throw new Error("invalid-client-input");
+    if (countsSessions(service) && !Number.isInteger(limit)) throw new Error("invalid-client-input");
     result[service] = limit;
   });
   return result;
@@ -193,12 +195,6 @@ function sanitizeClientData(value: unknown): Partial<Client> {
         if (typeof fieldValue !== "boolean") throw new Error("invalid-client-input");
         result.splitBonusAtMidnight = fieldValue;
         break;
-      case "시니어SessionLimit":
-        if (typeof fieldValue !== "number" || !Number.isFinite(fieldValue) || fieldValue < 0 || !Number.isInteger(fieldValue)) {
-          throw new Error("invalid-client-input");
-        }
-        result.시니어SessionLimit = fieldValue;
-        break;
       case "team": {
         const team = sanitizeTeamName(fieldValue);
         if (team === undefined) throw new Error("invalid-client-input");
@@ -250,15 +246,15 @@ export function assertClientMutationAllowed(input: ClientMutationInput, role: "a
 }
 
 /**
- * 이미 있는 대상자를 고쳐도 되는가 — 없으면 누구나 `client-not-found`. 사회복지사는 담당인 **활성** 대상자만:
- * 지운(비활성) 대상자는 없는 대상자와 같은 답이고 담당 여부보다 먼저 본다(`staffClientMutationError` — 사용자 결정 2026-11-25).
- * 관리자는 지운 대상자도 고친다(다시 활성으로 돌리기·정리).
+ * 이미 있는 대상자를 고쳐도 되는가 — 사회복지사는 `staffClientMutationError` 그대로: 범위(담당) 밖이면 없는 대상자도 403 `unassigned-client`
+ * (설계 D3-05 — 지웠는지·있는지 드러나지 않는다), 담당인데 지웠으면 404 `client-not-found`(사용자 결정 2026-11-25). 관리자는 없으면
+ * `client-not-found`이고 지운 대상자도 고친다(다시 활성으로 돌리기·정리).
  */
 export function assertStaffCanMutateClient(
   editor: { uid: string; role: "admin" | "staff" },
   client: Client | undefined,
 ): void {
-  if (!client) throw new Error("client-not-found");
+  if (editor.role === "admin" && !client) throw new Error("client-not-found");
   const blocked = staffClientMutationError(editor, client);
   if (blocked) throw new Error(blocked);
 }
@@ -297,4 +293,53 @@ export function assertClientCarryoverYear(
     && next.활동지원CarryoverStartYear === undefined) {
     throw new Error("invalid-client-input");
   }
+}
+
+/** 활동지원 재원 합계 — 소수 둘째 자리까지 같으면 같다(화면이 같은 덧셈으로 보낸다). */
+const ACTIVITY_TOTAL_TOLERANCE = 0.005;
+
+/**
+ * 활동지원 월 한도(`serviceLimits.활동지원`) = 재원(`활동지원Voucher`) 합계 — 서버가 강제한다(설계 D1-03, 화면 `clientEditorForm`은
+ * 합계를 따로 입력받지 않고 재원을 더해 보낸다). 둘 중 하나를 쓰거나 지우는 요청만 저장 뒤 모양을 본다 — 다른 칸만 고치는 요청은
+ * 옛 문서(재원 없이 합계만)를 막지 않는다. 키 없음은 0이다.
+ */
+export function assertClientActivityTotal(
+  existing: Client | undefined,
+  data: Partial<Client>,
+  deleteFields: string[],
+): void {
+  const touched = ["serviceLimits", "활동지원Voucher"].some((field) => Object.hasOwn(data, field) || deleteFields.includes(field));
+  if (!touched) return;
+  const next = applyClientMutationForAudit(existing, existing?.id ?? "new-client", data, deleteFields);
+  const total = next.serviceLimits?.["활동지원"] ?? 0;
+  const sources = Object.values(next.활동지원Voucher ?? {}).reduce<number>((sum, hours) => sum + (hours ?? 0), 0);
+  if (Math.abs(total - sources) > ACTIVITY_TOTAL_TOLERANCE) throw new Error("client-activity-total-mismatch");
+}
+
+/**
+ * 장기요양 등급은 목록(`LTC_CLIENT_GRADES`) 안의 값만 새로 쓴다 — 글자가 조금만 달라도 단가 매칭이 안 돼 장기요양 금액이
+ * 조용히 0원이 된다(설계 D5-04). 이미 저장된 옛 값을 그대로 다시 보내는 것은 막지 않는다(다른 칸을 고치는 저장이 막히지 않게 —
+ * 목록 밖 옛 값은 `npm run check:legacy`가 센다).
+ */
+export function assertClientLtcGrade(existing: Client | undefined, data: Partial<Client>): void {
+  const grade = data.장기요양Grade;
+  if (grade === undefined || grade === existing?.장기요양Grade) return;
+  if (!(LTC_CLIENT_GRADES as readonly string[]).includes(grade)) throw new Error("invalid-ltc-grade");
+}
+
+/**
+ * 담당자 배열에 **새로** 넣는 id — 서버는 이 id만 사용자 문서와 대조한다(`isEligibleClientAssignee`, 설계 D3-03). 이미 든 id는 계정이
+ * 사용 중지되거나 역할을 잃었어도 그대로 둘 수 있다 — 빼는 저장·다른 칸을 고치는 저장이 막히지 않게.
+ */
+export function addedClientAssignees(existing: Pick<Client, "assignedStaffIds"> | undefined, data: Partial<Client>): string[] {
+  const kept = new Set(existing?.assignedStaffIds ?? []);
+  return (data.assignedStaffIds ?? []).filter((id) => !kept.has(id));
+}
+
+/**
+ * 담당자로 새로 넣을 수 있는 계정 — 있고·활성(`isActive === true`)·사회복지사 또는 지원인력(겸직 포함). 담당 배열은 rules·서버의 권한
+ * 판정 필드라 없는 id·다른 역할의 id가 들어가면 안 된다. 화면의 담당자 선택(`AssignedStaffPicker`)도 같은 사람만 보인다.
+ */
+export function isEligibleClientAssignee(user: { isActive?: boolean; role?: UserRole; roles?: UserRole[] } | undefined): boolean {
+  return user?.isActive === true && hasAnyRole(user, ["staff", "worker"]);
 }

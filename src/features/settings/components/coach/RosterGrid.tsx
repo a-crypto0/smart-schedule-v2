@@ -3,7 +3,7 @@
 // HouseCoachRosterPanel에서 분리(동작 불변, B1 3-E). 그리기만 하고, 칸을 누르면 받은 onCellClick으로 알린다(관리자만 눌린다).
 "use client";
 import type { MouseEvent } from "react";
-import { WEEKDAY_LABELS } from "@/constants";
+import { HOUSE_COACH_DAY_TYPE_TABLE, WEEKDAY_LABELS } from "@/constants";
 import { round1 } from "@/domain/shared/rounding";
 import type { HouseCoachShift, Worker } from "@/types";
 import { rosterCellKey, type RosterDay } from "./useHouseCoachRoster";
@@ -11,16 +11,16 @@ import { rosterCellKey, type RosterDay } from "./useHouseCoachRoster";
 /** 칸 안 한 기록의 글자와 색. 공휴일에 시작하는 근무는 '공'을 붙여 휴일근로로 보인다. */
 function cellLabel(shift: HouseCoachShift, holidaySet: Set<string>): { text: string; className: string } {
   const dayType = shift.dayType ?? "work";
-  if (dayType === "weeklyRest") return { text: "주휴", className: "bg-sky-100 text-sky-700" };
-  if (dayType === "annualLeave") return { text: "연차", className: "bg-emerald-100 text-emerald-700" };
+  const { short, tone } = HOUSE_COACH_DAY_TYPE_TABLE[dayType];
   if (dayType === "education") {
     const hours = typeof shift.educationMinutes === "number" ? round1(shift.educationMinutes / 60) : 0;
-    return { text: `교육 ${hours}h`, className: "bg-amber-100 text-amber-800" };
+    return { text: `${short} ${hours}h`, className: tone };
   }
+  if (dayType !== "work") return { text: short, className: tone };
   const holidayPrefix = holidaySet.has(shift.date) ? "공" : "";
   return {
     text: `${holidayPrefix}${shift.shiftCode ?? shift.startTime}`,
-    className: holidayPrefix ? "bg-red-100 text-red-700" : "bg-purple-100 text-purple-700",
+    className: holidayPrefix ? "bg-red-100 text-red-700" : tone,
   };
 }
 

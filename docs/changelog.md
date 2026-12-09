@@ -7,6 +7,101 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-08 설계 실행 묶음 3 — U15 주거코치 쓰기 수 검사·주 락 (E9 — D2-04 · E39 ⑤)
+
+주거코치 근무 저장은 커밋 전 쓰기 수를 세지 않아 큰 요청이 커밋에서 불투명한 500으로 끝날 수 있었고, 같은 코치·같은 주의 다른 날을 동시에 저장하면
+날짜 락이 달라 서로의 새 근무를 보지 못한 채 둘 다 주 52시간 검사를 통과할 수 있었다(설계 2·6단계).
+- 쓰기 수(E9) — `houseCoachSaveWriteCount`(`src/domain/coach/houseCoachWriteCost.ts` — 근무·변경 이력 2/건 + 날짜 락 + 주 락 + 월 게이트)가 `MAX_SCHEDULE_TRANSACTION_WRITES`를 넘으면
+  POST·DELETE가 락을 잡기 전에 409 `schedule-batch-writes-exceeded`(근무 저장과 같은 코드·문구). 시험이 센 수와 트랜잭션의 실제 쓰기(게이트 포함)를 대조한다.
+- 주 락(E39 ⑤) — 저장할 **근무**의 (코치·시작일의 주)마다 `scheduleMutationLocks/coachWeek-{월요일}-{coachId}`를 날짜 락과 한 번에 읽고 쓰기 단계에서 지운다(`collectCoachWeekLockIds`).
+  마커(주휴·연차·교육·회의)·삭제·수정 전 근무는 주 합계를 늘리지 않아 잡지 않는다.
+- 근무표 가져오기 — 200칸 고정 묶음 대신 같은 식으로 나눈다(`splitHouseCoachSaves` — 항목 200·쓰기 상한 안, 받은 순서 그대로). 코치 7명 × 한 달은 그대로 200 + 17칸이다.
+  연차 자동배치는 삭제와 저장이 한 트랜잭션이어야 해 나누지 않는다(넘으면 409 문구).
+- 운영 영향 — 주거코치 저장마다 (코치·주) 수만큼 락 읽기·삭제(보통 1). 같은 코치·같은 주를 동시에 저장하면 한쪽이 다시 돈다(다 쓰면 409 `schedule-busy`).
+  라우트의 두 범위 조회를 `readCoachShiftsInRange` 하나로 모았다(읽는 순서·조건 그대로).
+
+## 2026-12-08 설계 실행 묶음 3 — U14 사람 이름은 현재 이름 먼저 (E16 — D3-04)
+
+대상자 이름은 화면이 현재 이름을 쓰는데 인력·코치 이름은 저장 당시 사본만 보여, 개명하면 같은 화면에 옛 이름(카드·급여 행)과 새 이름(필터·요약 제목)이 섞였다(설계 3단계 '이름 사본').
+- 도우미 하나 — `src/domain/shared/personName.ts`(`buildPersonNameMap`·`resolvePersonName`·`withCurrentWorkerNames`·`withCurrentCoachNames`): 현재 이름 → 사본 → '이름 없음'.
+  바뀐 것이 없으면 같은 배열을 돌려준다(달력 memo 의존성·읽기 예산). 묶는 키는 늘 id다.
+- 화면 — 달력 뷰 모델이 근무·주거코치 근무를 카드·아젠다·매트릭스·CSV·인쇄·현황에 넘기기 전에 바꾼다(디렉터리 + 로그인 사용자 — 지원인력 본인 이름은 0읽기).
+  홈(사회복지사·관리자 — 관리자 홈은 디렉터리 1건을 새로 읽는다, users 폴백 없음)·관리 › 패턴·이달 채우기 패턴 목록도 같다. 디렉터리에 없는 사람(사용 중지)은 사본.
+- 명세 — 급여·자부담 캐시 v4가 `directories/workers`가 완전할 때만 현재 이름을 쓰고(아니면 사본 — 같은 입력에 같은 결과) `reportSources/workerNames-all` 게이트를 함께 본다.
+  게이트는 계정 수정·사용 중지·다시 사용이 디렉터리 이름을 바꿀 때 같은 트랜잭션에서, 디렉터리 재생성은 같은 배치에서 올린다(`queueWorkerNameGateBump` — 메모만 바꾸거나 사회복지사 개명은 올리지 않는다).
+- 그대로 둔 것 — 근태 `staffName`(기록)·시나리오 스냅샷 저장값·반영 확인 창·근무 다시 계산 미리보기·변경 이력. 저장된 사본을 고치는 백필은 없다.
+- 운영 영향 — 명세 캐시 미스마다 읽기 1, 이름이 바뀌는 계정 저장마다 쓰기 1. 배포 뒤 첫 명세는 캐시 판(v4)이 바뀌어 한 번 다시 계산한다.
+
+## 2026-12-08 설계 실행 묶음 3 — U13 쓸 때 참조 검사·권한 빈틈 (E12 — D3-03 · E13 — D3-05)
+
+서버가 쓰는 참조 몇 개가 계정을 보지 않았고(담당자 배열·코치 급여 파라미터·시급 키), 사회복지사의 쓰기 판정이 경로마다 순서·술어·코드가 갈렸다(설계 3단계 '권한 빈틈').
+- 쓸 때 참조 검사(E12) — 대상자의 **새로 넣는** 담당자는 활성 사회복지사·지원인력 계정(400 `invalid-assigned-staff` — `isEligibleClientAssignee`, 대상자 저장 트랜잭션이 그 사용자 문서만 읽는다),
+  주거코치 설정의 새 코치 급여 키는 활성 주거코치(400 `invalid-coach` — 설정 저장이 트랜잭션이 됐다), 시급표의 새 키는 급여 = 사용자 문서·자부담 = 대상자 문서가 있어야 한다
+  (400 `invalid-monthly-rate-target`). 이미 있던 id는 다시 보지 않는다 — 사용 중지된 담당자가 남은 대상자도 저장된다. 연차 부여는 이미 400 `invalid-staff`였다.
+  시급 키는 **있는지만** 본다 — 시급은 그 달 기록에 든 사람의 값이라 역할·활성을 보면 지난달 정산과 '지난달 불러오기'가 막힌다(그 달·전달 표에 있던 키는 다시 보지 않는다, D3-03의 해석).
+- 계정 경로 하나(E13 ①) — `staffLinkedToWorker`(`src/domain/access/permissions.ts` — 활성 대상자를 함께 맡는다)를 비밀번호 재설정과 소속·메모 수정이 함께 쓴다(조회 `src/server/access/staffWorkerLink.ts`).
+  재설정은 지운 대상자만 공유해도 통과했고, 소속·메모 수정은 담당과 무관했다 — 이제 둘 다 403 `unassigned-client`.
+- 범위 먼저(E13 ③) — 근무 저장·사전 판정(`checkScheduleWrite`)·대상자·할 일·패턴이 사회복지사의 범위를 대상자 상태·인력 배정보다 먼저 본다. 담당 밖·문서 없는 대상자는 활성 여부와
+  무관하게 403 `unassigned-client`, 담당인 지운 대상자만 `client-not-found`(사용자 결정 2026-11-25). 성공한 저장과 읽기 집합은 그대로다(지문 — 거부 코드만 바뀌었다).
+  고정 사본(`legacyPostLoop`·`legacyValidateScheduleSave`)은 고치지 않고 동치 테스트에 순서 어댑터를 얹었다.
+- 술어 하나(E13 ④) — 할 일·패턴의 대상자 활성도 `=== true`(필드 없는 옛 대상자에게 저장은 400 `invalid-client`), 패턴도 `staffClientMutationError`를 쓴다.
+  지운 대상자의 패턴은 관리자가 지우고 끄고 활성 대상자로 옮긴다(A3-028 — 그 자리 수정·다시 켜기는 400). 지울 때 함께 끄기·확인 창은 U17(E17).
+- 테스트(E13 ② ⑤) — 같은 팀이지만 담당이 아닌 대상자로 대상자·근무(에뮬레이터)·할 일·패턴 쓰기 403을 고정했다. 역할 행렬에 `POST /api/ai/parse-roster`와 역할 순서를 바꾼 겸직
+  (worker+admin·worker+staff·worker+coach)을 넣었다.
+- 운영 영향 — 소속·메모 수정과 재설정에 담당 조회 1건(색인 `clients (assignedStaffIds, isActive)`는 이미 있다). 대상자·설정 저장은 새 id 수만큼 읽기가 는다. 화면 문구는 오류 코드표 그대로다.
+
+## 2026-12-08 설계 실행 묶음 3 — U12 '없음' = 키 삭제·정본 하나·쓸 때 검사·역할 폴백 점검 (E2 — D1-01 · E3 — D1-03 · E27 — D5-04 · E11 — D3-02)
+
+'없음'을 키 없음·`[]`·`""`·`{}` 여러 모양으로 저장했고, 같은 개념이 두 곳(시니어 한도·패턴 공휴일·활동지원 합계·팀 목록)에 있었고, 쓸 때 목록과 대조하지 않는 값(등급·역할·근무 코드)이 있었다(설계 1·5단계).
+- '없음' = 키 삭제(E2) — 계정 수정의 빈 소속·메모(`src/server/routes/admin/users/[uid].ts`), 가용성 월별 빈 목록 저장·DELETE(`src/server/routes/worker-availability.ts`)가 `FieldValue.delete()`로 키를 지운다.
+  상시 DELETE도 `{}`(모든 요일 불가) 대신 키 삭제(= 미설정 — 화면은 부르지 않는다, 모든 요일 불가는 PUT `{ weekly: {} }`). 읽기는 옛 `[]`·`""`도 '없음'으로 받는다.
+- 정본 하나(E3) — 서버가 옛 `시니어SessionLimit`을 받지 않고, 패턴은 `holidayPolicy`만 쓴다(옛 화면 탭의 `skipHolidays`는 받아 바꿔 쓴다, 변경 이력 요약에서도 뺐다).
+  활동지원 월 한도 = 재원 합을 서버가 강제(400 `client-activity-total-mismatch` — 한도·재원을 건드린 저장만), 대상자·계정의 팀을 `settings/teamConfig.teams`와 대조(400 `invalid-team`,
+  지금 팀은 유지 — `configuredTeams`·`unlistedTeams`, 저장마다 설정 1읽기).
+- 쓸 때 검사(E27) — 대상자 장기요양 등급은 목록 안(새로 쓰거나 바꾼 값만, 400 `invalid-ltc-grade` — 편집 칸은 목록 밖 옛 값을 '다시 골라 주세요'로 보인다), 역할은 `parseRolesInput`
+  (모르는 값이 섞이면 400 `invalid-roles` — 계정 생성·수정·가입 승인), 주거코치 근무 코드는 하루 유형 예약어·대소문자만 다른 중복을 거부(400 `invalid-house-coach-code`, 설정 화면도 같은 검사 —
+  `isReservedRosterCode`·`rosterCodeKey`).
+- 역할 폴백(E11) — `rolesShape`·`ROLE_SHAPES_NEEDING_REVIEW`(`src/domain/access/roles.ts`)와 서버 방향 테스트. `migrate:roles`는 rules·서버가 다르게 보는 계정(빈 배열·모르는 값뿐·배열 아님)이 있으면
+  목록을 보이고 쓰기 전에 멈춘다(`--roles-reviewed`로 진행).
+- `check:legacy` — 점검 목록을 `scripts/lib/legacyDataCheckList.ts`로 나누고(600줄 상한) count() 5건(`clients-senior-session-limit`·`clients-ltc-grade-unlisted`·`patterns-without-holiday-policy`·
+  `patterns-unlisted-service`·`patterns-day-of-week-number`)과 `--detail` 2건(`clients-service-limit-unlisted-keys`·`users-roles-needs-review`)을 더했다. 에뮬레이터 테스트가 `not-in`의 null 제외·
+  배열이 범위 비교에 걸리지 않음을 확인한다. 운영 시나리오 7의 줄 번호도 지금 코드에 맞췄다.
+- 운영 영향 — 재원 합과 한도가 이미 다른 대상자는 한도를 고칠 때 재원 칸을 맞춰야 저장된다. 목록 밖 팀·등급은 그대로 두면 막히지 않는다.
+
+## 2026-12-08 설계 실행 묶음 3 — U11 능력표·코드표 한 벌·이름 정리 (E25 — D5-02 · E26 — D5-01 · E29 — D5-06)
+
+서비스 정보가 능력표 밖 다섯 곳에 있었고 표에 없는 능력이 한글 이름 비교 59줄로 흩어져 있었다. 역할·근태·주거코치 하루 유형·등급도 목록이 여러 벌이었다(설계 5단계 부족한 점 1·2·5).
+- 서비스(E25) — `src/domain/service/serviceRegistry.ts`에 표시 칸(`display` — 약어·색·배지·카드·설명, 표 밖은 `serviceDisplay`가 회색)과 능력 칸(회차 단위·연간 한도·시니어 겹침 예외·
+  확장형 선택·자부담·가산 순위)을 넣었다. `src/constants/services.ts`·`src/constants/colors.ts`와 용어집의 서비스 설명은 지웠다. 이름 비교는 술어(`hasAnnualLimit`·`countsSessions`·
+  `isActivityVoucherService`·`overlapsVisitServices`·`hasExtendedOption`·`isSelfPayService`·`typeABonusPriority`)로, 조회 값은 `ANNUAL_LIMIT_SERVICE`·`SELF_PAY_SERVICE`로.
+  근무·패턴 CSV 읽기는 능력표를 읽어야 해 `domain/schedule/scheduleCsv.ts`·`domain/voucher/patternCsv.ts`로 옮겼다(shared → service는 디렉터리 순환).
+- 코드표(E26) — 역할 `ROLE_TABLE`(라벨·배지, CSV 별칭도 표에서), 장기요양 등급 `LTC_CLIENT_GRADES`·`LTC_RATE_GRADES`(두 벌의 내용이 달랐다), 근태 `STAFF_ATTENDANCE_TYPE_TABLE`
+  (라벨·차감 일수 — 라우트 사본·if 문 정리), 주거코치 하루 유형 `HOUSE_COACH_DAY_TYPE_TABLE`(라벨·짧은 글자·색 — 근무표 칸·카드·모달·CSV 별칭), 공휴일 처리 `PATTERN_HOLIDAY_POLICY_TABLE`,
+  건너뜀 이유 `SKIP_REASON_LABELS`(자동 생성 화면과 AI 조정의 문구가 달랐다). 대조 테스트 ⑦에 장기요양 등급을 더했다. 재원은 필드 이름과 함께 U38.
+- 이름(E29) — 근무표 '바우처' 거르기 → '서비스', 변경 이력 거르기 9 → 17개(`AUDIT_RESOURCE_LABELS` — 빠지면 tsc), 급여·엑셀 저장의 '주거코치' → '주거코치 근무'(급여 캐시 v3),
+  공휴일만 패턴 표시 '공휴일만 적용' → '공휴일만'.
+
+## 2026-12-08 설계 실행 묶음 3 — U10 오류 코드표 (E28 — D5-05)
+
+서버 코드 107개를 화면 문구 표 11곳이 따로 다뤄 13개는 원문 코드가 보였고, 영어 본문 11곳, 업무 거부인데 500이 되는 코드가 있었다(설계 6단계 부족한 점 4).
+- 표 `src/domain/shared/apiErrorCodes.ts` — 코드 → 묶음·상태·기본 문구. `apiErrorStatus`가 표에서 상태를 읽고(표 밖 500), 근무 경로만 `*-not-found` 400을 덮는다.
+  `apiError(code: ApiErrorCode)`라 표 밖 코드는 tsc가 막는다. 영어 본문 11곳(최초 설정·공휴일·계정 활성 상태 등)은 같은 상태의 코드로 바꿨다.
+- 상태 — 업무 거부(`inactive-client`·일일·연간 한도·2인 정원·쓰기 상한·최초 설정 끝남/진행 중)는 409, AI 거부·형식 오류 502, `ai-not-configured` 503. 500은 서버 실패 5개뿐.
+- 화면 — 문구 표 11곳(근무·리포트·계정·가입·비밀번호·시나리오·AI·초기화·근무 다시 계산·대상자·근무 불가 등)이 `apiErrorText`(표 문구 + 기능별 덮어쓰기) 하나를 쓴다.
+  표 밖 원문은 기본 문구 뒤 괄호로(진단용), 한국어 원문은 그대로. 끝난 세션 안내 문구도 표에서 읽는다.
+- 비밀번호 길이 상수는 `src/domain/shared/inputLimits.ts`로(표 문구가 쓴다).
+- 구조 테스트 `src/architecture/api-error-codes.test.ts` — 던지는 코드 ⊆ 표, 죽은 키 없음, 상태 범위·500 목록.
+
+## 2026-12-08 설계 실행 묶음 3 — U9 타입을 저장 모양에 (E1 — D1-02 · E6 — D2-01)
+
+사전 필드 표와 타입의 차이가 래칫(`KNOWN_FIELD_GAPS`)에 20건 있었다 — 저장되는데 타입이 없는 문서·필드. 이제 0이다.
+- 원본(E1) — `Client.updatedAt`, 설정 3문서 `src/types/settings.ts`(`StaffLeaveEntitlements`·`HolidayApiConfig`·`BootstrapState` — 쓰는 곳은 `satisfies`), 감사 로그 봉투의 `summary`.
+  필수·선택을 실제대로 — `Schedule.note`는 선택(옛 문서·주거코치 응답에 없다), `Pattern.updatedAt`·`UnitPrice.updatedAt`은 필수(서버가 늘 쓴다 — 패턴 저장 입력 타입에서 뺐다).
+- 파생(E6) — 디렉터리·공휴일 색인·신호·데이터 초기화 문서 타입은 각 도메인 파일, 게이트·캐시는 `src/server/cache/reportCacheDocs.ts`(`writeCache`가 `ReportCacheDoc`만 받는다), 레이트리밋 버킷은
+  `src/server/security/rateLimit.ts`. 재생성·초기화 시작·버킷 쓰기는 `satisfies`로 묶었다.
+- 사전 — 타입에 있는데 사전에 없던 저장 필드(캐시의 `scope`·`year`·`month`·`computedAt`·`recompute`, 게이트·신호·색인의 `updatedAt`, 초기화의 `ownerUid`·시각·`lastError` 등)를 더했다.
+  대조 테스트 ④는 특정 꼴 문서(`reportCaches/payroll-{YYYY-MM}`)가 같은 컬렉션의 일반 꼴(`{id}`) 필드를 물려받게 했다.
+
 ## 2026-12-08 설계 실행 묶음 2 — U8 테스트 파일 1행 경로 주석 (E56 — D8-03)
 
 규칙이 테스트 파일을 면제하고 `tests/`는 보지도 않아 테스트 파일 100여 개에 경로 주석이 없었다(설계 8단계 부족한 점 9).

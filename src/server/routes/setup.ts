@@ -6,6 +6,7 @@ import { timingSafeEqual } from "node:crypto";
 import { getAdminAuth, getAdminDb } from "@/server/firebase/admin";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { validateSignupInput } from "@/domain/access/signup";
+import type { BootstrapState } from "@/types";
 
 const BOOTSTRAP_LOCK_TTL_MS = 10 * 60 * 1000;
 
@@ -27,10 +28,10 @@ async function hasAnyUser(): Promise<boolean> {
 export async function GET(request: NextRequest) {
   try {
     if (!process.env.SETUP_BOOTSTRAP_SECRET) {
-      return apiError("Setup is unavailable", 404);
+      return apiError("setup-unavailable");
     }
     if (!hasValidBootstrapSecret(request)) {
-      return apiError("Not found", 404);
+      return apiError("setup-unavailable");
     }
     return NextResponse.json({ hasUsers: await hasAnyUser() });
   } catch (error) {
@@ -41,16 +42,16 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     if (!process.env.SETUP_BOOTSTRAP_SECRET) {
-      return apiError("Server bootstrap secret is not configured", 503);
+      return apiError("setup-not-configured");
     }
     if (!hasValidBootstrapSecret(request)) {
-      return apiError("Invalid bootstrap secret", 403);
+      return apiError("setup-forbidden");
     }
 
     const { loginId, password, name } = validateSignupInput(await readJsonBody(request));
 
     if (await hasAnyUser()) {
-      return apiError("Setup already completed", 409);
+      return apiError("setup-completed");
     }
 
     const adminAuth = getAdminAuth();
@@ -60,7 +61,7 @@ export async function POST(request: NextRequest) {
       await adminDb.runTransaction(async (transaction) => {
         const bootstrap = await transaction.get(bootstrapRef);
         if (bootstrap.exists) {
-          const state = bootstrap.data();
+          const state = bootstrap.data() as Partial<BootstrapState> | undefined;
           const createdAt = typeof state?.createdAt === "string" ? Date.parse(state.createdAt) : NaN;
           const isStaleCreating =
             state?.status === "creating" &&
@@ -73,12 +74,11 @@ export async function POST(request: NextRequest) {
         transaction.set(bootstrapRef, {
           status: "creating",
           createdAt: new Date().toISOString(),
-        });
+        } satisfies BootstrapState);
       });
     } catch (error) {
       if (error instanceof Error && (error.message === "setup-completed" || error.message === "setup-in-progress")) {
-        const message = error.message === "setup-in-progress" ? "Setup is already in progress" : "Setup already completed";
-        return apiError(message, 409);
+        return apiError(error.message);
       }
       throw error;
     }
@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
         timestamp: now,
       }));
       await batch.commit();
-      await bootstrapRef.set({ status: "completed", adminUid: credential.uid }, { merge: true });
+      await bootstrapRef.set({ status: "completed", adminUid: credential.uid } satisfies Partial<BootstrapState>, { merge: true });
     } catch (error) {
       if (createdUid) {
         await Promise.allSettled([

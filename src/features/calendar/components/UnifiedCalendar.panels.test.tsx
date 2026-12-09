@@ -231,13 +231,13 @@ describe("이달 채우기 — 일괄 작업 드로어", () => {
     expect(last("AutoRosterPanel")).toMatchObject({ workers, currentSchedules: schedules, selectedClientIds: ["c1"] });
   });
 
-  it("지난달 복사는 화면 필터 3축을 제자리로 받는다 — 지원인력·바우처 축이 서로 바뀌지 않는다", async () => {
+  it("지난달 복사는 화면 필터 3축을 제자리로 받는다 — 지원인력·서비스 축이 서로 바뀌지 않는다", async () => {
     // 두 축 모두 string[]라 묶음(filters)에서 자리가 바뀌어도 타입이 통과한다. 빈 배열로는 바뀐 것을 못 잡아
     // 실제 값을 건다 — 화면과 다른 필터로 복사하면 화면에 없는 근무가 복사된다(matchesCalendarFilter).
     renderCalendar(ADMIN, { initialClients: ["c1"] });
     fireEvent.click(screen.getByRole("button", { name: /지원인력 전체/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "인력 2" }));
-    fireEvent.click(screen.getByRole("button", { name: /바우처 전체/ }));
+    fireEvent.click(screen.getByRole("button", { name: /서비스 전체/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "자부담" }));
     openFill("지난달 복사");
     await screen.findByTestId("MonthCopyPanel");

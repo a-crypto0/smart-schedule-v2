@@ -50,7 +50,7 @@ export function useCalendarPermissions({
   // 파일에서 가져오기(CSV)로 근무를 넣을 수 있는 대상자
   const importClients = getAssignableClients(user, clients);
   // 필터 막대의 레이어 토글은 읽을 수 있는 것만(E63) — 할 일은 주거코치 전용이 못 읽고, 주거코치 근무는
-  // 센터를 보는 역할(관리자·사회복지사·주거코치)만 구독한다. 지원인력 전용은 지원인력 필터·바우처 축도 없다.
+  // 센터를 보는 역할(관리자·사회복지사·주거코치)만 구독한다. 지원인력 전용은 지원인력 필터·서비스 축도 없다.
   const filterBarAccess = { isWorkerOnly, showTodoLayer: !isCoachOnlyUser(user), showCoachLayer: isCenterViewer(user) };
 
   return {

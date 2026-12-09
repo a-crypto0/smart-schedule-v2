@@ -8,12 +8,11 @@ import { buildStaffAttendanceAuditLog, buildStaffLeaveEntitlementAuditLog } from
 import { hasAnyRole } from "@/domain/access/roles";
 import { isValidDateString } from "@/domain/schedule/scheduleMutation";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
-import type { StaffAttendance, StaffAttendanceType } from "@/types";
+import type { StaffAttendance, StaffAttendanceType, StaffLeaveEntitlements } from "@/types";
 import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
-
-const STAFF_ATTENDANCE_TYPES: StaffAttendanceType[] = ["annual", "halfAnnual", "sick", "official"];
+import { isStaffAttendanceType } from "@/domain/payroll/staffAttendance";
 
 type StaffAttendanceInput = Pick<StaffAttendance, "staffId" | "staffName" | "date" | "type" | "note"> & {
   id?: string;
@@ -29,7 +28,7 @@ function validateStaffAttendanceInput(value: unknown): StaffAttendanceInput {
     typeof item.date !== "string" ||
     !isValidDateString(item.date) ||
     typeof item.type !== "string" ||
-    !STAFF_ATTENDANCE_TYPES.includes(item.type as StaffAttendanceType) ||
+    !isStaffAttendanceType(item.type) ||
     !isValidFreeText(item.note) ||
     (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id)))
   ) {
@@ -145,7 +144,7 @@ export async function PUT(request: NextRequest) {
       assertStaffUser(staffSnap.data());
       transaction.set(
         db.collection("settings").doc("staffLeaveEntitlements"),
-        { entitlements: { [staffId]: days } },
+        { entitlements: { [staffId]: days } } satisfies StaffLeaveEntitlements,
         { merge: true },
       );
       transaction.set(db.collection("auditLogs").doc(), buildStaffLeaveEntitlementAuditLog({

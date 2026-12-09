@@ -9,6 +9,7 @@
 // 어떤 대상자를 볼 수 있는지는 항상 원본 `clients` 문서로 판정한다.
 import { DERIVED_DOC_COMPLETE_FIELD } from "@/domain/shared/holidayIndex";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
+import type { ISOTimestamp } from "@/types";
 
 export const CLIENT_DIRECTORY_DOC_ID = "clients";
 
@@ -16,6 +17,13 @@ export const CLIENT_DIRECTORY_DOC_ID = "clients";
 interface ClientDirectoryEntry {
   name: string;
   team?: string;
+}
+
+/** `directories/clients` 문서 — 모양·갱신은 `directories/workers`(`WorkerDirectoryDoc`)와 같다. 관리자만 읽는다. */
+export interface ClientDirectoryDoc {
+  entries: Record<string, ClientDirectoryEntry>;
+  complete?: true;
+  updatedAt: ISOTimestamp;
 }
 
 /**

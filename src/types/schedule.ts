@@ -20,7 +20,7 @@ export interface Schedule {
   hasWarning?: boolean;    // 일일 한도 초과 경고 (소프트 리밋)
   isPublicHolidaySession?: boolean; // true = 공휴일 자동 카운트 (시니어 전용, 근무 기록 없음)
   pairSupport?: boolean;   // 2인 동시 지원(예외) — 같은 대상자·같은 시간에 표시된 근무와 겹쳐도 된다(domain/schedule/pairSupport)
-  note: string;
+  note?: string;           // 서버는 늘 쓴다(빈 값 ""). 옛 문서와 주거코치 응답(`toCoachViewSchedule`)에는 없다
   createdBy: string;
   updatedBy: string;
   createdAt: ISOTimestamp;
@@ -145,12 +145,13 @@ export interface Pattern {
   workerName: string;
   startTime: TimeString;
   endTime: TimeString;
-  skipHolidays: boolean;
-  /** 반복 요일과 공휴일의 관계. 미설정 문서는 skipHolidays로 해석한다. */
+  /** (옛) 공휴일 제외 — 읽기 폴백만이다. 새로 쓰지 않는다(정본은 `holidayPolicy` — 설계 D1-03, 남은 문서는 `npm run check:legacy`가 센다). */
+  skipHolidays?: boolean;
+  /** 반복 요일과 공휴일의 관계. 옛 문서에 없으면 skipHolidays로 해석한다(`resolvePatternHolidayPolicy`). */
   holidayPolicy?: "include" | "exclude" | "only";
   isOvernightEnd?: boolean;  // 익일 종료 여부
   note: string;
   isActive: boolean;
   createdAt: ISOTimestamp;
-  updatedAt?: ISOTimestamp;
+  updatedAt: ISOTimestamp;
 }

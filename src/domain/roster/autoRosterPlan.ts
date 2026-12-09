@@ -52,6 +52,7 @@ import type {
 import type { SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import type { Client, Schedule, WorkerAxisShift } from "@/types";
 import { round2 } from "@/domain/shared/rounding";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 const DEFAULT_SAFETY_RATIO = 0.02;
 const DEFAULT_STAGE2_THRESHOLD_HOURS = 4;
@@ -346,7 +347,7 @@ function runStage(args: RunArgs): AutoRosterStage {
       service: shift.service,
       hours: shift.hours,
     });
-    if (candidate.service === "돌봄코치") careCoachAnnual.push(shift);
+    if (hasAnnualLimit(candidate.service)) careCoachAnnual.push(shift);
 
     const weekKeyValue = `${usedWorkerId}|${weekKey(candidate.date)}`;
     weeklyMinutes.set(

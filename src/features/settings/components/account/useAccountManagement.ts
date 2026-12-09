@@ -13,7 +13,6 @@ import { subscribeAllUsers } from "@/services/user.service";
 import { createAccount, resetAccountPassword, resolveSignupRequest, toggleUserActive, updateAccount } from "@/services/account.service";
 import type { AppUser, Client, UserRole } from "@/types";
 import {
-  UPDATE_ERROR_LABELS,
   accountCreateErrorMessage,
   accountErrorMessage,
   isPendingSignup,
@@ -137,8 +136,7 @@ export function useAccountManagement() {
       toast.success("역할이 수정됐습니다.");
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "수정 실패";
-      toast.error(UPDATE_ERROR_LABELS[message] ?? message);
+      toast.error(accountErrorMessage(error, "역할을 수정하지 못했습니다."));
       return false;
     }
   };
@@ -175,7 +173,7 @@ export function useAccountManagement() {
       setResetPasswordState((current) => ({ ...current, newPassword, isLoading: false }));
       toast.success("비밀번호가 재설정되었습니다.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "비밀번호 재설정에 실패했습니다.");
+      toast.error(accountErrorMessage(error, "비밀번호를 재설정하지 못했습니다."));
       setResetPasswordState((current) => ({ ...current, isLoading: false }));
     }
   };

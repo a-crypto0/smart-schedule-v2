@@ -1,8 +1,12 @@
 // src/domain/shared/inputLimits.ts
-// 입력 상한 — 메모·이름 길이, 연·월로 고르는 기간의 연도 범위. 서버 검증과 화면 검증이 같은 값을 본다.
+// 입력 상한 — 메모·이름·비밀번호 길이, 연·월로 고르는 기간의 연도 범위. 서버 검증과 화면 검증이 같은 값을 본다.
 
 export const MAX_NOTE_LENGTH = 500;
 export const MAX_NAME_LENGTH = 100;
+
+/** 비밀번호 길이(6~128자) — 가입·계정 생성·본인 변경이 같은 규칙을 쓰고(`domain/access/signup.ts`), 오류 문구도 이 값을 쓴다. */
+export const PASSWORD_MIN_LENGTH = 6;
+export const PASSWORD_MAX_LENGTH = 128;
 
 /**
  * 연·월로 고르는 기간(월 조회·단가·월 시급·이월 기준 연도·시나리오·AI 해석)의 연도 범위.

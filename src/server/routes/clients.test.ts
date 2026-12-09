@@ -2,8 +2,11 @@
 // 대상자 저장 경계(`/api/clients`)의 위험 분기(A3-008):
 //  - 사회복지사는 **담당 대상자의 서비스 설정 필드만** 고친다 — 그 밖의 필드(이름·담당·활성·팀·옛 시니어 한도)와 모르는 필드는 값이든
 //    지우기(`deleteFields`)든 400, 담당 밖은 403, 만들기·삭제는 403. 한 항목이라도 막히면 같은 요청의 다른 항목도 쓰지 않는다.
-//    지운(비활성) 대상자는 담당이었든 아니든 없는 대상자와 같은 404 client-not-found다(사용자 결정 2026-11-25 — 관리자는 고친다).
+//    지운(비활성) 담당 대상자는 없는 대상자와 같은 404 client-not-found다(사용자 결정 2026-11-25 — 관리자는 고친다). 범위(담당) 밖은
+//    지웠든 없든 403 unassigned-client — 범위를 먼저 본다(설계 D3-05).
 //  - 빈 칸 = 삭제: `deleteFields`는 문서의 키를 `FieldValue.delete()`로 지운다(남기면 옛 한도가 계속 적용된다).
+//  - 담당자 배열에 새로 넣는 계정은 있고·활성·사회복지사 또는 지원인력이어야 한다(400 invalid-assigned-staff — 설계 D3-03). 이미 든
+//    id는 대조하지 않는다(빼거나 다른 칸을 고치는 저장이 막히지 않게).
 //  - 검색용 요약(`directories/clients`)은 원본과 같은 트랜잭션에서 merge로 고친다 — 비운 팀은 명시적 삭제, 비활성·삭제는 항목 삭제,
 //    요약에는 이름·팀만(금액·바우처·한도는 담지 않는다). 실제 merge 결과는 통합 테스트(`tests/integration/clients.route.test.ts`)가 본다.
 // 인증 경계(편집자·겸직)는 `mutationRoutes.access.test.ts`가 그대로 돌린다 — 여기서는 편집자 역할만 바꿔 건넨다.
@@ -104,20 +107,27 @@ beforeEach(() => {
   mocks.docs.clear();
   mocks.committed.length = 0;
   mocks.transactions = 0;
-  // c1: staff-1 담당·1팀, 이월 기준 연도 있음 · c2: 담당 밖 · c9: 비활성(지운 대상자, staff-1 담당) · c8: 비활성(담당 밖).
+  // c1: staff-1 담당·1팀, 이월 기준 연도 있음 · c2: 담당 밖 · c3: staff-1과 같은 1팀이지만 담당 밖 · c9: 비활성(지운 대상자, staff-1 담당) ·
+  // c8: 비활성(담당 밖). staff-1의 사용자 문서도 1팀이다 — 쓰기 판정이 팀을 보게 바뀌면 c3이 통과해 드러난다(설계 D3-05).
   mocks.docs.set("clients/c1", {
     name: "김민수", team: "1팀", isActive: true, assignedStaffIds: ["staff-1", "w1"], createdAt: "2026-01-01T00:00:00.000Z",
     serviceLimits: { 활동지원: 40 }, 장기요양Grade: "3등급", 장기요양MonthlyAmount: 1_200_000, 활동지원CarryoverStartYear: 2026,
   });
   mocks.docs.set("clients/c2", { name: "이영희", team: "2팀", isActive: true, assignedStaffIds: ["staff-2"], createdAt: "2026-01-01T00:00:00.000Z" });
+  mocks.docs.set("clients/c3", { name: "정같팀", team: "1팀", isActive: true, assignedStaffIds: ["staff-2"], createdAt: "2026-01-01T00:00:00.000Z" });
+  mocks.docs.set("users/staff-1", { name: "사회복지사", role: "staff", roles: ["staff"], team: "1팀", isActive: true });
+  mocks.docs.set("users/w1", { name: "인력", role: "worker", roles: ["worker"], isActive: true });
+  mocks.docs.set("users/coach-1", { name: "코치", role: "coach", roles: ["coach"], isActive: true });
+  mocks.docs.set("users/off", { name: "그만둠", role: "worker", roles: ["worker"], isActive: false });
   mocks.docs.set("clients/c9", { name: "박지운", team: "1팀", isActive: false, assignedStaffIds: ["staff-1"], createdAt: "2026-01-01T00:00:00.000Z" });
   mocks.docs.set("clients/c8", { name: "최지운", team: "2팀", isActive: false, assignedStaffIds: ["staff-2"], createdAt: "2026-01-01T00:00:00.000Z" });
 });
 
 // 서비스 설정 필드 하나씩 — 사회복지사가 담당 대상자에게 고칠 수 있는 전부(`CLIENT_SERVICE_SETTING_FIELDS`).
 const STAFF_FIELD_VALUES: Array<[field: string, value: unknown]> = [
-  ["serviceLimits", { 활동지원: 60, 시니어: 8 }],
-  ["활동지원Voucher", { 복지부: 100, 서울시: 20 }],
+  // c1은 재원 없이 활동지원 40(옛 문서 모양) — 합계 = 재원 합(설계 D1-03)이 맞도록 값을 고른다.
+  ["serviceLimits", { 시니어: 8 }],
+  ["활동지원Voucher", { 복지부: 30, 서울시: 10 }],
   ["활동지원CarryoverStartMonth", 3],
   ["활동지원CarryoverStartYear", 2027],
   ["활동지원InitialCarryover", 5],
@@ -137,7 +147,6 @@ const ADMIN_ONLY_FIELD_VALUES: Array<[field: string, value: unknown]> = [
   ["assignedStaffIds", ["staff-1", "staff-9"]],
   ["isActive", false],
   ["team", "2팀"],
-  ["시니어SessionLimit", 12],
 ];
 
 describe("사회복지사 — 담당 대상자의 서비스 설정 필드만", () => {
@@ -179,6 +188,10 @@ describe("사회복지사 — 담당 대상자의 서비스 설정 필드만", (
     await expectRejected(() => save([{ id: "c2", data: { defaultSessionHours: 2 } }]), 403, "unassigned-client");
   });
 
+  it("같은 팀이지만 담당이 아닌 대상자도 403 — 읽기는 담당 ∪ 팀, 쓰기는 담당만(설계 D3-05)", async () => {
+    await expectRejected(() => save([{ id: "c3", data: { defaultSessionHours: 2 } }]), 403, "unassigned-client");
+  });
+
   it("담당 대상자와 담당 밖 대상자를 한 요청에 보내면 담당 대상자도 고치지 않는다", async () => {
     await expectRejected(() => save([
       { id: "c1", data: { defaultSessionHours: 2 } },
@@ -186,14 +199,15 @@ describe("사회복지사 — 담당 대상자의 서비스 설정 필드만", (
     ]), 403, "unassigned-client");
   });
 
-  // 사용자 결정 2026-11-25 — 지운 대상자는 사회복지사에게 없는 대상자다. 담당이었는지(c9)·아니었는지(c8)가 403·404로 갈리지 않는다.
+  // 사용자 결정 2026-11-25 — 지운 담당 대상자는 사회복지사에게 없는 대상자다. 범위 밖(c8·없는 id)은 지웠는지·있는지 드러내지 않고
+  // 403이다(설계 D3-05 — 범위를 대상자 상태보다 먼저 본다).
   it.each([
-    ["지운 담당 대상자", "c9"],
-    ["지운 대상자(담당 밖)", "c8"],
-    ["없는 대상자", "c-none"],
-  ])("%s의 서비스 설정은 404 client-not-found — 원본·감사 로그·요약 모두 그대로", async (_label, id) => {
-    await expectRejected(() => save([{ id, data: { 장기요양MonthlyAmount: 5 } }]), 404, "client-not-found");
-    await expectRejected(() => save([{ id, data: {}, deleteFields: ["장기요양Grade"] }]), 404, "client-not-found");
+    ["지운 담당 대상자", "c9", 404, "client-not-found"],
+    ["지운 대상자(담당 밖)", "c8", 403, "unassigned-client"],
+    ["없는 대상자", "c-none", 403, "unassigned-client"],
+  ] as const)("%s의 서비스 설정은 %s %s — 원본·감사 로그·요약 모두 그대로", async (_label, id, status, code) => {
+    await expectRejected(() => save([{ id, data: { 장기요양MonthlyAmount: 5 } }]), status, code);
+    await expectRejected(() => save([{ id, data: {}, deleteFields: ["장기요양Grade"] }]), status, code);
   });
 
   it("담당 대상자와 지운 대상자를 한 요청에 보내면 담당 대상자도 고치지 않는다", async () => {
@@ -297,6 +311,23 @@ describe("관리자 — 만들기·고치기와 검색용 요약(같은 트랜�
     expect(writesTo("reportSources/clientNames-all")).toHaveLength(1);
   });
 
+  it.each([
+    ["주거코치만인 계정", "coach-1"],
+    ["사용 중지된 지원인력", "off"],
+    ["없는 계정", "ghost"],
+  ])("담당자로 %s을 새로 넣으면 400 invalid-assigned-staff — 만들기·고치기 모두(설계 D3-03)", async (_label, uid) => {
+    await expectRejected(() => save([{ id: "c1", data: { assignedStaffIds: ["staff-1", "w1", uid] } }]), 400, "invalid-assigned-staff");
+    await expectRejected(() => save([{ data: { name: "새 대상자", assignedStaffIds: [uid] } }]), 400, "invalid-assigned-staff");
+  });
+
+  it("이미 든 담당자는 대조하지 않는다 — 계정이 없어도(staff-2) 남기거나 빼고, 새로 넣는 사람만 본다", async () => {
+    expect((await save([{ id: "c2", data: { assignedStaffIds: ["staff-2", "w1"] } }])).status).toBe(200);
+    expect(writesTo("clients/c2")[0].data).toMatchObject({ assignedStaffIds: ["staff-2", "w1"] });
+    mocks.committed.length = 0;
+    mocks.docs.set("clients/c2", { ...mocks.docs.get("clients/c2"), assignedStaffIds: ["staff-2", "off"] });
+    expect((await save([{ id: "c2", data: { assignedStaffIds: ["off"] } }])).status).toBe(200);
+  });
+
   it("이름이 그대로면 이름 캐시 게이트를 올리지 않는다", async () => {
     expect((await save([{ id: "c1", data: { name: "김민수", defaultSessionHours: 3 } }])).status).toBe(200);
     expect(writesUnder("reportSources/")).toEqual([]);
@@ -313,9 +344,54 @@ describe("관리자 — 만들기·고치기와 검색용 요약(같은 트랜�
   });
 
   it("감사 로그 요약에는 금액·바우처·등급이 없다", async () => {
-    expect((await save([{ id: "c1", data: { 장기요양MonthlyAmount: 2_000_000, 활동지원Voucher: { 복지부: 120 } } }])).status).toBe(200);
+    expect((await save([{ id: "c1", data: { 장기요양MonthlyAmount: 2_000_000, 활동지원Voucher: { 복지부: 40 } } }])).status).toBe(200);
     const audit = writesUnder("auditLogs/")[0].data!;
     expect(Object.keys(audit.summary as object).sort()).toEqual(["assignedStaffCount", "isActive", "name", "serviceLimitKeys"]);
+  });
+});
+
+// 쓸 때 검사(설계 D1-03 · D5-04) — 정본 하나: 시니어 회차 한도는 `serviceLimits.시니어`, 활동지원 합계 = 재원 합, 팀은 `settings/teamConfig.teams`,
+// 장기요양 등급은 목록 안. 옛 값을 그대로 두는 저장은 막지 않는다(다른 칸을 고치는 저장이 막히지 않게 — 옛 값은 `check:legacy`가 센다).
+describe("쓸 때 검사 — 정본 하나·목록 대조", () => {
+  it("옛 시니어SessionLimit은 관리자도 400 invalid-client-field — 정본은 serviceLimits.시니어", async () => {
+    await expectRejected(() => save([{ id: "c1", data: { 시니어SessionLimit: 12 } }]), 400, "invalid-client-field");
+    await expectRejected(() => save([{ data: { name: "새 대상자", 시니어SessionLimit: 12 } }]), 400, "invalid-client-field");
+  });
+
+  it("목록 밖 장기요양 등급은 400 invalid-ltc-grade — 지금 저장된 옛 값을 그대로 보내는 것은 받는다", async () => {
+    await expectRejected(() => save([{ id: "c1", data: { 장기요양Grade: "3 등급" } }]), 400, "invalid-ltc-grade");
+    await expectRejected(() => save([{ data: { name: "새 대상자", 장기요양Grade: "공통" } }]), 400, "invalid-ltc-grade");
+    mocks.docs.set("clients/c1", { ...mocks.docs.get("clients/c1"), 장기요양Grade: "3 등급" });
+    expect((await save([{ id: "c1", data: { 장기요양Grade: "3 등급", defaultSessionHours: 2 } }])).status).toBe(200);
+  });
+
+  it.each([
+    ["합계만 바꾼다(재원은 그대로 없음)", { serviceLimits: { 활동지원: 60 } }, []],
+    ["재원만 바꾼다(합계는 그대로 40)", { 활동지원Voucher: { 복지부: 30 } }, []],
+    ["재원을 쓰면서 합계를 지운다", { 활동지원Voucher: { 복지부: 40 }, serviceLimits: {} }, []],
+  ])("활동지원 합계 ≠ 재원 합 — %s → 400 client-activity-total-mismatch", async (_label, data, deleteFields) => {
+    await expectRejected(() => save([{ id: "c1", data, deleteFields }]), 400, "client-activity-total-mismatch");
+  });
+
+  it("활동지원 합계 = 재원 합이면 받는다 — 두 칸을 함께 비우는 것도(키 없음 = 0)", async () => {
+    expect((await save([{ id: "c1", data: { serviceLimits: { 활동지원: 50.5 }, 활동지원Voucher: { 복지부: 40, 서울시: 10.5 } } }])).status).toBe(200);
+    expect((await save([{ id: "c1", data: { serviceLimits: {} }, deleteFields: ["활동지원Voucher"] }])).status).toBe(200);
+  });
+
+  it("활동지원 두 칸을 건드리지 않는 저장은 옛 문서(재원 없이 합계만)를 막지 않는다", async () => {
+    expect((await save([{ id: "c1", data: { defaultSessionHours: 2 } }])).status).toBe(200);
+  });
+
+  it("팀은 팀 목록(없으면 기본 1~3팀)에 있어야 한다 — 400 invalid-team", async () => {
+    await expectRejected(() => save([{ id: "c1", data: { team: "9팀" } }]), 400, "invalid-team");
+    expect((await save([{ id: "c1", data: { team: "3팀" } }])).status).toBe(200);
+  });
+
+  it("팀 목록이 있으면 그 목록과 대조하고, 목록에서 빠진 지금 팀은 그대로 둘 수 있다", async () => {
+    mocks.docs.set("settings/teamConfig", { teams: ["가팀", "나팀"] });
+    await expectRejected(() => save([{ id: "c2", data: { team: "3팀" } }]), 400, "invalid-team");
+    expect((await save([{ id: "c1", data: { team: "1팀", name: "김민수" } }])).status).toBe(200);
+    expect((await save([{ data: { name: "새 대상자", team: "나팀" } }])).status).toBe(200);
   });
 });
 

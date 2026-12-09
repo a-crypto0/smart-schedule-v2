@@ -10,7 +10,7 @@
 // ①의 확장형 차감은 복지부에서 빼므로 ③·⑥의 월 배정도 `복지부 − 확장형`이다(A2-002) — 한도만 줄이고
 // 이월을 빼기 전 복지부로 계산하면 "잔여가 그대로 이월된다"가 깨져 이월이 매달 차감 시간만큼 부푼다.
 import type { Client, Schedule } from "@/types";
-import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
+import { countsSessions, hasAnnualLimit, isActivityVoucherService, LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { getSeniorHolidayAutoCount, getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { computeActivityLimitParts } from "@/domain/client/activityLimit";
 import { calcCareCoachAnnualStats } from "@/domain/schedule/careCoachLimit";
@@ -107,7 +107,7 @@ function bucketByService(
 
   for (const s of clientSchedules) {
     const isHoliday = s.isPublicHolidaySession ?? false;
-    if (s.service === "시니어" && isHoliday) continue;
+    if (countsSessions(s.service) && isHoliday) continue;
 
     const prev = serviceMap.get(s.service) ?? {
       used: 0, bonus: 0, cost: 0, workerBreakdown: {}, workerBonusBreakdown: {}, workerNames: {}, workerNameAt: {}, visitCount: 0,
@@ -163,7 +163,7 @@ function buildServiceRow(
   // ①③④⑤ 활동지원은 바우처 상태(voucherUsage)와 같은 정본으로 배정을 만든다(`computeActivityLimitParts`):
   //   ① 그 해 확장형 차감(복지부 몫에서만) → ③ 복지부 이월(지난 달 사용량이 없는 역할은 0, 입력 주석) →
   //   ④ 서울시 명절 추가(명절 달에만, 이월 없음) → ⑤ 유효 한도 = ① + ③ + ④.
-  const activity = service === "활동지원"
+  const activity = isActivityVoucherService(service)
     ? computeActivityLimitParts(client, { year, month, historicalSchedules, holidaySet, isHolidaySeasonMonth, historicalUnavailable })
     : undefined;
   let limitHours = activity ? activity.limitHours : client.serviceLimits?.[service];
@@ -172,7 +172,7 @@ function buildServiceRow(
   // ② 시니어는 시간이 아니라 회차로 관리한다.
   //    평일 공휴일은 근무를 넣지 않아도 회차를 소진한 것으로 보고 배정(한도)에서 차감한다.
   let seniorSessionCount = 0;
-  if (service === "시니어") {
+  if (countsSessions(service)) {
     seniorSessionCount = getSeniorSessionCount(client.id, year, month, clientSchedules);
     const holidayAutoCount = getSeniorHolidayAutoCount(client.id, year, month, clientSchedules, holidaySet);
     limitHours = Math.max(0, getSeniorSessionLimit(client) - holidayAutoCount);
@@ -189,14 +189,14 @@ function buildServiceRow(
   // 이번 달 이월을 모르면(지난 달 사용량 없음) 다음 달 예상도 낼 수 없다.
   // 이번 달 배정도 ③과 같이 확장형을 뺀 복지부다 — 그래야 이 예상이 다음 달 ③과 같은 값이 된다.
   let nextCarryover = 0;
-  if (service === "활동지원" && 복지부Base > 0 && month < 12 && !historicalUnavailable) {
+  if (isActivityVoucherService(service) && 복지부Base > 0 && month < 12 && !historicalUnavailable) {
     const nextBalance = (getWelfareAllocationAfterExtended(client, 복지부Base, year) + carryoverHours) - used;
     nextCarryover = nextBalance >= 0.5 ? nextBalance : 0;
   }
 
   // ⑦ 돌봄코치 연간 한도 — 지난 달 사용량이 없으면 이번 달만 더한 값이라 내지 않는다.
   let annualStats: ServiceRow["annualStats"] = undefined;
-  if (service === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined && !historicalUnavailable) {
+  if (hasAnnualLimit(service) && client.돌봄코치AnnualLimit !== undefined && !historicalUnavailable) {
     // historicalSchedules(연초~전월)와 중복되지 않도록 시작일이 이번 달인 근무만 전달
     const stats = calcCareCoachAnnualStats(
       client.id, client.돌봄코치AnnualLimit, historicalSchedules, monthStartSchedules, year,
@@ -206,7 +206,7 @@ function buildServiceRow(
 
   return {
     service,
-    usedHours: service === "시니어" ? seniorSessionCount : used,
+    usedHours: countsSessions(service) ? seniorSessionCount : used,
     bonusHours: bonus,
     limitHours,
     carryoverHours,

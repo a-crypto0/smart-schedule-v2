@@ -98,8 +98,9 @@ describe("house-coach-shifts POST 휴게 0분", () => {
   });
 });
 
-describe("house-coach-shifts 락 — 근무 저장과 같은 date-* 락을 읽고 쓰기 단계에서 지운다", () => {
+describe("house-coach-shifts 락 — 근무 저장과 같은 date-* 락(+ 저장은 주 락)을 읽고 쓰기 단계에서 지운다", () => {
   // 락 헬퍼로 옮기기 전에 고정한다(A3-040): 읽는 락(순서 포함)과 지우는 락이 같아야 한다.
+  // 주 락은 저장할 근무의 (코치·주)만 — 날짜 락 뒤에 한 번에 읽는다(E39 ⑤).
   const lockReads = () => mocks.reads.filter((paths) => paths.every((path) => path.startsWith("scheduleMutationLocks/")));
   const lockDeletes = () => mocks.deletes.filter((path) => path.startsWith("scheduleMutationLocks/"));
 
@@ -119,7 +120,7 @@ describe("house-coach-shifts 락 — 근무 저장과 같은 date-* 락을 읽�
     });
   });
 
-  it("저장 — 새 항목(자정 넘김은 익일까지)·수정 전 날짜·함께 지울 근무의 날짜", async () => {
+  it("저장 — 새 항목(자정 넘김은 익일까지)·수정 전 날짜·함께 지울 근무의 날짜, 그리고 저장할 근무의 (코치·주)", async () => {
     const response = await POST(new NextRequest("https://example.test/api/house-coach-shifts", {
       method: "POST",
       headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
@@ -138,6 +139,7 @@ describe("house-coach-shifts 락 — 근무 저장과 같은 date-* 락을 읽�
       "scheduleMutationLocks/date-2026-07-05",
       "scheduleMutationLocks/date-2026-07-06",
       "scheduleMutationLocks/date-2026-07-09",
+      "scheduleMutationLocks/coachWeek-2026-06-29-coach-1",
     ];
     expect(lockReads()).toEqual([expected]);
     expect(lockDeletes()).toEqual(expected);

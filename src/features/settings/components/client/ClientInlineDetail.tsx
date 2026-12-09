@@ -8,7 +8,7 @@ import {
   getSeoulHolidayExtraHours,
   isDayActivityExtended,
 } from "@/domain/client/clientLimits";
-import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
+import { hasAnnualLimit, LTC_VISIT_SERVICES, serviceUnitLabel } from "@/domain/service/serviceRegistry";
 import { fmtHoursNumber, Dot, AssignedStaffView, type StaffListEntry } from "./clientParts";
 import type { Client } from "@/types";
 
@@ -141,9 +141,9 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 <Dot service={r.s} />
                 <span className="text-foreground">{r.s}</span>
                 <span className="ml-auto font-medium text-foreground">
-                  {fmtHoursNumber(r.v)}{r.s === "시니어" ? "회" : "h"}
+                  {fmtHoursNumber(r.v)}{serviceUnitLabel(r.s)}
                 </span>
-                {r.s === "돌봄코치" && client.돌봄코치AnnualLimit !== undefined && (
+                {hasAnnualLimit(r.s) && client.돌봄코치AnnualLimit !== undefined && (
                   <span className="text-muted-foreground">(연간 {fmtHoursNumber(client.돌봄코치AnnualLimit)}h)</span>
                 )}
               </div>

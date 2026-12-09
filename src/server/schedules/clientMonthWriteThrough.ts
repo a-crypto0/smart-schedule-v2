@@ -38,6 +38,7 @@ import {
 } from "@/server/cache/reportCache";
 import { REPORT_CACHES, REPORT_SOURCES, sourceDocId, versionOf, versionsMatch } from "@/server/cache/reportCacheStore";
 import { WRITE_THROUGH_MAX_CLIENT_MONTHS } from "@/domain/schedule/scheduleMutation";
+import type { ClientMonthCacheDoc } from "@/server/cache/reportCacheDocs";
 import type { Schedule } from "@/types";
 
 /**
@@ -60,7 +61,7 @@ export interface FreshClientMonthCache {
 /** 고쳐 쓸 캐시 1건 = 쓰기 1건. */
 export interface ClientMonthCachePatch {
   cacheId: string;
-  payload: Record<string, unknown>;
+  payload: ClientMonthCacheDoc;
 }
 
 /** `schedulesClient` 키(`{대상자}-{YYYY-MM}`) → 대상자·연·월. 키는 `clientMonthSourceKeys`가 근무 시작일의 앞 7자로 만든다. */

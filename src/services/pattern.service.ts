@@ -80,7 +80,7 @@ export async function countPatterns(): Promise<{ total: number; active: number }
 }
 
 export async function savePattern(
-  data: Omit<Pattern, "id" | "createdAt">,
+  data: Omit<Pattern, "id" | "createdAt" | "updatedAt">,
   id?: string
 ): Promise<void> {
   await savePatternsBatch([{ ...data, ...(id && { id }) }]);
@@ -95,7 +95,7 @@ export async function deletePattern(id: string): Promise<void> {
 }
 
 async function savePatternsBatch(
-  items: Array<Omit<Pattern, "id" | "createdAt"> & { id?: string }>,
+  items: Array<Omit<Pattern, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
 ): Promise<void> {
   await sendBatched("/api/patterns", items, { method: "POST", key: "items", fallback: "Failed to save patterns" });
 }

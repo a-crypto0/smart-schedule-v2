@@ -174,7 +174,7 @@ export async function DELETE(request: NextRequest) {
       });
       assertScheduleTransactionWrites(baseWrites + cachePatches.length);
 
-      // staff 판정은 지우면서 한다 — 하나라도 담당 밖(403)이거나 지운 대상자의 근무(400 client-not-found)면 트랜잭션 전체가 거부된다.
+      // staff 판정은 지우면서 한다 — 하나라도 담당 밖(403)이거나 지운 담당 대상자의 근무(400 client-not-found)면 트랜잭션 전체가 거부된다.
       stageScheduleDeletes(transaction, db, reads, editor, now);
       // 삭제로 풀린 한도가 남은 형제에 복원되며 bonusHours가 바뀌면 감사 로그로 남긴다.
       applySiblingBonusUpdates(transaction, db, siblingBonusUpdates, editor, now);

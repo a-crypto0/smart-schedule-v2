@@ -54,11 +54,11 @@ describe("POST /api/admin/users/[uid]/approval", () => {
   });
 
   it("승인하며 역할을 고치면 정규화한 역할과 대표 역할을 싣는다", async () => {
-    expect((await post("p1", { action: "approve", roles: ["coach", "worker", "coach", "bogus"] })).status).toBe(200);
+    expect((await post("p1", { action: "approve", roles: ["coach", "worker", "coach"] })).status).toBe(200);
     expect(fakeFirebase.docs.get("users/p1")).toMatchObject({ roles: ["coach", "worker"], role: "coach" });
   });
 
-  it.each([[[]], [["bogus"]], [null]])("승인 역할 %j는 400 invalid-roles — 아무것도 바꾸지 않는다", async (roles) => {
+  it.each([[[]], [["bogus"]], [["worker", "bogus"]], [null]])("승인 역할 %j는 400 invalid-roles — 아무것도 바꾸지 않는다", async (roles) => {
     await expectUnchanged(await post("p1", { action: "approve", roles }), 400, "invalid-roles");
     expect(fakeFirebase.authUsers.get("p1")?.disabled).toBe(true);
   });

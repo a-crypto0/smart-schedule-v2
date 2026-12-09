@@ -40,6 +40,17 @@ interface WorkerDirectoryEntry {
  * ⚠️ merge는 맵을 깊게 병합해 키를 빼도 옛 값이 남는다(정본: `src/server/directory/entryMerge.ts`).
  * 선택 필드를 추가하면 여기에도 넣어야 한다.
  */
+/**
+ * `directories/workers` 문서. 재생성(`src/server/directory/rebuildDerivedDocs.ts`)이 통째로 쓰며 `complete`를 찍고,
+ * 계정 쓰기는 `entries.{uid}`와 `updatedAt`만 merge한다(`src/server/directory/workerDirectory.ts`).
+ */
+export interface WorkerDirectoryDoc {
+  entries: Record<string, WorkerDirectoryEntry>;
+  /** 원본 전체로 만들었다 — 없으면 조각이다(`isCompleteWorkerDirectory`). */
+  complete?: true;
+  updatedAt: ISOTimestamp;
+}
+
 export const WORKER_DIRECTORY_OPTIONAL_FIELDS: readonly (keyof WorkerDirectoryEntry)[] = [
   "organizations",
   "memo",

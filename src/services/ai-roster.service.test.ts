@@ -31,7 +31,7 @@ describe("AI roster service", () => {
     await expect(parseRosterInstruction(input)).rejects.toThrow("검증하지 못했습니다");
   });
   it.each([
-    ["ai-not-configured", "설정돼 있지 않습니다"], ["rate-limit-exceeded", "1분 뒤"],
+    ["ai-not-configured", "설정돼 있지 않습니다"], ["rate-limit-exceeded", "요청이 너무 잦습니다"],
     ["invalid-ai-roster-input", "2,000자"], ["ai-roster-invalid-output", "검증하지 못했습니다"],
     ["missing-token", "다시 로그인"], ["editor-required", "권한이 없습니다"],
     ["ai-provider-quota-exceeded", "Gemini API 사용 한도"], ["ai-provider-key-invalid", "키 설정"],

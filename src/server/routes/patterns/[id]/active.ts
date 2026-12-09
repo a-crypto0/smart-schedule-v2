@@ -4,14 +4,19 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { buildPatternAuditLog } from "@/domain/audit/auditLog";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { staffClientMutationError } from "@/domain/access/permissions";
 import type { Client, Pattern } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 
-function assertEditorClient(editor: { uid: string; role: "admin" | "staff" }, client: Client | undefined) {
-  if (!client || client.isActive === false) throw new Error("invalid-client");
-  if (editor.role === "staff" && !client.assignedStaffIds?.includes(editor.uid)) {
-    throw new Error("unassigned-client");
-  }
+/**
+ * 패턴 끄기·켜기 — 사회복지사는 근무·할 일과 같은 판정(`staffClientMutationError` — 범위 밖 403, 지운 담당 대상자 404). 끄기는 지운 대상자의
+ * 패턴도 된다(관리자 — 정리, A3-028). 켜기는 그 대상자에게 저장하는 것이라 활성 대상자만(누구나 400 `invalid-client`, 패턴 저장과 같은 술어).
+ */
+function assertEditorCanToggle(editor: { uid: string; role: "admin" | "staff" }, client: Client | undefined, isActive: boolean) {
+  const blocked = staffClientMutationError(editor, client);
+  if (blocked === "unassigned-client") throw new Error(blocked);
+  if (isActive && client?.isActive !== true) throw new Error("invalid-client");
+  if (blocked) throw new Error(blocked);
 }
 
 export async function PATCH(
@@ -38,7 +43,7 @@ export async function PATCH(
       const client = clientSnap.exists
         ? { id: clientSnap.id, ...clientSnap.data() } as Client
         : undefined;
-      assertEditorClient(editor, client);
+      assertEditorCanToggle(editor, client, isActive);
 
       const updated = {
         ...pattern,

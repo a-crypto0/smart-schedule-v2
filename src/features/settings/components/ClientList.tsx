@@ -23,6 +23,7 @@ import type { Client, Worker } from "@/types";
 
 import { ClientInlineEditor } from "./client/ClientInlineEditor";
 import { ClientInlineDetail } from "./client/ClientInlineDetail";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 /**
  * staff의 담당자 표시용 목록 — 인력 디렉터리에서 지원인력만 남긴다.
@@ -130,10 +131,7 @@ export function ClientList() {
       await hardDeleteClient(id);
       toast.success("완전히 삭제됐습니다.");
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "삭제 실패";
-      toast.error(msg === "client-has-records"
-        ? "근무·할일·패턴 이력이 있어 완전 삭제할 수 없습니다."
-        : msg);
+      toast.error(apiErrorText(e, "삭제하지 못했습니다."));
     }
   };
 

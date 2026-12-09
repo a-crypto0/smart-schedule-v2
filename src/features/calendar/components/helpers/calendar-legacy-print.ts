@@ -1,9 +1,9 @@
 // src/features/calendar/components/helpers/calendar-legacy-print.ts
 import type { Holiday, Schedule } from "@/types";
-import { SERVICE_ABBR } from "@/constants/services";
 import { daysInMonth } from "@/domain/shared/dateHelpers";
 import { round1 } from "@/domain/shared/rounding";
 import { WEEKDAY_LABELS } from "@/constants";
+import { serviceDisplay } from "@/domain/service/serviceRegistry";
 
 
 function escapeHtml(value: string): string {
@@ -85,7 +85,7 @@ export function buildLegacyPrintHtml(
           const bonus = entries.reduce((sum, shift) => sum + (shift.bonusHours || 0), 0);
           return `<td class="time">${times}</td><td class="hours">${entries.length ? displayHours(hours) : ""}</td><td class="bonus">${bonus ? displayHours(bonus) : ""}</td>`;
         }).join("");
-        const serviceLabel = SERVICE_ABBR[worker.service] || worker.service;
+        const serviceLabel = serviceDisplay(worker.service).abbr;
         return `<tr><th class="worker">${escapeHtml(worker.name)}(${escapeHtml(serviceLabel)})</th>${cells}</tr>`;
       }).join("");
       return `<tr class="dates"><th class="worker-heading">근무자</th>${dateCells}</tr><tr class="subhead"><th></th>${dates.map(() => "<th>시간</th><th>근무</th><th>추가</th>").join("")}</tr>${rows}`;

@@ -17,8 +17,8 @@ import { hasRole } from "@/domain/access/roles";
 import { pad2 } from "@/domain/shared/dateHelpers";
 import type { UnavailableBlock, WeeklyWindows, Worker } from "@/types";
 import { blockKey, sortBlocks } from "@/domain/availability/unavailableBlocks";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
-const errorText = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 /** 불러오기 전·실패의 빈 맵 — 렌더마다 새 객체면 보기들의 계산이 매번 다시 돈다. */
 const NO_BLOCKS: Record<string, UnavailableBlock[]> = Object.freeze({}) as Record<string, UnavailableBlock[]>;
 
@@ -60,7 +60,7 @@ function useAvailabilityFetch(monthKey: string) {
     } catch (error) {
       if (seq !== requestSeq.current) return;
       setFailedMonthKey(monthKey);
-      toast.error(errorText(error, "근무 불가를 불러오지 못했습니다."));
+      toast.error(apiErrorText(error, "근무 불가를 불러오지 못했습니다."));
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
@@ -115,7 +115,7 @@ function useAvailabilityWrites({ fresh, setLoaded, setWeeklyByWorker }: Pick<
       mergeLoadedBlocks(targetMonthKey, workerId, next);
       return true;
     } catch (error) {
-      toast.error(errorText(error, "저장하지 못했습니다."));
+      toast.error(apiErrorText(error, "저장하지 못했습니다."));
       return false;
     } finally {
       setSaving(false);
@@ -139,7 +139,7 @@ function useAvailabilityWrites({ fresh, setLoaded, setWeeklyByWorker }: Pick<
         : "상시 가용성을 저장했습니다.");
       return true;
     } catch (error) {
-      toast.error(errorText(error, "저장하지 못했습니다."));
+      toast.error(apiErrorText(error, "저장하지 못했습니다."));
       return false;
     } finally {
       setSaving(false);

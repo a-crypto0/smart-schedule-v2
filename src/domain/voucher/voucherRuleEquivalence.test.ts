@@ -42,9 +42,9 @@ const HOLIDAYS = new Set(["2026-09-24", "2026-09-25", "2026-09-26"]);
 const UNIT_PRICES: UnitPrice[] = LTC.flatMap((service) => [
   ...GRADES.map((grade, gi) => ({
     id: `${service}-${grade}`, year: 2026, service, grade, minMinutes: 30, maxMinutes: 240,
-    basePrice: 10_000 + gi * 1_333 + service.length * 7, createdAt: "",
+    basePrice: 10_000 + gi * 1_333 + service.length * 7, createdAt: "", updatedAt: "",
   })),
-  { id: `${service}-공통`, year: 2026, service, grade: "공통", minMinutes: 240, maxMinutes: 600, basePrice: 51_777, createdAt: "" },
+  { id: `${service}-공통`, year: 2026, service, grade: "공통", minMinutes: 240, maxMinutes: 600, basePrice: 51_777, createdAt: "", updatedAt: "" },
 ]);
 
 /** 그 규칙이 소비처마다 인라인이던 시절의 장기요양 금액식 — 정본으로 옮기기 전 모습 그대로. */

@@ -5,7 +5,7 @@
 // 예전에는 ①이 `workCalculation.ts`에 있어 같은 그룹 키 규칙이 두 파일에 흩어져 있었다(B1-004에서 합쳤다).
 // 순수 로직 — 근무 1건의 계산(calcWork·세그먼트 가산)은 `workCalculation.ts`.
 
-import { isTypeABonusService } from "@/domain/service/serviceRegistry";
+import { isTypeABonusService, typeABonusPriority } from "@/domain/service/serviceRegistry";
 import { shiftDate } from "@/domain/shared/dateHelpers";
 import { toMinutes } from "@/domain/schedule/timeMath";
 import {
@@ -106,9 +106,8 @@ export function allocateTypeADayBonusMinutes(
   const allocated = new Map<string, number>();
   for (const group of groups.values()) {
     group.sort((a, b) => {
-      const priorityA = a.service === "자부담" ? 1 : 0;
-      const priorityB = b.service === "자부담" ? 1 : 0;
-      if (priorityA !== priorityB) return priorityA - priorityB;
+      const priority = typeABonusPriority(a.service) - typeABonusPriority(b.service);
+      if (priority !== 0) return priority;
       if (a.startMin !== b.startMin) return a.startMin - b.startMin;
       return a.scheduleId.localeCompare(b.scheduleId);
     });

@@ -3,7 +3,8 @@
 //
 // 단위 테스트(`tests/scripts/legacyDataCheck.test.ts`)는 가짜 DB가 Firestore 필터 의미를 흉내 낸다. 여기서는 흉내가 맞는지를 본다 —
 // 필드가 없는 문서는 `array-contains-any`·`>=`·`>`·`in`·`not-in`에 걸리지 않는다(그래서 옛 모양 = 전체 − 현행 모양),
-// 빈 배열 `== []`이 빈 배열만 고른다, 점 경로(`serviceLimits.주간활동(확장형)`) `>= -Infinity`가 숫자만 고른다,
+// 빈 배열 `== []`이 빈 배열만 고른다, 점 경로(`serviceLimits.주간활동(확장형)`) `>= -Infinity`가 숫자만 고른다(글자·배열은 아니다),
+// `not-in`이 null을 고르지 않는다,
 // `select()`·`limit()`·count() 집계가 그대로 돌고, 빈 맵 `{}`이 저장된 그대로 읽힌다.
 // 쓰기는 테스트 준비뿐이고 점검 자체는 읽기만 한다.
 //
@@ -31,6 +32,8 @@ const SEED: Record<string, Record<string, Record<string, unknown>>> = {
     legacy: { role: "worker", isActive: true },
     empty: { role: "staff", roles: [], isActive: true },
     unknown: { role: "worker", roles: ["houseCoach"], isActive: true },
+    notArray: { role: "staff", roles: "staff", isActive: true },
+    mixed: { role: "worker", roles: ["worker", "houseCoach"], isActive: true },
   },
   schedules: {
     s1: { service: "활동지원", date: "2026-11-01" },
@@ -41,8 +44,10 @@ const SEED: Record<string, Record<string, Record<string, unknown>>> = {
     s6: { service: "주간활동(확장형)", date: "2026-11-06" },
   },
   patterns: {
-    p1: { service: "주간활동" },
-    p2: { service: "주간활동(확장형)" },
+    p1: { service: "주간활동", holidayPolicy: "include", dayOfWeek: [1] },
+    // 옛 이름·옛 사본만·요일 숫자 하나
+    p2: { service: "주간활동(확장형)", skipHolidays: true, dayOfWeek: 2 },
+    p3: { dayOfWeek: [0, 6] },
   },
   houseCoachShifts: {
     // 지금 서버는 근무를 dayType 없이 쓴다 — 휴게 0분은 키째 0(A6-001)
@@ -70,6 +75,10 @@ const SEED: Record<string, Record<string, Record<string, unknown>>> = {
     // 옛 한도 키 — 숫자만 마이그레이션이 옮긴다(글자 값은 범위 비교에 걸리지 않는다)
     c5: { serviceLimits: { "주간활동(확장형)": 10 } },
     c6: { serviceLimits: { "주간활동(확장형)": "10", 활동지원: 100 } },
+    c7: { 시니어SessionLimit: 12 },
+    c8: { 시니어SessionLimit: "12", 장기요양Grade: "3 등급", serviceLimits: { 시니어: 8, 옛서비스: 5 } },
+    c9: { 장기요양Grade: "인지지원등급" },
+    c10: { 장기요양Grade: null },
   },
 };
 
@@ -108,8 +117,8 @@ async function run(argv: string[], target = db) {
 describe("check:legacy — 에뮬레이터의 실제 조회", () => {
   it("필드가 없는 문서는 필터에 걸리지 않아 '전체 − 현행 모양'이 옛 모양을 센다", async () => {
     const { found } = await run([]);
-    // roles 없음·빈 배열·모르는 값뿐 — array-contains-any에 안 걸린다.
-    expect(found("users-without-roles")).toBe(3);
+    // roles 없음·빈 배열·모르는 값뿐·배열 아님 — array-contains-any에 안 걸린다(섞인 배열은 걸린다).
+    expect(found("users-without-roles")).toBe(4);
     // == []는 빈 배열만(roles 없는 legacy는 아니다).
     expect(found("users-empty-roles")).toBe(1);
     expect(found("schedules-public-holiday-session")).toBe(1);
@@ -121,6 +130,15 @@ describe("check:legacy — 에뮬레이터의 실제 조회", () => {
     expect(found("patterns-day-activity-extended")).toBe(1);
     // 점 경로의 옛 한도 키 — 숫자(c5)만, 글자(c6)는 아니다.
     expect(found("clients-day-activity-extended-limit")).toBe(1);
+    // 옛 시니어 칸 — 숫자(c7)만. 등급 not-in — 글자가 다른 등급(c8)만, null(c10)·없는 필드는 아니다.
+    expect(found("clients-senior-session-limit")).toBe(1);
+    expect(found("clients-ltc-grade-unlisted")).toBe(1);
+    // holidayPolicy in — p1만 걸린다(옛 사본만 p2, 없음 p3).
+    expect(found("patterns-without-holiday-policy")).toBe(2);
+    // service in — 옛 이름(p2)·없음(p3)은 안 걸린다.
+    expect(found("patterns-unlisted-service")).toBe(2);
+    // dayOfWeek >= -Infinity — 숫자 하나(p2)만, 배열은 범위 비교에 걸리지 않는다.
+    expect(found("patterns-day-of-week-number")).toBe(1);
   });
 
   it("근무·패턴·사용자가 다 정리돼도 대상자 옛 한도 키가 남으면 마이그레이션 보관을 권하지 않는다(A7-041)", async () => {
@@ -134,7 +152,7 @@ describe("check:legacy — 에뮬레이터의 실제 조회", () => {
     expect(output).not.toContain("scripts/archive/");
   });
 
-  it("--detail --yes는 select()로 문서를 받아 이월 기준 연도·지문·코치 근무 휴게를 세고, not-in으로 표 밖 이름만 모은다", async () => {
+  it("--detail --yes는 select()로 문서를 받아 이월 기준 연도·지문·코치 근무 휴게·한도 키·역할 모양을 세고, not-in으로 표 밖 이름만 모은다", async () => {
     const { result, found } = await run(["--detail", "--yes"]);
     expect(found("clients-carryover-reseed")).toBe(2);
     expect(result.documents.find((entry) => entry.check.id === "clients-carryover-reseed")?.sampleIds.sort()).toEqual(["c2", "c3"]);
@@ -142,6 +160,11 @@ describe("check:legacy — 에뮬레이터의 실제 조회", () => {
     // 휴게 키가 없는 근무(h3)만 — 휴게 없이 저장되는 주휴·연차 표시(h4·h5)는 세지 않는다(A6-001).
     expect(found("coach-work-shifts-without-break")).toBe(1);
     expect(result.documents.find((entry) => entry.check.id === "coach-work-shifts-without-break")?.sampleIds).toEqual(["h3"]);
+    // 목록 밖 한도 키(c8의 옛서비스) — 옛 확장형 키(c5·c6)는 따로 센다.
+    expect(result.documents.find((entry) => entry.check.id === "clients-service-limit-unlisted-keys")?.sampleIds).toEqual(["c8"]);
+    // select("roles")로 받은 값의 모양 — roles 없음(legacy)·섞인 배열(mixed)은 아니다.
+    expect(result.documents.find((entry) => entry.check.id === "users-roles-needs-review")?.sampleIds.sort())
+      .toEqual(["empty", "notArray", "unknown"]);
     expect(result.unlistedNames?.names.sort((a, b) => a.service.localeCompare(b.service))).toEqual([
       { service: "주간활동 확장형", count: 1 },
       { service: "주간활동(확장형)", count: 1 },

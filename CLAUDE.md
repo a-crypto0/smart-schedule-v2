@@ -55,7 +55,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증: 2026-12-08 `aa29b44` + 설계 실행 묶음 2(U6~U8) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
+최신 검증: 2026-12-08 `4fa94e3` + 설계 실행 묶음 3(U9~U15) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 
@@ -115,10 +115,12 @@ features 슬라이스 방향표 `SLICE_DEPENDENCIES`). 순환 참조 0건(상대
 **라우트 테스트 래칫** `src/architecture/route-tests.test.ts` — `server/routes` 핸들러와 `app/api` 어댑터가 같은 경로·같은 HTTP 메서드로 짝을 이루고, 메서드마다
 그 이름을 import하는 테스트(src·tests, 에뮬레이터 통합 포함)가 있어야 한다(예외 `UNTESTED_ROUTE_METHODS`는 실제와 같아야 하고 지금 비어 있다 — 새 메서드는 테스트와 함께).
 import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인증 경계로 도는 행렬 `src/server/routes/{readRoutes,mutationRoutes,editRoutes,accountRoutes}.access.test.ts`, 공용 Admin SDK 대역은 `src/server/firebase/fakeFirebaseAdmin.ts`.
+**오류 코드표 대조** `src/architecture/api-error-codes.test.ts` — 서버·도메인이 던지는 코드가 표에 있는지, 표에 아무도 안 쓰는 코드가 없는지, 상태가 400~599이고 500은 서버 실패 코드뿐인지 본다
+(변수로 던지는 자리는 `ApiErrorCode` 타입이어야 하고 목록 `TYPED_DYNAMIC_SITES`와 같아야 한다).
 **1행 경로 주석**은 `src/architecture/path-comments.test.ts`(규칙 `src/architecture/pathComments.ts`)가 본다 — `src`(app 제외)·`scripts`·`tests`의
 소스는 **테스트 파일까지** 1행이 `// <실제 경로>`여야 하고(뒤에 설명은 붙여도 된다 — 설계 D8-03), 다른 줄에는 `// src/…`·`// scripts/…`·`// tests/…`로 시작하는 주석을 두지 않는다.
 `// @vitest-environment jsdom`·`/* eslint-env */`는 2행부터 둔다.
-**설계 사전**(`docs/설계-체계/`)은 `src/architecture/design-dictionary.test.ts`가 실제와 대조한다 — 전체 컬렉션 표 = rules의 컬렉션 + 코드가 부르는 컬렉션, 새 ID(`rel:`·`state:`·`event:`·`metric:`·`rule:`) 형식·중복, 필드 표 = 타입 속성(지금 차이는 래칫 `KNOWN_FIELD_GAPS`), '화면 용어' 칸 = `src/constants/glossary.ts` 키, 권한표의 행 = rules 컬렉션·`src/app/api` 라우트(`docs/설계-체계/04-관계-권한.md` — 새 컬렉션·라우트는 표와 함께), 코드표의 코드 = 정본 상수(`docs/설계-체계/06-코드표.md` — 서비스·역할·근태·주거코치 하루 유형·공휴일 처리, 순서까지), 지표·규칙 표의 정본 함수 이름 = 그 파일의 선언(`docs/설계-체계/07-지표-계산식.md`), 화면 목록의 주소 = `src/app`의 page 주소(관리 화면은 탭마다)·화면이 읽고 부르는 `/api/…` = 실제 라우트(`docs/설계-체계/10-기능-화면지도.md` — 화면·관리 탭·API를 바꾸면 표와 함께). 폴더의 백틱 경로는 `document-paths.test.ts`가 본다.
+**설계 사전**(`docs/설계-체계/`)은 `src/architecture/design-dictionary.test.ts`가 실제와 대조한다 — 전체 컬렉션 표 = rules의 컬렉션 + 코드가 부르는 컬렉션, 새 ID(`rel:`·`state:`·`event:`·`metric:`·`rule:`) 형식·중복, 필드 표 = 타입 속성(파생 문서 포함 — 차이 0, 생기면 래칫 `KNOWN_FIELD_GAPS`), '화면 용어' 칸 = `src/constants/glossary.ts` 키, 권한표의 행 = rules 컬렉션·`src/app/api` 라우트(`docs/설계-체계/04-관계-권한.md` — 새 컬렉션·라우트는 표와 함께), 코드표의 코드 = 정본 상수(`docs/설계-체계/06-코드표.md` — 서비스·역할·근태·주거코치 하루 유형·공휴일 처리, 순서까지), 지표·규칙 표의 정본 함수 이름 = 그 파일의 선언(`docs/설계-체계/07-지표-계산식.md`), 화면 목록의 주소 = `src/app`의 page 주소(관리 화면은 탭마다)·화면이 읽고 부르는 `/api/…` = 실제 라우트(`docs/설계-체계/10-기능-화면지도.md` — 화면·관리 탭·API를 바꾸면 표와 함께). 폴더의 백틱 경로는 `document-paths.test.ts`가 본다.
 **브라우저 `in` 청크는 9**(`RULES_CHECKED_IN_CHUNK_SIZE` — `src/domain/shared/inQueryChunk.ts`)다 — rules가 `in` 값마다 대상자 문서를, 그리고 사용자 문서를
 한 번 get해 쿼리 1건 = 1 + 청크인데 Firestore 문서의 쿼리 요청 접근 호출 상한은 10회다(다건 읽기·트랜잭션·일괄 쓰기 20회). 에뮬레이터는 쿼리도
 1 + 19까지 통과시켜 rules 테스트로는 드러나지 않는다(B5-024). 브라우저는 `services/firestore-chunks.ts`(`chunkForRulesQuery`·`subscribeInChunks`·
@@ -171,19 +173,19 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 
 | API | 역할 |
 | --- | --- |
-| `/api/clients` | 대상자 create/update/soft-delete, staff 담당 대상자 서비스 설정 수정. 사회복지사가 지운(비활성) 대상자를 고치면 담당이어도 없는 대상자와 같은 404 `client-not-found`(사용자 결정 2026-11-25 — 지운 대상자의 정리는 관리자가 한다) |
-| `/api/schedules` | 근무 create/update/delete, 계산·중복·한도·가산 재배분·캐시 무효화. 관여한 대상자-월 캐시(8개 이하)가 맞으면 무효화 대신 같은 트랜잭션에서 고쳐 쓴다(write-through — 아래). 오류 상태는 공용 매핑 + 이 경로 계약만 덮어쓴다 — 락 경합(재시도 초과)은 409 `schedule-busy`(공용 매핑, 사용자가 직접 다시 시도 — 자동 재시도 없음, 사용자 결정 2026-11-18), 점검 중 503·본문 초과 413. 같은 id가 두 번 오거나 DELETE id가 잘못되면 400 `invalid-schedule-ids`. 사회복지사가 지운(비활성)·없는 대상자의 근무를 옮기거나 지우면 그 대상자의 담당 여부보다 먼저 400 `client-not-found`(이 경로의 `*-not-found` 계약 — 사전 판정도 같은 코드), 그 대상자**에게** 저장은 누구나 409 `inactive-client` |
+| `/api/clients` | 대상자 create/update/soft-delete, staff 담당 대상자 서비스 설정 수정. 쓸 때 대조(설계 D1-03·D5-04): 활동지원 월 한도 = 재원 합(아니면 400 `client-activity-total-mismatch`), 장기요양 등급은 목록 안(새로 쓰거나 바꾼 값만 — 400 `invalid-ltc-grade`), 팀은 `settings/teamConfig.teams` 안(지금 팀은 유지 — 400 `invalid-team`, 저장마다 설정 1읽기), 옛 `시니어SessionLimit`은 받지 않는다. 사회복지사는 범위를 먼저 본다 — 담당 밖·문서 없는 대상자는 403 `unassigned-client`, 담당인 지운(비활성) 대상자는 없는 대상자와 같은 404 `client-not-found`(사용자 결정 2026-11-25 — 지운 대상자의 정리는 관리자가 한다, 설계 D3-05). 새로 넣는 담당자는 활성 사회복지사·지원인력 계정만(400 `invalid-assigned-staff` — 그 사용자 문서만 읽고, 있던 id는 다시 보지 않는다, 설계 D3-03) |
+| `/api/schedules` | 근무 create/update/delete, 계산·중복·한도·가산 재배분·캐시 무효화. 관여한 대상자-월 캐시(8개 이하)가 맞으면 무효화 대신 같은 트랜잭션에서 고쳐 쓴다(write-through — 아래). 오류 상태는 공용 매핑 + 이 경로 계약만 덮어쓴다 — 락 경합(재시도 초과)은 409 `schedule-busy`(공용 매핑, 사용자가 직접 다시 시도 — 자동 재시도 없음, 사용자 결정 2026-11-18), 점검 중 503·본문 초과 413. 같은 id가 두 번 오거나 DELETE id가 잘못되면 400 `invalid-schedule-ids`. 사회복지사는 범위(담당)를 대상자 상태·인력 배정보다 먼저 본다 — 담당 밖·문서 없는 대상자의 근무는 403 `unassigned-client`, 담당인 지운(비활성) 대상자의 근무를 옮기거나 지우면 400 `client-not-found`(이 경로의 `*-not-found` 계약 — 사전 판정도 같은 코드, 설계 D3-05), 그 대상자**에게** 저장은 누구나 409 `inactive-client` |
 | `/api/schedules/check` | 근무 저장 **사전 판정**(사회복지사 실제 근무표의 근무 창·끌기). 저장과 같은 인증·본문 검사(`parseScheduleSaveItems`)·읽기(락(날짜·연간)·write-through만 뺀다)·판정을 **읽기 전용 트랜잭션**으로 돌려 코드·겹친 시각·한도 시간·배정 불가 이유만 돌려준다(담당 밖 근무는 시각만, `scheduleCheckOutcome`). 항목 10건까지, 쓰기는 자기 레이트리밋 버킷 1건(`schedule-check-{uid}` 60초 30회 — 저장 버킷과 따로). 화면은 실패하면 막지 않고 저장으로 넘어간다 — **최종 판정은 저장 트랜잭션** |
-| `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done. 공개 범위 `visibleToWorkers`(기본 false = 사회복지사만, 수정에서 빠지면 기존 값 유지, 대상자 없는 할 일은 늘 false). 사회복지사가 지운(비활성)·없는 대상자의 할 일을 옮기기·지우기·완료하면 404 `client-not-found`, 그 대상자**에게** 저장은 400 `invalid-client`(관리자·담당 사회복지사 — 담당 밖이면 그 전에 403 `unassigned-client`) |
+| `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done. 공개 범위 `visibleToWorkers`(기본 false = 사회복지사만, 수정에서 빠지면 기존 값 유지, 대상자 없는 할 일은 늘 false). 사회복지사는 범위를 먼저 본다 — 담당 밖·문서 없는 대상자의 할 일은 403 `unassigned-client`, 담당인 지운(비활성) 대상자의 할 일을 옮기기·지우기·완료하면 404 `client-not-found`. 지운 대상자·`isActive` 없는 옛 대상자**에게** 저장은 400 `invalid-client`(관리자도 — 활성은 `=== true` 하나, 설계 D3-05) |
 | `/api/clients/mine` | 지원인력 본인 담당 활성 대상자 요약 `{id, name, services}`만 (**worker 전용**) — 등급·금액·한도·바우처는 보내지 않는다. 브라우저는 화면을 열 때 1회, 탭 메모리 10분(B5-011) |
-| `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003). 같은 주(월~일) 52시간 초과는 409 `coach-weekly-hour-limit-exceeded`(공용 매핑·한국어 문구, A2-042). 락 경합은 근무 저장과 같은 409 `schedule-busy` — 화면은 '잠시 후 다시 시도'(자동 재시도 없음, 사용자 결정 2026-11-18). 근무표 가져오기는 앞 묶음이 등록된 뒤 실패하면 등록 건수를 알리고 다시 누를 때 남은 칸만 보낸다 |
-| `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin) |
-| `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active |
+| `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003). 같은 주(월~일) 52시간 초과는 409 `coach-weekly-hour-limit-exceeded`(공용 매핑·한국어 문구, A2-042) — 같은 코치·같은 주의 다른 날 저장끼리는 날짜 락에 더해 주 락(`coachWeek-{월요일}-{coachId}`)으로 줄을 세운다(E39 ⑤). 커밋 전 쓰기 수가 `MAX_SCHEDULE_TRANSACTION_WRITES`를 넘으면 409 `schedule-batch-writes-exceeded`(삭제도 — 식은 `houseCoachSaveWriteCount`, `domain/coach/houseCoachWriteCost.ts`, E9). 락 경합은 근무 저장과 같은 409 `schedule-busy` — 화면은 '잠시 후 다시 시도'(자동 재시도 없음, 사용자 결정 2026-11-18). 근무표 가져오기는 같은 쓰기 수 식으로 묶음을 나누고(`splitHouseCoachSaves`), 앞 묶음이 등록된 뒤 실패하면 등록 건수를 알리고 다시 누를 때 남은 칸만 보낸다 |
+| `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin). 하루 유형 예약어(주휴·연차·교육·회의·'공'으로 시작)·대소문자만 다른 중복 코드는 400 `invalid-house-coach-code`(`isReservedRosterCode` — 근무표 가져오기와 같은 판정). 새로 넣는 코치 급여 파라미터 키는 활성 주거코치 계정만(400 `invalid-coach` — 저장 트랜잭션이 그 사용자 문서만 읽는다, 설계 D3-03) |
+| `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active. 공휴일 처리는 `holidayPolicy`만 쓴다 — 옛 화면 탭의 `skipHolidays`는 받아 바꿔 쓰고, 옛 사본은 새로 쓰지 않는다(설계 D1-03). 사회복지사 판정 순서는 할 일과 같다(범위 밖·문서 없음 403 → 담당인 지운 대상자 404). 지운 대상자의 패턴은 관리자가 지우고 끄고 활성 대상자로 옮긴다(A3-028) — 그 자리 수정·다시 켜기는 400 `invalid-client` |
 | `/api/schedule-scenarios` | what-if 시나리오 create/update/delete (**만든 사람 + admin만**. ownerId 없는 옛 문서는 admin만 고치고 지운다 — 사회복지사 403 `scenario-forbidden`, 백필 없음, B5-026). 갱신은 저장된 year·month와 다르면 409 `scenario-month-mismatch` — 시나리오의 달은 바꿀 수 없다 |
 | `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장(빈 키·공백 키 400 `invalid-holiday-api-key`). 키 원문은 브라우저로 가지 않는다 — 화면은 `GET /api/holidays/api-key`(admin)로 `{ configured }`만 받고 rules가 `settings/apiConfig` 읽기를 관리자까지 닫았다(B5-027). 저장은 받은 날짜의 원본을 transaction에서 읽어 이름·수동 여부가 같은 날짜를 건너뛴다 — 바뀐 것이 없으면 쓰기·감사·`holidays` 게이트 bump 0(응답 `changedDates`). 월별 조회는 외부 API `resultCode` 오류를 502로 돌려주고, 인증 거부는 다른 라우트와 같은 코드(401·403 `active-user-required`·503 점검 — 끝난 세션 안내가 알아본다, A3-033)다 |
-| `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급 |
+| `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급. 시급표의 새 키(그 달·전달 표에 없던 것)는 급여 = 사용자 문서, 자부담 = 대상자 문서가 있어야 한다(400 `invalid-monthly-rate-target`) — 역할·활성은 보지 않는다(지난달 정산·'지난달 불러오기'가 막히지 않게, 설계 D3-03) |
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값 |
-| `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null` = 미설정(키 삭제), `{}` = 모든 요일 불가. PUT·DELETE 대상은 활성 지원인력·주거코치만(아니면 400 `invalid-worker` — 공유 문서에 없는 id의 키를 쌓지 않는다), `.`이 든 id는 400 `invalid-worker-availability-input`(A3-027). 사유는 앞뒤 공백 뗀 20자까지(`MAX_UNAVAILABLE_REASON_LENGTH` — 넘으면 400). GET은 사용 중지 인력의 키를 응답에서 뺀다(키가 있으면 인력 디렉터리 +1읽기). 화면은 '이달 한눈에'(칸을 누르면 사유)·'한 사람씩'(사유 칸·한 건씩 고치기) |
+| `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null`·DELETE = 미설정(키 삭제), `{}` = 모든 요일 불가. 월별 비우기(빈 목록·DELETE)도 키 삭제('없음'은 키 삭제 하나 — 설계 D1-01). PUT·DELETE 대상은 활성 지원인력·주거코치만(아니면 400 `invalid-worker` — 공유 문서에 없는 id의 키를 쌓지 않는다), `.`이 든 id는 400 `invalid-worker-availability-input`(A3-027). 사유는 앞뒤 공백 뗀 20자까지(`MAX_UNAVAILABLE_REASON_LENGTH` — 넘으면 400). GET은 사용 중지 인력의 키를 응답에서 뺀다(키가 있으면 인력 디렉터리 +1읽기). 화면은 '이달 한눈에'(칸을 누르면 사유)·'한 사람씩'(사유 칸·한 건씩 고치기) |
 | `/api/worker-availability/mine` | 지원인력 본인의 그 달 근무 불가(사유 포함)·상시 시간 — 토큰 uid의 키만 잘라 준다(**worker 역할**, 겸직 포함, 아니면 403 `worker-required`). 읽기 전용, 홈 '내 근무 불가' 창을 열 때·달을 넘길 때만(읽기 2 + 인증, D8-08). `weekly: null` = 미설정, `{}` = 모든 요일 불가 |
 | `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장, 사유는 검토 행의 '사유' 칸 값만 저장하고 사유는 저장과 같은 20자 상한 `MAX_UNAVAILABLE_REASON_LENGTH` — `withReviewedReason`). 키 미설정이면 기능 숨김. Gemini로 가는 것은 아래 '배포 시 주의' |
 | `/api/team-config` | 팀 목록 (admin) |
@@ -195,7 +197,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/clients/search` | 대상자 이름 검색 — `{id,name,team}`만 최대 20건, **2글자 이상**·사용자별 10분 60회 (주거코치의 유일한 대상자 경로) |
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성, 사용자별 1시간 5회). admin이 아닌 화면의 인력 목록은 users 폴백 없이 이것에 기댄다. 공휴일 색인은 올해와 화면이 보낸 해(`?holidayYears=2025,2026` — 4개까지·올해 ±10년, 틀리면 400 `invalid-holiday-years`) 중 하나라도 조각이면 다시 쓴다 |
 | `/api/signup` | 자가 회원가입 (무인증). 하루(24시간 창) 100건 → 승인 대기 30건 → IP 분당 5건 → 전역 분당 30건 순으로 막는다. IP는 플랫폼 헤더(`x-vercel-forwarded-for`→`x-real-ip`, IPv6 /64)만 쓰고 클라이언트 `X-Forwarded-For`는 읽지 않는다 |
-| `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount`로만 판정(아래). 계정 생성은 `roles` 배열만 받는다(단일 `role`은 400 `invalid-roles`, B2-012). 관리자 본인 사용 중지 400 `cannot-deactivate-self`, 마지막 활성 관리자의 사용 중지·관리자 역할 빼기 409 `cannot-remove-last-admin`(대상 문서 쓰기와 같은 트랜잭션에서 센다 — `server/access/activeAdmins.ts`, 막히면 먼저 바꾼 Auth를 되돌린다 `revertAccountMutation`). 계정 수정·사용 중지·가입 승인의 경로 uid 형식이 틀리면 400 `invalid-uid`. 데이터 초기화(`/api/admin/data-reset`)의 점검 표시는 `running`이고 10분 안에 갱신됐을 때만 인증 API를 503으로 막는다(`isDataResetLockActive` — 멈춘 `running`은 점검 아님, D4-03). 관리 › 데이터가 GET으로 상태(진행 중·멈춤·실패)를 보이고 같은 POST가 '이어서 초기화'다 |
+| `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount` ∧ `staffLinkedToWorker`로 판정(아래). 계정 생성·수정·가입 승인은 `roles` 배열만 받고 모르는 값이 하나라도 섞이면 400 `invalid-roles`(`parseRolesInput` — 단일 `role`도 400, B2-012·설계 D5-04). 계정 수정의 빈 소속·메모는 키를 지우고(D1-01), 팀은 `settings/teamConfig.teams`와 대조한다(지금 팀은 유지 — 400 `invalid-team`). 관리자 본인 사용 중지 400 `cannot-deactivate-self`, 마지막 활성 관리자의 사용 중지·관리자 역할 빼기 409 `cannot-remove-last-admin`(대상 문서 쓰기와 같은 트랜잭션에서 센다 — `server/access/activeAdmins.ts`, 막히면 먼저 바꾼 Auth를 되돌린다 `revertAccountMutation`). 계정 수정·사용 중지·가입 승인의 경로 uid 형식이 틀리면 400 `invalid-uid`. 데이터 초기화(`/api/admin/data-reset`)의 점검 표시는 `running`이고 10분 안에 갱신됐을 때만 인증 API를 503으로 막는다(`isDataResetLockActive` — 멈춘 `running`은 점검 아님, D4-03). 관리 › 데이터가 GET으로 상태(진행 중·멈춤·실패)를 보이고 같은 POST가 '이어서 초기화'다 |
 | `/api/admin/schedule-recalc` | 저장된 근무 다시 계산(**admin**, `checkRevoked`) — 관리 › 데이터 '근무 다시 계산'. 날짜(92일까지)·서비스를 받아 `apply: false`면 바뀔 근무·돌봄코치 한도 알림만(쓰기 0), `true`면 다시 읽고 다시 계획해 스크립트와 같은 배치(근무 + 게이트·신호 90건씩)로 쓴다. 읽은 뒤 바뀐 근무는 건너뛴다(`lastUpdateTime` 전제 조건 — `skippedCount`). 읽는 범위의 근무가 3,000건을 넘으면 400 `invalid-recalc-too-many`, 사용자별 1시간 20회. 고친 것이 있으면 변경 이력 '근무 다시 계산' 1건(도중에 멈추면 '도중에 멈춤') |
 | `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
 
@@ -204,7 +206,8 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 ⚠️ **staff가 다룰 수 있는 계정은 `canStaffManageWorkerAccount`(`domain/access/roles.ts` — 역할이 worker 하나뿐)로 판정한다.**
 `hasRole(target, "worker")`만 보면 역할 합집합 때문에 worker를 겸한 admin·staff·coach도 통과해, 사회복지사가 겸직 관리자의
 비밀번호를 재설정해 관리자 권한을 얻을 수 있었다(A3-001). `/api/admin/reset-password`·`PATCH /api/admin/users/[uid]`(소속·메모)·
-홈 '담당 지원인력' 카드가 이 하나를 쓴다. 재설정은 성공 뒤 `revokeRefreshTokens`로 세션 갱신을 끊는다(실패는 기록만 —
+홈 '담당 지원인력' 카드가 이 하나를 쓴다. 두 계정 경로는 그 위에 **활성 담당 대상자를 함께 맡는지**를 본다 — `staffLinkedToWorker`
+(`domain/access/permissions.ts`, 조회 `server/access/staffWorkerLink.ts` — 지운 대상자는 세지 않는다, 설계 D3-05). 재설정은 성공 뒤 `revokeRefreshTokens`로 세션 갱신을 끊는다(실패는 기록만 —
 이미 발급된 ID 토큰은 `checkRevoked`를 쓰지 않아 최대 1시간 유효하다).
 
 ⚠️ **임시 비밀번호(`mustChangePassword`) 계정은 서버가 403 `must-change-password`로 막는다** — 예외는 `/api/account/password`뿐.
@@ -220,8 +223,10 @@ Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기�
 `AppProviders`가 등록한 안내(`features/app-shell/sessionEndNotice.ts`)가 10초에 한 번 토스트 → 로그아웃(대상자-월 캐시 정리) →
 `/login?session=expired|inactive`(로그인 화면이 같은 띠). 보통 권한 403·`must-change-password`·`recent-login-required`는 올리지 않는다.
 민감 경로(`checkRevoked`)의 Auth 비활성은 403 `active-user-required`다(예전 401). 앱이 닫혀 있는 동안 끝난 세션은 안내 없이 로그인 화면이 나온다.
-**오류 응답은 코드만 싣는다** — `apiErrorResponse`는 kebab-case 코드가 아닌 메시지를 `Internal server error`로 바꾸고 상세는 서버 로그에
-남긴다. 새 오류는 코드로 던진다. 본문은 JSON 객체만 받는다(`readJsonBody` → `invalid-json` 400).
+**오류 응답은 코드만 싣는다** — 코드는 오류 코드표 `src/domain/shared/apiErrorCodes.ts`(코드 → 묶음·HTTP 상태·기본 문구, `ApiErrorCode` 타입) 하나에 있다.
+`apiError`는 `ApiErrorCode`만 받고(tsc), `apiErrorResponse`는 표에 없는 메시지를 `Internal server error`(500)로 바꾸고 상세는 서버 로그에 남긴다.
+새 오류는 표에 먼저 올리고 코드로 던진다 — 업무 거부는 4xx(500은 서버 실패만), 화면 문구는 `apiErrorText`(표 문구 + 기능별 덮어쓰기)로 읽는다.
+본문은 JSON 객체만 받는다(`readJsonBody` → `invalid-json` 400).
 
 **근무 저장 트랜잭션**은 이 저장소에서 가장 복잡한 경로입니다 — 읽기 순서·조회 범위·
 재배분·캐시 무효화가 얽혀 있고 과거 버그 4건이 전부 여기서 나왔습니다.
@@ -243,9 +248,9 @@ Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기�
 커밋 전 쓰기 수(`assertScheduleTransactionWrites`)는 저장·형제·락 + 캐시 무효화 계획의 항목 수 + 고친 캐시 수이고(다른 달 형제 포함, 고친 캐시는
 남은 몫만큼만 — write-through 때문에 409가 새로 나지 않는다), POST·DELETE 식은 각 라우트에 따로 둔다(A3-022). 일괄 비용 미러(`bulkOperationCost.ts`)와
 청크 셈(`chunkedSaveCost.ts` — 기존 근무를 다 넘기면 가짜 DB로 잰 라우트 읽기와 같다)은 테스트가 라우트 계획과 대조한다.
-**항목 판정의 정본은 `domain/schedule/scheduleWriteCheck.ts`**(`checkScheduleWrite`·`checkScheduleWriteBatch`) — 대상자 활성 → 인력(문서·역할·
-활성·담당) → staff 담당(저장할 대상자 담당 → 수정 전 대상자: 지워졌거나 없으면 그 담당 여부보다 먼저 `client-not-found` — `domain/access/permissions.ts`의 `staffClientMutationError` 하나를
-대상자 설정·근무 삭제·할 일 옮기기·지우기·완료도 쓴다) → 인력 축 겹침(공백 예외는 `checkWorkerOverlap` 안) → 대상자 축 겹침(2인 지원·정원) → 일일 한도(`findDailyLimitExcess`) →
+**항목 판정의 정본은 `domain/schedule/scheduleWriteCheck.ts`**(`checkScheduleWrite`·`checkScheduleWriteBatch`) — staff 범위(저장할 대상자 담당 → 수정 전
+대상자 담당 — 담당 밖·문서 없음은 상태를 보기 전에 `unassigned-client`, 설계 D3-05) → 대상자 활성 → 인력(문서·역할·활성·담당) → 수정 전 대상자가 지운 담당 대상자면
+`client-not-found`(`domain/access/permissions.ts`의 `staffClientMutationError` 하나를 대상자 설정·근무 삭제·할 일·패턴도 쓴다) → 인력 축 겹침(공백 예외는 `checkWorkerOverlap` 안) → 대상자 축 겹침(2인 지원·정원) → 일일 한도(`findDailyLimitExcess`) →
 돌봄코치 연간 한도 순서로 첫 실패의 오류 코드를 낸다. 같은 요청은 순서대로(통과한 근무가 다음 항목의 풀에 들어간다). 서버 저장 루프가 첫
 소비처이고, 근무 창·끌기(`validateScheduleSave` — `domain/schedule/scheduleSaveValidation.ts`, 훅 `features/calendar/modals/useScheduleSave.ts` —
 근무 창은 입력 `useScheduleForm.ts`·미리보기 `useScheduleCalcPreview.ts`·삭제와 되돌리기 `useScheduleDelete.tsx`·자동 추천 `useWorkerSuggestion.ts`를 엮기만 한다)·
@@ -399,6 +404,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 
 **denormalize 되는 값**(대상자 설정이지만 근무 문서에도 저장): `clientName`(대상자 문서가 손에 없을 때의 표시 — 화면은
 현재 이름이 정본, `domain/client/clientName.ts`), `splitBonusAtMidnight`(형제 재배분·삭제가 대상자 문서 없이 동작해야 한다).
+사람 이름 사본 `workerName`·`coachName`도 화면은 현재 이름 먼저다(`domain/shared/personName.ts` — 디렉터리·로그인 사용자의 이름, 없으면 사본 — 설계 D3-04).
+급여·자부담 명세는 서버가 `directories/workers` 1건으로 현재 이름을 쓰고 `reportSources/workerNames-all` 게이트로 무효화한다(계정 수정·사용 중지가 디렉터리 이름이 바뀔 때 같은 트랜잭션에서 올린다). 관리자 홈은 이름 때문에 디렉터리 1건을 더 읽는다.
 
 ## 계산 규칙에서 자주 틀리는 곳
 
@@ -457,11 +464,11 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **주거코치 휴게 0분은 키째 0으로 보낸다.** 서버가 근무 문서를 통째로 바꾸고 급여는 `breakMinutes`가 없으면
   레거시 기본값 60분을 공제한다 — `> 0`으로 0을 빼면 '휴게 없음'이 60분 공제가 된다(A6-001). 근무 코드 프리셋에서
   옮길 때는 `shiftFieldsFromPreset`(`domain/coach/houseCoachValidation.ts`)을 쓴다.
-- **달력 "화면 필터"는 대상자·지원인력·바우처 3축**이고, 화면 목록(`filteredSchedules` → 인쇄·CSV)·이달 삭제·지난달 복사가
+- **달력 "화면 필터"는 대상자·지원인력·서비스 3축**이고, 화면 목록(`filteredSchedules` → 인쇄·CSV)·이달 삭제·지난달 복사가
   같은 술어 `matchesCalendarFilter`(`domain/schedule/calendarFilter.ts`)를 씁니다 — 축을 늘리면 이 술어만 고친다. 서로 다른 식을 쓰면
   **화면에 없는 근무가 지워지거나 복사됩니다**. 시나리오 복제만 일부러 대상자 축만 본다(반영이 대상자-월 전체를 대체하므로 —
   `useScenarioActions.test.tsx`가 고정). 할 일·주거코치
-  근무에는 바우처 축이 없어 레이어 토글이 맡습니다. 빈 달 안내(`EmptyMonthBanner`)가 일부 대상자만
+  근무에는 서비스 축이 없어 레이어 토글이 맡습니다. 빈 달 안내(`EmptyMonthBanner`)가 일부 대상자만
   비었을 때 먼저 대상자 선택을 좁히는 것도 같은 이유다 — 지난달 복사·패턴 적용은 선택한 대상자 전부를 대상으로 한다.
   ⚠️ **"팀"은 4번째 축이 아니라 대상자 선택기**입니다 — 대상자 드롭다운 위의 "팀으로 한 번에"
   단추이고, 고르면 그 팀의 대상자로 `filterClients`를 채우며, 눌림 상태는 저장하지 않고 현재 대상자 선택에서 파생합니다

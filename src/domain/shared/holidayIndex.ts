@@ -3,9 +3,17 @@
 // 전원이 매 세션 똑같이 읽는 공휴일을 낱개(연 15~20건) 대신 연 1건으로 접은 파생본이다.
 // 원본 `holidays`는 그대로 두고(관리 화면·감사·서버 계산), 원본 쓰기와 **같은 batch/transaction**에서 갱신한다.
 // 조각·폴백은 `src/server/directory/rebuildDerivedDocs.ts` 머리 주석.
-import type { Holiday } from "@/types";
+import type { Holiday, ISOTimestamp } from "@/types";
 
 export const HOLIDAY_INDEX_COLLECTION = "holidayIndex";
+
+/** `holidayIndex/{YYYY}` 문서 — 그 해 날짜(`YYYY-MM-DD`) → 공휴일 이름. `holidays.isManual`은 싣지 않는다. */
+export interface HolidayIndexDoc {
+  dates: Record<string, string>;
+  /** 원본 전체로 만들었다 — 재생성만 찍는다(`DERIVED_DOC_COMPLETE_FIELD`). */
+  complete?: true;
+  updatedAt: ISOTimestamp;
+}
 
 /**
  * "이 문서는 원본 전체로부터 만들어졌다"는 표시. **전체 재작성만 이 필드를 찍는다.**

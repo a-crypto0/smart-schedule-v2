@@ -2,8 +2,8 @@
 // 지원인력별 색상 — 근무 카드를 서비스 대신 지원인력(근무자) 기준으로 색칠할 때 사용.
 // 서비스 색은 Tailwind 리터럴 클래스(JIT 안전)지만 인력 색은 런타임 배정이라 inline hex를 쓴다.
 import type { CSSProperties } from "react";
-import { DEFAULT_SERVICE_COLOR_STYLE, SERVICE_COLOR_STYLES } from "@/constants";
 import { stringHash31 } from "@/features/calendar/components/helpers/stringHash";
+import { serviceDisplay } from "@/domain/service/serviceRegistry";
 
 export interface WorkerColor {
   solid: string;   // 배지 배경 + 왼쪽 강조선 (흰 글자 대비 확보)
@@ -119,9 +119,9 @@ export function resolveScheduleCardColors(
   workerId: string,
   workerColors?: Map<string, WorkerColor>,
 ): ScheduleCardColors {
-  const st = SERVICE_COLOR_STYLES[service] ?? DEFAULT_SERVICE_COLOR_STYLE;
+  const st = serviceDisplay(service);
   if (!workerColors) {
-    return { cardClassName: st.card, badgeClassName: st.badge, cardStyle: {}, badgeStyle: {}, accent: st.accent };
+    return { cardClassName: st.card, badgeClassName: st.badge, cardStyle: {}, badgeStyle: {}, accent: st.color };
   }
   const color = getWorkerColor(workerId, workerColors);
   return {

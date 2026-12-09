@@ -6,7 +6,7 @@ import { ROSTER_TOOL_SCHEMA } from "@/domain/roster/rosterInstruction";
 const input = {
   system: "구조화된 결과만 반환한다", text: "수요일 근무를 늘려줘",
   schema: { type: "object", properties: { kind: { const: "day" } }, required: ["kind"], additionalProperties: false },
-  maxOutputTokens: 4096, invalidOutputCode: "ai-roster-invalid-output", refusedCode: "ai-roster-refused",
+  maxOutputTokens: 4096, invalidOutputCode: "ai-roster-invalid-output" as const, refusedCode: "ai-roster-refused" as const,
 };
 const fetchMock = vi.fn<typeof fetch>();
 const candidate = (parts: unknown[], finishReason = "STOP") => ({ content: { parts }, finishReason });

@@ -10,9 +10,8 @@
 // 높이를 묶은 후보 목록. 저장 규칙은 손대지 않았다 — 여기는 고르는 방법만 바꾼다.
 "use client";
 import { useMemo, useState } from "react";
-import { hasRole } from "@/domain/access/roles";
+import { hasRole, ROLE_TABLE } from "@/domain/access/roles";
 import { matchesNameQuery } from "@/domain/shared/nameSearch";
-import { ROLE_LABELS } from "@/constants";
 import type { StaffListEntry } from "./clientParts";
 import { SearchField } from "@/features/settings/components/SearchField";
 
@@ -112,7 +111,7 @@ export function AssignedStaffPicker({
         ) : (
           groups.map((group) => (
             <div key={group.role} className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 last:mb-0">
-              <span className="w-16 shrink-0 text-muted-foreground">{ROLE_LABELS[group.role]}</span>
+              <span className="w-16 shrink-0 text-muted-foreground">{ROLE_TABLE[group.role].label}</span>
               {group.members.map((u) => (
                 <label key={u.uid} className="flex min-h-[28px] cursor-pointer select-none items-center gap-1.5">
                   <input

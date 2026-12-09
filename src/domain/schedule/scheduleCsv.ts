@@ -1,8 +1,8 @@
-// src/domain/shared/csv/schedules.ts
+// src/domain/schedule/scheduleCsv.ts
 // 단발 근무 일괄 등록 CSV. 엑셀 관용 표기(2026.7.3, 9:00)를 정규화해 받는다.
-import { SERVICES } from "@/constants";
 import type { Client, Worker } from "@/types";
 import { buildNameMatcher, homonymError, parseCSV, resolveHeaderIndexOrError, type ParseError } from "@/domain/shared/csv/core";
+import { isServiceName } from "@/domain/service/serviceRegistry";
 
 export interface ParsedScheduleRow {
   lineNumber: number;
@@ -62,7 +62,6 @@ export function parseSchedulesFromCSV(
 
   const matchClient = buildNameMatcher(clients);
   const matchWorker = buildNameMatcher(workers);
-  const serviceSet = new Set<string>(SERVICES);
 
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
@@ -91,7 +90,7 @@ export function parseSchedulesFromCSV(
     const worker = workerMatch.kind === "found" ? workerMatch.item : undefined;
     if (workerMatch.kind === "missing") lineErrors.push(`지원인력 '${workerName}'을(를) 찾을 수 없습니다.`);
     if (workerMatch.kind === "ambiguous") lineErrors.push(homonymError("지원인력", workerName, workerMatch.count));
-    if (!serviceSet.has(service)) lineErrors.push(`서비스 '${service}'이(가) 올바르지 않습니다.`);
+    if (!isServiceName(service)) lineErrors.push(`서비스 '${service}'이(가) 올바르지 않습니다.`);
 
     const startTime = normalizeTimeField(startRaw);
     if (!startTime) lineErrors.push("시작 시간 형식이 올바르지 않습니다. 예: 09:00");

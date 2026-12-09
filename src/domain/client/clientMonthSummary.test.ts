@@ -357,7 +357,7 @@ describe("buildClientMonthSummaries", () => {
         schedule({ id: "v2", service: "방문요양", hours: 1.5, startTime: "13:00", endTime: "14:30" }),
       ],
       unitPrices: [
-        { id: "p1", year: 2026, service: "방문요양", grade: "3등급", minMinutes: 60, maxMinutes: 120, basePrice: 20000, createdAt: "2026-01-01T00:00:00.000Z" },
+        { id: "p1", year: 2026, service: "방문요양", grade: "3등급", minMinutes: 60, maxMinutes: 120, basePrice: 20000, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" },
       ],
     }));
 

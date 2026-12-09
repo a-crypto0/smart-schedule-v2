@@ -11,11 +11,17 @@ import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
 import { summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
 import { summarizeSelfPay, type SelfPaySummary } from "@/domain/payroll/selfPay";
 import { withCurrentClientNames } from "@/domain/client/clientName";
-import { PAYROLL_SERVICES } from "@/domain/service/serviceRegistry";
+import { buildPersonNameMap, withCurrentCoachNames, withCurrentWorkerNames } from "@/domain/shared/personName";
+import {
+  DIRECTORIES_COLLECTION,
+  WORKER_DIRECTORY_DOC_ID,
+  isCompleteWorkerDirectory,
+  workerDirectoryToWorkers,
+} from "@/domain/access/workerDirectory";
+import { isSelfPayService, PAYROLL_SERVICES } from "@/domain/service/serviceRegistry";
 import {
   fetchSchedulesOfServices,
   fetchSelfPaySchedules,
-  SELF_PAY_SERVICE,
 } from "@/server/cache/reportSourceQueries";
 import {
   REPORT_CACHES,
@@ -29,16 +35,20 @@ import {
   type ReportSourceKind,
 } from "@/server/cache/reportCacheStore";
 import { singleFlight } from "@/server/cache/singleFlight";
+import type { ClientMonthCacheDoc } from "@/server/cache/reportCacheDocs";
 import type { HouseCoachShift, Schedule } from "@/types";
 
 export type { ReportSourceKind } from "@/server/cache/reportCacheStore";
 
 // summary 구조가 바뀌면 올린다 — 소스 버전이 그대로여도 구 스키마 캐시를 무효화한다.
 // v2: 주거코치 격일제 개편(연장가산·dayType 마커·coachWork·monthHolidayDates 추가).
-const PAYROLL_CACHE_SCHEMA_VERSION = 2;
+// v3: 주거코치 기록의 서비스 칸을 '주거코치 근무'로(`HOUSE_COACH_SHIFT_LABEL` — 설계 D5-06).
+// v4: 인력·코치를 현재 이름으로(`workerNames` 게이트 — 설계 D3-04).
+const PAYROLL_CACHE_SCHEMA_VERSION = 4;
 // v2: 월경계 자정 분할 가산 캡 계산에 전월 말일·익월 첫날 형제 근무를 포함한다.
 // v3: 명세서를 현재 대상자 이름으로 계산한다(개명 반영 — `clientNames` 게이트 추가, 2026-09).
-const SELF_PAY_CACHE_SCHEMA_VERSION = 3;
+// v4: 인력도 현재 이름으로(`workerNames` 게이트 — 설계 D3-04).
+const SELF_PAY_CACHE_SCHEMA_VERSION = 4;
 // 지원인력 본인 월 근무 캐시.
 const WORKER_MONTH_CACHE_SCHEMA_VERSION = 1;
 // 대상자 1명의 월 근무 캐시(사회복지사·관리자 달력). 저장·삭제 트랜잭션의 write-through(`server/schedules/clientMonthWriteThrough.ts`)도
@@ -116,6 +126,16 @@ export function queueReportSourceBumps(
   }
 }
 
+/**
+ * 명세서의 현재 인력·코치 이름 — 인력 디렉터리 1건(캐시 미스마다 +1읽기, 설계 D3-04). 사용 중지·역할을 잃은 사람은 디렉터리에 없어
+ * 근무에 저장된 사본이 이름이다. 디렉터리가 조각이면(`complete` 없음) 아무도 바꾸지 않는다 — 사람마다 이름 출처가 갈리지 않게.
+ * 개명·사용 중지·역할 변경·디렉터리 재생성이 `workerNames` 게이트를 같은 쓰기에서 올린다(`src/server/directory/workerDirectory.ts`).
+ */
+async function readCurrentPersonNames(db: Firestore): Promise<Map<string, string>> {
+  const data = (await db.collection(DIRECTORIES_COLLECTION).doc(WORKER_DIRECTORY_DOC_ID).get()).data();
+  return isCompleteWorkerDirectory(data) ? buildPersonNameMap(workerDirectoryToWorkers(data)) : new Map();
+}
+
 async function fetchCoachShifts(db: Firestore, from: string, to: string): Promise<HouseCoachShift[]> {
   const snap = await db.collection("houseCoachShifts").where("date", ">=", from).where("date", "<=", to).get();
   return snap.docs.map((doc) => ({ id: doc.id, ...doc.data() } as HouseCoachShift));
@@ -142,6 +162,7 @@ async function computePayrollSummary(
     sourceDocId("schedules", mk),
     sourceDocId("houseCoachShifts", mk),
     sourceDocId("holidays", String(year)),
+    sourceDocId("workerNames", "all"),
   ];
   const versions = await readVersions(db, sourceIds);
   const cacheId = `payroll-${mk}`;
@@ -158,13 +179,19 @@ async function computePayrollSummary(
   }
 
   const { from, to } = getMonthRange(year, month);
-  const [schedules, houseCoachShifts, holidaySet] = await Promise.all([
+  const [schedules, houseCoachShifts, holidaySet, personNames] = await Promise.all([
     // 급여 대상(돌봄코치·일용근로)만 — 나머지 서비스는 summarizePayroll이 어차피 버린다.
     fetchSchedulesOfServices(db, PAYROLL_SERVICES, from, to),
     fetchCoachShifts(db, from, to),
     fetchHolidaySet(db, year),
+    readCurrentPersonNames(db),
   ]);
-  const summary = summarizePayroll({ schedules, houseCoachShifts, holidaySet, monthRange: { from, to } });
+  const summary = summarizePayroll({
+    schedules: withCurrentWorkerNames(schedules, personNames),
+    houseCoachShifts: withCurrentCoachNames(houseCoachShifts, personNames),
+    holidaySet,
+    monthRange: { from, to },
+  });
   await writeCache(db, cacheId, {
     scope: "payroll",
     year,
@@ -203,6 +230,7 @@ async function computeSelfPaySummary(
     ...scheduleSourceKeys.map((key) => sourceDocId("schedules", key)),
     ...holidaySourceKeys.map((key) => sourceDocId("holidays", key)),
     sourceDocId("clientNames", "all"),
+    sourceDocId("workerNames", "all"),
   ];
   const versions = await readVersions(db, sourceIds);
   const cacheId = `selfPay-${mk}`;
@@ -218,15 +246,16 @@ async function computeSelfPaySummary(
     }
   }
 
-  const [schedules, holidaySets] = await Promise.all([
+  const [schedules, holidaySets, personNames] = await Promise.all([
     fetchSelfPaySchedules(db, contextFrom, contextTo),
     Promise.all(holidaySourceKeys.map((key) => fetchHolidaySet(db, Number(key)))),
+    readCurrentPersonNames(db),
   ]);
   const holidaySet = new Set(holidaySets.flatMap((set) => [...set]));
   // 개명 전 근무의 저장 이름이 남아 있어도 명세서에는 현재 대상자 이름을 표시한다.
   // 명세서에 나오는 대상자(자부담 근무의 대상자)만 읽는다 — 예전엔 clients 전체(비활성 포함)를 읽었다.
   const clientIds = [...new Set(schedules
-    .filter((schedule) => schedule.service === SELF_PAY_SERVICE)
+    .filter((schedule) => isSelfPayService(schedule.service))
     .map((schedule) => schedule.clientId)
     .filter(Boolean))];
   const clientSnaps = clientIds.length > 0
@@ -238,7 +267,7 @@ async function computeSelfPaySummary(
     if (typeof name === "string") names.set(doc.id, name);
   });
   const summary = summarizeSelfPay({
-    schedules: withCurrentClientNames(schedules, names), holidaySet, outputRange: { from, to },
+    schedules: withCurrentWorkerNames(withCurrentClientNames(schedules, names), personNames), holidaySet, outputRange: { from, to },
   });
   await writeCache(db, cacheId, {
     scope: "selfPay",
@@ -286,7 +315,7 @@ export function clientMonthCachePayload(
   schedules: Schedule[],
   sourceVersions: Record<string, number>,
   computedAt: string,
-): Record<string, unknown> {
+): ClientMonthCacheDoc {
   return {
     scope: "clientMonth",
     clientId,

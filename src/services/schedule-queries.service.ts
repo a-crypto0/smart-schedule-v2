@@ -18,6 +18,7 @@ import { prefersWholeRange } from "@/domain/schedule/bulkOperationCost";
 import type { AppUser, Schedule } from "@/types";
 import { getDocsInChunks } from "./firestore-chunks";
 import { fetchClientMonths } from "./client-month-schedules.service";
+import { ANNUAL_LIMIT_SERVICE } from "@/domain/service/serviceRegistry";
 
 const toSchedule = (d: QueryDocumentSnapshot) => ({ id: d.id, ...d.data() } as Schedule);
 const previousDate = (date: string) => shiftDate(date, -1);
@@ -189,7 +190,7 @@ export async function fetchSchedulesForMonthValidation(
  * 돌봄코치 연간 한도 검증용 조회 — **대상자 1명 + 돌봄코치 서비스**로만 좁힌다.
  *
  * 서버 트랜잭션(`src/server/routes/schedules.ts`의 연간 한도 검사)과 같은 쿼리다.
- * 소비처가 `clientId` + `service === "돌봄코치"`로만 합산하므로(`domain/client/carryover.ts`),
+ * 소비처가 `clientId` + 연간 한도 서비스(`hasAnnualLimit`)로만 합산하므로(`domain/schedule/careCoachLimit.ts`),
  * 예전처럼 센터 전체 1년치를 읽으면 결과의 1%도 쓰지 않고 버리게 된다.
  * 전년도 12/31을 범위에 넣는 이유는 연말 자정 넘김 근무의 1/1 이후 구간 때문이다.
  *
@@ -206,7 +207,7 @@ export async function fetchCareCoachAnnualSchedules(
   const q = query(
     collection(db, COLLECTIONS.SCHEDULES),
     where("clientId", "==", clientId),
-    where("service", "==", "돌봄코치"),
+    where("service", "==", ANNUAL_LIMIT_SERVICE),
     where("date", ">=", `${year - 1}-12-31`),
     where("date", "<=", `${year}-12-31`),
     orderBy("date"),

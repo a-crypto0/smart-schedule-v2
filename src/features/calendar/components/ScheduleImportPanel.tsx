@@ -9,7 +9,7 @@ import {
   parseSchedulesFromCSV,
   generateScheduleTemplate,
   type ParsedScheduleRow,
-} from "@/domain/shared/csv/schedules";
+} from "@/domain/schedule/scheduleCsv";
 import { CSV_HOMONYM_HELP, type ParseError } from "@/domain/shared/csv/core";
 import { checkClientOverlap, checkWorkerOverlap } from "@/domain/schedule/overlap";
 import { calcWork } from "@/domain/schedule/workCalculation";
@@ -29,6 +29,7 @@ import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import { downloadTextFile } from "@/utils/downloadTextFile";
 import type { AppUser, Schedule, ScheduleWriteInput, Client, Worker } from "@/types";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 interface Props {
   clients: Client[];
@@ -207,7 +208,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
       );
       onClose();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "알 수 없는 오류";
+      const message = apiErrorText(error, "알 수 없는 오류");
       if (saved > 0) {
         // 중간 청크에서 실패 — 앞서 보낸 청크는 저장됐다(A5-002). 저장된 행(서비스가 알려 준 근무 — 대상자 묶음별로 보내 행 순서의 앞부분이
         // 아니다)을 빼 두면 다시 눌러도 또 보내지 않는다(겹침 거부 방지). 남은 행은 이미 검사를 통과해 다시 읽지 않는다(읽기 0).

@@ -1,18 +1,34 @@
 // src/features/settings/components/client/ClientLimitsEditor.tsx
 // 대상자 편집기의 '서비스·한도' 칸 — 활동지원 바우처·이월·명절 추가·자정 분할, 주간활동(확장형), 장기요양, 그 밖의 서비스 한도.
 // 입력 상태는 useClientEditorForm의 폼 하나를 받는다(예전에는 값·세터 29개를 props로 받았다, A6-075).
-import { SERVICE_COLORS } from "@/constants";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { activityTotalDisplay } from "@/features/settings/components/client/clientParts";
 import type { SetClientEditorField } from "@/features/settings/components/client/useClientEditorForm";
 import type { ClientEditorFields } from "@/domain/client/clientEditorForm";
-import { LTC_GRADES, LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
+import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
 import { PERIOD_YEAR_MAX, PERIOD_YEAR_MIN } from "@/domain/shared/inputLimits";
+import { countsSessions, hasAnnualLimit, serviceDisplay, serviceUnitLabel } from "@/domain/service/serviceRegistry";
+import { LTC_CLIENT_GRADES } from "@/domain/service/voucherPricing";
 
 interface ClientLimitsEditorProps {
   form: ClientEditorFields;
   setField: SetClientEditorField;
   errors: Record<string, string>;
+}
+
+/**
+ * 장기요양 등급 선택지. 목록 밖 옛 값은 그대로 보인다 — 숨기면 '선택 안 함'처럼 보이지만 저장은 옛 값을 다시 보낸다.
+ * 등급별 단가와 맞지 않아 다시 고르게 한다(서버는 바꾸지 않은 옛 값만 받는다 — 설계 D5-04).
+ */
+function LtcGradeOptions({ current }: { current: string }) {
+  const unlisted = current !== "" && !(LTC_CLIENT_GRADES as readonly string[]).includes(current);
+  return (
+    <>
+      <option value="">선택 안 함</option>
+      {LTC_CLIENT_GRADES.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
+      {unlisted && <option value={current}>{current} (목록 밖 — 다시 골라 주세요)</option>}
+    </>
+  );
 }
 
 export function ClientLimitsEditor({ form, setField, errors }: ClientLimitsEditorProps) {
@@ -27,7 +43,7 @@ export function ClientLimitsEditor({ form, setField, errors }: ClientLimitsEdito
 
       <section>
         <div className="mb-1.5 flex items-center gap-2">
-          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: SERVICE_COLORS["활동지원"] }} />
+          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: serviceDisplay("활동지원").color }} />
           <span className="text-sm text-gray-700">활동지원</span>
           <InfoTip termKey="바우처" />
           {activityTotalDisplay(voucher) > 0 && <span className="ml-auto text-xs text-gray-400">총 {activityTotalDisplay(voucher)}h</span>}
@@ -112,7 +128,7 @@ export function ClientLimitsEditor({ form, setField, errors }: ClientLimitsEdito
 
       <section>
         <div className="flex items-center gap-3">
-          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: SERVICE_COLORS["주간활동"] }} />
+          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: serviceDisplay("주간활동").color }} />
           <span className="flex-1 text-sm text-gray-700">주간활동</span>
           <InlineNumber value={dayActivityLimit} onChange={(value) => setField("dayActivityLimit", value)} error={errors.dayActivity} />
         </div>
@@ -131,8 +147,7 @@ export function ClientLimitsEditor({ form, setField, errors }: ClientLimitsEdito
           <div className="flex items-center gap-2">
             <span className="flex w-14 items-center gap-1 text-xs text-gray-500">등급<InfoTip termKey="등급" /></span>
             <select value={ltcGrade} onChange={(event) => setField("ltcGrade", event.target.value)} className="flex-1 rounded border px-2 py-1 text-xs">
-              <option value="">선택 안 함</option>
-              {LTC_GRADES.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
+              <LtcGradeOptions current={ltcGrade} />
             </select>
           </div>
           <NumberField label="월 한도" value={ltcAmount} onChange={(value) => setField("ltcAmount", value)} error={errors.ltcAmount} unit="원" />
@@ -151,24 +166,24 @@ export function ClientLimitsEditor({ form, setField, errors }: ClientLimitsEdito
       {OTHER_SERVICES.map((service) => (
         <section key={service}>
           <div className="flex items-center gap-3">
-            <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: SERVICE_COLORS[service] ?? "#6B7280" }} />
+            <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: serviceDisplay(service).color }} />
             <span className="flex-1 text-sm text-gray-700">{service}</span>
             <InlineNumber
               value={limits[service]}
               onChange={(value) => setField("limits", (current) => ({ ...current, [service]: value }))}
               error={errors[`limit-${service}`]}
-              step={service === "시니어" ? "1" : "0.1"}
-              unit={service === "시니어" ? "회" : "h"}
+              step={countsSessions(service) ? "1" : "0.1"}
+              unit={serviceUnitLabel(service)}
             />
           </div>
           {errors[`limit-${service}`] && <p className="form-error text-right">{errors[`limit-${service}`]}</p>}
-          {service === "돌봄코치" && limits[service].trim() !== "" && (
+          {hasAnnualLimit(service) && limits[service].trim() !== "" && (
             <div className="ml-5 mt-1.5 flex items-center gap-2">
               <span className="flex items-center gap-1 text-xs text-gray-500">연간 풀:<InfoTip termKey="연간풀" /></span>
               <InlineNumber value={careCoachAnnual} onChange={(value) => setField("careCoachAnnual", value)} error={errors.careCoachAnnual} />
             </div>
           )}
-          {service === "돌봄코치" && errors.careCoachAnnual && <p className="form-error ml-5">{errors.careCoachAnnual}</p>}
+          {hasAnnualLimit(service) && errors.careCoachAnnual && <p className="form-error ml-5">{errors.careCoachAnnual}</p>}
         </section>
       ))}
     </div>
@@ -227,7 +242,7 @@ function ServiceLimitField({ service, value, onChange, error }: Omit<NumberInput
   return (
     <div>
       <div className="flex items-center gap-2">
-        <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: SERVICE_COLORS[service] ?? "#6B7280" }} />
+        <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: serviceDisplay(service).color }} />
         <span className="w-12 text-xs text-gray-600">{service}</span>
         <InlineNumber value={value} onChange={onChange} error={error} />
       </div>

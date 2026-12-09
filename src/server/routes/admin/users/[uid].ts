@@ -2,19 +2,21 @@
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
+import { FieldValue } from "@/server/firebase/firestore";
 import { getAdminAuth, getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
-import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
+import { queueWorkerDirectoryUpdate, queueWorkerNameGateBump } from "@/server/directory/workerDirectory";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
-import { canStaffManageWorkerAccount, normalizeRoles, primaryRole } from "@/domain/access/roles";
+import { canStaffManageWorkerAccount, parseRolesInput, primaryRole } from "@/domain/access/roles";
 import { sanitizeMemo, sanitizeOrganizations } from "@/domain/access/accountProfile";
-import { sanitizeTeamList } from "@/domain/team/teamConfig";
+import { configuredTeams, sanitizeTeamList, unlistedTeams } from "@/domain/team/teamConfig";
 import { revertAccountMutation } from "@/domain/admin/accountConsistency";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { assertKeepsActiveAdmin } from "@/server/access/activeAdmins";
+import { readStaffLinkedToWorker } from "@/server/access/staffWorkerLink";
 import type { UserRole } from "@/types";
 
 /** 트랜잭션 안의 판정이 막은 코드 — 먼저 바꾼 Auth 표시 이름을 되돌린 뒤 그대로 알린다. */
-const REFUSALS = ["cannot-remove-last-admin", "user-not-found", "worker-target-required"] as const;
+const REFUSALS = ["cannot-remove-last-admin", "user-not-found", "worker-target-required", "unassigned-client", "invalid-team"] as const;
 
 type AccountUpdate = { name?: string; roles?: string[]; role?: string; teams?: string[]; organizations?: string[]; memo?: string };
 
@@ -37,8 +39,7 @@ function parseAccountUpdate(
 
   if (body.roles !== undefined) {
     if (!isAdminActor) throw new Error("admin-required");
-    const roles = normalizeRoles(body.roles);
-    if (roles.length === 0) throw new Error("invalid-roles");
+    const roles = parseRolesInput(body.roles);
     // 관리자 본인의 관리자 역할 제거 방지 (셀프 락아웃 방지)
     if (uid === actor.uid && !roles.includes("admin")) throw new Error("cannot-remove-own-admin");
     update.roles = roles;
@@ -51,7 +52,7 @@ function parseAccountUpdate(
     update.teams = sanitizeTeamList(body.teams);
   }
 
-  // 소속(제공기관)·메모 — 관리자 또는 사회복지사. 값이 오면 정제해 덮어씀(빈 값이면 초기화).
+  // 소속(제공기관)·메모 — 관리자 또는 사회복지사. 값이 오면 정제해 덮어쓴다 — 빈 값은 키를 지운다(`accountWrite`).
   if (body.organizations !== undefined) {
     update.organizations = sanitizeOrganizations(body.organizations);
   }
@@ -69,6 +70,17 @@ function parseAccountUpdate(
     throw new Error("invalid-empty-update");
   }
   return update;
+}
+
+/**
+ * 바꿀 필드 → users 문서 쓰기. 비운 소속·메모는 `[]`·`""` 대신 키를 지운다(설계 D1-01 — '없음'은 키 삭제 하나로 저장한다.
+ * 옛 문서의 `[]`·`""`는 읽는 쪽이 계속 받는다 — `workerDirectoryEntryOf`).
+ */
+function accountWrite(update: AccountUpdate): Record<string, unknown> {
+  const write: Record<string, unknown> = { ...update };
+  if (update.organizations?.length === 0) write.organizations = FieldValue.delete();
+  if (update.memo === "") write.memo = FieldValue.delete();
+  return write;
 }
 
 // 이름·역할·팀 = 관리자 전용. 소속·메모 = 관리자 또는 사회복지사(지원인력 대상)도 편집 가능.
@@ -104,15 +116,26 @@ export async function PATCH(
         const snap = await transaction.get(userRef);
         const before = snap.data();
         if (!before) throw new Error("user-not-found");
-        // 사회복지사는 지원인력(worker) 계정의 소속·메모만 편집 가능. 다른 역할을 겸한 계정은
-        // 비밀번호 재설정과 같은 기준으로 제외한다 — 메모는 디렉터리로 퍼진다(A3-055).
-        if (!isAdminActor && !canStaffManageWorkerAccount(before as { role?: UserRole; roles?: UserRole[] })) {
-          throw new Error("worker-target-required");
+        // 사회복지사는 지원인력(worker) 계정의 소속·메모만, 그것도 **활성** 담당 대상자를 함께 맡은 인력만 편집 가능 — 비밀번호 재설정과
+        // 같은 두 판정이다(계정 모양 `canStaffManageWorkerAccount` · 담당 공유 `readStaffLinkedToWorker`, 설계 D3-05). 메모는 디렉터리로
+        // 퍼져 admin·staff·coach가 읽는다(A3-055).
+        if (!isAdminActor) {
+          if (!canStaffManageWorkerAccount(before as { role?: UserRole; roles?: UserRole[] })) throw new Error("worker-target-required");
+          if (!await readStaffLinkedToWorker(adminDb, actor.uid, uid, transaction)) throw new Error("unassigned-client");
+        }
+        // 팀을 고치는 요청만 팀 목록을 읽는다(+1읽기) — 목록에 없는 새 팀은 400 `invalid-team`, 이미 가진 팀은 그대로 둘 수 있다(설계 D1-03).
+        if (update.teams !== undefined) {
+          const teamConfig = await transaction.get(adminDb.collection("settings").doc("teamConfig"));
+          const kept = Array.isArray(before.teams) ? (before.teams as string[]) : [];
+          if (unlistedTeams(update.teams, configuredTeams(teamConfig.data()?.teams), kept).length > 0) {
+            throw new Error("invalid-team");
+          }
         }
         const target = { uid, ...before, ...update };
         await assertKeepsActiveAdmin(transaction, adminDb, uid, before, target);
-        transaction.update(userRef, update);
+        transaction.update(userRef, accountWrite(update));
         queueWorkerDirectoryUpdate(transaction, adminDb, uid, target, now);
+        queueWorkerNameGateBump(transaction, adminDb, before, target, now);
         transaction.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
           action: "admin.account.update",
           actor,

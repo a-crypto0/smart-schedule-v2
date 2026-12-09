@@ -2,11 +2,11 @@
 // 지원인력(worker) 현황 뷰 — 본인 이번 달 근무/급여. 지원인력 전용과 주거코치+지원인력 겸직이 쓴다(SummaryPanel).
 "use client";
 import { useMemo } from "react";
-import { SERVICE_COLORS } from "@/constants";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { aggregateWorkerSchedules } from "@/domain/schedule/summaryAggregation";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { fmt, PANEL_CLASSES, type Props } from "./summaryShared";
+import { serviceDisplay } from "@/domain/service/serviceRegistry";
 
 
 export function WorkerSummaryPanel({
@@ -83,7 +83,7 @@ export function WorkerSummaryPanel({
               </div>
               <div className="px-3 py-2 space-y-1">
                 {c.byService.map((s) => {
-                  const color = SERVICE_COLORS[s.service] ?? "#6B7280";
+                  const color = serviceDisplay(s.service).color;
                   return (
                     <div key={s.service} className="flex items-center justify-between text-xs">
                       <span className="flex items-center gap-1.5 text-foreground">

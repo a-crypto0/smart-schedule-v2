@@ -22,7 +22,7 @@ function pattern(partial: Partial<Pattern>): Pattern {
     holidayPolicy: partial.holidayPolicy ?? "include",
     note: partial.note ?? "",
     isActive: true,
-    createdAt: "2026-01-01T00:00:00.000Z",
+    createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
   };
 }
 
@@ -308,7 +308,7 @@ describe("buildPatternBudgetPlan — 겹침·금액 바우처", () => {
     const unitPrices: UnitPrice[] = [{
       id: "p1", year: YEAR, service: "방문요양", grade: "공통",
       minMinutes: 0, maxMinutes: 600, basePrice: 30_000,
-      createdAt: "2026-01-01T00:00:00.000Z",
+      createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
     }];
     // 한도 100,000원 / 방문당 30,000원 → 3회만 들어간다.
     const plan = buildPatternBudgetPlan(input({

@@ -1,6 +1,6 @@
 // src/features/calendar/components/useCalendarViewModel.test.tsx
 // @vitest-environment jsdom
-// 바우처(서비스) 필터는 "화면에 무엇이 보이는가"를 정한다 — 그리고 인쇄·CSV·이달 삭제·
+// 서비스 필터는 "화면에 무엇이 보이는가"를 정한다 — 그리고 인쇄·CSV·이달 삭제·
 // 지난달 복사가 전부 이 `filteredSchedules`를 그대로 쓴다. 그래서 여기서 새는 근무가
 // 있으면 화면에 없는 근무가 지워지거나 복사된다. 아래가 그 경계를 고정한다.
 import { render } from "@testing-library/react";
@@ -81,7 +81,7 @@ function renderViewModel(over: Partial<Options> = {}) {
 
 const ids = (list: Schedule[]) => list.map((s) => s.id);
 
-describe("useCalendarViewModel — 바우처 필터", () => {
+describe("useCalendarViewModel — 서비스 필터", () => {
   it("shows every service when the voucher filter is empty", () => {
     expect(ids(renderViewModel().filteredSchedules)).toEqual(["a", "b", "c"]);
   });
@@ -166,5 +166,38 @@ describe("useCalendarViewModel — 대상자 개명", () => {
     };
     const vm = renderViewModel({ clients: renamed, todos: [todo] });
     expect(vm.visibleTodos.map((t) => t.clientName)).toEqual(["이영호(개명)"]);
+  });
+});
+
+// 인력·주거코치 이름도 근무에 복사 저장된다 — 같은 자리에서 디렉터리의 현재 이름으로 바꾼다(설계 D3-04, `src/domain/shared/personName.ts`).
+describe("useCalendarViewModel — 인력·주거코치 개명", () => {
+  const renamedWorkers = [
+    { id: "w1", name: "김가순(개명)", role: "worker" as const, roles: ["worker" as const], isActive: true, createdAt: "" },
+    { id: "w2", name: "김정우", role: "worker" as const, roles: ["worker" as const], isActive: true, createdAt: "" },
+  ];
+
+  it("카드·범례가 디렉터리의 현재 이름을 쓰고, 디렉터리에 없는 인력(사용 중지)은 사본 그대로다", () => {
+    const vm = renderViewModel({ workers: renamedWorkers.slice(0, 1), colorBy: "worker" });
+    expect(vm.filteredSchedules.map((s) => [s.id, s.workerName])).toEqual([
+      ["a", "김가순(개명)"], ["b", "김정우"], ["c", "김가순(개명)"],
+    ]);
+    expect(vm.visibleWorkerLegend.map((entry) => entry.name)).toEqual(["김가순(개명)", "김정우"]);
+  });
+
+  it("디렉터리를 못 읽는 지원인력도 본인 근무는 본인 이름(로그인 정보)으로 보인다", () => {
+    const self: AppUser = { ...admin, uid: "w1", loginId: "w1", name: "김가순(개명)", role: "worker", roles: ["worker"] };
+    const vm = renderViewModel({ user: self, workers: [], isWorkerOnly: true, selectedClientIds: [] });
+    expect(vm.workerSchedules.map((s) => s.workerName)).toEqual(["김가순(개명)", "김가순(개명)"]);
+  });
+
+  it("주거코치 근무의 코치 이름도 현재 이름으로 바꾼다", () => {
+    const shift = {
+      id: "h1", coachId: "k1", coachName: "박코치", date: "2026-06-03", dayType: "work" as const,
+      startTime: "09:00", endTime: "18:00", isOvernightEnd: false, note: "",
+      createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
+    };
+    const coaches = [{ id: "k1", name: "박코치(개명)", role: "coach" as const, roles: ["coach" as const], isActive: true, createdAt: "" }];
+    const vm = renderViewModel({ coaches, coachShifts: [shift] });
+    expect(vm.filteredCoachShifts.map((s) => s.coachName)).toEqual(["박코치(개명)"]);
   });
 });

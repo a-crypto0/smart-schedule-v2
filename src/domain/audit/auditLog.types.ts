@@ -85,6 +85,8 @@ interface AuditLogBase {
   resourceId: string;
   timestamp: string;
   expireAt?: Date;
+  /** 액션별 요약 — 하위 타입마다 모양이 다르다. 메모·비밀번호·사유·API 키는 넣지 않는다(할 일은 내용 원문). */
+  summary: Record<string, unknown>;
 }
 
 export interface ScheduleAuditLog extends AuditLogBase {
@@ -160,7 +162,8 @@ export interface PatternAuditLog extends AuditLogBase {
     workerName: string;
     startTime: string;
     endTime: string;
-    skipHolidays: boolean;
+    /** 옛 기록에만 있다 — 지금 기록은 `holidayPolicy`만 싣는다(설계 D1-03). */
+    skipHolidays?: boolean;
     holidayPolicy?: Pattern["holidayPolicy"];
     isActive: boolean;
   };

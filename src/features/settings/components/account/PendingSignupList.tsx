@@ -4,11 +4,11 @@
 // 승인 전 확인(B5-015): 신청서에는 이름·아이디·신청 시각만 있다 — 신청 시각(날짜·시각)과, 이름이 같은 다른 계정이 있으면 그 아이디를
 // 함께 보인다(실제 인력 이름으로 신청해 아이디를 먼저 잡는 경우를 알아보게).
 "use client";
-import { ROLE_LABELS } from "@/constants";
 import { Button } from "@/components/ui/Button";
 import type { AppUser, UserRole } from "@/types";
 import { formatAuditTimestamp } from "@/features/settings/components/auditLogView";
-import { ROLES, isPendingSignup, sameNameAccounts } from "./accountParts";
+import { isPendingSignup, sameNameAccounts } from "./accountParts";
+import { ALL_ROLES, ROLE_TABLE } from "@/domain/access/roles";
 
 /** 같은 이름 계정의 상태 — 승인 대기·사용 중지·사용 중. */
 function accountState(account: AppUser): string {
@@ -78,7 +78,7 @@ export function PendingSignupList({
             {/* 승인할 역할 — 가입은 지원인력으로 신청되므로 필요 시 여기서 조정 후 승인 */}
             <div className="flex flex-wrap items-center gap-1.5 pl-11">
               <span className="text-xs text-muted-foreground mr-0.5">승인할 역할:</span>
-              {ROLES.map((r) => {
+              {ALL_ROLES.map((r) => {
                 const checked = rolesFor(a).includes(r);
                 return (
                   <button
@@ -93,7 +93,7 @@ export function PendingSignupList({
                         : "bg-card text-muted-foreground border-border hover:border-primary/50"
                     }`}
                   >
-                    {ROLE_LABELS[r]}
+                    {ROLE_TABLE[r].label}
                   </button>
                 );
               })}

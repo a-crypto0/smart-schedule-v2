@@ -7,7 +7,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { SERVICES } from "@/constants";
 import { VACANT_WORKER_ID, VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
@@ -28,6 +27,8 @@ import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Client, Schedule, Worker } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
+import { apiErrorText } from "@/domain/shared/apiErrorCodes";
+import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 
 export type BulkMode = "create" | "edit";
 
@@ -264,7 +265,7 @@ export function BulkSchedulePanel({
       toast.success(`${plan.items.length}건을 ${verb}했습니다.${skipped ? ` (${skipped} 건너뜀)` : ""}`);
       onClose();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "알 수 없는 오류";
+      const message = apiErrorText(error, "알 수 없는 오류");
       setFormError(`저장 중 오류가 발생했습니다: ${message}`);
     } finally {
       setSaving(false);
@@ -322,7 +323,7 @@ export function BulkSchedulePanel({
           <div>
             <label htmlFor="bulk-service" className="form-label">서비스</label>
             <select id="bulk-service" value={form.service} onChange={(e) => update("service", e.target.value)} className="form-select">
-              {SERVICES.map((service) => <option key={service} value={service}>{service}</option>)}
+              {SERVICE_NAMES.map((service) => <option key={service} value={service}>{service}</option>)}
             </select>
           </div>
         )}

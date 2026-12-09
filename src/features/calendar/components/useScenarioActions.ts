@@ -108,7 +108,7 @@ export function useScenarioActions({
   // (effectiveSchedules가 아니라 raw schedules 사용 — 시나리오 편집 중 다른 시나리오를 만들어도
   //  실제 근무를 복사한다.)
   // 볼 수 있는 근무는 달력 화면과 같은 함수로 거른다(filterSchedulesForUser, A5-054) — 그 위에 이번 달·선택 대상자.
-  // 화면 필터의 인력·바우처 축은 일부러 보지 않는다(위 주석 — 반영이 대상자-월 전체를 대체한다).
+  // 화면 필터의 인력·서비스 축은 일부러 보지 않는다(위 주석 — 반영이 대상자-월 전체를 대체한다).
   const scenarioSourceSchedules = useMemo(
     () => filterSchedulesForUser(user, schedules, clients)
       .filter((s) => s.date.startsWith(monthPrefix))

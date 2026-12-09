@@ -11,6 +11,7 @@ import { FieldValue } from "@/server/firebase/firestore";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import type { UserRole } from "@/types";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { readStaffLinkedToWorker } from "@/server/access/staffWorkerLink";
 
 function generateTempPassword(): string {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
@@ -26,7 +27,7 @@ export async function POST(request: NextRequest) {
     const { uid } = await readJsonBody(request);
     // 형식 검증이 없으면 "/"가 든 uid가 Admin SDK 경로 오류를 일으켜 400 대신 500이 나간다.
     if (typeof uid !== "string" || !isValidFirestoreDocumentId(uid)) {
-      return apiError("Invalid uid parameter", 400);
+      return apiError("invalid-uid");
     }
 
     const newPassword = generateTempPassword();
@@ -36,19 +37,16 @@ export async function POST(request: NextRequest) {
     const userRef = adminDb.collection("users").doc(uid);
     const userSnap = await userRef.get();
     if (!userSnap.exists) {
-      return apiError("user-not-found", 404);
+      return apiError("user-not-found");
     }
 
-    // 사회복지사는 지원인력(worker) 계정 중 본인 담당 대상자를 공유하는 인력만 재설정 가능.
-    // 다른 역할(admin·staff·coach)을 겸한 worker는 제외 — 응답의 임시 비밀번호로 로그인하면 겸한
+    // 사회복지사는 지원인력(worker) 계정 중 **활성** 담당 대상자를 함께 맡은 인력만 재설정 가능(`readStaffLinkedToWorker` — 소속·메모
+    // 수정과 같은 술어, 설계 D3-05). 다른 역할(admin·staff·coach)을 겸한 worker는 제외 — 응답의 임시 비밀번호로 로그인하면 겸한
     // 역할의 권한을 얻는다(관리자 탈취 A3-001, 주거코치의 전 대상자 검색·근무 열람).
     if (actor.role !== "admin") {
       const target = userSnap.data() as { role?: UserRole; roles?: UserRole[] };
-      if (!canStaffManageWorkerAccount(target)) return apiError("worker-target-required", 403);
-      const myClients = await adminDb.collection("clients")
-        .where("assignedStaffIds", "array-contains", actor.uid).get();
-      const connected = myClients.docs.some((d) => ((d.data().assignedStaffIds as string[] | undefined) ?? []).includes(uid));
-      if (!connected) return apiError("unassigned-client", 403);
+      if (!canStaffManageWorkerAccount(target)) return apiError("worker-target-required");
+      if (!await readStaffLinkedToWorker(adminDb, actor.uid, uid)) return apiError("unassigned-client");
     }
 
     const now = new Date().toISOString();

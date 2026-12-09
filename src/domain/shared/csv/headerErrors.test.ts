@@ -4,8 +4,8 @@
 // 열 순서는 작은 시드 난수로 섞어(외부 의존 없이) 같은 행이 어떤 순서로 와도 같은 결과인지 본다.
 import { describe, expect, it } from "vitest";
 import { parseAccountsFromCSV } from "@/domain/access/accountCsv";
-import { parsePatternsFromCSV } from "@/domain/shared/csv/patterns";
-import { parseSchedulesFromCSV } from "@/domain/shared/csv/schedules";
+import { parsePatternsFromCSV } from "@/domain/voucher/patternCsv";
+import { parseSchedulesFromCSV } from "@/domain/schedule/scheduleCsv";
 import type { Client, Worker } from "@/types";
 
 const clients = [{ id: "c1", name: "김영희" }] as Client[];

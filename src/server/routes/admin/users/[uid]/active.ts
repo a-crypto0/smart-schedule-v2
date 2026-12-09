@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminAuth, getAdminDb, requireAdmin } from "@/server/firebase/admin";
-import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
+import { queueWorkerDirectoryUpdate, queueWorkerNameGateBump } from "@/server/directory/workerDirectory";
 import { assertKeepsActiveAdmin } from "@/server/access/activeAdmins";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { revertAccountMutation } from "@/domain/admin/accountConsistency";
@@ -29,7 +29,7 @@ export async function PATCH(
     if (!isValidFirestoreDocumentId(uid)) throw new Error("invalid-uid");
     const { isActive } = await readJsonBody(request);
     if (typeof isActive !== "boolean") {
-      return apiError("Invalid isActive", 400);
+      return apiError("invalid-active-state");
     }
     // 본인을 끄면 그 자리에서 잠기고, 마지막 관리자였다면 최초 설정도 막혀 콘솔로만 되살린다.
     if (!isActive && uid === actor.uid) throw new Error("cannot-deactivate-self");
@@ -53,6 +53,8 @@ export async function PATCH(
         transaction.update(userRef, { isActive });
         // 비활성화하면 디렉터리에서 빠진다(항목이 null이 되어 키가 삭제된다).
         queueWorkerDirectoryUpdate(transaction, adminDb, uid, target, now);
+        // 디렉터리에서 빠지거나 돌아오면 명세의 이름 출처(현재 이름 ↔ 사본)가 바뀐다(설계 D3-04).
+        queueWorkerNameGateBump(transaction, adminDb, before, target, now);
         transaction.set(adminDb.collection("auditLogs").doc(), buildUserAdminAuditLog({
           action: "admin.user.active.update",
           actor: { ...actor, role: "admin" },

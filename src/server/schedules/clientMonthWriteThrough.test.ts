@@ -29,7 +29,7 @@ function shift(id: string, over: Partial<Schedule> = {}): Schedule {
 }
 
 /** 트랜잭션·DB 대역 — 문서 경로 → 데이터, getAll 호출을 기록한다. */
-function fakeTransaction(docs: Record<string, Record<string, unknown>>) {
+function fakeTransaction(docs: Record<string, object>) {
   const calls: string[][] = [];
   const db = { collection: (name: string) => ({ doc: (id: string) => ({ id, path: `${name}/${id}` }) }) } as unknown as Firestore;
   const transaction = {

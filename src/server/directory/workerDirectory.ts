@@ -18,6 +18,7 @@
 //   - account/password · admin/reset-password — mustChangePassword만 바꾼다(투영에 없는 필드).
 import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 import { directoryEntryMergePayload } from "@/server/directory/entryMerge";
+import { queueReportSourceBumps } from "@/server/cache/reportCache";
 import {
   DIRECTORIES_COLLECTION,
   WORKER_DIRECTORY_DOC_ID,
@@ -53,4 +54,20 @@ export function queueWorkerDirectoryUpdate(
     },
     { merge: true },
   );
+}
+
+/**
+ * 급여·자부담 명세는 인력·코치를 이 디렉터리의 현재 이름으로 보인다(설계 D3-04 — `src/server/cache/reportCache.ts`). 항목의 이름이
+ * 바뀌거나 항목이 생기거나 빠지면(개명·사용 중지·다시 켜기·역할 변경) 명세 캐시의 `workerNames` 게이트를 원본 쓰기와 같은 batch에서
+ * 올린다 — 쓰기 1건, 이름이 그대로면 0건. 새 계정(생성·가입 승인)은 지난 기록이 없어 부르지 않는다.
+ */
+export function queueWorkerNameGateBump(
+  batch: MergeSetWriter,
+  db: Firestore,
+  before: Parameters<typeof workerDirectoryEntryOf>[0],
+  after: Parameters<typeof workerDirectoryEntryOf>[0],
+  now: string,
+): void {
+  if ((workerDirectoryEntryOf(before)?.name ?? null) === (workerDirectoryEntryOf(after)?.name ?? null)) return;
+  queueReportSourceBumps(batch, db, "workerNames", ["all"], now);
 }

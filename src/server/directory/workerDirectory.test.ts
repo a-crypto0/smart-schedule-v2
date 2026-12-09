@@ -6,7 +6,7 @@
 // 옛 메모가 계속 떴다(원본 `users`는 이미 비어 있었다). 그래서 선택 필드는 명시적 삭제로 쓴다.
 import { describe, expect, it } from "vitest";
 import { FieldValue, type Firestore, type WriteBatch } from "@/server/firebase/firestore";
-import { queueWorkerDirectoryUpdate } from "@/server/directory/workerDirectory";
+import { queueWorkerDirectoryUpdate, queueWorkerNameGateBump } from "@/server/directory/workerDirectory";
 import { queueClientDirectoryUpdate } from "@/server/directory/clientDirectory";
 
 const NOW = "2026-09-02T00:00:00.000Z";
@@ -61,6 +61,22 @@ describe("queueWorkerDirectoryUpdate", () => {
     const { batch, db, calls } = makeRecorder();
     queueWorkerDirectoryUpdate(batch, db, "u1", { name: "인력", roles: ["worker"], isActive: false }, NOW);
     expect(entryOf(calls[0].payload, "u1")).toEqual(FieldValue.delete());
+  });
+});
+
+describe("queueWorkerNameGateBump — 명세서의 이름 출처가 바뀔 때만(설계 D3-04)", () => {
+  const worker = { name: "김가순", roles: ["worker"] as const, isActive: true };
+  it.each<[string, Record<string, unknown>, Record<string, unknown>, boolean]>([
+    ["개명", worker, { ...worker, name: "김새이름" }, true],
+    ["사용 중지(디렉터리에서 빠진다)", worker, { ...worker, isActive: false }, true],
+    ["다시 켜기", { ...worker, isActive: false }, worker, true],
+    ["지원인력 역할을 잃음", worker, { ...worker, roles: ["staff"] }, true],
+    ["메모·소속만", worker, { ...worker, memo: "메모", organizations: ["가나"] }, false],
+    ["디렉터리 밖 계정의 개명(사회복지사)", { name: "가", roles: ["staff"], isActive: true }, { name: "나", roles: ["staff"], isActive: true }, false],
+  ])("%s", (_name, before, after, bumps) => {
+    const { batch, db, calls } = makeRecorder();
+    queueWorkerNameGateBump(batch, db, before, after, NOW);
+    expect(calls.map((call) => call.key)).toEqual(bumps ? ["reportSources/workerNames-all"] : []);
   });
 });
 

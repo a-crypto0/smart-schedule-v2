@@ -15,6 +15,7 @@
 // 본문은 저장하지 않는다 — 감사 로그에는 본문·지원인력 이름·사유 대신 글자 수와 해석 건수만 기록한다.
 
 import { NextRequest, NextResponse } from "next/server";
+import type { ApiErrorCode } from "@/domain/shared/apiErrorCodes";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
@@ -31,7 +32,7 @@ import { MAX_UNAVAILABLE_REASON_LENGTH } from "@/domain/availability/availabilit
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 
-const INVALID = "invalid-ai-parse-input";
+const INVALID: ApiErrorCode = "invalid-ai-parse-input";
 /** 남용·비용 사고 방지 — 한 사람이 1분에 10회면 붙여넣기 용도로 충분하다. */
 const RATE_LIMIT = { maxAttempts: 10, windowMs: 60_000 };
 /** 후보 명단 상한. 프롬프트가 비대해지면 비용과 오인 가능성이 함께 는다. */

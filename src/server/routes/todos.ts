@@ -11,7 +11,7 @@ import type { Client, Todo } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
-import { staffClientMutationError } from "@/domain/access/permissions";
+import { isClientAssignedTo, staffClientMutationError } from "@/domain/access/permissions";
 
 type TodoInput = Pick<Todo, "date" | "clientId" | "content"> & {
   id?: string;
@@ -80,12 +80,13 @@ function assertEditorCanWriteTodoTo(
 ) {
   if (editor.role === "admin") return;
   if (!todoClientId) throw new Error("unassigned-client");
-  if (!clients.get(todoClientId)?.assignedStaffIds?.includes(editor.uid)) throw new Error("unassigned-client");
+  const client = clients.get(todoClientId);
+  if (!client || !isClientAssignedTo(client, editor.uid)) throw new Error("unassigned-client");
 }
 
 /**
- * 이미 있는 할 일을 **옮기거나 지우는** 대상자(할 일에 적힌 대상자) — 사회복지사는 담당인 활성 대상자만. 지운(비활성)·없는 대상자는
- * 담당 여부보다 먼저 `client-not-found`다 — 사회복지사에게는 없는 대상자다(`staffClientMutationError`, 사용자 결정 2026-11-25).
+ * 이미 있는 할 일을 **옮기거나 지우는** 대상자(할 일에 적힌 대상자) — 사회복지사는 담당인 활성 대상자만. 담당 밖·없는 대상자는
+ * `unassigned-client`, 담당인데 지운(비활성) 대상자는 `client-not-found`다(`staffClientMutationError` — 설계 D3-05·사용자 결정 2026-11-25).
  * 관리자는 보지 않는다(지운 대상자의 할 일 정리는 관리자 몫). 완료 표시(`todos/[id]/done.ts`)도 같은 판정이다.
  */
 function assertEditorCanMutateExistingTodo(
@@ -141,7 +142,8 @@ export async function POST(request: NextRequest) {
         // (지운 대상자에게 저장은 `invalid-client` 그대로).
         if (existing && existing.clientId !== item.clientId) assertEditorCanMutateExistingTodo(editor, existing.clientId, clients);
         const client = item.clientId ? clients.get(item.clientId) : undefined;
-        if (item.clientId && (!client || client.isActive === false)) throw new Error("invalid-client");
+        // 활성은 `isActive === true` 하나다 — 필드 없는 옛 문서도 받지 않는다(근무·패턴과 같은 술어, 설계 D3-05).
+        if (item.clientId && client?.isActive !== true) throw new Error("invalid-client");
 
         const ref = item.id ? db.collection("todos").doc(item.id) : db.collection("todos").doc();
         const data = {

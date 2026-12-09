@@ -25,7 +25,7 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("signup-daily-limit")).toBe(429);
   });
 
-  it("maps domain codes by suffix conventions", () => {
+  it("maps domain codes", () => {
     expect(apiErrorStatus("pattern-not-found")).toBe(404);
     expect(apiErrorStatus("client-not-found")).toBe(404);
     expect(apiErrorStatus("house-coach-shift-overlap")).toBe(409);
@@ -60,6 +60,31 @@ describe("apiErrorStatus", () => {
     expect(apiErrorStatus("cannot-deactivate-self")).toBe(400);
     expect(apiErrorStatus("cannot-remove-last-admin")).toBe(409);
     expect(apiErrorStatus("invalid-uid")).toBe(400);
+  });
+
+  // 업무 거부는 서버 오류(500)가 아니다 — 근무 경로 밖(할 일·패턴·공용 경로)에서도 같은 상태다(설계 D5-05 — 예전 500).
+  it("업무 거부 코드는 공용 매핑에서도 409", () => {
+    for (const code of ["inactive-client", "daily-limit-exceeded", "annual-limit-exceeded", "pair-support-capacity-exceeded", "schedule-batch-writes-exceeded", "setup-completed", "setup-in-progress"]) {
+      expect(apiErrorStatus(code), code).toBe(409);
+    }
+  });
+
+  it("AI 거부·형식 오류는 502, 설정 안 됨은 503", () => {
+    for (const code of ["ai-parse-refused", "ai-parse-invalid-output", "ai-roster-refused", "ai-roster-invalid-output"]) {
+      expect(apiErrorStatus(code), code).toBe(502);
+    }
+    expect(apiErrorStatus("ai-not-configured")).toBe(503);
+  });
+
+  // 코드가 아닌 영어 본문 11곳을 코드로 바꿨다 — 상태는 예전 그대로(설계 D5-05).
+  it("최초 설정·공휴일·계정의 옛 영어 본문 자리는 같은 상태의 코드다", () => {
+    expect(apiErrorStatus("setup-unavailable")).toBe(404);
+    expect(apiErrorStatus("setup-not-configured")).toBe(503);
+    expect(apiErrorStatus("setup-forbidden")).toBe(403);
+    expect(apiErrorStatus("invalid-holiday-period")).toBe(400);
+    expect(apiErrorStatus("holiday-api-key-missing")).toBe(400);
+    expect(apiErrorStatus("holiday-api-failed")).toBe(502);
+    expect(apiErrorStatus("invalid-active-state")).toBe(400);
   });
 
   it("defaults to 500 for unknown messages", () => {

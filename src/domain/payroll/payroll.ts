@@ -11,6 +11,7 @@ import {
   type CoachMonthlyInput,
 } from "@/domain/payroll/coachPayroll";
 import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/domain/payroll/rateSheet";
+import { HOUSE_COACH_SHIFT_LABEL } from "@/constants";
 
 
 /** 주거코치 work 근무의 원시 시간(분) — 코치 월급여(coachPayroll)가 근무 단위로 재계산할 때 쓴다 */
@@ -137,7 +138,7 @@ export function calcPayrollEntryFromHouseCoachShift(
     date: shift.date,
     workerId: shift.coachId,
     workerName: shift.coachName,
-    service: "주거코치",
+    service: HOUSE_COACH_SHIFT_LABEL,
   };
 
   if (dayType !== "work") {

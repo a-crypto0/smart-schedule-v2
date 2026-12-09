@@ -2,7 +2,6 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { readSheet } from "read-excel-file/browser";
-import { LTC_GRADES } from "@/constants";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
@@ -16,6 +15,7 @@ import {
 import toast from "react-hot-toast";
 import type { UnitPrice } from "@/types";
 import { parseRateTableRows } from "@/domain/payroll/rateTableImport";
+import { LTC_RATE_GRADES } from "@/domain/service/voucherPricing";
 
 interface FormData {
   service: string;
@@ -27,7 +27,7 @@ interface FormData {
 
 const EMPTY_FORM: FormData = {
   service: LTC_VISIT_SERVICES[0],
-  grade: LTC_GRADES[0],
+  grade: LTC_RATE_GRADES[0],
   minMinutes: "",
   maxMinutes: "",
   basePrice: "",
@@ -323,7 +323,7 @@ export function RateTablePanel() {
                   onChange={(e) => setForm({ ...form, grade: e.target.value })}
                   className="settings-select w-full"
                 >
-                  {LTC_GRADES.map((g) => (
+                  {LTC_RATE_GRADES.map((g) => (
                     <option key={g} value={g}>{g}</option>
                   ))}
                 </select>

@@ -10,3 +10,4 @@ export * from "./schedule";
 export * from "./scenario";
 export * from "./coach";
 export * from "./payroll";
+export * from "./settings";

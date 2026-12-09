@@ -164,7 +164,7 @@ describe("useMonthlyReport — 불러오기 실패", () => {
     const fetches = deferredFetches();
     const { result } = renderReport(fetches);
     await fetches.reject("2026-10", "boom");
-    expect(result.current.error).toBe("boom");
+    expect(result.current.error).toBe(reportErrorMessage("boom"));
 
     act(() => result.current.moveMonth(1));
 
@@ -181,7 +181,7 @@ describe("useMonthlyReport — 불러오기 실패", () => {
     await fetches.reject("2026-10", "boom", { refresh: true });
 
     expect(result.current.summary).toBeNull();
-    expect(result.current.error).toBe("boom");
+    expect(result.current.error).toBe(reportErrorMessage("boom"));
     expect(result.current.ready).toBe(false);
   });
 
@@ -191,7 +191,7 @@ describe("useMonthlyReport — 불러오기 실패", () => {
     await fetches.reject("2026-10", "boom");
 
     act(() => result.current.refresh());
-    expect(result.current.error).toBe("boom");
+    expect(result.current.error).toBe(reportErrorMessage("boom"));
     expect(result.current.loading).toBe(true);
 
     await fetches.resolve("2026-10", { refresh: true });

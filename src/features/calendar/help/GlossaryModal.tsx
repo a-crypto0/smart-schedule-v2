@@ -3,8 +3,8 @@
 // 달력 툴바 "도움말" 버튼에서 열리며 전 역할(지원인력 포함)이 접근 가능하다.
 "use client";
 import { Modal } from "@/components/ui/Modal";
-import { GLOSSARY, GLOSSARY_ORDER, SERVICE_DESCRIPTIONS } from "@/constants/glossary";
-import { SERVICES, SERVICE_ABBR, SERVICE_COLOR_STYLES, DEFAULT_SERVICE_COLOR_STYLE } from "@/constants";
+import { GLOSSARY, GLOSSARY_ORDER } from "@/constants/glossary";
+import { SERVICE_NAMES, serviceDisplay } from "@/domain/service/serviceRegistry";
 
 export function GlossaryModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   return (
@@ -13,12 +13,12 @@ export function GlossaryModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
         <section>
           <h3 className="font-semibold text-foreground mb-2">서비스 색상</h3>
           <div className="flex flex-wrap gap-x-3 gap-y-2">
-            {SERVICES.map((s) => {
-              const st = SERVICE_COLOR_STYLES[s] ?? DEFAULT_SERVICE_COLOR_STYLE;
+            {SERVICE_NAMES.map((s) => {
+              const st = serviceDisplay(s);
               return (
                 <span key={s} className="flex items-center gap-1.5">
                   <span className={`${st.badge} px-1.5 py-0.5 rounded text-xs font-bold leading-none`}>
-                    {SERVICE_ABBR[s] ?? s}
+                    {st.abbr}
                   </span>
                   <span className="text-foreground">{s}</span>
                 </span>
@@ -30,10 +30,10 @@ export function GlossaryModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
         <section>
           <h3 className="font-semibold text-foreground mb-2">서비스 설명</h3>
           <dl className="space-y-1.5">
-            {SERVICES.map((s) => (
+            {SERVICE_NAMES.map((s) => (
               <div key={s} className="leading-relaxed">
                 <dt className="inline font-medium text-foreground">{s}</dt>
-                <dd className="inline text-muted-foreground"> — {SERVICE_DESCRIPTIONS[s]}</dd>
+                <dd className="inline text-muted-foreground"> — {serviceDisplay(s).description}</dd>
               </div>
             ))}
           </dl>

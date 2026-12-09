@@ -17,6 +17,7 @@
 // 전체 재계산이 된다(틀리지는 않지만 비싸다). 올리는 쪽은 `src/server/schedules/scheduleCacheBumps.ts` 한 벌이다.
 import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 import { REPORT_SOURCES, sourceDocId } from "@/server/cache/reportCacheStore";
+import type { ScheduleMonthGateSnapshot } from "@/server/cache/reportCacheDocs";
 
 interface GateEntry {
   clientId?: string | null;
@@ -59,13 +60,6 @@ export function queueScheduleMonthGateBumps(
       { merge: true },
     );
   }
-}
-
-/** 캐시에 함께 저장해 두는 게이트 상태. */
-export interface ScheduleMonthGateSnapshot {
-  /** `version − trackedVersion` — 대상자를 모르는 변경의 누적 수. */
-  untracked: number;
-  clients: Record<string, number>;
 }
 
 export function scheduleMonthGateOf(data: Record<string, unknown> | undefined): ScheduleMonthGateSnapshot {

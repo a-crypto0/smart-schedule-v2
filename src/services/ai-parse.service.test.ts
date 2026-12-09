@@ -27,7 +27,7 @@ describe("AI availability service", () => {
     expect(options.headers.Authorization).toBe("Bearer token");
   });
   it.each([
-    ["ai-not-configured", "설정돼 있지 않습니다"], ["rate-limit-exceeded", "요청이 잦습니다"],
+    ["ai-not-configured", "설정돼 있지 않습니다"], ["rate-limit-exceeded", "요청이 너무 잦습니다"],
     ["ai-parse-refused", "해석할 수 없습니다"], ["ai-parse-invalid-output", "해석 결과"],
     ["ai-provider-quota-exceeded", "Gemini API 사용 한도"], ["ai-provider-key-invalid", "키 설정"],
     ["ai-provider-unavailable", "Gemini 연결"], ["ai-provider-timeout", "응답 시간이 초과"],

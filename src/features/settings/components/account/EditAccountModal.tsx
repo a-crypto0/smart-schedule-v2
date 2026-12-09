@@ -9,9 +9,8 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { ChipListInput } from "@/components/ui/ChipListInput";
 import { SearchField } from "@/features/settings/components/SearchField";
-import { getUserRoles, hasAnyRole, hasRole } from "@/domain/access/roles";
-import { ROLE_LABELS } from "@/constants";
-import { ROLES, UPDATE_ERROR_LABELS } from "./accountParts";
+import { ALL_ROLES, getUserRoles, hasAnyRole, hasRole, ROLE_TABLE } from "@/domain/access/roles";
+import { accountErrorMessage } from "./accountParts";
 import { useTeamConfig } from "@/features/settings/hooks/useTeamConfig";
 import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 import toast from "react-hot-toast";
@@ -105,8 +104,7 @@ export function EditAccountModal({
       toast.success("계정이 수정됐습니다.");
       onClose();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "수정 실패";
-      toast.error(UPDATE_ERROR_LABELS[msg] ?? msg);
+      toast.error(accountErrorMessage(err, "계정을 수정하지 못했습니다."));
     } finally {
       setSaving(false);
     }
@@ -122,7 +120,7 @@ export function EditAccountModal({
         <div>
           <p className="text-xs font-medium text-muted-foreground mb-1.5">역할 (여러 개 선택 가능 — 겸직 지원)</p>
           <div className="flex flex-wrap gap-2">
-            {ROLES.map((r) => {
+            {ALL_ROLES.map((r) => {
               const checked = roles.includes(r);
               return (
                 <button
@@ -135,7 +133,7 @@ export function EditAccountModal({
                       : "bg-card text-muted-foreground border-border hover:border-primary/50"
                   }`}
                 >
-                  {ROLE_LABELS[r]}
+                  {ROLE_TABLE[r].label}
                 </button>
               );
             })}

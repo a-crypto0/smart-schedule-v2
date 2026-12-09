@@ -12,6 +12,7 @@ import {
   isAssignedToClient,
   staffCanViewClient,
   staffClientMutationError,
+  staffLinkedToWorker,
   mergeClientSources,
 } from "@/domain/access/permissions";
 
@@ -182,6 +183,23 @@ describe("mergeClientSources — 축을 나눠 구독한 결과 합치기", () =
 });
 
 // 사용자 결정 2026-11-25: 사회복지사에게 지운(비활성) 대상자는 없는 대상자다 — 고치거나 지우려 해도 같은 답(`client-not-found`).
+describe("staffLinkedToWorker — 사회복지사가 다룰 지원인력(설계 D3-05)", () => {
+  const shared = { isActive: true, assignedStaffIds: ["staff-1", "w1"] };
+
+  it("활성 대상자를 함께 담당하면 이어진다", () => {
+    expect(staffLinkedToWorker("staff-1", "w1", [{ isActive: true, assignedStaffIds: ["staff-1"] }, shared])).toBe(true);
+  });
+
+  it.each([
+    ["함께 맡은 대상자가 없다", [{ isActive: true, assignedStaffIds: ["staff-1", "w2"] }, { isActive: true, assignedStaffIds: ["staff-2", "w1"] }]],
+    ["지운(비활성) 대상자로만 이어졌다", [{ ...shared, isActive: false }]],
+    ["활성 표시가 없는 옛 문서로만 이어졌다", [{ assignedStaffIds: ["staff-1", "w1"] }]],
+    ["대상자가 없다", []],
+  ])("%s면 이어지지 않는다", (_label, clients) => {
+    expect(staffLinkedToWorker("staff-1", "w1", clients)).toBe(false);
+  });
+});
+
 describe("staffClientMutationError — 이미 있는 대상자의 데이터를 고칠 때", () => {
   const STAFF_EDITOR = { uid: "staff-1", role: "staff" as const };
   const ADMIN_EDITOR = { uid: "admin-1", role: "admin" as const };
@@ -190,9 +208,10 @@ describe("staffClientMutationError — 이미 있는 대상자의 데이터를 �
     ["담당인 활성 대상자", { isActive: true, assignedStaffIds: ["staff-1"] }, null],
     ["담당 밖 활성 대상자", { isActive: true, assignedStaffIds: ["staff-2"] }, "unassigned-client"],
     ["담당인 지운 대상자", { isActive: false, assignedStaffIds: ["staff-1"] }, "client-not-found"],
-    ["담당 밖 지운 대상자 — 담당 여부가 드러나지 않는다", { isActive: false, assignedStaffIds: ["staff-2"] }, "client-not-found"],
+    // 범위(담당)를 먼저 본다 — 범위 밖이면 지웠는지가 드러나지 않는다(설계 D3-05).
+    ["담당 밖 지운 대상자 — 지웠는지 드러나지 않는다", { isActive: false, assignedStaffIds: ["staff-2"] }, "unassigned-client"],
     ["활성 표시가 없는 문서", { assignedStaffIds: ["staff-1"] }, "client-not-found"],
-    ["없는 대상자", undefined, "client-not-found"],
+    ["없는 대상자 — 범위 밖", undefined, "unassigned-client"],
   ] as const)("사회복지사 — %s → %s", (_label, client, expected) => {
     expect(staffClientMutationError(STAFF_EDITOR, client as { isActive?: boolean; assignedStaffIds?: string[] } | undefined)).toBe(expected);
   });

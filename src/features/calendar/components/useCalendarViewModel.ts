@@ -15,6 +15,7 @@ import { buildAdjustmentChecker } from "@/domain/voucher/patternDeviation";
 import { findLonePairSupportIds } from "@/domain/schedule/pairSupport";
 import { matchesCalendarFilter, matchesWorkerAndServiceFilter } from "@/domain/schedule/calendarFilter";
 import { buildClientNameMap, withCurrentClientNames } from "@/domain/client/clientName";
+import { buildPersonNameMap, withCurrentCoachNames, withCurrentWorkerNames } from "@/domain/shared/personName";
 import { bucketItemsByDate, bucketSchedulesByCalendarDate } from "@/features/calendar/components/helpers/calendarBuckets";
 import { filterTodosForClientSelection } from "@/domain/schedule/todoFilters";
 import { aggregateWorkerSchedules } from "@/domain/schedule/summaryAggregation";
@@ -22,8 +23,8 @@ import { getScheduleNameMode } from "@/features/calendar/components/helpers/sche
 import { buildWorkerColorMap } from "@/features/calendar/components/helpers/workerColors";
 import { buildWorkerFilterOptions } from "@/features/calendar/components/helpers/workerFilterOptions";
 import { buildTodoClientColorMap } from "./helpers/clientColors";
-import { SERVICES } from "@/constants";
 import type { AppUser, Client, HouseCoachShift, Pattern, Schedule, Todo, Worker } from "@/types";
+import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 
 interface Options {
   user: AppUser | null;
@@ -42,35 +43,54 @@ interface Options {
   monthPrefix: string;
   selectedClientIds: string[];
   filterWorkers: string[];
-  /** 바우처(서비스) 필터. 비어 있으면 전체 */
+  /** 서비스 필터. 비어 있으면 전체 */
   filterServices: string[];
   isWorkerOnly: boolean;
   canViewCenterWideTodos: boolean;
   colorBy: "service" | "worker";
 }
 
-export function useCalendarViewModel({
-  user, clients, workers, coaches, todos: rawTodos, coachShifts,
-  effectiveSchedules: rawEffectiveSchedules, activePatterns,
-  holidaySet, currentDate, year, month, monthPrefix, selectedClientIds, filterWorkers,
-  filterServices, isWorkerOnly, canViewCenterWideTodos, colorBy,
-}: Options) {
-  // 대상자 이름은 근무·할일 문서에 **복사 저장**돼 개명을 따라가지 않는다 — 규칙: domain/client/clientName.ts.
-  // 하위 컴포넌트(ScheduleCard·AgendaView·MatrixView·CalendarCell)는 일부러 `clients`를 받지 않으므로,
-  // **모든 근무 데이터가 지나는 이 한 곳에서** 현재 이름으로 갈아끼우면 카드·아젠다·매트릭스·요약·
-  // 인쇄·CSV·지난달 복사가 전부 따라온다.
-  // ⚠️ 개명이 없으면 `withCurrentClientNames`가 원본 배열을 그대로 돌려준다 — 아래 메모들이
-  // 이 배열을 의존 배열로 쓰기 때문에, 새 배열을 만들면 평상시에도 달력 전체가 다시 그려지고
-  // 검증 조회 effect까지 다시 돈다(읽기 예산에 그대로 얹힌다).
+// 대상자 이름은 근무·할일 문서에 **복사 저장**돼 개명을 따라가지 않는다 — 규칙: domain/client/clientName.ts.
+// 하위 컴포넌트(ScheduleCard·AgendaView·MatrixView·CalendarCell)는 일부러 `clients`를 받지 않으므로,
+// **모든 근무 데이터가 지나는 이 한 곳에서** 현재 이름으로 갈아끼우면 카드·아젠다·매트릭스·요약·
+// 인쇄·CSV·지난달 복사가 전부 따라온다.
+// ⚠️ 개명이 없으면 `withCurrentClientNames`가 원본 배열을 그대로 돌려준다 — 뷰 모델의 메모들이
+// 이 배열을 의존 배열로 쓰기 때문에, 새 배열을 만들면 평상시에도 달력 전체가 다시 그려지고
+// 검증 조회 effect까지 다시 돈다(읽기 예산에 그대로 얹힌다).
+// 인력·주거코치 이름도 사본이다 — 같은 자리에서 현재 이름으로(설계 D3-04, 규칙: domain/shared/personName.ts). 현재 이름은
+// 이미 구독하는 디렉터리와 로그인한 본인 이름이다(읽기 0 — 디렉터리를 못 읽는 지원인력도 본인 근무는 현재 이름).
+function useCurrentNames({
+  user, clients, workers, coaches, effectiveSchedules: rawEffectiveSchedules, coachShifts: rawCoachShifts, todos: rawTodos,
+}: Pick<Options, "user" | "clients" | "workers" | "coaches" | "effectiveSchedules" | "coachShifts" | "todos">) {
   const clientNameById = useMemo(() => buildClientNameMap(clients), [clients]);
+  const personNameById = useMemo(
+    () => buildPersonNameMap([...workers, ...coaches, user ? { id: user.uid, name: user.name } : null]),
+    [workers, coaches, user],
+  );
   const effectiveSchedules = useMemo(
-    () => withCurrentClientNames(rawEffectiveSchedules, clientNameById),
-    [rawEffectiveSchedules, clientNameById],
+    () => withCurrentWorkerNames(withCurrentClientNames(rawEffectiveSchedules, clientNameById), personNameById),
+    [rawEffectiveSchedules, clientNameById, personNameById],
+  );
+  const coachShifts = useMemo(
+    () => withCurrentCoachNames(rawCoachShifts, personNameById),
+    [rawCoachShifts, personNameById],
   );
   const todos = useMemo(
     () => withCurrentClientNames(rawTodos, clientNameById),
     [rawTodos, clientNameById],
   );
+  return { effectiveSchedules, coachShifts, todos };
+}
+
+export function useCalendarViewModel({
+  user, clients, workers, coaches, todos: rawTodos, coachShifts: rawCoachShifts,
+  effectiveSchedules: rawEffectiveSchedules, activePatterns,
+  holidaySet, currentDate, year, month, monthPrefix, selectedClientIds, filterWorkers,
+  filterServices, isWorkerOnly, canViewCenterWideTodos, colorBy,
+}: Options) {
+  const { effectiveSchedules, coachShifts, todos } = useCurrentNames({
+    user, clients, workers, coaches, effectiveSchedules: rawEffectiveSchedules, coachShifts: rawCoachShifts, todos: rawTodos,
+  });
 
   const gridDates = useMemo<Date[]>(() => {
     const dates: Date[] = [];
@@ -124,7 +144,7 @@ export function useCalendarViewModel({
       // 화면 필터 3축은 이달 삭제·지난달 복사와 같은 술어다(calendarFilter).
       if (selectedClientIds.length === 0) {
         if (!isWorkerOnly) return [];
-        // 지원인력 본인 화면은 바우처 축만 본다 — 인력 필터 UI가 없다(예전 식 그대로).
+        // 지원인력 본인 화면은 서비스 축만 본다 — 인력 필터 UI가 없다(예전 식 그대로).
         return authFilteredSchedules.filter((s) => matchesWorkerAndServiceFilter(s, { workerIds: [], services: filterServices }));
       }
       const filter = { clientIds: selectedClientIds, workerIds: filterWorkers, services: filterServices };
@@ -173,7 +193,7 @@ export function useCalendarViewModel({
 
   const legendServices = useMemo(() => {
     const present = new Set(filteredSchedules.map((s) => s.service));
-    return SERVICES.filter((s) => present.has(s));
+    return SERVICE_NAMES.filter((s) => present.has(s));
   }, [filteredSchedules]);
 
   const visibleTodos = useMemo(

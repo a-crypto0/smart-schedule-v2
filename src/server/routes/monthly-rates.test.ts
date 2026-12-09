@@ -1,6 +1,8 @@
 // src/server/routes/monthly-rates.test.ts
 // 월 시급표 저장(A3-008) — 관리자 전용(역할 행렬은 `editRoutes.access.test.ts`). 문서 id는 `{scope}-{YYYY}-{MM}`로 서버가 정하고
 // (같은 달은 한 문서), 다시 저장해도 처음 만든 시각을 지킨다. 감사 로그에는 표 전체가 아니라 건수만 남긴다.
+// 새로 넣는 키는 가리키는 사람이 있어야 한다 — 급여는 사용자, 자부담은 대상자(400 invalid-monthly-rate-target, 설계 D3-03). 역할·활성은
+// 보지 않는다(그 달 기록의 사람). 이번 달·지난달 저장분에 이미 있는 키는 대조하지 않는다('지난달 불러오기').
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -31,6 +33,11 @@ beforeEach(() => {
   invalidateMaintenanceFlagCache();
   resetFakeFirebase();
   seedFakeUser("admin", ["admin"]);
+  seedFakeUser("w1", ["worker"]);
+  // w2: 그 뒤 사용 중지되고 역할도 바뀐 사람 — 그 달 시급은 정할 수 있다.
+  seedFakeUser("w2", ["staff"], { isActive: false });
+  fakeFirebase.docs.set("clients/c1", { name: "김민수", isActive: true });
+  fakeFirebase.docs.set("clients/c-gone", { name: "이지움", isActive: false });
 });
 
 describe("POST /api/monthly-rates", () => {
@@ -46,7 +53,7 @@ describe("POST /api/monthly-rates", () => {
   });
 
   it("범위가 다르면(자부담) 다른 문서다", async () => {
-    expect((await post(sheet({ scope: "selfPay", month: 11 }))).status).toBe(200);
+    expect((await post(sheet({ scope: "selfPay", month: 11, rates: { c1: 3_000, "c-gone": 2_500 } }))).status).toBe(200);
     expect(fakeWritesTo("monthlyRates/").map((write) => write.path)).toEqual(["monthlyRates/selfPay-2026-11"]);
   });
 
@@ -59,11 +66,36 @@ describe("POST /api/monthly-rates", () => {
     ["상한(1억)을 넘는 시급", { rates: { w1: 100_000_001 } }],
     ["문자열 시급", { rates: { w1: "12000" } }],
     ["빈 키", { rates: { "": 12_000 } }],
+    ["경로가 깨지는 키", { rates: { "a/b": 12_000 } }],
     ["시급표가 배열", { rates: [12_000] }],
   ])("%s — 400 invalid-monthly-rate-input, 아무것도 쓰지 않는다", async (_label, over) => {
     const response = await post(sheet(over));
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-monthly-rate-input" } });
     expect(fakeFirebase.writes).toEqual([]);
+  });
+
+  it.each([
+    ["급여 — 없는 계정", sheet({ rates: { w1: 12_000, ghost: 11_000 } })],
+    ["급여 — 대상자 id", sheet({ rates: { c1: 12_000 } })],
+    ["자부담 — 사용자 id", sheet({ scope: "selfPay", rates: { w1: 3_000 } })],
+    ["자부담 — 없는 대상자", sheet({ scope: "selfPay", rates: { c1: 3_000, ghost: 3_000 } })],
+  ])("%s를 새로 넣으면 400 invalid-monthly-rate-target — 아무것도 쓰지 않는다(설계 D3-03)", async (_label, body) => {
+    const response = await post(body);
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-monthly-rate-target" } });
+    expect(fakeFirebase.writes).toEqual([]);
+  });
+
+  it("이번 달·지난달 저장분에 이미 있는 키는 대조하지 않는다 — '지난달 불러오기'로 옮긴 키가 저장을 막지 않는다", async () => {
+    fakeFirebase.docs.set("monthlyRates/payroll-2026-02", { ...sheet({ month: 2, rates: { gone1: 9_000 } }) });
+    fakeFirebase.docs.set("monthlyRates/payroll-2026-03", { ...sheet({ rates: { gone2: 9_000 } }) });
+    fakeFirebase.log.length = 0;
+    expect((await post(sheet({ rates: { gone1: 9_000, gone2: 9_500, w1: 12_000 } }))).status).toBe(200);
+    // 새 키(w1)만 사용자 문서를 읽는다. 1월은 지난해 12월을 본다.
+    expect(fakeFirebase.log.filter((entry) => entry.startsWith("tx."))).toEqual([
+      "tx.get monthlyRates/payroll-2026-03", "tx.get monthlyRates/payroll-2026-02", "tx.getAll users/w1",
+    ]);
+    fakeFirebase.docs.set("monthlyRates/payroll-2025-12", { ...sheet({ year: 2025, month: 12, rates: { gone3: 9_000 } }) });
+    expect((await post(sheet({ month: 1, rates: { gone3: 9_000 } }))).status).toBe(200);
   });
 
   it("1,000건을 넘는 시급표는 400", async () => {

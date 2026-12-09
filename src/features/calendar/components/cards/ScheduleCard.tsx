@@ -1,12 +1,12 @@
 // src/features/calendar/components/cards/ScheduleCard.tsx
 import { memo } from "react";
-import { SERVICE_ABBR } from "@/constants";
 import { getScheduleDisplayName, type ScheduleNameMode } from "@/features/calendar/components/helpers/scheduleDisplay";
 import { getCalendarDisplayBonusHours, getCalendarDisplayHours } from "@/domain/schedule/workHoursDisplay";
 import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { PairSupportBadge, pairSupportTitle } from "@/features/calendar/components/cards/PairSupportBadge";
 import type { Schedule } from "@/types";
+import { serviceDisplay } from "@/domain/service/serviceRegistry";
 
 interface Props {
   schedule: Schedule;
@@ -30,7 +30,7 @@ interface Props {
 export const ScheduleCard = memo(function ScheduleCard({ schedule, onClick, readOnly = false, nameMode = "worker", workerColors, isAdjusted = false, isOvernightContinuation = false, isSelected = false, pairAlone = false }: Props) {
   const isVacant = isVacantWorkerId(schedule.workerId);
   const colors = resolveScheduleCardColors(schedule.service, schedule.workerId, workerColors);
-  const abbr = SERVICE_ABBR[schedule.service] ?? schedule.service;
+  const abbr = serviceDisplay(schedule.service).abbr;
   const { primary, secondary } = getScheduleDisplayName(schedule, nameMode);
   const displayHours = getCalendarDisplayHours(schedule.service, schedule.hours);
   const displayBonusHours = schedule.bonusHours ? getCalendarDisplayBonusHours(schedule.bonusHours) : 0;

@@ -2,10 +2,9 @@
 // 계정 관리의 '새 계정 추가' 폼 — 이름·아이디·임시 비밀번호와 역할(여러 개, 기본 지원인력).
 // AccountList에서 분리(동작 불변, B1 3-E). 값과 검증·생성은 useAccountManagement가 맡고 여기서는 그리기만 한다.
 "use client";
-import { ROLE_LABELS } from "@/constants";
 import { Button } from "@/components/ui/Button";
 import type { UserRole } from "@/types";
-import { ROLES } from "./accountParts";
+import { ALL_ROLES, ROLE_TABLE } from "@/domain/access/roles";
 
 export interface AddAccountFormValues {
   name: string;
@@ -54,7 +53,7 @@ export function AddAccountForm({
       <div>
         <p className="text-xs font-medium text-muted-foreground mb-1.5">역할 (여러 개 선택 가능 — 예: 주거코치 + 지원인력 겸직)</p>
         <div className="flex flex-wrap gap-2">
-          {ROLES.map((r) => {
+          {ALL_ROLES.map((r) => {
             const checked = form.roles.includes(r);
             return (
               <button
@@ -67,7 +66,7 @@ export function AddAccountForm({
                     : "bg-card text-muted-foreground border-border hover:border-primary/50"
                 }`}
               >
-                {ROLE_LABELS[r]}
+                {ROLE_TABLE[r].label}
               </button>
             );
           })}

@@ -1,10 +1,10 @@
 // src/features/settings/components/client/clientParts.tsx
 // ClientList에서 분리한 공용 소품(편집기·상세·목록이 공유). 순수 표시/포맷 위주.
 "use client";
-import { hasRole } from "@/domain/access/roles";
+import { hasRole, ROLE_TABLE } from "@/domain/access/roles";
 import { getClientLimitChips } from "@/features/settings/components/client/clientLimitsView";
-import { ROLE_LABELS, SERVICE_COLORS } from "@/constants";
 import type { Client, AppUser } from "@/types";
+import { serviceDisplay } from "@/domain/service/serviceRegistry";
 
 /**
  * 시간 수 → "8"·"7.5"(정수는 그대로, 소수는 1자리 — 단위 없음, 부르는 쪽이 h·회를 붙인다).
@@ -60,7 +60,7 @@ export function AssignedStaffView({
         <div className="space-y-0.5">
           {groupedStaff.map((g) => (
             <div key={g.role} className="flex gap-2">
-              <span className="text-muted-foreground w-16 shrink-0">{ROLE_LABELS[g.role]}</span>
+              <span className="text-muted-foreground w-16 shrink-0">{ROLE_TABLE[g.role].label}</span>
               <span className="text-foreground">{g.names.join(", ")}</span>
             </div>
           ))}
@@ -75,7 +75,7 @@ export function Dot({ service }: { service: string }) {
   return (
     <span
       className="w-2 h-2 rounded-full shrink-0"
-      style={{ backgroundColor: SERVICE_COLORS[service] ?? "#6B7280" }}
+      style={{ backgroundColor: serviceDisplay(service).color }}
     />
   );
 }

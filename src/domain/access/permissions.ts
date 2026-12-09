@@ -1,5 +1,6 @@
 // src/domain/access/permissions.ts
 import type { AppUser, Client, Schedule } from "@/types";
+import type { ApiErrorCode } from "@/domain/shared/apiErrorCodes";
 import { canReadAllClients, getUserRoles, hasAnyRole, hasRole, isCenterViewer, isWorkerOnlyUser } from "@/domain/access/roles";
 
 /**
@@ -56,22 +57,41 @@ export function isClientAssignedTo(client: { assignedStaffIds?: string[] }, uid:
   return client.assignedStaffIds?.includes(uid) ?? false;
 }
 
+/** 표(`domain/shared/apiErrorCodes.ts`) 밖 코드를 넣으면 `Extract`가 지워 반환문이 tsc에서 막힌다. */
+export type StaffClientMutationError = Extract<ApiErrorCode, "client-not-found" | "unassigned-client">;
+
 /**
  * 사회복지사가 이미 있는 대상자의 데이터를 **고치거나 지울** 수 없는 이유 — 없으면 null.
- * 지운(비활성)·없는 대상자는 사회복지사에게 '없는 대상자'다(`client-not-found` — 사용자 결정 2026-11-25). 읽기(rules·서버 읽기 경로,
- * B5-012)가 이미 그렇게 닫혀 있어 화면으로는 닿지 않지만, 지우기 전에 열어 둔 탭이나 id를 아는 요청은 담당만 보고 통과했다.
- * 활성 여부를 담당보다 **먼저** 본다 — 지운 대상자의 담당 여부가 403·404로 갈려 드러나지 않게. 관리자는 보지 않는다(지운 대상자의
- * 정리는 관리자가 한다). 대상자 설정(`assertStaffCanMutateClient`)·근무의 수정 전 대상자와 삭제(`checkScheduleWrite`·
- * `stageScheduleDeletes`)·할 일 옮기기·지우기·완료(`/api/todos`·`/api/todos/[id]/done`)가 이 하나를 쓴다.
- * ⚠️ 지운 대상자**에게** 저장하는 것은 여기가 아니다 — 근무는 누구나 `inactive-client`, 할 일은 `invalid-client`(각 경로의 계약).
+ * 담당을 **먼저** 본다 — 범위 밖(담당 아님·없는 대상자)이면 대상자 상태와 무관하게 늘 `unassigned-client`라, 남의 대상자 id로 그 대상자가
+ * 지워졌는지 알 수 없다(설계 D3-05). 담당인데 지운(비활성) 대상자는 `client-not-found` — 사회복지사에게는 없는 대상자다(사용자 결정
+ * 2026-11-25. 읽기(rules·서버 읽기 경로, B5-012)가 이미 닫혀 있어 화면으로는 닿지 않고, 지우기 전에 열어 둔 탭이나 id를 아는 요청만 온다).
+ * 활성은 `isActive === true` 하나다(필드 없는 옛 문서도 지운 대상자). 관리자는 보지 않는다(지운 대상자의 정리는 관리자가 한다).
+ * 대상자 설정(`assertStaffCanMutateClient`)·근무의 수정 전 대상자와 삭제(`checkScheduleWrite`·`stageScheduleDeletes`)·할 일 옮기기·지우기·
+ * 완료(`/api/todos`·`/api/todos/[id]/done`)·패턴 옮기기·지우기(`/api/patterns`)가 이 하나를 쓴다.
+ * ⚠️ 지운 대상자**에게** 저장하는 것은 여기가 아니다 — 근무는 `inactive-client`, 할 일·패턴은 `invalid-client`(각 경로의 계약, 담당 검사 뒤).
  */
 export function staffClientMutationError(
   editor: { uid: string; role: "admin" | "staff" },
   client: { isActive?: boolean; assignedStaffIds?: string[] } | undefined,
-): "client-not-found" | "unassigned-client" | null {
+): StaffClientMutationError | null {
   if (editor.role !== "staff") return null;
-  if (client?.isActive !== true) return "client-not-found";
-  return isClientAssignedTo(client, editor.uid) ? null : "unassigned-client";
+  if (!client || !isClientAssignedTo(client, editor.uid)) return "unassigned-client";
+  return client.isActive === true ? null : "client-not-found";
+}
+
+/**
+ * 사회복지사가 이 지원인력 계정을 다룰 수 있는가 — **활성 대상자를 함께 담당하는** 사람(설계 D3-05). 소속·메모 수정
+ * (`PATCH /api/admin/users/[uid]`)과 비밀번호 재설정(`/api/admin/reset-password`)이 이 하나를 쓴다. 지운(비활성) 대상자의 담당은 세지
+ * 않는다 — 사회복지사에게 지운 대상자는 없는 대상자다(사용자 결정 2026-11-25). 계정 모양(역할이 worker 하나뿐)은
+ * `canStaffManageWorkerAccount`(`domain/access/roles.ts`)가 따로 본다 — 둘 다 통과해야 한다.
+ */
+export function staffLinkedToWorker(
+  staffUid: string,
+  workerUid: string,
+  clients: ReadonlyArray<{ isActive?: boolean; assignedStaffIds?: string[] }>,
+): boolean {
+  return clients.some((client) =>
+    client.isActive === true && isClientAssignedTo(client, staffUid) && isClientAssignedTo(client, workerUid));
 }
 
 /**

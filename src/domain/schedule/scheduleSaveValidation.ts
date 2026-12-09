@@ -34,6 +34,7 @@ import {
 import { resavedScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import { round2 } from "@/domain/shared/rounding";
 import type { AppUser, Client, Schedule, ScheduleWriteInput, Worker } from "@/types";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 /** 저장하는 사람 — 서버(`requireScheduleEditor`)와 같은 정규화: admin이 staff보다 우선. 편집 권한이 없으면 null. */
 export function scheduleWriteEditorOf(user: AppUser | null): { uid: string; role: "admin" | "staff" } | null {
@@ -43,7 +44,7 @@ export function scheduleWriteEditorOf(user: AppUser | null): { uid: string; role
 
 /** 돌봄코치 근무는 연간 누계를 읽어야 넘침을 판정할 수 있다 — 호출부가 이때만 읽는다. */
 export function needsCareCoachAnnualSchedules(item: Pick<ScheduleWriteInput, "service">): boolean {
-  return item.service === "돌봄코치";
+  return hasAnnualLimit(item.service);
 }
 
 export interface ScheduleSaveInput {

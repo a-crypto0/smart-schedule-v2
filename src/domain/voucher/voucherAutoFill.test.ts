@@ -27,7 +27,7 @@ const pattern = (over: Partial<Pattern>): Pattern => ({
   skipHolidays: false,
   note: "",
   isActive: true,
-  createdAt: "",
+  createdAt: "", updatedAt: "",
   ...over,
 });
 
@@ -152,7 +152,7 @@ describe("buildVoucherFillPlan — 초과분 전략", () => {
       ], // 활동지원 사용 15h > 10h → 5h 초과
       unitPrices: [{
         id: "u1", year: 2026, service: "방문요양", grade: "공통",
-        minMinutes: 60, maxMinutes: 600, basePrice: 30000, createdAt: "",
+        minMinutes: 60, maxMinutes: 600, basePrice: 30000, createdAt: "", updatedAt: "",
       }],
       strategyByClient: strategy,
     });
@@ -194,7 +194,7 @@ describe("buildVoucherFillPlan — 2인 동시 지원 근무 (A2-006)", () => {
       ],
       unitPrices: [{
         id: "u1", year: 2026, service: "방문요양", grade: "공통",
-        minMinutes: 60, maxMinutes: 600, basePrice: 30000, createdAt: "",
+        minMinutes: 60, maxMinutes: 600, basePrice: 30000, createdAt: "", updatedAt: "",
       }],
       strategyByClient: { c1: strategy },
     });
@@ -233,7 +233,7 @@ describe("buildVoucherFillPlan — 2인 동시 지원 근무 (A2-006)", () => {
 describe("buildVoucherFillPlan — 장기요양 요양급여 금액 가산", () => {
   const ltcUnitPrice = {
     id: "u1", year: 2026, service: "방문요양", grade: "공통",
-    minMinutes: 60, maxMinutes: 600, basePrice: 70080, createdAt: "",
+    minMinutes: 60, maxMinutes: 600, basePrice: 70080, createdAt: "", updatedAt: "",
   };
   const ltcClient = () => client({ 장기요양Grade: "공통", 장기요양MonthlyAmount: 2000000 });
 

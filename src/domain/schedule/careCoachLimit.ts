@@ -11,6 +11,7 @@
 import { getHoursForYearPrefix } from "@/domain/schedule/monthlyAttribution";
 import { shiftDate } from "@/domain/shared/dateHelpers";
 import type { Schedule } from "@/types";
+import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
 /** 돌봄코치 연간 한도 기본값(시간) — 대상자에 연간 풀(`돌봄코치AnnualLimit`)을 넣지 않았을 때 쓴다. */
 export const DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS = 240;
@@ -59,7 +60,7 @@ export function calcCareCoachUsedHoursForYear(
 ): number {
   const yearPrefix = `${year}-`;
   return schedules
-    .filter((schedule) => schedule.clientId === clientId && schedule.service === "돌봄코치")
+    .filter((schedule) => schedule.clientId === clientId && hasAnnualLimit(schedule.service))
     .reduce((sum, schedule) => sum + getHoursForYearPrefix(schedule, yearPrefix), 0);
 }
 

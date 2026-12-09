@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
-import { STAFF_ATTENDANCE_TYPE_LABELS } from "@/constants";
 import { subscribeAdminAndStaffUsers } from "@/services/user.service";
 import { hasAnyRole } from "@/domain/access/roles";
 import {
@@ -15,6 +14,7 @@ import {
 } from "@/services/staff-attendance.service";
 import {
   DEFAULT_ANNUAL_LEAVE_DAYS,
+  STAFF_ATTENDANCE_TYPE_TABLE,
   STAFF_ATTENDANCE_TYPES,
   calcStaffAttendanceStats,
 } from "@/domain/payroll/staffAttendance";
@@ -282,7 +282,7 @@ export function StaffAttendancePanel() {
               onChange={(event) => setForm((value) => ({ ...value, type: event.target.value as StaffAttendanceType }))}
             >
               {STAFF_ATTENDANCE_TYPES.map((type) => (
-                <option key={type} value={type}>{STAFF_ATTENDANCE_TYPE_LABELS[type]}</option>
+                <option key={type} value={type}>{STAFF_ATTENDANCE_TYPE_TABLE[type].label}</option>
               ))}
             </select>
           </label>
@@ -321,7 +321,7 @@ export function StaffAttendancePanel() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-foreground">{record.date}</span>
                     <span className="rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium text-foreground">
-                      {STAFF_ATTENDANCE_TYPE_LABELS[record.type]}
+                      {STAFF_ATTENDANCE_TYPE_TABLE[record.type].label}
                     </span>
                   </div>
                   {record.note && (
