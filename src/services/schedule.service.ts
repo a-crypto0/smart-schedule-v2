@@ -218,11 +218,17 @@ function subscribeSchedulesByDateRange(
   });
 }
 
+/** 저장한 근무의 문서 id — 고치면 받은 id, 새 근무면 서버가 만든 id(응답에 없으면 undefined — 예전 서버). */
 export async function saveSchedule(
   data: Omit<ScheduleWriteInput, "id">,
   id?: string
-): Promise<void> {
-  await saveSchedulesBatch([{ ...data, ...(id && { id }) }]);
+): Promise<string | undefined> {
+  if (id) {
+    await saveSchedulesBatch([{ ...data, id }]);
+    return id;
+  }
+  const [createdId] = await saveSchedulesBatch([data]);
+  return createdId;
 }
 
 // 최소 쓰기 계약(ScheduleWriteInput) + 시나리오 편집기가 활용할 수 있는 선택적 비정규화 필드.
@@ -265,7 +271,8 @@ export interface ScheduleEditorApi {
    * 근무 창·끌기는 "scenario"일 때만 배정할 수 없는 인력을 막지 않고 경고한다(사용자 결정 2026-11-18) — 반영 때 서버가 막는다.
    */
   target?: "scenario";
-  saveSchedule: (data: ScheduleEditorSaveInput, id?: string) => Promise<void>;
+  /** 실제 경로는 저장한 근무의 id를 돌려준다(끌기 복사 되돌리기 — 설계 D9-02). 시나리오는 돌려주지 않는다 */
+  saveSchedule: (data: ScheduleEditorSaveInput, id?: string) => Promise<string | void>;
   /**
    * 여러 건을 **한 번에**(실제 경로는 한 트랜잭션) 저장한다 — 2인 동시 지원의 짝 표시처럼
    * 따로 저장하면 앞 건이 뒤 건 없이 거부되는 묶음용. 서버는 순서대로 검사하므로 순서가 의미 있다.
@@ -293,7 +300,7 @@ export function createLiveScheduleEditorApi(
 ): ScheduleEditorApi {
   return {
     saveSchedule: (data, id) => saveSchedule(data, id),
-    saveSchedules: (items) => saveSchedulesBatch(items.map(({ data, id }) => ({ ...data, ...(id && { id }) }))),
+    saveSchedules: async (items) => { await saveSchedulesBatch(items.map(({ data, id }) => ({ ...data, ...(id && { id }) }))); },
     deleteSchedule: (id) => deleteSchedule(id),
     fetchSchedulesForMutationScope: (scope) => fetchSchedulesForMutationScope(scope, user, clientScope),
     fetchCareCoachAnnualSchedules: (year, clientId) => fetchCareCoachAnnualSchedules(year, clientId),
@@ -314,12 +321,22 @@ function readAffectedMonths(body: unknown): string[] {
 }
 
 /**
+ * 청크에서 **새로 만든** 근무의 id — 응답 `ids`는 보낸 항목 순서다(고친 근무는 받은 id 그대로라 뺀다). 응답에 없거나 길이가
+ * 다르면(예전 서버) 빈 목록 — 화면은 모르는 것을 지우지 않는다(설계 D9-02 '저장된 id만').
+ */
+function readCreatedIds(body: unknown, chunk: readonly ScheduleWriteInput[]): string[] {
+  const ids = (body as { ids?: unknown } | null)?.ids;
+  if (!Array.isArray(ids) || ids.length !== chunk.length || !ids.every((id) => typeof id === "string")) return [];
+  return chunk.flatMap((item, index) => (item.id ? [] : [ids[index] as string]));
+}
+
+/**
  * 청크 하나가 끝날 때마다 알린다 — 지금까지 저장된 건수와 **그 근무들**(보낸 순서 그대로).
  * ⚠️ 청크는 각각 **독립 트랜잭션**이라, 중간에 실패하면 앞선 청크는 이미 반영돼 있다.
  * 호출부가 "몇 건까지 됐는지"를 사용자에게 말할 수 있어야 부분 실패가 미궁이 되지 않는다. 150건 넘는 새 근무는 보내는 순서를
  * 바꾸므로(`orderForChunkedSave`) 저장된 것이 넘긴 목록의 앞부분이 아닐 수 있다 — 무엇이 들어갔는지는 `saved`로 안다.
  */
-type BatchProgress = (done: number, total: number, saved: readonly ScheduleWriteInput[]) => void;
+type BatchProgress = (done: number, total: number, saved: readonly ScheduleWriteInput[], createdIds: readonly string[]) => void;
 
 // 서버(/api/schedules validateInput)와 같은 쓰기 계약(ScheduleWriteInput)을 공유한다. 일괄 패널(지난달 복사·패턴·CSV)·끌기는
 // 계약 필드만 만든다(`domain/schedule/scheduleWriteInput`, A5-053). 근무 창이 시나리오용으로 더 싣는 비정규화 필드
@@ -328,25 +345,30 @@ type BatchProgress = (done: number, total: number, saved: readonly ScheduleWrite
 // 같다). 청크마다 대상자가 몇 명뿐이라 게이트·신호·달력 재요청이 대상자마다 한 번이지만, 청크가 한 달을 잡아 근무자 축은 인력의 한 달을 읽는다 —
 // 두 순서의 청크별 서버 읽기를 셈해 늘지 않을 때만 묶음순이다(쓰기 상한에 걸리는 순서는 고르지 않는다, B4-001). `existing`은 화면이 검증 조회로
 // 든 기존 근무 — 셈에 넣는다(없으면 일괄 안의 근무끼리만 센다).
+// 돌려주는 값과 진행 알림의 `createdIds`는 새로 만든 근무의 id(보낸 순서) — '방금 만든 N건 지우기'가 쓴다(설계 D9-02).
 export async function saveSchedulesBatch(
   items: ScheduleWriteInput[],
   onProgress?: BatchProgress,
   existing: readonly ChunkCostItem[] = [],
-): Promise<void> {
+): Promise<string[]> {
   const ordered = orderForChunkedSave(items, existing);
   const affectedMonths = new Set<string>();
+  const createdIds: string[] = [];
   await sendBatched("/api/schedules", ordered, {
     method: "POST",
     key: "items",
     size: MAX_SCHEDULE_BATCH_SIZE,
     fallback: "Failed to save schedules",
-    onChunk: async (response, _chunk, sent) => {
-      readAffectedMonths(await response.json().catch(() => null)).forEach((month) => affectedMonths.add(month));
-      onProgress?.(sent, ordered.length, ordered.slice(0, sent));
+    onChunk: async (response, chunk, sent) => {
+      const body = await response.json().catch(() => null);
+      readAffectedMonths(body).forEach((month) => affectedMonths.add(month));
+      createdIds.push(...readCreatedIds(body, chunk));
+      onProgress?.(sent, ordered.length, ordered.slice(0, sent), [...createdIds]);
     },
   });
   // 청크마다 지우지 않고 한 번만 — 소비처가 같은 응답을 여러 번 다시 받지 않게 한다.
   invalidateHistoricalScheduleCache([...affectedMonths]);
+  return createdIds;
 }
 
 async function deleteSchedule(id: string): Promise<void> {

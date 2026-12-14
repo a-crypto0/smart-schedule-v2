@@ -347,6 +347,60 @@ describe("saveSchedulesBatch — 150건 넘는 새 근무는 읽기가 늘지 �
   });
 });
 
+// 설계 D9-02 — 서버 응답의 `ids`(보낸 항목 순서)에서 **새로 만든** 근무의 id만 모은다. '방금 만든 N건 지우기'·끌기 복사 되돌리기가 이것만 지운다.
+describe("saveSchedulesBatch·saveSchedule — 새로 만든 근무의 id", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const item = (date: string, over: Partial<ScheduleWriteInput> = {}): ScheduleWriteInput => ({
+    clientId: "c1", workerId: "w1", date, startTime: "09:00", endTime: "11:00", service: "활동지원", note: "", ...over,
+  });
+
+  /** 요청마다 보낸 항목 수만큼 id를 돌려준다 — 고친 근무는 받은 id, 새 근무는 `new-요청-순번`. */
+  function stubIds(reply: (items: ScheduleWriteInput[], request: number) => unknown = (items, request) => ({
+    success: true, affectedMonths: ["2027-03"], ids: items.map((entry, index) => entry.id ?? `new-${request}-${index}`),
+  }), failOnRequest?: number) {
+    let request = 0;
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      request += 1;
+      const items = (JSON.parse(String(init.body)) as { items: ScheduleWriteInput[] }).items;
+      return request === failOnRequest
+        ? new Response(JSON.stringify({ error: "schedule-overlap" }), { status: 409 })
+        : new Response(JSON.stringify(reply(items, request)), { status: 200 });
+    }));
+  }
+
+  it("고친 근무는 빼고 새 근무의 id만 돌려준다", async () => {
+    stubIds();
+    const ids = await saveSchedulesBatch([item("2027-03-01"), item("2027-03-02", { id: "s2" }), item("2027-03-03")]);
+    expect(ids).toEqual(["new-1-0", "new-1-2"]);
+  });
+
+  it("나눠 보내다 멈추면 진행 알림이 저장된 청크의 새 id만 알린다", async () => {
+    stubIds(undefined, 2);
+    const items = Array.from({ length: 151 }, (_, index) => item(`2027-03-${String((index % 28) + 1).padStart(2, "0")}`, { clientId: `c${index}` }));
+    const created: string[][] = [];
+    await expect(saveSchedulesBatch(items, (_done, _total, _saved, ids) => created.push([...ids]))).rejects.toThrow("schedule-overlap");
+    expect(created).toHaveLength(1);
+    expect(created[0]).toHaveLength(150);
+    expect(created[0][0]).toBe("new-1-0");
+  });
+
+  it("응답에 id가 없거나 수가 다르면(예전 서버) 아무 id도 돌려주지 않는다 — 모르는 것을 지우지 않는다", async () => {
+    stubIds(() => ({ success: true, affectedMonths: ["2027-03"] }));
+    expect(await saveSchedulesBatch([item("2027-03-01")])).toEqual([]);
+    vi.unstubAllGlobals();
+    stubIds(() => ({ success: true, affectedMonths: ["2027-03"], ids: ["only-one"] }));
+    expect(await saveSchedulesBatch([item("2027-03-01"), item("2027-03-02")])).toEqual([]);
+  });
+
+  it("끌기의 한 건 저장은 새 근무면 만든 id, 고치면 받은 id를 돌려준다", async () => {
+    stubIds();
+    const api = createLiveScheduleEditorApi(ADMIN, null);
+    expect(await api.saveSchedule(item("2027-03-01"))).toBe("new-1-0");
+    expect(await api.saveSchedule(item("2027-03-02"), "s9")).toBe("s9");
+  });
+});
+
 // 근무 창·끌기는 쓰기 대상이 시나리오일 때만 배정할 수 없는 인력을 경고로 바꾼다(사용자 결정 2026-11-18).
 // 실제 근무표의 api가 그 표시를 달면 실제 저장 전에 막던 판정이 풀린다(서버가 다시 막지만 화면 안내가 사라진다).
 describe("createLiveScheduleEditorApi — 실제 근무표", () => {

@@ -22,6 +22,7 @@ import {
 import { scheduleWriteEditorOf } from "@/domain/schedule/scheduleSaveValidation";
 import { getAssignableClients, getAssignableWorkers } from "@/domain/access/permissions";
 import { saveSchedulesBatch } from "@/services/schedule.service";
+import { announceCreated, DirectSaveNotice } from "@/features/calendar/components/justCreatedSchedules";
 import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
@@ -259,10 +260,9 @@ export function BulkSchedulePanel({
 
     setSaving(true);
     try {
-      await saveSchedulesBatch(plan.items);
+      const createdIds = await saveSchedulesBatch(plan.items);
       const skipped = skipCounts.map(({ reason, count }) => `${SKIP_TEXT[reason].short} ${count}건`).join(", ");
-      const verb = mode === "create" ? "생성" : "수정";
-      toast.success(`${plan.items.length}건을 ${verb}했습니다.${skipped ? ` (${skipped} 건너뜀)` : ""}`);
+      announceCreated(`${plan.items.length}건을 ${mode === "create" ? "생성" : "수정"}했습니다.${skipped ? ` (${skipped} 건너뜀)` : ""}`, createdIds);
       onClose();
     } catch (error) {
       const message = apiErrorText(error, "알 수 없는 오류");
@@ -285,6 +285,7 @@ export function BulkSchedulePanel({
       </div>
 
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        <DirectSaveNotice creates={isCreate} />
         {formError && <p className="rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive" role="alert">{formError}</p>}
 
         {!isCreate && (

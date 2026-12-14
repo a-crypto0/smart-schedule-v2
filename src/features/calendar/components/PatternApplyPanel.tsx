@@ -9,6 +9,7 @@ import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning"
 import { newScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { announceCreated, DirectSaveNotice } from "@/features/calendar/components/justCreatedSchedules";
 import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
@@ -48,6 +49,12 @@ interface Props {
 /** 배정 부족·한도 초과를 합쳐 "건너뜀"으로 보여준다 — 사용자에게는 둘 다 "안 들어간 날"이다. */
 function skippedCount(plan: PatternBudgetDatePlan): number {
   return plan.budgetSkippedDates.length + plan.limitSkippedDates.length;
+}
+
+/** 끝 안내의 건너뛴 건수 — 없으면 빈 문자열. */
+function skippedSummary(conflicts: number, skipped: number): string {
+  const parts = [conflicts > 0 ? `충돌 ${conflicts}건` : "", skipped > 0 ? `배정·한도 부족 ${skipped}건` : ""].filter(Boolean).join(", ");
+  return parts ? ` (${parts} 건너뜀)` : "";
 }
 
 export function PatternApplyPanel({
@@ -206,19 +213,16 @@ export function PatternApplyPanel({
     if (historicalLoading || historicalLoadFailed) return;
     if (totalOk === 0) { toast.error("생성할 수 있는 근무가 없습니다."); return; }
     setApplying(true);
-    let saved = 0;
+    const progress = { saved: 0, createdIds: [] as readonly string[] };
     try {
-      await saveSchedulesBatch(scheduleItems, (done) => { saved = done; }, validationSchedules);
-      const skipped = [
-        totalConflict > 0 ? `충돌 ${totalConflict}건` : "",
-        totalSkipped > 0 ? `배정·한도 부족 ${totalSkipped}건` : "",
-      ].filter(Boolean).join(", ");
-      toast.success(`${totalOk}건의 근무가 생성됐습니다.${skipped ? ` (${skipped} 건너뜀)` : ""}`);
+      const createdIds = await saveSchedulesBatch(scheduleItems, (done, _total, _sent, ids) => { progress.saved = done; progress.createdIds = ids; }, validationSchedules);
+      announceCreated(`${totalOk}건의 근무가 생성됐습니다.${skippedSummary(totalConflict, totalSkipped)}`, createdIds);
       onClose();
     } catch (error) {
       const errorMessage = apiErrorText(error, "알 수 없는 오류");
-      if (saved > 0) {
-        toast.error(partialSaveMessage(saved, totalOk, errorMessage), { duration: 10_000 });
+      if (progress.saved > 0) {
+        // 저장된 청크의 근무만 지울 수 있다 — 지우면 검증 조회를 다시 읽어 다시 누를 때 그 근무도 보낸다.
+        announceCreated(partialSaveMessage(progress.saved, totalOk, errorMessage), progress.createdIds, { failed: true, onDeleted: () => setReloadKey((key) => key + 1) });
         setReloadKey((key) => key + 1);
       } else {
         toast.error(`적용 중 오류가 발생했습니다: ${errorMessage}`);
@@ -237,6 +241,7 @@ export function PatternApplyPanel({
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <DirectSaveNotice />
         {/* 이력 없이 계산하면 지난 사용량이 0으로 잡혀 이월이 부풀고 "되는 날까지"가 너무 많이 통과한다 — 적용을 막는다(설계 D6-05). */}
         {historicalLoadFailed && (
           <p className="rounded-lg bg-red-50 px-3 py-2.5 text-xs text-red-700" role="alert">

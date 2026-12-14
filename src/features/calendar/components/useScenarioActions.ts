@@ -125,7 +125,7 @@ async function restoreAfterInterruptedPromote(
     const restoredCount = await restoreMissingOriginals(
       removed,
       () => fetchSchedulesByDateRangeForUser(from, to, user, clientIds, true),
-      (items) => saveSchedulesBatch(items),
+      async (items) => { await saveSchedulesBatch(items); },
     );
     toast.error(`${scheduleErrorMessage(error, "반영이 중단되었습니다.")} 조회 시점에 누락된 원본 ${restoredCount}건의 복구를 시도했습니다. 반영·복구 결과는 실제 근무표에서 반드시 확인하고 새 시나리오를 만들어주세요.`, { duration: 10000 });
   } catch {

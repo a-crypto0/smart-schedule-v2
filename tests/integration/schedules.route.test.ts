@@ -64,7 +64,7 @@ function req(body: unknown): NextRequest {
 
 async function post(items: unknown[]) {
   const res = await POST(req({ items }));
-  return { status: res.status, body: (await res.json()) as { success?: boolean; error?: string } };
+  return { status: res.status, body: (await res.json()) as { success?: boolean; error?: string; ids?: string[] } };
 }
 
 async function del(ids: string[]) {
@@ -167,10 +167,12 @@ describe("POST /api/schedules — 생성", () => {
       date: "2026-06-01", clientId: "c1", service: "활동지원",
       workerId: "w1", startTime: "09:00", endTime: "12:00", note: "메모",
     }]);
-    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"] });
+    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"], ids: [expect.any(String)] });
 
     const rows = await listSchedules();
     expect(rows).toHaveLength(1);
+    // 응답의 id = 만든 문서(설계 D9-02 — 화면이 이 id로 '방금 만든 근무'를 지운다).
+    expect(r.body.ids).toEqual([rows[0].id]);
     expect(rows[0]).toMatchObject({
       clientId: "c1", clientName: "대상자-c1", workerId: "w1", workerName: "인력-w1",
       service: "활동지원", hours: 3, createdBy: "admin-1",
@@ -196,7 +198,7 @@ describe("POST /api/schedules — 수정", () => {
 
     shared.editor = { uid: "staff-1", name: "복지사", role: "staff" }; // 담당 staff
     const r = await post([{ id: created.id, date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "13:00", endTime: "15:00", note: "v2" }]);
-    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"] });
+    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"], ids: [created.id] });
 
     const rows = await listSchedules();
     expect(rows).toHaveLength(1);
@@ -228,7 +230,7 @@ describe("POST /api/schedules — 겹침·권한", () => {
     await seedClient("c2", { assignedStaffIds: ["w2", "staff-1"] });
     await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
     const r = await post([{ date: "2026-06-01", clientId: "c2", service: "활동지원", workerId: "w2", startTime: "09:00", endTime: "12:00", note: "" }]);
-    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"] });
+    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"], ids: [expect.any(String)] });
     expect(await listSchedules()).toHaveLength(2);
   });
 
@@ -933,7 +935,7 @@ describe("겸직(주거코치+지원인력) 교차 검사", () => {
       workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true,
     }]);
 
-    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"] });
+    expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"], ids: [expect.any(String)] });
     expect(await listSchedules()).toHaveLength(1);
   });
 

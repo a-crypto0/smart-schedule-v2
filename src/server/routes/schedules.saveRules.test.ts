@@ -251,7 +251,8 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 결과 지�
         "unassigned-client": 42,
       }
     `);
-    expect(fingerprint(digests.join("\n"))).toBe("267607:e2642e83");
+    // 응답에 저장한 근무의 id(`ids`)가 실린 값이다(설계 D9-02) — 결과·쓰기는 그 전과 같다.
+    expect(fingerprint(digests.join("\n"))).toBe("269328:5aaa11ff");
   });
 });
 

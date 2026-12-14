@@ -23,6 +23,7 @@ import {
 import { MAX_SCHEDULE_BATCH_SPAN_DAYS } from "@/domain/schedule/scheduleMutation";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { announceCreated, DirectSaveNotice } from "@/features/calendar/components/justCreatedSchedules";
 import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
 import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
@@ -197,24 +198,23 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
   const handleImport = async () => {
     if (rows.length === 0 || importing) return;
     setImporting(true);
-    let saved = 0;
-    let savedItems = new Set<ScheduleWriteInput>();
+    const progress = { saved: 0, items: new Set<ScheduleWriteInput>(), createdIds: [] as readonly string[] };
     try {
       if (hardLimitError) throw new Error(hardLimitError);
-      await saveSchedulesBatch(importItems, (done, _total, sentItems) => { saved = done; savedItems = new Set(sentItems); }, existingPool);
-      toast.success(
-        `${rows.length}건의 근무를 등록했습니다.` +
-        (conflicts.length > 0 ? ` (겹침 ${conflicts.length}건 제외)` : ""),
-      );
+      const createdIds = await saveSchedulesBatch(importItems, (done, _total, sentItems, ids) => {
+        progress.saved = done; progress.items = new Set(sentItems); progress.createdIds = ids;
+      }, existingPool);
+      announceCreated(`${rows.length}건의 근무를 등록했습니다.${conflicts.length > 0 ? ` (겹침 ${conflicts.length}건 제외)` : ""}`, createdIds);
       onClose();
     } catch (error) {
       const message = apiErrorText(error, "알 수 없는 오류");
-      if (saved > 0) {
+      if (progress.saved > 0) {
         // 중간 청크에서 실패 — 앞서 보낸 청크는 저장됐다(A5-002). 저장된 행(서비스가 알려 준 근무 — 대상자 묶음별로 보내 행 순서의 앞부분이
         // 아니다)을 빼 두면 다시 눌러도 또 보내지 않는다(겹침 거부 방지). 남은 행은 이미 검사를 통과해 다시 읽지 않는다(읽기 0).
-        toast.error(partialSaveMessage(saved, rows.length, message), { duration: 10_000 });
+        // 지우기 단추는 저장된 청크의 근무만 지운다 — 남은 행은 그대로라 다시 누르면 저장되지 않은 행만 보낸다.
+        announceCreated(partialSaveMessage(progress.saved, rows.length, message), progress.createdIds, { failed: true });
         const sent = rows;
-        setRows((current) => (current === sent ? sent.filter((_row, index) => !savedItems.has(importItems[index])) : current));
+        setRows((current) => (current === sent ? sent.filter((_row, index) => !progress.items.has(importItems[index])) : current));
       } else {
         toast.error(`등록 중 오류가 발생했습니다: ${message}`);
       }
@@ -243,6 +243,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <DirectSaveNotice />
         <p className="text-xs text-gray-500 leading-relaxed">
           엑셀에서 만든 근무표를 CSV로 저장해 한 번에 등록합니다.
           열 순서는 상관없고, 대상자·지원인력은 시스템에 등록된 이름과 같아야 합니다.

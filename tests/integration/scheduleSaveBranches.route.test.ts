@@ -196,8 +196,9 @@ describe("인증·인가 — 실제 편집자 경계(requireScheduleEditor), 겸
       await expectRejectedWithoutWrites(() => del(["seeded"], actor), { status: 403, error: "editor-required", bucket: "untouched", uid: actor });
       return;
     }
-    expect(await post([shift()], actor)).toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"] } });
+    const saved = await post([shift()], actor);
     const created = (await scheduleDocs()).find((schedule) => schedule.id !== "seeded")!;
+    expect(saved).toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"], ids: [created.id] } });
     expect(created).toMatchObject({ createdBy: actor, updatedBy: actor });
     expect(await del(["seeded"], actor)).toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"] } });
     expect((await scheduleDocs()).map((schedule) => schedule.id)).toEqual([created.id]);
@@ -219,7 +220,7 @@ describe("인증·인가 — 실제 편집자 경계(requireScheduleEditor), 겸
     for (const [actor, day] of ADMIN_DAYS) {
       await seedSchedule(`c3-by-${actor}`, { clientId: "c3", date: `2026-06-${day + 10}` });
       expect(await post([shift({ clientId: "c3", date: `2026-06-${day}` })], actor))
-        .toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"] } });
+        .toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"], ids: [expect.any(String)] } });
       expect(await del([`c3-by-${actor}`], actor)).toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"] } });
     }
     expect(await del(["c3-shift"], "worker-admin")).toMatchObject({ status: 200 });
@@ -463,7 +464,7 @@ describe("한도 — 일일(시니어 하드·방문형 경고)·돌봄코치 �
 
     // 3/2의 2시간을 3/20 2시간으로 옮긴다 — 자기 자신을 빼면 3시간, 빼지 않으면 5시간.
     expect(await post([shift({ id: moving.id, clientId: "cc", service: "돌봄코치", date: "2026-03-20", startTime: "09:00", endTime: "11:00" })]))
-      .toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-03"] } });
+      .toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-03"], ids: [moving.id] } });
     await expectRejectedWithoutWrites(
       () => post([shift({ id: moving.id, clientId: "cc", service: "돌봄코치", date: "2026-03-20", startTime: "09:00", endTime: "12:00" })]),
       { status: 409, error: "annual-limit-exceeded", bucket: "consumed" },
@@ -488,8 +489,12 @@ describe("커밋 전 쓰기 상한(480) — 넘기 전에 409 schedule-batch-wri
     const items = await seedBatchWorld(96);
     await expectRejectedWithoutWrites(() => post(items), { status: 409, error: "schedule-batch-writes-exceeded", bucket: "consumed" });
 
-    expect(await post(items.slice(0, 95))).toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"] } });
-    expect((await db().collection("schedules").get()).size).toBe(95);
+    const saved = await post(items.slice(0, 95));
+    const savedIds = (await db().collection("schedules").get()).docs.map((doc) => doc.id);
+    expect(savedIds).toHaveLength(95);
+    // 응답의 id는 받은 항목 순서다 — 집합으로 맞춘다(문서 목록은 id 순).
+    expect(saved).toEqual({ status: 200, body: { success: true, affectedMonths: ["2026-06"], ids: expect.any(Array) } });
+    expect([...(saved.body as { ids: string[] }).ids].sort()).toEqual([...savedIds].sort());
     expect((await db().collection("auditLogs").get()).size).toBe(95);
     expect((await db().collection("scheduleMutationLocks").get()).size).toBe(0);
   });

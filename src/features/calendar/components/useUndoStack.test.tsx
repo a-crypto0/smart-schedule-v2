@@ -8,12 +8,12 @@ import type { Schedule, Todo } from "@/types";
 
 const saveSchedule = vi.hoisted(() => vi.fn(async (_data: Record<string, unknown>, _id?: string) => {}));
 
-vi.mock("@/services/schedule.service", () => ({ saveSchedule }));
+const deleteSchedulesBatch = vi.hoisted(() => vi.fn(async (_ids: string[]) => {}));
+vi.mock("@/services/schedule.service", () => ({ saveSchedule, deleteSchedulesBatch }));
 const saveTodo = vi.hoisted(() => vi.fn(async (_data: Record<string, unknown>, _id?: string) => {}));
 vi.mock("@/services/todo.service", () => ({ saveTodo }));
-vi.mock("react-hot-toast", () => ({
-  default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
-}));
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
+vi.mock("react-hot-toast", () => ({ default: toast }));
 
 import { useUndoStack } from "@/features/calendar/components/useUndoStack";
 
@@ -45,6 +45,9 @@ function renderHook(isAnyModalOpen = false) {
 beforeEach(() => {
   saveSchedule.mockClear();
   saveSchedule.mockResolvedValue(undefined);
+  deleteSchedulesBatch.mockReset();
+  deleteSchedulesBatch.mockResolvedValue(undefined);
+  toast.success.mockClear();
 });
 
 describe("useUndoStack", () => {
@@ -126,5 +129,43 @@ describe("useUndoStack", () => {
     await act(async () => { await hook.current!.handleUndo(); });
     expect(saveTodo.mock.calls[0][0]).toMatchObject({ visibleToWorkers: visible });
     expect(saveTodo.mock.calls[0][1]).toBe("t1");
+  });
+
+  // 설계 D9-02 — 끌기 복사로 만든 근무는 서버가 준 id를 지워 되돌린다(다시 저장하지 않는다).
+  it("복사로 만든 근무를 되돌리면 그 id만 지운다", async () => {
+    const hook = renderHook();
+    await act(async () => { hook.current!.pushUndo({ kind: "created", ids: ["new-1"], label: "대상자 · 2026-08-05" }); });
+    await act(async () => { await hook.current!.handleUndo(); });
+
+    expect(deleteSchedulesBatch).toHaveBeenCalledWith(["new-1"]);
+    expect(saveSchedule).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith("대상자 · 2026-08-05 복사한 근무를 지웠습니다.");
+    expect(hook.current!.undoCount).toBe(0);
+  });
+
+  it("복사한 근무를 지우지 못하면 스택에 남아 다시 시도할 수 있다", async () => {
+    deleteSchedulesBatch.mockRejectedValueOnce(new Error("schedule-busy"));
+    const hook = renderHook();
+    await act(async () => { hook.current!.pushUndo({ kind: "created", ids: ["new-1"], label: "대상자 · 2026-08-05" }); });
+    await act(async () => { await hook.current!.handleUndo(); });
+
+    expect(hook.current!.undoCount).toBe(1);
+  });
+
+  it("끌어 옮긴 근무와 복사를 차례로 되돌린다 — 나중 것부터", async () => {
+    const hook = renderHook();
+    await act(async () => {
+      hook.current!.pushUndo({ kind: "schedule", before: { ...BEFORE, pairSupport: true } });
+      hook.current!.pushUndo({ kind: "created", ids: ["new-1"], label: "대상자 · 2026-08-05" });
+    });
+    await act(async () => { await hook.current!.handleUndo(); });
+    expect(deleteSchedulesBatch).toHaveBeenCalledTimes(1);
+    expect(saveSchedule).not.toHaveBeenCalled();
+
+    await act(async () => { await hook.current!.handleUndo(); });
+    // 옮긴 근무는 직전 날짜·2인 표시를 실어 같은 id로 다시 저장한다.
+    expect(saveSchedule.mock.calls[0][0]).toMatchObject({ date: "2026-08-03", pairSupport: true, undo: true });
+    expect(saveSchedule.mock.calls[0][1]).toBe("s1");
+    expect(hook.current!.undoCount).toBe(0);
   });
 });

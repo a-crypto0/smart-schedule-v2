@@ -51,9 +51,28 @@ beforeEach(() => {
   mocks.save.mockResolvedValue(undefined);
   mocks.remove.mockResolvedValue(undefined);
   mocks.buildPlan.mockReturnValue(plan({ conversions: [{ schedule, toService: "자부담", reason: "자부담 전환" }] }));
+  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 describe("바우처 조정 제안 적용", () => {
+  it("적용 전에 건수와 함께 묻고, 취소하면 지우지도 저장하지도 않는다 (설계 D9-02 — 한 번에 되돌릴 수 없다)", async () => {
+    mocks.buildPlan.mockReturnValue(plan({
+      conversions: [{ schedule, toService: "자부담", reason: "자부담 전환" }],
+      removals: [{ ...schedule, id: "schedule2" }],
+    }));
+    vi.mocked(window.confirm).mockReturnValue(false);
+    panel();
+    await waitFor(() => expect(applyButton().disabled).toBe(false));
+    fireEvent.click(applyButton());
+
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    const question = vi.mocked(window.confirm).mock.calls[0][0] ?? "";
+    expect(question).toContain("실제 근무에 바로 반영합니다");
+    expect(question).toContain("변경 1건 · 축소(지우기) 1건");
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
   it("메모가 없던 기존 근무의 서비스 전환은 빈 메모로 보정해 API 입력 검증을 통과한다", async () => {
     const legacySchedule = { ...schedule, note: undefined } as unknown as Schedule;
     expect(() => validateScheduleInput(legacySchedule)).toThrow("invalid-schedule-input");

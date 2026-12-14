@@ -16,6 +16,7 @@ import {
 } from "@/domain/schedule/dailyLimitWarning";
 import { saveSchedulesBatch } from "@/services/schedule.service";
 import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
+import { announceCreated, DirectSaveNotice } from "@/features/calendar/components/justCreatedSchedules";
 import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
 import { fetchCareCoachAnnualSchedulesForClients, fetchClientMonthSchedulesOnce, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
@@ -40,6 +41,9 @@ interface Props {
   validationScope: string[] | null;
   onClose: () => void;
 }
+
+/** 복사 끝 안내 — 겹쳐서 건너뛴 건수를 함께. */
+const copiedMessage = (count: number, conflicts: number) => `${count}건을 복사했습니다.${conflicts > 0 ? ` (겹침 ${conflicts}건 건너뜀)` : ""}`;
 
 export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClientIds, filterWorkers, filterServices, user, validationScope, onClose }: Props) {
   const clientCount = clients.length;
@@ -168,7 +172,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   const handleApply = async () => {
     if (plan.items.length === 0) { toast.error("복사할 수 있는 근무가 없습니다."); return; }
     setApplying(true);
-    let saved = 0;
+    const progress = { saved: 0, createdIds: [] as readonly string[] };
     try {
       const plannedSchedules = [...validationSchedules];
 
@@ -214,16 +218,14 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         if (hasAnnualLimit(source.service)) annualPool.push(planned);
       }
 
-      await saveSchedulesBatch(copyItems, (done) => { saved = done; }, savePool);
-      toast.success(
-        `${plan.items.length}건을 복사했습니다.` +
-        (plan.conflicts.length > 0 ? ` (겹침 ${plan.conflicts.length}건 건너뜀)` : ""),
-      );
+      const createdIds = await saveSchedulesBatch(copyItems, (done, _total, _sent, ids) => { progress.saved = done; progress.createdIds = ids; }, savePool);
+      announceCreated(copiedMessage(plan.items.length, plan.conflicts.length), createdIds);
       onClose();
     } catch (error) {
       const message = apiErrorText(error, "알 수 없는 오류");
-      if (saved > 0) {
-        toast.error(partialSaveMessage(saved, plan.items.length, message), { duration: 10_000 });
+      if (progress.saved > 0) {
+        // 저장된 청크의 근무만 지울 수 있다 — 지우면 검증 조회를 다시 읽어 다시 누를 때 그 근무도 보낸다.
+        announceCreated(partialSaveMessage(progress.saved, plan.items.length, message), progress.createdIds, { failed: true, onDeleted: () => setReloadKey((key) => key + 1) });
         setReloadKey((key) => key + 1);
       } else {
         toast.error(`복사 중 오류가 발생했습니다: ${message}`);
@@ -243,6 +245,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <DirectSaveNotice />
         <p className="text-xs text-gray-500 leading-relaxed">
           지난달 근무를 <strong>같은 주차·같은 요일</strong>로 이번 달에 복사합니다.
           (예: 지난달 둘째 주 월요일 → 이번 달 둘째 주 월요일)
