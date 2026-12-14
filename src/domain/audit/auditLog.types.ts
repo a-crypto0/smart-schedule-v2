@@ -40,7 +40,7 @@ export type UserAdminAuditAction =
   | "user.signup.request"
   | "admin.signup.approve"
   | "admin.signup.reject";
-export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed" | "admin.schedule.recalc";
+export type SystemAdminAuditAction = "admin.data.reset" | "admin.data.reset.failed" | "admin.schedule.recalc" | "admin.retention.cleanup";
 /** 운영 스크립트(마이그레이션·백필)가 문서를 한꺼번에 고친 실행 1회 — B5-021 · A7-011 */
 export type MigrationAuditAction = "system.migration.run";
 export type ScenarioAuditAction = "scenario.create" | "scenario.update" | "scenario.delete";
@@ -344,6 +344,25 @@ export interface ScheduleRecalcAuditLog extends AuditLogBase {
 }
 
 /**
+ * 관리 › 데이터의 '오래된 기록 정리' 1회(설계 D8-06 · 실행 목록 E59). 문서마다의 값은 남기지 않고 종류별 건수만 — 지운 문서는 보존
+ * 기간이 지난 것(근무 불가 사유 포함)이라 사본을 남기지 않는다. 바꾼 문서가 있을 때만 남는다. 모양은 `RetentionCleanupCounts`
+ * (`src/domain/admin/retentionCleanup.ts`)와 같다 — audit는 바닥 층이라 그 타입을 가져오지 않는다.
+ */
+export interface RetentionCleanupAuditLog extends AuditLogBase {
+  action: "admin.retention.cleanup";
+  resource: "system";
+  resourceId: "retention-cleanup";
+  summary: {
+    availabilityMonthsTagged: number;
+    availabilityMonthsExpired: number;
+    staleRateLimitBuckets: number;
+    legacyMonthlyUsageCaches: number;
+    /** 도중에 실패해 일부만 정리했다 — 다시 누르면 나머지를 정리한다 */
+    incomplete?: true;
+  };
+}
+
+/**
  * 운영 스크립트 실행 1회의 요약. 문서마다의 변경 전 값은 스크립트를 돌린 PC의 기록 파일(`changeLogFile`,
  * backups/migrations/ — 만든 사람만 읽음)에 있고, 여기에는 규모와 고친 필드 이름만 싣는다.
  */
@@ -388,5 +407,6 @@ export type AuditLog =
   | DataResetAuditLog
   | DataResetFailureAuditLog
   | ScheduleRecalcAuditLog
+  | RetentionCleanupAuditLog
   | MigrationAuditLog
   | ScenarioAuditLog;

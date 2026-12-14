@@ -7,9 +7,10 @@
 // 옛 요일을 남기지 않는지, `weekly: null`·DELETE(미설정 — 키 삭제)와 `{}`(모든 요일 불가 — 빈 값)가 실제로 다르게 남는지,
 // 백틱·공백이 든 id가 정확히 그 키로 남는지, `.`이 든 id와 대상이 아닌 id가 공유 문서에 키를 남기지 않는지(A3-027).
 // 토큰 확인(`verifyIdToken` — `Bearer <uid>`면 그 uid)만 가짜이고 사용자 문서·레이트리밋 버킷·트랜잭션은 에뮬레이터 그대로다.
+// 달 문서는 TTL 정책 필드 `expireAt`(그 달 끝 + 1년)을 Timestamp로 싣고, 보존 기간이 지난 달에는 적지 않는다(설계 D8-06 · E59 ①).
 //
 // 실행: npm run test:integration (firebase emulators:exec가 FIRESTORE_EMULATOR_HOST를 세팅).
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { getApps, initializeApp } from "firebase-admin/app";
 
@@ -21,6 +22,7 @@ vi.mock("firebase-admin/auth", () => ({
 
 import { DELETE, GET, PUT } from "@/app/api/worker-availability/route";
 import { GET as GET_MINE } from "@/app/api/worker-availability/mine/route";
+import { POST as RETENTION } from "@/app/api/admin/retention/route";
 import { getAdminDb, invalidateMaintenanceFlagCache } from "@/server/firebase/admin";
 import type { Firestore } from "@/server/firebase/firestore";
 
@@ -62,7 +64,12 @@ beforeAll(() => {
   expect(getApps()[0]).toBe(app);
 });
 
+// 아래 달(2026-07·08)이 보존 기간 안에 있도록 Date만 고정한다 — 그렇지 않으면 2027-08부터 '지난 달'로 거부된다.
+afterEach(() => vi.useRealTimers());
+
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-14T00:00:00.000Z"));
   invalidateMaintenanceFlagCache();
   for (const collection of await db().listCollections()) await db().recursiveDelete(collection);
   const batch = db().batch();
@@ -140,6 +147,18 @@ describe("월별 근무 불가 — 달 문서도 그 인력만", () => {
     const stored = (await db().collection("workerAvailability").doc("2026-07").get()).data();
     expect(stored).toMatchObject({ id: "2026-07", year: 2026, month: 7, updatedBy: "staff-1" });
     expect(stored!.byWorker).toEqual({ w1: [{ date: "2026-07-20", reason: "교육" }], w2: [{ date: "2026-07-10" }] });
+  });
+
+  it("달 문서는 만료 시각(그 달 끝 + 1년, Timestamp)을 싣고, 상시 문서는 싣지 않는다 — 보존 기간이 지난 달은 400이고 쓰지 않는다", async () => {
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
+    await put({ workerId: "w1", weekly: MON });
+    const stored = (await db().collection("workerAvailability").doc("2026-07").get()).data();
+    expect(stored!.expireAt.toDate()).toEqual(new Date("2027-07-31T15:00:00.000Z"));
+    expect((await db().collection("workerAvailability").doc("weekly").get()).data()).not.toHaveProperty("expireAt");
+
+    expect(await put({ workerId: "w1", monthKey: "2025-11", blocks: [{ date: "2025-11-03" }] }))
+      .toEqual({ status: 400, body: { error: "availability-month-expired" } });
+    expect((await db().collection("workerAvailability").doc("2025-11").get()).exists).toBe(false);
   });
 
   it("DELETE와 빈 목록 저장은 그 달 그 인력의 키만 지운다 — 다른 달·다른 인력은 그대로", async () => {
@@ -330,5 +349,43 @@ describe("내 근무 불가 — GET /api/worker-availability/mine (D8-08)", () =
     expect(await mine("w2", "?month=2026-07&workerId=w1")).toEqual({
       status: 200, body: { month: "2026-07", blocks: [], weekly: null },
     });
+  });
+});
+
+// 관리 › 데이터 '오래된 기록 정리'(설계 D8-06·D10-08) — 근무 불가 월 문서와 호출 제한 버킷을 실제 Firestore로 정리한다
+// (범위 조회·count()·Timestamp 저장은 가짜 DB가 흉내만 낸다 — 판정은 `src/server/routes/admin/retention.test.ts`).
+describe("오래된 기록 정리 — 실제 Firestore", () => {
+  async function retention(apply: boolean) {
+    const response = await RETENTION(new NextRequest("https://example.test/api/admin/retention", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer admin-1" },
+      body: JSON.stringify({ apply }),
+    }));
+    return { status: response.status, body: await response.json() as Record<string, unknown> };
+  }
+
+  it("지난 달 문서를 지우고 남는 달에 만료일(Timestamp)을 붙이고, 오래된 버킷만 지운다 — 상시 문서·새 버킷은 그대로", async () => {
+    const batch = db().batch();
+    batch.set(db().collection("workerAvailability").doc("2025-10"), { byWorker: { w1: [{ date: "2025-10-02", reason: "병원" }] } });
+    batch.set(db().collection("workerAvailability").doc("2025-12"), { byWorker: { w1: [{ date: "2025-12-24" }] } });
+    batch.set(db().collection("workerAvailability").doc("weekly"), { byWorker: { w1: MON } });
+    batch.set(db().collection("scheduleMutationRateLimits").doc("search-staff-1"), { windowStartAt: "2026-11-30T09:00:00.000Z", count: 3 });
+    batch.set(db().collection("scheduleMutationRateLimits").doc("staff-1"), { windowStartAt: "2026-12-13T23:59:00.000Z", count: 1 });
+    batch.set(db().collection("reportCaches").doc("monthlyUsage-2026"), { usage: {} });
+    await batch.commit();
+
+    const counts = { availabilityMonthsTagged: 1, availabilityMonthsExpired: 1, staleRateLimitBuckets: 1, legacyMonthlyUsageCaches: 1 };
+    expect(await retention(false)).toEqual({ status: 200, body: { applied: false, counts, bucketsRemaining: false } });
+    expect((await db().collection("workerAvailability").doc("2025-10").get()).exists).toBe(true);
+
+    expect(await retention(true)).toEqual({ status: 200, body: { applied: true, counts, bucketsRemaining: false } });
+    expect((await db().collection("workerAvailability").listDocuments()).map((ref) => ref.id).sort()).toEqual(["2025-12", "weekly"]);
+    const kept = (await db().collection("workerAvailability").doc("2025-12").get()).data()!;
+    expect(kept.expireAt.toDate().toISOString()).toBe("2026-12-31T15:00:00.000Z");
+    expect(kept.byWorker).toEqual({ w1: [{ date: "2025-12-24" }] });
+    expect((await db().collection("workerAvailability").doc("weekly").get()).data()).not.toHaveProperty("expireAt");
+    const buckets = (await db().collection("scheduleMutationRateLimits").listDocuments()).map((ref) => ref.id).sort();
+    expect(buckets).toEqual(["retention-cleanup-admin-1", "staff-1"]);
+    expect((await db().collection("reportCaches").doc("monthlyUsage-2026").get()).exists).toBe(false);
   });
 });

@@ -94,6 +94,16 @@ export function clearHistoricalScheduleCache(storage: Storage, affectedMonths?: 
   return keys.length > 0;
 }
 
+/**
+ * 로그아웃 정리 — 이 탭의 이월 요약(`historical-…`)을 모두 지운다. 다른 사람이 같은 탭에서 로그인해도 앞사람의 근무 요약이 남지 않게
+ * (설계 D8-06 · 실행 목록 E59 ④). 등록은 `src/features/app-shell/AppProviders.tsx` 한 곳이다. 소비처를 깨우지 않는다(로그아웃 중이다).
+ */
+export function clearHistoricalScheduleCacheOnLogout(): void {
+  if (typeof window === "undefined") return;
+  try { clearHistoricalScheduleCache(window.sessionStorage); }
+  catch { /* storage unavailable — 지울 것도 없다 */ }
+}
+
 export function invalidateHistoricalScheduleCache(affectedMonths?: string[]): void {
   if (typeof window === "undefined") return;
   let cleared = true;

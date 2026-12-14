@@ -3,6 +3,7 @@
 // 루트 틀이 읽히기만 하면 ① 로그아웃·비활성 계정 끊기가 그 사람의 달력 대상자-월 캐시를 지우고(A4-006)
 // ② 구독 실패가 한 줄 토스트로 보이고 — lib·utils가 services·UI 라이브러리를 import하지 않게 뒤집은 뒤에도(A4-024) —
 // ③ 끝난 세션(로그인 만료·계정 사용 중지)이 안내 한 번 뒤 로그아웃·로그인 화면으로 이어진다(사용자 결정 2026-11-18).
+// ④ 로그아웃하면 이 탭의 이월 요약(sessionStorage `historical-…`)도 지운다(설계 D8-06 · 실행 목록 E59 ④).
 // 캐시는 진짜 모듈(`services/client-month-cache`)을 쓴다 — jsdom에는 IndexedDB가 없어 메모리 IndexedDB 대역
 // (`services/fakeClientMonthIndexedDb`)을 끼우고, 디스크에 남은 항목을 직접 본다(메모리 층은 로그아웃 때 늘 비워져 uid를 빠뜨려도 0이 나온다).
 import { act, cleanup, render, screen } from "@testing-library/react";
@@ -95,6 +96,16 @@ describe("AppProviders — 로그아웃 정리 등록(A4-006·A4-024)", () => {
     await signIn("u1");
     await act(async () => { await api!.logout(); });
     expect(disk.storedKeys()).toEqual(["u2:c1:2026-03"]);
+  });
+
+  it("로그아웃하면 이 탭의 이월 요약(historical-…)이 지워지고 다른 탭 저장값은 남는다", async () => {
+    window.sessionStorage.setItem("historical-u1-worker-2026-03", "{}");
+    window.sessionStorage.setItem("calendar-view", "month");
+    await signIn("u1");
+    await act(async () => { await api!.logout(); });
+    expect(window.sessionStorage.getItem("historical-u1-worker-2026-03")).toBeNull();
+    expect(window.sessionStorage.getItem("calendar-view")).toBe("month");
+    window.sessionStorage.clear();
   });
 
   it("비활성 계정을 끊을 때도 지워진다(디스크까지) — 열어 둔 세션이면 '사용 중지'도 알린다", async () => {

@@ -1,9 +1,8 @@
 // src/domain/audit/auditLog.ts
 // 리소스별 감사 로그 빌더. 타입 정의는 auditLog.types.ts.
 import type { Client, Holiday, HouseCoachShift, MonthlyRateSheet, Pattern, Schedule, StaffAttendance, Todo, UnitPrice } from "@/types";
-import { auditLogExpireAt } from "@/domain/audit/auditLog.types";
+import { auditEnvelope } from "@/domain/audit/auditEnvelope";
 import type {
-  AuditAction,
   AuditActor,
   AuditLog,
   ClientAuditAction,
@@ -12,6 +11,7 @@ import type {
   DataResetFailureAuditLog,
   MigrationAuditLog,
   ScheduleRecalcAuditLog,
+  RetentionCleanupAuditLog,
   HolidayAuditAction,
   HolidayAuditLog,
   HouseCoachShiftAuditAction,
@@ -39,28 +39,6 @@ import type {
 
 // 타입은 여기서 재노출한다 — 소비처(서버 라우트 20여 곳)의 진입점은 계속 `auditLog`다.
 export * from "@/domain/audit/auditLog.types";
-
-/**
- * 모든 감사 로그가 공유하는 봉투(누가·언제·무엇을·보존만료).
- * 빌더마다 이 공통 필드를 각자 복붙하고 있었다 — 한 곳에서 만든다.
- * action의 구체 유니온 타입을 잃지 않도록 제네릭으로 받는다.
- */
-function auditEnvelope<A extends AuditAction, R extends string>(
-  action: A,
-  actor: AuditActor,
-  resourceId: R,
-  timestamp: string,
-) {
-  return {
-    action,
-    actorUid: actor.uid,
-    actorName: actor.name,
-    actorRole: actor.role,
-    expireAt: auditLogExpireAt(timestamp),
-    resourceId,
-    timestamp,
-  };
-}
 
 export function buildScheduleAuditLog({
   action,
@@ -572,6 +550,19 @@ export function buildScheduleRecalcAuditLog(
       ...(summary.dates && { dates: [...summary.dates] }),
       ...(incomplete && { incomplete: true as const }),
     },
+  };
+}
+
+/** '오래된 기록 정리' 실행 요약 — 바꾼 문서가 있을 때만 남긴다(`src/server/routes/admin/retention.ts`). */
+export function buildRetentionCleanupAuditLog(
+  actor: AuditActor,
+  { incomplete, ...counts }: Omit<RetentionCleanupAuditLog["summary"], "incomplete"> & { incomplete: boolean },
+  timestamp: string,
+): RetentionCleanupAuditLog {
+  return {
+    ...auditEnvelope("admin.retention.cleanup", actor, "retention-cleanup", timestamp),
+    resource: "system",
+    summary: { ...counts, ...(incomplete && { incomplete: true as const }) },
   };
 }
 

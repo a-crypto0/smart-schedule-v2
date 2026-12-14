@@ -1,8 +1,9 @@
 // src/utils/scheduleHistoryCache.test.ts
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   HISTORICAL_SCHEDULE_CACHE_TTL_MS,
   clearHistoricalScheduleCache,
+  clearHistoricalScheduleCacheOnLogout,
   historicalCacheCoveredRange,
   historicalCacheCoversMonth,
   readHistoricalScheduleCache,
@@ -50,6 +51,26 @@ describe("scheduleHistoryCache", () => {
     clearHistoricalScheduleCache(storage);
     expect(storage.getItem("historical-a")).toBeNull();
     expect(storage.getItem("other")).toBe("2");
+  });
+});
+
+describe("clearHistoricalScheduleCacheOnLogout — 로그아웃 정리(설계 D8-06)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sessionStorage의 이월 요약을 모두 지우고 다른 값은 남긴다", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("historical-u1-staff-2026-03", "1");
+    storage.setItem("historical-u2-worker-2026-04", "1");
+    storage.setItem("other", "2");
+    vi.stubGlobal("window", { sessionStorage: storage });
+    clearHistoricalScheduleCacheOnLogout();
+    expect(storage.length).toBe(1);
+    expect(storage.getItem("other")).toBe("2");
+  });
+
+  it("저장소를 쓸 수 없어도 던지지 않는다 — 로그아웃이 끝까지 간다", () => {
+    vi.stubGlobal("window", { get sessionStorage(): Storage { throw new Error("blocked"); } });
+    expect(() => clearHistoricalScheduleCacheOnLogout()).not.toThrow();
   });
 });
 

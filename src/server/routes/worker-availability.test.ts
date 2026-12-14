@@ -3,8 +3,9 @@
 // 예전에는 미설정으로 되돌리는 표현이 없어, 화면이 해제를 `{}`로 보내면 뜻이 뒤집힌 채 굳었다(A6-003).
 // 문서 하나를 여러 사람이 나눠 쓴다 — 월별 PUT·DELETE도 그 인력의 경로(`byWorker.{uid}`)만 바꾸는지, GET이 무엇을 돌려주는지도
 // 여기서 본다(A3-008). 넣기는 대상이 활성 지원인력·주거코치여야 하고(비우기는 계정 문서만 — 설계 D4-02 ③) `.`이 든 id는 입구에서 끊는다(A3-027).
+// 달 문서는 TTL 정책 필드 `expireAt`(그 달 끝 + 1년)을 싣고, 보존 기간이 지난 달에는 적지 않는다(설계 D8-06 · 실행 목록 E59 ①).
 // 실제 Firestore의 mergeFields 결과는 통합 테스트(`tests/integration/workerAvailability.route.test.ts`)가 본다.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { FieldPath, FieldValue } from "@/server/firebase/firestore";
 import type { WeeklyWindows } from "@/types";
@@ -33,6 +34,14 @@ vi.mock("@/server/security/rateLimit", () => ({ consumeMutationRateLimit: mocks.
 vi.mock("@/server/directory/knownWorkerIds", () => ({ knownWorkerIds: mocks.known }));
 
 import { DELETE, GET, PUT } from "./worker-availability";
+
+// 아래 달(2026-07)이 보존 기간 안에 있도록 시계를 고정한다 — 그렇지 않으면 2027-08부터 '지난 달'로 거부된다.
+const TODAY = new Date("2026-12-14T00:00:00.000Z");
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(TODAY);
+});
+afterEach(() => vi.useRealTimers());
 
 const MONDAY_ONLY: WeeklyWindows = { 1: [{ startTime: "09:00", endTime: "18:00" }] };
 
@@ -186,8 +195,10 @@ describe("worker-availability PUT — 월별 근무 불가", () => {
     expect(response.status).toBe(200);
 
     const write = writeTo("workerAvailability/2026-07");
-    expect(scalarMergeFields(write)).toEqual(["id", "month", "updatedAt", "updatedBy", "year"]);
+    expect(scalarMergeFields(write)).toEqual(["expireAt", "id", "month", "updatedAt", "updatedBy", "year"]);
     expect(write[1]).toMatchObject({ id: "2026-07", year: 2026, month: 7, updatedBy: "staff1" });
+    // 그 달 마지막 날 + 1년이 끝나는 때(한국 시각 2027-08-01 0시)
+    expect(write[1].expireAt).toEqual(new Date("2027-07-31T15:00:00.000Z"));
     // 빈 사유는 빼고, 시각이 없는 줄은 하루 종일이다.
     const w2Blocks = [{ date: "2026-07-10" }];
     expect(applyByWorker({ w1: [{ date: "2026-07-01" }], w2: w2Blocks }, write)).toEqual({
@@ -203,6 +214,19 @@ describe("worker-availability PUT — 월별 근무 불가", () => {
     const reason = "가".repeat(20);
     expect((await send("PUT", { workerId: "w1", monthKey: "2026-07", blocks: [{ date: "2026-07-03", reason: ` ${reason} ` }] })).status).toBe(200);
     expect(applyByWorker({}, writeTo("workerAvailability/2026-07"))).toEqual({ w1: [{ date: "2026-07-03", reason }] });
+  });
+
+  it("보존 기간(1년)이 지난 달에는 적지 않는다 — 400 availability-month-expired, 쓰기 0(설계 D8-06)", async () => {
+    // 2025-11은 한국 시각 2026-12-01 0시에 만료됐다
+    const response = await send("PUT", { workerId: "w1", monthKey: "2025-11", blocks: [{ date: "2025-11-03" }] });
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "availability-month-expired" } });
+    expect(mocks.rate).not.toHaveBeenCalled();
+    expect(mocks.txSet).not.toHaveBeenCalled();
+  });
+
+  it("지난 달이라도 비우기는 받는다 — 키를 지울 뿐이라 남는 것이 줄어든다", async () => {
+    expect((await send("PUT", { workerId: "w1", monthKey: "2025-11", blocks: [] })).status).toBe(200);
+    expect(writeTo("workerAvailability/2025-11")[1].expireAt).toEqual(new Date("2026-11-30T15:00:00.000Z"));
   });
 
   it("blocks를 빼면 그 인력의 그 달 키를 지운다(불가 없음 — 설계 D1-01)", async () => {
@@ -290,10 +314,11 @@ describe("worker-availability DELETE — 그 인력의 한 축을 지운다", ()
     mocks.txGet.mockResolvedValue({ data: () => ({ isActive: true, role: "worker", roles: ["worker"] }) });
   });
 
-  it("상시는 그 인력의 키를 지운다(미설정) — 다른 인력은 그대로", async () => {
+  it("상시는 그 인력의 키를 지운다(미설정) — 다른 인력은 그대로, 상시 문서는 만료가 없다", async () => {
     expect((await send("DELETE", { workerId: "w1" })).status).toBe(200);
     const write = weeklyWrite();
     expect(scalarMergeFields(write)).toEqual(["updatedAt", "updatedBy"]);
+    expect(write[1]).not.toHaveProperty("expireAt");
     expect(applyByWorker({ w1: MONDAY_ONLY, w2: MONDAY_ONLY }, write)).toEqual({ w2: MONDAY_ONLY });
     expect(auditWrite()[1]).toMatchObject({ action: "workerAvailability.weekly.update", summary: { workerId: "w1", weeklyUnset: true } });
   });
@@ -302,6 +327,9 @@ describe("worker-availability DELETE — 그 인력의 한 축을 지운다", ()
     expect((await send("DELETE", { workerId: "w1", monthKey: "2026-07" })).status).toBe(200);
     const write = writeTo("workerAvailability/2026-07");
     expect(applyByWorker({ w1: [BLOCK], w2: [BLOCK] }, write)).toEqual({ w2: [BLOCK] });
+    // DELETE로 처음 생긴 달 문서도 만료 시각을 싣는다
+    expect(scalarMergeFields(write)).toEqual(["expireAt", "updatedAt", "updatedBy"]);
+    expect(write[1].expireAt).toEqual(new Date("2027-07-31T15:00:00.000Z"));
     expect(auditWrite()[1]).toMatchObject({ action: "workerAvailability.month.update", summary: { workerId: "w1", monthKey: "2026-07", blockCount: 0 } });
   });
 

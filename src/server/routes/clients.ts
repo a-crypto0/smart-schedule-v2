@@ -6,6 +6,7 @@ import { FieldValue, type DocumentData, type Firestore, type Transaction } from 
 import { getAdminDb, requireScheduleEditor } from "@/server/firebase/admin";
 import { queueClientDirectoryUpdate } from "@/server/directory/clientDirectory";
 import { queueReportSourceBumps } from "@/server/cache/reportCache";
+import { readClientCachePurgeRefs } from "@/server/schedules/clientCachePurge";
 import { buildClientAuditLog } from "@/domain/audit/auditLog";
 import {
   addedClientAssignees,
@@ -204,6 +205,9 @@ export async function DELETE(request: NextRequest) {
             throw new Error("client-has-records");
           }
         }
+        // 남은 캐시·게이트·신호도 함께 지운다 — 원본이 사라지면 아무도 지우지 않는다(설계 D8-06).
+        const purgeRefs = await readClientCachePurgeRefs(transaction, db, ids);
+        purgeRefs.forEach((ref) => transaction.delete(ref));
         snaps.forEach((snap, index) => {
           transaction.delete(refs[index]);
           queueClientDirectoryUpdate(transaction, db, snap.id, null, now);
