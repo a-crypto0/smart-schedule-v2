@@ -11,7 +11,7 @@
 // `reportSources/schedulesClient-{id}-{YYYY-MM}`가 맡는다(같은 월 키 규칙).
 import { FieldValue, type Firestore, type MergeSetWriter } from "@/server/firebase/firestore";
 
-const SCHEDULE_VERSIONS_COLLECTION = "scheduleVersions";
+export const SCHEDULE_VERSIONS_COLLECTION = "scheduleVersions";
 
 /**
  * 원본 쓰기와 **같은 transaction**에서 신호를 올린다. 따로 두면 저장은 됐는데 화면이

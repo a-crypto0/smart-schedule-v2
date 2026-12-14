@@ -7,6 +7,22 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-14 설계 실행 묶음 7 — U39 보존 (E59 — D8-06)
+
+근무 불가 월 문서(지난 달 사유까지)·사용자별 호출 제한 버킷·완전 삭제한 대상자의 캐시가 영구로 쌓이고, 이월 요약은 로그아웃해도
+탭에 남았다(설계 8단계 '보존 기간').
+
+- **근무 불가 월 문서** — 쓰기마다 `expireAt` = 그 달 끝 + 1년(한국 시각 다음 달 1일 0시 — `availabilityMonthExpireAt`,
+  `src/domain/availability/availabilityRetention.ts`). 비우기(DELETE)도 같은 값을 싣는다. 그 날이 지난 달을 채우는 PUT은
+  400 `availability-month-expired`(호출 제한도 쓰지 않는다 — TTL이 지울 문서를 되살리지 않게), 비우기는 된다. 관리 › 근무 불가 화면은
+  그런 달에 '보존 기간(1년)이 지나 지웠습니다'를 보인다. 상시 문서(`weekly`)에는 없다. 운영자가 `workerAvailability.expireAt` TTL을 켠다(운영 점검표).
+- **호출 제한 버킷** — 모든 버킷에 `expireAt` = 창 시작 + 창 길이 + 하루(`rateLimitBucketExpireAt` — 가입 IP 버킷은 그대로 48시간).
+  `ExpiringRateLimitBucket` 타입을 `RateLimitBucket` 하나로 합쳤다.
+- **대상자 완전 삭제** — 같은 트랜잭션에서 그 대상자의 대상자-월 캐시(`clientId`로 조회 — 근무가 없던 달도 달력을 열면 생긴다)·
+  게이트(신호의 `months` 키)·신호 문서를 지운다(`src/server/schedules/clientCachePurge.ts`). 조직 월 게이트의 대상자 맵 항목은 그대로 둔다.
+- **이월 요약** — 로그아웃 정리에 `clearHistoricalScheduleCacheOnLogout`(`src/utils/scheduleHistoryCache.ts`)을 등록했다
+  (`src/features/app-shell/AppProviders.tsx`). runbook Environment Contract의 '로그아웃 뒤에도 남는다' 한계 문장을 고쳤다.
+
 ## 2026-12-14 설계 실행 묶음 6 — U37 공휴일·자정 분할을 바꾼 화면의 '영향 받는 근무' (E32 나머지 — D6-03)
 
 공휴일이나 대상자의 '자정 기준 가산 분할'을 바꾸면 이미 저장된 근무의 가산은 그대로인데, 화면은 '근무 창에서 다시 저장하세요'라고만 했다

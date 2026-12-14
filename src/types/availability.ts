@@ -43,6 +43,8 @@ export interface MonthAvailability {
   year: number;
   month: number; // 1~12
   byWorker: Record<string, UnavailableBlock[]>;
+  /** TTL 정책 필드 — 그 달 끝 + 1년(`availabilityMonthExpireAt`). 서버만 쓰고 GET 응답에는 싣지 않는다. 옛 문서엔 없다. */
+  expireAt?: Date;
   updatedBy: string;
   updatedAt: ISOTimestamp;
 }

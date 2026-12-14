@@ -7,9 +7,10 @@
 // 옛 요일을 남기지 않는지, `weekly: null`·DELETE(미설정 — 키 삭제)와 `{}`(모든 요일 불가 — 빈 값)가 실제로 다르게 남는지,
 // 백틱·공백이 든 id가 정확히 그 키로 남는지, `.`이 든 id와 대상이 아닌 id가 공유 문서에 키를 남기지 않는지(A3-027).
 // 토큰 확인(`verifyIdToken` — `Bearer <uid>`면 그 uid)만 가짜이고 사용자 문서·레이트리밋 버킷·트랜잭션은 에뮬레이터 그대로다.
+// 달 문서는 TTL 정책 필드 `expireAt`(그 달 끝 + 1년)을 Timestamp로 싣고, 보존 기간이 지난 달에는 적지 않는다(설계 D8-06 · E59 ①).
 //
 // 실행: npm run test:integration (firebase emulators:exec가 FIRESTORE_EMULATOR_HOST를 세팅).
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { getApps, initializeApp } from "firebase-admin/app";
 
@@ -62,7 +63,12 @@ beforeAll(() => {
   expect(getApps()[0]).toBe(app);
 });
 
+// 아래 달(2026-07·08)이 보존 기간 안에 있도록 Date만 고정한다 — 그렇지 않으면 2027-08부터 '지난 달'로 거부된다.
+afterEach(() => vi.useRealTimers());
+
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-14T00:00:00.000Z"));
   invalidateMaintenanceFlagCache();
   for (const collection of await db().listCollections()) await db().recursiveDelete(collection);
   const batch = db().batch();
@@ -140,6 +146,18 @@ describe("월별 근무 불가 — 달 문서도 그 인력만", () => {
     const stored = (await db().collection("workerAvailability").doc("2026-07").get()).data();
     expect(stored).toMatchObject({ id: "2026-07", year: 2026, month: 7, updatedBy: "staff-1" });
     expect(stored!.byWorker).toEqual({ w1: [{ date: "2026-07-20", reason: "교육" }], w2: [{ date: "2026-07-10" }] });
+  });
+
+  it("달 문서는 만료 시각(그 달 끝 + 1년, Timestamp)을 싣고, 상시 문서는 싣지 않는다 — 보존 기간이 지난 달은 400이고 쓰지 않는다", async () => {
+    await put({ workerId: "w1", monthKey: "2026-07", blocks: [BLOCK] });
+    await put({ workerId: "w1", weekly: MON });
+    const stored = (await db().collection("workerAvailability").doc("2026-07").get()).data();
+    expect(stored!.expireAt.toDate()).toEqual(new Date("2027-07-31T15:00:00.000Z"));
+    expect((await db().collection("workerAvailability").doc("weekly").get()).data()).not.toHaveProperty("expireAt");
+
+    expect(await put({ workerId: "w1", monthKey: "2025-11", blocks: [{ date: "2025-11-03" }] }))
+      .toEqual({ status: 400, body: { error: "availability-month-expired" } });
+    expect((await db().collection("workerAvailability").doc("2025-11").get()).exists).toBe(false);
   });
 
   it("DELETE와 빈 목록 저장은 그 달 그 인력의 키만 지운다 — 다른 달·다른 인력은 그대로", async () => {

@@ -26,6 +26,7 @@ import {
   normalizeUnavailableBlocks,
   normalizeWeeklyWindows,
 } from "@/domain/availability/availability";
+import { availabilityMonthExpireAt, isAvailabilityMonthExpired } from "@/domain/availability/availabilityRetention";
 import { COLLECTIONS, WEEKLY_AVAILABILITY_DOC_ID } from "@/constants/collections";
 import type { MonthAvailability, UnavailableBlock, WeeklyAvailabilityDoc, WeeklyWindows } from "@/types";
 import { meterRoute } from "@/server/firebase/readMeter";
@@ -175,6 +176,10 @@ export async function PUT(request: NextRequest) {
     const input = validateWriteInput(await readJsonBody(request));
     const db = getAdminDb();
     const now = new Date().toISOString();
+    // 보존 기간이 지난 달에 적으면 곧 TTL이 문서째 지운다 — 적은 것이 말없이 사라지지 않게 막는다(비우기는 받는다, 설계 D8-06).
+    if (input.kind === "month" && input.blocks.length > 0 && isAvailabilityMonthExpired(input.monthKey, new Date(now))) {
+      throw new Error("availability-month-expired");
+    }
     await consumeMutationRateLimit(db, actor.uid, now);
 
     const docId = input.kind === "month" ? input.monthKey : WEEKLY_AVAILABILITY_DOC_ID;
@@ -192,6 +197,8 @@ export async function PUT(request: NextRequest) {
             month: Number(input.monthKey.slice(5, 7)),
             // 불가 없음(`[]`)은 키 삭제다 — '없음'은 키 삭제 하나로 저장한다(설계 D1-01). 읽는 쪽은 키 없음 = 불가 없음.
             byWorker: { [input.workerId]: input.blocks.length > 0 ? input.blocks : FieldValue.delete() },
+            // TTL 정책 필드 — 달 문서는 그 달 끝 + 1년 뒤 통째로 지워진다(설계 D8-06, 운영자가 정책을 켠다)
+            expireAt: availabilityMonthExpireAt(input.monthKey),
             updatedBy: actor.uid,
             updatedAt: now,
           }
@@ -254,11 +261,14 @@ export async function DELETE(request: NextRequest) {
       const workerSnap = await transaction.get(db.collection(COLLECTIONS.USERS).doc(workerId));
       assertAvailabilityTarget(workerSnap.data(), true);
 
-      transaction.set(
-        ref,
-        { byWorker: { [workerId]: FieldValue.delete() }, updatedBy: actor.uid, updatedAt: now },
-        { mergeFields: [new FieldPath("byWorker", workerId), "updatedBy", "updatedAt"] },
-      );
+      // 달 문서는 DELETE로 처음 생길 수도 있어 여기서도 만료 시각을 싣는다(상시 문서는 만료가 없다).
+      const payload = {
+        byWorker: { [workerId]: FieldValue.delete() },
+        ...(isMonth && { expireAt: availabilityMonthExpireAt(monthKey as string) }),
+        updatedBy: actor.uid,
+        updatedAt: now,
+      };
+      transaction.set(ref, payload, { mergeFields: mergeFieldsFor(workerId, payload) });
       transaction.set(db.collection("auditLogs").doc(), buildWorkerAvailabilityAuditLog({
         action: isMonth ? "workerAvailability.month.update" : "workerAvailability.weekly.update",
         actor,

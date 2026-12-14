@@ -11,6 +11,7 @@ import { onSessionEnded } from "@/lib/session-end";
 import { clearClientMonthCache } from "@/services/client-month-cache";
 import { startReadMeterReporting } from "@/services/read-meter-report";
 import { closeSharedSubscriptions } from "@/services/shared-subscription";
+import { clearHistoricalScheduleCacheOnLogout } from "@/utils/scheduleHistoryCache";
 import { onSubscriptionError } from "@/utils/subscriptionError";
 import { createSessionEndHandler } from "./sessionEndNotice";
 import { showSubscriptionErrorToast } from "./subscriptionErrorToast";
@@ -19,6 +20,8 @@ import { showSubscriptionErrorToast } from "./subscriptionErrorToast";
 registerLogoutCleanup(({ uid }) => clearClientMonthCache({ uid }));
 // 화면을 오가며 나눠 쓰던 리스너(그 해 단가표)는 로그아웃하면 닫는다 — 다음 사람에게 앞사람 리스너가 남지 않게.
 registerLogoutCleanup(() => closeSharedSubscriptions());
+// 이 탭의 이월 요약(sessionStorage)도 지운다 — 탭을 닫기 전까지 앞사람의 근무 요약이 남았다(설계 D8-06).
+registerLogoutCleanup(() => clearHistoricalScheduleCacheOnLogout());
 onSubscriptionError(showSubscriptionErrorToast);
 // 로그인 만료·계정 사용 중지는 한 번 알리고 로그아웃해 로그인 화면으로(사용자 결정 2026-11-18, A4-012).
 onSessionEnded(createSessionEndHandler());

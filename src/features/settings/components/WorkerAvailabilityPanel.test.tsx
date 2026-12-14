@@ -140,6 +140,18 @@ describe("WorkerAvailabilityPanel — 달을 넘기는 중의 경합", () => {
   });
 });
 
+describe("WorkerAvailabilityPanel — 보존 기간(설계 D8-06)", () => {
+  it("그 달 끝 + 1년이 지난 달을 열면 지웠다고 알리고, 아직 안 지난 달은 알리지 않는다", async () => {
+    services.fetchWorkerAvailability.mockResolvedValue({ month: { byWorker: {} }, weeklyByWorker: {} });
+    render(<WorkerAvailabilityPanel />);
+    for (let step = 0; step < 12; step += 1) fireEvent.click(screen.getByText("이전"));
+    await screen.findByText("2025년 3월");
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByText("이전"));
+    expect((await screen.findByRole("status")).textContent).toContain("2025년 2월 근무 불가는 보존 기간(1년)이 지나 지웠습니다");
+  });
+});
+
 describe("WorkerAvailabilityPanel — 목록 구성", () => {
   it("지원인력만 목록에 넣는다 — 관리자에게 근무 불가를 붙일 수 없게", () => {
     // 이 목록은 AI 붙여넣기 상자의 이름 매칭에도 쓰인다. 관리자가 섞여 있으면

@@ -155,6 +155,10 @@ export const API_ERROR_CODES = {
   // 근무 불가·인력
   "invalid-worker": { group: "availability", status: 400, message: "배정할 수 없는 지원인력입니다(사용 중지됐거나 역할·담당이 없음)." },
   "invalid-worker-availability-input": { group: "availability", status: 400, message: "근무 불가 입력값이 올바르지 않습니다. 날짜·시간·사유를 다시 확인해 주세요." },
+  "availability-month-expired": {
+    group: "availability", status: 400,
+    message: "보존 기간(1년)이 지난 달이라 근무 불가를 적지 않습니다. 이 달 기록은 지워집니다.",
+  },
 
   // 공휴일
   "holiday-not-found": { group: "holiday", status: 404, message: `공휴일을 찾을 수 없습니다. ${RELOAD}` },

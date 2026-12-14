@@ -11,6 +11,7 @@ import { AvailabilityPasteBox } from "@/features/settings/components/Availabilit
 import { AvailabilityOverview } from "@/features/settings/components/availability/AvailabilityOverview";
 import { PersonAvailabilityView } from "@/features/settings/components/availability/PersonAvailabilityView";
 import { useAvailabilityMonth } from "@/features/settings/components/availability/useAvailabilityMonth";
+import { isAvailabilityMonthExpired } from "@/domain/availability/availabilityRetention";
 import { fetchAiConfigured } from "@/services/ai-parse.service";
 
 type View = "overview" | "person";
@@ -24,6 +25,8 @@ export function WorkerAvailabilityPanel() {
   // 버튼을 두면 사용자는 자기가 뭘 잘못했는지 찾게 된다.
   const [aiConfigured, setAiConfigured] = useState(false);
   useEffect(() => { void fetchAiConfigured().then(setAiConfigured); }, []);
+
+  const expired = isAvailabilityMonthExpired(`${data.year}-${String(data.month).padStart(2, "0")}`, new Date());
 
   const openWorker = (workerId: string) => {
     setSelectedId(workerId);
@@ -70,6 +73,12 @@ export function WorkerAvailabilityPanel() {
           {data.month}월 근무 불가를 불러오지 못했습니다. 불러오기 전에는 적거나 고칠 수 없습니다.
           <Button variant="secondary" size="sm" onClick={() => { void data.reload(); }}>다시 불러오기</Button>
         </div>
+      )}
+      {/* 그 달 끝 + 1년이 지나면 서버가 월 문서를 지우고(TTL) 새로 적는 것도 막는다 — 빈 달이 '불가 없음'으로 읽히지 않게 알린다(설계 D8-06). */}
+      {expired && (
+        <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {data.year}년 {data.month}월 근무 불가는 보존 기간(1년)이 지나 지웠습니다(남은 기록도 곧 지워집니다). 이 달에는 새로 적을 수 없습니다.
+        </p>
       )}
       {!data.fresh && data.loading && (
         <p className="text-sm text-muted-foreground">{data.month}월 근무 불가를 불러오는 중입니다…</p>

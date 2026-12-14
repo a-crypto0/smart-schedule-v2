@@ -5,7 +5,8 @@
 // merge는 맵을 **깊게** 병합하므로 비운 팀은 `FieldValue.delete()`로 명시해야 지워지고(옛 팀이 남던 사고), 비활성·삭제는 항목째 지운다.
 // 단위 테스트(`src/server/routes/clients.test.ts`)는 그 **payload**를 보고, 여기서는 에뮬레이터의 **결과**를 본다: 원본 키가 정말 사라지는지,
 // 요약의 다른 항목·전체 재작성 표시(`complete`)가 그대로인지, 증분 갱신이 없는 문서를 만들 때 조각을 전체로 위장하지 않는지,
-// 한 항목이라도 막히면 원본·요약·감사 로그 어느 것도 바뀌지 않는지(트랜잭션 원자성).
+// 한 항목이라도 막히면 원본·요약·감사 로그 어느 것도 바뀌지 않는지(트랜잭션 원자성). 완전 삭제가 그 대상자의 캐시·게이트·신호를
+// 함께 지우는지(설계 D8-06 · 실행 목록 E59 ③ — `src/server/schedules/clientCachePurge.ts`).
 // 토큰 확인(`verifyIdToken` — `Bearer <uid>`면 그 uid)만 가짜이고 사용자 문서·트랜잭션은 에뮬레이터 그대로다.
 //
 // 실행: npm run test:integration (firebase emulators:exec가 FIRESTORE_EMULATOR_HOST를 세팅).
@@ -142,6 +143,28 @@ describe("요약 항목 — 활성 대상자만, 이름·팀만", () => {
     expect(await send("DELETE", { ids: ["c2"], mode: "hard" })).toEqual({ status: 200, body: { success: true } });
     expect(await client("c2")).toBeUndefined();
     expect((await directory())!.entries).toEqual({ c1: { name: "김민수", team: "1팀" } });
+  });
+
+  it("완전 삭제는 그 대상자의 대상자-월 캐시(근무가 없던 달 포함)·게이트·신호를 함께 지우고, 다른 대상자 것은 그대로 둔다", async () => {
+    const batch = db().batch();
+    // 근무를 모두 지운 뒤 남은 것 — 신호의 달(2026-03)에 게이트, 달력을 열었던 달마다 캐시(근무가 없던 2026-08 포함).
+    batch.set(db().collection("scheduleVersions").doc("c2"), { clientId: "c2", version: 3, trackedVersion: 3, months: { "2026-03": 3 } });
+    batch.set(db().collection("reportSources").doc("schedulesClient-c2-2026-03"), { version: 3 });
+    for (const month of ["2026-02", "2026-03", "2026-08"]) {
+      batch.set(db().collection("reportCaches").doc(`clientMonth-c2-${month}`), { scope: "clientMonth", clientId: "c2", schedules: [] });
+    }
+    batch.set(db().collection("scheduleVersions").doc("c1"), { clientId: "c1", version: 1, trackedVersion: 1, months: { "2026-03": 1 } });
+    batch.set(db().collection("reportSources").doc("schedulesClient-c1-2026-03"), { version: 1 });
+    batch.set(db().collection("reportCaches").doc("clientMonth-c1-2026-03"), { scope: "clientMonth", clientId: "c1", schedules: [] });
+    await batch.commit();
+
+    expect(await send("DELETE", { ids: ["c2"], mode: "hard" })).toEqual({ status: 200, body: { success: true } });
+    const paths = Object.keys(await allDocuments()).filter((path) => /^(scheduleVersions|reportSources|reportCaches)\//.test(path));
+    expect(paths.sort()).toEqual([
+      "reportCaches/clientMonth-c1-2026-03",
+      "reportSources/schedulesClient-c1-2026-03",
+      "scheduleVersions/c1",
+    ]);
   });
 });
 
