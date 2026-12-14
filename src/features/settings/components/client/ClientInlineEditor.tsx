@@ -42,7 +42,7 @@ export function ClientInlineEditor({
   const [confirmingDeactivate, setConfirmingDeactivate] = useState(false);
 
   // 담당자·팀·한도·바우처·이월·가용성 입력은 폼 하나(useClientEditorForm)가 든다.
-  const { form, setField, toggleAssigned, errors, buildUpdate } = useClientEditorForm(client);
+  const { form, setField, toggleAssigned, errors, buildUpdate, welfareChanged } = useClientEditorForm(client);
   const assignedIds = useMemo(() => new Set(form.assignedStaffIds), [form.assignedStaffIds]);
   // 팀 (admin) — 설정된 팀 목록에서 선택. 목록이 없으면 기본 팀, 기존 값이 목록 밖이면 함께 노출.
   const teamOptions = Array.from(
@@ -161,7 +161,7 @@ export function ClientInlineEditor({
         </div>
       )}
 
-      <ClientLimitsEditor form={form} setField={setField} errors={errors} />
+      <ClientLimitsEditor form={form} setField={setField} errors={errors} welfareChanged={welfareChanged} />
 
       <ClientAvailabilityEditor
         availableWindows={form.availableWindows}

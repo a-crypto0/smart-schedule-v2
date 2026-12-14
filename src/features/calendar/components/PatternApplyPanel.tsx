@@ -32,7 +32,7 @@ interface Props {
   validationScope: string[] | null;
   // 배정(월 한도) 계산에 필요한 것 — 이월은 연초~전월 근무에서, 명절 추가는 공휴일 이름에서 나온다.
   historicalSchedules: Schedule[];
-  /** 이월 이력 조회 실패 — 배정이 실제보다 크게 잡히므로 "되는 날까지" 판정을 믿을 수 없다. */
+  /** 이월 이력 조회 실패 — 이월이 부풀어 "되는 날까지" 판정을 믿을 수 없어 적용을 막는다(설계 D6-05). */
   historicalLoadFailed: boolean;
   /**
    * 이월 이력을 아직 받는 중 — 서버가 다시 집계하는 동안(A3-004)은 수십 초일 수 있다. 그동안은 이력이 비어
@@ -203,6 +203,7 @@ export function PatternApplyPanel({
   const { notice: chunkNotice } = useChunkedSavePlan(scheduleItems, validationSchedules);
 
   const handleApply = async () => {
+    if (historicalLoading || historicalLoadFailed) return;
     if (totalOk === 0) { toast.error("생성할 수 있는 근무가 없습니다."); return; }
     setApplying(true);
     let saved = 0;
@@ -236,11 +237,10 @@ export function PatternApplyPanel({
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        {/* 이월을 못 읽으면 배정이 실제보다 커져 "되는 날까지"가 너무 많이 통과한다. */}
+        {/* 이력 없이 계산하면 지난 사용량이 0으로 잡혀 이월이 부풀고 "되는 날까지"가 너무 많이 통과한다 — 적용을 막는다(설계 D6-05). */}
         {historicalLoadFailed && (
           <p className="rounded-lg bg-red-50 px-3 py-2.5 text-xs text-red-700" role="alert">
-            지난 근무를 불러오지 못해 <b>이월이 빠진 배정</b>으로 계산합니다. 배정이 실제보다
-            크게 잡혀 월말까지 다 통과할 수 있으니, 적용 전에 새로 고쳐 주세요.
+            지난 근무를 불러오지 못해 <b>적용할 수 없습니다</b>. 이대로 계산하면 지난 사용량이 0으로 잡혀 이월이 부풀고, 배정을 넘는 근무가 들어갈 수 있습니다. 창을 닫고 새로 고친 뒤 다시 열어 주세요.
           </p>
         )}
         {softLimitText && (
@@ -335,7 +335,7 @@ export function PatternApplyPanel({
         {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
-          <Button size="sm" onClick={handleApply} disabled={validationLoading || historicalLoading || applying || totalOk === 0} className="flex-1">
+          <Button size="sm" onClick={handleApply} disabled={validationLoading || historicalLoading || historicalLoadFailed || applying || totalOk === 0} className="flex-1">
             {validationLoading ? "검증 중..." : historicalLoading ? "지난 사용량 불러오는 중..." : applying ? "적용 중..." : "적용"}
           </Button>
         </div>

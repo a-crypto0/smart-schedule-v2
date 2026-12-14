@@ -17,7 +17,8 @@ export type SetClientEditorField = <K extends keyof ClientEditorFields>(
 ) => void;
 
 export function useClientEditorForm(client: Client) {
-  const [form, setForm] = useState<ClientEditorFields>(() => clientEditorFieldsFromClient(client));
+  const [initial] = useState<ClientEditorFields>(() => clientEditorFieldsFromClient(client));
+  const [form, setForm] = useState<ClientEditorFields>(initial);
   // 필드 단위 검증 오류 (키: voucher-복지부, dayActivity, limit-시니어 등)
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -46,5 +47,9 @@ export function useClientEditorForm(client: Client) {
     return Object.keys(result.errors).length > 0 ? null : { updates: result.updates, deleteFields: result.deleteFields };
   };
 
-  return { form, setField, toggleAssigned, errors, buildUpdate };
+  // 저장된 복지부 배정을 바꿨는가 — 처음 넣는 배정은 쌓인 이월이 없어 알리지 않는다(설계 D6-02).
+  const savedWelfare = initial.voucher.복지부.trim();
+  const welfareChanged = savedWelfare !== "" && Number(form.voucher.복지부.trim() || 0) !== Number(savedWelfare);
+
+  return { form, setField, toggleAssigned, errors, buildUpdate, welfareChanged };
 }

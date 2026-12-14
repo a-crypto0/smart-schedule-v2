@@ -2,6 +2,7 @@
 // @vitest-environment jsdom
 // 150건을 넘는 패턴 적용이 중간 청크에서 실패하면 앞 청크만 저장된다(A5-002).
 // 몇 건이 저장됐는지 알리고, 다시 누르면 이미 저장된 근무를 또 보내지 않아야 한다.
+// 이월 이력을 받는 중이거나 받지 못했으면 적용을 막는다(A3-004·설계 D6-05).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser, Client, Pattern, Schedule, ScheduleWriteInput } from "@/types";
@@ -54,13 +55,13 @@ beforeEach(() => {
   mocks.save.mockResolvedValue(undefined);
 });
 
-function panel({ historicalLoading = false }: { historicalLoading?: boolean } = {}) {
+function panel({ historicalLoading = false, historicalLoadFailed = false }: { historicalLoading?: boolean; historicalLoadFailed?: boolean } = {}) {
   const onClose = vi.fn();
   render(
     <PatternApplyPanel
       patterns={patterns} holidaySet={new Set()} year={2026} month={10} existingSchedules={[]}
       clients={clients} user={ADMIN} validationScope={null}
-      historicalSchedules={[]} historicalLoadFailed={false} historicalLoading={historicalLoading}
+      historicalSchedules={[]} historicalLoadFailed={historicalLoadFailed} historicalLoading={historicalLoading}
       holidays={[]} onClose={onClose}
     />,
   );
@@ -126,5 +127,17 @@ describe("패턴 적용 — 쓰기 계약 (A5-053)", () => {
     expect(new Set(items.flatMap((item) => Object.keys(item)))).toEqual(
       new Set(["date", "clientId", "service", "workerId", "startTime", "endTime", "note"]),
     );
+  });
+});
+
+describe("패턴 적용 — 이월 이력을 받지 못함 (설계 D6-05)", () => {
+  it("받지 못했으면 이월이 부푼다고 알리고 적용을 막는다", async () => {
+    panel({ historicalLoadFailed: true });
+    await waitFor(() => expect(mocks.fetchValidation).toHaveBeenCalled());
+    expect(screen.getByRole("alert").textContent).toContain("이월이 부풀고");
+    await waitFor(() => expect(screen.queryByText("검증 중...")).toBeNull());
+    expect(applyButton().disabled).toBe(true);
+    fireEvent.click(applyButton());
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 });

@@ -25,7 +25,11 @@ export interface MonthlyRateSheet {
   year: number;
   month: number;
   defaultRate: number;              // 기본 시급 (개별 미설정 시 적용), 0 = 미설정
-  rates: Record<string, number>;    // workerId(급여) 또는 clientId(자부담) → 시급
+  /**
+   * 키 → 시급. 급여는 `{workerId}/{급여 종류}`(설계 D6-09 — `payRateKey`) 또는 옛 키 `workerId`(모든 종류의 기본값),
+   * 자부담은 clientId.
+   */
+  rates: Record<string, number>;
   createdAt: ISOTimestamp;
   updatedAt?: ISOTimestamp;
 }

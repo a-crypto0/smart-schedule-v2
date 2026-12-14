@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-12-09 — 무엇이 바뀌었는지는 `docs/changelog.md` 맨 위에 있다.
+> 마지막 업데이트: 2026-12-14 — 무엇이 바뀌었는지는 `docs/changelog.md` 맨 위에 있다.
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -183,7 +183,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active. 공휴일 처리는 `holidayPolicy`만 쓴다 — 옛 화면 탭의 `skipHolidays`는 받아 바꿔 쓰고, 옛 사본은 새로 쓰지 않는다(설계 D1-03). 사회복지사 판정 순서는 할 일과 같다(범위 밖·문서 없음 403 → 담당인 지운 대상자 404). 지운 대상자의 패턴은 관리자가 지우고 끄고 활성 대상자로 옮긴다(A3-028) — 그 자리 수정·다시 켜기는 400 `invalid-client` |
 | `/api/schedule-scenarios` | what-if 시나리오 create/update/delete (**만든 사람 + admin만**. ownerId 없는 옛 문서는 admin만 고치고 지운다 — 사회복지사 403 `scenario-forbidden`, 백필 없음, B5-026). 갱신은 저장된 year·month와 다르면 409 `scenario-month-mismatch` — 시나리오의 달은 바꿀 수 없다. PATCH `{ id, outcome: promoted|interrupted, added, deleted }`는 실제 반영 결과를 `promotion`에 남기고(쓰기 1, 감사 없음), 갱신은 그 값을 같은 트랜잭션에서 읽어 옮겨 싣는다 — 목록이 '반영됨'·'반영 중단', 반영됨은 확인 체크 뒤 다시 반영, 중단은 다시 반영하지 않는다(설계 D4-05) |
 | `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장(빈 키·공백 키 400 `invalid-holiday-api-key`). 키 원문은 브라우저로 가지 않는다 — 화면은 `GET /api/holidays/api-key`(admin)로 `{ configured }`만 받고 rules가 `settings/apiConfig` 읽기를 관리자까지 닫았다(B5-027). 저장은 받은 날짜의 원본을 transaction에서 읽어 이름·수동·자동 추가 표시가 같은 날짜를 건너뛴다 — 바뀐 것이 없으면 쓰기·감사·`holidays` 게이트 bump 0(응답 `changedDates`). 수동 표시 없는 항목(불러오기)은 수동 날짜를 덮지 않고(`keptManualDates`), 근로자의날은 `isAutoAdded`로 채우며, 없던 날은 `createdDates`로 알려 화면이 닫을 때까지 보인다(설계 D4-06). 월별 조회는 외부 API `resultCode` 오류를 502로 돌려주고, 인증 거부는 다른 라우트와 같은 코드(401·403 `active-user-required`·503 점검 — 끝난 세션 안내가 알아본다, A3-033)다 |
-| `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급. 시급표의 새 키(그 달·전달 표에 없던 것)는 급여 = 사용자 문서, 자부담 = 대상자 문서가 있어야 한다(400 `invalid-monthly-rate-target`) — 역할·활성은 보지 않는다(지난달 정산·'지난달 불러오기'가 막히지 않게, 설계 D3-03) |
+| `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급. 급여 시급 키는 `{uid}/{급여 종류}`(돌봄코치·일용근로·주거코치 근무 — 겸직은 종류마다, 설계 D6-09) 또는 옛 `uid`(모든 종류의 기본값)이고 목록 밖 종류·자부담의 종류 키는 400 `invalid-monthly-rate-input`. 급여 표의 주거코치 줄은 주거코치 표 8항목 합(`applyPayrollRates`). 시급표의 새 사람(그 달·전달 표에 없던 것)은 급여 = 사용자 문서, 자부담 = 대상자 문서가 있어야 한다(400 `invalid-monthly-rate-target`) — 역할·활성은 보지 않는다(지난달 정산·'지난달 불러오기'가 막히지 않게, 설계 D3-03) |
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값. 부여값 `PUT { staffId, days: null }`은 키를 지운다(계정 문서만 있으면 된다 — 사용 중지 계정의 남은 값, 설계 D4-02). 숫자는 활성 관리자·사회복지사만 |
 | `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null`·DELETE = 미설정(키 삭제), `{}` = 모든 요일 불가. 월별 비우기(빈 목록·DELETE)도 키 삭제('없음'은 키 삭제 하나 — 설계 D1-01). 채우는 PUT 대상은 활성 지원인력·주거코치만(아니면 400 `invalid-worker` — 공유 문서에 없는 id의 키를 쌓지 않는다), 비우기(DELETE·빈 목록·`weekly: null`)는 계정 문서만 있으면 된다(사용 중지·역할을 뺀 계정의 남은 키 — 설계 D4-02), `.`이 든 id는 400 `invalid-worker-availability-input`(A3-027). 사유는 앞뒤 공백 뗀 20자까지(`MAX_UNAVAILABLE_REASON_LENGTH` — 넘으면 400). GET은 사용 중지 인력의 키를 응답에서 뺀다(키가 있으면 인력 디렉터리 +1읽기). 화면은 '이달 한눈에'(칸을 누르면 사유)·'한 사람씩'(사유 칸·한 건씩 고치기) |
 | `/api/worker-availability/mine` | 지원인력 본인의 그 달 근무 불가(사유 포함)·상시 시간 — 토큰 uid의 키만 잘라 준다(**worker 역할**, 겸직 포함, 아니면 403 `worker-required`). 읽기 전용, 홈 '내 근무 불가' 창을 열 때·달을 넘길 때만(읽기 2 + 인증, D8-08). `weekly: null` = 미설정, `{}` = 모든 요일 불가 |
@@ -415,12 +415,12 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   바우처만 더합니다 — 자부담·요양급여·시니어(회)는 제외. 카드 머리의 '전체 N h · N건'은 모든 서비스의 합이다.
   인력 하위 행은 인력 id로 묶는다(이름은 그 달 가장 늦은 근무의 사본 — 동명이인·개명, E15). 시간은 소수 2자리까지 그대로 보인다
   (`summary/summaryShared.tsx`의 `fmt` — 가산 0.25h).
-- **이월 이력을 받는 중(서버가 나눠 계산하는 중 포함)에는** 현황이 이월을 뺀 기본 배정과 '불러오는 중'을 보이고, 패턴 적용·바우처
-  채우기·자동 생성은 적용을 막는다 — 빈 이력으로 계산하면 이월이 부푼다(A3-004).
+- **이월 이력을 받는 중(서버가 나눠 계산하는 중 포함)이거나 받지 못했으면** 현황이 이월을 뺀 기본 배정과 '불러오는 중'·경고를 보이고, 패턴 적용·바우처
+  채우기·자동 생성은 적용을 막는다 — 빈 이력으로 계산하면 이월이 부푼다(A3-004·설계 D6-05).
 - **이월 이력 조회가 실패하면 이월이 0이 아니라 부풀어 오릅니다.** `historicalSchedules`가
   비면 과거 월 사용량이 0으로 잡혀 월 배정이 그대로 잔여로 누적됩니다(8월 시작·복지부 180h면
   10월 이월이 360h). 실패를 빈 배열로 대신하지 말고 `historicalLoadFailed`로 노출해
-  화면이 경고하게 하세요(`carryover.test.ts`가 이 방향을 고정합니다).
+  화면이 경고하고 이월을 빼고 계산하게 하세요(`carryover.test.ts`가 이 방향을 고정합니다 — 설계 D6-05).
 - **가산 일 4h 캡**은 활동지원·자부담을 합쳐 **근무자 1명·하루** 단위로 공유합니다.
   활동지원이 우선이라, 자부담이 먼저 저장돼 있어도 활동지원을 추가하면 기존 자부담 문서의
   `bonusHours`가 줄어듭니다(형제 갱신).

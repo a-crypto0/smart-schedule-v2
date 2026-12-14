@@ -18,6 +18,7 @@ import { resolveRate, type RateSheetValues } from "@/domain/payroll/rateSheet";
 import { roundHours } from "@/domain/payroll/rateSheet";
 import { MINUTES_PER_DAY, nightMinutesOnSpan, toMinutes } from "@/domain/schedule/timeMath";
 import { round2 } from "@/domain/shared/rounding";
+import { HOUSE_COACH_SHIFT_LABEL } from "@/constants";
 
 /** 주휴수당 인정 시간 상한 (월 소정근로 174h = 주 40h 환산) */
 const COACH_WEEKLY_REST_CAP_HOURS = 174;
@@ -162,7 +163,8 @@ export function summarizeCoachPayroll({
 
   const rows = coaches.map((coach) => {
     const params = resolveCoachPayParams(coach.coachId, config);
-    const wage = resolveRate(coach.coachId, rateSheet);
+    // 시급은 주거코치 종류 키 → 옛 인력 키 → 기본 시급(설계 D6-09 — 급여 표의 주거코치 줄과 같은 시급).
+    const wage = resolveRate(coach.coachId, rateSheet, HOUSE_COACH_SHIFT_LABEL);
     const bonusRate = Math.ceil(wage * COACH_BONUS_RATE_RATIO);
     const restRate = Math.ceil(wage * COACH_WEEKLY_REST_RATE_RATIO);
 

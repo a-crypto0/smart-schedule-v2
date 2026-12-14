@@ -9,10 +9,25 @@ import {
   isDayActivityExtended,
 } from "@/domain/client/clientLimits";
 import { hasAnnualLimit, LTC_VISIT_SERVICES, serviceUnitLabel } from "@/domain/service/serviceRegistry";
+import { reseedsCarryoverEveryYear } from "@/domain/client/carryover";
 import { fmtHoursNumber, Dot, AssignedStaffView, type StaffListEntry } from "./clientParts";
 import type { Client } from "@/types";
 
 const MONTH_LABEL = (m: number) => `${m}월`;
+
+/**
+ * 기준 연도가 없는 옛 문서 중 이월이 해마다 시작월에 시작값으로 다시 시작하는 사람 — 목록에서 바로 눈에 띄게 한다.
+ * 편집기 경고와 같은 판정 `reseedsCarryoverEveryYear`(설계 D6-06).
+ */
+function CarryoverYearWarning({ client }: { client: Client }) {
+  if (!reseedsCarryoverEveryYear(client)) return null;
+  const month = client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
+  return (
+    <p className="ml-3.5 text-warning">
+      복지부 이월 시작 연도 미설정 — 매년 {MONTH_LABEL(month)}마다 이월이 시작값 {fmtHoursNumber(client.활동지원InitialCarryover ?? 0)}h로 다시 시작합니다
+    </p>
+  );
+}
 
 /** 펼쳤을 때 보이는 담당자(역할별) + 한도 상세 — 읽기 전용(편집 권한 없는 대상자용) */
 export function ClientInlineDetail({ client, staffList }: { client: Client; staffList: StaffListEntry[] }) {
@@ -32,8 +47,6 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
   const carryStartYear = client.활동지원CarryoverStartYear;
   const carryInitial = client.활동지원InitialCarryover;
   const hasCarryover = (carryStartMonth ?? DEFAULT_CARRYOVER_START_MONTH) !== DEFAULT_CARRYOVER_START_MONTH || (carryInitial !== undefined && carryInitial > 0);
-  // 시작값은 있는데 기준 연도가 없는 레거시 문서 — 시작값이 해마다 다시 시드된다.
-  const needsCarryoverYear = carryInitial !== undefined && carryInitial > 0 && carryStartYear === undefined;
 
   const activityTotal = client.serviceLimits?.["활동지원"];
   const dayActivity = client.serviceLimits?.["주간활동"];
@@ -85,10 +98,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                     {carryInitial !== undefined && carryInitial > 0 ? ` · 시작값 ${fmtHoursNumber(carryInitial)}h` : ""}
                   </p>
                 )}
-                {/* 기준 연도가 없으면 시작값이 매년 다시 적용된다 — 목록에서 바로 눈에 띄게 한다. */}
-                {needsCarryoverYear && (
-                  <p className="ml-3.5 text-warning">복지부 이월 시작 연도 미설정 — 시작값이 매년 다시 적용됩니다</p>
-                )}
+                <CarryoverYearWarning client={client} />
                 {extended && (
                   <p className="ml-3.5 text-violet-500">
                     {/* 재원 구분이 없는 레거시 문서는 활동지원 한도 전체에서 뺀다(getDayActivityExtendedDeduction). */}

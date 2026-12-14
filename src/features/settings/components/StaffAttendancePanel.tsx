@@ -8,12 +8,13 @@ import { hasAnyRole } from "@/domain/access/roles";
 import {
   deleteStaffAttendance,
   saveStaffAttendance,
-  saveStaffLeaveEntitlement,
   subscribeStaffAttendanceForStaff,
-  subscribeStaffLeaveEntitlements,
 } from "@/services/staff-attendance.service";
 import {
-  DEFAULT_ANNUAL_LEAVE_DAYS,
+  StaffLeaveEntitlementField,
+  useStaffLeaveEntitlement,
+} from "@/features/settings/components/StaffLeaveEntitlementField";
+import {
   STAFF_ATTENDANCE_TYPE_TABLE,
   STAFF_ATTENDANCE_TYPES,
   calcStaffAttendanceStats,
@@ -39,32 +40,21 @@ export function StaffAttendancePanel() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [records, setRecords] = useState<StaffAttendance[]>([]);
   const [year, setYear] = useState(new Date().getFullYear());
-  const [annualEntitlement, setAnnualEntitlement] = useState(DEFAULT_ANNUAL_LEAVE_DAYS);
   const [selectedStaffId, setSelectedStaffId] = useState("");
   const [form, setForm] = useState<AttendanceForm>(EMPTY_FORM);
   const [editTarget, setEditTarget] = useState<StaffAttendance | null>(null);
   const [saving, setSaving] = useState(false);
   // 퇴사자(비활성) 과거 근태 조회용 토글
   const [includeInactive, setIncludeInactive] = useState(false);
-  // 직원별 연차 부여일수 — 서버 저장값 (settings/staffLeaveEntitlements)
-  const [entitlements, setEntitlements] = useState<Record<string, number>>({});
-  const [entDirty, setEntDirty] = useState(false);
-  const [entSaving, setEntSaving] = useState(false);
+  const entitlement = useStaffLeaveEntitlement(selectedStaffId);
 
   // 근태는 관리자·사회복지사만 대상이라 그 역할만 구독한다(전체 users 130건 → 수십 건).
   useEffect(() => subscribeAdminAndStaffUsers(setUsers), []);
-  useEffect(() => subscribeStaffLeaveEntitlements(setEntitlements), []);
 
   useEffect(
     () => subscribeStaffAttendanceForStaff(selectedStaffId, year, setRecords),
     [selectedStaffId, year],
   );
-
-  // 저장된 부여값으로 동기화 — 편집 중(dirty)에는 덮어쓰지 않음
-  useEffect(() => {
-    if (entDirty || !selectedStaffId) return;
-    setAnnualEntitlement(entitlements[selectedStaffId] ?? DEFAULT_ANNUAL_LEAVE_DAYS);
-  }, [selectedStaffId, entitlements, entDirty]);
 
   const staffUsers = useMemo(
     () => users
@@ -87,7 +77,7 @@ export function StaffAttendancePanel() {
   const selectedRecords = records
     .filter((record) => record.staffId === selectedStaffId && record.date.slice(0, 4) === String(year))
     .sort((a, b) => b.date.localeCompare(a.date));
-  const stats = calcStaffAttendanceStats(selectedRecords, year, annualEntitlement);
+  const stats = calcStaffAttendanceStats(selectedRecords, year, entitlement.value);
 
   function resetForm() {
     setEditTarget(null);
@@ -183,7 +173,7 @@ export function StaffAttendancePanel() {
           <select
             className="settings-select w-full"
             value={selectedStaffId}
-            onChange={(event) => { setSelectedStaffId(event.target.value); setEntDirty(false); }}
+            onChange={(event) => { setSelectedStaffId(event.target.value); entitlement.settle(); }}
             disabled={staffUsers.length === 0}
             aria-label="직원"
           >
@@ -207,41 +197,7 @@ export function StaffAttendancePanel() {
             비활성(퇴사) 직원 포함 — 과거 근태 조회용
           </label>
         </div>
-        <div className="space-y-1">
-          <span className="settings-label">연차 부여 (일)</span>
-          <div className="flex gap-1.5">
-            <input
-              type="number"
-              min={0}
-              step={0.5}
-              value={annualEntitlement}
-              onChange={(event) => { setAnnualEntitlement(Number(event.target.value)); setEntDirty(true); }}
-              className="settings-input"
-              aria-label="연차 부여 일수"
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant={entDirty ? "primary" : "outline"}
-              disabled={!entDirty || entSaving || !selectedStaffId}
-              onClick={async () => {
-                setEntSaving(true);
-                try {
-                  await saveStaffLeaveEntitlement(selectedStaffId, annualEntitlement);
-                  setEntDirty(false);
-                  toast.success("연차 부여일수를 저장했습니다.");
-                } catch {
-                  toast.error("연차 부여일수 저장에 실패했습니다.");
-                } finally {
-                  setEntSaving(false);
-                }
-              }}
-            >
-              {entSaving ? "저장 중..." : "저장"}
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">직원별로 저장되어 새로고침해도 유지됩니다.</p>
-        </div>
+        <StaffLeaveEntitlementField staffId={selectedStaffId} entitlement={entitlement} />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-4">

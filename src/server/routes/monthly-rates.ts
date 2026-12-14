@@ -6,6 +6,7 @@ import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildMonthlyRateAuditLog } from "@/domain/audit/auditLog";
 import { isValidPeriodYear } from "@/domain/shared/inputLimits";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { PAYROLL_PAY_TYPES, splitPayRateKey } from "@/domain/payroll/rateSheet";
 import type { Firestore, Transaction } from "@/server/firebase/firestore";
 import type { MonthlyRateScope } from "@/types";
 
@@ -24,6 +25,16 @@ interface MonthlyRateInput {
 
 function isValidRate(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_RATE;
+}
+
+/**
+ * 키 — 급여는 인력 id(옛 키 — 모든 급여 종류) 또는 `인력 id/급여 종류`(설계 D6-09), 자부담은 대상자 id. 저장 전에 그 사람의 문서를
+ * 읽으므로 id 부분이 경로를 깨면(`/` 등) 입력 오류로 끊는다.
+ */
+function isValidRateKey(scope: MonthlyRateScope, key: string): boolean {
+  const { id, payType } = splitPayRateKey(key);
+  if (!isValidFirestoreDocumentId(id)) return false;
+  return payType === undefined || (scope === "payroll" && PAYROLL_PAY_TYPES.includes(payType));
 }
 
 function validateInput(body: unknown): MonthlyRateInput {
@@ -45,8 +56,7 @@ function validateInput(body: unknown): MonthlyRateInput {
 
   const rates: Record<string, number> = {};
   for (const [key, value] of entries) {
-    // 키는 사용자·대상자 문서 id다 — 저장 전에 그 문서를 읽으므로 경로가 깨지는 키(`/` 등)는 입력 오류로 끊는다.
-    if (typeof key !== "string" || key.length > MAX_KEY_LENGTH || !isValidFirestoreDocumentId(key) || !isValidRate(value)) {
+    if (typeof key !== "string" || key.length > MAX_KEY_LENGTH || !isValidRateKey(b.scope as MonthlyRateScope, key) || !isValidRate(value)) {
       throw new Error("invalid-monthly-rate-input");
     }
     rates[key] = value;
@@ -65,7 +75,7 @@ const sheetId = (scope: MonthlyRateScope, year: number, month: number) => `${sco
 
 /**
  * 시급표에 **새로** 넣는 키가 가리키는 사람이 있는지 — 급여는 사용자 문서, 자부담은 대상자 문서(설계 D3-03 — 다른 종류의 id가
- * 섞이지 않게). 역할·활성은 보지 않는다: 시급은 **그 달 기록의 사람**에게 매긴다(급여 화면의 줄은 그 달 근무에서 나온다) — 지금
+ * 섞이지 않게 — 급여의 `인력/급여 종류` 키는 인력 id로 본다). 역할·활성은 보지 않는다: 시급은 **그 달 기록의 사람**에게 매긴다(급여 화면의 줄은 그 달 근무에서 나온다) — 지금
  * 사용 중지됐거나 역할이 바뀐 사람, 지운 대상자도 그 달 금액은 정해야 한다. 이번 달·지난달 저장분에 이미 있는 키는 대조하지 않는다
  * — '지난달 불러오기'로 옮겨 온 키가 저장을 막지 않게. 읽기: 지난달 1 + 새 키 수만큼(시급 저장은 드물다).
  */
@@ -77,8 +87,10 @@ async function assertKnownRateTargets(
 ): Promise<void> {
   const previous = input.month === 1 ? { year: input.year - 1, month: 12 } : { year: input.year, month: input.month - 1 };
   const previousSnap = await transaction.get(db.collection("monthlyRates").doc(sheetId(input.scope, previous.year, previous.month)));
-  const kept = { ...(previousSnap.data()?.rates as Record<string, unknown> | undefined), ...current };
-  const added = Object.keys(input.rates).filter((id) => !Object.hasOwn(kept, id));
+  // 사람 단위로 대조한다 — 옛 인력 키가 있던 사람에게 종류 키를 더해도 다시 읽지 않는다.
+  const idsOf = (rates: Record<string, unknown> | undefined) => new Set(Object.keys(rates ?? {}).map((key) => splitPayRateKey(key).id));
+  const kept = new Set([...idsOf(previousSnap.data()?.rates as Record<string, unknown> | undefined), ...idsOf(current)]);
+  const added = [...idsOf(input.rates)].filter((id) => !kept.has(id));
   if (added.length === 0) return;
   const collection = input.scope === "payroll" ? "users" : "clients";
   const targets = await transaction.getAll(...added.map((id) => db.collection(collection).doc(id)));

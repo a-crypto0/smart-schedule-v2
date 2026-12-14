@@ -3,6 +3,7 @@
 // 급여명세서 CSV의 제목·파일명은 머리글의 달에서, 시간은 화면이 들고 있는 요약에서 온다.
 // 둘이 다른 달이면 11월 이름으로 10월 시간이 든 명세서가 나간다 — 예전에는 달을 옮기는 사이,
 // 불러오기가 실패한 뒤, 새로고침 응답이 늦게 온 뒤에 실제로 그랬다(A6-002).
+// 시급은 인력 × 급여 종류로 입력하고, 주거코치 줄의 월급은 주거코치 표의 총급여와 같다(설계 D6-09).
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyPayrollRates, summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
@@ -202,7 +203,7 @@ describe("PayrollPanel — 화면 달과 다른 달의 표·CSV를 막는다", (
 
   it("11월 시급이 리포트보다 늦게 오면 그 사이 10월 시급으로 매긴 CSV·총액을 내놓지 않는다", async () => {
     rateFeed.deferred = true;
-    const won = (rate: number) => `${applyPayrollRates(NOVEMBER, { defaultRate: rate, rates: {} }).totalPay.toLocaleString()}원`;
+    const won = (rate: number) => `${applyPayrollRates(NOVEMBER, { defaultRate: rate, rates: {} }, null).totalPay.toLocaleString()}원`;
     const reports = deferredReports();
     render(<PayrollPanel />);
     await emitRate("2026-10", 10000);
@@ -255,5 +256,51 @@ describe("PayrollPanel — 머리줄 단추와 실패 띠", () => {
     const callsBefore = services.fetchPayrollSummary.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(services.fetchPayrollSummary.mock.calls.length).toBe(callsBefore + 1);
+  });
+});
+
+describe("PayrollPanel — 급여 종류별 시급과 주거코치 한 식 (설계 D6-09)", () => {
+  const COACH_SHIFT = {
+    id: "shift-1", coachId: "w-nov", coachName: "박나래", date: "2026-10-06", startTime: "20:00", endTime: "08:00",
+    isOvernightEnd: true, breakMinutes: 60, note: "", createdBy: "admin-1", updatedBy: "admin-1",
+    createdAt: "2026-10-06T00:00:00.000Z", updatedAt: "2026-10-06T00:00:00.000Z",
+  };
+  // 박나래 — 일용근로 4h와 돌봄코치 4h, 주거코치 야간 1번을 겸한다.
+  const MIXED = summarizePayroll({
+    schedules: [
+      dayWork("2026-10-05", "w-nov", "박나래", "13:00", 4),
+      { ...dayWork("2026-10-07", "w-nov", "박나래", "13:00", 4), id: "w-nov-care", service: "돌봄코치" },
+    ],
+    houseCoachShifts: [COACH_SHIFT],
+    holidaySet: new Set(),
+  });
+
+  it("한 사람이 급여 종류마다 시급 칸을 따로 갖고, 한 칸을 고치면 그 줄 월급만 바뀐다", async () => {
+    const reports = deferredReports();
+    render(<PayrollPanel />);
+    await reports.resolve("2026-10", MIXED);
+
+    const care = screen.getByLabelText("박나래 돌봄코치 시급") as HTMLInputElement;
+    const day = screen.getByLabelText("박나래 일용근로 시급") as HTMLInputElement;
+    expect(screen.getByLabelText("박나래 주거코치 근무 시급")).toBeTruthy();
+    expect(care.placeholder).toBe("기본 10,000");
+    expect(screen.getAllByText("40,000원")).toHaveLength(2);
+
+    fireEvent.change(care, { target: { value: "15000" } });
+    expect(screen.getByText("60,000원")).toBeTruthy();
+    expect(screen.getAllByText("40,000원")).toHaveLength(1);
+    expect(day.value).toBe("");
+  });
+
+  it("주거코치 줄의 월급은 주거코치 표의 총급여와 같고, 총 월 지급액에 그 값으로 더한다", async () => {
+    const reports = deferredReports();
+    render(<PayrollPanel />);
+    await reports.resolve("2026-10", MIXED);
+
+    const pay = applyPayrollRates(MIXED, { defaultRate: 10000, rates: {} }, null);
+    const coachTotal = pay.coach.rows[0].totalPay;
+    expect(screen.getAllByText(`${coachTotal.toLocaleString()}원`).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("주거코치 표 8항목 합")).toBeTruthy();
+    expect(screen.getByText(`${(80000 + coachTotal).toLocaleString()}원`, { selector: "p" })).toBeTruthy();
   });
 });

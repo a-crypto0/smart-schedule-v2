@@ -37,11 +37,11 @@ export function ManagerSummaryPanel({
   // 지난 달 사용량이 없다 — 불러오지 못했거나(오류) 이 역할이 받지 않는다(주거코치 전용 — 겸직은 본인 요약을 본다). 어느 쪽이든
   // 이력으로 계산하는 이월·연간 누적은 부풀거나 모자라므로 숨긴다. 받지 않는 역할은 배정에서도 이월을
   // 빼고 계산한다(아래 buildClientMonthSummaries) — 늘 그런 화면이라 경고만으로는 부푼 잔여를 막을 수 없다.
-  // 아직 받는 중(서버가 이월 요약을 다시 집계하는 중이면 수십 초 — A3-004)인 것도 같다 — 그동안 빈 이력으로
-  // 계산하면 이월이 부풀어 그 숫자로 근무를 넣게 되므로, 받지 않는 역할처럼 이월을 빼고 계산한다.
+  // 아직 받는 중(서버가 이월 요약을 다시 집계하는 중이면 수십 초 — A3-004)인 것도, 받지 못한 것도 같다 — 빈 이력으로
+  // 계산하면 지난 사용량이 0으로 잡혀 이월이 부풀고 그 숫자로 근무를 넣게 되므로, 받지 않는 역할처럼 이월을 빼고 계산한다(설계 D6-05).
   const historyPending = historicalLoading && !historicalLoadFailed && !historicalUnavailable;
   const historyMissing = historicalLoadFailed || historicalUnavailable || historyPending;
-  const excludeCarryover = historicalUnavailable || historyPending;
+  const excludeCarryover = historyMissing;
 
   // 지원인력 memo(홈 "담당 지원인력" 카드와 동일한 자유 메모) — workerId로 조회.
   const workerMemoById = useMemo(() => {
@@ -131,13 +131,13 @@ export function ManagerSummaryPanel({
       </div>
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
-        {/* 이월 이력을 못 읽으면 배정·잔여가 실제보다 커진다(과거 사용량이 0으로 잡힌다).
-            숫자를 그대로 두고 조용히 넘기면 그 값을 근거로 근무를 넣게 되므로 먼저 경고한다. */}
+        {/* 이월 이력을 못 읽은 채 이월을 계산하면 과거 사용량이 0으로 잡혀 이월이 부푼다 — 그래서 이월을 빼고 계산하고
+            (위 excludeCarryover) 실제 잔여가 이보다 클 수 있다고 알린다. */}
         {historicalLoadFailed && (
           <p className="rounded-lg bg-destructive/10 px-3 py-2.5 text-xs text-destructive" role="alert">
-            지난 근무를 불러오지 못해 <b>이월을 계산할 수 없습니다</b>. 아래 배정·잔여는 이월이
-            빠져 실제보다 클 수 있으니 근거로 쓰지 마세요. 새로 고침 후에도 같으면 관리자에게
-            알려주세요.
+            지난 근무를 불러오지 못해 <b>이월을 계산할 수 없습니다</b>. 그대로 계산하면 지난 사용량이 0으로 잡혀 이월이
+            부풀기 때문에, 아래 배정은 <b>이월을 뺀</b> 이번 달 기본 배정입니다(실제 잔여는 이보다 클 수 있습니다).
+            새로 고침 후에도 같으면 관리자에게 알려주세요.
           </p>
         )}
         {/* 주거코치는 이월 이력을 받지 않는다(서버가 admin·staff에게만 준다, A3-003). 배정은 이월을 뺀
