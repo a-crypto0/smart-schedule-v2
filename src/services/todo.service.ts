@@ -1,8 +1,9 @@
 // src/services/todo.service.ts
 import {
   collection,
-  onSnapshot, query, where, orderBy, Unsubscribe,
+  query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
@@ -80,6 +81,7 @@ function subscribeTodosForClients(
 ): Unsubscribe {
   // 대상자가 없고 센터 공통도 못 읽으면 걸 쿼리가 없다 — 리스너 없이 빈 목록(subscribeInChunks).
   return subscribeInChunks({
+    label: "todos.byClients",
     values: clientIds,
     chunkQuery: (ids) => query(
       collection(db, COLLECTIONS.TODOS),
@@ -120,7 +122,7 @@ function subscribeTodosByDateRange(
     where("date", "<=", endDate),
     orderBy("date")
   );
-  return onSnapshot(q, (snap) => {
+  return listenMetered("todos.dateRange", q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Todo)));
   }, (err) => {
     notifySubscriptionError("subscribeTodosByDateRange", err);

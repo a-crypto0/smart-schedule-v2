@@ -96,6 +96,14 @@ describe("HouseCoachModal 휴게 0분", () => {
 
 // 주거코치 근무도 근무 저장과 같은 날짜 락을 잡는다 — 같은 날짜를 여럿이 동시에 저장하면 서버가 409 `schedule-busy`를 준다
 // (사용자 결정 2026-11-18). 창은 잠시 후 다시 시도하라고 알리고 닫히지 않으며, 자동으로 다시 보내지 않는다.
+describe("HouseCoachModal 메모", () => {
+  // 주거코치는 교대 근무표라 다른 코치의 근무도 읽는다 — 메모도 함께 보인다는 것을 입력칸이 알린다(설계 D3-06).
+  it("메모 입력칸이 주거코치 모두에게 보인다고 알린다", () => {
+    renderModal(createState);
+    expect(screen.getByLabelText(/^메모 · 주거코치 모두에게 보입니다$/)).toHaveProperty("type", "text");
+  });
+});
+
 describe("HouseCoachModal 저장이 몰렸을 때(schedule-busy) — 수동 재시도", () => {
   const BUSY = "같은 날짜를 다른 사람이 동시에 저장하고 있어 이번 저장이 반영되지 않았습니다. 잠시 후 다시 시도해 주세요.";
 

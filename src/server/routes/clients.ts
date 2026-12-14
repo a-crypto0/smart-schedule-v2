@@ -24,6 +24,7 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { configuredTeams, unlistedTeams } from "@/domain/team/teamConfig";
 import type { Client } from "@/types";
 import { parseIdBatch } from "@/server/http/requestParams";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 function mapClientDoc(doc: { id: string; data(): DocumentData | undefined }): Client {
   return { id: doc.id, ...doc.data() } as Client;
@@ -79,6 +80,7 @@ async function assertEligibleNewAssignees(
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/clients");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
@@ -172,6 +174,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  meterRoute("DELETE /api/clients");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     if (editor.role !== "admin") throw new Error("admin-required");

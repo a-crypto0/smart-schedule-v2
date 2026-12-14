@@ -55,7 +55,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증: 2026-12-14 `91644b7` + 설계 실행 묶음 4(U16~U23) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
+최신 검증: 2026-12-14 `b498633` + 설계 실행 묶음 5-1(U24·U30·U31) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 
@@ -179,7 +179,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done. 공개 범위 `visibleToWorkers`(기본 false = 사회복지사만, 수정에서 빠지면 기존 값 유지, 대상자 없는 할 일은 늘 false). 사회복지사는 범위를 먼저 본다 — 담당 밖·문서 없는 대상자의 할 일은 403 `unassigned-client`, 담당인 지운(비활성) 대상자의 할 일을 옮기기·지우기·완료하면 404 `client-not-found`. 지운 대상자·`isActive` 없는 옛 대상자**에게** 저장은 400 `invalid-client`(관리자도 — 활성은 `=== true` 하나, 설계 D3-05) |
 | `/api/clients/mine` | 지원인력 본인 담당 활성 대상자 요약 `{id, name, services}`만 (**worker 전용**) — 등급·금액·한도·바우처는 보내지 않는다. 브라우저는 화면을 열 때 1회, 탭 메모리 10분(B5-011) |
 | `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003). 같은 주(월~일) 52시간 초과는 409 `coach-weekly-hour-limit-exceeded`(공용 매핑·한국어 문구, A2-042) — 같은 코치·같은 주의 다른 날 저장끼리는 날짜 락에 더해 주 락(`coachWeek-{월요일}-{coachId}`)으로 줄을 세운다(E39 ⑤). 커밋 전 쓰기 수가 `MAX_SCHEDULE_TRANSACTION_WRITES`를 넘으면 409 `schedule-batch-writes-exceeded`(삭제도 — 식은 `houseCoachSaveWriteCount`, `domain/coach/houseCoachWriteCost.ts`, E9). 락 경합은 근무 저장과 같은 409 `schedule-busy` — 화면은 '잠시 후 다시 시도'(자동 재시도 없음, 사용자 결정 2026-11-18). 근무표 가져오기는 같은 쓰기 수 식으로 묶음을 나누고(`splitHouseCoachSaves`), 앞 묶음이 등록된 뒤 실패하면 등록 건수를 알리고 다시 누를 때 남은 칸만 보낸다 |
-| `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin). 하루 유형 예약어(주휴·연차·교육·회의·'공'으로 시작)·대소문자만 다른 중복 코드는 400 `invalid-house-coach-code`(`isReservedRosterCode` — 근무표 가져오기와 같은 판정). 새로 넣는 코치 급여 파라미터 키는 활성 주거코치 계정만(400 `invalid-coach` — 저장 트랜잭션이 그 사용자 문서만 읽는다, 설계 D3-03) |
+| `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin). 한 저장이 두 문서를 쓴다 — 프리셋 `settings/houseCoachConfig`(admin·staff·coach가 읽는다)와 급여 파라미터 `settings/houseCoachPayroll`(admin만 — 설계 D3-06). 프리셋 문서를 통째로 덮어 옛 `coachParams` 사본을 지우고, 새 문서가 없으면 옛 사본을 읽는다(`resolveCoachPayroll` — 관리자 화면이 '설정 저장을 한 번 누르면 옮겨진다'고 알린다). 하루 유형 예약어(주휴·연차·교육·회의·'공'으로 시작)·대소문자만 다른 중복 코드는 400 `invalid-house-coach-code`(`isReservedRosterCode` — 근무표 가져오기와 같은 판정). 새로 넣는 코치 급여 파라미터 키는 활성 주거코치 계정만(400 `invalid-coach` — 저장 트랜잭션이 그 사용자 문서만 읽는다, 설계 D3-03) |
 | `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active. 공휴일 처리는 `holidayPolicy`만 쓴다 — 옛 화면 탭의 `skipHolidays`는 받아 바꿔 쓰고, 옛 사본은 새로 쓰지 않는다(설계 D1-03). 사회복지사 판정 순서는 할 일과 같다(범위 밖·문서 없음 403 → 담당인 지운 대상자 404). 지운 대상자의 패턴은 관리자가 지우고 끄고 활성 대상자로 옮긴다(A3-028) — 그 자리 수정·다시 켜기는 400 `invalid-client` |
 | `/api/schedule-scenarios` | what-if 시나리오 create/update/delete (**만든 사람 + admin만**. ownerId 없는 옛 문서는 admin만 고치고 지운다 — 사회복지사 403 `scenario-forbidden`, 백필 없음, B5-026). 갱신은 저장된 year·month와 다르면 409 `scenario-month-mismatch` — 시나리오의 달은 바꿀 수 없다. PATCH `{ id, outcome: promoted|interrupted, added, deleted }`는 실제 반영 결과를 `promotion`에 남기고(쓰기 1, 감사 없음), 갱신은 그 값을 같은 트랜잭션에서 읽어 옮겨 싣는다 — 목록이 '반영됨'·'반영 중단', 반영됨은 확인 체크 뒤 다시 반영, 중단은 다시 반영하지 않는다(설계 D4-05) |
 | `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장(빈 키·공백 키 400 `invalid-holiday-api-key`). 키 원문은 브라우저로 가지 않는다 — 화면은 `GET /api/holidays/api-key`(admin)로 `{ configured }`만 받고 rules가 `settings/apiConfig` 읽기를 관리자까지 닫았다(B5-027). 저장은 받은 날짜의 원본을 transaction에서 읽어 이름·수동·자동 추가 표시가 같은 날짜를 건너뛴다 — 바뀐 것이 없으면 쓰기·감사·`holidays` 게이트 bump 0(응답 `changedDates`). 수동 표시 없는 항목(불러오기)은 수동 날짜를 덮지 않고(`keptManualDates`), 근로자의날은 `isAutoAdded`로 채우며, 없던 날은 `createdDates`로 알려 화면이 닫을 때까지 보인다(설계 D4-06). 월별 조회는 외부 API `resultCode` 오류를 502로 돌려주고, 인증 거부는 다른 라우트와 같은 코드(401·403 `active-user-required`·503 점검 — 끝난 세션 안내가 알아본다, A3-033)다 |
@@ -200,6 +200,9 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount` ∧ `staffLinkedToWorker`로 판정(아래). 계정 생성·수정·가입 승인은 `roles` 배열만 받고 모르는 값이 하나라도 섞이면 400 `invalid-roles`(`parseRolesInput` — 단일 `role`도 400, B2-012·설계 D5-04). 계정 수정의 빈 소속·메모는 키를 지우고(D1-01), 팀은 `settings/teamConfig.teams`와 대조한다(지금 팀은 유지 — 400 `invalid-team`). 관리자 본인 사용 중지 400 `cannot-deactivate-self`, 마지막 활성 관리자의 사용 중지·관리자 역할 빼기 409 `cannot-remove-last-admin`(대상 문서 쓰기와 같은 트랜잭션에서 센다 — `server/access/activeAdmins.ts`, 막히면 먼저 바꾼 Auth를 되돌린다 `revertAccountMutation`). 계정 수정·사용 중지·가입 승인의 경로 uid 형식이 틀리면 400 `invalid-uid`. 승인 대기 계정은 사용 스위치로 켜지 않는다(409 `account-pending-approval` — 가입 승인으로, 설계 D4-02). 계정 화면의 사용 중지·다시 켜기·역할 변경은 확인 창이 내일부터의 근무·담당 건수와 남은 키 비우기를 묻는다. 데이터 초기화(`/api/admin/data-reset`)의 점검 표시는 `running`이고 10분 안에 갱신됐을 때만 인증 API를 503으로 막는다(`isDataResetLockActive` — 멈춘 `running`은 점검 아님, D4-03). 관리 › 데이터가 GET으로 상태(진행 중·멈춤·실패)를 보이고 같은 POST가 '이어서 초기화'다. Auth와 사용자 문서의 어긋남(`GET /api/admin/accounts` — 이름은 싣고 이메일은 없다)은 관리 › 데이터 '계정 점검'이 누를 때만 부른다(D9-04) |
 | `/api/admin/schedule-recalc` | 저장된 근무 다시 계산(**admin**, `checkRevoked`) — 관리 › 데이터 '근무 다시 계산'. 날짜(92일까지)·서비스를 받아 `apply: false`면 바뀔 근무·돌봄코치 한도 알림만(쓰기 0), `true`면 다시 읽고 다시 계획해 스크립트와 같은 배치(근무 + 게이트·신호 90건씩)로 쓴다. 읽은 뒤 바뀐 근무는 건너뛴다(`lastUpdateTime` 전제 조건 — `skippedCount`). 읽는 범위의 근무가 3,000건을 넘으면 400 `invalid-recalc-too-many`, 사용자별 1시간 20회. 고친 것이 있으면 변경 이력 '근무 다시 계산' 1건(도중에 멈추면 '도중에 멈춤') |
 | `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
+| `/api/admin/read-meter` | 오늘 읽기의 출처(설계 D7-03) — 계측 문서 `readMeter/{태평양 날짜}` 1건의 서버 경로·화면 구독별 상위 + Monitoring 총량 − 두 계측 = 못 센 몫(rules `get()`·한 번 읽기·오래 끊겼다 다시 붙은 구독). 관리 › 데이터 '읽기 나눠 보기'가 누를 때만, 점검 중에도. 계측이 꺼진 배포는 읽지 않고 `disabled` |
+| `/api/read-usage` | 오늘 Firestore 읽기 수 하나(**admin·staff** — Cloud Monitoring, 관리자 카드와 같은 인스턴스 1분 캐시). 지난달 복사·패턴 적용·CSV 패널이 보낼 근무가 생기면 받아(탭 1분 기억) '이 작업 예상(같은 계획의 청크별 서버 읽기 합) + 오늘 쓴 읽기'가 하루 한도를 넘을 것 같으면 '여러 날에 하세요'를 띄운다 — 막지 않고, 못 받으면 알리지 않는다(설계 D7-05) |
+| `/api/read-meter` | 브라우저 리스너 읽기 보고(**토큰만** — `requireIdToken`, 사용자 문서·점검 표시를 읽지 않는다, 읽기 0). 목록 밖 라벨·부풀린 값은 버리고(`parseBrowserMeterReport`) 같은 사람 20초에 1회만 더한다 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.
 
@@ -210,7 +213,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 (`domain/access/permissions.ts`, 조회 `server/access/staffWorkerLink.ts` — 지운 대상자는 세지 않는다, 설계 D3-05). 재설정은 성공 뒤 `revokeRefreshTokens`로 세션 갱신을 끊는다(실패는 기록만 —
 이미 발급된 ID 토큰은 `checkRevoked`를 쓰지 않아 최대 1시간 유효하다).
 
-⚠️ **임시 비밀번호(`mustChangePassword`) 계정은 서버가 403 `must-change-password`로 막는다** — 예외는 `/api/account/password`뿐.
+⚠️ **임시 비밀번호(`mustChangePassword`) 계정은 서버가 403 `must-change-password`로 막는다** — 예외는 `/api/account/password`뿐(무엇도 바꾸지 않는 계측 보고 `/api/read-meter`는 사용자 문서를 읽지 않아 이 판정 밖이다).
 비밀번호 변경은 로그인 10분 이내만(`domain/access/recentLogin.ts`, 아니면 403 `recent-login-required`). 토큰 폐기 확인(`checkRevoked`)은
 `/api/account/password`·`/api/admin/*`만 — 요청마다 Auth 호출 1회. 변경 화면은 바꾼 뒤 새 비밀번호로 다시 로그인한다.
 Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기록이 실패하면 한 번 더, 그래도 실패하면 500 `password-changed-record-failed`(비밀번호는 바뀌었다 —
@@ -295,13 +298,17 @@ Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기�
    신호가 없어 화면 복귀 때 10분이 지났을 때만 다시 받는다.
    ⚠️ **창 포커스·탭 복귀로 다시 받지 않는다** — 그 재요청이 2026-10-15 한도 초과의 큰 몫이었다.
 
-일일 총합의 큰 몫은 이제 세션 읽기다(모델: 사회복지사 ≈11,400·지원인력 ≈8,100·관리자 ≈7,700). 단건 저장 60건은 ≈6,200이고
+일일 총합의 큰 몫은 세션 읽기다(모델: 사회복지사 ≈14,700·지원인력 ≈11,400·관리자 ≈7,000 — rules `get()`·점검 표시 포함). 단건 저장 60건은 ≈6,200이고
 1건은 사회복지사 ≈108·관리자 ≈93이다(그중 근무자 `/mine` 다음 진입 미스 ≈44가 가장 크다). 저장 경로는 과거 버그 4건이 전부 나온 곳이라
 검증 조회의 축을 좁혀 줄이지 않는다 — 판정은 그대로 두고 사전 검증의 출처(서버 사전 판정)와 저장 뒤 재요청(write-through)만 바꿨다.
 
-`npm run measure:read-budget`(tsx)이 **평균일의 읽기·쓰기·삭제**를 게이트한다(경보 70% · 실패 100%). 2026-11-19 모델(목표 규모,
-추정)은 평균일 읽기 ≈36,100(72% — **경보선 위**)·쓰기 ≈1,090이고, 월초 피크일(30명 묶음 5개 + 가입 상한 — 읽기 ≈68,400)은 한도를 넘는다 —
-월초 일괄은 여러 날에 나눈다(평균일 여유 ≈13,900읽기 ≈ 30명 지난달 복사(≈6,400) 2회/일). 모델·가정·갱신일은 `scripts/lib/readBudgetModel.ts`
+`npm run measure:read-budget`(tsx)이 **평균일의 읽기·쓰기·삭제**를 게이트한다(경보 70% · 실패 100%). 2026-12-14 모델(목표 규모,
+추정 — 설계 D7-02로 rules `get()`·점검 표시·관리 화면·리포트·이월 부분 미스를 넣고 두 번째 세션·관리자 현황·주거코치 레이어·월초 일괄을 고쳤다)은
+평균일 읽기 ≈45,900(92% — **경보선 위**)·쓰기 ≈1,090이고, 월초 피크일(30명 묶음 5개 + 가입 상한 — 읽기 ≈58,700)은 한도를 넘는다 —
+월초 일괄은 여러 날에 나눈다(30명 지난달 복사 1회 ≈2,500 — 일괄 패널이 오늘 쓴 읽기와 견줘 넘을 것 같으면 알린다, `/api/read-usage`). 실측은 **읽기 계측기**로 맞춘다(설계 D7-03) — 서버 핸들러는 첫 줄 `meterRoute("메서드 경로")`로
+Admin SDK 읽기를 경로별로 세고(`src/server/firebase/readMeter.ts`), 브라우저 구독은 `listenMetered(라벨, …)`(`src/services/read-meter.ts` — `onSnapshot` 직접 호출 금지)로 세어
+`POST /api/read-meter`로 보낸다. 둘 다 인스턴스·탭 메모리에 모아 5분마다 `readMeter/{태평양 날짜}`에 병합(increment)한다 — 붙이는 자리는 구조 테스트
+`src/architecture/read-meter.test.ts`가 강제한다. 에뮬레이터·단위 테스트에서는 꺼지고 `READ_METER=0`(서버)·`NEXT_PUBLIC_READ_METER=0`(브라우저)로 끈다. 관리 › 데이터 '읽기 나눠 보기'가 보인다. 모델·가정·갱신일은 `scripts/lib/readBudgetModel.ts`
 (`MODEL_UPDATED_AT`), 일괄 작업 식은 `src/domain/schedule/bulkOperationCost.ts`. 상세는 `docs/deployment/firestore-free-tier-optimization.md`.
 ⚠️ **2026-10-15에 한도를 다시 넘었다.** 위 모델은 재요청 증폭(포커스·신호마다 선택 대상자
 전원 재요청)과 1회 6,000~12,000건짜리 조회(30명 초과 폴백·패턴 적용·조직 단위 리포트 미스)를
@@ -332,13 +339,14 @@ Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기�
   읽으면 바우처·장기요양 금액이 노출되기 때문입니다. coach가 유지하는 것은
   `houseCoachShifts`·`directories/workers`·`holidayIndex`·`settings/houseCoachConfig` 등
   대상자 정보가 아닌 데이터뿐입니다.
-- ⚠️ **`workerAvailability`는 admin·staff만 읽습니다.** 문서 1건에 전 인력의 근무 불가 일정과
-  사유가 들어 있어, coach·worker에게 열면 인력 명단 열거와 남의 개인 사정 열람이 한 번에
-  일어납니다. staff에게 여는 근거는 근무표를 짜는 사람은 봐야 한다는 것입니다(인력 메모가 든 `directories/workers`와 달리 coach에게는 닫는다).
-  사회복지사는 **팀·담당과 무관하게 전 인력분**(사유 포함)을 읽는다 — 월·상시 1건 문서라 rules로 좁힐 수 없고 설계 범위다(B5-022).
-  쓰기는 서버 경계만 — 한 문서를 여럿이 나눠 쓰므로 브라우저가 직접 쓰면 남의 항목을 덮습니다.
+- ⚠️ **`workerAvailability`는 브라우저가 직접 읽지 않습니다**(rules `false` — 설계 D3-06). 문서 1건에 전 인력의 근무 불가 일정과
+  사유가 들어 있어, 화면은 서버 API(`/api/worker-availability` — admin·staff)로만 받습니다. 근무표를 짜는 사람은 봐야 하므로 사회복지사는
+  그 API로 **팀·담당과 무관하게 전 인력분**(사유 포함)을 받는다 — 설계 범위다(B5-022). coach·worker는 받지 못한다.
+  쓰기도 서버 경계만 — 한 문서를 여럿이 나눠 쓰므로 브라우저가 직접 쓰면 남의 항목을 덮습니다.
   지원인력 본인은 rules가 아니라 `GET /api/worker-availability/mine`(본인 키만 잘라 준다, 읽기 전용 — D8-08)으로 홈 '내 근무 불가'에서 본다.
-- ⚠️ **`settings/apiConfig`(공휴일 API 키)는 관리자도 브라우저로 읽지 않는다**(B5-027). 다른 `settings/*`는 admin 읽기 그대로(houseCoachConfig·teamConfig는 따로 넓게).
+- ⚠️ **`settings/apiConfig`(공휴일 API 키)는 관리자도 브라우저로 읽지 않는다**(B5-027). 다른 `settings/*`는 admin 읽기 그대로이고 둘만 따로 넓다 —
+  `houseCoachConfig`(근무 코드)는 admin·staff·coach, `teamConfig`(팀 목록)는 admin·staff(설계 D3-06). 코치별 급여 파라미터는 근무 코드와 나눠
+  `settings/houseCoachPayroll`(admin만)에 둔다 — 주거코치 근무 메모는 교대 근무표라 코치끼리 그대로 보이고, 입력칸이 그렇게 알린다.
 - ⚠️ **`directories/{id}`는 문서마다 읽는 역할이 다릅니다** — `workers`는 admin·staff·coach, `clients`는 admin만. 같은 컬렉션의
   `directories/clients`(검색용 요약)에는 센터 전 대상자의 이름·팀이 들어 있어, 와일드카드로
   열면 `clients`의 담당 ∪ 팀 스코프와 coach의 검색 경계가 한 번에 무너집니다.
@@ -540,6 +548,9 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   스파이크를 함께 낸다(종료 코드 = 평균일 + 저장 1회 스파이크, 피크일은 안내만). 1단계 count() ≈15건 + 디렉터리 2건으로 규모를 잰 뒤
   2단계 예상 읽기를 먼저 보이고, 문서를 받는 `--detail`이나 2,500(`scripts/measurement-guard.js`)을 넘으면 `--yes`가 있어야 진행한다.
   가정은 인자로 바꾼다(`--admins=5 --staff=20 --workers=150 --sessions=2`·`--saves-per-day` 등).
+- `npm run measure:matrix-render` — 표 보기 첫 그리기 측정(설계 D7-07, 손으로 돌린다 — CI 게이트 아님). 에뮬레이터에 대상자 150·근무 ≈6,200을 넣고
+  (`scripts/seed-matrix-measure.js`) 운영 빌드로 '월' → '표' 시간을 축마다 3번 잰다(`tests/e2e/matrix-render.measure.js` — `.next`를 덮는다, 다시 잴 때 `MATRIX_SKIP_BUILD=1`,
+  느린 PC 흉내 `MATRIX_CPU_THROTTLE=4`).
 - `npm run release:verify:{preview|production}` — 12단계 배포 게이트(단계 목록 `scripts/release-verify-core.js`, 없는
   npm 스크립트·`--yes`·`migrate:*` 단계는 `tests/scripts/releaseVerify.test.ts`가 막는다). 레거시 마이그레이션 dry-run은
   넣지 않는다. 운영 읽기 ≈1,000~2,000이라 태평양 자정 직후에 돌린다. 그중 `measure:schedule-api`는 저장 경로
@@ -611,12 +622,13 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    **월 배정(활동지원 시간·장기요양 금액·돌봄코치 월 59h) 하드 가드도 서버에 없다** —
    사전 검사는 패턴 적용(`patternBudgetPlan`)·바우처 조정·자동 생성뿐이고 근무 창·끌기·일괄 작성/수정(`bulkSchedulePlan`)·
    지난달 복사·CSV로는 배정을 넘길 수 있다. 설계는 `docs/설계-체계/07-지표-계산식.md` '남은 과제 1'.
-2. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더. 대상자를 다 고른 첫 그리기가 0.5초를 넘을 때만 한다(D7-07 — 측정은 설계 실행 목록 E53).
+2. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더. 대상자를 다 고른 첫 그리기가 0.5초를 넘을 때만 한다(D7-07) — **넘었다**: `npm run measure:matrix-render`
+   (에뮬레이터 대상자 150·근무 6,200, 운영 빌드 — 2026-12-14 이 컨테이너에서 '월' → '표' 중앙값 지원인력별 0.51초·대상자별 0.70초)라 이 과제를 연다. 하는 순서는 설계 실행 묶음 밖이다.
 3. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`. Blaze 전환(D7-06 — 결제 수단 등록은 운영자) 뒤에 열린다.
-4. **평균일 모델이 아직 경보선(70%) 위다**(추정 72%). 저장 경로는 3-4에서 판정을 그대로 두고 사전 검증 출처·저장 뒤 재요청·일괄 청크 순서·
+4. **평균일 모델이 경보선(70%) 위다**(고친 모델 추정 92% — 설계 D7-02). 저장 경로는 3-4에서 판정을 그대로 두고 사전 검증 출처·저장 뒤 재요청·일괄 청크 순서·
    트랜잭션 왕복만 줄였다. 검증 조회는 겹침·한도 판정의 정확성과 직결돼 스코프로 줄이면 사고가 난다(과거 버그 4건이 전부 이 경로다) —
    더 손댄다면 판정 자체를 서버 캐시로 접는 방향(`docs/설계-체계/08-성능-읽기지도.md` H5 돌봄코치 연간·H6 일괄 검증 — 계측 뒤)이고 동일성 테스트를 먼저 둔다.
-   남은 큰 몫은 세션 읽기와 근무자 `/mine` 다음 진입 미스다. 모델이 rules `get()`·관리 화면 등을 세지 않아 고쳐 세면 ≈90%다 —
+   남은 큰 몫은 세션 읽기(rules `get()` 포함)와 근무자 `/mine` 다음 진입 미스다 —
    목표는 잠정 평균일 70% 미만(계측 2주 뒤 확정), 줄이기 R1~R7·계측기·모델 고치기는 `docs/설계-체계/08-성능-읽기지도.md`(D7-01~05).
 5. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
    유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.

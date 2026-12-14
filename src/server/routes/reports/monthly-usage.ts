@@ -6,6 +6,7 @@ import { getOrComputeMonthlyUsage } from "@/server/cache/monthlyUsageCache";
 import { canEditScheduling, canReadAllClients, hasRole } from "@/domain/access/roles";
 import { readStaffVisibleClientIds } from "@/server/access/staffClientScope";
 import { parseOptionalMonth, parsePeriodYear } from "@/server/http/requestParams";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 /**
  * 이월 계산용 월별 사용량 요약.
@@ -14,6 +15,7 @@ import { parseOptionalMonth, parsePeriodYear } from "@/server/http/requestParams
  * (admin은 전체, staff는 담당 ∪ 팀 — 달력 가시성 규칙과 동일. 주거코치·지원인력은 받지 않는다.)
  */
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/reports/monthly-usage");
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));
     // 이월·연간 한도 요약은 근무를 짜는 사람(admin·staff)의 운영 지표다. 달력(`useCalendarData`)도

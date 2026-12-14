@@ -28,6 +28,7 @@ import {
 } from "@/domain/availability/availability";
 import { COLLECTIONS, WEEKLY_AVAILABILITY_DOC_ID } from "@/constants/collections";
 import type { MonthAvailability, UnavailableBlock, WeeklyAvailabilityDoc, WeeklyWindows } from "@/types";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 const INVALID = "invalid-worker-availability-input";
 
@@ -127,6 +128,7 @@ function pickWorkers<T>(byWorker: Record<string, T>, keep: ReadonlySet<string>):
  * 읽을 수 있다(설계 D4-07). 판정은 인력 디렉터리(활성 지원인력·주거코치)라 키가 있으면 읽기 1건이 더 든다(`knownWorkerIds`).
  */
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/worker-availability");
   try {
     await requireScheduleEditor(request.headers.get("authorization"));
     const monthKey = request.nextUrl.searchParams.get("month");
@@ -167,6 +169,7 @@ export async function GET(request: NextRequest) {
  * 상시 축의 `weekly: null`은 미설정(제약 없음)으로 되돌린다 — `{}`(모든 요일 불가)와 다르다.
  */
 export async function PUT(request: NextRequest) {
+  meterRoute("PUT /api/worker-availability");
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const input = validateWriteInput(await readJsonBody(request));
@@ -229,6 +232,7 @@ export async function PUT(request: NextRequest) {
  * 비우기라 계정 문서만 있으면 된다(사용 중지·역할을 잃은 인력도 — 설계 D4-02 ③). 없는 id는 400 `invalid-worker`이고 아무것도 쓰지 않는다.
  */
 export async function DELETE(request: NextRequest) {
+  meterRoute("DELETE /api/worker-availability");
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);

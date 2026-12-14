@@ -12,7 +12,8 @@
 // - ⚠️ 창 포커스·탭 복귀·신호마다 고른 대상자 전원을 다시 받지 않는다 — docs/errors.md 2026-10-15 읽기 한도 초과.
 // - 주거코치는 신호를 읽을 수 없다(대상자 명단 열거 차단) — 진입 때 받고, 화면에 돌아왔을 때
 //   5분이 지났으면 다시 받는다.
-import { collection, onSnapshot, orderBy, query, where, type Unsubscribe } from "firebase/firestore";
+import { collection, orderBy, query, where, type Unsubscribe } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange, shiftDate } from "@/domain/shared/dateHelpers";
@@ -51,6 +52,7 @@ export function subscribeSchedulesForClients(
   onError?: (error: unknown) => void,
 ): Unsubscribe {
   return subscribeInChunks({
+    label: "schedules.byClients",
     values: clientIds,
     chunkQuery: (ids) => query(
       collection(db, COLLECTIONS.SCHEDULES),
@@ -204,7 +206,7 @@ export function subscribeClientMonthSchedules(
   }
 
   // 신호: 대상자 9명씩(chunkForRulesQuery — rules get() 예산 사용자 1 + 9 = 10, B5-024). 스냅샷은 그 청크의 결과 전체다.
-  const unsubs: Unsubscribe[] = signalChunks.map((chunk, index) => onSnapshot(
+  const unsubs: Unsubscribe[] = signalChunks.map((chunk, index) => listenMetered("scheduleVersions.byClients",
     query(collection(db, COLLECTIONS.SCHEDULE_VERSIONS), where("clientId", "in", chunk)),
     (snap) => {
       chunk.forEach((id) => signals.delete(id));

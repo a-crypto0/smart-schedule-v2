@@ -4,8 +4,9 @@
 import {
   collection,
   doc,
-  onSnapshot, query, where, Unsubscribe,
+  query, where, Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import {
@@ -26,7 +27,7 @@ function subscribeWorkersFromUsers(cb: (workers: Worker[]) => void): Unsubscribe
     where("roles", "array-contains-any", ["worker", "coach"]),
     where("isActive", "==", true)
   );
-  return onSnapshot(q,
+  return listenMetered("users.workersFallback", q,
     (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Worker))); },
     (err) => notifySubscriptionError("subscribeWorkers", err)
   );
@@ -50,7 +51,7 @@ export function subscribeWorkers(
   };
   const stopFallback = () => { fallback?.(); fallback = null; };
 
-  const unsubscribe = onSnapshot(
+  const unsubscribe = listenMetered("directories.workers",
     doc(db, DIRECTORIES_COLLECTION, WORKER_DIRECTORY_DOC_ID),
     (snap) => {
       // 없을 때뿐 아니라 **조각일 때**도 채택하지 않는다. 서버 증분 갱신은 merge라 문서를

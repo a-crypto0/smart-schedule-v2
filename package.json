@@ -33,7 +33,8 @@
     "test:e2e:remote": "node scripts/run-playwright.js test tests/e2e/critical-pages.spec.js --config=playwright.remote.config.js",
     "test:a11y": "node scripts/run-playwright.js test tests/e2e/a11y.spec.js --config=playwright.remote.config.js",
     "measure:read-budget": "tsx scripts/measure-read-budget.ts",
-    "check:bundle-budget": "node scripts/check-bundle-budget.js"
+    "check:bundle-budget": "node scripts/check-bundle-budget.js",
+    "measure:matrix-render": "firebase emulators:exec --only auth,firestore --project demo-e2e \"node scripts/seed-matrix-measure.js && node scripts/run-playwright.js test --config=playwright.measure.config.js\""
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

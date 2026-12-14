@@ -203,17 +203,17 @@ service cloud.firestore {
       allow read: if isAdmin() && id != "apiConfig";
       allow create, update, delete: if false;
     }
-    // 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터.
-    // 근무표 편집은 admin 전용이지만, staff의 달력 조회·코치 본인 조회에 코드 표시가
-    // 필요해 읽기는 넓게 둔다(시크릿 없음).
+    // 주거코치 근무 코드 프리셋. 근무표 편집은 admin 전용이지만, staff의 달력 조회·코치 본인 조회에 코드 표시가
+    // 필요해 읽기는 넓게 둔다(시크릿 없음). 코치별 급여 파라미터는 이 문서에 두지 않는다 — `settings/houseCoachPayroll`
+    // (위 `settings/{id}` — admin만, 설계 D3-06). 옛 문서의 `coachParams` 사본은 관리자가 설정을 한 번 저장하면 지워진다.
     // 쓰기는 /api/house-coach-config(admin) 서버 경계만.
     match /settings/houseCoachConfig {
       allow read: if isAdminOrStaff() || isCoach();
       allow create, update, delete: if false;
     }
-    // 대상자 팀 목록 — 팀 단위 열람 필터에 필요해 활성 사용자 read 허용. 쓰기는 /api/team-config(admin)만.
+    // 대상자 팀 목록 — 팀을 고르는 관리 화면(대상자·계정·팀 편집)만 읽는다(설계 D3-06). 쓰기는 /api/team-config(admin)만.
     match /settings/teamConfig {
-      allow read: if isActive();
+      allow read: if isAdminOrStaff();
       allow create, update, delete: if false;
     }
     match /unitPrices/{id} {
@@ -230,16 +230,12 @@ service cloud.firestore {
     }
     // 지원인력 가용성 — workerAvailability/{YYYY-MM}(근무 불가)와 workerAvailability/weekly(상시).
     //
-    // ⚠️ 문서 1건에 **전 인력의 불가 일정과 사유**가 들어 있다. 근무표를 짜는 사람은 봐야 하므로
-    // 사회복지사까지 열지만, 주거코치·지원인력에게는 열지 않는다 — 열면 인력 명단 열거와
-    // 남의 개인 사정 열람이 한 번에 일어난다. 여는 근거는 인력 메모(`directories/workers`의 memo — users는
-    // 관리자만 읽는다)와 같다("관리자가 편집, 사회복지사가 열람").
-    // 사회복지사는 **팀·담당과 무관하게 전 인력분**(사유 포함)을 읽는다 — 문서가 월·상시 1건씩이고 rules는 필드를
-    // 거르지 못해 좁힐 수 없다. 배정할 인력의 사정을 보는 용도라 설계 범위로 둔다(B5-022).
-    // 쓰기는 /api/worker-availability(서버 Admin SDK)만 — 한 문서를 여럿이 함께 쓰므로
-    // 브라우저가 직접 쓰면 남의 인력 항목을 통째로 덮는다.
+    // ⚠️ 문서 1건에 **전 인력의 불가 일정과 사유**가 들어 있다. 브라우저는 직접 읽지 않는다(설계 D3-06) — 화면은
+    // 서버 API(`/api/worker-availability` — admin·staff, `/mine` — 본인 키만)로만 받는다. 사회복지사는 그 API로
+    // 팀·담당과 무관하게 전 인력분(사유 포함)을 받는다 — 배정할 인력의 사정을 보는 용도라 설계 범위다(B5-022).
+    // 쓰기도 서버(Admin SDK)만 — 한 문서를 여럿이 함께 쓰므로 브라우저가 직접 쓰면 남의 인력 항목을 통째로 덮는다.
     match /workerAvailability/{id} {
-      allow read: if isAdminOrStaff();
+      allow read: if false;
       allow create, update, delete: if false;
     }
     // 근무표 시나리오(복사본) — 실제 schedules와 분리된 계획·비교용 샌드박스.
@@ -267,6 +263,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /reportSources/{id} {
+      allow read, write: if false;
+    }
+    // 읽기 계측(설계 D7-03) — 서버가 5분마다 더하고 관리 › 데이터 카드는 서버 경로(`/api/admin/read-meter`)로만 읽는다.
+    match /readMeter/{day} {
       allow read, write: if false;
     }
   }

@@ -25,6 +25,7 @@ import { saveSchedulesBatch } from "@/services/schedule.service";
 import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
 import { announceCreated, DirectSaveNotice } from "@/features/calendar/components/justCreatedSchedules";
 import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
+import { BulkSaveNotices } from "@/features/calendar/components/BulkSaveNotices";
 import { fetchSchedulesForRangeValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
@@ -194,7 +195,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
 
   // 쓰기 계약 필드만 보낸다(A5-053). 보낼 순서·쓰기 상한 안내는 서비스와 같은 항목·같은 기존 근무로 셈한다(B4-001).
   const importItems = useMemo(() => rows.map((row) => newScheduleWriteInput(row, row.date)), [rows]);
-  const { notice: chunkNotice } = useChunkedSavePlan(importItems, existingPool);
+  const { notice: chunkNotice, quotaNotice } = useChunkedSavePlan(importItems, existingPool);
   const handleImport = async () => {
     if (rows.length === 0 || importing) return;
     setImporting(true);
@@ -305,7 +306,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
         <div className="text-xs text-gray-600">
           등록 예정: <strong className="text-green-600">{rows.length}건</strong>
         </div>
-        {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
+        <BulkSaveNotices notice={chunkNotice} quotaNotice={quotaNotice} />
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
           <Button size="sm" onClick={handleImport} disabled={checking || importing || rows.length === 0} className="flex-1">

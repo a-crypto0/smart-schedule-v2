@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 
 describe("PUT /api/house-coach-config", () => {
-  it("받은 프리셋·파라미터로 문서를 통째로 바꾸고 건수만 감사 로그에 남긴다", async () => {
+  it("프리셋은 프리셋 문서, 급여 파라미터는 관리자 전용 문서로 통째로 바꾸고(옛 사본은 지워진다) 건수만 감사 로그에 남긴다(설계 D3-06)", async () => {
     const response = await put({
       presets: [preset({ code: "  N  ", startTime: "22:00", endTime: "09:00", isOvernightEnd: true, breakMinutes: 120, nightBreakMinutes: 60 }), preset({ breakMinutes: 0 })],
       coachParams: { c1: params({ teamId: "  1팀 " }), c2: params({ dailyContractHours: 7.5, weeklyRestEligible: false }) },
@@ -57,8 +57,13 @@ describe("PUT /api/house-coach-config", () => {
         // 휴게 0분은 키째 0 — 빠지면 급여 계산이 레거시 기본 60분을 공제한다(A6-001).
         { code: "D", startTime: "09:00", endTime: "18:00", isOvernightEnd: false, breakMinutes: 0, nightBreakMinutes: 0 },
       ],
-      coachParams: { c1: { dailyContractHours: 8, weeklyRestEligible: true, teamId: "1팀" }, c2: { dailyContractHours: 7.5, weeklyRestEligible: false } },
       updatedAt: expect.any(String),
+    });
+    // 사회복지사·주거코치가 읽는 프리셋 문서에는 급여 파라미터가 남지 않는다.
+    expect(stored).not.toHaveProperty("coachParams");
+    expect(fakeFirebase.docs.get("settings/houseCoachPayroll")).toEqual({
+      coachParams: { c1: { dailyContractHours: 8, weeklyRestEligible: true, teamId: "1팀" }, c2: { dailyContractHours: 7.5, weeklyRestEligible: false } },
+      updatedAt: stored?.updatedAt,
     });
     expect(fakeWritesTo("auditLogs/")[0].data).toMatchObject({ action: "settings.houseCoachConfig.update", summary: expect.objectContaining({ presetCount: 2, coachParamCount: 2 }) });
     expect(JSON.stringify(fakeWritesTo("auditLogs/")[0].data)).not.toContain("22:00");
@@ -101,10 +106,23 @@ describe("PUT /api/house-coach-config", () => {
   it("이미 든 코치의 파라미터는 코치가 사용 중지돼도 고치고 남길 수 있다 — 새로 넣은 코치만 사용자 문서를 읽는다", async () => {
     fakeFirebase.log.length = 0;
     expect((await put({ presets: [], coachParams: { old: params({ dailyContractHours: 6 }), c2: params() } })).status).toBe(200);
-    expect(fakeFirebase.docs.get("settings/houseCoachConfig")?.coachParams).toEqual({
+    expect(fakeFirebase.docs.get("settings/houseCoachPayroll")?.coachParams).toEqual({
       old: { dailyContractHours: 6, weeklyRestEligible: true }, c2: { dailyContractHours: 8, weeklyRestEligible: true },
     });
-    expect(fakeFirebase.log.filter((entry) => entry.startsWith("tx."))).toEqual(["tx.get settings/houseCoachConfig", "tx.getAll users/c2"]);
+    expect(fakeFirebase.log.filter((entry) => entry.startsWith("tx."))).toEqual([
+      "tx.getAll settings/houseCoachConfig,settings/houseCoachPayroll",
+      "tx.getAll users/c2",
+    ]);
+  });
+
+  it("옮긴 뒤에는 관리자 전용 문서의 키가 '이미 든 코치'다 — 프리셋 문서에 옛 사본이 남아도 보지 않는다(설계 D3-06)", async () => {
+    seedFakeUser("moved", ["coach"], { isActive: false });
+    fakeFirebase.docs.set("settings/houseCoachPayroll", { coachParams: { moved: params() }, updatedAt: "2026-02-01" });
+    expect((await put({ presets: [], coachParams: { moved: params({ dailyContractHours: 7 }) } })).status).toBe(200);
+
+    fakeFirebase.docs.set("settings/houseCoachConfig", { presets: [], coachParams: { old: params() }, updatedAt: "2026-01-01" });
+    const response = await put({ presets: [], coachParams: { moved: params(), old: params() } });
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error: "invalid-coach" } });
   });
 
   // 근무표 가져오기는 코드를 대소문자 없이 찾고, 주휴·연차·교육·'공' 접두사를 근무 코드보다 먼저 읽는다 — 그런 코드는 칸에서 찾을 수 없다(설계 D5-04).

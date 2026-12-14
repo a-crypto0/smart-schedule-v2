@@ -9,6 +9,7 @@ import { requestIpKey } from "@/server/security/requestIp";
 import type { Firestore } from "@/server/firebase/firestore";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { validateSignupInput } from "@/domain/access/signup";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 // 무인증 공개 엔드포인트 — 남용 대비 레이트리밋(요청 IP별 + 전역 분당 + 전역 일일)과 승인 대기 상한.
 // 가입 1건이 쓰기 4건이라 분당 한도만으로는 IP 하나가 하루 ≈28,800 쓰기(Spark 20,000 초과)를 냈다(B5-002).
@@ -45,6 +46,7 @@ async function consumeSignupDailyLimit(db: Firestore, now: string): Promise<void
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/signup");
   try {
     const input = validateSignupInput(await readJsonBody(request));
 

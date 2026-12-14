@@ -5,7 +5,7 @@
 //  ② 적용은 삭제·저장을 한 요청으로 보낸다 — 거부되면 원래 근무가 그대로 남아야 한다(예전엔 삭제만 남았다).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { HouseCoachConfig, HouseCoachShift, Worker } from "@/types";
+import type { HouseCoachPayParams, HouseCoachShift, Worker } from "@/types";
 
 const mocks = vi.hoisted(() => ({
   fetchAdjacent: vi.fn(),
@@ -29,12 +29,9 @@ const coaches = [
   { id: "B", name: "코치B", role: "coach", roles: ["coach"], isActive: true, createdAt: "" },
 ] as Worker[];
 
-const config: HouseCoachConfig = {
-  presets: [],
-  coachParams: {
-    A: { dailyContractHours: 8, weeklyRestEligible: true, teamId: "T1" },
-    B: { dailyContractHours: 8, weeklyRestEligible: true, teamId: "T1" },
-  },
+const coachParams: Record<string, HouseCoachPayParams> = {
+  A: { dailyContractHours: 8, weeklyRestEligible: true, teamId: "T1" },
+  B: { dailyContractHours: 8, weeklyRestEligible: true, teamId: "T1" },
 };
 
 const base = { note: "", createdBy: "u", updatedBy: "u", createdAt: "", updatedAt: "" };
@@ -56,7 +53,7 @@ function panel() {
   render(
     <CoachAutoRosterPanel
       coaches={coaches}
-      config={config}
+      coachParams={coachParams}
       shifts={[aOct2, d12("b1001", "B", "2026-10-01")]}
       holidaySet={new Set()}
       year={2026}

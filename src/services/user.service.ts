@@ -5,8 +5,9 @@ import {
   collection,
   getCountFromServer,
   limit,
-  onSnapshot, query, where, orderBy, Unsubscribe,
+  query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { AppUser } from "@/types";
@@ -21,7 +22,7 @@ export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubs
     collection(db, COLLECTIONS.USERS),
     where("roles", "array-contains-any", ["staff", "worker", "admin"]),
   );
-  return onSnapshot(q,
+  return listenMetered("users.staffAndWorkers", q,
     (snap) => {
       // 대상자 담당자 체크박스 목록에 그대로 쓰인다 — 이름 순으로 정렬해 찾기 쉽게 한다.
       cb(snap.docs
@@ -42,7 +43,7 @@ export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubs
  */
 export function subscribeAdminAndStaffUsers(cb: (users: AppUser[]) => void): Unsubscribe {
   const q = query(collection(db, COLLECTIONS.USERS), where("roles", "array-contains-any", ["admin", "staff"]));
-  return onSnapshot(q,
+  return listenMetered("users.adminAndStaff", q,
     (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
     (err) => notifySubscriptionError("subscribeAdminAndStaffUsers", err),
   );
@@ -50,7 +51,7 @@ export function subscribeAdminAndStaffUsers(cb: (users: AppUser[]) => void): Uns
 
 export function subscribeAllUsers(cb: (users: AppUser[]) => void): Unsubscribe {
   const q = query(collection(db, COLLECTIONS.USERS), orderBy("name"));
-  return onSnapshot(q,
+  return listenMetered("users.all", q,
     (snap) => { cb(snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser))); },
     (err) => notifySubscriptionError("subscribeAllUsers", err)
   );
@@ -96,7 +97,7 @@ export function subscribePendingApprovalSummary(cb: (summary: PendingApprovalSum
   const pending = query(collection(db, COLLECTIONS.USERS), where("approvalStatus", "==", "pending"));
   let latest = 0;
   let closed = false;
-  const unsubscribe = onSnapshot(query(pending, limit(PENDING_APPROVAL_PREVIEW_SIZE + 1)),
+  const unsubscribe = listenMetered("users.pendingApproval", query(pending, limit(PENDING_APPROVAL_PREVIEW_SIZE + 1)),
     (snap) => {
       const users = snap.docs.map((d) => ({ ...d.data(), uid: d.id } as AppUser));
       const preview = users.slice(0, PENDING_APPROVAL_PREVIEW_SIZE);

@@ -10,6 +10,7 @@
 // - 연장근로 = 근무 1건의 근로시간 중 8시간 초과분.
 import type {
   HouseCoachConfig,
+  HouseCoachPayroll,
   HouseCoachDayType,
   HouseCoachPayParams,
   HouseCoachShift,
@@ -87,9 +88,29 @@ const DEFAULT_COACH_PAY_PARAMS: HouseCoachPayParams = {
 
 function resolveCoachPayParams(
   coachId: string,
-  config: Pick<HouseCoachConfig, "coachParams"> | null | undefined,
+  config: Pick<HouseCoachPayroll, "coachParams"> | null | undefined,
 ): HouseCoachPayParams {
   return config?.coachParams?.[coachId] ?? DEFAULT_COACH_PAY_PARAMS;
+}
+
+/** 지금 쓰는 코치별 급여 파라미터와, 프리셋 문서에 옛 사본이 남았는지(`legacy` — 관리자가 설정을 한 번 저장하면 지워진다). */
+export interface CoachPayrollView {
+  coachParams: Record<string, HouseCoachPayParams>;
+  legacy: boolean;
+}
+
+/**
+ * 급여 파라미터의 정본은 `settings/houseCoachPayroll`(관리자만 읽는다)이고, 그 문서가 아직 없으면 프리셋 문서
+ * `settings/houseCoachConfig`의 옛 `coachParams`를 읽는다(설계 D3-06). 서버 저장의 '새로 넣은 코치' 판정과 관리자 화면이 함께 쓴다.
+ */
+export function resolveCoachPayroll(
+  payroll: Pick<HouseCoachPayroll, "coachParams"> | null | undefined,
+  config: Pick<HouseCoachConfig, "coachParams"> | null | undefined,
+): CoachPayrollView {
+  return {
+    coachParams: payroll?.coachParams ?? config?.coachParams ?? {},
+    legacy: config?.coachParams !== undefined,
+  };
 }
 
 /** summarizeCoachPayroll 입력 — 코치 1명의 월 집계 (PayrollSummary에서 도출) */
@@ -155,7 +176,7 @@ export function summarizeCoachPayroll({
 }: {
   coaches: CoachMonthlyInput[];
   monthHolidayDates: string[];
-  config: Pick<HouseCoachConfig, "coachParams"> | null | undefined;
+  config: Pick<HouseCoachPayroll, "coachParams"> | null | undefined;
   rateSheet: RateSheetValues;
 }): CoachPayrollSummary {
   const holidayCount = monthHolidayDates.length;

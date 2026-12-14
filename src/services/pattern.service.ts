@@ -2,8 +2,9 @@
 import {
   collection,
   getCountFromServer,
-  onSnapshot, query, where, Unsubscribe,
+  query, where, Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { Pattern, UserRole } from "@/types";
@@ -17,6 +18,7 @@ function subscribePatternChunks(
   cb: (patterns: Pattern[]) => void,
 ): Unsubscribe {
   return subscribeInChunks({
+    label: "patterns.byClients",
     values: clientIds,
     chunkQuery: (ids) => (activeOnly
       ? query(
@@ -36,7 +38,7 @@ export function subscribePatterns(
   options?: { role?: UserRole; assignedClients?: string[] }
 ): Unsubscribe {
   if (!options || options.role === "admin") {
-    return onSnapshot(
+    return listenMetered("patterns.all",
       collection(db, COLLECTIONS.PATTERNS),
       (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern))); },
       (err) => notifySubscriptionError("subscribePatterns", err)
@@ -59,7 +61,7 @@ export function subscribeActivePatterns(
     return subscribePatternChunks(options.assignedClients, true, cb);
   }
   const q = query(collection(db, COLLECTIONS.PATTERNS), where("isActive", "==", true));
-  return onSnapshot(q,
+  return listenMetered("patterns.active", q,
     (snap) => { cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Pattern))); },
     (err) => notifySubscriptionError("subscribeActivePatterns", err)
   );

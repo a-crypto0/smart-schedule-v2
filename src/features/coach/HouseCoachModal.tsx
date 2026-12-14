@@ -331,7 +331,7 @@ export function HouseCoachModal({ state, coaches, config, onClose }: Props) {
         )}
 
         <div>
-          <label htmlFor={`${fieldId}-note`} className="form-label">메모</label>
+          <label htmlFor={`${fieldId}-note`} className="form-label">메모 <span className="font-normal text-muted-foreground">· 주거코치 모두에게 보입니다</span></label>
           <input id={`${fieldId}-note`} type="text" value={form.note} onChange={(e) => set("note", e.target.value)} className="form-input" placeholder="선택사항" />
         </div>
         <div className="flex items-center justify-between pt-2">

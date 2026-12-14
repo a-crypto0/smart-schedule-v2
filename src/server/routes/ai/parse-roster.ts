@@ -19,6 +19,7 @@ import {
   MAX_ROSTER_CLIENTS, MAX_ROSTER_INPUT_LENGTH, ROSTER_CLIENT_NAME_REQUIRED, ROSTER_TOOL_SCHEMA, rosterClientsToSend,
   validateRosterInstructionResult, type RosterInstructionInput, type RosterInstructionResult,
 } from "@/domain/roster/rosterInstruction";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 const INVALID: ApiErrorCode = "invalid-ai-roster-input";
 const RATE_LIMIT = { maxAttempts: 5, windowMs: 60_000 };
@@ -89,6 +90,7 @@ function systemPrompt(input: RosterInstructionInput, sent: SentRoster): string {
 }
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/ai/parse-roster");
   try {
     await requireScheduleEditor(request.headers.get("authorization"));
     return NextResponse.json({ configured: isAiConfigured() });
@@ -98,6 +100,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/ai/parse-roster");
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const input = validateInput(await readJsonBody(request, 64 * 1024));

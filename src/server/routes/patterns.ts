@@ -18,6 +18,7 @@ import { isPatternHolidayPolicy, resolvePatternHolidayPolicy } from "@/domain/vo
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { isServiceName } from "@/domain/service/serviceRegistry";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 type PatternInput = Pick<Pattern,
   "clientId" | "dayOfWeek" | "service" | "workerId" | "startTime" | "endTime" | "skipHolidays" | "note" | "isActive"
@@ -121,6 +122,7 @@ function assertEditorCanSavePattern(
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/patterns");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
@@ -189,6 +191,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  meterRoute("DELETE /api/patterns");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);

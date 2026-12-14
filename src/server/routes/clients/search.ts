@@ -17,6 +17,7 @@ import {
 import { DIRECTORIES_COLLECTION } from "@/domain/access/workerDirectory";
 import { hasAnyRole } from "@/domain/access/roles";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 /** 한 번에 돌려줄 결과 수. 목록을 통째로 훑는 통로가 되지 않게 제한한다. */
 const MAX_SEARCH_RESULTS = 20;
@@ -29,6 +30,7 @@ export const MIN_QUERY_LENGTH = CLIENT_SEARCH_MIN_QUERY_LENGTH;
 export const SEARCH_RATE_LIMIT = { maxAttempts: 60, windowMs: 10 * 60 * 1000 } as const;
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/clients/search");
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));
     // ⚠️ 이 응답은 **활성 대상자 전원의 이름**을 담을 수 있다. 그래서 열거를 못 하는 역할

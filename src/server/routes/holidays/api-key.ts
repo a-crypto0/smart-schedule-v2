@@ -8,8 +8,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/holidays/api-key");
   try {
     await requireAdmin(request.headers.get("authorization"));
     const apiConfig = await getAdminDb().collection("settings").doc("apiConfig").get();

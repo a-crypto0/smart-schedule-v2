@@ -14,6 +14,7 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { assertKeepsActiveAdmin } from "@/server/access/activeAdmins";
 import { readStaffLinkedToWorker } from "@/server/access/staffWorkerLink";
 import type { UserRole } from "@/types";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 /** 트랜잭션 안의 판정이 막은 코드 — 먼저 바꾼 Auth 표시 이름을 되돌린 뒤 그대로 알린다. */
 const REFUSALS = ["cannot-remove-last-admin", "user-not-found", "worker-target-required", "unassigned-client", "invalid-team"] as const;
@@ -90,6 +91,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ uid: string }> },
 ) {
+  meterRoute("PATCH /api/admin/users/[uid]");
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"), { checkRevoked: true });
     const isAdminActor = actor.role === "admin";

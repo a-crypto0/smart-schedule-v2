@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser, Client, Pattern, Schedule, ScheduleWriteInput } from "@/types";
 
 const mocks = vi.hoisted(() => ({
+  todayReads: vi.fn(),
   save: vi.fn(),
   fetchValidation: vi.fn(),
   fetchAnnual: vi.fn(),
@@ -23,6 +24,10 @@ vi.mock("@/services/schedule-queries.service", () => ({
   fetchCareCoachAnnualSchedulesForClients: mocks.fetchAnnual,
 }));
 vi.mock("@/services/unit-price.service", () => ({ fetchUnitPricesByYear: mocks.prices }));
+// 하루 읽기 한도 안내(설계 D7-05)의 오늘 숫자 — 정하지 않으면(모의 초기화 뒤 포함) 못 받은 것(알리지 않는다).
+vi.mock("@/services/firestore-usage.service", () => ({
+  fetchTodayReads: async () => (await mocks.todayReads()) ?? { status: "unavailable" },
+}));
 vi.mock("react-hot-toast", () => ({ default: { success: mocks.success, error: mocks.error } }));
 
 import { PatternApplyPanel } from "./PatternApplyPanel";

@@ -49,6 +49,8 @@ export interface ApiRequest {
   /** `false`면 인증 헤더 없이 보낸다 — 무인증 공개 API(가입 신청)만. */
   auth?: false;
   cache?: RequestCache;
+  /** 페이지가 닫혀도 요청을 끝까지 보낸다(읽기 계측 보고 — 본문 64KB 이하). */
+  keepalive?: boolean;
 }
 
 /**
@@ -67,6 +69,7 @@ export async function authedFetch(path: string, request: ApiRequest = {}): Promi
   if (request.method) init.method = request.method;
   if (request.json !== undefined) init.body = JSON.stringify(request.json);
   if (request.cache) init.cache = request.cache;
+  if (request.keepalive) init.keepalive = true;
   const response = await fetch(path, init);
   if (request.auth !== false) await reportEndedSession(response);
   return response;

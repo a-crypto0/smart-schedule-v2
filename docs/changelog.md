@@ -7,6 +7,48 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-14 설계 실행 묶음 5 — U31 쓰지 않는 넓은 읽기 좁히기 (E14 — D3-06)
+
+화면이 쓰지 않는 rules 허용과 한 문서에 섞인 급여 값이 새는 길만 됐다(설계 3단계) — 근무 불가 문서는 화면이 API로만 받는데 관리자·사회복지사가
+직접 읽을 수 있었고, 팀 목록은 지원인력·주거코치도 읽었으며, 코치별 급여 파라미터가 근무 코드와 한 문서라 사회복지사·주거코치에게 보였다.
+
+- **rules(운영 승격 뒤 배포)** — `workerAvailability` 직접 읽기를 닫고(`false`), `settings/teamConfig`를 admin·staff로 좁혔다. rules 테스트가 역할마다 고정한다.
+- **급여 파라미터 나누기** — `PUT /api/house-coach-config`가 한 트랜잭션에서 프리셋 `settings/houseCoachConfig`와 급여 파라미터 `settings/houseCoachPayroll`(rules `settings/{id}` — admin만)을
+  쓰고, 프리셋 문서를 통째로 덮어 옛 `coachParams` 사본을 지운다. 새 문서가 없으면 옛 사본을 읽는다(`resolveCoachPayroll` — 서버의 '새로 넣은 코치' 판정과 관리자 화면 공용).
+  급여·주거코치 근무표는 `useCoachPayroll`로 받고(읽기 +1), 받기 전에는 설정 저장·급여 CSV·총액을 잠근다(빈 값으로 덮지 않게). 옛 사본이 남았으면 근무 코드 관리가
+  '설정 저장을 한 번 누르면 관리자만 보는 곳으로 옮겨집니다'를 보이고, 고친 것이 없어도 저장할 수 있다. 연차 자동배치 창은 급여 파라미터 맵만 받는다.
+- **근무 메모 안내** — 주거코치 근무 창의 메모 칸 이름에 '주거코치 모두에게 보입니다'(교대 근무표라 코치끼리 근무를 보는 것은 그대로).
+
+## 2026-12-14 설계 실행 묶음 5 — U30 일괄 패널 오늘 읽기 알림·표 보기 측정 (E51·E53 — D7-05·D7-07)
+
+월초 일괄 작업(30명 지난달 복사 1회 ≈2,500읽기)이 하루 한도를 넘기는지 사람이 알 길이 없었고, 표 보기 가상화를 할지 정할 측정이 없었다(설계 7단계).
+
+- **오늘 읽기 알림(E51)** — `GET /api/read-usage`(관리자·사회복지사, `src/server/routes/read-usage.ts`)가 오늘 Firestore 읽기 수 하나만 돌려준다(Cloud Monitoring —
+  관리자 카드와 같은 인스턴스 1분 캐시, `src/server/monitoring/adminUsage.ts`. 못 받으면 이유 없이 `unavailable`). 지난달 복사·패턴 적용·CSV 패널은 보낼 근무가 생기면
+  한 번 받아(탭 1분 기억 `fetchTodayReads`) 같은 계획의 청크별 서버 읽기 합과 더해 50,000을 넘을 것 같으면 '대상자를 나눠 여러 날에 하세요'와 다시 열리는 시각을
+  노란 칸으로 보인다(`readQuotaNotice` — `src/features/calendar/components/helpers/chunkedSave.ts`, 칸 `BulkSaveNotices.tsx`). 막지 않고, 못 받으면 알리지 않는다.
+- **표 보기 측정(E53)** — `npm run measure:matrix-render`: 에뮬레이터에 대상자 150·인력 120·근무 6,200을 넣고(`scripts/seed-matrix-measure.js`) 운영 빌드로
+  근무를 다 받은 뒤 '월' → '표'를 눌러 마지막 줄이 그려질 때까지를 축마다 3번 잰다(`tests/e2e/matrix-render.measure.js`, 설정 `playwright.measure.config.js`).
+  이 컨테이너에서 중앙값 지원인력별 506 ms·대상자별 698 ms — 0.5초를 넘어 D7-07대로 가상화 과제(CLAUDE.md 남은 과제 2)를 연다. 가상화 자체는 이 묶음 밖이다.
+- e2e 로그인 도우미(`emulatorLogin`·`fillStable`)를 `tests/e2e/helpers.js`로 옮겨 근무표 e2e와 측정이 함께 쓴다.
+
+## 2026-12-14 설계 실행 묶음 5 — U24 읽기 모델 고치기·읽기 계측기 (E42·E43 — D7-02·D7-03)
+
+읽기 모델이 rules `get()`·점검 표시·관리 화면·리포트 미스를 세지 않아 실제보다 작았고, 경로별 실측이 없어 줄이기의 순서를 정할 근거가 없었다(설계 7단계).
+설계는 계측기 → 기준선 1주 → 줄이기 순서다(D10-06) — 그래서 묶음 5를 둘로 나눠 이 PR에는 계측기까지 싣고, 줄이기(U25~U29)는 기준선 1주 뒤 5-2로 한다.
+
+- **모델 고치기(E42)** — `scripts/lib/readBudgetModel.ts`(`MODEL_UPDATED_AT` 2026-12-14). 넣은 몫: rules `get()`(`rulesGetReads` — 쿼리마다 사용자 문서 + `in` 값마다 대상자),
+  API 요청마다 점검 표시, 지원인력 공휴일 색인, 사회복지사 신호 다시 걸기·할 일 빈 청크·월말 두 달, 시나리오 목록, 평균일 줄로 관리 화면(`adminScreenReads`)·
+  급여·자부담 이번 달 미스(`reportMissReads`)·현황 이월 부분 미스·열어 둔 관리자 리스너. 고친 항: 두 번째 세션의 브라우저 캐시(`repeatSessionSavings`), 관리자 현황
+  기본 닫힘, 주거코치 레이어(`--coach-layer`), 월초 일괄의 새 달 검증(전달은 하루치)과 write-through 재요청. 평균일 ≈45,900(92% — 경보, 실패 아님)·피크일 ≈58,700.
+- **읽기 계측기(E43)** — 서버 핸들러 62곳의 첫 줄 `meterRoute("메서드 경로")`가 그 요청의 Admin SDK 읽기를 경로별로 센다(`src/server/firebase/readMeter.ts` —
+  `Firestore.getAll`·`Query.get`·`AggregateQuery.get`·`Transaction.get`·`Transaction.getAll`을 감싼다). 브라우저 구독 32곳은 `listenMetered(라벨, …)`로 바꿔 첫 서버
+  스냅샷 크기와 그 뒤 바뀐 문서 수를 세고(캐시 스냅샷 제외), 앱 틀이 5분마다·화면을 떠날 때 `POST /api/read-meter`(토큰만 — 읽기 0, 같은 사람 20초에 1회)로 보낸다.
+  두 몫은 인스턴스 메모리에서 5분마다 `readMeter/{태평양 날짜}`에 병합(increment) 쓰기 1건이다. 관리 › 데이터 '읽기 나눠 보기'(누를 때만 `GET /api/admin/read-meter`)가
+  서버 경로·화면 구독 상위와 못 센 몫(Monitoring 총량 − 두 계측)을 보인다. 붙이는 자리는 `src/architecture/read-meter.test.ts`가 강제한다(핸들러 첫 줄의 이름 = 파일 경로·메서드,
+  `onSnapshot` 직접 호출 금지, 라벨 = 목록). 에뮬레이터·단위 테스트에서는 꺼지고 `READ_METER=0`·`NEXT_PUBLIC_READ_METER=0`으로 끈다. rules는 `readMeter`를 막는다(기본 거부와 같다).
+- 두 긴 핸들러가 계측 한 줄만큼 길어지지 않게 — 주거코치 근무 POST의 본문 읽기를 `readShiftBatch`로 빼고(래칫 214 → 204), 데이터 초기화 POST의 확인 문구 읽기를 줄였다.
+
 ## 2026-12-14 설계 실행 묶음 4 — U23 겸직 홈·계정 점검·설정 GET 지우기 (E66·E67 — D9-03·D9-04)
 
 겸직의 홈에 자기 근무가 빠졌고(주거코치+지원인력은 주거코치 근무도 '다음 근무'도 없었다), Auth와 사용자 문서의 어긋남 점검은 화면이 없었으며,

@@ -52,11 +52,27 @@ export interface HouseCoachPayParams {
   teamId?: string;
 }
 
-// settings/houseCoachConfig 단일 문서 — 프리셋 + 코치별 파라미터.
+// settings/houseCoachConfig — 근무 코드 프리셋. 근무표를 그리는 관리자·사회복지사·주거코치가 읽는다.
 export interface HouseCoachConfig {
   presets: HouseCoachShiftPreset[];
+  /**
+   * 옛 위치의 코치별 급여 파라미터 — 새로 쓰지 않는다. 관리자가 설정을 한 번 저장하면 `settings/houseCoachPayroll`로
+   * 옮겨지고 이 필드는 지워진다(사회복지사·주거코치가 읽는 문서라 — 설계 D3-06).
+   */
+  coachParams?: Record<string, HouseCoachPayParams>;
+  updatedAt?: ISOTimestamp;
+}
+
+// settings/houseCoachPayroll — 코치별 급여 파라미터(관리자만 읽는다 — 설계 D3-06). 쓰기는 `/api/house-coach-config`가 프리셋과 함께.
+export interface HouseCoachPayroll {
   coachParams: Record<string, HouseCoachPayParams>; // coachId → 파라미터
   updatedAt?: ISOTimestamp;
+}
+
+/** `PUT /api/house-coach-config` 본문 — 한 요청이 두 문서(프리셋·급여 파라미터)를 함께 쓴다. */
+export interface HouseCoachConfigInput {
+  presets: HouseCoachShiftPreset[];
+  coachParams: Record<string, HouseCoachPayParams>;
 }
 
 export interface CoachModalState {

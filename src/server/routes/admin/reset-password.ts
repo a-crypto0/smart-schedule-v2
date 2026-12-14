@@ -12,6 +12,7 @@ import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import type { UserRole } from "@/types";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { readStaffLinkedToWorker } from "@/server/access/staffWorkerLink";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 function generateTempPassword(): string {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
@@ -21,6 +22,7 @@ function generateTempPassword(): string {
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/admin/reset-password");
   try {
     // 관리자 또는 사회복지사(본인 담당 지원인력 한정)
     const actor = await requireScheduleEditor(request.headers.get("authorization"), { checkRevoked: true });

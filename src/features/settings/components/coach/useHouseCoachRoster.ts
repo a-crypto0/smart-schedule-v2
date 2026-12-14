@@ -18,6 +18,7 @@ import {
 import { subscribeWorkers } from "@/services/worker-directory.service";
 import { buildHolidaySet, subscribeHolidaysByYear } from "@/services/holiday.service";
 import { useAuth } from "@/lib/auth-context";
+import { useCoachPayroll } from "@/features/settings/hooks/useCoachPayroll";
 import type { Holiday, HouseCoachConfig, HouseCoachShift, HouseCoachShiftPreset, Worker } from "@/types";
 
 /** 열린 칸 메뉴 — 누른 코치·날짜와 누른 자리(화면 좌표). */
@@ -91,6 +92,7 @@ export function useHouseCoachRoster() {
     [isAdmin],
   );
   useEffect(() => subscribeHouseCoachConfig(setConfig), []);
+  const coachPay = useCoachPayroll(config, isAdmin);
   useEffect(() => subscribeHolidaysByYear(year, setHolidays), [year]);
 
   const closeCellMenu = useCallback(() => setCellMenu(null), []);
@@ -158,7 +160,7 @@ export function useHouseCoachRoster() {
 
   return {
     user, isAdmin, year, month, moveMonth,
-    shifts, coaches, config, presets, holidaySet, days, shiftsByCell,
+    shifts, coaches, config, coachPay, presets, holidaySet, days, shiftsByCell,
     cellMenu, menuShifts, openCellMenu, closeCellMenu,
     saving, quickAssign, quickMarker, removeShift,
   };

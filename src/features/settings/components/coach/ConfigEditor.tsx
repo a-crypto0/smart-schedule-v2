@@ -1,5 +1,5 @@
 // src/features/settings/components/coach/ConfigEditor.tsx
-// 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터 편집(admin 전용).
+// 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터 편집(admin 전용). 저장은 한 요청이 두 문서(프리셋·급여 파라미터 — 설계 D3-06)를 쓴다.
 "use client";
 import { useState, useEffect } from "react";
 import { saveHouseCoachConfig } from "@/services/house-coach.service";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
 import { isReservedRosterCode, rosterCodeKey } from "@/domain/shared/csv/houseCoachRoster";
 import toast from "react-hot-toast";
+import type { CoachPayrollView } from "@/domain/payroll/coachPayroll";
 import type { Worker, HouseCoachConfig, HouseCoachShiftPreset, HouseCoachPayParams } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
 
@@ -32,7 +33,8 @@ function presetsError(presets: HouseCoachShiftPreset[]): string | null {
   return null;
 }
 
-export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: HouseCoachConfig | null }) {
+/** `coachPay`가 null이면 급여 파라미터를 아직 받지 못했다 — 그동안 저장을 막는다(빈 값으로 덮지 않게). */
+export function ConfigEditor({ coaches, config, coachPay }: { coaches: Worker[]; config: HouseCoachConfig | null; coachPay: CoachPayrollView | null }) {
   const [presets, setPresets] = useState<HouseCoachShiftPreset[]>([]);
   const [params, setParams] = useState<Record<string, HouseCoachPayParams>>({});
   const [dirty, setDirty] = useState(false);
@@ -42,8 +44,8 @@ export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: H
   useEffect(() => {
     if (dirty) return;
     setPresets(config?.presets ?? []);
-    setParams(config?.coachParams ?? {});
-  }, [config, dirty]);
+    setParams(coachPay?.coachParams ?? {});
+  }, [config, coachPay, dirty]);
 
   const setPreset = (index: number, patch: Partial<HouseCoachShiftPreset>) => {
     setPresets((prev) => prev.map((preset, i) => (i === index ? { ...preset, ...patch } : preset)));
@@ -59,7 +61,7 @@ export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: H
   };
 
   async function handleSave() {
-    if (saving) return;
+    if (saving || !coachPay) return;
     const error = presetsError(presets);
     if (error) {
       toast.error(error);
@@ -101,7 +103,7 @@ export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: H
           <Button type="button" size="sm" variant="outline" onClick={() => { setPresets((prev) => [...prev, { ...NEW_PRESET }]); setDirty(true); }}>
             코드 추가
           </Button>
-          <Button type="button" size="sm" onClick={handleSave} disabled={saving || !dirty}>
+          <Button type="button" size="sm" onClick={handleSave} disabled={saving || !coachPay || (!dirty && !coachPay.legacy)}>
             {saving ? "저장 중..." : "설정 저장"}
           </Button>
         </div>
@@ -177,6 +179,20 @@ export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: H
         </table>
       </div>
 
+      <CoachParamsSection coaches={coaches} params={params} legacy={coachPay?.legacy === true} onChange={setCoachParams} />
+    </div>
+  );
+}
+
+/** 코치별 급여 파라미터 표. `legacy`면 옛 위치(사회복지사·주거코치도 읽는 문서)에 남은 사본을 옮기라고 알린다(설계 D3-06). */
+function CoachParamsSection({ coaches, params, legacy, onChange }: {
+  coaches: Worker[];
+  params: Record<string, HouseCoachPayParams>;
+  legacy: boolean;
+  onChange: (coachId: string, patch: Partial<HouseCoachPayParams>) => void;
+}) {
+  return (
+    <>
       <div>
         <h4 className="text-base font-semibold text-foreground">코치별 급여 파라미터</h4>
         <p className="text-sm text-muted-foreground">
@@ -209,7 +225,7 @@ export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: H
                     <input
                       type="text"
                       value={value.teamId ?? ""}
-                      onChange={(e) => setCoachParams(coach.id, { teamId: e.target.value })}
+                      onChange={(e) => onChange(coach.id, { teamId: e.target.value })}
                       className="settings-input w-28"
                       placeholder="예: 주택A-1조"
                       aria-label={`${coach.name} 조(팀)`}
@@ -219,7 +235,7 @@ export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: H
                     <input
                       type="number" min={1} max={24} step={0.5}
                       value={value.dailyContractHours}
-                      onChange={(e) => setCoachParams(coach.id, { dailyContractHours: Math.max(0, Number(e.target.value)) })}
+                      onChange={(e) => onChange(coach.id, { dailyContractHours: Math.max(0, Number(e.target.value)) })}
                       className="settings-input w-20 text-right"
                       aria-label={`${coach.name} 1일 소정근로시간`}
                     />
@@ -229,7 +245,7 @@ export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: H
                     <input
                       type="checkbox"
                       checked={value.weeklyRestEligible}
-                      onChange={(e) => setCoachParams(coach.id, { weeklyRestEligible: e.target.checked })}
+                      onChange={(e) => onChange(coach.id, { weeklyRestEligible: e.target.checked })}
                       className="w-4 h-4 accent-purple-600"
                       aria-label={`${coach.name} 주휴·유급휴일 대상`}
                     />
@@ -240,6 +256,11 @@ export function ConfigEditor({ coaches, config }: { coaches: Worker[]; config: H
           </tbody>
         </table>
       </div>
-    </div>
+      {legacy && (
+        <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">
+          코치별 급여 파라미터가 아직 사회복지사·주거코치도 볼 수 있는 곳에 저장돼 있습니다. 위의 &apos;설정 저장&apos;을 한 번 누르면 관리자만 보는 곳으로 옮겨집니다.
+        </p>
+      )}
+    </>
   );
 }

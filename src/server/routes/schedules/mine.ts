@@ -8,6 +8,7 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { parsePeriod } from "@/server/http/requestParams";
 import { hasAnyRole } from "@/domain/access/roles";
 import type { UserRole } from "@/types";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 /**
  * firestore.rules의 `schedules` 읽기 분기가 있는 역할 — admin(전체)·staff(담당 ∪ 팀)·worker(본인 근무 ∩ 담당).
@@ -16,6 +17,7 @@ import type { UserRole } from "@/types";
 const SCHEDULE_READER_ROLES: UserRole[] = ["admin", "staff", "worker"];
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/schedules/mine");
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));
     const { searchParams } = new URL(request.url);

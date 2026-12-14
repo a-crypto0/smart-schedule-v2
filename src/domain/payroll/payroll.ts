@@ -2,7 +2,7 @@
 // 급여 계산 — 시간 산수는 domain/schedule/timeMath, 야간·휴일 가산은 workCalculation의 근로기준법 가산
 // (`getStatutoryPremiumSegments` — 능력표를 본다)을 공유한다. 예전에는 둘 다 따로 구현했다(A2-039).
 import { splitAtMidnight } from "@/domain/schedule/timeMath";
-import type { HouseCoachConfig, HouseCoachDayType, HouseCoachShift, Schedule } from "@/types";
+import type { HouseCoachDayType, HouseCoachPayroll, HouseCoachShift, Schedule } from "@/types";
 import { calcBreakMinutes, getStatutoryPremiumSegments } from "@/domain/schedule/workCalculation";
 import { isPayrollService } from "@/domain/service/serviceRegistry";
 import {
@@ -341,7 +341,7 @@ function groupByPayType(entries: PayrollEntry[]): Map<string, { first: PayrollEn
 export function applyPayrollRates(
   summary: PayrollSummary,
   sheet: RateSheetValues,
-  coachConfig: Pick<HouseCoachConfig, "coachParams"> | null | undefined,
+  coachConfig: Pick<HouseCoachPayroll, "coachParams"> | null | undefined,
 ): PayrollPaySummary {
   const coach = summarizeCoachPayroll({
     coaches: buildCoachMonthlyInputs(summary),

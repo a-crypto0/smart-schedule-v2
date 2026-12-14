@@ -18,6 +18,7 @@ import { saveSchedulesBatch } from "@/services/schedule.service";
 import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
 import { announceCreated, DirectSaveNotice } from "@/features/calendar/components/justCreatedSchedules";
 import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
+import { BulkSaveNotices } from "@/features/calendar/components/BulkSaveNotices";
 import { fetchCareCoachAnnualSchedulesForClients, fetchClientMonthSchedulesOnce, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import toast from "react-hot-toast";
 import { describeOperationError } from "@/utils/operationError";
@@ -167,7 +168,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   // 쓰기 계약 필드만 보낸다 — 시간·가산·이름·작성자는 서버가 다시 정한다(A5-053). 2인 표시는 새 근무라 싣지 않는다.
   const copyItems = useMemo(() => plan.items.map(({ source, targetDate }) => newScheduleWriteInput(source, targetDate)), [plan.items]);
   // 보낼 순서·쓰기 상한 안내는 서비스와 같은 항목·같은 기존 근무(지난달 원본 + 대상 월 검증 조회)로 셈한다(B4-001).
-  const { pool: savePool, notice: chunkNotice } = useChunkedSavePlan(copyItems, sourceSchedules, validationSchedules);
+  const { pool: savePool, notice: chunkNotice, quotaNotice } = useChunkedSavePlan(copyItems, sourceSchedules, validationSchedules);
 
   const handleApply = async () => {
     if (plan.items.length === 0) { toast.error("복사할 수 있는 근무가 없습니다."); return; }
@@ -295,7 +296,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
             ⚠️ {describeSoftDailyLimitHits(softLimitHits)} — 막지는 않습니다. 복사 전에 확인해 주세요.
           </p>
         )}
-        {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
+        <BulkSaveNotices notice={chunkNotice} quotaNotice={quotaNotice} />
 
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>

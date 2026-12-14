@@ -46,6 +46,14 @@ export type FirestoreUsageResponse =
     }
   | { status: "unavailable"; reason: FirestoreUsageUnavailableReason };
 
+/**
+ * 일괄 패널의 하루 총량(`GET /api/read-usage` — 관리자·사회복지사, 설계 D7-05). 관리자 카드(`/api/admin/read-usage`)의 시간대 묶음·쓰기 수는
+ * 싣지 않는다. Cloud Monitoring 숫자라 몇 분 늦다 — 그래서 막지 않고 알리기만 한다.
+ */
+export type TodayReadsResponse =
+  | { status: "ok"; reads: number; fetchedAt: string; nextReset: string }
+  | { status: "unavailable" };
+
 interface WallClock {
   hour: number;
   minute: number;
@@ -81,6 +89,11 @@ export function quotaDayStart(now: Date): Date {
   return candidate;
 }
 
+/** 한도 하루의 날짜 키 `YYYY-MM-DD`(태평양 날짜) — 읽기 계측 문서 `readMeter/{날짜}`의 id. */
+export function quotaDayKey(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: QUOTA_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
 /** 다음 초기화 시각. 하루가 23·25시간인 날도 있어 25시간 뒤의 하루 시작으로 구한다. */
 export function nextQuotaReset(now: Date): Date {
   return quotaDayStart(new Date(quotaDayStart(now).getTime() + 25 * HOUR_MS));
@@ -90,6 +103,11 @@ export function readQuotaLevel(reads: number): ReadQuotaLevel {
   if (reads >= FIRESTORE_FREE_READS_PER_DAY) return "over";
   if (reads >= FIRESTORE_READ_WARN_THRESHOLD) return "warn";
   return "ok";
+}
+
+/** 오늘 쓴 읽기 + 이 작업의 예상이 하루 무료 한도를 넘을 것 같은지(설계 D7-05). 예상이 0이면(보낼 것 없음) 알리지 않는다. */
+export function bulkReadsMayExceedQuota(todayReads: number, estimatedReads: number): boolean {
+  return estimatedReads > 0 && todayReads + estimatedReads > FIRESTORE_FREE_READS_PER_DAY;
 }
 
 /**

@@ -12,6 +12,7 @@ import { isValidFreeText } from "@/domain/shared/inputLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { isClientAssignedTo, staffClientMutationError } from "@/domain/access/permissions";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 type TodoInput = Pick<Todo, "date" | "clientId" | "content"> & {
   id?: string;
@@ -113,6 +114,7 @@ async function loadClients(
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/todos");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);
@@ -176,6 +178,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  meterRoute("DELETE /api/todos");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);

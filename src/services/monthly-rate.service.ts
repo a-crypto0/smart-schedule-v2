@@ -1,5 +1,6 @@
 // src/services/monthly-rate.service.ts
-import { doc, getDoc, onSnapshot, Unsubscribe } from "firebase/firestore";
+import { doc, getDoc, Unsubscribe } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { MonthlyRateScope, MonthlyRateSheet } from "@/types";
@@ -17,7 +18,7 @@ export function subscribeMonthlyRate(
   cb: (sheet: MonthlyRateSheet | null) => void,
 ): Unsubscribe {
   const ref = doc(db, COLLECTIONS.MONTHLY_RATES, rateDocId(scope, year, month));
-  return onSnapshot(
+  return listenMetered("monthlyRates.month",
     ref,
     (snap) => {
       cb(snap.exists() ? ({ id: snap.id, ...snap.data() } as MonthlyRateSheet) : null);

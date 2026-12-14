@@ -24,6 +24,7 @@ import { checkScheduleWriteBatch, type ScheduleWritePass } from "@/domain/schedu
 import { scheduleCheckOutcome } from "@/domain/schedule/scheduleCheckOutcome";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { getScheduleMutationErrorStatus, normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 /** 한 번에 판정하는 항목 — 근무 창의 본 근무 + 2인 동시 지원 짝. 넘으면 `invalid-schedule-batch-size`(화면은 판정 없이 저장으로 넘어간다). */
 export const MAX_SCHEDULE_CHECK_ITEMS = 10;
@@ -31,6 +32,7 @@ export const MAX_SCHEDULE_CHECK_ITEMS = 10;
 export const SCHEDULE_CHECK_RATE_LIMIT = { maxAttempts: 30, windowMs: 60_000 } as const;
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/schedules/check");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const { items, mutatingIds } = parseScheduleSaveItems(await readJsonBody(request), MAX_SCHEDULE_CHECK_ITEMS);

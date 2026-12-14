@@ -3,8 +3,9 @@
 // `schedule-queries.service.ts`에 있다(성격도 읽기 예산 전략도 다르다).
 import {
   collection,
-  onSnapshot, query, where, orderBy, Unsubscribe,
+  query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { isWorkerOnlyUser, readsOwnSchedulesOnly } from "@/domain/access/roles";
@@ -48,6 +49,7 @@ function subscribeSchedulesForWorker(
   onError?: (error: unknown) => void,
 ): Unsubscribe {
   return subscribeInChunks({
+    label: "schedules.byWorker",
     values: clientIds,
     // rules의 worker 분기는 `workerId == uid`일 때만 연다 — 이 축이 빠지면 쿼리 전체가 거부된다(A6-004).
     chunkQuery: (ids) => query(
@@ -210,7 +212,7 @@ function subscribeSchedulesByDateRange(
     orderBy("date"),
     orderBy("startTime")
   );
-  return onSnapshot(q, (snap) => {
+  return listenMetered("schedules.dateRange", q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Schedule)));
   }, (err) => {
     notifySubscriptionError("subscribeSchedulesByDateRange", err);

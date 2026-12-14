@@ -9,6 +9,7 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { PAYROLL_PAY_TYPES, splitPayRateKey } from "@/domain/payroll/rateSheet";
 import type { Firestore, Transaction } from "@/server/firebase/firestore";
 import type { MonthlyRateScope } from "@/types";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 const SCOPES: MonthlyRateScope[] = ["payroll", "selfPay"];
 const MAX_RATE = 100_000_000;
@@ -98,6 +99,7 @@ async function assertKnownRateTargets(
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/monthly-rates");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const input = validateInput(await readJsonBody(request));

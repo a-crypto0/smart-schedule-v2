@@ -2,7 +2,7 @@
 // 150건 경계(A5-002) — 한 번에 들어가는 150건까지는 안내가 없고, 151건부터 나눠 저장한다고 알린다. 실제로 나가는 순서(대상자별·날짜순)와
 // 쓰기 상한(480)에 걸릴 묶음은 서비스와 같은 계획(`planChunkedSave`)으로 말한다(B4-001 리뷰 반영).
 import { describe, expect, it } from "vitest";
-import { chunkedSaveNotice, partialSaveMessage } from "./chunkedSave";
+import { chunkedSaveNotice, partialSaveMessage, readQuotaNotice } from "./chunkedSave";
 
 const outline = (total: number, grouped: boolean, overWriteCapChunks: number[] = []) => ({
   items: Array.from({ length: total }, (_, index) => index), grouped, overWriteCapChunks,
@@ -39,5 +39,24 @@ describe("partialSaveMessage", () => {
   it("저장된 건수와 남은 건수, 사유를 함께 말한다", () => {
     expect(partialSaveMessage(150, 151, "schedule-overlap"))
       .toBe("151건 중 먼저 보낸 150건은 저장됐고 나머지 1건은 저장되지 않았습니다: schedule-overlap. 다시 누르면 저장되지 않은 근무만 이어서 저장합니다.");
+  });
+});
+
+describe("readQuotaNotice (설계 D7-05)", () => {
+  const today = (reads: number) => ({ status: "ok" as const, reads, fetchedAt: "2026-12-14T01:00:00.000Z", nextReset: "2026-12-14T08:00:00.000Z" });
+
+  it("넘을 것 같으면 예상·오늘 숫자(몇 분 늦은)·초기화 시각(한국)과 '여러 날에'를 말한다", () => {
+    const text = readQuotaNotice(today(48_500), 2_520);
+    expect(text).toContain("약 2,520건");
+    expect(text).toContain("오늘 이미 쓴 48,500건(몇 분 늦은 숫자)");
+    expect(text).toContain("하루 무료 한도 50,000건");
+    expect(text).toContain("17:00까지");
+    expect(text).toContain("여러 날에 하세요");
+  });
+
+  it("넘지 않거나 숫자를 못 받았으면 null", () => {
+    expect(readQuotaNotice(today(10_000), 2_520)).toBeNull();
+    expect(readQuotaNotice({ status: "unavailable" }, 60_000)).toBeNull();
+    expect(readQuotaNotice(null, 60_000)).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import type { RateSheetValues } from "@/domain/payroll/rateSheet";
 import {
   applyPayrollRates, payrollEntryAmount, type PayrollEntry, type PayrollPaySummary, type PayrollSummary,
 } from "@/domain/payroll/payroll";
-import type { HouseCoachConfig } from "@/types";
+import type { HouseCoachPayroll } from "@/types";
 
 const HOURS_HEADER = ["기본시간", "연장가산", "야간가산", "휴일가산", "지급환산시간"];
 
@@ -74,7 +74,7 @@ function coachLines(coachPay: CoachPayrollSummary): string[] {
 export function buildPayrollCsv(
   summary: PayrollSummary,
   period: { year: number; month: number },
-  rates?: { sheet: RateSheetValues; coachConfig: Pick<HouseCoachConfig, "coachParams"> | null | undefined },
+  rates?: { sheet: RateSheetValues; coachConfig: Pick<HouseCoachPayroll, "coachParams"> | null | undefined },
 ): string {
   const pay = rates ? applyPayrollRates(summary, rates.sheet, rates.coachConfig) : null;
   return [

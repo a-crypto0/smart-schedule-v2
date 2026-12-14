@@ -5,8 +5,9 @@ import {
   collection,
   doc,
   getCountFromServer,
-  onSnapshot, query, where, Unsubscribe,
+  query, where, Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { canReadAllClients, hasRole, isCoachOnlyUser, readsAsWorkerOnly } from "@/domain/access/roles";
@@ -26,7 +27,7 @@ import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 export function subscribeClients(cb: (clients: Client[]) => void, onError?: (error: unknown) => void): Unsubscribe {
   const q = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", true));
-  return onSnapshot(q,
+  return listenMetered("clients.active", q,
     (snap) => {
       const clients = snap.docs
         .map((d) => ({ id: d.id, ...d.data() } as Client))
@@ -43,7 +44,7 @@ export function subscribeClients(cb: (clients: Client[]) => void, onError?: (err
 // 비활성(삭제된) 대상자 — 관리자 복구/완전삭제용
 export function subscribeInactiveClients(cb: (clients: Client[]) => void): Unsubscribe {
   const q = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", false));
-  return onSnapshot(q,
+  return listenMetered("clients.inactive", q,
     (snap) => {
       const clients = snap.docs
         .map((d) => ({ id: d.id, ...d.data() } as Client))
@@ -91,7 +92,7 @@ function subscribeScopedClients(
 
   // 팀이 없으면 축이 하나뿐이다 — 리스너를 괜히 늘리지 않는다.
   if (!hasRole(user, "staff") || teams.length === 0) {
-    return onSnapshot(assignedQuery,
+    return listenMetered("clients.assigned", assignedQuery,
       (snap) => cb(mergeClientSources([mapClients(snap)])),
       fail,
     );
@@ -110,7 +111,7 @@ function subscribeScopedClients(
   ];
 
   const sources: Client[][] = queries.map(() => []);
-  const unsubscribes = queries.map((q, index) => onSnapshot(q,
+  const unsubscribes = queries.map((q, index) => listenMetered(index === 0 ? "clients.assigned" : "clients.team", q,
     (snap) => {
       sources[index] = mapClients(snap);
       cb(mergeClientSources(sources));
@@ -158,7 +159,7 @@ function subscribeClientDirectoryForAdmin(
   const startFallback = () => { fallback ??= subscribeClients(cb, onError); };
   const stopFallback = () => { fallback?.(); fallback = null; };
 
-  const unsubscribe = onSnapshot(
+  const unsubscribe = listenMetered("directories.clients",
     doc(db, DIRECTORIES_COLLECTION, CLIENT_DIRECTORY_DOC_ID),
     (snap) => {
       // 조각(증분 갱신이 merge로 만든 부분 문서)을 전체로 믿으면 검색에서 대상자가 빠지고 오늘 근무가 사라진다.
