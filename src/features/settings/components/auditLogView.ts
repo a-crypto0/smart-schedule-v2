@@ -196,7 +196,9 @@ export function formatAuditSummary(log: AuditLog): string {
     if (log.action === "admin.schedule.recalc") {
       const s = log.summary;
       const skipped = s.skippedCount > 0 ? ` · 그 사이 바뀌어 건너뜀 ${s.skippedCount}건` : "";
-      return `${s.from} ~ ${s.to} ${s.services.join("·")} / 근무 ${s.changedCount}건${skipped}${s.incomplete ? " · 도중에 멈춤" : ""}`;
+      const dates = s.dates ? `공휴일이 바뀐 ${s.dates.length}일(${s.from} ~ ${s.to})` : `${s.from} ~ ${s.to}`;
+      const client = s.clientId ? ` ${s.clientName || "대상자"} 님만` : "";
+      return `${dates}${client} ${s.services.join("·")} / 근무 ${s.changedCount}건${skipped}${s.incomplete ? " · 도중에 멈춤" : ""}`;
     }
     if (log.action === "admin.data.reset.failed") {
       return `${log.summary.currentCollection ?? "시작 단계"} / 재개 필요 (${log.summary.operationId})`;

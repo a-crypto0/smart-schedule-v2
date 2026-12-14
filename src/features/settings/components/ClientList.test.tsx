@@ -24,6 +24,8 @@ const auth = vi.hoisted(() => ({ user: null as AppUser | null, admin: false }));
 
 // 비활성화 확인 창의 정리 서비스는 근무·할 일 서비스(Firebase)를 끌어와 대신한다.
 vi.mock("@/services/client-cleanup.service", () => ({ countClientFollowUps: vi.fn(), cleanUpClientFollowUps: vi.fn(), ClientCleanupError: Error }));
+// 대상자 편집의 자정 분할 다시 계산 알림이 부르는 서비스(Firebase를 끌어온다).
+vi.mock("@/services/scheduleRecalc.service", () => ({ previewScheduleRecalc: vi.fn(), applyScheduleRecalc: vi.fn() }));
 // ⚠️ users 쿼리 구독은 admin용(subscribeStaffAndWorkers)만 둔다 — staff 경로가 다른 users
 // 구독을 다시 부르면 "mock에 없는 export" 오류로 이 파일이 깨진다.
 vi.mock("@/services/client.service", () => ({

@@ -92,6 +92,11 @@ describe("audit log view helpers", () => {
     expect(formatAuditSummary(log)).toBe("2026-12-01 ~ 2026-12-31 돌봄코치·일용근로 / 근무 12건");
     expect(formatAuditSummary({ ...log, summary: { ...log.summary, skippedCount: 3, incomplete: true } }))
       .toBe("2026-12-01 ~ 2026-12-31 돌봄코치·일용근로 / 근무 12건 · 그 사이 바뀌어 건너뜀 3건 · 도중에 멈춤");
+    // 공휴일 변경 뒤 바뀐 날짜만, 자정 분할 변경 뒤 대상자 한 명만(설계 E32).
+    expect(formatAuditSummary({ ...log, summary: { ...log.summary, from: "2026-12-24", to: "2026-12-25", dates: ["2026-12-24", "2026-12-25"] } }))
+      .toBe("공휴일이 바뀐 2일(2026-12-24 ~ 2026-12-25) 돌봄코치·일용근로 / 근무 12건");
+    expect(formatAuditSummary({ ...log, summary: { ...log.summary, clientId: "c1", clientName: "김민수" } }))
+      .toBe("2026-12-01 ~ 2026-12-31 김민수 님만 돌봄코치·일용근로 / 근무 12건");
   });
 
   it("운영 스크립트 일괄 수정은 고친 문서 수·필드·변경 전 값 파일 이름을 보인다", () => {

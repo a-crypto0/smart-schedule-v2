@@ -198,7 +198,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/directories/rebuild` | 파생 요약 문서 자가 치유 (조각·누락 감지 시 원본에서 재생성, 사용자별 1시간 5회). admin이 아닌 화면의 인력 목록은 users 폴백 없이 이것에 기댄다. 공휴일 색인은 올해와 화면이 보낸 해(`?holidayYears=2025,2026` — 4개까지·올해 ±10년, 틀리면 400 `invalid-holiday-years`) 중 하나라도 조각이면 다시 쓴다 |
 | `/api/signup` | 자가 회원가입 (무인증). 하루(24시간 창) 100건 → 승인 대기 30건 → IP 분당 5건 → 전역 분당 30건 순으로 막는다. IP는 플랫폼 헤더(`x-vercel-forwarded-for`→`x-real-ip`, IPv6 /64)만 쓰고 클라이언트 `X-Forwarded-For`는 읽지 않는다 |
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount` ∧ `staffLinkedToWorker`로 판정(아래). 계정 생성·수정·가입 승인은 `roles` 배열만 받고 모르는 값이 하나라도 섞이면 400 `invalid-roles`(`parseRolesInput` — 단일 `role`도 400, B2-012·설계 D5-04). 계정 수정의 빈 소속·메모는 키를 지우고(D1-01), 팀은 `settings/teamConfig.teams`와 대조한다(지금 팀은 유지 — 400 `invalid-team`). 관리자 본인 사용 중지 400 `cannot-deactivate-self`, 마지막 활성 관리자의 사용 중지·관리자 역할 빼기 409 `cannot-remove-last-admin`(대상 문서 쓰기와 같은 트랜잭션에서 센다 — `server/access/activeAdmins.ts`, 막히면 먼저 바꾼 Auth를 되돌린다 `revertAccountMutation`). 계정 수정·사용 중지·가입 승인의 경로 uid 형식이 틀리면 400 `invalid-uid`. 승인 대기 계정은 사용 스위치로 켜지 않는다(409 `account-pending-approval` — 가입 승인으로, 설계 D4-02). 계정 화면의 사용 중지·다시 켜기·역할 변경은 확인 창이 내일부터의 근무·담당 건수와 남은 키 비우기를 묻는다. 데이터 초기화(`/api/admin/data-reset`)의 점검 표시는 `running`이고 10분 안에 갱신됐을 때만 인증 API를 503으로 막는다(`isDataResetLockActive` — 멈춘 `running`은 점검 아님, D4-03). 관리 › 데이터가 GET으로 상태(진행 중·멈춤·실패)를 보이고 같은 POST가 '이어서 초기화'다. Auth와 사용자 문서의 어긋남(`GET /api/admin/accounts` — 이름은 싣고 이메일은 없다)은 관리 › 데이터 '계정 점검'이 누를 때만 부른다(D9-04) |
-| `/api/admin/schedule-recalc` | 저장된 근무 다시 계산(**admin**, `checkRevoked`) — 관리 › 데이터 '근무 다시 계산'. 날짜(92일까지)·서비스를 받아 `apply: false`면 바뀔 근무·돌봄코치 한도 알림만(쓰기 0), `true`면 다시 읽고 다시 계획해 스크립트와 같은 배치(근무 + 게이트·신호 90건씩)로 쓴다. 읽은 뒤 바뀐 근무는 건너뛴다(`lastUpdateTime` 전제 조건 — `skippedCount`). 읽는 범위의 근무가 3,000건을 넘으면 400 `invalid-recalc-too-many`, 사용자별 1시간 20회. 고친 것이 있으면 변경 이력 '근무 다시 계산' 1건(도중에 멈추면 '도중에 멈춤') |
+| `/api/admin/schedule-recalc` | 저장된 근무 다시 계산(**admin**, `checkRevoked`) — 관리 › 데이터 '근무 다시 계산'과 공휴일·자정 분할을 바꾼 화면의 '영향 받는 근무' 칸. 날짜(92일까지 — 또는 날짜 목록 `dates` 31일까지, 가까운 날짜끼리 묶어 범위마다 읽는다)·서비스·선택 대상자 `clientId`(그 대상자만 — 같은 인력의 다른 대상자 활동지원·자부담도 읽어 일 4h 캡을 함께 맞춘다, 없는 대상자 400 `invalid-recalc-client`)를 받아 `apply: false`면 바뀔 근무·돌봄코치 한도 알림만(쓰기 0), `true`면 다시 읽고 다시 계획해 스크립트와 같은 배치(근무 + 게이트·신호 90건씩)로 쓴다. 읽은 뒤 바뀐 근무는 건너뛴다(`lastUpdateTime` 전제 조건 — `skippedCount`). 읽는 범위의 근무가 3,000건을 넘으면 400 `invalid-recalc-too-many`, 사용자별 1시간 20회. 고친 것이 있으면 변경 이력 '근무 다시 계산' 1건(도중에 멈추면 '도중에 멈춤') |
 | `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
 | `/api/admin/read-meter` | 오늘 읽기의 출처(설계 D7-03) — 계측 문서 `readMeter/{태평양 날짜}` 1건의 서버 경로·화면 구독별 상위 + Monitoring 총량 − 두 계측 = 못 센 몫(rules `get()`·한 번 읽기·오래 끊겼다 다시 붙은 구독). 관리 › 데이터 '읽기 나눠 보기'가 누를 때만, 점검 중에도. 계측이 꺼진 배포는 읽지 않고 `disabled` |
 | `/api/read-usage` | 오늘 Firestore 읽기 수 하나(**admin·staff** — Cloud Monitoring, 관리자 카드와 같은 인스턴스 1분 캐시). 지난달 복사·패턴 적용·CSV 패널이 보낼 근무가 생기면 받아(탭 1분 기억) '이 작업 예상(같은 계획의 청크별 서버 읽기 합) + 오늘 쓴 읽기'가 하루 한도를 넘을 것 같으면 '여러 날에 하세요'를 띄운다 — 막지 않고, 못 받으면 알리지 않는다(설계 D7-05) |
@@ -448,10 +448,11 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **시니어 회차 한도의 정본은 `serviceLimits.시니어`(정수 회차)**다. 읽을 때는 `getSeniorSessionLimit`
   (`domain/client/clientLimits.ts` — `serviceLimits.시니어` → 옛 `시니어SessionLimit` → 20)만 쓴다. 현황 표·근무 창이
   아무 화면도 쓰지 않는 옛 필드만 읽어 편집값이 늘 무시됐다(A2-004). 옛 필드는 마이그레이션 뒤 폐기한다.
-- **공휴일을 바꿔도 이미 저장된 근무의 가산(`bonusHours`)은 다시 계산되지 않는다.** 가산은 저장 시점의 공휴일로 계산해
-  문서에 저장하기 때문이다. 정산(급여·자부담·주거코치·장기요양 금액)만 게이트 bump로 바로 반영된다. 바로잡는 절차는
-  `docs/development/operations-scenarios.md` 시나리오 6(몇 건이면 근무 창에서 다시 저장, 많으면 관리 › 데이터 '근무 다시 계산'에 그 날짜를 시작일·종료일로 —
-  전날 밤 시작해 넘어온 근무도 고친다. 자격증명이 있는 운영자는 같은 계획의 재계산 스크립트 `--from`·`--to`, 설계 D10-07).
+- **공휴일·자정 분할을 바꿔도 이미 저장된 근무의 가산(`bonusHours`)은 저절로 다시 계산되지 않는다.** 가산은 저장 시점의 공휴일·대상자 설정으로 계산해
+  문서에 저장하기 때문이다. 정산(급여·자부담·주거코치·장기요양 금액)만 게이트 bump로 바로 반영된다. 바꾼 화면이 '영향 받는 근무' 칸으로 세고
+  다시 계산한다 — 공휴일은 바뀐 날짜들, 자정 분할은 그 대상자의 활동지원·자부담(관리자만 — 사회복지사는 관리자에게 부탁하라는 안내), 지난 달은 기본으로 뺀다
+  (대상 정본 `domain/schedule/scheduleRecalcTargets.ts`, 설계 E32). 그 밖의 절차는 `docs/development/operations-scenarios.md` 시나리오 6(관리 › 데이터 '근무 다시 계산'에
+  그 날짜를 시작일·종료일로 — 전날 밤 시작해 넘어온 근무도 고친다. 자격증명이 있는 운영자는 같은 계획의 재계산 스크립트 `--from`·`--to`, 설계 D10-07).
 - **돌봄코치·일용근로 휴게는 4시간마다 30분**(`calcBreakMinutes` — `domain/schedule/workCalculation.ts`)이고, **2026-12-01 이후 시작한 근무가
   정확히 4시간이면 0**이다(`FOUR_HOUR_BREAK_EXEMPT_FROM` — 근로자 동의 간주, 사용자 결정 2026-12-07 D6-12). 시행일은 근무 **시작일**로 판정해
   11-30 밤에 시작한 4시간은 옛 식(30분)이다. 4시간 1분~8시간은 30분, 8시간 30분은 1시간 그대로. 규칙 배포 전에 저장한 12월 근무는

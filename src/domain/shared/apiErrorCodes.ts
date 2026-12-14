@@ -89,6 +89,7 @@ export const API_ERROR_CODES = {
   "invalid-recalc-range": { group: "schedule", status: 400, message: "날짜를 확인하세요 — 시작일이 종료일보다 늦거나 기간이 너무 깁니다." },
   "invalid-recalc-services": { group: "schedule", status: 400, message: "다시 계산할 서비스를 하나 이상 고르세요." },
   "invalid-recalc-apply": { group: "schedule", status: 400, message: `다시 계산 요청이 올바르지 않습니다. ${RELOAD}` },
+  "invalid-recalc-client": { group: "schedule", status: 400, message: `다시 계산할 대상자를 찾지 못했습니다. ${RELOAD}` },
   "invalid-recalc-too-many": { group: "schedule", status: 400, message: "고른 날짜의 근무가 너무 많습니다. 날짜를 나눠 여러 번 실행하세요." },
 
   // 대상자

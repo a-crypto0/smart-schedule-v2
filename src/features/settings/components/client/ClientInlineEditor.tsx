@@ -1,13 +1,16 @@
 // src/features/settings/components/client/ClientInlineEditor.tsx
 // ClientList에서 분리한 대상자 편집 폼(이름·담당자·한도·바우처·이월).
 // 입력 상태는 useClientEditorForm 하나이고, 초기값·저장 규칙은 domain/client/clientEditorForm이 그대로 정한다 —
-// 담당자만 고르는 방법이 바뀌어(검색·선택 칩) AssignedStaffPicker로 나가 있다.
+// 담당자만 고르는 방법이 바뀌어(검색·선택 칩) AssignedStaffPicker로 나가 있다. 자정 분할을 바꾸면 저장 뒤 이미 저장된 근무를
+// 다시 계산하는 알림(관리자 — `ClientSplitRecalcNotice`, 설계 E32)이나 관리자에게 부탁하라는 안내(사회복지사)를 띄운다.
 "use client";
 import { useMemo, useState } from "react";
 import { saveClient, hardDeleteClient } from "@/services/client.service";
 import { AssignedStaffView, type StaffListEntry } from "./clientParts";
 import { AssignedStaffPicker } from "./AssignedStaffPicker";
 import { ClientDeactivateDialog } from "./ClientDeactivateDialog";
+import { ClientDeleteSection } from "./ClientDeleteSection";
+import { ClientSplitRecalcNotice, SPLIT_CHANGED_STAFF_NOTICE } from "./ClientSplitRecalcNotice";
 import { Button } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
 import toast from "react-hot-toast";
@@ -40,6 +43,7 @@ export function ClientInlineEditor({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmingDeactivate, setConfirmingDeactivate] = useState(false);
+  const [splitChanged, setSplitChanged] = useState(false);
 
   // 담당자·팀·한도·바우처·이월·가용성 입력은 폼 하나(useClientEditorForm)가 든다.
   const { form, setField, toggleAssigned, errors, buildUpdate, welfareChanged } = useClientEditorForm(client);
@@ -74,11 +78,14 @@ export function ClientInlineEditor({
       return;
     }
     const { updates, deleteFields } = request;
+    const splitToggled = form.splitBonusAtMidnight !== (client.splitBonusAtMidnight === true);
 
     setSaving(true);
     try {
       await saveClient(updates, client.id, { deleteFields });
       toast.success("저장됐습니다.");
+      if (splitToggled && isAdminUser) setSplitChanged(true);
+      else if (splitToggled) toast(SPLIT_CHANGED_STAFF_NOTICE, { duration: 10000 });
     } catch (e) {
       toast.error(apiErrorText(e, "저장하지 못했습니다."));
     } finally {
@@ -176,27 +183,12 @@ export function ClientInlineEditor({
         <Button size="sm" variant="secondary" onClick={onClose}>닫기</Button>
       </div>
 
+      {splitChanged && (
+        <ClientSplitRecalcNotice clientId={client.id} clientName={client.name} onClose={() => setSplitChanged(false)} />
+      )}
+
       {isAdminUser && (
-        <div className="pt-3 border-t border-border space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">삭제</p>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setConfirmingDeactivate(true)}
-              disabled={deleting}
-              className="flex-1 text-xs px-3 py-2 rounded-lg border border-border text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
-            >
-              비활성화 (이력 보존)
-            </button>
-            <button
-              onClick={handleHardDelete}
-              disabled={deleting}
-              className="flex-1 text-xs px-3 py-2 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 disabled:opacity-50 transition-colors"
-            >
-              완전 삭제
-            </button>
-          </div>
-          <p className="text-xs text-muted-foreground">완전 삭제는 근무·할일·패턴 이력이 전혀 없을 때만 가능합니다(잘못 추가한 대상자 정리용).</p>
-        </div>
+        <ClientDeleteSection deleting={deleting} onDeactivate={() => setConfirmingDeactivate(true)} onHardDelete={handleHardDelete} />
       )}
       {confirmingDeactivate && (
         <ClientDeactivateDialog

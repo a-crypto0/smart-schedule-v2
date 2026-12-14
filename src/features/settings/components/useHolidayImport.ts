@@ -11,10 +11,10 @@ import type { HolidayApiKeyStatus } from "@/features/settings/components/Holiday
  * 가산은 근무를 **저장할 때** 그때의 공휴일로 계산해 근무 문서에 넣는다(`/api/schedules`).
  * 그래서 공휴일을 추가·삭제·불러와도 이미 저장된 근무의 가산(현황 표의 사용 시간·달력 표시)은
  * 그대로다 — 예전 화면은 "자동 가산"이라고만 써서 관리자가 다시 저장할 이유를 몰랐다(A6-006).
- * 급여·자부담 정산은 공휴일을 다시 읽어 계산하므로 바로 반영된다.
- * 절차는 `docs/development/operations-scenarios.md` 시나리오 6.
+ * 급여·자부담 정산은 공휴일을 다시 읽어 계산하므로 바로 반영된다. 바뀐 날짜는 패널의 '영향 받는 근무' 알림
+ * (`HolidayRecalcNotice` — 설계 E32)이 세고 다시 계산한다. 절차는 `docs/development/operations-scenarios.md` 시나리오 6.
  */
-export const RESAVE_HINT = "이미 저장된 근무의 가산은 바뀌지 않습니다 — 그 날짜 근무를 근무 창에서 다시 저장하면 새로 계산됩니다.";
+export const RESAVE_HINT = "이미 저장된 근무의 가산은 저절로 바뀌지 않습니다 — 아래 '공휴일이 바뀐 날짜' 칸에서 세어 보고 다시 계산하세요.";
 /** 성공 토스트지만 할 일(다시 저장)이 담겨 있어 기본 2초보다 오래 띄운다. */
 export const NOTICE_DURATION = 8000;
 
@@ -58,7 +58,11 @@ function announceFailure(year: number, error: unknown): void {
   }
 }
 
-export function useHolidayImport(keyStatus: HolidayApiKeyStatus, onImported: (year: number) => void) {
+export function useHolidayImport(
+  keyStatus: HolidayApiKeyStatus,
+  onImported: (year: number) => void,
+  onDatesChanged: (dates: string[]) => void,
+) {
   const [fetchYear, setFetchYear] = useState(new Date().getFullYear());
   const [loading, setLoading] = useState(false);
   const [outcome, setOutcome] = useState<HolidayImportOutcome | null>(null);
@@ -74,6 +78,7 @@ export function useHolidayImport(keyStatus: HolidayApiKeyStatus, onImported: (ye
       // 불러오기가 안 된 것처럼 보였다.
       onImported(year);
       announce(year, result);
+      if (result.changedDates.length > 0) onDatesChanged(result.changedDates);
       if (result.created.length > 0 || result.keptManual.length > 0) {
         setOutcome({ year, created: result.created, keptManual: result.keptManual });
       }
