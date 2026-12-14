@@ -1,7 +1,7 @@
 // src/features/settings/components/AccountList.tsx
 "use client";
 // 계정 관리 화면 — 머리줄(요약·계정 추가), 새 계정 폼, CSV 일괄 등록, 찾기, 가입 승인 대기, 활성·비활성 목록, 수정·비밀번호 재설정 창.
-// 상태·동작은 useAccountManagement, 구역은 account/ 아래 컴포넌트가 그리고 이 파일은 엮기만 한다(B1 3-E).
+// 상태·동작은 useAccountManagement(사용 중지·역할 바꾸기의 확인은 useAccountChanges), 구역은 account/ 아래 컴포넌트가 그리고 이 파일은 엮기만 한다(B1 3-E).
 import { ACCOUNT_CSV_HELP } from "@/domain/access/accountCsv";
 import { Button } from "@/components/ui/Button";
 import { Pagination } from "@/components/ui/Pagination";
@@ -15,6 +15,7 @@ import { EditAccountModal } from "./account/EditAccountModal";
 import { PendingSignupList } from "./account/PendingSignupList";
 import { ResetPasswordDialog } from "./account/ResetPasswordDialog";
 import { useAccountManagement } from "./account/useAccountManagement";
+import { useAccountChanges } from "./account/useAccountChanges";
 import { formatRoleLabels } from "@/domain/access/roles";
 
 export function AccountList() {
@@ -53,8 +54,6 @@ export function AccountList() {
     downloadTemplate,
     handleAdd,
     toggleFormRole,
-    handleToggle,
-    handleSaveRoles,
     rolesForPending,
     togglePendingRole,
     handleResolveSignup,
@@ -64,6 +63,7 @@ export function AccountList() {
     handleClosePasswordReset,
     setFormField,
   } = useAccountManagement();
+  const changes = useAccountChanges();
 
   /** 활성·비활성 목록이 같은 행을 쓴다. */
   const renderRow = (a: AppUser) => (
@@ -72,8 +72,8 @@ export function AccountList() {
       account={a}
       onEdit={() => setEditTarget(a)}
       onResetPassword={() => handleResetPasswordClick(a.uid, a.name)}
-      onToggleActive={() => handleToggle(a.uid, a.isActive)}
-      onSaveRoles={(roles) => handleSaveRoles(a, roles)}
+      onToggleActive={() => changes.toggleActive(a)}
+      onSaveRoles={(roles) => changes.saveRoles(a, roles)}
     />
   );
 
@@ -186,6 +186,7 @@ export function AccountList() {
         onCopy={handleCopyPassword}
         onClose={handleClosePasswordReset}
       />
+      {changes.dialog}
     </div>
   );
 }

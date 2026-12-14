@@ -29,7 +29,7 @@ export function AssignedStaffPicker({
 }) {
   const [query, setQuery] = useState("");
 
-  // 이름 순은 구독이 이미 맞춰 준다(subscribeStaffAndWorkers) — 여기서는 활성만 남긴다.
+  // 이름 순은 구독이 이미 맞춰 준다(subscribeStaffAndWorkers — 사용 중지 계정 포함) — 후보는 활성만 남긴다.
   const activeStaff = useMemo(
     () => staffList.filter((u) => u.isActive !== false && !!u.uid),
     [staffList],
@@ -41,6 +41,12 @@ export function AssignedStaffPicker({
     () => activeStaff.filter((u) => assignedIds.has(u.uid!)),
     [activeStaff, assignedIds],
   );
+  // 사용 중지·목록에 없는 계정도 담당 배열에 남는다 — 따로 보여 뺄 수 있게 한다(설계 D4-02 ②). 예전에는 보이지 않아 뺄 길이 없었다.
+  const unavailable = useMemo(() => {
+    const activeIds = new Set(activeStaff.map((u) => u.uid));
+    const nameOf = new Map(staffList.map((u) => [u.uid, u.name]));
+    return [...assignedIds].filter((id) => !activeIds.has(id)).map((uid) => ({ uid, name: nameOf.get(uid) }));
+  }, [activeStaff, assignedIds, staffList]);
 
   const groups = useMemo(
     () =>
@@ -81,26 +87,7 @@ export function AssignedStaffPicker({
         </span>
       </div>
 
-      {assigned.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-muted-foreground">배정됨</span>
-          {assigned.map((u) => (
-            <button
-              key={u.uid}
-              type="button"
-              onClick={() => onToggle(u.uid!)}
-              title={`${u.name} 담당 해제`}
-              className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 py-0.5 pl-2 pr-1.5 text-foreground hover:bg-primary/20"
-            >
-              {u.name}
-              <svg className="size-3 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-              <span className="sr-only">담당 해제</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <AssignedChips assigned={assigned} unavailable={unavailable} onToggle={onToggle} />
 
       {/* 후보 목록은 높이를 묶어 둔다 — 150명이 그대로 펼쳐지면 아래 한도 입력이 화면 밖으로 밀린다. */}
       <div className="max-h-56 overflow-auto rounded-lg border border-border p-2 custom-scrollbar">
@@ -128,5 +115,57 @@ export function AssignedStaffPicker({
         )}
       </div>
     </div>
+  );
+}
+
+const CHIP = "inline-flex items-center gap-1 rounded-full border py-0.5 pl-2 pr-1.5 text-foreground";
+
+function RemoveIcon() {
+  return (
+    <svg className="size-3 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+    </svg>
+  );
+}
+
+/** 배정된 사람 칩 줄 — 누르면 담당에서 뺀다. 사용 중지·목록에 없는 계정은 따로 한 줄(이 사람에게는 근무를 배정할 수 없다). */
+function AssignedChips({
+  assigned,
+  unavailable,
+  onToggle,
+}: {
+  assigned: StaffListEntry[];
+  unavailable: { uid: string; name?: string }[];
+  onToggle: (uid: string) => void;
+}) {
+  return (
+    <>
+      {assigned.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-muted-foreground">배정됨</span>
+          {assigned.map((u) => (
+            <button key={u.uid} type="button" onClick={() => onToggle(u.uid!)} title={`${u.name} 담당 해제`}
+              className={`${CHIP} border-primary/40 bg-primary/10 hover:bg-primary/20`}>
+              {u.name}
+              <RemoveIcon />
+              <span className="sr-only">담당 해제</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {unavailable.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="사용 중지된 담당자">
+          <span className="text-amber-700">사용 중지·없는 계정 — 빼고 저장하세요</span>
+          {unavailable.map((u) => (
+            <button key={u.uid} type="button" onClick={() => onToggle(u.uid)} title={`${u.name ?? "목록에 없는 계정"} 담당 해제`}
+              className={`${CHIP} border-amber-300 bg-amber-50 hover:bg-amber-100`}>
+              {u.name ? `${u.name} (사용 중지)` : "목록에 없는 계정"}
+              <RemoveIcon />
+              <span className="sr-only">담당 해제</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

@@ -1,5 +1,6 @@
 // src/server/routes/holidays.test.ts
-// 공휴일 저장 경로 — 값이 같은 재동기화는 아무것도 쓰지 않는지(B4-004), 월별 외부 API 실패가
+// 공휴일 저장 경로 — 값이 같은 재동기화는 아무것도 쓰지 않는지(B4-004), 불러오기가 수동 날짜를 덮지 않고 새로 생긴 날을
+// 따로 알리는지(설계 D4-06), 월별 외부 API 실패가
 // 빈 목록이 아니라 오류로 돌아가는지(A4-002), 월별 조회가 인증 거부를 표준 코드로 돌려주는지(A3-033), API 키 저장이
 // 감사 로그에 키를 싣지 않는지(A3-008). 역할 행렬은 `editRoutes.access.test.ts`.
 //
@@ -84,7 +85,7 @@ describe("holidays POST — 바뀐 날짜만 쓴다", () => {
     const response = await POST(request("POST", { items: RESYNC }));
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ success: true, changedDates: [] });
+    expect(await response.json()).toEqual({ success: true, changedDates: [], createdDates: [], keptManualDates: [] });
     // 비교는 받은 날짜의 원본만 읽는다(요청 항목 수만큼).
     expect(mocks.getAll).toHaveBeenCalledTimes(1);
     expect((mocks.getAll.mock.calls[0] as Ref[]).map((ref) => ref.path)).toEqual(Object.keys(SYNCED));
@@ -96,7 +97,9 @@ describe("holidays POST — 바뀐 날짜만 쓴다", () => {
     const items = [...RESYNC, { date: "2026-10-02", name: "임시공휴일" }];
     const response = await POST(request("POST", { items }));
 
-    expect(await response.json()).toEqual({ success: true, changedDates: ["2026-10-02"] });
+    expect(await response.json()).toEqual({
+      success: true, changedDates: ["2026-10-02"], createdDates: ["2026-10-02"], keptManualDates: [],
+    });
     expect(writesTo("holidays/")).toEqual([[expect.objectContaining({ path: "holidays/2026-10-02" }), { name: "임시공휴일" }]]);
     const audits = writesTo("auditLogs/");
     expect(audits).toHaveLength(1);
@@ -113,13 +116,62 @@ describe("holidays POST — 바뀐 날짜만 쓴다", () => {
     expect(bumps[0][1]).toMatchObject({ version: FieldValue.increment(1) });
   });
 
-  it("이름이 같아도 수동 여부가 다르면 바뀐 것으로 쓴다", async () => {
-    useStored({ "holidays/2026-01-01": { name: "신정", isManual: true } });
-    const response = await POST(request("POST", { items: [{ date: "2026-01-01", name: "신정" }] }));
+  it("이름이 같아도 수동으로 바꾸면 바뀐 것으로 쓴다", async () => {
+    useStored({ "holidays/2026-01-01": { name: "신정" } });
+    const response = await POST(request("POST", { items: [{ date: "2026-01-01", name: "신정", isManual: true }] }));
 
-    expect(await response.json()).toEqual({ success: true, changedDates: ["2026-01-01"] });
-    expect(writesTo("holidays/")).toEqual([[expect.objectContaining({ path: "holidays/2026-01-01" }), { name: "신정" }]]);
+    expect(await response.json()).toEqual({ success: true, changedDates: ["2026-01-01"], createdDates: [], keptManualDates: [] });
+    expect(writesTo("holidays/")).toEqual([[expect.objectContaining({ path: "holidays/2026-01-01" }), { name: "신정", isManual: true }]]);
     expect(writesTo("reportSources/")).toHaveLength(1);
+  });
+
+  it("불러온 항목(수동 표시 없음)은 수동으로 넣은 날을 덮지 않고 따로 알린다 — 이름이 달라도", async () => {
+    useStored({
+      "holidays/2026-01-01": { name: "신정", isManual: true },
+      "holidays/2026-06-03": { name: "센터 휴무", isManual: true },
+    });
+    const response = await POST(request("POST", { items: [
+      { date: "2026-01-01", name: "신정" },
+      { date: "2026-06-03", name: "전국동시지방선거" },
+    ] }));
+
+    expect(await response.json()).toEqual({
+      success: true, changedDates: [], createdDates: [], keptManualDates: ["2026-01-01", "2026-06-03"],
+    });
+    expect(mocks.set).not.toHaveBeenCalled();
+  });
+
+  it("수동 날짜는 수동 항목(관리자 추가)이 고친다", async () => {
+    useStored({ "holidays/2026-06-03": { name: "센터 휴무", isManual: true } });
+    const response = await POST(request("POST", { items: [{ date: "2026-06-03", name: "선거일", isManual: true }] }));
+
+    expect(await response.json()).toMatchObject({ changedDates: ["2026-06-03"], keptManualDates: [] });
+    expect(writesTo("holidays/")[0][1]).toEqual({ name: "선거일", isManual: true });
+  });
+
+  it("근로자의날 자동 표시는 수동과 따로 쓰고, 변경 이력에도 남긴다", async () => {
+    useStored({});
+    const response = await POST(request("POST", { items: [{ date: "2026-05-01", name: "근로자의날", isAutoAdded: true }] }));
+
+    expect(await response.json()).toMatchObject({ changedDates: ["2026-05-01"], createdDates: ["2026-05-01"] });
+    expect(writesTo("holidays/")[0][1]).toEqual({ name: "근로자의날", isAutoAdded: true });
+    expect(writesTo("auditLogs/")[0][1]).toMatchObject({ summary: { date: "2026-05-01", name: "근로자의날", isAutoAdded: true } });
+  });
+
+  it("옛 불러오기가 수동으로 적은 근로자의날은 수동으로 남는다 — 자동 항목이 덮지 않는다", async () => {
+    useStored({ "holidays/2026-05-01": { name: "근로자의날", isManual: true } });
+    const response = await POST(request("POST", { items: [{ date: "2026-05-01", name: "근로자의날", isAutoAdded: true }] }));
+
+    expect(await response.json()).toMatchObject({ changedDates: [], keptManualDates: ["2026-05-01"] });
+    expect(mocks.set).not.toHaveBeenCalled();
+  });
+
+  it("수동이면서 자동인 항목은 400 invalid-holiday-input — 읽지 않는다", async () => {
+    const response = await POST(request("POST", { items: [{ date: "2026-05-01", name: "근로자의날", isManual: true, isAutoAdded: true }] }));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid-holiday-input" });
+    expect(mocks.getAll).not.toHaveBeenCalled();
   });
 
   it("바뀐 날짜가 있는 해만 게이트를 올린다", async () => {
@@ -140,7 +192,9 @@ describe("holidays POST — 바뀐 날짜만 쓴다", () => {
       { date: "2026-06-03", name: "전국동시지방선거" },
     ] }));
 
-    expect(await response.json()).toEqual({ success: true, changedDates: ["2026-06-03"] });
+    expect(await response.json()).toEqual({
+      success: true, changedDates: ["2026-06-03"], createdDates: ["2026-06-03"], keptManualDates: [],
+    });
     expect(mocks.getAll.mock.calls[0]).toHaveLength(1);
     expect(writesTo("holidays/")).toEqual([[expect.objectContaining({ path: "holidays/2026-06-03" }), { name: "전국동시지방선거" }]]);
   });

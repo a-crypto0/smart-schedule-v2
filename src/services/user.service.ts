@@ -12,12 +12,14 @@ import { COLLECTIONS } from "@/constants";
 import type { AppUser } from "@/types";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
-// 활성 사회복지사 + 지원인력 + 관리자 (admin 전용 디렉터리, 겸직 포함)
+/**
+ * 관리자·사회복지사·지원인력 — **사용 중지 계정 포함**(관리자 대상자 화면의 담당자 표시·선택용). 담당 배열에 남은 사용 중지 계정을
+ * 이름과 함께 보여 뺄 수 있게 한다(설계 D4-02 ②) — 후보 목록은 화면이 활성만 남긴다. 사용 중지 계정 수만큼 읽기가 는다.
+ */
 export function subscribeStaffAndWorkers(cb: (users: AppUser[]) => void): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.USERS),
     where("roles", "array-contains-any", ["staff", "worker", "admin"]),
-    where("isActive", "==", true)
   );
   return onSnapshot(q,
     (snap) => {

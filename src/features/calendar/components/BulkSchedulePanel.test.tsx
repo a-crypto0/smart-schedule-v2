@@ -3,6 +3,7 @@
 // 일괄 수정이 서버와 같은 판정으로 계획을 짜는지 — 2인 동시 지원 표시를 실어 보내고(A2-007), 서버가 거부할 근무는
 // 이유를 보이며 미리 건너뛴다(3-2). 옛 패널은 짝 근무를 늘 "충돌"로 빼고, 담당 밖 인력을 그대로 보내 배치째 거부됐다.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser, Client, Schedule, Worker } from "@/types";
 
@@ -42,7 +43,7 @@ const pairB = shift({ id: "pair-b", workerId: "w2", workerName: "이번", pairSu
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.fetchValidation.mockResolvedValue([pairA, pairB]);
-  mocks.save.mockResolvedValue(undefined);
+  mocks.save.mockResolvedValue([]);
 });
 
 function panel(editTargets: Schedule[]) {
@@ -89,5 +90,49 @@ describe("일괄 수정 — 서버와 같은 판정", () => {
 
     expect(await screen.findByText("담당이 아니거나 사용 중지된 지원인력·대상자라 1건 건너뜀")).toBeTruthy();
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+});
+
+/** 토스트 내용의 글자 — 지우기 단추가 붙은 안내는 그려서 읽는다(단추 이름도 들어간다). */
+function toastText(content: unknown): string {
+  if (typeof content === "string") return content;
+  const { container, unmount } = render((content as (t: { id: string }) => ReactElement)({ id: "t" }));
+  const text = container.textContent ?? "";
+  unmount();
+  return text;
+}
+
+describe("일괄 작성·수정 — 바로 저장 안내와 '방금 만든 N건 지우기' (설계 D9-02)", () => {
+  it("일괄 작성은 끝 안내에 만든 근무를 지우는 단추를 붙인다", async () => {
+    mocks.fetchValidation.mockResolvedValue([]);
+    mocks.save.mockResolvedValue(["n1", "n2"]);
+    const onClose = vi.fn();
+    render(
+      <BulkSchedulePanel
+        mode="create" selectedDates={["2026-09-07", "2026-09-08"]} editTargets={[]} clients={clients} workers={workers}
+        holidaySet={new Set()} user={ADMIN} validationScope={null} presetClientId="c1" onClose={onClose}
+      />,
+    );
+    expect(screen.getByRole("note").textContent).toContain("방금 만든 N건 지우기");
+    fireEvent.change(screen.getByLabelText("지원인력"), { target: { value: "w1" } });
+    const save = await screen.findByRole("button", { name: "2건 저장" });
+    fireEvent.click(save);
+
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledTimes(1));
+    const text = toastText(mocks.success.mock.calls[0][0]);
+    expect(text).toContain("2건을 생성했습니다.");
+    expect(text).toContain("방금 만든 2건 지우기");
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("일괄 수정은 바로 저장한다고만 적고 끝 안내에 지우기 단추가 없다(새로 만든 근무가 없다)", async () => {
+    panel([pairA]);
+    expect(screen.getByRole("note").textContent).toContain("실제 근무에 바로 저장합니다.");
+    expect(screen.getByRole("note").textContent).not.toContain("지우기");
+    fireEvent.click(screen.getByLabelText("메모"));
+    fireEvent.change(screen.getByPlaceholderText("선택사항"), { target: { value: "함께 외출" } });
+    fireEvent.click(await screen.findByRole("button", { name: "1건 저장" }));
+
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("1건을 수정했습니다."));
   });
 });

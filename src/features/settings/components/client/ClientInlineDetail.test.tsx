@@ -3,6 +3,7 @@
 // 대상자 상세의 확장형 줄 — 확장형은 입력한 이용 시간이 아니라 그 해 정해진 시간(2026년 20h)을 활동지원
 // **복지부**에서 뺀다(업무 결정 2026-11-10, A2-002). 이용 시간을 '차감'으로 보이면 현황 표(20h)와 숫자가
 // 어긋나 운영자가 어느 쪽이 맞는지 알 수 없다. 현황 ①과 같은 값을 보이는지 고정한다.
+// 기준 연도 없는 옛 대상자 경고는 `reseedsCarryoverEveryYear` 하나로 — 시작월만 1월이 아닌 사람도 경고한다(설계 D6-06).
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@/types";
@@ -66,5 +67,32 @@ describe("ClientInlineDetail — 주간활동 확장형 줄", () => {
       staffList={[]}
     />);
     expect(extendedLine()).toBeNull();
+  });
+});
+
+describe("ClientInlineDetail — 이월 기준 연도 없는 옛 대상자 경고 (설계 D6-06)", () => {
+  afterEach(cleanup);
+  const warning = () => screen.queryByText(/복지부 이월 시작 연도 미설정/)?.textContent ?? null;
+  const base = { serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 } } as const;
+
+  it("시작값이 0이어도 시작월이 1월이 아니면 해마다 0으로 다시 시작한다고 경고한다", () => {
+    render(<ClientInlineDetail client={client({ ...base, 활동지원CarryoverStartMonth: 3 })} staffList={[]} />);
+    expect(warning()).toContain("매년 3월마다 이월이 시작값 0h로 다시 시작합니다");
+  });
+
+  it("시작값이 있으면 그 값으로 다시 시작한다고 경고한다", () => {
+    render(<ClientInlineDetail client={client({ ...base, 활동지원InitialCarryover: 12 })} staffList={[]} />);
+    expect(warning()).toContain("매년 1월마다 이월이 시작값 12h로 다시 시작합니다");
+  });
+
+  it("기준 연도가 있거나 이월 설정이 기본값이면 경고하지 않는다", () => {
+    render(<ClientInlineDetail
+      client={client({ ...base, 활동지원CarryoverStartMonth: 3, 활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 12 })}
+      staffList={[]}
+    />);
+    expect(warning()).toBeNull();
+    cleanup();
+    render(<ClientInlineDetail client={client({ ...base })} staffList={[]} />);
+    expect(warning()).toBeNull();
   });
 });

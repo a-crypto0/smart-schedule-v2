@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
-import { buildVoucherFillPlan, type ShortfallStrategy, type VoucherStatus } from "@/domain/voucher/voucherAutoFill";
+import { buildVoucherFillPlan, type ShortfallStrategy, type VoucherFillPlan, type VoucherStatus } from "@/domain/voucher/voucherAutoFill";
 import { deleteSchedulesBatch, saveSchedulesBatch } from "@/services/schedule.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
@@ -45,6 +45,23 @@ function fmtRemaining(v: VoucherStatus): string {
     return r < 0 ? `${Math.round(-r).toLocaleString()}원 초과` : `${Math.round(r).toLocaleString()}원 남음`;
   }
   return r < 0 ? `${fmt(-r)}h 초과` : `${fmt(r)}h 남음`;
+}
+
+/** 적용 결과의 건수 — "추가 N건 변경 N건 축소 N건" 중 있는 것만. */
+function planCounts(plan: VoucherFillPlan): string {
+  return [
+    plan.additions.length > 0 ? `추가 ${plan.additions.length}건` : "",
+    plan.conversions.length > 0 ? `변경 ${plan.conversions.length}건` : "",
+    plan.removals.length > 0 ? `축소(지우기) ${plan.removals.length}건` : "",
+  ].filter(Boolean).join(" · ");
+}
+
+/**
+ * 적용 전 확인(설계 D9-02) — 제안은 근무를 지운 뒤 저장해 '방금 만든 근무 지우기'로 되돌릴 수 없다(지운 근무를 다시 저장하면 판정이
+ * 다시 돈다). 그래서 다른 여러 건 만들기와 달리 끝 안내의 지우기 단추 대신 보내기 전에 묻는다.
+ */
+function confirmVoucherApply(plan: VoucherFillPlan): boolean {
+  return window.confirm(`바우처 조정 제안을 실제 근무에 바로 반영합니다.\n${planCounts(plan)}\n적용한 뒤에는 한 번에 되돌릴 수 없습니다. 적용할까요?`);
 }
 
 export function VoucherAutoFillPanel({
@@ -106,6 +123,7 @@ export function VoucherAutoFillPanel({
       toast.error("적용할 제안이 없습니다.");
       return;
     }
+    if (!confirmVoucherApply(plan)) return;
     setApplying(true);
     try {
       // 추가 + 서비스 변경(같은 id update)을 한 번에 저장 — 서버가 clientName/hours/가산 재산출.
@@ -125,12 +143,7 @@ export function VoucherAutoFillPanel({
       if (writes.length > 0) {
         await saveSchedulesBatch(writes);
       }
-      toast.success(
-        "제안을 적용했습니다." +
-        (plan.additions.length > 0 ? ` 추가 ${plan.additions.length}건` : "") +
-        (plan.conversions.length > 0 ? ` 변경 ${plan.conversions.length}건` : "") +
-        (plan.removals.length > 0 ? ` 축소 ${plan.removals.length}건` : ""),
-      );
+      toast.success(`제안을 적용했습니다. ${planCounts(plan)}`);
       onClose();
     } catch (error) {
       toast.error(scheduleErrorMessage(error, "제안 적용 중 오류가 발생했습니다. 실제 근무표를 확인해주세요."));

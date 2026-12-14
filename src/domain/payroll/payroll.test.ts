@@ -119,21 +119,49 @@ describe("payroll helpers", () => {
     expect(csv).toContain("합계,,,전체,8,0,0,0,8");
   });
 
-  it("applies per-worker wage with default fallback to compute monthly pay", () => {
+  it("급여 표의 주거코치 줄은 주거코치 표와 같은 8항목 합이다 — 지급환산 × 시급이 아니다(설계 D6-09)", () => {
     const summary = summarizePayroll({
       schedules: [scheduleBase],          // Worker 1, 일용근로 8h → 지급환산 8h
-      houseCoachShifts: [shiftBase],       // Coach 1, 야간 → 지급환산 16.5h (기본 11 + 연장 1.5 + 야간 4)
+      houseCoachShifts: [shiftBase],       // Coach 1, 야간 → 근로 11h · 연장 3h · 야간 8h
       holidaySet: new Set<string>(),
     });
-    const pay = applyPayrollRates(summary, { defaultRate: 10000, rates: { "coach-1": 20000 } });
+    const pay = applyPayrollRates(summary, { defaultRate: 10000, rates: { "coach-1": 20000 } }, null);
 
     const worker = pay.rows.find((row) => row.workerId === "worker-1")!;
     const coach = pay.rows.find((row) => row.workerId === "coach-1")!;
     expect(worker.hourlyWage).toBe(10000);
     expect(worker.monthlyPay).toBe(80000);   // 8h * 10000
     expect(coach.hourlyWage).toBe(20000);
-    expect(coach.monthlyPay).toBe(330000);    // 16.5h * 20000
-    expect(pay.totalPay).toBe(410000);
+    // 기본급 11h×20,000 + 연장 3h×10,000 + 야간 8h×10,000 + 주휴 11h×4,000 = 374,000 (예전 16.5h × 20,000 = 330,000)
+    expect(coach.monthlyPay).toBe(374000);
+    expect(coach.monthlyPay).toBe(pay.coach.rows[0].totalPay);
+    expect(pay.totalPay).toBe(454000);
+  });
+
+  it("겸직자는 급여 종류마다 시급이 다르다 — 종류 키 → 옛 인력 키 → 기본 시급(설계 D6-09)", () => {
+    const summary = summarizePayroll({
+      schedules: [
+        scheduleBase,                                                        // 일용근로 8h
+        { ...scheduleBase, id: "schedule-2", date: "2026-06-02", service: "돌봄코치" }, // 돌봄코치 8h
+      ],
+      houseCoachShifts: [{ ...shiftBase, coachId: "worker-1", coachName: "Worker 1" }],
+      holidaySet: new Set<string>(),
+    });
+    const pay = applyPayrollRates(summary, {
+      defaultRate: 10000,
+      rates: { "worker-1": 12000, "worker-1/돌봄코치": 15000 },
+    }, null);
+
+    expect(pay.rows.map((row) => [row.payType, row.hourlyWage])).toEqual([
+      ["돌봄코치", 15000],        // 종류 키
+      ["일용근로", 12000],        // 옛 인력 키 — 모든 종류의 기본값
+      ["주거코치 근무", 12000],
+    ]);
+    expect(pay.rows[0].monthlyPay).toBe(120000);
+    expect(pay.rows[1].monthlyPay).toBe(96000);
+    expect(pay.coach.rows[0].hourlyWage).toBe(12000);
+    expect(pay.rows[2].monthlyPay).toBe(pay.coach.rows[0].totalPay);
+    expect(pay.totalPay).toBe(120000 + 96000 + pay.coach.rows[0].totalPay);
   });
 
   it("adds wage and amount columns to the CSV when a rate sheet is provided", () => {
@@ -142,9 +170,11 @@ describe("payroll helpers", () => {
       houseCoachShifts: [],
       holidaySet: new Set<string>(),
     });
-    const csv = buildPayrollCsv(summary, { year: 2026, month: 6 }, { defaultRate: 10000, rates: {} });
+    const csv = buildPayrollCsv(summary, { year: 2026, month: 6 }, { sheet: { defaultRate: 10000, rates: {} }, coachConfig: null });
 
     expect(csv).toContain("구분,일자,직원,서비스,기본시간,연장가산(0.5x),야간가산(0.5x),휴일가산(0.5x),지급환산시간,시급,금액");
+    expect(csv).toContain("직원별,직원,급여 종류,건수,기본시간,연장가산,야간가산,휴일가산,지급환산시간,시급,월급");
+    expect(csv).toContain("요약,Worker 1,일용근로,1,8,0,0,0,8,10000,80000");
     expect(csv).toContain("상세,2026-06-01,Worker 1,일용근로,8,0,0,0,8,10000,80000");
     expect(csv).toContain("합계,,,전체,8,0,0,0,8,,80000");
   });
@@ -157,11 +187,25 @@ describe("buildPayrollCsv — 수식 무해화 (B5-008)", () => {
       houseCoachShifts: [{ ...shiftBase, coachName: "-코치" }],
       holidaySet: new Set<string>(),
     });
-    const csv = buildPayrollCsv(summary, { year: 2026, month: 6 }, { defaultRate: 10000, rates: {} });
+    const csv = buildPayrollCsv(summary, { year: 2026, month: 6 }, { sheet: { defaultRate: 10000, rates: {} }, coachConfig: null });
 
     expect(csv).toContain(`상세,2026-06-01,"'=HYPERLINK(""http://x.test"",""급여"")",일용근로,8,0,0,0,8,10000,80000`);
-    expect(csv).toContain(`요약,"'=HYPERLINK(""http://x.test"",""급여"")",1,8,0,0,0,8,10000,80000`);
-    expect(csv).toContain("요약,'-코치,");
+    expect(csv).toContain(`요약,"'=HYPERLINK(""http://x.test"",""급여"")",일용근로,1,8,0,0,0,8,10000,80000`);
+    expect(csv).toContain("요약,'-코치,주거코치 근무,");
     expect(csv).not.toMatch(/(^|,)=HYPERLINK/m);
+  });
+});
+
+describe("buildPayrollCsv — 주거코치 금액 한 식 (설계 D6-09)", () => {
+  it("주거코치 근무는 건별 금액 대신 월급여에 반영한다고 적고, 요약·합계는 8항목 합을 쓴다", () => {
+    const summary = summarizePayroll({ schedules: [scheduleBase], houseCoachShifts: [shiftBase], holidaySet: new Set<string>() });
+    const csv = buildPayrollCsv(summary, { year: 2026, month: 6 }, {
+      sheet: { defaultRate: 10000, rates: { "coach-1": 20000 } }, coachConfig: null,
+    });
+
+    expect(csv).toContain("상세,2026-06-01,Coach 1,주거코치 근무,11,1.5,4,0,16.5,20000,주거코치 월급여에 반영");
+    expect(csv).toContain("요약,Coach 1,주거코치 근무,1,11,1.5,4,0,16.5,20000,374000");
+    expect(csv).toContain("합계,,,전체,19,1.5,4,0,24.5,,454000");
+    expect(csv).toMatch(/^Coach 1,1,11,3,8,0,0,8,20000,220000,30000,80000,0,44000,0,0,0,374000$/m);
   });
 });

@@ -87,7 +87,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
   const { canWrite, canWriteSelectedClient, canEditCoach, selectAllClientIds, isStaffSelectAll } = permissions;
   // 저장 전 검증 조회에 쓰는 대상자 스코프 — 달력 필터가 아니라 rules 읽기 범위를 따른다.
   const validationScope = useValidationClientScope(user, clients);
-  // 세션 실행취소 스택(수정 되돌리기)
+  // 세션 실행취소 스택(근무 창·할 일 창의 수정, 끌기 이동·복사 — 설계 D9-02)
   const { undoCount, undoing, pushUndo, handleUndo } = useUndoStack({
     user, canWrite: !!canWrite, isAnyModalOpen: panels.isEditModalOpen,
   });
@@ -115,7 +115,7 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
   const { activeDrag, handleDragStart, handleDragEnd } = useCalendarDrag({
     user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, workers,
     editorApi: scenarioActive ? scenario.editorApi : undefined,
-    scenarioActive,
+    scenarioActive, onUndoable: scenarioActive ? undefined : pushUndo,
   });
 
   // 월 뷰 다중 선택(shift+클릭 · 범위 선택 토글) — 상태·단축키는 useCalendarSelection이 맡는다.

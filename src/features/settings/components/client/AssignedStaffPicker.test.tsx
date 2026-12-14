@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 // 담당자 배정은 이 앱에서 "근무를 등록할 수 있는가"를 정한다 — 고르지 못하면 그 대상자의
 // 근무표를 아예 못 만든다. 그래서 150명 목록에서 ①찾고 ②지금 누가 담당인지 보고 ③빼는
-// 세 동작이 검색어와 무관하게 항상 가능해야 한다. 아래가 그 셋을 고정한다.
+// 세 동작이 검색어와 무관하게 항상 가능해야 한다. 아래가 그 셋을 고정한다. 사용 중지된 담당자도 보여 뺄 수 있다(설계 D4-02 ②).
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AssignedStaffPicker } from "@/features/settings/components/client/AssignedStaffPicker";
@@ -117,6 +117,27 @@ describe("AssignedStaffPicker", () => {
       />,
     );
 
+    expect(candidateNames()).not.toContain("퇴사자");
+  });
+
+  // 담당 배열에 남은 사용 중지·없는 계정은 따로 보여 뺄 수 있다(설계 D4-02 ②) — 예전에는 보이지 않아 뺄 길이 없었다.
+  it("shows deactivated and unknown assignees apart and removes them from the chip", () => {
+    const onToggle = vi.fn();
+    render(
+      <AssignedStaffPicker
+        staffList={[...staffList, { ...user("u5", "퇴사자"), isActive: false }]}
+        assignedIds={new Set(["u1", "u5", "ghost"])}
+        onToggle={onToggle}
+      />,
+    );
+
+    const row = screen.getByLabelText("사용 중지된 담당자");
+    expect(within(row).getByText(/빼고 저장하세요/)).toBeTruthy();
+    fireEvent.click(within(row).getByTitle("퇴사자 담당 해제"));
+    fireEvent.click(within(row).getByTitle("목록에 없는 계정 담당 해제"));
+    expect(onToggle.mock.calls).toEqual([["u5"], ["ghost"]]);
+    expect(within(row).getByText("퇴사자 (사용 중지)")).toBeTruthy();
+    expect(screen.getByText("전체 4명 · 배정 1명")).toBeTruthy();
     expect(candidateNames()).not.toContain("퇴사자");
   });
 });

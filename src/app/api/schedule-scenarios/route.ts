@@ -1,3 +1,3 @@
 export const runtime = "nodejs";
 
-export { DELETE, POST } from "@/server/routes/schedule-scenarios";
+export { DELETE, PATCH, POST } from "@/server/routes/schedule-scenarios";

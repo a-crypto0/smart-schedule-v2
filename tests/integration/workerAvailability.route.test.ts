@@ -176,8 +176,12 @@ describe("월별 근무 불가 — 달 문서도 그 인력만", () => {
       status: 200,
       body: { weekly: { byWorker: {} }, month: { id: "2026-07", year: 2026, month: 7, byWorker: { w1: [BLOCK] } } },
     });
-    // 문서에서는 지우지 않는다 — 정리는 계정 정리(실행 목록 E18)가 맡는다.
+    // 문서에서는 지우지 않는다 — 비우기(DELETE·빈 목록·상시 미설정)는 사용 중지 계정에도 된다(설계 D4-02 ③).
     expect(await byWorker("2026-07")).toMatchObject({ w2: [{ date: "2026-07-09", reason: "병원" }] });
+    expect(await del({ workerId: "w2" })).toMatchObject({ status: 200 });
+    expect(await put({ workerId: "w2", monthKey: "2026-07", blocks: [] })).toMatchObject({ status: 200 });
+    expect(await byWorker("weekly")).toEqual({});
+    expect(await byWorker("2026-07")).toEqual({ w1: [BLOCK] });
   });
 
   it("GET은 완전한 인력 디렉터리가 있으면 그 목록으로 거른다", async () => {
@@ -203,7 +207,7 @@ describe("월별 근무 불가 — 달 문서도 그 인력만", () => {
 });
 
 // `byWorker.{id}` 경로는 `FieldPath`로 써서 백틱·공백이 든 id도 한 키다. `.`이 든 id는 SDK가 거부해 500이었고, DELETE는 대상을 확인하지
-// 않아 아무 id나 공유 문서에 키를 쌓았다(A3-027) — 이제 `.`은 입구 400, DELETE도 PUT과 같은 대상 확인이다.
+// 않아 아무 id나 공유 문서에 키를 쌓았다(A3-027) — 이제 `.`은 입구 400, DELETE도 계정 문서를 확인한다(비우기라 사용 중지 계정도 된다 — D4-02 ③).
 describe("인력 id — 공유 문서의 키", () => {
   beforeEach(async () => {
     const batch = db().batch();
@@ -248,18 +252,29 @@ describe("인력 id — 공유 문서의 키", () => {
     expect((await db().collection("auditLogs").get()).size).toBe(auditsBefore);
   });
 
-  it("DELETE도 없는 인력·사용 중지 인력·배정 대상이 아닌 계정의 키를 만들지 않는다", async () => {
+  it("DELETE는 없는 인력의 키를 만들지 않는다 — 400 invalid-worker, 문서·감사 로그 그대로", async () => {
     await put({ workerId: "w1", weekly: MON });
-    await db().collection("users").doc("w2").set({ isActive: false }, { merge: true });
     const auditsBefore = (await db().collection("auditLogs").get()).size;
 
-    for (const workerId of ["ghost", "w2", "staff-2"]) {
-      expect(await del({ workerId })).toEqual({ status: 400, body: { error: "invalid-worker" } });
-      expect(await del({ workerId, monthKey: "2026-07" })).toEqual({ status: 400, body: { error: "invalid-worker" } });
-    }
+    expect(await del({ workerId: "ghost" })).toEqual({ status: 400, body: { error: "invalid-worker" } });
+    expect(await del({ workerId: "ghost", monthKey: "2026-07" })).toEqual({ status: 400, body: { error: "invalid-worker" } });
     expect(await byWorker("weekly")).toEqual({ w1: MON });
     expect((await db().collection("workerAvailability").doc("2026-07").get()).exists).toBe(false);
     expect((await db().collection("auditLogs").get()).size).toBe(auditsBefore);
+  });
+
+  // 비우기는 키를 만들지 않는다 — 사용 중지·역할을 잃은 계정의 남은 키를 지울 길이다(설계 D4-02 ③).
+  it("DELETE는 사용 중지 인력·배정 대상이 아닌 계정의 남은 키를 비우고, 다른 인력은 그대로다", async () => {
+    await put({ workerId: "w1", weekly: MON });
+    await put({ workerId: "w2", weekly: TUE });
+    await put({ workerId: "w2", monthKey: "2026-07", blocks: [BLOCK] });
+    await db().collection("users").doc("w2").set({ isActive: false }, { merge: true });
+
+    expect(await del({ workerId: "w2" })).toMatchObject({ status: 200 });
+    expect(await del({ workerId: "w2", monthKey: "2026-07" })).toMatchObject({ status: 200 });
+    expect(await del({ workerId: "staff-2" })).toMatchObject({ status: 200 });
+    expect(await byWorker("weekly")).toEqual({ w1: MON });
+    expect(await byWorker("2026-07")).toEqual({});
   });
 });
 

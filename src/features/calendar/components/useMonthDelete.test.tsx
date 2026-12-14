@@ -106,10 +106,11 @@ describe("useMonthDelete — 결과와 되돌리기(E68)", () => {
     expect(mocks.toastError).not.toHaveBeenCalled();
     await clickUndo(mocks.toastSuccess);
     expect(mocks.toastDismiss).toHaveBeenCalledWith("toast-1");
+    // 되돌림 표시를 싣는다 — 변경 이력에 새 근무가 아니라 되돌림으로 남는다(설계 D4-04)
     expect(mocks.saveSchedulesBatch).toHaveBeenCalledWith([
-      expect.objectContaining({ date: "2026-08-03" }),
-      expect.objectContaining({ date: "2026-08-10" }),
-      expect.objectContaining({ date: "2026-08-17" }),
+      expect.objectContaining({ date: "2026-08-03", undo: true }),
+      expect.objectContaining({ date: "2026-08-10", undo: true }),
+      expect.objectContaining({ date: "2026-08-17", undo: true }),
     ]);
     expect(mocks.saveTodosBatch).toHaveBeenCalledWith([expect.objectContaining({ content: "할 일 t1", updatedBy: "admin-1" })]);
     expect(mocks.toastSuccess).toHaveBeenLastCalledWith("삭제한 데이터를 복구했습니다.");

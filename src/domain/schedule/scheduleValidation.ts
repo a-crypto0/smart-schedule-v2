@@ -32,7 +32,8 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
     !isValidFirestoreDocumentId(item.workerId) ||
     (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
     (item.isOvernightEnd !== undefined && typeof item.isOvernightEnd !== "boolean") ||
-    (item.pairSupport !== undefined && typeof item.pairSupport !== "boolean")
+    (item.pairSupport !== undefined && typeof item.pairSupport !== "boolean") ||
+    (item.undo !== undefined && item.undo !== true)
   ) {
     throw new Error("invalid-schedule-input");
   }
@@ -54,6 +55,7 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
     note: item.note,
     ...(item.isOvernightEnd && { isOvernightEnd: true }),
     ...(item.pairSupport && { pairSupport: true }),
+    ...(item.undo && { undo: true }),
   };
 }
 

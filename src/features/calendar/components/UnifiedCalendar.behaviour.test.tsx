@@ -334,7 +334,7 @@ describe("편집 — 카드·할 일·실행 취소", () => {
     expect(last("ScheduleModal")!.state).toEqual({ isOpen: false, mode: "edit", date: "2026-11-10", data: schedules[1] });
     fireEvent.click(screen.getByRole("button", { name: "실행 취소 (1)" }));
     await waitFor(() => expect(mocks.saveSchedule).toHaveBeenCalledWith({
-      date: "2026-11-10", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "",
+      date: "2026-11-10", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "", undo: true,
     }, "s1"));
     expect(mocks.notify.success).toHaveBeenCalledWith("김가람 · 2026-11-10 근무를 이전 상태로 되돌렸습니다.");
   });

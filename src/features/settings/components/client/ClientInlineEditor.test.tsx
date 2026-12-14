@@ -2,6 +2,7 @@
 // @vitest-environment jsdom
 // 대상자 편집 폼이 저장 요청으로 무엇을 보내는지 — 화면의 값 초기화(문서 → 입력 문자열)와 "빈 칸 = 삭제"(deleteFields).
 // 폼 상태를 훅(useClientEditorForm) 하나로 옮기기 전 동작을 고정한다(A6-075). 저장 규칙 자체는 clientEditorForm.test가 본다.
+// 저장된 복지부 배정을 바꾸면 이월이 다시 계산된다고 그 자리에서 알린다(설계 D6-02).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@/types";
@@ -13,6 +14,12 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
+// 비활성화 확인 창의 정리 서비스는 근무·할 일 서비스(Firebase)를 끌어와 대신한다 — 건수는 끝나지 않는 약속(세는 중).
+vi.mock("@/services/client-cleanup.service", () => ({
+  countClientFollowUps: vi.fn(() => new Promise(() => {})),
+  cleanUpClientFollowUps: vi.fn(),
+  ClientCleanupError: Error,
+}));
 vi.mock("@/services/client.service", () => ({
   saveClient: mocks.saveClient,
   deleteClient: mocks.deleteClient,
@@ -163,5 +170,48 @@ describe("ClientInlineEditor 담당자 안내", () => {
   it("담당 인력이 없으면 위의 선택기에서 지정하라고 안내한다", () => {
     renderEditor({ ...FULL, assignedStaffIds: [] });
     expect(screen.getByText("담당 인력이 없으면 이 대상자의 근무를 등록할 수 없습니다. 위에서 지정 후 저장해주세요.")).toBeTruthy();
+  });
+});
+
+describe("ClientInlineEditor 비활성화", () => {
+  it("비활성화는 바로 지우지 않고 확인 창을 연다(설계 D4-01)", () => {
+    renderEditor(FULL);
+    fireEvent.click(screen.getByRole("button", { name: "비활성화 (이력 보존)" }));
+    expect(screen.getByRole("dialog", { name: '"홍길동" 비활성화' })).toBeTruthy();
+    expect(screen.getByText("건수를 세는 중…")).toBeTruthy();
+    expect(mocks.deleteClient).not.toHaveBeenCalled();
+  });
+});
+
+describe("ClientInlineEditor 복지부 배정 변경 알림 (설계 D6-02)", () => {
+  const notice = () => screen.queryByText(/올해 지난달까지의 이월도 새 배정으로 다시 계산됩니다/);
+
+  it("저장된 복지부 배정을 바꾸면 알리고, 원래 값으로 돌리면 거둔다", () => {
+    renderEditor(FULL);
+    expect(notice()).toBeNull();
+    fireEvent.change(screen.getByLabelText("복지부 바우처"), { target: { value: "100" } });
+    expect(notice()).not.toBeNull();
+    fireEvent.change(screen.getByLabelText("복지부 바우처"), { target: { value: "120" } });
+    expect(notice()).toBeNull();
+  });
+
+  it("처음 넣는 복지부 배정은 쌓인 이월이 없어 알리지 않는다", () => {
+    renderEditor({ ...FULL, 활동지원Voucher: { 서울시: 20 } } as Client);
+    fireEvent.change(screen.getByLabelText("복지부 바우처"), { target: { value: "100" } });
+    expect(notice()).toBeNull();
+  });
+
+  it("'이월 시작 연·월을 이번 달로'를 누르면 이번 연·월을 넣는다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 9));
+    try {
+      renderEditor(FULL);
+      fireEvent.change(screen.getByLabelText("복지부 바우처"), { target: { value: "100" } });
+      fireEvent.click(screen.getByRole("button", { name: "이월 시작 연·월을 이번 달로" }));
+      expect(screen.getByLabelText("이월 시작 연도")).toHaveProperty("value", "2026");
+      expect(screen.getByLabelText("이월 시작월")).toHaveProperty("value", "12");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -251,7 +251,8 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 결과 지�
         "unassigned-client": 42,
       }
     `);
-    expect(fingerprint(digests.join("\n"))).toBe("267607:e2642e83");
+    // 응답에 저장한 근무의 id(`ids`)가 실린 값이다(설계 D9-02) — 결과·쓰기는 그 전과 같다.
+    expect(fingerprint(digests.join("\n"))).toBe("269328:5aaa11ff");
   });
 });
 
@@ -283,5 +284,19 @@ describe("POST /api/schedules — 시나리오의 배정 경고 모드는 API로
     expect(files.length).toBeGreaterThan(20);
     const offenders = files.filter((file) => /invalidAssignment/.test(readFileSync(path.join(root, file), "utf8")));
     expect(offenders).toEqual([]);
+  });
+});
+
+// 되돌림 표시(설계 D4-04) — 판정은 같고, 변경 이력에만 남고 근무 문서에는 쓰지 않는다.
+describe("POST /api/schedules — 되돌림 표시", () => {
+  it("되돌림 저장은 변경 이력에 표시를 싣고 근무 문서에는 싣지 않는다", async () => {
+    expect((await post([item({ ...base, undo: true } as Shift)])).status).toBe(200);
+    const [saved] = savedSchedules();
+    expect(saved).toMatchObject({ clientId: "c1", workerId: "w1" });
+    expect(saved).not.toHaveProperty("undo");
+    const audits = mocks.committed.filter((write) => write.kind === "set" && write.path.startsWith("auditLogs/"));
+    expect(audits.map((write) => write.data)).toEqual([
+      expect.objectContaining({ action: "schedule.create", summary: expect.objectContaining({ undo: true }) }),
+    ]);
   });
 });

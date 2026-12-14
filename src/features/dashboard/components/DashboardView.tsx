@@ -14,7 +14,7 @@ import { PendingApprovalsCard } from "@/features/dashboard/components/PendingApp
 import { useDashboardOverview } from "@/features/dashboard/useDashboardOverview";
 import { canStaffManageWorkerAccount } from "@/domain/access/roles";
 
-import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayCoachShiftCard, TodayTodoCard, StatCard } from "./cards";
+import { AssignedWorkerCard, ClientCard, QuickScheduleCard, TodayCoachShiftsSection, TodayTodoCard, StatCard } from "./cards";
 import { EditWorkerProfileModal } from "./EditWorkerProfileModal";
 import { MyAvailabilityCard } from "./MyAvailabilityCard";
 import type { Worker } from "@/types";
@@ -35,6 +35,8 @@ export function DashboardView() {
     isWorkerOnly,
     isStaffViewer,
     isCoachOnly,
+    showsCoachShifts,
+    showsNextShift,
     todayCoachShifts,
     nextShift,
     handleTodoToggle,
@@ -165,34 +167,7 @@ export function DashboardView() {
     </section>
   );
 
-  // 주거코치 전용 — 대상자·근무·할일을 읽을 수 없는 역할이라(rules) 대상자 블록·'배정 요청' 대신
-  // 오늘 내 주거코치 근무를 보인다. 예전에는 늘 '일정 없음·관리자에게 대상자 배정 요청'이었다(A6-005).
-  const coachShiftBlock = (
-    <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-          오늘 내 주거코치 근무
-        </h2>
-        <span className="text-sm text-muted-foreground">{todayCoachShifts.length}건</span>
-      </div>
-      {todayCoachShifts.length > 0 ? (
-        <div className="grid gap-2">
-          {todayCoachShifts.map((shift) => <TodayCoachShiftCard key={shift.id} shift={shift} todayStr={todayStr} />)}
-        </div>
-      ) : (
-        <div className="text-center py-10 bg-card rounded-xl border border-border/60">
-          <p className="text-sm text-muted-foreground">오늘 예정된 주거코치 근무가 없습니다</p>
-        </div>
-      )}
-      <Link
-        href="/calendar"
-        className="inline-flex items-center min-h-[44px] px-4 rounded-lg border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted transition-colors"
-      >
-        근무표에서 이번 달 근무 보기
-      </Link>
-    </section>
-  );
+  const coachShiftBlock = <TodayCoachShiftsSection shifts={todayCoachShifts} todayStr={todayStr} />;
 
   // 담당 지원인력 카드 그리드는 일정 읽기가 아니라 인력 관리다 — 모바일에서는 감춘다
   // (프로필 편집 EditWorkerProfileModal도 데스크톱 경로로만 남는다).
@@ -270,7 +245,7 @@ export function DashboardView() {
         {/* 로딩 스켈레톤 — 첫 스냅샷 전 빈 화면 방지 */}
         {isLoading && (
           <>
-            {isWorkerOnly && <Skeleton className="h-24 rounded-xl" />}
+            {showsNextShift && <Skeleton className="h-24 rounded-xl" />}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <Skeleton className="h-20 rounded-xl" />
               <Skeleton className="h-20 rounded-xl" />
@@ -299,9 +274,12 @@ export function DashboardView() {
           </div>
         )}
 
-        {!isLoading && isWorkerOnly && (
+        {!isLoading && showsNextShift && (
           <NextShiftHero shift={nextShift} todayCount={todaySchedules.length} todayHours={totalTodayHours} />
         )}
+
+        {/* 겸직의 자기 카드(설계 D9-03) — 주거코치 역할이 있으면 어느 배치든 오늘 내 주거코치 근무(전용은 아래 본문이 그린다). */}
+        {!isLoading && showsCoachShifts && !isCoachOnly && <div className="grid gap-6 lg:grid-cols-2">{coachShiftBlock}</div>}
 
         {/* Stats — 숫자 카드는 지원인력/코치 등 기존 뷰어에만. 사회복지사·관리자는 제거.
             모바일에서는 통째로 감춘다 — 오늘 근무 건수·시간은 위 NextShiftHero가 이미

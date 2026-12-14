@@ -2,15 +2,19 @@
 // 급여 계산 — 시간 산수는 domain/schedule/timeMath, 야간·휴일 가산은 workCalculation의 근로기준법 가산
 // (`getStatutoryPremiumSegments` — 능력표를 본다)을 공유한다. 예전에는 둘 다 따로 구현했다(A2-039).
 import { splitAtMidnight } from "@/domain/schedule/timeMath";
-import type { HouseCoachDayType, HouseCoachShift, Schedule } from "@/types";
+import type { HouseCoachConfig, HouseCoachDayType, HouseCoachShift, Schedule } from "@/types";
 import { calcBreakMinutes, getStatutoryPremiumSegments } from "@/domain/schedule/workCalculation";
 import { isPayrollService } from "@/domain/service/serviceRegistry";
 import {
   calcCoachShiftHours,
   coachShiftDayType,
+  summarizeCoachPayroll,
   type CoachMonthlyInput,
+  type CoachPayrollSummary,
 } from "@/domain/payroll/coachPayroll";
-import { calcAmount, resolveRate, roundHours, type RateSheetValues } from "@/domain/payroll/rateSheet";
+import {
+  calcAmount, PAYROLL_PAY_TYPES, payRateKey, resolveRate, roundHours, type RateSheetValues,
+} from "@/domain/payroll/rateSheet";
 import { HOUSE_COACH_SHIFT_LABEL } from "@/constants";
 
 
@@ -289,24 +293,91 @@ export function buildCoachMonthlyInputs(summary: PayrollSummary): CoachMonthlyIn
 
 // ── 시급 적용 (월급 계산) ────────────────────────────────────────────────────
 
-interface PayrollPayRow extends PayrollSummaryRow {
-  hourlyWage: number;   // 적용된 시급
-  monthlyPay: number;   // 지급환산시간 × 시급 (원)
+/** 급여 표의 한 줄 — 인력 × 급여 종류(설계 D6-09). */
+export interface PayrollPayRow {
+  workerId: string;
+  workerName: string;
+  /** 급여 종류 — 급여 기록의 서비스 이름(`PAYROLL_PAY_TYPES`) */
+  payType: string;
+  entryCount: number;
+  basicHours: number;
+  overtimeBonusHours: number;
+  nightBonusHours: number;
+  holidayBonusHours: number;
+  totalPayableHours: number;
+  hourlyWage: number;
+  /** 지급환산 × 시급. 주거코치는 주거코치 표와 같은 8항목 합(`summarizeCoachPayroll`) */
+  monthlyPay: number;
 }
 
-interface PayrollPaySummary {
+export interface PayrollPaySummary {
   rows: PayrollPayRow[];
-  totalPay: number;     // 전체 월급 합계 (원)
+  /** 전체 월급 합계(원) — 주거코치는 8항목 합으로 더한다 */
+  totalPay: number;
+  /** 주거코치 월급여 8항목 — 급여 표의 주거코치 줄과 같은 값 */
+  coach: CoachPayrollSummary;
 }
 
-/** 직원별 지급환산시간에 시급을 적용해 월급을 계산한다. */
-export function applyPayrollRates(summary: PayrollSummary, sheet: RateSheetValues): PayrollPaySummary {
-  let totalPay = 0;
-  const rows = summary.rows.map((row) => {
-    const hourlyWage = resolveRate(row.workerId, sheet);
-    const monthlyPay = calcAmount(row.totalPayableHours, hourlyWage);
-    totalPay += monthlyPay;
-    return { ...row, hourlyWage, monthlyPay };
+function payRowKey(entry: Pick<PayrollEntry, "workerId" | "service">): string {
+  return payRateKey(entry.workerId, entry.service);
+}
+
+/** 기록을 인력 × 급여 종류로 묶는다 — 줄 순서는 이름, 같은 사람 안에서는 급여 종류 순서. */
+function groupByPayType(entries: PayrollEntry[]): Map<string, { first: PayrollEntry; total: PayrollSummary["total"] }> {
+  const groups = new Map<string, { first: PayrollEntry; total: PayrollSummary["total"] }>();
+  for (const entry of entries) {
+    const key = payRowKey(entry);
+    const group = groups.get(key) ?? { first: entry, total: emptyTotal() };
+    addEntry(group.total, entry);
+    groups.set(key, group);
+  }
+  return groups;
+}
+
+/**
+ * 급여 표 — 인력 × 급여 종류마다 그 종류의 시급(`resolveRate` — `인력/종류` → 옛 인력 키 → 기본 시급)을 매긴다.
+ * 주거코치 줄의 월급은 주거코치 표와 같은 8항목 합이다 — 예전에는 지급환산 × 시급이라 같은 사람의 금액이 표마다 달랐다(설계 D6-09).
+ */
+export function applyPayrollRates(
+  summary: PayrollSummary,
+  sheet: RateSheetValues,
+  coachConfig: Pick<HouseCoachConfig, "coachParams"> | null | undefined,
+): PayrollPaySummary {
+  const coach = summarizeCoachPayroll({
+    coaches: buildCoachMonthlyInputs(summary),
+    monthHolidayDates: summary.monthHolidayDates ?? [],
+    config: coachConfig,
+    rateSheet: sheet,
   });
-  return { rows, totalPay };
+  const coachPayById = new Map(coach.rows.map((row) => [row.coachId, row.totalPay]));
+  let totalPay = 0;
+  const rows = [...groupByPayType(summary.entries).values()].map(({ first, total }) => {
+    const hourlyWage = resolveRate(first.workerId, sheet, first.service);
+    const monthlyPay = first.source === "houseCoachShift"
+      ? coachPayById.get(first.workerId) ?? 0
+      : calcAmount(total.totalPayableHours, hourlyWage);
+    totalPay += monthlyPay;
+    return {
+      workerId: first.workerId,
+      workerName: first.workerName,
+      payType: first.service,
+      entryCount: total.entryCount,
+      basicHours: total.basicHours,
+      overtimeBonusHours: total.overtimeBonusHours,
+      nightBonusHours: total.nightBonusHours,
+      holidayBonusHours: total.holidayBonusHours,
+      totalPayableHours: total.totalPayableHours,
+      hourlyWage,
+      monthlyPay,
+    };
+  }).sort((a, b) => a.workerName.localeCompare(b.workerName, "ko")
+    || a.workerId.localeCompare(b.workerId)
+    || PAYROLL_PAY_TYPES.indexOf(a.payType) - PAYROLL_PAY_TYPES.indexOf(b.payType));
+  return { rows, totalPay, coach };
+}
+
+/** 상세 기록 한 건의 금액 — 주거코치 근무는 월 8항목으로만 셈해 건별 금액이 없다(null). */
+export function payrollEntryAmount(entry: PayrollEntry, sheet: RateSheetValues): { wage: number; amount: number | null } {
+  const wage = resolveRate(entry.workerId, sheet, entry.service);
+  return { wage, amount: entry.source === "houseCoachShift" ? null : calcAmount(entry.totalPayableHours, wage) };
 }

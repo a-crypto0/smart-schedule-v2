@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { saveSchedulesBatch, deleteSchedulesBatch } from "@/services/schedule.service";
+import { markScenarioPromotion } from "@/services/scenario.service";
 import { fetchSchedulesByDateRangeForUser } from "@/services/schedule-queries.service";
 import { getMonthRange, pad2 } from "@/domain/shared/dateHelpers";
 import { filterSchedulesForUser } from "@/domain/access/permissions";
@@ -18,7 +19,8 @@ import {
 } from "@/domain/scenario/scenarioPromote";
 import { restoreMissingOriginals } from "@/features/calendar/components/scenarioPromotionRecovery";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
-import type { AppUser, Client, ScenarioSchedule, Schedule, Worker } from "@/types";
+import { formatPromotionAt } from "@/features/calendar/components/scenarioPromotionText";
+import type { AppUser, Client, ScenarioPromotion, ScenarioSchedule, Schedule, Worker } from "@/types";
 import type { useScenarioEditor } from "@/features/calendar/components/useScenarioEditor";
 
 type ScenarioEditor = ReturnType<typeof useScenarioEditor>;
@@ -48,8 +50,11 @@ function promoteBlockedReasonOf(state: {
   missingClients: boolean;
   assignmentIssueCount: number;
   workersLoaded: boolean;
+  /** 이미 반영한 시나리오인데 다시 반영을 아직 확인하지 않았으면 그 반영 결과 */
+  unconfirmedRepromote: ScenarioPromotion | null;
   unconfirmedDeletionCount: number | null;
 }): string | null {
+  // 중단 표시는 시나리오 문서에 남아(설계 D4-05) 새로 고침해도 그대로 막는다.
   if (state.interrupted) return "이 시나리오의 반영이 중단되었습니다. 실제 근무표를 확인하고 새 시나리오를 만들어주세요.";
   if (state.otherMonth) {
     return `이 시나리오는 ${state.otherMonth.year}년 ${state.otherMonth.month}월 근무표입니다. 그 달로 이동해 시나리오를 다시 열어주세요.`;
@@ -68,6 +73,9 @@ function promoteBlockedReasonOf(state: {
       ? `배정할 수 없는 지원인력의 근무 ${state.assignmentIssueCount}건이 있어 반영하지 않습니다 — 그대로 보내면 서버가 막습니다. `
         + "담당을 먼저 추가하거나(관리 › 대상자) 시나리오에서 다른 지원인력으로 바꾼 뒤 반영하세요."
       : "지원인력 목록을 불러오는 중입니다. 잠시 후 다시 시도해주세요.";
+  }
+  if (state.unconfirmedRepromote) {
+    return `이 시나리오는 ${formatPromotionAt(state.unconfirmedRepromote.at)}에 이미 반영했습니다. 다시 반영하려면 아래 확인에 체크하세요.`;
   }
   if (state.unconfirmedDeletionCount !== null) {
     return `시나리오를 만든 뒤 추가·수정된 실제 근무 ${state.unconfirmedDeletionCount}건이 삭제 대상입니다. 목록을 확인하고 체크하면 시나리오대로 반영합니다.`;
@@ -90,6 +98,53 @@ function promoteAssignmentCheck(added: readonly ScenarioSchedule[], clients: rea
   };
 }
 
+/** 반영 결과를 시나리오 문서에 남긴다(설계 D4-05). 실패해도 반영 자체는 되돌리지 않는다 — 남겼는지만 돌려준다. */
+async function recordPromotion(
+  id: string | null, outcome: ScenarioPromotion["status"], counts: { added: number; deleted: number },
+): Promise<boolean> {
+  if (!id) return false;
+  try {
+    await markScenarioPromotion(id, outcome, counts);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 반영이 중간에 거부된 뒤 지운 원본 가운데 빠진 것을 되살려 본다.
+ * 실패 응답만으로는 마지막 청크의 커밋 여부를 알 수 없어 서버에서 한 번 재조회한다.
+ * 응답 유실 뒤 커밋이 조회보다 늦거나 일부 새 근무가 이미 저장된 경우가 있으므로, 이 복구 시도만으로 원상복구를 보장하지 않는다.
+ */
+async function restoreAfterInterruptedPromote(
+  error: unknown, removed: Schedule[], clientIds: string[], monthPrefix: string, user: AppUser | null,
+): Promise<void> {
+  try {
+    const [year, month] = monthPrefix.split("-").map(Number);
+    const { from, to } = getMonthRange(year, month);
+    const restoredCount = await restoreMissingOriginals(
+      removed,
+      () => fetchSchedulesByDateRangeForUser(from, to, user, clientIds, true),
+      async (items) => { await saveSchedulesBatch(items); },
+    );
+    toast.error(`${scheduleErrorMessage(error, "반영이 중단되었습니다.")} 조회 시점에 누락된 원본 ${restoredCount}건의 복구를 시도했습니다. 반영·복구 결과는 실제 근무표에서 반드시 확인하고 새 시나리오를 만들어주세요.`, { duration: 10000 });
+  } catch {
+    toast.error("시나리오 반영이 중단되었고 원본 근무 복구도 확인할 수 없습니다. 실제 근무표를 반드시 확인하고 관리자에게 문의해주세요. 이 시나리오를 다시 반영하지 마세요.", { duration: 10000 });
+  }
+}
+
+/** 다시 반영 확인 — 지난 반영 결과가 '반영됨'일 때만. 확인은 그 반영 시각에 묶여, 새 반영 결과가 오면 다시 묻는다. */
+function repromoteReviewOf(
+  promotion: ScenarioPromotion | undefined, confirmedAt: string | null, setConfirmedAt: (at: string | null) => void,
+) {
+  if (promotion?.status !== "promoted") return null;
+  return {
+    promotion,
+    confirmed: confirmedAt === promotion.at,
+    setConfirmed: (checked: boolean) => setConfirmedAt(checked ? promotion.at : null),
+  };
+}
+
 export function useScenarioActions({
   scenario, user, clients, workers, schedules, schedulesLoaded, monthPrefix, selectedClientIds,
   closeComparePanel, closeApplyModal, closeScenarioPanel,
@@ -99,9 +154,11 @@ export function useScenarioActions({
   // 확인한 "확인 필요 삭제" 목록의 서명. 목록이 바뀌면(실시간으로 근무가 또 바뀌면) 서명이
   // 달라져 확인이 자동으로 풀린다 — 본 적 없는 근무를 지우는 확인이 되지 않게.
   const [confirmedDeletionSignature, setConfirmedDeletionSignature] = useState<string | null>(null);
+  const [confirmedRepromoteAt, setConfirmedRepromoteAt] = useState<string | null>(null);
   useEffect(() => {
     setPromotionInterrupted(false);
     setConfirmedDeletionSignature(null);
+    setConfirmedRepromoteAt(null);
   }, [scenario.activeId]);
 
   // 실제 반영은 선택 대상자의 월 전체를 대체할 수 있으므로 복제 역시 그 전체를 담는다.
@@ -136,8 +193,10 @@ export function useScenarioActions({
   //    감사 로그·캐시 무효화·부분 실패 위험이 모두 그만큼 줄어든다.
   const promoteScope = useMemo(() => {
     const snapMonth = scenario.workingSnapshot.filter((s) => s.date.startsWith(monthPrefix));
-    const baseline = scenario.scenarios.find((item) => item.id === scenario.activeId)?.baseline;
-    const scopeClientIds = scenario.scenarios.find((item) => item.id === scenario.activeId)?.scopeClientIds ?? [];
+    const active = scenario.scenarios.find((item) => item.id === scenario.activeId);
+    const baseline = active?.baseline;
+    const scopeClientIds = active?.scopeClientIds ?? [];
+    const repromoteReview = repromoteReviewOf(active?.promotion, confirmedRepromoteAt, setConfirmedRepromoteAt);
     const clientIds = new Set([...scopeClientIds, ...snapMonth.map((s) => s.clientId), ...(baseline?.map((item) => item.clientId) ?? [])]);
     const liveTargets = schedules.filter((s) => s.date.startsWith(monthPrefix) && clientIds.has(s.clientId));
     const diff = buildScenarioDiff(liveTargets, snapMonth);
@@ -154,13 +213,14 @@ export function useScenarioActions({
     // 반영이 새로 쓸 근무 가운데 서버가 배정 불가로 막을 것 — 확인 창이 인력별로 보여 준다(메모리의 목록만 본다, 읽기 0).
     const { assignmentIssues, blockingCount, workersLoaded } = promoteAssignmentCheck(diff.added, clients, workers);
     const promoteBlockedReason = promoteBlockedReasonOf({
-      interrupted: promotionInterrupted,
+      interrupted: promotionInterrupted || active?.promotion?.status === "interrupted",
       otherMonth,
       snapshotOutsideMonth: scenario.workingSnapshot.length > 0 && snapMonth.length === 0,
       schedulesLoaded,
       missingClients: [...clientIds].some((id) => !selectedClientIds.includes(id)),
       assignmentIssueCount: blockingCount,
       workersLoaded,
+      unconfirmedRepromote: repromoteReview && !repromoteReview.confirmed ? repromoteReview.promotion : null,
       unconfirmedDeletionCount: deletionsConfirmed ? null : unconfirmedDeletions.length,
     });
     const deletionReview = {
@@ -170,40 +230,33 @@ export function useScenarioActions({
     };
     return {
       snapMonth, clientIds, liveTargets, diff, plan, writeCount: promoteWriteCount(plan), promoteBlockedReason, deletionReview, assignmentIssues,
+      repromoteReview,
     };
-  }, [scenario.workingSnapshot, scenario.scenarios, scenario.activeId, scenario.activeYear, scenario.activeMonth, schedules, schedulesLoaded, monthPrefix, selectedClientIds, promotionInterrupted, confirmedDeletionSignature, clients, workers]);
+  }, [scenario.workingSnapshot, scenario.scenarios, scenario.activeId, scenario.activeYear, scenario.activeMonth, schedules, schedulesLoaded, monthPrefix, selectedClientIds, promotionInterrupted, confirmedDeletionSignature, confirmedRepromoteAt, clients, workers]);
 
   const handleScenarioPromote = useCallback(async () => {
     if (promoteScope.promoteBlockedReason) { toast.error(promoteScope.promoteBlockedReason); return; }
     setApplyingScenario(true);
     const { plan } = promoteScope;
+    const scenarioId = scenario.activeId;
+    const counts = { added: plan.writes.length, deleted: plan.deleteIds.length };
     try {
       // ⚠️ 삭제가 먼저다. 시간이 바뀐 근무는 diff에서 삭제+추가로 나타나므로,
       //    저장을 먼저 하면 옛 근무와 겹쳐 서버가 거부한다.
       if (plan.deleteIds.length > 0) await deleteSchedulesBatch(plan.deleteIds);
       if (plan.writes.length > 0) await saveSchedulesBatch(plan.writes);
+      const marked = await recordPromotion(scenarioId, "promoted", counts);
       toast.success(
         `시나리오를 실제 근무표에 반영했습니다. (추가 ${plan.writes.length}건 · 삭제 ${plan.deleteIds.length}건 · 유지 ${plan.keptCount}건)`,
       );
+      if (!marked) toast.error("반영은 끝났지만 시나리오에 '반영됨' 표시를 남기지 못했습니다. 이 시나리오를 다시 반영하지 마세요.", { duration: 10000 });
       closeApplyModal();
       await scenario.exitScenario();
     } catch (error) {
       setPromotionInterrupted(true);
-      // 실패 응답만으로는 마지막 청크의 커밋 여부를 알 수 없어 서버에서 한 번 재조회한다.
-      // 응답 유실 뒤 커밋이 조회보다 늦거나 일부 새 근무가 이미 저장된 경우가 있으므로,
-      // 이 복구 시도만으로 원상복구를 보장하지 않는다.
-      try {
-        const [year, month] = monthPrefix.split("-").map(Number);
-        const { from, to } = getMonthRange(year, month);
-        const restoredCount = await restoreMissingOriginals(
-          promoteScope.diff.removed,
-          () => fetchSchedulesByDateRangeForUser(from, to, user, [...promoteScope.clientIds], true),
-          (items) => saveSchedulesBatch(items),
-        );
-        toast.error(`${scheduleErrorMessage(error, "반영이 중단되었습니다.")} 조회 시점에 누락된 원본 ${restoredCount}건의 복구를 시도했습니다. 반영·복구 결과는 실제 근무표에서 반드시 확인하고 새 시나리오를 만들어주세요.`, { duration: 10000 });
-      } catch {
-        toast.error("시나리오 반영이 중단되었고 원본 근무 복구도 확인할 수 없습니다. 실제 근무표를 반드시 확인하고 관리자에게 문의해주세요. 이 시나리오를 다시 반영하지 마세요.", { duration: 10000 });
-      }
+      // 새로 고침한 뒤에도 다시 반영하지 않게 문서에 남긴다(설계 D4-05). 남기지 못하면 이 화면에서만 막는다.
+      await recordPromotion(scenarioId, "interrupted", counts);
+      await restoreAfterInterruptedPromote(error, promoteScope.diff.removed, [...promoteScope.clientIds], monthPrefix, user);
     } finally {
       setApplyingScenario(false);
     }

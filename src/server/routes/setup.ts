@@ -25,20 +25,6 @@ async function hasAnyUser(): Promise<boolean> {
   return !snap.empty;
 }
 
-export async function GET(request: NextRequest) {
-  try {
-    if (!process.env.SETUP_BOOTSTRAP_SECRET) {
-      return apiError("setup-unavailable");
-    }
-    if (!hasValidBootstrapSecret(request)) {
-      return apiError("setup-unavailable");
-    }
-    return NextResponse.json({ hasUsers: await hasAnyUser() });
-  } catch (error) {
-    return apiErrorResponse(error);
-  }
-}
-
 export async function POST(request: NextRequest) {
   try {
     if (!process.env.SETUP_BOOTSTRAP_SECRET) {

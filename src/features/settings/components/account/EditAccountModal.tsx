@@ -1,16 +1,18 @@
 // src/features/settings/components/account/EditAccountModal.tsx
-// AccountList에서 분리한 계정 수정 모달(이름·역할 편집). 동작 불변.
+// 계정 수정 창 — 이름·역할·담당 팀·소속·메모·담당 대상자. 역할을 빼거나 사회복지사·지원인력을 더하면 창 안에서 확인하고(설계 D4-02),
+// 사용 중지된 계정은 남은 근무 불가·연차 부여일수를 비울 수 있다.
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { matchesNameQuery } from "@/domain/shared/nameSearch";
 import { saveClientsBatch } from "@/services/client.service";
 import { updateAccount } from "@/services/account.service";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { ChipListInput } from "@/components/ui/ChipListInput";
-import { SearchField } from "@/features/settings/components/SearchField";
 import { ALL_ROLES, getUserRoles, hasAnyRole, hasRole, ROLE_TABLE } from "@/domain/access/roles";
 import { accountErrorMessage } from "./accountParts";
+import { AccountClientsPicker } from "./AccountClientsPicker";
+import { AccountChangeConfirmBody, ClearLeftoversButton } from "./AccountChangeConfirm";
+import { roleChangeNeedsConfirm } from "./accountChange";
 import { useTeamConfig } from "@/features/settings/hooks/useTeamConfig";
 import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 import toast from "react-hot-toast";
@@ -50,7 +52,6 @@ export function EditAccountModal({
   // 담당 대상자 — 사회복지사/지원인력 계정만 (이 계정이 담당할 대상자를 선택)
   const canAssignClients = hasAnyRole(account, ["staff", "worker"]);
   const [assignedClientIds, setAssignedClientIds] = useState<Set<string>>(new Set());
-  const [clientQuery, setClientQuery] = useState("");
   const initedRef = useRef(false);
 
   // 대상자 목록이 준비되면 현재 배정으로 1회 초기화 (구독 지연 대비)
@@ -71,12 +72,13 @@ export function EditAccountModal({
       return next;
     });
 
-  // 이름 부분일치 + 초성(자음만 입력하면) — 담당자 선택기·달력 필터와 같은 규칙.
-  const visibleClients = (clients ?? []).filter((c) => matchesNameQuery(c.name, clientQuery));
-
-  const handleSave = async () => {
+  // 역할을 빼거나 사회복지사·지원인력을 더하면 저장 전에 창 안에서 확인한다(설계 D4-02 ①④ — 창 위에 창을 겹치지 않는다).
+  const [confirmingRoles, setConfirmingRoles] = useState(false);
+  const handleSave = async (confirmed = false) => {
     if (!name.trim()) { toast.error("이름을 입력해주세요."); return; }
     if (roles.length === 0) { toast.error("역할을 1개 이상 선택해주세요."); return; }
+    if (!confirmed && roleChangeNeedsConfirm(account, roles)) { setConfirmingRoles(true); return; }
+    setConfirmingRoles(false);
     setSaving(true);
     try {
       await updateAccount(account.uid, {
@@ -214,59 +216,28 @@ export function EditAccountModal({
         )}
 
         {/* 담당 대상자 (사회복지사/지원인력 계정만) */}
-        {canAssignClients && (
-          <div>
-            <p className="text-xs font-medium text-muted-foreground mb-1.5">
-              담당 대상자 ({assignedClientIds.size}명)
-            </p>
-            {clients === null ? (
-              <p className="text-xs text-muted-foreground" role="status">대상자 목록을 불러오는 중입니다…</p>
-            ) : clients.length === 0 ? (
-              <p className="text-xs text-muted-foreground">등록된 대상자가 없습니다.</p>
-            ) : (
-              <>
-                <SearchField
-                  className="relative mb-2"
-                  value={clientQuery}
-                  onChange={setClientQuery}
-                  placeholder="대상자 검색"
-                  label="대상자 검색"
-                  clearable={false}
-                />
-                <div className="max-h-48 overflow-y-auto rounded-lg border border-border divide-y divide-border">
-                  {visibleClients.map((c) => (
-                    <label key={c.id} className="flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-muted/50">
-                      <input
-                        type="checkbox"
-                        checked={assignedClientIds.has(c.id)}
-                        onChange={() => toggleClient(c.id)}
-                        className="w-4 h-4 rounded accent-primary"
-                      />
-                      <span className="text-sm text-foreground">{c.name}</span>
-                    </label>
-                  ))}
-                  {visibleClients.length === 0 && (
-                    <p className="px-3 py-3 text-xs text-muted-foreground text-center">검색 결과가 없습니다.</p>
-                  )}
-                </div>
-              </>
-            )}
+        {canAssignClients && <AccountClientsPicker clients={clients} assignedIds={assignedClientIds} onToggle={toggleClient} />}
+
+        {confirmingRoles ? (
+          <div className="rounded-lg border border-amber-300 p-3">
+            <p className="mb-2 text-sm font-medium">역할을 바꾸기 전에 확인하세요</p>
+            <AccountChangeConfirmBody account={account} change={{ kind: "roles", roles }} busy={saving}
+              onCancel={() => setConfirmingRoles(false)} onConfirm={() => void handleSave(true)} />
+          </div>
+        ) : (
+          <div className="flex items-center justify-between pt-3 border-t border-border">
+            <div className="flex flex-col items-start gap-1">
+              <button type="button" onClick={onResetPassword} className="text-xs text-blue-600 hover:text-blue-700 font-medium">
+                🔑 비밀번호 재설정
+              </button>
+              {!account.isActive && <ClearLeftoversButton account={account} />}
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onClick={onClose} disabled={saving}>취소</Button>
+              <Button size="sm" onClick={() => handleSave()} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>
+            </div>
           </div>
         )}
-
-        <div className="flex items-center justify-between pt-3 border-t border-border">
-          <button
-            type="button"
-            onClick={onResetPassword}
-            className="text-xs text-blue-600 hover:text-blue-700 font-medium"
-          >
-            🔑 비밀번호 재설정
-          </button>
-          <div className="flex gap-2">
-            <Button size="sm" variant="secondary" onClick={onClose} disabled={saving}>취소</Button>
-            <Button size="sm" onClick={handleSave} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>
-          </div>
-        </div>
       </div>
     </Modal>
   );

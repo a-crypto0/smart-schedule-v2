@@ -104,6 +104,33 @@ describe("audit log builders", () => {
     expect(JSON.stringify(log)).not.toContain("private note");
   });
 
+  it("되돌림 저장은 요약에 표시를 싣는다 — 표시 없는 저장에는 키가 없다(설계 D4-04)", () => {
+    const schedule = {
+      id: "schedule-1", date: "2026-06-05", clientId: "client-1", clientName: "Client", service: "활동지원",
+      workerId: "worker-1", workerName: "Worker", startTime: "09:00", endTime: "12:00", hours: 3, note: "",
+      createdBy: "staff-1", updatedBy: "staff-1", createdAt: "2026-06-05T03:00:00.000Z", updatedAt: "2026-06-05T03:00:00.000Z",
+    };
+    const actor = { uid: "staff-1", name: "Staff", role: "staff" };
+    const undone = buildScheduleAuditLog({ action: "schedule.create", actor, schedule, timestamp: "2026-06-05T03:05:00.000Z", undo: true });
+    const plain = buildScheduleAuditLog({ action: "schedule.create", actor, schedule, timestamp: "2026-06-05T03:05:00.000Z", undo: false });
+    expect(undone.summary).toMatchObject({ undo: true });
+    expect(plain.summary).not.toHaveProperty("undo");
+  });
+
+  it("역할을 고친 계정 수정은 전·후 역할 목록을 싣는다 — 집합이 같으면 싣지 않는다(설계 D4-04)", () => {
+    const base = {
+      action: "admin.account.update" as const,
+      actor: { uid: "admin-1", name: "Admin", role: "admin" },
+      target: { uid: "u1", name: "겸직", role: "coach" },
+      timestamp: "2026-06-05T03:10:00.000Z",
+    };
+    const changed = buildUserAdminAuditLog({ ...base, roles: { before: ["coach", "worker"], after: ["coach"] } });
+    expect(changed.summary).toEqual({ name: "겸직", role: "coach", rolesBefore: ["coach", "worker"], rolesAfter: ["coach"] });
+
+    const reordered = buildUserAdminAuditLog({ ...base, roles: { before: ["worker", "coach"], after: ["coach", "worker"] } });
+    expect(reordered.summary).toEqual({ name: "겸직", role: "coach" });
+  });
+
   it("builds user admin audit logs without passwords", () => {
     const log = buildUserAdminAuditLog({
       action: "admin.password.reset",

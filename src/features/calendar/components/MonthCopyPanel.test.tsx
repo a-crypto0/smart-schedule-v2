@@ -4,6 +4,7 @@
 // 이때 ① 몇 건이 저장됐는지 알리고 ② 다시 눌러도 이미 저장된 첫 청크를 또 보내지 않아야 한다
 // (예전엔 같은 계획을 다시 보내 첫 청크가 서버 겹침 검사에 걸려 통째로 거부됐다).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser, Client, Schedule, ScheduleWriteInput } from "@/types";
 
@@ -46,12 +47,12 @@ beforeEach(() => {
   mocks.fetchValidation.mockImplementation(async () => [...stored]);
   mocks.fetchAnnual.mockResolvedValue([]);
   // 첫 요청: 첫 청크(150건)만 저장되고 둘째 청크에서 실패. 둘째 요청: 성공.
-  mocks.save.mockImplementationOnce(async (items: ScheduleWriteInput[], onProgress?: (done: number, total: number) => void) => {
+  mocks.save.mockImplementationOnce(async (items: ScheduleWriteInput[], onProgress?: (done: number, total: number, saved: readonly ScheduleWriteInput[], createdIds: readonly string[]) => void) => {
     stored.push(...items.slice(0, 150).map((item, i) => ({ ...item, id: `saved-${i}`, hours: 3 } as Schedule)));
-    onProgress?.(150, items.length);
+    onProgress?.(150, items.length, items.slice(0, 150), ["saved-id-1"]);
     throw new Error("schedule-rate-limit-exceeded");
   });
-  mocks.save.mockResolvedValue(undefined);
+  mocks.save.mockResolvedValue([]);
 });
 
 function panel() {
@@ -67,6 +68,15 @@ function panel() {
 }
 
 const copyButton = () => screen.getByRole("button", { name: "복사" }) as HTMLButtonElement;
+
+/** 토스트 내용의 글자 — 지우기 단추가 붙은 안내는 그려서 읽는다(단추 이름도 들어간다). */
+function toastText(content: unknown): string {
+  if (typeof content === "string") return content;
+  const { container, unmount } = render((content as (t: { id: string }) => ReactElement)({ id: "t" }));
+  const text = container.textContent ?? "";
+  unmount();
+  return text;
+}
 
 describe("지난달 복사 — 150건 초과 부분 반영 (A5-002)", () => {
   it("적용 전에 나눠 저장한다고 알린다", async () => {
@@ -86,7 +96,9 @@ describe("지난달 복사 — 150건 초과 부분 반영 (A5-002)", () => {
     fireEvent.click(copyButton());
 
     await waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(1));
-    expect(mocks.error.mock.calls[0][0]).toContain("200건 중 먼저 보낸 150건은 저장됐고 나머지 50건은 저장되지 않았습니다");
+    expect(toastText(mocks.error.mock.calls[0][0])).toContain("200건 중 먼저 보낸 150건은 저장됐고 나머지 50건은 저장되지 않았습니다");
+    // 저장된 청크의 근무만 지우는 단추가 붙는다(설계 D9-02 — 서비스가 알려 준 id).
+    expect(toastText(mocks.error.mock.calls[0][0])).toContain("방금 만든 1건 지우기");
     expect(onClose).not.toHaveBeenCalled();
     // 검증 조회를 다시 돌려 계획을 새로 만든다 — 저장된 150건은 겹침으로 빠진다.
     await waitFor(() => expect(mocks.fetchValidation).toHaveBeenCalledTimes(2));
@@ -103,6 +115,24 @@ describe("지난달 복사 — 150건 초과 부분 반영 (A5-002)", () => {
     expect(retried).toHaveLength(50);
     expect(retried.filter((item) => firstChunkClients.has(item.clientId))).toEqual([]);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("지난달 복사 — 바로 저장 안내와 '방금 만든 N건 지우기' (설계 D9-02)", () => {
+  it("머리에 실제 근무에 바로 저장한다고 적고, 끝 안내에 만든 근무를 지우는 단추를 붙인다", async () => {
+    mocks.save.mockReset();
+    mocks.save.mockResolvedValue(["n1", "n2", "n3"]);
+    const { onClose } = panel();
+    expect(screen.getByRole("note").textContent).toContain("실제 근무에 바로 저장합니다.");
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+
+    fireEvent.click(copyButton());
+
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledTimes(1));
+    const text = toastText(mocks.success.mock.calls[0][0]);
+    expect(text).toContain("200건을 복사했습니다.");
+    expect(text).toContain("방금 만든 3건 지우기");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -141,7 +171,7 @@ describe("지난달 복사 — 돌봄코치 연간 한도 (B1-006)", () => {
     vi.resetAllMocks();
     mocks.fetchSource.mockResolvedValue([careSource]);
     mocks.fetchValidation.mockResolvedValue([]);
-    mocks.save.mockResolvedValue(undefined);
+    mocks.save.mockResolvedValue([]);
     render(
       <MonthCopyPanel
         year={2026} month={1} holidaySet={new Set()} clients={[{ ...careClient, 돌봄코치AnnualLimit: limit }]}
@@ -194,7 +224,7 @@ describe("지난달 복사 — 쓰기 계약·일일 한도 판정 (A5-053 · A5
     mocks.fetchSource.mockResolvedValue(source);
     mocks.fetchValidation.mockResolvedValue(existing);
     mocks.fetchAnnual.mockResolvedValue([]);
-    mocks.save.mockResolvedValue(undefined);
+    mocks.save.mockResolvedValue([]);
     render(
       <MonthCopyPanel
         year={2026} month={10} holidaySet={new Set()} clients={clients.slice(0, 2)}

@@ -7,7 +7,7 @@ import { findNextShift } from "@/domain/schedule/nextShift";
 import { clientScopeKey, getAssignedClients, getDefaultClientScope } from "@/domain/access/permissions";
 import { buildClientNameMap, withCurrentClientNames } from "@/domain/client/clientName";
 import { buildPersonNameMap, withCurrentCoachNames, withCurrentWorkerNames } from "@/domain/shared/personName";
-import { canEditScheduling, hasRole, isCoachOnlyUser, isWorkerOnlyUser } from "@/domain/access/roles";
+import { canEditScheduling, hasRole, isCoachOnlyUser, isWorkerOnlyUser, readsAsWorkerOnly } from "@/domain/access/roles";
 import { useAuth } from "@/lib/auth-context";
 import { fetchHouseCoachShiftsForCoaches } from "@/services/house-coach.service";
 import { subscribeSchedulesByDateRangeForUser } from "@/services/schedule.service";
@@ -47,6 +47,34 @@ function useCurrentNames({ user, clients, workers, schedules, todos, coachShifts
   return { namedSchedules, namedTodos, namedCoachShifts };
 }
 
+/**
+ * 오늘(+ 어제 시작한 밤 근무) 내 주거코치 근무를 **한 번** 읽는다 — `(coachId, date)` 인덱스, 읽기 = 그 근무 수(보통 0~2건).
+ * 주거코치 역할이 있으면 겸직이어도 읽는다(설계 D9-03 — 겸직만 홈 1회에 +1쿼리). 역할이 없으면 읽지 않는다(그리지 않으므로).
+ */
+function useMyCoachShifts(uid: string | undefined, enabled: boolean, fromDate: string, toDate: string, onFail: () => void) {
+  const [coachShifts, setCoachShifts] = useState<HouseCoachShift[]>([]);
+  const [loaded, setLoaded] = useState(() => !enabled);
+  useEffect(() => {
+    if (!enabled || !uid) {
+      setCoachShifts([]);
+      setLoaded(true);
+      return;
+    }
+    let cancelled = false;
+    setLoaded(false);
+    fetchHouseCoachShiftsForCoaches([uid], fromDate, toDate)
+      .then((rows) => { if (!cancelled) setCoachShifts(rows); })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        console.error("useDashboardOverview: 주거코치 근무 조회 실패", error);
+        onFail();
+      })
+      .finally(() => { if (!cancelled) setLoaded(true); });
+    return () => { cancelled = true; };
+  }, [enabled, uid, fromDate, toDate, onFail]);
+  return { coachShifts, loaded };
+}
+
 export function useDashboardOverview() {
   const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
@@ -59,10 +87,8 @@ export function useDashboardOverview() {
   // 구독이 거부·실패했는지. 실패해도 로딩은 풀어야 한다 — 오류 콜백이 토스트만 띄우면 홈이
   // 스켈레톤에서 끝나지 않았다(A6-004, 주거코치+지원인력 겸직의 근무 구독 거부).
   const [loadFailed, setLoadFailed] = useState(false);
-  // 주거코치 전용 계정은 대상자·근무·할일을 읽지 못한다 — 홈은 오늘 내 주거코치 근무를 그린다(A6-005).
+  // 주거코치 전용 계정은 대상자·근무·할일을 읽지 못한다 — 홈은 오늘 내 주거코치 근무만 그린다(A6-005).
   const isCoachOnly = isCoachOnlyUser(user);
-  const [coachShifts, setCoachShifts] = useState<HouseCoachShift[]>([]);
-  const [coachShiftsLoaded, setCoachShiftsLoaded] = useState(() => !isCoachOnly);
   // 담당 지원인력 패널은 사회복지사(겸직 관리자 제외)에게만 노출 — 인력 디렉터리도 그때만 구독.
   const isStaffViewer = hasRole(user, "staff") && !hasRole(user, "admin");
   const today = useMemo(() => new Date(), []);
@@ -86,28 +112,11 @@ export function useDashboardOverview() {
     });
   }, [user]);
 
-  // 주거코치 전용: 오늘(+ 어제 시작한 밤 근무) 내 근무를 **한 번** 읽는다 — `(coachId, date)` 인덱스,
-  // 읽기 = 그 근무 수(보통 0~2건). 다른 역할은 읽지 않는다(그리지 않으므로).
-  const uid = user?.uid;
-  const yesterdayStr = format(addDays(today, -1), "yyyy-MM-dd");
-  useEffect(() => {
-    if (!isCoachOnly || !uid) {
-      setCoachShifts([]);
-      setCoachShiftsLoaded(true);
-      return;
-    }
-    let cancelled = false;
-    setCoachShiftsLoaded(false);
-    fetchHouseCoachShiftsForCoaches([uid], yesterdayStr, todayStr)
-      .then((rows) => { if (!cancelled) setCoachShifts(rows); })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        console.error("useDashboardOverview: 주거코치 근무 조회 실패", error);
-        setLoadFailed(true);
-      })
-      .finally(() => { if (!cancelled) setCoachShiftsLoaded(true); });
-    return () => { cancelled = true; };
-  }, [isCoachOnly, uid, yesterdayStr, todayStr]);
+  const showsCoachShifts = hasRole(user, "coach");
+  const markLoadFailed = useCallback(() => setLoadFailed(true), []);
+  const { coachShifts, loaded: coachShiftsLoaded } = useMyCoachShifts(
+    user?.uid, showsCoachShifts, format(addDays(today, -1), "yyyy-MM-dd"), todayStr, markLoadFailed,
+  );
 
   // 인력 디렉터리 — 사회복지사는 담당 지원인력 패널과 근무의 현재 이름, 관리자는 오늘 근무의 현재 이름(설계 D3-04 — 문서 1건, +1읽기).
   // 관리자 홈은 users 폴백을 켜지 않는다 — 디렉터리가 조각이면 이름은 사본으로 보인다(폴백은 인력 수만큼 읽는다).
@@ -221,11 +230,14 @@ export function useDashboardOverview() {
   }, [assignedClients, workers, isStaffViewer]);
 
   const isWorkerOnly = isWorkerOnlyUser(user);
+  // '다음 근무'는 지원인력 역할이 있고 관리자·사회복지사가 아니면(주거코치 겸직 포함 — 설계 D9-03). 근무가 본인 축으로만 읽히는
+  // 사용자와 같은 술어라 weekSchedules가 곧 본인 근무다.
+  const showsNextShift = readsAsWorkerOnly(user);
   const nextShift = useMemo(
-    () => isWorkerOnly
+    () => showsNextShift
       ? findNextShift(weekSchedules, todayStr, format(new Date(), "HH:mm"))
       : undefined,
-    [isWorkerOnly, todayStr, weekSchedules],
+    [showsNextShift, todayStr, weekSchedules],
   );
   const todayCoachShifts = useMemo(() => pickTodayCoachShifts(namedCoachShifts, todayStr), [namedCoachShifts, todayStr]);
   const handleTodoToggle = useCallback(async (id: string, isDone: boolean) => {
@@ -251,6 +263,8 @@ export function useDashboardOverview() {
     isWorkerOnly,
     isStaffViewer,
     isCoachOnly,
+    showsCoachShifts,
+    showsNextShift,
     todayCoachShifts,
     nextShift,
     handleTodoToggle,

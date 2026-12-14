@@ -2,8 +2,9 @@
 // 시나리오 저장 경계 — 갱신은 시나리오의 달을 바꿀 수 없다. 다른 달로 옮겨진 스냅샷은 그 달에서
 // 반영할 때 실제 근무 전부를 삭제 후보로 만든다.
 // 소유자(만든 사람 + 관리자만 고치고 지운다, 소유자 표시가 없는 옛 문서는 관리자만 — B5-026)·원본 범위 고정·스냅샷 정규화·삭제도 여기서 본다(A3-008).
+// 반영 결과 표시(PATCH)와 편집 저장이 그 표시를 지우지 않는 것도 본다(설계 D4-05).
 // 어느 역할이 편집자인지는 실제 인증 경계로 `mutationRoutes.access.test.ts`가 본다.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   set: vi.fn(),
   commit: vi.fn(),
   remove: vi.fn(),
+  update: vi.fn(),
 }));
 
 vi.mock("@/server/firebase/admin", () => ({
@@ -20,20 +22,26 @@ vi.mock("@/server/firebase/admin", () => ({
     collection: (name: string) => ({
       doc: (id?: string) => ({ id: id ?? `${name}-new`, path: `${name}/${id ?? "new"}`, get: mocks.get }),
     }),
-    batch: () => ({ set: mocks.set, delete: mocks.remove, commit: mocks.commit }),
+    batch: () => ({ set: mocks.set, delete: mocks.remove, update: mocks.update, commit: mocks.commit }),
+    // 트랜잭션은 같은 get·set을 쓰고, 콜백이 던지지 않을 때만 커밋한다.
+    runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+      const result = await fn({ get: (ref: { get: () => unknown }) => ref.get(), set: mocks.set });
+      await mocks.commit();
+      return result;
+    },
   }),
 }));
 
-import { DELETE, POST } from "./schedule-scenarios";
+import { DELETE, PATCH, POST } from "./schedule-scenarios";
 
 const SNAPSHOT_ROW = {
   id: "row-1", date: "2026-08-03", clientId: "c1", clientName: "대상자", service: "활동지원",
   workerId: "w1", workerName: "인력", startTime: "09:00", endTime: "12:00", hours: 3,
 };
 
-function request(body: unknown): NextRequest {
+function request(body: unknown, method = "POST"): NextRequest {
   return new NextRequest("https://example.test/api/schedule-scenarios", {
-    method: "POST",
+    method,
     headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -51,7 +59,7 @@ function stored(over: Record<string, unknown> = {}) {
   };
 }
 
-/** batch.set 호출 중 시나리오 문서(감사 로그 아님)에 쓴 값. */
+/** set 호출 중 시나리오 문서(감사 로그 아님)에 쓴 값. */
 function scenarioWrites() {
   return mocks.set.mock.calls.filter(([ref]) => String(ref.path).startsWith("scheduleScenarios/"));
 }
@@ -337,5 +345,95 @@ describe("schedule-scenarios route — 입력 검사·스냅샷 정규화", () =
 
   it("2100년은 받는다(다른 기간 입력과 같은 상한)", async () => {
     expect((await POST(request({ name: "먼 미래", year: 2100, month: 12, snapshot: [] }))).status).toBe(200);
+  });
+});
+
+describe("schedule-scenarios route — 반영 결과 표시 (설계 D4-05)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-20T05:00:00.000Z"));
+    mocks.editor.mockResolvedValue({ uid: "staff1", name: "직원", role: "staff" });
+    mocks.get.mockResolvedValue(stored());
+    mocks.commit.mockResolvedValue(undefined);
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("반영됨을 시각·사람·건수와 함께 시나리오 문서에만 쓴다 — 감사 로그·편집 시각은 건드리지 않는다", async () => {
+    const response = await PATCH(request({ id: "scenario-1", outcome: "promoted", added: 3, deleted: 2 }, "PATCH"));
+
+    expect(response.status).toBe(200);
+    expect(mocks.update).toHaveBeenCalledTimes(1);
+    const [ref, data] = mocks.update.mock.calls[0];
+    expect(ref.path).toBe("scheduleScenarios/scenario-1");
+    expect(data).toEqual({
+      promotion: { status: "promoted", at: "2026-08-20T05:00:00.000Z", by: "staff1", byName: "직원", added: 3, deleted: 2 },
+    });
+    expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("중단도 남긴다", async () => {
+    const response = await PATCH(request({ id: "scenario-1", outcome: "interrupted", added: 1, deleted: 4 }, "PATCH"));
+
+    expect(response.status).toBe(200);
+    expect(mocks.update.mock.calls[0][1].promotion).toMatchObject({ status: "interrupted", added: 1, deleted: 4 });
+  });
+
+  it.each([
+    ["모르는 결과", { id: "scenario-1", outcome: "done", added: 0, deleted: 0 }],
+    ["건수 없음", { id: "scenario-1", outcome: "promoted" }],
+    ["음수 건수", { id: "scenario-1", outcome: "promoted", added: -1, deleted: 0 }],
+    ["소수 건수", { id: "scenario-1", outcome: "promoted", added: 1.5, deleted: 0 }],
+    ["잘못된 id", { id: "a/b", outcome: "promoted", added: 0, deleted: 0 }],
+  ])("입력이 틀리면(%s) 400 invalid-scenario — 읽지도 쓰지도 않는다", async (_label, body) => {
+    const response = await PATCH(request(body, "PATCH"));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid-scenario" });
+    expect(mocks.get).not.toHaveBeenCalled();
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("남의 시나리오는 403 scenario-forbidden, 없는 시나리오는 404 — 쓰지 않는다", async () => {
+    mocks.get.mockResolvedValueOnce(stored({ ownerId: "staff2" }));
+    const forbidden = await PATCH(request({ id: "scenario-1", outcome: "promoted", added: 0, deleted: 0 }, "PATCH"));
+    mocks.get.mockResolvedValueOnce({ exists: false, data: () => undefined });
+    const missing = await PATCH(request({ id: "scenario-1", outcome: "promoted", added: 0, deleted: 0 }, "PATCH"));
+
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toEqual({ error: "scenario-forbidden" });
+    expect(missing.status).toBe(404);
+    expect(mocks.commit).not.toHaveBeenCalled();
+  });
+
+  it("관리자는 남의 시나리오에도 남긴다", async () => {
+    mocks.editor.mockResolvedValue({ uid: "admin1", name: "관리자", role: "admin" });
+    mocks.get.mockResolvedValue(stored({ ownerId: "staff2" }));
+
+    const response = await PATCH(request({ id: "scenario-1", outcome: "promoted", added: 0, deleted: 0 }, "PATCH"));
+
+    expect(response.status).toBe(200);
+    expect(mocks.update.mock.calls[0][1].promotion).toMatchObject({ by: "admin1", byName: "관리자" });
+  });
+
+  it("편집 저장(POST 갱신)은 문서를 통째로 바꿔도 반영 결과를 그대로 싣는다 — 늦게 온 저장이 '반영됨'을 지우지 않는다", async () => {
+    const promotion = { status: "promoted", at: "2026-08-19T00:00:00.000Z", by: "staff1", byName: "직원", added: 1, deleted: 1 };
+    mocks.get.mockResolvedValue(stored({ promotion }));
+
+    const response = await POST(request({ id: "scenario-1", name: "8월안", year: 2026, month: 8, snapshot: [SNAPSHOT_ROW] }));
+
+    expect(response.status).toBe(200);
+    expect(scenarioWrites()[0][1].promotion).toEqual(promotion);
+  });
+
+  it("편집 저장이 본문으로 반영 결과를 실어도 받지 않는다 — 만들기는 표시 없이 시작한다", async () => {
+    const response = await POST(request({
+      name: "새안", year: 2026, month: 8, snapshot: [SNAPSHOT_ROW],
+      promotion: { status: "promoted", at: "2026-08-19T00:00:00.000Z", by: "x", byName: "x", added: 0, deleted: 0 },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(scenarioWrites()[0][1]).not.toHaveProperty("promotion");
   });
 });

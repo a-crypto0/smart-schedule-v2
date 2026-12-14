@@ -308,7 +308,7 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
     }
 
     // 같은 요청인지 — `schedules.saveRules.test.ts`의 결과 지문과 같아야 한다.
-    expect(fingerprint(outcomes.join("\n"))).toBe("267607:e2642e83");
+    expect(fingerprint(outcomes.join("\n"))).toBe("269328:5aaa11ff");
     // 읽기 집합(순서·단계와 무관)은 3-4 3-c(독립 읽기를 함께 보내기) **전**(71bfed5)에 잰 값 그대로다 — 읽기를 더하거나 빼거나 범위를 바꾸지 않았다.
     expect(fingerprint(readSets.join("\n"))).toBe("366423:784fe619");
     // 단계(함께 나간 읽기 묶음)와 왕복 합은 의도해 바뀌었다 — 직렬일 때 `373565:29de4ba1`, 왕복 3,371.
@@ -338,7 +338,7 @@ describe("POST /api/schedules — 시드 고정 무작위 요청의 읽기 지�
       expectValidationAfterLocks(`요청 ${round}`);
     }
 
-    expect(fingerprint(outcomes.join("\n"))).toBe("267607:e2642e83");
+    expect(fingerprint(outcomes.join("\n"))).toBe("269328:5aaa11ff");
     expect(fingerprint(readSets.join("\n"))).toBe("445775:80fe33f3");
     // 직렬일 때 `453717:da343809`, 왕복 3,771.
     expect(fingerprint(readStages.join("\n"))).toMatchInlineSnapshot(`"449241:79ae7845"`);

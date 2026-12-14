@@ -52,9 +52,10 @@ export async function POST(request: NextRequest) {
     const now = new Date().toISOString();
     await consumeMutationRateLimit(db, editor.uid, now);
 
-    // 응답의 `affectedMonths` — 커밋된 시도가 올린 조직 월 게이트의 달. 콜백 밖 변수를 고치면 재시도한
-    // 앞선 시도의 날짜가 남으므로 트랜잭션의 반환값으로 받는다(A3-022).
-    const affectedMonths = await db.runTransaction(retryClosedTransaction(async (transaction) => {
+    // 응답의 `affectedMonths` — 커밋된 시도가 올린 조직 월 게이트의 달. `ids` — 저장한 근무의 문서 id(받은 항목 순서, 새 근무는 이 시도가
+    // 만든 id — 화면의 '방금 만든 근무 지우기'·끌기 복사 되돌리기가 쓴다, 설계 D9-02). 콜백 밖 변수를 고치면 재시도한 앞선 시도의 값이
+    // 남으므로 둘 다 트랜잭션의 반환값으로 받는다(A3-022).
+    const { affectedMonths, ids } = await db.runTransaction(retryClosedTransaction(async (transaction) => {
       const reads = await readScheduleSaveContext(transaction, db, items, mutatingIds);
       const { existingById, workers } = reads;
 
@@ -117,12 +118,13 @@ export async function POST(request: NextRequest) {
       // 조직 월 게이트는 대상자 맵과 함께 올린다 — 현황 이월 캐시가 바뀐 대상자만 다시 계산한다.
       queueScheduleCacheBumps(transaction, db, cacheBumps.bumps, now);
       queueClientMonthCachePatches(transaction, db, cachePatches);
-      return cacheBumps.months;
+      // 항목은 모두 통과해야 여기에 온다 — `pendingWrites`는 받은 항목과 같은 순서다.
+      return { affectedMonths: cacheBumps.months, ids: pendingWrites.map((pending) => pending.ref.id) };
     }));
 
     // 클라이언트의 이월 세션 캐시를 **걸리는 달만** 지우게 한다. 이월은 전월까지만 쓰므로
     // 당월 저장은 응답을 바꾸지 않는데도 예전에는 매번 재요청이 나갔다.
-    return NextResponse.json({ success: true, affectedMonths });
+    return NextResponse.json({ success: true, affectedMonths, ids });
   } catch (error) {
     return apiErrorResponse(normalizeScheduleMutationError(error), getScheduleMutationErrorStatus);
   }

@@ -3,6 +3,8 @@
 // 근무는 근무 창과 같은 판정(`validateScheduleSave` — 서버 `checkScheduleWrite`를 화면 데이터로, 사회복지사는 서버 사전 판정 `api.serverCheck`)을
 // 통과한 뒤 서버 쓰기 경로로 저장한다.
 // 시나리오(쓰기 대상이 스냅샷)에서는 배정할 수 없는 인력만 막지 않고 옮긴 뒤 경고한다(사용자 결정 2026-11-18 — 반영 때 서버가 막는다).
+// 실제 근무를 옮기거나 복사하면 실행 취소 스택에 넣는다(설계 D9-02) — 옮긴 근무·할 일은 직전 문서, 복사한 근무는 서버가 준 새 id.
+// 시나리오·주거코치 근무·할 일 복사는 넣지 않는다(시나리오는 스택이 없고, 나머지 둘은 되돌릴 경로가 없다).
 "use client";
 import { useCallback, useMemo, useState } from "react";
 import type { DragStartEvent, DragEndEvent } from "@dnd-kit/core";
@@ -20,6 +22,7 @@ import {
 import { newScheduleWriteInput, resavedScheduleWriteInput } from "@/domain/schedule/scheduleWriteInput";
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { scheduleErrorMessage } from "@/domain/schedule/scheduleErrorMessage";
+import type { UndoEntry } from "@/features/calendar/components/useUndoStack";
 import type { AppUser, Schedule, Todo, HouseCoachShift, Client, Worker } from "@/types";
 
 export type ActiveDrag =
@@ -64,12 +67,14 @@ export function useCalendarDrag(params: {
   editorApi?: ScheduleEditorApi;
   // 시나리오 모드에선 근무만 스냅샷으로 이동 — 할일/주거코치 드래그는 실제 데이터라 막는다
   scenarioActive?: boolean;
+  /** 실제 근무에 쓴 끌기를 실행 취소 스택에 넣는다 — 시나리오에서는 넘기지 않는다(`api.target`도 함께 본다). */
+  onUndoable?: (entry: UndoEntry) => void;
 }): {
   activeDrag: ActiveDrag | null;
   handleDragStart: (event: DragStartEvent) => void;
   handleDragEnd: (event: DragEndEvent) => Promise<void>;
 } {
-  const { user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, workers, editorApi, scenarioActive } = params;
+  const { user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, workers, editorApi, scenarioActive, onUndoable } = params;
   // 검증 조회는 rules 읽기 범위와 같은 스코프를 걸어야 한다. api는 useCallback deps에 들어가므로
   // 반드시 memo로 참조를 고정한다(매 렌더 새 객체면 드래그 핸들러가 통째로 재생성된다).
   const validationScope = useValidationClientScope(user, clients);
@@ -121,7 +126,12 @@ export function useCalendarDrag(params: {
         for (const warning of check.warnings) toast(warning, { icon: "⚠️" });
 
         // 쓰기 계약(ScheduleWriteInput) 필드만 전송 — 시간·가산·작성자는 서버가 재산출한다.
-        await api.saveSchedule(write, copy ? undefined : id);
+        const savedId = await api.saveSchedule(write, copy ? undefined : id);
+        if (api.target !== "scenario") {
+          // 이동은 직전 문서(2인 표시 포함)를 다시 저장해 되돌리고, 복사는 새 id를 지운다 — id를 모르면(예전 서버) 넣지 않는다.
+          if (!copy) onUndoable?.({ kind: "schedule", before: item });
+          else if (typeof savedId === "string") onUndoable?.({ kind: "created", ids: [savedId], label: `${item.clientName} · ${targetDate}` });
+        }
         if (item.pairSupport) {
           // 날짜를 옮기면 짝과 떨어진다 — 짝 근무는 그대로 있으니 사람이 확인해야 한다.
           toast(
@@ -140,6 +150,7 @@ export function useCalendarDrag(params: {
         // 시나리오 모드에선 근무 스냅샷만 편집 — 할일은 실제 데이터라 이동을 막는다.
         if (scenarioActive) { toast("시나리오에서는 근무만 이동할 수 있어요.", { icon: "ℹ️" }); return; }
         await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
+        if (!copy) onUndoable?.({ kind: "todo", before: drag.item as Todo });
       } else if (drag.type === "coach") {
         if (scenarioActive) { toast("시나리오에서는 근무만 이동할 수 있어요.", { icon: "ℹ️" }); return; }
         if (!canEditCoach) { toast.error("주거코치 근무는 관리자만 수정할 수 있어요."); return; }
@@ -151,7 +162,7 @@ export function useCalendarDrag(params: {
       // 모달·실행취소 경로가 이미 쓰는 매핑을 공유한다.
       toast.error(scheduleErrorMessage(error, "저장 중 오류가 발생했습니다."));
     }
-  }, [user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, workers, api, scenarioActive]);
+  }, [user, canWriteSelectedClient, canEditCoach, copyMode, holidaySet, clients, workers, api, scenarioActive, onUndoable]);
 
   return { activeDrag, handleDragStart, handleDragEnd };
 }

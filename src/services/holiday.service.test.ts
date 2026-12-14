@@ -82,7 +82,7 @@ describe("fetchAndSaveHolidays", () => {
     expect(JSON.parse(String(saveCalls[0][1]?.body))).toEqual({
       items: [
         ...Array.from({ length: 12 }, () => ({ date: "2026-01-01", name: "신정" })),
-        { date: "2026-05-01", name: "근로자의날", isManual: true },
+        { date: "2026-05-01", name: "근로자의날", isAutoAdded: true },
       ],
     });
   });
@@ -91,7 +91,7 @@ describe("fetchAndSaveHolidays", () => {
   /** 달마다 응답을 정한다. `save`는 POST 응답(서버가 실제로 쓴 날짜). */
   function stubMonths(
     month: (m: number) => { ok: boolean; items?: Array<{ date: string; name: string }> } | Error,
-    save: { changedDates?: string[] } = {},
+    save: { changedDates?: string[]; createdDates?: string[]; keptManualDates?: string[] } = {},
   ) {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -145,7 +145,7 @@ describe("fetchAndSaveHolidays", () => {
     );
 
     const result = await fetchAndSaveHolidays(2026);
-    expect(result).toEqual({ count: 2, changedDates: ["2026-10-03"] });
+    expect(result).toEqual({ count: 2, changedDates: ["2026-10-03"], created: [], keptManual: [] });
     expect(saveCalls()).toHaveLength(1);
   });
 
@@ -154,12 +154,26 @@ describe("fetchAndSaveHolidays", () => {
       (m) => ({ ok: true, items: m === 10 ? [{ date: "2026-10-03", name: "개천절" }] : [] }),
       { changedDates: [] },
     );
-    expect(await fetchAndSaveHolidays(2026)).toEqual({ count: 2, changedDates: [] });
+    expect(await fetchAndSaveHolidays(2026)).toEqual({ count: 2, changedDates: [], created: [], keptManual: [] });
+  });
+
+  it("새로 생긴 날·수동이라 둔 날을 불러온 이름과 함께 돌려준다(설계 D4-06)", async () => {
+    stubMonths(
+      (m) => ({ ok: true, items: m === 6 ? [{ date: "2026-06-03", name: "전국동시지방선거" }] : m === 10 ? [{ date: "2026-10-03", name: "개천절" }] : [] }),
+      { changedDates: ["2026-10-03", "2026-05-01"], createdDates: ["2026-10-03", "2026-05-01"], keptManualDates: ["2026-06-03"] },
+    );
+
+    expect(await fetchAndSaveHolidays(2026)).toEqual({
+      count: 3,
+      changedDates: ["2026-10-03", "2026-05-01"],
+      created: [{ date: "2026-10-03", name: "개천절" }, { date: "2026-05-01", name: "근로자의날" }],
+      keptManual: [{ date: "2026-06-03", name: "전국동시지방선거" }],
+    });
   });
 
   it("12개월이 모두 성공했는데 0건이면 근로자의날만 저장하지 않는다", async () => {
     const { saveCalls } = stubMonths(() => ({ ok: true, items: [] }));
-    expect(await fetchAndSaveHolidays(2026)).toEqual({ count: 0, changedDates: [] });
+    expect(await fetchAndSaveHolidays(2026)).toEqual({ count: 0, changedDates: [], created: [], keptManual: [] });
     expect(saveCalls()).toHaveLength(0);
   });
 });

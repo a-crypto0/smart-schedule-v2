@@ -1,6 +1,7 @@
 // src/services/account.service.ts
 // 계정 관리 API — 생성·수정·활성 전환·비밀번호(본인 변경·관리자 재설정)·가입 승인, 데이터 초기화.
 // (예전 `settings.service.ts`에서 계정 쓰기만 떼어 냈다 — B1-002.)
+import type { AccountConsistencyIssue } from "@/domain/admin/accountConsistency";
 import type { UserRole } from "@/types";
 import { apiJson, apiSend } from "./api-client";
 
@@ -64,4 +65,9 @@ export async function resetApplicationData(confirmText: string): Promise<void> {
 export async function fetchDataResetState(): Promise<unknown> {
   const data = await apiJson<{ state?: unknown }>("/api/admin/data-reset", { fallback: "data-reset-state-failed" });
   return data.state ?? null;
+}
+
+/** Auth 계정과 사용자 문서의 어긋남(관리 › 데이터 '계정 점검' — 누를 때만, 사용자 전부 + Auth 목록을 읽는다, 설계 D9-04). */
+export async function checkAccountConsistency(): Promise<{ consistent: boolean; issues: AccountConsistencyIssue[] }> {
+  return apiJson("/api/admin/accounts", { fallback: "account-check-failed" });
 }

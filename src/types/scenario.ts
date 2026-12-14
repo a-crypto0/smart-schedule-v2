@@ -26,6 +26,21 @@ export interface ScenarioBaselineItem {
   fingerprint?: string;
 }
 
+/**
+ * 실제 반영의 마지막 결과(설계 D4-05) — 반영한 화면이 끝에 `PATCH /api/schedule-scenarios`로 남긴다.
+ * `interrupted`는 삭제·저장 도중 서버가 거부한 것이라 실제 근무가 반만 바뀌었을 수 있다 — 화면이 다시 반영을 막는다.
+ * `byName`은 그때 이름 사본이다(작업본 기록 — 설계 D3-04).
+ */
+export interface ScenarioPromotion {
+  status: "promoted" | "interrupted";
+  at: ISOTimestamp;
+  by: string;
+  byName: string;
+  /** 반영이 보낸 새 근무·삭제 건수(중단이면 보내려던 건수) */
+  added: number;
+  deleted: number;
+}
+
 export interface ScheduleScenario {
   id: string;
   name: string;
@@ -36,6 +51,8 @@ export interface ScheduleScenario {
   scopeClientIds?: string[];
   /** 복제 당시 실제 근무 문서와 내용 지문. 이 목록 밖·이후 수정된 근무는 확인 없이 삭제하지 않는다. */
   baseline?: ScenarioBaselineItem[];
+  /** 마지막 실제 반영 결과 — 없으면 반영한 적 없음. 편집 저장(POST)은 이 값을 그대로 둔다 */
+  promotion?: ScenarioPromotion;
   ownerId: string;
   createdBy: string;
   updatedBy: string;

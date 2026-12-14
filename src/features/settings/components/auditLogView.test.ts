@@ -36,6 +36,28 @@ describe("audit log view helpers", () => {
     // 2인 동시 지원은 예외라 변경 이력에서 눈에 띄어야 한다
     expect(formatAuditSummary({ ...log, summary: { ...log.summary, pairSupport: true } }))
       .toBe("2026-06-05 Client 활동지원 Worker 09:00-12:00 3h (2인 동시 지원)");
+    // 지운 근무를 되돌린 저장은 새 근무와 구분된다(설계 D4-04)
+    expect(formatAuditSummary({ ...log, summary: { ...log.summary, undo: true } }))
+      .toBe("2026-06-05 Client 활동지원 Worker 09:00-12:00 3h (되돌림)");
+  });
+
+  it("대상자 지움·복구·완전 삭제와 역할 변경 전·후를 구분해 보인다(설계 D4-04)", () => {
+    expect(formatAuditAction("client.delete")).toBe("대상자 비활성화");
+    expect(formatAuditAction("client.restore")).toBe("대상자 복구");
+    expect(formatAuditAction("client.hardDelete")).toBe("대상자 완전 삭제");
+    const account: AuditLog = {
+      action: "admin.account.update",
+      actorUid: "admin-1",
+      actorName: "Admin",
+      actorRole: "admin",
+      resource: "users",
+      resourceId: "u1",
+      timestamp: "2026-06-05T03:20:00.000Z",
+      summary: { name: "겸직", role: "coach", rolesBefore: ["coach", "worker"], rolesAfter: ["coach"] },
+    };
+    expect(formatAuditSummary(account)).toBe("겸직 / coach / 역할 주거코치·지원인력 → 주거코치");
+    // 이 표시 전의 기록은 대표 역할만 있다
+    expect(formatAuditSummary({ ...account, summary: { name: "겸직", role: "coach" } })).toBe("겸직 / coach");
   });
 
   it("formats admin and data reset audit summaries", () => {
@@ -122,6 +144,21 @@ describe("audit log view helpers", () => {
         type: "annual",
       },
     } as AuditLog)).toBe("2026-06-05 Staff annual");
+
+    const entitlement = {
+      action: "settings.staffLeaveEntitlement.update",
+      actorUid: "admin-1",
+      actorName: "Admin",
+      actorRole: "admin",
+      resource: "settings",
+      resourceId: "staffLeaveEntitlements",
+      timestamp: "2026-06-05T04:10:00.000Z",
+      summary: { key: "staffLeaveEntitlement", staffId: "staff-1", days: 15 },
+    } as AuditLog;
+    expect(formatAuditSummary(entitlement)).toBe("연차 부여 15일 (staff-1)");
+    // 비우기(설계 D4-02 ③)는 일수 대신 '비움'
+    expect(formatAuditSummary({ ...entitlement, summary: { key: "staffLeaveEntitlement", staffId: "staff-1", cleared: true } } as AuditLog))
+      .toBe("연차 부여 비움 (staff-1)");
   });
 
   it("formats client audit actions and summaries", () => {

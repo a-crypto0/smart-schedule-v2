@@ -1,10 +1,12 @@
 // src/features/calendar/components/ScenarioPanel.tsx
 // 시나리오(복사본) 관리 드로어 — 이달 시나리오 목록 + 만들기/열기/이름변경/삭제.
 // "새 시나리오"는 현재 화면(필터)의 실제 근무를 복제해 만든다. 실제 근무표는 건드리지 않는다.
+// 반영한 시나리오는 '반영됨'·'반영 중단'과 시각·사람을 보인다(설계 D4-05).
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import type { ScheduleScenario } from "@/types";
+import { describePromotion } from "@/features/calendar/components/scenarioPromotionText";
+import type { ScenarioPromotion, ScheduleScenario } from "@/types";
 
 interface Props {
   year: number;
@@ -25,6 +27,63 @@ function formatUpdatedAt(value: string): string {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "";
   return new Intl.DateTimeFormat("ko-KR", { dateStyle: "short", timeStyle: "short" }).format(d);
+}
+
+function PromotionLine({ promotion }: { promotion: ScenarioPromotion }) {
+  const { label, detail } = describePromotion(promotion);
+  const interrupted = promotion.status === "interrupted";
+  return (
+    <p className={`mt-1 text-xs ${interrupted ? "text-red-700" : "text-green-700"}`}>
+      <span className={`mr-1 rounded-full px-2 py-0.5 font-medium ${interrupted ? "bg-red-100" : "bg-green-100"}`}>{label}</span>
+      {detail}
+    </p>
+  );
+}
+
+function ScenarioListItem({ scenario: s, isActive, onOpen, onExit, onRename, onRemove }: {
+  scenario: ScheduleScenario;
+  isActive: boolean;
+} & Pick<Props, "onOpen" | "onExit" | "onRename" | "onRemove">) {
+  return (
+    <li className={`rounded-lg border p-3 ${isActive ? "border-amber-400 bg-amber-50" : "border-gray-200"}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-sm font-medium text-gray-800">{s.name}</span>
+        {isActive && <span className="shrink-0 rounded-full bg-amber-200 px-2 py-0.5 text-xs text-amber-900">편집 중</span>}
+      </div>
+      <p className="mt-0.5 text-xs text-gray-500">
+        근무 {s.snapshot.length}건 · {formatUpdatedAt(s.updatedAt)}
+      </p>
+      {s.promotion && <PromotionLine promotion={s.promotion} />}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {isActive ? (
+          <Button variant="secondary" size="sm" onClick={onExit}>편집 종료</Button>
+        ) : (
+          <Button size="sm" onClick={() => onOpen(s.id)}>열기</Button>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            const name = window.prompt("시나리오 이름", s.name)?.trim();
+            if (name && name !== s.name) onRename(s.id, name);
+          }}
+        >
+          이름변경
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            if (window.confirm(`시나리오 "${s.name}"을(를) 삭제할까요? 실제 근무표에는 영향이 없습니다.`)) {
+              onRemove(s.id);
+            }
+          }}
+        >
+          삭제
+        </Button>
+      </div>
+    </li>
+  );
 }
 
 export function ScenarioPanel({
@@ -93,48 +152,17 @@ export function ScenarioPanel({
             <p className="py-6 text-center text-xs text-gray-400">아직 만든 시나리오가 없습니다.</p>
           ) : (
             <ul className="space-y-2">
-              {scenarios.map((s) => {
-                const isActive = s.id === activeId;
-                return (
-                  <li key={s.id} className={`rounded-lg border p-3 ${isActive ? "border-amber-400 bg-amber-50" : "border-gray-200"}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-medium text-gray-800">{s.name}</span>
-                      {isActive && <span className="shrink-0 rounded-full bg-amber-200 px-2 py-0.5 text-xs text-amber-900">편집 중</span>}
-                    </div>
-                    <p className="mt-0.5 text-xs text-gray-500">
-                      근무 {s.snapshot.length}건 · {formatUpdatedAt(s.updatedAt)}
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {isActive ? (
-                        <Button variant="secondary" size="sm" onClick={onExit}>편집 종료</Button>
-                      ) : (
-                        <Button size="sm" onClick={() => onOpen(s.id)}>열기</Button>
-                      )}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          const name = window.prompt("시나리오 이름", s.name)?.trim();
-                          if (name && name !== s.name) onRename(s.id, name);
-                        }}
-                      >
-                        이름변경
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          if (window.confirm(`시나리오 "${s.name}"을(를) 삭제할까요? 실제 근무표에는 영향이 없습니다.`)) {
-                            onRemove(s.id);
-                          }
-                        }}
-                      >
-                        삭제
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
+              {scenarios.map((s) => (
+                <ScenarioListItem
+                  key={s.id}
+                  scenario={s}
+                  isActive={s.id === activeId}
+                  onOpen={onOpen}
+                  onExit={onExit}
+                  onRename={onRename}
+                  onRemove={onRemove}
+                />
+              ))}
             </ul>
           )}
         </div>

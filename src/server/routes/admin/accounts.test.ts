@@ -111,7 +111,7 @@ describe("GET /api/admin/accounts — Auth·users 불일치 점검", () => {
 
   const doc = (uid: string, data: Record<string, unknown>) => ({ id: uid, data: () => data });
 
-  it("Auth 계정을 페이지 끝까지 받아 users와 견주고, uid와 종류만 돌려준다(이메일·이름은 싣지 않는다)", async () => {
+  it("Auth 계정을 페이지 끝까지 받아 users와 견주고, uid·종류·이름만 돌려준다(이메일은 싣지 않는다)", async () => {
     mocks.listUsers
       .mockResolvedValueOnce({ users: [{ uid: "a", disabled: false, displayName: "가", email: "a@center.local" }], pageToken: "p2" })
       .mockResolvedValueOnce({ users: [{ uid: "b", disabled: true, displayName: "나" }, { uid: "c", disabled: false, displayName: "다" }] });
@@ -123,7 +123,11 @@ describe("GET /api/admin/accounts — Auth·users 불일치 점검", () => {
     const response = await GET(new NextRequest("https://example.test/api/admin/accounts", { headers: { Authorization: "Bearer token" } }));
     expect(await response.json()).toEqual({
       consistent: false,
-      issues: [{ kind: "active-mismatch", uid: "b" }, { kind: "missing-firestore", uid: "c" }, { kind: "missing-auth", uid: "d" }],
+      issues: [
+        { kind: "active-mismatch", uid: "b", name: "나" },
+        { kind: "missing-firestore", uid: "c", name: "다" },
+        { kind: "missing-auth", uid: "d", name: "라" },
+      ],
     });
     expect(mocks.listUsers.mock.calls).toEqual([[1000, undefined], [1000, "p2"]]);
     expect(mocks.admin).toHaveBeenCalledWith("Bearer token", { checkRevoked: true });

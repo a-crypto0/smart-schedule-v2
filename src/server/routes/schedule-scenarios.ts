@@ -3,7 +3,7 @@
 // 별도 scheduleScenarios 컬렉션에 "그 달 근무의 편집 가능한 스냅샷 배열"을 blob으로 저장한다.
 // 시간·가산·겹침·한도 계산은 클라이언트(useScenarioEditor)가 순수 로직으로 처리하므로
 // 이 라우트는 스냅샷을 재계산하지 않고 구조·크기만 검증한다. 읽기는 rules(admin은 전체, staff는
-// 본인 것 — ownerId == uid).
+// 본인 것 — ownerId == uid). 실제 반영은 화면이 근무 API로 하고, 끝에 PATCH로 결과(반영됨·중단)만 남긴다(설계 D4-05).
 import { NextRequest, NextResponse } from "next/server";
 import { assertApiRequestBodySize, readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb } from "@/server/firebase/admin";
@@ -18,7 +18,7 @@ import {
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { isValidPeriodYear, MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
 import { allowsPairSupport, isServiceName } from "@/domain/service/serviceRegistry";
-import type { ScenarioBaselineItem, ScenarioSchedule } from "@/types";
+import type { ScenarioBaselineItem, ScenarioPromotion, ScenarioSchedule } from "@/types";
 
 const MAX_SNAPSHOT_ITEMS = 1000;
 const MAX_NAME_LENGTH = 60;
@@ -164,59 +164,105 @@ export async function POST(request: NextRequest) {
       ? db.collection("scheduleScenarios").doc(input.id!)
       : db.collection("scheduleScenarios").doc();
 
-    let baseline = input.baseline;
-    let scopeClientIds = input.scopeClientIds;
-    let createdBy = editor.uid;
-    let createdAt = now;
-    let ownerId: string | undefined = editor.uid;
-    if (isUpdate) {
-      const existing = await ref.get();
-      if (!existing.exists) throw new Error("scenario-not-found");
-      const data = existing.data() as {
-        createdBy?: string; createdAt?: string; ownerId?: string; year?: number; month?: number;
-        baseline?: ScenarioBaselineItem[]; scopeClientIds?: string[];
-      };
-      createdBy = data.createdBy ?? editor.uid;
-      createdAt = data.createdAt ?? now;
-      // 옛 문서(ownerId 없음)는 관리자만 여기를 지나고, 고쳐도 소유자 표시를 새로 붙이지 않는다.
-      ownerId = data.ownerId;
-      assertScenarioOwner(ownerId, editor);
-      // 시나리오는 만든 달 소속이다. 갱신으로 달을 바꾸면 이전 달 스냅샷이 다른 달에 놓여, 그 달에서
-      // 반영할 때 실제 근무 전부가 삭제 후보가 된다(달 전환 직후 대기 저장이 새 달로 쓰이던 사고).
-      if (data.year !== input.year || data.month !== input.month) throw new Error("scenario-month-mismatch");
-      baseline = data.baseline; // 편집 요청으로 원본 범위 증명을 늘릴 수 없다.
-      scopeClientIds = data.scopeClientIds;
-    }
+    // 읽기와 통째 쓰기를 한 트랜잭션에 둔다 — 반영 결과(PATCH)가 그 사이에 쓰이면 다시 읽어 옮겨 싣는다.
+    await db.runTransaction(async (tx) => {
+      let baseline = input.baseline;
+      let scopeClientIds = input.scopeClientIds;
+      let createdBy = editor.uid;
+      let createdAt = now;
+      let ownerId: string | undefined = editor.uid;
+      let promotion: ScenarioPromotion | undefined;
+      if (isUpdate) {
+        const existing = await tx.get(ref);
+        if (!existing.exists) throw new Error("scenario-not-found");
+        const data = existing.data() as {
+          createdBy?: string; createdAt?: string; ownerId?: string; year?: number; month?: number;
+          baseline?: ScenarioBaselineItem[]; scopeClientIds?: string[]; promotion?: ScenarioPromotion;
+        };
+        createdBy = data.createdBy ?? editor.uid;
+        createdAt = data.createdAt ?? now;
+        // 옛 문서(ownerId 없음)는 관리자만 여기를 지나고, 고쳐도 소유자 표시를 새로 붙이지 않는다.
+        ownerId = data.ownerId;
+        assertScenarioOwner(ownerId, editor);
+        // 시나리오는 만든 달 소속이다. 갱신으로 달을 바꾸면 이전 달 스냅샷이 다른 달에 놓여, 그 달에서
+        // 반영할 때 실제 근무 전부가 삭제 후보가 된다(달 전환 직후 대기 저장이 새 달로 쓰이던 사고).
+        if (data.year !== input.year || data.month !== input.month) throw new Error("scenario-month-mismatch");
+        baseline = data.baseline; // 편집 요청으로 원본 범위 증명을 늘릴 수 없다.
+        scopeClientIds = data.scopeClientIds;
+        // 문서를 통째로 바꾸므로 반영 결과를 옮겨 싣는다 — 빠지면 반영 직후 늦게 도착한 편집 저장이 '반영됨'을 지운다.
+        promotion = data.promotion;
+      }
 
-    // 저장 직전 실제 크기를 UTF-8 바이트로 검사한다(`.length`는 한글을 3배까지 과소평가해 Firestore 1MiB 한도에서
-    // 불투명한 500이 났다). 수정 요청에는 baseline이 실리지 않으므로 저장된 원본 범위까지 합쳐 잰다. 요청 본문만으로는
-    // 여기 닿지 않는다 — readJsonBody 상한(512KB)이 이 상한(800KB)보다 작고 검증이 붙이는 기본값은 항목당 수십
-    // 바이트라, 검증 직후의 같은 검사는 지웠다(A3-045).
-    assertApiRequestBodySize(JSON.stringify({ snapshot: input.snapshot, baseline, scopeClientIds }), MAX_SERIALIZED_BYTES);
+      // 저장 직전 실제 크기를 UTF-8 바이트로 검사한다(`.length`는 한글을 3배까지 과소평가해 Firestore 1MiB 한도에서
+      // 불투명한 500이 났다). 수정 요청에는 baseline이 실리지 않으므로 저장된 원본 범위까지 합쳐 잰다. 요청 본문만으로는
+      // 여기 닿지 않는다 — readJsonBody 상한(512KB)이 이 상한(800KB)보다 작고 검증이 붙이는 기본값은 항목당 수십
+      // 바이트라, 검증 직후의 같은 검사는 지웠다(A3-045).
+      assertApiRequestBodySize(JSON.stringify({ snapshot: input.snapshot, baseline, scopeClientIds }), MAX_SERIALIZED_BYTES);
 
-    const batch = db.batch();
-    batch.set(ref, {
-      name: input.name,
-      year: input.year,
-      month: input.month,
-      snapshot: input.snapshot,
-      ...(baseline && { baseline }),
-      ...(scopeClientIds && { scopeClientIds }),
-      ...(ownerId !== undefined && { ownerId }),
-      createdBy,
-      updatedBy: editor.uid,
-      createdAt,
-      updatedAt: now,
+      tx.set(ref, {
+        name: input.name,
+        year: input.year,
+        month: input.month,
+        snapshot: input.snapshot,
+        ...(baseline && { baseline }),
+        ...(scopeClientIds && { scopeClientIds }),
+        ...(ownerId !== undefined && { ownerId }),
+        ...(promotion && { promotion }),
+        createdBy,
+        updatedBy: editor.uid,
+        createdAt,
+        updatedAt: now,
+      });
+      tx.set(db.collection("auditLogs").doc(), buildScenarioAuditLog({
+        action: isUpdate ? "scenario.update" : "scenario.create",
+        actor: editor,
+        scenario: { id: ref.id, name: input.name, year: input.year, month: input.month, scheduleCount: input.snapshot.length },
+        timestamp: now,
+      }));
     });
-    batch.set(db.collection("auditLogs").doc(), buildScenarioAuditLog({
-      action: isUpdate ? "scenario.update" : "scenario.create",
-      actor: editor,
-      scenario: { id: ref.id, name: input.name, year: input.year, month: input.month, scheduleCount: input.snapshot.length },
-      timestamp: now,
-    }));
-    await batch.commit();
 
     return NextResponse.json({ id: ref.id });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}
+
+const MAX_PROMOTION_COUNT = 100_000;
+
+function isPromotionCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_PROMOTION_COUNT;
+}
+
+/**
+ * 실제 반영 결과를 남긴다(설계 D4-05) — 반영됨·중단과 시각·사람·건수. 근무는 건드리지 않고 시나리오 문서 쓰기 1건뿐이다
+ * (근무 쓰기는 근무 API가 감사 로그를 남긴다 — 여기서는 남기지 않는다). `updatedAt`은 편집 시각이라 바꾸지 않는다.
+ */
+export async function PATCH(request: NextRequest) {
+  try {
+    const editor = await requireScheduleEditor(request.headers.get("authorization"));
+    const body = await readJsonBody(request) as { id?: unknown; outcome?: unknown; added?: unknown; deleted?: unknown };
+    const id = typeof body.id === "string" ? body.id : "";
+    if (!isValidFirestoreDocumentId(id)) throw new Error("invalid-scenario");
+    if (body.outcome !== "promoted" && body.outcome !== "interrupted") throw new Error("invalid-scenario");
+    if (!isPromotionCount(body.added) || !isPromotionCount(body.deleted)) throw new Error("invalid-scenario");
+    const db = getAdminDb();
+    const ref = db.collection("scheduleScenarios").doc(id);
+    const existing = await ref.get();
+    if (!existing.exists) throw new Error("scenario-not-found");
+    assertScenarioOwner((existing.data() as { ownerId?: string }).ownerId, editor);
+
+    const promotion: ScenarioPromotion = {
+      status: body.outcome,
+      at: new Date().toISOString(),
+      by: editor.uid,
+      byName: editor.name,
+      added: body.added,
+      deleted: body.deleted,
+    };
+    const batch = db.batch();
+    batch.update(ref, { promotion });
+    await batch.commit();
+    return NextResponse.json({ success: true });
   } catch (error) {
     return apiErrorResponse(error);
   }

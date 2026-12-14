@@ -1,16 +1,47 @@
 // src/domain/payroll/rateSheet.ts
 // 월별 시급(단가) 스냅샷의 값 해석 — 급여/자부담 공용
 import { round2 } from "@/domain/shared/rounding";
+import { PAYROLL_SERVICES } from "@/domain/service/serviceRegistry";
+import { HOUSE_COACH_SHIFT_LABEL } from "@/constants";
 
 export interface RateSheetValues {
   defaultRate: number;                 // 개별 시급 미설정 시 적용
-  rates: Record<string, number>;       // id(직원/대상자) → 시급
+  /** 키 → 시급. 급여는 `인력 id`(옛 키 — 모든 급여 종류) 또는 `payRateKey(인력 id, 급여 종류)`, 자부담은 대상자 id */
+  rates: Record<string, number>;
 }
 
-/** id에 개별 시급이 있으면 그 값을, 없으면 기본 시급을 반환 */
-export function resolveRate(id: string, sheet: RateSheetValues): number {
-  const specific = sheet.rates[id];
-  return typeof specific === "number" && Number.isFinite(specific) ? specific : sheet.defaultRate;
+/**
+ * 급여 시급 키 — 인력 × 급여 종류(설계 D6-09 — 겸직자의 시급은 바우처마다 다르다). 문서 id에 들어갈 수 없는 `/`로 이어
+ * 인력 id와 섞이지 않는다. 급여 종류는 급여 기록의 서비스 이름(돌봄코치·일용근로·주거코치 근무)이다.
+ */
+export const PAY_RATE_KEY_SEPARATOR = "/";
+
+/** 급여 종류 — 급여 기록의 서비스 이름. 순서는 급여 표의 줄 순서다. */
+export const PAYROLL_PAY_TYPES: readonly string[] = [...PAYROLL_SERVICES, HOUSE_COACH_SHIFT_LABEL];
+
+export function payRateKey(workerId: string, payType: string): string {
+  return `${workerId}${PAY_RATE_KEY_SEPARATOR}${payType}`;
+}
+
+/** 시급 키를 인력 id와 급여 종류로 — 옛 키(인력 id만)는 종류가 없다. */
+export function splitPayRateKey(key: string): { id: string; payType?: string } {
+  const at = key.indexOf(PAY_RATE_KEY_SEPARATOR);
+  return at < 0 ? { id: key } : { id: key.slice(0, at), payType: key.slice(at + 1) };
+}
+
+function rateAt(sheet: RateSheetValues, key: string): number | undefined {
+  const value = sheet.rates[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * 시급 — 급여 종류를 주면 `인력/종류` 키 → 옛 인력 키(모든 종류의 기본값) → 기본 시급, 안 주면(자부담) id 키 → 기본 시급.
+ * 0도 정한 값이다.
+ */
+export function resolveRate(id: string, sheet: RateSheetValues, payType?: string): number {
+  return (payType === undefined ? undefined : rateAt(sheet, payRateKey(id, payType)))
+    ?? rateAt(sheet, id)
+    ?? sheet.defaultRate;
 }
 
 /**

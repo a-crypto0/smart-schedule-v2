@@ -1,40 +1,21 @@
 // src/features/settings/components/HolidayPanel.tsx
+// 공휴일 관리 — API 키·불러오기(`useHolidayImport` — 수동 날짜는 덮지 않고 결과를 남긴다, 설계 D4-06)·수동 추가·연도별 목록.
 "use client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { HolidayApiKeySection, type HolidayApiKeyStatus } from "@/features/settings/components/HolidayApiKeySection";
-import {
-  isHolidayApiKeyConfigured, subscribeHolidaysByYear,
-  fetchAndSaveHolidays, addHoliday, deleteHoliday, HolidayImportError,
-} from "@/services/holiday.service";
+import { isHolidayApiKeyConfigured, subscribeHolidaysByYear, addHoliday, deleteHoliday } from "@/services/holiday.service";
+import { NOTICE_DURATION, RESAVE_HINT, useHolidayImport } from "@/features/settings/components/useHolidayImport";
+import { HolidayImportResult } from "@/features/settings/components/HolidayImportResult";
 import toast from "react-hot-toast";
 import type { Holiday } from "@/types";
-
-/**
- * 가산은 근무를 **저장할 때** 그때의 공휴일로 계산해 근무 문서에 넣는다(`/api/schedules`).
- * 그래서 공휴일을 추가·삭제·불러와도 이미 저장된 근무의 가산(현황 표의 사용 시간·달력 표시)은
- * 그대로다 — 예전 화면은 "자동 가산"이라고만 써서 관리자가 다시 저장할 이유를 몰랐다(A6-006).
- * 급여·자부담 정산은 공휴일을 다시 읽어 계산하므로 바로 반영된다.
- * 절차는 `docs/development/operations-scenarios.md` 시나리오 6.
- */
-const RESAVE_HINT = "이미 저장된 근무의 가산은 바뀌지 않습니다 — 그 날짜 근무를 근무 창에서 다시 저장하면 새로 계산됩니다.";
-/** 성공 토스트지만 할 일(다시 저장)이 담겨 있어 기본 2초보다 오래 띄운다. */
-const NOTICE_DURATION = 8000;
-
-/** 바뀐 날짜를 3개까지 보여 주고 나머지는 건수로 줄인다 — 첫 불러오기는 전부(≈17건)가 바뀐다. */
-function formatDates(dates: string[]): string {
-  const sorted = [...dates].sort();
-  const shown = sorted.slice(0, 3).join(", ");
-  return sorted.length > 3 ? `${shown} 외 ${sorted.length - 3}건` : shown;
-}
 
 export function HolidayPanel() {
   const [keyStatus, setKeyStatus] = useState<HolidayApiKeyStatus>("loading");
   const [holidays, setHolidays] = useState<Holiday[]>([]);
-  const [fetchYear, setFetchYear] = useState(new Date().getFullYear());
   const [viewYear, setViewYear] = useState(new Date().getFullYear());
-  const [loading, setLoading] = useState(false);
+  const { fetchYear, setFetchYear, loading, handleFetch, outcome, dismissOutcome } = useHolidayImport(keyStatus, setViewYear);
   const [newDate, setNewDate] = useState("");
   const [newName, setNewName] = useState("");
 
@@ -47,41 +28,6 @@ export function HolidayPanel() {
   // 한 번에 한 연도만 구독한다 — 전체 컬렉션 구독은 운영 연차가 쌓일수록 읽기량이
   // 선형으로 늘어난다(연도 선택으로 과거 연도도 그대로 조회·삭제할 수 있다).
   useEffect(() => subscribeHolidaysByYear(viewYear, setHolidays), [viewYear]);
-
-  const handleFetch = async () => {
-    if (keyStatus === "missing") { toast.error("API 키를 먼저 저장해주세요."); return; }
-    setLoading(true);
-    const year = fetchYear;
-    try {
-      const { count, changedDates } = await fetchAndSaveHolidays(year);
-      // 불러온 해를 목록에 바로 보여 준다 — 보기 연도가 따로 놀면 다른 해를 불러와도 목록이 그대로라
-      // 불러오기가 안 된 것처럼 보였다.
-      setViewYear(year);
-      if (count === 0) {
-        // 12개월이 모두 응답했는데 0건이면 아직 발표 전이거나 응답이 비정상이다. 성공으로 보이면 안 된다.
-        toast.error(`${year}년 공휴일을 찾지 못해 아무것도 저장하지 않았습니다. 아직 발표되지 않은 해인지 확인해주세요.`);
-      } else if (changedDates.length === 0) {
-        toast.success(`${year}년 공휴일 ${count}건을 확인했습니다. 이미 저장된 것과 같아 바뀐 것이 없습니다.`);
-      } else {
-        toast.success(
-          `${year}년 공휴일 ${count}건을 확인하고 ${changedDates.length}건을 새로 저장했습니다(${formatDates(changedDates)}). ${RESAVE_HINT}`,
-          { duration: NOTICE_DURATION },
-        );
-      }
-    } catch (error) {
-      if (error instanceof HolidayImportError) {
-        const allFailed = error.failedMonths.length === 12;
-        toast.error(allFailed
-          ? `${year}년 공휴일을 한 달도 불러오지 못해 아무것도 저장하지 않았습니다. API 키가 맞는지 확인해주세요.`
-          : `${year}년 ${error.failedMonths.join("·")}월 공휴일을 불러오지 못해 아무것도 저장하지 않았습니다. 잠시 뒤 다시 불러와 주세요.`,
-          { duration: NOTICE_DURATION });
-      } else {
-        toast.error("공휴일을 가져오는 중 오류가 발생했습니다. 아무것도 저장하지 않았습니다.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleAdd = async () => {
     if (!newDate || !newName.trim()) { toast.error("날짜와 이름을 입력해주세요."); return; }
@@ -151,6 +97,8 @@ export function HolidayPanel() {
         </div>
       </div>
 
+      {outcome && <HolidayImportResult outcome={outcome} onClose={dismissOutcome} />}
+
       <div className="bg-muted/50 rounded-xl p-4 border border-border">
         <div className="flex items-center gap-2 mb-3">
           <svg className="w-5 h-5 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -199,6 +147,9 @@ export function HolidayPanel() {
                   <span className="text-sm text-foreground">{h.name}</span>
                   {h.isManual && (
                     <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 border border-amber-200">수동</span>
+                  )}
+                  {h.isAutoAdded && (
+                    <span title="정부 자료에 없어 불러오기가 채운 날" className="text-xs px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 border border-sky-200">자동 추가</span>
                   )}
                 </div>
                 <button 

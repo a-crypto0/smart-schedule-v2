@@ -67,11 +67,14 @@ export function buildScheduleAuditLog({
   actor,
   schedule,
   timestamp,
+  undo,
 }: {
   action: ScheduleAuditAction;
   actor: AuditActor;
   schedule: Schedule;
   timestamp: string;
+  /** 되돌림 저장(설계 D4-04) — 근무 문서에는 없고 기록에만 남는다. */
+  undo?: boolean;
 }): AuditLog {
   return {
     ...auditEnvelope(action, actor, schedule.id, timestamp),
@@ -87,6 +90,7 @@ export function buildScheduleAuditLog({
       endTime: schedule.endTime,
       hours: schedule.hours,
       ...(schedule.pairSupport && { pairSupport: true as const }),
+      ...(undo && { undo: true as const }),
     },
   };
 }
@@ -287,6 +291,7 @@ export function buildHolidayAuditLog({
       date: holiday.date,
       name: holiday.name,
       ...(holiday.isManual && { isManual: true }),
+      ...(holiday.isAutoAdded && { isAutoAdded: true }),
     },
   };
 }
@@ -437,17 +442,14 @@ export function buildStaffLeaveEntitlementAuditLog({
 }: {
   actor: AuditActor;
   staffId: string;
-  days: number;
+  /** null = 비우기(키 삭제 — 설계 D4-02 ③). */
+  days: number | null;
   timestamp: string;
 }): SettingsAuditLog {
   return {
     ...auditEnvelope("settings.staffLeaveEntitlement.update", actor, "staffLeaveEntitlements", timestamp),
     resource: "settings",
-    summary: {
-      key: "staffLeaveEntitlement",
-      staffId,
-      days,
-    },
+    summary: { key: "staffLeaveEntitlement", staffId, ...(days === null ? { cleared: true as const } : { days }) },
   };
 }
 
@@ -456,6 +458,7 @@ export function buildUserAdminAuditLog({
   actor,
   target,
   timestamp,
+  roles,
 }: {
   action: UserAdminAuditAction;
   actor: AuditActor;
@@ -468,6 +471,8 @@ export function buildUserAdminAuditLog({
     isActive?: unknown;
   };
   timestamp: string;
+  /** 역할을 고친 요청의 전·후 역할 목록 — 집합이 달라졌을 때만 싣는다(설계 D4-04 — 대표 역할 하나로는 겸직을 더하고 뺀 것이 안 보였다). */
+  roles?: { before: readonly string[]; after: readonly string[] };
 }): UserAdminAuditLog {
   return {
     ...auditEnvelope(action, actor, target.uid, timestamp),
@@ -478,6 +483,10 @@ export function buildUserAdminAuditLog({
       ...(typeof target.role === "string" && { role: target.role }),
       ...(typeof target.email === "string" && { email: target.email }),
       ...(typeof target.isActive === "boolean" && { isActive: target.isActive }),
+      ...(roles && (roles.before.length !== roles.after.length || roles.before.some((role) => !roles.after.includes(role))) && {
+        rolesBefore: [...roles.before],
+        rolesAfter: [...roles.after],
+      }),
     },
   };
 }

@@ -341,6 +341,13 @@ describe("관리자 — 만들기·고치기와 검색용 요약(같은 트랜�
     expect((await save([{ id: "c9", data: { isActive: true } }])).status).toBe(200);
     expect(writesTo("clients/c9")[0].data).toMatchObject({ isActive: true });
     expect(directoryEntry("c9")).toEqual({ name: "박지운", team: "1팀" });
+    // 지운 대상자를 다시 켜는 저장은 '수정'이 아니라 복구로 남는다(설계 D4-04)
+    expect(writesUnder("auditLogs/")[0].data).toMatchObject({ action: "client.restore", summary: { isActive: true } });
+  });
+
+  it("활성 대상자를 활성으로 다시 보내는 저장은 복구가 아니라 수정이다", async () => {
+    expect((await save([{ id: "c1", data: { isActive: true, name: "김민수" } }])).status).toBe(200);
+    expect(writesUnder("auditLogs/")[0].data).toMatchObject({ action: "client.update" });
   });
 
   it("감사 로그 요약에는 금액·바우처·등급이 없다", async () => {
@@ -415,6 +422,8 @@ describe("삭제 — 기본은 비활성화(이력 보존), 완전 삭제는 이
     expect((await call("DELETE", { ids: ["c1"], mode: "hard" })).status).toBe(200);
     expect(writesTo("clients/c1")).toEqual([{ kind: "delete", path: "clients/c1" }]);
     expect(directoryEntry("c1")).toBe(FieldValue.delete());
+    // 지움(`client.delete`)과 다른 기록이다(설계 D4-04)
+    expect(writesUnder("auditLogs/")[0].data).toMatchObject({ action: "client.hardDelete", summary: { name: "김민수" } });
   });
 
   it("지울 대상자 중 하나라도 없으면 404이고 아무것도 바꾸지 않는다", async () => {

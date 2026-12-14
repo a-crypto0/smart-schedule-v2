@@ -10,7 +10,7 @@ import { LIST_PAGE_SIZE, clampPage, pageCountOf, pageItems } from "@/domain/shar
 import { useCsvPreview } from "@/features/settings/hooks/useCsvPreview";
 import { subscribeClients } from "@/services/client.service";
 import { subscribeAllUsers } from "@/services/user.service";
-import { createAccount, resetAccountPassword, resolveSignupRequest, toggleUserActive, updateAccount } from "@/services/account.service";
+import { createAccount, resetAccountPassword, resolveSignupRequest } from "@/services/account.service";
 import type { AppUser, Client, UserRole } from "@/types";
 import {
   accountCreateErrorMessage,
@@ -118,29 +118,6 @@ export function useAccountManagement() {
     ...current,
     roles: current.roles.includes(role) ? current.roles.filter((item) => item !== role) : [...current.roles, role],
   }));
-  const handleToggle = async (uid: string, currentActive: boolean) => {
-    try {
-      await toggleUserActive(uid, !currentActive);
-      toast.success(!currentActive ? "활성화됐습니다." : "비활성화됐습니다.");
-    } catch (error) {
-      toast.error(accountErrorMessage(error, "변경 중 오류가 발생했습니다."));
-    }
-  };
-  const handleSaveRoles = async (account: AppUser, roles: UserRole[]): Promise<boolean> => {
-    if (roles.length === 0) {
-      toast.error("역할을 1개 이상 선택해주세요.");
-      return false;
-    }
-    try {
-      await updateAccount(account.uid, { roles });
-      toast.success("역할이 수정됐습니다.");
-      return true;
-    } catch (error) {
-      toast.error(accountErrorMessage(error, "역할을 수정하지 못했습니다."));
-      return false;
-    }
-  };
-
   const rolesForPending = (account: AppUser): UserRole[] => pendingRoles[account.uid] ?? getUserRoles(account);
   const togglePendingRole = (account: AppUser, role: UserRole) => setPendingRoles((current) => {
     const roles = current[account.uid] ?? getUserRoles(account);
@@ -217,7 +194,7 @@ export function useAccountManagement() {
     pendingAccounts, totalActiveAll, activeAccounts, inactiveAccounts, visibleActive,
     page: currentPage, pageCount, setPage,
     isFiltering, handleCSVFileSelect, handleCSVImport, downloadTemplate,
-    handleAdd, toggleFormRole, handleToggle, handleSaveRoles, rolesForPending,
+    handleAdd, toggleFormRole, rolesForPending,
     togglePendingRole, handleResolveSignup, handleResetPasswordClick,
     handleConfirmResetPassword, handleCopyPassword, handleClosePasswordReset, setFormField,
   };

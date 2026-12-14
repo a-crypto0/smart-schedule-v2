@@ -386,7 +386,7 @@ describe("근무 창 저장 — 서버와 같은 판정 (A5-052 · A5-020)", () 
 
 // ── 저장 흐름을 옮기며 바뀐 두 경로 — 리뷰가 고정을 요청했다(A5-052) ──
 describe("근무 창 — 삭제 뒤 되돌리기 · 연간 누계 조회 실패", () => {
-  it("삭제 뒤 '되돌리기'는 같은 근무를 쓰기 계약으로 다시 보낸다 — 메모 없는 옛 문서는 빈 메모, 2인 표시는 유지, id 없음", async () => {
+  it("삭제 뒤 '되돌리기'는 같은 근무를 쓰기 계약으로 다시 보낸다 — 메모 없는 옛 문서는 빈 메모, 2인 표시는 유지, id 없음, 되돌림 표시", async () => {
     // 옛 문서에는 note 필드가 없을 수 있다 — 예전 되돌리기는 note: undefined를 보냈다(서버는 문자열만 받는다).
     const legacy = shift("e1", { pairSupport: true, isOvernightEnd: true, startTime: "22:00", endTime: "06:00" });
     delete (legacy as Partial<Schedule>).note;
@@ -415,7 +415,7 @@ describe("근무 창 — 삭제 뒤 되돌리기 · 연간 누계 조회 실패"
       expect(mocks.notify.dismiss).toHaveBeenCalledWith("toast-1");
       expect(vi.mocked(api.saveSchedule).mock.calls[0]).toStrictEqual([{
         date: DATE, clientId: "c1", service: "활동지원", workerId: "w1", startTime: "22:00", endTime: "06:00",
-        note: "", isOvernightEnd: true, pairSupport: true,
+        note: "", isOvernightEnd: true, pairSupport: true, undo: true,
       }]);
       expect(api.saveSchedules).not.toHaveBeenCalled();
       await waitFor(() => expect(mocks.notify.success).toHaveBeenCalledWith("근무를 복구했습니다."));

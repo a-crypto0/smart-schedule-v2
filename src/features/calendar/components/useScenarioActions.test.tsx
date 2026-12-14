@@ -4,14 +4,16 @@
 // 그 달 근무 전부가 삭제 후보가 되므로(확인 체크 한 번이면 통과) 반영 자체를 막는다.
 // 복제 원본은 화면 필터의 대상자 축만 본다(인력·서비스 축을 걸면 반영이 숨긴 근무를 지운다).
 // 반영 중 서버가 거부하면(삭제는 이미 끝남) 원본 복구를 시도하고 그 시나리오의 반영을 막는다.
+// 반영 결과(반영됨·중단)는 시나리오 문서에 남아 새로 고침 뒤에도 다시 반영을 확인·막는다(설계 D4-05).
 import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppUser, Client, Schedule, ScenarioSchedule, ScheduleScenario, Worker } from "@/types";
+import type { AppUser, Client, Schedule, ScenarioPromotion, ScenarioSchedule, ScheduleScenario, Worker } from "@/types";
 
 const mocks = vi.hoisted(() => ({
   saveSchedulesBatch: vi.fn(async (_items: unknown[]) => {}),
   deleteSchedulesBatch: vi.fn(async (_ids: string[]) => {}),
   fetchSchedulesByDateRangeForUser: vi.fn(async (..._args: unknown[]): Promise<unknown[]> => []),
+  markScenarioPromotion: vi.fn(async (..._args: unknown[]) => {}),
   toastError: vi.fn(),
 }));
 
@@ -20,6 +22,7 @@ vi.mock("@/services/schedule.service", () => ({
   deleteSchedulesBatch: mocks.deleteSchedulesBatch,
 }));
 vi.mock("@/services/schedule-queries.service", () => ({ fetchSchedulesByDateRangeForUser: mocks.fetchSchedulesByDateRangeForUser }));
+vi.mock("@/services/scenario.service", () => ({ markScenarioPromotion: mocks.markScenarioPromotion }));
 vi.mock("react-hot-toast", () => ({
   default: Object.assign(vi.fn(), { success: vi.fn(), error: mocks.toastError }),
 }));
@@ -48,9 +51,9 @@ const AUGUST_SCENARIO = {
   ownerId: "admin-1", createdBy: "admin-1", updatedBy: "admin-1", createdAt: "", updatedAt: "",
 } as ScheduleScenario;
 
-function editor(activeYear: number, activeMonth: number): ScenarioEditor {
+function editor(activeYear: number, activeMonth: number, promotion?: ScenarioPromotion): ScenarioEditor {
   return {
-    scenarios: [{ ...AUGUST_SCENARIO, year: activeYear, month: activeMonth }],
+    scenarios: [{ ...AUGUST_SCENARIO, year: activeYear, month: activeMonth, ...(promotion && { promotion }) }],
     isActive: true,
     activeId: "scenario-1",
     activeName: "8월안",
@@ -87,6 +90,8 @@ beforeEach(() => {
   mocks.deleteSchedulesBatch.mockReset();
   mocks.fetchSchedulesByDateRangeForUser.mockReset();
   mocks.fetchSchedulesByDateRangeForUser.mockResolvedValue([]);
+  mocks.markScenarioPromotion.mockReset();
+  mocks.markScenarioPromotion.mockResolvedValue(undefined);
   mocks.toastError.mockClear();
 });
 
@@ -273,5 +278,67 @@ describe("useScenarioActions — 배정할 수 없는 인력의 근무는 반영
 
     expect(mocks.deleteSchedulesBatch).toHaveBeenCalledWith(["live-aug"]);
     expect(mocks.saveSchedulesBatch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useScenarioActions — 반영 결과를 시나리오에 남긴다 (설계 D4-05)", () => {
+  const PROMOTED: ScenarioPromotion = {
+    status: "promoted", at: "2026-08-20T05:00:00.000Z", by: "admin-1", byName: "관리자", added: 1, deleted: 1,
+  };
+
+  it("반영이 끝나면 '반영됨'과 보낸 건수를 남긴다", async () => {
+    const captured = renderActions(editor(2026, 8), "2026-08-", [row("live-aug", "2026-08-03")]);
+
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+
+    expect(mocks.markScenarioPromotion).toHaveBeenCalledWith("scenario-1", "promoted", { added: 1, deleted: 1 });
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it("'반영됨'을 남기지 못해도 반영은 끝난 것으로 두고, 다시 반영하지 말라고 알린다", async () => {
+    mocks.markScenarioPromotion.mockRejectedValueOnce(new Error("network"));
+    const scenario = editor(2026, 8);
+    const captured = renderActions(scenario, "2026-08-", [row("live-aug", "2026-08-03")]);
+
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining("'반영됨' 표시를 남기지 못했습니다"), { duration: 10000 });
+    expect(scenario.exitScenario).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchSchedulesByDateRangeForUser).not.toHaveBeenCalled();
+  });
+
+  it("저장이 거부되면 '중단'을 남긴다 — 표시를 남기지 못해도 복구는 그대로 시도한다", async () => {
+    mocks.saveSchedulesBatch.mockRejectedValueOnce(new Error("schedule-overlap"));
+    mocks.markScenarioPromotion.mockRejectedValueOnce(new Error("network"));
+    const captured = renderActions(editor(2026, 8), "2026-08-", [row("live-aug", "2026-08-03")]);
+
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+
+    expect(mocks.markScenarioPromotion).toHaveBeenCalledWith("scenario-1", "interrupted", { added: 1, deleted: 1 });
+    expect(mocks.fetchSchedulesByDateRangeForUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("새로 고침 뒤에도 문서의 '중단'이 반영을 막는다", async () => {
+    const interrupted: ScenarioPromotion = { ...PROMOTED, status: "interrupted" };
+    const captured = renderActions(editor(2026, 8, interrupted), "2026-08-", [row("live-aug", "2026-08-03")]);
+
+    expect(captured.current!.promoteScope.promoteBlockedReason).toContain("반영이 중단되었습니다");
+    expect(captured.current!.promoteScope.repromoteReview).toBeNull();
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+    expect(mocks.deleteSchedulesBatch).not.toHaveBeenCalled();
+  });
+
+  it("이미 반영한 시나리오는 확인에 체크해야 다시 반영한다", async () => {
+    const captured = renderActions(editor(2026, 8, PROMOTED), "2026-08-", [row("live-aug", "2026-08-03")]);
+
+    expect(captured.current!.promoteScope.repromoteReview).toMatchObject({ promotion: PROMOTED, confirmed: false });
+    expect(captured.current!.promoteScope.promoteBlockedReason).toContain("이미 반영했습니다");
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+    expect(mocks.deleteSchedulesBatch).not.toHaveBeenCalled();
+
+    await act(async () => { captured.current!.promoteScope.repromoteReview!.setConfirmed(true); });
+    expect(captured.current!.promoteScope.promoteBlockedReason).toBeNull();
+    await act(async () => { await captured.current!.handleScenarioPromote(); });
+    expect(mocks.deleteSchedulesBatch).toHaveBeenCalledWith(["live-aug"]);
   });
 });

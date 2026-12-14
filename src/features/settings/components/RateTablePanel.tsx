@@ -1,159 +1,28 @@
 // src/features/settings/components/RateTablePanel.tsx
+// 장기요양 단가표 — 연도별 구간 목록. 편집 동작은 `useRateTableEditor`(지난 달이 있는 해를 바꾸면 먼저 묻는다 — 설계 D6-02).
 "use client";
-import { useEffect, useState, useRef } from "react";
-import { readSheet } from "read-excel-file/browser";
+import { useEffect, useState } from "react";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
-import {
-  deleteUnitPrice,
-  fetchUnitPricesByYear,
-  saveUnitPrice,
-  saveUnitPricesBatch,
-  subscribeUnitPricesByYear,
-} from "@/services/unit-price.service";
-import toast from "react-hot-toast";
+import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import type { UnitPrice } from "@/types";
-import { parseRateTableRows } from "@/domain/payroll/rateTableImport";
 import { LTC_RATE_GRADES } from "@/domain/service/voucherPricing";
-
-interface FormData {
-  service: string;
-  grade: string;
-  minMinutes: string;
-  maxMinutes: string;
-  basePrice: string;
-}
-
-const EMPTY_FORM: FormData = {
-  service: LTC_VISIT_SERVICES[0],
-  grade: LTC_RATE_GRADES[0],
-  minMinutes: "",
-  maxMinutes: "",
-  basePrice: "",
-};
+import { unitPriceChangeNotice } from "@/features/settings/components/pastMonthsNotice";
+import { useRateTableEditor } from "@/features/settings/components/useRateTableEditor";
 
 export function RateTablePanel() {
   const [year, setYear] = useState(new Date().getFullYear());
   const [prices, setPrices] = useState<UnitPrice[]>([]);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editTarget, setEditTarget] = useState<UnitPrice | null>(null);
-  const [form, setForm] = useState<FormData>(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  // 엑셀 업로드 검증 오류 — alert() 대신 화면에 남겨서 다시 읽을 수 있게 한다
-  const [uploadErrors, setUploadErrors] = useState<string[]>([]);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   useEffect(() => {
     const unsub = subscribeUnitPricesByYear(year, setPrices);
     return unsub;
   }, [year]);
-
-  function openAdd() {
-    setEditTarget(null);
-    setForm(EMPTY_FORM);
-    setError("");
-    setModalOpen(true);
-  }
-
-  function openEdit(p: UnitPrice) {
-    setEditTarget(p);
-    setForm({
-      service: p.service,
-      grade: p.grade,
-      minMinutes: String(p.minMinutes),
-      maxMinutes: String(p.maxMinutes),
-      basePrice: String(p.basePrice),
-    });
-    setError("");
-    setModalOpen(true);
-  }
-
-  async function handleSave() {
-    const minMin = parseInt(form.minMinutes, 10);
-    const maxMin = parseInt(form.maxMinutes, 10);
-    const price = parseInt(form.basePrice.replace(/,/g, ""), 10);
-    if (isNaN(minMin) || isNaN(maxMin) || isNaN(price)) {
-      setError("분 수와 단가를 올바르게 입력하세요.");
-      return;
-    }
-    if (minMin >= maxMin) {
-      setError("이상(분)은 미만(분)보다 작아야 합니다.");
-      return;
-    }
-    if (price <= 0) {
-      setError("단가는 0보다 커야 합니다.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await saveUnitPrice(
-        { year, service: form.service, grade: form.grade, minMinutes: minMin, maxMinutes: maxMin, basePrice: price },
-        editTarget?.id
-      );
-      setModalOpen(false);
-    } catch {
-      setError("저장 중 오류가 발생했습니다.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDelete(p: UnitPrice) {
-    if (!confirm(`${p.service} ${p.grade} ${p.minMinutes}분~${p.maxMinutes}분 단가를 삭제할까요?`)) return;
-    await deleteUnitPrice(p.id);
-  }
-
-  // 전년도 단가표 복사 — 새해에 빈 상태에서 전부 재입력하는 반복을 줄인다
-  const [copyingPrevYear, setCopyingPrevYear] = useState(false);
-  async function handleCopyPreviousYear() {
-    if (copyingPrevYear) return;
-    if (prices.length > 0 && !confirm(`${year}년에 이미 ${prices.length}개 구간이 있습니다. 전년도 단가를 추가로 복사할까요?`)) {
-      return;
-    }
-    setCopyingPrevYear(true);
-    try {
-      const prev = await fetchUnitPricesByYear(year - 1);
-      if (prev.length === 0) {
-        setUploadErrors([`${year - 1}년에 저장된 단가가 없습니다.`]);
-        return;
-      }
-      await saveUnitPricesBatch(prev.map((p) => ({
-        year,
-        service: p.service,
-        grade: p.grade,
-        minMinutes: p.minMinutes,
-        maxMinutes: p.maxMinutes,
-        basePrice: p.basePrice,
-      })));
-      toast.success(`${year - 1}년 단가 ${prev.length}건을 ${year}년으로 복사했습니다. 변경된 단가만 수정해주세요.`);
-    } catch {
-      setUploadErrors(["전년도 단가 복사 중 오류가 발생했습니다."]);
-    } finally {
-      setCopyingPrevYear(false);
-    }
-  }
-
-  async function handleExcelUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
-    try {
-      const rows = await readSheet(file);
-      const { items, errors } = parseRateTableRows(year, rows);
-
-      setUploadErrors(errors);
-      if (items.length === 0) {
-        if (errors.length === 0) setUploadErrors(["가져올 유효한 데이터가 없습니다."]);
-        return;
-      }
-      await saveUnitPricesBatch(items);
-      toast.success(`${items.length}건 업로드 완료`);
-    } catch {
-      setUploadErrors(["엑셀 파일을 읽는 중 오류가 발생했습니다."]);
-    }
-  }
+  const {
+    modalOpen, setModalOpen, editTarget, form, setForm, saving, error, uploadErrors, setUploadErrors, fileInputRef,
+    openAdd, openEdit, handleSave, handleDelete, copyingPrevYear, handleCopyPreviousYear, handleExcelUpload,
+  } = useRateTableEditor(year, prices);
+  const pastNotice = unitPriceChangeNotice(year);
 
   const grouped = LTC_VISIT_SERVICES.map((svc) => ({
     service: svc,
@@ -203,6 +72,12 @@ export function RateTablePanel() {
           </>
         }
       />
+
+      {pastNotice && (
+        <p role="note" className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground">
+          ⚠️ {pastNotice}
+        </p>
+      )}
 
       {/* 엑셀 업로드 오류 — 닫기 전까지 화면에 유지 */}
       {uploadErrors.length > 0 && (

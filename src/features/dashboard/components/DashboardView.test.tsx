@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 // 사회복지사 홈 "담당 지원인력" — admin·staff·coach를 겸한 계정은 서버가 소속·메모 편집과 비밀번호
 // 재설정을 403으로 막는다(A3-001·A3-055). 화면도 같은 술어로 편집 창을 열지 않아야 한다.
-// 주거코치 전용 홈 — 대상자 배정 요청 대신 오늘 내 주거코치 근무(A6-005).
+// 주거코치 전용 홈 — 대상자 배정 요청 대신 오늘 내 주거코치 근무(A6-005). 겸직은 역할마다 자기 카드(설계 D9-03).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { HouseCoachShift, UserRole, Worker } from "@/types";
@@ -28,6 +28,8 @@ vi.mock("@/features/dashboard/useDashboardOverview", () => ({
     isWorkerOnly: false,
     isStaffViewer: true,
     isCoachOnly: false,
+    showsCoachShifts: false,
+    showsNextShift: false,
     todayCoachShifts: [],
     nextShift: undefined,
     handleTodoToggle: vi.fn(),
@@ -45,7 +47,7 @@ vi.mock("@/features/dashboard/components/QuickActions", () => ({
     return null;
   },
 }));
-vi.mock("@/features/dashboard/components/NextShiftHero", () => ({ NextShiftHero: () => null }));
+vi.mock("@/features/dashboard/components/NextShiftHero", () => ({ NextShiftHero: () => <p>다음 근무 카드</p> }));
 vi.mock("@/features/dashboard/components/MyAvailabilityCard", () => ({ MyAvailabilityCard: () => null }));
 vi.mock("@/features/dashboard/components/PendingApprovalsCard", () => ({ PendingApprovalsCard: () => null }));
 vi.mock("@/features/dashboard/pwa/InstallPrompt", () => ({ InstallPrompt: () => null }));
@@ -131,6 +133,43 @@ describe("DashboardView — 주거코치 전용 홈(A6-005)", () => {
     expect(screen.getByText("오늘 예정된 주거코치 근무가 없습니다")).toBeTruthy();
     expect(screen.queryByText("오늘 예정된 일정이 없습니다")).toBeNull();
     expect(screen.queryByText("담당 대상자가 없습니다")).toBeNull();
+  });
+});
+
+describe("DashboardView — 겸직 홈의 자기 카드(설계 D9-03)", () => {
+  it("사회복지사+주거코치는 사회복지사 배치에 더해 오늘 내 주거코치 근무를 본다", () => {
+    overrides.value = { showsCoachShifts: true, todayCoachShifts: [coachShift({ id: "tonight" })] };
+    render(<DashboardView />);
+    expect(screen.getByRole("heading", { name: /오늘 내 주거코치 근무/ })).toBeTruthy();
+    expect(screen.getByText("20:00 ~ 내일 09:00")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "담당 대상자" })).toBeTruthy();
+    expect(screen.queryByText("다음 근무 카드")).toBeNull();
+  });
+
+  it("관리자+주거코치도 관리자 배치에 주거코치 근무 칸이 붙는다", () => {
+    overrides.value = { isAdmin: () => true, isStaffViewer: false, showsCoachShifts: true };
+    render(<DashboardView />);
+    expect(screen.getByText("오늘 예정된 주거코치 근무가 없습니다")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /오늘의 일정/ })).toBeTruthy();
+  });
+
+  it("주거코치+지원인력은 다음 근무와 주거코치 근무를 함께 본다", () => {
+    overrides.value = { isStaffViewer: false, canWrite: false, showsCoachShifts: true, showsNextShift: true };
+    render(<DashboardView />);
+    expect(screen.getByText("다음 근무 카드")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /오늘 내 주거코치 근무/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /오늘의 일정/ })).toBeTruthy();
+  });
+
+  it("주거코치 전용은 주거코치 근무 칸을 한 번만 그린다", () => {
+    overrides.value = { isStaffViewer: false, canWrite: false, isCoachOnly: true, showsCoachShifts: true };
+    render(<DashboardView />);
+    expect(screen.getAllByRole("heading", { name: /오늘 내 주거코치 근무/ })).toHaveLength(1);
+  });
+
+  it("주거코치 역할이 없으면 주거코치 근무 칸이 없다", () => {
+    render(<DashboardView />);
+    expect(screen.queryByRole("heading", { name: /오늘 내 주거코치 근무/ })).toBeNull();
   });
 });
 

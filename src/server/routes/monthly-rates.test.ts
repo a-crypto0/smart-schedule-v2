@@ -3,6 +3,7 @@
 // (같은 달은 한 문서), 다시 저장해도 처음 만든 시각을 지킨다. 감사 로그에는 표 전체가 아니라 건수만 남긴다.
 // 새로 넣는 키는 가리키는 사람이 있어야 한다 — 급여는 사용자, 자부담은 대상자(400 invalid-monthly-rate-target, 설계 D3-03). 역할·활성은
 // 보지 않는다(그 달 기록의 사람). 이번 달·지난달 저장분에 이미 있는 키는 대조하지 않는다('지난달 불러오기').
+// 급여 키는 인력 id(옛 키) 또는 `인력 id/급여 종류`다(설계 D6-09) — 종류는 급여 종류 목록 안, 자부담은 종류 키를 받지 않는다.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -67,6 +68,9 @@ describe("POST /api/monthly-rates", () => {
     ["문자열 시급", { rates: { w1: "12000" } }],
     ["빈 키", { rates: { "": 12_000 } }],
     ["경로가 깨지는 키", { rates: { "a/b": 12_000 } }],
+    ["모르는 급여 종류", { rates: { "w1/방문요양": 12_000 } }],
+    ["종류 뒤에 또 '/'", { rates: { "w1/돌봄코치/x": 12_000 } }],
+    ["자부담의 종류 키", { scope: "selfPay", rates: { "c1/돌봄코치": 3_000 } }],
     ["시급표가 배열", { rates: [12_000] }],
   ])("%s — 400 invalid-monthly-rate-input, 아무것도 쓰지 않는다", async (_label, over) => {
     const response = await post(sheet(over));
@@ -77,6 +81,7 @@ describe("POST /api/monthly-rates", () => {
   it.each([
     ["급여 — 없는 계정", sheet({ rates: { w1: 12_000, ghost: 11_000 } })],
     ["급여 — 대상자 id", sheet({ rates: { c1: 12_000 } })],
+    ["급여 — 없는 계정의 종류 키", sheet({ rates: { "ghost/돌봄코치": 11_000 } })],
     ["자부담 — 사용자 id", sheet({ scope: "selfPay", rates: { w1: 3_000 } })],
     ["자부담 — 없는 대상자", sheet({ scope: "selfPay", rates: { c1: 3_000, ghost: 3_000 } })],
   ])("%s를 새로 넣으면 400 invalid-monthly-rate-target — 아무것도 쓰지 않는다(설계 D3-03)", async (_label, body) => {
@@ -96,6 +101,17 @@ describe("POST /api/monthly-rates", () => {
     ]);
     fakeFirebase.docs.set("monthlyRates/payroll-2025-12", { ...sheet({ year: 2025, month: 12, rates: { gone3: 9_000 } }) });
     expect((await post(sheet({ month: 1, rates: { gone3: 9_000 } }))).status).toBe(200);
+  });
+
+  it("급여 종류 키를 받는다 — 옛 인력 키가 있던 사람에게 종류 키를 더해도 사용자 문서를 다시 읽지 않는다(설계 D6-09)", async () => {
+    fakeFirebase.docs.set("monthlyRates/payroll-2026-03", { ...sheet({ rates: { w1: 12_000 } }) });
+    fakeFirebase.log.length = 0;
+    const rates = { w1: 12_000, "w1/돌봄코치": 15_000, "w2/주거코치 근무": 13_000 };
+    expect((await post(sheet({ rates }))).status).toBe(200);
+    expect(fakeFirebase.docs.get("monthlyRates/payroll-2026-03")?.rates).toEqual(rates);
+    expect(fakeFirebase.log.filter((entry) => entry.startsWith("tx."))).toEqual([
+      "tx.get monthlyRates/payroll-2026-03", "tx.get monthlyRates/payroll-2026-02", "tx.getAll users/w2",
+    ]);
   });
 
   it("1,000건을 넘는 시급표는 400", async () => {
