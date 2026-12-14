@@ -10,6 +10,7 @@ import { subscribeHouseCoachConfig } from "@/services/house-coach.service";
 import { applyPayrollRates, summarizePayroll, type PayrollSummary } from "@/domain/payroll/payroll";
 import { buildPayrollCsv } from "@/domain/payroll/payrollCsv";
 import { CoachPayrollTable, PayrollEntryList, PayrollPayTable } from "@/features/settings/components/PayrollTables";
+import { useCoachPayroll } from "@/features/settings/hooks/useCoachPayroll";
 import type { HouseCoachConfig } from "@/types";
 import toast from "react-hot-toast";
 import { downloadTextFile } from "@/utils/downloadTextFile";
@@ -35,23 +36,25 @@ export function PayrollPanel() {
   const [coachConfig, setCoachConfig] = useState<HouseCoachConfig | null>(null);
 
   useEffect(() => subscribeHouseCoachConfig(setCoachConfig), []);
+  // 급여 파라미터는 관리자만 읽는 문서(설계 D3-06) — 옮기기 전에는 프리셋 문서의 옛 사본.
+  const coachPay = useCoachPayroll(coachConfig);
 
   const rateSheet = useMonthlyRateSheet("payroll", year, month);
 
   // 급여 표·'총 월 지급액'·CSV·주거코치 표가 한 계산에서 나온다 — 주거코치 줄은 8항목 합(설계 D6-09).
   const paySummary = useMemo(
-    () => applyPayrollRates(summary, rateSheet.values, coachConfig),
-    [summary, rateSheet.values, coachConfig],
+    () => applyPayrollRates(summary, rateSheet.values, coachPay),
+    [summary, rateSheet.values, coachPay],
   );
 
   function downloadCsv() {
     // 단추가 막혀 있어도 한 번 더 막는다 — 새 달 제목에 옛 달 시간이나 옛 달 시급이 든 명세서가 나가면 안 된다.
-    if (!report.ready || !rateSheet.loaded) return;
+    if (!report.ready || !rateSheet.loaded || !coachPay) return;
     if (summary.entries.length === 0) {
       toast.error("내보낼 급여명세서 데이터가 없습니다.");
       return;
     }
-    const csv = buildPayrollCsv(summary, { year, month }, { sheet: rateSheet.values, coachConfig });
+    const csv = buildPayrollCsv(summary, { year, month }, { sheet: rateSheet.values, coachConfig: coachPay });
     downloadTextFile(`\uFEFF${csv}`, `payroll-${year}-${String(month).padStart(2, "0")}.csv`);
     toast.success("급여명세서 CSV를 다운로드했습니다.");
   }
@@ -72,10 +75,10 @@ export function PayrollPanel() {
         onDefaultRateChange={rateSheet.setDefaultRate}
         defaultRateLabel="기본 시급"
         totalLabel="총 월 지급액"
-        totalAmount={shown && rateSheet.loaded ? paySummary.totalPay : null}
+        totalAmount={shown && rateSheet.loaded && coachPay ? paySummary.totalPay : null}
         dirty={rateSheet.dirty}
         saving={rateSheet.saving}
-        canDownloadCsv={report.ready && rateSheet.loaded && summary.entries.length > 0}
+        canDownloadCsv={report.ready && rateSheet.loaded && coachPay !== null && summary.entries.length > 0}
         onSave={rateSheet.save}
         onDownloadCsv={downloadCsv}
         showLoadPreviousMonth={rateSheet.isEmpty}

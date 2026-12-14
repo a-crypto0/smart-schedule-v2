@@ -1,6 +1,6 @@
 // src/server/routes/house-coach-config.ts
-// 주거코치 근무 코드 프리셋 + 코치별 급여 파라미터(settings/houseCoachConfig) 저장.
-// 읽기는 클라이언트 SDK(rules에서 admin/staff/coach read 허용), 쓰기는 이 라우트만.
+// 주거코치 근무 코드 프리셋(settings/houseCoachConfig) + 코치별 급여 파라미터(settings/houseCoachPayroll) 저장.
+// 읽기는 클라이언트 SDK — 프리셋은 admin·staff·coach, 급여 파라미터는 admin만(`settings/{id}` — 설계 D3-06). 쓰기는 이 라우트만.
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { readJsonBody } from "@/server/http/jsonBody";
@@ -14,7 +14,8 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { isReservedRosterCode, rosterCodeKey } from "@/domain/shared/csv/houseCoachRoster";
 import { MINUTES_PER_DAY } from "@/domain/schedule/timeMath";
 import { hasRole } from "@/domain/access/roles";
-import type { HouseCoachConfig, HouseCoachPayParams, HouseCoachShiftPreset, UserRole } from "@/types";
+import { resolveCoachPayroll } from "@/domain/payroll/coachPayroll";
+import type { HouseCoachConfig, HouseCoachConfigInput, HouseCoachPayParams, HouseCoachPayroll, HouseCoachShiftPreset, UserRole } from "@/types";
 import { meterRoute } from "@/server/firebase/readMeter";
 
 const MAX_PRESETS = 50;
@@ -81,8 +82,8 @@ function validateCoachParams(value: unknown): HouseCoachPayParams {
   };
 }
 
-function validateConfig(value: unknown): Omit<HouseCoachConfig, "updatedAt"> {
-  const body = value as Partial<HouseCoachConfig>;
+function validateConfig(value: unknown): HouseCoachConfigInput {
+  const body = value as Partial<HouseCoachConfigInput>;
   if (!body || !Array.isArray(body.presets) || body.presets.length > MAX_PRESETS) {
     throw new Error("invalid-house-coach-config");
   }
@@ -124,15 +125,19 @@ export async function PUT(request: NextRequest) {
     const db = getAdminDb();
     const now = new Date().toISOString();
     const configRef = db.collection("settings").doc("houseCoachConfig");
-    // 읽기: 지금 설정 1 + 새로 넣은 코치 수만큼(설정 저장은 드물다).
+    const payrollRef = db.collection("settings").doc("houseCoachPayroll");
+    // 읽기: 두 문서 2 + 새로 넣은 코치 수만큼(설정 저장은 드물다).
     await db.runTransaction(async (transaction) => {
-      const stored = (await transaction.get(configRef)).data()?.coachParams as Record<string, unknown> | undefined;
-      const added = Object.keys(config.coachParams).filter((coachId) => !Object.hasOwn(stored ?? {}, coachId));
+      const [configSnap, payrollSnap] = await transaction.getAll(configRef, payrollRef);
+      const stored = resolveCoachPayroll(payrollSnap.data() as HouseCoachPayroll | undefined, configSnap.data() as HouseCoachConfig | undefined).coachParams;
+      const added = Object.keys(config.coachParams).filter((coachId) => !Object.hasOwn(stored, coachId));
       if (added.length > 0) {
         const coaches = await transaction.getAll(...added.map((coachId) => db.collection("users").doc(coachId)));
         if (coaches.some((snap) => !isEligibleCoach(snap.data()))) throw new Error("invalid-coach");
       }
-      transaction.set(configRef, { ...config, updatedAt: now });
+      // 통째로 덮어써(merge 없음) 프리셋 문서의 옛 `coachParams`가 이 저장으로 지워진다 — 옮기기는 관리자의 다음 저장 한 번이다.
+      transaction.set(configRef, { presets: config.presets, updatedAt: now });
+      transaction.set(payrollRef, { coachParams: config.coachParams, updatedAt: now });
       transaction.set(db.collection("auditLogs").doc(), buildHouseCoachConfigAuditLog({
         actor: { ...actor, role: "admin" },
         timestamp: now,

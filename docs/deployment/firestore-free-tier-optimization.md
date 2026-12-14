@@ -504,7 +504,7 @@ Firestore 규칙은 문서 단위로 허용/거부만 하고 **"검색으로 찾
 금액이 그대로 노출되기 때문이다.
 
 유지되는 coach 권한: `houseCoachShifts`(코치들의 근무표 — 대상자 정보가 아니다) ·
-`directories/workers` · `holidays`·`holidayIndex` · `settings/houseCoachConfig`·`teamConfig` ·
+`directories/workers` · `holidays`·`holidayIndex` · `settings/houseCoachConfig`(근무 코드만 — 팀 목록·코치 급여 파라미터는 닫았다, 설계 D3-06) ·
 `unitPrices` · `users` 디렉터리 조회. **할일은 제외**(센터 공통 포함) — 근무표 열람 전용 역할이다.
 
 ### 효과 (모델 — 실측 아님)

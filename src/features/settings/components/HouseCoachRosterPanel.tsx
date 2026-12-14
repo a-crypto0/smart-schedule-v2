@@ -16,7 +16,9 @@ import { ConfigEditor } from "./coach/ConfigEditor";
 import { RosterCellMenu } from "./coach/RosterCellMenu";
 import { RosterGrid } from "./coach/RosterGrid";
 import { useHouseCoachRoster } from "./coach/useHouseCoachRoster";
-import type { CoachModalState } from "@/types";
+import type { CoachModalState, HouseCoachPayParams } from "@/types";
+
+const EMPTY_COACH_PARAMS: Record<string, HouseCoachPayParams> = {};
 
 export function HouseCoachRosterPanel() {
   const roster = useHouseCoachRoster();
@@ -66,7 +68,7 @@ export function HouseCoachRosterPanel() {
       />
 
       {isAdmin && (
-        <ConfigEditor coaches={coaches} config={config} />
+        <ConfigEditor coaches={coaches} config={config} coachPay={roster.coachPay} />
       )}
 
       {cellMenu && (
@@ -117,7 +119,7 @@ export function HouseCoachRosterPanel() {
           <PanelBackdrop label="자동 배치 닫기" onClick={() => setShowAutoRoster(false)} />
           <CoachAutoRosterPanel
             coaches={coaches}
-            config={config}
+            coachParams={roster.coachPay?.coachParams ?? EMPTY_COACH_PARAMS}
             shifts={shifts}
             holidaySet={holidaySet}
             year={year}

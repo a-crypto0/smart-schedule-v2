@@ -28,6 +28,7 @@ export const BROWSER_METER_LABELS = [
   "holidays.range",
   "holidays.year",
   "houseCoachConfig",
+  "houseCoachPayroll",
   "houseCoachShifts.month",
   "monthlyRates.month",
   "patterns.active",

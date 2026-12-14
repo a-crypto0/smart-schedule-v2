@@ -2,7 +2,7 @@
 
 - 버전: 1.2.2
 - 코드: `src/domain/coach`, `src/services`, `src/lib/firestore.ts`
-- 소유 데이터: `houseCoachShifts`, `settings/houseCoachConfig`, `staffAttendance`
+- 소유 데이터: `houseCoachShifts`, `settings/houseCoachConfig`(근무 코드 — 관리자·사회복지사·주거코치가 읽는다), `settings/houseCoachPayroll`(코치별 급여 파라미터 — 관리자만, 설계 D3-06), `staffAttendance`
 
 주거코치 근무는 월~일 주의 실근로 52시간 상한을 자동배치와 서버 API가 함께 강제한다. 수정 시 기존
 근무를 주 합계에서 제거한 뒤 새 근무를 포함해 검증하며 겸직 지원인력 일정과의 시간 겹침도 검사한다.

@@ -39,6 +39,7 @@ vi.mock("@/services/house-coach.service", () => ({
   deleteHouseCoachShift: mocks.remove,
   saveHouseCoachConfig: vi.fn(async () => {}),
   subscribeHouseCoachConfig: (cb: (config: HouseCoachConfig | null) => void) => { cb(mocks.config); return () => {}; },
+  subscribeHouseCoachPayroll: (cb: (payroll: null) => void) => { cb(null); return () => {}; },
   subscribeHouseCoachShiftsByMonth: (year: number, month: number, cb: (shifts: HouseCoachShift[]) => void) => {
     mocks.shiftSubscriptions.push([year, month]);
     cb(mocks.shifts);
@@ -232,12 +233,12 @@ describe("HouseCoachRosterPanel 관리자 전용", () => {
     expect(screen.queryByTestId("HouseCoachRosterImportPanel")).toBeNull();
   });
 
-  it("연차 자동배치 창은 코치·설정·이번 달 근무·공휴일 집합·연월·작성자를 받는다", () => {
+  it("연차 자동배치 창은 코치·급여 파라미터·이번 달 근무·공휴일 집합·연월·작성자를 받는다", () => {
     render(<HouseCoachRosterPanel />);
     fireEvent.click(screen.getByRole("button", { name: "연차 자동배치" }));
     const props = lastProps("CoachAutoRosterPanel")!;
     expect(props).toEqual(expect.objectContaining({
-      coaches: [KIM, LEE], config: CONFIG, shifts: SHIFTS, year: 2026, month: 10, userUid: "admin-1",
+      coaches: [KIM, LEE], coachParams: {}, shifts: SHIFTS, year: 2026, month: 10, userUid: "admin-1",
     }));
     expect([...(props.holidaySet as Set<string>)]).toEqual(["2026-10-09"]);
     act(() => (props.onClose as () => void)());

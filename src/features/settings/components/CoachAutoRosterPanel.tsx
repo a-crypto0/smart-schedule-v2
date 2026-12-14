@@ -17,13 +17,14 @@ import {
   saveHouseCoachShiftsBatch,
 } from "@/services/house-coach.service";
 import toast from "react-hot-toast";
-import type { HouseCoachConfig, HouseCoachShift, Worker } from "@/types";
+import type { HouseCoachPayParams, HouseCoachShift, Worker } from "@/types";
 import { daysInMonth, pad2 } from "@/domain/shared/dateHelpers";
 import { round1 } from "@/domain/shared/rounding";
 
 interface Props {
   coaches: Worker[];
-  config: HouseCoachConfig | null;
+  /** 코치별 급여 파라미터(조 — `useCoachPayroll`). */
+  coachParams: Record<string, HouseCoachPayParams>;
   shifts: HouseCoachShift[]; // 이번 달 기준 근무표
   holidaySet: Set<string>;
   year: number;
@@ -38,14 +39,13 @@ function fmtMinutes(min: number): string {
   return h % 1 === 0 ? `${h}h` : `${h.toFixed(1)}h`;
 }
 
-export function CoachAutoRosterPanel({ coaches, config, shifts, holidaySet, year, month, userUid, onClose }: Props) {
+export function CoachAutoRosterPanel({ coaches, coachParams, shifts, holidaySet, year, month, userUid, onClose }: Props) {
   const [leaveRequests, setLeaveRequests] = useState<Array<{ coachId: string; date: string }>>([]);
   const [pickCoach, setPickCoach] = useState<string>(coaches[0]?.id ?? "");
   const [pickDate, setPickDate] = useState<string>(`${year}-${pad2(month)}-01`);
   const [applying, setApplying] = useState(false);
 
   const nameOf = useMemo(() => new Map(coaches.map((c) => [c.id, c.name])), [coaches]);
-  const coachParams = useMemo(() => config?.coachParams ?? {}, [config]);
 
   // 달 경계 주의 전월 말·익월 초 근무. 서버는 주 52시간을 저장 날짜가 속한 월~일 주 전체로 막으므로
   // 이번 달 근무만으로 계획하면 "계획은 통과, 저장은 거부"가 된다(A2-003). 패널을 열 때 한 번만 읽는다

@@ -179,7 +179,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/todos`, `/api/todos/[id]/done` | 할일 create/update/delete/done. 공개 범위 `visibleToWorkers`(기본 false = 사회복지사만, 수정에서 빠지면 기존 값 유지, 대상자 없는 할 일은 늘 false). 사회복지사는 범위를 먼저 본다 — 담당 밖·문서 없는 대상자의 할 일은 403 `unassigned-client`, 담당인 지운(비활성) 대상자의 할 일을 옮기기·지우기·완료하면 404 `client-not-found`. 지운 대상자·`isActive` 없는 옛 대상자**에게** 저장은 400 `invalid-client`(관리자도 — 활성은 `=== true` 하나, 설계 D3-05) |
 | `/api/clients/mine` | 지원인력 본인 담당 활성 대상자 요약 `{id, name, services}`만 (**worker 전용**) — 등급·금액·한도·바우처는 보내지 않는다. 브라우저는 화면을 열 때 1회, 탭 메모리 10분(B5-011) |
 | `/api/house-coach-shifts` | 주거코치 근무 create/update/delete (**admin 전용**). POST의 선택 `deleteIds`는 같은 트랜잭션에서 근무를 지운다(저장 + 삭제 ≤ 200) — 연차 자동배치가 원래 근무 삭제와 연차 저장을 한 요청으로 보내 '삭제만 남는' 상태를 막는다(A2-003). 같은 주(월~일) 52시간 초과는 409 `coach-weekly-hour-limit-exceeded`(공용 매핑·한국어 문구, A2-042) — 같은 코치·같은 주의 다른 날 저장끼리는 날짜 락에 더해 주 락(`coachWeek-{월요일}-{coachId}`)으로 줄을 세운다(E39 ⑤). 커밋 전 쓰기 수가 `MAX_SCHEDULE_TRANSACTION_WRITES`를 넘으면 409 `schedule-batch-writes-exceeded`(삭제도 — 식은 `houseCoachSaveWriteCount`, `domain/coach/houseCoachWriteCost.ts`, E9). 락 경합은 근무 저장과 같은 409 `schedule-busy` — 화면은 '잠시 후 다시 시도'(자동 재시도 없음, 사용자 결정 2026-11-18). 근무표 가져오기는 같은 쓰기 수 식으로 묶음을 나누고(`splitHouseCoachSaves`), 앞 묶음이 등록된 뒤 실패하면 등록 건수를 알리고 다시 누를 때 남은 칸만 보낸다 |
-| `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin). 하루 유형 예약어(주휴·연차·교육·회의·'공'으로 시작)·대소문자만 다른 중복 코드는 400 `invalid-house-coach-code`(`isReservedRosterCode` — 근무표 가져오기와 같은 판정). 새로 넣는 코치 급여 파라미터 키는 활성 주거코치 계정만(400 `invalid-coach` — 저장 트랜잭션이 그 사용자 문서만 읽는다, 설계 D3-03) |
+| `/api/house-coach-config` | 근무 코드 프리셋·코치 파라미터 (admin). 한 저장이 두 문서를 쓴다 — 프리셋 `settings/houseCoachConfig`(admin·staff·coach가 읽는다)와 급여 파라미터 `settings/houseCoachPayroll`(admin만 — 설계 D3-06). 프리셋 문서를 통째로 덮어 옛 `coachParams` 사본을 지우고, 새 문서가 없으면 옛 사본을 읽는다(`resolveCoachPayroll` — 관리자 화면이 '설정 저장을 한 번 누르면 옮겨진다'고 알린다). 하루 유형 예약어(주휴·연차·교육·회의·'공'으로 시작)·대소문자만 다른 중복 코드는 400 `invalid-house-coach-code`(`isReservedRosterCode` — 근무표 가져오기와 같은 판정). 새로 넣는 코치 급여 파라미터 키는 활성 주거코치 계정만(400 `invalid-coach` — 저장 트랜잭션이 그 사용자 문서만 읽는다, 설계 D3-03) |
 | `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active. 공휴일 처리는 `holidayPolicy`만 쓴다 — 옛 화면 탭의 `skipHolidays`는 받아 바꿔 쓰고, 옛 사본은 새로 쓰지 않는다(설계 D1-03). 사회복지사 판정 순서는 할 일과 같다(범위 밖·문서 없음 403 → 담당인 지운 대상자 404). 지운 대상자의 패턴은 관리자가 지우고 끄고 활성 대상자로 옮긴다(A3-028) — 그 자리 수정·다시 켜기는 400 `invalid-client` |
 | `/api/schedule-scenarios` | what-if 시나리오 create/update/delete (**만든 사람 + admin만**. ownerId 없는 옛 문서는 admin만 고치고 지운다 — 사회복지사 403 `scenario-forbidden`, 백필 없음, B5-026). 갱신은 저장된 year·month와 다르면 409 `scenario-month-mismatch` — 시나리오의 달은 바꿀 수 없다. PATCH `{ id, outcome: promoted|interrupted, added, deleted }`는 실제 반영 결과를 `promotion`에 남기고(쓰기 1, 감사 없음), 갱신은 그 값을 같은 트랜잭션에서 읽어 옮겨 싣는다 — 목록이 '반영됨'·'반영 중단', 반영됨은 확인 체크 뒤 다시 반영, 중단은 다시 반영하지 않는다(설계 D4-05) |
 | `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장(빈 키·공백 키 400 `invalid-holiday-api-key`). 키 원문은 브라우저로 가지 않는다 — 화면은 `GET /api/holidays/api-key`(admin)로 `{ configured }`만 받고 rules가 `settings/apiConfig` 읽기를 관리자까지 닫았다(B5-027). 저장은 받은 날짜의 원본을 transaction에서 읽어 이름·수동·자동 추가 표시가 같은 날짜를 건너뛴다 — 바뀐 것이 없으면 쓰기·감사·`holidays` 게이트 bump 0(응답 `changedDates`). 수동 표시 없는 항목(불러오기)은 수동 날짜를 덮지 않고(`keptManualDates`), 근로자의날은 `isAutoAdded`로 채우며, 없던 날은 `createdDates`로 알려 화면이 닫을 때까지 보인다(설계 D4-06). 월별 조회는 외부 API `resultCode` 오류를 502로 돌려주고, 인증 거부는 다른 라우트와 같은 코드(401·403 `active-user-required`·503 점검 — 끝난 세션 안내가 알아본다, A3-033)다 |
@@ -339,13 +339,14 @@ Admin SDK 읽기를 경로별로 세고(`src/server/firebase/readMeter.ts`), 브
   읽으면 바우처·장기요양 금액이 노출되기 때문입니다. coach가 유지하는 것은
   `houseCoachShifts`·`directories/workers`·`holidayIndex`·`settings/houseCoachConfig` 등
   대상자 정보가 아닌 데이터뿐입니다.
-- ⚠️ **`workerAvailability`는 admin·staff만 읽습니다.** 문서 1건에 전 인력의 근무 불가 일정과
-  사유가 들어 있어, coach·worker에게 열면 인력 명단 열거와 남의 개인 사정 열람이 한 번에
-  일어납니다. staff에게 여는 근거는 근무표를 짜는 사람은 봐야 한다는 것입니다(인력 메모가 든 `directories/workers`와 달리 coach에게는 닫는다).
-  사회복지사는 **팀·담당과 무관하게 전 인력분**(사유 포함)을 읽는다 — 월·상시 1건 문서라 rules로 좁힐 수 없고 설계 범위다(B5-022).
-  쓰기는 서버 경계만 — 한 문서를 여럿이 나눠 쓰므로 브라우저가 직접 쓰면 남의 항목을 덮습니다.
+- ⚠️ **`workerAvailability`는 브라우저가 직접 읽지 않습니다**(rules `false` — 설계 D3-06). 문서 1건에 전 인력의 근무 불가 일정과
+  사유가 들어 있어, 화면은 서버 API(`/api/worker-availability` — admin·staff)로만 받습니다. 근무표를 짜는 사람은 봐야 하므로 사회복지사는
+  그 API로 **팀·담당과 무관하게 전 인력분**(사유 포함)을 받는다 — 설계 범위다(B5-022). coach·worker는 받지 못한다.
+  쓰기도 서버 경계만 — 한 문서를 여럿이 나눠 쓰므로 브라우저가 직접 쓰면 남의 항목을 덮습니다.
   지원인력 본인은 rules가 아니라 `GET /api/worker-availability/mine`(본인 키만 잘라 준다, 읽기 전용 — D8-08)으로 홈 '내 근무 불가'에서 본다.
-- ⚠️ **`settings/apiConfig`(공휴일 API 키)는 관리자도 브라우저로 읽지 않는다**(B5-027). 다른 `settings/*`는 admin 읽기 그대로(houseCoachConfig·teamConfig는 따로 넓게).
+- ⚠️ **`settings/apiConfig`(공휴일 API 키)는 관리자도 브라우저로 읽지 않는다**(B5-027). 다른 `settings/*`는 admin 읽기 그대로이고 둘만 따로 넓다 —
+  `houseCoachConfig`(근무 코드)는 admin·staff·coach, `teamConfig`(팀 목록)는 admin·staff(설계 D3-06). 코치별 급여 파라미터는 근무 코드와 나눠
+  `settings/houseCoachPayroll`(admin만)에 둔다 — 주거코치 근무 메모는 교대 근무표라 코치끼리 그대로 보이고, 입력칸이 그렇게 알린다.
 - ⚠️ **`directories/{id}`는 문서마다 읽는 역할이 다릅니다** — `workers`는 admin·staff·coach, `clients`는 admin만. 같은 컬렉션의
   `directories/clients`(검색용 요약)에는 센터 전 대상자의 이름·팀이 들어 있어, 와일드카드로
   열면 `clients`의 담당 ∪ 팀 스코프와 coach의 검색 경계가 한 번에 무너집니다.

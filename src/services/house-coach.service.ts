@@ -8,13 +8,14 @@ import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
 import { getDocsInChunks } from "./firestore-chunks";
-import type { HouseCoachConfig, HouseCoachShift } from "@/types";
+import type { HouseCoachConfig, HouseCoachConfigInput, HouseCoachPayroll, HouseCoachShift } from "@/types";
 import { apiSend, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 
 const HOUSE_COACH_CONFIG_DOC = "houseCoachConfig";
+const HOUSE_COACH_PAYROLL_DOC = "houseCoachPayroll";
 
-/** 근무 코드 프리셋 + 코치별 급여 파라미터 구독 (rules: admin/staff/coach 읽기 허용) */
+/** 근무 코드 프리셋 구독 (rules: admin/staff/coach 읽기 허용). 옛 문서에는 급여 파라미터 사본이 남아 있을 수 있다(`coachParams`). */
 export function subscribeHouseCoachConfig(
   cb: (config: HouseCoachConfig | null) => void,
 ): Unsubscribe {
@@ -25,9 +26,23 @@ export function subscribeHouseCoachConfig(
   );
 }
 
-/** 근무 코드 프리셋 + 코치별 파라미터 저장 — 서버 경계(admin 전용) */
+/**
+ * 코치별 급여 파라미터 구독 — 관리자 화면만 부른다(rules: admin만, 설계 D3-06). 문서가 없으면 null(아직 옮기지 않음 —
+ * 화면은 `resolveCoachPayroll`로 프리셋 문서의 옛 사본을 읽는다).
+ */
+export function subscribeHouseCoachPayroll(
+  cb: (payroll: HouseCoachPayroll | null) => void,
+): Unsubscribe {
+  return listenMetered("houseCoachPayroll",
+    doc(db, COLLECTIONS.SETTINGS, HOUSE_COACH_PAYROLL_DOC),
+    (snap) => cb(snap.exists() ? (snap.data() as HouseCoachPayroll) : null),
+    (err) => console.error("subscribeHouseCoachPayroll:", err),
+  );
+}
+
+/** 근무 코드 프리셋 + 코치별 파라미터 저장 — 서버 경계(admin 전용). 한 요청이 두 문서를 함께 쓴다. */
 export async function saveHouseCoachConfig(
-  config: Omit<HouseCoachConfig, "updatedAt">,
+  config: HouseCoachConfigInput,
 ): Promise<void> {
   await apiSend("/api/house-coach-config", { method: "PUT", json: config, fallback: "Failed to save house coach config" });
 }

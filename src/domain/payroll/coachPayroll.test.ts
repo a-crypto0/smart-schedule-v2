@@ -1,6 +1,6 @@
 // src/domain/payroll/coachPayroll.test.ts
 import { describe, expect, it } from "vitest";
-import { calcCoachShiftHours, summarizeCoachPayroll, type CoachMonthlyInput } from "@/domain/payroll/coachPayroll";
+import { calcCoachShiftHours, resolveCoachPayroll, summarizeCoachPayroll, type CoachMonthlyInput } from "@/domain/payroll/coachPayroll";
 import { buildCoachMonthlyInputs, summarizePayroll } from "@/domain/payroll/payroll";
 import type { HouseCoachShift } from "@/types";
 
@@ -286,5 +286,20 @@ describe("buildCoachMonthlyInputs", () => {
     expect(inputs[0].annualLeaveDays).toBe(1);
     expect(inputs[0].weeklyRestDays).toBe(1);
     expect(inputs[0].educationMinutes).toBe(90);
+  });
+});
+
+describe("resolveCoachPayroll — 급여 파라미터의 정본은 관리자 전용 문서(설계 D3-06)", () => {
+  const moved = { "coach-1": { dailyContractHours: 7, weeklyRestEligible: true } };
+  const old = { "coach-2": { dailyContractHours: 8, weeklyRestEligible: false } };
+
+  it("관리자 전용 문서가 있으면 그것을 쓰고, 프리셋 문서에 옛 사본이 남았는지만 따로 알린다", () => {
+    expect(resolveCoachPayroll({ coachParams: moved }, { coachParams: old })).toEqual({ coachParams: moved, legacy: true });
+    expect(resolveCoachPayroll({ coachParams: moved }, {})).toEqual({ coachParams: moved, legacy: false });
+  });
+
+  it("아직 옮기지 않았으면 옛 사본을 쓰고, 둘 다 없으면 빈 맵(기본 8시간·주휴 대상)", () => {
+    expect(resolveCoachPayroll(null, { coachParams: old })).toEqual({ coachParams: old, legacy: true });
+    expect(resolveCoachPayroll(null, null)).toEqual({ coachParams: {}, legacy: false });
   });
 });

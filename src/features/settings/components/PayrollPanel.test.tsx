@@ -19,6 +19,7 @@ const rateFeed = vi.hoisted(() => ({
 vi.mock("@/services/report.service", () => ({ fetchPayrollSummary: services.fetchPayrollSummary }));
 vi.mock("@/services/house-coach.service", () => ({
   subscribeHouseCoachConfig: (cb: (config: null) => void) => { cb(null); return () => {}; },
+  subscribeHouseCoachPayroll: (cb: (payroll: null) => void) => { cb(null); return () => {}; },
 }));
 vi.mock("@/services/monthly-rate.service", () => ({
   subscribeMonthlyRate: (_scope: string, year: number, month: number, cb: (sheet: unknown) => void) => {

@@ -533,18 +533,17 @@ describe("direct write schema validation", () => {
     }));
   });
 
-  // 가용성 문서 1건에 **전 인력의 근무 불가와 사유**가 들어 있다. 근무표를 짜는 사람은
-  // 봐야 하지만, 주거코치·지원인력에게 열면 인력 명단 열거와 남의 개인 사정 열람이
-  // 한 번에 일어난다.
-  it("lets schedule editors read worker availability but hides it from coaches and workers", async () => {
+  // 가용성 문서 1건에 **전 인력의 근무 불가와 사유**가 들어 있다. 화면은 서버 API로만 받으므로 브라우저 직접 읽기는
+  // 관리자·사회복지사도 닫는다 — 쓰지 않는 허용은 새는 길만 된다(설계 D3-06).
+  it("denies direct worker availability reads to every role because screens read it through the server API", async () => {
     const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
     const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
 
-    await assertSucceeds(getDoc(doc(adminDb, "workerAvailability", "2026-06")));
-    await assertSucceeds(getDoc(doc(staffDb, "workerAvailability", "2026-06")));
-    await assertSucceeds(getDoc(doc(staffDb, "workerAvailability", "weekly")));
+    await assertFails(getDoc(doc(adminDb, "workerAvailability", "2026-06")));
+    await assertFails(getDoc(doc(staffDb, "workerAvailability", "2026-06")));
+    await assertFails(getDoc(doc(staffDb, "workerAvailability", "weekly")));
 
     await assertFails(getDoc(doc(coachDb, "workerAvailability", "2026-06")));
     await assertFails(getDoc(doc(workerDb, "workerAvailability", "2026-06")));
@@ -746,9 +745,11 @@ describe("direct write schema validation", () => {
   it("allows staff and coach to read house coach config while other settings stay admin-only", async () => {
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
-      await setDoc(doc(db, "settings", "houseCoachConfig"), { presets: [], coachParams: {} });
+      await setDoc(doc(db, "settings", "houseCoachConfig"), { presets: [] });
+      await setDoc(doc(db, "settings", "houseCoachPayroll"), { coachParams: { "coach-1": { dailyContractHours: 8, weeklyRestEligible: true } } });
       await setDoc(doc(db, "settings", "apiConfig"), { holidayApiKey: "secret" });
     });
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     const coachDb = getTestEnv().authenticatedContext("coach-1").firestore();
     const workerDb = getTestEnv().authenticatedContext("worker-1").firestore();
@@ -756,12 +757,32 @@ describe("direct write schema validation", () => {
     await assertSucceeds(getDoc(doc(staffDb, "settings", "houseCoachConfig")));
     await assertSucceeds(getDoc(doc(coachDb, "settings", "houseCoachConfig")));
     await assertFails(getDoc(doc(workerDb, "settings", "houseCoachConfig")));
+    // 코치별 급여 파라미터는 근무 코드와 다른 문서라 admin만 읽는다(설계 D3-06).
+    await assertSucceeds(getDoc(doc(adminDb, "settings", "houseCoachPayroll")));
+    await assertFails(getDoc(doc(staffDb, "settings", "houseCoachPayroll")));
+    await assertFails(getDoc(doc(coachDb, "settings", "houseCoachPayroll")));
+    await assertFails(getDoc(doc(workerDb, "settings", "houseCoachPayroll")));
     // 다른 settings 문서는 여전히 admin 전용 읽기
     await assertFails(getDoc(doc(staffDb, "settings", "staffLeaveEntitlements")));
     await assertFails(getDoc(doc(staffDb, "settings", "apiConfig")));
     // 쓰기는 역할과 무관하게 서버 경계(/api/house-coach-config)만 가능
     await assertFails(setDoc(doc(staffDb, "settings", "houseCoachConfig"), { presets: [], coachParams: {} }));
     await assertFails(setDoc(doc(coachDb, "settings", "houseCoachConfig"), { presets: [], coachParams: {} }));
+    await assertFails(setDoc(doc(adminDb, "settings", "houseCoachPayroll"), { coachParams: {} }));
+  });
+
+  // 팀 목록은 팀을 고르는 관리 화면(대상자·계정·팀 편집 — 관리자·사회복지사)만 읽는다(설계 D3-06).
+  it("lets only admins and staff read the team list", async () => {
+    await getTestEnv().withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "settings", "teamConfig"), { teams: ["1팀"] });
+    });
+    for (const uid of ["admin-1", "staff-1"]) {
+      await assertSucceeds(getDoc(doc(getTestEnv().authenticatedContext(uid).firestore(), "settings", "teamConfig")));
+    }
+    for (const uid of ["coach-1", "worker-1"]) {
+      await assertFails(getDoc(doc(getTestEnv().authenticatedContext(uid).firestore(), "settings", "teamConfig")));
+    }
+    await assertFails(setDoc(doc(getTestEnv().authenticatedContext("admin-1").firestore(), "settings", "teamConfig"), { teams: [] }));
   });
 });
 
@@ -1021,9 +1042,9 @@ describe("A3-021 — inactive users, self role edits and the legacy role fallbac
     });
     const legacyDb = getTestEnv().authenticatedContext("legacy-worker").firestore();
 
-    // 지원인력 권한: 본인 문서·활성 전원 참조·본인 근무(지원인력 축 쿼리 — 담당 판정은 rules 안의 대상자 get)
+    // 지원인력 권한: 본인 문서·활성 전원 참조(단가)·본인 근무(지원인력 축 쿼리 — 담당 판정은 rules 안의 대상자 get)
     await assertSucceeds(getDoc(doc(legacyDb, "users", "legacy-worker")));
-    await assertSucceeds(getDoc(doc(legacyDb, "settings", "teamConfig")));
+    await assertSucceeds(getDoc(doc(legacyDb, "unitPrices", "any")));
     await assertSucceeds(getDoc(doc(legacyDb, "schedules", "legacy-own")));
     await assertSucceeds(getDocs(query(
       collection(legacyDb, "schedules"),
@@ -1031,7 +1052,8 @@ describe("A3-021 — inactive users, self role edits and the legacy role fallbac
       where("clientId", "in", ["legacy-client"]),
     )));
     // 그 이상은 아니다: 남의 근무, 담당 대상자 문서(요약은 /api/clients/mine — B5-011), 인력 디렉터리, 근무 불가,
-    // 다른 사용자 문서
+    // 팀 목록, 다른 사용자 문서
+    await assertFails(getDoc(doc(legacyDb, "settings", "teamConfig")));
     await assertFails(getDoc(doc(legacyDb, "schedules", "legacy-other")));
     await assertFails(getDoc(doc(legacyDb, "clients", "legacy-client")));
     await assertFails(getDoc(doc(legacyDb, "directories", "workers")));
