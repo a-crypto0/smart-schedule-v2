@@ -25,6 +25,7 @@ import { GET as accountsGet, POST as accountsPost } from "./admin/accounts";
 import { GET as dataResetGet, POST as dataResetPost } from "./admin/data-reset";
 import { POST as resetPassword } from "./admin/reset-password";
 import { POST as scheduleRecalc } from "./admin/schedule-recalc";
+import { POST as retentionCleanup } from "./admin/retention";
 import { PATCH as userPatch } from "./admin/users/[uid]";
 import { PATCH as userActive } from "./admin/users/[uid]/active";
 import { POST as userApproval } from "./admin/users/[uid]/approval";
@@ -115,6 +116,8 @@ const ROUTES: RouteCase[] = [
     } },
   { name: "POST /api/admin/schedule-recalc (미리 보기)",
     call: send(scheduleRecalc, "POST", "/api/admin/schedule-recalc", { from: "2026-12-01", to: "2026-12-31", services: ["돌봄코치"] }),
+    allowed: ADMINS, deniedWith: "admin-required", checksRevoked: true },
+  { name: "POST /api/admin/retention (미리 보기)", call: send(retentionCleanup, "POST", "/api/admin/retention", {}),
     allowed: ADMINS, deniedWith: "admin-required", checksRevoked: true },
   // 사회복지사(겸직 포함)는 담당을 공유하는 순수 지원인력만 — 여기 w1은 모든 행위자와 c1을 공유한다.
   { name: "POST /api/admin/reset-password", call: send(resetPassword, "POST", "/api/admin/reset-password", { uid: "w1" }),

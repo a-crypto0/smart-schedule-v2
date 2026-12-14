@@ -22,6 +22,11 @@
   게이트(신호의 `months` 키)·신호 문서를 지운다(`src/server/schedules/clientCachePurge.ts`). 조직 월 게이트의 대상자 맵 항목은 그대로 둔다.
 - **이월 요약** — 로그아웃 정리에 `clearHistoricalScheduleCacheOnLogout`(`src/utils/scheduleHistoryCache.ts`)을 등록했다
   (`src/features/app-shell/AppProviders.tsx`). runbook Environment Contract의 '로그아웃 뒤에도 남는다' 한계 문장을 고쳤다.
+- **한 번 정리 — 관리 › 데이터 '오래된 기록 정리'**(D10-08 — 운영 스크립트 대신 단추, D10-07과 같은 이유). `POST /api/admin/retention`
+  (`src/server/routes/admin/retention.ts`, 계획 `src/domain/admin/retentionCleanup.ts`)이 세어 보기(읽기만)와 정리를 한다 — 보존 기간이 지난
+  근무 불가 월 문서 지우기·남는 달에 `expireAt` 붙이기, 창이 시작된 지 이틀 넘은 호출 제한 버킷 지우기(1회 1,000건), 옛
+  `reportCaches/monthlyUsage-{YYYY}` 지우기. 배치 450건씩, 바꾼 것이 있으면 변경 이력 '오래된 기록 정리' 1건(종류별 건수만).
+  카드 `src/features/settings/components/RetentionCleanupCard.tsx`. 감사 봉투 `auditEnvelope`를 `src/domain/audit/auditEnvelope.ts`로 떼어 냈다(빌더 파일 600줄 상한).
 
 ## 2026-12-14 설계 실행 묶음 6 — U37 공휴일·자정 분할을 바꾼 화면의 '영향 받는 근무' (E32 나머지 — D6-03)
 

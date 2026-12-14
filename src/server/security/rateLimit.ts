@@ -20,6 +20,8 @@ const SCHEDULE_MUTATION_RATE_LIMIT_WINDOW_MS = 60_000;
 const SCHEDULE_MUTATION_RATE_LIMIT_MAX_ATTEMPTS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export const RATE_LIMIT_COLLECTION = "scheduleMutationRateLimits";
+
 /**
  * 창이 시작된 지 이만큼 지난 버킷은 창이 끝난 지 하루가 넘었다 — 가장 긴 창(가입 하루 창 `SIGNUP_DAILY_WINDOW_MS`)이 하루라서다.
  * 지워도 다음 요청이 새 창을 열 뿐이라 정리(`src/server/routes/admin/retention.ts`)가 이 기준으로 지운다. 하루보다 긴 창을 만들면 함께 늘린다.
@@ -75,7 +77,7 @@ export function consumeScheduleMutationRateLimit(
  * 한도 초과 시 `schedule-rate-limit-exceeded`를 던진다(HTTP 429 매핑).
  */
 export async function consumeMutationRateLimit(db: Firestore, uid: string, now: string): Promise<void> {
-  const ref = db.collection("scheduleMutationRateLimits").doc(uid);
+  const ref = db.collection(RATE_LIMIT_COLLECTION).doc(uid);
   await db.runTransaction(async (transaction) => {
     const snap = await transaction.get(ref);
     const nextState = consumeScheduleMutationRateLimit(snap.data(), now);
@@ -102,7 +104,7 @@ export async function consumeScopedRateLimit(
   now: string,
   options: { maxAttempts: number; windowMs?: number; expireAfterMs?: number },
 ): Promise<void> {
-  const ref = db.collection("scheduleMutationRateLimits").doc(`${scope}-${uid}`);
+  const ref = db.collection(RATE_LIMIT_COLLECTION).doc(`${scope}-${uid}`);
   await db.runTransaction(async (transaction) => {
     const snap = await transaction.get(ref);
     let nextState;

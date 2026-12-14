@@ -50,6 +50,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "admin.data.reset": "데이터 초기화",
   "admin.data.reset.failed": "데이터 초기화 실패",
   "admin.schedule.recalc": "근무 다시 계산",
+  "admin.retention.cleanup": "오래된 기록 정리",
   "system.migration.run": "운영 스크립트 일괄 수정",
   "scenario.create": "시나리오 생성",
   "scenario.update": "시나리오 수정",
@@ -111,6 +112,33 @@ function formatUserAdminSummary(s: Extract<AuditLog, { resource: "users" }>["sum
     ? `역할 ${formatRoleLabels(s.rolesBefore) || "없음"} → ${formatRoleLabels(s.rolesAfter) || "없음"}`
     : "";
   return [s.name, s.loginId, s.role, roleChange].filter(Boolean).join(" / ");
+}
+
+function formatSystemSummary(log: Extract<AuditLog, { resource: "system" }>): string {
+  if (log.action === "system.migration.run") {
+    const s = log.summary;
+    return `문서 ${s.changedCount}건 (${s.fields.join("·")})${s.changeLogFile ? ` / 변경 전 값: ${s.changeLogFile}` : ""}`;
+  }
+  if (log.action === "admin.schedule.recalc") {
+    const s = log.summary;
+    const skipped = s.skippedCount > 0 ? ` · 그 사이 바뀌어 건너뜀 ${s.skippedCount}건` : "";
+    const dates = s.dates ? `공휴일이 바뀐 ${s.dates.length}일(${s.from} ~ ${s.to})` : `${s.from} ~ ${s.to}`;
+    const client = s.clientId ? ` ${s.clientName || "대상자"} 님만` : "";
+    return `${dates}${client} ${s.services.join("·")} / 근무 ${s.changedCount}건${skipped}${s.incomplete ? " · 도중에 멈춤" : ""}`;
+  }
+  if (log.action === "admin.retention.cleanup") {
+    const s = log.summary;
+    return [
+      `근무 불가 만료일 붙임 ${s.availabilityMonthsTagged}건`,
+      `보존 기간 지난 달 지움 ${s.availabilityMonthsExpired}건`,
+      `호출 제한 기록 ${s.staleRateLimitBuckets}건`,
+      `옛 이월 캐시 ${s.legacyMonthlyUsageCaches}건`,
+    ].join(" · ") + (s.incomplete ? " · 도중에 멈춤" : "");
+  }
+  if (log.action === "admin.data.reset.failed") {
+    return `${log.summary.currentCollection ?? "시작 단계"} / 재개 필요 (${log.summary.operationId})`;
+  }
+  return `총 ${log.summary.totalDeleted}건 삭제`;
 }
 
 export function formatAuditSummary(log: AuditLog): string {
@@ -188,23 +216,7 @@ export function formatAuditSummary(log: AuditLog): string {
     return "holidayApiKey";
   }
   if (log.resource === "users") return formatUserAdminSummary(log.summary);
-  if (log.resource === "system") {
-    if (log.action === "system.migration.run") {
-      const s = log.summary;
-      return `문서 ${s.changedCount}건 (${s.fields.join("·")})${s.changeLogFile ? ` / 변경 전 값: ${s.changeLogFile}` : ""}`;
-    }
-    if (log.action === "admin.schedule.recalc") {
-      const s = log.summary;
-      const skipped = s.skippedCount > 0 ? ` · 그 사이 바뀌어 건너뜀 ${s.skippedCount}건` : "";
-      const dates = s.dates ? `공휴일이 바뀐 ${s.dates.length}일(${s.from} ~ ${s.to})` : `${s.from} ~ ${s.to}`;
-      const client = s.clientId ? ` ${s.clientName || "대상자"} 님만` : "";
-      return `${dates}${client} ${s.services.join("·")} / 근무 ${s.changedCount}건${skipped}${s.incomplete ? " · 도중에 멈춤" : ""}`;
-    }
-    if (log.action === "admin.data.reset.failed") {
-      return `${log.summary.currentCollection ?? "시작 단계"} / 재개 필요 (${log.summary.operationId})`;
-    }
-    return `총 ${log.summary.totalDeleted}건 삭제`;
-  }
+  if (log.resource === "system") return formatSystemSummary(log);
   if (log.resource === "scheduleScenarios") {
     const s = log.summary;
     return `${s.year}.${String(s.month).padStart(2, "0")} ${s.name} (근무 ${s.scheduleCount}건)`;

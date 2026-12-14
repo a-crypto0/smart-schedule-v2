@@ -23,6 +23,9 @@ vi.mock("@/features/settings/components/ScheduleRecalcCard", () => ({
 vi.mock("@/features/settings/components/AccountCheckCard", () => ({
   AccountCheckCard: () => <section aria-label="계정 점검" />,
 }));
+vi.mock("@/features/settings/components/RetentionCleanupCard", () => ({
+  RetentionCleanupCard: () => <section aria-label="오래된 기록 정리" />,
+}));
 vi.mock("@/services/account.service", () => ({
   fetchDataResetState: mocks.fetchDataResetState,
   resetApplicationData: mocks.resetApplicationData,
@@ -50,17 +53,19 @@ afterEach(() => {
 });
 
 describe("DataResetPanel", () => {
-  it("읽기량 카드 → 읽기 나눠 보기 → 근무 다시 계산 → 계정 점검 → 데이터 초기화 순서로 보여준다(되돌릴 수 없는 초기화가 맨 아래)", () => {
+  it("읽기량 카드 → 읽기 나눠 보기 → 근무 다시 계산 → 계정 점검 → 오래된 기록 정리 → 데이터 초기화 순서로 보여준다(되돌릴 수 없는 초기화가 맨 아래)", () => {
     render(<DataResetPanel />);
     const usage = screen.getByRole("region", { name: "오늘 Firestore 읽기" });
     const meter = screen.getByRole("region", { name: "읽기 나눠 보기" });
     const recalc = screen.getByRole("region", { name: "근무 다시 계산" });
     const accounts = screen.getByRole("region", { name: "계정 점검" });
+    const retention = screen.getByRole("region", { name: "오래된 기록 정리" });
     const reset = screen.getByText("데이터 초기화");
     expect(usage.compareDocumentPosition(meter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(meter.compareDocumentPosition(recalc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(recalc.compareDocumentPosition(accounts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(accounts.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(accounts.compareDocumentPosition(retention) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(retention.compareDocumentPosition(reset) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("무료(Spark) 요금제에서도 쓸 수 있는 백업 명령을 안내한다", () => {
