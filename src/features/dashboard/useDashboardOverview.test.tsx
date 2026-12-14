@@ -20,6 +20,9 @@ const mocks = vi.hoisted(() => ({
   todos: vi.fn() as unknown as Sub & ReturnType<typeof vi.fn>,
   workers: vi.fn() as unknown as Sub & ReturnType<typeof vi.fn>,
   coachShifts: vi.fn(),
+  holidays: vi.fn(),
+  monthlyUsage: vi.fn(),
+  unitPrices: vi.fn(),
 }));
 
 vi.mock("@/lib/auth-context", () => ({
@@ -41,7 +44,27 @@ vi.mock("@/services/house-coach.service", () => ({
   fetchHouseCoachShiftsForCoaches: (...args: unknown[]) => mocks.coachShifts(...args),
 }));
 
+vi.mock("@/services/holiday.service", () => ({
+  subscribeCalendarHolidays: (...args: unknown[]) => mocks.holidays(...args),
+  buildHolidaySet: (list: { date: string }[]) => new Set(list.map((h) => h.date)),
+}));
+vi.mock("@/services/monthly-usage.service", () => ({
+  fetchMonthlyUsage: (...args: unknown[]) => mocks.monthlyUsage(...args),
+}));
+vi.mock("@/services/unit-price.service", () => ({
+  subscribeSharedUnitPricesByYear: (...args: unknown[]) => mocks.unitPrices(...args),
+}));
+
+import { historicalCacheKey } from "@/domain/access/permissions";
+import { writeHistoricalScheduleCache } from "@/utils/scheduleHistoryCache";
 import { pickTodayCoachShifts, useDashboardOverview } from "./useDashboardOverview";
+
+/** 사회복지사 홈의 오늘 기준 잔액이 쓰는 구독(공휴일·지난 달 사용량·단가표)의 기본 — 빈 값을 바로 준다. */
+function deliverBalanceDefaults() {
+  mocks.holidays.mockImplementation((...args: unknown[]) => { (args[2] as (rows: unknown[]) => void)([]); return () => {}; });
+  mocks.monthlyUsage.mockResolvedValue({ entries: [], pendingMonths: [] });
+  mocks.unitPrices.mockImplementation(() => () => {});
+}
 
 const COACH = { uid: "coach-1", name: "코치", role: "coach", roles: ["coach"], isActive: true } as AppUser;
 const COACH_WORKER = { uid: "cw-1", name: "겸직", role: "coach", roles: ["coach", "worker"], isActive: true } as AppUser;
@@ -71,11 +94,13 @@ describe("useDashboardOverview — 역할 행렬", () => {
     mocks.todos.mockImplementation(deliverEmpty(4));
     mocks.workers.mockImplementation(() => () => {});
     mocks.coachShifts.mockResolvedValue([]);
+    deliverBalanceDefaults();
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    sessionStorage.clear();
   });
 
   it("근무 구독이 거부되면 로딩을 풀고 실패를 알린다 — 스켈레톤에서 멈추지 않는다(A6-004)", async () => {
@@ -191,6 +216,7 @@ describe("useDashboardOverview — 인력 이름은 현재 이름 먼저(설계 
       (args[0] as (rows: unknown[]) => void)([{ id: "w1", name: "김새이름", role: "worker", roles: ["worker"], isActive: true }]);
       return () => {};
     });
+    deliverBalanceDefaults();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -210,6 +236,70 @@ describe("useDashboardOverview — 인력 이름은 현재 이름 먼저(설계 
     const { result } = renderHook(() => useDashboardOverview());
     expect(mocks.workers).not.toHaveBeenCalled();
     expect(result.current.todaySchedules.map((row) => row.workerName)).toEqual(["김새이름"]);
+  });
+});
+
+describe("useDashboardOverview — 사회복지사 홈 오늘 기준 잔액(설계 D6-11)", () => {
+  const STAFF = { uid: "st-1", name: "사회복지사", role: "staff", roles: ["staff"], isActive: true } as AppUser;
+  const ADMIN = { uid: "admin-1", name: "관리자", role: "admin", roles: ["admin"], isActive: true } as AppUser;
+  const CLIENT = {
+    id: "c1", name: "대상자", isActive: true, assignedStaffIds: ["st-1"], serviceLimits: { 활동지원: 100 },
+  } as unknown as Client;
+  const row = (id: string, date: string, hours: number) => ({
+    id, clientId: "c1", clientName: "대상자", workerId: "w1", workerName: "인력", service: "활동지원",
+    date, startTime: "09:00", endTime: "18:00", hours, bonusHours: 0,
+  } as Schedule);
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers({ now: new Date("2026-12-14T07:00:00"), toFake: ["Date"] });
+    mocks.clients.mockImplementation((...args: unknown[]) => { (args[1] as (rows: Client[]) => void)([CLIENT]); return () => {}; });
+    mocks.schedules.mockImplementation((...args: unknown[]) => {
+      (args[4] as (rows: Schedule[]) => void)([row("past", "2026-12-03", 3), row("today", "2026-12-14", 5)]);
+      return () => {};
+    });
+    mocks.todos.mockImplementation(deliverEmpty(4));
+    mocks.workers.mockImplementation(() => () => {});
+    deliverBalanceDefaults();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+    sessionStorage.clear();
+  });
+
+  it("근무를 1일부터 받아(같은 대상자-월 캐시) 어제까지 쓴 것만 뺀 잔액을 카드 숫자에 싣는다", async () => {
+    mocks.user = STAFF;
+    const { result } = renderHook(() => useDashboardOverview());
+    await act(async () => {});
+    expect(mocks.schedules.mock.calls[0].slice(0, 2)).toEqual(["2026-12-01", "2026-12-21"]);
+    expect(mocks.monthlyUsage).toHaveBeenCalledWith(2026, { throughMonth: 12 });
+    expect(result.current.clientStats.c1.balances?.rows).toEqual([
+      { key: "활동지원", label: "활동지원", unit: "h", assigned: 100, usedThroughYesterday: 3, remaining: 97 },
+    ]);
+    // 1일부터 받아도 오늘·이번 주 숫자는 그대로다.
+    expect(result.current.clientStats.c1).toMatchObject({ todayHours: 5, upcomingCount: 1 });
+    // 요양급여 한도가 있는 대상자가 없으면 단가표를 구독하지 않는다.
+    expect(mocks.unitPrices).not.toHaveBeenCalled();
+  });
+
+  it("근무표가 이미 받아 둔 지난 달 사용량(같은 탭 저장 키)이면 다시 요청하지 않는다", async () => {
+    mocks.user = STAFF;
+    writeHistoricalScheduleCache(sessionStorage, historicalCacheKey(STAFF, 2026, 12), []);
+    const { result } = renderHook(() => useDashboardOverview());
+    await act(async () => {});
+    expect(mocks.monthlyUsage).not.toHaveBeenCalled();
+    expect(result.current.clientStats.c1.balances?.rows[0].remaining).toBe(97);
+  });
+
+  it("관리자 홈에는 두지 않는다 — 오늘부터만 받고 지난 달 사용량·공휴일을 읽지 않는다", async () => {
+    mocks.user = ADMIN;
+    const { result } = renderHook(() => useDashboardOverview());
+    await act(async () => {});
+    expect(mocks.schedules.mock.calls[0][0]).toBe("2026-12-14");
+    expect(mocks.monthlyUsage).not.toHaveBeenCalled();
+    expect(mocks.holidays).not.toHaveBeenCalled();
+    expect(result.current.clientStats.c1?.balances).toBeUndefined();
   });
 });
 

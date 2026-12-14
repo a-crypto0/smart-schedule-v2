@@ -7,6 +7,21 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-14 설계 실행 묶음 6 — U36 오늘 기준 잔액 (E40 — D6-11)
+
+현황의 잔여는 이번 달에 **적어 둔** 근무를 모두 뺀 값이라, 달 중간에 '지금 얼마 남았나'(1일~어제 실제로 쓴 뒤의 잔액)를 알 길이 없었다(설계 6단계).
+묶음 6의 가드(U32~U35)는 계측 기준선과 줄이기(5-2) 뒤라, 의존이 끝난 U36·U37을 먼저 한 PR로 낸다.
+
+- **정본 하나** — `buildRemainingAsOfYesterday`(`src/domain/client/remainingAsOfYesterday.ts`): 배정 − 이번 달 1일~어제 사용, 오늘 0시를 넘는 근무는 근무 시각으로 자른다
+  (`getHoursBetweenDates`·`getBonusHoursBetweenDates` — `src/domain/schedule/monthlyAttribution.ts`, 달 나누기와 같은 자정 분할). 시간 바우처는 실근무 + 가산이고
+  활동지원 배정은 현황과 같은 `computeActivityLimitParts`, 시니어는 회(공휴일 차감 뒤), 장기요양은 원(근무 시작일 기준), 돌봄코치는 1월~어제의 연간 줄을 더한다
+  (이력을 받았을 때만). 잔액은 0에서 멈추지 않는다(음수 = 초과).
+- **현황** — 근무자별 실적 아래 '오늘 기준 잔액' 표(`RemainingAsOfYesterdaySection.tsx` — 오늘이 든 달만). 이월 이력을 받는 중이면 '불러오는 중', 못 받으면 이월을 뺀 값과 안내(E34와 같다).
+- **사회복지사 홈** — 담당 대상자 카드에 바우처별 한 줄('앱에 적힌 근무로 센 값', `useVoucherBalances.ts`). 근무 범위를 그달 1일부터 받아 대상자-월 캐시를 그대로 쓰고,
+  이월 이력은 근무표 데이터 훅에서 떼어 낸 `src/features/calendar/useHistoricalUsage.ts`(같은 탭 저장 키 — 근무표를 열었으면 요청 0), 그 해 단가표는 새 탭 안 공유 구독
+  (`createSharedSubscription` — `src/services/shared-subscription.ts`, 마지막 화면이 떠난 뒤 10분 남고 로그아웃 때 닫는다)으로 현황 패널과 나눠 쓴다. 더하는 읽기는 홈마다
+  공휴일 색인 1건(1월 2건 — 읽기 모델 사회복지사 세션 +1). 홈 범위가 1일부터라 전달 마지막 날 밤에 시작한 근무의 1일 몫은 홈 카드에서 빠진다(현황 표는 센다).
+
 ## 2026-12-14 설계 실행 묶음 5 — U31 쓰지 않는 넓은 읽기 좁히기 (E14 — D3-06)
 
 화면이 쓰지 않는 rules 허용과 한 문서에 섞인 급여 값이 새는 길만 됐다(설계 3단계) — 근무 불가 문서는 화면이 API로만 받는데 관리자·사회복지사가

@@ -149,8 +149,8 @@ export function DashboardView() {
                 client={client}
                 todayHours={clientStats[client.id]?.todayHours ?? 0}
                 upcomingCount={clientStats[client.id]?.upcomingCount ?? 0}
-                compact={compact}
-                showActions={canWrite}
+                balances={clientStats[client.id]?.balances}
+                compact={compact} showActions={canWrite}
               />
             ))}
           </div>

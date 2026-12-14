@@ -61,3 +61,30 @@ describe("ClientCard — 서비스 배지", () => {
     expect(screen.queryByText("1500000")).toBeNull();
   });
 });
+
+describe("ClientCard — 오늘 기준 잔액(설계 D6-11)", () => {
+  it("바우처마다 한 줄, '앱에 적힌 근무로 센 값'을 함께 보이고 넘은 잔액은 음수로 보인다", () => {
+    render(
+      <ClientCard
+        client={client} todayHours={0} upcomingCount={0}
+        balances={{
+          carryoverExcluded: false,
+          rows: [
+            { key: "활동지원", label: "활동지원", unit: "h", assigned: 100, usedThroughYesterday: 32.5, remaining: 67.5 },
+            { key: "요양급여", label: "요양급여", unit: "원", assigned: 1_000_000, usedThroughYesterday: 1_050_000, remaining: -50_000 },
+          ],
+        }}
+      />,
+    );
+    const block = screen.getByLabelText("오늘 기준 잔액");
+    expect(block.textContent).toContain("앱에 적힌 근무로 센 값");
+    expect(block.textContent).not.toContain("이월 빼고");
+    expect(screen.getByText("67.5h")).toBeTruthy();
+    expect(screen.getByText("-50,000원").className).toContain("text-destructive");
+  });
+
+  it("잔액이 없으면(받는 중·다른 홈) 그 칸을 그리지 않는다", () => {
+    const { container } = render(<ClientCard client={{ ...client, id: "c2", name: "다른 대상자" }} todayHours={0} upcomingCount={0} />);
+    expect(container.querySelector('[aria-label="오늘 기준 잔액"]')).toBeNull();
+  });
+});

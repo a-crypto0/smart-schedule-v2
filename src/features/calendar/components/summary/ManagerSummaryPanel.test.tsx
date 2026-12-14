@@ -10,7 +10,7 @@ import type { Client, Schedule } from "@/types";
 // 단가는 연도별 구독이다 — 요양급여 합산 테스트만 단가를 흘려보낸다.
 const unitPriceFeed = vi.hoisted(() => ({ prices: [] as unknown[], years: [] as number[] }));
 vi.mock("@/services/unit-price.service", () => ({
-  subscribeUnitPricesByYear: (year: number, cb: (prices: unknown[]) => void) => {
+  subscribeSharedUnitPricesByYear: (year: number, cb: (prices: unknown[]) => void) => {
     unitPriceFeed.years.push(year);
     cb(unitPriceFeed.prices);
     return () => {};
@@ -139,5 +139,50 @@ describe("ManagerSummaryPanel — 요양급여 합산", () => {
     expect(text).toContain("사용 50,000원");
     expect(text).not.toContain("한도");
     expect(text).not.toContain("잔여");
+  });
+});
+
+describe("ManagerSummaryPanel — 오늘 기준 잔액(설계 D6-11)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  /** '오늘 기준 잔액' 표에서 한 바우처 행의 배정·어제까지·잔액 칸. */
+  function remainingCells(label: string): (string | null)[] {
+    const section = screen.getByRole("region", { name: "오늘 기준 잔액" });
+    const row = within(section).getAllByRole("row").find((r) => r.textContent?.includes(label));
+    if (!row) throw new Error(`${label} 행이 없습니다`);
+    return within(row).getAllByRole("cell").slice(2).map((cell) => cell.textContent);
+  }
+
+  it("보는 달이 이번 달이면 근무자별 실적 아래에 어제까지 쓴 것만 뺀 잔액을 보인다", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 2, 14, 10, 0));
+    render(
+      <ManagerSummaryPanel
+        schedules={[SCHEDULE, { ...SCHEDULE, id: "s2", date: "2026-03-14", hours: 5, startTime: "09:00", endTime: "14:00" }]}
+        clients={[CLIENT]} year={2026} month={3} historicalSchedules={[]} holidays={[]} onClose={() => {}}
+      />,
+    );
+    // 배정은 현황 표와 같다(대조군 300h) — 오늘 근무 5h는 빼지 않는다.
+    expect(remainingCells("활동지원")).toEqual(["300h", "3h", "297h"]);
+    expect(screen.getByText(/앱에 적힌 근무로 센 값입니다/)).toBeTruthy();
+    const section = screen.getByRole("region", { name: "오늘 기준 잔액" });
+    const workerStats = screen.getByText("근무자별 실적");
+    expect(workerStats.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("받는 중이면 숫자 대신 '불러오는 중', 이번 달이 아니면 표를 그리지 않는다", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 2, 14, 10, 0));
+    renderPanel({ historicalLoading: true });
+    const section = screen.getByRole("region", { name: "오늘 기준 잔액" });
+    expect(within(section).getByRole("status").textContent).toContain("불러오는 중");
+    expect(within(section).queryByRole("table")).toBeNull();
+    cleanup();
+    vi.setSystemTime(new Date(2026, 3, 2, 10, 0));
+    renderPanel({});
+    expect(screen.queryByRole("region", { name: "오늘 기준 잔액" })).toBeNull();
   });
 });

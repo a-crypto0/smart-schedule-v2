@@ -1,7 +1,8 @@
 // src/features/calendar/components/summary/ManagerSummaryPanel.tsx
-// 관리(사회복지사/관리자) 현황 뷰 — 대상자별 한도·바우처 현황. SummaryPanel에서 분리(동작 불변).
+// 관리(사회복지사/관리자) 현황 뷰 — 대상자별 한도·바우처 현황, 근무자별 실적, 오늘 기준 잔액(설계 D6-11).
 "use client";
 import { useMemo } from "react";
+import type { UnitPrice } from "@/types";
 import { isActivityVoucherService, LTC_VISIT_SERVICES, serviceDisplay } from "@/domain/service/serviceRegistry";
 import { isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { buildClientMonthSummaries, type ServiceRow } from "@/domain/client/clientMonthSummary";
@@ -12,8 +13,13 @@ import { buildVoucherTableRows } from "@/features/calendar/components/helpers/vo
 import { InfoTip } from "@/components/ui/InfoTip";
 import { VoucherTable, fmt, fmtWon, PANEL_CLASSES, type Props } from "./summaryShared";
 import { LtcAmountSummary } from "./LtcAmountSummary";
-import { useUnitPricesByYear } from "./useUnitPricesByYear";
+import { useUnitPricesByYear } from "../../useUnitPricesByYear";
+import { RemainingAsOfYesterdaySection } from "./RemainingAsOfYesterdaySection";
+import { WorkerStatsSection } from "./WorkerStatsSection";
 
+
+/** 단가표를 받기 전 — 현황 표의 요양급여 금액은 0원으로 보인다(오늘 기준 잔액은 받기 전 그 줄을 내지 않는다). */
+const NO_UNIT_PRICES: UnitPrice[] = [];
 
 /** 대상자 카드 머리의 'N h · N건' — 모든 서비스(요양급여·자부담 포함)의 합이다. 표의 '배정 합계'는 배정이 있는 바우처만 더한다(E39 ④). */
 const CARD_TOTAL_TITLE = "모든 서비스의 사용 시간(가산 포함)과 근무 건수 — 표의 배정 합계는 배정이 있는 바우처만 더합니다";
@@ -94,7 +100,7 @@ export function ManagerSummaryPanel({
       month,
       monthPrefix,
       holidaySet,
-      unitPrices,
+      unitPrices: unitPrices ?? NO_UNIT_PRICES,
       isHolidaySeasonMonth,
     }),
     [clients, schedulesByClient, monthStartSchedules, historicalSchedules, excludeCarryover, year, month, monthPrefix, holidaySet, unitPrices, isHolidaySeasonMonth],
@@ -256,35 +262,13 @@ export function ManagerSummaryPanel({
           );
         })}
 
-        {workerStats.length > 0 && (
-          <div className="rounded-lg border border-border bg-card overflow-hidden">
-            <div className="px-3 py-2 bg-muted/50 border-b border-border">
-              <span className="text-xs font-semibold text-foreground">근무자별 실적</span>
-            </div>
-            <div className="px-3 py-2 space-y-2">
-              {workerStats.map(({ id, name, total, byService, countByService, memo }) => {
-                const svcEntries = Object.entries(byService).sort((a, b) => b[1] - a[1]);
-                return (
-                  <div key={id}>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-foreground">{name}</span>
-                      <span className="text-xs text-muted-foreground">{fmt(total)}h</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {/* 건수는 요양급여(방문당 청구)에서 특히 필요해 표 라벨에서 여기로 옮겼다. */}
-                      {svcEntries
-                        .map(([svc, h]) => `${svc} ${fmt(h)}h (${countByService[svc] ?? 0}회)`)
-                        .join(" · ")}
-                    </p>
-                    {memo && (
-                      <p className="text-xs text-amber-700 whitespace-pre-wrap leading-5 mt-0.5">📝 {memo}</p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        <WorkerStatsSection stats={workerStats} />
+
+        <RemainingAsOfYesterdaySection
+          clients={summaries.map((summary) => summary.client)} schedules={monthSchedules} historicalSchedules={historicalSchedules}
+          historyPending={historyPending} historyMissing={historyMissing} year={year} month={month} holidaySet={holidaySet}
+          unitPrices={unitPrices} isHolidaySeasonMonth={isHolidaySeasonMonth}
+        />
       </div>
 
       <div className="border-t px-4 py-2.5 text-xs text-muted-foreground flex justify-between items-center">

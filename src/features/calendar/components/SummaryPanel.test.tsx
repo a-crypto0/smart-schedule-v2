@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: mocks.user }) }));
-vi.mock("@/services/unit-price.service", () => ({ subscribeUnitPricesByYear: () => () => {} }));
+vi.mock("@/services/unit-price.service", () => ({ subscribeSharedUnitPricesByYear: () => () => {} }));
 vi.mock("@/services/schedule.service", () => ({ subscribeMyMonthSchedules: mocks.subscribeMyMonthSchedules }));
 
 import { SummaryPanel } from "./SummaryPanel";

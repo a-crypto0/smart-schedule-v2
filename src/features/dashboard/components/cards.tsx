@@ -9,12 +9,16 @@ import { clientServiceNames } from "@/domain/client/assignedClientSummary";
 import type React from "react";
 import type { Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";
 import { serviceDisplay } from "@/domain/service/serviceRegistry";
+import { formatRemainingAmount } from "@/domain/client/remainingAsOfYesterday";
+import type { ClientVoucherBalances } from "../useVoucherBalances";
 
-export function ClientCard({ client, todayHours, upcomingCount, compact = false, showActions = false }: {
+export function ClientCard({ client, todayHours, upcomingCount, balances, compact = false, showActions = false }: {
   /** 지원인력 홈은 서버 요약에서 만든 대상자다 — 한도 대신 서비스 이름(`serviceNames`)만 있다(B5-011). */
   client: Client & { serviceNames?: readonly string[] };
   todayHours: number;
   upcomingCount: number;
+  /** 오늘 기준 잔액 — 사회복지사 홈만(설계 D6-11). 없으면(받는 중·다른 홈) 그리지 않는다 */
+  balances?: ClientVoucherBalances;
   compact?: boolean;
   /** 사회복지사·관리자 홈 — 카드 아래에 [근무표] [현황]을 둔다. 현황은 근무표에 현황 패널이 열린 채로 간다. */
   showActions?: boolean;
@@ -64,6 +68,7 @@ export function ClientCard({ client, todayHours, upcomingCount, compact = false,
           </div>
         )}
       </div>
+      {balances && <VoucherBalanceLines balances={balances} compact={compact} />}
     </div>
   );
 
@@ -79,6 +84,25 @@ export function ClientCard({ client, todayHours, upcomingCount, compact = false,
           현황
         </Link>
       </div>
+    </div>
+  );
+}
+
+/** 담당 대상자 카드의 바우처별 오늘 기준 잔액 — 바우처마다 한 줄, 넘었으면 빨갛게(음수). */
+function VoucherBalanceLines({ balances, compact }: { balances: ClientVoucherBalances; compact: boolean }) {
+  return (
+    <div aria-label="오늘 기준 잔액" className={`space-y-0.5 border-t border-border/60 ${compact ? "mt-2 pt-1.5" : "mt-3 pt-2"}`}>
+      <p className="text-[11px] text-muted-foreground">
+        오늘 기준 잔액 · 앱에 적힌 근무로 센 값{balances.carryoverExcluded ? " · 이월 빼고" : ""}
+      </p>
+      {balances.rows.map((row) => (
+        <p key={row.key} className="flex items-baseline justify-between gap-2 text-xs">
+          <span className="truncate text-muted-foreground">{row.label}</span>
+          <span className={`shrink-0 font-medium tabular-nums ${row.remaining < 0 ? "text-destructive" : "text-foreground"}`}>
+            {formatRemainingAmount(row.remaining, row.unit)}
+          </span>
+        </p>
+      ))}
     </div>
   );
 }

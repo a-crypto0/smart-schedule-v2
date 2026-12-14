@@ -1,7 +1,7 @@
 // src/features/calendar/components/useCalendarData.ts
 // UnifiedCalendar의 데이터 구독 계층을 분리한 훅. 월 범위 근무/할일/주거코치,
-// 대상자/인력/코치 디렉터리, 공휴일, 활성 패턴, 이월 계산용 과거 사용량 요약(세션 캐시)을
-// 구독하고 파생값(visibleClientScope, holidaySet)까지 계산해 돌려준다.
+// 대상자/인력/코치 디렉터리, 공휴일, 활성 패턴을 구독하고(이월 계산용 과거 사용량 요약은 `useHistoricalUsage` — 홈과 같은 탭 저장 키)
+// 파생값(visibleClientScope, holidaySet)까지 계산해 돌려준다.
 // UnifiedCalendar에 있던 이펙트를 동작 그대로 옮긴 것으로, UI 상태는 다루지 않는다.
 "use client";
 import { useEffect, useMemo, useState } from "react";
@@ -13,26 +13,15 @@ import { subscribeWorkers } from "@/services/worker-directory.service";
 import { useCoachClientLookup } from "./useCoachClientLookup";
 import { subscribeCalendarHolidays, buildHolidaySet } from "@/services/holiday.service";
 import { subscribeActivePatterns } from "@/services/pattern.service";
-import { clientScopeKey, getAssignedClients, getCalendarClientScope, historicalCacheKey } from "@/domain/access/permissions";
-import { fetchMonthlyUsage } from "@/services/monthly-usage.service";
-import { describeOperationError } from "@/utils/operationError";
-import toast from "react-hot-toast";
-import { filterMonthlyUsageBefore, monthlyUsageToSchedules } from "@/domain/schedule/monthlyUsage";
-import { canEditScheduling, hasAnyRole, hasRole, isCenterViewer, isCoachOnlyUser } from "@/domain/access/roles";
-import {
-  readHistoricalScheduleCache,
-  SCHEDULE_HISTORY_INVALIDATED_EVENT,
-  writeHistoricalScheduleCache,
-} from "@/utils/scheduleHistoryCache";
+import { clientScopeKey, getAssignedClients, getCalendarClientScope } from "@/domain/access/permissions";
+import { useHistoricalUsage } from "../useHistoricalUsage";
+import { hasAnyRole, hasRole, isCenterViewer, isCoachOnlyUser } from "@/domain/access/roles";
 import type {
   AppUser, Client, Holiday, HouseCoachConfig, HouseCoachShift, Pattern, Schedule, Todo, Worker,
 } from "@/types";
 
-/**
- * 이월 요약이 아직 계산 중(`pendingMonths`)일 때 다시 묻는 간격. 서버는 요청마다 재계산을 예산만큼만
- * 하고(A3-004) 계산한 달을 캐시에 남기므로, 다시 물을 때마다 남은 달이 줄어든다.
- */
-export const MONTHLY_USAGE_RETRY_MS = 1500;
+// 정본은 useHistoricalUsage — 테스트가 이 경로로 읽는다.
+export { MONTHLY_USAGE_RETRY_MS } from "../useHistoricalUsage";
 
 export function useCalendarData(
   user: AppUser | null,
@@ -61,19 +50,6 @@ export function useCalendarData(
   const [schedulesLoaded, setSchedulesLoaded] = useState(false);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [activePatterns, setActivePatterns] = useState<Pattern[]>([]);
-  const [historicalSchedules, setHistoricalSchedules] = useState<Schedule[]>([]);
-  const [historicalLoadedFor, setHistoricalLoadedFor] = useState<string>("");
-  // 이월 이력(`/api/reports/monthly-usage`)은 근무를 짜는 사람(admin·staff)만 받는다 — 서버 라우트와
-  // **같은 술어**다. 주거코치·지원인력은 요청하지 않는다: 예전에는 현황을 열 때마다 403과
-  // '지난 근무를 불러오지 못해…' 토스트를 봤다(A3-003). 이 값이 false면 소비처가 이월 없이 계산한다
-  // (빈 이력으로 계산하면 이월이 부풀어 오른다 — `ClientMonthSummaryInput.historicalUnavailable`).
-  const historicalAvailable = canEditScheduling(user);
-  // 이월 이력 조회가 실패했는지. ⚠️ 실패를 빈 배열로 두면 이월이 **부풀어 오른다**(과거 월 사용량이 0으로
-  // 잡힌다 — docs/errors.md 2026-08-25). 숫자를 조용히 틀리게 보여주는 대신 소비처가 경고할 수 있게 실패를 노출한다.
-  const [historicalLoadFailed, setHistoricalLoadFailed] = useState(false);
-  // 서버가 이월 요약을 아직 다 계산하지 못했다(공휴일 수정 직후 등 — A3-004). 부분 결과는 쓰지 않으므로
-  // 이 동안 이력은 '불러오는 중'이고(historicalLoading), 소비처는 이월 없이 계산하거나 적용을 막는다.
-  const [historicalPending, setHistoricalPending] = useState(false);
 
   // 주거코치는 대상자를 **구독하지 않는다**(전체 명단을 가질 수 없다) — 검색으로 연 것만 쓴다.
   const coachLookup = useCoachClientLookup(isCoachOnlyUser(user));
@@ -171,88 +147,7 @@ export function useCalendarData(
 
   const holidaySet = useMemo(() => buildHolidaySet(holidays), [holidays]);
 
-  useEffect(() => {
-    setHistoricalSchedules([]);
-    setHistoricalLoadedFor("");
-  }, [user?.uid, user?.role]);
-
-  useEffect(() => {
-    const invalidate = () => {
-      setHistoricalSchedules([]);
-      setHistoricalLoadedFor("");
-    };
-    window.addEventListener(SCHEDULE_HISTORY_INVALIDATED_EVENT, invalidate);
-    return () => window.removeEventListener(SCHEDULE_HISTORY_INVALIDATED_EVENT, invalidate);
-  }, []);
-
-  // 이월 계산용 과거 사용량 — 서버 집계 요약 1건으로 받는다.
-  // (예전에는 연초~전월 근무를 통째로 읽어 관리자 기준 한 번에 수만 건이 나갔다.
-  //  요약은 (대상자 × 서비스 × 월) 합계라 carryover 계산 결과는 동일하다 —
-  //  monthlyUsage.test.ts가 원본 대비 동일성을 고정한다.)
-  useEffect(() => {
-    if (!user || !loadHistorical || !historicalAvailable) {
-      // 소비처(현황·바우처 제안)가 닫혀 있거나 이 역할이 받지 않으면 아예 읽지 않는다.
-      if (!user) setHistoricalSchedules([]);
-      return;
-    }
-    const key = historicalCacheKey(user, year, month);
-    if (historicalLoadedFor === key) return;
-
-    const cached = readHistoricalScheduleCache(sessionStorage, key);
-    if (cached) {
-      setHistoricalSchedules(cached);
-      setHistoricalLoadedFor(key);
-      setHistoricalLoadFailed(false);
-      setHistoricalPending(false);
-      return;
-    }
-    let cancelled = false;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    let previousPending = Number.POSITIVE_INFINITY;
-    const load = () => {
-      // 이월은 "전월까지"만 쓴다 — 당월을 서버 조립에서 빼면 당월 저장이 캐시를 깨지 않는다.
-      fetchMonthlyUsage(year, { throughMonth: month })
-        .then(({ entries, pendingMonths }) => {
-          if (cancelled) return;
-          if (pendingMonths.length > 0) {
-            // 서버가 요청 예산만큼만 계산하고 나머지 달을 미뤘다(A3-004). ⚠️ 부분 결과를 쓰면 빠진 달이 사용 0으로
-            // 잡혀 이월이 **부푼다** — 버리고(세션 캐시에도 남기지 않는다) 잠시 뒤 다시 물어 이어 받는다.
-            // 남은 달이 줄지 않으면(캐시 쓰기 실패 등) 같은 달을 되풀이해 읽으므로 실패로 끝낸다.
-            if (pendingMonths.length >= previousPending) throw new Error("monthly-usage-stalled");
-            previousPending = pendingMonths.length;
-            setHistoricalPending(true);
-            retryTimer = setTimeout(load, MONTHLY_USAGE_RETRY_MS);
-            return;
-          }
-          // 이월은 "전월까지"만 누적한다. 서버는 전년도 12월분(연말 자정 넘김 귀속)까지 포함해 주므로
-          // 여기서 대상 월 이후만 잘라내면 기존 동작과 같은 범위가 된다.
-          const data = monthlyUsageToSchedules(filterMonthlyUsageBefore(entries, year, month));
-          try { writeHistoricalScheduleCache(sessionStorage, key, data); } catch { /* quota */ }
-          setHistoricalSchedules(data);
-          setHistoricalLoadedFor(key);
-          setHistoricalLoadFailed(false);
-          setHistoricalPending(false);
-        })
-        .catch((error) => {
-          // ⚠️ 조용히 넘기지 않는다(위 `historicalLoadFailed`) — 실패를 알리고 소비처가 이월을 계산 불가로 표시하게 한다.
-          const detail = describeOperationError("fetchMonthlyUsage", error);
-          if (cancelled) return;
-          toast.error(`지난 근무를 불러오지 못해 이월을 계산할 수 없습니다.${detail}`);
-          setHistoricalSchedules([]);
-          setHistoricalLoadedFor(key);
-          setHistoricalLoadFailed(true);
-          setHistoricalPending(false);
-        });
-    };
-    load();
-    return () => {
-      cancelled = true;
-      clearTimeout(retryTimer);
-    };
-  }, [year, month, historicalLoadedFor, user, loadHistorical, historicalAvailable]);
-
-  const historicalLoading = !!user && loadHistorical && historicalAvailable
-    && historicalLoadedFor !== historicalCacheKey(user, year, month);
+  const historical = useHistoricalUsage(user, year, month, loadHistorical);
 
   return {
     schedules,
@@ -268,13 +163,7 @@ export function useCalendarData(
     holidaySet,
     activePatterns,
     schedulesLoaded,
-    historicalSchedules,
-    historicalLoading,
-    historicalLoadFailed,
-    /** 서버가 이월 요약을 아직 계산 중이다(자동으로 다시 묻는다). 이 동안 `historicalLoading`도 참이다. */
-    historicalPending: historicalPending && historicalLoading,
-    /** 이 역할은 이월 이력을 받지 않는다(주거코치·지원인력) — 실패가 아니므로 오류로 알리지 않는다. */
-    historicalUnavailable: !historicalAvailable,
+    ...historical,
     visibleClientScope,
   };
 }

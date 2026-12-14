@@ -320,8 +320,10 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         login,
         { label: `홈 대상자(담당 ∪ 팀 ${staffClients}명)`, count: staffClients, source: "subscribeScopedClients", estimate: !b.staffVisibleMeasured },
         { label: "홈 인력 디렉터리", count: 1, source: "useDashboardOverview subscribeWorkers" },
+        // 오늘 기준 잔액(설계 D6-11) — 지난 달 사용량·단가표는 아래 현황 몫을 같은 탭에서 나눠 쓴다(먼저 받는 쪽이 낸다).
+        { label: "홈 오늘 기준 잔액 공휴일 색인", count: 1, source: "useVoucherBalances subscribeCalendarHolidays(1월만 2)" },
         {
-          label: "홈 오늘~7일 근무(신호 · 캐시 히트 · 서버 인가)",
+          label: "홈 1일~7일 뒤 근무(신호 · 캐시 히트 · 서버 인가)",
           count: staffClients * (1 + CLIENT_MONTH_CACHE_HIT_READS + 1) + byClientsRequests,
           source: "subscribeClientRangeSchedules · by-clients authorizeClients",
         },
@@ -348,8 +350,8 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         { label: "근무표 담당 패턴", count: Math.round(b.activePatterns * staffClients / Math.max(1, b.activeClients)), source: "subscribeActivePatterns(staff)" },
         { label: `근무표 할 일(${viewed}명)`, count: Math.round(perClientTodos(b) * viewed), source: "subscribeTodosByMonthForUser" },
         scenarios,
-        { label: "현황 이월 캐시 히트 + 가시 대상자", count: usageHit + staffClients, source: "routes/reports/monthly-usage.ts readStaffVisibleClientIds" },
-        { label: "현황 패널 단가표", count: b.unitPriceDocs, source: "ManagerSummaryPanel subscribeUnitPricesByYear" },
+        { label: "현황 이월 캐시 히트 + 가시 대상자(홈 잔액과 나눠 씀)", count: usageHit + staffClients, source: "routes/reports/monthly-usage.ts readStaffVisibleClientIds — useHistoricalUsage 같은 탭 저장 키" },
+        { label: "현황 패널 단가표(홈 잔액과 나눠 씀)", count: b.unitPriceDocs, source: "useUnitPricesByYear subscribeSharedUnitPricesByYear(탭 안 한 리스너)" },
         rules,
         maintenance(byClientsRequests + 1),
       ];
