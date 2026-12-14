@@ -1,6 +1,7 @@
 // src/domain/shared/firestoreQuota.test.ts
 import { describe, expect, it } from "vitest";
 import {
+  bulkReadsMayExceedQuota,
   bucketUsageByHour,
   formatKoreanHour,
   formatKoreanTime,
@@ -95,5 +96,17 @@ describe("quotaDayKey — 계측 문서의 날짜(설계 D7-03)", () => {
   it("서머타임(PDT)에는 7시(UTC)에 바뀐다", () => {
     expect(quotaDayKey(new Date("2026-07-01T06:59:00.000Z"))).toBe("2026-06-30");
     expect(quotaDayKey(new Date("2026-07-01T07:00:00.000Z"))).toBe("2026-07-01");
+  });
+});
+
+describe("bulkReadsMayExceedQuota — 일괄 패널의 하루 한도 안내(설계 D7-05)", () => {
+  it("오늘 쓴 읽기 + 예상이 50,000을 넘을 때만 — 딱 맞으면 넘지 않는다", () => {
+    expect(bulkReadsMayExceedQuota(49_000, 1_000)).toBe(false);
+    expect(bulkReadsMayExceedQuota(49_000, 1_001)).toBe(true);
+    expect(bulkReadsMayExceedQuota(0, 50_001)).toBe(true);
+  });
+
+  it("보낼 것이 없으면(예상 0) 한도를 이미 넘었어도 알리지 않는다", () => {
+    expect(bulkReadsMayExceedQuota(60_000, 0)).toBe(false);
   });
 });

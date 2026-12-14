@@ -12,10 +12,10 @@ import {
   type ReadMeterTotals,
 } from "@/domain/admin/readMeter";
 import { quotaDayKey } from "@/domain/shared/firestoreQuota";
-import { getAdminAccessToken, getAdminDb, getAdminProjectId, requireAdmin } from "@/server/firebase/admin";
+import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { READ_METER_COLLECTION, meterRoute, readMeterEnabled } from "@/server/firebase/readMeter";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
-import { getFirestoreUsageToday } from "@/server/monitoring/firestoreUsage";
+import { getAppFirestoreUsageToday } from "@/server/monitoring/adminUsage";
 
 const TOP_ROWS = 12;
 
@@ -47,11 +47,7 @@ export async function GET(request: NextRequest) {
     const date = quotaDayKey(new Date());
     const [snapshot, usage] = await Promise.all([
       getAdminDb().collection(READ_METER_COLLECTION).doc(date).get(),
-      getFirestoreUsageToday({
-        fetch: (input, init) => fetch(input, init),
-        getAccessToken: getAdminAccessToken,
-        getProjectId: getAdminProjectId,
-      }),
+      getAppFirestoreUsageToday(),
     ]);
     const data = snapshot.data() ?? {};
     const totals: ReadMeterTotals = { server: numberMap(data.server), browser: listenerMap(data.browser) };

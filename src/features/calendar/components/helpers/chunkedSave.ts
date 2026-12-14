@@ -9,6 +9,12 @@
 // 실패 때 저장된 것은 날짜 앞부분이 아닐 수 있어 "앞 N건"이라고 하지 않는다.
 import { MAX_SCHEDULE_BATCH_SIZE } from "@/domain/schedule/scheduleMutation";
 import type { ChunkedSavePlan } from "@/domain/schedule/bulkSaveOrder";
+import {
+  FIRESTORE_FREE_READS_PER_DAY,
+  bulkReadsMayExceedQuota,
+  formatKoreanTime,
+  type TodayReadsResponse,
+} from "@/domain/shared/firestoreQuota";
 
 type ChunkedSaveOutline = Pick<ChunkedSavePlan<unknown>, "items" | "grouped" | "overWriteCapChunks">;
 
@@ -39,4 +45,16 @@ export function chunkedSaveNotice(plan: ChunkedSaveOutline): string | null {
 export function partialSaveMessage(saved: number, total: number, reason: string): string {
   return `${total}건 중 먼저 보낸 ${saved}건은 저장됐고 나머지 ${total - saved}건은 저장되지 않았습니다: ${reason}. ` +
     "다시 누르면 저장되지 않은 근무만 이어서 저장합니다.";
+}
+
+/**
+ * 하루 읽기 한도 안내(설계 D7-05) — 오늘 쓴 읽기 + 이 작업의 서버 읽기 예상이 무료 한도를 넘을 것 같을 때만. 막지 않는다: 오늘 숫자는
+ * Cloud Monitoring이라 몇 분 늦고 예상도 근사다. 숫자를 못 받았으면(null·unavailable) 알리지 않는다.
+ */
+export function readQuotaNotice(today: TodayReadsResponse | null, estimatedReads: number): string | null {
+  if (today?.status !== "ok" || !bulkReadsMayExceedQuota(today.reads, estimatedReads)) return null;
+  const n = (value: number) => Math.round(value).toLocaleString("ko-KR");
+  return `⚠️ 이 작업에 읽기가 약 ${n(estimatedReads)}건 듭니다. 오늘 이미 쓴 ${n(today.reads)}건(몇 분 늦은 숫자)과 합치면 ` +
+    `하루 무료 한도 ${n(FIRESTORE_FREE_READS_PER_DAY)}건을 넘을 수 있고, 넘으면 ${formatKoreanTime(today.nextReset)}까지 모든 사람의 화면이 ` +
+    "근무를 불러오지 못합니다 — 대상자를 나눠 여러 날에 하세요.";
 }

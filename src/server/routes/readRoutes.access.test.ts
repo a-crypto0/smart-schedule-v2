@@ -123,6 +123,7 @@ import { GET as myClients } from "./clients/mine";
 import { GET as clientSearch } from "./clients/search";
 import { GET as myAvailability } from "./worker-availability/mine";
 import { GET as readUsage } from "./admin/read-usage";
+import { GET as todayReads } from "./read-usage";
 import { GET as readMeterCard } from "./admin/read-meter";
 
 /** 행위자 — uid가 곧 이름이다(`Bearer <uid>`). 겸직은 합집합으로 판정돼야 한다. */
@@ -222,6 +223,9 @@ const ROUTES: RouteCase[] = [
   // 열거를 못 하는 주거코치와 어차피 전체를 읽는 관리자만 — 사회복지사에게 열면 담당 ∪ 팀 밖 이름이 샌다.
   { name: "GET /api/clients/search", call: get(clientSearch, "/api/clients/search", "q=김민"),
     allowed: ["admin", "coach", "admin+worker", "coach+worker", "staff+coach", "worker+admin", "worker+coach"], deniedWith: "editor-required" },
+  // 일괄 패널의 하루 총량(설계 D7-05) — 근무표를 짜는 사람만. 시간대·쓰기는 아래 관리자 카드만.
+  { name: "GET /api/read-usage", call: get(todayReads, "/api/read-usage", ""),
+    allowed: EDITORS, deniedWith: "editor-required" },
   { name: "GET /api/admin/read-usage", call: get(readUsage, "/api/admin/read-usage", ""),
     allowed: ADMINS, deniedWith: "admin-required", allowsMaintenance: true, checksRevoked: true },
   // 계측을 켠 배포로 돌린다 — 꺼져 있으면 허용 역할도 아무것도 읽지 않는다(`admin/read-meter.test.ts`).

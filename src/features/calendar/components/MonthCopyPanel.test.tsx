@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser, Client, Schedule, ScheduleWriteInput } from "@/types";
 
 const mocks = vi.hoisted(() => ({
+  todayReads: vi.fn(),
   save: vi.fn(),
   fetchSource: vi.fn(),
   fetchValidation: vi.fn(),
@@ -22,6 +23,10 @@ vi.mock("@/services/schedule-queries.service", () => ({
   fetchClientMonthSchedulesOnce: mocks.fetchSource,
   fetchSchedulesForMonthValidation: mocks.fetchValidation,
   fetchCareCoachAnnualSchedulesForClients: mocks.fetchAnnual,
+}));
+// 하루 읽기 한도 안내(설계 D7-05)의 오늘 숫자 — 정하지 않으면(모의 초기화 뒤 포함) 못 받은 것(알리지 않는다).
+vi.mock("@/services/firestore-usage.service", () => ({
+  fetchTodayReads: async () => (await mocks.todayReads()) ?? { status: "unavailable" },
 }));
 vi.mock("react-hot-toast", () => ({ default: { success: mocks.success, error: mocks.error } }));
 
@@ -115,6 +120,25 @@ describe("지난달 복사 — 150건 초과 부분 반영 (A5-002)", () => {
     expect(retried).toHaveLength(50);
     expect(retried.filter((item) => firstChunkClients.has(item.clientId))).toEqual([]);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("지난달 복사 — 하루 읽기 한도 안내 (설계 D7-05)", () => {
+  it("오늘 쓴 읽기 + 이 작업 예상이 한도를 넘을 것 같으면 '여러 날에' 안내를 띄우되 막지 않는다", async () => {
+    mocks.todayReads.mockResolvedValue({ status: "ok", reads: 49_900, fetchedAt: "2026-11-24T20:00:00.000Z", nextReset: "2026-11-25T08:00:00.000Z" });
+    panel();
+    await waitFor(() => expect(screen.getByText(/대상자를 나눠 여러 날에 하세요/)).toBeTruthy());
+    expect(screen.getByText(/오늘 이미 쓴 49,900건\(몇 분 늦은 숫자\)/).textContent).toContain("17:00까지");
+    expect(copyButton().disabled).toBe(false);
+    expect(mocks.todayReads).toHaveBeenCalledTimes(1);
+  });
+
+  it("여유가 있거나 숫자를 못 받으면 알리지 않는다", async () => {
+    mocks.todayReads.mockResolvedValue({ status: "ok", reads: 1_000, fetchedAt: "2026-11-24T20:00:00.000Z", nextReset: "2026-11-25T08:00:00.000Z" });
+    panel();
+    await waitFor(() => expect(copyButton().disabled).toBe(false));
+    await waitFor(() => expect(mocks.todayReads).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/여러 날에 하세요/)).toBeNull();
   });
 });
 

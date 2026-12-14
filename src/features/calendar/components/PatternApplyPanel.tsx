@@ -11,6 +11,7 @@ import { saveSchedulesBatch } from "@/services/schedule.service";
 import { partialSaveMessage } from "@/features/calendar/components/helpers/chunkedSave";
 import { announceCreated, DirectSaveNotice } from "@/features/calendar/components/justCreatedSchedules";
 import { useChunkedSavePlan } from "@/features/calendar/components/useChunkedSavePlan";
+import { BulkSaveNotices } from "@/features/calendar/components/BulkSaveNotices";
 import { fetchCareCoachAnnualSchedulesForClients, fetchSchedulesForMonthValidation } from "@/services/schedule-queries.service";
 import { fetchUnitPricesByYear } from "@/services/unit-price.service";
 import toast from "react-hot-toast";
@@ -207,7 +208,7 @@ export function PatternApplyPanel({
   const [applying, setApplying] = useState(false);
   // 계획은 날짜 순이고 쓰기 계약 필드만 보낸다(A5-053). 보낼 순서·쓰기 상한 안내는 서비스와 같은 항목·검증 조회로 셈한다(B4-001).
   const scheduleItems = useMemo(() => budgetPlan.shifts.map(({ pattern, date }) => newScheduleWriteInput(pattern, date)), [budgetPlan.shifts]);
-  const { notice: chunkNotice } = useChunkedSavePlan(scheduleItems, validationSchedules);
+  const { notice: chunkNotice, quotaNotice } = useChunkedSavePlan(scheduleItems, validationSchedules);
 
   const handleApply = async () => {
     if (historicalLoading || historicalLoadFailed) return;
@@ -337,7 +338,7 @@ export function PatternApplyPanel({
           {totalConflict > 0 && <span>충돌: <strong className="text-red-500">{totalConflict}건</strong></span>}
           {totalSkipped > 0 && <span>배정 부족: <strong className="text-amber-600">{totalSkipped}건</strong></span>}
         </div>
-        {chunkNotice && <p className="text-xs text-gray-500" role="status">{chunkNotice}</p>}
+        <BulkSaveNotices notice={chunkNotice} quotaNotice={quotaNotice} />
         <div className="flex gap-2">
           <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
           <Button size="sm" onClick={handleApply} disabled={validationLoading || historicalLoading || historicalLoadFailed || applying || totalOk === 0} className="flex-1">

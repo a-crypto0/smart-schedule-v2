@@ -46,6 +46,14 @@ export type FirestoreUsageResponse =
     }
   | { status: "unavailable"; reason: FirestoreUsageUnavailableReason };
 
+/**
+ * 일괄 패널의 하루 총량(`GET /api/read-usage` — 관리자·사회복지사, 설계 D7-05). 관리자 카드(`/api/admin/read-usage`)의 시간대 묶음·쓰기 수는
+ * 싣지 않는다. Cloud Monitoring 숫자라 몇 분 늦다 — 그래서 막지 않고 알리기만 한다.
+ */
+export type TodayReadsResponse =
+  | { status: "ok"; reads: number; fetchedAt: string; nextReset: string }
+  | { status: "unavailable" };
+
 interface WallClock {
   hour: number;
   minute: number;
@@ -95,6 +103,11 @@ export function readQuotaLevel(reads: number): ReadQuotaLevel {
   if (reads >= FIRESTORE_FREE_READS_PER_DAY) return "over";
   if (reads >= FIRESTORE_READ_WARN_THRESHOLD) return "warn";
   return "ok";
+}
+
+/** 오늘 쓴 읽기 + 이 작업의 예상이 하루 무료 한도를 넘을 것 같은지(설계 D7-05). 예상이 0이면(보낼 것 없음) 알리지 않는다. */
+export function bulkReadsMayExceedQuota(todayReads: number, estimatedReads: number): boolean {
+  return estimatedReads > 0 && todayReads + estimatedReads > FIRESTORE_FREE_READS_PER_DAY;
 }
 
 /**

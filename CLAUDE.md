@@ -201,6 +201,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/admin/schedule-recalc` | 저장된 근무 다시 계산(**admin**, `checkRevoked`) — 관리 › 데이터 '근무 다시 계산'. 날짜(92일까지)·서비스를 받아 `apply: false`면 바뀔 근무·돌봄코치 한도 알림만(쓰기 0), `true`면 다시 읽고 다시 계획해 스크립트와 같은 배치(근무 + 게이트·신호 90건씩)로 쓴다. 읽은 뒤 바뀐 근무는 건너뛴다(`lastUpdateTime` 전제 조건 — `skippedCount`). 읽는 범위의 근무가 3,000건을 넘으면 400 `invalid-recalc-too-many`, 사용자별 1시간 20회. 고친 것이 있으면 변경 이력 '근무 다시 계산' 1건(도중에 멈추면 '도중에 멈춤') |
 | `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
 | `/api/admin/read-meter` | 오늘 읽기의 출처(설계 D7-03) — 계측 문서 `readMeter/{태평양 날짜}` 1건의 서버 경로·화면 구독별 상위 + Monitoring 총량 − 두 계측 = 못 센 몫(rules `get()`·한 번 읽기·오래 끊겼다 다시 붙은 구독). 관리 › 데이터 '읽기 나눠 보기'가 누를 때만, 점검 중에도. 계측이 꺼진 배포는 읽지 않고 `disabled` |
+| `/api/read-usage` | 오늘 Firestore 읽기 수 하나(**admin·staff** — Cloud Monitoring, 관리자 카드와 같은 인스턴스 1분 캐시). 지난달 복사·패턴 적용·CSV 패널이 보낼 근무가 생기면 받아(탭 1분 기억) '이 작업 예상(같은 계획의 청크별 서버 읽기 합) + 오늘 쓴 읽기'가 하루 한도를 넘을 것 같으면 '여러 날에 하세요'를 띄운다 — 막지 않고, 못 받으면 알리지 않는다(설계 D7-05) |
 | `/api/read-meter` | 브라우저 리스너 읽기 보고(**토큰만** — `requireIdToken`, 사용자 문서·점검 표시를 읽지 않는다, 읽기 0). 목록 밖 라벨·부풀린 값은 버리고(`parseBrowserMeterReport`) 같은 사람 20초에 1회만 더한다 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.
@@ -304,7 +305,7 @@ Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기�
 `npm run measure:read-budget`(tsx)이 **평균일의 읽기·쓰기·삭제**를 게이트한다(경보 70% · 실패 100%). 2026-12-14 모델(목표 규모,
 추정 — 설계 D7-02로 rules `get()`·점검 표시·관리 화면·리포트·이월 부분 미스를 넣고 두 번째 세션·관리자 현황·주거코치 레이어·월초 일괄을 고쳤다)은
 평균일 읽기 ≈45,900(92% — **경보선 위**)·쓰기 ≈1,090이고, 월초 피크일(30명 묶음 5개 + 가입 상한 — 읽기 ≈58,700)은 한도를 넘는다 —
-월초 일괄은 여러 날에 나눈다(30명 지난달 복사 1회 ≈2,500). 실측은 **읽기 계측기**로 맞춘다(설계 D7-03) — 서버 핸들러는 첫 줄 `meterRoute("메서드 경로")`로
+월초 일괄은 여러 날에 나눈다(30명 지난달 복사 1회 ≈2,500 — 일괄 패널이 오늘 쓴 읽기와 견줘 넘을 것 같으면 알린다, `/api/read-usage`). 실측은 **읽기 계측기**로 맞춘다(설계 D7-03) — 서버 핸들러는 첫 줄 `meterRoute("메서드 경로")`로
 Admin SDK 읽기를 경로별로 세고(`src/server/firebase/readMeter.ts`), 브라우저 구독은 `listenMetered(라벨, …)`(`src/services/read-meter.ts` — `onSnapshot` 직접 호출 금지)로 세어
 `POST /api/read-meter`로 보낸다. 둘 다 인스턴스·탭 메모리에 모아 5분마다 `readMeter/{태평양 날짜}`에 병합(increment)한다 — 붙이는 자리는 구조 테스트
 `src/architecture/read-meter.test.ts`가 강제한다. 에뮬레이터·단위 테스트에서는 꺼지고 `READ_METER=0`(서버)·`NEXT_PUBLIC_READ_METER=0`(브라우저)로 끈다. 관리 › 데이터 '읽기 나눠 보기'가 보인다. 모델·가정·갱신일은 `scripts/lib/readBudgetModel.ts`
@@ -546,6 +547,9 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   스파이크를 함께 낸다(종료 코드 = 평균일 + 저장 1회 스파이크, 피크일은 안내만). 1단계 count() ≈15건 + 디렉터리 2건으로 규모를 잰 뒤
   2단계 예상 읽기를 먼저 보이고, 문서를 받는 `--detail`이나 2,500(`scripts/measurement-guard.js`)을 넘으면 `--yes`가 있어야 진행한다.
   가정은 인자로 바꾼다(`--admins=5 --staff=20 --workers=150 --sessions=2`·`--saves-per-day` 등).
+- `npm run measure:matrix-render` — 표 보기 첫 그리기 측정(설계 D7-07, 손으로 돌린다 — CI 게이트 아님). 에뮬레이터에 대상자 150·근무 ≈6,200을 넣고
+  (`scripts/seed-matrix-measure.js`) 운영 빌드로 '월' → '표' 시간을 축마다 3번 잰다(`tests/e2e/matrix-render.measure.js` — `.next`를 덮는다, 다시 잴 때 `MATRIX_SKIP_BUILD=1`,
+  느린 PC 흉내 `MATRIX_CPU_THROTTLE=4`).
 - `npm run release:verify:{preview|production}` — 12단계 배포 게이트(단계 목록 `scripts/release-verify-core.js`, 없는
   npm 스크립트·`--yes`·`migrate:*` 단계는 `tests/scripts/releaseVerify.test.ts`가 막는다). 레거시 마이그레이션 dry-run은
   넣지 않는다. 운영 읽기 ≈1,000~2,000이라 태평양 자정 직후에 돌린다. 그중 `measure:schedule-api`는 저장 경로
@@ -617,7 +621,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    **월 배정(활동지원 시간·장기요양 금액·돌봄코치 월 59h) 하드 가드도 서버에 없다** —
    사전 검사는 패턴 적용(`patternBudgetPlan`)·바우처 조정·자동 생성뿐이고 근무 창·끌기·일괄 작성/수정(`bulkSchedulePlan`)·
    지난달 복사·CSV로는 배정을 넘길 수 있다. 설계는 `docs/설계-체계/07-지표-계산식.md` '남은 과제 1'.
-2. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더. 대상자를 다 고른 첫 그리기가 0.5초를 넘을 때만 한다(D7-07 — 측정은 설계 실행 목록 E53).
+2. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더. 대상자를 다 고른 첫 그리기가 0.5초를 넘을 때만 한다(D7-07) — **넘었다**: `npm run measure:matrix-render`
+   (에뮬레이터 대상자 150·근무 6,200, 운영 빌드 — 2026-12-14 이 컨테이너에서 '월' → '표' 중앙값 지원인력별 0.51초·대상자별 0.70초)라 이 과제를 연다. 하는 순서는 설계 실행 묶음 밖이다.
 3. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`. Blaze 전환(D7-06 — 결제 수단 등록은 운영자) 뒤에 열린다.
 4. **평균일 모델이 경보선(70%) 위다**(고친 모델 추정 92% — 설계 D7-02). 저장 경로는 3-4에서 판정을 그대로 두고 사전 검증 출처·저장 뒤 재요청·일괄 청크 순서·
    트랜잭션 왕복만 줄였다. 검증 조회는 겹침·한도 판정의 정확성과 직결돼 스코프로 줄이면 사고가 난다(과거 버그 4건이 전부 이 경로다) —

@@ -7,6 +7,19 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-14 설계 실행 묶음 5 — U30 일괄 패널 오늘 읽기 알림·표 보기 측정 (E51·E53 — D7-05·D7-07)
+
+월초 일괄 작업(30명 지난달 복사 1회 ≈2,500읽기)이 하루 한도를 넘기는지 사람이 알 길이 없었고, 표 보기 가상화를 할지 정할 측정이 없었다(설계 7단계).
+
+- **오늘 읽기 알림(E51)** — `GET /api/read-usage`(관리자·사회복지사, `src/server/routes/read-usage.ts`)가 오늘 Firestore 읽기 수 하나만 돌려준다(Cloud Monitoring —
+  관리자 카드와 같은 인스턴스 1분 캐시, `src/server/monitoring/adminUsage.ts`. 못 받으면 이유 없이 `unavailable`). 지난달 복사·패턴 적용·CSV 패널은 보낼 근무가 생기면
+  한 번 받아(탭 1분 기억 `fetchTodayReads`) 같은 계획의 청크별 서버 읽기 합과 더해 50,000을 넘을 것 같으면 '대상자를 나눠 여러 날에 하세요'와 다시 열리는 시각을
+  노란 칸으로 보인다(`readQuotaNotice` — `src/features/calendar/components/helpers/chunkedSave.ts`, 칸 `BulkSaveNotices.tsx`). 막지 않고, 못 받으면 알리지 않는다.
+- **표 보기 측정(E53)** — `npm run measure:matrix-render`: 에뮬레이터에 대상자 150·인력 120·근무 6,200을 넣고(`scripts/seed-matrix-measure.js`) 운영 빌드로
+  근무를 다 받은 뒤 '월' → '표'를 눌러 마지막 줄이 그려질 때까지를 축마다 3번 잰다(`tests/e2e/matrix-render.measure.js`, 설정 `playwright.measure.config.js`).
+  이 컨테이너에서 중앙값 지원인력별 506 ms·대상자별 698 ms — 0.5초를 넘어 D7-07대로 가상화 과제(CLAUDE.md 남은 과제 2)를 연다. 가상화 자체는 이 묶음 밖이다.
+- e2e 로그인 도우미(`emulatorLogin`·`fillStable`)를 `tests/e2e/helpers.js`로 옮겨 근무표 e2e와 측정이 함께 쓴다.
+
 ## 2026-12-14 설계 실행 묶음 5 — U24 읽기 모델 고치기·읽기 계측기 (E42·E43 — D7-02·D7-03)
 
 읽기 모델이 rules `get()`·점검 표시·관리 화면·리포트 미스를 세지 않아 실제보다 작았고, 경로별 실측이 없어 줄이기의 순서를 정할 근거가 없었다(설계 7단계).
