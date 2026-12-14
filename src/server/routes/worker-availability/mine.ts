@@ -13,6 +13,7 @@ import { hasRole } from "@/domain/access/roles";
 import { AVAILABILITY_MONTH_KEY_PATTERN } from "@/domain/availability/availability";
 import { COLLECTIONS, WEEKLY_AVAILABILITY_DOC_ID } from "@/constants/collections";
 import type { MyAvailability, UnavailableBlock, WeeklyWindows } from "@/types";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 /** `byWorker`에서 본인 키 하나 — 상속 속성(`__proto__` 등)은 키로 보지 않는다. */
 function ownEntry<T>(data: Record<string, unknown> | undefined, uid: string): T | undefined {
@@ -22,6 +23,7 @@ function ownEntry<T>(data: Record<string, unknown> | undefined, uid: string): T 
 
 /** GET ?month=YYYY-MM — 본인의 그 달 근무 불가와 상시 시간. `weekly: null`은 미설정(언제든 가능), `{}`는 모든 요일 불가. */
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/worker-availability/mine");
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));
     // 근무 불가를 적어 두는 대상은 지원인력이다(관리 화면 목록 — 주거코치 전용은 근무 불가 화면에 없다). 겸직은 합집합.

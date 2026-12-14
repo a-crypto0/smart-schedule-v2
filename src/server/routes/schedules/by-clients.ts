@@ -21,6 +21,7 @@ import { BY_CLIENTS_MAX_PER_REQUEST } from "@/domain/shared/batchLimits";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import type { Client, Schedule, UserRole } from "@/types";
 import { parseIdList, parsePeriod } from "@/server/http/requestParams";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 /** 한 번에 받을 수 있는 대상자 수. 읽기 예산과 인가 조회를 함께 묶는 상한이다.
  *  브라우저가 이 단위로 나눠 보내므로 값은 domain 한 곳에 둔다. */
@@ -44,6 +45,7 @@ function toCoachViewSchedule(schedule: Schedule): CoachViewSchedule {
 }
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/schedules/by-clients");
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));
     // 지원인력은 본인 근무만 본다 — 전용 경로가 따로 있다.

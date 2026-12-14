@@ -47,6 +47,7 @@ import {
 } from "@/server/schedules/scheduleUpdateBatches";
 import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { ANNUAL_LIMIT_SERVICE, hasAnnualLimit } from "@/domain/service/serviceRegistry";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 /** 미리 보기·실행을 합쳐 관리자 1명이 1시간에 부를 수 있는 횟수 — 1회가 근무 최대 3,000건을 읽는다. */
 const RECALC_RATE_LIMIT = { maxAttempts: 20, windowMs: 60 * 60 * 1000 };
@@ -268,6 +269,7 @@ async function apply(db: Firestore, request: RecalcRequest, actor: { uid: string
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/admin/schedule-recalc");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });
     const body = await readJsonBody(request);

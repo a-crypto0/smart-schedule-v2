@@ -12,6 +12,7 @@ import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { apiError, apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 type HolidayInput = Holiday;
 
@@ -38,6 +39,7 @@ function validateHolidayInput(value: unknown): HolidayInput {
 }
 
 export async function GET(req: NextRequest) {
+  meterRoute("GET /api/holidays");
   try {
     await requireAdmin(req.headers.get("authorization"));
   } catch (error) {
@@ -96,6 +98,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  meterRoute("PUT /api/holidays");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const { holidayApiKey } = await readJsonBody(request);
@@ -195,6 +198,7 @@ function planHolidayWrites(items: HolidayInput[], stored: Array<Record<string, u
  * 읽기와 쓰기를 한 transaction에 둬 비교한 뒤 다른 관리자가 바꾼 값을 덮거나 놓치지 않는다.
  */
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/holidays");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
@@ -249,6 +253,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  meterRoute("DELETE /api/holidays");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);

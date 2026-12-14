@@ -200,6 +200,8 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/admin/*` | 계정 생성·활성 상태·비밀번호 초기화·가입 승인·데이터 초기화. staff가 손대는 계정은 `canStaffManageWorkerAccount` ∧ `staffLinkedToWorker`로 판정(아래). 계정 생성·수정·가입 승인은 `roles` 배열만 받고 모르는 값이 하나라도 섞이면 400 `invalid-roles`(`parseRolesInput` — 단일 `role`도 400, B2-012·설계 D5-04). 계정 수정의 빈 소속·메모는 키를 지우고(D1-01), 팀은 `settings/teamConfig.teams`와 대조한다(지금 팀은 유지 — 400 `invalid-team`). 관리자 본인 사용 중지 400 `cannot-deactivate-self`, 마지막 활성 관리자의 사용 중지·관리자 역할 빼기 409 `cannot-remove-last-admin`(대상 문서 쓰기와 같은 트랜잭션에서 센다 — `server/access/activeAdmins.ts`, 막히면 먼저 바꾼 Auth를 되돌린다 `revertAccountMutation`). 계정 수정·사용 중지·가입 승인의 경로 uid 형식이 틀리면 400 `invalid-uid`. 승인 대기 계정은 사용 스위치로 켜지 않는다(409 `account-pending-approval` — 가입 승인으로, 설계 D4-02). 계정 화면의 사용 중지·다시 켜기·역할 변경은 확인 창이 내일부터의 근무·담당 건수와 남은 키 비우기를 묻는다. 데이터 초기화(`/api/admin/data-reset`)의 점검 표시는 `running`이고 10분 안에 갱신됐을 때만 인증 API를 503으로 막는다(`isDataResetLockActive` — 멈춘 `running`은 점검 아님, D4-03). 관리 › 데이터가 GET으로 상태(진행 중·멈춤·실패)를 보이고 같은 POST가 '이어서 초기화'다. Auth와 사용자 문서의 어긋남(`GET /api/admin/accounts` — 이름은 싣고 이메일은 없다)은 관리 › 데이터 '계정 점검'이 누를 때만 부른다(D9-04) |
 | `/api/admin/schedule-recalc` | 저장된 근무 다시 계산(**admin**, `checkRevoked`) — 관리 › 데이터 '근무 다시 계산'. 날짜(92일까지)·서비스를 받아 `apply: false`면 바뀔 근무·돌봄코치 한도 알림만(쓰기 0), `true`면 다시 읽고 다시 계획해 스크립트와 같은 배치(근무 + 게이트·신호 90건씩)로 쓴다. 읽은 뒤 바뀐 근무는 건너뛴다(`lastUpdateTime` 전제 조건 — `skippedCount`). 읽는 범위의 근무가 3,000건을 넘으면 400 `invalid-recalc-too-many`, 사용자별 1시간 20회. 고친 것이 있으면 변경 이력 '근무 다시 계산' 1건(도중에 멈추면 '도중에 멈춤') |
 | `/api/admin/read-usage` | 오늘(태평양 자정 이후) Firestore 읽기·쓰기 수 — **Cloud Monitoring**에서 받는다(Firestore를 세지 않는다). 관리 › 시스템 › 데이터 `/settings/data` 카드용, 인스턴스 1분 캐시 |
+| `/api/admin/read-meter` | 오늘 읽기의 출처(설계 D7-03) — 계측 문서 `readMeter/{태평양 날짜}` 1건의 서버 경로·화면 구독별 상위 + Monitoring 총량 − 두 계측 = 못 센 몫(rules `get()`·한 번 읽기·오래 끊겼다 다시 붙은 구독). 관리 › 데이터 '읽기 나눠 보기'가 누를 때만, 점검 중에도. 계측이 꺼진 배포는 읽지 않고 `disabled` |
+| `/api/read-meter` | 브라우저 리스너 읽기 보고(**토큰만** — `requireIdToken`, 사용자 문서·점검 표시를 읽지 않는다, 읽기 0). 목록 밖 라벨·부풀린 값은 버리고(`parseBrowserMeterReport`) 같은 사람 20초에 1회만 더한다 |
 
 `auditLogs`는 클라이언트 write 금지입니다. 서버 트랜잭션/배치 안에서 기록합니다.
 
@@ -210,7 +212,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 (`domain/access/permissions.ts`, 조회 `server/access/staffWorkerLink.ts` — 지운 대상자는 세지 않는다, 설계 D3-05). 재설정은 성공 뒤 `revokeRefreshTokens`로 세션 갱신을 끊는다(실패는 기록만 —
 이미 발급된 ID 토큰은 `checkRevoked`를 쓰지 않아 최대 1시간 유효하다).
 
-⚠️ **임시 비밀번호(`mustChangePassword`) 계정은 서버가 403 `must-change-password`로 막는다** — 예외는 `/api/account/password`뿐.
+⚠️ **임시 비밀번호(`mustChangePassword`) 계정은 서버가 403 `must-change-password`로 막는다** — 예외는 `/api/account/password`뿐(무엇도 바꾸지 않는 계측 보고 `/api/read-meter`는 사용자 문서를 읽지 않아 이 판정 밖이다).
 비밀번호 변경은 로그인 10분 이내만(`domain/access/recentLogin.ts`, 아니면 403 `recent-login-required`). 토큰 폐기 확인(`checkRevoked`)은
 `/api/account/password`·`/api/admin/*`만 — 요청마다 Auth 호출 1회. 변경 화면은 바꾼 뒤 새 비밀번호로 다시 로그인한다.
 Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기록이 실패하면 한 번 더, 그래도 실패하면 500 `password-changed-record-failed`(비밀번호는 바뀌었다 —
@@ -295,13 +297,17 @@ Auth를 먼저 바꾸고 임시 표시 끄기·변경 이력을 쓴다 — 기�
    신호가 없어 화면 복귀 때 10분이 지났을 때만 다시 받는다.
    ⚠️ **창 포커스·탭 복귀로 다시 받지 않는다** — 그 재요청이 2026-10-15 한도 초과의 큰 몫이었다.
 
-일일 총합의 큰 몫은 이제 세션 읽기다(모델: 사회복지사 ≈11,400·지원인력 ≈8,100·관리자 ≈7,700). 단건 저장 60건은 ≈6,200이고
+일일 총합의 큰 몫은 세션 읽기다(모델: 사회복지사 ≈14,700·지원인력 ≈11,400·관리자 ≈7,000 — rules `get()`·점검 표시 포함). 단건 저장 60건은 ≈6,200이고
 1건은 사회복지사 ≈108·관리자 ≈93이다(그중 근무자 `/mine` 다음 진입 미스 ≈44가 가장 크다). 저장 경로는 과거 버그 4건이 전부 나온 곳이라
 검증 조회의 축을 좁혀 줄이지 않는다 — 판정은 그대로 두고 사전 검증의 출처(서버 사전 판정)와 저장 뒤 재요청(write-through)만 바꿨다.
 
-`npm run measure:read-budget`(tsx)이 **평균일의 읽기·쓰기·삭제**를 게이트한다(경보 70% · 실패 100%). 2026-11-19 모델(목표 규모,
-추정)은 평균일 읽기 ≈36,100(72% — **경보선 위**)·쓰기 ≈1,090이고, 월초 피크일(30명 묶음 5개 + 가입 상한 — 읽기 ≈68,400)은 한도를 넘는다 —
-월초 일괄은 여러 날에 나눈다(평균일 여유 ≈13,900읽기 ≈ 30명 지난달 복사(≈6,400) 2회/일). 모델·가정·갱신일은 `scripts/lib/readBudgetModel.ts`
+`npm run measure:read-budget`(tsx)이 **평균일의 읽기·쓰기·삭제**를 게이트한다(경보 70% · 실패 100%). 2026-12-14 모델(목표 규모,
+추정 — 설계 D7-02로 rules `get()`·점검 표시·관리 화면·리포트·이월 부분 미스를 넣고 두 번째 세션·관리자 현황·주거코치 레이어·월초 일괄을 고쳤다)은
+평균일 읽기 ≈45,900(92% — **경보선 위**)·쓰기 ≈1,090이고, 월초 피크일(30명 묶음 5개 + 가입 상한 — 읽기 ≈58,700)은 한도를 넘는다 —
+월초 일괄은 여러 날에 나눈다(30명 지난달 복사 1회 ≈2,500). 실측은 **읽기 계측기**로 맞춘다(설계 D7-03) — 서버 핸들러는 첫 줄 `meterRoute("메서드 경로")`로
+Admin SDK 읽기를 경로별로 세고(`src/server/firebase/readMeter.ts`), 브라우저 구독은 `listenMetered(라벨, …)`(`src/services/read-meter.ts` — `onSnapshot` 직접 호출 금지)로 세어
+`POST /api/read-meter`로 보낸다. 둘 다 인스턴스·탭 메모리에 모아 5분마다 `readMeter/{태평양 날짜}`에 병합(increment)한다 — 붙이는 자리는 구조 테스트
+`src/architecture/read-meter.test.ts`가 강제한다. 에뮬레이터·단위 테스트에서는 꺼지고 `READ_METER=0`(서버)·`NEXT_PUBLIC_READ_METER=0`(브라우저)로 끈다. 관리 › 데이터 '읽기 나눠 보기'가 보인다. 모델·가정·갱신일은 `scripts/lib/readBudgetModel.ts`
 (`MODEL_UPDATED_AT`), 일괄 작업 식은 `src/domain/schedule/bulkOperationCost.ts`. 상세는 `docs/deployment/firestore-free-tier-optimization.md`.
 ⚠️ **2026-10-15에 한도를 다시 넘었다.** 위 모델은 재요청 증폭(포커스·신호마다 선택 대상자
 전원 재요청)과 1회 6,000~12,000건짜리 조회(30명 초과 폴백·패턴 적용·조직 단위 리포트 미스)를
@@ -613,10 +619,10 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    지난달 복사·CSV로는 배정을 넘길 수 있다. 설계는 `docs/설계-체계/07-지표-계산식.md` '남은 과제 1'.
 2. `MatrixView` 가상화 — 130행 × 31열을 가상화 없이 렌더. 대상자를 다 고른 첫 그리기가 0.5초를 넘을 때만 한다(D7-07 — 측정은 설계 실행 목록 E53).
 3. PITR·예약 export 실제 활성화(운영자 1회 실행 필요) — `docs/deployment/firestore-backup.md`. Blaze 전환(D7-06 — 결제 수단 등록은 운영자) 뒤에 열린다.
-4. **평균일 모델이 아직 경보선(70%) 위다**(추정 72%). 저장 경로는 3-4에서 판정을 그대로 두고 사전 검증 출처·저장 뒤 재요청·일괄 청크 순서·
+4. **평균일 모델이 경보선(70%) 위다**(고친 모델 추정 92% — 설계 D7-02). 저장 경로는 3-4에서 판정을 그대로 두고 사전 검증 출처·저장 뒤 재요청·일괄 청크 순서·
    트랜잭션 왕복만 줄였다. 검증 조회는 겹침·한도 판정의 정확성과 직결돼 스코프로 줄이면 사고가 난다(과거 버그 4건이 전부 이 경로다) —
    더 손댄다면 판정 자체를 서버 캐시로 접는 방향(`docs/설계-체계/08-성능-읽기지도.md` H5 돌봄코치 연간·H6 일괄 검증 — 계측 뒤)이고 동일성 테스트를 먼저 둔다.
-   남은 큰 몫은 세션 읽기와 근무자 `/mine` 다음 진입 미스다. 모델이 rules `get()`·관리 화면 등을 세지 않아 고쳐 세면 ≈90%다 —
+   남은 큰 몫은 세션 읽기(rules `get()` 포함)와 근무자 `/mine` 다음 진입 미스다 —
    목표는 잠정 평균일 70% 미만(계측 2주 뒤 확정), 줄이기 R1~R7·계측기·모델 고치기는 `docs/설계-체계/08-성능-읽기지도.md`(D7-01~05).
 5. `MultiSelectFilter`의 검색 모드는 주거코치만 쓴다 — 관리자·사회복지사도 담당이 많으면
    유용하지만, 이들은 `clients`를 직접 읽을 수 있어 지금은 목록형이 더 싸다.

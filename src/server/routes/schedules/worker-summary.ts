@@ -28,6 +28,7 @@ import { isLtcRateService } from "@/domain/service/voucherPricing";
 import { summarizeWorkerMonthByClient, type SummaryClientInfo } from "@/domain/voucher/workerMonthClientSummary";
 import type { Client, UnitPrice } from "@/types";
 import { parsePeriod } from "@/server/http/requestParams";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 function parseParams(searchParams: URLSearchParams): { workerId: string; year: number; month: number } {
   const { year, month } = parsePeriod(searchParams);
@@ -37,6 +38,7 @@ function parseParams(searchParams: URLSearchParams): { workerId: string; year: n
 }
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/schedules/worker-summary");
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));
     // 근무표를 짜는 역할(admin·staff)만 — by-workers와 같은 범위다.

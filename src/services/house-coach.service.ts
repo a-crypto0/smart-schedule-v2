@@ -1,8 +1,9 @@
 // src/services/house-coach.service.ts
 import {
   collection, doc,
-  onSnapshot, query, where, orderBy, Unsubscribe,
+  query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { getMonthRange } from "@/domain/shared/dateHelpers";
@@ -17,7 +18,7 @@ const HOUSE_COACH_CONFIG_DOC = "houseCoachConfig";
 export function subscribeHouseCoachConfig(
   cb: (config: HouseCoachConfig | null) => void,
 ): Unsubscribe {
-  return onSnapshot(
+  return listenMetered("houseCoachConfig",
     doc(db, COLLECTIONS.SETTINGS, HOUSE_COACH_CONFIG_DOC),
     (snap) => cb(snap.exists() ? (snap.data() as HouseCoachConfig) : null),
     (err) => console.error("subscribeHouseCoachConfig:", err),
@@ -44,7 +45,7 @@ export function subscribeHouseCoachShiftsByMonth(
     orderBy("date"),
     orderBy("startTime")
   );
-  return onSnapshot(q, (snap) => {
+  return listenMetered("houseCoachShifts.month", q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as HouseCoachShift)));
   }, (err) => notifySubscriptionError("subscribeHouseCoachShifts", err));
 }

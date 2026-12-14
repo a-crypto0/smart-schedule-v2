@@ -7,6 +7,7 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { staffClientMutationError } from "@/domain/access/permissions";
 import type { Client, Pattern } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 /**
  * 패턴 끄기·켜기 — 사회복지사는 근무·할 일과 같은 판정(`staffClientMutationError` — 범위 밖 403, 지운 담당 대상자 404). 끄기는 지운 대상자의
@@ -23,6 +24,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  meterRoute("PATCH /api/patterns/[id]/active");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const { id } = await params;

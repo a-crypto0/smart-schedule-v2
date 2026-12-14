@@ -17,10 +17,12 @@ import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { hasRole } from "@/domain/access/roles";
 import { parseRebuildHolidayYears } from "@/domain/shared/holidayIndex";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export const REBUILD_RATE_LIMIT = { maxAttempts: 5, windowMs: 60 * 60 * 1000 } as const;
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/directories/rebuild");
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));
     // 강제 재생성은 관리자만 — 완전한 문서까지 다시 만든다(원본을 직접 편집해 어긋났을 때의 복구).

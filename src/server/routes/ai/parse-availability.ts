@@ -31,6 +31,7 @@ import {
 import { MAX_UNAVAILABLE_REASON_LENGTH } from "@/domain/availability/availability";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { isValidPeriodYear } from "@/domain/shared/inputLimits";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 const INVALID: ApiErrorCode = "invalid-ai-parse-input";
 /** 남용·비용 사고 방지 — 한 사람이 1분에 10회면 붙여넣기 용도로 충분하다. */
@@ -93,6 +94,7 @@ function buildSystemPrompt(year: number, month: number, candidates: AiCandidate[
 }
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/ai/parse-availability");
   try {
     await requireScheduleEditor(request.headers.get("authorization"));
     // 화면이 "자연어 붙여넣기" 입력을 보여줄지 정하는 신호. 키 자체는 절대 돌려주지 않는다.
@@ -103,6 +105,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/ai/parse-availability");
   try {
     const actor = await requireScheduleEditor(request.headers.get("authorization"));
     const input = validateInput(await readJsonBody(request));

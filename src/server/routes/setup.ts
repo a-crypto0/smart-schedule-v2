@@ -7,6 +7,7 @@ import { getAdminAuth, getAdminDb } from "@/server/firebase/admin";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { validateSignupInput } from "@/domain/access/signup";
 import type { BootstrapState } from "@/types";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 const BOOTSTRAP_LOCK_TTL_MS = 10 * 60 * 1000;
 
@@ -26,6 +27,7 @@ async function hasAnyUser(): Promise<boolean> {
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/setup");
   try {
     if (!process.env.SETUP_BOOTSTRAP_SECRET) {
       return apiError("setup-not-configured");

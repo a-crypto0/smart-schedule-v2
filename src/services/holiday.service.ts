@@ -1,8 +1,9 @@
 // src/services/holiday.service.ts
 import {
   collection,
-  onSnapshot, Unsubscribe, query, where, documentId,
+  Unsubscribe, query, where, documentId,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { Holiday } from "@/types";
@@ -37,7 +38,7 @@ export function subscribeHolidaysByYear(year: number, cb: (holidays: Holiday[]) 
     where(documentId(), ">=", from),
     where(documentId(), "<=", to),
   );
-  return onSnapshot(q, (snap) => {
+  return listenMetered("holidays.year", q, (snap) => {
     cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
   }, (err) => notifySubscriptionError("subscribeHolidaysByYear", err));
 }
@@ -56,7 +57,7 @@ function subscribeHolidaysForYearRange(
     where(documentId(), ">=", `${fromYear}-01-01`),
     where(documentId(), "<=", `${toYear}-12-31`),
   );
-  return onSnapshot(q, (snap) => {
+  return listenMetered("holidays.range", q, (snap) => {
     cb(snap.docs.map((d) => ({ date: d.id, ...d.data() } as Holiday)));
   }, (err) => notifySubscriptionError("subscribeHolidaysForYearRange", err));
 }
@@ -90,7 +91,7 @@ export function subscribeCalendarHolidays(
     where(documentId(), ">=", years[0]),
     where(documentId(), "<=", years[years.length - 1]),
   );
-  const unsubscribe = onSnapshot(q, (snap) => {
+  const unsubscribe = listenMetered("holidayIndex.years", q, (snap) => {
     const byYear = new Map(snap.docs.map((d) => [d.id, d.data()]));
     // 없는 해뿐 아니라 **조각인 해**도 채택하지 않는다. 서버 증분 갱신은 merge라 문서를
     // 만들어버리므로, 표시가 없으면 "공휴일 1건만 담긴 조각"이라는 뜻이다.

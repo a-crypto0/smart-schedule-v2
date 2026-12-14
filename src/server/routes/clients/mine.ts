@@ -14,8 +14,10 @@ import { getAdminDb, requireActiveUser } from "@/server/firebase/admin";
 import { hasRole } from "@/domain/access/roles";
 import { toAssignedClientSummary } from "@/domain/client/assignedClientSummary";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/clients/mine");
   try {
     const user = await requireActiveUser(request.headers.get("authorization"));
     // 담당 배정은 사회복지사·지원인력 모두에게 걸리지만 이 요약이 필요한 것은 지원인력뿐이다

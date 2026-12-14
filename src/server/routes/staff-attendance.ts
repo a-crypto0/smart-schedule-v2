@@ -13,6 +13,7 @@ import { isValidFreeText, MAX_NAME_LENGTH } from "@/domain/shared/inputLimits";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { isStaffAttendanceType } from "@/domain/payroll/staffAttendance";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 type StaffAttendanceInput = Pick<StaffAttendance, "staffId" | "staffName" | "date" | "type" | "note"> & {
   id?: string;
@@ -64,6 +65,7 @@ function assertStaffUser(staff: DocumentData | undefined) {
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/staff-attendance");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
@@ -125,6 +127,7 @@ export async function POST(request: NextRequest) {
  * 지울 길이 이것뿐이다(설계 D4-02 ③). 넣기는 활성 관리자·사회복지사만이다.
  */
 export async function PUT(request: NextRequest) {
+  meterRoute("PUT /api/staff-attendance");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
@@ -167,6 +170,7 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  meterRoute("DELETE /api/staff-attendance");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);

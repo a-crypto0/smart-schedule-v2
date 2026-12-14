@@ -27,6 +27,7 @@ import {
 } from "@/server/schedules/scheduleTransaction";
 import { assertScheduleTransactionWrites } from "@/server/schedules/scheduleRequestGuards";
 import { normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 function mapShiftDoc(doc: { id: string; data(): DocumentData | undefined }): HouseCoachShift {
   return { id: doc.id, ...doc.data() } as HouseCoachShift;
@@ -39,6 +40,24 @@ function readDeleteIds(value: unknown): string[] {
   const ids = parseIdArray(value, "invalid-house-coach-shift-batch", isValidFirestoreDocumentId);
   assertUniqueIds(ids, "invalid-house-coach-shift-batch");
   return ids;
+}
+
+/**
+ * POST 본문의 저장 항목과 지울 근무.
+ * 연차 자동배치는 "연차 낸 코치의 원래 근무 삭제 + 연차 표시·대체 저장"을 이 한 요청(한 트랜잭션)으로
+ * 보낸다(A2-003). 삭제를 따로 보내면 뒤의 저장이 주 52시간 등으로 거부됐을 때 삭제만 남아 근무표에
+ * 빈칸이 생긴다. 지울 근무는 같은 날 연차 표시와 충돌하므로 저장 검사 전에 계획에서 뺀다.
+ */
+function readShiftBatch(body: Record<string, unknown>): { items: HouseCoachShiftInput[]; deleteIds: string[] } {
+  const rawItems: unknown[] = Array.isArray(body.items) ? body.items : [];
+  const deleteIds = readDeleteIds(body.deleteIds);
+  if (rawItems.length === 0 || rawItems.length + deleteIds.length > MAX_WRITE_BATCH_ITEMS) {
+    throw new Error("invalid-house-coach-shift-batch");
+  }
+  const items = rawItems.map(validateShiftInput);
+  // 같은 문서를 고치면서 지우는 요청은 뜻이 모호하다.
+  if (items.some((item) => item.id && deleteIds.includes(item.id))) throw new Error("invalid-house-coach-shift-batch");
+  return { items, deleteIds };
 }
 
 /** 관련 코치의 [from, to] 주거코치 근무 — 청크마다 차례로 읽는다. */
@@ -56,21 +75,11 @@ async function readCoachShiftsInRange(
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/house-coach-shifts");
   try {
     // 주거코치 근무표는 관리자 전용이다(사회복지사·지원인력은 조회만).
     const editor = await requireAdmin(request.headers.get("authorization"));
-    const body = await readJsonBody(request);
-    const rawItems = Array.isArray(body.items) ? body.items : [];
-    // 연차 자동배치는 "연차 낸 코치의 원래 근무 삭제 + 연차 표시·대체 저장"을 이 한 요청(한 트랜잭션)으로
-    // 보낸다(A2-003). 삭제를 따로 보내면 뒤의 저장이 주 52시간 등으로 거부됐을 때 삭제만 남아 근무표에
-    // 빈칸이 생긴다. 지울 근무는 같은 날 연차 표시와 충돌하므로 저장 검사 전에 계획에서 뺀다.
-    const deleteIds = readDeleteIds(body.deleteIds);
-    if (rawItems.length === 0 || rawItems.length + deleteIds.length > MAX_WRITE_BATCH_ITEMS) {
-      throw new Error("invalid-house-coach-shift-batch");
-    }
-    const items: HouseCoachShiftInput[] = rawItems.map(validateShiftInput);
-    // 같은 문서를 고치면서 지우는 요청은 뜻이 모호하다.
-    if (items.some((item) => item.id && deleteIds.includes(item.id))) throw new Error("invalid-house-coach-shift-batch");
+    const { items, deleteIds } = readShiftBatch(await readJsonBody(request));
     const db = getAdminDb();
     const now = new Date().toISOString();
     await consumeMutationRateLimit(db, editor.uid, now);
@@ -271,6 +280,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  meterRoute("DELETE /api/house-coach-shifts");
   try {
     // 주거코치 근무표는 관리자 전용이다(사회복지사·지원인력은 조회만).
     const editor = await requireAdmin(request.headers.get("authorization"));

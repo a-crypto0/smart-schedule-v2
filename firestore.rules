@@ -269,5 +269,9 @@ service cloud.firestore {
     match /reportSources/{id} {
       allow read, write: if false;
     }
+    // 읽기 계측(설계 D7-03) — 서버가 5분마다 더하고 관리 › 데이터 카드는 서버 경로(`/api/admin/read-meter`)로만 읽는다.
+    match /readMeter/{day} {
+      allow read, write: if false;
+    }
   }
 }

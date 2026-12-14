@@ -7,11 +7,13 @@ import { staffClientMutationError } from "@/domain/access/permissions";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import type { Client, Todo } from "@/types";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  meterRoute("PATCH /api/todos/[id]/done");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const { id } = await params;

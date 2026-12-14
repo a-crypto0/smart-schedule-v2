@@ -20,8 +20,10 @@ import {
   type DataResetOperation,
 } from "@/domain/admin/dataReset";
 import { apiError } from "@/server/http/apiErrorResponse";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/admin/data-reset");
   try {
     await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true, checkRevoked: true });
     const state = await getAdminDb()
@@ -35,13 +37,13 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/admin/data-reset");
   let operationId = "";
   let currentCollection: string | undefined;
   let actor: { uid: string; name: string } | undefined;
   try {
     actor = await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true, checkRevoked: true });
-    const body = await readJsonBody(request);
-    const confirmText = body && typeof body === "object" ? (body as Record<string, unknown>).confirmText : undefined;
+    const { confirmText } = await readJsonBody(request);
     if (confirmText !== DATA_RESET_CONFIRM_TEXT) throw new Error("invalid-confirmation");
 
     const adminDb = getAdminDb();

@@ -7,8 +7,10 @@ import { readJsonBody } from "@/server/http/jsonBody";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { buildTeamConfigAuditLog } from "@/domain/audit/auditLog";
 import { sanitizeTeamList } from "@/domain/team/teamConfig";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export async function PUT(request: NextRequest) {
+  meterRoute("PUT /api/team-config");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);

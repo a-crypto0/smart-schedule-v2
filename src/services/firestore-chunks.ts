@@ -11,13 +11,14 @@
 // 브라우저의 `in` 청크는 모두 여기(`chunkForRulesQuery`)를 거친다. 서버(Admin SDK)는 rules를 거치지 않아 10개씩 그대로다.
 import {
   getDocs,
-  onSnapshot,
   type Query,
   type QueryDocumentSnapshot,
   type QuerySnapshot,
   type Unsubscribe,
 } from "firebase/firestore";
+import type { BrowserMeterLabel } from "@/domain/admin/readMeter";
 import { RULES_CHECKED_IN_CHUNK_SIZE, chunkForInQuery } from "@/domain/shared/inQueryChunk";
+import { listenMetered } from "./read-meter";
 
 /** 브라우저가 rules 아래서 거는 `in` 쿼리의 값 목록을 9개씩 나눈다(사용자 1 + 대상자 9 = 접근 호출 10회). */
 export function chunkForRulesQuery<T>(values: T[]): T[][] {
@@ -25,6 +26,8 @@ export function chunkForRulesQuery<T>(values: T[]): T[][] {
 }
 
 interface ChunkedSubscription<T> {
+  /** 읽기 계측 라벨 — 청크와 덧붙인 쿼리를 함께 센다(`src/services/read-meter.ts`). */
+  label: BrowserMeterLabel;
   /** `in`에 넣을 값 전부 — 9개씩 나눈다. */
   values: string[];
   /** 청크 하나의 쿼리(`in` 조건과 축·기간 조건 모두). */
@@ -51,7 +54,7 @@ export function subscribeInChunks<T>(options: ChunkedSubscription<T>): Unsubscri
   }
   // 쿼리별 마지막 결과. Map은 **처음 도착한** 순서를 지킨다 — 정렬 기준이 같은 행의 순서가 합치기 전과 같다.
   const latest = new Map<number, T[]>();
-  const unsubscribes = queries.map((chunkQuery, index) => onSnapshot(chunkQuery, (snap) => {
+  const unsubscribes = queries.map((chunkQuery, index) => listenMetered(options.label, chunkQuery, (snap) => {
     latest.set(index, snap.docs.map(options.toRow));
     const rows = [...latest.values()].flat();
     options.onRows(options.arrange ? options.arrange(rows) : rows);

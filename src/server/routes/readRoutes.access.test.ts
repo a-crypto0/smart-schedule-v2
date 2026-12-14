@@ -123,6 +123,7 @@ import { GET as myClients } from "./clients/mine";
 import { GET as clientSearch } from "./clients/search";
 import { GET as myAvailability } from "./worker-availability/mine";
 import { GET as readUsage } from "./admin/read-usage";
+import { GET as readMeterCard } from "./admin/read-meter";
 
 /** 행위자 — uid가 곧 이름이다(`Bearer <uid>`). 겸직은 합집합으로 판정돼야 한다. */
 const ACTORS = {
@@ -162,6 +163,18 @@ function post(handler: (request: NextRequest) => Promise<Response>, path: string
   }));
 }
 
+/** 읽기 계측을 켠 채 부른다(`READ_METER=1`) — 단위 테스트에서는 기본으로 꺼진다. */
+function withReadMeter(call: Call): Call {
+  return async (authorization) => {
+    vi.stubEnv("READ_METER", "1");
+    try {
+      return await call(authorization);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  };
+}
+
 interface RouteCase {
   name: string;
   call: Call;
@@ -170,7 +183,7 @@ interface RouteCase {
   deniedWith: string;
   /** 거부 대신 200 + 빈 결과(`body`)를 받고 아무것도 읽지 않는 역할 — rules가 그 데이터를 전혀 열지 않는다. */
   empty?: { actors: readonly Actor[]; body: unknown };
-  /** 데이터 초기화(점검) 중에도 여는가 — 읽기량 카드만(진행 상태를 봐야 한다). */
+  /** 데이터 초기화(점검) 중에도 여는가 — 읽기량·읽기 나눠 보기 카드만(진행 상태를 봐야 한다). */
   allowsMaintenance?: boolean;
   /** 토큰 폐기를 Auth 백엔드에 묻는가 — 민감 경로(`/api/admin/*`)만. */
   checksRevoked?: boolean;
@@ -210,6 +223,9 @@ const ROUTES: RouteCase[] = [
   { name: "GET /api/clients/search", call: get(clientSearch, "/api/clients/search", "q=김민"),
     allowed: ["admin", "coach", "admin+worker", "coach+worker", "staff+coach", "worker+admin", "worker+coach"], deniedWith: "editor-required" },
   { name: "GET /api/admin/read-usage", call: get(readUsage, "/api/admin/read-usage", ""),
+    allowed: ADMINS, deniedWith: "admin-required", allowsMaintenance: true, checksRevoked: true },
+  // 계측을 켠 배포로 돌린다 — 꺼져 있으면 허용 역할도 아무것도 읽지 않는다(`admin/read-meter.test.ts`).
+  { name: "GET /api/admin/read-meter", call: withReadMeter(get(readMeterCard, "/api/admin/read-meter", "")),
     allowed: ADMINS, deniedWith: "admin-required", allowsMaintenance: true, checksRevoked: true },
 ];
 

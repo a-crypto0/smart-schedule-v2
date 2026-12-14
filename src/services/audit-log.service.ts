@@ -2,11 +2,11 @@
 import {
   collection,
   limit,
-  onSnapshot,
   orderBy,
   query,
   type Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import type { AuditLog } from "@/domain/audit/auditLog";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -20,7 +20,7 @@ export function subscribeRecentAuditLogs(
     orderBy("timestamp", "desc"),
     limit(maxCount),
   );
-  return onSnapshot(q,
+  return listenMetered("auditLogs.recent", q,
     (snap) => cb(snap.docs.map((d) => ({ ...d.data(), resourceId: d.data().resourceId ?? d.id } as AuditLog))),
     (err) => notifySubscriptionError("subscribeRecentAuditLogs", err),
   );

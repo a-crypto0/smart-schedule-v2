@@ -14,8 +14,10 @@ import {
   findAccountConsistencyIssues,
 } from "@/domain/admin/accountConsistency";
 import { validateSignupInput } from "@/domain/access/signup";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/admin/accounts");
   try {
     await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });
     const adminAuth = getAdminAuth();
@@ -45,6 +47,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/admin/accounts");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });
     const body = await readJsonBody(request);

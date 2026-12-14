@@ -19,6 +19,7 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { isValidPeriodYear, MAX_NOTE_LENGTH } from "@/domain/shared/inputLimits";
 import { allowsPairSupport, isServiceName } from "@/domain/service/serviceRegistry";
 import type { ScenarioBaselineItem, ScenarioPromotion, ScenarioSchedule } from "@/types";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 const MAX_SNAPSHOT_ITEMS = 1000;
 const MAX_NAME_LENGTH = 60;
@@ -153,6 +154,7 @@ function assertScenarioOwner(ownerId: string | undefined, editor: { uid: string;
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/schedule-scenarios");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const input = validateInput(await readJsonBody(request));
@@ -238,6 +240,7 @@ function isPromotionCount(value: unknown): value is number {
  * (근무 쓰기는 근무 API가 감사 로그를 남긴다 — 여기서는 남기지 않는다). `updatedAt`은 편집 시각이라 바꾸지 않는다.
  */
 export async function PATCH(request: NextRequest) {
+  meterRoute("PATCH /api/schedule-scenarios");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request) as { id?: unknown; outcome?: unknown; added?: unknown; deleted?: unknown };
@@ -269,6 +272,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  meterRoute("DELETE /api/schedule-scenarios");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);

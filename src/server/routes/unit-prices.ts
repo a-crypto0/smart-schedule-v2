@@ -12,6 +12,7 @@ import type { UnitPrice } from "@/types";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { LTC_RATE_GRADES } from "@/domain/service/voucherPricing";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 type UnitPriceInput = Omit<UnitPrice, "id" | "createdAt" | "updatedAt"> & {
   id?: string;
@@ -55,6 +56,7 @@ function mapUnitPriceDoc(doc: { id: string; data(): DocumentData | undefined }):
 }
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/unit-prices");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);
@@ -103,6 +105,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  meterRoute("DELETE /api/unit-prices");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const body = await readJsonBody(request);

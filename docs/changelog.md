@@ -7,6 +7,23 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-14 설계 실행 묶음 5 — U24 읽기 모델 고치기·읽기 계측기 (E42·E43 — D7-02·D7-03)
+
+읽기 모델이 rules `get()`·점검 표시·관리 화면·리포트 미스를 세지 않아 실제보다 작았고, 경로별 실측이 없어 줄이기의 순서를 정할 근거가 없었다(설계 7단계).
+설계는 계측기 → 기준선 1주 → 줄이기 순서다(D10-06) — 그래서 묶음 5를 둘로 나눠 이 PR에는 계측기까지 싣고, 줄이기(U25~U29)는 기준선 1주 뒤 5-2로 한다.
+
+- **모델 고치기(E42)** — `scripts/lib/readBudgetModel.ts`(`MODEL_UPDATED_AT` 2026-12-14). 넣은 몫: rules `get()`(`rulesGetReads` — 쿼리마다 사용자 문서 + `in` 값마다 대상자),
+  API 요청마다 점검 표시, 지원인력 공휴일 색인, 사회복지사 신호 다시 걸기·할 일 빈 청크·월말 두 달, 시나리오 목록, 평균일 줄로 관리 화면(`adminScreenReads`)·
+  급여·자부담 이번 달 미스(`reportMissReads`)·현황 이월 부분 미스·열어 둔 관리자 리스너. 고친 항: 두 번째 세션의 브라우저 캐시(`repeatSessionSavings`), 관리자 현황
+  기본 닫힘, 주거코치 레이어(`--coach-layer`), 월초 일괄의 새 달 검증(전달은 하루치)과 write-through 재요청. 평균일 ≈45,900(92% — 경보, 실패 아님)·피크일 ≈58,700.
+- **읽기 계측기(E43)** — 서버 핸들러 62곳의 첫 줄 `meterRoute("메서드 경로")`가 그 요청의 Admin SDK 읽기를 경로별로 센다(`src/server/firebase/readMeter.ts` —
+  `Firestore.getAll`·`Query.get`·`AggregateQuery.get`·`Transaction.get`·`Transaction.getAll`을 감싼다). 브라우저 구독 32곳은 `listenMetered(라벨, …)`로 바꿔 첫 서버
+  스냅샷 크기와 그 뒤 바뀐 문서 수를 세고(캐시 스냅샷 제외), 앱 틀이 5분마다·화면을 떠날 때 `POST /api/read-meter`(토큰만 — 읽기 0, 같은 사람 20초에 1회)로 보낸다.
+  두 몫은 인스턴스 메모리에서 5분마다 `readMeter/{태평양 날짜}`에 병합(increment) 쓰기 1건이다. 관리 › 데이터 '읽기 나눠 보기'(누를 때만 `GET /api/admin/read-meter`)가
+  서버 경로·화면 구독 상위와 못 센 몫(Monitoring 총량 − 두 계측)을 보인다. 붙이는 자리는 `src/architecture/read-meter.test.ts`가 강제한다(핸들러 첫 줄의 이름 = 파일 경로·메서드,
+  `onSnapshot` 직접 호출 금지, 라벨 = 목록). 에뮬레이터·단위 테스트에서는 꺼지고 `READ_METER=0`·`NEXT_PUBLIC_READ_METER=0`으로 끈다. rules는 `readMeter`를 막는다(기본 거부와 같다).
+- 두 긴 핸들러가 계측 한 줄만큼 길어지지 않게 — 주거코치 근무 POST의 본문 읽기를 `readShiftBatch`로 빼고(래칫 214 → 204), 데이터 초기화 POST의 확인 문구 읽기를 줄였다.
+
 ## 2026-12-14 설계 실행 묶음 4 — U23 겸직 홈·계정 점검·설정 GET 지우기 (E66·E67 — D9-03·D9-04)
 
 겸직의 홈에 자기 근무가 빠졌고(주거코치+지원인력은 주거코치 근무도 '다음 근무'도 없었다), Auth와 사용자 문서의 어긋남 점검은 화면이 없었으며,

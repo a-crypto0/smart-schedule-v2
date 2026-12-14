@@ -160,6 +160,20 @@ export async function requireActiveUser(
   };
 }
 
+/**
+ * ID 토큰만 확인한다(Auth 1회 — Firestore를 읽지 않는다). 읽기 계측 보고(`POST /api/read-meter`)처럼 사용자 문서·점검 표시를 볼 필요가 없고
+ * 읽기 0이어야 하는 경로만 쓴다. 사용 중지·임시 비밀번호 계정도 통과한다 — 그런 경로는 무엇도 바꾸지 않는다.
+ */
+export async function requireIdToken(authorization: string | null): Promise<{ uid: string }> {
+  if (!authorization?.startsWith("Bearer ")) throw new Error("missing-token");
+  try {
+    const decoded = await getAdminAuth().verifyIdToken(authorization.slice("Bearer ".length));
+    return { uid: decoded.uid };
+  } catch {
+    throw new Error("invalid-token");
+  }
+}
+
 export async function requireAdmin(
   authorization: string | null,
   options: ActiveUserOptions = {},

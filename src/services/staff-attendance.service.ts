@@ -3,11 +3,11 @@ import {
   collection,
   doc,
   getDoc,
-  onSnapshot,
   query,
   where,
   type Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
@@ -40,7 +40,7 @@ export function subscribeStaffAttendanceForStaff(
     where("date", ">=", `${year}-01-01`),
     where("date", "<=", `${year}-12-31`),
   );
-  return onSnapshot(q,
+  return listenMetered("staffAttendance.year", q,
     (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as StaffAttendance))),
     (err) => notifySubscriptionError("subscribeStaffAttendanceForStaff", err),
   );
@@ -68,7 +68,7 @@ export function subscribeStaffLeaveEntitlements(
   cb: (entitlements: Record<string, number>) => void,
 ): Unsubscribe {
   const ref = doc(db, COLLECTIONS.SETTINGS, "staffLeaveEntitlements");
-  return onSnapshot(ref,
+  return listenMetered("staffLeaveEntitlements", ref,
     (snap) => {
       const data = snap.data() as Partial<StaffLeaveEntitlements> | undefined;
       cb(data?.entitlements ?? {});

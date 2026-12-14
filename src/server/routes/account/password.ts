@@ -12,8 +12,10 @@ import { consumeScopedRateLimit } from "@/server/security/rateLimit";
 import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { isRecentLogin, RECENT_LOGIN_REQUIRED_MESSAGE } from "@/domain/access/recentLogin";
 import { isValidPasswordLength } from "@/domain/access/signup";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/account/password");
   try {
     const user = await requireActiveUser(request.headers.get("authorization"), {
       allowMustChangePassword: true,

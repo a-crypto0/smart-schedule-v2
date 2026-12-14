@@ -4,7 +4,15 @@
 //  - 세션 항목은 2순위 단계 1~6의 구독 변경을 반영해야 한다(관리자 홈 요약 1건, 지원인력 요약 API, 관리 개요 집계).
 //  - 쓰기·삭제를 읽기와 나란히 세고, 평균일(과 동작 1회 S2·S3)만 게이트하며 월초 피크일·S1은 따로 안내한다.
 import { describe, expect, it } from "vitest";
-import { BULK_CHUNK_FIXED_READS, WRITES_PER_SAVED_SCHEDULE, estimateBulkSaveCost, queryReads } from "@/domain/schedule/bulkOperationCost";
+import {
+  BULK_CHUNK_FIXED_READS,
+  CLIENT_MONTH_CACHE_HIT_READS,
+  WRITES_PER_SAVED_SCHEDULE,
+  clientMonthSnapshotReads,
+  estimateBulkSaveCost,
+  estimateBulkValidationReads,
+  queryReads,
+} from "@/domain/schedule/bulkOperationCost";
 import { monthlyUsageWindow } from "@/server/cache/monthlyUsageCache";
 import loadCoreModule from "../../scripts/schedule-api-load-core.js";
 import {
@@ -13,6 +21,7 @@ import {
   MODEL_UPDATED_AT,
   SIGNUP_DAILY_MAX,
   SIGNUP_PASS,
+  adminScreenReads,
   averageDay,
   buildBudgetSummary,
   bulkOperationCost,
@@ -22,6 +31,9 @@ import {
   monthlyUsageHitReads,
   peakDay,
   planDetailMeasurement,
+  repeatSessionSavings,
+  reportMissReads,
+  rulesGetReads,
   saveServerReads,
   sessionReadItems,
   singleSaveCost,
@@ -185,9 +197,11 @@ describe("세션 항목 — 2순위 단계 1~6 반영", () => {
     expect(itemCount("worker", /\/api\/schedules\/mine 히트/)).toBe(5 + baselines.workerAssignedClients);
   });
 
-  it("현황 패널이 여는 그 해 단가표를 관리자·사회복지사 세션에 센다(ManagerSummaryPanel — B4-003 ②)", () => {
-    expect(itemCount("admin", /현황 패널 단가표/)).toBe(baselines.unitPriceDocs);
+  it("현황 패널이 여는 그 해 단가표·이월 히트는 기본으로 열리는 사회복지사 세션에만 센다(ManagerSummaryPanel — B4-003 ② · D7-02)", () => {
     expect(itemCount("staff", /현황 패널 단가표/)).toBe(baselines.unitPriceDocs);
+    // 관리자는 현황 패널이 기본으로 닫혀 있다(useCalendarPreferences) — 예전 모델은 세어 하루 ≈700을 더 셌다.
+    expect(itemCount("admin", /현황 패널 단가표/)).toBeUndefined();
+    expect(itemCount("admin", /현황 이월/)).toBeUndefined();
     // 현황 패널을 쓰지 않는 역할에는 없다.
     expect(itemCount("worker", /단가표/)).toBeUndefined();
     expect(itemCount("coach", /단가표/)).toBeUndefined();
@@ -258,9 +272,9 @@ describe("일일 모델", () => {
   it("일괄 1회의 읽기는 패널 검증 + 청크 + 적용 뒤 재요청 + 근무자 미스다(앞 둘은 화면 안내와 같은 식)", () => {
     const op = bulkOperationCost("monthCopy", true, 15, baselines);
     expect(op.readItems.map((item) => item.label)).toEqual([
-      "패널 검증 조회(원본·대상 월·단가표)",
+      "패널 검증 조회(원본·새 달 ±1일·단가표)",
       expect.stringMatching(/^청크 \d+개 서버 읽기$/),
-      "적용 뒤 달력 재요청(대상자-월 미스)",
+      "적용 뒤 달력 재요청(write-through 히트 — 묶음순)",
       expect.stringMatching(/^근무자 \d+명 \/api\/schedules\/mine 미스$/),
     ]);
     expect(op.writes).toBeGreaterThan(op.items * WRITES_PER_SAVED_SCHEDULE);
@@ -281,6 +295,87 @@ describe("일일 모델", () => {
     expect(report).toContain("(추정)");
     expect(report).toContain("모델 밖");
     expect(report).toContain("--saves-per-day=60");
+  });
+});
+
+describe("모델 고치기 — 빠진 몫과 크게 세던 항(설계 D7-02)", () => {
+  const lineOf = (label: RegExp) => averageDay(baselines, headcount, DEFAULT_ASSUMPTIONS).lines.find((line) => label.test(line.label));
+
+  it("rules get()은 쿼리마다 사용자 문서 1, 사회복지사·지원인력의 clientId in은 값마다 대상자 1을 더한다", () => {
+    expect(itemCount("staff", /rules get\(\)/)).toBe(rulesGetReads("staff", baselines));
+    // 사회복지사: 쿼리 20 + 다섯 묶음(홈 신호·홈 할 일·근무표 신호·근무표 할 일·패턴) × 담당 15명 — 예전 모델은 15만 셌다.
+    expect(rulesGetReads("staff", baselines)).toBe(20 + 5 * 15);
+    expect(rulesGetReads("staff", { ...baselines, staffVisibleClients: 40 })).toBe(20 + 5 * 40);
+    expect(rulesGetReads("worker", baselines)).toBe(6 + 2 * baselines.workerAssignedClients);
+    expect(rulesGetReads("admin", baselines)).toBe(26);
+    expect(rulesGetReads("coach", baselines)).toBe(5);
+  });
+
+  it("서버 API 요청마다 점검 표시 1을 센다(requireActiveUser — 데이터 초기화 안전장치)", () => {
+    expect(itemCount("worker", /점검 표시/)).toBe(2);
+    expect(itemCount("staff", /점검 표시/)).toBe(2);
+    expect(itemCount("admin", /점검 표시/)).toBe(1);
+    expect(itemCount("coach", /점검 표시/)).toBe(4);
+    // 지원인력 근무표의 공휴일 색인도 화면에 쓰므로 센다.
+    expect(itemCount("worker", /공휴일 색인/)).toBe(2);
+  });
+
+  it("사회복지사 근무표는 신호를 홈과 다른 청크로 다시 걸고, 월말 7일은 다음 달 대상자-월을 더 받는다", () => {
+    expect(itemCount("staff", /신호 다시 걸기/)).toBe(baselines.staffVisibleClients);
+    expect(itemCount("staff", /월말 다음 달/)).toBe(Math.round(15 * (CLIENT_MONTH_CACHE_HIT_READS + 1) * 7 / baselines.daysInMonth));
+  });
+
+  it("두 번째 세션부터 대상자-월 브라우저 캐시 몫을 뺀다 — 관리자·사회복지사만, 세션 1이면 빼지 않는다", () => {
+    expect(repeatSessionSavings("worker", baselines, DEFAULT_ASSUMPTIONS)).toBe(0);
+    expect(repeatSessionSavings("coach", baselines, DEFAULT_ASSUMPTIONS)).toBe(0);
+    const staffCold = sessionReadItems("staff", baselines, DEFAULT_ASSUMPTIONS).reduce((total, item) => total + item.count, 0);
+    const savings = repeatSessionSavings("staff", baselines, DEFAULT_ASSUMPTIONS);
+    expect(savings).toBe(15 * (CLIENT_MONTH_CACHE_HIT_READS + 1) + 2);
+    expect(lineOf(/^세션 staff/)?.reads).toBe(headcount.staff * (2 * staffCold - savings));
+    const single = averageDay(baselines, headcount, { ...DEFAULT_ASSUMPTIONS, sessionsPerDay: 1 });
+    expect(single.lines.find((line) => line.label.startsWith("세션 staff"))?.reads).toBe(headcount.staff * staffCold);
+  });
+
+  it("관리 화면 방문 · 급여·자부담 이번 달 미스 · 현황 이월 부분 미스 · 리스너 증폭을 평균일의 줄로 센다", () => {
+    const users = headcount.admins + headcount.staff + headcount.workers + headcount.coaches;
+    expect(adminScreenReads(baselines, headcount)).toBe(Math.round((150 + users + 1 + 150 + 120 + 1 + 250 + users + 100) / 5));
+    expect(lineOf(/^관리 화면/)?.reads).toBe(headcount.admins * 2 * 1.5 * adminScreenReads(baselines, headcount));
+    expect(lineOf(/^급여·자부담/)?.reads).toBeCloseTo(0.3 * reportMissReads(baselines));
+    expect(reportMissReads(baselines)).toBe(868 + 1488);
+    expect(lineOf(/^현황 이월 부분 미스/)?.reads).toBe(20 * queryReads(6200 / 150 * 32 / 30));
+    expect(lineOf(/^리스너 증폭/)?.reads).toBe(60 * headcount.admins * 0.5);
+  });
+
+  it("주거코치 근무는 레이어를 켜는 세션 몫만 센다(기본 꺼짐)", () => {
+    const coachShifts = (share: number) => sessionReadItems("coach", baselines, { ...DEFAULT_ASSUMPTIONS, coachLayerShare: share })
+      .find((item) => /주거코치 근무\(그 달/.test(item.label))?.count;
+    expect(coachShifts(0)).toBe(0);
+    expect(coachShifts(1)).toBe(baselines.monthCoachShifts);
+    expect(coachShifts(0.5)).toBe(125);
+  });
+
+  it("월초 일괄은 새 달로 넣는다 — 대상 달 검증은 앞 달 하루치, 묶음순이면 적용 뒤 재요청이 write-through 히트", () => {
+    const op = bulkOperationCost("monthCopy", false, 30, baselines);
+    const refetch = op.readItems.find((item) => /적용 뒤 달력 재요청/.test(item.label))!;
+    expect(refetch.count).toBe(30 * CLIENT_MONTH_CACHE_HIT_READS + 1);
+    // 재요청이 히트면 캐시를 다시 쓰지 않는다.
+    expect(op.writeItems.some((item) => item.label === "재요청 캐시 쓰기")).toBe(false);
+    // 원본(지난달 대상자-월 캐시 122) + 관리자 두 축(대상자 30 · 근무자 30)의 앞 달 하루치 — 예전 모델은 대상 달이 차 있다고 셌다.
+    const filled = estimateBulkValidationReads({
+      kind: "monthCopy", scoped: false, clients: 30, workers: 30, visibleClients: 150,
+      perClientMonth: 6200 / 150, perWorkerMonth: 6200 / 150, daysInMonth: 30, unitPriceDocs: 45,
+    });
+    expect(op.readItems[0].count).toBe(clientMonthSnapshotReads(30, false) + 82);
+    expect(op.readItems[0].count).toBeLessThan(filled.total / 4);
+  });
+
+  it("고친 평균일은 경보선(70%) 위·실패선 아래다 — 08-성능-읽기지도 '평균일 다시 세기'(90~93%)와 같은 자리", () => {
+    const summary = buildBudgetSummary(baselines, headcount, DEFAULT_ASSUMPTIONS);
+    const gate = gateBudget(summary);
+    expect(gate.fail).toEqual([]);
+    expect(gate.warn.some((text) => text.startsWith("reads"))).toBe(true);
+    expect(summary.average.reads / FREE_TIER_DAILY.reads).toBeGreaterThan(0.85);
+    expect(summary.average.reads / FREE_TIER_DAILY.reads).toBeLessThan(0.95);
   });
 });
 

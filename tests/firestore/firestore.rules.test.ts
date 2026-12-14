@@ -932,6 +932,16 @@ describe("read-only roles and audit boundary", () => {
       attempts: 0,
     }));
   });
+
+  it("denies all client access to read meter days — the card reads them through /api/admin/read-meter (설계 D7-03)", async () => {
+    const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
+    const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
+
+    await assertFails(getDoc(doc(adminDb, "readMeter", "2026-12-14")));
+    await assertFails(getDocs(collection(adminDb, "readMeter")));
+    await assertFails(setDoc(doc(adminDb, "readMeter", "2026-12-14"), { server: { "POST /api/schedules": 1 } }));
+    await assertFails(setDoc(doc(staffDb, "readMeter", "2026-12-14"), { browser: { teamConfig: { first: 1, changes: 0 } } }));
+  });
 });
 
 describe("client assignment permissions", () => {

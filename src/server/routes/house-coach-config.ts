@@ -15,6 +15,7 @@ import { isReservedRosterCode, rosterCodeKey } from "@/domain/shared/csv/houseCo
 import { MINUTES_PER_DAY } from "@/domain/schedule/timeMath";
 import { hasRole } from "@/domain/access/roles";
 import type { HouseCoachConfig, HouseCoachPayParams, HouseCoachShiftPreset, UserRole } from "@/types";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 const MAX_PRESETS = 50;
 const MAX_COACH_PARAMS = 200;
@@ -115,6 +116,7 @@ function isEligibleCoach(user: { isActive?: boolean; role?: UserRole; roles?: Us
 }
 
 export async function PUT(request: NextRequest) {
+  meterRoute("PUT /api/house-coach-config");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"));
     const config = validateConfig(await readJsonBody(request));

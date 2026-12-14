@@ -4,8 +4,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/server/firebase/admin";
 import { getOrComputePayrollSummary } from "@/server/cache/reportCache";
 import { parsePeriod } from "@/server/http/requestParams";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/reports/payroll");
   try {
     await requireAdmin(request.headers.get("authorization"));
     const { searchParams } = new URL(request.url);

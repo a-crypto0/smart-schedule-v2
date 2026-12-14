@@ -5,6 +5,7 @@ import {
   formatKoreanHour,
   formatKoreanTime,
   nextQuotaReset,
+  quotaDayKey,
   quotaDayStart,
   readQuotaLevel,
   sumUsage,
@@ -82,5 +83,17 @@ describe("요약 보조", () => {
   it("한국 시간으로 표기한다", () => {
     expect(formatKoreanHour("2026-10-14T07:00:00.000Z")).toBe("16시");
     expect(formatKoreanTime("2026-12-01T08:05:00.000Z")).toBe("17:05");
+  });
+});
+
+describe("quotaDayKey — 계측 문서의 날짜(설계 D7-03)", () => {
+  it("태평양 날짜다 — 한국 오후 4시 59분까지는 전날, 5시(태평양 자정)부터 그날", () => {
+    expect(quotaDayKey(new Date("2026-12-14T07:59:00.000Z"))).toBe("2026-12-13");
+    expect(quotaDayKey(new Date("2026-12-14T08:00:00.000Z"))).toBe("2026-12-14");
+  });
+
+  it("서머타임(PDT)에는 7시(UTC)에 바뀐다", () => {
+    expect(quotaDayKey(new Date("2026-07-01T06:59:00.000Z"))).toBe("2026-06-30");
+    expect(quotaDayKey(new Date("2026-07-01T07:00:00.000Z"))).toBe("2026-07-01");
   });
 });

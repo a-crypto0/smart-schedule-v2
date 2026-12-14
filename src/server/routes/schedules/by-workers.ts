@@ -24,6 +24,7 @@ import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
 import type { Schedule, WorkerAxisShift } from "@/types";
 import { parseIdList, parsePeriod } from "@/server/http/requestParams";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 function toWorkerAxisShift(schedule: Schedule): WorkerAxisShift {
   return {
@@ -39,6 +40,7 @@ function toWorkerAxisShift(schedule: Schedule): WorkerAxisShift {
 }
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/schedules/by-workers");
   try {
     // 근무를 편집하는 역할(admin·staff)만. 지원인력 본인 조회는 /api/schedules/mine이다.
     await requireScheduleEditor(request.headers.get("authorization"));

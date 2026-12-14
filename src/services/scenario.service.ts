@@ -2,8 +2,9 @@
 // 근무표 시나리오(복사본) 읽기/쓰기. 읽기는 클라이언트 SDK onSnapshot(rules: 관리자 전체·사회복지사 본인 것),
 // 쓰기는 /api/schedule-scenarios 서버 경계(감사 로그·검증). schedules와 완전히 분리된 컬렉션.
 import {
-  collection, onSnapshot, query, where, orderBy, Unsubscribe,
+  collection, query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { AppUser, ScheduleScenario, ScenarioWriteInput } from "@/types";
@@ -34,7 +35,7 @@ export function subscribeScenariosByMonth(
     where("month", "==", month),
     orderBy("updatedAt", "desc"),
   );
-  return onSnapshot(
+  return listenMetered("scenarios.month",
     q,
     (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as ScheduleScenario))),
     (err) => notifySubscriptionError("subscribeScenarios", err),

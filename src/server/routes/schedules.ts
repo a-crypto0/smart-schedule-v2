@@ -42,8 +42,10 @@ import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { getScheduleMutationErrorStatus, normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
 import { assertUniqueIds, parseIdArray } from "@/server/http/requestParams";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export async function POST(request: NextRequest) {
+  meterRoute("POST /api/schedules");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     // 본문 검사(항목 수·쓰기 계약·기간·같은 근무 두 번)는 사전 판정(`schedules/check`)과 같은 함수다.
@@ -131,6 +133,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  meterRoute("DELETE /api/schedules");
   try {
     const editor = await requireScheduleEditor(request.headers.get("authorization"));
     const body = await readJsonBody(request);

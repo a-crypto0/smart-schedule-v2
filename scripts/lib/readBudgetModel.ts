@@ -10,6 +10,10 @@
 // 상수는 항목마다 출처(코드 위치)를 적고, 운영 데이터가 없어 고른 값은 `estimate: true`로 표시해 출력에 "(추정)"이 붙는다.
 // 저장 1건의 서버 읽기는 `measure:schedule-api` 모델(`schedule-api-load-core.js`)로 계산하고(따로 적지 않는다),
 // 일괄 작업은 화면 안내와 같은 `domain/schedule/bulkOperationCost.ts`를 쓴다 — 둘이 어긋나면 readBudgetModel.test.ts가 깨진다.
+//
+// 2026-12 고침(설계 D7-02 — `docs/설계-체계/08-성능-읽기지도.md` '평균일 다시 세기'): 빠진 몫(rules `get()`·요청마다 점검 표시·관리 화면·
+// 급여·자부담 미스·현황 이월 부분 미스·사회복지사 신호 다시 걸기와 월말)을 넣고, 크게 세던 항(두 번째 세션·관리자 현황·주거코치 레이어·
+// 월초 일괄의 대상 달 검증과 저장자 재요청)을 고쳤다. 실측은 계측기(`readMeter` — 설계 D7-03)가 오면 가정을 바꾼다.
 import {
   CLIENT_MONTH_CACHE_HIT_READS,
   clientMonthCacheMissReads,
@@ -18,6 +22,7 @@ import {
   queryReads,
   type BulkOperationKind,
 } from "@/domain/schedule/bulkOperationCost";
+import { RULES_CHECKED_IN_CHUNK_SIZE } from "@/domain/shared/inQueryChunk";
 import { MAX_FULL_RECOMPUTES_PER_REQUEST } from "@/server/cache/monthlyUsageCache";
 import loadCoreModule from "../schedule-api-load-core.js";
 import guardModule from "../measurement-guard.js";
@@ -34,7 +39,7 @@ const guard = guardModule as unknown as {
 };
 
 /** 이 모델을 마지막으로 코드와 맞춘 날 — 출력 첫 줄에 찍는다. 세션 구성·저장 경로를 바꾸면 함께 고친다. */
-export const MODEL_UPDATED_AT = "2026-11-19";
+export const MODEL_UPDATED_AT = "2026-12-14";
 
 /** Spark 무료 한도(하루, 태평양 자정 기준). 삭제는 쓰기와 따로 센다. */
 export const FREE_TIER_DAILY = { reads: 50_000, writes: 20_000, deletes: 20_000 } as const;
@@ -109,6 +114,14 @@ export interface BudgetAssumptions {
   peakGroupSize: number;
   /** 월초 한 달치 중 지난달 복사 몫(나머지는 패턴 적용). */
   peakCopyShare: number;
+  /** 관리자 세션마다 여는 큰 관리 화면(대상자·반복 패턴·주거코치 근무표·계정·변경 이력). */
+  adminScreensPerSession: number;
+  /** 급여·자부담 화면을 여는 하루 횟수 — 이번 달로 열려 근무를 저장한 날에는 거의 늘 미스다. */
+  reportOpensPerDay: number;
+  /** 지난 달 근무가 바뀌어 현황 이월 캐시가 그 대상자만 다시 읽는 하루 대상자 수(부분 미스 — `monthlyUsageCache`). */
+  carryoverMissClientsPerDay: number;
+  /** 주거코치가 근무표의 주거코치 레이어를 켜는 세션 비율 — 레이어는 기본 꺼짐(`useCalendarFilters`). */
+  coachLayerShare: number;
   /** `measure:schedule-api` JSON_SUMMARY의 `estimates.general.p95` — 주면 서버 저장 읽기를 실측으로 바꾼다. */
   saveServerReads?: number;
 }
@@ -125,6 +138,10 @@ export const DEFAULT_ASSUMPTIONS: BudgetAssumptions = {
   signupsPerDay: 2,
   peakGroupSize: 30,
   peakCopyShare: 0.5,
+  adminScreensPerSession: 1.5,
+  reportOpensPerDay: 0.3,
+  carryoverMissClientsPerDay: 20,
+  coachLayerShare: 0.5,
 };
 
 /** 가정을 바꾸는 인자 이름 — `--sessions`·`--clients-per-view`는 예전 이름 그대로다. */
@@ -140,6 +157,10 @@ export const ASSUMPTION_FLAGS: Record<keyof BudgetAssumptions, string> = {
   signupsPerDay: "signups-per-day",
   peakGroupSize: "peak-group",
   peakCopyShare: "peak-copy-share",
+  adminScreensPerSession: "admin-screens",
+  reportOpensPerDay: "report-opens",
+  carryoverMissClientsPerDay: "carryover-miss-clients",
+  coachLayerShare: "coach-layer",
   saveServerReads: "save-server-reads",
 };
 
@@ -156,6 +177,10 @@ const ASSUMPTION_NOTES: Record<keyof BudgetAssumptions, string> = {
   signupsPerDay: "정상 가입 — 운영 데이터 없음",
   peakGroupSize: "달력이 by-clients로 받는 30명 단위 — 대상자가 서로 얽힌 센터는 날짜순 청크라 ≈50명부터 쓰기 상한(480)",
   peakCopyShare: "월초 한 달치 중 지난달 복사 몫 — 운영 데이터 없음",
+  adminScreensPerSession: "관리자 세션마다 큰 관리 화면 — 운영 데이터 없음(D7-02)",
+  reportOpensPerDay: "급여·자부담 화면 여는 하루 횟수 — 운영 데이터 없음(D7-02)",
+  carryoverMissClientsPerDay: "지난 달 근무를 고친 대상자 — 월초에 몰린다, 운영 데이터 없음(D7-02)",
+  coachLayerShare: "주거코치 레이어를 켜는 세션 비율(기본 꺼짐) — 운영 데이터 없음(D7-02)",
   saveServerReads: "measure:schedule-api 실측 p95(주지 않으면 모델값)",
 };
 
@@ -192,8 +217,43 @@ export function workerMonthMissExtraReads(b: BudgetBaselines): number {
 const sum = (items: ModelItem[]) => items.reduce((total, item) => total + item.count, 0);
 
 /**
+ * rules `get()` — Firebase는 규칙이 읽는 문서를 과금한다(`firestore.rules`). 브라우저 쿼리·리스너마다 사용자 문서 1(`isActiveUser`·역할 판정),
+ * 사회복지사·지원인력의 `clientId in …`은 값마다 대상자 문서 1(`assignedToClient`·`clientTeamVisible`)을 더 읽는다 — 청크 하나(9명) = 1 + 9.
+ * 리스너는 걸 때와 결과가 바뀔 때마다 다시 평가한다(바뀔 때 몫은 평균일의 '리스너 증폭'). 쿼리 수는 세션의 화면 구독을 센 추정이다.
+ */
+const RULES_SESSION_QUERIES: Record<Role, number> = { admin: 26, staff: 20, worker: 6, coach: 5 };
+/** 사회복지사 세션의 `clientId in` 쿼리 묶음 — 홈 신호·홈 할 일·근무표 신호(다시 걸기)·근무표 할 일·담당 패턴. */
+const STAFF_IN_QUERY_GROUPS = 5;
+/** 지원인력 세션의 `clientId in` 쿼리 묶음 — 홈 할 일·근무표 할 일(공개 체크된 것, B5-013). */
+const WORKER_IN_QUERY_GROUPS = 2;
+
+/** 세션 1회의 rules `get()` — 쿼리마다 사용자 문서 1 + `in` 값마다 대상자 1. */
+export function rulesGetReads(role: Role, b: BudgetBaselines): number {
+  const staffClients = Math.min(b.staffVisibleClients, b.activeClients);
+  const inValues = role === "staff" ? STAFF_IN_QUERY_GROUPS * staffClients
+    : role === "worker" ? WORKER_IN_QUERY_GROUPS * Math.max(1, b.workerAssignedClients)
+    : 0;
+  return RULES_SESSION_QUERIES[role] + inValues;
+}
+
+/**
+ * 요청마다 점검 표시 1 — `requireActiveUser`가 사용자 문서 다음에 `systemOperations/data-reset`을 읽는다(인스턴스 캐시 10초,
+ * `src/server/firebase/admin.ts`). 데이터 초기화 중 쓰기를 막는 안전장치라 줄이지 않는다. 값은 세션의 서버 API 요청 수다.
+ */
+const MAINTENANCE_FLAG_SOURCE = "server/firebase/admin.ts requireActiveUser — systemOperations/data-reset";
+
+/**
+ * 사회복지사 홈의 오늘~7일이 다음 달로 넘어가는 날(월말 7일)의 몫 — 다음 달 대상자-월을 더 받는다(신호는 같은 문서).
+ * 한 달 평균으로 펴서 센다(7 / 그 달 날수).
+ */
+function staffMonthEndReads(staffClients: number, b: BudgetBaselines): number {
+  return Math.round(staffClients * (CLIENT_MONTH_CACHE_HIT_READS + 1) * 7 / b.daysInMonth);
+}
+
+/**
  * 역할별 콜드 세션 1회(로그인 → 홈 → 근무표 → 관리 화면 1곳)의 읽기.
  * 대상자를 고르기 전에는 근무를 읽지 않으므로 근무 몫은 `clientsPerView`(펼친 대상자)에 비례한다.
+ * 관리자가 여는 큰 관리 화면은 평균일의 따로 한 줄이다(`adminScreenReads`). 두 번째 세션부터 줄어드는 몫은 `repeatSessionSavings`.
  */
 export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssumptions): ModelItem[] {
   const viewed = Math.min(a.clientsPerView, b.activeClients);
@@ -205,16 +265,28 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
     count: 4,
     source: "features/calendar/components/useCalendarData.ts",
   };
+  const rules: ModelItem = {
+    label: `rules get() — 쿼리 ${RULES_SESSION_QUERIES[role]}건의 사용자 문서${role === "staff" || role === "worker" ? " + clientId in 값마다 대상자" : ""}`,
+    count: rulesGetReads(role, b),
+    source: "firestore.rules isActiveUser·assignedToClient (D7-02)",
+    estimate: true,
+  };
+  const maintenance = (requests: number): ModelItem => ({
+    label: `API 요청 ${requests}건의 점검 표시`,
+    count: requests,
+    source: MAINTENANCE_FLAG_SOURCE,
+  });
   const usageHit = monthlyUsageHitReads(b.month);
-  // 현황 패널(ManagerSummaryPanel)은 열릴 때 그 해 단가표를 구독한다 — 이월 히트와 같은 조건(패널이 열려 있음)이고,
-  // 사회복지사는 데스크톱에서 기본으로 열린다(useCalendarPreferences).
-  const summaryUnitPrices: ModelItem = {
-    label: "현황 패널 단가표",
-    count: b.unitPriceDocs,
-    source: "ManagerSummaryPanel subscribeUnitPricesByYear",
+  const scenarios: ModelItem = {
+    label: "근무표 시나리오 목록(그 달)",
+    count: 2,
+    source: "features/calendar/components/useScenarioEditor.ts subscribeScenariosByMonth",
+    estimate: true,
   };
   switch (role) {
-    case "admin":
+    case "admin": {
+      const byClientsRequests = Math.ceil(viewed / 30);
+      // 현황 패널은 관리자에게 기본으로 닫혀 있다(useCalendarPreferences — staff만 기본 열림) — 이월 히트·현황 단가표를 세지 않는다.
       return [
         login,
         { label: "홈 대상자 요약 directories/clients", count: 1, source: "client.service subscribeDashboardClientsForUser (A6-084)" },
@@ -224,39 +296,64 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         { label: "근무표 활성 대상자 전체", count: b.activeClients, source: "subscribeClientsForUser → subscribeClients" },
         reference,
         { label: "근무표 활성 패턴 전체", count: b.activePatterns, source: "subscribeActivePatterns" },
-        { label: "현황 이월 캐시 히트", count: usageHit, source: "server/cache/monthlyUsageCache.ts" },
-        summaryUnitPrices,
         {
           label: `근무표 대상자 ${viewed}명(신호 1 + 대상자-월 캐시 히트 ${CLIENT_MONTH_CACHE_HIT_READS})`,
-          count: viewed * (1 + CLIENT_MONTH_CACHE_HIT_READS) + Math.ceil(viewed / 30),
+          count: viewed * (1 + CLIENT_MONTH_CACHE_HIT_READS) + byClientsRequests,
           source: "client-month-schedules.service · /api/schedules/by-clients",
         },
         { label: `근무표 할 일(${viewed}명)`, count: Math.round(perClientTodos(b) * viewed), source: "subscribeTodosByMonthForUser" },
+        scenarios,
         { label: "관리 개요 집계(계정 2 · 대상자 2 · 패턴 2) + 대기 4", count: 10, source: "countUsers·countClients·패턴 집계 (A6-052)" },
         {
           label: "관리 개요 올해 공휴일 · 단가표 · 이달 시급 1",
           count: b.holidayDocs + b.unitPriceDocs + 1,
           source: "SettingsOverview subscribeHolidaysByYear·subscribeUnitPricesByYear·subscribeMonthlyRate",
         },
+        rules,
+        maintenance(byClientsRequests),
       ];
-    case "staff":
+    }
+    case "staff": {
+      const byClientsRequests = Math.ceil(staffClients / 30);
+      // 현황 패널(ManagerSummaryPanel)은 열릴 때 그 해 단가표를 구독한다 — 사회복지사는 데스크톱에서 기본으로 열린다(useCalendarPreferences).
       return [
         login,
         { label: `홈 대상자(담당 ∪ 팀 ${staffClients}명)`, count: staffClients, source: "subscribeScopedClients", estimate: !b.staffVisibleMeasured },
         { label: "홈 인력 디렉터리", count: 1, source: "useDashboardOverview subscribeWorkers" },
         {
           label: "홈 오늘~7일 근무(신호 · 캐시 히트 · 서버 인가)",
-          count: staffClients * (1 + CLIENT_MONTH_CACHE_HIT_READS + 1) + Math.ceil(staffClients / 30),
+          count: staffClients * (1 + CLIENT_MONTH_CACHE_HIT_READS + 1) + byClientsRequests,
           source: "subscribeClientRangeSchedules · by-clients authorizeClients",
         },
+        {
+          label: "홈 월말 다음 달(오늘~7일이 넘어가는 7일을 한 달로 편 몫)",
+          count: staffMonthEndReads(staffClients, b),
+          source: "subscribeClientRangeSchedules — 두 달 대상자-월",
+          estimate: true,
+        },
         { label: "홈 오늘 할 일", count: queryReads(perClientTodos(b) * staffClients * dayShare), source: "subscribeTodosByDateRangeForUser" },
+        {
+          label: "할 일 빈 청크 최소 읽기(결과 0건도 1)",
+          count: Math.ceil(staffClients / RULES_CHECKED_IN_CHUNK_SIZE),
+          source: "services/firestore-chunks.ts subscribeInChunks",
+          estimate: true,
+        },
         reference,
+        {
+          label: "근무표 신호 다시 걸기(홈과 다른 청크 — 결과 전부 과금)",
+          count: staffClients,
+          source: "useCalendarData → client-month-schedules.service subscribeInChunks",
+          estimate: true,
+        },
         { label: "근무표 담당 패턴", count: Math.round(b.activePatterns * staffClients / Math.max(1, b.activeClients)), source: "subscribeActivePatterns(staff)" },
         { label: `근무표 할 일(${viewed}명)`, count: Math.round(perClientTodos(b) * viewed), source: "subscribeTodosByMonthForUser" },
+        scenarios,
         { label: "현황 이월 캐시 히트 + 가시 대상자", count: usageHit + staffClients, source: "routes/reports/monthly-usage.ts readStaffVisibleClientIds" },
-        summaryUnitPrices,
-        { label: "rules get() — 신호 구독의 대상자 판정", count: staffClients, source: "firestore.rules scheduleVersions (B4-005)", estimate: true },
+        { label: "현황 패널 단가표", count: b.unitPriceDocs, source: "ManagerSummaryPanel subscribeUnitPricesByYear" },
+        rules,
+        maintenance(byClientsRequests + 1),
       ];
+    }
     case "worker": {
       const assigned = Math.max(1, b.workerAssignedClients);
       return [
@@ -264,12 +361,14 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         { label: "담당 대상자 요약 /api/clients/mine", count: 1 + assigned, source: "routes/clients/mine.ts (B5-011, 탭 메모리 10분)" },
         { label: "홈 본인 근무 오늘~7일", count: queryReads(perWorkerMonth(b) * 8 / b.daysInMonth), source: "subscribeSchedulesByDateRangeForUser(workerId)" },
         { label: "홈·근무표 할 일(공개 체크된 것)", count: 2, source: "todo.service visibleToWorkers (B5-013)", estimate: true },
+        { label: "근무표 공휴일 색인(전년·올해)", count: 2, source: "features/calendar/components/useCalendarData.ts subscribeCalendarHolidays" },
         {
           label: `근무표 /api/schedules/mine 히트(users 1 · 버전 3 · 캐시 1 · 담당 대상자 ${assigned})`,
           count: 5 + queryReads(assigned),
           source: "routes/schedules/mine.ts(담당 대상자 조회) · reportCache workerMonth",
         },
-        { label: "rules get() — 담당 판정", count: 3, source: "firestore.rules (B4-005)", estimate: true },
+        rules,
+        maintenance(2),
       ];
     }
     case "coach":
@@ -277,11 +376,65 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         login,
         { label: "홈 오늘 내 주거코치 근무", count: 2, source: "useDashboardOverview fetchHouseCoachShiftsForCoaches", estimate: true },
         reference,
-        { label: "근무표 주거코치 근무(그 달 전체)", count: b.monthCoachShifts, source: "subscribeHouseCoachShiftsByMonth" },
+        {
+          label: `근무표 주거코치 근무(그 달 전체 — 레이어를 켜는 세션 ${Math.round(a.coachLayerShare * 100)}%)`,
+          count: Math.round(b.monthCoachShifts * a.coachLayerShare),
+          source: "subscribeHouseCoachShiftsByMonth — 레이어 기본 꺼짐(useCalendarFilters)",
+          estimate: true,
+        },
         { label: "대상자 검색 3회(users · 레이트리밋 · 요약 1건)", count: 9, source: "routes/clients/search.ts", estimate: true },
         { label: "검색한 대상자 3명 by-clients(히트 + 인가)", count: 3 * (CLIENT_MONTH_CACHE_HIT_READS + 1) + 1, source: "by-clients authorizeClients", estimate: true },
+        rules,
+        maintenance(4),
       ];
   }
+}
+
+/**
+ * 두 번째 세션부터 줄어드는 읽기 — 달력 대상자-월 캐시(`services/client-month-cache.ts`, 브라우저 IndexedDB·24시간)가 맞으면 by-clients를
+ * 다시 부르지 않는다(신호는 그대로 받는다). 로그아웃하면 지우므로(공유 PC 설정 포함) 로그아웃하지 않는 사람의 몫이다(추정).
+ * 지원인력의 `/mine`은 탭 메모리(10분)라 다음 세션에 남지 않는다.
+ */
+export function repeatSessionSavings(role: Role, b: BudgetBaselines, a: BudgetAssumptions): number {
+  if (role === "admin") {
+    const viewed = Math.min(a.clientsPerView, b.activeClients);
+    return viewed * CLIENT_MONTH_CACHE_HIT_READS + 2 * Math.ceil(viewed / 30);
+  }
+  if (role === "staff") {
+    const staffClients = Math.min(b.staffVisibleClients, b.activeClients);
+    return staffClients * (CLIENT_MONTH_CACHE_HIT_READS + 1) + 2 * Math.ceil(staffClients / 30);
+  }
+  return 0;
+}
+
+/** 세션 1인의 하루 읽기 — 첫 세션은 콜드, 나머지는 브라우저 캐시 몫을 뺀다. */
+function sessionDayReads(role: Role, b: BudgetBaselines, a: BudgetAssumptions): number {
+  const sessions = a.sessionsPerDay;
+  return sessions * sum(sessionReadItems(role, b, a)) - Math.max(0, sessions - 1) * repeatSessionSavings(role, b, a);
+}
+
+/**
+ * 관리 화면 큰 것 1곳의 평균 읽기(관리자, `docs/설계-체계/08-성능-읽기지도.md` '관리 화면 한 번 열기') — 대상자(대상자 + 사용자 + 팀 설정),
+ * 반복 패턴(대상자 + 패턴 + 인력 디렉터리), 주거코치 근무표(그 달 주거코치 근무), 계정(사용자 전부), 변경 이력(100).
+ */
+export function adminScreenReads(b: BudgetBaselines, h: Headcount): number {
+  const users = h.admins + h.staff + h.workers + h.coaches;
+  const screens = [
+    b.activeClients + users + 1,
+    b.activeClients + b.activePatterns + 1,
+    b.monthCoachShifts,
+    users,
+    100,
+  ];
+  return Math.round(screens.reduce((total, reads) => total + reads, 0) / screens.length);
+}
+
+/**
+ * 급여·자부담 이번 달 미스 1회 — 급여는 그 달 급여 대상 근무, 자부담은 자부담 근무 + 그 근무자들의 같은 범위(`server/cache/reportCache.ts`).
+ * 서비스 구성을 count()로 재지 않아 그 달 근무의 비율로 둔다(목표 규모 ≈850 · ≈1,500 — 추정).
+ */
+export function reportMissReads(b: BudgetBaselines): number {
+  return Math.round(b.monthSchedules * 0.14) + Math.round(b.monthSchedules * 0.24);
 }
 
 /** 세션이 쓰는 것 — 주거코치 검색의 레이트리밋 버킷(검색 1회 = 쓰기 1). 나머지 역할은 히트면 쓰기 0. */
@@ -404,15 +557,15 @@ function chunkedSaveCost(items: number, clients: number, workers: number, daysIn
   const dateOrder = estimateBulkSaveCost({ items, clients, workers, daysInMonth, order: "date" });
   const groupedOver = grouped.overWriteCapChunks > 0;
   const useGrouped = groupedOver !== (dateOrder.overWriteCapChunks > 0) ? !groupedOver : grouped.reads <= dateOrder.reads;
-  return { ...(useGrouped ? grouped : dateOrder), overWriteCapChunksIfEntangled: dateOrder.overWriteCapChunks };
+  return { ...(useGrouped ? grouped : dateOrder), grouped: useGrouped, overWriteCapChunksIfEntangled: dateOrder.overWriteCapChunks };
 }
 
 /**
- * 일괄 작업 1회 — 패널 검증 조회 + 150건 청크 저장 + 적용 뒤 달력 재요청(대상자마다 미스 1 + 캐시 쓰기 1) +
- * 근무가 들어간 지원인력의 `/api/schedules/mine` 미스(근무자마다 1 + 캐시 쓰기 1).
- * 패널 검증과 청크 저장은 화면 안내와 같은 식(`bulkOperationCost.ts`)이다. 재요청은 보수적으로 미스로 센다 — 달력이 그 달을 열어 둔 채
- * 대상자 묶음 청크(대상자-월 8 이하)로 나가면 저장이 캐시를 고쳐 써(write-through) 재요청이 히트가 된다(계측: 30명 복사 재요청 1,312 → 151,
- * 서버 +108 — `server/schedules/bulkSaveReads.test.ts`). 청크 셈은 캐시가 없다고 보고 캐시 문서 읽기만 더한다.
+ * 일괄 작업 1회 — 패널 검증 조회 + 150건 청크 저장 + 적용 뒤 달력 재요청 + 근무가 들어간 지원인력의 `/api/schedules/mine` 미스(근무자마다
+ * 1 + 캐시 쓰기 1). 패널 검증과 청크 저장은 화면 안내와 같은 식(`bulkOperationCost.ts`)이다.
+ * 모델의 일괄은 **월초에 새 달로** 넣는다(지난달 복사·패턴 적용) — 대상 달 ±1일 검사는 앞 달 마지막 날 하루치만 찾고 청크마다 최소 1을
+ * 읽는다(빈 결과도 1읽기). 적용 뒤 재요청은 묶음순 청크면 히트다 — 달력이 그 달을 열어 둔 채 대상자 묶음 청크(대상자-월 8 이하)로 나가면
+ * 저장이 캐시를 고쳐 쓴다(write-through, 계측: 30명 복사 재요청 1,312 → 151 — `server/schedules/bulkSaveReads.test.ts`). 날짜순이면 미스로 센다.
  */
 export function bulkOperationCost(
   kind: BulkOperationKind,
@@ -423,24 +576,32 @@ export function bulkOperationCost(
   const workersPerClient = Math.max(1, b.activeWorkers / Math.max(1, b.activeClients));
   const workers = Math.round(clients * workersPerClient);
   const items = Math.round(clients * perClientMonth(b) * b.daysInMonth / daysWithPadding(b));
+  // 새 달: ±1일 범위(그 달 + 2일)에서 근무가 있는 것은 앞 달 마지막 날 하루 — 식의 `perClientMonth × (날수 + 2) / 날수`가 하루치가 되게 넣는다.
+  const newMonthShare = 1 / daysWithPadding(b);
   const validation = estimateBulkValidationReads({
     kind,
     scoped,
     clients,
     workers,
     visibleClients: scoped ? Math.min(b.staffVisibleClients, b.activeClients) : b.activeClients,
-    perClientMonth: perClientMonth(b),
-    perWorkerMonth: perWorkerMonth(b),
+    perClientMonth: perClientMonth(b) * newMonthShare,
+    perWorkerMonth: perWorkerMonth(b) * newMonthShare,
     daysInMonth: b.daysInMonth,
     unitPriceDocs: b.unitPriceDocs,
   });
   const save = chunkedSaveCost(items, clients, workers, b.daysInMonth);
-  const refetch = clients * clientMonthCacheMissReads(perClientMonth(b), b.daysInMonth)
-    + Math.ceil(clients / 30) + (scoped ? clients : 0);
+  const requests = Math.ceil(clients / 30) + (scoped ? clients : 0);
+  const refetch = save.grouped
+    ? clients * CLIENT_MONTH_CACHE_HIT_READS + requests
+    : clients * clientMonthCacheMissReads(perClientMonth(b), b.daysInMonth) + requests;
   const readItems: ModelItem[] = [
-    { label: "패널 검증 조회(원본·대상 월·단가표)", count: validation.total, source: "bulkOperationCost.estimateBulkValidationReads" },
+    { label: "패널 검증 조회(원본·새 달 ±1일·단가표)", count: validation.total, source: "bulkOperationCost.estimateBulkValidationReads" },
     { label: `청크 ${save.chunks}개 서버 읽기`, count: save.reads, source: "bulkOperationCost.estimateBulkSaveCost", estimate: true },
-    { label: "적용 뒤 달력 재요청(대상자-월 미스)", count: refetch, source: "reportCache.getOrComputeClientMonthSchedules" },
+    {
+      label: save.grouped ? "적용 뒤 달력 재요청(write-through 히트 — 묶음순)" : "적용 뒤 달력 재요청(대상자-월 미스 — 날짜순)",
+      count: refetch,
+      source: "clientMonthWriteThrough · reportCache.getOrComputeClientMonthSchedules",
+    },
     {
       label: `근무자 ${workers}명 /api/schedules/mine 미스`,
       count: workers * workerMonthMissExtraReads(b),
@@ -450,7 +611,7 @@ export function bulkOperationCost(
   ];
   const writeItems: ModelItem[] = [
     { label: `근무 ${items} × 2(문서 + 감사) + 게이트·신호·레이트리밋`, count: save.writes, source: "routes/schedules.ts POST" },
-    { label: "재요청 캐시 쓰기", count: clients, source: "reportCache writeCache" },
+    ...(save.grouped ? [] : [{ label: "재요청 캐시 쓰기", count: clients, source: "reportCache writeCache" }]),
     { label: "근무자 월 캐시 다시 쓰기(/mine 미스)", count: workers, source: "reportCache writeCache workerMonth", estimate: true },
   ];
   return {
@@ -496,16 +657,31 @@ function totalOf(lines: DayLine[]): DayModel {
 
 const ROLE_HEADCOUNT: Record<Role, keyof Headcount> = { admin: "admins", staff: "staff", worker: "workers", coach: "coaches" };
 
-/** 평균일 — 세션 + 단건 저장 + 일괄(하루 평균) + 근무 밖 관리 저장 + 가입. */
+/**
+ * 리스너 증폭 — 오늘 근무가 저장될 때 관리자 홈 '오늘 근무'·변경 이력 패널을 열어 둔 사람마다 1(리스너는 결과가 바뀔 때 바뀐 문서를 과금하고
+ * rules도 다시 평가한다). 관리자 절반이 열어 둔다고 본다(추정).
+ */
+const OPEN_ADMIN_LISTENER_SHARE = 0.5;
+
+/** 평균일 — 세션 + 관리 화면 + 단건 저장 + 일괄(하루 평균) + 리포트·이월 미스 + 리스너 증폭 + 근무 밖 관리 저장 + 가입. */
 export function averageDay(b: BudgetBaselines, h: Headcount, a: BudgetAssumptions): DayModel {
   const lines: DayLine[] = (Object.keys(ROLE_HEADCOUNT) as Role[]).map((role) => {
     const people = h[ROLE_HEADCOUNT[role]];
+    const savings = repeatSessionSavings(role, b, a);
     return {
-      label: `세션 ${role} ${people}명 × ${a.sessionsPerDay}`,
-      reads: people * a.sessionsPerDay * sum(sessionReadItems(role, b, a)),
+      label: `세션 ${role} ${people}명 × ${a.sessionsPerDay}${savings > 0 && a.sessionsPerDay > 1 ? `(두 번째부터 −${savings})` : ""}`,
+      reads: people * sessionDayReads(role, b, a),
       writes: people * a.sessionsPerDay * sum(sessionWriteItems(role)),
       deletes: 0,
     };
+  });
+  const screens = h.admins * a.sessionsPerDay * a.adminScreensPerSession;
+  lines.push({
+    label: `관리 화면 ${Math.round(screens * 10) / 10}곳(평균 ${adminScreenReads(b, h)})`,
+    reads: screens * adminScreenReads(b, h),
+    writes: 0,
+    deletes: 0,
+    estimate: true,
   });
   const staffSave = singleSaveCost("staff", b, a);
   const adminSave = singleSaveCost("admin", b, a);
@@ -523,6 +699,27 @@ export function averageDay(b: BudgetBaselines, h: Headcount, a: BudgetAssumption
     reads: a.bulkOpsPerDay * bulk.reads,
     writes: a.bulkOpsPerDay * bulk.writes,
     deletes: a.bulkOpsPerDay * bulk.deletes,
+    estimate: true,
+  });
+  lines.push({
+    label: `급여·자부담 이번 달 미스 ${a.reportOpensPerDay}회`,
+    reads: a.reportOpensPerDay * reportMissReads(b),
+    writes: a.reportOpensPerDay * 2,
+    deletes: 0,
+    estimate: true,
+  });
+  lines.push({
+    label: `현황 이월 부분 미스 — 대상자 ${a.carryoverMissClientsPerDay}명`,
+    reads: a.carryoverMissClientsPerDay * queryReads(perClientMonth(b) * daysWithPadding(b) / b.daysInMonth),
+    writes: 0,
+    deletes: 0,
+    estimate: true,
+  });
+  lines.push({
+    label: `리스너 증폭 — 저장 ${a.singleSavesPerDay}건 × 열린 관리자 화면`,
+    reads: a.singleSavesPerDay * h.admins * OPEN_ADMIN_LISTENER_SHARE,
+    writes: 0,
+    deletes: 0,
     estimate: true,
   });
   lines.push({
@@ -763,9 +960,9 @@ export function formatBudgetReport(summary: BudgetSummary): string[] {
   }
   lines.push(
     "",
-    "── 모델 밖 (실측 계측기 전까지 세지 않는다 — B4 §4) ──",
-    "  리스너 증폭(변경 이력 패널·관리자 홈 오늘 근무), 30분 넘은 재접속의 리스너 재과금, 트랜잭션 경합 재시도,",
-    "  공휴일 수정 뒤 현황 이월 재계산(요청당 2달씩 ≈ 아래 S1), 가입 상한 뒤 거부 요청의 읽기 1건씩.",
+    "── 모델 밖 (계측기 readMeter의 실측으로 맞춘다 — 설계 D7-03) ──",
+    "  30분 넘은 재접속의 리스너 재과금, 트랜잭션 경합 재시도, 공휴일 수정 뒤 현황 이월 재계산(요청당 2달씩 ≈ 아래 S1),",
+    "  가입 상한 뒤 거부 요청의 읽기 1건씩, 지원인력이 10분 뒤 돌아와 다시 받는 /mine.",
   );
   return lines;
 }

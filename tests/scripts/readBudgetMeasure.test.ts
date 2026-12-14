@@ -5,6 +5,7 @@
 //  - 문서를 받는 `--detail`이나 상한을 넘는 규모는 `--yes` 없이 2단계 전에 멈춘다.
 import { describe, expect, it } from "vitest";
 import { runReadBudgetMeasurement } from "../../scripts/lib/readBudgetMeasure";
+import { MODEL_UPDATED_AT } from "../../scripts/lib/readBudgetModel";
 
 type Filter = [field: string, op: string, value: unknown];
 
@@ -99,7 +100,7 @@ describe("measure:read-budget 읽기 가드", () => {
     expect(billed.reads).toBeLessThan(600);
     // 예상은 2단계(스파이크 count()) 전에 출력된다.
     expect(output.indexOf("이 측정의 예상 읽기")).toBeLessThan(output.indexOf("동작 1회 스파이크"));
-    expect(output).toContain("모델 갱신 2026-11-19");
+    expect(output).toContain(`모델 갱신 ${MODEL_UPDATED_AT}`);
     expect(output).toContain("JSON_SUMMARY ");
   });
 

@@ -5,8 +5,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccessToken, getAdminProjectId, requireAdmin } from "@/server/firebase/admin";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { getFirestoreUsageToday } from "@/server/monitoring/firestoreUsage";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 export async function GET(request: NextRequest) {
+  meterRoute("GET /api/admin/read-usage");
   try {
     await requireAdmin(request.headers.get("authorization"), { allowMaintenance: true, checkRevoked: true });
     // 에뮬레이터(e2e·통합 테스트)에는 Cloud Monitoring이 없다 — 카드를 숨기게 한다.

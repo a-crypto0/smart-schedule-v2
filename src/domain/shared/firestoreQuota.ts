@@ -81,6 +81,11 @@ export function quotaDayStart(now: Date): Date {
   return candidate;
 }
 
+/** 한도 하루의 날짜 키 `YYYY-MM-DD`(태평양 날짜) — 읽기 계측 문서 `readMeter/{날짜}`의 id. */
+export function quotaDayKey(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: QUOTA_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
 /** 다음 초기화 시각. 하루가 23·25시간인 날도 있어 25시간 뒤의 하루 시작으로 구한다. */
 export function nextQuotaReset(now: Date): Date {
   return quotaDayStart(new Date(quotaDayStart(now).getTime() + 25 * HOUR_MS));

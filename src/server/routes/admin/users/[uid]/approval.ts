@@ -8,6 +8,7 @@ import { buildUserAdminAuditLog } from "@/domain/audit/auditLog";
 import { parseRolesInput, primaryRole } from "@/domain/access/roles";
 import { compensateAccountMutation } from "@/domain/admin/accountConsistency";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
+import { meterRoute } from "@/server/firebase/readMeter";
 
 // 회원가입 신청(approvalStatus: "pending") 계정의 승인/거절 — admin 전용.
 // 승인: Auth 계정 활성화 + isActive/approvalStatus 갱신. 가입은 항상 worker로
@@ -17,6 +18,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ uid: string }> },
 ) {
+  meterRoute("POST /api/admin/users/[uid]/approval");
   try {
     const actor = await requireAdmin(request.headers.get("authorization"), { checkRevoked: true });
     const { uid } = await params;

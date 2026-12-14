@@ -1,8 +1,9 @@
 // src/services/unit-price.service.ts
 import {
   collection, getDocs,
-  onSnapshot, query, where, orderBy, Unsubscribe,
+  query, where, orderBy, Unsubscribe,
 } from "firebase/firestore";
+import { listenMetered } from "./read-meter";
 import { db } from "@/lib/firestore";
 import { COLLECTIONS } from "@/constants";
 import type { UnitPrice } from "@/types";
@@ -19,7 +20,7 @@ export function subscribeUnitPricesByYear(
     orderBy("service"),
     orderBy("minMinutes")
   );
-  return onSnapshot(q, (snap) => {
+  return listenMetered("unitPrices.year", q, (snap) => {
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() } as UnitPrice)));
   }, (err) => notifySubscriptionError("subscribeUnitPrices", err));
 }
