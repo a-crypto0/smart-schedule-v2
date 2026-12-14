@@ -566,7 +566,12 @@ export function buildScheduleRecalcAuditLog(
   return {
     ...auditEnvelope("admin.schedule.recalc", actor, "schedule-recalc", timestamp),
     resource: "system",
-    summary: { ...summary, services: [...summary.services], ...(incomplete && { incomplete: true as const }) },
+    summary: {
+      ...summary,
+      services: [...summary.services],
+      ...(summary.dates && { dates: [...summary.dates] }),
+      ...(incomplete && { incomplete: true as const }),
+    },
   };
 }
 

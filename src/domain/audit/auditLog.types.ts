@@ -327,9 +327,14 @@ export interface ScheduleRecalcAuditLog extends AuditLogBase {
   resource: "system";
   resourceId: "schedule-recalc";
   summary: {
-    /** 고친 날짜 범위(YYYY-MM-DD, 양 끝 포함) */
+    /** 고친 날짜 범위(YYYY-MM-DD, 양 끝 포함) — 날짜 목록으로 고쳤으면 첫 날과 마지막 날 */
     from: string;
     to: string;
+    /** 공휴일 변경 뒤 바뀐 날짜만 고쳤을 때 그 날짜들 */
+    dates?: string[];
+    /** 자정 분할 변경 뒤 대상자 한 명만 고쳤을 때 */
+    clientId?: string;
+    clientName?: string;
     services: string[];
     changedCount: number;
     /** 그 사이 누가 근무를 고쳐 쓰지 않은 근무 */

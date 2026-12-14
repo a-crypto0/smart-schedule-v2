@@ -3,6 +3,7 @@
 // 대상자 편집 폼이 저장 요청으로 무엇을 보내는지 — 화면의 값 초기화(문서 → 입력 문자열)와 "빈 칸 = 삭제"(deleteFields).
 // 폼 상태를 훅(useClientEditorForm) 하나로 옮기기 전 동작을 고정한다(A6-075). 저장 규칙 자체는 clientEditorForm.test가 본다.
 // 저장된 복지부 배정을 바꾸면 이월이 다시 계산된다고 그 자리에서 알린다(설계 D6-02).
+// 자정 분할을 바꿔 저장하면 이미 저장된 근무를 다시 계산하는 알림(관리자)이나 관리자에게 부탁하라는 안내(사회복지사)를 띄운다(설계 E32).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@/types";
@@ -12,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   deleteClient: vi.fn(async () => {}),
   hardDeleteClient: vi.fn(async () => {}),
   toastError: vi.fn(),
+  toastPlain: vi.fn(),
+  previewScheduleRecalc: vi.fn(),
+  applyScheduleRecalc: vi.fn(),
 }));
 
 // 비활성화 확인 창의 정리 서비스는 근무·할 일 서비스(Firebase)를 끌어와 대신한다 — 건수는 끝나지 않는 약속(세는 중).
@@ -25,7 +29,11 @@ vi.mock("@/services/client.service", () => ({
   deleteClient: mocks.deleteClient,
   hardDeleteClient: mocks.hardDeleteClient,
 }));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: mocks.toastError } }));
+vi.mock("react-hot-toast", () => ({ default: Object.assign(mocks.toastPlain, { success: vi.fn(), error: mocks.toastError }) }));
+vi.mock("@/services/scheduleRecalc.service", () => ({
+  previewScheduleRecalc: mocks.previewScheduleRecalc,
+  applyScheduleRecalc: mocks.applyScheduleRecalc,
+}));
 
 import { ClientInlineEditor } from "@/features/settings/components/client/ClientInlineEditor";
 
@@ -213,5 +221,47 @@ describe("ClientInlineEditor 복지부 배정 변경 알림 (설계 D6-02)", () 
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("ClientInlineEditor 자정 분할 변경 뒤 다시 계산 (설계 E32)", () => {
+  const SPLIT_LABEL = "자정 기준 가산 분할을 바꿨습니다 — 이미 저장된 근무";
+  const toggleSplitAndSave = async () => {
+    fireEvent.click(screen.getByRole("checkbox", { name: "자정 기준 가산 분할" }));
+    await save();
+  };
+
+  it("관리자가 바꿔 저장하면 이 대상자의 활동지원·자부담 근무를 이번 달 1일부터 세고 다시 계산한다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 14));
+    mocks.previewScheduleRecalc.mockResolvedValue({ applied: false, changeCount: 3, byService: { 활동지원: 3 }, months: ["2026-12"] });
+    try {
+      renderEditor(FULL);
+      expect(screen.queryByRole("region", { name: SPLIT_LABEL })).toBeNull();
+      await toggleSplitAndSave();
+      const region = await screen.findByRole("region", { name: SPLIT_LABEL });
+      expect(region.textContent).toContain("2026-12-01 ~ 2027-03-02");
+      fireEvent.click(screen.getByRole("button", { name: "영향 받는 근무 세기" }));
+      await screen.findByText(/근무 3건의 가산/);
+      expect(mocks.previewScheduleRecalc).toHaveBeenCalledWith({
+        from: "2026-12-01", to: "2027-03-02", services: ["활동지원", "자부담"], clientId: "c1",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("다른 것만 고쳐 저장하면 알리지 않고, 사회복지사는 관리자에게 부탁하라는 안내만 받는다", async () => {
+    renderEditor(FULL);
+    await save();
+    expect(screen.queryByRole("region", { name: SPLIT_LABEL })).toBeNull();
+    expect(mocks.toastPlain).not.toHaveBeenCalled();
+  });
+
+  it("사회복지사가 바꿔 저장하면 다시 계산 칸 대신 안내만", async () => {
+    renderEditor(FULL, false);
+    await toggleSplitAndSave();
+    await waitFor(() => expect(mocks.toastPlain).toHaveBeenCalledWith(expect.stringContaining("관리자에게"), expect.anything()));
+    expect(screen.queryByRole("region", { name: SPLIT_LABEL })).toBeNull();
   });
 });

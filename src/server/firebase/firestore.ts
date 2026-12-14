@@ -7,6 +7,7 @@ export type {
   DocumentData,
   DocumentReference,
   Firestore,
+  Query,
   Timestamp,
   Transaction,
   WriteBatch,

@@ -1,7 +1,8 @@
 // tests/integration/scheduleRecalc.route.test.ts
 // '근무 다시 계산'(설계 E32 서버 몫 — D10-07) 통합 테스트 — **실제 Firestore**에서 미리 보기·실행·멱등과, 읽은 뒤 바뀐 근무를 덮어쓰지 않는
 // `lastUpdateTime` 조건(FAILED_PRECONDITION을 건너뜀으로 세는 판정)을 본다. 가짜 DB는 조건을 흉내 낼 뿐이라 SDK가 실제로 내는 오류 코드는
-// 여기서만 확인된다. 계획·검증·변경 이력 모양은 핸들러 테스트(`src/server/routes/admin/schedule-recalc.test.ts`).
+// 여기서만 확인된다. 계획·검증·변경 이력 모양은 핸들러 테스트(`src/server/routes/admin/schedule-recalc.test.ts`). 날짜 목록·대상자 한 명(설계 E32 —
+// U37)은 실제 Firestore에서 조회(대상자 + 서비스 in + 날짜 범위, 인력 + 날짜 범위)가 도는지만 — 계획은 `schedule-recalc.targets.test.ts`.
 // Auth는 메모리 대역(토큰 = uid)이고 Firestore는 에뮬레이터 그대로다.
 //
 // 실행: npm run test:integration (firebase emulators:exec가 FIRESTORE_EMULATOR_HOST를 세팅).
@@ -68,6 +69,24 @@ beforeEach(async () => {
 });
 
 describe("POST /api/admin/schedule-recalc — 실제 Firestore", () => {
+  it("날짜 목록과 대상자 한 명으로 고르면 그 날짜·그 대상자의 근무만 고친다(설계 E32)", async () => {
+    const batch = db().batch();
+    batch.set(db().collection("clients").doc("c2"), { name: "박서연", isActive: true });
+    batch.set(db().collection("schedules").doc("x1"), shift({ date: "2026-12-25" }));
+    batch.set(db().collection("schedules").doc("x2"), shift({ date: "2026-12-25", clientId: "c2", clientName: "박서연" }));
+    batch.set(db().collection("schedules").doc("t1"), shift({ service: "활동지원", date: "2026-12-25", hours: 4, bonusHours: 0 }));
+    await batch.commit();
+
+    const preview = await post({ dates: ["2026-12-25"], services: ["활동지원", "자부담", "돌봄코치"], clientId: "c1" });
+    expect(preview.status).toBe(200);
+    expect((preview.body.items as Array<{ id: string }>).map((item) => item.id).sort()).toEqual(["t1", "x1"]);
+    const applied = await post({ dates: ["2026-12-25"], services: ["돌봄코치"], clientId: "c1", apply: true });
+    expect(applied.body).toMatchObject({ applied: true, updatedCount: 1 });
+    expect((await db().collection("schedules").doc("x1").get()).data()).toMatchObject({ hours: 4 });
+    expect((await db().collection("schedules").doc("x2").get()).data()).toMatchObject({ hours: 3.5 });
+    expect((await db().collection("schedules").doc("s1").get()).data()).toMatchObject({ hours: 3.5 });
+  });
+
   it("미리 보기는 쓰지 않고, 실행은 근무와 캐시 게이트·신호·변경 이력을 쓰며, 다시 실행하면 바뀐 것이 없다", async () => {
     const preview = await post(DECEMBER);
     expect(preview).toMatchObject({ status: 200, body: { applied: false, readCount: 3, changeCount: 2 } });

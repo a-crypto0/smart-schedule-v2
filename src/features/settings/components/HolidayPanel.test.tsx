@@ -4,9 +4,11 @@
 // 사실과 할 일을 알리는지, 삭제를 묻는지, 불러온 해를 목록에 보여 주는지(A6-006).
 // API 키는 "저장됨" 여부만 받고 원문을 화면에 올리지 않는지(B5-027).
 // 불러오기 결과가 새로 생긴 날·수동이라 둔 날을 닫을 때까지 보이고, 자동 추가 표시가 수동과 다른지(설계 D4-06).
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+// 바뀐 날짜를 모아 '영향 받는 근무' 칸이 세고 다시 계산하는지 — 지난 달 날짜는 기본으로 뺀다(설계 E32).
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Holiday } from "@/types";
+import { HOLIDAY_RECALC_SERVICES } from "@/domain/schedule/scheduleRecalcTargets";
 
 const services = vi.hoisted(() => ({
   isHolidayApiKeyConfigured: vi.fn(async () => true),
@@ -17,6 +19,8 @@ const services = vi.hoisted(() => ({
   deleteHoliday: vi.fn(async () => {}),
 }));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const recalc = vi.hoisted(() => ({ previewScheduleRecalc: vi.fn(), applyScheduleRecalc: vi.fn() }));
+vi.mock("@/services/scheduleRecalc.service", () => recalc);
 
 vi.mock("@/services/holiday.service", () => {
   // 화면은 `instanceof`로 실패한 달을 꺼낸다. 진짜 모듈은 Firebase를 불러와 여기서는 같은 모양의
@@ -34,6 +38,7 @@ const { HolidayPanel } = await import("./HolidayPanel");
 const { HolidayImportError } = await import("@/services/holiday.service");
 
 const YEAR = new Date().getFullYear();
+const RECALC_LABEL = "공휴일이 바뀐 날짜 — 이미 저장된 근무";
 const NEXT = YEAR + 1;
 
 /** 구독한 연도마다 그 해 공휴일을 돌려준다 — 목록이 어느 해를 보여 주는지 확인하려고. */
@@ -71,7 +76,7 @@ describe("HolidayPanel", () => {
   it("공휴일을 바꿔도 이미 저장된 근무의 가산은 그대로라고 안내한다", async () => {
     await renderPanel();
     expect(screen.queryByText(/자동 가산/)).toBeNull();
-    expect(screen.getByText(/이미 저장된 근무의 가산은 바뀌지 않/)).toBeTruthy();
+    expect(screen.getByText(/이미 저장된 근무의 가산은 저절로 바뀌지 않/)).toBeTruthy();
   });
 
   it("삭제는 날짜·이름을 보여 묻고, 취소하면 지우지 않는다", async () => {
@@ -81,14 +86,14 @@ describe("HolidayPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: `${YEAR}-10-03 개천절 삭제` }));
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(confirmSpy.mock.calls[0][0]).toContain(`${YEAR}-10-03 개천절`);
-    expect(confirmSpy.mock.calls[0][0]).toContain("이미 저장된 근무의 가산은 바뀌지 않습니다");
+    expect(confirmSpy.mock.calls[0][0]).toContain("이미 저장된 근무의 가산은 저절로 바뀌지 않습니다");
     expect(services.deleteHoliday).not.toHaveBeenCalled();
 
     confirmSpy.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: `${YEAR}-10-03 개천절 삭제` }));
     await waitFor(() => expect(services.deleteHoliday).toHaveBeenCalledWith(`${YEAR}-10-03`));
     await waitFor(() => expect(toastMock.success).toHaveBeenCalled());
-    expect(toastMock.success.mock.calls[0][0]).toContain("다시 저장");
+    expect(toastMock.success.mock.calls[0][0]).toContain("다시 계산");
   });
 
   it("다른 해를 불러오면 목록도 그 해로 바뀐다", async () => {
@@ -103,9 +108,9 @@ describe("HolidayPanel", () => {
     await waitFor(() => expect(screen.getByText(`${NEXT}-01-01`)).toBeTruthy());
     expect(screen.queryByText(`${YEAR}-10-03`)).toBeNull();
     expect((screen.getByRole("combobox", { name: "조회 연도" }) as HTMLSelectElement).value).toBe(String(NEXT));
-    // 새로 저장한 날짜를 알리고 그날 근무를 다시 저장하라고 한다.
+    // 새로 저장한 날짜를 알리고 그날 근무를 다시 계산하라고 한다.
     expect(toastMock.success.mock.calls[0][0]).toContain(`${NEXT}-01-01`);
-    expect(toastMock.success.mock.calls[0][0]).toContain("다시 저장");
+    expect(toastMock.success.mock.calls[0][0]).toContain("다시 계산");
   });
 
   it("일부 달이 실패하면 실패한 달과 '저장하지 않음'을 오류로 알린다", async () => {
@@ -195,7 +200,7 @@ describe("HolidayPanel", () => {
     expect(result.textContent).toContain("수동으로 넣은 날이라 그대로 둔 날 1건");
     expect(result.textContent).toContain("불러온 이름: 전국동시지방선거");
 
-    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(within(result).getByRole("button", { name: "닫기" }));
     expect(screen.queryByRole("region", { name: `${YEAR}년 불러오기 결과` })).toBeNull();
 
     services.fetchAndSaveHolidays.mockResolvedValue({ count: 3, changedDates: [], created: [], keptManual: [] });
@@ -220,6 +225,41 @@ describe("HolidayPanel", () => {
 
     await importYear(YEAR);
     expect(toastMock.success.mock.calls[0][0]).toContain("바뀐 것이 없습니다");
-    expect(toastMock.success.mock.calls[0][0]).not.toContain("다시 저장");
+    expect(toastMock.success.mock.calls[0][0]).not.toContain("다시 계산");
+    expect(screen.queryByRole("region", { name: RECALC_LABEL })).toBeNull();
+  });
+
+  it("바뀐 날짜를 모아 영향 받는 근무를 세고 다시 계산한다 — 지난 달 날짜는 고를 때만(설계 E32)", async () => {
+    const services6 = [...HOLIDAY_RECALC_SERVICES];
+    services.fetchAndSaveHolidays.mockResolvedValue({ count: 1, changedDates: [`${YEAR - 1}-12-25`], created: [], keptManual: [] });
+    services.addHoliday.mockResolvedValue([`${NEXT}-01-01`]);
+    recalc.previewScheduleRecalc.mockResolvedValue({ applied: false, changeCount: 2, byService: { 활동지원: 2 }, months: [`${NEXT}-01`] });
+    recalc.applyScheduleRecalc.mockResolvedValue({ applied: true, changeCount: 2, updatedCount: 2, skippedCount: 0, months: [`${NEXT}-01`] });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await renderPanel();
+    expect(screen.queryByRole("region", { name: RECALC_LABEL })).toBeNull();
+
+    await importYear(YEAR - 1);
+    fireEvent.change(screen.getByPlaceholderText("공휴일명"), { target: { value: "센터 휴무" } });
+    fireEvent.change(document.querySelector('input[type="date"]') as HTMLInputElement, { target: { value: `${NEXT}-01-01` } });
+    fireEvent.click(screen.getByRole("button", { name: "추가" }));
+    const region = await screen.findByRole("region", { name: RECALC_LABEL });
+    await waitFor(() => expect(region.textContent).toContain(`바뀐 날짜: ${YEAR - 1}-12-25, ${NEXT}-01-01`));
+
+    fireEvent.click(within(region).getByRole("button", { name: "영향 받는 근무 세기" }));
+    await within(region).findByText(/근무 2건의 가산/);
+    expect(recalc.previewScheduleRecalc).toHaveBeenLastCalledWith({ dates: [`${NEXT}-01-01`], services: services6 });
+    fireEvent.click(within(region).getByRole("button", { name: "2건 다시 계산" }));
+    await within(region).findByText("근무 2건을 다시 계산했습니다.");
+    expect(recalc.applyScheduleRecalc).toHaveBeenCalledWith({ dates: [`${NEXT}-01-01`], services: services6 });
+
+    // 지난 달 날짜를 넣으면 대상이 바뀌어 다시 센다.
+    fireEvent.click(within(region).getByRole("checkbox", { name: /지난 달 날짜 1일도 다시 계산/ }));
+    fireEvent.click(within(region).getByRole("button", { name: "영향 받는 근무 세기" }));
+    await waitFor(() => expect(recalc.previewScheduleRecalc).toHaveBeenLastCalledWith({
+      dates: [`${YEAR - 1}-12-25`, `${NEXT}-01-01`], services: services6,
+    }));
+    fireEvent.click(within(region).getByRole("button", { name: "닫기" }));
+    expect(screen.queryByRole("region", { name: RECALC_LABEL })).toBeNull();
   });
 });

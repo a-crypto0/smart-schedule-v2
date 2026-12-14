@@ -1,5 +1,6 @@
 // src/features/settings/components/HolidayPanel.tsx
 // 공휴일 관리 — API 키·불러오기(`useHolidayImport` — 수동 날짜는 덮지 않고 결과를 남긴다, 설계 D4-06)·수동 추가·연도별 목록.
+// 추가·삭제·불러오기로 바뀐 날짜는 닫을 때까지 모아 '영향 받는 근무' 알림(`HolidayRecalcNotice` — 설계 E32)에 넘긴다.
 "use client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -8,6 +9,8 @@ import { HolidayApiKeySection, type HolidayApiKeyStatus } from "@/features/setti
 import { isHolidayApiKeyConfigured, subscribeHolidaysByYear, addHoliday, deleteHoliday } from "@/services/holiday.service";
 import { NOTICE_DURATION, RESAVE_HINT, useHolidayImport } from "@/features/settings/components/useHolidayImport";
 import { HolidayImportResult } from "@/features/settings/components/HolidayImportResult";
+import { HolidayImportBox } from "@/features/settings/components/HolidayImportBox";
+import { HolidayRecalcNotice } from "@/features/settings/components/HolidayRecalcNotice";
 import toast from "react-hot-toast";
 import type { Holiday } from "@/types";
 
@@ -15,7 +18,9 @@ export function HolidayPanel() {
   const [keyStatus, setKeyStatus] = useState<HolidayApiKeyStatus>("loading");
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [viewYear, setViewYear] = useState(new Date().getFullYear());
-  const { fetchYear, setFetchYear, loading, handleFetch, outcome, dismissOutcome } = useHolidayImport(keyStatus, setViewYear);
+  const [recalcDates, setRecalcDates] = useState<string[]>([]);
+  const noteChangedDates = (dates: string[]) => setRecalcDates((prev) => [...new Set([...prev, ...dates])].sort());
+  const { fetchYear, setFetchYear, loading, handleFetch, outcome, dismissOutcome } = useHolidayImport(keyStatus, setViewYear, noteChangedDates);
   const [newDate, setNewDate] = useState("");
   const [newName, setNewName] = useState("");
 
@@ -35,7 +40,10 @@ export function HolidayPanel() {
       const changedDates = await addHoliday(newDate, newName.trim());
       setNewDate(""); setNewName("");
       if (changedDates.length === 0) toast.success("이미 같은 이름으로 등록된 공휴일입니다. 바뀐 것이 없습니다.");
-      else toast.success(`${newDate} 공휴일이 추가됐습니다. ${RESAVE_HINT}`, { duration: NOTICE_DURATION });
+      else {
+        noteChangedDates(changedDates);
+        toast.success(`${newDate} 공휴일이 추가됐습니다. ${RESAVE_HINT}`, { duration: NOTICE_DURATION });
+      }
     } catch {
       toast.error("추가 중 오류가 발생했습니다.");
     }
@@ -46,6 +54,7 @@ export function HolidayPanel() {
     if (!confirm(`${holiday.date} ${holiday.name}을(를) 공휴일에서 삭제할까요?\n${RESAVE_HINT}`)) return;
     try {
       await deleteHoliday(holiday.date);
+      noteChangedDates([holiday.date]);
       toast.success(`${holiday.date} ${holiday.name}을(를) 삭제했습니다. ${RESAVE_HINT}`, { duration: NOTICE_DURATION });
     } catch {
       toast.error("삭제 중 오류가 발생했습니다.");
@@ -61,43 +70,21 @@ export function HolidayPanel() {
     <div className="space-y-6">
       <SettingsPanelHeader
         title="공휴일 관리"
-        description="공휴일은 달력에 표시되고, 앞으로 저장하는 근무의 휴일 가산과 급여·자부담 정산에 쓰입니다. 이미 저장된 근무의 가산은 바뀌지 않으니, 근무를 넣은 뒤 공휴일을 바꿨다면 그 날짜 근무를 근무 창에서 다시 저장하세요."
+        description="공휴일은 달력에 표시되고, 앞으로 저장하는 근무의 휴일 가산과 급여·자부담 정산에 쓰입니다. 이미 저장된 근무의 가산은 저절로 바뀌지 않으니, 공휴일을 바꾸면 나타나는 '공휴일이 바뀐 날짜' 칸에서 그 날짜 근무를 다시 계산하세요."
       />
 
       <HolidayApiKeySection status={keyStatus} onSaved={() => setKeyStatus("saved")} />
 
-      <div className="bg-primary/5 rounded-xl p-4 border border-primary/20">
-        <div className="flex items-center gap-2 mb-3">
-          <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-          <span className="text-sm font-medium text-foreground">공휴일 자동 불러오기</span>
-        </div>
-        <div className="flex gap-2 items-center">
-          <select
-            value={fetchYear}
-            onChange={(e) => setFetchYear(Number(e.target.value))}
-            className="settings-select"
-          >
-            {[currentYear - 1, currentYear, currentYear + 1].map(y => (
-              <option key={y} value={y}>{y}년</option>
-            ))}
-          </select>
-          <Button size="sm" onClick={handleFetch} disabled={loading || keyStatus === "loading" || keyStatus === "missing"}>
-            {loading ? (
-              <span className="flex items-center gap-1.5">
-                <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
-                불러오는 중
-              </span>
-            ) : "불러오기"}
-          </Button>
-        </div>
-      </div>
+      <HolidayImportBox
+        fetchYear={fetchYear}
+        setFetchYear={setFetchYear}
+        loading={loading}
+        disabled={keyStatus === "loading" || keyStatus === "missing"}
+        onFetch={handleFetch}
+      />
 
       {outcome && <HolidayImportResult outcome={outcome} onClose={dismissOutcome} />}
+      {recalcDates.length > 0 && <HolidayRecalcNotice dates={recalcDates} onClose={() => setRecalcDates([])} />}
 
       <div className="bg-muted/50 rounded-xl p-4 border border-border">
         <div className="flex items-center gap-2 mb-3">

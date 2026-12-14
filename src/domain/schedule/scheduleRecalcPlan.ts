@@ -136,11 +136,19 @@ function describeChange(after: RecalcUpdate["after"], row: RecalcScheduleRow): s
  * - 활동지원·자부담: `bonusHours`만(일 4h 캡을 근무자·날짜 그룹으로 다시 배분). `rows`는 범위보다 넓게 읽은 것(`scheduleReadRange`)이고,
  *   범위 안 근무와 캡 그룹을 함께 쓰는 범위 밖 근무도 고친다 — 그룹의 한쪽만 고치면 합이 4h를 넘거나 모자란다.
  * - 그 밖(방문요양·방문목욕·돌봄코치·일용근로): 범위 안 근무의 `hours`·`bonusHours`를 `calcWork`로 — 저장 경로(`buildPendingScheduleWrite`)와 같다.
+ * - `clientId`를 주면 그 대상자의 근무만 고칠 대상이다(자정 분할 변경 — `src/domain/schedule/scheduleRecalcTargets.ts`). 같은 인력의 다른
+ *   대상자 활동지원·자부담 근무는 `rows`에 함께 넣어야 하고, 캡 그룹을 함께 쓸 때만 고친다.
  */
 export function planScheduleRecalc<T extends RecalcScheduleRow>(
   rows: readonly T[],
-  { splitClientIds, holidaySet, range = {} }: { splitClientIds: ReadonlySet<string>; holidaySet: Set<string>; range?: RecalcRange },
+  { splitClientIds, holidaySet, range = {}, clientId }: {
+    splitClientIds: ReadonlySet<string>;
+    holidaySet: Set<string>;
+    range?: RecalcRange;
+    clientId?: string;
+  },
 ): Array<RecalcUpdate<T>> {
+  const isTarget = (row: RecalcScheduleRow) => isInRecalcRange(row, range) && (clientId === undefined || row.clientId === clientId);
   const withSplit = rows.map((row) => ({ row, splitBonusAtMidnight: splitClientIds.has(row.clientId) }));
   const typeA = withSplit.filter(({ row }) => isTypeABonusService(row.service));
   const typeAInputs = typeA.map(({ row, splitBonusAtMidnight }) => ({ ...row, splitBonusAtMidnight }));
@@ -153,7 +161,7 @@ export function planScheduleRecalc<T extends RecalcScheduleRow>(
   ];
   const touchedGroups = new Set<string>();
   typeAInputs.forEach((input, index) => {
-    if (isVacantWorkerId(input.workerId) || !isInRecalcRange(input, range)) return;
+    if (isVacantWorkerId(input.workerId) || !isTarget(input)) return;
     groupKeys(input, index).forEach((key) => touchedGroups.add(key));
   });
 
@@ -161,7 +169,7 @@ export function planScheduleRecalc<T extends RecalcScheduleRow>(
   typeAInputs.forEach((input, index) => {
     const { row } = typeA[index];
     const shared = !isVacantWorkerId(input.workerId) && groupKeys(input, index).some((key) => touchedGroups.has(key));
-    if (!isInRecalcRange(input, range) && !shared) return;
+    if (!isTarget(input) && !shared) return;
     const after: RecalcUpdate["after"] = {};
     const bonusHours = allocatedOrUncappedTypeABonusMinutes(input, allocation, holidaySet) / 60;
     if (differs(row.bonusHours, bonusHours)) after.bonusHours = bonusHours > 0 ? bonusHours : null;
@@ -170,7 +178,7 @@ export function planScheduleRecalc<T extends RecalcScheduleRow>(
   });
 
   for (const { row, splitBonusAtMidnight } of withSplit) {
-    if (isTypeABonusService(row.service) || !isInRecalcRange(row, range)) continue;
+    if (isTypeABonusService(row.service) || !isTarget(row)) continue;
     const calc = calcWork({ ...row, splitBonusAtMidnight }, holidaySet);
     const hours = calc.effectiveMinutes / 60;
     const bonusHours = calc.bonusMinutes / 60;

@@ -44,6 +44,8 @@ vi.mock("@/services/worker-directory.service", () => ({
 }));
 // 대상자 비활성화 확인 창의 정리 서비스는 근무·할 일 서비스(Firebase)를 끌어와 대신한다.
 vi.mock("@/services/client-cleanup.service", () => ({ countClientFollowUps: vi.fn(), cleanUpClientFollowUps: vi.fn(), ClientCleanupError: Error }));
+// 대상자 편집의 자정 분할 다시 계산 알림이 부르는 서비스(Firebase를 끌어온다).
+vi.mock("@/services/scheduleRecalc.service", () => ({ previewScheduleRecalc: vi.fn(), applyScheduleRecalc: vi.fn() }));
 // 계정 확인 창의 건수·남은 키 서비스는 Firestore를 끌어와 대신한다.
 vi.mock("@/services/account-followups.service", () => ({ countAccountFollowUps: vi.fn(), loadAccountLeftovers: vi.fn(), clearAccountLeftovers: vi.fn() }));
 vi.mock("@/services/team-config.service", () => ({

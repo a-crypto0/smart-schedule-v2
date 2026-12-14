@@ -15,6 +15,7 @@ import { subscribeDashboardClientsForUser } from "@/services/client.service";
 import { subscribeWorkers } from "@/services/worker-directory.service";
 import { subscribeTodosByDateRangeForUser, toggleTodoDone } from "@/services/todo.service";
 import type { AppUser, Client, HouseCoachShift, Schedule, Todo, Worker } from "@/types";
+import { useVoucherBalances, type ClientVoucherBalances } from "./useVoucherBalances";
 
 /**
  * 오늘 화면에 보일 내 주거코치 근무 — 오늘 시작한 것 + 어제 시작해 오늘 끝나는 근무(익일 종료).
@@ -75,6 +76,32 @@ function useMyCoachShifts(uid: string | undefined, enabled: boolean, fromDate: s
   return { coachShifts, loaded };
 }
 
+/** 담당 대상자 카드의 숫자 — 오늘 시간(가산 포함)·이번 주 건수·오늘 기준 잔액(사회복지사 홈만, 설계 D6-11). */
+function buildClientStats(
+  clients: Client[],
+  todaySchedules: Schedule[],
+  weekSchedules: Schedule[],
+  balances: Record<string, ClientVoucherBalances>,
+): Record<string, ClientCardStats> {
+  const stats: Record<string, ClientCardStats> = {};
+  clients.forEach((client) => {
+    stats[client.id] = { todayHours: 0, upcomingCount: 0, balances: balances[client.id] };
+  });
+  todaySchedules.forEach((schedule) => {
+    if (stats[schedule.clientId]) stats[schedule.clientId].todayHours += schedule.hours + (schedule.bonusHours ?? 0);
+  });
+  weekSchedules.forEach((schedule) => {
+    if (stats[schedule.clientId]) stats[schedule.clientId].upcomingCount += 1;
+  });
+  return stats;
+}
+
+export interface ClientCardStats {
+  todayHours: number;
+  upcomingCount: number;
+  balances?: ClientVoucherBalances;
+}
+
 export function useDashboardOverview() {
   const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
@@ -100,6 +127,8 @@ export function useDashboardOverview() {
   // (관리자는 clientScope가 null이라 센터 전체 ≈1,600건). 그리는 범위로 좁힌다.
   const isAdminViewer = hasRole(user, "admin");
   const scheduleRangeEnd = isAdminViewer ? todayStr : weekEndStr;
+  // 사회복지사 홈은 오늘 기준 잔액 때문에 1일부터 받는다 — 대상자-월 캐시라 같은 달이면 요청이 늘지 않는다(설계 D6-11).
+  const scheduleRangeStart = isStaffViewer ? `${todayStr.slice(0, 8)}01` : todayStr;
 
   useEffect(() => {
     setClientsLoaded(false);
@@ -143,7 +172,7 @@ export function useDashboardOverview() {
     setSchedulesLoaded(false);
     setTodosLoaded(false);
     const unsubscribeSchedules = subscribeSchedulesByDateRangeForUser(
-      todayStr,
+      scheduleRangeStart,
       scheduleRangeEnd,
       user,
       clientScope,
@@ -174,7 +203,7 @@ export function useDashboardOverview() {
       unsubscribeSchedules();
       unsubscribeTodos();
     };
-  }, [clientScope, todayStr, user, scheduleRangeEnd]);
+  }, [clientScope, todayStr, user, scheduleRangeStart, scheduleRangeEnd]);
 
   const assignedClients = useMemo(() => getAssignedClients(user, clients), [clients, user]);
 
@@ -204,21 +233,11 @@ export function useDashboardOverview() {
         && assignedClients.some((client) => client.id === schedule.clientId);
     });
   }, [assignedClients, namedSchedules, today]);
-  const clientStats = useMemo(() => {
-    const stats: Record<string, { todayHours: number; upcomingCount: number }> = {};
-    assignedClients.forEach((client) => {
-      stats[client.id] = { todayHours: 0, upcomingCount: 0 };
-    });
-    todaySchedules.forEach((schedule) => {
-      if (stats[schedule.clientId]) {
-        stats[schedule.clientId].todayHours += schedule.hours + (schedule.bonusHours ?? 0);
-      }
-    });
-    weekSchedules.forEach((schedule) => {
-      if (stats[schedule.clientId]) stats[schedule.clientId].upcomingCount += 1;
-    });
-    return stats;
-  }, [assignedClients, todaySchedules, weekSchedules]);
+  const voucherBalances = useVoucherBalances({ user, clients: assignedClients, schedules: namedSchedules, today: todayStr, enabled: isStaffViewer });
+  const clientStats = useMemo(
+    () => buildClientStats(assignedClients, todaySchedules, weekSchedules, voucherBalances),
+    [assignedClients, todaySchedules, weekSchedules, voucherBalances],
+  );
 
   // 담당 대상자에 연결된 지원인력(worker 역할) — assignedStaffIds ∩ worker 디렉터리. 중복 제거·이름순.
   const connectedWorkers = useMemo(() => {
