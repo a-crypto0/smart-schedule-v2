@@ -44,7 +44,7 @@ import { fetchAiConfigured, parseAvailabilityText } from "./ai-parse.service";
 import { fetchRosterAiConfigured } from "./ai-roster.service";
 import { deleteClient, hardDeleteClient, saveClient, saveClientsBatch } from "./client.service";
 import {
-  changeOwnPassword, createAccount, fetchDataResetState, resetAccountPassword, resetApplicationData, resolveSignupRequest,
+  changeOwnPassword, checkAccountConsistency, createAccount, fetchDataResetState, resetAccountPassword, resetApplicationData, resolveSignupRequest,
   toggleUserActive, updateAccount,
 } from "./account.service";
 import { deleteUnitPrice, saveUnitPrice, saveUnitPricesBatch } from "./unit-price.service";
@@ -335,6 +335,9 @@ const cases: Case[] = [
     result: { status: "running", currentCollectionIndex: 2 },
     failure: { kind: "code", fallback: "data-reset-state-failed" },
   },
+  { name: "checkAccountConsistency", run: () => checkAccountConsistency(), requests: [{ url: "/api/admin/accounts", headers: AUTH }],
+    okReply: { consistent: true, issues: [] }, result: { consistent: true, issues: [] },
+    failure: { kind: "code", fallback: "account-check-failed" } },
   { name: "saveUnitPrice",
     run: () => saveUnitPrice(PRICE, "u-1"),
     requests: [{ url: "/api/unit-prices", method: "POST", headers: JSON_AUTH, json: { items: [{ ...(PRICE as object), id: "u-1" }] } }],

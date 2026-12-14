@@ -5,6 +5,7 @@
 // - 구독이 거부·실패해도 로딩을 푼다(A6-004: 주거코치+지원인력 겸직의 근무 구독이 rules에 거부되면
 //   오류 토스트만 뜨고 홈이 스켈레톤에서 끝나지 않았다).
 // - 주거코치 전용은 대상자·근무·할일을 읽을 수 없는 역할이라 오늘 내 주거코치 근무만 읽는다(A6-005).
+// - 겸직은 역할마다 자기 카드 — 주거코치 역할이 있으면 코치 근무를 읽고, 지원인력이고 관리자·사회복지사가 아니면 '다음 근무'(설계 D9-03).
 // - 근무의 인력 이름은 현재 이름 먼저(설계 D3-04) — 관리자·사회복지사는 인력 디렉터리(관리자 홈은 이것 때문에 +1읽기), 지원인력은 본인 이름.
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -77,7 +78,7 @@ describe("useDashboardOverview — 역할 행렬", () => {
     vi.restoreAllMocks();
   });
 
-  it("근무 구독이 거부되면 로딩을 풀고 실패를 알린다 — 스켈레톤에서 멈추지 않는다(A6-004)", () => {
+  it("근무 구독이 거부되면 로딩을 풀고 실패를 알린다 — 스켈레톤에서 멈추지 않는다(A6-004)", async () => {
     mocks.user = COACH_WORKER;
     // rules가 쿼리를 거부한 상황: 스냅샷 없이 오류 콜백만 온다.
     mocks.schedules.mockImplementation((...args: unknown[]) => {
@@ -85,11 +86,12 @@ describe("useDashboardOverview — 역할 행렬", () => {
       return () => {};
     });
     const { result } = renderHook(() => useDashboardOverview());
+    await act(async () => {}); // 겸직이라 주거코치 근무도 받는다
     expect(result.current.isLoading).toBe(false);
     expect(result.current.loadFailed).toBe(true);
   });
 
-  it("할일·대상자 구독이 거부돼도 같다", () => {
+  it("할일·대상자 구독이 거부돼도 같다", async () => {
     mocks.user = COACH_WORKER;
     const deny = (index: number) => (...args: unknown[]) => {
       (args[index] as ((error: unknown) => void) | undefined)?.(new Error("permission-denied"));
@@ -98,17 +100,43 @@ describe("useDashboardOverview — 역할 행렬", () => {
     mocks.todos.mockImplementation(deny(5));
     mocks.clients.mockImplementation(deny(2));
     const { result } = renderHook(() => useDashboardOverview());
+    await act(async () => {});
     expect(result.current.isLoading).toBe(false);
     expect(result.current.loadFailed).toBe(true);
   });
 
-  it("주거코치+지원인력 겸직은 근무를 본인 계정(user)으로 구독하고 코치 근무는 읽지 않는다", () => {
+  it("주거코치+지원인력 겸직은 근무를 본인 계정(user)으로 구독하고, 코치 근무도 읽고 '다음 근무'도 보인다(설계 D9-03)", async () => {
     mocks.user = COACH_WORKER;
+    vi.useFakeTimers({ now: new Date("2026-11-09T07:00:00"), toFake: ["Date"] });
+    mocks.coachShifts.mockResolvedValue([shift({ id: "mine", coachId: "cw-1" })]);
     const { result } = renderHook(() => useDashboardOverview());
+    vi.useRealTimers();
+    expect(result.current.isLoading).toBe(true);
+    await act(async () => {});
     expect(result.current.isLoading).toBe(false);
     expect(result.current.isCoachOnly).toBe(false);
+    expect(result.current.showsCoachShifts).toBe(true);
+    expect(result.current.showsNextShift).toBe(true);
     expect(mocks.schedules).toHaveBeenCalledWith(expect.any(String), expect.any(String), COACH_WORKER, expect.any(Array), expect.any(Function), expect.any(Function));
-    expect(mocks.coachShifts).not.toHaveBeenCalled();
+    expect(mocks.coachShifts).toHaveBeenCalledWith(["cw-1"], "2026-11-08", "2026-11-09");
+    expect(result.current.todayCoachShifts.map((row) => row.id)).toEqual(["mine"]);
+  });
+
+  it.each<[string, string[], boolean, boolean]>([
+    ["관리자+주거코치", ["admin", "coach"], true, false],
+    ["사회복지사+주거코치", ["staff", "coach"], true, false],
+    ["사회복지사+지원인력", ["staff", "worker"], false, false],
+    ["지원인력 전용", ["worker"], false, true],
+    ["사회복지사 전용", ["staff"], false, false],
+  ])("%s — 코치 근무 읽기 %s · 다음 근무 %s (설계 D9-03)", async (_label, roles, readsCoach, nextShift) => {
+    mocks.user = { uid: "u-1", name: "사용자", role: roles[0], roles, isActive: true } as AppUser;
+    const { result } = renderHook(() => useDashboardOverview());
+    await act(async () => {});
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.showsCoachShifts).toBe(readsCoach);
+    expect(result.current.showsNextShift).toBe(nextShift);
+    if (readsCoach) expect(mocks.coachShifts).toHaveBeenCalledTimes(1);
+    else expect(mocks.coachShifts).not.toHaveBeenCalled();
   });
 
   it("주거코치 전용은 오늘(+ 어제 시작한 밤 근무) 내 주거코치 근무를 한 번 읽어 보인다(A6-005)", async () => {

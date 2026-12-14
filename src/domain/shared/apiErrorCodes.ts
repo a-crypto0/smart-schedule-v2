@@ -220,8 +220,6 @@ export const API_ERROR_CODES = {
   // 가입 대기·일일 상한은 서버 오류가 아니라 한도다(500이면 오류 모니터링이 오염된다).
   "signup-paused": { group: "signup", status: 429, message: "승인을 기다리는 가입 신청이 많아 지금은 받지 않습니다. 센터 관리자에게 문의해 주세요." },
   "signup-daily-limit": { group: "signup", status: 429, message: "오늘은 가입 신청을 더 받을 수 없습니다. 내일 다시 시도하거나 센터 관리자에게 문의해 주세요." },
-  // 최초 설정 — 비밀값이 없거나 틀린 GET은 둘 다 404 `setup-unavailable`(설정 화면이 있는지 드러내지 않는다).
-  "setup-unavailable": { group: "signup", status: 404, message: "최초 설정을 할 수 없습니다. 설정 주소를 다시 확인해 주세요." },
   "setup-not-configured": { group: "signup", status: 503, message: "서버에 최초 설정 비밀값이 없습니다. 배포 환경변수 설정이 필요합니다." },
   "setup-forbidden": { group: "signup", status: 403, message: "최초 설정 비밀값이 맞지 않습니다. 설정 주소를 다시 확인해 주세요." },
   "setup-completed": { group: "signup", status: 409, message: "이미 계정이 있습니다. 로그인 화면에서 로그인해 주세요." },

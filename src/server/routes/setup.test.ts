@@ -1,7 +1,7 @@
 // src/server/routes/setup.test.ts
 // 최초 관리자 만들기(A3-008 · A3-005) — 무인증 경로라 배포 비밀값(`SETUP_BOOTSTRAP_SECRET`)이 맞을 때만, 사용자가 한 명도 없을 때만
 // 동작한다. 동시 요청은 부트스트랩 잠금(`settings/bootstrap`, 10분 지나면 낡은 잠금)으로 하나만 통과하고, 도중에 실패하면 만든 Auth
-// 계정·문서·잠금을 지워 다시 시도할 수 있게 한다. 비밀값 불일치가 GET 404·POST 403으로 갈리는 것은 대장 A3-057(정보성)이다.
+// 계정·문서·잠금을 지워 다시 시도할 수 있게 한다. 아무도 부르지 않던 GET(사용자 유무)은 지웠다(설계 D9-04) — 이 경로는 POST 하나다.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -13,16 +13,16 @@ vi.mock("@/server/firebase/firestore", async (importOriginal) => ({
 }));
 
 import { fakeFirebase, fakeWritesTo, resetFakeFirebase, seedFakeUser } from "@/server/firebase/fakeFirebaseAdmin";
-import { GET, POST } from "./setup";
+import { POST } from "./setup";
 
 const SECRET = "bootstrap-secret-0123";
 const ADMIN_INPUT = { loginId: "boss", password: "secret12", name: "센터장" };
 
-function request(method: "GET" | "POST", secret: string | null, body: unknown = ADMIN_INPUT): NextRequest {
+function request(method: "POST", secret: string | null, body: unknown = ADMIN_INPUT): NextRequest {
   return new NextRequest("https://example.test/api/setup", {
     method,
     headers: { "Content-Type": "application/json", ...(secret !== null && { "x-setup-secret": secret }) },
-    ...(method === "POST" && { body: JSON.stringify(body) }),
+    body: JSON.stringify(body),
   });
 }
 
@@ -43,27 +43,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("비밀값", () => {
-  it("배포에 비밀값이 없으면 GET 404·POST 503 — 아무것도 읽지 않는다", async () => {
+  it("배포에 비밀값이 없으면 503 — 아무것도 읽지 않는다", async () => {
     vi.stubEnv("SETUP_BOOTSTRAP_SECRET", "");
-    expect((await GET(request("GET", SECRET))).status).toBe(404);
     expect((await POST(request("POST", SECRET))).status).toBe(503);
     expect(fakeFirebase.log).toEqual([]);
     expectNothingCreated();
   });
 
   it.each([["다른 값", "bootstrap-secret-9999"], ["길이가 다른 값", "short"], ["빈 헤더", ""], ["헤더 없음", null]])(
-    "%s이면 GET 404·POST 403 — 사용자 유무도 읽지 않는다", async (_label, secret) => {
-      expect((await GET(request("GET", secret))).status).toBe(404);
+    "%s이면 403 — 사용자 유무도 읽지 않는다", async (_label, secret) => {
       expect((await POST(request("POST", secret))).status).toBe(403);
       expect(fakeFirebase.log).toEqual([]);
       expectNothingCreated();
     },
   );
 
-  it("맞으면 GET이 사용자 유무만 알려 준다", async () => {
-    expect(await (await GET(request("GET", SECRET))).json()).toEqual({ hasUsers: false });
-    seedFakeUser("someone", ["worker"]);
-    expect(await (await GET(request("GET", SECRET))).json()).toEqual({ hasUsers: true });
+  it("GET(사용자 유무 묻기)은 없다 — 설정 비밀값을 시험할 문을 하나만 둔다(설계 D9-04)", async () => {
+    expect(Object.keys(await import("./setup"))).toEqual(["POST"]);
   });
 });
 
@@ -119,7 +115,7 @@ describe("POST /api/setup", () => {
     expect(response.status).toBe(500);
     expect(JSON.stringify(await response.json())).not.toContain("project-x");
     expect(fakeFirebase.docs.has("settings/bootstrap")).toBe(false);
-    expect(await (await GET(request("GET", SECRET))).json()).toEqual({ hasUsers: false });
+    expect([...fakeFirebase.docs.keys()].filter((path) => path.startsWith("users/"))).toEqual([]);
   });
 
   it("문서 커밋이 실패하면 만든 Auth 계정·문서·잠금을 모두 지운다", async () => {

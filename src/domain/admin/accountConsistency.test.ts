@@ -18,10 +18,31 @@ describe("findAccountConsistencyIssues", () => {
         { uid: "c", isActive: true },
       ],
     )).toEqual([
-      { kind: "active-mismatch", uid: "a" },
-      { kind: "name-mismatch", uid: "a" },
+      { kind: "active-mismatch", uid: "a", name: "문서 이름" },
+      { kind: "name-mismatch", uid: "a", name: "문서 이름", authName: "인증 이름" },
       { kind: "missing-firestore", uid: "b" },
       { kind: "missing-auth", uid: "c" },
+    ]);
+  });
+
+  it("사람을 알아보게 이름을 싣는다 — 문서 이름 먼저, 문서가 없으면 Auth 표시 이름", () => {
+    expect(findAccountConsistencyIssues(
+      [
+        { uid: "auth-only", disabled: false, displayName: "가입만" },
+        { uid: "off", disabled: true, displayName: "옛 표시" },
+        { uid: "no-doc-name", disabled: true, displayName: "표시만" },
+      ],
+      [
+        { uid: "off", isActive: true, name: "문서 사람" },
+        { uid: "no-doc-name", isActive: true },
+        { uid: "doc-only", isActive: true, name: "문서만" },
+      ],
+    )).toEqual([
+      { kind: "missing-firestore", uid: "auth-only", name: "가입만" },
+      { kind: "active-mismatch", uid: "off", name: "문서 사람" },
+      { kind: "name-mismatch", uid: "off", name: "문서 사람", authName: "옛 표시" },
+      { kind: "active-mismatch", uid: "no-doc-name", name: "표시만" },
+      { kind: "missing-auth", uid: "doc-only", name: "문서만" },
     ]);
   });
 });

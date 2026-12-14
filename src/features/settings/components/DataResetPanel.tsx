@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { FirestoreUsageCard } from "@/features/settings/components/FirestoreUsageCard";
 import { ScheduleRecalcCard } from "@/features/settings/components/ScheduleRecalcCard";
+import { AccountCheckCard } from "@/features/settings/components/AccountCheckCard";
 import { DATA_RESET_CONFIRM_TEXT, RESET_COLLECTIONS, RESET_COLLECTION_LABELS } from "@/domain/admin/dataReset";
 import { canResumeDataReset, DataResetStatusNotice, useDataResetState } from "@/features/settings/components/DataResetStatus";
 import { resetApplicationData } from "@/services/account.service";
@@ -45,13 +46,15 @@ export function DataResetPanel() {
     <div className="space-y-6">
       <SettingsPanelHeader
         title="데이터 관리"
-        description="오늘 Firebase 읽기량을 확인하고, 저장된 근무를 지금 규칙으로 다시 계산하거나 시스템 데이터를 초기화합니다"
+        description="오늘 Firebase 읽기량을 확인하고, 저장된 근무를 지금 규칙으로 다시 계산하거나 계정을 점검하고, 시스템 데이터를 초기화합니다"
       />
 
       {/* 오늘 읽기량 — 무료 한도 50,000 대비, Cloud Monitoring 기준 */}
       <FirestoreUsageCard />
 
       <ScheduleRecalcCard />
+
+      <AccountCheckCard />
 
       <div className="bg-destructive/5 border border-destructive/20 rounded-xl p-5">
         <ResetTargets />

@@ -140,6 +140,39 @@ export function TodayCoachShiftCard({ shift, todayStr }: { shift: HouseCoachShif
   );
 }
 
+/**
+ * 오늘 내 주거코치 근무 — 주거코치 역할이 있으면 겸직이어도 홈에 둔다(설계 D9-03). 주거코치 전용은 대상자·근무·할일을
+ * 읽을 수 없는 역할이라(rules) 대상자 칸·'배정 요청' 대신 이것만 그린다(A6-005).
+ */
+export function TodayCoachShiftsSection({ shifts, todayStr }: { shifts: HouseCoachShift[]; todayStr: string }) {
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+          오늘 내 주거코치 근무
+        </h2>
+        <span className="text-sm text-muted-foreground">{shifts.length}건</span>
+      </div>
+      {shifts.length > 0 ? (
+        <div className="grid gap-2">
+          {shifts.map((shift) => <TodayCoachShiftCard key={shift.id} shift={shift} todayStr={todayStr} />)}
+        </div>
+      ) : (
+        <div className="text-center py-10 bg-card rounded-xl border border-border/60">
+          <p className="text-sm text-muted-foreground">오늘 예정된 주거코치 근무가 없습니다</p>
+        </div>
+      )}
+      <Link
+        href="/calendar"
+        className="inline-flex items-center min-h-[44px] px-4 rounded-lg border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+      >
+        근무표에서 이번 달 근무 보기
+      </Link>
+    </section>
+  );
+}
+
 export function TodayTodoCard({ todo, onToggle }: { todo: Todo; onToggle?: (id: string, done: boolean) => void }) {
   return (
     <div className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border/60 hover:border-amber-300 transition-colors">

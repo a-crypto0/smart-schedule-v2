@@ -78,7 +78,6 @@ describe("apiErrorStatus", () => {
 
   // 코드가 아닌 영어 본문 11곳을 코드로 바꿨다 — 상태는 예전 그대로(설계 D5-05).
   it("최초 설정·공휴일·계정의 옛 영어 본문 자리는 같은 상태의 코드다", () => {
-    expect(apiErrorStatus("setup-unavailable")).toBe(404);
     expect(apiErrorStatus("setup-not-configured")).toBe(503);
     expect(apiErrorStatus("setup-forbidden")).toBe(403);
     expect(apiErrorStatus("invalid-holiday-period")).toBe(400);

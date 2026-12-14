@@ -11,11 +11,17 @@ interface FirestoreAccountState {
   name?: string;
 }
 
-type AccountConsistencyIssue =
-  | { kind: "missing-firestore"; uid: string }
-  | { kind: "missing-auth"; uid: string }
-  | { kind: "active-mismatch"; uid: string }
-  | { kind: "name-mismatch"; uid: string };
+/**
+ * Auth 계정과 사용자 문서가 어긋난 한 건 — 관리 › 데이터 '계정 점검'이 사람을 알아보게 이름을 싣는다(문서 이름 먼저, 없으면 Auth 표시 이름).
+ * 이메일(로그인 아이디)은 싣지 않는다. 이름 불일치는 Auth 쪽 이름(`authName`)도 함께.
+ */
+export type AccountConsistencyIssue =
+  | { kind: "missing-firestore"; uid: string; name?: string }
+  | { kind: "missing-auth"; uid: string; name?: string }
+  | { kind: "active-mismatch"; uid: string; name?: string }
+  | { kind: "name-mismatch"; uid: string; name?: string; authName?: string };
+
+const named = (name: string | undefined) => (name ? { name } : {});
 
 export function findAccountConsistencyIssues(
   authAccounts: AuthAccountState[],
@@ -28,18 +34,18 @@ export function findAccountConsistencyIssues(
   for (const auth of authAccounts) {
     const firestore = firestoreByUid.get(auth.uid);
     if (!firestore) {
-      issues.push({ kind: "missing-firestore", uid: auth.uid });
+      issues.push({ kind: "missing-firestore", uid: auth.uid, ...named(auth.displayName) });
       continue;
     }
     if (typeof firestore.isActive === "boolean" && auth.disabled === firestore.isActive) {
-      issues.push({ kind: "active-mismatch", uid: auth.uid });
+      issues.push({ kind: "active-mismatch", uid: auth.uid, ...named(firestore.name ?? auth.displayName) });
     }
     if (auth.displayName && firestore.name && auth.displayName !== firestore.name) {
-      issues.push({ kind: "name-mismatch", uid: auth.uid });
+      issues.push({ kind: "name-mismatch", uid: auth.uid, name: firestore.name, authName: auth.displayName });
     }
   }
   for (const firestore of firestoreAccounts) {
-    if (!authByUid.has(firestore.uid)) issues.push({ kind: "missing-auth", uid: firestore.uid });
+    if (!authByUid.has(firestore.uid)) issues.push({ kind: "missing-auth", uid: firestore.uid, ...named(firestore.name) });
   }
   return issues;
 }
