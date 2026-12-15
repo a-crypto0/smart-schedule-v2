@@ -201,7 +201,7 @@ describe("useScenarioActions — 반영 중 서버 거부(고정: 바꾸기 전 
 // 사용자 결정 2026-11-18: 시나리오 편집은 배정할 수 없는 인력의 근무를 경고만 하고 넣는다. 그대로 반영하면 삭제가 끝난 뒤 저장이
 // 거부돼 반만 반영된 달이 남으므로, 확인 단계에서 인력별로 보여 주고 보내기 전에 막는다(바꾸기 전 코드에서는 위 '서버 거부' 경로로 갔다).
 describe("useScenarioActions — 배정할 수 없는 인력의 근무는 반영 전에 막는다", () => {
-  const c1: Client = { id: "c1", name: "대상자", assignedStaffIds: ["w1"], isActive: true, createdAt: "" };
+  const c1: Client = { id: "c1", name: "대상자", assigneeIds: ["w1"], isActive: true, createdAt: "" };
   const workers: Worker[] = [
     { id: "w1", name: "인력", role: "worker", isActive: true, createdAt: "" },
     { id: "w3", name: "인력 3", role: "worker", isActive: true, createdAt: "" },

@@ -53,7 +53,7 @@ export interface PatternBudgetPlanInput {
   unitPrices: UnitPrice[];
   /**
    * 돌봄코치 연간 한도 검증용 그 해 근무.
-   * 배정(computeVouchers)은 `돌봄코치AnnualLimit`이 설정된 대상자만 다루지만 서버는 미설정도
+   * 배정(computeVouchers)은 `careCoachAnnualLimit`이 설정된 대상자만 다루지만 서버는 미설정도
    * 240h로 막으므로(server resolveCareCoachAnnualLimit) 이 검사를 따로 유지한다.
    */
   careCoachAnnualSchedules?: Schedule[];

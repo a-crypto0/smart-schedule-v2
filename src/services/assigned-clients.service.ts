@@ -1,7 +1,7 @@
 // src/services/assigned-clients.service.ts
 // 지원인력의 담당 대상자 — 대상자 문서를 직접 읽지 않고 서버 요약(`/api/clients/mine`)으로 받는다(B5-011).
 //
-// rules가 지원인력의 `clients` 읽기를 닫았으므로 예전 구독(`assignedStaffIds array-contains uid`)은 쿼리 전체가
+// rules가 지원인력의 `clients` 읽기를 닫았으므로 예전 구독(`assigneeIds array-contains uid`)은 쿼리 전체가
 // 거부된다. 요약에는 이름·서비스 이름만 있다(등급·금액·한도·바우처 없음 — 화면이 쓰지 않는다).
 //
 // 실시간이 아니다: 배정은 관리자가 가끔 바꾸고, 지원인력은 대상자를 편집하지 않는다. 화면을 열 때 한 번 받고

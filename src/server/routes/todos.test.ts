@@ -46,16 +46,16 @@ beforeEach(() => {
   seedFakeUser("admin", ["admin"]);
   seedFakeUser("staff1", ["staff"], { team: "1팀" });
   // mine: staff1 담당 · other: 다른 사회복지사 담당 · same-team: staff1과 같은 1팀이지만 담당 밖 · gone: staff1 담당이지만 지운 대상자.
-  fakeFirebase.docs.set("clients/mine", { name: "김담당", isActive: true, assignedStaffIds: ["staff1"] });
-  fakeFirebase.docs.set("clients/other", { name: "박남의", isActive: true, assignedStaffIds: ["staff2"] });
-  fakeFirebase.docs.set("clients/same-team", { name: "정같팀", team: "1팀", isActive: true, assignedStaffIds: ["staff2"] });
+  fakeFirebase.docs.set("clients/mine", { name: "김담당", isActive: true, assigneeIds: ["staff1"] });
+  fakeFirebase.docs.set("clients/other", { name: "박남의", isActive: true, assigneeIds: ["staff2"] });
+  fakeFirebase.docs.set("clients/same-team", { name: "정같팀", team: "1팀", isActive: true, assigneeIds: ["staff2"] });
   fakeFirebase.docs.set("todos/t-same-team", { ...STORED, clientId: "same-team", clientName: "정같팀" });
-  fakeFirebase.docs.set("clients/gone", { name: "이지움", isActive: false, assignedStaffIds: ["staff1"] });
+  fakeFirebase.docs.set("clients/gone", { name: "이지움", isActive: false, assigneeIds: ["staff1"] });
   fakeFirebase.docs.set("todos/t-mine", { ...STORED, clientId: "mine", clientName: "김담당" });
   fakeFirebase.docs.set("todos/t-other", { ...STORED, clientId: "other", clientName: "박남의" });
   fakeFirebase.docs.set("todos/t-center", { ...STORED, clientId: null, clientName: "" });
   // 지운 대상자의 할 일 — staff1 담당(gone)·담당 밖(gone-other), 문서가 없는 대상자(nobody).
-  fakeFirebase.docs.set("clients/gone-other", { name: "최지움", isActive: false, assignedStaffIds: ["staff2"] });
+  fakeFirebase.docs.set("clients/gone-other", { name: "최지움", isActive: false, assigneeIds: ["staff2"] });
   fakeFirebase.docs.set("todos/t-gone", { ...STORED, clientId: "gone", clientName: "이지움" });
   fakeFirebase.docs.set("todos/t-gone-other", { ...STORED, clientId: "gone-other", clientName: "최지움" });
   fakeFirebase.docs.set("todos/t-orphan", { ...STORED, clientId: "nobody", clientName: "없음" });
@@ -117,7 +117,7 @@ describe("POST /api/todos — 사회복지사는 담당 대상자의 할 일만"
   });
 
   it.each([STAFF, ADMIN])("활성 표시가 없는 옛 대상자 문서에는 할 일을 달 수 없다(%s) — 400 invalid-client(근무·패턴과 같은 술어 `=== true`, 설계 D3-05)", async (authorization) => {
-    fakeFirebase.docs.set("clients/legacy", { name: "오옛날", assignedStaffIds: ["staff1"] });
+    fakeFirebase.docs.set("clients/legacy", { name: "오옛날", assigneeIds: ["staff1"] });
     await expectRejected(await send("POST", { items: [item({ clientId: "legacy" })] }, authorization), 400, "invalid-client");
   });
 

@@ -16,8 +16,8 @@ const ADMIN: AppUser = {
   uid: "admin-1", loginId: "admin1", name: "관리자", role: "admin", roles: ["admin"],
   email: "admin1@center.local", isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
 };
-const CLIENT = { id: "c1", name: "김영희", assignedStaffIds: ["w1"], isActive: true } as Client;
-const CLIENT2 = { id: "c2", name: "박서준", assignedStaffIds: ["w1"], isActive: true } as Client;
+const CLIENT = { id: "c1", name: "김영희", assigneeIds: ["w1"], isActive: true } as Client;
+const CLIENT2 = { id: "c2", name: "박서준", assigneeIds: ["w1"], isActive: true } as Client;
 const WORKER = { id: "w1", name: "박철수", role: "worker", roles: ["worker"], isActive: true, createdAt: "" } as Worker;
 
 vi.mock("@/lib/auth-context", () => ({

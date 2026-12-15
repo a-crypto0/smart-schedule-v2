@@ -82,7 +82,7 @@
       "collectionGroup": "clients",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "assignedStaffIds", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "assigneeIds", "arrayConfig": "CONTAINS" },
         { "fieldPath": "isActive", "order": "ASCENDING" }
       ]
     },

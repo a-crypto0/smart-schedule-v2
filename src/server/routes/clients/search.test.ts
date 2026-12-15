@@ -82,7 +82,7 @@ describe("GET /api/clients/search", () => {
       // 요약은 이름·팀만 담도록 만들지만, 예전 형식이나 잘못 쓴 항목이 남아 있어도 응답은 늘지 않아야 한다.
       mocks.directoryGet.mockResolvedValue({ data: () => ({
         complete: true,
-        entries: { c9: { name: "김민지", team: "3팀", 장기요양Grade: "2등급", assignedStaffIds: ["w1"], 활동지원Voucher: { 복지부: 120 } } },
+        entries: { c9: { name: "김민지", team: "3팀", longTermCareGrade: "2등급", assigneeIds: ["w1"], activitySupportVoucher: { national: 120 } } },
       }) });
       const response = await GET(request("김민"));
       expect(await response.json()).toEqual({ clients: [{ id: "c9", name: "김민지", team: "3팀" }] });

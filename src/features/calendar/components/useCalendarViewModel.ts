@@ -286,7 +286,7 @@ export function useCalendarViewModel({
   const workerColorMap = useMemo(() => {
     const workerIds = workers.map((w) => w.id);
     const workerIdSet = new Set(workerIds);
-    const groups = clients.map((c) => (c.assignedStaffIds ?? []).filter((id) => workerIdSet.has(id)));
+    const groups = clients.map((c) => (c.assigneeIds ?? []).filter((id) => workerIdSet.has(id)));
     return buildWorkerColorMap(workerIds, groups);
   }, [workers, clients]);
   const workerColorsForCards = colorBy === "worker" ? workerColorMap : undefined;

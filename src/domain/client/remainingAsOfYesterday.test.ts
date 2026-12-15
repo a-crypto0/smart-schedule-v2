@@ -10,7 +10,7 @@ import type { Client, Schedule, UnitPrice } from "@/types";
 const client = (over: Partial<Client> = {}): Client => ({
   id: "c1",
   name: "대상자 1",
-  assignedStaffIds: [],
+  assigneeIds: [],
   isActive: true,
   createdAt: "2026-01-01T00:00:00.000Z",
   ...over,
@@ -95,7 +95,7 @@ describe("buildRemainingAsOfYesterday", () => {
   });
 
   it("uses the same activity allocation as the summary table — carryover included", () => {
-    const withVoucher = client({ serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 } });
+    const withVoucher = client({ serviceLimits: { 활동지원: 100 }, activitySupportVoucher: { national: 100 } });
     const historicalSchedules = [schedule({ id: "h1", date: "2026-11-01", hours: 40 })];
     const rows = buildRemainingAsOfYesterday(input({ client: withVoucher, historicalSchedules }));
     const parts = computeActivityLimitParts(withVoucher, {
@@ -136,7 +136,7 @@ describe("buildRemainingAsOfYesterday", () => {
       id: "p", year: 2026, service: "방문요양", grade: "공통", minMinutes: 0, maxMinutes: 1000, basePrice: 50_000,
       createdAt: "", updatedAt: "",
     }];
-    const ltcClient = client({ serviceLimits: { 방문요양: 30 }, 장기요양MonthlyAmount: 1_000_000, 장기요양Grade: "3등급" });
+    const ltcClient = client({ serviceLimits: { 방문요양: 30 }, longTermCareMonthlyAmount: 1_000_000, longTermCareGrade: "3등급" });
     // 오늘 = 12-12(토). 12-11(금) 밤에 시작해 오늘 끝난 방문은 시작일인 어제 몫이다.
     const schedules = [
       schedule({ date: "2026-12-02", service: "방문요양" }),
@@ -152,7 +152,7 @@ describe("buildRemainingAsOfYesterday", () => {
   });
 
   it("adds a care-coach annual row from Jan 1 to yesterday, hidden without last months' usage", () => {
-    const coachClient = client({ serviceLimits: { 돌봄코치: 59 }, 돌봄코치AnnualLimit: 240 });
+    const coachClient = client({ serviceLimits: { 돌봄코치: 59 }, careCoachAnnualLimit: 240 });
     const historicalSchedules = [
       schedule({ id: "h1", date: "2026-03-01", service: "돌봄코치", hours: 100 }),
       schedule({ id: "h0", date: "2025-12-31", service: "돌봄코치", startTime: "22:00", endTime: "02:00", isOvernightEnd: true, hours: 4 }),

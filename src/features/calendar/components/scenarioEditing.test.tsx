@@ -54,9 +54,9 @@ const workers: Worker[] = [
 ];
 // 대상자 1의 담당은 인력 1·2와 사회복지사. 인력 3·코치 1·인력 4는 담당이 아니다(시나리오를 만든 뒤 담당에서 빠졌거나
 // 자동 생성이 넣은 경우). 대상자 2는 사회복지사 담당이 아니다. 대상자 9는 지운(비활성) 대상자다.
-const c1: Client = { id: "c1", name: "대상자 1", assignedStaffIds: ["w1", "w2", "w4", "staff-1"], isActive: true, createdAt: "" };
-const c2: Client = { id: "c2", name: "대상자 2", assignedStaffIds: ["w1", "w2", "w3"], isActive: true, createdAt: "" };
-const c9: Client = { id: "c9", name: "대상자 9", assignedStaffIds: ["w1", "staff-1"], isActive: false, createdAt: "" };
+const c1: Client = { id: "c1", name: "대상자 1", assigneeIds: ["w1", "w2", "w4", "staff-1"], isActive: true, createdAt: "" };
+const c2: Client = { id: "c2", name: "대상자 2", assigneeIds: ["w1", "w2", "w3"], isActive: true, createdAt: "" };
+const c9: Client = { id: "c9", name: "대상자 9", assigneeIds: ["w1", "staff-1"], isActive: false, createdAt: "" };
 const clients = [c1, c2, c9];
 const HOLIDAYS = new Set<string>();
 const DATE = "2026-08-12"; // 수요일

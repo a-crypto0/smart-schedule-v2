@@ -1,13 +1,13 @@
 // src/features/settings/components/client/ClientInlineEditor.tsx
 // ClientList에서 분리한 대상자 편집 폼(이름·담당자·한도·바우처·이월).
 // 입력 상태는 useClientEditorForm 하나이고, 초기값·저장 규칙은 domain/client/clientEditorForm이 그대로 정한다 —
-// 담당자만 고르는 방법이 바뀌어(검색·선택 칩) AssignedStaffPicker로 나가 있다. 자정 분할을 바꾸면 저장 뒤 이미 저장된 근무를
+// 담당자만 고르는 방법이 바뀌어(검색·선택 칩) AssigneePicker로 나가 있다. 자정 분할을 바꾸면 저장 뒤 이미 저장된 근무를
 // 다시 계산하는 알림(관리자 — `ClientSplitRecalcNotice`, 설계 E32)이나 관리자에게 부탁하라는 안내(사회복지사)를 띄운다.
 "use client";
 import { useMemo, useState } from "react";
 import { saveClient, hardDeleteClient } from "@/services/client.service";
-import { AssignedStaffView, type StaffListEntry } from "./clientParts";
-import { AssignedStaffPicker } from "./AssignedStaffPicker";
+import { AssigneeView, type StaffListEntry } from "./clientParts";
+import { AssigneePicker } from "./AssigneePicker";
 import { ClientDeactivateDialog } from "./ClientDeactivateDialog";
 import { ClientDeleteSection } from "./ClientDeleteSection";
 import { ClientSplitRecalcNotice, SPLIT_CHANGED_STAFF_NOTICE } from "./ClientSplitRecalcNotice";
@@ -47,7 +47,7 @@ export function ClientInlineEditor({
 
   // 담당자·팀·한도·바우처·이월·가용성 입력은 폼 하나(useClientEditorForm)가 든다.
   const { form, setField, toggleAssigned, errors, buildUpdate, welfareChanged } = useClientEditorForm(client);
-  const assignedIds = useMemo(() => new Set(form.assignedStaffIds), [form.assignedStaffIds]);
+  const assignedIds = useMemo(() => new Set(form.assigneeIds), [form.assigneeIds]);
   // 팀 (admin) — 설정된 팀 목록에서 선택. 목록이 없으면 기본 팀, 기존 값이 목록 밖이면 함께 노출.
   const teamOptions = Array.from(
     new Set([...(teams.length ? teams : [...DEFAULT_TEAMS]), ...(form.team ? [form.team] : [])]),
@@ -143,7 +143,7 @@ export function ClientInlineEditor({
             담당자
             <InfoTip label="담당자 도움말" text="담당 지원인력을 지정해야 이 대상자의 근무를 등록할 수 있습니다. 지정하지 않으면 근무 등록 화면에서 인력 목록이 비어 보입니다. 이름 일부나 초성(예: ㄱㄱㅅ)으로 검색해 고를 수 있고, 한 명만 남으면 Enter로 바로 지정됩니다." />
           </p>
-          <AssignedStaffPicker staffList={staffList} assignedIds={assignedIds} onToggle={toggleAssigned} />
+          <AssigneePicker staffList={staffList} assignedIds={assignedIds} onToggle={toggleAssigned} />
           {assignedIds.size === 0 && (
             <p className="text-amber-600 mt-1">
               담당 인력이 없으면 이 대상자의 근무를 등록할 수 없습니다. 위에서 지정 후 저장해주세요.
@@ -152,7 +152,7 @@ export function ClientInlineEditor({
         </div>
       ) : (
         <div className="text-xs">
-          <AssignedStaffView client={client} staffList={staffList} hint="담당자 변경은 관리자에게 요청해주세요." />
+          <AssigneeView client={client} staffList={staffList} hint="담당자 변경은 관리자에게 요청해주세요." />
         </div>
       )}
 

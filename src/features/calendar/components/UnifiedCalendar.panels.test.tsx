@@ -109,8 +109,8 @@ const ADMIN = { uid: "admin-1", name: "관리자", role: "admin", roles: ["admin
 const STAFF = { uid: "staff-1", name: "복지사", role: "staff", roles: ["staff"], teams: ["2팀"], isActive: true } as AppUser;
 
 const clients: Client[] = [
-  { id: "c1", name: "김가람", team: "1팀", assignedStaffIds: ["staff-1", "w1", "w2"], isActive: true, createdAt: "" },
-  { id: "c2", name: "이나래", team: "2팀", assignedStaffIds: ["staff-2", "w1"], isActive: true, createdAt: "" },
+  { id: "c1", name: "김가람", team: "1팀", assigneeIds: ["staff-1", "w1", "w2"], isActive: true, createdAt: "" },
+  { id: "c2", name: "이나래", team: "2팀", assigneeIds: ["staff-2", "w1"], isActive: true, createdAt: "" },
 ];
 const workers: Worker[] = [
   { id: "w1", name: "인력 1", role: "worker", isActive: true, createdAt: "" },

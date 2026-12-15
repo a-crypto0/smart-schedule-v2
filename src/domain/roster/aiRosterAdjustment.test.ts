@@ -12,7 +12,7 @@ function shift(over: Partial<Schedule> = {}): Schedule {
     service: "돌봄코치", startTime: "15:30", endTime: "19:00", hours: 3.5, note: "기존 메모", createdAt: "", updatedAt: "source-v1", createdBy: "", updatedBy: "", ...over };
 }
 function input(over: Partial<AutoRosterInput> = {}): AutoRosterInput {
-  return { year: 2026, month: 9, clients: [{ id: "c1", name: "대상자", isActive: true, assignedStaffIds: ["w1"], createdAt: "", 돌봄코치AnnualLimit: 240 }],
+  return { year: 2026, month: 9, clients: [{ id: "c1", name: "대상자", isActive: true, assigneeIds: ["w1"], createdAt: "", careCoachAnnualLimit: 240 }],
     workers: [{ id: "w1", name: "지원인력", role: "worker", isActive: true, createdAt: "" }],
     patterns: [], existingSchedules: [shift()], historySchedules: [], workerAxisShifts: [], holidaySet: new Set(), monthHolidayNames: [], unitPrices: [], monthAvailability: undefined, weeklyByWorker: {}, ...over };
 }

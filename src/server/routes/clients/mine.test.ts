@@ -39,14 +39,14 @@ function caller(roles: UserRole[], uid = "w1") {
 
 const FULL_CLIENT_DOC = {
   name: "김대상",
-  assignedStaffIds: ["staff-1", "w1", "w2"],
+  assigneeIds: ["staff-1", "w1", "w2"],
   isActive: true,
   team: "1팀",
-  장기요양Grade: "3등급",
-  장기요양MonthlyAmount: 1_500_000,
-  활동지원Voucher: { 복지부: 120, 서울시: 20 },
+  longTermCareGrade: "3등급",
+  longTermCareMonthlyAmount: 1_500_000,
+  activitySupportVoucher: { national: 120, metro: 20 },
   serviceLimits: { 활동지원: 140, 방문요양: 1_500_000 },
-  돌봄코치AnnualLimit: 240,
+  careCoachAnnualLimit: 240,
 };
 
 describe("GET /api/clients/mine", () => {
@@ -64,7 +64,7 @@ describe("GET /api/clients/mine", () => {
   it("본인이 담당인 활성 대상자만 묻는다 — 예전 rules worker 분기와 같은 범위(B5-012 포함)", async () => {
     expect((await GET(request())).status).toBe(200);
     expect(mocks.where.mock.calls).toEqual([
-      ["clients", "assignedStaffIds", "array-contains", "w1"],
+      ["clients", "assigneeIds", "array-contains", "w1"],
       ["clients", "isActive", "==", true],
     ]);
   });
@@ -78,7 +78,7 @@ describe("GET /api/clients/mine", () => {
       ],
     });
     const text = JSON.stringify(body);
-    for (const leaked of ["3등급", "1500000", "복지부", "140", "1팀", "staff-1", "w2", "240"]) {
+    for (const leaked of ["3등급", "1500000", "national", "140", "1팀", "staff-1", "w2", "240"]) {
       expect(text).not.toContain(leaked);
     }
   });
@@ -86,7 +86,7 @@ describe("GET /api/clients/mine", () => {
   it("주거코치+지원인력 겸직도 받는다 — 주거코치는 대상자를 못 읽으므로 이것이 유일한 경로다", async () => {
     mocks.user.mockResolvedValue(caller(["coach", "worker"], "cw1"));
     expect((await GET(request())).status).toBe(200);
-    expect(mocks.where).toHaveBeenCalledWith("clients", "assignedStaffIds", "array-contains", "cw1");
+    expect(mocks.where).toHaveBeenCalledWith("clients", "assigneeIds", "array-contains", "cw1");
   });
 
   it.each([[["staff"]], [["admin"]], [["coach"]]] as UserRole[][][])("지원인력이 아니면(%j) 403이고 대상자를 읽지 않는다", async (roles) => {

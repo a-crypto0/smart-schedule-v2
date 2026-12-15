@@ -75,7 +75,7 @@ describe("POST /api/admin/schedule-recalc — 미리 보기", () => {
   });
 
   it("돌봄코치 실근무가 늘어 인력의 그 달 60시간·대상자 연간 한도를 넘으면 알린다(고치지 않는다)", async () => {
-    fakeFirebase.docs.set("clients/c1", { name: "김민수", isActive: true, 돌봄코치AnnualLimit: 58 });
+    fakeFirebase.docs.set("clients/c1", { name: "김민수", isActive: true, careCoachAnnualLimit: 58 });
     for (let day = 4; day <= 18; day += 1) seedShift(`d${day}`, { date: `2026-12-${String(day).padStart(2, "0")}` });
     const body = await (await post(DECEMBER)).json();
     expect(body.warnings.workerMonthly).toEqual([{ workerId: "w1", workerName: "이영희", month: "2026-12", hours: 64, partial: false }]);

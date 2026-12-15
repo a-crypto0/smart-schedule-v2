@@ -75,7 +75,7 @@ async function del(ids: string[]) {
 async function seedClient(id: string, over: Record<string, unknown> = {}) {
   await db().collection("clients").doc(id).set({
     name: `대상자-${id}`,
-    assignedStaffIds: ["w1", "staff-1"],
+    assigneeIds: ["w1", "staff-1"],
     isActive: true,
     createdAt: NOW,
     ...over,
@@ -181,7 +181,7 @@ describe("POST /api/schedules — 생성", () => {
   });
 
   it("담당 인력이 아닌 대상자에 배정하면 거부한다", async () => {
-    await seedClient("c3", { assignedStaffIds: ["someone-else"] });
+    await seedClient("c3", { assigneeIds: ["someone-else"] });
     const r = await post([{
       date: "2026-06-01", clientId: "c3", service: "활동지원",
       workerId: "w1", startTime: "09:00", endTime: "12:00", note: "",
@@ -218,7 +218,7 @@ describe("POST /api/schedules — 겹침·권한", () => {
   // 충돌검사 쿼리를 근무자·대상자 축으로 스코프화했으므로, 두 축이 모두 살아 있는지 고정한다.
   it("근무자가 달라도 같은 대상자의 시간이 겹치면 거부한다", async () => {
     await seedWorker("w2");
-    await seedClient("c1", { assignedStaffIds: ["w1", "w2", "staff-1"] });
+    await seedClient("c1", { assigneeIds: ["w1", "w2", "staff-1"] });
     await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
     const r = await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w2", startTime: "11:00", endTime: "13:00", note: "" }]);
     expect(r.body.error).toBe("schedule-overlap");
@@ -227,7 +227,7 @@ describe("POST /api/schedules — 겹침·권한", () => {
 
   it("근무자·대상자가 모두 다르면 시간이 겹쳐도 허용한다", async () => {
     await seedWorker("w2");
-    await seedClient("c2", { assignedStaffIds: ["w2", "staff-1"] });
+    await seedClient("c2", { assigneeIds: ["w2", "staff-1"] });
     await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "" }]);
     const r = await post([{ date: "2026-06-01", clientId: "c2", service: "활동지원", workerId: "w2", startTime: "09:00", endTime: "12:00", note: "" }]);
     expect(r.body).toEqual({ success: true, affectedMonths: ["2026-06"], ids: [expect.any(String)] });
@@ -250,8 +250,8 @@ describe("2인 동시 지원 — 대상자 축 예외", () => {
   beforeEach(async () => {
     await seedWorker("w2");
     await seedWorker("w3");
-    await seedClient("c1", { assignedStaffIds: ["w1", "w2", "w3", "staff-1"] });
-    await seedClient("c2", { assignedStaffIds: ["w1", "w2", "w3", "staff-1"] });
+    await seedClient("c1", { assigneeIds: ["w1", "w2", "w3", "staff-1"] });
+    await seedClient("c2", { assigneeIds: ["w1", "w2", "w3", "staff-1"] });
   });
 
   it("짝 근무의 표시 추가와 새 근무를 한 요청으로 보내면 허용하고 두 문서 모두 표시를 남긴다", async () => {
@@ -363,7 +363,7 @@ describe("DELETE /api/schedules", () => {
   it("근무자 축으로 좁혀 읽어도 삭제로 풀린 가산을 형제에게 복원한다", async () => {
     await seedHoliday("2026-06-01");
     await seedWorker("w2");
-    await seedClient("c2", { assignedStaffIds: ["w2", "staff-1"] });
+    await seedClient("c2", { assigneeIds: ["w2", "staff-1"] });
 
     // 같은 근무자·같은 날: 야간 활동지원이 가산 4h 캡을 채우고 자부담은 0이 된다.
     await post([{ date: "2026-06-01", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true }]);
@@ -434,7 +434,7 @@ describe("자정 분할 가산 — 형제 재배분의 조회 범위", () => {
   });
 
   it("전날 시작한 자정 분할 근무를 재배분할 때 시작일 공휴일을 반영한다", async () => {
-    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedClient("split-c", { assigneeIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
     await seedHoliday("2026-06-10"); // D−1이 공휴일
 
     // D−1 10:00 ~ D 06:00 자부담(자정 분할) — 공휴일 구간 가산이 붙는다.
@@ -459,7 +459,7 @@ describe("자정 분할 가산 — 형제 재배분의 조회 범위", () => {
   });
 
   it("형제의 가산이 바뀌면 그 형제가 속한 달의 캐시도 무효화한다", async () => {
-    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedClient("split-c", { assigneeIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
     // 6/30 22:00 ~ 7/1 06:00 자부담 — 6월과 7월 두 그룹에 걸친다.
     await post([{
       date: "2026-06-30", clientId: "split-c", service: "자부담",
@@ -613,7 +613,7 @@ describe("커밋 전 쓰기 수 = 실제 쓰기 수 (A3-022)", () => {
   // 넘기 전에 409로 돌려주려고 미리 센다. 덜 세면 Firestore가 커밋 자체를 거부해 500이 되고,
   // 더 세면 실제로는 들어가는 배치를 409로 거부한다(한 달 31일 150건 → 실제 452인데 482로 세던 것).
   it("저장 — 다른 달의 형제(7/1 저장의 6/30 형제)까지 조직 월 게이트를 센다", async () => {
-    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedClient("split-c", { assigneeIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
     await post([{
       date: "2026-06-30", clientId: "split-c", service: "자부담",
       workerId: "w1", startTime: "22:00", endTime: "06:00", note: "", isOvernightEnd: true,
@@ -641,7 +641,7 @@ describe("커밋 전 쓰기 수 = 실제 쓰기 수 (A3-022)", () => {
   });
 
   it("삭제 — 형제의 달까지 센다(종전 그대로)", async () => {
-    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedClient("split-c", { assigneeIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
     await seedHoliday("2026-07-01");
     await post([
       { date: "2026-06-30", clientId: "split-c", service: "자부담",
@@ -672,7 +672,7 @@ describe("삭제 경로의 형제 조회 범위 — 저장 경로와 같아야 �
   // 익일 두 그룹에 걸치므로, D+1에서 시작한 형제가 만드는 그룹(D+2)까지 구성원이
   // 빠짐없이 읽혀야 한다. 삭제 경로만 ±1이면 그 D+2 구성원이 빠진다.
   it("D+1에서 시작한 자정 분할 형제의 D+2 그룹 구성원까지 읽는다", async () => {
-    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedClient("split-c", { assigneeIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
     await seedHoliday("2026-06-12"); // D+2가 공휴일 — 활동지원이 캡을 가득 채운다
 
     await post([
@@ -713,7 +713,7 @@ describe("저장 경로도 같은 결함이 있었다 — 계산 입력 ≠ 기�
   // 걸친 근무로 충분하지만, **계산 입력**에는 그 형제가 속한 다른 그룹의 구성원까지
   // 들어가야 한다. 두 집합이 같으면 형제가 그 그룹의 캡을 독차지한 값으로 저장된다.
   it("전날 시작한 형제의 이전 그룹 구성원까지 계산에 넣는다", async () => {
-    await seedClient("split-c", { assignedStaffIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
+    await seedClient("split-c", { assigneeIds: ["w1", "staff-1"], splitBonusAtMidnight: true });
     await seedHoliday("2026-06-11"); // D−1이 공휴일 — 두 근무가 같은 그룹에서 캡을 다툰다
 
     // D−2: 06-11 그룹의 구성원(자정 넘김 00:00~06:00 구간). 활동지원이라 우선 배분된다.
@@ -908,7 +908,7 @@ describe("대상자 축 캐시 게이트와 라이브 신호", () => {
 
   it("가산 재배분으로 바뀐 형제의 대상자도 신호를 받는다", async () => {
     // 재배분은 저장 항목이 아닌 문서를 고친다 — 그 대상자를 빼면 화면이 옛 가산을 계속 그린다.
-    await seedClient("sib-c", { assignedStaffIds: ["w1", "staff-1"] });
+    await seedClient("sib-c", { assigneeIds: ["w1", "staff-1"] });
     await post([{ date: "2026-06-05", clientId: "sib-c", service: "자부담", workerId: "w1", startTime: "09:00", endTime: "17:00", note: "" }]);
     await seedHoliday("2026-06-05");
     const before = await scheduleVersionOf("sib-c");

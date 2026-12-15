@@ -26,7 +26,7 @@ async function countOf(q: Query): Promise<number> {
 }
 
 export async function countAccountFollowUps(uid: string, fromDate: string, want: AccountFollowUpWants): Promise<AccountFollowUps> {
-  // 색인: schedules (workerId, date) · houseCoachShifts (coachId, date) · clients (assignedStaffIds CONTAINS, isActive)
+  // 색인: schedules (workerId, date) · houseCoachShifts (coachId, date) · clients (assigneeIds CONTAINS, isActive)
   const [schedules, coachShifts, assignedClients] = await Promise.all([
     want.schedules
       ? countOf(query(collection(db, COLLECTIONS.SCHEDULES), where("workerId", "==", uid), where("date", ">=", fromDate)))
@@ -35,7 +35,7 @@ export async function countAccountFollowUps(uid: string, fromDate: string, want:
       ? countOf(query(collection(db, COLLECTIONS.HOUSE_COACH_SHIFTS), where("coachId", "==", uid), where("date", ">=", fromDate)))
       : undefined,
     want.assignedClients
-      ? countOf(query(collection(db, COLLECTIONS.CLIENTS), where("assignedStaffIds", "array-contains", uid), where("isActive", "==", true)))
+      ? countOf(query(collection(db, COLLECTIONS.CLIENTS), where("assigneeIds", "array-contains", uid), where("isActive", "==", true)))
       : undefined,
   ]);
   return {

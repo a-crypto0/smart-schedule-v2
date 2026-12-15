@@ -1,11 +1,11 @@
-// src/features/settings/components/client/AssignedStaffPicker.test.tsx
+// src/features/settings/components/client/AssigneePicker.test.tsx
 // @vitest-environment jsdom
 // 담당자 배정은 이 앱에서 "근무를 등록할 수 있는가"를 정한다 — 고르지 못하면 그 대상자의
 // 근무표를 아예 못 만든다. 그래서 150명 목록에서 ①찾고 ②지금 누가 담당인지 보고 ③빼는
 // 세 동작이 검색어와 무관하게 항상 가능해야 한다. 아래가 그 셋을 고정한다. 사용 중지된 담당자도 보여 뺄 수 있다(설계 D4-02 ②).
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { AssignedStaffPicker } from "@/features/settings/components/client/AssignedStaffPicker";
+import { AssigneePicker } from "@/features/settings/components/client/AssigneePicker";
 import type { AppUser } from "@/types";
 
 const user = (uid: string, name: string, roles: AppUser["roles"] = ["worker"]): AppUser => ({
@@ -35,12 +35,12 @@ const candidateNames = () =>
 function renderPicker(assigned: string[] = []) {
   const onToggle = vi.fn();
   render(
-    <AssignedStaffPicker staffList={staffList} assignedIds={new Set(assigned)} onToggle={onToggle} />,
+    <AssigneePicker staffList={staffList} assignedIds={new Set(assigned)} onToggle={onToggle} />,
   );
   return { onToggle };
 }
 
-describe("AssignedStaffPicker", () => {
+describe("AssigneePicker", () => {
   it("lists every active candidate before anything is typed", () => {
     renderPicker();
 
@@ -110,7 +110,7 @@ describe("AssignedStaffPicker", () => {
 
   it("leaves out deactivated accounts", () => {
     render(
-      <AssignedStaffPicker
+      <AssigneePicker
         staffList={[...staffList, { ...user("u5", "퇴사자"), isActive: false }]}
         assignedIds={new Set()}
         onToggle={vi.fn()}
@@ -124,7 +124,7 @@ describe("AssignedStaffPicker", () => {
   it("shows deactivated and unknown assignees apart and removes them from the chip", () => {
     const onToggle = vi.fn();
     render(
-      <AssignedStaffPicker
+      <AssigneePicker
         staffList={[...staffList, { ...user("u5", "퇴사자"), isActive: false }]}
         assignedIds={new Set(["u1", "u5", "ghost"])}
         onToggle={onToggle}

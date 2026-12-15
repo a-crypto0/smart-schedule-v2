@@ -148,7 +148,7 @@ export function formatAuditSummary(log: AuditLog): string {
   }
   if (log.resource === "clients") {
     const s = log.summary;
-    return `${s.name} / 담당 ${s.assignedStaffCount}명 / 한도 ${s.serviceLimitKeys.length}개${s.isActive ? "" : " / 비활성"}`;
+    return `${s.name} / 담당 ${s.assigneeCount ?? s.assignedStaffCount ?? 0}명 / 한도 ${s.serviceLimitKeys.length}개${s.isActive ? "" : " / 비활성"}`;
   }
   if (log.resource === "todos") {
     const s = log.summary;

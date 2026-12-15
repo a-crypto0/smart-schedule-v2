@@ -7,7 +7,7 @@ import type { Client, Schedule } from "@/types";
 const baseClient: Client = {
   id: "client-1",
   name: "대상자",
-  assignedStaffIds: [],
+  assigneeIds: [],
   isActive: true,
   createdAt: "2026-01-01T00:00:00.000Z",
 };
@@ -39,7 +39,7 @@ describe("calcActiveSupportCarryover", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 5 },
+      { ...baseClient, activitySupportCarryoverStartMonth: 1, activitySupportInitialCarryover: 5 },
       [schedule({ date: "2026-01-10", service: "활동지원", hours: 10 })],
       2026,
       2,
@@ -53,7 +53,7 @@ describe("calcActiveSupportCarryover", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 },
+      { ...baseClient, activitySupportCarryoverStartMonth: 1, activitySupportInitialCarryover: 0 },
       [schedule({ date: "2026-01-10", service: "활동지원", hours: 8, bonusHours: 4 })],
       2026,
       2,
@@ -67,7 +67,7 @@ describe("calcActiveSupportCarryover", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 },
+      { ...baseClient, activitySupportCarryoverStartMonth: 1, activitySupportInitialCarryover: 0 },
       [schedule({ date: "2026-01-10", service: "활동지원", hours: 36, bonusHours: 3.6 })],
       2026,
       2,
@@ -82,9 +82,9 @@ describe("calcActiveSupportCarryover", () => {
       40,
       {
         ...baseClient,
-        활동지원CarryoverStartMonth: 10,
-        활동지원CarryoverStartYear: 2025,
-        활동지원InitialCarryover: 7,
+        activitySupportCarryoverStartMonth: 10,
+        activitySupportCarryoverStartYear: 2025,
+        activitySupportInitialCarryover: 7,
       },
       [schedule({ date: "2025-09-10", service: "활동지원", hours: 5 })],
       2025,
@@ -112,9 +112,9 @@ describe("calcActiveSupportCarryover", () => {
       40,
       {
         ...baseClient,
-        활동지원CarryoverStartMonth: 10,
-        활동지원CarryoverStartYear: 2025,
-        활동지원InitialCarryover: 7,
+        activitySupportCarryoverStartMonth: 10,
+        activitySupportCarryoverStartYear: 2025,
+        activitySupportInitialCarryover: 7,
       },
       used,
       2026,
@@ -139,9 +139,9 @@ describe("calcActiveSupportCarryover", () => {
       40,
       {
         ...baseClient,
-        활동지원CarryoverStartMonth: 10,
-        활동지원CarryoverStartYear: 2025,
-        활동지원InitialCarryover: 7,
+        activitySupportCarryoverStartMonth: 10,
+        activitySupportCarryoverStartYear: 2025,
+        activitySupportInitialCarryover: 7,
       },
       used,
       2026,
@@ -154,9 +154,9 @@ describe("calcActiveSupportCarryover", () => {
   it("keeps January-through-start-month accumulation after the start month in later years", () => {
     const client = {
       ...baseClient,
-      활동지원CarryoverStartMonth: 8,
-      활동지원CarryoverStartYear: 2026,
-      활동지원InitialCarryover: 20,
+      activitySupportCarryoverStartMonth: 8,
+      activitySupportCarryoverStartYear: 2026,
+      activitySupportInitialCarryover: 20,
     };
     expect(calcActiveSupportCarryover("client-1", 10, client, [], 2026, 9)).toBe(30);
     expect(calcActiveSupportCarryover("client-1", 10, client, [], 2027, 8)).toBe(70);
@@ -169,7 +169,7 @@ describe("calcActiveSupportCarryover", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 10, 활동지원InitialCarryover: 7 },
+      { ...baseClient, activitySupportCarryoverStartMonth: 10, activitySupportInitialCarryover: 7 },
       [schedule({ date: "2026-05-10", service: "활동지원", hours: 40 })],
       2030,
       10,
@@ -184,7 +184,7 @@ describe("calcActiveSupportCarryover", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 10, 활동지원InitialCarryover: 0 },
+      { ...baseClient, activitySupportCarryoverStartMonth: 10, activitySupportInitialCarryover: 0 },
       [
         schedule({ date: "2026-10-05", service: "활동지원", hours: 10 }), // 전년도 → 무시
         schedule({ date: "2026-11-05", service: "활동지원", hours: 10 }), // 전년도 → 무시
@@ -204,7 +204,7 @@ describe("calcActiveSupportCarryover", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 10, 활동지원InitialCarryover: 0 },
+      { ...baseClient, activitySupportCarryoverStartMonth: 10, activitySupportInitialCarryover: 0 },
       [
         schedule({ date: "2026-10-05", service: "활동지원", hours: 5 }),
         schedule({ date: "2026-12-05", service: "활동지원", hours: 5 }),
@@ -221,7 +221,7 @@ describe("calcActiveSupportCarryover", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 3, 활동지원InitialCarryover: 2 },
+      { ...baseClient, activitySupportCarryoverStartMonth: 3, activitySupportInitialCarryover: 2 },
       [
         schedule({ date: "2027-03-05", service: "활동지원", hours: 10 }), // 3월: 2+40-10=32
         schedule({ date: "2027-04-05", service: "활동지원", hours: 20 }), // 4월: 32+40-20=52
@@ -237,7 +237,7 @@ describe("calcActiveSupportCarryover", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 },
+      { ...baseClient, activitySupportCarryoverStartMonth: 1, activitySupportInitialCarryover: 0 },
       [
         schedule({ date: "2027-01-05", service: "활동지원", hours: 10 }),                 // 카운트
         schedule({ date: "2027-01-06", service: "방문요양", hours: 30 }),                 // 무시 (다른 서비스)
@@ -259,7 +259,7 @@ describe("calcActiveSupportCarryover", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 },
+      { ...baseClient, activitySupportCarryoverStartMonth: 1, activitySupportInitialCarryover: 0 },
       [
         schedule({ date: "2026-01-10", service: "활동지원", hours: 31 }),
         schedule({ date: "2026-01-31", startTime: "22:00", endTime: "08:00", isOvernightEnd: true, service: "활동지원", hours: 10 }),
@@ -276,7 +276,7 @@ describe("calcActiveSupportCarryover", () => {
     const carryover = calcActiveSupportCarryover(
       "client-1",
       40,
-      { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 },
+      { ...baseClient, activitySupportCarryoverStartMonth: 1, activitySupportInitialCarryover: 0 },
       [
         schedule({ date: "2026-01-10", service: "활동지원", hours: 30 }),
         schedule({
@@ -296,7 +296,7 @@ describe("calcActiveSupportCarryover", () => {
 describe("calcActiveSupportCarryover — 주간활동 확장형 (A2-002)", () => {
   // 업무 결정(2026-11-10): 확장형은 복지부 배정에서 그 해의 시간(2026년 20h)을 빼고,
   // 이월은 뺀 뒤의 복지부에서 활동지원을 쓰고 남은 만큼만 가능하다. 입력한 이용 시간(6)은 무관하다.
-  const 확장형 = { ...baseClient, 주간활동ExtendedHours: 6, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 };
+  const 확장형 = { ...baseClient, dayActivityExtendedHours: 6, activitySupportCarryoverStartMonth: 1, activitySupportInitialCarryover: 0 };
   const sixtyEachMonth = (months: number[]) =>
     months.map((m) => schedule({ id: `s-${m}`, date: `2026-${String(m).padStart(2, "0")}-05`, service: "활동지원", hours: 60 }));
 
@@ -312,7 +312,7 @@ describe("calcActiveSupportCarryover — 주간활동 확장형 (A2-002)", () =>
   });
 
   it("does not deduct for clients without 확장형", () => {
-    const 일반 = { ...baseClient, 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 };
+    const 일반 = { ...baseClient, activitySupportCarryoverStartMonth: 1, activitySupportInitialCarryover: 0 };
     expect(calcActiveSupportCarryover("client-1", 100, 일반, sixtyEachMonth([1, 2]), 2026, 3)).toBe(80);
   });
 });
@@ -331,8 +331,8 @@ describe("reseedsCarryoverEveryYear — 기준 연도 없는 옛 대상자 중 �
   for (const initial of [undefined, 0, 12]) {
     for (const startMonth of [undefined, 1, 3]) {
       shapes.push({
-        ...(initial !== undefined && { 활동지원InitialCarryover: initial }),
-        ...(startMonth !== undefined && { 활동지원CarryoverStartMonth: startMonth }),
+        ...(initial !== undefined && { activitySupportInitialCarryover: initial }),
+        ...(startMonth !== undefined && { activitySupportCarryoverStartMonth: startMonth }),
       });
     }
   }
@@ -340,13 +340,13 @@ describe("reseedsCarryoverEveryYear — 기준 연도 없는 옛 대상자 중 �
   it.each(shapes)("기준 연도 없는 %o — 판정이 참일 때만 기준 연도 있는 계산과 다르다", (shape) => {
     const legacy = { ...baseClient, ...shape };
     // 기준 연도를 다른 해로 채운 같은 대상자 — 2027년에는 시드하지 않고 1월 잔여 0에서 쌓는다.
-    const withYear = { ...legacy, 활동지원CarryoverStartYear: 2026 };
+    const withYear = { ...legacy, activitySupportCarryoverStartYear: 2026 };
     const differs = monthly(legacy).some((value, index) => value !== monthly(withYear)[index]);
     expect(reseedsCarryoverEveryYear(legacy)).toBe(differs);
   });
 
   it("기준 연도가 있으면 시작값·시작월과 관계없이 거짓이다", () => {
-    expect(reseedsCarryoverEveryYear({ 활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 12, 활동지원CarryoverStartMonth: 3 })).toBe(false);
+    expect(reseedsCarryoverEveryYear({ activitySupportCarryoverStartYear: 2026, activitySupportInitialCarryover: 12, activitySupportCarryoverStartMonth: 3 })).toBe(false);
   });
 });
 
@@ -401,11 +401,11 @@ describe("calcActiveSupportCarryover — 이력이 비면 이월이 부풀어 �
     const client = {
       id: "c1",
       name: "대상자",
-      assignedStaffIds: [],
+      assigneeIds: [],
       isActive: true,
       createdAt: "",
-      활동지원CarryoverStartMonth: 8,
-      활동지원Voucher: { 복지부: 180 },
+      activitySupportCarryoverStartMonth: 8,
+      activitySupportVoucher: { national: 180 },
     } as Client;
 
     // 8월 시작 → 8·9월이 누적된다. 사용이 0이면 180 × 2 = 360h.
@@ -416,11 +416,11 @@ describe("calcActiveSupportCarryover — 이력이 비면 이월이 부풀어 �
     const client = {
       id: "c1",
       name: "대상자",
-      assignedStaffIds: [],
+      assigneeIds: [],
       isActive: true,
       createdAt: "",
-      활동지원CarryoverStartMonth: 8,
-      활동지원Voucher: { 복지부: 180 },
+      activitySupportCarryoverStartMonth: 8,
+      activitySupportVoucher: { national: 180 },
     } as Client;
     const usage = (month: string, hours: number): Schedule => ({
       id: `u-${month}`,

@@ -77,7 +77,7 @@ import { UnifiedCalendar } from "./UnifiedCalendar";
 
 const ADMIN = { uid: "admin-1", name: "관리자", role: "admin", roles: ["admin"], isActive: true } as AppUser;
 const clients: Client[] = [
-  { id: "c1", name: "김가람", team: "1팀", assignedStaffIds: ["w1", "w2"], isActive: true, createdAt: "" },
+  { id: "c1", name: "김가람", team: "1팀", assigneeIds: ["w1", "w2"], isActive: true, createdAt: "" },
 ];
 const workers: Worker[] = [
   { id: "w1", name: "인력 1", role: "worker", isActive: true, createdAt: "" },

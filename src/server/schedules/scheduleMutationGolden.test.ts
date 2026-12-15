@@ -84,7 +84,7 @@ describe("근무 저장 입구 검사 지문 — 서버로 옮기기 전후 같�
       }));
       return outcome(() => assertScheduleBatchDateSpan(items) ?? "ok");
     });
-    const base: Client = { id: "c1", name: "대상자", assignedStaffIds: [], isActive: true, createdAt: "2026-01-01T00:00:00.000Z" };
+    const base: Client = { id: "c1", name: "대상자", assigneeIds: [], isActive: true, createdAt: "2026-01-01T00:00:00.000Z" };
     const clients = [base, { ...base, isActive: false }, { ...base, isActive: undefined as unknown as boolean }, undefined]
       .map((client) => isSchedulableClient(client));
     expect(fingerprint({ sizes, writes, spans, clients })).toBe("4243:b284dce8");

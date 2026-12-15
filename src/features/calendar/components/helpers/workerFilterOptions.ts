@@ -5,7 +5,7 @@
 // 골랐다면 **그 대상자와 관계있는 인력만** 남긴다. 다만 목록에서 사람을 지우는 일이라
 // 아래 셋은 반드시 남긴다 — 없으면 화면에 보이는 근무를 필터로 집을 수 없게 된다.
 //
-//   ① 담당(assignedStaffIds) — 기본 근거
+//   ① 담당(assigneeIds) — 기본 근거
 //   ② 이번 달 그 대상자의 근무에 실제로 등장하는 인력 — 배정이 나중에 바뀌어 담당에서
 //      빠졌어도 카드는 달력에 남아 있다. 목록에서 지우면 그 카드를 좁힐 방법이 사라진다.
 //   ③ 지금 필터에 이미 선택된 인력 — 목록에서 사라지면 **해제할 수도 없다**(필터가 걸린
@@ -59,7 +59,7 @@ export function buildWorkerFilterOptions({
   const keep = new Set<string>(selectedWorkerIds);
   for (const client of clients) {
     if (!clientIds.has(client.id)) continue;
-    for (const staffId of client.assignedStaffIds ?? []) keep.add(staffId);
+    for (const staffId of client.assigneeIds ?? []) keep.add(staffId);
   }
   for (const schedule of monthSchedules) {
     if (clientIds.has(schedule.clientId)) keep.add(schedule.workerId);

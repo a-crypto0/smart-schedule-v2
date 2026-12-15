@@ -68,17 +68,16 @@ const SEED: Record<string, Record<string, Record<string, unknown>>> = {
     weekly: { byWorker: { w1: {}, w2: { 1: [{ startTime: "09:00", endTime: "18:00" }] } } },
   },
   clients: {
-    c1: { 활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 10 },
-    c2: { 활동지원InitialCarryover: 12 },
-    c3: { 활동지원CarryoverStartMonth: 3 },
-    c4: { 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 },
+    c1: { activitySupportCarryoverStartYear: 2026, activitySupportInitialCarryover: 10 },
+    c2: { activitySupportInitialCarryover: 12 },
+    c3: { activitySupportCarryoverStartMonth: 3 },
+    c4: { activitySupportCarryoverStartMonth: 1, activitySupportInitialCarryover: 0 },
     // 옛 한도 키 — 숫자만 마이그레이션이 옮긴다(글자 값은 범위 비교에 걸리지 않는다)
     c5: { serviceLimits: { "주간활동(확장형)": 10 } },
     c6: { serviceLimits: { "주간활동(확장형)": "10", 활동지원: 100 } },
-    c7: { 시니어SessionLimit: 12 },
-    c8: { 시니어SessionLimit: "12", 장기요양Grade: "3 등급", serviceLimits: { 시니어: 8, 옛서비스: 5 } },
-    c9: { 장기요양Grade: "인지지원등급" },
-    c10: { 장기요양Grade: null },
+    c8: { longTermCareGrade: "3 등급", serviceLimits: { 시니어: 8, 옛서비스: 5 } },
+    c9: { longTermCareGrade: "인지지원등급" },
+    c10: { longTermCareGrade: null },
   },
 };
 
@@ -130,8 +129,7 @@ describe("check:legacy — 에뮬레이터의 실제 조회", () => {
     expect(found("patterns-day-activity-extended")).toBe(1);
     // 점 경로의 옛 한도 키 — 숫자(c5)만, 글자(c6)는 아니다.
     expect(found("clients-day-activity-extended-limit")).toBe(1);
-    // 옛 시니어 칸 — 숫자(c7)만. 등급 not-in — 글자가 다른 등급(c8)만, null(c10)·없는 필드는 아니다.
-    expect(found("clients-senior-session-limit")).toBe(1);
+    // 등급 not-in — 글자가 다른 등급(c8)만, null(c10)·없는 필드는 아니다.
     expect(found("clients-ltc-grade-unlisted")).toBe(1);
     // holidayPolicy in — p1만 걸린다(옛 사본만 p2, 없음 p3).
     expect(found("patterns-without-holiday-policy")).toBe(2);

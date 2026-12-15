@@ -45,7 +45,7 @@ function seedStaffWorld(kind: BulkWorldKind, visible: number): { visibleIds: str
   const visibleIds = everyone.slice(0, visible).map(bulkClientId);
   for (const id of visibleIds) {
     const client = routeFake.docs.get(`clients/${id}`)!;
-    routeFake.docs.set(`clients/${id}`, { ...client, assignedStaffIds: [...(client.assignedStaffIds as string[]), "staff-1"] });
+    routeFake.docs.set(`clients/${id}`, { ...client, assigneeIds: [...(client.assigneeIds as string[]), "staff-1"] });
   }
   const samples = visibleIds.flatMap((clientId) => {
     const own = [...routeFake.docs.values()].find((data) => data.clientId === clientId && data.service === "활동지원");

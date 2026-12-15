@@ -27,7 +27,7 @@ vi.mock("react-hot-toast", () => ({ default: { success: mocks.toastSuccess, erro
 import { ClientDeactivateDialog, describeClientCleanup } from "./ClientDeactivateDialog";
 import { ClientCleanupError } from "@/services/client-cleanup.service";
 
-const CLIENT = { id: "c1", name: "홍길동", isActive: true, assignedStaffIds: [], createdAt: "" } as Client;
+const CLIENT = { id: "c1", name: "홍길동", isActive: true, assigneeIds: [], createdAt: "" } as Client;
 const NOW = () => new Date(2026, 11, 9, 10, 0);
 
 function renderDialog() {

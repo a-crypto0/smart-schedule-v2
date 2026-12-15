@@ -3,7 +3,7 @@
  * 주간활동(확장형) 폐지 마이그레이션
  *
  * 1. schedules / patterns: service "주간활동(확장형)" → "주간활동"
- * 2. clients: serviceLimits["주간활동(확장형)"] → 주간활동ExtendedHours 필드로 이전
+ * 2. clients: serviceLimits["주간활동(확장형)"] → dayActivityExtendedHours 필드로 이전
  *    (이 값은 이제 이용 시간 표시와 체크 판정에만 쓴다. 활동지원에서 빼는 시간은 그 해 정해진 값을
  *    복지부에서 뺀다 — clientLimits.ts · dayActivityExtendedDeduction.ts, A2-002)
  *
@@ -83,19 +83,19 @@ async function migrateClientLimits(
 
     updated += 1;
     console.log(
-      `  [${dryRun ? "dry-run" : "update"}] clients/${docSnap.id}: serviceLimits["${LEGACY_SERVICE}"]=${legacyLimit} → 주간활동ExtendedHours=${legacyLimit}`,
+      `  [${dryRun ? "dry-run" : "update"}] clients/${docSnap.id}: serviceLimits["${LEGACY_SERVICE}"]=${legacyLimit} → dayActivityExtendedHours=${legacyLimit}`,
     );
     changeLog.record({
       path: `clients/${docSnap.id}`,
-      before: { [`serviceLimits.${LEGACY_SERVICE}`]: legacyLimit, 주간활동ExtendedHours: data.주간활동ExtendedHours ?? null },
-      after: { [`serviceLimits.${LEGACY_SERVICE}`]: null, 주간활동ExtendedHours: legacyLimit },
+      before: { [`serviceLimits.${LEGACY_SERVICE}`]: legacyLimit, dayActivityExtendedHours: data.dayActivityExtendedHours ?? null },
+      after: { [`serviceLimits.${LEGACY_SERVICE}`]: null, dayActivityExtendedHours: legacyLimit },
     });
     if (!dryRun) {
       writer.update(
         docSnap.ref,
         new FieldPath("serviceLimits", LEGACY_SERVICE),
         FieldValue.delete(),
-        new FieldPath("주간활동ExtendedHours"),
+        new FieldPath("dayActivityExtendedHours"),
         legacyLimit,
       );
     }

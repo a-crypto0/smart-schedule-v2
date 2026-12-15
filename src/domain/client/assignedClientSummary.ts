@@ -41,7 +41,7 @@ export function assignedClientSummaryToClient(summary: AssignedClientSummary, ui
     id: summary.id,
     name: summary.name,
     isActive: true,
-    assignedStaffIds: [uid],
+    assigneeIds: [uid],
     createdAt: "",
     serviceNames: summary.services,
   };

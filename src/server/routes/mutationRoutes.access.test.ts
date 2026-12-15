@@ -223,7 +223,7 @@ beforeEach(() => {
   fake.docs.set("users/coach-1", { name: "김코치", role: "coach", roles: ["coach"], isActive: true });
   fake.docs.set("users/w1", { name: "인력", role: "worker", roles: ["worker"], isActive: true });
   fake.docs.set("houseCoachShifts/shift-1", { ...HOUSE_COACH_ITEM, date: "2026-07-09", coachName: "김코치" });
-  fake.docs.set("clients/c1", { name: "김민수", isActive: true, team: "1팀", assignedStaffIds: ALL_ACTORS });
+  fake.docs.set("clients/c1", { name: "김민수", isActive: true, team: "1팀", assigneeIds: ALL_ACTORS });
 });
 
 describe.each(ROUTES)("$name", (route) => {
@@ -267,7 +267,7 @@ describe.each(ROUTES)("$name", (route) => {
 // 사회복지사(관리자 아님)는 담당이었어도 없는 대상자와 같은 404 client-not-found이고 대상자 문서를 읽은 뒤 아무것도 쓰지 않는다.
 describe("POST /api/clients — 지운 대상자의 서비스 설정", () => {
   it.each(EDITORS)("%s", async (actor) => {
-    fake.docs.set("clients/c9", { name: "박지운", isActive: false, team: "1팀", assignedStaffIds: ALL_ACTORS });
+    fake.docs.set("clients/c9", { name: "박지운", isActive: false, team: "1팀", assigneeIds: ALL_ACTORS });
     const response = await send(clientsPost, "POST", "/api/clients", { items: [{ id: "c9", data: { defaultSessionHours: 2 } }] })(seedActor(actor));
     if (ADMINS.includes(actor)) {
       expect(response.status).toBe(200);

@@ -69,7 +69,7 @@ export function buildClientDirectoryEntries(
 
 /**
  * 요약 → 이름·팀만 있는 활성 대상자 목록(이름순). 관리자 홈처럼 **이름만 쓰는** 화면용이다 —
- * 담당(`assignedStaffIds`)·한도·바우처 필드가 없으므로 그것을 쓰는 화면에 넘기면 안 된다.
+ * 담당(`assigneeIds`)·한도·바우처 필드가 없으므로 그것을 쓰는 화면에 넘기면 안 된다.
  * 읽는 쪽(rules)은 관리자뿐이다(`firestore.rules`의 `directories`).
  */
 export function clientDirectoryToNamedClients(

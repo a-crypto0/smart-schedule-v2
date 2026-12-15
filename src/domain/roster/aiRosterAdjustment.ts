@@ -89,7 +89,7 @@ export function buildAiRosterAdjustmentPlan(input: AutoRosterInput, rawInstructi
       }
       const remaining = snapshot.filter((schedule) => schedule.id !== before?.id);
       const knownForClient = new Set([
-        ...(client.assignedStaffIds ?? []),
+        ...(client.assigneeIds ?? []),
         ...input.patterns.filter((pattern) => pattern.clientId === client.id && pattern.isActive && pattern.service === instruction.service).map((pattern) => pattern.workerId),
         ...targets.map((schedule) => schedule.workerId),
       ].filter((id) => workersById.has(id)));

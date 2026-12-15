@@ -62,16 +62,16 @@ function randomClient(random: () => number, i: number): Client {
   const welfare = pick(random, [0, 60, 120, 180]);
   const seoul = pick(random, [0, 20]);
   return {
-    id: `c${i}`, name: `대상자${i}`, assignedStaffIds: [], isActive: true, createdAt: "",
+    id: `c${i}`, name: `대상자${i}`, assigneeIds: [], isActive: true, createdAt: "",
     serviceLimits: random() < 0.85 ? { 활동지원: welfare + seoul + pick(random, [0, 10]) } : {},
-    ...(random() < 0.8 && { 활동지원Voucher: { 복지부: welfare, 서울시: seoul } }),
-    ...(random() < 0.4 && { 주간활동ExtendedHours: pick(random, [0, 30, 60]) }),
-    ...(random() < 0.4 && { 활동지원명절추가시간: pick(random, [0, 8, 16]) }),
-    ...(random() < 0.5 && { 활동지원CarryoverStartMonth: pick(random, [1, 3, 9]) }),
-    ...(random() < 0.3 && { 활동지원CarryoverStartYear: pick(random, [2025, 2026]) }),
-    ...(random() < 0.4 && { 활동지원InitialCarryover: pick(random, [0, 4.5, 30]) }),
-    장기요양Grade: maybe(random, pick(random, GRADES)),
-    ...(random() < 0.6 && { 장기요양MonthlyAmount: pick(random, [300_000, 1_200_000]) }),
+    ...(random() < 0.8 && { activitySupportVoucher: { national: welfare, metro: seoul } }),
+    ...(random() < 0.4 && { dayActivityExtendedHours: pick(random, [0, 30, 60]) }),
+    ...(random() < 0.4 && { activitySupportLunarHolidayExtraHours: pick(random, [0, 8, 16]) }),
+    ...(random() < 0.5 && { activitySupportCarryoverStartMonth: pick(random, [1, 3, 9]) }),
+    ...(random() < 0.3 && { activitySupportCarryoverStartYear: pick(random, [2025, 2026]) }),
+    ...(random() < 0.4 && { activitySupportInitialCarryover: pick(random, [0, 4.5, 30]) }),
+    longTermCareGrade: maybe(random, pick(random, GRADES)),
+    ...(random() < 0.6 && { longTermCareMonthlyAmount: pick(random, [300_000, 1_200_000]) }),
   };
 }
 
@@ -96,17 +96,17 @@ describe("장기요양 금액식 — 소비처 동치 (A2-010)", () => {
     for (let i = 0; i < 3_000; i += 1) {
       const client = randomClient(random, i);
       const schedule = randomSchedule(random, client.id, `s${i}`, [9, 9]);
-      const expected = inlineLtcAmount(schedule.service, client.장기요양Grade, schedule.hours, schedule.date, UNIT_PRICES);
+      const expected = inlineLtcAmount(schedule.service, client.longTermCareGrade, schedule.hours, schedule.date, UNIT_PRICES);
       expect(costInVoucher("ltc", { effectiveHours: schedule.hours, bonusHours: 0 }, schedule.service, client, UNIT_PRICES, schedule.date, HOLIDAYS))
         .toBe(expected);
-      expect(ltcAmountOf(schedule.service, client.장기요양Grade, schedule.hours, schedule.date, UNIT_PRICES, HOLIDAYS)).toBe(expected);
+      expect(ltcAmountOf(schedule.service, client.longTermCareGrade, schedule.hours, schedule.date, UNIT_PRICES, HOLIDAYS)).toBe(expected);
     }
   });
 
   it("한 달 합계가 현황 표(서비스별 비용)와 바우처 상태(장기요양 사용)에서 같다", () => {
     const random = seeded(31);
     for (let round = 0; round < 300; round += 1) {
-      const client = { ...randomClient(random, round), 장기요양MonthlyAmount: 1_000_000 };
+      const client = { ...randomClient(random, round), longTermCareMonthlyAmount: 1_000_000 };
       const schedules = Array.from({ length: 1 + Math.floor(random() * 12) }, (_, i) => randomSchedule(random, client.id, `s${i}`, [9, 9]));
       const [summary] = buildClientMonthSummaries({
         clients: [client], schedulesByClient: new Map([[client.id, schedules]]), monthStartSchedules: schedules,
@@ -118,12 +118,12 @@ describe("장기요양 금액식 — 소비처 동치 (A2-010)", () => {
       const ltc = computeVouchers(client, schedules, [], 2026, 9, "2026-09-", ["추석"], UNIT_PRICES, HOLIDAYS)
         .find((voucher) => voucher.kind === "ltc");
       const expected = schedules.reduce(
-        (sum, s) => sum + inlineLtcAmount(s.service, client.장기요양Grade, s.hours, s.date, UNIT_PRICES), 0,
+        (sum, s) => sum + inlineLtcAmount(s.service, client.longTermCareGrade, s.hours, s.date, UNIT_PRICES), 0,
       );
       // 세 번째 사본 — 지원인력 근무표 열람의 대상자별 금액(randomSchedule은 모두 같은 인력 "w"다).
       const workerSummary = summarizeWorkerMonthByClient({
         schedules, workerId: "w", monthPrefix: "2026-09-",
-        clients: new Map([[client.id, { name: client.name, ltcGrade: client.장기요양Grade, visible: true }]]),
+        clients: new Map([[client.id, { name: client.name, ltcGrade: client.longTermCareGrade, visible: true }]]),
         unitPrices: UNIT_PRICES, holidaySet: HOLIDAYS,
       });
       expect(summaryCost).toBe(expected);
@@ -222,8 +222,8 @@ describe("활동지원 '사용' — 네 사본의 동치 (E39 ③)", () => {
       const monthlyUsageUsed = entry ? entry.hours + entry.bonusHours : 0;
       // 이월 누적의 그 달 사용 — 복지부 0·시작월 이 달·시작값 1000이면 다음 달 이월 = 1000 − 사용.
       const seeded1000: Client = {
-        ...client, 활동지원Voucher: { 복지부: 0 }, 활동지원CarryoverStartMonth: month,
-        활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 1000,
+        ...client, activitySupportVoucher: { national: 0 }, activitySupportCarryoverStartMonth: month,
+        activitySupportCarryoverStartYear: 2026, activitySupportInitialCarryover: 1000,
       };
       const carryoverUsed = 1000 - calcActiveSupportCarryover(client.id, 0, seeded1000, schedules, 2026, month + 1, holidaySet);
 

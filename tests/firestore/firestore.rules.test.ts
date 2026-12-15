@@ -155,20 +155,20 @@ beforeEach(async () => {
       }),
       setDoc(doc(db, "clients", "assigned-client"), {
         name: "Assigned",
-        assignedStaffIds: ["staff-1", "worker-1"],
+        assigneeIds: ["staff-1", "worker-1"],
         isActive: true,
       }),
       setDoc(doc(db, "clients", "other-client"), {
         name: "Other",
-        assignedStaffIds: ["worker-2"],
+        assigneeIds: ["worker-2"],
         isActive: true,
       }),
       // 팀 열람 테스트용: staff-1은 1팀 소속(위 users 시드). team1은 담당 아님이지만 팀으로 열람 가능.
       setDoc(doc(db, "clients", "team1-client"), {
-        name: "Team1", assignedStaffIds: [], isActive: true, team: "1팀",
+        name: "Team1", assigneeIds: [], isActive: true, team: "1팀",
       }),
       setDoc(doc(db, "clients", "team2-client"), {
-        name: "Team2", assignedStaffIds: [], isActive: true, team: "2팀",
+        name: "Team2", assigneeIds: [], isActive: true, team: "2팀",
       }),
       setDoc(doc(db, "workerAvailability", "2026-06"), {
         id: "2026-06", year: 2026, month: 6,
@@ -335,7 +335,7 @@ describe("staff read scope (담당 ∪ 팀)", () => {
     // `subscribeScopedClients`의 모양 — 담당·팀 축마다 활성 조건을 함께 건다.
     await assertSucceeds(getDocs(query(
       collection(staffDb, "clients"),
-      where("assignedStaffIds", "array-contains", "staff-1"),
+      where("assigneeIds", "array-contains", "staff-1"),
       where("isActive", "==", true),
     )));
     // 본인 팀 쿼리 허용
@@ -347,7 +347,7 @@ describe("staff read scope (담당 ∪ 팀)", () => {
     // 활성 조건이 없으면 지운 대상자가 섞일 수 있어 거부된다(B5-012).
     await assertFails(getDocs(query(
       collection(staffDb, "clients"),
-      where("assignedStaffIds", "array-contains", "staff-1"),
+      where("assigneeIds", "array-contains", "staff-1"),
     )));
     // 타 팀 쿼리는 거부(읽을 수 없는 문서 포함)
     await assertFails(getDocs(query(
@@ -425,7 +425,7 @@ describe("staff read scope (담당 ∪ 팀)", () => {
         // 담당·팀 두 경로를 섞는다 — 둘 다 같은 대상자 문서를 캐시로 공유해야 예산 안에 든다.
         await setDoc(doc(db, "clients", `bulk-${i}`), {
           name: `Bulk${i}`,
-          assignedStaffIds: i % 2 === 0 ? ["staff-1"] : [],
+          assigneeIds: i % 2 === 0 ? ["staff-1"] : [],
           isActive: true,
           team: "1팀",
         });
@@ -865,7 +865,7 @@ describe("read-only roles and audit boundary", () => {
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
       await setDoc(doc(db, "clients", "cw-client"), {
-        name: "CW", assignedStaffIds: ["coach-worker-1", "worker-2"], isActive: true,
+        name: "CW", assigneeIds: ["coach-worker-1", "worker-2"], isActive: true,
       });
       await setDoc(doc(db, "schedules", "cw-own"), scheduleFor("cw-client", "coach-worker-1"));
       await setDoc(doc(db, "schedules", "cw-other"), scheduleFor("cw-client", "worker-2"));
@@ -969,14 +969,14 @@ describe("client assignment permissions", () => {
   it("denies staff removing their own client assignment", async () => {
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     await assertFails(updateDoc(doc(staffDb, "clients", "assigned-client"), {
-      assignedStaffIds: ["worker-1"],
+      assigneeIds: ["worker-1"],
     }));
   });
 
   it("denies staff changing any client assignments", async () => {
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     await assertFails(updateDoc(doc(staffDb, "clients", "assigned-client"), {
-      assignedStaffIds: ["staff-1", "worker-1", "worker-2"],
+      assigneeIds: ["staff-1", "worker-1", "worker-2"],
     }));
   });
 
@@ -991,7 +991,7 @@ describe("client assignment permissions", () => {
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     await assertFails(updateDoc(doc(staffDb, "clients", "assigned-client"), {
       serviceLimits: { 활동지원: 40 },
-      활동지원InitialCarryover: 5.5,
+      activitySupportInitialCarryover: 5.5,
       updatedAt: "2026-05-25T00:00:00.000Z",
     }));
   });
@@ -999,11 +999,11 @@ describe("client assignment permissions", () => {
   it("denies malformed care coach annual limits from staff", async () => {
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     await assertFails(updateDoc(doc(staffDb, "clients", "assigned-client"), {
-      돌봄코치AnnualLimit: "unlimited",
+      careCoachAnnualLimit: "unlimited",
       updatedAt: "2026-05-25T00:00:00.000Z",
     }));
     await assertFails(updateDoc(doc(staffDb, "clients", "assigned-client"), {
-      돌봄코치AnnualLimit: -1,
+      careCoachAnnualLimit: -1,
       updatedAt: "2026-05-25T00:00:00.000Z",
     }));
   });
@@ -1012,7 +1012,7 @@ describe("client assignment permissions", () => {
     const adminDb = getTestEnv().authenticatedContext("admin-1").firestore();
     await assertFails(addDoc(collection(adminDb, "clients"), {
       name: "New Client",
-      assignedStaffIds: ["staff-1"],
+      assigneeIds: ["staff-1"],
       isActive: true,
       createdAt: "2026-05-25T00:00:00.000Z",
     }));
@@ -1035,7 +1035,7 @@ describe("A3-021 — inactive users, self role edits and the legacy role fallbac
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
       await setDoc(doc(db, "clients", "legacy-client"), {
-        name: "Legacy", assignedStaffIds: ["legacy-worker"], isActive: true,
+        name: "Legacy", assigneeIds: ["legacy-worker"], isActive: true,
       });
       await setDoc(doc(db, "schedules", "legacy-own"), scheduleFor("legacy-client", "legacy-worker"));
       await setDoc(doc(db, "schedules", "legacy-other"), scheduleFor("legacy-client", "worker-2"));
@@ -1096,7 +1096,7 @@ describe("A3-021 — inactive users, self role edits and the legacy role fallbac
         teams: ["1팀"],
       });
       await setDoc(doc(db, "clients", "inactive-staff-client"), {
-        name: "Was Mine", assignedStaffIds: ["inactive-staff"], isActive: true, team: "1팀",
+        name: "Was Mine", assigneeIds: ["inactive-staff"], isActive: true, team: "1팀",
       });
       await setDoc(doc(db, "schedules", "inactive-staff-own"), scheduleFor("inactive-staff-client", "inactive-staff"));
       await setDoc(doc(db, "directories", "workers"), { entries: {}, complete: true });
@@ -1219,9 +1219,9 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
   async function seedSensitiveAssignedClient() {
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), "clients", "assigned-client"), {
-        장기요양Grade: "3등급",
-        장기요양MonthlyAmount: 1_500_000,
-        활동지원Voucher: { 복지부: 120, 서울시: 20 },
+        longTermCareGrade: "3등급",
+        longTermCareMonthlyAmount: 1_500_000,
+        activitySupportVoucher: { national: 120, metro: 20 },
         serviceLimits: { 활동지원: 140, 방문요양: 1_500_000 },
       }, { merge: true });
     });
@@ -1236,7 +1236,7 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
       // 예전 지원인력 화면의 조회 모양(`subscribeScopedClients`) — 담당 + 활성. 이제는 거부된다.
       await assertFails(getDocs(query(
         collection(db, "clients"),
-        where("assignedStaffIds", "array-contains", uid),
+        where("assigneeIds", "array-contains", uid),
         where("isActive", "==", true),
       )));
       await assertFails(getDocs(query(collection(db, "clients"), where("isActive", "==", true))));
@@ -1262,15 +1262,15 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
     await seedDualRoleAccounts();
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), "clients", "lead-client"), {
-        name: "Lead", assignedStaffIds: ["staff-worker-1"], isActive: true,
+        name: "Lead", assigneeIds: ["staff-worker-1"], isActive: true,
       });
     });
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     const snap = await getDoc(doc(staffDb, "clients", "assigned-client"));
-    expect(snap.data()).toMatchObject({ 장기요양MonthlyAmount: 1_500_000 });
+    expect(snap.data()).toMatchObject({ longTermCareMonthlyAmount: 1_500_000 });
     await assertSucceeds(getDocs(query(
       collection(staffDb, "clients"),
-      where("assignedStaffIds", "array-contains", "staff-1"),
+      where("assigneeIds", "array-contains", "staff-1"),
       where("isActive", "==", true),
     )));
     await assertSucceeds(getDoc(doc(getTestEnv().authenticatedContext("admin-1").firestore(), "clients", "other-client")));
@@ -1279,20 +1279,20 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
     await assertSucceeds(getDoc(doc(staffWorkerDb, "clients", "lead-client")));
     await assertSucceeds(getDocs(query(
       collection(staffWorkerDb, "clients"),
-      where("assignedStaffIds", "array-contains", "staff-worker-1"),
+      where("assigneeIds", "array-contains", "staff-worker-1"),
       where("isActive", "==", true),
     )));
     await assertSucceeds(getDoc(doc(getTestEnv().authenticatedContext("admin-worker-1").firestore(), "clients", "other-client")));
   });
 
-  // B5-012: 대상자를 지워도(soft-delete) `assignedStaffIds`가 남아, 이전 담당 지원인력·사회복지사가 그 대상자
+  // B5-012: 대상자를 지워도(soft-delete) `assigneeIds`가 남아, 이전 담당 지원인력·사회복지사가 그 대상자
   // 문서와 근무를 기간 제한 없이 계속 읽었다. 대상자 `isActive`를 함께 본다 — 근무·할 일·패턴·신호는
   // `assignedToClient`·`clientTeamVisible`이 이미 get한 대상자 문서를 쓰므로 get() 호출은 늘지 않는다.
   async function softDeleteAssignedClient() {
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
       await setDoc(doc(db, "clients", "deleted-client"), {
-        name: "Deleted", assignedStaffIds: ["staff-1", "worker-1"], isActive: false, team: "1팀",
+        name: "Deleted", assigneeIds: ["staff-1", "worker-1"], isActive: false, team: "1팀",
       });
       await setDoc(doc(db, "schedules", "deleted-s1"), scheduleFor("deleted-client"));
       await setDoc(doc(db, "todos", "deleted-t1"), todoFor("deleted-client"));
@@ -1334,7 +1334,7 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
     // `subscribeScopedClients`의 두 축(담당·팀)은 활성 조건을 함께 건다 — 지운 대상자가 섞여도 통과한다.
     await assertSucceeds(getDocs(query(
       collection(staffDb, "clients"),
-      where("assignedStaffIds", "array-contains", "staff-1"),
+      where("assigneeIds", "array-contains", "staff-1"),
       where("isActive", "==", true),
     )));
     await assertSucceeds(getDocs(query(
@@ -1363,7 +1363,7 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
       await setDoc(doc(db, "clients", "dual-client"), {
-        name: "Dual", assignedStaffIds: ["coach-worker-1", "staff-worker-1"], isActive: true,
+        name: "Dual", assigneeIds: ["coach-worker-1", "staff-worker-1"], isActive: true,
       });
       for (const clientId of ["assigned-client", "dual-client"]) {
         await setDoc(doc(db, "todos", `${clientId}-visible`), { ...todoFor(clientId), content: "약 챙기기", visibleToWorkers: true });

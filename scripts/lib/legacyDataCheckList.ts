@@ -151,7 +151,7 @@ export const LEGACY_COUNT_CHECKS: LegacyCountCheck[] = [
   {
     id: "clients-day-activity-extended-limit",
     refs: "A7-041 · A2-002",
-    title: `serviceLimits에 옛 키 "${DAY_ACTIVITY_EXTENDED_LEGACY_SERVICE}"(숫자)가 남은 대상자 — 같은 마이그레이션이 주간활동ExtendedHours로 옮긴다`,
+    title: `serviceLimits에 옛 키 "${DAY_ACTIVITY_EXTENDED_LEGACY_SERVICE}"(숫자)가 남은 대상자 — 같은 마이그레이션이 dayActivityExtendedHours로 옮긴다`,
     collection: "clients",
     // 마이그레이션은 값이 숫자일 때만 옮긴다 — 범위 비교는 같은 타입끼리라 -Infinity 이상 = 숫자 전부(NaN 빼고).
     direct: {
@@ -166,27 +166,11 @@ export const LEGACY_COUNT_CHECKS: LegacyCountCheck[] = [
     ],
   },
   {
-    id: "clients-senior-session-limit",
-    refs: "A2-004 · 설계 D1-03",
-    title: "옛 시니어 회차 한도 시니어SessionLimit(숫자)가 남은 대상자 — serviceLimits.시니어가 없으면 읽기가 이 값으로 폴백한다",
-    collection: "clients",
-    direct: { collection: "clients", filters: [{ field: "시니어SessionLimit", op: ">=", value: -Infinity }] },
-    ifZero: [
-      "옛 칸 폴백을 지운다(별도 배포): src/domain/client/clientLimits.ts getSeniorSessionLimit의 시니어SessionLimit 분기와",
-      "  src/types/client.ts의 시니어SessionLimit.",
-    ],
-    ifFound: [
-      "서버는 이 칸을 더 쓰지도 지우지도 않는다(설계 D1-03) — 0건으로 만들려면 옛 값을 serviceLimits.시니어로 옮기고 칸을 지우는",
-      "  일회성 마이그레이션이 필요하다(아직 없다 — 건수를 보고 사람이 정한다). 그 전에는 폴백을 지우지 않는다: 옛 칸만 있는 대상자의",
-      "  한도가 기본 20회로 바뀐다.",
-    ],
-  },
-  {
     id: "clients-ltc-grade-unlisted",
     refs: "설계 D5-04",
     title: "장기요양 등급이 목록(1~5등급·인지지원등급) 밖 글자인 대상자 — 등급별 단가와 맞지 않아 '공통' 단가만 적용된다(없으면 장기요양 금액 0원)",
     collection: "clients",
-    direct: { collection: "clients", filters: [{ field: "장기요양Grade", op: "not-in", value: [...LTC_CLIENT_GRADES] }] },
+    direct: { collection: "clients", filters: [{ field: "longTermCareGrade", op: "not-in", value: [...LTC_CLIENT_GRADES] }] },
     noFallback: true,
     ifZero: ["목록 밖 등급이 없다."],
     ifFound: [
@@ -311,7 +295,7 @@ export const LEGACY_DOCUMENT_CHECKS: LegacyDocumentCheck[] = [
     refs: "A2-029 · B2 §4",
     title: "이월 기준 연도 없이 시작값(0 아님)이나 1월 아닌 시작월이 있는 대상자 — 해마다 시작월에 이월이 다시 시드된다",
     collection: "clients",
-    fields: ["활동지원CarryoverStartMonth", "활동지원CarryoverStartYear", "활동지원InitialCarryover"],
+    fields: ["activitySupportCarryoverStartMonth", "activitySupportCarryoverStartYear", "activitySupportInitialCarryover"],
     matches: (data) => reseedsCarryoverEveryYear(data as Partial<Client>),
     keep: true,
     ifZero: [

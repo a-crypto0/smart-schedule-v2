@@ -33,9 +33,9 @@ const ROLE_CASES: Array<[string, AppUser | null]> = [
 ];
 
 const clients = [
-  { id: "mine", name: "담당", assignedStaffIds: [UID, "w1"], team: "B팀" },
-  { id: "team", name: "같은 팀", assignedStaffIds: ["w2"], team: "A팀" },
-  { id: "other", name: "다른", assignedStaffIds: [] },
+  { id: "mine", name: "담당", assigneeIds: [UID, "w1"], team: "B팀" },
+  { id: "team", name: "같은 팀", assigneeIds: ["w2"], team: "A팀" },
+  { id: "other", name: "다른", assigneeIds: [] },
 ] as unknown as Client[];
 
 const ids = (list: Array<{ id: string }>) => list.map((entry) => entry.id);
@@ -44,10 +44,10 @@ const ids = (list: Array<{ id: string }>) => list.map((entry) => entry.id);
 const SITES = {
   // BulkSchedulePanel·ScheduleModal·TodoModal의 availableClients(셋이 글자까지 같았다).
   editorChoices: (u: AppUser | null) =>
-    (hasRole(u, "staff") && !hasRole(u, "admin") ? clients.filter((c) => c.assignedStaffIds?.includes(u!.uid!)) : clients),
+    (hasRole(u, "staff") && !hasRole(u, "admin") ? clients.filter((c) => c.assigneeIds?.includes(u!.uid!)) : clients),
   // UnifiedCalendar의 importClients(CSV 가져오기 — 편집 권한이 있을 때만 열린다).
   importClients: (u: AppUser | null) =>
-    (hasRole(u, "admin") ? clients : clients.filter((client) => client.assignedStaffIds?.includes(u?.uid ?? ""))),
+    (hasRole(u, "admin") ? clients : clients.filter((client) => client.assigneeIds?.includes(u?.uid ?? ""))),
 };
 
 describe("getAssignableClients — 근무·할 일을 새로 넣을 수 있는 대상자 (B1-003)", () => {
@@ -99,7 +99,7 @@ describe("getAssignableWorkers — 대상자에 배정된 지원인력 (B1-003 �
 
   /** BulkSchedulePanel·ScheduleModal·PatternModal의 availableWorkers(정렬 전) — 셋이 같은 식이었다. */
   const before = (client: Client | undefined) =>
-    (client?.assignedStaffIds ? workers.filter((w) => client.assignedStaffIds?.includes(w.id)) : workers);
+    (client?.assigneeIds ? workers.filter((w) => client.assigneeIds?.includes(w.id)) : workers);
 
   it("대상자를 고르기 전에는 모든 인력, 고르면 배정된 인력만", () => {
     expect(ids(before(undefined))).toEqual(["w2", "w1", "w3"]);
@@ -112,7 +112,7 @@ describe("getAssignableWorkers — 대상자에 배정된 지원인력 (B1-003 �
   });
 
   it("담당 목록이 아예 없는 옛 대상자 문서는 서버처럼 아무도 배정할 수 없다(A5-020)", () => {
-    // 서버는 `assignedStaffIds?.includes(workerId)`가 거짓이면 공백 아닌 인력을 모두 거부한다(invalid-assignment).
+    // 서버는 `assigneeIds?.includes(workerId)`가 거짓이면 공백 아닌 인력을 모두 거부한다(invalid-assignment).
     // 예전 화면은 이때 전체 인력을 보여 줘, 고른 인력이 저장에서 이유 없이 거부됐다.
     const legacy = { id: "legacy", name: "옛 문서" } as unknown as Client;
     expect(ids(before(legacy))).toEqual(["w2", "w1", "w3"]);

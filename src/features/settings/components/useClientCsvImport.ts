@@ -36,7 +36,7 @@ export function useClientCsvImport(clients: Client[]) {
       const chunk = csvPreview.slice(start, start + BATCH_SIZE);
       try {
         await saveClientsBatch(chunk.map((client) => ({
-          data: { name: client.name, assignedStaffIds: [], isActive: true },
+          data: { name: client.name, assigneeIds: [], isActive: true },
         })));
         successCount += chunk.length;
       } catch {

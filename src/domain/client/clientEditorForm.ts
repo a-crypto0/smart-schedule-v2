@@ -13,12 +13,13 @@ import { DEFAULT_CARRYOVER_START_MONTH } from "@/domain/client/clientLimits";
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
 import { findWeeklyWindowIssues } from "@/domain/availability/availability";
 import { isValidPeriodYear, PERIOD_YEAR_MAX, PERIOD_YEAR_MIN } from "@/domain/shared/inputLimits";
-import type { Client, WeeklyWindows } from "@/types";
+import { ACTIVITY_SUPPORT_FUNDS, type ActivitySupportFund } from "@/domain/client/activitySupportFunds";
+import type { ActivitySupportVoucher, Client, WeeklyWindows } from "@/types";
 import { countsSessions } from "@/domain/service/serviceRegistry";
 
 export interface ClientEditorFormValues {
   /** 활동지원 바우처 재원별 시간 (문자열 입력 그대로) */
-  voucher: { 복지부: string; 서울시: string; 지역구: string };
+  voucher: Record<ActivitySupportFund, string>;
   carryoverStartMonth: string;
   /** 초기 이월값을 시드로 쓸 연도. 빈 칸이면 미설정(레거시 동작 — 매년 시드). */
   carryoverStartYear: string;
@@ -40,7 +41,7 @@ export interface ClientEditorFormValues {
   /** 1회 이용시간(h) 문자열. 빈 칸이면 패턴·이력에서 유추한다. */
   defaultSessionHours: string;
   team: string;
-  assignedStaffIds: string[];
+  assigneeIds: string[];
   /** 담당자 배정과 팀은 관리자만 바꿀 수 있다(서버도 같은 기준으로 거부한다). */
   isAdmin: boolean;
 }
@@ -62,27 +63,27 @@ export function clientEditorFieldsFromClient(client: Client): ClientEditorFields
     Object.fromEntries(services.map((service) => [service, inputOf(client.serviceLimits?.[service])]));
   return {
     voucher: {
-      복지부: inputOf(client.활동지원Voucher?.복지부),
-      서울시: inputOf(client.활동지원Voucher?.서울시),
-      지역구: inputOf(client.활동지원Voucher?.지역구),
+      national: inputOf(client.activitySupportVoucher?.national),
+      metro: inputOf(client.activitySupportVoucher?.metro),
+      district: inputOf(client.activitySupportVoucher?.district),
     },
-    carryoverStartMonth: String(client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH),
-    carryoverStartYear: inputOf(client.활동지원CarryoverStartYear),
-    initialCarryover: inputOf(client.활동지원InitialCarryover),
-    holidayExtraHours: inputOf(client.활동지원명절추가시간),
+    carryoverStartMonth: String(client.activitySupportCarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH),
+    carryoverStartYear: inputOf(client.activitySupportCarryoverStartYear),
+    initialCarryover: inputOf(client.activitySupportInitialCarryover),
+    holidayExtraHours: inputOf(client.activitySupportLunarHolidayExtraHours),
     splitBonusAtMidnight: client.splitBonusAtMidnight === true,
     dayActivityLimit: inputOf(client.serviceLimits?.["주간활동"]),
-    dayActivityExtended: client.주간활동ExtendedHours !== undefined,
-    dayActivityExtendedHours: inputOf(client.주간활동ExtendedHours),
-    ltcGrade: client.장기요양Grade ?? "",
-    ltcAmount: inputOf(client.장기요양MonthlyAmount),
+    dayActivityExtended: client.dayActivityExtendedHours !== undefined,
+    dayActivityExtendedHours: inputOf(client.dayActivityExtendedHours),
+    ltcGrade: client.longTermCareGrade ?? "",
+    ltcAmount: inputOf(client.longTermCareMonthlyAmount),
     ltcLimits: limitInputs(LTC_SERVICES),
     limits: limitInputs(OTHER_SERVICES),
-    careCoachAnnual: inputOf(client.돌봄코치AnnualLimit),
+    careCoachAnnual: inputOf(client.careCoachAnnualLimit),
     availableWindows: client.availableWindows,
     defaultSessionHours: inputOf(client.defaultSessionHours),
     team: client.team ?? "",
-    assignedStaffIds: [...(client.assignedStaffIds ?? [])],
+    assigneeIds: [...(client.assigneeIds ?? [])],
   };
 }
 
@@ -114,8 +115,8 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?:
   const errors: Record<string, string> = {};
 
   // ② 활동지원 월 한도 = 재원 3종 합계
-  const voucherParsed: { 복지부?: number; 서울시?: number; 지역구?: number } = {};
-  for (const key of ["복지부", "서울시", "지역구"] as const) {
+  const voucherParsed: ActivitySupportVoucher = {};
+  for (const key of ACTIVITY_SUPPORT_FUNDS) {
     const n = parseHours(form.voucher[key]);
     if (n === undefined) continue;
     if (isInvalidNumber(n)) { errors[`voucher-${key}`] = "올바른 시간을 입력해주세요."; continue; }
@@ -181,8 +182,8 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?:
   if (isInvalidNumber(initialCarryoverN)) errors["initialCarryover"] = "올바른 시간을 입력해주세요.";
   if (initialCarryoverN !== undefined && initialCarryoverN > 0
     && carryoverStartYearN === undefined
-    && (previous?.활동지원InitialCarryover !== initialCarryoverN
-      || previous?.활동지원CarryoverStartYear !== undefined)) {
+    && (previous?.activitySupportInitialCarryover !== initialCarryoverN
+      || previous?.activitySupportCarryoverStartYear !== undefined)) {
     errors["carryoverStartYear"] = "초기 이월값을 설정하거나 변경할 때 시작 연도를 입력해주세요.";
   }
 
@@ -209,20 +210,20 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?:
   };
 
   if (form.isAdmin) {
-    updates.assignedStaffIds = form.assignedStaffIds;
+    updates.assigneeIds = form.assigneeIds;
     put("team", form.team || undefined);
   }
-  put("활동지원Voucher", Object.keys(voucherParsed).length > 0 ? voucherParsed : undefined);
-  put("활동지원CarryoverStartMonth", carryoverStartMonthN);
-  put("활동지원CarryoverStartYear", carryoverStartYearN);
-  put("활동지원InitialCarryover", initialCarryoverN);
+  put("activitySupportVoucher", Object.keys(voucherParsed).length > 0 ? voucherParsed : undefined);
+  put("activitySupportCarryoverStartMonth", carryoverStartMonthN);
+  put("activitySupportCarryoverStartYear", carryoverStartYearN);
+  put("activitySupportInitialCarryover", initialCarryoverN);
   // 0시간은 "명절 추가 없음"과 같으므로 저장하지 않는다.
-  put("활동지원명절추가시간", holidayExtraN !== undefined && holidayExtraN > 0 ? holidayExtraN : undefined);
+  put("activitySupportLunarHolidayExtraHours", holidayExtraN !== undefined && holidayExtraN > 0 ? holidayExtraN : undefined);
   put("splitBonusAtMidnight", form.splitBonusAtMidnight ? true : undefined);
-  put("주간활동ExtendedHours", form.dayActivityExtended ? dayExtN : undefined);
-  put("장기요양Grade", form.ltcGrade || undefined);
-  put("장기요양MonthlyAmount", ltcAmountN);
-  put("돌봄코치AnnualLimit", annualN);
+  put("dayActivityExtendedHours", form.dayActivityExtended ? dayExtN : undefined);
+  put("longTermCareGrade", form.ltcGrade || undefined);
+  put("longTermCareMonthlyAmount", ltcAmountN);
+  put("careCoachAnnualLimit", annualN);
   // 요일이 하나도 없는 빈 객체는 "전 요일 불가"라 사용자가 의도한 값이 아니다 — 미설정으로 되돌린다.
   put(
     "availableWindows",

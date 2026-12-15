@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { HOUSE_COACH_DAY_TYPES } from "@/constants";
 import { GLOSSARY } from "@/constants/glossary";
 import { ALL_ROLES } from "@/domain/access/roles";
+import { ACTIVITY_SUPPORT_FUNDS } from "@/domain/client/activitySupportFunds";
 import { STAFF_ATTENDANCE_TYPES } from "@/domain/payroll/staffAttendance";
 import { SERVICE_NAMES } from "@/domain/service/serviceRegistry";
 import { LTC_RATE_GRADES } from "@/domain/service/voucherPricing";
@@ -344,6 +345,7 @@ describe("design dictionary", () => {
     const expected: Record<string, readonly string[]> = {
       "### 서비스": SERVICE_NAMES,
       "### 역할": ALL_ROLES,
+      "### 활동지원 재원": ACTIVITY_SUPPORT_FUNDS,
       "### 직원 근태 유형": STAFF_ATTENDANCE_TYPES,
       "### 주거코치 하루 유형": HOUSE_COACH_DAY_TYPES,
       "### 패턴 공휴일 처리": PATTERN_HOLIDAY_POLICIES,

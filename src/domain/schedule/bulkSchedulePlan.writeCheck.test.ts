@@ -46,7 +46,7 @@ const schedule = (over: Partial<Schedule>): Schedule => ({
 const holidaySet = new Set<string>();
 
 const clientDoc = (over: Partial<Client>): Client => ({
-  id: "client-1", name: "대상자", assignedStaffIds: ["worker-1", "worker-2"], isActive: true, createdAt: "", ...over,
+  id: "client-1", name: "대상자", assigneeIds: ["worker-1", "worker-2"], isActive: true, createdAt: "", ...over,
 });
 const workerDoc = (id: string, name: string, over: Partial<Worker> = {}): Worker => ({
   id, name, role: "worker", roles: ["worker"], isActive: true, createdAt: "", ...over,
@@ -143,7 +143,7 @@ describe("buildBulkEditPlan — 2인 동시 지원 (A2-007)", () => {
       existingSchedules: [pairA, pairB, third],
       holidaySet,
       ...writeContext,
-      clients: [clientDoc({ assignedStaffIds: ["worker-1", "worker-2", "worker-3"] })],
+      clients: [clientDoc({ assigneeIds: ["worker-1", "worker-2", "worker-3"] })],
       workers: [...writeContext.workers, workerDoc("worker-3", "세번째")],
     });
 
@@ -180,7 +180,7 @@ describe("일괄 작성·수정 — 서버와 같은 저장 판정", () => {
       ...writeContext,
       editor: { uid: "staff-1", role: "staff" },
       clients: [
-        clientDoc({ assignedStaffIds: ["worker-1", "worker-2", "staff-1"] }),
+        clientDoc({ assigneeIds: ["worker-1", "worker-2", "staff-1"] }),
         clientDoc({ id: "client-2", name: "같은 팀 대상자" }),
       ],
     });

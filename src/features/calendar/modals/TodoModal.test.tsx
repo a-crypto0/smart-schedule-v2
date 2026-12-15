@@ -23,7 +23,7 @@ const ADMIN = {
 } as AppUser;
 const STAFF = { ...ADMIN, uid: "staff-1", role: "staff", roles: ["staff"] } as AppUser;
 
-const client: Client = { id: "c1", name: "김대상", assignedStaffIds: ["staff-1", "w1"], isActive: true, createdAt: "" };
+const client: Client = { id: "c1", name: "김대상", assigneeIds: ["staff-1", "w1"], isActive: true, createdAt: "" };
 const LABEL = "담당 지원인력에게도 보이기";
 
 function open(data: Todo | null = null, presetClientId = "c1"): TodoModalState {

@@ -12,7 +12,7 @@ export const DEFAULT_CARRYOVER_START_MONTH = 1;
  * ⚠️ 차감 시간이 아니다. 활동지원에서 빼는 시간은 해마다 정해지는 값이다(`getDayActivityExtendedDeduction`, A2-002).
  */
 export function getDayActivityExtendedHours(client: Client): number {
-  const v = client.주간활동ExtendedHours;
+  const v = client.dayActivityExtendedHours;
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }
 
@@ -22,7 +22,7 @@ export function getDayActivityExtendedHours(client: Client): number {
  * 이용 시간 값(0 포함)은 차감 시간과 무관하다(업무 결정 2026-11-10).
  */
 export function isDayActivityExtended(client: Client): boolean {
-  const v = client.주간활동ExtendedHours;
+  const v = client.dayActivityExtendedHours;
   return typeof v === "number" && Number.isFinite(v) && v >= 0;
 }
 
@@ -34,7 +34,7 @@ export function isDayActivityExtended(client: Client): boolean {
  * 이월은 빼기 전 복지부로 계산해, 확장형 대상자의 이월이 매달 차감 시간만큼 부풀었다.
  * 복지부보다 차감이 크면 0에서 멈춘다 — 남는 차감을 서울시·지역구로 넘기지 않는다.
  *
- * @param welfareHours 복지부 월 배정(확장형 차감 전, `활동지원Voucher.복지부`)
+ * @param welfareHours 복지부 월 배정(확장형 차감 전, `activitySupportVoucher.national`)
  * @param year 그 달의 연도 — 차감 시간은 달마다 **그 달의 해** 값을 쓴다
  */
 export function getWelfareAllocationAfterExtended(client: Client, welfareHours: number, year: number): number {
@@ -46,16 +46,16 @@ export function getWelfareAllocationAfterExtended(client: Client, welfareHours: 
  * 그 달 활동지원 월 한도에서 실제로 빼는 확장형 시간.
  *
  * 복지부에서만 빼므로 복지부 배정보다 클 수 없다(서울시·지역구 몫은 그대로 — 혼합 재원 대상자).
- * 재원 구분(`활동지원Voucher`)이 아예 없는 레거시 문서는 복지부 몫을 알 수 없어 종전처럼 활동지원 한도
+ * 재원 구분(`activitySupportVoucher`)이 아예 없는 레거시 문서는 복지부 몫을 알 수 없어 종전처럼 활동지원 한도
  * 전체를 상한으로 본다 — 조용히 차감을 없애면 한도가 부푼다. 이 문서는 복지부 이월도 없다(복지부 미설정).
  * (편집 화면은 활동지원 한도를 늘 재원 합계로 저장하므로 새로 저장한 문서에는 재원 구분이 있다.)
  */
 export function getDayActivityExtendedDeduction(client: Client, year: number): number {
   if (!isDayActivityExtended(client)) return 0;
-  const voucher = client.활동지원Voucher;
+  const voucher = client.activitySupportVoucher;
   const cap = voucher === undefined
     ? (client.serviceLimits?.["활동지원"] ?? 0)
-    : (voucher.복지부 ?? 0);
+    : (voucher.national ?? 0);
   return Math.min(getDayActivityExtendedDeductionHours(year), Math.max(0, cap));
 }
 
@@ -73,12 +73,11 @@ export function getActivitySupportEffectiveLimit(client: Client, year: number): 
 const DEFAULT_SENIOR_SESSION_LIMIT = 20;
 
 /**
- * 시니어 월 회차 한도. 정본은 편집 화면이 쓰는 `serviceLimits["시니어"]`(정수 회차)다.
- * ⚠️ 예전에는 현황 표·근무 창이 아무 화면도 쓰지 않는 `시니어SessionLimit`만 읽어 편집값이
- *    반영되지 않고 늘 20회였다(A2-004). 옛 필드는 마이그레이션 전까지 폴백으로만 읽는다.
+ * 시니어 월 회차 한도. 정본은 편집 화면이 쓰는 `serviceLimits["시니어"]`(정수 회차) 하나다 —
+ * 현황 표·근무 창이 편집 화면과 다른 칸을 읽으면 편집값이 반영되지 않는다(A2-004).
  */
 export function getSeniorSessionLimit(client: Client): number {
-  return client.serviceLimits?.["시니어"] ?? client.시니어SessionLimit ?? DEFAULT_SENIOR_SESSION_LIMIT;
+  return client.serviceLimits?.["시니어"] ?? DEFAULT_SENIOR_SESSION_LIMIT;
 }
 
 /** 명절 달 판정에 쓰는 공휴일 명칭 키워드 (설날·추석 및 대체공휴일 명칭 포함) */
@@ -101,6 +100,6 @@ export function isMyeongjeolMonth(monthHolidayNames: string[]): boolean {
  * 더하며 다음 달로 이월되지 않는다(그 달에 소멸).
  */
 export function getSeoulHolidayExtraHours(client: Client): number {
-  const v = client.활동지원명절추가시간;
+  const v = client.activitySupportLunarHolidayExtraHours;
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }

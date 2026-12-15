@@ -178,11 +178,24 @@ describe("audit log view helpers", () => {
       timestamp: "2026-06-06T01:00:00.000Z",
       summary: {
         name: "Client",
-        assignedStaffCount: 2,
+        assigneeCount: 2,
         isActive: false,
         serviceLimitKeys: ["activeSupport", "careCoach"],
       },
     } as AuditLog)).toBe("Client / 담당 2명 / 한도 2개 / 비활성");
+  });
+
+  it("설계 U38 전 기록의 담당 수(assignedStaffCount)도 읽는다 — 변경 이력은 초기화로 지워지지 않는다", () => {
+    expect(formatAuditSummary({
+      action: "client.update",
+      actorUid: "u1",
+      actorName: "U1",
+      actorRole: "admin",
+      resource: "clients",
+      resourceId: "client-1",
+      timestamp: "2026-06-06T01:00:00.000Z",
+      summary: { name: "Client", assignedStaffCount: 3, isActive: true, serviceLimitKeys: [] },
+    } as unknown as AuditLog)).toBe("Client / 담당 3명 / 한도 0개");
   });
 
   it("상시 가용성 해제를 '0개 요일'(모든 요일 불가)과 구분해 보여준다", () => {

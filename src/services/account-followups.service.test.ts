@@ -48,14 +48,14 @@ describe("countAccountFollowUps", () => {
     expect(state.calls).toEqual([
       "count schedules workerId == u1 & date >= 2026-12-10",
       "count houseCoachShifts coachId == u1 & date >= 2026-12-10",
-      "count clients assignedStaffIds array-contains u1 & isActive == true",
+      "count clients assigneeIds array-contains u1 & isActive == true",
     ]);
   });
 
   it("고르지 않은 것은 읽지도 싣지도 않는다", async () => {
     expect(await countAccountFollowUps("u1", "2026-12-10", { schedules: false, coachShifts: false, assignedClients: true }))
       .toEqual({ assignedClients: 0 });
-    expect(state.calls).toEqual(["count clients assignedStaffIds array-contains u1 & isActive == true"]);
+    expect(state.calls).toEqual(["count clients assigneeIds array-contains u1 & isActive == true"]);
   });
 });
 

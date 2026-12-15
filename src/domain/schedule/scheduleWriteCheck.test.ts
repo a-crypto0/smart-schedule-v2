@@ -12,7 +12,7 @@ import { calcWork } from "@/domain/schedule/workCalculation";
 import type { Client, Schedule, ScheduleWriteInput } from "@/types";
 
 const client = (id: string, over: Partial<Client> = {}): Client => ({
-  id, name: `대상자-${id}`, assignedStaffIds: ["w1", "w2", "w3", "staff-1"], isActive: true, createdAt: "", ...over,
+  id, name: `대상자-${id}`, assigneeIds: ["w1", "w2", "w3", "staff-1"], isActive: true, createdAt: "", ...over,
 });
 const WORKER = { role: "worker" as const, roles: ["worker" as const], isActive: true };
 
@@ -79,7 +79,7 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
 
   it("staff는 저장할 대상자와 (수정이면) 수정 전 대상자를 모두 담당해야 한다", () => {
     const staff = { editor: { uid: "staff-1", role: "staff" as const } };
-    const outside = client("c3", { assignedStaffIds: ["w1"] });
+    const outside = client("c3", { assigneeIds: ["w1"] });
     expect(checkScheduleWrite(input({ clientId: "c3" }), context({ ...staff, client: outside }))).toEqual({
       ok: false, code: "unassigned-client", details: { clientId: "c3" },
     });
@@ -95,7 +95,7 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
   // 답이다. 범위 밖(담당 아님·문서 없음)은 지웠는지와 무관하게 `unassigned-client`(설계 D3-05). 관리자는 옮긴다.
   it.each([
     ["지운 담당 대상자", client("c5", { isActive: false }), "client-not-found"],
-    ["지운 대상자(담당 밖)", client("c5", { isActive: false, assignedStaffIds: ["w1"] }), "unassigned-client"],
+    ["지운 대상자(담당 밖)", client("c5", { isActive: false, assigneeIds: ["w1"] }), "unassigned-client"],
     ["문서 없는 대상자", undefined, "unassigned-client"],
   ] as const)("staff — 수정 전 대상자가 %s면 %s", (_label, previousClient, code) => {
     const staff = { editor: { uid: "staff-1", role: "staff" as const } };
@@ -107,13 +107,13 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
 
   it("staff — 범위(담당)를 대상자 활성·인력 배정보다 먼저 본다: 범위 밖이면 늘 unassigned-client(설계 D3-05)", () => {
     const staff = { editor: { uid: "staff-1", role: "staff" as const } };
-    const outsideGone = client("c3", { isActive: false, assignedStaffIds: ["w1"] });
+    const outsideGone = client("c3", { isActive: false, assigneeIds: ["w1"] });
     expect(checkScheduleWrite(input({ clientId: "c3" }), context({ ...staff, client: outsideGone })))
       .toMatchObject({ code: "unassigned-client", details: { clientId: "c3" } });
     expect(checkScheduleWrite(input({ clientId: "c9" }), context({ ...staff, client: undefined })))
       .toMatchObject({ code: "unassigned-client", details: { clientId: "c9" } });
     // 인력이 담당이 아니어도(배정 불가) 범위 밖이면 그 사실을 알려 주지 않는다.
-    const outside = client("c3", { assignedStaffIds: ["w9"] });
+    const outside = client("c3", { assigneeIds: ["w9"] });
     expect(checkScheduleWrite(input({ clientId: "c3" }), context({ ...staff, client: outside })))
       .toMatchObject({ code: "unassigned-client" });
     // 관리자는 예전 순서 그대로 — 지운 대상자 먼저.
@@ -127,7 +127,7 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
   it("staff — 저장할 대상자가 담당 밖이면 수정 전 대상자보다 먼저 unassigned-client, 저장할 대상자가 지워졌으면 누구나 inactive-client", () => {
     const staff = { editor: { uid: "staff-1", role: "staff" as const } };
     const gone = { clientId: "c5", client: client("c5", { isActive: false }) };
-    expect(checkScheduleWrite(input({ clientId: "c3" }), context({ ...staff, client: client("c3", { assignedStaffIds: ["w1"] }), previous: gone })))
+    expect(checkScheduleWrite(input({ clientId: "c3" }), context({ ...staff, client: client("c3", { assigneeIds: ["w1"] }), previous: gone })))
       .toMatchObject({ code: "unassigned-client", details: { clientId: "c3" } });
     expect(checkScheduleWrite(input({ clientId: "c5" }), context({ ...staff, client: gone.client, previous: gone })))
       .toMatchObject({ code: "inactive-client" });
@@ -189,21 +189,21 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
 
   it("돌봄코치 연간 한도 — 형식 오류, 해마다 귀속분으로 판정", () => {
     const careCoach = input({ service: "돌봄코치", date: "2026-12-31", startTime: "22:00", endTime: "02:00", isOvernightEnd: true });
-    expect(checkScheduleWrite(careCoach, context({ client: client("c1", { 돌봄코치AnnualLimit: -1 }) }))).toEqual({
+    expect(checkScheduleWrite(careCoach, context({ client: client("c1", { careCoachAnnualLimit: -1 }) }))).toEqual({
       ok: false, code: "invalid-client-limit", details: { clientId: "c1" },
     });
     // 22:00~02:00은 시행일(2026-12-01) 뒤 시작한 정확히 4시간이라 휴게 0(D6-12) — 해마다 2시간씩 귀속된다.
     const nextYear = saved({ service: "돌봄코치", date: "2027-01-02" });
     const pools: Record<string, Schedule[]> = { 2026: [], 2027: [nextYear] };
     expect(checkScheduleWrite(careCoach, context({
-      client: client("c1", { 돌봄코치AnnualLimit: 3 }),
+      client: client("c1", { careCoachAnnualLimit: 3 }),
       careCoachAnnualPool: (year) => pools[year] ?? [],
     }))).toEqual({
       ok: false, code: "annual-limit-exceeded",
       details: { year: "2027", usedHours: 2, addedHours: 2, remainingHours: 1, limitHours: 3 },
     });
     expect(checkScheduleWrite(careCoach, context({
-      client: client("c1", { 돌봄코치AnnualLimit: 4 }),
+      client: client("c1", { careCoachAnnualLimit: 4 }),
       careCoachAnnualPool: (year) => pools[year] ?? [],
     })).ok).toBe(true);
   });
@@ -211,15 +211,15 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
   it("화면이 그 해 누계를 읽지 않았으면(풀 null) 넘침은 보지 않고 한도 값 형식만 본다 — 서버는 늘 풀을 준다", () => {
     const careCoach = input({ service: "돌봄코치", startTime: "09:00", endTime: "13:00" });
     expect(checkScheduleWrite(careCoach, context({
-      client: client("c1", { 돌봄코치AnnualLimit: 1 }), careCoachAnnualPool: () => null,
+      client: client("c1", { careCoachAnnualLimit: 1 }), careCoachAnnualPool: () => null,
     })).ok).toBe(true);
     expect(checkScheduleWrite(careCoach, context({
-      client: client("c1", { 돌봄코치AnnualLimit: -1 }), careCoachAnnualPool: () => null,
+      client: client("c1", { careCoachAnnualLimit: -1 }), careCoachAnnualPool: () => null,
     }))).toMatchObject({ ok: false, code: "invalid-client-limit" });
   });
 
   it("돌봄코치가 아니면 연간 한도 형식을 보지 않는다", () => {
-    expect(checkScheduleWrite(input(), context({ client: client("c1", { 돌봄코치AnnualLimit: "x" as unknown as number }) })).ok).toBe(true);
+    expect(checkScheduleWrite(input(), context({ client: client("c1", { careCoachAnnualLimit: "x" as unknown as number }) })).ok).toBe(true);
   });
 
   it("isSchedulableClient — 활성 문서만", () => {
@@ -232,7 +232,7 @@ describe("checkScheduleWrite — 판정 하나하나", () => {
 describe("checkScheduleWriteBatch — 같은 요청의 항목을 순서대로", () => {
   const batchContext = (schedules: Schedule[], over: Partial<Parameters<typeof checkScheduleWriteBatch>[1]> = {}) => ({
     editor: { uid: "admin-1", role: "admin" as const },
-    clients: new Map([["c1", client("c1", { 돌봄코치AnnualLimit: 3 })], ["c2", client("c2")]]),
+    clients: new Map([["c1", client("c1", { careCoachAnnualLimit: 3 })], ["c2", client("c2")]]),
     workers: new Map([["w1", WORKER], ["w2", WORKER]]),
     existingById: new Map(schedules.map((schedule) => [schedule.id, schedule])),
     schedules,

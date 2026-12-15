@@ -23,7 +23,7 @@ function row(id: string, patch: Partial<Schedule> = {}): Schedule {
 }
 const props = {
   year: 2026, month: 9, holidaySet: new Set<string>(), holidays: [],
-  clients: [{ id: "c1", name: "대상자", assignedStaffIds: ["assigned-worker"] }, { id: "c2", name: "다른 대상자" }] as Client[],
+  clients: [{ id: "c1", name: "대상자", assigneeIds: ["assigned-worker"] }, { id: "c2", name: "다른 대상자" }] as Client[],
   workers: [{ id: "assigned-worker", name: "담당" }, { id: "actual-worker", name: "실제 인력" }] as Worker[],
   selectedClientIds: ["c1"], currentSchedules: [row("auto-0"), row("other", { clientId: "c2" }), row("auto-holiday", { isPublicHolidaySession: true })],
   historicalSchedules: [], historicalLoadFailed: false, historicalLoading: false, patterns: [], onClose: vi.fn(),

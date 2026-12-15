@@ -465,7 +465,7 @@ describe("audit log builders", () => {
       client: {
         id: "client-1",
         name: "Client",
-        assignedStaffIds: ["staff-1", "worker-1"],
+        assigneeIds: ["staff-1", "worker-1"],
         isActive: true,
         createdAt: "2026-06-06T00:00:00.000Z",
         serviceLimits: { activeSupport: 40, careCoach: 12 },
@@ -485,7 +485,7 @@ describe("audit log builders", () => {
       expireAt: expect.any(Date),
       summary: {
         name: "Client",
-        assignedStaffCount: 2,
+        assigneeCount: 2,
         isActive: true,
         serviceLimitKeys: ["activeSupport", "careCoach"],
       },

@@ -138,7 +138,7 @@ async function expectFreshHit(clientId: string, year: number, month: number) {
 }
 
 async function seedClient(id: string, over: Record<string, unknown> = {}) {
-  await db().collection("clients").doc(id).set({ name: `대상자-${id}`, assignedStaffIds: ["w1", "w2"], isActive: true, createdAt: NOW, ...over });
+  await db().collection("clients").doc(id).set({ name: `대상자-${id}`, assigneeIds: ["w1", "w2"], isActive: true, createdAt: NOW, ...over });
 }
 
 async function seedWorker(id: string) {

@@ -77,7 +77,7 @@ const clients: Client[] = Array.from({ length: 12 }, (_, index) => {
   const id = `c${String(index + 1).padStart(2, "0")}`;
   return {
     id, name: `대상자 ${index + 1}`, isActive: true, createdAt: "",
-    assignedStaffIds: index < 11 ? ["w1", "w2", "staff-1", "admin-1"] : ["w1", "w2"], ...(index === 11 && { team: "A" }),
+    assigneeIds: index < 11 ? ["w1", "w2", "staff-1", "admin-1"] : ["w1", "w2"], ...(index === 11 && { team: "A" }),
   } as Client;
 });
 

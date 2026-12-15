@@ -102,11 +102,11 @@ describe("GET /api/schedules/mine", () => {
   describe("응답 범위 — 본인 근무 ∩ 지금 담당인 활성 대상자(A3-006)", () => {
     beforeEach(() => {
       mocks.workerMonth.mockResolvedValue([shift("s-mine", "c-mine"), shift("s-moved", "c-moved"), shift("s-gone", "c-gone")]);
-      mocks.clients.set("c-mine", { name: "담당", assignedStaffIds: ["staff1", "w1"], isActive: true });
+      mocks.clients.set("c-mine", { name: "담당", assigneeIds: ["staff1", "w1"], isActive: true });
       // 담당에서 빠진 대상자 — 캐시는 배정을 모르므로 본인 근무로 남아 있다.
-      mocks.clients.set("c-moved", { name: "이관", assignedStaffIds: ["staff1", "w2"], isActive: true });
-      // 지운(비활성) 대상자 — soft-delete는 assignedStaffIds를 지우지 않는다.
-      mocks.clients.set("c-gone", { name: "퇴소", assignedStaffIds: ["staff1", "w1"], isActive: false });
+      mocks.clients.set("c-moved", { name: "이관", assigneeIds: ["staff1", "w2"], isActive: true });
+      // 지운(비활성) 대상자 — soft-delete는 assigneeIds를 지우지 않는다.
+      mocks.clients.set("c-gone", { name: "퇴소", assigneeIds: ["staff1", "w1"], isActive: false });
     });
 
     it("담당에서 빠진 대상자의 근무는 본인 근무여도 돌려주지 않는다", async () => {
@@ -122,7 +122,7 @@ describe("GET /api/schedules/mine", () => {
       expect(body).toEqual({ schedules: [shift("s-mine", "c-mine")] });
     });
 
-    // 주거코치+지원인력 겸직이 지원인력 역할을 잃은 계정 — 서버에는 assignedStaffIds를 치우는 경로가 없어 담당이 남는다.
+    // 주거코치+지원인력 겸직이 지원인력 역할을 잃은 계정 — 서버에는 assigneeIds를 치우는 경로가 없어 담당이 남는다.
     it("주거코치 전용 계정은 담당·본인 근무가 남아 있어도 빈 목록이고 캐시·담당 조회를 하지 않는다 — rules가 schedules를 열지 않는다", async () => {
       mocks.userDoc.mockResolvedValue({ data: () => ({ ...ACTIVE_WORKER, roles: ["coach"] }) });
       const response = await GET(request());
@@ -144,7 +144,7 @@ describe("GET /api/schedules/mine", () => {
     it("쿼리로 다른 인력을 지정해도 토큰의 본인 근무만 읽는다", async () => {
       await GET(request("year=2026&month=11&workerId=w2&uid=w2"));
       expect(mocks.workerMonth).toHaveBeenCalledWith(expect.anything(), "w1", 2026, 11, false);
-      expect(mocks.clientQueries.every((filters) => filters.some(([field, op, value]) => field === "assignedStaffIds" && op === "array-contains" && value === "w1"))).toBe(true);
+      expect(mocks.clientQueries.every((filters) => filters.some(([field, op, value]) => field === "assigneeIds" && op === "array-contains" && value === "w1"))).toBe(true);
     });
   });
 });

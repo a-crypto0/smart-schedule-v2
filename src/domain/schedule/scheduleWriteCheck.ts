@@ -143,14 +143,14 @@ function toWriteSlot(schedule: Omit<ScheduleWriteNeighbor, "id" | "hours"> & { i
  */
 export function scheduleAssignmentIssue(
   item: Pick<ScheduleWriteInput, "workerId">,
-  client: Pick<Client, "assignedStaffIds">,
+  client: Pick<Client, "assigneeIds">,
   worker: ScheduleWriteWorker | undefined,
 ): InvalidAssignmentReason | null {
   if (isVacantWorkerId(item.workerId)) return null;
   if (!worker) return "worker-missing";
   if (!hasRole(worker, "worker")) return "not-worker";
   if (!worker.isActive) return "worker-inactive";
-  if (!client.assignedStaffIds?.includes(item.workerId)) return "not-assigned";
+  if (!client.assigneeIds?.includes(item.workerId)) return "not-assigned";
   return null;
 }
 

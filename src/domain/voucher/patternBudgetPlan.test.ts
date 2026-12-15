@@ -30,7 +30,7 @@ function client(partial: Partial<Client>): Client {
   return {
     id: partial.id ?? "client-1",
     name: partial.name ?? "대상자",
-    assignedStaffIds: partial.assignedStaffIds ?? ["worker-1"],
+    assigneeIds: partial.assigneeIds ?? ["worker-1"],
     isActive: true,
     createdAt: "2026-01-01T00:00:00.000Z",
     ...partial,
@@ -236,7 +236,7 @@ describe("buildPatternBudgetPlan — 하드 한도는 전체 취소가 아니라
     const plan = buildPatternBudgetPlan(input({
       patterns: [pattern({ service: "돌봄코치", startTime: "09:00", endTime: "13:00" })],
       // raw 4h − 휴게 30분 = 실근무 3.5h. 한도 5h면 1회만 들어간다.
-      clients: [client({ 돌봄코치AnnualLimit: 5 })],
+      clients: [client({ careCoachAnnualLimit: 5 })],
     }));
 
     expect(plan.perPattern[0].okDates).toEqual([day(1)]);
@@ -313,7 +313,7 @@ describe("buildPatternBudgetPlan — 겹침·금액 바우처", () => {
     // 한도 100,000원 / 방문당 30,000원 → 3회만 들어간다.
     const plan = buildPatternBudgetPlan(input({
       patterns: [pattern({ service: "방문요양" })],
-      clients: [client({ 장기요양MonthlyAmount: 100_000, 장기요양Grade: "3등급" })],
+      clients: [client({ longTermCareMonthlyAmount: 100_000, longTermCareGrade: "3등급" })],
       unitPrices,
     }));
 
@@ -325,7 +325,7 @@ describe("buildPatternBudgetPlan — 겹침·금액 바우처", () => {
   it("does not block LTC dates when no unit price is configured (cost is unknown, not zero)", () => {
     const plan = buildPatternBudgetPlan(input({
       patterns: [pattern({ service: "방문요양" })],
-      clients: [client({ 장기요양MonthlyAmount: 100_000, 장기요양Grade: "3등급" })],
+      clients: [client({ longTermCareMonthlyAmount: 100_000, longTermCareGrade: "3등급" })],
       unitPrices: [],
     }));
 

@@ -39,12 +39,12 @@ beforeEach(() => {
   resetFakeFirebase();
   seedFakeUser("admin", ["admin"]);
   seedFakeUser("staff1", ["staff"]);
-  fakeFirebase.docs.set("clients/mine", { name: "김담당", isActive: true, assignedStaffIds: ["staff1", "w1"] });
-  fakeFirebase.docs.set("clients/other", { name: "박남의", isActive: true, assignedStaffIds: ["staff2", "w1"] });
+  fakeFirebase.docs.set("clients/mine", { name: "김담당", isActive: true, assigneeIds: ["staff1", "w1"] });
+  fakeFirebase.docs.set("clients/other", { name: "박남의", isActive: true, assigneeIds: ["staff2", "w1"] });
   fakeFirebase.docs.set("patterns/p-mine", { ...STORED, clientId: "mine", clientName: "김담당" });
   fakeFirebase.docs.set("patterns/p-other", { ...STORED, clientId: "other", clientName: "박남의" });
-  fakeFirebase.docs.set("clients/gone", { name: "이지움", isActive: false, assignedStaffIds: ["staff1", "w1"] });
-  fakeFirebase.docs.set("clients/gone-other", { name: "최지움", isActive: false, assignedStaffIds: ["staff2", "w1"] });
+  fakeFirebase.docs.set("clients/gone", { name: "이지움", isActive: false, assigneeIds: ["staff1", "w1"] });
+  fakeFirebase.docs.set("clients/gone-other", { name: "최지움", isActive: false, assigneeIds: ["staff2", "w1"] });
   fakeFirebase.docs.set("patterns/p-gone", { ...STORED, clientId: "gone", clientName: "이지움" });
   fakeFirebase.docs.set("patterns/p-gone-other", { ...STORED, clientId: "gone-other", clientName: "최지움" });
   fakeFirebase.docs.set("patterns/p-orphan", { ...STORED, clientId: "nobody", clientName: "없음" });

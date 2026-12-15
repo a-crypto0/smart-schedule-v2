@@ -197,7 +197,7 @@ describe("useDashboardOverview — 역할 행렬", () => {
 describe("useDashboardOverview — 인력 이름은 현재 이름 먼저(설계 D3-04)", () => {
   const ADMIN = { uid: "admin-1", name: "관리자", role: "admin", roles: ["admin"], isActive: true } as AppUser;
   const WORKER = { uid: "w1", name: "김새이름", role: "worker", roles: ["worker"], isActive: true } as AppUser;
-  const CLIENT = { id: "c1", name: "대상자", isActive: true, assignedStaffIds: ["w1"] } as Client;
+  const CLIENT = { id: "c1", name: "대상자", isActive: true, assigneeIds: ["w1"] } as Client;
   const todayRow = (date: string) => ({
     id: "s1", clientId: "c1", clientName: "대상자", workerId: "w1", workerName: "김옛이름", service: "활동지원",
     date, startTime: "09:00", endTime: "12:00", hours: 3, bonusHours: 0,
@@ -243,7 +243,7 @@ describe("useDashboardOverview — 사회복지사 홈 오늘 기준 잔액(설�
   const STAFF = { uid: "st-1", name: "사회복지사", role: "staff", roles: ["staff"], isActive: true } as AppUser;
   const ADMIN = { uid: "admin-1", name: "관리자", role: "admin", roles: ["admin"], isActive: true } as AppUser;
   const CLIENT = {
-    id: "c1", name: "대상자", isActive: true, assignedStaffIds: ["st-1"], serviceLimits: { 활동지원: 100 },
+    id: "c1", name: "대상자", isActive: true, assigneeIds: ["st-1"], serviceLimits: { 활동지원: 100 },
   } as unknown as Client;
   const row = (id: string, date: string, hours: number) => ({
     id, clientId: "c1", clientName: "대상자", workerId: "w1", workerName: "인력", service: "활동지원",

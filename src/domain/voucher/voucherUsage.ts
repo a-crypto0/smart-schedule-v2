@@ -70,7 +70,7 @@ function computeLtcUsed(
 ): number {
   return clientSchedules
     .filter((s) => isLtcRateService(s.service) && s.date.startsWith(monthPrefix) && !s.isPublicHolidaySession)
-    .reduce((sum, s) => sum + ltcAmountOf(s.service, client.장기요양Grade, s.hours ?? 0, s.date, unitPrices, holidaySet), 0);
+    .reduce((sum, s) => sum + ltcAmountOf(s.service, client.longTermCareGrade, s.hours ?? 0, s.date, unitPrices, holidaySet), 0);
 }
 
 /** 돌봄코치 이번 달 사용 시간(실근무) */
@@ -98,7 +98,7 @@ export function costInVoucher(
 ): number {
   if (kind === "activity") return calc.effectiveHours + calc.bonusHours;
   if (kind === "careCoach") return calc.effectiveHours;
-  return ltcAmountOf(service, client.장기요양Grade, calc.effectiveHours, date, unitPrices, holidaySet);
+  return ltcAmountOf(service, client.longTermCareGrade, calc.effectiveHours, date, unitPrices, holidaySet);
 }
 
 /** 대상자의 3개 바우처 상태 계산 (한도가 설정된 바우처만 포함) */
@@ -128,19 +128,19 @@ export function computeVouchers(
     });
   }
 
-  if (client.장기요양MonthlyAmount !== undefined) {
+  if (client.longTermCareMonthlyAmount !== undefined) {
     const used = computeLtcUsed(clientSchedules, client, monthPrefix, unitPrices, holidaySet);
     vouchers.push({
       kind: "ltc", label: VOUCHER_LABEL.ltc, unit: "won",
-      limit: client.장기요양MonthlyAmount, used, remaining: client.장기요양MonthlyAmount - used,
+      limit: client.longTermCareMonthlyAmount, used, remaining: client.longTermCareMonthlyAmount - used,
     });
   }
 
-  if (client.돌봄코치AnnualLimit !== undefined) {
+  if (client.careCoachAnnualLimit !== undefined) {
     const monthUsed = computeCareCoachMonthUsed(clientSchedules, monthPrefix);
     const monthStart = clientSchedules.filter((s) => s.date.startsWith(monthPrefix));
     const { remainingAnnual } = calcCareCoachAnnualStats(
-      client.id, client.돌봄코치AnnualLimit, historySchedules, monthStart, year,
+      client.id, client.careCoachAnnualLimit, historySchedules, monthStart, year,
     );
     // 이번 달 배정 = 월 상한(59h)과 이번 달 쓰기 전 연간 잔여 중 작은 쪽, 잔여 = 배정 − 사용(E39 ①).
     // 연간을 넘으면 잔여가 음수(초과)지만 이번 달 사용분까지만이다 — 지난달까지 넘친 몫은 이번 달 근무로 되돌릴 수 없다.

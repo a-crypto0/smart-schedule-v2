@@ -76,7 +76,7 @@ const client: Client = {
   id: "client-1",
   name: "홍길동",
   // 사회복지사 본인 + 지원인력 2명(한 명은 주거코치 겸직) + 주거코치 전용 1명
-  assignedStaffIds: ["staff-1", "w1", "w2", "coach-1"],
+  assigneeIds: ["staff-1", "w1", "w2", "coach-1"],
   isActive: true,
 } as Client;
 
@@ -148,7 +148,7 @@ describe("ClientList — 비활성 대상자 복구는 확인을 받는다(설�
     auth.user = appUser("admin-1", "관리자", ["admin"]);
     auth.admin = true;
     services.subscribeInactiveClients.mockImplementation(((cb: (clients: Client[]) => void) => {
-      cb([{ id: "c9", name: "박지운", isActive: false, assignedStaffIds: [] } as unknown as Client]);
+      cb([{ id: "c9", name: "박지운", isActive: false, assigneeIds: [] } as unknown as Client]);
       return () => {};
     }) as never);
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);

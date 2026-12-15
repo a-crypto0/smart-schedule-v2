@@ -9,6 +9,7 @@ import type { ClientEditorFields } from "@/domain/client/clientEditorForm";
 import { reseedsCarryoverEveryYear } from "@/domain/client/carryover";
 import { PERIOD_YEAR_MAX, PERIOD_YEAR_MIN } from "@/domain/shared/inputLimits";
 import { serviceDisplay } from "@/domain/service/serviceRegistry";
+import { ACTIVITY_SUPPORT_FUND_TABLE, ACTIVITY_SUPPORT_FUNDS, activitySupportFundLabel } from "@/domain/client/activitySupportFunds";
 
 export const WELFARE_CHANGE_NOTICE =
   "복지부 배정을 바꾸면 올해 지난달까지의 이월도 새 배정으로 다시 계산됩니다. 지금까지 쌓인 이월을 지키려면 이월 시작 연·월을 이번 달로, 시작값을 지금 남은 이월 시간으로 넣으세요.";
@@ -17,9 +18,9 @@ export const WELFARE_CHANGE_NOTICE =
 function formReseedsEveryYear(form: ClientEditorFields): boolean {
   const year = form.carryoverStartYear.trim();
   return reseedsCarryoverEveryYear({
-    활동지원CarryoverStartYear: year === "" ? undefined : Number(year),
-    활동지원CarryoverStartMonth: Number(form.carryoverStartMonth) || undefined,
-    활동지원InitialCarryover: Number(form.initialCarryover) || 0,
+    activitySupportCarryoverStartYear: year === "" ? undefined : Number(year),
+    activitySupportCarryoverStartMonth: Number(form.carryoverStartMonth) || undefined,
+    activitySupportInitialCarryover: Number(form.initialCarryover) || 0,
   });
 }
 
@@ -58,12 +59,12 @@ export function ActivityVoucherSection({ form, setField, errors, welfareChanged 
         {activityTotalDisplay(voucher) > 0 && <span className="ml-auto text-xs text-gray-400">총 {activityTotalDisplay(voucher)}h</span>}
       </div>
       <div className="ml-4 space-y-1">
-        {(["복지부", "서울시", "지역구"] as const).map((type) => (
+        {ACTIVITY_SUPPORT_FUNDS.map((type) => (
           <div key={type}>
             <div className="flex items-center gap-2">
               <span className="inline-flex w-14 items-center gap-1 text-xs text-gray-500">
-                {type}
-                {type === "복지부" && (
+                {activitySupportFundLabel(type)}
+                {ACTIVITY_SUPPORT_FUND_TABLE[type].carriesOver && (
                   <InfoTip label="복지부 바우처 도움말" text="복지부 바우처만 남은 시간이 다음 달로 이월됩니다. 서울시·지역구 바우처는 이월되지 않습니다." />
                 )}
               </span>
@@ -73,7 +74,7 @@ export function ActivityVoucherSection({ form, setField, errors, welfareChanged 
                 value={voucher[type]}
                 onChange={(event) => setField("voucher", (current) => ({ ...current, [type]: event.target.value }))}
                 placeholder="—"
-                aria-label={`${type} 바우처`}
+                aria-label={`${activitySupportFundLabel(type)} 바우처`}
                 aria-invalid={errors[`voucher-${type}`] ? "true" : undefined}
                 className={`w-20 rounded border px-2 py-1 text-right text-xs ${errors[`voucher-${type}`] ? "border-destructive" : ""}`}
               />

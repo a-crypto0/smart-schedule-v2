@@ -1,4 +1,4 @@
-// src/features/settings/components/client/AssignedStaffPicker.tsx
+// src/features/settings/components/client/AssigneePicker.tsx
 // 대상자 편집의 "담당자" 배정 — 150명 체크박스에서 한 명을 찾아 고르는 화면.
 //
 // 예전에는 활성 인력 전원을 역할별로 한 줄씩 흘려 놓기만 했다. 20명일 때는 읽혔지만
@@ -18,7 +18,7 @@ import { SearchField } from "@/features/settings/components/SearchField";
 /** 후보 목록에 담는 역할 — 겸직(staff+worker)은 예전처럼 두 줄 모두에 나온다. */
 const CANDIDATE_ROLES = ["staff", "worker"] as const;
 
-export function AssignedStaffPicker({
+export function AssigneePicker({
   staffList,
   assignedIds,
   onToggle,

@@ -6,7 +6,7 @@ import { checkScheduleWrite } from "@/domain/schedule/scheduleWriteCheck";
 import type { Client, Schedule, WorkerAxisShift } from "@/types";
 
 function client(over: Partial<Client> = {}): Client {
-  return { id: "c1", name: "가나다", assignedStaffIds: ["w1"], isActive: true, createdAt: "", ...over };
+  return { id: "c1", name: "가나다", assigneeIds: ["w1"], isActive: true, createdAt: "", ...over };
 }
 
 function shift(over: Partial<Schedule> = {}): Schedule {

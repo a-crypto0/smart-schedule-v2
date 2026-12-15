@@ -46,7 +46,7 @@ export function computeActivityLimitParts(client: Client, input: ActivityLimitIn
   const limitHours = getActivitySupportEffectiveLimit(client, year);
   const extendedDeduction = limitHours === undefined ? 0 : getDayActivityExtendedDeduction(client, year);
   // 차감 전 복지부를 넘긴다 — 매달의 확장형 차감은 calcActiveSupportCarryover가 그 해 값으로 뺀다.
-  const welfareBase = client.활동지원Voucher?.복지부 ?? 0;
+  const welfareBase = client.activitySupportVoucher?.national ?? 0;
   const carryoverHours = welfareBase > 0 && !historicalUnavailable
     ? calcActiveSupportCarryover(client.id, welfareBase, client, historicalSchedules, year, month, holidaySet)
     : 0;

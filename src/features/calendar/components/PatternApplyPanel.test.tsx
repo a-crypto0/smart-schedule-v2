@@ -35,7 +35,7 @@ import { PatternApplyPanel } from "./PatternApplyPanel";
 // 대상자·지원인력이 모두 다른 평일 반복 패턴 8개 — 2026년 10월 평일 22일 × 8 = 176건(150건 초과).
 const PATTERN_COUNT = 8;
 const clients = Array.from({ length: PATTERN_COUNT }, (_, i) => ({
-  id: `c${i}`, name: `대상자${i}`, assignedStaffIds: [], isActive: true, createdAt: "",
+  id: `c${i}`, name: `대상자${i}`, assigneeIds: [], isActive: true, createdAt: "",
 })) as Client[];
 const patterns: Pattern[] = clients.map((client, i) => ({
   id: `p${i}`, clientId: client.id, clientName: client.name, dayOfWeek: [1, 2, 3, 4, 5], service: "주간활동",

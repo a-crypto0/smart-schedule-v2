@@ -141,7 +141,7 @@ beforeEach(() => {
   seedFakeUser("w1", ["worker"]);
   seedFakeUser("s1", ["staff"]);
   const docs: Array<[string, Record<string, unknown>]> = [
-    ["clients/c1", { name: "김민수", isActive: true, team: "1팀", assignedStaffIds: [...ALL_ACTORS, "w1"] }],
+    ["clients/c1", { name: "김민수", isActive: true, team: "1팀", assigneeIds: [...ALL_ACTORS, "w1"] }],
     ["todos/t1", { date: "2026-11-20", clientId: "c1", clientName: "김민수", content: "상담", isDone: false, visibleToWorkers: false }],
     ["patterns/p1", { ...PATTERN, clientName: "김민수", workerName: "w1", holidayPolicy: "include" }],
     ["holidays/2026-10-03", { name: "개천절" }],
@@ -199,7 +199,7 @@ const GONE_TODO_ROUTES: Array<{ name: string; call: Call }> = [
 
 describe.each(GONE_TODO_ROUTES)("$name — 지운 대상자의 할 일", (route) => {
   it.each(EDITORS)("%s", async (actor) => {
-    fakeFirebase.docs.set("clients/c9", { name: "박지운", isActive: false, team: "1팀", assignedStaffIds: [...ALL_ACTORS, "w1"] });
+    fakeFirebase.docs.set("clients/c9", { name: "박지운", isActive: false, team: "1팀", assigneeIds: [...ALL_ACTORS, "w1"] });
     fakeFirebase.docs.set("todos/t9", { date: "2026-11-20", clientId: "c9", clientName: "박지운", content: "상담", isDone: false, visibleToWorkers: false });
     const response = await route.call(seedActor(actor));
     if (ADMINS.includes(actor)) {

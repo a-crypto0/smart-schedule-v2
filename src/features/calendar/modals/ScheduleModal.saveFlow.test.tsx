@@ -33,8 +33,8 @@ const workers: Worker[] = [
   { id: "w2", name: "인력 2", role: "worker", isActive: true, createdAt: "" },
   { id: "w3", name: "인력 3", role: "worker", isActive: true, createdAt: "" },
 ];
-const c1: Client = { id: "c1", name: "대상자 1", assignedStaffIds: ["w1", "w2", "w3", "staff-1"], isActive: true, createdAt: "" };
-const c2: Client = { id: "c2", name: "대상자 2", assignedStaffIds: ["w1", "w2", "w3"], isActive: true, createdAt: "" };
+const c1: Client = { id: "c1", name: "대상자 1", assigneeIds: ["w1", "w2", "w3", "staff-1"], isActive: true, createdAt: "" };
+const c2: Client = { id: "c2", name: "대상자 2", assigneeIds: ["w1", "w2", "w3"], isActive: true, createdAt: "" };
 
 const DATE = "2026-08-12"; // 수요일 — 공휴일 아님
 
@@ -338,7 +338,7 @@ describe("근무 창 저장 — 2인 동시 지원", () => {
 // ── 판정을 서버와 같은 함수(validateScheduleSave)로 바꾼 뒤 달라진 것 — 옮기기 전 코드에서는 실패한다 ──
 describe("근무 창 저장 — 서버와 같은 판정 (A5-052 · A5-020)", () => {
   // 인력 3이 담당에서 빠진 대상자 2(남은 근무는 그대로 있다).
-  const c2WithoutW3: Client = { ...c2, assignedStaffIds: ["w1", "w2"] };
+  const c2WithoutW3: Client = { ...c2, assigneeIds: ["w1", "w2"] };
 
   it("겹침과 연간 한도가 함께 걸리면 서버처럼 겹침을 먼저 말한다 — 예전에는 연간 한도를 먼저 봤다", async () => {
     const editing = shift("e1", { service: "돌봄코치", startTime: "09:00", endTime: "13:00", hours: 3.5 });

@@ -20,8 +20,8 @@ const workers: Worker[] = [
   { id: "w3", name: "인력 3", role: "worker", isActive: true, createdAt: "" },
   { id: "coach", name: "코치", role: "coach", isActive: true, createdAt: "" },
 ];
-const c1: Client = { id: "c1", name: "대상자 1", assignedStaffIds: ["w1", "w2", "w3", "coach", "staff-1"], isActive: true, createdAt: "" };
-const c2: Client = { id: "c2", name: "대상자 2", assignedStaffIds: ["w1", "w2"], isActive: true, createdAt: "" };
+const c1: Client = { id: "c1", name: "대상자 1", assigneeIds: ["w1", "w2", "w3", "coach", "staff-1"], isActive: true, createdAt: "" };
+const c2: Client = { id: "c2", name: "대상자 2", assigneeIds: ["w1", "w2"], isActive: true, createdAt: "" };
 const DATE = "2026-08-12";
 
 function shift(id: string, over: Partial<Schedule> = {}): Schedule {
@@ -129,8 +129,8 @@ describe("validateScheduleSave — 문구", () => {
 
   it("연간 누계를 읽지 않았으면(끌기 이동) 넘침은 보지 않고 한도 값 형식만 본다", () => {
     const item = { ...input().item, service: "돌봄코치", startTime: "09:00", endTime: "13:00" };
-    expect(validateScheduleSave(input({ item, clients: [{ ...c1, 돌봄코치AnnualLimit: 1 }] })).ok).toBe(true);
-    expect(validateScheduleSave(input({ item, clients: [{ ...c1, 돌봄코치AnnualLimit: "x" as unknown as number }] })))
+    expect(validateScheduleSave(input({ item, clients: [{ ...c1, careCoachAnnualLimit: 1 }] })).ok).toBe(true);
+    expect(validateScheduleSave(input({ item, clients: [{ ...c1, careCoachAnnualLimit: "x" as unknown as number }] })))
       .toMatchObject({ ok: false, code: "invalid-client-limit", message: "대상자의 돌봄코치 연간 한도 값이 올바르지 않습니다. 관리 › 대상자에서 고쳐 주세요." });
   });
 
@@ -247,7 +247,7 @@ describe("validateScheduleSave — 시나리오 경고 모드(invalidAssignment:
     const named = new Map(request.workers.map((worker) => [worker.id, worker.name]));
     return {
       ...request,
-      clients: request.clients.map((client) => ({ ...client, assignedStaffIds: [...(client.assignedStaffIds ?? []), ...ids] })),
+      clients: request.clients.map((client) => ({ ...client, assigneeIds: [...(client.assigneeIds ?? []), ...ids] })),
       workers: [...new Set(ids)].map((id) => ({ id, name: named.get(id) ?? "선택한 지원인력", role: "worker", isActive: true, createdAt: "" })),
     };
   };
@@ -258,7 +258,7 @@ describe("validateScheduleSave — 시나리오 경고 모드(invalidAssignment:
     ["담당 아닌 인력", input({ item: notAssigned })],
     ["사용 중지된 인력(목록에 없음)", input({ item: { ...input().item, workerId: "gone" } })],
     ["지원인력 역할 없음", input({ item: { ...input().item, workerId: "coach" } })],
-    ["담당 아님 + 인력 겹침", input({ item: { ...notAssigned, clientId: "c1" }, schedules: [overlapElsewhere], clients: [{ ...c1, assignedStaffIds: ["w1"] }, c2] })],
+    ["담당 아님 + 인력 겹침", input({ item: { ...notAssigned, clientId: "c1" }, schedules: [overlapElsewhere], clients: [{ ...c1, assigneeIds: ["w1"] }, c2] })],
     ["담당 아님 + 대상자 겹침", input({ item: notAssigned, schedules: [shift("x2", { clientId: "c2", workerId: "w2" })] })],
     ["담당 아님 + 비활성 대상자", input({ item: notAssigned, clients: [c1, { ...c2, isActive: false }] })],
     ["담당 아님 + staff 담당 아님", input({ editor: { uid: "staff-1", role: "staff" }, item: notAssigned })],
@@ -271,7 +271,7 @@ describe("validateScheduleSave — 시나리오 경고 모드(invalidAssignment:
       careCoachAnnualSchedules: [shift("used", { clientId: "c2", service: "돌봄코치", date: "2026-03-02", hours: 238 })],
     })],
     ["담당 아님 + 돌봄코치 한도 값 오류", input({
-      item: { ...notAssigned, service: "돌봄코치" }, clients: [c1, { ...c2, 돌봄코치AnnualLimit: -1 }],
+      item: { ...notAssigned, service: "돌봄코치" }, clients: [c1, { ...c2, careCoachAnnualLimit: -1 }],
     })],
     ["담당 아님 + 소프트 일일 한도", input({
       item: { ...notAssigned, startTime: "18:00", endTime: "21:00" },

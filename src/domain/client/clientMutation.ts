@@ -9,18 +9,19 @@ import { staffClientMutationError } from "@/domain/access/permissions";
 import { hasAnyRole } from "@/domain/access/roles";
 import { countsSessions, isServiceName } from "@/domain/service/serviceRegistry";
 import { LTC_CLIENT_GRADES } from "@/domain/service/voucherPricing";
+import { activitySupportVoucherTotal, isActivitySupportFund } from "@/domain/client/activitySupportFunds";
 
 const CLIENT_SERVICE_SETTING_FIELDS = [
   "serviceLimits",
-  "활동지원Voucher",
-  "활동지원CarryoverStartMonth",
-  "활동지원CarryoverStartYear",
-  "활동지원InitialCarryover",
-  "활동지원명절추가시간",
-  "주간활동ExtendedHours",
-  "장기요양Grade",
-  "장기요양MonthlyAmount",
-  "돌봄코치AnnualLimit",
+  "activitySupportVoucher",
+  "activitySupportCarryoverStartMonth",
+  "activitySupportCarryoverStartYear",
+  "activitySupportInitialCarryover",
+  "activitySupportLunarHolidayExtraHours",
+  "dayActivityExtendedHours",
+  "longTermCareGrade",
+  "longTermCareMonthlyAmount",
+  "careCoachAnnualLimit",
   "splitBonusAtMidnight",
   // 이용 가능 시간대는 담당 사회복지사가 대상자를 만나며 파악하는 값이라 서비스 설정으로 둔다.
   "availableWindows",
@@ -28,16 +29,16 @@ const CLIENT_SERVICE_SETTING_FIELDS = [
 ] as const;
 
 const CLIENT_DELETE_FIELDS = [
-  "활동지원Voucher",
+  "activitySupportVoucher",
   // 이월 시작월·시작연도는 예전에 이 목록에 없어 **한 번 설정하면 영원히 지울 수 없었다.**
-  "활동지원CarryoverStartMonth",
-  "활동지원CarryoverStartYear",
-  "활동지원InitialCarryover",
-  "활동지원명절추가시간",
-  "주간활동ExtendedHours",
-  "장기요양Grade",
-  "장기요양MonthlyAmount",
-  "돌봄코치AnnualLimit",
+  "activitySupportCarryoverStartMonth",
+  "activitySupportCarryoverStartYear",
+  "activitySupportInitialCarryover",
+  "activitySupportLunarHolidayExtraHours",
+  "dayActivityExtendedHours",
+  "longTermCareGrade",
+  "longTermCareMonthlyAmount",
+  "careCoachAnnualLimit",
   "splitBonusAtMidnight",
   "team",
   // ⚠️ 빈 값은 키를 지워야 한다. 남겨두면 "제약 없음"이 아니라 "빈 제약"이 돼
@@ -46,11 +47,10 @@ const CLIENT_DELETE_FIELDS = [
   "defaultSessionHours",
 ] as const;
 
-// 옛 `시니어SessionLimit`은 받지 않는다 — 시니어 회차 한도의 정본은 `serviceLimits.시니어` 하나다(설계 D1-03). 남은 옛 값은
-// 읽기 폴백(`getSeniorSessionLimit`)이 받고 `npm run check:legacy`가 센다.
+// 옛 `시니어SessionLimit`은 받지 않는다(400 `invalid-client-field`) — 시니어 회차 한도의 정본은 `serviceLimits.시니어` 하나다(설계 D1-03).
 const CLIENT_ADMIN_MUTATION_FIELDS = [
   "name",
-  "assignedStaffIds",
+  "assigneeIds",
   "isActive",
   "team",
   ...CLIENT_SERVICE_SETTING_FIELDS,
@@ -59,7 +59,6 @@ const CLIENT_ADMIN_MUTATION_FIELDS = [
 const STAFF_FIELD_SET = new Set<string>(CLIENT_SERVICE_SETTING_FIELDS);
 const DELETE_FIELD_SET = new Set<string>(CLIENT_DELETE_FIELDS);
 const ADMIN_FIELD_SET = new Set<string>(CLIENT_ADMIN_MUTATION_FIELDS);
-const VOUCHER_FIELD_SET = new Set(["복지부", "서울시", "지역구"]);
 
 export interface ClientMutationInput {
   id?: string;
@@ -95,13 +94,13 @@ function sanitizeServiceLimits(value: unknown): Record<string, number> {
   return result;
 }
 
-function sanitizeVoucher(value: unknown): Client["활동지원Voucher"] {
+function sanitizeVoucher(value: unknown): Client["activitySupportVoucher"] {
   if (!isPlainObject(value)) throw new Error("invalid-client-input");
-  const result: NonNullable<Client["활동지원Voucher"]> = {};
+  const result: NonNullable<Client["activitySupportVoucher"]> = {};
   Object.entries(value).forEach(([key, hours]) => {
-    if (!VOUCHER_FIELD_SET.has(key)) throw new Error("invalid-client-input");
+    if (!isActivitySupportFund(key)) throw new Error("invalid-client-input");
     assertFiniteNonNegative(hours);
-    result[key as keyof NonNullable<Client["활동지원Voucher"]>] = hours;
+    result[key] = hours;
   });
   return result;
 }
@@ -113,7 +112,7 @@ function sanitizeString(value: unknown): string {
   return value.trim();
 }
 
-function sanitizeAssignedStaffIds(value: unknown): string[] {
+function sanitizeAssigneeIds(value: unknown): string[] {
   if (
     !Array.isArray(value) ||
     value.some((uid) => typeof uid !== "string" || !isValidFirestoreDocumentId(uid))
@@ -134,8 +133,8 @@ function sanitizeClientData(value: unknown): Partial<Client> {
       case "name":
         result.name = sanitizeString(fieldValue);
         break;
-      case "assignedStaffIds":
-        result.assignedStaffIds = sanitizeAssignedStaffIds(fieldValue);
+      case "assigneeIds":
+        result.assigneeIds = sanitizeAssigneeIds(fieldValue);
         break;
       case "isActive":
         if (typeof fieldValue !== "boolean") throw new Error("invalid-client-input");
@@ -144,8 +143,8 @@ function sanitizeClientData(value: unknown): Partial<Client> {
       case "serviceLimits":
         result.serviceLimits = sanitizeServiceLimits(fieldValue);
         break;
-      case "활동지원Voucher":
-        result.활동지원Voucher = sanitizeVoucher(fieldValue);
+      case "activitySupportVoucher":
+        result.activitySupportVoucher = sanitizeVoucher(fieldValue);
         break;
       case "availableWindows":
         // 검증은 인력 가용성 라우트와 같은 함수를 쓴다 — 두 벌로 두면 한쪽만 느슨해진다.
@@ -156,40 +155,40 @@ function sanitizeClientData(value: unknown): Partial<Client> {
         if (fieldValue <= 0 || fieldValue > 24) throw new Error("invalid-client-input");
         result.defaultSessionHours = fieldValue;
         break;
-      case "활동지원CarryoverStartMonth":
+      case "activitySupportCarryoverStartMonth":
         if (typeof fieldValue !== "number" || !Number.isInteger(fieldValue) || fieldValue < 1 || fieldValue > 12) {
           throw new Error("invalid-client-input");
         }
-        result.활동지원CarryoverStartMonth = fieldValue;
+        result.activitySupportCarryoverStartMonth = fieldValue;
         break;
-      case "활동지원CarryoverStartYear":
+      case "activitySupportCarryoverStartYear":
         if (!isValidPeriodYear(fieldValue)) {
           throw new Error("invalid-client-input");
         }
-        result.활동지원CarryoverStartYear = fieldValue;
+        result.activitySupportCarryoverStartYear = fieldValue;
         break;
-      case "활동지원InitialCarryover":
+      case "activitySupportInitialCarryover":
         assertFiniteNonNegative(fieldValue);
-        result.활동지원InitialCarryover = fieldValue;
+        result.activitySupportInitialCarryover = fieldValue;
         break;
-      case "활동지원명절추가시간":
+      case "activitySupportLunarHolidayExtraHours":
         assertFiniteNonNegative(fieldValue);
-        result.활동지원명절추가시간 = fieldValue;
+        result.activitySupportLunarHolidayExtraHours = fieldValue;
         break;
-      case "주간활동ExtendedHours":
+      case "dayActivityExtendedHours":
         assertFiniteNonNegative(fieldValue);
-        result.주간활동ExtendedHours = fieldValue;
+        result.dayActivityExtendedHours = fieldValue;
         break;
-      case "장기요양Grade":
-        result.장기요양Grade = sanitizeString(fieldValue);
+      case "longTermCareGrade":
+        result.longTermCareGrade = sanitizeString(fieldValue);
         break;
-      case "장기요양MonthlyAmount":
+      case "longTermCareMonthlyAmount":
         assertFiniteNonNegative(fieldValue);
-        result.장기요양MonthlyAmount = fieldValue;
+        result.longTermCareMonthlyAmount = fieldValue;
         break;
-      case "돌봄코치AnnualLimit":
+      case "careCoachAnnualLimit":
         assertFiniteNonNegative(fieldValue);
-        result.돌봄코치AnnualLimit = fieldValue;
+        result.careCoachAnnualLimit = fieldValue;
         break;
       case "splitBonusAtMidnight":
         if (typeof fieldValue !== "boolean") throw new Error("invalid-client-input");
@@ -284,13 +283,13 @@ export function assertClientCarryoverYear(
   deleteFields: string[],
 ): void {
   const next = applyClientMutationForAudit(existing, existing?.id ?? "new-client", data, deleteFields);
-  const initialChanged = Object.hasOwn(data, "활동지원InitialCarryover")
-    && data.활동지원InitialCarryover !== existing?.활동지원InitialCarryover;
-  const yearRemoved = deleteFields.includes("활동지원CarryoverStartYear")
-    && existing?.활동지원CarryoverStartYear !== undefined;
+  const initialChanged = Object.hasOwn(data, "activitySupportInitialCarryover")
+    && data.activitySupportInitialCarryover !== existing?.activitySupportInitialCarryover;
+  const yearRemoved = deleteFields.includes("activitySupportCarryoverStartYear")
+    && existing?.activitySupportCarryoverStartYear !== undefined;
   if ((initialChanged || yearRemoved)
-    && (next.활동지원InitialCarryover ?? 0) > 0
-    && next.활동지원CarryoverStartYear === undefined) {
+    && (next.activitySupportInitialCarryover ?? 0) > 0
+    && next.activitySupportCarryoverStartYear === undefined) {
     throw new Error("invalid-client-input");
   }
 }
@@ -299,7 +298,7 @@ export function assertClientCarryoverYear(
 const ACTIVITY_TOTAL_TOLERANCE = 0.005;
 
 /**
- * 활동지원 월 한도(`serviceLimits.활동지원`) = 재원(`활동지원Voucher`) 합계 — 서버가 강제한다(설계 D1-03, 화면 `clientEditorForm`은
+ * 활동지원 월 한도(`serviceLimits.활동지원`) = 재원(`activitySupportVoucher`) 합계 — 서버가 강제한다(설계 D1-03, 화면 `clientEditorForm`은
  * 합계를 따로 입력받지 않고 재원을 더해 보낸다). 둘 중 하나를 쓰거나 지우는 요청만 저장 뒤 모양을 본다 — 다른 칸만 고치는 요청은
  * 옛 문서(재원 없이 합계만)를 막지 않는다. 키 없음은 0이다.
  */
@@ -308,11 +307,11 @@ export function assertClientActivityTotal(
   data: Partial<Client>,
   deleteFields: string[],
 ): void {
-  const touched = ["serviceLimits", "활동지원Voucher"].some((field) => Object.hasOwn(data, field) || deleteFields.includes(field));
+  const touched = ["serviceLimits", "activitySupportVoucher"].some((field) => Object.hasOwn(data, field) || deleteFields.includes(field));
   if (!touched) return;
   const next = applyClientMutationForAudit(existing, existing?.id ?? "new-client", data, deleteFields);
   const total = next.serviceLimits?.["활동지원"] ?? 0;
-  const sources = Object.values(next.활동지원Voucher ?? {}).reduce<number>((sum, hours) => sum + (hours ?? 0), 0);
+  const sources = activitySupportVoucherTotal(next.activitySupportVoucher);
   if (Math.abs(total - sources) > ACTIVITY_TOTAL_TOLERANCE) throw new Error("client-activity-total-mismatch");
 }
 
@@ -322,8 +321,8 @@ export function assertClientActivityTotal(
  * 목록 밖 옛 값은 `npm run check:legacy`가 센다).
  */
 export function assertClientLtcGrade(existing: Client | undefined, data: Partial<Client>): void {
-  const grade = data.장기요양Grade;
-  if (grade === undefined || grade === existing?.장기요양Grade) return;
+  const grade = data.longTermCareGrade;
+  if (grade === undefined || grade === existing?.longTermCareGrade) return;
   if (!(LTC_CLIENT_GRADES as readonly string[]).includes(grade)) throw new Error("invalid-ltc-grade");
 }
 
@@ -331,14 +330,14 @@ export function assertClientLtcGrade(existing: Client | undefined, data: Partial
  * 담당자 배열에 **새로** 넣는 id — 서버는 이 id만 사용자 문서와 대조한다(`isEligibleClientAssignee`, 설계 D3-03). 이미 든 id는 계정이
  * 사용 중지되거나 역할을 잃었어도 그대로 둘 수 있다 — 빼는 저장·다른 칸을 고치는 저장이 막히지 않게.
  */
-export function addedClientAssignees(existing: Pick<Client, "assignedStaffIds"> | undefined, data: Partial<Client>): string[] {
-  const kept = new Set(existing?.assignedStaffIds ?? []);
-  return (data.assignedStaffIds ?? []).filter((id) => !kept.has(id));
+export function addedClientAssignees(existing: Pick<Client, "assigneeIds"> | undefined, data: Partial<Client>): string[] {
+  const kept = new Set(existing?.assigneeIds ?? []);
+  return (data.assigneeIds ?? []).filter((id) => !kept.has(id));
 }
 
 /**
  * 담당자로 새로 넣을 수 있는 계정 — 있고·활성(`isActive === true`)·사회복지사 또는 지원인력(겸직 포함). 담당 배열은 rules·서버의 권한
- * 판정 필드라 없는 id·다른 역할의 id가 들어가면 안 된다. 화면의 담당자 선택(`AssignedStaffPicker`)도 같은 사람만 보인다.
+ * 판정 필드라 없는 id·다른 역할의 id가 들어가면 안 된다. 화면의 담당자 선택(`AssigneePicker`)도 같은 사람만 보인다.
  */
 export function isEligibleClientAssignee(user: { isActive?: boolean; role?: UserRole; roles?: UserRole[] } | undefined): boolean {
   return user?.isActive === true && hasAnyRole(user, ["staff", "worker"]);

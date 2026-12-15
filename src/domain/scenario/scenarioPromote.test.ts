@@ -234,9 +234,9 @@ describe("findPromoteAssignmentIssues", () => {
     { id: "w4", name: "사번", role: "worker", isActive: false, createdAt: "" },
   ];
   const clients: Client[] = [
-    { id: "c1", name: "가나다", assignedStaffIds: ["w1", "w4", "k1"], isActive: true, createdAt: "" },
-    { id: "c2", name: "라마바", assignedStaffIds: ["w1", "w2"], isActive: true, createdAt: "" },
-    { id: "c9", name: "지운", assignedStaffIds: [], isActive: false, createdAt: "" },
+    { id: "c1", name: "가나다", assigneeIds: ["w1", "w4", "k1"], isActive: true, createdAt: "" },
+    { id: "c2", name: "라마바", assigneeIds: ["w1", "w2"], isActive: true, createdAt: "" },
+    { id: "c9", name: "지운", assigneeIds: [], isActive: false, createdAt: "" },
   ];
 
   it("서버가 막을 근무를 인력·이유별로 세고 이름순으로 돌려준다", () => {

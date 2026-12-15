@@ -132,7 +132,7 @@
 이 점검은 저장 모양 바꾸기(시나리오 9)의 끝 단계 — 3 확인 → 4 좁히기 — 다. 새로 바꾸는 모양도 마지막에 여기서 0건을 확인하고 폴백을 지운다.
 
 코드에는 옛 문서를 위한 폴백이 남아 있다(옛 `role` 단일값, 만드는 곳이 없는 `isPublicHolidaySession`, ownerId 없는 시나리오,
-휴게 분 없는 주거코치 근무, 표 밖 서비스명, 기준 연도 없는 이월, 정본 하나로 모은 개념의 옛 사본 — `시니어SessionLimit`·패턴 `skipHolidays`·
+휴게 분 없는 주거코치 근무, 표 밖 서비스명, 기준 연도 없는 이월, 정본 하나로 모은 개념의 옛 사본 — 패턴 `skipHolidays`·
 숫자 하나 요일, 설계 D1-03). 쓸 때 검사(설계 D5-04)가 생기기 전에 저장된 목록 밖 값(등급·패턴 서비스·한도 키)과 rules·서버가 다르게 보는
 역할 모양도 함께 센다. 지워도 되는지는 **운영 DB에 그런 문서가 0건인지**로만 안다 —
 CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 그래서 폴백은 이 점검의 0건 증적이 생긴 뒤에만, 항목마다 별도 배포로 지운다.
@@ -155,9 +155,8 @@ CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 
 | `schedules-public-holiday-session` — `isPublicHolidaySession == true`(A5-057, 만드는 코드 없음) | `src/types/schedule.ts:21` 필드와 읽는 곳 전부(`grep -rn isPublicHolidaySession src` — 달력·인쇄·현황·바우처·roster, `server/routes/schedules/by-clients.ts` 필드 목록·`worker-summary.ts`), 시니어 회차 설명(`domain/schedule/seniorSessions.ts`)과 테스트 픽스처 | 시니어 회차에 세는 옛 문서다 — 지울지 사람이 정한 뒤 마이그레이션(변경 전 값 기록 — `scripts/lib/migrationRunner.ts`)으로 정리하고 다시 점검 |
 | `scenarios-without-owner` — ownerId 없는 시나리오(B5-026) | `src/server/routes/schedule-scenarios.ts:150-152`(assertScenarioOwner의 `undefined`)·`:205`(`ownerId !== undefined`) — ownerId가 undefined로 쓰기에 들어가지 않게 가드는 남긴다 | 관리자가 필요 없는 옛 시나리오를 지운다(백필하지 않기로 했다) |
 | `schedules-day-activity-extended`·`patterns-day-activity-extended` — 서비스가 옛 이름 "주간활동(확장형)"(A7-041) | 할 일 없음 — 보관은 아래 `one-off-migrations`가 다른 점검과 함께 정한다 | `npm run migrate:day-activity-extended -- --dry-run --yes` → `-- --yes` → 다시 점검 |
-| `clients-day-activity-extended-limit` — `serviceLimits["주간활동(확장형)"]`(숫자)가 남은 대상자. 조회는 `clients.where("serviceLimits.주간활동(확장형)", ">=", -Infinity)` — 범위 비교는 같은 타입끼리라 숫자만 센다(마이그레이션도 숫자만 옮긴다) | 할 일 없음 — 보관은 아래 `one-off-migrations` | 그 대상자는 `주간활동ExtendedHours`가 없어 확장형으로 보이지 않고, 활동지원 복지부 배정에서 그 해 차감 시간을 빼지 않는다(한도·이월이 그만큼 크다 — A2-002). `migrate:day-activity-extended`가 옮긴다 — 위와 같은 순서 |
+| `clients-day-activity-extended-limit` — `serviceLimits["주간활동(확장형)"]`(숫자)가 남은 대상자. 조회는 `clients.where("serviceLimits.주간활동(확장형)", ">=", -Infinity)` — 범위 비교는 같은 타입끼리라 숫자만 센다(마이그레이션도 숫자만 옮긴다) | 할 일 없음 — 보관은 아래 `one-off-migrations` | 그 대상자는 `dayActivityExtendedHours`가 없어 확장형으로 보이지 않고, 활동지원 복지부 배정에서 그 해 차감 시간을 빼지 않는다(한도·이월이 그만큼 크다 — A2-002). `migrate:day-activity-extended`가 옮긴다 — 위와 같은 순서 |
 | `schedules-unlisted-service` — 능력표 밖 서비스명(service 없음 포함) | **유지 권장** — `src/domain/service/serviceRegistry.ts`의 `UNLISTED_SERVICE_SUNDAY_FACTOR`·`serviceDisplay`(표 밖 회색 표시) | `--detail --yes`로 이름을 본다. 이름을 고칠지(가산·색이 바뀐다) 사람이 정한다 |
-| `clients-senior-session-limit` — 옛 시니어 회차 칸 `시니어SessionLimit`(숫자)가 남은 대상자(설계 D1-03). 정본은 `serviceLimits.시니어`이고 서버는 옛 칸을 더 쓰지도 지우지도 않는다 | `src/domain/client/clientLimits.ts:81`(getSeniorSessionLimit의 `시니어SessionLimit` 분기)·`src/types/client.ts:29` | 0건으로 만들려면 옛 값을 `serviceLimits.시니어`로 옮기고 칸을 지우는 일회성 마이그레이션이 필요하다(아직 없다 — 건수를 보고 사람이 정한다). 그 전에는 폴백을 지우지 않는다 — 옛 칸만 있는 대상자의 한도가 기본 20회로 바뀐다 |
 | `clients-ltc-grade-unlisted` — 장기요양 등급이 목록(1~5등급·인지지원등급) 밖 글자인 대상자(설계 D5-04). 조회는 `not-in` — 등급이 없거나 null인 대상자는 걸리지 않는다 | 할 일 없음 | 등급별 단가와 맞지 않아 '공통' 단가만 적용된다(없으면 0원). 관리 › 대상자에서 등급을 목록에서 다시 고른다(편집 칸이 '목록 밖 — 다시 골라 주세요'로 보인다). 서버는 바꾸지 않은 옛 값은 그대로 둔다 |
 | `patterns-without-holiday-policy` — 공휴일 처리(`holidayPolicy`)가 목록 값이 아닌 반복 패턴(옛 사본 `skipHolidays`로 해석, 설계 D1-03) | `src/domain/voucher/patternHolidayPolicy.ts:19`(resolvePatternHolidayPolicy의 `skipHolidays` 해석)·`src/types/schedule.ts:149`·옛 화면 탭이 보내는 `skipHolidays`를 받는 분기(`src/server/routes/patterns.ts`) | 관리 › 반복 패턴에서 그 패턴을 열어 다시 저장하면 `holidayPolicy`로 저장되고 사본은 사라진다. 그 전에는 지우지 않는다 — '공휴일 제외' 패턴이 공휴일에도 근무를 만든다 |
 | `patterns-unlisted-service` — 능력표 밖 서비스명의 반복 패턴(service 없음·옛 이름 포함, 설계 D5-04) | 할 일 없음 | 적용하면 서버가 근무 저장을 거부한다. 옛 이름 "주간활동(확장형)"은 `migrate:day-activity-extended`가 고친다. 그 밖은 관리 › 반복 패턴에서 서비스를 다시 골라 저장하거나 지운다(사람이 정한다) |
@@ -204,7 +203,8 @@ CI·에뮬레이터에는 운영 데이터가 없다(종합분석 B2 묶음 3). 
 
 ## 시나리오 9: 저장 모양 바꾸기 — 넓히기 → 옮기기 → 확인 → 좁히기(설계 D8-04)
 
-문서의 필드 이름이나 모양을 바꿀 때(예: 대상자 `assignedStaffIds` → `assigneeIds` — 설계 실행 목록 E5) 한동안 **옛 탭·옛 문서·옛 rules**가 새 앱과 함께 있다.
+문서의 필드 이름이나 모양을 바꿀 때(예: 코치별 급여 파라미터 옮기기 — `docs/운영-점검표.md` 저장 모양 대장 2) 한동안 **옛 탭·옛 문서·옛 rules**가 새 앱과 함께 있다.
+운영 데이터를 지워도 되면 이 절차 대신 새로 세팅으로 한 번에 바꿀 수 있다 — 대상자 필드 이름 바꾸기(대장 1)가 그랬다: 색인 → 앱 → rules → 관리 › 데이터 '데이터 초기화'(설계 D10-09).
 한 번에 바꾸면 옛 탭이 보낸 편집이 사라지거나, 목록 쿼리가 옛 문서 하나에 걸려 통째로 거부된다. 그래서 네 단계로 나누고, 단계마다 넘어가는 조건을 본 뒤 다음으로 간다.
 진행 중인 변경은 `docs/운영-점검표.md` '저장 모양 대장'에 한 줄 — 번호가 곧 데이터 모양 버전이다(원본 문서에 버전 필드는 두지 않는다 — 쓰기마다 필드가 늘고,
 옛 문서를 버전으로 거르려 해도 결국 같은 마이그레이션이 필요하다).

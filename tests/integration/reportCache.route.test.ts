@@ -76,8 +76,8 @@ beforeEach(async () => {
     const { id, ...data } = item;
     batch.set(db.collection("schedules").doc(id), data);
   }
-  batch.set(db.collection("clients").doc("c1"), { name: "새이름-c1", isActive: true, assignedStaffIds: [], createdAt: NOW });
-  batch.set(db.collection("clients").doc("c2"), { name: "새이름-c2", isActive: true, assignedStaffIds: [], createdAt: NOW });
+  batch.set(db.collection("clients").doc("c1"), { name: "새이름-c1", isActive: true, assigneeIds: [], createdAt: NOW });
+  batch.set(db.collection("clients").doc("c2"), { name: "새이름-c2", isActive: true, assigneeIds: [], createdAt: NOW });
   batch.set(db.collection("holidays").doc("2026-06-06"), { name: "현충일" });
   await batch.commit();
 });

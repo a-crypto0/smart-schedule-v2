@@ -83,7 +83,7 @@ describe("worker-summary route", () => {
     // 다른 팀 대상자는 담당 사회복지사(staff9)·등급·팀이 문서에 있다 — 어느 것도 응답에 실리면 안 된다.
     mocks.getAll.mockResolvedValue([
       clientSnap("c-team", { name: "팀대상자", team: "1팀", isActive: true }),
-      clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true, assignedStaffIds: ["staff9"], 장기요양Grade: "3등급" }),
+      clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true, assigneeIds: ["staff9"], longTermCareGrade: "3등급" }),
     ]);
     const body = await (await GET(request())).json();
     expect(Object.keys(body).sort()).toEqual(["clients", "missingUnitPrice", "totalBonus", "totalCount", "totalHours"]);
@@ -100,7 +100,7 @@ describe("worker-summary route", () => {
   it("사회복지사의 담당 대상자는 팀이 달라도 이름으로 — rules·by-clients와 같은 담당 ∪ 팀", async () => {
     mocks.getAll.mockResolvedValue([
       clientSnap("c-team", { name: "팀대상자", team: "1팀", isActive: true }),
-      clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true, assignedStaffIds: ["staff1"] }),
+      clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true, assigneeIds: ["staff1"] }),
     ]);
     const body = await (await GET(request())).json();
     expect(body.clients.map((row: { name: string; visible: boolean }) => [row.name, row.visible])).toEqual([["팀대상자", true], ["남의대상자", true]]);
@@ -113,10 +113,10 @@ describe("worker-summary route", () => {
   });
 
   it("지운 대상자는 담당·팀이 남아 있어도 이전 담당 사회복지사에게 익명으로 돌려준다(B5-012)", async () => {
-    // soft-delete는 assignedStaffIds·team을 지우지 않는다. rules는 비활성 대상자를 admin에게만 보여 주므로
+    // soft-delete는 assigneeIds·team을 지우지 않는다. rules는 비활성 대상자를 admin에게만 보여 주므로
     // 여기서도 실명이 나가면 안 된다 — 담당 술어만 보던 때는 "팀대상자"가 그대로 나갔다.
     mocks.getAll.mockResolvedValue([
-      clientSnap("c-team", { name: "팀대상자", team: "1팀", assignedStaffIds: ["staff1"], isActive: false }),
+      clientSnap("c-team", { name: "팀대상자", team: "1팀", assigneeIds: ["staff1"], isActive: false }),
       clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true }),
     ]);
     const body = await (await GET(request())).json();
@@ -132,7 +132,7 @@ describe("worker-summary route", () => {
 
   it("요양급여 근무가 있으면 그 해 단가와 그 달 공휴일로 금액을 계산한다", async () => {
     mocks.workerMonth.mockResolvedValue([schedule({ clientId: "c-other", service: "방문요양", hours: 2 })]);
-    mocks.getAll.mockResolvedValue([clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true, 장기요양Grade: "3등급" })]);
+    mocks.getAll.mockResolvedValue([clientSnap("c-other", { name: "남의대상자", team: "2팀", isActive: true, longTermCareGrade: "3등급" })]);
     mocks.unitPrices.mockResolvedValue({ docs: [{ id: "p1", data: () => ({ year: 2026, service: "방문요양", grade: "3등급", minMinutes: 120, maxMinutes: 150, basePrice: 40000 }) }] });
     mocks.holidays.mockResolvedValue({ docs: [] });
     const body = await (await GET(request())).json();

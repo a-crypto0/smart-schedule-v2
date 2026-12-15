@@ -49,7 +49,7 @@ function seedScenario({ kind, batch, othersFilled, annualLimitClient }: Scenario
     seedShifts(monthShifts(kind, others, CENTER, 2027, 3), "mar-o-");
   }
   const path = `clients/${annualLimitClient}`;
-  routeFake.docs.set(path, { ...routeFake.docs.get(path), 돌봄코치AnnualLimit: 9 });
+  routeFake.docs.set(path, { ...routeFake.docs.get(path), careCoachAnnualLimit: 9 });
 }
 
 /** 한 달치 계획을 흔든다 — 겹침·한도·배정 실패가 섞이게. 결과는 날짜·시작 시각순(계획이 보내는 순서). */

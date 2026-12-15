@@ -48,19 +48,19 @@ const FULL: Client = {
   name: "홍길동",
   isActive: true,
   createdAt: "2026-01-01T00:00:00.000Z",
-  assignedStaffIds: ["w1"],
+  assigneeIds: ["w1"],
   team: "1팀",
-  활동지원Voucher: { 복지부: 120, 서울시: 20 },
-  활동지원CarryoverStartMonth: 3,
-  활동지원CarryoverStartYear: 2026,
-  활동지원InitialCarryover: 5,
-  활동지원명절추가시간: 8,
+  activitySupportVoucher: { national: 120, metro: 20 },
+  activitySupportCarryoverStartMonth: 3,
+  activitySupportCarryoverStartYear: 2026,
+  activitySupportInitialCarryover: 5,
+  activitySupportLunarHolidayExtraHours: 8,
   splitBonusAtMidnight: true,
   serviceLimits: { 활동지원: 140, 주간활동: 100, 방문요양: 30, 돌봄코치: 59, 시니어: 12 },
-  주간활동ExtendedHours: 20,
-  장기요양Grade: "3등급",
-  장기요양MonthlyAmount: 1500000,
-  돌봄코치AnnualLimit: 240,
+  dayActivityExtendedHours: 20,
+  longTermCareGrade: "3등급",
+  longTermCareMonthlyAmount: 1500000,
+  careCoachAnnualLimit: 240,
   availableWindows: { 1: [{ startTime: "09:00", endTime: "18:00" }] },
   defaultSessionHours: 3,
 } as Client;
@@ -85,18 +85,18 @@ describe("ClientInlineEditor 저장 요청", () => {
     expect(id).toBe("c1");
     expect(updates).toEqual({
       serviceLimits: { 활동지원: 140, 주간활동: 100, 방문요양: 30, 돌봄코치: 59, 시니어: 12 },
-      assignedStaffIds: ["w1"],
+      assigneeIds: ["w1"],
       team: "1팀",
-      활동지원Voucher: { 복지부: 120, 서울시: 20 },
-      활동지원CarryoverStartMonth: 3,
-      활동지원CarryoverStartYear: 2026,
-      활동지원InitialCarryover: 5,
-      활동지원명절추가시간: 8,
+      activitySupportVoucher: { national: 120, metro: 20 },
+      activitySupportCarryoverStartMonth: 3,
+      activitySupportCarryoverStartYear: 2026,
+      activitySupportInitialCarryover: 5,
+      activitySupportLunarHolidayExtraHours: 8,
       splitBonusAtMidnight: true,
-      주간활동ExtendedHours: 20,
-      장기요양Grade: "3등급",
-      장기요양MonthlyAmount: 1500000,
-      돌봄코치AnnualLimit: 240,
+      dayActivityExtendedHours: 20,
+      longTermCareGrade: "3등급",
+      longTermCareMonthlyAmount: 1500000,
+      careCoachAnnualLimit: 240,
       availableWindows: { 1: [{ startTime: "09:00", endTime: "18:00" }] },
       defaultSessionHours: 3,
     });
@@ -104,12 +104,12 @@ describe("ClientInlineEditor 저장 요청", () => {
   });
 
   it("빈 대상자는 시작월 1만 싣고 나머지 키는 지우라고 보낸다", async () => {
-    renderEditor({ id: "c2", name: "빈칸", isActive: true, createdAt: "", assignedStaffIds: [] } as Client);
+    renderEditor({ id: "c2", name: "빈칸", isActive: true, createdAt: "", assigneeIds: [] } as Client);
     const { updates, deleteFields } = await save();
-    expect(updates).toEqual({ serviceLimits: {}, assignedStaffIds: [], 활동지원CarryoverStartMonth: 1 });
+    expect(updates).toEqual({ serviceLimits: {}, assigneeIds: [], activitySupportCarryoverStartMonth: 1 });
     expect(deleteFields).toEqual([
-      "team", "활동지원Voucher", "활동지원CarryoverStartYear", "활동지원InitialCarryover", "활동지원명절추가시간",
-      "splitBonusAtMidnight", "주간활동ExtendedHours", "장기요양Grade", "장기요양MonthlyAmount", "돌봄코치AnnualLimit",
+      "team", "activitySupportVoucher", "activitySupportCarryoverStartYear", "activitySupportInitialCarryover", "activitySupportLunarHolidayExtraHours",
+      "splitBonusAtMidnight", "dayActivityExtendedHours", "longTermCareGrade", "longTermCareMonthlyAmount", "careCoachAnnualLimit",
       "availableWindows", "defaultSessionHours",
     ]);
   });
@@ -126,9 +126,9 @@ describe("ClientInlineEditor 저장 요청", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /자정 기준 가산 분할/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /시간대 지정/ }));
     const { updates, deleteFields } = await save();
-    expect(updates.활동지원Voucher).toEqual({ 복지부: 120 });
+    expect(updates.activitySupportVoucher).toEqual({ national: 120 });
     expect(updates.serviceLimits).toEqual({ 활동지원: 120, 주간활동: 100, 방문요양: 30, 돌봄코치: 59, 시니어: 12 });
-    expect(deleteFields).toEqual(["splitBonusAtMidnight", "장기요양MonthlyAmount", "availableWindows", "defaultSessionHours"]);
+    expect(deleteFields).toEqual(["splitBonusAtMidnight", "longTermCareMonthlyAmount", "availableWindows", "defaultSessionHours"]);
   });
 
   it("확장형 체크를 풀면 확장형 키를 지우고, 팀·담당자를 바꾸면 그 값으로 보낸다", async () => {
@@ -136,7 +136,7 @@ describe("ClientInlineEditor 저장 요청", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "확장형" }));
     fireEvent.change(screen.getByDisplayValue("1팀"), { target: { value: "2팀" } });
     const { updates, deleteFields } = await save();
-    expect(deleteFields).toEqual(["주간활동ExtendedHours"]);
+    expect(deleteFields).toEqual(["dayActivityExtendedHours"]);
     expect(updates.team).toBe("2팀");
   });
 
@@ -144,7 +144,7 @@ describe("ClientInlineEditor 저장 요청", () => {
     renderEditor(FULL, false);
     const { updates } = await save();
     expect(updates).not.toHaveProperty("team");
-    expect(updates).not.toHaveProperty("assignedStaffIds");
+    expect(updates).not.toHaveProperty("assigneeIds");
   });
 
   it("숫자가 아닌 값이 있으면 저장하지 않고 칸 아래에 안내한다", async () => {
@@ -176,7 +176,7 @@ describe("ClientInlineEditor 자정 분할 도움말", () => {
 // 담당자 선택기는 안내 문구 위에 있다 — 예전 문구는 '아래에서'라고 했다(A6-079).
 describe("ClientInlineEditor 담당자 안내", () => {
   it("담당 인력이 없으면 위의 선택기에서 지정하라고 안내한다", () => {
-    renderEditor({ ...FULL, assignedStaffIds: [] });
+    renderEditor({ ...FULL, assigneeIds: [] });
     expect(screen.getByText("담당 인력이 없으면 이 대상자의 근무를 등록할 수 없습니다. 위에서 지정 후 저장해주세요.")).toBeTruthy();
   });
 });
@@ -204,7 +204,7 @@ describe("ClientInlineEditor 복지부 배정 변경 알림 (설계 D6-02)", () 
   });
 
   it("처음 넣는 복지부 배정은 쌓인 이월이 없어 알리지 않는다", () => {
-    renderEditor({ ...FULL, 활동지원Voucher: { 서울시: 20 } } as Client);
+    renderEditor({ ...FULL, activitySupportVoucher: { metro: 20 } } as Client);
     fireEvent.change(screen.getByLabelText("복지부 바우처"), { target: { value: "100" } });
     expect(notice()).toBeNull();
   });

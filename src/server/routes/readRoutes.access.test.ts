@@ -248,7 +248,7 @@ beforeEach(() => {
   fake.touched.length = 0;
   vi.spyOn(console, "error").mockImplementation(() => {});
   // 허용 경로가 끝까지 도는 최소 세계 — 활성 대상자 c1(모든 행위자 담당·1팀), 디렉터리 두 건(완전).
-  fake.docs.set("clients/c1", { name: "김민수", isActive: true, team: "1팀", assignedStaffIds: ALL_ACTORS });
+  fake.docs.set("clients/c1", { name: "김민수", isActive: true, team: "1팀", assigneeIds: ALL_ACTORS });
   fake.docs.set("directories/clients", { complete: true, entries: { c1: { name: "김민수", team: "1팀" } } });
   fake.docs.set("directories/workers", { complete: true, entries: { w1: { name: "인력", roles: ["worker"] } } });
 });

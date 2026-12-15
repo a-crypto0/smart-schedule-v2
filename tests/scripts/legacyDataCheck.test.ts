@@ -135,19 +135,17 @@ const LEGACY_DATA: Record<string, Doc[]> = {
     { id: "weekly", data: { byWorker: { w1: {}, w2: { 1: [{ startTime: "09:00", endTime: "18:00" }] } } } },
   ],
   clients: [
-    { id: "c1", data: { 활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 10 } },
-    { id: "c2", data: { 활동지원InitialCarryover: 12 } },
-    { id: "c3", data: { 활동지원CarryoverStartMonth: 3 } },
-    { id: "c4", data: { 활동지원CarryoverStartMonth: 1, 활동지원InitialCarryover: 0 } },
+    { id: "c1", data: { activitySupportCarryoverStartYear: 2026, activitySupportInitialCarryover: 10 } },
+    { id: "c2", data: { activitySupportInitialCarryover: 12 } },
+    { id: "c3", data: { activitySupportCarryoverStartMonth: 3 } },
+    { id: "c4", data: { activitySupportCarryoverStartMonth: 1, activitySupportInitialCarryover: 0 } },
     // migrate:day-activity-extended가 옮기지 못한 옛 한도 키(숫자만 옮긴다 — 글자는 세지 않는다)
     { id: "c5", data: { serviceLimits: { "주간활동(확장형)": 10 } } },
-    { id: "c6", data: { serviceLimits: { "주간활동(확장형)": "10" }, 주간활동ExtendedHours: 10 } },
-    // 옛 시니어 회차 칸(숫자만 센다)
-    { id: "c7", data: { 시니어SessionLimit: 12 } },
-    { id: "c8", data: { 시니어SessionLimit: "12", 장기요양Grade: "3 등급", serviceLimits: { 시니어: 8, 옛서비스: 5 } } },
+    { id: "c6", data: { serviceLimits: { "주간활동(확장형)": "10" }, dayActivityExtendedHours: 10 } },
+    { id: "c8", data: { longTermCareGrade: "3 등급", serviceLimits: { 시니어: 8, 옛서비스: 5 } } },
     // 목록 안 등급·null은 not-in에 걸리지 않는다
-    { id: "c9", data: { 장기요양Grade: "인지지원등급" } },
-    { id: "c10", data: { 장기요양Grade: null } },
+    { id: "c9", data: { longTermCareGrade: "인지지원등급" } },
+    { id: "c10", data: { longTermCareGrade: null } },
   ],
 };
 
@@ -158,7 +156,7 @@ const CLEAN_DATA: Record<string, Doc[]> = {
   patterns: [{ id: "p1", data: { service: "주간활동", holidayPolicy: "exclude", dayOfWeek: [1] } }],
   houseCoachShifts: [{ id: "h1", data: { breakMinutes: 60 } }, { id: "h2", data: { dayType: "weeklyRest" } }],
   scheduleScenarios: [{ id: "sc1", data: { ownerId: "staff-1" } }],
-  clients: [{ id: "c1", data: { serviceLimits: { 활동지원: 100, 시니어: 8 }, 주간활동ExtendedHours: 10, 장기요양Grade: "2등급" } }],
+  clients: [{ id: "c1", data: { serviceLimits: { 활동지원: 100, 시니어: 8 }, dayActivityExtendedHours: 10, longTermCareGrade: "2등급" } }],
 };
 
 async function run(argv: string[], data = LEGACY_DATA) {
@@ -195,8 +193,6 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
 
   it("정본 하나·쓸 때 검사 전에 저장된 옛 사본과 목록 밖 값을 센다(설계 D1-03 · D5-04)", async () => {
     const { result } = await run([]);
-    // 숫자로 남은 옛 칸만 — 글자(c8)는 범위 비교에 걸리지 않는다.
-    expect(found(result, "clients-senior-session-limit")).toBe(1);
     // not-in은 목록 안 등급·null·없는 필드를 빼고 글자가 다른 등급만.
     expect(found(result, "clients-ltc-grade-unlisted")).toBe(1);
     // 목록 안 holidayPolicy는 p2뿐 — 없음(p1)·옛 사본만(p3)·목록 밖(p4)
@@ -219,7 +215,7 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
     // JSON은 -Infinity를 null로 적는다 — 출력은 보낸 값 그대로
     expect(output).toContain('clients.where("serviceLimits.주간활동(확장형)", ">=", -Infinity).count() = 1');
     expect(output).toContain('patterns.where("dayOfWeek", ">=", -Infinity).count() = 1');
-    expect(output).toContain('clients.where("장기요양Grade", "not-in", ["1등급","2등급","3등급","4등급","5등급","인지지원등급"]).count() = 1');
+    expect(output).toContain('clients.where("longTermCareGrade", "not-in", ["1등급","2등급","3등급","4등급","5등급","인지지원등급"]).count() = 1');
     expect(output).toContain('patterns.where("holidayPolicy", "in", ["include","exclude","only"]).count() = 1');
   });
 
@@ -246,7 +242,6 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
     // 빈 배열 점검은 지울 폴백이 따로 없다.
     expect(clean.output).toContain("결과: 0건 → 할 일 없음");
     // 옛 사본이 없으면 읽기 폴백을 지울 곳을 적는다.
-    expect(clean.output).toContain("getSeniorSessionLimit의 시니어SessionLimit 분기");
     expect(clean.output).toContain("resolvePatternHolidayPolicy의 skipHolidays 해석");
   });
 
@@ -256,7 +251,7 @@ describe("check:legacy — count()만으로 옛 모양을 센다", () => {
       "check:legacy 2026-11-30 (에뮬레이터 test): users-without-roles=4, users-empty-roles=1, schedules-public-holiday-session=1, "
       + "scenarios-without-owner=2, schedules-unlisted-service=3, "
       + "schedules-day-activity-extended=1, patterns-day-activity-extended=0, clients-day-activity-extended-limit=1, "
-      + "clients-senior-session-limit=1, clients-ltc-grade-unlisted=1, patterns-without-holiday-policy=3, "
+      + "clients-ltc-grade-unlisted=1, patterns-without-holiday-policy=3, "
       + "patterns-unlisted-service=2, patterns-day-of-week-number=1",
     );
     expect(formatEvidenceLine("2026-12-01T00:00:00Z", "실제 프로젝트 p", [])).toBe("check:legacy 2026-12-01 (실제 프로젝트 p): ");

@@ -311,7 +311,7 @@ describe("schedule-scenarios route — 입력 검사·스냅샷 정규화", () =
     const response = await POST(request({
       name: "9월안", year: 2026, month: 9,
       snapshot: [
-        { ...SNAPSHOT_ROW, pairSupport: true, note: "가".repeat(600), 장기요양MonthlyAmount: 1_000_000, ownerId: "x" },
+        { ...SNAPSHOT_ROW, pairSupport: true, note: "가".repeat(600), longTermCareMonthlyAmount: 1_000_000, ownerId: "x" },
         { ...SNAPSHOT_ROW, id: "row-2", service: "데이케어", pairSupport: true, isOvernightEnd: "yes" },
       ],
     }));
