@@ -153,7 +153,7 @@ export function ScenarioApplyModal({
   onClose: () => void;
 }) {
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="시나리오를 실제 근무표로 반영">
+    <Modal isOpen={isOpen} onClose={onClose} title="시나리오를 실제 근무표로 반영" dirty={false}>
       <div className="space-y-4 text-sm">
         <p className="leading-relaxed text-gray-700">
           <strong>{year}년 {month}월</strong>의 실제 근무표({scopeLabel})를 시나리오

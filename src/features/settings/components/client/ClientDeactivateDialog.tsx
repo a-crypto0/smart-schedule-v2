@@ -92,7 +92,7 @@ export function ClientDeactivateDialog({
   const records = counts ? counts.schedules + counts.todos : null;
 
   return (
-    <Modal isOpen onClose={running ? () => {} : onClose} title={`"${client.name}" 비활성화`}>
+    <Modal isOpen onClose={running ? () => {} : onClose} title={`"${client.name}" 비활성화`} dirty={false}>
       <div className="space-y-3 text-sm">
         <p className="text-muted-foreground">지난 근무·오늘 근무와 기록은 남습니다(정산에 쓰입니다). 비활성 대상자는 관리 화면의 &apos;비활성 대상자 보기&apos;에서 복구할 수 있습니다.</p>
         {counts ? (
