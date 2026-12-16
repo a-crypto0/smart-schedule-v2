@@ -1,6 +1,6 @@
 // src/features/calendar/components/helpers/matrix.test.ts
 import { describe, expect, it } from "vitest";
-import { buildScheduleMatrix, compactTimeRange, getMonthDates } from "@/features/calendar/components/helpers/matrix";
+import { buildScheduleMatrix, compactTimeRange, getMonthDates, matrixColumnText } from "@/features/calendar/components/helpers/matrix";
 import type { Schedule } from "@/types";
 
 const schedule = (over: Partial<Schedule>): Schedule => ({
@@ -81,5 +81,21 @@ describe("compactTimeRange", () => {
 
   it("marks overnight ranges with a plus", () => {
     expect(compactTimeRange("22:00", "08:00", true)).toBe("22-8+");
+  });
+});
+
+describe("matrixColumnText", () => {
+  it("takes the longest cell of every row for each column", () => {
+    const { rows, dates } = buildScheduleMatrix([
+      schedule({ id: "a", workerId: "w1", workerName: "박철수", date: "2026-07-06", startTime: "09:00", endTime: "12:00", hours: 3 }),
+      schedule({ id: "b", workerId: "w2", workerName: "남궁민수", date: "2026-07-06", startTime: "21:30", endTime: "07:30", isOvernightEnd: true, hours: 10 }),
+      schedule({ id: "c", workerId: "w2", workerName: "남궁민수", date: "2026-07-07", startTime: "09:00", endTime: "11:00", hours: 2, pairSupport: true }),
+    ], "worker", 2026, 7);
+    const text = matrixColumnText(rows, dates);
+    expect(text.name).toBe(4);
+    expect(text.days[5]).toEqual({ chars: "21:30-7:30+".length, badge: false });
+    expect(text.days[6]).toEqual({ chars: "9-11".length, badge: true });
+    expect(text.days[0]).toEqual({ chars: 0, badge: false });
+    expect(text.total).toBe("12h (2".length);
   });
 });

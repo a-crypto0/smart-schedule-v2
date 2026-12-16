@@ -1,12 +1,11 @@
 // src/features/calendar/components/MatrixView.tsx
 // 매트릭스(표) 뷰 — 행=사람(지원인력/대상자), 열=날짜. 엑셀 근무표와 같은 배치.
-// 첫 열은 sticky로 고정하고 가로 스크롤한다. 셀의 근무를 누르면 편집 모달이 열린다.
+// 보기 축(지원인력별·대상자별)과 빈 상태만 여기서, 표 자체(고정 머리줄·이름 칸, 보이는 줄만 그리기)는 `MatrixTable`. 셀의 근무를 누르면 편집 모달이 열린다.
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { buildScheduleMatrix, compactTimeRange, type MatrixAxis } from "@/features/calendar/components/helpers/matrix";
-import { resolveScheduleCardColors, type WorkerColor } from "@/features/calendar/components/helpers/workerColors";
-import { PairSupportBadge, pairSupportTitle } from "@/features/calendar/components/cards/PairSupportBadge";
-import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
+import { buildScheduleMatrix, type MatrixAxis } from "@/features/calendar/components/helpers/matrix";
+import type { WorkerColor } from "@/features/calendar/components/helpers/workerColors";
+import { MatrixTable, type MatrixDay } from "@/features/calendar/components/MatrixTable";
 import type { Schedule } from "@/types";
 import { WEEKDAY_LABELS } from "@/constants";
 
@@ -46,7 +45,7 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
   );
 
   const dayMeta = useMemo(
-    () =>
+    (): MatrixDay[] =>
       matrix.dates.map((date) => {
         const dow = new Date(`${date}T00:00:00`).getDay();
         const isHoliday = holidaySet.has(date);
@@ -61,7 +60,7 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
   );
 
   return (
-    <div className="p-3 space-y-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center bg-secondary rounded-lg p-0.5">
           <button
@@ -91,70 +90,16 @@ export function MatrixView({ year, month, schedules, holidaySet, readOnly, isLoa
           표시할 근무가 없습니다. 대상자 필터를 확인해주세요.
         </p>
       ) : (
-        <div className="overflow-x-auto border border-border rounded-lg">
-          <table className="text-xs border-collapse">
-            <thead>
-              <tr className="bg-muted">
-                <th className="sticky left-0 z-10 bg-muted px-3 py-2 text-left font-medium text-muted-foreground min-w-[7rem] border-b border-r border-border">
-                  {axis === "worker" ? "지원인력" : "대상자"}
-                </th>
-                {dayMeta.map((d) => (
-                  <th key={d.date} className={`px-1 py-1.5 font-medium text-center min-w-[3.5rem] border-b border-border ${d.colorClass}`}>
-                    <div className="leading-tight">{d.dayNumber}</div>
-                    <div className="leading-tight font-normal">{d.label}</div>
-                  </th>
-                ))}
-                <th className="px-3 py-2 text-right font-medium text-muted-foreground min-w-[4.5rem] border-b border-l border-border">합계</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {matrix.rows.map((row) => (
-                <tr key={row.key} className="bg-card">
-                  <td className="sticky left-0 z-10 bg-card px-3 py-1.5 font-medium text-foreground whitespace-nowrap border-r border-border">
-                    {row.name}
-                  </td>
-                  {dayMeta.map((d) => {
-                    const bucket = row.cells.get(d.date);
-                    return (
-                      <td key={d.date} className="px-0.5 py-1 align-top text-center">
-                        {bucket?.map((s) => {
-                          const isVacant = isVacantWorkerId(s.workerId);
-                          const colors = resolveScheduleCardColors(s.service, s.workerId, workerColors);
-                          const isAdjusted = adjustedScheduleIds?.has(s.id) ?? false;
-                          const pairAlone = lonePairScheduleIds?.has(s.id) ?? false;
-                          return (
-                            <button
-                              key={s.id}
-                              type="button"
-                              disabled={readOnly}
-                              onClick={readOnly ? undefined : () => onScheduleClick(s)}
-                              title={`${s.clientName} · ${s.service} · ${s.workerName}${isVacant ? "(미배정)" : ""} · ${s.startTime}-${s.endTime}${isAdjusted ? " · 조정됨(패턴과 다름)" : ""}${pairSupportTitle(s.pairSupport, pairAlone)}`}
-                              className={`block w-full rounded px-1 py-0.5 mb-0.5 last:mb-0 whitespace-nowrap ${isAdjusted ? "border-2 border-slate-800" : ""} ${isVacant ? "border border-dashed border-warning bg-warning/10" : colors.cardClassName} ${readOnly ? "" : "hover:brightness-95"}`}
-                              style={isVacant
-                                ? { borderLeft: "3px solid hsl(var(--warning))" }
-                                : {
-                                    ...colors.cardStyle,
-                                    ...(isAdjusted ? { borderColor: "hsl(var(--foreground))" } : {}),
-                                    borderLeft: `3px solid ${colors.accent}`,
-                                  }}
-                            >
-                              {compactTimeRange(s.startTime, s.endTime, s.isOvernightEnd)}
-                              {s.pairSupport && <PairSupportBadge alone={pairAlone} className="ml-0.5 text-[10px]" />}
-                            </button>
-                          );
-                        })}
-                      </td>
-                    );
-                  })}
-                  <td className="px-3 py-1.5 text-right font-semibold text-foreground whitespace-nowrap border-l border-border">
-                    {row.totalHours}h
-                    <span className="ml-1 font-normal text-muted-foreground">({row.count}건)</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <MatrixTable
+          axis={axis}
+          rows={matrix.rows}
+          days={dayMeta}
+          readOnly={readOnly}
+          workerColors={workerColors}
+          adjustedScheduleIds={adjustedScheduleIds}
+          lonePairScheduleIds={lonePairScheduleIds}
+          onScheduleClick={onScheduleClick}
+        />
       )}
     </div>
   );

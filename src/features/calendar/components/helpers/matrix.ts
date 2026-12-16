@@ -7,7 +7,7 @@ import { round2 } from "@/domain/shared/rounding";
 
 export type MatrixAxis = "worker" | "client";
 
-interface MatrixRow {
+export interface MatrixRow {
   key: string;
   name: string;
   /** date(YYYY-MM-DD) → 그 날 근무 (시작 시각 순) */
@@ -15,6 +15,8 @@ interface MatrixRow {
   /** 실근무 + 가산 합계 */
   totalHours: number;
   count: number;
+  /** 한 날짜에 가장 많이 겹친 근무 수 — 줄 높이 추정(`estimateMatrixRowHeight`)에 쓴다. */
+  maxPerDay: number;
 }
 
 interface ScheduleMatrix {
@@ -46,7 +48,7 @@ export function buildScheduleMatrix(
     const name = axis === "worker" ? s.workerName : s.clientName;
     let row = rowsByKey.get(key);
     if (!row) {
-      row = { key, name, cells: new Map(), totalHours: 0, count: 0 };
+      row = { key, name, cells: new Map(), totalHours: 0, count: 0, maxPerDay: 0 };
       rowsByKey.set(key, row);
     }
     const bucket = row.cells.get(s.date);
@@ -58,7 +60,10 @@ export function buildScheduleMatrix(
 
   const rows = [...rowsByKey.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
   for (const row of rows) {
-    row.cells.forEach((bucket) => bucket.sort((a, b) => a.startTime.localeCompare(b.startTime)));
+    row.cells.forEach((bucket) => {
+      bucket.sort((a, b) => a.startTime.localeCompare(b.startTime));
+      row.maxPerDay = Math.max(row.maxPerDay, bucket.length);
+    });
     row.totalHours = round2(row.totalHours);
   }
   return { dates, rows };
@@ -72,4 +77,38 @@ export function compactTimeRange(startTime: string, endTime: string, isOvernight
     return m === "00" ? hour : `${hour}:${m}`;
   };
   return `${compact(startTime)}-${compact(endTime)}${isOvernightEnd ? "+" : ""}`;
+}
+
+/** 열마다 가장 긴 칸의 글자 수 — `MatrixTable`이 머리칸의 최소 너비로 쓴다. */
+export interface MatrixColumnText {
+  /** 가장 긴 이름(글자) */
+  name: number;
+  /** 날짜별(`dates` 순서) 가장 긴 시간 표기(글자)와 2인 표시가 하나라도 있는지 */
+  days: { chars: number; badge: boolean }[];
+  /** 합계 칸에서 '건'을 뺀 글자(`12.5h (3` 꼴) */
+  total: number;
+}
+
+/**
+ * 보이는 줄만 그리면(가상화) 표의 열 너비가 그린 줄의 내용에 따라 바뀌어 세로로 넘길 때 열이 옆으로 흔들린다 — 그래서 모든 줄의
+ * 가장 긴 칸으로 머리칸의 최소 너비를 미리 정한다. 글자 수만 세고 단위(시간 `ch`·이름 `em`)는 그리는 쪽이 붙인다.
+ */
+export function matrixColumnText(rows: readonly MatrixRow[], dates: readonly string[]): MatrixColumnText {
+  const days = dates.map(() => ({ chars: 0, badge: false }));
+  const dayIndex = new Map(dates.map((date, index) => [date, index]));
+  let name = 0;
+  let total = 0;
+  for (const row of rows) {
+    name = Math.max(name, row.name.length);
+    total = Math.max(total, `${row.totalHours}h (${row.count}`.length);
+    row.cells.forEach((bucket, date) => {
+      const day = days[dayIndex.get(date) ?? -1];
+      if (!day) return;
+      for (const s of bucket) {
+        day.chars = Math.max(day.chars, compactTimeRange(s.startTime, s.endTime, s.isOvernightEnd).length);
+        if (s.pairSupport) day.badge = true;
+      }
+    });
+  }
+  return { name, days, total };
 }

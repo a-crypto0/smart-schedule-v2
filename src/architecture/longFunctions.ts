@@ -31,7 +31,6 @@ export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
   "features/calendar/components/CalendarCommandBar.tsx › CalendarCommandBar": 233,
   "features/calendar/components/CalendarViews.tsx › CalendarViews": 127,
   "features/calendar/components/helpers/calendar-print.ts › buildAndPrintCalendar": 163,
-  "features/calendar/components/MatrixView.tsx › MatrixView": 134,
   "features/calendar/components/MonthCopyPanel.tsx › MonthCopyPanel": 262,
   "features/calendar/components/MultiSelectFilter.tsx › MultiSelectFilter": 190,
   "features/calendar/components/PatternApplyPanel.tsx › PatternApplyPanel": 288,
