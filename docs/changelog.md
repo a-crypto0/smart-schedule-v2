@@ -7,6 +7,22 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-16 표 보기 가상화 (CLAUDE.md 남은 과제 2 — 설계 D7-07)
+
+대상자를 다 고른 표 보기는 120~150줄 × 31칸에 근무 단추 ≈6,200개를 한 번에 그렸다. 2026-12-14 측정(U30)에서 첫 그리기가 0.5초를 넘어
+과제를 열었고 사용자 요청(2026-12-16)으로 진행했다.
+
+- **보이는 줄만** — 스크롤 칸에 보이는 줄과 앞뒤 8줄만 그리고, 그리지 않는 줄은 위·아래 빈 줄 하나씩이 높이만 채운다(셈
+  `src/features/calendar/components/helpers/matrixRowWindow.ts`, 훅 `src/features/calendar/components/useMatrixRowWindow.ts` — 그린 줄은 실제 높이를 재어
+  추정을 바꾸고, 같은 '하루 최대 근무 수'의 안 그린 줄에도 그 값을 쓴다). 화면 읽기 프로그램에는 `aria-rowcount`·`aria-rowindex`로 줄 번호를 알린다.
+- **고정 머리줄·이름 칸** — 표가 자기 스크롤 칸을 가진다(`src/features/calendar/components/MatrixTable.tsx`). 바깥 칸(`CalendarViews`)은 넘기지 않는다.
+- **열 너비** — 머리칸 최소 너비를 모든 줄의 가장 긴 칸으로 정한다(`matrixColumnText` — `src/features/calendar/components/helpers/matrix.ts`). 그린 줄로만 정하면
+  세로로 넘길 때 열이 옆으로 흔들린다. 경계선은 칸마다(border-separate) — 잰 높이와 실제 높이가 맞고 sticky 칸의 선도 따라온다.
+- **측정 스크립트**(`tests/e2e/matrix-render.measure.js`) — 전체 줄 수(`aria-rowcount`)로 첫 그리기를 보고, 맨 아래로 넘겨 마지막 줄이 그려지는지·열 너비가 그대로인지 확인한다.
+- **잰 것**(같은 날·같은 컨테이너 전·후 중앙값) — CPU 배율 1: 지원인력별 310 → 177 ms·대상자별 461 → 197 ms, 배율 4: 1,479 → 765 ms·2,357 → 825 ms.
+  배율 4에서 표를 빈 표로 바꿔도 466~566 ms — 남은 몫은 대부분 월 보기를 지우는 시간이다.
+- `MatrixView`는 축·빈 상태만 남아 함수 길이 목록(`src/architecture/longFunctions.ts`)에서 빠졌다.
+
 ## 2026-12-15 설계 실행 묶음 7-2 — U38 대상자 필드 이름 (E5·E26 재원 몫 — D1-05·D1-06, 새로 세팅 D10-09)
 
 대상자 필드 이름에 한글이 섞여 있었고(`활동지원Voucher`·`장기요양Grade`·전부 한글인 `활동지원명절추가시간` 등 9개), 담당 필드
