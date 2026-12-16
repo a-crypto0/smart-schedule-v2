@@ -7,6 +7,13 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-16 계정 수정 창 — 고른 담당 대상자를 칩으로 (사용자 요청)
+
+계정 수정 창의 담당 대상자는 체크 목록 하나여서, 누가 골라져 있는지 보려면 긴 목록을 끝까지 넘겨야 했다.
+
+- 고른 대상자를 소속(제공기관)처럼 목록 위에 칩으로 늘어놓는다 — 칩의 ×로 빼고, 아래 목록에서 체크해 더한다(`src/features/settings/components/account/AccountClientsPicker.tsx`).
+  검색으로 목록을 좁혀도 칩은 그대로다. 저장·읽기는 그대로다.
+
 ## 2026-12-16 `migrate:roles`가 인력 디렉터리도 함께 고친다 (설계 D2-02 — E7 ③)
 
 원본을 고치는 경로는 파생도 고친다(D2-02)는 규칙에서 `scripts/migrate-roles.ts`만 빠져 있었다(users의 roles만 쓰고 `directories/workers`는 그대로).
