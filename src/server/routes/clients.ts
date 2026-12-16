@@ -46,7 +46,7 @@ function buildCreatePayload(data: Partial<Client>, now: string): Omit<Client, "i
     ...(data.activitySupportLunarHolidayExtraHours !== undefined && { activitySupportLunarHolidayExtraHours: data.activitySupportLunarHolidayExtraHours }),
     ...(data.dayActivityExtendedHours !== undefined && { dayActivityExtendedHours: data.dayActivityExtendedHours }),
     ...(data.longTermCareGrade !== undefined && { longTermCareGrade: data.longTermCareGrade }),
-    ...(data.longTermCareMonthlyAmount !== undefined && { longTermCareMonthlyAmount: data.longTermCareMonthlyAmount }),
+    ...(data.longTermCareDaycareBonus !== undefined && { longTermCareDaycareBonus: data.longTermCareDaycareBonus }),
     ...(data.careCoachAnnualLimit !== undefined && { careCoachAnnualLimit: data.careCoachAnnualLimit }),
     ...(data.splitBonusAtMidnight !== undefined && { splitBonusAtMidnight: data.splitBonusAtMidnight }),
     ...(data.team !== undefined && { team: data.team }),

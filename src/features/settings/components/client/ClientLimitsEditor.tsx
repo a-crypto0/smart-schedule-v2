@@ -3,12 +3,13 @@
 // 입력 상태는 useClientEditorForm의 폼 하나를 받는다(예전에는 값·세터 29개를 props로 받았다, A6-075).
 import { InfoTip } from "@/components/ui/InfoTip";
 import { ActivityVoucherSection } from "@/features/settings/components/client/ActivityVoucherSection";
-import { InlineNumber, NumberField, ServiceLimitField } from "@/features/settings/components/client/limitInputs";
+import { InlineNumber, ServiceLimitField } from "@/features/settings/components/client/limitInputs";
 import type { SetClientEditorField } from "@/features/settings/components/client/useClientEditorForm";
 import type { ClientEditorFields } from "@/domain/client/clientEditorForm";
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
 import { countsSessions, hasAnnualLimit, serviceDisplay, serviceUnitLabel } from "@/domain/service/serviceRegistry";
 import { LTC_CLIENT_GRADES } from "@/domain/service/voucherPricing";
+import { gradeHasDaycareBonus } from "@/domain/service/ltcMonthlyLimit";
 
 interface ClientLimitsEditorProps {
   form: ClientEditorFields;
@@ -35,8 +36,9 @@ function LtcGradeOptions({ current }: { current: string }) {
 
 export function ClientLimitsEditor({ form, setField, errors, welfareChanged }: ClientLimitsEditorProps) {
   const {
-    dayActivityLimit, dayActivityExtended, dayActivityExtendedHours, ltcGrade, ltcAmount, ltcLimits, limits, careCoachAnnual,
+    dayActivityLimit, dayActivityExtended, dayActivityExtendedHours, ltcGrade, ltcDaycareBonus, ltcLimits, limits, careCoachAnnual,
   } = form;
+  const bonusAvailable = gradeHasDaycareBonus(ltcGrade || undefined);
   return (
     <div className="space-y-2">
       <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">서비스·한도 <InfoTip termKey="한도" /></p>
@@ -68,7 +70,23 @@ export function ClientLimitsEditor({ form, setField, errors, welfareChanged }: C
               <LtcGradeOptions current={ltcGrade} />
             </select>
           </div>
-          <NumberField label="월 한도" value={ltcAmount} onChange={(value) => setField("ltcAmount", value)} error={errors.ltcAmount} unit="원" />
+          {/* 월 한도액은 대상자가 아니라 단가표의 등급별 한도액이다 — 여기서는 가산 여부만 고른다(사용자 결정 2026-12-16). */}
+          <div className="flex items-start gap-1.5">
+            <label className={`flex items-start gap-1.5 text-xs ${bonusAvailable ? "cursor-pointer text-gray-600" : "text-gray-400"}`}>
+              <input
+                type="checkbox"
+                checked={ltcDaycareBonus && bonusAvailable}
+                disabled={!bonusAvailable}
+                onChange={(event) => setField("ltcDaycareBonus", event.target.checked)}
+                className="mt-0.5 size-3.5 shrink-0 rounded"
+              />
+              <span>데이케어 월 15회 이상 · 하루 8시간 이상 이용 (월 한도액 가산 — 1~2등급 10%, 3~5등급 20%)</span>
+            </label>
+            <InfoTip termKey="데이케어가산" />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {ltcGrade && !bonusAvailable ? `${ltcGrade}은 데이케어 가산이 없습니다. ` : ""}월 한도액은 관리 › 단가표의 등급별 월 한도액에서 정합니다.
+          </p>
           {LTC_SERVICES.map((service) => (
             <ServiceLimitField
               key={service}

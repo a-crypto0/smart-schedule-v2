@@ -1,5 +1,6 @@
 // src/features/settings/components/RateTablePanel.tsx
-// 장기요양 단가표 — 연도별 구간 목록. 편집 동작은 `useRateTableEditor`(지난 달이 있는 해를 바꾸면 먼저 묻는다 — 설계 D6-02).
+// 장기요양 단가표 — 연도별 등급별 월 한도액(`LtcMonthlyLimitSection`)과 방문 단가 구간 목록. 편집 동작은 `useRateTableEditor`
+// (지난 달이 있는 해를 바꾸면 먼저 묻는다 — 설계 D6-02).
 "use client";
 import { useEffect, useState } from "react";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
@@ -11,6 +12,24 @@ import type { UnitPrice } from "@/types";
 import { LTC_RATE_GRADES } from "@/domain/service/voucherPricing";
 import { unitPriceChangeNotice } from "@/features/settings/components/pastMonthsNotice";
 import { useRateTableEditor } from "@/features/settings/components/useRateTableEditor";
+import { LtcMonthlyLimitSection } from "@/features/settings/components/LtcMonthlyLimitSection";
+
+function ExcelFormatNote() {
+  return (
+    <div className="mt-4 p-3 bg-primary/5 rounded-lg border border-primary/20">
+      <p className="text-xs font-medium text-foreground mb-1">엑셀 업로드 형식</p>
+      <p className="text-xs text-muted-foreground">
+        1행: 헤더 (건너뜀) &nbsp;|&nbsp; 2행~: 서비스 | 등급 | 이상(분) | 미만(분) | 기본단가
+      </p>
+      <p className="text-xs text-muted-foreground/80 mt-0.5">
+        서비스: 방문요양, 데이케어, 방문목욕 &nbsp;|&nbsp; 등급: 공통, 1등급~5등급, 인지지원등급
+      </p>
+      <p className="text-xs text-muted-foreground/80 mt-0.5">
+        등급별 월 한도액은 엑셀로 올리지 않고 위 &lsquo;등급별 재가급여 월 한도액&rsquo;에 직접 넣습니다. 전년도 복사는 한도액도 함께 복사합니다.
+      </p>
+    </div>
+  );
+}
 
 export function RateTablePanel() {
   const [year, setYear] = useState(new Date().getFullYear());
@@ -102,6 +121,8 @@ export function RateTablePanel() {
       )}
 
       <div className="space-y-4 mt-4">
+        <LtcMonthlyLimitSection year={year} prices={prices} />
+
         {grouped.map(({ service, rows }) => (
           <div key={service} className="rounded-lg border border-border bg-card overflow-hidden">
             <div className="px-4 py-2 bg-muted/50 border-b border-border">
@@ -163,15 +184,7 @@ export function RateTablePanel() {
         )}
       </div>
 
-      <div className="mt-4 p-3 bg-primary/5 rounded-lg border border-primary/20">
-        <p className="text-xs font-medium text-foreground mb-1">엑셀 업로드 형식</p>
-        <p className="text-xs text-muted-foreground">
-          1행: 헤더 (건너뜀) &nbsp;|&nbsp; 2행~: 서비스 | 등급 | 이상(분) | 미만(분) | 기본단가
-        </p>
-        <p className="text-xs text-muted-foreground/80 mt-0.5">
-          서비스: 방문요양, 데이케어, 방문목욕 &nbsp;|&nbsp; 등급: 공통, 1등급~5등급, 인지지원등급
-        </p>
-      </div>
+      <ExcelFormatNote />
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editTarget ? "단가 수정" : "단가 추가"}>
         <div className="space-y-3">

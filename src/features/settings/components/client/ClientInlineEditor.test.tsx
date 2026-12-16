@@ -59,7 +59,7 @@ const FULL: Client = {
   serviceLimits: { 활동지원: 140, 주간활동: 100, 방문요양: 30, 돌봄코치: 59, 시니어: 12 },
   dayActivityExtendedHours: 20,
   longTermCareGrade: "3등급",
-  longTermCareMonthlyAmount: 1500000,
+  longTermCareDaycareBonus: true,
   careCoachAnnualLimit: 240,
   availableWindows: { 1: [{ startTime: "09:00", endTime: "18:00" }] },
   defaultSessionHours: 3,
@@ -95,7 +95,7 @@ describe("ClientInlineEditor 저장 요청", () => {
       splitBonusAtMidnight: true,
       dayActivityExtendedHours: 20,
       longTermCareGrade: "3등급",
-      longTermCareMonthlyAmount: 1500000,
+      longTermCareDaycareBonus: true,
       careCoachAnnualLimit: 240,
       availableWindows: { 1: [{ startTime: "09:00", endTime: "18:00" }] },
       defaultSessionHours: 3,
@@ -109,7 +109,7 @@ describe("ClientInlineEditor 저장 요청", () => {
     expect(updates).toEqual({ serviceLimits: {}, assigneeIds: [], activitySupportCarryoverStartMonth: 1 });
     expect(deleteFields).toEqual([
       "team", "activitySupportVoucher", "activitySupportCarryoverStartYear", "activitySupportInitialCarryover", "activitySupportLunarHolidayExtraHours",
-      "splitBonusAtMidnight", "dayActivityExtendedHours", "longTermCareGrade", "longTermCareMonthlyAmount", "careCoachAnnualLimit",
+      "splitBonusAtMidnight", "dayActivityExtendedHours", "longTermCareGrade", "longTermCareDaycareBonus", "careCoachAnnualLimit",
       "availableWindows", "defaultSessionHours",
     ]);
   });
@@ -117,10 +117,9 @@ describe("ClientInlineEditor 저장 요청", () => {
   it("값을 지우면 그 키를 지우라고 보낸다(빈 칸 = 삭제)", async () => {
     renderEditor(FULL);
     const numberInputs = () => screen.getAllByPlaceholderText("—") as HTMLInputElement[];
-    // 바우처 서울시(두 번째 칸)를 지우고, 장기요양 월 한도·1회 이용시간도 지운다.
+    // 바우처 서울시(두 번째 칸)를 지우고, 데이케어 가산을 풀고, 1회 이용시간도 지운다.
     fireEvent.change(numberInputs()[1], { target: { value: "" } });
-    const amount = numberInputs().find((input) => input.value === "1500000")!;
-    fireEvent.change(amount, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /데이케어 월 15회 이상/ }));
     fireEvent.change(screen.getByLabelText("1회 이용시간 (시간)"), { target: { value: "" } });
     // 자정 분할을 끄고, 시간대 지정을 끈다(미설정 = 키 삭제).
     fireEvent.click(screen.getByRole("checkbox", { name: /자정 기준 가산 분할/ }));
@@ -128,7 +127,7 @@ describe("ClientInlineEditor 저장 요청", () => {
     const { updates, deleteFields } = await save();
     expect(updates.activitySupportVoucher).toEqual({ national: 120 });
     expect(updates.serviceLimits).toEqual({ 활동지원: 120, 주간활동: 100, 방문요양: 30, 돌봄코치: 59, 시니어: 12 });
-    expect(deleteFields).toEqual(["splitBonusAtMidnight", "longTermCareMonthlyAmount", "availableWindows", "defaultSessionHours"]);
+    expect(deleteFields).toEqual(["splitBonusAtMidnight", "longTermCareDaycareBonus", "availableWindows", "defaultSessionHours"]);
   });
 
   it("확장형 체크를 풀면 확장형 키를 지우고, 팀·담당자를 바꾸면 그 값으로 보낸다", async () => {
@@ -154,6 +153,40 @@ describe("ClientInlineEditor 저장 요청", () => {
     expect(mocks.saveClient).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledWith("입력값을 확인해주세요.");
     expect(screen.getByText("0보다 크고 24 이하인 시간을 입력해주세요.")).toBeTruthy();
+  });
+});
+
+// 월 한도액은 대상자에 넣지 않는다 — 등급만 고르고 데이케어 가산을 체크한다(단가표의 등급별 한도액 × 가산, 사용자 결정 2026-12-16).
+describe("ClientInlineEditor 장기요양 — 등급과 데이케어 가산", () => {
+  const bonusBox = () => screen.getByRole("checkbox", { name: /데이케어 월 15회 이상/ }) as HTMLInputElement;
+
+  it("월 한도 입력칸이 없고, 등급이 없거나 인지지원등급이면 가산 칸을 끈다", () => {
+    renderEditor({ id: "c3", name: "등급없음", isActive: true, createdAt: "", assigneeIds: [] } as Client);
+    expect(screen.queryByText("월 한도")).toBeNull();
+    expect(bonusBox().disabled).toBe(true);
+    fireEvent.change(screen.getByDisplayValue("선택 안 함"), { target: { value: "인지지원등급" } });
+    expect(bonusBox().disabled).toBe(true);
+    expect(screen.getByText(/인지지원등급은 데이케어 가산이 없습니다/)).toBeTruthy();
+    fireEvent.change(screen.getByDisplayValue("인지지원등급"), { target: { value: "2등급" } });
+    expect(bonusBox().disabled).toBe(false);
+  });
+
+  it("체크하면 데이케어 가산을 true로 보내고, 체크한 채 인지지원등급으로 바꾸면 지우라고 보낸다", async () => {
+    renderEditor({ id: "c4", name: "요양", isActive: true, createdAt: "", assigneeIds: [], longTermCareGrade: "4등급" } as Client);
+    fireEvent.click(bonusBox());
+    fireEvent.change(screen.getByDisplayValue("4등급"), { target: { value: "인지지원등급" } });
+    const { updates, deleteFields } = await save();
+    expect(updates.longTermCareGrade).toBe("인지지원등급");
+    expect(updates).not.toHaveProperty("longTermCareDaycareBonus");
+    expect(deleteFields).toContain("longTermCareDaycareBonus");
+  });
+
+  it("가산 있는 등급에서 체크하면 true로 보낸다", async () => {
+    renderEditor({ id: "c5", name: "요양", isActive: true, createdAt: "", assigneeIds: [], longTermCareGrade: "1등급" } as Client);
+    fireEvent.click(bonusBox());
+    const { updates, deleteFields } = await save();
+    expect(updates.longTermCareDaycareBonus).toBe(true);
+    expect(deleteFields).not.toContain("longTermCareDaycareBonus");
   });
 });
 

@@ -33,7 +33,7 @@ describe("client mutation validation", () => {
         activitySupportCarryoverStartMonth: 3,
         careCoachAnnualLimit: 240,
       },
-      deleteFields: ["longTermCareGrade", "longTermCareMonthlyAmount"],
+      deleteFields: ["longTermCareGrade", "longTermCareDaycareBonus"],
     })).toEqual({
       id: "client-1",
       data: {
@@ -41,7 +41,7 @@ describe("client mutation validation", () => {
         activitySupportCarryoverStartMonth: 3,
         careCoachAnnualLimit: 240,
       },
-      deleteFields: ["longTermCareGrade", "longTermCareMonthlyAmount"],
+      deleteFields: ["longTermCareGrade", "longTermCareDaycareBonus"],
     });
   });
 
@@ -83,6 +83,18 @@ describe("client mutation validation", () => {
       id: "client-1",
       data: { dayActivityExtendedHours: "10" },
     })).toThrow("invalid-client-input");
+  });
+
+  // 데이케어 가산은 true만 저장한다(해제 = 키 삭제). 대상자별 월 한도액은 없다 — 단가표의 등급별 한도액이다(사용자 결정 2026-12-16).
+  it("데이케어 가산은 true만 받고, 옛 대상자별 월 한도액(longTermCareMonthlyAmount)은 모르는 필드다", () => {
+    expect(normalizeClientMutationInput({ id: "client-1", data: { longTermCareDaycareBonus: true } }).data)
+      .toEqual({ longTermCareDaycareBonus: true });
+    for (const value of [false, "true", 1]) {
+      expect(() => normalizeClientMutationInput({ id: "client-1", data: { longTermCareDaycareBonus: value } as never }))
+        .toThrow("invalid-client-input");
+    }
+    expect(() => normalizeClientMutationInput({ id: "client-1", data: { longTermCareMonthlyAmount: 1_500_000 } as never }))
+      .toThrow("invalid-client-field");
   });
 
   it("allows staff service settings but rejects assignment changes", () => {

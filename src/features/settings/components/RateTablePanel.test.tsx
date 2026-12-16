@@ -4,6 +4,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UnitPrice } from "@/types";
+import { LTC_MONTHLY_LIMIT_SERVICE } from "@/domain/service/ltcMonthlyLimit";
 
 const services = vi.hoisted(() => ({
   subscribeUnitPricesByYear: vi.fn(),
@@ -11,6 +12,7 @@ const services = vi.hoisted(() => ({
   deleteUnitPrice: vi.fn(async () => {}),
   saveUnitPricesBatch: vi.fn(async () => {}),
   fetchUnitPricesByYear: vi.fn(async () => [] as UnitPrice[]),
+  deleteUnitPricesBatch: vi.fn(async () => {}),
 }));
 vi.mock("@/services/unit-price.service", () => services);
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
@@ -20,6 +22,9 @@ const { RateTablePanel } = await import("./RateTablePanel");
 const PRICE: UnitPrice = {
   id: "p1", year: 2026, service: "방문요양", grade: "공통", minMinutes: 30, maxMinutes: 60, basePrice: 16000,
 } as UnitPrice;
+const LIMIT_3: UnitPrice = {
+  id: "limit3", year: 2026, service: LTC_MONTHLY_LIMIT_SERVICE, grade: "3등급", minMinutes: 0, maxMinutes: 0, basePrice: 1_500_000,
+} as UnitPrice;
 
 let confirmSpy: ReturnType<typeof vi.spyOn>;
 
@@ -27,7 +32,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 9));
   services.subscribeUnitPricesByYear.mockImplementation((year: number, cb: (rows: UnitPrice[]) => void) => {
-    cb(year === 2026 ? [PRICE] : []);
+    cb(year === 2026 ? [PRICE, LIMIT_3] : []);
     return () => {};
   });
   confirmSpy = vi.spyOn(window, "confirm");
@@ -84,5 +89,42 @@ describe("RateTablePanel 지난 달 알림 (설계 D6-02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "삭제" }));
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/단가를 삭제할까요\?[\s\S]*1~11월의 장기요양 금액도/));
     await waitFor(() => expect(services.deleteUnitPrice).toHaveBeenCalledWith("p1"));
+  });
+});
+
+// 등급별 재가급여 월 한도액 — 대상자는 등급·데이케어 가산만 갖고 한도는 여기서 계산한다(사용자 결정 2026-12-16).
+describe("RateTablePanel 등급별 월 한도액", () => {
+  const limitInput = (grade: string) => screen.getByRole("textbox", { name: `${grade} 월 한도액` }) as HTMLInputElement;
+
+  it("등급마다 한 칸 — 저장된 한도액과 데이케어 가산 때 금액을 보이고, 한도액 행은 방문 단가 구간으로 세지 않는다", () => {
+    render(<RateTablePanel />);
+    expect(limitInput("3등급").value).toBe("1500000");
+    expect(limitInput("1등급").value).toBe("");
+    const row3 = limitInput("3등급").closest("tr")!;
+    expect(row3.textContent).toContain("+20% 1,800,000원");
+    expect(limitInput("인지지원등급").closest("tr")!.textContent).toContain("가산 없음");
+    expect(screen.getAllByText("1개 구간")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "한도액 저장" })).toHaveProperty("disabled", true);
+  });
+
+  it("고친 칸만 저장한다 — 지난 달이 있으면 먼저 묻고, 빈 칸으로 지운 등급은 지운다", async () => {
+    confirmSpy.mockReturnValue(true);
+    render(<RateTablePanel />);
+    fireEvent.change(limitInput("1등급"), { target: { value: "2,069,900" } });
+    fireEvent.change(limitInput("3등급"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "한도액 저장" }));
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/2026년 등급별 월 한도액을 저장할까요\?[\s\S]*1~11월의 요양급여 잔여도/));
+    await waitFor(() => expect(services.deleteUnitPricesBatch).toHaveBeenCalledWith(["limit3"]));
+    expect(services.saveUnitPricesBatch).toHaveBeenCalledWith([
+      { year: 2026, service: LTC_MONTHLY_LIMIT_SERVICE, grade: "1등급", minMinutes: 0, maxMinutes: 0, basePrice: 2_069_900 },
+    ]);
+  });
+
+  it("숫자가 아니면 저장하지 않고 그 등급을 알린다", () => {
+    render(<RateTablePanel />);
+    fireEvent.change(limitInput("2등급"), { target: { value: "백만" } });
+    fireEvent.click(screen.getByRole("button", { name: "한도액 저장" }));
+    expect(screen.getByRole("alert").textContent).toBe("2등급 월 한도액을 원 단위 숫자로 입력하세요.");
+    expect(services.saveUnitPricesBatch).not.toHaveBeenCalled();
   });
 });

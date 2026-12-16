@@ -77,7 +77,7 @@ export async function saveUnitPricesBatch(
   await sendBatched("/api/unit-prices", items, { method: "POST", key: "items", fallback: "Failed to save unit prices" });
 }
 
-async function deleteUnitPricesBatch(ids: string[]): Promise<void> {
+export async function deleteUnitPricesBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await sendBatched("/api/unit-prices", ids, { method: "DELETE", key: "ids", fallback: "Failed to delete unit prices" });
 }

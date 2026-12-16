@@ -14,6 +14,7 @@ import { isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { buildMonthPrefix } from "@/domain/schedule/monthlyAttribution";
 import { summarizeMonthlyUsage } from "@/domain/schedule/monthlyUsage";
 import { ltcAmountOf } from "@/domain/service/voucherPricing";
+import { LTC_MONTHLY_LIMIT_SERVICE } from "@/domain/service/ltcMonthlyLimit";
 import { computeVouchers, costInVoucher } from "@/domain/voucher/voucherUsage";
 import { summarizeWorkerMonthByClient } from "@/domain/voucher/workerMonthClientSummary";
 import type { Client, Schedule, UnitPrice } from "@/types";
@@ -39,13 +40,17 @@ const GRADES = ["1등급", "3등급", "5등급", "인지지원등급"] as const;
 // 2026-09: 추석 달(9/24~26 공휴일), 9/6·13·20·27 일요일.
 const HOLIDAYS = new Set(["2026-09-24", "2026-09-25", "2026-09-26"]);
 
-const UNIT_PRICES: UnitPrice[] = LTC.flatMap((service) => [
+const UNIT_PRICES: UnitPrice[] = [...LTC.flatMap((service): UnitPrice[] => [
   ...GRADES.map((grade, gi) => ({
     id: `${service}-${grade}`, year: 2026, service, grade, minMinutes: 30, maxMinutes: 240,
     basePrice: 10_000 + gi * 1_333 + service.length * 7, createdAt: "", updatedAt: "",
   })),
   { id: `${service}-공통`, year: 2026, service, grade: "공통", minMinutes: 240, maxMinutes: 600, basePrice: 51_777, createdAt: "", updatedAt: "" },
-]);
+]), ...GRADES.map((grade, gi) => ({
+  // 등급별 재가급여 월 한도액 행(ltcMonthlyLimit) — 방문 단가 조회는 이 행을 보지 않는다.
+  id: `limit-${grade}`, year: 2026, service: LTC_MONTHLY_LIMIT_SERVICE, grade, minMinutes: 0, maxMinutes: 0,
+  basePrice: 900_000 + gi * 100_000, createdAt: "", updatedAt: "",
+}))];
 
 /** 그 규칙이 소비처마다 인라인이던 시절의 장기요양 금액식 — 정본으로 옮기기 전 모습 그대로. */
 function inlineLtcAmount(service: string, grade: string | undefined, hours: number, date: string, prices: UnitPrice[]): number {
@@ -71,7 +76,7 @@ function randomClient(random: () => number, i: number): Client {
     ...(random() < 0.3 && { activitySupportCarryoverStartYear: pick(random, [2025, 2026]) }),
     ...(random() < 0.4 && { activitySupportInitialCarryover: pick(random, [0, 4.5, 30]) }),
     longTermCareGrade: maybe(random, pick(random, GRADES)),
-    ...(random() < 0.6 && { longTermCareMonthlyAmount: pick(random, [300_000, 1_200_000]) }),
+    ...(random() < 0.6 && { longTermCareDaycareBonus: true as const }),
   };
 }
 
@@ -106,7 +111,9 @@ describe("장기요양 금액식 — 소비처 동치 (A2-010)", () => {
   it("한 달 합계가 현황 표(서비스별 비용)와 바우처 상태(장기요양 사용)에서 같다", () => {
     const random = seeded(31);
     for (let round = 0; round < 300; round += 1) {
-      const client = { ...randomClient(random, round), longTermCareMonthlyAmount: 1_000_000 };
+      const generated = randomClient(random, round);
+      // 등급이 있어야 단가표의 월 한도액으로 장기요양 바우처가 생긴다.
+      const client = { ...generated, longTermCareGrade: generated.longTermCareGrade ?? "3등급" };
       const schedules = Array.from({ length: 1 + Math.floor(random() * 12) }, (_, i) => randomSchedule(random, client.id, `s${i}`, [9, 9]));
       const [summary] = buildClientMonthSummaries({
         clients: [client], schedulesByClient: new Map([[client.id, schedules]]), monthStartSchedules: schedules,

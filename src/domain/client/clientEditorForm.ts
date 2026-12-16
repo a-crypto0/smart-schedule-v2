@@ -1,7 +1,7 @@
 // src/domain/client/clientEditorForm.ts
 // 대상자 한도 편집 폼 → 저장 요청(변경 필드 + 삭제 필드).
 //
-// 여기서 정하는 값이 바우처 계산 전체의 입력이다(활동지원 한도·이월·명절 추가·장기요양 금액·
+// 여기서 정하는 값이 바우처 계산 전체의 입력이다(활동지원 한도·이월·명절 추가·장기요양 등급과 데이케어 가산·
 // 돌봄코치 연간·시니어 회차). 그런데 규칙이 ClientInlineEditor의 147줄짜리 handleSave 안에만
 // 있어 테스트가 없었다.
 //
@@ -16,6 +16,7 @@ import { isValidPeriodYear, PERIOD_YEAR_MAX, PERIOD_YEAR_MIN } from "@/domain/sh
 import { ACTIVITY_SUPPORT_FUNDS, type ActivitySupportFund } from "@/domain/client/activitySupportFunds";
 import type { ActivitySupportVoucher, Client, WeeklyWindows } from "@/types";
 import { countsSessions } from "@/domain/service/serviceRegistry";
+import { gradeHasDaycareBonus } from "@/domain/service/ltcMonthlyLimit";
 
 export interface ClientEditorFormValues {
   /** 활동지원 바우처 재원별 시간 (문자열 입력 그대로) */
@@ -30,7 +31,8 @@ export interface ClientEditorFormValues {
   dayActivityExtended: boolean;
   dayActivityExtendedHours: string;
   ltcGrade: string;
-  ltcAmount: string;
+  /** 데이케어 월 15회 이상·하루 8시간 이상 이용 — 월 한도액 가산(가산 있는 등급에서만 저장한다) */
+  ltcDaycareBonus: boolean;
   /** 요양급여 서비스별 시간 한도 */
   ltcLimits: Record<string, string>;
   /** 그 밖의 서비스별 한도(시니어는 회차) */
@@ -76,7 +78,7 @@ export function clientEditorFieldsFromClient(client: Client): ClientEditorFields
     dayActivityExtended: client.dayActivityExtendedHours !== undefined,
     dayActivityExtendedHours: inputOf(client.dayActivityExtendedHours),
     ltcGrade: client.longTermCareGrade ?? "",
-    ltcAmount: inputOf(client.longTermCareMonthlyAmount),
+    ltcDaycareBonus: client.longTermCareDaycareBonus === true,
     ltcLimits: limitInputs(LTC_SERVICES),
     limits: limitInputs(OTHER_SERVICES),
     careCoachAnnual: inputOf(client.careCoachAnnualLimit),
@@ -100,11 +102,6 @@ interface ClientEditorFormResult {
  */
 function parseHours(value: string | undefined): number | undefined {
   return !value || value.trim() === "" ? undefined : Number(value.trim());
-}
-
-/** 금액은 천 단위 쉼표를 허용한다. */
-function parseAmount(value: string): number | undefined {
-  return value.trim() === "" ? undefined : Number(value.trim().replace(/,/g, ""));
 }
 
 function isInvalidNumber(value: number | undefined): boolean {
@@ -133,9 +130,6 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?:
   if (form.dayActivityExtended && (dayExtN === undefined || isInvalidNumber(dayExtN))) {
     errors["dayActivityExtended"] = "확장형 시간을 입력해주세요.";
   }
-
-  const ltcAmountN = parseAmount(form.ltcAmount);
-  if (isInvalidNumber(ltcAmountN)) errors["ltcAmount"] = "올바른 금액을 입력해주세요.";
 
   const serviceLimits: Record<string, number> = {};
   if (activityTotal > 0) serviceLimits["활동지원"] = activityTotal;
@@ -222,7 +216,8 @@ export function buildClientEditorUpdate(form: ClientEditorFormValues, previous?:
   put("splitBonusAtMidnight", form.splitBonusAtMidnight ? true : undefined);
   put("dayActivityExtendedHours", form.dayActivityExtended ? dayExtN : undefined);
   put("longTermCareGrade", form.ltcGrade || undefined);
-  put("longTermCareMonthlyAmount", ltcAmountN);
+  // 등급을 빼거나 가산 없는 등급(인지지원등급)으로 바꾸면 체크도 지운다 — 남겨 두면 등급을 다시 고를 때 저절로 가산된다.
+  put("longTermCareDaycareBonus", form.ltcDaycareBonus && gradeHasDaycareBonus(form.ltcGrade || undefined) ? true : undefined);
   put("careCoachAnnualLimit", annualN);
   // 요일이 하나도 없는 빈 객체는 "전 요일 불가"라 사용자가 의도한 값이 아니다 — 미설정으로 되돌린다.
   put(

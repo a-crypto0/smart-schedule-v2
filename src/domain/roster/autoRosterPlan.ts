@@ -375,7 +375,7 @@ function runStage(args: RunArgs): AutoRosterStage {
 /** 배정이 설정된 서비스 중 하나 — 이용 가능 시간대 후보에 쓸 서비스를 고른다. */
 function pickFallbackService(client: Client): string | undefined {
   if (client.serviceLimits?.["활동지원"] !== undefined) return "활동지원";
-  if (client.longTermCareMonthlyAmount !== undefined) return "방문요양";
+  if (client.longTermCareGrade) return "방문요양";
   if (client.careCoachAnnualLimit !== undefined) return "돌봄코치";
   return undefined;
 }

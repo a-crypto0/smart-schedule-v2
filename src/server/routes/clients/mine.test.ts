@@ -43,7 +43,7 @@ const FULL_CLIENT_DOC = {
   isActive: true,
   team: "1팀",
   longTermCareGrade: "3등급",
-  longTermCareMonthlyAmount: 1_500_000,
+  longTermCareDaycareBonus: true,
   activitySupportVoucher: { national: 120, metro: 20 },
   serviceLimits: { 활동지원: 140, 방문요양: 1_500_000 },
   careCoachAnnualLimit: 240,

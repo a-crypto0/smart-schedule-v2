@@ -3,7 +3,7 @@
 //
 //   활동지원   : 시간. 월 한도 + 복지부 이월 + 서울시 명절 추가
 //                (주간활동 확장형은 그 해의 차감 시간을 복지부에서 뺀다 — 한도와 이월 모두, A2-002)
-//   장기요양   : 금액(원). 단가표 × 방문요양 가산 배수
+//   장기요양   : 금액(원). 단가표 × 방문요양 가산 배수, 한도는 단가표의 등급별 월 한도액(+ 데이케어 가산 — ltcMonthlyLimit)
 //   돌봄코치   : 시간. 월 상한(60h 미만)과 연간 잔여 중 **더 작은 쪽**이 이번 달 배정
 //
 // 제안 로직(voucherAutoFill)에서 분리했다 — "현재 상태"와 "무엇을 제안할까"는 축이 다르고,
@@ -12,6 +12,7 @@ import { computeActivityLimitParts } from "@/domain/client/activityLimit";
 import { isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { calcCareCoachAnnualStats } from "@/domain/schedule/careCoachLimit";
 import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/schedule/monthlyAttribution";
+import { ltcMonthlyLimitOf } from "@/domain/service/ltcMonthlyLimit";
 import { isLtcRateService, ltcAmountOf } from "@/domain/service/voucherPricing";
 import { isActivityVoucherService, voucherKindOfService } from "@/domain/service/serviceRegistry";
 import type { Client, Schedule, UnitPrice } from "@/types";
@@ -128,11 +129,12 @@ export function computeVouchers(
     });
   }
 
-  if (client.longTermCareMonthlyAmount !== undefined) {
+  const ltcLimit = ltcMonthlyLimitOf(client, unitPrices);
+  if (ltcLimit !== undefined) {
     const used = computeLtcUsed(clientSchedules, client, monthPrefix, unitPrices, holidaySet);
     vouchers.push({
       kind: "ltc", label: VOUCHER_LABEL.ltc, unit: "won",
-      limit: client.longTermCareMonthlyAmount, used, remaining: client.longTermCareMonthlyAmount - used,
+      limit: ltcLimit, used, remaining: ltcLimit - used,
     });
   }
 

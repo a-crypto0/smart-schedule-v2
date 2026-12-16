@@ -1213,14 +1213,14 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
   });
 
   // B5-011(업무 결정 2026-11-10 — 지원인력에게는 필요한 것만 요약해 준다): rules는 필드를 거르지 못해, 지원인력이
-  // 담당 대상자 문서를 읽으면 장기요양 등급·월 금액·바우처·한도까지 함께 갔다. 지원인력의 `clients` 읽기를 닫고
+  // 담당 대상자 문서를 읽으면 장기요양 등급·바우처·한도까지 함께 갔다. 지원인력의 `clients` 읽기를 닫고
   // 화면이 쓰는 이름·서비스 이름은 `/api/clients/mine`이 준다. 근무·할 일의 담당 판정은 rules 안의 get()이라
   // 그대로 동작해야 한다 — rules get()은 읽기 규칙을 타지 않는다.
   async function seedSensitiveAssignedClient() {
     await getTestEnv().withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), "clients", "assigned-client"), {
         longTermCareGrade: "3등급",
-        longTermCareMonthlyAmount: 1_500_000,
+        longTermCareDaycareBonus: true,
         activitySupportVoucher: { national: 120, metro: 20 },
         serviceLimits: { 활동지원: 140, 방문요양: 1_500_000 },
       }, { merge: true });
@@ -1267,7 +1267,7 @@ describe("B5 reproductions — rules least privilege (2-A)", () => {
     });
     const staffDb = getTestEnv().authenticatedContext("staff-1").firestore();
     const snap = await getDoc(doc(staffDb, "clients", "assigned-client"));
-    expect(snap.data()).toMatchObject({ longTermCareMonthlyAmount: 1_500_000 });
+    expect(snap.data()).toMatchObject({ longTermCareGrade: "3등급", activitySupportVoucher: { national: 120, metro: 20 } });
     await assertSucceeds(getDocs(query(
       collection(staffDb, "clients"),
       where("assigneeIds", "array-contains", "staff-1"),

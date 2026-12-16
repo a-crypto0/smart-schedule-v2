@@ -8,12 +8,29 @@ import { subscribeHolidaysByYear } from "@/services/holiday.service";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import { subscribeMonthlyRate } from "@/services/monthly-rate.service";
 import type { Holiday, MonthlyRateSheet, UnitPrice } from "@/types";
+import { isLtcMonthlyLimitRow } from "@/domain/service/ltcMonthlyLimit";
 
 /**
  * 설정 개요(관리자 진입 랜딩).
  * 영역별 핵심 수치를 한눈에 보여주고 카드 클릭으로 해당 관리 화면으로 이동한다.
  * 가벼운 기존 구독만 사용한다(급여/자부담 등 리포트 API 합계는 올리지 않음 — 바로가기 카드).
  */
+
+/** 단가표 카드는 방문 단가 구간만 센다 — 등급별 월 한도액 행은 따로 본다(ltcMonthlyLimit). */
+function visitPriceCount(prices: UnitPrice[]): number {
+  return prices.filter((price) => !isLtcMonthlyLimitRow(price)).length;
+}
+
+/** 단가표 '지금 처리할 일' — 방문 단가가 비었으면 그것을, 단가는 있는데 등급별 월 한도액이 비었으면 그것을 알린다. */
+function rateTableActionItem(prices: UnitPrice[], year: number) {
+  if (visitPriceCount(prices) === 0) {
+    return { key: "prices", text: `${year}년 단가표가 비어 있습니다. 장기요양 급여 산정에 필요합니다.`, actionLabel: "등록하기", tab: "rates" };
+  }
+  if (!prices.some(isLtcMonthlyLimitRow)) {
+    return { key: "ltc-limits", text: `${year}년 등급별 월 한도액이 비어 있습니다. 요양급여 잔여를 계산하지 못합니다.`, actionLabel: "등록하기", tab: "rates" };
+  }
+  return null;
+}
 
 interface OverviewCardProps {
   label: string;
@@ -158,16 +175,10 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
         tab: "payroll",
       });
     }
-    if (loaded.prices && prices.length === 0) {
-      items.push({
-        key: "prices",
-        text: `${year}년 단가표가 비어 있습니다. 장기요양 급여 산정에 필요합니다.`,
-        actionLabel: "등록하기",
-        tab: "rates",
-      });
-    }
+    const ratesItem = loaded.prices ? rateTableActionItem(prices, year) : null;
+    if (ratesItem) items.push(ratesItem);
     return items;
-  }, [loaded, pendingCount, clientCounts, thisYearHolidays, payrollSheet, prices.length, year, month]);
+  }, [loaded, pendingCount, clientCounts, thisYearHolidays, payrollSheet, prices, year, month]);
 
   return (
     <div className="space-y-6">
@@ -230,7 +241,7 @@ export function SettingsOverview({ onNavigate }: { onNavigate: (key: string) => 
         <OverviewCard label="자부담" hint="월 자부담 명세서" onClick={() => onNavigate("selfpay")} />
         <OverviewCard
           label="단가표"
-          value={prices.length}
+          value={visitPriceCount(prices)}
           sub={`${year}년 구간`}
           onClick={() => onNavigate("rates")}
         />

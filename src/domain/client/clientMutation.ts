@@ -20,7 +20,7 @@ const CLIENT_SERVICE_SETTING_FIELDS = [
   "activitySupportLunarHolidayExtraHours",
   "dayActivityExtendedHours",
   "longTermCareGrade",
-  "longTermCareMonthlyAmount",
+  "longTermCareDaycareBonus",
   "careCoachAnnualLimit",
   "splitBonusAtMidnight",
   // 이용 가능 시간대는 담당 사회복지사가 대상자를 만나며 파악하는 값이라 서비스 설정으로 둔다.
@@ -37,7 +37,7 @@ const CLIENT_DELETE_FIELDS = [
   "activitySupportLunarHolidayExtraHours",
   "dayActivityExtendedHours",
   "longTermCareGrade",
-  "longTermCareMonthlyAmount",
+  "longTermCareDaycareBonus",
   "careCoachAnnualLimit",
   "splitBonusAtMidnight",
   "team",
@@ -48,6 +48,7 @@ const CLIENT_DELETE_FIELDS = [
 ] as const;
 
 // 옛 `시니어SessionLimit`은 받지 않는다(400 `invalid-client-field`) — 시니어 회차 한도의 정본은 `serviceLimits.시니어` 하나다(설계 D1-03).
+// 옛 `longTermCareMonthlyAmount`(대상자별 요양급여 월 한도)도 받지 않는다 — 한도는 단가표의 등급별 월 한도액이다(사용자 결정 2026-12-16).
 const CLIENT_ADMIN_MUTATION_FIELDS = [
   "name",
   "assigneeIds",
@@ -182,9 +183,10 @@ function sanitizeClientData(value: unknown): Partial<Client> {
       case "longTermCareGrade":
         result.longTermCareGrade = sanitizeString(fieldValue);
         break;
-      case "longTermCareMonthlyAmount":
-        assertFiniteNonNegative(fieldValue);
-        result.longTermCareMonthlyAmount = fieldValue;
+      case "longTermCareDaycareBonus":
+        // `true`만 저장한다 — 해제는 키 삭제(설계 D1-01). 월 한도액은 대상자가 아니라 단가표의 등급별 한도액이다(ltcMonthlyLimit).
+        if (fieldValue !== true) throw new Error("invalid-client-input");
+        result.longTermCareDaycareBonus = true;
         break;
       case "careCoachAnnualLimit":
         assertFiniteNonNegative(fieldValue);

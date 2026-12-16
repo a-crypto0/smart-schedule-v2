@@ -4,6 +4,7 @@
 import { useMemo } from "react";
 import type { UnitPrice } from "@/types";
 import { isActivityVoucherService, LTC_VISIT_SERVICES, serviceDisplay } from "@/domain/service/serviceRegistry";
+import { ltcMonthlyLimitParts } from "@/domain/service/ltcMonthlyLimit";
 import { isMyeongjeolMonth } from "@/domain/client/clientLimits";
 import { buildClientMonthSummaries, type ServiceRow } from "@/domain/client/clientMonthSummary";
 import { buildWorkerMonthStats } from "@/domain/schedule/workerMonthStats";
@@ -254,7 +255,7 @@ export function ManagerSummaryPanel({
                 {ltc.length > 0 && (
                   <LtcAmountSummary
                     totalCost={ltc.reduce((sum, row) => sum + row.totalCost, 0)}
-                    monthlyLimit={client.longTermCareMonthlyAmount}
+                    limit={unitPrices ? ltcMonthlyLimitParts(client, unitPrices) : undefined}
                   />
                 )}
               </div>

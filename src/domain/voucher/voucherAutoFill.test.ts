@@ -1,9 +1,16 @@
 // src/domain/voucher/voucherAutoFill.test.ts
 import { describe, expect, it } from "vitest";
 import { buildVoucherFillPlan, type VoucherFillInput } from "@/domain/voucher/voucherAutoFill";
-import type { Client, Pattern, Schedule } from "@/types";
+import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
+import { LTC_MONTHLY_LIMIT_SERVICE } from "@/domain/service/ltcMonthlyLimit";
 import { monthlyUsageToSchedules } from "@/domain/schedule/monthlyUsage";
 import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
+
+/** 단가표의 3등급 재가급여 월 한도액 행(ltcMonthlyLimit) — 대상자는 등급만 갖는다. */
+const ltcLimitRow = (basePrice: number): UnitPrice => ({
+  id: "limit3", year: 2026, service: LTC_MONTHLY_LIMIT_SERVICE, grade: "3등급", minMinutes: 0, maxMinutes: 0, basePrice,
+  createdAt: "", updatedAt: "",
+});
 
 const client = (over: Partial<Client>): Client => ({
   id: "c1",
@@ -144,7 +151,7 @@ describe("buildVoucherFillPlan — 활동지원 시간", () => {
 describe("buildVoucherFillPlan — 초과분 전략", () => {
   const overInput = (strategy?: Record<string, "selfPay" | "reallocate" | "trim">) =>
     baseInput({
-      clients: [client({ serviceLimits: { 활동지원: 10 }, longTermCareGrade: "공통", longTermCareMonthlyAmount: 200000 })],
+      clients: [client({ serviceLimits: { 활동지원: 10 }, longTermCareGrade: "3등급" })],
       currentSchedules: [
         schedule({ id: "mon", date: "2026-06-01" }), // 패턴 월요일 3h
         schedule({ id: "fri1", date: "2026-06-05", startTime: "14:00", endTime: "20:00", hours: 6 }), // 조정 6h
@@ -153,7 +160,7 @@ describe("buildVoucherFillPlan — 초과분 전략", () => {
       unitPrices: [{
         id: "u1", year: 2026, service: "방문요양", grade: "공통",
         minMinutes: 60, maxMinutes: 600, basePrice: 30000, createdAt: "", updatedAt: "",
-      }],
+      }, ltcLimitRow(200000)],
       strategyByClient: strategy,
     });
 
@@ -185,7 +192,7 @@ describe("buildVoucherFillPlan — 초과분 전략", () => {
 describe("buildVoucherFillPlan — 2인 동시 지원 근무 (A2-006)", () => {
   const pairInput = (strategy: "selfPay" | "reallocate" | "trim", extra: Schedule[] = []) =>
     baseInput({
-      clients: [client({ serviceLimits: { 활동지원: 10 }, longTermCareGrade: "공통", longTermCareMonthlyAmount: 200000 })],
+      clients: [client({ serviceLimits: { 활동지원: 10 }, longTermCareGrade: "3등급" })],
       currentSchedules: [
         schedule({ id: "mon", date: "2026-06-01" }), // 패턴 월요일 3h
         schedule({ id: "pair-a", date: "2026-06-05", startTime: "14:00", endTime: "20:00", hours: 6, pairSupport: true }),
@@ -195,7 +202,7 @@ describe("buildVoucherFillPlan — 2인 동시 지원 근무 (A2-006)", () => {
       unitPrices: [{
         id: "u1", year: 2026, service: "방문요양", grade: "공통",
         minMinutes: 60, maxMinutes: 600, basePrice: 30000, createdAt: "", updatedAt: "",
-      }],
+      }, ltcLimitRow(200000)],
       strategyByClient: { c1: strategy },
     });
 
@@ -235,7 +242,7 @@ describe("buildVoucherFillPlan — 장기요양 요양급여 금액 가산", () 
     id: "u1", year: 2026, service: "방문요양", grade: "공통",
     minMinutes: 60, maxMinutes: 600, basePrice: 70080, createdAt: "", updatedAt: "",
   };
-  const ltcClient = () => client({ longTermCareGrade: "공통", longTermCareMonthlyAmount: 2000000 });
+  const ltcClient = () => client({ longTermCareGrade: "3등급" });
 
   it("방문요양 일요일 근무는 기본단가의 1.3배로 사용액을 계산한다", () => {
     const plan = buildVoucherFillPlan(
@@ -247,7 +254,7 @@ describe("buildVoucherFillPlan — 장기요양 요양급여 금액 가산", () 
           id: "ltc-sun", service: "방문요양", date: "2026-08-02", // 일요일
           startTime: "09:00", endTime: "13:00", hours: 4,
         })],
-        unitPrices: [ltcUnitPrice],
+        unitPrices: [ltcUnitPrice, ltcLimitRow(2000000)],
       }),
     );
     const ltc = plan.byClient[0].vouchers.find((v) => v.kind === "ltc")!;
@@ -264,7 +271,7 @@ describe("buildVoucherFillPlan — 장기요양 요양급여 금액 가산", () 
           id: "ltc-mon", service: "방문요양", date: "2026-08-03", // 월요일
           startTime: "09:00", endTime: "13:00", hours: 4,
         })],
-        unitPrices: [ltcUnitPrice],
+        unitPrices: [ltcUnitPrice, ltcLimitRow(2000000)],
       }),
     );
     const ltc = plan.byClient[0].vouchers.find((v) => v.kind === "ltc")!;

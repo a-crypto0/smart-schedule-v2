@@ -589,9 +589,9 @@ test("지원인력 홈·근무표 — 대상자는 요약으로, 할 일은 공�
   await login(page, "workerview");
   const body = await (await summary).text();
   expect(body).toContain("열람담당대상자");
-  // 등급·월 금액·한도 값은 응답에 없다(서비스 이름만).
+  // 등급·데이케어 가산·한도 값은 응답에 없다(서비스 이름만).
   expect(body).not.toContain("2등급");
-  expect(body).not.toContain("1234567");
+  expect(body).not.toContain("longTermCareDaycareBonus");
   expect(body).not.toContain("80");
 
   await expect(page.getByRole("heading", { name: "오늘의 일정" })).toBeVisible();

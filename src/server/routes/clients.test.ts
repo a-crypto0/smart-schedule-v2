@@ -111,7 +111,7 @@ beforeEach(() => {
   // c8: 비활성(담당 밖). staff-1의 사용자 문서도 1팀이다 — 쓰기 판정이 팀을 보게 바뀌면 c3이 통과해 드러난다(설계 D3-05).
   mocks.docs.set("clients/c1", {
     name: "김민수", team: "1팀", isActive: true, assigneeIds: ["staff-1", "w1"], createdAt: "2026-01-01T00:00:00.000Z",
-    serviceLimits: { 활동지원: 40 }, longTermCareGrade: "3등급", longTermCareMonthlyAmount: 1_200_000, activitySupportCarryoverStartYear: 2026,
+    serviceLimits: { 활동지원: 40 }, longTermCareGrade: "3등급", longTermCareDaycareBonus: true, activitySupportCarryoverStartYear: 2026,
   });
   mocks.docs.set("clients/c2", { name: "이영희", team: "2팀", isActive: true, assigneeIds: ["staff-2"], createdAt: "2026-01-01T00:00:00.000Z" });
   mocks.docs.set("clients/c3", { name: "정같팀", team: "1팀", isActive: true, assigneeIds: ["staff-2"], createdAt: "2026-01-01T00:00:00.000Z" });
@@ -134,7 +134,7 @@ const STAFF_FIELD_VALUES: Array<[field: string, value: unknown]> = [
   ["activitySupportLunarHolidayExtraHours", 10],
   ["dayActivityExtendedHours", 20],
   ["longTermCareGrade", "2등급"],
-  ["longTermCareMonthlyAmount", 1_500_000],
+  ["longTermCareDaycareBonus", true],
   ["careCoachAnnualLimit", 240],
   ["splitBonusAtMidnight", true],
   ["availableWindows", { 1: [{ startTime: "09:00", endTime: "18:00" }] }],
@@ -175,10 +175,10 @@ describe("사회복지사 — 담당 대상자의 서비스 설정 필드만", (
   });
 
   it("서비스 설정을 비우면 문서의 키를 지운다(남기면 옛 값이 계속 적용된다)", async () => {
-    expect((await save([{ id: "c1", data: {}, deleteFields: ["longTermCareGrade", "longTermCareMonthlyAmount"] }])).status).toBe(200);
+    expect((await save([{ id: "c1", data: {}, deleteFields: ["longTermCareGrade", "longTermCareDaycareBonus"] }])).status).toBe(200);
     const update = writesTo("clients/c1")[0].data!;
     expect(update.longTermCareGrade).toBe(FieldValue.delete());
-    expect(update.longTermCareMonthlyAmount).toBe(FieldValue.delete());
+    expect(update.longTermCareDaycareBonus).toBe(FieldValue.delete());
     // 감사 로그의 대상자는 지운 뒤 모습이다.
     expect(writesUnder("auditLogs/")).toHaveLength(1);
     expect(writesUnder("auditLogs/")[0].data).toMatchObject({ action: "client.update", actorUid: "staff-1", actorRole: "staff" });
@@ -206,7 +206,7 @@ describe("사회복지사 — 담당 대상자의 서비스 설정 필드만", (
     ["지운 대상자(담당 밖)", "c8", 403, "unassigned-client"],
     ["없는 대상자", "c-none", 403, "unassigned-client"],
   ] as const)("%s의 서비스 설정은 %s %s — 원본·감사 로그·요약 모두 그대로", async (_label, id, status, code) => {
-    await expectRejected(() => save([{ id, data: { longTermCareMonthlyAmount: 5 } }]), status, code);
+    await expectRejected(() => save([{ id, data: { longTermCareDaycareBonus: true } }]), status, code);
     await expectRejected(() => save([{ id, data: {}, deleteFields: ["longTermCareGrade"] }]), status, code);
   });
 
@@ -219,8 +219,8 @@ describe("사회복지사 — 담당 대상자의 서비스 설정 필드만", (
 
   it("관리자는 지운 대상자의 서비스 설정도 고친다(정리는 관리자 몫)", async () => {
     mocks.editor = ADMIN;
-    expect((await save([{ id: "c9", data: { longTermCareMonthlyAmount: 5 } }])).status).toBe(200);
-    expect(writesTo("clients/c9")[0].data).toMatchObject({ longTermCareMonthlyAmount: 5 });
+    expect((await save([{ id: "c9", data: { longTermCareDaycareBonus: true } }])).status).toBe(200);
+    expect(writesTo("clients/c9")[0].data).toMatchObject({ longTermCareDaycareBonus: true });
   });
 
   it("새 대상자를 만들 수 없다 — 403 admin-required, 트랜잭션도 열지 않는다", async () => {
@@ -273,7 +273,7 @@ describe("관리자 — 만들기·고치기와 검색용 요약(같은 트랜�
     const response = await save([{
       data: {
         name: " 최대상 ", team: "3팀", assigneeIds: ["staff-1", "staff-1"],
-        longTermCareMonthlyAmount: 900_000, activitySupportVoucher: { national: 80 }, serviceLimits: { 활동지원: 80 },
+        longTermCareGrade: "2등급", longTermCareDaycareBonus: true, activitySupportVoucher: { national: 80 }, serviceLimits: { 활동지원: 80 },
       },
     }]);
     expect(response).toEqual({ status: 200, body: { success: true } });
@@ -283,7 +283,7 @@ describe("관리자 — 만들기·고치기와 검색용 요약(같은 트랜�
     expect(created[0]).toMatchObject({ kind: "set" });
     expect(created[0].data).toEqual({
       name: "최대상", team: "3팀", assigneeIds: ["staff-1"], isActive: true, createdAt: expect.stringMatching(NOW_PATTERN),
-      longTermCareMonthlyAmount: 900_000, activitySupportVoucher: { national: 80 }, serviceLimits: { 활동지원: 80 },
+      longTermCareGrade: "2등급", longTermCareDaycareBonus: true, activitySupportVoucher: { national: 80 }, serviceLimits: { 활동지원: 80 },
     });
 
     const id = created[0].path.split("/")[1];
@@ -351,7 +351,7 @@ describe("관리자 — 만들기·고치기와 검색용 요약(같은 트랜�
   });
 
   it("감사 로그 요약에는 금액·바우처·등급이 없다", async () => {
-    expect((await save([{ id: "c1", data: { longTermCareMonthlyAmount: 2_000_000, activitySupportVoucher: { national: 40 } } }])).status).toBe(200);
+    expect((await save([{ id: "c1", data: { longTermCareGrade: "2등급", activitySupportVoucher: { national: 40 } } }])).status).toBe(200);
     const audit = writesUnder("auditLogs/")[0].data!;
     expect(Object.keys(audit.summary as object).sort()).toEqual(["assigneeCount", "isActive", "name", "serviceLimitKeys"]);
   });
@@ -363,6 +363,12 @@ describe("쓸 때 검사 — 정본 하나·목록 대조", () => {
   it("옛 시니어SessionLimit은 관리자도 400 invalid-client-field — 정본은 serviceLimits.시니어", async () => {
     await expectRejected(() => save([{ id: "c1", data: { 시니어SessionLimit: 12 } }]), 400, "invalid-client-field");
     await expectRejected(() => save([{ data: { name: "새 대상자", 시니어SessionLimit: 12 } }]), 400, "invalid-client-field");
+  });
+
+  it("옛 대상자별 요양급여 월 한도(longTermCareMonthlyAmount)는 400 invalid-client-field — 한도는 단가표의 등급별 월 한도액", async () => {
+    await expectRejected(() => save([{ id: "c1", data: { longTermCareMonthlyAmount: 1_500_000 } }]), 400, "invalid-client-field");
+    await expectRejected(() => save([{ id: "c1", data: {}, deleteFields: ["longTermCareMonthlyAmount"] }]), 400, "invalid-client-field");
+    await expectRejected(() => save([{ id: "c1", data: { longTermCareDaycareBonus: false } }]), 400, "invalid-client-input");
   });
 
   it("목록 밖 장기요양 등급은 400 invalid-ltc-grade — 지금 저장된 옛 값을 그대로 보내는 것은 받는다", async () => {
