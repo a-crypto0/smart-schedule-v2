@@ -4,6 +4,7 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { CsvErrorList } from "@/components/ui/CsvErrorList";
 import {
   parseHouseCoachRosterCSV,
@@ -157,12 +158,7 @@ export function HouseCoachRosterImportPanel({
   }, [rows]);
 
   return (
-    <div className="fixed inset-y-0 right-0 w-80 max-w-[90vw] bg-white shadow-2xl border-l z-40 flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 border-b">
-        <h3 className="text-sm font-semibold text-gray-800">근무표 가져오기</h3>
-        <button onClick={onClose} aria-label="닫기" className="w-11 h-11 -mr-2 flex items-center justify-center text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
-      </div>
-
+    <Drawer title="근무표 가져오기" backdropLabel="근무표 가져오기 닫기" widthClassName="w-80 max-w-[90vw]" onClose={onClose} busy={importing}>
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         <p className="text-xs text-gray-500 leading-relaxed">
           엑셀 근무표(행=코치, 열=날짜)를 CSV로 저장해 {year}년 {month}월에 한 번에 등록합니다.
@@ -227,12 +223,12 @@ export function HouseCoachRosterImportPanel({
           등록 예정: <strong className="text-green-600">{rows.length}칸</strong>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
+          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1" disabled={importing}>취소</Button>
           <Button size="sm" onClick={handleImport} disabled={importing || rows.length === 0} className="flex-1">
             {importing ? "등록 중..." : "등록"}
           </Button>
         </div>
       </div>
-    </div>
+    </Drawer>
   );
 }

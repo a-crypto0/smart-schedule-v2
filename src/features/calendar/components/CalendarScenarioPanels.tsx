@@ -2,7 +2,6 @@
 // 시나리오(what-if) 드로어·모달 묶음 — 관리 드로어, 원본↔시나리오 비교, 실제 반영 확인.
 // UnifiedCalendar에서 마운트 JSX만 분리(동작 불변). CalendarBulkPanels와 같은 자리·같은 역할이다.
 "use client";
-import { PanelBackdrop } from "@/components/ui/PanelBackdrop";
 import { ScenarioPanel } from "@/features/calendar/components/ScenarioPanel";
 import { ScenarioComparePanel } from "@/features/calendar/components/ScenarioComparePanel";
 import { ScenarioApplyModal } from "@/features/calendar/components/ScenarioApplyModal";
@@ -42,38 +41,32 @@ export function CalendarScenarioPanels({
   return (
     <>
       {showScenarioPanel && (
-        <>
-          <PanelBackdrop label="시나리오 패널 닫기" onClick={closeScenarioPanel} />
-          <ScenarioPanel
-            year={year}
-            month={month}
-            scenarios={scenarios}
-            activeId={activeId}
-            sourceCount={windows.scenarioSourceSchedules.length}
-            canCreate={canCreate}
-            onCreate={windows.createScenarioWindow}
-            onOpen={windows.openSavedScenarioWindow}
-            onExit={windows.handleExitScenario}
-            onRename={scenario.renameScenario}
-            onRemove={scenario.removeScenario}
-            onClose={closeScenarioPanel}
-          />
-        </>
+        <ScenarioPanel
+          year={year}
+          month={month}
+          scenarios={scenarios}
+          activeId={activeId}
+          sourceCount={windows.scenarioSourceSchedules.length}
+          canCreate={canCreate}
+          onCreate={windows.createScenarioWindow}
+          onOpen={windows.openSavedScenarioWindow}
+          onExit={windows.handleExitScenario}
+          onRename={scenario.renameScenario}
+          onRemove={scenario.removeScenario}
+          onClose={closeScenarioPanel}
+        />
       )}
 
       {showComparePanel && scenarioActive && (
-        <>
-          <PanelBackdrop label="비교 패널 닫기" onClick={closeComparePanel} />
-          <ScenarioComparePanel
-            year={year}
-            month={month}
-            monthPrefix={monthPrefix}
-            original={original}
-            snapshot={snapshot}
-            clients={clients}
-            onClose={closeComparePanel}
-          />
-        </>
+        <ScenarioComparePanel
+          year={year}
+          month={month}
+          monthPrefix={monthPrefix}
+          original={original}
+          snapshot={snapshot}
+          clients={clients}
+          onClose={closeComparePanel}
+        />
       )}
 
       {scenarioActive && (

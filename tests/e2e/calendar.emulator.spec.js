@@ -811,7 +811,7 @@ test.describe("지난달 복사 원본 — 대상자-월 서버 캐시", () => {
   async function openMonthCopy(page) {
     await page.getByRole("button", { name: "이달 채우기" }).click();
     await page.getByRole("menuitem", { name: /지난달 복사/ }).click();
-    const panel = page.locator("div.fixed").filter({ has: page.getByRole("heading", { name: /^지난달 복사 —/ }) });
+    const panel = page.getByRole("dialog", { name: /^지난달 복사 —/ });
     await expect(panel.getByText("지난달 근무를 불러오는 중...")).toHaveCount(0);
     return panel;
   }
@@ -831,6 +831,33 @@ test.describe("지난달 복사 원본 — 대상자-월 서버 캐시", () => {
     await expect(panel.getByText(/^복사 예정:/)).toHaveText("복사 예정: 9건");
     await expect(panel.getByText(/겹침 건너뜀/)).toHaveCount(0);
     await expect(panel.getByText(/날짜 없음\/공휴일/)).toHaveCount(0);
+    await expectNoAppError(page);
+  });
+
+  // 서랍 패널(Drawer — useModalDialog) — 실제 브라우저의 Tab 이동. 메뉴 항목으로 연 서랍은 닫으면 그 메뉴 단추로 돌아온다
+  // (항목은 메뉴와 함께 사라진다 — CommandMenu가 포커스를 메뉴 단추로 돌려준다).
+  test("서랍 패널은 열면 포커스가 서랍으로 가고, Tab이 서랍 밖으로 새지 않고, Esc로 닫으면 메뉴 단추로 돌아온다", async ({ page }) => {
+    await login(page);
+    await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "전체 대상자 표시" }).click();
+    const panel = await openMonthCopy(page);
+    await expect(panel).toBeFocused();
+    await expect(panel).toHaveAttribute("aria-modal", "true");
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe("hidden");
+
+    const focusInsidePanel = () => page.evaluate(() => {
+      const open = document.querySelector('[role="dialog"][aria-modal="true"]');
+      return Boolean(open && open.contains(document.activeElement) && document.activeElement !== open);
+    });
+    for (let step = 0; step < 30; step += 1) {
+      await page.keyboard.press("Tab");
+      expect(await focusInsidePanel(), `Tab ${step + 1}번째`).toBe(true);
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "이달 채우기" })).toBeFocused();
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
     await expectNoAppError(page);
   });
 

@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { buildAutoRosterPlan } from "@/domain/roster/autoRosterPlan";
 import { SKIP_REASON_LABELS, type AutoRosterInput, type AutoRosterStage, type SkipReason } from "@/domain/roster/autoRosterTypes";
@@ -199,12 +200,7 @@ export function AutoRosterPanel(props: Props) {
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 w-[26rem] max-w-[94vw] bg-white shadow-2xl border-l z-40 flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 border-b">
-        <h3 className="text-sm font-semibold text-gray-800">근무표 자동 생성 — {year}년 {month}월</h3>
-        <button onClick={onClose} aria-label="닫기" className="w-11 h-11 -mr-2 flex items-center justify-center text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
-      </div>
-
+    <Drawer title={`근무표 자동 생성 — ${year}년 ${month}월`} backdropLabel="자동 생성 패널 닫기" widthClassName="w-[26rem] max-w-[94vw]" onClose={onClose} busy={applying}>
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         <p className="text-xs text-gray-500 leading-relaxed">
           활성 패턴·과거 조정 이력·이용 가능 시간대에서 근무를 만들고,
@@ -349,7 +345,7 @@ export function AutoRosterPanel(props: Props) {
       </div>
 
       <div className="border-t px-4 py-3 flex gap-2">
-        <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
+        <Button variant="secondary" size="sm" onClick={onClose} className="flex-1" disabled={applying}>취소</Button>
         <Button
           size="sm"
           className="flex-1"
@@ -359,6 +355,6 @@ export function AutoRosterPanel(props: Props) {
           {applying ? "만드는 중..." : "시나리오 새 창에서 검토"}
         </Button>
       </div>
-    </div>
+    </Drawer>
   );
 }

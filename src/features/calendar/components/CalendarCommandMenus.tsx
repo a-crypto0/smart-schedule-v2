@@ -87,6 +87,17 @@ export function CommandMenu({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+  // 고른 항목은 메뉴와 함께 사라져 포커스가 문서 맨 앞으로 간다 — 메뉴를 연 단추로 돌려보낸다. 그 항목이 연 서랍·창도
+  // 닫으면 이 단추로 돌아온다(useModalDialog). 항목이 다른 칸으로 옮긴 포커스는 빼앗지 않는다.
+  useEffect(() => {
+    const active = document.activeElement;
+    const trigger = active instanceof HTMLElement && active !== document.body ? active : null;
+    return () => {
+      const now = document.activeElement;
+      const lost = !now || now === document.body || !now.isConnected;
+      if (lost && trigger?.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, []);
 
   return (
     <>

@@ -6,7 +6,6 @@
 // 데이터·저장은 useHouseCoachRoster, 표는 RosterGrid, 칸 메뉴는 RosterCellMenu — 이 파일은 엮기만 한다(B1 3-E).
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { PanelBackdrop } from "@/components/ui/PanelBackdrop";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { MonthNav } from "@/features/settings/components/MonthNav";
 import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
@@ -100,34 +99,28 @@ export function HouseCoachRosterPanel() {
       />
 
       {showImport && user && (
-        <>
-          <PanelBackdrop label="근무표 가져오기 닫기" onClick={() => setShowImport(false)} />
-          <HouseCoachRosterImportPanel
-            coaches={coaches}
-            presets={presets}
-            existingShifts={shifts}
-            year={year}
-            month={month}
-            userUid={user.uid}
-            onClose={() => setShowImport(false)}
-          />
-        </>
+        <HouseCoachRosterImportPanel
+          coaches={coaches}
+          presets={presets}
+          existingShifts={shifts}
+          year={year}
+          month={month}
+          userUid={user.uid}
+          onClose={() => setShowImport(false)}
+        />
       )}
 
       {showAutoRoster && user && (
-        <>
-          <PanelBackdrop label="자동 배치 닫기" onClick={() => setShowAutoRoster(false)} />
-          <CoachAutoRosterPanel
-            coaches={coaches}
-            coachParams={roster.coachPay?.coachParams ?? EMPTY_COACH_PARAMS}
-            shifts={shifts}
-            holidaySet={holidaySet}
-            year={year}
-            month={month}
-            userUid={user.uid}
-            onClose={() => setShowAutoRoster(false)}
-          />
-        </>
+        <CoachAutoRosterPanel
+          coaches={coaches}
+          coachParams={roster.coachPay?.coachParams ?? EMPTY_COACH_PARAMS}
+          shifts={shifts}
+          holidaySet={holidaySet}
+          year={year}
+          month={month}
+          userUid={user.uid}
+          onClose={() => setShowAutoRoster(false)}
+        />
       )}
     </div>
   );

@@ -1,40 +1,17 @@
 // src/features/calendar/components/CalendarPanelBackdrops.test.tsx
 // @vitest-environment jsdom
-// 달력 옆 드로어(일괄 작업·시나리오·현황)는 뒤에 어둡게 깐 단추(PanelBackdrop)를 눌러 닫는다.
-// 단추 이름은 스크린리더가 읽는 이름이고, 누르면 그 드로어만 닫힌다. 인쇄에는 나오지 않는다.
+// 달력 옆 드로어 뒤에는 어둡게 깐 단추(PanelBackdrop)가 있고 누르면 그 드로어만 닫힌다. 단추 이름은 스크린리더가 읽는 이름이고 인쇄에는 나오지 않는다.
+// 일괄 작업·시나리오 드로어는 서랍 패널(`components/ui/Drawer`)이 바탕까지 그린다 — 여기서는 실제 시나리오 패널을 그려 확인한다.
+// 일괄 작업 패널의 닫기 배선은 `UnifiedCalendar.panels.test.tsx`, 바탕·Esc·저장 중 막기는 `Drawer.test.tsx`가 본다. 현황 도킹은 서랍이 아니라 자기 바탕을 둔다.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
-import type { AppUser } from "@/types";
 
-// 드로어 본문은 이 테스트의 관심 밖이다 — 배경 단추만 본다.
-vi.mock("next/dynamic", () => ({ default: () => () => null }));
-vi.mock("@/features/calendar/components/ScenarioPanel", () => ({ ScenarioPanel: () => null }));
-vi.mock("@/features/calendar/components/ScenarioComparePanel", () => ({ ScenarioComparePanel: () => null }));
 vi.mock("@/features/calendar/components/ScenarioApplyModal", () => ({ ScenarioApplyModal: () => null }));
 vi.mock("@/features/calendar/components/SummaryPanel", () => ({ SummaryPanel: () => null }));
 
-import { CalendarBulkPanels } from "@/features/calendar/components/CalendarBulkPanels";
 import { CalendarScenarioPanels } from "@/features/calendar/components/CalendarScenarioPanels";
 import { CalendarSummaryDock } from "@/features/calendar/components/CalendarSummaryDock";
-
-const CLOSED = { import: false, monthCopy: false, voucherFill: false, autoRoster: false, pattern: false };
-
-const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"], isActive: true } as AppUser;
-
-function bulkProps(overrides: Partial<ComponentProps<typeof CalendarBulkPanels>>): ComponentProps<typeof CalendarBulkPanels> {
-  return {
-    user: ADMIN, validationScope: null, canWrite: true, canWriteSelectedClient: true, year: 2026, month: 11,
-    data: {
-      clients: [], workers: [], holidaySet: new Set(), holidays: [], schedules: [], activePatterns: [],
-      historicalSchedules: [], historicalLoadFailed: false, historicalLoading: false,
-    },
-    importClients: [], filters: { clientIds: [], workerIds: [], services: [] },
-    drawers: CLOSED, onCloseDrawer: vi.fn(), onOpenAutoRoster: vi.fn(),
-    bulk: { mode: null, selectedDates: [], editTargets: [], onClose: vi.fn() },
-    ...overrides,
-  };
-}
 
 function expectBackdrop(name: string) {
   const backdrop = screen.getByRole("button", { name });
@@ -44,29 +21,7 @@ function expectBackdrop(name: string) {
   return backdrop;
 }
 
-describe("일괄 작업 드로어 배경", () => {
-  it.each([
-    ["import", "가져오기 패널 닫기"],
-    ["monthCopy", "지난달 복사 패널 닫기"],
-    ["voucherFill", "바우처 조정 제안 패널 닫기"],
-    ["autoRoster", "자동 생성 패널 닫기"],
-    ["pattern", "패턴 패널 닫기"],
-  ] as const)("%s 드로어는 '%s' 배경으로 그 드로어만 닫는다", (key, name) => {
-    const onCloseDrawer = vi.fn();
-    render(<CalendarBulkPanels {...bulkProps({ drawers: { ...CLOSED, [key]: true }, onCloseDrawer })} />);
-    fireEvent.click(expectBackdrop(name));
-    expect(onCloseDrawer).toHaveBeenCalledWith(key);
-  });
-
-  it("일괄 작성 창은 '일괄 작업 패널 닫기' 배경으로 닫는다", () => {
-    const onCloseBulk = vi.fn();
-    render(<CalendarBulkPanels {...bulkProps({ bulk: { mode: "create", selectedDates: [], editTargets: [], onClose: onCloseBulk } })} />);
-    fireEvent.click(expectBackdrop("일괄 작업 패널 닫기"));
-    expect(onCloseBulk).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("시나리오 드로어 배경", () => {
+describe("시나리오 드로어 — 서랍 패널", () => {
   type ScenarioPanelsProps = ComponentProps<typeof CalendarScenarioPanels>;
   function renderScenario(open: Partial<Pick<ScenarioPanelsProps["panels"], "showScenarioPanel" | "showComparePanel">>) {
     const panels: ScenarioPanelsProps["panels"] = {
@@ -94,16 +49,19 @@ describe("시나리오 드로어 배경", () => {
     return panels;
   }
 
-  it("관리 드로어는 '시나리오 패널 닫기' 배경으로 닫는다", () => {
+  it("관리 드로어는 이름 있는 dialog이고 '시나리오 패널 닫기' 배경으로 닫는다", () => {
     const panels = renderScenario({ showScenarioPanel: true });
+    expect(screen.getByRole("dialog", { name: "시나리오 비교 — 2026년 11월" }).getAttribute("aria-modal")).toBe("true");
     fireEvent.click(expectBackdrop("시나리오 패널 닫기"));
     expect(panels.closeScenarioPanel).toHaveBeenCalledTimes(1);
   });
 
-  it("비교 드로어는 '비교 패널 닫기' 배경으로 닫는다", () => {
+  it("비교 드로어는 '비교 패널 닫기' 배경과 Esc로 닫는다", () => {
     const panels = renderScenario({ showComparePanel: true });
+    const drawer = screen.getByRole("dialog", { name: "원본 ↔ 시나리오 비교 — 2026년 11월" });
     fireEvent.click(expectBackdrop("비교 패널 닫기"));
-    expect(panels.closeComparePanel).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(drawer, { key: "Escape" });
+    expect(panels.closeComparePanel).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -277,7 +277,7 @@ describe("범위 선택·일괄 작성/수정", () => {
     const create = last("BulkSchedulePanel")!;
     expect([create.mode, create.selectedDates, ids(create.editTargets), create.presetClientId])
       .toEqual(["create", ["2026-11-10", "2026-11-12"], ["s1", "s2"], "c1"]);
-    fireEvent.click(screen.getByRole("button", { name: "일괄 작업 패널 닫기" }));
+    act(() => (last("BulkSchedulePanel")!.onClose as () => void)());
     expect(screen.queryByTestId("BulkSchedulePanel")).toBeNull();
     expect(screen.queryByText(/11\/10~11\/12/)).toBeNull();
     // Ctrl+Enter도 일괄 작성을 연다(선택이 있을 때만).
@@ -285,7 +285,7 @@ describe("범위 선택·일괄 작성/수정", () => {
     fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
     await screen.findByTestId("BulkSchedulePanel");
     expect([last("BulkSchedulePanel")!.mode, last("BulkSchedulePanel")!.selectedDates]).toEqual(["create", ["2026-11-20"]]);
-    fireEvent.click(screen.getByRole("button", { name: "일괄 작업 패널 닫기" }));
+    act(() => (last("BulkSchedulePanel")!.onClose as () => void)());
 
     fireEvent.click(cell(container, 12));
     fireEvent.click(screen.getByRole("button", { name: "일괄 수정 (이 날짜 1건)" }));

@@ -7,6 +7,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { VACANT_WORKER_ID, VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
 import { validateScheduleForm } from "@/domain/schedule/scheduleFormValidation";
@@ -276,14 +277,7 @@ export function BulkSchedulePanel({
   const showField = (field: EditableField) => isCreate || changed.has(field);
 
   return (
-    <div className="no-print fixed inset-y-0 right-0 z-40 flex w-80 max-w-[90vw] flex-col border-l border-border bg-card shadow-2xl">
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h3 className="text-sm font-semibold text-foreground">
-          {isCreate ? "일괄 작성" : "일괄 수정"} — {selectedDates.length}일 선택
-        </h3>
-        <button onClick={onClose} aria-label="일괄 작업 패널 닫기" className="text-lg leading-none text-muted-foreground hover:text-foreground">×</button>
-      </div>
-
+    <Drawer title={`${isCreate ? "일괄 작성" : "일괄 수정"} — ${selectedDates.length}일 선택`} backdropLabel="일괄 작업 패널 닫기" widthClassName="w-80 max-w-[90vw]" onClose={onClose} busy={saving}>
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
         <DirectSaveNotice creates={isCreate} />
         {formError && <p className="rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive" role="alert">{formError}</p>}
@@ -405,6 +399,6 @@ export function BulkSchedulePanel({
           </Button>
         </div>
       </div>
-    </div>
+    </Drawer>
   );
 }
