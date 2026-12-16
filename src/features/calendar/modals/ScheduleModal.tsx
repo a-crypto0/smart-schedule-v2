@@ -1,6 +1,7 @@
 // src/features/calendar/modals/ScheduleModal.tsx
 // 근무 창 — 입력 상태(`useScheduleForm`)·계산 미리보기(`useScheduleCalcPreview`)·2인 지원 짝 미리보기·저장(`useScheduleSave`)·
-// 삭제와 되돌리기(`useScheduleDelete`)·자동 추천(`useWorkerSuggestion`)을 엮어 `ScheduleForm`에 넘긴다(A5-052 · B1 3-C).
+// 삭제와 되돌리기(`useScheduleDelete`)·자동 추천(`useWorkerSuggestion`)·근무 불가 알림(`useWorkerUnavailability`)을 엮어
+// `ScheduleForm`에 넘긴다(A5-052 · B1 3-C).
 "use client";
 import { useId, useMemo } from "react";
 import { Modal } from "@/components/ui/Modal";
@@ -12,12 +13,13 @@ import { findPairSupportPartners } from "@/domain/schedule/pairSupport";
 import { allowsPairSupport } from "@/domain/service/serviceRegistry";
 import type { ScheduleContent } from "@/domain/schedule/undoPrecondition";
 import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
-import { ScheduleForm, type PairSupportPartnerView } from "@/features/calendar/modals/ScheduleForm";
+import { ScheduleForm, type PairSupportPartnerView, type WorkerUnavailableView } from "@/features/calendar/modals/ScheduleForm";
 import { useScheduleCalcPreview } from "@/features/calendar/modals/useScheduleCalcPreview";
 import { useScheduleDelete } from "@/features/calendar/modals/useScheduleDelete";
 import { useScheduleForm } from "@/features/calendar/modals/useScheduleForm";
 import { useScheduleSave } from "@/features/calendar/modals/useScheduleSave";
 import { useWorkerSuggestion } from "@/features/calendar/modals/useWorkerSuggestion";
+import { useWorkerUnavailability } from "@/features/calendar/modals/useWorkerUnavailability";
 
 interface Props {
   state: ScheduleModalState;
@@ -83,6 +85,12 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
     api, form, editingId: state.data?.id, candidates: availableWorkers, onPick: pickWorker,
   });
 
+  const unavailability = useWorkerUnavailability(user, form, state.isOpen);
+  const workerUnavailable = useMemo<WorkerUnavailableView | null>(() => unavailability && {
+    ...unavailability,
+    workerName: workers.find((worker) => worker.id === form.workerId)?.name ?? state.data?.workerName ?? "지원인력",
+  }, [unavailability, workers, form.workerId, state.data?.workerName]);
+
   if (!state.isOpen || !state.date) return null;
 
   // 사회복지사(관리자 권한 없음)는 담당 대상자만 선택 가능
@@ -103,6 +111,7 @@ export function ScheduleModal({ state, clients, workers, holidays, allMonthSched
         dayCapApplied={dayCapApplied}
         pairSupportAvailable={pairSupportAvailable}
         pairPartners={pairPartners}
+        workerUnavailable={workerUnavailable}
         isSaving={isSaving}
         onChange={setField}
         onSuggest={handleSuggest}

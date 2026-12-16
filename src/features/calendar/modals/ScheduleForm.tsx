@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/Button";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { VACANT_WORKER_ID, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { WorkCalcResult } from "@/domain/schedule/workCalculation";
+import type { WorkerAvailabilityConflict } from "@/domain/availability/availability";
+import { blockTimeLabel, dayLabel } from "@/domain/availability/unavailableBlocks";
 import type { WorkerSuggestion } from "@/domain/schedule/workerSuggestion";
 import type { Client, ScheduleModalState, Worker } from "@/types";
 import { TimeInput } from "@/components/ui/TimeInput";
@@ -32,6 +34,11 @@ export interface PairSupportPartnerView {
   marked: boolean;
 }
 
+/** 고른 인력이 이때 근무 불가·상시 시간 밖이면 — 알림만, 저장은 막지 않는다(`useWorkerUnavailability`). */
+export interface WorkerUnavailableView extends WorkerAvailabilityConflict {
+  workerName: string;
+}
+
 export interface ScheduleFormErrors {
   client?: string;
   worker?: string;
@@ -53,6 +60,7 @@ interface ScheduleFormProps {
   /** 지금 서비스가 2인 동시 지원을 체크할 수 있는가 — 아니면 체크박스를 감춘다. */
   pairSupportAvailable: boolean;
   pairPartners: PairSupportPartnerView[];
+  workerUnavailable: WorkerUnavailableView | null;
   isSaving: boolean;
   onChange: (key: keyof ScheduleFormState, value: string | boolean) => void;
   onSuggest: () => void;
@@ -74,6 +82,7 @@ export function ScheduleForm({
   dayCapApplied,
   pairSupportAvailable,
   pairPartners,
+  workerUnavailable,
   isSaving,
   onChange,
   onSuggest,
@@ -120,6 +129,7 @@ export function ScheduleForm({
             ⚠ 담당자가 지정되지 않은 공백 근무입니다. 나중에 담당 인력을 지정해주세요.
           </p>
         )}
+        {workerUnavailable && <WorkerUnavailableNotice view={workerUnavailable} />}
         {errors.worker && <p className="form-error" role="alert">{errors.worker}</p>}
         {suggestions && suggestions.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -202,6 +212,21 @@ function PairSupportField({ checked, partners, onChange }: {
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+function WorkerUnavailableNotice({ view }: { view: WorkerUnavailableView }) {
+  return (
+    <div className="mt-1 rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning" role="status">
+      {view.blocks.length > 0 && (
+        <p>
+          ⚠ {view.workerName} 님은 이때 근무 불가로 표시돼 있습니다 —{" "}
+          {view.blocks.map((block) => `${dayLabel(block.date)} ${blockTimeLabel(block)}${block.reason ? ` (${block.reason})` : ""}`).join(" · ")}
+        </p>
+      )}
+      {view.outsideWeekly && <p>⚠ {view.workerName} 님의 상시 근무 가능 시간 밖입니다.</p>}
+      <p className="mt-0.5 text-xs">저장은 할 수 있습니다. 근무 불가는 관리 › 근무 불가에서 고칩니다.</p>
     </div>
   );
 }

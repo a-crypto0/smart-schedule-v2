@@ -27,6 +27,7 @@ vi.mock("react-hot-toast", () => ({ default: mocks.notify }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: mocks.user }) }));
 // 실제 서버 경로는 쓰지 않는다(editorApi 주입) — Firebase 초기화를 끌어오지 않게 막아 둔다.
 vi.mock("@/services/schedule.service", () => ({ createLiveScheduleEditorApi: () => ({}) }));
+vi.mock("@/services/worker-availability.service", () => ({ peekWorkerAvailability: async () => ({ weeklyByWorker: {} }) }));
 
 const worker: Worker = {
   id: "w1", name: "인력 1", role: "worker", isActive: true, createdAt: "2026-01-01T00:00:00.000Z",

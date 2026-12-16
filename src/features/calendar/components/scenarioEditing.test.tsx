@@ -21,6 +21,7 @@ vi.mock("react-hot-toast", () => ({ default: mocks.notify }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: mocks.user }) }));
 // 실제 경로 api — 시나리오 편집에서 쓰이면 함수가 없어 실패한다.
 vi.mock("@/services/schedule.service", () => ({ createLiveScheduleEditorApi: () => ({}) }));
+vi.mock("@/services/worker-availability.service", () => ({ peekWorkerAvailability: async () => ({ weeklyByWorker: {} }) }));
 vi.mock("@/services/todo.service", () => ({ saveTodo: vi.fn() }));
 vi.mock("@/services/house-coach.service", () => ({ saveHouseCoachShift: vi.fn() }));
 vi.mock("@/services/scenario.service", () => ({

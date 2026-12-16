@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
 vi.mock("react-hot-toast", () => ({ default: mocks.notify }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock("@/services/schedule.service", () => ({ createLiveScheduleEditorApi: () => ({}) }));
+vi.mock("@/services/worker-availability.service", () => ({ peekWorkerAvailability: async () => ({ weeklyByWorker: {} }) }));
 
 const ADMIN: AppUser = {
   uid: "admin-1", loginId: "admin", name: "관리자", role: "admin", roles: ["admin"],

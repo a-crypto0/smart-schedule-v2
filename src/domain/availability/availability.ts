@@ -10,6 +10,7 @@
 
 import { MINUTES_PER_DAY, splitAtMidnight, toMinutes } from "@/domain/schedule/timeMath";
 import type { ApiErrorCode } from "@/domain/shared/apiErrorCodes";
+import { sortBlocks } from "@/domain/availability/unavailableBlocks";
 import type { Client, MonthAvailability, TimeWindow, UnavailableBlock, WeeklyWindows } from "@/types";
 
 /** 한 요일에 넣을 수 있는 구간 수 상한 — 입력 실수와 문서 비대를 함께 막는다. */
@@ -133,6 +134,33 @@ export function isWorkerAvailable(
     return { ok: false, reason: "outside-weekly" };
   }
   return { ok: true };
+}
+
+/** 근무 창의 근무 불가 알림이 보이는 것 — 저장 판정이 아니다(저장은 막지 않는다, 설계 D4-07 다음 작업). */
+export interface WorkerAvailabilityConflict {
+  /** 근무 조각과 겹치는 근무 불가(종일 포함) — 날짜·시각순. 자정 넘김이면 다음 날 것도 들어간다. */
+  blocks: UnavailableBlock[];
+  /** 상시 근무 가능 시간대 밖인가 — 미설정(키 없음)이면 늘 false. */
+  outsideWeekly: boolean;
+}
+
+/**
+ * 그 인력의 근무 불가 블록(근무가 걸친 달들의 것을 합쳐 넘긴다)과 상시 시간대로 근무와 겹치는 것을 모두 찾는다.
+ * `isWorkerAvailable`은 첫 이유 하나만 내므로 알림에 사유를 모두 보이려고 따로 둔다 — 겹침 판정은 같은 `blockHitsSegment`다.
+ */
+export function findWorkerAvailabilityConflict(
+  blocks: readonly UnavailableBlock[],
+  weekly: WeeklyWindows | undefined,
+  date: string,
+  startTime: string,
+  endTime: string,
+  isOvernightEnd: boolean,
+): WorkerAvailabilityConflict | null {
+  const segments = splitAtMidnight(date, startTime, endTime, isOvernightEnd);
+  const hits = blocks.filter((block) => segments.some((segment) => blockHitsSegment(block, segment) !== null));
+  const outsideWeekly = !fitsWeeklyWindows(weekly, date, startTime, endTime, isOvernightEnd);
+  if (hits.length === 0 && !outsideWeekly) return null;
+  return { blocks: sortBlocks(hits), outsideWeekly };
 }
 
 /** 대상자가 그 시각에 이용 가능한가. 미설정 대상자는 항상 통과한다. */
