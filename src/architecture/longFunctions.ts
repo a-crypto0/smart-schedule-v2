@@ -34,7 +34,7 @@ export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
   "features/calendar/components/MonthCopyPanel.tsx › MonthCopyPanel": 255,
   "features/calendar/components/MultiSelectFilter.tsx › MultiSelectFilter": 190,
   "features/calendar/components/PatternApplyPanel.tsx › PatternApplyPanel": 283,
-  "features/calendar/components/ScheduleImportPanel.tsx › ScheduleImportPanel": 261,
+  "features/calendar/components/ScheduleImportPanel.tsx › ScheduleImportPanel": 257,
   "features/calendar/components/ScheduleImportPanel.tsx › ScheduleImportPanel › handleFileSelect": 116,
   "features/calendar/components/summary/ManagerSummaryPanel.tsx › ManagerSummaryPanel": 245,
   "features/calendar/components/UnifiedCalendar.tsx › UnifiedCalendar": 306,

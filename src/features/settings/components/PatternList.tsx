@@ -17,7 +17,9 @@ import { WEEKDAY_LABELS } from "@/constants";
 import { parsePatternsFromCSV, generatePatternTemplate, type ParsedPattern } from "@/domain/voucher/patternCsv";
 import { CSV_HOMONYM_HELP } from "@/domain/shared/csv/core";
 import { buildPersonNameMap, withCurrentWorkerNames } from "@/domain/shared/personName";
-import { PATTERN_HOLIDAY_POLICY_TABLE, resolvePatternHolidayPolicy } from "@/domain/voucher/patternHolidayPolicy";
+import {
+  PATTERN_HOLIDAY_POLICIES, PATTERN_HOLIDAY_POLICY_TABLE, resolvePatternHolidayPolicy,
+} from "@/domain/voucher/patternHolidayPolicy";
 import toast from "react-hot-toast";
 import type { Pattern, Client, Worker } from "@/types";
 import { downloadTextFile } from "@/utils/downloadTextFile";
@@ -100,7 +102,7 @@ export function PatternList() {
           service: p.service,
           startTime: p.startTime,
           endTime: p.endTime,
-          holidayPolicy: p.skipHolidays ? "exclude" : "include",
+          holidayPolicy: p.holidayPolicy,
           isOvernightEnd: p.isOvernightEnd,
           note: p.note,
           isActive: true,
@@ -193,7 +195,7 @@ export function PatternList() {
       {/* CSV 일괄 등록 (기본 접힘 — 목록을 먼저 보이게) */}
       <CsvImportSection
         itemLabel="패턴"
-        help={<p className="text-xs text-muted-foreground leading-relaxed">{CSV_HOMONYM_HELP}</p>}
+        help={<PatternCsvHelp />}
         errors={csvErrors}
         previewCount={csvPreview.length}
         previewMaxHeight="max-h-48"
@@ -226,7 +228,7 @@ export function PatternList() {
                 <td className="px-2 py-1.5 text-muted-foreground">{p.workerName}</td>
                 <td className="px-2 py-1.5">{p.startTime}~{p.endTime}</td>
                 <td className="px-2 py-1.5 text-muted-foreground text-xs">
-                  {[p.skipHolidays && "공휴일제외", p.isOvernightEnd && "야간"].filter(Boolean).join(" ")}
+                  {csvPreviewOptions(p)}
                 </td>
               </tr>
             ))}
@@ -326,7 +328,7 @@ export function PatternList() {
                                 <span className="ml-1 text-emerald-600">· {PATTERN_HOLIDAY_POLICY_TABLE.only.label}</span>
                               )}
                               {p.isOvernightEnd && (
-                                <span className="ml-1 text-purple-600">· 야간</span>
+                                <span className="ml-1 text-purple-600">· 익일 종료</span>
                               )}
                             </p>
                           </div>
@@ -370,4 +372,22 @@ export function PatternList() {
       )}
     </div>
   );
+}
+
+/** CSV 일괄 등록 안내 — 공휴일 칸의 말은 패턴 창 라벨 그대로다(`PATTERN_HOLIDAY_POLICY_TABLE`). */
+function PatternCsvHelp() {
+  const labels = PATTERN_HOLIDAY_POLICIES.map((policy) => `'${PATTERN_HOLIDAY_POLICY_TABLE[policy].label}'`).join("·");
+  return (
+    <p className="text-xs text-muted-foreground leading-relaxed">
+      공휴일 칸에는 {labels} 중 하나를, 자정을 넘기는 패턴은 익일종료 칸에 &apos;예&apos;를 적습니다(비우면 요일대로·아니오).
+      시각은 엑셀이 9:00처럼 앞자리 0을 빼도 됩니다. {CSV_HOMONYM_HELP}
+    </p>
+  );
+}
+
+/** 미리보기 '옵션' 칸 — 요일대로가 아닌 공휴일 처리와 익일 종료. */
+function csvPreviewOptions(p: ParsedPattern): string {
+  return [p.holidayPolicy !== "include" && PATTERN_HOLIDAY_POLICY_TABLE[p.holidayPolicy].label, p.isOvernightEnd && "익일 종료"]
+    .filter(Boolean)
+    .join(" · ");
 }

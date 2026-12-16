@@ -52,6 +52,10 @@ function spanDays(minDate: string, maxDate: string): number {
   return Math.floor((toMs(maxDate) - toMs(minDate)) / 86_400_000) + 1;
 }
 
+const SCHEDULE_CSV_HELP =
+  "엑셀에서 만든 근무표를 CSV로 저장해 한 번에 등록합니다. 열 순서는 상관없고, 대상자·지원인력은 시스템에 등록된 이름과 같아야 합니다. "
+  + "자정을 넘기는 근무는 익일종료 칸에 '예'를 적고, 시각은 엑셀이 9:00처럼 앞자리 0을 빼도 됩니다.";
+
 export function ScheduleImportPanel({ clients, workers, holidaySet, user, validationScope, onClose }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<ParsedScheduleRow[]>([]);
@@ -241,11 +245,7 @@ export function ScheduleImportPanel({ clients, workers, holidaySet, user, valida
     <Drawer title="근무 CSV 가져오기" backdropLabel="가져오기 패널 닫기" widthClassName="w-80 max-w-[90vw]" onClose={onClose} busy={importing}>
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         <DirectSaveNotice />
-        <p className="text-xs text-gray-500 leading-relaxed">
-          엑셀에서 만든 근무표를 CSV로 저장해 한 번에 등록합니다.
-          열 순서는 상관없고, 대상자·지원인력은 시스템에 등록된 이름과 같아야 합니다.
-          {" "}{CSV_HOMONYM_HELP}
-        </p>
+        <p className="text-xs text-gray-500 leading-relaxed">{SCHEDULE_CSV_HELP} {CSV_HOMONYM_HELP}</p>
         <div className="flex items-center justify-between">
           <Button variant="outline" size="sm" onClick={downloadTemplate}>템플릿 다운로드</Button>
           {(rows.length > 0 || parseErrors.length > 0 || conflicts.length > 0) && (

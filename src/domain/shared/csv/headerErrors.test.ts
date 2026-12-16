@@ -34,17 +34,17 @@ const PARSERS: Array<{
   {
     name: "패턴",
     parse: (text) => parsePatternsFromCSV(text, clients, workers),
-    required: ["대상자", "요일", "서비스", "지원인력", "시작", "종료", "공휴일제외", "야간근무"],
-    optional: ["메모"],
-    row: { 대상자: "김영희", 요일: "월수", 서비스: "활동지원", 지원인력: "박철수", 시작: "09:00", 종료: "12:00", 공휴일제외: "예", 야간근무: "아니오", 메모: "메모1" },
+    required: ["대상자", "요일", "서비스", "지원인력", "시작", "종료"],
+    optional: ["공휴일", "익일종료", "메모"],
+    row: { 대상자: "김영희", 요일: "월수", 서비스: "활동지원", 지원인력: "박철수", 시작: "09:00", 종료: "12:00", 공휴일: "공휴일 제외", 익일종료: "아니오", 메모: "메모1" },
     headerContent: ECHO_HEADER,
   },
   {
     name: "근무",
     parse: (text) => parseSchedulesFromCSV(text, clients, workers),
     required: ["날짜", "대상자", "서비스", "지원인력", "시작", "종료"],
-    optional: ["야간근무", "메모"],
-    row: { 날짜: "2026-07-06", 대상자: "김영희", 서비스: "활동지원", 지원인력: "박철수", 시작: "09:00", 종료: "12:00", 야간근무: "아니오", 메모: "메모1" },
+    optional: ["익일종료", "메모"],
+    row: { 날짜: "2026-07-06", 대상자: "김영희", 서비스: "활동지원", 지원인력: "박철수", 시작: "09:00", 종료: "12:00", 익일종료: "아니오", 메모: "메모1" },
     headerContent: ECHO_HEADER,
   },
 ];
@@ -104,6 +104,12 @@ describe.each(PARSERS)("$name CSV 머리줄", ({ parse, required, optional, row,
       expect(result.errors).toEqual([]);
       expect(result.valid).toHaveLength(1);
     }
+  });
+
+  it("머리줄의 띄어쓰기는 무시한다(엑셀에서 '익일 종료'처럼 띄어 적어도 같은 열)", () => {
+    const spaced = required.map((c) => c.split("").join(" "));
+    const plain = parse(`${required.join(",")}\n${required.map((c) => row[c]).join(",")}`);
+    expect(parse(`${spaced.join(",")}\n${required.map((c) => row[c]).join(",")}`)).toEqual(plain);
   });
 
   it("머리줄 앞뒤 공백은 무시하고 같은 이름이 두 번이면 앞의 열을 쓴다", () => {
