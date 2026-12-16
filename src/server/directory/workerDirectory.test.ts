@@ -6,7 +6,7 @@
 // 옛 메모가 계속 떴다(원본 `users`는 이미 비어 있었다). 그래서 선택 필드는 명시적 삭제로 쓴다.
 import { describe, expect, it } from "vitest";
 import { FieldValue, type Firestore, type WriteBatch } from "@/server/firebase/firestore";
-import { queueWorkerDirectoryUpdate, queueWorkerNameGateBump } from "@/server/directory/workerDirectory";
+import { queueWorkerDirectoryUpdate, queueWorkerDirectoryUpdates, queueWorkerNameGateBump } from "@/server/directory/workerDirectory";
 import { queueClientDirectoryUpdate } from "@/server/directory/clientDirectory";
 
 const NOW = "2026-09-02T00:00:00.000Z";
@@ -27,6 +27,27 @@ function makeRecorder() {
 function entryOf(payload: Record<string, unknown>, id: string): Record<string, unknown> {
   return (payload.entries as Record<string, Record<string, unknown>>)[id];
 }
+
+describe("queueWorkerDirectoryUpdates — 운영 스크립트(migrate:roles)가 사용자 쓰기 묶음마다", () => {
+  it("여러 사람의 항목을 병합 한 번으로 쓴다 — 대상이 아니면 그 키를 지운다", () => {
+    const { batch, db, calls } = makeRecorder();
+    queueWorkerDirectoryUpdates(batch, db, [
+      { uid: "u1", user: { name: "인력", roles: ["worker"], isActive: true } },
+      { uid: "u2", user: { name: "쉬는 인력", roles: ["worker"], isActive: false } },
+    ], NOW);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].options).toEqual({ merge: true });
+    expect(entryOf(calls[0].payload, "u1")).toMatchObject({ name: "인력", roles: ["worker"] });
+    expect(entryOf(calls[0].payload, "u2")).toEqual(FieldValue.delete());
+    expect(calls[0].payload.updatedAt).toBe(NOW);
+  });
+
+  it("고칠 사람이 없으면 쓰지 않는다", () => {
+    const { batch, db, calls } = makeRecorder();
+    queueWorkerDirectoryUpdates(batch, db, [], NOW);
+    expect(calls).toEqual([]);
+  });
+});
 
 describe("queueWorkerDirectoryUpdate", () => {
   it("메모·소속을 비우면 요약에서도 지운다 (merge 깊은 병합 방어)", () => {

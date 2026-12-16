@@ -39,7 +39,7 @@ const guard = guardModule as unknown as {
 };
 
 /** 이 모델을 마지막으로 코드와 맞춘 날 — 출력 첫 줄에 찍는다. 세션 구성·저장 경로를 바꾸면 함께 고친다. */
-export const MODEL_UPDATED_AT = "2026-12-14";
+export const MODEL_UPDATED_AT = "2026-12-16";
 
 /** Spark 무료 한도(하루, 태평양 자정 기준). 삭제는 쓰기와 따로 센다. */
 export const FREE_TIER_DAILY = { reads: 50_000, writes: 20_000, deletes: 20_000 } as const;
@@ -283,6 +283,13 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
     source: "features/calendar/components/useScenarioEditor.ts subscribeScenariosByMonth",
     estimate: true,
   };
+  // 근무 창을 열고 인력을 고르면 그 달의 근무 불가를 한 번 받는다(탭 메모리 10분 — 세션에 한 달로 본다). 키가 있으면 인력 디렉터리 +1은 세지 않는다.
+  const availabilityPeek: ModelItem = {
+    label: "근무 창 근무 불가 알림 /api/worker-availability(사용자 문서·상시·그 달)",
+    count: 3,
+    source: "features/calendar/modals/useWorkerUnavailability.ts peekWorkerAvailability(탭 메모리 10분)",
+    estimate: true,
+  };
   switch (role) {
     case "admin": {
       const byClientsRequests = Math.ceil(viewed / 30);
@@ -303,6 +310,7 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         },
         { label: `근무표 할 일(${viewed}명)`, count: Math.round(perClientTodos(b) * viewed), source: "subscribeTodosByMonthForUser" },
         scenarios,
+        availabilityPeek,
         { label: "관리 개요 집계(계정 2 · 대상자 2 · 패턴 2) + 대기 4", count: 10, source: "countUsers·countClients·패턴 집계 (A6-052)" },
         {
           label: "관리 개요 올해 공휴일 · 단가표 · 이달 시급 1",
@@ -310,7 +318,7 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
           source: "SettingsOverview subscribeHolidaysByYear·subscribeUnitPricesByYear·subscribeMonthlyRate",
         },
         rules,
-        maintenance(byClientsRequests),
+        maintenance(byClientsRequests + 1),
       ];
     }
     case "staff": {
@@ -350,10 +358,11 @@ export function sessionReadItems(role: Role, b: BudgetBaselines, a: BudgetAssump
         { label: "근무표 담당 패턴", count: Math.round(b.activePatterns * staffClients / Math.max(1, b.activeClients)), source: "subscribeActivePatterns(staff)" },
         { label: `근무표 할 일(${viewed}명)`, count: Math.round(perClientTodos(b) * viewed), source: "subscribeTodosByMonthForUser" },
         scenarios,
+        availabilityPeek,
         { label: "현황 이월 캐시 히트 + 가시 대상자(홈 잔액과 나눠 씀)", count: usageHit + staffClients, source: "routes/reports/monthly-usage.ts readStaffVisibleClientIds — useHistoricalUsage 같은 탭 저장 키" },
         { label: "현황 패널 단가표(홈 잔액과 나눠 씀)", count: b.unitPriceDocs, source: "useUnitPricesByYear subscribeSharedUnitPricesByYear(탭 안 한 리스너)" },
         rules,
-        maintenance(byClientsRequests + 1),
+        maintenance(byClientsRequests + 2),
       ];
     }
     case "worker": {

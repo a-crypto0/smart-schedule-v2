@@ -71,15 +71,19 @@ beforeEach(() => {
 describe("끌기 → 실행 취소 스택 (설계 D9-02)", () => {
   it("옮긴 근무는 직전 문서(2인 표시 포함)를 넣는다", async () => {
     const before = shift("s1", "2026-08-10", { pairSupport: true });
-    const { onUndoable, drag } = setup({ copy: false });
+    const { api, onUndoable, drag } = setup({ copy: false });
     await act(() => drag(dragEvent("schedule", before, "2026-08-12")));
-    expect(onUndoable.mock.calls).toEqual([[{ kind: "schedule", before }]]);
+    // 보낸 것(옮긴 날짜·2인 표시)도 넣는다 — 되돌리기 전에 지금도 그대로인지 서버가 견준다.
+    const written = vi.mocked(api.saveSchedule).mock.calls[0][0];
+    expect(written).toMatchObject({ date: "2026-08-12", pairSupport: true });
+    expect(onUndoable.mock.calls).toEqual([[{ kind: "schedule", before, written }]]);
   });
 
   it("복사한 근무는 서버가 준 새 id를 넣는다 — 되돌리면 그것을 지운다", async () => {
-    const { onUndoable, drag } = setup({ copy: true, savedId: "new-1" });
+    const { api, onUndoable, drag } = setup({ copy: true, savedId: "new-1" });
     await act(() => drag(dragEvent("schedule", shift("s1", "2026-08-10"), "2026-08-12")));
-    expect(onUndoable.mock.calls).toEqual([[{ kind: "created", ids: ["new-1"], label: "대상자 1 · 2026-08-12" }]]);
+    const written = vi.mocked(api.saveSchedule).mock.calls[0][0];
+    expect(onUndoable.mock.calls).toEqual([[{ kind: "created", id: "new-1", written, label: "대상자 1 · 2026-08-12" }]]);
   });
 
   it("복사했는데 id를 모르면(예전 서버) 넣지 않는다 — 모르는 것을 지우지 않는다", async () => {
@@ -110,7 +114,8 @@ describe("끌기 → 실행 취소 스택 (설계 D9-02)", () => {
   it("옮긴 할 일은 직전 문서를 넣고, 복사한 할 일은 넣지 않는다(id를 돌려받지 않는다)", async () => {
     const moved = setup({ copy: false });
     await act(() => moved.drag(dragEvent("todo", todo, "2026-08-12")));
-    expect(moved.onUndoable.mock.calls).toEqual([[{ kind: "todo", before: todo }]]);
+    expect(moved.onUndoable.mock.calls).toEqual([[{ kind: "todo", before: todo, written: mocks.saveTodo.mock.calls[0][0] }]]);
+    expect(mocks.saveTodo.mock.calls[0][0]).toMatchObject({ date: "2026-08-12" });
 
     const copied = setup({ copy: true });
     await act(() => copied.drag(dragEvent("todo", todo, "2026-08-12")));

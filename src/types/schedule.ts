@@ -43,6 +43,11 @@ export type ScheduleWriteInput = Pick<Schedule,
    * 근무 문서에는 쓰지 않는다(설계 D4-04).
    */
   undo?: true;
+  /**
+   * 실행 취소의 전제 — 지금 문서의 사람이 적는 칸이 이 키(`scheduleContentKey`)와 같을 때만 저장한다. 다르면 409
+   * `schedule-changed-since-edit`(그 사이 누가 고쳤다). `undo`·`id`와 함께만 받는다(`domain/schedule/undoPrecondition.ts`).
+   */
+  ifCurrent?: string;
 };
 
 /**

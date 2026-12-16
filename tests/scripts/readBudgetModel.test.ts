@@ -207,6 +207,13 @@ describe("세션 항목 — 2순위 단계 1~6 반영", () => {
     expect(itemCount("coach", /단가표/)).toBeUndefined();
   });
 
+  it("근무 창 근무 불가 알림은 근무표를 짜는 관리자·사회복지사 세션에 GET 1회(읽기 3)로 센다(useWorkerUnavailability — 탭 메모리 10분)", () => {
+    expect(itemCount("admin", /근무 불가 알림/)).toBe(3);
+    expect(itemCount("staff", /근무 불가 알림/)).toBe(3);
+    expect(itemCount("worker", /근무 불가 알림/)).toBeUndefined();
+    expect(itemCount("coach", /근무 불가 알림/)).toBeUndefined();
+  });
+
   it("관리 개요는 집계 외에 올해 공휴일 · 단가표 · 이달 시급 1을 구독한다(SettingsOverview)", () => {
     expect(itemCount("admin", /관리 개요 올해 공휴일/)).toBe(baselines.holidayDocs + baselines.unitPriceDocs + 1);
   });
@@ -313,8 +320,9 @@ describe("모델 고치기 — 빠진 몫과 크게 세던 항(설계 D7-02)", (
 
   it("서버 API 요청마다 점검 표시 1을 센다(requireActiveUser — 데이터 초기화 안전장치)", () => {
     expect(itemCount("worker", /점검 표시/)).toBe(2);
-    expect(itemCount("staff", /점검 표시/)).toBe(2);
-    expect(itemCount("admin", /점검 표시/)).toBe(1);
+    // 관리자·사회복지사는 근무 창 근무 불가 알림의 GET 1회가 더 있다.
+    expect(itemCount("staff", /점검 표시/)).toBe(3);
+    expect(itemCount("admin", /점검 표시/)).toBe(2);
     expect(itemCount("coach", /점검 표시/)).toBe(4);
     // 지원인력 근무표의 공휴일 색인도 화면에 쓰므로 센다.
     expect(itemCount("worker", /공휴일 색인/)).toBe(2);

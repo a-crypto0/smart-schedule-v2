@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   findLongReasonBlocks,
+  findWorkerAvailabilityConflict,
   findWeeklyWindowIssues,
   fitsWeeklyWindows,
   isClientAvailable,
@@ -265,5 +266,39 @@ describe("findLongReasonBlocks", () => {
     const blocks = [{ date: MON }, { date: MON, startTime: "09:00", endTime: "12:00", reason: "병원" }, long];
     expect(findLongReasonBlocks(blocks)).toEqual([long]);
     expect(findLongReasonBlocks([{ date: MON, reason: ` ${"가".repeat(MAX_UNAVAILABLE_REASON_LENGTH)} ` }])).toEqual([]);
+  });
+});
+
+describe("findWorkerAvailabilityConflict — 근무 창 알림", () => {
+  it("겹치는 블록을 모두 날짜·시각순으로 돌려준다(종일·시간 구간·사유 그대로)", () => {
+    const blocks = [
+      { date: "2026-11-03", startTime: "14:00", endTime: "18:00", reason: "교육" },
+      { date: "2026-11-03", reason: "병원" },
+      { date: "2026-11-05" },
+    ];
+    expect(findWorkerAvailabilityConflict(blocks, undefined, "2026-11-03", "13:00", "15:00", false)).toEqual({
+      blocks: [{ date: "2026-11-03", reason: "병원" }, { date: "2026-11-03", startTime: "14:00", endTime: "18:00", reason: "교육" }],
+      outsideWeekly: false,
+    });
+  });
+
+  it("시간 구간이 근무와 닿기만 하면 겹침이 아니다", () => {
+    const blocks = [{ date: "2026-11-03", startTime: "14:00", endTime: "18:00" }];
+    expect(findWorkerAvailabilityConflict(blocks, undefined, "2026-11-03", "10:00", "14:00", false)).toBeNull();
+    expect(findWorkerAvailabilityConflict(blocks, undefined, "2026-11-03", "18:00", "20:00", false)).toBeNull();
+  });
+
+  it("자정 넘김 근무는 다음 날 새벽의 블록도 잡는다 — 말일 밤이면 다음 달 블록", () => {
+    const blocks = [{ date: "2026-12-01", startTime: "02:00", endTime: "06:00", reason: "개인사정" }];
+    expect(findWorkerAvailabilityConflict(blocks, undefined, "2026-11-30", "22:00", "03:00", true)?.blocks).toEqual(blocks);
+    expect(findWorkerAvailabilityConflict(blocks, undefined, "2026-11-30", "22:00", "01:00", true)).toBeNull();
+  });
+
+  it("상시 시간대 밖이면 outsideWeekly — 미설정이면 늘 안이다", () => {
+    const weekly = { 2: [{ startTime: "09:00", endTime: "18:00" }] }; // 화요일
+    expect(findWorkerAvailabilityConflict([], weekly, "2026-11-03", "17:00", "19:00", false)).toEqual({ blocks: [], outsideWeekly: true });
+    expect(findWorkerAvailabilityConflict([], weekly, "2026-11-03", "09:00", "18:00", false)).toBeNull();
+    expect(findWorkerAvailabilityConflict([], {}, "2026-11-03", "09:00", "10:00", false)).toEqual({ blocks: [], outsideWeekly: true });
+    expect(findWorkerAvailabilityConflict([], undefined, "2026-11-03", "00:00", "23:00", false)).toBeNull();
   });
 });

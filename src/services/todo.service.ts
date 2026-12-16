@@ -130,15 +130,16 @@ function subscribeTodosByDateRange(
   });
 }
 
+/** `ifCurrent` — 실행 취소의 전제(`todoContentKey` — 그 사이 누가 고쳤으면 409 `todo-changed-since-edit`, `domain/schedule/undoPrecondition.ts`). */
 export async function saveTodo(
-  data: Omit<Todo, "id" | "createdAt" | "updatedAt">,
+  data: Omit<Todo, "id" | "createdAt" | "updatedAt"> & { ifCurrent?: string },
   id?: string
 ): Promise<void> {
   await saveTodosBatch([{ ...data, ...(id && { id }) }]);
 }
 
 export async function saveTodosBatch(
-  items: Array<Omit<Todo, "id" | "createdAt" | "updatedAt"> & { id?: string }>,
+  items: Array<Omit<Todo, "id" | "createdAt" | "updatedAt"> & { id?: string; ifCurrent?: string }>,
 ): Promise<void> {
   await apiSend("/api/todos", { method: "POST", json: { items }, fallback: "Failed to save todos" });
 }

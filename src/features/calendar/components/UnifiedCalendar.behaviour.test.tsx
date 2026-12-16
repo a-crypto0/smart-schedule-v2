@@ -101,6 +101,7 @@ vi.mock("@/features/calendar/components/ScheduleImportPanel", () => ({ ScheduleI
 vi.mock("@/features/calendar/components/BulkSchedulePanel", () => ({ BulkSchedulePanel: mocks.stub("BulkSchedulePanel") }));
 
 import { UnifiedCalendar } from "./UnifiedCalendar";
+import { scheduleContentKey } from "@/domain/schedule/undoPrecondition";
 
 const ADMIN = { uid: "admin-1", name: "관리자", role: "admin", roles: ["admin"], isActive: true } as AppUser;
 // 사회복지사는 c1 담당이고 c2는 팀(2팀)으로만 본다 — 볼 수는 있어도 쓸 수는 없다.
@@ -326,7 +327,8 @@ describe("편집 — 카드·할 일·실행 취소", () => {
     fireEvent.click(screen.getByTitle(/김가람 · 활동지원 · 인력 1 · 09:00-12:00/));
     const modal = last("ScheduleModal")!;
     expect(modal.state).toEqual({ isOpen: true, mode: "edit", date: "2026-11-10", data: schedules[1] });
-    act(() => (modal.onEdited as (before: Schedule) => void)(schedules[1]));
+    const written = { ...schedules[1], endTime: "13:00" };
+    act(() => (modal.onEdited as (before: Schedule, written: Schedule) => void)(schedules[1], written));
     // 창이 열려 있는 동안 Ctrl+Z는 무시한다(창 안 입력 취소와 겹치지 않게).
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     expect(mocks.saveSchedule).not.toHaveBeenCalled();
@@ -335,6 +337,7 @@ describe("편집 — 카드·할 일·실행 취소", () => {
     fireEvent.click(screen.getByRole("button", { name: "실행 취소 (1)" }));
     await waitFor(() => expect(mocks.saveSchedule).toHaveBeenCalledWith({
       date: "2026-11-10", clientId: "c1", service: "활동지원", workerId: "w1", startTime: "09:00", endTime: "12:00", note: "", undo: true,
+      ifCurrent: scheduleContentKey(written),
     }, "s1"));
     expect(mocks.notify.success).toHaveBeenCalledWith("김가람 · 2026-11-10 근무를 이전 상태로 되돌렸습니다.");
   });
@@ -345,7 +348,7 @@ describe("편집 — 카드·할 일·실행 취소", () => {
     expect(last("TodoModal")!.state).toEqual({ isOpen: true, mode: "edit", date: "2026-11-11", data: todos[0] });
     fireEvent.click(screen.getByRole("checkbox"));
     expect(mocks.toggleTodoDone).toHaveBeenCalledWith("t1", true);
-    act(() => (last("TodoModal")!.onEdited as (before: Todo) => void)(todos[0]));
+    act(() => (last("TodoModal")!.onEdited as (before: Todo, written: Todo) => void)(todos[0], todos[0]));
     act(() => (last("TodoModal")!.onClose as () => void)());
     expect(last("TodoModal")!.state).toMatchObject({ isOpen: false });
     expect(screen.getByRole("button", { name: "실행 취소 (1)" })).toBeTruthy();

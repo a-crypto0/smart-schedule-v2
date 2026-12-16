@@ -20,8 +20,16 @@ interface AvailabilitySnapshot {
   month?: MonthAvailability;
 }
 
+/** 근무 창 알림의 탭 메모리 — `peekWorkerAvailability`. 키는 `uid|YYYY-MM`. */
+const peekCache = new Map<string, { at: number; request: Promise<AvailabilitySnapshot> }>();
+
 async function request(method: "PUT" | "DELETE", body: unknown): Promise<void> {
-  await apiSend(ENDPOINT, { method, json: body, fallback: "가용성을 저장하지 못했습니다." });
+  try {
+    await apiSend(ENDPOINT, { method, json: body, fallback: "가용성을 저장하지 못했습니다." });
+  } finally {
+    // 이 탭에서 고쳤으면 근무 창 알림이 옛 값을 보이지 않게 — 실패해도 일부가 저장됐을 수 있어 늘 비운다.
+    peekCache.clear();
+  }
 }
 
 /** 상시 가용성(+선택한 달의 근무 불가)을 읽는다. */
@@ -35,6 +43,27 @@ export async function fetchWorkerAvailability(monthKey?: string): Promise<Availa
     weeklyByWorker: data.weekly?.byWorker ?? {},
     ...(data.month && { month: data.month as MonthAvailability }),
   };
+}
+
+/**
+ * 근무 창의 근무 불가 알림이 읽는 달의 탭 메모리 — 사람·달마다 10분(설계 D4-07 다음 작업). 근무 창을 열 때마다
+ * GET(서버 읽기 3 — 사용자 문서·상시·그 달, 키가 있으면 인력 디렉터리 +1)을 다시 부르지 않게 한다. 실시간이 아니다 —
+ * 다른 사람이 그 사이 적은 근무 불가는 10분 안에 보이지 않을 수 있다(알림일 뿐 저장 판정이 아니다).
+ * 창 포커스·탭 복귀로는 다시 받지 않는다(docs/errors.md 2026-10-15).
+ */
+export const AVAILABILITY_PEEK_LINGER_MS = 10 * 60_000;
+
+/** 같은 사람·같은 달의 요청은 하나로 묶는다. 실패는 남기지 않는다. */
+export function peekWorkerAvailability(uid: string, monthKey: string): Promise<AvailabilitySnapshot> {
+  const key = `${uid}|${monthKey}`;
+  const cached = peekCache.get(key);
+  if (cached && Date.now() - cached.at < AVAILABILITY_PEEK_LINGER_MS) return cached.request;
+  const pending = fetchWorkerAvailability(monthKey);
+  peekCache.set(key, { at: Date.now(), request: pending });
+  pending.catch(() => {
+    if (peekCache.get(key)?.request === pending) peekCache.delete(key);
+  });
+  return pending;
 }
 
 /** 한 인력의 그 달 근무 불가 목록을 통째로 교체한다. */

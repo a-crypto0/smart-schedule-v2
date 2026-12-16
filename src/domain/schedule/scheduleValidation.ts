@@ -12,6 +12,7 @@ import type { Schedule, ScheduleWriteInput } from "@/types";
 import { isValidFreeText } from "@/domain/shared/inputLimits";
 import { isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import { allowsPairSupport, isServiceName } from "@/domain/service/serviceRegistry";
+import { isContentKey } from "@/domain/schedule/undoPrecondition";
 
 export function validateScheduleInput(value: unknown): ScheduleWriteInput {
   const item = value as Partial<ScheduleWriteInput>;
@@ -33,7 +34,9 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
     (item.id !== undefined && (typeof item.id !== "string" || !isValidFirestoreDocumentId(item.id))) ||
     (item.isOvernightEnd !== undefined && typeof item.isOvernightEnd !== "boolean") ||
     (item.pairSupport !== undefined && typeof item.pairSupport !== "boolean") ||
-    (item.undo !== undefined && item.undo !== true)
+    (item.undo !== undefined && item.undo !== true) ||
+    // 실행 취소의 전제는 되돌리는 저장(고치는 근무)에만 — 새 근무에는 견줄 문서가 없다.
+    (item.ifCurrent !== undefined && (!isContentKey(item.ifCurrent) || item.undo !== true || item.id === undefined))
   ) {
     throw new Error("invalid-schedule-input");
   }
@@ -56,6 +59,7 @@ export function validateScheduleInput(value: unknown): ScheduleWriteInput {
     ...(item.isOvernightEnd && { isOvernightEnd: true }),
     ...(item.pairSupport && { pairSupport: true }),
     ...(item.undo && { undo: true }),
+    ...(item.ifCurrent !== undefined && { ifCurrent: item.ifCurrent }),
   };
 }
 

@@ -1,9 +1,9 @@
 // src/features/calendar/modals/ScheduleForm.test.tsx
 // @vitest-environment jsdom
-// 2인 동시 지원(예외) 체크박스 — 허용 서비스에서만 보이고, 체크하면 경고와 짝을 보여 준다.
+// 2인 동시 지원(예외) 체크박스 — 허용 서비스에서만 보이고, 체크하면 경고와 짝을 보여 준다. 근무 불가 알림의 문구.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ScheduleForm, type PairSupportPartnerView, type ScheduleFormState } from "./ScheduleForm";
+import { ScheduleForm, type PairSupportPartnerView, type ScheduleFormState, type WorkerUnavailableView } from "./ScheduleForm";
 
 const baseForm: ScheduleFormState = {
   date: "2026-11-03", clientId: "c1", service: "활동지원", workerId: "w2",
@@ -14,6 +14,7 @@ function renderForm(overrides: {
   form?: Partial<ScheduleFormState>;
   pairSupportAvailable?: boolean;
   pairPartners?: PairSupportPartnerView[];
+  workerUnavailable?: WorkerUnavailableView | null;
   onChange?: (key: keyof ScheduleFormState, value: string | boolean) => void;
 } = {}) {
   return render(
@@ -30,6 +31,7 @@ function renderForm(overrides: {
       dayCapApplied={false}
       pairSupportAvailable={overrides.pairSupportAvailable ?? true}
       pairPartners={overrides.pairPartners ?? []}
+      workerUnavailable={overrides.workerUnavailable ?? null}
       isSaving={false}
       onChange={overrides.onChange ?? vi.fn()}
       onSuggest={vi.fn()}
@@ -75,5 +77,40 @@ describe("ScheduleForm — 2인 동시 지원", () => {
     const warning = screen.getByRole("status");
     expect(warning.textContent).toContain("함께 지원: 김지원 10:00~12:00 (활동지원)");
     expect(warning.textContent).toContain("이 근무도 2인 동시 지원으로 함께 표시됩니다");
+  });
+});
+
+describe("ScheduleForm — 근무 불가 알림", () => {
+  afterEach(cleanup);
+
+  it("겹치는 근무 불가의 날짜·시간·사유를 보이고 저장은 막지 않는다고 알린다", () => {
+    renderForm({
+      workerUnavailable: {
+        workerName: "김지원",
+        blocks: [
+          { date: "2026-11-03", reason: "병원" },
+          { date: "2026-11-04", startTime: "02:00", endTime: "06:00" },
+        ],
+        outsideWeekly: false,
+      },
+    });
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain("김지원 님은 이때 근무 불가로 표시돼 있습니다");
+    expect(notice.textContent).toContain("3일(화) 종일 (병원) · 4일(수) 02:00–06:00");
+    expect(notice.textContent).toContain("저장은 할 수 있습니다");
+    expect(notice.textContent).not.toContain("상시 근무 가능 시간");
+    expect((screen.getByRole("button", { name: "저장" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("상시 시간 밖이면 그 줄만 보인다", () => {
+    renderForm({ workerUnavailable: { workerName: "김지원", blocks: [], outsideWeekly: true } });
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain("김지원 님의 상시 근무 가능 시간 밖입니다");
+    expect(notice.textContent).not.toContain("근무 불가로 표시");
+  });
+
+  it("없으면 알림을 그리지 않는다", () => {
+    renderForm();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

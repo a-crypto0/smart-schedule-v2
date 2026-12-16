@@ -18,6 +18,7 @@ vi.mock("@/server/firebase/firestore", async (importOriginal) => ({
 import { fakeFirebase, fakeWritesTo, resetFakeFirebase, seedFakeUser } from "@/server/firebase/fakeFirebaseAdmin";
 import { invalidateMaintenanceFlagCache } from "@/server/firebase/admin";
 import { DELETE, POST } from "./todos";
+import { todoContentKey } from "@/domain/schedule/undoPrecondition";
 
 const ADMIN = "Bearer admin";
 const STAFF = "Bearer staff1";
@@ -152,6 +153,49 @@ describe("POST /api/todos — 사회복지사는 담당 대상자의 할 일만"
 
   it.each([[[]], [Array.from({ length: 201 }, () => item())]])("항목이 0건이거나 200건을 넘으면 400 invalid-todo-batch", async (items) => {
     await expectRejected(await send("POST", { items }), 400, "invalid-todo-batch");
+  });
+});
+
+// 실행 취소의 전제(`domain/schedule/undoPrecondition.ts`) — 되돌릴 할 일을 그 사이 누가 고쳤으면(완료 표시 포함) 409이고 쓰지 않는다.
+describe("POST /api/todos — 실행 취소의 전제", () => {
+  const written = { date: "2026-11-20", clientId: "mine", content: "상담", isDone: false, visibleToWorkers: false };
+
+  it("내가 쓴 모습 그대로면 되돌린다", async () => {
+    const response = await send("POST", { items: [item({ id: "t-mine", content: "되돌린 내용", ifCurrent: todoContentKey(written) })] });
+    expect(response.status).toBe(200);
+    expect(fakeWritesTo("todos/")[0].data).toMatchObject({ content: "되돌린 내용" });
+  });
+
+  it.each([
+    ["내용", { content: "다른 사람이 고침" }],
+    ["완료 표시", { isDone: true }],
+    ["공개 범위", { visibleToWorkers: true }],
+  ])("그 사이 누가 %s을(를) 바꿨으면 409 todo-changed-since-edit", async (_label, change) => {
+    fakeFirebase.docs.set("todos/t-mine", { ...STORED, clientId: "mine", clientName: "김담당", ...change });
+    await expectRejected(
+      await send("POST", { items: [item({ id: "t-mine", ifCurrent: todoContentKey(written) })] }), 409, "todo-changed-since-edit",
+    );
+  });
+
+  it("사회복지사의 범위 밖 할 일은 견주지 않고 범위 판정이 막는다", async () => {
+    await expectRejected(
+      await send("POST", { items: [item({ id: "t-other", clientId: "other", ifCurrent: "[\"짐작\"]" })] }), 403, "unassigned-client",
+    );
+  });
+
+  it("관리자는 센터 공통 할 일도 견준다", async () => {
+    const center = { ...written, clientId: null, content: "다른 내용" };
+    await expectRejected(
+      await send("POST", { items: [item({ id: "t-center", clientId: null, ifCurrent: todoContentKey(center) })] }, ADMIN),
+      409, "todo-changed-since-edit",
+    );
+  });
+
+  it.each([
+    ["새 할 일에", item({ ifCurrent: "[]" })],
+    ["빈 키", item({ id: "t-mine", ifCurrent: "" })],
+  ])("전제는 고치는 할 일에만 — %s 보내면 400", async (_label, body) => {
+    await expectRejected(await send("POST", { items: [body] }), 400, "invalid-todo-input");
   });
 });
 

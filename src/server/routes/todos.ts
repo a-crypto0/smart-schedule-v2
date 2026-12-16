@@ -13,14 +13,18 @@ import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { isClientAssignedTo, staffClientMutationError } from "@/domain/access/permissions";
 import { meterRoute } from "@/server/firebase/readMeter";
+import {
+  firstChangedSinceEdit,
+  isContentKey,
+  todoContentKey,
+  writtenTodoContent,
+  type TodoWrite,
+} from "@/domain/schedule/undoPrecondition";
 
-type TodoInput = Pick<Todo, "date" | "clientId" | "content"> & {
+type TodoInput = TodoWrite & {
   id?: string;
-  isDone?: boolean;
-  startTime?: string;
-  endTime?: string;
-  /** 담당 지원인력에게도 보이기(B5-013). 빠지면 수정은 기존 값, 새 할 일은 false(사회복지사만). */
-  visibleToWorkers?: boolean;
+  /** 실행 취소의 전제 — 지금 문서의 사람이 적는 칸 키(`todoContentKey`). 다르면 409 `todo-changed-since-edit`. 고치는 할 일에만 */
+  ifCurrent?: string;
 };
 
 function validateTodoInput(value: unknown): TodoInput {
@@ -37,7 +41,8 @@ function validateTodoInput(value: unknown): TodoInput {
     (item.isDone !== undefined && typeof item.isDone !== "boolean") ||
     (item.startTime !== undefined && (typeof item.startTime !== "string" || !isValidTimeString(item.startTime))) ||
     (item.endTime !== undefined && (typeof item.endTime !== "string" || !isValidTimeString(item.endTime))) ||
-    (item.visibleToWorkers !== undefined && typeof item.visibleToWorkers !== "boolean")
+    (item.visibleToWorkers !== undefined && typeof item.visibleToWorkers !== "boolean") ||
+    (item.ifCurrent !== undefined && (!isContentKey(item.ifCurrent) || item.id === undefined))
   ) {
     throw new Error("invalid-todo-input");
   }
@@ -52,18 +57,8 @@ function validateTodoInput(value: unknown): TodoInput {
     ...(typeof item.isDone === "boolean" && { isDone: item.isDone }),
     ...(item.startTime && item.endTime && { startTime: item.startTime, endTime: item.endTime }),
     ...(typeof item.visibleToWorkers === "boolean" && { visibleToWorkers: item.visibleToWorkers }),
+    ...(item.ifCurrent !== undefined && { ifCurrent: item.ifCurrent }),
   };
-}
-
-/**
- * 저장할 공개 범위(B5-013). 문서를 통째로 바꾸므로(`transaction.set`) 값을 늘 적는다.
- * - 요청에 없으면 수정은 기존 값을 지킨다 — 끌어 옮기기처럼 필드를 모르는 경로가 공개를 조용히 닫거나 열지 않게.
- * - 기본은 false(사회복지사만). 필드가 없던 기존 할 일도 false다.
- * - 센터 공통(대상자 없음) 할 일은 지원인력이 볼 길이 없으므로(rules) 늘 false로 둔다.
- */
-function resolveVisibleToWorkers(item: TodoInput, existing: Todo | undefined): boolean {
-  if (!item.clientId) return false;
-  return item.visibleToWorkers ?? (existing?.visibleToWorkers === true);
 }
 
 function mapTodoDoc(doc: { id: string; data(): DocumentData | undefined }): Todo {
@@ -136,6 +131,15 @@ export async function POST(request: NextRequest) {
       items.forEach((item) => { if (item.clientId) clientIds.add(item.clientId); });
       existingById.forEach((todo) => { if (todo.clientId) clientIds.add(todo.clientId); });
       const clients = await loadClients(transaction, clientIds);
+      // 실행 취소의 전제 — 되돌릴 할 일을 그 사이 누가 고쳤으면(완료 표시 포함) 다른 판정보다 먼저 거부한다.
+      const expectations = items.flatMap((item) => {
+        const existing = item.id && item.ifCurrent !== undefined ? existingById.get(item.id) : undefined;
+        return existing ? [{
+          id: existing.id, expected: item.ifCurrent!, current: todoContentKey(existing),
+          clientIds: [item.clientId, existing.clientId],
+        }] : [];
+      });
+      if (firstChangedSinceEdit(expectations, editor, clients)) throw new Error("todo-changed-since-edit");
 
       for (const item of items) {
         const existing = item.id ? existingById.get(item.id) : undefined;
@@ -148,14 +152,10 @@ export async function POST(request: NextRequest) {
         if (item.clientId && client?.isActive !== true) throw new Error("invalid-client");
 
         const ref = item.id ? db.collection("todos").doc(item.id) : db.collection("todos").doc();
+        // 사람이 적는 칸(완료 표시·공개 범위를 지금 값으로 채우는 규칙 포함)은 화면이 실행 취소 전제를 세는 함수와 같다.
         const data = {
-          date: item.date,
-          clientId: item.clientId,
+          ...writtenTodoContent(item, existing),
           clientName: client?.name ?? "",
-          content: item.content,
-          isDone: item.isDone ?? existing?.isDone ?? false,
-          ...(item.startTime && item.endTime && { startTime: item.startTime, endTime: item.endTime }),
-          visibleToWorkers: resolveVisibleToWorkers(item, existing),
           createdBy: existing?.createdBy ?? editor.uid,
           updatedBy: editor.uid,
           createdAt: existing?.createdAt ?? now,

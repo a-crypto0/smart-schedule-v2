@@ -6,6 +6,7 @@ import { ScheduleModal } from "@/features/calendar/modals/ScheduleModal";
 import { TodoModal } from "@/features/calendar/modals/TodoModal";
 import { HouseCoachModal } from "@/features/coach/HouseCoachModal";
 import type { ScheduleEditorApi } from "@/services/schedule.service";
+import type { ScheduleContent, TodoWrite } from "@/domain/schedule/undoPrecondition";
 import type {
   Client, CoachModalState, HouseCoachConfig, Schedule, ScheduleModalState, Todo,
   TodoModalState, Worker,
@@ -29,8 +30,8 @@ interface Props {
   onCloseTodo: () => void;
   onCloseCoach: () => void;
   /** 시나리오 모드에서는 실행취소 스택에 넣지 않는다(스냅샷은 세션 상태다). */
-  onScheduleEdited?: (before: Schedule) => void;
-  onTodoEdited: (before: Todo) => void;
+  onScheduleEdited?: (before: Schedule, written: ScheduleContent) => void;
+  onTodoEdited: (before: Todo, written: TodoWrite) => void;
 }
 
 export function CalendarEditModals({

@@ -307,8 +307,8 @@ export function UnifiedCalendar({ initialClients = [], initialDate, initialScena
         model={vm}
         editorApi={scenarioActive ? scenario.editorApi : undefined}
         onDateAction={actions.selectDateAction}
-        onScheduleEdited={scenarioActive ? undefined : (before) => pushUndo({ kind: "schedule", before })}
-        onTodoEdited={(before) => pushUndo({ kind: "todo", before })}
+        onScheduleEdited={scenarioActive ? undefined : (before, written) => pushUndo({ kind: "schedule", before, written })}
+        onTodoEdited={(before, written) => pushUndo({ kind: "todo", before, written })}
         activeDrag={activeDrag}
         copyMode={copyMode}
       />

@@ -10,7 +10,7 @@
 // 원본에서 다시 만든다.
 //
 // 호출부: admin/accounts(생성) · admin/users/[uid](이름·역할·소속·메모) ·
-//         .../active(활성 토글) · .../approval(승인·거절).
+//         .../active(활성 토글) · .../approval(승인·거절) · 운영 스크립트 `scripts/migrate-roles.ts`(roles 백필 — 사용자 쓰기와 같은 배치, 설계 D2-02).
 // 부르지 않는 곳과 이유:
 //   - signup — 가입 직후는 항상 승인 대기(isActive=false)라 디렉터리 대상이 될 수 없다.
 //     실제로 들어오는 시점은 승인(approval)이다.
@@ -41,17 +41,24 @@ export function queueWorkerDirectoryUpdate(
   user: Parameters<typeof workerDirectoryEntryOf>[0],
   now: string,
 ): void {
-  const entry = workerDirectoryEntryOf(user);
+  queueWorkerDirectoryUpdates(batch, db, [{ uid, user }], now);
+}
+
+/** 여러 사람의 항목을 병합 한 번으로 — 같은 문서에 여러 번 쓰지 않는다(쓰기 1건). 운영 스크립트가 사용자 쓰기 묶음마다 쓴다. */
+export function queueWorkerDirectoryUpdates(
+  batch: MergeSetWriter,
+  db: Firestore,
+  users: ReadonlyArray<{ uid: string; user: Parameters<typeof workerDirectoryEntryOf>[0] }>,
+  now: string,
+): void {
+  if (users.length === 0) return;
+  const entries = Object.fromEntries(users.map(({ uid, user }) => {
+    const entry = workerDirectoryEntryOf(user);
+    return [uid, entry ? directoryEntryMergePayload(entry, WORKER_DIRECTORY_OPTIONAL_FIELDS) : FieldValue.delete()];
+  }));
   batch.set(
     db.collection(DIRECTORIES_COLLECTION).doc(WORKER_DIRECTORY_DOC_ID),
-    {
-      entries: {
-        [uid]: entry
-          ? directoryEntryMergePayload(entry, WORKER_DIRECTORY_OPTIONAL_FIELDS)
-          : FieldValue.delete(),
-      },
-      updatedAt: now,
-    },
+    { entries, updatedAt: now },
     { merge: true },
   );
 }

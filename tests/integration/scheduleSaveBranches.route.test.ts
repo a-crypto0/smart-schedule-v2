@@ -12,7 +12,7 @@
 //    범위를 대상자 상태·인력보다 먼저 보기(설계 D3-05), staff의 지운(비활성) 담당 대상자 근무 옮기기·삭제(없는 대상자와 같은 400
 //    client-not-found — 사용자 결정 2026-11-25),
 //    일일 한도(시니어 하드·방문형 경고), 돌봄코치 연간 한도(전년 12/31 야간의 몫·고치는 근무 제외), 커밋 전 쓰기 상한(저장·삭제 경계 95/96건),
-//    같은 근무를 동시에 두 번 지우기.
+//    같은 근무를 동시에 두 번 지우기, 실행 취소의 전제(그 사이 바뀐 근무 되돌리기·지우기).
 //
 // 실행: npm run test:integration (firebase emulators:exec가 FIRESTORE_EMULATOR_HOST를 세팅).
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +32,7 @@ vi.mock("firebase-admin/auth", () => ({
 import { DELETE, POST } from "@/app/api/schedules/route";
 import { getAdminDb, invalidateMaintenanceFlagCache } from "@/server/firebase/admin";
 import type { Firestore } from "@/server/firebase/firestore";
+import { scheduleContentKey } from "@/domain/schedule/undoPrecondition";
 
 // 다른 통합 테스트 파일과 같은 시각에 돌아도 서로의 데이터를 지우지 않게 프로젝트를 나눈다. 실제 `getAdminDb`는 첫 앱을 쓰므로
 // 이 앱이 첫 앱이어야 한다(beforeAll에서 확인).
@@ -309,6 +310,38 @@ describe("입구 — 본문·id", () => {
     await expectRejectedWithoutWrites(() => post([shift({ id: "real", startTime: "13:00", endTime: "14:00" }), shift({ id: "ghost", date: "2026-06-12" })]),
       { status: 400, error: "schedule-not-found", bucket: "consumed" });
     expect((await db().collection("schedules").doc("ghost").get()).exists).toBe(false);
+  });
+});
+
+// 실행 취소의 전제(`domain/schedule/undoPrecondition.ts`) — 되돌릴 근무를 그 사이 누가 고쳤으면 실제 트랜잭션에서도 아무것도 바꾸지 않는다.
+describe("실행 취소의 전제 — 그 사이 누가 고쳤으면 409 schedule-changed-since-edit", () => {
+  const written = shift();
+  const undo = (over: Record<string, unknown> = {}) => shift({ id: "e1", endTime: "10:00", undo: true, ifCurrent: scheduleContentKey(written), ...over });
+
+  it("되돌리기 — 고친 모습이 그대로면 저장하고, 누가 바꿨으면 거부한다", async () => {
+    await seedSchedule("e1", { endTime: "12:00" });
+    await expectRejectedWithoutWrites(() => post([undo()]), { status: 409, error: "schedule-changed-since-edit", bucket: "consumed" });
+
+    await seedSchedule("e1");
+    expect((await post([undo()])).status).toBe(200);
+    expect((await db().collection("schedules").doc("e1").get()).data()).toMatchObject({ endTime: "10:00" });
+  });
+
+  it("복사로 만든 근무 지우기 — 누가 바꿨으면 지우지 않는다", async () => {
+    await seedSchedule("e1", { workerId: "w2" });
+    await expectRejectedWithoutWrites(
+      () => send("DELETE", { ids: ["e1"], ifCurrent: { e1: scheduleContentKey(written) } }),
+      { status: 409, error: "schedule-changed-since-edit", bucket: "consumed" },
+    );
+    expect((await db().collection("schedules").doc("e1").get()).exists).toBe(true);
+  });
+
+  it("사회복지사의 담당 밖 근무는 견주지 않고 403 — 내용을 키로 짐작해 볼 수 없다", async () => {
+    await seedSchedule("e1", { clientId: "c3" });
+    await expectRejectedWithoutWrites(
+      () => post([undo({ clientId: "c3", ifCurrent: "[\"짐작\"]" })], "staff-1"),
+      { status: 403, error: "unassigned-client", bucket: "consumed", uid: "staff-1" },
+    );
   });
 });
 
