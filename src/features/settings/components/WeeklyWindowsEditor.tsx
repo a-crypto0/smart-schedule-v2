@@ -12,6 +12,9 @@ import { MAX_WINDOWS_PER_DAY } from "@/domain/availability/availability";
 import { WEEKDAY_LABELS } from "@/constants";
 
 const DEFAULT_WINDOW: TimeWindow = { startTime: "09:00", endTime: "18:00" };
+// 시각 칸 — 5.5rem(글자 + 시계 단추가 들어가는 최소)부터 7rem까지. 좁은 화면에서 줄어들되 글자가 잘리지 않고, 지우기(×)가 다음 줄로 간다.
+// 너비는 감싸는 칸이 정한다 — `.settings-input`의 w-full이 입력칸에 붙은 너비 유틸리티를 덮어쓴다(globals.css의 @layer 밖 정의).
+const TIME_FIELD_BOX = "min-w-[5.5rem] max-w-[7rem] flex-1";
 
 interface Props {
   value: WeeklyWindows | undefined;
@@ -56,8 +59,9 @@ export function WeeklyWindowsEditor({ value, onChange, disabled, unsetLabel }: P
         </span>
       </label>
 
+      {/* 요일 카드는 폭만큼 가로로 늘어놓는다(열 최소 20rem — 대상자 편집기·근무 불가 화면 어디서나 칸 폭에 맞춘다). */}
       {!isUnset && (
-        <div className="space-y-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2">
           {WEEKDAY_LABELS.map((label, dow) => {
             const windows = value?.[dow];
             const enabled = windows !== undefined;
@@ -91,38 +95,15 @@ export function WeeklyWindowsEditor({ value, onChange, disabled, unsetLabel }: P
                 {enabled && (
                   <div className="mt-2 space-y-1.5">
                     {windows.map((window, index) => (
-                      <div key={index} className="flex items-center gap-1.5 text-sm">
-                        <TimeInput
-                          allowEndOfDay
-                          className="form-input h-9 w-28"
-                          value={window.startTime}
-                          disabled={disabled}
-                          aria-label={`${label}요일 ${index + 1}번째 구간 시작`}
-                          onChange={(value) => setDay(dow, windows.map((w, i) =>
-                            i === index ? { ...w, startTime: value } : w))}
-                        />
-                        <span className="text-muted-foreground">~</span>
-                        <TimeInput
-                          allowEndOfDay
-                          className="form-input h-9 w-28"
-                          value={window.endTime}
-                          disabled={disabled}
-                          aria-label={`${label}요일 ${index + 1}번째 구간 종료`}
-                          onChange={(value) => setDay(dow, windows.map((w, i) =>
-                            i === index ? { ...w, endTime: value } : w))}
-                        />
-                        {windows.length > 1 && (
-                          <button
-                            type="button"
-                            disabled={disabled}
-                            className="w-9 h-9 text-gray-400 hover:text-red-500"
-                            aria-label={`${label}요일 ${index + 1}번째 구간 삭제`}
-                            onClick={() => setDay(dow, windows.filter((_, i) => i !== index))}
-                          >
-                            ×
-                          </button>
-                        )}
-                      </div>
+                      <TimeWindowRow
+                        key={index}
+                        dayLabel={label}
+                        index={index}
+                        window={window}
+                        disabled={disabled}
+                        onChange={(next) => setDay(dow, windows.map((w, i) => (i === index ? next : w)))}
+                        onRemove={windows.length > 1 ? () => setDay(dow, windows.filter((_, i) => i !== index)) : undefined}
+                      />
                     ))}
                   </div>
                 )}
@@ -130,6 +111,53 @@ export function WeeklyWindowsEditor({ value, onChange, disabled, unsetLabel }: P
             );
           })}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** 한 요일의 구간 한 줄 — 시작 ~ 종료(24시간제), 구간이 둘 이상이면 지우기. */
+function TimeWindowRow({ dayLabel, index, window, disabled, onChange, onRemove }: {
+  dayLabel: string;
+  index: number;
+  window: TimeWindow;
+  disabled?: boolean;
+  onChange: (next: TimeWindow) => void;
+  onRemove?: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-sm">
+      <div className={TIME_FIELD_BOX}>
+        <TimeInput
+          allowEndOfDay
+          className="settings-input"
+          value={window.startTime}
+          disabled={disabled}
+          aria-label={`${dayLabel}요일 ${index + 1}번째 구간 시작`}
+          onChange={(value) => onChange({ ...window, startTime: value })}
+        />
+      </div>
+      <span className="text-muted-foreground">~</span>
+      <div className={TIME_FIELD_BOX}>
+        <TimeInput
+          allowEndOfDay
+          className="settings-input"
+          value={window.endTime}
+          disabled={disabled}
+          aria-label={`${dayLabel}요일 ${index + 1}번째 구간 종료`}
+          onChange={(value) => onChange({ ...window, endTime: value })}
+        />
+      </div>
+      {onRemove && (
+        <button
+          type="button"
+          disabled={disabled}
+          className="w-9 h-9 text-gray-400 hover:text-red-500"
+          aria-label={`${dayLabel}요일 ${index + 1}번째 구간 삭제`}
+          onClick={onRemove}
+        >
+          ×
+        </button>
       )}
     </div>
   );

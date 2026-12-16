@@ -2,6 +2,7 @@
 // 단가표의 '등급별 재가급여 월 한도액' — 그 해 등급마다 한 칸. 대상자는 등급과 데이케어 가산 체크만 갖고 한도는 여기서 계산한다
 // (정본 `domain/service/ltcMonthlyLimit.ts`, 사용자 결정 2026-12-16). 빈 칸으로 저장하면 그 등급의 한도액을 지운다.
 "use client";
+import { NumberInput } from "@/components/ui/NumberInput";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import {
@@ -88,14 +89,12 @@ export function LtcMonthlyLimitSection({ year, prices }: { year: number; prices:
               <tr key={grade} className="border-b border-border last:border-0">
                 <th scope="row" className="px-4 py-1.5 text-left font-normal text-foreground">{grade}</th>
                 <td className="px-4 py-1.5 text-right">
-                  <input
-                    type="text"
-                    inputMode="numeric"
+                  <NumberInput
                     aria-label={`${grade} 월 한도액`}
                     value={inputOf(grade)}
-                    onChange={(event) => setEdits({ year, values: { ...values, [grade]: event.target.value } })}
+                    onChange={(raw) => setEdits({ year, values: { ...values, [grade]: raw } })}
                     className="settings-input w-32 text-right"
-                    placeholder="예: 1520700"
+                    placeholder="예: 1,520,700"
                   />
                 </td>
                 <td className="px-4 py-1.5 text-right text-muted-foreground">

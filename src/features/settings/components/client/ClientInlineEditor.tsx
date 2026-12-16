@@ -6,6 +6,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { saveClient, hardDeleteClient } from "@/services/client.service";
+import { ClientNameField } from "./ClientNameField";
 import { AssigneeView, type StaffListEntry } from "./clientParts";
 import { AssigneePicker } from "./AssigneePicker";
 import { ClientDeactivateDialog } from "./ClientDeactivateDialog";
@@ -22,7 +23,7 @@ import { DEFAULT_TEAMS } from "@/domain/team/teamConfig";
 import { apiErrorText } from "@/domain/shared/apiErrorCodes";
 
 // 펼친 행에서 바로 편집 — 담당자·팀·한도·바우처·이월·가용성은 아래 '저장' 한 번에 보내고,
-// 이름(admin)은 따로 저장한다. 비활성화·완전 삭제도 여기서 한다.
+// 이름(admin)은 따로 저장한다(`ClientNameField`). 비활성화·완전 삭제도 여기서 한다.
 export function ClientInlineEditor({
   client,
   isAdminUser,
@@ -36,10 +37,6 @@ export function ClientInlineEditor({
   teams: string[];
   onClose: () => void;
 }) {
-  // 이름 (admin) — 클릭해야 수정 (실수 방지)
-  const [name, setName] = useState(client.name);
-  const [editingName, setEditingName] = useState(false);
-  const [savingName, setSavingName] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmingDeactivate, setConfirmingDeactivate] = useState(false);
@@ -52,23 +49,6 @@ export function ClientInlineEditor({
   const teamOptions = Array.from(
     new Set([...(teams.length ? teams : [...DEFAULT_TEAMS]), ...(form.team ? [form.team] : [])]),
   );
-
-  // 이름 변경은 별도 저장 (한도 저장과 분리)
-  const handleRename = async () => {
-    const trimmed = name.trim();
-    if (!trimmed) { toast.error("이름을 입력해주세요."); return; }
-    if (trimmed === client.name) { setEditingName(false); return; }
-    setSavingName(true);
-    try {
-      await saveClient({ name: trimmed }, client.id);
-      toast.success("이름이 변경됐습니다.");
-      setEditingName(false);
-    } catch (e) {
-      toast.error(apiErrorText(e, "이름을 바꾸지 못했습니다."));
-    } finally {
-      setSavingName(false);
-    }
-  };
 
   const handleSave = async () => {
     // 폼 → 저장 요청(변경/삭제) 규칙은 domain/client/clientEditorForm이 결정한다(테스트 있음).
@@ -110,36 +90,27 @@ export function ClientInlineEditor({
   };
 
   return (
-    <div className="mt-3 pt-3 border-t border-border space-y-4">
-      {/* 이름 — 클릭해야 수정 (admin) */}
+    <div className="mt-3 pt-3 border-t border-border space-y-5">
+      {/* 이름(따로 저장)·팀 — 한 줄 (admin) */}
       {isAdminUser && (
-        <div>
-          <p className="text-xs font-medium text-muted-foreground mb-1">이름</p>
-          {editingName ? (
-            <div className="flex gap-2">
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleRename()}
-                autoFocus
-                className="settings-input flex-1"
-              />
-              <Button size="sm" onClick={handleRename} disabled={savingName}>{savingName ? "저장 중..." : "저장"}</Button>
-              <Button size="sm" variant="secondary" onClick={() => { setName(client.name); setEditingName(false); }}>취소</Button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-foreground">{client.name}</span>
-              <button type="button" onClick={() => setEditingName(true)} className="text-xs text-primary hover:underline">수정</button>
-            </div>
-          )}
+        <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
+          <ClientNameField client={client} />
+          <div>
+            <label htmlFor={`client-team-${client.id}`} className="mb-1 flex h-6 items-center text-xs text-muted-foreground">팀</label>
+            <select id={`client-team-${client.id}`} value={form.team} onChange={(e) => setField("team", e.target.value)} className="settings-select min-w-[10rem]">
+              <option value="">(미지정)</option>
+              {teamOptions.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
         </div>
       )}
 
       {/* 담당자 — admin은 여기서 바로 배정 가능 (지원인력·계정 화면과 양방향) */}
       {isAdminUser ? (
         <div className="text-xs">
-          <p className="mb-1.5 flex items-center gap-1 font-medium text-muted-foreground">
+          <p className="mb-1.5 flex items-center gap-1 text-sm font-semibold text-foreground">
             담당자
             <InfoTip label="담당자 도움말" text="담당 지원인력을 지정해야 이 대상자의 근무를 등록할 수 있습니다. 지정하지 않으면 근무 등록 화면에서 인력 목록이 비어 보입니다. 이름 일부나 초성(예: ㄱㄱㅅ)으로 검색해 고를 수 있고, 한 명만 남으면 Enter로 바로 지정됩니다." />
           </p>
@@ -156,18 +127,6 @@ export function ClientInlineEditor({
         </div>
       )}
 
-      {isAdminUser && (
-        <div className="text-xs">
-          <p className="font-medium text-muted-foreground mb-1.5">팀</p>
-          <select value={form.team} onChange={(e) => setField("team", e.target.value)} className="settings-input">
-            <option value="">(미지정)</option>
-            {teamOptions.map((t) => (
-              <option key={t} value={t}>{t}</option>
-            ))}
-          </select>
-        </div>
-      )}
-
       <ClientLimitsEditor form={form} setField={setField} errors={errors} welfareChanged={welfareChanged} />
 
       <ClientAvailabilityEditor
@@ -178,7 +137,7 @@ export function ClientInlineEditor({
         errors={errors}
       />
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 border-t border-border pt-3">
         <Button size="sm" onClick={handleSave} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>
         <Button size="sm" variant="secondary" onClick={onClose}>닫기</Button>
       </div>

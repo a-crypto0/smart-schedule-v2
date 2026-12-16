@@ -1,6 +1,7 @@
 // src/features/settings/components/PayrollTables.tsx
 // 급여 화면의 표 셋 — 급여 표(인력 × 급여 종류), 주거코치 월급여(8항목), 상세 기록. 금액은 모두 `applyPayrollRates` 한
 // 계산에서 온다 — 급여 표의 주거코치 줄 = 주거코치 표의 총급여(설계 D6-09).
+import { NumberInput } from "@/components/ui/NumberInput";
 import { HOUSE_COACH_SHIFT_LABEL, houseCoachDayTypeLabel } from "@/constants";
 import { payrollEntryAmount, type PayrollEntry, type PayrollPaySummary, type PayrollSummary } from "@/domain/payroll/payroll";
 import type { CoachPayrollSummary } from "@/domain/payroll/coachPayroll";
@@ -66,11 +67,9 @@ export function PayrollPayTable({ pay, total, emptyText, rateInputs, onRateChang
                   <td className="px-3 py-2 text-right">{row.holidayBonusHours}h</td>
                   <td className="px-3 py-2 text-right font-semibold text-foreground">{row.totalPayableHours}h</td>
                   <td className="px-3 py-2 text-right">
-                    <input
-                      type="text"
-                      inputMode="numeric"
+                    <NumberInput
                       value={rateInputs[key] ?? ""}
-                      onChange={(e) => onRateChange(key, e.target.value)}
+                      onChange={(raw) => onRateChange(key, raw)}
                       placeholder={wagePlaceholder(rateInputs, row.workerId, defaultRate)}
                       aria-label={`${row.workerName} ${row.payType} 시급`}
                       className="w-28 h-8 px-2 text-right text-sm bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"

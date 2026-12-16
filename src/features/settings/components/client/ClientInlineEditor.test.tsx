@@ -120,7 +120,7 @@ describe("ClientInlineEditor 저장 요청", () => {
     // 바우처 서울시(두 번째 칸)를 지우고, 데이케어 가산을 풀고, 1회 이용시간도 지운다.
     fireEvent.change(numberInputs()[1], { target: { value: "" } });
     fireEvent.click(screen.getByRole("checkbox", { name: /데이케어 월 15회 이상/ }));
-    fireEvent.change(screen.getByLabelText("1회 이용시간 (시간)"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("1회 이용시간"), { target: { value: "" } });
     // 자정 분할을 끄고, 시간대 지정을 끈다(미설정 = 키 삭제).
     fireEvent.click(screen.getByRole("checkbox", { name: /자정 기준 가산 분할/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /시간대 지정/ }));
@@ -148,7 +148,7 @@ describe("ClientInlineEditor 저장 요청", () => {
 
   it("숫자가 아닌 값이 있으면 저장하지 않고 칸 아래에 안내한다", async () => {
     renderEditor(FULL);
-    fireEvent.change(screen.getByLabelText("1회 이용시간 (시간)"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("1회 이용시간"), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "저장" }));
     expect(mocks.saveClient).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledWith("입력값을 확인해주세요.");

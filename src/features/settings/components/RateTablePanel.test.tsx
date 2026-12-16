@@ -48,7 +48,7 @@ function fillAndSave() {
   fireEvent.click(screen.getByRole("button", { name: "+ 단가 추가" }));
   fireEvent.change(screen.getByPlaceholderText("예: 180"), { target: { value: "60" } });
   fireEvent.change(screen.getByPlaceholderText("예: 360"), { target: { value: "90" } });
-  fireEvent.change(screen.getByPlaceholderText("예: 41820"), { target: { value: "20000" } });
+  fireEvent.change(screen.getByPlaceholderText("예: 41,820"), { target: { value: "20000" } });
   fireEvent.click(screen.getByRole("button", { name: "저장" }));
 }
 
@@ -98,7 +98,7 @@ describe("RateTablePanel 등급별 월 한도액", () => {
 
   it("등급마다 한 칸 — 저장된 한도액과 데이케어 가산 때 금액을 보이고, 한도액 행은 방문 단가 구간으로 세지 않는다", () => {
     render(<RateTablePanel />);
-    expect(limitInput("3등급").value).toBe("1500000");
+    expect(limitInput("3등급").value).toBe("1,500,000");
     expect(limitInput("1등급").value).toBe("");
     const row3 = limitInput("3등급").closest("tr")!;
     expect(row3.textContent).toContain("+20% 1,800,000원");
@@ -120,11 +120,12 @@ describe("RateTablePanel 등급별 월 한도액", () => {
     ]);
   });
 
-  it("숫자가 아니면 저장하지 않고 그 등급을 알린다", () => {
+  // 칸은 숫자만 받고 쉼표로 자릿수를 보인다(components/ui/NumberInput) — 글자는 들어가지 않아 저장 검증까지 가지 않는다.
+  it("글자는 칸에 들어가지 않고, 숫자는 쉼표로 자릿수를 나눠 보인다", () => {
     render(<RateTablePanel />);
     fireEvent.change(limitInput("2등급"), { target: { value: "백만" } });
-    fireEvent.click(screen.getByRole("button", { name: "한도액 저장" }));
-    expect(screen.getByRole("alert").textContent).toBe("2등급 월 한도액을 원 단위 숫자로 입력하세요.");
-    expect(services.saveUnitPricesBatch).not.toHaveBeenCalled();
+    expect(limitInput("2등급").value).toBe("");
+    fireEvent.change(limitInput("2등급"), { target: { value: "1520700원" } });
+    expect(limitInput("2등급").value).toBe("1,520,700");
   });
 });
