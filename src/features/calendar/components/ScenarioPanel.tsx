@@ -109,7 +109,7 @@ export function ScenarioPanel({
   };
 
   return (
-    <Drawer title={`시나리오 비교 — ${year}년 ${month}월`} backdropLabel="시나리오 패널 닫기" widthClassName="w-96 max-w-[92vw]" onClose={onClose} busy={creating}>
+    <Drawer title={`시나리오 비교 — ${year}년 ${month}월`} backdropLabel="시나리오 패널 닫기" widthClassName="w-96 max-w-[92vw]" onClose={onClose} busy={creating} dirty={newName.trim().length > 0}>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         <p className="text-xs leading-relaxed text-gray-500">
           엑셀에서 시트를 하나 복사하듯, 이번 달 근무표를 <strong>복사본(시나리오)</strong>으로 만들어

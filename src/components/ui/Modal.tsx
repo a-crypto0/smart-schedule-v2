@@ -1,7 +1,9 @@
 // src/components/ui/Modal.tsx
 // 입력·확인 창 한 벌 — 바탕 누름·Esc·닫기 단추로 닫고, 포커스·Tab·뒤 화면 스크롤은 `useModalDialog`가 맡는다.
+// 바탕 누름·Esc는 안에서 입력을 바꿨으면 먼저 묻는다(`useDiscardConfirm`) — 닫기 단추는 묻지 않는다.
 "use client";
 import { useId, useRef } from "react";
+import { useDiscardConfirm } from "@/components/ui/useDiscardConfirm";
 import { useModalDialog } from "@/components/ui/useModalDialog";
 
 interface ModalProps {
@@ -9,18 +11,22 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  /** 바탕 누름·Esc 전에 물을지 — 없으면 창 안의 입력 이벤트로 판단, `false`는 묻지 않는다(확인 창의 체크 칸). */
+  dirty?: boolean;
 }
 
-export function Modal({ isOpen, onClose, title, children }: ModalProps) {
+export function Modal({ isOpen, onClose, title, children, dirty }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
-  useModalDialog(dialogRef, isOpen, { onEscape: onClose });
+  const confirmDiscard = useDiscardConfirm(dialogRef, isOpen, dirty);
+  const dismiss = () => confirmDiscard(onClose);
+  useModalDialog(dialogRef, isOpen, { onEscape: dismiss });
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/40" onClick={dismiss} />
       {/* Mobile: bottom sheet / Desktop: centered modal */}
       <div
         ref={dialogRef}

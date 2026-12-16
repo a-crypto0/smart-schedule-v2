@@ -308,6 +308,42 @@ test("근무 창은 열면 포커스가 창으로 가고, Tab이 창 밖으로 �
   await expectNoAppError(page);
 });
 
+// 입력 중 닫기 확인(useDiscardConfirm, A6-046) — 실제 브라우저의 입력 이벤트·바탕 누름·네이티브 확인 창까지.
+test("근무 창에 입력한 뒤 Esc·바탕으로 닫으려 하면 먼저 묻고, '취소'면 입력이 남는다", async ({ page }) => {
+  await login(page);
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  const asked = [];
+  let accept = false;
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    void (accept ? d.accept() : d.dismiss());
+  });
+  const opener = page.getByRole("button", { name: "근무 추가" }).first();
+  const dialog = page.getByRole("dialog", { name: "근무 추가" });
+
+  // 입력하지 않았으면 묻지 않고 닫는다.
+  await opener.click();
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(asked).toEqual([]);
+
+  await opener.click();
+  await page.getByLabel("메모", { exact: true }).fill("입력 확인");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toBe("입력한 내용이 저장되지 않았습니다. 닫을까요?");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByLabel("메모", { exact: true })).toHaveValue("입력 확인");
+
+  // 바탕(창 바깥 왼쪽 위)을 누르면 다시 묻고, '확인'이면 닫는다.
+  accept = true;
+  await page.mouse.click(5, 5);
+  await expect.poll(() => asked.length).toBe(2);
+  await expect(dialog).toHaveCount(0);
+  await expectNoAppError(page);
+});
+
 // 끌기(옮기기) — 실제 브라우저의 마우스 센서(8px 움직여야 시작)·칸 판정·저장까지. 끄는 동안 다시 그리는 양을 줄이면서
 // (U04 — 센서 설정 상수·칸의 놓기 상태 분리·카드 memo) 끌기 자체가 깨지지 않는지 지킨다.
 test("근무 카드를 옆 날짜로 끌어 놓으면 그 날로 옮겨진다", async ({ page }) => {

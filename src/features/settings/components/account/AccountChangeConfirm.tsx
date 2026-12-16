@@ -146,7 +146,7 @@ export function useAccountChangeConfirm() {
   };
   const title = pending ? describeAccountChange(pending.account, pending.change, null, "").title : "";
   const dialog = pending ? (
-    <Modal isOpen onClose={() => finish(null)} title={title}>
+    <Modal isOpen onClose={() => finish(null)} title={title} dirty={false}>
       <AccountChangeConfirmBody
         account={pending.account}
         change={pending.change}

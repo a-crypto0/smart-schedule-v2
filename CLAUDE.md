@@ -55,7 +55,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증: 2026-12-16 `fa72077`(표 보기 가상화) + 창·서랍 패널 접근성(남은 과제 7) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
+최신 검증: 2026-12-16 `a3dc08d`(서랍 패널 접근성·장기요양 등급별 월 한도액) + 입력 중 닫기 확인(A6-046) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 
@@ -108,6 +108,8 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
   오른쪽 서랍 패널(일괄 작업·자동 생성·패턴·바우처·시나리오·주거코치 가져오기·연차 자동배치)은 `components/ui/Drawer` 한 벌이 바탕·제목·닫기 단추를 그리고
   같은 훅을 쓴다 — 저장 중(`busy`)에는 바탕·×·Esc·취소로 닫지 않는다(읽는 중은 닫힌다). 근무표 상단 메뉴 항목은 메뉴와 함께 사라지므로 `CommandMenu`가
   포커스를 메뉴 단추로 돌려주고, 그 항목이 연 창·서랍도 닫으면 그 단추로 돌아온다.
+  `Modal`·`Drawer`의 바탕 누름·Esc는 열린 뒤 안에서 입력을 바꿨으면 먼저 묻는다(`components/ui/useDiscardConfirm` — 닫기 단추·취소는 묻지 않는다,
+  확인 창의 체크 칸은 `dirty={false}`, A6-046). 휴대폰에서 자판을 내리려고 위쪽 바탕을 누르면 입력이 사라지던 길이다.
 - 근무표는 주소 `?open=add|summary|worker-schedule`로 해당 창을 연 채 시작한다(홈 바로 가기·대상자 카드).
   만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 
@@ -670,7 +672,5 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    사용자 결정: 2026-11-24 날짜 락은 센터 전체 단위 그대로(`schedule-busy`가 잦으면 다시 본다)·역할을 로그인 토큰(custom claims)에 넣지 않는다. 2026-11-25 사회복지사에게
    지운(비활성) 대상자는 없는 대상자(`client-not-found` — 정리는 관리자). 2026-11-30 로컬 권한 설정 좁힘(추적 끊기는 나중)·AI 근무표 조정은 이름이 나온 대상자만·
    근무 불가 사유는 계속 저장·할 일 내용은 변경 이력에 남김(730일)·가입 신청 정보는 지금처럼 최소.
-7. **창 접근성 — 화면을 덮는 창과 서랍 패널은 했다**(2026-12-16 — 위 '화면 배치'의 `useModalDialog`·`Drawer`). 남은 것: 입력 중 바깥 누름 확인
-   (창·서랍의 바탕을 누르면 입력이 확인 없이 사라진다, A6-046 나머지).
-8. 실행 취소 스택(`src/features/calendar/components/useUndoStack.ts`)은 편집 직전 문서를 그대로 되돌려, 그 사이 다른 사람이 같은 근무를 고쳤으면 덮어쓴다(버전 비교 없음 —
+7. 실행 취소 스택(`src/features/calendar/components/useUndoStack.ts`)은 편집 직전 문서를 그대로 되돌려, 그 사이 다른 사람이 같은 근무를 고쳤으면 덮어쓴다(버전 비교 없음 —
    서버가 겹침·한도는 다시 판정한다. 분해 계획 부록 C에서 옮김).
