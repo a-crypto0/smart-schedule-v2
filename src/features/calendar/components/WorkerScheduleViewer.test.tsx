@@ -119,9 +119,12 @@ describe("바깥 누르기로 닫기", () => {
     expect(screen.getByRole("button", { name: "박지원" }).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("Esc는 그대로 닫는다", () => {
+  it("열면 창으로 포커스가 가고, Esc는 그대로 닫는다", () => {
     const { onClose } = renderViewer();
-    fireEvent.keyDown(window, { key: "Escape" });
+    const dialog = screen.getByRole("dialog", { name: "지원인력 근무표 열람" });
+    expect(document.activeElement).toBe(dialog);
+    // 실제 키는 포커스를 가진 요소에서 문서로 올라간다.
+    fireEvent.keyDown(dialog, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
