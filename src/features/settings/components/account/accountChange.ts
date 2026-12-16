@@ -1,7 +1,7 @@
 // src/features/settings/components/account/accountChange.ts
 // 계정 사용 중지·다시 켜기·역할 변경의 확인 창 내용(설계 D4-02 ①④ · E18) — 무엇을 셀지와 보일 문장. 창은 `AccountChangeConfirm.tsx`.
 // 사용 중지·역할 변경은 근무·담당을 손대지 않는다 — 남은 근무는 다시 저장할 수 없고(지우기는 된다), 담당은 대상자 화면에서 뺀다.
-// ⚠️ 담당 배열(`assignedStaffIds`)은 사회복지사와 지원인력이 함께 쓴다 — 사회복지사에 지원인력을 더하면(staff → worker) 예전에
+// ⚠️ 담당 배열(`assigneeIds`)은 사회복지사와 지원인력이 함께 쓴다 — 사회복지사에 지원인력을 더하면(staff → worker) 예전에
 // 관리하던 대상자 전부에 지원인력으로 배정할 수 있게 되고, 반대면 지원인력으로 맡던 대상자를 고칠 수 있게 된다. 그래서 알린다.
 import { formatRoleLabels, getUserRoles } from "@/domain/access/roles";
 import type { AccountFollowUpWants, AccountFollowUps } from "@/services/account-followups.service";

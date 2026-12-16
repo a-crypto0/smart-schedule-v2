@@ -4,7 +4,7 @@ import { buildTeamGroups, clientIdsForTeams, fullySelectedTeamNames } from "@/fe
 import type { Client } from "@/types";
 
 const client = (id: string, name: string, team?: string): Client => ({
-  id, name, team, assignedStaffIds: [], isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
+  id, name, team, assigneeIds: [], isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
 });
 
 describe("buildTeamGroups", () => {

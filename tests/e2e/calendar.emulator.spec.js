@@ -757,7 +757,7 @@ test.describe("지난달 복사 원본 — 대상자-월 서버 캐시", () => {
     for (const [clientId, { name, days, team }] of Object.entries(CLIENTS)) {
       await db.collection("clients").doc(clientId).set({
         name, isActive: true, createdAt: now.toISOString(), ...(team && { team }),
-        assignedStaffIds: clientId === "client-copy-mine-e2e" ? [staffUid] : [],
+        assigneeIds: clientId === "client-copy-mine-e2e" ? [staffUid] : [],
       });
       if (hasDirectory) await directory.update(new FieldPath("entries", clientId), { name, ...(team && { team }) });
       for (const day of days) await shift(`${clientId}-${day}`, clientId, lastMonthDay(day), "10:00", "11:00");

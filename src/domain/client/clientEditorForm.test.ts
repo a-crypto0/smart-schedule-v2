@@ -8,7 +8,7 @@ import { groupSchedulesByClient } from "@/domain/schedule/summaryAggregation";
 import type { Client, Schedule } from "@/types";
 
 const form = (over: Partial<ClientEditorFormValues> = {}): ClientEditorFormValues => ({
-  voucher: { 복지부: "", 서울시: "", 지역구: "" },
+  voucher: { national: "", metro: "", district: "" },
   carryoverStartMonth: "1",
   carryoverStartYear: "",
   initialCarryover: "",
@@ -25,7 +25,7 @@ const form = (over: Partial<ClientEditorFormValues> = {}): ClientEditorFormValue
   availableWindows: undefined,
   defaultSessionHours: "",
   team: "",
-  assignedStaffIds: [],
+  assigneeIds: [],
   isAdmin: true,
   ...over,
 });
@@ -34,11 +34,11 @@ describe("buildClientEditorUpdate", () => {
   it("sums the 활동지원 monthly limit from the three funding sources", () => {
     // 활동지원 한도는 직접 입력이 아니라 재원 합계로 정해진다.
     const { updates } = buildClientEditorUpdate(form({
-      voucher: { 복지부: "40", 서울시: "10", 지역구: "5" },
+      voucher: { national: "40", metro: "10", district: "5" },
     }));
 
     expect(updates.serviceLimits?.["활동지원"]).toBe(55);
-    expect(updates["활동지원Voucher"]).toEqual({ 복지부: 40, 서울시: 10, 지역구: 5 });
+    expect(updates["activitySupportVoucher"]).toEqual({ national: 40, metro: 10, district: 5 });
   });
 
   it("deletes a field when its input is cleared (빈 칸 = 삭제)", () => {
@@ -46,22 +46,22 @@ describe("buildClientEditorUpdate", () => {
     const { updates, deleteFields } = buildClientEditorUpdate(form());
 
     expect(deleteFields).toEqual(expect.arrayContaining([
-      "활동지원Voucher", "활동지원InitialCarryover", "활동지원명절추가시간",
-      "splitBonusAtMidnight", "주간활동ExtendedHours",
-      "장기요양Grade", "장기요양MonthlyAmount", "돌봄코치AnnualLimit",
+      "activitySupportVoucher", "activitySupportInitialCarryover", "activitySupportLunarHolidayExtraHours",
+      "splitBonusAtMidnight", "dayActivityExtendedHours",
+      "longTermCareGrade", "longTermCareMonthlyAmount", "careCoachAnnualLimit",
     ]));
-    expect(updates["장기요양MonthlyAmount"]).toBeUndefined();
+    expect(updates["longTermCareMonthlyAmount"]).toBeUndefined();
   });
 
   it("treats a 0-hour 명절 추가 as 없음", () => {
     const { updates, deleteFields } = buildClientEditorUpdate(form({ holidayExtraHours: "0" }));
-    expect(updates["활동지원명절추가시간"]).toBeUndefined();
-    expect(deleteFields).toContain("활동지원명절추가시간");
+    expect(updates["activitySupportLunarHolidayExtraHours"]).toBeUndefined();
+    expect(deleteFields).toContain("activitySupportLunarHolidayExtraHours");
   });
 
   it("strips thousands separators from the 장기요양 amount", () => {
     const { updates } = buildClientEditorUpdate(form({ ltcAmount: "1,530,000" }));
-    expect(updates["장기요양MonthlyAmount"]).toBe(1_530_000);
+    expect(updates["longTermCareMonthlyAmount"]).toBe(1_530_000);
   });
 
   it("requires hours when 확장형 is checked", () => {
@@ -72,8 +72,8 @@ describe("buildClientEditorUpdate", () => {
   it("requires a year for a new initial carryover but preserves unchanged legacy values", () => {
     const input = form({ initialCarryover: "20", carryoverStartYear: "" });
     expect(buildClientEditorUpdate(input).errors.carryoverStartYear).toBeDefined();
-    const legacy = { id: "legacy", name: "대상자", assignedStaffIds: [], isActive: true,
-      createdAt: "2026-01-01", 활동지원InitialCarryover: 20 };
+    const legacy = { id: "legacy", name: "대상자", assigneeIds: [], isActive: true,
+      createdAt: "2026-01-01", activitySupportInitialCarryover: 20 };
     expect(buildClientEditorUpdate(input, legacy).errors.carryoverStartYear).toBeUndefined();
     expect(buildClientEditorUpdate(form({ initialCarryover: "25" }), legacy).errors.carryoverStartYear).toBeDefined();
   });
@@ -89,11 +89,11 @@ describe("buildClientEditorUpdate", () => {
 
   it("rejects negative and non-numeric input, and writes nothing when invalid", () => {
     const result = buildClientEditorUpdate(form({
-      voucher: { 복지부: "-1", 서울시: "", 지역구: "" },
+      voucher: { national: "-1", metro: "", district: "" },
       ltcAmount: "abc",
     }));
 
-    expect(result.errors["voucher-복지부"]).toBeDefined();
+    expect(result.errors["voucher-national"]).toBeDefined();
     expect(result.errors["ltcAmount"]).toBeDefined();
     // 오류가 있으면 부분 저장이 일어나지 않아야 한다.
     expect(result.updates).toEqual({});
@@ -101,12 +101,12 @@ describe("buildClientEditorUpdate", () => {
   });
 
   it("only lets an admin change assignment and team", () => {
-    const asAdmin = buildClientEditorUpdate(form({ isAdmin: true, assignedStaffIds: ["w1"], team: "1팀" }));
-    expect(asAdmin.updates.assignedStaffIds).toEqual(["w1"]);
+    const asAdmin = buildClientEditorUpdate(form({ isAdmin: true, assigneeIds: ["w1"], team: "1팀" }));
+    expect(asAdmin.updates.assigneeIds).toEqual(["w1"]);
     expect(asAdmin.updates.team).toBe("1팀");
 
-    const asStaff = buildClientEditorUpdate(form({ isAdmin: false, assignedStaffIds: ["w1"], team: "1팀" }));
-    expect(asStaff.updates.assignedStaffIds).toBeUndefined();
+    const asStaff = buildClientEditorUpdate(form({ isAdmin: false, assigneeIds: ["w1"], team: "1팀" }));
+    expect(asStaff.updates.assigneeIds).toBeUndefined();
     expect(asStaff.updates.team).toBeUndefined();
     expect(asStaff.deleteFields).not.toContain("team"); // 건드리지 않는다(삭제도 아님)
   });
@@ -155,7 +155,7 @@ describe("이용 가능 시간대 · 1회 이용시간", () => {
 // 현황은 아무도 쓰지 않는 시니어SessionLimit만 읽어, 고친 값이 반영되지 않고 늘 20회였다(A2-004).
 describe("시니어 회차 한도 — 편집 → 저장 문서 → 현황 (A2-004)", () => {
   const base: Client = {
-    id: "client-1", name: "대상자 1", assignedStaffIds: [], isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
+    id: "client-1", name: "대상자 1", assigneeIds: [], isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
   };
 
   /** 라우트와 같은 순서: 폼 → normalizeClientMutationInput(서버 검증) → update(맵은 통째로 교체). */
@@ -196,12 +196,6 @@ describe("시니어 회차 한도 — 편집 → 저장 문서 → 현황 (A2-00
     expect(seniorRow(saved)?.usedHours).toBe(2);
   });
 
-  it("옛 필드(시니어SessionLimit)가 남은 문서도 편집값이 이긴다", () => {
-    const saved = saveFromEditor({ ...base, 시니어SessionLimit: 20 }, { limits: { 시니어: "12" } });
-
-    expect(seniorRow(saved)?.limitHours).toBe(11); // 12 − 1
-  });
-
   it("빈 칸이면 기본 20회로 계산한다", () => {
     const saved = saveFromEditor({ ...base, serviceLimits: { 시니어: 15 } }, { limits: { 시니어: "" } });
 
@@ -212,25 +206,25 @@ describe("시니어 회차 한도 — 편집 → 저장 문서 → 현황 (A2-00
 
 describe("clientEditorFieldsFromClient — 문서 → 폼 초기값", () => {
   const full = {
-    id: "c1", name: "홍길동", isActive: true, createdAt: "", assignedStaffIds: ["w1", "w2"], team: "1팀",
-    활동지원Voucher: { 복지부: 120, 지역구: 4.5 }, 활동지원CarryoverStartMonth: 3, 활동지원CarryoverStartYear: 2026,
-    활동지원InitialCarryover: 5, 활동지원명절추가시간: 8, splitBonusAtMidnight: true,
-    serviceLimits: { 활동지원: 124.5, 주간활동: 100, 방문요양: 30, 시니어: 12 }, 주간활동ExtendedHours: 20,
-    장기요양Grade: "3등급", 장기요양MonthlyAmount: 1500000, 돌봄코치AnnualLimit: 240,
+    id: "c1", name: "홍길동", isActive: true, createdAt: "", assigneeIds: ["w1", "w2"], team: "1팀",
+    activitySupportVoucher: { national: 120, district: 4.5 }, activitySupportCarryoverStartMonth: 3, activitySupportCarryoverStartYear: 2026,
+    activitySupportInitialCarryover: 5, activitySupportLunarHolidayExtraHours: 8, splitBonusAtMidnight: true,
+    serviceLimits: { 활동지원: 124.5, 주간활동: 100, 방문요양: 30, 시니어: 12 }, dayActivityExtendedHours: 20,
+    longTermCareGrade: "3등급", longTermCareMonthlyAmount: 1500000, careCoachAnnualLimit: 240,
     availableWindows: { 1: [{ startTime: "09:00", endTime: "18:00" }] }, defaultSessionHours: 3,
   } as Client;
 
   it("숫자는 문자열로, 없는 값은 빈 칸으로 — 시작월만 비면 1", () => {
     const fields = clientEditorFieldsFromClient(full);
-    expect(fields.voucher).toEqual({ 복지부: "120", 서울시: "", 지역구: "4.5" });
+    expect(fields.voucher).toEqual({ national: "120", metro: "", district: "4.5" });
     expect(fields.dayActivityLimit).toBe("100");
     expect(fields.ltcLimits.방문요양).toBe("30");
     expect(fields.limits.시니어).toBe("12");
     expect(fields.dayActivityExtended).toBe(true);
-    expect(fields.assignedStaffIds).toEqual(["w1", "w2"]);
-    expect(fields.assignedStaffIds).not.toBe(full.assignedStaffIds);
+    expect(fields.assigneeIds).toEqual(["w1", "w2"]);
+    expect(fields.assigneeIds).not.toBe(full.assigneeIds);
     expect(clientEditorFieldsFromClient({ id: "c2", name: "빈", isActive: true, createdAt: "" } as Client)).toMatchObject({
-      carryoverStartMonth: "1", carryoverStartYear: "", dayActivityExtended: false, team: "", assignedStaffIds: [], availableWindows: undefined,
+      carryoverStartMonth: "1", carryoverStartYear: "", dayActivityExtended: false, team: "", assigneeIds: [], availableWindows: undefined,
     });
   });
 
@@ -239,8 +233,8 @@ describe("clientEditorFieldsFromClient — 문서 → 폼 초기값", () => {
     expect(errors).toEqual({});
     expect(deleteFields).toEqual([]);
     expect(updates).toMatchObject({
-      활동지원Voucher: { 복지부: 120, 지역구: 4.5 }, serviceLimits: { 활동지원: 124.5, 주간활동: 100, 방문요양: 30, 시니어: 12 },
-      주간활동ExtendedHours: 20, 장기요양MonthlyAmount: 1500000, 돌봄코치AnnualLimit: 240, team: "1팀", assignedStaffIds: ["w1", "w2"],
+      activitySupportVoucher: { national: 120, district: 4.5 }, serviceLimits: { 활동지원: 124.5, 주간활동: 100, 방문요양: 30, 시니어: 12 },
+      dayActivityExtendedHours: 20, longTermCareMonthlyAmount: 1500000, careCoachAnnualLimit: 240, team: "1팀", assigneeIds: ["w1", "w2"],
     });
   });
 });

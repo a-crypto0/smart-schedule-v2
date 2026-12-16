@@ -1,6 +1,6 @@
 # Schedule Manager Agent Context
 
-> 마지막 업데이트: 2026-12-14 — 무엇이 바뀌었는지는 `docs/changelog.md` 맨 위에 있다.
+> 마지막 업데이트: 2026-12-15 — 무엇이 바뀌었는지는 `docs/changelog.md` 맨 위에 있다.
 > 목적: 에이전트가 `smart-schedule-v2`의 **현재 상태**를 빠르게 파악하기 위한 문서입니다.
 > 변경 이력(브랜치별)은 `docs/changelog.md`에 있습니다 — 이 문서는 "지금 어떻게 되어 있는가"만 담습니다.
 
@@ -55,7 +55,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증: 2026-12-14 `62fa27d` + 설계 실행 묶음 7-1(U39) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
+최신 검증: 2026-12-15 `47113c8` + 설계 실행 묶음 7-2(U38) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 
@@ -190,7 +190,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/ai/parse-availability` | 문자·카톡의 근무 불가 사정을 구조화 (**저장하지 않음** — 사람이 검토 후 저장, 사유는 검토 행의 '사유' 칸 값만 저장하고 사유는 저장과 같은 20자 상한 `MAX_UNAVAILABLE_REASON_LENGTH` — `withReviewedReason`). 키 미설정이면 기능 숨김. Gemini로 가는 것은 아래 '배포 시 주의' |
 | `/api/team-config` | 팀 목록 (admin) |
 | `/api/reports/*` | 급여·자부담·월 사용량 집계 (reportSources 버전 게이팅 캐시). monthly-usage(현황 이월)는 admin·staff만 — 서버와 달력(`useCalendarData`)이 같은 술어 `canEditScheduling`을 쓴다. 이력을 받지 않는 계정의 현황은 이월 없이 이번 달 배정만 보인다(A3-003). 요청당 전체 재계산은 `MAX_FULL_RECOMPUTES_PER_REQUEST`(2)달·순차이고 남은 달은 `pendingMonths`로 알린다 — 달력은 부분 결과를 쓰지 않고 이어 받는다(A3-004) |
-| `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) — 본인 근무 ∩ 지금 담당인 **활성** 대상자(rules worker 분기와 같은 범위, B5-012). rules에 schedules 읽기 분기가 없는 주거코치 전용 계정은 남은 담당이 있어도 200 빈 목록(서버는 역할을 잃어도 `assignedStaffIds`를 치우지 않는다, A3-006) |
+| `/api/schedules/mine` | 지원인력 본인 월 근무 (근무자별 버전 게이팅 캐시) — 본인 근무 ∩ 지금 담당인 **활성** 대상자(rules worker 분기와 같은 범위, B5-012). rules에 schedules 읽기 분기가 없는 주거코치 전용 계정은 남은 담당이 있어도 200 빈 목록(서버는 역할을 잃어도 `assigneeIds`를 치우지 않는다, A3-006) |
 | `/api/schedules/by-clients` | 고른 대상자의 월 근무 (대상자별 버전 게이팅 캐시, 최대 30명 — 브라우저가 30명씩 나눠 보낸다). 주거코치에게는 메모·대상자 이름·작성 기록을 뺀 축소본(`toCoachViewSchedule`). 관리자 경로도 활성 대상자만 캐시로 넘긴다(`knownClientIds`) |
 | `/api/schedules/by-workers` | 고른 지원인력의 월 근무 — 겹침·주 52시간 판정용. **대상자 식별자를 빼고** 돌려준다 (근무자별 캐시 재사용, 최대 30명). id는 문서 id 규칙·128자(`isValidEntityId`)가 아니면 400, 인력 디렉터리 밖 id는 빼서 캐시 문서를 만들지 않는다(`knownWorkerIds` — worker-summary도 같다) |
 | `/api/schedules/worker-summary` | 지원인력 1명·1달의 대상자 → 서비스별 실근무·가산·장기요양 금액. **담당·팀 밖 대상자는 이름·id·등급 없이** "다른 팀 대상자 A"로 (admin·staff) |
@@ -447,8 +447,8 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **빈 칸 = 삭제**: 대상자 한도 편집에서 값을 지우면 문서의 키를 지워야 합니다
   (`clientEditorForm`의 `deleteFields`). 남겨두면 예전 한도가 계속 적용됩니다.
 - **시니어 회차 한도의 정본은 `serviceLimits.시니어`(정수 회차)**다. 읽을 때는 `getSeniorSessionLimit`
-  (`domain/client/clientLimits.ts` — `serviceLimits.시니어` → 옛 `시니어SessionLimit` → 20)만 쓴다. 현황 표·근무 창이
-  아무 화면도 쓰지 않는 옛 필드만 읽어 편집값이 늘 무시됐다(A2-004). 옛 필드는 마이그레이션 뒤 폐기한다.
+  (`domain/client/clientLimits.ts` — `serviceLimits.시니어` → 20)만 쓴다. 현황 표·근무 창이
+  아무 화면도 쓰지 않는 옛 필드만 읽어 편집값이 늘 무시됐다(A2-004). 옛 `시니어SessionLimit`은 읽기째 없앴고(U38 — 새로 세팅, 설계 D10-09) 서버는 받지 않는다.
 - **공휴일·자정 분할을 바꿔도 이미 저장된 근무의 가산(`bonusHours`)은 저절로 다시 계산되지 않는다.** 가산은 저장 시점의 공휴일·대상자 설정으로 계산해
   문서에 저장하기 때문이다. 정산(급여·자부담·주거코치·장기요양 금액)만 게이트 bump로 바로 반영된다. 바꾼 화면이 '영향 받는 근무' 칸으로 세고
   다시 계산한다 — 공휴일은 바뀐 날짜들, 자정 분할은 그 대상자의 활동지원·자부담(관리자만 — 사회복지사는 관리자에게 부탁하라는 안내), 지난 달은 기본으로 뺀다

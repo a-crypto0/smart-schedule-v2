@@ -143,7 +143,7 @@ export function ClientList() {
   const handleAdd = async () => {
     if (!newName.trim()) return;
     try {
-      const clientData = { name: newName.trim(), assignedStaffIds: [], isActive: true };
+      const clientData = { name: newName.trim(), assigneeIds: [], isActive: true };
       await saveClient(clientData);
 
       setNewName("");
@@ -238,7 +238,7 @@ export function ClientList() {
 
         <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
           {visibleClients.map((c) => {
-            const assignedStaffNames = (c.assignedStaffIds || [])
+            const assigneeNames = (c.assigneeIds || [])
               .map((uid) => staffNameByUid.get(uid))
               .filter((n): n is string => !!n)
               .sort((a, b) => a.localeCompare(b, "ko"))
@@ -274,8 +274,8 @@ export function ClientList() {
                         >
                           {c.name}
                         </button>
-                        {assignedStaffNames && (
-                          <p className="text-xs text-muted-foreground truncate">담당: {assignedStaffNames}</p>
+                        {assigneeNames && (
+                          <p className="text-xs text-muted-foreground truncate">담당: {assigneeNames}</p>
                         )}
                         {c.team && (
                           <span className="mt-0.5 inline-block text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">{c.team}</span>

@@ -57,7 +57,7 @@ export function EditAccountModal({
   // 대상자 목록이 준비되면 현재 배정으로 1회 초기화 (구독 지연 대비)
   useEffect(() => {
     if (initedRef.current || !clients || clients.length === 0) return;
-    setAssignedClientIds(new Set(clients.filter((c) => c.assignedStaffIds?.includes(account.uid)).map((c) => c.id)));
+    setAssignedClientIds(new Set(clients.filter((c) => c.assigneeIds?.includes(account.uid)).map((c) => c.id)));
     initedRef.current = true;
   }, [clients, account.uid]);
 
@@ -93,12 +93,12 @@ export function EditAccountModal({
       if (canAssignClients && clients) {
         const batch: { id: string; data: Partial<Client> }[] = [];
         for (const c of clients) {
-          const has = c.assignedStaffIds?.includes(account.uid) ?? false;
+          const has = c.assigneeIds?.includes(account.uid) ?? false;
           const should = assignedClientIds.has(c.id);
           if (has === should) continue;
-          const base = c.assignedStaffIds ?? [];
+          const base = c.assigneeIds ?? [];
           const next = should ? [...base, account.uid] : base.filter((uid) => uid !== account.uid);
-          batch.push({ id: c.id, data: { assignedStaffIds: next } });
+          batch.push({ id: c.id, data: { assigneeIds: next } });
         }
         if (batch.length > 0) await saveClientsBatch(batch);
       }

@@ -22,16 +22,16 @@ vi.mock("@/domain/client/dayActivityExtendedDeduction", async (importOriginal) =
 const 대상자: Client = {
   id: "client-1",
   name: "대상자 1",
-  assignedStaffIds: [],
+  assigneeIds: [],
   isActive: true,
   createdAt: "2026-01-01T00:00:00.000Z",
   serviceLimits: { 활동지원: 100 },
-  활동지원Voucher: { 복지부: 100 },
-  주간활동ExtendedHours: 6,
+  activitySupportVoucher: { national: 100 },
+  dayActivityExtendedHours: 6,
   // 2026년 11월부터 이월을 센다(초기값 0) — 그해 10월까지의 이력 없이도 12월 이월이 정해진다.
-  활동지원CarryoverStartMonth: 11,
-  활동지원CarryoverStartYear: 2026,
-  활동지원InitialCarryover: 0,
+  activitySupportCarryoverStartMonth: 11,
+  activitySupportCarryoverStartYear: 2026,
+  activitySupportInitialCarryover: 0,
 };
 
 const sixty = (date: string): Schedule => ({

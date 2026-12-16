@@ -27,7 +27,7 @@ vi.mock("react-hot-toast", () => ({ default: { success: mocks.success, error: mo
 import { ScheduleImportPanel } from "./ScheduleImportPanel";
 
 const TOTAL = 200;
-const clients = Array.from({ length: TOTAL }, (_, i) => ({ id: `c${i}`, name: `대상자${i}`, assignedStaffIds: [], isActive: true, createdAt: "" })) as Client[];
+const clients = Array.from({ length: TOTAL }, (_, i) => ({ id: `c${i}`, name: `대상자${i}`, assigneeIds: [], isActive: true, createdAt: "" })) as Client[];
 const workers = Array.from({ length: TOTAL }, (_, i) => ({ id: `w${i}`, name: `지원인력${i}`, role: "worker", roles: ["worker"], isActive: true, createdAt: "" })) as Worker[];
 const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"] } as AppUser;
 

@@ -24,7 +24,7 @@ vi.mock("@/services/pattern.service", () => ({
 }));
 vi.mock("@/services/client.service", () => ({
   subscribeClientsForUser: (_user: unknown, cb: (rows: Client[]) => void) => {
-    cb([{ id: "c1", name: "대상자", isActive: true, assignedStaffIds: [], createdAt: "" } as Client]);
+    cb([{ id: "c1", name: "대상자", isActive: true, assigneeIds: [], createdAt: "" } as Client]);
     return () => {};
   },
 }));

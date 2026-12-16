@@ -86,7 +86,7 @@ function subscribeScopedClients(
 
   const assignedQuery = query(
     collection(db, COLLECTIONS.CLIENTS),
-    where("assignedStaffIds", "array-contains", user.uid),
+    where("assigneeIds", "array-contains", user.uid),
     where("isActive", "==", true),
   );
 
@@ -242,7 +242,7 @@ export async function hardDeleteClient(id: string): Promise<void> {
  *
  * 개요는 대상자 수와 "담당 인력이 없는 대상자" 수만 쓰는데 활성 대상자 전체(≈150건)를 구독했다.
  * 집계 쿼리는 결과 1,000건당 1회 읽기라 둘을 합쳐 읽기 2건이다. 두 쿼리 모두 등호 조건뿐이라 복합 인덱스가
- * 필요 없다. ⚠️ `assignedStaffIds == []`는 필드가 아예 없는 문서를 세지 못한다 — `/api/clients`가 만들 때 늘 `[]`를
+ * 필요 없다. ⚠️ `assigneeIds == []`는 필드가 아예 없는 문서를 세지 못한다 — `/api/clients`가 만들 때 늘 `[]`를
  * 넣고 지우는 길이 없어(`CLIENT_DELETE_FIELDS`에 없음) 서버 경계로 만든 문서에는 늘 있다.
  * admin 전용 — 집계도 목록 조회와 같은 rules를 탄다.
  */
@@ -250,7 +250,7 @@ export async function countClients(): Promise<{ active: number; unassigned: numb
   const active = query(collection(db, COLLECTIONS.CLIENTS), where("isActive", "==", true));
   const [all, unassigned] = await Promise.all([
     getCountFromServer(active),
-    getCountFromServer(query(active, where("assignedStaffIds", "==", []))),
+    getCountFromServer(query(active, where("assigneeIds", "==", []))),
   ]);
   return { active: all.data().count, unassigned: unassigned.data().count };
 }

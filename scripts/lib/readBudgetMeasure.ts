@@ -198,13 +198,13 @@ export async function runReadBudgetMeasurement(
   let workerAssignedClients = numberArg(argv, "worker-clients", DEFAULT_WORKER_ASSIGNED_CLIENTS);
   let staffVisibleMeasured = false;
   if (detail) {
-    const snap = await db.collection("clients").where("isActive", "==", true).select("assignedStaffIds").get();
+    const snap = await db.collection("clients").where("isActive", "==", true).select("assigneeIds").get();
     const perUser = new Map<string, number>();
     snap.forEach((docSnap) => {
-      const assigned = (docSnap.get("assignedStaffIds") ?? []) as string[];
+      const assigned = (docSnap.get("assigneeIds") ?? []) as string[];
       assigned.forEach((uid) => perUser.set(uid, (perUser.get(uid) ?? 0) + 1));
     });
-    // assignedStaffIds에는 사회복지사와 지원인력이 함께 들어 있다 — 인력 디렉터리에 있는 id가 지원인력이다.
+    // assigneeIds에는 사회복지사와 지원인력이 함께 들어 있다 — 인력 디렉터리에 있는 id가 지원인력이다.
     const workerSet = new Set(workerIds);
     const staffCounts = [...perUser].filter(([uid]) => !workerSet.has(uid)).map(([, count]) => count);
     const workerCounts = [...perUser].filter(([uid]) => workerSet.has(uid)).map(([, count]) => count);

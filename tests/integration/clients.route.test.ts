@@ -77,10 +77,10 @@ beforeEach(async () => {
   batch.set(db().collection("users").doc("admin-1"), { name: "관리자", role: "admin", roles: ["admin"], isActive: true, createdAt: NOW });
   batch.set(db().collection("users").doc("staff-1"), { name: "사회복지사", role: "staff", roles: ["staff"], isActive: true, createdAt: NOW });
   batch.set(db().collection("clients").doc("c1"), {
-    name: "김민수", team: "1팀", isActive: true, assignedStaffIds: ["staff-1"], createdAt: NOW,
-    serviceLimits: { 활동지원: 40 }, 장기요양Grade: "3등급", 장기요양MonthlyAmount: 1_200_000,
+    name: "김민수", team: "1팀", isActive: true, assigneeIds: ["staff-1"], createdAt: NOW,
+    serviceLimits: { 활동지원: 40 }, longTermCareGrade: "3등급", longTermCareMonthlyAmount: 1_200_000,
   });
-  batch.set(db().collection("clients").doc("c2"), { name: "이영희", team: "2팀", isActive: true, assignedStaffIds: [], createdAt: NOW });
+  batch.set(db().collection("clients").doc("c2"), { name: "이영희", team: "2팀", isActive: true, assigneeIds: [], createdAt: NOW });
   // 전체 재작성으로 만든 요약(complete) — 증분 갱신은 이 표시와 다른 항목을 건드리지 않아야 한다.
   batch.set(db().collection("directories").doc("clients"), {
     complete: true, updatedAt: NOW,
@@ -95,7 +95,7 @@ describe("원본 키 지우기 — 빈 칸 = 삭제", () => {
 
     const stored = await client("c1");
     expect(stored).not.toHaveProperty("team");
-    expect(stored).toMatchObject({ name: "김민수", 장기요양Grade: "3등급" });
+    expect(stored).toMatchObject({ name: "김민수", longTermCareGrade: "3등급" });
     const summary = await directory();
     expect(summary!.complete).toBe(true);
     expect(summary!.entries).toEqual({ c1: { name: "김민수" }, c2: { name: "이영희", team: "2팀" } });
@@ -103,12 +103,12 @@ describe("원본 키 지우기 — 빈 칸 = 삭제", () => {
 
   it("사회복지사가 담당 대상자의 서비스 설정을 비우면 그 키만 사라지고 나머지·요약은 그대로다", async () => {
     const summaryBefore = (await directory())!.entries;
-    expect(await save([{ id: "c1", data: { defaultSessionHours: 2 }, deleteFields: ["장기요양Grade", "장기요양MonthlyAmount"] }], "staff-1"))
+    expect(await save([{ id: "c1", data: { defaultSessionHours: 2 }, deleteFields: ["longTermCareGrade", "longTermCareMonthlyAmount"] }], "staff-1"))
       .toEqual({ status: 200, body: { success: true } });
 
     const stored = await client("c1");
-    expect(stored).not.toHaveProperty("장기요양Grade");
-    expect(stored).not.toHaveProperty("장기요양MonthlyAmount");
+    expect(stored).not.toHaveProperty("longTermCareGrade");
+    expect(stored).not.toHaveProperty("longTermCareMonthlyAmount");
     expect(stored).toMatchObject({ name: "김민수", team: "1팀", defaultSessionHours: 2, serviceLimits: { 활동지원: 40 } });
     expect((await directory())!.entries).toEqual(summaryBefore);
   });
@@ -131,7 +131,7 @@ describe("요약 항목 — 활성 대상자만, 이름·팀만", () => {
 
   it("요약이 없을 때 만든 대상자는 그 한 명만 담고 complete를 찍지 않는다 — 조각이 전체로 위장되지 않게(읽는 쪽은 원본으로 폴백한다)", async () => {
     await db().collection("directories").doc("clients").delete();
-    expect(await save([{ data: { name: "최대상", team: "3팀", 장기요양MonthlyAmount: 900_000 } }])).toMatchObject({ status: 200 });
+    expect(await save([{ data: { name: "최대상", team: "3팀", longTermCareMonthlyAmount: 900_000 } }])).toMatchObject({ status: 200 });
 
     const summary = await directory();
     expect(summary).not.toHaveProperty("complete");

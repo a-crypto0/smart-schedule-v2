@@ -152,11 +152,11 @@ function seeded(seed: number): () => number {
 const pick = <T,>(random: () => number, list: readonly T[]): T => list[Math.floor(random() * list.length)];
 
 const CLIENTS: Client[] = [
-  { id: "c1", name: "대상자 1", assignedStaffIds: ["w1", "w2", "w3", "w4", "w5", "staff-1"], isActive: true, createdAt: "", 돌봄코치AnnualLimit: 10 },
-  { id: "c2", name: "대상자 2", assignedStaffIds: ["w1", "w2", "staff-1"], isActive: true, createdAt: "" },
-  { id: "c3", name: "대상자 3", assignedStaffIds: ["w1", "w2", "w3"], isActive: true, createdAt: "", 돌봄코치AnnualLimit: 3 },
-  { id: "c4", name: "대상자 4", assignedStaffIds: ["w1", "staff-1"], isActive: false, createdAt: "" },
-  { id: "c5", name: "대상자 5", assignedStaffIds: ["w1", "w2", "staff-1"], isActive: true, createdAt: "", 돌봄코치AnnualLimit: "제한 없음" as unknown as number },
+  { id: "c1", name: "대상자 1", assigneeIds: ["w1", "w2", "w3", "w4", "w5", "staff-1"], isActive: true, createdAt: "", careCoachAnnualLimit: 10 },
+  { id: "c2", name: "대상자 2", assigneeIds: ["w1", "w2", "staff-1"], isActive: true, createdAt: "" },
+  { id: "c3", name: "대상자 3", assigneeIds: ["w1", "w2", "w3"], isActive: true, createdAt: "", careCoachAnnualLimit: 3 },
+  { id: "c4", name: "대상자 4", assigneeIds: ["w1", "staff-1"], isActive: false, createdAt: "" },
+  { id: "c5", name: "대상자 5", assigneeIds: ["w1", "w2", "staff-1"], isActive: true, createdAt: "", careCoachAnnualLimit: "제한 없음" as unknown as number },
 ] as Client[];
 const WORKERS: Worker[] = [
   { id: "w1", name: "인력 1", role: "worker", isActive: true, createdAt: "" },

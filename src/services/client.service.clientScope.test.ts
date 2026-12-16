@@ -61,7 +61,7 @@ const staff = (teams: string[]): AppUser => ({
 
 const clientDoc = (id: string, name: string, over: Partial<Client> = {}): DocLike => ({
   id,
-  data: () => ({ name, isActive: true, assignedStaffIds: [], createdAt: "", ...over }),
+  data: () => ({ name, isActive: true, assigneeIds: [], createdAt: "", ...over }),
 });
 
 /** 제약 조건으로 어떤 축의 구독인지 알아낸다 — 호출 순서에 기대지 않는다. */
@@ -77,7 +77,7 @@ describe("subscribeClientsForUser — 사회복지사 스코프", () => {
     subscribeClientsForUser(staff(["1팀"]), () => {});
 
     // 예전에는 팀이 있으면 팀 쿼리 하나만 걸어 담당 대상자가 통째로 빠졌다.
-    expect(subscriptionFor("assignedStaffIds")).toBeTruthy();
+    expect(subscriptionFor("assigneeIds")).toBeTruthy();
     expect(subscriptionFor("team")).toBeTruthy();
   });
 
@@ -87,8 +87,8 @@ describe("subscribeClientsForUser — 사회복지사 스코프", () => {
 
     subscriptionFor("team")!.emit([clientDoc("b", "나대상", { team: "1팀" })]);
     // ⚠️ 이 대상자가 핵심이다 — 2팀이지만 이 사회복지사가 담당이다.
-    subscriptionFor("assignedStaffIds")!.emit([
-      clientDoc("c", "다대상", { team: "2팀", assignedStaffIds: ["staff-1"] }),
+    subscriptionFor("assigneeIds")!.emit([
+      clientDoc("c", "다대상", { team: "2팀", assigneeIds: ["staff-1"] }),
     ]);
 
     expect(received.at(-1)!.map((client) => client.id).sort()).toEqual(["b", "c"]);
@@ -98,9 +98,9 @@ describe("subscribeClientsForUser — 사회복지사 스코프", () => {
     const received: Client[][] = [];
     subscribeClientsForUser(staff(["1팀"]), (clients) => received.push(clients));
 
-    const both = clientDoc("a", "가대상", { team: "1팀", assignedStaffIds: ["staff-1"] });
+    const both = clientDoc("a", "가대상", { team: "1팀", assigneeIds: ["staff-1"] });
     subscriptionFor("team")!.emit([both]);
-    subscriptionFor("assignedStaffIds")!.emit([both]);
+    subscriptionFor("assigneeIds")!.emit([both]);
 
     expect(received.at(-1)!.map((client) => client.id)).toEqual(["a"]);
   });
@@ -110,8 +110,8 @@ describe("subscribeClientsForUser — 사회복지사 스코프", () => {
     subscribeClientsForUser(staff(["1팀"]), (clients) => received.push(clients));
 
     subscriptionFor("team")!.emit([clientDoc("z", "하대상", { team: "1팀" })]);
-    subscriptionFor("assignedStaffIds")!.emit([
-      clientDoc("a", "가대상", { assignedStaffIds: ["staff-1"] }),
+    subscriptionFor("assigneeIds")!.emit([
+      clientDoc("a", "가대상", { assigneeIds: ["staff-1"] }),
     ]);
 
     expect(received.at(-1)!.map((client) => client.name)).toEqual(["가대상", "하대상"]);
@@ -121,7 +121,7 @@ describe("subscribeClientsForUser — 사회복지사 스코프", () => {
     subscribeClientsForUser(staff([]), () => {});
 
     expect(state.subscriptions).toHaveLength(1);
-    expect(subscriptionFor("assignedStaffIds")).toBeTruthy();
+    expect(subscriptionFor("assigneeIds")).toBeTruthy();
     expect(subscriptionFor("team")).toBeFalsy();
   });
 
@@ -149,7 +149,7 @@ describe("subscribeClientsForUser·subscribeDashboardClientsForUser — 지원�
   beforeEach(() => {
     assigned.subscribe.mockReset();
     assigned.subscribe.mockImplementation((_uid: string, cb: (clients: Client[]) => void) => {
-      cb([{ id: "c1", name: "가대상", isActive: true, assignedStaffIds: ["w1"], createdAt: "" }]);
+      cb([{ id: "c1", name: "가대상", isActive: true, assigneeIds: ["w1"], createdAt: "" }]);
       return () => {};
     });
   });
@@ -168,6 +168,6 @@ describe("subscribeClientsForUser·subscribeDashboardClientsForUser — 지원�
   it("사회복지사를 겸하면 사회복지사 권한으로 문서를 직접 읽는다(겸직은 합집합)", () => {
     subscribeClientsForUser(worker(["staff", "worker"]), () => {});
     expect(assigned.subscribe).not.toHaveBeenCalled();
-    expect(subscriptionFor("assignedStaffIds")).toBeTruthy();
+    expect(subscriptionFor("assigneeIds")).toBeTruthy();
   });
 });

@@ -21,7 +21,7 @@ vi.mock("react-hot-toast", () => ({ default: { success: mocks.success, error: mo
 import { BulkSchedulePanel } from "./BulkSchedulePanel";
 
 const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"] } as AppUser;
-const clients: Client[] = [{ id: "c1", name: "가나다", assignedStaffIds: ["w1", "w2"], isActive: true, createdAt: "" }];
+const clients: Client[] = [{ id: "c1", name: "가나다", assigneeIds: ["w1", "w2"], isActive: true, createdAt: "" }];
 const workers: Worker[] = [
   { id: "w1", name: "일번", role: "worker", roles: ["worker"], isActive: true, createdAt: "" },
   { id: "w2", name: "이번", role: "worker", roles: ["worker"], isActive: true, createdAt: "" },

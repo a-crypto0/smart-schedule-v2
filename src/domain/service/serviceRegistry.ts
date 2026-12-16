@@ -103,7 +103,7 @@ type ServiceRule = BonusRule & {
    * 한도는 정수 회차다(`getSeniorSessionLimit` — `domain/client/clientLimits.ts`).
    */
   unit: "hours" | "sessions";
-  /** 대상자별 연간 시간 한도가 있는가(정본 `domain/schedule/careCoachLimit.ts`, 대상자 필드 `돌봄코치AnnualLimit`). */
+  /** 대상자별 연간 시간 한도가 있는가(정본 `domain/schedule/careCoachLimit.ts`, 대상자 필드 `careCoachAnnualLimit`). */
   annualLimit: boolean;
   /**
    * 같은 대상자의 다른 서비스와 시간이 겹쳐도 되는가 — 상대가 기관 서비스(`allowsConcurrentClients`)면

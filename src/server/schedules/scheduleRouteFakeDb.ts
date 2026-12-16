@@ -299,7 +299,7 @@ const STAMP = { note: "", createdBy: "admin-1", updatedBy: "admin-1", createdAt:
 
 function seedClient(id: string, over: Record<string, unknown> = {}) {
   routeFake.docs.set(`clients/${id}`, {
-    name: `대상자-${id}`, assignedStaffIds: [], isActive: true, createdAt: STAMP.createdAt, ...over,
+    name: `대상자-${id}`, assigneeIds: [], isActive: true, createdAt: STAMP.createdAt, ...over,
   });
 }
 
@@ -331,11 +331,11 @@ export function seedWorld() {
   routeFake.outsideWrites.length = 0;
   routeFake.readOnlyTransactions = 0;
   resetReadClocks();
-  seedClient("c1", { assignedStaffIds: ["w1", "w2", "w3", "w4", "w5", "w6", "staff-1"], splitBonusAtMidnight: true, 돌봄코치AnnualLimit: 10 });
-  seedClient("c2", { assignedStaffIds: ["w1", "w2", "w3", "w6", "staff-1"] });
-  seedClient("c3", { assignedStaffIds: ["w1", "w2", "w3"], 돌봄코치AnnualLimit: 3 });
-  seedClient("c4", { assignedStaffIds: ["w1", "w2", "staff-1"], 돌봄코치AnnualLimit: "제한 없음" });
-  seedClient("c5", { assignedStaffIds: ["w1", "staff-1"], isActive: false });
+  seedClient("c1", { assigneeIds: ["w1", "w2", "w3", "w4", "w5", "w6", "staff-1"], splitBonusAtMidnight: true, careCoachAnnualLimit: 10 });
+  seedClient("c2", { assigneeIds: ["w1", "w2", "w3", "w6", "staff-1"] });
+  seedClient("c3", { assigneeIds: ["w1", "w2", "w3"], careCoachAnnualLimit: 3 });
+  seedClient("c4", { assigneeIds: ["w1", "w2", "staff-1"], careCoachAnnualLimit: "제한 없음" });
+  seedClient("c5", { assigneeIds: ["w1", "staff-1"], isActive: false });
   for (const id of ["w1", "w2", "w3"]) seedUser(id, ["worker"]);
   seedUser("w4", ["worker"], { isActive: false });
   seedUser("w5", ["coach"]);

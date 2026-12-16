@@ -14,14 +14,14 @@ function client(over: Partial<Client> = {}): Client {
   return {
     id: "c1",
     name: "가나다",
-    assignedStaffIds: ["w1"],
+    assigneeIds: ["w1"],
     isActive: true,
     createdAt: "",
     serviceLimits: { 활동지원: 40 },
-    활동지원Voucher: { 복지부: 40 },
+    activitySupportVoucher: { national: 40 },
     // 이월 시작월을 이번 달로 둔다. 안 그러면 이력이 빈 픽스처에서 과거 월 사용량이 0으로
     // 잡혀 배정이 그대로 이월로 쌓인다(CLAUDE.md의 이월 부풀림과 같은 현상).
-    활동지원CarryoverStartMonth: MONTH,
+    activitySupportCarryoverStartMonth: MONTH,
     ...over,
   };
 }
@@ -142,7 +142,7 @@ describe("buildAutoRosterPlan — 제약", () => {
   it("월 배정을 넘기지 않고, 안전 여유를 남긴다", () => {
     // 활동지원 한도 6h. 3h짜리 근무 2건이면 정확히 6h인데, 안전 여유(2%) 때문에 1건만 들어간다.
     const plan = buildAutoRosterPlan(input({
-      clients: [client({ serviceLimits: { 활동지원: 6 }, 활동지원Voucher: { 복지부: 6 } })],
+      clients: [client({ serviceLimits: { 활동지원: 6 }, activitySupportVoucher: { national: 6 } })],
     }));
     expect(plan.stage1.additions).toHaveLength(1);
     expect(plan.stage1.skipped.some((s) => s.reason === "budget-exhausted")).toBe(true);
@@ -150,7 +150,7 @@ describe("buildAutoRosterPlan — 제약", () => {
 
   it("안전 여유를 0으로 두면 한도를 꽉 채운다", () => {
     const plan = buildAutoRosterPlan(input({
-      clients: [client({ serviceLimits: { 활동지원: 6 }, 활동지원Voucher: { 복지부: 6 } })],
+      clients: [client({ serviceLimits: { 활동지원: 6 }, activitySupportVoucher: { national: 6 } })],
       options: { budgetSafetyRatio: 0 },
     }));
     expect(plan.stage1.additions).toHaveLength(2);
@@ -169,7 +169,7 @@ describe("buildAutoRosterPlan — 2안", () => {
     const plan = buildAutoRosterPlan(input({
       clients: [client({
         serviceLimits: { 활동지원: 40 },
-        활동지원Voucher: { 복지부: 20, 서울시: 20 },
+        activitySupportVoucher: { national: 20, metro: 20 },
       })],
     }));
     expect(plan.stage2).not.toBeNull();
@@ -178,9 +178,9 @@ describe("buildAutoRosterPlan — 2안", () => {
   it("2안은 담당 인력이 안 되는 날 다른 담당 인력으로 대체한다", () => {
     const plan = buildAutoRosterPlan(input({
       clients: [client({
-        assignedStaffIds: ["w1", "w2"],
+        assigneeIds: ["w1", "w2"],
         serviceLimits: { 활동지원: 40 },
-        활동지원Voucher: { 복지부: 20, 서울시: 20 },
+        activitySupportVoucher: { national: 20, metro: 20 },
       })],
       monthAvailability: {
         id: "2026-09", year: YEAR, month: MONTH,
@@ -197,9 +197,9 @@ describe("buildAutoRosterPlan — 2안", () => {
   it("담당 밖 인력으로는 대체하지 않는다 — 모르는 사람이 배정되면 제안을 못 믿는다", () => {
     const plan = buildAutoRosterPlan(input({
       clients: [client({
-        assignedStaffIds: ["w1"], // w2는 담당이 아니다
+        assigneeIds: ["w1"], // w2는 담당이 아니다
         serviceLimits: { 활동지원: 40 },
-        활동지원Voucher: { 복지부: 20, 서울시: 20 },
+        activitySupportVoucher: { national: 20, metro: 20 },
       })],
       monthAvailability: {
         id: "2026-09", year: YEAR, month: MONTH,
@@ -215,11 +215,11 @@ describe("buildAutoRosterPlan — 신규 대상자(패턴·이력 없음)", () =
   const newClient = client({
     id: "c-new",
     name: "신규",
-    assignedStaffIds: ["w1"],
+    assigneeIds: ["w1"],
     availableWindows: { 1: [{ startTime: "09:00", endTime: "18:00" }] },
     defaultSessionHours: 3,
     serviceLimits: { 활동지원: 40 },
-    활동지원Voucher: { 복지부: 20, 서울시: 20 },
+    activitySupportVoucher: { national: 20, metro: 20 },
   });
 
   it("이용 가능 시간대에서 근무를 만든다 — 전에는 한 건도 못 만들던 경우다", () => {
@@ -276,7 +276,7 @@ describe("buildAutoRosterPlan — 소프트 일일 한도", () => {
       note: "", createdBy: "", updatedBy: "", createdAt: "", updatedAt: "",
     };
     const plan = buildAutoRosterPlan(input({
-      clients: [client({ serviceLimits: { 활동지원: 400 }, 활동지원Voucher: { 복지부: 400 } })],
+      clients: [client({ serviceLimits: { 활동지원: 400 }, activitySupportVoucher: { national: 400 } })],
       patterns: [pattern({ startTime: "09:00", endTime: "17:00" })],
       existingSchedules: [existing],
     }));
@@ -309,7 +309,7 @@ describe("buildAutoRosterPlan — 일일 한도는 인력 축까지 (A2-005)", (
 
   it("인력 축의 다른 대상자 활동지원 시간까지 더해 12시간 초과를 보고한다", () => {
     const plan = buildAutoRosterPlan(input({
-      clients: [client({ serviceLimits: { 활동지원: 400 }, 활동지원Voucher: { 복지부: 400 } })],
+      clients: [client({ serviceLimits: { 활동지원: 400 }, activitySupportVoucher: { national: 400 } })],
       patterns: [pattern({ startTime: "09:00", endTime: "17:00" })],
       workerAxisShifts: [{ id: "outside", date: "2026-09-07", workerId: "w1", service: "활동지원", startTime: "00:00", endTime: "08:00", hours: 8 }],
     }));

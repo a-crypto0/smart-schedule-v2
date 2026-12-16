@@ -34,12 +34,12 @@ function fakeDb(docs: Record<string, Record<string, unknown>>): Firestore {
 }
 
 const DOCS = {
-  assigned: { assignedStaffIds: ["staff-1"], team: "2팀", isActive: true },
-  team: { assignedStaffIds: [], team: "1팀", isActive: true },
-  other: { assignedStaffIds: ["staff-9"], team: "2팀", isActive: true },
-  // soft-delete는 assignedStaffIds·team을 지우지 않는다.
-  deletedAssigned: { assignedStaffIds: ["staff-1"], team: "2팀", isActive: false },
-  deletedTeam: { assignedStaffIds: [], team: "1팀", isActive: false },
+  assigned: { assigneeIds: ["staff-1"], team: "2팀", isActive: true },
+  team: { assigneeIds: [], team: "1팀", isActive: true },
+  other: { assigneeIds: ["staff-9"], team: "2팀", isActive: true },
+  // soft-delete는 assigneeIds·team을 지우지 않는다.
+  deletedAssigned: { assigneeIds: ["staff-1"], team: "2팀", isActive: false },
+  deletedTeam: { assigneeIds: [], team: "1팀", isActive: false },
 };
 
 describe("readStaffVisibleClientIds", () => {

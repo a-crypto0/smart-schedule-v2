@@ -6,17 +6,17 @@ import { getBonusHoursForMonthPrefix, getHoursForMonthPrefix } from "@/domain/sc
 import type { Schedule, Client } from "@/types";
 import { isActivityVoucherService } from "@/domain/service/serviceRegistry";
 
-type CarryoverSeedFields = Pick<Client, "활동지원CarryoverStartMonth" | "활동지원CarryoverStartYear" | "활동지원InitialCarryover">;
+type CarryoverSeedFields = Pick<Client, "activitySupportCarryoverStartMonth" | "activitySupportCarryoverStartYear" | "activitySupportInitialCarryover">;
 
 /**
- * 기준 연도(`활동지원CarryoverStartYear`) 없는 옛 대상자 중 **이월 값이 실제로 달라지는** 사람인가 — 시작값이 0이 아니거나
+ * 기준 연도(`activitySupportCarryoverStartYear`) 없는 옛 대상자 중 **이월 값이 실제로 달라지는** 사람인가 — 시작값이 0이 아니거나
  * 시작월이 1월이 아니면, 기준 연도가 있는 대상자와 달리 해마다 시작월에 다시 시드된다(아래 `calcActiveSupportCarryover`).
  * 유지한다(B2 §4): 이 분기를 지우면 그 대상자의 이월 시간이 바뀐다. 운영에 몇 명인지는 `npm run check:legacy -- --detail`이 센다.
  */
 export function reseedsCarryoverEveryYear(client: CarryoverSeedFields): boolean {
-  if (client.활동지원CarryoverStartYear !== undefined) return false;
-  const startMonth = client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
-  return (client.활동지원InitialCarryover ?? 0) !== 0 || startMonth !== DEFAULT_CARRYOVER_START_MONTH;
+  if (client.activitySupportCarryoverStartYear !== undefined) return false;
+  const startMonth = client.activitySupportCarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
+  return (client.activitySupportInitialCarryover ?? 0) !== 0 || startMonth !== DEFAULT_CARRYOVER_START_MONTH;
 }
 
 /**
@@ -25,12 +25,12 @@ export function reseedsCarryoverEveryYear(client: CarryoverSeedFields): boolean 
  * - `monthlyBase`는 복지부 월 배정(확장형 차감 **전**)이다. 주간활동 확장형 대상자는 여기서 그 해의
  *   차감 시간을 빼고 누적한다(`getWelfareAllocationAfterExtended`, A2-002) — 호출부가 빼먹어도
  *   이월이 부풀지 않게 이 함수가 직접 뺀다.
- * - targetMonth가 **시작 연도의** 시작월이면 client.활동지원InitialCarryover 사용
- *   (`활동지원CarryoverStartYear` 미설정인 레거시 문서는 종전대로 매년 시드)
+ * - targetMonth가 **시작 연도의** 시작월이면 client.activitySupportInitialCarryover 사용
+ *   (`activitySupportCarryoverStartYear` 미설정인 레거시 문서는 종전대로 매년 시드)
  * - 이후 월부터는 전월 잔여 자동 계산
  * - 잔여 < 0.5h → 0으로 처리
  * - **연도 이월 금지**: 12월 잔여가 다음 해 1월로 넘어가지 않는다. 이월 시작월
- *   (활동지원CarryoverStartMonth)이 1월이 아니어서 사이클이 전년도에서 시작되면,
+ *   (activitySupportCarryoverStartMonth)이 1월이 아니어서 사이클이 전년도에서 시작되면,
  *   전년도 누적을 가져오지 않고 당해 1월(잔여 0)부터 새로 누적한다. 시작월/시작값
  *   설정은 그 설정이 속한 해 안에서만 시드로 적용된다.
  */
@@ -43,9 +43,9 @@ export function calcActiveSupportCarryover(
   targetMonth: number,
   holidaySet: Set<string> = new Set<string>(),
 ): number {
-  const startMonth = client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
-  const startYear = client.활동지원CarryoverStartYear;
-  const initial = client.활동지원InitialCarryover ?? 0;
+  const startMonth = client.activitySupportCarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
+  const startYear = client.activitySupportCarryoverStartYear;
+  const initial = client.activitySupportInitialCarryover ?? 0;
 
   // 시작월이면 초기값 사용 (해당 연도 사이클 시작점).
   // ⚠️ **초기값은 설정한 그 해에만** 시드다. 이월은 해마다 독립된 사이클이므로(연도 이월 금지),

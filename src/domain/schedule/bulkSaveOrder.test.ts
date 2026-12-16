@@ -66,10 +66,10 @@ function buildWorld(random: () => number): World {
     clients.set(id, {
       id, name: `대상자${index}`, isActive: index < 28, createdAt: "",
       // 담당이 아닌 인력도 가끔 고른다(배정 불가) — 주로 맡는 인력 중 하나는 담당에서 빠질 때가 있다.
-      assignedStaffIds: [...home.filter(() => random() < 0.9), ...(index % 3 === 0 ? ["staff-1"] : [])],
+      assigneeIds: [...home.filter(() => random() < 0.9), ...(index % 3 === 0 ? ["staff-1"] : [])],
       ...(index % 5 === 0 && { splitBonusAtMidnight: true }),
-      ...(index % 4 === 1 && { 돌봄코치AnnualLimit: 5 }),
-      ...(index === 7 && { 돌봄코치AnnualLimit: "제한 없음" as unknown as number }),
+      ...(index % 4 === 1 && { careCoachAnnualLimit: 5 }),
+      ...(index === 7 && { careCoachAnnualLimit: "제한 없음" as unknown as number }),
     } as Client);
   }
   const world: World = {

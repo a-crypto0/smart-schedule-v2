@@ -254,7 +254,7 @@ export function ManagerSummaryPanel({
                 {ltc.length > 0 && (
                   <LtcAmountSummary
                     totalCost={ltc.reduce((sum, row) => sum + row.totalCost, 0)}
-                    monthlyLimit={client.장기요양MonthlyAmount}
+                    monthlyLimit={client.longTermCareMonthlyAmount}
                   />
                 )}
               </div>

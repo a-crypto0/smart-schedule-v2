@@ -85,7 +85,7 @@ export function AutoRosterPanel(props: Props) {
   // 판정에 필요한 인력 — 대상자의 담당 ∪ 패턴 ∪ 실제 근무 인력.
   const relevantWorkerIds = useMemo(() => {
     const ids = new Set<string>();
-    for (const client of targetClients) client.assignedStaffIds?.forEach((id) => ids.add(id));
+    for (const client of targetClients) client.assigneeIds?.forEach((id) => ids.add(id));
     for (const pattern of patterns) {
       if (targetClients.some((c) => c.id === pattern.clientId)) ids.add(pattern.workerId);
     }

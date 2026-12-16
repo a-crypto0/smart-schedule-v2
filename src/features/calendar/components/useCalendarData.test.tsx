@@ -62,8 +62,8 @@ vi.mock("react-hot-toast", () => ({
 import { MONTHLY_USAGE_RETRY_MS, useCalendarData } from "@/features/calendar/components/useCalendarData";
 
 const CLIENTS = [
-  { id: "c1", name: "가", isActive: true, assignedStaffIds: ["staff-1", "worker-1"] },
-  { id: "c2", name: "나", isActive: true, assignedStaffIds: [] },
+  { id: "c1", name: "가", isActive: true, assigneeIds: ["staff-1", "worker-1"] },
+  { id: "c2", name: "나", isActive: true, assigneeIds: [] },
 ] as Client[];
 
 const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"], isActive: true } as AppUser;

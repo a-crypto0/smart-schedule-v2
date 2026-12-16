@@ -17,7 +17,7 @@ describe("toAssignedClientSummary", () => {
       name: "김대상",
       serviceLimits: { 활동지원: 140, 방문요양: 1_500_000 },
       // 아래는 응답에 나가면 안 되는 값들 — 함수 입력 타입 밖이라 그대로 넘긴다.
-      ...({ 장기요양Grade: "3등급", 장기요양MonthlyAmount: 1_500_000, team: "1팀" } as object),
+      ...({ longTermCareGrade: "3등급", longTermCareMonthlyAmount: 1_500_000, team: "1팀" } as object),
     })).toEqual({ id: "c1", name: "김대상", services: ["활동지원", "방문요양"] });
   });
 
@@ -32,9 +32,9 @@ describe("assignedClientSummaryToClient", () => {
 
   it("한도·바우처·장기요양 필드가 없다 — 배정 계산은 '배정 모름'으로 본다", () => {
     expect(client.serviceLimits).toBeUndefined();
-    expect(client.활동지원Voucher).toBeUndefined();
-    expect(client.장기요양Grade).toBeUndefined();
-    expect(client.장기요양MonthlyAmount).toBeUndefined();
+    expect(client.activitySupportVoucher).toBeUndefined();
+    expect(client.longTermCareGrade).toBeUndefined();
+    expect(client.longTermCareMonthlyAmount).toBeUndefined();
   });
 
   it("본인 담당으로 판정된다 — 홈·달력의 조회 범위가 예전 구독과 같다", () => {

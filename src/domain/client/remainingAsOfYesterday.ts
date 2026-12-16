@@ -99,21 +99,21 @@ export function buildRemainingAsOfYesterday(input: RemainingAsOfYesterdayInput):
     if (assigned === undefined) continue;
     rows.push(row(service, service, "h", assigned, used));
 
-    if (hasAnnualLimit(service) && client.돌봄코치AnnualLimit !== undefined && !historicalUnavailable) {
+    if (hasAnnualLimit(service) && client.careCoachAnnualLimit !== undefined && !historicalUnavailable) {
       // 연간 = 지난 달까지(이력, 연 경계 자정 넘김은 그 해 몫만) + 이달 1일 ~ 어제. 연간 한도는 실근무만 센다(현황 ⑦과 같다).
       const before = calcCareCoachUsedHoursForYear(client.id, String(year), historicalSchedules);
       const thisMonth = ofService.reduce((sum, s) => sum + getHoursBetweenDates(s, monthStart, today), 0);
-      rows.push(row(`${service}${ANNUAL_KEY_SUFFIX}`, `${service}(연간)`, "h", client.돌봄코치AnnualLimit, before + thisMonth));
+      rows.push(row(`${service}${ANNUAL_KEY_SUFFIX}`, `${service}(연간)`, "h", client.careCoachAnnualLimit, before + thisMonth));
     }
   }
 
-  if (client.장기요양MonthlyAmount !== undefined && input.unitPrices !== null) {
+  if (client.longTermCareMonthlyAmount !== undefined && input.unitPrices !== null) {
     const unitPrices = input.unitPrices;
     // 방문 금액은 시작일 달에 귀속한다(현황 '요양급여 합산'과 같다) — 어제 밤 시작한 방문은 어제 몫이다.
     const used = mine
       .filter((s) => LTC_KEYS.includes(s.service) && s.date >= monthStart && s.date < today)
-      .reduce((sum, s) => sum + ltcAmountOf(s.service, client.장기요양Grade, s.hours ?? 0, s.date, unitPrices, holidaySet), 0);
-    rows.push(row(LTC_AMOUNT_KEY, LTC_AMOUNT_KEY, "원", client.장기요양MonthlyAmount, used));
+      .reduce((sum, s) => sum + ltcAmountOf(s.service, client.longTermCareGrade, s.hours ?? 0, s.date, unitPrices, holidaySet), 0);
+    rows.push(row(LTC_AMOUNT_KEY, LTC_AMOUNT_KEY, "원", client.longTermCareMonthlyAmount, used));
   }
 
   return rows;

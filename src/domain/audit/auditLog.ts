@@ -89,7 +89,7 @@ export function buildClientAuditLog({
     resource: "clients",
     summary: {
       name: client.name,
-      assignedStaffCount: Array.isArray(client.assignedStaffIds) ? client.assignedStaffIds.length : 0,
+      assigneeCount: Array.isArray(client.assigneeIds) ? client.assigneeIds.length : 0,
       isActive: client.isActive,
       serviceLimitKeys: Object.keys(client.serviceLimits ?? {}),
     },

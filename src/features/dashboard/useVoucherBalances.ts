@@ -37,7 +37,7 @@ export function useVoucherBalances({ user, clients, schedules, today, enabled }:
   const {
     historicalSchedules, historicalLoading, historicalLoadFailed, historicalUnavailable,
   } = useHistoricalUsage(user, year, month, enabled);
-  const usesLtcAmount = enabled && clients.some((client) => client.장기요양MonthlyAmount !== undefined);
+  const usesLtcAmount = enabled && clients.some((client) => client.longTermCareMonthlyAmount !== undefined);
   const unitPrices = useUnitPricesByYear(year, usesLtcAmount);
 
   const [holidays, setHolidays] = useState<{ year: number; list: Holiday[] } | null>(null);

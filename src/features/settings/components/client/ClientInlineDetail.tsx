@@ -10,7 +10,8 @@ import {
 } from "@/domain/client/clientLimits";
 import { hasAnnualLimit, LTC_VISIT_SERVICES, serviceUnitLabel } from "@/domain/service/serviceRegistry";
 import { reseedsCarryoverEveryYear } from "@/domain/client/carryover";
-import { fmtHoursNumber, Dot, AssignedStaffView, type StaffListEntry } from "./clientParts";
+import { ACTIVITY_SUPPORT_FUND_TABLE, ACTIVITY_SUPPORT_FUNDS, activitySupportFundLabel } from "@/domain/client/activitySupportFunds";
+import { fmtHoursNumber, Dot, AssigneeView, type StaffListEntry } from "./clientParts";
 import type { Client } from "@/types";
 
 const MONTH_LABEL = (m: number) => `${m}월`;
@@ -21,19 +22,19 @@ const MONTH_LABEL = (m: number) => `${m}월`;
  */
 function CarryoverYearWarning({ client }: { client: Client }) {
   if (!reseedsCarryoverEveryYear(client)) return null;
-  const month = client.활동지원CarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
+  const month = client.activitySupportCarryoverStartMonth ?? DEFAULT_CARRYOVER_START_MONTH;
   return (
     <p className="ml-3.5 text-warning">
-      복지부 이월 시작 연도 미설정 — 매년 {MONTH_LABEL(month)}마다 이월이 시작값 {fmtHoursNumber(client.활동지원InitialCarryover ?? 0)}h로 다시 시작합니다
+      복지부 이월 시작 연도 미설정 — 매년 {MONTH_LABEL(month)}마다 이월이 시작값 {fmtHoursNumber(client.activitySupportInitialCarryover ?? 0)}h로 다시 시작합니다
     </p>
   );
 }
 
 /** 펼쳤을 때 보이는 담당자(역할별) + 한도 상세 — 읽기 전용(편집 권한 없는 대상자용) */
 export function ClientInlineDetail({ client, staffList }: { client: Client; staffList: StaffListEntry[] }) {
-  const voucher = client.활동지원Voucher;
+  const voucher = client.activitySupportVoucher;
   const voucherEntries = voucher
-    ? (["복지부", "서울시", "지역구"] as const).filter((k) => typeof voucher[k] === "number" && (voucher[k] as number) > 0)
+    ? ACTIVITY_SUPPORT_FUNDS.filter((k) => typeof voucher[k] === "number" && (voucher[k] as number) > 0)
     : [];
   // 확장형 차감은 입력한 이용 시간이 아니라 그 해 정해진 시간을 복지부에서 뺀 값이다(A2-002) — 현황 표 ①과
   // 같은 함수로 올해 값을 보인다. 이용 시간을 '차감'으로 보이면 현황(20h)과 숫자가 어긋나고, 0h를 입력한
@@ -43,9 +44,9 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
   const extendedDeduction = getDayActivityExtendedDeduction(client, extendedYear);
   const extendedUsage = getDayActivityExtendedHours(client);
   const holidayExtra = getSeoulHolidayExtraHours(client);
-  const carryStartMonth = client.활동지원CarryoverStartMonth;
-  const carryStartYear = client.활동지원CarryoverStartYear;
-  const carryInitial = client.활동지원InitialCarryover;
+  const carryStartMonth = client.activitySupportCarryoverStartMonth;
+  const carryStartYear = client.activitySupportCarryoverStartYear;
+  const carryInitial = client.activitySupportInitialCarryover;
   const hasCarryover = (carryStartMonth ?? DEFAULT_CARRYOVER_START_MONTH) !== DEFAULT_CARRYOVER_START_MONTH || (carryInitial !== undefined && carryInitial > 0);
 
   const activityTotal = client.serviceLimits?.["활동지원"];
@@ -56,7 +57,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
     const v = client.serviceLimits?.[s];
     if (typeof v === "number") ltcRows.push({ s, v });
   }
-  const hasLtc = !!client.장기요양Grade || client.장기요양MonthlyAmount !== undefined || ltcRows.length > 0;
+  const hasLtc = !!client.longTermCareGrade || client.longTermCareMonthlyAmount !== undefined || ltcRows.length > 0;
 
   const otherRows: { s: string; v: number }[] = [];
   for (const s of ["시니어", "돌봄코치", "일용근로", "자부담"] as const) {
@@ -69,7 +70,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
 
   return (
     <div className="mt-3 pt-3 border-t border-border space-y-3 text-xs">
-      <AssignedStaffView client={client} staffList={staffList} />
+      <AssigneeView client={client} staffList={staffList} />
 
       <div>
         <p className="font-medium text-muted-foreground mb-1">서비스·한도</p>
@@ -87,7 +88,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 </div>
                 {voucherEntries.length > 0 && (
                   <p className="ml-3.5 text-muted-foreground">
-                    {voucherEntries.map((k) => `${k} ${fmtHoursNumber(voucher![k] as number)}h${k === "복지부" ? " ↺" : ""}`).join(" · ")}
+                    {voucherEntries.map((k) => `${activitySupportFundLabel(k)} ${fmtHoursNumber(voucher![k] as number)}h${ACTIVITY_SUPPORT_FUND_TABLE[k].carriesOver ? " ↺" : ""}`).join(" · ")}
                   </p>
                 )}
                 {hasCarryover && (
@@ -102,7 +103,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 {extended && (
                   <p className="ml-3.5 text-violet-500">
                     {/* 재원 구분이 없는 레거시 문서는 활동지원 한도 전체에서 뺀다(getDayActivityExtendedDeduction). */}
-                    주간활동 확장형 — {voucher ? "복지부" : "활동지원"}에서 {fmtHoursNumber(extendedDeduction)}h 차감({extendedYear}년 기준)
+                    주간활동 확장형 — {voucher ? activitySupportFundLabel("national") : "활동지원"}에서 {fmtHoursNumber(extendedDeduction)}h 차감({extendedYear}년 기준)
                     {extendedUsage > 0 ? ` · 이용 시간 ${fmtHoursNumber(extendedUsage)}h는 차감과 별개` : ""}
                   </p>
                 )}
@@ -127,11 +128,11 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 <div className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500" />
                   <span className="text-foreground">장기요양</span>
-                  {(client.장기요양Grade || client.장기요양MonthlyAmount !== undefined) && (
+                  {(client.longTermCareGrade || client.longTermCareMonthlyAmount !== undefined) && (
                     <span className="ml-auto text-muted-foreground">
                       {[
-                        client.장기요양Grade || null,
-                        client.장기요양MonthlyAmount !== undefined ? `${client.장기요양MonthlyAmount.toLocaleString()}원` : null,
+                        client.longTermCareGrade || null,
+                        client.longTermCareMonthlyAmount !== undefined ? `${client.longTermCareMonthlyAmount.toLocaleString()}원` : null,
                       ].filter(Boolean).join(" · ")}
                     </span>
                   )}
@@ -153,8 +154,8 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 <span className="ml-auto font-medium text-foreground">
                   {fmtHoursNumber(r.v)}{serviceUnitLabel(r.s)}
                 </span>
-                {hasAnnualLimit(r.s) && client.돌봄코치AnnualLimit !== undefined && (
-                  <span className="text-muted-foreground">(연간 {fmtHoursNumber(client.돌봄코치AnnualLimit)}h)</span>
+                {hasAnnualLimit(r.s) && client.careCoachAnnualLimit !== undefined && (
+                  <span className="text-muted-foreground">(연간 {fmtHoursNumber(client.careCoachAnnualLimit)}h)</span>
                 )}
               </div>
             ))}

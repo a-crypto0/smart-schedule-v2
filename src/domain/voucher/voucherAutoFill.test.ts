@@ -8,7 +8,7 @@ import { validateScheduleInput } from "@/domain/schedule/scheduleValidation";
 const client = (over: Partial<Client>): Client => ({
   id: "c1",
   name: "김영희",
-  assignedStaffIds: ["w1"],
+  assigneeIds: ["w1"],
   isActive: true,
   createdAt: "",
   ...over,
@@ -144,7 +144,7 @@ describe("buildVoucherFillPlan — 활동지원 시간", () => {
 describe("buildVoucherFillPlan — 초과분 전략", () => {
   const overInput = (strategy?: Record<string, "selfPay" | "reallocate" | "trim">) =>
     baseInput({
-      clients: [client({ serviceLimits: { 활동지원: 10 }, 장기요양Grade: "공통", 장기요양MonthlyAmount: 200000 })],
+      clients: [client({ serviceLimits: { 활동지원: 10 }, longTermCareGrade: "공통", longTermCareMonthlyAmount: 200000 })],
       currentSchedules: [
         schedule({ id: "mon", date: "2026-06-01" }), // 패턴 월요일 3h
         schedule({ id: "fri1", date: "2026-06-05", startTime: "14:00", endTime: "20:00", hours: 6 }), // 조정 6h
@@ -185,7 +185,7 @@ describe("buildVoucherFillPlan — 초과분 전략", () => {
 describe("buildVoucherFillPlan — 2인 동시 지원 근무 (A2-006)", () => {
   const pairInput = (strategy: "selfPay" | "reallocate" | "trim", extra: Schedule[] = []) =>
     baseInput({
-      clients: [client({ serviceLimits: { 활동지원: 10 }, 장기요양Grade: "공통", 장기요양MonthlyAmount: 200000 })],
+      clients: [client({ serviceLimits: { 활동지원: 10 }, longTermCareGrade: "공통", longTermCareMonthlyAmount: 200000 })],
       currentSchedules: [
         schedule({ id: "mon", date: "2026-06-01" }), // 패턴 월요일 3h
         schedule({ id: "pair-a", date: "2026-06-05", startTime: "14:00", endTime: "20:00", hours: 6, pairSupport: true }),
@@ -235,7 +235,7 @@ describe("buildVoucherFillPlan — 장기요양 요양급여 금액 가산", () 
     id: "u1", year: 2026, service: "방문요양", grade: "공통",
     minMinutes: 60, maxMinutes: 600, basePrice: 70080, createdAt: "", updatedAt: "",
   };
-  const ltcClient = () => client({ 장기요양Grade: "공통", 장기요양MonthlyAmount: 2000000 });
+  const ltcClient = () => client({ longTermCareGrade: "공통", longTermCareMonthlyAmount: 2000000 });
 
   it("방문요양 일요일 근무는 기본단가의 1.3배로 사용액을 계산한다", () => {
     const plan = buildVoucherFillPlan(
@@ -276,7 +276,7 @@ describe("buildVoucherFillPlan — 돌봄코치 월 60h 미만(캡=59h) 제한",
   it("돌봄코치 잔여를 월 59시간 상한으로 제한해 계산한다(60h 자체는 허용 안 함)", () => {
     const plan = buildVoucherFillPlan(
       baseInput({
-        clients: [client({ 돌봄코치AnnualLimit: 240 })],
+        clients: [client({ careCoachAnnualLimit: 240 })],
         patterns: [pattern({ service: "돌봄코치" })],
         currentSchedules: [
           schedule({ id: "cc1", service: "돌봄코치", date: "2026-06-02", startTime: "09:00", endTime: "17:00", hours: 8 }),

@@ -52,13 +52,13 @@ beforeEach(() => {
   seedFakeUser("off", ["worker"], { isActive: false });
   seedFakeUser("stranger", ["worker"]);
   const assigned = ["staff1", "w1", "dual", "coachOnly", "off"];
-  fakeFirebase.docs.set("clients/mine", { name: "김담당", isActive: true, assignedStaffIds: assigned });
-  fakeFirebase.docs.set("clients/other", { name: "박남의", isActive: true, assignedStaffIds: ["staff2", "w1"] });
-  fakeFirebase.docs.set("clients/gone", { name: "이지움", isActive: false, assignedStaffIds: assigned });
+  fakeFirebase.docs.set("clients/mine", { name: "김담당", isActive: true, assigneeIds: assigned });
+  fakeFirebase.docs.set("clients/other", { name: "박남의", isActive: true, assigneeIds: ["staff2", "w1"] });
+  fakeFirebase.docs.set("clients/gone", { name: "이지움", isActive: false, assigneeIds: assigned });
   // gone-other: 지운 담당 밖 · same-team: staff1과 같은 1팀이지만 담당 밖 · legacy: 활성 표시가 없는 옛 문서(staff1 담당).
-  fakeFirebase.docs.set("clients/gone-other", { name: "최지움", isActive: false, assignedStaffIds: ["staff2", "w1"] });
-  fakeFirebase.docs.set("clients/same-team", { name: "정같팀", team: "1팀", isActive: true, assignedStaffIds: ["staff2", "w1"] });
-  fakeFirebase.docs.set("clients/legacy", { name: "오옛날", assignedStaffIds: assigned });
+  fakeFirebase.docs.set("clients/gone-other", { name: "최지움", isActive: false, assigneeIds: ["staff2", "w1"] });
+  fakeFirebase.docs.set("clients/same-team", { name: "정같팀", team: "1팀", isActive: true, assigneeIds: ["staff2", "w1"] });
+  fakeFirebase.docs.set("clients/legacy", { name: "오옛날", assigneeIds: assigned });
   fakeFirebase.docs.set("patterns/p-mine", { ...pattern(), clientName: "김담당", workerName: "김인력", createdAt: "2026-11-01T00:00:00.000Z" });
   fakeFirebase.docs.set("patterns/p-other", { ...pattern({ clientId: "other" }), clientName: "박남의", workerName: "김인력" });
   for (const [id, clientId] of [["p-gone", "gone"], ["p-gone-other", "gone-other"], ["p-orphan", "nobody"], ["p-same-team", "same-team"]]) {

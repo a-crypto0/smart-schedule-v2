@@ -176,7 +176,7 @@ beforeEach(() => {
   seedFakeUser("w1", ["worker"]);
   seedFakeUser("p1", ["worker"], { isActive: false, approvalStatus: "pending" });
   fakeFirebase.authUsers.set("p1", { uid: "p1", email: "p1@center.local", disabled: true });
-  fakeFirebase.docs.set("clients/c1", { name: "김민수", isActive: true, team: "1팀", assignedStaffIds: [...ALL_ACTORS, "w1"] });
+  fakeFirebase.docs.set("clients/c1", { name: "김민수", isActive: true, team: "1팀", assigneeIds: [...ALL_ACTORS, "w1"] });
   fakeFirebase.log.length = 0;
 });
 

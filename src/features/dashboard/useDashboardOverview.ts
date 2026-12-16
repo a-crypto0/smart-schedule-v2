@@ -239,10 +239,10 @@ export function useDashboardOverview() {
     [assignedClients, todaySchedules, weekSchedules, voucherBalances],
   );
 
-  // 담당 대상자에 연결된 지원인력(worker 역할) — assignedStaffIds ∩ worker 디렉터리. 중복 제거·이름순.
+  // 담당 대상자에 연결된 지원인력(worker 역할) — assigneeIds ∩ worker 디렉터리. 중복 제거·이름순.
   const connectedWorkers = useMemo(() => {
     if (!isStaffViewer) return [];
-    const assignedIds = new Set(assignedClients.flatMap((client) => client.assignedStaffIds ?? []));
+    const assignedIds = new Set(assignedClients.flatMap((client) => client.assigneeIds ?? []));
     return workers
       .filter((worker) => hasRole(worker, "worker") && assignedIds.has(worker.id))
       .sort((a, b) => a.name.localeCompare(b.name, "ko"));

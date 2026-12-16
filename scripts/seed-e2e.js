@@ -51,14 +51,14 @@ async function main() {
     email: "worker@center.local", isActive: true, createdAt: now,
   });
   await db.collection("clients").doc("client-e2e").set({
-    name: "대상자", assignedStaffIds: [uid, "worker-e2e"], isActive: true, createdAt: now,
+    name: "대상자", assigneeIds: [uid, "worker-e2e"], isActive: true, createdAt: now,
   });
   // 사회복지사가 실제로 근무를 저장하려면 대상자에 지원인력도 배정돼 있어야 한다(서버 검증).
   await db.collection("clients").doc("client-staff-e2e").set({
-    name: "담당 대상자", assignedStaffIds: [staffUid, "worker-e2e"], isActive: true, createdAt: now,
+    name: "담당 대상자", assigneeIds: [staffUid, "worker-e2e"], isActive: true, createdAt: now,
   });
   await db.collection("clients").doc("client-other-e2e").set({
-    name: "미담당 대상자", assignedStaffIds: [], isActive: true, createdAt: now,
+    name: "미담당 대상자", assigneeIds: [], isActive: true, createdAt: now,
   });
   // 2인 동시 지원 시나리오 — 다른 테스트의 근무와 섞이지 않게 대상자를 따로 둔다.
   await db.collection("users").doc("worker2-e2e").set({
@@ -66,10 +66,10 @@ async function main() {
     email: "worker2@center.local", isActive: true, createdAt: now,
   });
   await db.collection("clients").doc("client-pair-e2e").set({
-    name: "두명지원대상자", assignedStaffIds: [uid, "worker-e2e", "worker2-e2e"], isActive: true, createdAt: now,
+    name: "두명지원대상자", assigneeIds: [uid, "worker-e2e", "worker2-e2e"], isActive: true, createdAt: now,
   });
   await db.collection("clients").doc("client-layout-e2e").set({
-    name: "반응형화면검증대상자", assignedStaffIds: [uid], isActive: true, createdAt: now,
+    name: "반응형화면검증대상자", assigneeIds: [uid], isActive: true, createdAt: now,
   });
 
   // 이 날짜로 넣는 문서는 `tests/e2e/calendar.emulator.spec.js`의 SEEDED_TODAY_DOCS에도 적는다 — 실행이 자정을 넘으면 테스트가 오늘로 옮긴다.
@@ -126,8 +126,8 @@ async function main() {
   });
   // 한도·복지부 바우처는 현황 배정 검사용이다 — 겸직은 지난 달 사용량을 받지 않으므로 배정에 이월이 끼면 안 된다.
   await db.collection("clients").doc("client-coachworker-e2e").set({
-    name: "겸직담당대상자", assignedStaffIds: [coachWorkerUid, "worker-e2e"], isActive: true, createdAt: now,
-    serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 },
+    name: "겸직담당대상자", assigneeIds: [coachWorkerUid, "worker-e2e"], isActive: true, createdAt: now,
+    serviceLimits: { 활동지원: 100 }, activitySupportVoucher: { national: 100 },
   });
   // 시간은 다른 테스트의 근무 카드 선택자(09:00-12:00·10:00-18:00·13:00-15:00·19:00-21:00)와 겹치지 않게.
   const coachWorkerShift = (id, workerId, workerName, startTime, endTime) => db.collection("schedules").doc(id).set({
@@ -147,8 +147,8 @@ async function main() {
   });
   // 사회복지사 담당으로 두지 않는다 — '담당 대상자 전체 선택' 테스트가 사회복지사 담당 수(1명)를 센다.
   await db.collection("clients").doc("client-workerview-e2e").set({
-    name: "열람담당대상자", assignedStaffIds: [uid, workerViewUid], isActive: true, createdAt: now,
-    serviceLimits: { 활동지원: 80 }, 장기요양Grade: "2등급", 장기요양MonthlyAmount: 1234567,
+    name: "열람담당대상자", assigneeIds: [uid, workerViewUid], isActive: true, createdAt: now,
+    serviceLimits: { 활동지원: 80 }, longTermCareGrade: "2등급", longTermCareMonthlyAmount: 1234567,
   });
   // 시간은 다른 테스트의 근무 카드 선택자와 겹치지 않게(22:00~23:00).
   await db.collection("schedules").doc("schedule-workerview-e2e").set({

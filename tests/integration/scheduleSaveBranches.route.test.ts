@@ -159,7 +159,7 @@ async function seedWorld() {
   worker("w2");
   worker("w4", { isActive: false });
   const client = (id: string, assigned: string[], over: Record<string, unknown> = {}) => batch.set(db().collection("clients").doc(id), {
-    name: `대상자-${id}`, assignedStaffIds: assigned, isActive: true, createdAt: NOW, ...over,
+    name: `대상자-${id}`, assigneeIds: assigned, isActive: true, createdAt: NOW, ...over,
   });
   const everyone = ["w1", "w2", "w4", "coach-1", ...STAFF_LIKE];
   client("c1", everyone);
@@ -168,7 +168,7 @@ async function seedWorld() {
   client("c3", ["w1", "w2"]);
   client("c5", everyone, { isActive: false });
   // cc: 돌봄코치 연간 한도 3시간.
-  client("cc", ["w1", "w2"], { 돌봄코치AnnualLimit: 3 });
+  client("cc", ["w1", "w2"], { careCoachAnnualLimit: 3 });
   batch.set(db().collection("holidayIndex").doc("2026"), { year: "2026", dates: {}, complete: true });
   await batch.commit();
 }
@@ -361,7 +361,7 @@ describe("staff — 담당 밖 대상자의 근무를 고치거나 지우지 못
   // 읽기는 담당 ∪ 팀이지만 쓰기는 담당만이다 — 담당 밖 대상자가 늘 다른 팀이면 쓰기 판정을 팀으로 넓혀도 테스트가 모른다(설계 D3-05).
   it("같은 팀이지만 담당이 아닌 대상자도 403 — 만들기·옮기기·지우기", async () => {
     await db().collection("users").doc("staff-1").set({ team: "1팀" }, { merge: true });
-    await db().collection("clients").doc("ct").set({ name: "대상자-ct", team: "1팀", assignedStaffIds: ["w1", "w2"], isActive: true, createdAt: NOW });
+    await db().collection("clients").doc("ct").set({ name: "대상자-ct", team: "1팀", assigneeIds: ["w1", "w2"], isActive: true, createdAt: NOW });
     await seedSchedule("same-team", { clientId: "ct", date: "2026-06-13" });
     await expectRejectedWithoutWrites(() => post([shift({ clientId: "ct", date: "2026-06-14" })], "staff-1"),
       { status: 403, error: "unassigned-client", bucket: "consumed", uid: "staff-1" });
@@ -392,7 +392,7 @@ describe("staff — 지운 담당 대상자의 근무는 없는 대상자의 근
   ] as const;
 
   beforeEach(async () => {
-    await db().collection("clients").doc("c6").set({ name: "대상자-c6", assignedStaffIds: ["w1"], isActive: false, createdAt: NOW });
+    await db().collection("clients").doc("c6").set({ name: "대상자-c6", assigneeIds: ["w1"], isActive: false, createdAt: NOW });
     await seedSchedule("own", { clientId: "c1" });
     await seedSchedule("gone", { clientId: "c5", date: "2026-06-12" });
     await seedSchedule("gone-other", { clientId: "c6", date: "2026-06-13" });
@@ -479,7 +479,7 @@ describe("커밋 전 쓰기 상한(480) — 넘기 전에 409 schedule-batch-wri
     const batch = db().batch();
     for (let index = 0; index < count; index += 1) {
       batch.set(db().collection("users").doc(`bw${index}`), { name: `인력-${index}`, role: "worker", roles: ["worker"], isActive: true, createdAt: NOW });
-      batch.set(db().collection("clients").doc(`bc${index}`), { name: `대상자-${index}`, assignedStaffIds: [`bw${index}`], isActive: true, createdAt: NOW });
+      batch.set(db().collection("clients").doc(`bc${index}`), { name: `대상자-${index}`, assigneeIds: [`bw${index}`], isActive: true, createdAt: NOW });
     }
     await batch.commit();
     return Array.from({ length: count }, (_, index) => shift({ clientId: `bc${index}`, workerId: `bw${index}` }));

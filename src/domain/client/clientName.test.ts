@@ -10,7 +10,7 @@ import type { Client } from "@/types";
 const client = (id: string, name: string): Client => ({
   id,
   name,
-  assignedStaffIds: [],
+  assigneeIds: [],
   isActive: true,
   createdAt: "2026-01-01T00:00:00.000Z",
 });

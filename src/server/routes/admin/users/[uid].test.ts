@@ -52,7 +52,7 @@ beforeEach(() => {
   seedFakeUser("staff1", ["staff"]);
   fakeFirebase.docs.set("directories/workers", { complete: true, entries: {} });
   // staff1과 target1이 함께 맡은 활성 대상자 — 지우면(비활성) 담당 공유가 끊긴다.
-  fakeFirebase.docs.set("clients/shared", { name: "함께", isActive: true, assignedStaffIds: ["staff1", "target1"] });
+  fakeFirebase.docs.set("clients/shared", { name: "함께", isActive: true, assigneeIds: ["staff1", "target1"] });
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -75,12 +75,12 @@ describe("PATCH /api/admin/users/[uid] — 소속·메모", () => {
     // 계정 관리(/api/admin/*)는 민감 경로 — 재설정·비활성으로 폐기된 토큰을 Auth 백엔드에 확인한다(B5-005).
     expect(fakeFirebase.checkRevoked).toEqual([true]);
     // 담당 공유는 대상 문서와 같은 트랜잭션에서 그 사회복지사의 활성 담당 대상자로 본다.
-    expect(routeLog("staff1")).toContain('tx.query clients assignedStaffIds array-contains "staff1" isActive == true');
+    expect(routeLog("staff1")).toContain('tx.query clients assigneeIds array-contains "staff1" isActive == true');
   });
 
   it.each([
-    ["담당을 함께 맡지 않은 지원인력", () => fakeFirebase.docs.set("clients/shared", { name: "함께", isActive: true, assignedStaffIds: ["staff1"] })],
-    ["지운(비활성) 대상자로만 이어진 지원인력", () => fakeFirebase.docs.set("clients/shared", { name: "함께", isActive: false, assignedStaffIds: ["staff1", "target1"] })],
+    ["담당을 함께 맡지 않은 지원인력", () => fakeFirebase.docs.set("clients/shared", { name: "함께", isActive: true, assigneeIds: ["staff1"] })],
+    ["지운(비활성) 대상자로만 이어진 지원인력", () => fakeFirebase.docs.set("clients/shared", { name: "함께", isActive: false, assigneeIds: ["staff1", "target1"] })],
     ["사용 중지·승인 대기라 담당이 없는 지원인력", () => fakeFirebase.docs.delete("clients/shared")],
   ])("사회복지사는 %s의 소속·메모를 고칠 수 없다 — 403 unassigned-client(설계 D3-05)", async (_label, arrange) => {
     seedTarget(["worker"]);

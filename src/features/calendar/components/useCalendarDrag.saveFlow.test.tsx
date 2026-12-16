@@ -19,8 +19,8 @@ import { useCalendarDrag } from "./useCalendarDrag";
 
 const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"], isActive: true } as AppUser;
 const clients: Client[] = [
-  { id: "c1", name: "대상자 1", assignedStaffIds: ["w1", "w2"], isActive: true, createdAt: "" },
-  { id: "c2", name: "대상자 2", assignedStaffIds: ["w1", "w2"], isActive: true, createdAt: "" },
+  { id: "c1", name: "대상자 1", assigneeIds: ["w1", "w2"], isActive: true, createdAt: "" },
+  { id: "c2", name: "대상자 2", assigneeIds: ["w1", "w2"], isActive: true, createdAt: "" },
 ];
 const workers: Worker[] = [
   { id: "w1", name: "인력 1", role: "worker", isActive: true, createdAt: "" },

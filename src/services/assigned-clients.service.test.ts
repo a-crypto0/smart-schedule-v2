@@ -42,8 +42,8 @@ describe("subscribeAssignedClients", () => {
     await flush();
     expect(fetchMock).toHaveBeenCalledWith("/api/clients/mine", { headers: { Authorization: "Bearer token" } });
     expect(received).toEqual([[
-      { id: "c1", name: "가대상", isActive: true, assignedStaffIds: ["w1"], createdAt: "", serviceNames: ["활동지원"] },
-      { id: "c2", name: "하대상", isActive: true, assignedStaffIds: ["w1"], createdAt: "", serviceNames: [] },
+      { id: "c1", name: "가대상", isActive: true, assigneeIds: ["w1"], createdAt: "", serviceNames: ["활동지원"] },
+      { id: "c2", name: "하대상", isActive: true, assigneeIds: ["w1"], createdAt: "", serviceNames: [] },
     ]]);
   });
 

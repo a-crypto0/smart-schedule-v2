@@ -26,7 +26,7 @@ import { useAccountManagement } from "./useAccountManagement";
 
 const account = (uid: string, roles: UserRole[]) =>
   ({ uid, loginId: uid, name: uid, role: roles[0], roles, isActive: true } as AppUser);
-const CLIENTS = [{ id: "c1", name: "가", isActive: true, assignedStaffIds: ["w1"] }] as Client[];
+const CLIENTS = [{ id: "c1", name: "가", isActive: true, assigneeIds: ["w1"] }] as Client[];
 
 describe("useAccountManagement — 대상자는 수정 창을 열 때만 구독 (A6-056)", () => {
   beforeEach(() => {

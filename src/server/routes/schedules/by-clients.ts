@@ -110,7 +110,7 @@ async function authorizeClients(
     if (hasRole(user, "staff") && staffCanViewClient(user, client)) { allowed.push({ id: snap.id, view: "full" }); continue; }
     // 주거코치는 열람 전용이라 활성 대상자면 볼 수 있다(대상자 명단 열거는 rules가 막는다).
     if (hasRole(user, "coach")) {
-      const ownShifts = hasRole(user, "worker") && (client.assignedStaffIds ?? []).includes(user.uid);
+      const ownShifts = hasRole(user, "worker") && (client.assigneeIds ?? []).includes(user.uid);
       allowed.push({ id: snap.id, view: "coach", ...(ownShifts && { ownWorkerId: user.uid }) });
     }
   }

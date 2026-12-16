@@ -18,7 +18,7 @@ vi.mock("@/services/house-coach.service", () => ({ saveHouseCoachShift: vi.fn() 
 import { useCalendarDrag } from "./useCalendarDrag";
 
 const ADMIN = { uid: "admin-1", role: "admin", roles: ["admin"], isActive: true } as AppUser;
-const client: Client = { id: "c1", name: "대상자", assignedStaffIds: ["w1"], isActive: true, createdAt: "" };
+const client: Client = { id: "c1", name: "대상자", assigneeIds: ["w1"], isActive: true, createdAt: "" };
 const workers: Worker[] = [{ id: "w1", name: "인력", role: "worker", isActive: true, createdAt: "" }];
 
 /** 돌봄코치 09:00~13:00(raw 4h → 휴게 30분 → 3.5h). */
@@ -40,7 +40,7 @@ function setup(options: { copy: boolean; limit?: number; annual: Schedule[] }) {
   };
   const { result } = renderHook(() => useCalendarDrag({
     user: ADMIN, canWriteSelectedClient: true, canEditCoach: true, copyMode: options.copy,
-    holidaySet: new Set(), clients: [{ ...client, 돌봄코치AnnualLimit: options.limit }], workers, editorApi: api,
+    holidaySet: new Set(), clients: [{ ...client, careCoachAnnualLimit: options.limit }], workers, editorApi: api,
   }));
   return { api, drag: result.current.handleDragEnd };
 }

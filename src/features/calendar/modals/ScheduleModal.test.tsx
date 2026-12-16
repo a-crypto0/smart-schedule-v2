@@ -33,17 +33,17 @@ const worker: Worker = {
 };
 
 const baseClient: Client = {
-  id: "c1", name: "대상자 1", assignedStaffIds: ["w1"], isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
+  id: "c1", name: "대상자 1", assigneeIds: ["w1"], isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
 };
 
 /** 대상자 편집 화면에서 시니어 회차만 입력해 저장한 문서(라우트와 같은 맵 교체). */
 function clientSavedWithSeniorLimit(limit: string): Client {
   const values: ClientEditorFormValues = {
-    voucher: { 복지부: "", 서울시: "", 지역구: "" },
+    voucher: { national: "", metro: "", district: "" },
     carryoverStartMonth: "", carryoverStartYear: "", initialCarryover: "", holidayExtraHours: "",
     splitBonusAtMidnight: false, dayActivityLimit: "", dayActivityExtended: false, dayActivityExtendedHours: "",
     ltcGrade: "", ltcAmount: "", ltcLimits: {}, limits: { 시니어: limit }, careCoachAnnual: "",
-    availableWindows: undefined, defaultSessionHours: "", team: "", assignedStaffIds: ["w1"], isAdmin: true,
+    availableWindows: undefined, defaultSessionHours: "", team: "", assigneeIds: ["w1"], isAdmin: true,
   };
   const { errors, updates, deleteFields } = buildClientEditorUpdate(values, baseClient);
   expect(errors).toEqual({});
@@ -255,7 +255,7 @@ describe("ScheduleModal — 돌봄코치 연간 한도 (B1-006)", () => {
   it("수정하는 근무 자신은 누계에서 뺀다 — 설정한 한도로 판정해 들어가면 저장한다", async () => {
     const editing = careCoach("editing", "2026-08-31");
     const api = renderCareCoach(
-      { ...baseClient, 돌봄코치AnnualLimit: 10 },
+      { ...baseClient, careCoachAnnualLimit: 10 },
       editing,
       [careCoach("old", "2026-03-02", { hours: 6.5 }), editing],
     );

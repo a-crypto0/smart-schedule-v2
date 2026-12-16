@@ -7,8 +7,8 @@ const worker = (id: string, name: string, role: "worker" | "coach" = "worker"): 
   id, name, role, roles: [role], isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
 } as Worker);
 
-const client = (id: string, name: string, assignedStaffIds: string[]): Client => ({
-  id, name, assignedStaffIds, isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
+const client = (id: string, name: string, assigneeIds: string[]): Client => ({
+  id, name, assigneeIds, isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
 });
 
 const schedule = (over: Partial<Schedule>): Schedule => ({

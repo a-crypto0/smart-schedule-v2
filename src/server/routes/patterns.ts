@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
         const worker = workers.get(item.workerId);
         assertEditorCanSavePattern(editor, client, existing && { client: clients.get(existing.clientId) });
         if (!worker || !hasRole(worker, "worker") || !worker.isActive) throw new Error("invalid-worker");
-        if (!client?.assignedStaffIds?.includes(item.workerId)) throw new Error("invalid-worker");
+        if (!client?.assigneeIds?.includes(item.workerId)) throw new Error("invalid-worker");
 
         const ref = item.id ? db.collection("patterns").doc(item.id) : db.collection("patterns").doc();
         const data = {

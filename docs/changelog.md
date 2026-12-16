@@ -7,6 +7,25 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-15 설계 실행 묶음 7-2 — U38 대상자 필드 이름 (E5·E26 재원 몫 — D1-05·D1-06, 새로 세팅 D10-09)
+
+대상자 필드 이름에 한글이 섞여 있었고(`활동지원Voucher`·`장기요양Grade`·전부 한글인 `활동지원명절추가시간` 등 9개), 담당 필드
+`assignedStaffIds`에는 지원인력도 들어 있어 이름이 뜻과 달랐다. 재원(복지부·서울시·지역구) 목록은 네 곳에 따로 있었다(설계 1·5단계).
+
+- **새로 세팅**(D10-09 — 운영 데이터가 시험용이라 지워도 된다는 사용자 결정 2026-12-15) — 설계 E5의 아홉 단계(두 이름 쓰기 → 복사 →
+  점검 → 옛 이름 삭제) 대신 코드·`firestore.rules`·`firestore.indexes.json`을 새 이름으로 한 번에 바꿨다. 두 이름 읽기·마이그레이션은 없다.
+  배포는 색인 → 앱 → rules → 관리 › 데이터 '데이터 초기화' → 다시 입력(운영 점검표 '배포' ①~④).
+- **이름** — `activitySupportVoucher`(재원 키 `national`·`metro`·`district`)·`activitySupportCarryoverStartMonth`·`activitySupportCarryoverStartYear`·
+  `activitySupportInitialCarryover`·`activitySupportLunarHolidayExtraHours`·`dayActivityExtendedHours`·`longTermCareGrade`·`longTermCareMonthlyAmount`·
+  `careCoachAnnualLimit`, 담당 `assigneeIds`(rules의 담당 판정·색인 `clients (assigneeIds, isActive)` 포함). 코드 이름도 따라 바꿨다 —
+  `sanitizeAssigneeIds`·`AssigneePicker`·`AssigneeView`·`assigneeNames`. 오류 코드(`invalid-assigned-staff`)와 응답 이름(worker-summary `ltcGrade`)은 그대로.
+- **재원 코드표** — `ACTIVITY_SUPPORT_FUND_TABLE`(`src/domain/client/activitySupportFunds.ts` — 라벨·이월)로 모으고 저장 검사·합계·편집 폼·
+  편집 칸·상세·자동 생성이 읽는다. 코드표 문서 06 '활동지원 재원'을 대조 테스트 ⑦에 더했다.
+- **옛 `시니어SessionLimit`** — 읽기 폴백(`getSeniorSessionLimit`)과 `check:legacy` 점검 `clients-senior-session-limit`를 없앴다. 서버는 그대로 400으로 받지 않는다.
+- **변경 이력** — 대상자 기록의 요약 키 `assignedStaffCount` → `assigneeCount`. 데이터 초기화는 변경 이력을 남기므로 화면이 옛 키도 읽는다
+  (`src/features/settings/components/auditLogView.ts`).
+- 등가 테스트의 옛 라우트 사본(`scheduleWriteCheck.equivalence.test.ts`)은 고치지 않고 옛 이름으로 옮겨 주는 어댑터(`withLegacyNames`)로 돌린다.
+
 ## 2026-12-14 설계 실행 묶음 7 — U39 보존 (E59 — D8-06)
 
 근무 불가 월 문서(지난 달 사유까지)·사용자별 호출 제한 버킷·완전 삭제한 대상자의 캐시가 영구로 쌓이고, 이월 요약은 로그아웃해도

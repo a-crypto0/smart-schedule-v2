@@ -34,8 +34,8 @@ const client = (over: Partial<Client> = {}): Client => ({
   id: "c1",
   name: "대상자",
   isActive: true,
-  활동지원CarryoverStartMonth: 1,
-  활동지원InitialCarryover: 0,
+  activitySupportCarryoverStartMonth: 1,
+  activitySupportInitialCarryover: 0,
   ...over,
 } as Client);
 

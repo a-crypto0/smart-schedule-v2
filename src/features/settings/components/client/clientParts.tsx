@@ -5,6 +5,7 @@ import { hasRole, ROLE_TABLE } from "@/domain/access/roles";
 import { getClientLimitChips } from "@/features/settings/components/client/clientLimitsView";
 import type { Client, AppUser } from "@/types";
 import { serviceDisplay } from "@/domain/service/serviceRegistry";
+import { ACTIVITY_SUPPORT_FUNDS, type ActivitySupportFund } from "@/domain/client/activitySupportFunds";
 
 /**
  * 시간 수 → "8"·"7.5"(정수는 그대로, 소수는 1자리 — 단위 없음, 부르는 쪽이 h·회를 붙인다).
@@ -12,8 +13,8 @@ import { serviceDisplay } from "@/domain/service/serviceRegistry";
  */
 export const fmtHoursNumber = (n: number) => (n % 1 === 0 ? String(n) : n.toFixed(1));
 
-export function activityTotalDisplay(v: { 복지부: string; 서울시: string; 지역구: string }): number {
-  return (Number(v.복지부) || 0) + (Number(v.서울시) || 0) + (Number(v.지역구) || 0);
+export function activityTotalDisplay(v: Record<ActivitySupportFund, string>): number {
+  return ACTIVITY_SUPPORT_FUNDS.reduce((sum, fund) => sum + (Number(v[fund]) || 0), 0);
 }
 
 /**
@@ -24,7 +25,7 @@ export type StaffListEntry = Pick<AppUser, "uid" | "name" | "role" | "roles" | "
 
 // 담당자(역할별) 읽기 전용 표시 — 편집기·읽기뷰 공용. 변경은 관리자가 한다(대상자 편집기의 담당자 선택,
 // 지원인력·계정 화면의 계정 수정 창).
-export function AssignedStaffView({
+export function AssigneeView({
   client,
   staffList,
   hint,
@@ -34,7 +35,7 @@ export function AssignedStaffView({
   hint?: string;
 }) {
   const userByUid = new Map(staffList.map((u) => [u.uid, u]));
-  const assigned = (client.assignedStaffIds ?? [])
+  const assigned = (client.assigneeIds ?? [])
     .map((uid) => userByUid.get(uid))
     .filter((u): u is StaffListEntry => !!u);
   const groupRole = (u: StaffListEntry) =>
@@ -43,7 +44,7 @@ export function AssignedStaffView({
   const groupedStaff = roleOrder
     .map((role) => ({
       role,
-      // 배정 순서(assignedStaffIds)가 아니라 이름 순 — 사람이 눈으로 찾는 목록이다.
+      // 배정 순서(assigneeIds)가 아니라 이름 순 — 사람이 눈으로 찾는 목록이다.
       names: assigned
         .filter((u) => groupRole(u) === role)
         .map((u) => (u.isActive === false ? `${u.name}(사용 중지)` : u.name))

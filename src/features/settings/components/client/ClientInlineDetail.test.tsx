@@ -11,7 +11,7 @@ import { ClientInlineDetail } from "./ClientInlineDetail";
 
 function client(overrides: Partial<Client>): Client {
   return {
-    id: "c1", name: "김대상", isActive: true, assignedStaffIds: [], createdAt: "2026-01-01T00:00:00.000Z",
+    id: "c1", name: "김대상", isActive: true, assigneeIds: [], createdAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
   } as Client;
 }
@@ -32,7 +32,7 @@ describe("ClientInlineDetail — 주간활동 확장형 줄", () => {
 
   it("입력한 이용 시간(6h)이 아니라 그 해 차감 시간(20h)을 복지부에서 뺀다고 보인다", () => {
     render(<ClientInlineDetail
-      client={client({ serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 }, 주간활동ExtendedHours: 6 })}
+      client={client({ serviceLimits: { 활동지원: 100 }, activitySupportVoucher: { national: 100 }, dayActivityExtendedHours: 6 })}
       staffList={[]}
     />);
     const line = extendedLine();
@@ -44,7 +44,7 @@ describe("ClientInlineDetail — 주간활동 확장형 줄", () => {
 
   it("이용 시간을 0으로 둔 체크 대상자도 20h를 빼므로 줄을 보인다", () => {
     render(<ClientInlineDetail
-      client={client({ serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 }, 주간활동ExtendedHours: 0 })}
+      client={client({ serviceLimits: { 활동지원: 100 }, activitySupportVoucher: { national: 100 }, dayActivityExtendedHours: 0 })}
       staffList={[]}
     />);
     expect(extendedLine()).toContain("복지부에서 20h 차감");
@@ -54,7 +54,7 @@ describe("ClientInlineDetail — 주간활동 확장형 줄", () => {
   it("혼합 재원에서 복지부가 차감보다 작으면 복지부까지만 뺀다고 보인다(서울시·지역구는 그대로)", () => {
     render(<ClientInlineDetail
       client={client({
-        serviceLimits: { 활동지원: 60 }, 활동지원Voucher: { 복지부: 12, 서울시: 30, 지역구: 18 }, 주간활동ExtendedHours: 6,
+        serviceLimits: { 활동지원: 60 }, activitySupportVoucher: { national: 12, metro: 30, district: 18 }, dayActivityExtendedHours: 6,
       })}
       staffList={[]}
     />);
@@ -63,7 +63,7 @@ describe("ClientInlineDetail — 주간활동 확장형 줄", () => {
 
   it("체크하지 않은 대상자에게는 줄이 없다", () => {
     render(<ClientInlineDetail
-      client={client({ serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 } })}
+      client={client({ serviceLimits: { 활동지원: 100 }, activitySupportVoucher: { national: 100 } })}
       staffList={[]}
     />);
     expect(extendedLine()).toBeNull();
@@ -73,21 +73,21 @@ describe("ClientInlineDetail — 주간활동 확장형 줄", () => {
 describe("ClientInlineDetail — 이월 기준 연도 없는 옛 대상자 경고 (설계 D6-06)", () => {
   afterEach(cleanup);
   const warning = () => screen.queryByText(/복지부 이월 시작 연도 미설정/)?.textContent ?? null;
-  const base = { serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 } } as const;
+  const base = { serviceLimits: { 활동지원: 100 }, activitySupportVoucher: { national: 100 } } as const;
 
   it("시작값이 0이어도 시작월이 1월이 아니면 해마다 0으로 다시 시작한다고 경고한다", () => {
-    render(<ClientInlineDetail client={client({ ...base, 활동지원CarryoverStartMonth: 3 })} staffList={[]} />);
+    render(<ClientInlineDetail client={client({ ...base, activitySupportCarryoverStartMonth: 3 })} staffList={[]} />);
     expect(warning()).toContain("매년 3월마다 이월이 시작값 0h로 다시 시작합니다");
   });
 
   it("시작값이 있으면 그 값으로 다시 시작한다고 경고한다", () => {
-    render(<ClientInlineDetail client={client({ ...base, 활동지원InitialCarryover: 12 })} staffList={[]} />);
+    render(<ClientInlineDetail client={client({ ...base, activitySupportInitialCarryover: 12 })} staffList={[]} />);
     expect(warning()).toContain("매년 1월마다 이월이 시작값 12h로 다시 시작합니다");
   });
 
   it("기준 연도가 있거나 이월 설정이 기본값이면 경고하지 않는다", () => {
     render(<ClientInlineDetail
-      client={client({ ...base, 활동지원CarryoverStartMonth: 3, 활동지원CarryoverStartYear: 2026, 활동지원InitialCarryover: 12 })}
+      client={client({ ...base, activitySupportCarryoverStartMonth: 3, activitySupportCarryoverStartYear: 2026, activitySupportInitialCarryover: 12 })}
       staffList={[]}
     />);
     expect(warning()).toBeNull();

@@ -58,7 +58,7 @@ async function ids(name: string): Promise<string[]> {
 async function seed() {
   for (const name of COLLECTIONS) await db().recursiveDelete(db().collection(name));
   const client = (id: string, staff: string[]) => db().collection("clients").doc(id).set({
-    name: `대상자-${id}`, assignedStaffIds: ["w1", ...staff], isActive: true, createdAt: NOW,
+    name: `대상자-${id}`, assigneeIds: ["w1", ...staff], isActive: true, createdAt: NOW,
   });
   await client("c1", ["staff-1"]);
   // c-hidden: 사회복지사 담당이 아니다(팀도 없다) — 같은 인력 w1의 근무가 있다.

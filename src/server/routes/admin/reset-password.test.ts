@@ -62,8 +62,8 @@ function targetDoc(roles: UserRole[]) {
 
 /** 사회복지사 담당 대상자 문서 — target1이 함께 배정됐는지(공유)·그 대상자가 활성인지를 정한다. */
 function myClients(shared: boolean, isActive = true) {
-  const assignedStaffIds = shared ? ["staff1", "target1"] : ["staff1", "someone-else"];
-  return { docs: [{ data: () => ({ assignedStaffIds, isActive }) }] };
+  const assigneeIds = shared ? ["staff1", "target1"] : ["staff1", "someone-else"];
+  return { docs: [{ data: () => ({ assigneeIds, isActive }) }] };
 }
 
 describe("POST /api/admin/reset-password", () => {
@@ -118,7 +118,7 @@ describe("POST /api/admin/reset-password", () => {
     mocks.userGet.mockResolvedValue(targetDoc(["worker"]));
 
     expect((await POST(request())).status).toBe(200);
-    expect(mocks.clientWheres).toEqual([["assignedStaffIds", "array-contains", "staff1"], ["isActive", "==", true]]);
+    expect(mocks.clientWheres).toEqual([["assigneeIds", "array-contains", "staff1"], ["isActive", "==", true]]);
   });
 
   it("지운(비활성) 대상자로만 이어진 지원인력은 재설정할 수 없다 — 지운 대상자는 사회복지사에게 없는 대상자다(설계 D3-05)", async () => {

@@ -13,7 +13,7 @@ import { shiftDate } from "@/domain/shared/dateHelpers";
 import type { Schedule } from "@/types";
 import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
 
-/** 돌봄코치 연간 한도 기본값(시간) — 대상자에 연간 풀(`돌봄코치AnnualLimit`)을 넣지 않았을 때 쓴다. */
+/** 돌봄코치 연간 한도 기본값(시간) — 대상자에 연간 풀(`careCoachAnnualLimit`)을 넣지 않았을 때 쓴다. */
 export const DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS = 240;
 
 type CareCoachAnnualSchedule = Pick<
@@ -25,16 +25,16 @@ type CareCoachAnnualSchedule = Pick<
  * 화면 사전 검사가 쓰는 연간 한도 — 미설정이면 기본값. 대상자 문서의 값은 서버가 형식까지 검사한다
  * (`resolveCareCoachAnnualLimit`). 대상자를 모르면(목록 밖) 기본값이다.
  */
-export function careCoachAnnualLimitOf(client: { 돌봄코치AnnualLimit?: number } | undefined): number {
-  return client?.돌봄코치AnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
+export function careCoachAnnualLimitOf(client: { careCoachAnnualLimit?: number } | undefined): number {
+  return client?.careCoachAnnualLimit ?? DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
 }
 
 /**
  * 서버 저장 판정의 연간 한도 — 미설정이면 기본값. 숫자가 아니거나 음수면 null이다 — 저장 판정(`scheduleWriteCheck`)이
  * 한도를 건너뛰지 않고 `invalid-client-limit`으로 거부한다.
  */
-export function resolveCareCoachAnnualLimit(client: { 돌봄코치AnnualLimit?: unknown }): number | null {
-  const limit = client.돌봄코치AnnualLimit;
+export function resolveCareCoachAnnualLimit(client: { careCoachAnnualLimit?: unknown }): number | null {
+  const limit = client.careCoachAnnualLimit;
   if (limit === undefined) return DEFAULT_CARE_COACH_ANNUAL_LIMIT_HOURS;
   if (typeof limit !== "number" || !Number.isFinite(limit) || limit < 0) return null;
   return limit;

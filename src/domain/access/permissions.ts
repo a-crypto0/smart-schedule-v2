@@ -30,7 +30,7 @@ export function getViewableClients(user: AppUser | null, clients: Client[]): Cli
  */
 export function staffCanViewClient(
   user: { uid: string; teams?: string[] },
-  client: { assignedStaffIds?: string[]; team?: string },
+  client: { assigneeIds?: string[]; team?: string },
 ): boolean {
   if (isClientAssignedTo(client, user.uid)) return true;
   const teams = user.teams ?? [];
@@ -52,9 +52,9 @@ export function mergeClientSources(sources: Client[][]): Client[] {
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
 }
 
-/** 대상자의 담당(`assignedStaffIds` — 사회복지사·지원인력 uid)에 이 사람이 들어 있는가 — 담당 판정의 바닥 식. */
-export function isClientAssignedTo(client: { assignedStaffIds?: string[] }, uid: string): boolean {
-  return client.assignedStaffIds?.includes(uid) ?? false;
+/** 대상자의 담당(`assigneeIds` — 사회복지사·지원인력 uid)에 이 사람이 들어 있는가 — 담당 판정의 바닥 식. */
+export function isClientAssignedTo(client: { assigneeIds?: string[] }, uid: string): boolean {
+  return client.assigneeIds?.includes(uid) ?? false;
 }
 
 /** 표(`domain/shared/apiErrorCodes.ts`) 밖 코드를 넣으면 `Extract`가 지워 반환문이 tsc에서 막힌다. */
@@ -72,7 +72,7 @@ export type StaffClientMutationError = Extract<ApiErrorCode, "client-not-found" 
  */
 export function staffClientMutationError(
   editor: { uid: string; role: "admin" | "staff" },
-  client: { isActive?: boolean; assignedStaffIds?: string[] } | undefined,
+  client: { isActive?: boolean; assigneeIds?: string[] } | undefined,
 ): StaffClientMutationError | null {
   if (editor.role !== "staff") return null;
   if (!client || !isClientAssignedTo(client, editor.uid)) return "unassigned-client";
@@ -88,7 +88,7 @@ export function staffClientMutationError(
 export function staffLinkedToWorker(
   staffUid: string,
   workerUid: string,
-  clients: ReadonlyArray<{ isActive?: boolean; assignedStaffIds?: string[] }>,
+  clients: ReadonlyArray<{ isActive?: boolean; assigneeIds?: string[] }>,
 ): boolean {
   return clients.some((client) =>
     client.isActive === true && isClientAssignedTo(client, staffUid) && isClientAssignedTo(client, workerUid));
@@ -132,7 +132,7 @@ export function getAssignableClients(user: AppUser | null, clients: Client[]): C
  * 이때 전체 인력을 보여 줘 고른 인력이 저장에서 이유 없이 거부됐다). 일괄 작성·근무 창·패턴 창이 같은 값을 쓴다.
  */
 export function getAssignableWorkers<T extends { id: string }>(
-  client: { assignedStaffIds?: string[] } | undefined,
+  client: { assigneeIds?: string[] } | undefined,
   workers: T[],
 ): T[] {
   if (!client) return workers;

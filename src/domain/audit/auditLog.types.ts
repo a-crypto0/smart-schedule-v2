@@ -118,7 +118,9 @@ export interface ClientAuditLog extends AuditLogBase {
   resource: "clients";
   summary: {
     name: string;
-    assignedStaffCount: number;
+    assigneeCount: number;
+    /** 옛 기록(설계 U38 전)의 같은 값 — 새 기록은 `assigneeCount`만 쓴다. 지난 기록은 남으므로 화면이 둘 다 읽는다. */
+    assignedStaffCount?: number;
     isActive: boolean;
     serviceLimitKeys: string[];
   };

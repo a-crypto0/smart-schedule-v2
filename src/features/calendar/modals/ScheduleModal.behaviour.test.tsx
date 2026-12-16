@@ -38,9 +38,9 @@ const workers: Worker[] = [
   { id: "w1", name: "가영", role: "worker", isActive: true, createdAt: "" },
   { id: "w2", name: "나래", role: "worker", isActive: true, createdAt: "" },
 ];
-const c1: Client = { id: "c1", name: "대상자 1", assignedStaffIds: ["w1", "w2", "w3", "staff-1"], isActive: true, createdAt: "" };
-const c2: Client = { id: "c2", name: "대상자 2", assignedStaffIds: ["w1", "w2", "w3"], isActive: true, createdAt: "" };
-const c3NoWorkers: Client = { id: "c3", name: "대상자 3", assignedStaffIds: [], isActive: true, createdAt: "" };
+const c1: Client = { id: "c1", name: "대상자 1", assigneeIds: ["w1", "w2", "w3", "staff-1"], isActive: true, createdAt: "" };
+const c2: Client = { id: "c2", name: "대상자 2", assigneeIds: ["w1", "w2", "w3"], isActive: true, createdAt: "" };
+const c3NoWorkers: Client = { id: "c3", name: "대상자 3", assigneeIds: [], isActive: true, createdAt: "" };
 
 const DATE = "2026-08-12"; // 수요일
 const SUNDAY = "2026-08-16"; // 일요일 — 활동지원 가산 50%

@@ -20,9 +20,9 @@ vi.mock("@/services/unit-price.service", () => ({
 import { ManagerSummaryPanel } from "./ManagerSummaryPanel";
 
 const CLIENT = {
-  id: "c1", name: "김대상", isActive: true, assignedStaffIds: [],
+  id: "c1", name: "김대상", isActive: true, assigneeIds: [],
   serviceLimits: { 활동지원: 100 },
-  활동지원Voucher: { 복지부: 100 },
+  activitySupportVoucher: { national: 100 },
 } as unknown as Client;
 
 const SCHEDULE = {
@@ -106,7 +106,7 @@ describe("ManagerSummaryPanel — 요양급여 합산", () => {
   });
 
   const LTC_CLIENT = {
-    id: "c2", name: "박요양", isActive: true, assignedStaffIds: [], 장기요양Grade: "3등급",
+    id: "c2", name: "박요양", isActive: true, assigneeIds: [], longTermCareGrade: "3등급",
   } as unknown as Client;
   // 화요일 2시간 방문요양 — 일요일·공휴일 가산 없음.
   const VISIT = { ...SCHEDULE, id: "v1", clientId: "c2", clientName: "박요양", service: "방문요양", date: "2026-03-10", startTime: "09:00", endTime: "11:00", hours: 2 } as Schedule;
@@ -122,7 +122,7 @@ describe("ManagerSummaryPanel — 요양급여 합산", () => {
   }
 
   it("한도가 있으면 한도·사용·잔여를 보이고, 그 해 단가표를 구독한다", () => {
-    const text = renderLtc({ ...LTC_CLIENT, 장기요양MonthlyAmount: 80000 } as Client);
+    const text = renderLtc({ ...LTC_CLIENT, longTermCareMonthlyAmount: 80000 } as Client);
     expect(unitPriceFeed.years).toContain(2026);
     expect(text).toContain("한도 80,000원");
     expect(text).toContain("사용 50,000원");
@@ -130,7 +130,7 @@ describe("ManagerSummaryPanel — 요양급여 합산", () => {
   });
 
   it("한도를 넘으면 잔여 자리에 'N원 초과'를 보인다", () => {
-    const text = renderLtc({ ...LTC_CLIENT, 장기요양MonthlyAmount: 40000 } as Client);
+    const text = renderLtc({ ...LTC_CLIENT, longTermCareMonthlyAmount: 40000 } as Client);
     expect(text).toContain("잔여 10,000원 초과");
   });
 

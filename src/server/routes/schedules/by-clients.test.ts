@@ -63,7 +63,7 @@ describe("GET /api/schedules/by-clients", () => {
     mocks.getAll.mockImplementation(async (...refs: Array<{ id: string }>) =>
       refs.map((ref) => clientSnap(ref.id, ref.id === "gone"
         ? { name: "퇴소", isActive: false }
-        : { name: `이름-${ref.id}`, isActive: true, team: ref.id === "c-team" ? "1팀" : "2팀", assignedStaffIds: [] })));
+        : { name: `이름-${ref.id}`, isActive: true, team: ref.id === "c-team" ? "1팀" : "2팀", assigneeIds: [] })));
   });
 
   it("주거코치 응답에는 메모·대상자 이름·작성자 기록이 없다 — 겹침·카드에 쓰는 필드만", async () => {
@@ -106,7 +106,7 @@ describe("GET /api/schedules/by-clients", () => {
   it("주거코치+지원인력 겸직은 담당 대상자의 본인 근무만 원본(메모 포함) — rules의 worker 분기와 같다", async () => {
     mocks.user.mockResolvedValue({ ...caller(["coach", "worker"]), uid: "w1" });
     mocks.getAll.mockImplementation(async (...refs: Array<{ id: string }>) =>
-      refs.map((ref) => clientSnap(ref.id, { name: ref.id, isActive: true, assignedStaffIds: ref.id === "mine" ? ["w1"] : [] })));
+      refs.map((ref) => clientSnap(ref.id, { name: ref.id, isActive: true, assigneeIds: ref.id === "mine" ? ["w1"] : [] })));
     mocks.clientMonth.mockImplementation(async (_db: unknown, clientId: string) => [
       schedule(clientId, { id: `own-${clientId}`, workerId: "w1" }),
       schedule(clientId, { id: `other-${clientId}`, workerId: "w2" }),
@@ -123,10 +123,10 @@ describe("GET /api/schedules/by-clients", () => {
     // c-team: 1팀(내 팀) · c-assigned: 2팀이지만 내 담당 · c-other: 2팀·담당 아님 · c-gone: 내 담당이었던 지운 대상자.
     beforeEach(() => {
       mocks.getAll.mockImplementation(async (...refs: Array<{ id: string }>) => refs.map((ref) => clientSnap(ref.id, {
-        "c-team": { name: "팀", isActive: true, team: "1팀", assignedStaffIds: [] },
-        "c-assigned": { name: "담당", isActive: true, team: "2팀", assignedStaffIds: ["me"] },
-        "c-other": { name: "남의", isActive: true, team: "2팀", assignedStaffIds: ["staff9"] },
-        "c-gone": { name: "퇴소", isActive: false, team: "1팀", assignedStaffIds: ["me"] },
+        "c-team": { name: "팀", isActive: true, team: "1팀", assigneeIds: [] },
+        "c-assigned": { name: "담당", isActive: true, team: "2팀", assigneeIds: ["me"] },
+        "c-other": { name: "남의", isActive: true, team: "2팀", assigneeIds: ["staff9"] },
+        "c-gone": { name: "퇴소", isActive: false, team: "1팀", assigneeIds: ["me"] },
       }[ref.id])));
     });
 

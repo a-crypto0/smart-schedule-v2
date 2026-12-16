@@ -53,6 +53,7 @@ import type { SoftDailyLimitHit } from "@/domain/schedule/dailyLimitWarning";
 import type { Client, Schedule, WorkerAxisShift } from "@/types";
 import { round2 } from "@/domain/shared/rounding";
 import { hasAnnualLimit } from "@/domain/service/serviceRegistry";
+import { ACTIVITY_SUPPORT_FUND_TABLE, ACTIVITY_SUPPORT_FUNDS, activitySupportVoucherTotal } from "@/domain/client/activitySupportFunds";
 
 const DEFAULT_SAFETY_RATIO = 0.02;
 const DEFAULT_STAGE2_THRESHOLD_HOURS = 4;
@@ -62,9 +63,9 @@ const ROUNDING_EPSILON = 0.01;
 function isExpiring(kind: VoucherKind, client: Client): boolean {
   // 활동지원은 복지부분만 이월된다 — 서울시·지역구가 섞여 있으면 그만큼은 소멸분이다.
   if (kind === "activity") {
-    const voucher = client.활동지원Voucher;
-    const carried = voucher?.복지부 ?? 0;
-    const total = (voucher?.복지부 ?? 0) + (voucher?.서울시 ?? 0) + (voucher?.지역구 ?? 0);
+    const voucher = client.activitySupportVoucher;
+    const carried = ACTIVITY_SUPPORT_FUNDS.reduce((sum, fund) => sum + (ACTIVITY_SUPPORT_FUND_TABLE[fund].carriesOver ? voucher?.[fund] ?? 0 : 0), 0);
+    const total = activitySupportVoucherTotal(voucher);
     return total > carried; // 이월 안 되는 재원이 하나라도 있으면 소멸분이 있다
   }
   // 장기요양(월 금액)·돌봄코치(월 상한)는 그 달에 사라진다.
@@ -204,7 +205,7 @@ function runStage(args: RunArgs): AutoRosterStage {
   for (const client of input.clients) {
     const clientPatterns = input.patterns.filter((p) => p.clientId === client.id && p.isActive);
     // 이용 가능 시간대 후보에 쓸 담당 인력·서비스 — 담당 중 첫 번째와 한도가 설정된 서비스.
-    const fallbackWorkerId = client.assignedStaffIds
+    const fallbackWorkerId = client.assigneeIds
       ?.find((id) => workersById.has(id));
     const fallbackService = pickFallbackService(client);
 
@@ -374,8 +375,8 @@ function runStage(args: RunArgs): AutoRosterStage {
 /** 배정이 설정된 서비스 중 하나 — 이용 가능 시간대 후보에 쓸 서비스를 고른다. */
 function pickFallbackService(client: Client): string | undefined {
   if (client.serviceLimits?.["활동지원"] !== undefined) return "활동지원";
-  if (client.장기요양MonthlyAmount !== undefined) return "방문요양";
-  if (client.돌봄코치AnnualLimit !== undefined) return "돌봄코치";
+  if (client.longTermCareMonthlyAmount !== undefined) return "방문요양";
+  if (client.careCoachAnnualLimit !== undefined) return "돌봄코치";
   return undefined;
 }
 
@@ -391,7 +392,7 @@ function pickBudget(
 /**
  * 담당 인력 중 그날 가능한 다른 사람을 찾는다.
  * 우선순위: 그 주 근로가 적은 순 → 이름순(결정적). coachAutoRoster의 규칙과 같다.
- * ⚠️ **담당(assignedStaffIds) 밖으로는 나가지 않는다** — 모르는 사람이 배정되면
+ * ⚠️ **담당(assigneeIds) 밖으로는 나가지 않는다** — 모르는 사람이 배정되면
  * 사회복지사가 제안을 통째로 못 믿는다.
  */
 function findSubstitute(
@@ -402,7 +403,7 @@ function findSubstitute(
   weeklyMinutes: Map<string, number>,
   workersById: Map<string, { id: string; name: string }>,
 ): { workerId: string; check: ReturnType<typeof checkCandidate> } | null {
-  const pool = (client?.assignedStaffIds ?? [])
+  const pool = (client?.assigneeIds ?? [])
     .filter((id) => id !== candidate.workerId && workersById.has(id))
     .filter((id) => isWorkerAvailable(
       id, candidate.date, candidate.startTime, candidate.endTime,

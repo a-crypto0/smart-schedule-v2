@@ -34,7 +34,7 @@ import { MonthCopyPanel } from "./MonthCopyPanel";
 
 const TOTAL = 200;
 // 대상자·지원인력이 모두 다른 근무 200건 — 서로 겹치지 않는다. 2026-09-07(첫째 월요일) → 2026-10-05.
-const clients = Array.from({ length: TOTAL }, (_, i) => ({ id: `c${i}`, name: `대상자${i}`, assignedStaffIds: [], isActive: true, createdAt: "" })) as Client[];
+const clients = Array.from({ length: TOTAL }, (_, i) => ({ id: `c${i}`, name: `대상자${i}`, assigneeIds: [], isActive: true, createdAt: "" })) as Client[];
 const source: Schedule[] = clients.map((client, i) => ({
   id: `s${i}`, date: "2026-09-07", clientId: client.id, clientName: client.name, service: "활동지원",
   workerId: `w${i}`, workerName: `지원인력${i}`, startTime: "09:00", endTime: "12:00", hours: 3, note: "",
@@ -180,7 +180,7 @@ describe("지난달 복사 — 원본 읽기 (B4-001)", () => {
 
 describe("지난달 복사 — 돌봄코치 연간 한도 (B1-006)", () => {
   // 2025-12 → 2026-01 복사. 둘째 주 월요일(2025-12-08) 09:00~13:00(3.5h)이 2026-01-12로 간다.
-  const careClient = { id: "cc", name: "돌봄 대상자", assignedStaffIds: ["cw"], isActive: true, createdAt: "" } as Client;
+  const careClient = { id: "cc", name: "돌봄 대상자", assigneeIds: ["cw"], isActive: true, createdAt: "" } as Client;
   const careSource: Schedule = {
     id: "care-src", date: "2025-12-08", clientId: "cc", clientName: "돌봄 대상자", service: "돌봄코치",
     workerId: "cw", workerName: "돌봄 인력", startTime: "09:00", endTime: "13:00", hours: 3.5, note: "",
@@ -198,7 +198,7 @@ describe("지난달 복사 — 돌봄코치 연간 한도 (B1-006)", () => {
     mocks.save.mockResolvedValue([]);
     render(
       <MonthCopyPanel
-        year={2026} month={1} holidaySet={new Set()} clients={[{ ...careClient, 돌봄코치AnnualLimit: limit }]}
+        year={2026} month={1} holidaySet={new Set()} clients={[{ ...careClient, careCoachAnnualLimit: limit }]}
         selectedClientIds={["cc"]} filterWorkers={[]} filterServices={[]}
         user={ADMIN} validationScope={null} onClose={vi.fn()}
       />,

@@ -11,44 +11,44 @@ import type { Client } from "@/types";
 const assignedClient: Client = {
   id: "client-1",
   name: "Client",
-  assignedStaffIds: ["staff-1"],
+  assigneeIds: ["staff-1"],
   isActive: true,
   createdAt: "2026-06-06T00:00:00.000Z",
 };
 
 describe("client mutation validation", () => {
   it("requires a year for new or changed initial carryover without rejecting legacy edits", () => {
-    const legacy = { ...assignedClient, 활동지원InitialCarryover: 20 };
-    expect(() => assertClientCarryoverYear(undefined, { 활동지원InitialCarryover: 20 }, [])).toThrow("invalid-client-input");
+    const legacy = { ...assignedClient, activitySupportInitialCarryover: 20 };
+    expect(() => assertClientCarryoverYear(undefined, { activitySupportInitialCarryover: 20 }, [])).toThrow("invalid-client-input");
     expect(() => assertClientCarryoverYear(legacy, { name: "Changed" }, [])).not.toThrow();
-    expect(() => assertClientCarryoverYear(legacy, { 활동지원InitialCarryover: 25 }, [])).toThrow("invalid-client-input");
-    expect(() => assertClientCarryoverYear(legacy, { 활동지원InitialCarryover: 25,
-      활동지원CarryoverStartYear: 2026 }, [])).not.toThrow();
+    expect(() => assertClientCarryoverYear(legacy, { activitySupportInitialCarryover: 25 }, [])).toThrow("invalid-client-input");
+    expect(() => assertClientCarryoverYear(legacy, { activitySupportInitialCarryover: 25,
+      activitySupportCarryoverStartYear: 2026 }, [])).not.toThrow();
   });
   it("normalizes service setting updates and explicit delete fields", () => {
     expect(normalizeClientMutationInput({
       id: "client-1",
       data: {
         serviceLimits: { "활동지원": 40, "돌봄코치": 12 },
-        활동지원CarryoverStartMonth: 3,
-        돌봄코치AnnualLimit: 240,
+        activitySupportCarryoverStartMonth: 3,
+        careCoachAnnualLimit: 240,
       },
-      deleteFields: ["장기요양Grade", "장기요양MonthlyAmount"],
+      deleteFields: ["longTermCareGrade", "longTermCareMonthlyAmount"],
     })).toEqual({
       id: "client-1",
       data: {
         serviceLimits: { "활동지원": 40, "돌봄코치": 12 },
-        활동지원CarryoverStartMonth: 3,
-        돌봄코치AnnualLimit: 240,
+        activitySupportCarryoverStartMonth: 3,
+        careCoachAnnualLimit: 240,
       },
-      deleteFields: ["장기요양Grade", "장기요양MonthlyAmount"],
+      deleteFields: ["longTermCareGrade", "longTermCareMonthlyAmount"],
     });
   });
 
   it("rejects negative or non-finite client limits", () => {
     expect(() => normalizeClientMutationInput({
       id: "client-1",
-      data: { 돌봄코치AnnualLimit: -1 },
+      data: { careCoachAnnualLimit: -1 },
     })).toThrow("invalid-client-input");
 
     expect(() => normalizeClientMutationInput({
@@ -57,31 +57,31 @@ describe("client mutation validation", () => {
     })).toThrow("invalid-client-input");
   });
 
-  it("accepts 주간활동ExtendedHours as a staff-editable service setting", () => {
+  it("accepts dayActivityExtendedHours as a staff-editable service setting", () => {
     const input = normalizeClientMutationInput({
       id: "client-1",
-      data: { 주간활동ExtendedHours: 10.5 },
+      data: { dayActivityExtendedHours: 10.5 },
     });
-    expect(input.data.주간활동ExtendedHours).toBe(10.5);
+    expect(input.data.dayActivityExtendedHours).toBe(10.5);
     expect(() => assertClientMutationAllowed(input, "staff")).not.toThrow();
 
     const removal = normalizeClientMutationInput({
       id: "client-1",
       data: {},
-      deleteFields: ["주간활동ExtendedHours"],
+      deleteFields: ["dayActivityExtendedHours"],
     });
     expect(() => assertClientMutationAllowed(removal, "staff")).not.toThrow();
   });
 
-  it("rejects invalid 주간활동ExtendedHours values", () => {
+  it("rejects invalid dayActivityExtendedHours values", () => {
     expect(() => normalizeClientMutationInput({
       id: "client-1",
-      data: { 주간활동ExtendedHours: -2 },
+      data: { dayActivityExtendedHours: -2 },
     })).toThrow("invalid-client-input");
 
     expect(() => normalizeClientMutationInput({
       id: "client-1",
-      data: { 주간활동ExtendedHours: "10" },
+      data: { dayActivityExtendedHours: "10" },
     })).toThrow("invalid-client-input");
   });
 
@@ -89,13 +89,13 @@ describe("client mutation validation", () => {
     const serviceSettings = normalizeClientMutationInput({
       id: "client-1",
       data: { serviceLimits: { "활동지원": 40 } },
-      deleteFields: ["활동지원InitialCarryover"],
+      deleteFields: ["activitySupportInitialCarryover"],
     });
     expect(() => assertClientMutationAllowed(serviceSettings, "staff")).not.toThrow();
 
     const assignmentChange = normalizeClientMutationInput({
       id: "client-1",
-      data: { assignedStaffIds: ["staff-2"] },
+      data: { assigneeIds: ["staff-2"] },
     });
     expect(() => assertClientMutationAllowed(assignmentChange, "staff")).toThrow("invalid-client-field");
   });

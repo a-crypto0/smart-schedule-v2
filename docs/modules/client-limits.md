@@ -11,10 +11,10 @@
 
 - **빈 칸은 0이 아니라 삭제**다(`clientEditorForm`의 `deleteFields`). 남겨두면 예전 한도가
   계속 적용된다.
-- 활동지원 월 한도는 직접 입력이 아니라 **복지부+서울시+지역구 합계**다. 복지부만 이월된다.
+- 활동지원 월 한도는 직접 입력이 아니라 **복지부+서울시+지역구 합계**다(재원 코드 `national`·`metro`·`district` — `domain/client/activitySupportFunds.ts`). 복지부만 이월된다.
 - **주간활동 확장형**(업무 결정 2026-11-10, A2-002)은 그 해 정해진 시간(연도별 표
   `client/dayActivityExtendedDeduction.ts`, 2026년 20h)을 활동지원 **복지부**에서 뺀다. 입력한 이용 시간
-  (`주간활동ExtendedHours`)은 차감과 무관하고, 키가 있으면 체크다(`isDayActivityExtended`).
+  (`dayActivityExtendedHours`)은 차감과 무관하고, 키가 있으면 체크다(`isDayActivityExtended`).
   한도(①)뿐 아니라 이월(③·⑥·`computeActivityLimitParts`)의 월 배정도 `복지부 − 확장형`
   (`getWelfareAllocationAfterExtended`)이고 달마다 **그 달의 해** 값을 쓴다. 혼합 재원도 복지부에서만 빼고,
   복지부보다 크면 0에서 멈춘다(서울시·지역구로 넘기지 않는다). 재원 구분이 없는 레거시 문서는 활동지원 한도

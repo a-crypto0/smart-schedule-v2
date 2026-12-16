@@ -116,7 +116,7 @@ function bucketByService(
     const hoursInMonth = getHoursForMonthPrefix(s, monthPrefix);
     const bonus = getBonusHoursForMonthPrefix(s, monthPrefix, holidaySet);
     const visitCost = startsThisMonth
-      ? ltcAmountOf(s.service, client.장기요양Grade, s.hours ?? 0, s.date, unitPrices, holidaySet)
+      ? ltcAmountOf(s.service, client.longTermCareGrade, s.hours ?? 0, s.date, unitPrices, holidaySet)
       : 0;
     const isLTC = LTC_KEYS.includes(s.service);
 
@@ -196,12 +196,12 @@ function buildServiceRow(
 
   // ⑦ 돌봄코치 연간 한도 — 지난 달 사용량이 없으면 이번 달만 더한 값이라 내지 않는다.
   let annualStats: ServiceRow["annualStats"] = undefined;
-  if (hasAnnualLimit(service) && client.돌봄코치AnnualLimit !== undefined && !historicalUnavailable) {
+  if (hasAnnualLimit(service) && client.careCoachAnnualLimit !== undefined && !historicalUnavailable) {
     // historicalSchedules(연초~전월)와 중복되지 않도록 시작일이 이번 달인 근무만 전달
     const stats = calcCareCoachAnnualStats(
-      client.id, client.돌봄코치AnnualLimit, historicalSchedules, monthStartSchedules, year,
+      client.id, client.careCoachAnnualLimit, historicalSchedules, monthStartSchedules, year,
     );
-    annualStats = { ...stats, annualLimit: client.돌봄코치AnnualLimit };
+    annualStats = { ...stats, annualLimit: client.careCoachAnnualLimit };
   }
 
   return {

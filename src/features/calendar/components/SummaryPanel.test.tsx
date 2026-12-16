@@ -36,8 +36,8 @@ function schedule(id: string, workerId: string, start: string, end: string): Sch
 }
 
 const CLIENT = {
-  id: "c1", name: "김대상", isActive: true, assignedStaffIds: [UID],
-  serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 },
+  id: "c1", name: "김대상", isActive: true, assigneeIds: [UID],
+  serviceLimits: { 활동지원: 100 }, activitySupportVoucher: { national: 100 },
 } as unknown as Client;
 
 /** 근무표가 넘기는 근무 — 겸직이면 고른 대상자 축이라 남의 근무가 섞여 있고, 고른 대상자가 없으면 비어 있다. */

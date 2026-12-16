@@ -20,8 +20,8 @@ const admin = { uid: "admin-1", role: "admin" } as AppUser;
 const staff = { uid: "staff-1", role: "staff" } as AppUser;
 const worker = { uid: "worker-1", role: "worker" } as AppUser;
 const clients = [
-  { id: "assigned", assignedStaffIds: ["staff-1", "worker-1"] },
-  { id: "other", assignedStaffIds: [] },
+  { id: "assigned", assigneeIds: ["staff-1", "worker-1"] },
+  { id: "other", assigneeIds: [] },
 ] as Client[];
 
 describe("permission helpers", () => {
@@ -80,9 +80,9 @@ describe("permission helpers", () => {
 describe("team-scoped viewing (getViewableClients)", () => {
   const staffWithTeam = { uid: "staff-2", role: "staff", roles: ["staff"], teams: ["1팀"] } as AppUser;
   const teamClients = [
-    { id: "a", assignedStaffIds: ["staff-3"], team: "1팀" },      // 팀만
-    { id: "b", assignedStaffIds: [], team: "2팀" },               // 타 팀
-    { id: "c", assignedStaffIds: ["staff-2"], team: "2팀" },      // 담당(팀 외)
+    { id: "a", assigneeIds: ["staff-3"], team: "1팀" },      // 팀만
+    { id: "b", assigneeIds: [], team: "2팀" },               // 타 팀
+    { id: "c", assigneeIds: ["staff-2"], team: "2팀" },      // 담당(팀 외)
   ] as Client[];
 
   it("lets a social worker view their team's clients plus assigned off-team clients", () => {
@@ -101,9 +101,9 @@ describe("team-scoped viewing (getViewableClients)", () => {
 
 describe("getValidationClientScope", () => {
   const teamClients = [
-    { id: "a", assignedStaffIds: ["staff-3"], team: "1팀" },
-    { id: "b", assignedStaffIds: [], team: "2팀" },
-    { id: "c", assignedStaffIds: ["staff-2"], team: "2팀" },
+    { id: "a", assigneeIds: ["staff-3"], team: "1팀" },
+    { id: "b", assigneeIds: [], team: "2팀" },
+    { id: "c", assigneeIds: ["staff-2"], team: "2팀" },
   ] as Client[];
 
   it("returns null for admin only — coach는 편집하지 않으므로 빈 스코프", () => {
@@ -137,31 +137,31 @@ describe("staffCanViewClient — rules·구독·서버가 함께 보는 술어",
 
   it("담당이면 팀이 달라도 볼 수 있다", () => {
     // 이 케이스가 A5의 핵심이다 — 구독이 팀만 보던 시절 이 대상자가 통째로 사라졌다.
-    expect(staffCanViewClient(user, { assignedStaffIds: ["staff-1"], team: "2팀" })).toBe(true);
+    expect(staffCanViewClient(user, { assigneeIds: ["staff-1"], team: "2팀" })).toBe(true);
   });
 
   it("담당이 아니어도 같은 팀이면 볼 수 있다", () => {
-    expect(staffCanViewClient(user, { assignedStaffIds: [], team: "1팀" })).toBe(true);
+    expect(staffCanViewClient(user, { assigneeIds: [], team: "1팀" })).toBe(true);
   });
 
   it("담당도 아니고 팀도 다르면 볼 수 없다", () => {
-    expect(staffCanViewClient(user, { assignedStaffIds: ["staff-9"], team: "2팀" })).toBe(false);
+    expect(staffCanViewClient(user, { assigneeIds: ["staff-9"], team: "2팀" })).toBe(false);
   });
 
   it("팀이 없는 대상자는 담당일 때만 볼 수 있다", () => {
-    expect(staffCanViewClient(user, { assignedStaffIds: ["staff-1"] })).toBe(true);
-    expect(staffCanViewClient(user, { assignedStaffIds: [] })).toBe(false);
+    expect(staffCanViewClient(user, { assigneeIds: ["staff-1"] })).toBe(true);
+    expect(staffCanViewClient(user, { assigneeIds: [] })).toBe(false);
   });
 
   it("팀 미설정 사회복지사는 담당만 본다", () => {
-    expect(staffCanViewClient({ uid: "staff-1" }, { assignedStaffIds: [], team: "1팀" })).toBe(false);
-    expect(staffCanViewClient({ uid: "staff-1" }, { assignedStaffIds: ["staff-1"] })).toBe(true);
+    expect(staffCanViewClient({ uid: "staff-1" }, { assigneeIds: [], team: "1팀" })).toBe(false);
+    expect(staffCanViewClient({ uid: "staff-1" }, { assigneeIds: ["staff-1"] })).toBe(true);
   });
 });
 
 describe("mergeClientSources — 축을 나눠 구독한 결과 합치기", () => {
   const client = (id: string, name: string): Client => ({
-    id, name, assignedStaffIds: [], isActive: true, createdAt: "",
+    id, name, assigneeIds: [], isActive: true, createdAt: "",
   });
 
   it("두 축에 모두 걸린 대상자를 한 번만 내보낸다", () => {
@@ -184,16 +184,16 @@ describe("mergeClientSources — 축을 나눠 구독한 결과 합치기", () =
 
 // 사용자 결정 2026-11-25: 사회복지사에게 지운(비활성) 대상자는 없는 대상자다 — 고치거나 지우려 해도 같은 답(`client-not-found`).
 describe("staffLinkedToWorker — 사회복지사가 다룰 지원인력(설계 D3-05)", () => {
-  const shared = { isActive: true, assignedStaffIds: ["staff-1", "w1"] };
+  const shared = { isActive: true, assigneeIds: ["staff-1", "w1"] };
 
   it("활성 대상자를 함께 담당하면 이어진다", () => {
-    expect(staffLinkedToWorker("staff-1", "w1", [{ isActive: true, assignedStaffIds: ["staff-1"] }, shared])).toBe(true);
+    expect(staffLinkedToWorker("staff-1", "w1", [{ isActive: true, assigneeIds: ["staff-1"] }, shared])).toBe(true);
   });
 
   it.each([
-    ["함께 맡은 대상자가 없다", [{ isActive: true, assignedStaffIds: ["staff-1", "w2"] }, { isActive: true, assignedStaffIds: ["staff-2", "w1"] }]],
+    ["함께 맡은 대상자가 없다", [{ isActive: true, assigneeIds: ["staff-1", "w2"] }, { isActive: true, assigneeIds: ["staff-2", "w1"] }]],
     ["지운(비활성) 대상자로만 이어졌다", [{ ...shared, isActive: false }]],
-    ["활성 표시가 없는 옛 문서로만 이어졌다", [{ assignedStaffIds: ["staff-1", "w1"] }]],
+    ["활성 표시가 없는 옛 문서로만 이어졌다", [{ assigneeIds: ["staff-1", "w1"] }]],
     ["대상자가 없다", []],
   ])("%s면 이어지지 않는다", (_label, clients) => {
     expect(staffLinkedToWorker("staff-1", "w1", clients)).toBe(false);
@@ -205,19 +205,19 @@ describe("staffClientMutationError — 이미 있는 대상자의 데이터를 �
   const ADMIN_EDITOR = { uid: "admin-1", role: "admin" as const };
 
   it.each([
-    ["담당인 활성 대상자", { isActive: true, assignedStaffIds: ["staff-1"] }, null],
-    ["담당 밖 활성 대상자", { isActive: true, assignedStaffIds: ["staff-2"] }, "unassigned-client"],
-    ["담당인 지운 대상자", { isActive: false, assignedStaffIds: ["staff-1"] }, "client-not-found"],
+    ["담당인 활성 대상자", { isActive: true, assigneeIds: ["staff-1"] }, null],
+    ["담당 밖 활성 대상자", { isActive: true, assigneeIds: ["staff-2"] }, "unassigned-client"],
+    ["담당인 지운 대상자", { isActive: false, assigneeIds: ["staff-1"] }, "client-not-found"],
     // 범위(담당)를 먼저 본다 — 범위 밖이면 지웠는지가 드러나지 않는다(설계 D3-05).
-    ["담당 밖 지운 대상자 — 지웠는지 드러나지 않는다", { isActive: false, assignedStaffIds: ["staff-2"] }, "unassigned-client"],
-    ["활성 표시가 없는 문서", { assignedStaffIds: ["staff-1"] }, "client-not-found"],
+    ["담당 밖 지운 대상자 — 지웠는지 드러나지 않는다", { isActive: false, assigneeIds: ["staff-2"] }, "unassigned-client"],
+    ["활성 표시가 없는 문서", { assigneeIds: ["staff-1"] }, "client-not-found"],
     ["없는 대상자 — 범위 밖", undefined, "unassigned-client"],
   ] as const)("사회복지사 — %s → %s", (_label, client, expected) => {
-    expect(staffClientMutationError(STAFF_EDITOR, client as { isActive?: boolean; assignedStaffIds?: string[] } | undefined)).toBe(expected);
+    expect(staffClientMutationError(STAFF_EDITOR, client as { isActive?: boolean; assigneeIds?: string[] } | undefined)).toBe(expected);
   });
 
   it("관리자는 보지 않는다 — 지운 대상자의 정리는 관리자가 한다", () => {
-    expect(staffClientMutationError(ADMIN_EDITOR, { isActive: false, assignedStaffIds: [] })).toBeNull();
+    expect(staffClientMutationError(ADMIN_EDITOR, { isActive: false, assigneeIds: [] })).toBeNull();
     expect(staffClientMutationError(ADMIN_EDITOR, undefined)).toBeNull();
   });
 });

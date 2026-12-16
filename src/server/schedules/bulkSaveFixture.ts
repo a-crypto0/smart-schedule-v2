@@ -162,7 +162,7 @@ export function seedBulkWorld(kind: BulkWorldKind, total: number): void {
     }
     assigned.forEach((id) => workers.add(id));
     routeFake.docs.set(`clients/${bulkClientId(index)}`, {
-      name: `대상자-${index}`, assignedStaffIds: [...assigned], isActive: true, createdAt: STAMP.createdAt,
+      name: `대상자-${index}`, assigneeIds: [...assigned], isActive: true, createdAt: STAMP.createdAt,
       ...(index % 13 === 0 && { splitBonusAtMidnight: true }),
     });
   }

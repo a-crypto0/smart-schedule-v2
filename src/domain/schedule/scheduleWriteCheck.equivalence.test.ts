@@ -18,10 +18,13 @@ import type { Client, Schedule, ScheduleWriteInput, UserRole } from "@/types";
 
 type WorkerDoc = { name: string; role?: UserRole; roles?: UserRole[]; isActive?: boolean } | undefined;
 
+/** 옛 사본은 대상자 필드의 옛 이름을 읽는다(설계 U38 — 이름만 바뀌었다). `withLegacyNames`가 채운다. */
+type LegacyClientNames = { assignedStaffIds?: string[]; 돌봄코치AnnualLimit?: unknown };
+
 interface World {
   editor: { uid: string; role: "admin" | "staff" };
   items: ScheduleWriteInput[];
-  clients: Map<string, Client>;
+  clients: Map<string, Client & LegacyClientNames>;
   workers: Map<string, WorkerDoc>;
   existingById: Map<string, Schedule>;
   scoped: Schedule[];
@@ -142,6 +145,18 @@ function legacyPostLoop(world: World): { code: string } | { planned: Schedule[] 
   return { planned: plannedSchedules };
 }
 
+/** 옛 사본에 넘길 세계 — 대상자마다 지금 이름의 값을 옛 이름에도 싣는다(사본은 고치지 않는다). */
+function withLegacyNames(world: World): World {
+  return {
+    ...world,
+    clients: new Map([...world.clients].map(([id, client]) => [id, {
+      ...client,
+      assignedStaffIds: client.assigneeIds,
+      ...(client.careCoachAnnualLimit !== undefined && { 돌봄코치AnnualLimit: client.careCoachAnnualLimit }),
+    }])),
+  };
+}
+
 function newPostLoop(world: World): { code: string } | { planned: Schedule[] } {
   let serial = 0;
   const result = checkScheduleWriteBatch(world.items, {
@@ -251,10 +266,10 @@ function randomWorld(random: () => number): World {
   const limits: Record<string, unknown> = { c1: 10, c2: undefined, c3: 3, c4: pick(random, [-1, "x", 6]), c5: undefined };
   for (const id of ["c1", "c2", "c3", "c4", "c5"]) {
     clients.set(id, {
-      id, name: `대상자-${id}`, assignedStaffIds: loose && random() < 0.05 ? (undefined as unknown as string[]) : staffOf(),
+      id, name: `대상자-${id}`, assigneeIds: loose && random() < 0.05 ? (undefined as unknown as string[]) : staffOf(),
       isActive: id !== "c5" || random() < 0.3, createdAt: "",
       ...(random() < 0.4 && { splitBonusAtMidnight: true }),
-      ...(limits[id] !== undefined && { 돌봄코치AnnualLimit: limits[id] as number }),
+      ...(limits[id] !== undefined && { careCoachAnnualLimit: limits[id] as number }),
     });
   }
   // 라우트는 없는 문서도 `{ id }`로 맵에 넣는다(getAll → snap.data() 없음).
@@ -315,9 +330,9 @@ function randomWorld(random: () => number): World {
  */
 function withStaffScopeFirst(world: World, legacy: ReturnType<typeof legacyPostLoop>): ReturnType<typeof legacyPostLoop> {
   if (world.editor.role !== "staff" || !("code" in legacy) || !["inactive-client", "invalid-assignment"].includes(legacy.code)) return legacy;
-  const stoppedAt = world.items.findIndex((_, index) => "code" in legacyPostLoop({ ...world, items: world.items.slice(0, index + 1) }));
+  const stoppedAt = world.items.findIndex((_, index) => "code" in legacyPostLoop(withLegacyNames({ ...world, items: world.items.slice(0, index + 1) })));
   const item = world.items[stoppedAt];
-  const inScope = (clientId: string) => world.clients.get(clientId)?.assignedStaffIds?.includes(world.editor.uid) ?? false;
+  const inScope = (clientId: string) => world.clients.get(clientId)?.assigneeIds?.includes(world.editor.uid) ?? false;
   const existing = item.id ? world.existingById.get(item.id) : undefined;
   return inScope(item.clientId) && (!existing || inScope(existing.clientId)) ? legacy : { code: "unassigned-client" };
 }
@@ -328,7 +343,7 @@ describe("checkScheduleWriteBatch ≡ 옮기기 전 라우트 루프", () => {
     const codes = new Map<string, number>();
     for (let round = 0; round < 4_000; round += 1) {
       const world = randomWorld(random);
-      const legacy = withStaffScopeFirst(world, legacyPostLoop(world));
+      const legacy = withStaffScopeFirst(world, legacyPostLoop(withLegacyNames(world)));
       expect(newPostLoop(world), `round ${round}`).toEqual(legacy);
       const code = "code" in legacy ? legacy.code : legacy.planned.some((schedule) => schedule.hasWarning) ? "ok+warning" : "ok";
       codes.set(code, (codes.get(code) ?? 0) + 1);
@@ -381,7 +396,7 @@ function assignableWorld(world: World): World {
   for (const id of ids) workers.set(id, { name: world.workers.get(id)?.name ?? "", role: "worker", roles: ["worker"], isActive: true });
   const clients = new Map([...world.clients].map(([id, client]) => [id, client.isActive === undefined && !client.name
     ? client // 문서 없는 대상자(`{ id }`)는 그대로 — 활성 판정이 먼저 막는다
-    : { ...client, assignedStaffIds: [...(client.assignedStaffIds ?? []), ...ids] }]));
+    : { ...client, assigneeIds: [...(client.assigneeIds ?? []), ...ids] }]));
   return { ...world, workers, clients };
 }
 
@@ -392,8 +407,8 @@ function droppedWorld(world: World, random: () => number): World {
   const dropped = pick(random, candidates);
   return {
     ...world,
-    clients: new Map([...world.clients].map(([id, client]) => [id, client.assignedStaffIds
-      ? { ...client, assignedStaffIds: client.assignedStaffIds.filter((uid) => uid !== dropped) }
+    clients: new Map([...world.clients].map(([id, client]) => [id, client.assigneeIds
+      ? { ...client, assigneeIds: client.assigneeIds.filter((uid) => uid !== dropped) }
       : client])),
   };
 }

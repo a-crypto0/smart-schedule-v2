@@ -14,10 +14,10 @@ import type { Firestore } from "@/server/firebase/firestore";
  * 활성 대상자 중 담당 ∪ 팀인 것의 id 집합.
  * 팀이 설정돼 있지 않으면 담당 축만 읽는다 — 쿼리를 괜히 늘리지 않는다.
  *
- * `isActive == true`를 함께 건다. 지운(soft-delete) 대상자도 assignedStaffIds·team이 남아 이 쿼리에
+ * `isActive == true`를 함께 건다. 지운(soft-delete) 대상자도 assigneeIds·team이 남아 이 쿼리에
  * 걸려, 이전 담당·팀 사회복지사가 그 대상자의 월별 사용량(현황 이월)을 계속 받았다 — rules는
  * 비활성 대상자를 admin에게만 보여 준다(B5-012). 화면 구독(`subscribeScopedClients`)과 같은
- * 쿼리 모양이라 복합 색인(assignedStaffIds+isActive·team+isActive)을 그대로 쓴다.
+ * 쿼리 모양이라 복합 색인(assigneeIds+isActive·team+isActive)을 그대로 쓴다.
  */
 export async function readStaffVisibleClientIds(
   db: Firestore,
@@ -26,7 +26,7 @@ export async function readStaffVisibleClientIds(
   const teams = user.teams ?? [];
   const queries = [
     db.collection("clients")
-      .where("assignedStaffIds", "array-contains", user.uid)
+      .where("assigneeIds", "array-contains", user.uid)
       .where("isActive", "==", true)
       .get(),
     ...chunkForInQuery(teams).map((chunk) =>

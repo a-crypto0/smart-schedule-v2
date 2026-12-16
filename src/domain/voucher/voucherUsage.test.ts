@@ -10,7 +10,7 @@ import type { Client, Schedule } from "@/types";
 const client = (over: Partial<Client> = {}): Client => ({
   id: "client-1",
   name: "대상자 1",
-  assignedStaffIds: [],
+  assigneeIds: [],
   isActive: true,
   createdAt: "2026-01-01T00:00:00.000Z",
   ...over,
@@ -46,7 +46,7 @@ describe("computeVouchers — 주간활동 확장형과 복지부 이월 (A2-002
   it("uses (복지부 − 확장형) for both the limit and the carryover", () => {
     // 복지부 100·확장형 20 → 월 배정 80, 1·2월 60씩 → 이월 40. 예전에는 이월을 100 기준으로 쌓아 80(배정 160)이었다.
     const { voucher } = marchActivity(client({
-      serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 }, 주간활동ExtendedHours: 6,
+      serviceLimits: { 활동지원: 100 }, activitySupportVoucher: { national: 100 }, dayActivityExtendedHours: 6,
     }));
     expect(voucher).toMatchObject({ limit: 120, used: 10, remaining: 110 });
   });
@@ -54,7 +54,7 @@ describe("computeVouchers — 주간활동 확장형과 복지부 이월 (A2-002
   it("deducts only from 복지부 for mixed funding", () => {
     // 한도 (100 − 20) + 서울시 40 = 120, 이월 40(복지부 80 기준) → 160
     const { voucher } = marchActivity(client({
-      serviceLimits: { 활동지원: 140 }, 활동지원Voucher: { 복지부: 100, 서울시: 40 }, 주간활동ExtendedHours: 6,
+      serviceLimits: { 활동지원: 140 }, activitySupportVoucher: { national: 100, metro: 40 }, dayActivityExtendedHours: 6,
     }));
     expect(voucher?.limit).toBe(160);
   });
@@ -62,7 +62,7 @@ describe("computeVouchers — 주간활동 확장형과 복지부 이월 (A2-002
   it("matches the 현황 표 effective limit for the same client and month", () => {
     // 두 계산이 같은 규칙을 쓰는지 한 테스트에서 맞댄다 — 예전에는 따로 테스트돼 어긋남이 드러나지 않았다.
     const 대상자 = client({
-      serviceLimits: { 활동지원: 140 }, 활동지원Voucher: { 복지부: 100, 서울시: 40 }, 주간활동ExtendedHours: 6,
+      serviceLimits: { 활동지원: 140 }, activitySupportVoucher: { national: 100, metro: 40 }, dayActivityExtendedHours: 6,
     });
     const { voucher, history, march } = marchActivity(대상자);
     const [summary] = buildClientMonthSummaries({
@@ -84,7 +84,7 @@ describe("computeVouchers — 주간활동 확장형과 복지부 이월 (A2-002
 describe("computeVouchers — 돌봄코치 연간 초과 (E39 ①)", () => {
   const careCoach = (date: string, hours: number): Schedule => ({ ...schedule(date, hours), id: `cc-${date}`, service: "돌봄코치" });
   const marchCareCoach = (annualLimit: number, history: Schedule[], march: Schedule[]) =>
-    computeVouchers(client({ 돌봄코치AnnualLimit: annualLimit }), march, history, 2026, 3, "2026-03-", [], [], new Set())
+    computeVouchers(client({ careCoachAnnualLimit: annualLimit }), march, history, 2026, 3, "2026-03-", [], [], new Set())
       .find((v) => v.kind === "careCoach");
 
   it("배정은 월 상한(59h)과 이번 달 쓰기 전 연간 잔여 중 작은 쪽 — 잔여 = 배정 − 사용", () => {

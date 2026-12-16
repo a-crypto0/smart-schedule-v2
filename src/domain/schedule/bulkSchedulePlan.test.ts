@@ -44,7 +44,7 @@ const holidaySet = new Set<string>();
 
 // 판정에 쓰는 화면 데이터 — 서버처럼 대상자·인력 문서를 본다. 기본은 담당이 모두 맞는 관리자다.
 const clientDoc = (over: Partial<Client>): Client => ({
-  id: "client-1", name: "대상자", assignedStaffIds: ["worker-1", "worker-2"], isActive: true, createdAt: "", ...over,
+  id: "client-1", name: "대상자", assigneeIds: ["worker-1", "worker-2"], isActive: true, createdAt: "", ...over,
 });
 const workerDoc = (id: string, name: string, over: Partial<Worker> = {}): Worker => ({
   id, name, role: "worker", roles: ["worker"], isActive: true, createdAt: "", ...over,

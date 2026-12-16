@@ -13,7 +13,7 @@ describe("clientDirectoryEntryOf / buildClientDirectoryEntries", () => {
     const entry = clientDirectoryEntryOf({
       name: "김대상", team: "1팀", isActive: true,
       // 아래는 원본에만 있어야 하는 값들
-      ...{ monthlyLimitHours: 180, careCoachAnnualAmount: 1_200_000, assignedStaffIds: ["staff-1"] },
+      ...{ monthlyLimitHours: 180, careCoachAnnualAmount: 1_200_000, assigneeIds: ["staff-1"] },
     } as never);
     expect(entry).toEqual({ name: "김대상", team: "1팀" });
   });

@@ -52,7 +52,7 @@ const item = (over: Data = {}) => ({ date: "2026-11-10", clientId: "c1", content
 describe("POST /api/todos — 공개 범위(visibleToWorkers)", () => {
   beforeEach(() => {
     state.docs = new Map([
-      ["clients/c1", { name: "김대상", isActive: true, assignedStaffIds: ["staff-1", "w1"] }],
+      ["clients/c1", { name: "김대상", isActive: true, assigneeIds: ["staff-1", "w1"] }],
     ]);
     state.writes = [];
     state.editor = { uid: "staff-1", name: "복지", role: "staff" };

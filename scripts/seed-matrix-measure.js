@@ -61,7 +61,7 @@ async function main() {
     const morning = workerId(client);
     const afternoon = workerId(client + WORKERS / 2);
     writes.push([db.collection("clients").doc(clientId), {
-      name: clientName, assignedStaffIds: [adminUid, morning, afternoon], isActive: true, createdAt: now,
+      name: clientName, assigneeIds: [adminUid, morning, afternoon], isActive: true, createdAt: now,
     }]);
     dates.forEach((date, day) => {
       const shifts = [{ worker: morning, service: "활동지원", startTime: "09:00", endTime: "12:00" }];

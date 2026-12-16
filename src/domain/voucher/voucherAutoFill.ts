@@ -131,7 +131,7 @@ function shiftAmountInVoucher(
 ): number {
   if (kind === "activity") return (s.hours ?? 0) + (s.bonusHours ?? 0);
   if (kind === "careCoach") return s.hours ?? 0;
-  return ltcAmountOf(s.service, client.장기요양Grade, s.hours ?? 0, s.date, unitPrices, holidaySet);
+  return ltcAmountOf(s.service, client.longTermCareGrade, s.hours ?? 0, s.date, unitPrices, holidaySet);
 }
 
 /** 재배치 대상 바우처 선택 — 잔여가 가장 많은(한도 대비 비율) 바우처 중 이 근무를 흡수 가능한 곳 */

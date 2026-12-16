@@ -119,7 +119,7 @@ describe("관리 개요의 대상자 — 집계 2건 (A6-052)", () => {
     expect(state.subscriptions).toEqual([]);
     expect(state.counts.map((count) => count.constraints)).toEqual([
       [where("isActive", "==", true)],
-      [where("isActive", "==", true), where("assignedStaffIds", "==", [])],
+      [where("isActive", "==", true), where("assigneeIds", "==", [])],
     ]);
   });
 });

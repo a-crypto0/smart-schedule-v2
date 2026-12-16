@@ -19,7 +19,7 @@ export type SetClientEditorField = <K extends keyof ClientEditorFields>(
 export function useClientEditorForm(client: Client) {
   const [initial] = useState<ClientEditorFields>(() => clientEditorFieldsFromClient(client));
   const [form, setForm] = useState<ClientEditorFields>(initial);
-  // 필드 단위 검증 오류 (키: voucher-복지부, dayActivity, limit-시니어 등)
+  // 필드 단위 검증 오류 (키: voucher-national, dayActivity, limit-시니어 등)
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const setField = useCallback<SetClientEditorField>((key, value) => {
@@ -34,9 +34,9 @@ export function useClientEditorForm(client: Client) {
   const toggleAssigned = useCallback((uid: string) => {
     setForm((previous) => ({
       ...previous,
-      assignedStaffIds: previous.assignedStaffIds.includes(uid)
-        ? previous.assignedStaffIds.filter((id) => id !== uid)
-        : [...previous.assignedStaffIds, uid],
+      assigneeIds: previous.assigneeIds.includes(uid)
+        ? previous.assigneeIds.filter((id) => id !== uid)
+        : [...previous.assigneeIds, uid],
     }));
   }, []);
 
@@ -48,8 +48,8 @@ export function useClientEditorForm(client: Client) {
   };
 
   // 저장된 복지부 배정을 바꿨는가 — 처음 넣는 배정은 쌓인 이월이 없어 알리지 않는다(설계 D6-02).
-  const savedWelfare = initial.voucher.복지부.trim();
-  const welfareChanged = savedWelfare !== "" && Number(form.voucher.복지부.trim() || 0) !== Number(savedWelfare);
+  const savedWelfare = initial.voucher.national.trim();
+  const welfareChanged = savedWelfare !== "" && Number(form.voucher.national.trim() || 0) !== Number(savedWelfare);
 
   return { form, setField, toggleAssigned, errors, buildUpdate, welfareChanged };
 }

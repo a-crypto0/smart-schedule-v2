@@ -8,7 +8,7 @@ import type { Client, Schedule } from "@/types";
 const client = (over: Partial<Client> = {}): Client => ({
   id: "client-1",
   name: "대상자 1",
-  assignedStaffIds: [],
+  assigneeIds: [],
   isActive: true,
   createdAt: "2026-01-01T00:00:00.000Z",
   ...over,
@@ -81,8 +81,8 @@ describe("buildClientMonthSummaries", () => {
     // 이월 시작월을 대상 월로 두어 과거 누적을 0으로 고정한다.
     const summaries = buildClientMonthSummaries(input({
       clients: [client({
-        serviceLimits: { 활동지원: 40 }, 활동지원Voucher: { 복지부: 40 }, 주간활동ExtendedHours: 6,
-        활동지원CarryoverStartMonth: 8,
+        serviceLimits: { 활동지원: 40 }, activitySupportVoucher: { national: 40 }, dayActivityExtendedHours: 6,
+        activitySupportCarryoverStartMonth: 8,
       })],
     }));
 
@@ -115,7 +115,7 @@ describe("buildClientMonthSummaries", () => {
       // 복지부 100·확장형 20·매달 60 사용 → 이월 0 → 20 → 40 → 60. 예전에는 이월을 100 기준으로 쌓아
       // 3월 이월이 80(유효 한도 160)이었다 — 매달 확장형 시간만큼 부풀었다.
       const 대상자 = client({
-        serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 }, 주간활동ExtendedHours: 6,
+        serviceLimits: { 활동지원: 100 }, activitySupportVoucher: { national: 100 }, dayActivityExtendedHours: 6,
       });
       const 근무 = sixtyEachMonth([1, 2, 3, 4]);
 
@@ -132,8 +132,8 @@ describe("buildClientMonthSummaries", () => {
     it("takes the deduction from 복지부 only for mixed funding — 서울시·지역구는 그 달에 소멸할 뿐 줄지 않는다", () => {
       const 대상자 = client({
         serviceLimits: { 활동지원: 140 },
-        활동지원Voucher: { 복지부: 100, 서울시: 30, 지역구: 10 },
-        주간활동ExtendedHours: 6,
+        activitySupportVoucher: { national: 100, metro: 30, district: 10 },
+        dayActivityExtendedHours: 6,
       });
       const 근무 = sixtyEachMonth([1, 2, 3]);
 
@@ -147,7 +147,7 @@ describe("buildClientMonthSummaries", () => {
 
     it("clamps the deduction at the 복지부 allocation — never reaches into 서울시", () => {
       const 대상자 = client({
-        serviceLimits: { 활동지원: 60 }, 활동지원Voucher: { 복지부: 10, 서울시: 50 }, 주간활동ExtendedHours: 6,
+        serviceLimits: { 활동지원: 60 }, activitySupportVoucher: { national: 10, metro: 50 }, dayActivityExtendedHours: 6,
       });
       const 근무 = [schedule({ id: "s-1", date: "2026-03-10", hours: 5, startTime: "09:00", endTime: "14:00" })];
 
@@ -162,7 +162,7 @@ describe("buildClientMonthSummaries", () => {
   });
 
   it("adds the 서울시 명절 extra only in a 명절 month", () => {
-    const 대상자 = client({ serviceLimits: { 활동지원: 40 }, 활동지원명절추가시간: 8 });
+    const 대상자 = client({ serviceLimits: { 활동지원: 40 }, activitySupportLunarHolidayExtraHours: 8 });
 
     const 평월 = buildClientMonthSummaries(input({ clients: [대상자], isHolidaySeasonMonth: false }));
     const 명절달 = buildClientMonthSummaries(input({ clients: [대상자], isHolidaySeasonMonth: true }));
@@ -176,7 +176,7 @@ describe("buildClientMonthSummaries", () => {
   it("counts 시니어 in sessions and subtracts weekday holidays from the session limit", () => {
     // 2026-08-17(월)은 공휴일이지만 근무가 없다 → 회차를 소진한 것으로 보고 한도에서 1 차감.
     const summaries = buildClientMonthSummaries(input({
-      clients: [client({ 시니어SessionLimit: 20 })],
+      clients: [client({ serviceLimits: { 시니어: 20 } })],
       monthStartSchedules: [
         schedule({ id: "sn-1", service: "시니어", date: "2026-08-10" }),
         schedule({ id: "sn-2", service: "시니어", date: "2026-08-11" }),
@@ -192,7 +192,7 @@ describe("buildClientMonthSummaries", () => {
   it("uses the edited serviceLimits.시니어 as the session limit (A2-004)", () => {
     // 편집 화면은 serviceLimits.시니어에 쓴다. 옛 필드만 읽던 시절에는 늘 20회였다.
     const summaries = buildClientMonthSummaries(input({
-      clients: [client({ serviceLimits: { 시니어: 15 }, 시니어SessionLimit: 20 })],
+      clients: [client({ serviceLimits: { 시니어: 15 } })],
       monthStartSchedules: [schedule({ id: "sn-1", service: "시니어", date: "2026-08-10" })],
       holidaySet: new Set(["2026-08-17"]),
     }));
@@ -202,7 +202,7 @@ describe("buildClientMonthSummaries", () => {
 
   it("excludes the 시니어 holiday auto-count row from actual usage", () => {
     const summaries = buildClientMonthSummaries(input({
-      clients: [client({ 시니어SessionLimit: 20 })],
+      clients: [client({ serviceLimits: { 시니어: 20 } })],
       monthStartSchedules: [
         schedule({ id: "sn-1", service: "시니어" }),
         schedule({ id: "sn-auto", service: "시니어", date: "2026-08-17", isPublicHolidaySession: true }),
@@ -221,7 +221,7 @@ describe("buildClientMonthSummaries", () => {
   it("projects next month carryover from the remaining balance, but never in December", () => {
     // 이월 시작월을 대상 월로 두어 과거 미사용 누적(calcActiveSupportCarryover)을 0으로 고정한다.
     const 대상자 = client({
-      serviceLimits: { 활동지원: 40 }, 활동지원Voucher: { 복지부: 40 }, 활동지원CarryoverStartMonth: 8,
+      serviceLimits: { 활동지원: 40 }, activitySupportVoucher: { national: 40 }, activitySupportCarryoverStartMonth: 8,
     });
     const 근무 = [schedule({ hours: 10, startTime: "09:00", endTime: "19:00" })];
 
@@ -230,7 +230,7 @@ describe("buildClientMonthSummaries", () => {
     }));
     const 십이월 = buildClientMonthSummaries(input({
       clients: [client({
-        serviceLimits: { 활동지원: 40 }, 활동지원Voucher: { 복지부: 40 }, 활동지원CarryoverStartMonth: 12,
+        serviceLimits: { 활동지원: 40 }, activitySupportVoucher: { national: 40 }, activitySupportCarryoverStartMonth: 12,
       })],
       monthStartSchedules: [schedule({ date: "2026-12-10", hours: 10, startTime: "09:00", endTime: "19:00" })],
       month: 12,
@@ -244,7 +244,7 @@ describe("buildClientMonthSummaries", () => {
   it("does not project a carryover under 0.5h", () => {
     const summaries = buildClientMonthSummaries(input({
       clients: [client({
-        serviceLimits: { 활동지원: 10 }, 활동지원Voucher: { 복지부: 10 }, 활동지원CarryoverStartMonth: 8,
+        serviceLimits: { 활동지원: 10 }, activitySupportVoucher: { national: 10 }, activitySupportCarryoverStartMonth: 8,
       })],
       monthStartSchedules: [schedule({ hours: 9.75, startTime: "09:00", endTime: "18:45" })],
     }));
@@ -256,7 +256,7 @@ describe("buildClientMonthSummaries", () => {
     const 근무 = [schedule({ service: "돌봄코치", hours: 4, startTime: "09:00", endTime: "13:00" })];
 
     const withLimit = buildClientMonthSummaries(input({
-      clients: [client({ 돌봄코치AnnualLimit: 240 })], monthStartSchedules: 근무,
+      clients: [client({ careCoachAnnualLimit: 240 })], monthStartSchedules: 근무,
     }));
     const withoutLimit = buildClientMonthSummaries(input({
       clients: [client()], monthStartSchedules: 근무,
@@ -269,7 +269,7 @@ describe("buildClientMonthSummaries", () => {
   it("reports the 돌봄코치 annual overflow as a negative remainder (E39 ①)", () => {
     const 근무 = [schedule({ service: "돌봄코치", hours: 4, startTime: "09:00", endTime: "13:00" })];
     const summaries = buildClientMonthSummaries(input({
-      clients: [client({ 돌봄코치AnnualLimit: 3 })], monthStartSchedules: 근무,
+      clients: [client({ careCoachAnnualLimit: 3 })], monthStartSchedules: 근무,
     }));
     // 현황 ⑦의 '(초과 1h)' 분기가 이 음수로 그려진다 — 예전에는 0에서 멈춰 그 분기가 죽어 있었다.
     expect(row(summaries, "돌봄코치")?.annualStats).toMatchObject({ annualLimit: 3, usedSoFar: 4, remainingAnnual: -1 });
@@ -279,7 +279,7 @@ describe("buildClientMonthSummaries", () => {
     // 주거코치 겸직은 지난 달 사용량을 받지 않아 historicalSchedules가 늘 비어 있다. 빈 이력으로 계산하면
     // 1·2월 사용량이 0으로 잡혀 3월 이월이 200h로 부풀고 배정·잔여가 그만큼 커진다(아래 대조군).
     const 대상자 = client({
-      serviceLimits: { 활동지원: 100 }, 활동지원Voucher: { 복지부: 100 }, 돌봄코치AnnualLimit: 240,
+      serviceLimits: { 활동지원: 100 }, activitySupportVoucher: { national: 100 }, careCoachAnnualLimit: 240,
     });
     const 근무 = [
       schedule({ date: "2026-03-10" }),
@@ -351,7 +351,7 @@ describe("buildClientMonthSummaries", () => {
 
   it("counts LTC visits and prices them with the grade-matched unit price", () => {
     const summaries = buildClientMonthSummaries(input({
-      clients: [client({ 장기요양Grade: "3등급" })],
+      clients: [client({ longTermCareGrade: "3등급" })],
       monthStartSchedules: [
         schedule({ id: "v1", service: "방문요양", hours: 1.5, startTime: "09:00", endTime: "10:30" }),
         schedule({ id: "v2", service: "방문요양", hours: 1.5, startTime: "13:00", endTime: "14:30" }),
