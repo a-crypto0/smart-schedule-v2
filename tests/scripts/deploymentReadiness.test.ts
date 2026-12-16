@@ -86,6 +86,32 @@ describe("deployment readiness checks", () => {
     expect(summarizeReadiness(checks, { strictEnv: true }).failureCount).toBe(0);
   });
 
+  it("passes keyless Firebase Admin credentials (Vercel OIDC + workload identity) only when every value is set", () => {
+    const env = {
+      NEXT_PUBLIC_FIREBASE_API_KEY: "key",
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "project.firebaseapp.com",
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: "project",
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: "project.appspot.com",
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "sender",
+      NEXT_PUBLIC_FIREBASE_APP_ID: "app",
+      GCP_PROJECT_NUMBER: "123456789012",
+      GCP_WORKLOAD_IDENTITY_POOL_ID: "vercel",
+      GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID: "vercel",
+      GCP_SERVICE_ACCOUNT_EMAIL: "firebase-adminsdk-x@project.iam.gserviceaccount.com",
+      SETUP_BOOTSTRAP_SECRET: "secret",
+    };
+    const evaluate = (overrides: Record<string, string | undefined>) => evaluateReadiness({
+      env: { ...env, ...overrides },
+      fileExists: (relativePath) => requiredFiles.has(relativePath),
+      readTextFile: readDeploymentFixture,
+    });
+
+    const checks = evaluate({});
+    expect(checks.find((check) => check.id === "firebase-admin-env")?.status).toBe("pass");
+    expect(summarizeReadiness(checks, { strictEnv: true }).failureCount).toBe(0);
+    expect(evaluate({ GCP_PROJECT_NUMBER: undefined }).find((check) => check.id === "firebase-admin-env")?.status).toBe("warn");
+  });
+
   it("accepts a rotated setup bootstrap secret marker in strict mode", () => {
     const checks = evaluateReadiness({
       env: {

@@ -67,6 +67,34 @@ The API also rejects empty, slash-containing, and Firestore-reserved (`__...__`)
 Worker schedule reads are constrained by both `workerId` and assigned `clientId` scope; deploy the accompanying composite indexes before enabling the remediated client in staging.
 Assigned staff may update only client service-setting fields and their generated `updatedAt` metadata; client activation and assignment changes remain admin-only at the rules boundary.
 
+## Keyless Admin credentials (Vercel OIDC + workload identity federation)
+
+Use this when the Google Cloud organization blocks service account key creation (`iam.disableServiceAccountKeyCreation`, on by default for organizations created since 2024). The server code is `src/server/firebase/workloadIdentity.ts`; a key (`FIREBASE_SERVICE_ACCOUNT_KEY` or the split key) still wins when both are set.
+
+How it works: on every request Vercel puts a short-lived OIDC token in the `x-vercel-oidc-token` header. The server trades it at Google STS for a federated token and then impersonates the Firebase Admin service account. Auth and Cloud Monitoring use `WorkloadIdentityCredential` (token kept until 5 minutes before expiry); Firestore gets the same settings as a google-auth-library `external_account` credential, because firebase-admin only builds Firestore from a key or ADC.
+
+One-time setup (Google Cloud console, project owner):
+
+1. IAM & Admin › Workload Identity Federation › Create pool — ID `vercel`.
+2. Add provider: OpenID Connect, ID `vercel`, issuer `https://oidc.vercel.com/<team-slug>`, allowed audience `https://vercel.com/<team-slug>`, mapping `google.subject = assertion.sub`.
+3. Grant access › "service account impersonation" › the `firebase-adminsdk-…` service account › principal `subject` = `owner:<team-slug>:project:<vercel-project-name>:environment:production`. Repeat with `environment:preview` for preview deployments. The Vercel project name must match exactly.
+4. Enable the IAM Service Account Credentials API. Close the "application configuration" download dialog — the app does not read that file.
+5. Vercel › project › Settings › Security: OIDC federation on, team issuer mode.
+
+Vercel environment variables (none of them are secrets):
+
+```dotenv
+FIREBASE_PROJECT_ID=<project-id>
+GCP_PROJECT_NUMBER=<project-number>
+GCP_WORKLOAD_IDENTITY_POOL_ID=vercel
+GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID=vercel
+GCP_SERVICE_ACCOUNT_EMAIL=firebase-adminsdk-…@<project-id>.iam.gserviceaccount.com
+```
+
+`smoke:vercel-readiness:strict` accepts this set in place of a key. The token exists only inside Vercel functions (or locally after `vercel env pull`, which writes `VERCEL_OIDC_TOKEN` for 12 hours). A wrong issuer, audience or subject shows up as `server-credentials-missing` with the STS response in the Vercel function log.
+
+Operator scripts (`backup:export`, `migrate:*`, `check:roles`, `measure:*`) do not run inside Vercel. Without a key they use the operator's own Google login: run `gcloud auth application-default login`, then `gcloud auth application-default set-quota-project <project-id>`, and set `FIREBASE_ADMIN_CREDENTIAL=gcloud` with `FIREBASE_PROJECT_ID` (`scripts/lib/scriptCredential.js` — it is opt-in so a leftover gcloud login is never used by accident).
+
 ## Local Verification
 
 Commands:

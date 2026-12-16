@@ -9,7 +9,8 @@
  *
  * 자격증명은 서버 API와 동일한 환경변수를 사용한다:
  *   FIREBASE_SERVICE_ACCOUNT_KEY  (JSON 문자열)  또는
- *   FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY
+ *   FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY  또는
+ *   FIREBASE_PROJECT_ID + FIREBASE_ADMIN_CREDENTIAL=gcloud (키 없이 — scripts/lib/scriptCredential.js)
  *
  * 사용:
  *   npm run backup:export                       # 예상 읽기 수만 보여주고 멈춘다
@@ -35,23 +36,13 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트 */
 const admin = require("firebase-admin");
 const { announceFirebaseTarget } = require("./lib/firebaseTarget.js");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Node CommonJS 운영 스크립트
+const { buildScriptCredential } = require("./lib/scriptCredential.js");
 const { assertExportDirUsable, defaultExportDir, writeFirestoreExport } = require("./lib/firestoreExport.js");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 function buildCredential() {
-  const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
-  if (serviceAccountKey) return admin.credential.cert(JSON.parse(serviceAccountKey));
-
-  const projectId = process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY ? process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n") : undefined;
-  if (projectId && clientEmail && privateKey) {
-    return admin.credential.cert({ projectId, clientEmail, privateKey });
-  }
-
-  throw new Error(
-    "Firebase Admin credentials are missing. Set FIREBASE_SERVICE_ACCOUNT_KEY or FIREBASE_PROJECT_ID/FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY.",
-  );
+  return buildScriptCredential(admin.credential);
 }
 
 async function main() {

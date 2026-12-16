@@ -55,6 +55,7 @@ describe("getMigrationDb — 붙기 전에 대상부터", () => {
       getApps: () => [],
       initializeApp: (options: { projectId?: string }) => { calls.push(`initializeApp ${options.projectId ?? ""}`); return {}; },
       cert: () => ({}),
+      applicationDefault: () => ({}),
     }));
     vi.doMock("firebase-admin/firestore", () => ({ getFirestore: () => ({}) }));
     vi.spyOn(console, "log").mockImplementation((line: unknown) => { calls.push(String(line)); });

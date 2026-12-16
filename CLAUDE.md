@@ -568,6 +568,10 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
 - **"오늘 Firestore 읽기" 카드**(관리 › 시스템 › 데이터 `/settings/data`)는 Firebase Admin 서비스 계정(`FIREBASE_SERVICE_ACCOUNT_KEY`의
   `client_email`)에 **Monitoring 뷰어**(`roles/monitoring.viewer`) 역할이 있어야 숫자를 띄웁니다.
   없으면 카드가 역할 추가 안내만 보여주고 다른 화면에는 영향이 없습니다. 에뮬레이터에서는 카드를 숨깁니다.
+- **Admin SDK 자격증명은 키 또는 키 없는 연결**이다 — 키(`FIREBASE_SERVICE_ACCOUNT_KEY`·분리 키)가 먼저고, 없으면 Vercel OIDC → Google 워크로드 아이덴티티 제휴
+  (`GCP_PROJECT_NUMBER`·`GCP_WORKLOAD_IDENTITY_POOL_ID`·`GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID`·`GCP_SERVICE_ACCOUNT_EMAIL` + 프로젝트 id — `src/server/firebase/workloadIdentity.ts`,
+  조직 정책이 키 생성을 막을 때, 사용자 결정 2026-12-16). firebase-admin은 키·ADC가 아닌 자격증명으로 Firestore를 만들지 않아 `getAdminDb`가 Firestore를 따로 만든다.
+  운영 스크립트는 Vercel 밖이라 `FIREBASE_ADMIN_CREDENTIAL=gcloud`(운영자 gcloud 로그인 — `scripts/lib/scriptCredential.js`)로 돈다. 절차는 `docs/deployment/firebase-vercel-release.md` "Keyless Admin credentials".
 - **`GEMINI_API_KEY`는 선택**입니다. 없으면 AI 근무표 조정·근무 불가 해석 입력창이 숨겨질 뿐,
   근무표 자동 생성은 그대로 동작합니다. ⚠️ `NEXT_PUBLIC_` 접두사를 붙이면 브라우저 번들로
   새어 나갑니다 — 서버 전용으로만 두세요(`smoke:vercel-readiness`가 이름에 GEMINI·SECRET·PRIVATE_KEY·SERVICE_ACCOUNT가 든 `NEXT_PUBLIC_*`를 실패로 본다).
