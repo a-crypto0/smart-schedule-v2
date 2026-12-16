@@ -7,6 +7,20 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-16 실행 취소 — 그 사이 바뀐 근무·할 일은 묻고 되돌린다 (A5-016 ③ — CLAUDE.md 남은 과제 7 끝)
+
+근무표의 실행 취소(Ctrl+Z·되돌리기 단추)는 편집 직전 문서를 그대로 다시 저장해, 그 사이 다른 사람(또는 다른 창)이 같은 근무를 고쳤으면 그 수정을 말없이 덮었다.
+
+- **전제 키** `src/domain/schedule/undoPrecondition.ts` — 되돌리기 항목에 '그 편집이 보낸 모습'(`written`)을 남기고, 되돌릴 때 그 모습의 키를 `ifCurrent`로 싣는다.
+  키는 사람이 적는 칸만 본다(근무: 날짜·대상자·서비스·인력·시각·메모·자정 넘김·2인 지원 / 할 일: 날짜·대상자·내용·완료·시각·공개 범위) — 가산·경고·작성 기록은
+  형제 재배분으로도 바뀌어 견주지 않는다. 할 일이 문서에 적히는 모양은 `writtenTodoContent` 하나(라우트와 되돌리기가 같이 쓴다).
+- **서버** — `POST /api/schedules` 항목 `ifCurrent`·`DELETE /api/schedules` 본문 `ifCurrent`(id → 키)·`POST /api/todos` 항목 `ifCurrent`가 지금 문서와 다르면
+  판정보다 먼저 409 `schedule-changed-since-edit`·`todo-changed-since-edit`(쓰기 0). 사회복지사의 범위 밖 근무는 견주지 않고 범위 판정(403)에 맡긴다 — 키로 남의 근무 내용을 떠보지 못하게.
+  `ifCurrent`는 `undo`·`id`와 함께만 받는다(아니면 400).
+- **화면** `useUndoStack` — 409면 "그 사이 다른 사람(또는 다른 창)이 고쳤습니다. 되돌리면 그 수정이 사라집니다. 그래도 되돌릴까요?"를 묻고, '확인'이면 전제 없이 다시 보내고
+  '취소'면 그 항목을 버리고 지금 모습을 둔다. 끌기 복사 되돌리기(새로 만든 근무 지우기)도 같다.
+- 테스트: 도메인 키(`undoPrecondition.test.ts`)·라우트(`schedules.undoPrecondition.test.ts` — 가짜 DB, 쓰기 0 확인)·할 일 라우트·되돌리기 훅·에뮬레이터 `scheduleSaveBranches.route.test.ts`.
+
 ## 2026-12-16 입력 중 닫기 확인 (A6-046 나머지 — CLAUDE.md 남은 과제 7 끝)
 
 창(`Modal`)과 서랍(`Drawer`)은 바탕을 누르거나 Esc를 누르면 입력하던 내용을 확인 없이 버렸다 — 휴대폰 근무 창에서 자판을 내리려고 위쪽을 누를 때도.

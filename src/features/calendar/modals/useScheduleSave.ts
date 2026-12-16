@@ -18,6 +18,7 @@ import {
 import { getSeniorSessionCount } from "@/domain/schedule/seniorSessions";
 import { VACANT_WORKER_NAME, isVacantWorkerId } from "@/domain/schedule/vacantWorker";
 import type { WorkCalcResult } from "@/domain/schedule/workCalculation";
+import type { ScheduleContent } from "@/domain/schedule/undoPrecondition";
 import type { ScheduleEditorApi, ScheduleEditorSaveInput } from "@/services/schedule.service";
 import { describeOperationError } from "@/utils/operationError";
 import type { AppUser, Client, Schedule, ScheduleModalState, ScheduleWriteInput, Worker } from "@/types";
@@ -40,7 +41,8 @@ interface Params {
   allMonthSchedules: Schedule[];
   setErrors: (errors: ScheduleFormErrors) => void;
   onClose: () => void;
-  onEdited?: (before: Schedule) => void;
+  /** 수정을 저장했다 — 편집 직전 문서와 보낸 것(실행 취소가 '내가 쓴 모습'과 견준다). */
+  onEdited?: (before: Schedule, written: ScheduleContent) => void;
 }
 
 /** 시니어 월-금 회차 한도(소프트) — 이번 달 근무로 센다. 수정 중인 근무는 빼고 센다(A2-004: 편집한 회차 한도로). */
@@ -189,7 +191,7 @@ export function useScheduleSave(params: Params) {
       }
 
       // 수정이면 편집 직전 스냅샷을 부모에 넘겨 실행취소 스택에 쌓는다(추가·삭제는 제외)
-      if (state.mode === "edit" && state.data) params.onEdited?.(state.data);
+      if (state.mode === "edit" && state.data) params.onEdited?.(state.data, scheduleData);
       announceSaved(state.mode, pairSupport, check);
       params.onClose();
     } catch (error) {

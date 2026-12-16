@@ -68,6 +68,11 @@ export const API_ERROR_CODES = {
     group: "schedule", status: 409,
     message: "같은 날짜를 다른 사람이 동시에 저장하고 있어 이번 저장이 반영되지 않았습니다. 잠시 후 다시 시도해 주세요.",
   },
+  // 실행 취소의 전제(`domain/schedule/undoPrecondition.ts`) — 되돌리려는 근무를 그 사이 누가 고쳤다. 화면은 그래도 되돌릴지 묻는다.
+  "schedule-changed-since-edit": {
+    group: "schedule", status: 409,
+    message: "그 사이 다른 사람이 이 근무를 고쳐 되돌리지 않았습니다. 달력에서 지금 모습을 확인해 주세요.",
+  },
   "schedule-rate-limit-exceeded": { group: "schedule", status: 429, message: "저장 요청이 너무 잦습니다. 잠시(1분 이내) 후 다시 시도해 주세요." },
   "schedule-batch-writes-exceeded": { group: "schedule", status: 409, message: "한 번에 저장할 근무가 너무 많습니다. 기간을 나눠 다시 시도해 주세요." },
   "daily-limit-exceeded": { group: "schedule", status: 409, message: "해당 날짜의 서비스 일일 한도를 초과해 저장이 거부됐습니다." },
@@ -118,6 +123,10 @@ export const API_ERROR_CODES = {
   // 할 일
   "todo-not-found": { group: "todo", status: 404, message: `할 일을 찾을 수 없습니다. ${RELOAD}` },
   "invalid-todo-input": { group: "todo", status: 400, message: "할 일 입력값이 올바르지 않습니다. 날짜·내용을 다시 확인해 주세요." },
+  "todo-changed-since-edit": {
+    group: "todo", status: 409,
+    message: "그 사이 다른 사람이 이 할 일을 고쳐 되돌리지 않았습니다. 달력에서 지금 모습을 확인해 주세요.",
+  },
   "invalid-todo-batch": { group: "todo", status: 400, message: `할 일 목록이 올바르지 않습니다. ${RELOAD}` },
 
   // 반복 패턴

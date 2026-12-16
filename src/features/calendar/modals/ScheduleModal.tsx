@@ -10,6 +10,7 @@ import { getAssignableClients, getAssignableWorkers } from "@/domain/access/perm
 import { useValidationClientScope } from "@/features/calendar/components/useValidationClientScope";
 import { findPairSupportPartners } from "@/domain/schedule/pairSupport";
 import { allowsPairSupport } from "@/domain/service/serviceRegistry";
+import type { ScheduleContent } from "@/domain/schedule/undoPrecondition";
 import type { Schedule, ScheduleModalState, Client, Worker } from "@/types";
 import { ScheduleForm, type PairSupportPartnerView } from "@/features/calendar/modals/ScheduleForm";
 import { useScheduleCalcPreview } from "@/features/calendar/modals/useScheduleCalcPreview";
@@ -26,7 +27,7 @@ interface Props {
   allMonthSchedules: Schedule[];    // 달력이 받아 둔 이번 달 근무 — 가산 4h 캡·2인 짝·시니어 회차 미리보기용(선택한 대상자 것뿐)
   onClose: () => void;
   // 수정 성공 시 편집 직전 문서를 부모에 전달 — 세션 실행취소 스택에 쌓기 위함
-  onEdited?: (before: Schedule) => void;
+  onEdited?: (before: Schedule, written: ScheduleContent) => void;
   // 시나리오 편집 시 스냅샷 기반 쓰기/검증 조회로 주입 교체(기본은 실제 서버 경로)
   editorApi?: ScheduleEditorApi;
 }

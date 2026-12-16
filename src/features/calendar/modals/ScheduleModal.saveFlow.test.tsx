@@ -131,7 +131,8 @@ describe("근무 창 저장 — 보내는 것", () => {
     expect(vi.mocked(api.saveSchedule).mock.calls[0][1]).toBe("e1");
     expect(vi.mocked(api.saveSchedule).mock.calls[0][0]).toMatchObject({ note: "메모", workerId: "w1" });
     expect(mocks.notify.success).toHaveBeenCalledWith("수정됐습니다.");
-    expect(onEdited).toHaveBeenCalledWith(editing);
+    // 보낸 것도 넘긴다 — 실행 취소가 되돌리기 전에 '내가 쓴 모습' 그대로인지 서버에 견주게 한다.
+    expect(onEdited).toHaveBeenCalledWith(editing, vi.mocked(api.saveSchedule).mock.calls[0][0]);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

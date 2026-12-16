@@ -15,7 +15,7 @@ import { orderForChunkedSave } from "@/domain/schedule/bulkSaveOrder";
 import type { ChunkCostItem } from "@/domain/schedule/chunkedSaveCost";
 import { MAX_WORKERS_PER_REQUEST } from "@/domain/shared/batchLimits";
 import type { AppUser, Schedule, ScheduleWriteInput, WorkerAxisShift, WorkerMonthSummary } from "@/types";
-import { apiJson, getRequiredIdToken, sendBatched } from "./api-client";
+import { apiJson, apiSend, getRequiredIdToken, sendBatched } from "./api-client";
 import { notifySubscriptionError } from "@/utils/subscriptionError";
 import { invalidateHistoricalScheduleCache } from "@/utils/scheduleHistoryCache";
 import {
@@ -400,6 +400,19 @@ export async function deleteSchedulesBatch(
     // 뒤 청크가 실패해도 앞 청크는 지워졌다 — 그 달의 이력 캐시는 지운다(E68). 하나도 못 지웠으면 그대로 둔다.
     if (deletedAny) invalidateHistoricalScheduleCache([...affectedMonths]);
   }
+}
+
+/**
+ * 실행 취소로 끌기 복사한 근무를 지운다 — 한 요청이고, 그 사이 누가 고쳤으면 서버가 409 `schedule-changed-since-edit`로 거부한다
+ * (본문 `ifCurrent` — 근무 id → `scheduleContentKey`, `domain/schedule/undoPrecondition.ts`). 그래도 지우면 `deleteSchedulesBatch`.
+ */
+export async function deleteSchedulesIfUnchanged(ifCurrent: Record<string, string>): Promise<void> {
+  const ids = Object.keys(ifCurrent);
+  if (ids.length === 0) return;
+  const response = await apiSend("/api/schedules", {
+    method: "DELETE", json: { ids, ifCurrent }, fallback: "Failed to delete schedules",
+  });
+  invalidateHistoricalScheduleCache(readAffectedMonths(await response.json().catch(() => null)));
 }
 
 /**

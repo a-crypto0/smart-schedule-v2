@@ -38,6 +38,12 @@ import {
   parseScheduleSaveItems,
 } from "@/server/schedules/scheduleRequestGuards";
 import { checkScheduleWriteBatch } from "@/domain/schedule/scheduleWriteCheck";
+import {
+  firstChangedSinceEdit,
+  parseDeleteContentKeys,
+  scheduleDeleteExpectations,
+  scheduleSaveExpectations,
+} from "@/domain/schedule/undoPrecondition";
 import { isValidFirestoreDocumentId } from "@/domain/shared/documentId";
 import { apiErrorResponse } from "@/server/http/apiErrorResponse";
 import { getScheduleMutationErrorStatus, normalizeScheduleMutationError } from "@/server/http/scheduleMutationErrorStatus";
@@ -60,6 +66,10 @@ export async function POST(request: NextRequest) {
     const { affectedMonths, ids } = await db.runTransaction(retryClosedTransaction(async (transaction) => {
       const reads = await readScheduleSaveContext(transaction, db, items, mutatingIds);
       const { existingById, workers } = reads;
+      // 실행 취소의 전제(`ifCurrent`) — 되돌릴 근무를 그 사이 누가 고쳤으면 판정보다 먼저 거부한다(화면이 그래도 되돌릴지 묻는다).
+      if (firstChangedSinceEdit(scheduleSaveExpectations(items, existingById), editor, reads.clients)) {
+        throw new Error("schedule-changed-since-edit");
+      }
 
       // 항목 판정(대상자·인력·담당·겹침·2인 지원·일일 한도·돌봄코치 연간 한도)은 domain 정본 하나 — 항목을 **순서대로**
       // 판정하고 통과한 항목을 다음 항목의 풀에 넣는다. 첫 실패의 오류 코드를 그대로 던진다(scheduleWriteCheck).
@@ -142,6 +152,9 @@ export async function DELETE(request: NextRequest) {
     const ids = parseIdArray(body.ids, "invalid-schedule-ids", isValidFirestoreDocumentId);
     assertUniqueIds(ids, "invalid-schedule-ids");
     assertScheduleBatchSize(ids.length);
+    // 실행 취소의 전제 — 끌기 복사로 만든 근무를 되돌려 지울 때, 그 사이 누가 고쳤으면 지우지 않는다(근무 id → `scheduleContentKey`).
+    const ifCurrent = parseDeleteContentKeys(body.ifCurrent, ids);
+    if (!ifCurrent) throw new Error("invalid-schedule-ids");
 
     const db = getAdminDb();
     const now = new Date().toISOString();
@@ -149,6 +162,9 @@ export async function DELETE(request: NextRequest) {
 
     const affectedMonths = await db.runTransaction(retryClosedTransaction(async (transaction) => {
       const reads = await readScheduleDeleteContext(transaction, db, ids);
+      if (firstChangedSinceEdit(scheduleDeleteExpectations(reads.schedules, ifCurrent), editor, reads.clients)) {
+        throw new Error("schedule-changed-since-edit");
+      }
 
       // 활동지원·자부담 삭제로 풀린 가산 일 4h 한도를 같은 근무자·같은 날짜의 남은 근무에 재배분한다
       // (예: 활동지원 삭제로 자부담 가산이 잔여 한도만큼 되살아남). 저장 경로와 같은 함수 — 계산에는 읽어온 풀 전체를,

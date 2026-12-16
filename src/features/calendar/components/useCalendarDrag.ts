@@ -129,8 +129,10 @@ export function useCalendarDrag(params: {
         const savedId = await api.saveSchedule(write, copy ? undefined : id);
         if (api.target !== "scenario") {
           // 이동은 직전 문서(2인 표시 포함)를 다시 저장해 되돌리고, 복사는 새 id를 지운다 — id를 모르면(예전 서버) 넣지 않는다.
-          if (!copy) onUndoable?.({ kind: "schedule", before: item });
-          else if (typeof savedId === "string") onUndoable?.({ kind: "created", ids: [savedId], label: `${item.clientName} · ${targetDate}` });
+          if (!copy) onUndoable?.({ kind: "schedule", before: item, written: write });
+          else if (typeof savedId === "string") {
+            onUndoable?.({ kind: "created", id: savedId, written: write, label: `${item.clientName} · ${targetDate}` });
+          }
         }
         if (item.pairSupport) {
           // 날짜를 옮기면 짝과 떨어진다 — 짝 근무는 그대로 있으니 사람이 확인해야 한다.
@@ -149,8 +151,9 @@ export function useCalendarDrag(params: {
       } else if (drag.type === "todo") {
         // 시나리오 모드에선 근무 스냅샷만 편집 — 할일은 실제 데이터라 이동을 막는다.
         if (scenarioActive) { toast("시나리오에서는 근무만 이동할 수 있어요.", { icon: "ℹ️" }); return; }
-        await saveTodo({ ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid }, copy ? undefined : id);
-        if (!copy) onUndoable?.({ kind: "todo", before: drag.item as Todo });
+        const todoWrite = { ...(rest as Omit<Todo, "id" | "createdAt" | "updatedAt">), date: targetDate, updatedBy: user.uid };
+        await saveTodo(todoWrite, copy ? undefined : id);
+        if (!copy) onUndoable?.({ kind: "todo", before: drag.item as Todo, written: todoWrite });
       } else if (drag.type === "coach") {
         if (scenarioActive) { toast("시나리오에서는 근무만 이동할 수 있어요.", { icon: "ℹ️" }); return; }
         if (!canEditCoach) { toast.error("주거코치 근무는 관리자만 수정할 수 있어요."); return; }

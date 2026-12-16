@@ -17,6 +17,7 @@ import type { CalendarPanels } from "@/features/calendar/components/useCalendarP
 import type { CalendarPermissions } from "@/features/calendar/components/useCalendarPermissions";
 import type { CalendarViewModel } from "@/features/calendar/components/useCalendarViewModel";
 import type { ScheduleEditorApi } from "@/services/schedule.service";
+import type { ScheduleContent, TodoWrite } from "@/domain/schedule/undoPrecondition";
 import type { Schedule, Todo } from "@/types";
 
 interface Props {
@@ -33,8 +34,8 @@ interface Props {
   editorApi?: ScheduleEditorApi;
   onDateAction: (type: "schedule" | "todo" | "coach") => void;
   /** 시나리오 모드에서는 실행 취소 스택에 넣지 않는다(스냅샷은 세션 상태다). */
-  onScheduleEdited?: (before: Schedule) => void;
-  onTodoEdited: (before: Todo) => void;
+  onScheduleEdited?: (before: Schedule, written: ScheduleContent) => void;
+  onTodoEdited: (before: Todo, written: TodoWrite) => void;
   activeDrag: ActiveDrag | null;
   /** 끌어 놓으면 복사한다 — 미리보기 카드에 "복사" 표시를 붙인다. */
   copyMode: boolean;
