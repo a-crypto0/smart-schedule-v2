@@ -43,7 +43,7 @@ export function ClientInlineEditor({
   const [splitChanged, setSplitChanged] = useState(false);
 
   // 담당자·팀·한도·바우처·이월·가용성 입력은 폼 하나(useClientEditorForm)가 든다.
-  const { form, setField, toggleAssigned, errors, buildUpdate, welfareChanged } = useClientEditorForm(client);
+  const { form, setField, toggleAssigned, errors, buildUpdate, welfareChanged, dirty, markSaved } = useClientEditorForm(client);
   const assignedIds = useMemo(() => new Set(form.assigneeIds), [form.assigneeIds]);
   // 팀 (admin) — 설정된 팀 목록에서 선택. 목록이 없으면 기본 팀, 기존 값이 목록 밖이면 함께 노출.
   const teamOptions = Array.from(
@@ -58,11 +58,13 @@ export function ClientInlineEditor({
       return;
     }
     const { updates, deleteFields } = request;
+    const sent = form;
     const splitToggled = form.splitBonusAtMidnight !== (client.splitBonusAtMidnight === true);
 
     setSaving(true);
     try {
       await saveClient(updates, client.id, { deleteFields });
+      markSaved(sent);
       toast.success("저장됐습니다.");
       if (splitToggled && isAdminUser) setSplitChanged(true);
       else if (splitToggled) toast(SPLIT_CHANGED_STAFF_NOTICE, { duration: 10000 });
@@ -137,10 +139,7 @@ export function ClientInlineEditor({
         errors={errors}
       />
 
-      <div className="flex items-center gap-2 border-t border-border pt-3">
-        <Button size="sm" onClick={handleSave} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>
-        <Button size="sm" variant="secondary" onClick={onClose}>닫기</Button>
-      </div>
+      <EditorSaveBar saving={saving} dirty={dirty} onSave={handleSave} onClose={onClose} />
 
       {splitChanged && (
         <ClientSplitRecalcNotice clientId={client.id} clientName={client.name} onClose={() => setSplitChanged(false)} />
@@ -156,6 +155,21 @@ export function ClientInlineEditor({
           onDeactivated={() => { setConfirmingDeactivate(false); onClose(); }}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * 저장·닫기 — 편집 칸이 길어 화면 아래에 붙여 둔다(사용자 요청 2026-12-16). 편집기 끝에 닿으면 제자리에 멈춘다.
+ * 휴대폰은 하단 탭(h-16) 위에 붙인다. 목록(`ClientList`)의 ul은 overflow-clip이어야 한다 — overflow-hidden이면 그 ul이
+ * 스크롤 상자가 되어 붙지 않는다.
+ */
+function EditorSaveBar({ saving, dirty, onSave, onClose }: { saving: boolean; dirty: boolean; onSave: () => void; onClose: () => void }) {
+  return (
+    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-2 flex flex-wrap items-center gap-2 border-t border-border bg-card px-2 py-3 shadow-[0_-8px_12px_-10px_rgb(0_0_0/0.25)] md:bottom-0">
+      <Button size="sm" onClick={onSave} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>
+      <Button size="sm" variant="secondary" onClick={onClose}>닫기</Button>
+      {dirty && !saving && <span className="text-xs text-warning">저장하지 않은 변경이 있습니다</span>}
     </div>
   );
 }

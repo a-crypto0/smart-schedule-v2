@@ -4,7 +4,7 @@
 // 폼 상태를 훅(useClientEditorForm) 하나로 옮기기 전 동작을 고정한다(A6-075). 저장 규칙 자체는 clientEditorForm.test가 본다.
 // 저장된 복지부 배정을 바꾸면 이월이 다시 계산된다고 그 자리에서 알린다(설계 D6-02).
 // 자정 분할을 바꿔 저장하면 이미 저장된 근무를 다시 계산하는 알림(관리자)이나 관리자에게 부탁하라는 안내(사회복지사)를 띄운다(설계 E32).
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@/types";
 
@@ -162,6 +162,7 @@ describe("ClientInlineEditor 장기요양 — 등급과 데이케어 가산", ()
 
   it("월 한도 입력칸이 없고, 등급이 없거나 인지지원등급이면 가산 칸을 끈다", () => {
     renderEditor({ id: "c3", name: "등급없음", isActive: true, createdAt: "", assigneeIds: [] } as Client);
+    fireEvent.click(screen.getByRole("button", { name: "장기요양 추가" }));
     expect(screen.queryByText("월 한도")).toBeNull();
     expect(bonusBox().disabled).toBe(true);
     fireEvent.change(screen.getByDisplayValue("선택 안 함"), { target: { value: "인지지원등급" } });
@@ -296,5 +297,49 @@ describe("ClientInlineEditor 자정 분할 변경 뒤 다시 계산 (설계 E32)
     await toggleSplitAndSave();
     await waitFor(() => expect(mocks.toastPlain).toHaveBeenCalledWith(expect.stringContaining("관리자에게"), expect.anything()));
     expect(screen.queryByRole("region", { name: SPLIT_LABEL })).toBeNull();
+  });
+});
+
+// 쓰는 서비스만 보인다(사용자 요청 2026-12-16) — 값이 든 묶음만 펼치고, 숨긴 묶음은 '서비스 추가'로 연다. 숨겨도 저장 요청은 그대로다.
+describe("ClientInlineEditor 쓰는 서비스만 보이기", () => {
+  const EMPTY = { id: "c6", name: "새대상자", isActive: true, createdAt: "", assigneeIds: ["w1"] } as Client;
+  const addRow = () => screen.getByRole("group", { name: "서비스 추가" });
+
+  it("값이 든 서비스만 펼치고 나머지는 추가 단추로 둔다", () => {
+    renderEditor(FULL);
+    expect(screen.getByRole("region", { name: "활동지원 바우처" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "장기요양" })).toBeTruthy();
+    expect(screen.getByLabelText("시니어")).toBeTruthy();
+    expect(screen.queryByLabelText("일용근로")).toBeNull();
+    expect(within(addRow()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["일용근로 추가", "자부담 추가"]);
+  });
+
+  it("빈 대상자는 카드 없이 추가 단추만 보이고, 누르면 그 묶음을 열어 첫 칸에 포커스한다", async () => {
+    renderEditor(EMPTY);
+    expect(screen.queryByRole("region", { name: "활동지원 바우처" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "그 밖의 서비스" })).toBeNull();
+    fireEvent.click(within(addRow()).getByRole("button", { name: "활동지원 추가" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("복지부 바우처")));
+    expect(within(addRow()).queryByRole("button", { name: "활동지원 추가" })).toBeNull();
+  });
+
+  it("값을 지워도 입력하던 칸은 사라지지 않고, 숨긴 묶음은 저장 요청을 바꾸지 않는다", async () => {
+    renderEditor(FULL);
+    fireEvent.change(screen.getByLabelText("시니어"), { target: { value: "" } });
+    expect(screen.getByLabelText("시니어")).toBeTruthy();
+    const { updates } = await save();
+    expect(updates.serviceLimits).toEqual({ 활동지원: 140, 주간활동: 100, 방문요양: 30, 돌봄코치: 59 });
+  });
+});
+
+describe("ClientInlineEditor 저장 줄", () => {
+  it("고치면 '저장하지 않은 변경'을 알리고, 저장하면 거둔다", async () => {
+    renderEditor(FULL);
+    const notice = () => screen.queryByText("저장하지 않은 변경이 있습니다");
+    expect(notice()).toBeNull();
+    fireEvent.change(screen.getByLabelText("시니어"), { target: { value: "10" } });
+    expect(notice()).toBeTruthy();
+    await save();
+    await waitFor(() => expect(notice()).toBeNull());
   });
 });

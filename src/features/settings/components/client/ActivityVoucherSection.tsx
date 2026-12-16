@@ -55,7 +55,7 @@ export function ActivityVoucherSection({ form, setField, errors, welfareChanged 
   const { voucher, carryoverStartMonth, carryoverStartYear, initialCarryover, holidayExtraHours, splitBonusAtMidnight } = form;
   const total = activityTotalDisplay(voucher);
   return (
-    <section aria-label="활동지원 바우처" className={EDITOR_CARD}>
+    <section aria-label="활동지원 바우처" className={EDITOR_CARD} data-service-group="활동지원">
       <CardHeading service="활동지원" title="활동지원" tip={<InfoTip termKey="바우처" />} aside={total > 0 ? `합계 ${total}h` : undefined} />
       <div className={FIELD_GRID}>
         {ACTIVITY_SUPPORT_FUNDS.map((type) => (

@@ -102,6 +102,23 @@ describe("AssigneePicker", () => {
     expect(onToggle).toHaveBeenCalledWith("u1");
   });
 
+  // 후보 목록은 접어 둔다(사용자 요청 2026-12-16) — 담당이 있으면 칩과 검색만 보이고, 검색하거나 펼칠 때 목록이 나온다.
+  it("folds the candidate list once someone is assigned, and opens it on search or on request", () => {
+    renderPicker(["u1"]);
+    expect(screen.queryAllByRole("checkbox")).toEqual([]);
+    expect(within(screen.getByTitle("김가순 담당 해제")).getByText("김가순")).toBeTruthy();
+
+    fireEvent.change(searchBox(), { target: { value: "박" } });
+    expect(candidateNames()).toEqual(["박한나"]);
+    fireEvent.change(searchBox(), { target: { value: "" } });
+    expect(screen.queryAllByRole("checkbox")).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: /목록 펼치기/ }));
+    expect(candidateNames()).toEqual(["이복지", "김가순", "김정우", "박한나"]);
+    fireEvent.click(screen.getByRole("button", { name: /목록 접기/ }));
+    expect(screen.queryAllByRole("checkbox")).toEqual([]);
+  });
+
   it("counts the directory and the current assignment", () => {
     renderPicker(["u1", "u2"]);
 
@@ -138,6 +155,7 @@ describe("AssigneePicker", () => {
     expect(onToggle.mock.calls).toEqual([["u5"], ["ghost"]]);
     expect(within(row).getByText("퇴사자 (사용 중지)")).toBeTruthy();
     expect(screen.getByText("전체 4명 · 배정 1명")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /목록 펼치기/ }));
     expect(candidateNames()).not.toContain("퇴사자");
   });
 });

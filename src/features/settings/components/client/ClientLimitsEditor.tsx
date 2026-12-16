@@ -1,9 +1,15 @@
 // src/features/settings/components/client/ClientLimitsEditor.tsx
 // 대상자 편집기의 '서비스·한도' 칸 — 활동지원 바우처·이월·명절 추가·자정 분할, 장기요양, 그 밖의 서비스(주간활동 확장형·돌봄코치 연간 풀).
 // 묶음마다 카드 하나, 칸은 같은 격자에 가로로 놓는다(`limitInputs.tsx`). 입력 상태는 useClientEditorForm의 폼 하나를 받는다(A6-075).
+// 값이 든 묶음만 펼치고 나머지는 '서비스 추가' 단추로 연다(`editorServiceGroups.ts`).
+"use client";
+import { useEffect, useRef, useState } from "react";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { ActivityVoucherSection } from "@/features/settings/components/client/ActivityVoucherSection";
-import { CardHeading, EDITOR_CARD, EDITOR_INPUT, FIELD_GRID, Field, UnitNumber } from "@/features/settings/components/client/limitInputs";
+import { CardHeading, EDITOR_CARD, EDITOR_INPUT, FIELD_GRID, Field, ServiceDot, UnitNumber } from "@/features/settings/components/client/limitInputs";
+import {
+  ACTIVITY_GROUP, DAY_ACTIVITY_GROUP, EDITOR_SERVICE_GROUPS, LTC_GROUP, isServiceGroupInUse, serviceGroupDot, usedServiceGroups,
+} from "@/features/settings/components/client/editorServiceGroups";
 import type { SetClientEditorField } from "@/features/settings/components/client/useClientEditorForm";
 import type { ClientEditorFields } from "@/domain/client/clientEditorForm";
 import { LTC_SERVICES, OTHER_SERVICES } from "@/domain/client/clientLimitFields";
@@ -42,7 +48,7 @@ function LtcSection({ form, setField, errors }: SectionProps) {
   const { ltcGrade, ltcDaycareBonus, ltcLimits } = form;
   const bonusAvailable = gradeHasDaycareBonus(ltcGrade || undefined);
   return (
-    <section aria-label="장기요양" className={EDITOR_CARD}>
+    <section aria-label="장기요양" className={EDITOR_CARD} data-service-group={LTC_GROUP}>
       <CardHeading service="방문요양" title="장기요양" />
       <div className={FIELD_GRID}>
         <Field label="등급" tip={<InfoTip termKey="등급" />}>
@@ -86,14 +92,16 @@ function LtcSection({ form, setField, errors }: SectionProps) {
   );
 }
 
-/** 그 밖의 서비스 — 한 줄에 칸 하나씩. 주간활동은 확장형, 돌봄코치는 연간 풀을 칸 아래에 둔다. */
-function OtherServicesSection({ form, setField, errors }: SectionProps) {
+/** 그 밖의 서비스 — 연 서비스마다 칸 하나. 주간활동은 확장형, 돌봄코치는 연간 풀을 칸 아래에 둔다. */
+function OtherServicesSection({ form, setField, errors, shown }: SectionProps & { shown: ReadonlySet<string> }) {
   const { dayActivityLimit, dayActivityExtended, dayActivityExtendedHours, limits, careCoachAnnual } = form;
+  const services = OTHER_SERVICES.filter((service) => shown.has(service));
+  if (!shown.has(DAY_ACTIVITY_GROUP) && services.length === 0) return null;
   return (
     <section aria-label="그 밖의 서비스" className={EDITOR_CARD}>
       <CardHeading title="그 밖의 서비스" />
       <div className={FIELD_GRID}>
-        <Field label="주간활동" service="주간활동" error={errors.dayActivity}>
+        {shown.has(DAY_ACTIVITY_GROUP) && <Field label="주간활동" service="주간활동" error={errors.dayActivity} group={DAY_ACTIVITY_GROUP}>
           {(id) => (
             <div className="space-y-1.5">
               <UnitNumber id={id} value={dayActivityLimit} onChange={(value) => setField("dayActivityLimit", value)} error={errors.dayActivity} />
@@ -114,9 +122,9 @@ function OtherServicesSection({ form, setField, errors }: SectionProps) {
               )}
             </div>
           )}
-        </Field>
-        {OTHER_SERVICES.map((service) => (
-          <Field key={service} label={service} service={service} error={errors[`limit-${service}`]}>
+        </Field>}
+        {services.map((service) => (
+          <Field key={service} label={service} service={service} error={errors[`limit-${service}`]} group={service}>
             {(id) => (
               <div className="space-y-1.5">
                 <UnitNumber
@@ -143,16 +151,59 @@ function OtherServicesSection({ form, setField, errors }: SectionProps) {
   );
 }
 
-export function ClientLimitsEditor({ form, setField, errors, welfareChanged }: ClientLimitsEditorProps) {
+/** 숨긴 묶음을 여는 단추 줄 — 누르면 그 묶음이 펼쳐지고 첫 칸으로 포커스가 간다. */
+function AddServiceRow({ hidden, onOpen }: { hidden: string[]; onOpen: (group: string) => void }) {
+  if (hidden.length === 0) return null;
   return (
-    <div className="space-y-3">
+    <div role="group" aria-label="서비스 추가" className="flex flex-wrap items-center gap-1.5">
+      <span className="mr-1 text-xs text-muted-foreground">서비스 추가</span>
+      {hidden.map((group) => (
+        <button
+          key={group}
+          type="button"
+          onClick={() => onOpen(group)}
+          aria-label={`${group} 추가`}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed border-border bg-background px-3 text-xs text-foreground hover:border-primary hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        >
+          <span aria-hidden className="text-muted-foreground">+</span>
+          <ServiceDot service={serviceGroupDot(group)} />
+          {group}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function ClientLimitsEditor({ form, setField, errors, welfareChanged }: ClientLimitsEditorProps) {
+  // 처음 열 때 값이 든 묶음 + '서비스 추가'로 연 묶음. 값을 지워도 닫지 않는다 — 입력하는 중에 칸이 사라지지 않게.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(usedServiceGroups(form)));
+  const shown = new Set(EDITOR_SERVICE_GROUPS.filter((group) => opened.has(group) || isServiceGroupInUse(group, form)));
+  const hidden = EDITOR_SERVICE_GROUPS.filter((group) => !shown.has(group));
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const focusGroup = useRef<string | null>(null);
+  useEffect(() => {
+    const group = focusGroup.current;
+    if (!group) return;
+    focusGroup.current = null;
+    const scope = `[data-service-group="${group}"]`;
+    containerRef.current?.querySelector<HTMLElement>(`${scope} input, ${scope} select`)?.focus();
+  });
+  const openGroup = (group: string) => {
+    focusGroup.current = group;
+    setOpened((current) => new Set([...current, group]));
+  };
+
+  return (
+    <div ref={containerRef} className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <h4 className="flex items-center gap-1 text-sm font-semibold text-foreground">서비스·한도 <InfoTip termKey="한도" /></h4>
-        <p className="text-xs text-muted-foreground">비워두면 그 서비스는 한도 없이 표시됩니다.</p>
+        <p className="text-xs text-muted-foreground">값을 넣은 서비스만 보입니다. 비워 두면 그 서비스는 한도 없이 표시됩니다.</p>
       </div>
-      <ActivityVoucherSection form={form} setField={setField} errors={errors} welfareChanged={welfareChanged} />
-      <LtcSection form={form} setField={setField} errors={errors} />
-      <OtherServicesSection form={form} setField={setField} errors={errors} />
+      {shown.has(ACTIVITY_GROUP) && <ActivityVoucherSection form={form} setField={setField} errors={errors} welfareChanged={welfareChanged} />}
+      {shown.has(LTC_GROUP) && <LtcSection form={form} setField={setField} errors={errors} />}
+      <OtherServicesSection form={form} setField={setField} errors={errors} shown={shown} />
+      <AddServiceRow hidden={hidden} onOpen={openGroup} />
     </div>
   );
 }

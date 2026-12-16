@@ -2,7 +2,7 @@
 // 대상자 편집 폼 상태 하나 — 예전에는 ClientInlineEditor에 useState가 약 20개 있고, 값·세터 29개가 props로 내려갔다(A6-075).
 // 초기값(문서 → 입력 문자열)과 저장 규칙(빈 칸 = 삭제)은 domain/client/clientEditorForm이 정한다. 여기는 상태만 든다.
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   buildClientEditorUpdate,
   clientEditorFieldsFromClient,
@@ -19,6 +19,9 @@ export type SetClientEditorField = <K extends keyof ClientEditorFields>(
 export function useClientEditorForm(client: Client) {
   const [initial] = useState<ClientEditorFields>(() => clientEditorFieldsFromClient(client));
   const [form, setForm] = useState<ClientEditorFields>(initial);
+  // 마지막으로 저장한(처음에는 문서의) 입력 — 저장 단추 옆 '저장하지 않은 변경' 표시가 이것과 견준다.
+  const [savedFields, setSavedFields] = useState<ClientEditorFields>(initial);
+  const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(savedFields), [form, savedFields]);
   // 필드 단위 검증 오류 (키: voucher-national, dayActivity, limit-시니어 등)
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -51,5 +54,5 @@ export function useClientEditorForm(client: Client) {
   const savedWelfare = initial.voucher.national.trim();
   const welfareChanged = savedWelfare !== "" && Number(form.voucher.national.trim() || 0) !== Number(savedWelfare);
 
-  return { form, setField, toggleAssigned, errors, buildUpdate, welfareChanged };
+  return { form, setField, toggleAssigned, errors, buildUpdate, welfareChanged, dirty, markSaved: setSavedFields };
 }

@@ -38,17 +38,19 @@ export function CardHeading({ service, title, tip, aside }: { service?: string; 
  * 이름이 위에 붙은 칸 하나. 이름 줄의 높이를 고정해 도움말(?)이 있는 칸과 없는 칸의 입력칸이 한 줄에 맞는다.
  * children이 함수면 입력칸 id를 받아 이름(<label>)과 잇는다. 도움말은 <label> 밖에 둔다 — 안에 두면 말풍선을 누를 때 칸이 눌린다.
  */
-export function Field({ label, service, tip, error, className = "", children }: {
+export function Field({ label, service, tip, error, className = "", group, children }: {
   label: string;
   service?: string;
   tip?: ReactNode;
   error?: string;
   className?: string;
+  /** '서비스 추가'로 연 묶음의 첫 칸에 포커스를 옮길 때 찾는 표시(`editorServiceGroups.ts`). */
+  group?: string;
   children: ReactNode | ((id: string) => ReactNode);
 }) {
   const id = useId();
   return (
-    <div className={`min-w-0 ${className}`}>
+    <div className={`min-w-0 ${className}`} data-service-group={group}>
       <div className="mb-1 flex h-6 items-center gap-1 text-xs text-muted-foreground">
         {service && <ServiceDot service={service} />}
         {typeof children === "function" ? <label htmlFor={id}>{label}</label> : <span>{label}</span>}
