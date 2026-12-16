@@ -118,22 +118,28 @@ describe("HouseCoachRosterPanel 칸 메뉴 닫기", () => {
   });
 });
 
-// 가져오기·연차 자동배치 창은 뒤쪽 어둡게 깐 단추(PanelBackdrop)를 눌러 닫는다.
-describe("HouseCoachRosterPanel 창 뒤 배경", () => {
-  it("가져오기 창은 '근무표 가져오기 닫기' 배경을 누르면 닫힌다", () => {
+// 가져오기·연차 자동배치 창은 서랍 패널(Drawer)이다 — 뒤쪽 어둡게 깐 바탕(PanelBackdrop)·Esc로 닫고, 닫으면 연 단추로 돌아온다(A5-041·A6-043).
+describe("HouseCoachRosterPanel 서랍", () => {
+  it("가져오기 창은 이름 있는 dialog이고 '근무표 가져오기 닫기' 바탕을 누르면 닫힌다", () => {
     render(<HouseCoachRosterPanel />);
     fireEvent.click(screen.getByRole("button", { name: "가져오기" }));
+    expect(screen.getByRole("dialog", { name: "근무표 가져오기" })).toBeTruthy();
     const backdrop = screen.getByRole("button", { name: "근무표 가져오기 닫기" });
     expect(backdrop.className).toContain("fixed inset-0");
     fireEvent.click(backdrop);
-    expect(screen.queryByRole("button", { name: "근무표 가져오기 닫기" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("연차 자동배치 창은 '자동 배치 닫기' 배경을 누르면 닫힌다", () => {
+  it("연차 자동배치 창은 Esc로 닫히고 연 단추로 돌아온다", () => {
     render(<HouseCoachRosterPanel />);
-    fireEvent.click(screen.getByRole("button", { name: "연차 자동배치" }));
-    fireEvent.click(screen.getByRole("button", { name: "자동 배치 닫기" }));
-    expect(screen.queryByRole("button", { name: "자동 배치 닫기" })).toBeNull();
+    const opener = screen.getByRole("button", { name: "연차 자동배치" });
+    opener.focus();
+    fireEvent.click(opener);
+    const drawer = screen.getByRole("dialog", { name: /^연차 자동배치 —/ });
+    expect(document.activeElement).toBe(drawer);
+    fireEvent.keyDown(drawer, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 });
 

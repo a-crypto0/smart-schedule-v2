@@ -4,6 +4,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { buildMonthCopyPlan } from "@/features/calendar/components/helpers/monthCopy";
 import { buildClientNameMap, resolveClientName } from "@/domain/client/clientName";
 import { calcWork } from "@/domain/schedule/workCalculation";
@@ -237,14 +238,7 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 w-80 max-w-[90vw] bg-white shadow-2xl border-l z-40 flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 border-b">
-        <h3 className="text-sm font-semibold text-gray-800">
-          지난달 복사 — {prevYear}년 {prevMonth}월 → {year}년 {month}월
-        </h3>
-        <button onClick={onClose} aria-label="닫기" className="w-11 h-11 -mr-2 flex items-center justify-center text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
-      </div>
-
+    <Drawer title={`지난달 복사 — ${prevYear}년 ${prevMonth}월 → ${year}년 ${month}월`} backdropLabel="지난달 복사 패널 닫기" widthClassName="w-80 max-w-[90vw]" onClose={onClose} busy={applying}>
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         <DirectSaveNotice />
         <p className="text-xs text-gray-500 leading-relaxed">
@@ -299,12 +293,12 @@ export function MonthCopyPanel({ year, month, holidaySet, clients, selectedClien
         <BulkSaveNotices notice={chunkNotice} quotaNotice={quotaNotice} />
 
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
+          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1" disabled={applying}>취소</Button>
           <Button size="sm" onClick={handleApply} disabled={loading || applying || plan.items.length === 0} className="flex-1">
             {loading ? "불러오는 중..." : applying ? "복사 중..." : "복사"}
           </Button>
         </div>
       </div>
-    </div>
+    </Drawer>
   );
 }

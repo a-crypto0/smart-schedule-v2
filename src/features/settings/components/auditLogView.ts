@@ -3,6 +3,7 @@ import type { AuditAction, AuditLog } from "@/domain/audit/auditLog";
 import { houseCoachDayTypeLabel } from "@/constants";
 import { round2 } from "@/domain/shared/rounding";
 import { formatRoleLabels } from "@/domain/access/roles";
+import { isLtcMonthlyLimitRow } from "@/domain/service/ltcMonthlyLimit";
 
 const ACTION_LABELS: Record<AuditAction, string> = {
   "schedule.create": "근무 생성",
@@ -171,6 +172,7 @@ export function formatAuditSummary(log: AuditLog): string {
   }
   if (log.resource === "unitPrices") {
     const s = log.summary;
+    if (isLtcMonthlyLimitRow(s)) return `${s.year} ${s.service} ${s.grade} ${s.basePrice.toLocaleString()}원`;
     return `${s.year} ${s.service} ${s.grade} ${s.minMinutes}-${s.maxMinutes}분 ${s.basePrice.toLocaleString()}원`;
   }
   if (log.resource === "monthlyRates") {

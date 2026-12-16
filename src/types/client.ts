@@ -31,7 +31,9 @@ export interface Client {
   activitySupportInitialCarryover?: number;       // 복지부 초기 이월값 (예: 5.5)
   activitySupportLunarHolidayExtraHours?: number;           // 서울시 바우처 명절(설날·추석) 추가 시간. 명절 달 한도에만 더하고 이월 안 됨 (미설정=미사용)
   longTermCareGrade?: string;          // "1등급"~"5등급" | "인지지원등급"
-  longTermCareMonthlyAmount?: number;  // 월 급여 한도 (원)
+  // 데이케어 월 15회 이상·하루 8시간 이상 이용 — 월 한도액 가산(1~2등급 10%, 3~5등급 20%). `true`만 저장하고 해제 = 키 삭제.
+  // 월 한도액 자체는 대상자에 두지 않고 단가표의 등급별 한도액에서 계산한다(`domain/service/ltcMonthlyLimit.ts`).
+  longTermCareDaycareBonus?: true;
   careCoachAnnualLimit?: number;    // 연간 한도 (기본 240h, 매년 변경 가능)
   splitBonusAtMidnight?: boolean;  // 활동지원·자부담 가산 일 4h 캡을 자정 기준 날짜별로 분할 정산 (00시에 근무를 끊어 계산하는 대상자 — 달력 카드는 쪼개지 않음, 미설정=종전 시작일 합산)
   team?: string;                   // 소속 팀(1팀/2팀/3팀 …). 관리자만 지정. 사회복지사는 본인 팀 대상자를 팀 단위로 열람한다.

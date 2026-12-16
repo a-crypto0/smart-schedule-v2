@@ -6,6 +6,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Client, Schedule } from "@/types";
+import { LTC_MONTHLY_LIMIT_SERVICE } from "@/domain/service/ltcMonthlyLimit";
 
 // 단가는 연도별 구독이다 — 요양급여 합산 테스트만 단가를 흘려보낸다.
 const unitPriceFeed = vi.hoisted(() => ({ prices: [] as unknown[], years: [] as number[] }));
@@ -111,9 +112,13 @@ describe("ManagerSummaryPanel — 요양급여 합산", () => {
   // 화요일 2시간 방문요양 — 일요일·공휴일 가산 없음.
   const VISIT = { ...SCHEDULE, id: "v1", clientId: "c2", clientName: "박요양", service: "방문요양", date: "2026-03-10", startTime: "09:00", endTime: "11:00", hours: 2 } as Schedule;
   const PRICE = { id: "p1", year: 2026, service: "방문요양", grade: "3등급", minMinutes: 120, maxMinutes: 150, basePrice: 50000, createdAt: "" };
+  // 한도는 단가표의 등급별 재가급여 월 한도액(ltcMonthlyLimit)이다.
+  const limitRow = (basePrice: number) => ({
+    id: "limit3", year: 2026, service: LTC_MONTHLY_LIMIT_SERVICE, grade: "3등급", minMinutes: 0, maxMinutes: 0, basePrice, createdAt: "",
+  });
 
-  function renderLtc(client: Client) {
-    unitPriceFeed.prices = [PRICE];
+  function renderLtc(client: Client, limit?: number) {
+    unitPriceFeed.prices = limit === undefined ? [PRICE] : [PRICE, limitRow(limit)];
     render(
       <ManagerSummaryPanel schedules={[VISIT]} clients={[client]} year={2026} month={3} historicalSchedules={[]} holidays={[]} onClose={() => {}} />,
     );
@@ -122,19 +127,26 @@ describe("ManagerSummaryPanel — 요양급여 합산", () => {
   }
 
   it("한도가 있으면 한도·사용·잔여를 보이고, 그 해 단가표를 구독한다", () => {
-    const text = renderLtc({ ...LTC_CLIENT, longTermCareMonthlyAmount: 80000 } as Client);
+    const text = renderLtc(LTC_CLIENT, 80000);
     expect(unitPriceFeed.years).toContain(2026);
     expect(text).toContain("한도 80,000원");
+    expect(text).not.toContain("데이케어 가산");
     expect(text).toContain("사용 50,000원");
     expect(text).toContain("잔여 30,000원");
   });
 
+  it("데이케어 가산을 체크한 대상자는 한도에 가산(3등급 20%)을 더하고 그렇다고 적는다", () => {
+    const text = renderLtc({ ...LTC_CLIENT, longTermCareDaycareBonus: true } as Client, 80000);
+    expect(text).toContain("한도 96,000원 (데이케어 가산 20% 포함)");
+    expect(text).toContain("잔여 46,000원");
+  });
+
   it("한도를 넘으면 잔여 자리에 'N원 초과'를 보인다", () => {
-    const text = renderLtc({ ...LTC_CLIENT, longTermCareMonthlyAmount: 40000 } as Client);
+    const text = renderLtc(LTC_CLIENT, 40000);
     expect(text).toContain("잔여 10,000원 초과");
   });
 
-  it("한도가 없으면 사용만 보인다", () => {
+  it("단가표에 그 등급의 월 한도액이 없으면 사용만 보인다", () => {
     const text = renderLtc(LTC_CLIENT);
     expect(text).toContain("사용 50,000원");
     expect(text).not.toContain("한도");

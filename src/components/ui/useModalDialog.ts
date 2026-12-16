@@ -85,7 +85,9 @@ export function useModalDialog(
     const dialog = dialogRef.current;
     if (!open || !dialog) return;
     const active = focusedElement();
-    const returnTo = opener.current ?? (active && !dialog.contains(active) ? active : null);
+    // 연 것이 메뉴 항목이면 그리는 사이 메뉴와 함께 사라졌다 — 그때는 지금 포커스(메뉴가 돌려준 메뉴 단추)로 돌아간다.
+    const capturedOpener = opener.current?.isConnected ? opener.current : null;
+    const returnTo = capturedOpener ?? (active && !dialog.contains(active) ? active : null);
     if (openDialogs.length === 0) lockScroll();
     // 함께 처음 그려진 겹친 창은 안쪽 효과가 먼저 돈다 — 품은 창 아래에 끼워 안쪽이 맨 위로 남게 한다.
     const below = openDialogs.findIndex((other) => dialog.contains(other));

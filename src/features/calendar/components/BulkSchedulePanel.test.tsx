@@ -73,6 +73,26 @@ describe("일괄 수정 — 서버와 같은 판정", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
+  it("저장하는 동안은 바탕·닫기 단추·Esc·취소로 닫히지 않고, 끝나면 닫힌다(A5-041)", async () => {
+    let finish: (value: string[]) => void = () => {};
+    mocks.save.mockReturnValue(new Promise<string[]>((resolve) => { finish = resolve; }));
+    const { onClose } = panel([pairA]);
+    fireEvent.click(screen.getByLabelText("메모"));
+    fireEvent.change(screen.getByPlaceholderText("선택사항"), { target: { value: "함께 외출" } });
+    fireEvent.click(await screen.findByRole("button", { name: "1건 저장" }));
+    await screen.findByRole("button", { name: "저장 중..." });
+
+    const drawer = screen.getByRole("dialog", { name: "일괄 수정 — 1일 선택" });
+    expect(screen.getByRole("button", { name: "닫기" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "취소" })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "일괄 작업 패널 닫기" }));
+    fireEvent.keyDown(drawer, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+
+    finish([]);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
   it("2인 지원이 없는 서비스로 바꾸려 하면 건너뛰고 근무 창에서 바꾸라고 알린다", async () => {
     panel([pairA]);
     fireEvent.click(screen.getByLabelText("서비스"));

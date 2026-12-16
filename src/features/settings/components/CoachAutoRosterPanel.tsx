@@ -5,6 +5,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import {
   buildCoachBackfillPlan,
   coachBackfillAdjacentRanges,
@@ -137,14 +138,7 @@ export function CoachAutoRosterPanel({ coaches, coachParams, shifts, holidaySet,
   const hasTeams = Object.values(coachParams).some((p) => p.teamId);
 
   return (
-    <div className="fixed inset-y-0 right-0 w-96 max-w-[92vw] bg-white shadow-2xl border-l z-40 flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 border-b">
-        <h3 className="text-sm font-semibold text-gray-800">
-          연차 자동배치 — {year}년 {month}월
-        </h3>
-        <button onClick={onClose} aria-label="닫기" className="w-11 h-11 -mr-2 flex items-center justify-center text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
-      </div>
-
+    <Drawer title={`연차 자동배치 — ${year}년 ${month}월`} backdropLabel="자동 배치 닫기" widthClassName="w-96 max-w-[92vw]" onClose={onClose} busy={applying}>
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         <p className="text-xs text-gray-500 leading-relaxed">
           연차 낸 코치의 근무를 <strong>같은 조 안에서</strong> 주 {WEEKLY_WORK_LIMIT_MINUTES / 60}시간을
@@ -251,12 +245,12 @@ export function CoachAutoRosterPanel({ coaches, coachParams, shifts, holidaySet,
           {plan.uncovered.length > 0 && <span>빈칸: <strong className="text-red-500">{plan.uncovered.length}건</strong></span>}
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
+          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1" disabled={applying}>취소</Button>
           <Button size="sm" onClick={handleApply} disabled={applying || adjacentState !== "ready" || leaveRequests.length === 0} className="flex-1">
             {applying ? "적용 중..." : "적용"}
           </Button>
         </div>
       </div>
-    </div>
+    </Drawer>
   );
 }

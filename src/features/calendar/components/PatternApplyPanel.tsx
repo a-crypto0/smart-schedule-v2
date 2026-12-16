@@ -3,6 +3,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { buildPatternDatePlan } from "@/domain/voucher/patternApply";
 import { buildPatternBudgetPlan, type PatternBudgetDatePlan } from "@/domain/voucher/patternBudgetPlan";
 import { describeSoftDailyLimitHits } from "@/domain/schedule/dailyLimitWarning";
@@ -235,12 +236,7 @@ export function PatternApplyPanel({
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 w-80 bg-white shadow-2xl border-l z-40 flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 border-b">
-        <h3 className="text-sm font-semibold text-gray-800">패턴 적용 — {year}년 {month}월</h3>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-lg leading-none">×</button>
-      </div>
-
+    <Drawer title={`패턴 적용 — ${year}년 ${month}월`} backdropLabel="패턴 패널 닫기" widthClassName="w-80 max-w-[90vw]" onClose={onClose} busy={applying}>
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         <DirectSaveNotice />
         {/* 이력 없이 계산하면 지난 사용량이 0으로 잡혀 이월이 부풀고 "되는 날까지"가 너무 많이 통과한다 — 적용을 막는다(설계 D6-05). */}
@@ -340,13 +336,13 @@ export function PatternApplyPanel({
         </div>
         <BulkSaveNotices notice={chunkNotice} quotaNotice={quotaNotice} />
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1">취소</Button>
+          <Button variant="secondary" size="sm" onClick={onClose} className="flex-1" disabled={applying}>취소</Button>
           <Button size="sm" onClick={handleApply} disabled={validationLoading || historicalLoading || historicalLoadFailed || applying || totalOk === 0} className="flex-1">
             {validationLoading ? "검증 중..." : historicalLoading ? "지난 사용량 불러오는 중..." : applying ? "적용 중..." : "적용"}
           </Button>
         </div>
       </div>
-    </div>
+    </Drawer>
   );
 }
 

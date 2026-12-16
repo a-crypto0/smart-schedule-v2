@@ -2,8 +2,15 @@
 import { describe, expect, it } from "vitest";
 import { buildPatternBudgetPlan, type PatternBudgetPlanInput } from "@/domain/voucher/patternBudgetPlan";
 import type { Client, Pattern, Schedule, UnitPrice } from "@/types";
+import { LTC_MONTHLY_LIMIT_SERVICE } from "@/domain/service/ltcMonthlyLimit";
 
 // 2026년 6월: 월요일 = 1·8·15·22·29 (5회), 금요일 = 5·12·19·26 (4회)
+// 단가표의 3등급 월 한도액 100,000원(ltcMonthlyLimit).
+const LTC_LIMIT_3: UnitPrice = {
+  id: "limit3", year: 2026, service: LTC_MONTHLY_LIMIT_SERVICE, grade: "3등급", minMinutes: 0, maxMinutes: 0, basePrice: 100_000,
+  createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
+};
+
 const YEAR = 2026;
 const MONTH = 6;
 
@@ -309,11 +316,11 @@ describe("buildPatternBudgetPlan — 겹침·금액 바우처", () => {
       id: "p1", year: YEAR, service: "방문요양", grade: "공통",
       minMinutes: 0, maxMinutes: 600, basePrice: 30_000,
       createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
-    }];
-    // 한도 100,000원 / 방문당 30,000원 → 3회만 들어간다.
+    }, LTC_LIMIT_3];
+    // 한도(단가표의 3등급 월 한도액) 100,000원 / 방문당 30,000원 → 3회만 들어간다.
     const plan = buildPatternBudgetPlan(input({
       patterns: [pattern({ service: "방문요양" })],
-      clients: [client({ longTermCareMonthlyAmount: 100_000, longTermCareGrade: "3등급" })],
+      clients: [client({ longTermCareGrade: "3등급" })],
       unitPrices,
     }));
 
@@ -325,8 +332,8 @@ describe("buildPatternBudgetPlan — 겹침·금액 바우처", () => {
   it("does not block LTC dates when no unit price is configured (cost is unknown, not zero)", () => {
     const plan = buildPatternBudgetPlan(input({
       patterns: [pattern({ service: "방문요양" })],
-      clients: [client({ longTermCareMonthlyAmount: 100_000, longTermCareGrade: "3등급" })],
-      unitPrices: [],
+      clients: [client({ longTermCareGrade: "3등급" })],
+      unitPrices: [LTC_LIMIT_3],
     }));
 
     expect(plan.perPattern[0].okDates).toHaveLength(5);

@@ -9,12 +9,19 @@ import {
   isDayActivityExtended,
 } from "@/domain/client/clientLimits";
 import { hasAnnualLimit, LTC_VISIT_SERVICES, serviceUnitLabel } from "@/domain/service/serviceRegistry";
+import { ltcDaycareBonusRate } from "@/domain/service/ltcMonthlyLimit";
 import { reseedsCarryoverEveryYear } from "@/domain/client/carryover";
 import { ACTIVITY_SUPPORT_FUND_TABLE, ACTIVITY_SUPPORT_FUNDS, activitySupportFundLabel } from "@/domain/client/activitySupportFunds";
 import { fmtHoursNumber, Dot, AssigneeView, type StaffListEntry } from "./clientParts";
 import type { Client } from "@/types";
 
 const MONTH_LABEL = (m: number) => `${m}월`;
+
+/** '3등급 · 데이케어 가산 20%' — 월 한도액은 단가표의 등급별 한도액에서 계산해 여기서는 보이지 않는다(ltcMonthlyLimit). */
+function ltcGradeLabel(client: Client): string {
+  const rate = ltcDaycareBonusRate(client);
+  return rate > 0 ? `${client.longTermCareGrade} · 데이케어 가산 ${Math.round(rate * 100)}%` : client.longTermCareGrade ?? "";
+}
 
 /**
  * 기준 연도가 없는 옛 문서 중 이월이 해마다 시작월에 시작값으로 다시 시작하는 사람 — 목록에서 바로 눈에 띄게 한다.
@@ -57,7 +64,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
     const v = client.serviceLimits?.[s];
     if (typeof v === "number") ltcRows.push({ s, v });
   }
-  const hasLtc = !!client.longTermCareGrade || client.longTermCareMonthlyAmount !== undefined || ltcRows.length > 0;
+  const hasLtc = !!client.longTermCareGrade || ltcRows.length > 0;
 
   const otherRows: { s: string; v: number }[] = [];
   for (const s of ["시니어", "돌봄코치", "일용근로", "자부담"] as const) {
@@ -128,14 +135,7 @@ export function ClientInlineDetail({ client, staffList }: { client: Client; staf
                 <div className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500" />
                   <span className="text-foreground">장기요양</span>
-                  {(client.longTermCareGrade || client.longTermCareMonthlyAmount !== undefined) && (
-                    <span className="ml-auto text-muted-foreground">
-                      {[
-                        client.longTermCareGrade || null,
-                        client.longTermCareMonthlyAmount !== undefined ? `${client.longTermCareMonthlyAmount.toLocaleString()}원` : null,
-                      ].filter(Boolean).join(" · ")}
-                    </span>
-                  )}
+                  {client.longTermCareGrade && <span className="ml-auto text-muted-foreground">{ltcGradeLabel(client)}</span>}
                 </div>
                 {ltcRows.map((r) => (
                   <p key={r.s} className="ml-3.5 flex items-center gap-1.5 text-muted-foreground">

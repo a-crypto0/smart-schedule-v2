@@ -42,7 +42,7 @@ function clientSavedWithSeniorLimit(limit: string): Client {
     voucher: { national: "", metro: "", district: "" },
     carryoverStartMonth: "", carryoverStartYear: "", initialCarryover: "", holidayExtraHours: "",
     splitBonusAtMidnight: false, dayActivityLimit: "", dayActivityExtended: false, dayActivityExtendedHours: "",
-    ltcGrade: "", ltcAmount: "", ltcLimits: {}, limits: { 시니어: limit }, careCoachAnnual: "",
+    ltcGrade: "", ltcDaycareBonus: false, ltcLimits: {}, limits: { 시니어: limit }, careCoachAnnual: "",
     availableWindows: undefined, defaultSessionHours: "", team: "", assigneeIds: ["w1"], isAdmin: true,
   };
   const { errors, updates, deleteFields } = buildClientEditorUpdate(values, baseClient);

@@ -55,7 +55,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증: 2026-12-16 `fa72077`(표 보기 가상화) + 창 접근성(남은 과제 7) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
+최신 검증: 2026-12-16 `fa72077`(표 보기 가상화) + 창·서랍 패널 접근성(남은 과제 7) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 
@@ -105,6 +105,9 @@ server     Admin SDK·HTTP 경계·캐시·레이트리밋 — domain·types·co
 - 화면을 덮는 창(aria-modal)의 포커스·키보드·스크롤은 `components/ui/useModalDialog` 하나 — 열면 창으로 포커스, Tab은 창 안을 돌고, 닫으면 연 단추로,
   열린 동안 뒤 화면이 스크롤되지 않는다. 겹치면 맨 위 창만 Esc·Tab을 받는다. `Modal`·근무표 열람·비밀번호 재설정(Esc로 닫지 않는다 — 임시 비밀번호)이 쓴다.
   처음 포커스는 첫 입력칸이 아니라 창 자체다 — 휴대폰에서 자판이 저절로 올라와 창을 가리지 않게(autoFocus 칸이 있으면 그 칸).
+  오른쪽 서랍 패널(일괄 작업·자동 생성·패턴·바우처·시나리오·주거코치 가져오기·연차 자동배치)은 `components/ui/Drawer` 한 벌이 바탕·제목·닫기 단추를 그리고
+  같은 훅을 쓴다 — 저장 중(`busy`)에는 바탕·×·Esc·취소로 닫지 않는다(읽는 중은 닫힌다). 근무표 상단 메뉴 항목은 메뉴와 함께 사라지므로 `CommandMenu`가
+  포커스를 메뉴 단추로 돌려주고, 그 항목이 연 창·서랍도 닫으면 그 단추로 돌아온다.
 - 근무표는 주소 `?open=add|summary|worker-schedule`로 해당 창을 연 채 시작한다(홈 바로 가기·대상자 카드).
   만드는 쪽과 읽는 쪽이 `features/calendar/calendarLaunch.ts` 하나를 쓴다.
 
@@ -189,7 +192,7 @@ import만 보고 단언의 세기는 보지 않는다 — 인가는 실제 인�
 | `/api/patterns`, `/api/patterns/[id]/active` | 반복 패턴 create/update/delete/active. 공휴일 처리는 `holidayPolicy`만 쓴다 — 옛 화면 탭의 `skipHolidays`는 받아 바꿔 쓰고, 옛 사본은 새로 쓰지 않는다(설계 D1-03). 사회복지사 판정 순서는 할 일과 같다(범위 밖·문서 없음 403 → 담당인 지운 대상자 404). 지운 대상자의 패턴은 관리자가 지우고 끄고 활성 대상자로 옮긴다(A3-028) — 그 자리 수정·다시 켜기는 400 `invalid-client` |
 | `/api/schedule-scenarios` | what-if 시나리오 create/update/delete (**만든 사람 + admin만**. ownerId 없는 옛 문서는 admin만 고치고 지운다 — 사회복지사 403 `scenario-forbidden`, 백필 없음, B5-026). 갱신은 저장된 year·month와 다르면 409 `scenario-month-mismatch` — 시나리오의 달은 바꿀 수 없다. PATCH `{ id, outcome: promoted|interrupted, added, deleted }`는 실제 반영 결과를 `promotion`에 남기고(쓰기 1, 감사 없음), 갱신은 그 값을 같은 트랜잭션에서 읽어 옮겨 싣는다 — 목록이 '반영됨'·'반영 중단', 반영됨은 확인 체크 뒤 다시 반영, 중단은 다시 반영하지 않는다(설계 D4-05) |
 | `/api/holidays` | 공휴일 조회 proxy, 저장/삭제, API key 저장(빈 키·공백 키 400 `invalid-holiday-api-key`). 키 원문은 브라우저로 가지 않는다 — 화면은 `GET /api/holidays/api-key`(admin)로 `{ configured }`만 받고 rules가 `settings/apiConfig` 읽기를 관리자까지 닫았다(B5-027). 저장은 받은 날짜의 원본을 transaction에서 읽어 이름·수동·자동 추가 표시가 같은 날짜를 건너뛴다 — 바뀐 것이 없으면 쓰기·감사·`holidays` 게이트 bump 0(응답 `changedDates`). 수동 표시 없는 항목(불러오기)은 수동 날짜를 덮지 않고(`keptManualDates`), 근로자의날은 `isAutoAdded`로 채우며, 없던 날은 `createdDates`로 알려 화면이 닫을 때까지 보인다(설계 D4-06). 월별 조회는 외부 API `resultCode` 오류를 502로 돌려주고, 인증 거부는 다른 라우트와 같은 코드(401·403 `active-user-required`·503 점검 — 끝난 세션 안내가 알아본다, A3-033)다 |
-| `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급. 급여 시급 키는 `{uid}/{급여 종류}`(돌봄코치·일용근로·주거코치 근무 — 겸직은 종류마다, 설계 D6-09) 또는 옛 `uid`(모든 종류의 기본값)이고 목록 밖 종류·자부담의 종류 키는 400 `invalid-monthly-rate-input`. 급여 표의 주거코치 줄은 주거코치 표 8항목 합(`applyPayrollRates`). 시급표의 새 사람(그 달·전달 표에 없던 것)은 급여 = 사용자 문서, 자부담 = 대상자 문서가 있어야 한다(400 `invalid-monthly-rate-target`) — 역할·활성은 보지 않는다(지난달 정산·'지난달 불러오기'가 막히지 않게, 설계 D3-03) |
+| `/api/unit-prices`, `/api/monthly-rates` | 장기요양 단가·월 시급. 단가표에는 등급별 재가급여 월 한도액 행(`service` = `재가급여 월 한도액`, 대상자 등급, 구간 0·0, 금액 = 한도액)도 든다 — 다른 모양은 400 `invalid-unit-price-input`. 급여 시급 키는 `{uid}/{급여 종류}`(돌봄코치·일용근로·주거코치 근무 — 겸직은 종류마다, 설계 D6-09) 또는 옛 `uid`(모든 종류의 기본값)이고 목록 밖 종류·자부담의 종류 키는 400 `invalid-monthly-rate-input`. 급여 표의 주거코치 줄은 주거코치 표 8항목 합(`applyPayrollRates`). 시급표의 새 사람(그 달·전달 표에 없던 것)은 급여 = 사용자 문서, 자부담 = 대상자 문서가 있어야 한다(400 `invalid-monthly-rate-target`) — 역할·활성은 보지 않는다(지난달 정산·'지난달 불러오기'가 막히지 않게, 설계 D3-03) |
 | `/api/staff-attendance` | 직원 근태 저장/삭제, 연차 부여값. 부여값 `PUT { staffId, days: null }`은 키를 지운다(계정 문서만 있으면 된다 — 사용 중지 계정의 남은 값, 설계 D4-02). 숫자는 활성 관리자·사회복지사만 |
 | `/api/worker-availability` | 지원인력 월 근무 불가·상시 요일 가용성 (admin·staff 읽기/쓰기). 상시는 PUT `weekly: null`·DELETE = 미설정(키 삭제), `{}` = 모든 요일 불가. 월별 비우기(빈 목록·DELETE)도 키 삭제('없음'은 키 삭제 하나 — 설계 D1-01). 채우는 PUT 대상은 활성 지원인력·주거코치만(아니면 400 `invalid-worker` — 공유 문서에 없는 id의 키를 쌓지 않는다), 비우기(DELETE·빈 목록·`weekly: null`)는 계정 문서만 있으면 된다(사용 중지·역할을 뺀 계정의 남은 키 — 설계 D4-02), `.`이 든 id는 400 `invalid-worker-availability-input`(A3-027). 사유는 앞뒤 공백 뗀 20자까지(`MAX_UNAVAILABLE_REASON_LENGTH` — 넘으면 400). 월 문서 쓰기는 `expireAt`(그 달 끝 + 1년 — TTL)을 함께 싣고, 그 날이 지난 달을 채우는 PUT은 400 `availability-month-expired`(비우기는 된다 — 설계 D8-06). GET은 사용 중지 인력의 키를 응답에서 뺀다(키가 있으면 인력 디렉터리 +1읽기). 화면은 '이달 한눈에'(칸을 누르면 사유)·'한 사람씩'(사유 칸·한 건씩 고치기) |
 | `/api/worker-availability/mine` | 지원인력 본인의 그 달 근무 불가(사유 포함)·상시 시간 — 토큰 uid의 키만 잘라 준다(**worker 역할**, 겸직 포함, 아니면 403 `worker-required`). 읽기 전용, 홈 '내 근무 불가' 창을 열 때·달을 넘길 때만(읽기 2 + 인증, D8-08). `weekly: null` = 미설정, `{}` = 모든 요일 불가 |
@@ -442,6 +445,10 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
   `bonusHours`가 줄어듭니다(형제 갱신).
 - **활동지원·자부담은 30분 격자**(능력표 `usesHalfHourRounding`, 반올림은 `domain/shared/rounding.ts`의 `roundMinutesToHalfHour`)로
   실근무·가산 기준시간을 반올림합니다. 이 집합은 표시가 아니라 **저장값 산출**에 쓰입니다.
+- **장기요양 월 한도액은 대상자가 아니라 단가표에 있다**(사용자 결정 2026-12-16) — 그 해 등급별 한도액 행(단가표 › 등급별 재가급여 월 한도액)에
+  대상자의 데이케어 가산(`longTermCareDaycareBonus` — 월 15회 이상·하루 8시간 이상, 1~2등급 10%·3~5등급 20%, 인지지원등급 없음)을 더한다.
+  정본 `domain/service/ltcMonthlyLimit.ts`(`ltcMonthlyLimitOf`) — 현황·오늘 기준 잔액·바우처 상태·조정·패턴 예산·자동 생성이 같은 함수를 쓴다.
+  등급이나 그 해 한도액 행이 없으면 '한도 없음'(사용만 보인다)이지 0원이 아니다. 매년 단가와 함께 한도액을 넣는다(전년도 복사가 함께 옮긴다).
 - **월 경계**: 자정 넘김 근무의 실근무는 대상자 월 한도 계산에서만 00시 기준으로 나눕니다
   (`monthlyAttribution`). 건수·급여·근무자 실적은 시작일 달에 귀속합니다.
 - **가용성의 "미설정"과 "불가"는 다릅니다**(`domain/availability/availability.ts`). 필드 자체가
@@ -663,7 +670,7 @@ transaction**에서 한다 — 따로 두면 저장은 됐는데 화면이 갱�
    사용자 결정: 2026-11-24 날짜 락은 센터 전체 단위 그대로(`schedule-busy`가 잦으면 다시 본다)·역할을 로그인 토큰(custom claims)에 넣지 않는다. 2026-11-25 사회복지사에게
    지운(비활성) 대상자는 없는 대상자(`client-not-found` — 정리는 관리자). 2026-11-30 로컬 권한 설정 좁힘(추적 끊기는 나중)·AI 근무표 조정은 이름이 나온 대상자만·
    근무 불가 사유는 계속 저장·할 일 내용은 변경 이력에 남김(730일)·가입 신청 정보는 지금처럼 최소.
-7. **창 접근성 — 화면을 덮는 창은 했다**(2026-12-16 — 위 '화면 배치'의 `useModalDialog`). 남은 것: 오른쪽 서랍 패널(일괄·자동 생성·패턴·바우처·시나리오 등 —
-   dialog 역할·Esc·열 때 포커스·닫을 때 복귀가 없어 Tab이 뒤 달력으로 샌다, A5-041)과 입력 중 바깥 누름 확인(바탕을 누르면 입력이 확인 없이 사라진다, A6-046 나머지).
+7. **창 접근성 — 화면을 덮는 창과 서랍 패널은 했다**(2026-12-16 — 위 '화면 배치'의 `useModalDialog`·`Drawer`). 남은 것: 입력 중 바깥 누름 확인
+   (창·서랍의 바탕을 누르면 입력이 확인 없이 사라진다, A6-046 나머지).
 8. 실행 취소 스택(`src/features/calendar/components/useUndoStack.ts`)은 편집 직전 문서를 그대로 되돌려, 그 사이 다른 사람이 같은 근무를 고쳤으면 덮어쓴다(버전 비교 없음 —
    서버가 겹침·한도는 다시 판정한다. 분해 계획 부록 C에서 옮김).

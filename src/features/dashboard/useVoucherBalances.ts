@@ -37,7 +37,8 @@ export function useVoucherBalances({ user, clients, schedules, today, enabled }:
   const {
     historicalSchedules, historicalLoading, historicalLoadFailed, historicalUnavailable,
   } = useHistoricalUsage(user, year, month, enabled);
-  const usesLtcAmount = enabled && clients.some((client) => client.longTermCareMonthlyAmount !== undefined);
+  // 요양급여 한도는 단가표의 등급별 월 한도액에서 온다 — 등급이 있는 대상자가 있을 때만 단가표를 받는다.
+  const usesLtcAmount = enabled && clients.some((client) => Boolean(client.longTermCareGrade));
   const unitPrices = useUnitPricesByYear(year, usesLtcAmount);
 
   const [holidays, setHolidays] = useState<{ year: number; list: Holiday[] } | null>(null);

@@ -18,7 +18,7 @@ const form = (over: Partial<ClientEditorFormValues> = {}): ClientEditorFormValue
   dayActivityExtended: false,
   dayActivityExtendedHours: "",
   ltcGrade: "",
-  ltcAmount: "",
+  ltcDaycareBonus: false,
   ltcLimits: {},
   limits: {},
   careCoachAnnual: "",
@@ -48,9 +48,9 @@ describe("buildClientEditorUpdate", () => {
     expect(deleteFields).toEqual(expect.arrayContaining([
       "activitySupportVoucher", "activitySupportInitialCarryover", "activitySupportLunarHolidayExtraHours",
       "splitBonusAtMidnight", "dayActivityExtendedHours",
-      "longTermCareGrade", "longTermCareMonthlyAmount", "careCoachAnnualLimit",
+      "longTermCareGrade", "longTermCareDaycareBonus", "careCoachAnnualLimit",
     ]));
-    expect(updates["longTermCareMonthlyAmount"]).toBeUndefined();
+    expect(updates["longTermCareDaycareBonus"]).toBeUndefined();
   });
 
   it("treats a 0-hour 명절 추가 as 없음", () => {
@@ -59,9 +59,22 @@ describe("buildClientEditorUpdate", () => {
     expect(deleteFields).toContain("activitySupportLunarHolidayExtraHours");
   });
 
-  it("strips thousands separators from the 장기요양 amount", () => {
-    const { updates } = buildClientEditorUpdate(form({ ltcAmount: "1,530,000" }));
-    expect(updates["longTermCareMonthlyAmount"]).toBe(1_530_000);
+  // 월 한도액은 대상자에 없다 — 단가표의 등급별 한도액에서 계산하고 대상자는 데이케어 가산 여부만 갖는다(사용자 결정 2026-12-16).
+  it("데이케어 가산은 가산 있는 등급(1~5등급)에서만 true로 저장하고, 해제·등급 없음·인지지원등급은 키를 지운다", () => {
+    const checked = buildClientEditorUpdate(form({ ltcGrade: "3등급", ltcDaycareBonus: true }));
+    expect(checked.updates.longTermCareDaycareBonus).toBe(true);
+    expect(checked.deleteFields).not.toContain("longTermCareDaycareBonus");
+
+    for (const input of [
+      { ltcGrade: "3등급", ltcDaycareBonus: false },
+      { ltcGrade: "", ltcDaycareBonus: true },
+      { ltcGrade: "인지지원등급", ltcDaycareBonus: true },
+    ]) {
+      const result = buildClientEditorUpdate(form(input));
+      expect(result.updates.longTermCareDaycareBonus).toBeUndefined();
+      expect(result.deleteFields).toContain("longTermCareDaycareBonus");
+    }
+    expect(Object.keys(checked.updates)).not.toContain("longTermCareMonthlyAmount");
   });
 
   it("requires hours when 확장형 is checked", () => {
@@ -90,11 +103,11 @@ describe("buildClientEditorUpdate", () => {
   it("rejects negative and non-numeric input, and writes nothing when invalid", () => {
     const result = buildClientEditorUpdate(form({
       voucher: { national: "-1", metro: "", district: "" },
-      ltcAmount: "abc",
+      dayActivityLimit: "abc",
     }));
 
     expect(result.errors["voucher-national"]).toBeDefined();
-    expect(result.errors["ltcAmount"]).toBeDefined();
+    expect(result.errors["dayActivity"]).toBeDefined();
     // 오류가 있으면 부분 저장이 일어나지 않아야 한다.
     expect(result.updates).toEqual({});
     expect(result.deleteFields).toEqual([]);
@@ -210,7 +223,7 @@ describe("clientEditorFieldsFromClient — 문서 → 폼 초기값", () => {
     activitySupportVoucher: { national: 120, district: 4.5 }, activitySupportCarryoverStartMonth: 3, activitySupportCarryoverStartYear: 2026,
     activitySupportInitialCarryover: 5, activitySupportLunarHolidayExtraHours: 8, splitBonusAtMidnight: true,
     serviceLimits: { 활동지원: 124.5, 주간활동: 100, 방문요양: 30, 시니어: 12 }, dayActivityExtendedHours: 20,
-    longTermCareGrade: "3등급", longTermCareMonthlyAmount: 1500000, careCoachAnnualLimit: 240,
+    longTermCareGrade: "3등급", longTermCareDaycareBonus: true, careCoachAnnualLimit: 240,
     availableWindows: { 1: [{ startTime: "09:00", endTime: "18:00" }] }, defaultSessionHours: 3,
   } as Client;
 
@@ -221,10 +234,11 @@ describe("clientEditorFieldsFromClient — 문서 → 폼 초기값", () => {
     expect(fields.ltcLimits.방문요양).toBe("30");
     expect(fields.limits.시니어).toBe("12");
     expect(fields.dayActivityExtended).toBe(true);
+    expect(fields.ltcDaycareBonus).toBe(true);
     expect(fields.assigneeIds).toEqual(["w1", "w2"]);
     expect(fields.assigneeIds).not.toBe(full.assigneeIds);
     expect(clientEditorFieldsFromClient({ id: "c2", name: "빈", isActive: true, createdAt: "" } as Client)).toMatchObject({
-      carryoverStartMonth: "1", carryoverStartYear: "", dayActivityExtended: false, team: "", assigneeIds: [], availableWindows: undefined,
+      carryoverStartMonth: "1", carryoverStartYear: "", dayActivityExtended: false, ltcDaycareBonus: false, team: "", assigneeIds: [], availableWindows: undefined,
     });
   });
 
@@ -234,7 +248,7 @@ describe("clientEditorFieldsFromClient — 문서 → 폼 초기값", () => {
     expect(deleteFields).toEqual([]);
     expect(updates).toMatchObject({
       activitySupportVoucher: { national: 120, district: 4.5 }, serviceLimits: { 활동지원: 124.5, 주간활동: 100, 방문요양: 30, 시니어: 12 },
-      dayActivityExtendedHours: 20, longTermCareMonthlyAmount: 1500000, careCoachAnnualLimit: 240, team: "1팀", assigneeIds: ["w1", "w2"],
+      dayActivityExtendedHours: 20, longTermCareDaycareBonus: true, careCoachAnnualLimit: 240, team: "1팀", assigneeIds: ["w1", "w2"],
     });
   });
 });

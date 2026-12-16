@@ -6,6 +6,7 @@ import {
 } from "@/domain/client/remainingAsOfYesterday";
 import { computeActivityLimitParts } from "@/domain/client/activityLimit";
 import type { Client, Schedule, UnitPrice } from "@/types";
+import { LTC_MONTHLY_LIMIT_SERVICE } from "@/domain/service/ltcMonthlyLimit";
 
 const client = (over: Partial<Client> = {}): Client => ({
   id: "c1",
@@ -132,11 +133,15 @@ describe("buildRemainingAsOfYesterday", () => {
   });
 
   it("subtracts long-term care visit amounts (원) from the monthly amount by start date", () => {
+    // 한도는 단가표의 등급별 월 한도액이다(ltcMonthlyLimit).
     const unitPrices: UnitPrice[] = [{
       id: "p", year: 2026, service: "방문요양", grade: "공통", minMinutes: 0, maxMinutes: 1000, basePrice: 50_000,
       createdAt: "", updatedAt: "",
+    }, {
+      id: "limit3", year: 2026, service: LTC_MONTHLY_LIMIT_SERVICE, grade: "3등급", minMinutes: 0, maxMinutes: 0, basePrice: 1_000_000,
+      createdAt: "", updatedAt: "",
     }];
-    const ltcClient = client({ serviceLimits: { 방문요양: 30 }, longTermCareMonthlyAmount: 1_000_000, longTermCareGrade: "3등급" });
+    const ltcClient = client({ serviceLimits: { 방문요양: 30 }, longTermCareGrade: "3등급" });
     // 오늘 = 12-12(토). 12-11(금) 밤에 시작해 오늘 끝난 방문은 시작일인 어제 몫이다.
     const schedules = [
       schedule({ date: "2026-12-02", service: "방문요양" }),
@@ -147,6 +152,13 @@ describe("buildRemainingAsOfYesterday", () => {
     // 방문요양은 시간 줄을 따로 두지 않는다 — 요양급여 합산(원) 한 줄.
     expect(rows.map((r) => r.key)).toEqual([LTC_AMOUNT_KEY]);
     expect(rows[0]).toMatchObject({ unit: "원", assigned: 1_000_000, usedThroughYesterday: 100_000, remaining: 900_000 });
+    // 데이케어 가산(3등급 20%)을 체크한 대상자는 한도가 늘어난다.
+    const bonusRows = buildRemainingAsOfYesterday(input({
+      client: { ...ltcClient, longTermCareDaycareBonus: true }, schedules, unitPrices, today: "2026-12-12",
+    }));
+    expect(bonusRows[0]).toMatchObject({ assigned: 1_200_000, remaining: 1_100_000 });
+    // 등급 한도액 행이 없으면 금액 줄을 내지 않는다.
+    expect(buildRemainingAsOfYesterday(input({ client: ltcClient, schedules, unitPrices: unitPrices.slice(0, 1), today: "2026-12-12" }))).toEqual([]);
     // 단가표를 아직 받지 못했으면 0원으로 세지 않는다 — 줄을 내지 않는다.
     expect(buildRemainingAsOfYesterday(input({ client: ltcClient, schedules, unitPrices: null, today: "2026-12-12" }))).toEqual([]);
   });

@@ -17,7 +17,7 @@ describe("toAssignedClientSummary", () => {
       name: "김대상",
       serviceLimits: { 활동지원: 140, 방문요양: 1_500_000 },
       // 아래는 응답에 나가면 안 되는 값들 — 함수 입력 타입 밖이라 그대로 넘긴다.
-      ...({ longTermCareGrade: "3등급", longTermCareMonthlyAmount: 1_500_000, team: "1팀" } as object),
+      ...({ longTermCareGrade: "3등급", longTermCareDaycareBonus: true, team: "1팀" } as object),
     })).toEqual({ id: "c1", name: "김대상", services: ["활동지원", "방문요양"] });
   });
 
@@ -34,7 +34,7 @@ describe("assignedClientSummaryToClient", () => {
     expect(client.serviceLimits).toBeUndefined();
     expect(client.activitySupportVoucher).toBeUndefined();
     expect(client.longTermCareGrade).toBeUndefined();
-    expect(client.longTermCareMonthlyAmount).toBeUndefined();
+    expect(client.longTermCareDaycareBonus).toBeUndefined();
   });
 
   it("본인 담당으로 판정된다 — 홈·달력의 조회 범위가 예전 구독과 같다", () => {

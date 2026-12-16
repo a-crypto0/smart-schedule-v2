@@ -5,6 +5,7 @@
 "use client";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Drawer } from "@/components/ui/Drawer";
 import { describePromotion } from "@/features/calendar/components/scenarioPromotionText";
 import type { ScenarioPromotion, ScheduleScenario } from "@/types";
 
@@ -108,14 +109,7 @@ export function ScenarioPanel({
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 z-40 flex w-96 max-w-[92vw] flex-col border-l bg-white shadow-2xl">
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <h3 className="text-sm font-semibold text-gray-800">
-          시나리오 비교 — {year}년 {month}월
-        </h3>
-        <button onClick={onClose} aria-label="닫기" className="-mr-2 flex h-11 w-11 items-center justify-center text-lg leading-none text-gray-400 hover:text-gray-600">×</button>
-      </div>
-
+    <Drawer title={`시나리오 비교 — ${year}년 ${month}월`} backdropLabel="시나리오 패널 닫기" widthClassName="w-96 max-w-[92vw]" onClose={onClose} busy={creating}>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         <p className="text-xs leading-relaxed text-gray-500">
           엑셀에서 시트를 하나 복사하듯, 이번 달 근무표를 <strong>복사본(시나리오)</strong>으로 만들어
@@ -167,6 +161,6 @@ export function ScenarioPanel({
           )}
         </div>
       </div>
-    </div>
+    </Drawer>
   );
 }

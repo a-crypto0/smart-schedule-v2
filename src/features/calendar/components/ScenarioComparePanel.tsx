@@ -3,6 +3,7 @@
 // 나란히 보여주고 차이를 강조한다. 한도 대비 배정/사용/잔여는 배너의 "현황"(시나리오 반영)에서 확인.
 "use client";
 import { useMemo } from "react";
+import { Drawer } from "@/components/ui/Drawer";
 import { buildScenarioDiff } from "@/domain/scenario/scenarioDiff";
 import type { Client, Schedule, ScenarioSchedule } from "@/types";
 import { round2 } from "@/domain/shared/rounding";
@@ -76,12 +77,7 @@ export function ScenarioComparePanel({ year, month, monthPrefix, original, snaps
   const totalAfter = rows.reduce((s, r) => s + r.after.hours + r.after.bonus, 0);
 
   return (
-    <div className="fixed inset-y-0 right-0 z-40 flex w-[28rem] max-w-[94vw] flex-col border-l bg-white shadow-2xl">
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <h3 className="text-sm font-semibold text-gray-800">원본 ↔ 시나리오 비교 — {year}년 {month}월</h3>
-        <button onClick={onClose} aria-label="닫기" className="-mr-2 flex h-11 w-11 items-center justify-center text-lg leading-none text-gray-400 hover:text-gray-600">×</button>
-      </div>
-
+    <Drawer title={`원본 ↔ 시나리오 비교 — ${year}년 ${month}월`} backdropLabel="비교 패널 닫기" widthClassName="w-[28rem] max-w-[94vw]" onClose={onClose}>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-xs">
           <span>추가 <strong className="text-green-600">{diff.added.length}건</strong></span>
@@ -138,6 +134,6 @@ export function ScenarioComparePanel({ year, month, monthPrefix, original, snaps
           시나리오 기준으로 확인할 수 있습니다.
         </p>
       </div>
-    </div>
+    </Drawer>
   );
 }

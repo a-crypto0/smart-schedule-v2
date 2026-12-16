@@ -12,11 +12,37 @@ import type { UnitPrice } from "@/types";
 import { parseIdBatch } from "@/server/http/requestParams";
 import { MAX_WRITE_BATCH_ITEMS } from "@/domain/shared/batchLimits";
 import { LTC_RATE_GRADES } from "@/domain/service/voucherPricing";
+import { LTC_MONTHLY_LIMIT_GRADES, LTC_MONTHLY_LIMIT_SERVICE } from "@/domain/service/ltcMonthlyLimit";
 import { meterRoute } from "@/server/firebase/readMeter";
 
 type UnitPriceInput = Omit<UnitPrice, "id" | "createdAt" | "updatedAt"> & {
   id?: string;
 };
+
+/** 방문 단가 행 — 방문 서비스·단가 등급(공통 포함)·분 구간(이상 < 미만). */
+function isValidVisitRateShape(item: Partial<UnitPriceInput>): boolean {
+  return (
+    LTC_VISIT_SERVICES.includes(item.service as LtcVisitService) &&
+    (LTC_RATE_GRADES as readonly string[]).includes(item.grade as string) &&
+    typeof item.minMinutes === "number" &&
+    Number.isInteger(item.minMinutes) &&
+    item.minMinutes >= 0 &&
+    typeof item.maxMinutes === "number" &&
+    Number.isInteger(item.maxMinutes) &&
+    item.maxMinutes > item.minMinutes
+  );
+}
+
+/** 등급별 재가급여 월 한도액 행 — 대상자 등급('공통' 없음)·구간 0·0·원 단위 정수(`domain/service/ltcMonthlyLimit.ts`). */
+function isValidMonthlyLimitShape(item: Partial<UnitPriceInput>): boolean {
+  return (
+    item.service === LTC_MONTHLY_LIMIT_SERVICE &&
+    (LTC_MONTHLY_LIMIT_GRADES as readonly string[]).includes(item.grade as string) &&
+    item.minMinutes === 0 &&
+    item.maxMinutes === 0 &&
+    Number.isInteger(item.basePrice)
+  );
+}
 
 function validateUnitPriceInput(value: unknown): UnitPriceInput {
   const item = value as Partial<UnitPriceInput>;
@@ -24,15 +50,10 @@ function validateUnitPriceInput(value: unknown): UnitPriceInput {
     !item ||
     !isValidPeriodYear(item.year) ||
     typeof item.service !== "string" ||
-    !LTC_VISIT_SERVICES.includes(item.service as LtcVisitService) ||
     typeof item.grade !== "string" ||
-    !(LTC_RATE_GRADES as readonly string[]).includes(item.grade) ||
+    !(isValidVisitRateShape(item) || isValidMonthlyLimitShape(item)) ||
     typeof item.minMinutes !== "number" ||
-    !Number.isInteger(item.minMinutes) ||
-    item.minMinutes < 0 ||
     typeof item.maxMinutes !== "number" ||
-    !Number.isInteger(item.maxMinutes) ||
-    item.maxMinutes <= item.minMinutes ||
     typeof item.basePrice !== "number" ||
     !Number.isFinite(item.basePrice) ||
     item.basePrice <= 0 ||

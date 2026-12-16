@@ -19,6 +19,7 @@ import { getSeniorSessionLimit } from "@/domain/client/clientLimits";
 import { calcCareCoachUsedHoursForYear } from "@/domain/schedule/careCoachLimit";
 import { getSeniorHolidayAutoCount } from "@/domain/schedule/seniorSessions";
 import { buildMonthPrefix, getBonusHoursBetweenDates, getHoursBetweenDates } from "@/domain/schedule/monthlyAttribution";
+import { ltcMonthlyLimitOf } from "@/domain/service/ltcMonthlyLimit";
 import { ltcAmountOf } from "@/domain/service/voucherPricing";
 import { round2 } from "@/domain/shared/rounding";
 
@@ -107,13 +108,14 @@ export function buildRemainingAsOfYesterday(input: RemainingAsOfYesterdayInput):
     }
   }
 
-  if (client.longTermCareMonthlyAmount !== undefined && input.unitPrices !== null) {
+  const ltcLimit = input.unitPrices !== null ? ltcMonthlyLimitOf(client, input.unitPrices) : undefined;
+  if (ltcLimit !== undefined && input.unitPrices !== null) {
     const unitPrices = input.unitPrices;
     // 방문 금액은 시작일 달에 귀속한다(현황 '요양급여 합산'과 같다) — 어제 밤 시작한 방문은 어제 몫이다.
     const used = mine
       .filter((s) => LTC_KEYS.includes(s.service) && s.date >= monthStart && s.date < today)
       .reduce((sum, s) => sum + ltcAmountOf(s.service, client.longTermCareGrade, s.hours ?? 0, s.date, unitPrices, holidaySet), 0);
-    rows.push(row(LTC_AMOUNT_KEY, LTC_AMOUNT_KEY, "원", client.longTermCareMonthlyAmount, used));
+    rows.push(row(LTC_AMOUNT_KEY, LTC_AMOUNT_KEY, "원", ltcLimit, used));
   }
 
   return rows;
