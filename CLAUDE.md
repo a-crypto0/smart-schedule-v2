@@ -55,7 +55,7 @@ git diff --check
 `static`(lint · tsc · vitest · build · 번들 예산 · diff check)와 `emulator`(rules · integration · e2e).
 로컬 Java는 **21 이상**이어야 합니다(firebase-tools 요구).
 
-최신 검증: 2026-12-16 `a3dc08d`(서랍 패널 접근성·장기요양 등급별 월 한도액) + 입력 중 닫기 확인(A6-046) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
+최신 검증: 2026-12-16 `a0203b6`(입력 중 닫기 확인 병합) + 실행 취소 전제(A5-016)·근무 창 근무 불가 알림·`migrate:roles` 인력 디렉터리(E7 ③) — 위 명령 전부와 `madge --circular` 0을 로컬에서 통과. 테스트 수는 적지 않는다(실행 결과가 정본).
 (이 컨테이너에서 `firebase emulators:exec`가 동작한다 — Java 21.)
 `measure:read-budget`·`check:legacy`는 운영 Firebase 자격증명이 필요해 운영 DB로 돌리지 못했다(`check:legacy`는 에뮬레이터 시드로만 확인).
 

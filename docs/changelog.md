@@ -7,6 +7,17 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-16 `migrate:roles`가 인력 디렉터리도 함께 고친다 (설계 D2-02 — E7 ③)
+
+원본을 고치는 경로는 파생도 고친다(D2-02)는 규칙에서 `scripts/migrate-roles.ts`만 빠져 있었다(users의 roles만 쓰고 `directories/workers`는 그대로).
+
+- 계획 `scripts/lib/rolesMigration.ts`(`planRolesMigration`) — 백필할 사용자와, 고친 문서에서 나올 디렉터리 항목이 지금 디렉터리와 **다른** 사람만 고른다.
+  디렉터리 항목의 역할은 `getUserRoles`(옛 `role` 폴백)로 만들어 백필만으로는 항목이 바뀌지 않으므로, 실제로 고치는 것은 다른 경로로 이미 낡은 항목뿐이다.
+  디렉터리가 완성본이 아니면(없음·조각) 손대지 않는다 — 앱이 원본에서 다시 만든다.
+- 쓰기는 400명씩 한 배치 — 사용자 roles와 디렉터리 병합 1건(서버와 같은 쓰기 모양 `queueWorkerDirectoryUpdates`, `src/server/directory/workerDirectory.ts`)을 함께 커밋한다(종전 BulkWriter).
+  디렉터리 항목도 변경 전 값을 `backups/migrations/`에 남긴다. 읽기 +1(디렉터리 문서).
+- 에뮬레이터에서 미리보기(쓰기 0)·실행(낡은 이름 고침·빠진 활성 인력 넣기·사용 중지 인력 지우기)을 확인했다.
+
 ## 2026-12-16 근무 창 근무 불가 알림 (설계 D4-07 다음 작업)
 
 근무 불가 사유 화면(U2)은 관리 › 근무 불가에서만 보였고, 근무를 넣는 근무 창은 근무 불가를 보지 않았다.
