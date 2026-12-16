@@ -1,8 +1,11 @@
 // src/domain/schedule/scheduleCsv.ts
-// 단발 근무 일괄 등록 CSV. 엑셀 관용 표기(2026.7.3, 9:00)를 정규화해 받는다.
+// 단발 근무 일괄 등록 CSV. 엑셀 관용 표기(2026.7.3, 9:00·오전 9:00)를 정규화해 받는다.
 import type { Client, Worker } from "@/types";
-import { buildNameMatcher, homonymError, parseCSV, resolveHeaderIndexOrError, type ParseError } from "@/domain/shared/csv/core";
+import {
+  buildNameMatcher, homonymError, normalizeCsvTime, parseCSV, resolveHeaderIndexOrError, type ParseError,
+} from "@/domain/shared/csv/core";
 import { isServiceName } from "@/domain/service/serviceRegistry";
+import { isConsistentTimeRange } from "@/domain/schedule/scheduleMutation";
 
 export interface ParsedScheduleRow {
   lineNumber: number;
@@ -31,19 +34,9 @@ function normalizeDateField(value: string): string | null {
   return `${y}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-/** 9:00 → 09:00 정규화. 형식이 아니면 null. */
-function normalizeTimeField(value: string): string | null {
-  const m = value.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return null;
-  const hour = Number(m[1]);
-  const minute = Number(m[2]);
-  if (hour > 23 || minute > 59) return null;
-  return `${String(hour).padStart(2, "0")}:${m[2]}`;
-}
-
 /**
  * 근무 CSV 파싱 및 검증 — 엑셀에서 만든 근무표를 그대로 일괄 등록하기 위한 파서.
- * 열 순서 무관, 야간근무·메모는 선택(빈 값 = 아니오/빈 메모).
+ * 열 순서 무관, 익일종료·메모는 선택(빈 값 = 아니오/빈 메모). 옛 템플릿의 `야간근무` 열도 익일종료로 받는다.
  * 대상자·지원인력·서비스는 시스템에 등록된 이름과 일치해야 한다.
  * 같은 이름이 둘 이상이면(동명이인) 그 행은 오류다 — 마지막 사람으로 조용히 찍지 않는다(A2-001).
  */
@@ -75,7 +68,7 @@ export function parseSchedulesFromCSV(
     const workerName = col(line, "지원인력");
     const startRaw = col(line, "시작");
     const endRaw = col(line, "종료");
-    const overnightRaw = col(line, "야간근무");
+    const overnightRaw = col(line, "익일종료") || col(line, "야간근무");
     const note = col(line, "메모");
     const lineErrors: string[] = [];
 
@@ -92,19 +85,22 @@ export function parseSchedulesFromCSV(
     if (workerMatch.kind === "ambiguous") lineErrors.push(homonymError("지원인력", workerName, workerMatch.count));
     if (!isServiceName(service)) lineErrors.push(`서비스 '${service}'이(가) 올바르지 않습니다.`);
 
-    const startTime = normalizeTimeField(startRaw);
+    const startTime = normalizeCsvTime(startRaw);
     if (!startTime) lineErrors.push("시작 시간 형식이 올바르지 않습니다. 예: 09:00");
-    const endTime = normalizeTimeField(endRaw);
+    const endTime = normalizeCsvTime(endRaw);
     if (!endTime) lineErrors.push("종료 시간 형식이 올바르지 않습니다. 예: 18:00");
 
     let isOvernightEnd = false;
     if (overnightRaw === "예") isOvernightEnd = true;
     else if (overnightRaw !== "" && overnightRaw !== "아니오") {
-      lineErrors.push("야간근무는 '예' 또는 '아니오'(비워두면 아니오)여야 합니다.");
+      lineErrors.push("익일종료는 '예' 또는 '아니오'(비워두면 아니오)여야 합니다.");
     }
 
-    if (startTime && endTime && !isOvernightEnd && startTime >= endTime) {
-      lineErrors.push("종료 시간은 시작 시간보다 이후여야 합니다. 자정을 넘기면 야간근무를 '예'로 적어주세요.");
+    // 서버(`/api/schedules`)와 같은 방향 검사 — 익일종료면 종료가 시작보다 이르고, 아니면 늦어야 한다.
+    if (startTime && endTime && !isConsistentTimeRange(startTime, endTime, isOvernightEnd)) {
+      lineErrors.push(isOvernightEnd
+        ? "익일종료가 '예'이면 종료 시간이 시작 시간보다 일러야 합니다. 예: 22:00~07:00"
+        : "종료 시간은 시작 시간보다 이후여야 합니다. 자정을 넘기면 익일종료를 '예'로 적어주세요.");
     }
 
     if (lineErrors.length > 0) {
@@ -133,7 +129,7 @@ export function generateScheduleTemplate(): string {
   const bom = "﻿";
   return (
     bom +
-    `날짜,대상자,서비스,지원인력,시작,종료,야간근무,메모
+    `날짜,대상자,서비스,지원인력,시작,종료,익일종료,메모
 2026-07-06,김영희,활동지원,박철수,09:00,12:00,아니오,
 2026-07-07,이철수,방문요양,이영희,14:00,17:00,,오후 방문`
   );

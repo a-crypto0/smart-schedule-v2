@@ -1,9 +1,9 @@
 // src/domain/shared/csv/csv.test.ts
 import { describe, expect, it } from "vitest";
-import { csvCell, csvRow, csvSafeText, parseCSV, generateParseErrorReport } from "@/domain/shared/csv/core";
+import { csvCell, csvRow, csvSafeText, normalizeCsvTime, parseCSV, generateParseErrorReport } from "@/domain/shared/csv/core";
 import { parseClientsFromCSV } from "@/domain/shared/csv/clients";
 import { parsePatternsFromCSV } from "@/domain/voucher/patternCsv";
-import { parseSchedulesFromCSV } from "@/domain/schedule/scheduleCsv";
+import { generateScheduleTemplate, parseSchedulesFromCSV } from "@/domain/schedule/scheduleCsv";
 import type { Client, Worker } from "@/types";
 
 describe("parseCSV", () => {
@@ -78,6 +78,21 @@ describe("column-order-independent headers", () => {
       endTime: "12:00",
       note: "",
     });
+  });
+});
+
+describe("normalizeCsvTime — 엑셀이 바꿔 저장한 시각", () => {
+  it.each([
+    ["09:00", "09:00"], ["9:00", "09:00"], ["0:00", "00:00"], ["0:05", "00:05"], ["23:59", "23:59"],
+    ["9:00:00", "09:00"], ["900", "09:00"], ["0930", "09:30"], [" 9:30 ", "09:30"],
+    ["오전 9:00", "09:00"], ["오후 9:00", "21:00"], ["오전 12:30", "00:30"], ["오후 12:00", "12:00"], ["오전 0:30", "00:30"],
+    ["9:00 AM", "09:00"], ["9:00PM", "21:00"], ["12:00 am", "00:00"], ["오후 1:05:00", "13:05"],
+  ])("%s → %s", (input, expected) => {
+    expect(normalizeCsvTime(input)).toBe(expected);
+  });
+
+  it.each(["", "9", "18", "24:00", "9:60", "9:5", "9:00:30", "오후 13:00", "9시", "09-00", "12345", "0.375"])("'%s'는 시각이 아니다", (input) => {
+    expect(normalizeCsvTime(input)).toBeNull();
   });
 });
 
@@ -188,12 +203,35 @@ describe("parseSchedulesFromCSV", () => {
     });
   });
 
-  it("accepts reordered columns and treats 야간근무/메모 as optional", () => {
+  it("accepts reordered columns and treats 익일종료/메모 as optional", () => {
     const csv = "지원인력,시작,종료,날짜,서비스,대상자\n박철수,22:00,08:00,2026-07-06,활동지원,김영희";
     const { valid, errors } = parseSchedulesFromCSV(csv, clients, workers);
-    // 야간근무 열이 없으면 아니오 취급 → 22:00>=08:00이라 시간 오류가 떠야 한다
+    // 익일종료 열이 없으면 아니오 취급 → 22:00>=08:00이라 시간 오류가 떠야 한다
     expect(valid).toHaveLength(0);
-    expect(errors[0].errors.join(" ")).toContain("야간근무");
+    expect(errors[0].errors.join(" ")).toContain("익일종료를 '예'로");
+  });
+
+  it("accepts overnight rows when 익일종료 is 예 — 옛 템플릿의 야간근무 열도 같다", () => {
+    for (const column of ["익일종료", "익일 종료", "야간근무"]) {
+      const csv = `날짜,대상자,서비스,지원인력,시작,종료,${column}\n2026-07-06,김영희,활동지원,박철수,0:00,9:30,아니오\n2026-07-07,김영희,활동지원,박철수,22:00,8:00,예`;
+      const { valid, errors } = parseSchedulesFromCSV(csv, clients, workers);
+      expect(errors).toEqual([]);
+      expect(valid.map((row) => [row.startTime, row.endTime, row.isOvernightEnd])).toEqual([["00:00", "09:30", false], ["22:00", "08:00", true]]);
+    }
+  });
+
+  it("익일종료가 '예'인데 종료가 시작보다 늦으면 서버처럼 막는다", () => {
+    const csv = "날짜,대상자,서비스,지원인력,시작,종료,익일종료\n2026-07-06,김영희,활동지원,박철수,09:00,12:00,예";
+    const { valid, errors } = parseSchedulesFromCSV(csv, clients, workers);
+    expect(valid).toHaveLength(0);
+    expect(errors[0].errors).toEqual(["익일종료가 '예'이면 종료 시간이 시작 시간보다 일러야 합니다. 예: 22:00~07:00"]);
+  });
+
+  it("템플릿을 그대로 올리면 모두 통과한다", () => {
+    const { valid, errors } = parseSchedulesFromCSV(generateScheduleTemplate(),
+      [...clients, { id: "c2", name: "이철수" }] as Client[], [...workers, { id: "w2", name: "이영희" }] as Worker[]);
+    expect(errors).toEqual([]);
+    expect(valid).toHaveLength(2);
   });
 
   it("accepts overnight rows when 야간근무 is 예", () => {

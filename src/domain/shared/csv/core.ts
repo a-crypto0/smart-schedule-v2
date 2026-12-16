@@ -8,8 +8,13 @@ export interface ParseError {
   errors: string[];
 }
 
+/** 열 이름 비교 키 — 띄어쓰기를 무시한다(`익일 종료` = `익일종료`). */
+function headerKey(name: string): string {
+  return name.replace(/\s+/g, "");
+}
+
 /**
- * 헤더 이름 → 열 위치 매핑 (열 순서 무관)
+ * 헤더 이름 → 열 위치 매핑 (열 순서 무관, 띄어쓰기 무시)
  * 엑셀에서 열 순서를 바꾸거나 열을 추가해도 이름이 맞으면 읽는다.
  */
 export function buildHeaderIndex(
@@ -18,10 +23,10 @@ export function buildHeaderIndex(
 ): { index: Map<string, number>; missing: string[] } {
   const index = new Map<string, number>();
   header.forEach((h, i) => {
-    const key = h.trim();
+    const key = headerKey(h);
     if (key && !index.has(key)) index.set(key, i);
   });
-  const missing = required.filter((h) => !index.has(h));
+  const missing = required.filter((h) => !index.has(headerKey(h)));
   return { index, missing };
 }
 
@@ -52,10 +57,36 @@ export function resolveHeaderIndexOrError(
   }
   return {
     col: (line, name) => {
-      const idx = index.get(name);
+      const idx = index.get(headerKey(name));
       return idx === undefined ? "" : line[idx]?.trim() ?? "";
     },
   };
+}
+
+/**
+ * CSV 시각 칸 → `HH:MM`. 형식이 아니거나 0~23시·0~59분 밖이면 null.
+ * 엑셀은 `09:00`을 시각으로 바꿔 `9:00`으로 저장하고, 셀 서식에 따라 `9:00:00`·`오전 9:00`·`9:00 AM`이나
+ * 숫자 `900`으로도 남긴다 — 사람이 바로잡을 수 없는 변형이라 모두 받는다(패턴·근무 CSV).
+ * 초는 `00`만 받는다. 오전·오후(AM·PM)가 붙으면 1~12시(오전 12시 = 0시, 오후 12시 = 12시, `오전 0:30`도 0시)다.
+ */
+export function normalizeCsvTime(value: string): string | null {
+  const text = value.trim().replace(/\s+/g, " ");
+  const meridiem = text.match(/^(오전|오후|AM|PM)\s?(.+)$/i) ?? text.match(/^(.+?)\s?(오전|오후|AM|PM)$/i);
+  const [clock, half] = meridiem
+    ? /^(오전|오후|AM|PM)$/i.test(meridiem[1]) ? [meridiem[2], meridiem[1]] : [meridiem[1], meridiem[2]]
+    : [text, null];
+  const m = clock.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/) ?? clock.match(/^(\d{1,2})(\d{2})$/);
+  if (!m || (m[3] !== undefined && m[3] !== "00")) return null;
+  let hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (minute > 59) return null;
+  if (half) {
+    if (hour > 12) return null;
+    const pm = /^(오후|PM)$/i.test(half);
+    hour = pm ? (hour === 12 ? 12 : hour + 12) : hour === 12 ? 0 : hour;
+  }
+  if (hour > 23) return null;
+  return `${String(hour).padStart(2, "0")}:${m[2]}`;
 }
 
 /** 이름으로 찾은 결과 — 없음·하나·여럿(동명이인)을 구분한다. */
