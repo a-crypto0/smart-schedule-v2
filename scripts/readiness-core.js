@@ -11,6 +11,14 @@ const PUBLIC_FIREBASE_ENV = [
 ];
 
 const SPLIT_ADMIN_ENV = ["FIREBASE_PROJECT_ID", "FIREBASE_CLIENT_EMAIL", "FIREBASE_PRIVATE_KEY"];
+// 키 없는 연결(Vercel OIDC → 워크로드 아이덴티티 — src/server/firebase/workloadIdentity.ts). 프로젝트 id는 FIREBASE_PROJECT_ID
+// 또는 NEXT_PUBLIC_FIREBASE_PROJECT_ID.
+const WORKLOAD_IDENTITY_ENV = [
+  "GCP_PROJECT_NUMBER",
+  "GCP_WORKLOAD_IDENTITY_POOL_ID",
+  "GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID",
+  "GCP_SERVICE_ACCOUNT_EMAIL",
+];
 const REQUIRED_FILES = ["firebase.json", "firestore.rules", "firestore.indexes.json", "next.config.js"];
 const OPTIONAL_FILES = ["vercel.json", ".firebaserc", ".vercelignore", ".github/workflows"];
 
@@ -100,13 +108,19 @@ function evaluateReadiness(options = {}) {
     );
   } else {
     const missingSplit = getMissing(env, SPLIT_ADMIN_ENV);
+    const missingWorkloadIdentity = getMissing(env, WORKLOAD_IDENTITY_ENV);
+    const workloadIdentityProject = isSet(env.FIREBASE_PROJECT_ID) || isSet(env.NEXT_PUBLIC_FIREBASE_PROJECT_ID);
+    const workloadIdentityReady = missingWorkloadIdentity.length === 0 && workloadIdentityProject;
     checks.push(
       makeCheck(
         "firebase-admin-env",
-        missingSplit.length === 0 ? "pass" : "warn",
+        missingSplit.length === 0 || workloadIdentityReady ? "pass" : "warn",
         missingSplit.length === 0
           ? "Split Firebase Admin credentials are present."
-          : `Missing Firebase Admin credentials: FIREBASE_SERVICE_ACCOUNT_KEY or ${missingSplit.join(", ")}`,
+          : workloadIdentityReady
+            ? "Keyless Firebase Admin credentials (Vercel OIDC + workload identity federation) are configured."
+            : `Missing Firebase Admin credentials: FIREBASE_SERVICE_ACCOUNT_KEY, ${missingSplit.join(", ")},`
+              + ` or keyless ${[...missingWorkloadIdentity, ...(workloadIdentityProject ? [] : ["FIREBASE_PROJECT_ID"])].join(", ")}`,
         { strictEnv: true },
       ),
     );

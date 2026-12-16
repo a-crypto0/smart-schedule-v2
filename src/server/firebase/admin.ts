@@ -2,6 +2,11 @@
 import { getApps, initializeApp, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "@/server/firebase/firestore";
+import {
+  WorkloadIdentityCredential,
+  createWorkloadIdentityFirestore,
+  readWorkloadIdentityConfig,
+} from "@/server/firebase/workloadIdentity";
 import { getUserRoles, hasAnyRole, hasRole, primaryRole } from "@/domain/access/roles";
 import { isDataResetLockActive } from "@/domain/admin/dataReset";
 import type { UserRole } from "@/types";
@@ -15,9 +20,14 @@ function buildCredential() {
   const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
   if (projectId && clientEmail && privateKey) return cert({ projectId, clientEmail, privateKey });
 
+  // 키가 없으면 키 없는 연결(Vercel OIDC → 워크로드 아이덴티티) — 정본 `src/server/firebase/workloadIdentity.ts`.
+  const workloadIdentity = readWorkloadIdentityConfig();
+  if (workloadIdentity) return new WorkloadIdentityCredential(workloadIdentity);
+
   // 운영자용 상세는 서버 로그에만 남기고, 응답에는 코드만 나간다(B5-017 — 무인증 경로에도 실린다).
   console.error(
-    "Firebase Admin credentials are missing. Configure FIREBASE_SERVICE_ACCOUNT_KEY or FIREBASE_PROJECT_ID/FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY.",
+    "Firebase Admin credentials are missing. Configure FIREBASE_SERVICE_ACCOUNT_KEY, FIREBASE_PROJECT_ID/FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY,"
+      + " or GCP_PROJECT_NUMBER/GCP_WORKLOAD_IDENTITY_POOL_ID/GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID/GCP_SERVICE_ACCOUNT_EMAIL with FIREBASE_PROJECT_ID.",
   );
   throw new Error("server-credentials-missing");
 }
@@ -35,8 +45,16 @@ export function getAdminAuth() {
   return getAuth(getAdminApp());
 }
 
+let workloadIdentityDb: Firestore | null = null;
+
 export function getAdminDb() {
-  return getFirestore(getAdminApp());
+  const app = getAdminApp();
+  // firebase-admin `getFirestore`는 키·ADC가 아닌 credential을 거부한다 — 키 없는 연결은 Firestore를 따로 만든다.
+  if (app.options.credential instanceof WorkloadIdentityCredential) {
+    const config = readWorkloadIdentityConfig();
+    if (config) return (workloadIdentityDb ??= createWorkloadIdentityFirestore(config));
+  }
+  return getFirestore(app);
 }
 
 /**

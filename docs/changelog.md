@@ -7,6 +7,18 @@
 > (2026-07-16 재구조화로 `src/utils/*` 대부분이 `src/domain/*`로 이동했다).
 > 현재 위치는 `docs/module-index.md`의 이주 대응표를 본다.
 
+## 2026-12-16 키 없는 Admin SDK 연결 (Vercel OIDC + 워크로드 아이덴티티 제휴)
+
+새 Firebase 프로젝트가 Google Cloud 조직에 속해 있고 조직 정책(`iam.disableServiceAccountKeyCreation`)이 서비스 계정 키 생성을 막아,
+`FIREBASE_SERVICE_ACCOUNT_KEY`를 만들 수 없었다(사용자 결정 2026-12-16 — 조직 관리자 없이 진행).
+
+- **서버** — 키가 없고 `GCP_*` 네 값과 프로젝트 id가 있으면 Vercel이 요청마다 주는 OIDC 토큰을 STS에서 바꿔 Firebase Admin 서비스 계정을 가장한다
+  (`src/server/firebase/workloadIdentity.ts`). Auth·Monitoring은 직접 교환하는 `WorkloadIdentityCredential`(만료 5분 전까지 재사용), Firestore는 같은 설정을
+  google-auth-library `external_account`로 넘겨 만든다 — firebase-admin `getFirestore`는 키·ADC 말고는 `invalid-credential`이다. 키가 있으면 그대로 키다.
+- **배포 점검** — `smoke:vercel-readiness`가 키 대신 이 다섯 값을 받는다(`scripts/readiness-core.js`).
+- **운영 스크립트** — 자격증명 고르기를 `scripts/lib/scriptCredential.js` 하나로 모으고(네 벌), 키가 없으면 `FIREBASE_ADMIN_CREDENTIAL=gcloud`일 때만 운영자의 gcloud 로그인(ADC)을 쓴다.
+- 이 컨테이너에서 가짜 토큰으로 두 경로가 STS까지 가는 것을 확인했다(풀 공급업체의 발급기관 대조에서 거부). 실제 연결은 Vercel 배포에서 첫 관리자 만들기(`/setup`)로 확인한다.
+
 ## 2026-12-16 창 접근성 (CLAUDE.md 남은 과제 7 — A6-046 일부·A5-041 일부)
 
 공용 `Modal`은 `aria-modal`·Esc만 있고, 열어도 포커스가 뒤 화면에 남아 Tab이 창 밖(뒤 근무표)으로 샜고, 닫아도 연 단추로 돌아오지 않았고,

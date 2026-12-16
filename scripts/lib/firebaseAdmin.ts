@@ -8,26 +8,17 @@
 //
 // 붙기 전에 대상(프로젝트 또는 에뮬레이터)을 먼저 출력하고, 설정한 프로젝트와 서비스 계정 키의 프로젝트가 다르면
 // 멈춘다(B5-021 · A7-011, scripts/lib/firebaseTarget.js). 큰 읽기 앞의 `--yes` 확인은 그대로다(confirmEstimatedReads).
-import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import firebaseTarget from "./firebaseTarget.js";
+import scriptCredential from "./scriptCredential.js";
 
 function resolveProjectId(): string | undefined {
   return process.env.FIREBASE_PROJECT_ID ?? process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
 }
 
 function buildCredential() {
-  const serviceAccountKey = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
-  if (serviceAccountKey) return cert(JSON.parse(serviceAccountKey));
-
-  const projectId = resolveProjectId();
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
-  if (projectId && clientEmail && privateKey) return cert({ projectId, clientEmail, privateKey });
-
-  throw new Error(
-    "Firebase Admin credentials are missing. Set FIREBASE_SERVICE_ACCOUNT_KEY or FIREBASE_PROJECT_ID/FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY.",
-  );
+  return scriptCredential.buildScriptCredential({ cert, applicationDefault }) as ReturnType<typeof cert>;
 }
 
 /**
