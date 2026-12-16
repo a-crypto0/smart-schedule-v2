@@ -1,7 +1,9 @@
 // src/features/settings/components/account/ResetPasswordDialog.tsx
 // 비밀번호 재설정 창 — 확인 단계(확인·취소) → 완료 단계(임시 비밀번호·복사·닫기).
-// AccountList에서 분리(동작 불변, B1 3-E). 재설정·복사는 useAccountManagement가 맡는다. 바탕을 눌러도 닫히지 않는다.
+// 재설정·복사는 useAccountManagement가 맡는다. 바탕을 눌러도, Esc로도 닫히지 않는다 — 임시 비밀번호는 닫으면 다시 볼 수 없다.
 "use client";
+import { useId, useRef } from "react";
+import { useModalDialog } from "@/components/ui/useModalDialog";
 
 export interface ResetPasswordState {
   isOpen: boolean;
@@ -23,13 +25,16 @@ export function ResetPasswordDialog({
   onCopy: () => void;
   onClose: () => void;
 }) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog(dialogRef, state.isOpen);
   if (!state.isOpen) return null;
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-card rounded-2xl shadow-xl border border-border p-6 max-w-sm w-full">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="bg-card rounded-2xl shadow-xl border border-border p-6 max-w-sm w-full focus:outline-none">
         {state.newPassword ? (
           <>
-            <h3 className="text-lg font-semibold text-foreground mb-4">비밀번호 재설정 완료</h3>
+            <h3 id={titleId} className="text-lg font-semibold text-foreground mb-4">비밀번호 재설정 완료</h3>
             <p className="text-sm text-muted-foreground mb-4">
               <span className="font-medium text-foreground">{state.selectedName}</span>님의 임시 비밀번호가 생성되었습니다.
             </p>
@@ -59,7 +64,7 @@ export function ResetPasswordDialog({
           </>
         ) : (
           <>
-            <h3 className="text-lg font-semibold text-foreground mb-4">비밀번호 재설정</h3>
+            <h3 id={titleId} className="text-lg font-semibold text-foreground mb-4">비밀번호 재설정</h3>
             <p className="text-sm text-muted-foreground mb-6">
               <span className="font-medium text-foreground">{state.selectedName}</span>님의 비밀번호를 재설정하시겠습니까?
             </p>

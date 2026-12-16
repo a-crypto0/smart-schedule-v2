@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { SettingsPanelHeader } from "@/features/settings/components/SettingsPanelHeader";
 import { subscribeUnitPricesByYear } from "@/services/unit-price.service";
 import type { UnitPrice } from "@/types";
@@ -172,85 +173,78 @@ export function RateTablePanel() {
         </p>
       </div>
 
-      {modalOpen && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-card rounded-xl shadow-xl w-full max-w-sm p-6 border border-border">
-            <h3 className="text-sm font-bold text-foreground mb-4">
-              {editTarget ? "단가 수정" : "단가 추가"}
-            </h3>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs text-muted-foreground mb-1">서비스</label>
-                <select
-                  value={form.service}
-                  onChange={(e) => setForm({ ...form, service: e.target.value })}
-                  className="settings-select w-full"
-                >
-                  {LTC_VISIT_SERVICES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-muted-foreground mb-1">등급</label>
-                <select
-                  value={form.grade}
-                  onChange={(e) => setForm({ ...form, grade: e.target.value })}
-                  className="settings-select w-full"
-                >
-                  {LTC_RATE_GRADES.map((g) => (
-                    <option key={g} value={g}>{g}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-muted-foreground mb-1">이상(분)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.minMinutes}
-                    onChange={(e) => setForm({ ...form, minMinutes: e.target.value })}
-                    className="settings-input w-full"
-                    placeholder="예: 180"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-muted-foreground mb-1">미만(분)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.maxMinutes}
-                    onChange={(e) => setForm({ ...form, maxMinutes: e.target.value })}
-                    className="settings-input w-full"
-                    placeholder="예: 360"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs text-muted-foreground mb-1">기본 단가 (원)</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={form.basePrice}
-                  onChange={(e) => setForm({ ...form, basePrice: e.target.value })}
-                  className="settings-input w-full"
-                  placeholder="예: 41820"
-                />
-              </div>
-              {error && <p className="text-xs text-destructive">{error}</p>}
+      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editTarget ? "단가 수정" : "단가 추가"}>
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">서비스</label>
+            <select
+              value={form.service}
+              onChange={(e) => setForm({ ...form, service: e.target.value })}
+              className="settings-select w-full"
+            >
+              {LTC_VISIT_SERVICES.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">등급</label>
+            <select
+              value={form.grade}
+              onChange={(e) => setForm({ ...form, grade: e.target.value })}
+              className="settings-select w-full"
+            >
+              {LTC_RATE_GRADES.map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-muted-foreground mb-1">이상(분)</label>
+              <input
+                type="number"
+                min={0}
+                value={form.minMinutes}
+                onChange={(e) => setForm({ ...form, minMinutes: e.target.value })}
+                className="settings-input w-full"
+                placeholder="예: 180"
+              />
             </div>
-            <div className="flex gap-2 mt-5">
-              <Button variant="secondary" className="flex-1" onClick={() => setModalOpen(false)}>
-                취소
-              </Button>
-              <Button className="flex-1" onClick={handleSave} disabled={saving}>
-                {saving ? "저장 중…" : "저장"}
-              </Button>
+            <div>
+              <label className="block text-xs text-muted-foreground mb-1">미만(분)</label>
+              <input
+                type="number"
+                min={1}
+                value={form.maxMinutes}
+                onChange={(e) => setForm({ ...form, maxMinutes: e.target.value })}
+                className="settings-input w-full"
+                placeholder="예: 360"
+              />
             </div>
           </div>
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">기본 단가 (원)</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={form.basePrice}
+              onChange={(e) => setForm({ ...form, basePrice: e.target.value })}
+              className="settings-input w-full"
+              placeholder="예: 41820"
+            />
+          </div>
+          {error && <p className="text-xs text-destructive">{error}</p>}
         </div>
-      )}
+        <div className="flex gap-2 mt-5">
+          <Button variant="secondary" className="flex-1" onClick={() => setModalOpen(false)}>
+            취소
+          </Button>
+          <Button className="flex-1" onClick={handleSave} disabled={saving}>
+            {saving ? "저장 중…" : "저장"}
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -278,6 +278,36 @@ test("근무를 추가하면 달력에 나타나고 삭제할 수 있다", async
   await expectNoAppError(page);
 });
 
+// 창 접근성(useModalDialog) — 실제 브라우저의 Tab 이동·화면 크기로 감춘 칸(checkVisibility)·스크롤 막대까지. jsdom은 Tab 이동을 흉내 내지 않는다.
+test("근무 창은 열면 포커스가 창으로 가고, Tab이 창 밖으로 새지 않고, 닫으면 연 단추로 돌아온다", async ({ page }) => {
+  await login(page);
+  await page.goto("/calendar", { waitUntil: "domcontentloaded" });
+  const opener = page.getByRole("button", { name: "근무 추가" }).first();
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "근무 추가" });
+  await expect(dialog).toBeFocused();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe("hidden");
+
+  const focusInsideDialog = () => page.evaluate(() => {
+    const open = document.querySelector('[role="dialog"][aria-modal="true"]');
+    return Boolean(open && open.contains(document.activeElement) && document.activeElement !== open);
+  });
+  for (let step = 0; step < 40; step += 1) {
+    await page.keyboard.press("Tab");
+    expect(await focusInsideDialog(), `Tab ${step + 1}번째`).toBe(true);
+  }
+  for (let step = 0; step < 10; step += 1) {
+    await page.keyboard.press("Shift+Tab");
+    expect(await focusInsideDialog(), `Shift+Tab ${step + 1}번째`).toBe(true);
+  }
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
+  await expectNoAppError(page);
+});
+
 // 끌기(옮기기) — 실제 브라우저의 마우스 센서(8px 움직여야 시작)·칸 판정·저장까지. 끄는 동안 다시 그리는 양을 줄이면서
 // (U04 — 센서 설정 상수·칸의 놓기 상태 분리·카드 memo) 끌기 자체가 깨지지 않는지 지킨다.
 test("근무 카드를 옆 날짜로 끌어 놓으면 그 날로 옮겨진다", async ({ page }) => {

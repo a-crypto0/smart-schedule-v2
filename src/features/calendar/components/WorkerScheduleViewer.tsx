@@ -8,6 +8,7 @@ import { fetchSchedulesByWorkers, fetchWorkerMonthSummary } from "@/services/sch
 import { WorkerMonthSummaryView, workerSummaryClientColor } from "@/features/calendar/components/WorkerMonthSummaryView";
 import type { Worker, WorkerAxisShift, WorkerMonthSummary } from "@/types";
 import { WEEKDAY_LABELS } from "@/constants";
+import { useModalDialog } from "@/components/ui/useModalDialog";
 
 interface Props {
   workers: Worker[];
@@ -71,11 +72,8 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
   );
   const selectedWorker = workers.find((worker) => worker.id === workerId);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  const dialogRef = useRef<HTMLElement>(null);
+  useModalDialog(dialogRef, true, { onEscape: onClose });
 
   useEffect(() => {
     if (!workerId) { setShifts([]); return; }
@@ -114,7 +112,7 @@ export function WorkerScheduleViewer({ workers, year: initialYear, month: initia
           ② 창 안에서 누른 채 바탕에서 뗀 것은 닫지 않는다 — click이 바탕이 아니라 둘을 품은 바깥 틀에 온다.
           ③ 누르는 순간(touchstart·pointerdown)이 아니라 뗄 때 닫아, 닫힌 뒤 같은 탭이 아래 근무표 단추를 누르지 않는다. */}
       <div data-testid="worker-schedule-backdrop" aria-hidden="true" className="absolute inset-0" onClick={onClose} />
-      <section role="dialog" aria-modal="true" aria-label="지원인력 근무표 열람" className="relative flex h-[min(92vh,900px)] w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-background shadow-xl">
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-label="지원인력 근무표 열람" tabIndex={-1} className="relative flex h-[min(92vh,900px)] w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-background shadow-xl focus:outline-none">
         <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div>
             <h2 className="font-semibold">지원인력 근무표 열람</h2>

@@ -1,6 +1,8 @@
 // src/components/ui/Modal.tsx
+// 입력·확인 창 한 벌 — 바탕 누름·Esc·닫기 단추로 닫고, 포커스·Tab·뒤 화면 스크롤은 `useModalDialog`가 맡는다.
 "use client";
-import { useEffect, useId } from "react";
+import { useId, useRef } from "react";
+import { useModalDialog } from "@/components/ui/useModalDialog";
 
 interface ModalProps {
   isOpen: boolean;
@@ -11,13 +13,8 @@ interface ModalProps {
 
 export function Modal({ isOpen, onClose, title, children }: ModalProps) {
   const titleId = useId();
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [isOpen, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog(dialogRef, isOpen, { onEscape: onClose });
 
   if (!isOpen) return null;
 
@@ -26,10 +23,12 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       {/* Mobile: bottom sheet / Desktop: centered modal */}
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 w-full sm:max-w-md sm:rounded-xl rounded-t-2xl bg-card shadow-xl mx-0 sm:mx-4"
+        tabIndex={-1}
+        className="relative z-10 w-full sm:max-w-md sm:rounded-xl rounded-t-2xl bg-card shadow-xl mx-0 sm:mx-4 focus:outline-none"
       >
         <div className="flex items-center justify-between border-b border-border px-5 py-3">
           <h2 id={titleId} className="text-base font-semibold text-foreground">{title}</h2>
