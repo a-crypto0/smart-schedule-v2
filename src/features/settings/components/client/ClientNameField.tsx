@@ -1,11 +1,14 @@
 // src/features/settings/components/client/ClientNameField.tsx
-// 대상자 편집기의 이름 칸(관리자) — '수정'을 눌러야 입력칸이 열리고(실수 방지), 한도 저장과 따로 저장한다.
+// 대상자 편집기의 이름 줄(관리자) — '수정'을 눌러야 입력칸이 열리고(실수 방지), 아래 저장 줄과 따로 이 자리에서 저장한다.
+// 펼친 동안 줄 단추는 '취소'다 — 다른 줄의 '완료'와 달리 접으면 입력을 버린다.
 "use client";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/Button";
 import { saveClient } from "@/services/client.service";
 import { apiErrorText } from "@/domain/shared/apiErrorCodes";
+import { EDITOR_INPUT } from "@/features/settings/components/client/limitInputs";
+import { SummaryRow, SummaryText } from "@/features/settings/components/client/SummaryRow";
 import type { Client } from "@/types";
 
 export function ClientNameField({ client }: { client: Client }) {
@@ -29,30 +32,25 @@ export function ClientNameField({ client }: { client: Client }) {
     }
   };
 
+  const toggle = () => {
+    if (editing) setName(client.name);
+    setEditing(!editing);
+  };
+
   return (
-    <div>
-      <p className="mb-1 flex h-6 items-center text-xs text-muted-foreground">이름</p>
-      {editing ? (
-        <div className="flex items-center gap-2">
-          <div className="w-48">
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleRename()}
-              autoFocus
-              aria-label="대상자 이름"
-              className="settings-input"
-            />
-          </div>
-          <Button size="sm" onClick={handleRename} disabled={saving}>{saving ? "저장 중..." : "저장"}</Button>
-          <Button size="sm" variant="secondary" onClick={() => { setName(client.name); setEditing(false); }}>취소</Button>
-        </div>
-      ) : (
-        <div className="flex h-9 items-center gap-2">
-          <span className="text-sm font-medium text-foreground">{client.name}</span>
-          <button type="button" onClick={() => setEditing(true)} className="text-xs text-primary hover:underline">수정</button>
-        </div>
-      )}
-    </div>
+    <SummaryRow label="이름" summary={<SummaryText parts={[client.name]} />} open={editing} onToggle={toggle} openLabel="취소">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && handleRename()}
+          autoFocus
+          aria-label="대상자 이름"
+          className={`${EDITOR_INPUT} w-48 px-2.5`}
+        />
+        <Button size="sm" onClick={handleRename} disabled={saving}>{saving ? "저장 중..." : "이름 저장"}</Button>
+      </div>
+      <p className="text-xs text-muted-foreground">이름은 아래 저장 단추와 따로, 여기서 바로 저장됩니다.</p>
+    </SummaryRow>
   );
 }

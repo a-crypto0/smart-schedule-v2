@@ -1,10 +1,9 @@
 // src/features/settings/components/client/ActivityVoucherSection.tsx
 // 대상자 편집기의 활동지원 칸 — 재원별 바우처·복지부 이월·서울시 명절 추가·자정 분할. 첫 줄은 재원 셋, 둘째 줄은 이월·명절 추가를
-// 가로로 놓는다(칸 격자 `limitInputs.tsx`).
+// 가로로 놓는다(칸 격자 `limitInputs.tsx`). 묶음 이름·합계는 펼친 줄(`SummaryRow`)이 보인다 — 여기는 칸만.
 // 과거 달은 지금 설정으로 다시 계산한다(설계 D6-02) — 복지부 배정을 바꾸면 그 해 쌓인 이월이 새 배정으로 바뀌므로 그 자리에서 알린다.
 import { InfoTip } from "@/components/ui/InfoTip";
-import { activityTotalDisplay } from "@/features/settings/components/client/clientParts";
-import { CardHeading, EDITOR_CARD, EDITOR_INPUT, FIELD_GRID, Field, UnitNumber } from "@/features/settings/components/client/limitInputs";
+import { EDITOR_INPUT, FIELD_GRID, Field, UnitNumber } from "@/features/settings/components/client/limitInputs";
 import type { SetClientEditorField } from "@/features/settings/components/client/useClientEditorForm";
 import type { ClientEditorFields } from "@/domain/client/clientEditorForm";
 import { reseedsCarryoverEveryYear } from "@/domain/client/carryover";
@@ -46,17 +45,15 @@ function WelfareChangeNotice({ setField }: { setField: SetClientEditorField }) {
 const CARRYOVER_HELP =
   "이월: 지난달에 쓰지 않고 남은 복지부 시간을 다음 달 한도에 더하는 것입니다. 시스템 사용을 시작하는 연·월과 그 시점에 이미 남아 있던 시간을 입력하면 이후는 자동 계산됩니다. 시작값은 그 해에만 쓰이고, 다음 해부터는 실제로 쌓인 잔여를 씁니다.";
 
-export function ActivityVoucherSection({ form, setField, errors, welfareChanged }: {
+export function ActivityVoucherFields({ form, setField, errors, welfareChanged }: {
   form: ClientEditorFields;
   setField: SetClientEditorField;
   errors: Record<string, string>;
   welfareChanged: boolean;
 }) {
   const { voucher, carryoverStartMonth, carryoverStartYear, initialCarryover, holidayExtraHours, splitBonusAtMidnight } = form;
-  const total = activityTotalDisplay(voucher);
   return (
-    <section aria-label="활동지원 바우처" className={EDITOR_CARD} data-service-group="활동지원">
-      <CardHeading service="활동지원" title="활동지원" tip={<InfoTip termKey="바우처" />} aside={total > 0 ? `합계 ${total}h` : undefined} />
+    <div className="space-y-3">
       <div className={FIELD_GRID}>
         {ACTIVITY_SUPPORT_FUNDS.map((type) => (
           <Field
@@ -124,6 +121,6 @@ export function ActivityVoucherSection({ form, setField, errors, welfareChanged 
         </label>
         <InfoTip label="자정 분할 도움말" text="활동지원·자부담 야간가산 일 4시간 한도를 자정 기준으로 날짜별로 나눠 계산합니다. 달력 카드는 나누지 않고 계산만 분리합니다." />
       </div>
-    </section>
+    </div>
   );
 }

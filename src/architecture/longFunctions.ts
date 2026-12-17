@@ -60,7 +60,6 @@ export const LONG_FUNCTIONS: Readonly<Record<string, number>> = {
   "features/settings/components/AccountList.tsx › AccountList": 170,
   "features/settings/components/AvailabilityPasteBox.tsx › AvailabilityPasteBox": 109,
   "features/settings/components/client/ClientInlineDetail.tsx › ClientInlineDetail": 127,
-  "features/settings/components/client/ClientInlineEditor.tsx › ClientInlineEditor": 122,
   "features/settings/components/ClientList.tsx › ClientList": 316,
   "features/settings/components/coach/ConfigEditor.tsx › ConfigEditor": 149,
   "features/settings/components/CoachAutoRosterPanel.tsx › CoachAutoRosterPanel": 214,
