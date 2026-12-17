@@ -50,6 +50,9 @@ async function reactivateClient(id: string, name: string) {
   }
 }
 
+// overflow-clip으로 둔다 — overflow-hidden이면 ul이 스크롤 상자가 되어 편집기의 저장 줄(sticky)이 화면에 붙지 않는다.
+const CLIENT_LIST = "divide-y divide-border rounded-xl border border-border overflow-clip";
+
 export function ClientList() {
   const { user, isAdmin } = useAuth();
   const [clients, setClients] = useState<Client[]>([]);
@@ -236,7 +239,7 @@ export function ClientList() {
           </p>
         )}
 
-        <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
+        <ul className={CLIENT_LIST}>
           {visibleClients.map((c) => {
             const assigneeNames = (c.assigneeIds || [])
               .map((uid) => staffNameByUid.get(uid))
@@ -248,7 +251,7 @@ export function ClientList() {
             const isExpanded = expandedIds.has(c.id);
 
             return (
-              <li key={c.id} className={`px-4 py-3 ${isReadonly ? "bg-muted/30" : "bg-card hover:bg-muted/30"} transition-colors`}>
+              <li key={c.id} className={`px-4 py-3 ${isReadonly ? "bg-muted/30" : isExpanded ? "bg-card" : "bg-card hover:bg-muted/30"} transition-colors`}>
                 <div className="flex items-start gap-2">
                   <button
                     onClick={() => toggleExpand(c.id)}

@@ -8,6 +8,8 @@
 //   ③ 해제 — 빼려면 그 사람을 다시 찾아야 한다.
 // 그래서 셋을 각각 담당하는 세 조각으로 나눴다: 검색 입력(초성 지원) · 선택 칩 줄 ·
 // 높이를 묶은 후보 목록. 저장 규칙은 손대지 않았다 — 여기는 고르는 방법만 바꾼다.
+// 후보 목록은 접어 둔다(사용자 요청 2026-12-16) — 검색어를 넣거나 '목록 펼치기'를 누를 때만 보이고, 담당이 아무도 없으면
+// 처음부터 펼친다(고를 사람이 없으면 할 일이 고르는 것뿐이다).
 "use client";
 import { useMemo, useState } from "react";
 import { hasRole, ROLE_TABLE } from "@/domain/access/roles";
@@ -28,6 +30,8 @@ export function AssigneePicker({
   onToggle: (uid: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(() => assignedIds.size === 0);
+  const showCandidates = expanded || query.trim() !== "";
 
   // 이름 순은 구독이 이미 맞춰 준다(subscribeStaffAndWorkers — 사용 중지 계정 포함) — 후보는 활성만 남긴다.
   const activeStaff = useMemo(
@@ -85,35 +89,55 @@ export function AssigneePicker({
         <span className="shrink-0 text-muted-foreground">
           {query ? `검색 ${matchedIds.size}명` : `전체 ${activeStaff.length}명`} · 배정 {assigned.length}명
         </span>
+        <button
+          type="button"
+          onClick={() => setExpanded((open) => !open)}
+          aria-expanded={showCandidates}
+          className="shrink-0 rounded-md px-2 py-1 font-medium text-primary hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        >
+          {expanded ? "목록 접기 ▴" : "목록 펼치기 ▾"}
+        </button>
       </div>
 
       <AssignedChips assigned={assigned} unavailable={unavailable} onToggle={onToggle} />
 
       {/* 후보 목록은 높이를 묶어 둔다 — 150명이 그대로 펼쳐지면 아래 한도 입력이 화면 밖으로 밀린다. */}
-      <div className="max-h-56 overflow-auto rounded-lg border border-border p-2 custom-scrollbar">
-        {groups.length === 0 ? (
-          <p className="px-1 py-2 text-muted-foreground">
-            {activeStaff.length === 0 ? "배정할 수 있는 인력이 없습니다." : `"${query.trim()}"에 해당하는 인력이 없습니다.`}
-          </p>
-        ) : (
-          groups.map((group) => (
-            <div key={group.role} className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 last:mb-0">
-              <span className="w-16 shrink-0 text-muted-foreground">{ROLE_TABLE[group.role].label}</span>
-              {group.members.map((u) => (
-                <label key={u.uid} className="flex min-h-[28px] cursor-pointer select-none items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={assignedIds.has(u.uid!)}
-                    onChange={() => onToggle(u.uid!)}
-                    className="size-4 rounded accent-primary"
-                  />
-                  <span className={assignedIds.has(u.uid!) ? "text-foreground" : "text-muted-foreground"}>{u.name}</span>
-                </label>
-              ))}
-            </div>
-          ))
-        )}
-      </div>
+      {showCandidates && (
+        <CandidateList groups={groups} emptyText={activeStaff.length === 0 ? "배정할 수 있는 인력이 없습니다." : `"${query.trim()}"에 해당하는 인력이 없습니다.`} assignedIds={assignedIds} onToggle={onToggle} />
+      )}
+    </div>
+  );
+}
+
+/** 역할별 후보 줄 — 체크하면 담당에 넣고 풀면 뺀다. */
+function CandidateList({ groups, emptyText, assignedIds, onToggle }: {
+  groups: { role: (typeof CANDIDATE_ROLES)[number]; members: StaffListEntry[] }[];
+  emptyText: string;
+  assignedIds: Set<string>;
+  onToggle: (uid: string) => void;
+}) {
+  return (
+    <div className="max-h-56 overflow-auto rounded-lg border border-border p-2 custom-scrollbar">
+      {groups.length === 0 ? (
+        <p className="px-1 py-2 text-muted-foreground">{emptyText}</p>
+      ) : (
+        groups.map((group) => (
+          <div key={group.role} className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 last:mb-0">
+            <span className="w-16 shrink-0 text-muted-foreground">{ROLE_TABLE[group.role].label}</span>
+            {group.members.map((u) => (
+              <label key={u.uid} className="flex min-h-[28px] cursor-pointer select-none items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={assignedIds.has(u.uid!)}
+                  onChange={() => onToggle(u.uid!)}
+                  className="size-4 rounded accent-primary"
+                />
+                <span className={assignedIds.has(u.uid!) ? "text-foreground" : "text-muted-foreground"}>{u.name}</span>
+              </label>
+            ))}
+          </div>
+        ))
+      )}
     </div>
   );
 }

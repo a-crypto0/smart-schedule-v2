@@ -9,7 +9,7 @@ import { SettingsPanelHeader } from "@/features/settings/components/SettingsPane
 import { CsvImportSection } from "@/features/settings/components/CsvImportSection";
 import type { AppUser } from "@/types";
 import { AccountFilters } from "./account/AccountFilters";
-import { AccountRow } from "./account/AccountRow";
+import { AccountRow, AccountRowList } from "./account/AccountRow";
 import { AddAccountForm } from "./account/AddAccountForm";
 import { EditAccountModal } from "./account/EditAccountModal";
 import { PendingSignupList } from "./account/PendingSignupList";
@@ -146,23 +146,21 @@ export function AccountList() {
             <span className="ml-1 font-normal text-muted-foreground">· {page}/{pageCount} 페이지</span>
           )}
         </h4>
-        <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
+        <AccountRowList>
           {visibleActive.map(renderRow)}
           {activeAccounts.length === 0 && (
             <li className="px-4 py-8 text-sm text-muted-foreground text-center">
               {isFiltering ? "검색 결과가 없습니다." : "활성 계정이 없습니다."}
             </li>
           )}
-        </ul>
+        </AccountRowList>
         <Pagination page={page} pageCount={pageCount} onChange={setPage} label="활성 계정 목록 페이지" />
       </div>
 
       {inactiveAccounts.length > 0 && (
         <div>
           <h4 className="settings-label mb-2">비활성 계정 ({inactiveAccounts.length})</h4>
-          <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
-            {inactiveAccounts.map(renderRow)}
-          </ul>
+          <AccountRowList>{inactiveAccounts.map(renderRow)}</AccountRowList>
         </div>
       )}
 

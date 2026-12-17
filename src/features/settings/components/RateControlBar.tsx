@@ -1,5 +1,6 @@
 // src/features/settings/components/RateControlBar.tsx
 "use client";
+import { NumberInput } from "@/components/ui/NumberInput";
 import { Button } from "@/components/ui/Button";
 
 interface RateControlBarProps {
@@ -43,16 +44,14 @@ export function RateControlBar({
           <div>
             <label className="settings-label">{defaultRateLabel}</label>
             <div className="mt-1 flex items-center gap-1.5">
-              <input
-                type="text"
-                inputMode="numeric"
+              <NumberInput
                 value={defaultRate}
-                onChange={(e) => onDefaultRateChange(e.target.value)}
-                placeholder="예: 12000"
-                className="settings-input w-36"
+                onChange={onDefaultRateChange}
+                placeholder="예: 12,000"
+                className="settings-input w-36 text-right"
                 aria-label={defaultRateLabel}
               />
-              <span className="text-sm text-muted-foreground">원/시간</span>
+              <span className="whitespace-nowrap text-sm text-muted-foreground">원/시간</span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               개별 시급을 비워두면 기본 시급이 적용됩니다

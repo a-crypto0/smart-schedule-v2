@@ -1,5 +1,6 @@
 // src/features/settings/components/SelfPayPanel.tsx
 "use client";
+import { NumberInput } from "@/components/ui/NumberInput";
 import { useMemo } from "react";
 import { RateControlBar } from "@/features/settings/components/RateControlBar";
 import { MonthlyReportHeader } from "@/features/settings/components/ReportStatus";
@@ -127,11 +128,9 @@ export function SelfPayPanel() {
                     <td className="px-3 py-2 text-right">{row.bonusHours}h</td>
                     <td className="px-3 py-2 text-right font-semibold text-foreground">{row.totalHours}h</td>
                     <td className="px-3 py-2 text-right">
-                      <input
-                        type="text"
-                        inputMode="numeric"
+                      <NumberInput
                         value={rateSheet.rateInputs[row.clientId] ?? ""}
-                        onChange={(e) => rateSheet.setRate(row.clientId, e.target.value)}
+                        onChange={(raw) => rateSheet.setRate(row.clientId, raw)}
                         placeholder={ratePlaceholder}
                         aria-label={`${row.clientName} 시급`}
                         className="w-24 h-8 px-2 text-right text-sm bg-background border border-input rounded-md focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"

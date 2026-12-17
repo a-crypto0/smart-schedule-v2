@@ -4,7 +4,7 @@
 // 활성 지원인력 users 문서(≈150건)를 리스너로 읽었다 — 쓰는 것은 담당 인력 이름뿐이고, 같은
 // 정보가 인력 디렉터리 문서 1건에 있다. staff는 디렉터리만, admin은 배정 후보에 사회복지사가
 // 있어 users 구독을 유지한다. 아래가 그 분기와 "디렉터리 항목만으로 이름이 그려지는지"를 고정한다.
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppUser, Client, Worker } from "@/types";
 
@@ -125,10 +125,10 @@ describe("ClientList — 담당 인력 목록을 어디서 읽나", () => {
     expect(screen.getByText("담당: 김가순, 박한나")).toBeTruthy();
     expect(screen.queryByText(/최코치/)).toBeNull();
 
-    // 펼친 편집기의 담당자 칸도 같은 목록(uid·이름·역할)으로 그려진다.
+    // 펼친 편집기의 담당자 줄도 같은 목록(uid·이름·역할)으로 그려진다 — 목록 밖 담당(사회복지사·주거코치)은 세지 않는다.
     fireEvent.click(screen.getByRole("button", { name: "상세 펼치기" }));
-    const roleLabel = screen.getByText("지원인력");
-    expect(within(roleLabel.parentElement!).getByText("김가순, 박한나")).toBeTruthy();
+    expect(screen.getByText("김가순, 박한나")).toBeTruthy();
+    expect(screen.queryByText(/목록에 없는|4명/)).toBeNull();
   });
 
   it("admin은 배정 후보에 사회복지사가 있어 users 구독을 그대로 쓴다", () => {

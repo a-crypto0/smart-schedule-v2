@@ -2,6 +2,7 @@
 // 장기요양 단가표 — 연도별 등급별 월 한도액(`LtcMonthlyLimitSection`)과 방문 단가 구간 목록. 편집 동작은 `useRateTableEditor`
 // (지난 달이 있는 해를 바꾸면 먼저 묻는다 — 설계 D6-02).
 "use client";
+import { NumberInput } from "@/components/ui/NumberInput";
 import { useEffect, useState } from "react";
 import { LTC_VISIT_SERVICES } from "@/domain/service/serviceRegistry";
 import { Button } from "@/components/ui/Button";
@@ -238,13 +239,11 @@ export function RateTablePanel() {
           </div>
           <div>
             <label className="block text-xs text-muted-foreground mb-1">기본 단가 (원)</label>
-            <input
-              type="text"
-              inputMode="numeric"
+            <NumberInput
               value={form.basePrice}
-              onChange={(e) => setForm({ ...form, basePrice: e.target.value })}
+              onChange={(raw) => setForm({ ...form, basePrice: raw })}
               className="settings-input w-full"
-              placeholder="예: 41820"
+              placeholder="예: 41,820"
             />
           </div>
           {error && <p className="text-xs text-destructive">{error}</p>}
